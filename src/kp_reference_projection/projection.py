@@ -1,5 +1,5 @@
-"""The reader, the work table, the Builds and `reconcile_doc` of the reference projection (#127,
-#280).
+"""The reader, the work table, the Builds, `reconcile_doc` and the repairs of the reference
+projection (#127, #280, #281).
 
 - **One reader, one cursor, for every Build** (DR A7). The reader reads the Change Feed and turns
   each event into a row of the work table for each Build not retired, one per (Build,
@@ -33,6 +33,17 @@
   rollback. A retained Build past `retention_s` and a candidate no longer named have their data
   cleared and are reported `retired`. Not in production, so a switch waits for no approval
   (ruling A3): the refs given are recorded and sent.
+- **Repairs** (spec §7.4 Repair views, DR §5.4). A heartbeat that answers a repair request, a
+  fact unsent 24 hours, and each new switch send the Build's whole state as a view: captured
+  with no report window open, so with no version in flight, then sent page by page. One view
+  per Build is in transfer; a discarded one is captured again at the next heartbeat.
+- **Recovery** (spec §7.4 Lost writes). A `writes_lost` request, or a heartbeat's 404 for a
+  Build it reported, starts the spec's order, recorded in the reader's row so it survives a
+  restart: Builds reported again, views, switches resent, then retirements and backfills.
+- **The cursor** (DR A4, #57 design §7.2). An expired cursor bootstraps again: from the feed's
+  head, each Source and each Document the store holds (R-a). A reset from the deployment's
+  settings rewinds it once. A cursor report refused as ahead of the feed stops the reader until
+  a reset: the platform's database went back to before that position.
 """
 
 import asyncio

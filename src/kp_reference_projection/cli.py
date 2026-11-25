@@ -1,6 +1,7 @@
-"""`kp-reference-projection`: the reference projection's reader process (#127, #280): the
-Change Feed reader, its workers, the heartbeat of every Build not retired and the retirement of
-expired ones, until SIGTERM or SIGINT.
+"""`kp-reference-projection`: the reference projection's reader process (#127, #280, #281): the
+Change Feed reader, its workers, the heartbeat of every Build not retired with the repair views
+it asks for and the recovery after the platform lost writes, and the retirement of expired
+Builds, until SIGTERM or SIGINT. An expired cursor bootstraps again.
 
 Environment:
 
@@ -39,14 +40,19 @@ start.
 Metrics, for alerts (CODING_STANDARDS § Logs and metrics): `kp_projection_write_seconds` (a
 registration to its confirmation), `kp_projection_removal_seconds` (a narrowing event to its
 removal taken), `kp_projection_failures_total{step, reason}` (feed reads, cursor reports, runs,
-source passes, switches, backfill reports, retirements and heartbeats that failed: `read_feed`,
-`report_cursor`, `reconcile`, `reconcile_source`, `switch`, `backfill`, `retire`, `heartbeat`),
-`kp_projection_backlog{priority}` (a new Build's first reads are `background`) and
-`kp_projection_source_passes`; the reader's lag is the platform's
-`kp_feed_consumer_lag_seconds{projection}`. Log lines carry `projection`, `build_id`,
-`switch_seq`, `source_id`, `profile_seq`, `document_uid`, `resource_id`, `fact_version`,
-`state`, `attempt_no`, `kind`, `position`, `reason` and `gate` as they apply, never content or
-an error's message.
+source passes, switches, backfill reports, retirements, heartbeats, repair views and switches
+resent in a recovery that failed: `read_feed` (`CURSOR_EXPIRED` counts each bootstrap),
+`report_cursor`, `reconcile`, `reconcile_source`, `switch`, `backfill`, `retire`, `heartbeat`,
+`repair`, `recover`), `kp_projection_backlog{priority}` (a new Build's first reads are
+`background`), `kp_projection_source_passes`, `kp_projection_repair_view_seconds` (a view's
+capture to its install), `kp_projection_repair_request_age_seconds` (the oldest repair request
+standing at the last heartbeat: alert when it stays above a few heartbeats) and
+`kp_projection_reader_halted` (1 while the reader stopped on a cursor refused as ahead of the
+feed: alert on 1); the reader's lag is the platform's `kp_feed_consumer_lag_seconds{projection}`,
+and the views it took are `kp_serving_repair_views_total`. Log lines carry `projection`,
+`build_id`, `switch_seq`, `source_id`, `profile_seq`, `document_uid`, `resource_id`,
+`fact_version`, `state`, `attempt_no`, `kind`, `position`, `reason`, `gate`, `view_id`, `page`,
+`pages`, `watermark`, `count` and `reset` as they apply, never content or an error's message.
 """
 
 import asyncio
