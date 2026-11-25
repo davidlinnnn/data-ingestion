@@ -197,6 +197,7 @@ async def test_a_fact_unsent_for_24_hours_is_not_sent_again_and_a_view_restates_
         )
     platform.sent.clear()
 
+    assert await reader.work_once()  # the failed run again: its flush skips the old fact too
     first = await reader.heartbeat()
     second = await reader.heartbeat()
 
