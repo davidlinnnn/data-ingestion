@@ -20,6 +20,12 @@ Environment:
   worker counts; narrowing workers take deletions and rebinds only.
 - KP_PROJECTION_HEARTBEAT_S (default 60): below the pipeline's update_interval_s.
 - KP_PROJECTION_METRICS_PORT (default 9100): Prometheus metrics at /metrics.
+- KP_PROJECTION_CURSOR_RESET (optional) and KP_PROJECTION_CURSOR_RESET_TO: after the platform's
+  database is restored to an earlier time (#57 design §7.2, #78's runbook), the deployment sets
+  a number from 1, above every earlier one, and the feed position to rewind to, or no position
+  to bootstrap again. The start applies it once and records the number, so the setting may
+  stay; a lower or equal number changes nothing. A reader stopped on a cursor report refused as
+  ahead of the feed (`kp_projection_reader_halted` 1) reads again only after a reset.
 
 Exit codes: 0 after SIGTERM or SIGINT (the run in progress finishes first; a run cut short is
 taken again at the next start); 1 on a failure, such as a Build the platform already serves
@@ -79,14 +85,23 @@ def main() -> int:
             "retention_s": float(os.environ.get("KP_PROJECTION_RETENTION_S", RETENTION_S)),
             "approval_ref": os.environ.get("KP_PROJECTION_APPROVAL_REF") or None,
             "evidence_ref": os.environ.get("KP_PROJECTION_EVIDENCE_REF") or None,
+            "cursor_reset": _cursor_reset(),
         }
     except KeyError as missing:
         log.error("setting missing: %s", missing.args[0])
         return 2
     except ValueError:
-        log.error("a numeric KP_PROJECTION_ setting is not a number")
+        log.error("a numeric KP_PROJECTION_ setting is not a number, or a reset is below 1")
         return 2
     return asyncio.run(run(**settings))
+
+
+def _cursor_reset() -> tuple[int, str | None] | None:
+    if not (number := os.environ.get("KP_PROJECTION_CURSOR_RESET")):
+        return None
+    if int(number) < 1:
+        raise ValueError(number)
+    return int(number), os.environ.get("KP_PROJECTION_CURSOR_RESET_TO") or None
 
 
 async def run(
@@ -102,6 +117,7 @@ async def run(
     retention_s: float = RETENTION_S,
     approval_ref: str | None = None,
     evidence_ref: str | None = None,
+    cursor_reset: tuple[int, str | None] | None = None,
 ) -> int:
     async with await psycopg.AsyncConnection.connect(dsn, autocommit=True) as lock:
         [(held,)] = await (
@@ -129,6 +145,7 @@ async def run(
                     retention_s=retention_s,
                     approval_ref=approval_ref,
                     evidence_ref=evidence_ref,
+                    cursor_reset=cursor_reset,
                 ).run(stop, workers, narrowing_workers, heartbeat_s)
         except* Retired:
             log.error("build retired: build_id=%s; name a new KP_PROJECTION_BUILD_ID", build_id)

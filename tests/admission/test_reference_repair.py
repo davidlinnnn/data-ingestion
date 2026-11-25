@@ -4,14 +4,17 @@ an expired cursor (DR A4, R-a) and the cursor reset after a restore (#57 design 
 harness of test_reference_projection.py: the real api, the projection on its own database."""
 
 import asyncio
+import logging
 import re
 
 import httpx
 import pytest
 
 from kp_admission import feed
+from kp_reference_projection import cli
 from kp_reference_projection import projection as projection_module
 from tests.admission import test_reference_projection as harness
+from tests.admission.test_reference_builds import local
 from tests.admission.test_reference_projection import (
     delete,
     enforce,
@@ -19,9 +22,10 @@ from tests.admission.test_reference_projection import (
     mirror,
     projection,
     ready_document,
+    sample,
     settle,
 )
-from tests.admission.test_serving import accepted
+from tests.admission.test_serving import accepted, revised
 from tests.admission.test_status import document
 
 platform, pool, store, reader = harness.platform, harness.pool, harness.store, harness.reader
@@ -237,3 +241,116 @@ async def test_a_capture_waits_for_every_report_window_open_so_no_version_is_in_
     assert waited
     assert await capturing == "installed"
     await consistent(conn, store)
+
+
+async def local_cursor(store) -> str:
+    async with store.connection() as projection_conn:
+        [(cursor,)] = await (await projection_conn.execute("SELECT cursor FROM reader")).fetchall()
+    return cursor
+
+
+async def test_a_cursor_reset_from_the_settings_rewinds_once_and_a_replay_changes_nothing(
+    conn, platform, store, reader
+):
+    """#57 design §7.2: after a restore to T, positions after T are given again to new events,
+    so a reader that does not rewind skips them. The stand-in: the saved cursor is moved past
+    B's acceptance, as a reused position would leave it (docs/validation/57 measured that)."""
+    a, _ = await ready_document(conn, platform, reader, "A")
+    restore_point = await local_cursor(store)
+    await revised(conn, a, "srv_a2")
+    platform.contents["crv_a2"] = ["# A2"]
+    await accepted(conn, a, "srv_a2", "crv_a2")
+    await settle(reader)  # read after T: replayed by the rewind
+    before = await local(store, "SELECT * FROM entry ORDER BY document_uid, resource_id")
+    b, srv_b = await document(conn, "B")
+    platform.contents["crv_b1"] = ["# B"]
+    await accepted(conn, b, srv_b, "crv_b1")
+    async with store.connection() as projection_conn:
+        await projection_conn.execute("UPDATE reader SET cursor = %s", (await feed.head(conn),))
+
+    rewound = projection(platform, store, cursor_reset=(1, restore_point))
+    await rewound.start()
+    at_start = await local_cursor(store)
+    await settle(rewound)
+    again = projection(platform, store, cursor_reset=(1, restore_point))  # a later restart
+    await again.start()
+
+    assert at_start == restore_point
+    assert await local_cursor(store) > restore_point  # the same setting does not rewind again
+    assert [e[0] for e in await entries(store)] == sorted([a, b])
+    after = await local(store, "SELECT * FROM entry WHERE document_uid = %s", a)
+    assert after == [row for row in before if row[1] == a]  # the replay rewrote nothing
+    await consistent(conn, store)
+
+
+async def test_a_refused_old_cursor_stops_the_reader_until_a_reset_even_across_a_restart(
+    conn, platform, store, reader
+):
+    """#57 design §7.2: a cursor reported from before a restore answers 400 while the feed has
+    not reached it. The reader stops and says so on a gauge; the 400 can stop answering, so the
+    stop lasts until a reset."""
+    await ready_document(conn, platform, reader, "A")
+    head = await feed.head(conn)
+    ahead = f"{int(head[:16], 16) + 1000:016x}{0:016x}"
+    async with store.connection() as projection_conn:
+        await projection_conn.execute("UPDATE reader SET cursor = %s", (ahead,))
+
+    await reader.read_once()
+    halted = sample("kp_projection_reader_halted")
+    reads = len([r for r in platform.sent if r.url.path == "/read/v1/feed"])
+    restarted = projection(platform, store)
+    await restarted.start()
+    await restarted.read_once()
+    still = len([r for r in platform.sent if r.url.path == "/read/v1/feed"]) == reads
+    reset = projection(platform, store, cursor_reset=(1, None))  # None: bootstrap again
+    await reset.start()
+    await settle(reset)
+
+    assert halted == 1 and still
+    assert sample("kp_projection_reader_halted") == 0
+    assert await local_cursor(store) <= await feed.head(conn)
+    await consistent(conn, store)
+
+
+@pytest.mark.parametrize(
+    ("number", "to", "expected"),
+    [("2", "00ff", (2, "00ff")), ("3", "", (3, None)), (None, None, None)],
+)
+def test_the_cursor_reset_is_read_from_the_deployments_settings(
+    monkeypatch, root_logging, number, to, expected
+):
+    for name, value in (
+        ("KP_PROJECTION_CURSOR_RESET", number),
+        ("KP_PROJECTION_CURSOR_RESET_TO", to),
+    ):
+        if value is None:
+            monkeypatch.delenv(name, raising=False)
+        else:
+            monkeypatch.setenv(name, value)
+    for name in ("KP_PLATFORM_URL", "KP_PROJECTION_CREDENTIAL", "KP_PROJECTION_DATABASE_URL"):
+        monkeypatch.setenv(name, "x")
+    seen = {}
+
+    async def run(**settings):
+        seen.update(settings)
+        return 0
+
+    monkeypatch.setattr(cli, "run", run)
+    httpx_level = logging.getLogger("httpx").level
+    try:
+        assert cli.main() == 0
+    finally:
+        logging.getLogger("httpx").setLevel(httpx_level)  # main() quiets httpx process-wide
+    assert seen["cursor_reset"] == expected
+
+
+@pytest.mark.parametrize("number", ["0", "-1", "one"])
+def test_a_cursor_reset_that_is_not_a_number_from_1_exits_2(monkeypatch, root_logging, number):
+    monkeypatch.setenv("KP_PROJECTION_CURSOR_RESET", number)
+    for name in ("KP_PLATFORM_URL", "KP_PROJECTION_CREDENTIAL", "KP_PROJECTION_DATABASE_URL"):
+        monkeypatch.setenv(name, "x")
+    httpx_level = logging.getLogger("httpx").level
+    try:
+        assert cli.main() == 2
+    finally:
+        logging.getLogger("httpx").setLevel(httpx_level)

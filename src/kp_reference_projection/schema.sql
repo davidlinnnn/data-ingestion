@@ -6,6 +6,10 @@ CREATE TABLE IF NOT EXISTS reader (
     one    boolean PRIMARY KEY DEFAULT true CHECK (one),
     cursor text NOT NULL
 );
+-- The last cursor reset applied (KP_PROJECTION_CURSOR_RESET), and when the reader stopped on a
+-- cursor report refused as ahead of the feed (#281, #57 design §7.2).
+ALTER TABLE reader ADD COLUMN IF NOT EXISTS reset bigint NOT NULL DEFAULT 0;
+ALTER TABLE reader ADD COLUMN IF NOT EXISTS halted_at timestamptz;
 
 -- The Builds (DR §4). `retiring` stops taking work while its data is cleared; `retired` is
 -- reported once the data is gone. Each follows the feed from `start_position` (DR D2).

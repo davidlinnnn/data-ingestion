@@ -95,6 +95,10 @@ view_seconds = Histogram(
     "time from a repair view's capture to its last page installed",
     buckets=(0.1, 0.5, 1, 5, 15, 60, 300, 900, 3600),
 )
+halted = Gauge(
+    "kp_projection_reader_halted",
+    "1 while the reader stopped on a cursor report refused as invalid (400), until a reset",
+)
 repair_age = Gauge(
     "kp_projection_repair_request_age_seconds",
     "age of the oldest repair request standing at the last heartbeat, 0 for none",
@@ -189,6 +193,7 @@ class Projection:
         retention_s: float = RETENTION_S,
         approval_ref: str | None = None,
         evidence_ref: str | None = None,
+        cursor_reset: tuple[int, str | None] | None = None,
     ) -> None:
         self.sdk, self.pool, self.build_id = sdk, pool, build_id
         self.poll_s, self.retry_s, self.run_timeout_s, self.page = (
@@ -199,6 +204,7 @@ class Projection:
         )
         self.retention_s = retention_s
         self.approval_ref, self.evidence_ref = approval_ref, evidence_ref
+        self.cursor_reset = cursor_reset
         self.reports = _Reports()
         self._viewing: set[str] = set()  # the Builds with a repair view in transfer
 
@@ -214,6 +220,8 @@ class Projection:
             if not await (await conn.execute("SELECT 1 FROM reader")).fetchone():
                 head = (await self.sdk.feed(None))["next_cursor"]
                 await conn.execute("INSERT INTO reader (cursor) VALUES (%s)", (head,))
+        await self._reset_cursor()
+        async with self.pool.connection() as conn:
             rows = await (await conn.execute("SELECT build_id, state FROM build")).fetchall()
             builds = dict(rows)
             # A recorded switch, sent or not, means the Build was reported `building` before.
@@ -230,6 +238,34 @@ class Projection:
             await self._create()
         if state in (None, "building") and not switched:
             await self.sdk.report_build(self.build_id, {"state": "building"})
+
+    async def _reset_cursor(self) -> None:
+        """Applies `cursor_reset`, (number, position), once: a number above the last one applied
+        rewinds the saved cursor to the position, or bootstraps again when it is None (#57
+        design §7.2). The setting stays in the deployment, so a restart must not apply it
+        again; a lower or equal number changes nothing."""
+        async with self.pool.connection() as conn:
+            [(applied, stopped)] = await (
+                await conn.execute("SELECT reset, halted_at IS NOT NULL FROM reader")
+            ).fetchall()
+        halted.set(stopped)
+        if self.cursor_reset is None or self.cursor_reset[0] <= applied:
+            if self.cursor_reset and self.cursor_reset[0] < applied:
+                log.warning(
+                    "cursor reset ignored: reset=%s applied=%s", self.cursor_reset[0], applied
+                )
+            return
+        number, position = self.cursor_reset
+        if position is None:
+            await self.bootstrap(number)
+            return
+        async with self.pool.connection() as conn, conn.transaction():
+            await conn.execute("UPDATE work SET at_least = NULL")  # positions of the lost timeline
+            await conn.execute(
+                "UPDATE reader SET cursor = %s, reset = %s, halted_at = NULL", (position, number)
+            )
+        halted.set(0)
+        log.warning("cursor reset: reset=%s position=%s", number, position)
 
     async def _give_up(self, build_id: str) -> None:
         """Retires a Build no longer named, unless the platform took its switch before a crash
@@ -447,7 +483,11 @@ class Projection:
         once a read finds no more, tries the switch of `build_id` and reports the backfills
         not reported yet. Returns the events read."""
         async with self.pool.connection() as conn:
-            [(cursor,)] = await (await conn.execute("SELECT cursor FROM reader")).fetchall()
+            [(cursor, stopped)] = await (
+                await conn.execute("SELECT cursor, halted_at IS NOT NULL FROM reader")
+            ).fetchall()
+        if stopped:  # until a cursor reset
+            return 0
         try:
             page = await self.sdk.feed(cursor, self.page)
         except PlatformError as error:
@@ -459,8 +499,22 @@ class Projection:
         await self.enqueue(page["events"], page["next_cursor"])
         try:
             await self.sdk.report_cursor(page["next_cursor"])
-        except PlatformError as error:  # CURSOR_BACKWARDS needs a cursor reset: #281
+        except PlatformError as error:
+            # CURSOR_BACKWARDS: the platform's position wins there; the reader goes on from its own.
             failures.labels("report_cursor", error.reason).inc()
+            if error.status == 400:
+                # Ahead of the feed: the platform's database was restored to before this cursor,
+                # and events after the restore point may sit below it (#57 design §7.2).
+                async with self.pool.connection() as conn:
+                    await conn.execute("UPDATE reader SET halted_at = now()")
+                halted.set(1)
+                log.error(
+                    "reader stopped: projection=%s position=%s reason=%s; reset the cursor",
+                    self.sdk.projection,
+                    page["next_cursor"],
+                    error.reason,
+                )
+                return 0
             log.warning(
                 "cursor refused: projection=%s reason=%s", self.sdk.projection, error.reason
             )
@@ -469,10 +523,11 @@ class Projection:
             await self.report_backfills()
         return len(page["events"])
 
-    async def bootstrap(self) -> None:
+    async def bootstrap(self, reset: int | None = None) -> None:
         """Reads everything again from the feed's head (DR A4), for every Build that follows the
         feed: the start is fixed first, then each Source is reconciled, and so is each Document
-        the store holds, which also removes one the enumeration no longer returns (R-a)."""
+        the store holds, which also removes one the enumeration no longer returns (R-a). `reset`
+        is the number of the cursor reset this applies."""
         head = (await self.sdk.feed(None))["next_cursor"]
         sources = await self.sdk.sources()
         async with self.pool.connection() as conn, conn.transaction():
@@ -495,8 +550,12 @@ class Projection:
             )
             # A position read before a restore may never be reached again (#57 design §7.2).
             await conn.execute("UPDATE work SET at_least = NULL")
-            await conn.execute("UPDATE reader SET cursor = %s", (head,))
-        log.warning("cursor bootstrapped: position=%s count=%s", head, len(sources))
+            await conn.execute(
+                "UPDATE reader SET cursor = %s, halted_at = NULL, reset = coalesce(%s, reset)",
+                (head, reset),
+            )
+        halted.set(0)
+        log.warning("cursor bootstrapped: position=%s count=%s reset=%s", head, len(sources), reset)
 
     async def enqueue(self, events: list[dict[str, Any]], next_cursor: str) -> None:
         """Queues each event for every Build not retired and saves `next_cursor`, in one
