@@ -11,7 +11,13 @@ import pytest
 
 from kp_reference_projection import projection as projection_module
 from tests.admission import test_reference_projection as harness
-from tests.admission.test_reference_projection import entries, mirror, ready_document
+from tests.admission.test_reference_projection import (
+    entries,
+    mirror,
+    projection,
+    ready_document,
+    settle,
+)
 
 platform, pool, store, reader = harness.platform, harness.pool, harness.store, harness.reader
 
@@ -53,6 +59,7 @@ async def tampered(conn, platform, store, reader, *names: str) -> None:
         await ready_document(conn, platform, reader, name)
     async with store.connection() as projection_conn:
         await projection_conn.execute("UPDATE entry SET canonical_revision_id = 'crv_x'")
+    platform.sent.clear()  # the view sent before the first switch is not one of these
 
 
 def discard_first_page(reason: str):
@@ -124,3 +131,34 @@ async def test_a_view_in_transfer_answers_every_request_its_pages_and_heartbeats
     assert after["b1"]["repair_requested"] is None
     assert len({view for view, _ in pages_sent(platform)}) == 1
     assert [page for _, page in pages_sent(platform)] == ["1", "2"]
+
+
+async def test_a_view_is_sent_once_before_a_switch_and_not_again_when_the_switch_is_retried(
+    conn, platform, store, reader
+):
+    await ready_document(conn, platform, reader, "A")
+    b2 = projection(platform, store, "b2")
+    await b2.start()
+
+    async def refuse_first_switch(request: httpx.Request) -> httpx.Response | None:
+        if request.url.path.endswith("/builds/b2") and b"serving" in request.content:
+            if not refuse_first_switch.done:  # type: ignore[attr-defined]
+                refuse_first_switch.done = True  # type: ignore[attr-defined]
+                info = {"reason": "GATE_FAILED", "metadata": {"gate": "caught_up"}}
+                error = {"code": 409, "status": "ABORTED", "message": "m", "details": [info]}
+                return httpx.Response(409, json={"error": error})
+        return None
+
+    refuse_first_switch.done = False  # type: ignore[attr-defined]
+    platform.hooks.append(refuse_first_switch)
+    await settle(b2)
+    await settle(b2)
+
+    b2_calls = [r for r in platform.sent if "/builds/b2" in r.url.path]
+    views = [i for i, r in enumerate(b2_calls) if VIEW_PAGE.search(r.url.path)]
+    sent = [i for i, r in enumerate(b2_calls) if b"serving" in r.content]
+    assert len(views) == 1 and len(sent) == 2
+    assert views[0] < sent[0]
+    async with conn.transaction():
+        states = dict(await (await conn.execute("SELECT build_id, state FROM build")).fetchall())
+    assert states == {"b1": "retained", "b2": "serving"}

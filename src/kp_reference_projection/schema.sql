@@ -32,6 +32,8 @@ CREATE TABLE IF NOT EXISTS switch (
     recorded_at       timestamptz NOT NULL DEFAULT now(),
     taken_at          timestamptz     -- when the platform took it
 );
+-- When the repair view sent before the switch was installed (#281, DR §5.4 review m8).
+ALTER TABLE switch ADD COLUMN IF NOT EXISTS viewed_at timestamptz;
 
 -- One row per (Build, Document) to reconcile, coalescing its events (DR A3, A9).
 CREATE TABLE IF NOT EXISTS work (

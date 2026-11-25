@@ -305,14 +305,16 @@ class Projection:
                 " (SELECT 1 FROM switch WHERE build_id = %s AND taken_at IS NULL)",
                 (self.build_id, feed_position, self.approval_ref, self.evidence_ref, self.build_id),
             )
-            [(switch_seq, approval_ref, evidence_ref)] = await (
+            [(switch_seq, approval_ref, evidence_ref, viewed_at)] = await (
                 await conn.execute(
                     "UPDATE switch SET feed_position = %s, replaces = %s"
                     " WHERE build_id = %s AND taken_at IS NULL"
-                    " RETURNING switch_seq, approval_ref, evidence_ref",
+                    " RETURNING switch_seq, approval_ref, evidence_ref, viewed_at",
                     (feed_position, replaces, self.build_id),
                 )
             ).fetchall()
+        if viewed_at is None and not await self._view_before(switch_seq):
+            return
         report = {
             "state": "serving",
             "switch_seq": switch_seq,
@@ -337,6 +339,23 @@ class Projection:
             log.warning("switch late: build_id=%s switch_seq=%s", self.build_id, switch_seq)
             return
         await self._took(self.build_id, switch_seq)
+
+    async def _view_before(self, switch_seq: int) -> bool:
+        """Sends `build_id`'s repair view before its switch (DR §5.4 review m8), once per switch
+        record, so a refused switch tried again after each read does not send it again."""
+        try:
+            view = await self.repair(self.build_id)
+        except PlatformError as error:
+            failures.labels("switch", error.reason).inc()
+            log.warning("switch view failed: build_id=%s reason=%s", self.build_id, error.reason)
+            return False
+        if view != "installed":
+            return False  # in transfer or discarded: tried again after the next read
+        async with self.pool.connection() as conn:
+            await conn.execute(
+                "UPDATE switch SET viewed_at = now() WHERE switch_seq = %s", (switch_seq,)
+            )
+        return True
 
     async def _took(self, build_id: str, switch_seq: int) -> None:
         """Records the switch the platform took: the Build serves, the one it replaced is
