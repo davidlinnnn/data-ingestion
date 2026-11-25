@@ -72,14 +72,14 @@ without_liveness = Gauge(
 )
 
 TOMBSTONE = timedelta(days=30)  # how long a `removed` fact is held (DR §5.3)
-# Provisional until #127 measures a projection's store writes: a slow write, with a liveness
-# pause, stays below it, and a lost confirmation is repaired within the hour.
+# Kept after #281 measured a store write at most 0.1 s (docs/validation/281): a slow write, with
+# a liveness pause, stays below it, and a lost confirmation is repaired within the hour.
 PENDING_MAX = timedelta(minutes=30)
-# Provisional until #127 measures a view's transfer: well below TOMBSTONE (DR §5.3), long enough
-# to ride out a platform outage overnight. A report retry gives up after it too (spec §7.4).
+# Kept after #281 measured 21 s for a view of 50,000 entries: well below TOMBSTONE (DR §5.3), long
+# enough to ride out a platform outage overnight. A report retry gives up after it too (§7.4).
 VIEW_LIFETIME = timedelta(hours=24)
 CLOCK_SKEW = timedelta(minutes=1)  # how far ahead of the platform a view's captured_at may be
-SWITCH_LAG_MAX_S = 300  # provisional: how far behind the feed a Build may be when it switches
+SWITCH_LAG_MAX_S = 300  # how far behind the feed a Build may switch; a reader lagged 1 s (#281)
 
 BuildState = Literal["building", "serving", "retained", "retired"]
 

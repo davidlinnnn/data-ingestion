@@ -1086,8 +1086,8 @@ projection; `replaces`, the Build serving now (`null` when none serves); and
 owner's `approval_ref` and `evidence_ref` (DR D2). The platform re-runs the
 gates in this order and refuses the switch with the first that fails:
 `replaces` names another Build than the one serving; `caught_up`, the oldest
-feed entry after `feed_position` has waited more than 300 seconds (provisional
-until #127 measures a reader); `coverage`, it serves fewer Documents than the
+feed entry after `feed_position` has waited more than 300 seconds (kept after
+[#281's measurements](../validation/281/README.md): a reader at most 1 s behind at the burst rate); `coverage`, it serves fewer Documents than the
 Build it replaces, counting on both sides the `included` facts and the
 `pending` ones written over a revision still served (§7.1);
 `removed_documents`, an `included` or `pending` fact of
@@ -1165,7 +1165,8 @@ the SHA-256 of each entry's `document_uid`, `resource_id` and
 `canonical_revision_id` joined by the byte 0x1F, UTF-8; all zeros for none. The
 platform computes the same over the Build's `included` and `pending` facts, and
 requests a repair when either differs, or when a `pending` fact is older than
-`PENDING_MAX`: 30 minutes, provisional until #127 measures a store write. It
+`PENDING_MAX`: 30 minutes (kept after [#281's measurements](../validation/281/README.md): a store write
+took at most 0.1 s, and the reference projection ends a run at 600 s). It
 must exceed the longest write, a liveness pause included.
 
 **Repair views.** A repair view is the Build's whole state captured at one
@@ -1198,8 +1199,9 @@ ahead of the platform's clock.
   `incomplete` until every page has arrived, then `installed`; a page of the
   installed view sent again answers `installed` and runs the recompute of
   readiness again.
-- A view must be complete within 24 hours of `captured_at` (provisional until
-  #127 measures a transfer; below the tombstones' 30 days). After that the
+- A view must be complete within 24 hours of `captured_at` (kept after
+  [#281's measurements](../validation/281/README.md): a view of 50,000 entries transferred in 21 s;
+  the lifetime rides out a platform outage, below the tombstones' 30 days). After that the
   view is discarded, by its next page, which answers `409` `VIEW_DISCARDED`
   `expired`, or by the Build's next registration, fact, heartbeat or status
   report, and a repair is
@@ -1310,8 +1312,13 @@ replacement is one transaction, which the database ends at 60 seconds, or at
 too large for it never installs a view, and resending repeats the same
 transaction; after lost writes that keeps Source Deletion's judgment suspended.
 The sign is repair requests with no `kp_serving_repair_seconds` observation and
-`503` answers to the view's last page (#99 measures it). Their duration is not measured: #99 measures it, and until then a
-caller allows for a call that outlasts its timeout and resends. The
+`503` answers to the view's last page (#99 measures it). Their duration was
+measured once, on one machine ([#281's measurements](../validation/281/README.md)):
+for a view of 50,000 entries the replacement took 1.6 s and the whole last page
+20 s, most of it the recompute, about 1.2 ms per real Document, so a Build of
+some 50,000 Documents reaches a 60 s client timeout. #99 measures them on the
+real environment, and until then a caller allows for a call that outlasts its
+timeout and resends. The
 reports of one Build are taken one at a time. The readiness a query answers is
 computed when it answers; only `since` comes from the stored moment.
 
