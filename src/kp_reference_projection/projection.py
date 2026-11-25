@@ -60,6 +60,7 @@ STAGES = ["write"]  # what KP_PIPELINES registers for this projection (spec §7.
 METHOD_VERSION = "reference-projection@1"
 LIVE = ["building", "serving", "retained"]  # the Builds that follow the feed and take work
 RETENTION_S = 7 * 24 * 3600  # DR D2's default
+REPORT_LIFETIME_S = 24 * 3600  # a report is resent this long from issued_at, then a view (§7.4)
 VIEW_PAGE = 1000  # entries per repair view page, the most a page takes (spec §7.4)
 VIEW_FIELDS = (
     "document_uid",
@@ -845,8 +846,9 @@ class Projection:
                 await conn.execute(
                     "SELECT resource_id, source_revision_id, canonical_revision_id,"
                     " markdown IS NOT NULL, fact_version, issued_at FROM entry"
-                    " WHERE build_id = %s AND document_uid = %s AND NOT reported",
-                    (build_id, uid),
+                    " WHERE build_id = %s AND document_uid = %s AND NOT reported"
+                    " AND issued_at > now() - make_interval(secs => %s)",
+                    (build_id, uid, REPORT_LIFETIME_S),
                 )
             ).fetchall()
         if not rows:
@@ -904,7 +906,7 @@ class Projection:
         """Sends, for each Build not retired (`building` and `retained` too, spec §7.4), the
         count and digest of its store entries and unfinished registrations, a registration
         winning for a key with both, with no report in flight. Returns the answers by Build."""
-        answers = {}
+        answers, gave_up = {}, set()
         async with self.reports.quiet():
             async with self.pool.connection() as conn:
                 rows = await conn.execute(
@@ -913,7 +915,9 @@ class Projection:
                 builds = [build_id for (build_id,) in await rows.fetchall()]
             for build_id in builds:
                 try:  # one Build's failure does not cost the others their liveness
-                    answers[build_id] = await self._beat(build_id)
+                    answers[build_id], expired = await self._beat(build_id)
+                    if expired:
+                        gave_up.add(build_id)
                 except PlatformError as error:
                     failures.labels("heartbeat", error.reason).inc()
                     log.warning("heartbeat failed: build_id=%s reason=%s", build_id, error.reason)
@@ -925,6 +929,7 @@ class Projection:
                 )
                 since = datetime.fromisoformat(requested["requested_at"])
                 oldest = max(oldest, (datetime.now(UTC) - since).total_seconds())
+            if requested or build_id in gave_up:
                 try:
                     await self.repair(build_id)
                 except PlatformError as error:
@@ -933,8 +938,15 @@ class Projection:
         repair_age.set(oldest)
         return answers
 
-    async def _beat(self, build_id: str) -> dict[str, Any]:
+    async def _beat(self, build_id: str) -> tuple[dict[str, Any], bool]:
+        """The heartbeat's answer, and whether a fact unsent past REPORT_LIFETIME_S was given up
+        to a repair view instead."""
         async with self.pool.connection() as conn:
+            expired = await conn.execute(
+                "UPDATE entry SET reported = true WHERE build_id = %s AND NOT reported"
+                " AND issued_at <= now() - make_interval(secs => %s)",
+                (build_id, REPORT_LIFETIME_S),
+            )
             unsent = await conn.execute(
                 "SELECT DISTINCT document_uid FROM entry WHERE build_id = %s AND NOT reported",
                 (build_id,),
@@ -958,7 +970,8 @@ class Projection:
         digest = 0
         for row in rows:
             digest ^= int.from_bytes(hashlib.sha256("\x1f".join(row).encode()).digest())
-        return await self.sdk.heartbeat(build_id, len(rows), f"{digest:064x}")
+        answer = await self.sdk.heartbeat(build_id, len(rows), f"{digest:064x}")
+        return answer, bool(expired.rowcount)
 
     # Repair
 

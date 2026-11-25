@@ -18,6 +18,8 @@ from tests.admission.test_reference_projection import (
     ready_document,
     settle,
 )
+from tests.admission.test_serving import accepted
+from tests.admission.test_status import document
 
 platform, pool, store, reader = harness.platform, harness.pool, harness.store, harness.reader
 
@@ -162,3 +164,32 @@ async def test_a_view_is_sent_once_before_a_switch_and_not_again_when_the_switch
     async with conn.transaction():
         states = dict(await (await conn.execute("SELECT build_id, state FROM build")).fetchall())
     assert states == {"b1": "retained", "b2": "serving"}
+
+
+async def test_a_fact_unsent_for_24_hours_is_not_sent_again_and_a_view_restates_it(
+    conn, platform, store, reader
+):
+    async def facts_down(request: httpx.Request) -> httpx.Response | None:
+        return httpx.Response(503) if request.url.path.endswith("/facts") else None
+
+    platform.hooks.append(facts_down)
+    uid, srv = await document(conn, "A")
+    platform.contents["crv_a1"] = ["# A"]
+    await accepted(conn, uid, srv, "crv_a1")
+    await reader.read_once()
+    assert await reader.work_once()  # stored; the run fails on its confirmation
+    platform.hooks.clear()
+    async with store.connection() as projection_conn:
+        await projection_conn.execute(
+            "UPDATE entry SET issued_at = issued_at - interval '25 hours' WHERE NOT reported"
+        )
+    platform.sent.clear()
+
+    first = await reader.heartbeat()
+    second = await reader.heartbeat()
+
+    assert not [r for r in platform.sent if r.url.path.endswith("/facts")]
+    assert len({view for view, _ in pages_sent(platform)}) == 1
+    assert first["b1"]["repair_requested"] is None  # a pending fact, not yet PENDING_MAX
+    assert second["b1"]["repair_requested"] is None
+    await consistent(conn, store)
