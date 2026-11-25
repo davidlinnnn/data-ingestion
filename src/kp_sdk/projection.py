@@ -180,6 +180,14 @@ class ProjectionClient:
     async def heartbeat(self, build_id: str, count: int, digest: str) -> dict[str, Any]:
         return await self._post(build_id, "heartbeats", {"count": count, "digest": digest})
 
+    async def repair_page(
+        self, build_id: str, view_id: str, page: int, body: dict[str, Any]
+    ) -> dict[str, Any]:
+        """`{"view", "repair_requested"}` for one page of a repair view; a discarded view raises
+        `VIEW_DISCARDED` with its `reason` in the metadata (409)."""
+        path = f"/report/v1/builds/{_q(build_id)}/repair-views/{_q(view_id)}/pages/{page}"
+        return (await self._call("PUT", path, json=body)).json()
+
     async def report_attempt(self, build_id: str, report: dict[str, Any]) -> dict[str, Any] | None:
         """None when taken or a resend; the current position `{"attempt_no", "seq"}` when the
         report is out of order (409). A retired Build raises `BUILD_STATE`."""

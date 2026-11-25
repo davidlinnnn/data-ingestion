@@ -60,6 +60,15 @@ STAGES = ["write"]  # what KP_PIPELINES registers for this projection (spec §7.
 METHOD_VERSION = "reference-projection@1"
 LIVE = ["building", "serving", "retained"]  # the Builds that follow the feed and take work
 RETENTION_S = 7 * 24 * 3600  # DR D2's default
+VIEW_PAGE = 1000  # entries per repair view page, the most a page takes (spec §7.4)
+VIEW_FIELDS = (
+    "document_uid",
+    "resource_id",
+    "state",
+    "source_revision_id",
+    "canonical_revision_id",
+    "fact_version",
+)
 
 write_seconds = Histogram(
     "kp_projection_write_seconds",
@@ -79,6 +88,15 @@ failures = Counter(
 backlog = Gauge("kp_projection_backlog", "Documents waiting in the work table", ["priority"])
 source_passes = Gauge(
     "kp_projection_source_passes", "source-level reconciliations not finished, every Build"
+)
+view_seconds = Histogram(
+    "kp_projection_repair_view_seconds",
+    "time from a repair view's capture to its last page installed",
+    buckets=(0.1, 0.5, 1, 5, 15, 60, 300, 900, 3600),
+)
+repair_age = Gauge(
+    "kp_projection_repair_request_age_seconds",
+    "age of the oldest repair request standing at the last heartbeat, 0 for none",
 )
 
 # The claim locks the Build's row in share mode, so `_retire` sees every run its state allowed.
@@ -128,6 +146,7 @@ class _Reports:
     def __init__(self) -> None:
         self._open, self._counting = 0, False
         self._changed = asyncio.Condition()
+        self._one = asyncio.Lock()  # a heartbeat and a capture count one at a time
 
     @asynccontextmanager
     async def window(self) -> AsyncIterator[None]:
@@ -143,15 +162,16 @@ class _Reports:
 
     @asynccontextmanager
     async def quiet(self) -> AsyncIterator[None]:
-        async with self._changed:
-            self._counting = True
-            await self._changed.wait_for(lambda: self._open == 0)
-        try:
-            yield
-        finally:
+        async with self._one:
             async with self._changed:
-                self._counting = False
-                self._changed.notify_all()
+                self._counting = True
+                await self._changed.wait_for(lambda: self._open == 0)
+            try:
+                yield
+            finally:
+                async with self._changed:
+                    self._counting = False
+                    self._changed.notify_all()
 
 
 class Projection:
@@ -183,6 +203,7 @@ class Projection:
         self.retention_s = retention_s
         self.approval_ref, self.evidence_ref = approval_ref, evidence_ref
         self.reports = _Reports()
+        self._viewing: set[str] = set()  # the Builds with a repair view in transfer
 
     # The Builds
 
@@ -877,13 +898,20 @@ class Projection:
                 except PlatformError as error:
                     failures.labels("heartbeat", error.reason).inc()
                     log.warning("heartbeat failed: build_id=%s reason=%s", build_id, error.reason)
+        oldest = 0.0
         for build_id, answer in answers.items():
-            if answer["repair_requested"]:
+            if requested := answer["repair_requested"]:
                 log.warning(
-                    "repair requested: build_id=%s reason=%s",
-                    build_id,
-                    answer["repair_requested"]["reason"],
+                    "repair requested: build_id=%s reason=%s", build_id, requested["reason"]
                 )
+                since = datetime.fromisoformat(requested["requested_at"])
+                oldest = max(oldest, (datetime.now(UTC) - since).total_seconds())
+                try:
+                    await self.repair(build_id)
+                except PlatformError as error:
+                    failures.labels("repair", error.reason).inc()
+                    log.warning("repair failed: build_id=%s reason=%s", build_id, error.reason)
+        repair_age.set(oldest)
         return answers
 
     async def _beat(self, build_id: str) -> dict[str, Any]:
@@ -912,6 +940,73 @@ class Projection:
         for row in rows:
             digest ^= int.from_bytes(hashlib.sha256("\x1f".join(row).encode()).digest())
         return await self.sdk.heartbeat(build_id, len(rows), f"{digest:064x}")
+
+    # Repair
+
+    async def repair(self, build_id: str) -> str | None:
+        """Captures the Build's repair view and sends it page by page (spec §7.4 Repair views,
+        DR §5.4): `installed`; `superseded` when a later view of it is in transfer; None when a
+        view of it is already in transfer, or when it was discarded, which leaves the request
+        standing for the next heartbeat to capture again."""
+        if build_id in self._viewing:
+            return None
+        self._viewing.add(build_id)
+        try:
+            # Every allocation of a fact_version is inside a report window: with none open, every
+            # version up to the watermark is in the rows read, and every later one is above it.
+            async with self.reports.quiet(), self.pool.connection() as conn:
+                [(watermark, captured_at)] = await (
+                    await conn.execute(
+                        "SELECT CASE WHEN is_called THEN last_value ELSE 0 END, clock_timestamp()"
+                        " FROM fact_version"
+                    )
+                ).fetchall()
+                # shortcut: holds the whole Build in memory; page it by key past ~1e6 entries.
+                rows = await (
+                    await conn.execute(
+                        "SELECT document_uid, resource_id, 'included', source_revision_id,"
+                        " canonical_revision_id, fact_version FROM entry WHERE build_id = %s"
+                        " AND markdown IS NOT NULL UNION ALL SELECT document_uid, resource_id,"
+                        " 'pending', source_revision_id, canonical_revision_id, fact_version"
+                        " FROM registration WHERE build_id = %s ORDER BY 1, 2, 3",
+                        (build_id, build_id),
+                    )
+                ).fetchall()
+            view_id, started = uuid.uuid4().hex, time.monotonic()
+            pages = [rows[i : i + VIEW_PAGE] for i in range(0, len(rows), VIEW_PAGE)] or [[]]
+            for number, chunk in enumerate(pages, 1):
+                body = {
+                    "captured_at": captured_at.isoformat(),
+                    "watermark": watermark,
+                    "pages": len(pages),
+                    "entries": [dict(zip(VIEW_FIELDS, row, strict=True)) for row in chunk],
+                }
+                try:
+                    answer = await self.sdk.repair_page(build_id, view_id, number, body)
+                except PlatformError as error:
+                    if error.reason != "VIEW_DISCARDED":
+                        raise
+                    reason = error.metadata.get("reason")
+                    log.warning(
+                        "repair view discarded: build_id=%s view_id=%s page=%s reason=%s",
+                        build_id,
+                        view_id,
+                        number,
+                        reason,
+                    )
+                    return "superseded" if reason == "superseded" else None
+        finally:
+            self._viewing.discard(build_id)
+        view_seconds.observe(time.monotonic() - started)
+        log.info(
+            "repair view installed: build_id=%s view_id=%s pages=%s watermark=%s count=%s",
+            build_id,
+            view_id,
+            len(pages),
+            watermark,
+            len(rows),
+        )
+        return answer["view"]
 
     # The process
 
