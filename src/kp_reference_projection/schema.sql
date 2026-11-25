@@ -93,6 +93,8 @@ CREATE TABLE IF NOT EXISTS entry (
 -- targets withheld), the served Source Revision's time, and the search index.
 ALTER TABLE entry ADD COLUMN IF NOT EXISTS cited text;
 ALTER TABLE entry ADD COLUMN IF NOT EXISTS source_revision_created_at timestamptz;
+-- The Source, so a bootstrap reconciles what the store holds (R-a, #281); null before #281.
+ALTER TABLE entry ADD COLUMN IF NOT EXISTS source_id text;
 -- shortcut: a tsvector holds at most 1 MB, so a far larger Markdown fails its write here;
 -- index a prefix or chunks if the pilot meets one.
 CREATE INDEX IF NOT EXISTS entry_search ON entry USING gin (to_tsvector('simple', markdown));

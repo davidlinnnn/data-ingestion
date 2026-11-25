@@ -9,9 +9,12 @@ import re
 import httpx
 import pytest
 
+from kp_admission import feed
 from kp_reference_projection import projection as projection_module
 from tests.admission import test_reference_projection as harness
 from tests.admission.test_reference_projection import (
+    delete,
+    enforce,
     entries,
     mirror,
     projection,
@@ -28,9 +31,10 @@ VIEW_PAGE = re.compile(r"/repair-views/(?P<view>[^/]+)/pages/(?P<page>\d+)$")
 
 
 async def consistent(conn, store) -> None:
-    """The mirror holds exactly the store: each stored key `included` at its revision."""
+    """The mirror holds exactly the store: each stored key `included` at its revision, every
+    other key a `removed` tombstone or nothing."""
     stored = [(uid, res, "included", crv) for uid, res, crv, _ in await entries(store)]
-    assert await mirror(conn) == stored
+    assert [row for row in await mirror(conn) if row[2] != "removed"] == stored
 
 
 async def test_a_tampered_store_is_repaired_by_the_next_heartbeat(conn, platform, store, reader):
@@ -193,3 +197,24 @@ async def test_a_fact_unsent_for_24_hours_is_not_sent_again_and_a_view_restates_
     assert first["b1"]["repair_requested"] is None  # a pending fact, not yet PENDING_MAX
     assert second["b1"]["repair_requested"] is None
     await consistent(conn, store)
+
+
+async def test_an_expired_cursor_bootstraps_again_and_removes_a_document_deleted_meanwhile(
+    conn, platform, store, reader
+):
+    """SC16 (DR A4, R-a): the reader paused past the feed's retention while A was deleted.
+    The enumeration no longer returns A; only R-a reconciles it out of the store."""
+    a, _ = await ready_document(conn, platform, reader, "A")
+    b, _ = await ready_document(conn, platform, reader, "B")
+    await delete(conn, "A")
+    await conn.execute("UPDATE change_feed_horizon SET position = %s", (await feed.head(conn),))
+    c, srv_c = await document(conn, "C")  # accepted after the drop: read from the new start
+    platform.contents["crv_c1"] = ["# C"]
+    await accepted(conn, c, srv_c, "crv_c1")
+
+    await settle(reader)
+
+    assert [e[0] for e in await entries(store)] == sorted([b, c])
+    await consistent(conn, store)
+    assert await enforce(conn) == {"enforced": 1}
+    assert (await reader.heartbeat())["b1"]["repair_requested"] is None

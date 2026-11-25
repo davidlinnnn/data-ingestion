@@ -132,10 +132,6 @@ class Unsettled(Exception):
     """The state kept moving while the run wrote: the run is retried."""
 
 
-class Expired(Exception):
-    """The cursor is past the feed's retention: the projection needs a bootstrap (#281)."""
-
-
 class Retired(Exception):
     """The Build asked to serve was retired: a retired Build never serves again (spec §7.4)."""
 
@@ -455,9 +451,11 @@ class Projection:
         try:
             page = await self.sdk.feed(cursor, self.page)
         except PlatformError as error:
-            if error.reason == "CURSOR_EXPIRED":
-                raise Expired from error
-            raise
+            if error.reason != "CURSOR_EXPIRED":
+                raise
+            failures.labels("read_feed", error.reason).inc()
+            await self.bootstrap()
+            return 1  # read again, from the new start
         await self.enqueue(page["events"], page["next_cursor"])
         try:
             await self.sdk.report_cursor(page["next_cursor"])
@@ -470,6 +468,35 @@ class Projection:
             await self._switch(page["next_cursor"])
             await self.report_backfills()
         return len(page["events"])
+
+    async def bootstrap(self) -> None:
+        """Reads everything again from the feed's head (DR A4), for every Build that follows the
+        feed: the start is fixed first, then each Source is reconciled, and so is each Document
+        the store holds, which also removes one the enumeration no longer returns (R-a)."""
+        head = (await self.sdk.feed(None))["next_cursor"]
+        sources = await self.sdk.sources()
+        async with self.pool.connection() as conn, conn.transaction():
+            live = await (
+                await conn.execute(
+                    "SELECT build_id FROM build WHERE state = ANY(%s) FOR SHARE", (LIVE,)
+                )
+            ).fetchall()
+            for (build_id,) in live:
+                for source_id in sources:
+                    await _queue_source(conn, build_id, source_id)
+            await conn.execute(
+                "INSERT INTO work (build_id, document_uid, source_id, priority)"
+                " SELECT DISTINCT e.build_id, e.document_uid, e.source_id, %s FROM entry e"
+                " JOIN build b USING (build_id) WHERE b.state = ANY(%s)"
+                " AND e.markdown IS NOT NULL AND e.source_id IS NOT NULL"
+                " ON CONFLICT (build_id, document_uid) DO UPDATE SET"
+                " requested = work.requested + 1, not_before = now()",
+                (PRIORITY["background"], LIVE),
+            )
+            # A position read before a restore may never be reached again (#57 design §7.2).
+            await conn.execute("UPDATE work SET at_least = NULL")
+            await conn.execute("UPDATE reader SET cursor = %s", (head,))
+        log.warning("cursor bootstrapped: position=%s count=%s", head, len(sources))
 
     async def enqueue(self, events: list[dict[str, Any]], next_cursor: str) -> None:
         """Queues each event for every Build not retired and saves `next_cursor`, in one
@@ -676,7 +703,7 @@ class Projection:
                 return
             if dropped == (keep, current["canonical_revision_id"]):
                 break  # the state did not move: the next run tries again after retry_s
-            if await self._write(build_id, uid, keep, current):
+            if await self._write(build_id, uid, source_id, keep, current):
                 return
             dropped = (keep, current["canonical_revision_id"])
         raise Unsettled
@@ -706,7 +733,7 @@ class Projection:
         return row is not None
 
     async def _write(
-        self, build_id: str, uid: str, resource_id: str, current: dict[str, str]
+        self, build_id: str, uid: str, source_id: str, resource_id: str, current: dict[str, str]
     ) -> bool:
         """Registers, reads the content, writes and confirms; False when the write was dropped
         (`SUPERSEDED`, or the content read refused), after reporting what the store holds."""
@@ -739,7 +766,9 @@ class Projection:
             markdown, cited = _texts(json.loads(content))
             created_at = current.get("source_revision_created_at")  # in the state from #268
             async with self.reports.window():
-                await self._store(build_id, uid, resource_id, srv, crv, markdown, cited, created_at)
+                await self._store(
+                    (build_id, uid, resource_id), source_id, srv, crv, markdown, cited, created_at
+                )
                 await self._flush(build_id, uid)
         except Exception as error:
             with suppress(PlatformError):
@@ -770,35 +799,35 @@ class Projection:
 
     async def _store(
         self,
-        build_id: str,
-        uid: str,
-        resource_id: str,
+        key: tuple[str, str, str],
+        source_id: str,
         srv: str,
         crv: str,
         markdown: str,
         cited: str,
         created_at: str | None,
     ) -> None:
-        """The write and the end of its registration, in one transaction; `included` follows."""
+        """The write of `key`, (Build, uid, Resource), and the end of its registration, in one
+        transaction; `included` follows."""
         async with self.pool.connection() as conn, conn.transaction():
             await conn.execute(
                 "DELETE FROM registration WHERE build_id = %s AND document_uid = %s"
                 " AND resource_id = %s",
-                (build_id, uid, resource_id),
+                key,
             )
             await conn.execute(
-                "INSERT INTO entry (build_id, document_uid, resource_id, source_revision_id,"
-                " canonical_revision_id, markdown, cited, source_revision_created_at,"
-                " fact_version, issued_at) VALUES"
-                " (%s, %s, %s, %s, %s, %s, %s, %s, nextval('fact_version'), now())"
+                "INSERT INTO entry (build_id, document_uid, resource_id, source_id,"
+                " source_revision_id, canonical_revision_id, markdown, cited,"
+                " source_revision_created_at, fact_version, issued_at) VALUES"
+                " (%s, %s, %s, %s, %s, %s, %s, %s, %s, nextval('fact_version'), now())"
                 " ON CONFLICT (build_id, document_uid, resource_id) DO UPDATE SET"
-                " source_revision_id = excluded.source_revision_id,"
+                " source_id = excluded.source_id, source_revision_id = excluded.source_revision_id,"
                 " canonical_revision_id = excluded.canonical_revision_id,"
                 " markdown = excluded.markdown, cited = excluded.cited,"
                 " source_revision_created_at = excluded.source_revision_created_at,"
                 " fact_version = excluded.fact_version, issued_at = excluded.issued_at,"
                 " reported = false",
-                (build_id, uid, resource_id, srv, crv, markdown, cited, created_at),
+                (*key, source_id, srv, crv, markdown, cited, created_at),
             )
 
     async def _drop(
@@ -1047,7 +1076,7 @@ class Projection:
     ):
         """The reader, `narrowing_workers` that take only narrowing work, `workers` that take
         any, and the heartbeat with the retirement of expired Builds, until `stop` is set.
-        Raises Expired when the cursor expired, Retired when `build_id` was retired."""
+        Raises Retired when `build_id` was retired."""
         await self.start()
 
         async def reading() -> None:

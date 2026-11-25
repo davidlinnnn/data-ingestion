@@ -22,9 +22,9 @@ Environment:
 - KP_PROJECTION_METRICS_PORT (default 9100): Prometheus metrics at /metrics.
 
 Exit codes: 0 after SIGTERM or SIGINT (the run in progress finishes first; a run cut short is
-taken again at the next start); 1 on a failure, such as an expired cursor, which needs a
-bootstrap (#281), a Build the platform already serves started on a new database, or a retired
-KP_PROJECTION_BUILD_ID, each of which needs a new KP_PROJECTION_BUILD_ID; 2 for a missing or
+taken again at the next start); 1 on a failure, such as a Build the platform already serves
+started on a new database, or a retired KP_PROJECTION_BUILD_ID, each of which needs a new
+KP_PROJECTION_BUILD_ID; 2 for a missing or
 malformed setting; 3 when another process already runs against the same database. One process
 per database, so its Deployment uses the `Recreate` strategy; a run in progress may take up to
 600 s, so a shorter termination grace period only means that run is taken again at the next
@@ -55,7 +55,7 @@ import uvicorn
 from psycopg_pool import AsyncConnectionPool
 
 from kp_reference_projection import SCHEMA, query
-from kp_reference_projection.projection import RETENTION_S, Expired, Projection, Retired
+from kp_reference_projection.projection import RETENTION_S, Projection, Retired
 from kp_sdk.projection import ProjectionClient
 
 log = logging.getLogger(__name__)
@@ -130,9 +130,6 @@ async def run(
                     approval_ref=approval_ref,
                     evidence_ref=evidence_ref,
                 ).run(stop, workers, narrowing_workers, heartbeat_s)
-        except* Expired:
-            log.error("cursor expired: the projection needs a bootstrap")
-            failed = True
         except* Retired:
             log.error("build retired: build_id=%s; name a new KP_PROJECTION_BUILD_ID", build_id)
             failed = True
