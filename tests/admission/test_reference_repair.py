@@ -3,14 +3,20 @@ Repair views, DR §5.4), the recovery after lost writes (§7.4 Lost writes), the
 an expired cursor (DR A4, R-a) and the cursor reset after a restore (#57 design §7.2), on the
 harness of test_reference_projection.py: the real api, the projection on its own database."""
 
+import asyncio
+import re
+
+import httpx
 import pytest
 
+from kp_reference_projection import projection as projection_module
 from tests.admission import test_reference_projection as harness
 from tests.admission.test_reference_projection import entries, mirror, ready_document
 
 platform, pool, store, reader = harness.platform, harness.pool, harness.store, harness.reader
 
 pytestmark = pytest.mark.docker
+VIEW_PAGE = re.compile(r"/repair-views/(?P<view>[^/]+)/pages/(?P<page>\d+)$")
 
 
 async def consistent(conn, store) -> None:
@@ -34,3 +40,87 @@ async def test_a_tampered_store_is_repaired_by_the_next_heartbeat(conn, platform
     assert after["b1"]["repair_requested"] is None
     await consistent(conn, store)
     assert ("crv_x",) in [(e[2],) for e in await entries(store)]
+
+
+def pages_sent(platform) -> list[tuple[str, str]]:
+    """(view_id, page) of every repair view page sent, in order."""
+    found = [VIEW_PAGE.search(r.url.path) for r in platform.sent]
+    return [(m["view"], m["page"]) for m in found if m]
+
+
+async def tampered(conn, platform, store, reader, *names: str) -> None:
+    for name in names:
+        await ready_document(conn, platform, reader, name)
+    async with store.connection() as projection_conn:
+        await projection_conn.execute("UPDATE entry SET canonical_revision_id = 'crv_x'")
+
+
+def discard_first_page(reason: str):
+    async def hook(request: httpx.Request) -> httpx.Response | None:
+        if VIEW_PAGE.search(request.url.path) and not hook.done:  # type: ignore[attr-defined]
+            hook.done = True  # type: ignore[attr-defined]
+            info = {"reason": "VIEW_DISCARDED", "metadata": {"reason": reason}}
+            error = {"code": 409, "status": "ABORTED", "message": "m", "details": [info]}
+            return httpx.Response(409, json={"error": error})
+        return None
+
+    hook.done = False  # type: ignore[attr-defined]
+    return hook
+
+
+@pytest.mark.parametrize("reason", ["expired", "fenced", "writes_lost"])
+async def test_a_discarded_view_is_captured_again_by_the_next_heartbeat(
+    conn, platform, store, reader, monkeypatch, reason
+):
+    monkeypatch.setattr(projection_module, "VIEW_PAGE", 1)
+    await tampered(conn, platform, store, reader, "A", "B")
+    platform.hooks.append(discard_first_page(reason))
+
+    first = await reader.heartbeat()
+    second = await reader.heartbeat()
+    third = await reader.heartbeat()
+
+    views = pages_sent(platform)
+    assert first["b1"]["repair_requested"] and second["b1"]["repair_requested"]
+    assert third["b1"]["repair_requested"] is None
+    assert len(views) == 3 and views[0][1] == "1"  # the discarded page 1, then a whole view
+    assert views[1][0] == views[2][0] != views[0][0]
+    await consistent(conn, store)
+
+
+async def test_a_superseded_view_sends_no_more_pages_and_is_not_captured_again(
+    conn, platform, store, reader, monkeypatch
+):
+    monkeypatch.setattr(projection_module, "VIEW_PAGE", 1)
+    await tampered(conn, platform, store, reader, "A", "B")
+    platform.hooks.append(discard_first_page("superseded"))
+    await reader.heartbeat()
+
+    assert pages_sent(platform) == [(pages_sent(platform)[0][0], "1")]
+
+
+async def test_a_view_in_transfer_answers_every_request_its_pages_and_heartbeats_carry(
+    conn, platform, store, reader, monkeypatch
+):
+    monkeypatch.setattr(projection_module, "VIEW_PAGE", 1)
+    await tampered(conn, platform, store, reader, "A", "B")
+    held, release = asyncio.Event(), asyncio.Event()
+
+    async def hold_last_page(request: httpx.Request) -> None:
+        found = VIEW_PAGE.search(request.url.path)
+        if found and found["page"] == "2" and not held.is_set():  # the first view's only
+            held.set()
+            await release.wait()
+
+    platform.hooks.append(hold_last_page)
+    repairing = asyncio.create_task(reader.heartbeat())
+    await held.wait()
+    during = await reader.heartbeat()  # the request stands while the view is in transfer
+    release.set()
+    await repairing
+    after = await reader.heartbeat()
+
+    assert during["b1"]["repair_requested"]["reason"] == "heartbeat_mismatch"
+    assert after["b1"]["repair_requested"] is None
+    assert len({view for view, _ in pages_sent(platform)}) == 1
+    assert [page for _, page in pages_sent(platform)] == ["1", "2"]
