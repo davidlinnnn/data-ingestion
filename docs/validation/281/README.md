@@ -36,7 +36,7 @@ PYTHONPATH=. uv run python docs/validation/281/measure.py --smoke   # 20 Documen
 | A store write | registration to its confirmation taken, the span of `kp_projection_write_seconds`; it includes the content read | 500 writes: 0.026 s ≤ t ≤ 0.095 s, p99 0.090 s | `PENDING_MAX` 30 minutes |
 | The reader's lag | the platform's lag at the consumer's cursor, sampled each second during the load | 598 samples: 0 ≤ lag ≤ 1.01 s, p99 0.90 s | the switch's `caught_up`, 300 s |
 | A view's transfer | the projection's capture to its last page installed | 1,000 entries 0.4 s; 10,000 entries 3.9 s; 50,000 entries 20.1 s (empty mirror) and 21.2 s (populated); the load's 500 real Documents 0.60 s | a view's lifetime, 24 hours |
-| A Build's size and install time | the api's replacement transaction (`serving._install`) and the whole last page call | 50,000 entries, 9.4 MB of view: transaction 1.57 s and 1.69 s; last page 19.7 s and 20.8 s. The load's Build: 500 entries, 50 MB of Markdown, 62 MB for the `entry` table with its index | the database's 60 s per transaction |
+| A Build's size and install time | the replacement inside the api's last-page transaction (`serving._install`) and the whole last page call | 50,000 entries, 9.4 MB of view: transaction 1.57 s and 1.69 s; last page 19.7 s and 20.8 s. The load's Build: 500 entries, 50 MB of Markdown, 62 MB for the `entry` table with its index | the database's 60 s per transaction |
 
 The capture itself, which holds every report window shut, took at most 0.032 s (50,000
 entries). Every value is checked in `check()` as a range with a lower bound, against the
@@ -59,13 +59,15 @@ expected set of sizes and runs.
   - The load's real Documents cost about 1.2 ms each: a 0.59 s last page for 500 entries.
   - At that rate the last page of a Build of about 50,000 real Documents takes about 60 s,
     which is the SDK's timeout. The SDK then sends the page again, and the platform runs the
-    recompute again. Nothing here measured that case; it is #99's on the real environment.
+    recompute again. A switch recomputes over both Builds' Documents, so it nears the same
+    bound. Nothing here measured either case, nor a backfill report or a heartbeat's
+    comparison; they are #99's on the real environment.
 - **The transaction limit is far off.** The transaction grew about linearly, 0.32 s for 10,000
   entries and 1.6 s for 50,000, so it would reach 60 s at about 1.9 million entries.
 - **A view inside the heartbeat.** The projection sends a view inside its heartbeat, so its
   other Builds' heartbeats wait for the view. 21 s is well below a pipeline's
-  `update_interval_s` (600 s in the tests' registration; the pilot's value is #78's). A Build whose transfer nears that
-  interval needs its views sent from a task of their own (a `shortcut` note in the code).
+  `update_interval_s` (600 s in the tests' registration; the pilot's value is #78's). A Build
+  whose transfer nears that interval needs its views sent from a task of their own (a `shortcut` note in the code).
 
 ## Limits
 

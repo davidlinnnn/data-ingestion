@@ -226,8 +226,9 @@ the deletion is judged complete while the content is still served (observed in
 
 A `pending` fact older than `PENDING_MAX` and still unconfirmed makes the
 platform request a repair. `PENDING_MAX` must exceed the longest store write
-delay, including a liveness pause; the admission specification §7.4 sets it,
-provisionally 30 minutes.
+delay, including a liveness pause; the admission specification §7.4 sets it:
+30 minutes, provisional until #281 measured a store write, kept since
+2026-11-25.
 
 ### 5.3 Tombstones and the expiry fence
 
