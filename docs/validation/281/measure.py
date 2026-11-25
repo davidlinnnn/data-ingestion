@@ -290,11 +290,17 @@ def check(evidence: dict) -> None:
     assert evidence["load"]["stored"] == evidence["load"]["documents"]
     assert 0 < writes["min"] <= writes["max"] <= 600  # run_timeout_s caps a run
     assert 0 <= lag["min"] <= lag["max"]
-    for row in evidence["views"]:
-        for run in ("empty_mirror", "populated_mirror", "real_documents"):
-            if run in row and row[run]["view"] == "installed":
-                assert 0 < row[run]["capture_s"] <= row[run]["transfer_s"]
-                assert 0 < row[run]["install_transaction_s"] <= row[run]["last_page_s"]
+    expected = {"load": ["real_documents"]} | {
+        size: ["empty_mirror", "populated_mirror"] for size in evidence["sizes"]
+    }
+    rows = {row["entries"]: row for row in evidence["views"]}
+    assert rows.keys() == expected.keys()
+    for size, runs in expected.items():
+        for run in runs:  # a view that did not install is a finding: it fails here
+            measured = rows[size][run]
+            assert measured["view"] == "installed", (size, run)
+            assert 0 < measured["capture_s"] <= measured["transfer_s"]
+            assert 0 < measured["install_transaction_s"] <= measured["last_page_s"]
 
 
 async def main(smoke: bool) -> None:
@@ -336,6 +342,7 @@ async def main(smoke: bool) -> None:
             "python": sys.version.split()[0],
         },
         "load": measured,
+        "sizes": sizes,
         "views": viewed,
     }
     name = "evidence-smoke.json" if smoke else "evidence.json"

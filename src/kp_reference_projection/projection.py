@@ -158,7 +158,7 @@ class _Reports:
     def __init__(self) -> None:
         self._open, self._counting = 0, False
         self._changed = asyncio.Condition()
-        self._one = asyncio.Lock()  # a heartbeat and a capture count one at a time
+        self._counter = asyncio.Lock()  # a heartbeat and a capture count one at a time
 
     @asynccontextmanager
     async def window(self) -> AsyncIterator[None]:
@@ -174,7 +174,7 @@ class _Reports:
 
     @asynccontextmanager
     async def quiet(self) -> AsyncIterator[None]:
-        async with self._one:
+        async with self._counter:
             async with self._changed:
                 self._counting = True
                 await self._changed.wait_for(lambda: self._open == 0)
@@ -364,12 +364,7 @@ class Projection:
             ).fetchall()
         if viewed_at is None and not await self._view_before(switch_seq):
             return
-        report = {
-            "state": "serving",
-            "switch_seq": switch_seq,
-            "replaces": replaces,
-            "feed_position": feed_position,
-        } | {k: v for k, v in (("approval_ref", approval_ref), ("evidence_ref", evidence_ref)) if v}
+        report = _serving(switch_seq, replaces, feed_position, approval_ref, evidence_ref)
         try:
             answer = await self.sdk.report_build(self.build_id, report)
         except PlatformError as error:
@@ -481,7 +476,9 @@ class Projection:
             except PlatformError as error:
                 failures.labels("backfill", error.reason).inc()
                 log.warning("backfill refused: source_id=%s reason=%s", source_id, error.reason)
-                if error.status == 400:  # a profile_seq a restore took back: the next pass's
+                # A profile_seq the platform no longer has (a restore took it back) answers 400;
+                # the replayed pass records the current one, so the others still go.
+                if error.status == 400:
                     continue
                 return
             async with self.pool.connection() as conn:
@@ -569,6 +566,15 @@ class Projection:
                 " requested = work.requested + 1, not_before = now()",
                 (PRIORITY["background"], LIVE),
             )
+            [(unsourced,)] = await (
+                await conn.execute(
+                    "SELECT count(*) FROM entry e JOIN build b USING (build_id)"
+                    " WHERE b.state = ANY(%s) AND e.markdown IS NOT NULL AND e.source_id IS NULL",
+                    (LIVE,),
+                )
+            ).fetchall()
+            if unsourced:  # stored before #281 recorded the Source: R-a cannot queue them
+                log.warning("entries without a source skipped: count=%s", unsourced)
             # A position read before a restore may never be reached again (#57 design §7.2).
             await conn.execute("UPDATE work SET at_least = NULL")
             await conn.execute(
@@ -1024,17 +1030,23 @@ class Projection:
                 builds = [build_id for (build_id,) in await rows.fetchall()]
             for build_id in builds:
                 try:  # one Build's failure does not cost the others their liveness
-                    answers[build_id], expired = await self._beat(build_id)
-                    if expired:
+                    answers[build_id], given_up = await self._beat(build_id)
+                    if given_up:
                         gave_up.add(build_id)
                 except PlatformError as error:
                     failures.labels("heartbeat", error.reason).inc()
                     log.warning("heartbeat failed: build_id=%s reason=%s", build_id, error.reason)
-                    lost |= error.status == 404 and error.reason == "NOT_FOUND"  # erased
+                    # A Build it reported that the platform does not know: lost writes erased it.
+                    lost |= error.status == 404 and error.reason == "NOT_FOUND"
         lost |= any(
             (a["repair_requested"] or {}).get("reason") == "writes_lost" for a in answers.values()
         )
-        viewed = await self._recover(lost)
+        try:
+            viewed = await self._recover(lost)
+        except PlatformError as error:  # tried again at the next heartbeat: the phase is kept
+            failures.labels("recover", error.reason).inc()
+            log.warning("recovery failed: reason=%s", error.reason)
+            viewed = set()
         oldest = 0.0
         for build_id, answer in answers.items():
             if requested := answer["repair_requested"]:
@@ -1056,7 +1068,7 @@ class Projection:
         """The heartbeat's answer, and whether a fact unsent past REPORT_LIFETIME_S was given up
         to a repair view instead."""
         async with self.pool.connection() as conn:
-            expired = await conn.execute(
+            given_up = await conn.execute(
                 "UPDATE entry SET reported = true WHERE build_id = %s AND NOT reported"
                 " AND issued_at <= now() - make_interval(secs => %s)",
                 (build_id, REPORT_LIFETIME_S),
@@ -1085,9 +1097,9 @@ class Projection:
         for row in rows:
             digest ^= int.from_bytes(hashlib.sha256("\x1f".join(row).encode()).digest())
         answer = await self.sdk.heartbeat(build_id, len(rows), f"{digest:064x}")
-        if expired.rowcount:
-            log.warning("facts given up: build_id=%s count=%s", build_id, expired.rowcount)
-        return answer, bool(expired.rowcount)
+        if given_up.rowcount:
+            log.warning("facts given up: build_id=%s count=%s", build_id, given_up.rowcount)
+        return answer, bool(given_up.rowcount)
 
     # Recovery after lost writes
 
@@ -1131,7 +1143,12 @@ class Projection:
         elif phase is None:
             return viewed
         async with self.pool.connection() as conn:
-            [(position,)] = await (await conn.execute("SELECT cursor FROM reader")).fetchall()
+            [(position, stopped)] = await (
+                await conn.execute("SELECT cursor, halted_at IS NOT NULL FROM reader")
+            ).fetchall()
+            if stopped:  # the cursor is from before the restore: rewind it first (#57 design §7.2)
+                log.warning("recovery waits for a cursor reset: projection=%s", self.sdk.projection)
+                return viewed
             taken = await (
                 await conn.execute(
                     "SELECT switch_seq, build_id, replaces, approval_ref, evidence_ref FROM switch"
@@ -1143,18 +1160,10 @@ class Projection:
             )
             gone = [build_id for (build_id,) in await retired.fetchall()]
         for switch_seq, build_id, replaces, approval_ref, evidence_ref in taken:
-            report = {
-                "state": "serving",
-                "switch_seq": switch_seq,
-                "replaces": replaces,
-                "feed_position": position,
-            } | {
-                k: v
-                for k, v in (("approval_ref", approval_ref), ("evidence_ref", evidence_ref))
-                if v
-            }
+            report = _serving(switch_seq, replaces, position, approval_ref, evidence_ref)
             try:
-                await self.sdk.report_build(build_id, report)  # one it shows answers as late
+                # A switch the platform still shows answers as late, and changes nothing.
+                await self.sdk.report_build(build_id, report)
             except PlatformError as error:
                 if error.reason == "BUILD_STATE":
                     continue  # retired there too: nothing to put back
@@ -1344,6 +1353,23 @@ class _Attempt:
                 self.build_id,
                 self.body["attempt_no"],
             )
+
+
+def _serving(
+    switch_seq: int,
+    replaces: str | None,
+    feed_position: str,
+    approval_ref: str | None,
+    evidence_ref: str | None,
+) -> dict[str, Any]:
+    """A switch report (spec §7.4 Builds); the refs only when given."""
+    refs = {"approval_ref": approval_ref, "evidence_ref": evidence_ref}
+    return {
+        "state": "serving",
+        "switch_seq": switch_seq,
+        "replaces": replaces,
+        "feed_position": feed_position,
+    } | {k: v for k, v in refs.items() if v}
 
 
 def _fact(uid: str, res: str, srv: str, crv: str, version: int, issued_at: datetime) -> dict:

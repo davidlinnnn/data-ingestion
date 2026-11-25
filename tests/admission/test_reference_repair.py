@@ -108,7 +108,7 @@ async def test_a_discarded_view_is_captured_again_by_the_next_heartbeat(
     await consistent(conn, store)
 
 
-async def test_a_superseded_view_sends_no_more_pages_and_is_not_captured_again(
+async def test_a_superseded_view_sends_no_more_pages_and_the_next_heartbeat_answers_the_request(
     conn, platform, store, reader, monkeypatch
 ):
     """A view captured later than this one started while this one's first page was on its way:
@@ -489,3 +489,23 @@ async def test_a_resent_switch_refused_until_caught_up_keeps_the_recovery_across
     assert await platform_builds(conn) == {"b1": "retired", "b2": "serving"}
     assert await local(store, "SELECT recovery FROM reader") == [(None,)]
     assert await readiness(platform) == "ready"
+
+
+async def test_a_recovery_resends_no_switch_while_the_reader_waits_for_a_cursor_reset(
+    conn, platform, store, reader
+):
+    """Spec §7.4 Lost writes: a switch is resent with a position read after the cursor was
+    rewound. A reader stopped on a cursor ahead of the feed has not been rewound yet."""
+    _, b2 = await restored_before_b2_replaced_b1(conn, platform, store, reader)
+    async with store.connection() as projection_conn:
+        await projection_conn.execute("UPDATE reader SET halted_at = now()")
+
+    await b2.heartbeat()
+    waiting = await platform_builds(conn)
+    reset = projection(platform, store, "b2", cursor_reset=(1, None))
+    await reset.start()
+    await reset.heartbeat()
+
+    assert waiting == {"b1": "serving", "b2": "building"}
+    assert await platform_builds(conn) == {"b1": "retired", "b2": "serving"}
+    assert await local(store, "SELECT recovery FROM reader") == [(None,)]
