@@ -218,3 +218,22 @@ async def test_an_expired_cursor_bootstraps_again_and_removes_a_document_deleted
     await consistent(conn, store)
     assert await enforce(conn) == {"enforced": 1}
     assert (await reader.heartbeat())["b1"]["repair_requested"] is None
+
+
+async def test_a_capture_waits_for_every_report_window_open_so_no_version_is_in_flight(
+    conn, platform, store, reader
+):
+    """DR §5.4 step 1: fact_version comes from a sequence, outside any transaction, and every
+    allocation happens inside a report window. A capture taken while one is open could read a
+    watermark above a version whose row it cannot see yet."""
+    await ready_document(conn, platform, reader, "A")
+    platform.sent.clear()
+
+    async with reader.reports.window():
+        capturing = asyncio.create_task(reader.repair("b1"))
+        await asyncio.sleep(0.2)
+        waited = not capturing.done() and not pages_sent(platform)
+
+    assert waited
+    assert await capturing == "installed"
+    await consistent(conn, store)
