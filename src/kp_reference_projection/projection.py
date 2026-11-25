@@ -273,7 +273,7 @@ class Projection:
             return
         number, position = self.cursor_reset
         if position is None:
-            await self.bootstrap(number)
+            await self._bootstrap(number)
             return
         async with self.pool.connection() as conn, conn.transaction():
             await conn.execute("UPDATE work SET at_least = NULL")  # positions of the lost timeline
@@ -515,7 +515,7 @@ class Projection:
             if error.reason != "CURSOR_EXPIRED":
                 raise
             failures.labels("read_feed", error.reason).inc()
-            await self.bootstrap()
+            await self._bootstrap()
             return 1  # read again, from the new start
         await self.enqueue(page["events"], page["next_cursor"])
         try:
@@ -544,7 +544,7 @@ class Projection:
             await self.report_backfills()
         return len(page["events"])
 
-    async def bootstrap(self, reset: int | None = None) -> None:
+    async def _bootstrap(self, reset: int | None = None) -> None:
         """Reads everything again from the feed's head (DR A4), for every Build that follows the
         feed: the start is fixed first, then each Source is reconciled, and so is each Document
         the store holds, which also removes one the enumeration no longer returns (R-a). `reset`
@@ -1034,7 +1034,7 @@ class Projection:
         lost |= any(
             (a["repair_requested"] or {}).get("reason") == "writes_lost" for a in answers.values()
         )
-        viewed = await self.recover(lost)
+        viewed = await self._recover(lost)
         oldest = 0.0
         for build_id, answer in answers.items():
             if requested := answer["repair_requested"]:
@@ -1096,7 +1096,7 @@ class Projection:
             [(phase,)] = await (await conn.execute("SELECT recovery FROM reader")).fetchall()
         return phase is not None
 
-    async def recover(self, lost: bool = False) -> set[str]:
+    async def _recover(self, lost: bool = False) -> set[str]:
         """Puts the Builds back after the platform lost committed writes (spec §7.4 Lost writes),
         starting when `lost`, in the spec's order: each Build not retired reported `building`
         (taken when the platform no longer knows it) and sent a view; each switch the platform
