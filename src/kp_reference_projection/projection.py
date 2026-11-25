@@ -1055,6 +1055,9 @@ class Projection:
                 )
                 since = datetime.fromisoformat(requested["requested_at"])
                 oldest = max(oldest, (datetime.now(UTC) - since).total_seconds())
+            # shortcut: the view is sent inside the heartbeat, so the other Builds' heartbeats wait
+            # for it (50,000 entries took 21 s, docs/validation/281); send views from their own
+            # task when a Build's transfer nears the pipeline's update_interval_s.
             if (requested or build_id in gave_up) and build_id not in viewed:
                 try:
                     await self.repair(build_id)
