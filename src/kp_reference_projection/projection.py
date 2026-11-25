@@ -231,8 +231,13 @@ class Projection:
         state = builds.get(self.build_id)
         if state in ("retiring", "retired"):
             raise Retired(self.build_id)
+        recovering = await self._recovering()
         for other, other_state in builds.items():
-            if other != self.build_id and other_state in ("building", "retiring"):
+            if (
+                other != self.build_id
+                and other_state in ("building", "retiring")
+                and not recovering
+            ):
                 await self._give_up(other)  # a candidate given up, or a retirement cut short
         if state is None:
             await self._create()
@@ -409,7 +414,10 @@ class Projection:
 
     async def retire_expired(self) -> None:
         """Retires each retained Build past its retention, except `build_id`, which a rollback
-        is switching to, and finishes a retirement waiting for its runs to end (DR D2)."""
+        is switching to, and finishes a retirement waiting for its runs to end (DR D2). Nothing
+        while a recovery after lost writes runs: it retires only after its switches."""
+        if await self._recovering():
+            return
         async with self.pool.connection() as conn:
             rows = await conn.execute(
                 "SELECT build_id FROM build WHERE build_id <> %s AND (state = 'retiring' OR"
@@ -462,6 +470,8 @@ class Projection:
             except PlatformError as error:
                 failures.labels("backfill", error.reason).inc()
                 log.warning("backfill refused: source_id=%s reason=%s", source_id, error.reason)
+                if error.status == 400:  # a profile_seq a restore took back: the next pass's
+                    continue
                 return
             async with self.pool.connection() as conn:
                 await conn.execute(
@@ -994,7 +1004,7 @@ class Projection:
         """Sends, for each Build not retired (`building` and `retained` too, spec §7.4), the
         count and digest of its store entries and unfinished registrations, a registration
         winning for a key with both, with no report in flight. Returns the answers by Build."""
-        answers, gave_up = {}, set()
+        answers, gave_up, lost = {}, set(), False
         async with self.reports.quiet():
             async with self.pool.connection() as conn:
                 rows = await conn.execute(
@@ -1009,6 +1019,11 @@ class Projection:
                 except PlatformError as error:
                     failures.labels("heartbeat", error.reason).inc()
                     log.warning("heartbeat failed: build_id=%s reason=%s", build_id, error.reason)
+                    lost |= error.status == 404 and error.reason == "NOT_FOUND"  # erased
+        lost |= any(
+            (a["repair_requested"] or {}).get("reason") == "writes_lost" for a in answers.values()
+        )
+        viewed = await self.recover(lost)
         oldest = 0.0
         for build_id, answer in answers.items():
             if requested := answer["repair_requested"]:
@@ -1017,7 +1032,7 @@ class Projection:
                 )
                 since = datetime.fromisoformat(requested["requested_at"])
                 oldest = max(oldest, (datetime.now(UTC) - since).total_seconds())
-            if requested or build_id in gave_up:
+            if (requested or build_id in gave_up) and build_id not in viewed:
                 try:
                     await self.repair(build_id)
                 except PlatformError as error:
@@ -1060,6 +1075,91 @@ class Projection:
             digest ^= int.from_bytes(hashlib.sha256("\x1f".join(row).encode()).digest())
         answer = await self.sdk.heartbeat(build_id, len(rows), f"{digest:064x}")
         return answer, bool(expired.rowcount)
+
+    # Recovery after lost writes
+
+    async def _recovering(self) -> bool:
+        async with self.pool.connection() as conn:
+            [(phase,)] = await (await conn.execute("SELECT recovery FROM reader")).fetchall()
+        return phase is not None
+
+    async def recover(self, lost: bool = False) -> set[str]:
+        """Puts the Builds back after the platform lost committed writes (spec §7.4 Lost writes),
+        starting when `lost`, in the spec's order: each Build not retired reported `building`
+        (taken when the platform no longer knows it) and sent a view; each switch the platform
+        took sent again in `switch_seq` order, with the reader's position; only then each
+        retired Build reported `retired`, so every switch resent names in `replaces` the Build
+        the platform serves; the backfills reported again. Durable: a switch refused until the
+        reader catches up (`400`, `GATE_FAILED`) is tried again at the next heartbeat, and
+        retirement waits. Returns the Builds sent a view."""
+        async with self.pool.connection() as conn:
+            if lost:
+                await conn.execute("UPDATE reader SET recovery = 'builds'")
+                log.warning("recovery started: projection=%s", self.sdk.projection)
+            [(phase,)] = await (await conn.execute("SELECT recovery FROM reader")).fetchall()
+            live = await conn.execute(
+                "SELECT build_id FROM build WHERE state = ANY(%s) ORDER BY build_id", (LIVE,)
+            )
+            builds = [build_id for (build_id,) in await live.fetchall()]
+        viewed: set[str] = set()
+        if phase == "builds":
+            for build_id in builds:
+                with suppress(PlatformError):  # BUILD_STATE: the platform knows it
+                    await self.sdk.report_build(build_id, {"state": "building"})
+            for build_id in builds:
+                if await self.repair(build_id) != "installed":
+                    return viewed  # all again at the next heartbeat
+                viewed.add(build_id)
+            async with self.pool.connection() as conn:
+                await conn.execute("UPDATE reader SET recovery = 'switches'")
+        elif phase is None:
+            return viewed
+        async with self.pool.connection() as conn:
+            [(position,)] = await (await conn.execute("SELECT cursor FROM reader")).fetchall()
+            taken = await (
+                await conn.execute(
+                    "SELECT switch_seq, build_id, replaces, approval_ref, evidence_ref FROM switch"
+                    " WHERE taken_at IS NOT NULL ORDER BY switch_seq"
+                )
+            ).fetchall()
+            retired = await conn.execute(
+                "SELECT build_id FROM build WHERE state = 'retired' ORDER BY build_id"
+            )
+            gone = [build_id for (build_id,) in await retired.fetchall()]
+        for switch_seq, build_id, replaces, approval_ref, evidence_ref in taken:
+            report = {
+                "state": "serving",
+                "switch_seq": switch_seq,
+                "replaces": replaces,
+                "feed_position": position,
+            } | {
+                k: v
+                for k, v in (("approval_ref", approval_ref), ("evidence_ref", evidence_ref))
+                if v
+            }
+            try:
+                await self.sdk.report_build(build_id, report)  # one it shows answers as late
+            except PlatformError as error:
+                if error.reason == "BUILD_STATE":
+                    continue  # retired there too: nothing to put back
+                failures.labels("recover", error.reason).inc()
+                log.warning(
+                    "switch resend refused: build_id=%s switch_seq=%s reason=%s gate=%s",
+                    build_id,
+                    switch_seq,
+                    error.reason,
+                    error.metadata.get("gate"),
+                )
+                if error.status == 400 or error.reason == "GATE_FAILED":
+                    return viewed
+                raise
+        for build_id in gone:
+            await self.sdk.report_build(build_id, {"state": "retired"})
+        async with self.pool.connection() as conn, conn.transaction():
+            await conn.execute("UPDATE backfilled SET reported = false")
+            await conn.execute("UPDATE reader SET recovery = NULL")
+        log.warning("recovery done: projection=%s count=%s", self.sdk.projection, len(taken))
+        return viewed
 
     # Repair
 

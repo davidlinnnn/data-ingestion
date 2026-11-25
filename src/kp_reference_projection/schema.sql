@@ -10,6 +10,9 @@ CREATE TABLE IF NOT EXISTS reader (
 -- cursor report refused as ahead of the feed (#281, #57 design §7.2).
 ALTER TABLE reader ADD COLUMN IF NOT EXISTS reset bigint NOT NULL DEFAULT 0;
 ALTER TABLE reader ADD COLUMN IF NOT EXISTS halted_at timestamptz;
+-- A recovery after lost writes not finished (spec §7.4): `builds` before its views are installed,
+-- `switches` until its switches are resent and its retirements reported again.
+ALTER TABLE reader ADD COLUMN IF NOT EXISTS recovery text CHECK (recovery IN ('builds', 'switches'));
 
 -- The Builds (DR §4). `retiring` stops taking work while its data is cleared; `retired` is
 -- reported once the data is gone. Each follows the feed from `start_position` (DR D2).

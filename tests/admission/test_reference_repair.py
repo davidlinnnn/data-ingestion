@@ -4,15 +4,18 @@ an expired cursor (DR A4, R-a) and the cursor reset after a restore (#57 design 
 harness of test_reference_projection.py: the real api, the projection on its own database."""
 
 import asyncio
+import json
 import logging
 import re
 
 import httpx
 import pytest
 
-from kp_admission import feed
+from kp_admission import feed, serving
 from kp_reference_projection import cli
 from kp_reference_projection import projection as projection_module
+from kp_reference_projection.projection import Projection
+from kp_sdk import PlatformError
 from tests.admission import test_reference_projection as harness
 from tests.admission.test_reference_builds import local
 from tests.admission.test_reference_projection import (
@@ -21,6 +24,7 @@ from tests.admission.test_reference_projection import (
     entries,
     mirror,
     projection,
+    readiness,
     ready_document,
     sample,
     settle,
@@ -354,3 +358,134 @@ def test_a_cursor_reset_that_is_not_a_number_from_1_exits_2(monkeypatch, root_lo
         assert cli.main() == 2
     finally:
         logging.getLogger("httpx").setLevel(httpx_level)
+
+
+async def restored_before_b2_replaced_b1(
+    conn, platform, store, reader, retire: bool = True
+) -> tuple[str, Projection]:
+    """b2 replaced b1, b1 was retired at the end of its retention (unless not `retire`), then A
+    was revised (b2 serves it). The platform's database is then restored to before b2 replaced
+    b1: b1 serves again and b2 is unknown. Only the serving tables are rewound here; the
+    Document's own records are not part of what this recovery puts back."""
+    a, _ = await ready_document(conn, platform, reader, "A")
+    b2 = projection(platform, store, "b2", retention_s=0)
+    await b2.start()
+    await settle(b2)
+    if retire:
+        await b2.retire_expired()
+    await revised(conn, a, "srv_a2")
+    platform.contents["crv_a2"] = ["# A2"]
+    await accepted(conn, a, "srv_a2", "crv_a2")
+    await settle(b2)
+    assert await readiness(platform) == "ready"
+    for table in ("serving_fact", "repair_page", "projection_attempt", "build"):
+        await conn.execute(f"DELETE FROM {table} WHERE build_id = 'b2'")
+    await conn.execute("UPDATE build SET state = 'serving' WHERE build_id = 'b1'")
+    await serving.lose_writes(conn, 1)
+    if retire:  # b1 serves A's older revision again; a retained b1 followed the feed to A2
+        assert await readiness(platform) != "ready"
+    return a, b2
+
+
+async def test_after_lost_writes_the_builds_are_put_back_in_order_and_readiness_returns(
+    conn, platform, store, reader
+):
+    _, b2 = await restored_before_b2_replaced_b1(conn, platform, store, reader)
+    platform.sent.clear()
+
+    await b2.heartbeat()  # b2: 404, so b2 was erased
+    await b2.heartbeat()
+
+    states = dict(await (await conn.execute("SELECT build_id, state FROM build")).fetchall())
+    assert states == {"b1": "retired", "b2": "serving"}
+    assert await readiness(platform) == "ready"
+    assert await serving.writes_unrepaired(conn) == []
+    steps = []
+    for r in platform.sent:
+        if r.method == "PUT" and "/builds/" in r.url.path:
+            build_id = r.url.path.split("/builds/")[1].split("/")[0]
+            kind = "view" if VIEW_PAGE.search(r.url.path) else json.loads(r.content)["state"]
+            steps.append((build_id, kind))
+    first = {step: steps.index(step) for step in reversed(steps)}
+    assert first[("b2", "building")] < first[("b2", "view")] < first[("b2", "serving")]
+    assert first[("b2", "serving")] < first[("b1", "retired")]
+    [(phase,)] = await local(store, "SELECT recovery FROM reader")
+    assert phase is None
+    await consistent_build(conn, store, "b2")
+
+
+async def test_retiring_before_the_switch_is_sent_again_fails_the_replaces_gate(
+    conn, platform, store, reader
+):
+    """The order matters: retired first, b1 no longer serves, and b2's switch names it."""
+    _, b2 = await restored_before_b2_replaced_b1(conn, platform, store, reader)
+    await b2.sdk.report_build("b2", {"state": "building"})
+    assert await b2.repair("b2") == "installed"
+    await b2.sdk.report_build("b1", {"state": "retired"})
+    [(seq, position)] = await local(
+        store, "SELECT switch_seq, feed_position FROM switch WHERE build_id = 'b2'"
+    )
+
+    with pytest.raises(PlatformError) as refused:
+        await b2.sdk.report_build(
+            "b2",
+            {"state": "serving", "switch_seq": seq, "replaces": "b1", "feed_position": position},
+        )
+
+    assert (refused.value.reason, refused.value.metadata) == ("GATE_FAILED", {"gate": "replaces"})
+
+
+async def platform_builds(conn) -> dict[str, str]:
+    return dict(await (await conn.execute("SELECT build_id, state FROM build")).fetchall())
+
+
+async def consistent_build(conn, store, build_id: str) -> None:
+    async with store.connection() as projection_conn:
+        rows = await projection_conn.execute(
+            "SELECT document_uid, resource_id, 'included', canonical_revision_id FROM entry"
+            " WHERE build_id = %s AND markdown IS NOT NULL ORDER BY 1, 2",
+            (build_id,),
+        )
+        stored = await rows.fetchall()
+    rows = await conn.execute(
+        "SELECT document_uid, resource_id, state, canonical_revision_id FROM serving_fact"
+        " WHERE build_id = %s AND state <> 'removed' ORDER BY 1, 2",
+        (build_id,),
+    )
+    assert await rows.fetchall() == stored
+
+
+async def test_a_resent_switch_refused_until_caught_up_keeps_the_recovery_across_a_restart(
+    conn, platform, store, reader
+):
+    """b1 is still retained locally, its retention over: retiring it before b2's switch is
+    resent would leave the switch naming a Build the platform no longer serves."""
+    _, b2 = await restored_before_b2_replaced_b1(conn, platform, store, reader, retire=False)
+
+    async def behind_once(request: httpx.Request) -> httpx.Response | None:
+        if request.url.path.endswith("/builds/b2") and b'"serving"' in request.content:
+            if not behind_once.done:  # type: ignore[attr-defined]
+                behind_once.done = True  # type: ignore[attr-defined]
+                info = {"reason": "GATE_FAILED", "metadata": {"gate": "caught_up"}}
+                error = {"code": 409, "status": "ABORTED", "message": "m", "details": [info]}
+                return httpx.Response(409, json={"error": error})
+        return None
+
+    behind_once.done = False  # type: ignore[attr-defined]
+    platform.hooks.append(behind_once)
+    await b2.heartbeat()
+    [(phase,)] = await local(store, "SELECT recovery FROM reader")
+    held = dict(await (await conn.execute("SELECT build_id, state FROM build")).fetchall())
+    restarted = projection(platform, store, "b2", retention_s=0)
+    await restarted.start()
+    await restarted.retire_expired()  # held back while the recovery runs
+    await restarted.heartbeat()
+    states = dict(await (await conn.execute("SELECT build_id, state FROM build")).fetchall())
+    await restarted.retire_expired()  # once the recovery is done
+
+    assert phase == "switches"
+    assert held == {"b1": "serving", "b2": "building"}
+    assert states == {"b1": "retained", "b2": "serving"}
+    assert await platform_builds(conn) == {"b1": "retired", "b2": "serving"}
+    assert await local(store, "SELECT recovery FROM reader") == [(None,)]
+    assert await readiness(platform) == "ready"
