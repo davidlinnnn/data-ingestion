@@ -10,6 +10,7 @@ import asyncio
 import httpx
 import pytest
 
+from kp_admission import feed
 from tests.admission.test_reference_projection import (
     CONTENT,
     delete,
@@ -92,6 +93,25 @@ async def test_sc15_a_deletion_while_a_confirmation_is_in_flight_and_the_process
     assert await agreed(conn, store, client) == []
     assert await enforce(conn) == {"enforced": 1}
     assert (await restarted.heartbeat())["b1"]["repair_requested"] is None
+
+
+async def test_sc16_an_expired_cursor_bootstraps_again_and_removes_a_document_deleted_meanwhile(
+    conn, platform, store, reader, client
+):
+    """The reader paused past the feed's retention while A was deleted (DR A4, R-a). The
+    enumeration no longer returns A; only R-a reconciles it out of the store."""
+    await offered(conn, platform, "A")
+    b = await offered(conn, platform, "B")
+    await settle(reader)
+    await delete(conn, "A")
+    await conn.execute("UPDATE change_feed_horizon SET position = %s", (await feed.head(conn),))
+    c = await offered(conn, platform, "C")  # after the drop: read from the new start
+
+    await settle(reader)
+
+    assert await agreed(conn, store, client) == sorted([b, c])
+    assert await enforce(conn) == {"enforced": 1}
+    assert (await reader.heartbeat())["b1"]["repair_requested"] is None
 
 
 async def test_sc21_a_repair_and_a_write_retried_across_it_converge(

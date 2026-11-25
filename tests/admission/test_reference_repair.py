@@ -7,6 +7,7 @@ import asyncio
 import json
 import logging
 import re
+from datetime import UTC, datetime
 
 import httpx
 import pytest
@@ -19,8 +20,6 @@ from kp_sdk import PlatformError
 from tests.admission import test_reference_projection as harness
 from tests.admission.test_reference_builds import local
 from tests.admission.test_reference_projection import (
-    delete,
-    enforce,
     entries,
     mirror,
     projection,
@@ -112,12 +111,33 @@ async def test_a_discarded_view_is_captured_again_by_the_next_heartbeat(
 async def test_a_superseded_view_sends_no_more_pages_and_is_not_captured_again(
     conn, platform, store, reader, monkeypatch
 ):
+    """A view captured later than this one started while this one's first page was on its way:
+    the platform answers `superseded`. Nothing more of it is sent and nothing is captured
+    again in that call; the request still stands, so the next heartbeat's view answers it."""
     monkeypatch.setattr(projection_module, "VIEW_PAGE", 1)
     await tampered(conn, platform, store, reader, "A", "B")
-    platform.hooks.append(discard_first_page("superseded"))
+    answers: list[str] = []
+
+    async def later_view_first(request: httpx.Request) -> httpx.Response | None:
+        found = VIEW_PAGE.search(request.url.path)
+        if not found or found["view"] == "later" or answers:
+            return None
+        body = {"captured_at": datetime.now(UTC).isoformat(), "watermark": 0, "pages": 2}
+        await reader.sdk.repair_page("b1", "later", 1, body | {"entries": []})
+        response = await platform.asgi.handle_async_request(request)
+        await response.aread()
+        answers.append(json.loads(response.content)["error"]["details"][0]["metadata"]["reason"])
+        return response
+
+    platform.hooks.append(later_view_first)
+    first = [view for view, _ in pages_sent(platform)]
+    await reader.heartbeat()
+    sent = [(view, page) for view, page in pages_sent(platform) if view != "later"]
     await reader.heartbeat()
 
-    assert pages_sent(platform) == [(pages_sent(platform)[0][0], "1")]
+    assert first == [] and answers == ["superseded"] and len(sent) == 1 and sent[0][1] == "1"
+    assert (await reader.heartbeat())["b1"]["repair_requested"] is None
+    await consistent(conn, store)
 
 
 async def test_a_view_in_transfer_answers_every_request_its_pages_and_heartbeats_carry(
@@ -206,27 +226,6 @@ async def test_a_fact_unsent_for_24_hours_is_not_sent_again_and_a_view_restates_
     assert first["b1"]["repair_requested"] is None  # a pending fact, not yet PENDING_MAX
     assert second["b1"]["repair_requested"] is None
     await consistent(conn, store)
-
-
-async def test_an_expired_cursor_bootstraps_again_and_removes_a_document_deleted_meanwhile(
-    conn, platform, store, reader
-):
-    """SC16 (DR A4, R-a): the reader paused past the feed's retention while A was deleted.
-    The enumeration no longer returns A; only R-a reconciles it out of the store."""
-    a, _ = await ready_document(conn, platform, reader, "A")
-    b, _ = await ready_document(conn, platform, reader, "B")
-    await delete(conn, "A")
-    await conn.execute("UPDATE change_feed_horizon SET position = %s", (await feed.head(conn),))
-    c, srv_c = await document(conn, "C")  # accepted after the drop: read from the new start
-    platform.contents["crv_c1"] = ["# C"]
-    await accepted(conn, c, srv_c, "crv_c1")
-
-    await settle(reader)
-
-    assert [e[0] for e in await entries(store)] == sorted([b, c])
-    await consistent(conn, store)
-    assert await enforce(conn) == {"enforced": 1}
-    assert (await reader.heartbeat())["b1"]["repair_requested"] is None
 
 
 async def test_a_capture_waits_for_every_report_window_open_so_no_version_is_in_flight(

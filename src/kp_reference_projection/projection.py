@@ -1085,6 +1085,8 @@ class Projection:
         for row in rows:
             digest ^= int.from_bytes(hashlib.sha256("\x1f".join(row).encode()).digest())
         answer = await self.sdk.heartbeat(build_id, len(rows), f"{digest:064x}")
+        if expired.rowcount:
+            log.warning("facts given up: build_id=%s count=%s", build_id, expired.rowcount)
         return answer, bool(expired.rowcount)
 
     # Recovery after lost writes
@@ -1115,8 +1117,11 @@ class Projection:
         viewed: set[str] = set()
         if phase == "builds":
             for build_id in builds:
-                with suppress(PlatformError):  # BUILD_STATE: the platform knows it
+                try:
                     await self.sdk.report_build(build_id, {"state": "building"})
+                except PlatformError as error:
+                    if error.reason != "BUILD_STATE":  # the platform knows it serving or retained
+                        raise
             for build_id in builds:
                 if await self.repair(build_id) != "installed":
                     return viewed  # all again at the next heartbeat
@@ -1176,9 +1181,10 @@ class Projection:
 
     async def repair(self, build_id: str) -> str | None:
         """Captures the Build's repair view and sends it page by page (spec §7.4 Repair views,
-        DR §5.4): `installed`; `superseded` when a later view of it is in transfer; None when a
-        view of it is already in transfer, or when it was discarded, which leaves the request
-        standing for the next heartbeat to capture again."""
+        DR §5.4): `installed`, or None when a view of it is already in transfer or this one was
+        discarded. Nothing is captured again here: a discard `expired`, `fenced` or
+        `writes_lost` leaves a request that the next heartbeat answers with a fresh view;
+        `superseded` leaves none, as a later view in transfer answers it."""
         if build_id in self._viewing:
             return None
         self._viewing.add(build_id)
@@ -1225,7 +1231,7 @@ class Projection:
                         number,
                         reason,
                     )
-                    return "superseded" if reason == "superseded" else None
+                    return None
         finally:
             self._viewing.discard(build_id)
         view_seconds.observe(time.monotonic() - started)
