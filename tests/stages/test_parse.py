@@ -138,7 +138,8 @@ async def test_assemble_rebuilds_the_document_from_groups_without_page_inference
     assert body["groups"] == [{"pages": g.pages, "ref": g.ref, "digest": g.digest} for g in groups]
     document = DoclingDocument.model_validate(body["document"])
     assert sorted(document.pages) == [1, 2, 3, 4, 5, 6, 7]
-    assert "Line 3 of page 7" in document.export_to_markdown()
+    # the fixture's text lies in a detected table, which splits lines without cell matching
+    assert "of page 7" in document.export_to_markdown()
     pictures = body["picture_images"]
     assert [(p["picture_id"], p["page"]) for p in pictures][:1] == [("#/pictures/0", 2)]
     for picture in pictures:
@@ -153,8 +154,9 @@ async def test_assemble_rebuilds_the_document_from_groups_without_page_inference
 
 
 async def test_the_assembled_text_equals_a_single_pass_conversion(ports, runtime):
-    """The #84 configuration (#131): StandardPdfPipeline with PyPdfiumDocumentBackend, Heron
-    with reading-order separators, TableFormer accurate with cell matching, no body OCR."""
+    """The docling-parse@1 configuration (#131, #306): StandardPdfPipeline with
+    PyPdfiumDocumentBackend, Heron with reading-order separators, TableFormer accurate without
+    cell matching, no body OCR."""
     pdf = seven_pages()
     _, plan, groups = await parse_all(ports, runtime, pdf)
     assembly = await parse.run_assemble(
@@ -166,7 +168,7 @@ async def test_the_assembled_text_equals_a_single_pass_conversion(ports, runtime
         do_table_structure=True,
         use_reading_order_separators=True,
         table_structure_options=TableStructureOptions(
-            mode=TableFormerMode.ACCURATE, do_cell_matching=True
+            mode=TableFormerMode.ACCURATE, do_cell_matching=False
         ),
         accelerator_options=AcceleratorOptions(device=AcceleratorDevice.CPU),
     )

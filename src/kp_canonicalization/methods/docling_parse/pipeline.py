@@ -69,7 +69,7 @@ def options() -> ThreadedPdfPipelineOptions:
         do_table_structure=True,
         use_reading_order_separators=True,
         table_structure_options=TableStructureOptions(
-            mode=TableFormerMode.ACCURATE, do_cell_matching=True
+            mode=TableFormerMode.ACCURATE, do_cell_matching=False
         ),
         generate_page_images=True,
         generate_picture_images=True,
