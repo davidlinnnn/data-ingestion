@@ -1,5 +1,5 @@
 """The projection owner guide (#301) lists every public call of the consumer SDK, no more and no
-fewer: each call has a heading `#### \`name()\`` in the guide."""
+fewer: each call has a level-4 heading that starts with the call's name and `()` in backticks."""
 
 import inspect
 import re
