@@ -30,11 +30,11 @@ Environment:
 - KP_PROJECTION_COMPOSITE (`true` or `false`, default `false`; #282): whether a Build created
   from then on keeps composite products, one per Resource, made of its Documents. A Build keeps
   the layout it was created with (DR B4): name a new KP_PROJECTION_BUILD_ID to change it.
-- KP_PROJECTION_BATCH_SIZE (N, default 10, from 1) and KP_PROJECTION_BATCH_WAIT_S (T, default
-  300, from 0): a composite product is built once N of its Documents wait, or once the oldest
-  waited T. A waiting Document's attempt is `pending`, so T must stay below the pipeline's
-  `start_deadline_s`, or the platform shows it `progress_stalled` (spec §7.2). A deletion or a
-  rebind out of a product rewrites it at once.
+- KP_PROJECTION_MINI_BATCH_SIZE (N, default 10, from 1) and KP_PROJECTION_MINI_BATCH_WAIT_S (T,
+  default 300, from 0): a composite product's mini-batch starts once N of its Documents wait,
+  or once the oldest waited T. A waiting Document's attempt is `pending`, so T must stay below
+  the pipeline's `start_deadline_s`, or the platform shows it `progress_stalled` (spec §7.2). A
+  deletion or a rebind out of a product rewrites it at once.
 
 Exit codes: 0 after SIGTERM or SIGINT (the run in progress finishes first; a run cut short is
 taken again at the next start); 1 on a failure, such as a retired KP_PROJECTION_BUILD_ID, which
@@ -58,22 +58,23 @@ removal taken), `kp_projection_failures_total{step, reason}` (feed reads, cursor
 source passes, switches, backfill reports, retirements, heartbeats, repair views and switches
 resent in a recovery that failed: `read_feed` (`CURSOR_EXPIRED` counts each bootstrap),
 `report_cursor`, `reconcile`, `reconcile_source`, `switch`, `backfill`, `retire`, `heartbeat`,
-`repair`, `recover`; in a composite Build `route`, `product` and `content`, a source whose content
-was refused), `kp_projection_backlog{priority}` (a new Build's first reads are
+`repair`, `recover`; in a composite Build `route`, `product` and `content`, a Document whose
+content was refused), `kp_projection_backlog{priority}` (a new Build's first reads are
 `background`), `kp_projection_source_passes`, `kp_projection_repair_view_seconds` (a view's
 capture to its install), `kp_projection_repair_request_age_seconds` (the oldest repair request
 standing at the last heartbeat: alert when it stays above a few heartbeats) and
 `kp_projection_reader_halted` (1 while the reader stopped on a cursor refused as ahead of the
-feed: alert on 1), `kp_projection_batch_waiting` and `kp_projection_batch_wait_seconds` (the
-Documents of composite Builds waiting for their batch, and the longest wait: the platform's lag
-cannot see it) and `kp_projection_reader_caught_up` (1 once the reader, since the process
-started, read the feed to its head with no work waiting but a candidate's: after a restore,
-the query and Source Deletion's judgment wait for it); the reader's lag is the platform's
+feed: alert on 1), `kp_projection_mini_batch_waiting` and
+`kp_projection_mini_batch_wait_seconds` (the Documents of composite Builds waiting for their
+mini-batch, and the longest wait: the platform's lag cannot see it) and
+`kp_projection_reader_caught_up` (1 once the reader, since the process started, read the feed to
+its head with no work waiting but a candidate's: after a restore, the query and Source
+Deletion's judgment wait for it); the reader's lag is the platform's
 `kp_feed_consumer_lag_seconds{projection}`, and the views it took are
-`kp_serving_repair_views_total`. Log lines carry `projection`,
-`build_id`, `switch_seq`, `source_id`, `profile_seq`, `document_uid`, `resource_id`,
-`fact_version`, `state`, `attempt_no`, `kind`, `position`, `reason`, `gate`, `view_id`, `page`,
-`pages`, `watermark`, `count` and `reset` as they apply, never content or an error's message.
+`kp_serving_repair_views_total`. Log lines carry `projection`, `build_id`, `switch_seq`,
+`source_id`, `profile_seq`, `document_uid`, `resource_id`, `fact_version`, `state`,
+`attempt_no`, `kind`, `position`, `reason`, `gate`, `view_id`, `page`, `pages`, `watermark`,
+`count` and `reset` as they apply, never content or an error's message.
 """
 
 import asyncio
@@ -89,8 +90,8 @@ from psycopg_pool import AsyncConnectionPool
 
 from kp_reference_projection import SCHEMA, query
 from kp_reference_projection.projection import (
-    BATCH_SIZE,
-    BATCH_WAIT_S,
+    MINI_BATCH_SIZE,
+    MINI_BATCH_WAIT_S,
     RETENTION_S,
     Behind,
     Projection,
@@ -121,9 +122,11 @@ def main() -> int:
             "evidence_ref": os.environ.get("KP_PROJECTION_EVIDENCE_REF") or None,
             "cursor_reset": _cursor_reset(),
             "composite": _flag(os.environ.get("KP_PROJECTION_COMPOSITE", "false")),
-            "batch_size": _least(1, int(os.environ.get("KP_PROJECTION_BATCH_SIZE", BATCH_SIZE))),
-            "batch_wait_s": _least(
-                0, float(os.environ.get("KP_PROJECTION_BATCH_WAIT_S", BATCH_WAIT_S))
+            "mini_batch_size": _least(
+                1, int(os.environ.get("KP_PROJECTION_MINI_BATCH_SIZE", MINI_BATCH_SIZE))
+            ),
+            "mini_batch_wait_s": _least(
+                0, float(os.environ.get("KP_PROJECTION_MINI_BATCH_WAIT_S", MINI_BATCH_WAIT_S))
             ),
         }
     except KeyError as missing:
@@ -173,8 +176,8 @@ async def run(
     evidence_ref: str | None = None,
     cursor_reset: tuple[int, str | None] | None = None,
     composite: bool = False,
-    batch_size: int = BATCH_SIZE,
-    batch_wait_s: float = BATCH_WAIT_S,
+    mini_batch_size: int = MINI_BATCH_SIZE,
+    mini_batch_wait_s: float = MINI_BATCH_WAIT_S,
 ) -> int:
     async with await psycopg.AsyncConnection.connect(dsn, autocommit=True) as lock:
         [(held,)] = await (
@@ -204,8 +207,8 @@ async def run(
                     evidence_ref=evidence_ref,
                     cursor_reset=cursor_reset,
                     composite=composite,
-                    batch_size=batch_size,
-                    batch_wait_s=batch_wait_s,
+                    mini_batch_size=mini_batch_size,
+                    mini_batch_wait_s=mini_batch_wait_s,
                 ).run(stop, workers, narrowing_workers, heartbeat_s)
         except* Retired:
             log.error("build retired: build_id=%s; name a new KP_PROJECTION_BUILD_ID", build_id)

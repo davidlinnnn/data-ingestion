@@ -25,14 +25,16 @@ projection (#127, #280, #281).
   before it writes, confirms after, and reports what its store holds when it drops a write (DR
   §5.2, spec §7.4).
 - **A composite Build** (#282, opt-in when the Build is created) keeps one product per Resource:
-  the entries of its Documents, one per source, so every fact, heartbeat row and repair view row
-  is a source's. A worker's run of a uid only routes it (`_route`): a product it left is
-  rewritten at once, and it waits for its Resource's batch, durably and with a `pending`
-  attempt, while the cursor goes on. A batch starts once N Documents of the Resource wait or the
-  oldest waited T. `reconcile_product` runs one product at a time (DR A9): it reads every
-  source's state again, removes those gone, registers every other source in one call (DR §5.2,
-  B5 R-b), writes them in one transaction and confirms each. A source whose content is refused
-  is tried again on its own with backoff, then reported `failed` until its next event.
+  the entries of its Documents, one per Document, so every fact, heartbeat row and repair view
+  row is a Document's. A worker's run of a uid only routes it (`_route`): a product it left is
+  rewritten at once, and it waits for its Resource's mini-batch, durably and with a `pending`
+  attempt, while the cursor goes on. A mini-batch starts once N Documents of the Resource wait
+  or the oldest waited T; a rewrite the product needs anyway, a removal or a retry, takes every
+  Document then waiting with it, so the product is generated once. `reconcile_product` runs one
+  product at a time (DR A9): it reads every member's state again, removes those gone, registers
+  every other one in one call (DR §5.2, B5 R-b), writes them in one transaction and confirms
+  each. A Document whose content is refused is tried again on its own with backoff, then
+  reported `failed` until its next event; meanwhile the product keeps what the store held.
 - **The Builds** (DR §4, D2). `build_id` is the Build that should serve (KP_PROJECTION_BUILD_ID,
   ruling A2 on #280). One not seen before is created at start as a candidate: it follows the
   feed from the reader's position and reconciles every Source from there. Once it has read every
@@ -69,7 +71,7 @@ import uuid
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager, suppress
 from datetime import UTC, datetime
-from typing import Any, Literal
+from typing import Any, Literal, NamedTuple
 
 from prometheus_client import Counter, Gauge, Histogram
 from psycopg import AsyncConnection
@@ -87,9 +89,9 @@ LIVE = ["building", "serving", "retained"]  # the Builds that follow the feed an
 RETENTION_S = 7 * 24 * 3600  # DR D2's default
 REPORT_LIFETIME_S = 24 * 3600  # a report is resent this long from issued_at, then a view (§7.4)
 VIEW_PAGE = 1000  # entries per repair view page, the most a page takes (spec §7.4)
-BATCH_SIZE = 10  # N: a composite product is built once this many of its Documents wait
-BATCH_WAIT_S = 300.0  # T: or once the oldest waited this long; below start_deadline_s (§7.2)
-TRIES = 5  # runs that fail one source before it is given up until its next event
+MINI_BATCH_SIZE = 10  # N: a composite product is built once this many of its Documents wait
+MINI_BATCH_WAIT_S = 300.0  # T: or once the oldest waited this long; below start_deadline_s (§7.2)
+TRIES = 5  # runs that fail one Document before it is given up until its next event
 VIEW_FIELDS = (
     "document_uid",
     "resource_id",
@@ -137,13 +139,14 @@ repair_age = Gauge(
     "kp_projection_repair_request_age_seconds",
     "age of the oldest repair request standing at the last heartbeat, 0 for none",
 )
-# The platform's lag gauge cannot see a batch's wait: the cursor moved on when the event queued.
-batch_waiting = Gauge(
-    "kp_projection_batch_waiting", "Documents of composite Builds waiting for their batch"
+# The platform's lag gauge cannot see a mini-batch's wait: the cursor moved on when it queued.
+mini_batch_waiting = Gauge(
+    "kp_projection_mini_batch_waiting",
+    "Documents of composite Builds waiting for their mini-batch",
 )
-batch_wait = Gauge(
-    "kp_projection_batch_wait_seconds",
-    "how long the Document waiting longest for its batch has waited, 0 for none",
+mini_batch_wait = Gauge(
+    "kp_projection_mini_batch_wait_seconds",
+    "how long the Document waiting longest for its mini-batch has waited, 0 for none",
 )
 
 # The claim locks the Build's row in share mode, so `_retire` sees every run its state allowed.
@@ -163,6 +166,8 @@ CLAIM_SOURCE = (
     " AND NOT EXISTS (SELECT 1 FROM work w WHERE (w.build_id, w.source_id)"
     " = (s.build_id, s.source_id))"
     # A pass ends, and counts as the Source's backfill, once its Documents no longer wait.
+    # shortcut: any wait of the Source holds the pass, so arrivals that never pause for T hold
+    # it; record when enumeration ended and wait only for older waits if a busy Source shows it.
     " AND NOT (s.enumerated AND EXISTS (SELECT 1 FROM waiting x"
     " WHERE (x.build_id, x.source_id) = (s.build_id, s.source_id)))"
     " ORDER BY s.build_id, s.source_id LIMIT 1 FOR UPDATE OF s SKIP LOCKED FOR SHARE OF b)"
@@ -190,8 +195,8 @@ QUEUE_PRODUCT = (
     " requested = product_work.requested + 1, not_before = now(),"
     " narrowed_at = coalesce(product_work.narrowed_at, excluded.narrowed_at)"
 )
-# A batch starts once N Documents of a Resource wait or the oldest waited T; a source a run
-# failed is tried again at its own time, and counts toward neither.
+# A mini-batch starts once N Documents of a Resource wait or the oldest waited T; a Document a
+# run failed is tried again at its own time, and counts toward neither.
 PROMOTE = (
     "INSERT INTO product_work (build_id, resource_id, priority)"
     " SELECT build_id, resource_id, %(normal)s FROM waiting GROUP BY build_id, resource_id"
@@ -202,9 +207,12 @@ PROMOTE = (
 )
 
 
-# A source of a composite product in a run: its Source, its current revisions as the state read
-# gave them, and the revision it waited for, if it did.
-Source = tuple[str, dict[str, Any], str | None]
+class Member(NamedTuple):
+    """A Document of a composite product, as a run's state read found it."""
+
+    source_id: str
+    current: dict[str, Any]
+    waited: str | None  # the revision of its wait, if it waited
 
 
 class Unsettled(Exception):
@@ -280,12 +288,13 @@ class Projection:
         evidence_ref: str | None = None,
         cursor_reset: tuple[int, str | None] | None = None,
         composite: bool = False,
-        batch_size: int = BATCH_SIZE,
-        batch_wait_s: float = BATCH_WAIT_S,
+        mini_batch_size: int = MINI_BATCH_SIZE,
+        mini_batch_wait_s: float = MINI_BATCH_WAIT_S,
     ) -> None:
         self.sdk, self.pool, self.build_id = sdk, pool, build_id
         # Whether `build_id`, when it is created, keeps composite products (#282).
-        self.composite, self.batch_size, self.batch_wait_s = composite, batch_size, batch_wait_s
+        self.composite = composite
+        self.mini_batch_size, self.mini_batch_wait_s = mini_batch_size, mini_batch_wait_s
         self.poll_s, self.retry_s, self.run_timeout_s, self.page = (
             poll_s,
             retry_s,
@@ -494,6 +503,8 @@ class Projection:
                 await conn.execute(
                     "SELECT state, EXISTS (SELECT 1 FROM work w WHERE w.build_id = b.build_id)"
                     " OR EXISTS (SELECT 1 FROM source_work s WHERE s.build_id = b.build_id)"
+                    # shortcut: any wait holds the switch, so arrivals that never pause for
+                    # T hold it; switch at a feed position before the oldest wait if one does.
                     " OR EXISTS (SELECT 1 FROM waiting x WHERE x.build_id = b.build_id)"
                     " OR EXISTS (SELECT 1 FROM product_work p WHERE p.build_id = b.build_id)"
                     " FROM build b WHERE build_id = %s",
@@ -722,7 +733,7 @@ class Projection:
                         "SELECT 1 FROM work JOIN build USING (build_id) WHERE state <> 'building'"
                         " UNION ALL SELECT 1 FROM source_work JOIN build USING (build_id)"
                         " WHERE state <> 'building'"
-                        # A product's removals wait here; a batch's wait adds, so it does not.
+                        # A product's removals wait here; a mini-batch's wait adds, so it does not.
                         " UNION ALL SELECT 1 FROM product_work JOIN build USING (build_id)"
                         " WHERE state <> 'building'"
                     )
@@ -821,8 +832,8 @@ class Projection:
         for name, value in PRIORITY.items():
             backlog.labels(name).set(waiting.get(value, 0))
         source_passes.set(passes)
-        batch_waiting.set(batched)
-        batch_wait.set(oldest)
+        mini_batch_waiting.set(batched)
+        mini_batch_wait.set(oldest)
 
     # Workers
 
@@ -868,12 +879,16 @@ class Projection:
         return True
 
     async def _product_step(self, limit: int) -> bool:
-        """Starts each batch that is due, then runs `reconcile_product` for the first product of
-        priority `limit` or above; False when none is due."""
+        """Starts each mini-batch that is due, then runs `reconcile_product` for the first
+        product of priority `limit` or above; False when none is due."""
         async with self.pool.connection() as conn:
             await conn.execute(
                 PROMOTE,
-                {"normal": PRIORITY["normal"], "size": self.batch_size, "wait": self.batch_wait_s},
+                {
+                    "normal": PRIORITY["normal"],
+                    "size": self.mini_batch_size,
+                    "wait": self.mini_batch_wait_s,
+                },
             )
             claimed = await (await conn.execute(CLAIM_PRODUCT, (LIVE, limit))).fetchone()
         if not claimed:
@@ -1020,9 +1035,7 @@ class Projection:
                 await self._flush(build_id, uid, narrowed_at)
             state = await self.sdk.document_state(uid, at_least)
             listed = _lists(await self.sdk.source_profile(source_id), self.sdk.projection)
-            # Served only when active, current (DR §6) and in a profile that lists us (B1, D1).
-            current = state["current"] if state and state["status"] == "active" else None
-            keep = state["resource_id"] if state and current and listed else None
+            current, keep = _kept(state, listed)
             for resource_id in await self._held(build_id, uid):
                 if resource_id != keep:  # gone, or rebound to another Resource
                     async with self.reports.window():
@@ -1245,16 +1258,8 @@ class Projection:
 
     async def _attempt(self, build_id: str, uid: str, srv: str, crv: str) -> "_Attempt":
         async with self.pool.connection() as conn:
-            [(attempt_no,)] = await (
-                await conn.execute(
-                    "INSERT INTO attempt (build_id, document_uid, canonical_revision_id,"
-                    " attempt_no) VALUES (%s, %s, %s, 1) ON CONFLICT (build_id, document_uid,"
-                    " canonical_revision_id) DO UPDATE SET attempt_no = attempt.attempt_no + 1"
-                    " RETURNING attempt_no",
-                    (build_id, uid, crv),
-                )
-            ).fetchall()
-        return _Attempt(self.sdk, build_id, uid, srv, crv, attempt_no)
+            no = await _next_attempt(conn, build_id, uid, crv)
+        return _Attempt(self.sdk, build_id, uid, srv, crv, no)
 
     # Composite products (#282)
 
@@ -1267,14 +1272,13 @@ class Projection:
         narrowed_at: datetime | None = None,
     ) -> None:
         """Hands `uid`, a Document of `source_id` in a composite Build, to its products. Each
-        product that holds it and that it left is rewritten without waiting for a batch (DR A3,
-        ADR-0014); it waits for the batch of its Resource's product, with a `pending` attempt
-        that starts the platform's clock (spec §7.2), unless that product serves its current
-        revision. It writes no entry: only its product's run does (DR A9)."""
+        product that holds it and that it left is rewritten without waiting for a mini-batch (DR
+        A3, ADR-0014); it waits for the mini-batch of its Resource's product, with a `pending`
+        attempt that starts the platform's clock (spec §7.2), unless that product serves its
+        current revision. It writes no entry: only its product's run does (DR A9)."""
         state = await self.sdk.document_state(uid, at_least)
         listed = _lists(await self.sdk.source_profile(source_id), self.sdk.projection)
-        current = state["current"] if state and state["status"] == "active" else None
-        keep = state["resource_id"] if state and current and listed else None
+        current, keep = _kept(state, listed)
         left = await self._held(build_id, uid) - {keep}
         srv, crv = _revisions(current) if current else (None, None)
         waits = bool(keep and crv and not await self._served(build_id, uid, keep, crv))
@@ -1295,29 +1299,35 @@ class Projection:
                     "DELETE FROM waiting WHERE build_id = %s AND document_uid = %s",
                     (build_id, uid),
                 )
-            if waits:
+            pending = None
+            if waits and srv and crv:
+                # Once per revision waited for: a second `pending` would restart the clock.
+                if row is None or tuple(row) != (keep, crv):
+                    pending = await _next_attempt(conn, build_id, uid, crv)
                 # A new event starts its tries again; its wait goes on.
                 await conn.execute(
                     "INSERT INTO waiting (build_id, document_uid, resource_id, source_id,"
-                    " source_revision_id, canonical_revision_id) VALUES (%s, %s, %s, %s, %s, %s)"
-                    " ON CONFLICT (build_id, document_uid) DO UPDATE SET"
-                    " source_revision_id = excluded.source_revision_id,"
+                    " source_revision_id, canonical_revision_id, attempt_no)"
+                    " VALUES (%s, %s, %s, %s, %s, %s, %s) ON CONFLICT (build_id, document_uid)"
+                    " DO UPDATE SET source_revision_id = excluded.source_revision_id,"
                     " canonical_revision_id = excluded.canonical_revision_id,"
+                    " attempt_no = coalesce(excluded.attempt_no, waiting.attempt_no),"
                     " failures = 0, not_before = now()",
-                    (build_id, uid, keep, source_id, srv, crv),
+                    (build_id, uid, keep, source_id, srv, crv, pending),
                 )
-        if waits and srv and crv and (row is None or tuple(row) != (keep, crv)):
-            # Once per revision waited for: a second `pending` would restart the clock.
-            await (await self._attempt(build_id, uid, srv, crv)).report("pending")
+        if pending and srv and crv:
+            await _Attempt(self.sdk, build_id, uid, srv, crv, pending).report("pending")
 
     async def reconcile_product(
         self, build_id: str, resource_id: str, narrowed_at: datetime | None = None
     ) -> None:
-        """Brings the Build's composite product of `resource_id`, the entries of its sources, to
-        each source's current state. The sources gone are removed first; if anything changed,
-        the product is written again from every source not waiting for a retry, all registered
-        in one call (DR §5.2, B5 R-b) and written in one transaction. A source whose content is
-        refused is left as the store holds it and tried again on its own (`_retry_later`)."""
+        """Brings the Build's composite product of `resource_id`, the entries of its Documents,
+        to each Document's current state. Those gone are removed first; if anything changed, the
+        product is written again from every member not waiting for a retry, all registered in
+        one call (DR §5.2, B5 R-b) and written in one transaction. A Document whose content is
+        refused is left as the store holds it and tried again on its own, with backoff. One in
+        backoff stays as stored, unregistered: a registration of a revision no longer current
+        is refused, and its removal is still checked on every pass."""
         attempts: dict[tuple[str, str], _Attempt] = {}
         try:
             for _ in range(3):
@@ -1357,30 +1367,28 @@ class Projection:
                     key,
                 )
             ).fetchall()
-        listed: dict[str, bool] = {}
-        keep: dict[str, Source] = {}
+        lists_us: dict[str, bool] = {}  # by Source
+        keep: dict[str, Member] = {}
         gone: dict[str, str | None] = {}  # uid: the revision it waited for
         for uid, source_id, due, waited in members:
             async with self.reports.window():
                 await self._flush(build_id, uid)
             # Its route's read passed the event's position (DR A6); this one comes after it.
             state = await self.sdk.document_state(uid)
-            if source_id and source_id not in listed:
+            if source_id and source_id not in lists_us:
                 profile = await self.sdk.source_profile(source_id)
-                listed[source_id] = _lists(profile, self.sdk.projection)
-            current = state["current"] if state and state["status"] == "active" else None
-            if not (state and current and listed.get(source_id)) or (
-                state["resource_id"] != resource_id
-            ):
+                lists_us[source_id] = _lists(profile, self.sdk.projection)
+            current, held = _kept(state, bool(lists_us.get(source_id)))
+            if held != resource_id or current is None:
                 gone[uid] = waited
             elif due:
-                keep[uid] = (source_id, current, waited)
+                keep[uid] = Member(source_id, current, waited)
         for uid, waited in gone.items():  # removals first, and they wait for nothing
             async with self.reports.window():
                 await self._drop(
                     build_id, uid, resource_id, keep_content=False, narrowed_at=narrowed_at
                 )
-            await self._settle(build_id, resource_id, uid, [waited])
+            await self._settle(build_id, resource_id, uid, waited)
         async with self.pool.connection() as conn:
             stored = dict(
                 await (
@@ -1397,9 +1405,7 @@ class Projection:
         fresh = [u for u, (_, c, _) in keep.items() if stored.get(u) != c["canonical_revision_id"]]
         if not fresh and not gone:  # nothing changed: the product stays as it is
             for uid, (_, current, waited) in keep.items():
-                await self._settle(
-                    build_id, resource_id, uid, [waited, current["canonical_revision_id"]]
-                )
+                await self._settle(build_id, resource_id, uid, waited, current)
             return True
         if not keep:
             return True
@@ -1433,11 +1439,11 @@ class Projection:
                 content = await self.sdk.content(uid, current["canonical_revision_id"])
                 markdown, cited = _texts(json.loads(content))
             except PlatformError as error:
-                if error.status >= 500:  # the platform's outage, not this source's: retry all
+                if error.status >= 500:  # the platform's outage, not this Document's: retry all
                     raise
-                reason = error.reason
+                reason = "CONTENT_REFUSED"  # as `reconcile_doc` reports it
             except (ValueError, KeyError, TypeError) as error:  # not a content object
-                reason = type(error).__name__
+                reason = _reason(error)
             else:
                 texts[uid] = (markdown, cited, current.get("source_revision_created_at"))
                 continue
@@ -1462,9 +1468,7 @@ class Projection:
         for uid, (_, current, waited) in keep.items():
             if attempt := attempts.pop((uid, current["canonical_revision_id"]), None):
                 await attempt.report("succeeded")
-            await self._settle(
-                build_id, resource_id, uid, [waited, current["canonical_revision_id"]]
-            )
+            await self._settle(build_id, resource_id, uid, waited, current, attempt)
         log.info(
             "product written: build_id=%s resource_id=%s count=%s", build_id, resource_id, len(rows)
         )
@@ -1475,29 +1479,43 @@ class Projection:
         build_id: str,
         resource_id: str,
         uid: str,
-        source: Source,
+        member: Member,
         attempts: dict[tuple[str, str], "_Attempt"],
         reason: str,
     ) -> None:
-        """Leaves the source whose content read failed as the store holds it, and has it tried
+        """Leaves the Document whose content read failed as the store holds it, and has it tried
         again on its own after `retry_s` doubled per failure, `TRIES` times; then `failed` until
         its next event."""
-        source_id, current, _ = source
+        source_id, current, _ = member
         srv, crv = _revisions(current)
         failures.labels("content", reason).inc()
         async with self.reports.window():
             await self._drop(build_id, uid, resource_id, keep_content=True)
-        async with self.pool.connection() as conn:
+        async with self.pool.connection() as conn, conn.transaction():
+            pending = await _next_attempt(conn, build_id, uid, crv)  # used below TRIES
             row = await (
                 await conn.execute(
                     "INSERT INTO waiting (build_id, document_uid, resource_id, source_id,"
-                    " source_revision_id, canonical_revision_id, failures, not_before)"
-                    " VALUES (%s, %s, %s, %s, %s, %s, 1, now() + make_interval(secs => %s))"
-                    " ON CONFLICT (build_id, document_uid) DO UPDATE SET"
-                    " failures = waiting.failures + 1, not_before = now()"
-                    " + make_interval(secs => %s * 2 ^ waiting.failures)"
-                    " WHERE waiting.resource_id = excluded.resource_id RETURNING failures",
-                    (build_id, uid, resource_id, source_id, srv, crv, self.retry_s, self.retry_s),
+                    " source_revision_id, canonical_revision_id, attempt_no, failures,"
+                    " not_before) VALUES (%s, %s, %s, %s, %s, %s, %s, 1,"
+                    " now() + make_interval(secs => %s)) ON CONFLICT (build_id, document_uid)"
+                    " DO UPDATE SET failures = waiting.failures + 1, not_before = now()"
+                    " + make_interval(secs => %s * 2 ^ waiting.failures),"
+                    " attempt_no = excluded.attempt_no"
+                    " WHERE (waiting.resource_id, waiting.canonical_revision_id)"
+                    " = (excluded.resource_id, excluded.canonical_revision_id)"
+                    " RETURNING failures",
+                    (
+                        build_id,
+                        uid,
+                        resource_id,
+                        source_id,
+                        srv,
+                        crv,
+                        pending,
+                        self.retry_s,
+                        self.retry_s,
+                    ),
                 )
             ).fetchone()
             if row and row[0] >= TRIES:
@@ -1506,13 +1524,13 @@ class Projection:
                     (build_id, uid),
                 )
         attempt = attempts.pop((uid, crv))
-        if row is None:  # rebound meanwhile: its wait for the other product goes on
+        if row is None:  # rebound or revised meanwhile: that wait goes on
             await attempt.report("failed", reason, retryable=True)
             return
         tries = row[0]
         await attempt.report("failed", reason, retryable=tries < TRIES)
         log.warning(
-            "source failed: build_id=%s resource_id=%s document_uid=%s reason=%s count=%s",
+            "document failed: build_id=%s resource_id=%s document_uid=%s reason=%s count=%s",
             build_id,
             resource_id,
             uid,
@@ -1520,19 +1538,36 @@ class Projection:
             tries,
         )
         if tries < TRIES:  # back in the wait, so the platform's clock runs again
-            await (await self._attempt(build_id, uid, srv, crv)).report("pending")
+            await _Attempt(self.sdk, build_id, uid, srv, crv, pending).report("pending")
 
     async def _settle(
-        self, build_id: str, resource_id: str, uid: str, revisions: list[str | None]
+        self,
+        build_id: str,
+        resource_id: str,
+        uid: str,
+        waited: str | None,
+        current: dict[str, Any] | None = None,
+        attempt: "_Attempt | None" = None,
     ) -> None:
-        """Ends the wait of `uid` for this product when it waited for one of `revisions`: one
-        the run read or wrote. A newer revision's wait, queued during the run, goes on."""
+        """Ends the wait of `uid` for this product when it waited for `waited`, the revision the
+        run read, or for `current`, the one the product now serves; a newer revision's wait,
+        queued during the run, goes on. A `pending` of the served revision that this run's
+        `attempt` did not end (none, or reported after it) is ended by a later `succeeded`
+        attempt, since the platform takes the highest (spec §7.4); else it would stall."""
+        srv, crv = _revisions(current) if current else (None, None)
         async with self.pool.connection() as conn:
-            await conn.execute(
-                "DELETE FROM waiting WHERE build_id = %s AND document_uid = %s"
-                " AND resource_id = %s AND canonical_revision_id = ANY(%s)",
-                (build_id, uid, resource_id, [r for r in revisions if r]),
-            )
+            ended = await (
+                await conn.execute(
+                    "DELETE FROM waiting WHERE build_id = %s AND document_uid = %s"
+                    " AND resource_id = %s AND canonical_revision_id = ANY(%s)"
+                    " RETURNING canonical_revision_id, attempt_no",
+                    (build_id, uid, resource_id, [r for r in (waited, crv) if r]),
+                )
+            ).fetchall()
+        ours = attempt.body["attempt_no"] if attempt else 0
+        for revision, pending in ended:
+            if srv and crv and revision == crv and pending and pending > ours:
+                await (await self._attempt(build_id, uid, srv, crv)).report("succeeded")
 
     # Heartbeat
 
@@ -1932,6 +1967,26 @@ def _texts(content: dict[str, Any]) -> tuple[str, str]:
 
 def _lists(profile: dict[str, Any] | None, projection: str) -> bool:
     return bool(profile) and projection in profile["projections"]
+
+
+async def _next_attempt(conn: Any, build_id: str, uid: str, crv: str) -> int:
+    """The next attempt number at the unit (Build, Document, Canonical Revision)."""
+    [(no,)] = await (
+        await conn.execute(
+            "INSERT INTO attempt (build_id, document_uid, canonical_revision_id, attempt_no)"
+            " VALUES (%s, %s, %s, 1) ON CONFLICT (build_id, document_uid, canonical_revision_id)"
+            " DO UPDATE SET attempt_no = attempt.attempt_no + 1 RETURNING attempt_no",
+            (build_id, uid, crv),
+        )
+    ).fetchall()
+    return no
+
+
+def _kept(state: dict[str, Any] | None, listed: bool) -> tuple[dict[str, Any] | None, str | None]:
+    """The Document's current revision and the Resource it is served under, or None for each:
+    served only when active, current (DR §6) and in a profile that lists us (B1, D1)."""
+    current = state["current"] if state and state["status"] == "active" else None
+    return current, state["resource_id"] if state and current and listed else None
 
 
 def _reason(error: BaseException) -> str:
