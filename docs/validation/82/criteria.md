@@ -121,6 +121,8 @@ bound, marked as such. A `pass` checks every data point.
   judges stay blind to the status. A disagreement is settled by a third reading, recorded.
 - Every first-pass `not_a_table` gets a second judge too, since it takes the table out of the
   rate.
+- So does every first-pass `fail` that makes a key comparison wrong or is delivered as
+  `unverified`, since the verdict and the reader rule rest on those.
 - A fixed random sample of first-pass `fail`s (seed and size in `inventory.json`) gets a second
   judge too, to measure agreement on fails.
 - **Blind controls:** #84's 15 decided E0 tables (6 `PASS`, 9 `FAIL`, cell-identical to these
@@ -160,8 +162,17 @@ denominator. This adds a check and relaxes none; §1–§5, which the judges rea
 - §4's example row label in the amendment above was a corpus paper's label (public repository,
   #84 U5); it now reads `+ variant`. The judges read the original label; the rule is unchanged.
 - The first amendment is more lenient than the frozen sentence. The 3 smoke tables it followed
-  were controls (two #84 E0 tables, one of #161's), and so were 4 of the 6 re-smoke tables. The
+  were controls (two #84 E0 tables, one of #161's), and so were 5 of the 6 re-smoke tables. The
   report gives the control agreement without them too.
 - `inventory.json`'s E0 controls carry `by_hand` (from #84's q13-summary.md source column and its
   audits) in place of the frozen `manual` flag, which was `false` for all 15, and the label #153
   gave the same table by cell position (`153`). Neither touches a verdict.
+- The branch's commits were rewritten twice before anything was pushed, with author and
+  committer dates kept: a field of `keycomp-manifest.json` renamed from a name the secret
+  scanner flags (`comparisons_sha256`; the hash is unchanged), and the example label above
+  removed from every commit. The judges' copy of §1–§5, outside git, holds the original label.
+
+**2026-12-01, after the report, before any of these verdicts.** §6 adds a second judge on every
+first-round `fail` that makes a key comparison wrong or is delivered as `unverified` (27 tables,
+24 not yet judged twice). The cases handed to the user and to #295 should not rest on one
+reading. This adds a check and relaxes none; §1–§5 are unchanged.

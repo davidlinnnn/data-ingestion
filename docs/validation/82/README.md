@@ -18,9 +18,9 @@ separately from the raw verdict files without reading `score.py`, gives the same
   outside git). Commit `bebd6e61`.
 - **Amendments,** each committed before the verdicts it affects (see `criteria.md` §
   Amendments):
-  - `f4517a3c`, after a 3-table smoke: §4 now states #84's ordered record reading, every `pass`
+  - `50c0d088`, after a 3-table smoke: §4 now states #84's ordered record reading, every `pass`
     also records the cell-by-cell answer, and §5 gains `not_on_this_table`.
-  - `654d8f9d`, after the first round: every `not_a_table` call gets a second judge.
+  - `d17c5c64`, after the first round: every `not_a_table` call gets a second judge.
 - **Judges:** blind Opus 5.5 agent sessions (`judge.md`), each table judged against its page
   image, a zoomed crop and the text layer. Rounds:
   - first round: 160 tables in 20 packs;

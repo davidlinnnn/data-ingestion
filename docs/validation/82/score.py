@@ -26,6 +26,7 @@ HERE = Path(__file__).resolve().parent
 TYPES = ("missing", "altered", "extra", "association")
 VERDICTS = ("pass", "fail", "unjudgeable")
 KC_RESULTS = ("correct", "wrong", "not_on_this_table")
+SMOKED = {"P13-T06", "P11-T01", "P15-T05", "P19-T01", "P08-T01"}  # controls the §4 wording was tried on
 
 
 def load(path: Path) -> dict:
@@ -70,8 +71,11 @@ def main(out: Path) -> None:
     assert inv["second_judge"] == {"all_first_pass": True, "fail_sample_seed": SECOND_SEED,
                                    "fail_sample_size": SECOND_FAILS}  # fmt: skip
     sample = second_fail_sample(first_fails)
+    targeted = {i for i in first_fails if tables[i]["status"] == "unverified"
+                or any(k["result"] == "wrong" for k in first[i]["key_comparisons"])}
     need_second = sorted({i for i, v in first.items()
-                          if v["verdict"] == "pass" or v["bucket"] == "not_a_table"} | set(sample))
+                          if v["verdict"] == "pass" or v["bucket"] == "not_a_table"}
+                         | set(sample) | targeted)  # fmt: skip
     second = {i: load(out / "verdicts/second" / f"{i}.json") for i in need_second}
     settled_dir = out / "verdicts/settled"
     final, disagreements = {}, []
@@ -134,10 +138,11 @@ def main(out: Path) -> None:
                         "status": tables[tid]["status"] if tid else None,
                         "table_verdict": final[tid]["verdict"] if tid in final else None})  # fmt: skip
 
-    agree = Counter({f"{k}/{a}": 0 for k in ("pass", "fail_sample", "not_a_table")
+    agree = Counter({f"{k}/{a}": 0 for k in ("pass", "fail_sample", "fail_targeted", "not_a_table")
                      for a in ("agree", "disagree")})  # fmt: skip
     for i in second:
-        kind = first[i]["bucket"] or ("pass" if first[i]["verdict"] == "pass" else "fail_sample")
+        kind = first[i]["bucket"] or ("pass" if first[i]["verdict"] == "pass"
+                                      else "fail_sample" if i in sample else "fail_targeted")
         agree[f"{kind}/{'agree' if i not in disagreements else 'disagree'}"] += 1
     controls = []
     for i, c in inv["controls"].items():
@@ -206,6 +211,13 @@ def main(out: Path) -> None:
                      "161": sum(c.get("161") == "wrong" for c in controls),
                      "153_agree": sum((c["153"] == "meaning_changed") == (c["ours"] == "fail")
                                       for c in e0),
+                     "e0_agree_unsmoked": sum(c["verdict"] == c["ours"] for c in e0
+                                              if c["id"] not in SMOKED),
+                     "e0_unsmoked": sum(c["id"] not in SMOKED for c in e0),
+                     "161_fail_cellwise_unsmoked": sum(c.get("161") == "wrong"
+                                                       and c["ours_cellwise"] == "fail"
+                                                       and c["id"] not in SMOKED
+                                                       for c in controls),
                      "153_agree_cellwise": sum((c["153"] == "meaning_changed")
                                                == (c["ours_cellwise"] == "fail") for c in e0)},
         "unconfirmed_citations": len(unconfirmed),
