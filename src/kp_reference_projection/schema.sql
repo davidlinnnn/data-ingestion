@@ -6,6 +6,13 @@ CREATE TABLE IF NOT EXISTS reader (
     one    boolean PRIMARY KEY DEFAULT true CHECK (one),
     cursor text NOT NULL
 );
+-- The last cursor reset applied (KP_PROJECTION_CURSOR_RESET), and when the reader stopped on a
+-- cursor report refused as ahead of the feed (#281, #57 design §7.2).
+ALTER TABLE reader ADD COLUMN IF NOT EXISTS reset bigint NOT NULL DEFAULT 0;
+ALTER TABLE reader ADD COLUMN IF NOT EXISTS halted_at timestamptz;
+-- A recovery after lost writes not finished (spec §7.4): `builds` before its views are installed,
+-- `switches` until its switches are resent and its retirements reported again.
+ALTER TABLE reader ADD COLUMN IF NOT EXISTS recovery text CHECK (recovery IN ('builds', 'switches'));
 
 -- The Builds (DR §4). `retiring` stops taking work while its data is cleared; `retired` is
 -- reported once the data is gone. Each follows the feed from `start_position` (DR D2).
@@ -32,6 +39,8 @@ CREATE TABLE IF NOT EXISTS switch (
     recorded_at       timestamptz NOT NULL DEFAULT now(),
     taken_at          timestamptz     -- when the platform took it
 );
+-- When the repair view sent before the switch was installed (#281, DR §5.4 review m8).
+ALTER TABLE switch ADD COLUMN IF NOT EXISTS viewed_at timestamptz;
 
 -- One row per (Build, Document) to reconcile, coalescing its events (DR A3, A9).
 CREATE TABLE IF NOT EXISTS work (
@@ -91,6 +100,8 @@ CREATE TABLE IF NOT EXISTS entry (
 -- targets withheld), the served Source Revision's time, and the search index.
 ALTER TABLE entry ADD COLUMN IF NOT EXISTS cited text;
 ALTER TABLE entry ADD COLUMN IF NOT EXISTS source_revision_created_at timestamptz;
+-- The Source, so a bootstrap reconciles what the store holds (R-a, #281); null before #281.
+ALTER TABLE entry ADD COLUMN IF NOT EXISTS source_id text;
 -- shortcut: a tsvector holds at most 1 MB, so a far larger Markdown fails its write here;
 -- index a prefix or chunks if the pilot meets one.
 CREATE INDEX IF NOT EXISTS entry_search ON entry USING gin (to_tsvector('simple', markdown));

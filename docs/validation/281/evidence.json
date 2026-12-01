@@ -1,0 +1,116 @@
+{
+  "measured_at": "2026-11-25T11:04:37.060528+00:00",
+  "environment": {
+    "machine": "Mac, Docker Desktop",
+    "postgres": "17.10-alpine",
+    "python": "3.12.13"
+  },
+  "load": {
+    "documents": 500,
+    "per_minute": 50.0,
+    "markdown_bytes_each": 100000,
+    "stored": 500,
+    "drained_s": 600.0026820828207,
+    "write_seconds": {
+      "count": 500,
+      "min": 0.026098374743014574,
+      "p50": 0.051789249991998076,
+      "p99": 0.09000391699373722,
+      "max": 0.09462283318862319
+    },
+    "lag_seconds": {
+      "count": 598,
+      "min": 0.0,
+      "p50": 0.0,
+      "p99": 0.903933,
+      "max": 1.007372
+    },
+    "build": {
+      "entries": 500,
+      "markdown_bytes": 50296350,
+      "entry_bytes": 61816832
+    }
+  },
+  "sizes": [
+    1000,
+    10000,
+    50000
+  ],
+  "views": [
+    {
+      "entries": "load",
+      "real_documents": {
+        "view": "installed",
+        "capture_s": 0.009502124972641468,
+        "transfer_s": 0.5999442497268319,
+        "pages": 1,
+        "bytes": 88213,
+        "last_page_s": 0.5897825416177511,
+        "install_transaction_s": 0.01879545906558633
+      }
+    },
+    {
+      "entries": 1000,
+      "empty_mirror": {
+        "view": "installed",
+        "capture_s": 0.0030103749595582485,
+        "transfer_s": 0.3999514579772949,
+        "pages": 1,
+        "bytes": 180774,
+        "last_page_s": 0.3964733751490712,
+        "install_transaction_s": 0.03435662528499961
+      },
+      "populated_mirror": {
+        "view": "installed",
+        "capture_s": 0.0013180002570152283,
+        "transfer_s": 0.3948116251267493,
+        "pages": 1,
+        "bytes": 180774,
+        "last_page_s": 0.3930571246892214,
+        "install_transaction_s": 0.03510862495750189
+      }
+    },
+    {
+      "entries": 10000,
+      "empty_mirror": {
+        "view": "installed",
+        "capture_s": 0.006258792243897915,
+        "transfer_s": 3.911551750265062,
+        "pages": 10,
+        "bytes": 1839653,
+        "last_page_s": 3.8430894161574543,
+        "install_transaction_s": 0.31537187471985817
+      },
+      "populated_mirror": {
+        "view": "installed",
+        "capture_s": 0.0058463746681809425,
+        "transfer_s": 3.933380583766848,
+        "pages": 10,
+        "bytes": 1839653,
+        "last_page_s": 3.8643549159169197,
+        "install_transaction_s": 0.32717099972069263
+      }
+    },
+    {
+      "entries": 50000,
+      "empty_mirror": {
+        "view": "installed",
+        "capture_s": 0.031850541010499,
+        "transfer_s": 20.108795875217766,
+        "pages": 50,
+        "bytes": 9371532,
+        "last_page_s": 19.69085599994287,
+        "install_transaction_s": 1.567666667047888
+      },
+      "populated_mirror": {
+        "view": "installed",
+        "capture_s": 0.03056112490594387,
+        "transfer_s": 21.161166791804135,
+        "pages": 50,
+        "bytes": 9371532,
+        "last_page_s": 20.75469012511894,
+        "install_transaction_s": 1.694712707772851
+      }
+    }
+  ]
+}

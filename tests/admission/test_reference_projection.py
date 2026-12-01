@@ -704,7 +704,7 @@ async def test_a_switch_sent_but_not_recorded_before_a_crash_is_sent_again_with_
     await restarted.start()
     await settle(restarted)
 
-    builds = [r for r in platform.sent if r.method == "PUT" and "/builds/" in r.url.path]
+    builds = [r for r in platform.sent if r.method == "PUT" and r.url.path.endswith("/builds/b1")]
     assert [json.loads(r.content)["state"] for r in builds] == ["building", "serving", "serving"]
     assert len({json.loads(r.content)["switch_seq"] for r in builds[1:]}) == 1
     async with store.connection() as projection_conn:

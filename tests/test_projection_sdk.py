@@ -96,3 +96,29 @@ async def test_feed_cursor_and_content_calls_pass_opaque_strings_unparsed():
         "http://api/read/v1/documents/doc_1/revisions/crv_1",
         "http://api/read/v1/documents/doc_1/revisions/crv_1/artifacts/items%2Ffig%201.png",
     ]
+
+
+async def test_a_repair_view_page_is_put_under_its_view_and_a_discard_raises_its_reason():
+    discarded = error(409, "VIEW_DISCARDED")
+    discarded_body = json.loads(discarded.content)
+    discarded_body["error"]["details"][0]["metadata"] = {"reason": "expired"}
+    sdk, sent = client(
+        httpx.Response(200, json={"view": "incomplete", "repair_requested": None}),
+        httpx.Response(409, json=discarded_body),
+    )
+    body = {"captured_at": "2026-11-25T00:00:00+00:00", "watermark": 4, "pages": 2, "entries": []}
+
+    answer = await sdk.repair_page("b/1", "v1", 1, body)
+    with pytest.raises(PlatformError) as refused:
+        await sdk.repair_page("b/1", "v1", 2, body)
+
+    assert answer == {"view": "incomplete", "repair_requested": None}
+    assert [(r.method, r.url.raw_path) for r in sent] == [
+        ("PUT", b"/report/v1/builds/b%2F1/repair-views/v1/pages/1"),
+        ("PUT", b"/report/v1/builds/b%2F1/repair-views/v1/pages/2"),
+    ]
+    assert json.loads(sent[0].content) == body
+    assert (refused.value.reason, refused.value.metadata) == (
+        "VIEW_DISCARDED",
+        {"reason": "expired"},
+    )

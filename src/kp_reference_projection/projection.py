@@ -1,5 +1,5 @@
-"""The reader, the work table, the Builds and `reconcile_doc` of the reference projection (#127,
-#280).
+"""The reader, the work table, the Builds, `reconcile_doc` and the repairs of the reference
+projection (#127, #280, #281).
 
 - **One reader, one cursor, for every Build** (DR A7). The reader reads the Change Feed and turns
   each event into a row of the work table for each Build not retired, one per (Build,
@@ -33,6 +33,17 @@
   rollback. A retained Build past `retention_s` and a candidate no longer named have their data
   cleared and are reported `retired`. Not in production, so a switch waits for no approval
   (ruling A3): the refs given are recorded and sent.
+- **Repairs** (spec §7.4 Repair views, DR §5.4). A heartbeat that answers a repair request, a
+  fact unsent 24 hours, and each new switch send the Build's whole state as a view: captured
+  with no report window open, so with no version in flight, then sent page by page. One view
+  per Build is in transfer; a discarded one is captured again at the next heartbeat.
+- **Recovery** (spec §7.4 Lost writes). A `writes_lost` request, or a heartbeat's 404 for a
+  Build it reported, starts the spec's order, recorded in the reader's row so it survives a
+  restart: Builds reported again, views, switches resent, then retirements and backfills.
+- **The cursor** (DR A4, #57 design §7.2). An expired cursor bootstraps again: from the feed's
+  head, each Source and each Document the store holds (R-a). A reset from the deployment's
+  settings rewinds it once. A cursor report refused as ahead of the feed stops the reader until
+  a reset: the platform's database went back to before that position.
 """
 
 import asyncio
@@ -60,6 +71,16 @@ STAGES = ["write"]  # what KP_PIPELINES registers for this projection (spec §7.
 METHOD_VERSION = "reference-projection@1"
 LIVE = ["building", "serving", "retained"]  # the Builds that follow the feed and take work
 RETENTION_S = 7 * 24 * 3600  # DR D2's default
+REPORT_LIFETIME_S = 24 * 3600  # a report is resent this long from issued_at, then a view (§7.4)
+VIEW_PAGE = 1000  # entries per repair view page, the most a page takes (spec §7.4)
+VIEW_FIELDS = (
+    "document_uid",
+    "resource_id",
+    "state",
+    "source_revision_id",
+    "canonical_revision_id",
+    "fact_version",
+)
 
 write_seconds = Histogram(
     "kp_projection_write_seconds",
@@ -79,6 +100,19 @@ failures = Counter(
 backlog = Gauge("kp_projection_backlog", "Documents waiting in the work table", ["priority"])
 source_passes = Gauge(
     "kp_projection_source_passes", "source-level reconciliations not finished, every Build"
+)
+view_seconds = Histogram(
+    "kp_projection_repair_view_seconds",
+    "time from a repair view's capture to its last page installed",
+    buckets=(0.1, 0.5, 1, 5, 15, 60, 300, 900, 3600),
+)
+halted = Gauge(
+    "kp_projection_reader_halted",
+    "1 while the reader stopped on a cursor report refused as invalid (400), until a reset",
+)
+repair_age = Gauge(
+    "kp_projection_repair_request_age_seconds",
+    "age of the oldest repair request standing at the last heartbeat, 0 for none",
 )
 
 # The claim locks the Build's row in share mode, so `_retire` sees every run its state allowed.
@@ -113,10 +147,6 @@ class Unsettled(Exception):
     """The state kept moving while the run wrote: the run is retried."""
 
 
-class Expired(Exception):
-    """The cursor is past the feed's retention: the projection needs a bootstrap (#281)."""
-
-
 class Retired(Exception):
     """The Build asked to serve was retired: a retired Build never serves again (spec §7.4)."""
 
@@ -128,6 +158,7 @@ class _Reports:
     def __init__(self) -> None:
         self._open, self._counting = 0, False
         self._changed = asyncio.Condition()
+        self._counter = asyncio.Lock()  # a heartbeat and a capture count one at a time
 
     @asynccontextmanager
     async def window(self) -> AsyncIterator[None]:
@@ -143,15 +174,16 @@ class _Reports:
 
     @asynccontextmanager
     async def quiet(self) -> AsyncIterator[None]:
-        async with self._changed:
-            self._counting = True
-            await self._changed.wait_for(lambda: self._open == 0)
-        try:
-            yield
-        finally:
+        async with self._counter:
             async with self._changed:
-                self._counting = False
-                self._changed.notify_all()
+                self._counting = True
+                await self._changed.wait_for(lambda: self._open == 0)
+            try:
+                yield
+            finally:
+                async with self._changed:
+                    self._counting = False
+                    self._changed.notify_all()
 
 
 class Projection:
@@ -172,6 +204,7 @@ class Projection:
         retention_s: float = RETENTION_S,
         approval_ref: str | None = None,
         evidence_ref: str | None = None,
+        cursor_reset: tuple[int, str | None] | None = None,
     ) -> None:
         self.sdk, self.pool, self.build_id = sdk, pool, build_id
         self.poll_s, self.retry_s, self.run_timeout_s, self.page = (
@@ -182,7 +215,9 @@ class Projection:
         )
         self.retention_s = retention_s
         self.approval_ref, self.evidence_ref = approval_ref, evidence_ref
+        self.cursor_reset = cursor_reset
         self.reports = _Reports()
+        self._viewing: set[str] = set()  # the Builds with a repair view in transfer
 
     # The Builds
 
@@ -196,6 +231,8 @@ class Projection:
             if not await (await conn.execute("SELECT 1 FROM reader")).fetchone():
                 head = (await self.sdk.feed(None))["next_cursor"]
                 await conn.execute("INSERT INTO reader (cursor) VALUES (%s)", (head,))
+        await self._reset_cursor()
+        async with self.pool.connection() as conn:
             rows = await (await conn.execute("SELECT build_id, state FROM build")).fetchall()
             builds = dict(rows)
             # A recorded switch, sent or not, means the Build was reported `building` before.
@@ -205,13 +242,46 @@ class Projection:
         state = builds.get(self.build_id)
         if state in ("retiring", "retired"):
             raise Retired(self.build_id)
+        recovering = await self._recovering()
         for other, other_state in builds.items():
-            if other != self.build_id and other_state in ("building", "retiring"):
+            if (
+                other != self.build_id
+                and other_state in ("building", "retiring")
+                and not recovering
+            ):
                 await self._give_up(other)  # a candidate given up, or a retirement cut short
         if state is None:
             await self._create()
         if state in (None, "building") and not switched:
             await self.sdk.report_build(self.build_id, {"state": "building"})
+
+    async def _reset_cursor(self) -> None:
+        """Applies `cursor_reset`, (number, position), once: a number above the last one applied
+        rewinds the saved cursor to the position, or bootstraps again when it is None (#57
+        design §7.2). The setting stays in the deployment, so a restart must not apply it
+        again; a lower or equal number changes nothing."""
+        async with self.pool.connection() as conn:
+            [(applied, stopped)] = await (
+                await conn.execute("SELECT reset, halted_at IS NOT NULL FROM reader")
+            ).fetchall()
+        halted.set(stopped)
+        if self.cursor_reset is None or self.cursor_reset[0] <= applied:
+            if self.cursor_reset and self.cursor_reset[0] < applied:
+                log.warning(
+                    "cursor reset ignored: reset=%s applied=%s", self.cursor_reset[0], applied
+                )
+            return
+        number, position = self.cursor_reset
+        if position is None:
+            await self._bootstrap(number)
+            return
+        async with self.pool.connection() as conn, conn.transaction():
+            await conn.execute("UPDATE work SET at_least = NULL")  # positions of the lost timeline
+            await conn.execute(
+                "UPDATE reader SET cursor = %s, reset = %s, halted_at = NULL", (position, number)
+            )
+        halted.set(0)
+        log.warning("cursor reset: reset=%s position=%s", number, position)
 
     async def _give_up(self, build_id: str) -> None:
         """Retires a Build no longer named, unless the platform took its switch before a crash
@@ -284,20 +354,17 @@ class Projection:
                 " (SELECT 1 FROM switch WHERE build_id = %s AND taken_at IS NULL)",
                 (self.build_id, feed_position, self.approval_ref, self.evidence_ref, self.build_id),
             )
-            [(switch_seq, approval_ref, evidence_ref)] = await (
+            [(switch_seq, approval_ref, evidence_ref, viewed_at)] = await (
                 await conn.execute(
                     "UPDATE switch SET feed_position = %s, replaces = %s"
                     " WHERE build_id = %s AND taken_at IS NULL"
-                    " RETURNING switch_seq, approval_ref, evidence_ref",
+                    " RETURNING switch_seq, approval_ref, evidence_ref, viewed_at",
                     (feed_position, replaces, self.build_id),
                 )
             ).fetchall()
-        report = {
-            "state": "serving",
-            "switch_seq": switch_seq,
-            "replaces": replaces,
-            "feed_position": feed_position,
-        } | {k: v for k, v in (("approval_ref", approval_ref), ("evidence_ref", evidence_ref)) if v}
+        if viewed_at is None and not await self._view_before(switch_seq):
+            return
+        report = _serving(switch_seq, replaces, feed_position, approval_ref, evidence_ref)
         try:
             answer = await self.sdk.report_build(self.build_id, report)
         except PlatformError as error:
@@ -316,6 +383,23 @@ class Projection:
             log.warning("switch late: build_id=%s switch_seq=%s", self.build_id, switch_seq)
             return
         await self._took(self.build_id, switch_seq)
+
+    async def _view_before(self, switch_seq: int) -> bool:
+        """Sends `build_id`'s repair view before its switch (DR §5.4 review m8), once per switch
+        record, so a refused switch tried again after each read does not send it again."""
+        try:
+            view = await self.repair(self.build_id)
+        except PlatformError as error:
+            failures.labels("switch", error.reason).inc()
+            log.warning("switch view failed: build_id=%s reason=%s", self.build_id, error.reason)
+            return False
+        if view != "installed":
+            return False  # in transfer or discarded: tried again after the next read
+        async with self.pool.connection() as conn:
+            await conn.execute(
+                "UPDATE switch SET viewed_at = now() WHERE switch_seq = %s", (switch_seq,)
+            )
+        return True
 
     async def _took(self, build_id: str, switch_seq: int) -> None:
         """Records the switch the platform took: the Build serves, the one it replaced is
@@ -336,7 +420,10 @@ class Projection:
 
     async def retire_expired(self) -> None:
         """Retires each retained Build past its retention, except `build_id`, which a rollback
-        is switching to, and finishes a retirement waiting for its runs to end (DR D2)."""
+        is switching to, and finishes a retirement waiting for its runs to end (DR D2). Nothing
+        while a recovery after lost writes runs: it retires only after its switches."""
+        if await self._recovering():
+            return
         async with self.pool.connection() as conn:
             rows = await conn.execute(
                 "SELECT build_id FROM build WHERE build_id <> %s AND (state = 'retiring' OR"
@@ -389,6 +476,10 @@ class Projection:
             except PlatformError as error:
                 failures.labels("backfill", error.reason).inc()
                 log.warning("backfill refused: source_id=%s reason=%s", source_id, error.reason)
+                # A profile_seq the platform no longer has (a restore took it back) answers 400;
+                # the replayed pass records the current one, so the others still go.
+                if error.status == 400:
+                    continue
                 return
             async with self.pool.connection() as conn:
                 await conn.execute(
@@ -410,18 +501,38 @@ class Projection:
         once a read finds no more, tries the switch of `build_id` and reports the backfills
         not reported yet. Returns the events read."""
         async with self.pool.connection() as conn:
-            [(cursor,)] = await (await conn.execute("SELECT cursor FROM reader")).fetchall()
+            [(cursor, stopped)] = await (
+                await conn.execute("SELECT cursor, halted_at IS NOT NULL FROM reader")
+            ).fetchall()
+        if stopped:  # until a cursor reset
+            return 0
         try:
             page = await self.sdk.feed(cursor, self.page)
         except PlatformError as error:
-            if error.reason == "CURSOR_EXPIRED":
-                raise Expired from error
-            raise
+            if error.reason != "CURSOR_EXPIRED":
+                raise
+            failures.labels("read_feed", error.reason).inc()
+            await self._bootstrap()
+            return 1  # read again, from the new start
         await self.enqueue(page["events"], page["next_cursor"])
         try:
             await self.sdk.report_cursor(page["next_cursor"])
-        except PlatformError as error:  # CURSOR_BACKWARDS needs a cursor reset: #281
+        except PlatformError as error:
+            # CURSOR_BACKWARDS: the platform's position wins there; the reader goes on from its own.
             failures.labels("report_cursor", error.reason).inc()
+            if error.status == 400:
+                # Ahead of the feed: the platform's database was restored to before this cursor,
+                # and events after the restore point may sit below it (#57 design §7.2).
+                async with self.pool.connection() as conn:
+                    await conn.execute("UPDATE reader SET halted_at = now()")
+                halted.set(1)
+                log.error(
+                    "reader stopped: projection=%s position=%s reason=%s; reset the cursor",
+                    self.sdk.projection,
+                    page["next_cursor"],
+                    error.reason,
+                )
+                return 0
             log.warning(
                 "cursor refused: projection=%s reason=%s", self.sdk.projection, error.reason
             )
@@ -429,6 +540,49 @@ class Projection:
             await self._switch(page["next_cursor"])
             await self.report_backfills()
         return len(page["events"])
+
+    async def _bootstrap(self, reset: int | None = None) -> None:
+        """Reads everything again from the feed's head (DR A4), for every Build that follows the
+        feed: the start is fixed first, then each Source is reconciled, and so is each Document
+        the store holds, which also removes one the enumeration no longer returns (R-a). `reset`
+        is the number of the cursor reset this applies."""
+        head = (await self.sdk.feed(None))["next_cursor"]
+        sources = await self.sdk.sources()
+        async with self.pool.connection() as conn, conn.transaction():
+            live = await (
+                await conn.execute(
+                    "SELECT build_id FROM build WHERE state = ANY(%s) FOR SHARE", (LIVE,)
+                )
+            ).fetchall()
+            for (build_id,) in live:
+                for source_id in sources:
+                    await _queue_source(conn, build_id, source_id)
+            await conn.execute(
+                "INSERT INTO work (build_id, document_uid, source_id, priority)"
+                " SELECT DISTINCT e.build_id, e.document_uid, e.source_id, %s FROM entry e"
+                " JOIN build b USING (build_id) WHERE b.state = ANY(%s)"
+                " AND e.markdown IS NOT NULL AND e.source_id IS NOT NULL"
+                " ON CONFLICT (build_id, document_uid) DO UPDATE SET"
+                " requested = work.requested + 1, not_before = now()",
+                (PRIORITY["background"], LIVE),
+            )
+            [(unsourced,)] = await (
+                await conn.execute(
+                    "SELECT count(*) FROM entry e JOIN build b USING (build_id)"
+                    " WHERE b.state = ANY(%s) AND e.markdown IS NOT NULL AND e.source_id IS NULL",
+                    (LIVE,),
+                )
+            ).fetchall()
+            if unsourced:  # stored before #281 recorded the Source: R-a cannot queue them
+                log.warning("entries without a source skipped: count=%s", unsourced)
+            # A position read before a restore may never be reached again (#57 design §7.2).
+            await conn.execute("UPDATE work SET at_least = NULL")
+            await conn.execute(
+                "UPDATE reader SET cursor = %s, halted_at = NULL, reset = coalesce(%s, reset)",
+                (head, reset),
+            )
+        halted.set(0)
+        log.warning("cursor bootstrapped: position=%s count=%s reset=%s", head, len(sources), reset)
 
     async def enqueue(self, events: list[dict[str, Any]], next_cursor: str) -> None:
         """Queues each event for every Build not retired and saves `next_cursor`, in one
@@ -635,7 +789,7 @@ class Projection:
                 return
             if dropped == (keep, current["canonical_revision_id"]):
                 break  # the state did not move: the next run tries again after retry_s
-            if await self._write(build_id, uid, keep, current):
+            if await self._write(build_id, uid, source_id, keep, current):
                 return
             dropped = (keep, current["canonical_revision_id"])
         raise Unsettled
@@ -665,7 +819,7 @@ class Projection:
         return row is not None
 
     async def _write(
-        self, build_id: str, uid: str, resource_id: str, current: dict[str, str]
+        self, build_id: str, uid: str, source_id: str, resource_id: str, current: dict[str, str]
     ) -> bool:
         """Registers, reads the content, writes and confirms; False when the write was dropped
         (`SUPERSEDED`, or the content read refused), after reporting what the store holds."""
@@ -698,7 +852,9 @@ class Projection:
             markdown, cited = _texts(json.loads(content))
             created_at = current.get("source_revision_created_at")  # in the state from #268
             async with self.reports.window():
-                await self._store(build_id, uid, resource_id, srv, crv, markdown, cited, created_at)
+                await self._store(
+                    (build_id, uid, resource_id), source_id, srv, crv, markdown, cited, created_at
+                )
                 await self._flush(build_id, uid)
         except Exception as error:
             with suppress(PlatformError):
@@ -729,35 +885,35 @@ class Projection:
 
     async def _store(
         self,
-        build_id: str,
-        uid: str,
-        resource_id: str,
+        key: tuple[str, str, str],
+        source_id: str,
         srv: str,
         crv: str,
         markdown: str,
         cited: str,
         created_at: str | None,
     ) -> None:
-        """The write and the end of its registration, in one transaction; `included` follows."""
+        """The write of `key`, (Build, uid, Resource), and the end of its registration, in one
+        transaction; `included` follows."""
         async with self.pool.connection() as conn, conn.transaction():
             await conn.execute(
                 "DELETE FROM registration WHERE build_id = %s AND document_uid = %s"
                 " AND resource_id = %s",
-                (build_id, uid, resource_id),
+                key,
             )
             await conn.execute(
-                "INSERT INTO entry (build_id, document_uid, resource_id, source_revision_id,"
-                " canonical_revision_id, markdown, cited, source_revision_created_at,"
-                " fact_version, issued_at) VALUES"
-                " (%s, %s, %s, %s, %s, %s, %s, %s, nextval('fact_version'), now())"
+                "INSERT INTO entry (build_id, document_uid, resource_id, source_id,"
+                " source_revision_id, canonical_revision_id, markdown, cited,"
+                " source_revision_created_at, fact_version, issued_at) VALUES"
+                " (%s, %s, %s, %s, %s, %s, %s, %s, %s, nextval('fact_version'), now())"
                 " ON CONFLICT (build_id, document_uid, resource_id) DO UPDATE SET"
-                " source_revision_id = excluded.source_revision_id,"
+                " source_id = excluded.source_id, source_revision_id = excluded.source_revision_id,"
                 " canonical_revision_id = excluded.canonical_revision_id,"
                 " markdown = excluded.markdown, cited = excluded.cited,"
                 " source_revision_created_at = excluded.source_revision_created_at,"
                 " fact_version = excluded.fact_version, issued_at = excluded.issued_at,"
                 " reported = false",
-                (build_id, uid, resource_id, srv, crv, markdown, cited, created_at),
+                (*key, source_id, srv, crv, markdown, cited, created_at),
             )
 
     async def _drop(
@@ -805,8 +961,9 @@ class Projection:
                 await conn.execute(
                     "SELECT resource_id, source_revision_id, canonical_revision_id,"
                     " markdown IS NOT NULL, fact_version, issued_at FROM entry"
-                    " WHERE build_id = %s AND document_uid = %s AND NOT reported",
-                    (build_id, uid),
+                    " WHERE build_id = %s AND document_uid = %s AND NOT reported"
+                    " AND issued_at > now() - make_interval(secs => %s)",
+                    (build_id, uid, REPORT_LIFETIME_S),
                 )
             ).fetchall()
         if not rows:
@@ -864,7 +1021,7 @@ class Projection:
         """Sends, for each Build not retired (`building` and `retained` too, spec §7.4), the
         count and digest of its store entries and unfinished registrations, a registration
         winning for a key with both, with no report in flight. Returns the answers by Build."""
-        answers = {}
+        answers, gave_up, lost = {}, set(), False
         async with self.reports.quiet():
             async with self.pool.connection() as conn:
                 rows = await conn.execute(
@@ -873,21 +1030,52 @@ class Projection:
                 builds = [build_id for (build_id,) in await rows.fetchall()]
             for build_id in builds:
                 try:  # one Build's failure does not cost the others their liveness
-                    answers[build_id] = await self._beat(build_id)
+                    answers[build_id], given_up = await self._beat(build_id)
+                    if given_up:
+                        gave_up.add(build_id)
                 except PlatformError as error:
                     failures.labels("heartbeat", error.reason).inc()
                     log.warning("heartbeat failed: build_id=%s reason=%s", build_id, error.reason)
+                    # A Build it reported that the platform does not know: lost writes erased it.
+                    lost |= error.status == 404 and error.reason == "NOT_FOUND"
+        lost |= any(
+            (a["repair_requested"] or {}).get("reason") == "writes_lost" for a in answers.values()
+        )
+        try:
+            viewed = await self._recover(lost)
+        except PlatformError as error:  # tried again at the next heartbeat: the phase is kept
+            failures.labels("recover", error.reason).inc()
+            log.warning("recovery failed: reason=%s", error.reason)
+            viewed = set()
+        oldest = 0.0
         for build_id, answer in answers.items():
-            if answer["repair_requested"]:
+            if requested := answer["repair_requested"]:
                 log.warning(
-                    "repair requested: build_id=%s reason=%s",
-                    build_id,
-                    answer["repair_requested"]["reason"],
+                    "repair requested: build_id=%s reason=%s", build_id, requested["reason"]
                 )
+                since = datetime.fromisoformat(requested["requested_at"])
+                oldest = max(oldest, (datetime.now(UTC) - since).total_seconds())
+            # shortcut: the view is sent inside the heartbeat, so the other Builds' heartbeats wait
+            # for it (50,000 entries took 21 s, docs/validation/281); send views from their own
+            # task when a Build's transfer nears the pipeline's update_interval_s.
+            if (requested or build_id in gave_up) and build_id not in viewed:
+                try:
+                    await self.repair(build_id)
+                except PlatformError as error:
+                    failures.labels("repair", error.reason).inc()
+                    log.warning("repair failed: build_id=%s reason=%s", build_id, error.reason)
+        repair_age.set(oldest)
         return answers
 
-    async def _beat(self, build_id: str) -> dict[str, Any]:
+    async def _beat(self, build_id: str) -> tuple[dict[str, Any], bool]:
+        """The heartbeat's answer, and whether a fact unsent past REPORT_LIFETIME_S was given up
+        to a repair view instead."""
         async with self.pool.connection() as conn:
+            given_up = await conn.execute(
+                "UPDATE entry SET reported = true WHERE build_id = %s AND NOT reported"
+                " AND issued_at <= now() - make_interval(secs => %s)",
+                (build_id, REPORT_LIFETIME_S),
+            )
             unsent = await conn.execute(
                 "SELECT DISTINCT document_uid FROM entry WHERE build_id = %s AND NOT reported",
                 (build_id,),
@@ -911,7 +1099,163 @@ class Projection:
         digest = 0
         for row in rows:
             digest ^= int.from_bytes(hashlib.sha256("\x1f".join(row).encode()).digest())
-        return await self.sdk.heartbeat(build_id, len(rows), f"{digest:064x}")
+        answer = await self.sdk.heartbeat(build_id, len(rows), f"{digest:064x}")
+        if given_up.rowcount:
+            log.warning("facts given up: build_id=%s count=%s", build_id, given_up.rowcount)
+        return answer, bool(given_up.rowcount)
+
+    # Recovery after lost writes
+
+    async def _recovering(self) -> bool:
+        async with self.pool.connection() as conn:
+            [(phase,)] = await (await conn.execute("SELECT recovery FROM reader")).fetchall()
+        return phase is not None
+
+    async def _recover(self, lost: bool = False) -> set[str]:
+        """Puts the Builds back after the platform lost committed writes (spec §7.4 Lost writes),
+        starting when `lost`, in the spec's order: each Build not retired reported `building`
+        (taken when the platform no longer knows it) and sent a view; each switch the platform
+        took sent again in `switch_seq` order, with the reader's position; only then each
+        retired Build reported `retired`, so every switch resent names in `replaces` the Build
+        the platform serves; the backfills reported again. Durable: a switch refused until the
+        reader catches up (`400`, `GATE_FAILED`) is tried again at the next heartbeat, and
+        retirement waits. Returns the Builds sent a view."""
+        async with self.pool.connection() as conn:
+            if lost:
+                await conn.execute("UPDATE reader SET recovery = 'builds'")
+                log.warning("recovery started: projection=%s", self.sdk.projection)
+            [(phase,)] = await (await conn.execute("SELECT recovery FROM reader")).fetchall()
+            live = await conn.execute(
+                "SELECT build_id FROM build WHERE state = ANY(%s) ORDER BY build_id", (LIVE,)
+            )
+            builds = [build_id for (build_id,) in await live.fetchall()]
+        viewed: set[str] = set()
+        if phase == "builds":
+            for build_id in builds:
+                try:
+                    await self.sdk.report_build(build_id, {"state": "building"})
+                except PlatformError as error:
+                    if error.reason != "BUILD_STATE":  # the platform knows it serving or retained
+                        raise
+            for build_id in builds:
+                if await self.repair(build_id) != "installed":
+                    return viewed  # all again at the next heartbeat
+                viewed.add(build_id)
+            async with self.pool.connection() as conn:
+                await conn.execute("UPDATE reader SET recovery = 'switches'")
+        elif phase is None:
+            return viewed
+        async with self.pool.connection() as conn:
+            [(position, stopped)] = await (
+                await conn.execute("SELECT cursor, halted_at IS NOT NULL FROM reader")
+            ).fetchall()
+            if stopped:  # the cursor is from before the restore: rewind it first (#57 design §7.2)
+                log.warning("recovery waits for a cursor reset: projection=%s", self.sdk.projection)
+                return viewed
+            taken = await (
+                await conn.execute(
+                    "SELECT switch_seq, build_id, replaces, approval_ref, evidence_ref FROM switch"
+                    " WHERE taken_at IS NOT NULL ORDER BY switch_seq"
+                )
+            ).fetchall()
+            retired = await conn.execute(
+                "SELECT build_id FROM build WHERE state = 'retired' ORDER BY build_id"
+            )
+            gone = [build_id for (build_id,) in await retired.fetchall()]
+        for switch_seq, build_id, replaces, approval_ref, evidence_ref in taken:
+            report = _serving(switch_seq, replaces, position, approval_ref, evidence_ref)
+            try:
+                # A switch the platform still shows answers as late, and changes nothing.
+                await self.sdk.report_build(build_id, report)
+            except PlatformError as error:
+                if error.reason == "BUILD_STATE":
+                    continue  # retired there too: nothing to put back
+                failures.labels("recover", error.reason).inc()
+                log.warning(
+                    "switch resend refused: build_id=%s switch_seq=%s reason=%s gate=%s",
+                    build_id,
+                    switch_seq,
+                    error.reason,
+                    error.metadata.get("gate"),
+                )
+                if error.status == 400 or error.reason == "GATE_FAILED":
+                    return viewed
+                raise
+        for build_id in gone:
+            await self.sdk.report_build(build_id, {"state": "retired"})
+        async with self.pool.connection() as conn, conn.transaction():
+            await conn.execute("UPDATE backfilled SET reported = false")
+            await conn.execute("UPDATE reader SET recovery = NULL")
+        log.warning("recovery done: projection=%s count=%s", self.sdk.projection, len(taken))
+        return viewed
+
+    # Repair
+
+    async def repair(self, build_id: str) -> str | None:
+        """Captures the Build's repair view and sends it page by page (spec §7.4 Repair views,
+        DR §5.4): `installed`, or None when a view of it is already in transfer or this one was
+        discarded. Nothing is captured again here: a discard `expired`, `fenced` or
+        `writes_lost` leaves a request that the next heartbeat answers with a fresh view;
+        `superseded` leaves none, as a later view in transfer answers it."""
+        if build_id in self._viewing:
+            return None
+        self._viewing.add(build_id)
+        try:
+            # Every allocation of a fact_version is inside a report window: with none open, every
+            # version up to the watermark is in the rows read, and every later one is above it.
+            async with self.reports.quiet(), self.pool.connection() as conn:
+                [(watermark, captured_at)] = await (
+                    await conn.execute(
+                        "SELECT CASE WHEN is_called THEN last_value ELSE 0 END, clock_timestamp()"
+                        " FROM fact_version"
+                    )
+                ).fetchall()
+                # shortcut: holds the whole Build in memory; page it by key past ~1e6 entries.
+                rows = await (
+                    await conn.execute(
+                        "SELECT document_uid, resource_id, 'included', source_revision_id,"
+                        " canonical_revision_id, fact_version FROM entry WHERE build_id = %s"
+                        " AND markdown IS NOT NULL UNION ALL SELECT document_uid, resource_id,"
+                        " 'pending', source_revision_id, canonical_revision_id, fact_version"
+                        " FROM registration WHERE build_id = %s ORDER BY 1, 2, 3",
+                        (build_id, build_id),
+                    )
+                ).fetchall()
+            view_id, started = uuid.uuid4().hex, time.monotonic()
+            pages = [rows[i : i + VIEW_PAGE] for i in range(0, len(rows), VIEW_PAGE)] or [[]]
+            for number, chunk in enumerate(pages, 1):
+                body = {
+                    "captured_at": captured_at.isoformat(),
+                    "watermark": watermark,
+                    "pages": len(pages),
+                    "entries": [dict(zip(VIEW_FIELDS, row, strict=True)) for row in chunk],
+                }
+                try:
+                    answer = await self.sdk.repair_page(build_id, view_id, number, body)
+                except PlatformError as error:
+                    if error.reason != "VIEW_DISCARDED":
+                        raise
+                    reason = error.metadata.get("reason")
+                    log.warning(
+                        "repair view discarded: build_id=%s view_id=%s page=%s reason=%s",
+                        build_id,
+                        view_id,
+                        number,
+                        reason,
+                    )
+                    return None
+        finally:
+            self._viewing.discard(build_id)
+        view_seconds.observe(time.monotonic() - started)
+        log.info(
+            "repair view installed: build_id=%s view_id=%s pages=%s watermark=%s count=%s",
+            build_id,
+            view_id,
+            len(pages),
+            watermark,
+            len(rows),
+        )
+        return answer["view"]
 
     # The process
 
@@ -920,7 +1264,7 @@ class Projection:
     ):
         """The reader, `narrowing_workers` that take only narrowing work, `workers` that take
         any, and the heartbeat with the retirement of expired Builds, until `stop` is set.
-        Raises Expired when the cursor expired, Retired when `build_id` was retired."""
+        Raises Retired when `build_id` was retired."""
         await self.start()
 
         async def reading() -> None:
@@ -1012,6 +1356,23 @@ class _Attempt:
                 self.build_id,
                 self.body["attempt_no"],
             )
+
+
+def _serving(
+    switch_seq: int,
+    replaces: str | None,
+    feed_position: str,
+    approval_ref: str | None,
+    evidence_ref: str | None,
+) -> dict[str, Any]:
+    """A switch report (spec §7.4 Builds); the refs only when given."""
+    refs = {"approval_ref": approval_ref, "evidence_ref": evidence_ref}
+    return {
+        "state": "serving",
+        "switch_seq": switch_seq,
+        "replaces": replaces,
+        "feed_position": feed_position,
+    } | {k: v for k, v in refs.items() if v}
 
 
 def _fact(uid: str, res: str, srv: str, crv: str, version: int, issued_at: datetime) -> dict:
