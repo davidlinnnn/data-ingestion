@@ -23,6 +23,8 @@ from pathlib import Path
 from prepare import SECOND_FAILS, SECOND_SEED, second_fail_sample, sha
 
 HERE = Path(__file__).resolve().parent
+# #298 points these at its own run, and adds the fails it has judged twice beyond criteria §6's
+INVENTORY, EVIDENCE, EXTRA_SECOND = HERE / "inventory.json", HERE / "evidence.json", set()
 TYPES = ("missing", "altered", "extra", "association")
 VERDICTS = ("pass", "fail", "unjudgeable")
 KC_RESULTS = ("correct", "wrong", "not_on_this_table")
@@ -63,7 +65,7 @@ def rate(n: int, d: int) -> dict:
 
 
 def main(out: Path) -> None:
-    inv = json.loads((HERE / "inventory.json").read_text())
+    inv = json.loads(INVENTORY.read_text())
     tables = {t["id"]: t for t in inv["tables"]}
     judged = [i for i, t in tables.items() if t["kind"] != "document_index"]
     first = {i: load(out / "verdicts/first" / f"{i}.json") for i in judged}
@@ -75,7 +77,7 @@ def main(out: Path) -> None:
                 or any(k["result"] == "wrong" for k in first[i]["key_comparisons"])}
     need_second = sorted({i for i, v in first.items()
                           if v["verdict"] == "pass" or v["bucket"] == "not_a_table"}
-                         | set(sample) | targeted)  # fmt: skip
+                         | set(sample) | targeted | EXTRA_SECOND)  # fmt: skip
     second = {i: load(out / "verdicts/second" / f"{i}.json") for i in need_second}
     settled_dir = out / "verdicts/settled"
     final, disagreements = {}, []
@@ -233,7 +235,7 @@ def main(out: Path) -> None:
     assert summary["document_index"] + summary["not_a_table"] + summary["unjudgeable"] + \
         summary["judgeable"] == summary["tables"], "a table is counted twice or not at all"
     assert sum(status_by_verdict.values()) == len(judgeable)
-    (HERE / "evidence.json").write_text(json.dumps({
+    EVIDENCE.write_text(json.dumps({
         "summary": summary, "tables": rows, "key_comparisons": kc_rows, "controls": controls,
         "unconfirmed_citations": unconfirmed, "second_fail_sample": sample,
         "disagreements": disagreements}, indent=1) + "\n")  # fmt: skip

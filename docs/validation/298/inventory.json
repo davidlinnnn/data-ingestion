@@ -1,0 +1,6532 @@
+{
+ "source": "#298 run1, cell matching off, mapped by docs/validation/81/map_corpus.py (canonical-mapping@1)",
+ "tables": [
+  {
+   "id": "P01-T00",
+   "paper": "1",
+   "ref": "#/tables/0",
+   "kind": "table",
+   "page": 8,
+   "bbox": {
+    "b": 411.82583733356057,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 74.62414584662764,
+    "r": 520.6013022109865,
+    "t": 757.9671405258272,
+    "unit": "pt"
+   },
+   "form": "html",
+   "grid_cells": 188,
+   "status": "unverified",
+   "status_reason": "",
+   "d3_p": 0.9951481384560694,
+   "markdown_sha256": "71987ce07644dc776355e4ac64e238220490b6cc0ef420d09619a790dc0ef7b7",
+   "material_sha256": "14c425c8fbe1ed958cbed15df2f5c471b74da21a3e508faa715acf867a290602",
+   "images": {
+    "page": "6cf6342e50cabda1ba3dcac3b6b67a4bbdec658e6141028474f548469d0e7f09",
+    "crop": "42580e5aae3df0f31fcbf783de9729e91225a9ae4ab7b2b5c5aa332c4f337ef4"
+   },
+   "markdown_matches_grid": true,
+   "numbers": {
+    "source": 164,
+    "delivered": 164,
+    "missing": 0,
+    "extra": 0
+   },
+   "near_page_bottom": false,
+   "near_page_top": true,
+   "markdown_same_as_82": false,
+   "status_82": "disputed"
+  },
+  {
+   "id": "P01-T01",
+   "paper": "1",
+   "ref": "#/tables/1",
+   "kind": "table",
+   "page": 10,
+   "bbox": {
+    "b": 447.6541950112417,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 77.24473039302974,
+    "r": 517.7048787117004,
+    "t": 757.6002908684247,
+    "unit": "pt"
+   },
+   "form": "html",
+   "grid_cells": 144,
+   "status": "unverified",
+   "status_reason": "",
+   "d3_p": 0.9937423822452777,
+   "markdown_sha256": "ee0ce06f552a932493546dca9fa1641c4ca006c22e3840abeb5b03c6798ff5a4",
+   "material_sha256": "ae58a8c14d6f283f73be717b75325287aca8aa5c58fa0a168336f8db7dc69fb5",
+   "images": {
+    "page": "a2564989f8382cba873d61c50a87dc4c4e46ac05cefac017541104887c96dba1",
+    "crop": "fd0ce22d3e5723493fea66b2b4dae6ad86cfc9efbd58243b6dc679f0e418d898"
+   },
+   "markdown_matches_grid": true,
+   "numbers": {
+    "source": 143,
+    "delivered": 143,
+    "missing": 0,
+    "extra": 0
+   },
+   "near_page_bottom": false,
+   "near_page_top": true,
+   "markdown_same_as_82": false,
+   "status_82": "disputed"
+  },
+  {
+   "id": "P01-T02",
+   "paper": "1",
+   "ref": "#/tables/2",
+   "kind": "table",
+   "page": 11,
+   "bbox": {
+    "b": 643.5384250566133,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 83.19399146605282,
+    "r": 511.69650820121166,
+    "t": 756.7989047786117,
+    "unit": "pt"
+   },
+   "form": "html",
+   "grid_cells": 43,
+   "status": "disputed",
+   "status_reason": "TABLE_D3_UNFAITHFUL",
+   "d3_p": 0.2057223574942739,
+   "markdown_sha256": "696d7df28aa5764e33810423dc056c7b297a2b260d8ee26d1c2736fc9cfc164a",
+   "material_sha256": "3778a655089d8223a9d8a29c1957fba51755a41260dbee4d975e6dbea3f5052d",
+   "images": {
+    "page": "b36d55ac13e6f5a79a0a0e70b8fb582ee20e65610bbdaf83623af605ec1fe52f",
+    "crop": "9f21c0431e0def5b632e9c0cc000edeb9cf09d17c9873f139eb55ffc32386c51"
+   },
+   "markdown_matches_grid": true,
+   "numbers": {
+    "source": 25,
+    "delivered": 25,
+    "missing": 0,
+    "extra": 0
+   },
+   "near_page_bottom": false,
+   "near_page_top": true,
+   "markdown_same_as_82": false,
+   "status_82": "disputed"
+  },
+  {
+   "id": "P01-T03",
+   "paper": "1",
+   "ref": "#/tables/3",
+   "kind": "table",
+   "page": 13,
+   "bbox": {
+    "b": 558.9065066013716,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 61.343597117811434,
+    "r": 533.2644000455737,
+    "t": 756.8585741073745,
+    "unit": "pt"
+   },
+   "form": "html",
+   "grid_cells": 82,
+   "status": "disputed",
+   "status_reason": "TABLE_D3_UNFAITHFUL",
+   "d3_p": 0.29117685475317795,
+   "markdown_sha256": "77cd5b08356644c876820244d38bbfc54336c0b51865215caa5294ff473badac",
+   "material_sha256": "53c572438908e19ce77486be882292f910ffc08048bb6f08cd80622c9d9440d5",
+   "images": {
+    "page": "cc47df225f5ca8c25a0731046df1a536b5108676bd2010bf5f7dbc4b158f0ff1",
+    "crop": "28794401d35f40549d3d7d04d6265265381196eaddafabf980db0b949b50521a"
+   },
+   "markdown_matches_grid": true,
+   "numbers": {
+    "source": 89,
+    "delivered": 89,
+    "missing": 0,
+    "extra": 0
+   },
+   "near_page_bottom": false,
+   "near_page_top": true,
+   "markdown_same_as_82": false,
+   "status_82": "disputed"
+  },
+  {
+   "id": "P01-T04",
+   "paper": "1",
+   "ref": "#/tables/4",
+   "kind": "table",
+   "page": 20,
+   "bbox": {
+    "b": 583.6840618731555,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 134.00727741084992,
+    "r": 460.8068242244422,
+    "t": 757.3036606141494,
+    "unit": "pt"
+   },
+   "form": "markdown",
+   "grid_cells": 52,
+   "status": "unverified",
+   "status_reason": "",
+   "d3_p": 0.9160736145465007,
+   "markdown_sha256": "79651c94a59200fbccdb82439f5cdf69deaea106a3787093ae01942fee111a92",
+   "material_sha256": "e5733d2361c927a90498e5abfa48cf4efaf1a8f9b15b2d1fae4f0693fd58e52e",
+   "images": {
+    "page": "5aa2faecbfc0a0fe6bbc32557f404e97876bcf63559c6f93083359cf32053db6",
+    "crop": "bc1f82ae00f5e41cb6bee55945f21d53acb1fba01d189827f1df850197842cea"
+   },
+   "markdown_matches_grid": true,
+   "numbers": {
+    "source": 45,
+    "delivered": 45,
+    "missing": 0,
+    "extra": 0
+   },
+   "near_page_bottom": false,
+   "near_page_top": true,
+   "markdown_same_as_82": false,
+   "status_82": "unverified"
+  },
+  {
+   "id": "P01-T05",
+   "paper": "1",
+   "ref": "#/tables/5",
+   "kind": "table",
+   "page": 20,
+   "bbox": {
+    "b": 304.76475065856323,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 122.45071068815886,
+    "r": 472.8687216803431,
+    "t": 388.465546860061,
+    "unit": "pt"
+   },
+   "form": "markdown",
+   "grid_cells": 36,
+   "status": "unverified",
+   "status_reason": "",
+   "d3_p": 0.9278288162573204,
+   "markdown_sha256": "632abbc614ea12794000c360d1ad82622df4c069859f79176be2999f69a761b5",
+   "material_sha256": "d7dd363ad366a0413311d01680e18e657071fc2180f5bde4c3fd60ad337bc18b",
+   "images": {
+    "page": "e7c573391d097f507aa81b68d6d03fa7d143ab4de2a3fe6f308cd4f5e60861ca",
+    "crop": "9d9fb0aed65c97f05f05b29228c9dcab4fdb5ec5a53e1ca1e3b7c77530a5698f"
+   },
+   "markdown_matches_grid": true,
+   "numbers": {
+    "source": 15,
+    "delivered": 15,
+    "missing": 0,
+    "extra": 0
+   },
+   "near_page_bottom": false,
+   "near_page_top": false,
+   "markdown_same_as_82": false,
+   "status_82": "disputed"
+  },
+  {
+   "id": "P01-T06",
+   "paper": "1",
+   "ref": "#/tables/6",
+   "kind": "table",
+   "page": 22,
+   "bbox": {
+    "b": 497.81884506458505,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 162.21386741884052,
+    "r": 432.820978654921,
+    "t": 595.866415060528,
+    "unit": "pt"
+   },
+   "form": "markdown",
+   "grid_cells": 15,
+   "status": "disputed",
+   "status_reason": "TABLE_D3_UNFAITHFUL",
+   "d3_p": 0.0029840980652572676,
+   "markdown_sha256": "4b57dd4af5c2d1de10e46eafa28cb532188a0cd1f737045f26054f0ee0d36524",
+   "material_sha256": "e721db0b7f51b70f4e9c0c65e25cae223b44c0a287b962fc55ed65eb5693df1c",
+   "images": {
+    "page": "f14e75761257cd4c4064e58b2f5c8bd7988660d29cb642eec357ad8cd4ba4cf2",
+    "crop": "5f454a4ff74bf1e9e2200e4dedb37bd0d824cc54a5f82b0f128629fa87ae7da2"
+   },
+   "markdown_matches_grid": false,
+   "numbers": {
+    "source": 7,
+    "delivered": 8,
+    "missing": 0,
+    "extra": 1
+   },
+   "near_page_bottom": false,
+   "near_page_top": false,
+   "markdown_same_as_82": false,
+   "status_82": "disputed"
+  },
+  {
+   "id": "P02-T00",
+   "paper": "2",
+   "ref": "#/tables/0",
+   "kind": "table",
+   "page": 6,
+   "bbox": {
+    "b": 307.4971618652344,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 149.68899536132812,
+    "r": 461.4117431640625,
+    "t": 398.2583312988281,
+    "unit": "pt"
+   },
+   "form": "markdown",
+   "grid_cells": 36,
+   "status": "unverified",
+   "status_reason": "",
+   "d3_p": 0.9878274619000541,
+   "markdown_sha256": "0120ac761a2a1bd7978d0855d219516d87fd2ef57f7661e3d2ce144e2cd9933f",
+   "material_sha256": "ceadd189cbe89cdf3367061a008da38656a1f7e3bb41d12d699aef2a613919b2",
+   "images": {
+    "page": "f66493615f088479915e81389e052c3e0ecfe36a1269d41510ff267ac9677fc4",
+    "crop": "75eb166890af229b4d9600a930cf15b78f24bd215094324fdee78ba202661138"
+   },
+   "markdown_matches_grid": true,
+   "numbers": {
+    "source": 33,
+    "delivered": 33,
+    "missing": 0,
+    "extra": 0
+   },
+   "near_page_bottom": false,
+   "near_page_top": false,
+   "markdown_same_as_82": false,
+   "status_82": "disputed"
+  },
+  {
+   "id": "P03-T00",
+   "paper": "3",
+   "ref": "#/tables/0",
+   "kind": "table",
+   "page": 4,
+   "bbox": {
+    "b": 377.07882032204964,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 61.43689446467906,
+    "r": 533.683478629589,
+    "t": 675.8955412744533,
+    "unit": "pt"
+   },
+   "form": "html",
+   "grid_cells": 209,
+   "status": "unverified",
+   "status_reason": "",
+   "d3_p": 0.9287321825537758,
+   "markdown_sha256": "c91f819d1cbd9a32118cdbcd4d56250104ec53c2b9ebd8ab181e1cc5c3a73142",
+   "material_sha256": "de323fde8ab9bc29c17e119418b952097a6fd3d7ad3fabecddaf51a1f2eacf01",
+   "images": {
+    "page": "4b0d931ae23440a0fd072d1dd891333cbdc0fc2c5b9b20a5e973c5621066c0e9",
+    "crop": "afa31a3c0bc166d1b659da8cddd07bc7c295828229e1f8afde95680c3941d868"
+   },
+   "markdown_matches_grid": true,
+   "numbers": {
+    "source": 177,
+    "delivered": 177,
+    "missing": 0,
+    "extra": 0
+   },
+   "near_page_bottom": false,
+   "near_page_top": false,
+   "markdown_same_as_82": false,
+   "status_82": "disputed"
+  },
+  {
+   "id": "P03-T01",
+   "paper": "3",
+   "ref": "#/tables/1",
+   "kind": "table",
+   "page": 6,
+   "bbox": {
+    "b": 512.6039313484257,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 61.31092816218733,
+    "r": 286.63988971635695,
+    "t": 721.8242792574747,
+    "unit": "pt"
+   },
+   "form": "html",
+   "grid_cells": 46,
+   "status": "disputed",
+   "status_reason": "TABLE_D3_UNFAITHFUL",
+   "d3_p": 0.09340340045808282,
+   "markdown_sha256": "574d64212ff19bf59b867bc774decf1d38a9b1384da91ec57bbfadb41debc023",
+   "material_sha256": "a56db8179b41653efe81bc9ff43d9dc0982d7be322429b533ccc8df0f0b5d57b",
+   "images": {
+    "page": "adde42d7f9357ffa0234dcd4f73d9caddf6f2b343c8fec647964f8494ea8f856",
+    "crop": "15c6f0c2a91ae1da23cb3bdc15ee763cc50c462c23f37555f3f5a05ab8cfe5d0"
+   },
+   "markdown_matches_grid": true,
+   "numbers": {
+    "source": 36,
+    "delivered": 36,
+    "missing": 2,
+    "extra": 2
+   },
+   "near_page_bottom": false,
+   "near_page_top": true,
+   "markdown_same_as_82": false,
+   "status_82": "disputed"
+  },
+  {
+   "id": "P03-T02",
+   "paper": "3",
+   "ref": "#/tables/2",
+   "kind": "table",
+   "page": 6,
+   "bbox": {
+    "b": 519.7967172616345,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 305.9994822874665,
+    "r": 531.9787697806954,
+    "t": 711.1093704701001,
+    "unit": "pt"
+   },
+   "form": "html",
+   "grid_cells": 46,
+   "status": "disputed",
+   "status_reason": "TABLE_D3_UNFAITHFUL",
+   "d3_p": 0.15293043082427055,
+   "markdown_sha256": "7ad7e8f451f9b5072d21d73b4fe0f4f84e22b8ca872b0e5eee7fb6600ba41968",
+   "material_sha256": "aea624af6d96bd4896e91d85a92a1566560165ebda4e113cf67ca8fa76c1d0bd",
+   "images": {
+    "page": "5f2d00f0eafdbc0500ad533dfc0fc644facfde5a3b4a7eea3ca549242723deda",
+    "crop": "d450488da0304a94ead2c575c4d8e653c80bbe85c10c2dfcd2d28ec09ca4211c"
+   },
+   "markdown_matches_grid": true,
+   "numbers": {
+    "source": 36,
+    "delivered": 35,
+    "missing": 1,
+    "extra": 0
+   },
+   "near_page_bottom": false,
+   "near_page_top": false,
+   "markdown_same_as_82": false,
+   "status_82": "disputed"
+  },
+  {
+   "id": "P03-T03",
+   "paper": "3",
+   "ref": "#/tables/3",
+   "kind": "table",
+   "page": 6,
+   "bbox": {
+    "b": 147.7299069605166,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 151.59122064858673,
+    "r": 440.5732607610523,
+    "t": 220.22275575835283,
+    "unit": "pt"
+   },
+   "form": "html",
+   "grid_cells": 36,
+   "status": "disputed",
+   "status_reason": "TABLE_D3_UNFAITHFUL",
+   "d3_p": 0.12848367603408978,
+   "markdown_sha256": "53077c2c09cb0a719566fb2d01fff6cc26c43c4ec21732025223de3a522921f1",
+   "material_sha256": "3ae4d983760a7c1b670e8ad327854810be6dff493c7a65058b64dbeeff631590",
+   "images": {
+    "page": "836cc15f6475b4ecd258f7667742202485947533cbcd54c27fa59c528624d77d",
+    "crop": "4211a30c5df86a6b08bc48da4631979d351710b69883c5dba3ee64d4d7758763"
+   },
+   "markdown_matches_grid": true,
+   "numbers": {
+    "source": 25,
+    "delivered": 25,
+    "missing": 0,
+    "extra": 0
+   },
+   "near_page_bottom": false,
+   "near_page_top": false,
+   "markdown_same_as_82": false,
+   "status_82": "disputed"
+  },
+  {
+   "id": "P03-T04",
+   "paper": "3",
+   "ref": "#/tables/4",
+   "kind": "table",
+   "page": 7,
+   "bbox": {
+    "b": 225.21386396890227,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 308.38907899856565,
+    "r": 518.6324327975511,
+    "t": 296.61005427748535,
+    "unit": "pt"
+   },
+   "form": "markdown",
+   "grid_cells": 25,
+   "status": "unverified",
+   "status_reason": "",
+   "d3_p": 0.5829990230032874,
+   "markdown_sha256": "c2e11c85b69f6bf06d006cdbf4b7c75a73c5bb401445684481d725062aee19ab",
+   "material_sha256": "c19d5cfed5f34ccac6d7984c3ef0701e9f1e2a6d7e6445ff10f58308d1b34b7f",
+   "images": {
+    "page": "75fc53c3cdc42eeb9124dfbeac6e1e60f5747e90ef0dce2ef21fb0042a07d8f3",
+    "crop": "e07c431db6b3e42a8304b2cc205cb395439e3ca82071fd9bb172f59381ddf9e1"
+   },
+   "markdown_matches_grid": true,
+   "numbers": {
+    "source": 17,
+    "delivered": 17,
+    "missing": 0,
+    "extra": 0
+   },
+   "near_page_bottom": false,
+   "near_page_top": false,
+   "markdown_same_as_82": false,
+   "status_82": "disputed"
+  },
+  {
+   "id": "P03-T05",
+   "paper": "3",
+   "ref": "#/tables/5",
+   "kind": "table",
+   "page": 8,
+   "bbox": {
+    "b": 675.4817159424764,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 128.26987604163585,
+    "r": 466.6689477279782,
+    "t": 724.6025494191643,
+    "unit": "pt"
+   },
+   "form": "markdown",
+   "grid_cells": 21,
+   "status": "unverified",
+   "status_reason": "",
+   "d3_p": 0.9984313400274653,
+   "markdown_sha256": "cda4d72eb9b2be91925753f14249313dededa34e2b761a3e454faf30a1d5d996",
+   "material_sha256": "ab1324bfa0e8c5312991f28566cf727429177032ce68f1b02b839ef67994413b",
+   "images": {
+    "page": "7d966101acbf428c32554ed2b4bb8c495c085ee1dc4826ba33cc07050ff94363",
+    "crop": "df9bd067e444663973f468c99eb83e52fe4301009006d95d3e87d1bce35650e7"
+   },
+   "markdown_matches_grid": true,
+   "numbers": {
+    "source": 12,
+    "delivered": 12,
+    "missing": 0,
+    "extra": 0
+   },
+   "near_page_bottom": false,
+   "near_page_top": true,
+   "markdown_same_as_82": false,
+   "status_82": "disputed"
+  },
+  {
+   "id": "P03-T06",
+   "paper": "3",
+   "ref": "#/tables/6",
+   "kind": "table",
+   "page": 13,
+   "bbox": {
+    "b": 281.59413267168577,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 61.38251744601875,
+    "r": 530.8728493034839,
+    "t": 627.9724654450464,
+    "unit": "pt"
+   },
+   "form": "html",
+   "grid_cells": 209,
+   "status": "unverified",
+   "status_reason": "",
+   "d3_p": 0.9292529479181955,
+   "markdown_sha256": "95f951cf379e05717173741b3adad54d057b5e7cbb756ebe98ff7b1171afa69e",
+   "material_sha256": "973f75acc3c1b352e587b54d5e2dfe9dae181c701c47a5d89b54091840a89603",
+   "images": {
+    "page": "b7ead674503169c0fde2264d4b43b3d2c1ee7211e9fd892f333d771e2bb30a9e",
+    "crop": "39df496c1601480c7a434b0c31d5a93d395233d949d24f00d7c2255a2beabfa2"
+   },
+   "markdown_matches_grid": true,
+   "numbers": {
+    "source": 177,
+    "delivered": 177,
+    "missing": 0,
+    "extra": 0
+   },
+   "near_page_bottom": false,
+   "near_page_top": false,
+   "markdown_same_as_82": false,
+   "status_82": "disputed"
+  },
+  {
+   "id": "P03-T07",
+   "paper": "3",
+   "ref": "#/tables/7",
+   "kind": "table",
+   "page": 14,
+   "bbox": {
+    "b": 629.3593234491033,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 61.15083501376211,
+    "r": 291.99814800992607,
+    "t": 711.6337923155522,
+    "unit": "pt"
+   },
+   "form": "html",
+   "grid_cells": 34,
+   "status": "disputed",
+   "status_reason": "TABLE_D3_UNFAITHFUL",
+   "d3_p": 0.016707589350884195,
+   "markdown_sha256": "6bf02502e551015f198ec1c7366c3377489b7fa8b7677a635d4ff062ec510e89",
+   "material_sha256": "0a9f1792dff1d6c75b67e31532e1907d7ffea4ae083ae424b578e67a96e18b8a",
+   "images": {
+    "page": "9b94610aa925a74b29ea9982d5c11cf207d6315f8a7e2c4556d8e27e05b84e09",
+    "crop": "1521c5f371c6ebe2c545854e4d079a68a1316771ccd8f4243a1b9bfc65952ec8"
+   },
+   "markdown_matches_grid": true,
+   "numbers": {
+    "source": 24,
+    "delivered": 25,
+    "missing": 0,
+    "extra": 1
+   },
+   "near_page_bottom": false,
+   "near_page_top": false,
+   "markdown_same_as_82": false,
+   "status_82": "disputed"
+  },
+  {
+   "id": "P03-T08",
+   "paper": "3",
+   "ref": "#/tables/8",
+   "kind": "table",
+   "page": 14,
+   "bbox": {
+    "b": 636.8902762434235,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 300.9723711833358,
+    "r": 531.7431869193911,
+    "t": 711.4281307068275,
+    "unit": "pt"
+   },
+   "form": "html",
+   "grid_cells": 28,
+   "status": "unverified",
+   "status_reason": "",
+   "d3_p": 0.9949201282885141,
+   "markdown_sha256": "64eb25ac3ee5d0d927d088ff1e97470ca7232d5a2aff24910880fbd2f6b30adf",
+   "material_sha256": "d71e8c5ecb31f56a7ebc498a4466514ac11dfd140c16fcaae4c6dde2e93f53d2",
+   "images": {
+    "page": "4af1a7fe3ad2b4fa85d190025af7036f42ef7c5f23a84186af744aa147573ee8",
+    "crop": "85414eb49f0a1ed4707bd4e02ea8cbcd018a66a57abdee55e15f3014a1ac1c00"
+   },
+   "markdown_matches_grid": true,
+   "numbers": {
+    "source": 19,
+    "delivered": 19,
+    "missing": 0,
+    "extra": 0
+   },
+   "near_page_bottom": false,
+   "near_page_top": false,
+   "markdown_same_as_82": false,
+   "status_82": "disputed"
+  },
+  {
+   "id": "P03-T09",
+   "paper": "3",
+   "ref": "#/tables/9",
+   "kind": "table",
+   "page": 15,
+   "bbox": {
+    "b": 628.999430890631,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 103.91491773705928,
+    "r": 248.12511453479527,
+    "t": 711.6972911000857,
+    "unit": "pt"
+   },
+   "form": "markdown",
+   "grid_cells": 20,
+   "status": "disputed",
+   "status_reason": "TABLE_D3_UNFAITHFUL",
+   "d3_p": 0.013349199107818444,
+   "markdown_sha256": "4d47a28d3170a5e16ac06efa336c7dac9f5790ea55bc69cf1faeff5a157b9f02",
+   "material_sha256": "f830a216c7794801fe28bf807bdd6e33c78a102367a94a6141b0049f2dde1947",
+   "images": {
+    "page": "6d147668647bc672ded27f0ea118a75d2d16ae4ab4e3319a655c0bafc65429f8",
+    "crop": "3fdff33fa94608df45f5b8dc17f47b75b29f9ccec5bbf04a7ce339c93ee2f440"
+   },
+   "markdown_matches_grid": false,
+   "numbers": {
+    "source": 15,
+    "delivered": 16,
+    "missing": 0,
+    "extra": 1
+   },
+   "near_page_bottom": false,
+   "near_page_top": false,
+   "markdown_same_as_82": false,
+   "status_82": "disputed"
+  },
+  {
+   "id": "P03-T10",
+   "paper": "3",
+   "ref": "#/tables/10",
+   "kind": "table",
+   "page": 15,
+   "bbox": {
+    "b": 659.8746850363482,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 301.30260242074723,
+    "r": 531.1955697342753,
+    "t": 722.3223449880105,
+    "unit": "pt"
+   },
+   "form": "html",
+   "grid_cells": 23,
+   "status": "unverified",
+   "status_reason": "",
+   "d3_p": 0.7080677108733874,
+   "markdown_sha256": "920e5fa34619d69bcfe6b19728be2f7ff652aa7caf024aa3ef0a7bc4933853bf",
+   "material_sha256": "5f57ccabec951180cec477a56fb7c574c386288d785c62e0982ba668417d94c6",
+   "images": {
+    "page": "160a1d6828f4fa06bf2491438a29302a2f5a297729fb833de00e37ec1ce3a4f4",
+    "crop": "fe9f7cde77823aab9f2107bf3eff54b9a455bccba1697ce3a03346411b18074d"
+   },
+   "markdown_matches_grid": true,
+   "numbers": {
+    "source": 15,
+    "delivered": 15,
+    "missing": 0,
+    "extra": 0
+   },
+   "near_page_bottom": false,
+   "near_page_top": true,
+   "markdown_same_as_82": false,
+   "status_82": "disputed"
+  },
+  {
+   "id": "P03-T11",
+   "paper": "3",
+   "ref": "#/tables/11",
+   "kind": "table",
+   "page": 17,
+   "bbox": {
+    "b": 460.94371862024195,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 61.28870487613603,
+    "r": 530.9323251217603,
+    "t": 711.8130291537791,
+    "unit": "pt"
+   },
+   "form": "html",
+   "grid_cells": 120,
+   "status": "unverified",
+   "status_reason": "",
+   "d3_p": 0.47465166204292225,
+   "markdown_sha256": "0c9a120fbd8a77f644d6882e4a61c6b4f118d96af7a54bfee4ec345004a465a9",
+   "material_sha256": "6d887e7372927d8d0c845320ff4f030b34111b3fba8483f2135c7059af745e46",
+   "images": {
+    "page": "f4bfab62475dfff4b64b41eff2bd473abf8085843bf890adbae8544553a00b78",
+    "crop": "503406057663ff3aa93603573ab9d8c22846d681122779736435c15a016237db"
+   },
+   "markdown_matches_grid": true,
+   "numbers": {
+    "source": 100,
+    "delivered": 100,
+    "missing": 0,
+    "extra": 0
+   },
+   "near_page_bottom": false,
+   "near_page_top": false,
+   "markdown_same_as_82": false,
+   "status_82": "disputed"
+  },
+  {
+   "id": "P03-T12",
+   "paper": "3",
+   "ref": "#/tables/12",
+   "kind": "table",
+   "page": 19,
+   "bbox": {
+    "b": 700.3876876653462,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 61.215489777456966,
+    "r": 531.4330455631017,
+    "t": 756.9045657186134,
+    "unit": "pt"
+   },
+   "form": "markdown",
+   "grid_cells": 24,
+   "status": "unverified",
+   "status_reason": "",
+   "d3_p": 0.8050374913216282,
+   "markdown_sha256": "3edddc6e6ffe076b27624db02b00d0faf497dbc9a44d9858a568b43176d89f1f",
+   "material_sha256": "2dbb55f35ff4e17f3ff86a40d88ad264a6d105597aedf5582ab57aa020e02f78",
+   "images": {
+    "page": "04f548fa9c5c51ea057077b5203cf4c43f6b437f1866ec8724e6ac00709e5826",
+    "crop": "3a8be246833b61093ceb00970de125d92cc5ce785886c4ce24ff7d79c219856c"
+   },
+   "markdown_matches_grid": true,
+   "numbers": {
+    "source": 10,
+    "delivered": 10,
+    "missing": 0,
+    "extra": 0
+   },
+   "near_page_bottom": false,
+   "near_page_top": true,
+   "markdown_same_as_82": false,
+   "status_82": "unverified"
+  },
+  {
+   "id": "P03-T13",
+   "paper": "3",
+   "ref": "#/tables/13",
+   "kind": "table",
+   "page": 21,
+   "bbox": {
+    "b": 654.0453532022864,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 61.28047657376155,
+    "r": 530.9581549689174,
+    "t": 756.358639419341,
+    "unit": "pt"
+   },
+   "form": "html",
+   "grid_cells": 44,
+   "status": "unverified",
+   "status_reason": "",
+   "d3_p": 0.9474127679085351,
+   "markdown_sha256": "f825309a4c0039f452f24feb9e9fbcb5594022183b29dd003d34040959ffb920",
+   "material_sha256": "24fe57a362caa24b143a2f5c94b833f6086c73707424d7c8dc4a375d0d0713f2",
+   "images": {
+    "page": "5ae4392b6adb35bbac6cdcc0b75878d7871fe523dfdd078575d7a1c61e8b8333",
+    "crop": "fb8ab695e4019ddf6a2892ec6bde1bf8b55d88d2ac2682a56bf1318a944cbf90"
+   },
+   "markdown_matches_grid": true,
+   "numbers": {
+    "source": 40,
+    "delivered": 40,
+    "missing": 0,
+    "extra": 0
+   },
+   "near_page_bottom": false,
+   "near_page_top": true,
+   "markdown_same_as_82": false,
+   "status_82": "unverified"
+  },
+  {
+   "id": "P04-T00",
+   "paper": "4",
+   "ref": "#/tables/0",
+   "kind": "table",
+   "page": 7,
+   "bbox": {
+    "b": 128.25765835403547,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 67.35799764581024,
+    "r": 529.9397995054721,
+    "t": 780.583376134305,
+    "unit": "pt"
+   },
+   "form": "html",
+   "grid_cells": 438,
+   "status": "disputed",
+   "status_reason": "TABLE_D3_UNFAITHFUL",
+   "d3_p": 0.0009593769477527175,
+   "markdown_sha256": "92d9c4e55f283c89eaa37041fd9450df3f07c68d3f9746429c068fbd0742c4a3",
+   "material_sha256": "4cd20fe90fb08e33448c28ca33e5f08c61242bf8f841511e1cfe4e9604a13d0d",
+   "images": {
+    "page": "515acdc460eca2983c75f76c3d0c18f8b58db42bcd6942b7d6847235edf39b75",
+    "crop": "a34d70fdf7c63749d37f2ecf8193998a4d30037df0f5729ccb631fb437a903b0"
+   },
+   "markdown_matches_grid": true,
+   "numbers": {
+    "source": 655,
+    "delivered": 797,
+    "missing": 134,
+    "extra": 276
+   },
+   "near_page_bottom": false,
+   "near_page_top": true,
+   "markdown_same_as_82": false,
+   "status_82": "disputed"
+  },
+  {
+   "id": "P04-T01",
+   "paper": "4",
+   "ref": "#/tables/1",
+   "kind": "table",
+   "page": 8,
+   "bbox": {
+    "b": 654.618261145107,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 72.74229187574237,
+    "r": 520.9555313915014,
+    "t": 779.8992347067804,
+    "unit": "pt"
+   },
+   "form": "html",
+   "grid_cells": 141,
+   "status": "disputed",
+   "status_reason": "TABLE_D3_UNFAITHFUL",
+   "d3_p": 0.0021796651651767047,
+   "markdown_sha256": "fd9ce90f12c20fe584615f5c58693a404417cecdc01db51d6eb130a062812738",
+   "material_sha256": "3c353141a399848cfd39ad3ab9347ee60023feae8cb64c205068bed289e1485a",
+   "images": {
+    "page": "9787a56fe396b155b761588444afcf91615148c94d4a84404987aa6c92da2e9b",
+    "crop": "3732d3171521ab255b49756d33943d37a12c270c47da8e1c300f10829d800303"
+   },
+   "markdown_matches_grid": true,
+   "numbers": {
+    "source": 108,
+    "delivered": 165,
+    "missing": 0,
+    "extra": 57
+   },
+   "near_page_bottom": false,
+   "near_page_top": true,
+   "markdown_same_as_82": false,
+   "status_82": "disputed"
+  },
+  {
+   "id": "P04-T02",
+   "paper": "4",
+   "ref": "#/tables/2",
+   "kind": "table",
+   "page": 8,
+   "bbox": {
+    "b": 477.62729955862795,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 84.88117509949952,
+    "r": 509.6268535330891,
+    "t": 585.2394922151055,
+    "unit": "pt"
+   },
+   "form": "html",
+   "grid_cells": 38,
+   "status": "disputed",
+   "status_reason": "TABLE_D3_UNFAITHFUL",
+   "d3_p": 0.0004093422745340201,
+   "markdown_sha256": "71fe526e887319b110296bfa250cd4eb2d5d15c12fbc7b1d198e6a3792e53974",
+   "material_sha256": "e567a91c13e37f6619a8e47c95dc366ff03439620b0dd9e65b63bff33c826193",
+   "images": {
+    "page": "d6abb07832d909c3c5b226cc83e90a694131fc7fa02b324c7595d155a7c49182",
+    "crop": "773277cbb237f6128907d50d7272fc961b55e6c71db577e4ba861ab5854cf678"
+   },
+   "markdown_matches_grid": true,
+   "numbers": {
+    "source": 25,
+    "delivered": 41,
+    "missing": 0,
+    "extra": 16
+   },
+   "near_page_bottom": false,
+   "near_page_top": false,
+   "markdown_same_as_82": false,
+   "status_82": "disputed"
+  },
+  {
+   "id": "P04-T03",
+   "paper": "4",
+   "ref": "#/tables/3",
+   "kind": "table",
+   "page": 9,
+   "bbox": {
+    "b": 524.386144549743,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 78.58605054114014,
+    "r": 515.996322864294,
+    "t": 780.0117078061512,
+    "unit": "pt"
+   },
+   "form": "html",
+   "grid_cells": 45,
+   "status": "disputed",
+   "status_reason": "TABLE_D3_UNFAITHFUL",
+   "d3_p": 0.008607457283892506,
+   "markdown_sha256": "16870580ada058aa5c7988872971a42b661b60e9ca99492b774b56187cf0c832",
+   "material_sha256": "dd3d6c08e63c5db06198d165c86174ed8aff1d2c18180b09c312d88b4177d43e",
+   "images": {
+    "page": "d7a3873c117690a7f1c0512bb83dba9a8b29c63e7901d56c807eb75652c4e73a",
+    "crop": "37c026defe1b3e15f16006f793c64ce18ad8928a1db5f8526fcd31c9e0e28a5f"
+   },
+   "markdown_matches_grid": true,
+   "numbers": {
+    "source": 56,
+    "delivered": 57,
+    "missing": 2,
+    "extra": 3
+   },
+   "near_page_bottom": false,
+   "near_page_top": true,
+   "markdown_same_as_82": false,
+   "status_82": "disputed"
+  },
+  {
+   "id": "P04-T04",
+   "paper": "4",
+   "ref": "#/tables/4",
+   "kind": "table",
+   "page": 14,
+   "bbox": {
+    "b": 709.7042500813516,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 87.53661162052303,
+    "r": 507.8342438213527,
+    "t": 780.08032143151,
+    "unit": "pt"
+   },
+   "form": "html",
+   "grid_cells": 23,
+   "status": "disputed",
+   "status_reason": "TABLE_D3_UNFAITHFUL",
+   "d3_p": 0.14363027423989713,
+   "markdown_sha256": "8013f1f7d9c8854fa3be2fd7c7c9ea6d4a99b89d00372326e51fde5833af5f15",
+   "material_sha256": "5c2f802ff959482597814cdf5d0865d5aa4aecfaece170bd8c8311dcbae3a94b",
+   "images": {
+    "page": "aafb2125d51f44e67393a0c305a61975fcb13511f12fbea02e8b629da4b11e81",
+    "crop": "20673311d3ab48cff3cee86e8406de0c7a72596abc667fc1c43268ca50bfda93"
+   },
+   "markdown_matches_grid": true,
+   "numbers": {
+    "source": 25,
+    "delivered": 35,
+    "missing": 0,
+    "extra": 10
+   },
+   "near_page_bottom": false,
+   "near_page_top": true,
+   "markdown_same_as_82": false,
+   "status_82": "disputed"
+  },
+  {
+   "id": "P04-T05",
+   "paper": "4",
+   "ref": "#/tables/5",
+   "kind": "table",
+   "page": 14,
+   "bbox": {
+    "b": 542.935021354797,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 132.35592276751993,
+    "r": 462.6793354846537,
+    "t": 629.7178734095364,
+    "unit": "pt"
+   },
+   "form": "markdown",
+   "grid_cells": 42,
+   "status": "disputed",
+   "status_reason": "TABLE_D3_UNFAITHFUL",
+   "d3_p": 0.3043905789887381,
+   "markdown_sha256": "f5c3d0e4c58d18591987873105523fd32c892ff442ebac2a9e74e628f757aca5",
+   "material_sha256": "cf47e002aee9a6545c3c6f2f46990cf7727b54111faa568c4ee97054cf700477",
+   "images": {
+    "page": "c7b6d4042080752cf1cc3153c4b84047fae20979ab3ce2743522c2cafcb344a0",
+    "crop": "03f84ed969ecc319c2a791d2f3d6646198d5b94d74c0e432ec09bc0c9ce660ae"
+   },
+   "markdown_matches_grid": true,
+   "numbers": {
+    "source": 30,
+    "delivered": 30,
+    "missing": 0,
+    "extra": 0
+   },
+   "near_page_bottom": false,
+   "near_page_top": false,
+   "markdown_same_as_82": false,
+   "status_82": "disputed"
+  },
+  {
+   "id": "P05-T00",
+   "paper": "5",
+   "ref": "#/tables/0",
+   "kind": "table",
+   "page": 6,
+   "bbox": {
+    "b": 431.5752868652344,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 136.899169921875,
+    "r": 474.3693542480469,
+    "t": 668.0777435302734,
+    "unit": "pt"
+   },
+   "form": "html",
+   "grid_cells": 210,
+   "status": "unverified",
+   "status_reason": "",
+   "d3_p": 0.708521082243002,
+   "markdown_sha256": "497a41671a86f38cab56d5d121cd44aafac2862ff30f4b49bd150f6f8810513f",
+   "material_sha256": "7f5f62144c8262c8576d2b062167b4a6f1d163c3060929b77d7646e84141d3c3",
+   "images": {
+    "page": "cbc12ba1a513700aa495c6933d87b1a9a2004b01668e26286dea8e46301df5e9",
+    "crop": "48665a2184af134296fbf74f467a6559a9cf13c4edcd03c7aad02e0beff2086c"
+   },
+   "markdown_matches_grid": true,
+   "numbers": {
+    "source": 152,
+    "delivered": 152,
+    "missing": 0,
+    "extra": 0
+   },
+   "near_page_bottom": false,
+   "near_page_top": false,
+   "markdown_same_as_82": false,
+   "status_82": "disputed"
+  },
+  {
+   "id": "P05-T01",
+   "paper": "5",
+   "ref": "#/tables/1",
+   "kind": "table",
+   "page": 6,
+   "bbox": {
+    "b": 228.26336669921875,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 124.61993408203125,
+    "r": 485.4893798828125,
+    "t": 377.8287353515625,
+    "unit": "pt"
+   },
+   "form": "html",
+   "grid_cells": 102,
+   "status": "unverified",
+   "status_reason": "",
+   "d3_p": 0.8978232240938298,
+   "markdown_sha256": "3fb085d4163c82f7eaa87e5305bcb87c08ab74e4b9b7725db0e9b0aa8ec652e7",
+   "material_sha256": "d613a93add6ec3cc18da68724ff582cf3b8ca24ce590f8120299f9b274c45b57",
+   "images": {
+    "page": "3db1501ce1470fd905962b8a6e058d9598f9204c46b3770dec057a44e257cc57",
+    "crop": "16da114531574936e932ff58fed152306f4598889dcd7605b506dacf9ffb7f51"
+   },
+   "markdown_matches_grid": true,
+   "numbers": {
+    "source": 83,
+    "delivered": 83,
+    "missing": 0,
+    "extra": 0
+   },
+   "near_page_bottom": false,
+   "near_page_top": false,
+   "markdown_same_as_82": false,
+   "status_82": "disputed"
+  },
+  {
+   "id": "P05-T02",
+   "paper": "5",
+   "ref": "#/tables/2",
+   "kind": "table",
+   "page": 7,
+   "bbox": {
+    "b": 72.82440185546875,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 385.4644470214844,
+    "r": 503.0468444824219,
+    "t": 140.8045654296875,
+    "unit": "pt"
+   },
+   "form": "html",
+   "grid_cells": 22,
+   "status": "unverified",
+   "status_reason": "",
+   "d3_p": 0.408309095930049,
+   "markdown_sha256": "e216e281dccb1dab297d6651a5e41ebc458f11bb583ff4585aeb344969bbed0c",
+   "material_sha256": "d0f21376b724991f5694bbb30d63866f05a86072cfabdbe018b0feb6b1c5869c",
+   "images": {
+    "page": "4779be77eae309c0094b219f6e6b1ec349cbda34f62e91b94c6634fb725ffc0e",
+    "crop": "85712171abbfcda4fe427eb85dc7242dc523ccaafc61b1ad8cde76b54ff858e7"
+   },
+   "markdown_matches_grid": true,
+   "numbers": {
+    "source": 10,
+    "delivered": 10,
+    "missing": 0,
+    "extra": 0
+   },
+   "near_page_bottom": true,
+   "near_page_top": false,
+   "markdown_same_as_82": false,
+   "status_82": "unverified"
+  },
+  {
+   "id": "P05-T03",
+   "paper": "5",
+   "ref": "#/tables/3",
+   "kind": "document_index",
+   "page": 14,
+   "bbox": {
+    "b": 452.6379089355469,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 106.62816619873047,
+    "r": 504.8701477050781,
+    "t": 692.2055587768555,
+    "unit": "pt"
+   },
+   "form": "html",
+   "grid_cells": 42,
+   "status": "disputed",
+   "status_reason": "TABLE_D3_UNFAITHFUL",
+   "d3_p": 0.26727732064011467,
+   "markdown_sha256": "c286962d863ef7d2a6d29a0708b4d9a575ffbfa452cf00e1b79c036b13ab6bd5",
+   "material_sha256": "3ba92ac676482a6ca93ee52a815d9f947ea3e07f37167459ef23e7ccb1a418dd",
+   "images": {
+    "page": "7b243e2dcec82b7a6bd4c5dafb22994bd196c01876e4f7ad283318377af2b981",
+    "crop": "f943e9c4cdf9253eb43d22dcee87047b75fa3b74b7a99c1977ce77890920f347"
+   },
+   "markdown_matches_grid": true,
+   "numbers": {
+    "source": 18,
+    "delivered": 18,
+    "missing": 0,
+    "extra": 0
+   },
+   "near_page_bottom": false,
+   "near_page_top": true,
+   "markdown_same_as_82": false,
+   "status_82": "disputed"
+  },
+  {
+   "id": "P05-T04",
+   "paper": "5",
+   "ref": "#/tables/4",
+   "kind": "table",
+   "page": 18,
+   "bbox": {
+    "b": 213.0,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 161.6692657470703,
+    "r": 449.66552734375,
+    "t": 454.8494873046875,
+    "unit": "pt"
+   },
+   "form": "markdown",
+   "grid_cells": 38,
+   "status": "disputed",
+   "status_reason": "TABLE_D3_UNFAITHFUL",
+   "d3_p": 7.283329465905995e-05,
+   "markdown_sha256": "2f96e5de46a0054f8eabad35e723a5f674f08ed7610baa162df671e7c4cb2f1c",
+   "material_sha256": "7544b940643c7bbc39175e2367aa8ee3331e0c0d48cfd3382ec7f574eb783f05",
+   "images": {
+    "page": "f6ba4d90f5d81dda86c2921d49bcb1fb56a9dbf4f6976efe1aeb906eb0e590d2",
+    "crop": "4fa620c87696c55ded89759d49ab62c84141b6b3eae95bef4a4b07e0c8aab9c9"
+   },
+   "markdown_matches_grid": false,
+   "numbers": {
+    "source": 24,
+    "delivered": 35,
+    "missing": 4,
+    "extra": 15
+   },
+   "near_page_bottom": false,
+   "near_page_top": false,
+   "markdown_same_as_82": false,
+   "status_82": "disputed"
+  },
+  {
+   "id": "P05-T05",
+   "paper": "5",
+   "ref": "#/tables/5",
+   "kind": "table",
+   "page": 19,
+   "bbox": {
+    "b": 608.9544372558594,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 144.2056121826172,
+    "r": 467.0480651855469,
+    "t": 702.9576187133789,
+    "unit": "pt"
+   },
+   "form": "html",
+   "grid_cells": 31,
+   "status": "unverified",
+   "status_reason": "",
+   "d3_p": 0.9603452599817117,
+   "markdown_sha256": "c38760aab85cb82409118d1f91a11085dce566cc4d5f340b12557e64b0c0888d",
+   "material_sha256": "0d523c685f3940cb4922fc366911cda3197aa403c54a3e248ea5d4d78c3da686",
+   "images": {
+    "page": "f75edec5fa70d0819df7037114da8eb054a6de18697e1db3298f4ca8bc1c454a",
+    "crop": "92384e09df2ba075ab5675dede7a9a8602db509e305bc3cc68d25780a18002c0"
+   },
+   "markdown_matches_grid": true,
+   "numbers": {
+    "source": 23,
+    "delivered": 23,
+    "missing": 0,
+    "extra": 0
+   },
+   "near_page_bottom": false,
+   "near_page_top": true,
+   "markdown_same_as_82": false,
+   "status_82": "disputed"
+  },
+  {
+   "id": "P05-T06",
+   "paper": "5",
+   "ref": "#/tables/6",
+   "kind": "table",
+   "page": 20,
+   "bbox": {
+    "b": 442.1558532714844,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 107.0895767211914,
+    "r": 505.7305908203125,
+    "t": 691.6926879882812,
+    "unit": "pt"
+   },
+   "form": "html",
+   "grid_cells": 38,
+   "status": "disputed",
+   "status_reason": "TABLE_D3_UNFAITHFUL",
+   "d3_p": 0.0034383219265766017,
+   "markdown_sha256": "44ced058fdd2ee8132c0140f6d15223178d0810689414c8841ea144698362c23",
+   "material_sha256": "6777422e433780bc1334de273b7bd92a6d1e2b4ea86f116736270c75b6422f04",
+   "images": {
+    "page": "6dea8a76df4cdaa2996a5445f5171e27ffef92eda69e0b21999acf44fe92c3b2",
+    "crop": "7e48932968c7202dec25e677a0297b554227eee0bd8ff43e2c44431a28b1f729"
+   },
+   "markdown_matches_grid": true,
+   "numbers": {
+    "source": 9,
+    "delivered": 9,
+    "missing": 0,
+    "extra": 0
+   },
+   "near_page_bottom": false,
+   "near_page_top": true,
+   "markdown_same_as_82": false,
+   "status_82": "disputed"
+  },
+  {
+   "id": "P05-T07",
+   "paper": "5",
+   "ref": "#/tables/7",
+   "kind": "table",
+   "page": 20,
+   "bbox": {
+    "b": 211.26776123046875,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 106.85336303710938,
+    "r": 506.0574035644531,
+    "t": 293.7463073730469,
+    "unit": "pt"
+   },
+   "form": "markdown",
+   "grid_cells": 12,
+   "status": "disputed",
+   "status_reason": "TABLE_D3_UNFAITHFUL",
+   "d3_p": 0.04600097915279239,
+   "markdown_sha256": "8ff6fcb230cdba1ed71b35bc1386a0ee2c6189567e1860bbde1c980feed88eab",
+   "material_sha256": "1794def735499e2c15e26525f2165890791fa8752210f7313b3bb1cace1007d6",
+   "images": {
+    "page": "a83415ef852b6ff9cf2d067ab7fab136b6f36f4c3fa069d1191be1a5ecaae144",
+    "crop": "ed2819ab56e245ff697acb667959be3205764b56dd0a3a4e74dd5d106fad2a12"
+   },
+   "markdown_matches_grid": false,
+   "numbers": {
+    "source": 2,
+    "delivered": 2,
+    "missing": 0,
+    "extra": 0
+   },
+   "near_page_bottom": false,
+   "near_page_top": false,
+   "markdown_same_as_82": false,
+   "status_82": "disputed"
+  },
+  {
+   "id": "P05-T08",
+   "paper": "5",
+   "ref": "#/tables/8",
+   "kind": "table",
+   "page": 21,
+   "bbox": {
+    "b": 303.3262023925781,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 106.8400650024414,
+    "r": 507.4176940917969,
+    "t": 683.5128555297852,
+    "unit": "pt"
+   },
+   "form": "html",
+   "grid_cells": 39,
+   "status": "disputed",
+   "status_reason": "TABLE_D3_UNFAITHFUL",
+   "d3_p": 0.0018547571085225762,
+   "markdown_sha256": "ee524526368d40228be577b9b2579e5fc7df96849caf2e3f19791c841eeaaa01",
+   "material_sha256": "c077fad7d3a12d25232b569cd68275eb16b599c3b64344552ddb54f851f83d24",
+   "images": {
+    "page": "0889e8f934343923cd935bc1ccd1a9663fdceeb08d2058dd951b2837832b3713",
+    "crop": "063c1b76047739a1ed273c5d057c8f7357d6808403c252a8459a06a5045f10eb"
+   },
+   "markdown_matches_grid": true,
+   "numbers": {
+    "source": 10,
+    "delivered": 10,
+    "missing": 0,
+    "extra": 0
+   },
+   "near_page_bottom": false,
+   "near_page_top": true,
+   "markdown_same_as_82": false,
+   "status_82": "disputed"
+  },
+  {
+   "id": "P05-T09",
+   "paper": "5",
+   "ref": "#/tables/9",
+   "kind": "table",
+   "page": 21,
+   "bbox": {
+    "b": 80.25054931640625,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 106.50946044921875,
+    "r": 506.4638366699219,
+    "t": 261.86346435546875,
+    "unit": "pt"
+   },
+   "form": "markdown",
+   "grid_cells": 24,
+   "status": "disputed",
+   "status_reason": "TABLE_D3_UNFAITHFUL",
+   "d3_p": 0.05986086648638014,
+   "markdown_sha256": "744e907ec54b5d5ec0e1bcc5b0aab9acd9076823e17cd4775c3dcccbe4cb0835",
+   "material_sha256": "ff686314af51fab8da4f0dff00a55897c258419d9d6ba54686d4f0a9c481ac11",
+   "images": {
+    "page": "50a76e39885154e62e75fa44cd92e705e09dbd47d58b3761ca1bd6e72325bf87",
+    "crop": "45c2a7c0193d1c630140f4ce4a10a42f9e2118ac8bdf52cce5bf3503e90f7f04"
+   },
+   "markdown_matches_grid": false,
+   "numbers": {
+    "source": 5,
+    "delivered": 5,
+    "missing": 0,
+    "extra": 0
+   },
+   "near_page_bottom": true,
+   "near_page_top": false,
+   "markdown_same_as_82": false,
+   "status_82": "disputed"
+  },
+  {
+   "id": "P05-T10",
+   "paper": "5",
+   "ref": "#/tables/10",
+   "kind": "table",
+   "page": 22,
+   "bbox": {
+    "b": 71.54827880859375,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 108.33535766601562,
+    "r": 503.7755432128906,
+    "t": 387.1930847167969,
+    "unit": "pt"
+   },
+   "form": "html",
+   "grid_cells": 14,
+   "status": "disputed",
+   "status_reason": "TABLE_D3_UNFAITHFUL",
+   "d3_p": 0.15833328411247505,
+   "markdown_sha256": "d7a9f6d4a87026092278cf66e17bbc6998efd38f9bf681226b1ef451d5b43d89",
+   "material_sha256": "98df1cc6ead1ffe5b8a98f0d01adc059313a91c6c055c3d19a93b430b56a3d90",
+   "images": {
+    "page": "24d4d23c4d25b939c06a067f8606cb56dd0736dec00dbbffcc60fd83e27216b7",
+    "crop": "73e924a5172830ea8c7195663ccd347be1116aa65693d01d7332c8a71ac10acc"
+   },
+   "markdown_matches_grid": true,
+   "numbers": {
+    "source": 39,
+    "delivered": 39,
+    "missing": 0,
+    "extra": 0
+   },
+   "near_page_bottom": true,
+   "near_page_top": false,
+   "continuation_candidate": true,
+   "markdown_same_as_82": false,
+   "status_82": "disputed"
+  },
+  {
+   "id": "P05-T11",
+   "paper": "5",
+   "ref": "#/tables/11",
+   "kind": "table",
+   "page": 23,
+   "bbox": {
+    "b": 335.7205810546875,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 109.5969467163086,
+    "r": 503.2760314941406,
+    "t": 720.4849090576172,
+    "unit": "pt"
+   },
+   "form": "html",
+   "grid_cells": 18,
+   "status": "disputed",
+   "status_reason": "TABLE_D3_UNFAITHFUL",
+   "d3_p": 0.05332301112039968,
+   "markdown_sha256": "b91e4ef0fc5644de8bf846e5d4f5f47f80dbced70ff54d7198c18fe0ff3ffc02",
+   "material_sha256": "2e268abb41bb9ba88ce281400c63dfcc6a6133ea5fc227c448ced77abebaf204",
+   "images": {
+    "page": "0df1321ca305adaea4b1959d8822ab4a0e2a15a123e5714c413d7b8d2ea59e8d",
+    "crop": "6c0a1867b2013819027dfbcbeec7966fef6a1cdfce68f434eff70cb79e77df15"
+   },
+   "markdown_matches_grid": true,
+   "numbers": {
+    "source": 43,
+    "delivered": 32,
+    "missing": 11,
+    "extra": 0
+   },
+   "near_page_bottom": false,
+   "near_page_top": true,
+   "continuation_candidate": true,
+   "markdown_same_as_82": false,
+   "status_82": "disputed"
+  },
+  {
+   "id": "P05-T12",
+   "paper": "5",
+   "ref": "#/tables/12",
+   "kind": "table",
+   "page": 23,
+   "bbox": {
+    "b": 139.3935546875,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 108.37938690185547,
+    "r": 504.44207763671875,
+    "t": 326.48736572265625,
+    "unit": "pt"
+   },
+   "form": "html",
+   "grid_cells": 13,
+   "status": "disputed",
+   "status_reason": "TABLE_D3_UNFAITHFUL",
+   "d3_p": 0.005934087690365383,
+   "markdown_sha256": "4233ef6da991d767a05984d0502809d7bb996bb8edd20124a536797131a9c29c",
+   "material_sha256": "6de41632e07705b61b3014888f82ccfe89f5758f814af32a6fe2d35669f3f790",
+   "images": {
+    "page": "fac1e16ad059d8e08e29145e155c6d28650cc046ecc0ca4cc23bc24e40755e74",
+    "crop": "fc171eafdf3f1ef91854296baa8ffaf192c8b0a7f7d0d837d7b88a05900e4f95"
+   },
+   "markdown_matches_grid": true,
+   "numbers": {
+    "source": 28,
+    "delivered": 28,
+    "missing": 0,
+    "extra": 0
+   },
+   "near_page_bottom": false,
+   "near_page_top": false,
+   "markdown_same_as_82": false,
+   "status_82": "disputed"
+  },
+  {
+   "id": "P05-T13",
+   "paper": "5",
+   "ref": "#/tables/13",
+   "kind": "table",
+   "page": 24,
+   "bbox": {
+    "b": 543.1132507324219,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 108.51905822753906,
+    "r": 504.5475769042969,
+    "t": 720.3802947998047,
+    "unit": "pt"
+   },
+   "form": "html",
+   "grid_cells": 11,
+   "status": "disputed",
+   "status_reason": "TABLE_D3_UNFAITHFUL",
+   "d3_p": 0.1527369133832401,
+   "markdown_sha256": "bb7cafddbb56918c6007307de9a24a168aca827dc5019d31da520058fc8fff93",
+   "material_sha256": "b044111437809b1ee913950a6ff498059812d76023d190a25a382f6234f79a1f",
+   "images": {
+    "page": "6eff16524c87d2880c442e777e21cb5bd99506af43274c4b9ec9b5a79d12a159",
+    "crop": "0c4e46d6f9467b84e08201b41b2e17989e0cdf3073219b00906575890ed88b39"
+   },
+   "markdown_matches_grid": true,
+   "numbers": {
+    "source": 25,
+    "delivered": 25,
+    "missing": 0,
+    "extra": 0
+   },
+   "near_page_bottom": false,
+   "near_page_top": true,
+   "markdown_same_as_82": false,
+   "status_82": "disputed"
+  },
+  {
+   "id": "P05-T14",
+   "paper": "5",
+   "ref": "#/tables/14",
+   "kind": "table",
+   "page": 24,
+   "bbox": {
+    "b": 245.23773193359375,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 107.98368835449219,
+    "r": 503.71441650390625,
+    "t": 533.9958190917969,
+    "unit": "pt"
+   },
+   "form": "html",
+   "grid_cells": 12,
+   "status": "disputed",
+   "status_reason": "TABLE_D3_UNFAITHFUL",
+   "d3_p": 0.020792228394236882,
+   "markdown_sha256": "ffc7297a333cec335132b0270ee66c65ed243c971c2f72d36c19f02838ace90f",
+   "material_sha256": "cdf3812b32f9409b1a94ef1dfeadf84f9646cf068e2c7e140cc0d2b39656c433",
+   "images": {
+    "page": "bdd9ca568f8fe5e3d335b10b8400ba5f8113e780ee3b8ec0a7ef92f01d25baf7",
+    "crop": "5c3f9a629c30450f8f4a485fdd1b228758d3f24a99f53cfb85e21d5e11107c8e"
+   },
+   "markdown_matches_grid": true,
+   "numbers": {
+    "source": 32,
+    "delivered": 31,
+    "missing": 1,
+    "extra": 0
+   },
+   "near_page_bottom": false,
+   "near_page_top": false,
+   "markdown_same_as_82": false,
+   "status_82": "disputed"
+  },
+  {
+   "id": "P06-T00",
+   "paper": "6",
+   "ref": "#/tables/0",
+   "kind": "table",
+   "page": 7,
+   "bbox": {
+    "b": 517.8351745605469,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 114.48152160644531,
+    "r": 497.40924072265625,
+    "t": 635.1842956542969,
+    "unit": "pt"
+   },
+   "form": "markdown",
+   "grid_cells": 60,
+   "status": "unverified",
+   "status_reason": "",
+   "d3_p": 0.9209704432331111,
+   "markdown_sha256": "bdd5b5b68f2b853a3ca71e33ffebad797632d78015ae5079728a07dd6b8cae96",
+   "material_sha256": "aa22e7aaf96c93835a687e0b920e4b17e912e71126696ec2e96de1b517230f7e",
+   "images": {
+    "page": "500bd68bb47ee62c14dde96eed24cd0bbf694f778db70d63ae1261c9e01bf8f5",
+    "crop": "1ec984bb3ee13eccd347a500fd0de052c2d28c6f7b890234ac33062802263f62"
+   },
+   "markdown_matches_grid": true,
+   "numbers": {
+    "source": 45,
+    "delivered": 45,
+    "missing": 0,
+    "extra": 0
+   },
+   "near_page_bottom": false,
+   "near_page_top": false,
+   "markdown_same_as_82": false,
+   "status_82": "disputed"
+  },
+  {
+   "id": "P06-T01",
+   "paper": "6",
+   "ref": "#/tables/1",
+   "kind": "table",
+   "page": 7,
+   "bbox": {
+    "b": 262.47344970703125,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 319.93328857421875,
+    "r": 510.0147705078125,
+    "t": 328.8050537109375,
+    "unit": "pt"
+   },
+   "form": "markdown",
+   "grid_cells": 16,
+   "status": "unverified",
+   "status_reason": "",
+   "d3_p": 0.8116063596754542,
+   "markdown_sha256": "6704a40f817559215d6347713bf85ceef17f1ece749e737371a25cef1101fa2b",
+   "material_sha256": "628b92d2f46dcda48a5d9076f01bb7bac3d5d0fa4e430bc16cdd8a22273094b4",
+   "images": {
+    "page": "d42affa2e28e148e5f4cdf0ef8b0ac9ea8554112e5d0f7b4fdf2308363cf87f5",
+    "crop": "afc08c405114287dedce24e83d12be9d256c8d7b75191dd2246a6cac7542b440"
+   },
+   "markdown_matches_grid": false,
+   "numbers": {
+    "source": 6,
+    "delivered": 6,
+    "missing": 0,
+    "extra": 0
+   },
+   "near_page_bottom": false,
+   "near_page_top": false,
+   "markdown_same_as_82": false,
+   "status_82": "unverified"
+  },
+  {
+   "id": "P06-T02",
+   "paper": "6",
+   "ref": "#/tables/2",
+   "kind": "table",
+   "page": 8,
+   "bbox": {
+    "b": 584.2128143310547,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 131.71543884277344,
+    "r": 278.1458740234375,
+    "t": 679.6210250854492,
+    "unit": "pt"
+   },
+   "form": "markdown",
+   "grid_cells": 28,
+   "status": "unverified",
+   "status_reason": "",
+   "d3_p": 0.4014414164343076,
+   "markdown_sha256": "911f4f3f6aad36b510c65665d821ef75fc8a71e1da01fd1da0dc6e6947ea0fa3",
+   "material_sha256": "eba65fe3ed879d385aab1a5b90df315757064099d3197ce866bf4970703b4143",
+   "images": {
+    "page": "4b61fc8b9566c749dae1871a3a5901c86ae51bd7b6bb95277aa2252cde74c5d0",
+    "crop": "3baac46e2dc3bdd793caa0987036ea7c249470ac3cfbc83f174d0b647669f091"
+   },
+   "markdown_matches_grid": false,
+   "numbers": {
+    "source": 18,
+    "delivered": 18,
+    "missing": 0,
+    "extra": 0
+   },
+   "near_page_bottom": false,
+   "near_page_top": true,
+   "markdown_same_as_82": false,
+   "status_82": "disputed"
+  },
+  {
+   "id": "P06-T03",
+   "paper": "6",
+   "ref": "#/tables/3",
+   "kind": "table",
+   "page": 8,
+   "bbox": {
+    "b": 601.4402465820312,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 337.9598693847656,
+    "r": 478.81671142578125,
+    "t": 662.8540954589844,
+    "unit": "pt"
+   },
+   "form": "markdown",
+   "grid_cells": 20,
+   "status": "unverified",
+   "status_reason": "",
+   "d3_p": 0.9994785192582643,
+   "markdown_sha256": "05854bb172b69bb3eb32a480fc4b708170affa4e04923005fdabe104cc9efe0a",
+   "material_sha256": "fa02aeb9f5319658e01e9089a5c9d4243fadff168200737fc7de6cbaa087de9a",
+   "images": {
+    "page": "fc0113e989279592783e085da6ded7e56fd341d23b7a6f246d0048efff6e8be6",
+    "crop": "92f5d6fc3e356c0936b2b9740ae179324b2141d7a80bd8ddb190de2e491addd8"
+   },
+   "markdown_matches_grid": true,
+   "numbers": {
+    "source": 12,
+    "delivered": 12,
+    "missing": 0,
+    "extra": 0
+   },
+   "near_page_bottom": false,
+   "near_page_top": false,
+   "markdown_same_as_82": false,
+   "status_82": "unverified"
+  },
+  {
+   "id": "P06-T04",
+   "paper": "6",
+   "ref": "#/tables/4",
+   "kind": "document_index",
+   "page": 14,
+   "bbox": {
+    "b": 512.8778381347656,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 107.10244750976562,
+    "r": 504.3936767578125,
+    "t": 678.6090087890625,
+    "unit": "pt"
+   },
+   "form": "markdown",
+   "grid_cells": 26,
+   "status": "unverified",
+   "status_reason": "",
+   "d3_p": 0.5384783604957347,
+   "markdown_sha256": "86d01263ac47db5df63d949a8fe995516eeb7635fb2c95924dde23a1b47029dc",
+   "material_sha256": "b039dbb5889f6010062baf06276c7d0525447c4cd28842053ed858e2b691ddd6",
+   "images": {
+    "page": "52632c11b436e54936a62f928433508f86e5c8afb8b3b37076aaf166eb68636f",
+    "crop": "cb978c31e4c3265771cbd16bd0136ebedebdb9a965505981359e894ef519a61f"
+   },
+   "markdown_matches_grid": true,
+   "numbers": {
+    "source": 21,
+    "delivered": 21,
+    "missing": 0,
+    "extra": 0
+   },
+   "near_page_bottom": false,
+   "near_page_top": true,
+   "markdown_same_as_82": false,
+   "status_82": "unverified"
+  },
+  {
+   "id": "P06-T05",
+   "paper": "6",
+   "ref": "#/tables/5",
+   "kind": "table",
+   "page": 15,
+   "bbox": {
+    "b": 266.17449951171875,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 111.53639221191406,
+    "r": 500.7560729980469,
+    "t": 418.6333312988281,
+    "unit": "pt"
+   },
+   "form": "markdown",
+   "grid_cells": 28,
+   "status": "unverified",
+   "status_reason": "",
+   "d3_p": 0.5221580625027232,
+   "markdown_sha256": "0fe0ee35d1f2a80e43c9081b2a79c4be5a4bbafd326e48fec5cfb9c8acaacd9b",
+   "material_sha256": "4b285d99146096631a32e14349407a498db41f19f77e949a6ad37646a00de153",
+   "images": {
+    "page": "b85848e178b43f1bd95dde9fe08f1e77866a70b759132042a870043e4843e5c9",
+    "crop": "e3e0478251af21464aecd717107dbbb82b3156a24314dad45c8074778e233e4b"
+   },
+   "markdown_matches_grid": false,
+   "numbers": {
+    "source": 12,
+    "delivered": 12,
+    "missing": 0,
+    "extra": 0
+   },
+   "near_page_bottom": false,
+   "near_page_top": false,
+   "markdown_same_as_82": false,
+   "status_82": "disputed"
+  },
+  {
+   "id": "P06-T06",
+   "paper": "6",
+   "ref": "#/tables/6",
+   "kind": "table",
+   "page": 17,
+   "bbox": {
+    "b": 493.60516357421875,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 118.1736068725586,
+    "r": 494.9677734375,
+    "t": 655.4114685058594,
+    "unit": "pt"
+   },
+   "form": "markdown",
+   "grid_cells": 10,
+   "status": "unverified",
+   "status_reason": "",
+   "d3_p": 0.6138576149848207,
+   "markdown_sha256": "d21975016c9cde2af2ca57164db69c36eb2397f1929ec6151da94147b76b79e1",
+   "material_sha256": "cc2ace7a92007e67f6f27a13be7f460480c806014bfa6f3bf3fe721760389f0c",
+   "images": {
+    "page": "f5dc45bc1f5b2d6f7a79a27f9b262fe558f2a11a658e999dce86b48e74728ce2",
+    "crop": "1dd0baeb7c33c3298093ec85c9409b1bb722ab0e7bee916af750963411db5288"
+   },
+   "markdown_matches_grid": false,
+   "numbers": {
+    "source": 4,
+    "delivered": 4,
+    "missing": 0,
+    "extra": 0
+   },
+   "near_page_bottom": false,
+   "near_page_top": false,
+   "markdown_same_as_82": false,
+   "status_82": "unverified"
+  },
+  {
+   "id": "P06-T07",
+   "paper": "6",
+   "ref": "#/tables/7",
+   "kind": "table",
+   "page": 18,
+   "bbox": {
+    "b": 580.0061340332031,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 106.98066711425781,
+    "r": 504.1671142578125,
+    "t": 657.1723327636719,
+    "unit": "pt"
+   },
+   "form": "markdown",
+   "grid_cells": 30,
+   "status": "unverified",
+   "status_reason": "",
+   "d3_p": 0.8439198162300734,
+   "markdown_sha256": "02ae0bab546bf114c6fbdebb33ee88b55e75738239e1b86b97bd4c6d6c1f9626",
+   "material_sha256": "8e3c51d31e12f63d3cfc60a0593f7f8241b7cf9d71eb407e60c85c68fbad949b",
+   "images": {
+    "page": "ec502cea71374cc31f3fa7b2169eb8801f1df4902f86ff4a6d426bc03dbef07f",
+    "crop": "67a0a5f1554d61f8652dff2a9e6eadb9526214dce01ce59b47de1ea612868920"
+   },
+   "markdown_matches_grid": true,
+   "numbers": {
+    "source": 0,
+    "delivered": 0,
+    "missing": 0,
+    "extra": 0
+   },
+   "near_page_bottom": false,
+   "near_page_top": false,
+   "markdown_same_as_82": false,
+   "status_82": "disputed"
+  },
+  {
+   "id": "P06-T08",
+   "paper": "6",
+   "ref": "#/tables/8",
+   "kind": "table",
+   "page": 19,
+   "bbox": {
+    "b": 576.4844970703125,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 132.9098663330078,
+    "r": 479.71624755859375,
+    "t": 679.3560409545898,
+    "unit": "pt"
+   },
+   "form": "markdown",
+   "grid_cells": 6,
+   "status": "disputed",
+   "status_reason": "TABLE_D3_UNFAITHFUL",
+   "d3_p": 0.004487470172631393,
+   "markdown_sha256": "3922045e9971c6b2093c8e210a4b6c5b162d23539770fdfa7b6757cdd65105ae",
+   "material_sha256": "04268e4c75a3ad64a67d72a48bad59600f8446396b3d1c1b255624f3931be9f9",
+   "images": {
+    "page": "303d2e444bba0c8886e0931c267f89aed6b5bc8c904123e333ec08d0f9c91948",
+    "crop": "0d88f1c3e4320f1ae3b30fe122727b88de578c892ee0797880a7b31c3f0ee303"
+   },
+   "markdown_matches_grid": false,
+   "numbers": {
+    "source": 0,
+    "delivered": 0,
+    "missing": 0,
+    "extra": 0
+   },
+   "near_page_bottom": false,
+   "near_page_top": true,
+   "markdown_same_as_82": false,
+   "status_82": "disputed"
+  },
+  {
+   "id": "P06-T09",
+   "paper": "6",
+   "ref": "#/tables/9",
+   "kind": "table",
+   "page": 19,
+   "bbox": {
+    "b": 101.98822021484375,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 107.1663589477539,
+    "r": 504.98785400390625,
+    "t": 238.71307373046875,
+    "unit": "pt"
+   },
+   "form": "markdown",
+   "grid_cells": 15,
+   "status": "disputed",
+   "status_reason": "TABLE_D3_UNFAITHFUL",
+   "d3_p": 0.17127564398640677,
+   "markdown_sha256": "85faec7532a239a24d1acafe6ae1e186faefabd3cce426bd465593e606ee6774",
+   "material_sha256": "8d31c22d190a368e8bac974cd54c49f0903d452c8e95e408d99f1bcb75b5fb14",
+   "images": {
+    "page": "e331b1a5f534ac847e9ebb83d549902b27cc3bff8063fae40ad2c73d3de4050e",
+    "crop": "2a55f46734ad85e57ec4d8caa18a5086b684d540e727f46e4072a715c86ef074"
+   },
+   "markdown_matches_grid": false,
+   "numbers": {
+    "source": 0,
+    "delivered": 0,
+    "missing": 0,
+    "extra": 0
+   },
+   "near_page_bottom": true,
+   "near_page_top": false,
+   "markdown_same_as_82": false,
+   "status_82": "disputed"
+  },
+  {
+   "id": "P06-T10",
+   "paper": "6",
+   "ref": "#/tables/10",
+   "kind": "table",
+   "page": 20,
+   "bbox": {
+    "b": 331.8054504394531,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 108.21221923828125,
+    "r": 506.0284729003906,
+    "t": 668.387809753418,
+    "unit": "pt"
+   },
+   "form": "markdown",
+   "grid_cells": 15,
+   "status": "disputed",
+   "status_reason": "TABLE_D3_UNFAITHFUL",
+   "d3_p": 0.2887968528853411,
+   "markdown_sha256": "391c87775d8dbd9e6810f6525f021cb89188d59721065acbf5ae8b3689477c15",
+   "material_sha256": "0ae84069eae88cb428c11f2ce6cab75c63d7e2117f236511eddfccfa50273bad",
+   "images": {
+    "page": "e64b897e2f6876462b91d58f81a85cdd411aba23cfab3f25aa777553b4d63780",
+    "crop": "6d1220af4c44918922c965d2d95a9622822c20de4608dea26c4271c6b6a92708"
+   },
+   "markdown_matches_grid": false,
+   "numbers": {
+    "source": 0,
+    "delivered": 0,
+    "missing": 0,
+    "extra": 0
+   },
+   "near_page_bottom": false,
+   "near_page_top": false,
+   "markdown_same_as_82": false,
+   "status_82": "disputed"
+  },
+  {
+   "id": "P06-T11",
+   "paper": "6",
+   "ref": "#/tables/11",
+   "kind": "table",
+   "page": 23,
+   "bbox": {
+    "b": 535.3526611328125,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 106.91535186767578,
+    "r": 504.6293029785156,
+    "t": 657.0540924072266,
+    "unit": "pt"
+   },
+   "form": "markdown",
+   "grid_cells": 30,
+   "status": "unverified",
+   "status_reason": "",
+   "d3_p": 0.5112148328502982,
+   "markdown_sha256": "f05944ad06327cf2ac967dae4d967ec86e489af3d6bbc1216dbfaa9c084052a2",
+   "material_sha256": "2e6c509088a71b93a479016b0fa4cdd04350f6030774872be4235bddb1ec5a3d",
+   "images": {
+    "page": "0b764c459f96ecd42dae7ca14ec8a4935debf38ecedd6d6171945f6e5ef8b62a",
+    "crop": "e9a1467ba908ff2f694430ecdb2d2292f961c2c19790b317d1100bc82d68ef83"
+   },
+   "markdown_matches_grid": false,
+   "numbers": {
+    "source": 27,
+    "delivered": 27,
+    "missing": 0,
+    "extra": 0
+   },
+   "near_page_bottom": false,
+   "near_page_top": false,
+   "markdown_same_as_82": false,
+   "status_82": "disputed"
+  },
+  {
+   "id": "P06-T12",
+   "paper": "6",
+   "ref": "#/tables/12",
+   "kind": "table",
+   "page": 23,
+   "bbox": {
+    "b": 484.0972900390625,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 133.99278259277344,
+    "r": 477.6094055175781,
+    "t": 524.8491516113281,
+    "unit": "pt"
+   },
+   "form": "markdown",
+   "grid_cells": 15,
+   "status": "unverified",
+   "status_reason": "",
+   "d3_p": 0.9798473578318205,
+   "markdown_sha256": "fa66ef9cf62458161f8202b7e8dd85cdc7d53d2e0c7cfa4a6df97e8ea4db2589",
+   "material_sha256": "364372672399441f4077c5c47d1521c6fdbc1ba559aaaf9ab0c22b1484235124",
+   "images": {
+    "page": "634add40f99a44e8bb2b07362c87d82fbe69f2d44a87f66fc437c1d25f73a973",
+    "crop": "46c3a481fb1216bac661e7d6cc953337d3bcc506ea6ffa04a3d45941cfa0a299"
+   },
+   "markdown_matches_grid": true,
+   "numbers": {
+    "source": 5,
+    "delivered": 5,
+    "missing": 0,
+    "extra": 0
+   },
+   "near_page_bottom": false,
+   "near_page_top": false,
+   "markdown_same_as_82": false,
+   "status_82": "disputed"
+  },
+  {
+   "id": "P06-T13",
+   "paper": "6",
+   "ref": "#/tables/13",
+   "kind": "table",
+   "page": 23,
+   "bbox": {
+    "b": 167.8433837890625,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 147.85414123535156,
+    "r": 463.740478515625,
+    "t": 239.95098876953125,
+    "unit": "pt"
+   },
+   "form": "markdown",
+   "grid_cells": 30,
+   "status": "unverified",
+   "status_reason": "",
+   "d3_p": 0.9397514918051456,
+   "markdown_sha256": "dbd660ac815ca16da08e9e7df5d5c9e6aa1ec84833d6140aa0719f2dc5ca09fd",
+   "material_sha256": "359acc232b09f24912e5dee4e930fa9d36a532dcf5595d2eb3466e12c443d273",
+   "images": {
+    "page": "34b1c1f5c610090867a9aade34aee0a4e244a8b3e4eab042ce5b67fede961f0f",
+    "crop": "c67104f9ebee27010dd241444d2d3914d949bcae696bb659cf4adb91ccaae2bc"
+   },
+   "markdown_matches_grid": true,
+   "numbers": {
+    "source": 22,
+    "delivered": 22,
+    "missing": 0,
+    "extra": 0
+   },
+   "near_page_bottom": false,
+   "near_page_top": false,
+   "markdown_same_as_82": false,
+   "status_82": "disputed"
+  },
+  {
+   "id": "P06-T14",
+   "paper": "6",
+   "ref": "#/tables/14",
+   "kind": "table",
+   "page": 24,
+   "bbox": {
+    "b": 612.0073547363281,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 149.8810577392578,
+    "r": 461.6433410644531,
+    "t": 654.5023498535156,
+    "unit": "pt"
+   },
+   "form": "markdown",
+   "grid_cells": 15,
+   "status": "unverified",
+   "status_reason": "",
+   "d3_p": 0.9735084081602619,
+   "markdown_sha256": "8eb9b2eb476589aee384e471644c8845eef1222c0cb9e3ff236d62d191627e81",
+   "material_sha256": "b38c058c0034d78fbb9438d3688ba0e9034f67535c2e084cd80e99de91436e91",
+   "images": {
+    "page": "d141b06723aa0c42878c883d41fcf3cb615b81d788b458c5e5e4990abba5d105",
+    "crop": "ddb517a4d8b90251e7007c32d0a5e4864ba3ab55df54165ca3af4d90fe4940f7"
+   },
+   "markdown_matches_grid": true,
+   "numbers": {
+    "source": 12,
+    "delivered": 12,
+    "missing": 0,
+    "extra": 0
+   },
+   "near_page_bottom": false,
+   "near_page_top": false,
+   "markdown_same_as_82": false,
+   "status_82": "disputed"
+  },
+  {
+   "id": "P06-T15",
+   "paper": "6",
+   "ref": "#/tables/15",
+   "kind": "table",
+   "page": 24,
+   "bbox": {
+    "b": 392.0641784667969,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 171.11419677734375,
+    "r": 440.3630065917969,
+    "t": 454.0821533203125,
+    "unit": "pt"
+   },
+   "form": "markdown",
+   "grid_cells": 25,
+   "status": "unverified",
+   "status_reason": "",
+   "d3_p": 0.9840977408224721,
+   "markdown_sha256": "bc3ab030e52bc1895e54c393f2072cd15d901cebfc304fb2776d65000b3c9125",
+   "material_sha256": "3b7b15c7ef3598ef1fac0ccf923d9ee8d98181e9a40f46317d0c1fdda3c59307",
+   "images": {
+    "page": "40871acf0dc7e1c5701f58022763b8533dfbf83d339f6f9be10d6c0c8e751077",
+    "crop": "73a56feca972e356d58adddcefea064d8a6c9ab3581af272f7ec2e63c07e2698"
+   },
+   "markdown_matches_grid": true,
+   "numbers": {
+    "source": 24,
+    "delivered": 24,
+    "missing": 0,
+    "extra": 0
+   },
+   "near_page_bottom": false,
+   "near_page_top": false,
+   "markdown_same_as_82": false,
+   "status_82": "disputed"
+  },
+  {
+   "id": "P06-T16",
+   "paper": "6",
+   "ref": "#/tables/16",
+   "kind": "table",
+   "page": 26,
+   "bbox": {
+    "b": 594.3144989013672,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 165.2508087158203,
+    "r": 446.0520324707031,
+    "t": 634.7211303710938,
+    "unit": "pt"
+   },
+   "form": "markdown",
+   "grid_cells": 18,
+   "status": "unverified",
+   "status_reason": "",
+   "d3_p": 0.8091433519438925,
+   "markdown_sha256": "3b9bdf9a86038746130d8d5231e5ab134a3baaf8c40577573f2f6a8df5d1f760",
+   "material_sha256": "cebf00c15f9f5ec816f23af9f1855aee87240efd8d69791a481fe6c7b4bf2d30",
+   "images": {
+    "page": "4e83c64146ef303c7d5a04c2b5179d6e4e33c57e72c361555c9928ccc2c8ef2a",
+    "crop": "e1f203cb647a84cb4275e6a424eb63122198258ee5e3373c873fe10d31f7333b"
+   },
+   "markdown_matches_grid": true,
+   "numbers": {
+    "source": 12,
+    "delivered": 12,
+    "missing": 0,
+    "extra": 0
+   },
+   "near_page_bottom": false,
+   "near_page_top": false,
+   "markdown_same_as_82": false,
+   "status_82": "disputed"
+  },
+  {
+   "id": "P06-T17",
+   "paper": "6",
+   "ref": "#/tables/17",
+   "kind": "table",
+   "page": 27,
+   "bbox": {
+    "b": 532.3668823242188,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 124.88955688476562,
+    "r": 264.7148132324219,
+    "t": 634.8080291748047,
+    "unit": "pt"
+   },
+   "form": "markdown",
+   "grid_cells": 27,
+   "status": "unverified",
+   "status_reason": "",
+   "d3_p": 0.9989989401354226,
+   "markdown_sha256": "db7643165f2e55affe9624eeef512de97bcf7e198eb16d61e189c2fcc6328b31",
+   "material_sha256": "c029ae894756823eb4e1a742448b1674224ca698044c9a04bdf4a5bb95a30d8a",
+   "images": {
+    "page": "d66eab9c455a762af296b52e2dc285803c80a70fdd114ae3fb9936fb77333035",
+    "crop": "3de5ecac4860c1dff715c68ae5580dc9926daea19c18fe7a869a0347d5add62e"
+   },
+   "markdown_matches_grid": true,
+   "numbers": {
+    "source": 16,
+    "delivered": 16,
+    "missing": 0,
+    "extra": 0
+   },
+   "near_page_bottom": false,
+   "near_page_top": false,
+   "markdown_same_as_82": false,
+   "status_82": "disputed"
+  },
+  {
+   "id": "P06-T18",
+   "paper": "6",
+   "ref": "#/tables/18",
+   "kind": "table",
+   "page": 27,
+   "bbox": {
+    "b": 487.1575622558594,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 344.9318542480469,
+    "r": 456.481201171875,
+    "t": 679.5198364257812,
+    "unit": "pt"
+   },
+   "form": "markdown",
+   "grid_cells": 54,
+   "status": "unverified",
+   "status_reason": "",
+   "d3_p": 0.9628565743370955,
+   "markdown_sha256": "cd5de2152e1310da0265409d72cfd336b2e95d73e494358da7cbb6b9ccb003c9",
+   "material_sha256": "a4c84fb7e3efe540b1f31dfe9e73a3e66dd60b6474767be3b0ec084737d23651",
+   "images": {
+    "page": "498d8285f576708a29577fb3cceb0af30cb8077eaaf9bb10c60242d7f494f66f",
+    "crop": "072c3c23fa503c5073c408462be6c622405506728b2fa7296e4b15f5036afbcc"
+   },
+   "markdown_matches_grid": true,
+   "numbers": {
+    "source": 34,
+    "delivered": 34,
+    "missing": 0,
+    "extra": 0
+   },
+   "near_page_bottom": false,
+   "near_page_top": true,
+   "markdown_same_as_82": false,
+   "status_82": "unverified"
+  },
+  {
+   "id": "P06-T19",
+   "paper": "6",
+   "ref": "#/tables/19",
+   "kind": "table",
+   "page": 27,
+   "bbox": {
+    "b": 66.52545166015625,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 111.16608428955078,
+    "r": 500.9005126953125,
+    "t": 350.1038818359375,
+    "unit": "pt"
+   },
+   "form": "markdown",
+   "grid_cells": 156,
+   "status": "unverified",
+   "status_reason": "",
+   "d3_p": 0.6674665221934164,
+   "markdown_sha256": "98cf7dab9f48d4143852b0ba6dc35db3c830f2ff26471f49cfc9b2bcff6fd722",
+   "material_sha256": "be041e54e23e4760247ed7a700f5c77efbf1a7c8ea1f9654e21b92051e7425ed",
+   "images": {
+    "page": "1b047b9e0a1152b45eff4a25add7f63079efa1c08405d8c03a7ec19fabfa35d9",
+    "crop": "ce05954c4c6a51915b581b732047c47ad76a371732673671af77c002303b17e8"
+   },
+   "markdown_matches_grid": false,
+   "numbers": {
+    "source": 75,
+    "delivered": 75,
+    "missing": 0,
+    "extra": 0
+   },
+   "near_page_bottom": true,
+   "near_page_top": false,
+   "continuation_candidate": true,
+   "markdown_same_as_82": false,
+   "status_82": "unverified"
+  },
+  {
+   "id": "P06-T20",
+   "paper": "6",
+   "ref": "#/tables/20",
+   "kind": "table",
+   "page": 28,
+   "bbox": {
+    "b": 72.18310546875,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 111.19501495361328,
+    "r": 500.2408447265625,
+    "t": 700.5969314575195,
+    "unit": "pt"
+   },
+   "form": "markdown",
+   "grid_cells": 366,
+   "status": "disputed",
+   "status_reason": "TABLE_D3_UNFAITHFUL",
+   "d3_p": 0.0016586281449902426,
+   "markdown_sha256": "08de5a199255e5cff08ceadf3750e58166bbcb4a6f30f52fcb380bcd5e2c5753",
+   "material_sha256": "2e8dcec669eda0d114dbd1be9aa99a4ad0f85502507af8ab657faf80ba863e53",
+   "images": {
+    "page": "7aa771f46c5a3a4f74a3cfc6e26ce7ecc1800f3e80b76ffba84d15027441c104",
+    "crop": "d8cb607686369c51d2afe7614ed9ba028ab954dbcad75ec7d938cfbb4ceb0f63"
+   },
+   "markdown_matches_grid": false,
+   "numbers": {
+    "source": 182,
+    "delivered": 230,
+    "missing": 0,
+    "extra": 48
+   },
+   "near_page_bottom": true,
+   "near_page_top": true,
+   "continuation_candidate": true,
+   "markdown_same_as_82": false,
+   "status_82": "disputed"
+  },
+  {
+   "id": "P06-T21",
+   "paper": "6",
+   "ref": "#/tables/21",
+   "kind": "table",
+   "page": 29,
+   "bbox": {
+    "b": 630.8172607421875,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 111.46832275390625,
+    "r": 500.23583984375,
+    "t": 701.2917251586914,
+    "unit": "pt"
+   },
+   "form": "markdown",
+   "grid_cells": 30,
+   "status": "unverified",
+   "status_reason": "",
+   "d3_p": 0.6857924980727366,
+   "markdown_sha256": "a71bc9f0565dd41fd9758ca49cccd1a4994678c97573dfa5e9ee142e3bde42a5",
+   "material_sha256": "168b6c3b53d6634bda407ed1ece08f9159105428060d12b5b9d688e712b6dd81",
+   "images": {
+    "page": "c54836d4124e7741da41fb42e2d6c0433d843b1cf2d5a2302d340f82ba460b82",
+    "crop": "5443cbed62beb675513a879b3d265b579ae1b27df14e2e974122d8d51e1321cf"
+   },
+   "markdown_matches_grid": false,
+   "numbers": {
+    "source": 12,
+    "delivered": 12,
+    "missing": 0,
+    "extra": 0
+   },
+   "near_page_bottom": false,
+   "near_page_top": true,
+   "continuation_candidate": true,
+   "markdown_same_as_82": false,
+   "status_82": "disputed"
+  },
+  {
+   "id": "P07-T00",
+   "paper": "7",
+   "ref": "#/tables/0",
+   "kind": "table",
+   "page": 6,
+   "bbox": {
+    "b": 452.28131103515625,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 115.30707550048828,
+    "r": 496.2677917480469,
+    "t": 666.3345794677734,
+    "unit": "pt"
+   },
+   "form": "html",
+   "grid_cells": 156,
+   "status": "unverified",
+   "status_reason": "",
+   "d3_p": 0.8720413754471532,
+   "markdown_sha256": "04c453fa421ad44350b99e13cd1dbde661a24748b053768752107899570551c1",
+   "material_sha256": "fd58f1e6d2d3b46627effdb6b63051167962a40decc5138ed9da0206eac1cf6a",
+   "images": {
+    "page": "b5014acaea3ace744d3eae8a29c1c07cfd68e6ad5938f235397eb2b08c5f0138",
+    "crop": "2e85066df76a06ba138f41239cbe6aa64726edb97d10a9f440c144cb53905d95"
+   },
+   "markdown_matches_grid": true,
+   "numbers": {
+    "source": 144,
+    "delivered": 144,
+    "missing": 0,
+    "extra": 0
+   },
+   "near_page_bottom": false,
+   "near_page_top": false,
+   "markdown_same_as_82": false,
+   "status_82": "disputed"
+  },
+  {
+   "id": "P08-T00",
+   "paper": "8",
+   "ref": "#/tables/0",
+   "kind": "table",
+   "page": 7,
+   "bbox": {
+    "b": 335.652099609375,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 129.20005798339844,
+    "r": 479.2875671386719,
+    "t": 571.8462829589844,
+    "unit": "pt"
+   },
+   "form": "html",
+   "grid_cells": 88,
+   "status": "disputed",
+   "status_reason": "TABLE_D3_UNFAITHFUL",
+   "d3_p": 0.0018099594772716264,
+   "markdown_sha256": "059ca516ec5718e4a1b05c9fd955d3cde9ce77ea3caf26b94b6ad4a34acac6ca",
+   "material_sha256": "ef00684ecfef171377d9633cd53ed055139bb0a7a85202ebb35b0ae2147136aa",
+   "images": {
+    "page": "d3791575e688f2824065696a5367e07b08f6a8c385766879f7fbb5916b96163c",
+    "crop": "95a971503ded5cfc8b197d53714a9ff34f33cc67bf04d9142394b4ee68062101"
+   },
+   "markdown_matches_grid": true,
+   "numbers": {
+    "source": 59,
+    "delivered": 62,
+    "missing": 0,
+    "extra": 3
+   },
+   "near_page_bottom": false,
+   "near_page_top": false,
+   "markdown_same_as_82": false,
+   "status_82": "disputed"
+  },
+  {
+   "id": "P08-T01",
+   "paper": "8",
+   "ref": "#/tables/1",
+   "kind": "table",
+   "page": 8,
+   "bbox": {
+    "b": 574.9315795898438,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 128.14974975585938,
+    "r": 480.959716796875,
+    "t": 622.9388122558594,
+    "unit": "pt"
+   },
+   "form": "markdown",
+   "grid_cells": 15,
+   "status": "unverified",
+   "status_reason": "",
+   "d3_p": 0.9308899778990347,
+   "markdown_sha256": "bb8f46f846d55bde5c69fe94893bc841419ca2975c15572362e41328f5a546fd",
+   "material_sha256": "4a0e7d7ced2e7f0279329a5c0e98eec08a6df1748f89811fbff8cf72c31fb495",
+   "images": {
+    "page": "84f2939512023ccc413e6bbdc42c53101c019b3365f6ffeb398fccacc95d931e",
+    "crop": "75e0e1f1dca60876a588e47c716acd075e241a9476b213fd244bdd0d201da379"
+   },
+   "markdown_matches_grid": true,
+   "numbers": {
+    "source": 13,
+    "delivered": 13,
+    "missing": 0,
+    "extra": 0
+   },
+   "near_page_bottom": false,
+   "near_page_top": false,
+   "markdown_same_as_82": false,
+   "status_82": "unverified"
+  },
+  {
+   "id": "P08-T02",
+   "paper": "8",
+   "ref": "#/tables/2",
+   "kind": "table",
+   "page": 8,
+   "bbox": {
+    "b": 393.906982421875,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 116.514404296875,
+    "r": 493.22967529296875,
+    "t": 442.8291320800781,
+    "unit": "pt"
+   },
+   "form": "markdown",
+   "grid_cells": 15,
+   "status": "unverified",
+   "status_reason": "",
+   "d3_p": 0.9638659462213628,
+   "markdown_sha256": "03d1f65b087a52815e1fac6ab9bc40eeff1c1d320531f1c831c936025efdf837",
+   "material_sha256": "1c83e471e7adf6e15e49422410eb694a571aa899175be60a63613b5f12ab0e54",
+   "images": {
+    "page": "4f8a08c203844dffe5fb622f39fa00e2bcaae01f3b446bc0e5cf35f281211de9",
+    "crop": "edcbf9200958b37e3184c73fbe3e9e806208377daa0ece06a9506a8dcc8c9182"
+   },
+   "markdown_matches_grid": true,
+   "numbers": {
+    "source": 13,
+    "delivered": 13,
+    "missing": 0,
+    "extra": 0
+   },
+   "near_page_bottom": false,
+   "near_page_top": false,
+   "markdown_same_as_82": false,
+   "status_82": "disputed"
+  },
+  {
+   "id": "P08-T03",
+   "paper": "8",
+   "ref": "#/tables/3",
+   "kind": "table",
+   "page": 9,
+   "bbox": {
+    "b": 663.5945587158203,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 116.62739562988281,
+    "r": 492.9056091308594,
+    "t": 720.764892578125,
+    "unit": "pt"
+   },
+   "form": "markdown",
+   "grid_cells": 15,
+   "status": "disputed",
+   "status_reason": "TABLE_D3_UNFAITHFUL",
+   "d3_p": 0.05432855308291475,
+   "markdown_sha256": "5fb8d9f002df007852178f73af71b7c0d965a1da03b7ef14e06f95c3fb430305",
+   "material_sha256": "44dc5723002d392a0553c18c0189383d025426643b1ce17a0107c9aa193258c9",
+   "images": {
+    "page": "22986e33b08c6008029055918a6f79daee289034e69600b5b5bff9b8c05d74e6",
+    "crop": "3fcfe599781985e6d08d7dfd4ebf4d45c534898668d1b14738ef78b02b156990"
+   },
+   "markdown_matches_grid": true,
+   "numbers": {
+    "source": 14,
+    "delivered": 14,
+    "missing": 0,
+    "extra": 0
+   },
+   "near_page_bottom": false,
+   "near_page_top": true,
+   "markdown_same_as_82": false,
+   "status_82": "disputed"
+  },
+  {
+   "id": "P09-T00",
+   "paper": "9",
+   "ref": "#/tables/0",
+   "kind": "table",
+   "page": 6,
+   "bbox": {
+    "b": 436.33319091796875,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 107.4636001586914,
+    "r": 504.7399597167969,
+    "t": 678.8298721313477,
+    "unit": "pt"
+   },
+   "form": "html",
+   "grid_cells": 451,
+   "status": "disputed",
+   "status_reason": "TABLE_D3_UNFAITHFUL",
+   "d3_p": 0.0056794763792711415,
+   "markdown_sha256": "16be66a58929b08df228ca6ede76c2d2f7fcb9e14ce4a9602461b544b6730cb4",
+   "material_sha256": "5dfba821f7f9f138a5cfac5c4c7be6a098b588233e4896e0efe129f8db0c401a",
+   "images": {
+    "page": "ce6e3b5b76e5a972245d60b7da0ece63ea968595a758ee5b750d337f5bf77fb2",
+    "crop": "88bc3354e162abd04e1f959acc3690d942e727fbec6107bbdf0fffca8686b7da"
+   },
+   "markdown_matches_grid": true,
+   "numbers": {
+    "source": 407,
+    "delivered": 407,
+    "missing": 6,
+    "extra": 6
+   },
+   "near_page_bottom": false,
+   "near_page_top": true,
+   "markdown_same_as_82": false,
+   "status_82": "unverified"
+  },
+  {
+   "id": "P09-T01",
+   "paper": "9",
+   "ref": "#/tables/1",
+   "kind": "table",
+   "page": 7,
+   "bbox": {
+    "b": 660.5113830566406,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 155.08616638183594,
+    "r": 453.6443786621094,
+    "t": 697.5926971435547,
+    "unit": "pt"
+   },
+   "form": "markdown",
+   "grid_cells": 28,
+   "status": "unverified",
+   "status_reason": "",
+   "d3_p": 0.836932150351913,
+   "markdown_sha256": "fcb9760a718e96d7d25c781ae7bc81192a7ed43dd76502e7544236110f4d28e6",
+   "material_sha256": "c1a199469c1b574753b4a552f63d7d4def1bc38975e13da6e8874cc1a5eb4a34",
+   "images": {
+    "page": "4bb1624c7f0370c0f17fe44480f0148d4c40b8a6b4af5bb7dec3411907234fc5",
+    "crop": "b7606f93f62d170ef5764677b1cdbb708015029c2d08a951f81b8c6dd959846c"
+   },
+   "markdown_matches_grid": true,
+   "numbers": {
+    "source": 21,
+    "delivered": 21,
+    "missing": 0,
+    "extra": 0
+   },
+   "near_page_bottom": false,
+   "near_page_top": true,
+   "markdown_same_as_82": false,
+   "status_82": "disputed"
+  },
+  {
+   "id": "P09-T02",
+   "paper": "9",
+   "ref": "#/tables/2",
+   "kind": "table",
+   "page": 7,
+   "bbox": {
+    "b": 567.3269500732422,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 125.32950592041016,
+    "r": 483.6610412597656,
+    "t": 619.7958984375,
+    "unit": "pt"
+   },
+   "form": "html",
+   "grid_cells": 52,
+   "status": "unverified",
+   "status_reason": "",
+   "d3_p": 0.7177967968491248,
+   "markdown_sha256": "a2cbb0dacd7be0220b5a36e0a97faf676fcc54d72571f2db41b524e1beb51057",
+   "material_sha256": "afb9fc8e71f00b16df804df1c3cc72484248bf87efd2bac75a26dff522613cb1",
+   "images": {
+    "page": "c2786f279590925c9595996084346feb347a61b09cfb8884a91985d4157cd766",
+    "crop": "7827f2782ba67a64f2b977027933fb59e11310d3f4b164543ef2e3e2c7bc6db6"
+   },
+   "markdown_matches_grid": true,
+   "numbers": {
+    "source": 40,
+    "delivered": 48,
+    "missing": 0,
+    "extra": 8
+   },
+   "near_page_bottom": false,
+   "near_page_top": false,
+   "markdown_same_as_82": false,
+   "status_82": "disputed"
+  },
+  {
+   "id": "P09-T03",
+   "paper": "9",
+   "ref": "#/tables/3",
+   "kind": "table",
+   "page": 8,
+   "bbox": {
+    "b": 362.2940979003906,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 165.13735961914062,
+    "r": 443.8602294921875,
+    "t": 492.7042236328125,
+    "unit": "pt"
+   },
+   "form": "markdown",
+   "grid_cells": 20,
+   "status": "unverified",
+   "status_reason": "",
+   "d3_p": 0.9705442831429749,
+   "markdown_sha256": "0fb9ba663e1c14b0f358c1db8a2a20000719277a56149a75660c1914d189b847",
+   "material_sha256": "2a29a1762ebecedf6521ad61291d1d9fb6810cc35b8d751121db7d4c5db5c9f3",
+   "images": {
+    "page": "71afc4fe4b1387816d2d98f36a6325a045b50e066687f0ce8f1b95ab8dacf412",
+    "crop": "ee021b14b5319379782107feff430859931117f9fa260c4749714b98bcf2d23e"
+   },
+   "markdown_matches_grid": false,
+   "numbers": {
+    "source": 48,
+    "delivered": 48,
+    "missing": 0,
+    "extra": 0
+   },
+   "near_page_bottom": false,
+   "near_page_top": false,
+   "markdown_same_as_82": false,
+   "status_82": "unverified"
+  },
+  {
+   "id": "P09-T04",
+   "paper": "9",
+   "ref": "#/tables/4",
+   "kind": "document_index",
+   "page": 13,
+   "bbox": {
+    "b": 136.62982177734375,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 106.64873504638672,
+    "r": 504.5362548828125,
+    "t": 691.4785690307617,
+    "unit": "pt"
+   },
+   "form": "html",
+   "grid_cells": 119,
+   "status": "disputed",
+   "status_reason": "TABLE_D3_UNFAITHFUL",
+   "d3_p": 0.00044588365449899027,
+   "markdown_sha256": "2eb5eb6959d2097627ad84ec219e919bd4685c89154790c8f7c6cf21aafe1491",
+   "material_sha256": "004d0d3294ada47f7d72eac84081cceffff4d65bd0aee6840d62ece0d0513ff0",
+   "images": {
+    "page": "fce7772768b6e7c5415431b0b7969141c80db6d4825b049d603cf83b828ee587",
+    "crop": "c02ce89b685a870445c8e9e338369d21ad9ca5e581144860b3cb40afbc665a1b"
+   },
+   "markdown_matches_grid": true,
+   "numbers": {
+    "source": 58,
+    "delivered": 59,
+    "missing": 6,
+    "extra": 7
+   },
+   "near_page_bottom": false,
+   "near_page_top": true,
+   "markdown_same_as_82": false,
+   "status_82": "disputed"
+  },
+  {
+   "id": "P09-T05",
+   "paper": "9",
+   "ref": "#/tables/5",
+   "kind": "table",
+   "page": 16,
+   "bbox": {
+    "b": 400.5119934082031,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 106.76776885986328,
+    "r": 505.002197265625,
+    "t": 664.4736709594727,
+    "unit": "pt"
+   },
+   "form": "html",
+   "grid_cells": 358,
+   "status": "disputed",
+   "status_reason": "TABLE_D3_UNFAITHFUL",
+   "d3_p": 0.010497428636263469,
+   "markdown_sha256": "c091ac88b602979a28c0ae97a15682236f5cc1720adb74f6a47b7f51a5dd6596",
+   "material_sha256": "7edcfc226dd471443048bca9e38e9be1056c90b41159c7e10f8923f93525e5bd",
+   "images": {
+    "page": "f1d6dee7a6ce3194396451bba4d3fed6eaac6b961fa8e86782a417837beb9c70",
+    "crop": "fefca8e8beccd0189e58f7e466b4a7557c2b5c15e66333e46844261b7e960be5"
+   },
+   "markdown_matches_grid": true,
+   "numbers": {
+    "source": 316,
+    "delivered": 316,
+    "missing": 4,
+    "extra": 4
+   },
+   "near_page_bottom": false,
+   "near_page_top": false,
+   "markdown_same_as_82": false,
+   "status_82": "unverified"
+  },
+  {
+   "id": "P09-T06",
+   "paper": "9",
+   "ref": "#/tables/6",
+   "kind": "table",
+   "page": 17,
+   "bbox": {
+    "b": 383.3733825683594,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 107.01483154296875,
+    "r": 504.6669616699219,
+    "t": 664.4738006591797,
+    "unit": "pt"
+   },
+   "form": "html",
+   "grid_cells": 368,
+   "status": "disputed",
+   "status_reason": "TABLE_D3_UNFAITHFUL",
+   "d3_p": 0.015321376265439168,
+   "markdown_sha256": "790c2a9fcdad6c93cdd436e8be31372797f6788fb875537d1fb4a6f57038013e",
+   "material_sha256": "6a67ed463543c2005e73fd48b3be9cfcf6f5b89cb6bb80fae3ed95bec65bbdd2",
+   "images": {
+    "page": "11262424e9936bd67aa275fc402fd41c3bcf590d2770be8386c5644215df9c00",
+    "crop": "abcb86bb741085987a6a46a74289b682f627d2d53f980e1c9a458a6bead5b690"
+   },
+   "markdown_matches_grid": true,
+   "numbers": {
+    "source": 311,
+    "delivered": 320,
+    "missing": 7,
+    "extra": 16
+   },
+   "near_page_bottom": false,
+   "near_page_top": false,
+   "markdown_same_as_82": false,
+   "status_82": "disputed"
+  },
+  {
+   "id": "P09-T07",
+   "paper": "9",
+   "ref": "#/tables/7",
+   "kind": "table",
+   "page": 17,
+   "bbox": {
+    "b": 192.79608154296875,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 106.91822052001953,
+    "r": 504.7044982910156,
+    "t": 336.4932861328125,
+    "unit": "pt"
+   },
+   "form": "html",
+   "grid_cells": 121,
+   "status": "disputed",
+   "status_reason": "TABLE_D3_UNFAITHFUL",
+   "d3_p": 0.01931276998673936,
+   "markdown_sha256": "4715f37999f020ec5ad5dad3dfe911475ac391f47d4290d2e7ce5f2473505e96",
+   "material_sha256": "232819d547e4aa02ee0e62ac38cdfd109d2601b0f2e87f92588f221361c20828",
+   "images": {
+    "page": "f47145a2b0bd9f04d9033262a87a86783cda25cb707867ae4f7da94ab10c1414",
+    "crop": "5efd36614ba2dfd24faad53dbfc035b0c8c05ac99e5fce768657887213552af9"
+   },
+   "markdown_matches_grid": true,
+   "numbers": {
+    "source": 104,
+    "delivered": 112,
+    "missing": 0,
+    "extra": 8
+   },
+   "near_page_bottom": false,
+   "near_page_top": false,
+   "markdown_same_as_82": false,
+   "status_82": "disputed"
+  },
+  {
+   "id": "P09-T08",
+   "paper": "9",
+   "ref": "#/tables/8",
+   "kind": "table",
+   "page": 18,
+   "bbox": {
+    "b": 106.27899169921875,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 155.67489624023438,
+    "r": 455.1318359375,
+    "t": 178.91796875,
+    "unit": "pt"
+   },
+   "form": "markdown",
+   "grid_cells": 42,
+   "status": "unverified",
+   "status_reason": "",
+   "d3_p": 0.9109483716666514,
+   "markdown_sha256": "c838ac4417b5121a1d3020e5d53cb3a8b6d55f56a5c9d46081f0af38e5755279",
+   "material_sha256": "921180a01edbbe2297700ab31152532c10da4667ba4b4ddcfa9e8a86f8be6a22",
+   "images": {
+    "page": "ed4eda2c6f0e6a4b88ff8d988d022f8460483aa364bee258749d012a683f2a1e",
+    "crop": "739f1625e1538f9dcc7c3f7936b72f9063be505d402bf9a502d553c71ef46943"
+   },
+   "markdown_matches_grid": true,
+   "numbers": {
+    "source": 40,
+    "delivered": 40,
+    "missing": 0,
+    "extra": 0
+   },
+   "near_page_bottom": true,
+   "near_page_top": false,
+   "markdown_same_as_82": false,
+   "status_82": "disputed"
+  },
+  {
+   "id": "P10-T00",
+   "paper": "10",
+   "ref": "#/tables/0",
+   "kind": "table",
+   "page": 7,
+   "bbox": {
+    "b": 419.83480080020684,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 66.74269923884421,
+    "r": 525.6174829542637,
+    "t": 701.1726803279653,
+    "unit": "pt"
+   },
+   "form": "html",
+   "grid_cells": 218,
+   "status": "disputed",
+   "status_reason": "TABLE_D3_UNFAITHFUL",
+   "d3_p": 0.07983787446161096,
+   "markdown_sha256": "c929de2606eb0192e82db26bb89c57158edd49b97f697212ddf257846b9f2366",
+   "material_sha256": "56acf6cabb03cbf0607c226838b9e1c9ebe3db895c3211a9912025622a762a2b",
+   "images": {
+    "page": "b3fb547fb8ee863fdb904b221c189113cfd3c59196113ca71ec5fb39db20f075",
+    "crop": "f11b9f2bd791e5a4df3816743ca892df4299fbb65a82c54bfa001176db69cc9e"
+   },
+   "markdown_matches_grid": true,
+   "numbers": {
+    "source": 189,
+    "delivered": 189,
+    "missing": 0,
+    "extra": 0
+   },
+   "near_page_bottom": false,
+   "near_page_top": false,
+   "markdown_same_as_82": false,
+   "status_82": "disputed"
+  },
+  {
+   "id": "P10-T01",
+   "paper": "10",
+   "ref": "#/tables/1",
+   "kind": "table",
+   "page": 7,
+   "bbox": {
+    "b": 93.06553957895369,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 343.9455123238265,
+    "r": 530.5698523730039,
+    "t": 219.41603741837298,
+    "unit": "pt"
+   },
+   "form": "html",
+   "grid_cells": 23,
+   "status": "disputed",
+   "status_reason": "TABLE_D3_UNFAITHFUL",
+   "d3_p": 0.010047281131984536,
+   "markdown_sha256": "f8075d7f3ef7d0040771de47dd619d0bed10d159c75a3526a54c4a54085178f9",
+   "material_sha256": "b0b9629d1c3034d2d15f32fcb31a533db612900cd4e9c636d75ce09f28ba2d51",
+   "images": {
+    "page": "7d8d2430583f7d186f8e43b12e2e0a06f0816918142171dd3705967ebc3e6039",
+    "crop": "eab790a27e4dfd6dad0db58e49708fe9f036de42428cd1dfc8838181562cf81c"
+   },
+   "markdown_matches_grid": true,
+   "numbers": {
+    "source": 14,
+    "delivered": 14,
+    "missing": 0,
+    "extra": 0
+   },
+   "near_page_bottom": true,
+   "near_page_top": false,
+   "markdown_same_as_82": false,
+   "status_82": "disputed"
+  },
+  {
+   "id": "P10-T02",
+   "paper": "10",
+   "ref": "#/tables/2",
+   "kind": "table",
+   "page": 8,
+   "bbox": {
+    "b": 538.1818886466873,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 70.61980204153805,
+    "r": 520.961637738347,
+    "t": 706.600178671627,
+    "unit": "pt"
+   },
+   "form": "html",
+   "grid_cells": 123,
+   "status": "disputed",
+   "status_reason": "TABLE_D3_UNFAITHFUL",
+   "d3_p": 0.16429589851961096,
+   "markdown_sha256": "9157a584a2758490ef1be41521dc72c3bfda78613664a03928139be53495c058",
+   "material_sha256": "6c6a2956d4deaa13686f9fcdad5d3a760a19da21aa94d144feb499fa04dd9282",
+   "images": {
+    "page": "90ef72a788c57fd92c6856030f6fb406036372c0cd170880bd28472c957f49fc",
+    "crop": "dfe5ffcf8ba12a913ef068cc98fb4fc2027c7931a1893c36c66a74b630e87c14"
+   },
+   "markdown_matches_grid": true,
+   "numbers": {
+    "source": 101,
+    "delivered": 101,
+    "missing": 0,
+    "extra": 0
+   },
+   "near_page_bottom": false,
+   "near_page_top": false,
+   "markdown_same_as_82": false,
+   "status_82": "disputed"
+  },
+  {
+   "id": "P10-T03",
+   "paper": "10",
+   "ref": "#/tables/3",
+   "kind": "table",
+   "page": 11,
+   "bbox": {
+    "b": 636.1404352385568,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 73.3169983420521,
+    "r": 518.8348581954837,
+    "t": 701.7377005073058,
+    "unit": "pt"
+   },
+   "form": "html",
+   "grid_cells": 32,
+   "status": "unverified",
+   "status_reason": "",
+   "d3_p": 0.6213905664773461,
+   "markdown_sha256": "4238a59ace5602d463ddf35d4c9d8c9b5bcbffe16171d9477eadaf30665319ee",
+   "material_sha256": "d5ec01d15dcbf65fd242bfece47899965104de681f91fea1bb4737fd3bd6a220",
+   "images": {
+    "page": "ffb2f9fdbd2a68daa5d848904f8f860a90efc5d49fa77ea133eddd73387fb27e",
+    "crop": "bf68ca41b5f33417f6c9f95efec86d5a363433182943595cb5782d0bab1b0692"
+   },
+   "markdown_matches_grid": true,
+   "numbers": {
+    "source": 24,
+    "delivered": 24,
+    "missing": 0,
+    "extra": 0
+   },
+   "near_page_bottom": false,
+   "near_page_top": false,
+   "markdown_same_as_82": false,
+   "status_82": "disputed"
+  },
+  {
+   "id": "P10-T04",
+   "paper": "10",
+   "ref": "#/tables/4",
+   "kind": "document_index",
+   "page": 20,
+   "bbox": {
+    "b": 351.83565815300585,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 60.6241091677919,
+    "r": 533.6636940658092,
+    "t": 734.9360917078379,
+    "unit": "pt"
+   },
+   "form": "html",
+   "grid_cells": 58,
+   "status": "disputed",
+   "status_reason": "TABLE_D3_UNFAITHFUL",
+   "d3_p": 0.16143467431632313,
+   "markdown_sha256": "1367c371edbc6679e330b685e13b32be86628c80c51aec6a7610645513f1d77a",
+   "material_sha256": "8d1861d36dfd3ac2301de2e2721e082e7a3a28af6591cce21efeeff635cef907",
+   "images": {
+    "page": "54bb09a8989c3df1520a3aa9ea5dcc45a83e0109c311c6a7904af01933c5b8a3",
+    "crop": "39abb68886e3d4b5e93537d5f990d78cd411be3e49988c8532cbd446a0b765c5"
+   },
+   "markdown_matches_grid": true,
+   "numbers": {
+    "source": 26,
+    "delivered": 26,
+    "missing": 0,
+    "extra": 0
+   },
+   "near_page_bottom": false,
+   "near_page_top": true,
+   "markdown_same_as_82": false,
+   "status_82": "unverified"
+  },
+  {
+   "id": "P10-T05",
+   "paper": "10",
+   "ref": "#/tables/5",
+   "kind": "table",
+   "page": 27,
+   "bbox": {
+    "b": 635.7058606641566,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 235.7259788084775,
+    "r": 530.4755703777074,
+    "t": 720.4083875708211,
+    "unit": "pt"
+   },
+   "form": "markdown",
+   "grid_cells": 25,
+   "status": "disputed",
+   "status_reason": "TABLE_D3_UNFAITHFUL",
+   "d3_p": 0.0010602116673231433,
+   "markdown_sha256": "3255aaffde3a376f9714b8d86741a297f806ee002531672f780d9005aa24fb33",
+   "material_sha256": "89539af911aaed4345b20ae2db41600e6fe321331481ec6063f60179dac810da",
+   "images": {
+    "page": "94f445ea33108c806aadc4f5a08591ee53707bd2aeddff783d9db73b06bcbb2b",
+    "crop": "18fce9c4814d0e8ecc6fcd364ceb11b037b1e7dbefb1fec8f8e56fd75a2db2c9"
+   },
+   "markdown_matches_grid": false,
+   "numbers": {
+    "source": 17,
+    "delivered": 13,
+    "missing": 7,
+    "extra": 3
+   },
+   "near_page_bottom": false,
+   "near_page_top": true,
+   "markdown_same_as_82": false,
+   "status_82": "disputed"
+  },
+  {
+   "id": "P10-T06",
+   "paper": "10",
+   "ref": "#/tables/6",
+   "kind": "table",
+   "page": 28,
+   "bbox": {
+    "b": 680.5650972546257,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 113.89964971821755,
+    "r": 481.3151732958853,
+    "t": 733.5750863444327,
+    "unit": "pt"
+   },
+   "form": "markdown",
+   "grid_cells": 15,
+   "status": "disputed",
+   "status_reason": "TABLE_D3_UNFAITHFUL",
+   "d3_p": 0.00023606897817252652,
+   "markdown_sha256": "87d364bb4d80433850350fd41d5ec552e1b37471f5e33ba98b09832df3c2654d",
+   "material_sha256": "8547c68f864285fb70eb551332bccfe0a7d82c260abfa0137d460cfa8a93a2e4",
+   "images": {
+    "page": "72c41c9835f9f75e90fb4e1d5cda9a6c66fea970b989e4096b2172fddeaea9ad",
+    "crop": "ed3183c6bfe5f7b2631900c32bb03883b91f821ced9dcfccfe7a319220cf994d"
+   },
+   "markdown_matches_grid": false,
+   "numbers": {
+    "source": 13,
+    "delivered": 10,
+    "missing": 7,
+    "extra": 4
+   },
+   "near_page_bottom": false,
+   "near_page_top": true,
+   "markdown_same_as_82": false,
+   "status_82": "disputed"
+  },
+  {
+   "id": "P11-T00",
+   "paper": "11",
+   "ref": "#/tables/0",
+   "kind": "table",
+   "page": 6,
+   "bbox": {
+    "b": 617.8261011568652,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 73.0032008105889,
+    "r": 523.2021785229445,
+    "t": 772.3610349344078,
+    "unit": "pt"
+   },
+   "form": "html",
+   "grid_cells": 248,
+   "status": "unverified",
+   "status_reason": "",
+   "d3_p": 0.43285898020547187,
+   "markdown_sha256": "f52937a279e412face45c76bc5a41e26b7ba185b020491654477489fd470069a",
+   "material_sha256": "acd99e87fddc0494362a820b0e35a207761529d593c681f4efcfb1224262da24",
+   "images": {
+    "page": "ae87c45ab91e3b4ea266fde05cc0a42d2f57e27755e9f54830a1d6f32178ed80",
+    "crop": "7f24186c48f1d4d4829e7ad57f5a118ebb9d27565d008195acfa7c6fe859413f"
+   },
+   "markdown_matches_grid": true,
+   "numbers": {
+    "source": 232,
+    "delivered": 232,
+    "missing": 3,
+    "extra": 3
+   },
+   "near_page_bottom": false,
+   "near_page_top": true,
+   "markdown_same_as_82": false,
+   "status_82": "disputed"
+  },
+  {
+   "id": "P11-T01",
+   "paper": "11",
+   "ref": "#/tables/1",
+   "kind": "table",
+   "page": 8,
+   "bbox": {
+    "b": 534.9520249547716,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 74.79397098533809,
+    "r": 286.7316375777125,
+    "t": 578.723924958282,
+    "unit": "pt"
+   },
+   "form": "markdown",
+   "grid_cells": 12,
+   "status": "unverified",
+   "status_reason": "",
+   "d3_p": 0.8291786804526698,
+   "markdown_sha256": "5e923bb76479c0d349358bee2460c6dc8511638b3b0fa58d512881cd68e2cca1",
+   "material_sha256": "257dc09e84a013948ec0c35ef5fdff4451cfbaf06547d48b98f14b3628413b0f",
+   "images": {
+    "page": "05782ae390be44c3b495806180f21bb85d2c5ad7315d368fc58e81e4568cb70e",
+    "crop": "391101187e8902abddf777e18e311b456a294e65ced4cb71312484c6aefb3210"
+   },
+   "markdown_matches_grid": true,
+   "numbers": {
+    "source": 8,
+    "delivered": 8,
+    "missing": 0,
+    "extra": 0
+   },
+   "near_page_bottom": false,
+   "near_page_top": false,
+   "markdown_same_as_82": false,
+   "status_82": "disputed"
+  },
+  {
+   "id": "P11-T02",
+   "paper": "11",
+   "ref": "#/tables/2",
+   "kind": "table",
+   "page": 18,
+   "bbox": {
+    "b": 658.2593107433091,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 83.28615150582044,
+    "r": 513.5374801799654,
+    "t": 772.015468507285,
+    "unit": "pt"
+   },
+   "form": "html",
+   "grid_cells": 173,
+   "status": "disputed",
+   "status_reason": "TABLE_D3_UNFAITHFUL",
+   "d3_p": 0.0008713805099572006,
+   "markdown_sha256": "d4825232881083707b8302aad30d1ed4b76531fc3eaa0eee614af2def1dadc45",
+   "material_sha256": "7394e7db8f69bedab31ef630feaa8e71976ec8209a9d3eae3e494299683aae69",
+   "images": {
+    "page": "e3924021fb2d28ad267bf577f43468cc2b78e6fbea0d41e69dca5b8e6b0b85ab",
+    "crop": "6be661886702e775d76e275d162de4b86ee957023552a00775b798e85afb5731"
+   },
+   "markdown_matches_grid": true,
+   "numbers": {
+    "source": 151,
+    "delivered": 216,
+    "missing": 4,
+    "extra": 69
+   },
+   "near_page_bottom": false,
+   "near_page_top": true,
+   "markdown_same_as_82": false,
+   "status_82": "disputed"
+  },
+  {
+   "id": "P11-T03",
+   "paper": "11",
+   "ref": "#/tables/3",
+   "kind": "table",
+   "page": 18,
+   "bbox": {
+    "b": 482.0435622132775,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 72.42708988450467,
+    "r": 524.3532859668135,
+    "t": 601.337410529299,
+    "unit": "pt"
+   },
+   "form": "html",
+   "grid_cells": 59,
+   "status": "unverified",
+   "status_reason": "",
+   "d3_p": 0.878300073651195,
+   "markdown_sha256": "79e5747d3b436ad3d8efc5e31637e628f6bad6110a0f48a913b497a6bb3fa207",
+   "material_sha256": "1d1451f3c6db55d476aab83c97e3a061b1f2aa45230db3b9e962464a8f024e3e",
+   "images": {
+    "page": "a3a2d31489eedf8717ca14244af939a0e9f66c7a9f0367c5733e6f83bca256a7",
+    "crop": "32185cccfe4f14a896306c11ef9fbf0fe3cbddd03076c79d26adacadeb8d8fd9"
+   },
+   "markdown_matches_grid": true,
+   "numbers": {
+    "source": 144,
+    "delivered": 144,
+    "missing": 0,
+    "extra": 0
+   },
+   "near_page_bottom": false,
+   "near_page_top": false,
+   "markdown_same_as_82": false,
+   "status_82": "unverified"
+  },
+  {
+   "id": "P11-T04",
+   "paper": "11",
+   "ref": "#/tables/4",
+   "kind": "table",
+   "page": 18,
+   "bbox": {
+    "b": 278.7954260318887,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 73.44413248337804,
+    "r": 287.31836591437457,
+    "t": 393.52402908130244,
+    "unit": "pt"
+   },
+   "form": "html",
+   "grid_cells": 57,
+   "status": "unverified",
+   "status_reason": "",
+   "d3_p": 0.9042709263827844,
+   "markdown_sha256": "8e1810debf5c838313e55eecdcbadfd2f93797571794bca7f0480f1b417e17ec",
+   "material_sha256": "4e230629bf447bdfadd7fe0da84f717339bcae07788692a0fc76c80462607149",
+   "images": {
+    "page": "6f1edda48479c1c39924c2112be098d305ff10cec06ae52e6837cada2a233b3d",
+    "crop": "738047a67f9f972d9fe74447abcd204ec20e5113aae2068fdd787d833f8d1682"
+   },
+   "markdown_matches_grid": true,
+   "numbers": {
+    "source": 48,
+    "delivered": 50,
+    "missing": 0,
+    "extra": 2
+   },
+   "near_page_bottom": false,
+   "near_page_top": false,
+   "markdown_same_as_82": false,
+   "status_82": "unverified"
+  },
+  {
+   "id": "P12-T00",
+   "paper": "12",
+   "ref": "#/tables/0",
+   "kind": "table",
+   "page": 12,
+   "bbox": {
+    "b": 548.9887542724609,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 54.952857971191406,
+    "r": 558.6344604492188,
+    "t": 708.8751754760742,
+    "unit": "pt"
+   },
+   "form": "html",
+   "grid_cells": 213,
+   "status": "unverified",
+   "status_reason": "",
+   "d3_p": 0.45747140495556826,
+   "markdown_sha256": "779271e85b0343b2fda26595620c8d3e1de9818ada26e65630a68acdde112a03",
+   "material_sha256": "c1be17ccb7a03bd91221c2d83d27f43b8d137374b955f88376bc6dbe0f626f1a",
+   "images": {
+    "page": "a4fe270c91115ed7e4655eff5ca45c6ca5a1b4c43d9db83f799273ec13063c57",
+    "crop": "49db6a0a2b4fa912ad3a0af60ea002563e6ca8dd089ca47e1db91a652af01a51"
+   },
+   "markdown_matches_grid": true,
+   "numbers": {
+    "source": 148,
+    "delivered": 148,
+    "missing": 0,
+    "extra": 0
+   },
+   "near_page_bottom": false,
+   "near_page_top": true,
+   "markdown_same_as_82": false,
+   "status_82": "disputed"
+  },
+  {
+   "id": "P12-T01",
+   "paper": "12",
+   "ref": "#/tables/1",
+   "kind": "table",
+   "page": 13,
+   "bbox": {
+    "b": 508.5317687988281,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 54.45606231689453,
+    "r": 558.4644165039062,
+    "t": 708.7868499755859,
+    "unit": "pt"
+   },
+   "form": "html",
+   "grid_cells": 98,
+   "status": "unverified",
+   "status_reason": "",
+   "d3_p": 0.3316649795670381,
+   "markdown_sha256": "b6ce8c2acb6de7c7c68a44015fc0e494082caa9ea8ea40fd6b8a77ec3336b094",
+   "material_sha256": "88f947a011572e89435e7c387af68065d76d03d4d24c6ac21e283dab0ef1e534",
+   "images": {
+    "page": "468dc0ccbde5891941378a9b922275ae02992e78e753a4feba9e793a86143c4a",
+    "crop": "62254c1cdbdce4addae5e00d81002e11e37789676ddb62d5990b4fbafadb760e"
+   },
+   "markdown_matches_grid": true,
+   "numbers": {
+    "source": 96,
+    "delivered": 95,
+    "missing": 1,
+    "extra": 0
+   },
+   "near_page_bottom": false,
+   "near_page_top": true,
+   "markdown_same_as_82": false,
+   "status_82": "disputed"
+  },
+  {
+   "id": "P12-T02",
+   "paper": "12",
+   "ref": "#/tables/2",
+   "kind": "table",
+   "page": 15,
+   "bbox": {
+    "b": 591.2650756835938,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 55.13856887817383,
+    "r": 558.8435668945312,
+    "t": 708.3523330688477,
+    "unit": "pt"
+   },
+   "form": "html",
+   "grid_cells": 142,
+   "status": "unverified",
+   "status_reason": "",
+   "d3_p": 0.5227387948744391,
+   "markdown_sha256": "857ec19480f1e59ca3c5ab651a83fe8064593c2d40de2b47b579ceaef8ce3f41",
+   "material_sha256": "786403443eabecb82132d0d18ae82337e661655e48da094890df41a6061f5ea6",
+   "images": {
+    "page": "99ec8ee6ed08213bf1e5543e3574e7c9589fc862fa112504112a83ee6695f6f6",
+    "crop": "0ca8c3af7a7145c04f48310b3b16b7bdecb4132070001be479b864b5acf19606"
+   },
+   "markdown_matches_grid": true,
+   "numbers": {
+    "source": 134,
+    "delivered": 134,
+    "missing": 0,
+    "extra": 0
+   },
+   "near_page_bottom": false,
+   "near_page_top": true,
+   "markdown_same_as_82": false,
+   "status_82": "disputed"
+  },
+  {
+   "id": "P12-T03",
+   "paper": "12",
+   "ref": "#/tables/3",
+   "kind": "table",
+   "page": 15,
+   "bbox": {
+    "b": 444.4847106933594,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 145.08319091796875,
+    "r": 466.3334045410156,
+    "t": 545.230712890625,
+    "unit": "pt"
+   },
+   "form": "html",
+   "grid_cells": 26,
+   "status": "unverified",
+   "status_reason": "",
+   "d3_p": 0.44004281579570687,
+   "markdown_sha256": "93a5eafa52a8a63a43ce6b4e53acca4272ccaa298358d1b6043b2c4ad59db3e2",
+   "material_sha256": "ea24f9adaee4bf89121ec01f702d0f4ab40b3ec3a00235bf9685a78197ea143b",
+   "images": {
+    "page": "71c7f8ece7430c62683c8109631955835ba99359b977d589979a5ddca5722afa",
+    "crop": "b6d441d5abf33853ebdc4f532c5eff177ba36ce1b384553bbede8b4ba7f77ba8"
+   },
+   "markdown_matches_grid": true,
+   "numbers": {
+    "source": 20,
+    "delivered": 20,
+    "missing": 0,
+    "extra": 0
+   },
+   "near_page_bottom": false,
+   "near_page_top": false,
+   "markdown_same_as_82": false,
+   "status_82": "disputed"
+  },
+  {
+   "id": "P12-T04",
+   "paper": "12",
+   "ref": "#/tables/4",
+   "kind": "table",
+   "page": 16,
+   "bbox": {
+    "b": 642.2031860351562,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 54.47056198120117,
+    "r": 558.6416625976562,
+    "t": 707.6521453857422,
+    "unit": "pt"
+   },
+   "form": "markdown",
+   "grid_cells": 50,
+   "status": "unverified",
+   "status_reason": "",
+   "d3_p": 0.9931777319467635,
+   "markdown_sha256": "4cbf617932551306a6144d15aae79671171a38102f445f0b9271c9ad7e1b96b6",
+   "material_sha256": "546c41001cb9eeefddc3a09642a6554745cda892a4c33f741c742d176e4b9e55",
+   "images": {
+    "page": "c1410d19be4656f1ad93a3b23ce3c747425171374016920f21f8773d2a8a8d99",
+    "crop": "d024b0a3ce55fda38253faa6ed3b54c0795809b72f1d86978f97082f029d8495"
+   },
+   "markdown_matches_grid": true,
+   "numbers": {
+    "source": 72,
+    "delivered": 72,
+    "missing": 0,
+    "extra": 0
+   },
+   "near_page_bottom": false,
+   "near_page_top": true,
+   "markdown_same_as_82": false,
+   "status_82": "disputed"
+  },
+  {
+   "id": "P12-T05",
+   "paper": "12",
+   "ref": "#/tables/5",
+   "kind": "table",
+   "page": 16,
+   "bbox": {
+    "b": 558.8649749755859,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 54.09168243408203,
+    "r": 558.8372192382812,
+    "t": 616.4001617431641,
+    "unit": "pt"
+   },
+   "form": "markdown",
+   "grid_cells": 60,
+   "status": "unverified",
+   "status_reason": "",
+   "d3_p": 0.9849414534314513,
+   "markdown_sha256": "293dfe903957e360c769f100bf90ed69f5814f09378bc5831236b546f714b509",
+   "material_sha256": "f8989bf17d522437ecaaac1a895bdc5c665f196693b6cde76a5b7f51260a6c4d",
+   "images": {
+    "page": "e1f22c4bab690242006bc2fda30f022a057aa675855c7562dc746beb217b5c11",
+    "crop": "98e9a5f7d22a7d800a5bd24268c72aa58151bdcc729eef80a1d1a82b68ba43fd"
+   },
+   "markdown_matches_grid": true,
+   "numbers": {
+    "source": 88,
+    "delivered": 88,
+    "missing": 0,
+    "extra": 0
+   },
+   "near_page_bottom": false,
+   "near_page_top": false,
+   "markdown_same_as_82": false,
+   "status_82": "disputed"
+  },
+  {
+   "id": "P12-T06",
+   "paper": "12",
+   "ref": "#/tables/6",
+   "kind": "table",
+   "page": 16,
+   "bbox": {
+    "b": 453.9801025390625,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 54.63810729980469,
+    "r": 558.7994995117188,
+    "t": 533.4930114746094,
+    "unit": "pt"
+   },
+   "form": "markdown",
+   "grid_cells": 45,
+   "status": "unverified",
+   "status_reason": "",
+   "d3_p": 0.9988468017780379,
+   "markdown_sha256": "04996a5f0f96852bcd626ec494e921ca90a3ac3abdd2cdda3fe94e938c89af35",
+   "material_sha256": "12abcddbbf6878291d252f142240afc344675b9a8b833409bf7d965fbf864d18",
+   "images": {
+    "page": "6834172925117c0151080594b36660c8bd78d00ed0249d7a45ef962e8c978339",
+    "crop": "16758db9d5aab6a88164a614cb2ce0af81aec85dda01aa539ac88915b87bae42"
+   },
+   "markdown_matches_grid": true,
+   "numbers": {
+    "source": 65,
+    "delivered": 65,
+    "missing": 0,
+    "extra": 0
+   },
+   "near_page_bottom": false,
+   "near_page_top": false,
+   "markdown_same_as_82": false,
+   "status_82": "unverified"
+  },
+  {
+   "id": "P12-T07",
+   "paper": "12",
+   "ref": "#/tables/7",
+   "kind": "table",
+   "page": 18,
+   "bbox": {
+    "b": 622.2472534179688,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 138.99290466308594,
+    "r": 472.32440185546875,
+    "t": 707.4046859741211,
+    "unit": "pt"
+   },
+   "form": "markdown",
+   "grid_cells": 30,
+   "status": "unverified",
+   "status_reason": "",
+   "d3_p": 0.8617797136030485,
+   "markdown_sha256": "73bed8a71b41401622c60a09b14dbf407481379884c9aed30b36caf3985d87c7",
+   "material_sha256": "4d27efcb9ce1f008f33273c6fc263a99a659ebd05b37d42fa1124807872ad1e9",
+   "images": {
+    "page": "cf636f22fc4bfa457e46bffb3613890f699ba7763c49c8e4a2994523bbf90070",
+    "crop": "c26971cf6d4c903578294fc48d26def8f3312f1e657b5c4cfb0d4a568a566e1b"
+   },
+   "markdown_matches_grid": true,
+   "numbers": {
+    "source": 29,
+    "delivered": 29,
+    "missing": 0,
+    "extra": 0
+   },
+   "near_page_bottom": false,
+   "near_page_top": true,
+   "markdown_same_as_82": false,
+   "status_82": "disputed"
+  },
+  {
+   "id": "P12-T08",
+   "paper": "12",
+   "ref": "#/tables/8",
+   "kind": "table",
+   "page": 27,
+   "bbox": {
+    "b": 585.7275390625,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 58.062957763671875,
+    "r": 553.1556396484375,
+    "t": 674.9980926513672,
+    "unit": "pt"
+   },
+   "form": "markdown",
+   "grid_cells": 42,
+   "status": "unverified",
+   "status_reason": "",
+   "d3_p": 0.8963075113545406,
+   "markdown_sha256": "5d62c7dab75027f52e98f9147cb1f2a05221944f0a5c22281947c692d9d0aebc",
+   "material_sha256": "95912938c3f77cc8f9fb43c7ebeb8984dc899f24bfe501a644ea01516fadbc4c",
+   "images": {
+    "page": "64fb5bbf1f3d54c470f50f0fb70735aae2dcb992dfe7df0f5b0888cbcd84d6a5",
+    "crop": "c6c8df1b8bbd91293259c5f6730c291395f453c6f86b319aa4d778afb8488e9a"
+   },
+   "markdown_matches_grid": true,
+   "numbers": {
+    "source": 15,
+    "delivered": 15,
+    "missing": 0,
+    "extra": 0
+   },
+   "near_page_bottom": false,
+   "near_page_top": true,
+   "markdown_same_as_82": false,
+   "status_82": "disputed"
+  },
+  {
+   "id": "P13-T00",
+   "paper": "13",
+   "ref": "#/tables/0",
+   "kind": "table",
+   "page": 4,
+   "bbox": {
+    "b": 638.0038392625333,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 304.9681813687086,
+    "r": 533.1121077552438,
+    "t": 725.486528173579,
+    "unit": "pt"
+   },
+   "form": "markdown",
+   "grid_cells": 21,
+   "status": "unverified",
+   "status_reason": "",
+   "d3_p": 0.9244716201651758,
+   "markdown_sha256": "dad49b92d8e10254fd15c3954ab4cc97ad6737ead20e292b19b30055a6474943",
+   "material_sha256": "8a63f4616f5f7b69a410220169e996fefd04d73ec03cc2dcfe4f3d648a29caaf",
+   "images": {
+    "page": "52ccaf8868a3e4e2925ccf9b6521fc2b3a4cbb1bdc11e9ce9c43b0c94b2943e4",
+    "crop": "e76037e6dd6e9a6b10742f177293f15ce08328bdef073265425eb5287de63a6f"
+   },
+   "markdown_matches_grid": true,
+   "numbers": {
+    "source": 0,
+    "delivered": 0,
+    "missing": 0,
+    "extra": 0
+   },
+   "near_page_bottom": false,
+   "near_page_top": true,
+   "markdown_same_as_82": false,
+   "status_82": "disputed"
+  },
+  {
+   "id": "P13-T01",
+   "paper": "13",
+   "ref": "#/tables/1",
+   "kind": "table",
+   "page": 8,
+   "bbox": {
+    "b": 488.2500878123615,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 80.61424311418085,
+    "r": 516.3386446684599,
+    "t": 749.660425430407,
+    "unit": "pt"
+   },
+   "form": "html",
+   "grid_cells": 123,
+   "status": "disputed",
+   "status_reason": "TABLE_D3_UNFAITHFUL",
+   "d3_p": 0.00030815521460094883,
+   "markdown_sha256": "ff32b720dba8db994d9c77924fc157b909c4d4eff1fe213ced5bdabdfefd5d76",
+   "material_sha256": "043b582d66ec0268d8f5f846da96aa47e454facd3ed74c50a2a91118b8c63882",
+   "images": {
+    "page": "0059f0af0c2ef66f372458f2e79966f269101a898ce872601cbf6ca735d0ee37",
+    "crop": "5ad37e67b02e6fd2311046ac66d05da2ddfd0671c8aa9bef6fbe948c0f3dc3d6"
+   },
+   "markdown_matches_grid": true,
+   "numbers": {
+    "source": 142,
+    "delivered": 119,
+    "missing": 33,
+    "extra": 10
+   },
+   "near_page_bottom": false,
+   "near_page_top": true,
+   "markdown_same_as_82": false,
+   "status_82": "disputed"
+  },
+  {
+   "id": "P13-T02",
+   "paper": "13",
+   "ref": "#/tables/2",
+   "kind": "table",
+   "page": 8,
+   "bbox": {
+    "b": 238.85319539428542,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 73.61254552938044,
+    "r": 285.67246118560433,
+    "t": 388.1724943244242,
+    "unit": "pt"
+   },
+   "form": "html",
+   "grid_cells": 45,
+   "status": "unverified",
+   "status_reason": "",
+   "d3_p": 0.626157453273865,
+   "markdown_sha256": "61028ed06072ba4cc54cedad883a787707723d26d01833c61dbf117e8b1306d8",
+   "material_sha256": "08718d199c0c65f71a1ba201bbf70e13b8137ec574dd7b19839b8dac4be86f6f",
+   "images": {
+    "page": "c2ef9793ecb9f904e66fcd7c601855d1659c3991dc4b6933b60ea6fde40d74d2",
+    "crop": "cf6c21d67a3d50008ccada00b6808ec19910fd3f8d5c11426730206b3521ff6f"
+   },
+   "markdown_matches_grid": true,
+   "numbers": {
+    "source": 32,
+    "delivered": 32,
+    "missing": 0,
+    "extra": 0
+   },
+   "near_page_bottom": false,
+   "near_page_top": false,
+   "markdown_same_as_82": false,
+   "status_82": "disputed"
+  },
+  {
+   "id": "P13-T03",
+   "paper": "13",
+   "ref": "#/tables/3",
+   "kind": "table",
+   "page": 9,
+   "bbox": {
+    "b": 671.2757071921174,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 319.2500106886029,
+    "r": 508.24281948879354,
+    "t": 713.6678893720518,
+    "unit": "pt"
+   },
+   "form": "markdown",
+   "grid_cells": 15,
+   "status": "unverified",
+   "status_reason": "",
+   "d3_p": 0.845170049247868,
+   "markdown_sha256": "e823a68b73b9250c4b8fcdf9b188ab7204c79a6fcb94862af2ffcc99015e205e",
+   "material_sha256": "538cb647516ee4b020d69b0941bda5ba36bd6568d5b0901d4594c98b9171ddb6",
+   "images": {
+    "page": "0ae2e812ba7b64ed3557f4cf90b4b79aeb66efea5626248eb99eaf375752f204",
+    "crop": "4392b4686e9859225a97d96bc2c6148a309992f54b10839d45cf7386aba7d2d5"
+   },
+   "markdown_matches_grid": true,
+   "numbers": {
+    "source": 8,
+    "delivered": 8,
+    "missing": 0,
+    "extra": 0
+   },
+   "near_page_bottom": false,
+   "near_page_top": false,
+   "markdown_same_as_82": false,
+   "status_82": "disputed"
+  },
+  {
+   "id": "P13-T04",
+   "paper": "13",
+   "ref": "#/tables/4",
+   "kind": "table",
+   "page": 9,
+   "bbox": {
+    "b": 558.7936063117155,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 337.5320772953331,
+    "r": 489.93306059911845,
+    "t": 631.6063596059716,
+    "unit": "pt"
+   },
+   "form": "markdown",
+   "grid_cells": 24,
+   "status": "unverified",
+   "status_reason": "",
+   "d3_p": 0.9435687905076725,
+   "markdown_sha256": "1a90de249980e639551bc55a3b775037c9b8c240948031f8845a97a7e1233562",
+   "material_sha256": "e0fe4bdad7b262c9aec05e190717641645e4daeff6f4dd27aa4085df07b092a8",
+   "images": {
+    "page": "510a6f27459fce76b1a95c4a37c84df81e1724d6cbc2162834aa868d976ccc5e",
+    "crop": "d19aaa8babb7031c2b8eb76b785ee7ba32cc2c2842f8963a45361861a3ac621f"
+   },
+   "markdown_matches_grid": true,
+   "numbers": {
+    "source": 20,
+    "delivered": 20,
+    "missing": 0,
+    "extra": 0
+   },
+   "near_page_bottom": false,
+   "near_page_top": false,
+   "markdown_same_as_82": false,
+   "status_82": "unverified"
+  },
+  {
+   "id": "P13-T05",
+   "paper": "13",
+   "ref": "#/tables/5",
+   "kind": "table",
+   "page": 26,
+   "bbox": {
+    "b": 502.7436167265636,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 319.3806865110993,
+    "r": 508.10618997812264,
+    "t": 545.3722029589603,
+    "unit": "pt"
+   },
+   "form": "markdown",
+   "grid_cells": 15,
+   "status": "unverified",
+   "status_reason": "",
+   "d3_p": 0.872802602475518,
+   "markdown_sha256": "e0b12ad4da536e503ee0d3b3c72a460eb623744b14f0f90930183b1d68d2bbc4",
+   "material_sha256": "82d1287648f89431a11996fe3718d13266cd194158011de8393296c7a77b421c",
+   "images": {
+    "page": "3e841804d0290717fba12ed9de9e0381289e47520cfca1ffda08b16d888ece82",
+    "crop": "a1986af3f06508e6bdf74bf0137a5a4bd727729eee52daacd3710effd869a4c6"
+   },
+   "markdown_matches_grid": true,
+   "numbers": {
+    "source": 8,
+    "delivered": 8,
+    "missing": 0,
+    "extra": 0
+   },
+   "near_page_bottom": false,
+   "near_page_top": false,
+   "markdown_same_as_82": false,
+   "status_82": "disputed"
+  },
+  {
+   "id": "P13-T06",
+   "paper": "13",
+   "ref": "#/tables/6",
+   "kind": "table",
+   "page": 27,
+   "bbox": {
+    "b": 601.0825610105944,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 71.98890606779605,
+    "r": 287.48351206481453,
+    "t": 725.5283470511395,
+    "unit": "pt"
+   },
+   "form": "markdown",
+   "grid_cells": 45,
+   "status": "disputed",
+   "status_reason": "TABLE_D3_UNFAITHFUL",
+   "d3_p": 0.16164037851417642,
+   "markdown_sha256": "7d30c27bf1b251a01567a28f655ef3246756711274a6d1acfb161bc9596740e3",
+   "material_sha256": "07552f22d930d8cd21762629adc0aaf2b69dce8c1d7bfa241280da1ca56a15b0",
+   "images": {
+    "page": "8d64c9638574bac1bf88df237317bbfe8f008a53f740618a9bf88e574ad3d1a5",
+    "crop": "1c04ffe3ee84e768ca898168550a0805b97ea0cf2d446bff6ab0135747c52cc6"
+   },
+   "markdown_matches_grid": false,
+   "numbers": {
+    "source": 33,
+    "delivered": 37,
+    "missing": 0,
+    "extra": 4
+   },
+   "near_page_bottom": false,
+   "near_page_top": true,
+   "markdown_same_as_82": false,
+   "status_82": "disputed"
+  },
+  {
+   "id": "P13-T07",
+   "paper": "13",
+   "ref": "#/tables/7",
+   "kind": "table",
+   "page": 27,
+   "bbox": {
+    "b": 501.34194437368836,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 75.17696869242936,
+    "r": 283.97752249166365,
+    "t": 554.4546956122763,
+    "unit": "pt"
+   },
+   "form": "markdown",
+   "grid_cells": 16,
+   "status": "unverified",
+   "status_reason": "",
+   "d3_p": 0.9286573115850812,
+   "markdown_sha256": "3fc3a7d4e6bb6a380dc9ca1926e68eb0719e0cf85767d5f6010f5b88807bdc5a",
+   "material_sha256": "4cece0c497c0956cb1cf03c53275af0ba2aaf2c72facae473cf33ed2521eb472",
+   "images": {
+    "page": "740623c41d2d015e77e55ca15774270bc7d99f062c4d1c3797e12c15dae6af2b",
+    "crop": "8d63d845bdfc331cc241cd8d5c84f84148da35d5ea71510770f445d5f2d43d76"
+   },
+   "markdown_matches_grid": true,
+   "numbers": {
+    "source": 12,
+    "delivered": 12,
+    "missing": 0,
+    "extra": 0
+   },
+   "near_page_bottom": false,
+   "near_page_top": false,
+   "markdown_same_as_82": false,
+   "status_82": "unverified"
+  },
+  {
+   "id": "P14-T00",
+   "paper": "14",
+   "ref": "#/tables/0",
+   "kind": "table",
+   "page": 7,
+   "bbox": {
+    "b": 382.7634109334131,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 69.81909967847167,
+    "r": 525.0678506746888,
+    "t": 772.4133276023533,
+    "unit": "pt"
+   },
+   "form": "html",
+   "grid_cells": 221,
+   "status": "disputed",
+   "status_reason": "TABLE_D3_UNFAITHFUL",
+   "d3_p": 0.243168521566344,
+   "markdown_sha256": "9f6946ab9da49b189c956fe3893c8255c85a0fd78d00cfe80dc257edeed023cd",
+   "material_sha256": "01eebe9edee232e8f4b0eebd1aef4783c9201a43bac2917819c0c8c740ca9275",
+   "images": {
+    "page": "a0375cab254f492e042606032987408dc435790836d6403e93fa660796c1a9a6",
+    "crop": "52cc479b12d830075984643fa424d388e09947dc50f2a35a11e434e765542a5c"
+   },
+   "markdown_matches_grid": true,
+   "numbers": {
+    "source": 175,
+    "delivered": 175,
+    "missing": 0,
+    "extra": 0
+   },
+   "near_page_bottom": false,
+   "near_page_top": true,
+   "markdown_same_as_82": false,
+   "status_82": "disputed"
+  },
+  {
+   "id": "P14-T01",
+   "paper": "14",
+   "ref": "#/tables/1",
+   "kind": "table",
+   "page": 12,
+   "bbox": {
+    "b": 473.1081450724324,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 68.95745597388594,
+    "r": 525.7077958241105,
+    "t": 772.2135017180601,
+    "unit": "pt"
+   },
+   "form": "markdown",
+   "grid_cells": 60,
+   "status": "disputed",
+   "status_reason": "TABLE_D3_UNFAITHFUL",
+   "d3_p": 0.060170962127719545,
+   "markdown_sha256": "276fa2707cb225a76980ddb557488997142535b0a34c83d94eb58746f01d5889",
+   "material_sha256": "2d6825baf19cac63aa10c4b994bdeab7ecbb797fdd2936ca2c8aef65c4709dbb",
+   "images": {
+    "page": "cb449adf3df8fc4e89429cff3efb4dfe4a08afec780ce5254ba444265c12c1d6",
+    "crop": "6ff9500aa50b99c0f37abf9f044771efd9ce5f610237fd98d0520589d2df0fa1"
+   },
+   "markdown_matches_grid": false,
+   "numbers": {
+    "source": 1,
+    "delivered": 1,
+    "missing": 0,
+    "extra": 0
+   },
+   "near_page_bottom": false,
+   "near_page_top": true,
+   "markdown_same_as_82": false,
+   "status_82": "disputed"
+  },
+  {
+   "id": "P14-T02",
+   "paper": "14",
+   "ref": "#/tables/2",
+   "kind": "table",
+   "page": 16,
+   "bbox": {
+    "b": 135.32320258944276,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 69.40849365070461,
+    "r": 525.8089169278741,
+    "t": 520.4959972448903,
+    "unit": "pt"
+   },
+   "form": "markdown",
+   "grid_cells": 30,
+   "status": "disputed",
+   "status_reason": "TABLE_D3_UNFAITHFUL",
+   "d3_p": 0.11916759686425804,
+   "markdown_sha256": "a73ded98e8da2e678ccf411910aafae17739e2d617f826265619563bb4aaeaeb",
+   "material_sha256": "0059babfb7cf5ac8970ffc9a211dceb8705f32e20d78bf600dbb1ec961eb74a1",
+   "images": {
+    "page": "0d1176e9167be34f37fdc1bba81dd15975841fdee9c5c186638f63d4f55bf7a2",
+    "crop": "1df22d524f5e6f92a2a09ba114322a36d1299e7df2a958afc2a70b090742aa9e"
+   },
+   "markdown_matches_grid": false,
+   "numbers": {
+    "source": 0,
+    "delivered": 0,
+    "missing": 0,
+    "extra": 0
+   },
+   "near_page_bottom": false,
+   "near_page_top": false,
+   "markdown_same_as_82": false,
+   "status_82": "disputed"
+  },
+  {
+   "id": "P15-T00",
+   "paper": "15",
+   "ref": "#/tables/0",
+   "kind": "table",
+   "page": 5,
+   "bbox": {
+    "b": 547.9692757841501,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 60.46864539356902,
+    "r": 534.3469942778348,
+    "t": 710.1224693705476,
+    "unit": "pt"
+   },
+   "form": "html",
+   "grid_cells": 59,
+   "status": "unverified",
+   "status_reason": "",
+   "d3_p": 0.8955078057392472,
+   "markdown_sha256": "0bb95d22ab8998e1ab2d1cb5a506a04ea678b86d18b0338b4a93aae66c40fa26",
+   "material_sha256": "fc5e3ac68bfc3cfb62243656fed8ebf681fa138275a39e4dcb30985c38514e54",
+   "images": {
+    "page": "c3212722eb5dfde86cf9169969807155a0d8a66d17e7ab7f9f012670827ec584",
+    "crop": "cd6af959bc82da6cf8c9143ee4840fd45d1b309a9d1b13150e0d0b70a2e283d5"
+   },
+   "markdown_matches_grid": true,
+   "numbers": {
+    "source": 7,
+    "delivered": 7,
+    "missing": 0,
+    "extra": 0
+   },
+   "near_page_bottom": false,
+   "near_page_top": false,
+   "markdown_same_as_82": false,
+   "status_82": "unverified"
+  },
+  {
+   "id": "P15-T01",
+   "paper": "15",
+   "ref": "#/tables/1",
+   "kind": "table",
+   "page": 6,
+   "bbox": {
+    "b": 441.3358370982146,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 60.468591963034115,
+    "r": 534.9859624117612,
+    "t": 687.9285609435617,
+    "unit": "pt"
+   },
+   "form": "html",
+   "grid_cells": 158,
+   "status": "disputed",
+   "status_reason": "TABLE_D3_UNFAITHFUL",
+   "d3_p": 0.04688690101109829,
+   "markdown_sha256": "9239a596d16ef2b36641c10b593f96e7d67ba7daff51d30fe5b51ca97510f6af",
+   "material_sha256": "d3baeb40d708e02aa7b648deb9c80d86541c9c42256829101343ed6d5cda248f",
+   "images": {
+    "page": "d289bd0d90c987302b4f32c27b537381834b8a422669afe4da8c2fec31147ace",
+    "crop": "d2f8f4bf33312e29870fe113d3032237f859c05bdb6496a7a5b289017426c36a"
+   },
+   "markdown_matches_grid": true,
+   "numbers": {
+    "source": 111,
+    "delivered": 112,
+    "missing": 0,
+    "extra": 1
+   },
+   "near_page_bottom": false,
+   "near_page_top": false,
+   "markdown_same_as_82": false,
+   "status_82": "disputed"
+  },
+  {
+   "id": "P15-T02",
+   "paper": "15",
+   "ref": "#/tables/2",
+   "kind": "table",
+   "page": 7,
+   "bbox": {
+    "b": 482.7658189311579,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 60.306285263877356,
+    "r": 534.6905984148383,
+    "t": 675.3234114282236,
+    "unit": "pt"
+   },
+   "form": "markdown",
+   "grid_cells": 88,
+   "status": "unverified",
+   "status_reason": "",
+   "d3_p": 0.47317119579639205,
+   "markdown_sha256": "8a5d01a9c87903469b0fc4222179e1ac13691d202660c85fba4648bc5a615e70",
+   "material_sha256": "56b124f34c03511a834c1038a56f288ef37b4464a26dbd1ddf222bf1f227d5ca",
+   "images": {
+    "page": "6ffc31f01c5c241db3665e07ee5b19056618c01d172af5500f74ff8c2c520b0e",
+    "crop": "018cd4afb915b4b325d0142cff3b236ab7b5b871d801aad9ff75edacfe9682ff"
+   },
+   "markdown_matches_grid": false,
+   "numbers": {
+    "source": 60,
+    "delivered": 60,
+    "missing": 0,
+    "extra": 0
+   },
+   "near_page_bottom": false,
+   "near_page_top": false,
+   "markdown_same_as_82": false,
+   "status_82": "disputed"
+  },
+  {
+   "id": "P15-T03",
+   "paper": "15",
+   "ref": "#/tables/3",
+   "kind": "table",
+   "page": 8,
+   "bbox": {
+    "b": 572.4256449886586,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 60.110553948674344,
+    "r": 534.3854642629623,
+    "t": 722.6642879261071,
+    "unit": "pt"
+   },
+   "form": "markdown",
+   "grid_cells": 50,
+   "status": "unverified",
+   "status_reason": "",
+   "d3_p": 0.9844690966514053,
+   "markdown_sha256": "4927a6091ae475ab0254ee98adeb7514c13caa2eb55948713d52948ae012bd16",
+   "material_sha256": "cea8b71b80959d9143645729731d72aca88d9512ebc9557368e0f6a39f152321",
+   "images": {
+    "page": "f818325a72d3409d17cd31bbf593b9c099ad824845b921f51308a8ef66903dc5",
+    "crop": "f3c75bd8310b6d81005511635913596a14b1faba1524052f8d757b8c21af61bd"
+   },
+   "markdown_matches_grid": true,
+   "numbers": {
+    "source": 76,
+    "delivered": 76,
+    "missing": 0,
+    "extra": 0
+   },
+   "near_page_bottom": false,
+   "near_page_top": true,
+   "markdown_same_as_82": false,
+   "status_82": "unverified"
+  },
+  {
+   "id": "P15-T04",
+   "paper": "15",
+   "ref": "#/tables/4",
+   "kind": "document_index",
+   "page": 14,
+   "bbox": {
+    "b": 337.3445092989641,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 61.00519482502713,
+    "r": 533.6991108775138,
+    "t": 735.8365096598344,
+    "unit": "pt"
+   },
+   "form": "html",
+   "grid_cells": 98,
+   "status": "disputed",
+   "status_reason": "TABLE_D3_UNFAITHFUL",
+   "d3_p": 0.055618766411198894,
+   "markdown_sha256": "0566dc006ebdae968c7067d7c328d49d4e9fbbc3d62472c89a087862916cce45",
+   "material_sha256": "288454e444373716fd04b50f83ce049f196650559999814e89ddfe3fee07332a",
+   "images": {
+    "page": "62dd61e5fedc6eb99098c8f60280e180947ab6e732a00a5a1022565c32b3b9e1",
+    "crop": "28c04bfd4397935a2506d6371454ade0a26e69ad3362708bca7d570566c4f984"
+   },
+   "markdown_matches_grid": true,
+   "numbers": {
+    "source": 45,
+    "delivered": 45,
+    "missing": 0,
+    "extra": 0
+   },
+   "near_page_bottom": false,
+   "near_page_top": true,
+   "markdown_same_as_82": false,
+   "status_82": "unverified"
+  },
+  {
+   "id": "P15-T05",
+   "paper": "15",
+   "ref": "#/tables/5",
+   "kind": "table",
+   "page": 15,
+   "bbox": {
+    "b": 453.90270731264104,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 59.825994369201354,
+    "r": 535.3428783848881,
+    "t": 548.5210225510582,
+    "unit": "pt"
+   },
+   "form": "markdown",
+   "grid_cells": 15,
+   "status": "disputed",
+   "status_reason": "TABLE_D3_UNFAITHFUL",
+   "d3_p": 0.005289507401165879,
+   "markdown_sha256": "e3f921096a79f8e3a5c374a9400b2c01a75a3a5dcf2e437fd864addb2405fe46",
+   "material_sha256": "3f5c6cea7078510be6a0b555be47474120cefdf58bf3451eb1ffeaa23c81bf8f",
+   "images": {
+    "page": "64b74a03d9bb7ebb2dfe82cf00b250680970a58a6f85a1b199e682b587a8ae92",
+    "crop": "d67862f58daa0703f5eb99a78a663852a8130d7ceee6e01d1b89f253efd21612"
+   },
+   "markdown_matches_grid": false,
+   "numbers": {
+    "source": 4,
+    "delivered": 5,
+    "missing": 0,
+    "extra": 1
+   },
+   "near_page_bottom": false,
+   "near_page_top": false,
+   "markdown_same_as_82": false,
+   "status_82": "unverified"
+  },
+  {
+   "id": "P15-T06",
+   "paper": "15",
+   "ref": "#/tables/6",
+   "kind": "table",
+   "page": 16,
+   "bbox": {
+    "b": 615.2799250027961,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 60.13239177158102,
+    "r": 534.9501792192459,
+    "t": 722.8098225021921,
+    "unit": "pt"
+   },
+   "form": "markdown",
+   "grid_cells": 24,
+   "status": "unverified",
+   "status_reason": "",
+   "d3_p": 0.8465789532356709,
+   "markdown_sha256": "f3b390e33bbc90efe2827ea4333281044a71e6764ac00e771c62507f2c0dca6d",
+   "material_sha256": "f535e3f52f289b8ce33950048992e5f1adc466ab55fd0f6327895c1c2cc5d801",
+   "images": {
+    "page": "464cbf5a906f26538c3822150ef92a32876a091a983c00b7bbfd87aaa329272d",
+    "crop": "f217ffb57b1c00133196ad6ecb960d664b9907a2be51e382b7e317aef6a07b91"
+   },
+   "markdown_matches_grid": true,
+   "numbers": {
+    "source": 8,
+    "delivered": 8,
+    "missing": 0,
+    "extra": 0
+   },
+   "near_page_bottom": false,
+   "near_page_top": true,
+   "markdown_same_as_82": false,
+   "status_82": "disputed"
+  },
+  {
+   "id": "P15-T07",
+   "paper": "15",
+   "ref": "#/tables/7",
+   "kind": "table",
+   "page": 16,
+   "bbox": {
+    "b": 294.8273281902252,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 59.925943817663935,
+    "r": 535.0045867696404,
+    "t": 454.0052329810854,
+    "unit": "pt"
+   },
+   "form": "markdown",
+   "grid_cells": 33,
+   "status": "unverified",
+   "status_reason": "",
+   "d3_p": 0.9311046580621931,
+   "markdown_sha256": "687eafb280184b708887c93b10cab1a590963bfa5e942d030a89763db72dacbb",
+   "material_sha256": "92c908988e04ae22a1af0aac718c01202b2a745c8970e26eb0a4d59771084280",
+   "images": {
+    "page": "614139dbffe0d958bac841341a7d31c4d4a4bd6debaa72389f79a837f7b27fbf",
+    "crop": "3e4a22adeaa4ba1b6601d56e35eb3833524bdcb2c63bde4c6f59a8d743159faf"
+   },
+   "markdown_matches_grid": true,
+   "numbers": {
+    "source": 1,
+    "delivered": 1,
+    "missing": 0,
+    "extra": 0
+   },
+   "near_page_bottom": false,
+   "near_page_top": false,
+   "markdown_same_as_82": false,
+   "status_82": "disputed"
+  },
+  {
+   "id": "P15-T08",
+   "paper": "15",
+   "ref": "#/tables/8",
+   "kind": "table",
+   "page": 17,
+   "bbox": {
+    "b": 290.4247661382933,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 60.13572736354544,
+    "r": 535.9721374273299,
+    "t": 465.81112472963855,
+    "unit": "pt"
+   },
+   "form": "markdown",
+   "grid_cells": 26,
+   "status": "unverified",
+   "status_reason": "",
+   "d3_p": 0.6987418112399044,
+   "markdown_sha256": "069b7a518ac58509caa66736c79d22e9fddde4faacbb3ba4ab236238ef651ce0",
+   "material_sha256": "b9df8633e0e04e4f07aa064958441109e75136dd4625b6c4b6c5ac0113fb462c",
+   "images": {
+    "page": "7f440e862b8518cf2179c0a6ffdb8dbd264c430a2cd4d22778edcf891543a55b",
+    "crop": "f3f6b68253ab9dfa95c02dd227e9ce978b98dbb3633a21579d768c61f20439d3"
+   },
+   "markdown_matches_grid": true,
+   "numbers": {
+    "source": 12,
+    "delivered": 12,
+    "missing": 0,
+    "extra": 0
+   },
+   "near_page_bottom": false,
+   "near_page_top": false,
+   "markdown_same_as_82": false,
+   "status_82": "unverified"
+  },
+  {
+   "id": "P15-T09",
+   "paper": "15",
+   "ref": "#/tables/9",
+   "kind": "table",
+   "page": 18,
+   "bbox": {
+    "b": 548.7754143658858,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 59.35533623667433,
+    "r": 534.7517840102314,
+    "t": 697.8061157447903,
+    "unit": "pt"
+   },
+   "form": "markdown",
+   "grid_cells": 44,
+   "status": "unverified",
+   "status_reason": "",
+   "d3_p": 0.9194595510487985,
+   "markdown_sha256": "b60f6a921ac3838d9d9e358c45ba43ccdd2dcd1e8274acc2db2c364bacf9e467",
+   "material_sha256": "0407e9c803bdb526ea141c8b82a313f29f2458d1d37aaeac2e9e6a0e120d5fc3",
+   "images": {
+    "page": "cb0d0f92c42e265bf984dc1e5cd262352a381dc22df7a41a26f8e4f4d707b490",
+    "crop": "a51c83f7bb84809ac325b861432df4a64a5c5f7771842e0b3916d4ea60c97f03"
+   },
+   "markdown_matches_grid": true,
+   "numbers": {
+    "source": 41,
+    "delivered": 41,
+    "missing": 0,
+    "extra": 0
+   },
+   "near_page_bottom": false,
+   "near_page_top": false,
+   "markdown_same_as_82": false,
+   "status_82": "disputed"
+  },
+  {
+   "id": "P15-T10",
+   "paper": "15",
+   "ref": "#/tables/10",
+   "kind": "table",
+   "page": 18,
+   "bbox": {
+    "b": 296.16833952260413,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 60.844800175726405,
+    "r": 533.9249235838652,
+    "t": 492.1420964463139,
+    "unit": "pt"
+   },
+   "form": "markdown",
+   "grid_cells": 18,
+   "status": "unverified",
+   "status_reason": "",
+   "d3_p": 0.4177281437063766,
+   "markdown_sha256": "f1f19e236356490b0b33f7e052bb0995f108a9a15084900f4a608a06d28b3563",
+   "material_sha256": "6fb7bd72da34f9138ceb3c2f19c147902f429595d6c00a620181afa395819151",
+   "images": {
+    "page": "3fcec5a64321ad0e0406fb46dbc3634517f4561d336ca68f669d4870806117fc",
+    "crop": "552472f0b4d2f752dca0cf07cbde29a6f1c453c2ef1c796d256b9b1bf6c9d419"
+   },
+   "markdown_matches_grid": false,
+   "numbers": {
+    "source": 5,
+    "delivered": 5,
+    "missing": 0,
+    "extra": 0
+   },
+   "near_page_bottom": false,
+   "near_page_top": false,
+   "markdown_same_as_82": false,
+   "status_82": "unverified"
+  },
+  {
+   "id": "P15-T11",
+   "paper": "15",
+   "ref": "#/tables/11",
+   "kind": "table",
+   "page": 19,
+   "bbox": {
+    "b": 514.9468564675224,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 60.83511398304253,
+    "r": 533.9803081497549,
+    "t": 711.5164370414936,
+    "unit": "pt"
+   },
+   "form": "markdown",
+   "grid_cells": 18,
+   "status": "disputed",
+   "status_reason": "TABLE_D3_UNFAITHFUL",
+   "d3_p": 0.2564690841149184,
+   "markdown_sha256": "470fec56b181ab0870a71813e20c6ef1b5a7f3c949990683b6af8d687194cce9",
+   "material_sha256": "fe28c6cb310841a5ea14b537d00c8bf6a1ec008d5c6abd5815ee3a0882065c0a",
+   "images": {
+    "page": "2f0a235087cf55a94f3a4a2db855a7d08f2e506ed76df45f4e35ae2117dcd9b0",
+    "crop": "c65748d77427773cb837555279d61642ff4f2cf17f57626f6f7b1f56518de768"
+   },
+   "markdown_matches_grid": false,
+   "numbers": {
+    "source": 5,
+    "delivered": 5,
+    "missing": 0,
+    "extra": 0
+   },
+   "near_page_bottom": false,
+   "near_page_top": false,
+   "markdown_same_as_82": false,
+   "status_82": "unverified"
+  },
+  {
+   "id": "P15-T12",
+   "paper": "15",
+   "ref": "#/tables/12",
+   "kind": "table",
+   "page": 21,
+   "bbox": {
+    "b": 339.88964799091207,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 59.74023454422131,
+    "r": 535.895197457075,
+    "t": 489.078867479212,
+    "unit": "pt"
+   },
+   "form": "markdown",
+   "grid_cells": 33,
+   "status": "disputed",
+   "status_reason": "TABLE_D3_UNFAITHFUL",
+   "d3_p": 0.0031435829333767086,
+   "markdown_sha256": "020849feb9960d0bfe8e935718351859899219a4f15737cd31553085de83e540",
+   "material_sha256": "c068c1c3e6fe379a5d646cc87d270a56a96e42410e3455ce9b7d78401cfd0212",
+   "images": {
+    "page": "4d1e31520d0eda5afdd6063d5f48349f1b58fe91aec8d0a0ddfdb56fdb95b163",
+    "crop": "36b620dbe99634c62dd882499fdf0cbbd34d7cb7f813a68efc9face0a2c8d76b"
+   },
+   "markdown_matches_grid": false,
+   "numbers": {
+    "source": 19,
+    "delivered": 25,
+    "missing": 0,
+    "extra": 6
+   },
+   "near_page_bottom": false,
+   "near_page_top": false,
+   "markdown_same_as_82": false,
+   "status_82": "disputed"
+  },
+  {
+   "id": "P15-T13",
+   "paper": "15",
+   "ref": "#/tables/13",
+   "kind": "table",
+   "page": 23,
+   "bbox": {
+    "b": 627.253549965468,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 59.552540708053854,
+    "r": 534.9740550354122,
+    "t": 711.0560632252274,
+    "unit": "pt"
+   },
+   "form": "markdown",
+   "grid_cells": 6,
+   "status": "disputed",
+   "status_reason": "TABLE_D3_UNFAITHFUL",
+   "d3_p": 0.2287922917888276,
+   "markdown_sha256": "1bc15d9677314f3f9d7e97aff64c936de7df5628c3e93686154169508d355f7b",
+   "material_sha256": "ae0d30bce97c97919a29ac1ded1b52f9098ad70abf5ce36c35f4e25c4342247a",
+   "images": {
+    "page": "2fa5c31623054a2235e1051397ec1f4719dcbb41224bd6318374ec4700aaf669",
+    "crop": "2530b52841f4f51caa4aefebb00099c95d51f584d6e6cac19b68b19e34678f7e"
+   },
+   "markdown_matches_grid": false,
+   "numbers": {
+    "source": 15,
+    "delivered": 15,
+    "missing": 0,
+    "extra": 0
+   },
+   "near_page_bottom": false,
+   "near_page_top": false,
+   "markdown_same_as_82": false,
+   "status_82": "disputed"
+  },
+  {
+   "id": "P15-T14",
+   "paper": "15",
+   "ref": "#/tables/14",
+   "kind": "table",
+   "page": 24,
+   "bbox": {
+    "b": 478.1779478362313,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 57.712660238798705,
+    "r": 535.9464297071099,
+    "t": 656.8865042482757,
+    "unit": "pt"
+   },
+   "form": "markdown",
+   "grid_cells": 52,
+   "status": "unverified",
+   "status_reason": "",
+   "d3_p": 0.7547852973603262,
+   "markdown_sha256": "d50a1a0749ad9c73ba92f9b37630f775799ea93dea035fed7984472dacecd0d7",
+   "material_sha256": "8cf0b41d08108fb55a79acf5481259c29f5e3a694caa4575cc40c4841116bb1b",
+   "images": {
+    "page": "d84ac260cab8ece5ba6b3b8758e3ddf21370cf0a673f012d15b387cbc19a40c5",
+    "crop": "77dd5ae327b1258a2a32fde1c9a80bf4bbd69c9d08b6210baf09b2038b531456"
+   },
+   "markdown_matches_grid": true,
+   "numbers": {
+    "source": 46,
+    "delivered": 46,
+    "missing": 0,
+    "extra": 0
+   },
+   "near_page_bottom": false,
+   "near_page_top": false,
+   "markdown_same_as_82": false,
+   "status_82": "disputed"
+  },
+  {
+   "id": "P15-T15",
+   "paper": "15",
+   "ref": "#/tables/15",
+   "kind": "table",
+   "page": 24,
+   "bbox": {
+    "b": 137.88268266953617,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 57.898247385304416,
+    "r": 536.1719981595874,
+    "t": 317.86307610135145,
+    "unit": "pt"
+   },
+   "form": "markdown",
+   "grid_cells": 52,
+   "status": "unverified",
+   "status_reason": "",
+   "d3_p": 0.9014863177459048,
+   "markdown_sha256": "68e996e9c0f6d7e50b5514ae5111e368170540e964d16eb7667e296132305488",
+   "material_sha256": "c3242d33f92c7be9a791cffe46e868f9bc40e022b189dea1ee9f6355510b87b2",
+   "images": {
+    "page": "edb53564f96c0dbdbe2b0148ffbeebb7efeacd0b712d2a07ffed2f81e48cb119",
+    "crop": "2d4cb2bf74b6ad794e1985f4c40fad0bf04a11a097013e562808c3f69ff935a4"
+   },
+   "markdown_matches_grid": true,
+   "numbers": {
+    "source": 45,
+    "delivered": 45,
+    "missing": 0,
+    "extra": 0
+   },
+   "near_page_bottom": false,
+   "near_page_top": false,
+   "markdown_same_as_82": false,
+   "status_82": "unverified"
+  },
+  {
+   "id": "P15-T16",
+   "paper": "15",
+   "ref": "#/tables/16",
+   "kind": "table",
+   "page": 25,
+   "bbox": {
+    "b": 565.4389173608681,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 76.45276010595262,
+    "r": 518.487345996499,
+    "t": 639.9002437360404,
+    "unit": "pt"
+   },
+   "form": "markdown",
+   "grid_cells": 9,
+   "status": "unverified",
+   "status_reason": "",
+   "d3_p": 0.6710190464244764,
+   "markdown_sha256": "c9c83aaadde774b1e978e9eebbc0e103dd3a66575f88251cd625dcd23f80db03",
+   "material_sha256": "cd39e6564c416cc05607980614116411f2b85309ce739258680e5bc63dd59d5d",
+   "images": {
+    "page": "8ab131b8ad34e617aa841fb4d2d18af70f2d82d526cab2aa3f02a17f7719fb8b",
+    "crop": "228630271bc9202222766daff327f3057befd8649c83ee112fa6ea4b186de7c9"
+   },
+   "markdown_matches_grid": false,
+   "numbers": {
+    "source": 2,
+    "delivered": 2,
+    "missing": 0,
+    "extra": 0
+   },
+   "near_page_bottom": false,
+   "near_page_top": false,
+   "markdown_same_as_82": false,
+   "status_82": "unverified"
+  },
+  {
+   "id": "P15-T17",
+   "paper": "15",
+   "ref": "#/tables/17",
+   "kind": "table",
+   "page": 26,
+   "bbox": {
+    "b": 607.3163352471548,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 67.64914063047617,
+    "r": 526.6780332744121,
+    "t": 667.0586067511392,
+    "unit": "pt"
+   },
+   "form": "markdown",
+   "grid_cells": 8,
+   "status": "unverified",
+   "status_reason": "",
+   "d3_p": 0.9998029617456974,
+   "markdown_sha256": "d8fba511717c199b4220d558db343000450e33719ec7495567c4ac13475c0a37",
+   "material_sha256": "1d0585c0f869003945a22d17beb1b6870aaff2ba9c15d94fd5f39883262f785a",
+   "images": {
+    "page": "5ab042968fc52fc2d82dbd27b50750fbbe1edd6eb869cc1c26d0413950676e37",
+    "crop": "e6ef311795afef2bf1d0d7c75b07622a8d3999531099143b2d8f9dec77f911d2"
+   },
+   "markdown_matches_grid": true,
+   "numbers": {
+    "source": 1,
+    "delivered": 1,
+    "missing": 0,
+    "extra": 0
+   },
+   "near_page_bottom": false,
+   "near_page_top": false,
+   "markdown_same_as_82": true,
+   "status_82": "unverified"
+  },
+  {
+   "id": "P15-T18",
+   "paper": "15",
+   "ref": "#/tables/18",
+   "kind": "table",
+   "page": 27,
+   "bbox": {
+    "b": 608.6267261901636,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 66.87284838892519,
+    "r": 526.5057732298969,
+    "t": 656.3148015923312,
+    "unit": "pt"
+   },
+   "form": "markdown",
+   "grid_cells": 9,
+   "status": "unverified",
+   "status_reason": "",
+   "d3_p": 0.9944179887043577,
+   "markdown_sha256": "c02a34f6484c0923d5e7b931a131dba4193aefca2a385fde4f9ecf756ad78641",
+   "material_sha256": "73daf129126f7d73c9eb74cf3304ac7eabcc047308998c20e4c46893485b28cb",
+   "images": {
+    "page": "4015000d04a40a4f3ce8162c4a079d347439d0f6f3360e1a0fff3efe66a26bc6",
+    "crop": "59ea0ea52c618b8ffdb315b8f066ed3463f5ac72f620cac4948f6360db79db97"
+   },
+   "markdown_matches_grid": true,
+   "numbers": {
+    "source": 6,
+    "delivered": 6,
+    "missing": 0,
+    "extra": 0
+   },
+   "near_page_bottom": false,
+   "near_page_top": false,
+   "markdown_same_as_82": false,
+   "status_82": "disputed"
+  },
+  {
+   "id": "P15-T19",
+   "paper": "15",
+   "ref": "#/tables/19",
+   "kind": "table",
+   "page": 27,
+   "bbox": {
+    "b": 386.5713851355512,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 67.64970546755939,
+    "r": 526.9244243696331,
+    "t": 443.592134130194,
+    "unit": "pt"
+   },
+   "form": "markdown",
+   "grid_cells": 8,
+   "status": "unverified",
+   "status_reason": "",
+   "d3_p": 0.9997216022653224,
+   "markdown_sha256": "a3b0fd978b572ecd388c4df2234ee6b238540016fdcaa4536c1f1b51a5e5080d",
+   "material_sha256": "5ccf962636cce8bb22add856dda5e887a673ba0ab8bbb2daee52a29797633103",
+   "images": {
+    "page": "e7f6ddb427f98df724492a28a0074d2e4f0e6155c50d0671c2de96d26d24405a",
+    "crop": "2ba38f9e1ef420eef54c71e609541e5e9c3efc8e198c06ccc6aab9444b60a6e7"
+   },
+   "markdown_matches_grid": true,
+   "numbers": {
+    "source": 0,
+    "delivered": 0,
+    "missing": 0,
+    "extra": 0
+   },
+   "near_page_bottom": false,
+   "near_page_top": false,
+   "markdown_same_as_82": false,
+   "status_82": "unverified"
+  },
+  {
+   "id": "P16-T00",
+   "paper": "16",
+   "ref": "#/tables/0",
+   "kind": "document_index",
+   "page": 20,
+   "bbox": {
+    "b": 304.22955322265625,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 106.93167877197266,
+    "r": 504.19110107421875,
+    "t": 641.5610656738281,
+    "unit": "pt"
+   },
+   "form": "html",
+   "grid_cells": 57,
+   "status": "disputed",
+   "status_reason": "TABLE_D3_UNFAITHFUL",
+   "d3_p": 0.08438662683153852,
+   "markdown_sha256": "6fbf2b8b9aeb010e1cc735dcf48be3dd7674e08bb981b2a27112f20115743836",
+   "material_sha256": "15113d99c7d7a9aa44ed634a057563d1f6763cfa87560d4a185edc4da335bdd9",
+   "images": {
+    "page": "9bfaeb72311fda31a461c3135b164489034422cdd412eedd8147274892c868c3",
+    "crop": "d33d278c4ff1eecb53a98a30d5c2f1746d679d5a3b61a12fdcebc694de56ddc1"
+   },
+   "markdown_matches_grid": true,
+   "numbers": {
+    "source": 30,
+    "delivered": 30,
+    "missing": 0,
+    "extra": 0
+   },
+   "near_page_bottom": false,
+   "near_page_top": false,
+   "markdown_same_as_82": false,
+   "status_82": "unverified"
+  },
+  {
+   "id": "P16-T01",
+   "paper": "16",
+   "ref": "#/tables/1",
+   "kind": "table",
+   "page": 25,
+   "bbox": {
+    "b": 596.9937744140625,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 131.45103454589844,
+    "r": 480.10528564453125,
+    "t": 641.518310546875,
+    "unit": "pt"
+   },
+   "form": "markdown",
+   "grid_cells": 8,
+   "status": "unverified",
+   "status_reason": "",
+   "d3_p": 0.9579172528788878,
+   "markdown_sha256": "3774f5c6c6c8ccd83f06138d6ebfc528c5c2685d2f2755d92613b7dbf348fa60",
+   "material_sha256": "0a77654be97f01d90412e5887ecccf751fda8aaeb261528864f14975618087cf",
+   "images": {
+    "page": "268869744a2d4ee7a10c8a77fbcfca686e2489df06106a087d358e80542cd51f",
+    "crop": "1b38e43ea6e2431770eb26fffa8b73e1b9fc6f9c4512a106cae1b5573b0afe48"
+   },
+   "markdown_matches_grid": false,
+   "numbers": {
+    "source": 6,
+    "delivered": 6,
+    "missing": 0,
+    "extra": 0
+   },
+   "near_page_bottom": false,
+   "near_page_top": false,
+   "markdown_same_as_82": false,
+   "status_82": "disputed"
+  },
+  {
+   "id": "P16-T02",
+   "paper": "16",
+   "ref": "#/tables/2",
+   "kind": "table",
+   "page": 27,
+   "bbox": {
+    "b": 320.8768005371094,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 133.092529296875,
+    "r": 453.0890197753906,
+    "t": 718.2258453369141,
+    "unit": "pt"
+   },
+   "form": "markdown",
+   "grid_cells": 54,
+   "status": "unverified",
+   "status_reason": "",
+   "d3_p": 0.8911526207407526,
+   "markdown_sha256": "e308ad339bc7c7c708fdca15b6696a625ee809e2c278c066b7e90a74297a09ba",
+   "material_sha256": "b4482bc18dfe557393ca0c41c625fdc6ca63239a0e0193411678def450685d38",
+   "images": {
+    "page": "3fee6fb6f7979f934a7a20a0ba9d710a3fd71f4f9bd7ad274c2550dafe5d6402",
+    "crop": "0105da3073ab77fa19a1c544d5d7e8d461304ad55b2ee42ded6fc8e145576015"
+   },
+   "markdown_matches_grid": true,
+   "numbers": {
+    "source": 54,
+    "delivered": 54,
+    "missing": 0,
+    "extra": 0
+   },
+   "near_page_bottom": false,
+   "near_page_top": true,
+   "markdown_same_as_82": false,
+   "status_82": "unverified"
+  },
+  {
+   "id": "P17-T00",
+   "paper": "17",
+   "ref": "#/tables/0",
+   "kind": "table",
+   "page": 7,
+   "bbox": {
+    "b": 660.1902160644531,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 190.94509887695312,
+    "r": 415.5210266113281,
+    "t": 726.7291030883789,
+    "unit": "pt"
+   },
+   "form": "markdown",
+   "grid_cells": 10,
+   "status": "unverified",
+   "status_reason": "",
+   "d3_p": 0.8293788998487185,
+   "markdown_sha256": "63e94925c91b27c9bc33c29ff69632ff4cf1a77027bc6cf0706e4945215f8419",
+   "material_sha256": "fd00b69a79d5d676deb0eb67ea0eda15a0f2b1fb90dee56da0114c3bc0b818b3",
+   "images": {
+    "page": "f95c91917cba89506238bdcb138cf4ac24ca797ed3718ccbe3b81b52fd8f15ca",
+    "crop": "e50e452fc98128f3ba644b3ef33804648cb2c2bacb5f7a2776a884f43c4f18f7"
+   },
+   "markdown_matches_grid": true,
+   "numbers": {
+    "source": 4,
+    "delivered": 4,
+    "missing": 0,
+    "extra": 0
+   },
+   "near_page_bottom": false,
+   "near_page_top": true,
+   "markdown_same_as_82": false,
+   "status_82": "unverified"
+  },
+  {
+   "id": "P17-T01",
+   "paper": "17",
+   "ref": "#/tables/1",
+   "kind": "table",
+   "page": 8,
+   "bbox": {
+    "b": 638.8111114501953,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 141.52178955078125,
+    "r": 467.8575134277344,
+    "t": 720.1555480957031,
+    "unit": "pt"
+   },
+   "form": "markdown",
+   "grid_cells": 18,
+   "status": "disputed",
+   "status_reason": "TABLE_D3_UNFAITHFUL",
+   "d3_p": 0.126362540748425,
+   "markdown_sha256": "b75933373f98737573d253b44b15be05d14541fd2af720c16e64aa0fc313208f",
+   "material_sha256": "e2c4176b1e0d7e9a245dbec48d3fec38776d09f0ddedf408a973ce4549b726c0",
+   "images": {
+    "page": "0d7b559be660d199ae366188dae74c19218194c40f1594e1b92e2883992188d8",
+    "crop": "046b2d558cecdae54dbf904d15a3394d3c23310bbb776619020d9819e6bd0a23"
+   },
+   "markdown_matches_grid": false,
+   "numbers": {
+    "source": 13,
+    "delivered": 12,
+    "missing": 1,
+    "extra": 0
+   },
+   "near_page_bottom": false,
+   "near_page_top": true,
+   "markdown_same_as_82": false,
+   "status_82": "unverified"
+  },
+  {
+   "id": "P17-T02",
+   "paper": "17",
+   "ref": "#/tables/2",
+   "kind": "table",
+   "page": 17,
+   "bbox": {
+    "b": 239.26495361328125,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 204.0804901123047,
+    "r": 407.5441589355469,
+    "t": 296.04736328125,
+    "unit": "pt"
+   },
+   "form": "markdown",
+   "grid_cells": 4,
+   "status": "unverified",
+   "status_reason": "",
+   "d3_p": 0.8634600757515589,
+   "markdown_sha256": "96cdc8e8d4fa3fca4afef08b31d56819099f9a113e81e52421a6818444c9e7c1",
+   "material_sha256": "69534c0a8c6663f731feaec2d840c9a1aca94389c5aadf1348d6b485650824e6",
+   "images": {
+    "page": "91439f56f66ff70b8db32b385316665a1a45b6c4a6c1f1c415fe699d1d9d0f81",
+    "crop": "a1c6b577fc521327686956bea1a7ca986eb123940b6152c05ff7ee565d988bcf"
+   },
+   "markdown_matches_grid": false,
+   "numbers": {
+    "source": 2,
+    "delivered": 2,
+    "missing": 0,
+    "extra": 0
+   },
+   "near_page_bottom": false,
+   "near_page_top": false,
+   "markdown_same_as_82": false,
+   "status_82": "disputed"
+  },
+  {
+   "id": "P17-T03",
+   "paper": "17",
+   "ref": "#/tables/3",
+   "kind": "table",
+   "page": 17,
+   "bbox": {
+    "b": 94.36383056640625,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 210.10333251953125,
+    "r": 401.99884033203125,
+    "t": 162.291748046875,
+    "unit": "pt"
+   },
+   "form": "markdown",
+   "grid_cells": 12,
+   "status": "unverified",
+   "status_reason": "",
+   "d3_p": 0.9842265743204639,
+   "markdown_sha256": "90133ce96a1c246570ca7b04522d97459f266ade393e451672037d5dfd0437a4",
+   "material_sha256": "aaa0fd90040145ac5c5f39d693a628a76877d223cb6bdec5497be574bced6d76",
+   "images": {
+    "page": "1568f374b770462b747529e571f29310ffcffeae1bac931dac7f37ae705f2727",
+    "crop": "554d79ab38fb2e07e5c22be2a824aaf0ac220e0e00092ca8e2c4a92ad29610ff"
+   },
+   "markdown_matches_grid": true,
+   "numbers": {
+    "source": 6,
+    "delivered": 6,
+    "missing": 0,
+    "extra": 0
+   },
+   "near_page_bottom": true,
+   "near_page_top": false,
+   "markdown_same_as_82": true,
+   "status_82": "unverified"
+  },
+  {
+   "id": "P17-T04",
+   "paper": "17",
+   "ref": "#/tables/4",
+   "kind": "table",
+   "page": 18,
+   "bbox": {
+    "b": 155.97021484375,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 238.9066619873047,
+    "r": 373.0621032714844,
+    "t": 224.02197265625,
+    "unit": "pt"
+   },
+   "form": "markdown",
+   "grid_cells": 12,
+   "status": "unverified",
+   "status_reason": "",
+   "d3_p": 0.9941969202901456,
+   "markdown_sha256": "d7f499467e68ea134d90e427ad9dc3cb082b1fa3dad451549dc1b6b8c3b5bc07",
+   "material_sha256": "401bdaf20b26ecd4f0b5543849e511455557e273f064030addf81d6e19b2336c",
+   "images": {
+    "page": "425db2141802eee0886455e32abd0440dcb20da024c0663835dc31fbc4a4be75",
+    "crop": "aac96b5cd800d41049e7c863ea0645c58793ce2cf9198440c9cd0640f0360f53"
+   },
+   "markdown_matches_grid": true,
+   "numbers": {
+    "source": 6,
+    "delivered": 6,
+    "missing": 0,
+    "extra": 0
+   },
+   "near_page_bottom": false,
+   "near_page_top": false,
+   "markdown_same_as_82": true,
+   "status_82": "unverified"
+  },
+  {
+   "id": "P17-T05",
+   "paper": "17",
+   "ref": "#/tables/5",
+   "kind": "table",
+   "page": 19,
+   "bbox": {
+    "b": 123.40618896484375,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 205.83779907226562,
+    "r": 405.69287109375,
+    "t": 196.000732421875,
+    "unit": "pt"
+   },
+   "form": "markdown",
+   "grid_cells": 4,
+   "status": "unverified",
+   "status_reason": "",
+   "d3_p": 0.8699380808463587,
+   "markdown_sha256": "d2baaf74aa69d30b4301db565f2b6a21774b08856c1c842b57785e639bace011",
+   "material_sha256": "a655c6d1e091aa757fe0df127ea8c050fc44f074e562787c3322555406f82a3c",
+   "images": {
+    "page": "cb0e47fbb87f433a1768063f2bacdf69ae530ccd5d306f11a6d6f67fee394386",
+    "crop": "8e20aa0a7278c3f12a3e5ea4313c08fcde55bf52acaf6f82e1c289e82aa8ab95"
+   },
+   "markdown_matches_grid": false,
+   "numbers": {
+    "source": 21,
+    "delivered": 21,
+    "missing": 0,
+    "extra": 0
+   },
+   "near_page_bottom": false,
+   "near_page_top": false,
+   "markdown_same_as_82": false,
+   "status_82": "unverified"
+  },
+  {
+   "id": "P17-T06",
+   "paper": "17",
+   "ref": "#/tables/6",
+   "kind": "table",
+   "page": 20,
+   "bbox": {
+    "b": 631.4949645996094,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 205.95367431640625,
+    "r": 406.5845031738281,
+    "t": 703.7221908569336,
+    "unit": "pt"
+   },
+   "form": "markdown",
+   "grid_cells": 4,
+   "status": "unverified",
+   "status_reason": "",
+   "d3_p": 0.8343365454267212,
+   "markdown_sha256": "562762748e2f7ecddc8cb3969eeb90bf10406c1dade717ec7e342f4d2292a1b5",
+   "material_sha256": "c4460b04f6f77d40151569cc792c2dfb0525db1afd4d4055648523735d39e3c2",
+   "images": {
+    "page": "5a61135578a5f209ca8728b5e6578da70c81b2e622877810e485fff4f550e38d",
+    "crop": "ff8fa9d15dc38b046fd811d50b5c8093e1de03384212c0e628504758e1834d61"
+   },
+   "markdown_matches_grid": false,
+   "numbers": {
+    "source": 21,
+    "delivered": 21,
+    "missing": 0,
+    "extra": 0
+   },
+   "near_page_bottom": false,
+   "near_page_top": true,
+   "markdown_same_as_82": false,
+   "status_82": "unverified"
+  },
+  {
+   "id": "P17-T07",
+   "paper": "17",
+   "ref": "#/tables/7",
+   "kind": "table",
+   "page": 21,
+   "bbox": {
+    "b": 582.4642639160156,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 139.1246795654297,
+    "r": 472.48876953125,
+    "t": 704.0272903442383,
+    "unit": "pt"
+   },
+   "form": "markdown",
+   "grid_cells": 90,
+   "status": "unverified",
+   "status_reason": "",
+   "d3_p": 0.9340615165125705,
+   "markdown_sha256": "8fe4840387667d64f965f84fe368f7f73b4700ce5107d6321257fff0b23d4cac",
+   "material_sha256": "a1d6d1c0b5d66c662b447a026981f18924debe3160c977e0b572bafa1c0644d9",
+   "images": {
+    "page": "a579190450a702f1dbe416c974bef1699880e9f70f1ca7c4001c068861ee666f",
+    "crop": "e018fe0c29c9ce89d684da834f1eec93b563b087e9b99c62f6c951c99326cec1"
+   },
+   "markdown_matches_grid": true,
+   "numbers": {
+    "source": 89,
+    "delivered": 89,
+    "missing": 0,
+    "extra": 0
+   },
+   "near_page_bottom": false,
+   "near_page_top": true,
+   "markdown_same_as_82": false,
+   "status_82": "unverified"
+  },
+  {
+   "id": "P17-T08",
+   "paper": "17",
+   "ref": "#/tables/8",
+   "kind": "table",
+   "page": 21,
+   "bbox": {
+    "b": 386.0772705078125,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 111.22106170654297,
+    "r": 498.16748046875,
+    "t": 437.21990966796875,
+    "unit": "pt"
+   },
+   "form": "markdown",
+   "grid_cells": 28,
+   "status": "disputed",
+   "status_reason": "TABLE_D3_UNFAITHFUL",
+   "d3_p": 0.20696674580043756,
+   "markdown_sha256": "24b9b228cf087addcbb4c389410d050b9a2e3cf775df856411f26d0aa1d40675",
+   "material_sha256": "39ffddb2c6a63930b5008189b823c14a784e74a4efcd527e8f48f99f43d9f205",
+   "images": {
+    "page": "56fa857159e0faac9c75110980127b9b944559551ad377c0ef1d2a0955292fec",
+    "crop": "8fa54c6325cb4575f9f21e8cb2bd33997ca32b6bcfaaa1470d563ae5ff48ccb6"
+   },
+   "markdown_matches_grid": false,
+   "numbers": {
+    "source": 18,
+    "delivered": 18,
+    "missing": 0,
+    "extra": 0
+   },
+   "near_page_bottom": false,
+   "near_page_top": false,
+   "markdown_same_as_82": false,
+   "status_82": "unverified"
+  },
+  {
+   "id": "P18-T00",
+   "paper": "18",
+   "ref": "#/tables/0",
+   "kind": "table",
+   "page": 6,
+   "bbox": {
+    "b": 528.9332580566406,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 67.32804870605469,
+    "r": 528.0516357421875,
+    "t": 695.2505111694336,
+    "unit": "pt"
+   },
+   "form": "markdown",
+   "grid_cells": 165,
+   "status": "unverified",
+   "status_reason": "",
+   "d3_p": 0.8867034911803072,
+   "markdown_sha256": "300d0fff8d1f6b83267c0157a9a1d905c2b13ede2b4b58c58eddcd9c509949cc",
+   "material_sha256": "38153f593390c30beb436c3d93c29e7576be64ad5b2e13fffbce56053ad95e7c",
+   "images": {
+    "page": "b19a91f672f3fe3d7cbb43621fa7b6bdfcfd1c69c2c9fd062b04c72506dcc4b6",
+    "crop": "d832591417c851652ff1c7ec3cfb3932ffbccba8cf854f4c314dafe3ba284059"
+   },
+   "markdown_matches_grid": true,
+   "numbers": {
+    "source": 105,
+    "delivered": 105,
+    "missing": 0,
+    "extra": 0
+   },
+   "near_page_bottom": false,
+   "near_page_top": true,
+   "markdown_same_as_82": false,
+   "status_82": "unverified"
+  },
+  {
+   "id": "P18-T01",
+   "paper": "18",
+   "ref": "#/tables/1",
+   "kind": "table",
+   "page": 6,
+   "bbox": {
+    "b": 340.6964416503906,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 95.82875061035156,
+    "r": 501.0061340332031,
+    "t": 508.1701354980469,
+    "unit": "pt"
+   },
+   "form": "markdown",
+   "grid_cells": 120,
+   "status": "unverified",
+   "status_reason": "",
+   "d3_p": 0.8628716759679258,
+   "markdown_sha256": "df55f9ec227ad9b382486651ca63e55fc4ec974b021fffaed364f8cad7726e06",
+   "material_sha256": "2084e39b44bebb8beccf650bdea6b7e3105eaf54592ae1224687bafffa81c6ac",
+   "images": {
+    "page": "e80ffc1f3478bc255f8d062ef2dd818e47d9e6c72524ef0a4ab5c250b1559430",
+    "crop": "4cf3c616040ccc84d17b75ab1e7051d1d4fe0df30343287ca88e104647feba15"
+   },
+   "markdown_matches_grid": true,
+   "numbers": {
+    "source": 66,
+    "delivered": 66,
+    "missing": 0,
+    "extra": 0
+   },
+   "near_page_bottom": false,
+   "near_page_top": false,
+   "markdown_same_as_82": false,
+   "status_82": "unverified"
+  },
+  {
+   "id": "P18-T02",
+   "paper": "18",
+   "ref": "#/tables/2",
+   "kind": "table",
+   "page": 7,
+   "bbox": {
+    "b": 469.7404479980469,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 77.57456970214844,
+    "r": 262.0980529785156,
+    "t": 566.0791625976562,
+    "unit": "pt"
+   },
+   "form": "markdown",
+   "grid_cells": 21,
+   "status": "disputed",
+   "status_reason": "TABLE_D3_UNFAITHFUL",
+   "d3_p": 0.14822357587637333,
+   "markdown_sha256": "5c5120aa810b9dc0d45066bb9b90da6e4daf7139a81df2b8d3869b6f9e8a6935",
+   "material_sha256": "af4014229a43aa88884be6e118af08e7d322f1c2cf0032f607ce0cc958ba35ce",
+   "images": {
+    "page": "4c9818c6bb63a76eb566d26141f5df3d379107e724652e0d74765ab25aa8a92f",
+    "crop": "efa51fa4d81ac55d11a79e5c81d3a3448da3c9d633aa0ee550df733a60f10b1e"
+   },
+   "markdown_matches_grid": false,
+   "numbers": {
+    "source": 13,
+    "delivered": 13,
+    "missing": 0,
+    "extra": 0
+   },
+   "near_page_bottom": false,
+   "near_page_top": false,
+   "markdown_same_as_82": false,
+   "status_82": "unverified"
+  },
+  {
+   "id": "P18-T03",
+   "paper": "18",
+   "ref": "#/tables/3",
+   "kind": "table",
+   "page": 7,
+   "bbox": {
+    "b": 630.4495544433594,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 318.8553771972656,
+    "r": 526.8572387695312,
+    "t": 682.6858749389648,
+    "unit": "pt"
+   },
+   "form": "markdown",
+   "grid_cells": 12,
+   "status": "disputed",
+   "status_reason": "TABLE_D3_UNFAITHFUL",
+   "d3_p": 0.24907537588793088,
+   "markdown_sha256": "1aa2ff254a0e4800badcf44f8996c9c15c79ee6d159884e983790347d7a2b3ea",
+   "material_sha256": "3931e2b2aba5fa74c0c3d2c1b0f5b2e45abf5a71d9f87727cc36c764975617bf",
+   "images": {
+    "page": "a72806771cf6fa9f6c47c248833ab368026bb5f418cc532c117cb527d70c6f5b",
+    "crop": "071ee3dddf7362071005678b7287df327c972b6ce6dd871fbb01760a182b631d"
+   },
+   "markdown_matches_grid": true,
+   "numbers": {
+    "source": 10,
+    "delivered": 10,
+    "missing": 0,
+    "extra": 0
+   },
+   "near_page_bottom": false,
+   "near_page_top": true,
+   "markdown_same_as_82": false,
+   "status_82": "disputed"
+  },
+  {
+   "id": "P18-T04",
+   "paper": "18",
+   "ref": "#/tables/4",
+   "kind": "table",
+   "page": 7,
+   "bbox": {
+    "b": 437.4960021972656,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 414.43023681640625,
+    "r": 537.6865234375,
+    "t": 526.7817687988281,
+    "unit": "pt"
+   },
+   "form": "markdown",
+   "grid_cells": 21,
+   "status": "unverified",
+   "status_reason": "",
+   "d3_p": 0.7488217755519263,
+   "markdown_sha256": "c6a6b315923374259396e443faf55890cf4a51e058048666549792fcb0a566fe",
+   "material_sha256": "203f46d87ecc9d48025eece4dec66a4e502c3accff3c2cad64ca806bd9cb1ccd",
+   "images": {
+    "page": "b988d3a4dd2613791fde903d89c5ed695ed44dc92c09fea15014db3eef67d1f8",
+    "crop": "e24c0f0085cb545d142ba51656dee5784f1e1c7e7010fe4d69d7d559c457acd6"
+   },
+   "markdown_matches_grid": false,
+   "numbers": {
+    "source": 15,
+    "delivered": 15,
+    "missing": 0,
+    "extra": 0
+   },
+   "near_page_bottom": false,
+   "near_page_top": false,
+   "markdown_same_as_82": false,
+   "status_82": "disputed"
+  },
+  {
+   "id": "P18-T05",
+   "paper": "18",
+   "ref": "#/tables/5",
+   "kind": "table",
+   "page": 16,
+   "bbox": {
+    "b": 636.2516174316406,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 169.19534301757812,
+    "r": 426.9891052246094,
+    "t": 696.9209060668945,
+    "unit": "pt"
+   },
+   "form": "markdown",
+   "grid_cells": 20,
+   "status": "unverified",
+   "status_reason": "",
+   "d3_p": 0.9979864741515562,
+   "markdown_sha256": "889afccfdd9af8df9d456ed9d9cc53851438024f8404b7556d71d25b24d381ed",
+   "material_sha256": "4bfc584ab3cb9bb85dfd7f9e8609aeeaafb0ac7d97df47e6f9c5f5ba784f3d4e",
+   "images": {
+    "page": "1f46f4995c305030e2ef165742f9c1db2d1b7dc9491b4e6fadad73935ba68f29",
+    "crop": "0697599736a4586044887cbda17fb8d51e8b49309556d7dda76cf9f5f5ce779d"
+   },
+   "markdown_matches_grid": true,
+   "numbers": {
+    "source": 16,
+    "delivered": 16,
+    "missing": 0,
+    "extra": 0
+   },
+   "near_page_bottom": false,
+   "near_page_top": true,
+   "markdown_same_as_82": false,
+   "status_82": "unverified"
+  },
+  {
+   "id": "P18-T06",
+   "paper": "18",
+   "ref": "#/tables/6",
+   "kind": "table",
+   "page": 16,
+   "bbox": {
+    "b": 467.6260070800781,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 68.36700439453125,
+    "r": 526.6438598632812,
+    "t": 594.2776336669922,
+    "unit": "pt"
+   },
+   "form": "markdown",
+   "grid_cells": 121,
+   "status": "unverified",
+   "status_reason": "",
+   "d3_p": 0.859235852859896,
+   "markdown_sha256": "c577c6b704993f0c3e9db9d2272c151e1e4c056073b57382f4d9aa4402c8043e",
+   "material_sha256": "220b198d8af1c2e43638e15c46b5dc67714ba28483cd660294f5007ab9729379",
+   "images": {
+    "page": "a895cdd1e67facc14c5aeb91d093a7a7d847eac5b9deb42bf2494f1fb0be8b2a",
+    "crop": "ac774debeb24f73d23ff8d8f107aa6d7f64d58c4f5a91dbe3c23843f5f80ee33"
+   },
+   "markdown_matches_grid": true,
+   "numbers": {
+    "source": 83,
+    "delivered": 83,
+    "missing": 0,
+    "extra": 0
+   },
+   "near_page_bottom": false,
+   "near_page_top": false,
+   "markdown_same_as_82": false,
+   "status_82": "unverified"
+  },
+  {
+   "id": "P18-T07",
+   "paper": "18",
+   "ref": "#/tables/7",
+   "kind": "table",
+   "page": 17,
+   "bbox": {
+    "b": 578.6015930175781,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 97.33893585205078,
+    "r": 499.1104431152344,
+    "t": 705.9012298583984,
+    "unit": "pt"
+   },
+   "form": "markdown",
+   "grid_cells": 88,
+   "status": "unverified",
+   "status_reason": "",
+   "d3_p": 0.8879891052198958,
+   "markdown_sha256": "a40a6d70a7085be346d6323e7554ecd01915e0b17dfea810641fc390c9033c34",
+   "material_sha256": "19d9dc2541f8d2e31e9d967c9b8664651442c8b293200eec2da8816a39cc5927",
+   "images": {
+    "page": "bba64a136aa82ee3e89263d7c5e62001db50cdf5483dc6f6ff1d7847e8063ac1",
+    "crop": "3264eb7bc8b61cc39a0d2f86f3261e069bfd1fd8fd400da83affbd71a32f9390"
+   },
+   "markdown_matches_grid": true,
+   "numbers": {
+    "source": 56,
+    "delivered": 56,
+    "missing": 0,
+    "extra": 0
+   },
+   "near_page_bottom": false,
+   "near_page_top": true,
+   "markdown_same_as_82": false,
+   "status_82": "disputed"
+  },
+  {
+   "id": "P19-T00",
+   "paper": "19",
+   "ref": "#/tables/0",
+   "kind": "table",
+   "page": 19,
+   "bbox": {
+    "b": 598.4726724768491,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 86.97533148434012,
+    "r": 509.82256194949144,
+    "t": 739.9235764293613,
+    "unit": "pt"
+   },
+   "form": "html",
+   "grid_cells": 93,
+   "status": "disputed",
+   "status_reason": "TABLE_D3_UNFAITHFUL",
+   "d3_p": 0.027744077288358558,
+   "markdown_sha256": "14b40772d8a6ec6fbd5ab290f7ba012914b2489a8296d20d3f3f0556d0c6093b",
+   "material_sha256": "75f95f60625e41aa158ad2b01070f72632d4fe3a5ee5bf9d248884a0af5578b2",
+   "images": {
+    "page": "66ed2c20f0a2baa9b418792a1709dc14403e60a0ab6f70a9d244acf3e94cd01e",
+    "crop": "0302e370f162ac869462208c23b23e9785c153a41002a298b8c603d65f511d95"
+   },
+   "markdown_matches_grid": true,
+   "numbers": {
+    "source": 81,
+    "delivered": 81,
+    "missing": 0,
+    "extra": 0
+   },
+   "near_page_bottom": false,
+   "near_page_top": true,
+   "markdown_same_as_82": false,
+   "status_82": "disputed"
+  },
+  {
+   "id": "P19-T01",
+   "paper": "19",
+   "ref": "#/tables/1",
+   "kind": "table",
+   "page": 20,
+   "bbox": {
+    "b": 355.49857073973186,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 112.8045222090557,
+    "r": 481.9372268490493,
+    "t": 480.2622702648319,
+    "unit": "pt"
+   },
+   "form": "html",
+   "grid_cells": 71,
+   "status": "disputed",
+   "status_reason": "TABLE_D3_UNFAITHFUL",
+   "d3_p": 0.0017389338734323991,
+   "markdown_sha256": "e949b07338635eea38bf15cd00e3030324bdf8662d0feb2cc780661807d10fb0",
+   "material_sha256": "b8b9e4a870c70e58f57076843d67c17cba3588c3e52fbe3bcae305c7458cecd6",
+   "images": {
+    "page": "c044b234bad2d1f3be1766e8775e9c6043727d488e88fd83aa81807badb6adf4",
+    "crop": "a9ee040e4fd7400e2148a2556dcbeeb8c329b72f7abc6c7f18c2ebfb4159cbff"
+   },
+   "markdown_matches_grid": true,
+   "numbers": {
+    "source": 58,
+    "delivered": 63,
+    "missing": 0,
+    "extra": 5
+   },
+   "near_page_bottom": false,
+   "near_page_top": false,
+   "markdown_same_as_82": false,
+   "status_82": "disputed"
+  },
+  {
+   "id": "P19-T02",
+   "paper": "19",
+   "ref": "#/tables/2",
+   "kind": "table",
+   "page": 21,
+   "bbox": {
+    "b": 268.510453752961,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 122.01936597991734,
+    "r": 472.7854005776345,
+    "t": 378.5967189460869,
+    "unit": "pt"
+   },
+   "form": "html",
+   "grid_cells": 57,
+   "status": "disputed",
+   "status_reason": "TABLE_D3_UNFAITHFUL",
+   "d3_p": 0.09949194346988792,
+   "markdown_sha256": "7c392da645a5c0f99e0256d4379d2ae892bba3bdc38d0b59548be52710055937",
+   "material_sha256": "f3721c5d7491705451b325221571af75ecc4788249f57773d2663fa5547eec0a",
+   "images": {
+    "page": "14fd5e238acfb316d3603b2ee0ee0196e97096919812a18b8b5b76a4246a36f3",
+    "crop": "64d21be0163d636789031ab6562241d235e628892f0b23746786caf45dba2b7f"
+   },
+   "markdown_matches_grid": true,
+   "numbers": {
+    "source": 46,
+    "delivered": 46,
+    "missing": 0,
+    "extra": 0
+   },
+   "near_page_bottom": false,
+   "near_page_top": false,
+   "markdown_same_as_82": false,
+   "status_82": "disputed"
+  },
+  {
+   "id": "P19-T03",
+   "paper": "19",
+   "ref": "#/tables/3",
+   "kind": "table",
+   "page": 22,
+   "bbox": {
+    "b": 101.75849571936453,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 111.67985524702816,
+    "r": 484.5737947583198,
+    "t": 211.84958205999465,
+    "unit": "pt"
+   },
+   "form": "html",
+   "grid_cells": 60,
+   "status": "unverified",
+   "status_reason": "",
+   "d3_p": 0.9654237617081167,
+   "markdown_sha256": "dade282238dafe8bdec6f872a4ab613f18e4c84d3183e6f087f790c3a02ba5b8",
+   "material_sha256": "d608efc61e83958019478c26788102278c27e16b44de677658f5894e3c874142",
+   "images": {
+    "page": "a608d7d955a851123de86c33a3b44a108dbebf3c9c149e83a2c99a05a5c036d8",
+    "crop": "fd6c1677883804e40cf29c0d3d08779ad4892f1dd62e52bbdf7ca171781e37f3"
+   },
+   "markdown_matches_grid": true,
+   "numbers": {
+    "source": 37,
+    "delivered": 37,
+    "missing": 0,
+    "extra": 0
+   },
+   "near_page_bottom": true,
+   "near_page_top": false,
+   "markdown_same_as_82": false,
+   "status_82": "disputed"
+  },
+  {
+   "id": "P19-T04",
+   "paper": "19",
+   "ref": "#/tables/4",
+   "kind": "table",
+   "page": 24,
+   "bbox": {
+    "b": 350.4163489440708,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 114.61413046382367,
+    "r": 481.4245990313589,
+    "t": 474.93847236289884,
+    "unit": "pt"
+   },
+   "form": "html",
+   "grid_cells": 77,
+   "status": "disputed",
+   "status_reason": "TABLE_D3_UNFAITHFUL",
+   "d3_p": 0.12842183716190606,
+   "markdown_sha256": "b6ea8832e588e14dd24c697b9b9521aa8dcae3dee40f94ce8d057f4b109fb38b",
+   "material_sha256": "4051e669d6d523dea31904dc4ff9867cdff36ef0b107986fa16ca39afece7731",
+   "images": {
+    "page": "42ab9eee137f9f997797dec6c7533752db76602a608306f77f79bb5e76daa391",
+    "crop": "bb7caeb8dc0df0c51239e4ed511f8562ef1309f653bfe421689860363ea0576c"
+   },
+   "markdown_matches_grid": true,
+   "numbers": {
+    "source": 67,
+    "delivered": 67,
+    "missing": 0,
+    "extra": 0
+   },
+   "near_page_bottom": false,
+   "near_page_top": false,
+   "markdown_same_as_82": false,
+   "status_82": "disputed"
+  },
+  {
+   "id": "P19-T05",
+   "paper": "19",
+   "ref": "#/tables/5",
+   "kind": "table",
+   "page": 25,
+   "bbox": {
+    "b": 414.7401904862755,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 316.7621323250234,
+    "r": 495.7555539116263,
+    "t": 467.26680613999787,
+    "unit": "pt"
+   },
+   "form": "markdown",
+   "grid_cells": 9,
+   "status": "unverified",
+   "status_reason": "",
+   "d3_p": 0.8007040464959408,
+   "markdown_sha256": "bbaa5a88a37283b7a726dc10240ef4c91b6fbf03ce7053832be4df438f463df5",
+   "material_sha256": "98d5530d676b3d8edcbee0d6c4ceec27766d02e015edfa8907b83e71e706288b",
+   "images": {
+    "page": "b1fca6370c94954c129b37137c04a2a2d384073d785f13e04e7244486715041d",
+    "crop": "a81e1e266a14077dca77e87bae7960e578a3ef2467e53f08b0e06a6e60dab8f3"
+   },
+   "markdown_matches_grid": false,
+   "numbers": {
+    "source": 7,
+    "delivered": 7,
+    "missing": 0,
+    "extra": 0
+   },
+   "near_page_bottom": false,
+   "near_page_top": false,
+   "markdown_same_as_82": false,
+   "status_82": "disputed"
+  },
+  {
+   "id": "P19-T06",
+   "paper": "19",
+   "ref": "#/tables/6",
+   "kind": "table",
+   "page": 26,
+   "bbox": {
+    "b": 444.70090651539135,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 147.30322176665067,
+    "r": 447.8787414684891,
+    "t": 522.4004420498363,
+    "unit": "pt"
+   },
+   "form": "html",
+   "grid_cells": 28,
+   "status": "unverified",
+   "status_reason": "",
+   "d3_p": 0.9103836476053189,
+   "markdown_sha256": "8f0b4950cc8165c7e287a83b2782e5b736f6778a5e427914024badb982b51262",
+   "material_sha256": "08abb44ced14468eb18c6b7df4a72c9e634b10c8ec466525729a855b9dd44133",
+   "images": {
+    "page": "db7d5eb9c5794c951175a865ba8a09ae2a07ed19d5d43f389db4f1a056cf1cf8",
+    "crop": "83e900cc651c51b3479a2fb9067c3f87e513dc0e1c8c9fc00dbbea9b239c68ed"
+   },
+   "markdown_matches_grid": true,
+   "numbers": {
+    "source": 20,
+    "delivered": 20,
+    "missing": 0,
+    "extra": 0
+   },
+   "near_page_bottom": false,
+   "near_page_top": false,
+   "markdown_same_as_82": false,
+   "status_82": "disputed"
+  },
+  {
+   "id": "P20-T00",
+   "paper": "20",
+   "ref": "#/tables/0",
+   "kind": "table",
+   "page": 7,
+   "bbox": {
+    "b": 456.0505065917969,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 55.86911392211914,
+    "r": 541.9703369140625,
+    "t": 712.7272262573242,
+    "unit": "pt"
+   },
+   "form": "html",
+   "grid_cells": 46,
+   "status": "disputed",
+   "status_reason": "TABLE_D3_UNFAITHFUL",
+   "d3_p": 0.004135524275679998,
+   "markdown_sha256": "ecdebc54e27cfd8fb20c05dad1ea192e09aa0583b036a95b5223b360eda97bfe",
+   "material_sha256": "c738d9d66e644414c6676acf74ba70f0279a4fd87d9587e668d134e8ace7b0ff",
+   "images": {
+    "page": "77db9b1bcb78233054b6fe9cb9882a55d0a96739a03725acc8901f356fdc5a8e",
+    "crop": "db8f0a0a7b46035ea0d247e068b70c1f95bbacc28c32694a4dee112273044e35"
+   },
+   "markdown_matches_grid": true,
+   "numbers": {
+    "source": 37,
+    "delivered": 36,
+    "missing": 4,
+    "extra": 3
+   },
+   "near_page_bottom": false,
+   "near_page_top": true,
+   "markdown_same_as_82": false,
+   "status_82": "disputed"
+  },
+  {
+   "id": "P20-T01",
+   "paper": "20",
+   "ref": "#/tables/1",
+   "kind": "table",
+   "page": 9,
+   "bbox": {
+    "b": 509.4496154785156,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 54.370521545410156,
+    "r": 541.0886840820312,
+    "t": 733.4564361572266,
+    "unit": "pt"
+   },
+   "form": "html",
+   "grid_cells": 248,
+   "status": "disputed",
+   "status_reason": "TABLE_D3_UNFAITHFUL",
+   "d3_p": 0.03805193217913077,
+   "markdown_sha256": "85f9da093a95af50293124b0a5dc546b3bcca7bec197494a310aee68c7c3a605",
+   "material_sha256": "0597e2b5b45aaa48427e84fca4651fd55c3de2c5b3cd4962b1016bc77aba0d0b",
+   "images": {
+    "page": "8db276b4e0db90373c50caeffb91eaf057f66de7d069a0efe3949882e7836f7b",
+    "crop": "b7bac84c68abb8a22bbb667779cd85268f8d142a5038fd35d0c41a0129de66b0"
+   },
+   "markdown_matches_grid": true,
+   "numbers": {
+    "source": 431,
+    "delivered": 257,
+    "missing": 345,
+    "extra": 171
+   },
+   "near_page_bottom": false,
+   "near_page_top": true,
+   "markdown_same_as_82": false,
+   "status_82": "disputed"
+  },
+  {
+   "id": "P20-T02",
+   "paper": "20",
+   "ref": "#/tables/2",
+   "kind": "table",
+   "page": 10,
+   "bbox": {
+    "b": 586.7255096435547,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 227.2415313720703,
+    "r": 529.674072265625,
+    "t": 722.6629257202148,
+    "unit": "pt"
+   },
+   "form": "markdown",
+   "grid_cells": 50,
+   "status": "unverified",
+   "status_reason": "",
+   "d3_p": 0.959949739210213,
+   "markdown_sha256": "83e3203f91a67265ff937da47f6593f2dba28ee5d20f6e47c8038289e0db7450",
+   "material_sha256": "ad2ebba7d107262f0a38554eedb1eb222c3d513bd39ada478cef20631e21c7f5",
+   "images": {
+    "page": "60748ba9a5cd686a568206e2ab99dc12cdd7eb660c1bcda6f9bf31a4de8b0c20",
+    "crop": "6488c2dc26f50ef26ab50482333c6e9b474f99785c687283938fd12171b90efc"
+   },
+   "markdown_matches_grid": false,
+   "numbers": {
+    "source": 66,
+    "delivered": 61,
+    "missing": 10,
+    "extra": 5
+   },
+   "near_page_bottom": false,
+   "near_page_top": true,
+   "markdown_same_as_82": false,
+   "status_82": "disputed"
+  },
+  {
+   "id": "P20-T03",
+   "paper": "20",
+   "ref": "#/tables/3",
+   "kind": "table",
+   "page": 12,
+   "bbox": {
+    "b": 654.0644989013672,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 75.59244537353516,
+    "r": 520.34912109375,
+    "t": 728.5613899230957,
+    "unit": "pt"
+   },
+   "form": "markdown",
+   "grid_cells": 42,
+   "status": "unverified",
+   "status_reason": "",
+   "d3_p": 0.9901242777252682,
+   "markdown_sha256": "e377bb29aba10b9de6fe2cd0d206007c63b027fa293ed1830036746c89256a57",
+   "material_sha256": "89b0c3d32adc514224a56cfc978d6efa612dbbdaa8bb0dea9775a2d7da31a814",
+   "images": {
+    "page": "0c44775c9a3b3a5e88cd4d17c9ec19c754c6218f74edb33104d67aa0de4e17e2",
+    "crop": "9bd1dfdae67210eb752eda467c873009d6cb19228ad976ae7925fc99754d3657"
+   },
+   "markdown_matches_grid": true,
+   "numbers": {
+    "source": 16,
+    "delivered": 16,
+    "missing": 0,
+    "extra": 0
+   },
+   "near_page_bottom": false,
+   "near_page_top": true,
+   "markdown_same_as_82": false,
+   "status_82": "unverified"
+  },
+  {
+   "id": "P20-T04",
+   "paper": "20",
+   "ref": "#/tables/4",
+   "kind": "document_index",
+   "page": 20,
+   "bbox": {
+    "b": 419.3678894042969,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 54.13022232055664,
+    "r": 541.9508666992188,
+    "t": 674.8792114257812,
+    "unit": "pt"
+   },
+   "form": "html",
+   "grid_cells": 48,
+   "status": "disputed",
+   "status_reason": "TABLE_D3_UNFAITHFUL",
+   "d3_p": 0.03102370000773246,
+   "markdown_sha256": "b6d5d4a6d5f3535c1236e7e77d8287bde880464484ef4db0eb0d14b435435737",
+   "material_sha256": "1d771f30f0ac7f17c72c152917752359c4f198676e8d36ca5079966914591190",
+   "images": {
+    "page": "3f547049756d8bfecc200cf21f0a01ec2f0feb9e43d6801874458a7bcab763fc",
+    "crop": "2673c834c95c3e393507a13f5a7b8e2393f3981bab78d3987dccacd072702418"
+   },
+   "markdown_matches_grid": true,
+   "numbers": {
+    "source": 24,
+    "delivered": 24,
+    "missing": 0,
+    "extra": 0
+   },
+   "near_page_bottom": false,
+   "near_page_top": true,
+   "markdown_same_as_82": false,
+   "status_82": "unverified"
+  },
+  {
+   "id": "P20-T05",
+   "paper": "20",
+   "ref": "#/tables/5",
+   "kind": "table",
+   "page": 21,
+   "bbox": {
+    "b": 106.26043701171875,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 150.12477111816406,
+    "r": 446.12274169921875,
+    "t": 391.6918029785156,
+    "unit": "pt"
+   },
+   "form": "html",
+   "grid_cells": 43,
+   "status": "unverified",
+   "status_reason": "",
+   "d3_p": 0.9609362827983584,
+   "markdown_sha256": "4a8d05f06e8c8591f61f7f269f50403215ceeab84194fd067e0231c70c793004",
+   "material_sha256": "bb27ce6159728afe9b9174c54b637aa6d3d88af7f1fe1f715193c9dd71847fd6",
+   "images": {
+    "page": "f19efe0d667796b18ace9bab541360c9f4a8d95e967f05204f8f6e1442badc1e",
+    "crop": "f5801ceee7c4a7f5056e9b8053fcb683cb5837999861537691d1acd1f8645a1f"
+   },
+   "markdown_matches_grid": true,
+   "numbers": {
+    "source": 19,
+    "delivered": 19,
+    "missing": 0,
+    "extra": 0
+   },
+   "near_page_bottom": true,
+   "near_page_top": false,
+   "continuation_candidate": true,
+   "markdown_same_as_82": true,
+   "status_82": "unverified"
+  },
+  {
+   "id": "P20-T06",
+   "paper": "20",
+   "ref": "#/tables/6",
+   "kind": "table",
+   "page": 22,
+   "bbox": {
+    "b": 579.5441436767578,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 55.01618194580078,
+    "r": 557.8701171875,
+    "t": 725.6665496826172,
+    "unit": "pt"
+   },
+   "form": "markdown",
+   "grid_cells": 42,
+   "status": "disputed",
+   "status_reason": "TABLE_D3_UNFAITHFUL",
+   "d3_p": 0.24774099749895212,
+   "markdown_sha256": "4f45b33ab7bb37202c405541e13227336986ac209c82962075b1e0e0db8cea68",
+   "material_sha256": "491a5c360100b83adda3f578c67cc07e532aae2cfc5854dd38b37e2fca44e894",
+   "images": {
+    "page": "c14ca9e010b2024d223586ecfcbd2b6a604b074121ddac141a5c5590f260e4a0",
+    "crop": "9c6517a596bbe456aa7b69202262c664b4f8510f4bc22b61afaabda53f26ea47"
+   },
+   "markdown_matches_grid": true,
+   "numbers": {
+    "source": 72,
+    "delivered": 72,
+    "missing": 0,
+    "extra": 0
+   },
+   "near_page_bottom": false,
+   "near_page_top": true,
+   "continuation_candidate": true,
+   "markdown_same_as_82": false,
+   "status_82": "unverified"
+  },
+  {
+   "id": "P20-T07",
+   "paper": "20",
+   "ref": "#/tables/7",
+   "kind": "table",
+   "page": 22,
+   "bbox": {
+    "b": 512.9037780761719,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 130.47149658203125,
+    "r": 466.0711669921875,
+    "t": 548.2900543212891,
+    "unit": "pt"
+   },
+   "form": "markdown",
+   "grid_cells": 15,
+   "status": "unverified",
+   "status_reason": "",
+   "d3_p": 0.70699220192667,
+   "markdown_sha256": "10ffb74586bb2e69081df7e563b3b357c74d6845ea40d2577a8e0a2c1b9b8c81",
+   "material_sha256": "e63af025b27b6ddfd077876f13a500fce124edca61e58cc37d9838790f80b756",
+   "images": {
+    "page": "a58a536bf964f458935aa8b84ce7856cfd0ab59f1bcb07276e54a3e7e7a679b6",
+    "crop": "016b1387e254971f53e89d583d3f6440e1acfe003a6286d4997abe4990a7ce90"
+   },
+   "markdown_matches_grid": true,
+   "numbers": {
+    "source": 0,
+    "delivered": 0,
+    "missing": 0,
+    "extra": 0
+   },
+   "near_page_bottom": false,
+   "near_page_top": false,
+   "markdown_same_as_82": false,
+   "status_82": "disputed"
+  },
+  {
+   "id": "P20-T08",
+   "paper": "20",
+   "ref": "#/tables/8",
+   "kind": "table",
+   "page": 32,
+   "bbox": {
+    "b": 612.5293579101562,
+    "coord_origin": "BOTTOMLEFT",
+    "l": 74.96154022216797,
+    "r": 521.2437744140625,
+    "t": 727.7279357910156,
+    "unit": "pt"
+   },
+   "form": "markdown",
+   "grid_cells": 100,
+   "status": "unverified",
+   "status_reason": "",
+   "d3_p": 0.9544100191487093,
+   "markdown_sha256": "fa7af4a04aa94d3ab234d4f82e60c134c59356c1160b709a98fb82fd3fae25c1",
+   "material_sha256": "cc7e52ced7f8315f170710587c337c02de47a647f8f9c18510b176f189c73058",
+   "images": {
+    "page": "84cdcf395ee87d234285829b1ee09483165172b0a611c87bf34cb339a35d6a1d",
+    "crop": "f6c424ee54b8a92c06bfd7fe9ed207756c2d22371ea677ef99b90201df47c453"
+   },
+   "markdown_matches_grid": true,
+   "numbers": {
+    "source": 94,
+    "delivered": 94,
+    "missing": 0,
+    "extra": 0
+   },
+   "near_page_bottom": false,
+   "near_page_top": true,
+   "markdown_same_as_82": false,
+   "status_82": "disputed"
+  }
+ ],
+ "controls": {
+  "P01-T00": {
+   "source": "#84 cellFalse",
+   "verdict": "pass",
+   "q13": "complex",
+   "153": "correct",
+   "84_regression": false,
+   "overlap": 1.0,
+   "cells_identical": true
+  },
+  "P01-T05": {
+   "source": "#84 cellFalse",
+   "verdict": "pass",
+   "q13": "ordinary",
+   "153": "correct",
+   "84_regression": false,
+   "overlap": 1.0,
+   "cells_identical": true
+  },
+  "P03-T05": {
+   "source": "#84 cellFalse",
+   "verdict": "pass",
+   "q13": "ordinary",
+   "153": "correct",
+   "84_regression": false,
+   "overlap": 1.0,
+   "cells_identical": true
+  },
+  "P03-T08": {
+   "source": "#84 cellFalse",
+   "verdict": "pass",
+   "q13": "complex",
+   "153": "correct",
+   "84_regression": false,
+   "overlap": 1.0,
+   "cells_identical": true
+  },
+  "P03-T10": {
+   "source": "#84 cellFalse",
+   "verdict": "pass",
+   "q13": "complex",
+   "153": "correct",
+   "84_regression": false,
+   "overlap": 1.0,
+   "cells_identical": true
+  },
+  "P04-T00": {
+   "source": "#84 cellFalse",
+   "verdict": "fail",
+   "q13": "complex",
+   "153": "meaning_changed",
+   "84_regression": false,
+   "overlap": 1.0,
+   "cells_identical": false
+  },
+  "P04-T02": {
+   "source": "#84 cellFalse",
+   "verdict": "fail",
+   "q13": "ordinary",
+   "153": "meaning_changed",
+   "84_regression": false,
+   "overlap": 1.0,
+   "cells_identical": false
+  },
+  "P05-T02": {
+   "source": "#84 cellFalse",
+   "verdict": "pass",
+   "q13": "complex",
+   "153": "correct",
+   "84_regression": false,
+   "overlap": 1.0,
+   "cells_identical": true
+  },
+  "P08-T01": {
+   "source": "#84 cellFalse",
+   "verdict": "pass",
+   "q13": "ordinary",
+   "153": "correct",
+   "84_regression": false,
+   "overlap": 1.0,
+   "cells_identical": true
+  },
+  "P08-T02": {
+   "source": "#84 cellFalse",
+   "verdict": "pass",
+   "q13": "ordinary",
+   "153": "correct",
+   "84_regression": false,
+   "overlap": 1.0,
+   "cells_identical": true
+  },
+  "P08-T03": {
+   "source": "#84 cellFalse",
+   "verdict": "pass",
+   "q13": "ordinary",
+   "153": "meaning_changed",
+   "84_regression": false,
+   "overlap": 1.0,
+   "cells_identical": true
+  },
+  "P09-T01": {
+   "source": "#84 cellFalse",
+   "verdict": "pass",
+   "q13": "ordinary",
+   "153": "correct",
+   "84_regression": false,
+   "overlap": 1.0,
+   "cells_identical": true
+  },
+  "P11-T01": {
+   "source": "#84 cellFalse",
+   "verdict": "pass",
+   "q13": "ordinary",
+   "153": "correct",
+   "84_regression": false,
+   "overlap": 1.0,
+   "cells_identical": true
+  },
+  "P12-T02": {
+   "source": "#84 cellFalse",
+   "verdict": "pass",
+   "q13": "complex",
+   "153": "correct",
+   "84_regression": false,
+   "overlap": 1.0,
+   "cells_identical": true
+  },
+  "P13-T03": {
+   "source": "#84 cellFalse",
+   "verdict": "pass",
+   "q13": "ordinary",
+   "153": "correct",
+   "84_regression": false,
+   "overlap": 1.0,
+   "cells_identical": true
+  },
+  "P13-T04": {
+   "source": "#84 cellFalse",
+   "verdict": "pass",
+   "q13": "ordinary",
+   "153": "correct",
+   "84_regression": false,
+   "overlap": 1.0,
+   "cells_identical": true
+  },
+  "P13-T05": {
+   "source": "#84 cellFalse",
+   "verdict": "pass",
+   "q13": "ordinary",
+   "153": "correct",
+   "84_regression": false,
+   "overlap": 1.0,
+   "cells_identical": true
+  },
+  "P13-T06": {
+   "source": "#84 cellFalse",
+   "verdict": "fail",
+   "q13": "ordinary",
+   "153": "meaning_changed",
+   "84_regression": true,
+   "overlap": 1.0,
+   "cells_identical": false
+  },
+  "P15-T05": {
+   "source": "#84 cellFalse",
+   "verdict": "fail",
+   "q13": "ordinary",
+   "153": "meaning_changed",
+   "84_regression": true,
+   "overlap": 1.0,
+   "cells_identical": false
+  },
+  "P15-T06": {
+   "source": "#84 cellFalse",
+   "verdict": "pass",
+   "q13": "ordinary",
+   "153": "correct",
+   "84_regression": false,
+   "overlap": 1.0,
+   "cells_identical": true
+  },
+  "P15-T14": {
+   "source": "#84 cellFalse",
+   "verdict": "pass",
+   "q13": "ordinary",
+   "153": "correct",
+   "84_regression": false,
+   "overlap": 1.0,
+   "cells_identical": true
+  },
+  "P15-T15": {
+   "source": "#84 cellFalse",
+   "verdict": "pass",
+   "q13": "ordinary",
+   "153": "correct",
+   "84_regression": false,
+   "overlap": 1.0,
+   "cells_identical": true
+  },
+  "P19-T01": {
+   "source": "#84 cellFalse",
+   "verdict": "fail",
+   "q13": "complex",
+   "153": "meaning_changed",
+   "84_regression": true,
+   "overlap": 1.0,
+   "cells_identical": false
+  },
+  "P19-T02": {
+   "source": "#84 cellFalse",
+   "verdict": "fail",
+   "q13": "complex",
+   "153": "meaning_changed",
+   "84_regression": false,
+   "overlap": 1.0,
+   "cells_identical": false
+  },
+  "P19-T03": {
+   "source": "#84 cellFalse",
+   "verdict": "pass",
+   "q13": "complex",
+   "153": "correct",
+   "84_regression": false,
+   "overlap": 1.0,
+   "cells_identical": true
+  },
+  "P19-T06": {
+   "source": "#84 cellFalse",
+   "verdict": "pass",
+   "q13": "complex",
+   "153": "correct",
+   "84_regression": false,
+   "overlap": 1.0,
+   "cells_identical": true
+  }
+ },
+ "buckets": {
+  "document_index": [
+   "P05-T03",
+   "P06-T04",
+   "P09-T04",
+   "P10-T04",
+   "P15-T04",
+   "P16-T00",
+   "P20-T04"
+  ],
+  "undelivered": [],
+  "caption_pages_read": [
+   {
+    "paper": "8",
+    "page": 7,
+    "captions": 2,
+    "tables": 1,
+    "disposition": "a body sentence starts with 'Table 1.'"
+   },
+   {
+    "paper": "8",
+    "page": 8,
+    "captions": 3,
+    "tables": 2,
+    "disposition": "a body sentence starts with 'Table 3.'"
+   },
+   {
+    "paper": "14",
+    "page": 15,
+    "captions": 4,
+    "tables": 0,
+    "disposition": "Tables 3-6 are prompt boxes"
+   },
+   {
+    "paper": "14",
+    "page": 16,
+    "captions": 2,
+    "tables": 1,
+    "disposition": "Table 7 is a prompt box; Table 8 is delivered"
+   },
+   {
+    "paper": "17",
+    "page": 7,
+    "captions": 2,
+    "tables": 1,
+    "disposition": "'Table 4.2 reports' is a body sentence"
+   },
+   {
+    "paper": "18",
+    "page": 13,
+    "captions": 1,
+    "tables": 0,
+    "disposition": "Table 6 is a prompt box"
+   },
+   {
+    "paper": "18",
+    "page": 14,
+    "captions": 2,
+    "tables": 0,
+    "disposition": "Tables 7-8 are prompt boxes"
+   },
+   {
+    "paper": "18",
+    "page": 17,
+    "captions": 6,
+    "tables": 1,
+    "disposition": "Tables 12-16 are question boxes; Table 11 is delivered"
+   },
+   {
+    "paper": "18",
+    "page": 18,
+    "captions": 4,
+    "tables": 0,
+    "disposition": "Tables 17-20 are question boxes"
+   }
+  ],
+  "q15_logical_tables": {
+   "P06 Table 13": [
+    "P06-T19",
+    "P06-T20",
+    "P06-T21"
+   ]
+  }
+ },
+ "second_judge": {
+  "all_first_pass": true,
+  "fail_sample_seed": "82-second-judge",
+  "fail_sample_size": 15
+ },
+ "counts": {
+  "tables": 167,
+  "judged": 160,
+  "status": {
+   "unverified": 100,
+   "disputed": 67
+  },
+  "form": {
+   "html": 69,
+   "markdown": 98
+  },
+  "markdown_matches_grid": 128,
+  "number_check_clean": 130,
+  "markdown_same_as_82": 4,
+  "controls_cells_identical": 20
+ }
+}

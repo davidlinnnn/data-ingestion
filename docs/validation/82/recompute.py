@@ -1,6 +1,6 @@
 """#82: an independent recompute of the report's headline numbers from the raw verdicts.
 
-    python3 -I docs/validation/82/recompute.py OUT
+    python3 -I docs/validation/82/recompute.py OUT [INVENTORY]
 
 Prints counts only; never prints cell text, statements, notes or `why` fields.
 """
@@ -10,7 +10,7 @@ import sys
 from collections import Counter
 
 OUT = os.path.expanduser(sys.argv[1])
-INV = os.path.join(os.path.dirname(os.path.abspath(__file__)), "inventory.json")
+INV = sys.argv[2] if len(sys.argv) > 2 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "inventory.json")
 KC = os.path.join(OUT, "keycomp.json")
 VD = os.path.join(OUT, "verdicts")
 
