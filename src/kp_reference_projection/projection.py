@@ -1329,9 +1329,9 @@ class Projection:
                     (build_id, uid, keep, source_id, srv, crv, pending),
                 )
         if pending and srv and crv:
-            await self._pending(build_id, uid, srv, crv, pending)
+            await self._report_pending(build_id, uid, srv, crv, pending)
 
-    async def _pending(self, build_id: str, uid: str, srv: str, crv: str, no: int) -> None:
+    async def _report_pending(self, build_id: str, uid: str, srv: str, crv: str, no: int) -> None:
         """Reports the waiting row's `pending` attempt `no`, then marks it taken."""
         await _Attempt(self.sdk, build_id, uid, srv, crv, no).report("pending")
         async with self.pool.connection() as conn:
@@ -1432,8 +1432,7 @@ class Projection:
             return True
         if not keep:
             return True
-        # shortcut: a product registers every member in one call (DR §5.2), so above one call's
-        # facts it fails each run; raise it or split the call once the contract allows (#296).
+        # shortcut: one registration per product (DR §5.2) caps it at 1000; lift once ruled (#296).
         if len(keep) > REGISTRATION_FACTS:
             log.warning(
                 "product too large: build_id=%s resource_id=%s count=%s",
@@ -1574,7 +1573,7 @@ class Projection:
             tries,
         )
         if tries < TRIES:  # back in the wait, so the platform's clock runs again
-            await self._pending(build_id, uid, srv, crv, pending)
+            await self._report_pending(build_id, uid, srv, crv, pending)
 
     async def _settle(
         self,
@@ -1586,9 +1585,7 @@ class Projection:
     ) -> None:
         """Ends the wait of `uid` for this product when it waited for `waited`, the revision the
         run read, or for `current`, the one the product now serves; a newer revision's wait,
-        queued during the run, goes on. A `pending` of the served revision left open raises no
-        attention: the platform does not stall an attempt whose Source Revision is served
-        (spec §7.2, #302)."""
+        queued during the run, goes on."""
         crv = current["canonical_revision_id"] if current else None
         async with self.pool.connection() as conn:
             await conn.execute(

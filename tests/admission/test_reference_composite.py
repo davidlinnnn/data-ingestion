@@ -536,17 +536,7 @@ async def test_a_document_routed_again_during_its_products_run_is_not_left_pendi
     run = asyncio.create_task(drain(p))  # E's product run, which registers D again
     await inside.wait()
     for _ in range(2):  # events of D, unchanged, routed while the run holds it
-        async with conn.transaction():
-            await feed.append(
-                conn,
-                "current_revision_changed",
-                tenant_id="t1",
-                source_id="s1",
-                document_uid=d,
-                priority="normal",
-            )
-        await p.read_once()
-        await drain(p)
+        await routed(conn, p, d)
     release.set()
     await run
     await settle(p)
@@ -656,15 +646,7 @@ async def test_a_document_whose_content_is_always_refused_is_given_up_and_the_ot
     assert await waiting(store) == []
 
     platform.contents["crv_e1"] = ["# E", "E body eterm"]
-    async with conn.transaction():  # its next event starts it again
-        await feed.append(
-            conn,
-            "current_revision_changed",
-            tenant_id="t1",
-            source_id="s1",
-            document_uid=e,
-            priority="normal",
-        )
+    await routed(conn, p, e)  # its next event starts it again
     await settle(p)
     await age(store)
     await settle(p)
