@@ -80,14 +80,17 @@ before the first verdict" is unchanged since commit 15e0ce2a.
 
 **Better than #82 on every measure of the grid, and still conflicted.** 16 of the 95 key
 comparisons cannot be read correctly from the delivered tables, down from 41, and Q11 A fails
-on one. Not one comparison #82 read correctly is wrong here. Text errors have taken the place
-of association errors: cells cut at line wraps, words broken, text truncated. That is where the
-16 regressions come from.
+on one. Not one comparison #82 read correctly is wrong here. Association errors fall by three
+quarters, and text errors rise fourfold: cells cut at line wraps, words broken, text truncated.
+11 of the 16 regressions have text errors only. Of the 16 regressed tables, one carries key
+comparisons (P17-T01: three, all still correct).
 
 The numbers come from `evidence.json` (`cellmatch.py score`, through #82's `score.py`) and
 `compare.json` (`cellmatch.py compare`). `recompute.py`, from the raw verdict files, gives the
-same numbers. `evidence.json`'s `controls` block is empty here, because this run's controls
-replace #82's. They are in `compare.json`, under `controls_cellfalse`.
+same numbers. Its control counts are #82's and read 0 here. This run's controls are in
+`evidence.json`'s `controls` list and counted in `compare.json`, under `controls_cellfalse`.
+#82's controls (#84 E0, #161) carry decided answers for the cell-matching-on output, so they do
+not apply to this material. #84's cellFalse verdicts do: #84 judged the cell-matching-off output.
 
 ### Buckets
 
@@ -111,6 +114,8 @@ The rows below "All" do not compare like with like:
   so that is judge noise. No outcome depends on it: each of those tables has either no error
   or more than 5 % errors, so it lands the same under either class.
 - 11 tables changed delivered form.
+
+No data point was source-ambiguous (Q16: 0).
 
 ### Status against verdict
 
@@ -266,6 +271,17 @@ the user kept in #84. A switch is a new `docling-parse` and `paper-pdf` version 
 | Failing tables delivered as `unverified`, per row / cell by cell | 11 / 37 | 13 / 21 |
 | Main error kind | association: 1,825 | text: 252 altered, extra or missing; association 483 |
 | Q11 A acceptance | fails | fails |
+
+**Recommendation (the ruling is the user's):** switch, as a new `docling-parse` and `paper-pdf`
+version. Q11 A is the acceptance measure, and it improves from 41 wrong comparisons to 16, with
+none newly wrong. Every other measure of the grid improves. The cost is text errors on
+wrapped-cell tables. Only one regressed table carries key comparisons, and they stay correct.
+
+A switch does not make the tables trustworthy:
+- the profile still fails Q11 A;
+- 13 failing tables are still delivered as `unverified`, and 3 wrong comparisons sit on them.
+
+So #295's reader rule is still needed.
 
 ## Rerun
 

@@ -141,10 +141,10 @@ def score(out: Path) -> None:
 
 def compare() -> None:
     """Per table and key comparison, #82's final reading against this run's; ids and counts only."""
-    before, after = verdicts_82(), {r["id"]: r for r in json.loads(s82.EVIDENCE.read_text())["tables"]}
-    inv = json.loads(p82.INVENTORY.read_text())
-    tables = {t["id"]: t for t in inv["tables"]}
     evidence = json.loads(s82.EVIDENCE.read_text())
+    before, after = verdicts_82(), {r["id"]: r for r in evidence["tables"]}
+    tables = {t["id"]: t for t in json.loads(p82.INVENTORY.read_text())["tables"]}
+    assert after.keys() == before.keys(), "a table is judged on one side only"
 
     def outcome(r: dict, cellwise: bool = False) -> str:
         if r["bucket"] or r["verdict"] not in ("pass", "fail"):
@@ -152,14 +152,16 @@ def compare() -> None:
         return "pass" if (r["pass_cellwise"] if cellwise else r["verdict"] == "pass") else "fail"
 
     rows = []
-    for i, a in after.items():
-        b = before[i]
-        rows.append({"id": i, "form": tables[i]["form"], "q13": a["q13"], "q13_82": b["q13"],
+    for i, now in after.items():
+        then = before[i]
+        rows.append({"id": i, "form": tables[i]["form"], "q13": now["q13"], "q13_82": then["q13"],
                      "markdown_same_as_82": tables[i]["markdown_same_as_82"],
                      "status": tables[i]["status"], "status_82": tables[i]["status_82"],
-                     "per_row": [outcome(b), outcome(a)], "cellwise": [outcome(b, True), outcome(a, True)],
-                     "errors": [b["errors"], a["errors"]], "data_points": [b["data_points"], a["data_points"]],
-                     "judged_twice": ["second" in b["verdict_sha256"], "second" in a["verdict_sha256"]]})  # fmt: skip
+                     "per_row": [outcome(then), outcome(now)],
+                     "cellwise": [outcome(then, True), outcome(now, True)],
+                     "errors": [then["errors"], now["errors"]],
+                     "data_points": [then["data_points"], now["data_points"]],
+                     "judged_twice": ["second" in then["verdict_sha256"], "second" in now["verdict_sha256"]]})  # fmt: skip
 
     def moved(key: str, frm: str, to: str, subset=rows) -> list[str]:
         return [r["id"] for r in subset if r[key] == [frm, to]]
@@ -167,6 +169,7 @@ def compare() -> None:
     same = [r for r in rows if r["markdown_same_as_82"]]
     changed = [r for r in rows if not r["markdown_same_as_82"]]
     kc_before = {k["id"]: k for k in json.loads((V82 / "evidence.json").read_text())["key_comparisons"]}
+    assert kc_before.keys() == {k["id"] for k in evidence["key_comparisons"]}, "a key comparison on one side only"
     kc_rows = [{"id": k["id"], "table_id": k["table_id"], "result": [kc_before[k["id"]]["result"], k["result"]],
                 "status": [kc_before[k["id"]]["status"], k["status"]]} for k in evidence["key_comparisons"]]  # fmt: skip
     controls = evidence["controls"]
@@ -209,5 +212,7 @@ if __name__ == "__main__":
         second(args[0])
     elif command == "score":
         score(args[0])
-    else:
+    elif command == "compare":
         compare()
+    else:
+        sys.exit(f"unknown command {command!r}: inventory, pack, second, score or compare")
