@@ -637,6 +637,45 @@ async def test_a_silent_attempt_is_stalled_and_a_silent_build_unverified(api, co
     assert lost == [("retrieval", "b1")]
 
 
+@pytest.mark.parametrize("state", ["pending", "running"])
+async def test_an_attempt_past_its_deadline_stalls_only_while_its_revision_is_not_served(
+    api, conn, state
+):
+    """#302: an open attempt at a Source Revision the projection serves raises no attention."""
+    uid, srv = await document(conn)
+    await accepted(conn, uid, srv)
+    await profile(conn, "retrieval")
+    await build(api, "retrieval")
+    await tried(api, "retrieval", attempt(uid, srv, 1, 1, state))
+    await conn.execute("UPDATE projection_attempt SET reported_at = now() - interval '11 minutes'")
+    unserved = await seen(api)
+
+    await included(api, "retrieval", fact(uid, srv, 1))
+    served = await seen(api)
+
+    assert kinds(unserved) == [("progress_stalled", "platform", "retrieval")]
+    assert served["attention"] == []
+
+
+async def test_an_attempt_at_an_older_revision_stalls_until_that_revision_is_served(api, conn):
+    """#302 compares the attempt's own Source Revision, not the latest: with a newer one still
+    in canonical processing, a stall at the current one shows until the current one is served."""
+    uid, srv = await document(conn)
+    await accepted(conn, uid, srv)
+    await revised(conn, uid, "srv_2")  # the latest, not yet accepted
+    await profile(conn, "retrieval")
+    await build(api, "retrieval")
+    await tried(api, "retrieval", attempt(uid, srv, 1, 1, "pending"))
+    await conn.execute("UPDATE projection_attempt SET reported_at = now() - interval '11 minutes'")
+    unserved = await seen(api)
+
+    await included(api, "retrieval", fact(uid, srv, 1))
+    served = await seen(api)
+
+    assert kinds(unserved) == [("progress_stalled", "platform", "retrieval")]
+    assert (served["readiness"], served["attention"]) == ("ready_stale", [])
+
+
 def gate(response: httpx.Response) -> tuple[int, str, dict[str, str]]:
     detail = response.json()["error"]["details"][0]
     return response.status_code, detail["reason"], detail.get("metadata", {})

@@ -89,6 +89,7 @@ LIVE = ["building", "serving", "retained"]  # the Builds that follow the feed an
 RETENTION_S = 7 * 24 * 3600  # DR D2's default
 REPORT_LIFETIME_S = 24 * 3600  # a report is resent this long from issued_at, then a view (§7.4)
 VIEW_PAGE = 1000  # entries per repair view page, the most a page takes (spec §7.4)
+REGISTRATION_FACTS = 1000  # the most facts one registration takes (spec §7.4)
 MINI_BATCH_SIZE = 10  # N: a composite product is built once this many of its Documents wait
 MINI_BATCH_WAIT_S = 300.0  # T: or once the oldest waited this long; below start_deadline_s (§7.2)
 TRIES = 5  # runs that fail one Document before it is given up until its next event
@@ -115,6 +116,11 @@ failures = Counter(
     "kp_projection_failures_total",
     "calls or runs that failed, by step and reason (a platform reason code or an error type)",
     ["step", "reason"],
+)
+given_up = Counter(
+    "kp_projection_given_up_total",
+    "Documents a composite product stopped trying until their next event, by reason",
+    ["reason"],
 )
 backlog = Gauge("kp_projection_backlog", "Documents waiting in the work table", ["priority"])
 source_passes = Gauge(
@@ -217,6 +223,11 @@ class Member(NamedTuple):
 
 class Unsettled(Exception):
     """The state kept moving while the run wrote: the run is retried."""
+
+
+class TooManyDocuments(Exception):
+    """A composite product has more Documents than one registration takes: the run is retried
+    and fails again until some leave."""
 
 
 class Retired(Exception):
@@ -1289,7 +1300,7 @@ class Projection:
                 )
             row = await (
                 await conn.execute(
-                    "SELECT resource_id, canonical_revision_id FROM waiting"
+                    "SELECT resource_id, canonical_revision_id, attempt_no FROM waiting"
                     " WHERE build_id = %s AND document_uid = %s FOR UPDATE",
                     (build_id, uid),
                 )
@@ -1302,8 +1313,10 @@ class Projection:
             pending = None
             if waits and srv and crv:
                 # Once per revision waited for: a second `pending` would restart the clock.
-                if row is None or tuple(row) != (keep, crv):
+                if row is None or tuple(row[:2]) != (keep, crv):
                     pending = await _next_attempt(conn, build_id, uid, crv)
+                else:  # the one the platform has not taken yet, if any, is sent again
+                    pending = row[2]
                 # A new event starts its tries again; its wait goes on.
                 await conn.execute(
                     "INSERT INTO waiting (build_id, document_uid, resource_id, source_id,"
@@ -1316,7 +1329,17 @@ class Projection:
                     (build_id, uid, keep, source_id, srv, crv, pending),
                 )
         if pending and srv and crv:
-            await _Attempt(self.sdk, build_id, uid, srv, crv, pending).report("pending")
+            await self._report_pending(build_id, uid, srv, crv, pending)
+
+    async def _report_pending(self, build_id: str, uid: str, srv: str, crv: str, no: int) -> None:
+        """Reports the waiting row's `pending` attempt `no`, then marks it taken."""
+        await _Attempt(self.sdk, build_id, uid, srv, crv, no).report("pending")
+        async with self.pool.connection() as conn:
+            await conn.execute(
+                "UPDATE waiting SET attempt_no = NULL WHERE build_id = %s AND document_uid = %s"
+                " AND canonical_revision_id = %s AND attempt_no = %s",
+                (build_id, uid, crv, no),
+            )
 
     async def reconcile_product(
         self, build_id: str, resource_id: str, narrowed_at: datetime | None = None
@@ -1409,6 +1432,15 @@ class Projection:
             return True
         if not keep:
             return True
+        # shortcut: one registration per product (DR §5.2) caps it at 1000; lift once ruled (#296).
+        if len(keep) > REGISTRATION_FACTS:
+            log.warning(
+                "product too large: build_id=%s resource_id=%s count=%s",
+                build_id,
+                resource_id,
+                len(keep),
+            )
+            raise TooManyDocuments
         for uid in fresh:
             _, current, _ = keep[uid]
             unit = (uid, current["canonical_revision_id"])
@@ -1439,7 +1471,8 @@ class Projection:
                 content = await self.sdk.content(uid, current["canonical_revision_id"])
                 markdown, cited = _texts(json.loads(content))
             except PlatformError as error:
-                if error.status >= 500:  # the platform's outage, not this Document's: retry all
+                # Gone or purged is this Document's; an outage or a credential's refusal is not.
+                if error.status not in (404, 410):
                     raise
                 reason = "CONTENT_REFUSED"  # as `reconcile_doc` reports it
             except (ValueError, KeyError, TypeError) as error:  # not a content object
@@ -1468,7 +1501,7 @@ class Projection:
         for uid, (_, current, waited) in keep.items():
             if attempt := attempts.pop((uid, current["canonical_revision_id"]), None):
                 await attempt.report("succeeded")
-            await self._settle(build_id, resource_id, uid, waited, current, attempt)
+            await self._settle(build_id, resource_id, uid, waited, current)
         log.info(
             "product written: build_id=%s resource_id=%s count=%s", build_id, resource_id, len(rows)
         )
@@ -1528,6 +1561,8 @@ class Projection:
             await attempt.report("failed", reason, retryable=True)
             return
         tries = row[0]
+        if tries >= TRIES:  # its waiting row is gone: nothing tries it before its next event
+            given_up.labels(reason).inc()
         await attempt.report("failed", reason, retryable=tries < TRIES)
         log.warning(
             "document failed: build_id=%s resource_id=%s document_uid=%s reason=%s count=%s",
@@ -1538,7 +1573,7 @@ class Projection:
             tries,
         )
         if tries < TRIES:  # back in the wait, so the platform's clock runs again
-            await _Attempt(self.sdk, build_id, uid, srv, crv, pending).report("pending")
+            await self._report_pending(build_id, uid, srv, crv, pending)
 
     async def _settle(
         self,
@@ -1547,27 +1582,17 @@ class Projection:
         uid: str,
         waited: str | None,
         current: dict[str, Any] | None = None,
-        attempt: "_Attempt | None" = None,
     ) -> None:
         """Ends the wait of `uid` for this product when it waited for `waited`, the revision the
         run read, or for `current`, the one the product now serves; a newer revision's wait,
-        queued during the run, goes on. A `pending` of the served revision that this run's
-        `attempt` did not end (none, or reported after it) is ended by a later `succeeded`
-        attempt, since the platform takes the highest (spec §7.4); else it would stall."""
-        srv, crv = _revisions(current) if current else (None, None)
+        queued during the run, goes on."""
+        crv = current["canonical_revision_id"] if current else None
         async with self.pool.connection() as conn:
-            ended = await (
-                await conn.execute(
-                    "DELETE FROM waiting WHERE build_id = %s AND document_uid = %s"
-                    " AND resource_id = %s AND canonical_revision_id = ANY(%s)"
-                    " RETURNING canonical_revision_id, attempt_no",
-                    (build_id, uid, resource_id, [r for r in (waited, crv) if r]),
-                )
-            ).fetchall()
-        ours = attempt.body["attempt_no"] if attempt else 0
-        for revision, pending in ended:
-            if srv and crv and revision == crv and pending and pending > ours:
-                await (await self._attempt(build_id, uid, srv, crv)).report("succeeded")
+            await conn.execute(
+                "DELETE FROM waiting WHERE build_id = %s AND document_uid = %s"
+                " AND resource_id = %s AND canonical_revision_id = ANY(%s)",
+                (build_id, uid, resource_id, [r for r in (waited, crv) if r]),
+            )
 
     # Heartbeat
 

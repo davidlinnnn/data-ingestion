@@ -907,7 +907,7 @@ deletes it; a deletion cannot be undone (§8).
 |---|---|---|
 | `source_revision_rejected` | `source` | Canonical processing rejected the latest Source Revision (`cause: source`) |
 | `processing_failed` | `platform` | Canonical (`track: canonical`) or a required projection (`track: <projection>`) failed for the latest Source Revision, retries exhausted, no active request |
-| `progress_stalled` | `platform` | A pending or running attempt passed its deadline |
+| `progress_stalled` | `platform` | A pending or running attempt passed its deadline; a required projection's only while it does not serve that attempt's Source Revision |
 | `status_unverified` | `platform` | A required pipeline lost liveness |
 | `skipped` | set by owner | A required projection skipped the document |
 | `withdrawn` | `governance` | Governance withdrawal |
@@ -942,9 +942,27 @@ older revision, raises none:
 - `progress_stalled` with `track: <projection>`: that attempt's last report is
   `pending` with none after it within the pipeline's `start_deadline_s`, or
   `running`, or `succeeded` at a stage that is not the pipeline's last, with
-  none within `update_interval_s`. A projection has no dispatch,
-  so its first report starts the clock. Canonical processing's entry carries
-  `track: canonical`.
+  none within `update_interval_s`; and the projection does not serve the
+  attempt's own Source Revision
+  ([#302](https://github.com/davidlinnnn/data-ingestion/issues/302)). A
+  projection has no dispatch, so its first report starts the clock. Canonical
+  processing's entry carries `track: canonical`.
+  - The condition compares the attempt's Source Revision, not the latest: an
+    attempt stuck at the current revision, which the projection does not
+    serve, stalls while a newer one is still in canonical processing.
+  - Serving is counted by Source Revision, as for readiness and
+    `processing_failed`. So a rewrite stuck at a revision the projection
+    already serves, such as a new Canonical Revision of the same Source
+    Revision or a rewrite during a repair, raises no attention, just as a
+    failed one raises none. It shows as `status_unverified` once the serving
+    Build stops reporting; once registered, as a `pending_expired` repair
+    (§7.4) after `PENDING_MAX`; otherwise only in the projection's own
+    metrics.
+  - An owner therefore need not end a `pending` or `running` attempt of a
+    revision it serves, such as one left by two reporters or by a crash after
+    its `included` report, while it serves it. Once that revision stops being
+    served (a repair view without its entry, a rebind), the attempt's last
+    report counts again, with the deadline it had.
 - `status_unverified` with `track: <projection>`: the projection's serving Build
   has sent no report of any kind within the pipeline's `update_interval_s`.
   Liveness is a Build's, as it is a pipeline's (not a Document's) in the

@@ -536,24 +536,85 @@ async def test_a_document_routed_again_during_its_products_run_is_not_left_pendi
     run = asyncio.create_task(drain(p))  # E's product run, which registers D again
     await inside.wait()
     for _ in range(2):  # events of D, unchanged, routed while the run holds it
-        async with conn.transaction():
-            await feed.append(
-                conn,
-                "current_revision_changed",
-                tenant_id="t1",
-                source_id="s1",
-                document_uid=d,
-                priority="normal",
-            )
-        await p.read_once()
-        await drain(p)
+        await routed(conn, p, d)
     release.set()
     await run
     await settle(p)
     await conn.execute("UPDATE projection_attempt SET reported_at = now() - interval '11 minutes'")
 
-    assert reported(platform, d)[-1][1] == "succeeded"
-    assert await attention(platform, "D") == []  # no `pending` left open to stall
+    # D's last report is the route's `pending`; D is served at its Source Revision (#302).
+    assert reported(platform, d)[-1][1] == "pending"
+    assert await attention(platform, "D") == []
+
+
+async def routed(conn, p: Projection, uid: str) -> None:
+    """An event of `uid`, unchanged, read and routed."""
+    async with conn.transaction():
+        await feed.append(
+            conn,
+            "current_revision_changed",
+            tenant_id="t1",
+            source_id="s1",
+            document_uid=uid,
+            priority="normal",
+        )
+    await p.read_once()
+    await drain(p)
+
+
+async def test_a_document_routed_before_and_after_its_products_store_is_not_stalled(
+    conn, platform, store
+):
+    """#302's reproduction: the second route deletes the waiting row and ends no `pending`."""
+    p = await composite(conn, platform, store, size=1)
+    d, e = await submitted(conn, platform, "D"), await submitted(conn, platform, "E")
+    await settle(p)
+    stage = 0
+
+    async def hook(request: httpx.Request) -> None:
+        nonlocal stage
+        if request.url.path.endswith("/registrations") and stage == 0:
+            stage = 1  # D is registered and not yet written: the route leaves a `pending`
+            await routed(conn, p, d)
+        elif request.url.path.endswith("/facts") and stage == 1:
+            stage = 2  # D is written: the route deletes the waiting row
+            await routed(conn, p, d)
+
+    platform.hooks.append(hook)
+    await revised(conn, e, "srv_e2")
+    platform.contents["crv_e2"] = ["# E v2"]
+    await accepted(conn, e, "srv_e2", "crv_e2")
+    await settle(p)
+    await conn.execute("UPDATE projection_attempt SET reported_at = now() - interval '11 minutes'")
+
+    assert stage == 2
+    assert await waiting(store) == []
+    assert reported(platform, d)[-1][1] == "pending"
+    assert await attention(platform, "D") == []
+
+
+async def test_a_pending_the_platform_did_not_take_is_sent_again_by_the_retried_route(
+    conn, platform, store
+):
+    p = await composite(conn, platform, store, size=2)
+    down = True
+
+    async def outage(request: httpx.Request) -> httpx.Response | None:
+        reporting = request.url.path.endswith("/status-reports")
+        return httpx.Response(503) if down and reporting else None
+
+    platform.hooks.append(outage)
+    d = await submitted(conn, platform, "D")
+    await p.read_once()
+    assert await p.work_once()  # the route waits D and its `pending` fails: retried
+    lost = await waiting(store)
+    down = False
+    await settle(p)  # no new event of D
+    await conn.execute("UPDATE projection_attempt SET reported_at = now() - interval '11 minutes'")
+
+    assert lost == [(d, "s1/hr-all", "crv_d1")]
+    # Past start_deadline_s: the platform holds D's `pending`, so its clock ran.
+    assert await attention(platform, "D") == [("progress_stalled", "retrieval")]
 
 
 async def test_a_document_whose_content_is_always_refused_is_given_up_and_the_others_are_written(
@@ -563,9 +624,11 @@ async def test_a_document_whose_content_is_always_refused_is_given_up_and_the_ot
     d = await submitted(conn, platform, "D")
     e, srv = await document(conn, "E")
     await accepted(conn, e, srv, "crv_e1")  # no content for crv_e1: refused with 404 each time
+    given_up = sample("kp_projection_given_up_total", reason="CONTENT_REFUSED")
 
     await settle(p)
 
+    assert sample("kp_projection_given_up_total", reason="CONTENT_REFUSED") - given_up == 1
     tried = [
         json.loads(request.content)
         for request in platform.sent
@@ -583,21 +646,48 @@ async def test_a_document_whose_content_is_always_refused_is_given_up_and_the_ot
     assert await waiting(store) == []
 
     platform.contents["crv_e1"] = ["# E", "E body eterm"]
-    async with conn.transaction():  # its next event starts it again
-        await feed.append(
-            conn,
-            "current_revision_changed",
-            tenant_id="t1",
-            source_id="s1",
-            document_uid=e,
-            priority="normal",
-        )
+    await routed(conn, p, e)  # its next event starts it again
     await settle(p)
     await age(store)
     await settle(p)
 
     assert (await mirror(conn))[1] == (e, "s1/hr-all", "included", "crv_e1")
     assert (await readiness(platform, "E"), await attention(platform, "E")) == ("ready", [])
+
+
+async def test_a_content_read_refused_with_403_fails_the_run_without_counting_against_the_document(
+    conn, platform, store
+):
+    """#302: only `404` and `410` are the Document's own problem; another 4xx, such as a
+    credential's, is retried with the whole run, as an outage is."""
+    p = await composite(conn, platform, store, size=1)
+    error = {"code": 403, "status": "PERMISSION_DENIED", "message": "m"}
+    answer = httpx.Response(403, json={"error": error | {"details": [{"reason": "DENIED"}]}})
+    refused = 0
+
+    async def denied_once(request: httpx.Request) -> httpx.Response | None:
+        nonlocal refused
+        if request.url.path.endswith("/revisions/crv_d1") and not refused:
+            refused += 1
+            return answer
+        return None
+
+    platform.hooks.append(denied_once)
+    before = sample("kp_projection_failures_total", step="product", reason="DENIED")
+    counted = sample("kp_projection_failures_total", step="content", reason="CONTENT_REFUSED")
+    d = await submitted(conn, platform, "D")
+    await settle(p)  # the run fails, and is retried at once (retry_s 0)
+
+    assert refused == 1
+    assert sample("kp_projection_failures_total", step="product", reason="DENIED") - before == 1
+    assert (
+        sample("kp_projection_failures_total", step="content", reason="CONTENT_REFUSED") == counted
+    )
+    assert [r for r in reported(platform, d) if r[2] == "CONTENT_REFUSED"] == []
+    assert (await mirror(conn), await readiness(platform, "D")) == (
+        [(d, "s1/hr-all", "included", "crv_d1")],
+        "ready",
+    )
 
 
 async def test_a_refused_document_is_tried_again_after_a_backoff_that_doubles(
@@ -777,3 +867,34 @@ def test_the_composite_layout_and_its_mini_batch_are_read_from_the_settings(
 )
 def test_a_malformed_composite_setting_exits_2(monkeypatch, root_logging, name, value):
     assert main_with(monkeypatch, {name: value})[0] == 2
+
+
+async def test_a_product_above_the_registration_limit_fails_before_registering_and_still_removes(
+    conn, platform, store
+):
+    """#302: a registration takes 1–1000 facts and a product registers every member at once
+    (DR §5.2), so a product of 1002 Documents cannot be registered. Its run fails with its own
+    reason before sending one; a deletion from it is still removed."""
+    p = await composite(conn, platform, store, size=1000, retry_s=3600)
+    first = [await submitted(conn, platform, f"N{i:04}") for i in range(1000)]
+    await settle(p)  # 1000, the most one registration takes: written
+    await submitted(conn, platform, "Y")
+    await submitted(conn, platform, "Z")
+    await settle(p)
+    await age(store)
+    sent = len(registrations(platform))
+    before = sample("kp_projection_failures_total", step="product", reason="TooManyDocuments")
+    await settle(p)  # the mini-batch is due: the run fails, retried after retry_s
+    failed = sample("kp_projection_failures_total", step="product", reason="TooManyDocuments")
+    refused = len(registrations(platform)) - sent
+
+    await delete(conn, "N0000")
+    await settle(p)  # its narrowing run removes it, then fails again with 1001 left
+    removed = [row for row in await mirror(conn) if row[0] == first[0]]
+
+    assert sent == 1 and refused == 0  # nothing sent past the limit
+    assert failed - before == 1
+    assert removed == [(first[0], "s1/hr-all", "removed", "crv_n00001")]
+    assert sample("kp_projection_failures_total", step="product", reason="TooManyDocuments") == (
+        failed + 1
+    )
