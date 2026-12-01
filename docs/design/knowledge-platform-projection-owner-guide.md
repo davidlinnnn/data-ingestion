@@ -911,9 +911,9 @@ log 每行建議帶：`projection`、`build_id`、`document_uid`、`resource_id`
 
 | 缺口 | 去處 |
 |---|---|
-| SDK 會照 `Retry-After: 3600` 重試 `503 CONTENT_MISSING`，最多約 4 小時 | {#SDK_GAPS_TICKET} |
-| SDK 的 `content()`、`artifact()` 不回傳 header，無法做規格 §5.9 要求的長度與 SHA-256 檢查 | {#SDK_GAPS_TICKET} |
-| SDK 一個 client 只有一個逾時，規格 §7.4 建議三個呼叫用較長的逾時（本文 §6.3） | {#SDK_GAPS_TICKET} |
+| SDK 會照 `Retry-After: 3600` 重試 `503 CONTENT_MISSING`，最多約 4 小時 | #303 |
+| SDK 的 `content()`、`artifact()` 不回傳 header，無法做規格 §5.9 要求的長度與 SHA-256 檢查 | #303 |
+| SDK 一個 client 只有一個逾時，規格 §7.4 建議三個呼叫用較長的逾時（本文 §6.3） | #303 |
 | SDK 沒有自己的發布單位與版本號 | #78 C58 |
 | feed、cursor、文件狀態、Source 列舉這幾個讀取，規格沒有條文，只有 DR §3 的示意路徑與程式；本文 §7.1 依程式與測試寫 | 本文即為這幾個讀取的契約 |
 | 跨多次切換的遺失寫入恢復 | #294 |
