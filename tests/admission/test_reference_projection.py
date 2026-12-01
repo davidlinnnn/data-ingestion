@@ -4,6 +4,7 @@ comes from a successful report with a candidate (#251's helper); the content rea
 builds, answer from fixtures. Each test drives the reader and the workers step by step."""
 
 import asyncio
+import hashlib
 import json
 import logging
 import os
@@ -77,11 +78,20 @@ class Platform(httpx.AsyncBaseTransport):
                 {"ref": f"#/texts/{i}", "kind": "text", "markdown": md}
                 for i, md in enumerate(blocks)
             ]}  # fmt: skip
-            return httpx.Response(200, content=json.dumps(body).encode())
+            return served(json.dumps(body).encode())
         return await self.asgi.handle_async_request(request)
 
     def reads(self, crv: str) -> int:
         return sum(1 for r in self.sent if r.url.path.endswith(f"/revisions/{crv}"))
+
+
+def served(body: bytes) -> httpx.Response:
+    """A content read's answer with the recorded SHA-256 and time the SDK checks (spec §5.9)."""
+    headers = {
+        "x-content-sha256": hashlib.sha256(body).hexdigest(),
+        "x-source-revision-created-at": "2026-11-20T08:00:00Z",
+    }
+    return httpx.Response(200, content=body, headers=headers)
 
 
 @pytest.fixture
@@ -767,3 +777,47 @@ async def test_the_process_switches_its_build_reports_its_cursor_and_ends_0_on_s
     assert (state, cursor) == ("serving", (1,))
     assert "kp_projection_backlog" in metrics
     assert process.returncode == 0, stderr.decode()[-2000:]
+
+
+async def test_content_storage_lost_is_reported_failed_and_not_read_again_until_an_event(
+    conn, platform, store, reader
+):
+    """Spec §5.9: nothing repairs a lost object, so the reader records the Document as not
+    served and reads it again on its next event, not in a retry loop."""
+    uid, srv = await document(conn)
+    lost = {"code": 503, "status": "UNAVAILABLE", "message": "m"}
+    lost["details"] = [{"reason": "CONTENT_MISSING"}]
+
+    async def storage_lost(request: httpx.Request) -> httpx.Response | None:
+        if CONTENT.fullmatch(request.url.path):
+            return httpx.Response(503, headers={"retry-after": "3600"}, json={"error": lost})
+        return None
+
+    platform.hooks.append(storage_lost)
+    await accepted(conn, uid, srv, "crv_1")
+    async with asyncio.timeout(10):  # a run retried after retry_s = 0 never settles
+        await settle(reader)
+
+    failed = [
+        json.loads(r.content)["error"]
+        for r in platform.sent
+        if r.url.path.endswith("/status-reports") and json.loads(r.content)["state"] == "failed"
+    ]
+    assert [(e["reason"], e["retryable"]) for e in failed] == [("CONTENT_MISSING", False)]
+    assert platform.reads("crv_1") == 1
+    assert await entries(store) == []
+
+    platform.hooks.remove(storage_lost)  # the object is back; only an event reads it again
+    platform.contents["crv_1"] = ["# Travel"]
+    async with conn.transaction():
+        await feed.append(
+            conn,
+            "current_revision_changed",
+            tenant_id="t1",
+            source_id="s1",
+            document_uid=uid,
+            priority="normal",
+        )
+    await settle(reader)
+    assert await entries(store) == [(uid, "s1/hr-all", "crv_1", "# Travel")]
+    assert await readiness(platform) == "ready"

@@ -165,13 +165,13 @@ class MinimalProjection:
                 raise
             return await self._abandon(uid, resource_id)  # a later event brings it back
         try:
-            # shortcut: the SDK sleeps out CONTENT_MISSING's 3600 s; pass few attempts until #303
             content = await self.sdk.content(uid, crv)
         except PlatformError as error:
-            if not 400 <= error.status < 500:
+            if not 400 <= error.status < 500 and error.reason != "CONTENT_MISSING":
                 raise  # the platform's outage: the event is read again
-            return await self._abandon(uid, resource_id)  # deleted or purged since
-        text = "\n\n".join(block["markdown"] for block in json.loads(content)["blocks"])
+            # Deleted or purged since, or lost by storage: the next event brings it back (§5.9).
+            return await self._abandon(uid, resource_id)
+        text = "\n\n".join(block["markdown"] for block in json.loads(content.body)["blocks"])
         with self.db:
             version = self._allocate()
             self.db.execute(

@@ -1092,7 +1092,9 @@ class Projection:
         self, build_id: str, uid: str, source_id: str, resource_id: str, current: dict[str, str]
     ) -> bool:
         """Registers, reads the content, writes and confirms; False when the write was dropped
-        (`SUPERSEDED`, or the content read refused), after reporting what the store holds."""
+        (`SUPERSEDED`, or the content read refused), after reporting what the store holds. On
+        `CONTENT_MISSING` it drops the write and returns True: the Document's next event reads
+        it again (spec §5.9)."""
         srv, crv = current["source_revision_id"], current["canonical_revision_id"]
         attempt = await self._attempt(build_id, uid, srv, crv)
         await attempt.report("running")
@@ -1112,14 +1114,16 @@ class Projection:
             try:
                 content = await self.sdk.content(uid, crv)
             except PlatformError as error:
-                if not 400 <= error.status < 500:
+                missing = error.reason == "CONTENT_MISSING"
+                if not (400 <= error.status < 500 or missing):
                     raise
                 # Deleted, no longer kept or unknown: the state read decides on the next pass.
+                # Lost by storage: nothing repairs it, the next event reads again (spec §5.9).
                 async with self.reports.window():
                     await self._drop(build_id, uid, resource_id, keep_content=True)
-                await attempt.report("failed", "CONTENT_REFUSED")
-                return False
-            markdown, cited = _texts(json.loads(content))
+                await attempt.report("failed", error.reason if missing else "CONTENT_REFUSED")
+                return missing
+            markdown, cited = _texts(json.loads(content.body))
             created_at = current.get("source_revision_created_at")  # in the state from #268
             async with self.reports.window():
                 await self._store(
@@ -1469,12 +1473,15 @@ class Projection:
             _, current, _ = keep[uid]
             try:
                 content = await self.sdk.content(uid, current["canonical_revision_id"])
-                markdown, cited = _texts(json.loads(content))
+                markdown, cited = _texts(json.loads(content.body))
             except PlatformError as error:
-                # Gone or purged is this Document's; an outage or a credential's refusal is not.
-                if error.status not in (404, 410):
+                # Gone, purged or lost (spec §5.9) is this Document's; an outage is not.
+                if error.reason == "CONTENT_MISSING":
+                    reason = error.reason
+                elif error.status not in (404, 410):
                     raise
-                reason = "CONTENT_REFUSED"  # as `reconcile_doc` reports it
+                else:
+                    reason = "CONTENT_REFUSED"  # as `reconcile_doc` reports it
             except (ValueError, KeyError, TypeError) as error:  # not a content object
                 reason = _reason(error)
             else:
@@ -1518,14 +1525,15 @@ class Projection:
     ) -> None:
         """Leaves the Document whose content read failed as the store holds it, and has it tried
         again on its own after `retry_s` doubled per failure, `TRIES` times; then `failed` until
-        its next event."""
+        its next event. `CONTENT_MISSING` is given up at once (spec §5.9)."""
+        tries_max = 1 if reason == "CONTENT_MISSING" else TRIES
         source_id, current, _ = member
         srv, crv = _revisions(current)
         failures.labels("content", reason).inc()
         async with self.reports.window():
             await self._drop(build_id, uid, resource_id, keep_content=True)
         async with self.pool.connection() as conn, conn.transaction():
-            pending = await _next_attempt(conn, build_id, uid, crv)  # used below TRIES
+            pending = await _next_attempt(conn, build_id, uid, crv)  # used below tries_max
             row = await (
                 await conn.execute(
                     "INSERT INTO waiting (build_id, document_uid, resource_id, source_id,"
@@ -1551,7 +1559,7 @@ class Projection:
                     ),
                 )
             ).fetchone()
-            if row and row[0] >= TRIES:
+            if row and row[0] >= tries_max:
                 await conn.execute(
                     "DELETE FROM waiting WHERE build_id = %s AND document_uid = %s",
                     (build_id, uid),
@@ -1561,9 +1569,9 @@ class Projection:
             await attempt.report("failed", reason, retryable=True)
             return
         tries = row[0]
-        if tries >= TRIES:  # its waiting row is gone: nothing tries it before its next event
+        if tries >= tries_max:  # its waiting row is gone: nothing tries it before its next event
             given_up.labels(reason).inc()
-        await attempt.report("failed", reason, retryable=tries < TRIES)
+        await attempt.report("failed", reason, retryable=tries < tries_max)
         log.warning(
             "document failed: build_id=%s resource_id=%s document_uid=%s reason=%s count=%s",
             build_id,
@@ -1572,7 +1580,7 @@ class Projection:
             reason,
             tries,
         )
-        if tries < TRIES:  # back in the wait, so the platform's clock runs again
+        if tries < tries_max:  # back in the wait, so the platform's clock runs again
             await self._report_pending(build_id, uid, srv, crv, pending)
 
     async def _settle(

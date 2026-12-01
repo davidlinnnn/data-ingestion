@@ -176,13 +176,14 @@ async def test_the_sdk_reads_both_through_the_real_routes(conn, pool, store):
     transport = httpx.ASGITransport(app(FakeAuthorizer(), PEPS, {}, pool, Intake(store)))
     sdk = ProjectionClient("http://api", TOKEN, "retrieval", transport=transport)
     try:
-        content = json.loads(await sdk.content(uid, crv))
+        read = await sdk.content(uid, crv)
         page = await sdk.artifact(uid, crv, PAGE[0])
     finally:
         await sdk.aclose()
 
-    assert content["revision"]["canonical_revision_id"] == crv
-    assert page == PNG
+    assert json.loads(read.body)["revision"]["canonical_revision_id"] == crv
+    assert page.body == PNG
+    assert read.source_revision_created_at == page.source_revision_created_at != ""
 
 
 async def test_objects_are_found_at_the_location_the_record_holds(conn, pool, store):

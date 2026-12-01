@@ -8,14 +8,17 @@ Cursors, feed positions, `crv_` revision IDs, `resource_id` and the image refere
 content are opaque strings: nothing here parses them.
 
 Every call is safe to repeat, so a lost connection, a 429 or a 5xx is sent again, after its
-Retry-After when it has one; what is still refused raises kp_sdk.PlatformError. `readable` is
-the exception: the guide allows it one more listing from the first page. It depends on
+Retry-After when it has one; what is still refused raises kp_sdk.PlatformError. Two
+exceptions: `503 CONTENT_MISSING` raises at once, since no wait repairs lost data (spec §5.9),
+and `readable` gets one more listing from the first page, as the guide allows. It depends on
 httpx and the standard library only.
 """
 
 import asyncio
+import hashlib
 import logging
 from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
 from typing import Any
 from urllib.parse import quote
 
@@ -30,9 +33,21 @@ ARTIFACT = "/read/v1/documents/{uid}/revisions/{crv}/artifacts/{reference}"
 AUTHZ_TIMEOUT_S = 1.0  # above the platform's 500 ms, so its 503 comes first (guide §5.12)
 
 
+@dataclass(frozen=True)
+class Served:
+    """A Canonical content or artifact read whose body has the recorded size and SHA-256."""
+
+    body: bytes
+    sha256: str  # the recorded one, lowercase hex
+    source_revision_created_at: str  # RFC 3339 UTC: the time a reader's results carry
+
+
 class ProjectionClient:
     """Projection `projection`'s client of the platform API at `base_url`, with its service
-    credential, registered under that name for the feed and in `KP_PIPELINES` (spec §7.4)."""
+    credential, registered under that name for the feed and in `KP_PIPELINES` (spec §7.4).
+    `long_timeout` (default `timeout`) is the timeout of `report_build` and `repair_page`: a
+    switch, a retirement and a view's last page recompute the whole Build's readiness in the
+    call (spec §7.4)."""
 
     def __init__(
         self,
@@ -42,6 +57,7 @@ class ProjectionClient:
         *,
         attempts: int = 5,
         timeout: float = 60,
+        long_timeout: float | None = None,
         transport: httpx.AsyncBaseTransport | None = None,
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
     ) -> None:
@@ -53,6 +69,7 @@ class ProjectionClient:
         )
         self.projection = projection
         self._attempts, self._sleep = attempts, sleep
+        self._long_timeout = timeout if long_timeout is None else long_timeout
 
     async def aclose(self) -> None:
         await self.http.aclose()
@@ -105,15 +122,26 @@ class ProjectionClient:
 
     # Canonical content (#268)
 
-    async def content(self, uid: str, canonical_revision_id: str) -> bytes:
-        """The Canonical content object of that exact revision."""
+    async def content(self, uid: str, canonical_revision_id: str) -> Served:
+        """The Canonical content object of that exact revision. A short body is read again; a
+        lost object, or a body of another SHA-256, raises `CONTENT_MISSING` (503) at once."""
         path = CONTENT.format(uid=_q(uid), crv=_q(canonical_revision_id))
-        return (await self._call("GET", path)).content
+        return await self._read(path)
 
-    async def artifact(self, uid: str, canonical_revision_id: str, reference: str) -> bytes:
-        """The bytes of an artifact the revision's content lists, by its opaque reference."""
+    async def artifact(self, uid: str, canonical_revision_id: str, reference: str) -> Served:
+        """An artifact the revision's content lists, by its opaque reference; as `content`."""
         path = ARTIFACT.format(uid=_q(uid), crv=_q(canonical_revision_id), reference=_q(reference))
-        return (await self._call("GET", path)).content
+        return await self._read(path)
+
+    async def _read(self, path: str) -> Served:
+        response = await self._call("GET", path, check_length=True)
+        recorded = response.headers.get("x-content-sha256")
+        created_at = response.headers.get("x-source-revision-created-at")
+        if recorded is None or created_at is None:  # nothing to check the body against
+            raise _unchecked(response, "headers missing")
+        if hashlib.sha256(response.content).hexdigest() != recorded:
+            raise _unchecked(response, "SHA-256 differs")
+        return Served(response.content, recorded, created_at)
 
     # The authz API, for a projection's query side (authorization guide §5)
 
@@ -173,7 +201,8 @@ class ProjectionClient:
 
     async def report_build(self, build_id: str, report: dict[str, Any]) -> dict[str, Any]:
         """`{"state", "repair_requested"}`; refusals raise `GATE_FAILED` or `BUILD_STATE`."""
-        return (await self._call("PUT", f"/report/v1/builds/{_q(build_id)}", json=report)).json()
+        path = f"/report/v1/builds/{_q(build_id)}"
+        return (await self._call("PUT", path, json=report, timeout=self._long_timeout)).json()
 
     async def register(self, build_id: str, facts: list[dict[str, Any]]) -> dict[str, Any]:
         """Records every fact `pending` or none: `SUPERSEDED`, `FENCED` raise (409)."""
@@ -192,7 +221,7 @@ class ProjectionClient:
         """`{"view", "repair_requested"}` for one page of a repair view; a discarded view raises
         `VIEW_DISCARDED` with its `reason` in the metadata (409)."""
         path = f"/report/v1/builds/{_q(build_id)}/repair-views/{_q(view_id)}/pages/{page}"
-        return (await self._call("PUT", path, json=body)).json()
+        return (await self._call("PUT", path, json=body, timeout=self._long_timeout)).json()
 
     async def report_attempt(self, build_id: str, report: dict[str, Any]) -> dict[str, Any] | None:
         """None when taken or a resend; the current position `{"attempt_no", "seq"}` when the
@@ -214,11 +243,16 @@ class ProjectionClient:
         path = f"/report/v1/builds/{_q(build_id)}/{route}"
         return (await self._call("POST", path, json=body)).json()
 
-    async def _call(self, method: str, path: str, **options: Any) -> httpx.Response:
+    async def _call(
+        self, method: str, path: str, check_length: bool = False, **options: Any
+    ) -> httpx.Response:
+        """`check_length`: a body short of its Content-Length is repeated like a lost connection."""
         for attempt in range(1, self._attempts + 1):
             last = attempt == self._attempts
             try:
                 response = await self.http.request(method, path, **options)
+                if check_length and response.is_success and _short(response):
+                    raise httpx.ReadError("body shorter than Content-Length")
             except httpx.TransportError as error:
                 if last:
                     raise PlatformError(0, "UNREACHABLE", type(error).__name__, None) from error
@@ -226,7 +260,8 @@ class ProjectionClient:
                 await self._sleep(2**attempt)
                 continue
             trace_id = response.headers.get("x-trace-id")
-            if (response.status_code == 429 or response.status_code >= 500) and not last:
+            retryable = response.status_code == 429 or response.status_code >= 500
+            if retryable and not last and not _content_missing(response):
                 wait = response.headers.get("retry-after", "")
                 log.warning(
                     "%s: %s; repeating (trace_id %s)", method, response.status_code, trace_id
@@ -244,6 +279,28 @@ class ProjectionClient:
 
 def _q(segment: str) -> str:
     return quote(segment, safe="")
+
+
+def _short(response: httpx.Response) -> bool:
+    # An encoded body's Content-Length is not its decoded size; its SHA-256 still checks it.
+    if "content-encoding" in response.headers:
+        return False
+    return len(response.content) < int(response.headers.get("content-length") or 0)
+
+
+def _unchecked(response: httpx.Response, message: str) -> PlatformError:
+    """A 200 whose body cannot be shown to be the recorded one: handled as lost (spec §5.9)."""
+    trace_id = response.headers.get("x-trace-id")
+    log.warning("content read: %s (trace_id %s)", message, trace_id)
+    return PlatformError(503, "CONTENT_MISSING", message, trace_id)
+
+
+def _content_missing(response: httpx.Response) -> bool:
+    """Storage lost the object: nothing in the pilot repairs it, so no wait helps (spec §5.9)."""
+    try:
+        return response.json()["error"]["details"][0]["reason"] == "CONTENT_MISSING"
+    except (ValueError, KeyError, TypeError, IndexError):
+        return False
 
 
 def _is_position(response: httpx.Response) -> bool:
