@@ -432,7 +432,7 @@ body = {"count": len(entries), "digest": f"{digest:064x}"}
 | 平台怎麼回 | `202` 是 ack（已接受）；`200` 是重送。`409 {"attempt_no", "seq"}`（沒有 `error` 欄位）：順序不對，body 是平台目前的位置。`409 BUILD_STATE`（有 `error` 欄位）：Build 已退役 |
 | 失敗怎麼辦 | 連線錯誤、`5xx`：重送。`409` 位置：從平台的位置接著送 |
 | 要自己持久化什麼 | 每個單位的 `attempt_no` |
-| 做錯會怎樣 | 不送：這個 projection 的失敗不會顯示，平台看不出它卡住。送了 `pending` 或 `running` 卻不再更新：超過 pipeline 的期限就顯示 `progress_stalled` |
+| 做錯會怎樣 | 不送：這個 projection 的失敗不會顯示，平台看不出它卡住。送了 `pending` 或 `running` 卻不再更新：超過 pipeline 的期限、而且你還沒有提供那個 attempt 的 Source Revision 時，顯示 `progress_stalled` |
 
 **body**（每個欄位都要有）：
 
@@ -452,9 +452,17 @@ body = {"count": len(entries), "digest": f"{digest:064x}"}
 | `observed_at` | RFC 3339，帶時區 |
 | `error` | `state` 是 `failed` 或 `skipped` 時是錯誤區塊，否則 `null`。錯誤區塊必填 `domain`、`reason`、`message`、`retryable`，選填 `metadata`（字串值；`metadata.cause` 為 `source` 時，`skipped` 的處理人是 Source）、`support_ref`、`occurred_at` |
 
-body 不合格是 `400`；Build 沒回報過是 `404`。登記被拒、結果被丟掉時，回報 `failed`，理由寫 owner 自己的字，例如 `SUPERSEDED`。在 `building` 的 Build 裡的失敗不會顯示（DR C4）。[#302](https://github.com/davidlinnnn/data-ingestion/issues/302) 會改 projection 的 `progress_stalled` 規則，改了之後更新這一節。**做法：** 最小範例不送 attempt；reference projection 送。
+body 不合格是 `400`；Build 沒回報過是 `404`。登記被拒、結果被丟掉時，回報 `failed`，理由寫 owner 自己的字，例如 `SUPERSEDED`。在 `building` 的 Build 裡的失敗不會顯示（DR C4）。
 
-來源：規格 §7.2、§7.4 Attempts；DR C4；`test_serving.py::test_a_unit_takes_the_reports_of_its_highest_attempt_in_seq_order`、`::test_a_projection_failure_shows_until_the_latest_revision_is_served`、`::test_a_silent_attempt_is_stalled_and_a_silent_build_unverified`。
+`progress_stalled` 比的是 attempt 自己的 Source Revision（[#302](https://github.com/davidlinnnn/data-ingestion/issues/302)）：
+
+- 你已經提供那個 Source Revision 時，留在 `pending` 或 `running` 的 attempt 不產生 attention。兩個回報者交錯、或寫入後回報前崩潰，留下的 `pending` 不必補報。
+- 更新的 Source Revision 還在 canonical 處理時，卡在現行版本上的 attempt 照舊顯示。
+- 後果：卡在已提供版本上的重寫（同一個 Source Revision 的新 Canonical Revision、修復時的重寫）不產生 attention。serving 的 Build 停止回報時會顯示 `status_unverified`；除此之外，要靠你自己的 metric 看到它。
+
+**做法：** 最小範例不送 attempt；reference projection 送。
+
+來源：規格 §7.2、§7.4 Attempts；DR C4；`test_serving.py::test_a_unit_takes_the_reports_of_its_highest_attempt_in_seq_order`、`::test_a_projection_failure_shows_until_the_latest_revision_is_served`、`::test_a_silent_attempt_is_stalled_and_a_silent_build_unverified`、`::test_an_attempt_past_its_deadline_stalls_only_while_its_revision_is_not_served`、`::test_an_attempt_at_an_older_revision_not_served_still_stalls`。
 
 ## 4. 數值總表
 
@@ -513,7 +521,7 @@ SDK 目前和平台在同一個 repo（`src/kp_sdk/`），沒有自己的套件�
 | Knowledge Profile | 每個要讓這個 projection 處理的 Source，profile 要列這個名稱 | 文件不會出現在列舉裡，也不算進 readiness |
 | 退場 | projection 要停用時，它的每個 Build 都報 `retired` 之後，才從 `KP_PIPELINES` 移除 | 移除時還有沒退役的 Build：它一直算失聯，刪除判定一直暫停 |
 
-`update_interval_s` 決定 heartbeat 要多密；`start_deadline_s` 決定 attempt 停在 `pending` 多久會被當成卡住。和維運者確認這兩個值。
+`update_interval_s` 決定 heartbeat 要多密；`start_deadline_s` 決定 attempt 停在 `pending` 多久會被當成卡住（只算你還沒提供的 Source Revision，§3.13）。和維運者確認這兩個值。
 
 來源：規格 §7.3、§7.4 Identity、Liveness；DR C1、D1。
 
