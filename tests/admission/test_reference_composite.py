@@ -5,13 +5,16 @@ once N of them wait or the oldest waited T (DR A9, §5.2, B5 R-b, SC18)."""
 
 import asyncio
 import json
+import logging
 
 import httpx
 import pytest
 
 from kp_admission import feed, status
-from kp_reference_projection.projection import Projection
+from kp_reference_projection import cli
+from kp_reference_projection.projection import TRIES, Projection
 from tests.admission import test_reference_projection as harness
+from tests.admission import test_reference_query as query_harness
 from tests.admission.test_reference_projection import (
     delete,
     enforce,
@@ -22,10 +25,17 @@ from tests.admission.test_reference_projection import (
     sample,
     settle,
 )
+from tests.admission.test_reference_query import enriched, search, serve_content
 from tests.admission.test_serving import accepted, profile, revised
 from tests.admission.test_status import document
 
-platform, pool, store = harness.platform, harness.pool, harness.store
+pool, store = harness.pool, harness.store
+# The query harness's platform: its authz API lets the user read s1/hr-all.
+authorizer, platform, client = (
+    query_harness.authorizer,
+    query_harness.platform,
+    query_harness.client,
+)
 
 pytestmark = pytest.mark.docker
 
@@ -44,7 +54,8 @@ async def composite(conn, platform, store, size: int = 2, wait_s: float = 3600, 
 async def submitted(conn, platform, document_id: str, key: str = "hr-all") -> str:
     """A Document accepted with its first Canonical Revision, crv_<id>1."""
     uid, srv = await document(conn, document_id, key=key)
-    platform.contents[f"crv_{document_id.lower()}1"] = [f"# {document_id}", f"{document_id} body"]
+    blocks = [f"# {document_id}", f"{document_id} body {document_id.lower()}term"]
+    platform.contents[f"crv_{document_id.lower()}1"] = blocks
     await accepted(conn, uid, srv, f"crv_{document_id.lower()}1")
     return uid
 
@@ -82,7 +93,7 @@ async def test_two_documents_of_a_resource_register_at_once_and_are_both_include
 
 
 async def test_sc18_a_rebuild_registered_with_a_deleted_source_writes_nothing_then_drops_it(
-    conn, platform, store
+    conn, platform, store, client
 ):
     p = await composite(conn, platform, store, size=1)
     d, e = await submitted(conn, platform, "D"), await submitted(conn, platform, "E")
@@ -107,6 +118,10 @@ async def test_sc18_a_rebuild_registered_with_a_deleted_source_writes_nothing_th
         (e, "s1/hr-all", "included", "crv_e2"),
     ]
     assert [row[:3] for row in await entries(store)] == [(e, "s1/hr-all", "crv_e2")]
+    assert (await products(client, "dterm"), await products(client, "E")) == (
+        [],
+        [("s1/hr-all", [e])],
+    )
     assert await enforce(conn) == {"enforced": 1}
     assert (await p.heartbeat())["b1"]["repair_requested"] is None
 
@@ -364,3 +379,191 @@ async def test_a_source_revised_after_its_batch_began_refuses_the_whole_registra
         ("crv_d2", "succeeded", None),
     ]
     assert await waiting(store) == []
+
+
+async def products(client: httpx.AsyncClient, text: str, **fields) -> list[tuple[str, list[str]]]:
+    response = await search(client, text, **fields)
+    assert response.status_code == 200, response.text
+    return [
+        (hit["resource_id"], [source["document_uid"] for source in hit["sources"]])
+        for hit in response.json()["results"]
+    ]
+
+
+async def test_a_product_is_one_result_matched_across_its_sources_quoting_no_disputed_block(
+    conn, platform, store, client
+):
+    p = await composite(conn, platform, store, size=2)
+    d, srv = await document(conn, "D")
+    serve_content(platform, "crv_d1", enriched("crv_d1"))  # `motion`; `kinetic` only disputed
+    await accepted(conn, d, srv, "crv_d1")
+    e = await submitted(conn, platform, "E")
+    await settle(p)
+
+    response = (await search(client, "motion eterm")).json()  # one term in each source
+    [hit] = (await search(client, "kinetic")).json()["results"]
+
+    assert [(r["resource_id"], r["stale"]) for r in response["results"]] == [("s1/hr-all", False)]
+    assert [
+        (s["document_uid"], s["source_revision_id"], s["canonical_revision_id"])
+        for s in response["results"][0]["sources"]
+    ] == [(d, srv, "crv_d1"), (e, e.replace("doc_", "srv_", 1), "crv_e1")]
+    assert "kinetic" not in hit["snippet"] and "42.7" not in hit["snippet"]
+    assert "[withheld: disputed]" in hit["snippet"]
+    await revised(conn, e, "srv_e2")
+    platform.contents["crv_e2"] = ["# E v2"]
+    await accepted(conn, e, "srv_e2", "crv_e2")
+    await settle(p)  # E's new revision waits for its batch: the product is stale
+    assert await products(client, "motion") == [("s1/hr-all", [d, e])]
+    assert await products(client, "motion", latest_only=True) == []
+
+
+async def test_a_tampered_product_is_repaired_by_the_next_heartbeat_with_a_row_per_source(
+    conn, platform, store
+):
+    p = await composite(conn, platform, store, size=2)
+    d, e = await submitted(conn, platform, "D"), await submitted(conn, platform, "E")
+    await settle(p)
+    async with store.connection() as projection_conn:
+        await projection_conn.execute(
+            "UPDATE entry SET canonical_revision_id = 'crv_x' WHERE document_uid = %s", (d,)
+        )
+
+    tampered = await p.heartbeat()
+    after = await p.heartbeat()
+
+    assert tampered["b1"]["repair_requested"]["reason"] == "heartbeat_mismatch"
+    assert after["b1"]["repair_requested"] is None
+    [view] = [json.loads(r.content) for r in platform.sent if "/repair-views/" in r.url.path][-1:]
+    assert [(row["document_uid"], row["canonical_revision_id"]) for row in view["entries"]] == [
+        (d, "crv_x"),
+        (e, "crv_e1"),
+    ]
+    assert await mirror(conn) == [
+        (d, "s1/hr-all", "included", "crv_x"),
+        (e, "s1/hr-all", "included", "crv_e1"),
+    ]
+
+
+async def attention(platform, document_id: str) -> list[tuple[str, str]]:
+    async with httpx.AsyncClient(
+        transport=platform.asgi, base_url="http://api", headers={"authorization": "Bearer s1"}
+    ) as source:
+        body = (await source.get(f"/v1/documents/{document_id}")).json()
+    return [(item["kind"], item["track"]) for item in body["attention"]]
+
+
+async def test_a_document_waiting_past_the_start_deadline_is_progress_stalled_on_the_projection(
+    conn, platform, store
+):
+    p = await composite(conn, platform, store, size=2)
+    d = await submitted(conn, platform, "D")
+    await settle(p)
+    before = await attention(platform, "D")
+
+    # Past the pipeline's start_deadline_s (600 s) with no report after the `pending` one.
+    await conn.execute("UPDATE projection_attempt SET reported_at = now() - interval '11 minutes'")
+
+    assert reported(platform, d) == [("crv_d1", "pending", None)]
+    assert (before, await attention(platform, "D")) == ([], [("progress_stalled", "retrieval")])
+
+
+async def test_a_source_whose_content_is_always_refused_is_given_up_and_the_others_are_written(
+    conn, platform, store
+):
+    p = await composite(conn, platform, store, size=2)
+    d = await submitted(conn, platform, "D")
+    e, srv = await document(conn, "E")
+    await accepted(conn, e, srv, "crv_e1")  # no content for crv_e1: refused with 404 each time
+
+    await settle(p)
+
+    tried = [
+        json.loads(request.content)
+        for request in platform.sent
+        if request.url.path.endswith("/status-reports")
+        and json.loads(request.content)["document_uid"] == e
+        and json.loads(request.content)["state"] == "failed"
+    ]
+    assert [b["error"]["retryable"] for b in tried] == [True] * (TRIES - 1) + [False]
+    assert await mirror(conn) == [
+        (d, "s1/hr-all", "included", "crv_d1"),
+        (e, "s1/hr-all", "removed", "crv_e1"),  # its registrations ended, nothing stored
+    ]
+    assert await readiness(platform, "D") == "ready"
+    assert await attention(platform, "E") == [("processing_failed", "retrieval")]
+    assert await waiting(store) == []
+
+    platform.contents["crv_e1"] = ["# E", "E body eterm"]
+    async with conn.transaction():  # its next event starts it again
+        await feed.append(
+            conn,
+            "current_revision_changed",
+            tenant_id="t1",
+            source_id="s1",
+            document_uid=e,
+            priority="normal",
+        )
+    await settle(p)
+    await age(store)
+    await settle(p)
+
+    assert (await mirror(conn))[1] == (e, "s1/hr-all", "included", "crv_e1")
+    assert (await readiness(platform, "E"), await attention(platform, "E")) == ("ready", [])
+
+
+def main_with(monkeypatch, settings: dict[str, str]) -> tuple[int, dict]:
+    for name in ("KP_PLATFORM_URL", "KP_PROJECTION_CREDENTIAL", "KP_PROJECTION_DATABASE_URL"):
+        monkeypatch.setenv(name, "x")
+    for name, value in settings.items():
+        monkeypatch.setenv(name, value)
+    seen: dict = {}
+
+    async def run(**given):
+        seen.update(given)
+        return 0
+
+    monkeypatch.setattr(cli, "run", run)
+    httpx_level = logging.getLogger("httpx").level
+    try:
+        return cli.main(), seen
+    finally:
+        logging.getLogger("httpx").setLevel(httpx_level)  # main() quiets httpx process-wide
+
+
+def test_the_composite_layout_and_its_batch_are_read_from_the_settings(monkeypatch, root_logging):
+    for name in (
+        "KP_PROJECTION_COMPOSITE",
+        "KP_PROJECTION_BATCH_SIZE",
+        "KP_PROJECTION_BATCH_WAIT_S",
+    ):
+        monkeypatch.delenv(name, raising=False)
+    _, default = main_with(monkeypatch, {})
+    code, seen = main_with(
+        monkeypatch,
+        {
+            "KP_PROJECTION_COMPOSITE": "true",
+            "KP_PROJECTION_BATCH_SIZE": "3",
+            "KP_PROJECTION_BATCH_WAIT_S": "0",
+        },
+    )
+
+    assert (default["composite"], default["batch_size"], default["batch_wait_s"]) == (
+        False,
+        10,
+        300,
+    )
+    assert (code, seen["composite"], seen["batch_size"], seen["batch_wait_s"]) == (0, True, 3, 0)
+
+
+@pytest.mark.parametrize(
+    ("name", "value"),
+    [
+        ("KP_PROJECTION_COMPOSITE", "yes"),
+        ("KP_PROJECTION_BATCH_SIZE", "0"),
+        ("KP_PROJECTION_BATCH_SIZE", "ten"),
+        ("KP_PROJECTION_BATCH_WAIT_S", "-1"),
+    ],
+)
+def test_a_malformed_composite_setting_exits_2(monkeypatch, root_logging, name, value):
+    assert main_with(monkeypatch, {name: value})[0] == 2

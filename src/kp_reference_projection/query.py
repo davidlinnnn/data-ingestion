@@ -19,6 +19,11 @@ contract of canonical consumption DR E4. A second role: it never runs in the rea
   `latest_only` leaves stale results out.
 - **The snippet** quotes the entry's `cited` text, which withholds every block a `disputed`
   enrichment targets (LaTeX of a formula, a table's values); the search still matches them.
+- **A composite serving Build** (#282) answers one result per product: the Documents of one
+  Resource, their Markdown joined in `document_uid` order and searched as one text. It names
+  each source with its served revisions (`sources`), is `stale` when a source has an event no run
+  finished or the product has Documents waiting for its batch, and quotes the joined `cited`
+  texts, so no source's `disputed` block is quoted.
 
 The query is in a POST body, so no access log holds it. Log lines carry the user id, the
 actor, counts, status codes, reason codes and trace ids; never the query or content. The
@@ -65,8 +70,24 @@ class Hit(BaseModel):
     snippet: str
 
 
+class Source(BaseModel):
+    document_uid: str
+    source_revision_id: str
+    source_revision_created_at: datetime | None
+    canonical_revision_id: str
+
+
+class Product(BaseModel):
+    """A composite product (#282): one result for the Documents of one Resource."""
+
+    resource_id: str
+    sources: list[Source]
+    stale: bool
+    snippet: str
+
+
 class Results(BaseModel):
-    results: list[Hit]
+    results: list[Hit] | list[Product]
 
 
 def app(sdk: ProjectionClient, pool: AsyncConnectionPool[Any], users: dict[str, str]) -> FastAPI:
@@ -101,7 +122,8 @@ def app(sdk: ProjectionClient, pool: AsyncConnectionPool[Any], users: dict[str, 
             )
             return _error(503, "UNAVAILABLE", "No decision could be made.")
         try:
-            hits = await search(pool, body.query, readable, body.latest_only, body.limit)
+            find = search_products if await composite(pool) else search
+            hits = await find(pool, body.query, readable, body.latest_only, body.limit)
         except psycopg.Error as error:  # its text may quote the query: the type only
             queries.labels("store_unavailable").inc()
             parts = forwarded.get("traceparent", "").split("-")
@@ -118,6 +140,15 @@ def app(sdk: ProjectionClient, pool: AsyncConnectionPool[Any], users: dict[str, 
         return Results(results=hits)
 
     return api
+
+
+async def composite(pool: AsyncConnectionPool[Any]) -> bool:
+    """Whether the serving Build keeps composite products (#282)."""
+    async with pool.connection() as conn:
+        serving = await (
+            await conn.execute("SELECT composite FROM build WHERE state = 'serving'")
+        ).fetchone()
+    return bool(serving and serving[0])
 
 
 async def search(
@@ -147,6 +178,45 @@ async def search(
         )
         fields = list(Hit.model_fields)
         return [Hit(**dict(zip(fields, row, strict=True))) for row in await rows.fetchall()]
+
+
+async def search_products(
+    pool: AsyncConnectionPool[Any], text: str, readable: list[str], latest_only: bool, limit: int
+) -> list[Product]:
+    """The products of the serving Build, a composite one, in `readable` whose joined Markdown
+    matches `text`."""
+    # shortcut: joins and indexes each product's text per query, with no index; keep a product
+    # row with its own index, written with its entries, if the pilot's products grow large.
+    params = {"text": text, "readable": readable, "latest_only": latest_only, "limit": limit}
+    async with pool.connection() as conn:
+        rows = await conn.execute(
+            "WITH product AS (SELECT e.build_id, e.resource_id,"
+            " json_agg(json_build_object('document_uid', e.document_uid,"
+            " 'source_revision_id', e.source_revision_id,"
+            " 'source_revision_created_at', e.source_revision_created_at,"
+            " 'canonical_revision_id', e.canonical_revision_id)"
+            " ORDER BY e.document_uid) AS sources,"
+            " string_agg(e.markdown, E'\\n\\n' ORDER BY e.document_uid) AS markdown,"
+            " string_agg(coalesce(e.cited, ''), E'\\n\\n' ORDER BY e.document_uid) AS cited,"
+            " bool_or(EXISTS (SELECT 1 FROM work w WHERE (w.build_id, w.document_uid)"
+            " = (e.build_id, e.document_uid))) AS queued"
+            " FROM entry e JOIN build b ON b.build_id = e.build_id AND b.state = 'serving'"
+            " WHERE e.markdown IS NOT NULL AND e.resource_id = ANY(%(readable)s)"
+            " GROUP BY e.build_id, e.resource_id)"
+            " SELECT p.resource_id, p.sources, s.stale, ts_headline('simple', p.cited, q,"
+            " 'StartSel=**, StopSel=**, MaxWords=30, MinWords=10, MaxFragments=2')"
+            " FROM product p, websearch_to_tsquery('simple', %(text)s) q,"
+            " LATERAL (SELECT p.queued OR EXISTS (SELECT 1 FROM waiting x"
+            " WHERE (x.build_id, x.resource_id) = (p.build_id, p.resource_id))"
+            " OR EXISTS (SELECT 1 FROM product_work r"
+            " WHERE (r.build_id, r.resource_id) = (p.build_id, p.resource_id)) AS stale) s"
+            " WHERE to_tsvector('simple', p.markdown) @@ q AND NOT (%(latest_only)s AND s.stale)"
+            " ORDER BY ts_rank(to_tsvector('simple', p.markdown), q) DESC, p.resource_id"
+            " LIMIT %(limit)s",
+            params,
+        )
+        fields = list(Product.model_fields)
+        return [Product(**dict(zip(fields, row, strict=True))) for row in await rows.fetchall()]
 
 
 def _error(code: int, status: str, message: str) -> JSONResponse:

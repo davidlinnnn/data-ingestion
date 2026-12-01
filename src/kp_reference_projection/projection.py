@@ -24,6 +24,15 @@ projection (#127, #280, #281).
   in: it removes what the state or the Source's profile no longer allows (DR B1, D1), registers
   before it writes, confirms after, and reports what its store holds when it drops a write (DR
   §5.2, spec §7.4).
+- **A composite Build** (#282, opt-in when the Build is created) keeps one product per Resource:
+  the entries of its Documents, one per source, so every fact, heartbeat row and repair view row
+  is a source's. A worker's run of a uid only routes it (`_route`): a product it left is
+  rewritten at once, and it waits for its Resource's batch, durably and with a `pending`
+  attempt, while the cursor goes on. A batch starts once N Documents of the Resource wait or the
+  oldest waited T. `reconcile_product` runs one product at a time (DR A9): it reads every
+  source's state again, removes those gone, registers every other source in one call (DR §5.2,
+  B5 R-b), writes them in one transaction and confirms each. A source whose content is refused
+  is tried again on its own with backoff, then reported `failed` until its next event.
 - **The Builds** (DR §4, D2). `build_id` is the Build that should serve (KP_PROJECTION_BUILD_ID,
   ruling A2 on #280). One not seen before is created at start as a candidate: it follows the
   feed from the reader's position and reconciles every Source from there. Once it has read every
