@@ -256,15 +256,18 @@ async def test_a_short_content_is_read_again_and_a_wrong_sha256_is_content_missi
         httpx.Response(200, content=body[:5], headers=served(body)),
         httpx.Response(200, content=body, headers=served(body, "2026-11-19T10:00:00Z")),
         httpx.Response(200, content=b"png", headers=served(b"png") | served(b"gif")),
+        httpx.Response(200, content=b"png"),
     )
 
     read = await sdk.content("doc_1", "crv_1")
     assert (read.body, read.source_revision_created_at) == (body, "2026-11-19T10:00:00Z")
     assert read.sha256 == hashlib.sha256(body).hexdigest()
     assert len(sent) == 2
-    with pytest.raises(PlatformError) as refused:
-        await sdk.artifact("doc_1", "crv_1", "items/fig.png")
-    assert (refused.value.status, refused.value.reason) == (503, "CONTENT_MISSING")
+    for message in ("SHA-256 differs", "headers missing"):
+        with pytest.raises(PlatformError) as refused:
+            await sdk.artifact("doc_1", "crv_1", "items/fig.png")
+        assert (refused.value.status, refused.value.reason) == (503, "CONTENT_MISSING")
+        assert refused.value.message == message
 
 
 async def test_the_calls_that_recompute_a_builds_readiness_are_sent_with_the_long_timeout():

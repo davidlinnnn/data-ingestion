@@ -408,7 +408,9 @@ body = {"count": len(entries), "digest": f"{digest:064x}"}
 
 **SDK 做的部分：** `content()` 與 `artifact()` 回傳 `Served`：`body`（bytes）、`sha256`（`X-Content-SHA256`）、`source_revision_created_at`（`X-Source-Revision-Created-At`，字串）。SDK 替你檢查長度與 SHA-256：body 比 `Content-Length` 短就重讀（算在 `attempts` 裡，用完丟 `UNREACHABLE`）；SHA-256 不符丟 `PlatformError(503, "CONTENT_MISSING")`。`503 CONTENT_MISSING` 只送一次就丟出，不照 `Retry-After: 3600` 等。剩下的是你的事：接到 `CONTENT_MISSING` 時放棄這次寫入（§3.3），等下一個 `current_revision_changed` 再讀。
 
-SHA-256 不符的 `CONTENT_MISSING` 是 SDK 自己丟的：HTTP 的回應是 `200`，`message` 是 `SHA-256 differs`。平台把這次讀取算成 `served`，它的遺失資料指標看不到，所以找平台維運者時帶上 `trace_id`。
+回應少了 `X-Content-SHA256` 或 `X-Source-Revision-Created-At` 時無從檢查，同樣丟 `CONTENT_MISSING`（`message` 是 `headers missing`）。回應帶 `Content-Encoding`（中間的 proxy 壓縮過）時 `Content-Length` 不是解開後的長度，SDK 不比長度，只比 SHA-256。
+
+SHA-256 不符或缺 header 的 `CONTENT_MISSING` 是 SDK 自己丟的：HTTP 的回應是 `200`，`message` 是 `SHA-256 differs` 或 `headers missing`。平台把這次讀取算成 `served`，它的遺失資料指標看不到，所以找平台維運者時帶上 `trace_id`。
 
 來源：規格 §5.9；`tests/test_projection_sdk.py::test_content_missing_is_raised_after_one_request_and_other_503s_are_still_repeated`、`::test_a_short_content_is_read_again_and_a_wrong_sha256_is_content_missing`；兩個範例的 `CONTENT_MISSING`：`tests/admission/test_minimal_projection.py::test_content_storage_lost_abandons_the_write_without_waiting_out_retry_after`、`tests/admission/test_reference_projection.py::test_content_storage_lost_is_reported_failed_and_not_read_again_until_an_event`、`tests/admission/test_reference_composite.py::test_a_document_whose_content_storage_lost_is_given_up_at_once`；`test_content_read.py::test_the_content_read_returns_the_recorded_bytes_with_sha256_size_and_time`、`::test_a_deleted_document_is_refused_and_a_purged_one_is_no_longer_retained`、`::test_a_recorded_object_storage_says_is_absent_is_503_content_missing_and_counted`、`::test_storage_that_cannot_answer_is_503_storage_unavailable_and_not_counted_as_missing`、`::test_the_sdk_reads_both_through_the_real_routes`。
 
@@ -590,7 +592,7 @@ await sdk.aclose()
 | `429`、`5xx` | 有 `Retry-After` 而且是秒數就等那麼久，否則等 2、4、8、16 秒；用完丟最後一次的 `PlatformError` | 同上；`::test_a_lost_answer_or_a_5xx_is_sent_again_with_the_same_body` |
 | `503 CONTENT_MISSING` | 不重試，馬上丟 `PlatformError` | `::test_content_missing_is_raised_after_one_request_and_other_503s_are_still_repeated` |
 | 內容或產物的 body 比 `Content-Length` 短 | 當成連線錯誤重讀 | `::test_a_short_content_is_read_again_and_a_wrong_sha256_is_content_missing` |
-| 內容或產物的 SHA-256 和 `X-Content-SHA256` 不符 | 丟 `PlatformError(503, "CONTENT_MISSING")` | 同上 |
+| 內容或產物的 SHA-256 和 `X-Content-SHA256` 不符，或缺這兩個 header 之一 | 丟 `PlatformError(503, "CONTENT_MISSING")`，`message` 是 `SHA-256 differs` 或 `headers missing` | 同上 |
 | 重送的內容 | 同一個 method、路徑與 body | `::test_a_lost_answer_or_a_5xx_is_sent_again_with_the_same_body` |
 | `4xx` | 不重試，馬上丟 `PlatformError`，`reason` 與 `metadata` 取自 ErrorInfo | `::test_a_4xx_is_raised_at_once_and_readable_lists_again_once_from_the_first_page`、`::test_a_refusal_raises_its_reason_and_an_unknown_document_reads_as_none`、`::test_a_repair_view_page_is_put_under_its_view_and_a_discard_raises_its_reason` |
 | 例外：`document_state` 的 `404 DOCUMENT_NOT_FOUND`、`source_profile` 的 `404 SOURCE_NOT_FOUND` | 回傳 `None` | `::test_a_refusal_raises_its_reason_and_an_unknown_document_reads_as_none`、`::test_a_source_without_a_profile_reads_as_none_and_readable_restarts_after_no_answer` |

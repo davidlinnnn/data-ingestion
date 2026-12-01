@@ -806,3 +806,18 @@ async def test_content_storage_lost_is_reported_failed_and_not_read_again_until_
     assert [(e["reason"], e["retryable"]) for e in failed] == [("CONTENT_MISSING", False)]
     assert platform.reads("crv_1") == 1
     assert await entries(store) == []
+
+    platform.hooks.remove(storage_lost)  # the object is back; only an event reads it again
+    platform.contents["crv_1"] = ["# Travel"]
+    async with conn.transaction():
+        await feed.append(
+            conn,
+            "current_revision_changed",
+            tenant_id="t1",
+            source_id="s1",
+            document_uid=uid,
+            priority="normal",
+        )
+    await settle(reader)
+    assert await entries(store) == [(uid, "s1/hr-all", "crv_1", "# Travel")]
+    assert await readiness(platform) == "ready"

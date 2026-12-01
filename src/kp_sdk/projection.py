@@ -136,11 +136,11 @@ class ProjectionClient:
     async def _read(self, path: str) -> Served:
         response = await self._call("GET", path, check_length=True)
         recorded = response.headers.get("x-content-sha256")
+        created_at = response.headers.get("x-source-revision-created-at")
+        if recorded is None or created_at is None:  # nothing to check the body against
+            raise _unchecked(response, "headers missing")
         if hashlib.sha256(response.content).hexdigest() != recorded:
-            trace_id = response.headers.get("x-trace-id")
-            log.warning("content read: SHA-256 differs from the recorded (trace_id %s)", trace_id)
-            raise PlatformError(503, "CONTENT_MISSING", "SHA-256 differs", trace_id)
-        created_at = response.headers["x-source-revision-created-at"]
+            raise _unchecked(response, "SHA-256 differs")
         return Served(response.content, recorded, created_at)
 
     # The authz API, for a projection's query side (authorization guide §5)
@@ -251,12 +251,7 @@ class ProjectionClient:
             last = attempt == self._attempts
             try:
                 response = await self.http.request(method, path, **options)
-                length = response.headers.get("content-length", "")
-                if (
-                    check_length
-                    and response.is_success
-                    and len(response.content) < int(length or 0)
-                ):
+                if check_length and response.is_success and _short(response):
                     raise httpx.ReadError("body shorter than Content-Length")
             except httpx.TransportError as error:
                 if last:
@@ -284,6 +279,20 @@ class ProjectionClient:
 
 def _q(segment: str) -> str:
     return quote(segment, safe="")
+
+
+def _short(response: httpx.Response) -> bool:
+    # An encoded body's Content-Length is not its decoded size; its SHA-256 still checks it.
+    if "content-encoding" in response.headers:
+        return False
+    return len(response.content) < int(response.headers.get("content-length") or 0)
+
+
+def _unchecked(response: httpx.Response, message: str) -> PlatformError:
+    """A 200 whose body cannot be shown to be the recorded one: handled as lost (spec §5.9)."""
+    trace_id = response.headers.get("x-trace-id")
+    log.warning("content read: %s (trace_id %s)", message, trace_id)
+    return PlatformError(503, "CONTENT_MISSING", message, trace_id)
 
 
 def _content_missing(response: httpx.Response) -> bool:
