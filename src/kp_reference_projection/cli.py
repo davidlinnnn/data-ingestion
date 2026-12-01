@@ -36,7 +36,9 @@ KP_PROJECTION_BUILD_ID, before anything is written or reported: `BUILD_NOT_HELD`
 holds the Build and the database does not (recreated), or `DATABASE_BEHIND`, the platform holds a
 switch or a fact numbered above any the database allocated (restored from a backup). Its facts
 would be taken as older and change nothing (spec §7.4), so a new KP_PROJECTION_BUILD_ID
-rebuilds: it reads every Source and replaces the serving Build at its switch. One process
+rebuilds: its start reports retired each Build the database does not hold, the serving one
+too, and it reads every Source and switches. Stop the process before its database is restored
+or recreated: a database restored under a running process is not compared. One process
 per database, so its Deployment uses the `Recreate` strategy; a run in progress may take up to
 600 s, so a shorter termination grace period only means that run is taken again at the next
 start.

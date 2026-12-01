@@ -362,6 +362,8 @@ async def report_build(
 async def builds(conn: AsyncConnection, projection: str) -> BuildList:
     """Every Build of the projection, retired ones included, read back by an owner whose own
     database was lost or restored (#293, spec §7.4)."""
+    # shortcut: aggregates every fact of the projection, retired Builds' included (kept until
+    # #264); index (projection, build_id, fact_version) when #99 measures it near the timeout.
     cursor = await conn.execute(
         "SELECT b.build_id, b.state, b.switch_seq, coalesce(max(f.fact_version), 0) FROM build b"
         " LEFT JOIN serving_fact f USING (projection, build_id) WHERE b.projection = %s"

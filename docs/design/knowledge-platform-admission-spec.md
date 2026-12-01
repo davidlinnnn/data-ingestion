@@ -1110,31 +1110,48 @@ keepalive. Any other step, such as back to
 
 `GET builds` reads the Builds back and changes nothing: every Build of the
 projection, retired ones included, with its state, `switch_seq`, the number of
-the last switch it took (0 for none), and `fact_version`, the highest the
-platform holds of its facts (0 for none).
+the last switch it took (0 for none), and `fact_version`, the highest of its
+facts the platform holds, tombstones included (0 for none).
 
 **A projection's own database lost or restored.** A projection database
-recreated empty, or restored from a backup, may have lost writes that the platform
-took. Its owner reads the Builds back before it reports anything. The loss shows
-when the list names the Build the owner is to serve and the database does not
-hold it, or holds a `switch_seq` or `fact_version` above every one the database
-allocated. The owner then reports nothing more of that Build: each new fact
-would be at or below a version the platform holds, and would change nothing,
-silently (DR C2). It serves a new Build instead, the repair rebuild of DR D2 and
-B4, and:
+recreated empty, or restored from a backup, may have lost writes the platform
+took. At every start, before it reports anything, the owner reads the Builds
+back and compares them with its database. The database lost writes when the
+list names a Build the database does not hold, a switch the database has no
+record of (a switch is recorded before it is sent), or a `fact_version` of a
+Build above every one the database allocated to it. A sequence that a crash
+left ahead of what it handed out (PostgreSQL leaves gaps) hides a loss of facts
+numbered below it; the facts numbered after are above them all the same.
 
-- numbers its switches and facts above every listed `switch_seq` and
-  `fact_version`, so no Build it holds sends a switch the platform takes as late
-  or a fact it takes as older;
-- puts each Build it holds in the state listed (one listed `retired` has its
-  data cleared), so a Build that switched after the restore point is not given
-  up as a candidate;
-- names in the new Build's switch `replaces` the Build listed `serving`, held or
-  not;
-- reports `retired` each Build listed and not retired that it does not hold,
-  once that Build does not serve: its data is gone (DR §4). Until then that
-  Build reports nothing, so Source Deletion's judgment waits (DR C3, R-c) and
-  the Build is `status_unverified`.
+- **The Build the owner is asked to serve** is not continued when the list
+  names it and the database does not hold it, when the platform holds a switch
+  or a fact of it that the database lost, or, unless it is a candidate still
+  `building`, when the list holds a switch the database has no record of. A
+  switch or a fact numbered at or below the platform's changes nothing,
+  silently (DR C2). The owner serves a new Build instead, the repair rebuild
+  of DR D2 and B4.
+- **Whatever Build it serves**, the owner numbers its new switches and facts
+  above every listed `switch_seq` and `fact_version`. At the start it reports
+  `retired` each Build listed and not retired that the database does not hold,
+  the serving one included, once whatever of its data remains outside the
+  database is cleared: no query finds that data any more (DR §4). The
+  Documents that Build served are `not_ready` until the new Build switches, with `replaces` null
+  when no Build serves, and Source Deletion's judgment does not wait on a Build
+  that can no longer report (DR C3, R-c; user ruling on #293, 2026-12-01).
+- **The Builds it holds** take the state listed when the list shows them
+  `retired`, and when the list holds a switch the database has no record of; a
+  candidate the list shows `serving` takes that state instead of being given
+  up. They keep reporting: a heartbeat that does not match asks for a repair
+  view, which puts the Build's mirror back to its store, and the reader reads the feed again
+  from the restored cursor.
+
+A database restored under a running process is not compared, so the owner
+stops the projection before the restore and starts it after. Until the reader
+has read the feed again, a restored store may serve content deleted after the
+restore point (the cleanup of
+[ADR-0014](../adr/0014-removal-by-projection-cleanup.md)); a process that ends
+on the Build it is asked to serve reads nothing, so the new Build is named in the
+same change as the restore.
 
 **Facts.** A fact carries `document_uid`, `resource_id` (the full identifier the
 Document state read answers), `source_revision_id`, `canonical_revision_id`,

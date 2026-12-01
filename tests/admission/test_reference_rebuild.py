@@ -12,6 +12,8 @@ from kp_reference_projection.projection import Behind, Projection
 from kp_sdk.projection import ProjectionClient
 from tests.admission import test_reference_projection as harness
 from tests.admission.test_reference_projection import (
+    delete,
+    enforce,
     found,
     no_wait,
     projection,
@@ -51,15 +53,19 @@ async def backed_up(store) -> None:
             await conn.execute(f"CREATE TABLE backup.{sequence} AS TABLE public.{sequence}")
 
 
-async def restored(store) -> None:
-    """The projection's database restored from the backup."""
+async def restored(store, ahead: int = 0) -> None:
+    """The projection's database restored from the backup, its sequences `ahead` of the numbers
+    its tables hold: a crash leaves gaps in a sequence (PostgreSQL, Sequence Manipulation
+    Functions)."""
     async with store.connection() as conn, conn.transaction():
         for table in TABLES:
             await conn.execute(f"TRUNCATE public.{table}")
             await conn.execute(f"INSERT INTO public.{table} SELECT * FROM backup.{table}")
         for sequence in ("fact_version", "switch_seq"):
             await conn.execute(
-                f"SELECT setval('public.{sequence}', last_value, is_called) FROM backup.{sequence}"
+                f"SELECT setval('public.{sequence}', last_value + %s, is_called)"
+                f" FROM backup.{sequence}",
+                (ahead,),
             )
 
 
@@ -97,6 +103,13 @@ def versions_sent(platform) -> list[int]:
         if r.method == "POST" and r.url.path.endswith(("/registrations", "/facts"))
         for f in json.loads(r.content)["facts"]
     ]
+
+
+async def begun(platform, store, build_id: str) -> None:
+    """A new Build started, its process ended before the switch: a restart mid-rebuild."""
+    first = projection(platform, store, build_id)
+    await first.start()
+    await first.read_once()  # its Sources are still queued: no switch yet
 
 
 async def beat(p: Projection) -> dict:
@@ -145,87 +158,142 @@ async def test_the_process_ends_4_naming_the_build_and_the_reason(
     assert "KP_PROJECTION_BUILD_ID" in line
 
 
-@pytest.mark.parametrize("after", ["facts", "switch"])
+@pytest.mark.parametrize(
+    ("after", "ahead"),
+    [
+        ("facts", 0),
+        ("switch", 0),
+        ("switch", 50),
+        ("its own switch", 0),
+        ("its own switch", 50),
+        ("switched away", 50),
+    ],
+)
 async def test_a_restored_database_asked_for_the_build_it_holds_sends_nothing(
-    conn, platform, store, reader, after
+    conn, platform, store, reader, after, ahead
 ):
-    """After the restore point the platform took facts of b1, or a switch back to it."""
+    """After the restore point the platform took facts of b1, a switch back to it, the first
+    switch of b2, a candidate when the backup was made, or the switch from b1 to b2."""
     await ready_document(conn, platform, reader, "A")
+    named = "b2" if after == "its own switch" else "b1"
+    candidate = projection(platform, store, "b2")
     if after == "switch":
         await switched(platform, store, "b2")
+    elif after in ("its own switch", "switched away"):
+        await candidate.start()
     await backed_up(store)
     if after == "facts":
         await ready_document(conn, platform, reader, "B")
-    else:
+    elif after == "switch":
         await switched(platform, store, "b1")
-    await restored(store)
+    else:
+        await settle(candidate)
+    await restored(store, ahead)
     platform.sent.clear()
 
     with pytest.raises(Behind) as ended:
-        await projection(platform, store, "b1").start()
+        await projection(platform, store, named).start()
 
-    assert (ended.value.build_id, ended.value.reason) == ("b1", "DATABASE_BEHIND")
+    assert (ended.value.build_id, ended.value.reason) == (named, "DATABASE_BEHIND")
     assert calls(platform) == [("GET", "/report/v1/builds")]
 
 
+async def test_a_restore_that_lost_only_facts_numbered_below_its_sequence_goes_on_safely(
+    conn, platform, store, reader
+):
+    """The limit of the check: a sequence that came back ahead of the facts the platform took
+    after the restore point hides them. The Build goes on, and nothing it sends is older."""
+    await ready_document(conn, platform, reader, "A")
+    await backed_up(store)
+    b, _ = await ready_document(conn, platform, reader, "B")
+    await restored(store, ahead=50)
+    [(top,)] = await (await conn.execute("SELECT max(fact_version) FROM serving_fact")).fetchall()
+    platform.sent.clear()
+
+    same = await switched(platform, store, "b1")
+    await beat(same)
+
+    assert versions_sent(platform) and min(versions_sent(platform)) > top
+    assert await readiness(platform, "B") == "ready"
+    await consistent_build(conn, store, "b1")
+    assert (await beat(same))["b1"]["repair_requested"] is None
+
+
 @pytest.mark.parametrize("retained", [False, True])
-async def test_a_recreated_database_rebuilds_in_a_new_build_that_replaces_the_serving_one(
+async def test_a_recreated_database_rebuilds_in_a_new_build_once_the_lost_ones_are_retired(
     conn, platform, store, reader, retained
 ):
     """With `retained`, b2 had replaced b1 before the database was lost: b1 is still retained."""
     uid, _ = await ready_document(conn, platform, reader, "A")
     if retained:
         await switched(platform, store, "b2")
-    serving, lost = ("b2", {"b1": "retired"}) if retained else ("b1", {})
+    lost = dict.fromkeys(["b1", "b2"] if retained else ["b1"], "retired")
     await recreated(store)
 
-    rebuilt = await switched(platform, store, "b3")
-    await beat(rebuilt)
+    await begun(platform, store, "b3")
+    during = await platform_builds(conn), await readiness(platform)
+    rebuild = await switched(platform, store, "b3")
+    await beat(rebuild)
 
+    # No query finds their data any more, so the start retires them, the serving one too (§7.4).
+    assert during == (lost | {"b3": "building"}, "not_ready")
     [switch] = switches(platform, "b3")
-    assert switch["replaces"] == serving  # so the platform retained it at the switch
-    # Their data gone with the database, the Builds replaced are then reported retired (§7.4).
-    assert await platform_builds(conn) == lost | {serving: "retired", "b3": "serving"}
+    assert switch["replaces"] is None
+    assert await platform_builds(conn) == lost | {"b3": "serving"}
     await served(conn, store, platform, "b3", uid)
-    assert (await beat(rebuilt))["b3"]["repair_requested"] is None
+    assert (await beat(rebuild))["b3"]["repair_requested"] is None
 
 
 AFTER_THE_RESTORE_POINT = {
     # what the platform took after the backup: the Builds it ends with, the one b3 replaced
     "facts of b1": ({"b1": "retained", "b3": "serving"}, "b1"),
-    "b2 switched, not held": ({"b1": "retained", "b2": "retired", "b3": "serving"}, "b2"),
+    "b2 switched, not held": ({"b1": "retained", "b2": "retired", "b3": "serving"}, None),
     "b2 switched, held as a candidate": (
         {"b1": "retained", "b2": "retained", "b3": "serving"},
         "b2",
     ),
+    "b2 switched, held as a candidate, sequences ahead": (
+        {"b1": "retained", "b2": "retained", "b3": "serving"},
+        "b2",
+    ),
+    "b1 switched back": ({"b1": "retained", "b2": "retained", "b3": "serving"}, "b1"),
+    "b1 retired": ({"b1": "retired", "b2": "retained", "b3": "serving"}, "b2"),
 }
 
 
 @pytest.mark.parametrize("after", AFTER_THE_RESTORE_POINT)
-async def test_a_restored_database_rebuilds_in_a_new_build_that_replaces_the_serving_one(
-    conn, platform, store, reader, after
-):
+async def test_a_restored_database_rebuilds_in_a_new_build(conn, platform, store, reader, after):
     a, _ = await ready_document(conn, platform, reader, "A")
     uids = [a]
-    candidate = projection(platform, store, "b2")
-    if after == "b2 switched, held as a candidate":
-        await candidate.start()  # reported building, its Sources not read yet
+    b2 = projection(platform, store, "b2", retention_s=0)
+    if after in ("b1 switched back", "b1 retired"):
+        await switched(platform, store, "b2")  # b1 is retained
+    elif after.startswith("b2 switched, held as a candidate"):
+        await b2.start()  # reported building, its Sources not read yet
     await backed_up(store)
     if after == "facts of b1":
         uids.append((await ready_document(conn, platform, reader, "B"))[0])
+    elif after == "b1 switched back":
+        await switched(platform, store, "b1")
+    elif after == "b1 retired":
+        await b2.retire_expired()
     else:
-        await candidate.start()
-        await settle(candidate)
-    await restored(store)
+        await b2.start()
+        await settle(b2)
+    await restored(store, ahead=50 if after.endswith("sequences ahead") else 0)
     [(top,)] = await (await conn.execute("SELECT max(fact_version) FROM serving_fact")).fetchall()
     platform.sent.clear()
 
-    rebuilt = await switched(platform, store, "b3")
+    await begun(platform, store, "b3")
+    rebuild = await switched(platform, store, "b3")
     for _ in range(2):
-        await beat(rebuilt)
+        await beat(rebuild)
 
     builds, replaced = AFTER_THE_RESTORE_POINT[after]
     assert await platform_builds(conn) == builds
+    async with store.connection() as local:
+        held = dict(await (await local.execute("SELECT build_id, state FROM build")).fetchall())
+    assert held == builds  # the database took the platform's states
     [switch] = switches(platform, "b3")
     assert switch["replaces"] == replaced
     await served(conn, store, platform, "b3", *uids)
@@ -233,4 +301,25 @@ async def test_a_restored_database_rebuilds_in_a_new_build_that_replaces_the_ser
     for build_id, state in builds.items():
         if state == "retained":  # held: their mirror agrees with the store again
             await consistent_build(conn, store, build_id)
-    assert all(a["repair_requested"] is None for a in (await beat(rebuilt)).values())
+    assert all(a["repair_requested"] is None for a in (await beat(rebuild)).values())
+
+
+async def test_a_document_deleted_while_the_new_build_rebuilds_is_judged_and_holds_no_switch(
+    conn, platform, store, reader
+):
+    """A Build left serving without its data would keep A in its mirror: the judgment would
+    wait for it, and the new Build would fail `coverage` against it."""
+    await ready_document(conn, platform, reader, "A")
+    await ready_document(conn, platform, reader, "B")
+    await recreated(store)
+    await delete(conn, "A")
+
+    await begun(platform, store, "b3")
+    during = await enforce(conn)
+    rebuild = await switched(platform, store, "b3")
+    await beat(rebuild)
+
+    assert during["enforced"] == 1
+    assert (await platform_builds(conn))["b3"] == "serving"
+    assert await readiness(platform, "B") == "ready"
+    await consistent_build(conn, store, "b3")
