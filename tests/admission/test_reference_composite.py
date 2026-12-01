@@ -625,6 +625,96 @@ async def test_a_refused_document_is_tried_again_after_a_backoff_that_doubles(
     assert 50 < backoff[0] <= 60 and 110 < backoff[1] <= 120
 
 
+async def test_a_composite_build_over_documents_already_served_backfills_by_product_and_switches(
+    conn, platform, store, client
+):
+    await profile(conn, "retrieval")
+    b1 = projection(platform, store)  # per Document
+    await b1.start()
+    d, e, f = [await submitted(conn, platform, name) for name in "DEF"]
+    await settle(b1)
+    before = backfills(platform)
+    b2 = projection(
+        platform, store, "b2", composite=True, mini_batch_size=4, mini_batch_wait_s=3600
+    )
+    await b2.start()
+
+    await settle(b2)
+    waited = (await platform_builds(conn), registered(platform, "b2"), backfills(platform))
+    await age(store)
+    await settle(b2)
+
+    # Below N: the pass, and so the switch, wait for T, while b1 serves on.
+    assert waited == ({"b1": "serving", "b2": "building"}, [], before)
+    assert await platform_builds(conn) == {"b1": "retained", "b2": "serving"}
+    assert (registered(platform, "b2"), backfills(platform)) == ([[d, e, f]], before + 1)
+    assert await products(client, "dterm") == [("s1/hr-all", [d, e, f])]
+    assert (await readiness(platform, "D"), await attention(platform, "D")) == ("ready", [])
+    assert (await b2.heartbeat())["b2"]["repair_requested"] is None
+
+
+async def platform_builds(conn) -> dict[str, str]:
+    rows = await conn.execute("SELECT build_id, state FROM build ORDER BY build_id")
+    return dict(await rows.fetchall())
+
+
+def registered(platform, build_id: str) -> list[list[str]]:
+    return [
+        sorted(fact["document_uid"] for fact in json.loads(request.content)["facts"])
+        for request in platform.sent
+        if request.url.path.endswith(f"/builds/{build_id}/registrations")
+    ]
+
+
+def backfills(platform) -> int:
+    """The backfill reports of Source s1 sent."""
+    return sum(1 for r in platform.sent if r.url.path.endswith("/sources/s1/backfill"))
+
+
+async def test_an_expired_cursor_bootstraps_again_and_removes_a_member_deleted_meanwhile(
+    conn, platform, store
+):
+    p = await composite(conn, platform, store, size=2)
+    d, e = await submitted(conn, platform, "D"), await submitted(conn, platform, "E")
+    await settle(p)
+    await delete(conn, "D")
+    await conn.execute("UPDATE change_feed_horizon SET position = %s", (await feed.head(conn),))
+    g = await submitted(conn, platform, "G")  # after the drop: read from the new start
+
+    await settle(p)  # the store's source_id lets R-a find D, which the enumeration no longer lists
+    await age(store)
+    await settle(p)
+
+    assert [row[:3] for row in await entries(store)] == [
+        (e, "s1/hr-all", "crv_e1"),
+        (g, "s1/hr-all", "crv_g1"),
+    ]
+    assert (await mirror(conn))[0][:3] == (d, "s1/hr-all", "removed")
+    assert await enforce(conn) == {"enforced": 1}
+    assert (await p.heartbeat())["b1"]["repair_requested"] is None
+
+
+async def test_a_document_revised_while_it_waits_ends_served_with_no_attempt_left_open(
+    conn, platform, store
+):
+    p = await composite(conn, platform, store, size=2)
+    d = await submitted(conn, platform, "D")
+    await settle(p)
+    await revised(conn, d, "srv_d2")  # while crv_d1 waits: its `pending` is left behind
+    platform.contents["crv_d2"] = ["# D v2"]
+    await accepted(conn, d, "srv_d2", "crv_d2")
+    await settle(p)
+    await submitted(conn, platform, "E")
+    await settle(p)
+
+    await conn.execute(
+        "UPDATE projection_attempt SET reported_at = reported_at - interval '11 minutes'"
+    )
+
+    assert [state for crv, state, _ in reported(platform, d) if crv == "crv_d1"] == ["pending"]
+    assert (await readiness(platform, "D"), await attention(platform, "D")) == ("ready", [])
+
+
 def main_with(monkeypatch, settings: dict[str, str]) -> tuple[int, dict]:
     for name in ("KP_PLATFORM_URL", "KP_PROJECTION_CREDENTIAL", "KP_PROJECTION_DATABASE_URL"):
         monkeypatch.setenv(name, "x")

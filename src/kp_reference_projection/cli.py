@@ -74,7 +74,7 @@ Deletion's judgment wait for it); the reader's lag is the platform's
 `kp_serving_repair_views_total`. Log lines carry `projection`, `build_id`, `switch_seq`,
 `source_id`, `profile_seq`, `document_uid`, `resource_id`, `fact_version`, `state`,
 `attempt_no`, `kind`, `position`, `reason`, `gate`, `view_id`, `page`, `pages`, `watermark`,
-`count` and `reset` as they apply, never content or an error's message.
+`count`, `reset` and `composite` as they apply, never content or an error's message.
 """
 
 import asyncio
