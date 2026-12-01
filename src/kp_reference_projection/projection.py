@@ -60,7 +60,7 @@ import uuid
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager, suppress
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, Literal
 
 from prometheus_client import Counter, Gauge, Histogram
 from psycopg import AsyncConnection
@@ -161,7 +161,7 @@ class Behind(Exception):
     (`BUILD_NOT_HELD`) or restored from a backup (`DATABASE_BEHIND`). Its facts would now be
     taken as older and change nothing (DR C2), so a new Build replaces it (spec §7.4)."""
 
-    def __init__(self, build_id: str, reason: str) -> None:
+    def __init__(self, build_id: str, reason: Literal["BUILD_NOT_HELD", "DATABASE_BEHIND"]) -> None:
         super().__init__(build_id, reason)
         self.build_id, self.reason = build_id, reason
 
@@ -239,8 +239,10 @@ class Projection:
     async def start(self) -> None:
         """Takes back the claims of a process that ended, fixes the reader's starting position
         at the feed's head when it has none, gives up every candidate other than `build_id`,
-        and creates `build_id` when it is new. Raises Retired for a retired `build_id`, and
-        Behind, before it writes or reports anything, when the database lost writes of it."""
+        retires every Build the platform lists and the database does not hold, the serving one
+        too, and creates `build_id` when it is new. Raises Retired for a `build_id` retired here
+        or on the platform, and Behind when the database lost writes of it: both before it
+        writes or reports anything."""
         listed = await self._read_back()
         async with self.pool.connection() as conn:
             await conn.execute("UPDATE work SET claimed = false WHERE claimed")
@@ -249,7 +251,7 @@ class Projection:
                 head = (await self.sdk.feed(None))["next_cursor"]
                 await conn.execute("INSERT INTO reader (cursor) VALUES (%s)", (head,))
         await self._reset_cursor()
-        await self._forget(listed)
+        await self._record_unheld(listed)
         async with self.pool.connection() as conn:
             rows = await (await conn.execute("SELECT build_id, state FROM build")).fetchall()
             builds = dict(rows)
@@ -278,9 +280,10 @@ class Projection:
     async def _read_back(self) -> dict[str, dict[str, Any]]:
         """Compares the Builds the platform lists with the database, before anything is reported
         (spec §7.4 "A projection's own database lost or restored"), and returns them. Raises
-        Behind when the platform holds of `build_id` what the database lost. Otherwise it
-        numbers switches and facts above the platform's from now on, and puts the other Builds
-        it holds in the state listed where the database is the one behind."""
+        Retired when the platform lists `build_id` retired, and Behind when the platform holds of
+        `build_id` what the database lost. Otherwise it numbers switches and facts above the
+        platform's from now on, and puts the other Builds it holds in the state listed where the
+        database is the one behind."""
         async with self.pool.connection() as conn:
             rows = await (await conn.execute("SELECT build_id, state FROM build")).fetchall()
             local = dict(rows)
@@ -295,12 +298,15 @@ class Projection:
         if mine in ("retiring", "retired"):
             raise Retired(self.build_id)
         listed = await self.sdk.builds()
+        named = listed.get(self.build_id)
+        if named and named["state"] == "retired":  # by a start on a database that went on
+            raise Retired(self.build_id)
         # A switch is recorded here before it is sent, so one the platform holds above every
         # record was lost with a restore. The table tells, not the sequence: a crash can leave
         # a sequence ahead of what it handed out.
         last = max((number for number, _ in recorded), default=0)
         ahead = any(b["switch_seq"] > last for b in listed.values())
-        if named := listed.get(self.build_id):
+        if named:
             if mine is None:
                 raise Behind(self.build_id, "BUILD_NOT_HELD")
             lost = named["fact_version"] > facts or (
@@ -325,7 +331,7 @@ class Projection:
                 continue
             if b["state"] == "retired":  # final, and reported before it is recorded here
                 target = "retiring"
-            elif ahead and (b["state"], state) == ("retained", "serving"):
+            elif ahead and b["state"] == "retained" and state in ("serving", "building"):
                 target = "retained"
             elif ahead and (b["state"], state) == ("serving", "retained"):
                 await self._took(build_id, b["switch_seq"])
@@ -340,11 +346,11 @@ class Projection:
                 )
         return listed
 
-    async def _forget(self, listed: dict[str, dict[str, Any]]) -> None:
+    async def _record_unheld(self, listed: dict[str, dict[str, Any]]) -> None:
         """Records each Build the platform lists and this database does not hold as `retiring`,
         the one serving too, so the start reports it `retired` (DR §4): its data went with the
         database, so no query finds it, and a Build that reports nothing holds back Source
-        Deletion's judgment (DR C3, R-c). User ruling on #293, 2026-12-01."""
+        Deletion's judgment (DR C3, R-c)."""
         async with self.pool.connection() as conn:
             for build_id, b in listed.items():
                 if b["state"] == "retired":

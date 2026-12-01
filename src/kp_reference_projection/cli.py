@@ -164,11 +164,12 @@ async def run(
             code = 1
         except* Behind as group:
             [behind] = group.exceptions
+            assert isinstance(behind, Behind)
             log.error(
                 "database behind the platform: build_id=%s reason=%s;"
                 " name a new KP_PROJECTION_BUILD_ID",
                 build_id,
-                behind.reason,  # type: ignore[attr-defined]
+                behind.reason,
             )
             code = 4
         finally:

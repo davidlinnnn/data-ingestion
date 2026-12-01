@@ -8,7 +8,7 @@ import logging
 import pytest
 
 from kp_reference_projection import SCHEMA, cli
-from kp_reference_projection.projection import Behind, Projection
+from kp_reference_projection.projection import Behind, Projection, Retired
 from kp_sdk.projection import ProjectionClient
 from tests.admission import test_reference_projection as harness
 from tests.admission.test_reference_projection import (
@@ -36,10 +36,10 @@ async def recreated(store) -> None:
         await conn.execute(SCHEMA)
 
 
-TABLES = (
-    "reader", "build", "switch", "work", "source_work", "backfilled", "entry", "registration",
-    "attempt",
-)  # fmt: skip
+async def tables(conn, schema: str) -> list[str]:
+    """Every table of `schema`, so one the schema adds later is backed up too."""
+    rows = await conn.execute("SELECT tablename FROM pg_tables WHERE schemaname = %s", (schema,))
+    return [name for (name,) in await rows.fetchall()]
 
 
 async def backed_up(store) -> None:
@@ -47,7 +47,7 @@ async def backed_up(store) -> None:
     async with store.connection() as conn:
         await conn.execute("DROP SCHEMA IF EXISTS backup CASCADE")
         await conn.execute("CREATE SCHEMA backup")
-        for table in TABLES:
+        for table in await tables(conn, "public"):
             await conn.execute(f"CREATE TABLE backup.{table} AS TABLE public.{table}")
         for sequence in ("fact_version", "switch_seq"):
             await conn.execute(f"CREATE TABLE backup.{sequence} AS TABLE public.{sequence}")
@@ -58,7 +58,7 @@ async def restored(store, ahead: int = 0) -> None:
     its tables hold: a crash leaves gaps in a sequence (PostgreSQL, Sequence Manipulation
     Functions)."""
     async with store.connection() as conn, conn.transaction():
-        for table in TABLES:
+        for table in await tables(conn, "public"):
             await conn.execute(f"TRUNCATE public.{table}")
             await conn.execute(f"INSERT INTO public.{table} SELECT * FROM backup.{table}")
         for sequence in ("fact_version", "switch_seq"):
@@ -69,9 +69,9 @@ async def restored(store, ahead: int = 0) -> None:
             )
 
 
-async def switched(platform, store, build_id: str, **options) -> Projection:
+async def switched(platform, store, build_id: str) -> Projection:
     """The projection asked to serve `build_id`, started and run until it serves."""
-    p = projection(platform, store, build_id, **options)
+    p = projection(platform, store, build_id)
     await p.start()
     await settle(p)
     return p
@@ -79,13 +79,12 @@ async def switched(platform, store, build_id: str, **options) -> Projection:
 
 def switches(platform, build_id: str) -> list[dict]:
     """The switches of `build_id` sent, with the answer each had."""
-    return [
+    sent = [
         json.loads(r.content)
         for r in platform.sent
-        if r.method == "PUT"
-        and r.url.path.endswith(f"/builds/{build_id}")
-        and b'"serving"' in r.content
+        if r.method == "PUT" and r.url.path.endswith(f"/builds/{build_id}")
     ]
+    return [b for b in sent if b["state"] == "serving"]
 
 
 async def served(conn, store, platform, build_id: str, *uids: str) -> None:
@@ -134,6 +133,25 @@ async def test_a_recreated_database_asked_for_the_build_the_platform_holds_sends
 
     assert (ended.value.build_id, ended.value.reason) == ("b1", "BUILD_NOT_HELD")
     assert calls(platform) == [("GET", "/report/v1/builds")]
+
+
+@pytest.mark.parametrize("database", ["restored", "recreated"])
+async def test_a_database_asked_for_a_build_the_platform_retired_sends_nothing(
+    conn, platform, store, reader, database
+):
+    """b1 served when the backup was made; a new Build b3 retired it since."""
+    await ready_document(conn, platform, reader, "A")
+    await backed_up(store)
+    await recreated(store)
+    await begun(platform, store, "b3")
+    await (restored(store) if database == "restored" else recreated(store))
+    platform.sent.clear()
+
+    with pytest.raises(Retired):
+        await projection(platform, store, "b1").start()
+
+    assert calls(platform) == [("GET", "/report/v1/builds")]
+    assert await platform_builds(conn) == {"b1": "retired", "b3": "building"}
 
 
 async def test_the_process_ends_4_naming_the_build_and_the_reason(
@@ -256,6 +274,10 @@ AFTER_THE_RESTORE_POINT = {
         {"b1": "retained", "b2": "retained", "b3": "serving"},
         "b2",
     ),
+    "b2 switched, held as a candidate, then replaced": (
+        {"b1": "retained", "b2": "retained", "b3": "serving"},
+        "b1",
+    ),
     "b1 switched back": ({"b1": "retained", "b2": "retained", "b3": "serving"}, "b1"),
     "b1 retired": ({"b1": "retired", "b2": "retained", "b3": "serving"}, "b2"),
 }
@@ -280,6 +302,8 @@ async def test_a_restored_database_rebuilds_in_a_new_build(conn, platform, store
     else:
         await b2.start()
         await settle(b2)
+        if after.endswith("then replaced"):
+            await switched(platform, store, "b1")
     await restored(store, ahead=50 if after.endswith("sequences ahead") else 0)
     [(top,)] = await (await conn.execute("SELECT max(fact_version) FROM serving_fact")).fetchall()
     platform.sent.clear()
