@@ -634,9 +634,11 @@ async def test_a_document_whose_content_is_always_refused_is_given_up_and_the_ot
     d = await submitted(conn, platform, "D")
     e, srv = await document(conn, "E")
     await accepted(conn, e, srv, "crv_e1")  # no content for crv_e1: refused with 404 each time
+    given_up = sample("kp_projection_given_up_total", reason="CONTENT_REFUSED")
 
     await settle(p)
 
+    assert sample("kp_projection_given_up_total", reason="CONTENT_REFUSED") - given_up == 1
     tried = [
         json.loads(request.content)
         for request in platform.sent
@@ -669,6 +671,41 @@ async def test_a_document_whose_content_is_always_refused_is_given_up_and_the_ot
 
     assert (await mirror(conn))[1] == (e, "s1/hr-all", "included", "crv_e1")
     assert (await readiness(platform, "E"), await attention(platform, "E")) == ("ready", [])
+
+
+async def test_a_content_read_refused_with_403_fails_the_run_without_counting_against_the_document(
+    conn, platform, store
+):
+    """#302: only `404` and `410` are the Document's own problem; another 4xx, such as a
+    credential's, is retried with the whole run, as an outage is."""
+    p = await composite(conn, platform, store, size=1)
+    error = {"code": 403, "status": "PERMISSION_DENIED", "message": "m"}
+    answer = httpx.Response(403, json={"error": error | {"details": [{"reason": "DENIED"}]}})
+    refused = 0
+
+    async def denied_once(request: httpx.Request) -> httpx.Response | None:
+        nonlocal refused
+        if request.url.path.endswith("/revisions/crv_d1") and not refused:
+            refused += 1
+            return answer
+        return None
+
+    platform.hooks.append(denied_once)
+    before = sample("kp_projection_failures_total", step="product", reason="DENIED")
+    counted = sample("kp_projection_failures_total", step="content", reason="CONTENT_REFUSED")
+    d = await submitted(conn, platform, "D")
+    await settle(p)  # the run fails, and is retried at once (retry_s 0)
+
+    assert refused == 1
+    assert sample("kp_projection_failures_total", step="product", reason="DENIED") - before == 1
+    assert (
+        sample("kp_projection_failures_total", step="content", reason="CONTENT_REFUSED") == counted
+    )
+    assert [r for r in reported(platform, d) if r[2] == "CONTENT_REFUSED"] == []
+    assert (await mirror(conn), await readiness(platform, "D")) == (
+        [(d, "s1/hr-all", "included", "crv_d1")],
+        "ready",
+    )
 
 
 async def test_a_refused_document_is_tried_again_after_a_backoff_that_doubles(

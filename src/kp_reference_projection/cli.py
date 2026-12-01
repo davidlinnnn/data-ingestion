@@ -53,28 +53,30 @@ per database, so its Deployment uses the `Recreate` strategy; a run in progress 
 start.
 
 Metrics, for alerts (CODING_STANDARDS § Logs and metrics): `kp_projection_write_seconds` (a
-registration to its confirmation), `kp_projection_removal_seconds` (a narrowing event to its
-removal taken), `kp_projection_failures_total{step, reason}` (feed reads, cursor reports, runs,
-source passes, switches, backfill reports, retirements, heartbeats, repair views and switches
-resent in a recovery that failed: `read_feed` (`CURSOR_EXPIRED` counts each bootstrap),
-`report_cursor`, `reconcile`, `reconcile_source`, `switch`, `backfill`, `retire`, `heartbeat`,
-`repair`, `recover`; in a composite Build `route`, `product` and `content`, a Document whose
-content was refused), `kp_projection_backlog{priority}` (a new Build's first reads are
-`background`), `kp_projection_source_passes`, `kp_projection_repair_view_seconds` (a view's
-capture to its install), `kp_projection_repair_request_age_seconds` (the oldest repair request
-standing at the last heartbeat: alert when it stays above a few heartbeats) and
-`kp_projection_reader_halted` (1 while the reader stopped on a cursor refused as ahead of the
-feed: alert on 1), `kp_projection_mini_batch_waiting` and
-`kp_projection_mini_batch_wait_seconds` (the Documents of composite Builds waiting for their
-mini-batch, and the longest wait: the platform's lag cannot see it) and
-`kp_projection_reader_caught_up` (1 once the reader, since the process started, read the feed to
-its head with no work waiting but a candidate's: after a restore, the query and Source
+registration to its confirmation), `kp_projection_removal_seconds` (a narrowing event to its removal
+taken), `kp_projection_failures_total{step, reason}` (feed reads, cursor reports, runs, source
+passes, switches, backfill reports, retirements, heartbeats, repair views and switches resent in a
+recovery that failed: `read_feed` (`CURSOR_EXPIRED` counts each bootstrap), `report_cursor`,
+`reconcile`, `reconcile_source`, `switch`, `backfill`, `retire`, `heartbeat`, `repair`, `recover`;
+in a composite Build `route`, `product` (`TooManyDocuments`: a product above the 1000 facts one
+registration takes, which fails every run until Documents leave it: alert on it) and `content`, a
+Document whose content was refused with `404` or `410`), `kp_projection_given_up_total{reason}` (a
+composite product's Document refused 5 times, not tried again before its next event),
+`kp_projection_backlog{priority}` (a new Build's first reads are `background`),
+`kp_projection_source_passes`, `kp_projection_repair_view_seconds` (a view's capture to its
+install), `kp_projection_repair_request_age_seconds` (the oldest repair request standing at the last
+heartbeat: alert when it stays above a few heartbeats) and `kp_projection_reader_halted` (1 while
+the reader stopped on a cursor refused as ahead of the feed: alert on 1),
+`kp_projection_mini_batch_waiting` and `kp_projection_mini_batch_wait_seconds` (the Documents of
+composite Builds waiting for their mini-batch, and the longest wait: the platform's lag cannot see
+it) and `kp_projection_reader_caught_up` (1 once the reader, since the process started, read the
+feed to its head with no work waiting but a candidate's: after a restore, the query and Source
 Deletion's judgment wait for it); the reader's lag is the platform's
 `kp_feed_consumer_lag_seconds{projection}`, and the views it took are
 `kp_serving_repair_views_total`. Log lines carry `projection`, `build_id`, `switch_seq`,
-`source_id`, `profile_seq`, `document_uid`, `resource_id`, `fact_version`, `state`,
-`attempt_no`, `kind`, `position`, `reason`, `gate`, `view_id`, `page`, `pages`, `watermark`,
-`count`, `reset` and `composite` as they apply, never content or an error's message.
+`source_id`, `profile_seq`, `document_uid`, `resource_id`, `fact_version`, `state`, `attempt_no`,
+`kind`, `position`, `reason`, `gate`, `view_id`, `page`, `pages`, `watermark`, `count`, `reset` and
+`composite` as they apply, never content or an error's message.
 """
 
 import asyncio

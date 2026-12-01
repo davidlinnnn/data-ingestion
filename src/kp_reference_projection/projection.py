@@ -117,6 +117,11 @@ failures = Counter(
     "calls or runs that failed, by step and reason (a platform reason code or an error type)",
     ["step", "reason"],
 )
+given_up = Counter(
+    "kp_projection_given_up_total",
+    "Documents a composite product stopped trying until their next event, by reason",
+    ["reason"],
+)
 backlog = Gauge("kp_projection_backlog", "Documents waiting in the work table", ["priority"])
 source_passes = Gauge(
     "kp_projection_source_passes", "source-level reconciliations not finished, every Build"
@@ -1467,7 +1472,8 @@ class Projection:
                 content = await self.sdk.content(uid, current["canonical_revision_id"])
                 markdown, cited = _texts(json.loads(content))
             except PlatformError as error:
-                if error.status >= 500:  # the platform's outage, not this Document's: retry all
+                # Gone or purged is this Document's; an outage or a credential's refusal is not.
+                if error.status not in (404, 410):
                     raise
                 reason = "CONTENT_REFUSED"  # as `reconcile_doc` reports it
             except (ValueError, KeyError, TypeError) as error:  # not a content object
@@ -1556,6 +1562,8 @@ class Projection:
             await attempt.report("failed", reason, retryable=True)
             return
         tries = row[0]
+        if tries >= TRIES:  # its waiting row is gone: nothing tries it before its next event
+            given_up.labels(reason).inc()
         await attempt.report("failed", reason, retryable=tries < TRIES)
         log.warning(
             "document failed: build_id=%s resource_id=%s document_uid=%s reason=%s count=%s",
