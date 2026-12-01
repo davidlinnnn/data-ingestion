@@ -657,9 +657,9 @@ async def test_an_attempt_past_its_deadline_stalls_only_while_its_revision_is_no
     assert served["attention"] == []
 
 
-async def test_an_attempt_at_an_older_revision_not_served_still_stalls(api, conn):
-    """#302 compares the attempt's own Source Revision: a newer one still in canonical
-    processing does not hide a stall at the current one."""
+async def test_an_attempt_at_an_older_revision_stalls_until_that_revision_is_served(api, conn):
+    """#302 compares the attempt's own Source Revision, not the latest: with a newer one still
+    in canonical processing, a stall at the current one shows until the current one is served."""
     uid, srv = await document(conn)
     await accepted(conn, uid, srv)
     await revised(conn, uid, "srv_2")  # the latest, not yet accepted
@@ -667,8 +667,13 @@ async def test_an_attempt_at_an_older_revision_not_served_still_stalls(api, conn
     await build(api, "retrieval")
     await tried(api, "retrieval", attempt(uid, srv, 1, 1, "pending"))
     await conn.execute("UPDATE projection_attempt SET reported_at = now() - interval '11 minutes'")
+    unserved = await seen(api)
 
-    assert ("progress_stalled", "platform", "retrieval") in kinds(await seen(api))
+    await included(api, "retrieval", fact(uid, srv, 1))
+    served = await seen(api)
+
+    assert kinds(unserved) == [("progress_stalled", "platform", "retrieval")]
+    assert (served["readiness"], served["attention"]) == ("ready_stale", [])
 
 
 def gate(response: httpx.Response) -> tuple[int, str, dict[str, str]]:

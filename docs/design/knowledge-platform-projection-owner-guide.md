@@ -463,7 +463,7 @@ body 不合格是 `400`；Build 沒回報過是 `404`。登記被拒、結果被
 
 **做法：** 最小範例不送 attempt；reference projection 送。
 
-來源：規格 §7.2、§7.4 Attempts；DR C4；`test_serving.py::test_a_unit_takes_the_reports_of_its_highest_attempt_in_seq_order`、`::test_a_projection_failure_shows_until_the_latest_revision_is_served`、`::test_a_silent_attempt_is_stalled_and_a_silent_build_unverified`、`::test_an_attempt_past_its_deadline_stalls_only_while_its_revision_is_not_served`、`::test_an_attempt_at_an_older_revision_not_served_still_stalls`。
+來源：規格 §7.2、§7.4 Attempts；DR C4；`test_serving.py::test_a_unit_takes_the_reports_of_its_highest_attempt_in_seq_order`、`::test_a_projection_failure_shows_until_the_latest_revision_is_served`、`::test_a_silent_attempt_is_stalled_and_a_silent_build_unverified`、`::test_an_attempt_past_its_deadline_stalls_only_while_its_revision_is_not_served`、`::test_an_attempt_at_an_older_revision_stalls_until_that_revision_is_served`。
 
 ## 4. 數值總表
 
