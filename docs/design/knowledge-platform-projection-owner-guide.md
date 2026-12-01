@@ -67,6 +67,13 @@ flowchart LR
 | Knowledge Profile | 一個 Source 開了哪些 projection。`profile_seq` 是它的版本（一個 feed 位置） |
 | Resource | 權限的單位。一份文件屬於一個 Resource，`resource_id` 是不透明的字串 |
 | narrowing | 縮小可讀範圍的變化：刪除、改綁出原 Resource。優先處理，有清理時限（§3.1） |
+| Source | 把文件交給平台的系統（例如 KM），每份文件屬於一個 Source |
+| Source Revision、Canonical Revision | 一份文件的一次提交（`source_revision_id`），與平台處理它得到的一版 Canonical 內容（`canonical_revision_id`，`crv_` 開頭）。文件狀態的 `current` 指向目前的這一對 |
+| pipeline | 平台維運者替每個 projection 登記的回報身分（§5.2），帶兩個期限：`start_deadline_s`、`update_interval_s` |
+| attention | 平台告訴 Source 與維運者「誰要處理」的標記：`processing_failed`（重試用完仍失敗）、`skipped`、`progress_stalled`（attempt 超過期限沒更新）、`status_unverified`（serving 的 Build 失聯） |
+| 被要求 serve 的 Build | owner 的部署設定說「這個程序要讓哪個 Build serve」的那個 `build_id`。**做法：** reference projection 用 `KP_PROJECTION_BUILD_ID` |
+
+`CONTEXT.md` 的 Build 是「一個 Published View 的資料的一份實例」；本文說「一個 projection 的資料」，指的是同一件事。readiness 在 `CONTEXT.md` 叫 Context Readiness。本文引用的 DR 與規格條文編號（A2、C3、B5、R-a 等）只是來源，讀者不必查。
 
 ## 2. 一份文件的流程
 
@@ -92,10 +99,10 @@ sequenceDiagram
   O->>O: 分配 v2，存下「待送 included v2」
   O->>P: POST /report/v1/builds/B/facts（included，v2）
   P-->>O: 200（readiness 變成 ready）
-  O->>P: PUT /read/v1/consumers/projection/cursor（next_cursor）
+  O->>P: PUT /read/v1/consumers/{projection}/cursor（next_cursor）
 ```
 
-順序的重點：登記被接受之後才寫儲存；寫完之後用**新的** `fact_version` 確認；這一頁事件都處理完、結果都存下來之後，才回報 cursor。來源：DR §5.2、規格 §7.4 Facts；`test_minimal_projection.py::test_a_document_goes_to_ready_and_a_deletion_removes_it`、`test_reference_projection.py::test_an_accepted_document_is_written_confirmed_and_ready`。
+順序的重點：登記被接受之後才寫儲存；寫完之後用**新的** `fact_version` 確認；這一頁事件都處理完、結果都存下來之後，才回報 cursor。來源：DR §5.2、規格 §7.4 Facts；`test_reference_projection.py::test_an_accepted_document_is_written_confirmed_and_ready`（由 feed 事件走到 `ready`）、`test_minimal_projection.py::test_a_document_goes_to_ready_and_a_deletion_removes_it`（由 bootstrap 走到 `ready`）。
 
 ### 2.2 更新、刪除、改綁
 
@@ -137,12 +144,16 @@ sequenceDiagram
 
 | 問題 | 回答 |
 |---|---|
-| 做什麼、為什麼 | 從 feed 得知哪些文件變了。cursor 讓 projection 當機重啟後從原處接著讀，平台也用它算每個 projection 落後多少 |
-| 什麼時候做 | 持續讀。`GET /read/v1/feed?cursor=C&limit=N`（N 為 1–1000，預設 100）。不帶 cursor 時回傳空的 `events` 與目前的 feed 頭（新 projection 的起點）。處理完一頁、結果都持久化之後，`PUT /read/v1/consumers/{projection}/cursor` 回報 `next_cursor` |
-| 平台怎麼回 | feed：`200 {"events", "next_cursor"}`。每個事件有 `position`、`kind`、`document_uid`（`source_profile_changed` 沒有）、`source_id`、`priority`、`occurred_at`。cursor：`204` 是 ack，平台已記下位置。`409 CURSOR_BACKWARDS`：送的位置比平台記的舊，ErrorInfo `metadata.cursor` 是平台的位置，以平台為準。`403`：回報了別的 projection 的 cursor。`400`：不是 feed 的位置 |
-| 失敗怎麼辦 | 讀不到（連線錯誤、`5xx`）就重試，下次從自己存的 cursor 重讀。`410 CURSOR_EXPIRED`：cursor 超過 feed 的保留期（90 天），做一次 bootstrap（§3.2）。cursor 回報失敗也只是重送，晚一點回報沒有壞處 |
+| 做什麼、為什麼 | 從 feed 得知哪些文件變了。平台替每個 projection 只存**一個** cursor，用它算這個 projection 落後多少；你自己存的 cursor 讓你當機重啟後從原處接著讀 |
+| 什麼時候做 | 持續讀。`GET /read/v1/feed?cursor=C&limit=N`（N 為 1–1000，預設 100）。不帶 cursor 時回傳空的 `events` 與目前的 feed 頭（新 projection 的起點）。處理完一頁、結果都持久化之後，`PUT /read/v1/consumers/{projection}/cursor` 回報 `next_cursor`。每讀一次就回報一次，讀到空頁也回報（§3.9 說明為什麼） |
+| 平台怎麼回 | feed：`200 {"events", "next_cursor"}`。每個事件有 `position`、`kind`、`document_uid`（`source_profile_changed` 沒有）、`source_id`、`priority`、`occurred_at`。cursor：`204` 是 ack，平台已記下位置。`409 CURSOR_BACKWARDS`：送的位置比平台記的舊（例如你從還原的資料庫重讀），平台保留它自己的位置（`metadata.cursor`）。**你繼續從自己的 cursor 讀，不要改用平台的位置**，否則會跳過要重讀的事件。`403`：回報了別的 projection 的 cursor。`400`：格式不對，或比 feed 還新（平台的資料庫還原了，§3.9） |
+| 失敗怎麼辦 | 讀不到（連線錯誤、`5xx`）就重試，下次從自己存的 cursor 重讀。`410 CURSOR_EXPIRED`：cursor 超過 feed 的保留期（90 天），做一次 bootstrap（§3.2）。cursor 回報的連線錯誤、`5xx` 只是重送；`400` 則停止讀 feed（§3.9） |
 | 要自己持久化什麼 | 自己讀到的 cursor。只有在這一頁每個事件的結果都已持久化（寫進儲存，或交給會自己重試的持久執行）之後，才把 cursor 往前存 |
 | 做錯會怎樣 | cursor 先存、事件沒做完就當機：那些事件永遠不會再被讀到，文件停在舊版本，刪除的內容留在索引裡。cursor 不回報：平台的落後指標一直上升 |
+
+**一個 projection 一個 reader。** 平台只有一個 cursor，所以 feed 由一個 reader 讀。同時有幾個沒退役的 Build（`serving`、`retained`、`building` 的候選）時，reader 把每個事件交給**每一個**沒退役的 Build 各自 reconcile；cursor 要等每個 Build 都處理完那一頁才往前。新 Build 的起點是 reader 當下的位置：從那裡開始，事件也交給新 Build，同時新 Build 列舉所有文件（§3.2 bootstrap）。切換時的 `feed_position` 就是 reader 已經讀到並處理完的位置（DR A7、D2；**做法：** reference projection 的 `Projection.enqueue`）。
+
+**位置不是事件的識別。** 平台的資料庫還原後，同一個位置可能指向另一個事件。不要用位置來去重。
 
 **事件種類。** `current_revision_changed`（文件的目前版本變了，可能變成沒有可用版本）、`document_deleted`、`inclusion_changed`（改綁）、`source_profile_changed`（只帶 `source_id`）。不認得的種類：有 `document_uid` 的照樣 reconcile，沒有的記 log 後跳過（DR A2，2026-11-22 修訂）。
 
@@ -158,12 +169,12 @@ sequenceDiagram
 |---|---|
 | 做什麼、為什麼 | 不論事件是什麼種類，都收斂成同一個動作：`reconcile(document_uid)`，讀文件現況，讓儲存跟著它。這樣亂序、重複、漏掉中間狀態都不會出錯 |
 | 什麼時候做 | 每個帶 `document_uid` 的事件一次。`GET /read/v1/documents/{uid}/state?at_least={事件的 position}` 讀現況：平台保證回答的狀態至少和那個位置一樣新 |
-| 平台怎麼回 | `200 {"resource_id", "current", "status", "copy_of"}`。`current` 是 `{"source_revision_id", "canonical_revision_id", "source_revision_created_at"}` 或 `null`（還沒有可用版本）。`status` 是 `active`、`deleted`、`withdrawn`（pilot 不會出現 `withdrawn`）。刪除的文件回 `status: deleted`，不是 `404`。`404 DOCUMENT_NOT_FOUND`：平台從來沒有這個 uid。`503 STATE_BEHIND`：狀態還沒追上 `at_least`，稍後重試 |
+| 平台怎麼回 | `200 {"resource_id", "current", "status", "copy_of"}`。`current` 是 `{"source_revision_id", "canonical_revision_id", "source_revision_created_at"}` 或 `null`（還沒有可用版本）。`status` 是 `active`、`deleted`、`withdrawn`（pilot 不會出現 `withdrawn`）。刪除的文件回 `status: deleted`、`current: null`，仍帶 `resource_id`，不是 `404`。`copy_of` 在 v1 一律是 `null`（文件複製還沒有）。`404 DOCUMENT_NOT_FOUND`：平台從來沒有這個 uid，當成刪除處理（移除你持有的）。`503 STATE_BEHIND`：狀態還沒追上 `at_least`，稍後重試。`400`：`at_least` 不是位置 |
 | 失敗怎麼辦 | `503` 重試。整個 reconcile 失敗就整個重做：它是冪等的 |
-| 要自己持久化什麼 | 同一份文件同一時間只能有一個 reconcile 在跑。正在跑時又來一個事件，要在目前這次結束後**再跑一次**，不能因為「已經在跑」就丟掉（DR A9） |
+| 要自己持久化什麼 | 每個儲存項目屬於哪個 Source（文件狀態不回 Source，判斷 profile 要用；事件帶 `source_id`）。事件的結果持久化之前，cursor 不往前（§3.1）。另外，同一份文件同一時間只能有一個 reconcile 在跑；正在跑時又來一個事件，要在目前這次結束後**再跑一次**，不能因為「已經在跑」就丟掉（DR A9） |
 | 做錯會怎樣 | 同一份文件兩個 reconcile 同時跑：舊結果可能蓋掉新結果，`fact_version` 交錯。丟掉「已在跑」的事件：錯過最後一次變化，直到下一個事件才修正 |
 
-**判斷規則**（[DR B1](knowledge-platform-canonical-consumption.md#b-input-scope-and-publication)）：文件該出現在產品裡，若且唯若 `status` 是 `active`、`current` 不是 `null`、而且 Knowledge Profile 開了這個 projection。否則移除。Wiki 頁面一頁有多個來源時，序列化的單位是頁面上每一個來源（DR A9）。
+**判斷規則**（[DR B1](knowledge-platform-canonical-consumption.md#b-input-scope-and-publication)）：文件該出現在產品裡，若且唯若 `status` 是 `active`、`current` 不是 `null`、而且文件的 Source 的 Knowledge Profile 開了這個 projection。否則移除。feed 不依 Source 過濾，登記的檢查也不看 profile，所以 profile 要你自己查：每次 reconcile 讀一次 `source_profile`，或快取每個 Source 的 profile、收到 `source_profile_changed` 時更新。Wiki 頁面一頁有多個來源時，序列化的單位是頁面上每一個來源（DR A9）。
 
 **bootstrap**（新 projection、新 Build、或 `410 CURSOR_EXPIRED`）：先 `GET /read/v1/feed`（不帶 cursor）記下 feed 頭當起點；再 `GET /read/v1/sources` 列出 Source，對每個 Source 讀 profile（`GET /read/v1/sources/{id}/profile`），有開這個 projection 的就分頁列出文件（`GET /read/v1/sources/{id}/documents?after=&limit=`，`next_after` 為 `null` 是最後一頁）並逐一 reconcile；最後把**儲存裡有、但列舉沒列出來**的文件也 reconcile 一次（R-a：被刪除的文件不會出現在列舉裡）。之後從記下的起點讀 feed（DR A4）。
 
@@ -176,9 +187,9 @@ sequenceDiagram
 | 問題 | 回答 |
 |---|---|
 | 做什麼、為什麼 | 寫儲存之前，先向平台登記一筆 `pending` 事實。平台在同一個交易裡檢查：文件存在、沒被刪除、綁在事實的 Resource、事實的 Source Revision 與 Canonical Revision 都是目前的。通過才記下 `pending`。這樣「寫入已經落地、確認還在路上」時文件被刪除，平台也看得到 `pending`，不會誤判刪除已完成 |
-| 什麼時候做 | 每次要寫入（新增或更新）一個 key（Build、`document_uid`、`resource_id`）之前。一次 1–1000 筆，全部記下或全部不記 |
+| 什麼時候做 | 每次要寫入（新增或更新）一個 key（Build、`document_uid`、`resource_id`）之前。一次 1–1000 筆，全部記下或全部不記，所以一次登記只放**一次寫入**的事實（例如一個 Wiki 頁面的每個來源）。把互不相干的文件放在同一次登記裡，一份被拒會讓其他的也沒記下 |
 | 平台怎麼回 | `200 {"repair_requested"}` 是 ack：平台持有這些 key 的 `pending`（或更新的版本），可以寫入。`409 SUPERSEDED`：檢查沒過，`metadata.document_uid` 是第一個沒過的文件，**一筆都沒記**。`409 FENCED`：版本被過期 tombstone 擋下（§3.4），一筆都沒記。`409 BUILD_STATE`：Build 已退役 |
-| 失敗怎麼辦 | `SUPERSEDED`：丟掉這次的結果，不寫。之後的事件會再 reconcile。如果這筆登記送過不只一次（例如第一次沒收到回應），前一次可能已被記下，所以要把這個 key 當成「放棄的寫入」處理：用新的 `fact_version` 回報儲存裡實際有的東西，有舊版本就 `included`（舊的 revision），沒有就 `removed`。`FENCED`：同樣放棄，平台會要求 repair（§3.6）。連線錯誤、`5xx`：原樣重送，重送是安全的 |
+| 失敗怎麼辦 | `SUPERSEDED`：丟掉這次的結果，不寫。之後的事件會再 reconcile。如果把互不相干的文件放在一起登記，拿掉 `metadata.document_uid` 那份，其餘的重新登記。這筆登記若送過不只一次（例如第一次沒收到回應），前一次可能已被記下，所以要把登記裡的**每個 key** 當成「放棄的寫入」處理：用新的 `fact_version` 回報儲存裡實際有的東西，有舊版本就 `included`（舊的 revision），沒有就 `removed`。最簡單的正確做法是每次 `SUPERSEDED` 都這樣做，不必記送了幾次。`FENCED`（`metadata.document_uid`）：同樣放棄，平台會要求 repair（§3.6）。連線錯誤、`5xx`：原樣重送，重送是安全的。從 `issued_at` 起 24 小時還沒收到 ack：放棄這次寫入（刪掉本地的登記，不寫），送 repair view；view 照儲存實際的內容寫 |
 | 要自己持久化什麼 | 送出登記**之前**，把這筆登記（key、revision、`fact_version`）存下。寫入完成並確認之後才移除。當機重啟後，對每一筆還在的登記：要不重新做完寫入，要不當成放棄的寫入回報 |
 | 做錯會怎樣 | 不登記就寫：寫入完成、確認還沒送到時文件被刪除，平台判定刪除完成，但內容還在被查詢（模擬中 1,000 次有 7 次）。登記沒存下就當機：`pending` 留在平台上，超過 30 分鐘（`PENDING_MAX`）平台要求 repair，期間這份文件的刪除判定一直等它 |
 
@@ -194,7 +205,7 @@ sequenceDiagram
 |---|---|
 | 做什麼、為什麼 | 寫入完成後回報 `included`，移除後回報 `removed`。平台用這些事實維護鏡像，算 readiness 與刪除判定 |
 | 什麼時候做 | 每次寫入或移除之後。一次 1–1000 筆；可以合併多筆一起送 |
-| 平台怎麼回 | `200 {"fenced", "repair_requested"}` 是 ack：`fenced` 以外的事實都已處理（較舊的版本也回 `200`，但不改任何東西）。`fenced` 列出被過期 tombstone 擋下的事實：**不要再送**，平台會要求 repair。`409 BUILD_STATE`：Build 已退役 |
+| 平台怎麼回 | `200 {"fenced", "repair_requested"}` 是 ack：`fenced` 以外的事實都已處理（較舊的版本也回 `200`，但不改任何東西）。`fenced` 是 `[{"document_uid", "resource_id"}]`，列出被過期 tombstone 擋下的 key：這些**不要再送**，平台會要求 repair。`409 BUILD_STATE`：Build 已退役 |
 | 失敗怎麼辦 | 連線錯誤、`5xx`：原樣重送（同樣的 `fact_version`、同樣的 `issued_at`），結果相同。從 `issued_at` 起算 24 小時內還送不成功，就不要再送這筆，改送 repair view（§3.6） |
 | 要自己持久化什麼 | 分配出去的最大 `fact_version`；每個儲存項目最後回報的 `fact_version`；還沒被平台接受的事實（含 `issued_at`），當機後要重送。分配版本與記下「這個版本給了誰」要在同一個交易裡 |
 | 做錯會怎樣 | 版本號重複使用或倒退：新的事實被當成舊的，平台不更新，readiness 回不來，或刪除判定不了。忘了回報 `removed`：平台以為內容還在，刪除永遠判定不完成 |
@@ -206,7 +217,7 @@ sequenceDiagram
 - 平台對每個 key 只保留最高版本；較舊的回 `200` 但不改任何東西。所以重送與亂序都安全。
 - 自己的資料庫遺失或還原之後，新號要大於 `GET /report/v1/builds` 列出的 `fact_version`（§3.10）。
 
-**事實的欄位：** `document_uid`、`resource_id`（照文件狀態回答的完整值，不要自己組）、`source_revision_id`、`canonical_revision_id`、`fact_version`、`issued_at`（RFC 3339，帶時區；第一次產生這筆回報的時間，重送不改）、`state`（`included` 或 `removed`）。`removed` 的 revision 填最後存的那一版。
+**事實的欄位：** `document_uid`、`resource_id`（照文件狀態回答的完整值，不要自己組）、`source_revision_id`、`canonical_revision_id`、`fact_version`、`issued_at`（RFC 3339，帶時區；第一次產生這筆回報的時間，重送不改）、`state`（`included` 或 `removed`）。`removed` 的 revision 填儲存項目的那一版；儲存裡沒有（放棄了第一次寫入）就填登記的那一版。
 
 **tombstone 與過期擋板。** `removed` 事實保留 30 天。過期後，平台仍記得它的版本與過期時間：一筆版本不高於它、而且 `issued_at` 早於過期時間的回報會被擋下（`fenced` 或 `FENCED`），避免一個非常晚到的 `included` 讓已刪除的文件復活（DR §5.3）。
 
@@ -217,9 +228,9 @@ sequenceDiagram
 | 問題 | 回答 |
 |---|---|
 | 做什麼、為什麼 | 兩個用途。一、比對：平台用同樣的算法算自己的鏡像，不一致就要求 repair，抓出筆數沒變的靜默漂移。二、存活：Build 一段時間沒有任何回報，平台就當它失聯 |
-| 什麼時候做 | 每個沒退役的 Build（`building`、`retained` 也要）定期送，間隔要小於這個 projection 登記的 `update_interval_s`（§5.2）。**做法：** reference projection 預設 60 秒。算的時候這個 Build 不能有回報在途中（在途的回報會造成不一致） |
+| 什麼時候做 | 每個沒退役的 Build（`building`、`retained` 也要）定期送，間隔要小於這個 projection 登記的 `update_interval_s`（§5.2）。**做法：** reference projection 預設 60 秒。算的時候這個 Build 不能有回報在途中（在途的回報會造成不一致）：多個 worker 時，用一把讀寫鎖（每個 Build 一把，或整個程序一把）：回報持有共享鎖，heartbeat 持有獨占鎖。**做法：** reference projection 整個程序一把，`Projection.window` 與 `quiet`。view 傳送期間 heartbeat 照常送 |
 | 平台怎麼回 | `200 {"repair_requested"}` 是 ack：比對完成。`repair_requested` 是 `null`，或 `{"reason", "requested_at"}`，表示平台要求這個 Build 送 repair view。`409 BUILD_STATE`：Build 已退役 |
-| 失敗怎麼辦 | 連線錯誤、`5xx`：下一次照常送。`repair_requested` 不是 `null`：送 repair view（§3.6）。要求會一直留著，直到一份 view 裝上；在那之前它不擋任何回報 |
+| 失敗怎麼辦 | 連線錯誤、`5xx`：下一次照常送。`repair_requested` 不是 `null`：送 repair view（§3.6）。要求會一直留著，直到一份 view 裝上；在那之前它不擋任何回報。不只 heartbeat，Build 狀態、登記、事實、view 的回應也都帶 `repair_requested`，哪一個帶回非 `null` 都要處理 |
 | 要自己持久化什麼 | 不用另外存。筆數與 digest 從儲存與未完成的登記算出來 |
 | 做錯會怎樣 | 不送：超過 `update_interval_s`，這個 Build 失聯。serving 的 Build 失聯時，它的文件顯示 `status_unverified`；只要有任何未退役的 Build 失聯，**整個平台**的刪除判定都暫停。digest 算錯：每次都要求 repair，白做整份 view |
 
@@ -227,13 +238,14 @@ sequenceDiagram
 
 - 集合：這個 Build 儲存裡的每個項目，加上每筆未完成的登記。同一個 key 兩者都有時，算一次，以登記為準（用登記的 `canonical_revision_id`）。
 - `count`：集合的筆數。
-- `digest`：對每個項目，把 `document_uid`、`resource_id`、`canonical_revision_id` 用位元組 `0x1F` 接起來，UTF-8 編碼後取 SHA-256；所有項目的 SHA-256 做 XOR；寫成 64 個小寫十六進位字元。集合是空的時候是 64 個 `0`。
+- `digest`：對每個項目，把 `document_uid`、`resource_id`、`canonical_revision_id` 用位元組 `0x1F` 接起來，UTF-8 編碼後取 SHA-256；所有項目的 32 位元組 SHA-256 逐位元組做 XOR；寫成 64 個小寫十六進位字元。集合是空的時候是 64 個 `0`。
+- `repair_requested.reason` 的值：`heartbeat_mismatch`、`pending_expired`（§3.3）、`fenced`（§3.4）、`view_expired`、`view_fenced`（§3.6）、`writes_lost`（§3.9）。它只顯示第一個原因，之後的原因不取代它，`writes_lost` 例外。
 
 ```python
 digest = 0
 for e in entries:  # 儲存項目加上未完成的登記，同一個 key 只取登記
     joined = "\x1f".join((e["document_uid"], e["resource_id"], e["canonical_revision_id"]))
-    digest ^= int.from_bytes(hashlib.sha256(joined.encode()).digest())
+    digest ^= int.from_bytes(hashlib.sha256(joined.encode()).digest(), "big")
 body = {"count": len(entries), "digest": f"{digest:064x}"}
 ```
 
@@ -252,7 +264,7 @@ body = {"count": len(entries), "digest": f"{digest:064x}"}
 | 要自己持久化什麼 | 不用存 view 本身。但 view 要從**一個一致的快照**取：讀 `watermark`（Build 內分配過的最大 `fact_version`）與所有項目要在同一個交易（或等效機制）裡，確保每個不高於 `watermark` 的版本都反映在 view 裡 |
 | 做錯會怎樣 | 不送：repair 要求一直在；如果原因是平台遺失寫入，整個平台的刪除判定一直暫停。快照不一致：view 漏掉的 key 會被變成 `removed`，文件從 readiness 消失，之後再寫入才回來 |
 
-**view 的內容**（規格 §7.4 Repair views）：每頁帶同樣的 `captured_at`（RFC 3339 帶時區，時鐘和平台差一分鐘以內）、`watermark`、`pages`（總頁數），以及 0–1000 筆 `entries`。每筆 entry 有 `document_uid`、`resource_id`、`state`（儲存項目是 `included`，未完成的登記是 `pending`；同一個 key 兩者都有就兩筆都列）、`source_revision_id`、`canonical_revision_id`、`fact_version`（這個項目最後回報的版本，不高於 `watermark`）。`view_id` 由 owner 取，最多 64 字元，一次快照一個 id。頁碼從 1 開始。
+**view 的內容**（規格 §7.4 Repair views）：每頁帶同樣的 `captured_at`（RFC 3339 帶時區，時鐘和平台差一分鐘以內）、`watermark`、`pages`（總頁數），以及 0–1000 筆 `entries`。每筆 entry 有 `document_uid`、`resource_id`、`state`（儲存項目是 `included`，未完成的登記是 `pending`；同一個 key 兩者都有就兩筆都列）、`source_revision_id`、`canonical_revision_id`、`fact_version`（這個項目最後回報的版本，不高於 `watermark`）。`view_id` 由 owner 取，最多 64 字元，一次快照一個 id。頁碼從 1 開始。沒有任何 entry 的 view 是 `pages: 1`、`entries: []`。`watermark`、`pages`、頁碼、`fact_version` 都是整數。
 
 **平台怎麼替換**：版本高於 `watermark` 的事實是快照之後才回報的，保留；view 裡的 key 取 view 的狀態；view 裡沒有的 key 變成 `removed`。所以 view 不需要停下寫入，只要快照一致。
 
@@ -275,7 +287,7 @@ body = {"count": len(entries), "digest": f"{digest:064x}"}
 |---|---|
 | 做什麼、為什麼 | 方法不相容的改版、儲存格式改變、或要整個重建時，開一個新 Build 從頭讀，追上之後切換；舊的保留一段時間，可以切回去（rollback） |
 | 什麼時候做 | 新 Build：第一次 `PUT /report/v1/builds/{build_id}` `{"state": "building"}`，Build 從此存在。切換：新 Build 讀完所有文件、追上 feed、送完 repair view 之後，報 `serving`。退役：Build 的資料已經清掉、查詢再也找不到之後，報 `retired` |
-| 平台怎麼回 | `200 {"state", "repair_requested"}` 是 ack。`409 GATE_FAILED`，`metadata.gate` 是第一個沒過的 gate（下表）。`409 BUILD_STATE`：不允許的轉換（例如回到 `building`、或 Build 已退役），`metadata.state` 是目前狀態。`400`：`feed_position` 不是 feed 已經到過的位置 |
+| 平台怎麼回 | `200 {"state", "repair_requested"}` 是 ack。`409 GATE_FAILED`，`metadata.gate` 是第一個沒過的 gate（下表）。`409 BUILD_STATE`：不允許的轉換（例如回到 `building`、或 Build 已退役），`metadata.state` 是目前狀態。`400`：`feed_position` 不是 feed 已經到過的位置。Build 第一次回報狀態之前，它的其他路徑（登記、事實、heartbeat、view、attempt）都回 `404` |
 | 失敗怎麼辦 | `GATE_FAILED`：依 gate 等待後重試（下表）。連線錯誤、`5xx`：原樣重送；重送同一個狀態回 `200`、狀態不變，並把 readiness 的重算再做一次 |
 | 要自己持久化什麼 | `build_id`；每次切換的 `switch_seq`，**送出之前**先存；每個 Build 的狀態 |
 | 做錯會怎樣 | Build 的資料還在就報 `retired`：刪除判定不再看這個 Build，已刪除的內容可能還被查到。不報 `retired`：失聯的 Build 讓整個平台的刪除判定暫停 |
@@ -287,12 +299,14 @@ body = {"count": len(entries), "digest": f"{digest:064x}"}
 - `switch_seq`：大於這個 projection 先前每一次切換的數字。
 - `replaces`：目前 serving 的 Build；沒有就 `null`。
 - `feed_position`：這個 Build 已經讀到的 feed 位置。
-- `approval_ref`、`evidence_ref`：owner 的核准與驗證證據的參照。正式環境裡方法或儲存的改變要 Published View Owner 核准；repair 重建與非正式環境的切換可以自動（DR D2）。平台只記下，不檢查內容。
+- `approval_ref`、`evidence_ref`：owner 的核准與驗證證據的參照，字串或 `null`。正式環境裡方法或儲存的改變要 Published View Owner 核准；repair 重建與非正式環境的切換可以自動；正式環境的切換在 gate 失敗後重送，要重新取得核准（DR D2）。平台只記下，不檢查內容。
+
+`switch_seq` 是從 1 起的整數。`build_id` 是 owner 取的任意字串，最多 128 字元，projection 內唯一。
 
 | gate | 沒過的意思 | 要做的事 |
 |---|---|---|
 | `replaces` | `replaces` 不是目前 serving 的 Build（例如兩個切換同時送，後到的那個） | 重讀 `GET /report/v1/builds`，用正確的 `replaces` 重送 |
-| `caught_up` | `feed_position` 之後最舊的 feed 事件已經等了 300 秒以上 | 繼續讀 feed，追上後用新的 `feed_position` 重送 |
+| `caught_up` | `feed_position` 之後最舊的 feed 事件已經等了 300 秒以上 | 繼續讀 feed，讀到空頁（已追上）後用新的 `feed_position` 重送 |
 | `coverage` | 這個 Build serve 的文件數比它要取代的少 | 等它寫完更多文件再重送 |
 | `removed_documents` | 它有 `included` 或 `pending` 事實指向已刪除、不存在、或已改綁到別處的文件 | 處理完那些文件的 narrowing 事件再重送 |
 
@@ -312,7 +326,7 @@ body = {"count": len(entries), "digest": f"{digest:064x}"}
 | 什麼時候做 | 一個 Source 的 reconcile 跑完之後（`source_profile_changed` 或 bootstrap）。`PUT /report/v1/sources/{source_id}/backfill` `{"profile_seq"}`，`profile_seq` 是你讀到的 profile 的值 |
 | 平台怎麼回 | `204` 是 ack。`404`：這個 Source 沒有 Knowledge Profile。`400`：`profile_seq` 比 Source 目前的還新。比平台記的舊：`204`，不改任何東西 |
 | 失敗怎麼辦 | 連線錯誤、`5xx`：重送。重送是安全的 |
-| 要自己持久化什麼 | 不必。重送一次已回報的 backfill 沒有副作用；**做法：** reference projection 記下已回報的值，啟動時補送沒成功的 |
+| 要自己持久化什麼 | 不必。backfill 是每個 projection 一份，不分 Build。重送一次已回報的 backfill 沒有副作用；**做法：** reference projection 記下已回報的值，啟動時補送沒成功的 |
 | 做錯會怎樣 | 不回報：這個 projection 在這個 Source 永遠不算進 readiness。Source 的第一個 profile 就有的 projection 不需要回報 |
 
 來源：DR B1；規格 §7.4 Backfill；`test_serving.py::test_an_added_projection_counts_once_its_backfill_is_reported`、`test_reference_builds.py::test_a_projection_added_to_a_profile_later_backfills_and_counts_only_after_its_report`、`::test_a_backfill_report_that_fails_is_sent_again`。
@@ -322,8 +336,8 @@ body = {"count": len(entries), "digest": f"{digest:064x}"}
 | 問題 | 回答 |
 |---|---|
 | 做什麼、為什麼 | 平台的資料庫還原或 failover 時，可能遺失已提交的寫入：你送過、被接受的事實、Build、切換，可能不見了。平台維運者宣告這件事之後，平台要求每個 Build 送一份宣告之後才拍的 view，把鏡像修回來 |
-| 什麼時候做 | 收到 `repair_requested.reason` 是 `writes_lost`，或者一個你報過的 Build 回 `404` 時 |
-| 平台怎麼回 | 宣告之前（含當時）拍的 view，頁回 `409 VIEW_DISCARDED` `writes_lost`。宣告之後 `update_interval_s` 內第一次出現的 Build，也帶 `writes_lost` 的要求 |
+| 什麼時候做 | 收到 `repair_requested.reason` 是 `writes_lost`，或者一個你報過的 Build 的回報得到 `404`（平台不再認得它）時 |
+| 平台怎麼回 | 宣告之前（含當時）拍的 view，頁回 `409 VIEW_DISCARDED` `writes_lost`。宣告之後 `update_interval_s` 內才第一次回報的 Build，平台分不出它是新的還是被遺失抹掉的，所以也帶 `writes_lost` 的要求 |
 | 失敗怎麼辦 | 照下面的順序做。中途當機就從頭再做一次，每一步都可以重做 |
 | 要自己持久化什麼 | 每個 Build 的狀態與每次切換（`switch_seq`、`replaces`、`feed_position`）。恢復靠它們把平台補回來 |
 | 做錯會怎樣 | 不送 view：整個平台的刪除判定一直暫停。順序錯（先報 `retired` 再重送切換）：重送的切換的 `replaces` 對不上，`GATE_FAILED` |
@@ -336,7 +350,7 @@ body = {"count": len(entries), "digest": f"{digest:064x}"}
 4. 以上都完成後，才把還原點之後退役的 Build 報 `retired`。
 5. 重送 backfill 的回報。
 
-**cursor 倒回。** 平台的資料庫還原到較早的時間時，feed 也回到那個時間，你的 cursor 可能比 feed 還新：feed 讀取或 cursor 回報會回 `400`。等 feed 重新長到那個位置，`400` 就不再出現，但中間的事件已被你跳過，所以收到一次就停止讀 feed，即使重啟也不要自己恢復，等平台維運者告訴你要倒回到哪個位置（或重新 bootstrap），照做之後再讀。倒回的做法與時機屬於 #78 的 runbook。**做法：** reference projection 用 `KP_PROJECTION_CURSOR_RESET` 與 `KP_PROJECTION_CURSOR_RESET_TO` 接收這個指示，並在等待期間把 `kp_projection_reader_halted` 設成 1。
+**cursor 倒回。** 平台的資料庫還原到較早的時間時，feed 也回到那個時間，新事件的位置會落在你已經讀過的範圍裡：feed 讀取**不會**報錯，只回 cursor 之後的事件，所以你會靜默地跳過它們。從還原到平台維運者放行為止，整個 `/read/v1/` 不對外回應。放行的條件之一是每個 projection 的 cursor 已退回到還原點或更早：平台維運者會告訴你要倒回到哪個位置（或重新 bootstrap），不論你有沒有看到任何錯誤。唯一的訊號是 cursor 回報的 `400`（比 feed 還新），而且只在 feed 重新長到那個位置之前出現，放行時可能已經消失，所以它不能取代維運者的通知。收到一次就停止讀 feed，即使重啟也不要自己恢復，等倒回的指示（[canonical persistence 設計 §7.2](knowledge-platform-canonical-persistence.md#72-還原之後的語意)）。倒回的做法與時機屬於 #78 的 runbook。**做法：** reference projection 用 `KP_PROJECTION_CURSOR_RESET` 與 `KP_PROJECTION_CURSOR_RESET_TO` 接收這個指示，並在等待期間把 `kp_projection_reader_halted` 設成 1。
 
 **[#294](https://github.com/davidlinnnn/data-ingestion/issues/294) 的已知限制：** 從還原點到現在經過多次切換、中間的 Build 已在本地退役時，上面的順序還不完整。#294 若改了順序，由它的 PR 更新這一節。
 
@@ -355,7 +369,7 @@ body = {"count": len(entries), "digest": f"{digest:064x}"}
 
 **資料庫遺失了寫入，當平台列出：** 一個資料庫沒有的 Build；一個比資料庫記錄的都高的切換；或某個 Build 的 `fact_version` 比資料庫分配過的都高。
 
-- **被要求 serve 的那個 Build** 不再繼續用，當：平台列它 `retired`；平台有、資料庫沒有它；資料庫遺失了它的切換或事實；或它有比資料庫記錄的都高的切換（除非它還是 `building` 的候選）。這時改開一個新 Build 重建（DR D2、B4 的 repair 重建）。
+- **被要求 serve 的那個 Build**（你的部署設定指定的 `build_id`）不再繼續用，當：平台列它 `retired`；平台有、資料庫沒有它；資料庫遺失了它的切換或事實；或它有比資料庫記錄的都高的切換（除非它還是 `building` 的候選）。這時改開一個新 Build 重建（DR D2、B4 的 repair 重建）。
 - **不論哪種情況**：新的切換與事實的編號，都要高於平台列出的每一個 `switch_seq` 與 `fact_version`；view 的 `watermark` 至少是平台列出的那個 Build 的 `fact_version`。平台有、資料庫沒有、而且沒退役的 Build（包括正在 serve 的那個），在它留在資料庫外的資料都清掉之後報 `retired`。它 serve 的文件會是 `not_ready`，直到新 Build 切換（沒有 Build 在 serve 時 `replaces` 是 `null`）。
 - **資料庫還持有的 Build**：平台列它 `retired`，或有比資料庫記錄的都高的切換時，照平台的狀態。它們繼續回報：heartbeat 不一致就送 view，reader 從還原的 cursor 重讀 feed。
 
@@ -384,9 +398,15 @@ body = {"count": len(entries), "digest": f"{digest:064x}"}
 | `503 CONTENT_MISSING`（`Retry-After: 3600`） | 平台的儲存遺失了這個物件，pilot 裡沒有東西會修它 | 記下這份文件沒有被 serve，等下一個 `current_revision_changed` 再讀，**不要迴圈重試** |
 | `503 STORAGE_UNAVAILABLE`、`503 UNAVAILABLE` | 儲存或資料庫暫時不能回答 | 依 `Retry-After` 重試 |
 
+**內容物件**（[Canonical 內容規格](knowledge-platform-canonical-content-spec.md)，它是內容格式的契約，做產品時要讀）：UTF-8 JSON，頂層欄位 `schema`（`"canonical-content/v1"`）、`revision`、`source_files`、`processing`、`pages`、`blocks`、`enrichments`、`limitations`、`omitted`、`artifacts`。本文只交代 handoff 用得到的：
+
+- `blocks`：本文依閱讀順序的區塊，每個有 `ref`（區塊在這個 revision 裡的識別，例如 `#/texts/3`）、`kind`、`markdown`。整份文件的 Markdown 是所有 `markdown` 用空行（`"\n\n"`）接起來。
+- `artifacts`：產物清單，每筆 `{"ref", "kind", "media_type", "sha256", "size"}`。`ref` 就是讀產物用的 `reference`；用 `sha256` 與 `size` 檢查讀到的產物。
+- 產品要守的內容義務（DR E1）：由 enrichment 產生的內容要帶它的狀態與指回原圖或原表的位置；表格的狀態要到達結果（規則見 #295）；文件的已知限制要到達引用；原文與生成的內容要分得開。細節在內容規格 §3.3、§3.5。
+
 `X-Source-Revision-Created-At` 是這份內容的 Source Revision 建立的時間，你的查詢結果要帶的「新鮮度」就是它（DR B6、E4）；文件狀態的 `current.source_revision_created_at` 是同一個值。內容物件的格式在 [Canonical 內容規格](knowledge-platform-canonical-content-spec.md)。
 
-**SDK 現況（缺口）：** `content()` 與 `artifact()` 只回傳 bytes，看不到 header，所以用 SDK 時無法做 SHA-256 檢查；本文短少的情況由 httpx 的連線錯誤處理，SDK 會重讀。SDK 也會照 `Retry-After: 3600` 重試 `CONTENT_MISSING`，最多等約 4 小時才丟出例外。兩者都在 §11 交接。在修好之前，用 SDK 讀內容時把 client 的 `attempts` 設小，或對內容讀取另建一個 client。
+**SDK 現況（缺口）：** `content()` 與 `artifact()` 只回傳 bytes，看不到 header，所以用 SDK 時無法檢查內容物件的長度與 SHA-256（產物可以用 manifest 的 `sha256` 檢查）。SDK 也會照 `Retry-After: 3600` 重試 `CONTENT_MISSING`，最多等約 4 小時才丟出例外，這段時間單一迴圈的 projection 送不出 heartbeat，Build 會失聯。兩者都在 §11 交接。在修好之前，用 SDK 讀內容時把 client 的 `attempts` 設小，或對內容讀取另建一個 client。
 
 來源：規格 §5.9；`test_content_read.py::test_the_content_read_returns_the_recorded_bytes_with_sha256_size_and_time`、`::test_a_deleted_document_is_refused_and_a_purged_one_is_no_longer_retained`、`::test_a_recorded_object_storage_says_is_absent_is_503_content_missing_and_counted`、`::test_storage_that_cannot_answer_is_503_storage_unavailable_and_not_counted_as_missing`、`::test_the_sdk_reads_both_through_the_real_routes`。
 
@@ -401,7 +421,7 @@ body = {"count": len(entries), "digest": f"{digest:064x}"}
 | 要自己持久化什麼 | 不要快取判定結果跨使用者使用。記下每次的 `decision_id` 與 `trace_id` |
 | 做錯會怎樣 | 只讀第一頁：漏掉使用者能讀的內容。出錯時照樣給內容：洩漏 |
 
-完整規則在[授權指南 §5](knowledge-platform-authorization-guide.md#5-讀取端接入指南)，本文不重寫。SDK 的 `readable()` 照那裡的規則實作（§7）。
+單一文件（搜尋命中、引用的段落）與 Wiki 頁面，改用 `POST /authz/v1/check` 對它所屬的 Resource 判定，`allow` 才給；SDK 沒有包這個呼叫。完整規則（`actor`、逾時、記錄、快取）在[授權指南 §5](knowledge-platform-authorization-guide.md#5-讀取端接入指南)，本文不重寫。SDK 的 `readable()` 照那裡的規則實作（§7）。
 
 ### 3.13 attempt 回報
 
@@ -414,7 +434,25 @@ body = {"count": len(entries), "digest": f"{digest:064x}"}
 | 要自己持久化什麼 | 每個單位的 `attempt_no` |
 | 做錯會怎樣 | 不送：這個 projection 的失敗不會顯示，平台看不出它卡住。送了 `pending` 或 `running` 卻不再更新：超過 pipeline 的期限就顯示 `progress_stalled` |
 
-欄位和 canonical 處理的狀態回報相同（規格 §7.3），去掉 `request_id`，加上 `document_uid`、`source_revision_id`、`canonical_revision_id`、`attempt_no`。`state` 另外可以是 `skipped`；`state` 是 `failed` 或 `skipped` 時才帶錯誤區塊。登記被拒、結果被丟掉時，回報 `failed`，理由寫 owner 自己的字，例如 `SUPERSEDED`。在 `building` 的 Build 裡的失敗不會顯示（DR C4）。**做法：** 最小範例不送 attempt；reference projection 送。
+**body**（每個欄位都要有）：
+
+| 欄位 | 值 |
+|---|---|
+| `document_uid`、`source_revision_id`、`canonical_revision_id` | 單位與它的版本 |
+| `attempt_no` | 從 1 起的整數，這個單位的第幾次嘗試 |
+| `attempt_id` | owner 對這次執行的命名（例如 workflow 的 run ID），平台只記下 |
+| `seq` | 從 1 起的整數，同一次嘗試內遞增，可以跳號 |
+| `stages_version` | owner 的 stage 清單的版本字串 |
+| `stage` | 必須是 pipeline 登記的 `stages` 之一，否則 `400`。**做法：** reference projection 登記 `["write"]` |
+| `state` | `pending`、`running`、`succeeded`、`failed`、`skipped` |
+| `progress` | `{"done", "total", "unit"}` 或 `null` |
+| `message` | 給人看的訊息 |
+| `method_version` | owner 的方法版本 |
+| `manifest_ref` | 字串或 `null` |
+| `observed_at` | RFC 3339，帶時區 |
+| `error` | `state` 是 `failed` 或 `skipped` 時是錯誤區塊，否則 `null`。錯誤區塊必填 `domain`、`reason`、`message`、`retryable`，選填 `metadata`（字串值；`metadata.cause` 為 `source` 時，`skipped` 的處理人是 Source）、`support_ref`、`occurred_at` |
+
+body 不合格是 `400`；Build 沒回報過是 `404`。登記被拒、結果被丟掉時，回報 `failed`，理由寫 owner 自己的字，例如 `SUPERSEDED`。在 `building` 的 Build 裡的失敗不會顯示（DR C4）。[#302](https://github.com/davidlinnnn/data-ingestion/issues/302) 會改 projection 的 `progress_stalled` 規則，改了之後更新這一節。**做法：** 最小範例不送 attempt；reference projection 送。
 
 來源：規格 §7.2、§7.4 Attempts；DR C4；`test_serving.py::test_a_unit_takes_the_reports_of_its_highest_attempt_in_seq_order`、`::test_a_projection_failure_shows_until_the_latest_revision_is_served`、`::test_a_silent_attempt_is_stalled_and_a_silent_build_unverified`。
 
@@ -443,6 +481,9 @@ body = {"count": len(entries), "digest": f"{digest:064x}"}
 | 被取代的 Build 的保留期 | 預設 7 天，owner 決定 | DR D2 |
 | 平台資料庫的交易上限 | 60 秒；合併 view 時閒置 30 秒 | 規格 §7.4 Readiness changes |
 | 一份文件的 readiness 重算 | 約 1.2 ms，**量測一次**（500 份文件的 Build，一台機器）；#99 在真實環境重量 | 同上 |
+| repair view 最後一頁 | 50,000 筆 entry 約 20 秒，**量測一次**（合成資料，一台機器） | 同上 |
+| 切換、退役 serving 的 Build、view 最後一頁的逾時 | 大於「文件數 × 1.2 ms」；50,000 份文件建議至少 120 秒，**本文的建議**，不是契約 | 規格 §7.4 Readiness changes；§6.3 |
+| 一次寫入（登記到確認）的上限 | 遠小於 `PENDING_MAX`；**做法：** reference projection 600 秒 | 規格 §7.4 |
 | SDK 的 HTTP 逾時 | 預設 60 秒 | `kp_sdk/projection.py` |
 | SDK 的嘗試次數 | 預設 5 次（重試 4 次） | 同上 |
 | SDK 的重試間隔 | `Retry-After` 的秒數；沒有就 2、4、8、16 秒 | 同上；§6.2 |
@@ -453,7 +494,7 @@ body = {"count": len(entries), "digest": f"{digest:064x}"}
 
 ### 5.1 取得 SDK
 
-SDK 目前和平台在同一個 repo（`src/kp_sdk/`），沒有自己的套件與版本號，怎麼發布還沒決定（#78 的 C58）。現在的做法：從 repo 的 `dev` 分支取 `kp_sdk` 目錄，它只依賴 `httpx` 與標準函式庫。
+SDK 目前和平台在同一個 repo（`src/kp_sdk/`），沒有自己的套件與版本號，怎麼發布還沒決定（#78 的 C58）。現在的做法：從 repo 的 `dev` 分支取 `kp_sdk` 目錄，它只依賴 `httpx` 與標準函式庫，需要 Python 3.12 以上。
 
 - `kp_sdk/projection.py`：`ProjectionClient`（本文 §7）。
 - `kp_sdk/__init__.py`：`PlatformError`（例外），以及 Source 用的 `Client`（不在本文範圍）。
@@ -510,9 +551,9 @@ await sdk.aclose()
 ### 6.1 協定的規則（不論用不用 SDK）
 
 - **每個呼叫重送都安全。** 讀取沒有副作用；每個回報都是冪等的：同樣的事實重送、較舊的版本、同一狀態的 Build、重複的 view 頁、重複的 attempt 回報，都回成功、不改變結果（規格 §7.4 Readiness changes、DR C1）。所以沒收到回應時，原樣重送。
-- **要重試的：** 沒有回應（連線錯誤、逾時）、`429`、`5xx`。有 `Retry-After` 就照它等。例外：`503 CONTENT_MISSING` 不要迴圈重試（§3.11）。
-- **不要重試的：** `400`（body 錯了，修正它）、`401`、`403`（登記或憑證的問題，找平台維運者）、`404`、`409`、`410`：每個的意思見下表與 §3 各節。
-- **放棄的時機：** 一筆事實或登記從 `issued_at` 起 24 小時內送不成功，就不要再送，改送 repair view（§3.4、§3.6）。
+- **要重試的：** 沒有回應（連線錯誤、逾時）、`429`、`5xx`。有 `Retry-After` 就照它等；沒有就用指數退避，例如 SDK 的 2、4、8、16 秒，上限自訂。例外：`503 CONTENT_MISSING` 不要迴圈重試（§3.11）。
+- **不要重試的：** `400`（body 錯了，修正它；cursor 回報的 `400` 例外，見 §3.9）、`401`、`403`（登記或憑證的問題，找平台維運者）、`404`、`409`、`410`：每個的意思見下表與 §3 各節。attempt 回報的 `409` 位置不是錯誤，從平台的位置接著送。
+- **放棄的時機：** 一筆事實或登記從 `issued_at` 起 24 小時內送不成功，就不要再送，改送 repair view（§3.3、§3.4、§3.6）。讀取、Build 狀態、cursor、backfill、heartbeat 沒有放棄的期限：持續重試（下一個週期再送），並讓 metrics 告警（§9.2）。
 - **逾時：** 一個呼叫逾時，平台可能已經做完。重送會再做一次重算，可能和第一次同時跑；沒有壞處，但會加重平台負擔。切換、退役 serving 的 Build、view 的最後一頁會在呼叫內重算整個 Build 的 readiness，逾時要設得比「Build 的文件數 × 1.2 ms」長（§6.3）。
 - **`readable` 不同：** `200` 以外一律不給內容，最多從第一頁重來一次（授權指南 §5 第 6 點）。
 
@@ -536,9 +577,9 @@ await sdk.aclose()
 | `429`、`5xx` | 有 `Retry-After` 而且是秒數就等那麼久，否則等 2、4、8、16 秒；用完丟最後一次的 `PlatformError` | 同上；`::test_a_lost_answer_or_a_5xx_is_sent_again_with_the_same_body` |
 | 重送的內容 | 同一個 method、路徑與 body | `::test_a_lost_answer_or_a_5xx_is_sent_again_with_the_same_body` |
 | `4xx` | 不重試，馬上丟 `PlatformError`，`reason` 與 `metadata` 取自 ErrorInfo | `::test_a_4xx_is_raised_at_once_and_readable_lists_again_once_from_the_first_page`、`::test_a_refusal_raises_its_reason_and_an_unknown_document_reads_as_none`、`::test_a_repair_view_page_is_put_under_its_view_and_a_discard_raises_its_reason` |
-| 例外：`document_state` 的 `404 DOCUMENT_NOT_FOUND`、`source_profile` 的 `404 SOURCE_NOT_FOUND` | 回傳 `None` | `::test_a_refusal_raises_its_reason_and_an_unknown_document_reads_as_none` |
+| 例外：`document_state` 的 `404 DOCUMENT_NOT_FOUND`、`source_profile` 的 `404 SOURCE_NOT_FOUND` | 回傳 `None` | `::test_a_refusal_raises_its_reason_and_an_unknown_document_reads_as_none`、`::test_a_source_without_a_profile_reads_as_none_and_readable_restarts_after_no_answer` |
 | 例外：attempt 回報的 `409` 位置 | 回傳 `{"attempt_no", "seq"}` | `::test_an_out_of_order_attempt_report_returns_the_position_and_a_retired_build_raises` |
-| `readable()` | 逾時 1 秒；`200` 以外、連線錯誤或逾時，從第一頁重來一次，再失敗就丟 `PlatformError` | `::test_a_4xx_is_raised_at_once_and_readable_lists_again_once_from_the_first_page` |
+| `readable()` | 逾時 1 秒；`200` 以外、連線錯誤或逾時，從第一頁重來一次，再失敗就丟 `PlatformError` | `::test_a_4xx_is_raised_at_once_and_readable_lists_again_once_from_the_first_page`、`::test_a_source_without_a_profile_reads_as_none_and_readable_restarts_after_no_answer` |
 
 `PlatformError` 的欄位：`status`（HTTP 狀態，沒收到回應是 0）、`reason`、`message`、`trace_id`、`metadata`、`items`。
 
@@ -548,7 +589,7 @@ SDK 的 `timeout` 是整個 client 共用的。切換、退役 serving 的 Build
 
 ## 7. 呼叫一覽：HTTP 與 SDK
 
-所有路徑相對於平台 api 的 origin，帶 `Authorization: Bearer <憑證>`。路徑參數要 URL 編碼（SDK 用 `quote(..., safe="")`，`/` 也編碼）。cursor、位置、revision ID、`resource_id`、產物的 `reference` 都是不透明字串，不要解析。每個呼叫的錯誤除了列出的，還可能有 `401`（憑證沒登記）、`429`、`5xx`（§6）。
+所有路徑相對於平台 api 的 origin，帶 `Authorization: Bearer <憑證>`。body 不合格（欄位缺少、多出、型別或長度不對）都是 `400`，什麼都不改。`/report/v1/builds/{build_id}/...` 的路徑在那個 Build 第一次回報狀態之前都是 `404`。路徑參數要 URL 編碼（SDK 用 `quote(..., safe="")`，`/` 也編碼）。cursor、位置、revision ID、`resource_id`、產物的 `reference` 都是不透明字串，不要解析。每個呼叫的錯誤除了列出的，還可能有 `401`（憑證沒登記）、`429`、`5xx`（§6）。
 
 ### 7.1 讀取（`/read/v1/`）
 
@@ -558,9 +599,9 @@ SDK 的 `timeout` 是整個 client 共用的。切換、退役 serving 的 Build
 |---|---|
 | HTTP | `GET /read/v1/feed?cursor={cursor}&limit={limit}` |
 | SDK | `await sdk.feed(cursor: str \| None, limit: int = 100) -> dict` |
-| 參數 | `cursor`：上次的 `next_cursor`；不帶就回傳起點。`limit`：1–1000 |
+| 參數 | `cursor`：上次的 `next_cursor`；不帶就回傳空的 `events` 與目前的 feed 頭（新 projection 的起點）。`limit`：1–1000 |
 | 回應 | `200 {"events": [{"position", "kind", "document_uid"?, "source_id", "priority", "occurred_at"}], "next_cursor"}` |
-| 錯誤 | `410 CURSOR_EXPIRED`：bootstrap；`400`：不是 feed 的位置（平台還原後可能發生，§3.9） |
+| 錯誤 | `410 CURSOR_EXPIRED`：bootstrap；`400`：cursor 格式不對。比 feed 還新的 cursor 不會報錯，回空的 `events` 與同一個 cursor（§3.9） |
 | 機制 | §3.1、§3.2 |
 | 重送 | 安全 |
 
@@ -571,7 +612,7 @@ SDK 的 `timeout` 是整個 client 共用的。切換、退役 serving 的 Build
 | HTTP | `PUT /read/v1/consumers/{projection}/cursor`，body `{"cursor"}` |
 | SDK | `await sdk.report_cursor(cursor: str) -> None`（`{projection}` 用建立 client 時的名稱） |
 | 回應 | `204` |
-| 錯誤 | `409 CURSOR_BACKWARDS`（`metadata.cursor`）；`403`：別的 projection；`400`：不是 feed 的位置 |
+| 錯誤 | `409 CURSOR_BACKWARDS`（`metadata.cursor`，平台的位置；你繼續用自己的）；`403`：別的 projection；`400`：格式不對，或比 feed 還新（§3.9） |
 | 機制 | §3.1 |
 | 重送 | 安全 |
 
@@ -582,7 +623,7 @@ SDK 的 `timeout` 是整個 client 共用的。切換、退役 serving 的 Build
 | HTTP | `GET /read/v1/documents/{document_uid}/state?at_least={position}` |
 | SDK | `await sdk.document_state(uid: str, at_least: str \| None = None) -> dict \| None` |
 | 回應 | `200 {"resource_id", "current": {"source_revision_id", "canonical_revision_id", "source_revision_created_at"} \| null, "status", "copy_of": null}` |
-| 錯誤 | `404 DOCUMENT_NOT_FOUND`（SDK 回傳 `None`）；`503 STATE_BEHIND`：重試（SDK 自己重試） |
+| 錯誤 | `404 DOCUMENT_NOT_FOUND`（SDK 回傳 `None`）；`503 STATE_BEHIND`：重試（SDK 自己重試）；`400`：`at_least` 不是位置 |
 | 機制 | §3.2 |
 | 重送 | 安全 |
 
@@ -611,7 +652,7 @@ SDK 的 `timeout` 是整個 client 共用的。切換、退役 serving 的 Build
 
 | | |
 |---|---|
-| HTTP | `GET /read/v1/sources/{source_id}/documents?after={uid}&limit={limit}` |
+| HTTP | `GET /read/v1/sources/{source_id}/documents?after={uid}&limit={limit}`；第一頁不帶 `after` |
 | SDK | `await sdk.source_documents(source_id: str, after: str \| None = None, limit: int = 100) -> dict` |
 | 回應 | `200 {"document_uids": [...], "next_after"}`；`next_after` 為 `null` 是最後一頁。已刪除的文件不列 |
 | 機制 | §3.2 |
@@ -682,7 +723,7 @@ SDK 的 `timeout` 是整個 client 共用的。切換、退役 serving 的 Build
 | HTTP | `POST /report/v1/builds/{build_id}/registrations`，body `{"facts": [{"document_uid", "resource_id", "source_revision_id", "canonical_revision_id", "fact_version", "issued_at"}]}`，1–1000 筆 |
 | SDK | `await sdk.register(build_id: str, facts: list[dict]) -> dict` |
 | 回應 | `200 {"repair_requested"}` |
-| 錯誤 | `409 SUPERSEDED`（`metadata.document_uid`）、`409 FENCED`、`409 BUILD_STATE` |
+| 錯誤 | `409 SUPERSEDED`（`metadata.document_uid`）、`409 FENCED`（`metadata.document_uid`）、`409 BUILD_STATE`、`404`、`400` |
 | 機制 | §3.3 |
 | 重送 | 安全；重送後收到 `SUPERSEDED`，當成放棄的寫入處理 |
 
@@ -692,8 +733,8 @@ SDK 的 `timeout` 是整個 client 共用的。切換、退役 serving 的 Build
 |---|---|
 | HTTP | `POST /report/v1/builds/{build_id}/facts`，body `{"facts": [{...同登記, "state": "included" \| "removed"}]}`，1–1000 筆 |
 | SDK | `await sdk.report_facts(build_id: str, facts: list[dict]) -> dict` |
-| 回應 | `200 {"fenced": [...], "repair_requested"}` |
-| 錯誤 | `409 BUILD_STATE` |
+| 回應 | `200 {"fenced": [{"document_uid", "resource_id"}], "repair_requested"}` |
+| 錯誤 | `409 BUILD_STATE`、`404`、`400` |
 | 機制 | §3.4 |
 | 重送 | 安全；`fenced` 裡的不要再送；24 小時後改送 view |
 
@@ -704,7 +745,7 @@ SDK 的 `timeout` 是整個 client 共用的。切換、退役 serving 的 Build
 | HTTP | `POST /report/v1/builds/{build_id}/heartbeats`，body `{"count", "digest"}` |
 | SDK | `await sdk.heartbeat(build_id: str, count: int, digest: str) -> dict` |
 | 回應 | `200 {"repair_requested"}` |
-| 錯誤 | `409 BUILD_STATE` |
+| 錯誤 | `409 BUILD_STATE`、`404`、`400` |
 | 機制 | §3.5 |
 | 重送 | 安全 |
 
@@ -715,7 +756,7 @@ SDK 的 `timeout` 是整個 client 共用的。切換、退役 serving 的 Build
 | HTTP | `PUT /report/v1/builds/{build_id}/repair-views/{view_id}/pages/{page}`，body `{"captured_at", "watermark", "pages", "entries": [{"document_uid", "resource_id", "state", "source_revision_id", "canonical_revision_id", "fact_version"}]}` |
 | SDK | `await sdk.repair_page(build_id: str, view_id: str, page: int, body: dict) -> dict` |
 | 回應 | `200 {"view": "incomplete" \| "installed", "repair_requested"}` |
-| 錯誤 | `409 VIEW_DISCARDED`（`metadata.reason`）、`409 BUILD_STATE`、`400` |
+| 錯誤 | `409 VIEW_DISCARDED`（`metadata.reason`）、`409 BUILD_STATE`、`404`、`400` |
 | 機制 | §3.6 |
 | 重送 | 安全；最後一頁要長逾時（§6.3） |
 
@@ -723,10 +764,10 @@ SDK 的 `timeout` 是整個 client 共用的。切換、退役 serving 的 Build
 
 | | |
 |---|---|
-| HTTP | `POST /report/v1/builds/{build_id}/status-reports`，body 見 §3.13 |
+| HTTP | `POST /report/v1/builds/{build_id}/status-reports`，body 的欄位表在 §3.13 |
 | SDK | `await sdk.report_attempt(build_id: str, report: dict) -> dict \| None`：接受或重送回傳 `None`，順序不對回傳平台的位置 |
 | 回應 | `202` 接受、`200` 重送、`409 {"attempt_no", "seq"}` |
-| 錯誤 | `409 BUILD_STATE` |
+| 錯誤 | `409 BUILD_STATE`、`404`、`400`（含沒登記的 `stage`） |
 | 機制 | §3.13 |
 | 重送 | 安全 |
 
@@ -763,15 +804,15 @@ SDK 的 `timeout` 是整個 client 共用的。切換、退役 serving 的 Build
 | 啟動：讀回 Build、和資料庫比對、補送待送的事實、放棄未完成的登記 | `start()` | §3.10、§3.4、§3.3 |
 | 第一次：記下 feed 頭、列舉文件並 reconcile、送 view、切換 | `bootstrap()`、`switch()` | §3.2、§3.6、§3.7 |
 | 讀一頁 feed，逐一 reconcile，存下並回報 cursor | `step()` | §3.1 |
-| 一份文件：讀現況、移除不該有的、登記、讀內容、寫入、確認 | `reconcile()` | §3.2、§3.3、§3.4、§3.11 |
+| 一份文件：讀現況與 profile、移除不該有的、登記、讀內容、寫入、確認 | `reconcile()` | §3.2、§3.3、§3.4、§3.11 |
 | Source 的 profile 變了 | `reconcile_source()` | §3.2、§3.8 |
 | heartbeat，要求 repair 就送 view | `heartbeat()`、`send_view()` | §3.5、§3.6 |
 
-它要存的狀態（SQLite 的四張表）正是 §3 各節「要自己持久化什麼」的答案：`meta`（cursor、分配過的最大 `fact_version`）、`entry`（儲存的項目與各自最後回報的版本）、`registration`（未完成的登記）、`outbox`（還沒被平台接受的事實）。分配版本與記下它的用途在同一個 SQLite 交易裡。
+它要存的狀態在 SQLite 的四張表：`meta`（cursor、分配過的最大 `fact_version`、送出的切換）、`entry`（儲存的項目、各自的 Source 與最後回報的版本）、`registration`（未完成的登記）、`outbox`（還沒被平台接受的事實）。分配版本與記下它的用途在同一個 SQLite 交易裡。
 
-它刻意省略的，正式的 projection 要補上：narrowing 優先處理（它按 feed 順序）、多個 worker、attempt 回報、24 小時重送期限、平台遺失寫入後的恢復順序（§3.9）、Build 的保留與退役、cursor 倒回。
+它刻意省略的，正式的 projection 要補上：narrowing 優先處理（它按 feed 順序）、多個 worker 與多個 Build、attempt 回報、24 小時重送期限、平台遺失寫入後的恢復順序（§3.9）、Build 的保留與退役、cursor 倒回（它在 cursor 回報 `400` 時結束）、§3.10 的完整比對（它只比對 `fact_version`）、內容的 SHA-256 檢查。它也用預設的 SDK client 讀內容：`CONTENT_MISSING` 會讓它停約 4 小時（§3.11），正式使用時傳入 `attempts` 較小的 client。
 
-它在 CI 裡對真的 `api`（真的 admission 資料庫、真的內容讀取）跑：`tests/admission/test_minimal_projection.py` 驗證一份文件從被接受到 `ready`、刪除後從儲存消失並判定刪除完成；重啟後從資料庫接著讀；儲存靜默掉了一筆時，heartbeat 不一致、送 view 後修回。
+它在 CI 裡對真的 `api`（真的 admission 資料庫、真的內容讀取）跑：`tests/admission/test_minimal_projection.py` 驗證一份文件從被接受到 `ready`、刪除後從儲存消失並判定刪除完成；重啟後從資料庫接著讀；儲存靜默掉了一筆時，heartbeat 不一致、送 view 後修回；profile 沒開這個 projection 的 Source 的文件不會被寫入。
 
 ### 8.2 reference projection：較完整的對照
 
@@ -848,7 +889,7 @@ log 每行建議帶：`projection`、`build_id`、`document_uid`、`resource_id`
 
 **heartbeat 怎麼做？** 每個沒退役的 Build，間隔小於登記的 `update_interval_s`，送 `count` 與 `digest`：儲存項目加上未完成的登記，每項的 `document_uid`、`resource_id`、`canonical_revision_id` 用 `0x1F` 接起來取 SHA-256，全部 XOR。算的時候不能有回報在途中。回應的 `repair_requested` 不是 `null` 就送 repair view。見 §3.5。
 
-**有沒有 ack？** 有。每個回報的成功回應就是平台已經記下的確認：登記的 `200` 表示平台持有 `pending`、可以寫入；事實的 `200` 表示 `fenced` 以外都已處理；cursor 與 backfill 的 `204`；view 最後一頁的 `installed`；attempt 的 `202`（`200` 是重送）。沒收到回應就當成沒有 ack，原樣重送。見 §3 各節的「平台怎麼回」與 §6.1。
+**有沒有 ack？** 有。每個回報的成功回應就是平台已經記下的確認：登記的 `200` 表示平台持有 `pending`、可以寫入；事實的 `200` 表示 `fenced` 以外都已處理；Build 狀態與 heartbeat 的 `200`；cursor 與 backfill 的 `204`；view 最後一頁的 `installed`；attempt 的 `202`（`200` 是重送）。沒收到回應就當成沒有 ack，原樣重送。見 §3 各節的「平台怎麼回」與 §6.1。
 
 **怎麼 retry？** 連線錯誤、逾時、`429`、`5xx` 原樣重送，照 `Retry-After` 等；`503 CONTENT_MISSING` 除外。`4xx` 不重試，照意思處理。一筆事實從 `issued_at` 起 24 小時內送不成功就放棄，改送 repair view。SDK 自己重試，預設 5 次。見 §6。
 
@@ -858,7 +899,7 @@ log 每行建議帶：`projection`、`build_id`、`document_uid`、`resource_id`
 
 **事件的順序能不能依賴？** 不能。同一份文件的事件可能亂序。每個事件只代表「去讀現況」，用事件的 `position` 當 `at_least` 讀文件狀態。見 §3.1、§3.2。
 
-**可不可以多個 process 同時讀？** feed 只能有一個 reader：平台替每個 projection 只存一個 cursor。處理可以分給多個 worker，但同一份文件同一時間只能有一個 reconcile；heartbeat 與拍 view 時，那個 Build 不能有回報在途中。見 §3.1、§3.2、§3.5（DR A7、A9）。
+**可不可以多個 process 同時讀？** feed 只能有一個 reader：平台替每個 projection 只存一個 cursor。reader 把每個事件交給每個沒退役的 Build。處理可以分給多個 worker，但同一份文件同一時間只能有一個 reconcile；算 heartbeat 時那個 Build 不能有回報在途中，拍 view 要從一致的快照取。見 §3.1、§3.2、§3.5、§3.6（DR A7、A9）。
 
 **平台會不會在查詢時幫我過濾刪除的文件？** 不會。刪除與改綁要你在清理時限（10 分鐘）內從儲存移除；權限要你在查詢時呼叫 `readable`。見 §3.1、§3.12。
 
@@ -872,7 +913,7 @@ log 每行建議帶：`projection`、`build_id`、`document_uid`、`resource_id`
 |---|---|
 | SDK 會照 `Retry-After: 3600` 重試 `503 CONTENT_MISSING`，最多約 4 小時 | {#SDK_GAPS_TICKET} |
 | SDK 的 `content()`、`artifact()` 不回傳 header，無法做規格 §5.9 要求的長度與 SHA-256 檢查 | {#SDK_GAPS_TICKET} |
-| SDK 一個 client 只有一個逾時，§7.4 建議三個呼叫用較長的逾時 | {#SDK_GAPS_TICKET} |
+| SDK 一個 client 只有一個逾時，規格 §7.4 建議三個呼叫用較長的逾時（本文 §6.3） | {#SDK_GAPS_TICKET} |
 | SDK 沒有自己的發布單位與版本號 | #78 C58 |
 | feed、cursor、文件狀態、Source 列舉這幾個讀取，規格沒有條文，只有 DR §3 的示意路徑與程式；本文 §7.1 依程式與測試寫 | 本文即為這幾個讀取的契約 |
 | 跨多次切換的遺失寫入恢復 | #294 |
