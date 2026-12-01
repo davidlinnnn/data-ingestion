@@ -32,6 +32,7 @@ import pypdfium2 as pdfium
 from PIL import ImageDraw
 
 HERE = Path(__file__).resolve().parent
+INVENTORY = HERE / "inventory.json"  # #298 points it at its own run's inventory
 CORPUS = "data-ingestion-wip-2026-10-21/untracked/docs/fixtures/agent-self-evolution-pilot-2026-10-11"
 W3 = "data-ingestion-wip-2026-10-21/untracked/docs/research"
 TABLE_GOLD = f"{W3}/pdf-core-w3b-2026-10-20"
@@ -295,7 +296,7 @@ def inventory(content_dir: Path, archive: Path, out: Path) -> None:
             controls.setdefault(t["id"], {}).update({"161": "wrong"})
     assert sum(c.get("161") == "wrong" for c in controls.values()) == 11, "#161 read 11 tables"
     judged = [t for t in tables if t["kind"] != "document_index"]
-    (HERE / "inventory.json").write_text(json.dumps({
+    INVENTORY.write_text(json.dumps({
         "source": "#233 run1 mapped by docs/validation/81/map_corpus.py (canonical-mapping@1)",
         "tables": tables, "controls": controls,
         "buckets": {"document_index": [t["id"] for t in tables if t["kind"] == "document_index"],
@@ -310,13 +311,13 @@ def inventory(content_dir: Path, archive: Path, out: Path) -> None:
                    "number_check_clean": sum(t["numbers"]["missing"] == t["numbers"]["extra"] == 0
                                              for t in tables)},
     }, indent=1) + "\n")  # fmt: skip
-    print(json.dumps(json.loads((HERE / "inventory.json").read_text())["counts"]))
+    print(json.dumps(json.loads(INVENTORY.read_text())["counts"]))
 
 
 def freeze(out: Path) -> None:
     """Merge OUT/keycomp/PNN.json into OUT/keycomp.json and write keycomp-manifest.json here:
     its hash, and per comparison the id, section, table id and value count (no paper text)."""
-    ids = {t["id"] for t in json.loads((HERE / "inventory.json").read_text())["tables"]}
+    ids = {t["id"] for t in json.loads(INVENTORY.read_text())["tables"]}
     comparisons = []
     for n in range(1, 21):
         paper = json.loads((out / "keycomp" / f"P{n:02d}.json").read_text())
@@ -347,7 +348,7 @@ def second_fail_sample(fail_ids: list[str]) -> list[str]:
 
 
 def pack(out: Path, round_: str, ids: list[str]) -> None:
-    inv = json.loads((HERE / "inventory.json").read_text())
+    inv = json.loads(INVENTORY.read_text())
     tables = {t["id"]: t for t in inv["tables"] if t["kind"] != "document_index"}
     keycomp = json.loads((out / "keycomp.json").read_text())
     manifest = json.loads((HERE / "keycomp-manifest.json").read_text())
