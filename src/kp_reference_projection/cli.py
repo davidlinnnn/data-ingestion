@@ -29,10 +29,14 @@ Environment:
   ahead of the feed (`kp_projection_reader_halted` 1) reads again only after a reset.
 
 Exit codes: 0 after SIGTERM or SIGINT (the run in progress finishes first; a run cut short is
-taken again at the next start); 1 on a failure, such as a Build the platform already serves
-started on a new database, or a retired KP_PROJECTION_BUILD_ID, each of which needs a new
-KP_PROJECTION_BUILD_ID; 2 for a missing or
-malformed setting; 3 when another process already runs against the same database. One process
+taken again at the next start); 1 on a failure, such as a retired KP_PROJECTION_BUILD_ID, which
+needs a new one; 2 for a missing or malformed setting; 3 when another process already runs
+against the same database; 4 when the database lost writes the platform took of
+KP_PROJECTION_BUILD_ID, before anything is written or reported: `BUILD_NOT_HELD`, the platform
+holds the Build and the database does not (recreated), or `DATABASE_BEHIND`, the platform holds a
+switch or a fact numbered above any the database allocated (restored from a backup). Its facts
+would be taken as older and change nothing (spec §7.4), so a new KP_PROJECTION_BUILD_ID
+rebuilds: it reads every Source and replaces the serving Build at its switch. One process
 per database, so its Deployment uses the `Recreate` strategy; a run in progress may take up to
 600 s, so a shorter termination grace period only means that run is taken again at the next
 start.
@@ -67,7 +71,7 @@ import uvicorn
 from psycopg_pool import AsyncConnectionPool
 
 from kp_reference_projection import SCHEMA, query
-from kp_reference_projection.projection import RETENTION_S, Projection, Retired
+from kp_reference_projection.projection import RETENTION_S, Behind, Projection, Retired
 from kp_sdk.projection import ProjectionClient
 
 log = logging.getLogger(__name__)
@@ -139,7 +143,7 @@ async def run(
             asyncio.get_running_loop().add_signal_handler(sig, stop.set)
         size = workers + narrowing_workers + 2
         sdk = ProjectionClient(url, credential, projection)
-        failed = False
+        code = 0
         try:
             async with AsyncConnectionPool(
                 dsn, kwargs={"autocommit": True}, min_size=1, max_size=size
@@ -155,10 +159,19 @@ async def run(
                 ).run(stop, workers, narrowing_workers, heartbeat_s)
         except* Retired:
             log.error("build retired: build_id=%s; name a new KP_PROJECTION_BUILD_ID", build_id)
-            failed = True
+            code = 1
+        except* Behind as group:
+            [behind] = group.exceptions
+            log.error(
+                "database behind the platform: build_id=%s reason=%s;"
+                " name a new KP_PROJECTION_BUILD_ID",
+                build_id,
+                behind.reason,  # type: ignore[attr-defined]
+            )
+            code = 4
         finally:
             await sdk.aclose()
-    return 1 if failed else 0
+    return code
 
 
 def query_main() -> int:

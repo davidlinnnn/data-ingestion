@@ -40,6 +40,11 @@ projection (#127, #280, #281).
 - **Recovery** (spec §7.4 Lost writes). A `writes_lost` request, or a heartbeat's 404 for a
   Build it reported, starts the spec's order, recorded in the reader's row so it survives a
   restart: Builds reported again, views, switches resent, then retirements and backfills.
+- **Its own database lost or restored** (spec §7.4, #293). The start reads the platform's Builds
+  back first. The Build asked to serve, if the platform holds what the database lost of it, is
+  never reported again (its facts would be taken as older, DR C2): the process ends, and a new
+  Build rebuilds. That Build numbers above the platform's, replaces the Build the platform
+  serves, held or not, and each Build the database does not hold is then reported retired.
 - **The cursor** (DR A4, #57 design §7.2). An expired cursor bootstraps again: from the feed's
   head, each Source and each Document the store holds (R-a). A reset from the deployment's
   settings rewinds it once. A cursor report refused as ahead of the feed stops the reader until
@@ -151,6 +156,16 @@ class Retired(Exception):
     """The Build asked to serve was retired: a retired Build never serves again (spec §7.4)."""
 
 
+class Behind(Exception):
+    """The database lost writes the platform took of the Build asked to serve: recreated
+    (`BUILD_NOT_HELD`) or restored from a backup (`DATABASE_BEHIND`). Its facts would now be
+    taken as older and change nothing (DR C2), so a new Build replaces it (spec §7.4)."""
+
+    def __init__(self, build_id: str, reason: str) -> None:
+        super().__init__(build_id, reason)
+        self.build_id, self.reason = build_id, reason
+
+
 class _Reports:
     """Reports that change what a heartbeat counts hold a window; the heartbeat waits until
     none is open and holds new ones back, so no report is in flight while it counts (§7.4)."""
@@ -218,13 +233,16 @@ class Projection:
         self.cursor_reset = cursor_reset
         self.reports = _Reports()
         self._viewing: set[str] = set()  # the Builds with a repair view in transfer
+        self._unheld: str | None = None  # the platform's serving Build this database lost
 
     # The Builds
 
     async def start(self) -> None:
         """Takes back the claims of a process that ended, fixes the reader's starting position
         at the feed's head when it has none, gives up every candidate other than `build_id`,
-        and creates `build_id` when it is new. Raises Retired for a retired `build_id`."""
+        and creates `build_id` when it is new. Raises Retired for a retired `build_id`, and
+        Behind, before it writes or reports anything, when the database lost writes of it."""
+        listed = await self._read_back()
         async with self.pool.connection() as conn:
             await conn.execute("UPDATE work SET claimed = false WHERE claimed")
             await conn.execute("UPDATE source_work SET claimed = false WHERE claimed")
@@ -239,9 +257,11 @@ class Projection:
             switched = await (
                 await conn.execute("SELECT 1 FROM switch WHERE build_id = %s", (self.build_id,))
             ).fetchone()
+        # The platform's Builds this database does not hold: their data went with it (§7.4).
+        unheld = {b: v["state"] for b, v in listed.items() if b not in builds}
+        self._unheld = next((b for b, state in unheld.items() if state == "serving"), None)
+        await self._forget([b for b, state in unheld.items() if state in ("building", "retained")])
         state = builds.get(self.build_id)
-        if state in ("retiring", "retired"):
-            raise Retired(self.build_id)
         recovering = await self._recovering()
         for other, other_state in builds.items():
             if (
@@ -254,6 +274,71 @@ class Projection:
             await self._create()
         if state in (None, "building") and not switched:
             await self.sdk.report_build(self.build_id, {"state": "building"})
+
+    async def _read_back(self) -> dict[str, dict[str, Any]]:
+        """Compares the Builds the platform holds with the database (spec §7.4 "A projection's
+        own database lost or restored"). When the database went back, it numbers switches and
+        facts above the platform's from now on, and puts each Build it holds in the state the
+        platform lists, so a Build that switched after the restore point is not given up as a
+        candidate. Returns the Builds listed."""
+        async with self.pool.connection() as conn:
+            held = await (
+                await conn.execute("SELECT state FROM build WHERE build_id = %s", (self.build_id,))
+            ).fetchone()
+            [allocated] = await (
+                await conn.execute(
+                    "SELECT (SELECT CASE WHEN is_called THEN last_value ELSE 0 END"
+                    " FROM fact_version), (SELECT CASE WHEN is_called THEN last_value ELSE 0 END"
+                    " FROM switch_seq)"
+                )
+            ).fetchall()
+        if held and held[0] in ("retiring", "retired"):
+            raise Retired(self.build_id)
+        listed = await self.sdk.builds()
+        # Both are allocated here before the platform takes them: one above went back with us.
+        behind = any(
+            b["fact_version"] > allocated[0] or b["switch_seq"] > allocated[1]
+            for b in listed.values()
+        )
+        if self.build_id in listed and not held:
+            raise Behind(self.build_id, "BUILD_NOT_HELD")
+        if self.build_id in listed and behind:
+            raise Behind(self.build_id, "DATABASE_BEHIND")
+        if not behind:
+            return listed
+        async with self.pool.connection() as conn:
+            for name, mine in zip(("fact_version", "switch_seq"), allocated, strict=True):
+                if (top := max(b[name] for b in listed.values())) > mine:
+                    await conn.execute("SELECT setval(%s::regclass, %s)", (name, top))
+            rows = await conn.execute("SELECT build_id, state FROM build WHERE state <> 'retired'")
+            local = dict(await rows.fetchall())
+        log.warning("database behind the platform: projection=%s", self.sdk.projection)
+        for build_id, b in listed.items():
+            if build_id in local and b["state"] == "serving" != local[build_id]:
+                await self._took(build_id, b["switch_seq"])
+        async with self.pool.connection() as conn:
+            for build_id, b in listed.items():
+                if build_id in local and b["state"] in ("retained", "retired"):
+                    state = "retained" if b["state"] == "retained" else "retiring"
+                    await conn.execute(
+                        "UPDATE build SET state = %s, retained_at = coalesce(retained_at, now())"
+                        " WHERE build_id = %s AND state NOT IN ('retired', %s)",
+                        (state, build_id, state),
+                    )
+        return listed
+
+    async def _forget(self, build_ids: list[str]) -> None:
+        """Records Builds whose data this database does not hold as `retiring`, so that they are
+        reported `retired` (DR §4): they cannot serve again, and a Build that reports nothing
+        holds back Source Deletion's judgment (DR C3, R-c)."""
+        async with self.pool.connection() as conn:
+            for build_id in build_ids:
+                await conn.execute(
+                    "INSERT INTO build (build_id, state, start_position) SELECT %s, 'retiring',"
+                    " cursor FROM reader ON CONFLICT DO NOTHING",
+                    (build_id,),
+                )
+                log.warning("build not held: build_id=%s", build_id)
 
     async def _reset_cursor(self) -> None:
         """Applies `cursor_reset`, (number, position), once: a number above the last one applied
@@ -347,6 +432,7 @@ class Projection:
             ).fetchall()
             if own < replaced:  # D2's coverage gate, as this store counts it
                 return
+            replaces = replaces or self._unheld
             # Recorded before it is sent, so a resend after a crash carries the same number.
             await conn.execute(
                 "INSERT INTO switch (switch_seq, build_id, evidence_position, approval_ref,"
@@ -383,6 +469,9 @@ class Projection:
             log.warning("switch late: build_id=%s switch_seq=%s", self.build_id, switch_seq)
             return
         await self._took(self.build_id, switch_seq)
+        if replaces is not None and replaces == self._unheld:
+            await self._forget([replaces])  # retired by retire_expired
+            self._unheld = None
 
     async def _view_before(self, switch_seq: int) -> bool:
         """Sends `build_id`'s repair view before its switch (DR §5.4 review m8), once per switch

@@ -231,6 +231,17 @@ class BuildAnswer(Answer):
     state: BuildState  # the Build's state now, which a report that came late did not change
 
 
+class ListedBuild(BaseModel):
+    build_id: str
+    state: BuildState
+    switch_seq: int  # of the last switch the Build took, 0 for none
+    fact_version: int  # the highest the platform holds of the Build's facts, 0 for none
+
+
+class BuildList(BaseModel):
+    builds: list[ListedBuild]
+
+
 @dataclass(frozen=True)
 class Served:
     source_revision_id: str
@@ -346,6 +357,20 @@ async def report_build(
     _log(logging.INFO, "build state", projection, build_id, state=state, reported=report.state)
     repair = Repair(reason=reason, requested_at=requested_at) if reason else None
     return BuildAnswer(state=state, repair_requested=repair), changed
+
+
+async def builds(conn: AsyncConnection, projection: str) -> BuildList:
+    """Every Build of the projection, retired ones included, read back by an owner whose own
+    database was lost or restored (#293, spec §7.4)."""
+    cursor = await conn.execute(
+        "SELECT b.build_id, b.state, b.switch_seq, coalesce(max(f.fact_version), 0) FROM build b"
+        " LEFT JOIN serving_fact f USING (projection, build_id) WHERE b.projection = %s"
+        " GROUP BY b.build_id, b.state, b.switch_seq ORDER BY b.build_id",
+        (projection,),
+    )
+    fields = ("build_id", "state", "switch_seq", "fact_version")
+    rows = await cursor.fetchall()
+    return BuildList(builds=[ListedBuild(**dict(zip(fields, row, strict=True))) for row in rows])
 
 
 async def _maybe_erased(

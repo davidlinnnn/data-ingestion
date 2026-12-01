@@ -869,3 +869,31 @@ async def test_a_retired_build_takes_no_more_reports(api, conn):
 
     assert [gate(r) for r in refused] == [(409, "BUILD_STATE", {"state": "retired"})] * 4
     assert await serving.held(conn, uid) == []
+
+
+async def test_the_builds_read_back_with_their_last_switch_and_highest_fact_version(api, conn):
+    """#293: an owner whose own database was lost or restored reads its Builds back (§7.4)."""
+    uid, srv = await document(conn)
+    await profile(conn, "retrieval")
+    await build(api, "retrieval", "b1")
+    await included(api, "retrieval", fact(uid, srv, 7))
+    await build(api, "retrieval", "b2", state="building")
+    await included(api, "retrieval", fact(uid, srv, 8), build_id="b2")
+    await build(api, "retrieval", "b2", switch_seq=3, replaces="b1")
+    await build(api, "retrieval", "b1", state="retired")
+    await build(api, "wiki", "w1", state="building")
+
+    async with api("retrieval") as reporter:
+        listed = await reporter.get("/report/v1/builds")
+    async with api("canonical") as canonical:
+        by_canonical = await canonical.get("/report/v1/builds")
+    async with api("s1") as source:
+        by_a_source = await source.get("/report/v1/builds")
+
+    assert listed.json() == {
+        "builds": [
+            {"build_id": "b1", "state": "retired", "switch_seq": 1, "fact_version": 7},
+            {"build_id": "b2", "state": "serving", "switch_seq": 3, "fact_version": 8},
+        ]
+    }
+    assert (by_canonical.status_code, by_a_source.status_code) == (403, 401)

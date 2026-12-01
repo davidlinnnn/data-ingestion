@@ -1065,6 +1065,7 @@ once the projection reported its state; its other routes are `404` before.
 
 | Route under `/report/v1/` | Body | Answers |
 |---|---|---|
+| `GET builds` | — | `200` `{"builds": [{"build_id", "state", "switch_seq", "fact_version"}]}` (below) |
 | `PUT builds/{build_id}` | the Build's state (below) | `200` `{"state", "repair_requested"}`; `409` `GATE_FAILED`, `BUILD_STATE` |
 | `POST builds/{build_id}/registrations` | `{"facts": [...]}`, each to become `pending` | `200` `{"repair_requested"}`; `409` `SUPERSEDED`, `FENCED`, `BUILD_STATE` |
 | `POST builds/{build_id}/facts` | `{"facts": [...]}`, each with `state` `included` or `removed` | `200` `{"fenced", "repair_requested"}`; `409` `BUILD_STATE` |
@@ -1106,6 +1107,34 @@ answers `200` with its state unchanged; a repeated `serving` or `retired`
 report runs the recompute of readiness again (below), so it is a retry, not a
 keepalive. Any other step, such as back to
 `building`, is `409` `BUILD_STATE` with the state the Build is in.
+
+`GET builds` reads the Builds back and changes nothing: every Build of the
+projection, retired ones included, with its state, `switch_seq`, the number of
+the last switch it took (0 for none), and `fact_version`, the highest the
+platform holds of its facts (0 for none).
+
+**A projection's own database lost or restored.** A projection database
+recreated empty, or restored from a backup, may have lost writes that the platform
+took. Its owner reads the Builds back before it reports anything. The loss shows
+when the list names the Build the owner is to serve and the database does not
+hold it, or holds a `switch_seq` or `fact_version` above every one the database
+allocated. The owner then reports nothing more of that Build: each new fact
+would be at or below a version the platform holds, and would change nothing,
+silently (DR C2). It serves a new Build instead, the repair rebuild of DR D2 and
+B4, and:
+
+- numbers its switches and facts above every listed `switch_seq` and
+  `fact_version`, so no Build it holds sends a switch the platform takes as late
+  or a fact it takes as older;
+- puts each Build it holds in the state listed (one listed `retired` has its
+  data cleared), so a Build that switched after the restore point is not given
+  up as a candidate;
+- names in the new Build's switch `replaces` the Build listed `serving`, held or
+  not;
+- reports `retired` each Build listed and not retired that it does not hold,
+  once that Build does not serve: its data is gone (DR §4). Until then that
+  Build reports nothing, so Source Deletion's judgment waits (DR C3, R-c) and
+  the Build is `status_unverified`.
 
 **Facts.** A fact carries `document_uid`, `resource_id` (the full identifier the
 Document state read answers), `source_revision_id`, `canonical_revision_id`,
