@@ -70,7 +70,7 @@ flowchart LR
 | Source | 把文件交給平台的系統（例如 KM），每份文件屬於一個 Source |
 | Source Revision、Canonical Revision | 一份文件的一次提交（`source_revision_id`），與平台處理它得到的一版 Canonical 內容（`canonical_revision_id`，`crv_` 開頭）。文件狀態的 `current` 指向目前的這一對 |
 | pipeline | 平台維運者替每個 projection 登記的回報身分（§5.2），帶兩個期限：`start_deadline_s`、`update_interval_s` |
-| attention | 平台告訴 Source 與維運者「誰要處理」的標記：`processing_failed`（重試用完仍失敗）、`skipped`、`progress_stalled`（attempt 超過期限沒更新）、`status_unverified`（serving 的 Build 失聯） |
+| attention | 平台告訴 Source 與維運者「誰要處理」的標記：`processing_failed`（重試用完仍失敗）、`skipped`、`progress_stalled`（attempt 超過期限沒更新，而且 projection 還沒提供那個 attempt 的 Source Revision）、`status_unverified`（serving 的 Build 失聯） |
 | 被要求 serve 的 Build | owner 的部署設定說「這個程序要讓哪個 Build serve」的那個 `build_id`。**做法：** reference projection 用 `KP_PROJECTION_BUILD_ID` |
 
 `CONTEXT.md` 的 Build 是「一個 Published View 的資料的一份實例」；本文說「一個 projection 的資料」，指的是同一件事。readiness 在 `CONTEXT.md` 叫 Context Readiness。本文引用的 DR 與規格條文編號（A2、C3、B5、R-a 等）只是來源，讀者不必查。
@@ -456,9 +456,10 @@ body 不合格是 `400`；Build 沒回報過是 `404`。登記被拒、結果被
 
 `progress_stalled` 比的是 attempt 自己的 Source Revision（[#302](https://github.com/davidlinnnn/data-ingestion/issues/302)）：
 
-- 你已經提供那個 Source Revision 時，留在 `pending` 或 `running` 的 attempt 不產生 attention。兩個回報者交錯、或寫入後回報前崩潰，留下的 `pending` 不必補報。
-- 更新的 Source Revision 還在 canonical 處理時，卡在現行版本上的 attempt 照舊顯示。
-- 後果：卡在已提供版本上的重寫（同一個 Source Revision 的新 Canonical Revision、修復時的重寫）不產生 attention。serving 的 Build 停止回報時會顯示 `status_unverified`；除此之外，要靠你自己的 metric 看到它。
+- 你已經提供那個 Source Revision 時，留在 `pending` 或 `running` 的 attempt 不產生 attention。兩個回報者交錯、或回報 `included` 之後、回報 `succeeded` 之前崩潰，留下的 `pending` 或 `running` 不必補報。
+- 這只在你提供它的期間成立。那個版本不再算提供時（裝了一個不含它的 repair view、改綁），那筆 attempt 的最後回報又會算，期限照它原本的時間，所以可能馬上顯示。
+- 更新的 Source Revision 還在 canonical 處理時，卡在現行版本、而你還沒提供現行版本的 attempt 仍會顯示。
+- 後果：卡在已提供版本上的重寫（同一個 Source Revision 的新 Canonical Revision、修復時的重寫）不產生 attention。serving 的 Build 停止回報時會顯示 `status_unverified`；已經登記的，超過 `PENDING_MAX` 時平台會要求 `pending_expired` 的 repair（§3.3）。除此之外，要靠你自己的 metric 看到它（§9.2 的「最舊未完成寫入的年齡」）。
 
 **做法：** 最小範例不送 attempt；reference projection 送。
 
@@ -863,6 +864,7 @@ reference projection（`src/kp_reference_projection/`）是驗證整套機制做
 | narrowing 事件的處理時間 | histogram | 刪除、改綁的清理速度 | 接近 10 分鐘的清理時限 |
 | 待處理的工作數 | gauge | backlog | 持續上升 |
 | 寫入時間（登記到確認） | histogram | 是否接近 `PENDING_MAX` | 接近 30 分鐘 |
+| 最舊未完成寫入的年齡（還沒回報 `succeeded` 的 attempt） | gauge | 卡住的寫入；卡在已提供版本上的重寫，平台不顯示 `progress_stalled`（§3.13） | 接近 `start_deadline_s` 或 `update_interval_s` |
 | 回報失敗次數，依呼叫與 `reason` | counter | `SUPERSEDED` 多是正常的；`BUILD_STATE`、`401`、`5xx` 不是 | `BUILD_STATE`、`401`、`403` 出現就告警 |
 | 最後一次成功 heartbeat 的時間，依 Build | gauge | 存活 | 超過 `update_interval_s` 的一半 |
 | repair 要求的年齡，依 Build | gauge | 要求一直沒被 view 回應 | 超過數分鐘 |
