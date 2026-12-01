@@ -23,6 +23,7 @@ from tests.admission.test_reference_projection import (  # noqa: F401 (fixtures)
     no_wait,
     pool,
     projection,
+    served,
     settle,
     store,
 )
@@ -314,7 +315,7 @@ def enriched(crv: str, canary: str = "") -> dict:
 def serve_content(platform: Platform, crv: str, content: dict) -> None:
     async def answer(request: httpx.Request) -> httpx.Response | None:
         if request.url.path.endswith(f"/revisions/{crv}"):
-            return httpx.Response(200, content=json.dumps(content).encode())
+            return served(json.dumps(content).encode())
         return None
 
     platform.hooks.append(answer)

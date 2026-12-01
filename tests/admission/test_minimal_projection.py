@@ -189,3 +189,29 @@ async def test_a_document_of_a_source_whose_profile_lacks_the_projection_is_not_
     assert projection.lookup(uid) is None
     assert await mirror(conn) == []
     await sdk.aclose()
+
+
+async def test_content_storage_lost_abandons_the_write_without_waiting_out_retry_after(
+    conn, api, objects, tmp_path
+):
+    """Spec §5.9: `503 CONTENT_MISSING` is not retried; the Document waits for its next event."""
+    await profile(conn, "retrieval")
+    uid, srv = await document(conn)
+    await accepted(conn, objects, uid, srv, "crv_1", "Rules for trips.")
+    ref = f"documents/{uid}/revisions/crv_1.json"
+    objects.keys.discard(ref)
+    del objects.content[ref]
+    waits: list[float] = []
+
+    async def wait(seconds: float) -> None:
+        waits.append(seconds)
+
+    sdk = ProjectionClient("http://api", "retrieval", "retrieval", transport=api, sleep=wait)
+    projection = MinimalProjection(sdk, str(tmp_path / "retrieval.db"), "b1")
+
+    await projection.start()
+
+    assert waits == []
+    assert projection.lookup(uid) is None
+    assert await mirror(conn) == [(uid, "s1/hr-all", "removed", "crv_1")]
+    await sdk.aclose()

@@ -395,20 +395,22 @@ body = {"count": len(entries), "digest": f"{digest:064x}"}
 | `404 ARTIFACT_NOT_FOUND` | `reference` 格式不對，或 manifest 沒列 | 放棄這個產物 |
 | `410 DOCUMENT_DELETED` | 文件已刪除 | 停止讀它，和收到 `document_deleted` 一樣 |
 | `410 CONTENT_NOT_RETAINED` | 這個 revision 已被清除 | 重讀文件狀態，照 `current` 走 |
-| `503 CONTENT_MISSING`（`Retry-After: 3600`） | 平台的儲存遺失了這個物件，pilot 裡沒有東西會修它 | 記下這份文件沒有被 serve，等下一個 `current_revision_changed` 再讀，**不要迴圈重試** |
+| `503 CONTENT_MISSING`（`Retry-After: 3600`） | 平台的儲存遺失了這個物件，pilot 裡沒有東西會修它 | 放棄這次寫入（§3.3），這份文件沒有被 serve；等下一個 `current_revision_changed` 再讀，**不要迴圈重試** |
 | `503 STORAGE_UNAVAILABLE`、`503 UNAVAILABLE` | 儲存或資料庫暫時不能回答 | 依 `Retry-After` 重試 |
 
 **內容物件**（[Canonical 內容規格](knowledge-platform-canonical-content-spec.md)，它是內容格式的契約，做產品時要讀）：UTF-8 JSON，頂層欄位 `schema`（`"canonical-content/v1"`）、`revision`、`source_files`、`processing`、`pages`、`blocks`、`enrichments`、`limitations`、`omitted`、`artifacts`。本文只交代 handoff 用得到的：
 
 - `blocks`：本文依閱讀順序的區塊，每個有 `ref`（區塊在這個 revision 裡的識別，例如 `#/texts/3`）、`kind`、`markdown`。整份文件的 Markdown 是所有 `markdown` 用空行（`"\n\n"`）接起來。
-- `artifacts`：產物清單，每筆 `{"ref", "kind", "media_type", "sha256", "size"}`。`ref` 就是讀產物用的 `reference`；用 `sha256` 與 `size` 檢查讀到的產物。
+- `artifacts`：產物清單，每筆 `{"ref", "kind", "media_type", "sha256", "size"}`。`ref` 就是讀產物用的 `reference`；用 `sha256` 與 `size` 檢查讀到的產物（產物讀取的 header 就是這兩個值；用 SDK 時它已檢查過）。
 - 產品要守的內容義務（DR E1）：由 enrichment 產生的內容要帶它的狀態與指回原圖或原表的位置；表格的狀態要到達結果（規則見 #295）；文件的已知限制要到達引用；原文與生成的內容要分得開。細節在內容規格 §3.3、§3.5。
 
 `X-Source-Revision-Created-At` 是這份內容的 Source Revision 建立的時間，你的查詢結果要帶的「新鮮度」就是它（DR B6、E4）；文件狀態的 `current.source_revision_created_at` 是同一個值。內容物件的格式在 [Canonical 內容規格](knowledge-platform-canonical-content-spec.md)。
 
-**SDK 現況（缺口）：** `content()` 與 `artifact()` 只回傳 bytes，看不到 header，所以用 SDK 時無法檢查內容物件的長度與 SHA-256（產物可以用 manifest 的 `sha256` 檢查）。SDK 也會照 `Retry-After: 3600` 重試 `CONTENT_MISSING`，最多等約 4 小時才丟出例外，這段時間單一迴圈的 projection 送不出 heartbeat，Build 會失聯。兩者都在 §11 交接。在修好之前，用 SDK 讀內容時把 client 的 `attempts` 設小，或對內容讀取另建一個 client。
+**SDK 做的部分：** `content()` 與 `artifact()` 回傳 `Served`：`body`（bytes）、`sha256`（`X-Content-SHA256`）、`source_revision_created_at`（`X-Source-Revision-Created-At`，字串）。SDK 替你檢查長度與 SHA-256：body 比 `Content-Length` 短就重讀（算在 `attempts` 裡，用完丟 `UNREACHABLE`）；SHA-256 不符丟 `PlatformError(503, "CONTENT_MISSING")`。`503 CONTENT_MISSING` 只送一次就丟出，不照 `Retry-After: 3600` 等。剩下的是你的事：接到 `CONTENT_MISSING` 時放棄這次寫入（§3.3），等下一個 `current_revision_changed` 再讀。
 
-來源：規格 §5.9；`test_content_read.py::test_the_content_read_returns_the_recorded_bytes_with_sha256_size_and_time`、`::test_a_deleted_document_is_refused_and_a_purged_one_is_no_longer_retained`、`::test_a_recorded_object_storage_says_is_absent_is_503_content_missing_and_counted`、`::test_storage_that_cannot_answer_is_503_storage_unavailable_and_not_counted_as_missing`、`::test_the_sdk_reads_both_through_the_real_routes`。
+SHA-256 不符的 `CONTENT_MISSING` 是 SDK 自己丟的：HTTP 的回應是 `200`，`message` 是 `SHA-256 differs`。平台把這次讀取算成 `served`，它的遺失資料指標看不到，所以找平台維運者時帶上 `trace_id`。
+
+來源：規格 §5.9；`tests/test_projection_sdk.py::test_content_missing_is_raised_after_one_request_and_other_503s_are_still_repeated`、`::test_a_short_content_is_read_again_and_a_wrong_sha256_is_content_missing`；兩個範例的 `CONTENT_MISSING`：`tests/admission/test_minimal_projection.py::test_content_storage_lost_abandons_the_write_without_waiting_out_retry_after`、`tests/admission/test_reference_projection.py::test_content_storage_lost_is_reported_failed_and_not_read_again_until_an_event`；`test_content_read.py::test_the_content_read_returns_the_recorded_bytes_with_sha256_size_and_time`、`::test_a_deleted_document_is_refused_and_a_purged_one_is_no_longer_retained`、`::test_a_recorded_object_storage_says_is_absent_is_503_content_missing_and_counted`、`::test_storage_that_cannot_answer_is_503_storage_unavailable_and_not_counted_as_missing`、`::test_the_sdk_reads_both_through_the_real_routes`。
 
 ### 3.12 查詢時的授權
 
@@ -493,7 +495,7 @@ body 不合格是 `400`；Build 沒回報過是 `404`。登記被拒、結果被
 | repair view 最後一頁 | 50,000 筆 entry 約 20 秒，**量測一次**（合成資料，一台機器） | 同上 |
 | 切換、退役 serving 的 Build、view 最後一頁的逾時 | 大於「文件數 × 1.2 ms」；50,000 份文件建議至少 120 秒，**本文的建議**，不是契約 | 規格 §7.4 Readiness changes；§6.3 |
 | 一次寫入（登記到確認）的上限 | 遠小於 `PENDING_MAX`；**做法：** reference projection 600 秒 | 規格 §7.4 |
-| SDK 的 HTTP 逾時 | 預設 60 秒 | `kp_sdk/projection.py` |
+| SDK 的 HTTP 逾時 | `timeout` 預設 60 秒；`report_build()`、`repair_page()` 用 `long_timeout`，預設同 `timeout` | `kp_sdk/projection.py`；§6.3 |
 | SDK 的嘗試次數 | 預設 5 次（重試 4 次） | 同上 |
 | SDK 的重試間隔 | `Retry-After` 的秒數；沒有就 2、4、8、16 秒 | 同上；§6.2 |
 | authz API 的逾時 | 建議約 1 秒（平台是 500 ms）；SDK 固定 1 秒 | 授權指南 §5 第 12 點 |
@@ -505,7 +507,7 @@ body 不合格是 `400`；Build 沒回報過是 `404`。登記被拒、結果被
 
 SDK 目前和平台在同一個 repo（`src/kp_sdk/`），沒有自己的套件與版本號，怎麼發布還沒決定（#78 的 C58）。現在的做法：從 repo 的 `dev` 分支取 `kp_sdk` 目錄，它只依賴 `httpx` 與標準函式庫，需要 Python 3.12 以上。
 
-- `kp_sdk/projection.py`：`ProjectionClient`（本文 §7）。
+- `kp_sdk/projection.py`：`ProjectionClient`（本文 §7），以及內容讀取回傳的 `Served`（§3.11）。
 - `kp_sdk/__init__.py`：`PlatformError`（例外），以及 Source 用的 `Client`（不在本文範圍）。
 - `kp_sdk/minimal_projection.py`：最小範例（§8）。
 
@@ -538,6 +540,7 @@ sdk = ProjectionClient(
     "retrieval",                     # projection 名稱，用在 cursor 回報的路徑
     attempts=5,                      # 每個呼叫最多送幾次
     timeout=60,                      # 每次 HTTP 的逾時秒數
+    long_timeout=120,                # report_build、repair_page 的逾時秒數，預設同 timeout（§6.3）
 )
 ...
 await sdk.aclose()
@@ -550,10 +553,11 @@ await sdk.aclose()
 | SDK 做 | SDK 不做（owner 的事） |
 |---|---|
 | 組 HTTP 呼叫、編碼路徑參數、帶上憑證 | 持久化任何東西：cursor、`fact_version`、登記、待送的事實 |
-| 連線錯誤、`429`、`5xx` 自己重試（§6.2） | 排程：什麼時候讀 feed、送 heartbeat、送 view |
+| 連線錯誤、`429`、`5xx` 自己重試，`CONTENT_MISSING` 除外（§6.2） | 排程：什麼時候讀 feed、送 heartbeat、送 view |
 | 把拒絕轉成 `PlatformError`，帶 `status`、`reason`、`metadata`、`trace_id` | 跑 worker、同一份文件的序列化 |
 | 把 attempt 回報的 `409` 位置轉成回傳值 | 24 小時重送期限、算 digest、拍 view |
 | `readable()` 讀完所有頁、照授權指南重試一次 | 判斷事件該怎麼處理 |
+| 檢查內容與產物的長度與 SHA-256（§3.11） | 接到 `CONTENT_MISSING` 後放棄這次寫入，等下一個 `current_revision_changed` |
 
 ## 6. 重試與錯誤
 
@@ -584,17 +588,22 @@ await sdk.aclose()
 |---|---|---|
 | 連線錯誤、逾時 | 等 2、4、8、16 秒後重送，最多 `attempts` 次；用完丟 `PlatformError(status=0, reason="UNREACHABLE")` | `tests/test_projection_sdk.py::test_a_retry_waits_the_retry_after_else_doubles_and_gives_up_after_the_attempts` |
 | `429`、`5xx` | 有 `Retry-After` 而且是秒數就等那麼久，否則等 2、4、8、16 秒；用完丟最後一次的 `PlatformError` | 同上；`::test_a_lost_answer_or_a_5xx_is_sent_again_with_the_same_body` |
+| `503 CONTENT_MISSING` | 不重試，馬上丟 `PlatformError` | `::test_content_missing_is_raised_after_one_request_and_other_503s_are_still_repeated` |
+| 內容或產物的 body 比 `Content-Length` 短 | 當成連線錯誤重讀 | `::test_a_short_content_is_read_again_and_a_wrong_sha256_is_content_missing` |
+| 內容或產物的 SHA-256 和 `X-Content-SHA256` 不符 | 丟 `PlatformError(503, "CONTENT_MISSING")` | 同上 |
 | 重送的內容 | 同一個 method、路徑與 body | `::test_a_lost_answer_or_a_5xx_is_sent_again_with_the_same_body` |
 | `4xx` | 不重試，馬上丟 `PlatformError`，`reason` 與 `metadata` 取自 ErrorInfo | `::test_a_4xx_is_raised_at_once_and_readable_lists_again_once_from_the_first_page`、`::test_a_refusal_raises_its_reason_and_an_unknown_document_reads_as_none`、`::test_a_repair_view_page_is_put_under_its_view_and_a_discard_raises_its_reason` |
 | 例外：`document_state` 的 `404 DOCUMENT_NOT_FOUND`、`source_profile` 的 `404 SOURCE_NOT_FOUND` | 回傳 `None` | `::test_a_refusal_raises_its_reason_and_an_unknown_document_reads_as_none`、`::test_a_source_without_a_profile_reads_as_none_and_readable_restarts_after_no_answer` |
 | 例外：attempt 回報的 `409` 位置 | 回傳 `{"attempt_no", "seq"}` | `::test_an_out_of_order_attempt_report_returns_the_position_and_a_retired_build_raises` |
 | `readable()` | 逾時 1 秒；`200` 以外、連線錯誤或逾時，從第一頁重來一次，再失敗就丟 `PlatformError` | `::test_a_4xx_is_raised_at_once_and_readable_lists_again_once_from_the_first_page`、`::test_a_source_without_a_profile_reads_as_none_and_readable_restarts_after_no_answer` |
 
-`PlatformError` 的欄位：`status`（HTTP 狀態，沒收到回應是 0）、`reason`、`message`、`trace_id`、`metadata`、`items`。
+`PlatformError` 的欄位：`status`（HTTP 狀態，沒收到回應是 0；SHA-256 不符時是 SDK 定的 503）、`reason`、`message`、`trace_id`、`metadata`、`items`。
 
-### 6.3 逾時：一個 client 只有一個值
+### 6.3 逾時：長呼叫用 `long_timeout`
 
-SDK 的 `timeout` 是整個 client 共用的。切換、退役 serving 的 Build、view 的最後一頁需要比較長的逾時：對這三個呼叫另建一個 `timeout` 較長的 client（同樣的憑證與名稱）。例如 50,000 份文件的 Build：50,000 × 1.2 ms = 60 秒，已經到預設值，建議至少設 120 秒。這是 §11 交接的缺口之一。
+切換、退役 serving 的 Build、view 的最後一頁會在呼叫內重算整個 Build 的 readiness，需要比較長的逾時。SDK 的 `long_timeout` 用在 `report_build()` 與 `repair_page()` 的每一次呼叫，其他呼叫用 `timeout`（`readable()` 固定 1 秒）；`long_timeout` 不設時等於 `timeout`。例如 50,000 份文件的 Build：50,000 × 1.2 ms = 60 秒，已經到 `timeout` 的預設值，建議 `long_timeout` 至少設 120 秒。
+
+來源：`tests/test_projection_sdk.py::test_the_calls_that_recompute_a_builds_readiness_are_sent_with_the_long_timeout`。
 
 ## 7. 呼叫一覽：HTTP 與 SDK
 
@@ -672,7 +681,7 @@ SDK 的 `timeout` 是整個 client 共用的。切換、退役 serving 的 Build
 | | |
 |---|---|
 | HTTP | `GET /read/v1/documents/{document_uid}/revisions/{canonical_revision_id}` |
-| SDK | `await sdk.content(uid: str, canonical_revision_id: str) -> bytes` |
+| SDK | `await sdk.content(uid: str, canonical_revision_id: str) -> Served`（`body`、`sha256`、`source_revision_created_at`；長度與 SHA-256 已檢查） |
 | 回應 | `200`，`application/json`，header `Content-Length`、`X-Content-SHA256`、`X-Source-Revision-Created-At` |
 | 錯誤 | `404 REVISION_NOT_FOUND`、`410 DOCUMENT_DELETED`、`410 CONTENT_NOT_RETAINED`、`503 CONTENT_MISSING`、`503 STORAGE_UNAVAILABLE`、`503 UNAVAILABLE` |
 | 機制 | §3.11 |
@@ -683,7 +692,7 @@ SDK 的 `timeout` 是整個 client 共用的。切換、退役 serving 的 Build
 | | |
 |---|---|
 | HTTP | `GET /read/v1/documents/{document_uid}/revisions/{canonical_revision_id}/artifacts/{reference}` |
-| SDK | `await sdk.artifact(uid: str, canonical_revision_id: str, reference: str) -> bytes` |
+| SDK | `await sdk.artifact(uid: str, canonical_revision_id: str, reference: str) -> Served`（同 `content()`） |
 | 回應 | `200`，`Content-Type` 是 manifest 的 `media_type`，header 同 `content()` |
 | 錯誤 | 同 `content()`，加上 `404 ARTIFACT_NOT_FOUND` |
 | 機制 | §3.11 |
@@ -723,7 +732,7 @@ SDK 的 `timeout` 是整個 client 共用的。切換、退役 serving 的 Build
 | 回應 | `200 {"state", "repair_requested"}` |
 | 錯誤 | `409 GATE_FAILED`（`metadata.gate`）、`409 BUILD_STATE`（`metadata.state`）、`400` |
 | 機制 | §3.7 |
-| 重送 | 安全；切換與退役 serving 的 Build 要長逾時（§6.3） |
+| 重送 | 安全；切換與退役 serving 的 Build 要長逾時，SDK 用 `long_timeout`（§6.3） |
 
 #### `register()` — 登記
 
@@ -767,7 +776,7 @@ SDK 的 `timeout` 是整個 client 共用的。切換、退役 serving 的 Build
 | 回應 | `200 {"view": "incomplete" \| "installed", "repair_requested"}` |
 | 錯誤 | `409 VIEW_DISCARDED`（`metadata.reason`）、`409 BUILD_STATE`、`404`、`400` |
 | 機制 | §3.6 |
-| 重送 | 安全；最後一頁要長逾時（§6.3） |
+| 重送 | 安全；最後一頁要長逾時，SDK 用 `long_timeout`（§6.3） |
 
 #### `report_attempt()` — attempt 回報
 
@@ -813,13 +822,13 @@ SDK 的 `timeout` 是整個 client 共用的。切換、退役 serving 的 Build
 | 啟動：讀回 Build、和資料庫比對、補送待送的事實、放棄未完成的登記 | `start()` | §3.10、§3.4、§3.3 |
 | 第一次：記下 feed 頭、列舉文件並 reconcile、送 view、切換 | `bootstrap()`、`switch()` | §3.2、§3.6、§3.7 |
 | 讀一頁 feed，逐一 reconcile，存下並回報 cursor | `step()` | §3.1 |
-| 一份文件：讀現況與 profile、移除不該有的、登記、讀內容、寫入、確認 | `reconcile()` | §3.2、§3.3、§3.4、§3.11 |
+| 一份文件：讀現況與 profile、移除不該有的、登記、讀內容（`CONTENT_MISSING` 時放棄這次寫入，等下一個 `current_revision_changed`）、寫入、確認 | `reconcile()` | §3.2、§3.3、§3.4、§3.11 |
 | Source 的 profile 變了 | `reconcile_source()` | §3.2、§3.8 |
 | heartbeat，要求 repair 就送 view | `heartbeat()`、`send_view()` | §3.5、§3.6 |
 
 它要存的狀態在 SQLite 的四張表：`meta`（cursor、分配過的最大 `fact_version`、送出的切換）、`entry`（儲存的項目、各自的 Source 與最後回報的版本）、`registration`（未完成的登記）、`outbox`（還沒被平台接受的事實）。分配版本與記下它的用途在同一個 SQLite 交易裡。
 
-它刻意省略的，正式的 projection 要補上：narrowing 優先處理（它按 feed 順序）、多個 worker 與多個 Build、attempt 回報、24 小時重送期限、平台遺失寫入後的恢復順序（§3.9）、Build 的保留與退役、cursor 倒回（它在 cursor 回報 `400` 時結束）、§3.10 的完整比對（它只比對自己那個 Build 的 `fact_version` 與 `switch_seq`）、內容的 SHA-256 檢查、bootstrap 期間的 heartbeat（Source 多時，bootstrap 可能比 `update_interval_s` 長）。它啟動時把自己設定的 Build 切成 `serving`；那個 Build 若是 `retained`，這就是 rollback。它也用預設的 SDK client 讀內容：`CONTENT_MISSING` 會讓它停約 4 小時（§3.11），正式使用時傳入 `attempts` 較小的 client。
+它刻意省略的，正式的 projection 要補上：narrowing 優先處理（它按 feed 順序）、多個 worker 與多個 Build、attempt 回報、24 小時重送期限、平台遺失寫入後的恢復順序（§3.9）、Build 的保留與退役、cursor 倒回（它在 cursor 回報 `400` 時結束）、§3.10 的完整比對（它只比對自己那個 Build 的 `fact_version` 與 `switch_seq`）、bootstrap 期間的 heartbeat（Source 多時，bootstrap 可能比 `update_interval_s` 長）。它啟動時把自己設定的 Build 切成 `serving`；那個 Build 若是 `retained`，這就是 rollback。內容的長度與 SHA-256 由 SDK 檢查（§3.11）。
 
 它在 CI 裡對真的 `api`（真的 admission 資料庫、真的內容讀取）跑：`tests/admission/test_minimal_projection.py` 驗證一份文件從被接受到 `ready`（經 bootstrap，以及經 feed 事件）、刪除後從儲存消失並判定刪除完成；重啟後從資料庫接著讀；儲存靜默掉了一筆時，heartbeat 不一致、送 view 後修回；profile 沒開這個 projection 的 Source 的文件不會被寫入。
 
@@ -887,7 +896,7 @@ log 每行建議帶：`projection`、`build_id`、`document_uid`、`resource_id`
 | 切換回 `GATE_FAILED` | 見 §3.7 的 gate 表 | 照 gate 等待後重送 |
 | `410 CURSOR_EXPIRED` | 停機超過 90 天 | bootstrap |
 | feed 或 cursor 回報 `400` | 平台資料庫還原，cursor 比 feed 新 | 停止讀，找平台維運者要倒回的位置 |
-| 一直收到 `503` | 平台或它的儲存暫時不可用；pilot 的 `CONTENT_MISSING` 不會自己好 | 依 `Retry-After` 重試；`CONTENT_MISSING` 記下並等下一個事件 |
+| 一直收到 `503` | 平台或它的儲存暫時不可用；pilot 的 `CONTENT_MISSING` 不會自己好 | 依 `Retry-After` 重試；`CONTENT_MISSING` 放棄這次寫入，等下一個 `current_revision_changed` |
 | `409 BUILD_STATE` | Build 已退役 | 確認設定的 `build_id`；開新 Build |
 | `401` | 憑證沒登記，或登記錯了清單 | 找平台維運者（§5.2） |
 
@@ -921,9 +930,6 @@ log 每行建議帶：`projection`、`build_id`、`document_uid`、`resource_id`
 
 | 缺口 | 去處 |
 |---|---|
-| SDK 會照 `Retry-After: 3600` 重試 `503 CONTENT_MISSING`，最多約 4 小時 | #303 |
-| SDK 的 `content()`、`artifact()` 不回傳 header，無法做規格 §5.9 要求的長度與 SHA-256 檢查 | #303 |
-| SDK 一個 client 只有一個逾時，規格 §7.4 建議三個呼叫用較長的逾時（本文 §6.3） | #303 |
 | SDK 沒有自己的發布單位與版本號 | #78 C58 |
 | feed、cursor、文件狀態、Source 列舉這幾個讀取，規格沒有條文，只有 DR §3 的示意路徑與程式；本文 §7.1 依程式與測試寫 | 本文即為這幾個讀取的契約 |
 | 跨多次切換的遺失寫入恢復 | #294 |
