@@ -70,7 +70,8 @@ def main(out: Path) -> None:
     assert inv["second_judge"] == {"all_first_pass": True, "fail_sample_seed": SECOND_SEED,
                                    "fail_sample_size": SECOND_FAILS}  # fmt: skip
     sample = second_fail_sample(first_fails)
-    need_second = sorted({i for i, v in first.items() if v["verdict"] == "pass"} | set(sample))
+    need_second = sorted({i for i, v in first.items()
+                          if v["verdict"] == "pass" or v["bucket"] == "not_a_table"} | set(sample))
     second = {i: load(out / "verdicts/second" / f"{i}.json") for i in need_second}
     settled_dir = out / "verdicts/settled"
     final, disagreements = {}, []
@@ -126,7 +127,7 @@ def main(out: Path) -> None:
 
     agree = Counter()
     for i in second:
-        kind = "pass" if first[i]["verdict"] == "pass" else "fail_sample"
+        kind = first[i]["bucket"] or ("pass" if first[i]["verdict"] == "pass" else "fail_sample")
         agree[f"{kind}/{'agree' if i not in disagreements else 'disagree'}"] += 1
     controls = []
     for i, c in inv["controls"].items():

@@ -119,6 +119,8 @@ bound, marked as such. A `pass` checks every data point.
   `markdown`, the caption block if any, and the key comparisons on that table.
 - **Every first-pass `pass` gets a second, independent judge**, selected by outcome so that
   judges stay blind to the status. A disagreement is settled by a third reading, recorded.
+- Every first-pass `not_a_table` gets a second judge too, since it takes the table out of the
+  rate.
 - A fixed random sample of first-pass `fail`s (seed and size in `inventory.json`) gets a second
   judge too, to measure agreement on fails.
 - **Blind controls:** #84's 15 decided E0 tables (6 `PASS`, 9 `FAIL`, cell-identical to these
@@ -148,3 +150,7 @@ what a contrary key is, and keeps the cell-by-cell reading as a second answer on
 table (the extractors tied a comparison to one table even when it rests on two). The three
 smoke tables are judged again, by two independent judges with three more tables, before the
 first round.
+
+**2026-12-01, after the first round, before any second-round verdict.** §6 adds a second judge
+on every first-round `not_a_table` (8 tables): one judge alone should not take a table out of the
+denominator. This adds a check and relaxes none; §1–§5, which the judges read, are unchanged.
