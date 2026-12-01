@@ -896,7 +896,8 @@ async def test_a_product_above_the_registration_limit_fails_before_registering_a
     p = await composite(conn, platform, store, size=1000, retry_s=3600)
     first = [await submitted(conn, platform, f"N{i:04}") for i in range(1000)]
     await settle(p)  # 1000, the most one registration takes: written
-    await submitted(conn, platform, "Y"), await submitted(conn, platform, "Z")
+    await submitted(conn, platform, "Y")
+    await submitted(conn, platform, "Z")
     await settle(p)
     await age(store)
     sent = len(registrations(platform))
