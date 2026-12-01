@@ -111,6 +111,9 @@ def main(out: Path) -> None:
     def pass_rate(subset):
         return rate(sum(r["verdict"] == "pass" for r in subset), len(subset))
 
+    def cellwise_rate(subset):
+        return rate(sum(bool(r["pass_cellwise"]) for r in subset), len(subset))
+
     status_by_verdict = {f"{s}/{v}": sum(r["status"] == s and r["verdict"] == v for r in judgeable)
                          for s in ("disputed", "unverified") for v in ("pass", "fail")}  # fmt: skip
     kc_rows = []
@@ -131,7 +134,9 @@ def main(out: Path) -> None:
         agree[f"{kind}/{'agree' if i not in disagreements else 'disagree'}"] += 1
     controls = []
     for i, c in inv["controls"].items():
-        controls.append({"id": i, **c, "ours": final[i]["verdict"] if i in final else None})
+        v = final.get(i, {})
+        cellwise = "pass" if v.get("pass_cellwise") else v.get("verdict") and "fail"
+        controls.append({"id": i, **c, "ours": v.get("verdict"), "ours_cellwise": cellwise})
     e0 = [c for c in controls if c.get("source") == "#84 E0"]
     q15 = {name: {"fragments": ids, "verdicts": [final[i]["verdict"] for i in ids],
                   "logical_table": "fail (Q15: not joined)"}
@@ -144,7 +149,11 @@ def main(out: Path) -> None:
         "unjudgeable": sum(r["verdict"] == "unjudgeable" for r in tables_judged),
         "judgeable": len(judgeable),
         "pass_rate": pass_rate(judgeable),
-        "pass_rate_cellwise": rate(sum(bool(r["pass_cellwise"]) for r in judgeable), len(judgeable)),
+        "pass_rate_cellwise": cellwise_rate(judgeable),
+        "pass_rate_cellwise_by_q13": {q: cellwise_rate([r for r in judgeable if r["q13"] == q])
+                                      for q in ("general", "complex")},
+        "pass_rate_cellwise_by_form": {f: cellwise_rate([r for r in judgeable if r["form"] == f])
+                                       for f in ("markdown", "html")},
         "pass_rate_by_q13": {q: pass_rate([r for r in judgeable if r["q13"] == q])
                              for q in ("general", "complex")},
         "pass_rate_by_form": {f: pass_rate([r for r in judgeable if r["form"] == f])
@@ -152,6 +161,10 @@ def main(out: Path) -> None:
         "pass_rate_by_status": {s: pass_rate([r for r in judgeable if r["status"] == s])
                                 for s in ("unverified", "disputed")},
         "status_by_verdict": status_by_verdict,
+        "status_by_verdict_cellwise": {
+            f"{s}/{v}": sum(r["status"] == s and ("pass" if r["pass_cellwise"] else "fail") == v
+                            for r in judgeable)
+            for s in ("disputed", "unverified") for v in ("pass", "fail")},
         "data_points": {"judgeable": sum(r["data_points"] for r in judgeable),
                         "all_exact": all(r["data_points_exact"] for r in judgeable)},
         "errors": {ty: sum(r["errors"].get(ty, 0) for r in judgeable) for ty in TYPES},
@@ -159,6 +172,11 @@ def main(out: Path) -> None:
         "q16_ambiguous_points": sum(r["ambiguous"] for r in judgeable),
         "q15": q15,
         "key_comparisons": {"total": len(kc_rows),
+                            # a restatement quotes the same values from the same table; one with
+                            # no quoted value cannot be matched and counts once
+                            "distinct": len({(k["table_id"], tuple(sorted(k["values"])))
+                                             for k in keycomp if k["values"]})
+                            + sum(not k["values"] for k in keycomp),
                             "correct": sum(k["result"] == "correct" for k in kc_rows),
                             "wrong": sum(k["result"] == "wrong" for k in kc_rows),
                             "not_on_this_table": [k["id"] for k in kc_rows
@@ -170,7 +188,10 @@ def main(out: Path) -> None:
         "controls": {"e0_agree": sum(c["verdict"] == c["ours"] for c in e0), "e0": len(e0),
                      "e0_by_hand_agree": sum(c["verdict"] == c["ours"] for c in e0 if c["by_hand"]),
                      "e0_by_hand": sum(c["by_hand"] for c in e0),
+                     "e0_agree_cellwise": sum(c["verdict"] == c["ours_cellwise"] for c in e0),
                      "161_fail": sum(c.get("161") == "wrong" and c["ours"] == "fail" for c in controls),
+                     "161_fail_cellwise": sum(c.get("161") == "wrong" and c["ours_cellwise"] == "fail"
+                                              for c in controls),
                      "161": sum(c.get("161") == "wrong" for c in controls)},
         "unconfirmed_citations": len(unconfirmed),
         "mechanical_missing_but_pass": [r["id"] for r in judgeable

@@ -1,0 +1,4408 @@
+{
+ "summary": {
+  "tables": 167,
+  "document_index": 7,
+  "not_a_table": 8,
+  "undelivered": 0,
+  "unjudgeable": 0,
+  "judgeable": 152,
+  "pass_rate": {
+   "n": 80,
+   "d": 152,
+   "pct": 52.6
+  },
+  "pass_rate_cellwise": {
+   "n": 7,
+   "d": 152,
+   "pct": 4.6
+  },
+  "pass_rate_cellwise_by_q13": {
+   "general": {
+    "n": 7,
+    "d": 76,
+    "pct": 9.2
+   },
+   "complex": {
+    "n": 0,
+    "d": 76,
+    "pct": 0.0
+   }
+  },
+  "pass_rate_cellwise_by_form": {
+   "markdown": {
+    "n": 6,
+    "d": 106,
+    "pct": 5.7
+   },
+   "html": {
+    "n": 1,
+    "d": 46,
+    "pct": 2.2
+   }
+  },
+  "pass_rate_by_q13": {
+   "general": {
+    "n": 50,
+    "d": 76,
+    "pct": 65.8
+   },
+   "complex": {
+    "n": 30,
+    "d": 76,
+    "pct": 39.5
+   }
+  },
+  "pass_rate_by_form": {
+   "markdown": {
+    "n": 60,
+    "d": 106,
+    "pct": 56.6
+   },
+   "html": {
+    "n": 20,
+    "d": 46,
+    "pct": 43.5
+   }
+  },
+  "pass_rate_by_status": {
+   "unverified": {
+    "n": 33,
+    "d": 44,
+    "pct": 75.0
+   },
+   "disputed": {
+    "n": 47,
+    "d": 108,
+    "pct": 43.5
+   }
+  },
+  "status_by_verdict": {
+   "disputed/pass": 47,
+   "disputed/fail": 61,
+   "unverified/pass": 33,
+   "unverified/fail": 11
+  },
+  "status_by_verdict_cellwise": {
+   "disputed/pass": 0,
+   "disputed/fail": 108,
+   "unverified/pass": 7,
+   "unverified/fail": 37
+  },
+  "data_points": {
+   "judgeable": 8035,
+   "all_exact": false
+  },
+  "errors": {
+   "missing": 0,
+   "altered": 31,
+   "extra": 28,
+   "association": 1825
+  },
+  "errors_lower_bound": 6,
+  "q16_ambiguous_points": 0,
+  "q15": {
+   "P06 Table 13": {
+    "fragments": [
+     "P06-T19",
+     "P06-T20",
+     "P06-T21"
+    ],
+    "verdicts": [
+     "fail",
+     "fail",
+     "fail"
+    ],
+    "logical_table": "fail (Q15: not joined)"
+   }
+  },
+  "key_comparisons": {
+   "total": 95,
+   "distinct": 89,
+   "correct": 45,
+   "wrong": 41,
+   "not_on_this_table": [
+    "P02-K1",
+    "P02-K5",
+    "P05-K1",
+    "P05-K2",
+    "P06-K2",
+    "P06-K4",
+    "P10-K1",
+    "P12-K4",
+    "P12-K5"
+   ],
+   "on_no_table_block": 0,
+   "wrong_by_status": {
+    "disputed": 38,
+    "unverified": 3
+   }
+  },
+  "judges": {
+   "second": 102,
+   "agreement": {
+    "fail_sample/agree": 14,
+    "pass/agree": 78,
+    "fail_sample/disagree": 1,
+    "not_a_table/agree": 8,
+    "pass/disagree": 1
+   },
+   "settled": 2
+  },
+  "controls": {
+   "e0_agree": 15,
+   "e0": 15,
+   "e0_by_hand_agree": 10,
+   "e0_by_hand": 10,
+   "e0_agree_cellwise": 9,
+   "161_fail": 4,
+   "161_fail_cellwise": 11,
+   "161": 11
+  },
+  "unconfirmed_citations": 53,
+  "mechanical_missing_but_pass": [
+   "P06-T06",
+   "P07-T00"
+  ]
+ },
+ "tables": [
+  {
+   "id": "P01-T00",
+   "status": "disputed",
+   "form": "html",
+   "bucket": null,
+   "q13": "complex",
+   "verdict": "fail",
+   "continued": false,
+   "pass_cellwise": null,
+   "data_points": 150,
+   "data_points_exact": true,
+   "ambiguous": 0,
+   "errors": {
+    "association": 45
+   },
+   "errors_complete": true,
+   "numbers_missing": 0,
+   "numbers_extra": 0,
+   "settled": false
+  },
+  {
+   "id": "P01-T01",
+   "status": "disputed",
+   "form": "html",
+   "bucket": null,
+   "q13": "complex",
+   "verdict": "pass",
+   "continued": false,
+   "pass_cellwise": false,
+   "data_points": 110,
+   "data_points_exact": true,
+   "ambiguous": 0,
+   "errors": {},
+   "errors_complete": true,
+   "numbers_missing": 0,
+   "numbers_extra": 0,
+   "settled": false
+  },
+  {
+   "id": "P01-T02",
+   "status": "disputed",
+   "form": "html",
+   "bucket": null,
+   "q13": "complex",
+   "verdict": "fail",
+   "continued": false,
+   "pass_cellwise": null,
+   "data_points": 33,
+   "data_points_exact": true,
+   "ambiguous": 0,
+   "errors": {
+    "altered": 4
+   },
+   "errors_complete": true,
+   "numbers_missing": 0,
+   "numbers_extra": 0,
+   "settled": false
+  },
+  {
+   "id": "P01-T03",
+   "status": "disputed",
+   "form": "html",
+   "bucket": null,
+   "q13": "complex",
+   "verdict": "pass",
+   "continued": false,
+   "pass_cellwise": false,
+   "data_points": 80,
+   "data_points_exact": true,
+   "ambiguous": 0,
+   "errors": {},
+   "errors_complete": true,
+   "numbers_missing": 0,
+   "numbers_extra": 0,
+   "settled": false
+  },
+  {
+   "id": "P01-T04",
+   "status": "unverified",
+   "form": "markdown",
+   "bucket": null,
+   "q13": "complex",
+   "verdict": "pass",
+   "continued": false,
+   "pass_cellwise": false,
+   "data_points": 30,
+   "data_points_exact": true,
+   "ambiguous": 0,
+   "errors": {},
+   "errors_complete": true,
+   "numbers_missing": 0,
+   "numbers_extra": 0,
+   "settled": false
+  },
+  {
+   "id": "P01-T05",
+   "status": "disputed",
+   "form": "markdown",
+   "bucket": null,
+   "q13": "general",
+   "verdict": "pass",
+   "continued": false,
+   "pass_cellwise": false,
+   "data_points": 25,
+   "data_points_exact": true,
+   "ambiguous": 0,
+   "errors": {},
+   "errors_complete": true,
+   "numbers_missing": 0,
+   "numbers_extra": 0,
+   "settled": false
+  },
+  {
+   "id": "P01-T06",
+   "status": "disputed",
+   "form": "markdown",
+   "bucket": null,
+   "q13": "general",
+   "verdict": "fail",
+   "continued": false,
+   "pass_cellwise": null,
+   "data_points": 8,
+   "data_points_exact": true,
+   "ambiguous": 0,
+   "errors": {
+    "altered": 7,
+    "association": 1
+   },
+   "errors_complete": true,
+   "numbers_missing": 0,
+   "numbers_extra": 0,
+   "settled": false
+  },
+  {
+   "id": "P02-T00",
+   "status": "disputed",
+   "form": "markdown",
+   "bucket": null,
+   "q13": "general",
+   "verdict": "fail",
+   "continued": false,
+   "pass_cellwise": null,
+   "data_points": 25,
+   "data_points_exact": true,
+   "ambiguous": 0,
+   "errors": {
+    "association": 7
+   },
+   "errors_complete": true,
+   "numbers_missing": 0,
+   "numbers_extra": 0,
+   "settled": false
+  },
+  {
+   "id": "P03-T00",
+   "status": "disputed",
+   "form": "html",
+   "bucket": null,
+   "q13": "complex",
+   "verdict": "fail",
+   "continued": false,
+   "pass_cellwise": null,
+   "data_points": 165,
+   "data_points_exact": true,
+   "ambiguous": 0,
+   "errors": {
+    "association": 27
+   },
+   "errors_complete": true,
+   "numbers_missing": 0,
+   "numbers_extra": 0,
+   "settled": false
+  },
+  {
+   "id": "P03-T01",
+   "status": "disputed",
+   "form": "html",
+   "bucket": null,
+   "q13": "complex",
+   "verdict": "pass",
+   "continued": false,
+   "pass_cellwise": false,
+   "data_points": 28,
+   "data_points_exact": true,
+   "ambiguous": 0,
+   "errors": {},
+   "errors_complete": true,
+   "numbers_missing": 0,
+   "numbers_extra": 0,
+   "settled": false
+  },
+  {
+   "id": "P03-T02",
+   "status": "disputed",
+   "form": "html",
+   "bucket": null,
+   "q13": "complex",
+   "verdict": "fail",
+   "continued": false,
+   "pass_cellwise": null,
+   "data_points": 28,
+   "data_points_exact": true,
+   "ambiguous": 0,
+   "errors": {
+    "association": 4
+   },
+   "errors_complete": true,
+   "numbers_missing": 0,
+   "numbers_extra": 0,
+   "settled": false
+  },
+  {
+   "id": "P03-T03",
+   "status": "disputed",
+   "form": "markdown",
+   "bucket": null,
+   "q13": "complex",
+   "verdict": "fail",
+   "continued": false,
+   "pass_cellwise": null,
+   "data_points": 21,
+   "data_points_exact": true,
+   "ambiguous": 0,
+   "errors": {
+    "association": 2
+   },
+   "errors_complete": true,
+   "numbers_missing": 0,
+   "numbers_extra": 0,
+   "settled": false
+  },
+  {
+   "id": "P03-T04",
+   "status": "disputed",
+   "form": "markdown",
+   "bucket": null,
+   "q13": "complex",
+   "verdict": "fail",
+   "continued": false,
+   "pass_cellwise": null,
+   "data_points": 12,
+   "data_points_exact": true,
+   "ambiguous": 0,
+   "errors": {
+    "association": 6
+   },
+   "errors_complete": true,
+   "numbers_missing": 0,
+   "numbers_extra": 0,
+   "settled": false
+  },
+  {
+   "id": "P03-T05",
+   "status": "disputed",
+   "form": "markdown",
+   "bucket": null,
+   "q13": "general",
+   "verdict": "pass",
+   "continued": false,
+   "pass_cellwise": false,
+   "data_points": 12,
+   "data_points_exact": true,
+   "ambiguous": 0,
+   "errors": {},
+   "errors_complete": true,
+   "numbers_missing": 0,
+   "numbers_extra": 0,
+   "settled": false
+  },
+  {
+   "id": "P03-T06",
+   "status": "disputed",
+   "form": "html",
+   "bucket": null,
+   "q13": "complex",
+   "verdict": "fail",
+   "continued": false,
+   "pass_cellwise": null,
+   "data_points": 165,
+   "data_points_exact": true,
+   "ambiguous": 0,
+   "errors": {
+    "association": 135
+   },
+   "errors_complete": true,
+   "numbers_missing": 0,
+   "numbers_extra": 0,
+   "settled": false
+  },
+  {
+   "id": "P03-T07",
+   "status": "disputed",
+   "form": "html",
+   "bucket": null,
+   "q13": "complex",
+   "verdict": "fail",
+   "continued": false,
+   "pass_cellwise": null,
+   "data_points": 20,
+   "data_points_exact": true,
+   "ambiguous": 0,
+   "errors": {
+    "association": 9
+   },
+   "errors_complete": true,
+   "numbers_missing": 0,
+   "numbers_extra": 0,
+   "settled": false
+  },
+  {
+   "id": "P03-T08",
+   "status": "disputed",
+   "form": "markdown",
+   "bucket": null,
+   "q13": "complex",
+   "verdict": "pass",
+   "continued": false,
+   "pass_cellwise": false,
+   "data_points": 16,
+   "data_points_exact": true,
+   "ambiguous": 0,
+   "errors": {},
+   "errors_complete": true,
+   "numbers_missing": 0,
+   "numbers_extra": 0,
+   "settled": false
+  },
+  {
+   "id": "P03-T09",
+   "status": "disputed",
+   "form": "markdown",
+   "bucket": null,
+   "q13": "complex",
+   "verdict": "pass",
+   "continued": false,
+   "pass_cellwise": false,
+   "data_points": 12,
+   "data_points_exact": true,
+   "ambiguous": 0,
+   "errors": {},
+   "errors_complete": true,
+   "numbers_missing": 0,
+   "numbers_extra": 0,
+   "settled": false
+  },
+  {
+   "id": "P03-T10",
+   "status": "disputed",
+   "form": "markdown",
+   "bucket": null,
+   "q13": "complex",
+   "verdict": "pass",
+   "continued": false,
+   "pass_cellwise": false,
+   "data_points": 12,
+   "data_points_exact": true,
+   "ambiguous": 0,
+   "errors": {},
+   "errors_complete": true,
+   "numbers_missing": 0,
+   "numbers_extra": 0,
+   "settled": false
+  },
+  {
+   "id": "P03-T11",
+   "status": "disputed",
+   "form": "html",
+   "bucket": null,
+   "q13": "complex",
+   "verdict": "pass",
+   "continued": false,
+   "pass_cellwise": false,
+   "data_points": 88,
+   "data_points_exact": true,
+   "ambiguous": 0,
+   "errors": {},
+   "errors_complete": true,
+   "numbers_missing": 0,
+   "numbers_extra": 0,
+   "settled": false
+  },
+  {
+   "id": "P03-T12",
+   "status": "unverified",
+   "form": "markdown",
+   "bucket": null,
+   "q13": "general",
+   "verdict": "pass",
+   "continued": false,
+   "pass_cellwise": false,
+   "data_points": 15,
+   "data_points_exact": true,
+   "ambiguous": 0,
+   "errors": {},
+   "errors_complete": true,
+   "numbers_missing": 0,
+   "numbers_extra": 0,
+   "settled": true
+  },
+  {
+   "id": "P03-T13",
+   "status": "unverified",
+   "form": "html",
+   "bucket": null,
+   "q13": "complex",
+   "verdict": "pass",
+   "continued": false,
+   "pass_cellwise": false,
+   "data_points": 30,
+   "data_points_exact": true,
+   "ambiguous": 0,
+   "errors": {},
+   "errors_complete": true,
+   "numbers_missing": 0,
+   "numbers_extra": 0,
+   "settled": false
+  },
+  {
+   "id": "P04-T00",
+   "status": "disputed",
+   "form": "html",
+   "bucket": null,
+   "q13": "complex",
+   "verdict": "fail",
+   "continued": false,
+   "pass_cellwise": null,
+   "data_points": 646,
+   "data_points_exact": true,
+   "ambiguous": 0,
+   "errors": {
+    "association": 243,
+    "altered": 2
+   },
+   "errors_complete": false,
+   "numbers_missing": 0,
+   "numbers_extra": 0,
+   "settled": false
+  },
+  {
+   "id": "P04-T01",
+   "status": "disputed",
+   "form": "html",
+   "bucket": null,
+   "q13": "complex",
+   "verdict": "fail",
+   "continued": false,
+   "pass_cellwise": null,
+   "data_points": 84,
+   "data_points_exact": true,
+   "ambiguous": 0,
+   "errors": {
+    "association": 8
+   },
+   "errors_complete": true,
+   "numbers_missing": 0,
+   "numbers_extra": 0,
+   "settled": false
+  },
+  {
+   "id": "P04-T02",
+   "status": "disputed",
+   "form": "html",
+   "bucket": null,
+   "q13": "general",
+   "verdict": "fail",
+   "continued": false,
+   "pass_cellwise": null,
+   "data_points": 24,
+   "data_points_exact": true,
+   "ambiguous": 0,
+   "errors": {
+    "association": 6
+   },
+   "errors_complete": true,
+   "numbers_missing": 0,
+   "numbers_extra": 0,
+   "settled": false
+  },
+  {
+   "id": "P04-T03",
+   "status": "disputed",
+   "form": "html",
+   "bucket": null,
+   "q13": "complex",
+   "verdict": "fail",
+   "continued": false,
+   "pass_cellwise": null,
+   "data_points": 50,
+   "data_points_exact": true,
+   "ambiguous": 0,
+   "errors": {
+    "association": 14
+   },
+   "errors_complete": true,
+   "numbers_missing": 0,
+   "numbers_extra": 0,
+   "settled": false
+  },
+  {
+   "id": "P04-T04",
+   "status": "disputed",
+   "form": "html",
+   "bucket": null,
+   "q13": "complex",
+   "verdict": "fail",
+   "continued": false,
+   "pass_cellwise": null,
+   "data_points": 20,
+   "data_points_exact": true,
+   "ambiguous": 0,
+   "errors": {
+    "association": 17
+   },
+   "errors_complete": true,
+   "numbers_missing": 0,
+   "numbers_extra": 0,
+   "settled": false
+  },
+  {
+   "id": "P04-T05",
+   "status": "disputed",
+   "form": "markdown",
+   "bucket": null,
+   "q13": "general",
+   "verdict": "pass",
+   "continued": false,
+   "pass_cellwise": false,
+   "data_points": 30,
+   "data_points_exact": true,
+   "ambiguous": 0,
+   "errors": {},
+   "errors_complete": true,
+   "numbers_missing": 0,
+   "numbers_extra": 0,
+   "settled": false
+  },
+  {
+   "id": "P05-T00",
+   "status": "disputed",
+   "form": "html",
+   "bucket": null,
+   "q13": "complex",
+   "verdict": "fail",
+   "continued": false,
+   "pass_cellwise": null,
+   "data_points": 144,
+   "data_points_exact": true,
+   "ambiguous": 0,
+   "errors": {
+    "association": 8
+   },
+   "errors_complete": true,
+   "numbers_missing": 0,
+   "numbers_extra": 0,
+   "settled": false
+  },
+  {
+   "id": "P05-T01",
+   "status": "disputed",
+   "form": "html",
+   "bucket": null,
+   "q13": "complex",
+   "verdict": "fail",
+   "continued": false,
+   "pass_cellwise": null,
+   "data_points": 80,
+   "data_points_exact": true,
+   "ambiguous": 0,
+   "errors": {
+    "association": 70
+   },
+   "errors_complete": true,
+   "numbers_missing": 0,
+   "numbers_extra": 0,
+   "settled": false
+  },
+  {
+   "id": "P05-T02",
+   "status": "unverified",
+   "form": "markdown",
+   "bucket": null,
+   "q13": "general",
+   "verdict": "pass",
+   "continued": false,
+   "pass_cellwise": false,
+   "data_points": 10,
+   "data_points_exact": true,
+   "ambiguous": 0,
+   "errors": {},
+   "errors_complete": true,
+   "numbers_missing": 0,
+   "numbers_extra": 0,
+   "settled": false
+  },
+  {
+   "id": "P05-T04",
+   "status": "disputed",
+   "form": "markdown",
+   "bucket": null,
+   "q13": "complex",
+   "verdict": "fail",
+   "continued": false,
+   "pass_cellwise": null,
+   "data_points": 18,
+   "data_points_exact": true,
+   "ambiguous": 0,
+   "errors": {
+    "altered": 2,
+    "association": 2
+   },
+   "errors_complete": true,
+   "numbers_missing": 0,
+   "numbers_extra": 0,
+   "settled": false
+  },
+  {
+   "id": "P05-T05",
+   "status": "disputed",
+   "form": "html",
+   "bucket": null,
+   "q13": "complex",
+   "verdict": "pass",
+   "continued": false,
+   "pass_cellwise": false,
+   "data_points": 18,
+   "data_points_exact": true,
+   "ambiguous": 0,
+   "errors": {},
+   "errors_complete": true,
+   "numbers_missing": 0,
+   "numbers_extra": 0,
+   "settled": false
+  },
+  {
+   "id": "P05-T06",
+   "status": "disputed",
+   "form": "html",
+   "bucket": null,
+   "q13": "general",
+   "verdict": "pass",
+   "continued": false,
+   "pass_cellwise": false,
+   "data_points": 21,
+   "data_points_exact": true,
+   "ambiguous": 0,
+   "errors": {},
+   "errors_complete": true,
+   "numbers_missing": 0,
+   "numbers_extra": 0,
+   "settled": false
+  },
+  {
+   "id": "P05-T07",
+   "status": "disputed",
+   "form": "markdown",
+   "bucket": null,
+   "q13": "general",
+   "verdict": "pass",
+   "continued": false,
+   "pass_cellwise": false,
+   "data_points": 6,
+   "data_points_exact": true,
+   "ambiguous": 0,
+   "errors": {},
+   "errors_complete": true,
+   "numbers_missing": 0,
+   "numbers_extra": 0,
+   "settled": false
+  },
+  {
+   "id": "P05-T08",
+   "status": "disputed",
+   "form": "markdown",
+   "bucket": null,
+   "q13": "general",
+   "verdict": "pass",
+   "continued": false,
+   "pass_cellwise": false,
+   "data_points": 24,
+   "data_points_exact": true,
+   "ambiguous": 0,
+   "errors": {},
+   "errors_complete": true,
+   "numbers_missing": 0,
+   "numbers_extra": 0,
+   "settled": false
+  },
+  {
+   "id": "P05-T09",
+   "status": "disputed",
+   "form": "markdown",
+   "bucket": null,
+   "q13": "general",
+   "verdict": "pass",
+   "continued": false,
+   "pass_cellwise": false,
+   "data_points": 15,
+   "data_points_exact": true,
+   "ambiguous": 0,
+   "errors": {},
+   "errors_complete": true,
+   "numbers_missing": 0,
+   "numbers_extra": 0,
+   "settled": false
+  },
+  {
+   "id": "P05-T10",
+   "status": "disputed",
+   "form": "html",
+   "bucket": "not_a_table",
+   "q13": null,
+   "verdict": null,
+   "continued": false,
+   "pass_cellwise": null,
+   "data_points": null,
+   "data_points_exact": null,
+   "ambiguous": 0,
+   "errors": {},
+   "errors_complete": null,
+   "numbers_missing": 0,
+   "numbers_extra": 0,
+   "settled": false
+  },
+  {
+   "id": "P05-T11",
+   "status": "disputed",
+   "form": "html",
+   "bucket": "not_a_table",
+   "q13": null,
+   "verdict": null,
+   "continued": false,
+   "pass_cellwise": null,
+   "data_points": null,
+   "data_points_exact": null,
+   "ambiguous": 0,
+   "errors": {},
+   "errors_complete": null,
+   "numbers_missing": 0,
+   "numbers_extra": 0,
+   "settled": false
+  },
+  {
+   "id": "P05-T12",
+   "status": "disputed",
+   "form": "html",
+   "bucket": "not_a_table",
+   "q13": null,
+   "verdict": null,
+   "continued": false,
+   "pass_cellwise": null,
+   "data_points": null,
+   "data_points_exact": null,
+   "ambiguous": 0,
+   "errors": {},
+   "errors_complete": null,
+   "numbers_missing": 0,
+   "numbers_extra": 0,
+   "settled": false
+  },
+  {
+   "id": "P05-T13",
+   "status": "disputed",
+   "form": "html",
+   "bucket": "not_a_table",
+   "q13": null,
+   "verdict": null,
+   "continued": false,
+   "pass_cellwise": null,
+   "data_points": null,
+   "data_points_exact": null,
+   "ambiguous": 0,
+   "errors": {},
+   "errors_complete": null,
+   "numbers_missing": 0,
+   "numbers_extra": 0,
+   "settled": false
+  },
+  {
+   "id": "P05-T14",
+   "status": "disputed",
+   "form": "html",
+   "bucket": "not_a_table",
+   "q13": null,
+   "verdict": null,
+   "continued": false,
+   "pass_cellwise": null,
+   "data_points": null,
+   "data_points_exact": null,
+   "ambiguous": 0,
+   "errors": {},
+   "errors_complete": null,
+   "numbers_missing": 0,
+   "numbers_extra": 0,
+   "settled": false
+  },
+  {
+   "id": "P06-T00",
+   "status": "disputed",
+   "form": "markdown",
+   "bucket": null,
+   "q13": "general",
+   "verdict": "fail",
+   "continued": false,
+   "pass_cellwise": null,
+   "data_points": 45,
+   "data_points_exact": true,
+   "ambiguous": 0,
+   "errors": {
+    "association": 15
+   },
+   "errors_complete": true,
+   "numbers_missing": 9,
+   "numbers_extra": 18,
+   "settled": false
+  },
+  {
+   "id": "P06-T01",
+   "status": "unverified",
+   "form": "markdown",
+   "bucket": null,
+   "q13": "general",
+   "verdict": "fail",
+   "continued": false,
+   "pass_cellwise": null,
+   "data_points": 9,
+   "data_points_exact": true,
+   "ambiguous": 0,
+   "errors": {
+    "association": 4
+   },
+   "errors_complete": true,
+   "numbers_missing": 0,
+   "numbers_extra": 0,
+   "settled": false
+  },
+  {
+   "id": "P06-T02",
+   "status": "disputed",
+   "form": "markdown",
+   "bucket": null,
+   "q13": "general",
+   "verdict": "pass",
+   "continued": false,
+   "pass_cellwise": false,
+   "data_points": 18,
+   "data_points_exact": true,
+   "ambiguous": 0,
+   "errors": {},
+   "errors_complete": true,
+   "numbers_missing": 0,
+   "numbers_extra": 0,
+   "settled": false
+  },
+  {
+   "id": "P06-T03",
+   "status": "unverified",
+   "form": "markdown",
+   "bucket": null,
+   "q13": "general",
+   "verdict": "pass",
+   "continued": false,
+   "pass_cellwise": false,
+   "data_points": 12,
+   "data_points_exact": true,
+   "ambiguous": 0,
+   "errors": {},
+   "errors_complete": true,
+   "numbers_missing": 0,
+   "numbers_extra": 0,
+   "settled": false
+  },
+  {
+   "id": "P06-T05",
+   "status": "disputed",
+   "form": "markdown",
+   "bucket": null,
+   "q13": "general",
+   "verdict": "fail",
+   "continued": false,
+   "pass_cellwise": null,
+   "data_points": 20,
+   "data_points_exact": false,
+   "ambiguous": 0,
+   "errors": {
+    "association": 4
+   },
+   "errors_complete": true,
+   "numbers_missing": 0,
+   "numbers_extra": 0,
+   "settled": false
+  },
+  {
+   "id": "P06-T06",
+   "status": "unverified",
+   "form": "markdown",
+   "bucket": null,
+   "q13": "general",
+   "verdict": "pass",
+   "continued": false,
+   "pass_cellwise": false,
+   "data_points": 7,
+   "data_points_exact": false,
+   "ambiguous": 0,
+   "errors": {},
+   "errors_complete": true,
+   "numbers_missing": 3,
+   "numbers_extra": 6,
+   "settled": false
+  },
+  {
+   "id": "P06-T07",
+   "status": "disputed",
+   "form": "markdown",
+   "bucket": null,
+   "q13": "general",
+   "verdict": "pass",
+   "continued": false,
+   "pass_cellwise": false,
+   "data_points": 20,
+   "data_points_exact": true,
+   "ambiguous": 0,
+   "errors": {},
+   "errors_complete": true,
+   "numbers_missing": 0,
+   "numbers_extra": 0,
+   "settled": false
+  },
+  {
+   "id": "P06-T08",
+   "status": "disputed",
+   "form": "markdown",
+   "bucket": null,
+   "q13": "general",
+   "verdict": "fail",
+   "continued": false,
+   "pass_cellwise": null,
+   "data_points": 10,
+   "data_points_exact": true,
+   "ambiguous": 0,
+   "errors": {
+    "association": 6
+   },
+   "errors_complete": true,
+   "numbers_missing": 0,
+   "numbers_extra": 0,
+   "settled": false
+  },
+  {
+   "id": "P06-T09",
+   "status": "disputed",
+   "form": "markdown",
+   "bucket": null,
+   "q13": "general",
+   "verdict": "fail",
+   "continued": false,
+   "pass_cellwise": null,
+   "data_points": 8,
+   "data_points_exact": true,
+   "ambiguous": 0,
+   "errors": {
+    "altered": 2
+   },
+   "errors_complete": true,
+   "numbers_missing": 0,
+   "numbers_extra": 0,
+   "settled": false
+  },
+  {
+   "id": "P06-T10",
+   "status": "disputed",
+   "form": "markdown",
+   "bucket": null,
+   "q13": "complex",
+   "verdict": "fail",
+   "continued": false,
+   "pass_cellwise": null,
+   "data_points": 24,
+   "data_points_exact": true,
+   "ambiguous": 0,
+   "errors": {
+    "altered": 3
+   },
+   "errors_complete": true,
+   "numbers_missing": 0,
+   "numbers_extra": 0,
+   "settled": false
+  },
+  {
+   "id": "P06-T11",
+   "status": "disputed",
+   "form": "markdown",
+   "bucket": null,
+   "q13": "complex",
+   "verdict": "fail",
+   "continued": false,
+   "pass_cellwise": null,
+   "data_points": 24,
+   "data_points_exact": false,
+   "ambiguous": 0,
+   "errors": {
+    "altered": 4
+   },
+   "errors_complete": true,
+   "numbers_missing": 0,
+   "numbers_extra": 0,
+   "settled": false
+  },
+  {
+   "id": "P06-T12",
+   "status": "disputed",
+   "form": "markdown",
+   "bucket": null,
+   "q13": "general",
+   "verdict": "fail",
+   "continued": false,
+   "pass_cellwise": null,
+   "data_points": 9,
+   "data_points_exact": true,
+   "ambiguous": 0,
+   "errors": {
+    "association": 2
+   },
+   "errors_complete": true,
+   "numbers_missing": 0,
+   "numbers_extra": 0,
+   "settled": false
+  },
+  {
+   "id": "P06-T13",
+   "status": "disputed",
+   "form": "markdown",
+   "bucket": null,
+   "q13": "general",
+   "verdict": "fail",
+   "continued": false,
+   "pass_cellwise": null,
+   "data_points": 20,
+   "data_points_exact": true,
+   "ambiguous": 0,
+   "errors": {
+    "association": 5
+   },
+   "errors_complete": true,
+   "numbers_missing": 0,
+   "numbers_extra": 0,
+   "settled": false
+  },
+  {
+   "id": "P06-T14",
+   "status": "disputed",
+   "form": "markdown",
+   "bucket": null,
+   "q13": "general",
+   "verdict": "fail",
+   "continued": false,
+   "pass_cellwise": null,
+   "data_points": 8,
+   "data_points_exact": true,
+   "ambiguous": 0,
+   "errors": {
+    "association": 3
+   },
+   "errors_complete": true,
+   "numbers_missing": 0,
+   "numbers_extra": 0,
+   "settled": false
+  },
+  {
+   "id": "P06-T15",
+   "status": "disputed",
+   "form": "markdown",
+   "bucket": null,
+   "q13": "general",
+   "verdict": "fail",
+   "continued": false,
+   "pass_cellwise": null,
+   "data_points": 16,
+   "data_points_exact": true,
+   "ambiguous": 0,
+   "errors": {
+    "association": 4
+   },
+   "errors_complete": true,
+   "numbers_missing": 0,
+   "numbers_extra": 0,
+   "settled": false
+  },
+  {
+   "id": "P06-T16",
+   "status": "disputed",
+   "form": "markdown",
+   "bucket": null,
+   "q13": "complex",
+   "verdict": "fail",
+   "continued": false,
+   "pass_cellwise": null,
+   "data_points": 12,
+   "data_points_exact": true,
+   "ambiguous": 0,
+   "errors": {
+    "association": 4
+   },
+   "errors_complete": true,
+   "numbers_missing": 2,
+   "numbers_extra": 4,
+   "settled": false
+  },
+  {
+   "id": "P06-T17",
+   "status": "disputed",
+   "form": "markdown",
+   "bucket": null,
+   "q13": "general",
+   "verdict": "fail",
+   "continued": false,
+   "pass_cellwise": null,
+   "data_points": 16,
+   "data_points_exact": true,
+   "ambiguous": 0,
+   "errors": {
+    "association": 8
+   },
+   "errors_complete": true,
+   "numbers_missing": 0,
+   "numbers_extra": 0,
+   "settled": false
+  },
+  {
+   "id": "P06-T18",
+   "status": "unverified",
+   "form": "markdown",
+   "bucket": null,
+   "q13": "general",
+   "verdict": "fail",
+   "continued": false,
+   "pass_cellwise": null,
+   "data_points": 34,
+   "data_points_exact": true,
+   "ambiguous": 0,
+   "errors": {
+    "association": 17
+   },
+   "errors_complete": true,
+   "numbers_missing": 0,
+   "numbers_extra": 0,
+   "settled": false
+  },
+  {
+   "id": "P06-T19",
+   "status": "unverified",
+   "form": "markdown",
+   "bucket": null,
+   "q13": "complex",
+   "verdict": "fail",
+   "continued": true,
+   "pass_cellwise": null,
+   "data_points": 125,
+   "data_points_exact": true,
+   "ambiguous": 0,
+   "errors": {
+    "association": 50
+   },
+   "errors_complete": true,
+   "numbers_missing": 0,
+   "numbers_extra": 0,
+   "settled": false
+  },
+  {
+   "id": "P06-T20",
+   "status": "disputed",
+   "form": "markdown",
+   "bucket": null,
+   "q13": "complex",
+   "verdict": "fail",
+   "continued": true,
+   "pass_cellwise": null,
+   "data_points": 300,
+   "data_points_exact": true,
+   "ambiguous": 0,
+   "errors": {
+    "association": 124
+   },
+   "errors_complete": true,
+   "numbers_missing": 0,
+   "numbers_extra": 0,
+   "settled": false
+  },
+  {
+   "id": "P06-T21",
+   "status": "disputed",
+   "form": "markdown",
+   "bucket": null,
+   "q13": "complex",
+   "verdict": "fail",
+   "continued": true,
+   "pass_cellwise": null,
+   "data_points": 20,
+   "data_points_exact": true,
+   "ambiguous": 0,
+   "errors": {
+    "association": 8
+   },
+   "errors_complete": true,
+   "numbers_missing": 0,
+   "numbers_extra": 0,
+   "settled": false
+  },
+  {
+   "id": "P07-T00",
+   "status": "disputed",
+   "form": "html",
+   "bucket": null,
+   "q13": "complex",
+   "verdict": "pass",
+   "continued": false,
+   "pass_cellwise": false,
+   "data_points": 128,
+   "data_points_exact": true,
+   "ambiguous": 0,
+   "errors": {},
+   "errors_complete": true,
+   "numbers_missing": 96,
+   "numbers_extra": 192,
+   "settled": true
+  },
+  {
+   "id": "P08-T00",
+   "status": "disputed",
+   "form": "html",
+   "bucket": null,
+   "q13": "complex",
+   "verdict": "fail",
+   "continued": false,
+   "pass_cellwise": null,
+   "data_points": 66,
+   "data_points_exact": true,
+   "ambiguous": 0,
+   "errors": {
+    "association": 62
+   },
+   "errors_complete": true,
+   "numbers_missing": 0,
+   "numbers_extra": 0,
+   "settled": false
+  },
+  {
+   "id": "P08-T01",
+   "status": "unverified",
+   "form": "markdown",
+   "bucket": null,
+   "q13": "general",
+   "verdict": "pass",
+   "continued": false,
+   "pass_cellwise": false,
+   "data_points": 8,
+   "data_points_exact": true,
+   "ambiguous": 0,
+   "errors": {},
+   "errors_complete": true,
+   "numbers_missing": 0,
+   "numbers_extra": 0,
+   "settled": false
+  },
+  {
+   "id": "P08-T02",
+   "status": "disputed",
+   "form": "markdown",
+   "bucket": null,
+   "q13": "general",
+   "verdict": "pass",
+   "continued": false,
+   "pass_cellwise": false,
+   "data_points": 8,
+   "data_points_exact": true,
+   "ambiguous": 0,
+   "errors": {},
+   "errors_complete": true,
+   "numbers_missing": 0,
+   "numbers_extra": 0,
+   "settled": false
+  },
+  {
+   "id": "P08-T03",
+   "status": "disputed",
+   "form": "markdown",
+   "bucket": null,
+   "q13": "general",
+   "verdict": "pass",
+   "continued": false,
+   "pass_cellwise": false,
+   "data_points": 8,
+   "data_points_exact": true,
+   "ambiguous": 0,
+   "errors": {},
+   "errors_complete": true,
+   "numbers_missing": 0,
+   "numbers_extra": 0,
+   "settled": false
+  },
+  {
+   "id": "P09-T00",
+   "status": "unverified",
+   "form": "html",
+   "bucket": null,
+   "q13": "complex",
+   "verdict": "fail",
+   "continued": false,
+   "pass_cellwise": null,
+   "data_points": 390,
+   "data_points_exact": true,
+   "ambiguous": 0,
+   "errors": {
+    "association": 210
+   },
+   "errors_complete": true,
+   "numbers_missing": 6,
+   "numbers_extra": 3,
+   "settled": false
+  },
+  {
+   "id": "P09-T01",
+   "status": "disputed",
+   "form": "markdown",
+   "bucket": null,
+   "q13": "general",
+   "verdict": "pass",
+   "continued": false,
+   "pass_cellwise": false,
+   "data_points": 18,
+   "data_points_exact": true,
+   "ambiguous": 0,
+   "errors": {},
+   "errors_complete": true,
+   "numbers_missing": 0,
+   "numbers_extra": 0,
+   "settled": false
+  },
+  {
+   "id": "P09-T02",
+   "status": "disputed",
+   "form": "html",
+   "bucket": null,
+   "q13": "complex",
+   "verdict": "pass",
+   "continued": false,
+   "pass_cellwise": false,
+   "data_points": 30,
+   "data_points_exact": true,
+   "ambiguous": 0,
+   "errors": {},
+   "errors_complete": true,
+   "numbers_missing": 0,
+   "numbers_extra": 0,
+   "settled": false
+  },
+  {
+   "id": "P09-T03",
+   "status": "unverified",
+   "form": "markdown",
+   "bucket": null,
+   "q13": "complex",
+   "verdict": "fail",
+   "continued": false,
+   "pass_cellwise": null,
+   "data_points": 36,
+   "data_points_exact": true,
+   "ambiguous": 0,
+   "errors": {
+    "association": 24
+   },
+   "errors_complete": false,
+   "numbers_missing": 0,
+   "numbers_extra": 0,
+   "settled": false
+  },
+  {
+   "id": "P09-T05",
+   "status": "unverified",
+   "form": "html",
+   "bucket": null,
+   "q13": "complex",
+   "verdict": "fail",
+   "continued": false,
+   "pass_cellwise": null,
+   "data_points": 300,
+   "data_points_exact": true,
+   "ambiguous": 0,
+   "errors": {
+    "association": 20
+   },
+   "errors_complete": false,
+   "numbers_missing": 6,
+   "numbers_extra": 3,
+   "settled": false
+  },
+  {
+   "id": "P09-T06",
+   "status": "disputed",
+   "form": "html",
+   "bucket": null,
+   "q13": "complex",
+   "verdict": "fail",
+   "continued": false,
+   "pass_cellwise": null,
+   "data_points": 300,
+   "data_points_exact": true,
+   "ambiguous": 0,
+   "errors": {
+    "association": 80
+   },
+   "errors_complete": false,
+   "numbers_missing": 6,
+   "numbers_extra": 3,
+   "settled": false
+  },
+  {
+   "id": "P09-T07",
+   "status": "disputed",
+   "form": "html",
+   "bucket": null,
+   "q13": "complex",
+   "verdict": "pass",
+   "continued": false,
+   "pass_cellwise": false,
+   "data_points": 90,
+   "data_points_exact": true,
+   "ambiguous": 0,
+   "errors": {},
+   "errors_complete": true,
+   "numbers_missing": 0,
+   "numbers_extra": 0,
+   "settled": false
+  },
+  {
+   "id": "P09-T08",
+   "status": "disputed",
+   "form": "markdown",
+   "bucket": null,
+   "q13": "general",
+   "verdict": "pass",
+   "continued": false,
+   "pass_cellwise": false,
+   "data_points": 30,
+   "data_points_exact": true,
+   "ambiguous": 0,
+   "errors": {},
+   "errors_complete": true,
+   "numbers_missing": 0,
+   "numbers_extra": 0,
+   "settled": false
+  },
+  {
+   "id": "P10-T00",
+   "status": "disputed",
+   "form": "html",
+   "bucket": null,
+   "q13": "complex",
+   "verdict": "pass",
+   "continued": false,
+   "pass_cellwise": false,
+   "data_points": 180,
+   "data_points_exact": true,
+   "ambiguous": 0,
+   "errors": {},
+   "errors_complete": true,
+   "numbers_missing": 0,
+   "numbers_extra": 0,
+   "settled": false
+  },
+  {
+   "id": "P10-T01",
+   "status": "disputed",
+   "form": "html",
+   "bucket": null,
+   "q13": "complex",
+   "verdict": "pass",
+   "continued": false,
+   "pass_cellwise": false,
+   "data_points": 12,
+   "data_points_exact": true,
+   "ambiguous": 0,
+   "errors": {},
+   "errors_complete": true,
+   "numbers_missing": 0,
+   "numbers_extra": 0,
+   "settled": false
+  },
+  {
+   "id": "P10-T02",
+   "status": "disputed",
+   "form": "html",
+   "bucket": null,
+   "q13": "complex",
+   "verdict": "fail",
+   "continued": false,
+   "pass_cellwise": null,
+   "data_points": 96,
+   "data_points_exact": true,
+   "ambiguous": 0,
+   "errors": {
+    "association": 12
+   },
+   "errors_complete": true,
+   "numbers_missing": 0,
+   "numbers_extra": 0,
+   "settled": false
+  },
+  {
+   "id": "P10-T03",
+   "status": "disputed",
+   "form": "markdown",
+   "bucket": null,
+   "q13": "complex",
+   "verdict": "fail",
+   "continued": false,
+   "pass_cellwise": null,
+   "data_points": 24,
+   "data_points_exact": true,
+   "ambiguous": 0,
+   "errors": {
+    "association": 8
+   },
+   "errors_complete": true,
+   "numbers_missing": 0,
+   "numbers_extra": 0,
+   "settled": false
+  },
+  {
+   "id": "P10-T05",
+   "status": "disputed",
+   "form": "markdown",
+   "bucket": null,
+   "q13": "general",
+   "verdict": "fail",
+   "continued": false,
+   "pass_cellwise": null,
+   "data_points": 16,
+   "data_points_exact": true,
+   "ambiguous": 0,
+   "errors": {
+    "association": 15,
+    "extra": 3
+   },
+   "errors_complete": true,
+   "numbers_missing": 7,
+   "numbers_extra": 3,
+   "settled": false
+  },
+  {
+   "id": "P10-T06",
+   "status": "disputed",
+   "form": "markdown",
+   "bucket": null,
+   "q13": "general",
+   "verdict": "fail",
+   "continued": false,
+   "pass_cellwise": null,
+   "data_points": 8,
+   "data_points_exact": true,
+   "ambiguous": 0,
+   "errors": {
+    "extra": 4
+   },
+   "errors_complete": true,
+   "numbers_missing": 7,
+   "numbers_extra": 7,
+   "settled": false
+  },
+  {
+   "id": "P11-T00",
+   "status": "disputed",
+   "form": "html",
+   "bucket": null,
+   "q13": "complex",
+   "verdict": "fail",
+   "continued": false,
+   "pass_cellwise": null,
+   "data_points": 210,
+   "data_points_exact": true,
+   "ambiguous": 0,
+   "errors": {
+    "association": 40
+   },
+   "errors_complete": false,
+   "numbers_missing": 4,
+   "numbers_extra": 2,
+   "settled": false
+  },
+  {
+   "id": "P11-T01",
+   "status": "disputed",
+   "form": "markdown",
+   "bucket": null,
+   "q13": "general",
+   "verdict": "fail",
+   "continued": false,
+   "pass_cellwise": null,
+   "data_points": 6,
+   "data_points_exact": true,
+   "ambiguous": 0,
+   "errors": {
+    "association": 2
+   },
+   "errors_complete": true,
+   "numbers_missing": 0,
+   "numbers_extra": 0,
+   "settled": false
+  },
+  {
+   "id": "P11-T02",
+   "status": "disputed",
+   "form": "html",
+   "bucket": null,
+   "q13": "complex",
+   "verdict": "fail",
+   "continued": false,
+   "pass_cellwise": null,
+   "data_points": 135,
+   "data_points_exact": true,
+   "ambiguous": 0,
+   "errors": {
+    "association": 78
+   },
+   "errors_complete": true,
+   "numbers_missing": 0,
+   "numbers_extra": 0,
+   "settled": false
+  },
+  {
+   "id": "P11-T03",
+   "status": "unverified",
+   "form": "html",
+   "bucket": null,
+   "q13": "complex",
+   "verdict": "pass",
+   "continued": false,
+   "pass_cellwise": false,
+   "data_points": 126,
+   "data_points_exact": true,
+   "ambiguous": 0,
+   "errors": {},
+   "errors_complete": true,
+   "numbers_missing": 0,
+   "numbers_extra": 0,
+   "settled": false
+  },
+  {
+   "id": "P11-T04",
+   "status": "unverified",
+   "form": "html",
+   "bucket": null,
+   "q13": "complex",
+   "verdict": "fail",
+   "continued": false,
+   "pass_cellwise": null,
+   "data_points": 36,
+   "data_points_exact": true,
+   "ambiguous": 0,
+   "errors": {
+    "association": 9
+   },
+   "errors_complete": true,
+   "numbers_missing": 0,
+   "numbers_extra": 0,
+   "settled": false
+  },
+  {
+   "id": "P12-T00",
+   "status": "disputed",
+   "form": "html",
+   "bucket": null,
+   "q13": "complex",
+   "verdict": "pass",
+   "continued": false,
+   "pass_cellwise": false,
+   "data_points": 128,
+   "data_points_exact": true,
+   "ambiguous": 0,
+   "errors": {},
+   "errors_complete": true,
+   "numbers_missing": 0,
+   "numbers_extra": 0,
+   "settled": false
+  },
+  {
+   "id": "P12-T01",
+   "status": "disputed",
+   "form": "html",
+   "bucket": null,
+   "q13": "complex",
+   "verdict": "fail",
+   "continued": false,
+   "pass_cellwise": null,
+   "data_points": 75,
+   "data_points_exact": true,
+   "ambiguous": 0,
+   "errors": {
+    "association": 13
+   },
+   "errors_complete": true,
+   "numbers_missing": 0,
+   "numbers_extra": 0,
+   "settled": false
+  },
+  {
+   "id": "P12-T02",
+   "status": "disputed",
+   "form": "markdown",
+   "bucket": null,
+   "q13": "complex",
+   "verdict": "pass",
+   "continued": false,
+   "pass_cellwise": false,
+   "data_points": 112,
+   "data_points_exact": true,
+   "ambiguous": 0,
+   "errors": {},
+   "errors_complete": true,
+   "numbers_missing": 0,
+   "numbers_extra": 0,
+   "settled": false
+  },
+  {
+   "id": "P12-T03",
+   "status": "disputed",
+   "form": "html",
+   "bucket": null,
+   "q13": "general",
+   "verdict": "pass",
+   "continued": false,
+   "pass_cellwise": false,
+   "data_points": 15,
+   "data_points_exact": true,
+   "ambiguous": 0,
+   "errors": {},
+   "errors_complete": true,
+   "numbers_missing": 0,
+   "numbers_extra": 0,
+   "settled": false
+  },
+  {
+   "id": "P12-T04",
+   "status": "disputed",
+   "form": "markdown",
+   "bucket": null,
+   "q13": "complex",
+   "verdict": "pass",
+   "continued": false,
+   "pass_cellwise": false,
+   "data_points": 72,
+   "data_points_exact": true,
+   "ambiguous": 0,
+   "errors": {},
+   "errors_complete": true,
+   "numbers_missing": 0,
+   "numbers_extra": 0,
+   "settled": false
+  },
+  {
+   "id": "P12-T05",
+   "status": "disputed",
+   "form": "markdown",
+   "bucket": null,
+   "q13": "complex",
+   "verdict": "pass",
+   "continued": false,
+   "pass_cellwise": false,
+   "data_points": 88,
+   "data_points_exact": true,
+   "ambiguous": 0,
+   "errors": {},
+   "errors_complete": true,
+   "numbers_missing": 0,
+   "numbers_extra": 0,
+   "settled": false
+  },
+  {
+   "id": "P12-T06",
+   "status": "unverified",
+   "form": "markdown",
+   "bucket": null,
+   "q13": "complex",
+   "verdict": "pass",
+   "continued": false,
+   "pass_cellwise": false,
+   "data_points": 64,
+   "data_points_exact": true,
+   "ambiguous": 0,
+   "errors": {},
+   "errors_complete": true,
+   "numbers_missing": 0,
+   "numbers_extra": 0,
+   "settled": false
+  },
+  {
+   "id": "P12-T07",
+   "status": "disputed",
+   "form": "markdown",
+   "bucket": null,
+   "q13": "general",
+   "verdict": "pass",
+   "continued": false,
+   "pass_cellwise": false,
+   "data_points": 16,
+   "data_points_exact": true,
+   "ambiguous": 0,
+   "errors": {},
+   "errors_complete": true,
+   "numbers_missing": 0,
+   "numbers_extra": 0,
+   "settled": false
+  },
+  {
+   "id": "P12-T08",
+   "status": "disputed",
+   "form": "markdown",
+   "bucket": null,
+   "q13": "general",
+   "verdict": "pass",
+   "continued": false,
+   "pass_cellwise": false,
+   "data_points": 30,
+   "data_points_exact": true,
+   "ambiguous": 0,
+   "errors": {},
+   "errors_complete": true,
+   "numbers_missing": 0,
+   "numbers_extra": 0,
+   "settled": false
+  },
+  {
+   "id": "P13-T00",
+   "status": "disputed",
+   "form": "markdown",
+   "bucket": null,
+   "q13": "general",
+   "verdict": "fail",
+   "continued": false,
+   "pass_cellwise": null,
+   "data_points": 12,
+   "data_points_exact": true,
+   "ambiguous": 0,
+   "errors": {
+    "altered": 1
+   },
+   "errors_complete": true,
+   "numbers_missing": 0,
+   "numbers_extra": 0,
+   "settled": false
+  },
+  {
+   "id": "P13-T01",
+   "status": "disputed",
+   "form": "html",
+   "bucket": null,
+   "q13": "complex",
+   "verdict": "fail",
+   "continued": false,
+   "pass_cellwise": null,
+   "data_points": 84,
+   "data_points_exact": true,
+   "ambiguous": 0,
+   "errors": {
+    "extra": 21
+   },
+   "errors_complete": false,
+   "numbers_missing": 25,
+   "numbers_extra": 12,
+   "settled": false
+  },
+  {
+   "id": "P13-T02",
+   "status": "disputed",
+   "form": "html",
+   "bucket": null,
+   "q13": "complex",
+   "verdict": "pass",
+   "continued": false,
+   "pass_cellwise": false,
+   "data_points": 28,
+   "data_points_exact": true,
+   "ambiguous": 0,
+   "errors": {},
+   "errors_complete": true,
+   "numbers_missing": 0,
+   "numbers_extra": 0,
+   "settled": false
+  },
+  {
+   "id": "P13-T03",
+   "status": "disputed",
+   "form": "markdown",
+   "bucket": null,
+   "q13": "general",
+   "verdict": "fail",
+   "continued": false,
+   "pass_cellwise": null,
+   "data_points": 8,
+   "data_points_exact": true,
+   "ambiguous": 0,
+   "errors": {
+    "association": 1
+   },
+   "errors_complete": true,
+   "numbers_missing": 0,
+   "numbers_extra": 0,
+   "settled": false
+  },
+  {
+   "id": "P13-T04",
+   "status": "unverified",
+   "form": "markdown",
+   "bucket": null,
+   "q13": "general",
+   "verdict": "pass",
+   "continued": false,
+   "pass_cellwise": false,
+   "data_points": 15,
+   "data_points_exact": true,
+   "ambiguous": 0,
+   "errors": {},
+   "errors_complete": true,
+   "numbers_missing": 0,
+   "numbers_extra": 0,
+   "settled": false
+  },
+  {
+   "id": "P13-T05",
+   "status": "disputed",
+   "form": "markdown",
+   "bucket": null,
+   "q13": "general",
+   "verdict": "fail",
+   "continued": false,
+   "pass_cellwise": null,
+   "data_points": 8,
+   "data_points_exact": true,
+   "ambiguous": 0,
+   "errors": {
+    "association": 1
+   },
+   "errors_complete": true,
+   "numbers_missing": 0,
+   "numbers_extra": 0,
+   "settled": false
+  },
+  {
+   "id": "P13-T06",
+   "status": "disputed",
+   "form": "markdown",
+   "bucket": null,
+   "q13": "complex",
+   "verdict": "pass",
+   "continued": false,
+   "pass_cellwise": false,
+   "data_points": 32,
+   "data_points_exact": true,
+   "ambiguous": 0,
+   "errors": {},
+   "errors_complete": true,
+   "numbers_missing": 0,
+   "numbers_extra": 0,
+   "settled": false
+  },
+  {
+   "id": "P13-T07",
+   "status": "unverified",
+   "form": "markdown",
+   "bucket": null,
+   "q13": "general",
+   "verdict": "pass",
+   "continued": false,
+   "pass_cellwise": false,
+   "data_points": 9,
+   "data_points_exact": true,
+   "ambiguous": 0,
+   "errors": {},
+   "errors_complete": true,
+   "numbers_missing": 0,
+   "numbers_extra": 0,
+   "settled": false
+  },
+  {
+   "id": "P14-T00",
+   "status": "disputed",
+   "form": "html",
+   "bucket": null,
+   "q13": "complex",
+   "verdict": "fail",
+   "continued": false,
+   "pass_cellwise": null,
+   "data_points": 180,
+   "data_points_exact": true,
+   "ambiguous": 0,
+   "errors": {
+    "association": 69
+   },
+   "errors_complete": true,
+   "numbers_missing": 1,
+   "numbers_extra": 2,
+   "settled": false
+  },
+  {
+   "id": "P14-T01",
+   "status": "disputed",
+   "form": "markdown",
+   "bucket": null,
+   "q13": "general",
+   "verdict": "pass",
+   "continued": false,
+   "pass_cellwise": false,
+   "data_points": 45,
+   "data_points_exact": true,
+   "ambiguous": 0,
+   "errors": {},
+   "errors_complete": true,
+   "numbers_missing": 0,
+   "numbers_extra": 0,
+   "settled": false
+  },
+  {
+   "id": "P14-T02",
+   "status": "disputed",
+   "form": "markdown",
+   "bucket": null,
+   "q13": "general",
+   "verdict": "pass",
+   "continued": false,
+   "pass_cellwise": false,
+   "data_points": 18,
+   "data_points_exact": true,
+   "ambiguous": 0,
+   "errors": {},
+   "errors_complete": true,
+   "numbers_missing": 0,
+   "numbers_extra": 0,
+   "settled": false
+  },
+  {
+   "id": "P15-T00",
+   "status": "unverified",
+   "form": "html",
+   "bucket": null,
+   "q13": "complex",
+   "verdict": "pass",
+   "continued": false,
+   "pass_cellwise": false,
+   "data_points": 40,
+   "data_points_exact": true,
+   "ambiguous": 0,
+   "errors": {},
+   "errors_complete": true,
+   "numbers_missing": 0,
+   "numbers_extra": 0,
+   "settled": false
+  },
+  {
+   "id": "P15-T01",
+   "status": "disputed",
+   "form": "html",
+   "bucket": null,
+   "q13": "complex",
+   "verdict": "fail",
+   "continued": false,
+   "pass_cellwise": null,
+   "data_points": 96,
+   "data_points_exact": true,
+   "ambiguous": 0,
+   "errors": {
+    "association": 82
+   },
+   "errors_complete": true,
+   "numbers_missing": 0,
+   "numbers_extra": 0,
+   "settled": false
+  },
+  {
+   "id": "P15-T02",
+   "status": "disputed",
+   "form": "markdown",
+   "bucket": null,
+   "q13": "complex",
+   "verdict": "fail",
+   "continued": false,
+   "pass_cellwise": null,
+   "data_points": 36,
+   "data_points_exact": true,
+   "ambiguous": 0,
+   "errors": {
+    "association": 20
+   },
+   "errors_complete": true,
+   "numbers_missing": 0,
+   "numbers_extra": 0,
+   "settled": false
+  },
+  {
+   "id": "P15-T03",
+   "status": "unverified",
+   "form": "markdown",
+   "bucket": null,
+   "q13": "complex",
+   "verdict": "pass",
+   "continued": false,
+   "pass_cellwise": false,
+   "data_points": 60,
+   "data_points_exact": true,
+   "ambiguous": 0,
+   "errors": {},
+   "errors_complete": true,
+   "numbers_missing": 0,
+   "numbers_extra": 0,
+   "settled": false
+  },
+  {
+   "id": "P15-T05",
+   "status": "unverified",
+   "form": "markdown",
+   "bucket": null,
+   "q13": "general",
+   "verdict": "pass",
+   "continued": false,
+   "pass_cellwise": false,
+   "data_points": 8,
+   "data_points_exact": true,
+   "ambiguous": 0,
+   "errors": {},
+   "errors_complete": true,
+   "numbers_missing": 0,
+   "numbers_extra": 0,
+   "settled": false
+  },
+  {
+   "id": "P15-T06",
+   "status": "disputed",
+   "form": "markdown",
+   "bucket": null,
+   "q13": "general",
+   "verdict": "pass",
+   "continued": false,
+   "pass_cellwise": false,
+   "data_points": 14,
+   "data_points_exact": true,
+   "ambiguous": 0,
+   "errors": {},
+   "errors_complete": true,
+   "numbers_missing": 0,
+   "numbers_extra": 0,
+   "settled": false
+  },
+  {
+   "id": "P15-T07",
+   "status": "disputed",
+   "form": "markdown",
+   "bucket": null,
+   "q13": "general",
+   "verdict": "fail",
+   "continued": false,
+   "pass_cellwise": null,
+   "data_points": 20,
+   "data_points_exact": true,
+   "ambiguous": 0,
+   "errors": {
+    "association": 10
+   },
+   "errors_complete": true,
+   "numbers_missing": 0,
+   "numbers_extra": 0,
+   "settled": false
+  },
+  {
+   "id": "P15-T08",
+   "status": "unverified",
+   "form": "markdown",
+   "bucket": null,
+   "q13": "general",
+   "verdict": "pass",
+   "continued": false,
+   "pass_cellwise": false,
+   "data_points": 15,
+   "data_points_exact": true,
+   "ambiguous": 0,
+   "errors": {},
+   "errors_complete": true,
+   "numbers_missing": 0,
+   "numbers_extra": 0,
+   "settled": false
+  },
+  {
+   "id": "P15-T09",
+   "status": "disputed",
+   "form": "markdown",
+   "bucket": null,
+   "q13": "general",
+   "verdict": "fail",
+   "continued": false,
+   "pass_cellwise": null,
+   "data_points": 30,
+   "data_points_exact": true,
+   "ambiguous": 0,
+   "errors": {
+    "association": 10
+   },
+   "errors_complete": true,
+   "numbers_missing": 0,
+   "numbers_extra": 0,
+   "settled": false
+  },
+  {
+   "id": "P15-T10",
+   "status": "unverified",
+   "form": "markdown",
+   "bucket": null,
+   "q13": "general",
+   "verdict": "pass",
+   "continued": false,
+   "pass_cellwise": false,
+   "data_points": 10,
+   "data_points_exact": true,
+   "ambiguous": 0,
+   "errors": {},
+   "errors_complete": true,
+   "numbers_missing": 0,
+   "numbers_extra": 0,
+   "settled": false
+  },
+  {
+   "id": "P15-T11",
+   "status": "unverified",
+   "form": "markdown",
+   "bucket": null,
+   "q13": "general",
+   "verdict": "pass",
+   "continued": false,
+   "pass_cellwise": false,
+   "data_points": 10,
+   "data_points_exact": true,
+   "ambiguous": 0,
+   "errors": {},
+   "errors_complete": true,
+   "numbers_missing": 0,
+   "numbers_extra": 0,
+   "settled": false
+  },
+  {
+   "id": "P15-T12",
+   "status": "disputed",
+   "form": "markdown",
+   "bucket": null,
+   "q13": "complex",
+   "verdict": "fail",
+   "continued": false,
+   "pass_cellwise": null,
+   "data_points": 18,
+   "data_points_exact": true,
+   "ambiguous": 0,
+   "errors": {
+    "association": 5
+   },
+   "errors_complete": true,
+   "numbers_missing": 0,
+   "numbers_extra": 0,
+   "settled": false
+  },
+  {
+   "id": "P15-T13",
+   "status": "disputed",
+   "form": "markdown",
+   "bucket": null,
+   "q13": "general",
+   "verdict": "fail",
+   "continued": false,
+   "pass_cellwise": null,
+   "data_points": 13,
+   "data_points_exact": true,
+   "ambiguous": 0,
+   "errors": {
+    "altered": 1
+   },
+   "errors_complete": true,
+   "numbers_missing": 0,
+   "numbers_extra": 0,
+   "settled": false
+  },
+  {
+   "id": "P15-T14",
+   "status": "disputed",
+   "form": "markdown",
+   "bucket": null,
+   "q13": "general",
+   "verdict": "pass",
+   "continued": false,
+   "pass_cellwise": false,
+   "data_points": 36,
+   "data_points_exact": true,
+   "ambiguous": 0,
+   "errors": {},
+   "errors_complete": true,
+   "numbers_missing": 0,
+   "numbers_extra": 0,
+   "settled": false
+  },
+  {
+   "id": "P15-T15",
+   "status": "unverified",
+   "form": "markdown",
+   "bucket": null,
+   "q13": "general",
+   "verdict": "pass",
+   "continued": false,
+   "pass_cellwise": false,
+   "data_points": 36,
+   "data_points_exact": true,
+   "ambiguous": 0,
+   "errors": {},
+   "errors_complete": true,
+   "numbers_missing": 0,
+   "numbers_extra": 0,
+   "settled": false
+  },
+  {
+   "id": "P15-T16",
+   "status": "unverified",
+   "form": "markdown",
+   "bucket": null,
+   "q13": "general",
+   "verdict": "pass",
+   "continued": false,
+   "pass_cellwise": true,
+   "data_points": 4,
+   "data_points_exact": true,
+   "ambiguous": 0,
+   "errors": {},
+   "errors_complete": true,
+   "numbers_missing": 0,
+   "numbers_extra": 0,
+   "settled": false
+  },
+  {
+   "id": "P15-T17",
+   "status": "unverified",
+   "form": "markdown",
+   "bucket": null,
+   "q13": "general",
+   "verdict": "pass",
+   "continued": false,
+   "pass_cellwise": true,
+   "data_points": 3,
+   "data_points_exact": true,
+   "ambiguous": 0,
+   "errors": {},
+   "errors_complete": true,
+   "numbers_missing": 0,
+   "numbers_extra": 0,
+   "settled": false
+  },
+  {
+   "id": "P15-T18",
+   "status": "disputed",
+   "form": "markdown",
+   "bucket": null,
+   "q13": "general",
+   "verdict": "pass",
+   "continued": false,
+   "pass_cellwise": false,
+   "data_points": 4,
+   "data_points_exact": true,
+   "ambiguous": 0,
+   "errors": {},
+   "errors_complete": true,
+   "numbers_missing": 0,
+   "numbers_extra": 0,
+   "settled": false
+  },
+  {
+   "id": "P15-T19",
+   "status": "unverified",
+   "form": "markdown",
+   "bucket": null,
+   "q13": "general",
+   "verdict": "pass",
+   "continued": false,
+   "pass_cellwise": false,
+   "data_points": 3,
+   "data_points_exact": true,
+   "ambiguous": 0,
+   "errors": {},
+   "errors_complete": true,
+   "numbers_missing": 0,
+   "numbers_extra": 0,
+   "settled": false
+  },
+  {
+   "id": "P16-T01",
+   "status": "disputed",
+   "form": "markdown",
+   "bucket": null,
+   "q13": "general",
+   "verdict": "pass",
+   "continued": false,
+   "pass_cellwise": false,
+   "data_points": 6,
+   "data_points_exact": true,
+   "ambiguous": 0,
+   "errors": {},
+   "errors_complete": true,
+   "numbers_missing": 0,
+   "numbers_extra": 0,
+   "settled": false
+  },
+  {
+   "id": "P16-T02",
+   "status": "unverified",
+   "form": "markdown",
+   "bucket": "not_a_table",
+   "q13": null,
+   "verdict": null,
+   "continued": null,
+   "pass_cellwise": null,
+   "data_points": null,
+   "data_points_exact": null,
+   "ambiguous": 0,
+   "errors": {},
+   "errors_complete": null,
+   "numbers_missing": 0,
+   "numbers_extra": 0,
+   "settled": false
+  },
+  {
+   "id": "P17-T00",
+   "status": "unverified",
+   "form": "markdown",
+   "bucket": null,
+   "q13": "general",
+   "verdict": "pass",
+   "continued": false,
+   "pass_cellwise": false,
+   "data_points": 4,
+   "data_points_exact": true,
+   "ambiguous": 0,
+   "errors": {},
+   "errors_complete": true,
+   "numbers_missing": 0,
+   "numbers_extra": 0,
+   "settled": false
+  },
+  {
+   "id": "P17-T01",
+   "status": "unverified",
+   "form": "markdown",
+   "bucket": null,
+   "q13": "general",
+   "verdict": "pass",
+   "continued": false,
+   "pass_cellwise": false,
+   "data_points": 10,
+   "data_points_exact": true,
+   "ambiguous": 0,
+   "errors": {},
+   "errors_complete": true,
+   "numbers_missing": 0,
+   "numbers_extra": 0,
+   "settled": false
+  },
+  {
+   "id": "P17-T02",
+   "status": "disputed",
+   "form": "markdown",
+   "bucket": null,
+   "q13": "general",
+   "verdict": "fail",
+   "continued": false,
+   "pass_cellwise": null,
+   "data_points": 4,
+   "data_points_exact": true,
+   "ambiguous": 0,
+   "errors": {
+    "association": 4
+   },
+   "errors_complete": true,
+   "numbers_missing": 0,
+   "numbers_extra": 0,
+   "settled": false
+  },
+  {
+   "id": "P17-T03",
+   "status": "unverified",
+   "form": "markdown",
+   "bucket": null,
+   "q13": "general",
+   "verdict": "pass",
+   "continued": false,
+   "pass_cellwise": true,
+   "data_points": 5,
+   "data_points_exact": true,
+   "ambiguous": 0,
+   "errors": {},
+   "errors_complete": true,
+   "numbers_missing": 0,
+   "numbers_extra": 0,
+   "settled": false
+  },
+  {
+   "id": "P17-T04",
+   "status": "unverified",
+   "form": "markdown",
+   "bucket": null,
+   "q13": "general",
+   "verdict": "pass",
+   "continued": false,
+   "pass_cellwise": true,
+   "data_points": 5,
+   "data_points_exact": true,
+   "ambiguous": 0,
+   "errors": {},
+   "errors_complete": true,
+   "numbers_missing": 0,
+   "numbers_extra": 0,
+   "settled": false
+  },
+  {
+   "id": "P17-T05",
+   "status": "unverified",
+   "form": "markdown",
+   "bucket": null,
+   "q13": "general",
+   "verdict": "pass",
+   "continued": false,
+   "pass_cellwise": false,
+   "data_points": 16,
+   "data_points_exact": true,
+   "ambiguous": 0,
+   "errors": {},
+   "errors_complete": true,
+   "numbers_missing": 0,
+   "numbers_extra": 0,
+   "settled": false
+  },
+  {
+   "id": "P17-T06",
+   "status": "unverified",
+   "form": "markdown",
+   "bucket": null,
+   "q13": "general",
+   "verdict": "pass",
+   "continued": false,
+   "pass_cellwise": false,
+   "data_points": 16,
+   "data_points_exact": true,
+   "ambiguous": 0,
+   "errors": {},
+   "errors_complete": true,
+   "numbers_missing": 0,
+   "numbers_extra": 0,
+   "settled": false
+  },
+  {
+   "id": "P17-T07",
+   "status": "unverified",
+   "form": "markdown",
+   "bucket": null,
+   "q13": "general",
+   "verdict": "pass",
+   "continued": false,
+   "pass_cellwise": false,
+   "data_points": 72,
+   "data_points_exact": true,
+   "ambiguous": 0,
+   "errors": {},
+   "errors_complete": true,
+   "numbers_missing": 0,
+   "numbers_extra": 0,
+   "settled": false
+  },
+  {
+   "id": "P17-T08",
+   "status": "unverified",
+   "form": "markdown",
+   "bucket": null,
+   "q13": "general",
+   "verdict": "pass",
+   "continued": false,
+   "pass_cellwise": true,
+   "data_points": 18,
+   "data_points_exact": true,
+   "ambiguous": 0,
+   "errors": {},
+   "errors_complete": true,
+   "numbers_missing": 0,
+   "numbers_extra": 0,
+   "settled": false
+  },
+  {
+   "id": "P18-T00",
+   "status": "unverified",
+   "form": "markdown",
+   "bucket": null,
+   "q13": "complex",
+   "verdict": "fail",
+   "continued": false,
+   "pass_cellwise": null,
+   "data_points": 120,
+   "data_points_exact": true,
+   "ambiguous": 0,
+   "errors": {
+    "association": 24
+   },
+   "errors_complete": true,
+   "numbers_missing": 0,
+   "numbers_extra": 0,
+   "settled": false
+  },
+  {
+   "id": "P18-T01",
+   "status": "unverified",
+   "form": "markdown",
+   "bucket": null,
+   "q13": "complex",
+   "verdict": "fail",
+   "continued": false,
+   "pass_cellwise": null,
+   "data_points": 84,
+   "data_points_exact": true,
+   "ambiguous": 0,
+   "errors": {
+    "association": 24
+   },
+   "errors_complete": true,
+   "numbers_missing": 0,
+   "numbers_extra": 0,
+   "settled": false
+  },
+  {
+   "id": "P18-T02",
+   "status": "unverified",
+   "form": "markdown",
+   "bucket": null,
+   "q13": "complex",
+   "verdict": "pass",
+   "continued": false,
+   "pass_cellwise": false,
+   "data_points": 12,
+   "data_points_exact": true,
+   "ambiguous": 0,
+   "errors": {},
+   "errors_complete": true,
+   "numbers_missing": 0,
+   "numbers_extra": 0,
+   "settled": false
+  },
+  {
+   "id": "P18-T03",
+   "status": "disputed",
+   "form": "markdown",
+   "bucket": null,
+   "q13": "general",
+   "verdict": "pass",
+   "continued": false,
+   "pass_cellwise": false,
+   "data_points": 6,
+   "data_points_exact": true,
+   "ambiguous": 0,
+   "errors": {},
+   "errors_complete": true,
+   "numbers_missing": 0,
+   "numbers_extra": 0,
+   "settled": false
+  },
+  {
+   "id": "P18-T04",
+   "status": "disputed",
+   "form": "markdown",
+   "bucket": null,
+   "q13": "complex",
+   "verdict": "pass",
+   "continued": false,
+   "pass_cellwise": false,
+   "data_points": 12,
+   "data_points_exact": true,
+   "ambiguous": 0,
+   "errors": {},
+   "errors_complete": true,
+   "numbers_missing": 0,
+   "numbers_extra": 0,
+   "settled": false
+  },
+  {
+   "id": "P18-T05",
+   "status": "unverified",
+   "form": "markdown",
+   "bucket": null,
+   "q13": "general",
+   "verdict": "pass",
+   "continued": false,
+   "pass_cellwise": false,
+   "data_points": 12,
+   "data_points_exact": true,
+   "ambiguous": 0,
+   "errors": {},
+   "errors_complete": true,
+   "numbers_missing": 0,
+   "numbers_extra": 0,
+   "settled": false
+  },
+  {
+   "id": "P18-T06",
+   "status": "unverified",
+   "form": "markdown",
+   "bucket": null,
+   "q13": "complex",
+   "verdict": "fail",
+   "continued": false,
+   "pass_cellwise": null,
+   "data_points": 80,
+   "data_points_exact": true,
+   "ambiguous": 0,
+   "errors": {
+    "association": 16
+   },
+   "errors_complete": true,
+   "numbers_missing": 0,
+   "numbers_extra": 0,
+   "settled": false
+  },
+  {
+   "id": "P18-T07",
+   "status": "disputed",
+   "form": "markdown",
+   "bucket": null,
+   "q13": "complex",
+   "verdict": "fail",
+   "continued": false,
+   "pass_cellwise": null,
+   "data_points": 56,
+   "data_points_exact": true,
+   "ambiguous": 0,
+   "errors": {
+    "association": 16
+   },
+   "errors_complete": true,
+   "numbers_missing": 0,
+   "numbers_extra": 0,
+   "settled": false
+  },
+  {
+   "id": "P19-T00",
+   "status": "disputed",
+   "form": "markdown",
+   "bucket": null,
+   "q13": "complex",
+   "verdict": "fail",
+   "continued": false,
+   "pass_cellwise": null,
+   "data_points": 70,
+   "data_points_exact": true,
+   "ambiguous": 0,
+   "errors": {
+    "association": 4
+   },
+   "errors_complete": true,
+   "numbers_missing": 0,
+   "numbers_extra": 0,
+   "settled": false
+  },
+  {
+   "id": "P19-T01",
+   "status": "disputed",
+   "form": "html",
+   "bucket": null,
+   "q13": "complex",
+   "verdict": "pass",
+   "continued": false,
+   "pass_cellwise": false,
+   "data_points": 48,
+   "data_points_exact": true,
+   "ambiguous": 0,
+   "errors": {},
+   "errors_complete": true,
+   "numbers_missing": 0,
+   "numbers_extra": 0,
+   "settled": false
+  },
+  {
+   "id": "P19-T02",
+   "status": "disputed",
+   "form": "html",
+   "bucket": null,
+   "q13": "complex",
+   "verdict": "pass",
+   "continued": false,
+   "pass_cellwise": false,
+   "data_points": 36,
+   "data_points_exact": true,
+   "ambiguous": 0,
+   "errors": {},
+   "errors_complete": true,
+   "numbers_missing": 0,
+   "numbers_extra": 0,
+   "settled": false
+  },
+  {
+   "id": "P19-T03",
+   "status": "disputed",
+   "form": "markdown",
+   "bucket": null,
+   "q13": "complex",
+   "verdict": "fail",
+   "continued": false,
+   "pass_cellwise": null,
+   "data_points": 30,
+   "data_points_exact": true,
+   "ambiguous": 0,
+   "errors": {
+    "association": 2
+   },
+   "errors_complete": true,
+   "numbers_missing": 0,
+   "numbers_extra": 0,
+   "settled": false
+  },
+  {
+   "id": "P19-T04",
+   "status": "disputed",
+   "form": "markdown",
+   "bucket": null,
+   "q13": "complex",
+   "verdict": "fail",
+   "continued": false,
+   "pass_cellwise": null,
+   "data_points": 56,
+   "data_points_exact": true,
+   "ambiguous": 0,
+   "errors": {
+    "association": 9
+   },
+   "errors_complete": true,
+   "numbers_missing": 0,
+   "numbers_extra": 0,
+   "settled": false
+  },
+  {
+   "id": "P19-T05",
+   "status": "disputed",
+   "form": "markdown",
+   "bucket": null,
+   "q13": "general",
+   "verdict": "pass",
+   "continued": false,
+   "pass_cellwise": false,
+   "data_points": 4,
+   "data_points_exact": true,
+   "ambiguous": 0,
+   "errors": {},
+   "errors_complete": true,
+   "numbers_missing": 0,
+   "numbers_extra": 0,
+   "settled": false
+  },
+  {
+   "id": "P19-T06",
+   "status": "disputed",
+   "form": "markdown",
+   "bucket": null,
+   "q13": "complex",
+   "verdict": "pass",
+   "continued": false,
+   "pass_cellwise": false,
+   "data_points": 16,
+   "data_points_exact": true,
+   "ambiguous": 0,
+   "errors": {},
+   "errors_complete": true,
+   "numbers_missing": 0,
+   "numbers_extra": 0,
+   "settled": false
+  },
+  {
+   "id": "P20-T00",
+   "status": "disputed",
+   "form": "html",
+   "bucket": "not_a_table",
+   "q13": null,
+   "verdict": null,
+   "continued": false,
+   "pass_cellwise": null,
+   "data_points": 0,
+   "data_points_exact": true,
+   "ambiguous": 0,
+   "errors": {},
+   "errors_complete": true,
+   "numbers_missing": 4,
+   "numbers_extra": 2,
+   "settled": false
+  },
+  {
+   "id": "P20-T01",
+   "status": "disputed",
+   "form": "html",
+   "bucket": null,
+   "q13": "complex",
+   "verdict": "fail",
+   "continued": false,
+   "pass_cellwise": null,
+   "data_points": 248,
+   "data_points_exact": true,
+   "ambiguous": 0,
+   "errors": {
+    "association": 73,
+    "altered": 5
+   },
+   "errors_complete": true,
+   "numbers_missing": 323,
+   "numbers_extra": 172,
+   "settled": false
+  },
+  {
+   "id": "P20-T02",
+   "status": "disputed",
+   "form": "markdown",
+   "bucket": null,
+   "q13": "complex",
+   "verdict": "fail",
+   "continued": false,
+   "pass_cellwise": null,
+   "data_points": 42,
+   "data_points_exact": true,
+   "ambiguous": 0,
+   "errors": {
+    "association": 4
+   },
+   "errors_complete": true,
+   "numbers_missing": 29,
+   "numbers_extra": 54,
+   "settled": false
+  },
+  {
+   "id": "P20-T03",
+   "status": "unverified",
+   "form": "markdown",
+   "bucket": null,
+   "q13": "general",
+   "verdict": "fail",
+   "continued": false,
+   "pass_cellwise": null,
+   "data_points": 30,
+   "data_points_exact": true,
+   "ambiguous": 0,
+   "errors": {
+    "association": 12
+   },
+   "errors_complete": true,
+   "numbers_missing": 0,
+   "numbers_extra": 0,
+   "settled": false
+  },
+  {
+   "id": "P20-T05",
+   "status": "unverified",
+   "form": "html",
+   "bucket": null,
+   "q13": "general",
+   "verdict": "pass",
+   "continued": false,
+   "pass_cellwise": true,
+   "data_points": 19,
+   "data_points_exact": true,
+   "ambiguous": 0,
+   "errors": {},
+   "errors_complete": true,
+   "numbers_missing": 0,
+   "numbers_extra": 0,
+   "settled": false
+  },
+  {
+   "id": "P20-T06",
+   "status": "unverified",
+   "form": "markdown",
+   "bucket": null,
+   "q13": "general",
+   "verdict": "pass",
+   "continued": false,
+   "pass_cellwise": true,
+   "data_points": 29,
+   "data_points_exact": true,
+   "ambiguous": 0,
+   "errors": {},
+   "errors_complete": true,
+   "numbers_missing": 0,
+   "numbers_extra": 0,
+   "settled": false
+  },
+  {
+   "id": "P20-T07",
+   "status": "disputed",
+   "form": "markdown",
+   "bucket": "not_a_table",
+   "q13": null,
+   "verdict": null,
+   "continued": false,
+   "pass_cellwise": null,
+   "data_points": null,
+   "data_points_exact": null,
+   "ambiguous": 0,
+   "errors": {},
+   "errors_complete": null,
+   "numbers_missing": 0,
+   "numbers_extra": 0,
+   "settled": false
+  },
+  {
+   "id": "P20-T08",
+   "status": "disputed",
+   "form": "markdown",
+   "bucket": null,
+   "q13": "general",
+   "verdict": "fail",
+   "continued": false,
+   "pass_cellwise": null,
+   "data_points": 81,
+   "data_points_exact": true,
+   "ambiguous": 0,
+   "errors": {
+    "association": 8
+   },
+   "errors_complete": true,
+   "numbers_missing": 0,
+   "numbers_extra": 0,
+   "settled": false
+  }
+ ],
+ "key_comparisons": [
+  {
+   "id": "P01-K1",
+   "section": "abstract",
+   "table_id": "P01-T00",
+   "result": "wrong",
+   "status": "disputed",
+   "table_verdict": "fail"
+  },
+  {
+   "id": "P01-K2",
+   "section": "introduction",
+   "table_id": "P01-T00",
+   "result": "correct",
+   "status": "disputed",
+   "table_verdict": "fail"
+  },
+  {
+   "id": "P01-K3",
+   "section": "introduction",
+   "table_id": "P01-T00",
+   "result": "correct",
+   "status": "disputed",
+   "table_verdict": "fail"
+  },
+  {
+   "id": "P01-K4",
+   "section": "introduction",
+   "table_id": "P01-T01",
+   "result": "correct",
+   "status": "disputed",
+   "table_verdict": "pass"
+  },
+  {
+   "id": "P01-K5",
+   "section": "results",
+   "table_id": "P01-T00",
+   "result": "correct",
+   "status": "disputed",
+   "table_verdict": "fail"
+  },
+  {
+   "id": "P02-K1",
+   "section": "abstract",
+   "table_id": "P02-T00",
+   "result": "not_on_this_table",
+   "status": "disputed",
+   "table_verdict": "fail"
+  },
+  {
+   "id": "P02-K2",
+   "section": "results",
+   "table_id": "P02-T00",
+   "result": "wrong",
+   "status": "disputed",
+   "table_verdict": "fail"
+  },
+  {
+   "id": "P02-K3",
+   "section": "results",
+   "table_id": "P02-T00",
+   "result": "wrong",
+   "status": "disputed",
+   "table_verdict": "fail"
+  },
+  {
+   "id": "P02-K4",
+   "section": "results",
+   "table_id": "P02-T00",
+   "result": "wrong",
+   "status": "disputed",
+   "table_verdict": "fail"
+  },
+  {
+   "id": "P02-K5",
+   "section": "results",
+   "table_id": "P02-T00",
+   "result": "not_on_this_table",
+   "status": "disputed",
+   "table_verdict": "fail"
+  },
+  {
+   "id": "P03-K1",
+   "section": "abstract",
+   "table_id": "P03-T00",
+   "result": "correct",
+   "status": "disputed",
+   "table_verdict": "fail"
+  },
+  {
+   "id": "P03-K2",
+   "section": "abstract",
+   "table_id": "P03-T03",
+   "result": "wrong",
+   "status": "disputed",
+   "table_verdict": "fail"
+  },
+  {
+   "id": "P03-K3",
+   "section": "abstract",
+   "table_id": "P03-T04",
+   "result": "wrong",
+   "status": "disputed",
+   "table_verdict": "fail"
+  },
+  {
+   "id": "P03-K4",
+   "section": "introduction",
+   "table_id": "P03-T00",
+   "result": "wrong",
+   "status": "disputed",
+   "table_verdict": "fail"
+  },
+  {
+   "id": "P03-K5",
+   "section": "introduction",
+   "table_id": "P03-T00",
+   "result": "correct",
+   "status": "disputed",
+   "table_verdict": "fail"
+  },
+  {
+   "id": "P04-K1",
+   "section": "abstract",
+   "table_id": "P04-T00",
+   "result": "wrong",
+   "status": "disputed",
+   "table_verdict": "fail"
+  },
+  {
+   "id": "P04-K2",
+   "section": "abstract",
+   "table_id": "P04-T00",
+   "result": "wrong",
+   "status": "disputed",
+   "table_verdict": "fail"
+  },
+  {
+   "id": "P04-K3",
+   "section": "introduction",
+   "table_id": "P04-T00",
+   "result": "wrong",
+   "status": "disputed",
+   "table_verdict": "fail"
+  },
+  {
+   "id": "P04-K4",
+   "section": "introduction",
+   "table_id": "P04-T00",
+   "result": "wrong",
+   "status": "disputed",
+   "table_verdict": "fail"
+  },
+  {
+   "id": "P04-K5",
+   "section": "introduction",
+   "table_id": "P04-T03",
+   "result": "wrong",
+   "status": "disputed",
+   "table_verdict": "fail"
+  },
+  {
+   "id": "P05-K1",
+   "section": "abstract",
+   "table_id": "P05-T00",
+   "result": "not_on_this_table",
+   "status": "disputed",
+   "table_verdict": "fail"
+  },
+  {
+   "id": "P05-K2",
+   "section": "introduction",
+   "table_id": "P05-T00",
+   "result": "not_on_this_table",
+   "status": "disputed",
+   "table_verdict": "fail"
+  },
+  {
+   "id": "P05-K3",
+   "section": "conclusion",
+   "table_id": "P05-T00",
+   "result": "correct",
+   "status": "disputed",
+   "table_verdict": "fail"
+  },
+  {
+   "id": "P05-K4",
+   "section": "results",
+   "table_id": "P05-T00",
+   "result": "correct",
+   "status": "disputed",
+   "table_verdict": "fail"
+  },
+  {
+   "id": "P05-K5",
+   "section": "results",
+   "table_id": "P05-T00",
+   "result": "correct",
+   "status": "disputed",
+   "table_verdict": "fail"
+  },
+  {
+   "id": "P06-K1",
+   "section": "abstract",
+   "table_id": "P06-T00",
+   "result": "correct",
+   "status": "disputed",
+   "table_verdict": "fail"
+  },
+  {
+   "id": "P06-K2",
+   "section": "abstract",
+   "table_id": "P06-T02",
+   "result": "not_on_this_table",
+   "status": "disputed",
+   "table_verdict": "pass"
+  },
+  {
+   "id": "P06-K3",
+   "section": "introduction",
+   "table_id": "P06-T00",
+   "result": "correct",
+   "status": "disputed",
+   "table_verdict": "fail"
+  },
+  {
+   "id": "P06-K4",
+   "section": "introduction",
+   "table_id": "P06-T02",
+   "result": "not_on_this_table",
+   "status": "disputed",
+   "table_verdict": "pass"
+  },
+  {
+   "id": "P06-K5",
+   "section": "introduction",
+   "table_id": "P06-T02",
+   "result": "correct",
+   "status": "disputed",
+   "table_verdict": "pass"
+  },
+  {
+   "id": "P07-K1",
+   "section": "abstract",
+   "table_id": "P07-T00",
+   "result": "correct",
+   "status": "disputed",
+   "table_verdict": "pass"
+  },
+  {
+   "id": "P07-K2",
+   "section": "introduction",
+   "table_id": "P07-T00",
+   "result": "correct",
+   "status": "disputed",
+   "table_verdict": "pass"
+  },
+  {
+   "id": "P07-K3",
+   "section": "conclusion",
+   "table_id": "P07-T00",
+   "result": "correct",
+   "status": "disputed",
+   "table_verdict": "pass"
+  },
+  {
+   "id": "P07-K4",
+   "section": "results",
+   "table_id": "P07-T00",
+   "result": "correct",
+   "status": "disputed",
+   "table_verdict": "pass"
+  },
+  {
+   "id": "P07-K5",
+   "section": "results",
+   "table_id": "P07-T00",
+   "result": "correct",
+   "status": "disputed",
+   "table_verdict": "pass"
+  },
+  {
+   "id": "P08-K1",
+   "section": "abstract",
+   "table_id": "P08-T00",
+   "result": "wrong",
+   "status": "disputed",
+   "table_verdict": "fail"
+  },
+  {
+   "id": "P08-K2",
+   "section": "introduction",
+   "table_id": "P08-T00",
+   "result": "wrong",
+   "status": "disputed",
+   "table_verdict": "fail"
+  },
+  {
+   "id": "P08-K3",
+   "section": "introduction",
+   "table_id": "P08-T00",
+   "result": "wrong",
+   "status": "disputed",
+   "table_verdict": "fail"
+  },
+  {
+   "id": "P08-K4",
+   "section": "results",
+   "table_id": "P08-T00",
+   "result": "wrong",
+   "status": "disputed",
+   "table_verdict": "fail"
+  },
+  {
+   "id": "P08-K5",
+   "section": "results",
+   "table_id": "P08-T00",
+   "result": "wrong",
+   "status": "disputed",
+   "table_verdict": "fail"
+  },
+  {
+   "id": "P09-K1",
+   "section": "results",
+   "table_id": "P09-T00",
+   "result": "wrong",
+   "status": "unverified",
+   "table_verdict": "fail"
+  },
+  {
+   "id": "P09-K2",
+   "section": "results",
+   "table_id": "P09-T00",
+   "result": "wrong",
+   "status": "unverified",
+   "table_verdict": "fail"
+  },
+  {
+   "id": "P09-K3",
+   "section": "results",
+   "table_id": "P09-T01",
+   "result": "correct",
+   "status": "disputed",
+   "table_verdict": "pass"
+  },
+  {
+   "id": "P09-K4",
+   "section": "results",
+   "table_id": "P09-T00",
+   "result": "wrong",
+   "status": "unverified",
+   "table_verdict": "fail"
+  },
+  {
+   "id": "P09-K5",
+   "section": "results",
+   "table_id": "P09-T02",
+   "result": "correct",
+   "status": "disputed",
+   "table_verdict": "pass"
+  },
+  {
+   "id": "P10-K1",
+   "section": "abstract",
+   "table_id": "P10-T00",
+   "result": "not_on_this_table",
+   "status": "disputed",
+   "table_verdict": "pass"
+  },
+  {
+   "id": "P10-K2",
+   "section": "introduction",
+   "table_id": "P10-T00",
+   "result": "correct",
+   "status": "disputed",
+   "table_verdict": "pass"
+  },
+  {
+   "id": "P10-K3",
+   "section": "results",
+   "table_id": "P10-T00",
+   "result": "correct",
+   "status": "disputed",
+   "table_verdict": "pass"
+  },
+  {
+   "id": "P10-K4",
+   "section": "results",
+   "table_id": "P10-T02",
+   "result": "wrong",
+   "status": "disputed",
+   "table_verdict": "fail"
+  },
+  {
+   "id": "P10-K5",
+   "section": "results",
+   "table_id": "P10-T00",
+   "result": "correct",
+   "status": "disputed",
+   "table_verdict": "pass"
+  },
+  {
+   "id": "P11-K1",
+   "section": "introduction",
+   "table_id": "P11-T00",
+   "result": "wrong",
+   "status": "disputed",
+   "table_verdict": "fail"
+  },
+  {
+   "id": "P11-K2",
+   "section": "introduction",
+   "table_id": "P11-T00",
+   "result": "wrong",
+   "status": "disputed",
+   "table_verdict": "fail"
+  },
+  {
+   "id": "P11-K3",
+   "section": "results",
+   "table_id": "P11-T00",
+   "result": "wrong",
+   "status": "disputed",
+   "table_verdict": "fail"
+  },
+  {
+   "id": "P11-K4",
+   "section": "results",
+   "table_id": "P11-T00",
+   "result": "wrong",
+   "status": "disputed",
+   "table_verdict": "fail"
+  },
+  {
+   "id": "P11-K5",
+   "section": "results",
+   "table_id": "P11-T00",
+   "result": "wrong",
+   "status": "disputed",
+   "table_verdict": "fail"
+  },
+  {
+   "id": "P12-K1",
+   "section": "abstract",
+   "table_id": "P12-T01",
+   "result": "correct",
+   "status": "disputed",
+   "table_verdict": "fail"
+  },
+  {
+   "id": "P12-K2",
+   "section": "abstract",
+   "table_id": "P12-T00",
+   "result": "correct",
+   "status": "disputed",
+   "table_verdict": "pass"
+  },
+  {
+   "id": "P12-K3",
+   "section": "results",
+   "table_id": "P12-T00",
+   "result": "correct",
+   "status": "disputed",
+   "table_verdict": "pass"
+  },
+  {
+   "id": "P12-K4",
+   "section": "results",
+   "table_id": "P12-T01",
+   "result": "not_on_this_table",
+   "status": "disputed",
+   "table_verdict": "fail"
+  },
+  {
+   "id": "P12-K5",
+   "section": "results",
+   "table_id": "P12-T01",
+   "result": "not_on_this_table",
+   "status": "disputed",
+   "table_verdict": "fail"
+  },
+  {
+   "id": "P13-K1",
+   "section": "abstract",
+   "table_id": "P13-T01",
+   "result": "correct",
+   "status": "disputed",
+   "table_verdict": "fail"
+  },
+  {
+   "id": "P13-K2",
+   "section": "introduction",
+   "table_id": "P13-T01",
+   "result": "correct",
+   "status": "disputed",
+   "table_verdict": "fail"
+  },
+  {
+   "id": "P13-K3",
+   "section": "results",
+   "table_id": "P13-T01",
+   "result": "correct",
+   "status": "disputed",
+   "table_verdict": "fail"
+  },
+  {
+   "id": "P13-K4",
+   "section": "results",
+   "table_id": "P13-T01",
+   "result": "correct",
+   "status": "disputed",
+   "table_verdict": "fail"
+  },
+  {
+   "id": "P13-K5",
+   "section": "results",
+   "table_id": "P13-T01",
+   "result": "correct",
+   "status": "disputed",
+   "table_verdict": "fail"
+  },
+  {
+   "id": "P14-K1",
+   "section": "abstract",
+   "table_id": "P14-T00",
+   "result": "wrong",
+   "status": "disputed",
+   "table_verdict": "fail"
+  },
+  {
+   "id": "P14-K2",
+   "section": "abstract",
+   "table_id": "P14-T00",
+   "result": "wrong",
+   "status": "disputed",
+   "table_verdict": "fail"
+  },
+  {
+   "id": "P14-K3",
+   "section": "introduction",
+   "table_id": "P14-T00",
+   "result": "wrong",
+   "status": "disputed",
+   "table_verdict": "fail"
+  },
+  {
+   "id": "P14-K4",
+   "section": "introduction",
+   "table_id": "P14-T00",
+   "result": "wrong",
+   "status": "disputed",
+   "table_verdict": "fail"
+  },
+  {
+   "id": "P14-K5",
+   "section": "introduction",
+   "table_id": "P14-T00",
+   "result": "wrong",
+   "status": "disputed",
+   "table_verdict": "fail"
+  },
+  {
+   "id": "P15-K1",
+   "section": "abstract",
+   "table_id": "P15-T01",
+   "result": "wrong",
+   "status": "disputed",
+   "table_verdict": "fail"
+  },
+  {
+   "id": "P15-K2",
+   "section": "abstract",
+   "table_id": "P15-T02",
+   "result": "wrong",
+   "status": "disputed",
+   "table_verdict": "fail"
+  },
+  {
+   "id": "P15-K3",
+   "section": "introduction",
+   "table_id": "P15-T01",
+   "result": "wrong",
+   "status": "disputed",
+   "table_verdict": "fail"
+  },
+  {
+   "id": "P15-K4",
+   "section": "introduction",
+   "table_id": "P15-T02",
+   "result": "wrong",
+   "status": "disputed",
+   "table_verdict": "fail"
+  },
+  {
+   "id": "P15-K5",
+   "section": "introduction",
+   "table_id": "P15-T03",
+   "result": "correct",
+   "status": "unverified",
+   "table_verdict": "pass"
+  },
+  {
+   "id": "P17-K1",
+   "section": "introduction",
+   "table_id": "P17-T01",
+   "result": "correct",
+   "status": "unverified",
+   "table_verdict": "pass"
+  },
+  {
+   "id": "P17-K2",
+   "section": "introduction",
+   "table_id": "P17-T01",
+   "result": "correct",
+   "status": "unverified",
+   "table_verdict": "pass"
+  },
+  {
+   "id": "P17-K3",
+   "section": "introduction",
+   "table_id": "P17-T00",
+   "result": "correct",
+   "status": "unverified",
+   "table_verdict": "pass"
+  },
+  {
+   "id": "P17-K4",
+   "section": "results",
+   "table_id": "P17-T00",
+   "result": "correct",
+   "status": "unverified",
+   "table_verdict": "pass"
+  },
+  {
+   "id": "P17-K5",
+   "section": "results",
+   "table_id": "P17-T01",
+   "result": "correct",
+   "status": "unverified",
+   "table_verdict": "pass"
+  },
+  {
+   "id": "P18-K1",
+   "section": "abstract",
+   "table_id": "P18-T00",
+   "result": "correct",
+   "status": "unverified",
+   "table_verdict": "fail"
+  },
+  {
+   "id": "P18-K2",
+   "section": "abstract",
+   "table_id": "P18-T01",
+   "result": "correct",
+   "status": "unverified",
+   "table_verdict": "fail"
+  },
+  {
+   "id": "P18-K3",
+   "section": "introduction",
+   "table_id": "P18-T00",
+   "result": "correct",
+   "status": "unverified",
+   "table_verdict": "fail"
+  },
+  {
+   "id": "P18-K4",
+   "section": "introduction",
+   "table_id": "P18-T01",
+   "result": "correct",
+   "status": "unverified",
+   "table_verdict": "fail"
+  },
+  {
+   "id": "P18-K5",
+   "section": "conclusion",
+   "table_id": "P18-T00",
+   "result": "correct",
+   "status": "unverified",
+   "table_verdict": "fail"
+  },
+  {
+   "id": "P19-K1",
+   "section": "results",
+   "table_id": "P19-T00",
+   "result": "wrong",
+   "status": "disputed",
+   "table_verdict": "fail"
+  },
+  {
+   "id": "P19-K2",
+   "section": "results",
+   "table_id": "P19-T00",
+   "result": "wrong",
+   "status": "disputed",
+   "table_verdict": "fail"
+  },
+  {
+   "id": "P19-K3",
+   "section": "results",
+   "table_id": "P19-T00",
+   "result": "correct",
+   "status": "disputed",
+   "table_verdict": "fail"
+  },
+  {
+   "id": "P19-K4",
+   "section": "results",
+   "table_id": "P19-T00",
+   "result": "correct",
+   "status": "disputed",
+   "table_verdict": "fail"
+  },
+  {
+   "id": "P19-K5",
+   "section": "results",
+   "table_id": "P19-T00",
+   "result": "correct",
+   "status": "disputed",
+   "table_verdict": "fail"
+  },
+  {
+   "id": "P20-K1",
+   "section": "abstract",
+   "table_id": "P20-T01",
+   "result": "wrong",
+   "status": "disputed",
+   "table_verdict": "fail"
+  },
+  {
+   "id": "P20-K2",
+   "section": "introduction",
+   "table_id": "P20-T01",
+   "result": "wrong",
+   "status": "disputed",
+   "table_verdict": "fail"
+  },
+  {
+   "id": "P20-K3",
+   "section": "introduction",
+   "table_id": "P20-T01",
+   "result": "wrong",
+   "status": "disputed",
+   "table_verdict": "fail"
+  },
+  {
+   "id": "P20-K4",
+   "section": "introduction",
+   "table_id": "P20-T01",
+   "result": "wrong",
+   "status": "disputed",
+   "table_verdict": "fail"
+  },
+  {
+   "id": "P20-K5",
+   "section": "introduction",
+   "table_id": "P20-T01",
+   "result": "correct",
+   "status": "disputed",
+   "table_verdict": "fail"
+  }
+ ],
+ "controls": [
+  {
+   "id": "P01-T00",
+   "source": "#84 E0",
+   "verdict": "fail",
+   "q13": "complex",
+   "by_hand": true,
+   "overlap": 1.0,
+   "161": "wrong",
+   "ours": "fail",
+   "ours_cellwise": "fail"
+  },
+  {
+   "id": "P03-T07",
+   "source": "#84 E0",
+   "verdict": "fail",
+   "q13": "complex",
+   "by_hand": false,
+   "overlap": 1.0,
+   "ours": "fail",
+   "ours_cellwise": "fail"
+  },
+  {
+   "id": "P05-T02",
+   "source": "#84 E0",
+   "verdict": "pass",
+   "q13": "complex",
+   "by_hand": true,
+   "overlap": 1.0,
+   "ours": "pass",
+   "ours_cellwise": "fail"
+  },
+  {
+   "id": "P06-T05",
+   "source": "#84 E0",
+   "verdict": "fail",
+   "q13": "complex",
+   "by_hand": false,
+   "overlap": 1.0,
+   "ours": "fail",
+   "ours_cellwise": "fail"
+  },
+  {
+   "id": "P10-T05",
+   "source": "#84 E0",
+   "verdict": "fail",
+   "q13": "ordinary",
+   "by_hand": false,
+   "overlap": 1.0,
+   "ours": "fail",
+   "ours_cellwise": "fail"
+  },
+  {
+   "id": "P11-T01",
+   "source": "#84 E0",
+   "verdict": "fail",
+   "q13": "ordinary",
+   "by_hand": true,
+   "overlap": 1.0,
+   "ours": "fail",
+   "ours_cellwise": "fail"
+  },
+  {
+   "id": "P11-T02",
+   "source": "#84 E0",
+   "verdict": "fail",
+   "q13": "complex",
+   "by_hand": false,
+   "overlap": 1.0,
+   "ours": "fail",
+   "ours_cellwise": "fail"
+  },
+  {
+   "id": "P13-T03",
+   "source": "#84 E0",
+   "verdict": "fail",
+   "q13": "ordinary",
+   "by_hand": true,
+   "overlap": 1.0,
+   "ours": "fail",
+   "ours_cellwise": "fail"
+  },
+  {
+   "id": "P13-T05",
+   "source": "#84 E0",
+   "verdict": "fail",
+   "q13": "ordinary",
+   "by_hand": true,
+   "overlap": 1.0,
+   "ours": "fail",
+   "ours_cellwise": "fail"
+  },
+  {
+   "id": "P13-T06",
+   "source": "#84 E0",
+   "verdict": "pass",
+   "q13": "ordinary",
+   "by_hand": true,
+   "overlap": 1.0,
+   "ours": "pass",
+   "ours_cellwise": "fail"
+  },
+  {
+   "id": "P15-T05",
+   "source": "#84 E0",
+   "verdict": "pass",
+   "q13": "ordinary",
+   "by_hand": true,
+   "overlap": 1.0,
+   "ours": "pass",
+   "ours_cellwise": "fail"
+  },
+  {
+   "id": "P15-T14",
+   "source": "#84 E0",
+   "verdict": "pass",
+   "q13": "ordinary",
+   "by_hand": true,
+   "overlap": 1.0,
+   "ours": "pass",
+   "ours_cellwise": "fail"
+  },
+  {
+   "id": "P19-T01",
+   "source": "#84 E0",
+   "verdict": "pass",
+   "q13": "complex",
+   "by_hand": true,
+   "overlap": 1.0,
+   "ours": "pass",
+   "ours_cellwise": "fail"
+  },
+  {
+   "id": "P19-T02",
+   "source": "#84 E0",
+   "verdict": "pass",
+   "q13": "complex",
+   "by_hand": true,
+   "overlap": 1.0,
+   "ours": "pass",
+   "ours_cellwise": "fail"
+  },
+  {
+   "id": "P20-T08",
+   "source": "#84 E0",
+   "verdict": "fail",
+   "q13": "ordinary",
+   "by_hand": false,
+   "overlap": 1.0,
+   "ours": "fail",
+   "ours_cellwise": "fail"
+  },
+  {
+   "id": "P01-T01",
+   "161": "wrong",
+   "ours": "pass",
+   "ours_cellwise": "fail"
+  },
+  {
+   "id": "P01-T02",
+   "161": "wrong",
+   "ours": "fail",
+   "ours_cellwise": "fail"
+  },
+  {
+   "id": "P01-T03",
+   "161": "wrong",
+   "ours": "pass",
+   "ours_cellwise": "fail"
+  },
+  {
+   "id": "P01-T04",
+   "161": "wrong",
+   "ours": "pass",
+   "ours_cellwise": "fail"
+  },
+  {
+   "id": "P01-T05",
+   "161": "wrong",
+   "ours": "pass",
+   "ours_cellwise": "fail"
+  },
+  {
+   "id": "P01-T06",
+   "161": "wrong",
+   "ours": "fail",
+   "ours_cellwise": "fail"
+  },
+  {
+   "id": "P08-T00",
+   "161": "wrong",
+   "ours": "fail",
+   "ours_cellwise": "fail"
+  },
+  {
+   "id": "P08-T01",
+   "161": "wrong",
+   "ours": "pass",
+   "ours_cellwise": "fail"
+  },
+  {
+   "id": "P08-T02",
+   "161": "wrong",
+   "ours": "pass",
+   "ours_cellwise": "fail"
+  },
+  {
+   "id": "P08-T03",
+   "161": "wrong",
+   "ours": "pass",
+   "ours_cellwise": "fail"
+  }
+ ],
+ "unconfirmed_citations": [
+  {
+   "id": "P01-T06",
+   "type": "altered"
+  },
+  {
+   "id": "P05-T04",
+   "type": "altered"
+  },
+  {
+   "id": "P05-T04",
+   "type": "altered"
+  },
+  {
+   "id": "P06-T11",
+   "type": "altered"
+  },
+  {
+   "id": "P06-T11",
+   "type": "altered"
+  },
+  {
+   "id": "P06-T11",
+   "type": "altered"
+  },
+  {
+   "id": "P06-T13",
+   "type": "association"
+  },
+  {
+   "id": "P06-T13",
+   "type": "association"
+  },
+  {
+   "id": "P06-T13",
+   "type": "association"
+  },
+  {
+   "id": "P06-T13",
+   "type": "association"
+  },
+  {
+   "id": "P06-T14",
+   "type": "association"
+  },
+  {
+   "id": "P06-T14",
+   "type": "association"
+  },
+  {
+   "id": "P06-T14",
+   "type": "association"
+  },
+  {
+   "id": "P06-T15",
+   "type": "association"
+  },
+  {
+   "id": "P06-T15",
+   "type": "association"
+  },
+  {
+   "id": "P06-T15",
+   "type": "association"
+  },
+  {
+   "id": "P06-T15",
+   "type": "association"
+  },
+  {
+   "id": "P10-T05",
+   "type": "association"
+  },
+  {
+   "id": "P10-T05",
+   "type": "association"
+  },
+  {
+   "id": "P10-T05",
+   "type": "association"
+  },
+  {
+   "id": "P12-T01",
+   "type": "association"
+  },
+  {
+   "id": "P12-T01",
+   "type": "association"
+  },
+  {
+   "id": "P12-T01",
+   "type": "association"
+  },
+  {
+   "id": "P12-T01",
+   "type": "association"
+  },
+  {
+   "id": "P12-T01",
+   "type": "association"
+  },
+  {
+   "id": "P12-T01",
+   "type": "association"
+  },
+  {
+   "id": "P15-T13",
+   "type": "altered"
+  },
+  {
+   "id": "P20-T01",
+   "type": "association"
+  },
+  {
+   "id": "P20-T01",
+   "type": "association"
+  },
+  {
+   "id": "P20-T01",
+   "type": "association"
+  },
+  {
+   "id": "P20-T01",
+   "type": "association"
+  },
+  {
+   "id": "P20-T01",
+   "type": "association"
+  },
+  {
+   "id": "P20-T01",
+   "type": "association"
+  },
+  {
+   "id": "P20-T01",
+   "type": "association"
+  },
+  {
+   "id": "P20-T01",
+   "type": "association"
+  },
+  {
+   "id": "P20-T01",
+   "type": "association"
+  },
+  {
+   "id": "P20-T01",
+   "type": "association"
+  },
+  {
+   "id": "P20-T01",
+   "type": "association"
+  },
+  {
+   "id": "P20-T01",
+   "type": "association"
+  },
+  {
+   "id": "P20-T01",
+   "type": "association"
+  },
+  {
+   "id": "P20-T01",
+   "type": "association"
+  },
+  {
+   "id": "P20-T01",
+   "type": "association"
+  },
+  {
+   "id": "P20-T01",
+   "type": "association"
+  },
+  {
+   "id": "P20-T01",
+   "type": "association"
+  },
+  {
+   "id": "P20-T01",
+   "type": "association"
+  },
+  {
+   "id": "P20-T01",
+   "type": "association"
+  },
+  {
+   "id": "P20-T01",
+   "type": "association"
+  },
+  {
+   "id": "P20-T01",
+   "type": "association"
+  },
+  {
+   "id": "P20-T01",
+   "type": "association"
+  },
+  {
+   "id": "P20-T01",
+   "type": "association"
+  },
+  {
+   "id": "P20-T01",
+   "type": "association"
+  },
+  {
+   "id": "P20-T01",
+   "type": "association"
+  },
+  {
+   "id": "P20-T01",
+   "type": "association"
+  }
+ ],
+ "second_fail_sample": [
+  "P01-T00",
+  "P01-T06",
+  "P03-T06",
+  "P03-T12",
+  "P04-T02",
+  "P04-T04",
+  "P05-T00",
+  "P05-T01",
+  "P06-T08",
+  "P09-T03",
+  "P10-T05",
+  "P15-T07",
+  "P15-T12",
+  "P15-T13",
+  "P18-T07"
+ ],
+ "disagreements": [
+  "P03-T12",
+  "P07-T00"
+ ]
+}
