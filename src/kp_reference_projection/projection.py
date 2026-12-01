@@ -89,6 +89,7 @@ LIVE = ["building", "serving", "retained"]  # the Builds that follow the feed an
 RETENTION_S = 7 * 24 * 3600  # DR D2's default
 REPORT_LIFETIME_S = 24 * 3600  # a report is resent this long from issued_at, then a view (§7.4)
 VIEW_PAGE = 1000  # entries per repair view page, the most a page takes (spec §7.4)
+REGISTRATION_FACTS = 1000  # the most facts one registration takes (spec §7.4)
 MINI_BATCH_SIZE = 10  # N: a composite product is built once this many of its Documents wait
 MINI_BATCH_WAIT_S = 300.0  # T: or once the oldest waited this long; below start_deadline_s (§7.2)
 TRIES = 5  # runs that fail one Document before it is given up until its next event
@@ -217,6 +218,11 @@ class Member(NamedTuple):
 
 class Unsettled(Exception):
     """The state kept moving while the run wrote: the run is retried."""
+
+
+class TooManyDocuments(Exception):
+    """A composite product has more Documents than one registration takes: the run is retried
+    and fails again until some leave."""
 
 
 class Retired(Exception):
@@ -1421,6 +1427,16 @@ class Projection:
             return True
         if not keep:
             return True
+        # shortcut: a product registers every member in one call (DR §5.2), so above one call's
+        # facts it fails each run; raise it or split the call once the contract allows (#296).
+        if len(keep) > REGISTRATION_FACTS:
+            log.warning(
+                "product too large: build_id=%s resource_id=%s count=%s",
+                build_id,
+                resource_id,
+                len(keep),
+            )
+            raise TooManyDocuments
         for uid in fresh:
             _, current, _ = keep[uid]
             unit = (uid, current["canonical_revision_id"])

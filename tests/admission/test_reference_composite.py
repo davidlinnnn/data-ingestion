@@ -848,3 +848,33 @@ def test_the_composite_layout_and_its_mini_batch_are_read_from_the_settings(
 )
 def test_a_malformed_composite_setting_exits_2(monkeypatch, root_logging, name, value):
     assert main_with(monkeypatch, {name: value})[0] == 2
+
+
+async def test_a_product_above_the_registration_limit_fails_before_registering_and_still_removes(
+    conn, platform, store
+):
+    """#302: a registration takes 1–1000 facts and a product registers every member at once
+    (DR §5.2), so a product of 1002 Documents cannot be registered. Its run fails with its own
+    reason before sending one; a deletion from it is still removed."""
+    p = await composite(conn, platform, store, size=1000, retry_s=3600)
+    first = [await submitted(conn, platform, f"N{i:04}") for i in range(1000)]
+    await settle(p)  # 1000, the most one registration takes: written
+    await submitted(conn, platform, "Y"), await submitted(conn, platform, "Z")
+    await settle(p)
+    await age(store)
+    sent = len(registrations(platform))
+    before = sample("kp_projection_failures_total", step="product", reason="TooManyDocuments")
+    await settle(p)  # the mini-batch is due: the run fails, retried after retry_s
+    failed = sample("kp_projection_failures_total", step="product", reason="TooManyDocuments")
+    refused = len(registrations(platform)) - sent
+
+    await delete(conn, "N0000")
+    await settle(p)  # its narrowing run removes it, then fails again with 1001 left
+    removed = [row for row in await mirror(conn) if row[0] == first[0]]
+
+    assert sent == 1 and refused == 0  # nothing sent past the limit
+    assert failed - before == 1
+    assert removed == [(first[0], "s1/hr-all", "removed", "crv_n00001")]
+    assert sample("kp_projection_failures_total", step="product", reason="TooManyDocuments") == (
+        failed + 1
+    )
