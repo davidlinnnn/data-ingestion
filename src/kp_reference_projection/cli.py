@@ -56,8 +56,8 @@ capture to its install), `kp_projection_repair_request_age_seconds` (the oldest 
 standing at the last heartbeat: alert when it stays above a few heartbeats) and
 `kp_projection_reader_halted` (1 while the reader stopped on a cursor refused as ahead of the
 feed: alert on 1) and `kp_projection_reader_caught_up` (1 once the reader, since the process
-started, read the feed to its head with no work waiting: after a restore, the query and Source
-Deletion's judgment wait for it); the reader's lag is the platform's
+started, read the feed to its head with no work waiting but a candidate's: after a restore,
+the query and Source Deletion's judgment wait for it); the reader's lag is the platform's
 `kp_feed_consumer_lag_seconds{projection}`, and the views it took are
 `kp_serving_repair_views_total`. Log lines carry `projection`,
 `build_id`, `switch_seq`, `source_id`, `profile_seq`, `document_uid`, `resource_id`,

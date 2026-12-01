@@ -181,7 +181,6 @@ async def test_the_process_ends_4_naming_the_build_and_the_reason(
     ("after", "ahead"),
     [
         ("facts", 0),
-        ("facts", 50),
         ("switch", 0),
         ("switch", 50),
         ("its own switch", 0),
@@ -221,6 +220,49 @@ async def test_a_restored_database_asked_for_the_build_it_holds_sends_nothing(
 
     assert (ended.value.build_id, ended.value.reason) == (named, "DATABASE_BEHIND")
     assert calls(platform) == [("GET", "/report/v1/builds")]
+
+
+async def test_a_restore_that_lost_only_facts_numbered_below_its_sequence_goes_on_safely(
+    conn, platform, store, reader
+):
+    """The limit of the check: a sequence that came back ahead of the facts the platform took
+    after the restore point hides them. The Build goes on, and nothing it sends is older."""
+    await ready_document(conn, platform, reader, "A")
+    await backed_up(store)
+    b, _ = await ready_document(conn, platform, reader, "B")
+    await restored(store, ahead=50)
+    [(top,)] = await (await conn.execute("SELECT max(fact_version) FROM serving_fact")).fetchall()
+    platform.sent.clear()
+
+    same = await switched(platform, store, "b1")
+    await beat(same)
+
+    assert versions_sent(platform) and min(versions_sent(platform)) > top
+    assert await readiness(platform, "B") == "ready"
+    await consistent_build(conn, store, "b1")
+    assert (await beat(same))["b1"]["repair_requested"] is None
+
+
+async def test_a_build_repaired_by_a_view_starts_again_on_its_database(
+    conn, platform, store, reader
+):
+    """A view stamps its keys with a watermark from the sequence the Builds share, above the
+    candidate's own facts once another number was taken after them: nothing was lost."""
+    await ready_document(conn, platform, reader, "A")
+    candidate = projection(platform, store, "b2")
+    await candidate.start()
+    await candidate.read_once()
+    while await candidate.work_once():
+        pass
+    async with store.connection() as local:  # another Build's number, or a write rolled back
+        await local.execute("SELECT nextval('fact_version')")
+        [(own,)] = await (
+            await local.execute("SELECT max(fact_version) FROM entry WHERE build_id = 'b2'")
+        ).fetchall()
+    assert await candidate.repair("b2") == "installed"
+    assert (await candidate.sdk.builds())["b2"]["fact_version"] > own
+
+    await projection(platform, store, "b2").start()  # a deploy before its next fact
 
 
 @pytest.mark.parametrize("retained", [False, True])
@@ -359,7 +401,16 @@ async def test_content_deleted_after_the_restore_point_is_removed_once_the_reade
     while await rebuild.read_once():
         pass
     assert sample("kp_projection_reader_caught_up") == 0  # at the head, A's removal waiting
-    assert a in await found(store, "body")
-    await settle(rebuild)
+    while a in await found(store, "body"):
+        assert await rebuild.work_once()
+    await rebuild.read_once()
+
     assert sample("kp_projection_reader_caught_up") == 1
     assert await found(store, "body") == [b]  # gone from the Build the database held
+    async with store.connection() as local:  # the new Build's rebuild need not end first
+        assert await (
+            await local.execute(
+                "SELECT 1 FROM work WHERE build_id = 'b3'"
+                " UNION ALL SELECT 1 FROM source_work WHERE build_id = 'b3'"
+            )
+        ).fetchone()

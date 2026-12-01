@@ -118,7 +118,8 @@ halted = Gauge(
 caught_up = Gauge(
     "kp_projection_reader_caught_up",
     "1 once the reader, since the process started, read the feed to its head with no work"
-    " waiting: a restored store holds nothing the feed removed after its restore point",
+    " waiting but a candidate's: a restored store holds nothing the feed removed after its"
+    " restore point",
 )
 repair_age = Gauge(
     "kp_projection_repair_request_age_seconds",
@@ -295,14 +296,11 @@ class Projection:
             local = dict(rows)
             rows = await (await conn.execute("SELECT switch_seq, build_id FROM switch")).fetchall()
             recorded = set(rows)
-            # Every fact sent is a row first, and a row goes only for a higher one or with its
-            # Build: the rows tell, not the sequence, which a crash can leave ahead.
+            # The sequence, not the rows: a repair view's watermark, which the platform stamps
+            # on its keys, is a number of the sequence the Builds share, not a row of this one.
             [(facts,)] = await (
                 await conn.execute(
-                    "SELECT coalesce(max(fact_version), 0) FROM (SELECT fact_version FROM entry"
-                    " WHERE build_id = %s UNION ALL SELECT fact_version FROM registration"
-                    " WHERE build_id = %s) AS recorded",
-                    (self.build_id, self.build_id),
+                    "SELECT CASE WHEN is_called THEN last_value ELSE 0 END FROM fact_version"
                 )
             ).fetchall()
         mine = local.get(self.build_id)
@@ -638,8 +636,13 @@ class Projection:
             await self._switch(page["next_cursor"])
             await self.report_backfills()
             async with self.pool.connection() as conn:
+                # A candidate's work does not count: no query reads it before its switch.
                 waiting = await (
-                    await conn.execute("SELECT 1 FROM work UNION ALL SELECT 1 FROM source_work")
+                    await conn.execute(
+                        "SELECT 1 FROM work JOIN build USING (build_id) WHERE state <> 'building'"
+                        " UNION ALL SELECT 1 FROM source_work JOIN build USING (build_id)"
+                        " WHERE state <> 'building'"
+                    )
                 ).fetchone()
             if not waiting:
                 caught_up.set(1)
