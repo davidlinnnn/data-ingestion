@@ -1,13 +1,14 @@
-"""A minimal projection on the consumer SDK, the example of the projection owner guide (#301 §7).
+"""A minimal projection on the consumer SDK, the example of the projection owner guide (#301 §8).
 
 It keeps one Build of one projection, stores each Document's Canonical content as text in a
 SQLite file, and meets every obligation of the protocol in its simplest form: it reads the
 Change Feed, registers before it writes, confirms each write with a new `fact_version`, reports
 its removals, sends heartbeats and repair views, and switches its Build to `serving` once it has
 read the Documents its Sources hold. Everything it must still know after a crash is in the
-SQLite file: the cursor, the last `fact_version` allocated, the unfinished registrations and the
-facts not yet reported. One process runs it; it handles one event at a time, so the work of one
-Document is serialised. It reports no attempts: those only feed the platform's attention.
+SQLite file: the cursor, the last `fact_version` allocated, the switch sent, the unfinished
+registrations and the facts not yet reported. One process runs it; it handles one event at a
+time, so the work of one Document is serialised. It reports no attempts: those only feed the
+platform's attention.
 
     sdk = ProjectionClient(url, credential, "retrieval")
     await MinimalProjection(sdk, "retrieval.db", build_id="b1").run()
@@ -103,6 +104,8 @@ class MinimalProjection:
         builds = await self.sdk.builds()
         serving = [b for b, s in builds.items() if s["state"] == "serving" and b != self.build_id]
         seq = max([s["switch_seq"] for s in builds.values()] + [0]) + 1
+        with self.db:  # recorded before it is sent (spec §7.4)
+            self._put("switch_seq", seq)
         report = {
             "state": "serving",
             "switch_seq": seq,
@@ -129,7 +132,13 @@ class MinimalProjection:
                 await self.reconcile_source(event["source_id"])
         with self.db:  # only after each event's effect is durable
             self._put("cursor", page["next_cursor"])
-        await self.sdk.report_cursor(page["next_cursor"])
+        try:  # after every read, an empty one too: only this report sees a restored feed
+            await self.sdk.report_cursor(page["next_cursor"])
+        except PlatformError as error:
+            if error.status == 400:  # ahead of the feed: the platform's database was restored
+                raise SystemExit("cursor ahead of the feed: wait for a rewind") from None
+            if error.reason != "CURSOR_BACKWARDS":  # the platform keeps its own; ours goes on
+                raise
         return bool(page["events"])
 
     # One Document
@@ -137,8 +146,10 @@ class MinimalProjection:
     async def reconcile(self, uid: str, source_id: str, at_least: str | None = None) -> None:
         """Brings the store to the Document's current state, whatever the event said."""
         state = await self.sdk.document_state(uid, at_least)  # None: the platform never had it
+        profile = await self.sdk.source_profile(source_id)
+        listed = profile is not None and self.sdk.projection in profile["projections"]
         resource_id = state["resource_id"] if state else None
-        current = state["current"] if state and state["status"] == "active" else None
+        current = state["current"] if state and state["status"] == "active" and listed else None
         held = list(self.db.execute("SELECT resource_id FROM entry WHERE document_uid = ?", (uid,)))
         for (held_in,) in held:
             if current is None or held_in != resource_id:  # gone, or moved to another Resource
@@ -156,6 +167,8 @@ class MinimalProjection:
                 raise
             return await self._abandon(uid, resource_id)  # a later event brings it back
         try:
+            # shortcut: the SDK waits out 503 CONTENT_MISSING's Retry-After of 3600 s, so no
+            # heartbeat goes meanwhile; give `sdk` few attempts until the SDK stops retrying it.
             content = await self.sdk.content(uid, crv)
         except PlatformError as error:
             if not 400 <= error.status < 500:

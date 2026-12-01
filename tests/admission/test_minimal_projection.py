@@ -174,3 +174,20 @@ async def test_a_heartbeat_that_does_not_match_is_answered_by_a_repair_view(
     await projection.heartbeat()
     assert projection.repair is None
     await sdk.aclose()
+
+
+async def test_a_document_of_a_source_whose_profile_lacks_the_projection_is_not_stored(
+    conn, api, objects, tmp_path
+):
+    await profile(conn, "llm-wiki")
+    uid, srv = await document(conn)
+    await accepted(conn, objects, uid, srv, "crv_1", "Rules for trips.")
+    sdk = ProjectionClient("http://api", "retrieval", "retrieval", transport=api, sleep=no_wait)
+    projection = MinimalProjection(sdk, str(tmp_path / "retrieval.db"), "b1")
+    await projection.start()
+
+    await projection.reconcile(uid, "s1")  # as a feed event for it would
+
+    assert projection.lookup(uid) is None
+    assert await mirror(conn) == []
+    await sdk.aclose()
