@@ -1,0 +1,6299 @@
+{
+ "summary": {
+  "tables": 160,
+  "markdown_same_as_82": 4,
+  "per_row": {
+   "regressions": [
+    "P03-T01",
+    "P05-T06",
+    "P05-T07",
+    "P05-T08",
+    "P05-T09",
+    "P13-T06",
+    "P14-T01",
+    "P14-T02",
+    "P15-T05",
+    "P15-T08",
+    "P15-T10",
+    "P15-T11",
+    "P17-T01",
+    "P18-T02",
+    "P18-T04",
+    "P19-T01"
+   ],
+   "improvements": [
+    "P01-T00",
+    "P02-T00",
+    "P03-T00",
+    "P03-T03",
+    "P03-T06",
+    "P05-T00",
+    "P05-T01",
+    "P06-T00",
+    "P06-T01",
+    "P06-T12",
+    "P06-T13",
+    "P06-T14",
+    "P06-T15",
+    "P06-T16",
+    "P06-T17",
+    "P06-T18",
+    "P06-T19",
+    "P06-T21",
+    "P08-T00",
+    "P09-T03",
+    "P10-T02",
+    "P10-T03",
+    "P11-T00",
+    "P11-T01",
+    "P12-T01",
+    "P13-T00",
+    "P13-T03",
+    "P13-T05",
+    "P14-T00",
+    "P15-T07",
+    "P15-T09",
+    "P17-T02",
+    "P19-T00",
+    "P19-T03",
+    "P19-T04",
+    "P20-T03",
+    "P20-T08"
+   ],
+   "flips_on_identical_tables": []
+  },
+  "cellwise": {
+   "regressions": [
+    "P15-T16"
+   ],
+   "improvements": [
+    "P01-T00",
+    "P01-T01",
+    "P01-T04",
+    "P01-T05",
+    "P02-T00",
+    "P03-T00",
+    "P03-T03",
+    "P03-T05",
+    "P03-T06",
+    "P03-T08",
+    "P03-T09",
+    "P03-T10",
+    "P03-T11",
+    "P03-T12",
+    "P03-T13",
+    "P04-T05",
+    "P05-T00",
+    "P05-T01",
+    "P05-T02",
+    "P05-T05",
+    "P06-T00",
+    "P06-T01",
+    "P06-T02",
+    "P06-T03",
+    "P06-T06",
+    "P06-T07",
+    "P06-T13",
+    "P06-T14",
+    "P06-T15",
+    "P06-T17",
+    "P06-T18",
+    "P06-T19",
+    "P06-T21",
+    "P07-T00",
+    "P08-T01",
+    "P08-T02",
+    "P08-T03",
+    "P09-T01",
+    "P09-T02",
+    "P09-T07",
+    "P09-T08",
+    "P10-T00",
+    "P10-T01",
+    "P10-T02",
+    "P10-T03",
+    "P11-T00",
+    "P11-T01",
+    "P12-T00",
+    "P12-T01",
+    "P12-T02",
+    "P12-T03",
+    "P12-T07",
+    "P12-T08",
+    "P13-T00",
+    "P13-T02",
+    "P13-T03",
+    "P13-T04",
+    "P13-T05",
+    "P13-T07",
+    "P14-T00",
+    "P15-T00",
+    "P15-T03",
+    "P15-T06",
+    "P15-T07",
+    "P15-T09",
+    "P15-T14",
+    "P15-T15",
+    "P15-T18",
+    "P15-T19",
+    "P16-T01",
+    "P17-T00",
+    "P17-T02",
+    "P17-T05",
+    "P17-T06",
+    "P17-T07",
+    "P18-T03",
+    "P18-T05",
+    "P19-T00",
+    "P19-T02",
+    "P19-T03",
+    "P19-T04",
+    "P19-T05",
+    "P19-T06",
+    "P20-T03",
+    "P20-T08"
+   ],
+   "flips_on_identical_tables": []
+  },
+  "outcome_moves": {
+   "fail->pass": 37,
+   "pass->pass": 64,
+   "fail->fail": 35,
+   "pass->fail": 16,
+   "not_a_table->not_a_table": 8
+  },
+  "status_moves": {
+   "disputed->unverified": 62,
+   "disputed->disputed": 53,
+   "unverified->unverified": 37,
+   "unverified->disputed": 8
+  },
+  "key_comparisons": {
+   "wrong->correct": 25,
+   "correct->correct": 45,
+   "not_on_this_table->not_on_this_table": 7,
+   "wrong->wrong": 16,
+   "not_on_this_table->correct": 2
+  },
+  "regressions_of_84": {
+   "P13-T06": {
+    "per_row": [
+     "pass",
+     "fail"
+    ],
+    "cellwise": [
+     "fail",
+     "fail"
+    ]
+   },
+   "P15-T05": {
+    "per_row": [
+     "pass",
+     "fail"
+    ],
+    "cellwise": [
+     "fail",
+     "fail"
+    ]
+   },
+   "P19-T01": {
+    "per_row": [
+     "pass",
+     "fail"
+    ],
+    "cellwise": [
+     "fail",
+     "fail"
+    ]
+   }
+  },
+  "controls_cellfalse": {
+   "all": {
+    "n": 26,
+    "agree": 25,
+    "agree_cellwise": 25,
+    "153_agree": 24,
+    "153_agree_cellwise": 24
+   },
+   "cells_identical": {
+    "n": 20,
+    "agree": 20,
+    "agree_cellwise": 20,
+    "153_agree": 19,
+    "153_agree_cellwise": 19
+   }
+  }
+ },
+ "tables": [
+  {
+   "id": "P01-T00",
+   "form": "html",
+   "q13": "complex",
+   "q13_82": "complex",
+   "markdown_same_as_82": false,
+   "status": "unverified",
+   "status_82": "disputed",
+   "per_row": [
+    "fail",
+    "pass"
+   ],
+   "cellwise": [
+    "fail",
+    "pass"
+   ],
+   "errors": [
+    {
+     "association": 45
+    },
+    {}
+   ],
+   "data_points": [
+    150,
+    150
+   ],
+   "judged_twice": [
+    true,
+    true
+   ]
+  },
+  {
+   "id": "P01-T01",
+   "form": "html",
+   "q13": "complex",
+   "q13_82": "complex",
+   "markdown_same_as_82": false,
+   "status": "unverified",
+   "status_82": "disputed",
+   "per_row": [
+    "pass",
+    "pass"
+   ],
+   "cellwise": [
+    "fail",
+    "pass"
+   ],
+   "errors": [
+    {},
+    {}
+   ],
+   "data_points": [
+    110,
+    110
+   ],
+   "judged_twice": [
+    true,
+    true
+   ]
+  },
+  {
+   "id": "P01-T02",
+   "form": "html",
+   "q13": "complex",
+   "q13_82": "complex",
+   "markdown_same_as_82": false,
+   "status": "disputed",
+   "status_82": "disputed",
+   "per_row": [
+    "fail",
+    "fail"
+   ],
+   "cellwise": [
+    "fail",
+    "fail"
+   ],
+   "errors": [
+    {
+     "altered": 4
+    },
+    {
+     "altered": 4
+    }
+   ],
+   "data_points": [
+    33,
+    33
+   ],
+   "judged_twice": [
+    false,
+    false
+   ]
+  },
+  {
+   "id": "P01-T03",
+   "form": "html",
+   "q13": "complex",
+   "q13_82": "complex",
+   "markdown_same_as_82": false,
+   "status": "disputed",
+   "status_82": "disputed",
+   "per_row": [
+    "pass",
+    "pass"
+   ],
+   "cellwise": [
+    "fail",
+    "fail"
+   ],
+   "errors": [
+    {},
+    {}
+   ],
+   "data_points": [
+    80,
+    80
+   ],
+   "judged_twice": [
+    true,
+    true
+   ]
+  },
+  {
+   "id": "P01-T04",
+   "form": "markdown",
+   "q13": "complex",
+   "q13_82": "complex",
+   "markdown_same_as_82": false,
+   "status": "unverified",
+   "status_82": "unverified",
+   "per_row": [
+    "pass",
+    "pass"
+   ],
+   "cellwise": [
+    "fail",
+    "pass"
+   ],
+   "errors": [
+    {},
+    {}
+   ],
+   "data_points": [
+    30,
+    30
+   ],
+   "judged_twice": [
+    true,
+    true
+   ]
+  },
+  {
+   "id": "P01-T05",
+   "form": "markdown",
+   "q13": "general",
+   "q13_82": "general",
+   "markdown_same_as_82": false,
+   "status": "unverified",
+   "status_82": "disputed",
+   "per_row": [
+    "pass",
+    "pass"
+   ],
+   "cellwise": [
+    "fail",
+    "pass"
+   ],
+   "errors": [
+    {},
+    {}
+   ],
+   "data_points": [
+    25,
+    25
+   ],
+   "judged_twice": [
+    true,
+    true
+   ]
+  },
+  {
+   "id": "P01-T06",
+   "form": "markdown",
+   "q13": "general",
+   "q13_82": "general",
+   "markdown_same_as_82": false,
+   "status": "disputed",
+   "status_82": "disputed",
+   "per_row": [
+    "fail",
+    "fail"
+   ],
+   "cellwise": [
+    "fail",
+    "fail"
+   ],
+   "errors": [
+    {
+     "altered": 7,
+     "association": 1
+    },
+    {
+     "altered": 8,
+     "extra": 2
+    }
+   ],
+   "data_points": [
+    8,
+    8
+   ],
+   "judged_twice": [
+    true,
+    true
+   ]
+  },
+  {
+   "id": "P02-T00",
+   "form": "markdown",
+   "q13": "general",
+   "q13_82": "general",
+   "markdown_same_as_82": false,
+   "status": "unverified",
+   "status_82": "disputed",
+   "per_row": [
+    "fail",
+    "pass"
+   ],
+   "cellwise": [
+    "fail",
+    "pass"
+   ],
+   "errors": [
+    {
+     "association": 7
+    },
+    {}
+   ],
+   "data_points": [
+    25,
+    25
+   ],
+   "judged_twice": [
+    true,
+    true
+   ]
+  },
+  {
+   "id": "P03-T00",
+   "form": "html",
+   "q13": "complex",
+   "q13_82": "complex",
+   "markdown_same_as_82": false,
+   "status": "unverified",
+   "status_82": "disputed",
+   "per_row": [
+    "fail",
+    "pass"
+   ],
+   "cellwise": [
+    "fail",
+    "pass"
+   ],
+   "errors": [
+    {
+     "association": 27
+    },
+    {}
+   ],
+   "data_points": [
+    165,
+    165
+   ],
+   "judged_twice": [
+    true,
+    true
+   ]
+  },
+  {
+   "id": "P03-T01",
+   "form": "html",
+   "q13": "complex",
+   "q13_82": "complex",
+   "markdown_same_as_82": false,
+   "status": "disputed",
+   "status_82": "disputed",
+   "per_row": [
+    "pass",
+    "fail"
+   ],
+   "cellwise": [
+    "fail",
+    "fail"
+   ],
+   "errors": [
+    {},
+    {
+     "altered": 2,
+     "association": 6
+    }
+   ],
+   "data_points": [
+    28,
+    28
+   ],
+   "judged_twice": [
+    true,
+    true
+   ]
+  },
+  {
+   "id": "P03-T02",
+   "form": "html",
+   "q13": "complex",
+   "q13_82": "complex",
+   "markdown_same_as_82": false,
+   "status": "disputed",
+   "status_82": "disputed",
+   "per_row": [
+    "fail",
+    "fail"
+   ],
+   "cellwise": [
+    "fail",
+    "fail"
+   ],
+   "errors": [
+    {
+     "association": 4
+    },
+    {
+     "missing": 1,
+     "association": 3
+    }
+   ],
+   "data_points": [
+    28,
+    28
+   ],
+   "judged_twice": [
+    false,
+    false
+   ]
+  },
+  {
+   "id": "P03-T03",
+   "form": "html",
+   "q13": "complex",
+   "q13_82": "complex",
+   "markdown_same_as_82": false,
+   "status": "disputed",
+   "status_82": "disputed",
+   "per_row": [
+    "fail",
+    "pass"
+   ],
+   "cellwise": [
+    "fail",
+    "pass"
+   ],
+   "errors": [
+    {
+     "association": 2
+    },
+    {}
+   ],
+   "data_points": [
+    21,
+    21
+   ],
+   "judged_twice": [
+    true,
+    true
+   ]
+  },
+  {
+   "id": "P03-T04",
+   "form": "markdown",
+   "q13": "complex",
+   "q13_82": "complex",
+   "markdown_same_as_82": false,
+   "status": "unverified",
+   "status_82": "disputed",
+   "per_row": [
+    "fail",
+    "fail"
+   ],
+   "cellwise": [
+    "fail",
+    "fail"
+   ],
+   "errors": [
+    {
+     "association": 6
+    },
+    {
+     "association": 6
+    }
+   ],
+   "data_points": [
+    12,
+    12
+   ],
+   "judged_twice": [
+    true,
+    true
+   ]
+  },
+  {
+   "id": "P03-T05",
+   "form": "markdown",
+   "q13": "general",
+   "q13_82": "general",
+   "markdown_same_as_82": false,
+   "status": "unverified",
+   "status_82": "disputed",
+   "per_row": [
+    "pass",
+    "pass"
+   ],
+   "cellwise": [
+    "fail",
+    "pass"
+   ],
+   "errors": [
+    {},
+    {}
+   ],
+   "data_points": [
+    12,
+    12
+   ],
+   "judged_twice": [
+    true,
+    true
+   ]
+  },
+  {
+   "id": "P03-T06",
+   "form": "html",
+   "q13": "complex",
+   "q13_82": "complex",
+   "markdown_same_as_82": false,
+   "status": "unverified",
+   "status_82": "disputed",
+   "per_row": [
+    "fail",
+    "pass"
+   ],
+   "cellwise": [
+    "fail",
+    "pass"
+   ],
+   "errors": [
+    {
+     "association": 135
+    },
+    {}
+   ],
+   "data_points": [
+    165,
+    165
+   ],
+   "judged_twice": [
+    true,
+    true
+   ]
+  },
+  {
+   "id": "P03-T07",
+   "form": "html",
+   "q13": "complex",
+   "q13_82": "complex",
+   "markdown_same_as_82": false,
+   "status": "disputed",
+   "status_82": "disputed",
+   "per_row": [
+    "fail",
+    "fail"
+   ],
+   "cellwise": [
+    "fail",
+    "fail"
+   ],
+   "errors": [
+    {
+     "association": 9
+    },
+    {
+     "association": 4
+    }
+   ],
+   "data_points": [
+    20,
+    20
+   ],
+   "judged_twice": [
+    false,
+    false
+   ]
+  },
+  {
+   "id": "P03-T08",
+   "form": "html",
+   "q13": "complex",
+   "q13_82": "complex",
+   "markdown_same_as_82": false,
+   "status": "unverified",
+   "status_82": "disputed",
+   "per_row": [
+    "pass",
+    "pass"
+   ],
+   "cellwise": [
+    "fail",
+    "pass"
+   ],
+   "errors": [
+    {},
+    {}
+   ],
+   "data_points": [
+    16,
+    16
+   ],
+   "judged_twice": [
+    true,
+    true
+   ]
+  },
+  {
+   "id": "P03-T09",
+   "form": "markdown",
+   "q13": "complex",
+   "q13_82": "complex",
+   "markdown_same_as_82": false,
+   "status": "disputed",
+   "status_82": "disputed",
+   "per_row": [
+    "pass",
+    "pass"
+   ],
+   "cellwise": [
+    "fail",
+    "pass"
+   ],
+   "errors": [
+    {},
+    {}
+   ],
+   "data_points": [
+    12,
+    12
+   ],
+   "judged_twice": [
+    true,
+    true
+   ]
+  },
+  {
+   "id": "P03-T10",
+   "form": "html",
+   "q13": "complex",
+   "q13_82": "complex",
+   "markdown_same_as_82": false,
+   "status": "unverified",
+   "status_82": "disputed",
+   "per_row": [
+    "pass",
+    "pass"
+   ],
+   "cellwise": [
+    "fail",
+    "pass"
+   ],
+   "errors": [
+    {},
+    {}
+   ],
+   "data_points": [
+    12,
+    12
+   ],
+   "judged_twice": [
+    true,
+    true
+   ]
+  },
+  {
+   "id": "P03-T11",
+   "form": "html",
+   "q13": "complex",
+   "q13_82": "complex",
+   "markdown_same_as_82": false,
+   "status": "unverified",
+   "status_82": "disputed",
+   "per_row": [
+    "pass",
+    "pass"
+   ],
+   "cellwise": [
+    "fail",
+    "pass"
+   ],
+   "errors": [
+    {},
+    {}
+   ],
+   "data_points": [
+    88,
+    88
+   ],
+   "judged_twice": [
+    true,
+    true
+   ]
+  },
+  {
+   "id": "P03-T12",
+   "form": "markdown",
+   "q13": "general",
+   "q13_82": "general",
+   "markdown_same_as_82": false,
+   "status": "unverified",
+   "status_82": "unverified",
+   "per_row": [
+    "pass",
+    "pass"
+   ],
+   "cellwise": [
+    "fail",
+    "pass"
+   ],
+   "errors": [
+    {},
+    {}
+   ],
+   "data_points": [
+    15,
+    15
+   ],
+   "judged_twice": [
+    true,
+    true
+   ]
+  },
+  {
+   "id": "P03-T13",
+   "form": "html",
+   "q13": "complex",
+   "q13_82": "complex",
+   "markdown_same_as_82": false,
+   "status": "unverified",
+   "status_82": "unverified",
+   "per_row": [
+    "pass",
+    "pass"
+   ],
+   "cellwise": [
+    "fail",
+    "pass"
+   ],
+   "errors": [
+    {},
+    {}
+   ],
+   "data_points": [
+    30,
+    30
+   ],
+   "judged_twice": [
+    true,
+    true
+   ]
+  },
+  {
+   "id": "P04-T00",
+   "form": "html",
+   "q13": "complex",
+   "q13_82": "complex",
+   "markdown_same_as_82": false,
+   "status": "disputed",
+   "status_82": "disputed",
+   "per_row": [
+    "fail",
+    "fail"
+   ],
+   "cellwise": [
+    "fail",
+    "fail"
+   ],
+   "errors": [
+    {
+     "association": 243,
+     "altered": 2
+    },
+    {
+     "association": 3,
+     "altered": 14,
+     "extra": 3,
+     "missing": 35
+    }
+   ],
+   "data_points": [
+    646,
+    646
+   ],
+   "judged_twice": [
+    true,
+    true
+   ]
+  },
+  {
+   "id": "P04-T01",
+   "form": "html",
+   "q13": "complex",
+   "q13_82": "complex",
+   "markdown_same_as_82": false,
+   "status": "disputed",
+   "status_82": "disputed",
+   "per_row": [
+    "fail",
+    "fail"
+   ],
+   "cellwise": [
+    "fail",
+    "fail"
+   ],
+   "errors": [
+    {
+     "association": 8
+    },
+    {
+     "altered": 5,
+     "extra": 4,
+     "association": 1
+    }
+   ],
+   "data_points": [
+    84,
+    84
+   ],
+   "judged_twice": [
+    false,
+    true
+   ]
+  },
+  {
+   "id": "P04-T02",
+   "form": "html",
+   "q13": "general",
+   "q13_82": "general",
+   "markdown_same_as_82": false,
+   "status": "disputed",
+   "status_82": "disputed",
+   "per_row": [
+    "fail",
+    "fail"
+   ],
+   "cellwise": [
+    "fail",
+    "fail"
+   ],
+   "errors": [
+    {
+     "association": 6
+    },
+    {
+     "extra": 3,
+     "association": 1,
+     "altered": 2
+    }
+   ],
+   "data_points": [
+    24,
+    24
+   ],
+   "judged_twice": [
+    true,
+    true
+   ]
+  },
+  {
+   "id": "P04-T03",
+   "form": "html",
+   "q13": "complex",
+   "q13_82": "complex",
+   "markdown_same_as_82": false,
+   "status": "disputed",
+   "status_82": "disputed",
+   "per_row": [
+    "fail",
+    "fail"
+   ],
+   "cellwise": [
+    "fail",
+    "fail"
+   ],
+   "errors": [
+    {
+     "association": 14
+    },
+    {
+     "altered": 2,
+     "missing": 1,
+     "association": 1
+    }
+   ],
+   "data_points": [
+    50,
+    50
+   ],
+   "judged_twice": [
+    true,
+    true
+   ]
+  },
+  {
+   "id": "P04-T04",
+   "form": "html",
+   "q13": "complex",
+   "q13_82": "complex",
+   "markdown_same_as_82": false,
+   "status": "disputed",
+   "status_82": "disputed",
+   "per_row": [
+    "fail",
+    "fail"
+   ],
+   "cellwise": [
+    "fail",
+    "fail"
+   ],
+   "errors": [
+    {
+     "association": 17
+    },
+    {
+     "extra": 5
+    }
+   ],
+   "data_points": [
+    20,
+    20
+   ],
+   "judged_twice": [
+    true,
+    true
+   ]
+  },
+  {
+   "id": "P04-T05",
+   "form": "markdown",
+   "q13": "general",
+   "q13_82": "general",
+   "markdown_same_as_82": false,
+   "status": "disputed",
+   "status_82": "disputed",
+   "per_row": [
+    "pass",
+    "pass"
+   ],
+   "cellwise": [
+    "fail",
+    "pass"
+   ],
+   "errors": [
+    {},
+    {}
+   ],
+   "data_points": [
+    30,
+    30
+   ],
+   "judged_twice": [
+    true,
+    true
+   ]
+  },
+  {
+   "id": "P05-T00",
+   "form": "html",
+   "q13": "complex",
+   "q13_82": "complex",
+   "markdown_same_as_82": false,
+   "status": "unverified",
+   "status_82": "disputed",
+   "per_row": [
+    "fail",
+    "pass"
+   ],
+   "cellwise": [
+    "fail",
+    "pass"
+   ],
+   "errors": [
+    {
+     "association": 8
+    },
+    {}
+   ],
+   "data_points": [
+    144,
+    162
+   ],
+   "judged_twice": [
+    true,
+    true
+   ]
+  },
+  {
+   "id": "P05-T01",
+   "form": "html",
+   "q13": "complex",
+   "q13_82": "complex",
+   "markdown_same_as_82": false,
+   "status": "unverified",
+   "status_82": "disputed",
+   "per_row": [
+    "fail",
+    "pass"
+   ],
+   "cellwise": [
+    "fail",
+    "pass"
+   ],
+   "errors": [
+    {
+     "association": 70
+    },
+    {}
+   ],
+   "data_points": [
+    80,
+    80
+   ],
+   "judged_twice": [
+    true,
+    true
+   ]
+  },
+  {
+   "id": "P05-T02",
+   "form": "html",
+   "q13": "complex",
+   "q13_82": "general",
+   "markdown_same_as_82": false,
+   "status": "unverified",
+   "status_82": "unverified",
+   "per_row": [
+    "pass",
+    "pass"
+   ],
+   "cellwise": [
+    "fail",
+    "pass"
+   ],
+   "errors": [
+    {},
+    {}
+   ],
+   "data_points": [
+    10,
+    10
+   ],
+   "judged_twice": [
+    true,
+    true
+   ]
+  },
+  {
+   "id": "P05-T04",
+   "form": "markdown",
+   "q13": "complex",
+   "q13_82": "complex",
+   "markdown_same_as_82": false,
+   "status": "disputed",
+   "status_82": "disputed",
+   "per_row": [
+    "fail",
+    "fail"
+   ],
+   "cellwise": [
+    "fail",
+    "fail"
+   ],
+   "errors": [
+    {
+     "altered": 2,
+     "association": 2
+    },
+    {
+     "association": 5,
+     "missing": 4,
+     "extra": 13
+    }
+   ],
+   "data_points": [
+    18,
+    18
+   ],
+   "judged_twice": [
+    false,
+    false
+   ]
+  },
+  {
+   "id": "P05-T05",
+   "form": "html",
+   "q13": "complex",
+   "q13_82": "complex",
+   "markdown_same_as_82": false,
+   "status": "unverified",
+   "status_82": "disputed",
+   "per_row": [
+    "pass",
+    "pass"
+   ],
+   "cellwise": [
+    "fail",
+    "pass"
+   ],
+   "errors": [
+    {},
+    {}
+   ],
+   "data_points": [
+    18,
+    18
+   ],
+   "judged_twice": [
+    true,
+    true
+   ]
+  },
+  {
+   "id": "P05-T06",
+   "form": "html",
+   "q13": "complex",
+   "q13_82": "general",
+   "markdown_same_as_82": false,
+   "status": "disputed",
+   "status_82": "disputed",
+   "per_row": [
+    "pass",
+    "fail"
+   ],
+   "cellwise": [
+    "fail",
+    "fail"
+   ],
+   "errors": [
+    {},
+    {
+     "altered": 3
+    }
+   ],
+   "data_points": [
+    21,
+    21
+   ],
+   "judged_twice": [
+    true,
+    true
+   ]
+  },
+  {
+   "id": "P05-T07",
+   "form": "markdown",
+   "q13": "general",
+   "q13_82": "general",
+   "markdown_same_as_82": false,
+   "status": "disputed",
+   "status_82": "disputed",
+   "per_row": [
+    "pass",
+    "fail"
+   ],
+   "cellwise": [
+    "fail",
+    "fail"
+   ],
+   "errors": [
+    {},
+    {
+     "altered": 2
+    }
+   ],
+   "data_points": [
+    6,
+    6
+   ],
+   "judged_twice": [
+    true,
+    true
+   ]
+  },
+  {
+   "id": "P05-T08",
+   "form": "html",
+   "q13": "complex",
+   "q13_82": "general",
+   "markdown_same_as_82": false,
+   "status": "disputed",
+   "status_82": "disputed",
+   "per_row": [
+    "pass",
+    "fail"
+   ],
+   "cellwise": [
+    "fail",
+    "fail"
+   ],
+   "errors": [
+    {},
+    {
+     "altered": 5
+    }
+   ],
+   "data_points": [
+    24,
+    24
+   ],
+   "judged_twice": [
+    true,
+    true
+   ]
+  },
+  {
+   "id": "P05-T09",
+   "form": "markdown",
+   "q13": "general",
+   "q13_82": "general",
+   "markdown_same_as_82": false,
+   "status": "disputed",
+   "status_82": "disputed",
+   "per_row": [
+    "pass",
+    "fail"
+   ],
+   "cellwise": [
+    "fail",
+    "fail"
+   ],
+   "errors": [
+    {},
+    {
+     "altered": 11
+    }
+   ],
+   "data_points": [
+    15,
+    15
+   ],
+   "judged_twice": [
+    true,
+    true
+   ]
+  },
+  {
+   "id": "P05-T10",
+   "form": "html",
+   "q13": null,
+   "q13_82": null,
+   "markdown_same_as_82": false,
+   "status": "disputed",
+   "status_82": "disputed",
+   "per_row": [
+    "not_a_table",
+    "not_a_table"
+   ],
+   "cellwise": [
+    "not_a_table",
+    "not_a_table"
+   ],
+   "errors": [
+    {},
+    {}
+   ],
+   "data_points": [
+    null,
+    null
+   ],
+   "judged_twice": [
+    true,
+    true
+   ]
+  },
+  {
+   "id": "P05-T11",
+   "form": "html",
+   "q13": null,
+   "q13_82": null,
+   "markdown_same_as_82": false,
+   "status": "disputed",
+   "status_82": "disputed",
+   "per_row": [
+    "not_a_table",
+    "not_a_table"
+   ],
+   "cellwise": [
+    "not_a_table",
+    "not_a_table"
+   ],
+   "errors": [
+    {},
+    {}
+   ],
+   "data_points": [
+    null,
+    null
+   ],
+   "judged_twice": [
+    true,
+    true
+   ]
+  },
+  {
+   "id": "P05-T12",
+   "form": "html",
+   "q13": null,
+   "q13_82": null,
+   "markdown_same_as_82": false,
+   "status": "disputed",
+   "status_82": "disputed",
+   "per_row": [
+    "not_a_table",
+    "not_a_table"
+   ],
+   "cellwise": [
+    "not_a_table",
+    "not_a_table"
+   ],
+   "errors": [
+    {},
+    {}
+   ],
+   "data_points": [
+    null,
+    null
+   ],
+   "judged_twice": [
+    true,
+    true
+   ]
+  },
+  {
+   "id": "P05-T13",
+   "form": "html",
+   "q13": null,
+   "q13_82": null,
+   "markdown_same_as_82": false,
+   "status": "disputed",
+   "status_82": "disputed",
+   "per_row": [
+    "not_a_table",
+    "not_a_table"
+   ],
+   "cellwise": [
+    "not_a_table",
+    "not_a_table"
+   ],
+   "errors": [
+    {},
+    {}
+   ],
+   "data_points": [
+    null,
+    null
+   ],
+   "judged_twice": [
+    true,
+    true
+   ]
+  },
+  {
+   "id": "P05-T14",
+   "form": "html",
+   "q13": null,
+   "q13_82": null,
+   "markdown_same_as_82": false,
+   "status": "disputed",
+   "status_82": "disputed",
+   "per_row": [
+    "not_a_table",
+    "not_a_table"
+   ],
+   "cellwise": [
+    "not_a_table",
+    "not_a_table"
+   ],
+   "errors": [
+    {},
+    {}
+   ],
+   "data_points": [
+    null,
+    null
+   ],
+   "judged_twice": [
+    true,
+    true
+   ]
+  },
+  {
+   "id": "P06-T00",
+   "form": "markdown",
+   "q13": "general",
+   "q13_82": "general",
+   "markdown_same_as_82": false,
+   "status": "unverified",
+   "status_82": "disputed",
+   "per_row": [
+    "fail",
+    "pass"
+   ],
+   "cellwise": [
+    "fail",
+    "pass"
+   ],
+   "errors": [
+    {
+     "association": 15
+    },
+    {}
+   ],
+   "data_points": [
+    45,
+    45
+   ],
+   "judged_twice": [
+    false,
+    true
+   ]
+  },
+  {
+   "id": "P06-T01",
+   "form": "markdown",
+   "q13": "general",
+   "q13_82": "general",
+   "markdown_same_as_82": false,
+   "status": "unverified",
+   "status_82": "unverified",
+   "per_row": [
+    "fail",
+    "pass"
+   ],
+   "cellwise": [
+    "fail",
+    "pass"
+   ],
+   "errors": [
+    {
+     "association": 4
+    },
+    {}
+   ],
+   "data_points": [
+    9,
+    9
+   ],
+   "judged_twice": [
+    true,
+    true
+   ]
+  },
+  {
+   "id": "P06-T02",
+   "form": "markdown",
+   "q13": "general",
+   "q13_82": "general",
+   "markdown_same_as_82": false,
+   "status": "unverified",
+   "status_82": "disputed",
+   "per_row": [
+    "pass",
+    "pass"
+   ],
+   "cellwise": [
+    "fail",
+    "pass"
+   ],
+   "errors": [
+    {},
+    {}
+   ],
+   "data_points": [
+    18,
+    18
+   ],
+   "judged_twice": [
+    true,
+    true
+   ]
+  },
+  {
+   "id": "P06-T03",
+   "form": "markdown",
+   "q13": "general",
+   "q13_82": "general",
+   "markdown_same_as_82": false,
+   "status": "unverified",
+   "status_82": "unverified",
+   "per_row": [
+    "pass",
+    "pass"
+   ],
+   "cellwise": [
+    "fail",
+    "pass"
+   ],
+   "errors": [
+    {},
+    {}
+   ],
+   "data_points": [
+    12,
+    12
+   ],
+   "judged_twice": [
+    true,
+    true
+   ]
+  },
+  {
+   "id": "P06-T05",
+   "form": "markdown",
+   "q13": "general",
+   "q13_82": "general",
+   "markdown_same_as_82": false,
+   "status": "unverified",
+   "status_82": "disputed",
+   "per_row": [
+    "fail",
+    "fail"
+   ],
+   "cellwise": [
+    "fail",
+    "fail"
+   ],
+   "errors": [
+    {
+     "association": 4
+    },
+    {
+     "altered": 1
+    }
+   ],
+   "data_points": [
+    20,
+    19
+   ],
+   "judged_twice": [
+    false,
+    true
+   ]
+  },
+  {
+   "id": "P06-T06",
+   "form": "markdown",
+   "q13": "general",
+   "q13_82": "general",
+   "markdown_same_as_82": false,
+   "status": "unverified",
+   "status_82": "unverified",
+   "per_row": [
+    "pass",
+    "pass"
+   ],
+   "cellwise": [
+    "fail",
+    "pass"
+   ],
+   "errors": [
+    {},
+    {}
+   ],
+   "data_points": [
+    7,
+    7
+   ],
+   "judged_twice": [
+    true,
+    true
+   ]
+  },
+  {
+   "id": "P06-T07",
+   "form": "markdown",
+   "q13": "general",
+   "q13_82": "general",
+   "markdown_same_as_82": false,
+   "status": "unverified",
+   "status_82": "disputed",
+   "per_row": [
+    "pass",
+    "pass"
+   ],
+   "cellwise": [
+    "fail",
+    "pass"
+   ],
+   "errors": [
+    {},
+    {}
+   ],
+   "data_points": [
+    20,
+    20
+   ],
+   "judged_twice": [
+    true,
+    true
+   ]
+  },
+  {
+   "id": "P06-T08",
+   "form": "markdown",
+   "q13": "general",
+   "q13_82": "general",
+   "markdown_same_as_82": false,
+   "status": "disputed",
+   "status_82": "disputed",
+   "per_row": [
+    "fail",
+    "fail"
+   ],
+   "cellwise": [
+    "fail",
+    "fail"
+   ],
+   "errors": [
+    {
+     "association": 6
+    },
+    {
+     "association": 7,
+     "altered": 1,
+     "missing": 2
+    }
+   ],
+   "data_points": [
+    10,
+    10
+   ],
+   "judged_twice": [
+    true,
+    true
+   ]
+  },
+  {
+   "id": "P06-T09",
+   "form": "markdown",
+   "q13": "general",
+   "q13_82": "general",
+   "markdown_same_as_82": false,
+   "status": "disputed",
+   "status_82": "disputed",
+   "per_row": [
+    "fail",
+    "fail"
+   ],
+   "cellwise": [
+    "fail",
+    "fail"
+   ],
+   "errors": [
+    {
+     "altered": 2
+    },
+    {
+     "altered": 1
+    }
+   ],
+   "data_points": [
+    8,
+    8
+   ],
+   "judged_twice": [
+    false,
+    false
+   ]
+  },
+  {
+   "id": "P06-T10",
+   "form": "markdown",
+   "q13": "complex",
+   "q13_82": "complex",
+   "markdown_same_as_82": false,
+   "status": "disputed",
+   "status_82": "disputed",
+   "per_row": [
+    "fail",
+    "fail"
+   ],
+   "cellwise": [
+    "fail",
+    "fail"
+   ],
+   "errors": [
+    {
+     "altered": 3
+    },
+    {
+     "association": 4,
+     "missing": 1,
+     "altered": 2
+    }
+   ],
+   "data_points": [
+    24,
+    12
+   ],
+   "judged_twice": [
+    false,
+    false
+   ]
+  },
+  {
+   "id": "P06-T11",
+   "form": "markdown",
+   "q13": "complex",
+   "q13_82": "complex",
+   "markdown_same_as_82": false,
+   "status": "unverified",
+   "status_82": "disputed",
+   "per_row": [
+    "fail",
+    "fail"
+   ],
+   "cellwise": [
+    "fail",
+    "fail"
+   ],
+   "errors": [
+    {
+     "altered": 4
+    },
+    {
+     "altered": 2
+    }
+   ],
+   "data_points": [
+    24,
+    24
+   ],
+   "judged_twice": [
+    false,
+    true
+   ]
+  },
+  {
+   "id": "P06-T12",
+   "form": "markdown",
+   "q13": "general",
+   "q13_82": "general",
+   "markdown_same_as_82": false,
+   "status": "unverified",
+   "status_82": "disputed",
+   "per_row": [
+    "fail",
+    "pass"
+   ],
+   "cellwise": [
+    "fail",
+    "fail"
+   ],
+   "errors": [
+    {
+     "association": 2
+    },
+    {}
+   ],
+   "data_points": [
+    9,
+    9
+   ],
+   "judged_twice": [
+    false,
+    true
+   ]
+  },
+  {
+   "id": "P06-T13",
+   "form": "markdown",
+   "q13": "general",
+   "q13_82": "general",
+   "markdown_same_as_82": false,
+   "status": "unverified",
+   "status_82": "disputed",
+   "per_row": [
+    "fail",
+    "pass"
+   ],
+   "cellwise": [
+    "fail",
+    "pass"
+   ],
+   "errors": [
+    {
+     "association": 5
+    },
+    {}
+   ],
+   "data_points": [
+    20,
+    20
+   ],
+   "judged_twice": [
+    false,
+    true
+   ]
+  },
+  {
+   "id": "P06-T14",
+   "form": "markdown",
+   "q13": "general",
+   "q13_82": "general",
+   "markdown_same_as_82": false,
+   "status": "unverified",
+   "status_82": "disputed",
+   "per_row": [
+    "fail",
+    "pass"
+   ],
+   "cellwise": [
+    "fail",
+    "pass"
+   ],
+   "errors": [
+    {
+     "association": 3
+    },
+    {}
+   ],
+   "data_points": [
+    8,
+    8
+   ],
+   "judged_twice": [
+    false,
+    true
+   ]
+  },
+  {
+   "id": "P06-T15",
+   "form": "markdown",
+   "q13": "general",
+   "q13_82": "general",
+   "markdown_same_as_82": false,
+   "status": "unverified",
+   "status_82": "disputed",
+   "per_row": [
+    "fail",
+    "pass"
+   ],
+   "cellwise": [
+    "fail",
+    "pass"
+   ],
+   "errors": [
+    {
+     "association": 4
+    },
+    {}
+   ],
+   "data_points": [
+    16,
+    16
+   ],
+   "judged_twice": [
+    false,
+    true
+   ]
+  },
+  {
+   "id": "P06-T16",
+   "form": "markdown",
+   "q13": "complex",
+   "q13_82": "complex",
+   "markdown_same_as_82": false,
+   "status": "unverified",
+   "status_82": "disputed",
+   "per_row": [
+    "fail",
+    "pass"
+   ],
+   "cellwise": [
+    "fail",
+    "fail"
+   ],
+   "errors": [
+    {
+     "association": 4
+    },
+    {}
+   ],
+   "data_points": [
+    12,
+    12
+   ],
+   "judged_twice": [
+    false,
+    true
+   ]
+  },
+  {
+   "id": "P06-T17",
+   "form": "markdown",
+   "q13": "complex",
+   "q13_82": "general",
+   "markdown_same_as_82": false,
+   "status": "unverified",
+   "status_82": "disputed",
+   "per_row": [
+    "fail",
+    "pass"
+   ],
+   "cellwise": [
+    "fail",
+    "pass"
+   ],
+   "errors": [
+    {
+     "association": 8
+    },
+    {}
+   ],
+   "data_points": [
+    16,
+    16
+   ],
+   "judged_twice": [
+    false,
+    true
+   ]
+  },
+  {
+   "id": "P06-T18",
+   "form": "markdown",
+   "q13": "complex",
+   "q13_82": "general",
+   "markdown_same_as_82": false,
+   "status": "unverified",
+   "status_82": "unverified",
+   "per_row": [
+    "fail",
+    "pass"
+   ],
+   "cellwise": [
+    "fail",
+    "pass"
+   ],
+   "errors": [
+    {
+     "association": 17
+    },
+    {}
+   ],
+   "data_points": [
+    34,
+    34
+   ],
+   "judged_twice": [
+    true,
+    true
+   ]
+  },
+  {
+   "id": "P06-T19",
+   "form": "markdown",
+   "q13": "complex",
+   "q13_82": "complex",
+   "markdown_same_as_82": false,
+   "status": "unverified",
+   "status_82": "unverified",
+   "per_row": [
+    "fail",
+    "pass"
+   ],
+   "cellwise": [
+    "fail",
+    "pass"
+   ],
+   "errors": [
+    {
+     "association": 50
+    },
+    {}
+   ],
+   "data_points": [
+    125,
+    125
+   ],
+   "judged_twice": [
+    true,
+    true
+   ]
+  },
+  {
+   "id": "P06-T20",
+   "form": "markdown",
+   "q13": "complex",
+   "q13_82": "complex",
+   "markdown_same_as_82": false,
+   "status": "disputed",
+   "status_82": "disputed",
+   "per_row": [
+    "fail",
+    "fail"
+   ],
+   "cellwise": [
+    "fail",
+    "fail"
+   ],
+   "errors": [
+    {
+     "association": 124
+    },
+    {
+     "association": 13,
+     "missing": 6,
+     "extra": 2,
+     "altered": 1
+    }
+   ],
+   "data_points": [
+    300,
+    300
+   ],
+   "judged_twice": [
+    false,
+    false
+   ]
+  },
+  {
+   "id": "P06-T21",
+   "form": "markdown",
+   "q13": "complex",
+   "q13_82": "complex",
+   "markdown_same_as_82": false,
+   "status": "unverified",
+   "status_82": "disputed",
+   "per_row": [
+    "fail",
+    "pass"
+   ],
+   "cellwise": [
+    "fail",
+    "pass"
+   ],
+   "errors": [
+    {
+     "association": 8
+    },
+    {}
+   ],
+   "data_points": [
+    20,
+    20
+   ],
+   "judged_twice": [
+    false,
+    true
+   ]
+  },
+  {
+   "id": "P07-T00",
+   "form": "html",
+   "q13": "complex",
+   "q13_82": "complex",
+   "markdown_same_as_82": false,
+   "status": "unverified",
+   "status_82": "disputed",
+   "per_row": [
+    "pass",
+    "pass"
+   ],
+   "cellwise": [
+    "fail",
+    "pass"
+   ],
+   "errors": [
+    {},
+    {}
+   ],
+   "data_points": [
+    128,
+    128
+   ],
+   "judged_twice": [
+    true,
+    true
+   ]
+  },
+  {
+   "id": "P08-T00",
+   "form": "html",
+   "q13": "complex",
+   "q13_82": "complex",
+   "markdown_same_as_82": false,
+   "status": "disputed",
+   "status_82": "disputed",
+   "per_row": [
+    "fail",
+    "pass"
+   ],
+   "cellwise": [
+    "fail",
+    "fail"
+   ],
+   "errors": [
+    {
+     "association": 62
+    },
+    {
+     "extra": 1,
+     "association": 1
+    }
+   ],
+   "data_points": [
+    66,
+    66
+   ],
+   "judged_twice": [
+    true,
+    true
+   ]
+  },
+  {
+   "id": "P08-T01",
+   "form": "markdown",
+   "q13": "general",
+   "q13_82": "general",
+   "markdown_same_as_82": false,
+   "status": "unverified",
+   "status_82": "unverified",
+   "per_row": [
+    "pass",
+    "pass"
+   ],
+   "cellwise": [
+    "fail",
+    "pass"
+   ],
+   "errors": [
+    {},
+    {}
+   ],
+   "data_points": [
+    8,
+    8
+   ],
+   "judged_twice": [
+    true,
+    true
+   ]
+  },
+  {
+   "id": "P08-T02",
+   "form": "markdown",
+   "q13": "general",
+   "q13_82": "general",
+   "markdown_same_as_82": false,
+   "status": "unverified",
+   "status_82": "disputed",
+   "per_row": [
+    "pass",
+    "pass"
+   ],
+   "cellwise": [
+    "fail",
+    "pass"
+   ],
+   "errors": [
+    {},
+    {}
+   ],
+   "data_points": [
+    8,
+    8
+   ],
+   "judged_twice": [
+    true,
+    true
+   ]
+  },
+  {
+   "id": "P08-T03",
+   "form": "markdown",
+   "q13": "general",
+   "q13_82": "general",
+   "markdown_same_as_82": false,
+   "status": "disputed",
+   "status_82": "disputed",
+   "per_row": [
+    "pass",
+    "pass"
+   ],
+   "cellwise": [
+    "fail",
+    "pass"
+   ],
+   "errors": [
+    {},
+    {}
+   ],
+   "data_points": [
+    8,
+    8
+   ],
+   "judged_twice": [
+    true,
+    true
+   ]
+  },
+  {
+   "id": "P09-T00",
+   "form": "html",
+   "q13": "complex",
+   "q13_82": "complex",
+   "markdown_same_as_82": false,
+   "status": "disputed",
+   "status_82": "unverified",
+   "per_row": [
+    "fail",
+    "fail"
+   ],
+   "cellwise": [
+    "fail",
+    "fail"
+   ],
+   "errors": [
+    {
+     "association": 210
+    },
+    {
+     "association": 65,
+     "altered": 1
+    }
+   ],
+   "data_points": [
+    390,
+    390
+   ],
+   "judged_twice": [
+    true,
+    true
+   ]
+  },
+  {
+   "id": "P09-T01",
+   "form": "markdown",
+   "q13": "general",
+   "q13_82": "general",
+   "markdown_same_as_82": false,
+   "status": "unverified",
+   "status_82": "disputed",
+   "per_row": [
+    "pass",
+    "pass"
+   ],
+   "cellwise": [
+    "fail",
+    "pass"
+   ],
+   "errors": [
+    {},
+    {}
+   ],
+   "data_points": [
+    18,
+    18
+   ],
+   "judged_twice": [
+    true,
+    true
+   ]
+  },
+  {
+   "id": "P09-T02",
+   "form": "html",
+   "q13": "complex",
+   "q13_82": "complex",
+   "markdown_same_as_82": false,
+   "status": "unverified",
+   "status_82": "disputed",
+   "per_row": [
+    "pass",
+    "pass"
+   ],
+   "cellwise": [
+    "fail",
+    "pass"
+   ],
+   "errors": [
+    {},
+    {}
+   ],
+   "data_points": [
+    30,
+    30
+   ],
+   "judged_twice": [
+    true,
+    true
+   ]
+  },
+  {
+   "id": "P09-T03",
+   "form": "markdown",
+   "q13": "complex",
+   "q13_82": "complex",
+   "markdown_same_as_82": false,
+   "status": "unverified",
+   "status_82": "unverified",
+   "per_row": [
+    "fail",
+    "pass"
+   ],
+   "cellwise": [
+    "fail",
+    "fail"
+   ],
+   "errors": [
+    {
+     "association": 24
+    },
+    {}
+   ],
+   "data_points": [
+    36,
+    36
+   ],
+   "judged_twice": [
+    true,
+    true
+   ]
+  },
+  {
+   "id": "P09-T05",
+   "form": "html",
+   "q13": "complex",
+   "q13_82": "complex",
+   "markdown_same_as_82": false,
+   "status": "disputed",
+   "status_82": "unverified",
+   "per_row": [
+    "fail",
+    "fail"
+   ],
+   "cellwise": [
+    "fail",
+    "fail"
+   ],
+   "errors": [
+    {
+     "association": 20
+    },
+    {
+     "association": 110
+    }
+   ],
+   "data_points": [
+    300,
+    300
+   ],
+   "judged_twice": [
+    true,
+    false
+   ]
+  },
+  {
+   "id": "P09-T06",
+   "form": "html",
+   "q13": "complex",
+   "q13_82": "complex",
+   "markdown_same_as_82": false,
+   "status": "disputed",
+   "status_82": "disputed",
+   "per_row": [
+    "fail",
+    "fail"
+   ],
+   "cellwise": [
+    "fail",
+    "fail"
+   ],
+   "errors": [
+    {
+     "association": 80
+    },
+    {
+     "association": 50,
+     "extra": 13
+    }
+   ],
+   "data_points": [
+    300,
+    300
+   ],
+   "judged_twice": [
+    false,
+    false
+   ]
+  },
+  {
+   "id": "P09-T07",
+   "form": "html",
+   "q13": "complex",
+   "q13_82": "complex",
+   "markdown_same_as_82": false,
+   "status": "disputed",
+   "status_82": "disputed",
+   "per_row": [
+    "pass",
+    "pass"
+   ],
+   "cellwise": [
+    "fail",
+    "pass"
+   ],
+   "errors": [
+    {},
+    {}
+   ],
+   "data_points": [
+    90,
+    90
+   ],
+   "judged_twice": [
+    true,
+    true
+   ]
+  },
+  {
+   "id": "P09-T08",
+   "form": "markdown",
+   "q13": "general",
+   "q13_82": "general",
+   "markdown_same_as_82": false,
+   "status": "unverified",
+   "status_82": "disputed",
+   "per_row": [
+    "pass",
+    "pass"
+   ],
+   "cellwise": [
+    "fail",
+    "pass"
+   ],
+   "errors": [
+    {},
+    {}
+   ],
+   "data_points": [
+    30,
+    30
+   ],
+   "judged_twice": [
+    true,
+    true
+   ]
+  },
+  {
+   "id": "P10-T00",
+   "form": "html",
+   "q13": "complex",
+   "q13_82": "complex",
+   "markdown_same_as_82": false,
+   "status": "disputed",
+   "status_82": "disputed",
+   "per_row": [
+    "pass",
+    "pass"
+   ],
+   "cellwise": [
+    "fail",
+    "pass"
+   ],
+   "errors": [
+    {},
+    {}
+   ],
+   "data_points": [
+    180,
+    180
+   ],
+   "judged_twice": [
+    true,
+    true
+   ]
+  },
+  {
+   "id": "P10-T01",
+   "form": "html",
+   "q13": "complex",
+   "q13_82": "complex",
+   "markdown_same_as_82": false,
+   "status": "disputed",
+   "status_82": "disputed",
+   "per_row": [
+    "pass",
+    "pass"
+   ],
+   "cellwise": [
+    "fail",
+    "pass"
+   ],
+   "errors": [
+    {},
+    {}
+   ],
+   "data_points": [
+    12,
+    12
+   ],
+   "judged_twice": [
+    true,
+    true
+   ]
+  },
+  {
+   "id": "P10-T02",
+   "form": "html",
+   "q13": "complex",
+   "q13_82": "complex",
+   "markdown_same_as_82": false,
+   "status": "disputed",
+   "status_82": "disputed",
+   "per_row": [
+    "fail",
+    "pass"
+   ],
+   "cellwise": [
+    "fail",
+    "pass"
+   ],
+   "errors": [
+    {
+     "association": 12
+    },
+    {}
+   ],
+   "data_points": [
+    96,
+    96
+   ],
+   "judged_twice": [
+    true,
+    true
+   ]
+  },
+  {
+   "id": "P10-T03",
+   "form": "html",
+   "q13": "complex",
+   "q13_82": "complex",
+   "markdown_same_as_82": false,
+   "status": "unverified",
+   "status_82": "disputed",
+   "per_row": [
+    "fail",
+    "pass"
+   ],
+   "cellwise": [
+    "fail",
+    "pass"
+   ],
+   "errors": [
+    {
+     "association": 8
+    },
+    {}
+   ],
+   "data_points": [
+    24,
+    24
+   ],
+   "judged_twice": [
+    false,
+    true
+   ]
+  },
+  {
+   "id": "P10-T05",
+   "form": "markdown",
+   "q13": "general",
+   "q13_82": "general",
+   "markdown_same_as_82": false,
+   "status": "disputed",
+   "status_82": "disputed",
+   "per_row": [
+    "fail",
+    "fail"
+   ],
+   "cellwise": [
+    "fail",
+    "fail"
+   ],
+   "errors": [
+    {
+     "association": 15,
+     "extra": 3
+    },
+    {
+     "extra": 5
+    }
+   ],
+   "data_points": [
+    16,
+    16
+   ],
+   "judged_twice": [
+    true,
+    true
+   ]
+  },
+  {
+   "id": "P10-T06",
+   "form": "markdown",
+   "q13": "general",
+   "q13_82": "general",
+   "markdown_same_as_82": false,
+   "status": "disputed",
+   "status_82": "disputed",
+   "per_row": [
+    "fail",
+    "fail"
+   ],
+   "cellwise": [
+    "fail",
+    "fail"
+   ],
+   "errors": [
+    {
+     "extra": 4
+    },
+    {
+     "extra": 5
+    }
+   ],
+   "data_points": [
+    8,
+    8
+   ],
+   "judged_twice": [
+    false,
+    true
+   ]
+  },
+  {
+   "id": "P11-T00",
+   "form": "html",
+   "q13": "complex",
+   "q13_82": "complex",
+   "markdown_same_as_82": false,
+   "status": "unverified",
+   "status_82": "disputed",
+   "per_row": [
+    "fail",
+    "pass"
+   ],
+   "cellwise": [
+    "fail",
+    "pass"
+   ],
+   "errors": [
+    {
+     "association": 40
+    },
+    {}
+   ],
+   "data_points": [
+    210,
+    210
+   ],
+   "judged_twice": [
+    true,
+    true
+   ]
+  },
+  {
+   "id": "P11-T01",
+   "form": "markdown",
+   "q13": "general",
+   "q13_82": "general",
+   "markdown_same_as_82": false,
+   "status": "unverified",
+   "status_82": "disputed",
+   "per_row": [
+    "fail",
+    "pass"
+   ],
+   "cellwise": [
+    "fail",
+    "pass"
+   ],
+   "errors": [
+    {
+     "association": 2
+    },
+    {}
+   ],
+   "data_points": [
+    6,
+    6
+   ],
+   "judged_twice": [
+    false,
+    true
+   ]
+  },
+  {
+   "id": "P11-T02",
+   "form": "html",
+   "q13": "complex",
+   "q13_82": "complex",
+   "markdown_same_as_82": false,
+   "status": "disputed",
+   "status_82": "disputed",
+   "per_row": [
+    "fail",
+    "fail"
+   ],
+   "cellwise": [
+    "fail",
+    "fail"
+   ],
+   "errors": [
+    {
+     "association": 78
+    },
+    {
+     "altered": 15,
+     "association": 3,
+     "extra": 2,
+     "missing": 3
+    }
+   ],
+   "data_points": [
+    135,
+    135
+   ],
+   "judged_twice": [
+    false,
+    false
+   ]
+  },
+  {
+   "id": "P11-T03",
+   "form": "html",
+   "q13": "complex",
+   "q13_82": "complex",
+   "markdown_same_as_82": false,
+   "status": "unverified",
+   "status_82": "unverified",
+   "per_row": [
+    "pass",
+    "pass"
+   ],
+   "cellwise": [
+    "fail",
+    "fail"
+   ],
+   "errors": [
+    {},
+    {}
+   ],
+   "data_points": [
+    126,
+    126
+   ],
+   "judged_twice": [
+    true,
+    true
+   ]
+  },
+  {
+   "id": "P11-T04",
+   "form": "html",
+   "q13": "complex",
+   "q13_82": "complex",
+   "markdown_same_as_82": false,
+   "status": "unverified",
+   "status_82": "unverified",
+   "per_row": [
+    "fail",
+    "fail"
+   ],
+   "cellwise": [
+    "fail",
+    "fail"
+   ],
+   "errors": [
+    {
+     "association": 9
+    },
+    {
+     "association": 6
+    }
+   ],
+   "data_points": [
+    36,
+    36
+   ],
+   "judged_twice": [
+    true,
+    true
+   ]
+  },
+  {
+   "id": "P12-T00",
+   "form": "html",
+   "q13": "complex",
+   "q13_82": "complex",
+   "markdown_same_as_82": false,
+   "status": "unverified",
+   "status_82": "disputed",
+   "per_row": [
+    "pass",
+    "pass"
+   ],
+   "cellwise": [
+    "fail",
+    "pass"
+   ],
+   "errors": [
+    {},
+    {}
+   ],
+   "data_points": [
+    128,
+    128
+   ],
+   "judged_twice": [
+    true,
+    true
+   ]
+  },
+  {
+   "id": "P12-T01",
+   "form": "html",
+   "q13": "complex",
+   "q13_82": "complex",
+   "markdown_same_as_82": false,
+   "status": "unverified",
+   "status_82": "disputed",
+   "per_row": [
+    "fail",
+    "pass"
+   ],
+   "cellwise": [
+    "fail",
+    "pass"
+   ],
+   "errors": [
+    {
+     "association": 13
+    },
+    {
+     "altered": 2
+    }
+   ],
+   "data_points": [
+    75,
+    75
+   ],
+   "judged_twice": [
+    false,
+    true
+   ]
+  },
+  {
+   "id": "P12-T02",
+   "form": "html",
+   "q13": "complex",
+   "q13_82": "complex",
+   "markdown_same_as_82": false,
+   "status": "unverified",
+   "status_82": "disputed",
+   "per_row": [
+    "pass",
+    "pass"
+   ],
+   "cellwise": [
+    "fail",
+    "pass"
+   ],
+   "errors": [
+    {},
+    {}
+   ],
+   "data_points": [
+    112,
+    112
+   ],
+   "judged_twice": [
+    true,
+    true
+   ]
+  },
+  {
+   "id": "P12-T03",
+   "form": "html",
+   "q13": "general",
+   "q13_82": "general",
+   "markdown_same_as_82": false,
+   "status": "unverified",
+   "status_82": "disputed",
+   "per_row": [
+    "pass",
+    "pass"
+   ],
+   "cellwise": [
+    "fail",
+    "pass"
+   ],
+   "errors": [
+    {},
+    {}
+   ],
+   "data_points": [
+    15,
+    15
+   ],
+   "judged_twice": [
+    true,
+    true
+   ]
+  },
+  {
+   "id": "P12-T04",
+   "form": "markdown",
+   "q13": "complex",
+   "q13_82": "complex",
+   "markdown_same_as_82": false,
+   "status": "unverified",
+   "status_82": "disputed",
+   "per_row": [
+    "pass",
+    "pass"
+   ],
+   "cellwise": [
+    "fail",
+    "fail"
+   ],
+   "errors": [
+    {},
+    {}
+   ],
+   "data_points": [
+    72,
+    72
+   ],
+   "judged_twice": [
+    true,
+    true
+   ]
+  },
+  {
+   "id": "P12-T05",
+   "form": "markdown",
+   "q13": "complex",
+   "q13_82": "complex",
+   "markdown_same_as_82": false,
+   "status": "unverified",
+   "status_82": "disputed",
+   "per_row": [
+    "pass",
+    "pass"
+   ],
+   "cellwise": [
+    "fail",
+    "fail"
+   ],
+   "errors": [
+    {},
+    {}
+   ],
+   "data_points": [
+    88,
+    88
+   ],
+   "judged_twice": [
+    true,
+    true
+   ]
+  },
+  {
+   "id": "P12-T06",
+   "form": "markdown",
+   "q13": "complex",
+   "q13_82": "complex",
+   "markdown_same_as_82": false,
+   "status": "unverified",
+   "status_82": "unverified",
+   "per_row": [
+    "pass",
+    "pass"
+   ],
+   "cellwise": [
+    "fail",
+    "fail"
+   ],
+   "errors": [
+    {},
+    {}
+   ],
+   "data_points": [
+    64,
+    64
+   ],
+   "judged_twice": [
+    true,
+    true
+   ]
+  },
+  {
+   "id": "P12-T07",
+   "form": "markdown",
+   "q13": "general",
+   "q13_82": "general",
+   "markdown_same_as_82": false,
+   "status": "unverified",
+   "status_82": "disputed",
+   "per_row": [
+    "pass",
+    "pass"
+   ],
+   "cellwise": [
+    "fail",
+    "pass"
+   ],
+   "errors": [
+    {},
+    {}
+   ],
+   "data_points": [
+    16,
+    16
+   ],
+   "judged_twice": [
+    true,
+    true
+   ]
+  },
+  {
+   "id": "P12-T08",
+   "form": "markdown",
+   "q13": "general",
+   "q13_82": "general",
+   "markdown_same_as_82": false,
+   "status": "unverified",
+   "status_82": "disputed",
+   "per_row": [
+    "pass",
+    "pass"
+   ],
+   "cellwise": [
+    "fail",
+    "pass"
+   ],
+   "errors": [
+    {},
+    {}
+   ],
+   "data_points": [
+    30,
+    30
+   ],
+   "judged_twice": [
+    true,
+    true
+   ]
+  },
+  {
+   "id": "P13-T00",
+   "form": "markdown",
+   "q13": "general",
+   "q13_82": "general",
+   "markdown_same_as_82": false,
+   "status": "unverified",
+   "status_82": "disputed",
+   "per_row": [
+    "fail",
+    "pass"
+   ],
+   "cellwise": [
+    "fail",
+    "pass"
+   ],
+   "errors": [
+    {
+     "altered": 1
+    },
+    {}
+   ],
+   "data_points": [
+    12,
+    12
+   ],
+   "judged_twice": [
+    false,
+    true
+   ]
+  },
+  {
+   "id": "P13-T01",
+   "form": "html",
+   "q13": "complex",
+   "q13_82": "complex",
+   "markdown_same_as_82": false,
+   "status": "disputed",
+   "status_82": "disputed",
+   "per_row": [
+    "fail",
+    "fail"
+   ],
+   "cellwise": [
+    "fail",
+    "fail"
+   ],
+   "errors": [
+    {
+     "extra": 21
+    },
+    {
+     "extra": 17
+    }
+   ],
+   "data_points": [
+    84,
+    84
+   ],
+   "judged_twice": [
+    false,
+    false
+   ]
+  },
+  {
+   "id": "P13-T02",
+   "form": "html",
+   "q13": "complex",
+   "q13_82": "complex",
+   "markdown_same_as_82": false,
+   "status": "unverified",
+   "status_82": "disputed",
+   "per_row": [
+    "pass",
+    "pass"
+   ],
+   "cellwise": [
+    "fail",
+    "pass"
+   ],
+   "errors": [
+    {},
+    {}
+   ],
+   "data_points": [
+    28,
+    28
+   ],
+   "judged_twice": [
+    true,
+    true
+   ]
+  },
+  {
+   "id": "P13-T03",
+   "form": "markdown",
+   "q13": "general",
+   "q13_82": "general",
+   "markdown_same_as_82": false,
+   "status": "unverified",
+   "status_82": "disputed",
+   "per_row": [
+    "fail",
+    "pass"
+   ],
+   "cellwise": [
+    "fail",
+    "pass"
+   ],
+   "errors": [
+    {
+     "association": 1
+    },
+    {}
+   ],
+   "data_points": [
+    8,
+    8
+   ],
+   "judged_twice": [
+    false,
+    true
+   ]
+  },
+  {
+   "id": "P13-T04",
+   "form": "markdown",
+   "q13": "general",
+   "q13_82": "general",
+   "markdown_same_as_82": false,
+   "status": "unverified",
+   "status_82": "unverified",
+   "per_row": [
+    "pass",
+    "pass"
+   ],
+   "cellwise": [
+    "fail",
+    "pass"
+   ],
+   "errors": [
+    {},
+    {}
+   ],
+   "data_points": [
+    15,
+    15
+   ],
+   "judged_twice": [
+    true,
+    true
+   ]
+  },
+  {
+   "id": "P13-T05",
+   "form": "markdown",
+   "q13": "general",
+   "q13_82": "general",
+   "markdown_same_as_82": false,
+   "status": "unverified",
+   "status_82": "disputed",
+   "per_row": [
+    "fail",
+    "pass"
+   ],
+   "cellwise": [
+    "fail",
+    "pass"
+   ],
+   "errors": [
+    {
+     "association": 1
+    },
+    {}
+   ],
+   "data_points": [
+    8,
+    8
+   ],
+   "judged_twice": [
+    false,
+    true
+   ]
+  },
+  {
+   "id": "P13-T06",
+   "form": "markdown",
+   "q13": "general",
+   "q13_82": "complex",
+   "markdown_same_as_82": false,
+   "status": "disputed",
+   "status_82": "disputed",
+   "per_row": [
+    "pass",
+    "fail"
+   ],
+   "cellwise": [
+    "fail",
+    "fail"
+   ],
+   "errors": [
+    {},
+    {
+     "extra": 4
+    }
+   ],
+   "data_points": [
+    32,
+    32
+   ],
+   "judged_twice": [
+    true,
+    true
+   ]
+  },
+  {
+   "id": "P13-T07",
+   "form": "markdown",
+   "q13": "general",
+   "q13_82": "general",
+   "markdown_same_as_82": false,
+   "status": "unverified",
+   "status_82": "unverified",
+   "per_row": [
+    "pass",
+    "pass"
+   ],
+   "cellwise": [
+    "fail",
+    "pass"
+   ],
+   "errors": [
+    {},
+    {}
+   ],
+   "data_points": [
+    9,
+    9
+   ],
+   "judged_twice": [
+    true,
+    true
+   ]
+  },
+  {
+   "id": "P14-T00",
+   "form": "html",
+   "q13": "complex",
+   "q13_82": "complex",
+   "markdown_same_as_82": false,
+   "status": "disputed",
+   "status_82": "disputed",
+   "per_row": [
+    "fail",
+    "pass"
+   ],
+   "cellwise": [
+    "fail",
+    "pass"
+   ],
+   "errors": [
+    {
+     "association": 69
+    },
+    {
+     "altered": 1
+    }
+   ],
+   "data_points": [
+    180,
+    180
+   ],
+   "judged_twice": [
+    true,
+    true
+   ]
+  },
+  {
+   "id": "P14-T01",
+   "form": "markdown",
+   "q13": "general",
+   "q13_82": "general",
+   "markdown_same_as_82": false,
+   "status": "disputed",
+   "status_82": "disputed",
+   "per_row": [
+    "pass",
+    "fail"
+   ],
+   "cellwise": [
+    "fail",
+    "fail"
+   ],
+   "errors": [
+    {},
+    {
+     "altered": 4
+    }
+   ],
+   "data_points": [
+    45,
+    45
+   ],
+   "judged_twice": [
+    true,
+    true
+   ]
+  },
+  {
+   "id": "P14-T02",
+   "form": "markdown",
+   "q13": "general",
+   "q13_82": "general",
+   "markdown_same_as_82": false,
+   "status": "disputed",
+   "status_82": "disputed",
+   "per_row": [
+    "pass",
+    "fail"
+   ],
+   "cellwise": [
+    "fail",
+    "fail"
+   ],
+   "errors": [
+    {},
+    {
+     "altered": 2
+    }
+   ],
+   "data_points": [
+    18,
+    18
+   ],
+   "judged_twice": [
+    true,
+    true
+   ]
+  },
+  {
+   "id": "P15-T00",
+   "form": "html",
+   "q13": "general",
+   "q13_82": "complex",
+   "markdown_same_as_82": false,
+   "status": "unverified",
+   "status_82": "unverified",
+   "per_row": [
+    "pass",
+    "pass"
+   ],
+   "cellwise": [
+    "fail",
+    "pass"
+   ],
+   "errors": [
+    {},
+    {}
+   ],
+   "data_points": [
+    40,
+    40
+   ],
+   "judged_twice": [
+    true,
+    true
+   ]
+  },
+  {
+   "id": "P15-T01",
+   "form": "html",
+   "q13": "complex",
+   "q13_82": "complex",
+   "markdown_same_as_82": false,
+   "status": "disputed",
+   "status_82": "disputed",
+   "per_row": [
+    "fail",
+    "fail"
+   ],
+   "cellwise": [
+    "fail",
+    "fail"
+   ],
+   "errors": [
+    {
+     "association": 82
+    },
+    {
+     "association": 12
+    }
+   ],
+   "data_points": [
+    96,
+    96
+   ],
+   "judged_twice": [
+    true,
+    false
+   ]
+  },
+  {
+   "id": "P15-T02",
+   "form": "markdown",
+   "q13": "complex",
+   "q13_82": "complex",
+   "markdown_same_as_82": false,
+   "status": "unverified",
+   "status_82": "disputed",
+   "per_row": [
+    "fail",
+    "fail"
+   ],
+   "cellwise": [
+    "fail",
+    "fail"
+   ],
+   "errors": [
+    {
+     "association": 20
+    },
+    {
+     "association": 24
+    }
+   ],
+   "data_points": [
+    36,
+    36
+   ],
+   "judged_twice": [
+    true,
+    true
+   ]
+  },
+  {
+   "id": "P15-T03",
+   "form": "markdown",
+   "q13": "general",
+   "q13_82": "complex",
+   "markdown_same_as_82": false,
+   "status": "unverified",
+   "status_82": "unverified",
+   "per_row": [
+    "pass",
+    "pass"
+   ],
+   "cellwise": [
+    "fail",
+    "pass"
+   ],
+   "errors": [
+    {},
+    {}
+   ],
+   "data_points": [
+    60,
+    60
+   ],
+   "judged_twice": [
+    true,
+    true
+   ]
+  },
+  {
+   "id": "P15-T05",
+   "form": "markdown",
+   "q13": "general",
+   "q13_82": "general",
+   "markdown_same_as_82": false,
+   "status": "disputed",
+   "status_82": "unverified",
+   "per_row": [
+    "pass",
+    "fail"
+   ],
+   "cellwise": [
+    "fail",
+    "fail"
+   ],
+   "errors": [
+    {},
+    {
+     "altered": 1,
+     "extra": 2
+    }
+   ],
+   "data_points": [
+    8,
+    8
+   ],
+   "judged_twice": [
+    true,
+    true
+   ]
+  },
+  {
+   "id": "P15-T06",
+   "form": "markdown",
+   "q13": "general",
+   "q13_82": "general",
+   "markdown_same_as_82": false,
+   "status": "unverified",
+   "status_82": "disputed",
+   "per_row": [
+    "pass",
+    "pass"
+   ],
+   "cellwise": [
+    "fail",
+    "pass"
+   ],
+   "errors": [
+    {},
+    {}
+   ],
+   "data_points": [
+    14,
+    14
+   ],
+   "judged_twice": [
+    true,
+    true
+   ]
+  },
+  {
+   "id": "P15-T07",
+   "form": "markdown",
+   "q13": "general",
+   "q13_82": "general",
+   "markdown_same_as_82": false,
+   "status": "unverified",
+   "status_82": "disputed",
+   "per_row": [
+    "fail",
+    "pass"
+   ],
+   "cellwise": [
+    "fail",
+    "pass"
+   ],
+   "errors": [
+    {
+     "association": 10
+    },
+    {}
+   ],
+   "data_points": [
+    20,
+    20
+   ],
+   "judged_twice": [
+    true,
+    true
+   ]
+  },
+  {
+   "id": "P15-T08",
+   "form": "markdown",
+   "q13": "complex",
+   "q13_82": "general",
+   "markdown_same_as_82": false,
+   "status": "unverified",
+   "status_82": "unverified",
+   "per_row": [
+    "pass",
+    "fail"
+   ],
+   "cellwise": [
+    "fail",
+    "fail"
+   ],
+   "errors": [
+    {},
+    {
+     "altered": 1
+    }
+   ],
+   "data_points": [
+    15,
+    15
+   ],
+   "judged_twice": [
+    true,
+    true
+   ]
+  },
+  {
+   "id": "P15-T09",
+   "form": "markdown",
+   "q13": "general",
+   "q13_82": "general",
+   "markdown_same_as_82": false,
+   "status": "unverified",
+   "status_82": "disputed",
+   "per_row": [
+    "fail",
+    "pass"
+   ],
+   "cellwise": [
+    "fail",
+    "pass"
+   ],
+   "errors": [
+    {
+     "association": 10
+    },
+    {}
+   ],
+   "data_points": [
+    30,
+    30
+   ],
+   "judged_twice": [
+    false,
+    true
+   ]
+  },
+  {
+   "id": "P15-T10",
+   "form": "markdown",
+   "q13": "general",
+   "q13_82": "general",
+   "markdown_same_as_82": false,
+   "status": "unverified",
+   "status_82": "unverified",
+   "per_row": [
+    "pass",
+    "fail"
+   ],
+   "cellwise": [
+    "fail",
+    "fail"
+   ],
+   "errors": [
+    {},
+    {
+     "altered": 1
+    }
+   ],
+   "data_points": [
+    10,
+    10
+   ],
+   "judged_twice": [
+    true,
+    true
+   ]
+  },
+  {
+   "id": "P15-T11",
+   "form": "markdown",
+   "q13": "general",
+   "q13_82": "general",
+   "markdown_same_as_82": false,
+   "status": "disputed",
+   "status_82": "unverified",
+   "per_row": [
+    "pass",
+    "fail"
+   ],
+   "cellwise": [
+    "fail",
+    "fail"
+   ],
+   "errors": [
+    {},
+    {
+     "altered": 2
+    }
+   ],
+   "data_points": [
+    10,
+    10
+   ],
+   "judged_twice": [
+    true,
+    true
+   ]
+  },
+  {
+   "id": "P15-T12",
+   "form": "markdown",
+   "q13": "complex",
+   "q13_82": "complex",
+   "markdown_same_as_82": false,
+   "status": "disputed",
+   "status_82": "disputed",
+   "per_row": [
+    "fail",
+    "fail"
+   ],
+   "cellwise": [
+    "fail",
+    "fail"
+   ],
+   "errors": [
+    {
+     "association": 5
+    },
+    {
+     "extra": 8
+    }
+   ],
+   "data_points": [
+    18,
+    18
+   ],
+   "judged_twice": [
+    true,
+    true
+   ]
+  },
+  {
+   "id": "P15-T13",
+   "form": "markdown",
+   "q13": "general",
+   "q13_82": "general",
+   "markdown_same_as_82": false,
+   "status": "disputed",
+   "status_82": "disputed",
+   "per_row": [
+    "fail",
+    "fail"
+   ],
+   "cellwise": [
+    "fail",
+    "fail"
+   ],
+   "errors": [
+    {
+     "altered": 1
+    },
+    {
+     "altered": 1
+    }
+   ],
+   "data_points": [
+    13,
+    13
+   ],
+   "judged_twice": [
+    true,
+    true
+   ]
+  },
+  {
+   "id": "P15-T14",
+   "form": "markdown",
+   "q13": "general",
+   "q13_82": "general",
+   "markdown_same_as_82": false,
+   "status": "unverified",
+   "status_82": "disputed",
+   "per_row": [
+    "pass",
+    "pass"
+   ],
+   "cellwise": [
+    "fail",
+    "pass"
+   ],
+   "errors": [
+    {},
+    {}
+   ],
+   "data_points": [
+    36,
+    36
+   ],
+   "judged_twice": [
+    true,
+    true
+   ]
+  },
+  {
+   "id": "P15-T15",
+   "form": "markdown",
+   "q13": "general",
+   "q13_82": "general",
+   "markdown_same_as_82": false,
+   "status": "unverified",
+   "status_82": "unverified",
+   "per_row": [
+    "pass",
+    "pass"
+   ],
+   "cellwise": [
+    "fail",
+    "pass"
+   ],
+   "errors": [
+    {},
+    {}
+   ],
+   "data_points": [
+    36,
+    36
+   ],
+   "judged_twice": [
+    true,
+    true
+   ]
+  },
+  {
+   "id": "P15-T16",
+   "form": "markdown",
+   "q13": "general",
+   "q13_82": "general",
+   "markdown_same_as_82": false,
+   "status": "unverified",
+   "status_82": "unverified",
+   "per_row": [
+    "pass",
+    "pass"
+   ],
+   "cellwise": [
+    "pass",
+    "fail"
+   ],
+   "errors": [
+    {},
+    {}
+   ],
+   "data_points": [
+    4,
+    4
+   ],
+   "judged_twice": [
+    true,
+    true
+   ]
+  },
+  {
+   "id": "P15-T17",
+   "form": "markdown",
+   "q13": "general",
+   "q13_82": "general",
+   "markdown_same_as_82": true,
+   "status": "unverified",
+   "status_82": "unverified",
+   "per_row": [
+    "pass",
+    "pass"
+   ],
+   "cellwise": [
+    "pass",
+    "pass"
+   ],
+   "errors": [
+    {},
+    {}
+   ],
+   "data_points": [
+    3,
+    3
+   ],
+   "judged_twice": [
+    true,
+    true
+   ]
+  },
+  {
+   "id": "P15-T18",
+   "form": "markdown",
+   "q13": "general",
+   "q13_82": "general",
+   "markdown_same_as_82": false,
+   "status": "unverified",
+   "status_82": "disputed",
+   "per_row": [
+    "pass",
+    "pass"
+   ],
+   "cellwise": [
+    "fail",
+    "pass"
+   ],
+   "errors": [
+    {},
+    {}
+   ],
+   "data_points": [
+    4,
+    4
+   ],
+   "judged_twice": [
+    true,
+    true
+   ]
+  },
+  {
+   "id": "P15-T19",
+   "form": "markdown",
+   "q13": "general",
+   "q13_82": "general",
+   "markdown_same_as_82": false,
+   "status": "unverified",
+   "status_82": "unverified",
+   "per_row": [
+    "pass",
+    "pass"
+   ],
+   "cellwise": [
+    "fail",
+    "pass"
+   ],
+   "errors": [
+    {},
+    {}
+   ],
+   "data_points": [
+    3,
+    3
+   ],
+   "judged_twice": [
+    true,
+    true
+   ]
+  },
+  {
+   "id": "P16-T01",
+   "form": "markdown",
+   "q13": "general",
+   "q13_82": "general",
+   "markdown_same_as_82": false,
+   "status": "unverified",
+   "status_82": "disputed",
+   "per_row": [
+    "pass",
+    "pass"
+   ],
+   "cellwise": [
+    "fail",
+    "pass"
+   ],
+   "errors": [
+    {},
+    {}
+   ],
+   "data_points": [
+    6,
+    6
+   ],
+   "judged_twice": [
+    true,
+    true
+   ]
+  },
+  {
+   "id": "P16-T02",
+   "form": "markdown",
+   "q13": null,
+   "q13_82": null,
+   "markdown_same_as_82": false,
+   "status": "unverified",
+   "status_82": "unverified",
+   "per_row": [
+    "not_a_table",
+    "not_a_table"
+   ],
+   "cellwise": [
+    "not_a_table",
+    "not_a_table"
+   ],
+   "errors": [
+    {},
+    {}
+   ],
+   "data_points": [
+    null,
+    0
+   ],
+   "judged_twice": [
+    true,
+    true
+   ]
+  },
+  {
+   "id": "P17-T00",
+   "form": "markdown",
+   "q13": "general",
+   "q13_82": "general",
+   "markdown_same_as_82": false,
+   "status": "unverified",
+   "status_82": "unverified",
+   "per_row": [
+    "pass",
+    "pass"
+   ],
+   "cellwise": [
+    "fail",
+    "pass"
+   ],
+   "errors": [
+    {},
+    {}
+   ],
+   "data_points": [
+    4,
+    4
+   ],
+   "judged_twice": [
+    true,
+    true
+   ]
+  },
+  {
+   "id": "P17-T01",
+   "form": "markdown",
+   "q13": "general",
+   "q13_82": "general",
+   "markdown_same_as_82": false,
+   "status": "disputed",
+   "status_82": "unverified",
+   "per_row": [
+    "pass",
+    "fail"
+   ],
+   "cellwise": [
+    "fail",
+    "fail"
+   ],
+   "errors": [
+    {},
+    {
+     "association": 5
+    }
+   ],
+   "data_points": [
+    10,
+    10
+   ],
+   "judged_twice": [
+    true,
+    true
+   ]
+  },
+  {
+   "id": "P17-T02",
+   "form": "markdown",
+   "q13": "general",
+   "q13_82": "general",
+   "markdown_same_as_82": false,
+   "status": "unverified",
+   "status_82": "disputed",
+   "per_row": [
+    "fail",
+    "pass"
+   ],
+   "cellwise": [
+    "fail",
+    "pass"
+   ],
+   "errors": [
+    {
+     "association": 4
+    },
+    {}
+   ],
+   "data_points": [
+    4,
+    4
+   ],
+   "judged_twice": [
+    false,
+    true
+   ]
+  },
+  {
+   "id": "P17-T03",
+   "form": "markdown",
+   "q13": "general",
+   "q13_82": "general",
+   "markdown_same_as_82": true,
+   "status": "unverified",
+   "status_82": "unverified",
+   "per_row": [
+    "pass",
+    "pass"
+   ],
+   "cellwise": [
+    "pass",
+    "pass"
+   ],
+   "errors": [
+    {},
+    {}
+   ],
+   "data_points": [
+    5,
+    5
+   ],
+   "judged_twice": [
+    true,
+    true
+   ]
+  },
+  {
+   "id": "P17-T04",
+   "form": "markdown",
+   "q13": "general",
+   "q13_82": "general",
+   "markdown_same_as_82": true,
+   "status": "unverified",
+   "status_82": "unverified",
+   "per_row": [
+    "pass",
+    "pass"
+   ],
+   "cellwise": [
+    "pass",
+    "pass"
+   ],
+   "errors": [
+    {},
+    {}
+   ],
+   "data_points": [
+    5,
+    5
+   ],
+   "judged_twice": [
+    true,
+    true
+   ]
+  },
+  {
+   "id": "P17-T05",
+   "form": "markdown",
+   "q13": "general",
+   "q13_82": "general",
+   "markdown_same_as_82": false,
+   "status": "unverified",
+   "status_82": "unverified",
+   "per_row": [
+    "pass",
+    "pass"
+   ],
+   "cellwise": [
+    "fail",
+    "pass"
+   ],
+   "errors": [
+    {},
+    {}
+   ],
+   "data_points": [
+    16,
+    16
+   ],
+   "judged_twice": [
+    true,
+    true
+   ]
+  },
+  {
+   "id": "P17-T06",
+   "form": "markdown",
+   "q13": "general",
+   "q13_82": "general",
+   "markdown_same_as_82": false,
+   "status": "unverified",
+   "status_82": "unverified",
+   "per_row": [
+    "pass",
+    "pass"
+   ],
+   "cellwise": [
+    "fail",
+    "pass"
+   ],
+   "errors": [
+    {},
+    {}
+   ],
+   "data_points": [
+    16,
+    16
+   ],
+   "judged_twice": [
+    true,
+    true
+   ]
+  },
+  {
+   "id": "P17-T07",
+   "form": "markdown",
+   "q13": "general",
+   "q13_82": "general",
+   "markdown_same_as_82": false,
+   "status": "unverified",
+   "status_82": "unverified",
+   "per_row": [
+    "pass",
+    "pass"
+   ],
+   "cellwise": [
+    "fail",
+    "pass"
+   ],
+   "errors": [
+    {},
+    {}
+   ],
+   "data_points": [
+    72,
+    72
+   ],
+   "judged_twice": [
+    true,
+    true
+   ]
+  },
+  {
+   "id": "P17-T08",
+   "form": "markdown",
+   "q13": "general",
+   "q13_82": "general",
+   "markdown_same_as_82": false,
+   "status": "disputed",
+   "status_82": "unverified",
+   "per_row": [
+    "pass",
+    "pass"
+   ],
+   "cellwise": [
+    "pass",
+    "pass"
+   ],
+   "errors": [
+    {},
+    {}
+   ],
+   "data_points": [
+    18,
+    18
+   ],
+   "judged_twice": [
+    true,
+    true
+   ]
+  },
+  {
+   "id": "P18-T00",
+   "form": "markdown",
+   "q13": "complex",
+   "q13_82": "complex",
+   "markdown_same_as_82": false,
+   "status": "unverified",
+   "status_82": "unverified",
+   "per_row": [
+    "fail",
+    "fail"
+   ],
+   "cellwise": [
+    "fail",
+    "fail"
+   ],
+   "errors": [
+    {
+     "association": 24
+    },
+    {
+     "association": 24
+    }
+   ],
+   "data_points": [
+    120,
+    120
+   ],
+   "judged_twice": [
+    true,
+    true
+   ]
+  },
+  {
+   "id": "P18-T01",
+   "form": "markdown",
+   "q13": "complex",
+   "q13_82": "complex",
+   "markdown_same_as_82": false,
+   "status": "unverified",
+   "status_82": "unverified",
+   "per_row": [
+    "fail",
+    "fail"
+   ],
+   "cellwise": [
+    "fail",
+    "fail"
+   ],
+   "errors": [
+    {
+     "association": 24
+    },
+    {
+     "association": 24
+    }
+   ],
+   "data_points": [
+    84,
+    84
+   ],
+   "judged_twice": [
+    true,
+    true
+   ]
+  },
+  {
+   "id": "P18-T02",
+   "form": "markdown",
+   "q13": "complex",
+   "q13_82": "complex",
+   "markdown_same_as_82": false,
+   "status": "disputed",
+   "status_82": "unverified",
+   "per_row": [
+    "pass",
+    "fail"
+   ],
+   "cellwise": [
+    "fail",
+    "fail"
+   ],
+   "errors": [
+    {},
+    {
+     "association": 4
+    }
+   ],
+   "data_points": [
+    12,
+    12
+   ],
+   "judged_twice": [
+    true,
+    true
+   ]
+  },
+  {
+   "id": "P18-T03",
+   "form": "markdown",
+   "q13": "general",
+   "q13_82": "general",
+   "markdown_same_as_82": false,
+   "status": "disputed",
+   "status_82": "disputed",
+   "per_row": [
+    "pass",
+    "pass"
+   ],
+   "cellwise": [
+    "fail",
+    "pass"
+   ],
+   "errors": [
+    {},
+    {}
+   ],
+   "data_points": [
+    6,
+    6
+   ],
+   "judged_twice": [
+    true,
+    true
+   ]
+  },
+  {
+   "id": "P18-T04",
+   "form": "markdown",
+   "q13": "complex",
+   "q13_82": "complex",
+   "markdown_same_as_82": false,
+   "status": "unverified",
+   "status_82": "disputed",
+   "per_row": [
+    "pass",
+    "fail"
+   ],
+   "cellwise": [
+    "fail",
+    "fail"
+   ],
+   "errors": [
+    {},
+    {
+     "association": 6
+    }
+   ],
+   "data_points": [
+    12,
+    12
+   ],
+   "judged_twice": [
+    true,
+    true
+   ]
+  },
+  {
+   "id": "P18-T05",
+   "form": "markdown",
+   "q13": "general",
+   "q13_82": "general",
+   "markdown_same_as_82": false,
+   "status": "unverified",
+   "status_82": "unverified",
+   "per_row": [
+    "pass",
+    "pass"
+   ],
+   "cellwise": [
+    "fail",
+    "pass"
+   ],
+   "errors": [
+    {},
+    {}
+   ],
+   "data_points": [
+    12,
+    12
+   ],
+   "judged_twice": [
+    true,
+    true
+   ]
+  },
+  {
+   "id": "P18-T06",
+   "form": "markdown",
+   "q13": "complex",
+   "q13_82": "complex",
+   "markdown_same_as_82": false,
+   "status": "unverified",
+   "status_82": "unverified",
+   "per_row": [
+    "fail",
+    "fail"
+   ],
+   "cellwise": [
+    "fail",
+    "fail"
+   ],
+   "errors": [
+    {
+     "association": 16
+    },
+    {
+     "association": 16
+    }
+   ],
+   "data_points": [
+    80,
+    80
+   ],
+   "judged_twice": [
+    true,
+    true
+   ]
+  },
+  {
+   "id": "P18-T07",
+   "form": "markdown",
+   "q13": "complex",
+   "q13_82": "complex",
+   "markdown_same_as_82": false,
+   "status": "unverified",
+   "status_82": "disputed",
+   "per_row": [
+    "fail",
+    "fail"
+   ],
+   "cellwise": [
+    "fail",
+    "fail"
+   ],
+   "errors": [
+    {
+     "association": 16
+    },
+    {
+     "association": 16
+    }
+   ],
+   "data_points": [
+    56,
+    56
+   ],
+   "judged_twice": [
+    true,
+    true
+   ]
+  },
+  {
+   "id": "P19-T00",
+   "form": "html",
+   "q13": "complex",
+   "q13_82": "complex",
+   "markdown_same_as_82": false,
+   "status": "disputed",
+   "status_82": "disputed",
+   "per_row": [
+    "fail",
+    "pass"
+   ],
+   "cellwise": [
+    "fail",
+    "pass"
+   ],
+   "errors": [
+    {
+     "association": 4
+    },
+    {}
+   ],
+   "data_points": [
+    70,
+    70
+   ],
+   "judged_twice": [
+    true,
+    true
+   ]
+  },
+  {
+   "id": "P19-T01",
+   "form": "html",
+   "q13": "complex",
+   "q13_82": "complex",
+   "markdown_same_as_82": false,
+   "status": "disputed",
+   "status_82": "disputed",
+   "per_row": [
+    "pass",
+    "fail"
+   ],
+   "cellwise": [
+    "fail",
+    "fail"
+   ],
+   "errors": [
+    {},
+    {
+     "association": 4,
+     "extra": 5
+    }
+   ],
+   "data_points": [
+    48,
+    48
+   ],
+   "judged_twice": [
+    true,
+    true
+   ]
+  },
+  {
+   "id": "P19-T02",
+   "form": "html",
+   "q13": "complex",
+   "q13_82": "complex",
+   "markdown_same_as_82": false,
+   "status": "disputed",
+   "status_82": "disputed",
+   "per_row": [
+    "pass",
+    "pass"
+   ],
+   "cellwise": [
+    "fail",
+    "pass"
+   ],
+   "errors": [
+    {},
+    {}
+   ],
+   "data_points": [
+    36,
+    36
+   ],
+   "judged_twice": [
+    true,
+    true
+   ]
+  },
+  {
+   "id": "P19-T03",
+   "form": "html",
+   "q13": "complex",
+   "q13_82": "complex",
+   "markdown_same_as_82": false,
+   "status": "unverified",
+   "status_82": "disputed",
+   "per_row": [
+    "fail",
+    "pass"
+   ],
+   "cellwise": [
+    "fail",
+    "pass"
+   ],
+   "errors": [
+    {
+     "association": 2
+    },
+    {}
+   ],
+   "data_points": [
+    30,
+    30
+   ],
+   "judged_twice": [
+    false,
+    true
+   ]
+  },
+  {
+   "id": "P19-T04",
+   "form": "html",
+   "q13": "complex",
+   "q13_82": "complex",
+   "markdown_same_as_82": false,
+   "status": "disputed",
+   "status_82": "disputed",
+   "per_row": [
+    "fail",
+    "pass"
+   ],
+   "cellwise": [
+    "fail",
+    "pass"
+   ],
+   "errors": [
+    {
+     "association": 9
+    },
+    {}
+   ],
+   "data_points": [
+    56,
+    56
+   ],
+   "judged_twice": [
+    false,
+    true
+   ]
+  },
+  {
+   "id": "P19-T05",
+   "form": "markdown",
+   "q13": "general",
+   "q13_82": "general",
+   "markdown_same_as_82": false,
+   "status": "unverified",
+   "status_82": "disputed",
+   "per_row": [
+    "pass",
+    "pass"
+   ],
+   "cellwise": [
+    "fail",
+    "pass"
+   ],
+   "errors": [
+    {},
+    {}
+   ],
+   "data_points": [
+    4,
+    4
+   ],
+   "judged_twice": [
+    true,
+    true
+   ]
+  },
+  {
+   "id": "P19-T06",
+   "form": "html",
+   "q13": "complex",
+   "q13_82": "complex",
+   "markdown_same_as_82": false,
+   "status": "unverified",
+   "status_82": "disputed",
+   "per_row": [
+    "pass",
+    "pass"
+   ],
+   "cellwise": [
+    "fail",
+    "pass"
+   ],
+   "errors": [
+    {},
+    {}
+   ],
+   "data_points": [
+    16,
+    16
+   ],
+   "judged_twice": [
+    true,
+    true
+   ]
+  },
+  {
+   "id": "P20-T00",
+   "form": "html",
+   "q13": null,
+   "q13_82": null,
+   "markdown_same_as_82": false,
+   "status": "disputed",
+   "status_82": "disputed",
+   "per_row": [
+    "not_a_table",
+    "not_a_table"
+   ],
+   "cellwise": [
+    "not_a_table",
+    "not_a_table"
+   ],
+   "errors": [
+    {},
+    {}
+   ],
+   "data_points": [
+    0,
+    0
+   ],
+   "judged_twice": [
+    true,
+    true
+   ]
+  },
+  {
+   "id": "P20-T01",
+   "form": "html",
+   "q13": "complex",
+   "q13_82": "complex",
+   "markdown_same_as_82": false,
+   "status": "disputed",
+   "status_82": "disputed",
+   "per_row": [
+    "fail",
+    "fail"
+   ],
+   "cellwise": [
+    "fail",
+    "fail"
+   ],
+   "errors": [
+    {
+     "association": 73,
+     "altered": 5
+    },
+    {
+     "association": 44,
+     "missing": 1,
+     "altered": 7
+    }
+   ],
+   "data_points": [
+    248,
+    248
+   ],
+   "judged_twice": [
+    true,
+    true
+   ]
+  },
+  {
+   "id": "P20-T02",
+   "form": "markdown",
+   "q13": "complex",
+   "q13_82": "complex",
+   "markdown_same_as_82": false,
+   "status": "unverified",
+   "status_82": "disputed",
+   "per_row": [
+    "fail",
+    "fail"
+   ],
+   "cellwise": [
+    "fail",
+    "fail"
+   ],
+   "errors": [
+    {
+     "association": 4
+    },
+    {
+     "association": 15
+    }
+   ],
+   "data_points": [
+    42,
+    42
+   ],
+   "judged_twice": [
+    false,
+    true
+   ]
+  },
+  {
+   "id": "P20-T03",
+   "form": "markdown",
+   "q13": "general",
+   "q13_82": "general",
+   "markdown_same_as_82": false,
+   "status": "unverified",
+   "status_82": "unverified",
+   "per_row": [
+    "fail",
+    "pass"
+   ],
+   "cellwise": [
+    "fail",
+    "pass"
+   ],
+   "errors": [
+    {
+     "association": 12
+    },
+    {}
+   ],
+   "data_points": [
+    30,
+    30
+   ],
+   "judged_twice": [
+    true,
+    true
+   ]
+  },
+  {
+   "id": "P20-T05",
+   "form": "html",
+   "q13": "general",
+   "q13_82": "general",
+   "markdown_same_as_82": true,
+   "status": "unverified",
+   "status_82": "unverified",
+   "per_row": [
+    "pass",
+    "pass"
+   ],
+   "cellwise": [
+    "pass",
+    "pass"
+   ],
+   "errors": [
+    {},
+    {}
+   ],
+   "data_points": [
+    19,
+    19
+   ],
+   "judged_twice": [
+    true,
+    true
+   ]
+  },
+  {
+   "id": "P20-T06",
+   "form": "markdown",
+   "q13": "general",
+   "q13_82": "general",
+   "markdown_same_as_82": false,
+   "status": "disputed",
+   "status_82": "unverified",
+   "per_row": [
+    "pass",
+    "pass"
+   ],
+   "cellwise": [
+    "pass",
+    "pass"
+   ],
+   "errors": [
+    {},
+    {}
+   ],
+   "data_points": [
+    29,
+    26
+   ],
+   "judged_twice": [
+    true,
+    true
+   ]
+  },
+  {
+   "id": "P20-T07",
+   "form": "markdown",
+   "q13": null,
+   "q13_82": null,
+   "markdown_same_as_82": false,
+   "status": "unverified",
+   "status_82": "disputed",
+   "per_row": [
+    "not_a_table",
+    "not_a_table"
+   ],
+   "cellwise": [
+    "not_a_table",
+    "not_a_table"
+   ],
+   "errors": [
+    {},
+    {}
+   ],
+   "data_points": [
+    null,
+    0
+   ],
+   "judged_twice": [
+    true,
+    true
+   ]
+  },
+  {
+   "id": "P20-T08",
+   "form": "markdown",
+   "q13": "complex",
+   "q13_82": "general",
+   "markdown_same_as_82": false,
+   "status": "unverified",
+   "status_82": "disputed",
+   "per_row": [
+    "fail",
+    "pass"
+   ],
+   "cellwise": [
+    "fail",
+    "pass"
+   ],
+   "errors": [
+    {
+     "association": 8
+    },
+    {}
+   ],
+   "data_points": [
+    81,
+    81
+   ],
+   "judged_twice": [
+    false,
+    true
+   ]
+  }
+ ],
+ "key_comparisons": [
+  {
+   "id": "P01-K1",
+   "table_id": "P01-T00",
+   "result": [
+    "wrong",
+    "correct"
+   ],
+   "status": [
+    "disputed",
+    "unverified"
+   ]
+  },
+  {
+   "id": "P01-K2",
+   "table_id": "P01-T00",
+   "result": [
+    "correct",
+    "correct"
+   ],
+   "status": [
+    "disputed",
+    "unverified"
+   ]
+  },
+  {
+   "id": "P01-K3",
+   "table_id": "P01-T00",
+   "result": [
+    "correct",
+    "correct"
+   ],
+   "status": [
+    "disputed",
+    "unverified"
+   ]
+  },
+  {
+   "id": "P01-K4",
+   "table_id": "P01-T01",
+   "result": [
+    "correct",
+    "correct"
+   ],
+   "status": [
+    "disputed",
+    "unverified"
+   ]
+  },
+  {
+   "id": "P01-K5",
+   "table_id": "P01-T00",
+   "result": [
+    "correct",
+    "correct"
+   ],
+   "status": [
+    "disputed",
+    "unverified"
+   ]
+  },
+  {
+   "id": "P02-K1",
+   "table_id": "P02-T00",
+   "result": [
+    "not_on_this_table",
+    "not_on_this_table"
+   ],
+   "status": [
+    "disputed",
+    "unverified"
+   ]
+  },
+  {
+   "id": "P02-K2",
+   "table_id": "P02-T00",
+   "result": [
+    "wrong",
+    "correct"
+   ],
+   "status": [
+    "disputed",
+    "unverified"
+   ]
+  },
+  {
+   "id": "P02-K3",
+   "table_id": "P02-T00",
+   "result": [
+    "wrong",
+    "correct"
+   ],
+   "status": [
+    "disputed",
+    "unverified"
+   ]
+  },
+  {
+   "id": "P02-K4",
+   "table_id": "P02-T00",
+   "result": [
+    "wrong",
+    "correct"
+   ],
+   "status": [
+    "disputed",
+    "unverified"
+   ]
+  },
+  {
+   "id": "P02-K5",
+   "table_id": "P02-T00",
+   "result": [
+    "not_on_this_table",
+    "not_on_this_table"
+   ],
+   "status": [
+    "disputed",
+    "unverified"
+   ]
+  },
+  {
+   "id": "P03-K1",
+   "table_id": "P03-T00",
+   "result": [
+    "correct",
+    "correct"
+   ],
+   "status": [
+    "disputed",
+    "unverified"
+   ]
+  },
+  {
+   "id": "P03-K2",
+   "table_id": "P03-T03",
+   "result": [
+    "wrong",
+    "correct"
+   ],
+   "status": [
+    "disputed",
+    "disputed"
+   ]
+  },
+  {
+   "id": "P03-K3",
+   "table_id": "P03-T04",
+   "result": [
+    "wrong",
+    "wrong"
+   ],
+   "status": [
+    "disputed",
+    "unverified"
+   ]
+  },
+  {
+   "id": "P03-K4",
+   "table_id": "P03-T00",
+   "result": [
+    "wrong",
+    "correct"
+   ],
+   "status": [
+    "disputed",
+    "unverified"
+   ]
+  },
+  {
+   "id": "P03-K5",
+   "table_id": "P03-T00",
+   "result": [
+    "correct",
+    "correct"
+   ],
+   "status": [
+    "disputed",
+    "unverified"
+   ]
+  },
+  {
+   "id": "P04-K1",
+   "table_id": "P04-T00",
+   "result": [
+    "wrong",
+    "wrong"
+   ],
+   "status": [
+    "disputed",
+    "disputed"
+   ]
+  },
+  {
+   "id": "P04-K2",
+   "table_id": "P04-T00",
+   "result": [
+    "wrong",
+    "wrong"
+   ],
+   "status": [
+    "disputed",
+    "disputed"
+   ]
+  },
+  {
+   "id": "P04-K3",
+   "table_id": "P04-T00",
+   "result": [
+    "wrong",
+    "wrong"
+   ],
+   "status": [
+    "disputed",
+    "disputed"
+   ]
+  },
+  {
+   "id": "P04-K4",
+   "table_id": "P04-T00",
+   "result": [
+    "wrong",
+    "wrong"
+   ],
+   "status": [
+    "disputed",
+    "disputed"
+   ]
+  },
+  {
+   "id": "P04-K5",
+   "table_id": "P04-T03",
+   "result": [
+    "wrong",
+    "wrong"
+   ],
+   "status": [
+    "disputed",
+    "disputed"
+   ]
+  },
+  {
+   "id": "P05-K1",
+   "table_id": "P05-T00",
+   "result": [
+    "not_on_this_table",
+    "not_on_this_table"
+   ],
+   "status": [
+    "disputed",
+    "unverified"
+   ]
+  },
+  {
+   "id": "P05-K2",
+   "table_id": "P05-T00",
+   "result": [
+    "not_on_this_table",
+    "not_on_this_table"
+   ],
+   "status": [
+    "disputed",
+    "unverified"
+   ]
+  },
+  {
+   "id": "P05-K3",
+   "table_id": "P05-T00",
+   "result": [
+    "correct",
+    "correct"
+   ],
+   "status": [
+    "disputed",
+    "unverified"
+   ]
+  },
+  {
+   "id": "P05-K4",
+   "table_id": "P05-T00",
+   "result": [
+    "correct",
+    "correct"
+   ],
+   "status": [
+    "disputed",
+    "unverified"
+   ]
+  },
+  {
+   "id": "P05-K5",
+   "table_id": "P05-T00",
+   "result": [
+    "correct",
+    "correct"
+   ],
+   "status": [
+    "disputed",
+    "unverified"
+   ]
+  },
+  {
+   "id": "P06-K1",
+   "table_id": "P06-T00",
+   "result": [
+    "correct",
+    "correct"
+   ],
+   "status": [
+    "disputed",
+    "unverified"
+   ]
+  },
+  {
+   "id": "P06-K2",
+   "table_id": "P06-T02",
+   "result": [
+    "not_on_this_table",
+    "not_on_this_table"
+   ],
+   "status": [
+    "disputed",
+    "unverified"
+   ]
+  },
+  {
+   "id": "P06-K3",
+   "table_id": "P06-T00",
+   "result": [
+    "correct",
+    "correct"
+   ],
+   "status": [
+    "disputed",
+    "unverified"
+   ]
+  },
+  {
+   "id": "P06-K4",
+   "table_id": "P06-T02",
+   "result": [
+    "not_on_this_table",
+    "not_on_this_table"
+   ],
+   "status": [
+    "disputed",
+    "unverified"
+   ]
+  },
+  {
+   "id": "P06-K5",
+   "table_id": "P06-T02",
+   "result": [
+    "correct",
+    "correct"
+   ],
+   "status": [
+    "disputed",
+    "unverified"
+   ]
+  },
+  {
+   "id": "P07-K1",
+   "table_id": "P07-T00",
+   "result": [
+    "correct",
+    "correct"
+   ],
+   "status": [
+    "disputed",
+    "unverified"
+   ]
+  },
+  {
+   "id": "P07-K2",
+   "table_id": "P07-T00",
+   "result": [
+    "correct",
+    "correct"
+   ],
+   "status": [
+    "disputed",
+    "unverified"
+   ]
+  },
+  {
+   "id": "P07-K3",
+   "table_id": "P07-T00",
+   "result": [
+    "correct",
+    "correct"
+   ],
+   "status": [
+    "disputed",
+    "unverified"
+   ]
+  },
+  {
+   "id": "P07-K4",
+   "table_id": "P07-T00",
+   "result": [
+    "correct",
+    "correct"
+   ],
+   "status": [
+    "disputed",
+    "unverified"
+   ]
+  },
+  {
+   "id": "P07-K5",
+   "table_id": "P07-T00",
+   "result": [
+    "correct",
+    "correct"
+   ],
+   "status": [
+    "disputed",
+    "unverified"
+   ]
+  },
+  {
+   "id": "P08-K1",
+   "table_id": "P08-T00",
+   "result": [
+    "wrong",
+    "correct"
+   ],
+   "status": [
+    "disputed",
+    "disputed"
+   ]
+  },
+  {
+   "id": "P08-K2",
+   "table_id": "P08-T00",
+   "result": [
+    "wrong",
+    "correct"
+   ],
+   "status": [
+    "disputed",
+    "disputed"
+   ]
+  },
+  {
+   "id": "P08-K3",
+   "table_id": "P08-T00",
+   "result": [
+    "wrong",
+    "correct"
+   ],
+   "status": [
+    "disputed",
+    "disputed"
+   ]
+  },
+  {
+   "id": "P08-K4",
+   "table_id": "P08-T00",
+   "result": [
+    "wrong",
+    "correct"
+   ],
+   "status": [
+    "disputed",
+    "disputed"
+   ]
+  },
+  {
+   "id": "P08-K5",
+   "table_id": "P08-T00",
+   "result": [
+    "wrong",
+    "correct"
+   ],
+   "status": [
+    "disputed",
+    "disputed"
+   ]
+  },
+  {
+   "id": "P09-K1",
+   "table_id": "P09-T00",
+   "result": [
+    "wrong",
+    "wrong"
+   ],
+   "status": [
+    "unverified",
+    "disputed"
+   ]
+  },
+  {
+   "id": "P09-K2",
+   "table_id": "P09-T00",
+   "result": [
+    "wrong",
+    "wrong"
+   ],
+   "status": [
+    "unverified",
+    "disputed"
+   ]
+  },
+  {
+   "id": "P09-K3",
+   "table_id": "P09-T01",
+   "result": [
+    "correct",
+    "correct"
+   ],
+   "status": [
+    "disputed",
+    "unverified"
+   ]
+  },
+  {
+   "id": "P09-K4",
+   "table_id": "P09-T00",
+   "result": [
+    "wrong",
+    "wrong"
+   ],
+   "status": [
+    "unverified",
+    "disputed"
+   ]
+  },
+  {
+   "id": "P09-K5",
+   "table_id": "P09-T02",
+   "result": [
+    "correct",
+    "correct"
+   ],
+   "status": [
+    "disputed",
+    "unverified"
+   ]
+  },
+  {
+   "id": "P10-K1",
+   "table_id": "P10-T00",
+   "result": [
+    "not_on_this_table",
+    "correct"
+   ],
+   "status": [
+    "disputed",
+    "disputed"
+   ]
+  },
+  {
+   "id": "P10-K2",
+   "table_id": "P10-T00",
+   "result": [
+    "correct",
+    "correct"
+   ],
+   "status": [
+    "disputed",
+    "disputed"
+   ]
+  },
+  {
+   "id": "P10-K3",
+   "table_id": "P10-T00",
+   "result": [
+    "correct",
+    "correct"
+   ],
+   "status": [
+    "disputed",
+    "disputed"
+   ]
+  },
+  {
+   "id": "P10-K4",
+   "table_id": "P10-T02",
+   "result": [
+    "wrong",
+    "correct"
+   ],
+   "status": [
+    "disputed",
+    "disputed"
+   ]
+  },
+  {
+   "id": "P10-K5",
+   "table_id": "P10-T00",
+   "result": [
+    "correct",
+    "correct"
+   ],
+   "status": [
+    "disputed",
+    "disputed"
+   ]
+  },
+  {
+   "id": "P11-K1",
+   "table_id": "P11-T00",
+   "result": [
+    "wrong",
+    "correct"
+   ],
+   "status": [
+    "disputed",
+    "unverified"
+   ]
+  },
+  {
+   "id": "P11-K2",
+   "table_id": "P11-T00",
+   "result": [
+    "wrong",
+    "correct"
+   ],
+   "status": [
+    "disputed",
+    "unverified"
+   ]
+  },
+  {
+   "id": "P11-K3",
+   "table_id": "P11-T00",
+   "result": [
+    "wrong",
+    "correct"
+   ],
+   "status": [
+    "disputed",
+    "unverified"
+   ]
+  },
+  {
+   "id": "P11-K4",
+   "table_id": "P11-T00",
+   "result": [
+    "wrong",
+    "correct"
+   ],
+   "status": [
+    "disputed",
+    "unverified"
+   ]
+  },
+  {
+   "id": "P11-K5",
+   "table_id": "P11-T00",
+   "result": [
+    "wrong",
+    "correct"
+   ],
+   "status": [
+    "disputed",
+    "unverified"
+   ]
+  },
+  {
+   "id": "P12-K1",
+   "table_id": "P12-T01",
+   "result": [
+    "correct",
+    "correct"
+   ],
+   "status": [
+    "disputed",
+    "unverified"
+   ]
+  },
+  {
+   "id": "P12-K2",
+   "table_id": "P12-T00",
+   "result": [
+    "correct",
+    "correct"
+   ],
+   "status": [
+    "disputed",
+    "unverified"
+   ]
+  },
+  {
+   "id": "P12-K3",
+   "table_id": "P12-T00",
+   "result": [
+    "correct",
+    "correct"
+   ],
+   "status": [
+    "disputed",
+    "unverified"
+   ]
+  },
+  {
+   "id": "P12-K4",
+   "table_id": "P12-T01",
+   "result": [
+    "not_on_this_table",
+    "correct"
+   ],
+   "status": [
+    "disputed",
+    "unverified"
+   ]
+  },
+  {
+   "id": "P12-K5",
+   "table_id": "P12-T01",
+   "result": [
+    "not_on_this_table",
+    "not_on_this_table"
+   ],
+   "status": [
+    "disputed",
+    "unverified"
+   ]
+  },
+  {
+   "id": "P13-K1",
+   "table_id": "P13-T01",
+   "result": [
+    "correct",
+    "correct"
+   ],
+   "status": [
+    "disputed",
+    "disputed"
+   ]
+  },
+  {
+   "id": "P13-K2",
+   "table_id": "P13-T01",
+   "result": [
+    "correct",
+    "correct"
+   ],
+   "status": [
+    "disputed",
+    "disputed"
+   ]
+  },
+  {
+   "id": "P13-K3",
+   "table_id": "P13-T01",
+   "result": [
+    "correct",
+    "correct"
+   ],
+   "status": [
+    "disputed",
+    "disputed"
+   ]
+  },
+  {
+   "id": "P13-K4",
+   "table_id": "P13-T01",
+   "result": [
+    "correct",
+    "correct"
+   ],
+   "status": [
+    "disputed",
+    "disputed"
+   ]
+  },
+  {
+   "id": "P13-K5",
+   "table_id": "P13-T01",
+   "result": [
+    "correct",
+    "correct"
+   ],
+   "status": [
+    "disputed",
+    "disputed"
+   ]
+  },
+  {
+   "id": "P14-K1",
+   "table_id": "P14-T00",
+   "result": [
+    "wrong",
+    "correct"
+   ],
+   "status": [
+    "disputed",
+    "disputed"
+   ]
+  },
+  {
+   "id": "P14-K2",
+   "table_id": "P14-T00",
+   "result": [
+    "wrong",
+    "correct"
+   ],
+   "status": [
+    "disputed",
+    "disputed"
+   ]
+  },
+  {
+   "id": "P14-K3",
+   "table_id": "P14-T00",
+   "result": [
+    "wrong",
+    "wrong"
+   ],
+   "status": [
+    "disputed",
+    "disputed"
+   ]
+  },
+  {
+   "id": "P14-K4",
+   "table_id": "P14-T00",
+   "result": [
+    "wrong",
+    "correct"
+   ],
+   "status": [
+    "disputed",
+    "disputed"
+   ]
+  },
+  {
+   "id": "P14-K5",
+   "table_id": "P14-T00",
+   "result": [
+    "wrong",
+    "correct"
+   ],
+   "status": [
+    "disputed",
+    "disputed"
+   ]
+  },
+  {
+   "id": "P15-K1",
+   "table_id": "P15-T01",
+   "result": [
+    "wrong",
+    "correct"
+   ],
+   "status": [
+    "disputed",
+    "disputed"
+   ]
+  },
+  {
+   "id": "P15-K2",
+   "table_id": "P15-T02",
+   "result": [
+    "wrong",
+    "wrong"
+   ],
+   "status": [
+    "disputed",
+    "unverified"
+   ]
+  },
+  {
+   "id": "P15-K3",
+   "table_id": "P15-T01",
+   "result": [
+    "wrong",
+    "correct"
+   ],
+   "status": [
+    "disputed",
+    "disputed"
+   ]
+  },
+  {
+   "id": "P15-K4",
+   "table_id": "P15-T02",
+   "result": [
+    "wrong",
+    "wrong"
+   ],
+   "status": [
+    "disputed",
+    "unverified"
+   ]
+  },
+  {
+   "id": "P15-K5",
+   "table_id": "P15-T03",
+   "result": [
+    "correct",
+    "correct"
+   ],
+   "status": [
+    "unverified",
+    "unverified"
+   ]
+  },
+  {
+   "id": "P17-K1",
+   "table_id": "P17-T01",
+   "result": [
+    "correct",
+    "correct"
+   ],
+   "status": [
+    "unverified",
+    "disputed"
+   ]
+  },
+  {
+   "id": "P17-K2",
+   "table_id": "P17-T01",
+   "result": [
+    "correct",
+    "correct"
+   ],
+   "status": [
+    "unverified",
+    "disputed"
+   ]
+  },
+  {
+   "id": "P17-K3",
+   "table_id": "P17-T00",
+   "result": [
+    "correct",
+    "correct"
+   ],
+   "status": [
+    "unverified",
+    "unverified"
+   ]
+  },
+  {
+   "id": "P17-K4",
+   "table_id": "P17-T00",
+   "result": [
+    "correct",
+    "correct"
+   ],
+   "status": [
+    "unverified",
+    "unverified"
+   ]
+  },
+  {
+   "id": "P17-K5",
+   "table_id": "P17-T01",
+   "result": [
+    "correct",
+    "correct"
+   ],
+   "status": [
+    "unverified",
+    "disputed"
+   ]
+  },
+  {
+   "id": "P18-K1",
+   "table_id": "P18-T00",
+   "result": [
+    "correct",
+    "correct"
+   ],
+   "status": [
+    "unverified",
+    "unverified"
+   ]
+  },
+  {
+   "id": "P18-K2",
+   "table_id": "P18-T01",
+   "result": [
+    "correct",
+    "correct"
+   ],
+   "status": [
+    "unverified",
+    "unverified"
+   ]
+  },
+  {
+   "id": "P18-K3",
+   "table_id": "P18-T00",
+   "result": [
+    "correct",
+    "correct"
+   ],
+   "status": [
+    "unverified",
+    "unverified"
+   ]
+  },
+  {
+   "id": "P18-K4",
+   "table_id": "P18-T01",
+   "result": [
+    "correct",
+    "correct"
+   ],
+   "status": [
+    "unverified",
+    "unverified"
+   ]
+  },
+  {
+   "id": "P18-K5",
+   "table_id": "P18-T00",
+   "result": [
+    "correct",
+    "correct"
+   ],
+   "status": [
+    "unverified",
+    "unverified"
+   ]
+  },
+  {
+   "id": "P19-K1",
+   "table_id": "P19-T00",
+   "result": [
+    "wrong",
+    "correct"
+   ],
+   "status": [
+    "disputed",
+    "disputed"
+   ]
+  },
+  {
+   "id": "P19-K2",
+   "table_id": "P19-T00",
+   "result": [
+    "wrong",
+    "correct"
+   ],
+   "status": [
+    "disputed",
+    "disputed"
+   ]
+  },
+  {
+   "id": "P19-K3",
+   "table_id": "P19-T00",
+   "result": [
+    "correct",
+    "correct"
+   ],
+   "status": [
+    "disputed",
+    "disputed"
+   ]
+  },
+  {
+   "id": "P19-K4",
+   "table_id": "P19-T00",
+   "result": [
+    "correct",
+    "correct"
+   ],
+   "status": [
+    "disputed",
+    "disputed"
+   ]
+  },
+  {
+   "id": "P19-K5",
+   "table_id": "P19-T00",
+   "result": [
+    "correct",
+    "correct"
+   ],
+   "status": [
+    "disputed",
+    "disputed"
+   ]
+  },
+  {
+   "id": "P20-K1",
+   "table_id": "P20-T01",
+   "result": [
+    "wrong",
+    "wrong"
+   ],
+   "status": [
+    "disputed",
+    "disputed"
+   ]
+  },
+  {
+   "id": "P20-K2",
+   "table_id": "P20-T01",
+   "result": [
+    "wrong",
+    "wrong"
+   ],
+   "status": [
+    "disputed",
+    "disputed"
+   ]
+  },
+  {
+   "id": "P20-K3",
+   "table_id": "P20-T01",
+   "result": [
+    "wrong",
+    "wrong"
+   ],
+   "status": [
+    "disputed",
+    "disputed"
+   ]
+  },
+  {
+   "id": "P20-K4",
+   "table_id": "P20-T01",
+   "result": [
+    "wrong",
+    "wrong"
+   ],
+   "status": [
+    "disputed",
+    "disputed"
+   ]
+  },
+  {
+   "id": "P20-K5",
+   "table_id": "P20-T01",
+   "result": [
+    "correct",
+    "correct"
+   ],
+   "status": [
+    "disputed",
+    "disputed"
+   ]
+  }
+ ]
+}
