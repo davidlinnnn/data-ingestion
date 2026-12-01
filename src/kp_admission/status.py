@@ -285,8 +285,9 @@ def _projected(
 ) -> list[dict[str, Any]]:
     """§7.2 from the required projections (#252). Of each, only the serving Build's attempt for
     the Document's current Canonical Revision counts (DR C4): failed or skipped for the latest
-    Source Revision while that is not served, or past its deadline; and the serving Build without
-    liveness, no report within the pipeline's update interval, is status_unverified."""
+    Source Revision while that is not served, or past its deadline while its own Source Revision
+    is not served (#302); and the serving Build without liveness, no report within the
+    pipeline's update interval, is status_unverified."""
     latest, version = row["source_revision_id"], row["source_version"]
     found: list[dict[str, Any]] = []
     for projection in required:
@@ -311,9 +312,13 @@ def _projected(
                             "action_owner": "source" if by_source else "platform",
                             "message": error["message"] if by_source else PLATFORM_FAILURE}
                 )  # fmt: skip
-            elif last["state"] in ("pending", "running") or (
-                last["state"] == "succeeded" and last["stage"] != pipeline.stages[-1]
-            ):  # as §7.3: only the last stage's success ends the attempt
+            elif (
+                last["state"] in ("pending", "running")
+                or (last["state"] == "succeeded" and last["stage"] != pipeline.stages[-1])
+            ) and (  # as §7.3: only the last stage's success ends the attempt
+                projection not in served
+                or served[projection].source_revision_id != attempt.source_revision_id
+            ):
                 wait = pipeline.start_deadline_s if last["state"] == "pending" else None
                 deadline = at + timedelta(seconds=wait or pipeline.update_interval_s)
                 if deadline < now:
