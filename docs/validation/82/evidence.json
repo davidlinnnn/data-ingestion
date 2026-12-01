@@ -136,6 +136,10 @@
     "P12-K4",
     "P12-K5"
    ],
+   "judged_twice": 80,
+   "split_between_judges": [
+    "P04-K3"
+   ],
    "on_no_table_block": 0,
    "wrong_by_status": {
     "disputed": 38,
@@ -143,12 +147,14 @@
    }
   },
   "judges": {
-   "second": 102,
+   "second": 126,
    "agreement": {
     "pass/agree": 78,
     "pass/disagree": 1,
     "fail_sample/agree": 14,
     "fail_sample/disagree": 1,
+    "fail_targeted/agree": 24,
+    "fail_targeted/disagree": 0,
     "not_a_table/agree": 8,
     "not_a_table/disagree": 0
    },
@@ -164,6 +170,9 @@
    "161_fail_cellwise": 11,
    "161": 11,
    "153_agree": 9,
+   "e0_agree_unsmoked": 11,
+   "e0_unsmoked": 11,
+   "161_fail_cellwise_unsmoked": 10,
    "153_agree_cellwise": 15
   },
   "unconfirmed_citations": 53,
@@ -353,7 +362,8 @@
    "numbers_extra": 0,
    "settled": false,
    "verdict_sha256": {
-    "first": "a11e98effd03e8f0b139765994913028cd0957c2ec860eee7871e2b4959935fb"
+    "first": "a11e98effd03e8f0b139765994913028cd0957c2ec860eee7871e2b4959935fb",
+    "second": "84e56f31226eff498030d13c817fe0d82ada2a72c6a9abdc320c0481d787eddc"
    }
   },
   {
@@ -376,7 +386,8 @@
    "numbers_extra": 0,
    "settled": false,
    "verdict_sha256": {
-    "first": "10b350d70d20e613865a29a9f9d71bafecd13568fcc126aa61a38a7efd93f762"
+    "first": "10b350d70d20e613865a29a9f9d71bafecd13568fcc126aa61a38a7efd93f762",
+    "second": "817c9c7e442a6cd44df4c8b40c4fb174e3c1a1b3192d6726e38a4c7f1d3a9f13"
    }
   },
   {
@@ -444,7 +455,8 @@
    "numbers_extra": 0,
    "settled": false,
    "verdict_sha256": {
-    "first": "852116da941d6481579f16777fa318e16e922dff915adc1bd3e4a8062d6a570f"
+    "first": "852116da941d6481579f16777fa318e16e922dff915adc1bd3e4a8062d6a570f",
+    "second": "fd6d575a77e63ae35a82810256c093fb2e2605c452b1e4c1f6abffa99e4fa59b"
    }
   },
   {
@@ -467,7 +479,8 @@
    "numbers_extra": 0,
    "settled": false,
    "verdict_sha256": {
-    "first": "e35397806c40c67455bae01cefa699f9b1b061e765314eebf47506e407f98526"
+    "first": "e35397806c40c67455bae01cefa699f9b1b061e765314eebf47506e407f98526",
+    "second": "380ea5a632874faf818fad10226ed97baf88196801cc780b3b7f7db58b888f8c"
    }
   },
   {
@@ -693,7 +706,8 @@
    "numbers_extra": 0,
    "settled": false,
    "verdict_sha256": {
-    "first": "d3bd63bbf1186fada0281ba1ea9857ff99ff3f7542e3b87288e9ca535e81ac13"
+    "first": "d3bd63bbf1186fada0281ba1ea9857ff99ff3f7542e3b87288e9ca535e81ac13",
+    "second": "6e0454de1807abf82d0218020a668adb1aabdec87c27946122a5bb89b92f25a8"
    }
   },
   {
@@ -763,7 +777,8 @@
    "numbers_extra": 0,
    "settled": false,
    "verdict_sha256": {
-    "first": "3b478832f2b44bf114168b6930d51ef7318c8267a4f52a429115fa08b711967e"
+    "first": "3b478832f2b44bf114168b6930d51ef7318c8267a4f52a429115fa08b711967e",
+    "second": "85e5a4ea2f9768906f553b1422579d5aa8c912a0ef6335d3fe229ace04472cf1"
    }
   },
   {
@@ -1169,7 +1184,8 @@
    "numbers_extra": 0,
    "settled": false,
    "verdict_sha256": {
-    "first": "282423538abcfa6c9b6414aa66a1fc412036a24459649773f2fb51a321a7e8e4"
+    "first": "282423538abcfa6c9b6414aa66a1fc412036a24459649773f2fb51a321a7e8e4",
+    "second": "f46275cefb88b496e4545ebd635b1ea657f0cdd88dc4482b2bd9b32ca298f526"
    }
   },
   {
@@ -1534,7 +1550,8 @@
    "numbers_extra": 0,
    "settled": false,
    "verdict_sha256": {
-    "first": "22d93c4fcb284cfc8167b32beb38b94dc73c77dea3e7d686d69d1f58149205c4"
+    "first": "22d93c4fcb284cfc8167b32beb38b94dc73c77dea3e7d686d69d1f58149205c4",
+    "second": "876200d71470b4f0d30e79ee89b3419ee0048ea1885bf24ce9527f51f69ac587"
    }
   },
   {
@@ -1557,7 +1574,8 @@
    "numbers_extra": 0,
    "settled": false,
    "verdict_sha256": {
-    "first": "873d69e1df87136ade758cf8e6e4e271643f7aa512ad3b01125616450a50dbf4"
+    "first": "873d69e1df87136ade758cf8e6e4e271643f7aa512ad3b01125616450a50dbf4",
+    "second": "04a1bfab0a1abd988a1d82eed3d20d2c4424a0005c1a199331e4bc22d5fd4cb1"
    }
   },
   {
@@ -1649,7 +1667,8 @@
    "numbers_extra": 0,
    "settled": false,
    "verdict_sha256": {
-    "first": "6b1f4296fce9ab66a7ba660934968ec4041994f5d3f0fc7f21ee418c12b53c50"
+    "first": "6b1f4296fce9ab66a7ba660934968ec4041994f5d3f0fc7f21ee418c12b53c50",
+    "second": "4c640f8d9876dcb9ce83be11279219c5e57e9706f098144e506d1b214a21b6ed"
    }
   },
   {
@@ -1738,7 +1757,8 @@
    "numbers_extra": 3,
    "settled": false,
    "verdict_sha256": {
-    "first": "b8e58fe745091840fc5a27c15c3ff7546bb258476a9761528d0e345a540ddcc1"
+    "first": "b8e58fe745091840fc5a27c15c3ff7546bb258476a9761528d0e345a540ddcc1",
+    "second": "c534ffc9c2c6d46a60540d19e963db0eca51dcc23df65c2e0b546a4e882d1a00"
    }
   },
   {
@@ -1829,7 +1849,8 @@
    "numbers_extra": 3,
    "settled": false,
    "verdict_sha256": {
-    "first": "474974dd0d56c964f196a5f4ae1f11a0c87ffb6a2013ba77aa94a19b9402728d"
+    "first": "474974dd0d56c964f196a5f4ae1f11a0c87ffb6a2013ba77aa94a19b9402728d",
+    "second": "1ecd10230f4907458f32043f9a7c321724f5b9770f9fe10fdd78e894f9b017fa"
    }
   },
   {
@@ -1963,7 +1984,8 @@
    "numbers_extra": 0,
    "settled": false,
    "verdict_sha256": {
-    "first": "31fb09228c0784fa7a0d7fb727bd2d35b7f10817011d8db634dc68041a892fd3"
+    "first": "31fb09228c0784fa7a0d7fb727bd2d35b7f10817011d8db634dc68041a892fd3",
+    "second": "f883aac485253353300e74b0056bdc5557fc87c3a3bc0fbbf0b3717d8ed951ec"
    }
   },
   {
@@ -2057,7 +2079,8 @@
    "numbers_extra": 2,
    "settled": false,
    "verdict_sha256": {
-    "first": "921576ddf89806b90d36bf847d78796d7388ada855ef42dfc076d217bfaa235b"
+    "first": "921576ddf89806b90d36bf847d78796d7388ada855ef42dfc076d217bfaa235b",
+    "second": "38ee4e8266ec52f4bf9ece5ef86ce5536ebc662b0ce048153c60733d6fa7cfa1"
    }
   },
   {
@@ -2148,7 +2171,8 @@
    "numbers_extra": 0,
    "settled": false,
    "verdict_sha256": {
-    "first": "e6dc052c464bafc65b94718776546bd79d27efbbbdee1a59c6a55c3043cfe70c"
+    "first": "e6dc052c464bafc65b94718776546bd79d27efbbbdee1a59c6a55c3043cfe70c",
+    "second": "5dc84977b7c97ffa8d88281fc26900df4a08ede56e069e6a0d672fbdf538858d"
    }
   },
   {
@@ -2550,7 +2574,8 @@
    "numbers_extra": 2,
    "settled": false,
    "verdict_sha256": {
-    "first": "a5a4699ba313947d709b7ff30a36dec2af03f2b115f0b198dbcbaf2fc8392bc9"
+    "first": "a5a4699ba313947d709b7ff30a36dec2af03f2b115f0b198dbcbaf2fc8392bc9",
+    "second": "db0d7933d9390d7e27e475432f5c6bb0498a2a7ad923ea00e8a7ad6d3b86deee"
    }
   },
   {
@@ -2639,7 +2664,8 @@
    "numbers_extra": 0,
    "settled": false,
    "verdict_sha256": {
-    "first": "0e147726c04184e475f53d86e02e2c27de2ee811ca477e2aa9cc34fda0798648"
+    "first": "0e147726c04184e475f53d86e02e2c27de2ee811ca477e2aa9cc34fda0798648",
+    "second": "0b07549e9206318fba63b20e22a286d9d3255af440d279606c9861333ac6a1e5"
    }
   },
   {
@@ -2662,7 +2688,8 @@
    "numbers_extra": 0,
    "settled": false,
    "verdict_sha256": {
-    "first": "65dcd71064d9d8e87fc677b0eafeec3e404a68bc18391849f51d63410468fdc2"
+    "first": "65dcd71064d9d8e87fc677b0eafeec3e404a68bc18391849f51d63410468fdc2",
+    "second": "dd42cd95766e673fdf7898129091c4dbcb9698ff85f9e016c561f8f7842efb2c"
    }
   },
   {
@@ -3287,7 +3314,8 @@
    "numbers_extra": 0,
    "settled": false,
    "verdict_sha256": {
-    "first": "4a7751b926dfa4a926397cfc36863bd6f3e6efcf264e2724211d8fd36e49c51f"
+    "first": "4a7751b926dfa4a926397cfc36863bd6f3e6efcf264e2724211d8fd36e49c51f",
+    "second": "48491f50151fdc5b69c39e9e3e3fec2ebaa4967d1b329948be82355a4fdc1b9e"
    }
   },
   {
@@ -3310,7 +3338,8 @@
    "numbers_extra": 0,
    "settled": false,
    "verdict_sha256": {
-    "first": "ec07de267fc2bd90d5432239424cb8fdd97a48a961957bb81581b5e99d8d4f24"
+    "first": "ec07de267fc2bd90d5432239424cb8fdd97a48a961957bb81581b5e99d8d4f24",
+    "second": "382732ac06aa2746fa075ad3ca57404629c6afed541454a9cce83cf5fe0a712b"
    }
   },
   {
@@ -3421,7 +3450,8 @@
    "numbers_extra": 0,
    "settled": false,
    "verdict_sha256": {
-    "first": "b62b4fae96882f1b1ea16ed416b95f5b667ed7cc4fc3338be4938af3bd7bff0b"
+    "first": "b62b4fae96882f1b1ea16ed416b95f5b667ed7cc4fc3338be4938af3bd7bff0b",
+    "second": "2dad8b25106949881b44d51ac33d966a168801778dd657fa762e627874db11cc"
    }
   },
   {
@@ -3468,7 +3498,8 @@
    "numbers_extra": 0,
    "settled": false,
    "verdict_sha256": {
-    "first": "59853f0b4c357addb5be224a1521caec542475462794ebdbebe1fc6d67d23db7"
+    "first": "59853f0b4c357addb5be224a1521caec542475462794ebdbebe1fc6d67d23db7",
+    "second": "59804a87eb6d54337cc5db6702bd2f5952da8afd4118863c31bd8656e15b4b13"
    }
   },
   {
@@ -3648,7 +3679,8 @@
    "numbers_extra": 172,
    "settled": false,
    "verdict_sha256": {
-    "first": "cca7d9947a861e3bfbb71953b41f21af886eb41f1a1c93b31bb450eb76a02f87"
+    "first": "cca7d9947a861e3bfbb71953b41f21af886eb41f1a1c93b31bb450eb76a02f87",
+    "second": "03727275e60680c3c4fc48a83f4a023a49c88f8a861e4ab761b65fbbedd4e335"
    }
   },
   {
@@ -3694,7 +3726,8 @@
    "numbers_extra": 0,
    "settled": false,
    "verdict_sha256": {
-    "first": "da72639c36c80514b8fe5e6b64ad90edef2b9e61b0c8f16838b934d30a11c1aa"
+    "first": "da72639c36c80514b8fe5e6b64ad90edef2b9e61b0c8f16838b934d30a11c1aa",
+    "second": "4e9253d14890c0f735d3a7e95f84c583ce31aa0987d2c5a4bff62c52e83f3dcc"
    }
   },
   {
@@ -3793,6 +3826,7 @@
    "section": "abstract",
    "table_id": "P01-T00",
    "result": "wrong",
+   "second_result": "wrong",
    "status": "disputed",
    "table_verdict": "fail"
   },
@@ -3801,6 +3835,7 @@
    "section": "introduction",
    "table_id": "P01-T00",
    "result": "correct",
+   "second_result": "correct",
    "status": "disputed",
    "table_verdict": "fail"
   },
@@ -3809,6 +3844,7 @@
    "section": "introduction",
    "table_id": "P01-T00",
    "result": "correct",
+   "second_result": "correct",
    "status": "disputed",
    "table_verdict": "fail"
   },
@@ -3817,6 +3853,7 @@
    "section": "introduction",
    "table_id": "P01-T01",
    "result": "correct",
+   "second_result": "correct",
    "status": "disputed",
    "table_verdict": "pass"
   },
@@ -3825,6 +3862,7 @@
    "section": "results",
    "table_id": "P01-T00",
    "result": "correct",
+   "second_result": "correct",
    "status": "disputed",
    "table_verdict": "fail"
   },
@@ -3833,6 +3871,7 @@
    "section": "abstract",
    "table_id": "P02-T00",
    "result": "not_on_this_table",
+   "second_result": "not_on_this_table",
    "status": "disputed",
    "table_verdict": "fail"
   },
@@ -3841,6 +3880,7 @@
    "section": "results",
    "table_id": "P02-T00",
    "result": "wrong",
+   "second_result": "wrong",
    "status": "disputed",
    "table_verdict": "fail"
   },
@@ -3849,6 +3889,7 @@
    "section": "results",
    "table_id": "P02-T00",
    "result": "wrong",
+   "second_result": "wrong",
    "status": "disputed",
    "table_verdict": "fail"
   },
@@ -3857,6 +3898,7 @@
    "section": "results",
    "table_id": "P02-T00",
    "result": "wrong",
+   "second_result": "wrong",
    "status": "disputed",
    "table_verdict": "fail"
   },
@@ -3865,6 +3907,7 @@
    "section": "results",
    "table_id": "P02-T00",
    "result": "not_on_this_table",
+   "second_result": "not_on_this_table",
    "status": "disputed",
    "table_verdict": "fail"
   },
@@ -3873,6 +3916,7 @@
    "section": "abstract",
    "table_id": "P03-T00",
    "result": "correct",
+   "second_result": "correct",
    "status": "disputed",
    "table_verdict": "fail"
   },
@@ -3881,6 +3925,7 @@
    "section": "abstract",
    "table_id": "P03-T03",
    "result": "wrong",
+   "second_result": "wrong",
    "status": "disputed",
    "table_verdict": "fail"
   },
@@ -3889,6 +3934,7 @@
    "section": "abstract",
    "table_id": "P03-T04",
    "result": "wrong",
+   "second_result": "wrong",
    "status": "disputed",
    "table_verdict": "fail"
   },
@@ -3897,6 +3943,7 @@
    "section": "introduction",
    "table_id": "P03-T00",
    "result": "wrong",
+   "second_result": "wrong",
    "status": "disputed",
    "table_verdict": "fail"
   },
@@ -3905,6 +3952,7 @@
    "section": "introduction",
    "table_id": "P03-T00",
    "result": "correct",
+   "second_result": "correct",
    "status": "disputed",
    "table_verdict": "fail"
   },
@@ -3913,6 +3961,7 @@
    "section": "abstract",
    "table_id": "P04-T00",
    "result": "wrong",
+   "second_result": "wrong",
    "status": "disputed",
    "table_verdict": "fail"
   },
@@ -3921,6 +3970,7 @@
    "section": "abstract",
    "table_id": "P04-T00",
    "result": "wrong",
+   "second_result": "wrong",
    "status": "disputed",
    "table_verdict": "fail"
   },
@@ -3929,6 +3979,7 @@
    "section": "introduction",
    "table_id": "P04-T00",
    "result": "wrong",
+   "second_result": "correct",
    "status": "disputed",
    "table_verdict": "fail"
   },
@@ -3937,6 +3988,7 @@
    "section": "introduction",
    "table_id": "P04-T00",
    "result": "wrong",
+   "second_result": "wrong",
    "status": "disputed",
    "table_verdict": "fail"
   },
@@ -3945,6 +3997,7 @@
    "section": "introduction",
    "table_id": "P04-T03",
    "result": "wrong",
+   "second_result": "wrong",
    "status": "disputed",
    "table_verdict": "fail"
   },
@@ -3953,6 +4006,7 @@
    "section": "abstract",
    "table_id": "P05-T00",
    "result": "not_on_this_table",
+   "second_result": "not_on_this_table",
    "status": "disputed",
    "table_verdict": "fail"
   },
@@ -3961,6 +4015,7 @@
    "section": "introduction",
    "table_id": "P05-T00",
    "result": "not_on_this_table",
+   "second_result": "not_on_this_table",
    "status": "disputed",
    "table_verdict": "fail"
   },
@@ -3969,6 +4024,7 @@
    "section": "conclusion",
    "table_id": "P05-T00",
    "result": "correct",
+   "second_result": "correct",
    "status": "disputed",
    "table_verdict": "fail"
   },
@@ -3977,6 +4033,7 @@
    "section": "results",
    "table_id": "P05-T00",
    "result": "correct",
+   "second_result": "correct",
    "status": "disputed",
    "table_verdict": "fail"
   },
@@ -3985,6 +4042,7 @@
    "section": "results",
    "table_id": "P05-T00",
    "result": "correct",
+   "second_result": "correct",
    "status": "disputed",
    "table_verdict": "fail"
   },
@@ -3993,6 +4051,7 @@
    "section": "abstract",
    "table_id": "P06-T00",
    "result": "correct",
+   "second_result": null,
    "status": "disputed",
    "table_verdict": "fail"
   },
@@ -4001,6 +4060,7 @@
    "section": "abstract",
    "table_id": "P06-T02",
    "result": "not_on_this_table",
+   "second_result": "not_on_this_table",
    "status": "disputed",
    "table_verdict": "pass"
   },
@@ -4009,6 +4069,7 @@
    "section": "introduction",
    "table_id": "P06-T00",
    "result": "correct",
+   "second_result": null,
    "status": "disputed",
    "table_verdict": "fail"
   },
@@ -4017,6 +4078,7 @@
    "section": "introduction",
    "table_id": "P06-T02",
    "result": "not_on_this_table",
+   "second_result": "not_on_this_table",
    "status": "disputed",
    "table_verdict": "pass"
   },
@@ -4025,6 +4087,7 @@
    "section": "introduction",
    "table_id": "P06-T02",
    "result": "correct",
+   "second_result": "correct",
    "status": "disputed",
    "table_verdict": "pass"
   },
@@ -4033,6 +4096,7 @@
    "section": "abstract",
    "table_id": "P07-T00",
    "result": "correct",
+   "second_result": null,
    "status": "disputed",
    "table_verdict": "pass"
   },
@@ -4041,6 +4105,7 @@
    "section": "introduction",
    "table_id": "P07-T00",
    "result": "correct",
+   "second_result": null,
    "status": "disputed",
    "table_verdict": "pass"
   },
@@ -4049,6 +4114,7 @@
    "section": "conclusion",
    "table_id": "P07-T00",
    "result": "correct",
+   "second_result": null,
    "status": "disputed",
    "table_verdict": "pass"
   },
@@ -4057,6 +4123,7 @@
    "section": "results",
    "table_id": "P07-T00",
    "result": "correct",
+   "second_result": null,
    "status": "disputed",
    "table_verdict": "pass"
   },
@@ -4065,6 +4132,7 @@
    "section": "results",
    "table_id": "P07-T00",
    "result": "correct",
+   "second_result": null,
    "status": "disputed",
    "table_verdict": "pass"
   },
@@ -4073,6 +4141,7 @@
    "section": "abstract",
    "table_id": "P08-T00",
    "result": "wrong",
+   "second_result": "wrong",
    "status": "disputed",
    "table_verdict": "fail"
   },
@@ -4081,6 +4150,7 @@
    "section": "introduction",
    "table_id": "P08-T00",
    "result": "wrong",
+   "second_result": "wrong",
    "status": "disputed",
    "table_verdict": "fail"
   },
@@ -4089,6 +4159,7 @@
    "section": "introduction",
    "table_id": "P08-T00",
    "result": "wrong",
+   "second_result": "wrong",
    "status": "disputed",
    "table_verdict": "fail"
   },
@@ -4097,6 +4168,7 @@
    "section": "results",
    "table_id": "P08-T00",
    "result": "wrong",
+   "second_result": "wrong",
    "status": "disputed",
    "table_verdict": "fail"
   },
@@ -4105,6 +4177,7 @@
    "section": "results",
    "table_id": "P08-T00",
    "result": "wrong",
+   "second_result": "wrong",
    "status": "disputed",
    "table_verdict": "fail"
   },
@@ -4113,6 +4186,7 @@
    "section": "results",
    "table_id": "P09-T00",
    "result": "wrong",
+   "second_result": "wrong",
    "status": "unverified",
    "table_verdict": "fail"
   },
@@ -4121,6 +4195,7 @@
    "section": "results",
    "table_id": "P09-T00",
    "result": "wrong",
+   "second_result": "wrong",
    "status": "unverified",
    "table_verdict": "fail"
   },
@@ -4129,6 +4204,7 @@
    "section": "results",
    "table_id": "P09-T01",
    "result": "correct",
+   "second_result": "correct",
    "status": "disputed",
    "table_verdict": "pass"
   },
@@ -4137,6 +4213,7 @@
    "section": "results",
    "table_id": "P09-T00",
    "result": "wrong",
+   "second_result": "wrong",
    "status": "unverified",
    "table_verdict": "fail"
   },
@@ -4145,6 +4222,7 @@
    "section": "results",
    "table_id": "P09-T02",
    "result": "correct",
+   "second_result": "correct",
    "status": "disputed",
    "table_verdict": "pass"
   },
@@ -4153,6 +4231,7 @@
    "section": "abstract",
    "table_id": "P10-T00",
    "result": "not_on_this_table",
+   "second_result": "not_on_this_table",
    "status": "disputed",
    "table_verdict": "pass"
   },
@@ -4161,6 +4240,7 @@
    "section": "introduction",
    "table_id": "P10-T00",
    "result": "correct",
+   "second_result": "correct",
    "status": "disputed",
    "table_verdict": "pass"
   },
@@ -4169,6 +4249,7 @@
    "section": "results",
    "table_id": "P10-T00",
    "result": "correct",
+   "second_result": "correct",
    "status": "disputed",
    "table_verdict": "pass"
   },
@@ -4177,6 +4258,7 @@
    "section": "results",
    "table_id": "P10-T02",
    "result": "wrong",
+   "second_result": "wrong",
    "status": "disputed",
    "table_verdict": "fail"
   },
@@ -4185,6 +4267,7 @@
    "section": "results",
    "table_id": "P10-T00",
    "result": "correct",
+   "second_result": "correct",
    "status": "disputed",
    "table_verdict": "pass"
   },
@@ -4193,6 +4276,7 @@
    "section": "introduction",
    "table_id": "P11-T00",
    "result": "wrong",
+   "second_result": "wrong",
    "status": "disputed",
    "table_verdict": "fail"
   },
@@ -4201,6 +4285,7 @@
    "section": "introduction",
    "table_id": "P11-T00",
    "result": "wrong",
+   "second_result": "wrong",
    "status": "disputed",
    "table_verdict": "fail"
   },
@@ -4209,6 +4294,7 @@
    "section": "results",
    "table_id": "P11-T00",
    "result": "wrong",
+   "second_result": "wrong",
    "status": "disputed",
    "table_verdict": "fail"
   },
@@ -4217,6 +4303,7 @@
    "section": "results",
    "table_id": "P11-T00",
    "result": "wrong",
+   "second_result": "wrong",
    "status": "disputed",
    "table_verdict": "fail"
   },
@@ -4225,6 +4312,7 @@
    "section": "results",
    "table_id": "P11-T00",
    "result": "wrong",
+   "second_result": "wrong",
    "status": "disputed",
    "table_verdict": "fail"
   },
@@ -4233,6 +4321,7 @@
    "section": "abstract",
    "table_id": "P12-T01",
    "result": "correct",
+   "second_result": null,
    "status": "disputed",
    "table_verdict": "fail"
   },
@@ -4241,6 +4330,7 @@
    "section": "abstract",
    "table_id": "P12-T00",
    "result": "correct",
+   "second_result": "correct",
    "status": "disputed",
    "table_verdict": "pass"
   },
@@ -4249,6 +4339,7 @@
    "section": "results",
    "table_id": "P12-T00",
    "result": "correct",
+   "second_result": "correct",
    "status": "disputed",
    "table_verdict": "pass"
   },
@@ -4257,6 +4348,7 @@
    "section": "results",
    "table_id": "P12-T01",
    "result": "not_on_this_table",
+   "second_result": null,
    "status": "disputed",
    "table_verdict": "fail"
   },
@@ -4265,6 +4357,7 @@
    "section": "results",
    "table_id": "P12-T01",
    "result": "not_on_this_table",
+   "second_result": null,
    "status": "disputed",
    "table_verdict": "fail"
   },
@@ -4273,6 +4366,7 @@
    "section": "abstract",
    "table_id": "P13-T01",
    "result": "correct",
+   "second_result": null,
    "status": "disputed",
    "table_verdict": "fail"
   },
@@ -4281,6 +4375,7 @@
    "section": "introduction",
    "table_id": "P13-T01",
    "result": "correct",
+   "second_result": null,
    "status": "disputed",
    "table_verdict": "fail"
   },
@@ -4289,6 +4384,7 @@
    "section": "results",
    "table_id": "P13-T01",
    "result": "correct",
+   "second_result": null,
    "status": "disputed",
    "table_verdict": "fail"
   },
@@ -4297,6 +4393,7 @@
    "section": "results",
    "table_id": "P13-T01",
    "result": "correct",
+   "second_result": null,
    "status": "disputed",
    "table_verdict": "fail"
   },
@@ -4305,6 +4402,7 @@
    "section": "results",
    "table_id": "P13-T01",
    "result": "correct",
+   "second_result": null,
    "status": "disputed",
    "table_verdict": "fail"
   },
@@ -4313,6 +4411,7 @@
    "section": "abstract",
    "table_id": "P14-T00",
    "result": "wrong",
+   "second_result": "wrong",
    "status": "disputed",
    "table_verdict": "fail"
   },
@@ -4321,6 +4420,7 @@
    "section": "abstract",
    "table_id": "P14-T00",
    "result": "wrong",
+   "second_result": "wrong",
    "status": "disputed",
    "table_verdict": "fail"
   },
@@ -4329,6 +4429,7 @@
    "section": "introduction",
    "table_id": "P14-T00",
    "result": "wrong",
+   "second_result": "wrong",
    "status": "disputed",
    "table_verdict": "fail"
   },
@@ -4337,6 +4438,7 @@
    "section": "introduction",
    "table_id": "P14-T00",
    "result": "wrong",
+   "second_result": "wrong",
    "status": "disputed",
    "table_verdict": "fail"
   },
@@ -4345,6 +4447,7 @@
    "section": "introduction",
    "table_id": "P14-T00",
    "result": "wrong",
+   "second_result": "wrong",
    "status": "disputed",
    "table_verdict": "fail"
   },
@@ -4353,6 +4456,7 @@
    "section": "abstract",
    "table_id": "P15-T01",
    "result": "wrong",
+   "second_result": "wrong",
    "status": "disputed",
    "table_verdict": "fail"
   },
@@ -4361,6 +4465,7 @@
    "section": "abstract",
    "table_id": "P15-T02",
    "result": "wrong",
+   "second_result": "wrong",
    "status": "disputed",
    "table_verdict": "fail"
   },
@@ -4369,6 +4474,7 @@
    "section": "introduction",
    "table_id": "P15-T01",
    "result": "wrong",
+   "second_result": "wrong",
    "status": "disputed",
    "table_verdict": "fail"
   },
@@ -4377,6 +4483,7 @@
    "section": "introduction",
    "table_id": "P15-T02",
    "result": "wrong",
+   "second_result": "wrong",
    "status": "disputed",
    "table_verdict": "fail"
   },
@@ -4385,6 +4492,7 @@
    "section": "introduction",
    "table_id": "P15-T03",
    "result": "correct",
+   "second_result": "correct",
    "status": "unverified",
    "table_verdict": "pass"
   },
@@ -4393,6 +4501,7 @@
    "section": "introduction",
    "table_id": "P17-T01",
    "result": "correct",
+   "second_result": "correct",
    "status": "unverified",
    "table_verdict": "pass"
   },
@@ -4401,6 +4510,7 @@
    "section": "introduction",
    "table_id": "P17-T01",
    "result": "correct",
+   "second_result": "correct",
    "status": "unverified",
    "table_verdict": "pass"
   },
@@ -4409,6 +4519,7 @@
    "section": "introduction",
    "table_id": "P17-T00",
    "result": "correct",
+   "second_result": "correct",
    "status": "unverified",
    "table_verdict": "pass"
   },
@@ -4417,6 +4528,7 @@
    "section": "results",
    "table_id": "P17-T00",
    "result": "correct",
+   "second_result": "correct",
    "status": "unverified",
    "table_verdict": "pass"
   },
@@ -4425,6 +4537,7 @@
    "section": "results",
    "table_id": "P17-T01",
    "result": "correct",
+   "second_result": "correct",
    "status": "unverified",
    "table_verdict": "pass"
   },
@@ -4433,6 +4546,7 @@
    "section": "abstract",
    "table_id": "P18-T00",
    "result": "correct",
+   "second_result": "correct",
    "status": "unverified",
    "table_verdict": "fail"
   },
@@ -4441,6 +4555,7 @@
    "section": "abstract",
    "table_id": "P18-T01",
    "result": "correct",
+   "second_result": "correct",
    "status": "unverified",
    "table_verdict": "fail"
   },
@@ -4449,6 +4564,7 @@
    "section": "introduction",
    "table_id": "P18-T00",
    "result": "correct",
+   "second_result": "correct",
    "status": "unverified",
    "table_verdict": "fail"
   },
@@ -4457,6 +4573,7 @@
    "section": "introduction",
    "table_id": "P18-T01",
    "result": "correct",
+   "second_result": "correct",
    "status": "unverified",
    "table_verdict": "fail"
   },
@@ -4465,6 +4582,7 @@
    "section": "conclusion",
    "table_id": "P18-T00",
    "result": "correct",
+   "second_result": "correct",
    "status": "unverified",
    "table_verdict": "fail"
   },
@@ -4473,6 +4591,7 @@
    "section": "results",
    "table_id": "P19-T00",
    "result": "wrong",
+   "second_result": "wrong",
    "status": "disputed",
    "table_verdict": "fail"
   },
@@ -4481,6 +4600,7 @@
    "section": "results",
    "table_id": "P19-T00",
    "result": "wrong",
+   "second_result": "wrong",
    "status": "disputed",
    "table_verdict": "fail"
   },
@@ -4489,6 +4609,7 @@
    "section": "results",
    "table_id": "P19-T00",
    "result": "correct",
+   "second_result": "correct",
    "status": "disputed",
    "table_verdict": "fail"
   },
@@ -4497,6 +4618,7 @@
    "section": "results",
    "table_id": "P19-T00",
    "result": "correct",
+   "second_result": "correct",
    "status": "disputed",
    "table_verdict": "fail"
   },
@@ -4505,6 +4627,7 @@
    "section": "results",
    "table_id": "P19-T00",
    "result": "correct",
+   "second_result": "correct",
    "status": "disputed",
    "table_verdict": "fail"
   },
@@ -4513,6 +4636,7 @@
    "section": "abstract",
    "table_id": "P20-T01",
    "result": "wrong",
+   "second_result": "wrong",
    "status": "disputed",
    "table_verdict": "fail"
   },
@@ -4521,6 +4645,7 @@
    "section": "introduction",
    "table_id": "P20-T01",
    "result": "wrong",
+   "second_result": "wrong",
    "status": "disputed",
    "table_verdict": "fail"
   },
@@ -4529,6 +4654,7 @@
    "section": "introduction",
    "table_id": "P20-T01",
    "result": "wrong",
+   "second_result": "wrong",
    "status": "disputed",
    "table_verdict": "fail"
   },
@@ -4537,6 +4663,7 @@
    "section": "introduction",
    "table_id": "P20-T01",
    "result": "wrong",
+   "second_result": "wrong",
    "status": "disputed",
    "table_verdict": "fail"
   },
@@ -4545,6 +4672,7 @@
    "section": "introduction",
    "table_id": "P20-T01",
    "result": "correct",
+   "second_result": "correct",
    "status": "disputed",
    "table_verdict": "fail"
   }

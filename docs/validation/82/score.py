@@ -134,7 +134,10 @@ def main(out: Path) -> None:
         else:
             given = {x["id"]: x["result"] for x in final[tid]["key_comparisons"]}
             result = given[k["id"]]  # KeyError: the judge skipped a comparison
+        twice = tid in second and tid not in disagreements and not final[tid]["bucket"]
+        other = twice and {x["id"]: x["result"] for x in second[tid]["key_comparisons"]}[k["id"]]
         kc_rows.append({"id": k["id"], "section": k["section"], "table_id": tid, "result": result,
+                        "second_result": other or None,
                         "status": tables[tid]["status"] if tid else None,
                         "table_verdict": final[tid]["verdict"] if tid in final else None})  # fmt: skip
 
@@ -196,6 +199,9 @@ def main(out: Path) -> None:
                             "wrong": sum(k["result"] == "wrong" for k in kc_rows),
                             "not_on_this_table": [k["id"] for k in kc_rows
                                                   if k["result"] == "not_on_this_table"],
+                            "judged_twice": sum(k["second_result"] is not None for k in kc_rows),
+                            "split_between_judges": [k["id"] for k in kc_rows if k["second_result"]
+                                                     and k["second_result"] != k["result"]],
                             "on_no_table_block": sum(k["table_id"] is None for k in kc_rows),
                             "wrong_by_status": {s: sum(k["status"] == s and k["result"] == "wrong"
                                                        for k in kc_rows)

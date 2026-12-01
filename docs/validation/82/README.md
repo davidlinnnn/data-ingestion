@@ -21,11 +21,18 @@ separately from the raw verdict files without reading `score.py`, gives the same
   - `50c0d088`, after a 3-table smoke: §4 now states #84's ordered record reading, every `pass`
     also records the cell-by-cell answer, and §5 gains `not_on_this_table`.
   - `d17c5c64`, after the first round: every `not_a_table` call gets a second judge.
+  - `e4fc69d1`, after the report: every fail that decides a key comparison or is delivered as
+    `unverified` gets a second judge.
+
+  `dev` holds this work as one squashed commit. The commits cited here stay on the tag
+  `research/82-table-accuracy`, which archives the branch (`docs/agents/branching.md`).
 - **Judges:** blind Opus 5.5 agent sessions (`judge.md`), each table judged against its page
   image, a zoomed crop and the text layer. Rounds:
   - first round: 160 tables in 20 packs;
   - second round: every pass, every `not_a_table` call and a seeded sample of 15 fails (102
-    tables in 9 packs);
+    tables in 9 packs). Then every fail that makes a key comparison wrong or is delivered as
+    `unverified`: 27 tables, 24 of them not yet judged twice (7 packs, `second2`, filed with
+    the second round);
   - a blind third reading wherever the two rounds disagree.
 - **Controls:** #84's 15 decided E0 tables (with the label #153 gave each by cell position)
   and #161's 11 tables of papers 1 and 8, judged blind like the rest. No earlier verdict is
@@ -105,7 +112,9 @@ value are counted as listed.
 | **wrong** | **41**: 38 on `disputed` tables, 3 on `unverified` (P09-K1, K2 and K4, on P09-T00) |
 | not on this table (a value they rest on is in another table or a figure) | 9: P02-K1, K5; P05-K1, K2; P06-K2, K4; P10-K1; P12-K4, K5 |
 
-The 41 wrong ones sit on 16 tables in 12 of the 20 papers. In papers 4, 8, 11 and 14 all
+The 41 wrong ones sit on 16 tables in 12 of the 20 papers, and two judges read every one of
+those tables as failing. On the 80 comparisons whose table two judges read alike, they split on
+one (P04-K3: wrong, then correct); the first reading stands. In papers 4, 8, 11 and 14 all
 five comparisons are wrong; they rest mostly on one main results table each (P04-T00, P08-T00,
 P11-T00, P14-T00).
 
@@ -126,8 +135,9 @@ Ids and error types only. The tables themselves are third-party text and stay ou
 |---|---|
 | Second judge agrees on a first-round pass | 78 / 79 |
 | Second judge agrees on a sampled fail | 14 / 15 |
+| Second judge agrees on a fail that decides a key comparison or is `unverified` | 24 / 24 (3 more already in the sample) |
 | Second judge agrees on `not_a_table` | 8 / 8 |
-| Third readings | 2, both `pass` (P07-T00, P03-T12; see Limits) |
+| Third readings | 2, both `pass` (P07-T00, P03-T12; see Limits). Their prompt added one line: check every point against the crop and apply §4's two rules exactly as written |
 | #84 E0, 15 decided tables, per-row verdicts (10 checked by hand) | 15 / 15 agree (10 / 10); cell by cell 9 / 15 |
 | #153's cell-position labels on the same 15 tables (all `meaning_changed`) | 15 / 15 agree cell by cell; per row 9 / 15 |
 | #161's 11 tables read as wrong, cell by cell | 11 / 11 fail cell by cell; 4 / 11 per row |
@@ -141,8 +151,13 @@ P15-T05, P19-T01 of E0; P08-T01 of #161) before the first round; the last row le
 
 ## Limits
 
-1. **The judges are model sessions, not people.** The controls and the 100 / 102 agreement
-   bound the error, but no person read the 152 verdicts. Every verdict file is kept outside git
+1. **The judges are model sessions, not people.** The controls and the second judge bound the
+   error: 124 / 126 outcomes agree. Every pass was judged twice. So were 39 of the 72 fails:
+   - every one behind a wrong key comparison;
+   - every `unverified` one;
+   - a seeded sample.
+
+   The other 33 fails rest on one reading. No person read the 152 verdicts. Every verdict file is kept outside git
    for review; `evidence.json` records each one's SHA-256.
 2. **The per-row rule was worded after a smoke on control tables,** and it reads more leniently
    than the frozen sentence it replaced (`criteria.md` § Amendments). It writes #84's own rule,
@@ -155,7 +170,7 @@ P15-T05, P19-T01 of E0; P08-T01 of #161) before the first round; the last row le
 
    Read strictly, P07-T00 fails with 64 to 96 altered values and its 5 key comparisons turn
    wrong; P03-T12 fails with 6. The verdict is conflicted either way.
-4. **Classes:** the two judges classified 6 of the 94 tables judged twice differently, with no
+4. **Classes:** the two judges classified 7 of the 118 tables judged twice differently, with no
    change in outcome. Data-point counts are not all exact.
 5. **Mechanical checks of cited errors:** 53 citations are not confirmed by the text-layer check,
    and each was read:
