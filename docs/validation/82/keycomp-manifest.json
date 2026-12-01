@@ -1,0 +1,671 @@
+{
+ "comparisons_sha256": "4b327bdb31d1ecfc0ec53374357902dbc071051cd0e972d9fe6b8d3fb478bb79",
+ "count": 95,
+ "comparisons": [
+  {
+   "id": "P01-K1",
+   "section": "abstract",
+   "table_id": "P01-T00",
+   "table_id_fixed": true,
+   "values": 0
+  },
+  {
+   "id": "P01-K2",
+   "section": "introduction",
+   "table_id": "P01-T00",
+   "table_id_fixed": true,
+   "values": 3
+  },
+  {
+   "id": "P01-K3",
+   "section": "introduction",
+   "table_id": "P01-T00",
+   "table_id_fixed": true,
+   "values": 2
+  },
+  {
+   "id": "P01-K4",
+   "section": "introduction",
+   "table_id": "P01-T01",
+   "table_id_fixed": true,
+   "values": 2
+  },
+  {
+   "id": "P01-K5",
+   "section": "results",
+   "table_id": "P01-T00",
+   "table_id_fixed": true,
+   "values": 0
+  },
+  {
+   "id": "P02-K1",
+   "section": "abstract",
+   "table_id": "P02-T00",
+   "table_id_fixed": false,
+   "values": 3
+  },
+  {
+   "id": "P02-K2",
+   "section": "results",
+   "table_id": "P02-T00",
+   "table_id_fixed": false,
+   "values": 0
+  },
+  {
+   "id": "P02-K3",
+   "section": "results",
+   "table_id": "P02-T00",
+   "table_id_fixed": false,
+   "values": 5
+  },
+  {
+   "id": "P02-K4",
+   "section": "results",
+   "table_id": "P02-T00",
+   "table_id_fixed": false,
+   "values": 1
+  },
+  {
+   "id": "P02-K5",
+   "section": "results",
+   "table_id": "P02-T00",
+   "table_id_fixed": false,
+   "values": 2
+  },
+  {
+   "id": "P03-K1",
+   "section": "abstract",
+   "table_id": "P03-T00",
+   "table_id_fixed": false,
+   "values": 1
+  },
+  {
+   "id": "P03-K2",
+   "section": "abstract",
+   "table_id": "P03-T03",
+   "table_id_fixed": false,
+   "values": 0
+  },
+  {
+   "id": "P03-K3",
+   "section": "abstract",
+   "table_id": "P03-T04",
+   "table_id_fixed": false,
+   "values": 0
+  },
+  {
+   "id": "P03-K4",
+   "section": "introduction",
+   "table_id": "P03-T00",
+   "table_id_fixed": false,
+   "values": 0
+  },
+  {
+   "id": "P03-K5",
+   "section": "introduction",
+   "table_id": "P03-T00",
+   "table_id_fixed": false,
+   "values": 0
+  },
+  {
+   "id": "P04-K1",
+   "section": "abstract",
+   "table_id": "P04-T00",
+   "table_id_fixed": false,
+   "values": 0
+  },
+  {
+   "id": "P04-K2",
+   "section": "abstract",
+   "table_id": "P04-T00",
+   "table_id_fixed": false,
+   "values": 3
+  },
+  {
+   "id": "P04-K3",
+   "section": "introduction",
+   "table_id": "P04-T00",
+   "table_id_fixed": false,
+   "values": 14
+  },
+  {
+   "id": "P04-K4",
+   "section": "introduction",
+   "table_id": "P04-T00",
+   "table_id_fixed": false,
+   "values": 4
+  },
+  {
+   "id": "P04-K5",
+   "section": "introduction",
+   "table_id": "P04-T03",
+   "table_id_fixed": false,
+   "values": 1
+  },
+  {
+   "id": "P05-K1",
+   "section": "abstract",
+   "table_id": "P05-T00",
+   "table_id_fixed": false,
+   "values": 1
+  },
+  {
+   "id": "P05-K2",
+   "section": "introduction",
+   "table_id": "P05-T00",
+   "table_id_fixed": false,
+   "values": 1
+  },
+  {
+   "id": "P05-K3",
+   "section": "conclusion",
+   "table_id": "P05-T00",
+   "table_id_fixed": false,
+   "values": 0
+  },
+  {
+   "id": "P05-K4",
+   "section": "results",
+   "table_id": "P05-T00",
+   "table_id_fixed": false,
+   "values": 0
+  },
+  {
+   "id": "P05-K5",
+   "section": "results",
+   "table_id": "P05-T00",
+   "table_id_fixed": false,
+   "values": 2
+  },
+  {
+   "id": "P06-K1",
+   "section": "abstract",
+   "table_id": "P06-T00",
+   "table_id_fixed": false,
+   "values": 3
+  },
+  {
+   "id": "P06-K2",
+   "section": "abstract",
+   "table_id": "P06-T02",
+   "table_id_fixed": false,
+   "values": 2
+  },
+  {
+   "id": "P06-K3",
+   "section": "introduction",
+   "table_id": "P06-T00",
+   "table_id_fixed": false,
+   "values": 2
+  },
+  {
+   "id": "P06-K4",
+   "section": "introduction",
+   "table_id": "P06-T02",
+   "table_id_fixed": false,
+   "values": 0
+  },
+  {
+   "id": "P06-K5",
+   "section": "introduction",
+   "table_id": "P06-T02",
+   "table_id_fixed": false,
+   "values": 0
+  },
+  {
+   "id": "P07-K1",
+   "section": "abstract",
+   "table_id": "P07-T00",
+   "table_id_fixed": false,
+   "values": 2
+  },
+  {
+   "id": "P07-K2",
+   "section": "introduction",
+   "table_id": "P07-T00",
+   "table_id_fixed": false,
+   "values": 2
+  },
+  {
+   "id": "P07-K3",
+   "section": "conclusion",
+   "table_id": "P07-T00",
+   "table_id_fixed": false,
+   "values": 2
+  },
+  {
+   "id": "P07-K4",
+   "section": "results",
+   "table_id": "P07-T00",
+   "table_id_fixed": false,
+   "values": 0
+  },
+  {
+   "id": "P07-K5",
+   "section": "results",
+   "table_id": "P07-T00",
+   "table_id_fixed": false,
+   "values": 0
+  },
+  {
+   "id": "P08-K1",
+   "section": "abstract",
+   "table_id": "P08-T00",
+   "table_id_fixed": false,
+   "values": 4
+  },
+  {
+   "id": "P08-K2",
+   "section": "introduction",
+   "table_id": "P08-T00",
+   "table_id_fixed": false,
+   "values": 0
+  },
+  {
+   "id": "P08-K3",
+   "section": "introduction",
+   "table_id": "P08-T00",
+   "table_id_fixed": false,
+   "values": 3
+  },
+  {
+   "id": "P08-K4",
+   "section": "results",
+   "table_id": "P08-T00",
+   "table_id_fixed": false,
+   "values": 0
+  },
+  {
+   "id": "P08-K5",
+   "section": "results",
+   "table_id": "P08-T00",
+   "table_id_fixed": false,
+   "values": 2
+  },
+  {
+   "id": "P09-K1",
+   "section": "results",
+   "table_id": "P09-T00",
+   "table_id_fixed": false,
+   "values": 0
+  },
+  {
+   "id": "P09-K2",
+   "section": "results",
+   "table_id": "P09-T00",
+   "table_id_fixed": false,
+   "values": 1
+  },
+  {
+   "id": "P09-K3",
+   "section": "results",
+   "table_id": "P09-T01",
+   "table_id_fixed": false,
+   "values": 5
+  },
+  {
+   "id": "P09-K4",
+   "section": "results",
+   "table_id": "P09-T00",
+   "table_id_fixed": false,
+   "values": 3
+  },
+  {
+   "id": "P09-K5",
+   "section": "results",
+   "table_id": "P09-T02",
+   "table_id_fixed": false,
+   "values": 0
+  },
+  {
+   "id": "P10-K1",
+   "section": "abstract",
+   "table_id": "P10-T00",
+   "table_id_fixed": false,
+   "values": 0
+  },
+  {
+   "id": "P10-K2",
+   "section": "introduction",
+   "table_id": "P10-T00",
+   "table_id_fixed": false,
+   "values": 2
+  },
+  {
+   "id": "P10-K3",
+   "section": "results",
+   "table_id": "P10-T00",
+   "table_id_fixed": false,
+   "values": 3
+  },
+  {
+   "id": "P10-K4",
+   "section": "results",
+   "table_id": "P10-T02",
+   "table_id_fixed": false,
+   "values": 0
+  },
+  {
+   "id": "P10-K5",
+   "section": "results",
+   "table_id": "P10-T00",
+   "table_id_fixed": false,
+   "values": 1
+  },
+  {
+   "id": "P11-K1",
+   "section": "introduction",
+   "table_id": "P11-T00",
+   "table_id_fixed": false,
+   "values": 3
+  },
+  {
+   "id": "P11-K2",
+   "section": "introduction",
+   "table_id": "P11-T00",
+   "table_id_fixed": false,
+   "values": 0
+  },
+  {
+   "id": "P11-K3",
+   "section": "results",
+   "table_id": "P11-T00",
+   "table_id_fixed": false,
+   "values": 3
+  },
+  {
+   "id": "P11-K4",
+   "section": "results",
+   "table_id": "P11-T00",
+   "table_id_fixed": false,
+   "values": 3
+  },
+  {
+   "id": "P11-K5",
+   "section": "results",
+   "table_id": "P11-T00",
+   "table_id_fixed": false,
+   "values": 3
+  },
+  {
+   "id": "P12-K1",
+   "section": "abstract",
+   "table_id": "P12-T01",
+   "table_id_fixed": false,
+   "values": 2
+  },
+  {
+   "id": "P12-K2",
+   "section": "abstract",
+   "table_id": "P12-T00",
+   "table_id_fixed": false,
+   "values": 2
+  },
+  {
+   "id": "P12-K3",
+   "section": "results",
+   "table_id": "P12-T00",
+   "table_id_fixed": false,
+   "values": 2
+  },
+  {
+   "id": "P12-K4",
+   "section": "results",
+   "table_id": "P12-T01",
+   "table_id_fixed": false,
+   "values": 0
+  },
+  {
+   "id": "P12-K5",
+   "section": "results",
+   "table_id": "P12-T01",
+   "table_id_fixed": false,
+   "values": 0
+  },
+  {
+   "id": "P13-K1",
+   "section": "abstract",
+   "table_id": "P13-T01",
+   "table_id_fixed": false,
+   "values": 0
+  },
+  {
+   "id": "P13-K2",
+   "section": "introduction",
+   "table_id": "P13-T01",
+   "table_id_fixed": false,
+   "values": 0
+  },
+  {
+   "id": "P13-K3",
+   "section": "results",
+   "table_id": "P13-T01",
+   "table_id_fixed": false,
+   "values": 4
+  },
+  {
+   "id": "P13-K4",
+   "section": "results",
+   "table_id": "P13-T01",
+   "table_id_fixed": false,
+   "values": 2
+  },
+  {
+   "id": "P13-K5",
+   "section": "results",
+   "table_id": "P13-T01",
+   "table_id_fixed": false,
+   "values": 2
+  },
+  {
+   "id": "P14-K1",
+   "section": "abstract",
+   "table_id": "P14-T00",
+   "table_id_fixed": false,
+   "values": 0
+  },
+  {
+   "id": "P14-K2",
+   "section": "abstract",
+   "table_id": "P14-T00",
+   "table_id_fixed": false,
+   "values": 3
+  },
+  {
+   "id": "P14-K3",
+   "section": "introduction",
+   "table_id": "P14-T00",
+   "table_id_fixed": false,
+   "values": 0
+  },
+  {
+   "id": "P14-K4",
+   "section": "introduction",
+   "table_id": "P14-T00",
+   "table_id_fixed": false,
+   "values": 0
+  },
+  {
+   "id": "P14-K5",
+   "section": "introduction",
+   "table_id": "P14-T00",
+   "table_id_fixed": false,
+   "values": 6
+  },
+  {
+   "id": "P15-K1",
+   "section": "abstract",
+   "table_id": "P15-T01",
+   "table_id_fixed": false,
+   "values": 2
+  },
+  {
+   "id": "P15-K2",
+   "section": "abstract",
+   "table_id": "P15-T02",
+   "table_id_fixed": false,
+   "values": 2
+  },
+  {
+   "id": "P15-K3",
+   "section": "introduction",
+   "table_id": "P15-T01",
+   "table_id_fixed": false,
+   "values": 2
+  },
+  {
+   "id": "P15-K4",
+   "section": "introduction",
+   "table_id": "P15-T02",
+   "table_id_fixed": false,
+   "values": 3
+  },
+  {
+   "id": "P15-K5",
+   "section": "introduction",
+   "table_id": "P15-T03",
+   "table_id_fixed": false,
+   "values": 0
+  },
+  {
+   "id": "P17-K1",
+   "section": "introduction",
+   "table_id": "P17-T01",
+   "table_id_fixed": false,
+   "values": 2
+  },
+  {
+   "id": "P17-K2",
+   "section": "introduction",
+   "table_id": "P17-T01",
+   "table_id_fixed": false,
+   "values": 0
+  },
+  {
+   "id": "P17-K3",
+   "section": "introduction",
+   "table_id": "P17-T00",
+   "table_id_fixed": false,
+   "values": 0
+  },
+  {
+   "id": "P17-K4",
+   "section": "results",
+   "table_id": "P17-T00",
+   "table_id_fixed": false,
+   "values": 3
+  },
+  {
+   "id": "P17-K5",
+   "section": "results",
+   "table_id": "P17-T01",
+   "table_id_fixed": false,
+   "values": 2
+  },
+  {
+   "id": "P18-K1",
+   "section": "abstract",
+   "table_id": "P18-T00",
+   "table_id_fixed": false,
+   "values": 1
+  },
+  {
+   "id": "P18-K2",
+   "section": "abstract",
+   "table_id": "P18-T01",
+   "table_id_fixed": false,
+   "values": 1
+  },
+  {
+   "id": "P18-K3",
+   "section": "introduction",
+   "table_id": "P18-T00",
+   "table_id_fixed": false,
+   "values": 1
+  },
+  {
+   "id": "P18-K4",
+   "section": "introduction",
+   "table_id": "P18-T01",
+   "table_id_fixed": false,
+   "values": 1
+  },
+  {
+   "id": "P18-K5",
+   "section": "conclusion",
+   "table_id": "P18-T00",
+   "table_id_fixed": false,
+   "values": 0
+  },
+  {
+   "id": "P19-K1",
+   "section": "results",
+   "table_id": "P19-T00",
+   "table_id_fixed": false,
+   "values": 6
+  },
+  {
+   "id": "P19-K2",
+   "section": "results",
+   "table_id": "P19-T00",
+   "table_id_fixed": false,
+   "values": 6
+  },
+  {
+   "id": "P19-K3",
+   "section": "results",
+   "table_id": "P19-T00",
+   "table_id_fixed": false,
+   "values": 4
+  },
+  {
+   "id": "P19-K4",
+   "section": "results",
+   "table_id": "P19-T00",
+   "table_id_fixed": false,
+   "values": 2
+  },
+  {
+   "id": "P19-K5",
+   "section": "results",
+   "table_id": "P19-T00",
+   "table_id_fixed": false,
+   "values": 2
+  },
+  {
+   "id": "P20-K1",
+   "section": "abstract",
+   "table_id": "P20-T01",
+   "table_id_fixed": true,
+   "values": 0
+  },
+  {
+   "id": "P20-K2",
+   "section": "introduction",
+   "table_id": "P20-T01",
+   "table_id_fixed": true,
+   "values": 0
+  },
+  {
+   "id": "P20-K3",
+   "section": "introduction",
+   "table_id": "P20-T01",
+   "table_id_fixed": true,
+   "values": 0
+  },
+  {
+   "id": "P20-K4",
+   "section": "introduction",
+   "table_id": "P20-T01",
+   "table_id_fixed": true,
+   "values": 1
+  },
+  {
+   "id": "P20-K5",
+   "section": "introduction",
+   "table_id": "P20-T01",
+   "table_id_fixed": true,
+   "values": 1
+  }
+ ]
+}
