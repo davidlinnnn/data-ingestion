@@ -552,8 +552,79 @@ async def test_a_document_routed_again_during_its_products_run_is_not_left_pendi
     await settle(p)
     await conn.execute("UPDATE projection_attempt SET reported_at = now() - interval '11 minutes'")
 
-    assert reported(platform, d)[-1][1] == "succeeded"
-    assert await attention(platform, "D") == []  # no `pending` left open to stall
+    # D's last report is the route's `pending`; D is served at its Source Revision (#302).
+    assert reported(platform, d)[-1][1] == "pending"
+    assert await attention(platform, "D") == []
+
+
+async def routed(conn, p: Projection, uid: str) -> None:
+    """An event of `uid`, unchanged, read and routed."""
+    async with conn.transaction():
+        await feed.append(
+            conn,
+            "current_revision_changed",
+            tenant_id="t1",
+            source_id="s1",
+            document_uid=uid,
+            priority="normal",
+        )
+    await p.read_once()
+    await drain(p)
+
+
+async def test_a_document_routed_before_and_after_its_products_store_is_not_stalled(
+    conn, platform, store
+):
+    """#302's reproduction: the second route deletes the waiting row and ends no `pending`."""
+    p = await composite(conn, platform, store, size=1)
+    d, e = await submitted(conn, platform, "D"), await submitted(conn, platform, "E")
+    await settle(p)
+    stage = 0
+
+    async def hook(request: httpx.Request) -> None:
+        nonlocal stage
+        if request.url.path.endswith("/registrations") and stage == 0:
+            stage = 1  # D is registered and not yet written: the route leaves a `pending`
+            await routed(conn, p, d)
+        elif request.url.path.endswith("/facts") and stage == 1:
+            stage = 2  # D is written: the route deletes the waiting row
+            await routed(conn, p, d)
+
+    platform.hooks.append(hook)
+    await revised(conn, e, "srv_e2")
+    platform.contents["crv_e2"] = ["# E v2"]
+    await accepted(conn, e, "srv_e2", "crv_e2")
+    await settle(p)
+    await conn.execute("UPDATE projection_attempt SET reported_at = now() - interval '11 minutes'")
+
+    assert stage == 2
+    assert await waiting(store) == []
+    assert reported(platform, d)[-1][1] == "pending"
+    assert await attention(platform, "D") == []
+
+
+async def test_a_pending_the_platform_did_not_take_is_sent_again_by_the_retried_route(
+    conn, platform, store
+):
+    p = await composite(conn, platform, store, size=2)
+    down = True
+
+    async def outage(request: httpx.Request) -> httpx.Response | None:
+        reporting = request.url.path.endswith("/status-reports")
+        return httpx.Response(503) if down and reporting else None
+
+    platform.hooks.append(outage)
+    d = await submitted(conn, platform, "D")
+    await p.read_once()
+    assert await p.work_once()  # the route waits D and its `pending` fails: retried
+    lost = await waiting(store)
+    down = False
+    await settle(p)  # no new event of D
+    await conn.execute("UPDATE projection_attempt SET reported_at = now() - interval '11 minutes'")
+
+    assert lost == [(d, "s1/hr-all", "crv_d1")]
+    # Past start_deadline_s: the platform holds D's `pending`, so its clock ran.
+    assert await attention(platform, "D") == [("progress_stalled", "retrieval")]
 
 
 async def test_a_document_whose_content_is_always_refused_is_given_up_and_the_others_are_written(

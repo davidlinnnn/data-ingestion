@@ -142,7 +142,7 @@ CREATE TABLE IF NOT EXISTS waiting (
     source_id             text NOT NULL,
     source_revision_id    text NOT NULL,
     canonical_revision_id text NOT NULL,  -- the revision its `pending` attempt named
-    attempt_no            integer,  -- that attempt, allocated with this row
+    attempt_no            integer,  -- that attempt while the platform has not taken it, else NULL
     since                 timestamptz NOT NULL DEFAULT now(),
     failures              integer NOT NULL DEFAULT 0,  -- runs that failed it since its last event
     not_before            timestamptz NOT NULL DEFAULT now(),
