@@ -1065,6 +1065,7 @@ once the projection reported its state; its other routes are `404` before.
 
 | Route under `/report/v1/` | Body | Answers |
 |---|---|---|
+| `GET builds` | — | `200` `{"builds": [{"build_id", "state", "switch_seq", "fact_version"}]}` (below) |
 | `PUT builds/{build_id}` | the Build's state (below) | `200` `{"state", "repair_requested"}`; `409` `GATE_FAILED`, `BUILD_STATE` |
 | `POST builds/{build_id}/registrations` | `{"facts": [...]}`, each to become `pending` | `200` `{"repair_requested"}`; `409` `SUPERSEDED`, `FENCED`, `BUILD_STATE` |
 | `POST builds/{build_id}/facts` | `{"facts": [...]}`, each with `state` `included` or `removed` | `200` `{"fenced", "repair_requested"}`; `409` `BUILD_STATE` |
@@ -1106,6 +1107,71 @@ answers `200` with its state unchanged; a repeated `serving` or `retired`
 report runs the recompute of readiness again (below), so it is a retry, not a
 keepalive. Any other step, such as back to
 `building`, is `409` `BUILD_STATE` with the state the Build is in.
+
+`GET builds` reads the Builds back and changes nothing: every Build of the
+projection, retired ones included, with its state, `switch_seq`, the number of
+the last switch it took (0 for none), and `fact_version`, the highest of its
+facts the platform holds, expired tombstones included until #264 removes them
+(0 for none).
+
+**A projection's own database lost or restored.** A projection database
+recreated empty, or restored from a backup, may have lost writes the platform
+took. An owner records each switch before it sends it. At every start, before
+it reports anything, the owner reads the Builds back and compares them with its
+database. The database lost writes when the list names a Build the database
+does not hold, a switch above every one the database recorded, or a
+`fact_version` of a Build above every number the database allocated, a repair
+view's `watermark` included. A sequence left ahead of the numbers it handed
+out (PostgreSQL leaves gaps after a crash) hides a loss of facts numbered below
+it; the facts numbered after are above them all the same.
+
+- **The Build the owner is asked to serve** is not continued when the list
+  shows it `retired` (the process ends as for any retired Build), names it and
+  the database does not hold it, shows that the database lost a switch or a
+  fact of it, or, unless it is a candidate still `building`, holds a switch
+  above every one the database recorded. A fact numbered at or below the
+  platform's changes nothing, silently (DR C2), and such a switch is taken as
+  late (Builds, above). The owner serves a new Build instead, the repair
+  rebuild of DR D2 and B4.
+- **In either case** the owner numbers its new switches and facts above every
+  listed `switch_seq` and `fact_version`, and a repair view's `watermark` is at
+  least the Build's listed `fact_version`. It reports `retired` each Build
+  listed and not retired that the database does not hold, the serving one
+  included, once whatever of its data remains outside the database is cleared:
+  no query finds that data any more (DR §4). It does so at the start, or once a
+  recovery after lost writes in progress ends. The Documents that Build served
+  are `not_ready` until the new Build switches, with `replaces` null when no
+  Build serves, and Source Deletion's judgment does not wait on a Build that
+  can no longer report (DR C3, R-c; [user ruling on #293](https://github.com/davidlinnnn/data-ingestion/issues/293#issuecomment-7309294668)).
+  Retiring a serving Build recomputes its Documents' readiness in the call, so
+  its timeout follows the advice for a switch (below).
+- **The Builds it holds** take the state listed when the list shows them
+  `retired`, and when the list holds a switch above every one the database
+  recorded; a candidate the list shows `serving` takes that state instead of
+  being given up. They keep reporting: a heartbeat that does not match asks
+  for a repair view, which puts the Build's mirror back to its store, and the
+  reader reads the feed again from the restored cursor. An owner whose data
+  lives outside its database computes its heartbeats and views from that data.
+  Attempt numbers can go back with the database: their reports are refused
+  (`409`) until they pass the platform's, so an attempt may show
+  `progress_stalled` meanwhile.
+
+A database recreated or restored under a running process is not compared, so
+the owner stops the projection, its query side too, before the recreate or
+restore, and starts it after. After a restore, a held Build's mirror can say
+`removed` for content its restored store holds again, deleted after the
+restore point, and nothing in the reports suspends Source Deletion's judgment
+for it (DR B5). So the runbook keeps the judgment from running, as in Lost
+writes (below), and the query side stopped, until the reader has read the feed
+from the restored cursor to its head and the work that queued for a Build other
+than a candidate is done: the reference projection's
+`kp_projection_reader_caught_up` is 1. A candidate's work does not count: no
+query reads a candidate, and its switch waits for its reader. The platform's
+lag gauge cannot show the reread, as the platform's cursor only moves forward.
+A process that ends on the Build it is asked to serve reports nothing: after
+`update_interval_s` its Builds lose liveness, which suspends Source Deletion's
+judgment for every Source and shows them `status_unverified`. So the new Build
+is named in the same change as the recreate or the restore.
 
 **Facts.** A fact carries `document_uid`, `resource_id` (the full identifier the
 Document state read answers), `source_revision_id`, `canonical_revision_id`,
@@ -1319,11 +1385,11 @@ The sign is repair requests with no `kp_serving_repair_seconds` observation and
 measured, once, on one machine ([#281's measurements](../validation/281/README.md)): for
 50,000 synthetic entries with no Document the replacement took 1.6 s and the
 whole last page 20 s (0.4 ms an entry); a real Document's recompute cost about
-1.2 ms (a 500-Document Build). Extrapolated, a view's last page or a switch of
-a Build of some 50,000 Documents reaches the SDK's 60 s timeout. A resend after
-a timeout runs the whole recompute again, possibly beside the first, so an
-owner sets the timeout of these two calls above the Build's Document count
-times that cost. #99 measures a switch, a backfill report, a heartbeat's
+1.2 ms (a 500-Document Build). Extrapolated, a view's last page, a switch, or the
+retirement of a serving Build of some 50,000 Documents reaches the SDK's 60 s
+timeout. A resend after a timeout runs the whole recompute again, possibly
+beside the first, so an owner sets the timeout of these three calls above the
+Build's Document count times that cost. #99 measures a switch, a backfill report, a heartbeat's
 comparison and a view's last page on the real environment. The reports of one
 Build are taken one at a time. The readiness a query answers is
 computed when it answers; only `since` comes from the stored moment.
@@ -1421,7 +1487,8 @@ How the pilot does it (#98):
   of the projection pipelines has passed since the last lost-writes
   declaration (§7.4, Lost writes). The run then judges none and says why. The
   deployment repo stops the CronJob from a database restore until the
-  `writes-lost` Job has run (#78). The CronJob reads the `api`'s
+  `writes-lost` Job has run (#78), and from a projection database's restore
+  until that projection's reader caught up (§7.4). The CronJob reads the `api`'s
   `KP_PIPELINES` and exits 2 when it names no pipeline: with none, no silent
   Build could suspend the judgment.
 - **Alerting.** `kp_admission_deletions_unenforced{reason}` counts the

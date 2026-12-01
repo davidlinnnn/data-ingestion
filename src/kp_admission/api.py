@@ -778,6 +778,14 @@ def app(
             )
         return track
 
+    @report.get("/builds", response_model=serving.BuildList)
+    async def list_builds() -> JSONResponse:
+        """The projection's Builds read back, after its own database was lost or restored."""
+        name = calling_projection()
+        async with pool.connection() as conn:
+            listed = await serving.builds(conn, name)
+        return JSONResponse(listed.model_dump(mode="json"))
+
     @report.put("/builds/{build_id}", response_model=serving.BuildAnswer)
     async def report_build_state(build_id: _BuildId, body: serving.BuildReport) -> JSONResponse:
         """A Build's state (DR §4, D2); a switch failing a gate is 409 GATE_FAILED."""

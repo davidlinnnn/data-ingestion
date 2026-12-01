@@ -165,6 +165,12 @@ class ProjectionClient:
 
     # Reports (spec §7.4)
 
+    async def builds(self) -> dict[str, dict[str, Any]]:
+        """Every Build the platform holds of the projection, by `build_id`: its `state`,
+        `switch_seq` (0 for none) and highest `fact_version` (0 for none)."""
+        listed = (await self._call("GET", "/report/v1/builds")).json()["builds"]
+        return {b.pop("build_id"): b for b in listed}
+
     async def report_build(self, build_id: str, report: dict[str, Any]) -> dict[str, Any]:
         """`{"state", "repair_requested"}`; refusals raise `GATE_FAILED` or `BUILD_STATE`."""
         return (await self._call("PUT", f"/report/v1/builds/{_q(build_id)}", json=report)).json()
