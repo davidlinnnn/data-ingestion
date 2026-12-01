@@ -35,7 +35,7 @@ HERE = Path(__file__).resolve().parent
 CORPUS = "data-ingestion-wip-2026-10-21/untracked/docs/fixtures/agent-self-evolution-pilot-2026-10-11"
 W3 = "data-ingestion-wip-2026-10-21/untracked/docs/research"
 TABLE_GOLD = f"{W3}/pdf-core-w3b-2026-10-20"
-E0_JOBS = f"{W3}/pdf-core-w2-native-coverage-round3-2026-10-20/runs/V3_B/jobs"
+LABELS_153 = "data-ingestion-153-untracked/docs/research/d3-quality-check-2026-11-02/labels.jsonl"
 MARGIN = 36  # points of context around the box in the crop and the text layer (criteria §6)
 PAGE_SCALE, CROP_SCALE = 1.5, 3.0
 PACK_WEIGHT = 360  # grid cells per first-round pack, about 14 packs
@@ -44,14 +44,10 @@ SECOND_SEED, SECOND_FAILS = "82-second-judge", 15  # criteria §6: the sample of
 Q15_TABLES = {"P06 Table 13": ["P06-T19", "P06-T20", "P06-T21"]}  # "(continued)", pages 27-29
 NOT_CONTINUATIONS = {"P05-T10": "a case-study box", "P05-T11": "a case-study box",
                      "P20-T05": "its own table", "P20-T06": "its own table (Table 4, own header)"}
-# Labels the placeholders could not tie, read in the body and on the page. P01: neither table has
-# a caption block; Table 1's caption is fused into a paragraph before P01-T00 (#84 E0's S4.T1,
-# page 8) and "Table 2 |" is the text block after P01-T01. P20: docling made the running header
-# the caption block of P20-T01; its "Table 1." caption is the text block after it.
+# P01 has no caption blocks and P20-T01's caption block is its running header: tied by hand.
 TABLE_LABELS = {("P01", "Table 1"): "P01-T00", ("P01", "Table 2"): "P01-T01",
                 ("P20", "Table 1"): "P20-T01"}
-# #84 E0 verdicts a person checked: the FAILs its q13-summary.md marks 本輪人審, and the PASSes its
-# regression and pass audits read point by point. The other decided verdicts are its scorer's.
+# #84's hand-checked E0 verdicts: q13-summary.md's 本輪人審 (reviewed this round) FAILs, audited PASSes.
 E0_BY_HAND = {f"P-{p}:html-semantic-table:{t}" for p, t in (
     ("01-2608.27454v1", "S4.T1"), ("11-2508.19828v5", "S4.T2"), ("13-2601.01885v3", "S4.T4"),
     ("13-2601.01885v3", "A4.T6"), ("05-2602.08234v2", "S4.T3"), ("13-2601.01885v3", "A4.T7"),
@@ -178,7 +174,11 @@ def render(page, box, height, width, out: Path, name: str) -> dict:
 
 
 def e0_controls(archive: Path, tables: list[dict]) -> dict[str, dict]:
-    """#84's decided E0 verdicts (criteria §6), matched to our tables by page and box."""
+    """#84's decided E0 verdicts (criteria §6), matched to our tables by page and box, with #153's
+    cell-position label of the same table."""
+    labels_153 = {r["id"].removeprefix("table/E0/"): r["label"]
+                  for r in map(json.loads, (archive / LABELS_153).read_text().splitlines())
+                  if r["category"] == "table"}  # fmt: skip
     final = json.loads((archive / TABLE_GOLD / "cell-matching-confirm/per-table-final.json").read_text())
     decided = {r["id"]: r for r in final if r["variant"] == "E0" and r["channel"] == "RAW"
                and r["verdict"] in ("PASS", "FAIL")}  # fmt: skip
@@ -203,7 +203,8 @@ def e0_controls(archive: Path, tables: list[dict]) -> dict[str, dict]:
         assert best and overlap >= 0.5, (table["id"], overlap)
         row = decided[table["id"]]
         out[best["id"]] = {"source": "#84 E0", "verdict": row["verdict"].lower(), "q13": row["Q13"],
-                           "by_hand": table["id"] in E0_BY_HAND, "overlap": round(overlap, 3)}  # fmt: skip
+                           "by_hand": table["id"] in E0_BY_HAND, "overlap": round(overlap, 3),
+                           "153": labels_153[table["id"]]}  # fmt: skip
     return out
 
 
@@ -288,9 +289,11 @@ def inventory(content_dir: Path, archive: Path, out: Path) -> None:
         page["disposition"] = CAPTION_PAGES[(page["paper"], page["page"])]  # KeyError: read it
     controls = e0_controls(archive, tables)
     assert sum(c["by_hand"] for c in controls.values()) == len(E0_BY_HAND), "an E0 id did not match"
+    assert Counter(c["verdict"] for c in controls.values()) == {"pass": 6, "fail": 9}, "E0 is 6 + 9"
     for t in tables:
         if t["paper"] in ("1", "8"):
             controls.setdefault(t["id"], {}).update({"161": "wrong"})
+    assert sum(c.get("161") == "wrong" for c in controls.values()) == 11, "#161 read 11 tables"
     judged = [t for t in tables if t["kind"] != "document_index"]
     (HERE / "inventory.json").write_text(json.dumps({
         "source": "#233 run1 mapped by docs/validation/81/map_corpus.py (canonical-mapping@1)",
@@ -362,7 +365,6 @@ def pack(out: Path, round_: str, ids: list[str]) -> None:
             weight = 0
         packs[-1].append(tid)
         weight += tables[tid]["grid_cells"] + 10
-    # The self-check (memory: fan-out packs): every table once, every image with its recorded hash.
     assert sorted(i for p in packs for i in p) == sorted(wanted), "a table is missing or twice"
     for tid in wanted:
         for kind, digest in tables[tid]["images"].items():

@@ -5861,6 +5861,7 @@
    "q13": "complex",
    "by_hand": true,
    "overlap": 1.0,
+   "153": "meaning_changed",
    "161": "wrong"
   },
   "P03-T07": {
@@ -5868,98 +5869,112 @@
    "verdict": "fail",
    "q13": "complex",
    "by_hand": false,
-   "overlap": 1.0
+   "overlap": 1.0,
+   "153": "meaning_changed"
   },
   "P05-T02": {
    "source": "#84 E0",
    "verdict": "pass",
    "q13": "complex",
    "by_hand": true,
-   "overlap": 1.0
+   "overlap": 1.0,
+   "153": "meaning_changed"
   },
   "P06-T05": {
    "source": "#84 E0",
    "verdict": "fail",
    "q13": "complex",
    "by_hand": false,
-   "overlap": 1.0
+   "overlap": 1.0,
+   "153": "meaning_changed"
   },
   "P10-T05": {
    "source": "#84 E0",
    "verdict": "fail",
    "q13": "ordinary",
    "by_hand": false,
-   "overlap": 1.0
+   "overlap": 1.0,
+   "153": "meaning_changed"
   },
   "P11-T01": {
    "source": "#84 E0",
    "verdict": "fail",
    "q13": "ordinary",
    "by_hand": true,
-   "overlap": 1.0
+   "overlap": 1.0,
+   "153": "meaning_changed"
   },
   "P11-T02": {
    "source": "#84 E0",
    "verdict": "fail",
    "q13": "complex",
    "by_hand": false,
-   "overlap": 1.0
+   "overlap": 1.0,
+   "153": "meaning_changed"
   },
   "P13-T03": {
    "source": "#84 E0",
    "verdict": "fail",
    "q13": "ordinary",
    "by_hand": true,
-   "overlap": 1.0
+   "overlap": 1.0,
+   "153": "meaning_changed"
   },
   "P13-T05": {
    "source": "#84 E0",
    "verdict": "fail",
    "q13": "ordinary",
    "by_hand": true,
-   "overlap": 1.0
+   "overlap": 1.0,
+   "153": "meaning_changed"
   },
   "P13-T06": {
    "source": "#84 E0",
    "verdict": "pass",
    "q13": "ordinary",
    "by_hand": true,
-   "overlap": 1.0
+   "overlap": 1.0,
+   "153": "meaning_changed"
   },
   "P15-T05": {
    "source": "#84 E0",
    "verdict": "pass",
    "q13": "ordinary",
    "by_hand": true,
-   "overlap": 1.0
+   "overlap": 1.0,
+   "153": "meaning_changed"
   },
   "P15-T14": {
    "source": "#84 E0",
    "verdict": "pass",
    "q13": "ordinary",
    "by_hand": true,
-   "overlap": 1.0
+   "overlap": 1.0,
+   "153": "meaning_changed"
   },
   "P19-T01": {
    "source": "#84 E0",
    "verdict": "pass",
    "q13": "complex",
    "by_hand": true,
-   "overlap": 1.0
+   "overlap": 1.0,
+   "153": "meaning_changed"
   },
   "P19-T02": {
    "source": "#84 E0",
    "verdict": "pass",
    "q13": "complex",
    "by_hand": true,
-   "overlap": 1.0
+   "overlap": 1.0,
+   "153": "meaning_changed"
   },
   "P20-T08": {
    "source": "#84 E0",
    "verdict": "fail",
    "q13": "ordinary",
    "by_hand": false,
-   "overlap": 1.0
+   "overlap": 1.0,
+   "153": "meaning_changed"
   },
   "P01-T01": {
    "161": "wrong"

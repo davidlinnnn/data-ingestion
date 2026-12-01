@@ -2,8 +2,6 @@
 
     python3 -I docs/validation/82/recompute.py OUT
 
-Written by a separate agent session from the rules in README § What was judged, without reading
-`score.py` or `evidence.json`; its output matched `score.py`'s summary on every number.
 Prints counts only; never prints cell text, statements, notes or `why` fields.
 """
 import json
@@ -45,7 +43,7 @@ judged_ids = {i for i, t in tables.items() if t["kind"] != "document_index"}
 assert set(first) == judged_ids, "first/ must cover exactly the non-document_index tables"
 assert set(second) <= judged_ids and set(settled) <= judged_ids
 
-# Rule 2: final file per table; second/ contributes only its outcome.
+# The final file per table; second/ contributes only its outcome.
 final, disagreements = {}, []
 for i in judged_ids:
     f = first[i]
@@ -85,9 +83,9 @@ def grid(outcome_fn):
 errors = Counter(e["type"] for i in judgeable for e in (final[i]["errors"] or []))
 errors_incomplete = sum(final[i]["errors_complete"] is False for i in judgeable)
 
-# Key comparisons (rule 4)
+# Key comparisons: on a not_a_table table they are wrong.
 comps = json.load(open(KC))["comparisons"]
-kc_res, kc_wrong_by_status, kc_missing, kc_missing_fixed_resolves = Counter(), Counter(), 0, 0
+kc_res, kc_wrong_by_status, kc_missing = Counter(), Counter(), 0
 for c in comps:
     tid = c["table_id"]
     assert tid in judged_ids, "key comparison on a document_index or unknown table"
@@ -99,9 +97,6 @@ for c in comps:
         assert len(hits) <= 1
         if not hits:
             kc_missing += 1
-            fx = c.get("table_id_fixed")
-            if fx in final and any(k["id"] == c["id"] for k in final[fx]["key_comparisons"] or []):
-                kc_missing_fixed_resolves += 1
             r = "missing"
         else:
             r = hits[0]
@@ -171,7 +166,6 @@ out = {
     "checks": {
         "each_table_once": True,
         "kc_lookup_missing": kc_missing,
-        "kc_missing_resolved_by_table_id_fixed": kc_missing_fixed_resolves,
         "settled_files_not_used": len(settled_unused),
         "e0_controls_not_judgeable": len(e0_nonjudgeable),
         "w161_controls_not_judgeable": len(w161_nonjudgeable),

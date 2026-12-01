@@ -15,20 +15,21 @@ separately from the raw verdict files without reading `score.py`, gives the same
   (`docs/validation/81/map_corpus.py`): 167 table blocks.
 - **Frozen before any verdict:** the rules (`criteria.md`), the table list (`inventory.json`)
   and the key comparisons (`keycomp-manifest.json`, with the hash of the comparison file kept
-  outside git). Commit `09cfb102`.
+  outside git). Commit `bebd6e61`.
 - **Amendments,** each committed before the verdicts it affects (see `criteria.md` §
   Amendments):
-  - `e15e852f`, after a 3-table smoke: §4 now states #84's ordered record reading, every `pass`
+  - `f4517a3c`, after a 3-table smoke: §4 now states #84's ordered record reading, every `pass`
     also records the cell-by-cell answer, and §5 gains `not_on_this_table`.
-  - `465cf1d3`, after the first round: every `not_a_table` call gets a second judge.
+  - `654d8f9d`, after the first round: every `not_a_table` call gets a second judge.
 - **Judges:** blind Opus 5.5 agent sessions (`judge.md`), each table judged against its page
   image, a zoomed crop and the text layer. Rounds:
   - first round: 160 tables in 20 packs;
   - second round: every pass, every `not_a_table` call and a seeded sample of 15 fails (102
     tables in 9 packs);
   - a blind third reading wherever the two rounds disagree.
-- **Controls:** #84's 15 decided E0 tables and #161's 11 tables of papers 1 and 8, judged blind
-  like the rest.
+- **Controls:** #84's 15 decided E0 tables (with the label #153 gave each by cell position)
+  and #161's 11 tables of papers 1 and 8, judged blind like the rest. No earlier verdict is
+  reused: each control is judged afresh and compared.
 
 | Bucket | Tables |
 |---|---|
@@ -60,6 +61,8 @@ reads the grid cell by cell sees the second number.
 | Status `disputed` | 47 / 108 (43.5 %) | 0 / 108 |
 
 No rate is averaged across tables (Q13). Classes are the judges' calls from the source page.
+Counting P06 Table 13's three fragments as one logical table, which fails (Q15), gives
+80 / 150 per row. No data point was source-ambiguous (Q16: 0).
 
 ## Status against verdict
 
@@ -125,40 +128,59 @@ Ids and error types only. The tables themselves are third-party text and stay ou
 | Second judge agrees on a sampled fail | 14 / 15 |
 | Second judge agrees on `not_a_table` | 8 / 8 |
 | Third readings | 2, both `pass` (P07-T00, P03-T12; see Limits) |
-| #84 E0, 15 decided tables (10 checked by hand) | 15 / 15 agree (10 / 10); cell by cell 9 / 15 |
-| #161's 11 tables read as wrong | 4 / 11 fail per row; 11 / 11 cell by cell |
+| #84 E0, 15 decided tables, per-row verdicts (10 checked by hand) | 15 / 15 agree (10 / 10); cell by cell 9 / 15 |
+| #153's cell-position labels on the same 15 tables (all `meaning_changed`) | 15 / 15 agree cell by cell; per row 9 / 15 |
+| #161's 11 tables read as wrong, cell by cell | 11 / 11 fail cell by cell; 4 / 11 per row |
+| The same, without the 5 controls the rule wording was smoked on | E0 11 / 11; #161 cell by cell 10 / 10 |
 
-The #161 gap is the reading. #161 counted a table as wrong when its grid was not faithful cell
-by cell ("several columns' numbers in one cell, misaligned headers"). The 7 tables of
-papers 1 and 8 that pass per row are exactly such packed grids.
+Each earlier source agrees with the reading it used. #84 read packed grids per row, as §4
+does. #153 and #161 read them cell by cell: #161 counted a table as wrong for "several columns'
+numbers in one cell, misaligned headers", and the 7 tables of papers 1 and 8 that pass per row
+are exactly such grids. The rule wording was smoked on 5 of these controls (P13-T06, P11-T01,
+P15-T05, P19-T01 of E0; P08-T01 of #161) before the first round; the last row leaves them out.
 
 ## Limits
 
 1. **The judges are model sessions, not people.** The controls and the 100 / 102 agreement
    bound the error, but no person read the 152 verdicts. Every verdict file is kept outside git
-   for review.
-2. **Two gaps in the rules surfaced during judging** (judges' notes; settled by blind third
+   for review; `evidence.json` records each one's SHA-256.
+2. **The per-row rule was worded after a smoke on control tables,** and it reads more leniently
+   than the frozen sentence it replaced (`criteria.md` § Amendments). It writes #84's own rule,
+   so E0 agreement under it is partly by construction; the controls it was not smoked on agree
+   11 / 11, and the cell-by-cell answer, which no amendment touched, is reported beside it.
+3. **Two gaps in the rules surfaced during judging** (judges' notes; settled by blind third
    readings, both `pass`):
    - P07-T00: one number's digits split across cells.
    - P03-T12: two multi-word text values in one cell with no delimiter.
 
    Read strictly, P07-T00 fails with 64 to 96 altered values and its 5 key comparisons turn
    wrong; P03-T12 fails with 6. The verdict is conflicted either way.
-3. **Classes:** the two judges classified 6 of the 94 tables judged twice differently, with no
+4. **Classes:** the two judges classified 6 of the 94 tables judged twice differently, with no
    change in outcome. Data-point counts are not all exact.
-4. **Mechanical checks of cited errors:** 53 citations are not confirmed by the text-layer check,
+5. **Mechanical checks of cited errors:** 53 citations are not confirmed by the text-layer check,
    and each was read:
    - 26 on P20-T01: the PDF text layer drops the decimal points;
    - 3 on P10-T05: the table's glyphs interleave with body text;
    - 20 are text cells that contain digits;
    - 4 are exponents or formulas.
 
-   None of them is a value missing from the source.
-5. **Key comparisons:** extracted by agents from body text; the 9 marked "not on this table" are
-   not re-pointed to the table that holds their values.
-6. **Cross-page tables (Q15):** one logical table, P06 Table 13, spans three blocks
+   None of them is a value missing from the source. P06-T06, a prose table, passes although the
+   number check misses 3 of its numbers: the check reads digits inside prose cells.
+6. **Key comparisons:** extracted by agents from body text; the 9 marked "not on this table" are
+   not re-pointed to the table that holds their values. The cap of 5 per paper binds in all 19
+   papers that have any; paper 16 has none.
+7. **What was compared:**
+   - Every table was judged against its page image, not against arXiv source. #84's arXiv-HTML
+     matching left 60 of its tables unplaced and most of the rest unjudgeable; the E0 controls
+     carry its decided answers.
+   - The delivered `markdown` was judged. In 6 tables it differs from the grid (P01-T06,
+     P03-T08, P03-T10, P10-T05, P10-T06, P20-T02); a reader of the grid might fare differently
+     there.
+   - A caption, unit or note that applies to the wrong values is not its own error type in §4.
+     It counts only as an association error, when it changes which key a value has.
+8. **Cross-page tables (Q15):** one logical table, P06 Table 13, spans three blocks
    (P06-T19 to P06-T21). `paper-pdf@1` does not join them, so the logical table fails.
-7. **Scope:** one profile run over a fixed 20-paper corpus. The rates describe this corpus and
+9. **Scope:** one profile run over a fixed 20-paper corpus. The rates describe this corpus and
    are not an estimate for other PDFs.
 
 ## Remediation path
@@ -166,10 +188,14 @@ papers 1 and 8 that pass per row are exactly such packed grids.
 - **#295** writes the reader rule with these numbers. Under the per-row reading, 11 wrong tables
   pass d3 as `unverified`; cell by cell, 37 do.
 - **A new method version, not a fix in place** (ADR-0010). The errors are association errors on
-  digits that arrive intact. That points at grid reconstruction with
-  `do_cell_matching=True`, the setting the user kept (#84). Evaluating
-  `do_cell_matching=False` on this corpus with these criteria is the follow-up ticket. A switch
-  would be a new `docling-parse` and profile version.
+  digits that arrive intact: the grid, not the text, is wrong. Earlier evidence ties this to
+  `do_cell_matching=True`, the setting the user kept (#84):
+  - #153's labels found 18 of 23 tables changed in meaning with cell matching on, and 11 of 36
+    with it off;
+  - #84's audit found 3 semantic regressions with it off.
+
+  The follow-up ticket evaluates `do_cell_matching=False` on this corpus with these criteria.
+  A switch would be a new `docling-parse` and profile version.
 - **#83** opens `verified` only on its own conditions; this report gives it no table that could
   be verified.
 

@@ -20,7 +20,7 @@ import sys
 from collections import Counter
 from pathlib import Path
 
-from prepare import SECOND_FAILS, SECOND_SEED, second_fail_sample
+from prepare import SECOND_FAILS, SECOND_SEED, second_fail_sample, sha
 
 HERE = Path(__file__).resolve().parent
 TYPES = ("missing", "altered", "extra", "association")
@@ -103,7 +103,13 @@ def main(out: Path) -> None:
                      "errors": dict(Counter(e["type"] for e in v["errors"])),
                      "errors_complete": v["errors_complete"],
                      "numbers_missing": t["numbers"]["missing"], "numbers_extra": t["numbers"]["extra"],
-                     "settled": i in disagreements})  # fmt: skip
+                     "settled": i in disagreements,
+                     "verdict_sha256": {r: sha((out / "verdicts" / r / f"{i}.json").read_bytes())
+                                        for r in ("first", "second", "settled")
+                                        if (out / "verdicts" / r / f"{i}.json").exists()}})  # fmt: skip
+        if v["verdict"] in ("pass", "fail") and v["errors_complete"]:  # criteria §4's verdict rule
+            share = len(v["errors"]) / v["data_points"]
+            assert (v["verdict"] == "pass") == (share <= (0.05 if v["q13"] == "complex" else 0)), i
 
     tables_judged = [r for r in rows if r["bucket"] is None]
     judgeable = [r for r in tables_judged if r["verdict"] in ("pass", "fail")]
@@ -128,7 +134,8 @@ def main(out: Path) -> None:
                         "status": tables[tid]["status"] if tid else None,
                         "table_verdict": final[tid]["verdict"] if tid in final else None})  # fmt: skip
 
-    agree = Counter()
+    agree = Counter({f"{k}/{a}": 0 for k in ("pass", "fail_sample", "not_a_table")
+                     for a in ("agree", "disagree")})  # fmt: skip
     for i in second:
         kind = first[i]["bucket"] or ("pass" if first[i]["verdict"] == "pass" else "fail_sample")
         agree[f"{kind}/{'agree' if i not in disagreements else 'disagree'}"] += 1
@@ -142,6 +149,7 @@ def main(out: Path) -> None:
                   "logical_table": "fail (Q15: not joined)"}
            for name, ids in inv["buckets"]["q15_logical_tables"].items()}  # fmt: skip
 
+    fragments = {i for ids in inv["buckets"]["q15_logical_tables"].values() for i in ids}
     summary = {
         "tables": len(tables), "document_index": len(inv["buckets"]["document_index"]),
         "not_a_table": sum(r["bucket"] == "not_a_table" for r in rows),
@@ -171,9 +179,11 @@ def main(out: Path) -> None:
         "errors_lower_bound": sum(not r["errors_complete"] for r in judgeable),
         "q16_ambiguous_points": sum(r["ambiguous"] for r in judgeable),
         "q15": q15,
+        "pass_rate_q15_logical": rate(
+            sum(r["verdict"] == "pass" for r in judgeable if r["id"] not in fragments),
+            sum(r["id"] not in fragments for r in judgeable) + len(q15)),
         "key_comparisons": {"total": len(kc_rows),
-                            # a restatement quotes the same values from the same table; one with
-                            # no quoted value cannot be matched and counts once
+                            # restatements share table and values; one quoting none counts once
                             "distinct": len({(k["table_id"], tuple(sorted(k["values"])))
                                              for k in keycomp if k["values"]})
                             + sum(not k["values"] for k in keycomp),
@@ -182,8 +192,9 @@ def main(out: Path) -> None:
                             "not_on_this_table": [k["id"] for k in kc_rows
                                                   if k["result"] == "not_on_this_table"],
                             "on_no_table_block": sum(k["table_id"] is None for k in kc_rows),
-                            "wrong_by_status": dict(Counter(str(k["status"]) for k in kc_rows
-                                                            if k["result"] == "wrong"))},
+                            "wrong_by_status": {s: sum(k["status"] == s and k["result"] == "wrong"
+                                                       for k in kc_rows)
+                                                for s in ("disputed", "unverified")}},
         "judges": {"second": len(second), "agreement": dict(agree), "settled": len(disagreements)},
         "controls": {"e0_agree": sum(c["verdict"] == c["ours"] for c in e0), "e0": len(e0),
                      "e0_by_hand_agree": sum(c["verdict"] == c["ours"] for c in e0 if c["by_hand"]),
@@ -192,12 +203,15 @@ def main(out: Path) -> None:
                      "161_fail": sum(c.get("161") == "wrong" and c["ours"] == "fail" for c in controls),
                      "161_fail_cellwise": sum(c.get("161") == "wrong" and c["ours_cellwise"] == "fail"
                                               for c in controls),
-                     "161": sum(c.get("161") == "wrong" for c in controls)},
+                     "161": sum(c.get("161") == "wrong" for c in controls),
+                     "153_agree": sum((c["153"] == "meaning_changed") == (c["ours"] == "fail")
+                                      for c in e0),
+                     "153_agree_cellwise": sum((c["153"] == "meaning_changed")
+                                               == (c["ours_cellwise"] == "fail") for c in e0)},
         "unconfirmed_citations": len(unconfirmed),
         "mechanical_missing_but_pass": [r["id"] for r in judgeable
                                         if r["verdict"] == "pass" and r["numbers_missing"]],
     }  # fmt: skip
-    # Self-check: every delivered table sits in exactly one place of the summary.
     assert summary["document_index"] + summary["not_a_table"] + summary["unjudgeable"] + \
         summary["judgeable"] == summary["tables"], "a table is counted twice or not at all"
     assert sum(status_by_verdict.values()) == len(judgeable)

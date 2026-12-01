@@ -154,3 +154,14 @@ first round.
 **2026-12-01, after the first round, before any second-round verdict.** §6 adds a second judge
 on every first-round `not_a_table` (8 tables): one judge alone should not take a table out of the
 denominator. This adds a check and relaxes none; §1–§5, which the judges read, are unchanged.
+
+**2026-12-01, after the report (no verdict changes).** Recorded at review:
+
+- §4's example row label in the amendment above was a corpus paper's label (public repository,
+  #84 U5); it now reads `+ variant`. The judges read the original label; the rule is unchanged.
+- The first amendment is more lenient than the frozen sentence. The 3 smoke tables it followed
+  were controls (two #84 E0 tables, one of #161's), and so were 4 of the 6 re-smoke tables. The
+  report gives the control agreement without them too.
+- `inventory.json`'s E0 controls carry `by_hand` (from #84's q13-summary.md source column and its
+  audits) in place of the frozen `manual` flag, which was `false` for all 15, and the label #153
+  gave the same table by cell position (`153`). Neither touches a verdict.
