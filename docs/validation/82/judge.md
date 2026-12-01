@@ -29,9 +29,11 @@ written. Where a case is not covered, write what you did in `notes`.
    digits; the page image decides layout and meaning. Record each error with the source value,
    its row key and column key, and what the delivered table shows instead (or `absent`).
 6. **Verdict** (§4). A `pass` checks every data point. A `fail` may stop once established; then
-   set `errors_complete: false`.
+   set `errors_complete: false`. For a `pass`, also set `pass_cellwise` (§4, "Read cell by cell
+   too"); for any other verdict it is `null`.
 7. **Key comparisons** (§5): for each one listed, `correct` only if every value it rests on is a
-   correct data point of the delivered table; say why in one line.
+   correct data point of the delivered table; `not_on_this_table` when the source table itself
+   does not hold a value it rests on; otherwise `wrong`. Say why in one line.
 8. **Write** the verdict file named in the pack, exactly in this shape (JSON, UTF-8):
 
 ```json
@@ -50,6 +52,7 @@ written. Where a case is not covered, write what you did in `notes`.
   "errors_complete": true,
   "structural_defects": ["two header levels flattened into one row"],
   "verdict": "fail",
+  "pass_cellwise": null,
   "unjudgeable_reason": null,
   "key_comparisons": [{"id": "P01-K1", "result": "correct", "why": "both values under the right keys"}],
   "notes": ""
@@ -61,5 +64,7 @@ written. Where a case is not covered, write what you did in `notes`.
 - `q13_reasons` lists the numbers of §2 that make the table complex (empty for general).
 - `type` is one of `missing`, `altered`, `extra`, `association` (§4).
 - `verdict` is `pass`, `fail` or `unjudgeable` (with `unjudgeable_reason`).
+- `pass_cellwise` is `true` or `false` on a `pass`, `null` otherwise.
+- a key comparison's `result` is `correct`, `wrong` or `not_on_this_table`.
 
 When the pack is done, reply with one line per table, `id verdict errors`, and nothing else.

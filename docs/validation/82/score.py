@@ -25,6 +25,7 @@ from prepare import SECOND_FAILS, SECOND_SEED, second_fail_sample
 HERE = Path(__file__).resolve().parent
 TYPES = ("missing", "altered", "extra", "association")
 VERDICTS = ("pass", "fail", "unjudgeable")
+KC_RESULTS = ("correct", "wrong", "not_on_this_table")
 
 
 def load(path: Path) -> dict:
@@ -35,6 +36,8 @@ def load(path: Path) -> dict:
         assert v["verdict"] in VERDICTS and v["q13"] in ("general", "complex"), path
         assert all(e["type"] in TYPES for e in v["errors"]), path
         assert v["verdict"] != "pass" or v["errors_complete"], f"{path}: a pass checks every point"
+        assert (v["pass_cellwise"] in (True, False)) == (v["verdict"] == "pass"), path
+    assert all(k["result"] in KC_RESULTS for k in v["key_comparisons"]), path
     return v
 
 
@@ -93,6 +96,7 @@ def main(out: Path) -> None:
                 unconfirmed.append({"id": i, "type": e["type"]})
         rows.append({"id": i, "status": t["status"], "form": t["form"], "bucket": v["bucket"],
                      "q13": v["q13"], "verdict": v["verdict"], "continued": v["continued"],
+                     "pass_cellwise": v.get("pass_cellwise"),
                      "data_points": v["data_points"], "data_points_exact": v["data_points_exact"],
                      "ambiguous": len(v["ambiguous"]),
                      "errors": dict(Counter(e["type"] for e in v["errors"])),
@@ -139,6 +143,7 @@ def main(out: Path) -> None:
         "unjudgeable": sum(r["verdict"] == "unjudgeable" for r in tables_judged),
         "judgeable": len(judgeable),
         "pass_rate": pass_rate(judgeable),
+        "pass_rate_cellwise": rate(sum(bool(r["pass_cellwise"]) for r in judgeable), len(judgeable)),
         "pass_rate_by_q13": {q: pass_rate([r for r in judgeable if r["q13"] == q])
                              for q in ("general", "complex")},
         "pass_rate_by_form": {f: pass_rate([r for r in judgeable if r["form"] == f])
@@ -155,13 +160,15 @@ def main(out: Path) -> None:
         "key_comparisons": {"total": len(kc_rows),
                             "correct": sum(k["result"] == "correct" for k in kc_rows),
                             "wrong": sum(k["result"] == "wrong" for k in kc_rows),
+                            "not_on_this_table": [k["id"] for k in kc_rows
+                                                  if k["result"] == "not_on_this_table"],
                             "on_no_table_block": sum(k["table_id"] is None for k in kc_rows),
                             "wrong_by_status": dict(Counter(str(k["status"]) for k in kc_rows
                                                             if k["result"] == "wrong"))},
         "judges": {"second": len(second), "agreement": dict(agree), "settled": len(disagreements)},
         "controls": {"e0_agree": sum(c["verdict"] == c["ours"] for c in e0), "e0": len(e0),
-                     "e0_manual_agree": sum(c["verdict"] == c["ours"] for c in e0 if c["manual"]),
-                     "e0_manual": sum(c["manual"] for c in e0),
+                     "e0_by_hand_agree": sum(c["verdict"] == c["ours"] for c in e0 if c["by_hand"]),
+                     "e0_by_hand": sum(c["by_hand"] for c in e0),
                      "161_fail": sum(c.get("161") == "wrong" and c["ours"] == "fail" for c in controls),
                      "161": sum(c.get("161") == "wrong" for c in controls)},
         "unconfirmed_citations": len(unconfirmed),

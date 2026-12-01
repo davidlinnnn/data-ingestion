@@ -50,6 +50,13 @@ NOT_CONTINUATIONS = {"P05-T10": "a case-study box", "P05-T11": "a case-study box
 # the caption block of P20-T01; its "Table 1." caption is the text block after it.
 TABLE_LABELS = {("P01", "Table 1"): "P01-T00", ("P01", "Table 2"): "P01-T01",
                 ("P20", "Table 1"): "P20-T01"}
+# #84 E0 verdicts a person checked: the FAILs its q13-summary.md marks 本輪人審, and the PASSes its
+# regression and pass audits read point by point. The other decided verdicts are its scorer's.
+E0_BY_HAND = {f"P-{p}:html-semantic-table:{t}" for p, t in (
+    ("01-2608.27454v1", "S4.T1"), ("11-2508.19828v5", "S4.T2"), ("13-2601.01885v3", "S4.T4"),
+    ("13-2601.01885v3", "A4.T6"), ("05-2602.08234v2", "S4.T3"), ("13-2601.01885v3", "A4.T7"),
+    ("15-2610.05923v1", "A1.T5"), ("15-2610.05923v1", "A6.T14"), ("19-2511.10395v1", "S7.T2"),
+    ("19-2511.10395v1", "S7.T3"))}  # fmt: skip
 CAPTION_PAGES = {  # pages with more "Table N" lines than table blocks: no data table is missing
     ("8", 7): "a body sentence starts with 'Table 1.'", ("8", 8): "a body sentence starts with 'Table 3.'",
     ("14", 15): "Tables 3-6 are prompt boxes", ("14", 16): "Table 7 is a prompt box; Table 8 is delivered",
@@ -196,7 +203,7 @@ def e0_controls(archive: Path, tables: list[dict]) -> dict[str, dict]:
         assert best and overlap >= 0.5, (table["id"], overlap)
         row = decided[table["id"]]
         out[best["id"]] = {"source": "#84 E0", "verdict": row["verdict"].lower(), "q13": row["Q13"],
-                           "manual": row["manual"] == "True", "overlap": round(overlap, 3)}  # fmt: skip
+                           "by_hand": table["id"] in E0_BY_HAND, "overlap": round(overlap, 3)}  # fmt: skip
     return out
 
 
@@ -280,6 +287,7 @@ def inventory(content_dir: Path, archive: Path, out: Path) -> None:
     for page in undelivered:
         page["disposition"] = CAPTION_PAGES[(page["paper"], page["page"])]  # KeyError: read it
     controls = e0_controls(archive, tables)
+    assert sum(c["by_hand"] for c in controls.values()) == len(E0_BY_HAND), "an E0 id did not match"
     for t in tables:
         if t["paper"] in ("1", "8"):
             controls.setdefault(t["id"], {}).update({"161": "wrong"})

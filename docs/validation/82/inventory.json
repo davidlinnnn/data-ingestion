@@ -5859,7 +5859,7 @@
    "source": "#84 E0",
    "verdict": "fail",
    "q13": "complex",
-   "manual": false,
+   "by_hand": true,
    "overlap": 1.0,
    "161": "wrong"
   },
@@ -5867,98 +5867,98 @@
    "source": "#84 E0",
    "verdict": "fail",
    "q13": "complex",
-   "manual": false,
+   "by_hand": false,
    "overlap": 1.0
   },
   "P05-T02": {
    "source": "#84 E0",
    "verdict": "pass",
    "q13": "complex",
-   "manual": false,
+   "by_hand": true,
    "overlap": 1.0
   },
   "P06-T05": {
    "source": "#84 E0",
    "verdict": "fail",
    "q13": "complex",
-   "manual": false,
+   "by_hand": false,
    "overlap": 1.0
   },
   "P10-T05": {
    "source": "#84 E0",
    "verdict": "fail",
    "q13": "ordinary",
-   "manual": false,
+   "by_hand": false,
    "overlap": 1.0
   },
   "P11-T01": {
    "source": "#84 E0",
    "verdict": "fail",
    "q13": "ordinary",
-   "manual": false,
+   "by_hand": true,
    "overlap": 1.0
   },
   "P11-T02": {
    "source": "#84 E0",
    "verdict": "fail",
    "q13": "complex",
-   "manual": false,
+   "by_hand": false,
    "overlap": 1.0
   },
   "P13-T03": {
    "source": "#84 E0",
    "verdict": "fail",
    "q13": "ordinary",
-   "manual": false,
+   "by_hand": true,
    "overlap": 1.0
   },
   "P13-T05": {
    "source": "#84 E0",
    "verdict": "fail",
    "q13": "ordinary",
-   "manual": false,
+   "by_hand": true,
    "overlap": 1.0
   },
   "P13-T06": {
    "source": "#84 E0",
    "verdict": "pass",
    "q13": "ordinary",
-   "manual": false,
+   "by_hand": true,
    "overlap": 1.0
   },
   "P15-T05": {
    "source": "#84 E0",
    "verdict": "pass",
    "q13": "ordinary",
-   "manual": false,
+   "by_hand": true,
    "overlap": 1.0
   },
   "P15-T14": {
    "source": "#84 E0",
    "verdict": "pass",
    "q13": "ordinary",
-   "manual": false,
+   "by_hand": true,
    "overlap": 1.0
   },
   "P19-T01": {
    "source": "#84 E0",
    "verdict": "pass",
    "q13": "complex",
-   "manual": false,
+   "by_hand": true,
    "overlap": 1.0
   },
   "P19-T02": {
    "source": "#84 E0",
    "verdict": "pass",
    "q13": "complex",
-   "manual": false,
+   "by_hand": true,
    "overlap": 1.0
   },
   "P20-T08": {
    "source": "#84 E0",
    "verdict": "fail",
    "q13": "ordinary",
-   "manual": false,
+   "by_hand": false,
    "overlap": 1.0
   },
   "P01-T01": {

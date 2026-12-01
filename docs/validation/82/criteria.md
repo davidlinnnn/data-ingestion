@@ -63,13 +63,24 @@ How to read the delivered table (#84 rules 2–4):
 
 - A value counts as found only through the delivered table's own labels, order and
   boundaries. Seeing the number somewhere in the output is not enough.
-- Several columns squeezed into one cell are not by themselves an error when the delivered
-  table states a complete ordered header for that cell and keeps each row's values complete
-  and in that order. The structural defect is still recorded.
-- An explicit cell assignment wins: a value placed in the cell of another key is an
-  association error, even if flattening the row would put it back.
-- Never fill a gap from the source, reorder values or zip an unlabelled run of numbers onto
-  keys. A relation that can be read only that way is an error.
+- **Ordered record reading** (a packed grid is not by itself an error). Read the delivered
+  header row left to right across its cells: when it states the value keys in order, and a
+  delivered row, read left to right across its cells, gives its label and then its values
+  complete and in that order, the row's data points are correct even where several values share
+  a cell or a row's values run over a cell boundary. Empty cells are skipped. Two source rows
+  packed into one delivered row are read the same way when each row's own label (such as
+  `+ variant`) comes before its own values. The structural defect is still recorded.
+- **A contrary key wins** over ordered reading. A value sits under a contrary key when the header
+  of its cell names one or more value keys and none of them is its own; it is then an
+  association error, even if ordered reading would put it right. A value under an empty header,
+  or under a header cell that lists several keys including its own, is not under a contrary key.
+- **Read cell by cell too.** For each `pass`, also say whether the table passes without ordered
+  record reading, that is, with every value alone in a cell whose header names its key
+  (`pass_cellwise`). This second reading does not change the verdict.
+- Never fill a gap from the source, reorder values, or zip a run of numbers onto keys when the
+  run is not a complete ordered row as above (for example a row one value short, where only the
+  source tells which key lacks its value). A relation that can be read only that way is an
+  error.
 
 Verdict per table:
 
@@ -95,6 +106,9 @@ bound, marked as such. A `pass` checks every data point.
 - **Correct** when every value the comparison rests on is a correct data point (§4) of the
   delivered table, so that a reader of the delivered table alone reaches the same comparison.
   Otherwise **wrong**; a comparison on an `undelivered` table is wrong.
+- **Not on this table** when the source table itself does not hold a value the comparison rests
+  on (it sits in another table or a figure). Such a comparison is neither correct nor wrong; it
+  is listed apart.
 
 ## 6. Judges
 
@@ -122,4 +136,15 @@ bound, marked as such. A `pass` checks every data point.
 
 ## Amendments
 
-None yet.
+**2026-12-01, after the first smoke (3 tables, before any other verdict).** §4's sentence on
+squeezed columns said "a complete ordered header for that cell". The smoke judge applied it cell
+by cell, so a row whose values run over a cell boundary failed even when the header row lists the
+keys in order and the row keeps all its values in order. #84's audit, whose boundary this file
+adopts and whose verdicts are the E0 controls, read it per row ("packed grid is not automatically
+semantic failure; ordered record reading allowed only without contrary typed metric-cell
+relation", W3c `regression-audit/adjudication.json`, rules 2). §4 now states that reading, with
+what a contrary key is, and keeps the cell-by-cell reading as a second answer on every `pass`
+(`pass_cellwise`). §5 gains `not_on_this_table` for a comparison whose values sit in another
+table (the extractors tied a comparison to one table even when it rests on two). The three
+smoke tables are judged again, by two independent judges with three more tables, before the
+first round.
