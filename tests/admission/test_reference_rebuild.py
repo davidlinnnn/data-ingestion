@@ -19,6 +19,7 @@ from tests.admission.test_reference_projection import (
     projection,
     readiness,
     ready_document,
+    sample,
     settle,
 )
 from tests.admission.test_reference_repair import consistent_build, platform_builds
@@ -180,6 +181,7 @@ async def test_the_process_ends_4_naming_the_build_and_the_reason(
     ("after", "ahead"),
     [
         ("facts", 0),
+        ("facts", 50),
         ("switch", 0),
         ("switch", 50),
         ("its own switch", 0),
@@ -197,8 +199,13 @@ async def test_a_restored_database_asked_for_the_build_it_holds_sends_nothing(
     candidate = projection(platform, store, "b2")
     if after == "switch":
         await switched(platform, store, "b2")
-    elif after in ("its own switch", "switched away"):
+    elif after == "switched away":
         await candidate.start()
+    elif after == "its own switch":  # its facts all written before the backup, its switch after
+        await candidate.start()
+        await candidate.read_once()
+        while await candidate.work_once():
+            pass
     await backed_up(store)
     if after == "facts":
         await ready_document(conn, platform, reader, "B")
@@ -214,27 +221,6 @@ async def test_a_restored_database_asked_for_the_build_it_holds_sends_nothing(
 
     assert (ended.value.build_id, ended.value.reason) == (named, "DATABASE_BEHIND")
     assert calls(platform) == [("GET", "/report/v1/builds")]
-
-
-async def test_a_restore_that_lost_only_facts_numbered_below_its_sequence_goes_on_safely(
-    conn, platform, store, reader
-):
-    """The limit of the check: a sequence that came back ahead of the facts the platform took
-    after the restore point hides them. The Build goes on, and nothing it sends is older."""
-    await ready_document(conn, platform, reader, "A")
-    await backed_up(store)
-    b, _ = await ready_document(conn, platform, reader, "B")
-    await restored(store, ahead=50)
-    [(top,)] = await (await conn.execute("SELECT max(fact_version) FROM serving_fact")).fetchall()
-    platform.sent.clear()
-
-    same = await switched(platform, store, "b1")
-    await beat(same)
-
-    assert versions_sent(platform) and min(versions_sent(platform)) > top
-    assert await readiness(platform, "B") == "ready"
-    await consistent_build(conn, store, "b1")
-    assert (await beat(same))["b1"]["repair_requested"] is None
 
 
 @pytest.mark.parametrize("retained", [False, True])
@@ -347,3 +333,33 @@ async def test_a_document_deleted_while_the_new_build_rebuilds_is_judged_and_hol
     assert (await platform_builds(conn))["b3"] == "serving"
     assert await readiness(platform, "B") == "ready"
     await consistent_build(conn, store, "b3")
+
+
+async def test_content_deleted_after_the_restore_point_is_removed_once_the_reader_caught_up(
+    conn, platform, store, reader
+):
+    """A restored store holds A again while the mirror says removed, so Source Deletion's
+    judgment can call A enforced: the runbook holds the judgment and the query until the
+    reader of the new Build's process caught up."""
+    a, _ = await ready_document(conn, platform, reader, "A")
+    b, _ = await ready_document(conn, platform, reader, "B")
+    await backed_up(store)
+    await delete(conn, "A")
+    await settle(reader)
+    await restored(store)
+    assert sorted(await found(store, "body")) == sorted([a, b])
+    [(mirror,)] = await (
+        await conn.execute("SELECT state FROM serving_fact WHERE document_uid = %s", (a,))
+    ).fetchall()
+    assert mirror == "removed"
+
+    rebuild = projection(platform, store, "b3")
+    await rebuild.start()
+    assert sample("kp_projection_reader_caught_up") == 0
+    while await rebuild.read_once():
+        pass
+    assert sample("kp_projection_reader_caught_up") == 0  # at the head, A's removal waiting
+    assert a in await found(store, "body")
+    await settle(rebuild)
+    assert sample("kp_projection_reader_caught_up") == 1
+    assert await found(store, "body") == [b]  # gone from the Build the database held

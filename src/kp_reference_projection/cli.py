@@ -30,15 +30,16 @@ Environment:
 
 Exit codes: 0 after SIGTERM or SIGINT (the run in progress finishes first; a run cut short is
 taken again at the next start); 1 on a failure, such as a retired KP_PROJECTION_BUILD_ID, which
-needs a new one; 2 for a missing or malformed setting; 3 when another process already runs
-against the same database; 4 when the database lost writes the platform took of
-KP_PROJECTION_BUILD_ID, before anything is written or reported: `BUILD_NOT_HELD`, the platform
-holds the Build and the database does not (recreated), or `DATABASE_BEHIND`, the platform holds a
-switch or a fact numbered above any the database allocated (restored from a backup). Its facts
-would be taken as older and change nothing (spec §7.4), so a new KP_PROJECTION_BUILD_ID
-rebuilds: its start reports retired each Build the database does not hold, the serving one
-too, and it reads every Source and switches. Stop the process before its database is restored
-or recreated: a database restored under a running process is not compared. One process
+needs a new one, retired here or on the platform; 2 for a missing or malformed setting; 3 when
+another process already runs against the same database; 4 when the database lost writes the
+platform took of KP_PROJECTION_BUILD_ID, before anything is written or reported:
+`BUILD_NOT_HELD`, the platform holds the Build and the database does not (recreated), or
+`DATABASE_BEHIND`, the platform holds a switch or a fact of it the database lost, or a switch
+above every one the database recorded (restored from a backup). Its facts would be taken as
+older and change nothing (spec §7.4), so a new KP_PROJECTION_BUILD_ID rebuilds: its start
+reports retired each Build the database does not hold, the serving one too, and it reads every
+Source and switches. Stop the process and the query before the database is restored or
+recreated: a database restored under a running process is not compared. One process
 per database, so its Deployment uses the `Recreate` strategy; a run in progress may take up to
 600 s, so a shorter termination grace period only means that run is taken again at the next
 start.
@@ -54,8 +55,11 @@ resent in a recovery that failed: `read_feed` (`CURSOR_EXPIRED` counts each boot
 capture to its install), `kp_projection_repair_request_age_seconds` (the oldest repair request
 standing at the last heartbeat: alert when it stays above a few heartbeats) and
 `kp_projection_reader_halted` (1 while the reader stopped on a cursor refused as ahead of the
-feed: alert on 1); the reader's lag is the platform's `kp_feed_consumer_lag_seconds{projection}`,
-and the views it took are `kp_serving_repair_views_total`. Log lines carry `projection`,
+feed: alert on 1) and `kp_projection_reader_caught_up` (1 once the reader, since the process
+started, read the feed to its head with no work waiting: after a restore, the query and Source
+Deletion's judgment wait for it); the reader's lag is the platform's
+`kp_feed_consumer_lag_seconds{projection}`, and the views it took are
+`kp_serving_repair_views_total`. Log lines carry `projection`,
 `build_id`, `switch_seq`, `source_id`, `profile_seq`, `document_uid`, `resource_id`,
 `fact_version`, `state`, `attempt_no`, `kind`, `position`, `reason`, `gate`, `view_id`, `page`,
 `pages`, `watermark`, `count` and `reset` as they apply, never content or an error's message.

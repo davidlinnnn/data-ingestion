@@ -1116,14 +1116,14 @@ facts the platform holds, expired tombstones included until #264 removes them
 
 **A projection's own database lost or restored.** A projection database
 recreated empty, or restored from a backup, may have lost writes the platform
-took. An owner records each switch before it sends it. At every start, before
-it reports anything, the owner reads the Builds back and compares them with its
-database. The database lost writes when the list names a Build the database
-does not hold, a switch above every one the database recorded, or a
-`fact_version` of a Build above every number the database allocated. A
-sequence left ahead of the numbers it handed out (PostgreSQL leaves gaps after
-a crash) hides a loss of facts numbered below it; the facts numbered
-after are above them all the same.
+took. An owner records each switch and each fact before it sends it, and
+keeps the record until a higher one replaces it or the Build is retired. At
+every start, before it reports anything, the owner reads the Builds back and
+compares them with its database. The database lost writes when the list names
+a Build the database does not hold, a switch above every one the database
+recorded, or a `fact_version` of a Build above every one the database recorded
+of it. The records tell, not a sequence: PostgreSQL can leave a sequence ahead
+of the numbers it handed out after a crash.
 
 - **The Build the owner is asked to serve** is not continued when the list
   shows it `retired` (the process ends as for any retired Build), names it and
@@ -1163,11 +1163,9 @@ restore, and starts it after. After a restore, a held Build's mirror can say
 restore point, and nothing in the reports suspends Source Deletion's judgment
 for it (DR B5). So the runbook keeps the judgment from running, as in Lost
 writes (below), and the query side stopped, until the reader has read the feed
-again and no repair of a Build the database holds is pending. For the
-reference projection,
-`kp_projection_failures_total{step="report_cursor",reason="CURSOR_BACKWARDS"}`
-stops rising (the platform's cursor only moves forward, so its lag gauge
-cannot show the reread) and `kp_projection_repair_request_age_seconds` is 0. A
+from the restored cursor to its head and the work that queued is done: the
+reference projection's `kp_projection_reader_caught_up` is 1. The platform's
+lag gauge cannot show it, as the platform's cursor only moves forward. A
 process that ends on the Build it is asked to serve reports nothing: after
 `update_interval_s` its Builds lose liveness, which suspends Source Deletion's
 judgment for every Source and shows them `status_unverified`. So the new Build
@@ -1487,7 +1485,8 @@ How the pilot does it (#98):
   of the projection pipelines has passed since the last lost-writes
   declaration (§7.4, Lost writes). The run then judges none and says why. The
   deployment repo stops the CronJob from a database restore until the
-  `writes-lost` Job has run (#78). The CronJob reads the `api`'s
+  `writes-lost` Job has run (#78), and from a projection database's restore
+  until that projection's reader caught up (§7.4). The CronJob reads the `api`'s
   `KP_PIPELINES` and exits 2 when it names no pipeline: with none, no silent
   Build could suspend the judgment.
 - **Alerting.** `kp_admission_deletions_unenforced{reason}` counts the

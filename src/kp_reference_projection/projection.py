@@ -115,6 +115,11 @@ halted = Gauge(
     "kp_projection_reader_halted",
     "1 while the reader stopped on a cursor report refused as invalid (400), until a reset",
 )
+caught_up = Gauge(
+    "kp_projection_reader_caught_up",
+    "1 once the reader, since the process started, read the feed to its head with no work"
+    " waiting: a restored store holds nothing the feed removed after its restore point",
+)
 repair_age = Gauge(
     "kp_projection_repair_request_age_seconds",
     "age of the oldest repair request standing at the last heartbeat, 0 for none",
@@ -243,6 +248,7 @@ class Projection:
         too, and creates `build_id` when it is new. Raises Retired for a `build_id` retired here
         or on the platform, and Behind when the database lost writes of it: both before it
         writes or reports anything."""
+        caught_up.set(0)
         listed = await self._read_back()
         async with self.pool.connection() as conn:
             await conn.execute("UPDATE work SET claimed = false WHERE claimed")
@@ -289,9 +295,14 @@ class Projection:
             local = dict(rows)
             rows = await (await conn.execute("SELECT switch_seq, build_id FROM switch")).fetchall()
             recorded = set(rows)
+            # Every fact sent is a row first, and a row goes only for a higher one or with its
+            # Build: the rows tell, not the sequence, which a crash can leave ahead.
             [(facts,)] = await (
                 await conn.execute(
-                    "SELECT CASE WHEN is_called THEN last_value ELSE 0 END FROM fact_version"
+                    "SELECT coalesce(max(fact_version), 0) FROM (SELECT fact_version FROM entry"
+                    " WHERE build_id = %s UNION ALL SELECT fact_version FROM registration"
+                    " WHERE build_id = %s) AS recorded",
+                    (self.build_id, self.build_id),
                 )
             ).fetchall()
         mine = local.get(self.build_id)
@@ -626,6 +637,12 @@ class Projection:
         if not page["events"]:
             await self._switch(page["next_cursor"])
             await self.report_backfills()
+            async with self.pool.connection() as conn:
+                waiting = await (
+                    await conn.execute("SELECT 1 FROM work UNION ALL SELECT 1 FROM source_work")
+                ).fetchone()
+            if not waiting:
+                caught_up.set(1)
         return len(page["events"])
 
     async def _bootstrap(self, reset: int | None = None) -> None:
