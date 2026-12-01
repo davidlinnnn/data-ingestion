@@ -130,3 +130,33 @@ CREATE TABLE IF NOT EXISTS attempt (
 -- fact_version is monotonic within a Build, gaps allowed; one sequence serves every Build.
 CREATE SEQUENCE IF NOT EXISTS fact_version;
 CREATE SEQUENCE IF NOT EXISTS switch_seq;
+
+-- A composite Build (#282): the Documents of one Resource make one product, its Documents' entry
+-- rows. Recorded when the Build is created: another layout is another Build (DR B4).
+ALTER TABLE build ADD COLUMN IF NOT EXISTS composite boolean NOT NULL DEFAULT false;
+-- A composite Build's Documents waiting for their Resource's mini-batch, one per (Build, Document).
+CREATE TABLE IF NOT EXISTS waiting (
+    build_id              text NOT NULL,
+    document_uid          text NOT NULL,
+    resource_id           text NOT NULL,
+    source_id             text NOT NULL,
+    source_revision_id    text NOT NULL,
+    canonical_revision_id text NOT NULL,  -- the revision its `pending` attempt named
+    attempt_no            integer,  -- that attempt, allocated with this row
+    since                 timestamptz NOT NULL DEFAULT now(),
+    failures              integer NOT NULL DEFAULT 0,  -- runs that failed it since its last event
+    not_before            timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (build_id, document_uid)
+);
+-- The composite products to rewrite, one row per (Build, Resource), so the runs of every
+-- Document of a product are serialised (DR A9); a request during a run makes one more.
+CREATE TABLE IF NOT EXISTS product_work (
+    build_id    text NOT NULL,
+    resource_id text NOT NULL,
+    priority    smallint NOT NULL,
+    requested   bigint NOT NULL DEFAULT 1,
+    claimed     boolean NOT NULL DEFAULT false,
+    not_before  timestamptz NOT NULL DEFAULT now(),
+    narrowed_at timestamptz,
+    PRIMARY KEY (build_id, resource_id)
+);
