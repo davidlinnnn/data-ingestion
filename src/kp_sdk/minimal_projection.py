@@ -51,8 +51,6 @@ class MinimalProjection:
             self.db.executescript(SCHEMA)
         self.repair: dict[str, Any] | None = None  # the platform's last repair request
 
-    # The process
-
     async def run(self) -> None:
         await self.start()
         last_beat = 0.0
@@ -70,11 +68,14 @@ class MinimalProjection:
         listed = (await self.sdk.builds()).get(self.build_id)
         if listed and listed["state"] == "retired":
             raise SystemExit(f"Build {self.build_id} is retired: start a new Build")
-        if listed and listed["fact_version"] > self._get("allocated", 0):
-            # The platform holds facts this database never allocated: it lost writes (§7.4).
+        lost = listed and (
+            listed["fact_version"] > self._get("allocated", 0)
+            or listed["switch_seq"] > self._get("switch_seq", 0)
+        )
+        if lost:  # the platform holds facts or a switch this database never recorded (§7.4)
             raise SystemExit(f"database lost writes of {self.build_id}: start a new Build")
         if not listed:
-            await self._answer(await self.sdk.report_build(self.build_id, {"state": "building"}))
+            self._note(await self.sdk.report_build(self.build_id, {"state": "building"}))
         await self._send_outbox()
         for uid, resource_id in self.db.execute(
             "SELECT document_uid, resource_id FROM registration"
@@ -114,7 +115,7 @@ class MinimalProjection:
             "approval_ref": None,  # a production method change needs the owner's approval
             "evidence_ref": None,
         }
-        await self._answer(await self.sdk.report_build(self.build_id, report))
+        self._note(await self.sdk.report_build(self.build_id, report))
 
     async def step(self) -> bool:
         """Reads one page of the feed, reconciles each event, then reports the position."""
@@ -141,13 +142,10 @@ class MinimalProjection:
                 raise
         return bool(page["events"])
 
-    # One Document
-
     async def reconcile(self, uid: str, source_id: str, at_least: str | None = None) -> None:
         """Brings the store to the Document's current state, whatever the event said."""
         state = await self.sdk.document_state(uid, at_least)  # None: the platform never had it
-        profile = await self.sdk.source_profile(source_id)
-        listed = profile is not None and self.sdk.projection in profile["projections"]
+        listed = self._lists(await self.sdk.source_profile(source_id))
         resource_id = state["resource_id"] if state else None
         current = state["current"] if state and state["status"] == "active" and listed else None
         held = list(self.db.execute("SELECT resource_id FROM entry WHERE document_uid = ?", (uid,)))
@@ -161,14 +159,13 @@ class MinimalProjection:
             return await self._send_outbox()
         fact = self._register_locally(uid, resource_id, current)
         try:
-            await self._answer(await self.sdk.register(self.build_id, [fact]))
+            self._note(await self.sdk.register(self.build_id, [fact]))
         except PlatformError as error:
             if error.reason not in ("SUPERSEDED", "FENCED"):
                 raise
             return await self._abandon(uid, resource_id)  # a later event brings it back
         try:
-            # shortcut: the SDK waits out 503 CONTENT_MISSING's Retry-After of 3600 s, so no
-            # heartbeat goes meanwhile; give `sdk` few attempts until the SDK stops retrying it.
+            # shortcut: the SDK sleeps out CONTENT_MISSING's 3600 s; pass few attempts until #303
             content = await self.sdk.content(uid, crv)
         except PlatformError as error:
             if not 400 <= error.status < 500:
@@ -193,7 +190,7 @@ class MinimalProjection:
         """Reads each Document of the Source when the Knowledge Profile holds this projection,
         removes them when it does not, then reports the backfill done. Returns the uids."""
         profile = await self.sdk.source_profile(source_id)
-        on = profile is not None and self.sdk.projection in profile["projections"]
+        on = self._lists(profile)
         uids, after = [], None
         while on:
             page = await self.sdk.source_documents(source_id, after)
@@ -219,8 +216,6 @@ class MinimalProjection:
         row = self.db.execute("SELECT text FROM entry WHERE document_uid = ?", (uid,)).fetchone()
         return row and row[0]
 
-    # Heartbeat and repair
-
     async def heartbeat(self) -> None:
         """Count and digest over the store plus the unfinished registrations (spec §7.4)."""
         keys = {(e["document_uid"], e["resource_id"]): e for e in self._view_entries()}
@@ -229,7 +224,7 @@ class MinimalProjection:
             joined = "\x1f".join((e["document_uid"], e["resource_id"], e["canonical_revision_id"]))
             digest ^= int.from_bytes(hashlib.sha256(joined.encode()).digest())
         hexdigest = f"{digest:064x}"
-        await self._answer(await self.sdk.heartbeat(self.build_id, len(keys), hexdigest))
+        self._note(await self.sdk.heartbeat(self.build_id, len(keys), hexdigest))
         if self.repair:
             await self.send_view()
 
@@ -244,16 +239,12 @@ class MinimalProjection:
             try:
                 for number, chunk in enumerate(pages, 1):
                     body = head | {"entries": chunk}
-                    await self._answer(
-                        await self.sdk.repair_page(self.build_id, view_id, number, body)
-                    )
+                    self._note(await self.sdk.repair_page(self.build_id, view_id, number, body))
                 return
             except PlatformError as error:
                 if error.reason != "VIEW_DISCARDED" or error.metadata.get("reason") == "superseded":
                     raise
         raise RuntimeError("repair views keep being discarded")
-
-    # Local state
 
     def _register_locally(self, uid: str, resource_id: str, current: dict) -> dict[str, Any]:
         with self.db:
@@ -330,13 +321,17 @@ class MinimalProjection:
         for i in range(0, len(rows), PAGE):
             chunk = rows[i : i + PAGE]
             answer = await self.sdk.report_facts(self.build_id, [json.loads(f) for _, f in chunk])
-            await self._answer(answer)  # a fenced fact is not sent again: the repair covers it
+            self._note(answer)  # a fenced fact is not sent again: the repair covers it
             with self.db:
                 self.db.executemany(
                     "DELETE FROM outbox WHERE fact_version = ?", [(v,) for v, _ in chunk]
                 )
 
-    async def _answer(self, answer: dict[str, Any]) -> None:
+    def _lists(self, profile: dict[str, Any] | None) -> bool:
+        """Whether the Source's Knowledge Profile holds this projection."""
+        return profile is not None and self.sdk.projection in profile["projections"]
+
+    def _note(self, answer: dict[str, Any]) -> None:
         self.repair = answer.get("repair_requested")
 
     def _view_entries(self) -> list[dict[str, Any]]:

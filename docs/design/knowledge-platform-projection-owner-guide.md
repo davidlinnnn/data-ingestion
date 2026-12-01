@@ -810,9 +810,9 @@ SDK 的 `timeout` 是整個 client 共用的。切換、退役 serving 的 Build
 
 它要存的狀態在 SQLite 的四張表：`meta`（cursor、分配過的最大 `fact_version`、送出的切換）、`entry`（儲存的項目、各自的 Source 與最後回報的版本）、`registration`（未完成的登記）、`outbox`（還沒被平台接受的事實）。分配版本與記下它的用途在同一個 SQLite 交易裡。
 
-它刻意省略的，正式的 projection 要補上：narrowing 優先處理（它按 feed 順序）、多個 worker 與多個 Build、attempt 回報、24 小時重送期限、平台遺失寫入後的恢復順序（§3.9）、Build 的保留與退役、cursor 倒回（它在 cursor 回報 `400` 時結束）、§3.10 的完整比對（它只比對 `fact_version`）、內容的 SHA-256 檢查。它也用預設的 SDK client 讀內容：`CONTENT_MISSING` 會讓它停約 4 小時（§3.11），正式使用時傳入 `attempts` 較小的 client。
+它刻意省略的，正式的 projection 要補上：narrowing 優先處理（它按 feed 順序）、多個 worker 與多個 Build、attempt 回報、24 小時重送期限、平台遺失寫入後的恢復順序（§3.9）、Build 的保留與退役、cursor 倒回（它在 cursor 回報 `400` 時結束）、§3.10 的完整比對（它只比對自己那個 Build 的 `fact_version` 與 `switch_seq`）、內容的 SHA-256 檢查、bootstrap 期間的 heartbeat（Source 多時，bootstrap 可能比 `update_interval_s` 長）。它啟動時把自己設定的 Build 切成 `serving`；那個 Build 若是 `retained`，這就是 rollback。它也用預設的 SDK client 讀內容：`CONTENT_MISSING` 會讓它停約 4 小時（§3.11），正式使用時傳入 `attempts` 較小的 client。
 
-它在 CI 裡對真的 `api`（真的 admission 資料庫、真的內容讀取）跑：`tests/admission/test_minimal_projection.py` 驗證一份文件從被接受到 `ready`、刪除後從儲存消失並判定刪除完成；重啟後從資料庫接著讀；儲存靜默掉了一筆時，heartbeat 不一致、送 view 後修回；profile 沒開這個 projection 的 Source 的文件不會被寫入。
+它在 CI 裡對真的 `api`（真的 admission 資料庫、真的內容讀取）跑：`tests/admission/test_minimal_projection.py` 驗證一份文件從被接受到 `ready`（經 bootstrap，以及經 feed 事件）、刪除後從儲存消失並判定刪除完成；重啟後從資料庫接著讀；儲存靜默掉了一筆時，heartbeat 不一致、送 view 後修回；profile 沒開這個 projection 的 Source 的文件不會被寫入。
 
 ### 8.2 reference projection：較完整的對照
 

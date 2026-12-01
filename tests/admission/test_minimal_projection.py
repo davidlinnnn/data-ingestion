@@ -1,7 +1,8 @@
-"""The projection owner guide's example (#301 §7), `kp_sdk.minimal_projection`, against the real
+"""The projection owner guide's example (#301 §8), `kp_sdk.minimal_projection`, against the real
 api: a real admission database, Canonical Acceptance as #251 records it, and the real content
 read over an object store that holds the accepted content object. A Document goes from accepted
-to `ready`, then from deleted to gone from the store and judged enforced."""
+to `ready`, by the bootstrap and by a feed event, then from deleted to gone from the store and
+judged enforced."""
 
 import hashlib
 import json
@@ -75,11 +76,17 @@ async def accepted(conn, objects: FakeObjectStore, uid: str, srv: str, crv: str,
     assert await record_outcome(conn, request_id, "succeeded", None, None, candidate)
 
 
-async def readiness(api: httpx.ASGITransport) -> str:
+def heartbeat_mismatches() -> float:
+    return sample(
+        "kp_serving_repairs_requested_total", projection="retrieval", reason="heartbeat_mismatch"
+    )
+
+
+async def readiness(api: httpx.ASGITransport, document_id: str = "A") -> str:
     async with httpx.AsyncClient(
         transport=api, base_url="http://api", headers={"authorization": "Bearer s1"}
     ) as source:
-        return (await source.get("/v1/documents/A")).json()["readiness"]
+        return (await source.get(f"/v1/documents/{document_id}")).json()["readiness"]
 
 
 async def test_a_document_goes_to_ready_and_a_deletion_removes_it(conn, api, objects, tmp_path):
@@ -97,13 +104,20 @@ async def test_a_document_goes_to_ready_and_a_deletion_removes_it(conn, api, obj
     await projection.heartbeat()
     assert projection.repair is None
 
+    later, later_srv = await document(conn, "B")  # accepted after the switch: a feed event
+    await accepted(conn, objects, later, later_srv, "crv_b1", "Rules for meals.")
+    while await projection.step():
+        pass
+    assert await readiness(api, "B") == "ready"
+    assert projection.lookup(later) == "Rules for meals."
+
     await delete(conn)
     assert await enforce(conn) == {"held": 1}
     while await projection.step():
         pass
 
     assert projection.lookup(uid) is None
-    assert await mirror(conn) == [(uid, "s1/hr-all", "removed", "crv_1")]
+    assert (await mirror(conn))[0] == (uid, "s1/hr-all", "removed", "crv_1")
     assert await enforce(conn) == {"enforced": 1}
     await projection.heartbeat()
     assert projection.repair is None
@@ -144,31 +158,15 @@ async def test_a_heartbeat_that_does_not_match_is_answered_by_a_repair_view(
     sdk = ProjectionClient("http://api", "retrieval", "retrieval", transport=api, sleep=no_wait)
     projection = MinimalProjection(sdk, str(tmp_path / "retrieval.db"), "b1")
     await projection.start()
-    mismatches = sample(
-        "kp_serving_repairs_requested_total", projection="retrieval", reason="heartbeat_mismatch"
-    )
+    mismatches = heartbeat_mismatches()
     await projection.heartbeat()
-    assert (
-        sample(
-            "kp_serving_repairs_requested_total",
-            projection="retrieval",
-            reason="heartbeat_mismatch",
-        )
-        == mismatches
-    )
+    assert heartbeat_mismatches() == mismatches
     with projection.db:  # the store loses an entry silently
         projection.db.execute("DELETE FROM entry WHERE document_uid = ?", (uids[1],))
 
     await projection.heartbeat()  # a mismatch: the answer asks for a view, which is sent
 
-    assert (
-        sample(
-            "kp_serving_repairs_requested_total",
-            projection="retrieval",
-            reason="heartbeat_mismatch",
-        )
-        == mismatches + 1
-    )
+    assert heartbeat_mismatches() == mismatches + 1
 
     assert [row[2] for row in await mirror(conn)] == ["included", "removed", "included"]
     await projection.heartbeat()

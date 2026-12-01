@@ -126,13 +126,15 @@ async def test_a_repair_view_page_is_put_under_its_view_and_a_discard_raises_its
 
 async def test_a_retry_waits_the_retry_after_else_doubles_and_gives_up_after_the_attempts():
     """The rules the owner guide §6.2 states: a 429 or 5xx waits its Retry-After when it gives
-    seconds, else 2, 4, 8, 16 s; so does a lost connection; the last answer is raised."""
+    seconds, else 2 s doubled at each attempt; so does a lost connection; the last answer is
+    raised."""
     waits: list[float] = []
 
     async def wait(seconds: float) -> None:
         waits.append(seconds)
 
     answers = [
+        httpx.Response(503),
         httpx.Response(429, headers={"retry-after": "7"}),
         httpx.Response(503, headers={"retry-after": "Wed, 21 Oct 2026 07:28:00 GMT"}),
         httpx.ConnectError("refused"),
@@ -147,15 +149,20 @@ async def test_a_retry_waits_the_retry_after_else_doubles_and_gives_up_after_the
         return answer
 
     sdk = ProjectionClient(
-        "http://api", "secret", "retrieval", transport=httpx.MockTransport(handle), sleep=wait
+        "http://api",
+        "secret",
+        "retrieval",
+        attempts=6,
+        transport=httpx.MockTransport(handle),
+        sleep=wait,
     )
     with pytest.raises(PlatformError) as refused:
         await sdk.heartbeat("b1", 0, "0" * 64)
 
-    assert waits == [7, 4, 8, 16]
+    assert waits == [2, 7, 8, 16, 32]
     assert (refused.value.status, refused.value.reason) == (503, "UNAVAILABLE")
 
-    answers[:] = [httpx.ConnectError("refused")] * 5
+    answers[:] = [httpx.ConnectError("refused")] * 6
     with pytest.raises(PlatformError) as unreachable:
         await sdk.heartbeat("b1", 0, "0" * 64)
     assert (unreachable.value.status, unreachable.value.reason) == (0, "UNREACHABLE")
