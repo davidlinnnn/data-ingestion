@@ -1049,7 +1049,10 @@ Build-wide monotonic `fact_version`, plus repair snapshots on request. See the
 A projection reports to the platform over HTTP, under the protocol of the
 [#55 design record](knowledge-platform-canonical-consumption.md) (DR) §4 and §5:
 the state of each of its Builds, its serving facts, a heartbeat per Build, its
-attempts, and the completion of each Source's backfill. The platform keeps them
+attempts, and the completion of each Source's backfill. Projection owners read
+this section through the [projection owner guide](knowledge-platform-projection-owner-guide.md)
+(#301), which states it for them with the governed reads and the SDK calls; where
+the two differ, this section wins. The platform keeps them
 per projection, platform-wide like its feed cursor: a Build serves every tenant.
 They are the mirror that readiness (§7.1), attention (§7.2) and Source
 Deletion's judgment (#98) read. The pilot deployment holds one tenant, so a

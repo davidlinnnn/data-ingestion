@@ -122,3 +122,98 @@ async def test_a_repair_view_page_is_put_under_its_view_and_a_discard_raises_its
         "VIEW_DISCARDED",
         {"reason": "expired"},
     )
+
+
+async def test_a_retry_waits_the_retry_after_else_doubles_and_gives_up_after_the_attempts():
+    """The rules the owner guide §6.2 states: a 429 or 5xx waits its Retry-After when it gives
+    seconds, else 2 s doubled at each attempt; so does a lost connection; the last answer is
+    raised."""
+    waits: list[float] = []
+
+    async def wait(seconds: float) -> None:
+        waits.append(seconds)
+
+    answers = [
+        httpx.Response(503),
+        httpx.Response(429, headers={"retry-after": "7"}),
+        httpx.Response(503, headers={"retry-after": "Wed, 21 Oct 2026 07:28:00 GMT"}),
+        httpx.ConnectError("refused"),
+        httpx.Response(500),
+        error(503, "UNAVAILABLE"),
+    ]
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        answer = answers.pop(0)
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    sdk = ProjectionClient(
+        "http://api",
+        "secret",
+        "retrieval",
+        attempts=6,
+        transport=httpx.MockTransport(handle),
+        sleep=wait,
+    )
+    with pytest.raises(PlatformError) as refused:
+        await sdk.heartbeat("b1", 0, "0" * 64)
+
+    assert waits == [2, 7, 8, 16, 32]
+    assert (refused.value.status, refused.value.reason) == (503, "UNAVAILABLE")
+
+    answers[:] = [httpx.ConnectError("refused")] * 6
+    with pytest.raises(PlatformError) as unreachable:
+        await sdk.heartbeat("b1", 0, "0" * 64)
+    assert (unreachable.value.status, unreachable.value.reason) == (0, "UNREACHABLE")
+
+
+async def test_a_4xx_is_raised_at_once_and_readable_lists_again_once_from_the_first_page():
+    sdk, sent = client(
+        error(409, "BUILD_STATE"),
+        httpx.Response(
+            200, json={"decision_id": "d1", "resource_ids": ["r1"], "next_cursor": "p2"}
+        ),
+        error(503, "AUTHZ_UNAVAILABLE"),
+        httpx.Response(
+            200, json={"decision_id": "d2", "resource_ids": ["r1"], "next_cursor": "p2"}
+        ),
+        httpx.Response(200, json={"decision_id": "d3", "resource_ids": ["r2"]}),
+        error(503, "AUTHZ_UNAVAILABLE"),
+        error(503, "AUTHZ_UNAVAILABLE"),
+    )
+
+    with pytest.raises(PlatformError, match="BUILD_STATE"):
+        await sdk.heartbeat("b1", 0, "0" * 64)
+    assert len(sent) == 1
+
+    assert await sdk.readable("alice") == ["r1", "r2"]
+    assert [json.loads(r.content).get("cursor") for r in sent[1:]] == [None, "p2", None, "p2"]
+    with pytest.raises(PlatformError, match="AUTHZ_UNAVAILABLE"):
+        await sdk.readable("alice")
+    assert len(sent) == 7
+
+
+async def test_a_source_without_a_profile_reads_as_none_and_readable_restarts_after_no_answer():
+    answers: list = [
+        error(404, "SOURCE_NOT_FOUND"),
+        httpx.ReadTimeout("slow"),
+        httpx.Response(200, json={"decision_id": "d1", "resource_ids": ["r1"]}),
+    ]
+    sent: list[httpx.Request] = []
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        sent.append(request)
+        answer = answers.pop(0)
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    sdk = ProjectionClient(
+        "http://api", "secret", "retrieval", transport=httpx.MockTransport(handle)
+    )
+
+    assert await sdk.source_profile("s9") is None
+    assert await sdk.readable("alice") == ["r1"]
+    assert [r.url.path for r in sent[1:]] == ["/authz/v1/list_resources"] * 2
+    assert sent[1].extensions["timeout"]["read"] == 1.0

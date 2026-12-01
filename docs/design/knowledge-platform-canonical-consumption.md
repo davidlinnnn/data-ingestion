@@ -4,6 +4,12 @@
 decisions unless a dated note in it says so; those decisions are on the
 [wayfinder map](https://github.com/davidlinnnn/data-ingestion/issues/52) and its tickets, which win where they differ.
 
+Dated note, 2026-12-01: a projection owner reads the
+[projection owner guide](knowledge-platform-projection-owner-guide.md) (#301)
+instead of this record: the protocol of §3–§5 as it is built, with the HTTP
+calls and the consumer SDK. The endpoint names in §3 and the SDK operation names
+in §5.1 are this record's illustrations; the guide gives the real ones.
+
 Dated note, 2026-11-19: #97 was split
 ([record](https://github.com/davidlinnnn/data-ingestion/issues/97#issuecomment-7009958556)).
 Every projection item this record assigns to #97 (registration and the B5 check,
