@@ -7,7 +7,6 @@ import asyncio
 import json
 import logging
 import re
-from datetime import UTC, datetime
 
 import httpx
 import pytest
@@ -122,7 +121,10 @@ async def test_a_superseded_view_sends_no_more_pages_and_the_next_heartbeat_answ
         found = VIEW_PAGE.search(request.url.path)
         if not found or found["view"] == "later" or answers:
             return None
-        body = {"captured_at": datetime.now(UTC).isoformat(), "watermark": 0, "pages": 2}
+        # The clock that stamps the real views: the host's may run behind the database's.
+        async with store.connection() as local:
+            [(later,)] = await (await local.execute("SELECT clock_timestamp()")).fetchall()
+        body = {"captured_at": later.isoformat(), "watermark": 0, "pages": 2}
         await reader.sdk.repair_page("b1", "later", 1, body | {"entries": []})
         response = await platform.asgi.handle_async_request(request)
         await response.aread()
