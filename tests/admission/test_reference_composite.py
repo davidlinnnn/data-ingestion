@@ -898,3 +898,33 @@ async def test_a_product_above_the_registration_limit_fails_before_registering_a
     assert sample("kp_projection_failures_total", step="product", reason="TooManyDocuments") == (
         failed + 1
     )
+
+
+async def test_a_document_whose_content_storage_lost_is_given_up_at_once(conn, platform, store):
+    """Spec §5.9: no retry repairs a lost object; the Document waits for its next event."""
+    p = await composite(conn, platform, store, size=2)
+    await submitted(conn, platform, "D")
+    e, srv = await document(conn, "E")
+    lost = {"code": 503, "status": "UNAVAILABLE", "message": "m"}
+    lost["details"] = [{"reason": "CONTENT_MISSING"}]
+
+    async def storage_lost(request: httpx.Request) -> httpx.Response | None:
+        if request.url.path.endswith("/revisions/crv_e1"):
+            return httpx.Response(503, headers={"retry-after": "3600"}, json={"error": lost})
+        return None
+
+    platform.hooks.append(storage_lost)
+    await accepted(conn, e, srv, "crv_e1")
+    await settle(p)
+
+    tried = [
+        json.loads(request.content)["error"]
+        for request in platform.sent
+        if request.url.path.endswith("/status-reports")
+        and json.loads(request.content)["document_uid"] == e
+        and json.loads(request.content)["state"] == "failed"
+    ]
+    assert [(t["reason"], t["retryable"]) for t in tried] == [("CONTENT_MISSING", False)]
+    assert platform.reads("crv_e1") == 1
+    assert await readiness(platform, "D") == "ready"
+    assert await waiting(store) == []

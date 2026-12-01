@@ -47,7 +47,7 @@ class ProjectionClient:
     credential, registered under that name for the feed and in `KP_PIPELINES` (spec §7.4).
     `long_timeout` (default `timeout`) is the timeout of `report_build` and `repair_page`: a
     switch, a retirement and a view's last page recompute the whole Build's readiness in the
-    call, about 1.2 ms a Document (spec §7.4)."""
+    call (spec §7.4)."""
 
     def __init__(
         self,
@@ -134,7 +134,7 @@ class ProjectionClient:
         return await self._read(path)
 
     async def _read(self, path: str) -> Served:
-        response = await self._call("GET", path, whole=True)
+        response = await self._call("GET", path, check_length=True)
         recorded = response.headers.get("x-content-sha256")
         if hashlib.sha256(response.content).hexdigest() != recorded:
             trace_id = response.headers.get("x-trace-id")
@@ -244,15 +244,19 @@ class ProjectionClient:
         return (await self._call("POST", path, json=body)).json()
 
     async def _call(
-        self, method: str, path: str, whole: bool = False, **options: Any
+        self, method: str, path: str, check_length: bool = False, **options: Any
     ) -> httpx.Response:
-        """`whole`: a body shorter than its Content-Length is repeated like a lost connection."""
+        """`check_length`: a body short of its Content-Length is repeated like a lost connection."""
         for attempt in range(1, self._attempts + 1):
             last = attempt == self._attempts
             try:
                 response = await self.http.request(method, path, **options)
                 length = response.headers.get("content-length", "")
-                if whole and response.is_success and len(response.content) < int(length or 0):
+                if (
+                    check_length
+                    and response.is_success
+                    and len(response.content) < int(length or 0)
+                ):
                     raise httpx.ReadError("body shorter than Content-Length")
             except httpx.TransportError as error:
                 if last:
