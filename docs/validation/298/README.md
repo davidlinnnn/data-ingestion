@@ -1,7 +1,7 @@
 # #298: table accuracy with cell matching off, by #82's criteria
 
 **Status: results in; the user's ruling on a switch is pending (#298).** The section "Frozen
-before the first verdict" is unchanged since commit 15e0ce2a.
+before the first verdict" is unchanged since commit 35b36cee (author date before the first verdict file; after the squash merge the commits stay on the tag `research/298-cell-matching-off`).
 
 ## Frozen before the first verdict
 
