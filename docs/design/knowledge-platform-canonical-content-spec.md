@@ -176,9 +176,26 @@ column_header, row_header}]}`, with `row` and `col` counted from 0 (docling's of
 `html` includes the table's caption; the table block's `markdown` does not, since the caption
 is its own block (§3.2). Its `status` and `signals` are the table's own state; every
 table is delivered with it, whatever its accuracy (#84 U2). The mapper adds no field beyond
-the grid, such as a model, metric or value association. A reader checks the status before
-relying on a table; what it does then is #82's. A table with `grid` in its block (§3.2) has no
-`table-status` entry and no status: its cells are the source's own, read by no method.
+the grid, such as a model, metric or value association. A table with `grid` in its block
+(§3.2) has no `table-status` entry and no status: its cells are the source's own, read by no
+method, and a reader uses them as it uses the source's text.
+
+**Reading a table** (#295; the user's rule of 2026-12-01, kept on 2026-12-03 after #298's
+numbers: of 97 judged `unverified` tables, 13 are wrong read row by row and 21 cell by cell).
+A reader checks a table's status before it uses the table's values (a cell's text, the
+`markdown` or `html` of the table):
+
+| Status | A reader |
+|---|---|
+| `disputed` | Quotes none of its values, nor anything derived from them. It may say the table exists and point to it by its `ref` and locators |
+| `unverified` | Quotes its values only together with the status: whoever reads the quote (a search result, a citation, a Wiki sentence) gets `unverified` with it (canonical consumption DR E1) |
+
+Under either status, a reader draws no comparison or conclusion from a table's values (which
+method scores higher, a trend, a ranking): that waits for `verified`, which v1 does not assign,
+and whose conditions are #83's. After `paper-pdf@1` is released, a change to how tables are
+read (a docling table setting, a VLM table path) is a new method version, frozen apart from the
+released one (ADR-0010), and its statuses count only once #82's protocol has measured it again,
+as #298 measured `do_cell_matching=False`.
 
 **Document Summary.** `content` is `{overview: [{text, evidence: [{section_id}]}], sections:
 [{section_id, heading, sentences: [{text}]}]}`. A `section_id` is the block ref of the

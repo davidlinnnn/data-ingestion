@@ -18,7 +18,7 @@
 
 **本文怎麼標來源。** 每一條陳述附來源：規格或 DR 的條文，以及驗過它的測試（`檔案::測試名`，都在 repo 的 `tests/` 下）。只是 reference projection 的做法、規格沒有要求的，標成**做法**。
 
-**不在本文：** 平台的部署與維運（[#78](https://github.com/davidlinnnn/data-ingestion/issues/78)）、TypeScript SDK、表格內容的讀取端規則（[#295](https://github.com/davidlinnnn/data-ingestion/issues/295)）。合成產物、mini-batch 與義務檢查表在 §12（[#296](https://github.com/davidlinnnn/data-ingestion/issues/296)）。
+**不在本文：** 平台的部署與維運（[#78](https://github.com/davidlinnnn/data-ingestion/issues/78)）、TypeScript SDK。合成產物、mini-batch 與義務檢查表在 §12（[#296](https://github.com/davidlinnnn/data-ingestion/issues/296)）。
 
 ## 1. 一頁看懂
 
@@ -437,7 +437,8 @@ body = {"count": len(entries), "digest": f"{digest:064x}"}
 
 - `blocks`：本文依閱讀順序的區塊，每個有 `ref`（區塊在這個 revision 裡的識別，例如 `#/texts/3`）、`kind`、`markdown`。整份文件的 Markdown 是所有 `markdown` 用空行（`"\n\n"`）接起來。
 - `artifacts`：產物清單，每筆 `{"ref", "kind", "media_type", "sha256", "size"}`。`ref` 就是讀產物用的 `reference`；用 `sha256` 與 `size` 檢查讀到的產物（產物讀取的 header 就是這兩個值；用 SDK 時它已檢查過）。
-- 產品要守的內容義務（DR E1）：由 enrichment 產生的內容要帶它的狀態與指回原圖或原表的位置；表格的狀態要到達結果（規則見 #295）；文件的已知限制要到達引用；原文與生成的內容要分得開。細節在內容規格 §3.3、§3.5。
+- 產品要守的內容義務（DR E1）：由 enrichment 產生的內容要帶它的狀態與指回原圖或原表的位置；表格的狀態要到達結果；文件的已知限制要到達引用；原文與生成的內容要分得開。細節在內容規格 §3.3、§3.5。
+- 讀表規則（內容規格 §3.3 Reading a table，#295）：`disputed` 的表格不引用它的數值，也不引用從數值推出的東西；`unverified` 的表格只能連同狀態一起引用，讀到引用的人（查詢結果、引文、Wiki 的句子）要拿得到 `unverified`；兩種狀態都不能從表格數值推出比較或結論（哪個方法比較好、趨勢、排名），這要等 `verified`，開放條件在 #83。reference projection 的做法：片段遮掉 `disputed` 的區塊，每筆結果用 `tables` 列出該文件每張 PDF 表格的 `{ref, status}`，所以片段引用到哪張表，它的狀態都在結果裡（合成產物放在 `documents[]` 的每份文件裡）。
 - 區塊帶 `grid` 的表格（Markdown 原生的表格）沒有狀態，也沒有 `table-status` enrichment：格子就是來源自己的。圖片區塊 `markdown` 裡的目標，只有在 `image` 有值時才是產物參照（用 `artifact()` 讀）；`image` 是 `null` 時，目標是來源自己的網址，不在 `artifacts`，平台沒有那張圖。`markdown` 是來源作者寫的內容，原始 HTML 與連結照原樣進來：當成不可信的輸入呈現（不呈現原始 HTML、不自動載入遠端圖片）；換掉一個帶 `parent` 的區塊的 `markdown` 時保留它的縮排，否則清單的巢狀會斷。`locators` 裡不認得的 `kind` 略過；`omitted` 裡不認得的 `reason` 照樣保留，當成說不出原因的省略。細節在內容規格 §3.2、§3.3、§7。
 
 `X-Source-Revision-Created-At` 是這份內容的 Source Revision 建立的時間，你的查詢結果要帶的「新鮮度」就是它（DR B6、E4）；文件狀態的 `current.source_revision_created_at` 是同一個值。內容物件的格式在 [Canonical 內容規格](knowledge-platform-canonical-content-spec.md)。
@@ -1010,7 +1011,7 @@ log 每行建議帶：`projection`、`build_id`、`document_uid`、`resource_id`
 - **一頁的所有來源一次登記，全收或全拒。** 來源：DR §5.2、B5 R-b；`test_reference_composite.py::test_sc18_a_rebuild_registered_with_a_deleted_document_writes_nothing_then_drops_it`、`::test_a_document_revised_after_its_mini_batch_began_refuses_the_whole_registration_once`。
 - **依頁上每一個來源序列化。** 一份文件同一時間只能有一個寫入在跑，包括「含它的頁」的重寫：一頁的重寫期間，它的每個來源都不能有另一個寫入（DR A9：「for a Wiki page, per uid of every source on the page」）。重寫期間來的事件，在這次結束後再跑一次（§3.2）。**做法：** reference projection 一個 Resource 一頁，依（Build、Resource）序列化，所以一份文件平常只在一頁的重寫裡。例外是改綁：舊頁的移除與新頁的寫入可能同時跑。它仍然安全，因為兩邊的事實 key 不同（`resource_id` 不同），`fact_version` 由同一個計數器在交易裡分配，不會交錯；這是 reference projection 對 A9 的偏離；你照 A9 做：新頁的寫入等舊頁的移除完成。`test_reference_composite.py::test_a_document_arriving_during_its_products_run_waits_for_it_and_then_runs_once`。
 - **`removed` 在頁面不再含那份文件的內容之後才回報**（未驗證）。生成出來的頁面在重新生成之前仍含被刪文件的內容；先報 `removed` 再重寫，平台會在內容還在頁上時判定刪除完成。來源：DR B5（內容還在時不判定 enforced）、[ADR-0014](../adr/0014-removal-by-projection-cleanup.md)（Wiki 頁在清理時限內重新生成或刪除）。**做法：** reference projection 先報 `removed` 再重寫，因為它一份文件一列，刪掉那一列內容就不在了；這個順序對生成的頁面不對。
-- **查詢結果對每個來源給出版本與新鮮度。** 每筆結果帶它的每個來源的 `document_uid`、提供中的 Source Revision 與它的時間，以及 stale 標記，並支援 `latest_only` 的預先過濾（DR E4、B6）；每個來源的內容狀態（例如 enrichment 的狀態）要到達結果（DR E1，§3.11）。欄位名稱與呈現屬於 #76，不是要求。**做法：** `disputed` 的區塊不進片段（[ADR-0011](../adr/0011-model-judged-strong-signals-d3-quality-check.md) 沒有規定 consumer 怎麼處理 `disputed`，表格的規則在 #295）；reference projection 一頁一筆結果：`resource_id`、`documents[]`（每份的 `document_uid`、revision 與時間）、`stale`、`snippet`；有任何來源還有沒處理的事件就是 `stale`。`test_reference_composite.py::test_a_product_is_one_result_matched_across_its_documents_quoting_no_disputed_block`。
+- **查詢結果對每個來源給出版本與新鮮度。** 每筆結果帶它的每個來源的 `document_uid`、提供中的 Source Revision 與它的時間，以及 stale 標記，並支援 `latest_only` 的預先過濾（DR E4、B6）；每個來源的內容狀態（例如 enrichment 的狀態）要到達結果（DR E1，§3.11）。欄位名稱與呈現屬於 #76，不是要求。不引用 `disputed` 表格的數值、`unverified` 表格只連同狀態引用，是義務（內容規格 §3.3）。**做法：** `disputed` 的區塊（公式也算）不進片段（[ADR-0011](../adr/0011-model-judged-strong-signals-d3-quality-check.md) 沒有規定 consumer 怎麼處理 `disputed` 的公式）；reference projection 一頁一筆結果：`resource_id`、`documents[]`（每份的 `document_uid`、revision 與時間、`tables`）、`stale`、`snippet`；有任何來源還有沒處理的事件就是 `stale`。`test_reference_composite.py::test_a_product_is_one_result_matched_across_its_documents_quoting_no_disputed_block`。
 - **一頁的來源都在同一個 Resource，頁屬於那個 Resource。** v1 不跨 Resource 合成：一個 Resource 的文件只用來產生這個 Resource 的頁（[ADR-0007](../adr/0007-derived-product-readers-within-input-intersection.md)、[授權指南 §3.4](knowledge-platform-authorization-guide.md#34-llm-wiki建頁面與讀頁面)）。平台的登記逐筆比對每個事實自己的 `resource_id`，擋不住跨 Resource 的頁；讀頁時只對頁所屬的 Resource 呼叫 `check`（§3.12），另一個 Resource 的內容就外洩。所以這條由你守。
 - **版面屬於 Build。** 從一份文件一筆換成合成產物（或換回來）是版面的改變，要開一個新的 Build，切換後生效（DR B4，§3.7）。`test_reference_composite.py::test_a_composite_build_over_documents_already_served_backfills_by_product_and_switches`。
 
@@ -1183,7 +1184,7 @@ Wiki 裡一份文件常出現在好幾頁（主題頁、`overview`、`index`）�
 | # | 義務 | 要持久化的狀態 | 回報時機 | 說明 | 來源 | 驗證 |
 |---|---|---|---|---|---|---|
 | 38 | 檢查內容的長度與 `X-Content-SHA256`；`CONTENT_MISSING` 放棄這次寫入，不迴圈重試 | — | — | §3.11 | 規格 §5.9 | `test_minimal_projection.py::test_content_storage_lost_abandons_the_write_without_waiting_out_retry_after`、`test_reference_projection.py::test_content_storage_lost_is_reported_failed_and_not_read_again_until_an_event` |
-| 39 | 產品守內容義務：enrichment 帶狀態與來源位置、表格狀態到達結果、已知限制到達引用、原文與生成內容分得開；`markdown` 當不可信的輸入呈現，換掉帶 `parent` 的區塊時保留縮排，略過不認得的 locator `kind` | — | — | §3.11 | DR E1；內容規格 §3.2、§3.3、§3.5、§7；表格規則 #295 | `test_reference_query.py::test_a_snippet_withholds_disputed_formulas_and_tables_but_the_search_matches_them`（只涵蓋 `disputed`；`markdown`、縮排與 `kind` 三項**未驗證**） |
+| 39 | 產品守內容義務：enrichment 帶狀態與來源位置、表格狀態到達結果、已知限制到達引用、原文與生成內容分得開；讀表規則：`disputed` 表格不引用數值，`unverified` 表格只連同狀態引用，`verified` 開放前不從表格推出比較或結論；`markdown` 當不可信的輸入呈現，換掉帶 `parent` 的區塊時保留縮排，略過不認得的 locator `kind` | — | — | §3.11 | DR E1；內容規格 §3.2、§3.3（Reading a table）、§3.5、§7 | `test_reference_query.py::test_a_snippet_withholds_disputed_formulas_and_tables_but_the_search_matches_them`、`::test_a_result_carries_the_status_of_each_table_it_may_quote`（#298 的兩種錯表型態）；不推出比較、`markdown`、縮排與 `kind` 四項**未驗證** |
 | 40 | 每次查詢呼叫 `list_resources` 讀完所有頁；讀單一文件或 Wiki 頁時對它所屬的 Resource 呼叫 `check`，`allow` 才給；`200` 以外一律不給內容；拒絕和不存在對使用者長得一樣；判定不跨使用者快取；其餘見授權指南 §5 | — | — | §3.12 | 授權指南 §5 | `test_reference_query.py::test_every_page_of_the_list_is_read_including_after_an_empty_page`、`::test_no_decision_gives_no_content` |
 | 41 | 一頁的來源都在同一個 Resource，不跨 Resource 合成 | 每頁的來源清單與它所屬的 Resource | — | §12.1 | ADR-0007；授權指南 §3.4 | 未驗證 |
 | 42 | 查詢結果帶 `document_uid`、提供中的 Source Revision 與它的時間、stale 標記；支援 `latest_only`。合成產物對每個來源都給 | — | — | §12.1 | DR E4、B6 | `test_reference_query.py::test_a_result_names_its_served_revision_and_latest_only_leaves_out_a_stale_one`、`test_reference_composite.py::test_a_product_is_one_result_matched_across_its_documents_quoting_no_disputed_block` |
