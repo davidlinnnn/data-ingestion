@@ -581,12 +581,15 @@ def check_content(content: dict[str, Any]) -> None:
     if unknown := sections - set(refs) - {"#/body"}:
         raise _invalid("REFERENCE_UNRESOLVED", min(unknown))
     # A table's status or a picture's supplement is found by its target; a table whose cells
-    # are the source's own (grid) and a picture whose image was not captured have none (§3.3).
-    native = {b["ref"] for b in blocks if "grid" in b or b.get("image", "") is None}
-    needed = {r for r in refs if _collection(r) in ("tables", "pictures")} - native
+    # are the source's own (grid) has no status and a picture not captured no supplement (§3.3).
+    grids = {b["ref"] for b in blocks if "grid" in b}
+    uncaptured = {b["ref"] for b in blocks if b.get("image", "") is None}
+    needed = {r for r in refs if _collection(r) in ("tables", "pictures")} - grids - uncaptured
     if untargeted := needed - targets:
         raise _invalid("REFERENCE_UNRESOLVED", min(untargeted))
-    if targeted := native & targets:
+    statuses = {t for e in enrichments if e["method_ref"]["id"] == "table-status"
+                for t in e["target_refs"]}  # fmt: skip
+    if targeted := (grids & statuses) | (uncaptured & targets):
         raise _invalid("REFERENCE_UNRESOLVED", min(targeted))
     earlier: set[str] = set()
     for block in blocks:

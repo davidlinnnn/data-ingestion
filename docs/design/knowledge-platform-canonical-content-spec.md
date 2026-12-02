@@ -91,9 +91,9 @@ block inside a delivered block names it as `parent`. The body Markdown is the bl
 |---|---|
 | `ref` | The node's reference in the parsed document, `#/<collection>/<n>` (`#/texts/3`, `#/tables/0`, `#/pictures/1`); for a PDF, docling's reference. Unique in the revision. The collection decides the block's fields below. Enrichments, summary evidence and Projections name a block by it, together with the `canonical_revision_id` (Canonical contract Q25) |
 | `kind` | A docling label, for every source format: `title`, `section_header`, `text`, `list_item`, `caption`, `footnote`, `formula`, `code`, `table`, `picture`, `document_index`, … |
-| `locators` | Where the node is in the source, one entry per position, told apart by `kind`. `{kind: "pdf", page, bbox}`, one per docling provenance: `page` is the physical page from 1; `bbox` is `{l, t, r, b, coord_origin, unit}` with `coord_origin` `BOTTOMLEFT` or `TOPLEFT` as docling gives it and `unit` `"pt"` (PDF points on that page). *Markdown:* `{kind: "markdown", line_start, line_end}`, lines of the request's `main` file counted from 1, both included; a line ends at LF, CR or CRLF. `kind` is an open set (§7): a reader skips a locator whose kind it does not know |
+| `locators` | Where the node is in the source, one entry per position, told apart by `kind`. `{kind: "pdf", page, bbox}`, one per docling provenance: `page` is the physical page from 1; `bbox` is `{l, t, r, b, coord_origin, unit}` with `coord_origin` `BOTTOMLEFT` or `TOPLEFT` as docling gives it and `unit` `"pt"` (PDF points on that page). *Markdown:* `{kind: "markdown", line_start, line_end}`, lines of the request's `main` file counted from 1, both included; a line ends at LF, CR or CRLF. The lines are the block's own, never its container's or a child's: a `list_item`'s are its first paragraph's, and a paragraph's leave out the line of an image lifted from it. `kind` is an open set (§7): a reader skips a locator whose kind it does not know |
 | `parent` | *Only when* the block is inside another delivered block (*Markdown:* a list item, and anything inside one): that block's `ref`, which comes earlier in `blocks`. The PDF mapper delivers none |
-| `text` | *Text nodes (`#/texts/…`) only.* The node's native text. PDF: the text layer's, docling's `text`, or its `orig` when `text` is empty. *Markdown:* its inline content's text without the Markdown syntax |
+| `text` | *Text nodes (`#/texts/…`) only.* The node's native text. PDF: the text layer's, docling's `text`, or its `orig` when `text` is empty. *Markdown:* its inline content's text without the Markdown syntax, a line break inside a paragraph read as a space; for `code`, the code as written |
 | `role_uncertain` | *Text nodes only.* `true` when `text` came from `orig` (#84: docling emptied `text`, so the role it gave the node is not trusted); otherwise `false` (always, for Markdown) |
 | `image` | *Picture nodes (`#/pictures/…`) only.* The reference of the picture image (§4). `null` only when the source names a target that was not captured, such as a remote URL in Markdown; `source_target` then holds it. A PDF picture always has its image |
 | `alt` | *Pictures, only when* the source gives alternative text (*Markdown*): as written |
@@ -127,13 +127,17 @@ it, in reading order. A PDF table's cells are in its table enrichment (§3.3), n
 
 *Markdown:* the Markdown mapper's rule, by kind. A block with a `parent` is indented so that it
 stays inside its parent when the body Markdown is parsed (CommonMark's list item content
-indentation).
+indentation). An image inside a paragraph is a picture block of its own, right after the
+paragraph's block and with it as `parent`; the paragraph's `text` and `markdown` leave the
+image out. The body Markdown is the source's own text: raw HTML and link targets reach it as the
+author wrote them, so a reader renders it as untrusted input (no raw HTML, no remote image
+loaded on its own).
 
 | Kind | `markdown` |
 |---|---|
 | `list_item` | The source's list marker (`1.`, `-`, …), a space, and the item's first paragraph with its inline syntax |
 | `code` | The source's opening fence with its info string (the language), the code as written, the closing fence. No code enrichment reads it |
-| a table | A Markdown table of its cells (they are in `grid` as well) |
+| a table | The table as written in the source (its cells are in `grid` as well) |
 | a picture | `![` + `alt` + `](` + `image`, or `source_target` when `image` is `null`, + `)` |
 | any other | The block's Markdown as written in the source, inline syntax kept; a reference link is written with its target inline, so its link definition is omitted (§3.4) |
 
@@ -229,7 +233,8 @@ scopes 3, 4 and 6):
   64-hex reuse key, then the file's path inside the item, e.g.
   `3a12…52bf/pages/382c…41ea4.png`. *Markdown:* the parse stage registers each attachment an
   image uses as an item, as a PDF's picture crops are, so an attachment image has a reference
-  like any other.
+  like any other; its path inside the item matches the pattern below and keeps the attachment's
+  extension (the name is #312's).
 - No bucket, no `documents/` prefix, no scheme or host. It matches
   `^[0-9a-f]{64}(/[A-Za-z0-9_-][A-Za-z0-9._-]*)+$`, so it fits one or more URL path segments
   without escaping and has no `.` or `..` segment.
@@ -249,7 +254,9 @@ scopes 3, 4 and 6):
 | `size` | Its size in bytes |
 
 Everything a reader is to see is in the manifest: every page image, every picture image and
-every evidence file an enrichment names. Elsewhere the content uses references only. The read
+every evidence file an enrichment names. Elsewhere the content uses references only, except
+the source's own targets (*Markdown:* `source_target` and link targets in `markdown`), which
+name nothing the platform holds. The read
 endpoint (#268, admission spec §5.9) serves exactly the manifest's artifacts of a revision.
 
 ## 5. The candidate
@@ -271,21 +278,23 @@ The whole candidate is validated, never a fragment (Canonical contract §5). Eac
 the content, the source (for a PDF, the docling document) and the stored objects, not the
 mapper's own intermediate values. `SCHEMA` and the three `REFERENCE_*` checks read the content
 alone and are the same for every source format; `COVERAGE` and `ARTIFACT` depend on the format.
-The *Markdown* rows are built with the Markdown mapper (#312). The checks share with the mapper only the rules they hold it to (the `orig` rule and
-the omission rules of §3.4), so a defect in one of those is not caught here.
+Their *Markdown* parts are built with the Markdown mapper (#312). The checks share with the
+mapper only the rules they hold it to (the `orig` rule and the omission rules of §3.4), so a
+defect in one of those is not caught here.
 
 | Check | Passes when | On failure |
 |---|---|---|
-| `SCHEMA` | The content has exactly the fields of §3 with their types and values: `schema` is `canonical-content/v1`, every `status` is `unverified` or `disputed`, every locator's `kind` is one §3.2 lists with exactly its fields, every `omitted` `reason` is one §3.4 lists, a picture's `image` is `null` only with a `source_target`; a `table-status` and a Document Summary `content` has exactly its §3.3 fields, or is `""` (no text) (other methods' `content` is their own) | `CANONICAL_INVALID` |
+| `SCHEMA` | The content has exactly the fields of §3 with their types and values: `schema` is `canonical-content/v1`, every `status` is `unverified` or `disputed`, every locator's `kind` is one §3.2 lists with exactly its fields, every `omitted` `reason` is one §3.4 lists, on the entry (node or range) its row gives, a picture's `image` is `null` only with a `source_target`; a `table-status` and a Document Summary `content` has exactly its §3.3 fields, or is `""` (no text) (other methods' `content` is their own) | `CANONICAL_INVALID` |
 | `REFERENCE_FORM` | Every reference (page `image`, picture `image` when not `null`, `evidence_refs`, manifest `ref`) matches §4's pattern | `CANONICAL_INVALID` |
 | `REFERENCE_UNLISTED` | Every reference used outside the manifest is in it, and every manifest entry is used | `CANONICAL_INVALID` |
-| `REFERENCE_UNRESOLVED` | Every `target_refs` entry is a block ref, a picture's `native_text` ref or `#`; every summary `section_id` is a block ref or `#/body`; block refs are unique; every `parent` is the ref of an earlier block; every table block without `grid` and every picture block with an `image` is the target of at least one enrichment, so its status or supplement can be found | `CANONICAL_INVALID` |
-| `COVERAGE` | PDF: every text, table and picture node of the assembly document is delivered once or listed in `omitted` under a rule of §3.4, and not both; each delivered text equals the node's `text`, or its `orig` when `text` is empty (#84 U1). *Markdown:* every non-blank line of the `main` file is inside the `locators` of a delivered block or an `omitted` range. It reads the source file, not the parser's output, so a parser that drops a block fails it | `CANONICAL_INVALID` |
-| `ARTIFACT` | Every manifest entry's object exists with that sha256 and size; for a page or picture image, that sha256 is also the one its group or the assembly declared; *Markdown:* for an attachment image, the one its `source_files` entry gives | `ARTIFACT_MISMATCH` |
+| `REFERENCE_UNRESOLVED` | Every `target_refs` entry is a block ref, a picture's `native_text` ref or `#`; every summary `section_id` is a block ref or `#/body`; block refs are unique; every `parent` is the ref of an earlier block; every table block without `grid` and every picture block with an `image` is the target of at least one enrichment, so its status or supplement can be found; no `table-status` entry targets a table with `grid`, and no enrichment a picture whose `image` is `null` | `CANONICAL_INVALID` |
+| `COVERAGE` | PDF: every text, table and picture node of the assembly document is delivered once or listed in `omitted` under a rule of §3.4, and not both; each delivered text equals the node's `text`, or its `orig` when `text` is empty (#84 U1). *Markdown:* every non-blank line of the `main` file is inside the `locators` of a delivered block or an `omitted` range, and each range's lines have its reason's form (front matter from line 1 between `---` lines, an HTML comment, a link reference definition). It reads the source file, not the parser's output, so a parser that drops a block fails it | `CANONICAL_INVALID` |
+| `ARTIFACT` | Every manifest entry's object exists with that sha256 and size; for a page or picture image, that sha256 is also the one its group or the assembly declared; *Markdown:* for an attachment image, the sha256 of one of the request's `attachment` files in `source_files` (they carry no path, so the check cannot name which) | `ARTIFACT_MISMATCH` |
 
-The Markdown `COVERAGE` gives up two things the PDF one has: a delivered text is not compared
-with its source, and a locator wider than its block passes, so a line delivered only in part is
-not caught. The Markdown mapper's own tests hold those (#312).
+The Markdown `COVERAGE` gives up three things the PDF one has: a delivered text is not compared
+with its source, a locator wider than its block passes, so a line delivered only in part is not
+caught, and a line delivered twice is not caught (an image and its paragraph may share a line).
+The Markdown mapper's own tests hold those (#312).
 
 The mapper has no other output, so the Processing Result's own checks (outcome record digests,
 the completeness rule) are not repeated here. An evidence file has no digest declared before

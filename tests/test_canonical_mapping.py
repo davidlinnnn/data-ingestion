@@ -536,7 +536,9 @@ MARKDOWN_CHANGES = {
         lambda c: c["enrichments"].clear(),  # a captured picture: needs its supplement
         lambda c: block(c, "#/texts/4").update(parent="#/texts/99"),
         lambda c: block(c, "#/texts/3").update(parent="#/texts/8"),  # a later block
-        lambda c: c["enrichments"][0].update(target_refs=["#/tables/0"]),  # the source's cells
+        lambda c: c["enrichments"].append({  # a status on the source's own cells
+            **c["enrichments"][0], "target_refs": ["#/tables/0"], "content": "",
+            "method_ref": {"id": "table-status", "version": 1, "digest": "e" * 64}}),
         lambda c: c["enrichments"][0]["target_refs"].append("#/pictures/1"),  # not captured
     ],
 }  # fmt: skip
