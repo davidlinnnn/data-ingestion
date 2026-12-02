@@ -147,7 +147,7 @@ sequenceDiagram
 | 問題 | 回答 |
 |---|---|
 | 做什麼、為什麼 | 從 feed 得知哪些文件變了。平台替每個 projection 只存**一個** cursor，用它算這個 projection 落後多少；你自己存的 cursor 讓你當機重啟後從原處接著讀 |
-| 什麼時候做 | 持續讀。`GET /read/v1/feed?cursor=C&limit=N`（N 為 1–1000，預設 100）。不帶 cursor 時回傳空的 `events` 與目前的 feed 頭（新 projection 的起點）。處理完一頁、結果都持久化之後，`PUT /read/v1/consumers/{projection}/cursor` 回報 `next_cursor`。每讀一次就回報一次，讀到空頁也回報（§3.9 說明為什麼） |
+| 什麼時候做 | 持續讀。`GET /read/v1/feed?cursor=C&limit=N`（N 為 1–1000，預設 100）。不帶 cursor 時回傳空的 `events`，`next_cursor` 就是目前的 feed 頭（新 projection 的起點，之後當 cursor 用）。處理完一頁、結果都持久化之後，`PUT /read/v1/consumers/{projection}/cursor` 回報 `next_cursor`。每讀一次就回報一次，讀到空頁也回報（§3.9 說明為什麼） |
 | 平台怎麼回 | feed：`200 {"events", "next_cursor"}`。每個事件有 `position`、`kind`、`document_uid`（`source_profile_changed` 沒有）、`source_id`、`priority`、`occurred_at`。cursor：`204` 是 ack，平台已記下位置。`409 CURSOR_BACKWARDS`：送的位置比平台記的舊（例如你從還原的資料庫重讀），平台保留它自己的位置（`metadata.cursor`）。**你繼續從自己的 cursor 讀，不要改用平台的位置**，否則會跳過要重讀的事件。`403`：回報了別的 projection 的 cursor。`400`：格式不對，或比 feed 還新（平台的資料庫還原了，§3.9） |
 | 失敗怎麼辦 | 讀不到（連線錯誤、`5xx`）就重試，下次從自己存的 cursor 重讀。`410 CURSOR_EXPIRED`：cursor 超過 feed 的保留期（90 天），做一次 bootstrap（§3.2）。cursor 回報的連線錯誤、`5xx` 只是重送；`400` 則停止讀 feed（§3.9） |
 | 要自己持久化什麼 | 自己讀到的 cursor。只有在這一頁每個事件的結果都已持久化（寫進儲存，或交給會自己重試的持久執行）之後，才把 cursor 往前存 |
@@ -163,7 +163,7 @@ sequenceDiagram
 
 **順序不可依賴。** 同一份文件的事件可能亂序到達。每個事件的意思都是「去讀這份文件現在的狀態」，處理方式是 level-triggered（DR A3）。
 
-來源：DR A2–A5、§3；`test_feed_api.py::test_a_feed_page_carries_identities_only_and_each_read_is_counted`、`::test_a_cursor_report_that_steps_back_gets_409_with_the_platform_position`、`::test_a_projection_paused_beyond_retention_is_consistent_again_after_bootstrap`。
+來源：DR A2–A5、§3；不帶 cursor 時的 `next_cursor` 是 feed 頭：`kp_admission/api.py` 的 feed 路由（`feed.head`）；`test_feed_api.py::test_a_feed_page_carries_identities_only_and_each_read_is_counted`、`::test_a_cursor_report_that_steps_back_gets_409_with_the_platform_position`、`::test_a_projection_paused_beyond_retention_is_consistent_again_after_bootstrap`。
 
 ### 3.2 從事件到一次 reconcile；bootstrap
 
@@ -179,6 +179,19 @@ sequenceDiagram
 **判斷規則**（[DR B1](knowledge-platform-canonical-consumption.md#b-input-scope-and-publication)）：文件該出現在產品裡，若且唯若 `status` 是 `active`、`current` 不是 `null`、而且文件的 Source 的 Knowledge Profile 開了這個 projection。否則移除。feed 不依 Source 過濾，登記的檢查也不看 profile，所以 profile 要你自己查：每次 reconcile 讀一次 `source_profile`，或快取每個 Source 的 profile、收到 `source_profile_changed` 時更新。Wiki 頁面一頁有多個來源時，序列化的單位是頁面上每一個來源（DR A9）。
 
 **bootstrap**（新 projection、新 Build、或 `410 CURSOR_EXPIRED`）：先 `GET /read/v1/feed`（不帶 cursor）記下 feed 頭當起點；再 `GET /read/v1/sources` 列出 Source，對每個 Source 讀 profile（`GET /read/v1/sources/{id}/profile`），有開這個 projection 的就分頁列出文件（`GET /read/v1/sources/{id}/documents?after=&limit=`，`next_after` 為 `null` 是最後一頁）並逐一 reconcile；最後把**儲存裡有、但列舉沒列出來**的文件也 reconcile 一次（R-a：被刪除的文件不會出現在列舉裡）。之後從記下的起點讀 feed（DR A4）。
+
+**啟動流程。** 上面各節的步驟，在一個 Build 第一次啟動時照這個順序做（單一 Build；多個 Build 見 §3.7）：
+
+1. `GET /report/v1/builds`，和自己的資料庫比對（§3.10）。每次啟動都先做，一般重啟只做這一步、第 3 步，然後從存下的 cursor 讀 feed。
+2. 平台沒列出這個 Build：報 `building`（`PUT /report/v1/builds/{build_id}` `{"state": "building"}`，§3.7）。**在這之前，這個 Build 的登記、事實、heartbeat、view、attempt 回報都回 `404`。** Build 從這時起存在，heartbeat 也從這時起要在 `update_interval_s` 內送（§3.5），bootstrap 期間也一樣。
+3. 補送還沒被平台接受的事實（§3.4），處理當機留下的未完成登記（§3.3）。
+4. 還沒有存過 cursor：bootstrap。`GET /read/v1/feed` 不帶 cursor，回應的 `next_cursor` 就是 feed 頭，先記在記憶體。
+5. 列舉每個開了這個 projection 的 Source 的文件並逐一 reconcile，再 reconcile 儲存裡有、列舉沒列出的（上段）。全部做完才把第 4 步的 feed 頭存成你的 cursor：中途當機時，重啟會因為沒有 cursor 而重做整個 bootstrap。
+6. 送一份 repair view（§3.6）。
+7. 切換：報 `serving`，`feed_position` 是你存的 cursor，`replaces` 是目前 serving 的 Build（沒有就 `null`），`switch_seq` 先存再送（§3.7）。bootstrap 花太久、`feed_position` 之後的事件已經等了 300 秒以上，平台回 `GATE_FAILED` `caught_up`：先讀 feed 讀到空頁，再用新的 cursor 重送。
+8. 切換之後回報 bootstrap 讀過的 Source 的 backfill（§3.8），然後持續讀 feed（§3.1）、送 heartbeat。
+
+來源：DR A4；規格 §7.4 的路由表（Build 第一次回報狀態之前其他路徑回 `404`），`test_serving.py::test_reports_come_from_a_registered_projection_about_a_build_it_reported`；**做法：** 最小範例的 `start()`、`bootstrap()`、`switch()` 照第 1–7 步做（§8.1），`test_minimal_projection.py::test_a_document_goes_to_ready_and_a_deletion_removes_it`、`::test_a_restart_resumes_from_its_database_without_reading_everything_again`。最小範例在第 5 步裡就回報 backfill，不等第 8 步，只因為它是唯一的 Build 才沒有影響。
 
 **`source_profile_changed`**：重讀這個 Source 的 profile。開了這個 projection：reconcile 它的每份文件；關了：移除它的每份文件。完成後回報 backfill（§3.8）。這是低優先的工作（DR A9）。
 
@@ -198,6 +211,8 @@ sequenceDiagram
 `pending` 疊在 `included` 上：同一個 key 已經 `included`、又登記新版本時，平台在確認之前仍把舊的 Source Revision 算成 serving；對刪除判定與其他讀者，這個事實是 `pending`（規格 §7.4，使用者 2026-11-22 的裁定）。
 
 `pending` 太久：從登記到確認超過 `PENDING_MAX`（30 分鐘），平台要求 repair（`pending_expired`）。這只會多一次 repair，不會出錯。一次寫入（含暫停、重試）要遠小於這個值；**做法：** reference projection 一次執行最長 600 秒就結束。
+
+**放棄時對哪個 key 回報。** 對**登記的那個 key**（Build、`document_uid`、登記的 `resource_id`）回報儲存在**那個 key** 下有什麼，不看同一份文件在別的 Resource 下的項目。例子是改綁：D 原本在 `R-old` 下 `included`，改綁到 `R-new` 後，你登記了 `(D, R-new)`，然後放棄這次寫入（例如讀內容被拒）。儲存裡 D 的項目屬於 `R-old`，`R-new` 下什麼都沒有，所以對 `(D, R-new)` 報 `removed`，revision 填登記的那一版（§3.4）。`(D, R-old)` 是另一個 key，照改綁的 narrowing 移除並報它自己的 `removed`（§2.2）。來源：規格 §7.4 Facts（「what its store holds for the key」）；**做法：** 最小範例的 `_abandon(uid, resource_id)` 以登記的 `resource_id` 查儲存。改綁時的放棄**未驗證**：沒有測試。
 
 來源：DR §5.2、B5、K1；規格 §7.4 Facts；`test_serving.py::test_a_registration_passes_the_check_or_records_nothing`、`::test_an_abandoned_write_over_a_served_revision_reports_what_the_store_holds`、`::test_a_pending_fact_past_pending_max_requests_a_repair`、`test_deletion.py::test_sc15_a_registered_write_holds_the_deletion_until_it_is_removed`。
 
@@ -259,7 +274,7 @@ body = {"count": len(entries), "digest": f"{digest:064x}"}
 
 | 問題 | 回答 |
 |---|---|
-| 做什麼、為什麼 | 把一個 Build 在某一刻的完整內容送給平台，平台用它一次替換整個鏡像。它修復一切漂移：漏送的事實、放棄送出的事實、平台遺失的寫入 |
+| 做什麼、為什麼 | 把一個 Build 在某一刻的完整內容送給平台，平台用它一次替換整個鏡像，讓**平台的鏡像符合你的儲存現況**。它修的是鏡像的漂移：漏送的事實、放棄送出的事實、平台遺失的寫入。它**不修你的儲存**：儲存掉了一份文件，view 裝上之後平台把那份文件記成 `removed`，它變成 `not_ready`，直到你把它寫回去（本節最後） |
 | 什麼時候做 | `repair_requested` 不是 `null`、而且這個 Build 沒有 view 正在傳送時；把 Build 切換成 `serving` 之前也送一份（平台不檢查這一條）；其他時候隨時可以送 |
 | 平台怎麼回 | 每頁 `200 {"view", "repair_requested"}`：`view` 是 `incomplete`（還缺頁）或 `installed`（最後一頁到了，鏡像已替換，這是 ack）。`409 VIEW_DISCARDED`，`metadata.reason` 說明原因（下表）。`400`：頁的 `captured_at`、`watermark`、`pages` 和這份 view 第一頁不同、頁碼超過 `pages`、或 `captured_at` 比平台時鐘快一分鐘以上 |
 | 失敗怎麼辦 | 單頁連線錯誤、`5xx`：重送那一頁，頁可以亂序、可以重複。`VIEW_DISCARDED`：看原因 |
@@ -281,6 +296,10 @@ body = {"count": len(entries), "digest": f"{digest:064x}"}
 
 **期限與大小。** 一份 view 要在 `captured_at` 起 24 小時內送完。替換在平台資料庫的一個交易裡做，交易上限 60 秒（合併期間閒置 30 秒）；太大的 Build 永遠裝不上 view。唯一的量測：50,000 筆 entry 的最後一頁花了 20 秒，一份真實文件的 readiness 重算約 1.2 ms（規格 §7.4 Readiness changes）。最後一頁的逾時要設得比這個長（§6.3）。
 
+**儲存壞了：補回是你的事。** heartbeat 不一致（`heartbeat_mismatch`）的原因可能在你這一側：儲存掉了項目、項目被改壞。view 只讓平台照實記下儲存現在的樣子（規格 §7.4 A projection's own database lost or restored：view「puts the Build's mirror back to its store」），掉的文件在平台上是 `removed`、`not_ready`，要到它下一個事件來、reconcile 把它寫回才回到 `ready`；沒有事件的文件會一直這樣。digest 是 XOR，看不出是哪一份文件。
+
+**建議**（**未驗證**，規格沒有要求）：收到 `heartbeat_mismatch` 時，送 view 之外，對儲存裡有的文件、與列舉列得出的文件（§3.2 bootstrap 的列舉，不動 cursor）各重跑一次 reconcile。條件是 reconcile 判斷「已經有這一版」時看的是儲存本身，不是另外記的狀態；否則掉的項目會被當成已經有，不會寫回。這是低優先的工作，同一個 Build 同一時間只跑一輪。一輪跑完、view 也裝上之後，下一次 heartbeat 仍然不一致，問題就不在儲存，而在 digest 的算法或在途的回報（§9.3），不要再跑一輪。寫回的文件取新的 `fact_version`，比 view 的 `watermark` 高，view 裝上時不會被蓋掉（上段的替換規則）。reference projection 與最小範例都**不做**這一步：它們只送 view，`test_minimal_projection.py::test_a_heartbeat_that_does_not_match_is_answered_by_a_repair_view` 驗證的是 view 之後掉的那份在鏡像裡是 `removed`，`test_reference_composite.py::test_a_tampered_product_is_repaired_by_the_next_heartbeat_with_a_row_per_document` 驗證的是改壞的 revision 照樣進了鏡像。
+
 來源：DR §5.4；規格 §7.4 Repair views；`test_repair.py::test_a_complete_view_replaces_the_mirror_and_ends_the_request`、`::test_pages_out_of_order_or_repeated_install_the_same_mirror`、`::test_a_view_past_its_lifetime_is_discarded_and_a_fresh_one_asked`、`::test_a_view_the_expiry_fence_stops_is_discarded_whole`、`::test_a_key_stored_and_registered_is_pending_and_keeps_serving`、`test_reference_repair.py::test_a_superseded_view_sends_no_more_pages_and_the_next_heartbeat_answers_the_request`、`::test_a_view_is_sent_once_before_a_switch_and_not_again_when_the_switch_is_retried`。
 
 ### 3.7 Build 生命週期
@@ -300,7 +319,7 @@ body = {"count": len(entries), "digest": f"{digest:064x}"}
 
 - `switch_seq`：大於這個 projection 先前每一次切換的數字。
 - `replaces`：目前 serving 的 Build；沒有就 `null`。
-- `feed_position`：這個 Build 已經讀到的 feed 位置。
+- `feed_position`：這個 Build 已經讀到並處理完的 feed 位置，也就是你存下的 cursor（§3.1；剛 bootstrap 完是記下的 feed 頭）。平台用它檢查 `caught_up` gate。來源：`kp_admission/serving.py` 用 feed 的位置解讀它（`feed.lag_s`）；`test_serving.py::test_a_switch_that_fails_a_gate_changes_nothing` 拿不帶 cursor 讀到的 `next_cursor` 當 `feed_position`。**做法：** 最小範例的 `switch()` 送它存的 cursor。
 - `approval_ref`、`evidence_ref`：owner 的核准與驗證證據的參照，字串或 `null`。正式環境裡方法或儲存的改變要 Published View Owner 核准；repair 重建與非正式環境的切換可以自動；正式環境的切換在 gate 失敗後重送，要重新取得核准（DR D2）。平台只記下，不檢查內容。
 
 `switch_seq` 是從 1 起的整數。`build_id` 是 owner 取的任意字串，最多 128 字元，projection 內唯一。
@@ -325,13 +344,15 @@ body = {"count": len(entries), "digest": f"{digest:064x}"}
 | 問題 | 回答 |
 |---|---|
 | 做什麼、為什麼 | Source 的 Knowledge Profile 後來才加上這個 projection 時，平台要等 owner 說「這個 Source 的文件我都讀過了」，才把這個 projection 算進這些文件的 readiness；在那之前文件維持原本的 readiness |
-| 什麼時候做 | 一個 Source 的 reconcile 跑完之後（`source_profile_changed` 或 bootstrap）。`PUT /report/v1/sources/{source_id}/backfill` `{"profile_seq"}`，`profile_seq` 是你讀到的 profile 的值 |
+| 什麼時候做 | **serving 的 Build** 對這個 Source 的 reconcile 跑完之後。Build 已經在 serve：它處理完 `source_profile_changed` 之後。候選 Build（`building`）在 bootstrap 裡讀完的 Source：等它切換成 `serving` 之後（§3.2 啟動流程第 8 步）。`PUT /report/v1/sources/{source_id}/backfill` `{"profile_seq"}`，`profile_seq` 是那一輪 reconcile 讀到的 profile 的值 |
 | 平台怎麼回 | `204` 是 ack。`404`：這個 Source 沒有 Knowledge Profile。`400`：`profile_seq` 比 Source 目前的還新。比平台記的舊：`204`，不改任何東西 |
 | 失敗怎麼辦 | 連線錯誤、`5xx`：重送。重送是安全的 |
 | 要自己持久化什麼 | 不必。backfill 是每個 projection 一份，不分 Build。重送一次已回報的 backfill 沒有副作用；**做法：** reference projection 記下已回報的值，啟動時補送沒成功的 |
-| 做錯會怎樣 | 不回報：這個 projection 在這個 Source 永遠不算進 readiness。Source 的第一個 profile 就有的 projection 不需要回報 |
+| 做錯會怎樣 | 不回報：這個 projection 在這個 Source 永遠不算進 readiness。Source 的第一個 profile 就有的 projection 不需要回報。太早回報（serving 的 Build 還沒讀完、只有候選讀完）：這些文件從原本的 readiness 掉成 `not_ready`，直到 serving 的 Build 寫完 |
 
-來源：DR B1；規格 §7.4 Backfill；`test_serving.py::test_an_added_projection_counts_once_its_backfill_is_reported`、`test_reference_builds.py::test_a_projection_added_to_a_profile_later_backfills_and_counts_only_after_its_report`、`::test_a_backfill_report_that_fails_is_sent_again`。
+**為什麼是 serving 的 Build。** 規格只說 owner 在「讀完這個 Source」時回報，沒有說是哪個 Build。但 readiness 只算 `serving` 的 Build（規格 §7.1），回報之後這個 projection 立刻算進這些文件的 readiness，所以「讀完」要以 serving 的 Build 為準，上面的時機由此而來。**做法：** reference projection 記下每個 Build 讀完的 Source，只回報 serving 那個 Build 的（`Projection.report_backfills`）。
+
+來源：DR B1；規格 §7.4 Backfill、§7.1；`test_serving.py::test_an_added_projection_counts_once_its_backfill_is_reported`、`test_reference_builds.py::test_a_projection_added_to_a_profile_later_backfills_and_counts_only_after_its_report`、`::test_a_backfill_report_that_fails_is_sent_again`。
 
 ### 3.9 平台遺失寫入之後的恢復
 
@@ -369,9 +390,15 @@ body = {"count": len(entries), "digest": f"{digest:064x}"}
 | 要自己持久化什麼 | 每次切換**送出前**先記下；分配過的最大 `fact_version`（也就是 view 的 `watermark`） |
 | 做錯會怎樣 | 繼續用遺失過寫入的 Build：新事實的版本不高於平台持有的，被當成舊的忽略，readiness 回不來、刪除判定不了 |
 
-**資料庫遺失了寫入，當平台列出：** 一個資料庫沒有的 Build；一個比資料庫記錄的都高的切換；或某個 Build 的 `fact_version` 比資料庫分配過的都高。
+**最常見的路徑：一個 Build、一般重啟。** 平台列出你的 Build，它的 `state` 和資料庫記的一樣，`switch_seq` 不高於資料庫記的切換，`fact_version` 不高於資料庫分配過的最大值：沒有不一致，照常繼續（§3.2 啟動流程第 3 步）。平台沒列出它、資料庫也沒有它：這是一個新 Build，從啟動流程第 2 步開始。**做法：** 最小範例的 `start()` 只比對自己那個 Build：平台列它 `retired`，或列出的 `fact_version`、`switch_seq` 比資料庫記的高，就結束，不處理下面的例外（§8.1）；`test_minimal_projection.py::test_a_restart_resumes_from_its_database_without_reading_everything_again`。
 
-- **被要求 serve 的那個 Build**（你的部署設定指定的 `build_id`）不再繼續用，當：平台列它 `retired`；平台有、資料庫沒有它；資料庫遺失了它的切換或事實；或它有比資料庫記錄的都高的切換（除非它還是 `building` 的候選）。這時改開一個新 Build 重建（DR D2、B4 的 repair 重建）。
+**例外：資料庫遺失了寫入。** 當平台列出：一個資料庫沒有的 Build；一個比資料庫記錄的都高的切換；或某個 Build 的 `fact_version` 比資料庫分配過的都高。
+
+- **被要求 serve 的那個 Build**（你的部署設定指定的 `build_id`）在這四種情況下不再繼續用，改開一個新 Build 重建（DR D2、B4 的 repair 重建）：
+  1. 平台列它 `retired`；
+  2. 平台有、資料庫沒有它；
+  3. 資料庫遺失了它的切換或事實；
+  4. 它有比資料庫記錄的都高的切換（除非它還是 `building` 的候選）。
 - **不論哪種情況**：新的切換與事實的編號，都要高於平台列出的每一個 `switch_seq` 與 `fact_version`；view 的 `watermark` 至少是平台列出的那個 Build 的 `fact_version`。平台有、資料庫沒有、而且沒退役的 Build（包括正在 serve 的那個），在它留在資料庫外的資料都清掉之後報 `retired`。它 serve 的文件會是 `not_ready`，直到新 Build 切換（沒有 Build 在 serve 時 `replaces` 是 `null`）。
 - **資料庫還持有的 Build**：平台列它 `retired`，或有比資料庫記錄的都高的切換時，照平台的狀態。它們繼續回報：heartbeat 不一致就送 view，reader 從還原的 cursor 重讀 feed。
 
@@ -623,7 +650,7 @@ await sdk.aclose()
 |---|---|
 | HTTP | `GET /read/v1/feed?cursor={cursor}&limit={limit}` |
 | SDK | `await sdk.feed(cursor: str \| None, limit: int = 100) -> dict` |
-| 參數 | `cursor`：上次的 `next_cursor`；不帶就回傳空的 `events` 與目前的 feed 頭（新 projection 的起點）。`limit`：1–1000 |
+| 參數 | `cursor`：上次的 `next_cursor`；不帶就回傳空的 `events`，`next_cursor` 是目前的 feed 頭（新 projection 的起點）。`limit`：1–1000 |
 | 回應 | `200 {"events": [{"position", "kind", "document_uid"?, "source_id", "priority", "occurred_at"}], "next_cursor"}` |
 | 錯誤 | `410 CURSOR_EXPIRED`：bootstrap；`400`：cursor 格式不對。比 feed 還新的 cursor 不會報錯，回空的 `events` 與同一個 cursor（§3.9） |
 | 機制 | §3.1、§3.2 |
@@ -834,9 +861,9 @@ await sdk.aclose()
 
 它要存的狀態在 SQLite 的四張表：`meta`（cursor、分配過的最大 `fact_version`、送出的切換）、`entry`（儲存的項目、各自的 Source 與最後回報的版本）、`registration`（未完成的登記）、`outbox`（還沒被平台接受的事實）。分配版本與記下它的用途在同一個 SQLite 交易裡。
 
-它刻意省略的，正式的 projection 要補上：narrowing 優先處理（它按 feed 順序）、多個 worker 與多個 Build、attempt 回報、24 小時重送期限、平台遺失寫入後的恢復順序（§3.9）、Build 的保留與退役、cursor 倒回（它在 cursor 回報 `400` 時結束）、§3.10 的完整比對（它只比對自己那個 Build 的 `fact_version` 與 `switch_seq`）、bootstrap 期間的 heartbeat（Source 多時，bootstrap 可能比 `update_interval_s` 長）。它啟動時把自己設定的 Build 切成 `serving`；那個 Build 若是 `retained`，這就是 rollback。內容的長度與 SHA-256 由 SDK 檢查（§3.11）。
+它刻意省略的，正式的 projection 要補上：narrowing 優先處理（它按 feed 順序）、多個 worker 與多個 Build、attempt 回報、24 小時重送期限、平台遺失寫入後的恢復順序（§3.9）、Build 的保留與退役、cursor 倒回（它在 cursor 回報 `400` 時結束）、§3.10 的完整比對（它只比對自己那個 Build 的 `fact_version` 與 `switch_seq`）、bootstrap 期間的 heartbeat（Source 多時，bootstrap 可能比 `update_interval_s` 長）、heartbeat 不一致時把儲存掉的文件寫回（它只送 view，§3.6 的建議）、backfill 等到切換之後才回報（它在 bootstrap 裡就回報，§3.2 啟動流程第 8 步）。它啟動時把自己設定的 Build 切成 `serving`；那個 Build 若是 `retained`，這就是 rollback。內容的長度與 SHA-256 由 SDK 檢查（§3.11）。
 
-它在 CI 裡對真的 `api`（真的 admission 資料庫、真的內容讀取）跑：`tests/admission/test_minimal_projection.py` 驗證一份文件從被接受到 `ready`（經 bootstrap，以及經 feed 事件）、刪除後從儲存消失並判定刪除完成；重啟後從資料庫接著讀；儲存靜默掉了一筆時，heartbeat 不一致、送 view 後修回；profile 沒開這個 projection 的 Source 的文件不會被寫入。
+它在 CI 裡對真的 `api`（真的 admission 資料庫、真的內容讀取）跑：`tests/admission/test_minimal_projection.py` 驗證一份文件從被接受到 `ready`（經 bootstrap，以及經 feed 事件）、刪除後從儲存消失並判定刪除完成；重啟後從資料庫接著讀；儲存靜默掉了一筆時，heartbeat 不一致、送 view 後鏡像照實把那筆記成 `removed`、heartbeat 不再要求 repair（掉的那份**沒有**寫回，§3.6）；profile 沒開這個 projection 的 Source 的文件不會被寫入。
 
 ### 8.2 reference projection：較完整的對照
 
@@ -865,7 +892,7 @@ reference projection（`src/kp_reference_projection/`）是驗證整套機制做
   - 刪除：在清理時限內從查詢結果消失，平台判定刪除完成。
   - 改綁：舊 Resource 查不到、新 Resource 查得到。
   - 程序在寫入途中被殺掉，重啟後 readiness 回來、heartbeat 不要求 repair。
-  - 手動弄壞儲存的一筆，heartbeat 要求 repair、view 修回。
+  - 手動刪掉儲存的一筆：heartbeat 要求 repair；view 裝上後 heartbeat 不再要求，那份文件在平台上變成 `not_ready`（鏡像照實反映儲存）；照 §3.6 的建議重跑 reconcile 之後，它寫回儲存、回到 `ready`，不必等它的下一個事件。
   - 新 Build 從頭讀、切換、rollback。
   - 平台回 `503` 一段時間後恢復。
 
@@ -1059,7 +1086,7 @@ Wiki 裡一份文件常出現在好幾頁（主題頁、`overview`、`index`）�
 | 建議 | 平台的問題（連線錯誤、`5xx`、憑證或權限的拒絕）不算那份文件的錯：整批重試，不計入它的次數。`503 CONTENT_MISSING` 除外：它是那份文件的內容遺失，照下一列 | §6.1、§3.11；`test_reference_composite.py::test_a_content_read_refused_with_403_fails_the_run_without_counting_against_the_document`。**做法：** reference projection 只有內容讀取的 `404`、`410`、`CONTENT_MISSING` 算那份文件的 |
 | 義務 | 單獨重試要有次數上限（退避是建議）；用完之後回報 `failed` 並停止，那份文件有新事件時重新開始。平台在 attempt 是最新的 Source Revision、而 serving 的 Build 沒提供它時顯示 `processing_failed`（§3.13）。`CONTENT_MISSING` 不重試（§3.11） | 規格 §7.2、§5.9；DR C4；`test_reference_composite.py::test_a_refused_document_is_tried_again_after_a_backoff_that_doubles`、`::test_a_document_whose_content_storage_lost_is_given_up_at_once`。**做法：** 退避 `retry_s × 2^次數`，最多 5 次；`kp_projection_given_up_total{reason}` |
 | 事實（未驗證） | 平台沒有「叫某個 projection 重做某一份文件」的操作 | 依 `kp_admission/api.py` 的路由與 `kp-admission` 的指令確認；沒有測試 |
-| 事實 | 你沒救回來時，平台的保險是整個 Build 的修復，不針對單一文件：`PENDING_MAX`（§3.3）、heartbeat 的 digest（§3.5、§3.6）、cursor 過期後的 bootstrap（§3.2） | `test_reference_composite.py::test_a_tampered_product_is_repaired_by_the_next_heartbeat_with_a_row_per_document`、`::test_an_expired_cursor_bootstraps_again_and_removes_a_member_deleted_meanwhile` |
+| 事實 | 你沒救回來時，平台的保險是整個 Build 的修復，不針對單一文件：`PENDING_MAX`（§3.3）、heartbeat 的 digest（§3.5、§3.6）、cursor 過期後的 bootstrap（§3.2）。digest 與 view 只讓平台的鏡像符合你的儲存，不把頁寫回；頁壞了要你自己重新生成（§3.6 最後） | `test_reference_composite.py::test_a_tampered_product_is_repaired_by_the_next_heartbeat_with_a_row_per_document`、`::test_an_expired_cursor_bootstraps_again_and_removes_a_member_deleted_meanwhile` |
 
 **限制**
 
@@ -1090,7 +1117,7 @@ Wiki 裡一份文件常出現在好幾頁（主題頁、`overview`、`index`）�
 | 7 | 同一份文件同一時間只有一個寫入（含含它的頁的重寫）；期間來的事件在之後再跑一次，不丟 | — | — | §3.2、§12.1 | DR A9 | `test_reference_projection.py::test_coalescing_never_loses_a_deletion_and_an_event_during_a_run_runs_again`、`test_reference_composite.py::test_a_document_arriving_during_its_products_run_waits_for_it_and_then_runs_once` |
 | 8 | 文件只在 `active`、有 `current`、而且它的 Source 的 profile 開了這個 projection 時留在儲存；profile 沒開的 Source 什麼都不留 | 每個儲存項目的 Source | — | §3.2 | DR B1、D1；[#280 的裁決 A1](https://github.com/davidlinnnn/data-ingestion/issues/280#issuecomment-7135959272) | `test_reference_builds.py::test_a_source_that_stops_listing_the_projection_has_its_documents_removed`、`test_minimal_projection.py::test_a_document_of_a_source_whose_profile_lacks_the_projection_is_not_stored` |
 | 9 | bootstrap（新 Build、`410 CURSOR_EXPIRED`）：先記 feed 頭，再列舉每個開了這個 projection 的 Source，最後 reconcile 儲存裡有、列舉沒列出的（R-a） | 每個儲存項目的 Source | — | §3.2 | DR A4 | `test_feed_api.py::test_a_projection_paused_beyond_retention_is_consistent_again_after_bootstrap`、`test_reference_composite.py::test_an_expired_cursor_bootstraps_again_and_removes_a_member_deleted_meanwhile` |
-| 10 | 一個 Source 的 reconcile 跑完、serving 的 Build 已經讀過它之後，回報 backfill | 可選：已回報的 `profile_seq` | 每個 Source 跑完之後 | §3.8 | 規格 §7.4 Backfill；DR B1 | `test_reference_builds.py::test_a_projection_added_to_a_profile_later_backfills_and_counts_only_after_its_report`、`::test_a_backfill_report_that_fails_is_sent_again` |
+| 10 | serving 的 Build 對一個 Source 的 reconcile 跑完之後，回報 backfill；候選 Build 讀完的 Source 等它切換之後才回報 | 可選：已回報的 `profile_seq` | serving 的 Build 讀完每個 Source 之後 | §3.8 | 規格 §7.4 Backfill、§7.1；DR B1 | `test_reference_builds.py::test_a_projection_added_to_a_profile_later_backfills_and_counts_only_after_its_report`、`::test_a_backfill_report_that_fails_is_sent_again` |
 
 **登記、寫入與事實**
 
