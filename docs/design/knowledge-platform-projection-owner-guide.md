@@ -974,16 +974,15 @@ log 每行建議帶：`projection`、`build_id`、`document_uid`、`resource_id`
 
 - **每個來源一筆事實。** 一頁的來源各自 `included`、`removed`；heartbeat 的集合與 repair view 的 entry 也是每個來源一筆（§3.5、§3.6）。產品的儲存若是一頁一列，算 digest 與拍 view 時要把一列展開成每個來源一筆。來源：規格 §7.4 Facts、Repair views；`test_reference_composite.py::test_two_documents_of_a_resource_register_at_once_and_are_both_included_and_ready`、`::test_a_tampered_product_is_repaired_by_the_next_heartbeat_with_a_row_per_document`。
 - **一頁的所有來源一次登記，全收或全拒。** 來源：DR §5.2、B5 R-b；`test_reference_composite.py::test_sc18_a_rebuild_registered_with_a_deleted_document_writes_nothing_then_drops_it`、`::test_a_document_revised_after_its_mini_batch_began_refuses_the_whole_registration_once`。
-- **依頁上每一個來源序列化。** 一份文件同一時間只能有一個寫入在跑，包括「含它的頁」的重寫：一頁的重寫期間，它的每個來源都不能有另一個寫入（DR A9：「for a Wiki page, per uid of every source on the page」）。重寫期間來的事件，在這次結束後再跑一次（§3.2）。**做法：** reference projection 一個 Resource 一頁，依（Build、Resource）序列化，所以一份文件平常只在一頁的重寫裡。例外是改綁：舊頁的移除與新頁的寫入可能同時跑。它仍然安全，因為兩邊的事實 key 不同（`resource_id` 不同），`fact_version` 由同一個計數器在交易裡分配，不會交錯；要照字面守 DR A9 的 owner，讓新頁的寫入等舊頁的移除完成。`test_reference_composite.py::test_a_document_arriving_during_its_products_run_waits_for_it_and_then_runs_once`。
+- **依頁上每一個來源序列化。** 一份文件同一時間只能有一個寫入在跑，包括「含它的頁」的重寫：一頁的重寫期間，它的每個來源都不能有另一個寫入（DR A9：「for a Wiki page, per uid of every source on the page」）。重寫期間來的事件，在這次結束後再跑一次（§3.2）。**做法：** reference projection 一個 Resource 一頁，依（Build、Resource）序列化，所以一份文件平常只在一頁的重寫裡。例外是改綁：舊頁的移除與新頁的寫入可能同時跑。它仍然安全，因為兩邊的事實 key 不同（`resource_id` 不同），`fact_version` 由同一個計數器在交易裡分配，不會交錯；這是 reference projection 對 A9 的偏離；你照 A9 做：新頁的寫入等舊頁的移除完成。`test_reference_composite.py::test_a_document_arriving_during_its_products_run_waits_for_it_and_then_runs_once`。
 - **`removed` 在頁面不再含那份文件的內容之後才回報**（未驗證）。生成出來的頁面在重新生成之前仍含被刪文件的內容；先報 `removed` 再重寫，平台會在內容還在頁上時判定刪除完成。來源：DR B5（內容還在時不判定 enforced）、[ADR-0014](../adr/0014-removal-by-projection-cleanup.md)（Wiki 頁在清理時限內重新生成或刪除）。**做法：** reference projection 先報 `removed` 再重寫，因為它一份文件一列，刪掉那一列內容就不在了；這個順序對生成的頁面不對。
 - **查詢結果對每個來源給出版本與新鮮度。** 每筆結果帶它的每個來源的 `document_uid`、提供中的 Source Revision 與它的時間，以及 stale 標記，並支援 `latest_only` 的預先過濾（DR E4、B6）；每個來源的內容狀態（例如 enrichment 的狀態）要到達結果（DR E1，§3.11）。欄位名稱與呈現屬於 #76，不是要求。**做法：** `disputed` 的區塊不進片段（[ADR-0011](../adr/0011-model-judged-strong-signals-d3-quality-check.md) 沒有規定 consumer 怎麼處理 `disputed`，表格的規則在 #295）；reference projection 一頁一筆結果：`resource_id`、`documents[]`（每份的 `document_uid`、revision 與時間）、`stale`、`snippet`；有任何來源還有沒處理的事件就是 `stale`。`test_reference_composite.py::test_a_product_is_one_result_matched_across_its_documents_quoting_no_disputed_block`。
 - **一頁的來源都在同一個 Resource，頁屬於那個 Resource。** v1 不跨 Resource 合成：一個 Resource 的文件只用來產生這個 Resource 的頁（[ADR-0007](../adr/0007-derived-product-readers-within-input-intersection.md)、[授權指南 §3.4](knowledge-platform-authorization-guide.md#34-llm-wiki建頁面與讀頁面)）。平台的登記逐筆比對每個事實自己的 `resource_id`，擋不住跨 Resource 的頁；讀頁時只對頁所屬的 Resource 呼叫 `check`（§3.12），另一個 Resource 的內容就外洩。所以這條由你守。
 - **版面屬於 Build。** 從一份文件一筆換成合成產物（或換回來）是版面的改變，要開一個新的 Build，切換後生效（DR B4，§3.7）。`test_reference_composite.py::test_a_composite_build_over_documents_already_served_backfills_by_product_and_switches`。
 
-**限制**
+#### 多頁共用來源
 
-- **一頁最多 1000 個來源。** 一次登記收 1–1000 筆事實（規格 §7.4 Facts），而一頁的來源要一次登記。使用者 2026-12-02 裁決：PROD 一個 Resource 不超過 1000 份文件，這個上限不改，也沒有分次登記（[裁決](https://github.com/davidlinnnn/data-ingestion/issues/296#issuecomment-7328301701)）。超過時**明確失敗**，不能只登記一部分的來源（DR B5 R-b）。綜合一大群文件的頁（例如整個 Resource 的 overview）受這個上限。**做法：** reference projection 在送出登記之前失敗（`TooManyDocuments`），移除照常進行；`test_reference_composite.py::test_a_product_above_the_registration_limit_fails_before_registering_and_still_removes`。
-**多頁共用來源**（義務，未驗證：由 §3.4 事實的意思、§3.5 的集合規則與 DR B5 推出；reference projection 一個 Resource 只有一頁，沒有測試）
+（義務，未驗證：由 §3.4 事實的意思、§3.5 的集合規則與 DR B5 推出；reference projection 一個 Resource 只有一頁，沒有測試）
 
 Wiki 裡一份文件常出現在好幾頁（主題頁、`overview`、`index`）。事實的 key 不含頁，所以這些頁共用文件 D 的**一個** key，平台對它只記一個 revision。
 
@@ -992,9 +991,14 @@ Wiki 裡一份文件常出現在好幾頁（主題頁、`overview`、`index`）�
 - **來源清單和頁面一起更新，view 從頁面實際存的內容算。** 生成到一半就用「新的來源清單」拍 view，會讓平台在頁面還含 D 時把 D 變成 `removed`。
 - `overview`、`index` 這類綜合所有來源的頁一樣回報每個來源，一樣受清理時限約束（ADR-0014），也受 1000 個來源的上限約束。
 
-**限制：共用 key 回報哪個 revision。** 平台對一個 key 只記一個 revision，而 D 更新後，含 D 的幾頁不會同時重新生成：有一段時間各頁持有 D 的不同版本。契約沒有說這段時間 key 該報哪一版、什麼時候確認新版（每一頁都寫完？第一頁寫完？）。交給 [#313](https://github.com/davidlinnnn/data-ingestion/issues/313)。
+#### 刪除遇上進行中的生成
 
-**刪除遇上進行中的生成**（建議，判斷）：一頁生成要幾分鐘時，它的來源 D 被刪除，照序列化要等這次生成跑完（它照舊寫進 D），再跑刪除的重寫；刪除的重寫若因平台故障整次重試，D 的內容一直留在頁上。平台的判定不會出錯（`pending`、`included` 擋住判定），但內容留著的時間沒有上限。建議：narrowing 可以中止進行中的生成；重新生成在清理時限內完成不了時，先刪掉頁面、對每個來源報 `removed`，之後再生成（ADR-0014 允許重新生成或刪除）。
+（建議，判斷）一頁生成要幾分鐘時，它的來源 D 被刪除，照序列化要等這次生成跑完（它照舊寫進 D），再跑刪除的重寫；刪除的重寫若因平台故障整次重試，D 的內容一直留在頁上。平台的判定不會出錯（`pending`、`included` 擋住判定），但內容留著的時間沒有上限。建議：narrowing 可以中止進行中的生成；重新生成在清理時限內完成不了時，先刪掉頁面、對每個來源報 `removed`，之後再生成（ADR-0014 允許重新生成或刪除）。
+
+**限制**
+
+- **一頁最多 1000 個來源。** 一次登記收 1–1000 筆事實（規格 §7.4 Facts），而一頁的來源要一次登記。使用者 2026-12-02 裁決：PROD 一個 Resource 不超過 1000 份文件，這個上限不改，也沒有分次登記（[裁決](https://github.com/davidlinnnn/data-ingestion/issues/296#issuecomment-7328301701)）。超過時**明確失敗**，不能只登記一部分的來源（DR B5 R-b）。綜合一大群文件的頁（例如整個 Resource 的 overview）受這個上限。**做法：** reference projection 在送出登記之前失敗（`TooManyDocuments`），移除照常進行；`test_reference_composite.py::test_a_product_above_the_registration_limit_fails_before_registering_and_still_removes`。
+- **共用 key 回報哪個 revision。** 平台對一個 key 只記一個 revision，而 D 更新後，含 D 的幾頁不會同時重新生成：有一段時間各頁持有 D 的不同版本。契約沒有說這段時間 key 該報哪一版、什麼時候確認新版（每一頁都寫完？第一頁寫完？），也沒有說 heartbeat 與 view 的那一筆取哪一版；它要等於最後回報給平台的事實，否則每次 heartbeat 都要求 repair。交給 [#313](https://github.com/davidlinnnn/data-ingestion/issues/313)。
 
 ### 12.2 mini-batch：依 Resource 湊批
 
@@ -1033,7 +1037,7 @@ Wiki 裡一份文件常出現在好幾頁（主題頁、`overview`、`index`）�
 | 類別 | 內容 | 來源與驗證 |
 |---|---|---|
 | 義務 | 一頁登記一次，照 §12.1 | 見 §12.1 |
-| 事實 | 登記只收文件現行的 revision。一份在重試中、還沒讀到現行版本內容的文件不能放進登記（會被 `SUPERSEDED`）；重新生成的頁要不要保留它的舊內容是未決（本節最後），它的移除每次重寫仍要檢查 | 規格 §7.4 Facts、DR B5。**做法：** reference projection 重寫時不登記重試中的文件，它那一列不動；`test_reference_composite.py::test_a_document_whose_content_is_always_refused_is_given_up_and_the_others_are_written` |
+| 事實 | 登記只收文件現行的 revision。一份在重試中的文件不登記：用舊版本登記會被 `SUPERSEDED`；用現行版本登記，沒有內容可寫，只能當放棄的寫入回報（§3.3）。重新生成的頁要不要保留它的舊內容是未決（本節最後），它的移除每次重寫仍要檢查 | 規格 §7.4 Facts、DR B5。**做法：** reference projection 重寫時不登記重試中的文件，它那一列不動；`test_reference_composite.py::test_a_document_whose_content_is_always_refused_is_given_up_and_the_others_are_written` |
 | 事實（未驗證） | `PENDING_MAX`（30 分鐘）從登記算到確認。規格只要求登記在寫入儲存之前，所以生成可以放在登記之前，代價是登記被拒時那次生成作廢；放在登記之後，整個生成（含重試）要在 30 分鐘內確認，否則平台要求 `pending_expired` 的 repair | 規格 §7.4 Facts、Repairs and heartbeats；§3.3。reference projection 不呼叫 LLM，讀內容排在登記之後 |
 
 **讓平台看得到**
@@ -1067,7 +1071,7 @@ Wiki 裡一份文件常出現在好幾頁（主題頁、`overview`、`index`）�
 **未決**
 
 - **正式的 LLM-Wiki 需不需要整個 bundle（一個 Resource 的所有頁）一次換新。** 現在的契約沒有以 Resource 為單位的切換（規格 §7.4：每個 projection 同時只有一個 serving 的 Build），本節照它寫；使用者還沒有裁決。DR D1 的「deleting an empty Resource retires its Wiki Build」暗示每個 Resource 一個 Build；本文以規格為準（見開頭的狀態），規格只有整個 projection 的 Build。
-- **重試中的文件，舊內容留不留在重新生成的頁上**（[#313](https://github.com/davidlinnnn/data-ingestion/issues/313)）。(a) 不留：重新生成的頁不含它，對它報 `removed`；守住 DR B5 的字面（寫入的 revision 等於現行版本），代價是它在重試期間 `not_ready`，而且一次暫時的讀取失敗就讓它從頁上消失。(b) 留：它的舊版本照 §3.3 放棄寫入時的規則留在 `included`；頁面照常，但重新生成等於再寫一次不是現行、沒登記的 revision，要裁決這算不算 B5 的寫入。reference projection 一份文件一列、重寫時不動那一列，所以不必選。
+- **重試中的文件，舊內容留不留在重新生成的頁上**（[#313](https://github.com/davidlinnnn/data-ingestion/issues/313)）。(a) 不留：重新生成的頁不含它；沒有其他頁含它時才對它報 `removed`（§12.1 多頁共用來源）；守住 DR B5 的字面（寫入的 revision 等於現行版本），代價是它在重試期間 `not_ready`，而且一次暫時的讀取失敗就讓它從頁上消失。(b) 留：它原本的 `included` 事實不動（這次若已經登記它，照 §3.3 當放棄的寫入回報）；頁面照常，但重新生成等於再寫一次不是現行、沒登記的 revision，要裁決這算不算 B5 的寫入。reference projection 一份文件一列、重寫時不動那一列，所以不必選。
 
 ### 12.3 義務檢查表
 
@@ -1082,7 +1086,7 @@ Wiki 裡一份文件常出現在好幾頁（主題頁、`overview`、`index`）�
 | 3 | `409 CURSOR_BACKWARDS` 時從自己的 cursor 繼續讀 | — | — | §3.1 | DR A3 | `test_feed_api.py::test_a_cursor_report_that_steps_back_gets_409_with_the_platform_position` |
 | 4 | 不用 feed 位置當事件的識別或去重 | — | — | §3.1 | [canonical persistence 設計 §7.2](knowledge-platform-canonical-persistence.md#72-還原之後的語意) | 未驗證 |
 | 5 | `narrowing` 先處理，在清理時限（10 分鐘）內從查詢結果消失；`background` 不擋另外兩種 | — | — | §3.1、§12.2 | DR A3、ADR-0014 | `test_reference_projection.py::test_a_general_worker_takes_a_deletion_before_the_updates_queued_ahead_of_it`、`::test_a_deletion_is_handled_while_an_update_holds_the_only_general_worker` |
-| 6 | 每個帶 `document_uid` 的事件（認不認得 kind 都一樣）收斂成一次 reconcile，用事件的位置當 `at_least` 讀現況；`404 DOCUMENT_NOT_FOUND` 當成刪除 | — | — | §3.2 | DR A2、A3、A6 | `test_reference_projection.py::test_an_unknown_kind_with_a_document_is_reconciled_and_one_without_is_skipped`、`::test_a_backlog_of_one_document_runs_once_whatever_the_order_of_its_events` |
+| 6 | 每個帶 `document_uid` 的事件（認不認得 kind 都一樣）收斂成一次 reconcile，用事件的位置當 `at_least` 讀現況；`404 DOCUMENT_NOT_FOUND` 當成刪除 | — | — | §3.2 | DR A2、A3、A6；404 的規則是 §3.2（讀取的契約即本文，§11） | `test_feed_api.py::test_document_state_answers_its_fields_404_for_an_unknown_uid_and_503_when_behind`（平台端）、`test_reference_projection.py::test_an_unknown_kind_with_a_document_is_reconciled_and_one_without_is_skipped`、`::test_a_backlog_of_one_document_runs_once_whatever_the_order_of_its_events` |
 | 7 | 同一份文件同一時間只有一個寫入（含含它的頁的重寫）；期間來的事件在之後再跑一次，不丟 | — | — | §3.2、§12.1 | DR A9 | `test_reference_projection.py::test_coalescing_never_loses_a_deletion_and_an_event_during_a_run_runs_again`、`test_reference_composite.py::test_a_document_arriving_during_its_products_run_waits_for_it_and_then_runs_once` |
 | 8 | 文件只在 `active`、有 `current`、而且它的 Source 的 profile 開了這個 projection 時留在儲存；profile 沒開的 Source 什麼都不留 | 每個儲存項目的 Source | — | §3.2 | DR B1、D1；[#280 的裁決 A1](https://github.com/davidlinnnn/data-ingestion/issues/280#issuecomment-7135959272) | `test_reference_builds.py::test_a_source_that_stops_listing_the_projection_has_its_documents_removed`、`test_minimal_projection.py::test_a_document_of_a_source_whose_profile_lacks_the_projection_is_not_stored` |
 | 9 | bootstrap（新 Build、`410 CURSOR_EXPIRED`）：先記 feed 頭，再列舉每個開了這個 projection 的 Source，最後 reconcile 儲存裡有、列舉沒列出的（R-a） | 每個儲存項目的 Source | — | §3.2 | DR A4 | `test_feed_api.py::test_a_projection_paused_beyond_retention_is_consistent_again_after_bootstrap`、`test_reference_composite.py::test_an_expired_cursor_bootstraps_again_and_removes_a_member_deleted_meanwhile` |
@@ -1146,8 +1150,8 @@ Wiki 裡一份文件常出現在好幾頁（主題頁、`overview`、`index`）�
 |---|---|---|---|---|---|---|
 | 38 | 檢查內容的長度與 `X-Content-SHA256`；`CONTENT_MISSING` 放棄這次寫入，不迴圈重試 | — | — | §3.11 | 規格 §5.9 | `test_minimal_projection.py::test_content_storage_lost_abandons_the_write_without_waiting_out_retry_after`、`test_reference_projection.py::test_content_storage_lost_is_reported_failed_and_not_read_again_until_an_event` |
 | 39 | 產品守內容義務：enrichment 帶狀態與來源位置、表格狀態到達結果、已知限制到達引用、原文與生成內容分得開 | — | — | §3.11 | DR E1；內容規格 §3.3、§3.5；表格規則 #295 | `test_reference_query.py::test_a_snippet_withholds_disputed_formulas_and_tables_but_the_search_matches_them`（只涵蓋 `disputed`） |
-| 40 | 每次查詢呼叫 `list_resources` 讀完所有頁；讀單一文件或 Wiki 頁時對它所屬的 Resource 呼叫 `check`，`allow` 才給；`200` 以外一律不給內容；判定不跨使用者快取 | — | — | §3.12 | 授權指南 §5 | `test_reference_query.py::test_every_page_of_the_list_is_read_including_after_an_empty_page`、`::test_no_decision_gives_no_content` |
-| 41 | 一頁的來源都在同一個 Resource，不跨 Resource 合成 | 每頁的來源清單 | — | §12.1 | ADR-0007；授權指南 §3.4 | 未驗證 |
+| 40 | 每次查詢呼叫 `list_resources` 讀完所有頁；讀單一文件或 Wiki 頁時對它所屬的 Resource 呼叫 `check`，`allow` 才給；`200` 以外一律不給內容；拒絕和不存在對使用者長得一樣；判定不跨使用者快取；其餘見授權指南 §5 | — | — | §3.12 | 授權指南 §5 | `test_reference_query.py::test_every_page_of_the_list_is_read_including_after_an_empty_page`、`::test_no_decision_gives_no_content` |
+| 41 | 一頁的來源都在同一個 Resource，不跨 Resource 合成 | 每頁的來源清單與它所屬的 Resource | — | §12.1 | ADR-0007；授權指南 §3.4 | 未驗證 |
 | 42 | 查詢結果帶 `document_uid`、提供中的 Source Revision 與它的時間、stale 標記；支援 `latest_only`。合成產物對每個來源都給 | — | — | §12.1 | DR E4、B6 | `test_reference_query.py::test_a_result_names_its_served_revision_and_latest_only_leaves_out_a_stale_one`、`test_reference_composite.py::test_a_product_is_one_result_matched_across_its_documents_quoting_no_disputed_block` |
 | 43 | attempt 回報：每個單位的 `attempt_no` 持久分配、只增不減；登記被拒、結果丟掉時報 `failed`（例如 `SUPERSEDED`） | 每個單位的 `attempt_no` | 每次嘗試的開始與結束 | §3.13 | 規格 §7.4 Attempts；DR C4 | `test_serving.py::test_a_unit_takes_the_reports_of_its_highest_attempt_in_seq_order` |
 | 44 | attempt 回報的 `source_revision_id` 是那個 attempt 真正的 Source Revision | — | — | §12.2 | 推論自規格 §7.2 | 未驗證 |
@@ -1159,7 +1163,7 @@ Wiki 裡一份文件常出現在好幾頁（主題頁、`overview`、`index`）�
 | 45 | 事件進了可持久的佇列之後，cursor 才往前；批次開始時重讀每份文件的現況 | 佇列 | cursor 在佇列持久化之後 | §12.2 | DR A3、B5 | `test_reference_composite.py::test_documents_waiting_across_a_crash_in_their_mini_batch_are_all_written_after_it` |
 | 46 | N 與 T 都要有，T 小於 `start_deadline_s`；刪除與改綁出去不等 | 每份文件開始等的時間 | — | §12.2 | 規格 §7.2；DR A3；ADR-0014 | `test_reference_composite.py::test_a_mini_batch_starts_at_n_documents_or_once_the_oldest_waited_t`、`::test_a_document_deleted_from_a_product_is_removed_without_waiting_for_a_mini_batch` |
 | 47 | 文件開始等待時回報 `pending` 的 attempt；生成期間每個 `update_interval_s` 內有一筆回報（後者未驗證） | `attempt_no` | 進佇列時；生成期間 | §12.2 | 規格 §7.2 | `test_reference_composite.py::test_a_document_waiting_past_the_start_deadline_is_progress_stalled_on_the_projection` |
-| 48 | 單獨重試有退避與上限，用完報 `failed` | 每份文件的重試次數 | 放棄時 | §12.2 | 規格 §7.2；DR C4 | `test_reference_composite.py::test_a_refused_document_is_tried_again_after_a_backoff_that_doubles` |
+| 48 | 單獨重試有次數上限（退避是建議），用完報 `failed` | 每份文件的重試次數 | 放棄時 | §12.2 | 規格 §7.2；DR C4 | `test_reference_composite.py::test_a_refused_document_is_tried_again_after_a_backoff_that_doubles` |
 
 **平台端的測試。** `test_serving.py`、`test_feed_api.py` 的測試證明平台怎麼回，不證明 owner 做到了；其他測試跑的是 reference projection 或最小範例。
 
