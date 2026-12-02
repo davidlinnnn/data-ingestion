@@ -100,6 +100,9 @@ CREATE TABLE IF NOT EXISTS entry (
 -- targets withheld), the served Source Revision's time, and the search index.
 ALTER TABLE entry ADD COLUMN IF NOT EXISTS cited text;
 ALTER TABLE entry ADD COLUMN IF NOT EXISTS source_revision_created_at timestamptz;
+-- Each PDF table's status, `[{ref, status}]` in block order (#295); NULL on an entry written
+-- before it, which then quotes nothing until it is written again.
+ALTER TABLE entry ADD COLUMN IF NOT EXISTS tables jsonb;
 -- The Source, so a bootstrap reconciles what the store holds (R-a, #281); null before #281.
 ALTER TABLE entry ADD COLUMN IF NOT EXISTS source_id text;
 -- shortcut: a tsvector holds at most 1 MB, so a far larger Markdown fails its write here;

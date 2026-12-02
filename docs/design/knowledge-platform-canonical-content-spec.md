@@ -176,9 +176,37 @@ column_header, row_header}]}`, with `row` and `col` counted from 0 (docling's of
 `html` includes the table's caption; the table block's `markdown` does not, since the caption
 is its own block (§3.2). Its `status` and `signals` are the table's own state; every
 table is delivered with it, whatever its accuracy (#84 U2). The mapper adds no field beyond
-the grid, such as a model, metric or value association. A reader checks the status before
-relying on a table; what it does then is #82's. A table with `grid` in its block (§3.2) has no
-`table-status` entry and no status: its cells are the source's own, read by no method.
+the grid, such as a model, metric or value association. A table with `grid` in its block
+(§3.2) has no `table-status` entry and no status: its cells are the source's own, cut at the
+author's own cell marks and rebuilt by no method, so a reader uses them as it uses the source's
+text, and the rules below do not bind it (ruled 2026-12-03).
+
+**Reading a table** (#295; the user's rule of 2026-12-01, kept on 2026-12-03 after
+[#298's numbers](../validation/298/README.md) for module digest `f2d4239c`: of 97 judged
+`unverified` tables, 13 are wrong when each row is read left to right as one record, and 21
+when each cell must hold one value under its own header). A reader checks a table's status
+before it uses the table's values (a cell's text, the `markdown` or `html` of the table):
+
+| Status | A reader |
+|---|---|
+| `disputed` | Shows none of its values, nor anything derived from them: no quote, and no model answer generated from them. It may match and rank on them, in a search index or an embedding (ruled 2026-12-03), and may say the table exists and point to it by its `ref` and locators |
+| `unverified` | Quotes its values only together with the status and the table's `ref`: whoever reads the quote (a search result, a citation, a Wiki sentence) gets both with it (canonical consumption DR E1) |
+
+Under either status, a reader draws no comparison or conclusion from a table's values (which
+method scores higher, a trend, a ranking): that waits for `verified`, which v1 does not assign.
+Its conditions are #83's, and assigning it is a new schema version (§7).
+
+The numbers above hold for the method versions they measured. After `paper-pdf@1` is
+released, a change to how tables are read or how their status is assigned (a docling table
+setting, a VLM table path, the Quality Check's version or threshold) is a new method version
+(ADR-0010). A Processing Profile that uses it is released only after
+[#82's protocol](../validation/82/criteria.md) has measured it again, as #298 measured
+`do_cell_matching=False`. #203's recheck of the thresholds on the company models (ADR-0011)
+is #153's calibration, not this measurement; a new Quality Check version it yields is measured
+this way before release. A profile without the Quality Check (ADR-0011's exit from an outage)
+reads tables as before and needs no new measurement; it delivers every table `unverified`,
+including those #298 found failing as `disputed`, and whether the reader rules suffice for that
+profile is #83's question.
 
 **Document Summary.** `content` is `{overview: [{text, evidence: [{section_id}]}], sections:
 [{section_id, heading, sentences: [{text}]}]}`. A `section_id` is the block ref of the

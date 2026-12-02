@@ -15,6 +15,12 @@ Dated note, 2026-12-02: the projection owner's checklist (§9, #127's row) is
 (#296), with the composite product of a Wiki page (A9, B5 R-b, E4) in §12.1 and
 mini-batches per Resource (A3, B4) in §12.2.
 
+Dated note, 2026-12-03: E1 (2) is refined by
+[content spec §3.3, Reading a table](knowledge-platform-canonical-content-spec.md#33-enrichments)
+(#295). A table with a status is used according to its status, and no reader, the Wiki included,
+draws a comparison or conclusion from it until `verified` opens (#83). A Markdown source's
+own table (`grid`, no status) is used as the source's text (ruled 2026-12-03).
+
 Dated note, 2026-11-19: #97 was split
 ([record](https://github.com/davidlinnnn/data-ingestion/issues/97#issuecomment-7009958556)).
 Every projection item this record assigns to #97 (registration and the B5 check,
