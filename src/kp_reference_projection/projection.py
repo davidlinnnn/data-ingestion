@@ -1436,7 +1436,7 @@ class Projection:
             return True
         if not keep:
             return True
-        # shortcut: one registration per product (DR §5.2) caps it at 1000; lift once ruled (#296).
+        # One registration per product (DR §5.2); the cap stays (ruled 2026-12-02).
         if len(keep) > REGISTRATION_FACTS:
             log.warning(
                 "product too large: build_id=%s resource_id=%s count=%s",
