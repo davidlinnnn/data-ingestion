@@ -1,9 +1,11 @@
 # Canonical content specification
 
-Status: **Contract** (#81). The content object of a Canonical Revision of a paper PDF: what
-it holds, how it names the artifacts it uses, how it is validated before a candidate is
-handed over, and how its schema and its mapper are versioned. Built by #81; read by the
-Canonical content read (#268) and by every Projection.
+Status: **Contract** (#81, #316). The content object of a Canonical Revision: what it holds,
+how it names the artifacts it uses, how it is validated before a candidate is handed over, and
+how its schema and its mapper are versioned. Every document type maps to this one schema (the
+2026-12-02 ruling, #316). The paper PDF mapper is built (#81); the Markdown rules below are
+what the Markdown Processing Profile's mapper (#312) builds to, and are marked *Markdown*. Read
+by the Canonical content read (#268) and by every Projection.
 
 Sources: the [Canonical contract](knowledge-platform-canonical-contract-draft.md) §2 (the six
 groups) and §5 (the mapping validation procedure), the
@@ -11,7 +13,9 @@ groups) and §5 (the mapping validation procedure), the
 B2–B9, scopes 3 and 4), the [admission specification](knowledge-platform-admission-spec.md)
 §3 and §7.3 (the candidate), the [processing workflow v2](knowledge-platform-processing-workflow-v2.md)
 §7–§8 (the Processing Result) and the #84 decisions U1, U2 and D4
-([closure](../research/issue84-closure-decision-2026-10-20.md)).
+([closure](../research/issue84-closure-decision-2026-10-20.md)). The Markdown rules are #311's
+proposals P1–P10 ([findings](https://github.com/davidlinnnn/data-ingestion/blob/prototype/311-markdown-canonical-content/docs/prototypes/markdown-canonical-content/FINDINGS.md)),
+made in place before `paper-pdf@1` is released (§8).
 
 ## 1. Where it is made
 
@@ -68,32 +72,40 @@ not listed is not in the content: the mapper adds nothing beyond this table.
 | `revision` | identity | `canonical_revision_id`, `document_uid`, `source_revision_id`, `request_id`, `adopted_version`, `adoption_sequence` |
 | `source_files` | identity | `[{role, sha256, size, media_type}]`, the request's files. Their custody keys are not here (they carry the bucket); the Processing Result of `request_id` has them |
 | `processing` | processing attribution | `profile` (the Processing Profile version, e.g. `"paper-pdf@1"`), `status_rule`, `methods` `[{id, version, components, module_digest}]` in profile order (the mapper is one of them, §8), `runtime_identity` `{python, docling_slim, build_id}` |
-| `pages` | Source Evidence | `[{page, width, height, image}]` in page order: the physical page from 1, its size in PDF points, and the reference of its page image (§4) |
+| `pages` | Source Evidence | The source's pages, `[{page, width, height, image}]` in page order: the physical page from 1, its size in PDF points, and the reference of its page image (§4). `[]` for a source without pages (Markdown) |
 | `blocks` | content | The body in reading order (§3.2) |
 | `enrichments` | Enrichment | One per Enrichment item (§3.3) |
 | `limitations` | coverage and limitations | `[{code, scope, detail}]` (§3.5) |
-| `omitted` | coverage and limitations | `[{ref, reason}]`: the native nodes not delivered, each with its rule (§3.4) |
+| `omitted` | coverage and limitations | What the source has and the content does not deliver, each with its rule (§3.4): `{ref, reason}` for a node, `{ref: null, reason, locators}` for a source range that is no node |
 | `artifacts` | Source Evidence | The manifest (§4) |
 
 ### 3.2 Blocks
 
-`blocks` is the native document body in reading order: the docling document's body tree,
-depth first, groups (lists, inline groups) entered but not delivered. The body Markdown is the
-blocks' `markdown` joined by a blank line (`"\n\n"`).
+`blocks` is the native document body in reading order. PDF: the docling document's body tree,
+depth first, groups (lists, inline groups) entered but not delivered. *Markdown:* the parsed
+document's blocks in source order; a container (a list, a block quote) is not delivered, and a
+block inside a delivered block names it as `parent`. The body Markdown is the blocks'
+`markdown` joined by a blank line (`"\n\n"`).
 
 | Field | Value |
 |---|---|
-| `ref` | The node's docling reference (`#/texts/3`, `#/tables/0`, `#/pictures/1`), unique in the revision. Enrichments, summary evidence and Projections name a block by it, together with the `canonical_revision_id` (Canonical contract Q25) |
-| `kind` | The docling label: `title`, `section_header`, `text`, `list_item`, `caption`, `footnote`, `formula`, `code`, `table`, `picture`, `document_index`, … |
-| `locators` | `[{page, bbox}]`, one per docling provenance: `page` is the physical page from 1; `bbox` is `{l, t, r, b, coord_origin, unit}` with `coord_origin` `BOTTOMLEFT` or `TOPLEFT` as docling gives it and `unit` `"pt"` (PDF points on that page) |
-| `text` | *Text nodes (`#/texts/…`) only.* The native text layer's text: docling's `text`, or its `orig` when `text` is empty |
-| `role_uncertain` | *Text nodes only.* `true` when `text` came from `orig` (#84: docling emptied `text`, so the role it gave the node is not trusted); otherwise `false` |
-| `image` | *Picture nodes (`#/pictures/…`) only.* The reference of the picture image (§4) |
-| `native_text` | *Pictures only.* `[{ref, text, role_uncertain, locators}]`: the text nodes docling placed inside the picture (text-dense figures), native text of the source, kept apart from the picture's generated supplement (§3.3) and not in `markdown` |
+| `ref` | The node's reference in the parsed document, `#/<collection>/<n>` (`#/texts/3`, `#/tables/0`, `#/pictures/1`); for a PDF, docling's reference. Unique in the revision. The collection decides the block's fields below. Enrichments, summary evidence and Projections name a block by it, together with the `canonical_revision_id` (Canonical contract Q25) |
+| `kind` | A docling label, for every source format: `title`, `section_header`, `text`, `list_item`, `caption`, `footnote`, `formula`, `code`, `table`, `picture`, `document_index`, … |
+| `locators` | Where the node is in the source, one entry per position, told apart by `kind`. `{kind: "pdf", page, bbox}`, one per docling provenance: `page` is the physical page from 1; `bbox` is `{l, t, r, b, coord_origin, unit}` with `coord_origin` `BOTTOMLEFT` or `TOPLEFT` as docling gives it and `unit` `"pt"` (PDF points on that page). *Markdown:* `{kind: "markdown", line_start, line_end}`, lines of the request's `main` file counted from 1, both included; a line ends at LF, CR or CRLF. `kind` is an open set (§7): a reader skips a locator whose kind it does not know |
+| `parent` | *Only when* the block is inside another delivered block (*Markdown:* a list item, and anything inside one): that block's `ref`, which comes earlier in `blocks`. The PDF mapper delivers none |
+| `text` | *Text nodes (`#/texts/…`) only.* The node's native text. PDF: the text layer's, docling's `text`, or its `orig` when `text` is empty. *Markdown:* its inline content's text without the Markdown syntax |
+| `role_uncertain` | *Text nodes only.* `true` when `text` came from `orig` (#84: docling emptied `text`, so the role it gave the node is not trusted); otherwise `false` (always, for Markdown) |
+| `image` | *Picture nodes (`#/pictures/…`) only.* The reference of the picture image (§4). `null` only when the source names a target that was not captured, such as a remote URL in Markdown; `source_target` then holds it. A PDF picture always has its image |
+| `alt` | *Pictures, only when* the source gives alternative text (*Markdown*): as written |
+| `source_target` | *Pictures, only when* the source names the image's target (*Markdown*): as written, a relative path or a URL. A relative target that matches no attachment of the request fails the request; its reason code is #312's |
+| `title` | *Pictures, only when* the source gives the image a title (*Markdown*) |
+| `native_text` | *Pictures only.* `[{ref, text, role_uncertain, locators}]`: the text nodes docling placed inside the picture (text-dense figures), native text of the source, kept apart from the picture's generated supplement (§3.3) and not in `markdown`. `[]` for Markdown |
+| `grid` | *Tables, only when* the cells are the source's own (*Markdown*): the table's grid, §3.3's grid shape. Such a table has no `table-status` entry and no status (§3.3) |
 | `markdown` | The block's part of the body Markdown, by kind below |
 
-Markdown by kind; a table or picture is told by docling's collection (`#/tables/…`,
-`#/pictures/…`), whatever its label (docling may label a table `document_index`):
+The PDF mapper's Markdown by kind; a table or picture is told by docling's collection
+(`#/tables/…`, `#/pictures/…`), whatever its label (docling may label a table
+`document_index`):
 
 | Kind | `markdown` |
 |---|---|
@@ -111,7 +123,19 @@ rebuilds them in v1 (profile limitations `INLINE_MATH_NOT_RECONSTRUCTED`,
 `INLINE_CODE_NOT_RECONSTRUCTED`).
 
 A caption or footnote that docling attaches to a table or picture is its own block right after
-it, in reading order. A table's cells are in its table enrichment (§3.3), not in blocks.
+it, in reading order. A PDF table's cells are in its table enrichment (§3.3), not in blocks.
+
+*Markdown:* the Markdown mapper's rule, by kind. A block with a `parent` is indented so that it
+stays inside its parent when the body Markdown is parsed (CommonMark's list item content
+indentation).
+
+| Kind | `markdown` |
+|---|---|
+| `list_item` | The source's list marker (`1.`, `-`, …), a space, and the item's first paragraph with its inline syntax |
+| `code` | The source's opening fence with its info string (the language), the code as written, the closing fence. No code enrichment reads it |
+| a table | A Markdown table of its cells (they are in `grid` as well) |
+| a picture | `![` + `alt` + `](` + `image`, or `source_target` when `image` is `null`, + `)` |
+| any other | The block's Markdown as written in the source, inline syntax kept; a reference link is written with its target inline, so its link definition is omitted (§3.4) |
 
 ### 3.3 Enrichments
 
@@ -133,7 +157,8 @@ is one entry per output field: `item_id` `<item>/caption`, `/description`, `/fig
 | `signals` | The item's signals, unchanged, including the Quality Check's judgement. `table-status` emits none of its own, so a table's signals are the Quality Check's only |
 
 **Supplement.** The enrichments whose target is a picture (Picture OCR and Picture
-Interpretation) are that picture's supplement, keyed by `target_refs`. Generated content
+Interpretation) are that picture's supplement, keyed by `target_refs`. A picture whose `image`
+is `null` has none. Generated content
 (the description, chart values, OCR text inside a picture) is only there: no block's
 `markdown` or `text` carries it.
 
@@ -144,7 +169,8 @@ column_header, row_header}]}`, with `row` and `col` counted from 0 (docling's of
 is its own block (§3.2). Its `status` and `signals` are the table's own state; every
 table is delivered with it, whatever its accuracy (#84 U2). The mapper adds no field beyond
 the grid, such as a model, metric or value association. A reader checks the status before
-relying on a table; what it does then is #82's.
+relying on a table; what it does then is #82's. A table with `grid` in its block (§3.2) has no
+`table-status` entry and no status: its cells are the source's own, read by no method.
 
 **Document Summary.** `content` is `{overview: [{text, evidence: [{section_id}]}], sections:
 [{section_id, heading, sentences: [{text}]}]}`. A `section_id` is the block ref of the
@@ -158,18 +184,26 @@ key, its input keys, `provider_artifact_ref` (the raw provider output) and `reus
 object keys, and a reader of the content has no use for the raw output that the content's
 own fields do not already give.
 
-### 3.4 Omitted native nodes
+### 3.4 Omitted source content
 
-Every native node of the docling document (texts, tables, pictures, key-value items and form
-items) is delivered exactly once, as a block or as a picture's `native_text` (#84 U1: no native
-text omitted, none delivered twice), except these, each listed in `omitted` with its reason:
+No native text is omitted and none delivered twice (#84 U1), except what is listed in `omitted`
+with its reason. An entry is `{ref, reason}` for a node, or `{ref: null, reason, locators}` for
+a source range that is no node (`locators` as in §3.2, at least one).
 
-| `reason` | Nodes | Why |
-|---|---|---|
-| `FURNITURE` | Nodes on docling's furniture layer: page headers, page footers, page numbers | Repeated page furniture, not body content |
+- PDF: every native node of the docling document (texts, tables, pictures, key-value items and
+  form items) is delivered exactly once, as a block or as a picture's `native_text`.
+- *Markdown:* every non-blank line of the `main` file is inside the `locators` of a delivered
+  block or of an `omitted` range.
 
-Anything else fails the request `CANONICAL_INVALID` rather than be delivered short (§6), none
-of it seen in the 21-paper corpus: a node on another docling layer (`background`,
+| `reason` | Entry | What | Why |
+|---|---|---|---|
+| `FURNITURE` | node | Nodes on docling's furniture layer: page headers, page footers, page numbers | Repeated page furniture, not body content |
+| `FRONT_MATTER` | range | *Markdown:* the YAML front matter, when the profile does not deliver it (#312 decides) | Metadata of the file, not body content |
+| `HTML_COMMENT` | range | *Markdown:* an HTML comment block | Not rendered; not body content |
+| `LINK_DEFINITION` | range | *Markdown:* a link reference definition | Its target is delivered in each link that uses it (§3.2) |
+
+In a PDF, anything else fails the request `CANONICAL_INVALID` rather than be delivered short
+(§6), none of it seen in the 21-paper corpus: a node on another docling layer (`background`,
 `invisible`, `notes`) fails `COVERAGE`; a key-value or form item in the body, which v1 does not
 map, fails `COVERAGE` while the mapper builds; an Enrichment item on a furniture node fails
 `REFERENCE_UNRESOLVED`.
@@ -193,7 +227,9 @@ scopes 3, 4 and 6):
 
 - It is the artifact's object key without `documents/{document_uid}/items/`: the item's
   64-hex reuse key, then the file's path inside the item, e.g.
-  `3a12…52bf/pages/382c…41ea4.png`.
+  `3a12…52bf/pages/382c…41ea4.png`. *Markdown:* the parse stage registers each attachment an
+  image uses as an item, as a PDF's picture crops are, so an attachment image has a reference
+  like any other.
 - No bucket, no `documents/` prefix, no scheme or host. It matches
   `^[0-9a-f]{64}(/[A-Za-z0-9_-][A-Za-z0-9._-]*)+$`, so it fits one or more URL path segments
   without escaping and has no `.` or `..` segment.
@@ -207,8 +243,8 @@ scopes 3, 4 and 6):
 | Field | Value |
 |---|---|
 | `ref` | The reference |
-| `kind` | `page_image`, `picture_image` or `evidence` |
-| `media_type` | `image/png` for `.png`, `application/json` for `.json`, otherwise `application/octet-stream` |
+| `kind` | `page_image`, `picture_image` (a Markdown attachment image too) or `evidence` |
+| `media_type` | By the file extension, in any case: `image/png` for `.png`, `image/jpeg` for `.jpg` and `.jpeg`, `image/gif` for `.gif`, `image/webp` for `.webp`, `application/json` for `.json`, otherwise `application/octet-stream`. An SVG stays `application/octet-stream`: served inline it can run script |
 | `sha256` | Lowercase hex of the stored object |
 | `size` | Its size in bytes |
 
@@ -232,18 +268,24 @@ passes only with a well-formed `candidate` in its result (admission spec §3, #2
 ## 6. Validation
 
 The whole candidate is validated, never a fragment (Canonical contract §5). Each check reads
-the content, the docling document and the stored objects, not the mapper's own intermediate
-values. The checks share with the mapper only the rules they hold it to (the `orig` rule and
+the content, the source (for a PDF, the docling document) and the stored objects, not the
+mapper's own intermediate values. `SCHEMA` and the three `REFERENCE_*` checks read the content
+alone and are the same for every source format; `COVERAGE` and `ARTIFACT` depend on the format.
+The *Markdown* rows are built with the Markdown mapper (#312). The checks share with the mapper only the rules they hold it to (the `orig` rule and
 the omission rules of §3.4), so a defect in one of those is not caught here.
 
 | Check | Passes when | On failure |
 |---|---|---|
-| `SCHEMA` | The content has exactly the fields of §3 with their types and values: `schema` is `canonical-content/v1`, every `status` is `unverified` or `disputed`; a `table-status` and a Document Summary `content` has exactly its §3.3 fields, or is `""` (no text) (other methods' `content` is their own) | `CANONICAL_INVALID` |
-| `REFERENCE_FORM` | Every reference (page `image`, picture `image`, `evidence_refs`, manifest `ref`) matches §4's pattern | `CANONICAL_INVALID` |
+| `SCHEMA` | The content has exactly the fields of §3 with their types and values: `schema` is `canonical-content/v1`, every `status` is `unverified` or `disputed`, every locator's `kind` is one §3.2 lists with exactly its fields, every `omitted` `reason` is one §3.4 lists, a picture's `image` is `null` only with a `source_target`; a `table-status` and a Document Summary `content` has exactly its §3.3 fields, or is `""` (no text) (other methods' `content` is their own) | `CANONICAL_INVALID` |
+| `REFERENCE_FORM` | Every reference (page `image`, picture `image` when not `null`, `evidence_refs`, manifest `ref`) matches §4's pattern | `CANONICAL_INVALID` |
 | `REFERENCE_UNLISTED` | Every reference used outside the manifest is in it, and every manifest entry is used | `CANONICAL_INVALID` |
-| `REFERENCE_UNRESOLVED` | Every `target_refs` entry is a block ref, a picture's `native_text` ref or `#`; every summary `section_id` is a block ref or `#/body`; block refs are unique; every table and picture block is the target of at least one enrichment, so its status can be found | `CANONICAL_INVALID` |
-| `COVERAGE` | Every text, table and picture node of the assembly document is delivered once or listed in `omitted` under a rule of §3.4, and not both; each delivered text equals the node's `text`, or its `orig` when `text` is empty (#84 U1) | `CANONICAL_INVALID` |
-| `ARTIFACT` | Every manifest entry's object exists with that sha256 and size; for a page or picture image, that sha256 is also the one its group or the assembly declared | `ARTIFACT_MISMATCH` |
+| `REFERENCE_UNRESOLVED` | Every `target_refs` entry is a block ref, a picture's `native_text` ref or `#`; every summary `section_id` is a block ref or `#/body`; block refs are unique; every `parent` is the ref of an earlier block; every table block without `grid` and every picture block with an `image` is the target of at least one enrichment, so its status or supplement can be found | `CANONICAL_INVALID` |
+| `COVERAGE` | PDF: every text, table and picture node of the assembly document is delivered once or listed in `omitted` under a rule of §3.4, and not both; each delivered text equals the node's `text`, or its `orig` when `text` is empty (#84 U1). *Markdown:* every non-blank line of the `main` file is inside the `locators` of a delivered block or an `omitted` range. It reads the source file, not the parser's output, so a parser that drops a block fails it | `CANONICAL_INVALID` |
+| `ARTIFACT` | Every manifest entry's object exists with that sha256 and size; for a page or picture image, that sha256 is also the one its group or the assembly declared; *Markdown:* for an attachment image, the one its `source_files` entry gives | `ARTIFACT_MISMATCH` |
+
+The Markdown `COVERAGE` gives up two things the PDF one has: a delivered text is not compared
+with its source, and a locator wider than its block passes, so a line delivered only in part is
+not caught. The Markdown mapper's own tests hold those (#312).
 
 The mapper has no other output, so the Processing Result's own checks (outcome record digests,
 the completeness rule) are not repeated here. An evidence file has no digest declared before
@@ -276,7 +318,10 @@ renamed or given another meaning) is a new schema version, rolled out by expand 
 (#55 D3): readers learn v2 before any writer produces it, and v1 content stays readable. A
 field added that a v1 reader may ignore is not a new version, so a reader ignores keys it does
 not know (§6's `SCHEMA` holds the writer to §3, not the reader). A new value in a closed set
-(`status`, an artifact `kind`, an `omitted` `reason`) is a new version. An enrichment's
+(`status`, an artifact `kind`, an `omitted` `reason`) is a new version. `locators[].kind` is an
+open set: a reader skips a locator whose kind it does not know, so a new kind (a PPTX slide, a
+video time range) is not a new version; the change that adds it lists it in §3.2, and `SCHEMA`
+holds the writer to the kinds listed. An enrichment's
 `content` is its method's (`method_ref`), except the two shapes §3.3 fixes, which change only
 with a new schema version.
 

@@ -405,6 +405,7 @@ body = {"count": len(entries), "digest": f"{digest:064x}"}
 - `blocks`：本文依閱讀順序的區塊，每個有 `ref`（區塊在這個 revision 裡的識別，例如 `#/texts/3`）、`kind`、`markdown`。整份文件的 Markdown 是所有 `markdown` 用空行（`"\n\n"`）接起來。
 - `artifacts`：產物清單，每筆 `{"ref", "kind", "media_type", "sha256", "size"}`。`ref` 就是讀產物用的 `reference`；用 `sha256` 與 `size` 檢查讀到的產物（產物讀取的 header 就是這兩個值；用 SDK 時它已檢查過）。
 - 產品要守的內容義務（DR E1）：由 enrichment 產生的內容要帶它的狀態與指回原圖或原表的位置；表格的狀態要到達結果（規則見 #295）；文件的已知限制要到達引用；原文與生成的內容要分得開。細節在內容規格 §3.3、§3.5。
+- 區塊帶 `grid` 的表格（Markdown 原生的表格）沒有狀態，也沒有 `table-status` enrichment：格子就是來源自己的。圖片區塊 `markdown` 裡的目標，只有在 `image` 有值時才是產物參照（用 `artifact()` 讀）；`image` 是 `null` 時，目標是來源自己的網址，不在 `artifacts`，平台沒有那張圖。細節在內容規格 §3.2、§3.3。
 
 `X-Source-Revision-Created-At` 是這份內容的 Source Revision 建立的時間，你的查詢結果要帶的「新鮮度」就是它（DR B6、E4）；文件狀態的 `current.source_revision_created_at` 是同一個值。內容物件的格式在 [Canonical 內容規格](knowledge-platform-canonical-content-spec.md)。
 
