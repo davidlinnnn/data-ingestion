@@ -5,6 +5,7 @@ content it builds, changed one way per check."""
 import copy
 import hashlib
 import json
+from pathlib import Path
 
 import pytest
 from docling_core.types.doc.base import BoundingBox, CoordOrigin, Size
@@ -239,7 +240,9 @@ async def test_blocks_follow_reading_order_and_render_the_body_markdown(store):
     assert block(content, "#/texts/9")["markdown"] == "- first point"
     assert [b["markdown"] for b in content["blocks"][:2]] == ["# A paper", "## Method"]
     box = {"l": 72.0, "t": 760.0, "r": 300.0, "b": 750.0, "coord_origin": "BOTTOMLEFT"}
-    assert block(content, "#/texts/1")["locators"] == [{"page": 1, "bbox": box | {"unit": "pt"}}]
+    assert block(content, "#/texts/1")["locators"] == [
+        {"kind": "pdf", "page": 1, "bbox": box | {"unit": "pt"}}
+    ]
     assert content["pages"] == [{"page": 1, "width": 612.0, "height": 792.0,
                                  "image": content["artifacts"][0]["ref"]}]  # fmt: skip
 
@@ -401,6 +404,7 @@ CHANGES = {
         lambda c: c["enrichments"][0].update(status="verified"),
         lambda c: block(c, "#/tables/0").update(text="cells"),
         lambda c: block(c, "#/pictures/0").update(image=None),  # a picture without its image
+        lambda c: block(c, "#/texts/1")["locators"][0].pop("kind"),
         lambda c: c["enrichments"][2]["content"].update(association={"A": "0.9"}),
         lambda c: c["enrichments"][2]["content"]["grid"]["cells"][0].pop("row_span"),
         lambda c: c["enrichments"][-1]["content"]["sections"][0]["sentences"][0].pop("text"),
@@ -427,6 +431,8 @@ CHANGES = {
             {**block(c, "#/pictures/0")["native_text"][0], "ref": "#/texts/1"}),  # delivered twice
         lambda c: c["omitted"].clear(),  # furniture neither delivered nor left out
         lambda c: c["omitted"].append({"ref": "#/texts/2", "reason": "FURNITURE"}),
+        lambda c: c["omitted"].append({"ref": None, "reason": "FRONT_MATTER", "locators": [
+            {"kind": "markdown", "line_start": 1, "line_end": 3}]}),  # a source range: no PDF rule
     ],
 }  # fmt: skip
 
@@ -482,3 +488,69 @@ async def test_a_page_image_that_differs_from_its_declared_digest_fails(store):
         await mapping.validate(content, result(), document(), store)
 
     assert caught.value.reason == "ARTIFACT_MISMATCH"
+
+
+# --- a Markdown content (spec §3, #316): the checks that read the content alone ---------------
+
+# Hand-written to the spec over runbook.md beside it; the Markdown mapper is #312's.
+MARKDOWN = json.loads(
+    (Path(__file__).parent / "fixtures/markdown-content/runbook.content.json").read_text()
+)
+LINE_6 = {"kind": "markdown", "line_start": 6, "line_end": 6}
+
+
+def test_a_markdown_content_passes_the_checks_that_read_the_content_alone():
+    mapping.check_content(copy.deepcopy(MARKDOWN))
+
+
+MARKDOWN_CHANGES = {
+    "SCHEMA": [
+        lambda c: c["omitted"][0].update(reason="FOOTNOTE"),  # not in the closed set
+        lambda c: block(c, "#/texts/0")["locators"][0].update(page=1),
+        lambda c: block(c, "#/texts/0")["locators"][0].pop("line_end"),
+        lambda c: block(c, "#/texts/1")["locators"][0].update(line_start=12),  # ends before
+        lambda c: block(c, "#/texts/0")["locators"][0].update(line_start=0),
+        lambda c: block(c, "#/texts/0").update(locators=[LINE_6 | {"kind": "pdf"}]),
+        lambda c: block(c, "#/texts/0").update(locators=[{"kind": "pptx", "slide": 2}]),
+        lambda c: block(c, "#/pictures/1").pop("source_target"),  # no image and no target
+        lambda c: block(c, "#/pictures/0").update(alt=None),
+        lambda c: block(c, "#/texts/0").update(grid=block(c, "#/tables/0")["grid"]),
+        lambda c: block(c, "#/tables/0").update(alt="cells"),
+        lambda c: block(c, "#/texts/4").update(parent=None),
+        lambda c: c["omitted"][0].pop("locators"),  # a source range must say where
+        lambda c: c["omitted"][0].update(locators=[]),
+        lambda c: c["omitted"].append({"ref": "#/texts/0", "reason": "FURNITURE",
+                                       "locators": [LINE_6]}),  # fmt: skip
+        lambda c: c["omitted"][0].update(reason="FURNITURE"),  # furniture is a node
+        lambda c: c["omitted"].append({"ref": "#/texts/0", "reason": "FRONT_MATTER"}),  # a range
+    ],
+    "REFERENCE_FORM": [
+        lambda c: block(c, "#/pictures/0").update(image="assets/report.png"),
+        lambda c: block(c, "#/pictures/0").update(image=""),
+    ],
+    "REFERENCE_UNLISTED": [
+        lambda c: c["artifacts"].clear(),
+    ],
+    "REFERENCE_UNRESOLVED": [
+        lambda c: block(c, "#/tables/0").pop("grid"),  # a table of the parser's: needs a status
+        lambda c: c["enrichments"].clear(),  # a captured picture: needs its supplement
+        lambda c: block(c, "#/texts/4").update(parent="#/texts/99"),
+        lambda c: block(c, "#/texts/3").update(parent="#/texts/8"),  # a later block
+        lambda c: c["enrichments"].append({  # a status on the source's own cells
+            **c["enrichments"][0], "target_refs": ["#/tables/0"], "content": "",
+            "method_ref": {"id": "table-status", "version": 1, "digest": "e" * 64}}),
+        lambda c: c["enrichments"][0]["target_refs"].append("#/pictures/1"),  # not captured
+    ],
+}  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    "check,change",
+    [(check, change) for check, changes in MARKDOWN_CHANGES.items() for change in changes],
+    ids=[f"{check}-{n}" for check, ch in MARKDOWN_CHANGES.items() for n in range(len(ch))],
+)
+def test_a_markdown_content_that_breaks_a_check_fails_it(check, change):
+    with pytest.raises(ProcessingFailure) as caught:
+        mapping.check_content(broken(MARKDOWN, change))
+
+    assert (caught.value.reason, caught.value.metadata["check"]) == ("CANONICAL_INVALID", check)

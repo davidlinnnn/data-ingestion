@@ -8,13 +8,15 @@ and module digest are the Processing Profile's (spec §8), and finalize runs it.
     incomplete(failed, unjudged) -> ProcessingFailure | None   the completeness rule
     content_key(document_uid, request_id) -> str               the content object's key
     build(result, document, store) -> dict                     the content (spec §3, §4)
+    check_content(content) -> None                             spec §6's checks of the content
+                                                               alone, for every source format
     validate(content, result, document, store) -> None         spec §6; raises ProcessingFailure
 """
 
 import re
 from collections import Counter
 from pathlib import PurePosixPath
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 from docling_core.types.doc.document import DoclingDocument
 from pydantic import (
@@ -35,7 +37,8 @@ ID = "canonical-mapping"
 VERSION = 1
 SCHEMA = "canonical-content/v1"
 REFERENCE = re.compile(r"[0-9a-f]{64}(/[A-Za-z0-9_-][A-Za-z0-9._-]*)+")  # spec §4
-MEDIA_TYPES = {".png": "image/png", ".json": "application/json"}
+MEDIA_TYPES = {".png": "image/png", ".json": "application/json", ".jpg": "image/jpeg",
+               ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp"}  # fmt: skip
 NATIVE = ("texts", "tables", "pictures", "key_value_items", "form_items")  # every native node
 DETAIL_MAX = 200  # metadata.detail reaches the Source (admission spec §5.5): bounded
 OMITTED = {"furniture": "FURNITURE"}  # a content layer -> its reason in `omitted` (§3.4)
@@ -140,7 +143,10 @@ def _tables(document: dict[str, Any]) -> dict[str, str]:
 
 
 def _locators(node: dict[str, Any]) -> list[dict[str, Any]]:
-    return [{"page": p["page_no"], "bbox": {**p["bbox"], "unit": "pt"}} for p in node["prov"]]
+    return [
+        {"kind": "pdf", "page": p["page_no"], "bbox": {**p["bbox"], "unit": "pt"}}
+        for p in node["prov"]
+    ]
 
 
 async def build(result: dict[str, Any], document: dict[str, Any], store: ObjectStore) -> dict:
@@ -164,7 +170,8 @@ async def build(result: dict[str, Any], document: dict[str, Any], store: ObjectS
                 size, digest = len(data), sha256(data)
             if size is None:
                 raise _mismatch(ref)
-            media = MEDIA_TYPES.get(PurePosixPath(ref).suffix, "application/octet-stream")
+            suffix = PurePosixPath(ref).suffix.lower()
+            media = MEDIA_TYPES.get(suffix, "application/octet-stream")
             artifacts[ref] = {"ref": ref, "kind": kind, "media_type": media,
                               "sha256": digest, "size": size}  # fmt: skip
         return ref
@@ -305,9 +312,42 @@ class _Box(_Model):
     unit: Literal["pt"]
 
 
-class _Locator(_Model):
+class _PdfLocator(_Model):
+    kind: Literal["pdf"]
     page: StrictInt = Field(ge=1)
     bbox: _Box
+
+
+class _MarkdownLocator(_Model):
+    kind: Literal["markdown"]
+    line_start: StrictInt = Field(ge=1)
+    line_end: StrictInt = Field(ge=1)
+
+    @model_validator(mode="after")
+    def _in_order(self) -> "_MarkdownLocator":
+        if self.line_end < self.line_start:
+            raise ValueError(f"lines {self.line_start}-{self.line_end}")
+        return self
+
+
+# The writer is held to the kinds §3.2 lists; a reader skips a kind it does not know (§7).
+_Locator = Annotated[_PdfLocator | _MarkdownLocator, Field(discriminator="kind")]
+
+
+class _Cell(_Model):
+    row: StrictInt = Field(ge=0)
+    col: StrictInt = Field(ge=0)
+    row_span: StrictInt = Field(ge=1)
+    col_span: StrictInt = Field(ge=1)
+    text: StrictStr
+    column_header: StrictBool
+    row_header: StrictBool
+
+
+class _Grid(_Model):
+    num_rows: StrictInt = Field(ge=0)
+    num_cols: StrictInt = Field(ge=0)
+    cells: list[_Cell]
 
 
 class _NativeText(_Model):
@@ -317,7 +357,13 @@ class _NativeText(_Model):
     locators: list[_Locator]
 
 
-_BY_COLLECTION = {"texts": {"text", "role_uncertain"}, "pictures": {"image", "native_text"}}
+# A collection's fields: those every block of it has, and those it has only when (§3.2).
+_BY_COLLECTION = {
+    "texts": ({"text", "role_uncertain"}, set()),
+    "tables": (set(), {"grid"}),
+    "pictures": ({"image", "native_text"}, {"alt", "source_target", "title"}),
+}
+_ALWAYS = {"ref", "kind", "locators", "markdown"}
 
 
 class _Block(_Model):
@@ -325,17 +371,28 @@ class _Block(_Model):
     kind: StrictStr
     locators: list[_Locator]
     markdown: StrictStr
+    parent: StrictStr | None = None
     text: StrictStr | None = None
     role_uncertain: StrictBool | None = None
     image: StrictStr | None = None
     native_text: list[_NativeText] | None = None
+    alt: StrictStr | None = None
+    source_target: StrictStr | None = None
+    title: StrictStr | None = None
+    grid: _Grid | None = None
 
     @model_validator(mode="after")
     def _fields_of_its_collection(self) -> "_Block":
-        wanted = _BY_COLLECTION.get(_collection(self.ref), set())
-        given = self.model_fields_set & {"text", "role_uncertain", "image", "native_text"}
-        if given != wanted or any(getattr(self, name) is None for name in wanted):
-            raise ValueError(f"{self.ref}: fields {sorted(given)}, expected {sorted(wanted)}")
+        every, only_when = _BY_COLLECTION.get(_collection(self.ref), (set(), set()))
+        given = self.model_fields_set - _ALWAYS
+        if not every <= given <= every | only_when | {"parent"}:
+            raise ValueError(f"{self.ref}: fields {sorted(given)}, required {sorted(every)}, "
+                             f"allowed {sorted(only_when | {'parent'})}")  # fmt: skip
+        # Only a picture's image may be null, and only when the source names its target (§3.2).
+        if null := {name for name in given if getattr(self, name) is None} - {"image"}:
+            raise ValueError(f"{self.ref}: {sorted(null)} null")
+        if "image" in given and self.image is None and self.source_target is None:
+            raise ValueError(f"{self.ref}: no image and no source target")
         return self
 
 
@@ -408,8 +465,18 @@ class _Limitation(_Model):
 
 
 class _Omitted(_Model):
-    ref: StrictStr
-    reason: Literal["FURNITURE"]
+    ref: StrictStr | None  # null for a source range that is no node
+    reason: Literal["FURNITURE", "FRONT_MATTER", "HTML_COMMENT", "LINK_DEFINITION"]
+    locators: list[_Locator] | None = Field(default=None, min_length=1)
+
+    @model_validator(mode="after")
+    def _a_node_or_a_range(self) -> "_Omitted":
+        ranged = "locators" in self.model_fields_set
+        if (self.ref is None) != ranged or (ranged and self.locators is None):
+            raise ValueError("a node has a ref and no locators; a source range the reverse")
+        if ranged == (self.reason == "FURNITURE"):  # §3.4: furniture is a node, the rest ranges
+            raise ValueError(f"{self.reason} is not a {'range' if ranged else 'node'}")
+        return self
 
 
 class _Artifact(_Model):
@@ -431,22 +498,6 @@ class _Content(_Model):
     limitations: list[_Limitation]
     omitted: list[_Omitted]
     artifacts: list[_Artifact]
-
-
-class _Cell(_Model):
-    row: StrictInt = Field(ge=0)
-    col: StrictInt = Field(ge=0)
-    row_span: StrictInt = Field(ge=1)
-    col_span: StrictInt = Field(ge=1)
-    text: StrictStr
-    column_header: StrictBool
-    row_header: StrictBool
-
-
-class _Grid(_Model):
-    num_rows: StrictInt = Field(ge=0)
-    num_cols: StrictInt = Field(ge=0)
-    cells: list[_Cell]
 
 
 class _Table(_Model):
@@ -484,36 +535,28 @@ CONTENT_OF = {"table-status": _Table, "document-summary": _Summary}  # spec §3.
 # --- validation (spec §6) -----------------------------------------------------------------
 
 
-async def validate(
-    content: dict[str, Any], result: dict[str, Any], document: dict[str, Any], store: ObjectStore
-) -> None:
-    """Spec §6, in its order. Reads the content, the docling document and the stored objects,
-    never the mapper's intermediate values. Raises ProcessingFailure CANONICAL_INVALID, or
-    ARTIFACT_MISMATCH for the ARTIFACT check."""
-
-    def schema() -> None:
-        _Content.model_validate(content)
-        for i, e in enumerate(content["enrichments"]):
-            if e["content"] == "":
-                continue  # a method's no_text outcome (§3.3): nothing to read, delivered empty
-            if model := CONTENT_OF.get(e["method_ref"]["id"]):
-                try:
-                    model.model_validate(e["content"])
-                except ValidationError as exc:
-                    raise _invalid("SCHEMA", ".".join(
-                        ["enrichments", str(i), "content"]
-                        + [str(part) for part in exc.errors()[0]["loc"]]
-                    )) from None  # fmt: skip
-
+def check_content(content: dict[str, Any]) -> None:
+    """Spec §6's SCHEMA and REFERENCE_* checks, in its order: they read the content alone, so
+    they hold for every source format. Raises ProcessingFailure CANONICAL_INVALID. CPU-bound."""
     try:
-        await in_thread(schema)
+        _Content.model_validate(content)
     except ValidationError as exc:
-        location = ".".join(str(part) for part in exc.errors()[0]["loc"])
-        raise _invalid("SCHEMA", location) from None
+        raise _invalid("SCHEMA", ".".join(str(part) for part in exc.errors()[0]["loc"])) from None
+    for i, e in enumerate(content["enrichments"]):
+        if e["content"] == "":
+            continue  # a method's no_text outcome (§3.3): nothing to read, delivered empty
+        if model := CONTENT_OF.get(e["method_ref"]["id"]):
+            try:
+                model.model_validate(e["content"])
+            except ValidationError as exc:
+                raise _invalid("SCHEMA", ".".join(
+                    ["enrichments", str(i), "content"]
+                    + [str(part) for part in exc.errors()[0]["loc"]]
+                )) from None  # fmt: skip
 
     blocks, enrichments = content["blocks"], content["enrichments"]
     used = [page["image"] for page in content["pages"]]
-    used += [block["image"] for block in blocks if "image" in block]
+    used += [block["image"] for block in blocks if block.get("image") is not None]
     used += [ref for e in enrichments for ref in e["evidence_refs"]]
     listed = [entry["ref"] for entry in content["artifacts"]]
     for ref in used + listed:
@@ -537,8 +580,34 @@ async def validate(
             sections |= {x["section_id"] for o in e["content"]["overview"] for x in o["evidence"]}
     if unknown := sections - set(refs) - {"#/body"}:
         raise _invalid("REFERENCE_UNRESOLVED", min(unknown))
-    if untargeted := {r for r in refs if _collection(r) in ("tables", "pictures")} - targets:
+    # A table's status or a picture's supplement is found by its target; a table whose cells
+    # are the source's own (grid) has no status and a picture not captured no supplement (§3.3).
+    grids = {b["ref"] for b in blocks if "grid" in b}
+    uncaptured = {b["ref"] for b in blocks if b.get("image", "") is None}
+    needed = {r for r in refs if _collection(r) in ("tables", "pictures")} - grids - uncaptured
+    if untargeted := needed - targets:
         raise _invalid("REFERENCE_UNRESOLVED", min(untargeted))
+    statuses = {t for e in enrichments if e["method_ref"]["id"] == "table-status"
+                for t in e["target_refs"]}  # fmt: skip
+    if targeted := (grids & statuses) | (uncaptured & targets):
+        raise _invalid("REFERENCE_UNRESOLVED", min(targeted))
+    earlier: set[str] = set()
+    for block in blocks:
+        if "parent" in block and block["parent"] not in earlier:
+            raise _invalid("REFERENCE_UNRESOLVED", block["ref"])
+        earlier.add(block["ref"])
+
+
+async def validate(
+    content: dict[str, Any], result: dict[str, Any], document: dict[str, Any], store: ObjectStore
+) -> None:
+    """Spec §6, in its order, for a paper PDF. Reads the content, the docling document and the
+    stored objects, never the mapper's intermediate values. Raises ProcessingFailure
+    CANONICAL_INVALID, or ARTIFACT_MISMATCH for the ARTIFACT check."""
+    await in_thread(check_content, content)
+    blocks = content["blocks"]
+    refs = [block["ref"] for block in blocks]
+    inside = _inside(blocks)
 
     delivered = {block["ref"]: block for block in blocks}
     delivered |= {entry["ref"]: entry for entry in inside}
@@ -556,7 +625,7 @@ async def validate(
             if delivered[ref]["text"] != _native_text(node)[0]:
                 raise _invalid("COVERAGE", ref)
     if extra := (set(delivered) | set(omitted)) - set(nodes):
-        raise _invalid("COVERAGE", min(extra))
+        raise _invalid("COVERAGE", min(r or "an omitted source range" for r in extra))
 
     native = result["native"]
     declared = {i["ref"]: i["sha256"] for i in native["page_images"] + native["picture_images"]}
