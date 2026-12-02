@@ -182,13 +182,13 @@ sequenceDiagram
 
 **啟動流程。** 上面各節的步驟，在一個 Build 第一次啟動時照這個順序做（單一 Build；多個 Build 見 §3.7）：
 
-1. `GET /report/v1/builds`，和自己的資料庫比對（§3.10）。每次啟動都先做。重啟時接著做第 3 步，然後看還差什麼：還沒存 cursor（bootstrap 沒做完）就從第 4 步起；有 cursor、但平台列的這個 Build 不是 `serving`（切換沒送到，或當機在第 5 步之後）就做第 6–8 步；都不是，就是一般重啟，從存下的 cursor 讀 feed。
+1. `GET /report/v1/builds`，和自己的資料庫比對（§3.10）。每次啟動都先做。重啟時，平台沒列出這個 Build 就先做第 2 步（第一次的 `building` 沒送到；平台遺失寫入時照 §3.9），再做第 3 步，然後看還差什麼：還沒存 cursor（bootstrap 沒做完）就從第 4 步起；有 cursor、但平台列的這個 Build 不是 `serving`（切換沒送到，或當機在第 5 步之後）就做第 6–8 步；都不是，就是一般重啟：補送已存、還沒回報的 backfill（第 8 步），然後從存下的 cursor 讀 feed。
 2. 平台沒列出這個 Build：報 `building`（`PUT /report/v1/builds/{build_id}` `{"state": "building"}`，§3.7）。**在這之前，這個 Build 的登記、事實、heartbeat、view、attempt 回報都回 `404`。** Build 從這時起存在，heartbeat 也從這時起要在 `update_interval_s` 內送（§3.5），bootstrap 期間也一樣。
 3. 補送還沒被平台接受的事實（§3.4），處理當機留下的未完成登記（§3.3）。
 4. 還沒有存過 cursor：bootstrap。`GET /read/v1/feed` 不帶 cursor，回應的 `next_cursor` 就是 feed 頭，先記在記憶體。
 5. 列舉每個開了這個 projection 的 Source 的文件並逐一 reconcile，再 reconcile 儲存裡有、列舉沒列出的（上段）。全部做完才把第 4 步的 feed 頭存成你的 cursor：中途當機時，重啟會因為沒有 cursor 而重做整個 bootstrap。
 6. 送一份 repair view（§3.6）。
-7. 切換：報 `serving`，`feed_position` 是你存的 cursor，`replaces` 是目前 serving 的 Build（沒有就 `null`），`switch_seq` 先存再送（§3.7）。bootstrap 花太久、`feed_position` 之後的事件已經等了 300 秒以上，平台回 `GATE_FAILED` `caught_up`：先讀 feed 讀到空頁，再用新的 cursor 重送。被 gate 擋下的切換平台沒有記下，重送沿用同一個 `switch_seq`。
+7. 切換：報 `serving`，`feed_position` 是你存的 cursor，`replaces` 是目前 serving 的 Build（沒有就 `null`），`switch_seq` 先存再送（§3.7）。bootstrap 花太久、`feed_position` 之後的事件已經等了 300 秒以上，平台回 `GATE_FAILED` `caught_up`：先讀 feed 讀到空頁，再用新的 cursor 重送。`caught_up`、`coverage`、`removed_documents` 擋下的切換平台沒有記下，重送可以沿用同一個 `switch_seq`。`replaces` 擋下時，另一個切換已經成功，可能用掉了這個號：重讀 `GET /report/v1/builds`，取比列出的每一個都高的號（先存再送）。號不夠高的 `serving` 報告被當成遲到，回 `200` 卻不切換，所以 `serving` 報告回 `200` 時要確認回應的 `state` 是 `serving`（規格 §7.4 Builds；`kp_admission/serving.py` 只對高於上一次切換的號檢查 gate）。
 8. 切換之後回報 bootstrap 讀過的 Source 的 backfill（§3.8）。這些 `(source_id, profile_seq)` 在第 5 步和 cursor 一起存下，回報之後才清掉，當機重啟時補送。然後持續讀 feed（§3.1）、送 heartbeat。
 
 來源：DR A4；規格 §7.4 Identity（「A Build exists once the projection reported its state; its other routes are `404` before」），`kp_admission/serving.py` 各回報路徑共用的 Build 檢查；測試只涵蓋事實與 heartbeat 兩條路徑：`test_serving.py::test_reports_come_from_a_registered_projection_about_a_build_it_reported`、`test_repair.py::test_an_owner_puts_erased_builds_back_in_order`。被擋下的切換不改任何東西：`test_serving.py::test_a_switch_that_fails_a_gate_changes_nothing`。**做法：** 最小範例的 `start()`、`bootstrap()`、`switch()` 照第 1–6 步做，第 7 步不處理 `GATE_FAILED`、第 8 步提早在第 5 步裡做（§8.1）；`test_minimal_projection.py::test_a_document_goes_to_ready_and_a_deletion_removes_it`、`::test_a_restart_resumes_from_its_database_without_reading_everything_again`。
@@ -303,7 +303,8 @@ body = {"count": len(entries), "digest": f"{digest:064x}"}
 - 條件是 reconcile 判斷「已經有這一版」時看的是儲存本身，不是另外記的狀態；否則掉的項目會被當成已經有，不會寫回。
 - 先送 view 還是先重跑都可以，不必等 view `installed`：寫回的文件取新的 `fact_version`，比 view 的 `watermark` 高，view 裝上時不會被蓋掉（上段的替換規則）。view 被 `VIEW_DISCARDED` 時照上表處理，不影響這一輪。
 - 這是低優先的工作，和事件走同一個序列化（同一份文件同一時間一個 reconcile，§3.2），同一個 Build 同一時間只跑一輪。
-- 一個要求跑一輪。例外：一輪跑完、view 也裝上之後，緊接著的 heartbeat 又要求 `heartbeat_mismatch`，鏡像剛照儲存換過，問題就不在儲存，而在 digest 的算法或在途的回報（§9.3）：送 view 回應要求，但不再跑一輪。reference projection 與最小範例都**不做**這一步：它們只送 view，`test_minimal_projection.py::test_a_heartbeat_that_does_not_match_is_answered_by_a_repair_view` 驗證的是 view 之後掉的那份在鏡像裡是 `removed`，`test_reference_composite.py::test_a_tampered_product_is_repaired_by_the_next_heartbeat_with_a_row_per_document` 驗證的是改壞的 revision 照樣進了鏡像。
+- 一個要求跑一輪。例外：一輪跑完、view 也裝上之後，heartbeat 又不一致，鏡像剛照儲存換過，問題就不在儲存，而在 digest 的算法或在途的回報（§9.3）：從此只送 view 回應要求、不再跑一輪，直到儲存或程式有變動（例如重啟）。
+- 成本：一輪是整個儲存與所有列舉的 reconcile。`writes_lost` 時平台要求每個 Build 送 view（§3.9），每個 Build 都會跑一輪。reference projection 與最小範例都**不做**這一步：它們只送 view，`test_minimal_projection.py::test_a_heartbeat_that_does_not_match_is_answered_by_a_repair_view` 驗證的是 view 之後掉的那份在鏡像裡是 `removed`，`test_reference_composite.py::test_a_tampered_product_is_repaired_by_the_next_heartbeat_with_a_row_per_document` 驗證的是改壞的 revision 照樣進了鏡像。
 
 來源：DR §5.4；規格 §7.4 Repair views；`test_repair.py::test_a_complete_view_replaces_the_mirror_and_ends_the_request`、`::test_pages_out_of_order_or_repeated_install_the_same_mirror`、`::test_a_view_past_its_lifetime_is_discarded_and_a_fresh_one_asked`、`::test_a_view_the_expiry_fence_stops_is_discarded_whole`、`::test_a_key_stored_and_registered_is_pending_and_keeps_serving`、`test_reference_repair.py::test_a_superseded_view_sends_no_more_pages_and_the_next_heartbeat_answers_the_request`、`::test_a_view_is_sent_once_before_a_switch_and_not_again_when_the_switch_is_retried`。
 
@@ -331,7 +332,7 @@ body = {"count": len(entries), "digest": f"{digest:064x}"}
 
 | gate | 沒過的意思 | 要做的事 |
 |---|---|---|
-| `replaces` | `replaces` 不是目前 serving 的 Build（例如兩個切換同時送，後到的那個） | 重讀 `GET /report/v1/builds`，用正確的 `replaces` 重送 |
+| `replaces` | `replaces` 不是目前 serving 的 Build（例如兩個切換同時送，後到的那個） | 重讀 `GET /report/v1/builds`，用正確的 `replaces` 與比列出的都高的 `switch_seq` 重送（§3.2 啟動流程第 7 步） |
 | `caught_up` | `feed_position` 之後最舊的 feed 事件已經等了 300 秒以上 | 繼續讀 feed，讀到空頁（已追上）後用新的 `feed_position` 重送 |
 | `coverage` | 這個 Build serve 的文件數比它要取代的少 | 等它寫完更多文件再重送 |
 | `removed_documents` | 它有 `included` 或 `pending` 事實指向已刪除、不存在、或已改綁到別處的文件 | 處理完那些文件的 narrowing 事件再重送 |
@@ -950,7 +951,7 @@ log 每行建議帶：`projection`、`build_id`、`document_uid`、`resource_id`
 
 **怎麼 retry？** 連線錯誤、逾時、`429`、`5xx` 原樣重送，照 `Retry-After` 等；`503 CONTENT_MISSING` 除外。`4xx` 不重試，照意思處理。一筆事實從 `issued_at` 起 24 小時內送不成功就放棄，改送 repair view。SDK 自己重試，預設 5 次。見 §6。
 
-**當機重啟後從哪裡接？** 從自己存的 cursor 讀 feed。啟動時先 `GET /report/v1/builds` 和資料庫比對；把還沒被接受的事實重送；未完成的登記要不做完、要不當放棄的寫入回報；還沒存 cursor 就重做 bootstrap；該 serve 的 Build 還不是 `serving` 就補做 view 與切換；補送還沒回報的 backfill（§3.2 啟動流程）。見 §3.1、§3.3、§3.10。
+**當機重啟後從哪裡接？** 從自己存的 cursor 讀 feed。啟動時先 `GET /report/v1/builds` 和資料庫比對；平台沒列出你的 Build 就先報 `building`；把還沒被接受的事實重送；未完成的登記要不做完、要不當放棄的寫入回報；還沒存 cursor 就重做 bootstrap；該 serve 的 Build 還不是 `serving` 就補做 view 與切換；補送還沒回報的 backfill（§3.2 啟動流程）。見 §3.1、§3.3、§3.10。
 
 **同一個事件收到兩次怎麼辦？** 照常處理。reconcile 讀的是文件現況，儲存已經是那個版本就什麼都不做；回報重送也安全。見 §3.2、§6.1。
 
