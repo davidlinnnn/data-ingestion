@@ -22,6 +22,8 @@ contract of canonical consumption DR E4. A second role: it never runs in the rea
 - **`tables`** gives the status of each PDF table of the Document (#295), so whatever table
   the snippet quotes, the result carries its status: an `unverified` value is never quoted
   without it (content spec §3.3). A Markdown source's own table has none and is not listed.
+  shortcut: the snippet does not say which listed table it quotes; tie each fragment to its
+  table's `ref` if a reader needs the binding the spec asks for.
 - **A composite serving Build** (#282) answers one result per product: the Documents of one
   Resource, their Markdown joined in `document_uid` order and searched as one text. It names
   each Document with its served revisions and its `tables` (`documents`), is `stale` when one
