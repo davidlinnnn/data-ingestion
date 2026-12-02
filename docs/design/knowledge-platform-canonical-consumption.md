@@ -10,6 +10,11 @@ instead of this record: the protocol of §3–§5 as it is built, with the HTTP
 calls and the consumer SDK. The endpoint names in §3 and the SDK operation names
 in §5.1 are this record's illustrations; the guide gives the real ones.
 
+Dated note, 2026-12-02: the projection owner's checklist (§9, #127's row) is
+[§12.3 of the projection owner guide](knowledge-platform-projection-owner-guide.md#123-義務檢查表)
+(#296), with the composite product of a Wiki page (A9, B5 R-b, E4) in §12.1 and
+mini-batches per Resource (A3, B4) in §12.2.
+
 Dated note, 2026-11-19: #97 was split
 ([record](https://github.com/davidlinnnn/data-ingestion/issues/97#issuecomment-7009958556)).
 Every projection item this record assigns to #97 (registration and the B5 check,
