@@ -455,10 +455,15 @@ async def test_a_product_is_one_result_matched_across_its_documents_quoting_no_d
         (s["document_uid"], s["source_revision_id"], s["canonical_revision_id"])
         for s in response["results"][0]["documents"]
     ] == [(d, srv, "crv_d1"), (e, e.replace("doc_", "srv_", 1), "crv_e1")]
-    assert [s["tables"] for s in response["results"][0]["documents"]] == [
-        [{"ref": "#/tables/0", "status": "disputed"}],
+    [speed] = (await search(client, "7.5")).json()["results"]
+    assert [s["tables"] for s in speed["documents"]] == [
+        [
+            {"ref": "#/tables/0", "status": "disputed"},
+            {"ref": "#/tables/1", "status": "unverified"},
+        ],
         [],
     ]
+    assert "7.5" in speed["snippet"]  # the unverified value, its status in its Document's entry
     assert "kinetic" not in hit["snippet"] and "42.7" not in hit["snippet"]
     assert "[withheld: disputed]" in hit["snippet"]
     await revised(conn, e, "srv_e2")

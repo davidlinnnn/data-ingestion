@@ -1986,12 +1986,16 @@ def _texts(content: dict[str, Any]) -> tuple[str, str, list[dict[str, str]]]:
     enrichment targets withheld, for snippets (#279); and each PDF table's status (#295), so a
     snippet that quotes an `unverified` table's values carries its status. A figure's OCR text
     is not in the body, so the d3 signal that its `unverified` lacks is never needed here. A
-    Markdown source's own table (`grid`) is the target of no enrichment, so it has no status."""
+    table's status is its `table-status` entry's (content spec §3.3); a Markdown source's own
+    table (`grid`) has none."""
     statuses: dict[str, str] = {}
+    tabled: dict[str, str] = {}
     for item in content.get("enrichments", []):
         for ref in item["target_refs"]:
             if statuses.get(ref) != "disputed":
                 statuses[ref] = item["status"]
+            if item["method_ref"]["id"] == "table-status":
+                tabled[ref] = item["status"]
     blocks = content["blocks"]
     markdown = "\n\n".join(block["markdown"] for block in blocks)
     cited = "\n\n".join(
@@ -1999,9 +2003,9 @@ def _texts(content: dict[str, Any]) -> tuple[str, str, list[dict[str, str]]]:
         for block in blocks
     )
     tables = [
-        {"ref": block["ref"], "status": statuses[block["ref"]]}
+        {"ref": block["ref"], "status": tabled[block["ref"]]}
         for block in blocks
-        if block["ref"].startswith("#/tables/") and block["ref"] in statuses
+        if block["ref"] in tabled
     ]
     return markdown, cited, tables
 

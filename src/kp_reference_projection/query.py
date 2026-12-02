@@ -62,6 +62,11 @@ class Search(BaseModel):
     limit: int = Field(default=10, ge=1, le=100)
 
 
+class TableStatus(BaseModel):
+    ref: str
+    status: str
+
+
 class Hit(BaseModel):
     document_uid: str
     resource_id: str
@@ -71,12 +76,7 @@ class Hit(BaseModel):
     # E4 leaves the name to #76; this projection's meaning is in the module docstring.
     stale: bool
     snippet: str
-    tables: list["TableStatus"]
-
-
-class TableStatus(BaseModel):
-    ref: str
-    status: str
+    tables: list[TableStatus]
 
 
 class Member(BaseModel):

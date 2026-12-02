@@ -288,14 +288,15 @@ async def test_a_result_names_its_served_revision_and_latest_only_leaves_out_a_s
     assert datetime.fromisoformat(fresh["source_revision_created_at"]) == times["srv_2"]
 
 
-def item(ref: str, status: str) -> dict:
+def item(ref: str, status: str, method: str = "table-status") -> dict:
     return {"item_id": ref, "target_refs": [ref], "status": status, "signals": [],
+            "method_ref": {"id": method, "version": "1", "digest": "0"},
             "scope": "item", "origin": "reconstruction", "content": ""}  # fmt: skip
 
 
 def enriched(crv: str, canary: str = "") -> dict:
     """A content object (content spec §3) with a disputed formula and table and an unverified
-    formula; the search term `kinetic` is only in the disputed formula."""
+    formula and table; the search term `kinetic` is only in the disputed formula."""
     return {
         "canonical_revision_id": crv,
         "blocks": [
@@ -303,12 +304,14 @@ def enriched(crv: str, canary: str = "") -> dict:
             {"ref": "#/texts/1", "kind": "formula", "markdown": "$$\nE = kinetic + m c^2\n$$"},
             {"ref": "#/texts/2", "kind": "formula", "markdown": "$$\np = m v\n$$"},
             {"ref": "#/tables/0", "kind": "table", "markdown": "| mass | 42.7 |"},
+            {"ref": "#/tables/1", "kind": "table", "markdown": "| speed | 7.5 |"},
         ],
         "enrichments": [
-            item("#/texts/1", "disputed"),
-            item("#/texts/2", "unverified"),
+            item("#/texts/1", "disputed", "formula"),
+            item("#/texts/2", "unverified", "formula"),
             item("#/tables/0", "disputed"),
-            {**item("#", "disputed"), "target_refs": ["#"]},  # document scope: no block
+            item("#/tables/1", "unverified"),
+            {**item("#", "disputed", "document-summary"), "target_refs": ["#"]},  # no block
         ],
     }
 
@@ -342,9 +345,10 @@ async def test_a_snippet_withholds_disputed_formulas_and_tables_but_the_search_m
 # Two tables #298 judged wrong (`docs/validation/298`), their structure and error kind kept and
 # their text synthetic (#84 U5). P15-T02, delivered `unverified`: two side-by-side sub-tables in
 # one grid, their two header rows collapsed into one with the sub-table names over the label
-# columns, a wrapped row label split into its own row; most values sit under no key.
+# columns, a wrapped row label split into its own row; most values sit under no key. The
+# `Bench-A` check shows the quoted value lies past the snippet's 30 words from the table's start.
 SHIFTED = "\n".join(
-    ["| Bench-A | | | | Bench-B | | A | T |", "|---|---|---|---|---|---|---|---|"]
+    ["| Bench-A | | | | Bench-B | | X | Y |", "|---|---|---|---|---|---|---|---|"]
     + [
         f"| Agent-{n} | {n}1.5 | {n}2.5 | {n}3.5 | Agent-{n} | {n}4.5 | {n}5.5 | {n}6.5 |"
         for n in range(1, 7)
@@ -353,14 +357,20 @@ SHIFTED = "\n".join(
     + ["| Agent-7 | 71.5 | 72.5 | 77.7 | Agent-7 | 74.5 | 75.5 | 76.5 |"]
 )
 # P09-T00, delivered `disputed`: the model family column dropped, one label spanning a
-# 10-row block that is not its own, and two blocks both keyed only `3b`.
+# 10-row block that is not its own, and two blocks both keyed only `k2`.
 SPANNED = (
     "<table><tr><th>Model</th><th>Method</th><th>Average</th></tr>"
     '<tr><td rowspan="10">small</td><td>m1</td><td>88.8</td></tr>'
     + "".join(f"<tr><td>m{n}</td><td>5{n}.0</td></tr>" for n in range(2, 11))
-    + "".join(f"<tr><td>3b</td><td>m{n}</td><td>6{n}.0</td></tr>" for n in range(1, 5))
+    + "".join(f"<tr><td>k2</td><td>m{n}</td><td>6{n}.0</td></tr>" for n in range(1, 5))
+    + "".join(f"<tr><td>k2</td><td>m{n}</td><td>7{n}.0</td></tr>" for n in range(1, 5))
     + "</table>"
 )
+SPANNED_VALUES = [
+    "88.8",
+    *(f"5{n}.0" for n in range(2, 11)),
+    *(f"{d}{n}.0" for d in (6, 7) for n in range(1, 5)),
+]
 
 
 def table_cases(crv: str) -> dict:
@@ -372,7 +382,7 @@ def table_cases(crv: str) -> dict:
         "blocks": [
             {"ref": "#/texts/0", "kind": "text", "markdown": "Results of the agents."},
             {"ref": "#/tables/0", "kind": "table", "markdown": SHIFTED},
-            {"ref": "#/tables/1", "kind": "document_index", "markdown": SPANNED},
+            {"ref": "#/tables/1", "kind": "table", "markdown": SPANNED},
             {"ref": "#/tables/2", "kind": "table", "grid": grid, "markdown": "| own | 99.9 |"},
         ],
         "enrichments": [item("#/tables/0", "unverified"), item("#/tables/1", "disputed")],
@@ -398,7 +408,8 @@ async def test_a_result_carries_the_status_of_each_table_it_may_quote(
     [own] = (await search(client, "99.9")).json()["results"]
 
     assert "77.7" in deep["snippet"] and "Bench-A" not in deep["snippet"]
-    assert "88.8" not in withheld["snippet"]
+    for value in SPANNED_VALUES:  # nothing of the disputed table, whatever the search
+        assert all(value not in hit["snippet"] for hit in (deep, withheld, own)), value
     assert "99.9" in own["snippet"]
     assert deep["tables"] == withheld["tables"] == own["tables"] == statuses
     async with reader.pool.connection() as store_conn:
