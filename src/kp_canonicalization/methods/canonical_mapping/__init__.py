@@ -386,8 +386,9 @@ class _Block(_Model):
         every, only_when = _BY_COLLECTION.get(_collection(self.ref), (set(), set()))
         given = self.model_fields_set - _ALWAYS
         if not every <= given <= every | only_when | {"parent"}:
-            raise ValueError(f"{self.ref}: fields {sorted(given)}, expected {sorted(every)}")
-        # Only a picture's image may be null, and only when the source names its target (P3).
+            raise ValueError(f"{self.ref}: fields {sorted(given)}, required {sorted(every)}, "
+                             f"allowed {sorted(only_when | {'parent'})}")  # fmt: skip
+        # Only a picture's image may be null, and only when the source names its target (§3.2).
         if null := {name for name in given if getattr(self, name) is None} - {"image"}:
             raise ValueError(f"{self.ref}: {sorted(null)} null")
         if "image" in given and self.image is None and self.source_target is None:
@@ -473,6 +474,8 @@ class _Omitted(_Model):
         ranged = "locators" in self.model_fields_set
         if (self.ref is None) != ranged or (ranged and self.locators is None):
             raise ValueError("a node has a ref and no locators; a source range the reverse")
+        if ranged == (self.reason == "FURNITURE"):  # §3.4: furniture is a node, the rest ranges
+            raise ValueError(f"{self.reason} is not a {'range' if ranged else 'node'}")
         return self
 
 
@@ -553,7 +556,7 @@ def check_content(content: dict[str, Any]) -> None:
 
     blocks, enrichments = content["blocks"], content["enrichments"]
     used = [page["image"] for page in content["pages"]]
-    used += [block["image"] for block in blocks if block.get("image")]
+    used += [block["image"] for block in blocks if block.get("image") is not None]
     used += [ref for e in enrichments for ref in e["evidence_refs"]]
     listed = [entry["ref"] for entry in content["artifacts"]]
     for ref in used + listed:
@@ -578,14 +581,18 @@ def check_content(content: dict[str, Any]) -> None:
     if unknown := sections - set(refs) - {"#/body"}:
         raise _invalid("REFERENCE_UNRESOLVED", min(unknown))
     # A table's status or a picture's supplement is found by its target; a table whose cells
-    # are the source's own (grid) and a picture whose image was not captured have none (P6).
-    needed = {b["ref"] for b in blocks if _collection(b["ref"]) == "tables" and "grid" not in b}
-    needed |= {b["ref"] for b in blocks if _collection(b["ref"]) == "pictures" and b["image"]}
+    # are the source's own (grid) and a picture whose image was not captured have none (§3.3).
+    native = {b["ref"] for b in blocks if "grid" in b or b.get("image", "") is None}
+    needed = {r for r in refs if _collection(r) in ("tables", "pictures")} - native
     if untargeted := needed - targets:
         raise _invalid("REFERENCE_UNRESOLVED", min(untargeted))
-    for i, block in enumerate(blocks):
-        if "parent" in block and block["parent"] not in refs[:i]:
+    if targeted := native & targets:
+        raise _invalid("REFERENCE_UNRESOLVED", min(targeted))
+    earlier: set[str] = set()
+    for block in blocks:
+        if "parent" in block and block["parent"] not in earlier:
             raise _invalid("REFERENCE_UNRESOLVED", block["ref"])
+        earlier.add(block["ref"])
 
 
 async def validate(
@@ -615,7 +622,7 @@ async def validate(
             if delivered[ref]["text"] != _native_text(node)[0]:
                 raise _invalid("COVERAGE", ref)
     if extra := (set(delivered) | set(omitted)) - set(nodes):
-        raise _invalid("COVERAGE", min(map(str, extra)))  # a source range (ref null) is "None"
+        raise _invalid("COVERAGE", min(r or "an omitted source range" for r in extra))
 
     native = result["native"]
     declared = {i["ref"]: i["sha256"] for i in native["page_images"] + native["picture_images"]}

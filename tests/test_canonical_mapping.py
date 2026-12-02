@@ -496,7 +496,7 @@ async def test_a_page_image_that_differs_from_its_declared_digest_fails(store):
 MARKDOWN = json.loads(
     (Path(__file__).parent / "fixtures/markdown-content/runbook.content.json").read_text()
 )
-LINES = {"kind": "markdown", "line_start": 6, "line_end": 6}
+LINE_6 = {"kind": "markdown", "line_start": 6, "line_end": 6}
 
 
 def test_a_markdown_content_passes_the_checks_that_read_the_content_alone():
@@ -510,7 +510,7 @@ MARKDOWN_CHANGES = {
         lambda c: block(c, "#/texts/0")["locators"][0].pop("line_end"),
         lambda c: block(c, "#/texts/1")["locators"][0].update(line_start=12),  # ends before
         lambda c: block(c, "#/texts/0")["locators"][0].update(line_start=0),
-        lambda c: block(c, "#/texts/0").update(locators=[LINES | {"kind": "pdf"}]),
+        lambda c: block(c, "#/texts/0").update(locators=[LINE_6 | {"kind": "pdf"}]),
         lambda c: block(c, "#/texts/0").update(locators=[{"kind": "pptx", "slide": 2}]),
         lambda c: block(c, "#/pictures/1").pop("source_target"),  # no image and no target
         lambda c: block(c, "#/pictures/0").update(alt=None),
@@ -520,10 +520,13 @@ MARKDOWN_CHANGES = {
         lambda c: c["omitted"][0].pop("locators"),  # a source range must say where
         lambda c: c["omitted"][0].update(locators=[]),
         lambda c: c["omitted"].append({"ref": "#/texts/0", "reason": "FURNITURE",
-                                       "locators": [LINES]}),  # fmt: skip
+                                       "locators": [LINE_6]}),  # fmt: skip
+        lambda c: c["omitted"][0].update(reason="FURNITURE"),  # furniture is a node
+        lambda c: c["omitted"].append({"ref": "#/texts/0", "reason": "FRONT_MATTER"}),  # a range
     ],
     "REFERENCE_FORM": [
         lambda c: block(c, "#/pictures/0").update(image="assets/report.png"),
+        lambda c: block(c, "#/pictures/0").update(image=""),
     ],
     "REFERENCE_UNLISTED": [
         lambda c: c["artifacts"].clear(),
@@ -533,6 +536,8 @@ MARKDOWN_CHANGES = {
         lambda c: c["enrichments"].clear(),  # a captured picture: needs its supplement
         lambda c: block(c, "#/texts/4").update(parent="#/texts/99"),
         lambda c: block(c, "#/texts/3").update(parent="#/texts/8"),  # a later block
+        lambda c: c["enrichments"][0].update(target_refs=["#/tables/0"]),  # the source's cells
+        lambda c: c["enrichments"][0]["target_refs"].append("#/pictures/1"),  # not captured
     ],
 }  # fmt: skip
 
