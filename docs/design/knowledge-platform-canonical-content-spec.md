@@ -196,7 +196,8 @@ own fields do not already give.
 
 No native text is omitted and none delivered twice (#84 U1), except what is listed in `omitted`
 with its reason. An entry is `{ref, reason}` for a node, or `{ref: null, reason, locators}` for
-a source range that is no node (`locators` as in §3.2, at least one).
+a source range that is no node (`locators` as in §3.2, at least one). `reason` is an open set
+(§7): a reason added later is not a new schema version.
 
 - PDF: every native node of the docling document (texts, tables, pictures, key-value items and
   form items) is delivered exactly once, as a block or as a picture's `native_text`.
@@ -331,12 +332,15 @@ renamed or given another meaning) is a new schema version, rolled out by expand 
 (#55 D3): readers learn v2 before any writer produces it, and v1 content stays readable. A
 field added that a v1 reader may ignore is not a new version, so a reader ignores keys it does
 not know (§6's `SCHEMA` holds the writer to §3, not the reader). A new value in a closed set
-(`status`, an artifact `kind`, an `omitted` `reason`) is a new version. `locators[].kind` is an
-open set: a reader skips a locator whose kind it does not know, so a new kind (a PPTX slide, a
-video time range) is not a new version; the change that adds it lists it in §3.2, and `SCHEMA`
-holds the writer to the kinds listed. An enrichment's
-`content` is its method's (`method_ref`), except the two shapes §3.3 fixes, which change only
-with a new schema version.
+(`status`, an artifact `kind`) is a new version; only these two are closed. `locators[].kind`
+and `omitted[].reason` are open sets that a new value is added to without a new version: the
+change that adds it lists it in §3.2 or §3.4, and `SCHEMA` holds the writer to the values
+listed. `locators[].kind`: a reader skips a locator whose kind it does not know (a PPTX slide, a
+video time range). `omitted[].reason` (the 2026-12-02 ruling, #316): a reader that reads
+`omitted` keeps an entry whose reason it does not know, neither failing nor dropping it, as
+source content left out for a reason it cannot name; the change that adds a reason also says
+whether its entry is a node or a range. An enrichment's `content` is its method's
+(`method_ref`), except the two shapes §3.3 fixes, which change only with a new schema version.
 
 Nothing checks today that the downstream readers support a schema before a version producing
 it is adopted ([#57 L11](https://github.com/davidlinnnn/data-ingestion/issues/81#issuecomment-7080528720)). The rule binds from the first schema change; that change adds the
