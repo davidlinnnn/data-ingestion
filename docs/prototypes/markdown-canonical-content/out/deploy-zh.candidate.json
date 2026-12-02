@@ -46,8 +46,7 @@
    "text": "部署新版 Processing Profile",
    "role_uncertain": false,
    "kind": "title",
-   "markdown": "# 部署新版 Processing Profile",
-   "parent": null
+   "markdown": "# 部署新版 Processing Profile"
   },
   {
    "ref": "#/texts/1",
@@ -61,8 +60,7 @@
    "text": "發布前先讀升級流程說明。",
    "role_uncertain": false,
    "kind": "text",
-   "markdown": "發布前先讀[升級流程說明](https://example.com/upgrade)。",
-   "parent": null
+   "markdown": "發布前先讀[升級流程說明](https://example.com/upgrade)。"
   },
   {
    "ref": "#/texts/2",
@@ -76,8 +74,7 @@
    "text": "步驟",
    "role_uncertain": false,
    "kind": "section_header",
-   "markdown": "## 步驟",
-   "parent": null
+   "markdown": "## 步驟"
   },
   {
    "ref": "#/texts/3",
@@ -91,8 +88,7 @@
    "text": "建立 release 分支。",
    "role_uncertain": false,
    "kind": "list_item",
-   "markdown": "1. 建立 release 分支。",
-   "parent": null
+   "markdown": "1. 建立 release 分支。"
   },
   {
    "ref": "#/texts/4",
@@ -106,8 +102,7 @@
    "text": "部署 worker：",
    "role_uncertain": false,
    "kind": "list_item",
-   "markdown": "2. 部署 worker：",
-   "parent": null
+   "markdown": "2. 部署 worker："
   },
   {
    "ref": "#/texts/5",
@@ -166,8 +161,7 @@
    "text": "切換路由，觀察十分鐘。",
    "role_uncertain": false,
    "kind": "list_item",
-   "markdown": "3. 切換路由，觀察十分鐘。",
-   "parent": null
+   "markdown": "3. 切換路由，觀察十分鐘。"
   },
   {
    "ref": "#/pictures/0",
@@ -179,7 +173,6 @@
      "line_end": 18
     }
    ],
-   "parent": null,
    "image": "b0a31da2d791c7815c0e50a60439f6e573c34b1ae8f9021f29ab43ef629702f2/attachments/routing.png",
    "native_text": [],
    "alt": "路由切換示意",
@@ -199,8 +192,7 @@
    "text": "檢查項目",
    "role_uncertain": false,
    "kind": "section_header",
-   "markdown": "## 檢查項目",
-   "parent": null
+   "markdown": "## 檢查項目"
   },
   {
    "ref": "#/tables/0",
@@ -212,7 +204,6 @@
      "line_end": 25
     }
    ],
-   "parent": null,
    "grid": {
     "num_rows": 3,
     "num_cols": 3,
@@ -314,8 +305,7 @@
    "text": "注意：舊 build 在排空前不可刪除。",
    "role_uncertain": false,
    "kind": "text",
-   "markdown": "> 注意：舊 build 在排空前不可刪除。",
-   "parent": null
+   "markdown": "> 注意：舊 build 在排空前不可刪除。"
   }
  ],
  "enrichments": [

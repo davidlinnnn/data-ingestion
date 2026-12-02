@@ -16,6 +16,6 @@
 | #/texts/11 | section_header | 28–28 | #/texts/21 | none (prov empty) |
 | #/tables/0 | table | 30–33 | #/tables/0 | none (prov empty) |
 | #/pictures/0 | picture | 35–35 | #/texts/22 (alt only, as text) | none (prov empty) |
-| lines:1-4 | omitted FRONT_MATTER | 1–4 | – | – |
-| lines:8-8 | omitted HTML_COMMENT | 8–8 | – | – |
-| lines:37-37 | omitted LINK_DEFINITION | 37–37 | – | – |
+| (range) | omitted FRONT_MATTER | 1–4 | – | – |
+| (range) | omitted HTML_COMMENT | 8–8 | – | – |
+| (range) | omitted LINK_DEFINITION | 37–37 | – | – |

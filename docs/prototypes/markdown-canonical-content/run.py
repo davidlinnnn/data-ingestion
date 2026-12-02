@@ -38,6 +38,7 @@ from kp_canonicalization.stages import ProcessingFailure
 HERE = Path(__file__).parent
 DOCS, OUT = HERE / "docs", HERE / "out"
 FIXTURES = ["m1-sop.md", "runbook-en.md", "deploy-zh.md"]
+LINES = re.compile(r"\r\n|\r|\n")  # CommonMark line endings, not str.splitlines
 UID = "doc_prototype311"
 REQUEST = "00000000000000000000000000000311"
 PREFIX = f"documents/{UID}/items/"
@@ -152,11 +153,14 @@ def inline_runs(token: Any) -> list[dict]:
 
 
 def attachment_ref(src: str) -> str | None:
-    """The artifact reference of a fixed attachment, or None for a target outside the package
-    (a remote URL, a missing file): nothing was captured to point at."""
-    path = DOCS / src
-    if re.match(r"^[a-z]+:", src) or not path.is_file():
+    """The artifact reference of a fixed attachment, or None for a remote target (source
+    content, not a captured dependency). A relative target the package lacks fails: a required
+    attachment found missing late fails explicitly (#32 M1)."""
+    if re.match(r"^[a-z][a-z0-9+.-]*:", src):
         return None
+    path = DOCS / src
+    if not path.is_file():
+        raise ValueError(f"attachment {src!r} is not in the package: the request fails")
     return f"{ITEM}/attachments/{path.name}"
 
 
@@ -183,10 +187,10 @@ def candidate(doc: str, src: str) -> tuple[dict, dict]:
     heading_level = None
     for i, t in enumerate(tokens):
         if t.type == "front_matter":
-            omitted.append({"ref": f"lines:{t.map[0] + 1}-{t.map[1]}", "reason": "FRONT_MATTER",
+            omitted.append({"ref": None, "reason": "FRONT_MATTER",
                             "locators": lines(t.map[0] + 1, t.map[1])})  # fmt: skip
         elif t.type == "html_block":
-            omitted.append({"ref": f"lines:{t.map[0] + 1}-{t.map[1]}", "reason": "HTML_COMMENT",
+            omitted.append({"ref": None, "reason": "HTML_COMMENT",
                             "locators": lines(t.map[0] + 1, t.map[1])})  # fmt: skip
         elif t.type in ("ordered_list_open", "bullet_list_open"):
             lists.append((t.type == "ordered_list_open", int(t.attrs.get("start", 1))))
@@ -269,11 +273,14 @@ def candidate(doc: str, src: str) -> tuple[dict, dict]:
                for n in range(loc["line_start"], loc["line_end"] + 1)}  # fmt: skip
     covered |= {n for o in omitted for loc in o["locators"]
                 for n in range(loc["line_start"], loc["line_end"] + 1)}  # fmt: skip
-    for n, text in enumerate(src.splitlines(), 1):
+    for n, text in enumerate(LINES.split(src), 1):
         if n not in covered and re.match(r"^ {0,3}\[[^\]]+\]:\s", text):
-            omitted.append({"ref": f"lines:{n}-{n}", "reason": "LINK_DEFINITION",
+            omitted.append({"ref": None, "reason": "LINK_DEFINITION",
                             "locators": lines(n, n)})  # fmt: skip
 
+    for b in blocks:
+        if b["parent"] is None:  # `parent` only when the block sits inside another (P4)
+            del b["parent"]
     store, artifacts, pictures = {}, {}, []
     for b in blocks:
         if b["kind"] == "picture" and b["image"]:
@@ -351,7 +358,7 @@ async def checks(content: dict, src: str, store: dict) -> dict:
             for n in range(loc["line_start"], loc["line_end"] + 1):
                 covered.setdefault(n, []).append(item["ref"])
     out["COVERAGE (lines)"] = [f"line {n}: not delivered" for n, text
-                               in enumerate(src.splitlines(), 1)
+                               in enumerate(LINES.split(src), 1)
                                if text.strip() and n not in covered]  # fmt: skip
     out["ARTIFACT"] = [a["ref"] for a in content["artifacts"]
                        if (sha(store.get(PREFIX + a["ref"], b"")), len(store.get(PREFIX + a["ref"], b"")))
@@ -394,7 +401,7 @@ def parsers_table(doc: str, src: str, content: dict, document: dict) -> str:
                     f"{', '.join(hits) or '**missing**'} | none (prov empty) |")  # fmt: skip
     for o in content["omitted"]:
         loc = o["locators"][0]
-        rows.append(f"| {o['ref']} | omitted {o['reason']} | {loc['line_start']}–{loc['line_end']} | "
+        rows.append(f"| (range) | omitted {o['reason']} | {loc['line_start']}–{loc['line_end']} | "
                     "– | – |")  # fmt: skip
     return f"# {doc}: locators per parser\n\n" + "\n".join(rows) + "\n"
 
@@ -432,6 +439,13 @@ async def main() -> None:
         "list markers": sorted({n.get("marker") for n in document["texts"]
                                 if n["label"] == "list_item"}),  # fmt: skip
     }
+    # Positive control for line COVERAGE (P8): drop the fenced block, as docling's HTML path does.
+    src = (DOCS / "runbook-en.md").read_text()
+    content, env = candidate("runbook-en.md", src)
+    content["blocks"] = [b for b in content["blocks"] if b["kind"] != "code"]
+    dropped = (await checks(content, src, env["store"]))["COVERAGE (lines)"]
+    assert dropped == [f"line {n}: not delivered" for n in (20, 21, 22)], dropped
+    summary["runbook-en.md"]["line COVERAGE with the code block dropped"] = dropped
     texts = [n["text"] for n in json.loads((OUT / "runbook-en.docling.json").read_text())["texts"]]
     summary["runbook-en.md"]["fenced code delivered by docling"] = any("kp-restore" in t for t in texts)
 

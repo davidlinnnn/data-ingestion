@@ -10,7 +10,8 @@
   "blocks.*.parent: extra_forbidden",
   "blocks.*.source_target: extra_forbidden",
   "omitted.*.locators: extra_forbidden",
-  "omitted.*.reason: literal_error"
+  "omitted.*.reason: literal_error",
+  "omitted.*.ref: string_type"
  ],
  "REFERENCE_FORM": [],
  "REFERENCE_UNLISTED": [],

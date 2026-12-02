@@ -40,8 +40,7 @@
    "text": "Restore a projection store",
    "role_uncertain": false,
    "kind": "title",
-   "markdown": "# Restore a projection store",
-   "parent": null
+   "markdown": "# Restore a projection store"
   },
   {
    "ref": "#/texts/1",
@@ -55,8 +54,7 @@
    "text": "This runbook restores a projection's store after a lost write. See the projection owner guide and the recovery order.",
    "role_uncertain": false,
    "kind": "text",
-   "markdown": "This runbook restores a projection's store after a lost write. See the [projection owner guide](https://example.com/guide) and the [recovery order](https://example.com/recovery-order).",
-   "parent": null
+   "markdown": "This runbook restores a projection's store after a lost write. See the [projection owner guide](https://example.com/guide) and the [recovery order](https://example.com/recovery-order)."
   },
   {
    "ref": "#/texts/2",
@@ -70,8 +68,7 @@
    "text": "Steps",
    "role_uncertain": false,
    "kind": "section_header",
-   "markdown": "## Steps",
-   "parent": null
+   "markdown": "## Steps"
   },
   {
    "ref": "#/texts/3",
@@ -85,8 +82,7 @@
    "text": "Stop the consumer.",
    "role_uncertain": false,
    "kind": "list_item",
-   "markdown": "1. Stop the consumer.",
-   "parent": null
+   "markdown": "1. Stop the consumer."
   },
   {
    "ref": "#/texts/4",
@@ -130,8 +126,7 @@
    "text": "Restore the store:",
    "role_uncertain": false,
    "kind": "list_item",
-   "markdown": "2. Restore the store:",
-   "parent": null
+   "markdown": "2. Restore the store:"
   },
   {
    "ref": "#/texts/7",
@@ -160,8 +155,7 @@
    "text": "Start the consumer and check its report:",
    "role_uncertain": false,
    "kind": "list_item",
-   "markdown": "3. Start the consumer and check its report:",
-   "parent": null
+   "markdown": "3. Start the consumer and check its report:"
   },
   {
    "ref": "#/texts/9",
@@ -205,8 +199,7 @@
    "text": "Limits",
    "role_uncertain": false,
    "kind": "section_header",
-   "markdown": "## Limits",
-   "parent": null
+   "markdown": "## Limits"
   },
   {
    "ref": "#/tables/0",
@@ -218,7 +211,6 @@
      "line_end": 33
     }
    ],
-   "parent": null,
    "grid": {
     "num_rows": 3,
     "num_cols": 3,
@@ -318,7 +310,6 @@
      "line_end": 35
     }
    ],
-   "parent": null,
    "image": null,
    "native_text": [],
    "alt": "Recovery timeline",
@@ -330,7 +321,7 @@
  "limitations": [],
  "omitted": [
   {
-   "ref": "lines:1-4",
+   "ref": null,
    "reason": "FRONT_MATTER",
    "locators": [
     {
@@ -341,7 +332,7 @@
    ]
   },
   {
-   "ref": "lines:8-8",
+   "ref": null,
    "reason": "HTML_COMMENT",
    "locators": [
     {
@@ -352,7 +343,7 @@
    ]
   },
   {
-   "ref": "lines:37-37",
+   "ref": null,
    "reason": "LINK_DEFINITION",
    "locators": [
     {
