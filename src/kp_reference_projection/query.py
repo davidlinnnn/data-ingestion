@@ -19,11 +19,14 @@ contract of canonical consumption DR E4. A second role: it never runs in the rea
   `latest_only` leaves stale results out.
 - **The snippet** quotes the entry's `cited` text, which withholds every block a `disputed`
   enrichment targets (LaTeX of a formula, a table's values); the search still matches them.
+- **`tables`** gives the status of each PDF table of the Document (#295), so whatever table
+  the snippet quotes, the result carries its status: an `unverified` value is never quoted
+  without it (content spec §3.3). A Markdown source's own table has none and is not listed.
 - **A composite serving Build** (#282) answers one result per product: the Documents of one
   Resource, their Markdown joined in `document_uid` order and searched as one text. It names
-  each Document with its served revisions (`documents`), is `stale` when one has an event no run
-  finished or the product has Documents waiting for its mini-batch, and quotes the joined
-  `cited` texts, so no Document's `disputed` block is quoted.
+  each Document with its served revisions and its `tables` (`documents`), is `stale` when one
+  has an event no run finished or the product has Documents waiting for its mini-batch, and
+  quotes the joined `cited` texts, so no Document's `disputed` block is quoted.
 
 The query is in a POST body, so no access log holds it. Log lines carry the user id, the
 actor, counts, status codes, reason codes and trace ids; never the query or content. The
@@ -68,6 +71,12 @@ class Hit(BaseModel):
     # E4 leaves the name to #76; this projection's meaning is in the module docstring.
     stale: bool
     snippet: str
+    tables: list["TableStatus"]
+
+
+class TableStatus(BaseModel):
+    ref: str
+    status: str
 
 
 class Member(BaseModel):
@@ -77,6 +86,7 @@ class Member(BaseModel):
     source_revision_id: str
     source_revision_created_at: datetime | None
     canonical_revision_id: str
+    tables: list[TableStatus]
 
 
 class Product(BaseModel):
@@ -163,9 +173,10 @@ async def search(
         rows = await conn.execute(
             "SELECT e.document_uid, e.resource_id, e.source_revision_id,"
             " e.source_revision_created_at, e.canonical_revision_id, s.stale,"
-            # An entry written before `cited` existed quotes nothing until it is written again.
-            " ts_headline('simple', coalesce(e.cited, ''), q,"
-            " 'StartSel=**, StopSel=**, MaxWords=30, MinWords=10, MaxFragments=2')"
+            # An entry written before `tables` existed quotes nothing until it is written again.
+            " ts_headline('simple', CASE WHEN e.tables IS NULL THEN '' ELSE e.cited END, q,"
+            " 'StartSel=**, StopSel=**, MaxWords=30, MinWords=10, MaxFragments=2'),"
+            " coalesce(e.tables, '[]')"
             " FROM entry e JOIN build b ON b.build_id = e.build_id AND b.state = 'serving',"
             " websearch_to_tsquery('simple', %(text)s) q,"
             # No registration is needed here: a run that registers holds the work row until
@@ -196,10 +207,12 @@ async def search_products(
             " json_agg(json_build_object('document_uid', e.document_uid,"
             " 'source_revision_id', e.source_revision_id,"
             " 'source_revision_created_at', e.source_revision_created_at,"
-            " 'canonical_revision_id', e.canonical_revision_id)"
+            " 'canonical_revision_id', e.canonical_revision_id,"
+            " 'tables', coalesce(e.tables, '[]'))"
             " ORDER BY e.document_uid) AS documents,"
             " string_agg(e.markdown, E'\\n\\n' ORDER BY e.document_uid) AS markdown,"
-            " string_agg(coalesce(e.cited, ''), E'\\n\\n' ORDER BY e.document_uid) AS cited,"
+            " string_agg(CASE WHEN e.tables IS NULL THEN '' ELSE e.cited END, E'\\n\\n'"
+            " ORDER BY e.document_uid) AS cited,"
             " bool_or(EXISTS (SELECT 1 FROM work w WHERE (w.build_id, w.document_uid)"
             " = (e.build_id, e.document_uid))) AS queued"
             " FROM entry e JOIN build b ON b.build_id = e.build_id AND b.state = 'serving'"

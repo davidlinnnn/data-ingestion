@@ -75,6 +75,7 @@ from typing import Any, Literal, NamedTuple
 
 from prometheus_client import Counter, Gauge, Histogram
 from psycopg import AsyncConnection
+from psycopg.types.json import Jsonb
 from psycopg_pool import AsyncConnectionPool
 
 from kp_sdk import PlatformError
@@ -1123,12 +1124,11 @@ class Projection:
                     await self._drop(build_id, uid, resource_id, keep_content=True)
                 await attempt.report("failed", error.reason if missing else "CONTENT_REFUSED")
                 return missing
-            markdown, cited = _texts(json.loads(content.body))
+            markdown, cited, tables = _texts(json.loads(content.body))
             created_at = current.get("source_revision_created_at")  # in the state from #268
             async with self.reports.window():
-                await self._store(
-                    build_id, [(uid, resource_id, source_id, srv, crv, markdown, cited, created_at)]
-                )
+                row = (uid, resource_id, source_id, srv, crv, markdown, cited, tables, created_at)
+                await self._store(build_id, [row])
                 await self._flush(build_id, uid)
         except Exception as error:
             with suppress(PlatformError):
@@ -1159,10 +1159,10 @@ class Projection:
 
     async def _store(self, build_id: str, rows: list[tuple[Any, ...]]) -> None:
         """The writes of the Build's `rows`, each (uid, Resource, Source, srv, crv, markdown,
-        cited, the Source Revision's time), and the end of their registrations, in one
+        cited, tables, the Source Revision's time), and the end of their registrations, in one
         transaction, so a product is never half written; `included` follows."""
         async with self.pool.connection() as conn, conn.transaction():
-            for uid, resource_id, *written in rows:
+            for uid, resource_id, *written, tables, created_at in rows:
                 key = (build_id, uid, resource_id)
                 await conn.execute(
                     "DELETE FROM registration WHERE build_id = %s AND document_uid = %s"
@@ -1171,18 +1171,19 @@ class Projection:
                 )
                 await conn.execute(
                     "INSERT INTO entry (build_id, document_uid, resource_id, source_id,"
-                    " source_revision_id, canonical_revision_id, markdown, cited,"
+                    " source_revision_id, canonical_revision_id, markdown, cited, tables,"
                     " source_revision_created_at, fact_version, issued_at) VALUES"
-                    " (%s, %s, %s, %s, %s, %s, %s, %s, %s, nextval('fact_version'), now())"
+                    " (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, nextval('fact_version'), now())"
                     " ON CONFLICT (build_id, document_uid, resource_id) DO UPDATE SET"
                     " source_id = excluded.source_id,"
                     " source_revision_id = excluded.source_revision_id,"
                     " canonical_revision_id = excluded.canonical_revision_id,"
                     " markdown = excluded.markdown, cited = excluded.cited,"
+                    " tables = excluded.tables,"
                     " source_revision_created_at = excluded.source_revision_created_at,"
                     " fact_version = excluded.fact_version, issued_at = excluded.issued_at,"
                     " reported = false",
-                    (*key, *written),
+                    (*key, *written, None if tables is None else Jsonb(tables), created_at),
                 )
 
     async def _drop(
@@ -1209,9 +1210,9 @@ class Projection:
             updated = await conn.execute(
                 "UPDATE entry SET fact_version = nextval('fact_version'), issued_at = now(),"
                 " reported = false, markdown = CASE WHEN %s THEN markdown END,"
-                " cited = CASE WHEN %s THEN cited END"
+                " cited = CASE WHEN %s THEN cited END, tables = CASE WHEN %s THEN tables END"
                 " WHERE build_id = %s AND document_uid = %s AND resource_id = %s",
-                (keep_content, keep_content, *key),
+                (keep_content, keep_content, keep_content, *key),
             )
             if not updated.rowcount and registered:
                 await conn.execute(
@@ -1468,12 +1469,12 @@ class Projection:
                 for unit in [unit for unit in attempts if unit[0] == named]:
                     await attempts.pop(unit).report("failed", "SUPERSEDED")
                 return False
-        texts: dict[str, tuple[str, str, str | None]] = {}
+        texts: dict[str, tuple[str, str, list[dict[str, str]], str | None]] = {}
         for uid in fresh:
             _, current, _ = keep[uid]
             try:
                 content = await self.sdk.content(uid, current["canonical_revision_id"])
-                markdown, cited = _texts(json.loads(content.body))
+                markdown, cited, tables = _texts(json.loads(content.body))
             except PlatformError as error:
                 # Gone, purged or lost (spec §5.9) is this Document's; an outage is not.
                 if error.reason == "CONTENT_MISSING":
@@ -1485,13 +1486,13 @@ class Projection:
             except (ValueError, KeyError, TypeError) as error:  # not a content object
                 reason = _reason(error)
             else:
-                texts[uid] = (markdown, cited, current.get("source_revision_created_at"))
+                texts[uid] = (markdown, cited, tables, current.get("source_revision_created_at"))
                 continue
             await self._retry_later(build_id, resource_id, uid, keep.pop(uid), attempts, reason)
         async with self.pool.connection() as conn:
             kept = await conn.execute(
-                "SELECT document_uid, markdown, cited, source_revision_created_at FROM entry"
-                " WHERE build_id = %s AND resource_id = %s AND document_uid = ANY(%s)",
+                "SELECT document_uid, markdown, cited, tables, source_revision_created_at"
+                " FROM entry WHERE build_id = %s AND resource_id = %s AND document_uid = ANY(%s)",
                 (build_id, resource_id, [uid for uid in keep if uid not in texts]),
             )
             unchanged = {uid: tuple(rest) for uid, *rest in await kept.fetchall()}
@@ -1980,22 +1981,29 @@ def _fact(uid: str, res: str, srv: str, crv: str, version: int, issued_at: datet
 WITHHELD = "[withheld: disputed]"
 
 
-def _texts(content: dict[str, Any]) -> tuple[str, str]:
-    """The body Markdown (content spec §3.2) and the same with each block a `disputed`
-    enrichment targets withheld, for snippets (#279). A figure's OCR text is not in the body,
-    so the d3 signal that its `unverified` lacks is never needed here."""
-    disputed = {
-        ref
-        for item in content.get("enrichments", [])
-        if item["status"] == "disputed"
-        for ref in item["target_refs"]
-    }
+def _texts(content: dict[str, Any]) -> tuple[str, str, list[dict[str, str]]]:
+    """The body Markdown (content spec §3.2); the same with each block a `disputed`
+    enrichment targets withheld, for snippets (#279); and each PDF table's status (#295), so a
+    snippet that quotes an `unverified` table's values carries its status. A figure's OCR text
+    is not in the body, so the d3 signal that its `unverified` lacks is never needed here. A
+    Markdown source's own table (`grid`) is the target of no enrichment, so it has no status."""
+    statuses: dict[str, str] = {}
+    for item in content.get("enrichments", []):
+        for ref in item["target_refs"]:
+            if statuses.get(ref) != "disputed":
+                statuses[ref] = item["status"]
     blocks = content["blocks"]
     markdown = "\n\n".join(block["markdown"] for block in blocks)
     cited = "\n\n".join(
-        WITHHELD if block["ref"] in disputed else block["markdown"] for block in blocks
+        WITHHELD if statuses.get(block["ref"]) == "disputed" else block["markdown"]
+        for block in blocks
     )
-    return markdown, cited
+    tables = [
+        {"ref": block["ref"], "status": statuses[block["ref"]]}
+        for block in blocks
+        if block["ref"].startswith("#/tables/") and block["ref"] in statuses
+    ]
+    return markdown, cited, tables
 
 
 def _lists(profile: dict[str, Any] | None, projection: str) -> bool:
