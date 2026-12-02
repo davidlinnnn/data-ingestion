@@ -1,0 +1,248 @@
+{
+ "validate": "passes",
+ "content": {
+  "schema": "canonical-content/v1",
+  "revision": {
+   "canonical_revision_id": "crv_00000000000000000000000000000311",
+   "document_uid": "doc_prototype311",
+   "source_revision_id": "srv_311",
+   "request_id": "00000000000000000000000000000311",
+   "adopted_version": "1",
+   "adoption_sequence": 1
+  },
+  "source_files": [
+   {
+    "role": "main",
+    "sha256": "b180e0ab909908ca3e0ea232e6e577191cfc43de97920bb464d637293b04a784",
+    "size": 792,
+    "media_type": "text/markdown"
+   }
+  ],
+  "processing": {
+   "profile": "markdown-prototype@0",
+   "status_rule": "v1",
+   "methods": [],
+   "runtime_identity": {
+    "python": "3.12.13",
+    "docling_slim": "2.132.0",
+    "build_id": "prototype"
+   }
+  },
+  "pages": [],
+  "blocks": [
+   {
+    "ref": "#/texts/0",
+    "kind": "section_header",
+    "locators": [],
+    "text": "",
+    "role_uncertain": false,
+    "markdown": "## "
+   },
+   {
+    "ref": "#/texts/1",
+    "kind": "text",
+    "locators": [],
+    "text": "title: Restore a projection store owner: platform-team",
+    "role_uncertain": false,
+    "markdown": "title: Restore a projection store owner: platform-team"
+   },
+   {
+    "ref": "#/texts/2",
+    "kind": "title",
+    "locators": [],
+    "text": "Restore a projection store",
+    "role_uncertain": false,
+    "markdown": "# Restore a projection store"
+   },
+   {
+    "ref": "#/texts/3",
+    "kind": "text",
+    "locators": [],
+    "text": "This runbook restores a projection's store after a lost write. See the",
+    "role_uncertain": false,
+    "markdown": "This runbook restores a projection's store after a lost write. See the"
+   },
+   {
+    "ref": "#/texts/4",
+    "kind": "text",
+    "locators": [],
+    "text": "projection owner guide",
+    "role_uncertain": false,
+    "markdown": "projection owner guide"
+   },
+   {
+    "ref": "#/texts/5",
+    "kind": "text",
+    "locators": [],
+    "text": "and the",
+    "role_uncertain": false,
+    "markdown": "and the"
+   },
+   {
+    "ref": "#/texts/6",
+    "kind": "text",
+    "locators": [],
+    "text": "recovery order",
+    "role_uncertain": false,
+    "markdown": "recovery order"
+   },
+   {
+    "ref": "#/texts/7",
+    "kind": "text",
+    "locators": [],
+    "text": ".",
+    "role_uncertain": false,
+    "markdown": "."
+   },
+   {
+    "ref": "#/texts/8",
+    "kind": "section_header",
+    "locators": [],
+    "text": "Steps",
+    "role_uncertain": false,
+    "markdown": "## Steps"
+   },
+   {
+    "ref": "#/texts/9",
+    "kind": "list_item",
+    "locators": [],
+    "text": "Stop the consumer.",
+    "role_uncertain": false,
+    "markdown": "- Stop the consumer."
+   },
+   {
+    "ref": "#/texts/10",
+    "kind": "list_item",
+    "locators": [],
+    "text": "Scale the deployment to zero.",
+    "role_uncertain": false,
+    "markdown": "- Scale the deployment to zero."
+   },
+   {
+    "ref": "#/texts/11",
+    "kind": "list_item",
+    "locators": [],
+    "text": "",
+    "role_uncertain": false,
+    "markdown": "- "
+   },
+   {
+    "ref": "#/texts/12",
+    "kind": "text",
+    "locators": [],
+    "text": "Wait until no pod is",
+    "role_uncertain": false,
+    "markdown": "Wait until no pod is"
+   },
+   {
+    "ref": "#/texts/13",
+    "kind": "code",
+    "locators": [],
+    "text": "Running",
+    "role_uncertain": false,
+    "markdown": "```\nRunning\n```"
+   },
+   {
+    "ref": "#/texts/14",
+    "kind": "text",
+    "locators": [],
+    "text": ".",
+    "role_uncertain": false,
+    "markdown": "."
+   },
+   {
+    "ref": "#/texts/15",
+    "kind": "list_item",
+    "locators": [],
+    "text": "Restore the store:",
+    "role_uncertain": false,
+    "markdown": "- Restore the store:"
+   },
+   {
+    "ref": "#/texts/16",
+    "kind": "list_item",
+    "locators": [],
+    "text": "Start the consumer and check its report:",
+    "role_uncertain": false,
+    "markdown": "- Start the consumer and check its report:"
+   },
+   {
+    "ref": "#/texts/17",
+    "kind": "list_item",
+    "locators": [],
+    "text": "",
+    "role_uncertain": false,
+    "markdown": "- "
+   },
+   {
+    "ref": "#/texts/18",
+    "kind": "code",
+    "locators": [],
+    "text": "halted_at",
+    "role_uncertain": false,
+    "markdown": "```\nhalted_at\n```"
+   },
+   {
+    "ref": "#/texts/19",
+    "kind": "text",
+    "locators": [],
+    "text": "is empty.",
+    "role_uncertain": false,
+    "markdown": "is empty."
+   },
+   {
+    "ref": "#/texts/20",
+    "kind": "list_item",
+    "locators": [],
+    "text": "The cursor moved past the gap.",
+    "role_uncertain": false,
+    "markdown": "- The cursor moved past the gap."
+   },
+   {
+    "ref": "#/texts/21",
+    "kind": "section_header",
+    "locators": [],
+    "text": "Limits",
+    "role_uncertain": false,
+    "markdown": "## Limits"
+   },
+   {
+    "ref": "#/tables/0",
+    "kind": "table",
+    "locators": [],
+    "markdown": "| Setting         |   Default | Unit   |\n|-----------------|-----------|--------|\n| restore timeout |        30 | min    |\n| retries         |         2 | count  |"
+   },
+   {
+    "ref": "#/texts/22",
+    "kind": "text",
+    "locators": [],
+    "text": "Recovery timeline",
+    "role_uncertain": false,
+    "markdown": "Recovery timeline"
+   }
+  ],
+  "enrichments": [
+   {
+    "item_id": "t0",
+    "method_ref": {
+     "id": "table-status",
+     "version": 0,
+     "digest": "stub"
+    },
+    "scope": "item",
+    "origin": "reconstruction",
+    "target_refs": [
+     "#/tables/0"
+    ],
+    "content": "",
+    "status": "unverified",
+    "signals": {},
+    "status_reason": "",
+    "evidence_refs": []
+   }
+  ],
+  "limitations": [],
+  "omitted": [],
+  "artifacts": []
+ }
+}

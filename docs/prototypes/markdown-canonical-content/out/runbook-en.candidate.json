@@ -1,0 +1,367 @@
+{
+ "schema": "canonical-content/v1",
+ "revision": {
+  "canonical_revision_id": "crv_00000000000000000000000000000311",
+  "document_uid": "doc_prototype311",
+  "source_revision_id": "srv_311",
+  "request_id": "00000000000000000000000000000311",
+  "adopted_version": "1",
+  "adoption_sequence": 1
+ },
+ "source_files": [
+  {
+   "role": "main",
+   "sha256": "b180e0ab909908ca3e0ea232e6e577191cfc43de97920bb464d637293b04a784",
+   "size": 792,
+   "media_type": "text/markdown"
+  }
+ ],
+ "processing": {
+  "status_rule": "v1",
+  "methods": [],
+  "runtime_identity": {
+   "python": "3.12.13",
+   "docling_slim": "2.132.0",
+   "build_id": "prototype"
+  },
+  "profile": "markdown-prototype@0"
+ },
+ "pages": [],
+ "blocks": [
+  {
+   "ref": "#/texts/0",
+   "locators": [
+    {
+     "kind": "markdown",
+     "line_start": 6,
+     "line_end": 6
+    }
+   ],
+   "text": "Restore a projection store",
+   "role_uncertain": false,
+   "kind": "title",
+   "markdown": "# Restore a projection store",
+   "parent": null
+  },
+  {
+   "ref": "#/texts/1",
+   "locators": [
+    {
+     "kind": "markdown",
+     "line_start": 10,
+     "line_end": 11
+    }
+   ],
+   "text": "This runbook restores a projection's store after a lost write. See the projection owner guide and the recovery order.",
+   "role_uncertain": false,
+   "kind": "text",
+   "markdown": "This runbook restores a projection's store after a lost write. See the [projection owner guide](https://example.com/guide) and the [recovery order](https://example.com/recovery-order).",
+   "parent": null
+  },
+  {
+   "ref": "#/texts/2",
+   "locators": [
+    {
+     "kind": "markdown",
+     "line_start": 13,
+     "line_end": 13
+    }
+   ],
+   "text": "Steps",
+   "role_uncertain": false,
+   "kind": "section_header",
+   "markdown": "## Steps",
+   "parent": null
+  },
+  {
+   "ref": "#/texts/3",
+   "locators": [
+    {
+     "kind": "markdown",
+     "line_start": 15,
+     "line_end": 15
+    }
+   ],
+   "text": "Stop the consumer.",
+   "role_uncertain": false,
+   "kind": "list_item",
+   "markdown": "1. Stop the consumer.",
+   "parent": null
+  },
+  {
+   "ref": "#/texts/4",
+   "locators": [
+    {
+     "kind": "markdown",
+     "line_start": 16,
+     "line_end": 16
+    }
+   ],
+   "text": "Scale the deployment to zero.",
+   "role_uncertain": false,
+   "kind": "list_item",
+   "markdown": "   1. Scale the deployment to zero.",
+   "parent": "#/texts/3"
+  },
+  {
+   "ref": "#/texts/5",
+   "locators": [
+    {
+     "kind": "markdown",
+     "line_start": 17,
+     "line_end": 17
+    }
+   ],
+   "text": "Wait until no pod is Running.",
+   "role_uncertain": false,
+   "kind": "list_item",
+   "markdown": "   2. Wait until no pod is `Running`.",
+   "parent": "#/texts/3"
+  },
+  {
+   "ref": "#/texts/6",
+   "locators": [
+    {
+     "kind": "markdown",
+     "line_start": 18,
+     "line_end": 18
+    }
+   ],
+   "text": "Restore the store:",
+   "role_uncertain": false,
+   "kind": "list_item",
+   "markdown": "2. Restore the store:",
+   "parent": null
+  },
+  {
+   "ref": "#/texts/7",
+   "kind": "code",
+   "locators": [
+    {
+     "kind": "markdown",
+     "line_start": 20,
+     "line_end": 22
+    }
+   ],
+   "parent": "#/texts/6",
+   "text": "kp-restore --build \"$BUILD_ID\" --to latest",
+   "role_uncertain": false,
+   "markdown": "   ```sh\n   kp-restore --build \"$BUILD_ID\" --to latest\n   ```"
+  },
+  {
+   "ref": "#/texts/8",
+   "locators": [
+    {
+     "kind": "markdown",
+     "line_start": 24,
+     "line_end": 24
+    }
+   ],
+   "text": "Start the consumer and check its report:",
+   "role_uncertain": false,
+   "kind": "list_item",
+   "markdown": "3. Start the consumer and check its report:",
+   "parent": null
+  },
+  {
+   "ref": "#/texts/9",
+   "locators": [
+    {
+     "kind": "markdown",
+     "line_start": 25,
+     "line_end": 25
+    }
+   ],
+   "text": "halted_at is empty.",
+   "role_uncertain": false,
+   "kind": "list_item",
+   "markdown": "   - `halted_at` is empty.",
+   "parent": "#/texts/8"
+  },
+  {
+   "ref": "#/texts/10",
+   "locators": [
+    {
+     "kind": "markdown",
+     "line_start": 26,
+     "line_end": 26
+    }
+   ],
+   "text": "The cursor moved past the gap.",
+   "role_uncertain": false,
+   "kind": "list_item",
+   "markdown": "   - The cursor moved past the gap.",
+   "parent": "#/texts/8"
+  },
+  {
+   "ref": "#/texts/11",
+   "locators": [
+    {
+     "kind": "markdown",
+     "line_start": 28,
+     "line_end": 28
+    }
+   ],
+   "text": "Limits",
+   "role_uncertain": false,
+   "kind": "section_header",
+   "markdown": "## Limits",
+   "parent": null
+  },
+  {
+   "ref": "#/tables/0",
+   "kind": "table",
+   "locators": [
+    {
+     "kind": "markdown",
+     "line_start": 30,
+     "line_end": 33
+    }
+   ],
+   "parent": null,
+   "grid": {
+    "num_rows": 3,
+    "num_cols": 3,
+    "cells": [
+     {
+      "row": 0,
+      "col": 0,
+      "row_span": 1,
+      "col_span": 1,
+      "text": "Setting",
+      "column_header": true,
+      "row_header": false
+     },
+     {
+      "row": 0,
+      "col": 1,
+      "row_span": 1,
+      "col_span": 1,
+      "text": "Default",
+      "column_header": true,
+      "row_header": false
+     },
+     {
+      "row": 0,
+      "col": 2,
+      "row_span": 1,
+      "col_span": 1,
+      "text": "Unit",
+      "column_header": true,
+      "row_header": false
+     },
+     {
+      "row": 1,
+      "col": 0,
+      "row_span": 1,
+      "col_span": 1,
+      "text": "restore timeout",
+      "column_header": false,
+      "row_header": false
+     },
+     {
+      "row": 1,
+      "col": 1,
+      "row_span": 1,
+      "col_span": 1,
+      "text": "30",
+      "column_header": false,
+      "row_header": false
+     },
+     {
+      "row": 1,
+      "col": 2,
+      "row_span": 1,
+      "col_span": 1,
+      "text": "min",
+      "column_header": false,
+      "row_header": false
+     },
+     {
+      "row": 2,
+      "col": 0,
+      "row_span": 1,
+      "col_span": 1,
+      "text": "retries",
+      "column_header": false,
+      "row_header": false
+     },
+     {
+      "row": 2,
+      "col": 1,
+      "row_span": 1,
+      "col_span": 1,
+      "text": "2",
+      "column_header": false,
+      "row_header": false
+     },
+     {
+      "row": 2,
+      "col": 2,
+      "row_span": 1,
+      "col_span": 1,
+      "text": "count",
+      "column_header": false,
+      "row_header": false
+     }
+    ]
+   },
+   "markdown": "| Setting | Default | Unit |\n|---|---|---|\n| restore timeout | 30 | min |\n| retries | 2 | count |"
+  },
+  {
+   "ref": "#/pictures/0",
+   "kind": "picture",
+   "locators": [
+    {
+     "kind": "markdown",
+     "line_start": 35,
+     "line_end": 35
+    }
+   ],
+   "parent": null,
+   "image": null,
+   "native_text": [],
+   "alt": "Recovery timeline",
+   "source_target": "https://example.com/timeline.png",
+   "markdown": "![Recovery timeline](https://example.com/timeline.png)"
+  }
+ ],
+ "enrichments": [],
+ "limitations": [],
+ "omitted": [
+  {
+   "ref": "lines:1-4",
+   "reason": "FRONT_MATTER",
+   "locators": [
+    {
+     "kind": "markdown",
+     "line_start": 1,
+     "line_end": 4
+    }
+   ]
+  },
+  {
+   "ref": "lines:8-8",
+   "reason": "HTML_COMMENT",
+   "locators": [
+    {
+     "kind": "markdown",
+     "line_start": 8,
+     "line_end": 8
+    }
+   ]
+  },
+  {
+   "ref": "lines:37-37",
+   "reason": "LINK_DEFINITION",
+   "locators": [
+    {
+     "kind": "markdown",
+     "line_start": 37,
+     "line_end": 37
+    }
+   ]
+  }
+ ],
+ "artifacts": []
+}

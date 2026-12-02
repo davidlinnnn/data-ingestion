@@ -1,0 +1,352 @@
+{
+ "schema": "canonical-content/v1",
+ "revision": {
+  "canonical_revision_id": "crv_00000000000000000000000000000311",
+  "document_uid": "doc_prototype311",
+  "source_revision_id": "srv_311",
+  "request_id": "00000000000000000000000000000311",
+  "adopted_version": "1",
+  "adoption_sequence": 1
+ },
+ "source_files": [
+  {
+   "role": "main",
+   "sha256": "fd75f4f260e4c2bdbfb0848dfeb983b2f530bda6feab94e57321f36b93c31b04",
+   "size": 622,
+   "media_type": "text/markdown"
+  },
+  {
+   "role": "attachment",
+   "sha256": "46949fd160569060c1c7aa4b584a4fdc19ab6a4ab8772f7da15ff3c0d5de5b0e",
+   "size": 3340,
+   "media_type": "image/png"
+  }
+ ],
+ "processing": {
+  "status_rule": "v1",
+  "methods": [],
+  "runtime_identity": {
+   "python": "3.12.13",
+   "docling_slim": "2.132.0",
+   "build_id": "prototype"
+  },
+  "profile": "markdown-prototype@0"
+ },
+ "pages": [],
+ "blocks": [
+  {
+   "ref": "#/texts/0",
+   "locators": [
+    {
+     "kind": "markdown",
+     "line_start": 1,
+     "line_end": 1
+    }
+   ],
+   "text": "部署新版 Processing Profile",
+   "role_uncertain": false,
+   "kind": "title",
+   "markdown": "# 部署新版 Processing Profile",
+   "parent": null
+  },
+  {
+   "ref": "#/texts/1",
+   "locators": [
+    {
+     "kind": "markdown",
+     "line_start": 3,
+     "line_end": 3
+    }
+   ],
+   "text": "發布前先讀升級流程說明。",
+   "role_uncertain": false,
+   "kind": "text",
+   "markdown": "發布前先讀[升級流程說明](https://example.com/upgrade)。",
+   "parent": null
+  },
+  {
+   "ref": "#/texts/2",
+   "locators": [
+    {
+     "kind": "markdown",
+     "line_start": 5,
+     "line_end": 5
+    }
+   ],
+   "text": "步驟",
+   "role_uncertain": false,
+   "kind": "section_header",
+   "markdown": "## 步驟",
+   "parent": null
+  },
+  {
+   "ref": "#/texts/3",
+   "locators": [
+    {
+     "kind": "markdown",
+     "line_start": 7,
+     "line_end": 7
+    }
+   ],
+   "text": "建立 release 分支。",
+   "role_uncertain": false,
+   "kind": "list_item",
+   "markdown": "1. 建立 release 分支。",
+   "parent": null
+  },
+  {
+   "ref": "#/texts/4",
+   "locators": [
+    {
+     "kind": "markdown",
+     "line_start": 8,
+     "line_end": 8
+    }
+   ],
+   "text": "部署 worker：",
+   "role_uncertain": false,
+   "kind": "list_item",
+   "markdown": "2. 部署 worker：",
+   "parent": null
+  },
+  {
+   "ref": "#/texts/5",
+   "locators": [
+    {
+     "kind": "markdown",
+     "line_start": 9,
+     "line_end": 9
+    }
+   ],
+   "text": "更新映像檔標籤。",
+   "role_uncertain": false,
+   "kind": "list_item",
+   "markdown": "   1. 更新映像檔標籤。",
+   "parent": "#/texts/4"
+  },
+  {
+   "ref": "#/texts/6",
+   "locators": [
+    {
+     "kind": "markdown",
+     "line_start": 10,
+     "line_end": 10
+    }
+   ],
+   "text": "確認新 build 開始輪詢：",
+   "role_uncertain": false,
+   "kind": "list_item",
+   "markdown": "   2. 確認新 build 開始輪詢：",
+   "parent": "#/texts/4"
+  },
+  {
+   "ref": "#/texts/7",
+   "kind": "code",
+   "locators": [
+    {
+     "kind": "markdown",
+     "line_start": 12,
+     "line_end": 14
+    }
+   ],
+   "parent": "#/texts/6",
+   "text": "temporal worker deployment describe --name kp",
+   "role_uncertain": false,
+   "markdown": "      ```bash\n      temporal worker deployment describe --name kp\n      ```"
+  },
+  {
+   "ref": "#/texts/8",
+   "locators": [
+    {
+     "kind": "markdown",
+     "line_start": 16,
+     "line_end": 16
+    }
+   ],
+   "text": "切換路由，觀察十分鐘。",
+   "role_uncertain": false,
+   "kind": "list_item",
+   "markdown": "3. 切換路由，觀察十分鐘。",
+   "parent": null
+  },
+  {
+   "ref": "#/pictures/0",
+   "kind": "picture",
+   "locators": [
+    {
+     "kind": "markdown",
+     "line_start": 18,
+     "line_end": 18
+    }
+   ],
+   "parent": null,
+   "image": "b0a31da2d791c7815c0e50a60439f6e573c34b1ae8f9021f29ab43ef629702f2/attachments/routing.png",
+   "native_text": [],
+   "alt": "路由切換示意",
+   "source_target": "assets/routing.png",
+   "markdown": "![路由切換示意](b0a31da2d791c7815c0e50a60439f6e573c34b1ae8f9021f29ab43ef629702f2/attachments/routing.png)",
+   "title": "切換前後"
+  },
+  {
+   "ref": "#/texts/9",
+   "locators": [
+    {
+     "kind": "markdown",
+     "line_start": 20,
+     "line_end": 20
+    }
+   ],
+   "text": "檢查項目",
+   "role_uncertain": false,
+   "kind": "section_header",
+   "markdown": "## 檢查項目",
+   "parent": null
+  },
+  {
+   "ref": "#/tables/0",
+   "kind": "table",
+   "locators": [
+    {
+     "kind": "markdown",
+     "line_start": 22,
+     "line_end": 25
+    }
+   ],
+   "parent": null,
+   "grid": {
+    "num_rows": 3,
+    "num_cols": 3,
+    "cells": [
+     {
+      "row": 0,
+      "col": 0,
+      "row_span": 1,
+      "col_span": 1,
+      "text": "項目",
+      "column_header": true,
+      "row_header": false
+     },
+     {
+      "row": 0,
+      "col": 1,
+      "row_span": 1,
+      "col_span": 1,
+      "text": "期望值",
+      "column_header": true,
+      "row_header": false
+     },
+     {
+      "row": 0,
+      "col": 2,
+      "row_span": 1,
+      "col_span": 1,
+      "text": "說明",
+      "column_header": true,
+      "row_header": false
+     },
+     {
+      "row": 1,
+      "col": 0,
+      "row_span": 1,
+      "col_span": 1,
+      "text": "輪詢佇列數",
+      "column_header": false,
+      "row_header": false
+     },
+     {
+      "row": 1,
+      "col": 1,
+      "row_span": 1,
+      "col_span": 1,
+      "text": "5",
+      "column_header": false,
+      "row_header": false
+     },
+     {
+      "row": 1,
+      "col": 2,
+      "row_span": 1,
+      "col_span": 1,
+      "text": "每個佇列都要有 poller",
+      "column_header": false,
+      "row_header": false
+     },
+     {
+      "row": 2,
+      "col": 0,
+      "row_span": 1,
+      "col_span": 1,
+      "text": "失敗率",
+      "column_header": false,
+      "row_header": false
+     },
+     {
+      "row": 2,
+      "col": 1,
+      "row_span": 1,
+      "col_span": 1,
+      "text": "< 1%",
+      "column_header": false,
+      "row_header": false
+     },
+     {
+      "row": 2,
+      "col": 2,
+      "row_span": 1,
+      "col_span": 1,
+      "text": "看 十分鐘 平均",
+      "column_header": false,
+      "row_header": false
+     }
+    ]
+   },
+   "markdown": "| 項目 | 期望值 | 說明 |\n|---|---|---|\n| 輪詢佇列數 | 5 | 每個佇列都要有 poller |\n| 失敗率 | < 1% | 看 十分鐘 平均 |"
+  },
+  {
+   "ref": "#/texts/10",
+   "locators": [
+    {
+     "kind": "markdown",
+     "line_start": 27,
+     "line_end": 27
+    }
+   ],
+   "text": "注意：舊 build 在排空前不可刪除。",
+   "role_uncertain": false,
+   "kind": "text",
+   "markdown": "> 注意：舊 build 在排空前不可刪除。",
+   "parent": null
+  }
+ ],
+ "enrichments": [
+  {
+   "item_id": "ocr-routing",
+   "method_ref": {
+    "id": "picture-ocr-STUB",
+    "version": 0,
+    "digest": "stub"
+   },
+   "scope": "item",
+   "origin": "reconstruction",
+   "target_refs": [
+    "#/pictures/0"
+   ],
+   "content": "舊 build → 新 build",
+   "status": "unverified",
+   "signals": {},
+   "status_reason": "",
+   "evidence_refs": []
+  }
+ ],
+ "limitations": [],
+ "omitted": [],
+ "artifacts": [
+  {
+   "ref": "b0a31da2d791c7815c0e50a60439f6e573c34b1ae8f9021f29ab43ef629702f2/attachments/routing.png",
+   "kind": "picture_image",
+   "media_type": "image/png",
+   "sha256": "46949fd160569060c1c7aa4b584a4fdc19ab6a4ab8772f7da15ff3c0d5de5b0e",
+   "size": 3340
+  }
+ ]
+}

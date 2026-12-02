@@ -1,0 +1,23 @@
+{
+ "SCHEMA": [
+  "blocks.*.alt: extra_forbidden",
+  "blocks.*.grid: extra_forbidden",
+  "blocks.*.locators.*.bbox: missing",
+  "blocks.*.locators.*.kind: extra_forbidden",
+  "blocks.*.locators.*.line_end: extra_forbidden",
+  "blocks.*.locators.*.line_start: extra_forbidden",
+  "blocks.*.locators.*.page: missing",
+  "blocks.*.parent: extra_forbidden",
+  "blocks.*.source_target: extra_forbidden",
+  "omitted.*.locators: extra_forbidden",
+  "omitted.*.reason: literal_error"
+ ],
+ "REFERENCE_FORM": [],
+ "REFERENCE_UNLISTED": [],
+ "REFERENCE_UNRESOLVED": [
+  "#/pictures/0: untargeted pictures",
+  "#/tables/0: untargeted tables"
+ ],
+ "COVERAGE (lines)": [],
+ "ARTIFACT": []
+}

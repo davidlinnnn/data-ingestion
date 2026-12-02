@@ -1,0 +1,35 @@
+{
+ "m1-sop.md": {
+  "docling provenance entries": 0,
+  "v1 over docling": "SCHEMA: blocks.3",
+  "candidate checks failing": {
+   "SCHEMA": 8
+  }
+ },
+ "runbook-en.md": {
+  "docling provenance entries": 0,
+  "v1 over docling": "passes",
+  "candidate checks failing": {
+   "SCHEMA": 11,
+   "REFERENCE_UNRESOLVED": 2
+  },
+  "fenced code delivered by docling": false
+ },
+ "deploy-zh.md": {
+  "docling provenance entries": 0,
+  "v1 over docling": "SCHEMA: blocks.12",
+  "candidate checks failing": {
+   "SCHEMA": 10,
+   "REFERENCE_UNRESOLVED": 1
+  }
+ },
+ "runbook-en.md without the HTML comment": {
+  "fenced code delivered": true,
+  "list markers": [
+   "",
+   "1.",
+   "2.",
+   "3."
+  ]
+ }
+}

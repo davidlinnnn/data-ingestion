@@ -1,0 +1,17 @@
+{
+ "SCHEMA": [
+  "blocks.*.alt: extra_forbidden",
+  "blocks.*.locators.*.bbox: missing",
+  "blocks.*.locators.*.kind: extra_forbidden",
+  "blocks.*.locators.*.line_end: extra_forbidden",
+  "blocks.*.locators.*.line_start: extra_forbidden",
+  "blocks.*.locators.*.page: missing",
+  "blocks.*.parent: extra_forbidden",
+  "blocks.*.source_target: extra_forbidden"
+ ],
+ "REFERENCE_FORM": [],
+ "REFERENCE_UNLISTED": [],
+ "REFERENCE_UNRESOLVED": [],
+ "COVERAGE (lines)": [],
+ "ARTIFACT": []
+}

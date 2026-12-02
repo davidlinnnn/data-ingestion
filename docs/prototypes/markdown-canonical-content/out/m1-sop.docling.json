@@ -1,0 +1,209 @@
+{
+ "schema_name": "DoclingDocument",
+ "version": "1.10.0",
+ "name": "m1-sop",
+ "origin": {
+  "mimetype": "text/markdown",
+  "binary_hash": 16646781789275019536,
+  "filename": "m1-sop.md"
+ },
+ "furniture": {
+  "self_ref": "#/furniture",
+  "children": [],
+  "content_layer": "furniture",
+  "name": "_root_",
+  "label": "unspecified"
+ },
+ "body": {
+  "self_ref": "#/body",
+  "children": [
+   {
+    "$ref": "#/texts/0"
+   },
+   {
+    "$ref": "#/groups/0"
+   }
+  ],
+  "content_layer": "body",
+  "name": "_root_",
+  "label": "unspecified"
+ },
+ "groups": [
+  {
+   "self_ref": "#/groups/0",
+   "parent": {
+    "$ref": "#/body"
+   },
+   "children": [
+    {
+     "$ref": "#/texts/1"
+    },
+    {
+     "$ref": "#/texts/3"
+    },
+    {
+     "$ref": "#/texts/4"
+    }
+   ],
+   "content_layer": "body",
+   "name": "list",
+   "label": "list"
+  },
+  {
+   "self_ref": "#/groups/1",
+   "parent": {
+    "$ref": "#/texts/1"
+   },
+   "children": [
+    {
+     "$ref": "#/texts/2"
+    },
+    {
+     "$ref": "#/pictures/0"
+    }
+   ],
+   "content_layer": "body",
+   "name": "group",
+   "label": "inline"
+  },
+  {
+   "self_ref": "#/groups/2",
+   "parent": {
+    "$ref": "#/texts/4"
+   },
+   "children": [
+    {
+     "$ref": "#/texts/5"
+    },
+    {
+     "$ref": "#/pictures/1"
+    }
+   ],
+   "content_layer": "body",
+   "name": "group",
+   "label": "inline"
+  }
+ ],
+ "texts": [
+  {
+   "self_ref": "#/texts/0",
+   "parent": {
+    "$ref": "#/body"
+   },
+   "children": [],
+   "content_layer": "body",
+   "label": "title",
+   "prov": [],
+   "orig": "重試與發布",
+   "text": "重試與發布"
+  },
+  {
+   "self_ref": "#/texts/1",
+   "parent": {
+    "$ref": "#/groups/0"
+   },
+   "children": [
+    {
+     "$ref": "#/groups/1"
+    }
+   ],
+   "content_layer": "body",
+   "label": "list_item",
+   "prov": [],
+   "orig": "",
+   "text": "",
+   "enumerated": true,
+   "marker": "1."
+  },
+  {
+   "self_ref": "#/texts/2",
+   "parent": {
+    "$ref": "#/groups/1"
+   },
+   "children": [],
+   "content_layer": "body",
+   "label": "text",
+   "prov": [],
+   "orig": "僅暫時性處理錯誤且作業冪等時，可重試。 品質警告",
+   "text": "僅暫時性處理錯誤且作業冪等時，可重試。 品質警告"
+  },
+  {
+   "self_ref": "#/texts/3",
+   "parent": {
+    "$ref": "#/groups/0"
+   },
+   "children": [],
+   "content_layer": "body",
+   "label": "list_item",
+   "prov": [],
+   "orig": "完成處理後執行品質檢查。",
+   "text": "完成處理後執行品質檢查。",
+   "enumerated": true,
+   "marker": "2."
+  },
+  {
+   "self_ref": "#/texts/4",
+   "parent": {
+    "$ref": "#/groups/0"
+   },
+   "children": [
+    {
+     "$ref": "#/groups/2"
+    }
+   ],
+   "content_layer": "body",
+   "label": "list_item",
+   "prov": [],
+   "orig": "",
+   "text": "",
+   "enumerated": true,
+   "marker": "3."
+  },
+  {
+   "self_ref": "#/texts/5",
+   "parent": {
+    "$ref": "#/groups/2"
+   },
+   "children": [],
+   "content_layer": "body",
+   "label": "text",
+   "prov": [],
+   "orig": "品質通過才發布；未通過則停止並通知負責人。 發布警告",
+   "text": "品質通過才發布；未通過則停止並通知負責人。 發布警告"
+  }
+ ],
+ "pictures": [
+  {
+   "self_ref": "#/pictures/0",
+   "parent": {
+    "$ref": "#/groups/1"
+   },
+   "children": [],
+   "content_layer": "body",
+   "label": "picture",
+   "prov": [],
+   "captions": [],
+   "references": [],
+   "footnotes": [],
+   "annotations": []
+  },
+  {
+   "self_ref": "#/pictures/1",
+   "parent": {
+    "$ref": "#/groups/2"
+   },
+   "children": [],
+   "content_layer": "body",
+   "label": "picture",
+   "prov": [],
+   "captions": [],
+   "references": [],
+   "footnotes": [],
+   "annotations": []
+  }
+ ],
+ "tables": [],
+ "key_value_items": [],
+ "form_items": [],
+ "pages": {}
+}

@@ -1,0 +1,779 @@
+{
+ "schema_name": "DoclingDocument",
+ "version": "1.10.0",
+ "name": "runbook-en",
+ "origin": {
+  "mimetype": "text/html",
+  "binary_hash": 6446980267374637976,
+  "filename": "runbook-en.md"
+ },
+ "furniture": {
+  "self_ref": "#/furniture",
+  "children": [],
+  "content_layer": "furniture",
+  "name": "_root_",
+  "label": "unspecified"
+ },
+ "body": {
+  "self_ref": "#/body",
+  "children": [
+   {
+    "$ref": "#/groups/0"
+   },
+   {
+    "$ref": "#/texts/2"
+   }
+  ],
+  "content_layer": "body",
+  "name": "_root_",
+  "label": "unspecified"
+ },
+ "groups": [
+  {
+   "self_ref": "#/groups/0",
+   "parent": {
+    "$ref": "#/body"
+   },
+   "children": [
+    {
+     "$ref": "#/texts/0"
+    }
+   ],
+   "content_layer": "body",
+   "name": "header-1",
+   "label": "section"
+  },
+  {
+   "self_ref": "#/groups/1",
+   "parent": {
+    "$ref": "#/texts/2"
+   },
+   "children": [
+    {
+     "$ref": "#/texts/3"
+    },
+    {
+     "$ref": "#/texts/4"
+    },
+    {
+     "$ref": "#/texts/5"
+    },
+    {
+     "$ref": "#/texts/6"
+    },
+    {
+     "$ref": "#/texts/7"
+    }
+   ],
+   "content_layer": "body",
+   "name": "group",
+   "label": "inline"
+  },
+  {
+   "self_ref": "#/groups/2",
+   "parent": {
+    "$ref": "#/texts/8"
+   },
+   "children": [
+    {
+     "$ref": "#/texts/9"
+    },
+    {
+     "$ref": "#/texts/15"
+    },
+    {
+     "$ref": "#/texts/16"
+    }
+   ],
+   "content_layer": "body",
+   "name": "ordered list",
+   "label": "list"
+  },
+  {
+   "self_ref": "#/groups/3",
+   "parent": {
+    "$ref": "#/texts/9"
+   },
+   "children": [
+    {
+     "$ref": "#/texts/10"
+    },
+    {
+     "$ref": "#/texts/11"
+    }
+   ],
+   "content_layer": "body",
+   "name": "ordered list",
+   "label": "list"
+  },
+  {
+   "self_ref": "#/groups/4",
+   "parent": {
+    "$ref": "#/texts/11"
+   },
+   "children": [
+    {
+     "$ref": "#/texts/12"
+    },
+    {
+     "$ref": "#/texts/13"
+    },
+    {
+     "$ref": "#/texts/14"
+    }
+   ],
+   "content_layer": "body",
+   "name": "group",
+   "label": "inline"
+  },
+  {
+   "self_ref": "#/groups/5",
+   "parent": {
+    "$ref": "#/texts/16"
+   },
+   "children": [
+    {
+     "$ref": "#/texts/17"
+    },
+    {
+     "$ref": "#/texts/20"
+    }
+   ],
+   "content_layer": "body",
+   "name": "list",
+   "label": "list"
+  },
+  {
+   "self_ref": "#/groups/6",
+   "parent": {
+    "$ref": "#/texts/17"
+   },
+   "children": [
+    {
+     "$ref": "#/texts/18"
+    },
+    {
+     "$ref": "#/texts/19"
+    }
+   ],
+   "content_layer": "body",
+   "name": "group",
+   "label": "inline"
+  }
+ ],
+ "texts": [
+  {
+   "self_ref": "#/texts/0",
+   "parent": {
+    "$ref": "#/groups/0"
+   },
+   "children": [
+    {
+     "$ref": "#/texts/1"
+    }
+   ],
+   "content_layer": "body",
+   "label": "section_header",
+   "prov": [],
+   "orig": "",
+   "text": "",
+   "level": 1
+  },
+  {
+   "self_ref": "#/texts/1",
+   "parent": {
+    "$ref": "#/texts/0"
+   },
+   "children": [],
+   "content_layer": "body",
+   "label": "text",
+   "prov": [],
+   "orig": "title: Restore a projection store owner: platform-team",
+   "text": "title: Restore a projection store owner: platform-team"
+  },
+  {
+   "self_ref": "#/texts/2",
+   "parent": {
+    "$ref": "#/body"
+   },
+   "children": [
+    {
+     "$ref": "#/groups/1"
+    },
+    {
+     "$ref": "#/texts/8"
+    },
+    {
+     "$ref": "#/texts/21"
+    }
+   ],
+   "content_layer": "body",
+   "label": "title",
+   "prov": [],
+   "orig": "Restore a projection store",
+   "text": "Restore a projection store"
+  },
+  {
+   "self_ref": "#/texts/3",
+   "parent": {
+    "$ref": "#/groups/1"
+   },
+   "children": [],
+   "content_layer": "body",
+   "label": "text",
+   "prov": [],
+   "orig": "This runbook restores a projection's store after a lost write. See the",
+   "text": "This runbook restores a projection's store after a lost write. See the"
+  },
+  {
+   "self_ref": "#/texts/4",
+   "parent": {
+    "$ref": "#/groups/1"
+   },
+   "children": [],
+   "content_layer": "body",
+   "label": "text",
+   "prov": [],
+   "orig": "projection owner guide",
+   "text": "projection owner guide",
+   "hyperlink": "https://example.com/guide"
+  },
+  {
+   "self_ref": "#/texts/5",
+   "parent": {
+    "$ref": "#/groups/1"
+   },
+   "children": [],
+   "content_layer": "body",
+   "label": "text",
+   "prov": [],
+   "orig": "and the",
+   "text": "and the"
+  },
+  {
+   "self_ref": "#/texts/6",
+   "parent": {
+    "$ref": "#/groups/1"
+   },
+   "children": [],
+   "content_layer": "body",
+   "label": "text",
+   "prov": [],
+   "orig": "recovery order",
+   "text": "recovery order",
+   "hyperlink": "https://example.com/recovery-order"
+  },
+  {
+   "self_ref": "#/texts/7",
+   "parent": {
+    "$ref": "#/groups/1"
+   },
+   "children": [],
+   "content_layer": "body",
+   "label": "text",
+   "prov": [],
+   "orig": ".",
+   "text": "."
+  },
+  {
+   "self_ref": "#/texts/8",
+   "parent": {
+    "$ref": "#/texts/2"
+   },
+   "children": [
+    {
+     "$ref": "#/groups/2"
+    }
+   ],
+   "content_layer": "body",
+   "label": "section_header",
+   "prov": [],
+   "orig": "Steps",
+   "text": "Steps",
+   "level": 1
+  },
+  {
+   "self_ref": "#/texts/9",
+   "parent": {
+    "$ref": "#/groups/2"
+   },
+   "children": [
+    {
+     "$ref": "#/groups/3"
+    }
+   ],
+   "content_layer": "body",
+   "label": "list_item",
+   "prov": [],
+   "orig": "Stop the consumer.",
+   "text": "Stop the consumer.",
+   "enumerated": true,
+   "marker": ""
+  },
+  {
+   "self_ref": "#/texts/10",
+   "parent": {
+    "$ref": "#/groups/3"
+   },
+   "children": [],
+   "content_layer": "body",
+   "label": "list_item",
+   "prov": [],
+   "orig": "Scale the deployment to zero.",
+   "text": "Scale the deployment to zero.",
+   "enumerated": true,
+   "marker": ""
+  },
+  {
+   "self_ref": "#/texts/11",
+   "parent": {
+    "$ref": "#/groups/3"
+   },
+   "children": [
+    {
+     "$ref": "#/groups/4"
+    }
+   ],
+   "content_layer": "body",
+   "label": "list_item",
+   "prov": [],
+   "orig": "",
+   "text": "",
+   "enumerated": true,
+   "marker": ""
+  },
+  {
+   "self_ref": "#/texts/12",
+   "parent": {
+    "$ref": "#/groups/4"
+   },
+   "children": [],
+   "content_layer": "body",
+   "label": "text",
+   "prov": [],
+   "orig": "Wait until no pod is",
+   "text": "Wait until no pod is"
+  },
+  {
+   "self_ref": "#/texts/13",
+   "parent": {
+    "$ref": "#/groups/4"
+   },
+   "children": [],
+   "content_layer": "body",
+   "label": "code",
+   "prov": [],
+   "orig": "Running",
+   "text": "Running",
+   "captions": [],
+   "references": [],
+   "footnotes": [],
+   "code_language": "unknown"
+  },
+  {
+   "self_ref": "#/texts/14",
+   "parent": {
+    "$ref": "#/groups/4"
+   },
+   "children": [],
+   "content_layer": "body",
+   "label": "text",
+   "prov": [],
+   "orig": ".",
+   "text": "."
+  },
+  {
+   "self_ref": "#/texts/15",
+   "parent": {
+    "$ref": "#/groups/2"
+   },
+   "children": [],
+   "content_layer": "body",
+   "label": "list_item",
+   "prov": [],
+   "orig": "Restore the store:",
+   "text": "Restore the store:",
+   "enumerated": true,
+   "marker": ""
+  },
+  {
+   "self_ref": "#/texts/16",
+   "parent": {
+    "$ref": "#/groups/2"
+   },
+   "children": [
+    {
+     "$ref": "#/groups/5"
+    }
+   ],
+   "content_layer": "body",
+   "label": "list_item",
+   "prov": [],
+   "orig": "Start the consumer and check its report:",
+   "text": "Start the consumer and check its report:",
+   "enumerated": true,
+   "marker": ""
+  },
+  {
+   "self_ref": "#/texts/17",
+   "parent": {
+    "$ref": "#/groups/5"
+   },
+   "children": [
+    {
+     "$ref": "#/groups/6"
+    }
+   ],
+   "content_layer": "body",
+   "label": "list_item",
+   "prov": [],
+   "orig": "",
+   "text": "",
+   "enumerated": false,
+   "marker": ""
+  },
+  {
+   "self_ref": "#/texts/18",
+   "parent": {
+    "$ref": "#/groups/6"
+   },
+   "children": [],
+   "content_layer": "body",
+   "label": "code",
+   "prov": [],
+   "orig": "halted_at",
+   "text": "halted_at",
+   "captions": [],
+   "references": [],
+   "footnotes": [],
+   "code_language": "unknown"
+  },
+  {
+   "self_ref": "#/texts/19",
+   "parent": {
+    "$ref": "#/groups/6"
+   },
+   "children": [],
+   "content_layer": "body",
+   "label": "text",
+   "prov": [],
+   "orig": "is empty.",
+   "text": "is empty."
+  },
+  {
+   "self_ref": "#/texts/20",
+   "parent": {
+    "$ref": "#/groups/5"
+   },
+   "children": [],
+   "content_layer": "body",
+   "label": "list_item",
+   "prov": [],
+   "orig": "The cursor moved past the gap.",
+   "text": "The cursor moved past the gap.",
+   "enumerated": false,
+   "marker": ""
+  },
+  {
+   "self_ref": "#/texts/21",
+   "parent": {
+    "$ref": "#/texts/2"
+   },
+   "children": [
+    {
+     "$ref": "#/tables/0"
+    },
+    {
+     "$ref": "#/texts/22"
+    }
+   ],
+   "content_layer": "body",
+   "label": "section_header",
+   "prov": [],
+   "orig": "Limits",
+   "text": "Limits",
+   "level": 1
+  },
+  {
+   "self_ref": "#/texts/22",
+   "parent": {
+    "$ref": "#/texts/21"
+   },
+   "children": [],
+   "content_layer": "body",
+   "label": "text",
+   "prov": [],
+   "orig": "Recovery timeline",
+   "text": "Recovery timeline"
+  }
+ ],
+ "pictures": [],
+ "tables": [
+  {
+   "self_ref": "#/tables/0",
+   "parent": {
+    "$ref": "#/texts/21"
+   },
+   "children": [],
+   "content_layer": "body",
+   "label": "table",
+   "prov": [],
+   "captions": [],
+   "references": [],
+   "footnotes": [],
+   "data": {
+    "table_cells": [
+     {
+      "row_span": 1,
+      "col_span": 1,
+      "start_row_offset_idx": 0,
+      "end_row_offset_idx": 1,
+      "start_col_offset_idx": 0,
+      "end_col_offset_idx": 1,
+      "text": "Setting",
+      "column_header": true,
+      "row_header": false,
+      "row_section": false,
+      "fillable": false
+     },
+     {
+      "row_span": 1,
+      "col_span": 1,
+      "start_row_offset_idx": 0,
+      "end_row_offset_idx": 1,
+      "start_col_offset_idx": 1,
+      "end_col_offset_idx": 2,
+      "text": "Default",
+      "column_header": true,
+      "row_header": false,
+      "row_section": false,
+      "fillable": false
+     },
+     {
+      "row_span": 1,
+      "col_span": 1,
+      "start_row_offset_idx": 0,
+      "end_row_offset_idx": 1,
+      "start_col_offset_idx": 2,
+      "end_col_offset_idx": 3,
+      "text": "Unit",
+      "column_header": true,
+      "row_header": false,
+      "row_section": false,
+      "fillable": false
+     },
+     {
+      "row_span": 1,
+      "col_span": 1,
+      "start_row_offset_idx": 1,
+      "end_row_offset_idx": 2,
+      "start_col_offset_idx": 0,
+      "end_col_offset_idx": 1,
+      "text": "restore timeout",
+      "column_header": false,
+      "row_header": false,
+      "row_section": false,
+      "fillable": false
+     },
+     {
+      "row_span": 1,
+      "col_span": 1,
+      "start_row_offset_idx": 1,
+      "end_row_offset_idx": 2,
+      "start_col_offset_idx": 1,
+      "end_col_offset_idx": 2,
+      "text": "30",
+      "column_header": false,
+      "row_header": false,
+      "row_section": false,
+      "fillable": false
+     },
+     {
+      "row_span": 1,
+      "col_span": 1,
+      "start_row_offset_idx": 1,
+      "end_row_offset_idx": 2,
+      "start_col_offset_idx": 2,
+      "end_col_offset_idx": 3,
+      "text": "min",
+      "column_header": false,
+      "row_header": false,
+      "row_section": false,
+      "fillable": false
+     },
+     {
+      "row_span": 1,
+      "col_span": 1,
+      "start_row_offset_idx": 2,
+      "end_row_offset_idx": 3,
+      "start_col_offset_idx": 0,
+      "end_col_offset_idx": 1,
+      "text": "retries",
+      "column_header": false,
+      "row_header": false,
+      "row_section": false,
+      "fillable": false
+     },
+     {
+      "row_span": 1,
+      "col_span": 1,
+      "start_row_offset_idx": 2,
+      "end_row_offset_idx": 3,
+      "start_col_offset_idx": 1,
+      "end_col_offset_idx": 2,
+      "text": "2",
+      "column_header": false,
+      "row_header": false,
+      "row_section": false,
+      "fillable": false
+     },
+     {
+      "row_span": 1,
+      "col_span": 1,
+      "start_row_offset_idx": 2,
+      "end_row_offset_idx": 3,
+      "start_col_offset_idx": 2,
+      "end_col_offset_idx": 3,
+      "text": "count",
+      "column_header": false,
+      "row_header": false,
+      "row_section": false,
+      "fillable": false
+     }
+    ],
+    "num_rows": 3,
+    "num_cols": 3,
+    "orientation": "rot_0",
+    "grid": [
+     [
+      {
+       "row_span": 1,
+       "col_span": 1,
+       "start_row_offset_idx": 0,
+       "end_row_offset_idx": 1,
+       "start_col_offset_idx": 0,
+       "end_col_offset_idx": 1,
+       "text": "Setting",
+       "column_header": true,
+       "row_header": false,
+       "row_section": false,
+       "fillable": false
+      },
+      {
+       "row_span": 1,
+       "col_span": 1,
+       "start_row_offset_idx": 0,
+       "end_row_offset_idx": 1,
+       "start_col_offset_idx": 1,
+       "end_col_offset_idx": 2,
+       "text": "Default",
+       "column_header": true,
+       "row_header": false,
+       "row_section": false,
+       "fillable": false
+      },
+      {
+       "row_span": 1,
+       "col_span": 1,
+       "start_row_offset_idx": 0,
+       "end_row_offset_idx": 1,
+       "start_col_offset_idx": 2,
+       "end_col_offset_idx": 3,
+       "text": "Unit",
+       "column_header": true,
+       "row_header": false,
+       "row_section": false,
+       "fillable": false
+      }
+     ],
+     [
+      {
+       "row_span": 1,
+       "col_span": 1,
+       "start_row_offset_idx": 1,
+       "end_row_offset_idx": 2,
+       "start_col_offset_idx": 0,
+       "end_col_offset_idx": 1,
+       "text": "restore timeout",
+       "column_header": false,
+       "row_header": false,
+       "row_section": false,
+       "fillable": false
+      },
+      {
+       "row_span": 1,
+       "col_span": 1,
+       "start_row_offset_idx": 1,
+       "end_row_offset_idx": 2,
+       "start_col_offset_idx": 1,
+       "end_col_offset_idx": 2,
+       "text": "30",
+       "column_header": false,
+       "row_header": false,
+       "row_section": false,
+       "fillable": false
+      },
+      {
+       "row_span": 1,
+       "col_span": 1,
+       "start_row_offset_idx": 1,
+       "end_row_offset_idx": 2,
+       "start_col_offset_idx": 2,
+       "end_col_offset_idx": 3,
+       "text": "min",
+       "column_header": false,
+       "row_header": false,
+       "row_section": false,
+       "fillable": false
+      }
+     ],
+     [
+      {
+       "row_span": 1,
+       "col_span": 1,
+       "start_row_offset_idx": 2,
+       "end_row_offset_idx": 3,
+       "start_col_offset_idx": 0,
+       "end_col_offset_idx": 1,
+       "text": "retries",
+       "column_header": false,
+       "row_header": false,
+       "row_section": false,
+       "fillable": false
+      },
+      {
+       "row_span": 1,
+       "col_span": 1,
+       "start_row_offset_idx": 2,
+       "end_row_offset_idx": 3,
+       "start_col_offset_idx": 1,
+       "end_col_offset_idx": 2,
+       "text": "2",
+       "column_header": false,
+       "row_header": false,
+       "row_section": false,
+       "fillable": false
+      },
+      {
+       "row_span": 1,
+       "col_span": 1,
+       "start_row_offset_idx": 2,
+       "end_row_offset_idx": 3,
+       "start_col_offset_idx": 2,
+       "end_col_offset_idx": 3,
+       "text": "count",
+       "column_header": false,
+       "row_header": false,
+       "row_section": false,
+       "fillable": false
+      }
+     ]
+    ]
+   },
+   "annotations": []
+  }
+ ],
+ "key_value_items": [],
+ "form_items": [],
+ "pages": {}
+}

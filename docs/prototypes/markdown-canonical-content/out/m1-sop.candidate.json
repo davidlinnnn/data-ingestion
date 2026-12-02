@@ -1,0 +1,164 @@
+{
+ "schema": "canonical-content/v1",
+ "revision": {
+  "canonical_revision_id": "crv_00000000000000000000000000000311",
+  "document_uid": "doc_prototype311",
+  "source_revision_id": "srv_311",
+  "request_id": "00000000000000000000000000000311",
+  "adopted_version": "1",
+  "adoption_sequence": 1
+ },
+ "source_files": [
+  {
+   "role": "main",
+   "sha256": "c5c56ae4ee58240a80ab62d229dadbd8237569485b2d0cafe7053fd6c32dd910",
+   "size": 260,
+   "media_type": "text/markdown"
+  },
+  {
+   "role": "attachment",
+   "sha256": "3a055e7d0e192bb0cbc6a1d1986e0ddd5a247b29021f20e0e40a9e6487bb4a01",
+   "size": 5331,
+   "media_type": "image/png"
+  }
+ ],
+ "processing": {
+  "status_rule": "v1",
+  "methods": [],
+  "runtime_identity": {
+   "python": "3.12.13",
+   "docling_slim": "2.132.0",
+   "build_id": "prototype"
+  },
+  "profile": "markdown-prototype@0"
+ },
+ "pages": [],
+ "blocks": [
+  {
+   "ref": "#/texts/0",
+   "locators": [
+    {
+     "kind": "markdown",
+     "line_start": 1,
+     "line_end": 1
+    }
+   ],
+   "text": "重試與發布",
+   "role_uncertain": false,
+   "kind": "title",
+   "markdown": "# 重試與發布",
+   "parent": null
+  },
+  {
+   "ref": "#/texts/1",
+   "locators": [
+    {
+     "kind": "markdown",
+     "line_start": 2,
+     "line_end": 2
+    }
+   ],
+   "text": "僅暫時性處理錯誤且作業冪等時，可重試。",
+   "role_uncertain": false,
+   "kind": "list_item",
+   "markdown": "1. 僅暫時性處理錯誤且作業冪等時，可重試。",
+   "parent": null
+  },
+  {
+   "ref": "#/pictures/0",
+   "kind": "picture",
+   "locators": [
+    {
+     "kind": "markdown",
+     "line_start": 3,
+     "line_end": 3
+    }
+   ],
+   "parent": "#/texts/1",
+   "image": "b0a31da2d791c7815c0e50a60439f6e573c34b1ae8f9021f29ab43ef629702f2/attachments/check.png",
+   "native_text": [],
+   "alt": "品質警告",
+   "source_target": "assets/check.png",
+   "markdown": "![品質警告](b0a31da2d791c7815c0e50a60439f6e573c34b1ae8f9021f29ab43ef629702f2/attachments/check.png)"
+  },
+  {
+   "ref": "#/texts/2",
+   "locators": [
+    {
+     "kind": "markdown",
+     "line_start": 4,
+     "line_end": 4
+    }
+   ],
+   "text": "完成處理後執行品質檢查。",
+   "role_uncertain": false,
+   "kind": "list_item",
+   "markdown": "2. 完成處理後執行品質檢查。",
+   "parent": null
+  },
+  {
+   "ref": "#/texts/3",
+   "locators": [
+    {
+     "kind": "markdown",
+     "line_start": 5,
+     "line_end": 5
+    }
+   ],
+   "text": "品質通過才發布；未通過則停止並通知負責人。",
+   "role_uncertain": false,
+   "kind": "list_item",
+   "markdown": "3. 品質通過才發布；未通過則停止並通知負責人。",
+   "parent": null
+  },
+  {
+   "ref": "#/pictures/1",
+   "kind": "picture",
+   "locators": [
+    {
+     "kind": "markdown",
+     "line_start": 6,
+     "line_end": 6
+    }
+   ],
+   "parent": "#/texts/3",
+   "image": "b0a31da2d791c7815c0e50a60439f6e573c34b1ae8f9021f29ab43ef629702f2/attachments/check.png",
+   "native_text": [],
+   "alt": "發布警告",
+   "source_target": "assets/check.png",
+   "markdown": "![發布警告](b0a31da2d791c7815c0e50a60439f6e573c34b1ae8f9021f29ab43ef629702f2/attachments/check.png)"
+  }
+ ],
+ "enrichments": [
+  {
+   "item_id": "ocr-check",
+   "method_ref": {
+    "id": "picture-ocr-STUB",
+    "version": 0,
+    "digest": "stub"
+   },
+   "scope": "item",
+   "origin": "reconstruction",
+   "target_refs": [
+    "#/pictures/0",
+    "#/pictures/1"
+   ],
+   "content": "不得略過品質檢查",
+   "status": "unverified",
+   "signals": {},
+   "status_reason": "",
+   "evidence_refs": []
+  }
+ ],
+ "limitations": [],
+ "omitted": [],
+ "artifacts": [
+  {
+   "ref": "b0a31da2d791c7815c0e50a60439f6e573c34b1ae8f9021f29ab43ef629702f2/attachments/check.png",
+   "kind": "picture_image",
+   "media_type": "image/png",
+   "sha256": "3a055e7d0e192bb0cbc6a1d1986e0ddd5a247b29021f20e0e40a9e6487bb4a01",
+   "size": 5331
+  }
+ ]
+}
