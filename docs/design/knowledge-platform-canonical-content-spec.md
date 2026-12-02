@@ -92,7 +92,7 @@ block inside a delivered block names it as `parent`. The body Markdown is the bl
 | `ref` | The node's reference in the parsed document, `#/<collection>/<n>` (`#/texts/3`, `#/tables/0`, `#/pictures/1`); for a PDF, docling's reference. Unique in the revision. The collection decides the block's fields below. Enrichments, summary evidence and Projections name a block by it, together with the `canonical_revision_id` (Canonical contract Q25) |
 | `kind` | A docling label, for every source format: `title`, `section_header`, `text`, `list_item`, `caption`, `footnote`, `formula`, `code`, `table`, `picture`, `document_index`, … |
 | `locators` | Where the node is in the source, one entry per position, told apart by `kind`. `{kind: "pdf", page, bbox}`, one per docling provenance: `page` is the physical page from 1; `bbox` is `{l, t, r, b, coord_origin, unit}` with `coord_origin` `BOTTOMLEFT` or `TOPLEFT` as docling gives it and `unit` `"pt"` (PDF points on that page). *Markdown:* `{kind: "markdown", line_start, line_end}`, lines of the request's `main` file counted from 1, both included; a line ends at LF, CR or CRLF. The lines are the block's own, never its container's or a child's: a `list_item`'s are its first paragraph's, and a paragraph's leave out the line of an image lifted from it. `kind` is an open set (§7): a reader skips a locator whose kind it does not know |
-| `parent` | *Only when* the block is inside another delivered block (*Markdown:* a list item and anything inside one; a paragraph, for an image lifted out of it): that block's `ref`, which comes earlier in `blocks`. The PDF mapper delivers none |
+| `parent` | *Only when* the block is inside another delivered block (*Markdown:* a list item and anything inside one; a paragraph's block, for an image lifted out of it): that block's `ref`, which comes earlier in `blocks`. The PDF mapper delivers none |
 | `text` | *Text nodes (`#/texts/…`) only.* The node's native text. PDF: the text layer's, docling's `text`, or its `orig` when `text` is empty. *Markdown:* its inline content's text without the Markdown syntax, a line break inside a paragraph read as a space; for `code`, the code as written |
 | `role_uncertain` | *Text nodes only.* `true` when `text` came from `orig` (#84: docling emptied `text`, so the role it gave the node is not trusted); otherwise `false` (always, for Markdown) |
 | `image` | *Picture nodes (`#/pictures/…`) only.* The reference of the picture image (§4). `null` only when the source names a target that was not captured, such as a remote URL in Markdown; `source_target` then holds it. A PDF picture always has its image |
@@ -125,14 +125,17 @@ rebuilds them in v1 (profile limitations `INLINE_MATH_NOT_RECONSTRUCTED`,
 A caption or footnote that docling attaches to a table or picture is its own block right after
 it, in reading order. A PDF table's cells are in its table enrichment (§3.3), not in blocks.
 
-*Markdown:* the Markdown mapper's rule, by kind. A block with a `parent` is indented so that it
-stays inside its parent when the body Markdown is parsed (CommonMark's list item content
-indentation). An image inside a paragraph that has text of its own is a picture block of its
-own, right after the paragraph's block and with it as `parent`; the paragraph's `text` and
-`markdown` leave the image out. An image alone in its paragraph is only a picture block, with a
-`parent` only when the paragraph is inside a delivered block. The body Markdown is the source's own text: raw HTML and link targets reach it as the
-author wrote them, so a reader renders it as untrusted input (no raw HTML, no remote image
-loaded on its own).
+*Markdown:* the Markdown mapper's rule, by kind. A block inside a list item is indented to that
+item's content indentation (CommonMark's), so that it stays inside the item when the body
+Markdown is parsed; a block in no list item is not indented. An image inside a paragraph is a
+picture block of its own, right after the paragraph's block, with that block as `parent` (for a
+list item's first paragraph, the `list_item` block); the paragraph's `text` and `markdown`
+leave the image out. A paragraph with no text besides its images has no block of its own, and
+its pictures take the paragraph's container as `parent` when that is delivered; a list item
+whose first paragraph is such a paragraph is still a `list_item` block, with `text` `""`. The
+body Markdown is the source's own text: raw HTML and link targets reach it as the author wrote
+them, so a reader renders it as untrusted input (no raw HTML, no remote image loaded on its
+own).
 
 | Kind | `markdown` |
 |---|---|
