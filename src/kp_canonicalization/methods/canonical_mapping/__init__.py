@@ -466,6 +466,7 @@ class _Limitation(_Model):
 
 class _Omitted(_Model):
     ref: StrictStr | None  # null for a source range that is no node
+    # The writer is held to the reasons §3.4 lists; the set is open to readers (§7).
     reason: Literal["FURNITURE", "FRONT_MATTER", "HTML_COMMENT", "LINK_DEFINITION"]
     locators: list[_Locator] | None = Field(default=None, min_length=1)
 
