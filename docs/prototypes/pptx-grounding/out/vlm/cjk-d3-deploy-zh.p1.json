@@ -1,0 +1,57 @@
+{
+ "model": "claude-sonnet-5-5",
+ "regions": [
+  {
+   "label": "title",
+   "text": "部署檢查清單",
+   "level": 0,
+   "bbox": [
+    457.0,
+    408.0,
+    983.0,
+    500.0
+   ],
+   "table": [],
+   "description": ""
+  },
+  {
+   "label": "text",
+   "text": "上線前逐項確認",
+   "level": 0,
+   "bbox": [
+    497.0,
+    624.0,
+    945.0,
+    694.0
+   ],
+   "table": [],
+   "description": ""
+  },
+  {
+   "label": "page_footer",
+   "text": "部署檢查 · 第 3 版",
+   "level": 0,
+   "bbox": [
+    366.0,
+    1008.0,
+    567.0,
+    1037.0
+   ],
+   "table": [],
+   "description": ""
+  },
+  {
+   "label": "page_number",
+   "text": "1",
+   "level": 0,
+   "bbox": [
+    1720.0,
+    1011.0,
+    1737.0,
+    1035.0
+   ],
+   "table": [],
+   "description": ""
+  }
+ ]
+}

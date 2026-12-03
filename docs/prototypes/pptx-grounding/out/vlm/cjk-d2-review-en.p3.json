@@ -1,0 +1,78 @@
+{
+ "model": "claude-sonnet-5-5",
+ "regions": [
+  {
+   "label": "title",
+   "text": "Throughput by stage",
+   "level": 0,
+   "bbox": [
+    258.0,
+    94.0,
+    1180.0,
+    188.0
+   ],
+   "table": [],
+   "description": ""
+  },
+  {
+   "label": "table",
+   "text": "",
+   "level": 0,
+   "bbox": [
+    95.0,
+    252.0,
+    1512.0,
+    630.0
+   ],
+   "table": [
+    [
+     "Stage",
+     "Median (s)",
+     ""
+    ],
+    [
+     "parse",
+     "41",
+     "p95 88"
+    ],
+    [
+     "enrich",
+     "120",
+     "p95 300"
+    ],
+    [
+     "finalize",
+     "3",
+     "p95 5"
+    ]
+   ],
+   "description": ""
+  },
+  {
+   "label": "page_footer",
+   "text": "Ingestion review · internal",
+   "level": 0,
+   "bbox": [
+    321.0,
+    1010.0,
+    609.0,
+    1037.0
+   ],
+   "table": [],
+   "description": ""
+  },
+  {
+   "label": "page_number",
+   "text": "3",
+   "level": 0,
+   "bbox": [
+    1719.0,
+    1011.0,
+    1736.0,
+    1035.0
+   ],
+   "table": [],
+   "description": ""
+  }
+ ]
+}

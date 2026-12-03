@@ -1,0 +1,70 @@
+{
+ "model": "claude-sonnet-5-5",
+ "regions": [
+  {
+   "label": "title",
+   "text": "Weekly volume",
+   "level": 0,
+   "bbox": [
+    384.0,
+    92.0,
+    1056.0,
+    186.0
+   ],
+   "table": [],
+   "description": ""
+  },
+  {
+   "label": "chart",
+   "text": "",
+   "level": 0,
+   "bbox": [
+    260.0,
+    244.0,
+    1159.0,
+    729.0
+   ],
+   "table": [],
+   "description": "Bar chart titled \"Weekly documents (sketch)\" with four vertical blue bars and no axis labels or values. Bar heights increase from the first to the second, drop at the third, and the fourth is the tallest: first bar is the shortest, second is about twice as tall, third is between the first and second, fourth is the tallest."
+  },
+  {
+   "label": "text",
+   "text": "Source: ops dashboard",
+   "level": 0,
+   "bbox": [
+    117.0,
+    797.0,
+    529.0,
+    839.0
+   ],
+   "table": [],
+   "description": ""
+  },
+  {
+   "label": "page_footer",
+   "text": "Ingestion review · internal",
+   "level": 0,
+   "bbox": [
+    321.0,
+    1010.0,
+    609.0,
+    1036.0
+   ],
+   "table": [],
+   "description": ""
+  },
+  {
+   "label": "page_number",
+   "text": "4",
+   "level": 0,
+   "bbox": [
+    1719.0,
+    1011.0,
+    1736.0,
+    1035.0
+   ],
+   "table": [],
+   "description": ""
+  }
+ ]
+}

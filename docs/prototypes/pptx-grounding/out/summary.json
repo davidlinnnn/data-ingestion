@@ -1,0 +1,309 @@
+{
+ "d2-review-en": {
+  "check_content_as_is": "CANONICAL_INVALID SCHEMA: blocks.0.locators.0",
+  "with_proposals": "pass",
+  "coverage_337": {
+   "pass": true,
+   "failures": [],
+   "let_through_by_disputed": 0
+  },
+  "block_exactness": {
+   "exact": 13,
+   "bleed": 0,
+   "clip": 0,
+   "other": 0,
+   "details": []
+  },
+  "grounding": {
+   "text_blocks": 13,
+   "grounded": 13,
+   "disputed": 0,
+   "no_text_layer": 0,
+   "orphan": 0,
+   "contested": 0,
+   "cells": 11,
+   "cells_grounded": 11
+  },
+  "not_grounded": [],
+  "control_note_dropped": false,
+  "control_char_replaced": {
+   "block": "Platform team, Q?",
+   "coverage_pass": false
+  },
+  "shift": {
+   "2": {
+    "grounded": 13,
+    "disputed": 0,
+    "no_text_layer": 0,
+    "orphan": 0,
+    "coverage_pass": true,
+    "exactness": {
+     "exact": 13,
+     "bleed": 0,
+     "clip": 0,
+     "other": 0
+    }
+   },
+   "4": {
+    "grounded": 13,
+    "disputed": 0,
+    "no_text_layer": 0,
+    "orphan": 0,
+    "coverage_pass": true,
+    "exactness": {
+     "exact": 13,
+     "bleed": 0,
+     "clip": 0,
+     "other": 0
+    }
+   },
+   "8": {
+    "grounded": 13,
+    "disputed": 0,
+    "no_text_layer": 0,
+    "orphan": 0,
+    "coverage_pass": true,
+    "exactness": {
+     "exact": 13,
+     "bleed": 0,
+     "clip": 0,
+     "other": 0
+    }
+   },
+   "12": {
+    "grounded": 13,
+    "disputed": 0,
+    "no_text_layer": 0,
+    "orphan": 0,
+    "coverage_pass": true,
+    "exactness": {
+     "exact": 13,
+     "bleed": 0,
+     "clip": 0,
+     "other": 0
+    }
+   },
+   "16": {
+    "grounded": 13,
+    "disputed": 0,
+    "no_text_layer": 0,
+    "orphan": 15,
+    "coverage_pass": false,
+    "exactness": {
+     "exact": 11,
+     "bleed": 1,
+     "clip": 0,
+     "other": 1
+    }
+   }
+  }
+ },
+ "d3-deploy-zh": {
+  "check_content_as_is": "CANONICAL_INVALID SCHEMA: blocks.0.locators.0",
+  "with_proposals": "pass",
+  "coverage_337": {
+   "pass": true,
+   "failures": [],
+   "let_through_by_disputed": 0
+  },
+  "block_exactness": {
+   "exact": 5,
+   "bleed": 0,
+   "clip": 0,
+   "other": 0,
+   "details": []
+  },
+  "grounding": {
+   "text_blocks": 6,
+   "grounded": 5,
+   "disputed": 0,
+   "no_text_layer": 1,
+   "orphan": 0,
+   "contested": 0,
+   "cells": 9,
+   "cells_grounded": 9
+  },
+  "not_grounded": [
+   {
+    "slide": 5,
+    "ref": "#/texts/16",
+    "model": "OPS",
+    "layer": "",
+    "used": "OPS",
+    "status": "unverified",
+    "ratio": 0.0
+   }
+  ],
+  "control_note_dropped": false,
+  "control_char_replaced": {
+   "block": "上線前逐項確?",
+   "coverage_pass": false
+  },
+  "shift": {
+   "2": {
+    "grounded": 5,
+    "disputed": 0,
+    "no_text_layer": 1,
+    "orphan": 0,
+    "coverage_pass": true,
+    "exactness": {
+     "exact": 5,
+     "bleed": 0,
+     "clip": 0,
+     "other": 0
+    }
+   },
+   "4": {
+    "grounded": 5,
+    "disputed": 0,
+    "no_text_layer": 1,
+    "orphan": 0,
+    "coverage_pass": true,
+    "exactness": {
+     "exact": 5,
+     "bleed": 0,
+     "clip": 0,
+     "other": 0
+    }
+   },
+   "8": {
+    "grounded": 5,
+    "disputed": 0,
+    "no_text_layer": 1,
+    "orphan": 0,
+    "coverage_pass": true,
+    "exactness": {
+     "exact": 5,
+     "bleed": 0,
+     "clip": 0,
+     "other": 0
+    }
+   },
+   "12": {
+    "grounded": 5,
+    "disputed": 0,
+    "no_text_layer": 1,
+    "orphan": 0,
+    "coverage_pass": true,
+    "exactness": {
+     "exact": 5,
+     "bleed": 0,
+     "clip": 0,
+     "other": 0
+    }
+   },
+   "16": {
+    "grounded": 5,
+    "disputed": 0,
+    "no_text_layer": 1,
+    "orphan": 8,
+    "coverage_pass": true,
+    "exactness": {
+     "exact": 5,
+     "bleed": 0,
+     "clip": 0,
+     "other": 0
+    }
+   }
+  }
+ },
+ "t1-flow-zh": {
+  "check_content_as_is": "CANONICAL_INVALID SCHEMA: blocks.0.locators.0",
+  "with_proposals": "pass",
+  "coverage_337": {
+   "pass": true,
+   "failures": [],
+   "let_through_by_disputed": 0
+  },
+  "block_exactness": {
+   "exact": 9,
+   "bleed": 0,
+   "clip": 0,
+   "other": 0,
+   "details": []
+  },
+  "grounding": {
+   "text_blocks": 9,
+   "grounded": 9,
+   "disputed": 0,
+   "no_text_layer": 0,
+   "orphan": 0,
+   "contested": 0,
+   "cells": 0,
+   "cells_grounded": 0
+  },
+  "not_grounded": [],
+  "control_note_dropped": false,
+  "control_char_replaced": {
+   "block": "處理流程分三?",
+   "coverage_pass": false
+  },
+  "shift": {
+   "2": {
+    "grounded": 9,
+    "disputed": 0,
+    "no_text_layer": 0,
+    "orphan": 0,
+    "coverage_pass": true,
+    "exactness": {
+     "exact": 9,
+     "bleed": 0,
+     "clip": 0,
+     "other": 0
+    }
+   },
+   "4": {
+    "grounded": 9,
+    "disputed": 0,
+    "no_text_layer": 0,
+    "orphan": 0,
+    "coverage_pass": true,
+    "exactness": {
+     "exact": 9,
+     "bleed": 0,
+     "clip": 0,
+     "other": 0
+    }
+   },
+   "8": {
+    "grounded": 9,
+    "disputed": 0,
+    "no_text_layer": 0,
+    "orphan": 0,
+    "coverage_pass": true,
+    "exactness": {
+     "exact": 9,
+     "bleed": 0,
+     "clip": 0,
+     "other": 0
+    }
+   },
+   "12": {
+    "grounded": 9,
+    "disputed": 0,
+    "no_text_layer": 0,
+    "orphan": 0,
+    "coverage_pass": true,
+    "exactness": {
+     "exact": 9,
+     "bleed": 0,
+     "clip": 0,
+     "other": 0
+    }
+   },
+   "16": {
+    "grounded": 9,
+    "disputed": 0,
+    "no_text_layer": 0,
+    "orphan": 6,
+    "coverage_pass": true,
+    "exactness": {
+     "exact": 9,
+     "bleed": 0,
+     "clip": 0,
+     "other": 0
+    }
+   }
+  }
+ }
+}

@@ -1,0 +1,96 @@
+{
+ "model": "claude-sonnet-5-5",
+ "regions": [
+  {
+   "label": "title",
+   "text": "文件處理與復原",
+   "level": 0,
+   "bbox": [
+    413.0,
+    88.0,
+    1027.0,
+    184.0
+   ],
+   "table": [],
+   "description": ""
+  },
+  {
+   "label": "list_item",
+   "text": "處理流程分三段",
+   "level": 0,
+   "bbox": [
+    92.0,
+    263.0,
+    590.0,
+    337.0
+   ],
+   "table": [],
+   "description": ""
+  },
+  {
+   "label": "list_item",
+   "text": "解析與擷取",
+   "level": 1,
+   "bbox": [
+    158.0,
+    350.0,
+    484.0,
+    415.0
+   ],
+   "table": [],
+   "description": ""
+  },
+  {
+   "label": "list_item",
+   "text": "品質檢查",
+   "level": 1,
+   "bbox": [
+    158.0,
+    430.0,
+    428.0,
+    493.0
+   ],
+   "table": [],
+   "description": ""
+  },
+  {
+   "label": "list_item",
+   "text": "失敗時通知負責人",
+   "level": 0,
+   "bbox": [
+    92.0,
+    508.0,
+    653.0,
+    583.0
+   ],
+   "table": [],
+   "description": ""
+  },
+  {
+   "label": "page_footer",
+   "text": "內部文件 · 平台組",
+   "level": 0,
+   "bbox": [
+    373.0,
+    1010.0,
+    558.0,
+    1036.0
+   ],
+   "table": [],
+   "description": ""
+  },
+  {
+   "label": "page_number",
+   "text": "1",
+   "level": 0,
+   "bbox": [
+    1720.0,
+    1012.0,
+    1736.0,
+    1034.0
+   ],
+   "table": [],
+   "description": ""
+  }
+ ]
+}

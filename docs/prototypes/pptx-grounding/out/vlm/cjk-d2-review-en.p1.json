@@ -1,0 +1,57 @@
+{
+ "model": "claude-sonnet-5-5",
+ "regions": [
+  {
+   "label": "title",
+   "text": "Quarterly ingestion review",
+   "level": 0,
+   "bbox": [
+    135.0,
+    414.0,
+    1303.0,
+    503.0
+   ],
+   "table": [],
+   "description": ""
+  },
+  {
+   "label": "text",
+   "text": "Platform team, Q4",
+   "level": 0,
+   "bbox": [
+    426.0,
+    628.0,
+    1014.0,
+    694.0
+   ],
+   "table": [],
+   "description": ""
+  },
+  {
+   "label": "page_footer",
+   "text": "Ingestion review · internal",
+   "level": 0,
+   "bbox": [
+    321.0,
+    1010.0,
+    609.0,
+    1036.0
+   ],
+   "table": [],
+   "description": ""
+  },
+  {
+   "label": "page_number",
+   "text": "1",
+   "level": 0,
+   "bbox": [
+    1719.0,
+    1011.0,
+    1736.0,
+    1034.0
+   ],
+   "table": [],
+   "description": ""
+  }
+ ]
+}
