@@ -1,0 +1,196 @@
+{
+ "d2-review-en": {
+  "slides": 6,
+  "hidden": [
+   5
+  ],
+  "pages": 5,
+  "notes": 2,
+  "units": 28,
+  "reading": {
+   "exact": 24,
+   "only_in_a_description": 0,
+   "misread": 0,
+   "missing": 2,
+   "details": [
+    "p2 note 'Mention that the cell matching'",
+    "p5 note 'Timeouts fell after the infere'"
+   ]
+  },
+  "R": {
+   "blocks": 16,
+   "check_content": "CANONICAL_INVALID SCHEMA: blocks.0.locators.0",
+   "with_proposals": "pass",
+   "coverage": {
+    "pass": false,
+    "failures": 29,
+    "first": [
+     "slide 1 shape 2: 'Quarterly ingestion review'",
+     "slide 1 shape 3: 'Platform team, Q4'",
+     "slide 2 shape 2: 'What changed'",
+     "slide 2 shape 3: 'Parsing'",
+     "slide 2 shape 3: 'Table cell matching turned off'"
+    ]
+   },
+   "blocks_on_a_hidden_slide": 2
+  },
+  "N": {
+   "blocks": 19,
+   "check_content": "CANONICAL_INVALID SCHEMA: blocks.0.locators.0",
+   "with_proposals": "pass",
+   "coverage": {
+    "pass": true,
+    "failures": 0,
+    "first": []
+   },
+   "blocks_on_a_hidden_slide": 0
+  },
+  "N_without_notes": {
+   "pass": false,
+   "failures": 2,
+   "first": [
+    "slide 2 shape notes: 'Mention that the cell matching'",
+    "slide 6 shape notes: 'Timeouts fell after the infere'"
+   ]
+  }
+ },
+ "d3-deploy-zh": {
+  "slides": 5,
+  "hidden": [
+   4
+  ],
+  "pages": 4,
+  "notes": 1,
+  "units": 23,
+  "reading": {
+   "exact": 13,
+   "only_in_a_description": 6,
+   "misread": 1,
+   "missing": 1,
+   "details": [
+    "p2 misread '平台組＋資安'",
+    "p3 note '金絲雀階段至少觀察 30 分鐘；回滾不需要再次核准。'"
+   ]
+  },
+  "R": {
+   "blocks": 9,
+   "check_content": "CANONICAL_INVALID SCHEMA: blocks.0.locators.0",
+   "with_proposals": "pass",
+   "coverage": {
+    "pass": false,
+    "failures": 24,
+    "first": [
+     "slide 1 shape 2: '部署檢查清單'",
+     "slide 1 shape 3: '上線前逐項確認'",
+     "slide 2 shape 2: '環境與負責人'",
+     "slide 2 shape 3: '環境'",
+     "slide 2 shape 3: '負責人'"
+    ]
+   },
+   "blocks_on_a_hidden_slide": 3
+  },
+  "N": {
+   "blocks": 11,
+   "check_content": "CANONICAL_INVALID SCHEMA: blocks.0.locators.0",
+   "with_proposals": "pass",
+   "coverage": {
+    "pass": true,
+    "failures": 0,
+    "first": []
+   },
+   "blocks_on_a_hidden_slide": 0
+  },
+  "N_without_notes": {
+   "pass": false,
+   "failures": 1,
+   "first": [
+    "slide 3 shape notes: '金絲雀階段至少觀察 30 分鐘；回滾不需要再次核准。'"
+   ]
+  }
+ },
+ "t1-flow-zh": {
+  "slides": 4,
+  "hidden": [
+   3
+  ],
+  "pages": 3,
+  "notes": 2,
+  "units": 17,
+  "reading": {
+   "exact": 7,
+   "only_in_a_description": 6,
+   "misread": 2,
+   "missing": 2,
+   "details": [
+    "p2 note '此圖表示發布判定，不表示處理階段的重試政策。'",
+    "p3 misread '平台組：處理與發布'",
+    "p3 misread '資料組：來源與權限'",
+    "p3 note '窗口名單每季更新。'"
+   ]
+  },
+  "R": {
+   "blocks": 10,
+   "check_content": "CANONICAL_INVALID SCHEMA: blocks.0.locators.0",
+   "with_proposals": "pass",
+   "coverage": {
+    "pass": false,
+    "failures": 18,
+    "first": [
+     "slide 1 shape 2: '文件處理與復原'",
+     "slide 1 shape 3: '處理流程分三段'",
+     "slide 1 shape 3: '解析與擷取'",
+     "slide 1 shape 3: '品質檢查'",
+     "slide 1 shape 3: '失敗時通知負責人'"
+    ]
+   },
+   "q22": {
+    "branches": true,
+    "note": false,
+    "answerable": false
+   },
+   "blocks_on_a_hidden_slide": 3
+  },
+  "N": {
+   "blocks": 12,
+   "check_content": "CANONICAL_INVALID SCHEMA: blocks.0.locators.0",
+   "with_proposals": "pass",
+   "coverage": {
+    "pass": true,
+    "failures": 0,
+    "first": []
+   },
+   "q22": {
+    "branches": true,
+    "note": true,
+    "answerable": true
+   },
+   "blocks_on_a_hidden_slide": 0
+  },
+  "N_without_notes": {
+   "pass": false,
+   "failures": 2,
+   "first": [
+    "slide 2 shape notes: '此圖表示發布判定，不表示處理階段的重試政策。'",
+    "slide 4 shape notes: '窗口名單每季更新。'"
+   ]
+  },
+  "q2_a": {
+   "with_proposals": "pass",
+   "body_markdown_chars": 188,
+   "blocks": 10,
+   "enrichments": 10
+  },
+  "q2_b": {
+   "with_proposals": "pass",
+   "body_markdown_chars": 188,
+   "blocks": 10,
+   "enrichments": 1
+  },
+  "q2_c": {
+   "with_proposals": "pass",
+   "body_markdown_chars": 271,
+   "blocks": 3,
+   "enrichments": 3
+  }
+ }
+}

@@ -1,0 +1,58 @@
+{
+ "model": "claude-sonnet-5-5",
+ "request_id": "req_011CheuWSxXVoNeuuGLSi3XF",
+ "regions": [
+  {
+   "label": "title",
+   "text": "□□□□□□",
+   "level": 0,
+   "bbox": [
+    561.0,
+    96.0,
+    880.0,
+    188.0
+   ],
+   "table": [],
+   "description": ""
+  },
+  {
+   "label": "diagram",
+   "text": "",
+   "level": 0,
+   "bbox": [
+    93.0,
+    235.0,
+    1357.0,
+    731.0
+   ],
+   "table": [],
+   "description": "Flow diagram with four rounded blue boxes. A left box (2 characters) has an arrow pointing to a middle box (4 characters). From the middle box, an elbow arrow goes up and right to a top-right box (2 characters), with a 2-character branch label above the line. A second elbow arrow goes down and right from the middle box to a bottom-right box (5 characters), with a 3-character branch label below the line."
+  },
+  {
+   "label": "page_footer",
+   "text": "□□□□ · □□□",
+   "level": 0,
+   "bbox": [
+    402.0,
+    1009.0,
+    529.0,
+    1037.0
+   ],
+   "table": [],
+   "description": ""
+  },
+  {
+   "label": "page_number",
+   "text": "2",
+   "level": 0,
+   "bbox": [
+    1719.0,
+    1010.0,
+    1736.0,
+    1034.0
+   ],
+   "table": [],
+   "description": ""
+  }
+ ]
+}

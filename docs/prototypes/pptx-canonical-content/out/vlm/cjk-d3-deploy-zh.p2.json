@@ -1,0 +1,74 @@
+{
+ "model": "claude-sonnet-5-5",
+ "request_id": "req_011CheuUjCXdKePFUGMnqe9Y",
+ "regions": [
+  {
+   "label": "title",
+   "text": "環境與負責人",
+   "level": 0,
+   "bbox": [
+    457.0,
+    88.0,
+    983.0,
+    184.0
+   ],
+   "table": [],
+   "description": ""
+  },
+  {
+   "label": "table",
+   "text": "",
+   "level": 0,
+   "bbox": [
+    95.0,
+    252.0,
+    1512.0,
+    535.0
+   ],
+   "table": [
+    [
+     "環境",
+     "負責人",
+     "核准"
+    ],
+    [
+     "測試",
+     "平台組",
+     "自動"
+    ],
+    [
+     "正式",
+     "平台組+資安",
+     "人工"
+    ]
+   ],
+   "description": ""
+  },
+  {
+   "label": "page_footer",
+   "text": "部署檢查 · 第 3 版",
+   "level": 0,
+   "bbox": [
+    366.0,
+    1008.0,
+    567.0,
+    1037.0
+   ],
+   "table": [],
+   "description": ""
+  },
+  {
+   "label": "page_number",
+   "text": "2",
+   "level": 0,
+   "bbox": [
+    1719.0,
+    1010.0,
+    1736.0,
+    1034.0
+   ],
+   "table": [],
+   "description": ""
+  }
+ ]
+}

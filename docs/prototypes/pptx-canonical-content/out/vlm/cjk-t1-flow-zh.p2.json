@@ -1,0 +1,58 @@
+{
+ "model": "claude-sonnet-5-5",
+ "request_id": "req_011CheuVnUFQkrrPaq1yUjH6",
+ "regions": [
+  {
+   "label": "title",
+   "text": "發布判定流程",
+   "level": 0,
+   "bbox": [
+    458.0,
+    88.0,
+    985.0,
+    184.0
+   ],
+   "table": [],
+   "description": ""
+  },
+  {
+   "label": "diagram",
+   "text": "",
+   "level": 0,
+   "bbox": [
+    93.0,
+    235.0,
+    1356.0,
+    727.0
+   ],
+   "table": [],
+   "description": "Flowchart: box 處理 has an arrow to box 品質檢查. From 品質檢查 one branch goes up and right, labeled 通過, with an arrow to box 發布. A second branch goes down and right, labeled 未通過, with an arrow to box 停止並通知."
+  },
+  {
+   "label": "page_footer",
+   "text": "內部文件 · 平台組",
+   "level": 0,
+   "bbox": [
+    374.0,
+    1009.0,
+    558.0,
+    1036.0
+   ],
+   "table": [],
+   "description": ""
+  },
+  {
+   "label": "page_number",
+   "text": "2",
+   "level": 0,
+   "bbox": [
+    1719.0,
+    1010.0,
+    1736.0,
+    1034.0
+   ],
+   "table": [],
+   "description": ""
+  }
+ ]
+}

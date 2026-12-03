@@ -1,0 +1,123 @@
+{
+ "model": "claude-sonnet-5-5",
+ "request_id": "req_011CheuTSjoJAK1a9NHvRyqF",
+ "regions": [
+  {
+   "label": "title",
+   "text": "What changed",
+   "level": 0,
+   "bbox": [
+    401.0,
+    93.0,
+    1039.0,
+    184.0
+   ],
+   "table": [],
+   "description": ""
+  },
+  {
+   "label": "list_item",
+   "text": "Parsing",
+   "level": 0,
+   "bbox": [
+    92.0,
+    268.0,
+    374.0,
+    336.0
+   ],
+   "table": [],
+   "description": ""
+  },
+  {
+   "label": "list_item",
+   "text": "Table cell matching turned off",
+   "level": 1,
+   "bbox": [
+    159.0,
+    352.0,
+    1037.0,
+    415.0
+   ],
+   "table": [],
+   "description": ""
+  },
+  {
+   "label": "list_item",
+   "text": "Fewer merged cells split wrongly",
+   "level": 2,
+   "bbox": [
+    234.0,
+    430.0,
+    1055.0,
+    483.0
+   ],
+   "table": [],
+   "description": ""
+  },
+  {
+   "label": "list_item",
+   "text": "Code listings kept as code",
+   "level": 1,
+   "bbox": [
+    159.0,
+    497.0,
+    936.0,
+    560.0
+   ],
+   "table": [],
+   "description": ""
+  },
+  {
+   "label": "list_item",
+   "text": "Admission",
+   "level": 0,
+   "bbox": [
+    92.0,
+    581.0,
+    468.0,
+    650.0
+   ],
+   "table": [],
+   "description": ""
+  },
+  {
+   "label": "list_item",
+   "text": "Deletion scan runs hourly",
+   "level": 1,
+   "bbox": [
+    159.0,
+    665.0,
+    920.0,
+    728.0
+   ],
+   "table": [],
+   "description": ""
+  },
+  {
+   "label": "page_footer",
+   "text": "Ingestion review · internal",
+   "level": 0,
+   "bbox": [
+    321.0,
+    1010.0,
+    609.0,
+    1036.0
+   ],
+   "table": [],
+   "description": ""
+  },
+  {
+   "label": "page_number",
+   "text": "2",
+   "level": 0,
+   "bbox": [
+    1719.0,
+    1010.0,
+    1736.0,
+    1034.0
+   ],
+   "table": [],
+   "description": ""
+  }
+ ]
+}

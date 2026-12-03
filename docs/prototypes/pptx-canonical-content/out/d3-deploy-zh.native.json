@@ -1,0 +1,479 @@
+[
+ {
+  "slide": 1,
+  "hidden": false,
+  "shapes": [
+   {
+    "id": 2,
+    "name": "Title 1",
+    "group": null,
+    "box": [
+     54.0,
+     167.75,
+     666.0,
+     283.5
+    ],
+    "paras": [
+     [
+      0,
+      "部署檢查清單"
+     ]
+    ],
+    "kind": "title"
+   },
+   {
+    "id": 3,
+    "name": "Subtitle 2",
+    "group": null,
+    "box": [
+     108.0,
+     306.0,
+     612.0,
+     444.0
+    ],
+    "paras": [
+     [
+      0,
+      "上線前逐項確認"
+     ]
+    ],
+    "kind": "subtitle"
+   }
+  ],
+  "notes": []
+ },
+ {
+  "slide": 2,
+  "hidden": false,
+  "shapes": [
+   {
+    "id": 2,
+    "name": "Title 1",
+    "group": null,
+    "box": [
+     36.0,
+     21.62503937007874,
+     684.0,
+     111.62503937007874
+    ],
+    "paras": [
+     [
+      0,
+      "環境與負責人"
+     ]
+    ],
+    "kind": "title"
+   },
+   {
+    "id": 3,
+    "name": "Table 2",
+    "group": null,
+    "box": [
+     47.24409448818898,
+     125.98425196850394,
+     755.9055118110236,
+     267.7165354330709
+    ],
+    "paras": [],
+    "kind": "table",
+    "grid": {
+     "num_rows": 3,
+     "num_cols": 3,
+     "cells": [
+      {
+       "row": 0,
+       "col": 0,
+       "row_span": 1,
+       "col_span": 1,
+       "text": "環境",
+       "column_header": true,
+       "row_header": false
+      },
+      {
+       "row": 0,
+       "col": 1,
+       "row_span": 1,
+       "col_span": 1,
+       "text": "負責人",
+       "column_header": true,
+       "row_header": false
+      },
+      {
+       "row": 0,
+       "col": 2,
+       "row_span": 1,
+       "col_span": 1,
+       "text": "核准",
+       "column_header": true,
+       "row_header": false
+      },
+      {
+       "row": 1,
+       "col": 0,
+       "row_span": 1,
+       "col_span": 1,
+       "text": "測試",
+       "column_header": false,
+       "row_header": false
+      },
+      {
+       "row": 1,
+       "col": 1,
+       "row_span": 1,
+       "col_span": 1,
+       "text": "平台組",
+       "column_header": false,
+       "row_header": false
+      },
+      {
+       "row": 1,
+       "col": 2,
+       "row_span": 1,
+       "col_span": 1,
+       "text": "自動",
+       "column_header": false,
+       "row_header": false
+      },
+      {
+       "row": 2,
+       "col": 0,
+       "row_span": 1,
+       "col_span": 1,
+       "text": "正式",
+       "column_header": false,
+       "row_header": false
+      },
+      {
+       "row": 2,
+       "col": 1,
+       "row_span": 1,
+       "col_span": 1,
+       "text": "平台組＋資安",
+       "column_header": false,
+       "row_header": false
+      },
+      {
+       "row": 2,
+       "col": 2,
+       "row_span": 1,
+       "col_span": 1,
+       "text": "人工",
+       "column_header": false,
+       "row_header": false
+      }
+     ]
+    }
+   }
+  ],
+  "notes": []
+ },
+ {
+  "slide": 3,
+  "hidden": false,
+  "shapes": [
+   {
+    "id": 2,
+    "name": "Title 1",
+    "group": null,
+    "box": [
+     36.0,
+     21.62503937007874,
+     684.0,
+     111.62503937007874
+    ],
+    "paras": [
+     [
+      0,
+      "上線步驟"
+     ]
+    ],
+    "kind": "title"
+   },
+   {
+    "id": 4,
+    "name": "Rounded Rectangle 3",
+    "group": 3,
+    "box": [
+     47.24409448818898,
+     204.7244094488189,
+     173.22834645669292,
+     255.11811023622047
+    ],
+    "paras": [
+     [
+      0,
+      "建置映像"
+     ]
+    ],
+    "kind": "shape"
+   },
+   {
+    "id": 5,
+    "name": "Rounded Rectangle 4",
+    "group": 3,
+    "box": [
+     236.2204724409449,
+     204.7244094488189,
+     362.20472440944883,
+     255.11811023622047
+    ],
+    "paras": [
+     [
+      0,
+      "掃描"
+     ]
+    ],
+    "kind": "shape"
+   },
+   {
+    "id": 6,
+    "name": "Rounded Rectangle 5",
+    "group": 3,
+    "box": [
+     425.1968503937008,
+     204.7244094488189,
+     551.1811023622047,
+     255.11811023622047
+    ],
+    "paras": [
+     [
+      0,
+      "金絲雀 10%"
+     ]
+    ],
+    "kind": "shape"
+   },
+   {
+    "id": 7,
+    "name": "Rounded Rectangle 6",
+    "group": 3,
+    "box": [
+     614.1732283464567,
+     204.7244094488189,
+     740.1574803149606,
+     255.11811023622047
+    ],
+    "paras": [
+     [
+      0,
+      "全量"
+     ]
+    ],
+    "kind": "shape"
+   },
+   {
+    "id": 8,
+    "name": "Connector 7",
+    "group": null,
+    "box": [
+     173.22834645669292,
+     229.92125984251967,
+     236.2204724409449,
+     229.92125984251967
+    ],
+    "paras": [],
+    "kind": "connector",
+    "from": 4,
+    "to": 5
+   },
+   {
+    "id": 9,
+    "name": "Connector 8",
+    "group": null,
+    "box": [
+     362.20472440944883,
+     229.92125984251967,
+     425.1968503937008,
+     229.92125984251967
+    ],
+    "paras": [],
+    "kind": "connector",
+    "from": 5,
+    "to": 6
+   },
+   {
+    "id": 10,
+    "name": "Connector 9",
+    "group": null,
+    "box": [
+     551.1811023622047,
+     229.92125984251967,
+     614.1732283464567,
+     229.92125984251967
+    ],
+    "paras": [],
+    "kind": "connector",
+    "from": 6,
+    "to": 7
+   },
+   {
+    "id": 11,
+    "name": "Rounded Rectangle 10",
+    "group": null,
+    "box": [
+     425.1968503937008,
+     346.45669291338584,
+     551.1811023622047,
+     396.8503937007874
+    ],
+    "paras": [
+     [
+      0,
+      "回滾"
+     ]
+    ],
+    "kind": "shape"
+   },
+   {
+    "id": 12,
+    "name": "Connector 11",
+    "group": null,
+    "box": [
+     488.18897637795277,
+     255.11811023622047,
+     488.18897637795277,
+     346.45669291338584
+    ],
+    "paras": [],
+    "kind": "connector",
+    "from": 6,
+    "to": 11
+   },
+   {
+    "id": 13,
+    "name": "TextBox 12",
+    "group": null,
+    "box": [
+     480.31496062992125,
+     283.46456692913387,
+     566.9291338582677,
+     311.81102362204723
+    ],
+    "paras": [
+     [
+      0,
+      "錯誤率 > 1%"
+     ]
+    ],
+    "kind": "shape"
+   }
+  ],
+  "notes": [
+   "金絲雀階段至少觀察 30 分鐘；回滾不需要再次核准。"
+  ]
+ },
+ {
+  "slide": 4,
+  "hidden": true,
+  "shapes": [
+   {
+    "id": 2,
+    "name": "Title 1",
+    "group": null,
+    "box": [
+     36.0,
+     21.62503937007874,
+     684.0,
+     111.62503937007874
+    ],
+    "paras": [
+     [
+      0,
+      "舊版步驟（已廢止）"
+     ]
+    ],
+    "kind": "title"
+   },
+   {
+    "id": 3,
+    "name": "Content Placeholder 2",
+    "group": null,
+    "box": [
+     36.0,
+     126.0,
+     684.0,
+     482.37503937007875
+    ],
+    "paras": [
+     [
+      0,
+      "直接全量部署"
+     ]
+    ],
+    "kind": "body"
+   }
+  ],
+  "notes": []
+ },
+ {
+  "slide": 5,
+  "hidden": false,
+  "shapes": [
+   {
+    "id": 2,
+    "name": "Title 1",
+    "group": null,
+    "box": [
+     36.0,
+     21.62503937007874,
+     684.0,
+     111.62503937007874
+    ],
+    "paras": [
+     [
+      0,
+      "近一季失敗原因"
+     ]
+    ],
+    "kind": "title"
+   },
+   {
+    "id": 3,
+    "name": "Chart 2",
+    "group": null,
+    "box": [
+     196.8503937007874,
+     110.23622047244095,
+     669.2913385826772,
+     456.6929133858268
+    ],
+    "paras": [],
+    "kind": "chart",
+    "chart": {
+     "type": "PIE (5)",
+     "categories": [
+      "映像掃描",
+      "設定錯誤",
+      "逾時"
+     ],
+     "series": [
+      {
+       "name": "次數",
+       "values": [
+        3.0,
+        5.0,
+        2.0
+       ]
+      }
+     ]
+    }
+   },
+   {
+    "id": 4,
+    "name": "Picture 3",
+    "group": null,
+    "box": [
+     771.6535433070866,
+     110.23622047244095,
+     889.7637795275591,
+     188.9763779527559
+    ],
+    "paras": [],
+    "kind": "picture",
+    "alt": "維運組標誌",
+    "ext": "png"
+   }
+  ],
+  "notes": []
+ }
+]

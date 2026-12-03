@@ -1,0 +1,420 @@
+[
+ {
+  "slide": 1,
+  "hidden": false,
+  "shapes": [
+   {
+    "id": 2,
+    "name": "Title 1",
+    "group": null,
+    "box": [
+     54.0,
+     167.75,
+     666.0,
+     283.5
+    ],
+    "paras": [
+     [
+      0,
+      "Quarterly ingestion review"
+     ]
+    ],
+    "kind": "title"
+   },
+   {
+    "id": 3,
+    "name": "Subtitle 2",
+    "group": null,
+    "box": [
+     108.0,
+     306.0,
+     612.0,
+     444.0
+    ],
+    "paras": [
+     [
+      0,
+      "Platform team, Q4"
+     ]
+    ],
+    "kind": "subtitle"
+   }
+  ],
+  "notes": []
+ },
+ {
+  "slide": 2,
+  "hidden": false,
+  "shapes": [
+   {
+    "id": 2,
+    "name": "Title 1",
+    "group": null,
+    "box": [
+     36.0,
+     21.62503937007874,
+     684.0,
+     111.62503937007874
+    ],
+    "paras": [
+     [
+      0,
+      "What changed"
+     ]
+    ],
+    "kind": "title"
+   },
+   {
+    "id": 3,
+    "name": "Content Placeholder 2",
+    "group": null,
+    "box": [
+     36.0,
+     126.0,
+     684.0,
+     482.37503937007875
+    ],
+    "paras": [
+     [
+      0,
+      "Parsing"
+     ],
+     [
+      1,
+      "Table cell matching turned off"
+     ],
+     [
+      2,
+      "Fewer merged cells split wrongly"
+     ],
+     [
+      1,
+      "Code listings kept as code"
+     ],
+     [
+      0,
+      "Admission"
+     ],
+     [
+      1,
+      "Deletion scan runs hourly"
+     ]
+    ],
+    "kind": "body"
+   }
+  ],
+  "notes": [
+   "Mention that the cell matching change is measured, not assumed."
+  ]
+ },
+ {
+  "slide": 3,
+  "hidden": false,
+  "shapes": [
+   {
+    "id": 2,
+    "name": "Title 1",
+    "group": null,
+    "box": [
+     36.0,
+     21.62503937007874,
+     684.0,
+     111.62503937007874
+    ],
+    "paras": [
+     [
+      0,
+      "Throughput by stage"
+     ]
+    ],
+    "kind": "title"
+   },
+   {
+    "id": 3,
+    "name": "Table 2",
+    "group": null,
+    "box": [
+     47.24409448818898,
+     125.98425196850394,
+     755.9055118110236,
+     314.96062992125985
+    ],
+    "paras": [],
+    "kind": "table",
+    "grid": {
+     "num_rows": 4,
+     "num_cols": 3,
+     "cells": [
+      {
+       "row": 0,
+       "col": 0,
+       "row_span": 1,
+       "col_span": 1,
+       "text": "Stage",
+       "column_header": true,
+       "row_header": false
+      },
+      {
+       "row": 0,
+       "col": 1,
+       "row_span": 1,
+       "col_span": 2,
+       "text": "Median (s)",
+       "column_header": true,
+       "row_header": false
+      },
+      {
+       "row": 1,
+       "col": 0,
+       "row_span": 1,
+       "col_span": 1,
+       "text": "parse",
+       "column_header": false,
+       "row_header": false
+      },
+      {
+       "row": 1,
+       "col": 1,
+       "row_span": 1,
+       "col_span": 1,
+       "text": "41",
+       "column_header": false,
+       "row_header": false
+      },
+      {
+       "row": 1,
+       "col": 2,
+       "row_span": 1,
+       "col_span": 1,
+       "text": "p95 88",
+       "column_header": false,
+       "row_header": false
+      },
+      {
+       "row": 2,
+       "col": 0,
+       "row_span": 1,
+       "col_span": 1,
+       "text": "enrich",
+       "column_header": false,
+       "row_header": false
+      },
+      {
+       "row": 2,
+       "col": 1,
+       "row_span": 1,
+       "col_span": 1,
+       "text": "120",
+       "column_header": false,
+       "row_header": false
+      },
+      {
+       "row": 2,
+       "col": 2,
+       "row_span": 1,
+       "col_span": 1,
+       "text": "p95 300",
+       "column_header": false,
+       "row_header": false
+      },
+      {
+       "row": 3,
+       "col": 0,
+       "row_span": 1,
+       "col_span": 1,
+       "text": "finalize",
+       "column_header": false,
+       "row_header": false
+      },
+      {
+       "row": 3,
+       "col": 1,
+       "row_span": 1,
+       "col_span": 1,
+       "text": "3",
+       "column_header": false,
+       "row_header": false
+      },
+      {
+       "row": 3,
+       "col": 2,
+       "row_span": 1,
+       "col_span": 1,
+       "text": "p95 5",
+       "column_header": false,
+       "row_header": false
+      }
+     ]
+    }
+   }
+  ],
+  "notes": []
+ },
+ {
+  "slide": 4,
+  "hidden": false,
+  "shapes": [
+   {
+    "id": 2,
+    "name": "Title 1",
+    "group": null,
+    "box": [
+     36.0,
+     21.62503937007874,
+     684.0,
+     111.62503937007874
+    ],
+    "paras": [
+     [
+      0,
+      "Weekly volume"
+     ]
+    ],
+    "kind": "title"
+   },
+   {
+    "id": 3,
+    "name": "Picture 2",
+    "group": null,
+    "box": [
+     118.11023622047244,
+     110.23622047244095,
+     590.5511811023622,
+     375.98425196850394
+    ],
+    "paras": [],
+    "kind": "picture",
+    "alt": "Bar sketch of weekly document volume, four bars rising then falling",
+    "ext": "png"
+   },
+   {
+    "id": 4,
+    "name": "TextBox 3",
+    "group": null,
+    "box": [
+     118.11023622047244,
+     393.7007874015748,
+     204.7244094488189,
+     422.0472440944882
+    ],
+    "paras": [
+     [
+      0,
+      "Source: ops dashboard"
+     ]
+    ],
+    "kind": "shape"
+   }
+  ],
+  "notes": []
+ },
+ {
+  "slide": 5,
+  "hidden": true,
+  "shapes": [
+   {
+    "id": 2,
+    "name": "Title 1",
+    "group": null,
+    "box": [
+     36.0,
+     21.62503937007874,
+     684.0,
+     111.62503937007874
+    ],
+    "paras": [
+     [
+      0,
+      "Backup: raw numbers"
+     ]
+    ],
+    "kind": "title"
+   },
+   {
+    "id": 3,
+    "name": "TextBox 2",
+    "group": null,
+    "box": [
+     47.24409448818898,
+     125.98425196850394,
+     133.85826771653544,
+     154.33070866141733
+    ],
+    "paras": [
+     [
+      0,
+      "Kept for questions only"
+     ]
+    ],
+    "kind": "shape"
+   }
+  ],
+  "notes": []
+ },
+ {
+  "slide": 6,
+  "hidden": false,
+  "shapes": [
+   {
+    "id": 2,
+    "name": "Title 1",
+    "group": null,
+    "box": [
+     36.0,
+     21.62503937007874,
+     684.0,
+     111.62503937007874
+    ],
+    "paras": [
+     [
+      0,
+      "Failures by reason"
+     ]
+    ],
+    "kind": "title"
+   },
+   {
+    "id": 3,
+    "name": "Chart 2",
+    "group": null,
+    "box": [
+     70.86614173228347,
+     110.23622047244095,
+     700.7874015748032,
+     440.9448818897638
+    ],
+    "paras": [],
+    "kind": "chart",
+    "chart": {
+     "type": "COLUMN_CLUSTERED (51)",
+     "categories": [
+      "CANONICAL_INVALID",
+      "TIMEOUT",
+      "ARTIFACT_MISMATCH"
+     ],
+     "series": [
+      {
+       "name": "Q3",
+       "values": [
+        4.0,
+        11.0,
+        1.0
+       ]
+      },
+      {
+       "name": "Q4",
+       "values": [
+        1.0,
+        6.0,
+        0.0
+       ]
+      }
+     ]
+    }
+   }
+  ],
+  "notes": [
+   "Timeouts fell after the inference pool resize."
+  ]
+ }
+]

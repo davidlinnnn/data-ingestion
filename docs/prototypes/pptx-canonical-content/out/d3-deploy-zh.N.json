@@ -1,0 +1,722 @@
+{
+ "schema": "canonical-content/v1",
+ "revision": {
+  "canonical_revision_id": "crv_00000000000000000000000000000000",
+  "document_uid": "doc_proto",
+  "source_revision_id": "srv_proto",
+  "request_id": "00000000000000000000000000000000",
+  "adopted_version": "1",
+  "adoption_sequence": 1
+ },
+ "source_files": [
+  {
+   "role": "main",
+   "sha256": "c92f57b4065bc017ad016239809d64c8db8b877367530cccf462465cda04c17c",
+   "size": 46143,
+   "media_type": "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+  }
+ ],
+ "processing": {
+  "profile": "slides-pptx@0",
+  "status_rule": "v1",
+  "methods": [],
+  "runtime_identity": {
+   "python": "3.12",
+   "docling_slim": "",
+   "build_id": "prototype"
+  }
+ },
+ "pages": [
+  {
+   "page": 1,
+   "width": 960.0,
+   "height": 540.0,
+   "image": "be99f27b140e199814c2ec0610f2fe2e0a4f239116f90a8103e9e21c98c6f001/pages/1.png"
+  },
+  {
+   "page": 2,
+   "width": 960.0,
+   "height": 540.0,
+   "image": "be99f27b140e199814c2ec0610f2fe2e0a4f239116f90a8103e9e21c98c6f001/pages/2.png"
+  },
+  {
+   "page": 3,
+   "width": 960.0,
+   "height": 540.0,
+   "image": "be99f27b140e199814c2ec0610f2fe2e0a4f239116f90a8103e9e21c98c6f001/pages/3.png"
+  },
+  {
+   "page": 5,
+   "width": 960.0,
+   "height": 540.0,
+   "image": "be99f27b140e199814c2ec0610f2fe2e0a4f239116f90a8103e9e21c98c6f001/pages/5.png"
+  }
+ ],
+ "blocks": [
+  {
+   "ref": "#/texts/0",
+   "kind": "title",
+   "locators": [
+    {
+     "kind": "pptx",
+     "slide": 1,
+     "shape": 2,
+     "bbox": {
+      "l": 54.0,
+      "t": 167.8,
+      "r": 666.0,
+      "b": 283.5,
+      "coord_origin": "TOPLEFT",
+      "unit": "pt"
+     }
+    }
+   ],
+   "markdown": "# 部署檢查清單",
+   "text": "部署檢查清單",
+   "role_uncertain": false
+  },
+  {
+   "ref": "#/texts/1",
+   "kind": "text",
+   "locators": [
+    {
+     "kind": "pptx",
+     "slide": 1,
+     "shape": 3,
+     "bbox": {
+      "l": 108.0,
+      "t": 306.0,
+      "r": 612.0,
+      "b": 444.0,
+      "coord_origin": "TOPLEFT",
+      "unit": "pt"
+     }
+    }
+   ],
+   "markdown": "上線前逐項確認",
+   "text": "上線前逐項確認",
+   "role_uncertain": false
+  },
+  {
+   "ref": "#/texts/2",
+   "kind": "section_header",
+   "locators": [
+    {
+     "kind": "pptx",
+     "slide": 2,
+     "shape": 2,
+     "bbox": {
+      "l": 36.0,
+      "t": 21.6,
+      "r": 684.0,
+      "b": 111.6,
+      "coord_origin": "TOPLEFT",
+      "unit": "pt"
+     }
+    }
+   ],
+   "markdown": "## 環境與負責人",
+   "text": "環境與負責人",
+   "role_uncertain": false
+  },
+  {
+   "ref": "#/tables/0",
+   "kind": "table",
+   "locators": [
+    {
+     "kind": "pptx",
+     "slide": 2,
+     "shape": 3,
+     "bbox": {
+      "l": 47.2,
+      "t": 126.0,
+      "r": 755.9,
+      "b": 267.7,
+      "coord_origin": "TOPLEFT",
+      "unit": "pt"
+     }
+    }
+   ],
+   "markdown": "| 環境 | 負責人 | 核准 |\n| --- | --- | --- |\n| 測試 | 平台組 | 自動 |\n| 正式 | 平台組＋資安 | 人工 |",
+   "grid": {
+    "num_rows": 3,
+    "num_cols": 3,
+    "cells": [
+     {
+      "row": 0,
+      "col": 0,
+      "row_span": 1,
+      "col_span": 1,
+      "text": "環境",
+      "column_header": true,
+      "row_header": false
+     },
+     {
+      "row": 0,
+      "col": 1,
+      "row_span": 1,
+      "col_span": 1,
+      "text": "負責人",
+      "column_header": true,
+      "row_header": false
+     },
+     {
+      "row": 0,
+      "col": 2,
+      "row_span": 1,
+      "col_span": 1,
+      "text": "核准",
+      "column_header": true,
+      "row_header": false
+     },
+     {
+      "row": 1,
+      "col": 0,
+      "row_span": 1,
+      "col_span": 1,
+      "text": "測試",
+      "column_header": false,
+      "row_header": false
+     },
+     {
+      "row": 1,
+      "col": 1,
+      "row_span": 1,
+      "col_span": 1,
+      "text": "平台組",
+      "column_header": false,
+      "row_header": false
+     },
+     {
+      "row": 1,
+      "col": 2,
+      "row_span": 1,
+      "col_span": 1,
+      "text": "自動",
+      "column_header": false,
+      "row_header": false
+     },
+     {
+      "row": 2,
+      "col": 0,
+      "row_span": 1,
+      "col_span": 1,
+      "text": "正式",
+      "column_header": false,
+      "row_header": false
+     },
+     {
+      "row": 2,
+      "col": 1,
+      "row_span": 1,
+      "col_span": 1,
+      "text": "平台組＋資安",
+      "column_header": false,
+      "row_header": false
+     },
+     {
+      "row": 2,
+      "col": 2,
+      "row_span": 1,
+      "col_span": 1,
+      "text": "人工",
+      "column_header": false,
+      "row_header": false
+     }
+    ]
+   }
+  },
+  {
+   "ref": "#/texts/3",
+   "kind": "section_header",
+   "locators": [
+    {
+     "kind": "pptx",
+     "slide": 3,
+     "shape": 2,
+     "bbox": {
+      "l": 36.0,
+      "t": 21.6,
+      "r": 684.0,
+      "b": 111.6,
+      "coord_origin": "TOPLEFT",
+      "unit": "pt"
+     }
+    }
+   ],
+   "markdown": "## 上線步驟",
+   "text": "上線步驟",
+   "role_uncertain": false
+  },
+  {
+   "ref": "#/pictures/0",
+   "kind": "picture",
+   "locators": [
+    {
+     "kind": "pptx",
+     "slide": 3,
+     "bbox": {
+      "l": 47.2,
+      "t": 204.7,
+      "r": 740.2,
+      "b": 396.9,
+      "coord_origin": "TOPLEFT",
+      "unit": "pt"
+     }
+    }
+   ],
+   "markdown": "![](b67e382654f4c83122b2adc45c432b026f22c0ffa1a52b89b5f28f244c55930b/pictures/s3-diagram0.png)",
+   "image": "b67e382654f4c83122b2adc45c432b026f22c0ffa1a52b89b5f28f244c55930b/pictures/s3-diagram0.png",
+   "native_text": [
+    {
+     "ref": "#/texts/4",
+     "text": "建置映像",
+     "role_uncertain": false,
+     "locators": [
+      {
+       "kind": "pptx",
+       "slide": 3,
+       "shape": 4,
+       "bbox": {
+        "l": 47.2,
+        "t": 204.7,
+        "r": 173.2,
+        "b": 255.1,
+        "coord_origin": "TOPLEFT",
+        "unit": "pt"
+       }
+      }
+     ]
+    },
+    {
+     "ref": "#/texts/5",
+     "text": "掃描",
+     "role_uncertain": false,
+     "locators": [
+      {
+       "kind": "pptx",
+       "slide": 3,
+       "shape": 5,
+       "bbox": {
+        "l": 236.2,
+        "t": 204.7,
+        "r": 362.2,
+        "b": 255.1,
+        "coord_origin": "TOPLEFT",
+        "unit": "pt"
+       }
+      }
+     ]
+    },
+    {
+     "ref": "#/texts/6",
+     "text": "金絲雀 10%",
+     "role_uncertain": false,
+     "locators": [
+      {
+       "kind": "pptx",
+       "slide": 3,
+       "shape": 6,
+       "bbox": {
+        "l": 425.2,
+        "t": 204.7,
+        "r": 551.2,
+        "b": 255.1,
+        "coord_origin": "TOPLEFT",
+        "unit": "pt"
+       }
+      }
+     ]
+    },
+    {
+     "ref": "#/texts/7",
+     "text": "全量",
+     "role_uncertain": false,
+     "locators": [
+      {
+       "kind": "pptx",
+       "slide": 3,
+       "shape": 7,
+       "bbox": {
+        "l": 614.2,
+        "t": 204.7,
+        "r": 740.2,
+        "b": 255.1,
+        "coord_origin": "TOPLEFT",
+        "unit": "pt"
+       }
+      }
+     ]
+    },
+    {
+     "ref": "#/texts/8",
+     "text": "回滾",
+     "role_uncertain": false,
+     "locators": [
+      {
+       "kind": "pptx",
+       "slide": 3,
+       "shape": 11,
+       "bbox": {
+        "l": 425.2,
+        "t": 346.5,
+        "r": 551.2,
+        "b": 396.9,
+        "coord_origin": "TOPLEFT",
+        "unit": "pt"
+       }
+      }
+     ]
+    },
+    {
+     "ref": "#/texts/9",
+     "text": "錯誤率 > 1%",
+     "role_uncertain": false,
+     "locators": [
+      {
+       "kind": "pptx",
+       "slide": 3,
+       "shape": 13,
+       "bbox": {
+        "l": 480.3,
+        "t": 283.5,
+        "r": 566.9,
+        "b": 311.8,
+        "coord_origin": "TOPLEFT",
+        "unit": "pt"
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "ref": "#/texts/10",
+   "kind": "notes",
+   "locators": [
+    {
+     "kind": "pptx",
+     "slide": 3
+    }
+   ],
+   "markdown": "金絲雀階段至少觀察 30 分鐘；回滾不需要再次核准。",
+   "text": "金絲雀階段至少觀察 30 分鐘；回滾不需要再次核准。",
+   "role_uncertain": false
+  },
+  {
+   "ref": "#/texts/11",
+   "kind": "section_header",
+   "locators": [
+    {
+     "kind": "pptx",
+     "slide": 5,
+     "shape": 2,
+     "bbox": {
+      "l": 36.0,
+      "t": 21.6,
+      "r": 684.0,
+      "b": 111.6,
+      "coord_origin": "TOPLEFT",
+      "unit": "pt"
+     }
+    }
+   ],
+   "markdown": "## 近一季失敗原因",
+   "text": "近一季失敗原因",
+   "role_uncertain": false
+  },
+  {
+   "ref": "#/pictures/1",
+   "kind": "chart",
+   "locators": [
+    {
+     "kind": "pptx",
+     "slide": 5,
+     "shape": 3,
+     "bbox": {
+      "l": 196.9,
+      "t": 110.2,
+      "r": 669.3,
+      "b": 456.7,
+      "coord_origin": "TOPLEFT",
+      "unit": "pt"
+     }
+    }
+   ],
+   "markdown": "![](b67e382654f4c83122b2adc45c432b026f22c0ffa1a52b89b5f28f244c55930b/pictures/s5-3.png)",
+   "image": "b67e382654f4c83122b2adc45c432b026f22c0ffa1a52b89b5f28f244c55930b/pictures/s5-3.png",
+   "native_text": []
+  },
+  {
+   "ref": "#/tables/1",
+   "kind": "table",
+   "parent": "#/pictures/1",
+   "locators": [
+    {
+     "kind": "pptx",
+     "slide": 5,
+     "shape": 3
+    }
+   ],
+   "markdown": "|  | 次數 |\n| --- | --- |\n| 映像掃描 | 3 |\n| 設定錯誤 | 5 |\n| 逾時 | 2 |",
+   "grid": {
+    "num_rows": 4,
+    "num_cols": 2,
+    "cells": [
+     {
+      "row": 0,
+      "col": 0,
+      "row_span": 1,
+      "col_span": 1,
+      "text": "",
+      "column_header": true,
+      "row_header": false
+     },
+     {
+      "row": 0,
+      "col": 1,
+      "row_span": 1,
+      "col_span": 1,
+      "text": "次數",
+      "column_header": true,
+      "row_header": false
+     },
+     {
+      "row": 1,
+      "col": 0,
+      "row_span": 1,
+      "col_span": 1,
+      "text": "映像掃描",
+      "column_header": false,
+      "row_header": true
+     },
+     {
+      "row": 1,
+      "col": 1,
+      "row_span": 1,
+      "col_span": 1,
+      "text": "3",
+      "column_header": false,
+      "row_header": false
+     },
+     {
+      "row": 2,
+      "col": 0,
+      "row_span": 1,
+      "col_span": 1,
+      "text": "設定錯誤",
+      "column_header": false,
+      "row_header": true
+     },
+     {
+      "row": 2,
+      "col": 1,
+      "row_span": 1,
+      "col_span": 1,
+      "text": "5",
+      "column_header": false,
+      "row_header": false
+     },
+     {
+      "row": 3,
+      "col": 0,
+      "row_span": 1,
+      "col_span": 1,
+      "text": "逾時",
+      "column_header": false,
+      "row_header": true
+     },
+     {
+      "row": 3,
+      "col": 1,
+      "row_span": 1,
+      "col_span": 1,
+      "text": "2",
+      "column_header": false,
+      "row_header": false
+     }
+    ]
+   }
+  },
+  {
+   "ref": "#/pictures/2",
+   "kind": "picture",
+   "locators": [
+    {
+     "kind": "pptx",
+     "slide": 5,
+     "shape": 4,
+     "bbox": {
+      "l": 771.7,
+      "t": 110.2,
+      "r": 889.8,
+      "b": 189.0,
+      "coord_origin": "TOPLEFT",
+      "unit": "pt"
+     }
+    }
+   ],
+   "markdown": "![維運組標誌](b67e382654f4c83122b2adc45c432b026f22c0ffa1a52b89b5f28f244c55930b/pictures/s5-4.png)",
+   "image": "b67e382654f4c83122b2adc45c432b026f22c0ffa1a52b89b5f28f244c55930b/pictures/s5-4.png",
+   "native_text": [],
+   "alt": "維運組標誌"
+  }
+ ],
+ "enrichments": [
+  {
+   "item_id": "#/pictures/0/description",
+   "method_ref": {
+    "id": "picture-interpretation",
+    "version": 1,
+    "digest": "prototype"
+   },
+   "scope": "item",
+   "origin": "interpretation",
+   "target_refs": [
+    "#/pictures/0"
+   ],
+   "content": "Flowchart of deployment steps. Left to right: 建置映像 → 掃描 → 金絲雀 10% → 全量. From 金絲雀 10% a downward arrow labeled 錯誤率 > 1% points to 回滾.",
+   "evidence_refs": [],
+   "status": "unverified",
+   "status_reason": "",
+   "signals": {}
+  },
+  {
+   "item_id": "#/pictures/0/connectors",
+   "method_ref": {
+    "id": "pptx-connectors",
+    "version": 1,
+    "digest": "prototype"
+   },
+   "scope": "item",
+   "origin": "reconstruction",
+   "target_refs": [
+    "#/pictures/0"
+   ],
+   "content": {
+    "edges": [
+     {
+      "from": "#/texts/4",
+      "to": "#/texts/5"
+     },
+     {
+      "from": "#/texts/5",
+      "to": "#/texts/6"
+     },
+     {
+      "from": "#/texts/6",
+      "to": "#/texts/7"
+     },
+     {
+      "from": "#/texts/6",
+      "to": "#/texts/8"
+     }
+    ]
+   },
+   "evidence_refs": [],
+   "status": "unverified",
+   "status_reason": "",
+   "signals": {}
+  },
+  {
+   "item_id": "#/pictures/1/description",
+   "method_ref": {
+    "id": "picture-interpretation",
+    "version": 1,
+    "digest": "prototype"
+   },
+   "scope": "item",
+   "origin": "interpretation",
+   "target_refs": [
+    "#/pictures/1"
+   ],
+   "content": "Pie chart titled \"次數\" with three slices and no labels or values: a red slice (about 50%), a blue slice (about 30%), and a green slice (about 20%).",
+   "evidence_refs": [],
+   "status": "unverified",
+   "status_reason": "",
+   "signals": {}
+  },
+  {
+   "item_id": "#/pictures/2/description",
+   "method_ref": {
+    "id": "picture-interpretation",
+    "version": 1,
+    "digest": "prototype"
+   },
+   "scope": "item",
+   "origin": "interpretation",
+   "target_refs": [
+    "#/pictures/2"
+   ],
+   "content": "Pie chart titled \"次數\" with three slices and no labels or values: a red slice (about 50%), a blue slice (about 30%), and a green slice (about 20%).",
+   "evidence_refs": [],
+   "status": "unverified",
+   "status_reason": "",
+   "signals": {}
+  }
+ ],
+ "limitations": [],
+ "omitted": [
+  {
+   "ref": null,
+   "reason": "HIDDEN_SLIDE",
+   "locators": [
+    {
+     "kind": "pptx",
+     "slide": 4
+    }
+   ]
+  }
+ ],
+ "artifacts": [
+  {
+   "ref": "b67e382654f4c83122b2adc45c432b026f22c0ffa1a52b89b5f28f244c55930b/pictures/s3-diagram0.png",
+   "kind": "picture_image",
+   "media_type": "image/png",
+   "sha256": "9e12d1cf3b992f5d967d7d7aaf464e359d8f821ce4ca41d8a3c3a62cc3e22856",
+   "size": 40454
+  },
+  {
+   "ref": "b67e382654f4c83122b2adc45c432b026f22c0ffa1a52b89b5f28f244c55930b/pictures/s5-3.png",
+   "kind": "picture_image",
+   "media_type": "image/png",
+   "sha256": "307ed8999bafdb54697bd9916eb7f36851071b0b5b09cb89b7e5ad8d93c3ff53",
+   "size": 24590
+  },
+  {
+   "ref": "b67e382654f4c83122b2adc45c432b026f22c0ffa1a52b89b5f28f244c55930b/pictures/s5-4.png",
+   "kind": "picture_image",
+   "media_type": "image/png",
+   "sha256": "8521d8f215b874f4b043773dffe3b066c593727cfac70fbf8401cdf43b94a379",
+   "size": 2256
+  },
+  {
+   "ref": "be99f27b140e199814c2ec0610f2fe2e0a4f239116f90a8103e9e21c98c6f001/pages/1.png",
+   "kind": "page_image",
+   "media_type": "image/png",
+   "sha256": "a29a44d73eede593c16d5d50a90acadef034a38fae0ea3c7ad0fc511678425f6",
+   "size": 40870
+  },
+  {
+   "ref": "be99f27b140e199814c2ec0610f2fe2e0a4f239116f90a8103e9e21c98c6f001/pages/2.png",
+   "kind": "page_image",
+   "media_type": "image/png",
+   "sha256": "a9258339fbfd8d9f39086540a9522a67eaa63fada38891b28774cbb0217df119",
+   "size": 55655
+  },
+  {
+   "ref": "be99f27b140e199814c2ec0610f2fe2e0a4f239116f90a8103e9e21c98c6f001/pages/3.png",
+   "kind": "page_image",
+   "media_type": "image/png",
+   "sha256": "3f2bdeb80cb4cfaebb837e0f9c56c93859704f6093768960dbf99268077a1b42",
+   "size": 68496
+  },
+  {
+   "ref": "be99f27b140e199814c2ec0610f2fe2e0a4f239116f90a8103e9e21c98c6f001/pages/5.png",
+   "kind": "page_image",
+   "media_type": "image/png",
+   "sha256": "1799a4fca4e2b426734ed9b03fc620044b4e820944e329d9e99fc5c10ba43814",
+   "size": 53990
+  }
+ ]
+}

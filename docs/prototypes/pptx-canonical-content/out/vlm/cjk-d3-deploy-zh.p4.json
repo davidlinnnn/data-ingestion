@@ -1,0 +1,71 @@
+{
+ "model": "claude-sonnet-5-5",
+ "request_id": "req_011CheuVFonAFwDAN7Q6V2wd",
+ "regions": [
+  {
+   "label": "title",
+   "text": "近一季失敗原因",
+   "level": 0,
+   "bbox": [
+    413.0,
+    88.0,
+    1029.0,
+    184.0
+   ],
+   "table": [],
+   "description": ""
+  },
+  {
+   "label": "chart",
+   "text": "",
+   "level": 0,
+   "bbox": [
+    560.0,
+    262.0,
+    1170.0,
+    912.0
+   ],
+   "table": [],
+   "description": "Pie chart titled \"次數\" with three slices and no labels or values: a red slice (about 50%), a blue slice (about 30%), and a green slice (about 20%)."
+  },
+  {
+   "label": "text",
+   "text": "OPS",
+   "level": 0,
+   "bbox": [
+    1560.0,
+    236.0,
+    1782.0,
+    378.0
+   ],
+   "table": [],
+   "description": ""
+  },
+  {
+   "label": "page_footer",
+   "text": "部署檢查 · 第 3 版",
+   "level": 0,
+   "bbox": [
+    366.0,
+    1008.0,
+    567.0,
+    1037.0
+   ],
+   "table": [],
+   "description": ""
+  },
+  {
+   "label": "page_number",
+   "text": "5",
+   "level": 0,
+   "bbox": [
+    1718.0,
+    1010.0,
+    1737.0,
+    1035.0
+   ],
+   "table": [],
+   "description": ""
+  }
+ ]
+}
