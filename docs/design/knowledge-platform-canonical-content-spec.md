@@ -76,7 +76,7 @@ not listed is not in the content: the mapper adds nothing beyond this table.
 | `schema` | identity | `"canonical-content/v1"` (§7) |
 | `revision` | identity | `canonical_revision_id`, `document_uid`, `source_revision_id`, `request_id`, `adopted_version`, `adoption_sequence` |
 | `source_files` | identity | `[{role, sha256, size, media_type}]`, the request's files. Their custody keys are not here (they carry the bucket); the Processing Result of `request_id` has them |
-| `processing` | processing attribution | `profile` (the Processing Profile version, e.g. `"paper-pdf@1"`), `status_rule`, `methods` `[{id, version, components, module_digest}]` in profile order (the mapper is one of them, §8), `runtime_identity` `{python, docling_slim, build_id}` (*PPTX:* `docling_slim` is the version installed in the worker's image, whether or not the profile runs docling) |
+| `processing` | processing attribution | `profile` (the Processing Profile version, e.g. `"paper-pdf@1"`), `status_rule`, `methods` `[{id, version, components, module_digest}]` in profile order (the mapper is one of them, §8), `runtime_identity` `{python, docling_slim, build_id}` (*PPTX:* what `docling_slim` names is #338's) |
 | `pages` | Source Evidence | The source's pages, `[{page, width, height, image}]` in page order: the physical page from 1, its size in PDF points, and the reference of its page image (§4). `[]` for a source without pages (Markdown). *PPTX:* one entry per shown slide; `page` is the slide's number from 1, hidden slides counted, so the numbers skip a hidden slide (1, 2, 4); `width` and `height` are the slide size in points, which is the rendered page's size; `image` is that slide's rendering |
 | `blocks` | content | The body in reading order (§3.2) |
 | `enrichments` | Enrichment | One per Enrichment item (§3.3) |
@@ -178,8 +178,10 @@ carries the model's reading as text, and a model-read block's `markdown` carries
 
 A visible paragraph or table cell that no region claims (the model boxed nothing there) is
 delivered as a grounded `text` block of its own at the end of its slide's blocks, before the
-notes: `text` is the PPTX's paragraph, its locator's `bbox` the shape's frame, and `kind`
-`text` (the user's ruling of 2026-12-04, #337). Its place in the reading order is not the
+notes: `text` is the PPTX's paragraph or cell text (the native text the grounding compares
+with, so the source's own characters, though not read from the text layer), its locator's
+`bbox` the shape's frame, and `kind` `text` (the user's ruling of 2026-12-04 on paragraphs,
+#337; cells and the `kind` follow it). Its place in the reading order is not the
 slide's. So a region the model misses does not fail the Document; text that cannot be seen
 (§6) is not delivered this way.
 
@@ -204,7 +206,7 @@ slide's. So a region the model misses does not fail the Document; text that cann
 |---|---|
 | `title` | `# ` + text (the first shown slide's title) |
 | `section_header` | `## ` + text (a later slide's title) |
-| `list_item` | Two spaces per list level (the PPTX paragraph level, from 0), `- `, then text |
+| `list_item` | Two spaces per list level (the model's level, from 0), `- `, then text |
 | a table | A Markdown table: a merged cell is written once, in its first row and column, and the cells it covers are empty |
 | a picture | `![](` + the picture image's reference + `)` |
 | `notes` | `""` |

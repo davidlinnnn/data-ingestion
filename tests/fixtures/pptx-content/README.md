@@ -16,8 +16,8 @@ started from that prototype's `out/*.D.json`, then took the spec's rules: a note
 `markdown` is `""`, a chart is a `picture` block and its labels and values are its grid table's only, the title drawn in slide 4's image is a model-read entry, the merged header
 cell spans two columns as in the deck, and `table-status` `html` is built from its grid. Page
 and picture images are not here; `check_content` does not read them.
-Block refs are not contiguous (D2 skips `#/texts/22`–`31`, the axis labels #339 delivered and
-the spec now leaves to the grid table); a ref only has to be unique.
+Block refs are not contiguous (D2 skips `#/texts/22`–`31`, the axis labels #339 delivered, which
+the spec leaves out: a chart's own texts outside its title and grid); a ref only has to be unique.
 
 Run the checks that read the content alone (`SCHEMA` and `REFERENCE_*`) from the repo root:
 
