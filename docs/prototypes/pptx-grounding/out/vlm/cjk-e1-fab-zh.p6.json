@@ -1,0 +1,70 @@
+{
+ "model": "claude-sonnet-5-5",
+ "regions": [
+  {
+   "label": "title",
+   "text": "趨勢摘要",
+   "level": 0,
+   "bbox": [
+    544.0,
+    90.0,
+    895.0,
+    183.0
+   ],
+   "table": [],
+   "description": ""
+  },
+  {
+   "label": "text",
+   "text": "上週偏厚 0.8 nm",
+   "level": 0,
+   "bbox": [
+    614.0,
+    369.0,
+    902.0,
+    411.0
+   ],
+   "table": [],
+   "description": ""
+  },
+  {
+   "label": "text",
+   "text": "本週回到中心值",
+   "level": 0,
+   "bbox": [
+    854.0,
+    411.0,
+    1107.0,
+    451.0
+   ],
+   "table": [],
+   "description": ""
+  },
+  {
+   "label": "text",
+   "text": "膜厚 (nm)",
+   "level": 0,
+   "bbox": [
+    218.0,
+    599.0,
+    252.0,
+    737.0
+   ],
+   "table": [],
+   "description": ""
+  },
+  {
+   "label": "text",
+   "text": "已調整沉積時間",
+   "level": 0,
+   "bbox": [
+    1216.0,
+    781.0,
+    1439.0,
+    866.0
+   ],
+   "table": [],
+   "description": ""
+  }
+ ]
+}

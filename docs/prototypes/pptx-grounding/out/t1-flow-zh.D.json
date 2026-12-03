@@ -195,7 +195,7 @@
    "native_text": [
     {
      "ref": "#/texts/8",
-     "text": "處理 品質檢查",
+     "text": "處理",
      "role_uncertain": true,
      "locators": [
       {
@@ -203,6 +203,25 @@
        "slide": 2,
        "bbox": {
         "l": 57.4,
+        "t": 229.9,
+        "r": 92.1,
+        "b": 246.5,
+        "coord_origin": "TOPLEFT",
+        "unit": "pt"
+       }
+      }
+     ]
+    },
+    {
+     "ref": "#/texts/9",
+     "text": "品質檢查",
+     "role_uncertain": true,
+     "locators": [
+      {
+       "kind": "pptx",
+       "slide": 2,
+       "bbox": {
+        "l": 270.8,
         "t": 229.7,
         "r": 340.6,
         "b": 246.5,
@@ -213,7 +232,7 @@
      ]
     },
     {
-     "ref": "#/texts/9",
+     "ref": "#/texts/10",
      "text": "發布",
      "role_uncertain": true,
      "locators": [
@@ -232,7 +251,7 @@
      ]
     },
     {
-     "ref": "#/texts/10",
+     "ref": "#/texts/11",
      "text": "停止並通知",
      "role_uncertain": true,
      "locators": [
@@ -251,7 +270,7 @@
      ]
     },
     {
-     "ref": "#/texts/11",
+     "ref": "#/texts/12",
      "text": "通過",
      "role_uncertain": true,
      "locators": [
@@ -270,7 +289,7 @@
      ]
     },
     {
-     "ref": "#/texts/12",
+     "ref": "#/texts/13",
      "text": "未通過",
      "role_uncertain": true,
      "locators": [
@@ -291,7 +310,7 @@
    ]
   },
   {
-   "ref": "#/texts/15",
+   "ref": "#/texts/16",
    "kind": "notes",
    "locators": [
     {
@@ -304,7 +323,7 @@
    "role_uncertain": false
   },
   {
-   "ref": "#/texts/16",
+   "ref": "#/texts/17",
    "kind": "section_header",
    "locators": [
     {
@@ -325,7 +344,7 @@
    "role_uncertain": true
   },
   {
-   "ref": "#/texts/17",
+   "ref": "#/texts/18",
    "kind": "list_item",
    "locators": [
     {
@@ -346,7 +365,7 @@
    "role_uncertain": true
   },
   {
-   "ref": "#/texts/18",
+   "ref": "#/texts/19",
    "kind": "list_item",
    "locators": [
     {
@@ -367,7 +386,7 @@
    "role_uncertain": true
   },
   {
-   "ref": "#/texts/21",
+   "ref": "#/texts/22",
    "kind": "notes",
    "locators": [
     {
@@ -421,19 +440,19 @@
    "reason": "FURNITURE"
   },
   {
-   "ref": "#/texts/13",
-   "reason": "FURNITURE"
-  },
-  {
    "ref": "#/texts/14",
    "reason": "FURNITURE"
   },
   {
-   "ref": "#/texts/19",
+   "ref": "#/texts/15",
    "reason": "FURNITURE"
   },
   {
    "ref": "#/texts/20",
+   "reason": "FURNITURE"
+  },
+  {
+   "ref": "#/texts/21",
    "reason": "FURNITURE"
   }
  ],

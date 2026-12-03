@@ -31,6 +31,12 @@ def squash(text: str) -> str:
     return re.sub(r"\s+", "", text)
 
 
+def unit_form(text: str) -> str:
+    """COVERAGE's comparison form: whitespace and a leading typed bullet ignored (the text
+    layer cannot tell a typed bullet from an automatic one)."""
+    return squash(BULLET.sub("", text))
+
+
 def similar(a: str, b: str) -> float:
     return difflib.SequenceMatcher(None, squash(a), squash(b)).ratio()
 
@@ -43,6 +49,8 @@ def chars(pdf: pdfium.PdfDocument, page: int) -> list[dict]:
     out = []
     for i in range(tp.count_chars()):
         ch = tp.get_text_range(i, 1)
+        if ch == " " and pdfium.raw.FPDFText_IsGenerated(tp.raw, i):
+            continue  # pdfium's own space between two text runs, not the slide's
         l, b, r, t = tp.get_charbox(i)
         out.append({"i": i, "ch": ch, "cx": (l + r) / 2, "cy": H - (b + t) / 2, "box": [l, H - t, r, H - b]})
     return out
@@ -93,26 +101,91 @@ def cell_texts(cs: list[dict]) -> list[str]:
     return out
 
 
+def paragraphs(layer: list[tuple[str, list[float]]]) -> list[tuple[str, list[float]]]:
+    """Lines wrapped inside one box (the next starts within half a line below and overlaps
+    it across) joined back, so a diagram node is one native_text entry."""
+    out: list[tuple[str, list[float]]] = []
+    for t, bx in layer:
+        if out:
+            pt_, pb = out[-1]
+            h = pb[3] - pb[1]
+            if 0 <= bx[1] - pb[3] < h / 2 + 2 and min(bx[2], pb[2]) > max(bx[0], pb[0]):
+                out[-1] = (join([pt_, t]), [min(bx[0], pb[0]), pb[1], max(bx[2], pb[2]), bx[3]])
+                continue
+        out.append((t, bx))
+    return out
+
+
 def lines(cs: list[dict]) -> list[tuple[str, list[float]]]:
-    """The characters as text-layer lines, bullets stripped, each with its box."""
-    out, cur = [], []
+    """The characters as text-layer lines, bullets stripped, each with its box. A wide gap
+    (CELL_GAP line heights) also ends a line: two shapes side by side share a text-layer line."""
+    out, cur, prev = [], [], None
     for c in cs + [{"ch": "\n"}]:
-        if c["ch"] in "\r\n":
+        wide = prev and c["ch"].strip() and c["box"][0] - prev["box"][2] > CELL_GAP * max(prev["box"][3] - prev["box"][1], c["box"][3] - c["box"][1])
+        if c["ch"].strip():
+            prev = c
+        if c["ch"] in "\r\n" or wide:
             if cur:
                 text = BULLET.sub("", "".join(x["ch"] for x in cur)).strip()
                 if text:
                     boxes = [x["box"] for x in cur if x["ch"].strip()]
                     out.append((text, [min(b[0] for b in boxes), min(b[1] for b in boxes), max(b[2] for b in boxes), max(b[3] for b in boxes)]))
-            cur = []
+            cur = [] if c["ch"] in "\r\n" else [c]
+            prev = None if c["ch"] in "\r\n" else c
             continue
         cur.append(c)
+    return out
+
+
+CJK = re.compile(r"[\u3000-\u9fff\uff00-\uffef]")
+
+
+def join(parts: list[str]) -> str:
+    """Text-layer lines as one text: no space where a CJK character meets the break."""
+    out = ""
+    for p in parts:
+        out += ("" if not out or CJK.match(out[-1]) or CJK.match(p[0]) else " ") + p
+    return out
+
+
+def hidden_shapes(path: Path) -> dict[int, set[int]]:
+    """Per slide, the shapes whose text cannot be seen: wholly off the slide, or wholly under a
+    later shape with a solid fill. Top-level shapes only (shortcut: enough for these decks)."""
+    from pptx import Presentation
+    from pptx.enum.dml import MSO_FILL
+
+    out = {}
+    for n, slide in enumerate(Presentation(path).slides, 1):
+        shapes = [(s.shape_id, [s.left / 12700, s.top / 12700, (s.left + s.width) / 12700, (s.top + s.height) / 12700], s) for s in slide.shapes]
+        gone = set()
+        for k, (sid, bx, _) in enumerate(shapes):
+            if bx[2] <= 0 or bx[0] >= 960 or bx[3] <= 0 or bx[1] >= 540:
+                gone.add(sid)
+            for _, top, shp in shapes[k + 1:]:
+                solid = getattr(shp, "fill", None) is not None and shp.fill.type == MSO_FILL.SOLID
+                if solid and top[0] <= bx[0] and top[1] <= bx[1] and top[2] >= bx[2] and top[3] >= bx[3]:
+                    gone.add(sid)
+        out[n] = gone
     return out
 
 
 # --- the D candidate -----------------------------------------------------------------------
 
 
-def candidate_d(deck: str, slides: list[dict], deck_bytes: bytes, shift=(0.0, 0.0), notes_markdown="") -> tuple[dict, dict]:
+def native_runs(slides: list[dict]) -> dict[int, set[str]]:
+    """Per slide, every run of whole paragraphs of one shape, in COVERAGE's comparison form."""
+    runs: dict[int, set[str]] = {}
+    for s in slides:
+        for shp in s["shapes"]:
+            paras = [unit_form(t) for _, t in shp["paras"]]
+            runs.setdefault(s["slide"], set()).update("".join(paras[i:j]) for i in range(len(paras)) for j in range(i + 1, len(paras) + 1))
+    return runs
+
+
+def candidate_d(deck: str, slides: list[dict], deck_bytes: bytes, shift=(0.0, 0.0), notes_markdown="", check="model") -> tuple[dict, dict]:
+    """check="model": grounded text is kept when it is close to the model's reading (THRESHOLD).
+    check="native": kept only when it is exactly a run of whole paragraphs of one shape."""
+    runs = native_runs(slides)
     shown = [s for s in slides if not s["hidden"]]
     b = Builder(deck, slides, {s["slide"]: i for i, s in enumerate(shown, 1)})
     b.omitted += [{"ref": None, "reason": "HIDDEN_SLIDE", "locators": [loc(s["slide"])]} for s in slides if s["hidden"]]
@@ -135,7 +208,7 @@ def candidate_d(deck: str, slides: list[dict], deck_bytes: bytes, shift=(0.0, 0.
                 ref = b.ref("pictures")
                 image = b.crop(n, r["pt"], f"p{page}-{i}")
                 native_text = [{"ref": b.ref("texts"), "text": t, "role_uncertain": True, "locators": [loc(n, bbox=bx)]}
-                               for t, bx in layer]  # fmt: skip
+                               for t, bx in paragraphs(layer)]  # fmt: skip
                 b.blocks.append({"ref": ref, "kind": "chart" if r["label"] == "chart" else "picture", "locators": [loc(n, bbox=r["pt"])],
                                  "markdown": f"![]({image})", "image": image, "native_text": native_text})  # fmt: skip
                 b.enrich(f"{ref}/description", "picture-interpretation", ref, r["description"] or r["text"])
@@ -172,13 +245,13 @@ def candidate_d(deck: str, slides: list[dict], deck_bytes: bytes, shift=(0.0, 0.
                          origin="reconstruction")  # fmt: skip
                 continue
             stats["text_blocks"] += 1
-            grounded = " ".join(t for t, _ in layer)
+            grounded = join([t for t, _ in layer])
             ref = b.ref("texts")
             kind = {"title": "title" if n == shown[0]["slide"] else "section_header"}.get(r["label"], r["label"])
             if not layer:
                 text, status = r["text"], "unverified"
                 stats["no_text_layer"] += 1
-            elif similar(r["text"], grounded) >= THRESHOLD:
+            elif (unit_form(grounded) in runs.get(n, set())) if check == "native" else similar(r["text"], grounded) >= THRESHOLD:
                 text, status = grounded, None
                 stats["grounded"] += 1
             else:
@@ -199,7 +272,7 @@ def candidate_d(deck: str, slides: list[dict], deck_bytes: bytes, shift=(0.0, 0.
 # --- checks --------------------------------------------------------------------------------
 
 
-def coverage_337(content: dict, slides: list[dict]) -> dict:
+def coverage_337(content: dict, slides: list[dict], unseen: dict[int, set[int]] | None = None) -> dict:
     """#337's PPTX COVERAGE, reading the PPTX: every native text unit of a shown slide appears,
     whitespace ignored, in a block's text or grid, a picture's native_text, or a table's
     table-status grid on that slide; a slide with a `disputed` block is let through; every note
@@ -226,8 +299,8 @@ def coverage_337(content: dict, slides: list[dict]) -> dict:
         if s["hidden"]:
             continue
         for _, shape, text in units(s):
-            t = squash(text)
-            if not t:
+            t = unit_form(text)
+            if not t or shape in (unseen or {}).get(n, set()):
                 continue
             if shape == "notes":
                 if t not in notes.get(n, []):
@@ -249,17 +322,13 @@ def coverage_337(content: dict, slides: list[dict]) -> dict:
 def block_exactness(content: dict, slides: list[dict]) -> dict:
     """Per grounded text block: is its text exactly a run of whole paragraphs of one shape
     (whitespace ignored)? If not: `bleed` when it holds more than such a run, else `clip`."""
-    runs: dict[int, set[str]] = {}
-    for s in slides:
-        for shp in s["shapes"]:
-            paras = [squash(t) for _, t in shp["paras"]]
-            runs.setdefault(s["slide"], set()).update("".join(paras[i:j]) for i in range(len(paras)) for j in range(i + 1, len(paras) + 1))
+    runs = native_runs(slides)
     model = {e["target_refs"][0] for e in content["enrichments"] if e["method_ref"]["id"] == "slide-reading"}
     tally = {"exact": 0, "bleed": 0, "clip": 0, "other": 0, "details": []}
     for blk in content["blocks"]:
         if "text" not in blk or blk["kind"] == "notes" or blk["ref"] in model:
             continue
-        slide, t = blk["locators"][0]["slide"], squash(blk["text"])
+        slide, t = blk["locators"][0]["slide"], unit_form(blk["text"])
         options = runs.get(slide, set())
         if t in options:
             tally["exact"] += 1
@@ -277,25 +346,32 @@ def main():
         data = (HERE / "decks" / f"{deck}.pptx").read_bytes()
         assert sha(data) == digest, f"{deck}: fixture changed"
         slides = native(HERE / "decks" / f"{deck}.pptx")
+        unseen = hidden_shapes(HERE / "decks" / f"{deck}.pptx")
         content, stats = candidate_d(deck, slides, data)
         (HERE / "out" / f"{deck}.D.json").write_text(json.dumps(content, ensure_ascii=False, indent=1) + "\n")
         row = {"check_content_as_is": as_is(content), "with_proposals": with_proposals(content),
-               "coverage_337": coverage_337(content, slides), "block_exactness": block_exactness(content, slides),
+               "coverage_337": coverage_337(content, slides, unseen), "coverage_without_visibility_rule": coverage_337(content, slides)["pass"],
+               "unseen_shapes": {k: sorted(v) for k, v in unseen.items() if v}, "block_exactness": block_exactness(content, slides),
                "grounding": {k: v for k, v in stats.items() if k != "decisions"},
                "not_grounded": [d for d in stats["decisions"] if d["status"] != "grounded"]}  # fmt: skip
         # negative controls: a note dropped; one grounded character replaced by the model's misreading
         short = dict(content, blocks=[x for x in content["blocks"] if x["kind"] != "notes"])
-        row["control_note_dropped"] = coverage_337(short, slides)["pass"]
+        row["control_note_dropped"] = coverage_337(short, slides, unseen)["pass"]
         bad = copy.deepcopy(content)
         victim = next(x for x in bad["blocks"] if x.get("text") and x["kind"] not in ("notes", "title", "section_header"))
         victim["text"] = victim["text"][:-1] + "?"
-        row["control_char_replaced"] = {"block": victim["text"][:30], "coverage_pass": coverage_337(bad, slides)["pass"]}
+        row["control_char_replaced"] = {"block": victim["text"][:30], "coverage_pass": coverage_337(bad, slides, unseen)["pass"]}
         # a small box shift (2, 4, 8 pt right and down): what grounding does with a near miss
         row["shift"] = {}
         for d in (2, 4, 8, 12, 16):
             shifted, st = candidate_d(deck, slides, data, shift=(d, d))
-            row["shift"][d] = {"grounded": st["grounded"], "disputed": st["disputed"], "no_text_layer": st["no_text_layer"],
-                               "orphan": st["orphan"], "coverage_pass": coverage_337(shifted, slides)["pass"],
+            by_native, sn = candidate_d(deck, slides, data, shift=(d, d), check="native")
+            cov = coverage_337(by_native, slides, unseen)
+            row["shift"][d] = {"native_check": {"grounded": sn["grounded"], "disputed": sn["disputed"], "coverage_pass": cov["pass"],
+                                                "let_through_by_disputed": cov["let_through_by_disputed"],
+                                                "exactness": {k: v for k, v in block_exactness(by_native, slides).items() if k != "details"}},  # fmt: skip
+                               "grounded": st["grounded"], "disputed": st["disputed"], "no_text_layer": st["no_text_layer"],
+                               "orphan": st["orphan"], "coverage_pass": coverage_337(shifted, slides, unseen)["pass"],
                                "exactness": {k: v for k, v in block_exactness(shifted, slides).items() if k != "details"}}  # fmt: skip
         summary[deck] = row
     (HERE / "out" / "summary.json").write_text(json.dumps(summary, ensure_ascii=False, indent=1) + "\n")

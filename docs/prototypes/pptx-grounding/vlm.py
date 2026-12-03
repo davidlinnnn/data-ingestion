@@ -1,9 +1,9 @@
-"""PROTOTYPE (#331): the colleague's model step, stood in by Claude Sonnet 5.5 (DEV). Each
+"""PROTOTYPE (#331, reused by #339): the colleague's model step, stood in by Claude Sonnet 5.5 (DEV). Each
 rendered page image goes to the model alone; the parsed answer is cached under out/vlm/, so
 run.py needs no key. Only the self-made fixture decks are sent.
 
     set -a; . ~/.config/kp-dev/anthropic.env; set +a
-    uv run --frozen --with anthropic==2.16.0 python docs/prototypes/pptx-canonical-content/vlm.py
+    uv run --frozen --with anthropic==2.16.0 python docs/prototypes/pptx-grounding/vlm.py
 """
 
 import base64
@@ -61,7 +61,6 @@ if __name__ == "__main__":
     out.mkdir(parents=True, exist_ok=True)
     # Every CJK-font page, plus T1's page 2 without CJK fonts (the box glyphs case).
     pngs = sorted((HERE / "out" / "render" / "cjk").glob("*.png"))
-    pngs.append(HERE / "out" / "render" / "plain" / "t1-flow-zh.p2.png")
     for png in pngs:
         target = out / f"{png.parent.name}-{png.stem}.json"
         if target.exists():

@@ -1,0 +1,31 @@
+{
+ "model": "claude-sonnet-5-5",
+ "regions": [
+  {
+   "label": "title",
+   "text": "薄膜站點月報",
+   "level": 0,
+   "bbox": [
+    457.0,
+    408.0,
+    985.0,
+    500.0
+   ],
+   "table": [],
+   "description": ""
+  },
+  {
+   "label": "text",
+   "text": "製程整合課 · 第 12 週",
+   "level": 0,
+   "bbox": [
+    380.0,
+    623.0,
+    1061.0,
+    695.0
+   ],
+   "table": [],
+   "description": ""
+  }
+ ]
+}

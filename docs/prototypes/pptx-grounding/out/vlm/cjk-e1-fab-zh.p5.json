@@ -1,0 +1,57 @@
+{
+ "model": "claude-sonnet-5-5",
+ "regions": [
+  {
+   "label": "title",
+   "text": "晶圓缺陷分布",
+   "level": 0,
+   "bbox": [
+    459.0,
+    88.0,
+    983.0,
+    184.0
+   ],
+   "table": [],
+   "description": ""
+  },
+  {
+   "label": "diagram",
+   "text": "",
+   "level": 0,
+   "bbox": [
+    299.0,
+    298.0,
+    903.0,
+    903.0
+   ],
+   "table": [],
+   "description": "A large black-outlined circle representing a wafer, containing six red dots: two on the upper-left edge, one on the lower-left edge, two on the right edge, and one near the center. A callout box points to the upper-right edge of the circle, reading \"缺陷集中於邊緣 5 mm\"."
+  },
+  {
+   "label": "text",
+   "text": "缺陷集中於邊緣 5 mm",
+   "level": 0,
+   "bbox": [
+    853.0,
+    362.0,
+    1146.0,
+    399.0
+   ],
+   "table": [],
+   "description": ""
+  },
+  {
+   "label": "text",
+   "text": "良率 92.3% （目標 ≥ 90% ）",
+   "level": 0,
+   "bbox": [
+    1055.0,
+    768.0,
+    1561.0,
+    813.0
+   ],
+   "table": [],
+   "description": ""
+  }
+ ]
+}

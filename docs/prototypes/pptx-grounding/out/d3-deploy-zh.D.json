@@ -178,7 +178,7 @@
    "native_text": [
     {
      "ref": "#/texts/8",
-     "text": "建置映像 掃描 金絲雀 10% 全量",
+     "text": "建置映像",
      "role_uncertain": true,
      "locators": [
       {
@@ -186,8 +186,8 @@
        "slide": 3,
        "bbox": {
         "l": 57.4,
-        "t": 221.8,
-        "r": 658.9,
+        "t": 222.0,
+        "r": 128.2,
         "b": 238.6,
         "coord_origin": "TOPLEFT",
         "unit": "pt"
@@ -197,6 +197,63 @@
     },
     {
      "ref": "#/texts/9",
+     "text": "掃描",
+     "role_uncertain": true,
+     "locators": [
+      {
+       "kind": "pptx",
+       "slide": 3,
+       "bbox": {
+        "l": 246.2,
+        "t": 222.0,
+        "r": 280.8,
+        "b": 238.5,
+        "coord_origin": "TOPLEFT",
+        "unit": "pt"
+       }
+      }
+     ]
+    },
+    {
+     "ref": "#/texts/10",
+     "text": "金絲雀 10%",
+     "role_uncertain": true,
+     "locators": [
+      {
+       "kind": "pptx",
+       "slide": 3,
+       "bbox": {
+        "l": 435.2,
+        "t": 221.8,
+        "r": 535.9,
+        "b": 238.5,
+        "coord_origin": "TOPLEFT",
+        "unit": "pt"
+       }
+      }
+     ]
+    },
+    {
+     "ref": "#/texts/11",
+     "text": "全量",
+     "role_uncertain": true,
+     "locators": [
+      {
+       "kind": "pptx",
+       "slide": 3,
+       "bbox": {
+        "l": 624.2,
+        "t": 221.8,
+        "r": 658.9,
+        "b": 238.1,
+        "coord_origin": "TOPLEFT",
+        "unit": "pt"
+       }
+      }
+     ]
+    },
+    {
+     "ref": "#/texts/12",
      "text": "回滾",
      "role_uncertain": true,
      "locators": [
@@ -215,7 +272,7 @@
      ]
     },
     {
-     "ref": "#/texts/10",
+     "ref": "#/texts/13",
      "text": "錯誤率 > 1%",
      "role_uncertain": true,
      "locators": [
@@ -236,7 +293,7 @@
    ]
   },
   {
-   "ref": "#/texts/13",
+   "ref": "#/texts/16",
    "kind": "notes",
    "locators": [
     {
@@ -249,7 +306,7 @@
    "role_uncertain": false
   },
   {
-   "ref": "#/texts/14",
+   "ref": "#/texts/17",
    "kind": "section_header",
    "locators": [
     {
@@ -290,7 +347,7 @@
    "image": "b67e382654f4c83122b2adc45c432b026f22c0ffa1a52b89b5f28f244c55930b/pictures/p4-1.png",
    "native_text": [
     {
-     "ref": "#/texts/15",
+     "ref": "#/texts/18",
      "text": "次數",
      "role_uncertain": true,
      "locators": [
@@ -409,7 +466,7 @@
    }
   },
   {
-   "ref": "#/texts/16",
+   "ref": "#/texts/19",
    "kind": "text",
    "locators": [
     {
@@ -575,7 +632,7 @@
    "signals": {}
   },
   {
-   "item_id": "#/texts/16/reading",
+   "item_id": "#/texts/19/reading",
    "method_ref": {
     "id": "slide-reading",
     "version": 1,
@@ -584,7 +641,7 @@
    "scope": "item",
    "origin": "reconstruction",
    "target_refs": [
-    "#/texts/16"
+    "#/texts/19"
    ],
    "content": "OPS",
    "evidence_refs": [],
@@ -622,19 +679,19 @@
    "reason": "FURNITURE"
   },
   {
-   "ref": "#/texts/11",
+   "ref": "#/texts/14",
    "reason": "FURNITURE"
   },
   {
-   "ref": "#/texts/12",
+   "ref": "#/texts/15",
    "reason": "FURNITURE"
   },
   {
-   "ref": "#/texts/17",
+   "ref": "#/texts/20",
    "reason": "FURNITURE"
   },
   {
-   "ref": "#/texts/18",
+   "ref": "#/texts/21",
    "reason": "FURNITURE"
   }
  ],

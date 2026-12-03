@@ -7,6 +7,8 @@
    "failures": [],
    "let_through_by_disputed": 0
   },
+  "coverage_without_visibility_rule": true,
+  "unseen_shapes": {},
   "block_exactness": {
    "exact": 13,
    "bleed": 0,
@@ -32,6 +34,18 @@
   },
   "shift": {
    "2": {
+    "native_check": {
+     "grounded": 13,
+     "disputed": 0,
+     "coverage_pass": true,
+     "let_through_by_disputed": 0,
+     "exactness": {
+      "exact": 13,
+      "bleed": 0,
+      "clip": 0,
+      "other": 0
+     }
+    },
     "grounded": 13,
     "disputed": 0,
     "no_text_layer": 0,
@@ -45,6 +59,18 @@
     }
    },
    "4": {
+    "native_check": {
+     "grounded": 13,
+     "disputed": 0,
+     "coverage_pass": true,
+     "let_through_by_disputed": 0,
+     "exactness": {
+      "exact": 13,
+      "bleed": 0,
+      "clip": 0,
+      "other": 0
+     }
+    },
     "grounded": 13,
     "disputed": 0,
     "no_text_layer": 0,
@@ -58,6 +84,18 @@
     }
    },
    "8": {
+    "native_check": {
+     "grounded": 13,
+     "disputed": 0,
+     "coverage_pass": true,
+     "let_through_by_disputed": 0,
+     "exactness": {
+      "exact": 13,
+      "bleed": 0,
+      "clip": 0,
+      "other": 0
+     }
+    },
     "grounded": 13,
     "disputed": 0,
     "no_text_layer": 0,
@@ -71,6 +109,18 @@
     }
    },
    "12": {
+    "native_check": {
+     "grounded": 13,
+     "disputed": 0,
+     "coverage_pass": true,
+     "let_through_by_disputed": 0,
+     "exactness": {
+      "exact": 13,
+      "bleed": 0,
+      "clip": 0,
+      "other": 0
+     }
+    },
     "grounded": 13,
     "disputed": 0,
     "no_text_layer": 0,
@@ -84,6 +134,18 @@
     }
    },
    "16": {
+    "native_check": {
+     "grounded": 11,
+     "disputed": 2,
+     "coverage_pass": true,
+     "let_through_by_disputed": 0,
+     "exactness": {
+      "exact": 11,
+      "bleed": 0,
+      "clip": 0,
+      "other": 0
+     }
+    },
     "grounded": 13,
     "disputed": 0,
     "no_text_layer": 0,
@@ -106,6 +168,8 @@
    "failures": [],
    "let_through_by_disputed": 0
   },
+  "coverage_without_visibility_rule": true,
+  "unseen_shapes": {},
   "block_exactness": {
    "exact": 5,
    "bleed": 0,
@@ -126,7 +190,7 @@
   "not_grounded": [
    {
     "slide": 5,
-    "ref": "#/texts/16",
+    "ref": "#/texts/19",
     "model": "OPS",
     "layer": "",
     "used": "OPS",
@@ -141,6 +205,18 @@
   },
   "shift": {
    "2": {
+    "native_check": {
+     "grounded": 5,
+     "disputed": 0,
+     "coverage_pass": true,
+     "let_through_by_disputed": 0,
+     "exactness": {
+      "exact": 5,
+      "bleed": 0,
+      "clip": 0,
+      "other": 0
+     }
+    },
     "grounded": 5,
     "disputed": 0,
     "no_text_layer": 1,
@@ -154,6 +230,18 @@
     }
    },
    "4": {
+    "native_check": {
+     "grounded": 5,
+     "disputed": 0,
+     "coverage_pass": true,
+     "let_through_by_disputed": 0,
+     "exactness": {
+      "exact": 5,
+      "bleed": 0,
+      "clip": 0,
+      "other": 0
+     }
+    },
     "grounded": 5,
     "disputed": 0,
     "no_text_layer": 1,
@@ -167,6 +255,18 @@
     }
    },
    "8": {
+    "native_check": {
+     "grounded": 5,
+     "disputed": 0,
+     "coverage_pass": true,
+     "let_through_by_disputed": 0,
+     "exactness": {
+      "exact": 5,
+      "bleed": 0,
+      "clip": 0,
+      "other": 0
+     }
+    },
     "grounded": 5,
     "disputed": 0,
     "no_text_layer": 1,
@@ -180,6 +280,18 @@
     }
    },
    "12": {
+    "native_check": {
+     "grounded": 5,
+     "disputed": 0,
+     "coverage_pass": true,
+     "let_through_by_disputed": 0,
+     "exactness": {
+      "exact": 5,
+      "bleed": 0,
+      "clip": 0,
+      "other": 0
+     }
+    },
     "grounded": 5,
     "disputed": 0,
     "no_text_layer": 1,
@@ -193,6 +305,18 @@
     }
    },
    "16": {
+    "native_check": {
+     "grounded": 5,
+     "disputed": 0,
+     "coverage_pass": true,
+     "let_through_by_disputed": 0,
+     "exactness": {
+      "exact": 5,
+      "bleed": 0,
+      "clip": 0,
+      "other": 0
+     }
+    },
     "grounded": 5,
     "disputed": 0,
     "no_text_layer": 1,
@@ -215,6 +339,8 @@
    "failures": [],
    "let_through_by_disputed": 0
   },
+  "coverage_without_visibility_rule": true,
+  "unseen_shapes": {},
   "block_exactness": {
    "exact": 9,
    "bleed": 0,
@@ -240,6 +366,18 @@
   },
   "shift": {
    "2": {
+    "native_check": {
+     "grounded": 9,
+     "disputed": 0,
+     "coverage_pass": true,
+     "let_through_by_disputed": 0,
+     "exactness": {
+      "exact": 9,
+      "bleed": 0,
+      "clip": 0,
+      "other": 0
+     }
+    },
     "grounded": 9,
     "disputed": 0,
     "no_text_layer": 0,
@@ -253,6 +391,18 @@
     }
    },
    "4": {
+    "native_check": {
+     "grounded": 9,
+     "disputed": 0,
+     "coverage_pass": true,
+     "let_through_by_disputed": 0,
+     "exactness": {
+      "exact": 9,
+      "bleed": 0,
+      "clip": 0,
+      "other": 0
+     }
+    },
     "grounded": 9,
     "disputed": 0,
     "no_text_layer": 0,
@@ -266,6 +416,18 @@
     }
    },
    "8": {
+    "native_check": {
+     "grounded": 9,
+     "disputed": 0,
+     "coverage_pass": true,
+     "let_through_by_disputed": 0,
+     "exactness": {
+      "exact": 9,
+      "bleed": 0,
+      "clip": 0,
+      "other": 0
+     }
+    },
     "grounded": 9,
     "disputed": 0,
     "no_text_layer": 0,
@@ -279,6 +441,18 @@
     }
    },
    "12": {
+    "native_check": {
+     "grounded": 9,
+     "disputed": 0,
+     "coverage_pass": true,
+     "let_through_by_disputed": 0,
+     "exactness": {
+      "exact": 9,
+      "bleed": 0,
+      "clip": 0,
+      "other": 0
+     }
+    },
     "grounded": 9,
     "disputed": 0,
     "no_text_layer": 0,
@@ -292,6 +466,18 @@
     }
    },
    "16": {
+    "native_check": {
+     "grounded": 9,
+     "disputed": 0,
+     "coverage_pass": true,
+     "let_through_by_disputed": 0,
+     "exactness": {
+      "exact": 9,
+      "bleed": 0,
+      "clip": 0,
+      "other": 0
+     }
+    },
     "grounded": 9,
     "disputed": 0,
     "no_text_layer": 0,
@@ -301,6 +487,172 @@
      "exact": 9,
      "bleed": 0,
      "clip": 0,
+     "other": 0
+    }
+   }
+  }
+ },
+ "e1-fab-zh": {
+  "check_content_as_is": "CANONICAL_INVALID SCHEMA: blocks.0.locators.0",
+  "with_proposals": "pass",
+  "coverage_337": {
+   "pass": true,
+   "failures": [],
+   "let_through_by_disputed": 0
+  },
+  "coverage_without_visibility_rule": false,
+  "unseen_shapes": {
+   "8": [
+    4,
+    5
+   ]
+  },
+  "block_exactness": {
+   "exact": 17,
+   "bleed": 0,
+   "clip": 0,
+   "other": 0,
+   "details": []
+  },
+  "grounding": {
+   "text_blocks": 17,
+   "grounded": 17,
+   "disputed": 0,
+   "no_text_layer": 0,
+   "orphan": 8,
+   "contested": 2,
+   "cells": 25,
+   "cells_grounded": 16
+  },
+  "not_grounded": [],
+  "control_note_dropped": false,
+  "control_char_replaced": {
+   "block": "製程整合課 · 第 12 ?",
+   "coverage_pass": false
+  },
+  "shift": {
+   "2": {
+    "native_check": {
+     "grounded": 17,
+     "disputed": 0,
+     "coverage_pass": true,
+     "let_through_by_disputed": 0,
+     "exactness": {
+      "exact": 17,
+      "bleed": 0,
+      "clip": 0,
+      "other": 0
+     }
+    },
+    "grounded": 17,
+    "disputed": 0,
+    "no_text_layer": 0,
+    "orphan": 8,
+    "coverage_pass": true,
+    "exactness": {
+     "exact": 17,
+     "bleed": 0,
+     "clip": 0,
+     "other": 0
+    }
+   },
+   "4": {
+    "native_check": {
+     "grounded": 17,
+     "disputed": 0,
+     "coverage_pass": true,
+     "let_through_by_disputed": 0,
+     "exactness": {
+      "exact": 17,
+      "bleed": 0,
+      "clip": 0,
+      "other": 0
+     }
+    },
+    "grounded": 17,
+    "disputed": 0,
+    "no_text_layer": 0,
+    "orphan": 8,
+    "coverage_pass": true,
+    "exactness": {
+     "exact": 17,
+     "bleed": 0,
+     "clip": 0,
+     "other": 0
+    }
+   },
+   "8": {
+    "native_check": {
+     "grounded": 16,
+     "disputed": 1,
+     "coverage_pass": true,
+     "let_through_by_disputed": 0,
+     "exactness": {
+      "exact": 16,
+      "bleed": 0,
+      "clip": 0,
+      "other": 0
+     }
+    },
+    "grounded": 17,
+    "disputed": 0,
+    "no_text_layer": 0,
+    "orphan": 8,
+    "coverage_pass": false,
+    "exactness": {
+     "exact": 16,
+     "bleed": 0,
+     "clip": 1,
+     "other": 0
+    }
+   },
+   "12": {
+    "native_check": {
+     "grounded": 12,
+     "disputed": 5,
+     "coverage_pass": true,
+     "let_through_by_disputed": 0,
+     "exactness": {
+      "exact": 12,
+      "bleed": 0,
+      "clip": 0,
+      "other": 0
+     }
+    },
+    "grounded": 15,
+    "disputed": 2,
+    "no_text_layer": 0,
+    "orphan": 8,
+    "coverage_pass": false,
+    "exactness": {
+     "exact": 12,
+     "bleed": 1,
+     "clip": 2,
+     "other": 0
+    }
+   },
+   "16": {
+    "native_check": {
+     "grounded": 10,
+     "disputed": 7,
+     "coverage_pass": true,
+     "let_through_by_disputed": 0,
+     "exactness": {
+      "exact": 10,
+      "bleed": 0,
+      "clip": 0,
+      "other": 0
+     }
+    },
+    "grounded": 14,
+    "disputed": 3,
+    "no_text_layer": 0,
+    "orphan": 11,
+    "coverage_pass": false,
+    "exactness": {
+     "exact": 10,
+     "bleed": 1,
+     "clip": 3,
      "other": 0
     }
    }

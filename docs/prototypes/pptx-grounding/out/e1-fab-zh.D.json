@@ -1,0 +1,1084 @@
+{
+ "schema": "canonical-content/v1",
+ "revision": {
+  "canonical_revision_id": "crv_00000000000000000000000000000000",
+  "document_uid": "doc_proto",
+  "source_revision_id": "srv_proto",
+  "request_id": "00000000000000000000000000000000",
+  "adopted_version": "1",
+  "adoption_sequence": 1
+ },
+ "source_files": [
+  {
+   "role": "main",
+   "sha256": "90d6d5390c679a11ad110958a8aac7994718e8e7d5aafb3abab835b6d02505eb",
+   "size": 65437,
+   "media_type": "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+  }
+ ],
+ "processing": {
+  "profile": "slides-pptx@0",
+  "status_rule": "v1",
+  "methods": [],
+  "runtime_identity": {
+   "python": "3.12",
+   "docling_slim": "",
+   "build_id": "prototype"
+  }
+ },
+ "pages": [
+  {
+   "page": 1,
+   "width": 960.0,
+   "height": 540.0,
+   "image": "d17b2e0632e8c8ef6ab623d589c2223bda93d5e706d9e5b189ca6232c611876a/pages/1.png"
+  },
+  {
+   "page": 2,
+   "width": 960.0,
+   "height": 540.0,
+   "image": "d17b2e0632e8c8ef6ab623d589c2223bda93d5e706d9e5b189ca6232c611876a/pages/2.png"
+  },
+  {
+   "page": 3,
+   "width": 960.0,
+   "height": 540.0,
+   "image": "d17b2e0632e8c8ef6ab623d589c2223bda93d5e706d9e5b189ca6232c611876a/pages/3.png"
+  },
+  {
+   "page": 4,
+   "width": 960.0,
+   "height": 540.0,
+   "image": "d17b2e0632e8c8ef6ab623d589c2223bda93d5e706d9e5b189ca6232c611876a/pages/4.png"
+  },
+  {
+   "page": 5,
+   "width": 960.0,
+   "height": 540.0,
+   "image": "d17b2e0632e8c8ef6ab623d589c2223bda93d5e706d9e5b189ca6232c611876a/pages/5.png"
+  },
+  {
+   "page": 6,
+   "width": 960.0,
+   "height": 540.0,
+   "image": "d17b2e0632e8c8ef6ab623d589c2223bda93d5e706d9e5b189ca6232c611876a/pages/6.png"
+  },
+  {
+   "page": 8,
+   "width": 960.0,
+   "height": 540.0,
+   "image": "d17b2e0632e8c8ef6ab623d589c2223bda93d5e706d9e5b189ca6232c611876a/pages/8.png"
+  }
+ ],
+ "blocks": [
+  {
+   "ref": "#/texts/0",
+   "kind": "title",
+   "locators": [
+    {
+     "kind": "pptx",
+     "slide": 1,
+     "bbox": {
+      "l": 228.5,
+      "t": 204.0,
+      "r": 492.5,
+      "b": 250.0,
+      "coord_origin": "TOPLEFT",
+      "unit": "pt"
+     }
+    }
+   ],
+   "markdown": "# 薄膜站點月報",
+   "text": "薄膜站點月報",
+   "role_uncertain": true
+  },
+  {
+   "ref": "#/texts/1",
+   "kind": "text",
+   "locators": [
+    {
+     "kind": "pptx",
+     "slide": 1,
+     "bbox": {
+      "l": 190.0,
+      "t": 311.5,
+      "r": 530.5,
+      "b": 347.5,
+      "coord_origin": "TOPLEFT",
+      "unit": "pt"
+     }
+    }
+   ],
+   "markdown": "製程整合課 · 第 12 週",
+   "text": "製程整合課 · 第 12 週",
+   "role_uncertain": true
+  },
+  {
+   "ref": "#/texts/2",
+   "kind": "section_header",
+   "locators": [
+    {
+     "kind": "pptx",
+     "slide": 2,
+     "bbox": {
+      "l": 75.0,
+      "t": 44.0,
+      "r": 622.0,
+      "b": 92.0,
+      "coord_origin": "TOPLEFT",
+      "unit": "pt"
+     }
+    }
+   ],
+   "markdown": "## 關鍵參數（以方框拼成的表）",
+   "text": "關鍵參數（以方框拼成的表）",
+   "role_uncertain": true
+  },
+  {
+   "ref": "#/tables/0",
+   "kind": "table",
+   "locators": [
+    {
+     "kind": "pptx",
+     "slide": 2,
+     "bbox": {
+      "l": 79.5,
+      "t": 139.5,
+      "r": 881.0,
+      "b": 380.5,
+      "coord_origin": "TOPLEFT",
+      "unit": "pt"
+     }
+    }
+   ],
+   "markdown": "| 參數 | 目標 | 管制界限 | 本週 |\n| --- | --- | --- | --- |\n| 膜厚 | 50 nm | ± 2 nm | 49.6 nm |\n| 沉積溫度 | 350 °C | ± 5 °C | 352 °C |\n| 均勻度 | ≤ 3% | 5% | 2.4% |"
+  },
+  {
+   "ref": "#/texts/3",
+   "kind": "notes",
+   "locators": [
+    {
+     "kind": "pptx",
+     "slide": 2
+    }
+   ],
+   "markdown": "",
+   "text": "均勻度超過 3% 時先查腔體清潔紀錄。",
+   "role_uncertain": false
+  },
+  {
+   "ref": "#/texts/4",
+   "kind": "section_header",
+   "locators": [
+    {
+     "kind": "pptx",
+     "slide": 3,
+     "bbox": {
+      "l": 162.0,
+      "t": 44.0,
+      "r": 533.0,
+      "b": 92.0,
+      "coord_origin": "TOPLEFT",
+      "unit": "pt"
+     }
+    }
+   ],
+   "markdown": "## 機台稼動率（截圖）",
+   "text": "機台稼動率（截圖）",
+   "role_uncertain": true
+  },
+  {
+   "ref": "#/tables/1",
+   "kind": "table",
+   "locators": [
+    {
+     "kind": "pptx",
+     "slide": 3,
+     "bbox": {
+      "l": 95.0,
+      "t": 164.5,
+      "r": 681.5,
+      "b": 301.0,
+      "coord_origin": "TOPLEFT",
+      "unit": "pt"
+     }
+    }
+   ],
+   "markdown": "| 機台 | 稼動率 | 停機原因 |\n| --- | --- | --- |\n| CVD-01 | 91.2% | 定期保養 |\n| CVD-02 | 84.7% | 真空異常 |"
+  },
+  {
+   "ref": "#/texts/5",
+   "kind": "text",
+   "locators": [
+    {
+     "kind": "pptx",
+     "slide": 3,
+     "bbox": {
+      "l": 87.0,
+      "t": 334.0,
+      "r": 243.5,
+      "b": 348.5,
+      "coord_origin": "TOPLEFT",
+      "unit": "pt"
+     }
+    }
+   ],
+   "markdown": "資料來源：設備監控系統匯出",
+   "text": "資料來源：設備監控系統匯出",
+   "role_uncertain": true
+  },
+  {
+   "ref": "#/texts/6",
+   "kind": "section_header",
+   "locators": [
+    {
+     "kind": "pptx",
+     "slide": 4,
+     "bbox": {
+      "l": 206.5,
+      "t": 44.0,
+      "r": 514.5,
+      "b": 92.0,
+      "coord_origin": "TOPLEFT",
+      "unit": "pt"
+     }
+    }
+   ],
+   "markdown": "## 沉積後處理流程",
+   "text": "沉積後處理流程",
+   "role_uncertain": true
+  },
+  {
+   "ref": "#/pictures/0",
+   "kind": "picture",
+   "locators": [
+    {
+     "kind": "pptx",
+     "slide": 4,
+     "bbox": {
+      "l": 59.0,
+      "t": 189.0,
+      "r": 921.0,
+      "b": 421.0,
+      "coord_origin": "TOPLEFT",
+      "unit": "pt"
+     }
+    }
+   ],
+   "markdown": "![](22afb0ee329c67332b143b23e1d143f1b72b36f51487148ba08e59219ca3f494/pictures/p4-1.png)",
+   "image": "22afb0ee329c67332b143b23e1d143f1b72b36f51487148ba08e59219ca3f494/pictures/p4-1.png",
+   "native_text": [
+    {
+     "ref": "#/texts/7",
+     "text": "清洗",
+     "role_uncertain": true,
+     "locators": [
+      {
+       "kind": "pptx",
+       "slide": 4,
+       "bbox": {
+        "l": 70.5,
+        "t": 223.8,
+        "r": 97.6,
+        "b": 236.7,
+        "coord_origin": "TOPLEFT",
+        "unit": "pt"
+       }
+      }
+     ]
+    },
+    {
+     "ref": "#/texts/8",
+     "text": "沉積",
+     "role_uncertain": true,
+     "locators": [
+      {
+       "kind": "pptx",
+       "slide": 4,
+       "bbox": {
+        "l": 260.5,
+        "t": 223.8,
+        "r": 287.6,
+        "b": 236.7,
+        "coord_origin": "TOPLEFT",
+        "unit": "pt"
+       }
+      }
+     ]
+    },
+    {
+     "ref": "#/texts/9",
+     "text": "量測",
+     "role_uncertain": true,
+     "locators": [
+      {
+       "kind": "pptx",
+       "slide": 4,
+       "bbox": {
+        "l": 450.7,
+        "t": 223.8,
+        "r": 476.9,
+        "b": 236.7,
+        "coord_origin": "TOPLEFT",
+        "unit": "pt"
+       }
+      }
+     ]
+    },
+    {
+     "ref": "#/texts/10",
+     "text": "膜厚合格？",
+     "role_uncertain": true,
+     "locators": [
+      {
+       "kind": "pptx",
+       "slide": 4,
+       "bbox": {
+        "l": 667.4,
+        "t": 217.5,
+        "r": 702.7,
+        "b": 243.0,
+        "coord_origin": "TOPLEFT",
+        "unit": "pt"
+       }
+      }
+     ]
+    },
+    {
+     "ref": "#/texts/11",
+     "text": "送微影",
+     "role_uncertain": true,
+     "locators": [
+      {
+       "kind": "pptx",
+       "slide": 4,
+       "bbox": {
+        "l": 810.4,
+        "t": 223.8,
+        "r": 851.6,
+        "b": 236.7,
+        "coord_origin": "TOPLEFT",
+        "unit": "pt"
+       }
+      }
+     ]
+    },
+    {
+     "ref": "#/texts/12",
+     "text": "剝膜重工",
+     "role_uncertain": true,
+     "locators": [
+      {
+       "kind": "pptx",
+       "slide": 4,
+       "bbox": {
+        "l": 640.7,
+        "t": 383.8,
+        "r": 695.4,
+        "b": 396.7,
+        "coord_origin": "TOPLEFT",
+        "unit": "pt"
+       }
+      }
+     ]
+    },
+    {
+     "ref": "#/texts/13",
+     "text": "是",
+     "role_uncertain": true,
+     "locators": [
+      {
+       "kind": "pptx",
+       "slide": 4,
+       "bbox": {
+        "l": 762.5,
+        "t": 200.9,
+        "r": 773.6,
+        "b": 211.5,
+        "coord_origin": "TOPLEFT",
+        "unit": "pt"
+       }
+      }
+     ]
+    },
+    {
+     "ref": "#/texts/14",
+     "text": "否",
+     "role_uncertain": true,
+     "locators": [
+      {
+       "kind": "pptx",
+       "slide": 4,
+       "bbox": {
+        "l": 702.5,
+        "t": 306.1,
+        "r": 713.6,
+        "b": 316.4,
+        "coord_origin": "TOPLEFT",
+        "unit": "pt"
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "ref": "#/texts/15",
+   "kind": "notes",
+   "locators": [
+    {
+     "kind": "pptx",
+     "slide": 4
+    }
+   ],
+   "markdown": "",
+   "text": "重工最多一次；第二次不合格即報廢。",
+   "role_uncertain": false
+  },
+  {
+   "ref": "#/texts/16",
+   "kind": "section_header",
+   "locators": [
+    {
+     "kind": "pptx",
+     "slide": 5,
+     "bbox": {
+      "l": 229.5,
+      "t": 44.0,
+      "r": 491.5,
+      "b": 92.0,
+      "coord_origin": "TOPLEFT",
+      "unit": "pt"
+     }
+    }
+   ],
+   "markdown": "## 晶圓缺陷分布",
+   "text": "晶圓缺陷分布",
+   "role_uncertain": true
+  },
+  {
+   "ref": "#/pictures/1",
+   "kind": "picture",
+   "locators": [
+    {
+     "kind": "pptx",
+     "slide": 5,
+     "bbox": {
+      "l": 149.5,
+      "t": 149.0,
+      "r": 451.5,
+      "b": 451.5,
+      "coord_origin": "TOPLEFT",
+      "unit": "pt"
+     }
+    }
+   ],
+   "markdown": "![](22afb0ee329c67332b143b23e1d143f1b72b36f51487148ba08e59219ca3f494/pictures/p5-1.png)",
+   "image": "22afb0ee329c67332b143b23e1d143f1b72b36f51487148ba08e59219ca3f494/pictures/p5-1.png",
+   "native_text": []
+  },
+  {
+   "ref": "#/texts/17",
+   "kind": "text",
+   "locators": [
+    {
+     "kind": "pptx",
+     "slide": 5,
+     "bbox": {
+      "l": 426.5,
+      "t": 181.0,
+      "r": 573.0,
+      "b": 199.5,
+      "coord_origin": "TOPLEFT",
+      "unit": "pt"
+     }
+    }
+   ],
+   "markdown": "缺陷集中於邊緣 5 mm",
+   "text": "缺陷集中於邊緣 5 mm",
+   "role_uncertain": true
+  },
+  {
+   "ref": "#/texts/18",
+   "kind": "text",
+   "locators": [
+    {
+     "kind": "pptx",
+     "slide": 5,
+     "bbox": {
+      "l": 527.5,
+      "t": 384.0,
+      "r": 780.5,
+      "b": 406.5,
+      "coord_origin": "TOPLEFT",
+      "unit": "pt"
+     }
+    }
+   ],
+   "markdown": "良率 92.3%（目標 ≥ 90%）",
+   "text": "良率 92.3%（目標 ≥ 90%）",
+   "role_uncertain": true
+  },
+  {
+   "ref": "#/texts/19",
+   "kind": "section_header",
+   "locators": [
+    {
+     "kind": "pptx",
+     "slide": 6,
+     "bbox": {
+      "l": 272.0,
+      "t": 45.0,
+      "r": 447.5,
+      "b": 91.5,
+      "coord_origin": "TOPLEFT",
+      "unit": "pt"
+     }
+    }
+   ],
+   "markdown": "## 趨勢摘要",
+   "text": "趨勢摘要",
+   "role_uncertain": true
+  },
+  {
+   "ref": "#/texts/20",
+   "kind": "text",
+   "locators": [
+    {
+     "kind": "pptx",
+     "slide": 6,
+     "bbox": {
+      "l": 307.0,
+      "t": 184.5,
+      "r": 451.0,
+      "b": 205.5,
+      "coord_origin": "TOPLEFT",
+      "unit": "pt"
+     }
+    }
+   ],
+   "markdown": "上週偏厚 0.8 nm",
+   "text": "上週偏厚 0.8 nm",
+   "role_uncertain": true
+  },
+  {
+   "ref": "#/texts/21",
+   "kind": "text",
+   "locators": [
+    {
+     "kind": "pptx",
+     "slide": 6,
+     "bbox": {
+      "l": 427.0,
+      "t": 205.5,
+      "r": 553.5,
+      "b": 225.5,
+      "coord_origin": "TOPLEFT",
+      "unit": "pt"
+     }
+    }
+   ],
+   "markdown": "本週回到中心值",
+   "text": "本週回到中心值",
+   "role_uncertain": true
+  },
+  {
+   "ref": "#/texts/22",
+   "kind": "text",
+   "locators": [
+    {
+     "kind": "pptx",
+     "slide": 6,
+     "bbox": {
+      "l": 109.0,
+      "t": 299.5,
+      "r": 126.0,
+      "b": 368.5,
+      "coord_origin": "TOPLEFT",
+      "unit": "pt"
+     }
+    }
+   ],
+   "markdown": "膜厚(n m)",
+   "text": "膜厚(n m)",
+   "role_uncertain": true
+  },
+  {
+   "ref": "#/texts/23",
+   "kind": "text",
+   "locators": [
+    {
+     "kind": "pptx",
+     "slide": 6,
+     "bbox": {
+      "l": 608.0,
+      "t": 390.5,
+      "r": 719.5,
+      "b": 433.0,
+      "coord_origin": "TOPLEFT",
+      "unit": "pt"
+     }
+    }
+   ],
+   "markdown": "已調整沉積時間",
+   "text": "已調整沉積時間",
+   "role_uncertain": true
+  },
+  {
+   "ref": "#/texts/24",
+   "kind": "section_header",
+   "locators": [
+    {
+     "kind": "pptx",
+     "slide": 8,
+     "bbox": {
+      "l": 273.5,
+      "t": 46.0,
+      "r": 447.5,
+      "b": 91.0,
+      "coord_origin": "TOPLEFT",
+      "unit": "pt"
+     }
+    }
+   ],
+   "markdown": "## 下週計畫",
+   "text": "下週計畫",
+   "role_uncertain": true
+  },
+  {
+   "ref": "#/texts/25",
+   "kind": "list_item",
+   "locators": [
+    {
+     "kind": "pptx",
+     "slide": 8,
+     "bbox": {
+      "l": 91.5,
+      "t": 154.5,
+      "r": 308.5,
+      "b": 175.5,
+      "coord_origin": "TOPLEFT",
+      "unit": "pt"
+     }
+    }
+   ],
+   "markdown": "- 更換 CVD-02 真空幫浦",
+   "text": "更換 CVD-02 真空幫浦",
+   "role_uncertain": true
+  },
+  {
+   "ref": "#/texts/26",
+   "kind": "list_item",
+   "locators": [
+    {
+     "kind": "pptx",
+     "slide": 8,
+     "bbox": {
+      "l": 91.5,
+      "t": 176.5,
+      "r": 397.5,
+      "b": 197.5,
+      "coord_origin": "TOPLEFT",
+      "unit": "pt"
+     }
+    }
+   ],
+   "markdown": "- 驗證新配方 Overlay < 3 nm (3σ)",
+   "text": "驗證新配方 Overlay < 3 nm (3σ)",
+   "role_uncertain": true
+  }
+ ],
+ "enrichments": [
+  {
+   "item_id": "#/tables/0/status",
+   "method_ref": {
+    "id": "table-status",
+    "version": 1,
+    "digest": "prototype"
+   },
+   "scope": "item",
+   "origin": "reconstruction",
+   "target_refs": [
+    "#/tables/0"
+   ],
+   "content": {
+    "html": "",
+    "grid": {
+     "num_rows": 4,
+     "num_cols": 4,
+     "cells": [
+      {
+       "row": 0,
+       "col": 0,
+       "row_span": 1,
+       "col_span": 1,
+       "text": "參數",
+       "column_header": true,
+       "row_header": false
+      },
+      {
+       "row": 0,
+       "col": 1,
+       "row_span": 1,
+       "col_span": 1,
+       "text": "目標",
+       "column_header": true,
+       "row_header": false
+      },
+      {
+       "row": 0,
+       "col": 2,
+       "row_span": 1,
+       "col_span": 1,
+       "text": "管制界限",
+       "column_header": true,
+       "row_header": false
+      },
+      {
+       "row": 0,
+       "col": 3,
+       "row_span": 1,
+       "col_span": 1,
+       "text": "本週",
+       "column_header": true,
+       "row_header": false
+      },
+      {
+       "row": 1,
+       "col": 0,
+       "row_span": 1,
+       "col_span": 1,
+       "text": "膜厚",
+       "column_header": false,
+       "row_header": false
+      },
+      {
+       "row": 1,
+       "col": 1,
+       "row_span": 1,
+       "col_span": 1,
+       "text": "50 nm",
+       "column_header": false,
+       "row_header": false
+      },
+      {
+       "row": 1,
+       "col": 2,
+       "row_span": 1,
+       "col_span": 1,
+       "text": "± 2 nm",
+       "column_header": false,
+       "row_header": false
+      },
+      {
+       "row": 1,
+       "col": 3,
+       "row_span": 1,
+       "col_span": 1,
+       "text": "49.6 nm",
+       "column_header": false,
+       "row_header": false
+      },
+      {
+       "row": 2,
+       "col": 0,
+       "row_span": 1,
+       "col_span": 1,
+       "text": "沉積溫度",
+       "column_header": false,
+       "row_header": false
+      },
+      {
+       "row": 2,
+       "col": 1,
+       "row_span": 1,
+       "col_span": 1,
+       "text": "350 °C",
+       "column_header": false,
+       "row_header": false
+      },
+      {
+       "row": 2,
+       "col": 2,
+       "row_span": 1,
+       "col_span": 1,
+       "text": "± 5 °C",
+       "column_header": false,
+       "row_header": false
+      },
+      {
+       "row": 2,
+       "col": 3,
+       "row_span": 1,
+       "col_span": 1,
+       "text": "352 °C",
+       "column_header": false,
+       "row_header": false
+      },
+      {
+       "row": 3,
+       "col": 0,
+       "row_span": 1,
+       "col_span": 1,
+       "text": "均勻度",
+       "column_header": false,
+       "row_header": false
+      },
+      {
+       "row": 3,
+       "col": 1,
+       "row_span": 1,
+       "col_span": 1,
+       "text": "≤ 3%",
+       "column_header": false,
+       "row_header": false
+      },
+      {
+       "row": 3,
+       "col": 2,
+       "row_span": 1,
+       "col_span": 1,
+       "text": "5%",
+       "column_header": false,
+       "row_header": false
+      },
+      {
+       "row": 3,
+       "col": 3,
+       "row_span": 1,
+       "col_span": 1,
+       "text": "2.4%",
+       "column_header": false,
+       "row_header": false
+      }
+     ]
+    }
+   },
+   "evidence_refs": [],
+   "status": "unverified",
+   "status_reason": "",
+   "signals": {}
+  },
+  {
+   "item_id": "#/tables/1/status",
+   "method_ref": {
+    "id": "table-status",
+    "version": 1,
+    "digest": "prototype"
+   },
+   "scope": "item",
+   "origin": "reconstruction",
+   "target_refs": [
+    "#/tables/1"
+   ],
+   "content": {
+    "html": "",
+    "grid": {
+     "num_rows": 3,
+     "num_cols": 3,
+     "cells": [
+      {
+       "row": 0,
+       "col": 0,
+       "row_span": 1,
+       "col_span": 1,
+       "text": "機台",
+       "column_header": true,
+       "row_header": false
+      },
+      {
+       "row": 0,
+       "col": 1,
+       "row_span": 1,
+       "col_span": 1,
+       "text": "稼動率",
+       "column_header": true,
+       "row_header": false
+      },
+      {
+       "row": 0,
+       "col": 2,
+       "row_span": 1,
+       "col_span": 1,
+       "text": "停機原因",
+       "column_header": true,
+       "row_header": false
+      },
+      {
+       "row": 1,
+       "col": 0,
+       "row_span": 1,
+       "col_span": 1,
+       "text": "CVD-01",
+       "column_header": false,
+       "row_header": false
+      },
+      {
+       "row": 1,
+       "col": 1,
+       "row_span": 1,
+       "col_span": 1,
+       "text": "91.2%",
+       "column_header": false,
+       "row_header": false
+      },
+      {
+       "row": 1,
+       "col": 2,
+       "row_span": 1,
+       "col_span": 1,
+       "text": "定期保養",
+       "column_header": false,
+       "row_header": false
+      },
+      {
+       "row": 2,
+       "col": 0,
+       "row_span": 1,
+       "col_span": 1,
+       "text": "CVD-02",
+       "column_header": false,
+       "row_header": false
+      },
+      {
+       "row": 2,
+       "col": 1,
+       "row_span": 1,
+       "col_span": 1,
+       "text": "84.7%",
+       "column_header": false,
+       "row_header": false
+      },
+      {
+       "row": 2,
+       "col": 2,
+       "row_span": 1,
+       "col_span": 1,
+       "text": "真空異常",
+       "column_header": false,
+       "row_header": false
+      }
+     ]
+    }
+   },
+   "evidence_refs": [],
+   "status": "unverified",
+   "status_reason": "",
+   "signals": {}
+  },
+  {
+   "item_id": "#/pictures/0/description",
+   "method_ref": {
+    "id": "picture-interpretation",
+    "version": 1,
+    "digest": "prototype"
+   },
+   "scope": "item",
+   "origin": "interpretation",
+   "target_refs": [
+    "#/pictures/0"
+   ],
+   "content": "Flowchart connected by plain lines (no arrowheads). Top row, left to right: 清洗 → 沉積 → 量測 → decision diamond 膜厚合格? → (branch label 是) 送微影. From the diamond, the downward branch labeled 否 leads to 剝膜重工, which connects by a line leftward and up to 清洗, forming a rework loop.",
+   "evidence_refs": [],
+   "status": "unverified",
+   "status_reason": "",
+   "signals": {}
+  },
+  {
+   "item_id": "#/pictures/1/description",
+   "method_ref": {
+    "id": "picture-interpretation",
+    "version": 1,
+    "digest": "prototype"
+   },
+   "scope": "item",
+   "origin": "interpretation",
+   "target_refs": [
+    "#/pictures/1"
+   ],
+   "content": "A large black-outlined circle representing a wafer, containing six red dots: two on the upper-left edge, one on the lower-left edge, two on the right edge, and one near the center. A callout box points to the upper-right edge of the circle, reading \"缺陷集中於邊緣 5 mm\".",
+   "evidence_refs": [],
+   "status": "unverified",
+   "status_reason": "",
+   "signals": {}
+  }
+ ],
+ "limitations": [],
+ "omitted": [
+  {
+   "ref": null,
+   "reason": "HIDDEN_SLIDE",
+   "locators": [
+    {
+     "kind": "pptx",
+     "slide": 7
+    }
+   ]
+  }
+ ],
+ "artifacts": [
+  {
+   "ref": "22afb0ee329c67332b143b23e1d143f1b72b36f51487148ba08e59219ca3f494/pictures/p4-1.png",
+   "kind": "picture_image",
+   "media_type": "image/png",
+   "sha256": "f7e56f45267ca45ea61228fa7889a6634321dd14efd2e7c272adf7f185f0faad",
+   "size": 41252
+  },
+  {
+   "ref": "22afb0ee329c67332b143b23e1d143f1b72b36f51487148ba08e59219ca3f494/pictures/p5-1.png",
+   "kind": "picture_image",
+   "media_type": "image/png",
+   "sha256": "bd88f7828a47a9790200db69034248636c63d0d1e0053ae9fc8e30f76b29f796",
+   "size": 30081
+  },
+  {
+   "ref": "d17b2e0632e8c8ef6ab623d589c2223bda93d5e706d9e5b189ca6232c611876a/pages/1.png",
+   "kind": "page_image",
+   "media_type": "image/png",
+   "sha256": "507864714f1dfbc57b2d6d417c2ca0c245f81f1fb51716ead9222092e96672a5",
+   "size": 36078
+  },
+  {
+   "ref": "d17b2e0632e8c8ef6ab623d589c2223bda93d5e706d9e5b189ca6232c611876a/pages/2.png",
+   "kind": "page_image",
+   "media_type": "image/png",
+   "sha256": "bbd4c6db1a5300a3a41e7ea390ffafa2e3b81eb537b7346a7f893165af3eaf06",
+   "size": 85783
+  },
+  {
+   "ref": "d17b2e0632e8c8ef6ab623d589c2223bda93d5e706d9e5b189ca6232c611876a/pages/3.png",
+   "kind": "page_image",
+   "media_type": "image/png",
+   "sha256": "17743ce868a3b6920ffee1a2c9321bbe375e01984428a8cdc7ba6b27af732189",
+   "size": 103501
+  },
+  {
+   "ref": "d17b2e0632e8c8ef6ab623d589c2223bda93d5e706d9e5b189ca6232c611876a/pages/4.png",
+   "kind": "page_image",
+   "media_type": "image/png",
+   "sha256": "12d14578c3d93becc8caf5e62bc5ae94df699faf67c86aef1db72a2b5bad4d3f",
+   "size": 68661
+  },
+  {
+   "ref": "d17b2e0632e8c8ef6ab623d589c2223bda93d5e706d9e5b189ca6232c611876a/pages/5.png",
+   "kind": "page_image",
+   "media_type": "image/png",
+   "sha256": "c93b0284af39fb51c9cfa14ed72cb2723b0b86db3001c92c4896acc93417784b",
+   "size": 74391
+  },
+  {
+   "ref": "d17b2e0632e8c8ef6ab623d589c2223bda93d5e706d9e5b189ca6232c611876a/pages/6.png",
+   "kind": "page_image",
+   "media_type": "image/png",
+   "sha256": "47e235f3290bd49c5de06ed0d3c8bb209c4a0033dbe9a83ca8211059d84bb835",
+   "size": 54183
+  },
+  {
+   "ref": "d17b2e0632e8c8ef6ab623d589c2223bda93d5e706d9e5b189ca6232c611876a/pages/8.png",
+   "kind": "page_image",
+   "media_type": "image/png",
+   "sha256": "7b9248ea167e5322d1a7876ae85e05e15fa186eb2bdff365c2d94c802ab06f01",
+   "size": 43362
+  }
+ ]
+}

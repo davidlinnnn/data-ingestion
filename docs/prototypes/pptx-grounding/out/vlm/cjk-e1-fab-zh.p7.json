@@ -1,0 +1,44 @@
+{
+ "model": "claude-sonnet-5-5",
+ "regions": [
+  {
+   "label": "title",
+   "text": "下週計畫",
+   "level": 0,
+   "bbox": [
+    547.0,
+    92.0,
+    895.0,
+    182.0
+   ],
+   "table": [],
+   "description": ""
+  },
+  {
+   "label": "list_item",
+   "text": "更換 CVD-02 真空幫浦",
+   "level": 0,
+   "bbox": [
+    183.0,
+    309.0,
+    617.0,
+    351.0
+   ],
+   "table": [],
+   "description": ""
+  },
+  {
+   "label": "list_item",
+   "text": "驗證新配方 Overlay < 3 nm (3σ)",
+   "level": 0,
+   "bbox": [
+    183.0,
+    353.0,
+    795.0,
+    395.0
+   ],
+   "table": [],
+   "description": ""
+  }
+ ]
+}

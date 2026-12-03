@@ -1,0 +1,31 @@
+{
+ "model": "claude-sonnet-5-5",
+ "regions": [
+  {
+   "label": "title",
+   "text": "沉積後處理流程",
+   "level": 0,
+   "bbox": [
+    413.0,
+    88.0,
+    1029.0,
+    184.0
+   ],
+   "table": [],
+   "description": ""
+  },
+  {
+   "label": "diagram",
+   "text": "",
+   "level": 0,
+   "bbox": [
+    118.0,
+    378.0,
+    1842.0,
+    842.0
+   ],
+   "table": [],
+   "description": "Flowchart connected by plain lines (no arrowheads). Top row, left to right: 清洗 → 沉積 → 量測 → decision diamond 膜厚合格? → (branch label 是) 送微影. From the diamond, the downward branch labeled 否 leads to 剝膜重工, which connects by a line leftward and up to 清洗, forming a rework loop."
+  }
+ ]
+}

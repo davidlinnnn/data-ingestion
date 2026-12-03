@@ -407,7 +407,7 @@
    "native_text": [
     {
      "ref": "#/texts/22",
-     "text": "CANONICAL_INVALID TIMEOUT ARTIFACT_MISMATCH",
+     "text": "CANONICAL_INVALID",
      "role_uncertain": true,
      "locators": [
       {
@@ -415,6 +415,44 @@
        "slide": 6,
        "bbox": {
         "l": 116.3,
+        "t": 416.4,
+        "r": 300.5,
+        "b": 434.0,
+        "coord_origin": "TOPLEFT",
+        "unit": "pt"
+       }
+      }
+     ]
+    },
+    {
+     "ref": "#/texts/23",
+     "text": "TIMEOUT",
+     "role_uncertain": true,
+     "locators": [
+      {
+       "kind": "pptx",
+       "slide": 6,
+       "bbox": {
+        "l": 357.7,
+        "t": 416.4,
+        "r": 439.9,
+        "b": 430.0,
+        "coord_origin": "TOPLEFT",
+        "unit": "pt"
+       }
+      }
+     ]
+    },
+    {
+     "ref": "#/texts/24",
+     "text": "ARTIFACT_MISMATCH",
+     "role_uncertain": true,
+     "locators": [
+      {
+       "kind": "pptx",
+       "slide": 6,
+       "bbox": {
+        "l": 492.4,
         "t": 416.4,
         "r": 684.6,
         "b": 434.0,
@@ -425,7 +463,7 @@
      ]
     },
     {
-     "ref": "#/texts/23",
+     "ref": "#/texts/25",
      "text": "0",
      "role_uncertain": true,
      "locators": [
@@ -444,7 +482,7 @@
      ]
     },
     {
-     "ref": "#/texts/24",
+     "ref": "#/texts/26",
      "text": "2",
      "role_uncertain": true,
      "locators": [
@@ -463,7 +501,7 @@
      ]
     },
     {
-     "ref": "#/texts/25",
+     "ref": "#/texts/27",
      "text": "4",
      "role_uncertain": true,
      "locators": [
@@ -482,7 +520,7 @@
      ]
     },
     {
-     "ref": "#/texts/26",
+     "ref": "#/texts/28",
      "text": "6",
      "role_uncertain": true,
      "locators": [
@@ -501,7 +539,7 @@
      ]
     },
     {
-     "ref": "#/texts/27",
+     "ref": "#/texts/29",
      "text": "8",
      "role_uncertain": true,
      "locators": [
@@ -520,7 +558,7 @@
      ]
     },
     {
-     "ref": "#/texts/28",
+     "ref": "#/texts/30",
      "text": "10",
      "role_uncertain": true,
      "locators": [
@@ -539,7 +577,7 @@
      ]
     },
     {
-     "ref": "#/texts/29",
+     "ref": "#/texts/31",
      "text": "12",
      "role_uncertain": true,
      "locators": [
@@ -694,7 +732,7 @@
    }
   },
   {
-   "ref": "#/texts/32",
+   "ref": "#/texts/34",
    "kind": "notes",
    "locators": [
     {
@@ -924,11 +962,11 @@
    "reason": "FURNITURE"
   },
   {
-   "ref": "#/texts/30",
+   "ref": "#/texts/32",
    "reason": "FURNITURE"
   },
   {
-   "ref": "#/texts/31",
+   "ref": "#/texts/33",
    "reason": "FURNITURE"
   }
  ],
