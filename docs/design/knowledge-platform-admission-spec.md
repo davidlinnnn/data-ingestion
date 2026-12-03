@@ -73,7 +73,7 @@ Logical records; the physical schema is I1's.
 | `batch_item` | `batch_id`, `index`, `document_id`, `document_uid`, `status`, `request_id`, `source_revision_id`, `error`, the item as declared (files with lowercase `sha256`, catalog fields, the Resource's full identifier, whether the document is new, and each carried-over file's `custody_ref`), the placement decisions at declaration and at finalization (`decision_id`, `evaluated_at`, a deny's `reason`) | §5.1 statuses. A file to upload is one not carried over |
 | `document` | `document_uid`, `source_id`, `document_id`, `resource_id`, `title`, `source_url`, `metadata`, `deleted_at`, `delete_request_id`, `latest_source_revision_id`, `created_at`, the current Canonical Revision (`current_source_revision_id`, `current_canonical_revision_id`; the two values selection compares, `current_source_revision_sequence` and `current_adoption_sequence`; and `current_adopted_version`, the version that made it), `acceptance_version` | Unique (`source_id`, `document_id`) among documents not deleted. The latest Source Revision of §6.3 and §6.4 is the one finalization created last. The current Canonical Revision is Canonical Acceptance's (below) |
 | `source_revision` | `source_revision_id`, `document_uid`, `source_version`, `sequence` (1, 2, … per document in finalization order, unique per document), `files` (`path` → `custody_ref` (§10), `sha256`, `size`, `media_type`, `role`), `outcome` (`pending`, `accepted`, `rejected`, `failed`), `created_at` (when finalization created it; §6.4 leaves it, §5.9) | One per change of content from the latest Source Revision (§6.3). Under `ordering: source_version`, its `source_version` is the highest submitted while it is the latest (§6.4) |
-| `request` | `request_id`, `kind` (`process`, `delete`), `document_uid`, `source_revision_id`, `state`, `initiator` (`source`, `operator`, `platform`), `retry_of`, `batch_id`, `priority`, `adopted_version`, `adoption_sequence`, `trace_id`, timestamps, `error`, `attempt_id` (the current attempt, §7.3), `last_report` and `reported_at` (the current attempt's last report taken, and when); from ADR-0017, not built: the state shown once it is final, with its `terminal_at`, and the projections' rows recorded at settling (§5.5) | `request_id` equals the Temporal workflow ID. `state` is the state canonical processing left; what a Source is shown derives from it (§5.5) |
+| `request` | `request_id`, `kind` (`process`, `delete`), `document_uid`, `source_revision_id`, `state`, `initiator` (`source`, `operator`, `platform`), `retry_of`, `batch_id`, `priority`, `adopted_version`, `adoption_sequence`, `trace_id`, timestamps, `error`, `attempt_id` (the current attempt, §7.3), `last_report` and `reported_at` (the current attempt's last report taken, and when); from ADR-0017, not built: `final_state` and `final_at` (the state a Source is shown once it is final, and when: the response's `state` and `terminal_at`), and `projections` (the required projections, recorded when canonical processing succeeds, or for a `delete` request when the deletion is recorded; their rows as recorded when the request becomes final) (§5.5) | `request_id` equals the Temporal workflow ID. `state` and the stored `terminal_at` keep their meaning: the state canonical processing left and when it ended, which the scan's intervals read (§9). What a Source is shown derives from them (§5.5) |
 | `canonical_revision` | `canonical_revision_id` (`crv_` and the request id's 32 hex digits), `document_uid`, `source_revision_id`, `request_id`, `adopted_version`, `adoption_sequence`, `content_ref`, `content_sha256`, `content_size`, `accepted_at`, `purged_at` | An accepted Canonical Revision, one per request, fixed once written (ADR-0003) except for `purged_at`. `content_ref` is the candidate's `ref`, checked to be the revision's own key (§7.3). `purged_at` is set when the revision's objects are purged (#267 sets it on every revision of the Document, #269 on a replaced revision); the reads then answer `CONTENT_NOT_RETAINED` and never read `content_ref` (§5.9) |
 | `withdrawn_version` | `media_type`, `version`, `withdrawn_at` | Processing Profile versions withdrawn per main-file media type (#57 B6); written by declarative adoption (#261) |
 | `outbox` | `request_id`, `available_at`, `attempts`, `dispatched_at` | Written in the same transaction as the request |
@@ -407,7 +407,8 @@ Item `status` after declaration:
 
 Later statuses: `expired` (never finalized), then for admitted items the
 request's `queued`, `processing`, `succeeded`, `failed` or `cancelled`, as
-§5.5 shows them.
+§5.5 shows them (ADR-0017, not built: today the request's stored state, which
+has no `cancelled`).
 
 Whole-request outcomes: `400` (malformed, `TOO_MANY_ITEMS`), `401`, `403`,
 `422 ALL_ITEMS_REJECTED` (no batch is created; the body lists every item's
@@ -468,7 +469,8 @@ and the options compared are in the
 ### 5.3 Finalize: `POST /v1/batches/{batch_id}/finalize`
 
 No body. Response `202` with the batch and every item, admitted items carrying
-`request_id` and `source_revision_id`. Repeating it returns the same batch with
+`request_id` and `source_revision_id` (an `unchanged` item carries a
+`request_id` too, §6.4). Repeating it returns the same batch with
 the same requests; item statuses follow their requests (§5.4).
 `409 BATCH_EXPIRED` for an expired batch; `422 ALL_ITEMS_REJECTED` when every
 item of the batch ends rejected (the batch is still finalized and no request is
@@ -497,7 +499,8 @@ stored state, and is `succeeded` when canonical processing ends.)
 ### 5.5 Request: `GET /v1/requests/{request_id}`
 
 Ruled on 2026-12-03 ([ADR-0017](../adr/0017-source-visible-status-states-confirmed-facts.md))
-and not built: {#STATUS_REQUEST_TICKET} builds this section. Until then the api
+and not built: {#STATUS_REQUEST_TICKET} builds this section, and
+{#STATUS_DELETION_TICKET} its `delete` request. Until then the api
 answers as
 [this section read before](https://github.com/davidlinnnn/data-ingestion/blob/a1492c8208bd66d435d33cb8a2a80938201a4007/docs/design/knowledge-platform-admission-spec.md#55-request-get-v1requestsrequest_id).
 
@@ -531,7 +534,10 @@ one-active-request constraint (§3), the Source Revision's outcome (§3),
 dispatch, the reconciler and the scan (§9), and the resend rule (§6.4). An
 *active* request, there and in the rest of this document, is one whose stored
 state is `queued` or `processing`; a request that waits for projections is not
-active. The response derives `state` and `phase` from the stored state. The
+active. In the same way a request *ends* when its stored state becomes
+`succeeded` or `failed` (§3, §7.3, §9 use the word so), and is *final* when
+the state a Source is shown stops changing; §5.4 and §11 count from the final
+state. The response derives `state` and `phase` from the stored state. The
 first row that holds decides:
 
 | Stored state | And | `state` | `phase` |
@@ -546,10 +552,28 @@ first row that holds decides:
 
 `succeeded`, `failed` and `cancelled` are final: the platform records the shown
 state when the request reaches one, and it never changes. `terminal_at` is
-that moment: the end of canonical processing for `failed`, the settling for
-`succeeded`, the deletion for `cancelled`; `null` before. A request waiting for
-projections has no time limit of its own and stays `processing` until it
-settles or its Document is deleted.
+that moment, `null` before:
+
+- `failed`: the end of canonical processing, which is the report's
+  `observed_at`, or the workflow's close time when the reconciler records it.
+- `succeeded`: the settling.
+- `cancelled`: the deletion.
+
+"Before the request showed `succeeded` or `failed`" is decided by the order of
+transactions on the Document's row, not by comparing times: recording a final
+state locks the Document, as recording a deletion does.
+
+A request waiting for projections stays `processing` until it settles or its
+Document is deleted. It has no time limit that ends it; a row past its
+deadline shows `PROGRESS_STALLED` (§7.2). A client that needs only the
+Canonical content does not wait for `succeeded`: the content exists from the
+`projections` phase on, and the Document's `canonical` says so (§5.6).
+
+`cancelled` is a word a Source is shown. No workflow is cancelled: a request
+already started runs on, and its result is discarded (§8; Q10.3 stands).
+
+A request that ended before this section is built keeps what it showed: its
+stored state and stored `terminal_at` become its final state, with no rows.
 
 **The projections' rows.** `projections` is empty until canonical processing
 succeeds, and stays empty for a request that shows `failed`. From then on it
@@ -562,12 +586,28 @@ holds gives the projection's `state`:
 |---|---|---|
 | `served` | The projection serves R, or a later Source Revision of the Document (§7.1 says what serving is) | Yes |
 | `skipped` | Its current attempt (§7.4), for R or a later Source Revision, last reported `skipped` | Yes |
-| `failed` | That attempt last reported `failed` | No: the platform owner acts on the failure, and the projection writes again |
+| `failed` | That attempt last reported `failed` | No: its owner acts on the failure, and the projection writes again |
 | `waiting` | Otherwise | No |
 
-A `skipped` or `failed` row carries the attempt's error block, and a `waiting`
+A row is computed from the projections' reports each time: at every recompute
+and in every response, until the request is final. "Final" means that the row
+counts toward settling while its condition holds. It can stop holding before
+the request settles: a Build switch or a repair view can take a `served` fact
+away, and a `skipped` report belongs to one Build and one Canonical Revision,
+so the row is `waiting` again until the projection answers in the new one.
+
+A projection reports `failed` for a failure its owner will resolve, retryable
+or not, and `skipped` when it decides not to write the Document. A projection
+that will never write a Document and does not report `skipped` keeps the
+request `processing`.
+
+A `skipped` or `failed` row carries the attempt's error, and a `waiting`
 row carries `PROGRESS_STALLED` once the projection is judged stalled; §7.2 has
-the rules for both. A `served` row has no error.
+the rules for both. A `served` row has no error. Of a projection's error block
+a Source is shown `domain`, `reason`, `message`, `retryable`, `metadata.cause`
+and `occurred_at`, and nothing else: `support_ref` and the other `metadata`
+values stay with the platform owner, and the `message` is the reporter's only
+when the cause is `source` (§7.2).
 
 A row's `details` is where that attempt last reported: its `stage` and
 `progress` (§7.4), as the projection sent them. It is `null` for a `served`
@@ -579,17 +619,29 @@ projection's own, and the platform does not interpret them. Like the request's
 
 **Settling.** A request is settled when every row is final; one with no row,
 because the Source requires no projection, settles when canonical processing
-succeeds. The platform checks in the recompute that stores readiness (§7.4),
-which also runs after an attempt report. On settling it records the rows as
-they are, and they change no more: what happens to the Document afterwards
-shows on the Document (§5.6). Until then a response builds the rows from the
-projections' reports as they stand.
+succeeds. The platform checks at three points:
+
+- In the transaction that records the end of canonical processing, whether a
+  report or the reconciler records it: this settles a request with no row, or
+  one whose rows are final already.
+- In the recompute that stores readiness (§7.4), which runs after every report
+  that can change a row, an attempt report included, and after a Knowledge
+  Profile change.
+- In the scan (§9), every 5 minutes, for each request whose stored state is
+  `succeeded` and that is not final: the backstop for a recompute that did not
+  run.
+
+On settling it records the rows as they are, and they change no more: what
+happens to the Document afterwards shows on the Document (§5.6).
 
 - A later Source Revision counts for an earlier request. A projection that
   never wrote R settles R's request when it serves, or skips, a later one.
 - A platform refresh (`initiator: platform`) reprocesses a Source Revision the
-  projections may already serve. Its rows are `served` from the start, so it
+  projections may already serve. Its rows follow the same rules, so those of
+  the projections that serve it are `served` from the start, and it usually
   settles when canonical processing succeeds.
+- A `cancelled` request shows the rows as they stood when the deletion was
+  recorded.
 - All rows `skipped` is `succeeded`: canonical processing produced the
   Canonical content, and each row says why its projection holds nothing.
 
@@ -605,11 +657,14 @@ holds it up:
 - For a stored `succeeded` with no Canonical Revision: `NO_CANONICAL_REVISION`
   (§12). It happens when the success carried no candidate or a `ref` that is
   not its revision's key, or when its Processing Profile version was withdrawn
-  (§3). The Document stays as it was. The scan (§9) runs the Source Revision
-  again: at once for a withdrawn version, once per adoption for a missing or
-  wrong candidate. (A deleted Document's request is `cancelled`.)
-- While `processing` in the `canonical` phase and judged stalled (§7.2):
-  `PROGRESS_STALLED`. The next report clears it.
+  (§3). Its `message` is the fixed platform message and its `occurred_at` the
+  end of canonical processing. The Document stays as it was. The scan (§9) runs
+  the Source Revision again: at once for a withdrawn version, once per adoption
+  for a missing or wrong candidate. (A deleted Document's request is
+  `cancelled`.)
+- While judged stalled (§7.2), which a request can be when it is `queued` and
+  dispatched or in the `canonical` phase: `PROGRESS_STALLED`. The next report
+  clears it.
 - `cancelled` and `succeeded` carry none.
 
 `retried_by` is the `request_id` of the next `process` request of the same
@@ -637,9 +692,13 @@ scan's rerun (§9). It is `null` while there is none.
 - A row is `waiting` while a Build of the projection that is not retired holds
   an `included` or `pending` fact of the Document, else `removed`. The rows are
   the projections the Source required when the deletion was recorded, and any
-  other projection that still holds such a fact. Every row can be `removed`
+  other projection that held such a fact then; a row has no `error` and no
+  `details`. Every row can be `removed`
   while the request is still `processing`: the judgment is suspended while a
   Build is silent or lost writes are unrepaired (§8).
+- The rows, and the Document's `held_by`, are recorded at the judgment and
+  change no more. A fact a projection reports for the Document after that is
+  the platform owner's to act on (§7.4 logs it); the Source is shown nothing.
 - `error` is `DELETION_STALLED` (§12) from 10 minutes after the deletion was
   recorded, the cleanup target of §8, until the request is `succeeded`.
 
@@ -693,8 +752,9 @@ with the one-word readiness.
 
 Both routes:
 
-- They return the current generation (Q10.1f): the Document not deleted; when
-  every generation of the `document_id` is deleted, the one deleted last. It is
+- They return the current generation (Q10.1f): the Document with no deletion
+  recorded; when every generation of the `document_id` has one, the generation
+  whose deletion was recorded last among those still visible. A generation is
   `404` 30 days after its deletion was judged complete (§8, §11). Another
   Source's Document is `404`.
 - `readiness` follows §7.1.
@@ -732,7 +792,8 @@ the newest submission stands (`latest`), and the deletion (`deletion`).
   platform refresh: `source_version`, `request_id`, and that request's
   `state`, `phase` and `error` exactly as §5.5 shows them. It is not the
   current Canonical Revision (§3). `latest` is `null` once a deletion is
-  recorded.
+  recorded. It no longer carries `source_revision_id`, and neither does a
+  `serving` row: the request has it (§5.5).
 - `deletion` is `null` until a deletion is recorded. Then it summarizes the
   delete request: `request_id`, `state` (`processing` or `succeeded`),
   `requested_at` (when the deletion was recorded), `held_by` (the projections
@@ -753,6 +814,12 @@ the newest submission stands (`latest`), and the deletion (`deletion`).
   Document with a Canonical Revision is `canonical_ready`.
 
 ### 5.7 List: `GET /v1/documents`
+
+Ruled on 2026-12-03 ([ADR-0017](../adr/0017-source-visible-status-states-confirmed-facts.md))
+and not built ({#STATUS_DOCUMENT_TICKET}). Until then `readiness` takes one
+value, there is no `needs_source_action`, and an entry carries
+`latest.source_version` only, as
+[this section read before](https://github.com/davidlinnnn/data-ingestion/blob/a1492c8208bd66d435d33cb8a2a80938201a4007/docs/design/knowledge-platform-admission-spec.md#57-list-get-v1documents).
 
 Optional filters `resource_id`, `readiness`, `projection` and
 `needs_source_action`; paginated. Without filters it lists all the Source's
@@ -776,9 +843,11 @@ retention. Applications reconcile deletions with this list.
   `latest` (as §5.6, `null` once a deletion is recorded), `needs_source_action`
   and `metadata`.
 - `needs_source_action` is `true` when the request `latest` names carries an
-  error whose `metadata.cause` is `source`, as its own `error` or on one of its
-  projection rows (§5.5): a rejected file, or a projection that skips the
-  Document for a reason the Source can change. It is the condition for a
+  error whose `metadata.cause` is `source`: as its own `error` (a rejected
+  file), or on the row of a projection that does not serve the latest Source
+  Revision now (a projection that skips the Document for a reason the Source
+  can change). A row's error stops counting once that projection serves the
+  latest Source Revision, though the row itself no longer changes (§5.5). It is the condition for a
   warning; "not `ready`" is not, since a projection the Source adds makes every
   Document `partially_ready` (§7.1). It is `false` once a deletion is recorded.
 - `readiness` takes one value or several separated by commas, such as
@@ -920,7 +989,7 @@ it answers `403`, which counts as `STORAGE_UNAVAILABLE`, not as lost data.
 | The Document has the revision and storage holds the object | `200` with the bytes | Checks the size and SHA-256 against the headers: a short body is read again; a full-length body whose SHA-256 differs is handled as `CONTENT_MISSING` |
 | No such Document or revision, or the revision is another Document's | `404 REVISION_NOT_FOUND` | — |
 | `{reference}` is not of the §4 form (a `..` segment, a full key, a URL), or the manifest does not list it | `404 ARTIFACT_NOT_FOUND`. A reference of the wrong form reaches neither the database nor storage, so it answers this before any other row | — |
-| Source Deletion applied (§8), not purged | `410 DOCUMENT_DELETED` | Stops reading the Document, as after `document_deleted` |
+| Source Deletion recorded (§8), not purged | `410 DOCUMENT_DELETED` | Stops reading the Document, as after `document_deleted` |
 | The revision is purged: `canonical_revision.purged_at` is set (§3), by the Document's Custody Purge (#267) or for a replaced revision past retention (#269) | `410 CONTENT_NOT_RETAINED`, also for a deleted Document | Reads the Document state again and follows `current` |
 | The record names an object that storage answers does not exist | `503 CONTENT_MISSING` with `Retry-After: 3600`. Storage lost data (#57 scope 7). In the pilot nothing repairs it: it lasts until the Source deletes the Document and sends it again | Records the Document as not served and reads it again on its next `current_revision_changed`, not in a retry loop |
 | Storage does not answer | `503 STORAGE_UNAVAILABLE` with `Retry-After` | Retries |
@@ -1113,6 +1182,14 @@ projections serve the one before it.
 Readiness gates nothing (Q8.2c): a projection that has written a Document
 serves it whatever this value is.
 
+`deleted` here is a value a Source is shown. Everywhere else in this document
+"a deleted Document", "not deleted" and "the deletion is applied" mean that a
+deletion is *recorded* (`document.deleted_at` is set), whether the Document
+shows `deleting` or `deleted`: uniqueness (§3), Canonical Acceptance (§3),
+admission (§6), registration and the gates (§7.4), the content reads (§5.9) and
+the scan (§9) all refuse or skip a Document from the moment its deletion is
+recorded.
+
 Platform refreshes (`initiator: platform`) change neither readiness nor what a
 Source is shown of the Document's requests in `latest` (§5.6), whatever their
 outcome. A projection serves the Source
@@ -1142,6 +1219,11 @@ during the pilot, its Source deletes it; a deletion cannot be undone (§8).
 
 ### 7.2 Problems, and where a Source sees them
 
+Ruled on 2026-12-03 (ADR-0017) and not built ({#STATUS_REQUEST_TICKET},
+{#STATUS_DELETION_TICKET}). Until then a Source sees these judgments as the
+Document's `attention[]`, as
+[this section read before](https://github.com/davidlinnnn/data-ingestion/blob/a1492c8208bd66d435d33cb8a2a80938201a4007/docs/design/knowledge-platform-admission-spec.md#72-attention).
+
 The platform judges the problems below from the reports it holds. A Source
 sees a problem as an error on a request (§5.5), and through it on the
 Document's `latest` or `deletion` (§5.6). There is no separate list: the
@@ -1152,9 +1234,9 @@ of the admission design record).
 |---|---|---|
 | Canonical processing rejected the Source Revision (`cause: source`) | A request | The request's `error`, as reported; the request is `failed` |
 | Canonical processing failed (any other cause), its own retries exhausted | A request | The request's `error`, with the fixed platform message of §5.5; `failed` |
-| Canonical processing stalled | A request in the `canonical` phase | The request's `error`: `PROGRESS_STALLED` |
-| A required projection failed | A row of a request | The row is `failed`; its `error` is the attempt's, with the fixed platform message |
-| A required projection skipped the Document | A row | The row is `skipped`; its `error` is the attempt's |
+| Canonical processing stalled | A request that is `queued` and dispatched, or in the `canonical` phase | The request's `error`: `PROGRESS_STALLED` |
+| A required projection failed | A row of a request | The row is `failed`; its `error` is the attempt's (the message rule below) |
+| A required projection skipped the Document | A row | The row is `skipped`; its `error` is the attempt's (the message rule below) |
 | A required projection stalled | A row | The row is `waiting`; its `error` is `PROGRESS_STALLED` |
 | A deletion is past its cleanup target | A delete request | The request's `error`: `DELETION_STALLED` |
 | A projection's serving Build lost liveness | A Build | Nothing: the Document shows the last known facts |
@@ -1165,9 +1247,9 @@ does resolves them. The platform owner is alerted. Routing every judgment here
 to its owner is #78's, as it was for attention. A governance withdrawal does
 not occur in the pilot (§7.1).
 
-An error's `metadata.cause` says who can resolve it. `source`: the Source, and
-the message is the reporter's. Anything else: the platform, and the message is
-a fixed one, "Processing failed for a platform reason; the platform owner is
+An error's `metadata.cause` says who can resolve it, for a request's error and
+a row's alike. `source`: the Source, and the message is the reporter's.
+Anything else: the platform, and the message is a fixed one, "Processing failed for a platform reason; the platform owner is
 alerted." for a failure and "Not finished within the time limit; the platform
 owner is alerted." for a stall. A stall's block has the domain
 `admission.knowledge-platform`, `retryable` `false`, `cause` `platform`, and as
@@ -1194,26 +1276,31 @@ older revision, raises none. For a row of a request whose Source Revision is R
 
 - **Failed**: that attempt's last report is `failed`, and the projection does
   not serve R or a later Source Revision.
-- **Skipped**: the same, with `skipped`. The error block's message is shown
-  when its `metadata.cause` is `source`, else the fixed message.
-- **Stalled**: either of two conditions, while the projection does not serve R
-  or a later Source Revision.
-  - The attempt's last report is `pending` with none after it within the
-    pipeline's `start_deadline_s`, or `running`, or `succeeded` at a stage that
-    is not the pipeline's last, with none within `update_interval_s`
-    ([#302](https://github.com/davidlinnnn/data-ingestion/issues/302)). A
-    projection has no dispatch, so its first report starts this clock.
-  - The row has had no final answer for longer than the projections time limit
-    since the request's canonical processing succeeded. This covers a
-    projection that never opened an attempt for the Document. The limit is not
-    set (ADR-0017, Open); until it is, this condition never holds.
-  - Serving is counted by Source Revision, as for readiness. So a rewrite
-    stuck at a revision the projection already serves, such as a new Canonical
-    Revision of the same Source Revision or a rewrite during a repair, is not a
-    stall, just as a failed one is not a failure. It shows only to the platform:
-    as lost liveness once the serving Build stops reporting; once registered,
-    as a `pending_expired` repair (§7.4) after `PENDING_MAX`; otherwise in the
-    projection's own metrics.
+- **Skipped**: the same, with `skipped`.
+- **Stalled**: the projection does not serve R or a later Source Revision, and
+  one of two conditions holds.
+  1. The attempt's last report is `pending` with none after it within the
+     pipeline's `start_deadline_s`, or `running`, or `succeeded` at a stage
+     that is not the pipeline's last, with none within `update_interval_s`
+     ([#302](https://github.com/davidlinnnn/data-ingestion/issues/302)).
+  2. No attempt for R or a later Source Revision has been reported within the
+     pipeline's `start_deadline_s` of the moment the request's canonical
+     processing succeeded. A projection has no dispatch; the Canonical
+     Revision's acceptance stands in for it. This covers a projection that
+     misses a Document. (Main-line decision of ADR-0017; the user has not
+     ruled a separate limit.) A projection named in a Knowledge Profile and
+     not registered in `KP_PIPELINES` (§7.3) has no deadline: its rows wait
+     with no error, so a projection is added to a profile only once it is
+     registered and has a serving Build.
+
+  Two consequences of counting serving by Source Revision, as readiness does:
+
+  - A rewrite stuck at a revision the projection already serves, such as a new
+    Canonical Revision of the same Source Revision or a rewrite during a
+    repair, is not a stall, just as a failed one is not a failure. It shows
+    only to the platform: as lost liveness once the serving Build stops
+    reporting; once registered, as a `pending_expired` repair (§7.4) after
+    `PENDING_MAX`; otherwise in the projection's own metrics.
   - An owner therefore need not end a `pending` or `running` attempt of a
     revision it serves, such as one left by two reporters or by a crash after
     its `included` report, while it serves it. Once that revision stops being
@@ -1243,9 +1330,9 @@ the value of the Source's `projections` (§7.4). No two pipelines share a
 track. Several digests may name one
 `pipeline_id`, so a credential is rotated with an overlap, and they carry the
 same registration; the `api` refuses to start otherwise. Without
-`KP_PIPELINES` the `api` starts, every report is `401` and no attempt is
-`progress_stalled`. `stages` is the ordered stage list;
-the two deadlines decide `progress_stalled` (§7.2). Canonical processing
+`KP_PIPELINES` the `api` starts, every report is `401` and nothing is
+judged stalled. `stages` is the ordered stage list;
+the two deadlines decide when a request or a row is stalled (§7.2). Canonical processing
 registers as `kp-canonicalization` with `prepare`, `parse`, `enrich`,
 `finalize` and, provisionally until the cluster-tier runs (§13), 1800 seconds
 for both: the PROD burst may wait 25 minutes, and `enrich` reports nothing
@@ -1306,7 +1393,7 @@ report, or a `succeeded` one at the last registered stage, ends it (§3, §5.5).
 This rests on admission making every run: canonical processing uses no
 workflow-level retry, and operators do not reset its workflows. A run made
 outside admission, such as by a manual reset, is not the current attempt: its
-reports are `409` and the request turns `progress_stalled`, while the
+reports are `409` and the request is judged stalled (§7.2), while the
 reconciler, which follows the workflow ID, still records its outcome when it
 ends. No command records such a run; one is added when a reset becomes an
 operator procedure.
@@ -1335,7 +1422,8 @@ Source is named by its `source_id` alone here until a deployment holds two.
 **Identity.** A projection calls with its service credential, registered twice
 under its name (DR C1): in `KP_AUTHZ_PEP_CREDENTIALS`, to read the Change Feed,
 and in `KP_PIPELINES` (§7.3) with that name as its `track`. Its pipeline's two
-deadlines decide its `progress_stalled` and `status_unverified`. A call without
+deadlines decide when its rows are stalled and when a Build has lost liveness
+(§7.2). A call without
 a registered pipeline credential is `401`; canonical processing's is `403`. A
 body that breaks the shapes below is `400` and changes nothing. A Build exists
 once the projection reported its state; its other routes are `404` before.
@@ -1416,8 +1504,8 @@ it; the facts numbered after are above them all the same.
   listed and not retired that the database does not hold, the serving one
   included, once whatever of its data remains outside the database is cleared:
   no query finds that data any more (DR §4). It does so at the start, or once a
-  recovery after lost writes in progress ends. The Documents that Build served
-  are `not_ready` until the new Build switches, with `replaces` null when no
+  recovery after lost writes in progress ends. That projection's `serving` row
+  of the Documents the Build served is `not_ready` until the new Build switches, with `replaces` null when no
   Build serves, and Source Deletion's judgment does not wait on a Build that
   can no longer report (DR C3, R-c; [user ruling on #293](https://github.com/davidlinnnn/data-ingestion/issues/293#issuecomment-7309294668)).
   Retiring a serving Build recomputes its Documents' readiness in the call, so
@@ -1430,8 +1518,8 @@ it; the facts numbered after are above them all the same.
   reader reads the feed again from the restored cursor. An owner whose data
   lives outside its database computes its heartbeats and views from that data.
   Attempt numbers can go back with the database: their reports are refused
-  (`409`) until they pass the platform's, so an attempt may show
-  `progress_stalled` meanwhile.
+  (`409`) until they pass the platform's, so a row may show
+  `PROGRESS_STALLED` meanwhile.
 
 A database recreated or restored under a running process is not compared, so
 the owner stops the projection, its query side too, before the recreate or
@@ -1447,7 +1535,7 @@ query reads a candidate, and its switch waits for its reader. The platform's
 lag gauge cannot show the reread, as the platform's cursor only moves forward.
 A process that ends on the Build it is asked to serve reports nothing: after
 `update_interval_s` its Builds lose liveness, which suspends Source Deletion's
-judgment for every Source and shows them `status_unverified`. So the new Build
+judgment for every Source and raises the platform's liveness alert (§7.2). So the new Build
 is named in the same change as the recreate or the restore.
 
 **Facts.** A fact carries `document_uid`, `resource_id` (the full identifier the
@@ -1476,7 +1564,7 @@ at most 128 characters, `document_uid` and the revision IDs 64, `resource_id`
   an `included` fact keeps that fact's Source Revision as the one served until
   the write is confirmed, so the Document keeps counting as served while it is
   written, `ready_stale` when the write is of a newer Source Revision, and
-  does not turn `not_ready` (user ruling, 2026-11-22); the fact is
+  its `serving` row does not turn `not_ready` (user ruling, 2026-11-22); the fact is
   `pending` for every other reader, Source Deletion's judgment included.
 - `included` and `removed` facts are taken one by one: the highest
   `fact_version` of a key, (Build, `document_uid`, `resource_id`), is kept, and an
@@ -1637,7 +1725,8 @@ joined the Source's Knowledge Profile, none for those of its first one. The
 owner reports a Source's backfill complete with the `profile_seq` it read; an
 earlier one than recorded changes nothing. Changed on 2026-12-03 (ADR-0017): the report no longer changes readiness,
 because a projection counts from the Knowledge Profile change that adds it
-(§7.1). The route stays and answers as before, and an owner need not call it.
+(§7.1). The route stays and answers as before, records the `profile_seq`, and
+starts no recompute; an owner need not call it.
 Not built ({#STATUS_DOCUMENT_TICKET}): until then a projection added later
 counts toward the Source's readiness once its report is at or after the
 `profile_seq` that added it.
@@ -1646,7 +1735,9 @@ counts toward the Source's readiness once its report is at or after the
 moment it last changed, which is `since` (§5.6). The same recompute settles
 the Document's requests that wait for projections (§5.5; ADR-0017, not built).
 It recomputes after the
-calls that can change them: a fact report, an attempt report (it can settle a
+calls that can change them: the end of a `process` request's canonical
+processing and Source Deletion's judgment (each in its own transaction, §5.5,
+§8), a fact report, an attempt report (it can settle a
 request), a Build switch or retirement, or an
 installed repair view (for every Document the Builds hold a fact of), a backfill report and a Knowledge
 Profile change (for the Source's Documents), finalization (for its Documents),
@@ -1684,7 +1775,7 @@ Build not retired, `building` and `retained` ones too, reports at least a
 heartbeat more often than its pipeline's `update_interval_s`, and a candidate
 its owner gives up is reported `retired` once its data is gone. A Build not
 retired with no report within that interval has lost liveness: the gauge `kp_serving_builds_without_liveness` counts them per
-projection, a serving one shows `status_unverified` (§7.2), and Source
+projection, a serving one is the lost liveness of §7.2, and Source
 Deletion's judgment pauses while any exists (DR §5.6, #98). The interval is
 the registered pipeline's, so a projection stays in `KP_PIPELINES` until its
 Builds are retired (DR D1); a Build of one that left is not measured.
@@ -1959,8 +2050,8 @@ Processing side effects must be safe to repeat (the reconciler may re-dispatch).
 | Open batch | Expires 24 hours after creation |
 | Uploads not admitted | Removed within 2 hours after the batch is finalized or expires (*unmeasured*) |
 | `Idempotency-Key` | 24 hours |
-| Request | `404` 30 days after its `terminal_at` (§5.5); one that has not ended, a request waiting for projections or an unfinished deletion included, never expires |
-| Batch | `404` 30 days after all items are terminal (§5.4), or after expiry |
+| Request | `404` 30 days after its `terminal_at` (§5.5); one that is not final, a request waiting for projections or an unfinished deletion included, never expires. ADR-0017, not built: today a `process` request counts from the end of canonical processing, and a `delete` request is `404` 30 days after the deletion is recorded |
+| Batch | `404` 30 days after all items are final (§5.4, so a batch stays while one of its requests waits for a projection), or after expiry. The expiry itself is #250's to build |
 | Deleted document | `404` 30 days after its deletion is judged complete (§8). ADR-0017, not built: today 30 days after the deletion is recorded |
 | Deletion targets | Recorded in the call; judged complete within 10 minutes (*unmeasured*); custody purge 30 days after it is recorded (`purge_at`, §5.6). Since 2026-11-15 (ADR-0014) content stops being served when the projections have removed it, not when the deletion is recorded |
 
@@ -2002,7 +2093,7 @@ its Source Revision's outcome (§3): `DOCUMENT_DELETED` (not retryable,
 error (§5.5).
 
 Three reasons of that domain are the platform's own judgments of a request
-(ADR-0017; §5.5, §7.2), all with `cause` `platform` and not retryable:
+(ADR-0017, not built; §5.5, §7.2), all with `cause` `platform` and not retryable:
 `NO_CANONICAL_REVISION` (canonical processing succeeded and formed no
 Canonical Revision), `PROGRESS_STALLED` (canonical processing, or a
 projection's row, is past its time limit) and `DELETION_STALLED` (a deletion
@@ -2070,7 +2161,7 @@ is past its cleanup target).
 - A full 24-hour Temporal outage test before production.
 - **Pass criteria:** every `202` maps to exactly one workflow; no loss or
   duplication; convergence within one reconciler period; deleted documents never
-  return; deletion meets its `applied` and `enforced` targets. The restore drill
+  return; deletion meets its two targets (§8: recorded, and judged complete). The restore drill
   is the one exception to "no loss": it passes when the lost interval is within
   the archive interval, and the lost-writes declaration (§7.4) has run and every
   Build not retired has installed a view after it.
@@ -2084,7 +2175,7 @@ is past its cleanup target).
 | I2b File upload (#194) | §5.2, the upload cleanup (§6.2), minimal SDK | I2 |
 | I3 Status (#97) | §5.5–§5.7, canonical processing's report intake and request outcomes (§3, §7.3), readiness over no serving facts and canonical attention (§7) | I1, #55, #126 |
 | I3a Canonical Acceptance record (#251) | `accepted`, the current Canonical Revision and its selection, `current_revision_changed`, the withdrawn versions, the candidate and `details` (§3, §5.5, §5.6, §7.3) | I3 |
-| I3b Projection report intake (#252) | the projections' reports and serving facts, readiness's serving part, `status_unverified`, `skipped` (§7) | I3 |
+| I3b Projection report intake (#252) | the projections' reports and serving facts, readiness's serving part, lost liveness, `skipped` (§7) | I3 |
 | I3c Serving-fact repair (#260, done) | the repair view's intake, the replacement of a Build's mirror and the lost-writes declaration (§7.4, DR §5.4, §5.6) | I3b |
 | I2c Declarative adoption (#261) | the adoption record's declaration, refresh scope and withdrawn versions, the gate, `apply-adoption` (§3) | I3a |
 | I3d Serving-mirror retention (#264, after the pilot) | removal of a retired Build's facts, old attempts and expired tombstones (§7.4, DR §5.3) | I3c |

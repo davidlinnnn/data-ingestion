@@ -57,7 +57,21 @@ to learn a second list to find out why something failed.
   ADR-0014's decision itself stands: content stops being served through
   projection cleanup, with no serving-time block.
 - **The `applied` response of `DELETE`** (#98, 2026-11-24) and the state names
-  `applied` and `enforced` as a Source sees them.
+  `applied` and `enforced` as a Source sees them: admission design record Q9.4
+  and Q10.5, which made readiness `deleted` once the deletion is applied.
+- **Q8.1 and P07** (a request's `succeeded` means that processing completed).
+  A Source now sees `succeeded` only after the projections have answered, and
+  `failed` when processing completed without a Canonical Revision.
+- **Q9.8 and Q10.4** (a deleted Document is `404`, and its content purged, 30
+  days after the deletion is applied). The purge still counts from there; the
+  `404` counts from the judgment.
+- **Q8.5 and R10**, the shape of the status responses.
+
+Q10.3 (a deletion cancels no running request) stands: `cancelled` is what a
+Source is shown, and the workflow runs on. D1 of the canonical consumption
+record also stands: a projection turned off for a Source removes what it wrote.
+`not_ready` keeps its name and narrows: it meant that some required projection
+serves nothing, and now means that there is no Canonical content yet.
 
 Readiness still gates nothing (Q8.2c): a projection that has written a
 Document serves it, whatever the Document's readiness says.
@@ -92,7 +106,9 @@ Document serves it, whatever the Document's readiness says.
 ## Decided by the main line, not by the user
 
 The review of the ruled model found cases it did not cover. The specification
-answers them as follows; each can be changed without touching the model.
+answers them as follows; each can be changed without touching the model. Points
+1 and 3 qualify the user's wording ("`failed` only for a canonical failure",
+"the set is fixed when canonical processing completes").
 
 1. A request whose canonical processing succeeded but formed no Canonical
    Revision shows `failed` with `NO_CANONICAL_REVISION`, because no projection
@@ -107,14 +123,21 @@ answers them as follows; each can be changed without touching the model.
 5. A batch item follows the state its request shows, so a batch stays visible
    while one of its requests waits for a projection.
 6. The backfill report route stays and is accepted, and changes nothing.
+7. A projection's row is stalled when no attempt for the request's Source
+   Revision is reported within that projection's registered `start_deadline_s`
+   of the Canonical Revision's acceptance. The user left the length of a
+   "projections phase" limit open; this uses a value each projection already
+   registers.
+8. A row is computed from the reports until the request is final, so an answer
+   can be lost again before settling (a Build switch, a repair view).
+9. A request that ended before the change is built keeps what it showed.
 
 ## Open
 
-- The length of the time limit for the `projections` phase, and the limit for a
-  newly added projection to read a Source's existing Documents.
+- Whether the `projections` phase needs a limit of its own, apart from point 7
+  above, and the limit for a newly added projection to read a Source's
+  existing Documents.
 - Whether a Document's status points to an earlier generation of the same
   `document_id` that is still `deleting`.
-- Whether removing a projection from a Knowledge Profile makes it clean up what
-  it wrote.
-- Field names and error reasons introduced here may still change before they
-  are built.
+- Field names and error reasons introduced here may still change; each is
+  settled when its implementation ticket starts.

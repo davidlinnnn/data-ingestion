@@ -295,7 +295,8 @@ sequenceDiagram
 **2026-12-03（[ADR-0017](../adr/0017-source-visible-status-states-confirmed-facts.md)，尚未實作）：** Source 看到的狀態重新定義了，契約在[規格](knowledge-platform-admission-spec.md) §5.5 到 §5.8、§7.1、§7.2、§8：
 
 - request 涵蓋到讀取端：`queued` → `processing`（`phase` 是 `canonical` 或 `projections`）→ `succeeded`、`failed` 或 `cancelled`。
-- 文件的 `readiness` 多了 `canonical_ready`、`partially_ready`、`deleting`；`deleted` 代表各讀取端都清除了。
+- 文件的 `readiness` 多了 `canonical_ready`、`partially_ready`、`deleting`；`deleted` 代表各讀取端都清除了。`not_ready` 的名稱不變、意思變窄：以前是「有必要的讀取端還沒提供」，之後是「還沒有 Canonical 內容」，所以用 `readiness=not_ready` 篩選會得到不同的文件。
+- request 在 `phase: projections` 時，Canonical 內容已經可以讀。這個階段沒有上限，只需要 Canonical 內容的呼叫方不必等到 `succeeded`。
 - `attention` 拿掉，錯誤都在 request 上；文件的狀態改由 `GET /v1/documents/{document_id}/status` 回。
 - 刪除的 request 是 `processing` → `succeeded`。
 
