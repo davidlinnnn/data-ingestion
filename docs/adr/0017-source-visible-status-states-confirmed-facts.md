@@ -1,0 +1,116 @@
+# What a Source sees: one request through the projections, and a Document status that states only confirmed facts
+
+A Source reads two things about its work: the request it sent and the Document
+it sent it for. Both now state only what the platform has confirmed, in words
+that mean the same on each.
+
+- **A `process` request covers the projections.** It runs `queued`, then
+  `processing` with a `phase` (`canonical`, then `projections`), and ends
+  `succeeded`, `failed` or `cancelled`. It is `succeeded` when canonical
+  processing has produced a Canonical Revision and every required projection
+  has a final answer for it: the projection serves that Source Revision or a
+  later one, or it has reported that it skips the Document. It is `failed` only
+  when canonical processing fails. Each projection's result is a row on the
+  request. Before this decision the request ended when canonical processing
+  ended, and a Source saw `succeeded` while no agent could find the Document.
+- **A `delete` request runs `processing`, then `succeeded`.** `succeeded` and
+  the Document's `deleted` are one judgment: the platform judged that no
+  projection holds the Document any more. Until then the Document is
+  `deleting`. Before, the Document showed `deleted` from the moment the
+  deletion was recorded, while agents could still find it (ADR-0014 removed the
+  serving-time block and left that word in place).
+- **Readiness follows the order of the work.** `not_ready` (no Canonical
+  Revision yet), `canonical_ready` (Canonical content exists, no required
+  projection serves the Document), `partially_ready` (some serve it),
+  `ready_stale`, `ready`, then `deleting` and `deleted`. Canonical content is
+  itself something the platform serves (admission specification §5.9, ruling of
+  2026-12-03), so its state has its own row beside the projections' rows.
+- **Errors come from requests only.** The Document's `attention[]` list is
+  removed. A request carries its own error and one per projection row; the
+  Document's status repeats the error of its newest request and of its delete
+  request, and nothing else. A list entry is flagged for the Source when the
+  newest request, or one of its projection rows, carries an error the Source
+  caused.
+- **Two routes for a Document.** `GET /v1/documents/{document_id}` is the
+  record the Source submitted (identifiers, Resource, title, URL, metadata) with
+  the one-word readiness. `GET /v1/documents/{document_id}/status` is the
+  status. One route returned both, and its path read as a fetch of the content.
+
+Decided by the user on 2026-12-03, in a review of the handoff and status
+design. The user's reasons: to a Source the platform is one processing scope,
+so a request that ends before the projections misleads; `deleted` must mean
+that the content cannot be found; a projection that finishes first should show
+as serving without waiting for the others; and a status reader should not have
+to learn a second list to find out why something failed.
+
+## What this reverses
+
+- **Admission design record Q8.2** (`attention[]` says who must act). Its
+  conditions stay as the platform's own judgments and alerts; what a Source
+  sees of them is an error on a request.
+- **#55 B1, the readiness part** (a newly added projection does not count until
+  its owner reports the Source's backfill complete). It counts at once, so the
+  Source's Documents become `partially_ready` together. The owner's backfill
+  report no longer changes readiness.
+- **ADR-0014**, the consequence "the status shows `deleted`" at `applied`.
+  ADR-0014's decision itself stands: content stops being served through
+  projection cleanup, with no serving-time block.
+- **The `applied` response of `DELETE`** (#98, 2026-11-24) and the state names
+  `applied` and `enforced` as a Source sees them.
+
+Readiness still gates nothing (Q8.2c): a projection that has written a
+Document serves it, whatever the Document's readiness says.
+
+## Consequences
+
+- A request can stay `processing` for as long as a projection has no final
+  answer. The rules inside admission that read a request's state (one active
+  request per Source Revision, dispatch, the reconciler, the scan, the resend
+  rule) keep reading the state canonical processing left, so a slow projection
+  holds up none of them. The specification states the mapping in one table
+  (§5.5).
+- A request, a batch and a deleted Document leave the API 30 days after they
+  end. One that has not ended does not leave: an unfinished deletion stays
+  visible until it is judged complete. The platform's own copy is still purged
+  30 days after the deletion was recorded (`purge_at`).
+- Two kinds of problem show nothing to a Source, because no request owns them:
+  a projection that has stopped reporting, and a projection added later that
+  never writes, or skips, an existing Document. The Document shows the last
+  known facts and the platform's alerts cover the cause. The user accepted this
+  cost.
+- When a Source adds a projection, a dashboard that treats "not `ready`" as a
+  warning lights up for every Document. The flag `needs_source_action` is the
+  warning condition.
+- `deleted` is as true as the projections' reports: the platform judges from
+  their serving facts and does not search their stores. Whether the report
+  protocol becomes declarative is a separate, open question (#325).
+
+## Decided by the main line, not by the user
+
+The review of the ruled model found cases it did not cover. The specification
+answers them as follows; each can be changed without touching the model.
+
+1. A request whose canonical processing succeeded but formed no Canonical
+   Revision shows `failed` with `NO_CANONICAL_REVISION`, because no projection
+   can ever answer for it.
+2. A projection's answer for a later Source Revision settles the rows of the
+   earlier requests that still wait for it.
+3. A projection the Source removes from its Knowledge Profile leaves the
+   request's set; one added after canonical processing ended does not join it.
+4. A request that is not finished can carry an error when it is past a time
+   limit (`PROGRESS_STALLED` in the canonical phase, `DELETION_STALLED`); a
+   stalled projection shows on its row.
+5. A batch item follows the state its request shows, so a batch stays visible
+   while one of its requests waits for a projection.
+6. The backfill report route stays and is accepted, and changes nothing.
+
+## Open
+
+- The length of the time limit for the `projections` phase, and the limit for a
+  newly added projection to read a Source's existing Documents.
+- Whether a Document's status points to an earlier generation of the same
+  `document_id` that is still `deleting`.
+- Whether removing a projection from a Knowledge Profile makes it clean up what
+  it wrote.
+- Field names and error reasons introduced here may still change before they
+  are built.

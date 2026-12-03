@@ -487,161 +487,319 @@ document's current state.
 
 ### 5.5 Request: `GET /v1/requests/{request_id}`
 
+Ruled on 2026-12-03 ([ADR-0017](../adr/0017-source-visible-status-states-confirmed-facts.md))
+and not built: {#STATUS_REQUEST_TICKET} builds this section. Until then the api
+answers as
+[this section read before](https://github.com/davidlinnnn/data-ingestion/blob/a1492c8208bd66d435d33cb8a2a80938201a4007/docs/design/knowledge-platform-admission-spec.md#55-request-get-v1requestsrequest_id).
+
 ```json
 {
-  "request_id": "req_01J…", "kind": "process", "state": "failed",
-  "document_id": "A", "document_uid": "doc_…", "source_revision_id": "srv_…",
-  "initiator": "source", "retry_of": null, "batch_id": "bat_…",
-  "created_at": "…", "updated_at": "…", "terminal_at": "…",
-  "error": { "domain": "kp-canonicalization", "reason": "PASSWORD_REQUIRED", "message": "…", "retryable": false,
-             "metadata": { "cause": "source", "category": "source" }, "support_ref": "temporal:req_01J…/…", "occurred_at": "…" },
+  "request_id": "req_01J…", "kind": "process", "state": "processing", "phase": "projections",
+  "document_id": "A", "document_uid": "doc_…", "source_revision_id": "srv_…", "source_version": "3",
+  "initiator": "source", "retry_of": null, "retried_by": null, "batch_id": "bat_…",
+  "created_at": "…", "updated_at": "…", "terminal_at": null,
+  "projections": [
+    { "projection": "retrieval", "state": "served", "error": null },
+    { "projection": "llm-wiki", "state": "failed",
+      "error": { "domain": "llm-wiki", "reason": "…", "message": "Processing failed for a platform reason; the platform owner is alerted.",
+                 "retryable": true, "metadata": { "cause": "platform" }, "occurred_at": "…" } }
+  ],
+  "error": null,
   "trace_id": "…",
-  "details": { "attempt_id": "…", "seq": 2, "stage": "prepare", "progress": null }
+  "details": { "attempt_id": "…", "seq": 7, "stage": "finalize", "progress": null }
 }
 ```
 
-Process states: `queued`, `processing`, `succeeded` (processing completed;
-Canonical Acceptance, when it forms, commits with it, §3), `failed`. Delete states: `received`, `applied`,
-`enforced`; a delete request is recorded `applied` (§8). Visible immediately after `202`, before
-any workflow exists.
+A `process` request shows `queued`, `processing`, `succeeded`, `failed` or
+`cancelled`. A `delete` request shows `processing` or `succeeded` (below, §8).
+Visible immediately after `202`, before any workflow exists.
 
-- A `process` request becomes `processing` with the first report of its current
-  attempt (§7.3), and ends with the failure, or success at the last registered
-  stage, that a report or the reconciler records. `terminal_at` is the
-  report's `observed_at`, or the workflow's close time when the reconciler
-  records it. `error` is the error block as the reporter sent it, or the
-  reconciler's `WORKFLOW_ENDED_WITHOUT_RESULT` (§12), except that a failure
-  whose `metadata.cause` is not `source` carries the fixed English `message`
-  "Processing failed for a platform reason; the platform owner is alerted.": a
-  platform failure's own message can be an exception's text. Its `reason`,
-  `domain` and `support_ref` stay, for the platform owner.
-- A `succeeded` request forms no Canonical Acceptance when its Document was
-  deleted, its success carried no candidate or a `ref` that is not its
-  revision's key, or its Processing Profile version was withdrawn (§3). The
-  Source then sees the request `succeeded` and the Document as before: its
-  readiness and `serving` do not move to that Source Revision, and it has no
-  attention. Such a request is one that is `succeeded` with no
-  `canonical_revision` of its `request_id`; #98's scan runs it again, at once
-  for a withdrawn version, once per adoption for a missing or wrong candidate,
-  never for a deleted Document.
+**What is stored and what is shown.** The request record keeps the state that
+canonical processing left: `queued`, `processing`, `succeeded` or `failed`
+(§3). Every rule inside admission reads that stored state: the
+one-active-request constraint (§3), the Source Revision's outcome (§3),
+dispatch, the reconciler and the scan (§9), and the resend rule (§6.4). An
+*active* request, there and in the rest of this document, is one whose stored
+state is `queued` or `processing`; a request that waits for projections is not
+active. The response derives `state` and `phase` from the stored state. The
+first row that holds decides:
+
+| Stored state | And | `state` | `phase` |
+|---|---|---|---|
+| any | the Document's deletion was recorded (§8) before the request showed `succeeded` or `failed` | `cancelled` | `null` |
+| `queued` | | `queued` | `null` |
+| `processing` | | `processing` | `canonical` |
+| `failed` | | `failed` | `null` |
+| `succeeded` | no `canonical_revision` of this `request_id` exists | `failed` | `null` |
+| `succeeded` | the request is settled (below) | `succeeded` | `null` |
+| `succeeded` | otherwise | `processing` | `projections` |
+
+`succeeded`, `failed` and `cancelled` are final: the platform records the shown
+state when the request reaches one, and it never changes. `terminal_at` is
+that moment: the end of canonical processing for `failed`, the settling for
+`succeeded`, the deletion for `cancelled`; `null` before. A request waiting for
+projections has no time limit of its own and stays `processing` until it
+settles or its Document is deleted.
+
+**The projections' rows.** `projections` is empty until canonical processing
+succeeds, and stays empty for a request that shows `failed`. From then on it
+has one row for each projection the Source's Knowledge Profile required at that
+moment. A projection the Source removes later leaves the set; one it adds later
+does not join it. With R the request's Source Revision, the first row that
+holds gives the projection's `state`:
+
+| `state` | Condition | Final |
+|---|---|---|
+| `served` | The projection serves R, or a later Source Revision of the Document (§7.1 says what serving is) | Yes |
+| `skipped` | Its current attempt (§7.4), for R or a later Source Revision, last reported `skipped` | Yes |
+| `failed` | That attempt last reported `failed` | No: the platform owner acts on the failure, and the projection writes again |
+| `waiting` | Otherwise | No |
+
+A `skipped` or `failed` row carries the attempt's error block, and a `waiting`
+row carries `PROGRESS_STALLED` once the projection is judged stalled; §7.2 has
+the rules for both. A `served` row has no error.
+
+**Settling.** A request is settled when every row is final; one with no row,
+because the Source requires no projection, settles when canonical processing
+succeeds. The platform checks in the recompute that stores readiness (§7.4),
+which also runs after an attempt report. On settling it records the rows as
+they are, and they change no more: what happens to the Document afterwards
+shows on the Document (§5.6). Until then a response builds the rows from the
+projections' reports as they stand.
+
+- A later Source Revision counts for an earlier request. A projection that
+  never wrote R settles R's request when it serves, or skips, a later one.
+- A platform refresh (`initiator: platform`) reprocesses a Source Revision the
+  projections may already serve. Its rows are `served` from the start, so it
+  settles when canonical processing succeeds.
+- All rows `skipped` is `succeeded`: canonical processing produced the
+  Canonical content, and each row says why its projection holds nothing.
+
+**Errors.** `error` is the request's own, and says why it is `failed` or what
+holds it up:
+
+- For a failure of canonical processing: the error block as the reporter sent
+  it, or the reconciler's `WORKFLOW_ENDED_WITHOUT_RESULT` (§12), except that a
+  failure whose `metadata.cause` is not `source` carries the fixed English
+  `message` "Processing failed for a platform reason; the platform owner is
+  alerted.": a platform failure's own message can be an exception's text. Its
+  `reason`, `domain` and `support_ref` stay, for the platform owner.
+- For a stored `succeeded` with no Canonical Revision: `NO_CANONICAL_REVISION`
+  (§12). It happens when the success carried no candidate or a `ref` that is
+  not its revision's key, or when its Processing Profile version was withdrawn
+  (§3). The Document stays as it was. The scan (§9) runs the Source Revision
+  again: at once for a withdrawn version, once per adoption for a missing or
+  wrong candidate. (A deleted Document's request is `cancelled`.)
+- While `processing` in the `canonical` phase and judged stalled (§7.2):
+  `PROGRESS_STALLED`. The next report clears it.
+- `cancelled` and `succeeded` carry none.
+
+`retried_by` is the `request_id` of the next `process` request of the same
+Source Revision that is not a platform refresh: a Source's resend (§6.4) or the
+scan's rerun (§9). It is `null` while there is none.
+
+**A `delete` request** has the same top-level fields, with
+`source_revision_id`, `source_version`, `phase` and `retried_by` `null`:
+
+```json
+{
+  "request_id": "req_…", "kind": "delete", "state": "processing",
+  "document_id": "A", "document_uid": "doc_…",
+  "created_at": "…", "terminal_at": null,
+  "projections": [
+    { "projection": "retrieval", "state": "removed" },
+    { "projection": "llm-wiki",  "state": "waiting" }
+  ],
+  "error": null
+}
+```
+
+- It is `succeeded` when the platform judges the deletion complete (§8), and
+  `terminal_at` is that time. It never fails and cannot be cancelled.
+- A row is `waiting` while a Build of the projection that is not retired holds
+  an `included` or `pending` fact of the Document, else `removed`. The rows are
+  the projections the Source required when the deletion was recorded, and any
+  other projection that still holds such a fact. Every row can be `removed`
+  while the request is still `processing`: the judgment is suspended while a
+  Build is silent or lost writes are unrepaired (§8).
+- `error` is `DELETION_STALLED` (§12) from 10 minutes after the deletion was
+  recorded, the cleanup target of §8, until the request is `succeeded`.
+
+Other fields:
+
 - `details` is where the current attempt last reported, `null` before any
   report; it is internal: do not use it for status decisions.
 - A Source sees the requests of its own Documents, platform refreshes included;
   another Source's request is `404`. A request is `404` 30 days after its
-  `terminal_at` (§11), a delete request 30 days after its deletion was applied
-  (§8); an active `process` request never expires. The record stays: removal is
-  not built. Requires the submit permission, as §5.6 and §5.7 do.
+  `terminal_at` (§11); one that has not ended never expires. The record stays:
+  removal is not built. Requires the submit permission, as §5.6 and §5.7 do.
 
 ### 5.6 Document: `GET /v1/documents/{document_id}`
 
-Returns the current generation (Q10.1f):
+Ruled on 2026-12-03 ([ADR-0017](../adr/0017-source-visible-status-states-confirmed-facts.md))
+and not built: {#STATUS_DOCUMENT_TICKET} builds this section and §5.7. Until
+then one route returns the record and the status together, as
+[this section read before](https://github.com/davidlinnnn/data-ingestion/blob/a1492c8208bd66d435d33cb8a2a80938201a4007/docs/design/knowledge-platform-admission-spec.md#56-document-get-v1documentsdocument_id).
+
+A Document has two routes. Neither returns its content: the content reads are
+§5.9, and a Source's own read of it is #76's to design.
+
+**The record**, `GET /v1/documents/{document_id}`: what the Source submitted,
+with the one-word readiness.
 
 ```json
 {
   "document_id": "hr:leave-policy", "document_uid": "doc_7f3…",
   "resource_id": "hr-all", "title": "Leave policy", "source_url": "https://…",
   "metadata": { "km_folder": "HR/Policies" },
+  "readiness": "ready_stale"
+}
+```
+
+**The status**, `GET /v1/documents/{document_id}/status`:
+
+```json
+{
+  "document_id": "hr:leave-policy", "document_uid": "doc_7f3…",
   "readiness": "ready_stale", "since": "2026-10-15T09:12:00Z",
-  "latest": { "source_revision_id": "srv_3", "source_version": "3", "request_id": "req_…" },
+  "canonical": { "state": "ready", "source_version": "3", "canonical_revision_id": "crv_…" },
   "serving": [
-    { "projection": "retrieval", "state": "ready", "source_revision_id": "srv_2", "source_version": "2" },
-    { "projection": "llm-wiki",  "state": "ready", "source_revision_id": "srv_2", "source_version": "2" }
+    { "projection": "retrieval", "state": "ready", "source_version": "3" },
+    { "projection": "llm-wiki",  "state": "stale", "source_version": "2" }
   ],
-  "attention": [
-    { "kind": "source_revision_rejected", "action_owner": "source", "source_version": "3",
-      "message": "PDF could not be parsed; fix and re-upload", "since": "2026-10-15T09:12:00Z" }
-  ],
-  "deleted_at": null,
+  "latest": { "source_version": "3", "request_id": "req_…", "state": "processing", "phase": "projections", "error": null },
+  "deletion": null,
   "details": null
 }
 ```
 
-- The current generation is the Document not deleted; when every generation of
-  the `document_id` is deleted, the one deleted last, with readiness `deleted`.
-  It is `404` 30 days after its deletion was applied (§11). Another Source's Document is `404`.
+Both routes:
+
+- They return the current generation (Q10.1f): the Document not deleted; when
+  every generation of the `document_id` is deleted, the one deleted last. It is
+  `404` 30 days after its deletion was judged complete (§8, §11). Another
+  Source's Document is `404`.
+- `readiness` follows §7.1.
+
+The record:
+
 - `resource_id` is the Source's own key of the Resource (ADR-0013).
+- `title`, `source_url` and `metadata` are the current values (§6.5), `null`
+  once a deletion is recorded (§8). This route is where a Source reads back
+  what the platform holds of them.
+
+The status states what is confirmed, in four parts: the one-word answer
+(`readiness`, `since`), what can be used now (`canonical`, `serving`), where
+the newest submission stands (`latest`), and the deletion (`deletion`).
+
+- `since` is when the Document took its readiness: the moment the platform
+  last recorded a change of readiness (§7.4), its creation before any. For
+  `deleted` that is when the deletion was judged complete.
+- `canonical` is the Document's current Canonical Revision (§3). `state` is
+  `not_ready` while there is none, and the other two fields are then `null`;
+  `ready` when it is the latest Source Revision's; `stale` when it is an
+  earlier one's. `source_version` is the one its Source Revision carries, and
+  `canonical_revision_id` is the identifier a content read names (§5.9).
+  `canonical` is `null` once a deletion is recorded: the content reads refuse
+  from that moment.
+- `serving` has a row for every projection the Source's Knowledge Profile
+  requires now. `state` is `not_ready` while the projection serves no revision
+  of the Document in its current Resource (§7.1), `ready` when it serves the
+  latest Source Revision, `stale` when it serves an older one. `source_version`
+  is the one the served Source Revision carries when the response is made, so
+  it follows a rewrite of §6.4; `null` for `not_ready`. `serving` is empty once
+  a deletion is recorded.
+- `latest` is the Source Revision that finalization created last
+  (`document.latest_source_revision_id`) and its newest request that is not a
+  platform refresh: `source_version`, `request_id`, and that request's
+  `state`, `phase` and `error` exactly as §5.5 shows them. It is not the
+  current Canonical Revision (§3). `latest` is `null` once a deletion is
+  recorded.
+- `deletion` is `null` until a deletion is recorded. Then it summarizes the
+  delete request: `request_id`, `state` (`processing` or `succeeded`),
+  `requested_at` (when the deletion was recorded), `held_by` (the projections
+  whose row is `waiting`, §5.5), `purge_at` (30 days after `requested_at`, when
+  the platform purges its own copy, #267) and `error` (the delete request's).
+- The status has no error of its own. `latest.error` and `deletion.error`
+  repeat a request's error; a projection's own failure, skip or stall is on
+  that request's rows (§5.5), and §7.2 says which problems show nowhere.
 - `details` is internal: do not use it for status decisions. It is `null`
   except for a method-version lag of a Document not deleted, when the
   Processing Profile version that made the current Canonical Revision is not
   the one adopted now for the media type that version was adopted for (no lag
   while that media type has no adopted version):
   `{"method_version_lag": {"canonical_revision_id", "processing_profile_version",
-  "adopted_version"}}`. A lag affects neither readiness nor attention.
+  "adopted_version"}}`. A lag changes neither readiness nor any error.
 - Readiness reads the projections' serving facts (§7.4); until a projection
-  reports, which needs #127's reader deployed with the content read of #268, every
-  Document not deleted is `not_ready`, so an application follows a submission
-  by its request's `state` (§5.5).
-- `latest` is the Source Revision that finalization created last
-  (`document.latest_source_revision_id`), and `request_id` its newest request
-  that is not a platform refresh. It is not the current Canonical Revision
-  (§3).
-- `serving` has a row per required projection whose serving Build includes the
-  Document in its current Resource (§7.4): `state` is `building` while the
-  projection does not count toward readiness (§7.1), else `ready` when it serves
-  the latest Source Revision and `stale` when it serves an older one.
-  `source_version` is the one that Source Revision carries when the response is
-  made, so it follows a rewrite of §6.4. A projection that serves nothing has no
-  row.
-- `since` is when the Document took its readiness: `deleted_at` for `deleted`,
-  otherwise the moment the platform last recorded a change of readiness (§7.4),
-  its creation before any.
-- `attention` follows §7.2. Each entry carries `kind`, `action_owner`,
-  `source_version` (of the latest Source Revision), an English `message` and
-  `since`; `processing_failed`, `progress_stalled`, `status_unverified` and
-  `skipped` also carry `track`. For
-  `source_revision_rejected` and `processing_failed` `since` is the request's
-  `terminal_at`, and the message the error block's for the first and the fixed
-  platform message of §5.5 for the second, when canonical processing raises
-  them; for `progress_stalled` and `status_unverified` `since` is the deadline
-  that passed. The projections' entries follow §7.2. A deleted Document has no attention.
+  reports, which needs #127's reader deployed with the content read of #268, a
+  Document with a Canonical Revision is `canonical_ready`.
 
 ### 5.7 List: `GET /v1/documents`
 
-Optional filters `resource_id`, `readiness`, `projection`; paginated. Without
-filters it lists all the Source's documents, including `deleted` ones still
-within retention. Each entry carries `document_id`, `document_uid`,
-`latest.source_version`, `readiness` and `metadata`. Applications reconcile
-deletions with this list.
+Optional filters `resource_id`, `readiness`, `projection` and
+`needs_source_action`; paginated. Without filters it lists all the Source's
+documents, including `deleting` ones and `deleted` ones still within
+retention. Applications reconcile deletions with this list.
 
 ```json
 {
   "documents": [
     { "document_id": "hr:leave-policy", "document_uid": "doc_7f3…",
-      "latest": { "source_version": "3" }, "readiness": "not_ready",
+      "readiness": "partially_ready", "since": "2026-10-15T09:12:00Z",
+      "latest": { "source_version": "3", "request_id": "req_…", "state": "succeeded", "phase": null, "error": null },
+      "needs_source_action": true,
       "metadata": { "km_folder": "HR/Policies" } }
   ],
   "next_page_token": "…"
 }
 ```
 
+- Each entry carries `document_id`, `document_uid`, `readiness`, `since`,
+  `latest` (as §5.6, `null` once a deletion is recorded), `needs_source_action`
+  and `metadata`.
+- `needs_source_action` is `true` when the request `latest` names carries an
+  error whose `metadata.cause` is `source`, as its own `error` or on one of its
+  projection rows (§5.5): a rejected file, or a projection that skips the
+  Document for a reason the Source can change. It is the condition for a
+  warning; "not `ready`" is not, since a projection the Source adds makes every
+  Document `partially_ready` (§7.1). It is `false` once a deletion is recorded.
+- `readiness` takes one value or several separated by commas, such as
+  `not_ready,canonical_ready,partially_ready`. `needs_source_action=true` keeps
+  the flagged entries. `resource_id` is the Source's own key. `projection` keeps
+  the Documents that projection serves.
 - Entries are in `document_id` order, then `document_uid` (a deleted
-  generation and the current one share a `document_id`). Deleted ones count
-  while within 30 days of `deleted_at`.
-- `resource_id` is the Source's own key. `projection` keeps the Documents whose
-  `serving` lists that projection.
+  generation and the current one share a `document_id`). A `deleted` one counts
+  while within 30 days of the moment its deletion was judged complete.
 - AIP-158 pages: `page_size` 0 or above 1000 is 1000; a `page_token` is opaque,
-  and one this list did not return is `400`. `readiness` and
-  `projection` apply to each page after it is read, so a page may hold fewer
-  entries than `page_size`, none even, while more follow. Read until
+  and one this list did not return is `400`. `readiness`, `projection` and
+  `needs_source_action` apply to each page after it is read, so a page may hold
+  fewer entries than `page_size`, none even, while more follow. Read until
   `next_page_token` is empty; stopping at the first page can miss matches.
 
 ### 5.8 Delete: `DELETE /v1/documents/{document_id}`
 
-`202` with `{ "request_id": "req_…", "kind": "delete", "state": "applied" }`.
+Ruled on 2026-12-03 ([ADR-0017](../adr/0017-source-visible-status-states-confirmed-facts.md))
+and not built: {#STATUS_DELETION_TICKET} builds the states this section and §8
+name. Until then the api answers as
+[this section read before](https://github.com/davidlinnnn/data-ingestion/blob/a1492c8208bd66d435d33cb8a2a80938201a4007/docs/design/knowledge-platform-admission-spec.md#58-delete-delete-v1documentsdocument_id).
+
+`202` with `{ "request_id": "req_…", "kind": "delete", "state": "processing" }`.
 Requires the submit permission. A repeated call returns the same request, in
 its state then, while no later generation of the `document_id` exists and the
 deleted one is visible (§11); after that, and for a `document_id` the Source
 never had, `404`. Once the `document_id` is declared again, a call deletes that
 new generation: a client that retries a timed-out deletion does so before it
-declares the Document again. The delete request is `404` 30 days after the
-deletion was applied, `enforced` or not. §8 describes the stages.
+declares the Document again. The delete request is `404` 30 days after it is
+`succeeded`, and does not expire before. §8 describes the stages.
 
-- The deletion is applied in the transaction that records it, so the call
-  returns `applied`, and `received` is never observed. A client follows the
-  request to `enforced` with `GET /v1/requests/{request_id}` (§5.5), and
-  treats any state it does not know as not yet `enforced`.
-- Changed on 2026-11-24 (#98): the response showed `received`. ADR-0014 left
-  nothing between recording the deletion and applying it.
+- The deletion is recorded in the call, so the Document is `deleting` when the
+  call returns. A client follows the request to `succeeded` with
+  `GET /v1/requests/{request_id}` (§5.5), or reads the Document's `deletion`
+  (§5.6), and treats any state it does not know as not yet `succeeded`.
+- Changed on 2026-12-03 (ADR-0017): the response showed `applied`, and the
+  request ended `enforced`. Changed on 2026-11-24 (#98): the response showed
+  `received`. ADR-0014 left nothing between recording the deletion and applying
+  it.
 
 ### 5.9 Content reads: `GET /read/v1/documents/{document_uid}/revisions/{canonical_revision_id}`
 
