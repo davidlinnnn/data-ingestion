@@ -2,6 +2,8 @@
 
 **狀態：** 2026-12-01 起是讀取端（projection）與平台之間 handoff 的現行契約（[#301](https://github.com/davidlinnnn/data-ingestion/issues/301)），決策改變時更新本文。本文只寫現在的結果；決策的經過與理由在 [canonical consumption 設計紀錄](knowledge-platform-canonical-consumption.md)（下稱 DR）與 [admission 規格](knowledge-platform-admission-spec.md)（下稱規格）。兩者和本文不一致時，以規格為準，並回報為本文的錯誤。
 
+**2026-12-03（[ADR-0017](../adr/0017-source-visible-status-states-confirmed-facts.md)，尚未實作）：** Source 看到的狀態重新定義了，本文有三處會跟著改，各處有同一天的註記：backfill 的回報不再影響 readiness（§3.8）；你不處理某份文件時必須回報 `skipped`，否則 Source 的 request 不會結束；`attention` 拿掉，本文提到的 `processing_failed`、`skipped`、`progress_stalled`、`status_unverified` 改成 request 上的錯誤或只給平台看。另外有四件事要先知道（規格 §5.5、§7.2）：(1) 你的 owner 會處理的失敗回報 `failed`，你決定不寫這份文件才回報 `skipped`；(2) `skipped` 屬於一個 Build 與一個 Canonical Revision，換了其中一個要照常再回報；(3) 你回報的 `stage` 名稱、`progress`，以及錯誤的 `domain`、`reason`，Source 之後看得到，不要放別份文件的資訊；(4) projection 登記好、有 serving 的 Build 之後，才請 Source 把它加進 Knowledge Profile，否則那些 Source 的 request 都不會結束。你要呼叫的路由與 SDK 都不變。改寫是 #335。
+
 **讀者是 projection owner**：在 LLM-Wiki、RAG 等團隊裡，要把平台的文件變化接進自己服務的開發者。讀完本文，不必讀規格、設計紀錄或程式，就能做出一個符合契約的 projection，不論用 Python SDK，還是直接打 HTTP（例如 TypeScript 服務）。
 
 | 你想知道 | 先讀 |
@@ -347,6 +349,8 @@ body = {"count": len(entries), "digest": f"{digest:064x}"}
 
 ### 3.8 backfill 的回報
 
+**2026-12-03（[ADR-0017](../adr/0017-source-visible-status-states-confirmed-facts.md)，尚未實作，#333）：** 這個回報之後不再影響 readiness：Source 加進 Knowledge Profile 的 projection 立刻計入。路由與 SDK 的呼叫保留，回應不變。平台實作完成之前照本節做；之後送不送都可以。本節的改寫是 #335。
+
 | 問題 | 回答 |
 |---|---|
 | 做什麼、為什麼 | Source 的 Knowledge Profile 後來才加上這個 projection 時，平台要等 owner 說「這個 Source 的文件我都讀過了」，才把這個 projection 算進這些文件的 readiness；在那之前文件維持原本的 readiness |
@@ -468,7 +472,7 @@ SHA-256 不符或缺 header 的 `CONTENT_MISSING` 是 SDK 自己丟的：HTTP �
 
 | 問題 | 回答 |
 |---|---|
-| 做什麼、為什麼 | 回報一份文件在這個 Build 的處理進度與結果。平台用它顯示 `processing_failed`、`skipped`、`progress_stalled`，讓 Source 與平台維運者知道誰要處理。它不影響 readiness 與刪除判定 |
+| 做什麼、為什麼 | 2026-12-03（ADR-0017，尚未實作）：Source 的 request 之後會等到每個必要的 projection 都有定論才結束（規格 §5.5）。你提供了那個版本就算定論，不必另外回報；你不處理某份文件時，要回報 `skipped`，否則那張 request 不會結束。原文：回報一份文件在這個 Build 的處理進度與結果。平台用它顯示 `processing_failed`、`skipped`、`progress_stalled`，讓 Source 與平台維運者知道誰要處理。它不影響 readiness 與刪除判定 |
 | 什麼時候做 | 單位是（Build、`document_uid`、`canonical_revision_id`）。`POST /report/v1/builds/{build_id}/status-reports`。每次嘗試一個 `attempt_no`（owner 持久分配、只增不減），一次嘗試內 `seq` 從 1 遞增 |
 | 平台怎麼回 | `202` 是 ack（已接受）；`200` 是重送。`409 {"attempt_no", "seq"}`（沒有 `error` 欄位）：順序不對，body 是平台目前的位置。`409 BUILD_STATE`（有 `error` 欄位）：Build 已退役 |
 | 失敗怎麼辦 | 連線錯誤、`5xx`：重送。`409` 位置：從平台的位置接著送 |

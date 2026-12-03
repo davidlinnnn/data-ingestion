@@ -516,6 +516,18 @@ projections: [retrieval, llm-wiki]   # Projection Types whose products the Sourc
 
 ### Readiness and attention (Q8.2, Q8.2b, Q8.2c, R7a, R7c, R9, R11)
 
+Superseded on 2026-12-03 by [ADR-0017](../adr/0017-source-visible-status-states-confirmed-facts.md):
+the `attention[]` list is removed, and a Source sees a problem as an error on a
+request; readiness gains `canonical_ready`, `partially_ready` and `deleting`,
+`not_ready` narrows to "no Canonical content yet", and `deleted` now means that
+no projection holds the Document. Q8.2c (readiness gates nothing) stands. The
+same ADR supersedes, wherever this record states them: Q8.1 and P07 (what a
+request's `succeeded` means to a Source), Q8.5 and R10 (the response shapes),
+Q9.4 and Q10.5 (`applied`, `enforced`, and readiness `deleted` at `applied`),
+Q9.8 and Q10.4 (the 30 days of a deleted Document's visibility count from the
+judgment; the purge still counts from the recorded deletion). See the
+[admission specification §7.1 and §7.2](knowledge-platform-admission-spec.md#71-readiness).
+
 Status separates two questions.
 
 **`readiness`: what agents can read.** Required projections are the
