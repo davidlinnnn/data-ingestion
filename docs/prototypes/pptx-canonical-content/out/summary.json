@@ -32,7 +32,37 @@
      "slide 2 shape 3: 'Table cell matching turned off'"
     ]
    },
+   "slide_coverage": {
+    "pass": false,
+    "first": [
+     "pages [1, 2, 3, 4, 5], shown slides [1, 2, 3, 4, 6]",
+     "slide 6: no block",
+     "slide 5: a block on a hidden slide",
+     "HIDDEN_SLIDE [], hidden [5]"
+    ]
+   },
    "blocks_on_a_hidden_slide": 2
+  },
+  "C": {
+   "blocks": 16,
+   "check_content": "CANONICAL_INVALID SCHEMA: blocks.0.locators.0",
+   "with_proposals": "pass",
+   "coverage": {
+    "pass": false,
+    "failures": 28,
+    "first": [
+     "slide 1 shape 2: 'Quarterly ingestion review'",
+     "slide 1 shape 3: 'Platform team, Q4'",
+     "slide 2 shape 2: 'What changed'",
+     "slide 2 shape 3: 'Parsing'",
+     "slide 2 shape 3: 'Table cell matching turned off'"
+    ]
+   },
+   "slide_coverage": {
+    "pass": true,
+    "first": []
+   },
+   "blocks_on_a_hidden_slide": 0
   },
   "N": {
    "blocks": 19,
@@ -41,6 +71,10 @@
    "coverage": {
     "pass": true,
     "failures": 0,
+    "first": []
+   },
+   "slide_coverage": {
+    "pass": true,
     "first": []
    },
    "blocks_on_a_hidden_slide": 0
@@ -87,7 +121,37 @@
      "slide 2 shape 3: '負責人'"
     ]
    },
+   "slide_coverage": {
+    "pass": false,
+    "first": [
+     "pages [1, 2, 3, 4], shown slides [1, 2, 3, 5]",
+     "slide 5: no block",
+     "slide 4: a block on a hidden slide",
+     "HIDDEN_SLIDE [], hidden [4]"
+    ]
+   },
    "blocks_on_a_hidden_slide": 3
+  },
+  "C": {
+   "blocks": 9,
+   "check_content": "CANONICAL_INVALID SCHEMA: blocks.0.locators.0",
+   "with_proposals": "pass",
+   "coverage": {
+    "pass": false,
+    "failures": 23,
+    "first": [
+     "slide 1 shape 2: '部署檢查清單'",
+     "slide 1 shape 3: '上線前逐項確認'",
+     "slide 2 shape 2: '環境與負責人'",
+     "slide 2 shape 3: '環境'",
+     "slide 2 shape 3: '負責人'"
+    ]
+   },
+   "slide_coverage": {
+    "pass": true,
+    "first": []
+   },
+   "blocks_on_a_hidden_slide": 0
   },
   "N": {
    "blocks": 11,
@@ -96,6 +160,10 @@
    "coverage": {
     "pass": true,
     "failures": 0,
+    "first": []
+   },
+   "slide_coverage": {
+    "pass": true,
     "first": []
    },
    "blocks_on_a_hidden_slide": 0
@@ -143,12 +211,47 @@
      "slide 1 shape 3: '失敗時通知負責人'"
     ]
    },
+   "slide_coverage": {
+    "pass": false,
+    "first": [
+     "pages [1, 2, 3], shown slides [1, 2, 4]",
+     "slide 4: no block",
+     "slide 3: a block on a hidden slide",
+     "HIDDEN_SLIDE [], hidden [3]"
+    ]
+   },
    "q22": {
     "branches": true,
     "note": false,
     "answerable": false
    },
    "blocks_on_a_hidden_slide": 3
+  },
+  "C": {
+   "blocks": 10,
+   "check_content": "CANONICAL_INVALID SCHEMA: blocks.0.locators.0",
+   "with_proposals": "pass",
+   "coverage": {
+    "pass": false,
+    "failures": 17,
+    "first": [
+     "slide 1 shape 2: '文件處理與復原'",
+     "slide 1 shape 3: '處理流程分三段'",
+     "slide 1 shape 3: '解析與擷取'",
+     "slide 1 shape 3: '品質檢查'",
+     "slide 1 shape 3: '失敗時通知負責人'"
+    ]
+   },
+   "slide_coverage": {
+    "pass": true,
+    "first": []
+   },
+   "q22": {
+    "branches": true,
+    "note": false,
+    "answerable": false
+   },
+   "blocks_on_a_hidden_slide": 0
   },
   "N": {
    "blocks": 12,
@@ -157,6 +260,10 @@
    "coverage": {
     "pass": true,
     "failures": 0,
+    "first": []
+   },
+   "slide_coverage": {
+    "pass": true,
     "first": []
    },
    "q22": {

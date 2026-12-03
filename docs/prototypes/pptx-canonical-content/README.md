@@ -36,6 +36,6 @@ uv run --frozen --with python-pptx==1.0.2 python $P/run.py
   rerunning it gives other bytes.
 - `out/render/`: PDFs and page images, not committed (rebuilt by step 1).
 - `out/vlm/`: the model's answer per page; `cjk-*` with CJK fonts, `plain-t1-flow-zh.p2` without.
-- `out/<deck>.native.json`: what python-pptx reads. `out/<deck>.R.json`: the rendering-only
+- `out/<deck>.native.json`: what python-pptx reads. `out/<deck>.C.json`: the ruled path (C). `out/<deck>.R.json`: the rendering-only
   candidate. `out/<deck>.N.json`: the native + rendering candidate. `out/t1-flow-zh.R-{a,b,c}.json`:
   question 2's three shapes. `out/summary.json`: every number in the findings.

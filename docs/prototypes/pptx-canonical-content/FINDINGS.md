@@ -10,6 +10,32 @@ schema, but the content loses the speaker notes, puts every block after a hidden
 wrong slide, and cannot be checked for coverage. The #32 contract's PPTX row then has to be
 amended. How much the native read covers is the user's choice (§5, question 3).
 
+## 0. The ruling and what follows (2026-12-03)
+
+**The user chose (C), accept the gap.** A PPTX is delivered as the rendering shows it: the
+model's reading of each page, no speaker notes, no native text, chart values as drawn. The #32
+contract's PPTX row, the T1 case, V03's missing-note negative and Q22's PPTX row are amended to
+match. The verdict stands: **v1 holds a deck after the changes below, with no redesign.**
+
+The technical consequences, decided here:
+
+| Item | Under (C) |
+|---|---|
+| The slide list | The platform reads one thing from the PPTX: each slide's `show` flag. Without it every page after a hidden slide is on the wrong slide (§3). It reads no slide content. |
+| Locator (question 1) | `{kind: "pptx", slide, bbox?}`: `slide` from 1 counting hidden slides; `bbox` the model's region in slide points, `TOPLEFT`, when given. No `shape`: the model gives none. |
+| `pages` | `page` is the slide number; a hidden slide has no entry; the size is the slide's. |
+| Hidden slides | `omitted`: `{ref: null, reason: "HIDDEN_SLIDE", locators: [{kind: "pptx", slide}]}`. |
+| Model-read text (question 2) | Shape (a): each block's `text` is the model's reading, backed by one `reconstruction` enrichment with a `status`. §3.2 ("native text") and §3.3 ("no block's `text` carries generated content") get a PPTX exception; `role_uncertain` is `true` for these blocks, since the model guessed the role. |
+| Notes | Not delivered; no `notes` kind. |
+| Profile limitations | `SLIDE_TEXT_FROM_RENDERING`, `SPEAKER_NOTES_NOT_DELIVERED`, `CHART_VALUES_FROM_RENDERING` (`run.py` `PATH_C_LIMITATIONS`). |
+| `COVERAGE` (question 6) | Reads the PPTX's slide list and `show` flags: `pages` is exactly the shown slides, each shown slide is the slide of at least one block, no block is on a hidden slide, each hidden slide is one `HIDDEN_SLIDE` range. It checks no text: that is the gap accepted. |
+| Shared checks (question 4) | As §5: in `canonical-mapping`, changed in place before the release. |
+
+Measured on candidate **C** (`out/*.C.json`): it passes the checks with the proposals and the
+slide-level `COVERAGE` in all three decks; R (page taken as slide) fails that `COVERAGE` in all
+three. Q22 for T1 has no answer under (C), as the ruling accepts. Candidate N and the
+native-read sections below stay as the evidence the ruling weighed.
+
 ## 1. What was run
 
 | Step | What | Where |
@@ -18,7 +44,7 @@ amended. How much the native read covers is the user's choice (§5, question 3).
 | Rendering | LibreOffice 7.4.7.2 headless in `python:3.12-slim-bookworm`, PPTX → PDF, then pypdfium2 at scale 2 (1920 × 1080). Built twice, without and with `fonts-noto-cjk`. | `render/Dockerfile` |
 | Model | Claude Sonnet 5.5 stands in for the colleague's VLM: one call per page image, regions with label, text, box, table rows and a description. Answers are cached. | `vlm.py`, `out/vlm/` |
 | Native read | python-pptx: each slide's own shapes (groups entered), text paragraphs with levels, tables with spans, picture bytes and alt text, chart data, connector endpoints, the hidden flag and the notes. | `run.py` `native()`, `out/*.native.json` |
-| Candidates | **R** rendering-only (the colleague's flow as described) and **N** native + rendering, for each deck; question 2's three shapes over R for T1. | `out/*.R.json`, `out/*.N.json`, `out/t1-flow-zh.R-{a,b,c}.json` |
+| Candidates | **R** rendering-only (the colleague's flow as described), **C** the ruled path (R plus the `show` flags) and **N** native + rendering, for each deck; question 2's three shapes over R for T1. | `out/*.R.json`, `out/*.N.json`, `out/t1-flow-zh.R-{a,b,c}.json` |
 | Checks | The package's `check_content` as is; then with the proposals (a pptx locator, `HIDDEN_SLIDE`); the proposed PPTX `COVERAGE` (§5) with a negative control; T1's Q22. | `run.py`, `out/summary.json` |
 
 **Limits.** The decks are written and read back by python-pptx, so the native read is partly

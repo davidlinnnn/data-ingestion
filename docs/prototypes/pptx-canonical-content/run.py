@@ -9,6 +9,7 @@ Builds two candidates per deck and checks them:
 """
 
 import copy
+from functools import partial
 import difflib
 import hashlib
 import json
@@ -212,39 +213,50 @@ def overlap(a, b) -> float:
 # --- R: rendering only (the colleague's flow as described) -------------------------------
 
 FURNITURE = {"page_header", "page_footer", "page_number"}
+PATH_C_LIMITATIONS = [  # the user's 2026-12-03 ruling (path C): what the rendering cannot give
+    ("SLIDE_TEXT_FROM_RENDERING", "Every block's text is a model's reading of the slide rendering, not the PPTX's own text."),
+    ("SPEAKER_NOTES_NOT_DELIVERED", "Speaker notes are not in the rendering and are not delivered."),
+    ("CHART_VALUES_FROM_RENDERING", "Chart values are only what the rendering shows; the chart's own data is not read."),
+]
 
 
-def candidate_r(deck: str, slides: list[dict], deck_bytes: bytes, shape="a") -> dict:
+def candidate_r(deck: str, slides: list[dict], deck_bytes: bytes, shape="a", flags=False) -> dict:
     """Rendering only. The flow sees PDF pages, not slides: with no read of the PPTX it takes
-    page n as slide n, so every page after a hidden slide is located on the wrong slide."""
-    n_pages = len([s for s in slides if not s["hidden"]])
-    b = Builder(deck, slides, {p: p for p in range(1, n_pages + 1)})
-    for page in range(1, n_pages + 1):
+    page n as slide n, so every page after a hidden slide is located on the wrong slide.
+    flags=True is the ruled path C: the slides' `show` flags are read (nothing else), so each
+    page gets its slide number and each hidden slide is a HIDDEN_SLIDE range."""
+    shown = [s["slide"] for s in slides if not s["hidden"]]
+    slide_of = {p: (shown[p - 1] if flags else p) for p in range(1, len(shown) + 1)}
+    b = Builder(deck, slides, {slide_of[p]: p for p in slide_of})
+    if flags:
+        b.omitted += [{"ref": None, "reason": "HIDDEN_SLIDE", "locators": [loc(s["slide"])]} for s in slides if s["hidden"]]
+        b.limitations += [{"code": code, "scope": "profile", "detail": detail} for code, detail in PATH_C_LIMITATIONS]
+    for page, n in slide_of.items():
         for i, r in enumerate(vlm(deck, page)):
             if r["label"] in FURNITURE:
                 b.omitted.append({"ref": b.ref("texts"), "reason": "FURNITURE"})
                 continue
             if r["label"] in ("picture", "chart", "diagram"):
                 ref = b.ref("pictures")
-                image = b.crop(page, r["pt"], f"p{page}-{i}")
+                image = b.crop(n, r["pt"], f"p{page}-{i}")
                 b.blocks.append({"ref": ref, "kind": "chart" if r["label"] == "chart" else "picture",
-                                 "locators": [loc(page, bbox=r["pt"])], "markdown": f"![]({image})",
+                                 "locators": [loc(n, bbox=r["pt"])], "markdown": f"![]({image})",
                                  "image": image, "native_text": []})  # fmt: skip
                 b.enrich(f"{ref}/description", "picture-interpretation", ref, r["description"])
                 continue
             if r["label"] == "table":
                 ref = b.ref("tables")
                 rows = r["table"]
-                b.blocks.append({"ref": ref, "kind": "table", "locators": [loc(page, bbox=r["pt"])], "markdown": md_table(rows)})
+                b.blocks.append({"ref": ref, "kind": "table", "locators": [loc(n, bbox=r["pt"])], "markdown": md_table(rows)})
                 cells = [{"row": i, "col": j, "row_span": 1, "col_span": 1, "text": t, "column_header": i == 0, "row_header": False}
                          for i, row in enumerate(rows) for j, t in enumerate(row)]  # fmt: skip
                 b.enrich(f"{ref}/status", "table-status", ref, {"html": "", "grid": {"num_rows": len(rows), "num_cols": len(rows[0]), "cells": cells}},
                          origin="reconstruction")  # fmt: skip
                 continue
             ref = b.ref("texts")
-            kind = {"title": "title" if page == 1 else "section_header"}.get(r["label"], r["label"])
+            kind = {"title": "title" if n == 1 else "section_header"}.get(r["label"], r["label"])
             md = {"title": "# ", "section_header": "## "}.get(kind, "  " * r["level"] + "- " if kind == "list_item" else "") + r["text"]
-            b.blocks.append({"ref": ref, "kind": kind, "locators": [loc(page, bbox=r["pt"])], "markdown": md,
+            b.blocks.append({"ref": ref, "kind": kind, "locators": [loc(n, bbox=r["pt"])], "markdown": md,
                              "text": r["text"], "role_uncertain": False})  # fmt: skip
             if shape == "a":  # each model-read block backed by an enrichment with a status
                 b.enrich(f"{ref}/reading", "slide-reading", ref, r["text"], origin="reconstruction")
@@ -464,6 +476,24 @@ def coverage(content, slides) -> dict:
     return {"pass": not failures, "failures": len(failures), "first": failures[:5]}
 
 
+def slide_coverage(content, slides) -> dict:
+    """Path C's COVERAGE, reading only the PPTX's slide list and `show` flags: `pages` is exactly
+    the shown slides, each shown slide is the slide of at least one block, no block is on a
+    hidden slide, and each hidden slide is one HIDDEN_SLIDE range. It says nothing about text."""
+    shown = {s["slide"] for s in slides if not s["hidden"]}
+    hidden = {s["slide"] for s in slides if s["hidden"]}
+    located = {x["slide"] for b in content["blocks"] for x in b["locators"]}
+    omitted = [x["slide"] for o in content["omitted"] if o["reason"] == "HIDDEN_SLIDE" for x in o["locators"]]
+    failures = []
+    if {p["page"] for p in content["pages"]} != shown:
+        failures.append(f"pages {sorted(p['page'] for p in content['pages'])}, shown slides {sorted(shown)}")
+    failures += [f"slide {n}: no block" for n in sorted(shown - located)]
+    failures += [f"slide {n}: a block on a hidden slide" for n in sorted(hidden & located)]
+    if sorted(omitted) != sorted(hidden):
+        failures.append(f"HIDDEN_SLIDE {sorted(omitted)}, hidden {sorted(hidden)}")
+    return {"pass": not failures, "first": failures[:5]}
+
+
 def reading_numbers(deck, slides) -> dict:
     """The model's reading against the native text, per unit of each shown slide (R's input)."""
     shown = [s for s in slides if not s["hidden"]]
@@ -519,11 +549,13 @@ def main():
             "units": sum(len(units(s)) for s in slides if not s["hidden"]),
             "reading": reading_numbers(deck, slides),
         }
-        for name, build in (("R", candidate_r), ("N", candidate_n)):
+        path_c = partial(candidate_r, flags=True)
+        for name, build in (("R", candidate_r), ("C", path_c), ("N", candidate_n)):
             content = build(deck, slides, data)
             (OUT / f"{deck}.{name}.json").write_text(json.dumps(content, ensure_ascii=False, indent=1) + "\n")
             row[name] = {"blocks": len(content["blocks"]), "check_content": as_is(content),
-                         "with_proposals": with_proposals(content), "coverage": coverage(content, slides)}  # fmt: skip
+                         "with_proposals": with_proposals(content), "coverage": coverage(content, slides),
+                         "slide_coverage": slide_coverage(content, slides)}  # fmt: skip
             if deck == "t1-flow-zh":
                 row[name]["q22"] = q22(content)
             hidden = {s["slide"] for s in slides if s["hidden"]}
