@@ -76,7 +76,7 @@ not listed is not in the content: the mapper adds nothing beyond this table.
 | `schema` | identity | `"canonical-content/v1"` (§7) |
 | `revision` | identity | `canonical_revision_id`, `document_uid`, `source_revision_id`, `request_id`, `adopted_version`, `adoption_sequence` |
 | `source_files` | identity | `[{role, sha256, size, media_type}]`, the request's files. Their custody keys are not here (they carry the bucket); the Processing Result of `request_id` has them |
-| `processing` | processing attribution | `profile` (the Processing Profile version, e.g. `"paper-pdf@1"`), `status_rule`, `methods` `[{id, version, components, module_digest}]` in profile order (the mapper is one of them, §8), `runtime_identity` `{python, docling_slim, build_id}` |
+| `processing` | processing attribution | `profile` (the Processing Profile version, e.g. `"paper-pdf@1"`), `status_rule`, `methods` `[{id, version, components, module_digest}]` in profile order (the mapper is one of them, §8), `runtime_identity` `{python, docling_slim, build_id}` (*PPTX:* `docling_slim` is the version installed in the worker's image, whether or not the profile runs docling) |
 | `pages` | Source Evidence | The source's pages, `[{page, width, height, image}]` in page order: the physical page from 1, its size in PDF points, and the reference of its page image (§4). `[]` for a source without pages (Markdown). *PPTX:* one entry per shown slide; `page` is the slide's number from 1, hidden slides counted, so the numbers skip a hidden slide (1, 2, 4); `width` and `height` are the slide size in points, which is the rendered page's size; `image` is that slide's rendering |
 | `blocks` | content | The body in reading order (§3.2) |
 | `enrichments` | Enrichment | One per Enrichment item (§3.3) |
@@ -105,7 +105,7 @@ notes. The body Markdown is the blocks' `markdown` joined by a blank line (`"\n\
 | `alt` | *Pictures, only when* the source gives alternative text (*Markdown*): as written |
 | `source_target` | *Pictures, only when* the source names the image's target (*Markdown*): as written, a relative path or a URL. A relative target that matches no attachment of the request fails the request; its reason code is #312's |
 | `title` | *Pictures, only when* the source gives the image a title (*Markdown*) |
-| `native_text` | *Pictures only.* `[{ref, text, role_uncertain, locators}]`: the text nodes docling placed inside the picture (text-dense figures), native text of the source, kept apart from the picture's generated supplement (§3.3) and not in `markdown`. `[]` for Markdown. *PPTX:* the text inside a picture region (a flow diagram's node and branch labels), one entry per text-layer string, `role_uncertain` `true`, each grounded or model-read as a block is; a chart's labels and values are its grid table's, so its picture needs none |
+| `native_text` | *Pictures only.* `[{ref, text, role_uncertain, locators}]`: the text nodes docling placed inside the picture (text-dense figures), native text of the source, kept apart from the picture's generated supplement (§3.3) and not in `markdown`. `[]` for Markdown. *PPTX:* the text inside a picture region (a flow diagram's node and branch labels, a chart's title), one entry per string, `role_uncertain` `true`, each grounded or model-read as a block is (below); a chart's category names, series names and values are its grid table's |
 | `grid` | *Tables, only when* the cells are the source's own (*Markdown*; *PPTX:* a chart's values): the table's grid, §3.3's grid shape. Such a table has no `table-status` entry and no status (§3.3) |
 | `markdown` | The block's part of the body Markdown, by kind below |
 
@@ -151,22 +151,32 @@ own).
 | a picture | `![` + `alt` + `](` + `image`, or `source_target` when `image` is `null`, + `)` |
 | any other | The block's Markdown as written in the source, inline syntax kept; a reference link is written with its target inline, so its link definition is omitted (§3.4) |
 
-*PPTX:* the PPTX mapper's rules. A text block is one of two kinds:
+*PPTX:* the PPTX rules. The worker grounds each region: the text-layer characters it assigns
+to the region (#338's grounding rules, from [#339's findings](https://github.com/davidlinnnn/data-ingestion/blob/prototype/339-pptx-grounding/docs/prototypes/pptx-grounding/FINDINGS.md) §2), without a list glyph
+the native paragraph lacks (never an ASCII `-`), are compared with the PPTX's own text on that
+slide: a run of one shape's whole paragraphs, a table cell, or a text a chart holds, whitespace
+ignored. The comparison is with the PPTX, not with the model's reading, which would let a box
+that cuts off one character pass as source text (#339). A text block is one of two kinds:
 
-- **Grounded:** `text` is the characters of the text layer inside the block's box, the source's
-  own characters. No enrichment targets it.
-- **Model-read:** `text` is the model's reading, and one enrichment with `origin`
-  `reconstruction` targets the block and carries its status: `unverified` when the box has no
-  text layer (a screenshot, a pasted image); `disputed` when the text layer's characters are
-  not exactly the whole of a run of one shape's paragraphs on that slide, a table cell or a
-  text of a chart (whitespace ignored). The comparison is with the PPTX's own text, not with the
-  model's reading, which would let a box that cuts off one character pass as source text
-  (#339). A reader tells a model-read block by that enrichment.
+- **Grounded:** the characters are exactly such a native text, and `text` is them: the
+  source's own characters. No enrichment targets it.
+- **Model-read:** `text` is the model's reading, and an Enrichment item of the Processing
+  Result with `origin` `reconstruction` targets the block and carries its status:
+  `unverified` when the region has no text layer (a screenshot, a pasted image); `disputed` when
+  its characters are not exactly a native text (status rule `v1` marks it from the method's
+  contradiction; the method, its `item_id` and its reason code are #338's). A reader tells a
+  model-read block by that enrichment. What a reader may do with model-read text is open until
+  the PPTX profile is released (#338): the table rules of §3.3 bind only tables.
 
 A picture's `native_text` entry follows the same rule, its status carried by an enrichment
-that targets the entry's `ref`, and a table cell follows it as well (§3.3 Tables). This is the
-one exception to "native text" above and to §3.3's "no block's `text` carries generated
-content": only a model-read block, entry or cell carries the model's reading as text.
+that targets the entry's `ref`: a grounded entry's `text` is the native text; a `disputed`
+entry's is its text-layer characters; an `unverified` entry's, for text the model reads where
+the picture has no text layer, is the model's reading. A table cell follows the rule as well
+(§3.3 Tables). This is the one exception to "native text" above and to §3.3's "no block's
+`markdown` or `text` carries generated content": only a model-read block, entry or cell
+carries the model's reading as text, and a model-read block's `markdown` carries it too.
+
+A visible text that no region claims is not delivered, and fails `COVERAGE` (§6).
 
 - **Speaker notes:** each non-empty paragraph of a slide's notes is a `notes` block after the
   slide's other blocks, with its `text` from the PPTX and `markdown` `""`, so the body Markdown
@@ -176,17 +186,20 @@ content": only a model-read block, entry or cell carries the model's reading as 
   picture block whose image is the region's crop of the rendering; the text inside it is its
   `native_text`, and its directions, conditions and branches are in its Picture Interpretation
   (§3.3).
-- **Charts:** a chart object of the PPTX is one picture block whose image is the region's crop of the rendering,
-  followed by a table block with `grid` whose `parent` is the picture: the chart's values from
-  the PPTX, a row per category and a column per series, the category names as row headers and
-  the series names as column headers. A chart pasted as an image has no values in the PPTX: it
-  is a picture like any other.
+- **Charts:** a chart part of the PPTX (a category chart: bar, column, line, pie, area) is one
+  picture block whose image is the region's crop of the rendering, followed by a table block
+  with `grid` whose `parent` is the picture: the chart's values from the PPTX, a row per
+  category and a column per series, the category names as row headers, the series names as
+  column headers, the top-left cell `""`, and each value as the chart's cache holds it, without
+  its number format (a 25 % point is `0.25`). The chart's title and axis titles are the
+  picture's `native_text` entries. Other chart types (scatter, bubble, combined, multi-level
+  categories) are #338's. A chart pasted as an image is a picture like any other.
 
 | Kind | `markdown` |
 |---|---|
-| `title` | `# ` + text (the first slide's title) |
+| `title` | `# ` + text (the first shown slide's title) |
 | `section_header` | `## ` + text (a later slide's title) |
-| `list_item` | Two spaces per list level, `- `, then text |
+| `list_item` | Two spaces per list level (the PPTX paragraph level, from 0), `- `, then text |
 | a table | A Markdown table: a merged cell is written once, in its first row and column, and the cells it covers are empty |
 | a picture | `![](` + the picture image's reference + `)` |
 | `notes` | `""` |
@@ -217,7 +230,7 @@ is `null` has none. Generated content
 (the description, chart values, OCR text inside a picture) is only there: no block's
 `markdown` or `text` carries it. *PPTX* has one exception: a model-read block, `native_text`
 entry or table cell carries the model's reading as its text, with the enrichment that marks it
-(§3.2).
+(§3.2). A PPTX chart's grid table is not generated: its values are the PPTX's own.
 
 **Tables.** The `table-status` entry of a table carries `content` `{html, grid}`: docling's HTML
 export, and the native grid `{num_rows, num_cols, cells: [{row, col, row_span, col_span, text,
@@ -289,11 +302,13 @@ a source range that is no node (`locators` as in §3.2, at least one). `reason` 
 - *Markdown:* every non-blank line of the `main` file is inside the `locators` of a delivered
   block or of an `omitted` range.
 - *PPTX:* every text a shown slide carries is delivered, as §6's `COVERAGE` defines; a hidden
-  slide is one range.
+  slide is one range. Left out with no entry: text no one can see (§6), text the slide master or
+  layout draws other than furniture, a chart's own texts outside its title and grid, and a
+  picture's alternative text; and a text may be delivered twice (§6 gives up both checks).
 
 | `reason` | Entry | What | Why |
 |---|---|---|---|
-| `FURNITURE` | node | Nodes on docling's furniture layer: page headers, page footers, page numbers. *PPTX:* a region the model labels page header, page footer or page number whose text the slide master or layout draws, not the slide's own shapes | Repeated page furniture, not body content |
+| `FURNITURE` | node | Nodes on docling's furniture layer: page headers, page footers, page numbers. *PPTX:* a region the model labels page header, page footer or page number whose text the slide master or layout draws, or a date, footer or slide-number placeholder (`dt`, `ftr`, `sldNum`) of the slide itself | Repeated page furniture, not body content |
 | `FRONT_MATTER` | range | *Markdown:* the YAML front matter, when the profile does not deliver it (#312 decides) | Metadata of the file, not body content |
 | `HTML_COMMENT` | range | *Markdown:* an HTML comment block | Not rendered; not body content |
 | `LINK_DEFINITION` | range | *Markdown:* a link reference definition | Its target is delivered in each link that uses it (§3.2) |
@@ -384,8 +399,8 @@ defect in one of those is not caught here.
 | `REFERENCE_FORM` | Every reference (page `image`, picture `image` when not `null`, `evidence_refs`, manifest `ref`) matches §4's pattern | `CANONICAL_INVALID` |
 | `REFERENCE_UNLISTED` | Every reference used outside the manifest is in it, and every manifest entry is used | `CANONICAL_INVALID` |
 | `REFERENCE_UNRESOLVED` | Every `target_refs` entry is a block ref, a picture's `native_text` ref or `#`; every summary `section_id` is a block ref or `#/body`; block refs are unique; every `parent` is the ref of an earlier block; every table block without `grid` and every picture block with an `image` is the target of at least one enrichment, so its status or supplement can be found; no `table-status` entry targets a table with `grid`, and no enrichment a picture whose `image` is `null` | `CANONICAL_INVALID` |
-| `COVERAGE` | PDF: every text, table and picture node of the assembly document is delivered once or listed in `omitted` under a rule of §3.4, and not both; each delivered text equals the node's `text`, or its `orig` when `text` is empty (#84 U1). *Markdown:* every non-blank line of the `main` file is inside the `locators` of a delivered block or an `omitted` range, and each range's lines have its reason's form (front matter from line 1 between `---` lines, an HTML comment, a link reference definition). It reads the source file, not the parser's output, so a parser that drops a block fails it. *PPTX:* it reads the PPTX, not the model's output: for each shown slide, every non-empty paragraph of its shape tree (groups expanded) and every non-empty table cell, whitespace ignored, equals a string delivered on that slide (a cell of a `grid` or of a `table-status` grid, a picture's `native_text` entry, a block's `text`), or is one of the paragraphs of a block whose `text` is exactly a run of one shape's whole paragraphs. A substring does not count (`通過` is in `未通過`). Text that cannot be seen is not counted: a shape wholly off the slide, or wholly under a later shape with a solid fill. List glyphs get no exception, since the mapper drops only a glyph the native paragraph lacks and never an ASCII `-`. A slide with a block or `native_text` entry that a `disputed` enrichment targets passes these text rules, since it declares its disagreement. Every non-empty paragraph of a slide's notes is a `notes` block of that slide, every hidden slide is one `HIDDEN_SLIDE` range, and `pages` is exactly the shown slides | `CANONICAL_INVALID` |
-| `ARTIFACT` | Every manifest entry's object exists with that sha256 and size; for a page or picture image, that sha256 is also the one its group or the assembly declared; *Markdown:* for an attachment image, the sha256 of one of the request's `attachment` files in `source_files` (they carry no path, so the check cannot name which) | `ARTIFACT_MISMATCH` |
+| `COVERAGE` | PDF: every text, table and picture node of the assembly document is delivered once or listed in `omitted` under a rule of §3.4, and not both; each delivered text equals the node's `text`, or its `orig` when `text` is empty (#84 U1). *Markdown:* every non-blank line of the `main` file is inside the `locators` of a delivered block or an `omitted` range, and each range's lines have its reason's form (front matter from line 1 between `---` lines, an HTML comment, a link reference definition). It reads the source file, not the parser's output, so a parser that drops a block fails it. *PPTX:* it reads the PPTX, not the model's output. For each shown slide, every non-empty paragraph of its shape tree (groups expanded) and every non-empty table cell, whitespace (Unicode `\s`) ignored, equals a string delivered on that slide, by the delivered item's own `pptx` locator (a cell of a `grid` or of a `table-status` grid, a picture's `native_text` entry, a block's `text`), or is one of the paragraphs of a block whose `text` is exactly a run of one shape's whole paragraphs. A substring does not count (`通過` is in `未通過`). Not counted: a paragraph of a `dt`, `ftr` or `sldNum` placeholder (§3.4), and text that cannot be seen: a shape wholly off the slide, or wholly under a later shape with a solid fill (the geometry of groups, rotation and transparency is #338's). List glyphs get no exception (§3.2). A slide with a block or `native_text` entry that a `reconstruction` enrichment marks `disputed`, or a table whose `table-status` is `disputed`, passes these text rules, since it declares its disagreement. The non-empty paragraphs of a slide's notes and that slide's `notes` blocks are the same strings, one block each. No block, entry or note has a `pptx` locator on a hidden slide, the `HIDDEN_SLIDE` ranges name exactly the hidden slides, one each, and `pages` is exactly the shown slides | `CANONICAL_INVALID` |
+| `ARTIFACT` | Every manifest entry's object exists with that sha256 and size; for a page or picture image, that sha256 is also the one its group or the assembly declared; *Markdown:* for an attachment image, the sha256 of one of the request's `attachment` files in `source_files` (they carry no path, so the check cannot name which). *PPTX:* for a slide rendering or a region's crop, the sha256 the worker declared when it registered the image (#338) | `ARTIFACT_MISMATCH` |
 
 The Markdown `COVERAGE` gives up three things the PDF one has: a delivered text is not compared
 with its source, a locator wider than its block passes, so a line delivered only in part is not
@@ -395,8 +410,9 @@ The Markdown mapper's own tests hold those (#312).
 The PPTX `COVERAGE` gives up: whether a string sits in the right block (text bled from an
 overlapping box is caught only when it makes a string no native one); a unit delivered twice;
 text outside the slides' shape trees (master and layout text, a chart's own texts, a
-picture's alternative text); a chart's values in its grid table; and, on a slide with a
-`disputed` item, its other units. The PPTX mapper's own tests hold those (#338).
+picture's alternative text, SmartArt's text in its diagram part); a chart's values in its grid
+table; and, on a slide with a `disputed` item, its other units. The PPTX mapper's own tests
+hold those (#338).
 
 The mapper has no other output, so the Processing Result's own checks (outcome record digests,
 the completeness rule) are not repeated here. An evidence file has no digest declared before
@@ -433,8 +449,9 @@ not know (§6's `SCHEMA` holds the writer to §3, not the reader). A new value i
 and `omitted[].reason` are open sets that a new value is added to without a new version: the
 change that adds it lists it in §3.2 or §3.4, and `SCHEMA` holds the writer to the values
 listed. `locators[].kind`: a reader skips a locator whose kind it does not know (a video time
-range). A block's `kind` is not closed either. The `pptx` locator, the `notes` block kind (§3.2)
-and the `HIDDEN_SLIDE` reason (§3.4, a range) were added this way (#337). `omitted[].reason`
+range). A block's `kind` is not closed either, and `SCHEMA` holds it to no list. The `pptx`
+locator, the `notes` block kind (§3.2) and the `HIDDEN_SLIDE` reason (§3.4, a range) were added
+this way (#337). `omitted[].reason`
 (the 2026-12-02 ruling, #316): a reader that reads
 `omitted` keeps an entry whose reason it does not know, neither failing nor dropping it, as
 source content left out for a reason it cannot name; the change that adds a reason also says
