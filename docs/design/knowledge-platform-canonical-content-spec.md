@@ -176,7 +176,12 @@ the picture has no text layer, is the model's reading. A table cell follows the 
 `markdown` or `text` carries generated content": only a model-read block, entry or cell
 carries the model's reading as text, and a model-read block's `markdown` carries it too.
 
-A visible text that no region claims is not delivered, and fails `COVERAGE` (§6).
+A visible paragraph or table cell that no region claims (the model boxed nothing there) is
+delivered as a grounded `text` block of its own at the end of its slide's blocks, before the
+notes: `text` is the PPTX's paragraph, its locator's `bbox` the shape's frame, and `kind`
+`text` (the user's ruling of 2026-12-04, #337). Its place in the reading order is not the
+slide's. So a region the model misses does not fail the Document; text that cannot be seen
+(§6) is not delivered this way.
 
 - **Speaker notes:** each non-empty paragraph of a slide's notes is a `notes` block after the
   slide's other blocks, with its `text` from the PPTX and `markdown` `""`, so the body Markdown
