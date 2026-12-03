@@ -9,8 +9,8 @@
   },
   "coverage_without_visibility_rule": true,
   "unseen_shapes": {},
-  "block_exactness": {
-   "exact": 13,
+  "exactness": {
+   "exact": 30,
    "bleed": 0,
    "clip": 0,
    "other": 0,
@@ -24,138 +24,125 @@
    "orphan": 0,
    "contested": 0,
    "cells": 11,
-   "cells_grounded": 11
+   "cells_grounded": 11,
+   "entries": 10,
+   "entries_disputed": 4
   },
   "not_grounded": [],
-  "control_note_dropped": false,
-  "control_char_replaced": {
-   "block": "Platform team, Q?",
-   "coverage_pass": false
+  "controls_pass_coverage": {
+   "notes_dropped": false,
+   "last_char_of_a_block_replaced": false,
+   "cell_3_changed": false
   },
   "shift": {
    "2": {
-    "native_check": {
-     "grounded": 13,
+    "model": {
+     "as_source_exact": 30,
+     "as_source_wrong": 4,
      "disputed": 0,
      "coverage_pass": true,
-     "let_through_by_disputed": 0,
-     "exactness": {
-      "exact": 13,
-      "bleed": 0,
-      "clip": 0,
-      "other": 0
-     }
+     "let_through": 0,
+     "wrong": [
+      "slide 6 other: '2'",
+      "slide 6 other: '8'",
+      "slide 6 bleed: '10'"
+     ]
     },
-    "grounded": 13,
-    "disputed": 0,
-    "no_text_layer": 0,
-    "orphan": 0,
-    "coverage_pass": true,
-    "exactness": {
-     "exact": 13,
-     "bleed": 0,
-     "clip": 0,
-     "other": 0
+    "native": {
+     "as_source_exact": 30,
+     "as_source_wrong": 0,
+     "disputed": 4,
+     "coverage_pass": true,
+     "let_through": 0,
+     "wrong": []
     }
    },
    "4": {
-    "native_check": {
-     "grounded": 13,
+    "model": {
+     "as_source_exact": 30,
+     "as_source_wrong": 4,
      "disputed": 0,
      "coverage_pass": true,
-     "let_through_by_disputed": 0,
-     "exactness": {
-      "exact": 13,
-      "bleed": 0,
-      "clip": 0,
-      "other": 0
-     }
+     "let_through": 0,
+     "wrong": [
+      "slide 6 other: '2'",
+      "slide 6 other: '8'",
+      "slide 6 bleed: '10'"
+     ]
     },
-    "grounded": 13,
-    "disputed": 0,
-    "no_text_layer": 0,
-    "orphan": 0,
-    "coverage_pass": true,
-    "exactness": {
-     "exact": 13,
-     "bleed": 0,
-     "clip": 0,
-     "other": 0
+    "native": {
+     "as_source_exact": 30,
+     "as_source_wrong": 0,
+     "disputed": 4,
+     "coverage_pass": true,
+     "let_through": 0,
+     "wrong": []
     }
    },
    "8": {
-    "native_check": {
-     "grounded": 13,
+    "model": {
+     "as_source_exact": 30,
+     "as_source_wrong": 4,
      "disputed": 0,
      "coverage_pass": true,
-     "let_through_by_disputed": 0,
-     "exactness": {
-      "exact": 13,
-      "bleed": 0,
-      "clip": 0,
-      "other": 0
-     }
+     "let_through": 0,
+     "wrong": [
+      "slide 6 other: '2'",
+      "slide 6 other: '8'",
+      "slide 6 bleed: '10'"
+     ]
     },
-    "grounded": 13,
-    "disputed": 0,
-    "no_text_layer": 0,
-    "orphan": 0,
-    "coverage_pass": true,
-    "exactness": {
-     "exact": 13,
-     "bleed": 0,
-     "clip": 0,
-     "other": 0
+    "native": {
+     "as_source_exact": 30,
+     "as_source_wrong": 0,
+     "disputed": 4,
+     "coverage_pass": true,
+     "let_through": 0,
+     "wrong": []
     }
    },
    "12": {
-    "native_check": {
-     "grounded": 13,
+    "model": {
+     "as_source_exact": 30,
+     "as_source_wrong": 4,
      "disputed": 0,
      "coverage_pass": true,
-     "let_through_by_disputed": 0,
-     "exactness": {
-      "exact": 13,
-      "bleed": 0,
-      "clip": 0,
-      "other": 0
-     }
+     "let_through": 0,
+     "wrong": [
+      "slide 6 other: '2'",
+      "slide 6 other: '8'",
+      "slide 6 bleed: '10'"
+     ]
     },
-    "grounded": 13,
-    "disputed": 0,
-    "no_text_layer": 0,
-    "orphan": 0,
-    "coverage_pass": true,
-    "exactness": {
-     "exact": 13,
-     "bleed": 0,
-     "clip": 0,
-     "other": 0
+    "native": {
+     "as_source_exact": 30,
+     "as_source_wrong": 0,
+     "disputed": 4,
+     "coverage_pass": true,
+     "let_through": 0,
+     "wrong": []
     }
    },
    "16": {
-    "native_check": {
-     "grounded": 11,
-     "disputed": 2,
-     "coverage_pass": true,
-     "let_through_by_disputed": 0,
-     "exactness": {
-      "exact": 11,
-      "bleed": 0,
-      "clip": 0,
-      "other": 0
-     }
+    "model": {
+     "as_source_exact": 28,
+     "as_source_wrong": 6,
+     "disputed": 0,
+     "coverage_pass": false,
+     "let_through": 0,
+     "wrong": [
+      "slide 2 bleed: 'Table cell matching turned off d ll li l'",
+      "slide 2 other: 'Fewer merge ces spt wrongy'",
+      "slide 6 other: '2'"
+     ]
     },
-    "grounded": 13,
-    "disputed": 0,
-    "no_text_layer": 0,
-    "orphan": 15,
-    "coverage_pass": false,
-    "exactness": {
-     "exact": 11,
-     "bleed": 1,
-     "clip": 0,
-     "other": 1
+    "native": {
+     "as_source_exact": 28,
+     "as_source_wrong": 0,
+     "disputed": 6,
+     "coverage_pass": true,
+     "let_through": 0,
+     "wrong": []
     }
    }
   }
@@ -170,8 +157,8 @@
   },
   "coverage_without_visibility_rule": true,
   "unseen_shapes": {},
-  "block_exactness": {
-   "exact": 5,
+  "exactness": {
+   "exact": 21,
    "bleed": 0,
    "clip": 0,
    "other": 0,
@@ -185,7 +172,9 @@
    "orphan": 0,
    "contested": 0,
    "cells": 9,
-   "cells_grounded": 9
+   "cells_grounded": 9,
+   "entries": 7,
+   "entries_disputed": 0
   },
   "not_grounded": [
    {
@@ -198,135 +187,99 @@
     "ratio": 0.0
    }
   ],
-  "control_note_dropped": false,
-  "control_char_replaced": {
-   "block": "上線前逐項確?",
-   "coverage_pass": false
+  "controls_pass_coverage": {
+   "notes_dropped": false,
+   "last_char_of_a_block_replaced": false
   },
   "shift": {
    "2": {
-    "native_check": {
-     "grounded": 5,
+    "model": {
+     "as_source_exact": 21,
+     "as_source_wrong": 0,
      "disputed": 0,
      "coverage_pass": true,
-     "let_through_by_disputed": 0,
-     "exactness": {
-      "exact": 5,
-      "bleed": 0,
-      "clip": 0,
-      "other": 0
-     }
+     "let_through": 0,
+     "wrong": []
     },
-    "grounded": 5,
-    "disputed": 0,
-    "no_text_layer": 1,
-    "orphan": 0,
-    "coverage_pass": true,
-    "exactness": {
-     "exact": 5,
-     "bleed": 0,
-     "clip": 0,
-     "other": 0
+    "native": {
+     "as_source_exact": 21,
+     "as_source_wrong": 0,
+     "disputed": 0,
+     "coverage_pass": true,
+     "let_through": 0,
+     "wrong": []
     }
    },
    "4": {
-    "native_check": {
-     "grounded": 5,
+    "model": {
+     "as_source_exact": 21,
+     "as_source_wrong": 0,
      "disputed": 0,
      "coverage_pass": true,
-     "let_through_by_disputed": 0,
-     "exactness": {
-      "exact": 5,
-      "bleed": 0,
-      "clip": 0,
-      "other": 0
-     }
+     "let_through": 0,
+     "wrong": []
     },
-    "grounded": 5,
-    "disputed": 0,
-    "no_text_layer": 1,
-    "orphan": 0,
-    "coverage_pass": true,
-    "exactness": {
-     "exact": 5,
-     "bleed": 0,
-     "clip": 0,
-     "other": 0
+    "native": {
+     "as_source_exact": 21,
+     "as_source_wrong": 0,
+     "disputed": 0,
+     "coverage_pass": true,
+     "let_through": 0,
+     "wrong": []
     }
    },
    "8": {
-    "native_check": {
-     "grounded": 5,
+    "model": {
+     "as_source_exact": 21,
+     "as_source_wrong": 0,
      "disputed": 0,
      "coverage_pass": true,
-     "let_through_by_disputed": 0,
-     "exactness": {
-      "exact": 5,
-      "bleed": 0,
-      "clip": 0,
-      "other": 0
-     }
+     "let_through": 0,
+     "wrong": []
     },
-    "grounded": 5,
-    "disputed": 0,
-    "no_text_layer": 1,
-    "orphan": 0,
-    "coverage_pass": true,
-    "exactness": {
-     "exact": 5,
-     "bleed": 0,
-     "clip": 0,
-     "other": 0
+    "native": {
+     "as_source_exact": 21,
+     "as_source_wrong": 0,
+     "disputed": 0,
+     "coverage_pass": true,
+     "let_through": 0,
+     "wrong": []
     }
    },
    "12": {
-    "native_check": {
-     "grounded": 5,
+    "model": {
+     "as_source_exact": 21,
+     "as_source_wrong": 0,
      "disputed": 0,
      "coverage_pass": true,
-     "let_through_by_disputed": 0,
-     "exactness": {
-      "exact": 5,
-      "bleed": 0,
-      "clip": 0,
-      "other": 0
-     }
+     "let_through": 0,
+     "wrong": []
     },
-    "grounded": 5,
-    "disputed": 0,
-    "no_text_layer": 1,
-    "orphan": 0,
-    "coverage_pass": true,
-    "exactness": {
-     "exact": 5,
-     "bleed": 0,
-     "clip": 0,
-     "other": 0
+    "native": {
+     "as_source_exact": 21,
+     "as_source_wrong": 0,
+     "disputed": 0,
+     "coverage_pass": true,
+     "let_through": 0,
+     "wrong": []
     }
    },
    "16": {
-    "native_check": {
-     "grounded": 5,
+    "model": {
+     "as_source_exact": 21,
+     "as_source_wrong": 0,
      "disputed": 0,
      "coverage_pass": true,
-     "let_through_by_disputed": 0,
-     "exactness": {
-      "exact": 5,
-      "bleed": 0,
-      "clip": 0,
-      "other": 0
-     }
+     "let_through": 0,
+     "wrong": []
     },
-    "grounded": 5,
-    "disputed": 0,
-    "no_text_layer": 1,
-    "orphan": 8,
-    "coverage_pass": true,
-    "exactness": {
-     "exact": 5,
-     "bleed": 0,
-     "clip": 0,
-     "other": 0
+    "native": {
+     "as_source_exact": 21,
+     "as_source_wrong": 0,
+     "disputed": 0,
+     "coverage_pass": true,
+     "let_through": 0,
+     "wrong": []
     }
    }
   }
@@ -341,8 +294,8 @@
   },
   "coverage_without_visibility_rule": true,
   "unseen_shapes": {},
-  "block_exactness": {
-   "exact": 9,
+  "exactness": {
+   "exact": 15,
    "bleed": 0,
    "clip": 0,
    "other": 0,
@@ -356,138 +309,105 @@
    "orphan": 0,
    "contested": 0,
    "cells": 0,
-   "cells_grounded": 0
+   "cells_grounded": 0,
+   "entries": 6,
+   "entries_disputed": 0
   },
   "not_grounded": [],
-  "control_note_dropped": false,
-  "control_char_replaced": {
-   "block": "處理流程分三?",
-   "coverage_pass": false
+  "controls_pass_coverage": {
+   "notes_dropped": false,
+   "last_char_of_a_block_replaced": false,
+   "entry_通過_dropped": false
   },
   "shift": {
    "2": {
-    "native_check": {
-     "grounded": 9,
+    "model": {
+     "as_source_exact": 15,
+     "as_source_wrong": 0,
      "disputed": 0,
      "coverage_pass": true,
-     "let_through_by_disputed": 0,
-     "exactness": {
-      "exact": 9,
-      "bleed": 0,
-      "clip": 0,
-      "other": 0
-     }
+     "let_through": 0,
+     "wrong": []
     },
-    "grounded": 9,
-    "disputed": 0,
-    "no_text_layer": 0,
-    "orphan": 0,
-    "coverage_pass": true,
-    "exactness": {
-     "exact": 9,
-     "bleed": 0,
-     "clip": 0,
-     "other": 0
+    "native": {
+     "as_source_exact": 15,
+     "as_source_wrong": 0,
+     "disputed": 0,
+     "coverage_pass": true,
+     "let_through": 0,
+     "wrong": []
     }
    },
    "4": {
-    "native_check": {
-     "grounded": 9,
+    "model": {
+     "as_source_exact": 15,
+     "as_source_wrong": 0,
      "disputed": 0,
      "coverage_pass": true,
-     "let_through_by_disputed": 0,
-     "exactness": {
-      "exact": 9,
-      "bleed": 0,
-      "clip": 0,
-      "other": 0
-     }
+     "let_through": 0,
+     "wrong": []
     },
-    "grounded": 9,
-    "disputed": 0,
-    "no_text_layer": 0,
-    "orphan": 0,
-    "coverage_pass": true,
-    "exactness": {
-     "exact": 9,
-     "bleed": 0,
-     "clip": 0,
-     "other": 0
+    "native": {
+     "as_source_exact": 15,
+     "as_source_wrong": 0,
+     "disputed": 0,
+     "coverage_pass": true,
+     "let_through": 0,
+     "wrong": []
     }
    },
    "8": {
-    "native_check": {
-     "grounded": 9,
+    "model": {
+     "as_source_exact": 15,
+     "as_source_wrong": 0,
      "disputed": 0,
      "coverage_pass": true,
-     "let_through_by_disputed": 0,
-     "exactness": {
-      "exact": 9,
-      "bleed": 0,
-      "clip": 0,
-      "other": 0
-     }
+     "let_through": 0,
+     "wrong": []
     },
-    "grounded": 9,
-    "disputed": 0,
-    "no_text_layer": 0,
-    "orphan": 0,
-    "coverage_pass": true,
-    "exactness": {
-     "exact": 9,
-     "bleed": 0,
-     "clip": 0,
-     "other": 0
+    "native": {
+     "as_source_exact": 15,
+     "as_source_wrong": 0,
+     "disputed": 0,
+     "coverage_pass": true,
+     "let_through": 0,
+     "wrong": []
     }
    },
    "12": {
-    "native_check": {
-     "grounded": 9,
+    "model": {
+     "as_source_exact": 15,
+     "as_source_wrong": 0,
      "disputed": 0,
      "coverage_pass": true,
-     "let_through_by_disputed": 0,
-     "exactness": {
-      "exact": 9,
-      "bleed": 0,
-      "clip": 0,
-      "other": 0
-     }
+     "let_through": 0,
+     "wrong": []
     },
-    "grounded": 9,
-    "disputed": 0,
-    "no_text_layer": 0,
-    "orphan": 0,
-    "coverage_pass": true,
-    "exactness": {
-     "exact": 9,
-     "bleed": 0,
-     "clip": 0,
-     "other": 0
+    "native": {
+     "as_source_exact": 15,
+     "as_source_wrong": 0,
+     "disputed": 0,
+     "coverage_pass": true,
+     "let_through": 0,
+     "wrong": []
     }
    },
    "16": {
-    "native_check": {
-     "grounded": 9,
+    "model": {
+     "as_source_exact": 15,
+     "as_source_wrong": 0,
      "disputed": 0,
      "coverage_pass": true,
-     "let_through_by_disputed": 0,
-     "exactness": {
-      "exact": 9,
-      "bleed": 0,
-      "clip": 0,
-      "other": 0
-     }
+     "let_through": 0,
+     "wrong": []
     },
-    "grounded": 9,
-    "disputed": 0,
-    "no_text_layer": 0,
-    "orphan": 6,
-    "coverage_pass": true,
-    "exactness": {
-     "exact": 9,
-     "bleed": 0,
-     "clip": 0,
-     "other": 0
+    "native": {
+     "as_source_exact": 15,
+     "as_source_wrong": 0,
+     "disputed": 0,
+     "coverage_pass": true,
+     "let_through": 0,
+     "wrong": []
     }
    }
   }
@@ -507,8 +427,8 @@
     5
    ]
   },
-  "block_exactness": {
-   "exact": 17,
+  "exactness": {
+   "exact": 41,
    "bleed": 0,
    "clip": 0,
    "other": 0,
@@ -522,138 +442,122 @@
    "orphan": 8,
    "contested": 2,
    "cells": 25,
-   "cells_grounded": 16
+   "cells_grounded": 16,
+   "entries": 8,
+   "entries_disputed": 0
   },
   "not_grounded": [],
-  "control_note_dropped": false,
-  "control_char_replaced": {
-   "block": "製程整合課 · 第 12 ?",
-   "coverage_pass": false
+  "controls_pass_coverage": {
+   "notes_dropped": false,
+   "last_char_of_a_block_replaced": false
   },
   "shift": {
    "2": {
-    "native_check": {
-     "grounded": 17,
+    "model": {
+     "as_source_exact": 39,
+     "as_source_wrong": 2,
+     "disputed": 0,
+     "coverage_pass": false,
+     "let_through": 0,
+     "wrong": [
+      "slide 8 clip: '更換 CVD-02 真空幫浦'",
+      "slide 8 clip: '驗證新配方 Overlay < 3 nm (3σ)'"
+     ]
+    },
+    "native": {
+     "as_source_exact": 41,
+     "as_source_wrong": 0,
      "disputed": 0,
      "coverage_pass": true,
-     "let_through_by_disputed": 0,
-     "exactness": {
-      "exact": 17,
-      "bleed": 0,
-      "clip": 0,
-      "other": 0
-     }
-    },
-    "grounded": 17,
-    "disputed": 0,
-    "no_text_layer": 0,
-    "orphan": 8,
-    "coverage_pass": true,
-    "exactness": {
-     "exact": 17,
-     "bleed": 0,
-     "clip": 0,
-     "other": 0
+     "let_through": 0,
+     "wrong": []
     }
    },
    "4": {
-    "native_check": {
-     "grounded": 17,
+    "model": {
+     "as_source_exact": 39,
+     "as_source_wrong": 2,
+     "disputed": 0,
+     "coverage_pass": false,
+     "let_through": 0,
+     "wrong": [
+      "slide 8 clip: '更換 CVD-02 真空幫浦'",
+      "slide 8 clip: '驗證新配方 Overlay < 3 nm (3σ)'"
+     ]
+    },
+    "native": {
+     "as_source_exact": 41,
+     "as_source_wrong": 0,
      "disputed": 0,
      "coverage_pass": true,
-     "let_through_by_disputed": 0,
-     "exactness": {
-      "exact": 17,
-      "bleed": 0,
-      "clip": 0,
-      "other": 0
-     }
-    },
-    "grounded": 17,
-    "disputed": 0,
-    "no_text_layer": 0,
-    "orphan": 8,
-    "coverage_pass": true,
-    "exactness": {
-     "exact": 17,
-     "bleed": 0,
-     "clip": 0,
-     "other": 0
+     "let_through": 0,
+     "wrong": []
     }
    },
    "8": {
-    "native_check": {
-     "grounded": 16,
-     "disputed": 1,
-     "coverage_pass": true,
-     "let_through_by_disputed": 0,
-     "exactness": {
-      "exact": 16,
-      "bleed": 0,
-      "clip": 0,
-      "other": 0
-     }
+    "model": {
+     "as_source_exact": 38,
+     "as_source_wrong": 4,
+     "disputed": 0,
+     "coverage_pass": false,
+     "let_through": 0,
+     "wrong": [
+      "slide 5 clip: '缺'",
+      "slide 5 clip: '陷集中於邊緣 5 mm'",
+      "slide 8 clip: '更換 CVD-02 真空幫浦'"
+     ]
     },
-    "grounded": 17,
-    "disputed": 0,
-    "no_text_layer": 0,
-    "orphan": 8,
-    "coverage_pass": false,
-    "exactness": {
-     "exact": 16,
-     "bleed": 0,
-     "clip": 1,
-     "other": 0
+    "native": {
+     "as_source_exact": 40,
+     "as_source_wrong": 0,
+     "disputed": 2,
+     "coverage_pass": true,
+     "let_through": 0,
+     "wrong": []
     }
    },
    "12": {
-    "native_check": {
-     "grounded": 12,
-     "disputed": 5,
-     "coverage_pass": true,
-     "let_through_by_disputed": 0,
-     "exactness": {
-      "exact": 12,
-      "bleed": 0,
-      "clip": 0,
-      "other": 0
-     }
+    "model": {
+     "as_source_exact": 36,
+     "as_source_wrong": 4,
+     "disputed": 2,
+     "coverage_pass": false,
+     "let_through": 2,
+     "wrong": [
+      "slide 5 clip: '缺陷集'",
+      "slide 5 clip: '中於邊緣 5 mm'",
+      "slide 6 bleed: '上週偏厚 0.8 nm本週'"
+     ]
     },
-    "grounded": 15,
-    "disputed": 2,
-    "no_text_layer": 0,
-    "orphan": 8,
-    "coverage_pass": false,
-    "exactness": {
-     "exact": 12,
-     "bleed": 1,
-     "clip": 2,
-     "other": 0
+    "native": {
+     "as_source_exact": 36,
+     "as_source_wrong": 0,
+     "disputed": 6,
+     "coverage_pass": true,
+     "let_through": 2,
+     "wrong": []
     }
    },
    "16": {
-    "native_check": {
-     "grounded": 10,
-     "disputed": 7,
-     "coverage_pass": true,
-     "let_through_by_disputed": 0,
-     "exactness": {
-      "exact": 10,
-      "bleed": 0,
-      "clip": 0,
-      "other": 0
-     }
+    "model": {
+     "as_source_exact": 34,
+     "as_source_wrong": 5,
+     "disputed": 3,
+     "coverage_pass": false,
+     "let_through": 4,
+     "wrong": [
+      "slide 3 clip: '料來源：設備監控系統匯出'",
+      "slide 5 clip: '缺陷集'",
+      "slide 5 clip: '中於邊緣 5 mm'"
+     ]
     },
-    "grounded": 14,
-    "disputed": 3,
-    "no_text_layer": 0,
-    "orphan": 11,
-    "coverage_pass": false,
-    "exactness": {
-     "exact": 10,
-     "bleed": 1,
-     "clip": 3,
-     "other": 0
+    "native": {
+     "as_source_exact": 34,
+     "as_source_wrong": 0,
+     "disputed": 8,
+     "coverage_pass": true,
+     "let_through": 2,
+     "wrong": []
     }
    }
   }

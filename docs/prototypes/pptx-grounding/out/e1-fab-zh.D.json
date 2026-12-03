@@ -662,8 +662,8 @@
      }
     }
    ],
-   "markdown": "- 更換 CVD-02 真空幫浦",
-   "text": "更換 CVD-02 真空幫浦",
+   "markdown": "- • 更換 CVD-02 真空幫浦",
+   "text": "• 更換 CVD-02 真空幫浦",
    "role_uncertain": true
   },
   {
@@ -683,8 +683,8 @@
      }
     }
    ],
-   "markdown": "- 驗證新配方 Overlay < 3 nm (3σ)",
-   "text": "驗證新配方 Overlay < 3 nm (3σ)",
+   "markdown": "- • 驗證新配方 Overlay < 3 nm (3σ)",
+   "text": "• 驗證新配方 Overlay < 3 nm (3σ)",
    "role_uncertain": true
   }
  ],

@@ -30,5 +30,5 @@ cd $P && uv run --frozen --with python-pptx==1.0.2 python d.py
 
 - `decks/`: four fixture decks, hashes in `manifest.json` (asserted). `make_enterprise.py` wrote
   `e1-fab-zh.pptx` once; rerunning gives other bytes.
-- `out/<deck>.D.json`: the path D candidate. `out/summary.json`: every number in the findings.
+- `out/<deck>.D.json`: the path D candidate (native consistency check). `out/summary.json`: every number in the findings.
 - `out/render/`: not committed.

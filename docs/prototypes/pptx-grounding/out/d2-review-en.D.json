@@ -915,6 +915,78 @@
    "status": "unverified",
    "status_reason": "",
    "signals": {}
+  },
+  {
+   "item_id": "#/texts/26/reading",
+   "method_ref": {
+    "id": "slide-reading",
+    "version": 1,
+    "digest": "prototype"
+   },
+   "scope": "item",
+   "origin": "reconstruction",
+   "target_refs": [
+    "#/texts/26"
+   ],
+   "content": "2",
+   "evidence_refs": [],
+   "status": "disputed",
+   "status_reason": "",
+   "signals": {}
+  },
+  {
+   "item_id": "#/texts/29/reading",
+   "method_ref": {
+    "id": "slide-reading",
+    "version": 1,
+    "digest": "prototype"
+   },
+   "scope": "item",
+   "origin": "reconstruction",
+   "target_refs": [
+    "#/texts/29"
+   ],
+   "content": "8",
+   "evidence_refs": [],
+   "status": "disputed",
+   "status_reason": "",
+   "signals": {}
+  },
+  {
+   "item_id": "#/texts/30/reading",
+   "method_ref": {
+    "id": "slide-reading",
+    "version": 1,
+    "digest": "prototype"
+   },
+   "scope": "item",
+   "origin": "reconstruction",
+   "target_refs": [
+    "#/texts/30"
+   ],
+   "content": "10",
+   "evidence_refs": [],
+   "status": "disputed",
+   "status_reason": "",
+   "signals": {}
+  },
+  {
+   "item_id": "#/texts/31/reading",
+   "method_ref": {
+    "id": "slide-reading",
+    "version": 1,
+    "digest": "prototype"
+   },
+   "scope": "item",
+   "origin": "reconstruction",
+   "target_refs": [
+    "#/texts/31"
+   ],
+   "content": "12",
+   "evidence_refs": [],
+   "status": "disputed",
+   "status_reason": "",
+   "signals": {}
   }
  ],
  "limitations": [],
