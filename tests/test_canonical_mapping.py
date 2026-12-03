@@ -511,7 +511,7 @@ MARKDOWN_CHANGES = {
         lambda c: block(c, "#/texts/1")["locators"][0].update(line_start=12),  # ends before
         lambda c: block(c, "#/texts/0")["locators"][0].update(line_start=0),
         lambda c: block(c, "#/texts/0").update(locators=[LINE_6 | {"kind": "pdf"}]),
-        lambda c: block(c, "#/texts/0").update(locators=[{"kind": "pptx", "slide": 2}]),
+        lambda c: block(c, "#/texts/0").update(locators=[{"kind": "video", "start_ms": 0}]),
         lambda c: block(c, "#/pictures/1").pop("source_target"),  # no image and no target
         lambda c: block(c, "#/pictures/0").update(alt=None),
         lambda c: block(c, "#/texts/0").update(grid=block(c, "#/tables/0")["grid"]),
@@ -554,3 +554,40 @@ def test_a_markdown_content_that_breaks_a_check_fails_it(check, change):
         mapping.check_content(broken(MARKDOWN, change))
 
     assert (caught.value.reason, caught.value.metadata["check"]) == ("CANONICAL_INVALID", check)
+
+
+# --- a PPTX content (spec §3, #337): the checks that read the content alone ------------------
+
+# Hand-written to the spec over #339's decks (tag prototype/339-pptx-grounding); the PPTX mapper
+# is #338's.
+PPTX = {
+    deck: json.loads(
+        (Path(__file__).parent / f"fixtures/pptx-content/{deck}.content.json").read_text()
+    )
+    for deck in ("t1-flow-zh", "d2-review-en")
+}
+
+
+@pytest.mark.parametrize("deck", PPTX)
+def test_a_pptx_content_passes_the_checks_that_read_the_content_alone(deck):
+    mapping.check_content(copy.deepcopy(PPTX[deck]))
+
+
+PPTX_SCHEMA_CHANGES = [
+    lambda c: block(c, "#/texts/0")["locators"][0].update(shape=2),  # no shape in v1
+    lambda c: block(c, "#/texts/0")["locators"][0].update(page=1),
+    lambda c: block(c, "#/texts/0")["locators"][0].update(slide=0),
+    lambda c: block(c, "#/texts/0")["locators"][0].pop("slide"),
+    lambda c: block(c, "#/texts/0")["locators"][0].update(bbox=None),  # absent, never null
+    lambda c: block(c, "#/texts/0")["locators"][0]["bbox"].update(coord_origin="BOTTOMLEFT"),
+    lambda c: c["omitted"].append({"ref": "#/texts/99", "reason": "HIDDEN_SLIDE"}),  # a range
+    lambda c: c["omitted"][0].update(reason="HIDDEN_SLIDES"),
+]
+
+
+@pytest.mark.parametrize("change", PPTX_SCHEMA_CHANGES, ids=range(len(PPTX_SCHEMA_CHANGES)))
+def test_a_pptx_content_that_breaks_the_schema_fails_it(change):
+    with pytest.raises(ProcessingFailure) as caught:
+        mapping.check_content(broken(PPTX["t1-flow-zh"], change))
+
+    assert (caught.value.reason, caught.value.metadata["check"]) == ("CANONICAL_INVALID", "SCHEMA")

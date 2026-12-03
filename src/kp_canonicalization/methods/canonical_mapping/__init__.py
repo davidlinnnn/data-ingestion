@@ -330,8 +330,24 @@ class _MarkdownLocator(_Model):
         return self
 
 
+class _SlideBox(_Box):
+    coord_origin: Literal["TOPLEFT"]
+
+
+class _PptxLocator(_Model):
+    kind: Literal["pptx"]
+    slide: StrictInt = Field(ge=1)
+    bbox: _SlideBox | None = None  # only when the block has a position: absent, never null
+
+    @model_validator(mode="after")
+    def _bbox_absent_or_given(self) -> "_PptxLocator":
+        if "bbox" in self.model_fields_set and self.bbox is None:
+            raise ValueError("bbox null")
+        return self
+
+
 # The writer is held to the kinds §3.2 lists; a reader skips a kind it does not know (§7).
-_Locator = Annotated[_PdfLocator | _MarkdownLocator, Field(discriminator="kind")]
+_Locator = Annotated[_PdfLocator | _MarkdownLocator | _PptxLocator, Field(discriminator="kind")]
 
 
 class _Cell(_Model):
@@ -468,7 +484,7 @@ class _Omitted(_Model):
     ref: StrictStr | None  # null for a source range that is no node
     # The writer is held to the reasons §3.4 lists; the set is open to readers (§7). A new
     # reason is added here and in _a_node_or_a_range's node/range split.
-    reason: Literal["FURNITURE", "FRONT_MATTER", "HTML_COMMENT", "LINK_DEFINITION"]
+    reason: Literal["FURNITURE", "FRONT_MATTER", "HTML_COMMENT", "LINK_DEFINITION", "HIDDEN_SLIDE"]
     locators: list[_Locator] | None = Field(default=None, min_length=1)
 
     @model_validator(mode="after")
