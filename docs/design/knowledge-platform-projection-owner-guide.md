@@ -455,7 +455,7 @@ SHA-256 不符或缺 header 的 `CONTENT_MISSING` 是 SDK 自己丟的：HTTP �
 
 | 問題 | 回答 |
 |---|---|
-| 做什麼、為什麼 | 平台不在查詢時替你過濾。查詢端自己問 authz API「這個使用者能讀哪些 Resource」，只在那些 Resource 裡找 |
+| 做什麼、為什麼 | 平台不在查詢時替你過濾。查詢端自己問 authz API「這個使用者能讀哪些 Resource」，只在那些 Resource 裡找。2026-12-03 的方向：之後前面會有 serving gateway 把清單交給你（[授權指南](knowledge-platform-authorization-guide.md) §1）；它建好之前照本節做，不接受呼叫方傳入的清單 |
 | 什麼時候做 | 每一次查詢。`POST /authz/v1/list_resources`，讀完所有頁 |
 | 平台怎麼回 | `200 {"decision_id", "resource_ids", "next_cursor"}`；`next_cursor` 不在就是最後一頁，空頁不代表結束。`503`：無法判定 |
 | 失敗怎麼辦 | `200` 以外（含 `503`、連線錯誤、逾時）一律不給內容。可以從第一頁重來一次 |

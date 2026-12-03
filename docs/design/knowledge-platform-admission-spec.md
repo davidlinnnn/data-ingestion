@@ -660,18 +660,30 @@ Canonical content is itself served, not only what the projections make of it.
   Consumer on behalf of a user, under that user's authorization (the read
   decision is on the Document's Resource, authorization guide §5). The Source
   and the External Consumer may be different teams.
-- **Through which path.** Such a read goes through the serving layer. Its
-  intended shape (user ruling of 2026-12-03, an input to #76 scope 1) is one
-  shared gateway in front of the Canonical fetch API and the projections'
-  search APIs, which verifies the caller and decides authorization:
-  - A fetch of one Document is decided wholly at the gateway.
-  - A search is not. The gateway resolves the Resources the user may read and
-    passes them on; the projection searches, ranks and counts only within them
-    (data-security design C2). The projection keeps that duty: it stops
-    asking the authz API itself and filters by the list the gateway gives it.
-  - The gateway is not built, and #76 designs it. Until it exists each reader
-    verifies the user and calls the authz API itself (authorization guide §5),
-    and the reader's job above is unchanged.
+- **Through which path.** Such a read goes through the serving layer. The
+  user's direction of 2026-12-03 is that a shared serving gateway will stand in
+  front of the future Canonical fetch route (below) and the projections' search
+  APIs, and that the caller is verified and the read authorized there. #76
+  scope 1 records this direction and designs the gateway.
+  - A fetch of one Document can be decided wholly at the serving gateway.
+  - A search cannot. The serving gateway resolves the Resources the user may
+    read and hands them to the projection, which searches, ranks and counts
+    only within them (data-security design C2). The projection keeps that
+    duty: it stops asking the authz API itself and filters by the list the
+    serving gateway gives it.
+  - A projection takes that list only from the serving gateway's verified
+    service identity. A list named by any other caller is never authority, and
+    a request without a list gets no content.
+  - The serving gateway is not built. Until it exists each projection verifies
+    the user and calls the authz API itself (authorization guide §5), the job
+    stated above is unchanged, and no projection accepts a Resource list from
+    a caller. No `/authz/v1/` or `/read/v1/` route changes with this note.
+  - Left to #76: where the serving gateway gets its decision and a Document's
+    Resource, how the list travels and how large it may be, whether the
+    verified user is passed on, a single item a projection serves (a Wiki
+    page, a cited passage), how a projection is kept unreachable around the
+    gateway, who records the decision, and what a read gets when there is no
+    decision.
 - **These two routes do not change.** They answer only the registered service
   identities; a serving-layer component that reads through them does so under
   its own service identity. "Not Source-facing" above is a statement about
