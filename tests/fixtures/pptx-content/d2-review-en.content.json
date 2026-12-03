@@ -349,7 +349,7 @@
   },
   {
    "ref": "#/pictures/0",
-   "kind": "chart",
+   "kind": "picture",
    "locators": [
     {
      "kind": "pptx",
@@ -366,7 +366,19 @@
    ],
    "markdown": "![](58d0e5cbb7cc41facdc1356bd58cd4719611defca1fce32597c8e886fd944373/pictures/s4-1.png)",
    "image": "58d0e5cbb7cc41facdc1356bd58cd4719611defca1fce32597c8e886fd944373/pictures/s4-1.png",
-   "native_text": []
+   "native_text": [
+    {
+     "ref": "#/texts/35",
+     "text": "Weekly documents (sketch)",
+     "role_uncertain": true,
+     "locators": [
+      {
+       "kind": "pptx",
+       "slide": 4
+      }
+     ]
+    }
+   ]
   },
   {
    "ref": "#/texts/18",
@@ -412,7 +424,7 @@
   },
   {
    "ref": "#/pictures/1",
-   "kind": "chart",
+   "kind": "picture",
    "locators": [
     {
      "kind": "pptx",
@@ -736,6 +748,24 @@
     "#/pictures/1"
    ],
    "content": "Clustered bar chart with two unlabeled series (blue and red) across three categories on a y-axis from 0 to 12. CANONICAL_INVALID: blue 4, red 1. TIMEOUT: blue 11, red 6. ARTIFACT_MISMATCH: blue 1, red 0. No legend shown.",
+   "evidence_refs": [],
+   "status": "unverified",
+   "status_reason": "",
+   "signals": {}
+  },
+  {
+   "item_id": "#/texts/35/reading",
+   "method_ref": {
+    "id": "slide-reading",
+    "version": 1,
+    "digest": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+   },
+   "scope": "item",
+   "origin": "reconstruction",
+   "target_refs": [
+    "#/texts/35"
+   ],
+   "content": "Weekly documents (sketch)",
    "evidence_refs": [],
    "status": "unverified",
    "status_reason": "",

@@ -573,21 +573,27 @@ def test_a_pptx_content_passes_the_checks_that_read_the_content_alone(deck):
     mapping.check_content(copy.deepcopy(PPTX[deck]))
 
 
-PPTX_SCHEMA_CHANGES = [
-    lambda c: block(c, "#/texts/0")["locators"][0].update(shape=2),  # no shape in v1
-    lambda c: block(c, "#/texts/0")["locators"][0].update(page=1),
-    lambda c: block(c, "#/texts/0")["locators"][0].update(slide=0),
-    lambda c: block(c, "#/texts/0")["locators"][0].pop("slide"),
-    lambda c: block(c, "#/texts/0")["locators"][0].update(bbox=None),  # absent, never null
-    lambda c: block(c, "#/texts/0")["locators"][0]["bbox"].update(coord_origin="BOTTOMLEFT"),
-    lambda c: c["omitted"].append({"ref": "#/texts/99", "reason": "HIDDEN_SLIDE"}),  # a range
-    lambda c: c["omitted"][0].update(reason="HIDDEN_SLIDES"),
-]
+PPTX_CHANGES = {
+    "SCHEMA": [
+        lambda c: block(c, "#/texts/0")["locators"][0].update(shape=2),  # no shape in v1
+        lambda c: block(c, "#/texts/0")["locators"][0].update(page=1),
+        lambda c: block(c, "#/texts/0")["locators"][0].update(slide=0),
+        lambda c: block(c, "#/texts/0")["locators"][0].pop("slide"),
+        lambda c: block(c, "#/texts/0")["locators"][0].update(bbox=None),  # absent, never null
+        lambda c: block(c, "#/texts/0")["locators"][0]["bbox"].update(coord_origin="BOTTOMLEFT"),
+        lambda c: c["omitted"].append({"ref": "#/texts/99", "reason": "HIDDEN_SLIDE"}),  # a range
+        lambda c: c["omitted"][0].update(reason="HIDDEN_SLIDES"),
+    ],
+}  # fmt: skip
 
 
-@pytest.mark.parametrize("change", PPTX_SCHEMA_CHANGES, ids=range(len(PPTX_SCHEMA_CHANGES)))
-def test_a_pptx_content_that_breaks_the_schema_fails_it(change):
+@pytest.mark.parametrize(
+    "check,change",
+    [(check, change) for check, changes in PPTX_CHANGES.items() for change in changes],
+    ids=[f"{check}-{n}" for check, ch in PPTX_CHANGES.items() for n in range(len(ch))],
+)
+def test_a_pptx_content_that_breaks_a_check_fails_it(check, change):
     with pytest.raises(ProcessingFailure) as caught:
         mapping.check_content(broken(PPTX["t1-flow-zh"], change))
 
-    assert (caught.value.reason, caught.value.metadata["check"]) == ("CANONICAL_INVALID", "SCHEMA")
+    assert (caught.value.reason, caught.value.metadata["check"]) == ("CANONICAL_INVALID", check)
