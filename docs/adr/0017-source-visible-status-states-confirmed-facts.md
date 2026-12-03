@@ -123,20 +123,29 @@ answers them as follows; each can be changed without touching the model. Points
 5. A batch item follows the state its request shows, so a batch stays visible
    while one of its requests waits for a projection.
 6. The backfill report route stays and is accepted, and changes nothing.
-7. A projection's row is stalled when no attempt for the request's Source
-   Revision is reported within that projection's registered `start_deadline_s`
-   of the Canonical Revision's acceptance. The user left the length of a
-   "projections phase" limit open; this uses a value each projection already
-   registers.
-8. A row is computed from the reports until the request is final, so an answer
+7. A row is computed from the reports until the request is final, so an answer
    can be lost again before settling (a Build switch, a repair view).
-9. A request that ended before the change is built keeps what it showed.
+8. A request that ended before the change is built keeps what it showed.
+9. A `delete` request's rows and the Document's `held_by` are recorded at the
+   judgment and change no more. A fact reported afterwards shows nothing to
+   the Source.
+10. A projection reports `failed` for a failure its owner will resolve, and
+    `skipped` when it decides not to write the Document.
+11. Of a projection's error a Source is shown `domain`, `reason`, `message`,
+    `retryable`, `metadata.cause` and `occurred_at`; the message is the
+    reporter's only when the cause is `source`.
+12. Settling is checked when canonical processing ends, in the readiness
+    recompute, and by the scan every 5 minutes as the backstop.
 
 ## Open
 
-- Whether the `projections` phase needs a limit of its own, apart from point 7
-  above, and the limit for a newly added projection to read a Source's
-  existing Documents.
+- The length of the time limit for the `projections` phase, and the limit for a
+  newly added projection to read a Source's existing Documents. Until the
+  first is set, a required projection that reports nothing for a Document
+  keeps the request `processing` with no error.
+- Whether the platform refuses a fact a projection reports for a Document
+  after its deletion was judged complete. Today it records the fact and the
+  platform owner is alerted.
 - Whether a Document's status points to an earlier generation of the same
   `document_id` that is still `deleting`.
 - Field names and error reasons introduced here may still change; each is

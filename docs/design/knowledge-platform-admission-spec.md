@@ -843,11 +843,11 @@ retention. Applications reconcile deletions with this list.
   `latest` (as §5.6, `null` once a deletion is recorded), `needs_source_action`
   and `metadata`.
 - `needs_source_action` is `true` when the request `latest` names carries an
-  error whose `metadata.cause` is `source`: as its own `error` (a rejected
-  file), or on the row of a projection that does not serve the latest Source
-  Revision now (a projection that skips the Document for a reason the Source
-  can change). A row's error stops counting once that projection serves the
-  latest Source Revision, though the row itself no longer changes (§5.5). It is the condition for a
+  error whose `metadata.cause` is `source`, as its own `error` or on one of its
+  projection rows (§5.5): a rejected file, or a projection that skips the
+  Document for a reason the Source can change. A settled request's rows no
+  longer change, so the flag stays `true` until the Source's next request for
+  the Document, even when that projection serves the Document later. It is the condition for a
   warning; "not `ready`" is not, since a projection the Source adds makes every
   Document `partially_ready` (§7.1). It is `false` once a deletion is recorded.
 - `readiness` takes one value or several separated by commas, such as
@@ -1182,13 +1182,13 @@ projections serve the one before it.
 Readiness gates nothing (Q8.2c): a projection that has written a Document
 serves it whatever this value is.
 
-`deleted` here is a value a Source is shown. Everywhere else in this document
-"a deleted Document", "not deleted" and "the deletion is applied" mean that a
-deletion is *recorded* (`document.deleted_at` is set), whether the Document
-shows `deleting` or `deleted`: uniqueness (§3), Canonical Acceptance (§3),
-admission (§6), registration and the gates (§7.4), the content reads (§5.9) and
-the scan (§9) all refuse or skip a Document from the moment its deletion is
-recorded.
+`deleted` in this table, in §5.5 to §5.8 and in the tables of §8 and §11 is
+the value a Source is shown. In the platform's own rules "a deleted Document",
+"not deleted" and "the deletion is applied" mean that a deletion is *recorded*
+(`document.deleted_at` is set), whether the Document shows `deleting` or
+`deleted`: uniqueness and Canonical Acceptance (§3), admission (§6),
+registration and the gates (§7.4), the content reads (§5.9) and the scan (§9)
+all refuse or skip a Document from the moment its deletion is recorded.
 
 Platform refreshes (`initiator: platform`) change neither readiness nor what a
 Source is shown of the Document's requests in `latest` (§5.6), whatever their
@@ -1283,15 +1283,17 @@ older revision, raises none. For a row of a request whose Source Revision is R
      pipeline's `start_deadline_s`, or `running`, or `succeeded` at a stage
      that is not the pipeline's last, with none within `update_interval_s`
      ([#302](https://github.com/davidlinnnn/data-ingestion/issues/302)).
-  2. No attempt for R or a later Source Revision has been reported within the
-     pipeline's `start_deadline_s` of the moment the request's canonical
-     processing succeeded. A projection has no dispatch; the Canonical
-     Revision's acceptance stands in for it. This covers a projection that
-     misses a Document. (Main-line decision of ADR-0017; the user has not
-     ruled a separate limit.) A projection named in a Knowledge Profile and
-     not registered in `KP_PIPELINES` (§7.3) has no deadline: its rows wait
-     with no error, so a projection is added to a profile only once it is
-     registered and has a serving Build.
+  2. The row has had no final answer for longer than the projections time
+     limit since the request's canonical processing succeeded. This covers a
+     projection that never opened an attempt for the Document. The limit is
+     not set (ADR-0017, Open); until it is, this condition never holds, and
+     such a row waits with no error. A projection has no dispatch, so its
+     first report starts the clock of condition 1.
+
+  So a projection that is not deployed, or not registered in `KP_PIPELINES`
+  (§7.3), keeps every request of the Sources that require it `processing`
+  with nothing to show for it: add a projection to a Knowledge Profile once it
+  is registered and has a serving Build.
 
   Two consequences of counting serving by Source Revision, as readiness does:
 
@@ -1923,7 +1925,9 @@ keep their names.
   each adoption (#57, 2026-11-22: nobody runs commands in a PROD pod). It skips
   a Document that is deleted, has an active request, or has no adopted version
   or a withdrawn one. A request that waits for projections is not active
-  (§5.5), so a slow projection does not hold the scan off a Document.
+  (§5.5), so a slow projection does not hold the scan off a Document. Each run
+  also settles the requests whose stored state is `succeeded` and that are not
+  final (§5.5; ADR-0017, not built).
   For the others the first rule that holds decides:
 
   | # | The Document | The scan opens |
@@ -2181,7 +2185,7 @@ is past its cleanup target).
 | I3d Serving-mirror retention (#264, after the pilot) | removal of a retired Build's facts, old attempts and expired tombstones (§7.4, DR §5.3) | I3c |
 | I4 Deletion and retry (#98) | §5.8, §8, retry (§6.4), the scan and the withdrawn version's requests (§9) | I1, I2, I2c, I3, I3b, I3c, #55, #126 |
 | I5 Validation harness (#99) | §13 tiers | I1–I4, #78 |
-| I6 The request a Source sees ({#STATUS_REQUEST_TICKET}) | the shown state and `phase`, the projections' rows, settling, `cancelled`, `retried_by`, the stall errors, the batch item and the `unchanged` item's `request_id` (§3, §5.1, §5.4, §5.5, §6.4, §7.2; ADR-0017) | I3, I3b, I4 |
+| I6 The request a Source sees ({#STATUS_REQUEST_TICKET}) | the shown state and `phase`, the projections' rows, settling, `cancelled`, `retried_by`, the scan's settling pass, the stall errors, the batch item and the `unchanged` item's `request_id` (§3, §5.1, §5.4, §5.5, §6.4, §7.2, §9, §11, §12; ADR-0017) | I3, I3b, I4 |
 | I6a The Document a Source sees ({#STATUS_DOCUMENT_TICKET}) | the record and `/status` routes, the readiness values, `canonical`, `serving`, `latest`, the list's filters and `needs_source_action`, the end of the backfill rule (§5.6, §5.7, §7.1, §7.4; ADR-0017) | I6 |
 | I6b Deletion as a Source sees it ({#STATUS_DELETION_TICKET}) | `processing` and `succeeded`, `deleting` and `deleted`, the delete request's rows and `DELETION_STALLED`, `deletion`, the 30 days counted from the judgment (§5.5, §5.6, §5.8, §8, §11; ADR-0017) | I6a |
 | The guides ({#STATUS_GUIDES_TICKET}) | the document submission guide and the projection owner guide restated for ADR-0017 | I6, I6a, I6b |
