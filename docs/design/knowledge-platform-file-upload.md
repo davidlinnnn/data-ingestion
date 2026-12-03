@@ -300,7 +300,7 @@ sequenceDiagram
 - `attention` 拿掉，錯誤都在 request 上；文件的狀態改由 `GET /v1/documents/{document_id}/status` 回。
 - 刪除的 request 是 `processing` → `succeeded`。
 
-本文其餘的部分仍寫改之前的契約，也是 `dev` 上現在的行為。改寫是 {#STATUS_GUIDES_TICKET}。
+本文其餘的部分仍寫改之前的契約，也是 `dev` 上現在的行為。改寫是 #335。
 
 一次提交在三個地方留下狀態。三者回答不同的問題，不要混用：
 
@@ -1180,7 +1180,7 @@ credential 本身可以是任意字串，平台只保存它的 SHA-256；建議�
 | 2026-11-24 | #268：Canonical 內容的讀取實作完成：讀取端依確切的 revision 讀內容物件與它清單列出的產物（規格 §5.9），回應帶紀錄的 SHA-256、大小與 Source Revision 建立的時間；文件現況的 `current` 也帶這個時間。reference projection 現在等的只剩部署單位（#78）。第 5 節開頭與 Quick start、第 5.2、6.9 與 7.3 節更新 |
 | 2026-11-24 | #279：reference projection 的查詢端點實作完成：第二個 process `kp-reference-projection-query`，在 serving 的 Build 裡做關鍵字搜尋，先用 `list_resources` 的所有頁限定範圍，沒有判定就不給內容；結果帶 `document_uid`、served Source Revision 與它的時間、stale 旗標，支援 `latest_only`；`disputed` 的公式與表格不進片段。從刪除寫入到查不到約 1 秒（規格 §8）。第 7.3 節更新 |
 | 2026-11-24 | #280：reference projection 的 Build 生命週期實作完成：`KP_PROJECTION_BUILD_ID` 是應該在 serving 的 Build，換成新的 ID 就從 reader 目前的位置建一個新 Build、讀完每個 Source、通過 gate 後切換，舊的保留 7 天並繼續跟 feed，換回舊的 ID 就是 rollback；第一個 Build 也會讀完既有的文件，所以 reader 不必在第一份文件被接受之前啟動。Knowledge Profile 沒列這個 projection 的 Source 不寫入，拿掉時移除；後來才加入的 Source 補完後回報 backfill。第 7.3 節更新 |
-| 2026-12-03 | ADR-0017：Source 看到的 request 與文件狀態重新定義（第 4.3 節開頭的摘要）。規格已改寫，尚未實作；本文的改寫是 {#STATUS_GUIDES_TICKET} |
+| 2026-12-03 | ADR-0017：Source 看到的 request 與文件狀態重新定義（第 4.3 節開頭的摘要）。規格已改寫，尚未實作；本文的改寫是 #335 |
 
 ### 7.3 實作狀態（2026-11-24）
 

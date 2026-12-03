@@ -5,8 +5,8 @@ tickets #95–#99, #194, #251, #252 and #268 build from this document. What a
 Source sees of a request and a Document (§5.4–§5.8, §7.1, §7.2, §8) was ruled
 again on 2026-12-03 ([ADR-0017](../adr/0017-source-visible-status-states-confirmed-facts.md))
 and is not built: each of those sections says so and links what the api
-answers until {#STATUS_REQUEST_TICKET}, {#STATUS_DOCUMENT_TICKET} and
-{#STATUS_DELETION_TICKET} build it.
+answers until #332, #333 and
+#334 build it.
 
 The buildable contract for
 [Design ingestion admission, task status, and infrastructure integration](https://github.com/davidlinnnn/data-ingestion/issues/31).
@@ -493,14 +493,14 @@ does not block finalization (Q10.1e).
 Item statuses follow the item's own request, in the state §5.5 shows: an item
 is `processing` until its request ends, the projections' part included. A
 batch is history, not the document's current state. (Ruled on 2026-12-03,
-ADR-0017; not built, {#STATUS_REQUEST_TICKET}: until then an item follows the
+ADR-0017; not built, #332: until then an item follows the
 stored state, and is `succeeded` when canonical processing ends.)
 
 ### 5.5 Request: `GET /v1/requests/{request_id}`
 
 Ruled on 2026-12-03 ([ADR-0017](../adr/0017-source-visible-status-states-confirmed-facts.md))
-and not built: {#STATUS_REQUEST_TICKET} builds this section, and
-{#STATUS_DELETION_TICKET} its `delete` request. Until then the api
+and not built: #332 builds this section, and
+#334 its `delete` request. Until then the api
 answers as
 [this section read before](https://github.com/davidlinnnn/data-ingestion/blob/a1492c8208bd66d435d33cb8a2a80938201a4007/docs/design/knowledge-platform-admission-spec.md#55-request-get-v1requestsrequest_id).
 
@@ -714,7 +714,7 @@ Other fields:
 ### 5.6 Document: `GET /v1/documents/{document_id}`
 
 Ruled on 2026-12-03 ([ADR-0017](../adr/0017-source-visible-status-states-confirmed-facts.md))
-and not built: {#STATUS_DOCUMENT_TICKET} builds this section and §5.7. Until
+and not built: #333 builds this section and §5.7. Until
 then one route returns the record and the status together, as
 [this section read before](https://github.com/davidlinnnn/data-ingestion/blob/a1492c8208bd66d435d33cb8a2a80938201a4007/docs/design/knowledge-platform-admission-spec.md#56-document-get-v1documentsdocument_id).
 
@@ -816,7 +816,7 @@ the newest submission stands (`latest`), and the deletion (`deletion`).
 ### 5.7 List: `GET /v1/documents`
 
 Ruled on 2026-12-03 ([ADR-0017](../adr/0017-source-visible-status-states-confirmed-facts.md))
-and not built ({#STATUS_DOCUMENT_TICKET}). Until then `readiness` takes one
+and not built (#333). Until then `readiness` takes one
 value, there is no `needs_source_action`, and an entry carries
 `latest.source_version` only, as
 [this section read before](https://github.com/davidlinnnn/data-ingestion/blob/a1492c8208bd66d435d33cb8a2a80938201a4007/docs/design/knowledge-platform-admission-spec.md#57-list-get-v1documents).
@@ -866,7 +866,7 @@ retention. Applications reconcile deletions with this list.
 ### 5.8 Delete: `DELETE /v1/documents/{document_id}`
 
 Ruled on 2026-12-03 ([ADR-0017](../adr/0017-source-visible-status-states-confirmed-facts.md))
-and not built: {#STATUS_DELETION_TICKET} builds the states this section and §8
+and not built: #334 builds the states this section and §8
 name. Until then the api answers as
 [this section read before](https://github.com/davidlinnnn/data-ingestion/blob/a1492c8208bd66d435d33cb8a2a80938201a4007/docs/design/knowledge-platform-admission-spec.md#58-delete-delete-v1documentsdocument_id).
 
@@ -1103,7 +1103,7 @@ another document are never merged.
 
 An `unchanged` item names the request so that a client can follow it: it may
 still be waiting for projections (§5.5). Added on 2026-12-03 (ADR-0017), not
-built ({#STATUS_REQUEST_TICKET}): today an `unchanged` item carries no
+built (#332): today an `unchanged` item carries no
 `request_id`.
 
 The last failure is the newest failed request of the Source Revision that is not
@@ -1154,8 +1154,8 @@ unchanged, and the platform still does not interpret or filter on it.
 ### 7.1 Readiness
 
 Ruled on 2026-12-03 ([ADR-0017](../adr/0017-source-visible-status-states-confirmed-facts.md))
-and not built: {#STATUS_DOCUMENT_TICKET} builds §7.1, and
-{#STATUS_REQUEST_TICKET} the request's side of §7.2. Until then readiness and
+and not built: #333 builds §7.1, and
+#332 the request's side of §7.2. Until then readiness and
 attention are as
 [these sections read before](https://github.com/davidlinnnn/data-ingestion/blob/a1492c8208bd66d435d33cb8a2a80938201a4007/docs/design/knowledge-platform-admission-spec.md#71-readiness).
 
@@ -1219,8 +1219,8 @@ during the pilot, its Source deletes it; a deletion cannot be undone (§8).
 
 ### 7.2 Problems, and where a Source sees them
 
-Ruled on 2026-12-03 (ADR-0017) and not built ({#STATUS_REQUEST_TICKET},
-{#STATUS_DELETION_TICKET}). Until then a Source sees these judgments as the
+Ruled on 2026-12-03 (ADR-0017) and not built (#332,
+#334). Until then a Source sees these judgments as the
 Document's `attention[]`, as
 [this section read before](https://github.com/davidlinnnn/data-ingestion/blob/a1492c8208bd66d435d33cb8a2a80938201a4007/docs/design/knowledge-platform-admission-spec.md#72-attention).
 
@@ -1729,7 +1729,7 @@ earlier one than recorded changes nothing. Changed on 2026-12-03 (ADR-0017): the
 because a projection counts from the Knowledge Profile change that adds it
 (§7.1). The route stays and answers as before, records the `profile_seq`, and
 starts no recompute; an owner need not call it.
-Not built ({#STATUS_DOCUMENT_TICKET}): until then a projection added later
+Not built (#333): until then a projection added later
 counts toward the Source's readiness once its report is at or after the
 `profile_seq` that added it.
 
@@ -1803,7 +1803,7 @@ the gauge above.
 ## 8. Source Deletion
 
 Ruled on 2026-12-03 ([ADR-0017](../adr/0017-source-visible-status-states-confirmed-facts.md))
-and not built: {#STATUS_DELETION_TICKET} builds the states a Source sees. Until
+and not built: #334 builds the states a Source sees. Until
 then they are as
 [this section read before](https://github.com/davidlinnnn/data-ingestion/blob/a1492c8208bd66d435d33cb8a2a80938201a4007/docs/design/knowledge-platform-admission-spec.md#8-source-deletion):
 the delete request shows `applied` then `enforced`, and the Document shows
@@ -2185,10 +2185,10 @@ is past its cleanup target).
 | I3d Serving-mirror retention (#264, after the pilot) | removal of a retired Build's facts, old attempts and expired tombstones (§7.4, DR §5.3) | I3c |
 | I4 Deletion and retry (#98) | §5.8, §8, retry (§6.4), the scan and the withdrawn version's requests (§9) | I1, I2, I2c, I3, I3b, I3c, #55, #126 |
 | I5 Validation harness (#99) | §13 tiers | I1–I4, #78 |
-| I6 The request a Source sees ({#STATUS_REQUEST_TICKET}) | the shown state and `phase`, the projections' rows, settling, `cancelled`, `retried_by`, the scan's settling pass, the stall errors, the batch item and the `unchanged` item's `request_id` (§3, §5.1, §5.4, §5.5, §6.4, §7.2, §9, §11, §12; ADR-0017) | I3, I3b, I4 |
-| I6a The Document a Source sees ({#STATUS_DOCUMENT_TICKET}) | the record and `/status` routes, the readiness values, `canonical`, `serving`, `latest`, the list's filters and `needs_source_action`, the end of the backfill rule (§5.6, §5.7, §7.1, §7.4; ADR-0017) | I6 |
-| I6b Deletion as a Source sees it ({#STATUS_DELETION_TICKET}) | `processing` and `succeeded`, `deleting` and `deleted`, the delete request's rows and `DELETION_STALLED`, `deletion`, the 30 days counted from the judgment (§5.5, §5.6, §5.8, §8, §11; ADR-0017) | I6a |
-| The guides ({#STATUS_GUIDES_TICKET}) | the document submission guide and the projection owner guide restated for ADR-0017 | I6, I6a, I6b |
+| I6 The request a Source sees (#332) | the shown state and `phase`, the projections' rows, settling, `cancelled`, `retried_by`, the scan's settling pass, the stall errors, the batch item and the `unchanged` item's `request_id` (§3, §5.1, §5.4, §5.5, §6.4, §7.2, §9, §11, §12; ADR-0017) | I3, I3b, I4 |
+| I6a The Document a Source sees (#333) | the record and `/status` routes, the readiness values, `canonical`, `serving`, `latest`, the list's filters and `needs_source_action`, the end of the backfill rule (§5.6, §5.7, §7.1, §7.4; ADR-0017) | I6 |
+| I6b Deletion as a Source sees it (#334) | `processing` and `succeeded`, `deleting` and `deleted`, the delete request's rows and `DELETION_STALLED`, `deletion`, the 30 days counted from the judgment (§5.5, §5.6, §5.8, §8, §11; ADR-0017) | I6a |
+| The guides (#335) | the document submission guide and the projection owner guide restated for ADR-0017 | I6, I6a, I6b |
 
 The dependencies follow the tracker's edges as of 2026-11-19, when #97 was split
 into I3, I3a and I3b, without the
