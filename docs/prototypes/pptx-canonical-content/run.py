@@ -289,6 +289,14 @@ def diagrams(slide: dict) -> list[set[int]]:
     return comps
 
 
+def described(regions, bx) -> str:
+    """The model's words for the region that covers this shape: its description, or its text
+    when the model took the picture for text (D3's logo). Asserts the region overlaps."""
+    region = max(regions, key=lambda r: (overlap(bx, r["pt"]) > 0.5, r["label"] in ("diagram", "picture", "chart"), overlap(bx, r["pt"])))
+    assert overlap(bx, region["pt"]) > 0.5, (bx, region)
+    return region["description"] or region["text"]
+
+
 def union(boxes):
     return [min(b[0] for b in boxes), min(b[1] for b in boxes), max(b[2] for b in boxes), max(b[3] for b in boxes)]
 
@@ -323,8 +331,7 @@ def candidate_n(deck: str, slides: list[dict], deck_bytes: bytes) -> dict:
                                 "locators": [loc(n, m["id"], m["box"])]} for m in members for _, t in m["paras"]]  # fmt: skip
                 b.blocks.append({"ref": ref, "kind": "picture", "locators": [loc(n, bbox=bx)], "markdown": f"![]({image})",
                                  "image": image, "native_text": native_text})  # fmt: skip
-                region = max(regions, key=lambda r: overlap(r["pt"], bx) if r["label"] in ("diagram", "picture", "chart") else -1)
-                b.enrich(f"{ref}/description", "picture-interpretation", ref, region["description"])
+                b.enrich(f"{ref}/description", "picture-interpretation", ref, described(regions, bx))
                 by_shape = {nt["locators"][0]["shape"]: nt["ref"] for nt in native_text}  # a node's first paragraph
                 edges = [{"from": by_shape.get(m["from"]), "to": by_shape.get(m["to"])} for m in members if m["kind"] == "connector"]
                 b.enrich(f"{ref}/connectors", "pptx-connectors", ref, {"edges": edges}, origin="reconstruction")
@@ -346,8 +353,7 @@ def candidate_n(deck: str, slides: list[dict], deck_bytes: bytes) -> dict:
                 if s.get("alt"):
                     blk["alt"] = s["alt"]
                 b.blocks.append(blk)
-                region = max(regions, key=lambda r: overlap(r["pt"], s["box"]) if r["label"] in ("diagram", "picture", "chart") else -1)
-                b.enrich(f"{ref}/description", "picture-interpretation", ref, region["description"])
+                b.enrich(f"{ref}/description", "picture-interpretation", ref, described(regions, s["box"]))
                 if s["kind"] == "chart":  # the chart's own data: a native grid under the picture
                     ch = s["chart"]
                     rows = [[""] + [x["name"] for x in ch["series"]]]

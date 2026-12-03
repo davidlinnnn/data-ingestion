@@ -53,7 +53,7 @@ def read(png: Path) -> dict:
     )
     if msg.stop_reason != "end_turn":
         sys.exit(f"{png}: stop_reason {msg.stop_reason}")
-    return {"model": MODEL, "request_id": msg._request_id, **msg.parsed_output.model_dump()}
+    return {"model": MODEL, **msg.parsed_output.model_dump()}
 
 
 if __name__ == "__main__":

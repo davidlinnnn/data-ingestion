@@ -5,10 +5,10 @@ PDF → page images → a vision model), what must change before `paper-pdf@1` i
 which platform seams that workflow meets. Run on 2026-12-03 over three self-made decks.
 
 **Proposed verdict: v1 holds a deck after the changes in §4, with no redesign, if the platform
-also reads the PPTX natively (question 3).** Without that native read, a deck still fits the
+also reads the PPTX natively (§5, question 3).** Without that native read, a deck still fits the
 schema, but the content loses the speaker notes, puts every block after a hidden slide on the
 wrong slide, and cannot be checked for coverage. The #32 contract's PPTX row then has to be
-amended. That choice is the user's (§3, question 3).
+amended. How much the native read covers is the user's choice (§5, question 3).
 
 ## 1. What was run
 
@@ -37,7 +37,8 @@ manifest entries carry the real sha256 and size of the bytes.
 | Speaker notes | In no PDF page (searched for each note's text). | A rendering-only flow cannot deliver notes. |
 | Page size | 960 × 540 pt for every page, the slide size. | A box on a page image converts to slide points by the render scale alone: the rendering and the slide share coordinates. |
 | Slide-number field | The page after T1's hidden slide prints `4`, the slide's own number. | The model reads it, but a printed number is no mapping. |
-| Without CJK fonts | `Microsoft JhengHei` falls back to DejaVu Sans, every CJK glyph a box. The model reads T1's title as `□□□□□□`. The PDF's text layer still has the right characters. | The image the model sees is wrong while the PDF is not. With `fonts-noto-cjk` the fallback is Noto Sans CJK TC and the images are right. |
+| Without CJK fonts | `Microsoft JhengHei` falls back to DejaVu Sans, every CJK glyph a box. The model reads T1's title as `□□□□□□`. The PDF's text layer still has the right characters. | The image the model sees is wrong while the PDF is not. |
+| With `fonts-noto-cjk` | The PDF embeds `NotoSansCJKjp-Regular`, the Japanese variant, though the text is Traditional Chinese; the model read every glyph. | Han characters are drawn in Japanese glyph forms. The image needs a fontconfig preference for the TC variant; record only. |
 
 Record only, not solved: the render image is 731 MB against 213 MB for its base (+518 MB for
 `libreoffice-impress`, no recommends) and 901 MB with CJK fonts (+170 MB more). The company's
@@ -61,7 +62,9 @@ are Canonical content, so both belong in the rendering method's `components` (AD
 
 The three misreads are full-width punctuation the model wrote half-width (`：` → `:`, `＋` → `+`).
 "Only inside a description" are the diagram's node and branch texts, which the model gave in
-its description of the diagram, not as text. Every candidate fails the package's `check_content`
+its description of the diagram, not as text. The model also took D3's small logo picture for a
+text region (`OPS`), and saw no values on either chart (LibreOffice drew no data labels): the
+values are in the native chart data only. Every candidate fails the package's `check_content`
 as is, at `SCHEMA` on the first locator (`blocks.0.locators.0`: no `pptx` kind), and passes it
 with the proposals of §4.
 
@@ -85,7 +88,7 @@ rendering candidate the verdict rests on; R notes where rendering-only differs.
 | `source_target`, `title` | n/a: a PPTX picture is embedded, not named. |
 | `native_text` | As is. A diagram (shapes joined by connectors, with their groups and the text boxes inside them) is one picture block whose shapes' texts are its `native_text`, each with its own shape locator. |
 | `grid` | **Change (wording).** A native PPTX table's cells, merged cells by span; also a chart's own data (categories × series), delivered as a table block with the chart as `parent`. Today marked *Markdown*. |
-| `markdown` | Change: a rule per kind for PPTX (slide title `# ` on slide 1, `## ` after; body placeholder paragraph `- ` indented by level; other text as is; table as a Markdown table). For `notes`, whether its Markdown marks it (for example `> `) is for the implementation ticket. |
+| `markdown` | **Change.** A rule per kind for PPTX (slide title `# ` on slide 1, `## ` after; body placeholder paragraph `- ` indented by level; other text as is; table as a Markdown table). §3.2 joins every block's `markdown` into the body Markdown, so a note lands in the body between two slides: a reader of the body alone cannot tell it from slide text, which is T1's hazard. The change must either mark it in its `markdown` or leave notes out of the join; the change ticket decides which. |
 | `enrichments` | As is. A picture's, chart's or diagram's description is a Picture Interpretation supplement. The connectors are a `reconstruction` enrichment of their own method whose `content` is `{edges: [{from, to}]}` over `native_text` refs (§7: a method's `content` is its own). PPTX gives no native link from a branch label (a text box) to its connector, so the binding of 通過/未通過 to a branch is the model's description, not a native fact. |
 | `omitted` | **Change.** Add reason `HIDDEN_SLIDE`, a range: `{ref: null, reason: "HIDDEN_SLIDE", locators: [{kind: "pptx", slide}]}`. Master and layout text (footer, slide-number field) is on no slide, so it is outside the coverage baseline and not listed. In R it is a `FURNITURE` node. |
 | `limitations` | As is. |
@@ -119,31 +122,42 @@ model's reading for this profile, which the spec's rules forbid today. Measured 
 
 **3. Notes, hidden slides, native text (the user's ruling).** The colleague's flow gives none of
 them. Measured: 5 notes paragraphs lost in 3 decks, including T1's note that decides Q22; 8
-blocks located on the wrong slide; 3 of 68 native units misread; diagram texts only in
-descriptions. The two ways:
+blocks located on the wrong slide; 3 of 68 native units misread; 12 diagram texts only in
+descriptions. Three ways, from most to least native:
 
-- **A native read on the platform side (recommended).** python-pptx (MIT; Pillow, lxml,
-  XlsxWriter) reads notes, hidden flags, shapes, tables, pictures, chart data and connectors with
-  no model; the read is about 70 lines here (`native()`). Blocks carry native text and shape locators, `COVERAGE` can be
-  checked, hidden slides are `omitted`, page-to-slide mapping is exact. The model only describes
-  pictures, charts and diagrams. The colleague's flow keeps the rendering and the model, and
-  calls the native read.
-- **Accept the gap.** Deliver what the rendering shows, mark it with a profile limitation, and
-  amend the #32 contract's PPTX row and V03 (a missing note fails). T1's Q22 then has no answer.
-  Page-to-slide still needs the hidden flags.
+- **(A) The body from the native read (candidate N; recommended).** python-pptx (MIT; Pillow,
+  lxml, XlsxWriter) reads notes, hidden flags, shapes, tables, pictures, chart data and connectors
+  with no model; the read is about 70 lines here (`native()`). Blocks carry native text and shape
+  locators, `COVERAGE` passes, hidden slides are `omitted`, page-to-slide mapping is exact, chart
+  values are delivered. The model only describes pictures, charts and diagrams. Cost to the
+  colleague: his model no longer writes the body, so most of his mapper is the platform's; his
+  flow keeps the rendering and the model's descriptions.
+- **(B) The body from the model, plus a native read of notes and hidden slides.** The ticket's
+  first version of the native option. Notes are delivered and hidden slides omitted, and
+  page-to-slide is exact; the body stays the model's (question 2's shape (a)). A `COVERAGE` that
+  compares native text with the body fails on these decks: 3 misreads and 12 texts only in
+  descriptions. It would have to accept a near match, which proves less. Cost to the colleague:
+  his mapper stays; he adds the notes and the hidden flags from the platform's read.
+- **(C) Accept the gap.** Deliver what the rendering shows, mark it with a profile limitation,
+  and amend the #32 contract's PPTX row and V03 (a missing note fails). T1's Q22 then has no
+  answer. Page-to-slide still needs the hidden flags. Cost to the colleague: none.
 
 **4. Where the shared checks live.** `check_content`, the schema models and `incomplete()` are in
 `methods/canonical_mapping/`; `scripts/check-method-versions` counts that package (and
 `stages/finalize.py`, `status_rules/`) as `canonical-mapping`, so after `paper-pdf@1` is released
 any change to them needs a higher `VERSION` and a new `paper-pdf` profile file, even one only a
-PPTX mapper uses. Recommendation: make this ticket's schema changes (§4) in place before the
-release, as #316 did, and in the same change move the format-neutral part (the schema models,
-`check_content`, `REFERENCE`, `MEDIA_TYPES`) to a module outside `methods/` that every mapper
-imports. A later open-set addition (§7: a locator kind, an omitted reason) then only widens what
-the writer may produce and changes no PDF mapping; a change that narrows it is a new schema
-version. The PDF mapper and its `COVERAGE`/`ARTIFACT` stay in `canonical-mapping`; the PPTX
-mapper is its own package. The move itself changes the module digest, so it goes before the
-20-paper rerun like the rest.
+PPTX mapper uses. That is #57 M2's requirement (any change to the mapper, the validation or
+B7/B9 is a new Processing Profile version, enforced by CI), and spec §8 states it. Moving the
+format-neutral part out of `methods/` would take the validation out of that enforcement and
+amend both, so this prototype does not recommend it. Recommendation: make every schema change
+§4 lists in `canonical-mapping` now, in place before the release, as #316 did; the PPTX mapper is
+its own package that imports `check_content` and holds its own `COVERAGE` and `ARTIFACT`, and the
+PPTX profile lists `canonical-mapping` too. A later schema addition (a video locator) is then a
+new `canonical-mapping` version and a new profile version of each family, PDF output unchanged:
+the price M2 accepted. Nothing in `finalize.py` or `status_rules/` has to change before the
+release: `finalize.py` is PDF's (it writes `pdf-processing-result/v1` from page groups), and a
+PPTX finalize is a new file, which the check does not count unless `FEEDS_MAPPER` names it; the
+integration ticket adds it there.
 
 **6. `COVERAGE` for a PPTX.** Read the PPTX, not the parser output. Units: each non-empty
 paragraph of each shape on the slide's own shape tree (groups entered), each non-empty table
@@ -152,7 +166,9 @@ a shown slide is delivered with its own text, located on that slide and shape (a
 that slide for a note; a table's cells by its `grid`), and every hidden slide is one
 `HIDDEN_SLIDE` range. N passes it in all three decks; N without its notes fails in all three; R
 fails because its blocks carry no shape. Like the Markdown form, it does not catch a unit
-delivered twice.
+delivered twice. N's pass is partly circular: here the mapper and the check share `native()`.
+The real check walks the PPTX itself, apart from the mapper's read, as the Markdown check reads
+the source lines.
 
 **7. #32 Q22 for T1.** "Does 'stop' mean every processing error forbids retry?" needs the
 branches and slide 2's note. R has the branches (in the diagram description) and not the note:
@@ -166,8 +182,10 @@ not answerable. N has both: answerable.
 | `task_queue(profile_id)` | Ready | `slides-pptx-1.orchestration` by the same rule. |
 | Queue names | **Decide** | `Queue` is a fixed literal (`orchestration`, `inference`, `vlm`, `summary`, `d3`); a rendering queue would add one. |
 | Adoption by media type | Ready | Keyed by the `main` file's media type; the adoption gate needs a PPTX test workflow that returns a well-formed `candidate`. |
+| Upload media-type detection | **Change** | #194's ruling: a declared type must match its detected signature, and each new main-file format adds its detector in the same change; a PPTX is a zip, detected by its central directory at the end of the file. |
 | Processing Profile file | **Change** | `profile.py` loads the highest `paper-pdf@*.yaml`; a second profile family needs its own lookup. |
-| Processing workflow v2 skeleton (stage shape, two failure tiers, Processing Result, reuse keys) | Ready | Format-neutral by design; `finalize` is PDF's. |
+| Processing workflow v2 skeleton (stage shape, two failure tiers, Processing Result, reuse keys) | Ready | Format-neutral by design. |
+| `finalize` | **Change** | PDF's (`pdf-processing-result/v1`, page groups). A PPTX finalize is a new file; `check-method-versions` must count it as part of the mapper (`FEEDS_MAPPER`), as #57 M2 requires. Nothing before the release (question 4). |
 | `check_content`, B7/B9 completeness | Ready after the change ticket | Question 4: where they live. The PPTX `COVERAGE` and `ARTIFACT` parts are the PPTX mapper's. |
 | Object keys and item registration | Ready | `documents/{uid}/items/{reuse key}/…`; page images, crops and native pictures register as items. |
 | Versioning (ADR-0010, `check-method-versions`) | Ready | Renderer version and fonts in the rendering method's `components`. |
