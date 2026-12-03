@@ -508,10 +508,11 @@ answers as
   "initiator": "source", "retry_of": null, "retried_by": null, "batch_id": "bat_…",
   "created_at": "…", "updated_at": "…", "terminal_at": null,
   "projections": [
-    { "projection": "retrieval", "state": "served", "error": null },
+    { "projection": "retrieval", "state": "served", "error": null, "details": null },
     { "projection": "llm-wiki", "state": "failed",
       "error": { "domain": "llm-wiki", "reason": "…", "message": "Processing failed for a platform reason; the platform owner is alerted.",
-                 "retryable": true, "metadata": { "cause": "platform" }, "occurred_at": "…" } }
+                 "retryable": true, "metadata": { "cause": "platform" }, "occurred_at": "…" },
+      "details": { "stage": "synthesize", "progress": { "done": 2, "total": 5, "unit": "stages" } } }
   ],
   "error": null,
   "trace_id": "…",
@@ -567,6 +568,14 @@ holds gives the projection's `state`:
 A `skipped` or `failed` row carries the attempt's error block, and a `waiting`
 row carries `PROGRESS_STALLED` once the projection is judged stalled; §7.2 has
 the rules for both. A `served` row has no error.
+
+A row's `details` is where that attempt last reported: its `stage` and
+`progress` (§7.4), as the projection sent them. It is `null` for a `served`
+row, and while the projection has reported no attempt for R or a later Source
+Revision; a projection need not report progress at all. The stage names are the
+projection's own, and the platform does not interpret them. Like the request's
+`details`, it is for display: do not use it for status decisions. (User ruling,
+2026-12-03.)
 
 **Settling.** A request is settled when every row is final; one with no row,
 because the Source requires no projection, settles when canonical processing

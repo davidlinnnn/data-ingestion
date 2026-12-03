@@ -11,7 +11,8 @@ that mean the same on each.
   has a final answer for it: the projection serves that Source Revision or a
   later one, or it has reported that it skips the Document. It is `failed` only
   when canonical processing fails. Each projection's result is a row on the
-  request. Before this decision the request ended when canonical processing
+  request, with the stage and progress the projection last reported, for
+  display. Before this decision the request ended when canonical processing
   ended, and a Source saw `succeeded` while no agent could find the Document.
 - **A `delete` request runs `processing`, then `succeeded`.** `succeeded` and
   the Document's `deleted` are one judgment: the platform judged that no
