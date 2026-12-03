@@ -652,6 +652,24 @@ call without one gets `401`. Such an identity reads any Document's revisions;
 deciding whether a user may see the result is the reader's own job (authorization
 guide §5).
 
+Changed on 2026-12-03 (user ruling, for
+[#76](https://github.com/davidlinnnn/data-ingestion/issues/76) scope 8):
+Canonical content is itself served, not only what the projections make of it.
+
+- **Who reads it.** A Source reads the Canonical content of its own Documents,
+  for example to show it in its own interface. An External Consumer reads it
+  for a user who is authorized to read the Document. The Source and the
+  External Consumer may be different teams.
+- **Through which path.** Both read through the serving layer, and the access
+  decision for every such read is enforced there, in one place. The two routes
+  of this section stay as they are: they answer only the registered service
+  identities, and the serving layer is the caller that reads through them for a
+  Source or an External Consumer.
+- **What exists today.** No route answers a Source or an External Consumer yet.
+  The route, its response and the rule for each read are #76's to design. Until
+  then "not Source-facing" above describes the two routes, and no longer the
+  content.
+
 - **Content:** `GET /read/v1/documents/{document_uid}/revisions/{canonical_revision_id}`
   returns the revision's content object as it was accepted (content spec §2),
   `Content-Type: application/json`.
