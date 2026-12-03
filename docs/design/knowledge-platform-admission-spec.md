@@ -667,7 +667,7 @@ Canonical content is itself served, not only what the projections make of it.
   - A fetch of one Document is decided wholly at the gateway.
   - A search is not. The gateway resolves the Resources the user may read and
     passes them on; the projection searches, ranks and counts only within them
-    (data-security design C1 to C3). The projection keeps that duty: it stops
+    (data-security design C2). The projection keeps that duty: it stops
     asking the authz API itself and filters by the list the gateway gives it.
   - The gateway is not built, and #76 designs it. Until it exists each reader
     verifies the user and calls the authz API itself (authorization guide §5),
