@@ -81,6 +81,9 @@ Document serves it, whatever the Document's readiness says.
 - When a Source adds a projection, a dashboard that treats "not `ready`" as a
   warning lights up for every Document. The flag `needs_source_action` is the
   warning condition.
+- A projection that will not process a Document has to report `skipped` for
+  it, or the Source's request never ends. Serving a revision needs no extra
+  report: the serving fact is the answer.
 - `deleted` is as true as the projections' reports: the platform judges from
   their serving facts and does not search their stores. Whether the report
   protocol becomes declarative is a separate, open question (#325).

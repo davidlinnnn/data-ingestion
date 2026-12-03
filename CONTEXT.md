@@ -275,9 +275,11 @@ interpret owner-defined stages, error reasons or method manifests.
 _Avoid_: Published View Version, platform-defined pipeline stages
 
 **Context Readiness**:
-What agents can currently read of a Document through the projections its Knowledge
-Profile requires: the latest Source Revision, an older one, none yet, or nothing
-because of deletion or withdrawal. Who must act is reported separately. It neither gates
+How much of a Document can be used now: nothing yet, its Canonical content only,
+some or all of the projections its Knowledge Profile requires (serving the latest
+Source Revision or an older one), or nothing because of deletion or withdrawal. A
+Document under deletion is not "deleted" until no projection holds it. Why a
+submission failed is reported on its request, not here. It neither gates
 publication nor grants access.
 _Avoid_: Canonical Acceptance, projection input readiness, publication approval, access grant
 

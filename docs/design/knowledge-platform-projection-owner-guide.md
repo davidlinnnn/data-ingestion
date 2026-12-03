@@ -347,6 +347,8 @@ body = {"count": len(entries), "digest": f"{digest:064x}"}
 
 ### 3.8 backfill 的回報
 
+**2026-12-03（[ADR-0017](../adr/0017-source-visible-status-states-confirmed-facts.md)，尚未實作，{#STATUS_DOCUMENT_TICKET}）：** 這個回報之後不再影響 readiness：Source 加進 Knowledge Profile 的 projection 立刻計入。路由與 SDK 的呼叫保留，回應不變。平台實作完成之前照本節做；之後送不送都可以。本節的改寫是 {#STATUS_GUIDES_TICKET}。
+
 | 問題 | 回答 |
 |---|---|
 | 做什麼、為什麼 | Source 的 Knowledge Profile 後來才加上這個 projection 時，平台要等 owner 說「這個 Source 的文件我都讀過了」，才把這個 projection 算進這些文件的 readiness；在那之前文件維持原本的 readiness |
@@ -468,7 +470,7 @@ SHA-256 不符或缺 header 的 `CONTENT_MISSING` 是 SDK 自己丟的：HTTP �
 
 | 問題 | 回答 |
 |---|---|
-| 做什麼、為什麼 | 回報一份文件在這個 Build 的處理進度與結果。平台用它顯示 `processing_failed`、`skipped`、`progress_stalled`，讓 Source 與平台維運者知道誰要處理。它不影響 readiness 與刪除判定 |
+| 做什麼、為什麼 | 2026-12-03（ADR-0017，尚未實作）：Source 的 request 之後會等到每個必要的 projection 都有定論才結束（規格 §5.5）。你提供了那個版本就算定論，不必另外回報；你不處理某份文件時，要回報 `skipped`，否則那張 request 不會結束。原文：回報一份文件在這個 Build 的處理進度與結果。平台用它顯示 `processing_failed`、`skipped`、`progress_stalled`，讓 Source 與平台維運者知道誰要處理。它不影響 readiness 與刪除判定 |
 | 什麼時候做 | 單位是（Build、`document_uid`、`canonical_revision_id`）。`POST /report/v1/builds/{build_id}/status-reports`。每次嘗試一個 `attempt_no`（owner 持久分配、只增不減），一次嘗試內 `seq` 從 1 遞增 |
 | 平台怎麼回 | `202` 是 ack（已接受）；`200` 是重送。`409 {"attempt_no", "seq"}`（沒有 `error` 欄位）：順序不對，body 是平台目前的位置。`409 BUILD_STATE`（有 `error` 欄位）：Build 已退役 |
 | 失敗怎麼辦 | 連線錯誤、`5xx`：重送。`409` 位置：從平台的位置接著送 |

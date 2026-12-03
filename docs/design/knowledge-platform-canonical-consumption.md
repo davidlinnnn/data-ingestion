@@ -108,6 +108,12 @@ TypeScript).
 | B5 | **Commit-time check** (review M3): before a store write (the platform performs it when it accepts the registration, §5.2), the revision being written must equal the platform's current revision for the Document, and the Document must not be deleted, withdrawn, blocked or moved out of the Resource; otherwise the result is dropped as superseded and later events reconcile again. This covers newer and older Source Revisions, method refreshes, canonical rollbacks and late results. **R-b:** a Wiki page's check covers every source of the page, not only the Document that triggered the rebuild. **Late landings:** the check and the store write are two steps, so a write can still land after its Document became ineligible. The contract does not promise that never happens; it promises that deletion is never judged enforced while such content is present (§5.2), is eventually removed, and that removal is eventually judged complete. Late landings are a metric (#78). **Wiki removal on deletion:** within the `applied` target, pages whose `sources[]` include D are hidden at query time; before `enforced`, they are regenerated from their remaining sources or deleted. Page sources are recorded by the pipeline, not trusted from model output. Pages that synthesise all sources (llm_wiki's `overview.md` and `index.md`) are the Wiki owner's to handle and are measured in the pilot; conformance tests that a failed preparation leaves no half-written page (review m9). Regenerating pages for a heavily cited Document may exceed 10 minutes (to #56/#31). **Superseded in part on 2026-11-14 and 2026-11-15** ([ADR-0014](../adr/0014-removal-by-projection-cleanup.md)): a Wiki page is not hidden at query time after a deletion, a withdrawal or a rebind; the Wiki's pipeline regenerates or deletes it within the cleanup time limit, whose target is the `enforced` target. The commit-time check itself stays. |
 | B6 | **Freshness** is the time of the Source Revision a product contains; a method-only recompute does not make a product fresher; a copy's freshness is its original revision's time. Wiki aggregate presentation belongs to #76. |
 
+Superseded on 2026-12-03 by [ADR-0017](../adr/0017-source-visible-status-states-confirmed-facts.md):
+B1's readiness rule. A projection added to a Knowledge Profile counts toward
+readiness at once, and the owner's backfill report no longer changes it
+([admission specification §7.1](knowledge-platform-admission-spec.md#71-readiness)).
+B1's inclusion rule is unchanged.
+
 ### C. Reporting and deletion
 
 | ID | Decision |

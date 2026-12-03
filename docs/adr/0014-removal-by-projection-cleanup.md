@@ -35,6 +35,11 @@ content, for withdrawal and for rebind), during the review of the
   the deletion is recorded, the status shows `deleted`, the catalog fields are
   cleared and the event is in the Change Feed. It no longer means that agents
   cannot find the content; that is `enforced`.
+  Amended on 2026-12-03 by
+  [ADR-0017](0017-source-visible-status-states-confirmed-facts.md): the status
+  no longer shows `deleted` at `applied`. The Document is `deleting` until the
+  platform judges that no projection holds it, and a Source sees the delete
+  request as `processing`, then `succeeded`. The decision above is unchanged.
 - A reader filters and checks on the Resource its own store records for a
   Document, kept current by the Change Feed. E2's rule that an index's copy of a
   Resource is never authority for a read decision is withdrawn for v1.

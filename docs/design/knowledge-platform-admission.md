@@ -516,6 +516,12 @@ projections: [retrieval, llm-wiki]   # Projection Types whose products the Sourc
 
 ### Readiness and attention (Q8.2, Q8.2b, Q8.2c, R7a, R7c, R9, R11)
 
+Superseded on 2026-12-03 by [ADR-0017](../adr/0017-source-visible-status-states-confirmed-facts.md):
+the `attention[]` list is removed, and a Source sees a problem as an error on a
+request; readiness gains `canonical_ready`, `partially_ready`, `deleting` and
+`deleted`. Q8.2c (readiness gates nothing) stands. See the
+[admission specification §7.1 and §7.2](knowledge-platform-admission-spec.md#71-readiness).
+
 Status separates two questions.
 
 **`readiness`: what agents can read.** Required projections are the
