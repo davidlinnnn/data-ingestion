@@ -46,6 +46,14 @@
 
 **判定集中在一處，執行分散在各讀取端。** 所有讀取端都問同一支 authz API，自己不保存權限。更換授權來源時，讀取端與 Source 都不用改。
 
+**之後的方向（使用者 2026-12-03 裁決；由 [#76](https://github.com/davidlinnnn/data-ingestion/issues/76) 範圍 1 記錄並設計，還沒有實作）：** Canonical 內容的讀取路由（[admission 規格](knowledge-platform-admission-spec.md) §5.9）與 Retrieval、LLM-Wiki 的搜尋 API 前面，預計加一層共用的 serving gateway，在那一層驗證身分並授權讀取。
+
+- 依 ID 讀一份文件的 Canonical 內容：serving gateway 可以完整決定。
+- 搜尋：serving gateway 取得這個使用者可讀的 Resource 清單，交給讀取端；讀取端只在這份清單的範圍內搜尋、排名、計數。讀取端的這項義務不會消失，只是從自己問 authz API，變成照 serving gateway 給的清單過濾。
+- 讀取端只接受來自 serving gateway 服務身分的清單。其他呼叫方給的清單不能當成授權依據；沒有清單的請求不給內容。
+- serving gateway 建好之前，本文的做法不變：各讀取端自己驗證使用者、自己問 authz API，也不接受呼叫方傳入的 Resource 清單。authz API 的路由不因這個方向而改變。
+- 留給 #76 的：serving gateway 從哪裡取得判定與文件所屬的 Resource、清單怎麼傳與大小上限、要不要把驗證過的使用者往下傳、讀取端自己記錄所屬 Resource 的單一項目（Wiki 頁、命中的段落）怎麼處理、怎麼確保讀取端不能被繞過 serving gateway 直接呼叫、判定由誰記錄、拿不到判定時回什麼。
+
 **pilot 現況：全部放行。** pilot 不做存取控制，後果是每個通過身分驗證的使用者都讀得到這套部署裡的所有文件。這是 2026-11-13 接受的後果。部署設定不是 `pilot` 時，全放行會拒絕啟動；這個防護只和設定一樣可靠。
 
 **移除不是立即的。** 文件被刪除、撤回或改綁之後，內容由各讀取端在清理時限內清掉，目標是 10 分鐘。讀取端在查詢當下不向平台確認文件現況（[ADR-0014](../adr/0014-removal-by-projection-cleanup.md)）。
@@ -652,6 +660,8 @@ admission 和 authz API 在同一個 process，直接呼叫[授權介面](../../
 
 讀取端必須做到下列各項。SDK（#127）會把它們包起來；不用 SDK 的讀取端照 HTTP 契約自己實作。
 
+2026-12-03：之後預計在讀取端前面加一層 serving gateway，方向見 §1。它建好之前，本節不變。
+
 1. **驗證使用者。** 把 tSSO token 交給身分驗證元件，用解出的帳號 id 當 `subject.id`。不接受呼叫方在參數裡宣稱的使用者 id。
 2. **單一文件（搜尋命中、引用的段落）。** 對這份文件所屬的 Resource 呼叫 `check`，`outcome` 等於 `allow` 才給。所屬的 Resource 用讀取端自己記錄的值，由第 5 點維持。
 3. **Wiki 頁面。** 對頁面所屬的 Resource 呼叫 `check`，`allow` 才給。
@@ -759,6 +769,7 @@ while True:
 | 項目 | 狀態 | 票 |
 |---|---|---|
 | `check`、`list_resources`、全放行、authz API | 已完成，在 `dev` | #113 |
+| serving gateway（§1） | 方向，未設計 | #76 |
 | `503`、列表回應、`trace_id` 取自 header、`X-Trace-Id`、健康檢查、metrics、log、能分頁的 fake | 已完成，在 `dev` | #204 |
 | Resource 登記（Source 的 key）、完整識別碼、憑證登錄 | 已完成 | #114 |
 | 宣告與 finalize 的放置檢查 | 未實作，在 #114 之後 | #96 |
