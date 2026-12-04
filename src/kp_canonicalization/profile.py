@@ -17,50 +17,100 @@ PROFILES_DIR = Path(__file__).parent / "profiles"
 # The inference egresses of the data-security design §5; a new one updates §5 in the same PR.
 Service = Literal["vlm", "summary", "d3"]
 SERVICES: tuple[Service, ...] = ("vlm", "summary", "d3")
-# The runtime keys the code reads, as dotted paths, each a number; else the profile does not
-# load. Workflow code reads some of them, where a bad value would retry the task forever.
-REQUIRED_RUNTIME = (
-    "heartbeat_interval_s",
-    "heartbeat_timeout_s.inference",
-    "heartbeat_timeout_s.vlm",
-    "heartbeat_timeout_s.summary",
-    "heartbeat_timeout_s.d3",
-    "start_to_close_s.orchestration",
-    "start_to_close_s.inference",
-    *(
-        f"activity_retry.{queue}.{key}"
-        for queue in ("orchestration", "inference", "vlm", "summary", "d3")
-        for key in ("initial_s", "multiplier", "cap_s", "max_attempts")
+# Named after what their workers can run; each Processing Profile version has its own.
+Queue = Literal["orchestration", "inference", "vlm", "summary", "d3"]
+QUEUES: tuple[Queue, ...] = ("orchestration", "inference", "vlm", "summary", "d3")
+
+# The service settings the worker command reads for each queue that calls a service.
+QUEUE_RUNTIME: dict[Queue, tuple[str, ...]] = {
+    "vlm": ("vlm_request_deadline_s.connect", "vlm_request_deadline_s.total"),
+    "summary": (
+        "summary_request_deadline_s.connect",
+        "summary_request_deadline_s.total",
+        "summary_requests_per_worker",
     ),
-    "external_start_to_close_slack_s",
-    "vlm_request_deadline_s.connect",
-    "vlm_request_deadline_s.total",
-    "d3_request_deadline_s.connect",
-    "d3_request_deadline_s.total",
-    "d3_concurrency_per_document",
-    "summary_request_deadline_s.connect",
-    "summary_request_deadline_s.total",
-    "summary_budget_s",
-    "summary_concurrency_per_document",
-    "summary_requests_per_worker",
-    *(f"retry.{key}" for key in ("initial_s", "multiplier", "cap_s", "max_attempts")),
-    "vlm_concurrency_per_document",
-    "request_cap.per_item",
-    "request_cap.per_section",
-    "request_cap.extra",
-    "enrichment_stage_budget_s.hard",
-    "parse_group_pages",
-    "preflight.max_pages",
-    "preflight.max_bytes",
-    "preflight.max_page_pixels",
-    "status_report_budget_s",
-)
+    "d3": ("d3_request_deadline_s.connect", "d3_request_deadline_s.total"),
+}
 
 
-def latest_profile() -> Path:
-    """The bundled paper-pdf file with the highest version: the one this tree's method packages
-    load, since an older file names method versions the tree has moved past."""
-    return max(PROFILES_DIR.glob("paper-pdf@*.yaml"), key=lambda p: int(p.stem.rpartition("@")[2]))
+def latest_profile(family: str = "paper-pdf") -> Path:
+    """The bundled file of `family` with the highest version: the one this tree's method
+    packages load, since an older file names method versions the tree has moved past."""
+    paths = list(PROFILES_DIR.glob(f"{family}@*.yaml"))
+    if not paths:
+        raise ProfileError(f"{PROFILES_DIR}: no {family}@<N>.yaml")
+    return max(paths, key=lambda p: int(p.stem.rpartition("@")[2]))
+
+
+def family(profile_id: str) -> str:
+    """The family of a Processing Profile version, `paper-pdf` for `paper-pdf@2`: the workflow
+    type its requests start, and kp_canonicalization.families.<family with _>, its code."""
+    return profile_id.rpartition("@")[0]
+
+
+def family_code(name: str) -> ModuleType:
+    """The module of family `name` (families/__init__.py says what it declares)."""
+    module = f"kp_canonicalization.families.{name.replace('-', '_')}"
+    try:
+        return importlib.import_module(module)
+    except ModuleNotFoundError as exc:
+        if exc.name != module:
+            raise  # the family's module exists; something it imports does not
+        raise ProfileError(f"no code for family {name}: {exc}") from exc
+
+
+def profile_queues(profile_id: str) -> tuple[Queue, ...]:
+    """The task queues that the bundled file of profile_id declares, read from that file alone,
+    so that it answers for a version this tree no longer loads; QUEUES when the file declares
+    none or this tree has no such file."""
+    path = PROFILES_DIR / f"{profile_id}.yaml"
+    try:
+        data = yaml.safe_load(path.read_text())
+    except FileNotFoundError:
+        return QUEUES
+    except (OSError, yaml.YAMLError) as exc:
+        raise ProfileError(f"{path}: {exc}") from exc
+    return _queues(data, path)
+
+
+def _check_feeds_mapper(data: dict[str, Any], methods: dict[str, "Method"], path: Path) -> None:
+    """`feeds_mapper`, which scripts/check-method-versions reads: {listed method id: [repo path,
+    ...]}, the code besides the method package that decides the Canonical content. Only
+    paper-pdf may leave it out (its finalize and status rules then feed canonical-mapping), so
+    another family's finalize never goes unguarded."""
+    if "feeds_mapper" not in data:
+        if family(str(data["profile"])) != "paper-pdf":
+            raise ProfileError(f"{path}: missing feeds_mapper, the code that feeds its mapper")
+        return
+    feeds = data["feeds_mapper"]
+    if not isinstance(feeds, dict) or not all(
+        method in methods
+        and isinstance(paths, list)
+        and paths
+        and all(isinstance(p, str) and p.startswith("src/") for p in paths)
+        for method, paths in feeds.items()
+    ):
+        raise ProfileError(
+            f"{path}: feeds_mapper must map listed method ids to lists of src/ paths"
+        )
+
+
+def _queues(data: Any, path: Path) -> tuple[Queue, ...]:
+    """The file's `queues`, a list of distinct QUEUES names with orchestration (the queue a
+    request starts on); QUEUES without the key."""
+    if not isinstance(data, dict) or "queues" not in data:
+        return QUEUES
+    queues = data["queues"]
+    if not isinstance(queues, list):
+        raise ProfileError(f"{path}: queues must be a list")
+    for queue in queues:
+        if queue not in QUEUES:
+            raise ProfileError(f"{path}: unknown queue {queue!r}; known: {', '.join(QUEUES)}")
+        if queues.count(queue) > 1:
+            raise ProfileError(f"{path}: queues lists {queue} twice")
+    if "orchestration" not in queues:
+        raise ProfileError(f"{path}: queues must include orchestration")
+    return tuple(queues)
 
 
 class ProfileError(Exception):
@@ -119,7 +169,12 @@ class ProcessingProfile:
     status_rule: str
     methods: dict[str, Method]  # keyed by method id, in file order
     limitations: tuple[Limitation, ...]
-    runtime: dict[str, Any]  # has every REQUIRED_RUNTIME key; never enters a reuse key
+    runtime: dict[str, Any]  # has its family's REQUIRED_RUNTIME keys; never enters a reuse key
+    queues: tuple[Queue, ...] = QUEUES  # the task queues its workers serve
+
+    @property
+    def family(self) -> str:
+        return family(self.id)
 
     @property
     def quality_check(self) -> Method | None:
@@ -130,20 +185,27 @@ class ProcessingProfile:
 def load_profile(path: Path) -> ProcessingProfile:
     """Load a profile yaml and check it against the method packages.
 
-    Raises ProfileError when a required key (profile, status_rule, methods, limitations,
-    runtime) is missing, a methods key is not `<id>@<int>`, a method's package
-    (kp_canonicalization.methods.<id with _>) does not exist, or the package's ID or VERSION
-    differs from the listed `<id>@<version>`, a method's service is not one of SERVICES, a
-    REQUIRED_RUNTIME key is missing or not a number, or a Quality Check judges a listed method
-    at other versions only. When the package is missing or its VERSION is past the listed one,
-    the error names the profile's release branch, the tree that still loads it.
+    Raises ProfileError when a required key (profile, status_rule, methods, limitations, runtime) is
+    missing, the profile's family has no module under kp_canonicalization.families, `queues` or
+    `feeds_mapper` is malformed (_queues, _check_feeds_mapper), a methods key is not `<id>@<int>`, a
+    method's package (kp_canonicalization.methods.<id with _>) does not exist, or the package's ID
+    or VERSION differs from the listed `<id>@<version>`, a method's service is not one of SERVICES,
+    a key of its family's REQUIRED_RUNTIME is missing or not a number, or a Quality Check judges a
+    listed method at other versions only. When the package is missing or its VERSION is past the
+    listed one, the error names the profile's release branch, the tree that still loads it.
     """
     try:
         data = yaml.safe_load(path.read_text())
         for key in ("profile", "status_rule", "methods", "limitations", "runtime"):
             if key not in data:
                 raise ProfileError(f"{path}: missing required key {key}")
-        for dotted in REQUIRED_RUNTIME:
+        try:
+            code = family_code(family(str(data["profile"])))
+        except ProfileError as exc:
+            raise ProfileError(f"{path}: {exc}") from exc
+        queues = _queues(data, path)
+        served = [key for queue in queues for key in QUEUE_RUNTIME.get(queue, ())]
+        for dotted in (*code.REQUIRED_RUNTIME, *served):
             section = data["runtime"]
             for part in dotted.split("."):
                 if not isinstance(section, dict) or part not in section:
@@ -193,12 +255,14 @@ def load_profile(path: Path) -> ProcessingProfile:
             for method in methods.values():
                 if method.id in judged_ids and method.ref not in check.checks:
                     raise ProfileError(f"{path}: {check.ref} has no check for {method.ref}")
+        _check_feeds_mapper(data, methods, path)
         return ProcessingProfile(
             id=data["profile"],
             status_rule=data["status_rule"],
             methods=methods,
             limitations=tuple(Limitation(**entry) for entry in data["limitations"]),
             runtime=data["runtime"],
+            queues=queues,
         )
     except (OSError, yaml.YAMLError, KeyError, TypeError, ValueError, AttributeError) as exc:
         raise ProfileError(f"{path}: {exc}") from exc

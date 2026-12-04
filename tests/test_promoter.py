@@ -21,6 +21,7 @@ from temporalio.worker import UnsandboxedWorkflowRunner, Worker, WorkerDeploymen
 from kp_canonicalization import cli
 from kp_canonicalization.promoter import promote
 from kp_canonicalization.workflow import QUEUES
+from tests import demo_family
 
 pytestmark = pytest.mark.network
 
@@ -261,3 +262,21 @@ async def visible(client: Client, query: str) -> None:
             return
         await asyncio.sleep(0.1)
     raise TimeoutError(query)
+
+
+async def test_a_version_that_declares_four_queues_is_made_current_without_d3(
+    client, tmp_path, monkeypatch
+):
+    """#344: the promoter waits for the queues the profile declares. paper-pdf still waits for
+    five: see the first test, whose version has no declaration."""
+    demo_family.install(monkeypatch, tmp_path)
+    wanted = {"demo-1": {"builds": ["r1"], "current": "r1"}}
+
+    async with build(client, "r1", queues=tuple(demo_family.QUEUES), deployment="demo-1"):
+        for _ in range(80):
+            assert await promote(client, wanted) == []
+            if (await state(client, "demo-1"))[0] == "r1":
+                break
+            await asyncio.sleep(0.5)
+        else:
+            raise TimeoutError(f"demo-1 not current: {await state(client, 'demo-1')}")

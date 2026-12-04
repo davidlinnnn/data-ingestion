@@ -18,7 +18,8 @@ from temporalio.api.workflowservice.v1 import (
 from temporalio.client import Client
 from temporalio.service import RPCError, RPCStatusCode
 
-from kp_canonicalization.workflow import QUEUES, task_queue
+from kp_canonicalization.profile import profile_queues
+from kp_canonicalization.workflow import profile_id, task_queue
 
 log = logging.getLogger(__name__)
 
@@ -31,14 +32,15 @@ async def promote(
     {deployment name: {"builds": [image tag, ...], "current": image tag}}. Returns the alarms,
     one line each; a run that returns any must end non-zero. It logs what it did or waits for.
 
-    A listed deployment: `current` becomes the current version once Temporal lists all five
-    queues for that build, which it does from each queue's first poll on; until then the run
-    waits. Temporal lists a build in the deployment shortly before it finds the build's version;
-    a run in between changes nothing in that deployment and leaves it to the next run. A build
-    that is off `builds` and not current is deleted once Temporal allows it (drained, pollers
-    forgotten). Alarms: the wanted build is not current stale_after after Temporal first saw it;
-    workflows are still open on a build that is off `builds`. A build no pod of which ever polled
-    is unknown to Temporal and raises nothing here.
+    A listed deployment: `current` becomes the current version once Temporal lists every queue its
+    Processing Profile version declares for that build (profile.profile_queues: the five when its
+    file in this image declares none or this image has no file of it), which it does from each
+    queue's first poll on; until then the run waits. Temporal lists a build in the deployment
+    shortly before it finds the build's version; a run in between changes nothing in that deployment
+    and leaves it to the next run. A build that is off `builds` and not current is deleted once
+    Temporal allows it (drained, pollers forgotten). Alarms: the wanted build is not current
+    stale_after after Temporal first saw it; workflows are still open on a build that is off
+    `builds`. A build no pod of which ever polled is unknown to Temporal and raises nothing here.
 
     An unlisted deployment is retired: when visibility counts no open workflow on its
     orchestration queue, it is set unversioned, then each version is deleted once Temporal
@@ -101,7 +103,8 @@ async def _follow(
         if polled is None:
             # Temporal creates a version after it lists the build (#216): the next run decides.
             return _waits(name, want, "has no version in Temporal", first_seen, stale_after)
-        missing = sorted({task_queue(name, queue) for queue in QUEUES} - polled)
+        declared = profile_queues(profile_id(name))
+        missing = sorted({task_queue(name, queue) for queue in declared} - polled)
         if not missing:
             await _set_current(client, name, want)
             log.info("%s: current %s -> %s", name, current or "none", want)
