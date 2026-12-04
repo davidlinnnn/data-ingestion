@@ -33,7 +33,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from markdown_it import MarkdownIt
-from markdown_it.rules_block import StateBlock
+from markdown_it.rules_block import StateBlock, reference
 from markdown_it.rules_block.paragraph import paragraph
 from markdown_it.rules_inline import StateInline, html_inline, image, link
 from markdown_it.token import Token
@@ -47,7 +47,7 @@ LINE_END = re.compile(r"\r\n|\r|\n")  # CommonMark §2.1, not str.splitlines
 FOOTNOTE_DEFINITION = re.compile(r" {0,3}\[\^[^\]\s]+\]:")
 HTML_IMG = re.compile(r"<img[\s/>]", re.IGNORECASE)
 COMMENTS_ONLY = re.compile(r"\s*(?:<!--.*?-->\s*)*", re.DOTALL)
-QUOTE_MARKER = re.compile(r" {0,3}>[ \t]?")
+QUOTE_MARKER = re.compile(r" {0,3}>")
 LIST_MARKER = re.compile(r"( {0,3})(\d{1,9}[.)]|[-+*])([ \t]*)")
 
 
@@ -56,7 +56,7 @@ def parse(main: bytes) -> dict[str, Any]:
     source = main.decode("utf-8-sig").replace("\0", "�")  # markdown-it's own NUL rule
     env: dict[str, Any] = {}
     tokens = _parser().parse(source, env)
-    walk = _Walk(LINE_END.split(source))
+    walk = _Walk(LINE_END.split(source), env.get("written_targets", {}))
     walk.run(tokens)
     for ref in [*env.get("references", {}).values(), *env.get("duplicate_refs", [])]:
         walk.omit("LINK_DEFINITION", ref["map"])
@@ -73,6 +73,7 @@ def _parser() -> MarkdownIt:
     md = MarkdownIt("commonmark", {"store_labels": True}).enable("table").use(front_matter_plugin)
     md.validateLink = lambda url: True  # CommonMark's reading of every target; nothing renders here
     md.block.ruler.before("reference", "footnote_definition", _footnote_definition)
+    md.block.ruler.at("reference", _written_reference)
     for name, rule in (("link", link), ("image", image), ("html_inline", html_inline)):
         md.inline.ruler.at(name, _spanned(rule, name if name != "link" else "link_open"))
     return md
@@ -84,6 +85,25 @@ def _footnote_definition(state: StateBlock, start: int, end: int, silent: bool) 
         return False
     line = state.src[state.bMarks[start] + state.tShift[start] : state.eMarks[start]]
     return bool(FOOTNOTE_DEFINITION.match(line)) and paragraph(state, start, end, False)
+
+
+def _written_reference(state: StateBlock, start: int, end: int, silent: bool) -> bool:
+    """The reference rule, keeping each new label's destination and title as written."""
+    before = set(state.env.get("references", {}))
+    if not reference(state, start, end, silent):
+        return False
+    for label in set(state.env.get("references", {})) - before:
+        written = state.getLines(start, state.line, state.blkIndent, False)
+        state.env.setdefault("written_targets", {})[label] = _after_label(written)
+    return True
+
+
+def _after_label(definition: str) -> str:
+    """What follows `[label]:` in a link reference definition, as written."""
+    i = definition.index("[") + 1
+    while definition[i] != "]":
+        i += 2 if definition[i] == "\\" else 1
+    return definition[i + 2 :].strip()
 
 
 def _spanned(rule: Any, token_type: str) -> Any:
@@ -123,8 +143,9 @@ class _Inline:
 
 
 class _Walk:
-    def __init__(self, lines: list[str]) -> None:
+    def __init__(self, lines: list[str], written_targets: dict[str, str]) -> None:
         self.lines = lines
+        self.written_targets = written_targets  # normalized label -> destination and title
         self.blocks: list[dict[str, Any]] = []
         self.omitted: list[dict[str, Any]] = []
         self.html_image_lines: set[int] = set()
@@ -350,7 +371,8 @@ class _Walk:
             return
         edits.extend((ps, pe, "") for _, p in images for ps, pe in [p["span"]])
         if "label" in link_open.meta:  # a reference link, written with its target inline
-            edits.append((label_end + 1, e, _inline_target(link_open)))
+            target = self.written_targets[link_open.meta["label"]]
+            edits.append((label_end + 1, e, f"({target})"))
 
     @staticmethod
     def span_lines(src: str, first: int, s: int, e: int) -> set[int]:
@@ -367,7 +389,7 @@ class _Walk:
                 m = QUOTE_MARKER.match(text)
                 if m is None:
                     return text  # a lazy continuation line
-                text = text[m.end() :]
+                text = _after_quote_marker(text, m.end())
             elif line == c.line:
                 text = _lead_expanded(text)[c.drop :]
             else:
@@ -450,18 +472,17 @@ def _edited(src: str, first: int, edits: list[tuple[int, int, str]]) -> tuple[st
     return "\n".join(r for r in rows if r.strip(" \t")).strip(" \t"), kept
 
 
-def _inline_target(link_open: Token) -> str:
-    href = str(link_open.attrs["href"])
-    target = f"<{href}>" if re.search(r"[\s()<>]", href) or not href else href
-    title = link_open.attrs.get("title")
-    if title:
-        escaped = str(title).replace("\\", "\\\\").replace('"', '\\"')
-        target += f' "{escaped}"'
-    return f"({target})"
-
-
 def _prefixed(prefix: str, markdown: str) -> str:
     return "\n".join(prefix + line if line else prefix.rstrip() for line in markdown.split("\n"))
+
+
+def _after_quote_marker(text: str, end: int) -> str:
+    """`text` after a quote marker ending at `end` and its optional space; a tab there gives up
+    one column (CommonMark §5.1)."""
+    if text[end : end + 1] == "\t":
+        # shortcut: the tab's stop is counted from this text's start, not the source line's
+        return " " * (3 - end % 4) + text[end + 1 :]
+    return text[end + 1 :] if text[end : end + 1] == " " else text[end:]
 
 
 def _lead_expanded(text: str) -> str:

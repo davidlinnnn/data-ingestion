@@ -220,11 +220,23 @@ def test_text_drops_the_syntax_and_reads_a_line_break_as_a_space():
 def test_a_reference_link_is_written_with_its_target_inline_and_its_definition_omitted():
     source = '[a][r], [r] and [b][]\n\n[r]: <my url> "T"\n[b]: /b\n'
     parsed = markdown_parse.parse(source.encode())
-    assert parsed["blocks"][0]["markdown"] == '[a](my%20url "T"), [r](my%20url "T") and [b](/b)'
+    assert parsed["blocks"][0]["markdown"] == '[a](<my url> "T"), [r](<my url> "T") and [b](/b)'
     assert [(o["reason"], o["locators"][0]["line_start"]) for o in parsed["omitted"]] == [
         ("LINK_DEFINITION", 3),
         ("LINK_DEFINITION", 4),
     ]
+
+
+def test_a_reference_links_target_is_written_as_its_definition_writes_it():
+    source = '[t][x] and [y]\n\n[x]: /中文\n[y]:\n  <my url>\n  "T"\n'
+    assert block(source)["markdown"] == '[t](/中文) and [y](<my url>\n  "T")'
+
+
+def test_a_tab_after_a_quote_marker_gives_up_one_column():
+    b = block(">\t\tcode\n")
+    assert (b["kind"], b["text"]) == ("code", "  code")
+    reparsed = block(b["markdown"] + "\n")
+    assert (reparsed["kind"], reparsed["text"]) == ("code", "  code")
 
 
 def test_a_block_in_a_list_item_is_indented_to_the_items_content_and_quoted_once_per_level():
