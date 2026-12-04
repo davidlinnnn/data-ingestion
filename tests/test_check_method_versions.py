@@ -7,6 +7,7 @@ import pytest
 SCRIPT = Path(__file__).parents[1] / "scripts/check-method-versions"
 PROFILE = "src/kp_canonicalization/profiles/demo@1.yaml"
 FORMULA = "src/kp_canonicalization/methods/formula/"
+METHODS = "src/kp_canonicalization/methods/"
 
 
 def git(repo: Path, *args: str) -> None:
@@ -251,3 +252,44 @@ def test_the_markdown_mapper_package_is_held_to_its_version(repo):
     assert unbumped.returncode == 1
     assert "methods/markdown_mapping/: changed without raising VERSION" in unbumped.stdout
     assert bumped.returncode == 0
+
+
+@pytest.mark.parametrize(
+    "fed",
+    [
+        "src/kp_canonicalization/stages/markdown_finalize.py",
+        "src/kp_canonicalization/status_rules/v1.py",
+        "src/kp_canonicalization/methods/canonical_mapping/__init__.py",
+    ],
+)
+def test_the_markdown_drafts_released_copy_guards_its_finalize_and_both_mappers(repo, fed):
+    """#350, #57 M2: markdown@1's draft, released as is, makes a change to the Markdown finalize,
+    the status rules or canonical-mapping (whose check_content and incomplete() decide the
+    Markdown content) fail without a VERSION bump of the guarding package."""
+    import yaml
+
+    real = Path(__file__).parents[1]
+    draft = yaml.safe_load((Path(__file__).parent / "profiles/markdown-dev.yaml").read_text())
+    for paths in draft["feeds_mapper"].values():
+        assert all((real / p).exists() for p in paths)  # a typo would guard nothing
+    released = {"released": True, **draft}
+    write(repo, "src/kp_canonicalization/profiles/markdown@1.yaml", yaml.safe_dump(released))
+    for ref in draft["methods"]:
+        package = ref.split("@")[0].replace("-", "_")
+        write(repo, f"{METHODS}{package}/__init__.py", (real / METHODS / package / "__init__.py")
+              .read_text())  # fmt: skip
+    for paths in draft["feeds_mapper"].values():
+        for p in paths:
+            if not p.endswith("/"):
+                write(repo, p, (real / p).read_text())
+    write(repo, "src/kp_canonicalization/status_rules/v1.py", "RULE = 1\n")
+    git(repo, "add", "-A")
+    git(repo, "commit", "-q", "-m", "release markdown@1")
+    git(repo, "branch", "-f", "dev")
+    write(repo, fed, (repo / fed).read_text() + "\n# changed\n")
+
+    result = check(repo)
+
+    guard = "canonical_mapping" if "canonical_mapping" in fed else "markdown_mapping"
+    assert result.returncode == 1
+    assert f"methods/{guard}/: changed without raising VERSION" in result.stdout
