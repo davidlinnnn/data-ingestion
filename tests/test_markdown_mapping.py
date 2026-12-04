@@ -345,6 +345,16 @@ def test_a_range_without_its_reasons_form_fails_coverage(reason, lines, source):
     assert caught.value.metadata["detail"] == f"{reason} lines {lines[0]}-{lines[1]}"
 
 
+@pytest.mark.parametrize(
+    "source",
+    ["---\na: 1\n---\n", "----\na: 1\n-----  \n", "--- x\na: 1\n   ---\n", "---\r\na\r\n---\r\n"],
+)
+def test_every_front_matter_the_parser_omits_has_its_form(source):
+    parsed = markdown_parse.parse(source.encode())
+    assert [o["reason"] for o in parsed["omitted"]] == ["FRONT_MATTER"]
+    mapping._coverage(parsed, source.encode())
+
+
 def test_ranges_in_containers_have_their_form_once_the_markers_are_removed():
     source = "> - ---\n> - <!-- a\n>   b -->\n- [l]:\n  /u\n- * * *\n"
     parsed = markdown_parse.parse(source.encode())
@@ -420,6 +430,7 @@ def reparse_differences(content: dict, source: str) -> list[str]:
         "- a\n\n[l]: /u\n\n    code\n",  # into the list: the omitted definition ended it
         "- a\n\n***\n\n    code\n",  # into the list: so did the omitted break
         ">  step\nnext\n==\n",  # lazy line: quoted, its underline makes a heading
+        "![t](<https://h/u(v>)\n",  # not captured: an unbalanced parenthesis in the target
     ],
 )
 async def test_each_class_spec_32_names_is_seen_as_a_kind_or_text_difference(source):

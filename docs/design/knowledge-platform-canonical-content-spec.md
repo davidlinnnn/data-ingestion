@@ -145,22 +145,27 @@ nesting, with these differences and no others:
   can lose its `parent`. A picture stands in a paragraph of its own, so the block it was lifted
   from is not its parent there.
 - **A list item whose `markdown` is its marker alone** does not hold the blocks after it. They
-  are read outside the item, with its indentation still before them, so their kinds and texts
-  can change too, in these ways only: an indented code block or a raw HTML block keeps the extra
-  columns in its text, a block indented four columns or more becomes code, and a level-1
-  heading can become the `title`.
+  are read as their `markdown` reads outside any list item, its indentation still before them,
+  so their kinds, texts and number can change too: for example an indented code block or a raw
+  HTML block keeps the extra columns in its text, blocks indented four columns or more become
+  one code block, and a level-1 heading can become the `title`.
 - **An image lifted from a table cell** is there twice: in the table's `markdown`, as written,
   and as its picture block.
 - **A block after a list** that the body Markdown indents as far as an item's content is read
-  inside that item, so an indented code block there becomes a paragraph or a list item, its
-  indentation dropped. Two things bring it there: the body writes a list marker with no
-  indentation before it and one space after it, so an item's content can start left of where
-  the source's did; and a range that ended the list in the source is omitted (§3.4: an HTML
-  comment, a link reference definition, a thematic break), so nothing is left between them.
+  as part of that item, as its `markdown` reads without that indentation, so its kind and text
+  can change too: for example an indented code block becomes the paragraph, heading or list
+  item its text reads as, and a raw HTML block loses its leading spaces. Two things bring it
+  there: the body writes a list marker with no indentation before it and one space after it,
+  so an item's content can start left of where the source's did; and a range that ended the
+  list in the source is omitted (§3.4: an HTML comment, a link reference definition, a
+  thematic break), so nothing is left between them.
 - **A lazy continuation line** (CommonMark §5.1, §5.2: a paragraph's line that its containers'
   markers or indentation do not reach) is written indented and quoted as its block's other lines
-  are, so it can be read as a block of its own (a list item under a list item), or as a setext
-  underline that makes its paragraph a heading (in a block quote).
+  are, and is read so: for example as a list item under a list item, or as a setext underline
+  that makes its paragraph a heading in a block quote.
+- **A picture whose `image` is `null`** and whose `source_target` holds an unbalanced
+  parenthesis (written in angle brackets or escaped in the source) is read as text, not as an
+  image: its `markdown` writes the target without angle brackets.
 
 Every image (`![…](…)`, inline or by reference) is a picture block of its own, wherever it
 stands: in a paragraph, a heading or a table cell, inside a link or emphasis. It comes right

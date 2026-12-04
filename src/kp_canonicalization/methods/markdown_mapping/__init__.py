@@ -57,7 +57,7 @@ MARKS = re.compile(r"[ \t>]*")
 LIST_MARKER = re.compile(r"(?:\d{1,9}[.)]|[-+*])(?:[ \t]+|$)")
 THEMATIC_BREAK = re.compile(r"(?:\*[ \t]*){3,}|(?:-[ \t]*){3,}|(?:_[ \t]*){3,}")  # §4.1
 COMMENTS = re.compile(r"\s*<!--.*?-->(?:\s*<!--.*?-->)*\s*", re.DOTALL)
-FRONT_MATTER = re.compile(r"---[ \t]*")
+FRONT_MATTER_OPEN, FRONT_MATTER_CLOSE = re.compile(r"---.*"), re.compile(r"[ \t]*-{3,}[ \t]*")
 
 
 async def build(result: dict[str, Any], parsed: dict[str, Any], store: ObjectStore) -> dict:
@@ -209,7 +209,8 @@ def _has_form(reason: str, lines: list[str], first: int) -> bool:
         return (
             first == 1
             and len(lines) >= 2
-            and all(FRONT_MATTER.fullmatch(lines[i]) for i in (0, -1))
+            and FRONT_MATTER_OPEN.fullmatch(lines[0]) is not None
+            and FRONT_MATTER_CLOSE.fullmatch(lines[-1]) is not None
         )
     rest = "".join("\n" + MARKS.sub("", line, count=1) for line in lines[1:])
     for bare in _bare(lines[0]):
