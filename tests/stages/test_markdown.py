@@ -35,6 +35,7 @@ from kp_canonicalization.stages import (
     Runtime,
     enrich_local,
     enrich_vlm,
+    error_block,
     markdown,
 )
 from tests.conftest import DEV_PROFILE
@@ -138,9 +139,10 @@ async def failure(coroutine) -> ProcessingFailure:
 
 
 def is_source_rejection(err: ProcessingFailure, reason: str) -> bool:
-    block = err.details()
-    return (block["cause"], block["category"], block["reason"], block["retryable"]) == (
-        "source", "source", reason, False,
+    """The error block admission reads: cause source (a rejection), not retryable."""
+    block = error_block(err.details(), "2026-12-05T00:00:00Z", "sup_1")
+    return (block["reason"], block["retryable"], block["metadata"]["cause"]) == (
+        reason, False, "source",
     )  # fmt: skip
 
 
@@ -288,7 +290,7 @@ MATCHING = [
     ("doc.md", "a.png#top", "a.png", False),
     ("doc.md", "img\\a.png", "img\\a.png", True),  # a backslash is no separator
     ("doc.md", "img\\a.png", "img/a.png", False),
-    ("doc.md", "%FF.png", "\u00ff.png", False),  # does not decode as UTF-8
+    ("doc.md", "%FF.png", "\ufffd.png", False),  # does not decode as UTF-8
     ("doc.md", "img/a.png", "img/./a.png", True),  # the attachment's . segments dropped
 ]
 
