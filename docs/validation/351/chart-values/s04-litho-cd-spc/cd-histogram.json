@@ -1,0 +1,42 @@
+{
+ "image": "assets/cd-histogram.png",
+ "values": [
+  {
+   "series": null,
+   "category": null,
+   "x": 43.75,
+   "value": 3
+  },
+  {
+   "series": null,
+   "category": null,
+   "x": 44.25,
+   "value": 11
+  },
+  {
+   "series": null,
+   "category": null,
+   "x": 44.75,
+   "value": 27
+  },
+  {
+   "series": null,
+   "category": null,
+   "x": 45.25,
+   "value": 31
+  },
+  {
+   "series": null,
+   "category": null,
+   "x": 45.75,
+   "value": 18
+  },
+  {
+   "series": null,
+   "category": null,
+   "x": 46.25,
+   "value": 6
+  }
+ ],
+ "reference_lines": []
+}

@@ -1,0 +1,150 @@
+{
+ "image": "assets/latency-p95.png",
+ "values": [
+  {
+   "series": "昨日",
+   "category": "00:00",
+   "x": null,
+   "value": 120
+  },
+  {
+   "series": "昨日",
+   "category": "02:00",
+   "x": null,
+   "value": 118
+  },
+  {
+   "series": "昨日",
+   "category": "04:00",
+   "x": null,
+   "value": 115
+  },
+  {
+   "series": "昨日",
+   "category": "06:00",
+   "x": null,
+   "value": 117
+  },
+  {
+   "series": "昨日",
+   "category": "08:00",
+   "x": null,
+   "value": 130
+  },
+  {
+   "series": "昨日",
+   "category": "10:00",
+   "x": null,
+   "value": 162
+  },
+  {
+   "series": "昨日",
+   "category": "12:00",
+   "x": null,
+   "value": 175
+  },
+  {
+   "series": "昨日",
+   "category": "14:00",
+   "x": null,
+   "value": 168
+  },
+  {
+   "series": "昨日",
+   "category": "16:00",
+   "x": null,
+   "value": 150
+  },
+  {
+   "series": "昨日",
+   "category": "18:00",
+   "x": null,
+   "value": 142
+  },
+  {
+   "series": "昨日",
+   "category": "20:00",
+   "x": null,
+   "value": 135
+  },
+  {
+   "series": "昨日",
+   "category": "22:00",
+   "x": null,
+   "value": 128
+  },
+  {
+   "series": "今日",
+   "category": "00:00",
+   "x": null,
+   "value": 125
+  },
+  {
+   "series": "今日",
+   "category": "02:00",
+   "x": null,
+   "value": 121
+  },
+  {
+   "series": "今日",
+   "category": "04:00",
+   "x": null,
+   "value": 119
+  },
+  {
+   "series": "今日",
+   "category": "06:00",
+   "x": null,
+   "value": 124
+  },
+  {
+   "series": "今日",
+   "category": "08:00",
+   "x": null,
+   "value": 141
+  },
+  {
+   "series": "今日",
+   "category": "10:00",
+   "x": null,
+   "value": 178
+  },
+  {
+   "series": "今日",
+   "category": "12:00",
+   "x": null,
+   "value": 196
+  },
+  {
+   "series": "今日",
+   "category": "14:00",
+   "x": null,
+   "value": 182
+  },
+  {
+   "series": "今日",
+   "category": "16:00",
+   "x": null,
+   "value": 160
+  },
+  {
+   "series": "今日",
+   "category": "18:00",
+   "x": null,
+   "value": 151
+  },
+  {
+   "series": "今日",
+   "category": "20:00",
+   "x": null,
+   "value": 140
+  },
+  {
+   "series": "今日",
+   "category": "22:00",
+   "x": null,
+   "value": 131
+  }
+ ],
+ "reference_lines": []
+}
