@@ -1,0 +1,351 @@
+{
+ "run": "1dfb00",
+ "case": "summary-dev",
+ "documents": {
+  "s02-cvd-recipe-change": {
+   "exit": 0,
+   "document_s": 15.0,
+   "outcome": "complete",
+   "planned": {
+    "map": 1,
+    "verify": 7,
+    "reduce": 1,
+    "total": 9,
+    "chars": 2090
+   },
+   "calls": 9,
+   "steps": {
+    "map": {
+     "calls": 1,
+     "completion_tokens": 287,
+     "prompt_tokens": 2317
+    },
+    "reduce": {
+     "calls": 1,
+     "completion_tokens": 445,
+     "prompt_tokens": 741
+    },
+    "verify": {
+     "calls": 7,
+     "completion_tokens": 845,
+     "prompt_tokens": 8186
+    }
+   },
+   "input": 11244,
+   "output": 1577,
+   "latency_s": {
+    "n": 9,
+    "mean": 2.893,
+    "median": 2.673,
+    "min": 2.02,
+    "p90": 4.631,
+    "max": 4.631
+   },
+   "summary_s": 14.6
+  },
+  "p02-ds-monitor": {
+   "exit": 0,
+   "document_s": 18.3,
+   "outcome": "complete",
+   "planned": {
+    "map": 1,
+    "verify": 6,
+    "reduce": 1,
+    "total": 8,
+    "chars": 985
+   },
+   "calls": 12,
+   "steps": {
+    "map": {
+     "calls": 1,
+     "completion_tokens": 135,
+     "prompt_tokens": 1470
+    },
+    "reduce": {
+     "calls": 1,
+     "completion_tokens": 270,
+     "prompt_tokens": 553
+    },
+    "repair": {
+     "calls": 2,
+     "completion_tokens": 314,
+     "prompt_tokens": 2496
+    },
+    "verify": {
+     "calls": 8,
+     "completion_tokens": 846,
+     "prompt_tokens": 10369
+    }
+   },
+   "input": 14888,
+   "output": 1565,
+   "latency_s": {
+    "n": 12,
+    "mean": 2.507,
+    "median": 2.406,
+    "min": 1.773,
+    "p90": 3.354,
+    "max": 3.991
+   },
+   "summary_s": 17.9
+  },
+  "p07-harbor-gc": {
+   "exit": 0,
+   "document_s": 22.1,
+   "outcome": "complete",
+   "planned": {
+    "map": 1,
+    "verify": 9,
+    "reduce": 1,
+    "total": 11,
+    "chars": 3829
+   },
+   "calls": 15,
+   "steps": {
+    "map": {
+     "calls": 1,
+     "completion_tokens": 375,
+     "prompt_tokens": 1932
+    },
+    "reduce": {
+     "calls": 1,
+     "completion_tokens": 431,
+     "prompt_tokens": 808
+    },
+    "repair": {
+     "calls": 2,
+     "completion_tokens": 556,
+     "prompt_tokens": 1683
+    },
+    "verify": {
+     "calls": 11,
+     "completion_tokens": 1259,
+     "prompt_tokens": 10949
+    }
+   },
+   "input": 15372,
+   "output": 2621,
+   "latency_s": {
+    "n": 15,
+    "mean": 2.458,
+    "median": 2.345,
+    "min": 1.762,
+    "p90": 3.699,
+    "max": 3.7
+   },
+   "summary_s": 21.7
+  },
+  "p06-argocd-sync-waves": {
+   "exit": 0,
+   "document_s": 27.7,
+   "outcome": "complete",
+   "planned": {
+    "map": 2,
+    "verify": 13,
+    "reduce": 1,
+    "total": 16,
+    "chars": 10171
+   },
+   "calls": 20,
+   "steps": {
+    "map": {
+     "calls": 2,
+     "completion_tokens": 1107,
+     "prompt_tokens": 4962
+    },
+    "reduce": {
+     "calls": 1,
+     "completion_tokens": 579,
+     "prompt_tokens": 1585
+    },
+    "repair": {
+     "calls": 2,
+     "completion_tokens": 557,
+     "prompt_tokens": 2650
+    },
+    "verify": {
+     "calls": 15,
+     "completion_tokens": 2139,
+     "prompt_tokens": 18800
+    }
+   },
+   "input": 27997,
+   "output": 4382,
+   "latency_s": {
+    "n": 20,
+    "mean": 2.684,
+    "median": 2.27,
+    "min": 1.899,
+    "p90": 3.251,
+    "max": 6.619
+   },
+   "summary_s": 27.3
+  }
+ },
+ "per_request_by_step": {
+  "map": {
+   "calls": 5,
+   "input": 2136,
+   "output": 381
+  },
+  "reduce": {
+   "calls": 4,
+   "input": 922,
+   "output": 431
+  },
+  "verify": {
+   "calls": 41,
+   "input": 1178,
+   "output": 124
+  },
+  "repair": {
+   "calls": 6,
+   "input": 1138,
+   "output": 238
+  }
+ },
+ "latency_s_median": 2.3755,
+ "corpus_planned": {
+  "m1-sop": {
+   "map": 0,
+   "verify": 0,
+   "reduce": 0,
+   "total": 0,
+   "chars": 0
+  },
+  "runbook-en": {
+   "map": 0,
+   "verify": 0,
+   "reduce": 0,
+   "total": 0,
+   "chars": 0
+  },
+  "deploy-zh": {
+   "map": 0,
+   "verify": 0,
+   "reduce": 0,
+   "total": 0,
+   "chars": 0
+  },
+  "s01-etch-daily-check": {
+   "map": 0,
+   "verify": 0,
+   "reduce": 0,
+   "total": 0,
+   "chars": 0
+  },
+  "s02-cvd-recipe-change": {
+   "map": 1,
+   "verify": 7,
+   "reduce": 1,
+   "total": 9,
+   "chars": 2090
+  },
+  "s03-wafer-defect-review": {
+   "map": 0,
+   "verify": 0,
+   "reduce": 0,
+   "total": 0,
+   "chars": 0
+  },
+  "s04-litho-cd-spc": {
+   "map": 0,
+   "verify": 0,
+   "reduce": 0,
+   "total": 0,
+   "chars": 0
+  },
+  "s05-tool-alarm-runbook": {
+   "map": 0,
+   "verify": 0,
+   "reduce": 0,
+   "total": 0,
+   "chars": 0
+  },
+  "s06-lot-hold-release": {
+   "map": 0,
+   "verify": 0,
+   "reduce": 0,
+   "total": 0,
+   "chars": 0
+  },
+  "s07-fab-it-oncall": {
+   "map": 0,
+   "verify": 0,
+   "reduce": 0,
+   "total": 0,
+   "chars": 0
+  },
+  "p01-ds-workflow-instance": {
+   "map": 1,
+   "verify": 6,
+   "reduce": 1,
+   "total": 8,
+   "chars": 1002
+  },
+  "p02-ds-monitor": {
+   "map": 1,
+   "verify": 6,
+   "reduce": 1,
+   "total": 8,
+   "chars": 985
+  },
+  "p03-apisix-dashboard": {
+   "map": 0,
+   "verify": 0,
+   "reduce": 0,
+   "total": 0,
+   "chars": 0
+  },
+  "p04-apisix-zipkin": {
+   "map": 1,
+   "verify": 6,
+   "reduce": 1,
+   "total": 8,
+   "chars": 1620
+  },
+  "p05-argocd-getting-started": {
+   "map": 1,
+   "verify": 10,
+   "reduce": 1,
+   "total": 12,
+   "chars": 8483
+  },
+  "p06-argocd-sync-waves": {
+   "map": 2,
+   "verify": 13,
+   "reduce": 1,
+   "total": 16,
+   "chars": 10171
+  },
+  "p07-harbor-gc": {
+   "map": 1,
+   "verify": 9,
+   "reduce": 1,
+   "total": 11,
+   "chars": 3829
+  },
+  "p08-harbor-log-rotation": {
+   "map": 1,
+   "verify": 9,
+   "reduce": 1,
+   "total": 11,
+   "chars": 3163
+  },
+  "p09-k8s-logging-zh": {
+   "map": 1,
+   "verify": 9,
+   "reduce": 1,
+   "total": 11,
+   "chars": 6403
+  },
+  "p10-k8s-dashboard-zh": {
+   "map": 1,
+   "verify": 7,
+   "reduce": 1,
+   "total": 9,
+   "chars": 4165
+  }
+ },
+ "calls_spent_total": 92
+}
