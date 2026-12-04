@@ -1,0 +1,139 @@
+{
+ "image": "assets/xbar-chart.png",
+ "values": [
+  {
+   "series": null,
+   "category": "L01",
+   "x": null,
+   "value": 45.1
+  },
+  {
+   "series": null,
+   "category": "L02",
+   "x": null,
+   "value": 44.8
+  },
+  {
+   "series": null,
+   "category": "L03",
+   "x": null,
+   "value": 45.3
+  },
+  {
+   "series": null,
+   "category": "L04",
+   "x": null,
+   "value": 45.0
+  },
+  {
+   "series": null,
+   "category": "L05",
+   "x": null,
+   "value": 44.6
+  },
+  {
+   "series": null,
+   "category": "L06",
+   "x": null,
+   "value": 45.2
+  },
+  {
+   "series": null,
+   "category": "L07",
+   "x": null,
+   "value": 45.4
+  },
+  {
+   "series": null,
+   "category": "L08",
+   "x": null,
+   "value": 44.9
+  },
+  {
+   "series": null,
+   "category": "L09",
+   "x": null,
+   "value": 45.0
+  },
+  {
+   "series": null,
+   "category": "L10",
+   "x": null,
+   "value": 45.5
+  },
+  {
+   "series": null,
+   "category": "L11",
+   "x": null,
+   "value": 45.7
+  },
+  {
+   "series": null,
+   "category": "L12",
+   "x": null,
+   "value": 45.9
+  },
+  {
+   "series": null,
+   "category": "L13",
+   "x": null,
+   "value": 46.1
+  },
+  {
+   "series": null,
+   "category": "L14",
+   "x": null,
+   "value": 45.8
+  },
+  {
+   "series": null,
+   "category": "L15",
+   "x": null,
+   "value": 46.3
+  },
+  {
+   "series": null,
+   "category": "L16",
+   "x": null,
+   "value": 45.2
+  },
+  {
+   "series": null,
+   "category": "L17",
+   "x": null,
+   "value": 45.0
+  },
+  {
+   "series": null,
+   "category": "L18",
+   "x": null,
+   "value": 44.7
+  },
+  {
+   "series": null,
+   "category": "L19",
+   "x": null,
+   "value": 45.1
+  },
+  {
+   "series": null,
+   "category": "L20",
+   "x": null,
+   "value": 44.9
+  }
+ ],
+ "reference_lines": [
+  {
+   "label": "UCL",
+   "value": 46.2
+  },
+  {
+   "label": "CL",
+   "value": 45.0
+  },
+  {
+   "label": "LCL",
+   "value": 43.8
+  }
+ ]
+}

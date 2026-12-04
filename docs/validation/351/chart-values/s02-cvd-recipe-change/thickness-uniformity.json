@@ -1,0 +1,114 @@
+{
+ "image": "assets/thickness-uniformity.png",
+ "values": [
+  {
+   "series": "v7",
+   "category": "P1",
+   "x": null,
+   "value": 452.1
+  },
+  {
+   "series": "v7",
+   "category": "P2",
+   "x": null,
+   "value": 449.8
+  },
+  {
+   "series": "v7",
+   "category": "P3",
+   "x": null,
+   "value": 447.5
+  },
+  {
+   "series": "v7",
+   "category": "P4",
+   "x": null,
+   "value": 450.6
+  },
+  {
+   "series": "v7",
+   "category": "P5",
+   "x": null,
+   "value": 455.0
+  },
+  {
+   "series": "v7",
+   "category": "P6",
+   "x": null,
+   "value": 446.9
+  },
+  {
+   "series": "v7",
+   "category": "P7",
+   "x": null,
+   "value": 451.2
+  },
+  {
+   "series": "v7",
+   "category": "P8",
+   "x": null,
+   "value": 448.3
+  },
+  {
+   "series": "v7",
+   "category": "P9",
+   "x": null,
+   "value": 453.7
+  },
+  {
+   "series": "v8 草稿",
+   "category": "P1",
+   "x": null,
+   "value": 450.4
+  },
+  {
+   "series": "v8 草稿",
+   "category": "P2",
+   "x": null,
+   "value": 450.9
+  },
+  {
+   "series": "v8 草稿",
+   "category": "P3",
+   "x": null,
+   "value": 449.7
+  },
+  {
+   "series": "v8 草稿",
+   "category": "P4",
+   "x": null,
+   "value": 450.2
+  },
+  {
+   "series": "v8 草稿",
+   "category": "P5",
+   "x": null,
+   "value": 451.6
+  },
+  {
+   "series": "v8 草稿",
+   "category": "P6",
+   "x": null,
+   "value": 449.3
+  },
+  {
+   "series": "v8 草稿",
+   "category": "P7",
+   "x": null,
+   "value": 450.8
+  },
+  {
+   "series": "v8 草稿",
+   "category": "P8",
+   "x": null,
+   "value": 449.9
+  },
+  {
+   "series": "v8 草稿",
+   "category": "P9",
+   "x": null,
+   "value": 451.1
+  }
+ ],
+ "reference_lines": []
+}

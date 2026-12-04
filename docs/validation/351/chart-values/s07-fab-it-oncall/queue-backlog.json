@@ -1,0 +1,42 @@
+{
+ "image": "assets/queue-backlog.png",
+ "values": [
+  {
+   "series": null,
+   "category": "05",
+   "x": null,
+   "value": 210
+  },
+  {
+   "series": null,
+   "category": "06",
+   "x": null,
+   "value": 380
+  },
+  {
+   "series": null,
+   "category": "07",
+   "x": null,
+   "value": 940
+  },
+  {
+   "series": null,
+   "category": "08",
+   "x": null,
+   "value": 1240
+  },
+  {
+   "series": null,
+   "category": "09",
+   "x": null,
+   "value": 860
+  },
+  {
+   "series": null,
+   "category": "10",
+   "x": null,
+   "value": 410
+  }
+ ],
+ "reference_lines": []
+}

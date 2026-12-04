@@ -1,0 +1,223 @@
+{
+ "s01-etch-daily-check": {
+  "assets/etch-main-screen.png": {
+   "figure_type": "screenshot",
+   "has_text": true
+  },
+  "assets/chamber-status-en.png": {
+   "figure_type": "screenshot",
+   "has_text": true
+  },
+  "assets/leak-check-dialog.png": {
+   "figure_type": "screenshot",
+   "has_text": true
+  },
+  "assets/particle-result-en.png": {
+   "figure_type": "screenshot",
+   "has_text": true
+  },
+  "assets/ok.png": {
+   "figure_type": "other",
+   "has_text": false
+  },
+  "assets/ng.png": {
+   "figure_type": "other",
+   "has_text": false
+  },
+  "assets/leak-rate-trend.png": {
+   "figure_type": "chart",
+   "has_text": true,
+   "chart_values": "chart-values/s01-etch-daily-check/leak-rate-trend.json"
+  }
+ },
+ "s02-cvd-recipe-change": {
+  "assets/recipe-editor.png": {
+   "figure_type": "screenshot",
+   "has_text": true
+  },
+  "assets/change-request-form.png": {
+   "figure_type": "screenshot",
+   "has_text": true
+  },
+  "assets/approval-list-en.png": {
+   "figure_type": "screenshot",
+   "has_text": true
+  },
+  "assets/film-stack.png": {
+   "figure_type": "diagram",
+   "has_text": true
+  },
+  "assets/thickness-uniformity.png": {
+   "figure_type": "chart",
+   "has_text": true,
+   "chart_values": "chart-values/s02-cvd-recipe-change/thickness-uniformity.json"
+  },
+  "assets/process-flow.svg": {
+   "figure_type": "diagram",
+   "has_text": true
+  }
+ },
+ "s03-wafer-defect-review": {
+  "assets/wafermap-center.png": {
+   "figure_type": "diagram",
+   "has_text": true
+  },
+  "assets/wafermap-edge.png": {
+   "figure_type": "diagram",
+   "has_text": true
+  },
+  "assets/wafermap-scratch.png": {
+   "figure_type": "diagram",
+   "has_text": true
+  },
+  "assets/sem-particle.jpg": {
+   "figure_type": "photo",
+   "has_text": true
+  },
+  "assets/sem-bridge.jpg": {
+   "figure_type": "photo",
+   "has_text": true
+  },
+  "assets/icon-defect.png": {
+   "figure_type": "other",
+   "has_text": true
+  },
+  "assets/wafermap-legend.png": {
+   "figure_type": "diagram",
+   "has_text": true
+  },
+  "assets/defect-pareto.png": {
+   "figure_type": "chart",
+   "has_text": true,
+   "chart_values": "chart-values/s03-wafer-defect-review/defect-pareto.json"
+  },
+  "assets/defect-density-trend.png": {
+   "figure_type": "chart",
+   "has_text": true,
+   "chart_values": "chart-values/s03-wafer-defect-review/defect-density-trend.json"
+  },
+  "assets/review-station-en.png": {
+   "figure_type": "screenshot",
+   "has_text": true
+  },
+  "assets/classify-dialog.png": {
+   "figure_type": "screenshot",
+   "has_text": true
+  }
+ },
+ "s04-litho-cd-spc": {
+  "assets/xbar-chart.png": {
+   "figure_type": "chart",
+   "has_text": true,
+   "chart_values": "chart-values/s04-litho-cd-spc/xbar-chart.json"
+  },
+  "assets/cd-histogram.png": {
+   "figure_type": "chart",
+   "has_text": true,
+   "chart_values": "chart-values/s04-litho-cd-spc/cd-histogram.json"
+  },
+  "assets/overlay-scatter.png": {
+   "figure_type": "chart",
+   "has_text": true,
+   "chart_values": "chart-values/s04-litho-cd-spc/overlay-scatter.json"
+  },
+  "assets/cd-spec-table.png": {
+   "figure_type": "table",
+   "has_text": true
+  },
+  "assets/line-space-topdown.jpg": {
+   "figure_type": "photo",
+   "has_text": true
+  },
+  "assets/cdsem-screen-en.png": {
+   "figure_type": "screenshot",
+   "has_text": true
+  },
+  "assets/spc-alarm.png": {
+   "figure_type": "screenshot",
+   "has_text": true
+  }
+ },
+ "s05-tool-alarm-runbook": {
+  "assets/alarm-list.png": {
+   "figure_type": "screenshot",
+   "has_text": true
+  },
+  "assets/terminal-log-en.png": {
+   "figure_type": "screenshot",
+   "has_text": true
+  },
+  "assets/equipment-state-en.png": {
+   "figure_type": "screenshot",
+   "has_text": true
+  },
+  "assets/maintenance-ticket.png": {
+   "figure_type": "screenshot",
+   "has_text": true
+  },
+  "assets/alarm-flowchart.png": {
+   "figure_type": "diagram",
+   "has_text": true
+  },
+  "assets/alarm-count-by-tool.png": {
+   "figure_type": "chart",
+   "has_text": true,
+   "chart_values": "chart-values/s05-tool-alarm-runbook/alarm-count-by-tool.json"
+  }
+ },
+ "s06-lot-hold-release": {
+  "assets/lot-query.png": {
+   "figure_type": "screenshot",
+   "has_text": true
+  },
+  "assets/hold-dialog.png": {
+   "figure_type": "screenshot",
+   "has_text": true
+  },
+  "assets/release-approval-en.png": {
+   "figure_type": "screenshot",
+   "has_text": true
+  },
+  "assets/lot-history.png": {
+   "figure_type": "screenshot",
+   "has_text": true
+  },
+  "assets/lot-route.png": {
+   "figure_type": "diagram",
+   "has_text": true
+  }
+ },
+ "s07-fab-it-oncall": {
+  "assets/monitoring-dashboard-en.png": {
+   "figure_type": "screenshot",
+   "has_text": true
+  },
+  "assets/oncall-handoff.png": {
+   "figure_type": "screenshot",
+   "has_text": true
+  },
+  "assets/kubectl-terminal-en.png": {
+   "figure_type": "screenshot",
+   "has_text": true
+  },
+  "assets/architecture.png": {
+   "figure_type": "diagram",
+   "has_text": true
+  },
+  "assets/latency-p95.png": {
+   "figure_type": "chart",
+   "has_text": true,
+   "chart_values": "chart-values/s07-fab-it-oncall/latency-p95.json"
+  },
+  "assets/queue-backlog.png": {
+   "figure_type": "chart",
+   "has_text": true,
+   "chart_values": "chart-values/s07-fab-it-oncall/queue-backlog.json"
+  },
+  "assets/incident-causes.png": {
+   "figure_type": "chart",
+   "has_text": true,
+   "chart_values": "chart-values/s07-fab-it-oncall/incident-causes.json"
+  }
+ }
+}

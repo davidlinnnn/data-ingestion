@@ -1,0 +1,99 @@
+{
+ "image": "assets/leak-rate-trend.png",
+ "values": [
+  {
+   "series": null,
+   "category": "11-07",
+   "x": null,
+   "value": 0.6
+  },
+  {
+   "series": null,
+   "category": "11-08",
+   "x": null,
+   "value": 0.7
+  },
+  {
+   "series": null,
+   "category": "11-09",
+   "x": null,
+   "value": 0.6
+  },
+  {
+   "series": null,
+   "category": "11-10",
+   "x": null,
+   "value": 0.8
+  },
+  {
+   "series": null,
+   "category": "11-11",
+   "x": null,
+   "value": 0.7
+  },
+  {
+   "series": null,
+   "category": "11-12",
+   "x": null,
+   "value": 0.9
+  },
+  {
+   "series": null,
+   "category": "11-13",
+   "x": null,
+   "value": 0.8
+  },
+  {
+   "series": null,
+   "category": "11-14",
+   "x": null,
+   "value": 1.0
+  },
+  {
+   "series": null,
+   "category": "11-15",
+   "x": null,
+   "value": 1.1
+  },
+  {
+   "series": null,
+   "category": "11-16",
+   "x": null,
+   "value": 0.9
+  },
+  {
+   "series": null,
+   "category": "11-17",
+   "x": null,
+   "value": 1.2
+  },
+  {
+   "series": null,
+   "category": "11-18",
+   "x": null,
+   "value": 1.3
+  },
+  {
+   "series": null,
+   "category": "11-19",
+   "x": null,
+   "value": 1.1
+  },
+  {
+   "series": null,
+   "category": "11-20",
+   "x": null,
+   "value": 0.8
+  }
+ ],
+ "reference_lines": [
+  {
+   "label": "上限",
+   "value": 2.0
+  },
+  {
+   "label": "警戒",
+   "value": 1.5
+  }
+ ]
+}

@@ -1,0 +1,436 @@
+{
+ "documents": [
+  {
+   "id": "m1-sop",
+   "origin": "prototype",
+   "language": "zh-TW",
+   "title": "重試與發布 (M1)",
+   "licence": "self-made for this repository",
+   "source": "tag prototype/311-markdown-canonical-content, docs/prototypes/markdown-canonical-content/docs/m1-sop.md",
+   "root": "corpus/m1-sop",
+   "main": "m1-sop.md",
+   "image_labels": {
+    "assets/check.png": {
+     "figure_type": "other",
+     "has_text": true
+    }
+   }
+  },
+  {
+   "id": "runbook-en",
+   "origin": "prototype",
+   "language": "en",
+   "title": "Restore a projection store",
+   "licence": "self-made for this repository",
+   "source": "tag prototype/311-markdown-canonical-content, docs/prototypes/markdown-canonical-content/docs/runbook-en.md",
+   "root": "corpus/runbook-en",
+   "main": "runbook-en.md",
+   "image_labels": {}
+  },
+  {
+   "id": "deploy-zh",
+   "origin": "prototype",
+   "language": "zh-TW",
+   "title": "部署新版 Processing Profile",
+   "licence": "self-made for this repository",
+   "source": "tag prototype/311-markdown-canonical-content, docs/prototypes/markdown-canonical-content/docs/deploy-zh.md",
+   "root": "corpus/deploy-zh",
+   "main": "deploy-zh.md",
+   "image_labels": {
+    "assets/routing.png": {
+     "figure_type": "diagram",
+     "has_text": true
+    }
+   }
+  },
+  {
+   "id": "s01-etch-daily-check",
+   "origin": "self-made",
+   "language": "zh-TW",
+   "title": "乾式蝕刻機台日常點檢作業標準",
+   "licence": "self-made for this repository",
+   "source": "text written for #351; images drawn by make_images.py",
+   "root": "corpus/s01-etch-daily-check",
+   "main": "s01-etch-daily-check.md"
+  },
+  {
+   "id": "s02-cvd-recipe-change",
+   "origin": "self-made",
+   "language": "zh-TW",
+   "title": "薄膜沉積 Recipe 變更管理程序",
+   "licence": "self-made for this repository",
+   "source": "text written for #351; images drawn by make_images.py",
+   "root": "corpus/s02-cvd-recipe-change",
+   "main": "s02-cvd-recipe-change.md"
+  },
+  {
+   "id": "s03-wafer-defect-review",
+   "origin": "self-made",
+   "language": "zh-TW",
+   "title": "晶圓缺陷檢測與 Wafer Map 判讀作業標準",
+   "licence": "self-made for this repository",
+   "source": "text written for #351; images drawn by make_images.py",
+   "root": "corpus/s03-wafer-defect-review",
+   "main": "s03-wafer-defect-review.md"
+  },
+  {
+   "id": "s04-litho-cd-spc",
+   "origin": "self-made",
+   "language": "zh-TW",
+   "title": "黃光 CD 量測與 SPC 管制作業標準",
+   "licence": "self-made for this repository",
+   "source": "text written for #351; images drawn by make_images.py",
+   "root": "corpus/s04-litho-cd-spc",
+   "main": "s04-litho-cd-spc.md"
+  },
+  {
+   "id": "s05-tool-alarm-runbook",
+   "origin": "self-made",
+   "language": "zh-TW",
+   "title": "機台異常處理 Runbook",
+   "licence": "self-made for this repository",
+   "source": "text written for #351; images drawn by make_images.py",
+   "root": "corpus/s05-tool-alarm-runbook",
+   "main": "s05-tool-alarm-runbook.md"
+  },
+  {
+   "id": "s06-lot-hold-release",
+   "origin": "self-made",
+   "language": "zh-TW",
+   "title": "批次 Hold / Release 作業標準",
+   "licence": "self-made for this repository",
+   "source": "text written for #351; images drawn by make_images.py",
+   "root": "corpus/s06-lot-hold-release",
+   "main": "s06-lot-hold-release.md"
+  },
+  {
+   "id": "s07-fab-it-oncall",
+   "origin": "self-made",
+   "language": "zh-TW",
+   "title": "廠務 IT 系統監控與 On-call 交接",
+   "licence": "self-made for this repository",
+   "source": "text written for #351; images drawn by make_images.py",
+   "root": "corpus/s07-fab-it-oncall",
+   "main": "s07-fab-it-oncall.md"
+  },
+  {
+   "id": "p01-ds-workflow-instance",
+   "origin": "public",
+   "language": "zh-Hans",
+   "title": "DolphinScheduler: 工作流实例",
+   "licence": "Apache-2.0, https://github.com/apache/dolphinscheduler/blob/91d38864c459e865e833f31807a5abe58cfe8b5a/LICENSE",
+   "source": "https://github.com/apache/dolphinscheduler/blob/91d38864c459e865e833f31807a5abe58cfe8b5a/docs/docs/zh/guide/project/workflow-instance.md",
+   "root": "~/kp-data/markdown-corpus/p01-ds-workflow-instance",
+   "main": "docs/docs/zh/guide/project/workflow-instance.md",
+   "repo": "apache/dolphinscheduler",
+   "commit": "91d38864c459e865e833f31807a5abe58cfe8b5a",
+   "main_repo_path": "docs/docs/zh/guide/project/workflow-instance.md",
+   "image_labels": {
+    "docs/img/new_ui/dev/project/instance-gantt.png": {
+     "figure_type": "screenshot",
+     "has_text": true
+    },
+    "docs/img/new_ui/dev/project/instance-history.png": {
+     "figure_type": "screenshot",
+     "has_text": true
+    },
+    "docs/img/new_ui/dev/project/instance-log01.png": {
+     "figure_type": "screenshot",
+     "has_text": true
+    },
+    "docs/img/new_ui/dev/project/instance-log02.png": {
+     "figure_type": "screenshot",
+     "has_text": true
+    },
+    "docs/img/new_ui/dev/project/instance-parameter.png": {
+     "figure_type": "screenshot",
+     "has_text": true
+    },
+    "docs/img/new_ui/dev/project/instance-state.png": {
+     "figure_type": "screenshot",
+     "has_text": true
+    },
+    "docs/img/new_ui/dev/project/workflow-instance.png": {
+     "figure_type": "screenshot",
+     "has_text": true
+    }
+   }
+  },
+  {
+   "id": "p02-ds-monitor",
+   "origin": "public",
+   "language": "zh-Hans",
+   "title": "DolphinScheduler: 监控中心",
+   "licence": "Apache-2.0, https://github.com/apache/dolphinscheduler/blob/91d38864c459e865e833f31807a5abe58cfe8b5a/LICENSE",
+   "source": "https://github.com/apache/dolphinscheduler/blob/91d38864c459e865e833f31807a5abe58cfe8b5a/docs/docs/zh/guide/monitor.md",
+   "root": "~/kp-data/markdown-corpus/p02-ds-monitor",
+   "main": "docs/docs/zh/guide/monitor.md",
+   "repo": "apache/dolphinscheduler",
+   "commit": "91d38864c459e865e833f31807a5abe58cfe8b5a",
+   "main_repo_path": "docs/docs/zh/guide/monitor.md",
+   "image_labels": {
+    "docs/img/new_ui/dev/monitor/alert-server.png": {
+     "figure_type": "screenshot",
+     "has_text": true
+    },
+    "docs/img/new_ui/dev/monitor/audit-log.png": {
+     "figure_type": "screenshot",
+     "has_text": true
+    },
+    "docs/img/new_ui/dev/monitor/command-list.png": {
+     "figure_type": "screenshot",
+     "has_text": true
+    },
+    "docs/img/new_ui/dev/monitor/failure-command-list.png": {
+     "figure_type": "screenshot",
+     "has_text": true
+    }
+   }
+  },
+  {
+   "id": "p03-apisix-dashboard",
+   "origin": "public",
+   "language": "zh-Hans",
+   "title": "APISIX: Dashboard",
+   "licence": "Apache-2.0, https://github.com/apache/apisix/blob/db6e9229c8798dae9decd50ab51c25271fcbe55e/LICENSE",
+   "source": "https://github.com/apache/apisix/blob/db6e9229c8798dae9decd50ab51c25271fcbe55e/docs/zh/latest/dashboard.md",
+   "root": "~/kp-data/markdown-corpus/p03-apisix-dashboard",
+   "main": "docs/zh/latest/dashboard.md",
+   "repo": "apache/apisix",
+   "commit": "db6e9229c8798dae9decd50ab51c25271fcbe55e",
+   "main_repo_path": "docs/zh/latest/dashboard.md",
+   "image_labels": {
+    "docs/assets/images/dashboard-admin-key-is-correct.png": {
+     "figure_type": "screenshot",
+     "has_text": true
+    },
+    "docs/assets/images/dashboard-admin-key-is-wrong.png": {
+     "figure_type": "screenshot",
+     "has_text": true
+    },
+    "docs/assets/images/dashboard-need-admin-key.png": {
+     "figure_type": "screenshot",
+     "has_text": true
+    },
+    "docs/assets/images/dashboard-reopen-settings-modal.png": {
+     "figure_type": "screenshot",
+     "has_text": true
+    }
+   }
+  },
+  {
+   "id": "p04-apisix-zipkin",
+   "origin": "public",
+   "language": "zh-Hans",
+   "title": "APISIX: zipkin plugin",
+   "licence": "Apache-2.0, https://github.com/apache/apisix/blob/db6e9229c8798dae9decd50ab51c25271fcbe55e/LICENSE",
+   "source": "https://github.com/apache/apisix/blob/db6e9229c8798dae9decd50ab51c25271fcbe55e/docs/zh/latest/plugins/zipkin.md",
+   "root": "~/kp-data/markdown-corpus/p04-apisix-zipkin",
+   "main": "docs/zh/latest/plugins/zipkin.md",
+   "repo": "apache/apisix",
+   "commit": "db6e9229c8798dae9decd50ab51c25271fcbe55e",
+   "main_repo_path": "docs/zh/latest/plugins/zipkin.md",
+   "image_labels": {}
+  },
+  {
+   "id": "p05-argocd-getting-started",
+   "origin": "public",
+   "language": "en",
+   "title": "Argo CD: Getting Started",
+   "licence": "Apache-2.0, https://github.com/argoproj/argo-cd/blob/4d99721e8ab004ef101b444a4f949f01e42762b3/LICENSE",
+   "source": "https://github.com/argoproj/argo-cd/blob/4d99721e8ab004ef101b444a4f949f01e42762b3/docs/getting_started.md",
+   "root": "~/kp-data/markdown-corpus/p05-argocd-getting-started",
+   "main": "docs/getting_started.md",
+   "repo": "argoproj/argo-cd",
+   "commit": "4d99721e8ab004ef101b444a4f949f01e42762b3",
+   "main_repo_path": "docs/getting_started.md",
+   "image_labels": {
+    "docs/assets/app-ui-information.png": {
+     "figure_type": "screenshot",
+     "has_text": true
+    },
+    "docs/assets/connect-repo.png": {
+     "figure_type": "screenshot",
+     "has_text": true
+    },
+    "docs/assets/create-app.png": {
+     "figure_type": "screenshot",
+     "has_text": true
+    },
+    "docs/assets/destination.png": {
+     "figure_type": "screenshot",
+     "has_text": true
+    },
+    "docs/assets/guestbook-app.png": {
+     "figure_type": "screenshot",
+     "has_text": true
+    },
+    "docs/assets/guestbook-tree.png": {
+     "figure_type": "screenshot",
+     "has_text": true
+    },
+    "docs/assets/new-app.png": {
+     "figure_type": "screenshot",
+     "has_text": true
+    }
+   }
+  },
+  {
+   "id": "p06-argocd-sync-waves",
+   "origin": "public",
+   "language": "en",
+   "title": "Argo CD: Sync Phases and Waves",
+   "licence": "Apache-2.0, https://github.com/argoproj/argo-cd/blob/4d99721e8ab004ef101b444a4f949f01e42762b3/LICENSE",
+   "source": "https://github.com/argoproj/argo-cd/blob/4d99721e8ab004ef101b444a4f949f01e42762b3/docs/user-guide/sync-waves.md",
+   "root": "~/kp-data/markdown-corpus/p06-argocd-sync-waves",
+   "main": "docs/user-guide/sync-waves.md",
+   "repo": "argoproj/argo-cd",
+   "commit": "4d99721e8ab004ef101b444a4f949f01e42762b3",
+   "main_repo_path": "docs/user-guide/sync-waves.md",
+   "image_labels": {
+    "docs/user-guide/how_phases_work.png": {
+     "figure_type": "diagram",
+     "has_text": true
+    },
+    "docs/user-guide/how_waves_work.png": {
+     "figure_type": "diagram",
+     "has_text": true
+    }
+   }
+  },
+  {
+   "id": "p07-harbor-gc",
+   "origin": "public",
+   "language": "en",
+   "title": "Harbor: Garbage Collection",
+   "licence": "Apache-2.0, https://github.com/goharbor/website/blob/f592bafad330584e5ddaaf0ba05ab44ac751e73e/LICENSE",
+   "source": "https://github.com/goharbor/website/blob/f592bafad330584e5ddaaf0ba05ab44ac751e73e/docs/administration/garbage-collection/_index.md",
+   "root": "~/kp-data/markdown-corpus/p07-harbor-gc",
+   "main": "docs/administration/garbage-collection/_index.md",
+   "repo": "goharbor/website",
+   "commit": "f592bafad330584e5ddaaf0ba05ab44ac751e73e",
+   "main_repo_path": "docs/administration/garbage-collection/_index.md",
+   "image_labels": {
+    "docs/img/garbage-collection.png": {
+     "figure_type": "screenshot",
+     "has_text": true
+    },
+    "docs/img/gc-history.png": {
+     "figure_type": "screenshot",
+     "has_text": true
+    },
+    "docs/img/gc-policy.png": {
+     "figure_type": "screenshot",
+     "has_text": true
+    },
+    "docs/img/gc-stop-run.png": {
+     "figure_type": "screenshot",
+     "has_text": true
+    }
+   }
+  },
+  {
+   "id": "p08-harbor-log-rotation",
+   "origin": "public",
+   "language": "en",
+   "title": "Harbor: Log Rotation",
+   "licence": "Apache-2.0, https://github.com/goharbor/website/blob/f592bafad330584e5ddaaf0ba05ab44ac751e73e/LICENSE",
+   "source": "https://github.com/goharbor/website/blob/f592bafad330584e5ddaaf0ba05ab44ac751e73e/docs/administration/log-rotation/_index.md",
+   "root": "~/kp-data/markdown-corpus/p08-harbor-log-rotation",
+   "main": "docs/administration/log-rotation/_index.md",
+   "repo": "goharbor/website",
+   "commit": "f592bafad330584e5ddaaf0ba05ab44ac751e73e",
+   "main_repo_path": "docs/administration/log-rotation/_index.md",
+   "image_labels": {
+    "docs/img/audit-log-endpoint.png": {
+     "figure_type": "screenshot",
+     "has_text": true
+    },
+    "docs/img/log-rotation.png": {
+     "figure_type": "screenshot",
+     "has_text": true
+    },
+    "docs/img/lr-policy-settings.png": {
+     "figure_type": "screenshot",
+     "has_text": true
+    },
+    "docs/img/lr-policy.png": {
+     "figure_type": "screenshot",
+     "has_text": true
+    },
+    "docs/img/lr-stop-run.png": {
+     "figure_type": "screenshot",
+     "has_text": true
+    },
+    "docs/img/purge-history.png": {
+     "figure_type": "screenshot",
+     "has_text": true
+    }
+   }
+  },
+  {
+   "id": "p09-k8s-logging-zh",
+   "origin": "public",
+   "language": "zh-Hans",
+   "title": "Kubernetes: 日志架构",
+   "licence": "CC-BY-4.0, https://github.com/kubernetes/website/blob/b31b96ff7baaf847b827e27b617647d30478bcec/LICENSE",
+   "source": "https://github.com/kubernetes/website/blob/b31b96ff7baaf847b827e27b617647d30478bcec/content/zh-cn/docs/concepts/cluster-administration/logging.md",
+   "root": "~/kp-data/markdown-corpus/p09-k8s-logging-zh",
+   "main": "logging.md",
+   "repo": "kubernetes/website",
+   "commit": "b31b96ff7baaf847b827e27b617647d30478bcec",
+   "main_repo_path": "content/zh-cn/docs/concepts/cluster-administration/logging.md",
+   "image_labels": {
+    "images/docs/user-guide/logging/logging-from-application.png": {
+     "figure_type": "diagram",
+     "has_text": true
+    },
+    "images/docs/user-guide/logging/logging-node-level.png": {
+     "figure_type": "diagram",
+     "has_text": true
+    },
+    "images/docs/user-guide/logging/logging-with-node-agent.png": {
+     "figure_type": "diagram",
+     "has_text": true
+    },
+    "images/docs/user-guide/logging/logging-with-sidecar-agent.png": {
+     "figure_type": "diagram",
+     "has_text": true
+    },
+    "images/docs/user-guide/logging/logging-with-streaming-sidecar.png": {
+     "figure_type": "diagram",
+     "has_text": true
+    }
+   },
+   "site_root": "static"
+  },
+  {
+   "id": "p10-k8s-dashboard-zh",
+   "origin": "public",
+   "language": "zh-Hans",
+   "title": "Kubernetes: 部署和访问 Kubernetes 仪表板",
+   "licence": "CC-BY-4.0, https://github.com/kubernetes/website/blob/b31b96ff7baaf847b827e27b617647d30478bcec/LICENSE",
+   "source": "https://github.com/kubernetes/website/blob/b31b96ff7baaf847b827e27b617647d30478bcec/content/zh-cn/docs/tasks/access-application-cluster/web-ui-dashboard.md",
+   "root": "~/kp-data/markdown-corpus/p10-k8s-dashboard-zh",
+   "main": "web-ui-dashboard.md",
+   "repo": "kubernetes/website",
+   "commit": "b31b96ff7baaf847b827e27b617647d30478bcec",
+   "main_repo_path": "content/zh-cn/docs/tasks/access-application-cluster/web-ui-dashboard.md",
+   "image_labels": {
+    "images/docs/ui-dashboard-logs-view.png": {
+     "figure_type": "screenshot",
+     "has_text": true
+    },
+    "images/docs/ui-dashboard-zerostate.png": {
+     "figure_type": "screenshot",
+     "has_text": true
+    },
+    "images/docs/ui-dashboard.png": {
+     "figure_type": "screenshot",
+     "has_text": true
+    }
+   },
+   "site_root": "static"
+  }
+ ]
+}
