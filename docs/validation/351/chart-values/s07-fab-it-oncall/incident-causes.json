@@ -1,0 +1,35 @@
+{
+ "image": "assets/incident-causes.png",
+ "values": [
+  {
+   "series": null,
+   "category": "網路",
+   "x": null,
+   "value": 3
+  },
+  {
+   "series": null,
+   "category": "資料庫",
+   "x": null,
+   "value": 5
+  },
+  {
+   "series": null,
+   "category": "應用程式",
+   "x": null,
+   "value": 9
+  },
+  {
+   "series": null,
+   "category": "設定變更",
+   "x": null,
+   "value": 6
+  },
+  {
+   "series": null,
+   "category": "硬體",
+   "x": null,
+   "value": 2
+  }
+ ]
+}

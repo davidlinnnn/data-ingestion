@@ -1,0 +1,125 @@
+{
+ "image": "assets/defect-density-trend.png",
+ "values": [
+  {
+   "series": "Line 1",
+   "category": "W38",
+   "x": null,
+   "value": 0.12
+  },
+  {
+   "series": "Line 1",
+   "category": "W39",
+   "x": null,
+   "value": 0.11
+  },
+  {
+   "series": "Line 1",
+   "category": "W40",
+   "x": null,
+   "value": 0.13
+  },
+  {
+   "series": "Line 1",
+   "category": "W41",
+   "x": null,
+   "value": 0.1
+  },
+  {
+   "series": "Line 1",
+   "category": "W42",
+   "x": null,
+   "value": 0.09
+  },
+  {
+   "series": "Line 1",
+   "category": "W43",
+   "x": null,
+   "value": 0.11
+  },
+  {
+   "series": "Line 1",
+   "category": "W44",
+   "x": null,
+   "value": 0.14
+  },
+  {
+   "series": "Line 1",
+   "category": "W45",
+   "x": null,
+   "value": 0.16
+  },
+  {
+   "series": "Line 1",
+   "category": "W46",
+   "x": null,
+   "value": 0.12
+  },
+  {
+   "series": "Line 1",
+   "category": "W47",
+   "x": null,
+   "value": 0.1
+  },
+  {
+   "series": "Line 2",
+   "category": "W38",
+   "x": null,
+   "value": 0.08
+  },
+  {
+   "series": "Line 2",
+   "category": "W39",
+   "x": null,
+   "value": 0.09
+  },
+  {
+   "series": "Line 2",
+   "category": "W40",
+   "x": null,
+   "value": 0.08
+  },
+  {
+   "series": "Line 2",
+   "category": "W41",
+   "x": null,
+   "value": 0.1
+  },
+  {
+   "series": "Line 2",
+   "category": "W42",
+   "x": null,
+   "value": 0.09
+  },
+  {
+   "series": "Line 2",
+   "category": "W43",
+   "x": null,
+   "value": 0.08
+  },
+  {
+   "series": "Line 2",
+   "category": "W44",
+   "x": null,
+   "value": 0.07
+  },
+  {
+   "series": "Line 2",
+   "category": "W45",
+   "x": null,
+   "value": 0.09
+  },
+  {
+   "series": "Line 2",
+   "category": "W46",
+   "x": null,
+   "value": 0.08
+  },
+  {
+   "series": "Line 2",
+   "category": "W47",
+   "x": null,
+   "value": 0.07
+  }
+ ]
+}

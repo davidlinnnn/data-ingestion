@@ -1,0 +1,65 @@
+{
+ "image": "assets/overlay-scatter.png",
+ "values": [
+  {
+   "series": null,
+   "category": null,
+   "x": -2.1,
+   "value": 1.2
+  },
+  {
+   "series": null,
+   "category": null,
+   "x": 1.4,
+   "value": -0.8
+  },
+  {
+   "series": null,
+   "category": null,
+   "x": 0.3,
+   "value": 2.5
+  },
+  {
+   "series": null,
+   "category": null,
+   "x": 3.0,
+   "value": 0.4
+  },
+  {
+   "series": null,
+   "category": null,
+   "x": -1.2,
+   "value": -1.9
+  },
+  {
+   "series": null,
+   "category": null,
+   "x": 2.2,
+   "value": 1.6
+  },
+  {
+   "series": null,
+   "category": null,
+   "x": -0.4,
+   "value": -0.2
+  },
+  {
+   "series": null,
+   "category": null,
+   "x": 1.0,
+   "value": -2.4
+  },
+  {
+   "series": null,
+   "category": null,
+   "x": -2.8,
+   "value": 0.9
+  },
+  {
+   "series": null,
+   "category": null,
+   "x": 0.6,
+   "value": 1.1
+  }
+ ]
+}

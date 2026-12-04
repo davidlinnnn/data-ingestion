@@ -1,0 +1,1856 @@
+{
+ "documents": [
+  {
+   "id": "m1-sop",
+   "origin": "prototype",
+   "language": "zh-TW",
+   "title": "重試與發布 (M1)",
+   "licence": "self-made for this repository",
+   "source": "tag prototype/311-markdown-canonical-content, docs/prototypes/markdown-canonical-content/docs/m1-sop.md",
+   "main": "m1-sop.md",
+   "files": [
+    {
+     "path": "assets/check.png",
+     "sha256": "3a055e7d0e192bb0cbc6a1d1986e0ddd5a247b29021f20e0e40a9e6487bb4a01",
+     "bytes": 5331
+    },
+    {
+     "path": "m1-sop.md",
+     "sha256": "c5c56ae4ee58240a80ab62d229dadbd8237569485b2d0cafe7053fd6c32dd910",
+     "bytes": 260
+    }
+   ],
+   "constructs": {
+    "pipe_tables": 0,
+    "html_tables": 0,
+    "html_blocks": 0,
+    "image_uses": 2,
+    "html_images": 0,
+    "remote_images": 0
+   },
+   "edges": [
+    "image_used_twice"
+   ],
+   "images": [
+    {
+     "path": "assets/check.png",
+     "sha256": "3a055e7d0e192bb0cbc6a1d1986e0ddd5a247b29021f20e0e40a9e6487bb4a01",
+     "uses": 2,
+     "read_format": true,
+     "figure_type": "other",
+     "has_text": true
+    }
+   ],
+   "missing": []
+  },
+  {
+   "id": "runbook-en",
+   "origin": "prototype",
+   "language": "en",
+   "title": "Restore a projection store",
+   "licence": "self-made for this repository",
+   "source": "tag prototype/311-markdown-canonical-content, docs/prototypes/markdown-canonical-content/docs/runbook-en.md",
+   "main": "runbook-en.md",
+   "files": [
+    {
+     "path": "runbook-en.md",
+     "sha256": "b180e0ab909908ca3e0ea232e6e577191cfc43de97920bb464d637293b04a784",
+     "bytes": 792
+    }
+   ],
+   "constructs": {
+    "pipe_tables": 1,
+    "html_tables": 0,
+    "html_blocks": 0,
+    "image_uses": 0,
+    "html_images": 0,
+    "remote_images": 1
+   },
+   "edges": [
+    "front_matter",
+    "external_image"
+   ],
+   "images": [],
+   "missing": []
+  },
+  {
+   "id": "deploy-zh",
+   "origin": "prototype",
+   "language": "zh-TW",
+   "title": "部署新版 Processing Profile",
+   "licence": "self-made for this repository",
+   "source": "tag prototype/311-markdown-canonical-content, docs/prototypes/markdown-canonical-content/docs/deploy-zh.md",
+   "main": "deploy-zh.md",
+   "files": [
+    {
+     "path": "assets/routing.png",
+     "sha256": "46949fd160569060c1c7aa4b584a4fdc19ab6a4ab8772f7da15ff3c0d5de5b0e",
+     "bytes": 3340
+    },
+    {
+     "path": "deploy-zh.md",
+     "sha256": "fd75f4f260e4c2bdbfb0848dfeb983b2f530bda6feab94e57321f36b93c31b04",
+     "bytes": 622
+    }
+   ],
+   "constructs": {
+    "pipe_tables": 1,
+    "html_tables": 0,
+    "html_blocks": 0,
+    "image_uses": 1,
+    "html_images": 0,
+    "remote_images": 0
+   },
+   "edges": [],
+   "images": [
+    {
+     "path": "assets/routing.png",
+     "sha256": "46949fd160569060c1c7aa4b584a4fdc19ab6a4ab8772f7da15ff3c0d5de5b0e",
+     "uses": 1,
+     "read_format": true,
+     "figure_type": "diagram",
+     "has_text": true
+    }
+   ],
+   "missing": []
+  },
+  {
+   "id": "s01-etch-daily-check",
+   "origin": "self-made",
+   "language": "zh-TW",
+   "title": "乾式蝕刻機台日常點檢作業標準",
+   "licence": "self-made for this repository",
+   "source": "text written for #351; images drawn by make_images.py",
+   "main": "s01-etch-daily-check.md",
+   "files": [
+    {
+     "path": "assets/chamber-status-en.png",
+     "sha256": "22c497cf8f3f93e77eb0450ec6e335689478d8f25f6270ad36ad107c24800039",
+     "bytes": 44971
+    },
+    {
+     "path": "assets/etch-main-screen.png",
+     "sha256": "8b8d386f8fda7c6e93a67c74ac8c6b3e7d3b5eb48d3028bdc8b0ed584fd2ef80",
+     "bytes": 55027
+    },
+    {
+     "path": "assets/leak-check-dialog.png",
+     "sha256": "8c234f682a3354f59f5f9f4b98b9e6b1ed75b912dbf4a97a037d37f78a7c884e",
+     "bytes": 45740
+    },
+    {
+     "path": "assets/leak-rate-trend.png",
+     "sha256": "6c88227eda04345aec35175ae12f09cf2b1e0473be68293a1f8b938d066e1a42",
+     "bytes": 38933
+    },
+    {
+     "path": "assets/ng.png",
+     "sha256": "ab01204d1f7dd9266c1a99694a9167a95581feea4184571cecdbbb851fdc4963",
+     "bytes": 480
+    },
+    {
+     "path": "assets/ok.png",
+     "sha256": "0fdfdeb961d1f5e627ee80d905f13fbd06116f5b3536a0fd1d130d142d9ddc76",
+     "bytes": 455
+    },
+    {
+     "path": "assets/particle-result-en.png",
+     "sha256": "8695c38857809c3cb60105073c9d33ea44630bc90fcf56db490b0b1f2df4aaa8",
+     "bytes": 30520
+    },
+    {
+     "path": "s01-etch-daily-check.md",
+     "sha256": "92d92bc4af7926a14f0e9e04f8aacac50978ed6c56a1e292d904a0eca9be157c",
+     "bytes": 3942
+    }
+   ],
+   "constructs": {
+    "pipe_tables": 2,
+    "html_tables": 0,
+    "html_blocks": 0,
+    "image_uses": 14,
+    "html_images": 0,
+    "remote_images": 0
+   },
+   "edges": [
+    "footnote",
+    "front_matter",
+    "image_used_twice",
+    "image_in_table_cell"
+   ],
+   "images": [
+    {
+     "path": "assets/chamber-status-en.png",
+     "sha256": "22c497cf8f3f93e77eb0450ec6e335689478d8f25f6270ad36ad107c24800039",
+     "uses": 1,
+     "read_format": true,
+     "figure_type": "screenshot",
+     "has_text": true
+    },
+    {
+     "path": "assets/etch-main-screen.png",
+     "sha256": "8b8d386f8fda7c6e93a67c74ac8c6b3e7d3b5eb48d3028bdc8b0ed584fd2ef80",
+     "uses": 1,
+     "read_format": true,
+     "figure_type": "screenshot",
+     "has_text": true
+    },
+    {
+     "path": "assets/leak-check-dialog.png",
+     "sha256": "8c234f682a3354f59f5f9f4b98b9e6b1ed75b912dbf4a97a037d37f78a7c884e",
+     "uses": 1,
+     "read_format": true,
+     "figure_type": "screenshot",
+     "has_text": true
+    },
+    {
+     "path": "assets/leak-rate-trend.png",
+     "sha256": "6c88227eda04345aec35175ae12f09cf2b1e0473be68293a1f8b938d066e1a42",
+     "uses": 1,
+     "read_format": true,
+     "figure_type": "chart",
+     "has_text": true,
+     "chart_values": "chart-values/s01-etch-daily-check/leak-rate-trend.json"
+    },
+    {
+     "path": "assets/ng.png",
+     "sha256": "ab01204d1f7dd9266c1a99694a9167a95581feea4184571cecdbbb851fdc4963",
+     "uses": 2,
+     "read_format": true,
+     "figure_type": "other",
+     "has_text": false
+    },
+    {
+     "path": "assets/ok.png",
+     "sha256": "0fdfdeb961d1f5e627ee80d905f13fbd06116f5b3536a0fd1d130d142d9ddc76",
+     "uses": 7,
+     "read_format": true,
+     "figure_type": "other",
+     "has_text": false
+    },
+    {
+     "path": "assets/particle-result-en.png",
+     "sha256": "8695c38857809c3cb60105073c9d33ea44630bc90fcf56db490b0b1f2df4aaa8",
+     "uses": 1,
+     "read_format": true,
+     "figure_type": "screenshot",
+     "has_text": true
+    }
+   ],
+   "missing": []
+  },
+  {
+   "id": "s02-cvd-recipe-change",
+   "origin": "self-made",
+   "language": "zh-TW",
+   "title": "薄膜沉積 Recipe 變更管理程序",
+   "licence": "self-made for this repository",
+   "source": "text written for #351; images drawn by make_images.py",
+   "main": "s02-cvd-recipe-change.md",
+   "files": [
+    {
+     "path": "assets/approval-list-en.png",
+     "sha256": "cf3a549dc291243ba938597d6fa8a86fcb28a26f6144905e8f2a60fcc72ef1fc",
+     "bytes": 35999
+    },
+    {
+     "path": "assets/change-request-form.png",
+     "sha256": "bfac0090985fd9f7f2098e010ff37d3cbc7ad716bceac46aea4fe4d7feddff88",
+     "bytes": 48445
+    },
+    {
+     "path": "assets/film-stack.png",
+     "sha256": "5c022b6190921656133c1ae4cb4118536343952c16c423fa4832fc70cfb62a8d",
+     "bytes": 23204
+    },
+    {
+     "path": "assets/process-flow.svg",
+     "sha256": "58e3da5f5e7898ba16214088a0e5fa71582176ed2aeaf701ad99469e580736f6",
+     "bytes": 1293
+    },
+    {
+     "path": "assets/recipe-editor.png",
+     "sha256": "82e4777983539a77b3035ebb7c08f4c344d267d6a4577d5765c8630e89666476",
+     "bytes": 59435
+    },
+    {
+     "path": "assets/sign-flow.png",
+     "sha256": "b14f969d26f732b6056fea4c2644da59ccd1e6ebd60ba4780a094760e1d62da8",
+     "bytes": 22905
+    },
+    {
+     "path": "assets/thickness-uniformity.png",
+     "sha256": "8f0c63047f2aa00137a1d9b803da210c136472ca4c90fb5841fa119c46294a5b",
+     "bytes": 17952
+    },
+    {
+     "path": "s02-cvd-recipe-change.md",
+     "sha256": "d149df7f9b09547f74c3f0afda8c928a93eca36f48774fb0b45563b61f28c48e",
+     "bytes": 3393
+    }
+   ],
+   "constructs": {
+    "pipe_tables": 0,
+    "html_tables": 2,
+    "html_blocks": 5,
+    "image_uses": 6,
+    "html_images": 1,
+    "remote_images": 0
+   },
+   "edges": [
+    "html_block",
+    "html_img",
+    "svg_attachment",
+    "math_with_emphasis_chars"
+   ],
+   "images": [
+    {
+     "path": "assets/approval-list-en.png",
+     "sha256": "cf3a549dc291243ba938597d6fa8a86fcb28a26f6144905e8f2a60fcc72ef1fc",
+     "uses": 1,
+     "read_format": true,
+     "figure_type": "screenshot",
+     "has_text": true
+    },
+    {
+     "path": "assets/change-request-form.png",
+     "sha256": "bfac0090985fd9f7f2098e010ff37d3cbc7ad716bceac46aea4fe4d7feddff88",
+     "uses": 1,
+     "read_format": true,
+     "figure_type": "screenshot",
+     "has_text": true
+    },
+    {
+     "path": "assets/film-stack.png",
+     "sha256": "5c022b6190921656133c1ae4cb4118536343952c16c423fa4832fc70cfb62a8d",
+     "uses": 1,
+     "read_format": true,
+     "figure_type": "diagram",
+     "has_text": true
+    },
+    {
+     "path": "assets/process-flow.svg",
+     "sha256": "58e3da5f5e7898ba16214088a0e5fa71582176ed2aeaf701ad99469e580736f6",
+     "uses": 1,
+     "read_format": false,
+     "figure_type": "diagram",
+     "has_text": true
+    },
+    {
+     "path": "assets/recipe-editor.png",
+     "sha256": "82e4777983539a77b3035ebb7c08f4c344d267d6a4577d5765c8630e89666476",
+     "uses": 1,
+     "read_format": true,
+     "figure_type": "screenshot",
+     "has_text": true
+    },
+    {
+     "path": "assets/thickness-uniformity.png",
+     "sha256": "8f0c63047f2aa00137a1d9b803da210c136472ca4c90fb5841fa119c46294a5b",
+     "uses": 1,
+     "read_format": true,
+     "figure_type": "chart",
+     "has_text": true,
+     "chart_values": "chart-values/s02-cvd-recipe-change/thickness-uniformity.json"
+    }
+   ],
+   "missing": []
+  },
+  {
+   "id": "s03-wafer-defect-review",
+   "origin": "self-made",
+   "language": "zh-TW",
+   "title": "晶圓缺陷檢測與 Wafer Map 判讀作業標準",
+   "licence": "self-made for this repository",
+   "source": "text written for #351; images drawn by make_images.py",
+   "main": "s03-wafer-defect-review.md",
+   "files": [
+    {
+     "path": "assets/classify-dialog.png",
+     "sha256": "3d8a5fd84ae3ea3c55222d12706cbfcde2f6ac94912ecfcaba19a40d6ef79299",
+     "bytes": 39707
+    },
+    {
+     "path": "assets/defect-density-trend.png",
+     "sha256": "dd81f6b4c467f93549339b29021fc3fa740045e5b0c134556b3dd8b469274cea",
+     "bytes": 42110
+    },
+    {
+     "path": "assets/defect-pareto.png",
+     "sha256": "92b4a7bace5881e6c8a10b164209da7923434abc2d0864f4f977d3f57c1116b3",
+     "bytes": 21434
+    },
+    {
+     "path": "assets/icon-defect.png",
+     "sha256": "ae05c73c830cdbd137732958259e3472f8796ba2a6df0c8780ae541050a1d760",
+     "bytes": 727
+    },
+    {
+     "path": "assets/review-station-en.png",
+     "sha256": "853fff246b9a1ab990f8ca742188d1fbc569da20c9c80c6c4cef3da681d95b6d",
+     "bytes": 33603
+    },
+    {
+     "path": "assets/sem-bridge.jpg",
+     "sha256": "e36d20d24bc5f6d9fb33c617c5943176103d440f3e3df51fcb28093df4934b85",
+     "bytes": 60288
+    },
+    {
+     "path": "assets/sem-particle.jpg",
+     "sha256": "37570ae6002cb9cdd5518143bb769741a60fb3489f1a09afa0dee88dc97d85f8",
+     "bytes": 50145
+    },
+    {
+     "path": "assets/wafermap-center.png",
+     "sha256": "1201071653912f8a2e7671ff540f919c0d9354ed9aef02f1cf53efa40d354ea6",
+     "bytes": 17114
+    },
+    {
+     "path": "assets/wafermap-edge.png",
+     "sha256": "a9d378c6567166a6648d1e730bb693967094bb9745fe6766d409d58f8fe52ba0",
+     "bytes": 16277
+    },
+    {
+     "path": "assets/wafermap-legend.png",
+     "sha256": "f4eb431ba62cd4e6e4dbaab2e9adf1a9a7913b7626df5daba30152b1d3a8dc97",
+     "bytes": 8130
+    },
+    {
+     "path": "assets/wafermap-scratch.png",
+     "sha256": "ceea5859bc8a5128dd39009cb3061761ee9fb6a904b3a13cbebeb957185b97c9",
+     "bytes": 17319
+    },
+    {
+     "path": "s03-wafer-defect-review.md",
+     "sha256": "371cee0a405427bf9b21bac434ee8fbfbfe629a505a33853a67e971b4ae8df0d",
+     "bytes": 2202
+    }
+   ],
+   "constructs": {
+    "pipe_tables": 2,
+    "html_tables": 0,
+    "html_blocks": 0,
+    "image_uses": 12,
+    "html_images": 0,
+    "remote_images": 0
+   },
+   "edges": [
+    "image_used_twice",
+    "image_in_heading",
+    "link_wrapping_image"
+   ],
+   "images": [
+    {
+     "path": "assets/classify-dialog.png",
+     "sha256": "3d8a5fd84ae3ea3c55222d12706cbfcde2f6ac94912ecfcaba19a40d6ef79299",
+     "uses": 1,
+     "read_format": true,
+     "figure_type": "screenshot",
+     "has_text": true
+    },
+    {
+     "path": "assets/defect-density-trend.png",
+     "sha256": "dd81f6b4c467f93549339b29021fc3fa740045e5b0c134556b3dd8b469274cea",
+     "uses": 1,
+     "read_format": true,
+     "figure_type": "chart",
+     "has_text": true,
+     "chart_values": "chart-values/s03-wafer-defect-review/defect-density-trend.json"
+    },
+    {
+     "path": "assets/defect-pareto.png",
+     "sha256": "92b4a7bace5881e6c8a10b164209da7923434abc2d0864f4f977d3f57c1116b3",
+     "uses": 1,
+     "read_format": true,
+     "figure_type": "chart",
+     "has_text": true,
+     "chart_values": "chart-values/s03-wafer-defect-review/defect-pareto.json"
+    },
+    {
+     "path": "assets/icon-defect.png",
+     "sha256": "ae05c73c830cdbd137732958259e3472f8796ba2a6df0c8780ae541050a1d760",
+     "uses": 1,
+     "read_format": true,
+     "figure_type": "other",
+     "has_text": true
+    },
+    {
+     "path": "assets/review-station-en.png",
+     "sha256": "853fff246b9a1ab990f8ca742188d1fbc569da20c9c80c6c4cef3da681d95b6d",
+     "uses": 1,
+     "read_format": true,
+     "figure_type": "screenshot",
+     "has_text": true
+    },
+    {
+     "path": "assets/sem-bridge.jpg",
+     "sha256": "e36d20d24bc5f6d9fb33c617c5943176103d440f3e3df51fcb28093df4934b85",
+     "uses": 1,
+     "read_format": true,
+     "figure_type": "photo",
+     "has_text": true
+    },
+    {
+     "path": "assets/sem-particle.jpg",
+     "sha256": "37570ae6002cb9cdd5518143bb769741a60fb3489f1a09afa0dee88dc97d85f8",
+     "uses": 1,
+     "read_format": true,
+     "figure_type": "photo",
+     "has_text": true
+    },
+    {
+     "path": "assets/wafermap-center.png",
+     "sha256": "1201071653912f8a2e7671ff540f919c0d9354ed9aef02f1cf53efa40d354ea6",
+     "uses": 2,
+     "read_format": true,
+     "figure_type": "diagram",
+     "has_text": true
+    },
+    {
+     "path": "assets/wafermap-edge.png",
+     "sha256": "a9d378c6567166a6648d1e730bb693967094bb9745fe6766d409d58f8fe52ba0",
+     "uses": 1,
+     "read_format": true,
+     "figure_type": "diagram",
+     "has_text": true
+    },
+    {
+     "path": "assets/wafermap-legend.png",
+     "sha256": "f4eb431ba62cd4e6e4dbaab2e9adf1a9a7913b7626df5daba30152b1d3a8dc97",
+     "uses": 1,
+     "read_format": true,
+     "figure_type": "diagram",
+     "has_text": true
+    },
+    {
+     "path": "assets/wafermap-scratch.png",
+     "sha256": "ceea5859bc8a5128dd39009cb3061761ee9fb6a904b3a13cbebeb957185b97c9",
+     "uses": 1,
+     "read_format": true,
+     "figure_type": "diagram",
+     "has_text": true
+    }
+   ],
+   "missing": []
+  },
+  {
+   "id": "s04-litho-cd-spc",
+   "origin": "self-made",
+   "language": "zh-TW",
+   "title": "黃光 CD 量測與 SPC 管制作業標準",
+   "licence": "self-made for this repository",
+   "source": "text written for #351; images drawn by make_images.py",
+   "main": "s04-litho-cd-spc.md",
+   "files": [
+    {
+     "path": "assets/cd-histogram.png",
+     "sha256": "e1571ea140257c4063bd263fc10a7e7ce31db4e53a36877667eaa751550d7853",
+     "bytes": 15287
+    },
+    {
+     "path": "assets/cd-spec-table.png",
+     "sha256": "e5f16cd9469ae0d4896c7a307f7aa5154b2e6c2299bc4fc6c956066469a0a068",
+     "bytes": 21258
+    },
+    {
+     "path": "assets/cdsem-screen-en.png",
+     "sha256": "fca1c3c144e57658191995ffc7c95d080860b2e163e98663d8a2104180674d20",
+     "bytes": 108835
+    },
+    {
+     "path": "assets/line-space-topdown.jpg",
+     "sha256": "1dd78019083ca9a2f4fc5c8edeb4aa1490ddde4e4aae8f2176efea48461a11aa",
+     "bytes": 67994
+    },
+    {
+     "path": "assets/overlay-scatter.png",
+     "sha256": "8b5f9be9bd24d6adce5674eb1a963664df1c0a1476cf3727c16d98e797a882d5",
+     "bytes": 27995
+    },
+    {
+     "path": "assets/spc-alarm.png",
+     "sha256": "96285791195f8f0b694ee1b29e1a76d916f5c2fa305965bda9e312e03f8ffcea",
+     "bytes": 35347
+    },
+    {
+     "path": "assets/xbar-chart.png",
+     "sha256": "7846f09c599e5bba9504739848978edb166da0c9bbf74b207b07e6ea767bb00a",
+     "bytes": 42355
+    },
+    {
+     "path": "s04-litho-cd-spc.md",
+     "sha256": "1a17ff290e84b4444715b9a2deb07c887a2674ca04793c9bb7dc1d960a0d2b11",
+     "bytes": 2113
+    }
+   ],
+   "constructs": {
+    "pipe_tables": 1,
+    "html_tables": 0,
+    "html_blocks": 0,
+    "image_uses": 7,
+    "html_images": 0,
+    "remote_images": 1
+   },
+   "edges": [
+    "external_image",
+    "table_as_image",
+    "multi_paragraph_blockquote"
+   ],
+   "images": [
+    {
+     "path": "assets/cd-histogram.png",
+     "sha256": "e1571ea140257c4063bd263fc10a7e7ce31db4e53a36877667eaa751550d7853",
+     "uses": 1,
+     "read_format": true,
+     "figure_type": "chart",
+     "has_text": true,
+     "chart_values": "chart-values/s04-litho-cd-spc/cd-histogram.json"
+    },
+    {
+     "path": "assets/cd-spec-table.png",
+     "sha256": "e5f16cd9469ae0d4896c7a307f7aa5154b2e6c2299bc4fc6c956066469a0a068",
+     "uses": 1,
+     "read_format": true,
+     "figure_type": "table",
+     "has_text": true
+    },
+    {
+     "path": "assets/cdsem-screen-en.png",
+     "sha256": "fca1c3c144e57658191995ffc7c95d080860b2e163e98663d8a2104180674d20",
+     "uses": 1,
+     "read_format": true,
+     "figure_type": "screenshot",
+     "has_text": true
+    },
+    {
+     "path": "assets/line-space-topdown.jpg",
+     "sha256": "1dd78019083ca9a2f4fc5c8edeb4aa1490ddde4e4aae8f2176efea48461a11aa",
+     "uses": 1,
+     "read_format": true,
+     "figure_type": "photo",
+     "has_text": true
+    },
+    {
+     "path": "assets/overlay-scatter.png",
+     "sha256": "8b5f9be9bd24d6adce5674eb1a963664df1c0a1476cf3727c16d98e797a882d5",
+     "uses": 1,
+     "read_format": true,
+     "figure_type": "chart",
+     "has_text": true,
+     "chart_values": "chart-values/s04-litho-cd-spc/overlay-scatter.json"
+    },
+    {
+     "path": "assets/spc-alarm.png",
+     "sha256": "96285791195f8f0b694ee1b29e1a76d916f5c2fa305965bda9e312e03f8ffcea",
+     "uses": 1,
+     "read_format": true,
+     "figure_type": "screenshot",
+     "has_text": true
+    },
+    {
+     "path": "assets/xbar-chart.png",
+     "sha256": "7846f09c599e5bba9504739848978edb166da0c9bbf74b207b07e6ea767bb00a",
+     "uses": 1,
+     "read_format": true,
+     "figure_type": "chart",
+     "has_text": true,
+     "chart_values": "chart-values/s04-litho-cd-spc/xbar-chart.json"
+    }
+   ],
+   "missing": []
+  },
+  {
+   "id": "s05-tool-alarm-runbook",
+   "origin": "self-made",
+   "language": "zh-TW",
+   "title": "機台異常處理 Runbook",
+   "licence": "self-made for this repository",
+   "source": "text written for #351; images drawn by make_images.py",
+   "main": "s05-tool-alarm-runbook.md",
+   "files": [
+    {
+     "path": "assets/alarm-count-by-tool.png",
+     "sha256": "6bd66f12700d0b280a2b534d342ad7a10f60afcc4d6b964c11465157e3d99f8a",
+     "bytes": 17545
+    },
+    {
+     "path": "assets/alarm-flowchart.png",
+     "sha256": "21b6a123ef53ee2e894d7dd4c5d212691022254cd9cb63ef34e4284064419ee6",
+     "bytes": 35458
+    },
+    {
+     "path": "assets/alarm-list.png",
+     "sha256": "d9a44bdcfa3c0d54b7bb409f81cf113aa587b3b7a1b0880c272dd50c036b42b7",
+     "bytes": 46654
+    },
+    {
+     "path": "assets/equipment-state-en.png",
+     "sha256": "465d0a4563b446968924abfa29bee0dfd40a5497505985a493262d49904c6390",
+     "bytes": 30307
+    },
+    {
+     "path": "assets/maintenance-ticket.png",
+     "sha256": "f4072c4c71dced2e455a86a6ae57e498311747f6f61372ea2bd4a56eb7584a17",
+     "bytes": 45736
+    },
+    {
+     "path": "assets/terminal-log-en.png",
+     "sha256": "60a5682a6aab146e3e4ac1b8fb1d7500acc9c9495bfdb1c17983809d710636c4",
+     "bytes": 41497
+    },
+    {
+     "path": "s05-tool-alarm-runbook.md",
+     "sha256": "4f1f34da2d55fced5c7adb3e52a994673b2aa7d953e4c7be3eb8133836f6d820",
+     "bytes": 1772
+    }
+   ],
+   "constructs": {
+    "pipe_tables": 1,
+    "html_tables": 0,
+    "html_blocks": 0,
+    "image_uses": 6,
+    "html_images": 0,
+    "remote_images": 0
+   },
+   "edges": [],
+   "images": [
+    {
+     "path": "assets/alarm-count-by-tool.png",
+     "sha256": "6bd66f12700d0b280a2b534d342ad7a10f60afcc4d6b964c11465157e3d99f8a",
+     "uses": 1,
+     "read_format": true,
+     "figure_type": "chart",
+     "has_text": true,
+     "chart_values": "chart-values/s05-tool-alarm-runbook/alarm-count-by-tool.json"
+    },
+    {
+     "path": "assets/alarm-flowchart.png",
+     "sha256": "21b6a123ef53ee2e894d7dd4c5d212691022254cd9cb63ef34e4284064419ee6",
+     "uses": 1,
+     "read_format": true,
+     "figure_type": "diagram",
+     "has_text": true
+    },
+    {
+     "path": "assets/alarm-list.png",
+     "sha256": "d9a44bdcfa3c0d54b7bb409f81cf113aa587b3b7a1b0880c272dd50c036b42b7",
+     "uses": 1,
+     "read_format": true,
+     "figure_type": "screenshot",
+     "has_text": true
+    },
+    {
+     "path": "assets/equipment-state-en.png",
+     "sha256": "465d0a4563b446968924abfa29bee0dfd40a5497505985a493262d49904c6390",
+     "uses": 1,
+     "read_format": true,
+     "figure_type": "screenshot",
+     "has_text": true
+    },
+    {
+     "path": "assets/maintenance-ticket.png",
+     "sha256": "f4072c4c71dced2e455a86a6ae57e498311747f6f61372ea2bd4a56eb7584a17",
+     "uses": 1,
+     "read_format": true,
+     "figure_type": "screenshot",
+     "has_text": true
+    },
+    {
+     "path": "assets/terminal-log-en.png",
+     "sha256": "60a5682a6aab146e3e4ac1b8fb1d7500acc9c9495bfdb1c17983809d710636c4",
+     "uses": 1,
+     "read_format": true,
+     "figure_type": "screenshot",
+     "has_text": true
+    }
+   ],
+   "missing": []
+  },
+  {
+   "id": "s06-lot-hold-release",
+   "origin": "self-made",
+   "language": "zh-TW",
+   "title": "批次 Hold / Release 作業標準",
+   "licence": "self-made for this repository",
+   "source": "text written for #351; images drawn by make_images.py",
+   "main": "s06-lot-hold-release.md",
+   "files": [
+    {
+     "path": "assets/hold-dialog.png",
+     "sha256": "2401c82b87e049d9c5f8f4edf779016f69060966dd08b12146df46b12260095b",
+     "bytes": 40771
+    },
+    {
+     "path": "assets/lot-history.png",
+     "sha256": "2d476aac72f56096670f95d643d1a057bc8ba3bbf00f32b18c2def8ada4cc7ca",
+     "bytes": 40534
+    },
+    {
+     "path": "assets/lot-query.png",
+     "sha256": "e7a0f4f7c5581120d7422b8dfeb92103f836c942ae0b23431e9f622d5c8fac7f",
+     "bytes": 36506
+    },
+    {
+     "path": "assets/lot-route.png",
+     "sha256": "444a50a5f9162f73a43a044e687fa5bb0c6d4d7449d1d24d27af8cb272754e87",
+     "bytes": 20352
+    },
+    {
+     "path": "assets/release-approval-en.png",
+     "sha256": "789df2c0b5506bc07f0bf9ee9e2962b8ab007024c05ec7a1b2c95b8d5857dea5",
+     "bytes": 33835
+    },
+    {
+     "path": "s06-lot-hold-release.md",
+     "sha256": "75d55c4cd3e5605130131a5b910a9db220d9830345511b813876080f8068f399",
+     "bytes": 1839
+    }
+   ],
+   "constructs": {
+    "pipe_tables": 1,
+    "html_tables": 1,
+    "html_blocks": 1,
+    "image_uses": 5,
+    "html_images": 0,
+    "remote_images": 0
+   },
+   "edges": [
+    "html_block"
+   ],
+   "images": [
+    {
+     "path": "assets/hold-dialog.png",
+     "sha256": "2401c82b87e049d9c5f8f4edf779016f69060966dd08b12146df46b12260095b",
+     "uses": 1,
+     "read_format": true,
+     "figure_type": "screenshot",
+     "has_text": true
+    },
+    {
+     "path": "assets/lot-history.png",
+     "sha256": "2d476aac72f56096670f95d643d1a057bc8ba3bbf00f32b18c2def8ada4cc7ca",
+     "uses": 1,
+     "read_format": true,
+     "figure_type": "screenshot",
+     "has_text": true
+    },
+    {
+     "path": "assets/lot-query.png",
+     "sha256": "e7a0f4f7c5581120d7422b8dfeb92103f836c942ae0b23431e9f622d5c8fac7f",
+     "uses": 1,
+     "read_format": true,
+     "figure_type": "screenshot",
+     "has_text": true
+    },
+    {
+     "path": "assets/lot-route.png",
+     "sha256": "444a50a5f9162f73a43a044e687fa5bb0c6d4d7449d1d24d27af8cb272754e87",
+     "uses": 1,
+     "read_format": true,
+     "figure_type": "diagram",
+     "has_text": true
+    },
+    {
+     "path": "assets/release-approval-en.png",
+     "sha256": "789df2c0b5506bc07f0bf9ee9e2962b8ab007024c05ec7a1b2c95b8d5857dea5",
+     "uses": 1,
+     "read_format": true,
+     "figure_type": "screenshot",
+     "has_text": true
+    }
+   ],
+   "missing": []
+  },
+  {
+   "id": "s07-fab-it-oncall",
+   "origin": "self-made",
+   "language": "zh-TW",
+   "title": "廠務 IT 系統監控與 On-call 交接",
+   "licence": "self-made for this repository",
+   "source": "text written for #351; images drawn by make_images.py",
+   "main": "s07-fab-it-oncall.md",
+   "files": [
+    {
+     "path": "assets/architecture.png",
+     "sha256": "e8a0452e95d499612f2fe6f42b917c870480e93366aab7104f68946842e83c15",
+     "bytes": 20369
+    },
+    {
+     "path": "assets/incident-causes.png",
+     "sha256": "6741ffd78500fcc0fdc318ac259aac0381bceff7bd2a29395f7c3d2b25be4ecd",
+     "bytes": 28124
+    },
+    {
+     "path": "assets/kubectl-terminal-en.png",
+     "sha256": "54816c76b83d3016fc7f47ae11c864cafe9a975c6b3070d44c931929c900cf21",
+     "bytes": 49425
+    },
+    {
+     "path": "assets/latency-p95.png",
+     "sha256": "4902b45209645bfa8e45e4fc47f63d756d8c3af616c16094d6ae6d8eeeddb86f",
+     "bytes": 45723
+    },
+    {
+     "path": "assets/monitoring-dashboard-en.png",
+     "sha256": "5c1139d5ad849358455f165fbb1612e048b1d11c6ad48e8fbac7f63f15c614a1",
+     "bytes": 44428
+    },
+    {
+     "path": "assets/oncall-handoff.png",
+     "sha256": "9ec1ce3bda9c727e95fe2e914c3b3eb06d5f9e941aa8068ae8df06d768f6ae8f",
+     "bytes": 49934
+    },
+    {
+     "path": "assets/queue-backlog.png",
+     "sha256": "5c73df8cbf87f74c39e2bdbe8d4689f5283f004ba9ce68a65472ae532840f3e7",
+     "bytes": 19235
+    },
+    {
+     "path": "s07-fab-it-oncall.md",
+     "sha256": "f5ff4267f794b99894df3d70a144714e31b7c710408bbeeab459333bb133fd6a",
+     "bytes": 1679
+    }
+   ],
+   "constructs": {
+    "pipe_tables": 1,
+    "html_tables": 0,
+    "html_blocks": 1,
+    "image_uses": 7,
+    "html_images": 0,
+    "remote_images": 0
+   },
+   "edges": [
+    "html_block",
+    "front_matter"
+   ],
+   "images": [
+    {
+     "path": "assets/architecture.png",
+     "sha256": "e8a0452e95d499612f2fe6f42b917c870480e93366aab7104f68946842e83c15",
+     "uses": 1,
+     "read_format": true,
+     "figure_type": "diagram",
+     "has_text": true
+    },
+    {
+     "path": "assets/incident-causes.png",
+     "sha256": "6741ffd78500fcc0fdc318ac259aac0381bceff7bd2a29395f7c3d2b25be4ecd",
+     "uses": 1,
+     "read_format": true,
+     "figure_type": "chart",
+     "has_text": true,
+     "chart_values": "chart-values/s07-fab-it-oncall/incident-causes.json"
+    },
+    {
+     "path": "assets/kubectl-terminal-en.png",
+     "sha256": "54816c76b83d3016fc7f47ae11c864cafe9a975c6b3070d44c931929c900cf21",
+     "uses": 1,
+     "read_format": true,
+     "figure_type": "screenshot",
+     "has_text": true
+    },
+    {
+     "path": "assets/latency-p95.png",
+     "sha256": "4902b45209645bfa8e45e4fc47f63d756d8c3af616c16094d6ae6d8eeeddb86f",
+     "uses": 1,
+     "read_format": true,
+     "figure_type": "chart",
+     "has_text": true,
+     "chart_values": "chart-values/s07-fab-it-oncall/latency-p95.json"
+    },
+    {
+     "path": "assets/monitoring-dashboard-en.png",
+     "sha256": "5c1139d5ad849358455f165fbb1612e048b1d11c6ad48e8fbac7f63f15c614a1",
+     "uses": 1,
+     "read_format": true,
+     "figure_type": "screenshot",
+     "has_text": true
+    },
+    {
+     "path": "assets/oncall-handoff.png",
+     "sha256": "9ec1ce3bda9c727e95fe2e914c3b3eb06d5f9e941aa8068ae8df06d768f6ae8f",
+     "uses": 1,
+     "read_format": true,
+     "figure_type": "screenshot",
+     "has_text": true
+    },
+    {
+     "path": "assets/queue-backlog.png",
+     "sha256": "5c73df8cbf87f74c39e2bdbe8d4689f5283f004ba9ce68a65472ae532840f3e7",
+     "uses": 1,
+     "read_format": true,
+     "figure_type": "chart",
+     "has_text": true,
+     "chart_values": "chart-values/s07-fab-it-oncall/queue-backlog.json"
+    }
+   ],
+   "missing": []
+  },
+  {
+   "id": "p01-ds-workflow-instance",
+   "origin": "public",
+   "language": "zh-Hans",
+   "title": "DolphinScheduler: 工作流实例",
+   "licence": "Apache-2.0, https://github.com/apache/dolphinscheduler/blob/91d38864c459e865e833f31807a5abe58cfe8b5a/LICENSE",
+   "source": "https://github.com/apache/dolphinscheduler/blob/91d38864c459e865e833f31807a5abe58cfe8b5a/docs/docs/zh/guide/project/workflow-instance.md",
+   "main": "docs/docs/zh/guide/project/workflow-instance.md",
+   "files": [
+    {
+     "path": "docs/docs/zh/guide/project/workflow-instance.md",
+     "sha256": "f3c4d8d77a19f7bee9bdb7c838ce472b56dafed06a0eb85473b12e6d7bc1e20a",
+     "bytes": 3298
+    },
+    {
+     "path": "docs/img/editDag.png",
+     "sha256": "f7ca5894f37e6d1c4d99d717cbc04bf4051ae2112bcab95bb0423d055a389052",
+     "bytes": 1300064
+    },
+    {
+     "path": "docs/img/global_param.png",
+     "sha256": "deab16a4255015ee4e8f5c40f4edf1b6efdf953ef3d5c8ef188c34d902ec5190",
+     "bytes": 4660
+    },
+    {
+     "path": "docs/img/new_ui/dev/project/instance-gantt.png",
+     "sha256": "a6f289062f5fbbb5ab35d3dedb9b62fa908bdb2a1aa1deb23eff77174d8694ac",
+     "bytes": 69896
+    },
+    {
+     "path": "docs/img/new_ui/dev/project/instance-history.png",
+     "sha256": "9d75469ef1f29b8a7a9766be65d197d038edd44893cc19c2b6c6fb0a43cf98e6",
+     "bytes": 169052
+    },
+    {
+     "path": "docs/img/new_ui/dev/project/instance-log01.png",
+     "sha256": "f5f4b84764bbf807f57ad067d84d29a1f4e82b283afbf0abd666d519ba209da3",
+     "bytes": 169131
+    },
+    {
+     "path": "docs/img/new_ui/dev/project/instance-log02.png",
+     "sha256": "cd768005ac39b142335b345e0bb05a1a92c6513ebbb1259af99675d7ce9403ba",
+     "bytes": 277710
+    },
+    {
+     "path": "docs/img/new_ui/dev/project/instance-parameter.png",
+     "sha256": "2482b29fed5255ae31ccb3cc6b16ae06c2e7e6c40217298e53ffe79eeff91fe5",
+     "bytes": 160599
+    },
+    {
+     "path": "docs/img/new_ui/dev/project/instance-state.png",
+     "sha256": "831b35d8a21237ef70fa7b547960f3d20955c7b7829ccb28c103de38a8a85fc3",
+     "bytes": 126428
+    },
+    {
+     "path": "docs/img/new_ui/dev/project/workflow-instance.png",
+     "sha256": "73b45ab527506808130eb7a0a7eae87333121ef757db6ab1a366e3108c676b9c",
+     "bytes": 73652
+    },
+    {
+     "path": "docs/img/run_params_button.png",
+     "sha256": "c2a8b4be20263cf24e2e274281d89421c21a43024d7f1b5e60fb858b7e3cc2f4",
+     "bytes": 7724
+    }
+   ],
+   "constructs": {
+    "pipe_tables": 0,
+    "html_tables": 0,
+    "html_blocks": 1,
+    "image_uses": 8,
+    "html_images": 3,
+    "remote_images": 0
+   },
+   "edges": [
+    "html_block",
+    "html_img",
+    "image_used_twice"
+   ],
+   "images": [
+    {
+     "path": "docs/img/new_ui/dev/project/instance-gantt.png",
+     "sha256": "a6f289062f5fbbb5ab35d3dedb9b62fa908bdb2a1aa1deb23eff77174d8694ac",
+     "uses": 1,
+     "read_format": true,
+     "figure_type": "screenshot",
+     "has_text": true
+    },
+    {
+     "path": "docs/img/new_ui/dev/project/instance-history.png",
+     "sha256": "9d75469ef1f29b8a7a9766be65d197d038edd44893cc19c2b6c6fb0a43cf98e6",
+     "uses": 1,
+     "read_format": true,
+     "figure_type": "screenshot",
+     "has_text": true
+    },
+    {
+     "path": "docs/img/new_ui/dev/project/instance-log01.png",
+     "sha256": "f5f4b84764bbf807f57ad067d84d29a1f4e82b283afbf0abd666d519ba209da3",
+     "uses": 1,
+     "read_format": true,
+     "figure_type": "screenshot",
+     "has_text": true
+    },
+    {
+     "path": "docs/img/new_ui/dev/project/instance-log02.png",
+     "sha256": "cd768005ac39b142335b345e0bb05a1a92c6513ebbb1259af99675d7ce9403ba",
+     "uses": 1,
+     "read_format": true,
+     "figure_type": "screenshot",
+     "has_text": true
+    },
+    {
+     "path": "docs/img/new_ui/dev/project/instance-parameter.png",
+     "sha256": "2482b29fed5255ae31ccb3cc6b16ae06c2e7e6c40217298e53ffe79eeff91fe5",
+     "uses": 1,
+     "read_format": true,
+     "figure_type": "screenshot",
+     "has_text": true
+    },
+    {
+     "path": "docs/img/new_ui/dev/project/instance-state.png",
+     "sha256": "831b35d8a21237ef70fa7b547960f3d20955c7b7829ccb28c103de38a8a85fc3",
+     "uses": 1,
+     "read_format": true,
+     "figure_type": "screenshot",
+     "has_text": true
+    },
+    {
+     "path": "docs/img/new_ui/dev/project/workflow-instance.png",
+     "sha256": "73b45ab527506808130eb7a0a7eae87333121ef757db6ab1a366e3108c676b9c",
+     "uses": 2,
+     "read_format": true,
+     "figure_type": "screenshot",
+     "has_text": true
+    }
+   ],
+   "missing": []
+  },
+  {
+   "id": "p02-ds-monitor",
+   "origin": "public",
+   "language": "zh-Hans",
+   "title": "DolphinScheduler: 监控中心",
+   "licence": "Apache-2.0, https://github.com/apache/dolphinscheduler/blob/91d38864c459e865e833f31807a5abe58cfe8b5a/LICENSE",
+   "source": "https://github.com/apache/dolphinscheduler/blob/91d38864c459e865e833f31807a5abe58cfe8b5a/docs/docs/zh/guide/monitor.md",
+   "main": "docs/docs/zh/guide/monitor.md",
+   "files": [
+    {
+     "path": "docs/docs/zh/guide/monitor.md",
+     "sha256": "aa085443b12de8ff7d7d88739e6c8b303cbc9667595ad135e2bc461be444c553",
+     "bytes": 2762
+    },
+    {
+     "path": "docs/img/new_ui/dev/monitor/alert-server.png",
+     "sha256": "f5431c216b4960662a902c0b8a0aa64cb253f0f35f5eba00559b9a659935f4df",
+     "bytes": 137970
+    },
+    {
+     "path": "docs/img/new_ui/dev/monitor/audit-log.png",
+     "sha256": "d0741abd63bf48d268fed5efb6efb255ae12444227852097d54374a130d1e47b",
+     "bytes": 116616
+    },
+    {
+     "path": "docs/img/new_ui/dev/monitor/command-list.png",
+     "sha256": "3e92c7270df19a26282fc3c58c479df78ff665ea07c8faab8bec00775380a603",
+     "bytes": 109824
+    },
+    {
+     "path": "docs/img/new_ui/dev/monitor/failure-command-list.png",
+     "sha256": "02097122ff2614dee504b58e4b7815cc4dbb9271ef77cc02202bdf0ac37b803e",
+     "bytes": 108538
+    }
+   ],
+   "constructs": {
+    "pipe_tables": 0,
+    "html_tables": 0,
+    "html_blocks": 0,
+    "image_uses": 4,
+    "html_images": 0,
+    "remote_images": 0
+   },
+   "edges": [],
+   "images": [
+    {
+     "path": "docs/img/new_ui/dev/monitor/alert-server.png",
+     "sha256": "f5431c216b4960662a902c0b8a0aa64cb253f0f35f5eba00559b9a659935f4df",
+     "uses": 1,
+     "read_format": true,
+     "figure_type": "screenshot",
+     "has_text": true
+    },
+    {
+     "path": "docs/img/new_ui/dev/monitor/audit-log.png",
+     "sha256": "d0741abd63bf48d268fed5efb6efb255ae12444227852097d54374a130d1e47b",
+     "uses": 1,
+     "read_format": true,
+     "figure_type": "screenshot",
+     "has_text": true
+    },
+    {
+     "path": "docs/img/new_ui/dev/monitor/command-list.png",
+     "sha256": "3e92c7270df19a26282fc3c58c479df78ff665ea07c8faab8bec00775380a603",
+     "uses": 1,
+     "read_format": true,
+     "figure_type": "screenshot",
+     "has_text": true
+    },
+    {
+     "path": "docs/img/new_ui/dev/monitor/failure-command-list.png",
+     "sha256": "02097122ff2614dee504b58e4b7815cc4dbb9271ef77cc02202bdf0ac37b803e",
+     "uses": 1,
+     "read_format": true,
+     "figure_type": "screenshot",
+     "has_text": true
+    }
+   ],
+   "missing": []
+  },
+  {
+   "id": "p03-apisix-dashboard",
+   "origin": "public",
+   "language": "zh-Hans",
+   "title": "APISIX: Dashboard",
+   "licence": "Apache-2.0, https://github.com/apache/apisix/blob/db6e9229c8798dae9decd50ab51c25271fcbe55e/LICENSE",
+   "source": "https://github.com/apache/apisix/blob/db6e9229c8798dae9decd50ab51c25271fcbe55e/docs/zh/latest/dashboard.md",
+   "main": "docs/zh/latest/dashboard.md",
+   "files": [
+    {
+     "path": "docs/assets/images/dashboard-admin-key-is-correct.png",
+     "sha256": "9c6a61ba392af642faf2ca223f4e981978ccc03aefbb302c83a22844c69e0b94",
+     "bytes": 160832
+    },
+    {
+     "path": "docs/assets/images/dashboard-admin-key-is-wrong.png",
+     "sha256": "13a8b108f74f0d28df7fb93292bc53d750b2e2c42a52759d27e6dc2cc4180170",
+     "bytes": 50449
+    },
+    {
+     "path": "docs/assets/images/dashboard-need-admin-key.png",
+     "sha256": "042ece9b0efcc1affa01b913819357627698bc86c1c44bf3be427e965189f1b9",
+     "bytes": 41721
+    },
+    {
+     "path": "docs/assets/images/dashboard-reopen-settings-modal.png",
+     "sha256": "614163dcbdd805a7e34e93415b14ac524a185e44fe674b7665cb5a9891d71f28",
+     "bytes": 119338
+    },
+    {
+     "path": "docs/assets/images/dashboard-settings-btn-icon.png",
+     "sha256": "dd4fec56dc8121b3eb893cb54fa1aa7d4296123ce82e0d779a0969fbb6d79b2b",
+     "bytes": 1241
+    },
+    {
+     "path": "docs/zh/latest/dashboard.md",
+     "sha256": "6a6deb2696c85f9b1fc2ed2425ed4fbd9bc8a72d6223ed3d75b85d53ea7fb296",
+     "bytes": 5771
+    }
+   ],
+   "constructs": {
+    "pipe_tables": 0,
+    "html_tables": 0,
+    "html_blocks": 0,
+    "image_uses": 4,
+    "html_images": 1,
+    "remote_images": 0
+   },
+   "edges": [
+    "html_img",
+    "front_matter"
+   ],
+   "images": [
+    {
+     "path": "docs/assets/images/dashboard-admin-key-is-correct.png",
+     "sha256": "9c6a61ba392af642faf2ca223f4e981978ccc03aefbb302c83a22844c69e0b94",
+     "uses": 1,
+     "read_format": true,
+     "figure_type": "screenshot",
+     "has_text": true
+    },
+    {
+     "path": "docs/assets/images/dashboard-admin-key-is-wrong.png",
+     "sha256": "13a8b108f74f0d28df7fb93292bc53d750b2e2c42a52759d27e6dc2cc4180170",
+     "uses": 1,
+     "read_format": true,
+     "figure_type": "screenshot",
+     "has_text": true
+    },
+    {
+     "path": "docs/assets/images/dashboard-need-admin-key.png",
+     "sha256": "042ece9b0efcc1affa01b913819357627698bc86c1c44bf3be427e965189f1b9",
+     "uses": 1,
+     "read_format": true,
+     "figure_type": "screenshot",
+     "has_text": true
+    },
+    {
+     "path": "docs/assets/images/dashboard-reopen-settings-modal.png",
+     "sha256": "614163dcbdd805a7e34e93415b14ac524a185e44fe674b7665cb5a9891d71f28",
+     "uses": 1,
+     "read_format": true,
+     "figure_type": "screenshot",
+     "has_text": true
+    }
+   ],
+   "missing": []
+  },
+  {
+   "id": "p04-apisix-zipkin",
+   "origin": "public",
+   "language": "zh-Hans",
+   "title": "APISIX: zipkin plugin",
+   "licence": "Apache-2.0, https://github.com/apache/apisix/blob/db6e9229c8798dae9decd50ab51c25271fcbe55e/LICENSE",
+   "source": "https://github.com/apache/apisix/blob/db6e9229c8798dae9decd50ab51c25271fcbe55e/docs/zh/latest/plugins/zipkin.md",
+   "main": "docs/zh/latest/plugins/zipkin.md",
+   "files": [
+    {
+     "path": "docs/zh/latest/plugins/zipkin.md",
+     "sha256": "efdcf5c85edcc25f325bd2a89626f6ffe58e5b3f17938b544d67028d316099ea",
+     "bytes": 9232
+    }
+   ],
+   "constructs": {
+    "pipe_tables": 1,
+    "html_tables": 0,
+    "html_blocks": 1,
+    "image_uses": 0,
+    "html_images": 0,
+    "remote_images": 5
+   },
+   "edges": [
+    "html_block",
+    "front_matter",
+    "external_image"
+   ],
+   "images": [],
+   "missing": []
+  },
+  {
+   "id": "p05-argocd-getting-started",
+   "origin": "public",
+   "language": "en",
+   "title": "Argo CD: Getting Started",
+   "licence": "Apache-2.0, https://github.com/argoproj/argo-cd/blob/4d99721e8ab004ef101b444a4f949f01e42762b3/LICENSE",
+   "source": "https://github.com/argoproj/argo-cd/blob/4d99721e8ab004ef101b444a4f949f01e42762b3/docs/getting_started.md",
+   "main": "docs/getting_started.md",
+   "files": [
+    {
+     "path": "docs/assets/app-ui-information.png",
+     "sha256": "dcb1a77213de468bd254b92b8ef8d35ef5d0e89aefd1556536ef86983c61c26c",
+     "bytes": 24130
+    },
+    {
+     "path": "docs/assets/connect-repo.png",
+     "sha256": "ddae050c004a1b736a744337508384c7a3ed8baaffbbeeb20abf2aaaac40b26d",
+     "bytes": 17740
+    },
+    {
+     "path": "docs/assets/create-app.png",
+     "sha256": "ddf92e0fbb7313b4c0975e420e0adf21cfbe3e3d4d3c4a852563077c35dae831",
+     "bytes": 4217
+    },
+    {
+     "path": "docs/assets/destination.png",
+     "sha256": "636904c6b6442cef206276e869679d2c594cfa8feeaa116e3025b9bfdfb1acc9",
+     "bytes": 11727
+    },
+    {
+     "path": "docs/assets/guestbook-app.png",
+     "sha256": "d3340b01b6dcf947501c5a45d360b35440846c7e6ffad4aa54d96125798915a4",
+     "bytes": 92128
+    },
+    {
+     "path": "docs/assets/guestbook-tree.png",
+     "sha256": "5dd79d9a4981ebe6b0665cba47e8fa22730cbaa916eb72bf30b7684823766e58",
+     "bytes": 104805
+    },
+    {
+     "path": "docs/assets/new-app.png",
+     "sha256": "d3ba279ad0d532b6da8e7196cc148837257cadab85b0771ae6a8103aeed0f8da",
+     "bytes": 22661
+    },
+    {
+     "path": "docs/getting_started.md",
+     "sha256": "498d73e34e78106f7296cc23c4d93c948c1e694d5b8ef5daddcd2a71a544d80d",
+     "bytes": 11854
+    }
+   ],
+   "constructs": {
+    "pipe_tables": 0,
+    "html_tables": 0,
+    "html_blocks": 0,
+    "image_uses": 7,
+    "html_images": 0,
+    "remote_images": 0
+   },
+   "edges": [
+    "multi_paragraph_blockquote"
+   ],
+   "images": [
+    {
+     "path": "docs/assets/app-ui-information.png",
+     "sha256": "dcb1a77213de468bd254b92b8ef8d35ef5d0e89aefd1556536ef86983c61c26c",
+     "uses": 1,
+     "read_format": true,
+     "figure_type": "screenshot",
+     "has_text": true
+    },
+    {
+     "path": "docs/assets/connect-repo.png",
+     "sha256": "ddae050c004a1b736a744337508384c7a3ed8baaffbbeeb20abf2aaaac40b26d",
+     "uses": 1,
+     "read_format": true,
+     "figure_type": "screenshot",
+     "has_text": true
+    },
+    {
+     "path": "docs/assets/create-app.png",
+     "sha256": "ddf92e0fbb7313b4c0975e420e0adf21cfbe3e3d4d3c4a852563077c35dae831",
+     "uses": 1,
+     "read_format": true,
+     "figure_type": "screenshot",
+     "has_text": true
+    },
+    {
+     "path": "docs/assets/destination.png",
+     "sha256": "636904c6b6442cef206276e869679d2c594cfa8feeaa116e3025b9bfdfb1acc9",
+     "uses": 1,
+     "read_format": true,
+     "figure_type": "screenshot",
+     "has_text": true
+    },
+    {
+     "path": "docs/assets/guestbook-app.png",
+     "sha256": "d3340b01b6dcf947501c5a45d360b35440846c7e6ffad4aa54d96125798915a4",
+     "uses": 1,
+     "read_format": true,
+     "figure_type": "screenshot",
+     "has_text": true
+    },
+    {
+     "path": "docs/assets/guestbook-tree.png",
+     "sha256": "5dd79d9a4981ebe6b0665cba47e8fa22730cbaa916eb72bf30b7684823766e58",
+     "uses": 1,
+     "read_format": true,
+     "figure_type": "screenshot",
+     "has_text": true
+    },
+    {
+     "path": "docs/assets/new-app.png",
+     "sha256": "d3ba279ad0d532b6da8e7196cc148837257cadab85b0771ae6a8103aeed0f8da",
+     "uses": 1,
+     "read_format": true,
+     "figure_type": "screenshot",
+     "has_text": true
+    }
+   ],
+   "missing": []
+  },
+  {
+   "id": "p06-argocd-sync-waves",
+   "origin": "public",
+   "language": "en",
+   "title": "Argo CD: Sync Phases and Waves",
+   "licence": "Apache-2.0, https://github.com/argoproj/argo-cd/blob/4d99721e8ab004ef101b444a4f949f01e42762b3/LICENSE",
+   "source": "https://github.com/argoproj/argo-cd/blob/4d99721e8ab004ef101b444a4f949f01e42762b3/docs/user-guide/sync-waves.md",
+   "main": "docs/user-guide/sync-waves.md",
+   "files": [
+    {
+     "path": "docs/user-guide/how_phases_work.png",
+     "sha256": "dcb9d6341678cad8679743e678734354daf2e27f624db5fb638905e8e5aa7e3a",
+     "bytes": 26825
+    },
+    {
+     "path": "docs/user-guide/how_waves_work.png",
+     "sha256": "65d5f01b966bbb7ac0edcb7dad46eb3d78b46cfabe44af9c1761ad646c880840",
+     "bytes": 77102
+    },
+    {
+     "path": "docs/user-guide/sync-waves.md",
+     "sha256": "2b2b018a99c68dd2cab3ac5232dc38bdd17df88c6266d5141b68573d1a4fb88d",
+     "bytes": 16178
+    }
+   ],
+   "constructs": {
+    "pipe_tables": 4,
+    "html_tables": 0,
+    "html_blocks": 0,
+    "image_uses": 2,
+    "html_images": 0,
+    "remote_images": 0
+   },
+   "edges": [],
+   "images": [
+    {
+     "path": "docs/user-guide/how_phases_work.png",
+     "sha256": "dcb9d6341678cad8679743e678734354daf2e27f624db5fb638905e8e5aa7e3a",
+     "uses": 1,
+     "read_format": true,
+     "figure_type": "diagram",
+     "has_text": true
+    },
+    {
+     "path": "docs/user-guide/how_waves_work.png",
+     "sha256": "65d5f01b966bbb7ac0edcb7dad46eb3d78b46cfabe44af9c1761ad646c880840",
+     "uses": 1,
+     "read_format": true,
+     "figure_type": "diagram",
+     "has_text": true
+    }
+   ],
+   "missing": []
+  },
+  {
+   "id": "p07-harbor-gc",
+   "origin": "public",
+   "language": "en",
+   "title": "Harbor: Garbage Collection",
+   "licence": "Apache-2.0, https://github.com/goharbor/website/blob/f592bafad330584e5ddaaf0ba05ab44ac751e73e/LICENSE",
+   "source": "https://github.com/goharbor/website/blob/f592bafad330584e5ddaaf0ba05ab44ac751e73e/docs/administration/garbage-collection/_index.md",
+   "main": "docs/administration/garbage-collection/_index.md",
+   "files": [
+    {
+     "path": "docs/administration/garbage-collection/_index.md",
+     "sha256": "6f031fd7c1fc28fe2f4281d5628d64bab911ad84724aaa4bd882196694265d6f",
+     "bytes": 4546
+    },
+    {
+     "path": "docs/img/garbage-collection.png",
+     "sha256": "ca171efb8abba66915328e0f07b042920ad11dd3ec727151a86208e96b9325bc",
+     "bytes": 280821
+    },
+    {
+     "path": "docs/img/gc-history.png",
+     "sha256": "2d739e8d7479324c2db89885c5bf7579189e244784db6c91c5a43034e1c1a545",
+     "bytes": 104846
+    },
+    {
+     "path": "docs/img/gc-policy.png",
+     "sha256": "14c7e305a36a8d4991277e6a18274a16f495d86463d62cb9a60daf87b37b9cdc",
+     "bytes": 319656
+    },
+    {
+     "path": "docs/img/gc-stop-run.png",
+     "sha256": "ec58927cd892c59dda3876f75b684222684995b1f902831da9e1fde88494380d",
+     "bytes": 49029
+    }
+   ],
+   "constructs": {
+    "pipe_tables": 0,
+    "html_tables": 0,
+    "html_blocks": 0,
+    "image_uses": 4,
+    "html_images": 0,
+    "remote_images": 0
+   },
+   "edges": [
+    "front_matter"
+   ],
+   "images": [
+    {
+     "path": "docs/img/garbage-collection.png",
+     "sha256": "ca171efb8abba66915328e0f07b042920ad11dd3ec727151a86208e96b9325bc",
+     "uses": 1,
+     "read_format": true,
+     "figure_type": "screenshot",
+     "has_text": true
+    },
+    {
+     "path": "docs/img/gc-history.png",
+     "sha256": "2d739e8d7479324c2db89885c5bf7579189e244784db6c91c5a43034e1c1a545",
+     "uses": 1,
+     "read_format": true,
+     "figure_type": "screenshot",
+     "has_text": true
+    },
+    {
+     "path": "docs/img/gc-policy.png",
+     "sha256": "14c7e305a36a8d4991277e6a18274a16f495d86463d62cb9a60daf87b37b9cdc",
+     "uses": 1,
+     "read_format": true,
+     "figure_type": "screenshot",
+     "has_text": true
+    },
+    {
+     "path": "docs/img/gc-stop-run.png",
+     "sha256": "ec58927cd892c59dda3876f75b684222684995b1f902831da9e1fde88494380d",
+     "uses": 1,
+     "read_format": true,
+     "figure_type": "screenshot",
+     "has_text": true
+    }
+   ],
+   "missing": []
+  },
+  {
+   "id": "p08-harbor-log-rotation",
+   "origin": "public",
+   "language": "en",
+   "title": "Harbor: Log Rotation",
+   "licence": "Apache-2.0, https://github.com/goharbor/website/blob/f592bafad330584e5ddaaf0ba05ab44ac751e73e/LICENSE",
+   "source": "https://github.com/goharbor/website/blob/f592bafad330584e5ddaaf0ba05ab44ac751e73e/docs/administration/log-rotation/_index.md",
+   "main": "docs/administration/log-rotation/_index.md",
+   "files": [
+    {
+     "path": "docs/administration/log-rotation/_index.md",
+     "sha256": "436b190598dc6888974300dc75f63c1f8e4a996effc782a62f655092c6eb70a8",
+     "bytes": 4007
+    },
+    {
+     "path": "docs/img/audit-log-endpoint.png",
+     "sha256": "5b8cc8cb117eb8814346786a6c375f8aa40d2b0f63abd4c20a670e23cdf94e34",
+     "bytes": 293664
+    },
+    {
+     "path": "docs/img/log-rotation.png",
+     "sha256": "96a09d94ac4c3d8f4448e0506bd8afd1d217e6c2fc5f6899df0cc2a3d84195d6",
+     "bytes": 231939
+    },
+    {
+     "path": "docs/img/lr-policy-settings.png",
+     "sha256": "ea41376924c5ed828f1247134a05d941aee1a68fdc9dd3e2161182c51ab0ec7e",
+     "bytes": 108624
+    },
+    {
+     "path": "docs/img/lr-policy.png",
+     "sha256": "7e421dade2e8a0a1806a320962beaaed1f6547ef3c6a78bc4a9aead3ef73d3b6",
+     "bytes": 129336
+    },
+    {
+     "path": "docs/img/lr-stop-run.png",
+     "sha256": "aeb93bb33d74e09c5a6a6b944efc8f97a9a6ade226f3a87e06c746ef583da854",
+     "bytes": 41893
+    },
+    {
+     "path": "docs/img/purge-history.png",
+     "sha256": "3fa633928de7166a469cf991085e5a6fbdff2a6992ba499bcefd819306668428",
+     "bytes": 130247
+    }
+   ],
+   "constructs": {
+    "pipe_tables": 0,
+    "html_tables": 0,
+    "html_blocks": 0,
+    "image_uses": 6,
+    "html_images": 0,
+    "remote_images": 0
+   },
+   "edges": [
+    "front_matter"
+   ],
+   "images": [
+    {
+     "path": "docs/img/audit-log-endpoint.png",
+     "sha256": "5b8cc8cb117eb8814346786a6c375f8aa40d2b0f63abd4c20a670e23cdf94e34",
+     "uses": 1,
+     "read_format": true,
+     "figure_type": "screenshot",
+     "has_text": true
+    },
+    {
+     "path": "docs/img/log-rotation.png",
+     "sha256": "96a09d94ac4c3d8f4448e0506bd8afd1d217e6c2fc5f6899df0cc2a3d84195d6",
+     "uses": 1,
+     "read_format": true,
+     "figure_type": "screenshot",
+     "has_text": true
+    },
+    {
+     "path": "docs/img/lr-policy-settings.png",
+     "sha256": "ea41376924c5ed828f1247134a05d941aee1a68fdc9dd3e2161182c51ab0ec7e",
+     "uses": 1,
+     "read_format": true,
+     "figure_type": "screenshot",
+     "has_text": true
+    },
+    {
+     "path": "docs/img/lr-policy.png",
+     "sha256": "7e421dade2e8a0a1806a320962beaaed1f6547ef3c6a78bc4a9aead3ef73d3b6",
+     "uses": 1,
+     "read_format": true,
+     "figure_type": "screenshot",
+     "has_text": true
+    },
+    {
+     "path": "docs/img/lr-stop-run.png",
+     "sha256": "aeb93bb33d74e09c5a6a6b944efc8f97a9a6ade226f3a87e06c746ef583da854",
+     "uses": 1,
+     "read_format": true,
+     "figure_type": "screenshot",
+     "has_text": true
+    },
+    {
+     "path": "docs/img/purge-history.png",
+     "sha256": "3fa633928de7166a469cf991085e5a6fbdff2a6992ba499bcefd819306668428",
+     "uses": 1,
+     "read_format": true,
+     "figure_type": "screenshot",
+     "has_text": true
+    }
+   ],
+   "missing": []
+  },
+  {
+   "id": "p09-k8s-logging-zh",
+   "origin": "public",
+   "language": "zh-Hans",
+   "title": "Kubernetes: 日志架构",
+   "licence": "CC-BY-4.0, https://github.com/kubernetes/website/blob/b31b96ff7baaf847b827e27b617647d30478bcec/LICENSE",
+   "source": "https://github.com/kubernetes/website/blob/b31b96ff7baaf847b827e27b617647d30478bcec/content/zh-cn/docs/concepts/cluster-administration/logging.md",
+   "main": "logging.md",
+   "files": [
+    {
+     "path": "images/docs/user-guide/logging/logging-from-application.png",
+     "sha256": "761565d4b82670241553742ff83a330f3b943f3d28805f584df78a0b92cac7bf",
+     "bytes": 19696
+    },
+    {
+     "path": "images/docs/user-guide/logging/logging-node-level.png",
+     "sha256": "364014f69314b0a1926c4e0ef4c5d9fd79f36b890d1c1bfa76b525dc94d0d9ae",
+     "bytes": 20164
+    },
+    {
+     "path": "images/docs/user-guide/logging/logging-with-node-agent.png",
+     "sha256": "7a42f6c9a2cc0bab50ecae278179d238540abde065cf6854955e849e19b77fc0",
+     "bytes": 38071
+    },
+    {
+     "path": "images/docs/user-guide/logging/logging-with-sidecar-agent.png",
+     "sha256": "0d5eace1da4d548047835ebffa5255cba20f72b7490cc0aa4e22d1f3ea97c799",
+     "bytes": 25512
+    },
+    {
+     "path": "images/docs/user-guide/logging/logging-with-streaming-sidecar.png",
+     "sha256": "ab47c7c53b919898b7e4c42fe33242b0d5438a48ecbd49ad2b0f112c727c5486",
+     "bytes": 51146
+    },
+    {
+     "path": "logging.md",
+     "sha256": "171b6ca42179517ca74494d4bbd8f84cfe34b4b48b98fc8988bf5c9a4d87b48c",
+     "bytes": 34238
+    }
+   ],
+   "constructs": {
+    "pipe_tables": 0,
+    "html_tables": 0,
+    "html_blocks": 0,
+    "image_uses": 5,
+    "html_images": 0,
+    "remote_images": 0
+   },
+   "edges": [
+    "front_matter"
+   ],
+   "images": [
+    {
+     "path": "images/docs/user-guide/logging/logging-from-application.png",
+     "sha256": "761565d4b82670241553742ff83a330f3b943f3d28805f584df78a0b92cac7bf",
+     "uses": 1,
+     "read_format": true,
+     "figure_type": "diagram",
+     "has_text": true
+    },
+    {
+     "path": "images/docs/user-guide/logging/logging-node-level.png",
+     "sha256": "364014f69314b0a1926c4e0ef4c5d9fd79f36b890d1c1bfa76b525dc94d0d9ae",
+     "uses": 1,
+     "read_format": true,
+     "figure_type": "diagram",
+     "has_text": true
+    },
+    {
+     "path": "images/docs/user-guide/logging/logging-with-node-agent.png",
+     "sha256": "7a42f6c9a2cc0bab50ecae278179d238540abde065cf6854955e849e19b77fc0",
+     "uses": 1,
+     "read_format": true,
+     "figure_type": "diagram",
+     "has_text": true
+    },
+    {
+     "path": "images/docs/user-guide/logging/logging-with-sidecar-agent.png",
+     "sha256": "0d5eace1da4d548047835ebffa5255cba20f72b7490cc0aa4e22d1f3ea97c799",
+     "uses": 1,
+     "read_format": true,
+     "figure_type": "diagram",
+     "has_text": true
+    },
+    {
+     "path": "images/docs/user-guide/logging/logging-with-streaming-sidecar.png",
+     "sha256": "ab47c7c53b919898b7e4c42fe33242b0d5438a48ecbd49ad2b0f112c727c5486",
+     "uses": 1,
+     "read_format": true,
+     "figure_type": "diagram",
+     "has_text": true
+    }
+   ],
+   "missing": []
+  },
+  {
+   "id": "p10-k8s-dashboard-zh",
+   "origin": "public",
+   "language": "zh-Hans",
+   "title": "Kubernetes: 部署和访问 Kubernetes 仪表板",
+   "licence": "CC-BY-4.0, https://github.com/kubernetes/website/blob/b31b96ff7baaf847b827e27b617647d30478bcec/LICENSE",
+   "source": "https://github.com/kubernetes/website/blob/b31b96ff7baaf847b827e27b617647d30478bcec/content/zh-cn/docs/tasks/access-application-cluster/web-ui-dashboard.md",
+   "main": "web-ui-dashboard.md",
+   "files": [
+    {
+     "path": "images/docs/ui-dashboard-logs-view.png",
+     "sha256": "101be5737acec8415f464157156e01f8c5393af9bf8931f8d8149f1b4d9eab9c",
+     "bytes": 242477
+    },
+    {
+     "path": "images/docs/ui-dashboard-zerostate.png",
+     "sha256": "e8872518c0e8343a174554d632751664c17505de5780249877c8822baba6ba5e",
+     "bytes": 129076
+    },
+    {
+     "path": "images/docs/ui-dashboard.png",
+     "sha256": "3b430d8bf9cebadfdd6ac300df29e4d3a5ece73e313a09a74d81d4bfee95d0c6",
+     "bytes": 200620
+    },
+    {
+     "path": "web-ui-dashboard.md",
+     "sha256": "f3eb72202b48b41b1c5b7365152aeeb51b854d7831ecc368b7a54fd9e7413d0e",
+     "bytes": 24926
+    }
+   ],
+   "constructs": {
+    "pipe_tables": 0,
+    "html_tables": 0,
+    "html_blocks": 0,
+    "image_uses": 3,
+    "html_images": 0,
+    "remote_images": 0
+   },
+   "edges": [
+    "front_matter"
+   ],
+   "images": [
+    {
+     "path": "images/docs/ui-dashboard-logs-view.png",
+     "sha256": "101be5737acec8415f464157156e01f8c5393af9bf8931f8d8149f1b4d9eab9c",
+     "uses": 1,
+     "read_format": true,
+     "figure_type": "screenshot",
+     "has_text": true
+    },
+    {
+     "path": "images/docs/ui-dashboard-zerostate.png",
+     "sha256": "e8872518c0e8343a174554d632751664c17505de5780249877c8822baba6ba5e",
+     "uses": 1,
+     "read_format": true,
+     "figure_type": "screenshot",
+     "has_text": true
+    },
+    {
+     "path": "images/docs/ui-dashboard.png",
+     "sha256": "3b430d8bf9cebadfdd6ac300df29e4d3a5ece73e313a09a74d81d4bfee95d0c6",
+     "uses": 1,
+     "read_format": true,
+     "figure_type": "screenshot",
+     "has_text": true
+    }
+   ],
+   "missing": []
+  }
+ ]
+}

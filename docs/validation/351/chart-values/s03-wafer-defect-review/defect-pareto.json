@@ -1,0 +1,41 @@
+{
+ "image": "assets/defect-pareto.png",
+ "values": [
+  {
+   "series": null,
+   "category": "Particle",
+   "x": null,
+   "value": 148
+  },
+  {
+   "series": null,
+   "category": "Bridge",
+   "x": null,
+   "value": 62
+  },
+  {
+   "series": null,
+   "category": "Scratch",
+   "x": null,
+   "value": 37
+  },
+  {
+   "series": null,
+   "category": "Residue",
+   "x": null,
+   "value": 21
+  },
+  {
+   "series": null,
+   "category": "Pattern\nmissing",
+   "x": null,
+   "value": 9
+  },
+  {
+   "series": null,
+   "category": "Other",
+   "x": null,
+   "value": 6
+  }
+ ]
+}

@@ -1,0 +1,77 @@
+{
+ "image": "assets/alarm-count-by-tool.png",
+ "values": [
+  {
+   "series": "Critical",
+   "category": "ET-01",
+   "x": null,
+   "value": 2
+  },
+  {
+   "series": "Critical",
+   "category": "ET-02",
+   "x": null,
+   "value": 1
+  },
+  {
+   "series": "Critical",
+   "category": "ET-03",
+   "x": null,
+   "value": 6
+  },
+  {
+   "series": "Critical",
+   "category": "CVD-02",
+   "x": null,
+   "value": 0
+  },
+  {
+   "series": "Critical",
+   "category": "CVD-05",
+   "x": null,
+   "value": 1
+  },
+  {
+   "series": "Critical",
+   "category": "IMP-01",
+   "x": null,
+   "value": 3
+  },
+  {
+   "series": "Warning",
+   "category": "ET-01",
+   "x": null,
+   "value": 7
+  },
+  {
+   "series": "Warning",
+   "category": "ET-02",
+   "x": null,
+   "value": 4
+  },
+  {
+   "series": "Warning",
+   "category": "ET-03",
+   "x": null,
+   "value": 9
+  },
+  {
+   "series": "Warning",
+   "category": "CVD-02",
+   "x": null,
+   "value": 5
+  },
+  {
+   "series": "Warning",
+   "category": "CVD-05",
+   "x": null,
+   "value": 8
+  },
+  {
+   "series": "Warning",
+   "category": "IMP-01",
+   "x": null,
+   "value": 2
+  }
+ ]
+}
