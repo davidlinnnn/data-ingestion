@@ -145,10 +145,11 @@ nesting, with these differences and no others:
   can lose its `parent`. A picture stands in a paragraph of its own, so the block it was lifted
   from is not its parent there.
 - **A list item whose `markdown` is its marker alone** does not hold the blocks after it. They
-  are read as their `markdown` reads outside any list item, its indentation still before them,
-  so their kinds, texts and number can change too: for example an indented code block or a raw
-  HTML block keeps the extra columns in its text, blocks indented four columns or more become
-  one code block, and a level-1 heading can become the `title`.
+  are read as their `markdown` reads in the item's own container (outside the item, inside any
+  item that holds it), the item's content indentation still before them, so their kinds, texts
+  and number can change too: for example an indented code block or a raw HTML block keeps the
+  extra columns in its text, blocks indented four columns or more become one code block, and a
+  level-1 heading can become the `title`.
 - **An image lifted from a table cell** is there twice: in the table's `markdown`, as written,
   and as its picture block.
 - **A block after a list** that the body Markdown indents as far as an item's content is read
@@ -491,7 +492,8 @@ lifted from, and a `list_item` with no first paragraph may share its marker's li
 after the marker).
 Nor is a setext heading's underline told from a thematic break: `---` right under a text line has
 the form when the line is taken by itself, so a mapper that reads a setext heading as a paragraph
-and a `THEMATIC_BREAK` range passes. The Markdown mapper's own tests hold these (#346).
+and a `THEMATIC_BREAK` range passes. The Markdown mapper's own tests hold these (#346), and the
+`markdown` of the blocks whose re-parse §3.2 lets differ, which the re-parse alone cannot hold.
 
 The PPTX `COVERAGE` gives up: whether a string sits in the right block (text bled from an
 overlapping box is caught only when it makes a string no native one); a unit delivered twice;
