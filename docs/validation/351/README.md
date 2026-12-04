@@ -28,12 +28,16 @@ documents are generic.
 | `gold-items.json` | Written by `corpus.py`: one item per distinct image for the gold run to pack |
 | `corpus.py`, `test_corpus.py` | The scan, the target check and its self-check |
 
-`corpus.py` resolves each image target by the content specification's §3.2 `source_target`
-rule and fails if any target names no file or any used image has no label, so every package is
-one the platform would accept rather than fail `ATTACHMENT_MISSING`. Edge constructs are found
+`corpus.py` resolves each Markdown image target by the content specification's §3.2
+`source_target` rule and fails if any target names no file or any used image has no label, so
+no package fails `ATTACHMENT_MISSING`. It also requires each HTML `<img>` target to name a file,
+which the profile does not (an HTML image is not captured): the packages stay complete as an
+author would send them. Edge constructs are found
 by parsing with markdown-it-py (`commonmark` + `table`, the profile's parser; the installed
 4.2.0, not the 4.3.0 #345 will pin), except "table pasted as an image", which comes from the
-image's label.
+image's label, so it holds only while the gold keeps that image a `table`. Footnotes and
+`$$` formulas are found by pattern outside code blocks; read formats by file extension (every
+attachment's extension matches the media type it would be declared with).
 
 ## Rerun
 

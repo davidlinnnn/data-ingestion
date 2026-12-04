@@ -50,6 +50,8 @@ $$
 R_{dep} = k_0 * P^{\alpha} * \exp\left(-\frac{E_a}{k_B * T}\right)
 $$
 
+簡化為固定溫度時寫成 $$R = k*P*t$$，$t$ 為沉積時間。
+
 其中 $P$ 為 RF 功率、$T$ 為基座溫度，$\alpha$ 與 $E_a$ 由 DOE 擬合。
 
 ### 4.2 厚度均勻度

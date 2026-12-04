@@ -1,7 +1,7 @@
 """Draw every image of #351's self-made documents (corpus/s01-… to s07-…), write each chart's
 plotted values (chart-values/, the chart gold) and each image's label (selfmade-labels.json).
 
-    uv run --no-project --with matplotlib==3.10.3 --with pillow==12.0.0 \
+    uv run --no-project --with matplotlib==3.10.3 --with pillow==12.0.0 --with numpy==2.3.4 \
         python docs/validation/351/make_images.py
 
 Everything is drawn here: the screenshots are mock-ups, the wafer maps and micrographs are
@@ -666,8 +666,8 @@ def s07() -> None:
               {"backlog": [210, 380, 940, 1240, 860, 410]})  # fmt: skip
     causes = {"網路": 3, "資料庫": 5, "應用程式": 9, "設定變更": 6, "硬體": 2}
     fig, ax = plt.subplots(figsize=(6, 4.6))
-    ax.pie(list(causes.values()), labels=list(causes), autopct=lambda p: f"{p * 25 / 100:.0f} 件", startangle=90)
-    ax.set_title("近 30 天事件原因 (共 25 件)")
+    ax.pie(list(causes.values()), labels=list(causes), autopct=lambda p: f"{p * sum(causes.values()) / 100:.0f} 件", startangle=90)
+    ax.set_title(f"近 30 天事件原因 (共 {sum(causes.values())} 件)")
     chart_save(fig, doc, "incident-causes.png", [{"series": None, "category": k, "x": None, "value": v} for k, v in causes.items()])
 
 

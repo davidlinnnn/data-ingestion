@@ -20,7 +20,7 @@ provisional label in `sources.json` until the gold step replaces it.
 | `figure_type` table | 1 |
 | Charts with plotted values on file | 11 |
 | HTML tables / all tables | 3 / 18 = 16.7 % |
-| HTML images / all images | 5 / 115 = 4.3 % |
+| HTML images / all images (image occurrences: Markdown uses, remote and HTML `<img>`) | 5 / 115 = 4.3 % |
 
 ## Per document
 

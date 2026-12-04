@@ -22,10 +22,10 @@
    ],
    "constructs": {
     "pipe_tables": 0,
-    "html_tables": 0,
     "html_blocks": 0,
-    "image_uses": 2,
+    "html_tables": 0,
     "html_images": 0,
+    "image_uses": 2,
     "remote_images": 0
    },
    "edges": [
@@ -60,10 +60,10 @@
    ],
    "constructs": {
     "pipe_tables": 1,
-    "html_tables": 0,
     "html_blocks": 0,
-    "image_uses": 0,
+    "html_tables": 0,
     "html_images": 0,
+    "image_uses": 0,
     "remote_images": 1
    },
    "edges": [
@@ -95,10 +95,10 @@
    ],
    "constructs": {
     "pipe_tables": 1,
-    "html_tables": 0,
     "html_blocks": 0,
-    "image_uses": 1,
+    "html_tables": 0,
     "html_images": 0,
+    "image_uses": 1,
     "remote_images": 0
    },
    "edges": [],
@@ -166,10 +166,10 @@
    ],
    "constructs": {
     "pipe_tables": 2,
-    "html_tables": 0,
     "html_blocks": 0,
-    "image_uses": 14,
+    "html_tables": 0,
     "html_images": 0,
+    "image_uses": 14,
     "remote_images": 0
    },
    "edges": [
@@ -285,16 +285,16 @@
     },
     {
      "path": "s02-cvd-recipe-change.md",
-     "sha256": "d149df7f9b09547f74c3f0afda8c928a93eca36f48774fb0b45563b61f28c48e",
-     "bytes": 3393
+     "sha256": "b9de3a371f5a5d0a0e7c4728107e64aabc8c46c179024f8a14398d40a6491826",
+     "bytes": 3464
     }
    ],
    "constructs": {
     "pipe_tables": 0,
-    "html_tables": 2,
     "html_blocks": 5,
-    "image_uses": 6,
+    "html_tables": 2,
     "html_images": 1,
+    "image_uses": 6,
     "remote_images": 0
    },
    "edges": [
@@ -428,10 +428,10 @@
    ],
    "constructs": {
     "pipe_tables": 2,
-    "html_tables": 0,
     "html_blocks": 0,
-    "image_uses": 12,
+    "html_tables": 0,
     "html_images": 0,
+    "image_uses": 12,
     "remote_images": 0
    },
    "edges": [
@@ -585,10 +585,10 @@
    ],
    "constructs": {
     "pipe_tables": 1,
-    "html_tables": 0,
     "html_blocks": 0,
-    "image_uses": 7,
+    "html_tables": 0,
     "html_images": 0,
+    "image_uses": 7,
     "remote_images": 1
    },
    "edges": [
@@ -706,10 +706,10 @@
    ],
    "constructs": {
     "pipe_tables": 1,
-    "html_tables": 0,
     "html_blocks": 0,
-    "image_uses": 6,
+    "html_tables": 0,
     "html_images": 0,
+    "image_uses": 6,
     "remote_images": 0
    },
    "edges": [],
@@ -808,10 +808,10 @@
    ],
    "constructs": {
     "pipe_tables": 1,
-    "html_tables": 1,
     "html_blocks": 1,
-    "image_uses": 5,
+    "html_tables": 1,
     "html_images": 0,
+    "image_uses": 5,
     "remote_images": 0
    },
    "edges": [
@@ -913,10 +913,10 @@
    ],
    "constructs": {
     "pipe_tables": 1,
-    "html_tables": 0,
     "html_blocks": 1,
-    "image_uses": 7,
+    "html_tables": 0,
     "html_images": 0,
+    "image_uses": 7,
     "remote_images": 0
    },
    "edges": [
@@ -1053,10 +1053,10 @@
    ],
    "constructs": {
     "pipe_tables": 0,
-    "html_tables": 0,
     "html_blocks": 1,
-    "image_uses": 8,
+    "html_tables": 0,
     "html_images": 3,
+    "image_uses": 8,
     "remote_images": 0
    },
    "edges": [
@@ -1161,10 +1161,10 @@
    ],
    "constructs": {
     "pipe_tables": 0,
-    "html_tables": 0,
     "html_blocks": 0,
-    "image_uses": 4,
+    "html_tables": 0,
     "html_images": 0,
+    "image_uses": 4,
     "remote_images": 0
    },
    "edges": [],
@@ -1246,10 +1246,10 @@
    ],
    "constructs": {
     "pipe_tables": 0,
-    "html_tables": 0,
     "html_blocks": 0,
-    "image_uses": 4,
+    "html_tables": 0,
     "html_images": 1,
+    "image_uses": 4,
     "remote_images": 0
    },
    "edges": [
@@ -1309,10 +1309,10 @@
    ],
    "constructs": {
     "pipe_tables": 1,
-    "html_tables": 0,
     "html_blocks": 1,
-    "image_uses": 0,
+    "html_tables": 0,
     "html_images": 0,
+    "image_uses": 0,
     "remote_images": 5
    },
    "edges": [
@@ -1375,10 +1375,10 @@
    ],
    "constructs": {
     "pipe_tables": 0,
-    "html_tables": 0,
     "html_blocks": 0,
-    "image_uses": 7,
+    "html_tables": 0,
     "html_images": 0,
+    "image_uses": 7,
     "remote_images": 0
    },
    "edges": [
@@ -1471,10 +1471,10 @@
    ],
    "constructs": {
     "pipe_tables": 4,
-    "html_tables": 0,
     "html_blocks": 0,
-    "image_uses": 2,
+    "html_tables": 0,
     "html_images": 0,
+    "image_uses": 2,
     "remote_images": 0
    },
    "edges": [],
@@ -1535,10 +1535,10 @@
    ],
    "constructs": {
     "pipe_tables": 0,
-    "html_tables": 0,
     "html_blocks": 0,
-    "image_uses": 4,
+    "html_tables": 0,
     "html_images": 0,
+    "image_uses": 4,
     "remote_images": 0
    },
    "edges": [
@@ -1627,10 +1627,10 @@
    ],
    "constructs": {
     "pipe_tables": 0,
-    "html_tables": 0,
     "html_blocks": 0,
-    "image_uses": 6,
+    "html_tables": 0,
     "html_images": 0,
+    "image_uses": 6,
     "remote_images": 0
    },
    "edges": [
@@ -1730,10 +1730,10 @@
    ],
    "constructs": {
     "pipe_tables": 0,
-    "html_tables": 0,
     "html_blocks": 0,
-    "image_uses": 5,
+    "html_tables": 0,
     "html_images": 0,
+    "image_uses": 5,
     "remote_images": 0
    },
    "edges": [
@@ -1815,10 +1815,10 @@
    ],
    "constructs": {
     "pipe_tables": 0,
-    "html_tables": 0,
     "html_blocks": 0,
-    "image_uses": 3,
+    "html_tables": 0,
     "html_images": 0,
+    "image_uses": 3,
     "remote_images": 0
    },
    "edges": [

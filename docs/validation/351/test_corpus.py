@@ -64,10 +64,11 @@ def test_scan_finds_each_edge_construct_and_where_each_image_stands():
 
 
 def test_plain_document_has_no_edge_constructs():
-    found = corpus.scan("# T\n\n> one paragraph\n\n$$a+b$$\n\n---\n\ntext\n")
+    found = corpus.scan("# T\n\n> one paragraph\n\n$$a+b$$\n\n---\n\n```\n[^x] $$a*b$$\n```\n\ntext\n")
     assert not any(found[k] for k in ("front_matter", "footnote", "math_with_emphasis_chars",
                                       "multi_paragraph_blockquote"))  # fmt: skip
-    assert found["images"] == [] and found["counts"] == {"html_tables": 0, "html_images": 0}
+    assert found["images"] == []
+    assert found["counts"] == {"pipe_tables": 0, "html_blocks": 0, "html_tables": 0, "html_images": 0}
 
 
 def test_package_reports_a_missing_attachment_and_an_unlabelled_image(tmp_path):
@@ -88,4 +89,4 @@ def test_visual_tokens_follow_the_documented_examples():
     assert corpus.visual_tokens(200, 200) == 64
     assert corpus.visual_tokens(1000, 1000) == 1296
     assert corpus.visual_tokens(1920, 1080) == 2691
-    assert corpus.visual_tokens(3840, 2160) <= 4784
+    assert 4700 < corpus.visual_tokens(3840, 2160) <= 4784

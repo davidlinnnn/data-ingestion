@@ -31,7 +31,9 @@ Left out: the SVG attachment of `s02-cvd-recipe-change` (`markdown@1` delivers i
 exact rather than read off.
 
 Provisional labels: `manifest.json` carries a `figure_type` and `has_text` written while the
-corpus was assembled (57 screenshots, 16 diagrams, 11 charts, 4 other, 3 photos, 1 table). The
+corpus was assembled; over the 92 items: 57 screenshots, 16 diagrams, 11 charts, 4 other,
+3 photos, 1 table (`stats.md` counts 17 diagrams: it includes the SVG, which is not an item). The
+public images' labels were given from thumbnails. The
 labelling prompt does not show them; afterwards each disagreement between them and Fable's
 label is listed, and a person settles it, so the gold is not one reading alone.
 

@@ -86,7 +86,8 @@ def scan(text: str) -> dict:
     front = FRONT_MATTER.match(text)
     body = text[front.end() :] if front else text
     images, html = [], []
-    counts = Counter()
+    counts = Counter(dict.fromkeys(("pipe_tables", "html_blocks", "html_tables", "html_images"), 0))
+    lines = body.splitlines(keepends=True)
     in_heading = in_table = False
     quotes: list[list[int]] = []  # per open block quote: [its level, its direct paragraphs]
     multi_quote = False
@@ -106,6 +107,8 @@ def scan(text: str) -> dict:
             multi_quote |= quotes.pop()[1] >= 2
         elif tok.type == "paragraph_open" and quotes and tok.level == quotes[-1][0] + 1:
             quotes[-1][1] += 1
+        elif tok.type in ("fence", "code_block"):  # code is no footnote or formula
+            lines[tok.map[0] : tok.map[1]] = ["\n"] * (tok.map[1] - tok.map[0])
         elif tok.type == "html_block":
             html.append(tok.content)
             if COMMENT.sub("", tok.content).strip():
@@ -124,13 +127,14 @@ def scan(text: str) -> dict:
                     )
                 elif child.type == "html_inline":
                     html.append(child.content)
+    prose = "".join(lines)
     raw_html = COMMENT.sub("", "\n".join(html))
     counts["html_tables"] = len(HTML_TABLE.findall(raw_html))
     counts["html_images"] = len(HTML_IMG.findall(raw_html))
     return {
         "front_matter": front is not None,
-        "footnote": bool(FOOTNOTE.search(body)),
-        "math_with_emphasis_chars": any(re.search(r"[*_]", m) for m in MATH.findall(body)),
+        "footnote": bool(FOOTNOTE.search(prose)),
+        "math_with_emphasis_chars": any(re.search(r"[*_]", m) for m in MATH.findall(prose)),
         "multi_paragraph_blockquote": multi_quote,
         "images": images,
         "html_image_targets": HTML_IMG_SRC.findall(raw_html),
@@ -146,7 +150,8 @@ def package(doc: dict) -> dict:
     """One document's manifest entry; `missing` lists the targets that resolve to no file."""
     root = HERE / Path(doc["root"]).expanduser()
     found = scan((root / doc["main"]).read_text(encoding="utf-8-sig"))
-    files = {p.relative_to(root).as_posix(): p for p in sorted(root.rglob("*")) if p.is_file()}
+    files = {p.relative_to(root).as_posix(): p for p in sorted(root.rglob("*"))
+             if p.is_file() and not p.name.startswith(".")}  # fmt: skip
     labels = doc.get("image_labels", {})
     uses, missing, remote = Counter(), [], 0
     edges = {k for k in ("front_matter", "footnote", "math_with_emphasis_chars", "multi_paragraph_blockquote") if found[k]}
@@ -173,19 +178,20 @@ def package(doc: dict) -> dict:
         images.append({"path": path, "sha256": sha256(files[path]), "uses": n,
                        "read_format": path.lower().endswith(READ_FORMATS), **label})  # fmt: skip
     c = found["counts"]
+    by_sha = Counter()
+    for i in images:
+        by_sha[i["sha256"]] += i["uses"]
     edges |= {e for e, on in (
-        ("html_block", c.get("html_blocks", 0) > 0), ("html_img", c.get("html_images", 0) > 0),
+        ("html_block", c["html_blocks"] > 0), ("html_img", c["html_images"] > 0),
         ("svg_attachment", any(p.lower().endswith(".svg") for p in uses)), ("external_image", remote > 0),
-        ("image_used_twice", any(n > 1 for n in sum((Counter({i["sha256"]: i["uses"]}) for i in images), Counter()).values())),
+        ("image_used_twice", max(by_sha.values(), default=0) > 1),
         ("table_as_image", any(i.get("figure_type") == "table" for i in images)),
     ) if on}  # fmt: skip
     return {
         **{k: doc[k] for k in ("id", "origin", "language", "title", "licence", "source")},
         "main": doc["main"],
         "files": [{"path": p, "sha256": sha256(f), "bytes": f.stat().st_size} for p, f in files.items()],
-        "constructs": {"pipe_tables": c.get("pipe_tables", 0), "html_tables": c.get("html_tables", 0),
-                       "html_blocks": c.get("html_blocks", 0), "image_uses": sum(uses.values()),
-                       "html_images": c.get("html_images", 0), "remote_images": remote},  # fmt: skip
+        "constructs": {**c, "image_uses": sum(uses.values()), "remote_images": remote},
         "edges": [e for e in EDGES if e in edges],
         "images": images,
         "missing": missing,
@@ -223,7 +229,7 @@ def stats(docs: list[dict]) -> str:
         *[f"| `figure_type` {t} | {n} |" for t, n in sorted(types.items())],
         f"| Charts with plotted values on file | {sum(1 for i in distinct.values() if i.get('chart_values'))} |",
         f"| HTML tables / all tables | {pct(total['html_tables'], tables)} |",
-        f"| HTML images / all images | {pct(total['html_images'], all_imgs)} |",
+        f"| HTML images / all images (image occurrences: Markdown uses, remote and HTML `<img>`) | {pct(total['html_images'], all_imgs)} |",
         "",
         "## Per document",
         "",
@@ -292,20 +298,20 @@ def fetch(doc: dict) -> None:
         try:
             out[path] = get(raw + repo_path)
         except OSError as e:
-            print(f"{doc['id']}: {target}: {e}", file=sys.stderr)
+            raise SystemExit(f"{doc['id']}: {target}: {e}; nothing written") from e
     for path, data in out.items():
         (root / path).parent.mkdir(parents=True, exist_ok=True)
         (root / path).write_bytes(data)
 
 
 def main(argv: list[str]) -> int:
-    sources = json.loads((HERE / "sources.json").read_text())["documents"]
+    sources = json.loads((HERE / "sources.json").read_text(encoding="utf-8"))["documents"]
     if argv[1:] == ["fetch"]:
         for doc in sources:
             if doc["origin"] == "public":
                 fetch(doc)
         return 0
-    made = json.loads((HERE / "selfmade-labels.json").read_text())  # written by make_images.py
+    made = json.loads((HERE / "selfmade-labels.json").read_text(encoding="utf-8"))  # written by make_images.py
     docs = [package({**d, "image_labels": d.get("image_labels", {}) | made.get(d["id"], {})}) for d in sources]
     manifest = json.dumps({"documents": docs}, ensure_ascii=False, indent=1) + "\n"
     table = stats(docs)
@@ -313,12 +319,12 @@ def main(argv: list[str]) -> int:
     bad = [f"{d['id']}: {m}" for d in docs for m in d["missing"]]
     if argv[1:] == ["check"]:
         stale = [n for n, body in (("manifest.json", manifest), ("stats.md", table), ("gold-items.json", items))
-                 if not (HERE / n).exists() or (HERE / n).read_text() != body]  # fmt: skip
+                 if not (HERE / n).exists() or (HERE / n).read_text(encoding="utf-8") != body]  # fmt: skip
         bad += [f"{n} is stale: rerun corpus.py" for n in stale]
     else:
-        (HERE / "manifest.json").write_text(manifest)
-        (HERE / "stats.md").write_text(table)
-        (HERE / "gold-items.json").write_text(items)
+        (HERE / "manifest.json").write_text(manifest, encoding="utf-8")
+        (HERE / "stats.md").write_text(table, encoding="utf-8")
+        (HERE / "gold-items.json").write_text(items, encoding="utf-8")
     print("\n".join(bad) or "every image target resolves; every image has a label")
     return 1 if bad else 0
 
