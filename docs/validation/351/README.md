@@ -3,7 +3,7 @@
 The corpus for validating `markdown@1` (#352): 20 documents, each a package the platform would
 receive (one `main` Markdown file and its attachments at matching relative paths), with 92
 distinct images in formats the profile reads plus one SVG. The figures are in
-[`stats.md`](stats.md); the gold is planned in [`gold-plan.md`](gold-plan.md) and not yet made.
+[`stats.md`](stats.md); the gold was labelled on 2026-12-05 as [`gold-plan.md`](gold-plan.md) describes ([Gold](#gold) below).
 
 ## Documents
 
@@ -27,6 +27,7 @@ documents are generic.
 | `stats.md` | Written by `corpus.py`: the statistics table, per-document counts and which document covers each edge construct |
 | `gold-items.json` | Written by `corpus.py`: one item per distinct image for the gold run to pack |
 | `corpus.py`, `test_corpus.py` | The scan, the target check and its self-check |
+| `gold.py`, `test_gold.py`, `gold-instruction.md` | The gold run: packing the items into labelling tasks, the instruction each task follows, and the merge with its schema check |
 
 `corpus.py` resolves each Markdown image target by the content specification's §3.2
 `source_target` rule and fails if any target names no file or any used image has no label, so
@@ -39,6 +40,48 @@ image's label, so it holds only while the gold keeps that image a `table`. Footn
 `$$` formulas are found by pattern outside code blocks; read formats by file extension (every
 attachment's extension matches the media type it would be declared with).
 
+## Gold
+
+Labelled on 2026-12-05 by Claude Fable 5.2 at effort `low`: 12 packed tasks (eleven of 8 items, one of 4), each following
+[`gold-instruction.md`](gold-instruction.md), merged by `gold.py`. All 92 answers passed the
+schema on the first run; no retry pack was needed.
+
+| | |
+|---|---|
+| Location | `~/kp-data/markdown-corpus/gold/gold.jsonl`, outside git: it transcribes third-party images. `packs/` and `out/` beside it hold what each task was given and answered |
+| Format | One JSON line per item of `gold-items.json`, in its order: `doc`, `path`, `sha256`, `has_text`, `transcript`, `figure_type`, `illegible`, `task`, `model`, `effort`. `model` and `effort` are what the tasks were dispatched with, given to the merge; the answers do not carry them |
+| sha256 | `6c9f7b5a65be0eb74d05bf0771656a7d3051d992e72a3858ef221968212cf49e` |
+| Items | 92: 90 with text, 14 with at least one region marked illegible |
+| Chart values | Not in this file: `chart-values/` (11 self-made charts) |
+
+`figure_type` agrees with the provisional label on 88 of 92. The four that differ are the wafer
+maps of `s03-wafer-defect-review`, and a person settles them:
+
+| Image | Provisional | Gold label |
+|---|---|---|
+| `assets/wafermap-center.png` | diagram | chart |
+| `assets/wafermap-edge.png` | diagram | chart |
+| `assets/wafermap-scratch.png` | diagram | chart |
+| `assets/wafermap-legend.png` | diagram | other |
+
+The six values are the method's (`standalone-picture-interpretation`), but its prompt gives the
+names without defining them; the one-line definitions in `gold-instruction.md` were written for
+this run. Among them, a "map of values" counts as a chart, which decided the three maps, so that
+disagreement is about the definition as much as about the images. None of the maps has a
+`chart-values/` sidecar: if they stay charts, #352 has no plotted values to score them against.
+`has_text` agrees with the provisional flag on all 92 (the two without text are the check and
+cross icons of `s01-etch-daily-check`).
+
+Transcript line order is not uniform, and #352's OCR measure must not depend on it: screenshots
+are mostly transcribed region by region (header, sidebar, main panel), and chart transcripts mix
+axis ticks with the values printed on the marks in the order they stand in the image.
+The image labelled `table` (`s04-litho-cd-spc/assets/cd-spec-table.png`) kept that label, so the
+edge construct "table pasted as an image" holds.
+
+One machine check was run: for the four charts that print their values on the bars, every
+category and value of the sidecar is in the transcript (one category label wraps onto two lines).
+Not yet done: the ten items `gold-plan.md` § 2 lists are to be read by a person against the image.
+
 ## Rerun
 
 ```sh
@@ -47,6 +90,8 @@ attachment's extension matches the media type it would be declared with).
 uv run --no-project --with matplotlib==3.10.3 --with pillow==12.0.0 --with numpy==2.3.4 \
     python docs/validation/351/make_images.py          # only to redraw: fonts differ per machine, so hashes change
 .venv/bin/python docs/validation/351/corpus.py check   # every target resolves; manifest, stats, items current
+.venv/bin/python -m pytest docs/validation/351/test_gold.py
+.venv/bin/python docs/validation/351/gold.py merge ~/kp-data/markdown-corpus/gold   # re-checks every answer and image; prints the sha256
 ```
 
 The downloads use a generic User-Agent and fetch only raw files of public repositories at the
