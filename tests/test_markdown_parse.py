@@ -318,6 +318,11 @@ def test_a_setext_heading_is_a_heading_written_with_its_underline():
     ]
 
 
+def test_an_atx_headings_content_may_start_with_a_hash():
+    b = block("## #345 title ##\n")
+    assert (b["text"], b["markdown"]) == ("#345 title", "## #345 title ##")
+
+
 def test_an_indented_code_block_is_code_with_its_four_columns():
     b = block("para\n\n    x = 1\n      y\n", 1)
     assert (b["kind"], b["text"], b["markdown"]) == ("code", "x = 1\n  y", "    x = 1\n      y")

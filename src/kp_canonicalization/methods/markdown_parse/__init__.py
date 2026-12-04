@@ -29,6 +29,8 @@ Every non-blank line of `main` is inside the locators of a block or an omitted r
 """
 
 import re
+from bisect import bisect_left
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
@@ -111,12 +113,12 @@ def _spanned(rule: Any, token_type: str) -> Any:
 
     def wrapped(state: StateInline, silent: bool) -> bool:
         start, count = state.pos, len(state.tokens)
-        label_end = (
-            state.md.helpers.parseLinkLabel(state, start, True) if token_type == "link_open" else -1
-        )
         if not rule(state, silent):
             return False
         if not silent:
+            label_end = -1
+            if token_type == "link_open":  # parseLinkLabel leaves state.pos where it was
+                label_end = state.md.helpers.parseLinkLabel(state, start, True)
             token = next(t for t in state.tokens[count:] if t.type == token_type)
             token.meta["span"] = (start, state.pos, label_end)
         return True
@@ -228,7 +230,8 @@ class _Walk:
             lines = parts.lines | {underline + 1}
         else:
             written = self.strip(t.map[0]).rstrip()
-            at = written.find(inline.content, len(written) - len(written.lstrip(" #")))
+            after_marker = len(written) - len(written.lstrip(" ")) + len(t.markup)
+            at = written.find(inline.content, after_marker)
             at = at if inline.content else len(written)
             markdown = (written[:at] + parts.markdown + written[at + len(inline.content) :]).strip()
             lines = parts.lines | {t.map[0] + 1}
@@ -305,6 +308,11 @@ class _Walk:
         empty) and reference links written inline; its text; its pictures (§3.2)."""
         assert token.map is not None
         src, first = token.content, token.map[0] + 1
+        breaks = [m.start() for m in re.finditer("\n", src)]
+
+        def line_at(offset: int) -> int:
+            return first + bisect_left(breaks, offset)
+
         children = token.children or []
         edits: list[tuple[int, int, str]] = []
         pictures: list[dict[str, Any]] = []
@@ -318,7 +326,7 @@ class _Walk:
                 picture = {
                     "kind": "picture",
                     "span": (s, e),
-                    "lines": self.span_lines(src, first, s, e),
+                    "lines": _span_lines(line_at, s, e),
                 }
                 if c.content:
                     picture["alt"] = c.content
@@ -335,14 +343,14 @@ class _Walk:
                 open_link, link_images, link_has_content = c, [], False
                 continue
             if c.type == "link_close" and open_link is not None:
-                self.close_link(open_link, link_images, link_has_content, src, first, edits)
+                self.close_link(open_link, link_images, link_has_content, line_at, edits)
                 open_link = None
                 continue
             piece = "\n" if c.type in ("softbreak", "hardbreak") else c.content
             if c.type == "html_inline":
                 s = c.meta["span"][0]
                 for m in HTML_IMG.finditer(c.content):
-                    self.html_image_lines.add(first + src.count("\n", 0, s + m.start()))
+                    self.html_image_lines.add(line_at(s + m.start()))
             if open_link is not None and piece.strip():
                 link_has_content = True
             text.append(piece)
@@ -359,25 +367,19 @@ class _Walk:
         link_open: Token,
         images: list[tuple[Token, dict[str, Any]]],
         has_content: bool,
-        src: str,
-        first: int,
+        line_at: Callable[[int], int],
         edits: list[tuple[int, int, str]],
     ) -> None:
         s, e, label_end = link_open.meta["span"]
         if images and not has_content:  # a link left with no content goes with its images
             edits.append((s, e, ""))
             for _, picture in images:
-                picture["lines"] |= self.span_lines(src, first, s, e)
+                picture["lines"] |= _span_lines(line_at, s, e)
             return
         edits.extend((ps, pe, "") for _, p in images for ps, pe in [p["span"]])
         if "label" in link_open.meta:  # a reference link, written with its target inline
             target = self.written_targets[link_open.meta["label"]]
             edits.append((label_end + 1, e, f"({target})"))
-
-    @staticmethod
-    def span_lines(src: str, first: int, s: int, e: int) -> set[int]:
-        start = first + src.count("\n", 0, s)
-        return set(range(start, start + src.count("\n", s, e) + 1))
 
     # --- containers and output ----------------------------------------------------------
 
@@ -442,34 +444,37 @@ class _Walk:
 def _edited(src: str, first: int, edits: list[tuple[int, int, str]]) -> tuple[str, set[int]]:
     """`src` with the edits applied, its lines left blank dropped, and the source lines that
     keep a non-blank character."""
-    out: list[list[Any]] = [["", first, False]]  # per output line: text, source line, edited
+    rows: list[list[str]] = [[]]  # per output line, its parts
+    edited = [False]
     kept: set[int] = set()
     pos, line = 0, first
 
     def copy(upto: int) -> None:
         nonlocal line
-        for ch in src[pos:upto]:
-            if ch == "\n":
+        for k, part in enumerate(src[pos:upto].split("\n")):
+            if k:
                 line += 1
-                out.append(["", line, False])
-            else:
-                out[-1][0] += ch
-                if not ch.isspace():
-                    kept.add(line)
+                rows.append([])
+                edited.append(False)
+            rows[-1].append(part)
+            if part.strip():
+                kept.add(line)
 
     for s, e, replacement in sorted(edits):
         if s < pos:  # inside an edit already applied (an image in a link that went with it)
             continue
         copy(s)
-        out[-1][0] += replacement
-        out[-1][2] = True
+        rows[-1].append(replacement)
+        edited[-1] = True
         if replacement:
             kept.add(line)
         line += src.count("\n", s, e)
         pos = e
     copy(len(src))
-    rows = [text.rstrip(" \t") if edited else text for text, _, edited in out]
-    return "\n".join(r for r in rows if r.strip(" \t")).strip(" \t"), kept
+    texts = [
+        "".join(r).rstrip(" \t") if ed else "".join(r) for r, ed in zip(rows, edited, strict=True)
+    ]
+    return "\n".join(t for t in texts if t.strip(" \t")).strip(" \t"), kept
 
 
 def _prefixed(prefix: str, markdown: str) -> str:
@@ -490,6 +495,10 @@ def _lead_expanded(text: str) -> str:
     # after earlier markers were cut, not from the source line's start (CommonMark §2.2)
     body = text.lstrip(" \t")
     return text[: len(text) - len(body)].expandtabs(4) + body
+
+
+def _span_lines(line_at: Callable[[int], int], s: int, e: int) -> set[int]:
+    return set(range(line_at(s), line_at(e) + 1))
 
 
 def _mapped(map_: list[int] | None) -> set[int]:
