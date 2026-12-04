@@ -31,6 +31,9 @@ canonicalization = [
     "torch",
     "torchvision",
     "pyyaml",
+    # The markdown-parse method's parser (Markdown profile design §2)
+    "markdown-it-py==4.3.0",
+    "mdit-py-plugins==0.7.0",
 ]
 dev = [
     "pytest",

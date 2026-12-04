@@ -1,0 +1,521 @@
+"""markdown-parse: the parse method of the Markdown Processing Profile (#345). A pure function
+from the request's `main` file to the parsed document; no inventory item, no I/O. Its parser is
+markdown-it-py 4.3.0 (`commonmark` preset, `table` rule) with mdit-py-plugins 0.7.0's front
+matter, as the Markdown profile design §2 fixes; the profile names both in its `components`.
+
+The parsed document (`parse`'s return value, plain JSON data):
+
+    schema            "markdown-parsed-document/v1"
+    blocks            the content's blocks in content order (content spec §3.2), each a dict:
+        ref           "#/texts/<n>", "#/tables/<n>" or "#/pictures/<n>", numbered in order
+        kind          "title", "section_header", "text", "list_item", "code", "table", "picture"
+        locators      [{kind: "markdown", line_start, line_end}], lines from 1, both included,
+                      one entry per run of the block's own lines
+        parent        only when the block is inside a delivered block: that block's ref
+        text          text nodes only (§3.2 `text`)
+        markdown      text nodes and tables: the block's `markdown` (§3.2 "Markdown by kind")
+        grid          tables only: {num_rows, num_cols, cells: [{row, col, row_span, col_span,
+                      text, column_header, row_header}]}
+        alt, title    pictures, only when the source gives them
+        source_target pictures: the destination as §3.2's `source_target` defines it
+        prefix        pictures: its containers' prefix; the picture's `markdown` is this prefix
+                      before each line of "![" + alt + "](" + image or source_target + ")"
+    omitted           [{ref: None, reason, locators}] in line order (§3.4): FRONT_MATTER,
+                      HTML_COMMENT, LINK_DEFINITION, THEMATIC_BREAK
+    html_image_lines  ascending lines that hold an HTML <img> in delivered raw HTML (§3.5)
+
+Every non-blank line of `main` is inside the locators of a block or an omitted range (§3.4).
+`main` must be UTF-8 (a leading BOM allowed); prepare rejects anything else before parse runs.
+"""
+
+import re
+from bisect import bisect_left
+from collections.abc import Callable
+from dataclasses import dataclass
+from typing import Any
+
+from markdown_it import MarkdownIt
+from markdown_it.rules_block import StateBlock, reference
+from markdown_it.rules_block.paragraph import paragraph
+from markdown_it.rules_inline import StateInline, html_inline, image, link
+from markdown_it.token import Token
+from mdit_py_plugins.front_matter import front_matter_plugin
+
+ID = "markdown-parse"
+VERSION = 1
+SCHEMA = "markdown-parsed-document/v1"
+
+LINE_END = re.compile(r"\r\n|\r|\n")  # CommonMark §2.1, not str.splitlines
+FOOTNOTE_DEFINITION = re.compile(r" {0,3}\[\^[^\]\s]+\]:")
+HTML_IMG = re.compile(r"<img[\s/>]", re.IGNORECASE)
+COMMENTS_ONLY = re.compile(r"\s*(?:<!--.*?-->\s*)*", re.DOTALL)
+QUOTE_MARKER = re.compile(r" {0,3}>")
+LIST_MARKER = re.compile(r"( {0,3})(\d{1,9}[.)]|[-+*])([ \t]*)")
+
+
+def parse(main: bytes) -> dict[str, Any]:
+    """The parsed document of `main` (module docstring)."""
+    source = main.decode("utf-8-sig").replace("\0", "�")  # markdown-it's own NUL rule
+    env: dict[str, Any] = {}
+    tokens = _parser().parse(source, env)
+    walk = _Walk(LINE_END.split(source), env.get("written_targets", {}))
+    walk.run(tokens)
+    for ref in [*env.get("references", {}).values(), *env.get("duplicate_refs", [])]:
+        walk.omit("LINK_DEFINITION", ref["map"])
+    walk.omitted.sort(key=lambda o: o["locators"][0]["line_start"])
+    return {
+        "schema": SCHEMA,
+        "blocks": walk.blocks,
+        "omitted": walk.omitted,
+        "html_image_lines": sorted(walk.html_image_lines),
+    }
+
+
+def _parser() -> MarkdownIt:
+    md = MarkdownIt("commonmark", {"store_labels": True}).enable("table").use(front_matter_plugin)
+    md.validateLink = lambda url: True  # CommonMark's reading of every target; nothing renders here
+    md.block.ruler.before("reference", "footnote_definition", _footnote_definition)
+    md.block.ruler.at("reference", _written_reference)
+    for name, rule in (("link", link), ("image", image), ("html_inline", html_inline)):
+        md.inline.ruler.at(name, _spanned(rule, name if name != "link" else "link_open"))
+    return md
+
+
+def _footnote_definition(state: StateBlock, start: int, end: int, silent: bool) -> bool:
+    """`[^label]:` starts a paragraph, not a link reference definition (design §2)."""
+    if silent or state.sCount[start] - state.blkIndent >= 4:
+        return False
+    line = state.src[state.bMarks[start] + state.tShift[start] : state.eMarks[start]]
+    return bool(FOOTNOTE_DEFINITION.match(line)) and paragraph(state, start, end, False)
+
+
+def _written_reference(state: StateBlock, start: int, end: int, silent: bool) -> bool:
+    """The reference rule, keeping each new label's destination and title as written."""
+    before = set(state.env.get("references", {}))
+    if not reference(state, start, end, silent):
+        return False
+    for label in set(state.env.get("references", {})) - before:
+        written = state.getLines(start, state.line, state.blkIndent, False)
+        state.env.setdefault("written_targets", {})[label] = _after_label(written)
+    return True
+
+
+def _after_label(definition: str) -> str:
+    """What follows `[label]:` in a link reference definition, as written."""
+    i = definition.index("[") + 1
+    while definition[i] != "]":
+        i += 2 if definition[i] == "\\" else 1
+    return definition[i + 2 :].strip()
+
+
+def _spanned(rule: Any, token_type: str) -> Any:
+    """The inline rule, stamping its token's source offsets in the inline content on meta."""
+
+    def wrapped(state: StateInline, silent: bool) -> bool:
+        start, count = state.pos, len(state.tokens)
+        if not rule(state, silent):
+            return False
+        if not silent:
+            label_end = -1
+            if token_type == "link_open":  # parseLinkLabel leaves state.pos where it was
+                label_end = state.md.helpers.parseLinkLabel(state, start, True)
+            token = next(t for t in state.tokens[count:] if t.type == token_type)
+            token.meta["span"] = (start, state.pos, label_end)
+        return True
+
+    return wrapped
+
+
+@dataclass
+class _Container:
+    quote: bool
+    line: int = -1  # a list item's marker line, 0-based
+    drop: int = 0  # characters of its marker line before the item's content
+    indent: int = 0  # columns its other lines are indented by in the source
+    marker: str = ""
+    ref: str = ""  # the item's list_item block
+
+
+@dataclass
+class _Inline:
+    markdown: str
+    text: str
+    lines: set[int]  # 1-based lines that keep content
+    pictures: list[dict[str, Any]]
+
+
+class _Walk:
+    def __init__(self, lines: list[str], written_targets: dict[str, str]) -> None:
+        self.lines = lines
+        self.written_targets = written_targets  # normalized label -> destination and title
+        self.blocks: list[dict[str, Any]] = []
+        self.omitted: list[dict[str, Any]] = []
+        self.html_image_lines: set[int] = set()
+        self.containers: list[_Container] = []
+        self.counts = {"texts": 0, "tables": 0, "pictures": 0}
+        self.first_heading = True
+
+    def run(self, tokens: list[Token]) -> None:
+        skip = -1
+        for i, t in enumerate(tokens):
+            if i <= skip:
+                continue
+            if t.type == "front_matter":
+                self.omit("FRONT_MATTER", t.map)
+            elif t.type == "hr":
+                self.omit("THEMATIC_BREAK", t.map)
+            elif t.type == "blockquote_open":
+                self.containers.append(_Container(quote=True))
+            elif t.type in ("blockquote_close", "list_item_close"):
+                self.containers.pop()
+            elif t.type == "list_item_open":
+                has_paragraph = tokens[i + 1].type == "paragraph_open"
+                self.list_item(t, tokens[i + 2] if has_paragraph else None)
+                skip = i + 3 if has_paragraph else i
+            elif t.type == "heading_open":
+                self.heading(t, tokens[i + 1])
+            elif t.type == "paragraph_open":
+                self.paragraph(tokens[i + 1])
+            elif t.type in ("fence", "code_block"):
+                code = t.content[:-1] if t.content.endswith("\n") else t.content
+                self.text_block("code", t.map, code, self.source(t.map))
+            elif t.type == "html_block":
+                self.html_block(t)
+            elif t.type == "table_open":
+                skip = next(j for j in range(i, len(tokens)) if tokens[j].type == "table_close")
+                self.table(t, tokens[i:skip])
+
+    # --- blocks -------------------------------------------------------------------------
+
+    def list_item(self, t: Token, inline: Token | None) -> None:
+        assert t.map is not None
+        line = t.map[0]
+        written_line = _lead_expanded(self.strip(line))
+        m = LIST_MARKER.match(written_line)
+        assert m is not None, "markdown-it opened a list item without a marker"
+        lead, written, spaces = m.groups()
+        rest = written_line[m.end() :]
+        width = len(spaces) if 1 <= len(spaces) <= 4 and rest else 1
+        marker = f"{t.info}{t.markup}" if t.info else t.markup
+        parts = _Inline("", "", set(), []) if inline is None else self.inline(inline)
+        first = parts.markdown.split("\n")
+        own = marker + (" " + first[0] if first[0] else "")
+        own += "".join("\n" + " " * (len(marker) + 1) + rest_line for rest_line in first[1:])
+        ref = self.add(
+            "texts",
+            "list_item",
+            {line + 1} | parts.lines,
+            {"text": parts.text, "markdown": _prefixed(self.prefix(), own)},
+        )
+        self.containers.append(
+            _Container(
+                quote=False,
+                line=line,
+                drop=len(lead) + len(written) + (min(len(spaces), width) if rest else len(spaces)),
+                indent=len(lead) + len(written) + width,
+                marker=marker,
+                ref=ref,
+            )
+        )
+        self.add_pictures(parts.pictures, ref)
+
+    def heading(self, t: Token, inline: Token) -> None:
+        assert t.map is not None
+        title = self.first_heading and t.tag == "h1" and not self.containers
+        self.first_heading = False
+        parts = self.inline(inline)
+        if t.markup in ("=", "-"):  # setext: the content lines, then the underline as written
+            underline = t.map[1] - 1
+            markdown = parts.markdown + "\n" + self.strip(underline).strip()
+            lines = parts.lines | {underline + 1}
+        else:
+            written = self.strip(t.map[0]).rstrip()
+            after_marker = len(written) - len(written.lstrip(" ")) + len(t.markup)
+            at = written.find(inline.content, after_marker)
+            at = at if inline.content else len(written)
+            markdown = (written[:at] + parts.markdown + written[at + len(inline.content) :]).strip()
+            lines = parts.lines | {t.map[0] + 1}
+        kind = "title" if title else "section_header"
+        self.lifted(kind, parts, lines, markdown, _mapped(t.map))
+
+    def paragraph(self, inline: Token) -> None:
+        assert inline.map is not None
+        parts = self.inline(inline)
+        own = _mapped(inline.map)
+        self.lifted("text", parts, parts.lines, parts.markdown, own)
+
+    def lifted(
+        self, kind: str, parts: _Inline, lines: set[int], markdown: str, own: set[int]
+    ) -> None:
+        """A paragraph or heading with its lifted pictures: no block of its own when it has
+        nothing but images, its lines that hold no picture then going to its last picture."""
+        if parts.pictures and not parts.text.strip(" \t"):
+            covered = set().union(*(_lines_of(p) for p in parts.pictures))
+            last = parts.pictures[-1]
+            last["locators"] = _locators(_lines_of(last) | (own - covered))
+            self.add_pictures(parts.pictures, self.parent())
+            return
+        fields = {"text": parts.text, "markdown": _prefixed(self.prefix(), markdown)}
+        ref = self.add("texts", kind, lines, fields)
+        self.add_pictures(parts.pictures, ref)
+
+    def text_block(self, kind: str, map_: list[int] | None, text: str, markdown: str) -> str:
+        assert map_ is not None
+        fields = {"text": text, "markdown": _prefixed(self.prefix(), markdown)}
+        return self.add("texts", kind, _mapped(map_), fields)
+
+    def html_block(self, t: Token) -> None:
+        assert t.map is not None
+        written = self.source(t.map)
+        if COMMENTS_ONLY.fullmatch(written):
+            self.omit("HTML_COMMENT", t.map)
+            return
+        self.text_block("text", t.map, written, written)
+        for m in HTML_IMG.finditer(written):
+            self.html_image_lines.add(t.map[0] + 1 + written.count("\n", 0, m.start()))
+
+    def table(self, t: Token, tokens: list[Token]) -> None:
+        assert t.map is not None
+        cells, pictures, row = [], [], -1
+        col = 0
+        for x in tokens:
+            if x.type == "tr_open":
+                row, col = row + 1, 0
+            elif x.type == "inline":
+                parts = self.inline(x)
+                pictures += parts.pictures
+                cells.append(
+                    {
+                        "row": row,
+                        "col": col,
+                        "row_span": 1,
+                        "col_span": 1,
+                        "text": parts.text,
+                        "column_header": row == 0,
+                        "row_header": False,
+                    }
+                )
+                col += 1
+        grid = {"num_rows": row + 1, "num_cols": col, "cells": cells}
+        fields = {"markdown": _prefixed(self.prefix(), self.source(t.map)), "grid": grid}
+        ref = self.add("tables", "table", _mapped(t.map), fields)
+        self.add_pictures(pictures, ref)
+
+    # --- inline content -----------------------------------------------------------------
+
+    def inline(self, token: Token) -> _Inline:
+        """The inline content as written with its images cut out (with a link they leave
+        empty) and reference links written inline; its text; its pictures (§3.2)."""
+        assert token.map is not None
+        src, first = token.content, token.map[0] + 1
+        breaks = [m.start() for m in re.finditer("\n", src)]
+
+        def line_at(offset: int) -> int:
+            return first + bisect_left(breaks, offset)
+
+        children = token.children or []
+        edits: list[tuple[int, int, str]] = []
+        pictures: list[dict[str, Any]] = []
+        text: list[str] = []
+        open_link: Token | None = None
+        link_images: list[tuple[Token, dict[str, Any]]] = []
+        link_has_content = False
+        for c in children:
+            if c.type == "image":
+                s, e, _ = c.meta["span"]
+                picture = {
+                    "kind": "picture",
+                    "span": (s, e),
+                    "lines": _span_lines(line_at, s, e),
+                }
+                if c.content:
+                    picture["alt"] = c.content
+                if c.attrs.get("title"):
+                    picture["title"] = c.attrs["title"]
+                picture["source_target"] = str(c.attrs["src"])
+                pictures.append(picture)
+                if open_link is not None:
+                    link_images.append((c, picture))
+                else:
+                    edits.append((s, e, ""))
+                continue
+            if c.type == "link_open" and "span" in c.meta:  # an autolink has text, no label
+                open_link, link_images, link_has_content = c, [], False
+                continue
+            if c.type == "link_close" and open_link is not None:
+                self.close_link(open_link, link_images, link_has_content, line_at, edits)
+                open_link = None
+                continue
+            piece = "\n" if c.type in ("softbreak", "hardbreak") else c.content
+            if c.type == "html_inline":
+                s = c.meta["span"][0]
+                for m in HTML_IMG.finditer(c.content):
+                    self.html_image_lines.add(line_at(s + m.start()))
+            if open_link is not None and piece.strip():
+                link_has_content = True
+            text.append(piece)
+        markdown, lines = _edited(src, first, edits)
+        segments = "".join(text).split("\n")
+        joined = " ".join(s.strip(" \t") for s in segments if s.strip(" \t"))
+        for picture in pictures:
+            picture["locators"] = _locators(picture.pop("lines"))
+            del picture["span"]
+        return _Inline(markdown, joined, lines, pictures)
+
+    def close_link(
+        self,
+        link_open: Token,
+        images: list[tuple[Token, dict[str, Any]]],
+        has_content: bool,
+        line_at: Callable[[int], int],
+        edits: list[tuple[int, int, str]],
+    ) -> None:
+        s, e, label_end = link_open.meta["span"]
+        if images and not has_content:  # a link left with no content goes with its images
+            edits.append((s, e, ""))
+            for _, picture in images:
+                picture["lines"] |= _span_lines(line_at, s, e)
+            return
+        edits.extend((ps, pe, "") for _, p in images for ps, pe in [p["span"]])
+        if "label" in link_open.meta:  # a reference link, written with its target inline
+            target = self.written_targets[link_open.meta["label"]]
+            edits.append((label_end + 1, e, f"({target})"))
+
+    # --- containers and output ----------------------------------------------------------
+
+    def strip(self, line: int) -> str:
+        """Source line `line` (0-based) without its containers' markers and indentation."""
+        text = self.lines[line]
+        for c in self.containers:
+            if c.quote:
+                m = QUOTE_MARKER.match(text)
+                if m is None:
+                    return text  # a lazy continuation line
+                text = _after_quote_marker(text, m.end())
+            elif line == c.line:
+                text = _lead_expanded(text)[c.drop :]
+            else:
+                text = _lead_expanded(text)
+                text = text[min(c.indent, len(text) - len(text.lstrip(" "))) :]
+        return text
+
+    def source(self, map_: list[int] | None) -> str:
+        assert map_ is not None
+        return "\n".join(self.strip(n) for n in range(map_[0], map_[1])).rstrip("\n")
+
+    def prefix(self) -> str:
+        return "".join("> " if c.quote else " " * (len(c.marker) + 1) for c in self.containers)
+
+    def parent(self) -> str | None:
+        return next((c.ref for c in reversed(self.containers) if not c.quote), None)
+
+    def next_ref(self, collection: str) -> str:
+        self.counts[collection] += 1
+        return f"#/{collection}/{self.counts[collection] - 1}"
+
+    def add(self, collection: str, kind: str, lines: set[int], fields: dict[str, Any]) -> str:
+        ref = self.next_ref(collection)
+        block: dict[str, Any] = {"ref": ref, "kind": kind, "locators": _locators(lines)}
+        if (parent := self.parent()) is not None:
+            block["parent"] = parent
+        self.blocks.append(block | fields)
+        return ref
+
+    def add_pictures(self, pictures: list[dict[str, Any]], parent: str | None) -> None:
+        for picture in pictures:
+            ref = self.next_ref("pictures")
+            block: dict[str, Any] = {"ref": ref, "kind": "picture", "locators": picture["locators"]}
+            if parent is not None:
+                block["parent"] = parent
+            fields = {k: picture[k] for k in ("alt", "title", "source_target") if k in picture}
+            self.blocks.append(block | fields | {"prefix": self.prefix()})
+
+    def omit(self, reason: str, map_: list[int] | None) -> None:
+        assert map_ is not None
+        self.omitted.append(
+            {
+                "ref": None,
+                "reason": reason,
+                "locators": _locators(_mapped(map_)),
+            }
+        )
+
+
+def _edited(src: str, first: int, edits: list[tuple[int, int, str]]) -> tuple[str, set[int]]:
+    """`src` with the edits applied, its lines left blank dropped, and the source lines that
+    keep a non-blank character."""
+    rows: list[list[str]] = [[]]  # per output line, its parts
+    edited = [False]
+    kept: set[int] = set()
+    pos, line = 0, first
+
+    def copy(upto: int) -> None:
+        nonlocal line
+        for k, part in enumerate(src[pos:upto].split("\n")):
+            if k:
+                line += 1
+                rows.append([])
+                edited.append(False)
+            rows[-1].append(part)
+            if part.strip():
+                kept.add(line)
+
+    for s, e, replacement in sorted(edits):
+        if s < pos:  # inside an edit already applied (an image in a link that went with it)
+            continue
+        copy(s)
+        rows[-1].append(replacement)
+        edited[-1] = True
+        if replacement:
+            kept.add(line)
+        line += src.count("\n", s, e)
+        pos = e
+    copy(len(src))
+    texts = [
+        "".join(r).rstrip(" \t") if ed else "".join(r) for r, ed in zip(rows, edited, strict=True)
+    ]
+    return "\n".join(t for t in texts if t.strip(" \t")).strip(" \t"), kept
+
+
+def _prefixed(prefix: str, markdown: str) -> str:
+    return "\n".join(prefix + line if line else prefix.rstrip() for line in markdown.split("\n"))
+
+
+def _after_quote_marker(text: str, end: int) -> str:
+    """`text` after a quote marker ending at `end` and its optional space; a tab there gives up
+    one column (CommonMark §5.1)."""
+    if text[end : end + 1] == "\t":
+        # shortcut: the tab's stop is counted from this text's start, not the source line's
+        return " " * (3 - end % 4) + text[end + 1 :]
+    return text[end + 1 :] if text[end : end + 1] == " " else text[end:]
+
+
+def _lead_expanded(text: str) -> str:
+    # shortcut: tabs in leading white space expand to 4-column stops from the line's start
+    # after earlier markers were cut, not from the source line's start (CommonMark §2.2)
+    body = text.lstrip(" \t")
+    return text[: len(text) - len(body)].expandtabs(4) + body
+
+
+def _span_lines(line_at: Callable[[int], int], s: int, e: int) -> set[int]:
+    return set(range(line_at(s), line_at(e) + 1))
+
+
+def _mapped(map_: list[int] | None) -> set[int]:
+    """A token's 1-based lines from its 0-based, end-exclusive map."""
+    assert map_ is not None
+    return set(range(map_[0] + 1, map_[1] + 1))
+
+
+def _lines_of(block: dict[str, Any]) -> set[int]:
+    return {n for loc in block["locators"] for n in range(loc["line_start"], loc["line_end"] + 1)}
+
+
+def _locators(lines: set[int]) -> list[dict[str, Any]]:
+    runs: list[dict[str, Any]] = []
+    for n in sorted(lines):
+        if runs and runs[-1]["line_end"] == n - 1:
+            runs[-1]["line_end"] = n
+        else:
+            runs.append({"kind": "markdown", "line_start": n, "line_end": n})
+    return runs

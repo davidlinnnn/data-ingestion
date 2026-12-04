@@ -36,6 +36,10 @@ ORIGIN as above. The one with SERVICE = "summary" (document_summary) runs in the
 Activities (kp_canonicalization.stages.summary) and declares their functions instead of request and
 parse. "vlm" and "summary" are inference egresses of the data-security design §5.
 
+A parse method package of a profile without docling (markdown_parse) declares no TARGET and no
+SCOPE either: the profile's parse stage calls its module-level parse(main: bytes), which returns
+the parsed document its package docstring defines.
+
 A Quality Check package (ADR-0011; d3_check) judges other methods' outputs instead of enriching
 the document. It declares neither TARGET nor SCOPE, so the inventory lists nothing for it: the
 check Activity (kp_canonicalization.stages.check) derives one check item per judged item whose
