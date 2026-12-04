@@ -37,10 +37,11 @@ runtime:
   vlm_request_deadline_s: {connect: 5, total: 60}
   summary_request_deadline_s: {connect: 5, total: 120}
   heartbeat_interval_s: 15
-  # docs/validation/350: Picture OCR took 0.54 s per 1200 x 800 image of text (100 in 54 s) and
-  # 2.8 s for one image at the 20 MP limit; a 100-image parse 2.4 s. The OCR runs off the event
+  # docs/validation/350: Picture OCR took 0.55 s per 1200 x 800 image of text (100 in 55 s) and
+  # 2.7 s for one image at the 20 MP limit; a 100-image parse 1.3 s. The OCR runs off the event
   # loop, so the worker heartbeats meanwhile: 30 s finds a killed inference worker sooner.
-  # inference 900 s is 3x the 100 images at the pixel limit (280 s here), 16x 100 typical ones.
+  # inference 900 s is about 3x 100 images at the pixel limit (270 s, extrapolated from one) and
+  # 16x 100 typical ones.
   heartbeat_timeout_s: {inference: 30, vlm: 90, summary: 60}
   start_to_close_s: {orchestration: 120, inference: 900}
   activity_retry:

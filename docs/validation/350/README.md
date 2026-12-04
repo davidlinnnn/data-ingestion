@@ -22,17 +22,23 @@ Peak RSS per worker, for #78:
 | Worker | Light (MiB) | Busy (MiB) |
 |---|---|---|
 | orchestration | 197 | 404 (four 1 MB parses at once) |
-| inference | 185 | 1,376 to 1,440 (RapidOCR, onnxruntime with 4 intra-op threads) |
-| vlm | 185 | 206 to 211 |
+| inference | 185 | 1,376 (100 images of 1200 x 800; RapidOCR, onnxruntime with 4 intra-op threads) |
+| vlm | 185 | 206 |
 | summary | 185 | 273 (four 1 MB summaries) |
 
 Findings that are not failures:
 
 - **Status reports wait behind parses.** The cap of 4 applies to the whole orchestration worker, as the ticket says, not to parse alone. In the burst, a `report` Activity waited up to 7.0 s to start, and up to 4.3 s with two workers.
-- **The summaries of 20 x 1 MB do not fit `summary_budget_s` against this harness's stand-in.** A 1 MB file makes about 845 summary requests, so 20 files need about 16,900.
-  - In two earlier runs that waited for completion (2026-12-05), the stand-in, a single Python HTTP server, answered 12,828 requests in the 900 s budget with one summary worker and 14,459 with four.
-  - Each time, all 20 documents failed at finalize with `ENRICHMENT_INCOMPLETE`, retryable, category platform.
-  - Throughput against a real endpoint is #353's to measure.
+- **The summaries of 20 x 1 MB do not fit `summary_budget_s` here.** A 1 MB file makes about 845
+  summary requests with the summary fake, which supports every sentence (a real model's count
+  differs), so 20 files need about 16,900.
+  - Two earlier runs (2026-12-05) waited for completion. One summary worker got 12,828 requests
+    answered in the 900 s budget; four got 14,459.
+  - Both times, all 20 documents failed at finalize with `ENRICHMENT_INCOMPLETE`, retryable, category platform.
+  - The stand-in is not the bottleneck: in the large case it answered in a median of 3 ms (p95 6 ms;
+    845 requests, 3.1 s of a 94 s run). The time goes to the platform's own path per request,
+    such as receipts and responses written to the object store and the chunk Activities.
+  - This is not attributed further here; it is #353's to measure.
 - **`enrichment_stage_budget_s.hard` (240 s) holds 100 images up to about 9 s per VLM call** at `vlm_concurrency_per_document` 4. A slower company model needs a larger budget or more concurrency (#353).
 
 ## How it ran
@@ -53,6 +59,12 @@ Findings that are not failures:
   above, measured until every parse closed; then the workflows are terminated. Parse overlap is computed from each workflow's history (Activity started and closed
   times); backlog from `DescribeTaskQueue` on the orchestration task queue every 0.25 s; memory
   is each worker's RSS (`ps`) every 0.2 s.
+
+## Checks
+
+`check.py` checks the evidence files against ranges: the overlap reached 4 and the control went
+above it, backlog above 0, no retries, the retry reused what was registered, every outcome
+`complete`, and start-up within 10 s. Run it with `.venv/bin/python docs/validation/350/check.py`.
 
 ## Rerun
 
