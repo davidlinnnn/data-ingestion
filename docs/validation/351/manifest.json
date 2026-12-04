@@ -125,18 +125,18 @@
    "files": [
     {
      "path": "assets/chamber-status-en.png",
-     "sha256": "22c497cf8f3f93e77eb0450ec6e335689478d8f25f6270ad36ad107c24800039",
-     "bytes": 44971
+     "sha256": "931d1cb86b3d7f1521711879d4e74778b0f243dd7b7dc7004ff9f45d46f04a90",
+     "bytes": 44983
     },
     {
      "path": "assets/etch-main-screen.png",
-     "sha256": "8b8d386f8fda7c6e93a67c74ac8c6b3e7d3b5eb48d3028bdc8b0ed584fd2ef80",
-     "bytes": 55027
+     "sha256": "9d60fdabd6397a4ef8de31a174448cfcc3fc3032381445724ea9430113152afa",
+     "bytes": 55029
     },
     {
      "path": "assets/leak-check-dialog.png",
-     "sha256": "8c234f682a3354f59f5f9f4b98b9e6b1ed75b912dbf4a97a037d37f78a7c884e",
-     "bytes": 45740
+     "sha256": "7176b27be44e94cad7dfa3f894493f8670ef9289d65cb126eb0baedcdb7e2444",
+     "bytes": 45743
     },
     {
      "path": "assets/leak-rate-trend.png",
@@ -155,8 +155,8 @@
     },
     {
      "path": "assets/particle-result-en.png",
-     "sha256": "8695c38857809c3cb60105073c9d33ea44630bc90fcf56db490b0b1f2df4aaa8",
-     "bytes": 30520
+     "sha256": "f6de61a3b2e483c78b469cc2d11949ebc7562414e01eaf3a2ef0b7a0d640059f",
+     "bytes": 30536
     },
     {
      "path": "s01-etch-daily-check.md",
@@ -181,7 +181,7 @@
    "images": [
     {
      "path": "assets/chamber-status-en.png",
-     "sha256": "22c497cf8f3f93e77eb0450ec6e335689478d8f25f6270ad36ad107c24800039",
+     "sha256": "931d1cb86b3d7f1521711879d4e74778b0f243dd7b7dc7004ff9f45d46f04a90",
      "uses": 1,
      "read_format": true,
      "figure_type": "screenshot",
@@ -189,7 +189,7 @@
     },
     {
      "path": "assets/etch-main-screen.png",
-     "sha256": "8b8d386f8fda7c6e93a67c74ac8c6b3e7d3b5eb48d3028bdc8b0ed584fd2ef80",
+     "sha256": "9d60fdabd6397a4ef8de31a174448cfcc3fc3032381445724ea9430113152afa",
      "uses": 1,
      "read_format": true,
      "figure_type": "screenshot",
@@ -197,7 +197,7 @@
     },
     {
      "path": "assets/leak-check-dialog.png",
-     "sha256": "8c234f682a3354f59f5f9f4b98b9e6b1ed75b912dbf4a97a037d37f78a7c884e",
+     "sha256": "7176b27be44e94cad7dfa3f894493f8670ef9289d65cb126eb0baedcdb7e2444",
      "uses": 1,
      "read_format": true,
      "figure_type": "screenshot",
@@ -230,7 +230,7 @@
     },
     {
      "path": "assets/particle-result-en.png",
-     "sha256": "8695c38857809c3cb60105073c9d33ea44630bc90fcf56db490b0b1f2df4aaa8",
+     "sha256": "f6de61a3b2e483c78b469cc2d11949ebc7562414e01eaf3a2ef0b7a0d640059f",
      "uses": 1,
      "read_format": true,
      "figure_type": "screenshot",
@@ -250,13 +250,13 @@
    "files": [
     {
      "path": "assets/approval-list-en.png",
-     "sha256": "cf3a549dc291243ba938597d6fa8a86fcb28a26f6144905e8f2a60fcc72ef1fc",
+     "sha256": "5673c60abf4e178c0a726fd6df40afe8f96185d7b55a1de5d900be9f10b95248",
      "bytes": 35999
     },
     {
      "path": "assets/change-request-form.png",
-     "sha256": "bfac0090985fd9f7f2098e010ff37d3cbc7ad716bceac46aea4fe4d7feddff88",
-     "bytes": 48445
+     "sha256": "2e2db97b5dc3de06e60aae2d697ac2a0618479e0f4d540d1b508740e667d319b",
+     "bytes": 48447
     },
     {
      "path": "assets/film-stack.png",
@@ -270,18 +270,18 @@
     },
     {
      "path": "assets/recipe-editor.png",
-     "sha256": "82e4777983539a77b3035ebb7c08f4c344d267d6a4577d5765c8630e89666476",
-     "bytes": 59435
+     "sha256": "0c6cf7c5c85dc8a619d8676e062feeb0d894ed96b064b30609f038839bb177dc",
+     "bytes": 59438
     },
     {
      "path": "assets/sign-flow.png",
-     "sha256": "b14f969d26f732b6056fea4c2644da59ccd1e6ebd60ba4780a094760e1d62da8",
-     "bytes": 22905
+     "sha256": "b178bfa67590a2656605e0b215fdebfdde02adba6deadfea56b62e6bf7c24b9d",
+     "bytes": 22908
     },
     {
      "path": "assets/thickness-uniformity.png",
-     "sha256": "8f0c63047f2aa00137a1d9b803da210c136472ca4c90fb5841fa119c46294a5b",
-     "bytes": 17952
+     "sha256": "acf06758b69724488a5f01becba71e7ee8e4b84577acea585c8808546a8358f6",
+     "bytes": 22150
     },
     {
      "path": "s02-cvd-recipe-change.md",
@@ -306,7 +306,7 @@
    "images": [
     {
      "path": "assets/approval-list-en.png",
-     "sha256": "cf3a549dc291243ba938597d6fa8a86fcb28a26f6144905e8f2a60fcc72ef1fc",
+     "sha256": "5673c60abf4e178c0a726fd6df40afe8f96185d7b55a1de5d900be9f10b95248",
      "uses": 1,
      "read_format": true,
      "figure_type": "screenshot",
@@ -314,7 +314,7 @@
     },
     {
      "path": "assets/change-request-form.png",
-     "sha256": "bfac0090985fd9f7f2098e010ff37d3cbc7ad716bceac46aea4fe4d7feddff88",
+     "sha256": "2e2db97b5dc3de06e60aae2d697ac2a0618479e0f4d540d1b508740e667d319b",
      "uses": 1,
      "read_format": true,
      "figure_type": "screenshot",
@@ -338,7 +338,7 @@
     },
     {
      "path": "assets/recipe-editor.png",
-     "sha256": "82e4777983539a77b3035ebb7c08f4c344d267d6a4577d5765c8630e89666476",
+     "sha256": "0c6cf7c5c85dc8a619d8676e062feeb0d894ed96b064b30609f038839bb177dc",
      "uses": 1,
      "read_format": true,
      "figure_type": "screenshot",
@@ -346,7 +346,7 @@
     },
     {
      "path": "assets/thickness-uniformity.png",
-     "sha256": "8f0c63047f2aa00137a1d9b803da210c136472ca4c90fb5841fa119c46294a5b",
+     "sha256": "acf06758b69724488a5f01becba71e7ee8e4b84577acea585c8808546a8358f6",
      "uses": 1,
      "read_format": true,
      "figure_type": "chart",
@@ -367,8 +367,8 @@
    "files": [
     {
      "path": "assets/classify-dialog.png",
-     "sha256": "3d8a5fd84ae3ea3c55222d12706cbfcde2f6ac94912ecfcaba19a40d6ef79299",
-     "bytes": 39707
+     "sha256": "a17d4372429b83269fda0f3035e350658bd66486321fad5ba653c1156d5f4b02",
+     "bytes": 39706
     },
     {
      "path": "assets/defect-density-trend.png",
@@ -387,8 +387,8 @@
     },
     {
      "path": "assets/review-station-en.png",
-     "sha256": "853fff246b9a1ab990f8ca742188d1fbc569da20c9c80c6c4cef3da681d95b6d",
-     "bytes": 33603
+     "sha256": "42992c6385adc069a2194adf08e6ff84cb9df968d9faac7b45466a8fb1928cfd",
+     "bytes": 33602
     },
     {
      "path": "assets/sem-bridge.jpg",
@@ -442,7 +442,7 @@
    "images": [
     {
      "path": "assets/classify-dialog.png",
-     "sha256": "3d8a5fd84ae3ea3c55222d12706cbfcde2f6ac94912ecfcaba19a40d6ef79299",
+     "sha256": "a17d4372429b83269fda0f3035e350658bd66486321fad5ba653c1156d5f4b02",
      "uses": 1,
      "read_format": true,
      "figure_type": "screenshot",
@@ -476,7 +476,7 @@
     },
     {
      "path": "assets/review-station-en.png",
-     "sha256": "853fff246b9a1ab990f8ca742188d1fbc569da20c9c80c6c4cef3da681d95b6d",
+     "sha256": "42992c6385adc069a2194adf08e6ff84cb9df968d9faac7b45466a8fb1928cfd",
      "uses": 1,
      "read_format": true,
      "figure_type": "screenshot",
@@ -554,8 +554,8 @@
     },
     {
      "path": "assets/cdsem-screen-en.png",
-     "sha256": "fca1c3c144e57658191995ffc7c95d080860b2e163e98663d8a2104180674d20",
-     "bytes": 108835
+     "sha256": "813c25d93d342516094372e9814d9075f4c5de72f0056832f3ff05c7c581d394",
+     "bytes": 108834
     },
     {
      "path": "assets/line-space-topdown.jpg",
@@ -569,7 +569,7 @@
     },
     {
      "path": "assets/spc-alarm.png",
-     "sha256": "96285791195f8f0b694ee1b29e1a76d916f5c2fa305965bda9e312e03f8ffcea",
+     "sha256": "7db486f1d43c91a59ac79b7ee7af485ec6260030cb5a525e8c0779823f182c2a",
      "bytes": 35347
     },
     {
@@ -579,8 +579,8 @@
     },
     {
      "path": "s04-litho-cd-spc.md",
-     "sha256": "1a17ff290e84b4444715b9a2deb07c887a2674ca04793c9bb7dc1d960a0d2b11",
-     "bytes": 2113
+     "sha256": "27516e04ff29b06834dba4c2dbc9448b0986515955d4ba7a355b65f468532505",
+     "bytes": 2121
     }
    ],
    "constructs": {
@@ -616,7 +616,7 @@
     },
     {
      "path": "assets/cdsem-screen-en.png",
-     "sha256": "fca1c3c144e57658191995ffc7c95d080860b2e163e98663d8a2104180674d20",
+     "sha256": "813c25d93d342516094372e9814d9075f4c5de72f0056832f3ff05c7c581d394",
      "uses": 1,
      "read_format": true,
      "figure_type": "screenshot",
@@ -641,7 +641,7 @@
     },
     {
      "path": "assets/spc-alarm.png",
-     "sha256": "96285791195f8f0b694ee1b29e1a76d916f5c2fa305965bda9e312e03f8ffcea",
+     "sha256": "7db486f1d43c91a59ac79b7ee7af485ec6260030cb5a525e8c0779823f182c2a",
      "uses": 1,
      "read_format": true,
      "figure_type": "screenshot",
@@ -680,18 +680,18 @@
     },
     {
      "path": "assets/alarm-list.png",
-     "sha256": "d9a44bdcfa3c0d54b7bb409f81cf113aa587b3b7a1b0880c272dd50c036b42b7",
-     "bytes": 46654
+     "sha256": "3879623e36c661d573f02a214a3502e650b6c80225d7b473a0ed084d1337e0ac",
+     "bytes": 46655
     },
     {
      "path": "assets/equipment-state-en.png",
-     "sha256": "465d0a4563b446968924abfa29bee0dfd40a5497505985a493262d49904c6390",
-     "bytes": 30307
+     "sha256": "d4f41c0f33390056909ff8cf903d98cf83f4a5fa7e8cb2be31997ae2ca108c22",
+     "bytes": 30305
     },
     {
      "path": "assets/maintenance-ticket.png",
-     "sha256": "f4072c4c71dced2e455a86a6ae57e498311747f6f61372ea2bd4a56eb7584a17",
-     "bytes": 45736
+     "sha256": "2b77072fff229f4abe540047b26d190a8d07b3e04c963405aeedfb789483b160",
+     "bytes": 45737
     },
     {
      "path": "assets/terminal-log-en.png",
@@ -700,8 +700,8 @@
     },
     {
      "path": "s05-tool-alarm-runbook.md",
-     "sha256": "4f1f34da2d55fced5c7adb3e52a994673b2aa7d953e4c7be3eb8133836f6d820",
-     "bytes": 1772
+     "sha256": "90f149a2971619f2f1f387c12d3d67384510504d1888a2d0caa8f00c816f2ed9",
+     "bytes": 1804
     }
    ],
    "constructs": {
@@ -733,7 +733,7 @@
     },
     {
      "path": "assets/alarm-list.png",
-     "sha256": "d9a44bdcfa3c0d54b7bb409f81cf113aa587b3b7a1b0880c272dd50c036b42b7",
+     "sha256": "3879623e36c661d573f02a214a3502e650b6c80225d7b473a0ed084d1337e0ac",
      "uses": 1,
      "read_format": true,
      "figure_type": "screenshot",
@@ -741,7 +741,7 @@
     },
     {
      "path": "assets/equipment-state-en.png",
-     "sha256": "465d0a4563b446968924abfa29bee0dfd40a5497505985a493262d49904c6390",
+     "sha256": "d4f41c0f33390056909ff8cf903d98cf83f4a5fa7e8cb2be31997ae2ca108c22",
      "uses": 1,
      "read_format": true,
      "figure_type": "screenshot",
@@ -749,7 +749,7 @@
     },
     {
      "path": "assets/maintenance-ticket.png",
-     "sha256": "f4072c4c71dced2e455a86a6ae57e498311747f6f61372ea2bd4a56eb7584a17",
+     "sha256": "2b77072fff229f4abe540047b26d190a8d07b3e04c963405aeedfb789483b160",
      "uses": 1,
      "read_format": true,
      "figure_type": "screenshot",
@@ -777,18 +777,18 @@
    "files": [
     {
      "path": "assets/hold-dialog.png",
-     "sha256": "2401c82b87e049d9c5f8f4edf779016f69060966dd08b12146df46b12260095b",
-     "bytes": 40771
+     "sha256": "fed1eeee55baf51602a586640fef8bc6ea87f92141bb8a68994975042c960be4",
+     "bytes": 40783
     },
     {
      "path": "assets/lot-history.png",
-     "sha256": "2d476aac72f56096670f95d643d1a057bc8ba3bbf00f32b18c2def8ada4cc7ca",
-     "bytes": 40534
+     "sha256": "071f09176072fbbed21ee9a8efccfebdd134065ac25fc5b8bf7f1a294cc90999",
+     "bytes": 40536
     },
     {
      "path": "assets/lot-query.png",
-     "sha256": "e7a0f4f7c5581120d7422b8dfeb92103f836c942ae0b23431e9f622d5c8fac7f",
-     "bytes": 36506
+     "sha256": "a7258629e7beefd79c98069c210323991f21c6344a32fddc0ec7b1619d1aff52",
+     "bytes": 36514
     },
     {
      "path": "assets/lot-route.png",
@@ -797,8 +797,8 @@
     },
     {
      "path": "assets/release-approval-en.png",
-     "sha256": "789df2c0b5506bc07f0bf9ee9e2962b8ab007024c05ec7a1b2c95b8d5857dea5",
-     "bytes": 33835
+     "sha256": "26ac371aac7f0ce5f90d42fa5db5934ad86304433a282faa60efa99a07ddde50",
+     "bytes": 33837
     },
     {
      "path": "s06-lot-hold-release.md",
@@ -820,7 +820,7 @@
    "images": [
     {
      "path": "assets/hold-dialog.png",
-     "sha256": "2401c82b87e049d9c5f8f4edf779016f69060966dd08b12146df46b12260095b",
+     "sha256": "fed1eeee55baf51602a586640fef8bc6ea87f92141bb8a68994975042c960be4",
      "uses": 1,
      "read_format": true,
      "figure_type": "screenshot",
@@ -828,7 +828,7 @@
     },
     {
      "path": "assets/lot-history.png",
-     "sha256": "2d476aac72f56096670f95d643d1a057bc8ba3bbf00f32b18c2def8ada4cc7ca",
+     "sha256": "071f09176072fbbed21ee9a8efccfebdd134065ac25fc5b8bf7f1a294cc90999",
      "uses": 1,
      "read_format": true,
      "figure_type": "screenshot",
@@ -836,7 +836,7 @@
     },
     {
      "path": "assets/lot-query.png",
-     "sha256": "e7a0f4f7c5581120d7422b8dfeb92103f836c942ae0b23431e9f622d5c8fac7f",
+     "sha256": "a7258629e7beefd79c98069c210323991f21c6344a32fddc0ec7b1619d1aff52",
      "uses": 1,
      "read_format": true,
      "figure_type": "screenshot",
@@ -852,7 +852,7 @@
     },
     {
      "path": "assets/release-approval-en.png",
-     "sha256": "789df2c0b5506bc07f0bf9ee9e2962b8ab007024c05ec7a1b2c95b8d5857dea5",
+     "sha256": "26ac371aac7f0ce5f90d42fa5db5934ad86304433a282faa60efa99a07ddde50",
      "uses": 1,
      "read_format": true,
      "figure_type": "screenshot",
@@ -892,13 +892,13 @@
     },
     {
      "path": "assets/monitoring-dashboard-en.png",
-     "sha256": "5c1139d5ad849358455f165fbb1612e048b1d11c6ad48e8fbac7f63f15c614a1",
-     "bytes": 44428
+     "sha256": "aaa1e1a259bcba041c4e1281b373aaeff9e58efdf2cbe5be91b9e4fd14e4b218",
+     "bytes": 44426
     },
     {
      "path": "assets/oncall-handoff.png",
-     "sha256": "9ec1ce3bda9c727e95fe2e914c3b3eb06d5f9e941aa8068ae8df06d768f6ae8f",
-     "bytes": 49934
+     "sha256": "afd949403a9a1fed0d8ec5f1722c5c8294976c6b81ac3adf78aa9e1b9cea84c3",
+     "bytes": 49932
     },
     {
      "path": "assets/queue-backlog.png",
@@ -907,8 +907,8 @@
     },
     {
      "path": "s07-fab-it-oncall.md",
-     "sha256": "f5ff4267f794b99894df3d70a144714e31b7c710408bbeeab459333bb133fd6a",
-     "bytes": 1679
+     "sha256": "197dd0aaa50fc26318e79489ae6c15dabda33017c4869cd971353159c07dd484",
+     "bytes": 1810
     }
    ],
    "constructs": {
@@ -960,7 +960,7 @@
     },
     {
      "path": "assets/monitoring-dashboard-en.png",
-     "sha256": "5c1139d5ad849358455f165fbb1612e048b1d11c6ad48e8fbac7f63f15c614a1",
+     "sha256": "aaa1e1a259bcba041c4e1281b373aaeff9e58efdf2cbe5be91b9e4fd14e4b218",
      "uses": 1,
      "read_format": true,
      "figure_type": "screenshot",
@@ -968,7 +968,7 @@
     },
     {
      "path": "assets/oncall-handoff.png",
-     "sha256": "9ec1ce3bda9c727e95fe2e914c3b3eb06d5f9e941aa8068ae8df06d768f6ae8f",
+     "sha256": "afd949403a9a1fed0d8ec5f1722c5c8294976c6b81ac3adf78aa9e1b9cea84c3",
      "uses": 1,
      "read_format": true,
      "figure_type": "screenshot",

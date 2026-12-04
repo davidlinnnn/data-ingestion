@@ -30,7 +30,7 @@
 
    ![Etch 區機台狀態](assets/equipment-state-en.png)
 
-5. 15 分鐘內無法排除時，開立維修單並通知主管。
+5. 15 分鐘內無法排除時，開立維修單並通知主管。~~舊版規定為 30 分鐘。~~
 
    ![新增維修單](assets/maintenance-ticket.png)
 

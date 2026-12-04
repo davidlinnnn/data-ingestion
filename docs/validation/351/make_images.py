@@ -44,12 +44,14 @@ def out(doc: str, name: str) -> Path:
     return path
 
 
-def label(doc: str, name: str, figure_type: str, has_text: bool = True, values: list | None = None) -> None:
+def label(doc: str, name: str, figure_type: str, has_text: bool = True, values: list | None = None,
+          lines: list | None = None) -> None:  # fmt: skip
     entry = {"figure_type": figure_type, "has_text": has_text}
     if values is not None:
         sidecar = HERE / "chart-values" / doc / (Path(name).stem + ".json")
         sidecar.parent.mkdir(parents=True, exist_ok=True)
-        sidecar.write_text(json.dumps({"image": f"assets/{name}", "values": values}, ensure_ascii=False, indent=1) + "\n")
+        sidecar.write_text(json.dumps({"image": f"assets/{name}", "values": values,
+                                         "reference_lines": lines or []}, ensure_ascii=False, indent=1) + "\n")
         entry["chart_values"] = sidecar.relative_to(HERE).as_posix()
     LABELS.setdefault(doc, {})[f"assets/{name}"] = entry
 
@@ -66,7 +68,8 @@ class Screen:
         d = self.d
         d.rectangle([0, 0, w, 44], fill="#1f3a5f")
         d.text((16, 11), app, font=font(18, True), fill="white")
-        d.text((w - 190, 13), f"{user}  |  2026-11-20 08:42", font=font(14), fill="#d0dbe8")
+        stamp = f"{user}  |  2026-11-20 08:42"
+        d.text((w - 16 - d.textlength(stamp, font=font(14)), 13), stamp, font=font(14), fill="#d0dbe8")
         d.rectangle([0, 44, 180, h], fill="#26303d")
         for i, item in enumerate(menu):
             y = 60 + i * 36
@@ -289,11 +292,11 @@ def table_image(doc: str, name: str, title: str, headers: list[str], rows: list[
 # --- charts --------------------------------------------------------------------------------------
 
 
-def chart_save(fig, doc: str, name: str, values: list[dict]) -> None:
+def chart_save(fig, doc: str, name: str, values: list[dict], lines: list | None = None) -> None:
     fig.tight_layout()
     fig.savefig(out(doc, name))
     plt.close(fig)
-    label(doc, name, "chart", values=values)
+    label(doc, name, "chart", values=values, lines=lines)
 
 
 def line_chart(doc, name, title, xlabel, ylabel, x, series: dict[str, list[float]], limits=None, numeric_x=False):
@@ -311,10 +314,10 @@ def line_chart(doc, name, title, xlabel, ylabel, x, series: dict[str, list[float
     one = len(series) == 1
     vals = [{"series": None if one else s, "category": None if numeric_x else str(c), "x": float(c) if numeric_x else None,
              "value": v} for s, ys in series.items() for c, v in zip(x, ys, strict=True)]  # fmt: skip
-    chart_save(fig, doc, name, vals)
+    chart_save(fig, doc, name, vals, [{"label": t, "value": v} for t, v, _ in limits or []])
 
 
-def bar_chart(doc, name, title, xlabel, ylabel, cats, series: dict[str, list[float]], annotate=True):
+def bar_chart(doc, name, title, xlabel, ylabel, cats, series: dict[str, list[float]], annotate=True, ylim=None):
     fig, ax = plt.subplots(figsize=(8, 4.2))
     width = 0.8 / len(series)
     for k, (s, ys) in enumerate(series.items()):
@@ -324,11 +327,13 @@ def bar_chart(doc, name, title, xlabel, ylabel, cats, series: dict[str, list[flo
             ax.bar_label(bars, fontsize=8)
     ax.set_xticks(range(len(cats)), cats)
     ax.set(title=title, xlabel=xlabel, ylabel=ylabel)
+    if ylim:
+        ax.set_ylim(*ylim)
     ax.grid(axis="y", alpha=0.3)
     if len(series) > 1:
         ax.legend()
     one = len(series) == 1
-    vals = [{"series": None if one else s, "category": c, "x": None, "value": v}
+    vals = [{"series": None if one else s, "category": c.replace("\n", " "), "x": None, "value": v}
             for s, ys in series.items() for c, v in zip(cats, ys, strict=True)]  # fmt: skip
     chart_save(fig, doc, name, vals)
 
@@ -434,7 +439,7 @@ def s02() -> None:
     before = [452.1, 449.8, 447.5, 450.6, 455.0, 446.9, 451.2, 448.3, 453.7]
     after = [450.4, 450.9, 449.7, 450.2, 451.6, 449.3, 450.8, 449.9, 451.1]
     bar_chart(doc, "thickness-uniformity.png", "九點厚度：v7 與 v8 草稿", "量測點", "厚度 (nm)", sites,
-              {"v7": before, "v8 草稿": after}, annotate=False)  # fmt: skip
+              {"v7": before, "v8 草稿": after}, annotate=False, ylim=(440, 460))  # fmt: skip
 
     svg = """<svg xmlns="http://www.w3.org/2000/svg" width="760" height="140" font-family="sans-serif" font-size="15">
   <rect width="760" height="140" fill="white"/>

@@ -85,5 +85,15 @@
    "x": null,
    "value": 0.8
   }
+ ],
+ "reference_lines": [
+  {
+   "label": "上限",
+   "value": 2.0
+  },
+  {
+   "label": "警戒",
+   "value": 1.5
+  }
  ]
 }

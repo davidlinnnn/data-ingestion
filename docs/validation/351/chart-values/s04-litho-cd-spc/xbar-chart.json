@@ -121,5 +121,19 @@
    "x": null,
    "value": 44.9
   }
+ ],
+ "reference_lines": [
+  {
+   "label": "UCL",
+   "value": 46.2
+  },
+  {
+   "label": "CL",
+   "value": 45.0
+  },
+  {
+   "label": "LCL",
+   "value": 43.8
+  }
  ]
 }

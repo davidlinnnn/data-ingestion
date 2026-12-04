@@ -27,7 +27,7 @@
   },
   {
    "series": null,
-   "category": "Pattern\nmissing",
+   "category": "Pattern missing",
    "x": null,
    "value": 9
   },
@@ -37,5 +37,6 @@
    "x": null,
    "value": 6
   }
- ]
+ ],
+ "reference_lines": []
 }
