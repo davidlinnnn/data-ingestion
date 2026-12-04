@@ -4,7 +4,8 @@ Status: **Contract** (#81, #316). The content object of a Canonical Revision: wh
 how it names the artifacts it uses, how it is validated before a candidate is handed over, and
 how its schema and its mapper are versioned. Every document type maps to this one schema (the
 2026-12-02 ruling, #316). The paper PDF mapper is built (#81); the Markdown rules below are
-what the Markdown Processing Profile's mapper (#312) builds to, and are marked *Markdown*; the
+what the Markdown Processing Profile's mapper builds to ([Markdown Processing
+Profile](knowledge-platform-markdown-profile.md), #312), and are marked *Markdown*; the
 PPTX rules are what the PPTX Processing Profile's mapper (#338) builds to, and are marked
 *PPTX*. Read by the Canonical content read (#268) and by every Projection.
 
@@ -16,7 +17,8 @@ B2–B9, scopes 3 and 4), the [admission specification](knowledge-platform-admis
 §7–§8 (the Processing Result) and the #84 decisions U1, U2 and D4
 ([closure](../research/issue84-closure-decision-2026-10-20.md)). The Markdown rules are #311's
 proposals P1–P10 ([findings](https://github.com/davidlinnnn/data-ingestion/blob/prototype/311-markdown-canonical-content/docs/prototypes/markdown-canonical-content/FINDINGS.md)),
-made in place before `paper-pdf@1` is released (§8). The PPTX rules are #337's, after path D
+made in place before `paper-pdf@1` is released (§8), and #312's decisions for `markdown@1`
+([Markdown Processing Profile](knowledge-platform-markdown-profile.md)). The PPTX rules are #337's, after path D
 (the user's ruling of 2026-12-03 on #331: the model gives the layout, each block's characters
 come from the text layer of the deck's PDF rendering, and notes, hidden slides and chart values
 come from the PPTX) and #339's [findings](https://github.com/davidlinnnn/data-ingestion/blob/prototype/339-pptx-grounding/docs/prototypes/pptx-grounding/FINDINGS.md);
@@ -97,13 +99,13 @@ visible text no region claims (below), then the slide's speaker notes. The body 
 |---|---|
 | `ref` | The node's reference in the parsed document, `#/<collection>/<n>` (`#/texts/3`, `#/tables/0`, `#/pictures/1`); for a PDF, docling's reference; *PPTX:* the mapper's numbering of its blocks and entries. Unique in the revision. The collection decides the block's fields below. Enrichments, summary evidence and Projections name a block by it, together with the `canonical_revision_id` (Canonical contract Q25) |
 | `kind` | A docling label (`title`, `section_header`, `text`, `list_item`, `caption`, `footnote`, `formula`, `code`, `table`, `picture`, `document_index`, …), or `notes`: a speaker note (*PPTX*), which docling has no label for. Not a closed set (§7) |
-| `locators` | Where the node is in the source, one entry per position, told apart by `kind`. `{kind: "pdf", page, bbox}`, one per docling provenance: `page` is the physical page from 1; `bbox` is `{l, t, r, b, coord_origin, unit}` with `coord_origin` `BOTTOMLEFT` or `TOPLEFT` as docling gives it and `unit` `"pt"` (PDF points on that page). *Markdown:* `{kind: "markdown", line_start, line_end}`, lines of the request's `main` file counted from 1, both included; a line ends at LF, CR or CRLF. The lines are the block's own, never its container's or a child's: a `list_item`'s are its first paragraph's, and a paragraph's leave out the line of an image lifted from it. *PPTX:* `{kind: "pptx", slide, bbox}`: `slide` is the slide's number as in `pages`; `bbox` is `{l, t, r, b, coord_origin, unit}` in points on the slide, `coord_origin` `TOPLEFT`, `unit` `"pt"`, *only when* the block has a position on the slide (a note has none: `{kind: "pptx", slide}`). `kind` is an open set (§7): a reader skips a locator whose kind it does not know |
-| `parent` | *Only when* the block is inside another delivered block (*Markdown:* a list item and anything inside one; a paragraph's block, for an image lifted out of it; *PPTX:* a chart's grid table): that block's `ref`, which comes earlier in `blocks`. The PDF mapper delivers none |
+| `locators` | Where the node is in the source, one entry per position, told apart by `kind`. `{kind: "pdf", page, bbox}`, one per docling provenance: `page` is the physical page from 1; `bbox` is `{l, t, r, b, coord_origin, unit}` with `coord_origin` `BOTTOMLEFT` or `TOPLEFT` as docling gives it and `unit` `"pt"` (PDF points on that page). *Markdown:* `{kind: "markdown", line_start, line_end}`, lines of the request's `main` file counted from 1, both included; a line ends at LF, CR or CRLF. The lines are the block's own, never its container's or a child's: a `list_item`'s run from its marker's line to the last line of its first paragraph (the marker's line alone when it has none), and a paragraph's leave out the line of an image lifted from it. *PPTX:* `{kind: "pptx", slide, bbox}`: `slide` is the slide's number as in `pages`; `bbox` is `{l, t, r, b, coord_origin, unit}` in points on the slide, `coord_origin` `TOPLEFT`, `unit` `"pt"`, *only when* the block has a position on the slide (a note has none: `{kind: "pptx", slide}`). `kind` is an open set (§7): a reader skips a locator whose kind it does not know |
+| `parent` | *Only when* the block is inside another delivered block (*Markdown:* a list item and anything inside one; the block an image was lifted out of; *PPTX:* a chart's grid table): that block's `ref`, which comes earlier in `blocks`. The PDF mapper delivers none |
 | `text` | *Text nodes (`#/texts/…`) only.* The node's native text. PDF: the text layer's, docling's `text`, or its `orig` when `text` is empty. *Markdown:* its inline content's text without the Markdown syntax, a line break inside a paragraph read as a space; for `code`, the code as written. *PPTX:* the text layer's characters inside the block's box, or the model's reading (below); for `notes`, the note's paragraph as the PPTX holds it |
 | `role_uncertain` | *Text nodes only.* `true` when `text` came from `orig` (#84: docling emptied `text`, so the role it gave the node is not trusted); otherwise `false` (always, for Markdown). *PPTX:* `true`, since the model gives the role (or none did, for a block of unclaimed text), except `false` for `notes` |
 | `image` | *Picture nodes (`#/pictures/…`) only.* The reference of the picture image (§4). `null` only when the source names a target that was not captured, such as a remote URL in Markdown; `source_target` then holds it. A PDF picture always has its image |
-| `alt` | *Pictures, only when* the source gives alternative text (*Markdown*): as written |
-| `source_target` | *Pictures, only when* the source names the image's target (*Markdown*): as written, a relative path or a URL. A relative target that matches no attachment of the request fails the request; its reason code is #312's |
+| `alt` | *Pictures, only when* the source gives alternative text (*Markdown*): as written. An image with empty alternative text (`![](a.png)`) has no `alt` |
+| `source_target` | *Pictures, only when* the source names the image's target (*Markdown*): the image's link destination as CommonMark reads it (backslash escapes and entity references resolved), with each character a URL cannot hold percent-encoded, so `<my img.png>` is `my%20img.png`. It is a URL when it begins with a URI scheme (RFC 3986: a letter, then letters, digits, `+`, `-` or `.`, then `:`) or with `//`; otherwise it is a path. A path is matched to an attachment so: percent-decode it once, as UTF-8; split it at `/` (a backslash is no separator); start from the root of the request's files when it begins with `/`, otherwise from the directory of the `main` file's `path`; drop each `.` segment and let each `..` remove the segment before it. The result must equal one attachment's `path` (its `.` segments dropped) character for character, case included; a query or a fragment is part of the path. An empty target, one that climbs above the root, one that does not decode, and one that equals no attachment's `path` fail the request `ATTACHMENT_MISSING`; an attachment an image uses, in a format the profile reads (below), whose bytes cannot be decoded fails it `ATTACHMENT_UNREADABLE` (both with cause `source`, not retryable; [Markdown Processing Profile](knowledge-platform-markdown-profile.md) §4, §8) |
 | `title` | *Pictures, only when* the source gives the image a title (*Markdown*) |
 | `native_text` | *Pictures only.* `[{ref, text, role_uncertain, locators}]`: the text nodes docling placed inside the picture (text-dense figures), native text of the source, kept apart from the picture's generated supplement (§3.3) and not in `markdown`. `[]` for Markdown. *PPTX:* the text inside a picture region (a flow diagram's node and branch labels, a chart's title), one entry per string, `role_uncertain` `true`, each grounded or model-read as a block is (below); a chart's category names, series names and values are its grid table's |
 | `grid` | *Tables, only when* the cells are the source's own (*Markdown*; *PPTX:* a chart's values): the table's grid, §3.3's grid shape. Such a table has no `table-status` entry and no status (§3.3) |
@@ -112,6 +114,72 @@ visible text no region claims (below), then the slide's speaker notes. The body 
 The PDF mapper's Markdown by kind; a table or picture is told by docling's collection
 (`#/tables/…`, `#/pictures/…`), whatever its label (docling may label a table
 `document_index`):
+
+| Kind | `markdown` |
+|---|---|
+| `title` | `# ` + text |
+| `section_header` | `#` × (docling `level` + 1, at most 6) + ` ` + text |
+| `list_item` | `- ` + text |
+| `formula` | `$$`, newline, the formula item's LaTeX (its enrichment's `content`), newline, `$$`; the native `text` stays in `text`. Without a formula enrichment, the native text in the same fence |
+| `code` | ```` ``` ````, newline, the code item's `content`, newline, ```` ``` ````. The code method prefers the native text layer with indentation from coordinates and asks a model only where the box has no text layer (#84 F14) |
+| a table | A simple table as a Markdown table; a complex table (any cell spans more than one row or column) as docling's HTML export, because the Markdown export repeats a spanning cell and drops a parent header out of the table (#84 F21). Either way a merged cell appears once |
+| a picture | `![](` + the picture image's reference + `)` |
+| any other | text |
+
+Inline math and inline code inside a paragraph keep the text layer's characters; nothing
+rebuilds them in v1 (profile limitations `INLINE_MATH_NOT_RECONSTRUCTED`,
+`INLINE_CODE_NOT_RECONSTRUCTED`).
+
+A caption or footnote that docling attaches to a table or picture is its own block right after
+it, in reading order. A PDF table's cells are in its table enrichment (§3.3), not in blocks.
+
+*Markdown:* the Markdown mapper's rule, by kind. A block inside a list item is indented to that
+item's content indentation (CommonMark's), and a block inside a block quote has `> ` before each
+of its lines, once per quote level. The prefixes of a block's containers are written outermost
+first; a block in no container has none. The body Markdown so reads as the source does, but
+which block holds which is `parent`'s to say: the blank line that joins two blocks ends a block
+quote, and a list item whose `markdown` is its marker alone does not hold the block after it
+when the body Markdown is parsed. Parsed again, the body Markdown gives the same kinds and
+texts in the same order, with two differences: the nesting in those two cases, and an image
+lifted from a table cell, which is there twice (in the table's `markdown`, as written, and as
+its picture block).
+
+Every image (`![…](…)`, inline or by reference) is a picture block of its own, wherever it
+stands: in a paragraph, a heading or a table cell, inside a link or emphasis. It comes right
+after the block it was lifted from (the paragraph's, the heading's or the table's), with that
+block as `parent` (for a list item's first paragraph, the `list_item` block). A paragraph's or
+heading's `text` and `markdown` leave the image out, and a link left with no content goes with
+it (its target is not delivered). A table's `markdown` stays as written, and the text of its
+`grid` cell leaves the image out. A paragraph or heading with no text besides its images has no
+block of its own, and its pictures take its container as `parent` when that is delivered; a
+list item whose first paragraph is such a paragraph is still a `list_item` block, with `text`
+`""`. The body Markdown and the `text` of a raw HTML block are the source's own text: raw HTML
+and link targets reach them as the author wrote them, so a reader renders them as untrusted
+input (no raw HTML, no remote image loaded on its own).
+
+*Markdown:* what each construct becomes (`markdown@1`). The file's first heading, when it is a
+level-1 heading in no list item and no block quote, is the `title`; every other heading is a
+`section_header`. A fenced or indented code block is `code`. A block of raw HTML that holds
+anything besides comments and white space is a `text` block whose `text` and `markdown` are the
+HTML as written, its comments included; one that holds only comments is omitted (§3.4). Inline
+raw HTML stays in its block's `text` and `markdown` as written. Nothing interprets raw HTML, so
+an HTML table is no table block and has no `grid`, and an HTML `<img>` is no picture block: the
+mapper only finds it (`<img` in any letter case followed by white space, `/` or `>`, in the
+block or inline raw HTML it delivers) to name its lines in a limitation (§3.5). A footnote
+definition (`[^label]: …`) is a `text` block as written, never a link reference definition, and
+a footnote reference stays in its paragraph as written. Syntax beyond CommonMark and tables
+(task lists, strikethrough, footnotes, math, admonitions) is not interpreted: its characters
+stay in `markdown` as written, and `text` is CommonMark's reading of them, so inside `$$…$$` an
+emphasis marker (`*`, `_`) or a backslash escape is taken as Markdown syntax and is not in
+`text`. A block quote is not delivered and is no `parent`. A list item with no first paragraph
+(its marker is followed by another block, or by nothing) is a `list_item` block with `text`
+`""`, whose `markdown` is the marker alone and whose locator is the marker's line. A block
+inside a container loses that container's indentation and quote markers before it gets the
+prefixes above; its own indentation stays, so an indented code block is still one.
+
+The profile reads an attachment as an image when its declared media type is `image/png`,
+`image/jpeg`, `image/gif` (the first frame) or `image/webp`. A picture whose attachment has
+another media type has `image` `null` (§3.5; the `image` row is #342's).
 
 | Kind | `markdown` |
 |---|---|
@@ -143,12 +211,27 @@ body Markdown is the source's own text: raw HTML and link targets reach it as th
 them, so a reader renders it as untrusted input (no raw HTML, no remote image loaded on its
 own).
 
+*Markdown:* what each construct becomes (`markdown@1`). The file's first heading, when it is a
+level-1 heading, is the `title`; every other heading is a `section_header`. A fenced or indented
+code block is `code`. A block of raw HTML other than a comment is a `text` block whose `text`
+and `markdown` are the HTML as written; nothing interprets it, so an HTML table is no table
+block and has no `grid`, and an HTML `<img>` is no picture block (§3.5). A footnote definition
+(`[^label]: …`) is a `text` block as written, never a link reference definition, and a footnote
+reference stays in its paragraph as written. Syntax beyond CommonMark and tables (task lists,
+strikethrough, footnotes, math, admonitions) is not interpreted: its characters stay in `text`
+and `markdown`. A block quote is not delivered and is no `parent`; a block inside one keeps the
+quote marker (`> `) on each line of its `markdown`, after any list indentation, and not in its
+`text`. A list item with no first paragraph (its marker is followed directly by another block)
+is a `list_item` block with `text` `""`, whose `markdown` is the marker alone and whose locator
+is the marker's line. A block inside a list item loses its source indentation before it is
+indented as above.
+
 | Kind | `markdown` |
 |---|---|
 | `list_item` | The source's list marker (`1.`, `-`, …), a space, and the item's first paragraph with its inline syntax |
-| `code` | The source's opening fence with its info string (the language), the code as written, the closing fence. No code enrichment reads it |
+| `code` | The source's opening fence with its info string (the language), the code as written, the closing fence; for an indented code block, its lines as written with their four columns of indentation. No code enrichment reads it |
 | a table | The table as written in the source (its cells are in `grid` as well) |
-| a picture | `![` + `alt` + `](` + `image`, or `source_target` when `image` is `null`, + `)` |
+| a picture | `![` + `alt` (nothing when the block has none) + `](` + `image`, or `source_target` when `image` is `null`, + `)` |
 | any other | The block's Markdown as written in the source, inline syntax kept; a reference link is written with its target inline, so its link definition is omitted (§3.4) |
 
 *PPTX:* the PPTX rules. The worker grounds each region: the text-layer characters it assigns
@@ -233,7 +316,10 @@ is one entry per output field: `item_id` `<item>/caption`, `/description`, `/fig
 
 **Supplement.** The enrichments whose target is a picture (Picture OCR and Picture
 Interpretation) are that picture's supplement, keyed by `target_refs`. A picture whose `image`
-is `null` has none. Generated content
+is `null` has none. *Markdown:* an attachment image used more than once is one picture block
+per use, all with the same `image` (Canonical contract Q20); attachments with the same sha256
+are one image. Each of its entries (Picture OCR, each Picture Interpretation field) reads the
+image alone, is made once, and names every use in `target_refs` ([Markdown Processing Profile](knowledge-platform-markdown-profile.md) §4). Generated content
 (the description, chart values, OCR text inside a picture) is only there: no block's
 `markdown` or `text` carries it. *PPTX* has one exception: a model-read block, `native_text`
 entry or table cell carries the model's reading as its text, with the enrichment that marks it
@@ -307,7 +393,8 @@ a source range that is no node (`locators` as in §3.2, at least one). `reason` 
 - PDF: every native node of the docling document (texts, tables, pictures, key-value items and
   form items) is delivered exactly once, as a block or as a picture's `native_text`.
 - *Markdown:* every non-blank line of the `main` file is inside the `locators` of a delivered
-  block or of an `omitted` range.
+  block or of an `omitted` range. A line that holds nothing but block quote markers (`>`) and
+  white space counts as blank.
 - *PPTX:* every text a shown slide carries is delivered, as §6's `COVERAGE` defines; a hidden
   slide is one range. Left out with no entry: text no one can see (§6), text the slide master or
   layout draws other than furniture, a chart's own texts outside its title and grid, and a
@@ -316,7 +403,7 @@ a source range that is no node (`locators` as in §3.2, at least one). `reason` 
 | `reason` | Entry | What | Why |
 |---|---|---|---|
 | `FURNITURE` | node | Nodes on docling's furniture layer: page headers, page footers, page numbers. *PPTX:* a region the model labels page header, page footer or page number whose text the slide master or layout draws, or a date, footer or slide-number placeholder (`dt`, `ftr`, `sldNum`) of the slide itself; a placeholder no region covers is listed nowhere, since `COVERAGE` does not count it | Repeated page furniture, not body content |
-| `FRONT_MATTER` | range | *Markdown:* the YAML front matter, when the profile does not deliver it (#312 decides) | Metadata of the file, not body content |
+| `FRONT_MATTER` | range | *Markdown:* the YAML front matter; `markdown@1` does not deliver it | Metadata of the file, not body content |
 | `HTML_COMMENT` | range | *Markdown:* an HTML comment block | Not rendered; not body content |
 | `LINK_DEFINITION` | range | *Markdown:* a link reference definition | Its target is delivered in each link that uses it (§3.2) |
 | `HIDDEN_SLIDE` | range | *PPTX:* a hidden slide, `{ref: null, reason: "HIDDEN_SLIDE", locators: [{kind: "pptx", slide}]}`: nothing of it is delivered, its notes neither | The author hid it from the show |
@@ -333,12 +420,18 @@ Two kinds, told apart by `scope`:
 
 - `profile`: what the Processing Profile version declares its methods can get wrong
   (`READING_ORDER_DEFECTS`, `CAPTION_INTERRUPTS_BODY`, `INLINE_MATH_NOT_RECONSTRUCTED`,
-  `INLINE_CODE_NOT_RECONSTRUCTED` in `paper-pdf@1`; `IMAGE_TEXT_MODEL_READ` in the PPTX
+  `INLINE_CODE_NOT_RECONSTRUCTED` in `paper-pdf@1`; `EXTENDED_SYNTAX_NOT_INTERPRETED` and
+  `HTML_NOT_INTERPRETED` in `markdown@1` (§3.2); `IMAGE_TEXT_MODEL_READ` in the PPTX
   profile: text inside an image with no text layer, such as a screenshot, is the model's
   reading). Method-level: not evidence that this
   document shows the defect.
 - `document`: a fact of this document, such as `NO_TEXT_LAYER_PAGES` with the page list in
-  `detail`.
+  `detail`. *Markdown* (`markdown@1`), one entry per code, whose `detail` is `lines ` and the
+  line numbers in ascending order joined by `, ` (`lines 12, 40`):
+  `HTML_IMAGE_NOT_CAPTURED` (an HTML `<img>`, which is no picture block),
+  `REMOTE_IMAGE_NOT_CAPTURED` (a picture whose target is a URL) and
+  `IMAGE_FORMAT_NOT_SUPPORTED` (a picture whose attachment is in a format the profile does
+  not read; #342).
 
 ## 4. References and the artifact manifest
 
@@ -351,7 +444,9 @@ scopes 3, 4 and 6):
   `3a12…52bf/pages/382c…41ea4.png`. *Markdown:* the parse stage registers each attachment an
   image uses as an item, as a PDF's picture crops are, so an attachment image has a reference
   like any other; its path inside the item matches the pattern below and keeps the attachment's
-  extension (the name is #312's).
+  format in its extension: `attachments/{sha256}.{ext}`, the attachment's sha256 and the
+  extension of its media type (`png`, `jpg`, `gif`, `webp`); an attachment's own name may hold
+  characters the pattern refuses.
 - No bucket, no `documents/` prefix, no scheme or host. It matches
   `^[0-9a-f]{64}(/[A-Za-z0-9_-][A-Za-z0-9._-]*)+$`, so it fits one or more URL path segments
   without escaping and has no `.` or `..` segment.
@@ -395,7 +490,7 @@ The whole candidate is validated, never a fragment (Canonical contract §5). Eac
 the content, the source (for a PDF, the docling document) and the stored objects, not the
 mapper's own intermediate values. `SCHEMA` and the three `REFERENCE_*` checks read the content
 alone and are the same for every source format; `COVERAGE` and `ARTIFACT` depend on the format.
-Their *Markdown* parts are built with the Markdown mapper (#312), their *PPTX* parts with the
+Their *Markdown* parts are built with the Markdown mapper (#346), their *PPTX* parts with the
 PPTX mapper (#338). The checks share with the
 mapper only the rules they hold it to (the `orig` rule and the omission rules of §3.4), so a
 defect in one of those is not caught here.
@@ -406,13 +501,15 @@ defect in one of those is not caught here.
 | `REFERENCE_FORM` | Every reference (page `image`, picture `image` when not `null`, `evidence_refs`, manifest `ref`) matches §4's pattern | `CANONICAL_INVALID` |
 | `REFERENCE_UNLISTED` | Every reference used outside the manifest is in it, and every manifest entry is used | `CANONICAL_INVALID` |
 | `REFERENCE_UNRESOLVED` | Every `target_refs` entry is a block ref, a picture's `native_text` ref or `#`; every summary `section_id` is a block ref or `#/body`; block refs are unique; every `parent` is the ref of an earlier block; every table block without `grid` and every picture block with an `image` is the target of at least one enrichment, so its status or supplement can be found; no `table-status` entry targets a table with `grid`, and no enrichment a picture whose `image` is `null` | `CANONICAL_INVALID` |
-| `COVERAGE` | PDF: every text, table and picture node of the assembly document is delivered once or listed in `omitted` under a rule of §3.4, and not both; each delivered text equals the node's `text`, or its `orig` when `text` is empty (#84 U1). *Markdown:* every non-blank line of the `main` file is inside the `locators` of a delivered block or an `omitted` range, and each range's lines have its reason's form (front matter from line 1 between `---` lines, an HTML comment, a link reference definition). It reads the source file, not the parser's output, so a parser that drops a block fails it. *PPTX:* it reads the PPTX, not the model's output. For each shown slide, every non-empty paragraph of its shape tree (groups expanded) and every non-empty table cell, whitespace (Unicode `\s`) ignored, equals a string delivered on that slide, by the delivered item's own `pptx` locator (a cell of a `grid` or of a `table-status` grid, a picture's `native_text` entry, a block's `text`), or is one of the paragraphs of a block whose `text` is exactly a run of one shape's whole paragraphs. A substring does not count (`通過` is in `未通過`). Not counted: a paragraph of a `dt`, `ftr` or `sldNum` placeholder (§3.4), and text that cannot be seen: a shape wholly off the slide, or wholly under a later shape with a solid fill (the geometry of groups, rotation and transparency is #338's). List glyphs get no exception (§3.2). A slide with a block or `native_text` entry that a `reconstruction` enrichment marks `disputed`, or a table whose `table-status` is `disputed`, passes these text rules, since it declares its disagreement. The non-empty paragraphs of a slide's notes and that slide's `notes` blocks are the same strings, one block each. No block, entry or note has a `pptx` locator on a hidden slide, the `HIDDEN_SLIDE` ranges name exactly the hidden slides, one each, and `pages` is exactly the shown slides | `CANONICAL_INVALID` |
+| `COVERAGE` | PDF: every text, table and picture node of the assembly document is delivered once or listed in `omitted` under a rule of §3.4, and not both; each delivered text equals the node's `text`, or its `orig` when `text` is empty (#84 U1). *Markdown:* every non-blank line of the `main` file (§3.4 says which lines count as blank) is inside the `locators` of a delivered block or an `omitted` range, and each range's lines have its reason's form (front matter from line 1 between `---` lines, an HTML comment, a link reference definition). It reads the source file, not the parser's output, so a parser that drops a block fails it. *PPTX:* it reads the PPTX, not the model's output. For each shown slide, every non-empty paragraph of its shape tree (groups expanded) and every non-empty table cell, whitespace (Unicode `\s`) ignored, equals a string delivered on that slide, by the delivered item's own `pptx` locator (a cell of a `grid` or of a `table-status` grid, a picture's `native_text` entry, a block's `text`), or is one of the paragraphs of a block whose `text` is exactly a run of one shape's whole paragraphs. A substring does not count (`通過` is in `未通過`). Not counted: a paragraph of a `dt`, `ftr` or `sldNum` placeholder (§3.4), and text that cannot be seen: a shape wholly off the slide, or wholly under a later shape with a solid fill (the geometry of groups, rotation and transparency is #338's). List glyphs get no exception (§3.2). A slide with a block or `native_text` entry that a `reconstruction` enrichment marks `disputed`, or a table whose `table-status` is `disputed`, passes these text rules, since it declares its disagreement. The non-empty paragraphs of a slide's notes and that slide's `notes` blocks are the same strings, one block each. No block, entry or note has a `pptx` locator on a hidden slide, the `HIDDEN_SLIDE` ranges name exactly the hidden slides, one each, and `pages` is exactly the shown slides | `CANONICAL_INVALID` |
 | `ARTIFACT` | Every manifest entry's object exists with that sha256 and size; for a page or picture image, that sha256 is also the one its group or the assembly declared; *Markdown:* for an attachment image, the sha256 of one of the request's `attachment` files in `source_files` (they carry no path, so the check cannot name which). *PPTX:* for a slide rendering or a region's crop, the sha256 the worker declared when it registered the image (#338) | `ARTIFACT_MISMATCH` |
 
 The Markdown `COVERAGE` gives up three things the PDF one has: a delivered text is not compared
 with its source, a locator wider than its block passes, so a line delivered only in part is not
-caught, and a line delivered twice is not caught (an image and its paragraph may share a line).
-The Markdown mapper's own tests hold those (#312).
+caught, and a line delivered twice is not caught (an image shares a line with the block it was
+lifted from, and a `list_item` with no first paragraph may share its marker's line with the block
+after the marker).
+The Markdown mapper's own tests hold those (#346).
 
 The PPTX `COVERAGE` gives up: whether a string sits in the right block (text bled from an
 overlapping box is caught only when it makes a string no native one); a unit delivered twice;
