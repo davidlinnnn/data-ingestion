@@ -10,8 +10,9 @@ import uuid
 from pathlib import Path
 
 import pytest
-from temporalio.client import Client
+from temporalio.client import Client, WorkflowExecutionStatus
 
+from kp_canonicalization.cli import start_request
 from kp_canonicalization.families import make_worker
 from kp_canonicalization.methods import markdown_mapping
 from kp_canonicalization.ports.status_reporter import Progress
@@ -155,3 +156,20 @@ async def test_a_missing_attachment_fails_the_request_once_with_a_failure_report
     assert (last.stage, last.state, last.manifest_ref) == ("parse", "failed", ref)
     assert "ATTACHMENT_MISSING" in caplog.text  # control: the failure is logged
     assert "secret/gone.png" not in caplog.text  # the markdown wrapper logs no file name
+
+
+async def test_start_request_starts_the_workflow_of_the_adopted_versions_family(
+    client, monkeypatch, ports, md_runtime
+):
+    async def connect(**_):
+        return client
+
+    monkeypatch.setattr("kp_canonicalization.cli.connect", connect)
+    start = await m1_sop(ports)
+
+    async with workers(client, ports, md_runtime):
+        assert await start_request(start, wait=True) == 0
+
+    described = await client.get_workflow_handle(start["request_id"]).describe()
+    assert described.workflow_type == "markdown"
+    assert described.status == WorkflowExecutionStatus.COMPLETED

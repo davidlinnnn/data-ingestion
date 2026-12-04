@@ -49,7 +49,6 @@ from kp_canonicalization.stages import Ports, Runtime
 from kp_canonicalization.workflow import (
     QUEUES,
     SEARCH_ATTRIBUTES,
-    WORKFLOW,
     Queue,
     deployment_name,
     priority,
@@ -84,8 +83,9 @@ def main(argv: list[str] | None = None) -> int:
     its port.
 
     `kp-canonicalization start-request START.json [--wait]`: start the workflow for an
-    admission spec §10 start input as admission's dispatcher does (workflow_start.json, #207), on
-    the orchestration queue of its adopted_version and with the workflow ID set to its request_id.
+    admission spec §10 start input as admission's dispatcher does (workflow_start.json, #207): the
+    workflow of its adopted_version's family, on that version's orchestration queue and with the
+    workflow ID set to its request_id.
     Starting a request that already exists counts as success; an input without a field the start
     needs exits 2. --wait prints the workflow's outcome.
 
@@ -344,7 +344,7 @@ async def start_request(start: dict[str, Any], wait: bool) -> int:
     try:
         request_id = start["request_id"]
         await client.start_workflow(
-            WORKFLOW,
+            family(start["adopted_version"]),  # the family is the workflow type (#344)
             start,
             id=request_id,
             task_queue=task_queue(start["adopted_version"]),
