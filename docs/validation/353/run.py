@@ -506,7 +506,9 @@ async def burst(out: Path, stack: Stack, client: Client) -> dict:
         ocr_work += sum(ocr_s[im["sha256"][:12]] for im in readable)
         summary_calls += summary_requests(main)["total"]
     assert len({s["document_uid"] for s in starts}) == BURST  # nothing reused across copies
-    slots = {"vlm": 5, "summary": 5}  # the workers' Activity slots (#350)
+    # Run d279b1 divided the VLM work by the 5 Activity slots alone (README, Burst); each enrich_vlm
+    # Activity sends vlm_concurrency_per_document (4) requests at once, so 20 are in flight.
+    slots = {"vlm": 5 * 4, "summary": 5}  # the workers' Activity slots (#350)
     arrival_s = (BURST - 1) * 60 / 50
     # The formula: each pool drains its work at its parallelism; the slowest pool, from the first
     # arrival, bounds the drain, and never ends before the last arrival plus one document.
