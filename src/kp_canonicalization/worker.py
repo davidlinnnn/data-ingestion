@@ -1,6 +1,6 @@
-"""The paper-pdf family's Temporal wrappers around the stage bodies, and its workers (#131). A
-wrapper adds only heartbeats, cancellation and the runtime; ProcessingFailure crosses Temporal as a
-non-retryable ApplicationError whose details the workflow turns into the failure report.
+"""The paper-pdf family's Activities and its workers (#131). The wrapper base, which adds only
+heartbeats, cancellation and the runtime, and the vlm and summary Activities are shared by every
+family (kp_canonicalization.activities).
 
 One worker serves one task queue of its Processing Profile version, so each queue scales as its
 own Kubernetes Deployment: orchestration
@@ -9,26 +9,25 @@ the only one that loads it, vlm sends the VLM requests, summary the Document Sum
 the Quality Check's."""
 
 import asyncio
-from collections.abc import Awaitable, Callable
-from dataclasses import replace
-from typing import Any, TypeVar
+from collections.abc import Callable
+from typing import Any
 
 from temporalio import activity
-from temporalio.exceptions import ApplicationError
 
 from kp_canonicalization import metrics, weights
+from kp_canonicalization.activities import SUMMARY_SLOTS, VLM_SLOTS, Reporting, Summary, Vlm
+from kp_canonicalization.activities import Activities as _Activities
+from kp_canonicalization.activities import count_enriched as _count_enriched
+from kp_canonicalization.activities import current_tier as _tier
 
 # Their home moved to families (#344); tests and callers still import them from here.
 from kp_canonicalization.families import WriteOnceUnsupported as WriteOnceUnsupported
 from kp_canonicalization.families import check_write_once as check_write_once
 from kp_canonicalization.families import make_worker as make_worker
-from kp_canonicalization.ports.status_reporter import StatusReport
 from kp_canonicalization.stages import (
     AssembleInput,
     CheckInput,
-    ChunkInput,
     EnrichInput,
-    FailureInput,
     Finalized,
     FinalizeInput,
     GroupInput,
@@ -36,74 +35,22 @@ from kp_canonicalization.stages import (
     InventoryInput,
     InventoryRef,
     OutcomeRef,
-    OverviewInput,
     Plan,
     Ports,
     PrepareInput,
-    ProcessingFailure,
     Registered,
     Runtime,
-    SummaryPlan,
     check,
-    enrich_vlm,
     finalize,
     inventory,
     prepare,
-    report,
-    summary,
 )
-from kp_canonicalization.workflow import (
-    FAILURE_TYPE,
-    SEARCH_ATTRIBUTES,
-    PaperPdfWorkflow,
-    tier,
-)
+from kp_canonicalization.workflow import SEARCH_ATTRIBUTES, PaperPdfWorkflow
 
-VLM_SLOTS = 5  # #93 §7: documents in VLM enrichment at once per worker
-SUMMARY_SLOTS = 5  # #93 §7: summary Activities (a chunk each) at once per worker
 D3_SLOTS = 5  # documents in the Quality Check at once per worker, as VLM_SLOTS
 
-T = TypeVar("T")
 
-
-class _Activities:
-    def __init__(self, ports: Ports, runtime: Runtime) -> None:
-        self.ports = replace(ports, heartbeat=activity.heartbeat)
-        self.runtime = runtime
-
-    async def _run(self, body: Callable[..., Awaitable[T]], input: Any) -> T:
-        info = activity.info()
-        label = _tier()
-        age = (info.started_time - info.current_attempt_scheduled_time).total_seconds()
-        metrics.queue_age.labels(info.task_queue, label).observe(age)
-        started = self.ports.clock.monotonic()
-        heartbeat = asyncio.create_task(self._heartbeat())
-        try:
-            result = await body(input, self.ports, self.runtime)
-            # prepare and finalize are status stages: the workflow times them.
-            if info.activity_type not in ("prepare", "finalize"):
-                metrics.stage_duration.labels(info.activity_type, label).observe(
-                    self.ports.clock.monotonic() - started
-                )
-            return result
-        except ProcessingFailure as failure:
-            activity.logger.warning(
-                "%s: %s (cause %s) %s", failure.reason, failure.message, failure.cause,
-                failure.metadata,
-            )  # fmt: skip
-            raise ApplicationError(
-                failure.message, failure.details(), type=FAILURE_TYPE, non_retryable=True
-            ) from failure
-        finally:
-            heartbeat.cancel()
-
-    async def _heartbeat(self) -> None:
-        while True:
-            activity.heartbeat()
-            await asyncio.sleep(self.runtime.profile.runtime["heartbeat_interval_s"])
-
-
-class Orchestration(_Activities):
+class Orchestration(Reporting):
     @activity.defn(name="prepare")
     async def prepare(self, input: PrepareInput) -> Plan:
         start = input.start if isinstance(input.start, dict) else {}
@@ -120,16 +67,6 @@ class Orchestration(_Activities):
         done = await self._run(finalize.run, input)
         metrics.document_outcomes.labels("complete", _tier(), "").inc()
         return done
-
-    @activity.defn(name="register_failure")
-    async def register_failure(self, input: FailureInput) -> str:
-        ref = await self._run(finalize.run_failure, input)
-        metrics.document_outcomes.labels("failed", _tier(), input.error["reason"]).inc()
-        return ref
-
-    @activity.defn(name="report")
-    async def report(self, input: StatusReport) -> bool:
-        return await self._run(report.run, input)
 
     def all(self) -> list[Callable[..., Any]]:
         return [self.prepare, self.inventory, self.finalize, self.register_failure, self.report]
@@ -164,33 +101,6 @@ class Inference(_Activities):
         return [self.parse_group, self.assemble, self.enrich_local]
 
 
-class Vlm(_Activities):
-    @activity.defn(name="enrich_vlm")
-    async def enrich_vlm(self, input: EnrichInput) -> list[OutcomeRef]:
-        return _count_enriched(await self._run(enrich_vlm.run, input))
-
-    def all(self) -> list[Callable[..., Any]]:
-        return [self.enrich_vlm]
-
-
-class Summary(_Activities):
-    @activity.defn(name="summary_sections")
-    async def summary_sections(self, input: EnrichInput) -> SummaryPlan:
-        return await self._run(summary.run_sections, input)
-
-    @activity.defn(name="summary_chunk")
-    async def summary_chunk(self, input: ChunkInput) -> None:
-        return await self._run(summary.run_chunk, input)
-
-    @activity.defn(name="summary_overview")
-    async def summary_overview(self, input: OverviewInput) -> OutcomeRef:
-        (outcome,) = _count_enriched([await self._run(summary.run_overview, input)])
-        return outcome
-
-    def all(self) -> list[Callable[..., Any]]:
-        return [self.summary_sections, self.summary_chunk, self.summary_overview]
-
-
 class D3(_Activities):
     @activity.defn(name="check")
     async def check(self, input: CheckInput) -> list[OutcomeRef]:
@@ -198,17 +108,6 @@ class D3(_Activities):
 
     def all(self) -> list[Callable[..., Any]]:
         return [self.check]
-
-
-def _tier() -> str:
-    return tier(activity.info().priority.priority_key)
-
-
-def _count_enriched(outcomes: list[OutcomeRef]) -> list[OutcomeRef]:
-    """Count the items this Activity enriched or checked (not reused) as its stage work."""
-    fresh = sum(not outcome.reused for outcome in outcomes)
-    metrics.stage_work.labels(activity.info().activity_type, _tier()).inc(fresh)
-    return outcomes
 
 
 async def worker_options(queue: str, ports: Ports, runtime: Runtime) -> dict[str, Any]:
