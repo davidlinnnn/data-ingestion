@@ -1,0 +1,66 @@
+{
+ "run": "d279b1",
+ "case": "burst",
+ "documents": 50,
+ "stand_in_delay_s": {
+  "vlm": 4.535,
+  "summary": 2.3755
+ },
+ "predicted": {
+  "images": 234,
+  "ocr_s_total": 84.7,
+  "ocr_drain_s": 84.7,
+  "vlm_drain_s": 212.2,
+  "summary_calls": 215,
+  "summary_drain_s": 31.9,
+  "arrival_s": 58.8,
+  "drain_s": 212.2
+ },
+ "measured": {
+  "drain_s": 97.9,
+  "document_latency_s": {
+   "n": 50,
+   "mean": 23.067,
+   "median": 17.699,
+   "min": 0.265,
+   "p90": 48.604,
+   "max": 57.22
+  },
+  "outcomes": {
+   "complete:None": 50
+  },
+  "ocr_items_reused": 0,
+  "ocr_s_per_image_in_worker": {
+   "n": 45,
+   "mean": 0.427,
+   "median": 0.345,
+   "min": 0.171,
+   "p90": 0.736,
+   "max": 1.243
+  }
+ },
+ "backlog_max": {
+  "orchestration": 0,
+  "inference": 21,
+  "vlm": 7,
+  "summary": 8
+ },
+ "backlog_samples": {
+  "orchestration": 194,
+  "inference": 194,
+  "vlm": 194,
+  "summary": 194
+ },
+ "startup_s": {
+  "orchestration": 0.66,
+  "inference": 0.62,
+  "vlm": 0.64,
+  "summary": 0.59
+ },
+ "peak_rss_mib": {
+  "burst-orchestration": 239.9,
+  "burst-inference": 2489.7,
+  "burst-vlm": 319.3,
+  "burst-summary": 192.1
+ }
+}

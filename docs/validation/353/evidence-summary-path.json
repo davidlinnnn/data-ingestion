@@ -1,0 +1,122 @@
+{
+ "run": "d279b1",
+ "case": "summary-path",
+ "bytes": 987278,
+ "exit": 0,
+ "document_s": 83.0,
+ "outcome": "complete",
+ "planned": {
+  "map": 119,
+  "verify": 725,
+  "reduce": 1,
+  "total": 845,
+  "chars": 880547
+ },
+ "receipts": 845,
+ "summary_s": 82.1,
+ "chunk_activities": 119,
+ "chunk_schedule_to_start_s": {
+  "n": 119,
+  "mean": 0.002,
+  "median": 0.002,
+  "min": 0.001,
+  "p90": 0.002,
+  "max": 0.004
+ },
+ "chunk_run_s": {
+  "n": 119,
+  "mean": 2.517,
+  "median": 2.549,
+  "min": 0.344,
+  "p90": 4.303,
+  "max": 4.604
+ },
+ "ops": {
+  "get chunks": {
+   "calls": 119,
+   "s": 0.12,
+   "per_request": 0.14,
+   "ms_each": 1.0
+  },
+  "get other": {
+   "calls": 2,
+   "s": 0.04,
+   "per_request": 0.0,
+   "ms_each": 20.2
+  },
+  "get sections": {
+   "calls": 120,
+   "s": 1.29,
+   "per_request": 0.14,
+   "ms_each": 10.7
+  },
+  "head chunks": {
+   "calls": 119,
+   "s": 0.21,
+   "per_request": 0.14,
+   "ms_each": 1.7
+  },
+  "head other": {
+   "calls": 1,
+   "s": 0.0,
+   "per_request": 0.0,
+   "ms_each": 1.7
+  },
+  "list_prefix receipts": {
+   "calls": 965,
+   "s": 276.26,
+   "per_request": 1.14,
+   "ms_each": 286.3
+  },
+  "put receipts": {
+   "calls": 845,
+   "s": 13.9,
+   "per_request": 1.0,
+   "ms_each": 16.5
+  },
+  "put_if_absent chunks": {
+   "calls": 119,
+   "s": 1.2,
+   "per_request": 0.14,
+   "ms_each": 10.1
+  },
+  "put_if_absent other": {
+   "calls": 4,
+   "s": 0.03,
+   "per_request": 0.0,
+   "ms_each": 8.3
+  },
+  "put_if_absent receipts": {
+   "calls": 845,
+   "s": 18.58,
+   "per_request": 1.0,
+   "ms_each": 22.0
+  },
+  "put_if_absent responses": {
+   "calls": 845,
+   "s": 4.18,
+   "per_request": 1.0,
+   "ms_each": 4.9
+  },
+  "put_if_absent sections": {
+   "calls": 1,
+   "s": 0.02,
+   "per_request": 0.0,
+   "ms_each": 17.4
+  },
+  "send model": {
+   "calls": 845,
+   "s": 3.37,
+   "per_request": 1.0,
+   "ms_each": 4.0
+  }
+ },
+ "list_prefix_ms_by_keys": {
+  "0": 1.9,
+  "100": 26.6,
+  "200": 54.6,
+  "400": 101.6,
+  "800": 199.4,
+  "1600": 434.8
+ }
+}
