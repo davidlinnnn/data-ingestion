@@ -21,7 +21,14 @@ INPUTS = ("picture_image",)
 FIELDS = ("caption", "description", "figure_type", "chart_values")
 FigureType = Literal["chart", "diagram", "photo", "screenshot", "table", "other"]
 FIGURE_TYPES = get_args(FigureType)
-MEDIA_TYPES = {"PNG": "image/png", "JPEG": "image/jpeg", "GIF": "image/gif", "WEBP": "image/webp"}
+# Pillow's format -> media type; MPO is a camera JPEG with extra frames, its stream a JPEG
+MEDIA_TYPES = {
+    "PNG": "image/png",
+    "JPEG": "image/jpeg",
+    "MPO": "image/jpeg",
+    "GIF": "image/gif",
+    "WEBP": "image/webp",
+}
 # #211: what each chart_values label field holds, as #84's chart gold places them; the prompt
 # and the schema both carry these texts
 ROLES = {
@@ -82,19 +89,22 @@ class Interpretation(BaseModel):
     chart_values: list[ChartValue]
 
 
-def _sent(image: bytes) -> tuple[str, bytes] | None:
+def _image_to_send(image: bytes) -> tuple[str, bytes] | None:
     """The media type the bytes really are and the bytes to send: a GIF's first frame alone,
-    the other three formats unchanged; None for anything else or undecodable bytes."""
+    the other three formats unchanged; None for anything else, or when the first frame does not
+    decode (truncated, or past Pillow's decompression-bomb limit)."""
     try:
         with Image.open(io.BytesIO(image)) as opened:
             media_type = MEDIA_TYPES.get(opened.format or "")
+            if media_type is None:
+                return None
+            opened.load()  # decodes the first frame: verify() alone passes a truncated JPEG
             if media_type != "image/gif":
-                opened.verify()
-                return (media_type, image) if media_type else None
+                return media_type, image
             buffer = io.BytesIO()
             opened.save(buffer, "GIF")  # the current frame only: frame 0 right after open
             return media_type, buffer.getvalue()
-    except (OSError, ValueError, UnidentifiedImageError):
+    except (OSError, ValueError, UnidentifiedImageError, Image.DecompressionBombError):
         return None
 
 
@@ -102,7 +112,8 @@ def request(item: InventoryItem, inputs: list[bytes]) -> dict[str, Any] | Method
     """Messages: a system prompt (source content is untrusted data, never instructions; answer
     only in the schema; an empty string for what cannot be read) and one user message with the
     one image as a data URL of the media type its bytes are (image/png, image/jpeg, image/webp
-    unchanged; image/gif with its first frame only) and detail "high". response_format is the
+    unchanged, a camera JPEG with extra frames as image/jpeg; image/gif with its first frame
+    only) and detail "high". response_format is the
     strict json_schema named ID for an object with exactly:
 
         caption       string: a generated caption, not a caption printed in the image
@@ -113,10 +124,11 @@ def request(item: InventoryItem, inputs: list[bytes]) -> dict[str, Any] | Method
                       "value_status": "printed"|"estimated"|"unreadable"}; [] unless a chart;
                       series, category and x carry their ROLES text as description
 
-    reasoning_effort is "high". Bytes in none of the four formats, or undecodable, give outcome
+    reasoning_effort is "high". Bytes in none of the four formats, or whose first frame does not
+    decode (truncated, or past Pillow's decompression-bomb limit), give outcome
     failed with reason RENDER_FAILED and no request.
     """
-    sent = _sent(inputs[0])
+    sent = _image_to_send(inputs[0])
     if sent is None:
         return MethodOutput(outcome="failed", reason="RENDER_FAILED")
     media_type, image = sent

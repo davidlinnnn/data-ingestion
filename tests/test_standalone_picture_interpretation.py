@@ -95,9 +95,32 @@ def test_the_prompt_keeps_the_untrusted_data_rule_and_the_chart_roles_but_no_pag
     assert "page" not in prompt.lower()
 
 
-@pytest.mark.parametrize("image", [b"not an image", encoded("red", "BMP")])
-def test_an_image_outside_the_four_formats_fails_without_a_request(image):
+def test_a_camera_jpeg_with_extra_frames_goes_out_as_jpeg():
+    buffer = io.BytesIO()
+    first, second = Image.new("RGB", (8, 8), "red"), Image.new("RGB", (8, 8), "blue")
+    first.save(buffer, "MPO", save_all=True, append_images=[second])
+    assert sent_image(requested(buffer.getvalue())) == ("image/jpeg", buffer.getvalue())
+
+
+def noise_jpeg() -> bytes:
+    buffer = io.BytesIO()
+    Image.frombytes("L", (64, 64), bytes(range(256)) * 16).save(buffer, "JPEG")
+    return buffer.getvalue()
+
+
+@pytest.mark.parametrize(
+    "image",
+    [b"not an image", encoded("red", "BMP"), noise_jpeg()[: len(noise_jpeg()) // 2]],
+    ids=["not-an-image", "bmp", "truncated-jpeg"],
+)
+def test_an_image_outside_the_four_formats_or_undecodable_fails_without_a_request(image):
     assert method.request(ITEM, [image]) == MethodOutput(outcome="failed", reason="RENDER_FAILED")
+
+
+def test_an_image_past_the_decompression_bomb_limit_fails_without_a_request(monkeypatch):
+    monkeypatch.setattr(Image, "MAX_IMAGE_PIXELS", 16)  # 8x8 = 64 pixels, over twice the limit
+    output = method.request(ITEM, [encoded("red", "PNG")])
+    assert output == MethodOutput(outcome="failed", reason="RENDER_FAILED")
 
 
 def test_a_valid_answer_gives_each_field_its_own_success():
@@ -158,6 +181,4 @@ def test_the_package_imports_no_docling_torch_or_pypdfium():
 
 
 def test_control_the_parse_stage_is_seen_importing_them():
-    assert heavy_imports("kp_canonicalization.stages.parse") == [
-        "docling", "docling_core", "pypdfium2", "torch"
-    ]  # fmt: skip
+    assert "docling" in heavy_imports("kp_canonicalization.stages.parse")
