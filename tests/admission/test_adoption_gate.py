@@ -5,6 +5,7 @@ build. A stand-in for the canonical workflow of any family returns what the test
 
 import asyncio
 import contextlib
+import logging
 import random
 from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
@@ -168,9 +169,12 @@ async def test_a_current_build_missing_a_queue_waits(make_gate, temporal, versio
     assert result == (False, "queues_not_polled")
 
 
-async def test_a_version_declaring_four_queues_needs_those_four(make_gate, temporal, version):
+async def test_a_version_declaring_four_queues_needs_those_four(
+    make_gate, temporal, version, caplog
+):
     """A Markdown-like version has no d3 queue (#343): the gate waits for what it declares."""
     four = ["orchestration", "inference", "vlm", "summary"]
+    caplog.set_level(logging.INFO, logger="kp_admission.gate")
     async with build(temporal, version, "r1", queues=QUEUES[:4]):
         await make_current(temporal, deployment_name(version), "r1")
         check = make_gate()
@@ -179,6 +183,8 @@ async def test_a_version_declaring_four_queues_needs_those_four(make_gate, tempo
 
     assert declared == (True, "")
     assert missing == (False, "queues_not_polled")
+    [waited] = [r for r in caplog.records if r.getMessage() == "queues not polled"]
+    assert waited.correlation["missing"] == [f"{deployment_name(version)}.d3"]  # type: ignore[attr-defined]
 
 
 async def test_a_new_version_passes_once_its_test_workflow_completes_on_the_current_build(

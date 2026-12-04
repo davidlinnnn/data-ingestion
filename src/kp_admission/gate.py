@@ -44,9 +44,7 @@ from kp_admission.storage import ObjectStore
 log = logging.getLogger(__name__)
 ROUTING_LIMIT = timedelta(minutes=10)  # as the promoter's alarm (#178)
 CHECK_RETRY = timedelta(minutes=10)  # a failed test workflow is replaced no sooner
-# Each media type's test document, main file first, then its attachments (path, media type); all
-# self-made. check.pdf: a page with text, a picture and a table (tests/pdfs.py). check.md: text,
-# a table and check.png, a picture with text, by relative path.
+# Each media type's self-made test document as (path, media type): the main file, then attachments.
 CHECK_FILES = {
     "application/pdf": [("check.pdf", "application/pdf")],
     "text/markdown": [("check.md", "text/markdown"), ("check.png", "image/png")],
@@ -110,7 +108,9 @@ class TemporalGate:
             )
         )
         polled = {q.name for q in version_info.worker_deployment_version_info.task_queue_infos}
-        if {task_queue(name, queue) for queue in queues or QUEUES} - polled:
+        if missing := sorted({task_queue(name, queue) for queue in queues or QUEUES} - polled):
+            ids = {"version": version, "build_id": build_id, "missing": missing}
+            log.info("queues not polled", extra={"correlation": ids})
             return False, "queues_not_polled"
         routed = routing(info, datetime.now(UTC), self._limit)
         if routed == "waiting":
