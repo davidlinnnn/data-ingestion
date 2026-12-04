@@ -36,3 +36,5 @@ This runbook restores a projection's store after a lost write. See the
 ![Recovery timeline](https://example.com/timeline.png)
 
 [order]: https://example.com/recovery-order
+
+---

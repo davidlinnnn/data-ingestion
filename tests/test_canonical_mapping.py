@@ -523,6 +523,9 @@ MARKDOWN_CHANGES = {
                                        "locators": [LINE_6]}),  # fmt: skip
         lambda c: c["omitted"][0].update(reason="FURNITURE"),  # furniture is a node
         lambda c: c["omitted"].append({"ref": "#/texts/0", "reason": "FRONT_MATTER"}),  # a range
+        lambda c: c["omitted"].append({"ref": "#/texts/0", "reason": "THEMATIC_BREAK"}),  # a range
+        lambda c: c["processing"]["runtime_identity"].update(docling_slim=2),
+        lambda c: c["processing"]["runtime_identity"].update(docling_slim=None),  # absent, not null
     ],
     "REFERENCE_FORM": [
         lambda c: block(c, "#/pictures/0").update(image="assets/report.png"),
