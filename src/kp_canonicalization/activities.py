@@ -60,7 +60,7 @@ class Activities:
                 )
             return result
         except ProcessingFailure as failure:
-            # The metadata only: a failure's source_facts hold file names (#348).
+            # Never source_facts: they hold file names (#348); stages keep them out of message too.
             activity.logger.warning(
                 "%s: %s (cause %s) %s", failure.reason, failure.message, failure.cause,
                 failure.metadata,

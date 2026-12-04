@@ -551,9 +551,11 @@ async def burst_once(stack: Stack, client: Client, tag: str, orchestration: int,
     total = round(time.monotonic() - begin, 1)
     peaks.running = False
     await asyncio.gather(sampler, backlog_task)
-    parses, waits = [], []
+    parses, waits, report_waits = [], [], []
     for row in rows:
         for a in row:
+            if a["activity"] == "report" and "started" in a:
+                report_waits.append(a["started"] - a["scheduled"])
             if a["activity"] == "parse":
                 parses.append((a["started"], a["closed"]))
                 waits.append(a["started"] - a["scheduled"])
@@ -566,6 +568,8 @@ async def burst_once(stack: Stack, client: Client, tag: str, orchestration: int,
                     "max": round(max(e - s for s, e in parses), 2)},
         "parse_max_overlap": max_overlap(parses),
         "parse_wait_s_max": round(max(waits), 2),
+        # The cap is the whole orchestration worker's: status reports wait behind parses too.
+        "report_wait_s_max": round(max(report_waits, default=0), 2),
         "backlog_max": max(backlog, default=0),
         "startup_s": startup, "peak_rss_mib": peaks.peaks,
     }  # fmt: skip

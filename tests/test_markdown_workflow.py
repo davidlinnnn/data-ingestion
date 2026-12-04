@@ -173,3 +173,19 @@ async def test_start_request_starts_the_workflow_of_the_adopted_versions_family(
     described = await client.get_workflow_handle(start["request_id"]).describe()
     assert described.workflow_type == "markdown"
     assert described.status == WorkflowExecutionStatus.COMPLETED
+
+
+async def test_the_runbook_without_images_runs_to_complete(client, ports, md_runtime):
+    root = CORPUS / "runbook-en"
+    main = (root / "runbook-en.md").read_bytes()
+    start = await start_input(ports, ("runbook-en.md", main))
+
+    outcome = await process(client, ports, md_runtime, start)
+
+    assert outcome["outcome"] == "complete", outcome
+    result = json.loads(await ports.store.get(outcome["manifest_ref"]))
+    assert [e["item_id"] for e in result["enrichments"]] == ["document-summary:#"]
+    content = json.loads(await ports.store.get(outcome["candidate"]["ref"]))
+    await markdown_mapping.validate(content, main, ports.store)
+    codes = [(x["code"], x["scope"]) for x in content["limitations"]]
+    assert ("REMOTE_IMAGE_NOT_CAPTURED", "document") in codes  # its one remote image

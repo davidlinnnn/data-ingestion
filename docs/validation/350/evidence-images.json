@@ -1,0 +1,133 @@
+{
+ "run": "30addd",
+ "case": "images",
+ "images": 100,
+ "image_size": [
+  1200,
+  800
+ ],
+ "lines_per_image": 16,
+ "A": {
+  "exit": 0,
+  "outcome": "complete",
+  "document_s": 57.2,
+  "startup_s": {
+   "orchestration": 0.66,
+   "inference": 0.63,
+   "vlm": 0.78,
+   "summary": 0.76
+  },
+  "peak_rss_mib": {
+   "a-orchestration": 196.8,
+   "a-inference": 1179.7,
+   "a-vlm": 214.2,
+   "a-summary": 185.9
+  },
+  "ocr_activity_s": 54.1,
+  "ocr_s_per_image": 0.54,
+  "activities": [
+   {
+    "activity": "prepare",
+    "attempt": 1,
+    "s": 0.02
+   },
+   {
+    "activity": "report",
+    "attempt": 1,
+    "s": 0.02
+   },
+   {
+    "activity": "parse",
+    "attempt": 1,
+    "s": 2.4
+   },
+   {
+    "activity": "report",
+    "attempt": 1,
+    "s": 0.01
+   },
+   {
+    "activity": "report",
+    "attempt": 1,
+    "s": 0.0
+   },
+   {
+    "activity": "inventory",
+    "attempt": 1,
+    "s": 0.01
+   },
+   {
+    "activity": "report",
+    "attempt": 1,
+    "s": 0.0
+   },
+   {
+    "activity": "report",
+    "attempt": 1,
+    "s": 0.0
+   },
+   {
+    "activity": "enrich_local",
+    "attempt": 1,
+    "s": 54.09
+   },
+   {
+    "activity": "enrich_vlm",
+    "attempt": 1,
+    "s": 7.38
+   },
+   {
+    "activity": "summary_sections",
+    "attempt": 1,
+    "s": 0.02
+   },
+   {
+    "activity": "summary_overview",
+    "attempt": 1,
+    "s": 0.03
+   },
+   {
+    "activity": "finalize",
+    "attempt": 1,
+    "s": 0.42
+   },
+   {
+    "activity": "report",
+    "attempt": 1,
+    "s": 0.01
+   },
+   {
+    "activity": "report",
+    "attempt": 1,
+    "s": 0.0
+   },
+   {
+    "activity": "report",
+    "attempt": 1,
+    "s": 0.0
+   }
+  ],
+  "activity_retries_or_timeouts": 0,
+  "ocr_no_text": 0
+ },
+ "B": {
+  "outcome": "complete",
+  "document_s": 98.2,
+  "ocr_registered_at_kill": 34,
+  "ocr_attempt": 2,
+  "reused_on_retry": 34,
+  "run_on_retry": 66,
+  "equals_A": {
+   "native": true,
+   "inventory": true,
+   "profile": true,
+   "enrichment_contents": true
+  }
+ },
+ "dense_image": {
+  "pixels": 20000000,
+  "lines_drawn": 120,
+  "lines_read": 116,
+  "ocr_s": 2.8
+ }
+}
