@@ -5,7 +5,7 @@ by the worker command on the S3 stand-in.
     scripts/heavy-lock 350-markdown -- .venv/bin/python docs/validation/350/run.py OUT CASE...
 
 CASE is one of:
-  dev     the English runbook and the M1 SOP of docs/validation/351/corpus, with Picture OCR on
+  dev     the English runbook, the M1 SOP and s01 of docs/validation/351/corpus, with Picture OCR on
           this machine and Claude Sonnet 5.5 for the VLM and the summary, through Anthropic's
           OpenAI-compatible endpoint (the draft's components); the key is checked first on the
           free models endpoint, and the run stops before a second document once MAX_CALLS
@@ -70,8 +70,6 @@ QUEUES = ("orchestration", "inference", "vlm", "summary")
 ANTHROPIC = "https://api.anthropic.com/v1"
 MAX_CALLS = 60  # the ticket's budget for DEV model calls
 IMAGES, BURST, ORCHESTRATION_SLOTS = 100, 20, 4
-# One summary worker ran out of summary_budget_s on 20 x 1 MB (first run, 2026-12-05).
-SUMMARY_WORKERS = 4
 RUN = uuid.uuid4().hex[:6]
 BASE_ENV = {
     **os.environ,
@@ -272,7 +270,8 @@ async def activities(client: Client, request_id: str) -> list[dict]:
             rows[a.scheduled_event_id].update(started=t, attempt=a.attempt)
         elif event.HasField("activity_task_completed_event_attributes"):
             a = event.activity_task_completed_event_attributes
-            payload = json.loads(a.result.payloads[0].data) if a.result.payloads else None
+            data = a.result.payloads[0].data if a.result.payloads else b""
+            payload = json.loads(data) if data else None  # summary_chunk returns nothing
             reused = ([o.get("reused") for o in payload] if isinstance(payload, list)
                       else payload.get("reused") if isinstance(payload, dict) else None)  # fmt: skip
             rows[a.scheduled_event_id].update(closed=t, reused=reused)
@@ -331,7 +330,11 @@ async def dev(stack: Stack, client: Client) -> dict:
     startup = {q: stack.worker(bucket, f"dev-{q}", q, models) for q in QUEUES}
     evidence: dict = {"startup_s": startup, "documents": {}}
     calls = 0
-    for name, main in (("runbook-en", "runbook-en.md"), ("m1-sop", "m1-sop.md")):
+    # s01 besides the ticket's two: they are too short for the summary to call its model
+    # (sections under document-summary's MIN_SECTION_CHARS), and it has seven images.
+    documents = (("runbook-en", "runbook-en.md"), ("m1-sop", "m1-sop.md"),
+                 ("s01-etch-daily-check", "s01-etch-daily-check.md"))  # fmt: skip
+    for name, main in documents:
         if calls >= MAX_CALLS:
             evidence["documents"][name] = "not run: call budget reached"
             continue
@@ -578,7 +581,9 @@ async def burst_once(stack: Stack, client: Client, tag: str, orchestration: int,
 async def burst(stack: Stack, client: Client) -> dict:
     sizes = sorted({len(big_markdown(i)) for i in range(BURST)})
     evidence = {"documents": BURST, "bytes": [sizes[0], sizes[-1]]}
-    evidence["one_worker"] = await burst_once(stack, client, "one", 1, SUMMARY_WORKERS, True)
+    # Measured up to the last parse: the summaries of 20 x 1 MB outlast summary_budget_s against
+    # this harness's stand-in (README, Burst), which says nothing about parse.
+    evidence["one_worker"] = await burst_once(stack, client, "one", 1, 1, False)
     evidence["control_two_workers"] = await burst_once(stack, client, "two", 2, 1, False)
     return evidence
 
