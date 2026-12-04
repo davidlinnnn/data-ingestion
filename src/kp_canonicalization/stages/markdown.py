@@ -114,7 +114,9 @@ def _source_failure(
     )
 
 
-async def _read(store: ObjectStore, file: SourceFile) -> bytes:
+async def read_source(store: ObjectStore, file: SourceFile) -> bytes:
+    """The file's bytes from custody; platform, integrity SOURCE_NOT_FOUND or
+    SOURCE_DIGEST_MISMATCH when absent or unlike its declaration."""
     try:
         data = await store.get(file.key)
     except ObjectNotFound:
@@ -165,7 +167,7 @@ async def run_prepare(input: PrepareInput, ports: Ports, runtime: Runtime) -> Ma
             "Adopted profile differs from worker",
         )
     check_limit("SIZE_LIMIT_EXCEEDED", main.size, runtime.profile.runtime["preflight"]["max_bytes"])
-    data = await _read(ports.store, main)
+    data = await read_source(ports.store, main)
     try:
         data.decode("utf-8-sig")
     except UnicodeDecodeError:
@@ -271,7 +273,7 @@ async def run_parse(input: ParseInput, ports: Ports, runtime: Runtime) -> Regist
     prefix = item_prefix(input.document_uid, key)
     if existing := await registered(ports.store, f"{prefix}/parse.json"):
         return existing
-    document = await in_thread(markdown_parse.parse, await _read(ports.store, plan.main))
+    document = await in_thread(markdown_parse.parse, await read_source(ports.store, plan.main))
 
     attachments = {"/".join(s for s in a.path.split("/") if s != "."): a for a in plan.attachments}
     base = [s for s in plan.main.path.split("/")[:-1] if s != "."]
@@ -300,7 +302,7 @@ async def run_parse(input: ParseInput, ports: Ports, runtime: Runtime) -> Regist
 
     images: dict[str, dict[str, Any]] = {}  # by object key: equal bytes are one image
     for attachment, (line, refs) in used.items():  # one attachment in memory at a time
-        data = await _read(ports.store, attachment)
+        data = await read_source(ports.store, attachment)
         await in_thread(
             _check_image, data, attachment.media_type, limits["max_image_pixels"], line,
             attachment.path,

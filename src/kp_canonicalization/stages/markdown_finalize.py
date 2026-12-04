@@ -3,8 +3,11 @@ Processing Result and the Canonical content of a Markdown request. The failure r
 stages.finalize.run_failure's, shared with paper-pdf.
 
 The Markdown counterpart of stages.finalize: no page groups, no assembly and no Quality Check
-(design B3), and the mapper is markdown-mapping. This file decides the Canonical content with
-the mapper, so a Markdown profile names it in `feeds_mapper` (content spec §8).
+(design B3), and the mapper is markdown-mapping. The join of inventory items with their outcome
+records and the write-once order are copied from it: a change to either belongs in both. This
+file decides the Canonical content with the mapper, so a Markdown profile names it in
+`feeds_mapper` (content spec §8), together with status_rules/ and methods/canonical_mapping/,
+whose incomplete() it calls.
 """
 
 import importlib
@@ -29,7 +32,7 @@ from kp_canonicalization.stages import (
     sha256,
 )
 from kp_canonicalization.stages.finalize import CONTENT_INLINE_MAX
-from kp_canonicalization.stages.markdown import MEDIA_TYPE, SourceFile, _read
+from kp_canonicalization.stages.markdown import MEDIA_TYPE, SourceFile, read_source
 
 
 @dataclass(frozen=True)
@@ -169,9 +172,10 @@ async def run(input: MarkdownFinalizeInput, ports: Ports, runtime: Runtime) -> F
     }
     mapping = profile.methods[markdown_mapping.ID].package
     content = await mapping.build(result, parse, ports.store)
-    (size,) = [f["size"] for f in start["files"] if f["role"] == "main"]
-    main = SourceFile("", parse["main"]["ref"], parse["main"]["sha256"], size, MEDIA_TYPE)
-    await mapping.validate(content, await _read(ports.store, main), ports.store)
+    (file,) = [f for f in start["files"] if f["role"] == "main"]
+    # parse.json's main ref is the key prepare took from this file's custody_ref.
+    main = SourceFile(file["path"], parse["main"]["ref"], file["sha256"], file["size"], MEDIA_TYPE)
+    await mapping.validate(content, await read_source(ports.store, main), ports.store)
     key = canonical_mapping.content_key(request["document_uid"], request["request_id"])
     body = canonical_json(content)
     # Write-once: a retry keeps the stored object, and the candidate is that object's (#57).
