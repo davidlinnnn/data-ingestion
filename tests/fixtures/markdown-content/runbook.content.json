@@ -11,8 +11,8 @@
  "source_files": [
   {
    "role": "main",
-   "sha256": "9a41b15547ad2b68d5e60deee084ac1d660a174867f2afcd6513e3f5cf6e5b26",
-   "size": 860,
+   "sha256": "ff5d4fbcd65441d34427478b110fecbc2149dc48c7bfaff798f673d2a147e20b",
+   "size": 865,
    "media_type": "text/markdown"
   },
   {
@@ -35,7 +35,6 @@
   ],
   "runtime_identity": {
    "python": "3.12",
-   "docling_slim": "2.132.0",
    "build_id": "1-r1"
   }
  },
@@ -400,6 +399,17 @@
      "kind": "markdown",
      "line_start": 38,
      "line_end": 38
+    }
+   ]
+  },
+  {
+   "ref": null,
+   "reason": "THEMATIC_BREAK",
+   "locators": [
+    {
+     "kind": "markdown",
+     "line_start": 40,
+     "line_end": 40
     }
    ]
   }

@@ -78,7 +78,7 @@ not listed is not in the content: the mapper adds nothing beyond this table.
 | `schema` | identity | `"canonical-content/v1"` (§7) |
 | `revision` | identity | `canonical_revision_id`, `document_uid`, `source_revision_id`, `request_id`, `adopted_version`, `adoption_sequence` |
 | `source_files` | identity | `[{role, sha256, size, media_type}]`, the request's files. Their custody keys are not here (they carry the bucket); the Processing Result of `request_id` has them |
-| `processing` | processing attribution | `profile` (the Processing Profile version, e.g. `"paper-pdf@1"`), `status_rule`, `methods` `[{id, version, components, module_digest}]` in profile order (the mapper is one of them, §8), `runtime_identity` `{python, docling_slim, build_id}` (*PPTX:* what `docling_slim` names is #338's) |
+| `processing` | processing attribution | `profile` (the Processing Profile version, e.g. `"paper-pdf@1"`), `status_rule`, `methods` `[{id, version, components, module_digest}]` in profile order (the mapper is one of them, §8), `runtime_identity` `{python, docling_slim, build_id}`: `docling_slim`, the installed docling-slim version, *only when* the Processing Profile uses docling; a profile that does not (*Markdown*) has no `docling_slim`, and its parse method names its parser's version in its `components` (ADR-0010) |
 | `pages` | Source Evidence | The source's pages, `[{page, width, height, image}]` in page order: the physical page from 1, its size in PDF points, and the reference of its page image (§4). `[]` for a source without pages (Markdown). *PPTX:* one entry per shown slide; `page` is the slide's number from 1, hidden slides counted, so the numbers skip a hidden slide (1, 2, 4); `width` and `height` are the slide size in points, which is the rendered page's size; `image` is that slide's rendering |
 | `blocks` | content | The body in reading order (§3.2) |
 | `enrichments` | Enrichment | One per Enrichment item (§3.3) |
@@ -103,7 +103,7 @@ visible text no region claims (below), then the slide's speaker notes. The body 
 | `parent` | *Only when* the block is inside another delivered block (*Markdown:* a list item and anything inside one; the block an image was lifted out of; *PPTX:* a chart's grid table): that block's `ref`, which comes earlier in `blocks`. The PDF mapper delivers none |
 | `text` | *Text nodes (`#/texts/…`) only.* The node's native text. PDF: the text layer's, docling's `text`, or its `orig` when `text` is empty. *Markdown:* its inline content's text without the Markdown syntax, a line break inside a paragraph read as a space; for `code`, the code as written. *PPTX:* the text layer's characters inside the block's box, or the model's reading (below); for `notes`, the note's paragraph as the PPTX holds it |
 | `role_uncertain` | *Text nodes only.* `true` when `text` came from `orig` (#84: docling emptied `text`, so the role it gave the node is not trusted); otherwise `false` (always, for Markdown). *PPTX:* `true`, since the model gives the role (or none did, for a block of unclaimed text), except `false` for `notes` |
-| `image` | *Picture nodes (`#/pictures/…`) only.* The reference of the picture image (§4). `null` only when the source names a target that was not captured, such as a remote URL in Markdown; `source_target` then holds it. A PDF picture always has its image |
+| `image` | *Picture nodes (`#/pictures/…`) only.* The reference of the picture image (§4). `null` only when the source names a target that was not captured, such as a remote URL in Markdown, or an attachment in a format the profile does not read (*Markdown:* a media type other than those below, such as SVG); `source_target` then holds the target (§3.5 names the document limitation of each case). A PDF picture always has its image |
 | `alt` | *Pictures, only when* the source gives alternative text (*Markdown*): as written. An image with empty alternative text (`![](a.png)`) has no `alt` |
 | `source_target` | *Pictures, only when* the source names the image's target (*Markdown*): the image's link destination as CommonMark reads it (backslash escapes and entity references resolved), with each character a URL cannot hold percent-encoded, so `<my img.png>` is `my%20img.png`. It is a URL when it begins with a URI scheme (RFC 3986: a letter, then letters, digits, `+`, `-` or `.`, then `:`) or with `//`; otherwise it is a path. A path is matched to an attachment so: percent-decode it once, as UTF-8; split it at `/` (a backslash is no separator); start from the root of the request's files when it begins with `/`, otherwise from the directory of the `main` file's `path`; drop each `.` segment and let each `..` remove the segment before it. The result must equal one attachment's `path` (its `.` segments dropped) character for character, case included; a query or a fragment is part of the path. An empty target, one that climbs above the root, one that does not decode, and one that equals no attachment's `path` fail the request `ATTACHMENT_MISSING`; an attachment an image uses, in a format the profile reads (below), whose bytes cannot be decoded fails it `ATTACHMENT_UNREADABLE` (both with cause `source`, not retryable; [Markdown Processing Profile](knowledge-platform-markdown-profile.md) §4, §8) |
 | `title` | *Pictures, only when* the source gives the image a title (*Markdown*) |
@@ -179,7 +179,8 @@ prefixes above; its own indentation stays, so an indented code block is still on
 
 The profile reads an attachment as an image when its declared media type is `image/png`,
 `image/jpeg`, `image/gif` (the first frame) or `image/webp`. A picture whose attachment has
-another media type has `image` `null` (§3.5; the `image` row is #342's).
+another media type is not captured: its `image` is `null` and `source_target` holds its target
+(the `image` row; document limitation `IMAGE_FORMAT_NOT_SUPPORTED`, §3.5).
 
 | Kind | `markdown` |
 |---|---|
@@ -406,6 +407,7 @@ a source range that is no node (`locators` as in §3.2, at least one). `reason` 
 | `FRONT_MATTER` | range | *Markdown:* the YAML front matter; `markdown@1` does not deliver it | Metadata of the file, not body content |
 | `HTML_COMMENT` | range | *Markdown:* an HTML comment block | Not rendered; not body content |
 | `LINK_DEFINITION` | range | *Markdown:* a link reference definition | Its target is delivered in each link that uses it (§3.2) |
+| `THEMATIC_BREAK` | range | *Markdown:* a thematic break (CommonMark §4.1), such as `---` alone on a line: `{ref: null, reason: "THEMATIC_BREAK", locators: [{kind: "markdown", line_start, line_end}]}` | A dividing line; it has no text |
 | `HIDDEN_SLIDE` | range | *PPTX:* a hidden slide, `{ref: null, reason: "HIDDEN_SLIDE", locators: [{kind: "pptx", slide}]}`: nothing of it is delivered, its notes neither | The author hid it from the show |
 
 In a PDF, anything else fails the request `CANONICAL_INVALID` rather than be delivered short
@@ -431,7 +433,7 @@ Two kinds, told apart by `scope`:
   `HTML_IMAGE_NOT_CAPTURED` (an HTML `<img>`, which is no picture block),
   `REMOTE_IMAGE_NOT_CAPTURED` (a picture whose target is a URL) and
   `IMAGE_FORMAT_NOT_SUPPORTED` (a picture whose attachment is in a format the profile does
-  not read; #342).
+  not read, §3.2).
 
 ## 4. References and the artifact manifest
 
@@ -501,7 +503,7 @@ defect in one of those is not caught here.
 | `REFERENCE_FORM` | Every reference (page `image`, picture `image` when not `null`, `evidence_refs`, manifest `ref`) matches §4's pattern | `CANONICAL_INVALID` |
 | `REFERENCE_UNLISTED` | Every reference used outside the manifest is in it, and every manifest entry is used | `CANONICAL_INVALID` |
 | `REFERENCE_UNRESOLVED` | Every `target_refs` entry is a block ref, a picture's `native_text` ref or `#`; every summary `section_id` is a block ref or `#/body`; block refs are unique; every `parent` is the ref of an earlier block; every table block without `grid` and every picture block with an `image` is the target of at least one enrichment, so its status or supplement can be found; no `table-status` entry targets a table with `grid`, and no enrichment a picture whose `image` is `null` | `CANONICAL_INVALID` |
-| `COVERAGE` | PDF: every text, table and picture node of the assembly document is delivered once or listed in `omitted` under a rule of §3.4, and not both; each delivered text equals the node's `text`, or its `orig` when `text` is empty (#84 U1). *Markdown:* every non-blank line of the `main` file (§3.4 says which lines count as blank) is inside the `locators` of a delivered block or an `omitted` range, and each range's lines have its reason's form (front matter from line 1 between `---` lines, an HTML comment, a link reference definition). It reads the source file, not the parser's output, so a parser that drops a block fails it. *PPTX:* it reads the PPTX, not the model's output. For each shown slide, every non-empty paragraph of its shape tree (groups expanded) and every non-empty table cell, whitespace (Unicode `\s`) ignored, equals a string delivered on that slide, by the delivered item's own `pptx` locator (a cell of a `grid` or of a `table-status` grid, a picture's `native_text` entry, a block's `text`), or is one of the paragraphs of a block whose `text` is exactly a run of one shape's whole paragraphs. A substring does not count (`通過` is in `未通過`). Not counted: a paragraph of a `dt`, `ftr` or `sldNum` placeholder (§3.4), and text that cannot be seen: a shape wholly off the slide, or wholly under a later shape with a solid fill (the geometry of groups, rotation and transparency is #338's). List glyphs get no exception (§3.2). A slide with a block or `native_text` entry that a `reconstruction` enrichment marks `disputed`, or a table whose `table-status` is `disputed`, passes these text rules, since it declares its disagreement. The non-empty paragraphs of a slide's notes and that slide's `notes` blocks are the same strings, one block each. No block, entry or note has a `pptx` locator on a hidden slide, the `HIDDEN_SLIDE` ranges name exactly the hidden slides, one each, and `pages` is exactly the shown slides | `CANONICAL_INVALID` |
+| `COVERAGE` | PDF: every text, table and picture node of the assembly document is delivered once or listed in `omitted` under a rule of §3.4, and not both; each delivered text equals the node's `text`, or its `orig` when `text` is empty (#84 U1). *Markdown:* every non-blank line of the `main` file (§3.4 says which lines count as blank) is inside the `locators` of a delivered block or an `omitted` range, and each range's lines have its reason's form (front matter from line 1 between `---` lines, an HTML comment, a link reference definition, a thematic break). It reads the source file, not the parser's output, so a parser that drops a block fails it. *PPTX:* it reads the PPTX, not the model's output. For each shown slide, every non-empty paragraph of its shape tree (groups expanded) and every non-empty table cell, whitespace (Unicode `\s`) ignored, equals a string delivered on that slide, by the delivered item's own `pptx` locator (a cell of a `grid` or of a `table-status` grid, a picture's `native_text` entry, a block's `text`), or is one of the paragraphs of a block whose `text` is exactly a run of one shape's whole paragraphs. A substring does not count (`通過` is in `未通過`). Not counted: a paragraph of a `dt`, `ftr` or `sldNum` placeholder (§3.4), and text that cannot be seen: a shape wholly off the slide, or wholly under a later shape with a solid fill (the geometry of groups, rotation and transparency is #338's). List glyphs get no exception (§3.2). A slide with a block or `native_text` entry that a `reconstruction` enrichment marks `disputed`, or a table whose `table-status` is `disputed`, passes these text rules, since it declares its disagreement. The non-empty paragraphs of a slide's notes and that slide's `notes` blocks are the same strings, one block each. No block, entry or note has a `pptx` locator on a hidden slide, the `HIDDEN_SLIDE` ranges name exactly the hidden slides, one each, and `pages` is exactly the shown slides | `CANONICAL_INVALID` |
 | `ARTIFACT` | Every manifest entry's object exists with that sha256 and size; for a page or picture image, that sha256 is also the one its group or the assembly declared; *Markdown:* for an attachment image, the sha256 of one of the request's `attachment` files in `source_files` (they carry no path, so the check cannot name which). *PPTX:* for a slide rendering or a region's crop, the sha256 the worker declared when it registered the image (#338) | `ARTIFACT_MISMATCH` |
 
 The Markdown `COVERAGE` gives up three things the PDF one has: a delivered text is not compared
@@ -555,7 +557,7 @@ change that adds it lists it in §3.2 or §3.4, and `SCHEMA` holds the writer to
 listed. `locators[].kind`: a reader skips a locator whose kind it does not know (a video time
 range). A block's `kind` is not closed either, and `SCHEMA` holds it to no list. The `pptx`
 locator, the `notes` block kind (§3.2) and the `HIDDEN_SLIDE` reason (§3.4, a range) were added
-this way (#337). `omitted[].reason`
+this way (#337), and so was the `THEMATIC_BREAK` reason (§3.4, a range; #342). `omitted[].reason`
 (the 2026-12-02 ruling, #316): a reader that reads
 `omitted` keeps an entry whose reason it does not know, neither failing nor dropping it, as
 source content left out for a reason it cannot name; the change that adds a reason also says
@@ -580,9 +582,10 @@ higher `VERSION` needs a new profile file (the released one cannot load it), and
 branch takes no change to it. Its `module_digest` is in `processing.methods`.
 
 So once a profile is released, two revisions mapped differently do not share its version,
-with one residue that ADR-0010 keeps out of a method's identity: the installed docling-core,
-whose Markdown and HTML export a table block uses. `runtime_identity` names the docling-slim
-version, not docling-core's.
+with one residue that ADR-0010 keeps out of a method's identity: in a profile that uses
+docling, the installed docling-core, whose Markdown and HTML export a table block uses.
+`runtime_identity` names the docling-slim version in such a profile only (§3.1), and never
+docling-core's.
 
 The rule binds from the release of `paper-pdf@1` (the merge of #186, after which the check
 counts that profile as released); until then `@1` changes in place (the 2026-11-11 ruling).

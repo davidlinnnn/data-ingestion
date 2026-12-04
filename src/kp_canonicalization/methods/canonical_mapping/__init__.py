@@ -463,8 +463,14 @@ class _Method(_Model):
 
 class _Runtime(_Model):
     python: StrictStr
-    docling_slim: StrictStr
+    docling_slim: StrictStr | None = None  # only when the profile uses docling: absent, never null
     build_id: StrictStr
+
+    @model_validator(mode="after")
+    def _docling_slim_absent_or_given(self) -> "_Runtime":
+        if "docling_slim" in self.model_fields_set and self.docling_slim is None:
+            raise ValueError("docling_slim null")
+        return self
 
 
 class _Processing(_Model):
@@ -484,7 +490,10 @@ class _Omitted(_Model):
     ref: StrictStr | None  # null for a source range that is no node
     # The writer is held to the reasons §3.4 lists; the set is open to readers (§7). A new
     # reason is added here and in _a_node_or_a_range's node/range split.
-    reason: Literal["FURNITURE", "FRONT_MATTER", "HTML_COMMENT", "LINK_DEFINITION", "HIDDEN_SLIDE"]
+    reason: Literal[
+        "FURNITURE", "FRONT_MATTER", "HTML_COMMENT", "LINK_DEFINITION", "THEMATIC_BREAK",
+        "HIDDEN_SLIDE",
+    ]  # fmt: skip
     locators: list[_Locator] | None = Field(default=None, min_length=1)
 
     @model_validator(mode="after")
