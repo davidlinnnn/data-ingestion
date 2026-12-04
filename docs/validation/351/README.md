@@ -42,14 +42,14 @@ attachment's extension matches the media type it would be declared with).
 
 ## Gold
 
-Labelled on 2026-12-05 by Claude Fable 5.2 at effort `low`: 12 packed tasks, each following
+Labelled on 2026-12-05 by Claude Fable 5.2 at effort `low`: 12 packed tasks (eleven of 8 items, one of 4), each following
 [`gold-instruction.md`](gold-instruction.md), merged by `gold.py`. All 92 answers passed the
 schema on the first run; no retry pack was needed.
 
 | | |
 |---|---|
 | Location | `~/kp-data/markdown-corpus/gold/gold.jsonl`, outside git: it transcribes third-party images. `packs/` and `out/` beside it hold what each task was given and answered |
-| Format | One JSON line per item of `gold-items.json`, in its order: `doc`, `path`, `sha256`, `has_text`, `transcript`, `figure_type`, `illegible`, `task`, `model`, `effort` |
+| Format | One JSON line per item of `gold-items.json`, in its order: `doc`, `path`, `sha256`, `has_text`, `transcript`, `figure_type`, `illegible`, `task`, `model`, `effort`. `model` and `effort` are what the tasks were dispatched with, given to the merge; the answers do not carry them |
 | sha256 | `6c9f7b5a65be0eb74d05bf0771656a7d3051d992e72a3858ef221968212cf49e` |
 | Items | 92: 90 with text, 14 with at least one region marked illegible |
 | Chart values | Not in this file: `chart-values/` (11 self-made charts) |

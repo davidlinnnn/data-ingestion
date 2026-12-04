@@ -1,7 +1,10 @@
 # #351 gold plan: what to label, how, and what it costs
 
-**Status:** run on 2026-12-05 as planned (12 tasks, no retry); the result is in the
-[README](README.md#gold), and the ten-item human check of § 2 is still to do. What follows is the plan as written before the run. The user chose the labeller on 2026-12-05:
+**Status:** run on 2026-12-05; the result is in the [README](README.md#gold). Where the run
+differs from the plan below: the packs were eleven of 8 items and one of 4, no retry was needed,
+and the user named the labeller (Fable 5.2, effort `low`) before this estimate was written, so
+the estimate itself has no approval on the ticket; the run used about 0.74 million tokens in
+all, under the estimate. The ten-item human check of § 2 is still to do. What follows is the plan as written before the run. The user chose the labeller on 2026-12-05:
 Claude Fable 5.2 at effort `low`, as packed subagent tasks run by the main line after this corpus
 is merged. This page is
 the spend estimate the ticket asks for before the run.
