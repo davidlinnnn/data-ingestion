@@ -167,10 +167,11 @@ class _Walk:
     def list_item(self, t: Token, inline: Token | None) -> None:
         assert t.map is not None
         line = t.map[0]
-        m = LIST_MARKER.match(_lead_expanded(self.strip(line)))
+        written_line = _lead_expanded(self.strip(line))
+        m = LIST_MARKER.match(written_line)
         assert m is not None, "markdown-it opened a list item without a marker"
         lead, written, spaces = m.groups()
-        rest = _lead_expanded(self.strip(line))[m.end() :]
+        rest = written_line[m.end() :]
         width = len(spaces) if 1 <= len(spaces) <= 4 and rest else 1
         marker = f"{t.info}{t.markup}" if t.info else t.markup
         parts = _Inline("", "", set(), []) if inline is None else self.inline(inline)
@@ -211,12 +212,12 @@ class _Walk:
             markdown = (written[:at] + parts.markdown + written[at + len(inline.content) :]).strip()
             lines = parts.lines | {t.map[0] + 1}
         kind = "title" if title else "section_header"
-        self.lifted(kind, parts, lines, markdown, set(range(t.map[0] + 1, t.map[1] + 1)))
+        self.lifted(kind, parts, lines, markdown, _mapped(t.map))
 
     def paragraph(self, inline: Token) -> None:
         assert inline.map is not None
         parts = self.inline(inline)
-        own = set(range(inline.map[0] + 1, inline.map[1] + 1))
+        own = _mapped(inline.map)
         self.lifted("text", parts, parts.lines, parts.markdown, own)
 
     def lifted(
@@ -237,7 +238,7 @@ class _Walk:
     def text_block(self, kind: str, map_: list[int] | None, text: str, markdown: str) -> str:
         assert map_ is not None
         fields = {"text": text, "markdown": _prefixed(self.prefix(), markdown)}
-        return self.add("texts", kind, set(range(map_[0] + 1, map_[1] + 1)), fields)
+        return self.add("texts", kind, _mapped(map_), fields)
 
     def html_block(self, t: Token) -> None:
         assert t.map is not None
@@ -273,7 +274,7 @@ class _Walk:
                 col += 1
         grid = {"num_rows": row + 1, "num_cols": col, "cells": cells}
         fields = {"markdown": _prefixed(self.prefix(), self.source(t.map)), "grid": grid}
-        ref = self.add("tables", "table", set(range(t.map[0] + 1, t.map[1] + 1)), fields)
+        ref = self.add("tables", "table", _mapped(t.map), fields)
         self.add_pictures(pictures, ref)
 
     # --- inline content -----------------------------------------------------------------
@@ -384,9 +385,12 @@ class _Walk:
     def parent(self) -> str | None:
         return next((c.ref for c in reversed(self.containers) if not c.quote), None)
 
-    def add(self, collection: str, kind: str, lines: set[int], fields: dict[str, Any]) -> str:
-        ref = f"#/{collection}/{self.counts[collection]}"
+    def next_ref(self, collection: str) -> str:
         self.counts[collection] += 1
+        return f"#/{collection}/{self.counts[collection] - 1}"
+
+    def add(self, collection: str, kind: str, lines: set[int], fields: dict[str, Any]) -> str:
+        ref = self.next_ref(collection)
         block: dict[str, Any] = {"ref": ref, "kind": kind, "locators": _locators(lines)}
         if (parent := self.parent()) is not None:
             block["parent"] = parent
@@ -395,8 +399,7 @@ class _Walk:
 
     def add_pictures(self, pictures: list[dict[str, Any]], parent: str | None) -> None:
         for picture in pictures:
-            ref = f"#/pictures/{self.counts['pictures']}"
-            self.counts["pictures"] += 1
+            ref = self.next_ref("pictures")
             block: dict[str, Any] = {"ref": ref, "kind": "picture", "locators": picture["locators"]}
             if parent is not None:
                 block["parent"] = parent
@@ -409,7 +412,7 @@ class _Walk:
             {
                 "ref": None,
                 "reason": reason,
-                "locators": _locators(set(range(map_[0] + 1, map_[1] + 1))),
+                "locators": _locators(_mapped(map_)),
             }
         )
 
@@ -466,6 +469,12 @@ def _lead_expanded(text: str) -> str:
     # after earlier markers were cut, not from the source line's start (CommonMark §2.2)
     body = text.lstrip(" \t")
     return text[: len(text) - len(body)].expandtabs(4) + body
+
+
+def _mapped(map_: list[int] | None) -> set[int]:
+    """A token's 1-based lines from its 0-based, end-exclusive map."""
+    assert map_ is not None
+    return set(range(map_[0] + 1, map_[1] + 1))
 
 
 def _lines_of(block: dict[str, Any]) -> set[int]:
