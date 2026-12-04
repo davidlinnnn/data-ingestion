@@ -1,0 +1,127 @@
+"""A second Processing Profile family (#344): lookup by family, required runtime by family,
+declared queues."""
+
+import shutil
+import sys
+
+import pytest
+
+from kp_canonicalization import profile
+from kp_canonicalization.profile import (
+    PROFILES_DIR,
+    ProfileError,
+    latest_profile,
+    load_profile,
+    profile_queues,
+)
+from tests import demo_family
+
+FIVE = ("orchestration", "inference", "vlm", "summary", "d3")
+
+
+@pytest.fixture
+def profiles(tmp_path, monkeypatch):
+    """A profiles directory with paper-pdf@1 and paper-pdf@2 beside the demo family's files."""
+    shutil.copy(PROFILES_DIR / "paper-pdf@1.yaml", tmp_path / "paper-pdf@1.yaml")
+    (tmp_path / "paper-pdf@2.yaml").write_text("")
+    demo_family.install(monkeypatch, tmp_path)
+    return tmp_path
+
+
+def test_each_family_finds_its_own_highest_version(profiles):
+    (profiles / "paper@9.yaml").write_text("")  # a family whose name is a prefix of another's
+
+    assert latest_profile() == profiles / "paper-pdf@2.yaml"
+    assert latest_profile("paper-pdf") == profiles / "paper-pdf@2.yaml"
+    assert latest_profile("demo") == profiles / "demo@1.yaml"
+    assert latest_profile("paper") == profiles / "paper@9.yaml"
+
+
+def test_a_family_without_a_file_names_itself(profiles):
+    with pytest.raises(ProfileError, match="no markdown@<N>.yaml"):
+        latest_profile("markdown")
+
+
+def test_a_family_profile_loads_with_its_own_required_runtime_and_declared_queues(profiles):
+    demo = load_profile(latest_profile("demo"))
+
+    assert (demo.id, demo.family) == ("demo@1", "demo")
+    assert demo.queues == ("orchestration", "inference", "vlm", "summary")
+    # No page-group or page-limit settings: paper-pdf's required runtime is not demo's.
+    assert "parse_group_pages" not in demo.runtime
+
+
+def test_a_family_still_checks_its_required_runtime(profiles):
+    path = profiles / "demo@1.yaml"
+    path.write_text(demo_family.PROFILE.replace("heartbeat_interval_s: 5", "other: 5"))
+
+    with pytest.raises(ProfileError, match="missing runtime key heartbeat_interval_s"):
+        load_profile(path)
+
+
+def test_a_declared_service_queue_requires_the_settings_its_worker_reads(profiles):
+    path = profiles / "demo@1.yaml"
+    path.write_text(demo_family.PROFILE.replace("summary_requests_per_worker: 4", "other: 4"))
+
+    with pytest.raises(ProfileError, match="missing runtime key summary_requests_per_worker"):
+        load_profile(path)
+    path.write_text(path.read_text().replace(", summary]", "]"))
+    assert load_profile(path).queues == ("orchestration", "inference", "vlm")  # control
+
+
+def test_a_family_other_than_paper_pdf_must_name_what_feeds_its_mapper(profiles):
+    path = profiles / "demo@1.yaml"
+    feeds = "feeds_mapper:\n  picture-ocr: [src/kp_canonicalization/stages/demo_finalize.py]\n"
+    assert feeds in demo_family.PROFILE
+    path.write_text(demo_family.PROFILE.replace(feeds, ""))
+    with pytest.raises(ProfileError, match="missing feeds_mapper"):
+        load_profile(path)
+    path.write_text(demo_family.PROFILE.replace("picture-ocr: [", "unlisted: ["))
+    with pytest.raises(ProfileError, match="feeds_mapper must map listed method ids"):
+        load_profile(path)
+
+
+def test_a_profile_without_a_queue_list_has_the_five(profiles):
+    pdf = load_profile(profiles / "paper-pdf@1.yaml")
+
+    assert (pdf.family, pdf.queues) == ("paper-pdf", FIVE)
+
+
+def test_a_profile_of_a_family_without_code_does_not_load(profiles):
+    path = profiles / "nocode@1.yaml"
+    path.write_text(demo_family.PROFILE.replace("demo@1", "nocode@1"))
+
+    with pytest.raises(ProfileError, match="no code for family nocode"):
+        load_profile(path)
+
+
+@pytest.mark.parametrize(
+    "queues, error",
+    [
+        ("[inference, vlm]", "must include orchestration"),
+        ("[orchestration, gpu]", "unknown queue 'gpu'"),
+        ("[orchestration, vlm, vlm]", "lists vlm twice"),
+        ("orchestration", "must be a list"),
+    ],
+)
+def test_a_malformed_queue_list_does_not_load(profiles, queues, error):
+    path = profiles / "demo@1.yaml"
+    path.write_text(demo_family.PROFILE.replace(f"[{', '.join(demo_family.QUEUES)}]", queues))
+
+    with pytest.raises(ProfileError, match=error):
+        load_profile(path)
+    with pytest.raises(ProfileError, match=error):
+        profile_queues("demo@1")
+
+
+def test_the_queues_of_a_version_are_read_from_its_file_alone(profiles, monkeypatch):
+    # The promoter reads them for every listed version, also one this tree can no longer load.
+    monkeypatch.delitem(sys.modules, "kp_canonicalization.families.demo")
+
+    assert profile_queues("demo@1") == ("orchestration", "inference", "vlm", "summary")
+    assert profile_queues("paper-pdf@1") == FIVE
+    assert profile_queues("paper-pdf@7") == FIVE  # no file in this image: the five
+
+
+def test_the_bundled_paper_pdf_declares_no_queues_and_so_has_the_five():
+    assert load_profile(profile.latest_profile()).queues == FIVE

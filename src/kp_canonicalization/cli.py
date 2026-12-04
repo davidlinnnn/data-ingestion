@@ -44,7 +44,7 @@ from temporalio.runtime import Runtime as TemporalRuntime
 from kp_canonicalization.ports.inference import Bounded, OpenAIChat, SystemOne
 from kp_canonicalization.ports.object_store import S3ObjectStore
 from kp_canonicalization.ports.status_reporter import HttpStatusReporter
-from kp_canonicalization.profile import ProfileError, latest_profile, load_profile
+from kp_canonicalization.profile import ProfileError, family, latest_profile, load_profile
 from kp_canonicalization.stages import Ports, Runtime
 from kp_canonicalization.workflow import (
     QUEUES,
@@ -53,6 +53,7 @@ from kp_canonicalization.workflow import (
     Queue,
     deployment_name,
     priority,
+    profile_id,
     task_queue,
 )
 
@@ -67,14 +68,17 @@ def main(argv: list[str] | None = None) -> int:
 
     `kp-canonicalization worker --queue orchestration|inference|vlm|summary|d3 [--profile PATH]
     [--build-id ID] [--shutdown-grace-s S] [--metrics-port P] [--temporal-metrics-port Q]`:
-    serve one task queue until SIGTERM or SIGINT, then stop polling and give running Activities
-    S seconds (default 0) to finish before they are cancelled and retried elsewhere; keep S
-    below the pod's termination grace period. It polls `<deployment>.<queue>`, where the Worker
+    load PATH, or else the newest bundled file of the family of TEMPORAL_DEPLOYMENT_NAME
+    (`markdown` for `markdown-1`; `paper-pdf` when it is unset), and serve one task queue until
+    SIGTERM or SIGINT, then stop polling and give running Activities S seconds (default 0) to
+    finish before they are cancelled and retried elsewhere; keep S below the pod's termination
+    grace period. It polls `<deployment>.<queue>`, where the Worker
     Deployment is its Processing Profile version's (`paper-pdf-2` for `paper-pdf@2`). With
     --build-id, or else TEMPORAL_WORKER_BUILD_ID, it joins that deployment as that build and its
     workflows stay Pinned to it; without either it is unversioned and its results name build
-    "dev". It exits 2 when TEMPORAL_DEPLOYMENT_NAME is set and names another deployment, and
-    refuses to start on a store without write-once. It logs JSON lines to stderr, serves
+    "dev". It exits 2 when TEMPORAL_DEPLOYMENT_NAME is set and names another deployment or a
+    family without a bundled file, or when the profile does not declare the queue, and refuses
+    to start on a store without write-once. It logs JSON lines to stderr, serves
     kp_canonicalization.metrics at http://0.0.0.0:P/metrics and the Temporal SDK's metrics, the
     status-stage durations included, at http://0.0.0.0:Q/metrics; each endpoint is off without
     its port.
@@ -93,10 +97,10 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="kp-canonicalization")
     commands = parser.add_subparsers(dest="command", required=True)
     profile = commands.add_parser("profile")
-    profile.add_argument("path", nargs="?", type=Path, default=latest_profile())
+    profile.add_argument("path", nargs="?", type=Path)
     worker = commands.add_parser("worker")
     worker.add_argument("--queue", choices=QUEUES, required=True)
-    worker.add_argument("--profile", type=Path, default=latest_profile())
+    worker.add_argument("--profile", type=Path)
     worker.add_argument("--build-id", default=os.environ.get("TEMPORAL_WORKER_BUILD_ID"))
     worker.add_argument("--shutdown-grace-s", type=float, default=0)
     worker.add_argument("--metrics-port", type=int)
@@ -125,7 +129,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "promote":
         return asyncio.run(run_promoter(yaml.safe_load(args.wanted.read_text())))
     try:
-        loaded = load_profile(args.path)
+        loaded = load_profile(args.path or latest_profile())
     except ProfileError as exc:
         print(str(exc), file=sys.stderr)
         return 1
@@ -222,7 +226,7 @@ def service_headers(service: str) -> httpx.Headers:
 
 async def run_worker(
     queue: Queue,
-    profile_path: Path,
+    profile_path: Path | None,
     build_id: str | None,
     shutdown_grace_s: float,
     metrics_port: int | None = None,
@@ -249,8 +253,15 @@ async def run_worker(
     except ValueError as exc:
         print(exc, file=sys.stderr)
         return 2
-    profile = load_profile(profile_path)
     deployment = os.environ.get("TEMPORAL_DEPLOYMENT_NAME")
+    try:
+        profile_path = profile_path or latest_profile(
+            family(profile_id(deployment)) if deployment else "paper-pdf"
+        )
+    except ProfileError as exc:
+        print(f"TEMPORAL_DEPLOYMENT_NAME is {deployment}: {exc}", file=sys.stderr)
+        return 2
+    profile = load_profile(profile_path)
     if deployment not in (None, deployment_name(profile.id)):
         print(
             f"TEMPORAL_DEPLOYMENT_NAME is {deployment}, but this worker loads {profile.id}, "
@@ -259,9 +270,12 @@ async def run_worker(
             file=sys.stderr,
         )
         return 2
+    if queue not in profile.queues:
+        print(f"{profile.id} declares no {queue} queue", file=sys.stderr)
+        return 2
     from kp_canonicalization import metrics
+    from kp_canonicalization.families import make_worker
     from kp_canonicalization.stages import enrich_vlm
-    from kp_canonicalization.worker import make_worker  # loads docling; other commands stay fast
 
     log_json_lines()
     if metrics_port is not None:

@@ -27,12 +27,21 @@ the promoter's CronJob and its alert route, the image build and the image tag fo
 
 ## Shape
 
-- **Queues.** A Processing Profile version has its own five task queues,
-  `<deployment>.<queue>`: for `paper-pdf@2`, `paper-pdf-2.orchestration`, `paper-pdf-2.inference`,
+- **Queues.** A Processing Profile version has its own task queues, `<deployment>.<queue>`, one
+  for each queue its file declares in `queues` (a list drawn from `orchestration`, `inference`,
+  `vlm`, `summary` and `d3`, with `orchestration`); a file without the key has all five, as
+  `paper-pdf@1` does: for `paper-pdf@2`, `paper-pdf-2.orchestration`, `paper-pdf-2.inference`,
   `paper-pdf-2.vlm`, `paper-pdf-2.summary` and `paper-pdf-2.d3`. The dispatcher computes the
   orchestration queue from `adopted_version` (`workflow.task_queue`), with no map and no
   override, and a workflow schedules its Activities on the queues of the version it started on.
-- **One Worker Deployment per version.** All five queues of `paper-pdf@<N>` belong to the Temporal
+- **Families.** The family of `paper-pdf@<N>` is `paper-pdf`, the name before `@`. Its code is the
+  module `kp_canonicalization.families.paper_pdf`: the runtime keys a profile of the family must
+  set, and the workflow and Activities of each queue; the workflow is registered under the
+  family's name (`kp_canonicalization/families/__init__.py`). A worker loads `--profile`, or else
+  the newest file of the family of its `TEMPORAL_DEPLOYMENT_NAME`, and only that family's code.
+  A new family is that module, its workflow and stages, and its profile file with `queues` and
+  `feeds_mapper`.
+- **One Worker Deployment per version.** All queues of `paper-pdf@<N>` belong to the Temporal
   Worker Deployment `paper-pdf-<N>` (no `.` in the name). A build is one image tag. The chart
   passes `TEMPORAL_DEPLOYMENT_NAME` and `TEMPORAL_WORKER_BUILD_ID` to every pod. A worker uses
   the build ID when `--build-id` is absent, and refuses to start when the deployment name is not
@@ -50,13 +59,15 @@ the promoter's CronJob and its alert route, the image build and the image tag fo
       current: <new tag>
   ```
 
-  The chart renders five Deployments per listed build, named with the tag so that two builds run
+  The chart renders one Deployment per declared queue of each listed build, named with the tag so that two builds run
   side by side, and a ConfigMap with this mapping for the promoter. The values change by pull
   request: CI and CD are separate pipelines, so no pipeline writes a tag here. Argo CD syncs with
   prune, so a tag removed from the list is a Deployment deleted.
 - **Promoter.** A CronJob in the worker namespace runs `kp-canonicalization promote` every minute
   over that mapping (`promoter.promote`). The namespace holds Processing Profile versions only.
-  - *A listed version.* Once Temporal lists all five queues for the `current` build, which it
+  - *A listed version.* Once Temporal lists every queue the version's file declares for the
+    `current` build (the five when this image has no file of it, so the promoter runs an image
+    that holds every listed version's file), which it
     does from each queue's first poll on, the promoter makes it current; repeating that is a
     no-op. A build that is off `builds` and no longer current is
     deleted once Temporal allows it: drained and its pollers forgotten. Right after a build's
@@ -101,12 +112,16 @@ Here "build" means a Worker Deployment version, not a Published View's Build.
 - A pull request into a release branch changes nothing under `methods/`, a raised `VERSION`
   included (CI rule 3): a patch build must reuse what its version registered.
 - `stages/finalize.py` and `status_rules/` count as part of the `canonical-mapping` package for
-  rules 1 and 3: they decide the Canonical content (#81, content spec §8).
+  rules 1 and 3: they decide the Canonical content (#81, content spec §8). A file of another
+  family must name the code that feeds its own mapper, as
+  `feeds_mapper: {<mapper method id>: [<path>, <directory>/]}`, or it does not load; only a
+  `paper-pdf` file may leave the key out, and then means these two feeding `canonical-mapping`.
 - Drafts live only in the DEV Processing Profile (`tests/profiles/paper-pdf-dev.yaml`), which is
   not under these rules.
-- One worker image loads one Processing Profile. Once a method's `VERSION` rises on `dev`, `dev` can
+- One worker loads one Processing Profile. Once a method's `VERSION` rises on `dev`, `dev` can
   no longer load the older file, and the load error names its release branch. CLI defaults and tests
-  use the file with the highest `N` (`profile.latest_profile`).
+  use the file of the family with the highest `N` (`profile.latest_profile`). CI tags the newest
+  version of each family.
 
 ## Upgrade: one PR, one deployment entry and one adoption
 
@@ -132,20 +147,21 @@ Here "build" means a Worker Deployment version, not a Published View's Build.
    `release/paper-pdf-<N+1>` (`.github/workflows/release-profile.yml`). The image build and its
    tag format are #137's.
 3. Add `paper-pdf-<N+1>` to the deployment values, with that image tag as its one build and as
-   `current`, and sync. The chart brings up its five Deployments and the promoter makes the build
-   current once all five poll. Nothing on the Temporal side is manual.
+   `current`, and sync. The chart brings up a Deployment per declared queue and the promoter makes
+   the build current once they all poll. Nothing on the Temporal side is manual.
 4. The Processing Profile owner adopts `paper-pdf@<N+1>` in the same deployment values, in the
    `adoption` mapping (admission spec §3): raise `declaration` by one, set `version`, and state
    `refresh` (`none`, `all` or `{made_by: [paper-pdf@<N>]}`; there is no default). The PR may
    land with step 3's. Admission's `apply-adoption` CronJob applies it once the gate passes:
-   the build is current on all five queues and a test workflow of the version, on a synthetic
+   the build is current on every declared queue and a test workflow of the version, on a synthetic
    page, ended `complete`. Until then each run logs `waiting` with the reason, and requests keep
    running `paper-pdf@<N>`. Once #98's scan runs, the platform then refreshes: one `process`
    request per document in the scope, with `initiator: platform` and that `adopted_version`.
 
-   Every version deploys all five workers with their settings, `d3` included, whether or not the
-   file lists `d3-check`: the promoter and the gate both wait for five queues. A d3 worker of a
-   version without the check is never called and does not reach the d3 service at start.
+   Every version deploys a worker for each queue its file declares, with its settings: the
+   promoter and the gate both wait for those queues. A `paper-pdf` file declares none, so it has
+   all five, `d3` included, whether or not it lists `d3-check`; a d3 worker of a version without
+   the check is never called and does not reach the d3 service at start.
 5. Only the new or changed method computes. Check the first finished document:
    - the result's `profile` section names `paper-pdf@<N+1>` and the method's `module_digest`;
    - the request's receipts (`requests/<request_id>/attempts/`) hold only that method's requests;
@@ -172,15 +188,15 @@ there, and step 1 becomes:
    back into it ([branching](../../../docs/agents/branching.md)). Open a second PR that carries the same fix
    into `dev`, or the next version ships without it.
 2. Merge the first. The image build (#137) gives a new tag. Append the tag to the version's
-   `builds`, set `current` to it, and sync: the new build's five Deployments start beside the old
-   ones, and the promoter makes it current once all five poll. New workflows ran on the new build
+   `builds`, set `current` to it, and sync: the new build's Deployments start beside the old
+   ones, and the promoter makes it current once they all poll. New workflows ran on the new build
    0.1 s after the switch, and the routing state read `COMPLETED` (P8).
 3. Nothing in flight moves. A running workflow and its Activities stay on the build they started
    on, so the fix reaches new requests only, and the patch need not replay the histories of the
    build it replaces.
 4. The old build reads `draining` once it is no longer current and `drained` a few minutes after
    its last workflow ends (`describe-version`; the defaults are a 3-minute grace and a 3-minute
-   refresh). Then remove its tag from `builds` and sync: Argo CD deletes its five Deployments and the
+   refresh). Then remove its tag from `builds` and sync: Argo CD deletes its Deployments and the
    promoter deletes the version once the poller window passes (`matching.PollerHistoryTTL`,
    5 minutes by default). Removing the tag earlier strands its open workflows (P7), so read
    `drained` first. The promoter reports a tag removed too early on its next run: put the tag
@@ -205,7 +221,7 @@ every Document whose current revision it made.
   `refresh`'s, so write `refresh: none` (or a scope without it) to keep them. Every later entry
   for the lower version repeats `kept`.
 - If the older version was retired, put its deployment entry back in the same PR (Upgrade step 3).
-  Until its build is current on all five queues the CronJob logs `waiting` (`not_deployed`,
+  Until its build is current on every declared queue the CronJob logs `waiting` (`not_deployed`,
   `no_current_build` or `queues_not_polled`).
 - **Review a change to `withdrawn` as you would a deletion.** An entry is never removed (the
   CronJob refuses it, `withdrawn_removed`), and a withdrawn version is never adopted again. A
@@ -218,7 +234,7 @@ every Document whose current revision it made.
 ## Retire: one entry removed, required
 
 This step is not optional. A version that no adoption names stays current in Temporal, never
-reads `draining`, and so nothing scales it down (P5). Each of its five queues keeps at least one
+reads `draining`, and so nothing scales it down (P5). Each of its queues keeps at least one
 pod until the version leaves the deployment values.
 
 1. Confirm that no adoption names `paper-pdf@<N>`: the deployment values' `adoption` mapping
@@ -253,10 +269,10 @@ temporal workflow count --namespace knowledge-canonicalization-<env> --query \
 Then `set-current-version --unversioned`, `delete-version` per build without `--skip-drainage`,
 and `delete`.
 
-| Field, summed over the five queues | Command | Before step 2 | After step 4 |
+| Field, summed over the version's queues | Command | Before step 2 | After step 4 |
 |---|---|---|---|
-| Pods | `kubectl -n <ns> get pods -l kp.profile=paper-pdf-<N>` (the chart sets this label on every pod of the version) | at least 5 | 0 |
-| Replicas | `kubectl -n <ns> get deployment -l kp.profile=paper-pdf-<N>` | at least 5 | 0 |
+| Pods | `kubectl -n <ns> get pods -l kp.profile=paper-pdf-<N>` (the chart sets this label on every pod of the version) | at least one per queue | 0 |
+| Replicas | `kubectl -n <ns> get deployment -l kp.profile=paper-pdf-<N>` | at least one per queue | 0 |
 | CPU and memory requests | the same Deployments' `spec.template.spec.containers[].resources.requests` × replicas | record | 0 |
 | Version state | `temporal worker deployment describe --namespace knowledge-canonicalization-<env> --name paper-pdf-<N> -o json` | current is the newest build; `drainageStatus` is `unspecified` | `no Worker Deployment found` |
 | Open workflows | the `workflow count` query under Troubleshooting | 0 | 0 |

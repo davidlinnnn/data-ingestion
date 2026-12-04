@@ -111,6 +111,12 @@ It is platform-owned and format-specific; method changes, including Enrichment
 Methods, enter Canonical Knowledge only through a newly adopted version.
 _Avoid_: profile (alone), caller-defined feature switches, Canonical Acceptance
 
+**Profile family**:
+The versions of one Processing Profile, named by what comes before `@` in a
+version (`paper-pdf` for `paper-pdf@2`). A family has its own workflow, stages
+and task queues; each version declares which queues its workers serve.
+_Avoid_: format (a family is one format's profile, and a format may have several)
+
 **Processing Result**:
 The complete durable output of one processing request for one Source Revision
 under one Processing Profile version: the native extraction evidence, every

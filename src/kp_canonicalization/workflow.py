@@ -10,7 +10,7 @@ name so that this module, which the workflow sandbox re-imports, stays free of d
 import asyncio
 import math
 from datetime import timedelta
-from typing import Any, Literal, TypeVar
+from typing import Any, TypeVar
 
 from temporalio import workflow
 from temporalio.common import Priority, RetryPolicy, SearchAttributeKey
@@ -18,6 +18,7 @@ from temporalio.exceptions import ActivityError, ApplicationError
 
 with workflow.unsafe.imports_passed_through():
     from kp_canonicalization.ports.status_reporter import Progress, Stage, State, StatusReport
+    from kp_canonicalization.profile import QUEUES, Queue
     from kp_canonicalization.stages import (
         FAILURE_TYPE,
         AssembleInput,
@@ -45,15 +46,15 @@ WORKFLOW = "paper-pdf"
 STAGES_VERSION = "1"
 
 
-# Named after what their workers can run (worker.py); each Processing Profile version has its own.
-Queue = Literal["orchestration", "inference", "vlm", "summary", "d3"]
-QUEUES: tuple[Queue, ...] = ("orchestration", "inference", "vlm", "summary", "d3")
-
-
 def deployment_name(profile_id: str) -> str:
     """The Worker Deployment of a Processing Profile version (#178): `paper-pdf-2` for
     `paper-pdf@2`. Temporal refuses a `.` in a deployment name."""
     return profile_id.replace("@", "-")
+
+
+def profile_id(deployment: str) -> str:
+    """The Processing Profile version of a Worker Deployment, deployment_name reversed."""
+    return "@".join(deployment.rsplit("-", 1))
 
 
 def task_queue(profile_id: str, queue: Queue = "orchestration") -> str:
