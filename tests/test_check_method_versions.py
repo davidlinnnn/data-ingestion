@@ -225,3 +225,29 @@ def test_a_second_familys_finalize_counts_as_its_mappers_package(repo):
     assert on_release.returncode == 1
     assert f"{fed}: a release branch takes no method change" in on_release.stdout
     assert bumped.returncode == 0
+
+
+def test_the_markdown_mapper_package_is_held_to_its_version(repo):
+    """#346: the real markdown-mapping package, listed by a released profile, needs a higher
+    VERSION for any change."""
+    rel = "src/kp_canonicalization/methods/markdown_mapping/__init__.py"
+    real = (Path(__file__).parents[1] / rel).read_text()
+    write(
+        repo,
+        "src/kp_canonicalization/profiles/md@1.yaml",
+        "profile: md@1\nreleased: true\nmethods:\n  markdown-mapping@1: {}\n"
+        "feeds_mapper:\n  markdown-mapping: []\n",
+    )
+    write(repo, rel, real)
+    git(repo, "add", "-A")
+    git(repo, "commit", "-q", "-m", "release md@1")
+    git(repo, "branch", "-f", "dev")
+    write(repo, rel, real + "\n# changed\n")
+
+    unbumped = check(repo)
+    write(repo, rel, real.replace("\nVERSION = 1\n", "\nVERSION = 2\n") + "\n# changed\n")
+    bumped = check(repo)
+
+    assert unbumped.returncode == 1
+    assert "methods/markdown_mapping/: changed without raising VERSION" in unbumped.stdout
+    assert bumped.returncode == 0

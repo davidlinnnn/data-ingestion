@@ -133,16 +133,40 @@ rebuilds them in v1 (profile limitations `INLINE_MATH_NOT_RECONSTRUCTED`,
 A caption or footnote that docling attaches to a table or picture is its own block right after
 it, in reading order. A PDF table's cells are in its table enrichment (§3.3), not in blocks.
 
-*Markdown:* the Markdown mapper's rule, by kind. A block inside a list item is indented to that
-item's content indentation (CommonMark's), and a block inside a block quote has `> ` before each
-of its lines, once per quote level. The prefixes of a block's containers are written outermost
-first; a block in no container has none. The body Markdown so reads as the source does, but
-which block holds which is `parent`'s to say: the blank line that joins two blocks ends a block
-quote, and a list item whose `markdown` is its marker alone does not hold the block after it
-when the body Markdown is parsed. Parsed again, the body Markdown gives the same kinds and
-texts in the same order, with two differences: the nesting in those two cases, and an image
-lifted from a table cell, which is there twice (in the table's `markdown`, as written, and as
-its picture block).
+*Markdown:* the Markdown mapper's rule, by kind. A block inside a list item is indented by the
+width of the item's list marker plus one, the item's content indentation as the body writes it,
+and a block inside a block quote has `> ` before each of its lines, once per quote level. The
+prefixes of a block's containers are written outermost first; a block in no container has none.
+The body Markdown so reads as the source does, but which block holds which is `parent`'s to say.
+Parsed again, the body Markdown gives the same kinds and texts in the same order, and the same
+nesting, with these differences and no others:
+
+- **Nesting.** The blank line that joins two blocks ends a block quote, so a block inside one
+  can lose its `parent`. A picture stands in a paragraph of its own, so the block it was lifted
+  from is not its parent there.
+- **A list item whose `markdown` is its marker alone** does not hold the blocks after it. They
+  are read as their `markdown` reads in the item's own container (outside the item, inside any
+  item that holds it), the item's content indentation still before them, so their kinds, texts
+  and number can change too: for example an indented code block or a raw HTML block keeps the
+  extra columns in its text, blocks indented four columns or more become one code block, and a
+  level-1 heading can become the `title`.
+- **An image lifted from a table cell** is there twice: in the table's `markdown`, as written,
+  and as its picture block.
+- **A block after a list** that the body Markdown indents as far as an item's content is read
+  as part of that item, as its `markdown` reads without that indentation, so its kind and text
+  can change too: for example an indented code block becomes the paragraph, heading or list
+  item its text reads as, and a raw HTML block loses its leading spaces. Two things bring it
+  there: the body writes a list marker with no indentation before it and one space after it,
+  so an item's content can start left of where the source's did; and a range that ended the
+  list in the source is omitted (§3.4: an HTML comment, a link reference definition, a
+  thematic break), so nothing is left between them.
+- **A lazy continuation line** (CommonMark §5.1, §5.2: a paragraph's line that its containers'
+  markers or indentation do not reach) is written indented and quoted as its block's other lines
+  are, and is read so: for example as a list item under a list item, or as a setext underline
+  that makes its paragraph a heading in a block quote.
+- **A picture whose `image` is `null`** and whose `source_target` holds an unbalanced
+  parenthesis (written in angle brackets or escaped in the source) is read as text, not as an
+  image: its `markdown` writes the target without angle brackets.
 
 Every image (`![…](…)`, inline or by reference) is a picture block of its own, wherever it
 stands: in a paragraph, a heading or a table cell, inside a link or emphasis. It comes right
@@ -468,7 +492,8 @@ lifted from, and a `list_item` with no first paragraph may share its marker's li
 after the marker).
 Nor is a setext heading's underline told from a thematic break: `---` right under a text line has
 the form when the line is taken by itself, so a mapper that reads a setext heading as a paragraph
-and a `THEMATIC_BREAK` range passes. The Markdown mapper's own tests hold these (#346).
+and a `THEMATIC_BREAK` range passes. The Markdown mapper's own tests hold these (#346), and the
+`markdown` of the blocks whose re-parse §3.2 lets differ, which the re-parse alone cannot hold.
 
 The PPTX `COVERAGE` gives up: whether a string sits in the right block (text bled from an
 overlapping box is caught only when it makes a string no native one); a unit delivered twice;

@@ -105,6 +105,10 @@ specification: every image is a picture block wherever it stands; which block ho
 `parent`'s to say, since the body Markdown cannot carry it inside a block quote or under a
 list item with no first paragraph; and how a target is matched to an attachment's `path`.
 
+Dated note, 2026-12-05 (#346): the CommonMark specification's examples and further probes
+showed more ways the body Markdown parses back otherwise; the specification's §3.2 lists them
+all.
+
 ## 4. Images and attachments
 
 A Source hands in one `main` file and attachments, each with its own `path` (admission
