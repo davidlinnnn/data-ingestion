@@ -180,3 +180,48 @@ def test_every_shipped_profile_lists_the_canonical_mapping_that_holds_the_rules(
         package = load_profile(path).methods["canonical-mapping"].package
         assert all(hasattr(package, name) for name in ("incomplete", "build", "validate"))
     assert not hasattr(finalize, "incomplete")  # no copy of the rule outside the package
+
+
+def test_newest_lists_the_highest_released_version_of_each_family(repo):
+    write(repo, "src/kp_canonicalization/profiles/demo@2.yaml", "released: true\nmethods: {}\n")
+    write(repo, "src/kp_canonicalization/profiles/demo@10.yaml", "released: true\nmethods: {}\n")
+    write(repo, "src/kp_canonicalization/profiles/other@1.yaml", "released: true\nmethods: {}\n")
+    write(repo, "src/kp_canonicalization/profiles/other@2.yaml", "released: false\nmethods: {}\n")
+    check(repo)
+
+    listed = subprocess.run(
+        [sys.executable, str(SCRIPT), "--newest", "HEAD"], cwd=repo, capture_output=True, text=True
+    )
+
+    assert (listed.returncode, sorted(listed.stdout.split())) == (0, ["demo@10", "other@1"])
+
+
+def test_a_second_familys_finalize_counts_as_its_mappers_package(repo):
+    """#344, #57 M2: a profile names the files that feed its mapper (feeds_mapper); a change to
+    one of them is a change of that mapper."""
+    mapper = "src/kp_canonicalization/methods/demo_mapping/__init__.py"
+    fed = "src/kp_canonicalization/stages/demo_finalize.py"
+    write(
+        repo,
+        "src/kp_canonicalization/profiles/demo-md@1.yaml",
+        "profile: demo-md@1\nreleased: true\nmethods:\n  demo-mapping@1: {}\n"
+        f"feeds_mapper:\n  demo-mapping: [{fed}]\n",
+    )
+    write(repo, mapper, 'ID = "demo-mapping"\nVERSION = 1\n')
+    write(repo, fed, "RULE = 1\n")
+    git(repo, "add", "-A")
+    git(repo, "commit", "-q", "-m", "release the second family")
+    git(repo, "branch", "-f", "dev")
+    git(repo, "branch", "release/demo-md-1", "dev")
+    write(repo, fed, "RULE = 2\n")
+
+    unbumped = check(repo)
+    on_release = check(repo, "release/demo-md-1")
+    write(repo, mapper, 'ID = "demo-mapping"\nVERSION = 2\n')
+    bumped = check(repo)
+
+    assert unbumped.returncode == 1
+    assert "methods/demo_mapping/: changed without raising VERSION" in unbumped.stdout
+    assert on_release.returncode == 1
+    assert f"{fed}: a release branch takes no method change" in on_release.stdout
+    assert bumped.returncode == 0
