@@ -239,6 +239,13 @@ def test_a_tab_after_a_quote_marker_gives_up_one_column():
     assert (reparsed["kind"], reparsed["text"]) == ("code", "  code")
 
 
+def test_a_tab_after_a_list_marker_counts_to_its_tab_stop():
+    # "-" ends at column 1, the tabs reach columns 4 and 8: the item's content starts at column
+    # 2 and the code's line keeps six of its columns (four for code, two in its text).
+    code = block("-\t\tfoo\n", 1)
+    assert (code["kind"], code["text"], code["markdown"]) == ("code", "  foo", "        foo")
+
+
 def test_a_block_in_a_list_item_is_indented_to_the_items_content_and_quoted_once_per_level():
     source = "> 1. first\n>    line\n>\n>    > deep\n>\n>        code\n"
     parsed = markdown_parse.parse(source.encode())

@@ -190,7 +190,7 @@ class _Walk:
     def list_item(self, t: Token, inline: Token | None) -> None:
         assert t.map is not None
         line = t.map[0]
-        written_line = _lead_expanded(self.strip(line))
+        written_line = _marker_expanded(self.strip(line))
         m = LIST_MARKER.match(written_line)
         assert m is not None, "markdown-it opened a list item without a marker"
         lead, written, spaces = m.groups()
@@ -393,7 +393,7 @@ class _Walk:
                     return text  # a lazy continuation line
                 text = _after_quote_marker(text, m.end())
             elif line == c.line:
-                text = _lead_expanded(text)[c.drop :]
+                text = _marker_expanded(text)[c.drop :]
             else:
                 text = _lead_expanded(text)
                 text = text[min(c.indent, len(text) - len(text.lstrip(" "))) :]
@@ -495,6 +495,16 @@ def _lead_expanded(text: str) -> str:
     # after earlier markers were cut, not from the source line's start (CommonMark §2.2)
     body = text.lstrip(" \t")
     return text[: len(text) - len(body)].expandtabs(4) + body
+
+
+def _marker_expanded(text: str) -> str:
+    """`text` with tabs expanded in its leading white space and in the white space after a list
+    marker that starts it, each to its 4-column stop (same shortcut as _lead_expanded)."""
+    text = _lead_expanded(text)
+    m = LIST_MARKER.match(text)
+    if m is None:
+        return text
+    return text[: m.end()].expandtabs(4) + text[m.end() :]
 
 
 def _span_lines(line_at: Callable[[int], int], s: int, e: int) -> set[int]:
