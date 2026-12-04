@@ -130,7 +130,21 @@ adoption:
     refresh: none          # none, all or {made_by: [paper-pdf@2]}; required
     withdrawn: []          # versions withdrawn, for example [paper-pdf@2]
     kept: []               # higher versions not withdrawn on a downgrade, for example [paper-pdf@4]
+  text/markdown:
+    declaration: 1
+    version: markdown@1
+    refresh: none
+    queues: [orchestration, inference, vlm, summary]   # optional: the queues the profile declares
 ```
+
+`queues` lists the task queues the version's Processing Profile declares, as
+its profile file does (#343, #344). It must name `orchestration`, where every
+start goes (§10), and no queue twice; otherwise the entry is refused
+(`bad_declaration`); a name is lowercase letters, digits and `-`. Left out,
+the version has the five queues of a profile that declares none:
+`orchestration`, `inference`, `vlm`, `summary` and `d3`. It answers the gate
+only (rule 4) and is not recorded, so an entry that changes `queues` alone,
+without raising `declaration`, is skipped by rule 2.
 
 The chart passes the mapping to `kp-admission apply-adoption --tenant <tenant>`
 as JSON in `KP_ADOPTION`. Each run takes each media type in turn; a media type
@@ -159,8 +173,8 @@ while the others go on:
    lower version repeats it.
 4. The gate (`kp_admission.gate`), for a version, not a cancellation; until it
    passes the run writes nothing and the next one tries again (`waiting`):
-   - The version's Worker Deployment has a current build polling all five
-     queues, and its routing change is `COMPLETED`. A change still
+   - The version's Worker Deployment has a current build polling every queue
+     of the entry's `queues`, and its routing change is `COMPLETED`. A change still
      `IN_PROGRESS` ten minutes after the current build changed
      (temporalio/temporal#11842) passes on the rest of the gate, logged with
      reason `routing_in_progress`.
@@ -170,9 +184,12 @@ while the others go on:
      from #81). Temporal reads a workflow `COMPLETED`
      whatever its outcome, so the gate reads its result. The CronJob starts it
      itself, with workflow ID `chk_` and 32 hex digits, a new `document_uid`
-     each time, and the synthetic page shipped with admission
-     (`kp_admission/check.pdf`), which it writes to the custody bucket under
-     `checks/` when missing. A later run reads the result; a failed one is
+     each time, and the synthetic test document admission ships for the media
+     type, which it writes to the custody bucket under `checks/` when missing:
+     for PDF a page (`kp_admission/check.pdf`), for Markdown a main file
+     (`kp_admission/check.md`) and the PNG attachment it refers to by relative
+     path (`kp_admission/check.png`). A media type with no test document waits
+     with reason `no_check_file`. A later run reads the result; a failed one is
      replaced by a new one ten minutes after it started (reason `check_failed`
      until then), since each costs model calls; one version has one at a time
      (`adoption_check`), except that two runs overlapping as one starts it may
@@ -2016,6 +2033,11 @@ Defined here, implemented by #80, aligned with the #91 manifest v2:
   "trace_id": "4bf92f3577b34da6"
 }
 ```
+
+Admission starts the workflow whose type is the family of `adopted_version`,
+the part before `@` (`paper-pdf` for `paper-pdf@1`, `markdown` for
+`markdown@1`; #343), on the task queue `{family}-{number}.orchestration` of that
+version's Worker Deployment.
 
 `custody_ref` is `s3://{bucket}/{key}`; the bucket is the processing worker's
 object store bucket, so source files and processing results share it.

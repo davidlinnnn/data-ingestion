@@ -5,7 +5,7 @@ holds."""
 import logging
 from collections.abc import Awaitable, Callable
 from datetime import timedelta
-from typing import Any, Literal
+from typing import Any
 
 from psycopg import AsyncConnection
 from psycopg.rows import dict_row
@@ -23,9 +23,8 @@ from kp_admission import adoption, deletion
 from kp_admission.requests import end_withdrawn, main_media_type
 
 # Start contract, mirrored by the workers (#207): add optional fields only; see workflow_start.json.
-WORKFLOW = "paper-pdf"
-Queue = Literal["orchestration", "inference", "vlm", "summary", "d3"]
-QUEUES: tuple[Queue, ...] = ("orchestration", "inference", "vlm", "summary", "d3")
+# The queues of a version that declares none (#343).
+QUEUES = ("orchestration", "inference", "vlm", "summary", "d3")
 SEARCH_ATTRIBUTES = {
     "document_uid": SearchAttributeKey.for_keyword("DocumentUid"),
     "source_revision_id": SearchAttributeKey.for_keyword("SourceRevisionId"),
@@ -33,12 +32,18 @@ SEARCH_ATTRIBUTES = {
 }
 
 
+def workflow_type(profile_id: str) -> str:
+    """The canonical workflow of a Processing Profile version is its family's: `markdown` for
+    `markdown@1` (#343)."""
+    return profile_id.split("@")[0]
+
+
 def deployment_name(profile_id: str) -> str:
     """The Worker Deployment of a Processing Profile version: `paper-pdf-2` for `paper-pdf@2`."""
     return profile_id.replace("@", "-")
 
 
-def task_queue(profile_id: str, queue: Queue = "orchestration") -> str:
+def task_queue(profile_id: str, queue: str = "orchestration") -> str:
     """A task queue of a Processing Profile version, `paper-pdf-2.orchestration`."""
     return f"{deployment_name(profile_id)}.{queue}"
 
@@ -167,13 +172,14 @@ def temporal_start(
     task_queue: Callable[[str], str],
     rpc_timeout: timedelta = timedelta(seconds=10),
 ) -> StartWorkflow:
-    """The StartWorkflow of the canonical workflow on `client`, with REJECT_DUPLICATE, on the task
-    queue task_queue(adopted_version), giving up after rpc_timeout."""
+    """The StartWorkflow of the canonical workflow, workflow_type(adopted_version), on `client`,
+    with REJECT_DUPLICATE, on the task queue task_queue(adopted_version), giving up after
+    rpc_timeout."""
 
     async def start(start_input: dict[str, Any]) -> str:
         try:
             handle = await client.start_workflow(
-                WORKFLOW,
+                workflow_type(start_input["adopted_version"]),
                 start_input,
                 id=start_input["request_id"],
                 task_queue=task_queue(start_input["adopted_version"]),

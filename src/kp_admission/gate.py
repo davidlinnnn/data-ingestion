@@ -1,9 +1,10 @@
 """The adoption gate (#261, admission spec §3): a declared version is adopted only once Temporal
 routes it and, for a version not adopted before, a test workflow of it completed.
 
-1. Its Worker Deployment has a current build polling all five queues, and the routing change
-   is COMPLETED. A state stuck IN_PROGRESS (temporalio/temporal#11842) falls back after
-   ROUTING_LIMIT on the five queues alone, reason `routing_in_progress`.
+1. Its Worker Deployment has a current build polling every queue the declaration names (#343),
+   the five of QUEUES when it names none, and the routing change is COMPLETED. A state stuck
+   IN_PROGRESS (temporalio/temporal#11842) falls back after ROUTING_LIMIT on the queues alone,
+   reason `routing_in_progress`.
 2. A test workflow on that build returned outcome `complete` with a well-formed `candidate`
    (spec §7.3; #81): Temporal reads a workflow `COMPLETED` whatever its outcome, so the gate
    reads the result, and a version that completes without a candidate forms no acceptance.
@@ -43,8 +44,13 @@ from kp_admission.storage import ObjectStore
 log = logging.getLogger(__name__)
 ROUTING_LIMIT = timedelta(minutes=10)  # as the promoter's alarm (#178)
 CHECK_RETRY = timedelta(minutes=10)  # a failed test workflow is replaced no sooner
-# A synthetic page with text, a picture and a table (tests/pdfs.py), no third-party content.
-CHECK_FILES = {"application/pdf": ("check.pdf", files("kp_admission") / "check.pdf")}
+# Each media type's test document, main file first, then its attachments (path, media type); all
+# self-made. check.pdf: a page with text, a picture and a table (tests/pdfs.py). check.md: text,
+# a table and check.png, a picture with text, by relative path.
+CHECK_FILES = {
+    "application/pdf": [("check.pdf", "application/pdf")],
+    "text/markdown": [("check.md", "text/markdown"), ("check.png", "image/png")],
+}
 
 
 def routing(
@@ -81,7 +87,7 @@ class TemporalGate:
         self._start = temporal_start(client, task_queue)
 
     async def __call__(
-        self, media_type: str, version: str, adopted_before: bool
+        self, media_type: str, version: str, adopted_before: bool, queues: list[str] | None = None
     ) -> tuple[bool, str]:
         service, namespace = self._client.workflow_service, self._client.namespace
         name = deployment_name(version)
@@ -104,7 +110,7 @@ class TemporalGate:
             )
         )
         polled = {q.name for q in version_info.worker_deployment_version_info.task_queue_infos}
-        if {task_queue(name, queue) for queue in QUEUES} - polled:
+        if {task_queue(name, queue) for queue in queues or QUEUES} - polled:
             return False, "queues_not_polled"
         routed = routing(info, datetime.now(UTC), self._limit)
         if routed == "waiting":
@@ -173,22 +179,25 @@ class TemporalGate:
         return False, "check_started"
 
     async def _input(self, media_type: str, version: str, check_id: str) -> dict[str, Any]:
-        """The §10 start input of a test workflow: a new document, the shipped file."""
-        path, resource = CHECK_FILES[media_type]
-        data = resource.read_bytes()
-        sha256 = hashlib.sha256(data).hexdigest()
-        key = f"checks/{sha256}"
-        if not await self._store.head(key):
-            upload = await self._store.create_upload(key)
-            etag = await self._store.upload_part(key, upload, 1, data)
-            await self._store.complete_upload(key, upload, [etag])
-        file = {"path": path, "role": "main", "custody_ref": f"s3://{self._store.bucket}/{key}",
-                "sha256": sha256, "size": len(data), "media_type": media_type}  # fmt: skip
+        """The §10 start input of a test workflow: a new document, the shipped files."""
+        shipped = []
+        for index, (path, file_type) in enumerate(CHECK_FILES[media_type]):
+            data = (files("kp_admission") / path).read_bytes()
+            sha256 = hashlib.sha256(data).hexdigest()
+            key = f"checks/{sha256}"
+            if not await self._store.head(key):
+                upload = await self._store.create_upload(key)
+                etag = await self._store.upload_part(key, upload, 1, data)
+                await self._store.complete_upload(key, upload, [etag])
+            role = "attachment" if index else "main"
+            shipped.append({"path": path, "role": role,
+                            "custody_ref": f"s3://{self._store.bucket}/{key}", "sha256": sha256,
+                            "size": len(data), "media_type": file_type})  # fmt: skip
         return {
             "request_id": check_id,
             "document_uid": f"doc_{uuid.uuid4().hex}",
             "source_revision_id": f"srv_{uuid.uuid4().hex}",
-            "files": [file],
+            "files": shipped,
             "adopted_version": version,
             "adoption_sequence": 0,
             "initiator": "platform",
