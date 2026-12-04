@@ -274,6 +274,7 @@ async def test_an_image_over_the_pixel_limit_is_rejected(ports, md_runtime):
 MATCHING = [
     # (main path, image target as written, attachment path, matches)
     ("docs/guide.md", "img/a.png", "docs/img/a.png", True),
+    ("./docs/guide.md", "img/a.png", "docs/img/a.png", True),  # the main path's . dropped
     ("docs/guide.md", "../a.png", "a.png", True),
     ("docs/guide.md", "/a.png", "a.png", True),
     ("docs/guide.md", "/img/a.png", "docs/img/a.png", False),
@@ -364,6 +365,14 @@ async def test_one_image_used_twice_is_registered_once_and_listed_once_per_metho
         assert item["input_refs"] == [{"ref": registered["ref"], "sha256": sha}]
         assert item["item_id"] == f"{item['method']}:#/pictures/0"
     assert inventory.items == 3
+
+
+async def test_attachments_with_equal_bytes_are_one_image(ports, md_runtime):
+    attachments = {"a.png": (PNG, "image/png"), "copy/a.png": (PNG, "image/png")}
+
+    _, document = await parsed(ports, md_runtime, "![](copy/a.png)\n![](a.png)\n", attachments)
+
+    assert [image["pictures"] for image in document["images"]] == [["#/pictures/0", "#/pictures/1"]]
 
 
 async def test_an_svg_attachment_and_a_url_are_left_to_the_limitations(ports, md_runtime):

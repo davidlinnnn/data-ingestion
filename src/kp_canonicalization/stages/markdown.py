@@ -8,10 +8,10 @@ Registered objects, write-once, under documents/{document_uid}/items/:
                            "main": {"ref", "sha256"},           the main file in custody
                            "document": markdown-parsed-document/v1 (methods.markdown_parse),
                            "images": [{"ref", "sha256", "size", "media_type", "pictures"}],
-                               one per distinct attachment an image uses whose format the
-                               profile reads, in order of first use; ref is the registered
-                               attachment's object key, pictures the refs of every picture
-                               block that uses it, in content order
+                               one per distinct registered attachment image (attachments
+                               with equal bytes are one), in order of first use; ref is the
+                               registered attachment's object key, pictures the refs of
+                               every picture block that uses it, in content order
                            "limitations": [{"code", "detail"}], the document limitations of
                                content spec §3.5 that apply, in the order HTML_IMAGE_NOT_CAPTURED,
                                REMOTE_IMAGE_NOT_CAPTURED, IMAGE_FORMAT_NOT_SUPPORTED
@@ -121,7 +121,7 @@ async def _read(store: ObjectStore, file: SourceFile) -> bytes:
         raise ProcessingFailure(
             "platform", "integrity", "SOURCE_NOT_FOUND", "Source object is absent"
         ) from None
-    if sha256(data) != file.sha256 or len(data) != file.size:
+    if len(data) != file.size or await in_thread(sha256, data) != file.sha256:
         raise ProcessingFailure(
             "platform",
             "integrity",
@@ -260,8 +260,9 @@ async def run_parse(input: ParseInput, ports: Ports, runtime: Runtime) -> Regist
     distinct attachment, one at a time in order of first use: read and verified like the main
     file (platform, integrity), ATTACHMENT_UNREADABLE when its bytes are not its declared
     format or do not decode, PIXEL_LIMIT_EXCEEDED over preflight.max_image_pixels (metadata
-    limit, actual, line), both with source_facts path; then registered. Source failures are
-    source, source, not retryable. Logs one line: document_uid, counts, limitation codes.
+    limit, actual when Pillow reads the size, line), both with source_facts path; then
+    registered. Source failures are source, source, not retryable. Logs one line:
+    document_uid, counts, limitation codes.
     """
     method = runtime.profile.methods[markdown_parse.ID]
     plan = input.plan
@@ -273,7 +274,7 @@ async def run_parse(input: ParseInput, ports: Ports, runtime: Runtime) -> Regist
     document = await in_thread(markdown_parse.parse, await _read(ports.store, plan.main))
 
     attachments = {"/".join(s for s in a.path.split("/") if s != "."): a for a in plan.attachments}
-    base = plan.main.path.split("/")[:-1]
+    base = [s for s in plan.main.path.split("/")[:-1] if s != "."]
     used: dict[SourceFile, tuple[str, list[str]]] = {}  # -> (first use line, picture refs)
     remote: list[int] = []
     unsupported: list[int] = []
@@ -297,7 +298,7 @@ async def run_parse(input: ParseInput, ports: Ports, runtime: Runtime) -> Regist
     limits = runtime.profile.runtime["preflight"]
     check_limit("IMAGE_LIMIT_EXCEEDED", len(used), limits["max_images"])
 
-    images = []
+    images: dict[str, dict[str, Any]] = {}  # by object key: equal bytes are one image
     for attachment, (line, refs) in used.items():  # one attachment in memory at a time
         data = await _read(ports.store, attachment)
         await in_thread(
@@ -309,17 +310,19 @@ async def run_parse(input: ParseInput, ports: Ports, runtime: Runtime) -> Regist
         attachment_key = method.reuse_key(input.document_uid, [attachment.sha256, ext])
         ref = f"{item_prefix(input.document_uid, attachment_key)}/{name}"
         await ports.store.put_if_absent(ref, data)
-        images.append({"ref": ref, "sha256": attachment.sha256, "size": attachment.size,
-                       "media_type": attachment.media_type, "pictures": refs})  # fmt: skip
+        entry = {"ref": ref, "sha256": attachment.sha256, "size": attachment.size,
+                 "media_type": attachment.media_type, "pictures": []}  # fmt: skip
+        image = images.setdefault(ref, entry)
+        image["pictures"] = sorted(image["pictures"] + refs, key=lambda r: int(r.rsplit("/", 1)[1]))
 
-    facts = {
+    limitation_lines = {
         "HTML_IMAGE_NOT_CAPTURED": document["html_image_lines"],
         "REMOTE_IMAGE_NOT_CAPTURED": remote,
         "IMAGE_FORMAT_NOT_SUPPORTED": unsupported,
     }
     limitations = [
         {"code": code, "detail": "lines " + ", ".join(str(n) for n in sorted(set(lines)))}
-        for code, lines in facts.items()
+        for code, lines in limitation_lines.items()
         if lines
     ]
     summary_input = canonical_json({"document": await in_thread(summary_document, document)})
@@ -328,7 +331,7 @@ async def run_parse(input: ParseInput, ports: Ports, runtime: Runtime) -> Regist
             "schema": "markdown-parse/v1",
             "main": {"ref": plan.main.key, "sha256": plan.main.sha256},
             "document": document,
-            "images": images,
+            "images": list(images.values()),
             "limitations": limitations,
             "summary_input": {
                 "ref": f"{prefix}/summary-input.json",
