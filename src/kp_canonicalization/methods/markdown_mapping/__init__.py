@@ -51,8 +51,9 @@ ID = "markdown-mapping"
 VERSION = 1
 URL = re.compile(r"[A-Za-z][A-Za-z0-9+.-]*:|//")  # spec §3.2 source_target: a URI scheme or //
 LINE_END = re.compile(r"\r\n|\r|\n")  # CommonMark §2.1
-BLANK = re.compile(r"[ \t>]*")  # spec §3.4: quote markers and white space only
-CONTAINER = re.compile(r"[ \t>]*")  # leading indentation and block quote markers
+# Indentation and block quote markers: a line of nothing else is blank (spec §3.4), and before
+# other text they are its containers' (or its own indentation, which no form here depends on).
+MARKS = re.compile(r"[ \t>]*")
 LIST_MARKER = re.compile(r"(?:\d{1,9}[.)]|[-+*])(?:[ \t]+|$)")
 THEMATIC_BREAK = re.compile(r"(?:\*[ \t]*){3,}|(?:-[ \t]*){3,}|(?:_[ \t]*){3,}")  # §4.1
 COMMENTS = re.compile(r"\s*<!--.*?-->(?:\s*<!--.*?-->)*\s*", re.DOTALL)
@@ -85,7 +86,7 @@ async def build(result: dict[str, Any], parsed: dict[str, Any], store: ObjectSto
         return ref
 
     images = {p["picture_id"]: p for p in result["native"]["picture_images"]}
-    lines: dict[str, set[int]] = {
+    limitation_lines: dict[str, set[int]] = {
         "HTML_IMAGE_NOT_CAPTURED": set(parsed["html_image_lines"]),
         "REMOTE_IMAGE_NOT_CAPTURED": set(),
         "IMAGE_FORMAT_NOT_SUPPORTED": set(),
@@ -105,7 +106,7 @@ async def build(result: dict[str, Any], parsed: dict[str, Any], store: ObjectSto
                 uses.setdefault(image, []).append(block["ref"])
             if image is None:
                 # Its first locator: a picture may also hold lines its paragraph left (#345).
-                lines[code].add(block["locators"][0]["line_start"])
+                limitation_lines[code].add(block["locators"][0]["line_start"])
             written = f"![{block.get('alt', '')}]({image or target})"
             block["markdown"] = "\n".join(block.pop("prefix") + x for x in written.split("\n"))
             block |= {"image": image, "native_text": []}
@@ -154,7 +155,7 @@ async def build(result: dict[str, Any], parsed: dict[str, Any], store: ObjectSto
                 "scope": "document",
                 "detail": "lines " + ", ".join(map(str, sorted(found))),
             }  # fmt: skip
-            for code, found in lines.items()
+            for code, found in limitation_lines.items()
             if found
         ],
         "omitted": parsed["omitted"],
@@ -193,7 +194,7 @@ def _coverage(content: dict[str, Any], main: bytes) -> None:
         for n in range(loc["line_start"], loc["line_end"] + 1)
     }
     for n, line in enumerate(source, 1):
-        if n not in held and not BLANK.fullmatch(line):
+        if n not in held and not MARKS.fullmatch(line):
             raise _invalid("COVERAGE", f"line {n}")
     for entry in content["omitted"]:
         for loc in entry["locators"]:
@@ -210,7 +211,7 @@ def _has_form(reason: str, lines: list[str], first: int) -> bool:
             and len(lines) >= 2
             and all(FRONT_MATTER.fullmatch(lines[i]) for i in (0, -1))
         )
-    rest = "".join("\n" + CONTAINER.sub("", line, count=1) for line in lines[1:])
+    rest = "".join("\n" + MARKS.sub("", line, count=1) for line in lines[1:])
     for bare in _bare(lines[0]):
         if reason == "THEMATIC_BREAK" and not rest and THEMATIC_BREAK.fullmatch(bare):
             return True
@@ -226,7 +227,7 @@ def _bare(line: str) -> list[str]:
     no list marker removed, then with one more at a time."""
     found = []
     while True:
-        line = CONTAINER.sub("", line, count=1)
+        line = MARKS.sub("", line, count=1)
         found.append(line)
         m = LIST_MARKER.match(line)
         if m is None:

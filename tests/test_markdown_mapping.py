@@ -379,9 +379,10 @@ def shape(blocks: list[dict]) -> list[tuple]:
 
 
 def reparse_differences(content: dict, source: str) -> list[str]:
-    """How the body Markdown, parsed again, differs from the blocks, beyond the differences spec
-    §3.2 names: the nesting of a block in a block quote or under a list item whose `markdown` is
-    its marker alone, and an image lifted from a table cell, there twice."""
+    """How the body Markdown, parsed again, differs from the blocks, beyond the nesting and the
+    table images spec §3.2 lets differ: the nesting of a block in a block quote or under a list
+    item whose `markdown` is its marker alone, and an image lifted from a table cell, there
+    twice. Kind and text differences (§3.2's other classes) are reported, not excused."""
     lines, blocks = lines_of(source), content["blocks"]
     by_ref = {b["ref"]: b for b in blocks}
 
@@ -410,6 +411,21 @@ def reparse_differences(content: dict, source: str) -> list[str]:
         for i, ((_, _, p), (_, _, q), f) in enumerate(zip(want, got, frees, strict=True))
         if p != q and not f
     ]
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "1.\n       code\n",  # marker alone: the code keeps the item's columns
+        "- a\n\n[l]: /u\n\n    code\n",  # into the list: the omitted definition ended it
+        "- a\n\n***\n\n    code\n",  # into the list: so did the omitted break
+        ">  step\nnext\n==\n",  # lazy line: quoted, its underline makes a heading
+    ],
+)
+async def test_each_class_spec_32_names_is_seen_as_a_kind_or_text_difference(source):
+    parsed, result, store = processed(source.encode(), {})
+    content = await mapping.build(result, parsed, store)
+    assert reparse_differences(content, source) == ["kinds or texts"]
 
 
 @pytest.mark.parametrize("document", DOCUMENTS, ids=lambda p: p.stem)
