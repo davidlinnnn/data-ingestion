@@ -62,4 +62,4 @@ b30715c45fd75d32f5d15524db7ccb1b666f9f51922fc87c8233078b23a6b6b7  out/worker-sum
 dd74973e6c8ef6a335e4326a55b1343c7cfb47edc8c67c1a8c6bcf8a75a29e13  out/worker-sumdev-orchestration.log
 5b64e63973ec4e39ea9c7bcbcb8357dac47d0551def5c8c6151963696970c40f  out/worker-sumdev-summary.log
 d66f7301705e735d822270bc629576b59d268f515c0f9e709954a4bfe002b5ae  out/worker-sumdev-vlm.log
-# out/s3 (the S3 stand-in's data): 5331 files
+# out/s3 (the S3 stand-in's data): 5331 files; sha256 of their sorted per-file sha256 lines (find s3 -type f -print0 | sort -z | xargs -0 shasum -a 256 | shasum -a 256, in out): f3a014f031bac90da3798f5794b6e9ea3757bff7e1d78551e39190d37833463f
