@@ -499,7 +499,7 @@ def chain(exc: BaseException) -> str:
 async def test_a_file_name_reaches_the_error_block_but_no_log_or_exception_text(
     ports, md_runtime, caplog, main, attachments, secret
 ):
-    from kp_canonicalization.worker import Orchestration  # the wrapper that logs a failure
+    from kp_canonicalization.markdown_worker import Orchestration  # logs a failure
 
     start = await start_input(ports, main, attachments)
     plan = await markdown.run_prepare(PrepareInput(start, "run_1"), ports, md_runtime)

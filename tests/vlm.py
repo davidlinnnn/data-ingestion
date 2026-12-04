@@ -12,6 +12,12 @@ CANNED = {
         "figure_type": "diagram",
         "chart_values": [],
     },
+    "standalone-picture-interpretation": {
+        "caption": "A green check mark.",
+        "description": "A green check mark in a circle.",
+        "figure_type": "other",
+        "chart_values": [],
+    },
     "formula": {"latex": "L = 2x + 3y - 7 = 0"},
     "code": {"code": "x = 1"},
 }

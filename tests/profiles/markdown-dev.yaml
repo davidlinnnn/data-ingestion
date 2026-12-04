@@ -1,0 +1,57 @@
+# Draft of markdown@1 (#350; Markdown profile design §5 to §8, §11): free to change until #355
+# releases it by moving it into src/kp_canonicalization/profiles/. The VLM and summary components
+# are the DEV model, Claude Sonnet 5.5 through Anthropic's OpenAI-compatible endpoint.
+profile: markdown@1
+status_rule: v1
+queues: [orchestration, inference, vlm, summary]
+
+methods:
+  markdown-parse@1:
+    components: [markdown-it-py@4.3.0, mdit-py-plugins@0.7.0]
+  picture-ocr@1:
+    components: [rapidocr-ppocrv6-small]
+  standalone-picture-interpretation@1:
+    components: [anthropic/claude-sonnet-5-5]
+  document-summary@2:
+    components: [anthropic/claude-sonnet-5-5]
+  # markdown-mapping runs its check_content and finalize its incomplete(): listed so that a
+  # change to it needs a new version of this profile (#57 M2).
+  canonical-mapping@1:
+    components: []
+  markdown-mapping@1:
+    components: []
+
+# The code besides the mapper package that decides the Canonical content (content spec §8).
+feeds_mapper:
+  markdown-mapping:
+    - src/kp_canonicalization/stages/markdown_finalize.py
+    - src/kp_canonicalization/status_rules/
+
+limitations:
+  - code: EXTENDED_SYNTAX_NOT_INTERPRETED
+    detail: Only CommonMark, tables and the extent of front matter are read; other syntax (task lists, strikethrough, footnotes, math, admonitions) is delivered as written.
+  - code: HTML_NOT_INTERPRETED
+    detail: A raw HTML block other than a comment, an HTML table included, is delivered as written in a text block and not interpreted.
+
+runtime:
+  vlm_request_deadline_s: {connect: 5, total: 60}
+  summary_request_deadline_s: {connect: 5, total: 120}
+  heartbeat_interval_s: 15
+  heartbeat_timeout_s: {inference: 60, vlm: 90, summary: 60}
+  start_to_close_s: {orchestration: 120, inference: 900}
+  activity_retry:
+    orchestration: {initial_s: 2, multiplier: 2, cap_s: 30, max_attempts: 5}
+    inference: {initial_s: 1, multiplier: 2, cap_s: 100, max_attempts: 3}
+    vlm: {initial_s: 2, multiplier: 2, cap_s: 30, max_attempts: 3}
+    summary: {initial_s: 2, multiplier: 2, cap_s: 30, max_attempts: 3}
+  external_start_to_close_slack_s: 300
+  retry: {initial_s: 2, multiplier: 2, cap_s: 30, max_attempts: 3}
+  vlm_concurrency_per_document: 4
+  summary_budget_s: 900
+  summary_concurrency_per_document: 4
+  summary_requests_per_worker: 16
+  request_cap: {per_item: 3, per_section: 40, extra: 20}
+  enrichment_stage_budget_s: {p50: 120, hard: 240}
+  # Design §8, starting values (C2): main file 1 MB, 100 distinct images, 20 million pixels.
+  preflight: {max_bytes: 1000000, max_images: 100, max_image_pixels: 20000000}
+  status_report_budget_s: 1
