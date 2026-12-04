@@ -59,10 +59,10 @@ the promoter's CronJob and its alert route, the image build and the image tag fo
       current: <new tag>
   ```
 
-  The chart renders one Deployment per declared queue of each listed build, named with the tag so that two builds run
-  side by side, and a ConfigMap with this mapping for the promoter. The values change by pull
-  request: CI and CD are separate pipelines, so no pipeline writes a tag here. Argo CD syncs with
-  prune, so a tag removed from the list is a Deployment deleted.
+  The chart renders one Deployment per declared queue of each listed build, named with the tag so
+  that two builds run side by side, and a ConfigMap with this mapping for the promoter. The
+  values change by pull request: CI and CD are separate pipelines, so no pipeline writes a tag
+  here. Argo CD syncs with prune, so a tag removed from the list is a Deployment deleted.
 - **Promoter.** A CronJob in the worker namespace runs `kp-canonicalization promote` every minute
   over that mapping (`promoter.promote`). The namespace holds Processing Profile versions only.
   - *A listed version.* Once Temporal lists every queue the version's file declares for the
@@ -153,14 +153,15 @@ Here "build" means a Worker Deployment version, not a Published View's Build.
    `adoption` mapping (admission spec §3): raise `declaration` by one, set `version`, and state
    `refresh` (`none`, `all` or `{made_by: [paper-pdf@<N>]}`; there is no default). The PR may
    land with step 3's. Admission's `apply-adoption` CronJob applies it once the gate passes:
-   the build is current on every declared queue and a test workflow of the version, on a synthetic
-   page, ended `complete`. Until then each run logs `waiting` with the reason, and requests keep
+   the build is current on every queue of the adoption entry's `queues` (the five without it)
+   and a test workflow of the version, on a synthetic page, ended `complete`. Until then each run logs `waiting` with the reason, and requests keep
    running `paper-pdf@<N>`. Once #98's scan runs, the platform then refreshes: one `process`
    request per document in the scope, with `initiator: platform` and that `adopted_version`.
 
-   Every version deploys a worker for each queue its file declares, with its settings: the
-   promoter and the gate both wait for those queues. A `paper-pdf` file declares none, so it has
-   all five, `d3` included, whether or not it lists `d3-check`; a d3 worker of a version without
+   Every version deploys a worker for each queue its file declares, with its settings, and the
+   promoter waits for those queues. The gate reads them from the adoption entry instead, so a
+   version whose file declares `queues` repeats the same list there; nothing checks that the two
+   agree. A `paper-pdf` file declares none, so it has all five, `d3` included, whether or not it lists `d3-check`; a d3 worker of a version without
    the check is never called and does not reach the d3 service at start.
 5. Only the new or changed method computes. Check the first finished document:
    - the result's `profile` section names `paper-pdf@<N+1>` and the method's `module_digest`;
