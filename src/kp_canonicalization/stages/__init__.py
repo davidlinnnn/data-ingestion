@@ -29,6 +29,7 @@ import hashlib
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any, Literal
+from urllib.parse import urlsplit
 
 from kp_canonicalization.identity import canonical_json
 from kp_canonicalization.methods import DocumentItem, InventoryItem, MethodOutput, MethodUnavailable
@@ -69,7 +70,8 @@ class ProcessingFailure(Exception):
     """A failure that ends the request with a failure report. `reason` is UPPER_SNAKE_CASE;
     `metadata` holds extra string facts (limit and actual values) for the AIP-193 block.
     `retryable` is False exactly when a rerun of the same Processing Profile version must fail
-    the same way (#57 M3)."""
+    the same way (#57 M3). `metadata` may be logged; `source_facts` (file names, image
+    targets: CODING_STANDARDS § Logs and metrics) reach only the error block, through details()."""
 
     def __init__(
         self,
@@ -79,6 +81,7 @@ class ProcessingFailure(Exception):
         message: str,
         retryable: bool = False,
         metadata: dict[str, str] | None = None,
+        source_facts: dict[str, str] | None = None,
     ) -> None:
         super().__init__(message)
         self.cause = cause
@@ -87,6 +90,7 @@ class ProcessingFailure(Exception):
         self.message = message
         self.retryable = retryable
         self.metadata = metadata or {}
+        self.source_facts = source_facts or {}
 
     def details(self) -> dict[str, Any]:
         """JSON-safe form carried across Temporal; error_block() turns it into the AIP-193
@@ -97,7 +101,7 @@ class ProcessingFailure(Exception):
             "reason": self.reason,
             "message": self.message,
             "retryable": self.retryable,
-            "metadata": self.metadata,
+            "metadata": {**self.metadata, **self.source_facts},
         }
 
 
@@ -121,6 +125,78 @@ def error_block(details: dict[str, Any], occurred_at: str, support_ref: str) -> 
 
 def sha256(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
+
+
+def custody_keys(start: Any, custody_bucket: str) -> list[str]:
+    """The object key of each of start's files, in order, when start has every admission spec
+    §10 field with its JSON type, priority normal or low, and files holds exactly one role main
+    and otherwise role attachment, each custody_ref s3://{custody_bucket}/{key}; otherwise
+    raises ProcessingFailure(platform, configuration, INVALID_START_INPUT)."""
+    invalid = ProcessingFailure(
+        "platform", "configuration", "INVALID_START_INPUT", "Invalid workflow start input"
+    )
+    strings = (
+        "request_id",
+        "document_uid",
+        "source_revision_id",
+        "adopted_version",
+        "initiator",
+        "priority",
+        "trace_id",
+    )
+    if (
+        not isinstance(start, dict)
+        or any(not isinstance(start.get(key), str) for key in strings)
+        or type(start.get("adoption_sequence")) is not int
+        or start["priority"] not in ("normal", "low")
+        or not isinstance(start.get("files"), list)
+    ):
+        raise invalid
+    keys = []
+    for file in start["files"]:
+        if (
+            not isinstance(file, dict)
+            or any(
+                not isinstance(file.get(key), str)
+                for key in ("path", "role", "custody_ref", "sha256", "media_type")
+            )
+            or type(file.get("size")) is not int
+            or file["role"] not in ("main", "attachment")
+        ):
+            raise invalid
+        try:
+            ref = urlsplit(file["custody_ref"])
+        except ValueError as exc:
+            raise invalid from exc
+        if (
+            ref.scheme != "s3"
+            or ref.netloc != custody_bucket
+            or not ref.path[1:]
+            or ref.query
+            or ref.fragment
+        ):
+            raise invalid
+        keys.append(ref.path[1:])
+    if [file["role"] for file in start["files"]].count("main") != 1:
+        raise invalid
+    return keys
+
+
+def check_limit(reason: str, actual: int | float, limit: int, **facts: str) -> None:
+    """Raise ProcessingFailure(source, source, reason) with metadata limit, actual and facts
+    when actual exceeds limit."""
+    if actual > limit:
+        raise ProcessingFailure(
+            "source",
+            "source",
+            reason,
+            "Source exceeds the processing limit",
+            metadata={
+                "limit": str(limit),
+                "actual": str(int(actual)) if actual == int(actual) else str(actual),
+                **facts,
+            },
+        )
 
 
 @dataclass(frozen=True)

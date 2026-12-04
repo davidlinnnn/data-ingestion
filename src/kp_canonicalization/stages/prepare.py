@@ -4,7 +4,6 @@ import json
 from contextlib import closing
 from dataclasses import asdict
 from typing import Any
-from urllib.parse import urlsplit
 
 import pypdfium2 as pdfium
 import pypdfium2.raw as pdfium_raw
@@ -19,73 +18,20 @@ from kp_canonicalization.stages import (
     PrepareInput,
     ProcessingFailure,
     Runtime,
+    check_limit,
+    custody_keys,
     in_thread,
     sha256,
 )
 
 
 def _source_key(start: Any, custody_bucket: str) -> str:
-    invalid = ProcessingFailure(
-        "platform", "configuration", "INVALID_START_INPUT", "Invalid workflow start input"
-    )
-    strings = (
-        "request_id",
-        "document_uid",
-        "source_revision_id",
-        "adopted_version",
-        "initiator",
-        "priority",
-        "trace_id",
-    )
-    if (
-        not isinstance(start, dict)
-        or any(not isinstance(start.get(key), str) for key in strings)
-        or type(start.get("adoption_sequence")) is not int
-        or start["priority"] not in ("normal", "low")
-        or not isinstance(start.get("files"), list)
-        or len(start["files"]) != 1
-    ):
-        raise invalid
-    file = start["files"][0]
-    if (
-        not isinstance(file, dict)
-        or any(
-            not isinstance(file.get(key), str)
-            for key in ("path", "role", "custody_ref", "sha256", "media_type")
-        )
-        or type(file.get("size")) is not int
-        or file["role"] != "main"
-        or file["media_type"] != "application/pdf"
-    ):
-        raise invalid
-    try:
-        ref = urlsplit(file["custody_ref"])
-    except ValueError as exc:
-        raise invalid from exc
-    if (
-        ref.scheme != "s3"
-        or ref.netloc != custody_bucket
-        or not ref.path[1:]
-        or ref.query
-        or ref.fragment
-    ):
-        raise invalid
-    return ref.path[1:]
-
-
-def _check_limit(reason: str, actual: int | float, limit: int, **facts: str) -> None:
-    if actual > limit:
+    keys = custody_keys(start, custody_bucket)
+    if len(keys) != 1 or start["files"][0]["media_type"] != "application/pdf":
         raise ProcessingFailure(
-            "source",
-            "source",
-            reason,
-            "Source exceeds the processing limit",
-            metadata={
-                "limit": str(limit),
-                "actual": str(int(actual)) if actual == int(actual) else str(actual),
-                **facts,
-            },
+            "platform", "configuration", "INVALID_START_INPUT", "Invalid workflow start input"
         )
+    return keys[0]
 
 
 def _preflight(data: bytes, limits: dict[str, Any]) -> tuple[int, list[int]]:
@@ -94,13 +40,13 @@ def _preflight(data: bytes, limits: dict[str, Any]) -> tuple[int, list[int]]:
             count = len(document)
             if count == 0:
                 raise ProcessingFailure("source", "source", "CORRUPT_PDF", "PDF has no pages")
-            _check_limit("PAGE_LIMIT_EXCEEDED", count, limits["max_pages"])
+            check_limit("PAGE_LIMIT_EXCEEDED", count, limits["max_pages"])
             no_text = []
             for index in range(count):
                 with closing(document[index]) as page:
                     width, height = page.get_size()
                     pixels = width * height * IMAGES_SCALE**2  # as rendered, not in points
-                    _check_limit(
+                    check_limit(
                         "PIXEL_LIMIT_EXCEEDED",
                         pixels,
                         limits["max_page_pixels"],
@@ -154,7 +100,7 @@ async def run(input: PrepareInput, ports: Ports, runtime: Runtime) -> Plan:
         )
     file = start["files"][0]
     limits = runtime.profile.runtime["preflight"]
-    _check_limit("SIZE_LIMIT_EXCEEDED", file["size"], limits["max_bytes"])
+    check_limit("SIZE_LIMIT_EXCEEDED", file["size"], limits["max_bytes"])
     try:
         data = await ports.store.get(key)
     except ObjectNotFound as exc:
