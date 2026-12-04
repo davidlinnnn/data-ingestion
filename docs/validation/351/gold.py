@@ -62,7 +62,8 @@ def merge(gold: pathlib.Path, items: list[dict], model: str, effort: str) -> int
         for entry in doc["images"]
     }
     answers: dict[str, dict] = {}
-    retry, problems = [], []
+    retry: dict[str, dict] = {}  # by sha256: a failed retry pack names the item again
+    problems = []
     for pack in sorted((gold / "packs").glob("pack-*.json")):
         given = {task["sha256"]: task for task in json.loads(pack.read_text())}
         out = gold / "out" / pack.name
@@ -77,7 +78,7 @@ def merge(gold: pathlib.Path, items: list[dict], model: str, effort: str) -> int
                 answers[answer.sha256] = {**answer.model_dump(), "task": pack.stem}
         for sha, task in given.items():
             if sha not in answers:
-                retry.append(task)
+                retry[sha] = task
     wanted = [item["sha256"] for item in items]
     assert len(set(wanted)) == len(wanted), "gold-items.json repeats an item"
     for item in items:  # the images are what was labelled: they must still be those bytes
@@ -85,7 +86,7 @@ def merge(gold: pathlib.Path, items: list[dict], model: str, effort: str) -> int
     missing = [sha for sha in wanted if sha not in answers]
     if missing:
         # a retry pack is named after the others, so its answers are read on the next merge
-        (gold / "packs" / "pack-retry.json").write_text(json.dumps(retry, indent=1))
+        (gold / "packs" / "pack-retry.json").write_text(json.dumps(list(retry.values()), indent=1))
         print(f"{len(missing)} of {len(wanted)} items lack a valid answer", *problems, sep="\n")
         return 1
     lines = [

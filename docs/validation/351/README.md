@@ -64,8 +64,17 @@ maps of `s03-wafer-defect-review`, and a person settles them:
 | `assets/wafermap-scratch.png` | diagram | chart |
 | `assets/wafermap-legend.png` | diagram | other |
 
-The instruction calls a "map of values" a chart, which is what the three maps are; none has a
-`chart-values/` sidecar, so if they stay charts #352 has no plotted values to score them against.
+The six values are the method's (`standalone-picture-interpretation`), but its prompt gives the
+names without defining them; the one-line definitions in `gold-instruction.md` were written for
+this run. Among them, a "map of values" counts as a chart, which decided the three maps, so that
+disagreement is about the definition as much as about the images. None of the maps has a
+`chart-values/` sidecar: if they stay charts, #352 has no plotted values to score them against.
+`has_text` agrees with the provisional flag on all 92 (the two without text are the check and
+cross icons of `s01-etch-daily-check`).
+
+Transcript line order is not uniform, and #352's OCR measure must not depend on it: screenshots
+are mostly transcribed region by region (header, sidebar, main panel), and chart transcripts mix
+axis ticks with the values printed on the marks in the order they stand in the image.
 The image labelled `table` (`s04-litho-cd-spc/assets/cd-spec-table.png`) kept that label, so the
 edge construct "table pasted as an image" holds.
 

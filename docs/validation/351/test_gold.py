@@ -33,6 +33,7 @@ def test_an_invalid_answer_is_repacked_and_gold_is_written_only_when_all_are_val
         json.dumps([{"sha256": items[1]["sha256"], **good, "extra": 1}])  # unknown key: refused
     )
     assert gold.merge(tmp_path, items, "m", "low") == 1
+    assert len(json.loads((tmp_path / "packs" / "pack-retry.json").read_text())) == 1  # not named twice
     (tmp_path / "out" / "pack-retry.json").write_text(json.dumps([{"sha256": items[1]["sha256"], **good}]))
     assert gold.merge(tmp_path, items, "m", "low") == 0
     lines = [json.loads(line) for line in (tmp_path / "gold.jsonl").read_text().splitlines()]
