@@ -3,29 +3,26 @@ Processing Result mapped to its Canonical content, and the Markdown parts of its
 (docs/design/knowledge-platform-canonical-content-spec.md, the passages marked *Markdown*).
 A method without inventory items, like canonical-mapping, whose check_content it runs.
 
-    build(result, parsed, store) -> dict          the content (spec §3, §4)
+    build(result, parse, store) -> dict           the content (spec §3, §4)
     validate(content, main, store) -> None        spec §6; raises ProcessingFailure
 
-`parsed` is markdown_parse.parse(main). `result` is the request's Processing Result, of which
-build reads:
+`parse` is the parse stage's record (kp_canonicalization.stages.markdown, "markdown-parse/v1"),
+of which build reads `document` (markdown_parse's parsed document), `images` (each distinct
+registered attachment image: its object key `ref`, `sha256`, `size` and the `pictures` that use
+it; a picture in no entry has `image` null) and `limitations` (the document limitations, spec
+§3.5, `{code, detail}`). `result` is the request's Processing Result, of which build reads:
 
     request       request_id, document_uid, source_revision_id, adopted_version,
                   adoption_sequence, files[{role, sha256, size, media_type, ...}]
     profile       id, status_rule, methods[{id, version, components, module_digest}] in profile
                   order, runtime_identity (copied as given: no docling_slim for Markdown)
-    native        picture_images[{picture_id, ref, sha256}]: one entry per picture block whose
-                  source_target is a path (not a URL), picture_id its block ref, ref the full
-                  object key of its registered attachment
-                  (documents/{document_uid}/items/<reuse key>/attachments/{sha256}.{ext}) and
-                  sha256 the attachment's; ref and sha256 null when the attachment's media type
-                  is one the profile does not read
     enrichments   each with its whole content: item_id, method_ref, scope, origin, target_refs,
                   content, evidence_refs (full object keys), status, status_reason, signals
     limitations   the profile's [{code, scope: "profile", detail}]
 
-build adds the document limitations (spec §3.5) after the profile's, and makes an enrichment that
-targets a picture name every picture block with the same image, in block order (spec §3.3).
-A missing artifact raises ProcessingFailure ARTIFACT_MISMATCH.
+The content's limitations are the profile's, then the parse record's with scope "document". An
+enrichment that targets a picture names every picture block of that image, in block order
+(spec §3.3). A missing evidence object raises ProcessingFailure ARTIFACT_MISMATCH.
 """
 
 import re
@@ -49,7 +46,6 @@ from kp_canonicalization.stages import in_thread, sha256
 
 ID = "markdown-mapping"
 VERSION = 1
-URL = re.compile(r"[A-Za-z][A-Za-z0-9+.-]*:|//")  # spec §3.2 source_target: a URI scheme or //
 LINE_END = re.compile(r"\r\n|\r|\n")  # CommonMark §2.1
 # Indentation and block quote markers: a line of nothing else is blank (spec §3.4), and before
 # other text they are its containers' (or its own indentation, which no form here depends on).
@@ -60,60 +56,44 @@ COMMENTS = re.compile(r"\s*<!--.*?-->(?:\s*<!--.*?-->)*\s*", re.DOTALL)
 FRONT_MATTER_OPEN, FRONT_MATTER_CLOSE = re.compile(r"---.*"), re.compile(r"[ \t]*-{3,}[ \t]*")
 
 
-async def build(result: dict[str, Any], parsed: dict[str, Any], store: ObjectStore) -> dict:
+async def build(result: dict[str, Any], parse: dict[str, Any], store: ObjectStore) -> dict:
     """The content of a Markdown request (module docstring)."""
     request = result["request"]
     prefix = f"documents/{request['document_uid']}/items/"
     artifacts: dict[str, dict[str, Any]] = {}
 
-    async def artifact(key: str, kind: str, declared: str | None = None) -> str:
-        ref = key.removeprefix(prefix)  # a key outside the prefix stays whole: REFERENCE_FORM
-        if ref not in artifacts:
-            if declared:
-                size, digest = await store.head(key), declared
-            else:
-                try:
-                    data = await store.get(key)
-                except ObjectNotFound:
-                    raise _mismatch(ref) from None
-                size, digest = len(data), sha256(data)
-            if size is None:
-                raise _mismatch(ref)
-            suffix = PurePosixPath(ref).suffix.lower()
-            media = MEDIA_TYPES.get(suffix, "application/octet-stream")
-            artifacts[ref] = {"ref": ref, "kind": kind, "media_type": media,
-                              "sha256": digest, "size": size}  # fmt: skip
+    def manifest(ref: str, kind: str, digest: str, size: int) -> str:
+        media = MEDIA_TYPES.get(PurePosixPath(ref).suffix.lower(), "application/octet-stream")
+        artifacts[ref] = {"ref": ref, "kind": kind, "media_type": media,
+                          "sha256": digest, "size": size}  # fmt: skip
         return ref
 
-    images = {p["picture_id"]: p for p in result["native"]["picture_images"]}
-    limitation_lines: dict[str, set[int]] = {
-        "HTML_IMAGE_NOT_CAPTURED": set(parsed["html_image_lines"]),
-        "REMOTE_IMAGE_NOT_CAPTURED": set(),
-        "IMAGE_FORMAT_NOT_SUPPORTED": set(),
-    }
+    async def evidence(key: str) -> str:
+        try:
+            data = await store.get(key)
+        except ObjectNotFound:
+            raise _mismatch(key.removeprefix(prefix)) from None
+        return manifest(key.removeprefix(prefix), "evidence", sha256(data), len(data))
+
+    image_of: dict[str, str] = {}  # a picture block's ref -> its image's reference
     uses: dict[str, list[str]] = {}  # an image's reference -> its picture blocks
+    for image in parse["images"]:
+        # A key outside the prefix stays whole and fails REFERENCE_FORM.
+        ref = manifest(image["ref"].removeprefix(prefix), "picture_image", image["sha256"],
+                       image["size"])  # fmt: skip
+        uses[ref] = image["pictures"]
+        image_of |= dict.fromkeys(image["pictures"], ref)
     blocks = []
-    for parsed_block in parsed["blocks"]:
+    for parsed_block in parse["document"]["blocks"]:
         block = dict(parsed_block)
         if block["kind"] == "picture":
-            target, image = block["source_target"], None
-            if URL.match(target):
-                code = "REMOTE_IMAGE_NOT_CAPTURED"
-            elif (entry := images[block["ref"]])["ref"] is None:
-                code = "IMAGE_FORMAT_NOT_SUPPORTED"
-            else:
-                image = await artifact(entry["ref"], "picture_image", entry["sha256"])
-                uses.setdefault(image, []).append(block["ref"])
-            if image is None:
-                # Its first locator: a picture may also hold lines its paragraph left (#345).
-                limitation_lines[code].add(block["locators"][0]["line_start"])
-            written = f"![{block.get('alt', '')}]({image or target})"
+            image = image_of.get(block["ref"])
+            written = f"![{block.get('alt', '')}]({image or block['source_target']})"
             block["markdown"] = "\n".join(block.pop("prefix") + x for x in written.split("\n"))
             block |= {"image": image, "native_text": []}
         elif block["ref"].startswith("#/texts/"):
             block["role_uncertain"] = False
         blocks.append(block)
-    image_of = {ref: image for image, refs in uses.items() for ref in refs}
 
     enrichments = []
     for e in result["enrichments"]:
@@ -127,7 +107,7 @@ async def build(result: dict[str, Any], parsed: dict[str, Any], store: ObjectSto
             | {
                 "target_refs": targets,
                 "status_reason": e["status_reason"] or "",
-                "evidence_refs": [await artifact(key, "evidence") for key in e["evidence_refs"]],
+                "evidence_refs": [await evidence(key) for key in e["evidence_refs"]],
             }
         )
     profile = result["profile"]
@@ -150,15 +130,10 @@ async def build(result: dict[str, Any], parsed: dict[str, Any], store: ObjectSto
         "enrichments": enrichments,
         "limitations": result["limitations"]
         + [
-            {
-                "code": code,
-                "scope": "document",
-                "detail": "lines " + ", ".join(map(str, sorted(found))),
-            }  # fmt: skip
-            for code, found in limitation_lines.items()
-            if found
+            {"code": x["code"], "scope": "document", "detail": x["detail"]}
+            for x in parse["limitations"]
         ],
-        "omitted": parsed["omitted"],
+        "omitted": parse["document"]["omitted"],
         "artifacts": sorted(artifacts.values(), key=lambda a: a["ref"]),
     }
 

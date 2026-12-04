@@ -15,6 +15,12 @@ from kp_canonicalization.methods import markdown_mapping as mapping
 from kp_canonicalization.methods import markdown_parse
 from kp_canonicalization.ports.object_store import DictObjectStore
 from kp_canonicalization.stages import ProcessingFailure
+from kp_canonicalization.stages.markdown import URL
+from tests.stages.test_markdown import (
+    md_runtime,  # noqa: F401  a fixture
+    start_input,
+)
+from tests.stages.test_markdown import parsed as stage_parsed
 
 ROOT = Path(__file__).parents[1]
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -40,16 +46,24 @@ def digest(data: bytes) -> str:
 
 
 def processed(main: bytes, attachments: dict[str, bytes]) -> tuple[dict, dict, DictObjectStore]:
-    """(parsed, result, store) as the Markdown stages would leave them (#348, #349): each path
-    target resolved to `attachments` by its path, the attachments of a read format registered
-    once by sha256, and one Picture OCR result per distinct image naming its first use only."""
-    parsed = markdown_parse.parse(main)
+    """(parse record, result, store) as the Markdown stages leave them (#348's parse.json, #349's
+    result): each path target is the attachment of that path (one made up when absent), those of
+    a read format registered once by sha256, and one Picture OCR result per distinct image naming
+    its first use only. The real stages run in test_the_real_parse_stage_feeds_the_mapper."""
+    document = markdown_parse.parse(main)
     store = DictObjectStore()
     files = [{"role": "main", "sha256": digest(main), "size": len(main),
               "media_type": "text/markdown", "custody_ref": "custody/main"}]  # fmt: skip
-    pictures, enrichments, seen = [], [], set()
-    for block in parsed["blocks"]:
-        if block["kind"] != "picture" or mapping.URL.match(block["source_target"]):
+    images: dict[str, dict] = {}
+    lines: dict[str, list[int]] = {"HTML_IMAGE_NOT_CAPTURED": document["html_image_lines"],
+                                   "REMOTE_IMAGE_NOT_CAPTURED": [],
+                                   "IMAGE_FORMAT_NOT_SUPPORTED": []}  # fmt: skip
+    for block in document["blocks"]:
+        if block["kind"] != "picture":
+            continue
+        line = block["locators"][0]["line_start"]
+        if URL.match(block["source_target"]):
+            lines["REMOTE_IMAGE_NOT_CAPTURED"].append(line)
             continue
         path = unquote(block["source_target"])
         data = attachments.get(path, b"png-for-" + path.encode())
@@ -58,14 +72,22 @@ def processed(main: bytes, attachments: dict[str, bytes]) -> tuple[dict, dict, D
             files.append({"role": "attachment", "sha256": digest(data), "size": len(data),
                           "media_type": media, "custody_ref": f"custody/{path}"})  # fmt: skip
         if media not in EXT:
-            pictures.append({"picture_id": block["ref"], "ref": None, "sha256": None})
+            lines["IMAGE_FORMAT_NOT_SUPPORTED"].append(line)
             continue
         key = f"documents/{UID}/items/{RUNBOOK_ITEM}/attachments/{digest(data)}.{EXT[media]}"
         store.objects[key] = data
-        pictures.append({"picture_id": block["ref"], "ref": key, "sha256": digest(data)})
-        if key not in seen:
-            seen.add(key)
-            enrichments.append(ocr(block["ref"]))
+        entry = {"ref": key, "sha256": digest(data), "size": len(data), "media_type": media,
+                 "pictures": []}  # fmt: skip
+        images.setdefault(key, entry)["pictures"].append(block["ref"])
+    parse = {
+        "document": document,
+        "images": list(images.values()),
+        "limitations": [
+            {"code": code, "detail": "lines " + ", ".join(map(str, sorted(set(found))))}
+            for code, found in lines.items()
+            if found
+        ],
+    }
     result = {
         "request": REQUEST | {"files": files},
         "profile": {
@@ -74,11 +96,10 @@ def processed(main: bytes, attachments: dict[str, bytes]) -> tuple[dict, dict, D
             "methods": EXPECTED["processing"]["methods"],
             "runtime_identity": EXPECTED["processing"]["runtime_identity"],
         },  # fmt: skip
-        "native": {"picture_images": pictures},
-        "enrichments": enrichments,
+        "enrichments": [ocr(image["pictures"][0]) for image in images.values()],
         "limitations": [],
     }
-    return parsed, result, store
+    return parse, result, store
 
 
 def ocr(target: str, content: str = "halted_at  cursor") -> dict:
@@ -102,8 +123,8 @@ def attachments_of(document: Path) -> dict[str, bytes]:
 
 async def mapped(document: Path) -> tuple[bytes, dict, DictObjectStore]:
     main = document.read_bytes()
-    parsed, result, store = processed(main, attachments_of(document))
-    return main, await mapping.build(result, parsed, store), store
+    parse, result, store = processed(main, attachments_of(document))
+    return main, await mapping.build(result, parse, store), store
 
 
 def block(content: dict, ref: str) -> dict:
@@ -137,11 +158,11 @@ async def test_an_image_used_twice_is_one_artifact_and_its_enrichment_names_both
     assert [e["target_refs"] for e in content["enrichments"]] == [["#/pictures/0", "#/pictures/1"]]
 
 
-async def test_images_not_captured_and_html_images_are_document_limitations_by_line():
+async def test_the_document_limitations_follow_the_profiles_and_uncaptured_pictures_keep_targets():
     main = b"a <img src=x.png>\n\n![r](https://h/r.png) ![s](s.svg)\n\n![r2](//h/r.png)\n"
-    parsed, result, store = processed(main, {})
+    parse, result, store = processed(main, {})
     result["limitations"] = [{"code": "HTML_NOT_INTERPRETED", "scope": "profile", "detail": ""}]
-    content = await mapping.build(result, parsed, store)
+    content = await mapping.build(result, parse, store)
     assert content["limitations"] == [
         {"code": "HTML_NOT_INTERPRETED", "scope": "profile", "detail": ""},
         {"code": "HTML_IMAGE_NOT_CAPTURED", "scope": "document", "detail": "lines 1"},
@@ -155,13 +176,40 @@ async def test_images_not_captured_and_html_images_are_document_limitations_by_l
     await mapping.validate(content, main, store)
 
 
-async def test_a_missing_attachment_object_fails_artifact_mismatch():
-    main = RUNBOOK.read_bytes()
-    parsed, result, store = processed(main, attachments_of(RUNBOOK))
-    store.objects.clear()
+async def test_a_missing_evidence_object_fails_artifact_mismatch():
+    parse, result, store = processed(RUNBOOK.read_bytes(), attachments_of(RUNBOOK))
+    result["enrichments"][0]["evidence_refs"] = [f"documents/{UID}/items/{'c' * 64}/crop.png"]
     with pytest.raises(ProcessingFailure) as caught:
-        await mapping.build(result, parsed, store)
+        await mapping.build(result, parse, store)
     assert caught.value.reason == "ARTIFACT_MISMATCH"
+
+
+@pytest.mark.parametrize("document", DOCUMENTS, ids=lambda p: p.stem)
+async def test_the_real_parse_stage_feeds_the_mapper(document, ports, md_runtime):  # noqa: F811
+    """#348's prepare and parse over the document and its real attachments, then build and
+    validate: the parse record is the mapper's input as it stands."""
+    main = document.read_bytes()
+    files = {path: (data, READ.get(Path(path).suffix.lower(), "image/svg+xml"))
+             for path, data in attachments_of(document).items()}  # fmt: skip
+    _, parse = await stage_parsed(ports, md_runtime, main, files)
+    start = json.loads(json.dumps(await start_input(ports, main, files)))
+    result = {
+        "request": start,
+        "profile": {
+            "id": "markdown@1",
+            "status_rule": "v1",
+            "methods": [],
+            "runtime_identity": {"python": "3.12", "build_id": "test-r1"},
+        },  # fmt: skip
+        "enrichments": [ocr(image["pictures"][0]) for image in parse["images"]],
+        "limitations": [],
+    }
+    content = await mapping.build(result, parse, ports.store)
+    await mapping.validate(content, main, ports.store)
+    assert content["artifacts"] == sorted(
+        [{"ref": image["ref"].removeprefix("documents/doc_1/items/"), "kind": "picture_image",
+          "media_type": image["media_type"], "sha256": image["sha256"], "size": image["size"]}
+         for image in parse["images"]], key=lambda a: a["ref"])  # fmt: skip
 
 
 # --- the mapper's guards for what COVERAGE gives up (spec §6) ---------------------------------
@@ -251,8 +299,8 @@ async def test_delivered_text_equals_the_source_and_no_line_is_delivered_in_part
 
 async def test_the_allowed_sharings_of_a_line_are_not_counted_as_delivered_twice():
     main = b"1. ```\n   x\n   ```\n- - ![a](a.png) b ![c](c.png)\n\n![d](d.png) ![e](e.png)\n"
-    parsed, result, store = processed(main, {})
-    content = await mapping.build(result, parsed, store)
+    parse, result, store = processed(main, {})
+    content = await mapping.build(result, parse, store)
     assert delivered_twice(content) == []
     content["blocks"][1].pop("parent")  # the code no longer comes after the item's marker
     assert delivered_twice(content) == [1]
@@ -298,8 +346,8 @@ async def test_control_a_text_line_marked_as_a_thematic_break_fails_coverage():
 
 async def test_control_a_setext_heading_read_as_a_paragraph_and_a_break_is_caught_by_its_guard():
     main = b"Steps\n-----\n\nDo it.\n"
-    parsed, result, store = processed(main, {})
-    content = await mapping.build(result, parsed, store)
+    parse, result, store = processed(main, {})
+    content = await mapping.build(result, parse, store)
     assert setext_read_as_breaks(content, main.decode()) == []
     heading = content["blocks"][0]
     heading |= {"kind": "text", "markdown": "Steps", "locators": [{"kind": "markdown",
@@ -434,8 +482,8 @@ def reparse_differences(content: dict, source: str) -> list[str]:
     ],
 )
 async def test_each_class_spec_32_names_is_seen_as_a_kind_or_text_difference(source):
-    parsed, result, store = processed(source.encode(), {})
-    content = await mapping.build(result, parsed, store)
+    parse, result, store = processed(source.encode(), {})
+    content = await mapping.build(result, parse, store)
     assert reparse_differences(content, source) == ["kinds or texts"]
 
 
@@ -471,8 +519,8 @@ async def test_no_commonmark_example_ends_canonical_invalid_and_only_the_named_r
     otherwise, misdelivered_twice = set(), {}
     for example in examples:
         main = example["markdown"].encode()
-        parsed, result, store = processed(main, {})
-        content = await mapping.build(result, parsed, store)
+        parse, result, store = processed(main, {})
+        content = await mapping.build(result, parse, store)
         await mapping.validate(content, main, store)
         if twice := delivered_twice(content):
             misdelivered_twice[example["example"]] = twice
