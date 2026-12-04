@@ -506,7 +506,7 @@ async def test_a_document_another_batch_created_meanwhile_is_a_stale_declaration
     assert stale.json()["items"][0]["error"]["reason"] == "STALE_DECLARATION"
 
 
-async def passed(media_type: str, version: str, adopted_before: bool) -> tuple[bool, str]:
+async def passed(media_type: str, version: str, adopted_before: bool, queues) -> tuple[bool, str]:
     return True, ""
 
 

@@ -13,6 +13,7 @@ from kp_admission import adoption
 pytestmark = pytest.mark.docker
 
 PDF = "application/pdf"
+MARKDOWN = "text/markdown"
 
 
 class Gate:
@@ -21,9 +22,11 @@ class Gate:
     def __init__(self, waiting: str = "") -> None:
         self.waiting = waiting
         self.calls: list[tuple[str, str, bool]] = []
+        self.queues: list[list[str] | None] = []
 
-    async def __call__(self, media_type: str, version: str, adopted_before: bool):
+    async def __call__(self, media_type: str, version: str, adopted_before: bool, queues=None):
         self.calls.append((media_type, version, adopted_before))
+        self.queues.append(queues)
         return (False, self.waiting) if self.waiting else (True, "")
 
 
@@ -39,6 +42,31 @@ async def test_a_first_declaration_is_adopted_after_the_gate(conn):
     assert (result.result, result.reason) == ("applied", "")
     assert gate.calls == [(PDF, "paper-pdf@1", False)]
     assert await adoption.current(conn, PDF) == ("paper-pdf@1", result.sequence)
+
+
+async def test_the_gate_gets_the_queues_a_declaration_names_or_none(conn):
+    """#343: a version's declared queues reach the gate, which takes five when none are named."""
+    four = ["orchestration", "inference", "vlm", "summary"]
+    gate = Gate()
+
+    await adoption.apply(
+        conn, "t1", {PDF: entry(1), MARKDOWN: entry(1, "markdown@1", queues=four)}, gate
+    )
+
+    assert dict(zip([c[0] for c in gate.calls], gate.queues, strict=True)) == {
+        MARKDOWN: four,
+        PDF: None,
+    }
+
+
+@pytest.mark.parametrize("queues", [[], ["inference", "vlm"], ["orchestration", "orchestration"]])
+async def test_declared_queues_without_orchestration_or_repeated_are_refused(conn, queues):
+    """Every start goes to the orchestration queue, so a version without it would strand them."""
+    gate = Gate()
+
+    [result] = await adoption.apply(conn, "t1", {PDF: entry(1, queues=queues)}, gate)
+
+    assert (result.result, result.reason, gate.calls) == ("refused", "bad_declaration", [])
 
 
 async def test_a_declaration_not_raised_is_skipped_when_it_matches_the_one_in_effect(conn):
@@ -229,7 +257,7 @@ async def test_a_run_that_waited_at_the_gate_does_not_apply_over_a_newer_declara
 
     newer_applied = asyncio.Event()
 
-    async def slow_gate(media_type, version, adopted_before):
+    async def slow_gate(media_type, version, adopted_before, queues):
         await newer_applied.wait()  # an old pod, at the gate while the values move on
         return True, ""
 
@@ -259,7 +287,7 @@ async def test_a_version_adopted_only_by_the_local_command_still_runs_the_gate_t
 
 
 async def test_a_gate_that_raises_leaves_the_media_type_waiting_and_the_others_go_on(conn):
-    async def broken(media_type, version, adopted_before):
+    async def broken(media_type, version, adopted_before, queues):
         if media_type == PDF:
             raise RuntimeError("Temporal unreachable")
         return True, ""

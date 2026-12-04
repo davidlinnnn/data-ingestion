@@ -107,6 +107,7 @@ async def adopted_for(conn: AsyncConnection, version: str) -> str | None:
 NONE = "none"  # the version of a declared cancellation
 CHECK_PREFIX = "chk_"  # the gate's test workflow IDs; admission keeps no request for them
 Version = Annotated[str, pydantic.StringConstraints(pattern=r"^[a-z0-9-]+@[1-9][0-9]*$")]
+QueueName = Annotated[str, pydantic.StringConstraints(pattern=r"^[a-z0-9-]+$")]
 
 
 class MadeBy(pydantic.BaseModel, extra="forbid"):
@@ -124,11 +125,22 @@ class Declared(pydantic.BaseModel, extra="forbid"):
     refresh: Refresh  # required: no default scope (#57 B8)
     withdrawn: list[Version] = []
     kept: list[Version] = []
+    # The version's queues, for the gate only (#343); None: the five of a profile declaring none.
+    queues: list[QueueName] | None = None
 
     @pydantic.model_validator(mode="after")
     def _cancel_refreshes_nothing(self) -> "Declared":
         if self.version == NONE and self.refresh != "none":
             raise ValueError("a cancellation refreshes nothing")
+        return self
+
+    @pydantic.model_validator(mode="after")
+    def _queues_hold_orchestration_once(self) -> "Declared":
+        # Every start goes to the orchestration queue: without it each start would be stranded.
+        if self.queues is not None and (
+            "orchestration" not in self.queues or len(set(self.queues)) < len(self.queues)
+        ):
+            raise ValueError("queues name orchestration and no queue twice")
         return self
 
 
@@ -145,9 +157,9 @@ class Applied:
     sequence: int | None = None
 
 
-Gate = Callable[[str, str, bool], Awaitable[tuple[bool, str]]]
-"""(media_type, version, adopted before) -> (passed, reason): whether the version may be adopted
-now, and a reason code for waiting or for passing on a fallback."""
+Gate = Callable[[str, str, bool, list[str] | None], Awaitable[tuple[bool, str]]]
+"""(media_type, version, adopted before, declared queues or None) -> (passed, reason): whether the
+version may be adopted now, and a reason code for waiting or for passing on a fallback."""
 
 
 async def apply(
@@ -254,7 +266,7 @@ async def _apply_one(
         )
         before = bool(await adopted.fetchone())
         try:
-            passed, reason = await gate(media_type, entry.version, before)
+            passed, reason = await gate(media_type, entry.version, before, entry.queues)
         except Exception:
             log.warning("adoption gate of %s failed", media_type, exc_info=True)
             passed, reason = False, "gate_unavailable"

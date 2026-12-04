@@ -12,9 +12,11 @@ from pathlib import Path
 
 import psycopg
 import pytest
+from psycopg.types.json import Jsonb
 from temporalio.common import WorkflowIDReusePolicy
 from temporalio.service import RPCError, RPCStatusCode
 
+from kp_admission import adoption
 from kp_admission.dispatcher import (
     BACKOFF_CAP_S,
     SEARCH_ATTRIBUTES,
@@ -82,6 +84,34 @@ async def test_the_dispatcher_starts_the_canonical_workflow_with_the_start_input
     assert await cursor.fetchone() == (1, True, described.run_id)
     assert await dispatch_due(conn, temporal_start(temporal, queue)) == 0
     assert await runs(temporal, request_id) == 1
+
+
+async def test_each_request_starts_the_workflow_of_its_adopted_versions_family(conn, temporal):
+    """#343: the workflow type is the family of the version adopted for the main file's media
+    type, on that version's orchestration queue."""
+    markdown = [{**FILES[0], "path": "notes.md", "media_type": "text/markdown"}]
+    sequence = await adoption.adopt(
+        conn, tenant_id="t1", media_type="text/markdown", version="markdown@1"
+    )
+    uid, srv = await revision(conn)
+    await conn.execute(
+        "UPDATE source_revision SET files = %s WHERE source_revision_id = %s",
+        (Jsonb(markdown), srv),
+    )
+    version, _ = await adoption.current(conn, "text/markdown") or ("", 0)
+    md, _ = await request(conn, uid, srv, adopted_version=version, adoption_sequence=sequence)
+    pdf, _ = await request(conn, *await revision(conn))
+
+    assert await dispatch_due(conn, temporal_start(temporal, task_queue)) == 2
+
+    started = {}
+    for request_id in (md, pdf):
+        described = await temporal.get_workflow_handle(request_id).describe()
+        started[request_id] = (described.workflow_type, described.task_queue)
+    assert started == {
+        md: ("markdown", "markdown-1.orchestration"),
+        pdf: ("paper-pdf", "paper-pdf-1.orchestration"),
+    }
 
 
 async def test_a_row_one_dispatcher_holds_does_not_block_another(conn, dsn, temporal):

@@ -1,10 +1,13 @@
-"""The adoption gate on a real Temporal server (#261): the version's five queues on its current
-build, and a test workflow whose result is complete, on that build. A stand-in for the canonical
-workflow returns what the test sets, so it ends `COMPLETED` in Temporal whatever its outcome."""
+"""The adoption gate on a real Temporal server (#261, #343): the queues the version declares, five
+when it declares none, on its current build, and a test workflow whose result is complete, on that
+build. A stand-in for the canonical workflow of any family returns what the test sets, so it ends
+`COMPLETED` in Temporal whatever its outcome."""
 
 import asyncio
 import contextlib
+import logging
 import random
+from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -18,30 +21,32 @@ from temporalio.api.workflowservice.v1 import (
     SetWorkerDeploymentCurrentVersionRequest,
 )
 from temporalio.client import Client
-from temporalio.common import VersioningBehavior, WorkerDeploymentVersion
+from temporalio.common import RawValue, VersioningBehavior, WorkerDeploymentVersion
 from temporalio.service import RPCError
 from temporalio.worker import UnsandboxedWorkflowRunner, Worker, WorkerDeploymentConfig
 
 from kp_admission import adoption, gate
-from kp_admission.dispatcher import QUEUES, WORKFLOW, deployment_name
+from kp_admission.dispatcher import QUEUES, deployment_name
 from kp_admission.storage import FakeObjectStore
 from kp_canonicalization.promoter import promote
 
 pytestmark = pytest.mark.docker
 
 PDF = "application/pdf"
+MARKDOWN = "text/markdown"
 STARTS: list[dict[str, Any]] = []
 CANDIDATE = {"ref": "documents/doc_c/revisions/crv_c.json", "sha256": "0" * 64, "size": 2}
 OUTCOME: dict[str, Any] = {"outcome": "complete", "candidate": CANDIDATE}
 
 
-@workflow.defn(name=WORKFLOW)
+@workflow.defn(dynamic=True)
 class StandIn:
-    """Returns OUTCOME, as the canonical workflow returns its result."""
+    """Returns OUTCOME, as the canonical workflow of any family returns its result."""
 
     @workflow.run
-    async def run(self, start: Any) -> dict[str, Any]:
-        STARTS.append(start)
+    async def run(self, args: Sequence[RawValue]) -> dict[str, Any]:
+        start = workflow.payload_converter().from_payload(args[0].payload, dict)
+        STARTS.append({**start, "workflow_type": workflow.info().workflow_type})
         return dict(OUTCOME)
 
 
@@ -97,10 +102,12 @@ async def current(client: Client, deployment: str) -> str | None:
     return info.routing_config.current_deployment_version.build_id
 
 
-async def settled(check: gate.TemporalGate, version: str, adopted_before: bool = False):
+async def settled(
+    check: gate.TemporalGate, version: str, adopted_before: bool = False, media_type: str = PDF
+):
     """Runs the gate as its CronJob does until it stops waiting on the test workflow."""
     for _ in range(100):
-        passed, reason = await check(PDF, version, adopted_before)
+        passed, reason = await check(media_type, version, adopted_before)
         if reason not in ("check_started", "check_running"):
             return passed, reason
         await asyncio.sleep(0.2)
@@ -130,26 +137,54 @@ async def test_a_version_not_deployed_or_not_on_all_five_queues_waits(make_gate,
     assert all(s["adopted_version"] != version for s in STARTS)
 
 
-async def test_a_current_build_missing_a_queue_waits(make_gate, temporal, version):
-    """A build made current without its d3 workers, as Temporal allows on request."""
-    deployment = deployment_name(version)
-    async with build(temporal, version, "r1", queues=QUEUES[:4]):
-        for _ in range(80):
-            try:
-                await temporal.workflow_service.set_worker_deployment_current_version(
-                    SetWorkerDeploymentCurrentVersionRequest(
-                        namespace=temporal.namespace,
-                        deployment_name=deployment,
-                        build_id="r1",
-                        ignore_missing_task_queues=True,
-                    )
+async def make_current(client: Client, deployment: str, build_id: str) -> None:
+    """Makes a build current whatever queues it polls, as Temporal allows on request, and waits
+    for the routing change to complete."""
+    for _ in range(80):
+        try:
+            await client.workflow_service.set_worker_deployment_current_version(
+                SetWorkerDeploymentCurrentVersionRequest(
+                    namespace=client.namespace,
+                    deployment_name=deployment,
+                    build_id=build_id,
+                    ignore_missing_task_queues=True,
                 )
-                break
-            except RPCError:  # the build has not polled yet
-                await asyncio.sleep(0.25)
+            )
+            break
+        except RPCError:  # the build has not polled yet
+            await asyncio.sleep(0.25)
+    for _ in range(80):
+        if await current(client, deployment) == build_id:
+            return
+        await asyncio.sleep(0.25)
+    raise TimeoutError("the routing change did not complete")
+
+
+async def test_a_current_build_missing_a_queue_waits(make_gate, temporal, version):
+    """A build made current without its d3 workers: a version that declares no queues needs five."""
+    async with build(temporal, version, "r1", queues=QUEUES[:4]):
+        await make_current(temporal, deployment_name(version), "r1")
         result = await make_gate()(PDF, version, True)
 
     assert result == (False, "queues_not_polled")
+
+
+async def test_a_version_declaring_four_queues_needs_those_four(
+    make_gate, temporal, version, caplog
+):
+    """A Markdown-like version has no d3 queue (#343): the gate waits for what it declares."""
+    four = ["orchestration", "inference", "vlm", "summary"]
+    caplog.set_level(logging.INFO, logger="kp_admission.gate")
+    async with build(temporal, version, "r1", queues=QUEUES[:4]):
+        await make_current(temporal, deployment_name(version), "r1")
+        check = make_gate()
+        declared = await check(PDF, version, True, four)
+        missing = await check(PDF, version, True, ["orchestration", "inference", "vlm", "d3"])
+
+    assert declared == (True, "")
+    assert missing == (False, "queues_not_polled")
+    [waited] = [r for r in caplog.records if r.getMessage() == "queues not polled"]
+    assert waited.correlation["missing"] == [f"{deployment_name(version)}.d3"]  # type: ignore[attr-defined]
 
 
 async def test_a_new_version_passes_once_its_test_workflow_completes_on_the_current_build(
@@ -176,6 +211,36 @@ async def test_a_new_version_passes_once_its_test_workflow_completes_on_the_curr
     [file] = start["files"]
     assert file["custody_ref"] == f"s3://kp-custody/checks/{file['sha256']}"
     assert await make_gate.store.head(f"checks/{file['sha256']}")  # type: ignore[attr-defined]
+
+
+async def test_a_markdown_version_is_tested_with_the_markdown_file_and_its_attachment(
+    make_gate, temporal, monkeypatch
+):
+    monkeypatch.setitem(OUTCOME, "outcome", "complete")
+    version = f"gate-md@{random.randrange(1, 10**9)}"
+    check = make_gate()
+    async with build(temporal, version, "r1"):
+        assert await check(MARKDOWN, version, False) == (False, "check_started")
+        result = await settled(check, version, media_type=MARKDOWN)
+
+    assert result == (True, "")
+    [start] = [s for s in STARTS if s["adopted_version"] == version]
+    assert start["workflow_type"] == "gate-md"  # the family of the version
+    main, attachment = start["files"]
+    assert (main["role"], main["media_type"]) == ("main", MARKDOWN)
+    assert (attachment["role"], attachment["media_type"]) == ("attachment", "image/png")
+    store = make_gate.store  # type: ignore[attr-defined]
+    text = store.content[f"checks/{main['sha256']}"].decode()
+    assert f"]({attachment['path']})" in text  # the main file refers to its attachment
+    for file in (main, attachment):
+        assert file["custody_ref"] == f"s3://kp-custody/checks/{file['sha256']}"
+
+
+async def test_a_media_type_without_a_check_file_waits(make_gate, temporal, version):
+    async with build(temporal, version, "r1"):
+        result = await make_gate()("image/png", version, False)
+
+    assert result == (False, "no_check_file")
 
 
 async def test_a_test_workflow_whose_result_is_failed_blocks_and_is_replaced_by_a_new_one(
