@@ -46,3 +46,4 @@ Under [80/](80/), one folder per build ticket. "Seam B" runs this repo's code on
 | [178](178/README.md) | The Temporal side of Worker Deployments per Processing Profile version |
 | [184](184/storage_probe.py) | The storage behaviour the upload design relies on (a probe; results in the file upload design, section 6.7) |
 | [351](351/README.md) | The Markdown corpus for `markdown@1`'s validation (#352): 20 document packages, 92 distinct images, the edge constructs, statistics and the gold plan |
+| [350](350/README.md) | `markdown@1`'s draft end to end on a local Temporal: the runbook, the M1 SOP and s01 against the DEV model, 100 images with a killed inference worker, 20 x 1 MB at once against the orchestration cap; OCR seconds, start-up and memory |

@@ -1,0 +1,134 @@
+{
+ "run": "8e25fb",
+ "case": "images",
+ "images": 100,
+ "image_size": [
+  1200,
+  800
+ ],
+ "lines_per_image": 16,
+ "stand_in_vlm_delay_s": 5.8,
+ "A": {
+  "exit": 0,
+  "outcome": "complete",
+  "document_s": 151.2,
+  "startup_s": {
+   "orchestration": 0.8,
+   "inference": 0.63,
+   "vlm": 0.63,
+   "summary": 0.64
+  },
+  "peak_rss_mib": {
+   "a-orchestration": 196.9,
+   "a-inference": 1375.6,
+   "a-vlm": 205.6,
+   "a-summary": 185.5
+  },
+  "ocr_activity_s": 55.4,
+  "ocr_s_per_image": 0.55,
+  "activities": [
+   {
+    "activity": "prepare",
+    "attempt": 1,
+    "s": 0.01
+   },
+   {
+    "activity": "report",
+    "attempt": 1,
+    "s": 0.01
+   },
+   {
+    "activity": "parse",
+    "attempt": 1,
+    "s": 1.25
+   },
+   {
+    "activity": "report",
+    "attempt": 1,
+    "s": 0.0
+   },
+   {
+    "activity": "report",
+    "attempt": 1,
+    "s": 0.01
+   },
+   {
+    "activity": "inventory",
+    "attempt": 1,
+    "s": 0.01
+   },
+   {
+    "activity": "report",
+    "attempt": 1,
+    "s": 0.0
+   },
+   {
+    "activity": "report",
+    "attempt": 1,
+    "s": 0.0
+   },
+   {
+    "activity": "enrich_local",
+    "attempt": 1,
+    "s": 55.37
+   },
+   {
+    "activity": "enrich_vlm",
+    "attempt": 1,
+    "s": 149.21
+   },
+   {
+    "activity": "summary_sections",
+    "attempt": 1,
+    "s": 0.02
+   },
+   {
+    "activity": "summary_overview",
+    "attempt": 1,
+    "s": 0.03
+   },
+   {
+    "activity": "finalize",
+    "attempt": 1,
+    "s": 0.45
+   },
+   {
+    "activity": "report",
+    "attempt": 1,
+    "s": 0.01
+   },
+   {
+    "activity": "report",
+    "attempt": 1,
+    "s": 0.01
+   },
+   {
+    "activity": "report",
+    "attempt": 1,
+    "s": 0.0
+   }
+  ],
+  "activity_retries_or_timeouts": 0,
+  "ocr_no_text": 0
+ },
+ "B": {
+  "outcome": "complete",
+  "document_s": 150.4,
+  "ocr_registered_at_kill": 33,
+  "ocr_attempt": 2,
+  "reused_on_retry": 33,
+  "run_on_retry": 67,
+  "equals_A": {
+   "native": true,
+   "inventory": true,
+   "profile": true,
+   "enrichment_contents": true
+  }
+ },
+ "dense_image": {
+  "pixels": 20000000,
+  "lines_drawn": 120,
+  "lines_read": 116,
+  "ocr_s": 2.7
+ }
+}

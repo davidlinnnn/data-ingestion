@@ -1,0 +1,123 @@
+{
+ "run": "8e25fb",
+ "case": "large",
+ "one": {
+  "all_s": 93.7,
+  "documents": [
+   {
+    "outcome": "complete",
+    "reason": null,
+    "activity_s": {
+     "prepare": 0.02,
+     "report": 0.2,
+     "parse": 0.47,
+     "inventory": 0.05,
+     "enrich_local": 0.01,
+     "enrich_vlm": 0.02,
+     "summary_sections": 0.19,
+     "summary_chunk": 344.51,
+     "summary_overview": 5.82,
+     "finalize": 0.19
+    },
+    "summary_requests": 845
+   }
+  ],
+  "startup_s": {
+   "orchestration": 0.62,
+   "inference": 0.73,
+   "vlm": 0.75,
+   "summary": 0.6
+  },
+  "peak_rss_mib": {
+   "large-one-orchestration": 245.6,
+   "large-one-inference": 185.2,
+   "large-one-vlm": 185.3,
+   "large-one-summary": 206.8
+  }
+ },
+ "four": {
+  "all_s": 293.0,
+  "documents": [
+   {
+    "outcome": "complete",
+    "reason": null,
+    "activity_s": {
+     "prepare": 0.02,
+     "report": 0.22,
+     "parse": 0.91,
+     "inventory": 0.07,
+     "enrich_local": 0.0,
+     "enrich_vlm": 0.01,
+     "summary_sections": 0.56,
+     "summary_chunk": 359.94,
+     "summary_overview": 8.19,
+     "finalize": 0.2
+    },
+    "summary_requests": 845
+   },
+   {
+    "outcome": "complete",
+    "reason": null,
+    "activity_s": {
+     "prepare": 0.02,
+     "report": 0.38,
+     "parse": 0.92,
+     "inventory": 0.06,
+     "enrich_local": 0.0,
+     "enrich_vlm": 0.01,
+     "summary_sections": 0.64,
+     "summary_chunk": 339.8,
+     "summary_overview": 8.04,
+     "finalize": 0.18
+    },
+    "summary_requests": 844
+   },
+   {
+    "outcome": "complete",
+    "reason": null,
+    "activity_s": {
+     "prepare": 0.02,
+     "report": 0.36,
+     "parse": 1.48,
+     "inventory": 0.07,
+     "enrich_local": 0.01,
+     "enrich_vlm": 0.02,
+     "summary_sections": 0.24,
+     "summary_chunk": 352.36,
+     "summary_overview": 9.37,
+     "finalize": 0.21
+    },
+    "summary_requests": 845
+   },
+   {
+    "outcome": "complete",
+    "reason": null,
+    "activity_s": {
+     "prepare": 0.03,
+     "report": 0.4,
+     "parse": 1.52,
+     "inventory": 0.07,
+     "enrich_local": 0.01,
+     "enrich_vlm": 0.01,
+     "summary_sections": 0.68,
+     "summary_chunk": 337.65,
+     "summary_overview": 11.65,
+     "finalize": 0.21
+    },
+    "summary_requests": 844
+   }
+  ],
+  "startup_s": {
+   "orchestration": 0.64,
+   "inference": 0.62,
+   "vlm": 0.57,
+   "summary": 0.64
+  },
+  "peak_rss_mib": {
+   "large-four-orchestration": 314.8,
+   "large-four-inference": 184.4,
+   "large-four-vlm": 184.8,
+   "large-four-summary": 272.8
+  }
+ }
+}

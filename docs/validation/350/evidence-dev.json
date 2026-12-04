@@ -1,0 +1,477 @@
+{
+ "run": "bc53fa",
+ "case": "dev",
+ "startup_s": {
+  "orchestration": 0.62,
+  "inference": 0.64,
+  "vlm": 0.64,
+  "summary": 0.64
+ },
+ "documents": {
+  "runbook-en": {
+   "exit": 0,
+   "seconds": 0.5,
+   "outcome": "complete",
+   "calls": {},
+   "content_checks": "passed",
+   "enrichments": [
+    [
+     "document-summary:#",
+     "unverified",
+     "NO_TEXT"
+    ]
+   ],
+   "activities": [
+    {
+     "activity": "prepare",
+     "attempt": 1
+    },
+    {
+     "activity": "report",
+     "attempt": 1
+    },
+    {
+     "activity": "parse",
+     "attempt": 1
+    },
+    {
+     "activity": "report",
+     "attempt": 1
+    },
+    {
+     "activity": "report",
+     "attempt": 1
+    },
+    {
+     "activity": "inventory",
+     "attempt": 1
+    },
+    {
+     "activity": "report",
+     "attempt": 1
+    },
+    {
+     "activity": "report",
+     "attempt": 1
+    },
+    {
+     "activity": "enrich_local",
+     "attempt": 1
+    },
+    {
+     "activity": "enrich_vlm",
+     "attempt": 1
+    },
+    {
+     "activity": "summary_sections",
+     "attempt": 1
+    },
+    {
+     "activity": "summary_chunk",
+     "attempt": 1
+    },
+    {
+     "activity": "summary_overview",
+     "attempt": 1
+    },
+    {
+     "activity": "finalize",
+     "attempt": 1
+    },
+    {
+     "activity": "report",
+     "attempt": 1
+    },
+    {
+     "activity": "report",
+     "attempt": 1
+    },
+    {
+     "activity": "report",
+     "attempt": 1
+    }
+   ]
+  },
+  "m1-sop": {
+   "exit": 0,
+   "seconds": 2.8,
+   "outcome": "complete",
+   "calls": {
+    "standalone-picture-interpretation@1": {
+     "calls": 1,
+     "input": 1532,
+     "output": 147
+    }
+   },
+   "content_checks": "passed",
+   "enrichments": [
+    [
+     "picture-ocr:#/pictures/0",
+     "unverified",
+     null
+    ],
+    [
+     "standalone-picture-interpretation:#/pictures/0/caption",
+     "unverified",
+     null
+    ],
+    [
+     "standalone-picture-interpretation:#/pictures/0/chart_values",
+     "unverified",
+     null
+    ],
+    [
+     "standalone-picture-interpretation:#/pictures/0/description",
+     "unverified",
+     null
+    ],
+    [
+     "standalone-picture-interpretation:#/pictures/0/figure_type",
+     "unverified",
+     null
+    ],
+    [
+     "document-summary:#",
+     "unverified",
+     "NO_TEXT"
+    ]
+   ],
+   "activities": [
+    {
+     "activity": "prepare",
+     "attempt": 1
+    },
+    {
+     "activity": "report",
+     "attempt": 1
+    },
+    {
+     "activity": "parse",
+     "attempt": 1
+    },
+    {
+     "activity": "report",
+     "attempt": 1
+    },
+    {
+     "activity": "report",
+     "attempt": 1
+    },
+    {
+     "activity": "inventory",
+     "attempt": 1
+    },
+    {
+     "activity": "report",
+     "attempt": 1
+    },
+    {
+     "activity": "report",
+     "attempt": 1
+    },
+    {
+     "activity": "enrich_local",
+     "attempt": 1
+    },
+    {
+     "activity": "enrich_vlm",
+     "attempt": 1
+    },
+    {
+     "activity": "summary_sections",
+     "attempt": 1
+    },
+    {
+     "activity": "summary_chunk",
+     "attempt": 1
+    },
+    {
+     "activity": "summary_overview",
+     "attempt": 1
+    },
+    {
+     "activity": "finalize",
+     "attempt": 1
+    },
+    {
+     "activity": "report",
+     "attempt": 1
+    },
+    {
+     "activity": "report",
+     "attempt": 1
+    },
+    {
+     "activity": "report",
+     "attempt": 1
+    }
+   ]
+  },
+  "s01-etch-daily-check": {
+   "exit": 0,
+   "seconds": 10.8,
+   "outcome": "complete",
+   "calls": {
+    "standalone-picture-interpretation@1": {
+     "calls": 7,
+     "input": 14285,
+     "output": 3126
+    }
+   },
+   "content_checks": "passed",
+   "enrichments": [
+    [
+     "picture-ocr:#/pictures/0",
+     "unverified",
+     null
+    ],
+    [
+     "picture-ocr:#/pictures/1",
+     "unverified",
+     null
+    ],
+    [
+     "picture-ocr:#/pictures/2",
+     "unverified",
+     null
+    ],
+    [
+     "picture-ocr:#/pictures/3",
+     "unverified",
+     null
+    ],
+    [
+     "picture-ocr:#/pictures/4",
+     "unverified",
+     "NO_TEXT"
+    ],
+    [
+     "picture-ocr:#/pictures/6",
+     "unverified",
+     null
+    ],
+    [
+     "picture-ocr:#/pictures/13",
+     "unverified",
+     null
+    ],
+    [
+     "standalone-picture-interpretation:#/pictures/0/caption",
+     "unverified",
+     null
+    ],
+    [
+     "standalone-picture-interpretation:#/pictures/0/chart_values",
+     "unverified",
+     null
+    ],
+    [
+     "standalone-picture-interpretation:#/pictures/0/description",
+     "unverified",
+     null
+    ],
+    [
+     "standalone-picture-interpretation:#/pictures/0/figure_type",
+     "unverified",
+     null
+    ],
+    [
+     "standalone-picture-interpretation:#/pictures/1/caption",
+     "unverified",
+     null
+    ],
+    [
+     "standalone-picture-interpretation:#/pictures/1/chart_values",
+     "unverified",
+     null
+    ],
+    [
+     "standalone-picture-interpretation:#/pictures/1/description",
+     "unverified",
+     null
+    ],
+    [
+     "standalone-picture-interpretation:#/pictures/1/figure_type",
+     "unverified",
+     null
+    ],
+    [
+     "standalone-picture-interpretation:#/pictures/2/caption",
+     "unverified",
+     null
+    ],
+    [
+     "standalone-picture-interpretation:#/pictures/2/chart_values",
+     "unverified",
+     null
+    ],
+    [
+     "standalone-picture-interpretation:#/pictures/2/description",
+     "unverified",
+     null
+    ],
+    [
+     "standalone-picture-interpretation:#/pictures/2/figure_type",
+     "unverified",
+     null
+    ],
+    [
+     "standalone-picture-interpretation:#/pictures/3/caption",
+     "unverified",
+     null
+    ],
+    [
+     "standalone-picture-interpretation:#/pictures/3/chart_values",
+     "unverified",
+     null
+    ],
+    [
+     "standalone-picture-interpretation:#/pictures/3/description",
+     "unverified",
+     null
+    ],
+    [
+     "standalone-picture-interpretation:#/pictures/3/figure_type",
+     "unverified",
+     null
+    ],
+    [
+     "standalone-picture-interpretation:#/pictures/4/caption",
+     "unverified",
+     null
+    ],
+    [
+     "standalone-picture-interpretation:#/pictures/4/chart_values",
+     "unverified",
+     null
+    ],
+    [
+     "standalone-picture-interpretation:#/pictures/4/description",
+     "unverified",
+     null
+    ],
+    [
+     "standalone-picture-interpretation:#/pictures/4/figure_type",
+     "unverified",
+     null
+    ],
+    [
+     "standalone-picture-interpretation:#/pictures/6/caption",
+     "unverified",
+     null
+    ],
+    [
+     "standalone-picture-interpretation:#/pictures/6/chart_values",
+     "unverified",
+     null
+    ],
+    [
+     "standalone-picture-interpretation:#/pictures/6/description",
+     "unverified",
+     null
+    ],
+    [
+     "standalone-picture-interpretation:#/pictures/6/figure_type",
+     "unverified",
+     null
+    ],
+    [
+     "standalone-picture-interpretation:#/pictures/13/caption",
+     "unverified",
+     null
+    ],
+    [
+     "standalone-picture-interpretation:#/pictures/13/chart_values",
+     "unverified",
+     null
+    ],
+    [
+     "standalone-picture-interpretation:#/pictures/13/description",
+     "unverified",
+     null
+    ],
+    [
+     "standalone-picture-interpretation:#/pictures/13/figure_type",
+     "unverified",
+     null
+    ],
+    [
+     "document-summary:#",
+     "unverified",
+     "NO_TEXT"
+    ]
+   ],
+   "activities": [
+    {
+     "activity": "prepare",
+     "attempt": 1
+    },
+    {
+     "activity": "report",
+     "attempt": 1
+    },
+    {
+     "activity": "parse",
+     "attempt": 1
+    },
+    {
+     "activity": "report",
+     "attempt": 1
+    },
+    {
+     "activity": "report",
+     "attempt": 1
+    },
+    {
+     "activity": "inventory",
+     "attempt": 1
+    },
+    {
+     "activity": "report",
+     "attempt": 1
+    },
+    {
+     "activity": "report",
+     "attempt": 1
+    },
+    {
+     "activity": "enrich_local",
+     "attempt": 1
+    },
+    {
+     "activity": "enrich_vlm",
+     "attempt": 1
+    },
+    {
+     "activity": "summary_sections",
+     "attempt": 1
+    },
+    {
+     "activity": "summary_chunk",
+     "attempt": 1
+    },
+    {
+     "activity": "summary_overview",
+     "attempt": 1
+    },
+    {
+     "activity": "finalize",
+     "attempt": 1
+    },
+    {
+     "activity": "report",
+     "attempt": 1
+    },
+    {
+     "activity": "report",
+     "attempt": 1
+    },
+    {
+     "activity": "report",
+     "attempt": 1
+    }
+   ]
+  }
+ },
+ "calls_total": 8
+}
