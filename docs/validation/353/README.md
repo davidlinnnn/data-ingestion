@@ -99,7 +99,12 @@ OCR, the stand-in VLM answering after 4.5 s and the summary after 2.4 s (the DEV
 
 The measured drain is 116 % of the OCR-bound forecast written before the run. The gap is the worker's
 time per image beyond the OCR call (registration and heartbeats, about 11 %): with the worker's own
-seconds the formula gives 98 %. So size OCR pods with the in-worker seconds, as the scenarios do.
+seconds the formula gives 98 %. That cause is inferred, not measured. Size OCR pods with the
+in-worker seconds, as the scenarios do.
+
+What this burst did not test: it lasted 59 s of arrivals, not 10 minutes, and was OCR-bound. The
+VLM and summary terms never bound the drain (their backlogs peaked at 7 and 8 with one worker each),
+so a queue that grows slowly over a 10-minute wave would not show here.
 The prediction written before the run said 212 s: it divided the VLM work by the 5 Activity slots,
 but each `enrich_vlm` Activity sends `vlm_concurrency_per_document` requests at once. `run.py` now
 divides by 20; `evidence-burst.json`'s `predicted` keeps what that run wrote.
@@ -129,12 +134,15 @@ receipt of the attempt (`requests/{request_id}/attempts/{run_id}/receipts/`, all
 its lock before each send, to enforce `request_cap` across Activities that send at once. A
 document's n-th request lists n keys, so a document's requests cost O(n²) listing, and one
 Activity's sends wait for each other behind the lock. At 845 requests that is 86 % of the store
-time. Without the listing, the rest is about 51 ms per request (43 s over 845): the same file's summary
-would take about 11 s, not 82. A real S3 also pages at 1,000 keys, so the cost stays proportional there. The
+time. Without the listing, the rest is about 51 ms per request (43 s over 845): computed, not run, the
+same file's summary would take about 11 s, not 82. A real S3 also pages at 1,000 keys, so the cost stays proportional there. The
 fix needs the cap kept across concurrent Activities by some other count (for example a counter in
-the workflow or one per chunk); for a ticket.
+the workflow or one per chunk); for a ticket. `enrich_vlm` sends through the same `Sends`, so a
+100-image document pays the same growth on a smaller n. The calls per request carry to PROD; the
+milliseconds are the S3 stand-in's on this laptop.
 
-What it means with a real model (2.4 s a request, 1.27 requests per planned one):
+What it means with a real model (2.4 s a request, 1.27 requests per planned one), computed from the
+measurements above, not run:
 
 - **One 1 MB file**: about 1,075 requests and 1.55M tokens (1.24M without repairs). 119 chunks,
   4 at a time, each a map then its verifies (about 5–7 s): roughly 3 minutes of model time plus
@@ -146,6 +154,17 @@ What it means with a real model (2.4 s a request, 1.27 requests per planned one)
 - **The corpus mean** (6.6 requests a document, half the documents none): 50 a minute is 5.5
   requests a second, about 13 in flight; with summaries of 15–27 s (`summary_s`), about 10 chunk
   Activities in flight, so **2 summary workers** (5 slots each) for an all-Markdown burst.
+
+## Workers per Deployment (all Markdown, corpus mean; computed)
+
+Activities in flight = documents a second (50/60) x the seconds one document holds a slot.
+
+| Deployment | A document holds a slot for | In flight | Workers | Scales with |
+|---|---|---|---|---|
+| orchestration | parse 0.03–0.4 s, prepare, inventory, finalize, reports (each well under 1 s) | under 2 of 4 slots | 1 (burst backlog 0, 240 MiB) | file size: a 1 MB parse is 0.4–1.9 s |
+| inference | m x 0.427 s, one slot | 0.55 pods over D | 1 (2.5 GiB peak at images up to 5 MP) | m and seconds per image |
+| vlm | `enrich_vlm`: ceil(images / 4) x 4.6 s; corpus mean 6.9 s | 5.8 of 5 slots | **2** | call latency and m, linearly: 3 at 9.2 s a call, 5 at 18.4 s |
+| summary | about 1.5 chunk Activities of 10–20 s for the half of documents that reach the model | about 10 of 5 slots | **2** | latency, and steeply with file size (1 MB: section above) |
 
 ## The per-document limits (for the user's decision)
 
