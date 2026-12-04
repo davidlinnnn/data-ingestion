@@ -14,6 +14,8 @@ CASE is one of:
           VLM and summary: A uninterrupted; B the inference worker killed (SIGKILL) once a third
           of the OCR items are registered, then restarted: the retry reuses them and B's result
           equals A's; and one dense image at the pixel limit timed alone
+  large   one self-made Markdown file of just under 1 MB run to complete, then four at once,
+          stand-in VLM and summary: each Activity's seconds, the summary's requests, peak memory
   burst   BURST self-made Markdown files of just under 1 MB started at once, stand-in VLM and
           summary: the parses that overlap (from workflow history) and the orchestration
           task queue's backlog, and the workers' peak memory; then the same with two
@@ -69,6 +71,7 @@ CORPUS = REPO / "docs/validation/351/corpus"
 QUEUES = ("orchestration", "inference", "vlm", "summary")
 ANTHROPIC = "https://api.anthropic.com/v1"
 MAX_CALLS = 60  # the ticket's budget for DEV model calls
+VLM_DELAY_S = 5.8  # the slowest of the dev case's eight Sonnet 5.5 calls (2.1 to 5.8 s)
 IMAGES, BURST, ORCHESTRATION_SLOTS = 100, 20, 4
 RUN = uuid.uuid4().hex[:6]
 BASE_ENV = {
@@ -88,9 +91,12 @@ class StandIn(BaseHTTPRequestHandler):
     """An OpenAI-compatible endpoint: tests.vlm's canned answer for a VLM schema, else the
     summary fake's answer."""
 
+    vlm_delay_s = 0.0
+
     def do_POST(self) -> None:
         request = json.loads(self.rfile.read(int(self.headers["content-length"])))
         if vlm_fake.schema_name(request) in vlm_fake.CANNED:
+            time.sleep(StandIn.vlm_delay_s)
             body = vlm_fake.canned(request).body
         else:
             body = summary_fake.reply(summary_fake.answer(request)).body
@@ -381,11 +387,13 @@ def text_image(index: int, size: tuple[int, int] = (1200, 800), lines: int = 16)
 
 
 async def images(stack: Stack, client: Client) -> dict:
+    StandIn.vlm_delay_s = VLM_DELAY_S
     pngs = [text_image(i) for i in range(IMAGES)]
     assert len({hashlib.sha256(p).hexdigest() for p in pngs}) == IMAGES  # distinct items
     main = "# 100 images\n\n" + "".join(f"## Step {i}\n\n![step {i}](img/{i:03d}.png)\n\n"
                                          for i in range(IMAGES))  # fmt: skip
-    evidence: dict = {"images": IMAGES, "image_size": [1200, 800], "lines_per_image": 16}
+    evidence: dict = {"images": IMAGES, "image_size": [1200, 800], "lines_per_image": 16,
+                      "stand_in_vlm_delay_s": VLM_DELAY_S}  # fmt: skip
 
     async def files_in(store, bucket) -> list[dict]:
         files = [await put(store, bucket, "doc.md", main.encode(), "main", "text/markdown")]
@@ -588,7 +596,50 @@ async def burst(stack: Stack, client: Client) -> dict:
     return evidence
 
 
-CASES = {"dev": dev, "images": images, "burst": burst}
+async def large(stack: Stack, client: Client) -> dict:
+    """One file of just under 1 MB to complete, then four at once, stand-ins as in burst."""
+    evidence: dict = {}
+    for tag, count in (("one", 1), ("four", 4)):
+        bucket = f"md350-large-{tag}-{RUN}"
+        store = stack.store(bucket)
+        starts = []
+        for i in range(count):
+            files = [await put(store, bucket, "doc.md", big_markdown(100 + i), "main",
+                               "text/markdown")]  # fmt: skip
+            starts.append(start_input(f"req_{RUN}_large_{tag}_{i}", files))
+        startup = {q: stack.worker(bucket, f"large-{tag}-{q}", q, STAND_IN) for q in QUEUES}
+        peaks = Peaks(stack)
+        sampler = asyncio.ensure_future(peaks.sample())
+        os.environ.update({**BASE_ENV, "KP_S3_BUCKET": bucket})
+        from kp_canonicalization.cli import start_request as start_command
+
+        begin = time.monotonic()
+        await asyncio.gather(*(start_command(s, wait=False) for s in starts))
+        outcomes = await asyncio.gather(
+            *(client.get_workflow_handle(s["request_id"]).result() for s in starts)
+        )
+        total = round(time.monotonic() - begin, 1)
+        peaks.running = False
+        await sampler
+        documents = []
+        for s, outcome in zip(starts, outcomes, strict=True):
+            rows = await activities(client, s["request_id"])
+            seconds: dict = {}
+            for a in rows:
+                if "closed" in a:
+                    seconds[a["activity"]] = round(seconds.get(a["activity"], 0)
+                                                   + a["closed"] - a["started"], 2)  # fmt: skip
+            documents.append({"outcome": outcome["outcome"],
+                              "reason": (outcome.get("error") or {}).get("reason"),
+                              "activity_s": seconds,
+                              "summary_requests": len(await receipts(store, s["request_id"]))})  # fmt: skip
+        stack.stop_all()
+        evidence[tag] = {"all_s": total, "documents": documents, "startup_s": startup,
+                         "peak_rss_mib": peaks.peaks}  # fmt: skip
+    return evidence
+
+
+CASES = {"dev": dev, "images": images, "burst": burst, "large": large}
 
 
 async def main(out: Path, cases: list[str]) -> int:

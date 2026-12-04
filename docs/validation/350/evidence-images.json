@@ -1,5 +1,5 @@
 {
- "run": "27e5a0",
+ "run": "8e25fb",
  "case": "images",
  "images": 100,
  "image_size": [
@@ -7,24 +7,25 @@
   800
  ],
  "lines_per_image": 16,
+ "stand_in_vlm_delay_s": 5.8,
  "A": {
   "exit": 0,
   "outcome": "complete",
-  "document_s": 59.4,
+  "document_s": 151.2,
   "startup_s": {
-   "orchestration": 0.68,
-   "inference": 0.65,
-   "vlm": 0.62,
-   "summary": 0.63
+   "orchestration": 0.8,
+   "inference": 0.63,
+   "vlm": 0.63,
+   "summary": 0.64
   },
   "peak_rss_mib": {
-   "a-orchestration": 197.1,
-   "a-inference": 1439.7,
-   "a-vlm": 211.1,
-   "a-summary": 185.4
+   "a-orchestration": 196.9,
+   "a-inference": 1375.6,
+   "a-vlm": 205.6,
+   "a-summary": 185.5
   },
-  "ocr_activity_s": 57.3,
-  "ocr_s_per_image": 0.57,
+  "ocr_activity_s": 55.4,
+  "ocr_s_per_image": 0.55,
   "activities": [
    {
     "activity": "prepare",
@@ -39,7 +40,7 @@
    {
     "activity": "parse",
     "attempt": 1,
-    "s": 1.32
+    "s": 1.25
    },
    {
     "activity": "report",
@@ -69,12 +70,12 @@
    {
     "activity": "enrich_local",
     "attempt": 1,
-    "s": 57.33
+    "s": 55.37
    },
    {
     "activity": "enrich_vlm",
     "attempt": 1,
-    "s": 7.92
+    "s": 149.21
    },
    {
     "activity": "summary_sections",
@@ -89,7 +90,7 @@
    {
     "activity": "finalize",
     "attempt": 1,
-    "s": 0.46
+    "s": 0.45
    },
    {
     "activity": "report",
@@ -99,7 +100,7 @@
    {
     "activity": "report",
     "attempt": 1,
-    "s": 0.0
+    "s": 0.01
    },
    {
     "activity": "report",
@@ -112,11 +113,11 @@
  },
  "B": {
   "outcome": "complete",
-  "document_s": 71.7,
-  "ocr_registered_at_kill": 34,
+  "document_s": 150.4,
+  "ocr_registered_at_kill": 33,
   "ocr_attempt": 2,
-  "reused_on_retry": 34,
-  "run_on_retry": 66,
+  "reused_on_retry": 33,
+  "run_on_retry": 67,
   "equals_A": {
    "native": true,
    "inventory": true,
@@ -128,6 +129,6 @@
   "pixels": 20000000,
   "lines_drawn": 120,
   "lines_read": 116,
-  "ocr_s": 2.9
+  "ocr_s": 2.7
  }
 }
