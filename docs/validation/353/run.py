@@ -339,7 +339,7 @@ async def vlm(out: Path) -> dict:
                 parsed = interpretation.parse(None, [image["data"]], answer.content or "")  # type: ignore[arg-type]
                 row |= {"result": "ok", "answered_type": parsed.content["figure_type"]}
             except Exception as exc:
-                row["result"] = type(exc).__name__ + ":" + str(exc)
+                row["result"] = type(exc).__name__  # its text can quote the answer
             rows.append(row)
     ok = [r for r in rows if r.get("result") == "ok"]
     tiers = Counter(i["tier"] for i in images)
@@ -506,19 +506,17 @@ async def burst(out: Path, stack: Stack, client: Client) -> dict:
         ocr_work += sum(ocr_s[im["sha256"][:12]] for im in readable)
         summary_calls += summary_requests(main)["total"]
     assert len({s["document_uid"] for s in starts}) == BURST  # nothing reused across copies
-    # Run d279b1 divided the VLM work by the 5 Activity slots alone (README, Burst); each enrich_vlm
-    # Activity sends vlm_concurrency_per_document (4) requests at once, so 20 are in flight.
-    slots = {"vlm": 5 * 4, "summary": 5}  # the workers' Activity slots (#350)
+    # requests in flight: 5 vlm slots x vlm_concurrency_per_document; summary_requests_per_worker
+    in_flight = {"vlm": 5 * 4, "summary": 16}
     arrival_s = (BURST - 1) * 60 / 50
-    # The formula: each pool drains its work at its parallelism; the slowest pool, from the first
-    # arrival, bounds the drain, and never ends before the last arrival plus one document.
+    # The slowest pool, draining at its parallelism, bounds the drain (README, The formula).
     predicted = {
         "images": images, "ocr_s_total": round(ocr_work, 1),
-        "ocr_drain_s": round(ocr_work / 1, 1),  # one inference worker, one slot
-        "vlm_drain_s": round(images * StandIn.vlm_delay_s / slots["vlm"], 1),
+        "ocr_drain_s": round(ocr_work, 1),  # one inference worker, one slot
+        "vlm_drain_s": round(images * StandIn.vlm_delay_s / in_flight["vlm"], 1),
         "summary_calls": summary_calls,
         "summary_drain_s": round(summary_calls * StandIn.summary_delay_s
-                                 / min(slots["summary"] * 4, 16), 1),
+                                 / in_flight["summary"], 1),
         "arrival_s": arrival_s,
     }  # fmt: skip
     predicted["drain_s"] = round(max(predicted["ocr_drain_s"], predicted["vlm_drain_s"],

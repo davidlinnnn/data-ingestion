@@ -59,13 +59,22 @@ def main() -> None:
     burst = load("burst")
     measured = burst["measured"]
     within("burst documents complete", measured["outcomes"].get("complete:None", 0), 50, 50)
+    # #350's retry case (evidence-images.json B) is the control that the reused flags are seen.
     within("burst OCR items reused", measured["ocr_items_reused"], 0, 0)
-    for q, n in burst["backlog_samples"].items():
-        within(f"burst backlog samples {q}", n, 10, 10_000)
+    within("burst OCR Activities measured", measured["ocr_s_per_image_in_worker"]["n"], 1, 50)
+    queues = ("orchestration", "inference", "vlm", "summary")
+    for q in queues:
+        within(f"burst backlog samples {q}", burst["backlog_samples"][q], 10, 10_000)
+        within(f"burst startup s {q}", burst["startup_s"][q], 0.01, 10)
+        within(f"burst peak RSS MiB {q}", burst["peak_rss_mib"][f"burst-{q}"], 50, 8_192)
     within("burst inference backlog max", burst["backlog_max"]["inference"], 1, 10_000)
-    # The formula, OCR-bound here: images x seconds per image in the worker, one slot.
-    predicted = burst["predicted"]["images"] * measured["ocr_s_per_image_in_worker"]["mean"]
-    within("burst drain measured / formula", measured["drain_s"] / predicted, 0.8, 1.25)
+    # Written before the run: the OCR-bound drain from the in-process seconds of evidence-ocr.json.
+    within("burst drain measured / OCR drain predicted before the run",
+           measured["drain_s"] / burst["predicted"]["ocr_drain_s"], 0.8, 1.5)  # fmt: skip
+    # After the run, with the worker's own seconds per image (fitted, not a forecast).
+    fitted = burst["predicted"]["images"] * measured["ocr_s_per_image_in_worker"]["mean"]
+    within("burst drain measured / formula with the worker's seconds", measured["drain_s"] / fitted,
+           0.8, 1.25)  # fmt: skip
 
 
 if __name__ == "__main__":

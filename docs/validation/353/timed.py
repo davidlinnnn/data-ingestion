@@ -5,7 +5,7 @@ this process only, then runs the worker command.
     .venv/bin/python docs/validation/353/timed.py OUT.json worker --queue summary --profile ...
 
 OUT.json is rewritten every second: {"<op> <kind>": {"calls", "s"}}, kind the key's role
-(receipt, response, chunk, sections, other), and "send" for the model call itself.
+(receipts, responses, chunks, sections, other), and "send model" for the model call itself.
 """
 
 import json
@@ -54,7 +54,8 @@ def dump(path: Path) -> None:
         time.sleep(1)
         with LOCK:
             data = json.dumps(TOTALS, indent=1, sort_keys=True)
-        path.write_text(data)
+        path.with_suffix(".tmp").write_text(data)
+        path.with_suffix(".tmp").replace(path)  # a reader never sees half a file
 
 
 if __name__ == "__main__":

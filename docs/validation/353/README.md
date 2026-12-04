@@ -27,10 +27,10 @@ input to replace, not a forecast. The sensitivity tables give the results at oth
 | Summary requests per document | from the document's structure: a map per chunk, a verify per section that reaches 500 characters, a reduce, a verify per overview sentence (at least 5); repairs add about 27 % (56 calls against 44 planned on 4 documents) | `evidence-summary-dev.json` |
 | Summary requests per corpus document | mean 5.15 planned, 6.6 with repairs; 10 of 20 documents send none | same, `corpus_planned` |
 | Summary tokens per request (map / verify / repair / reduce) | input 2,136 / 1,178 / 1,138 / 922; output 381 / 124 / 238 / 431 | same, 56 calls |
-| Summary tokens per corpus document | mean 8.1k input, 1.2k output (9.3k in all), from the measured tokens per planned request over all 20 documents' plans | same |
+| Summary tokens per corpus document | mean 8.1k input, 1.2k output (9.3k in all): the 4 documents' measured tokens, repairs included, per planned request (1,580 input, 231 output), times the mean of 5.15 planned requests over all 20 documents. Without repairs, from the per-step tokens: 6.5k and 0.9k | same |
 | Summary latency per request | median 2.4 s | same |
-| Orchestration worker in the burst | peak RSS 240 MiB, backlog 0 | `evidence-burst.json` |
-| Inference worker in the burst | peak RSS 2,490 MiB (corpus images up to 5 MP; #350 saw 1,376 MiB at 1200 x 800), backlog up to 21 | same |
+| Orchestration worker in the scaled burst (50 documents, one worker per queue; not a 500-document wave) | peak RSS 240 MiB, backlog 0 | `evidence-burst.json` |
+| Inference worker in the scaled burst | peak RSS 2,490 MiB (corpus images up to 5 MP; #350 saw 1,376 MiB at 1200 x 800), backlog up to 21 | same |
 
 The Interpretation's input tokens grow with pixels up to about 6,300 and stay there from about
 5 MP: the endpoint scales a larger image down. So the 20 MP limit does not raise the VLM's
@@ -90,15 +90,16 @@ OCR, the stand-in VLM answering after 4.5 s and the summary after 2.4 s (the DEV
 
 | | Seconds |
 |---|---|
-| Formula, OCR-bound: 234 images x 0.427 s, one slot | 99.9 |
-| Formula with the in-process OCR seconds (written before the run) | 84.7 |
+| Written before the run, OCR-bound: 234 images x their in-process OCR seconds (`evidence-ocr.json`), one slot | 84.7 |
+| The same after the run with the worker's own seconds per image (0.427 s; fitted, not a forecast) | 99.9 |
 | VLM: 234 x 4.5 s / 20 requests in flight (5 slots x 4 per document) | 53 |
 | Summary: 215 planned requests x 2.4 s / 16 in flight | 32 |
 | **Measured drain** (first arrival to last Canonical; all 50 `complete`) | **97.9** |
 | Each document, upload to Canonical | median 17.7, p90 48.6, max 57.2 |
 
-The measured drain is 98 % of the OCR-bound formula with the worker's seconds, and 116 % of the
-in-process seconds: the worker spends about 11 % per image on registration and heartbeats.
+The measured drain is 116 % of the OCR-bound forecast written before the run. The gap is the worker's
+time per image beyond the OCR call (registration and heartbeats, about 11 %): with the worker's own
+seconds the formula gives 98 %. So size OCR pods with the in-worker seconds, as the scenarios do.
 The prediction written before the run said 212 s: it divided the VLM work by the 5 Activity slots,
 but each `enrich_vlm` Activity sends `vlm_concurrency_per_document` requests at once. `run.py` now
 divides by 20; `evidence-burst.json`'s `predicted` keeps what that run wrote.
@@ -128,8 +129,8 @@ receipt of the attempt (`requests/{request_id}/attempts/{run_id}/receipts/`, all
 its lock before each send, to enforce `request_cap` across Activities that send at once. A
 document's n-th request lists n keys, so a document's requests cost O(n²) listing, and one
 Activity's sends wait for each other behind the lock. At 845 requests that is 86 % of the store
-time. Without the listing, the rest is about 43 ms per request: the same file's summary would take
-about 11 s, not 82. A real S3 also pages at 1,000 keys, so the cost stays proportional there. The
+time. Without the listing, the rest is about 51 ms per request (43 s over 845): the same file's summary
+would take about 11 s, not 82. A real S3 also pages at 1,000 keys, so the cost stays proportional there. The
 fix needs the cap kept across concurrent Activities by some other count (for example a counter in
 the workflow or one per chunk); for a ticket.
 
@@ -151,9 +152,9 @@ What it means with a real model (2.4 s a request, 1.27 requests per planned one)
 | Limit | What it costs at the limit | Options |
 |---|---|---|
 | `main` 1 MB | Summary ≈ 1,075 requests and 1.55M tokens per document, 170 times the corpus mean; 50 such files a minute would be about 78M summary TPM. Alone it fits 900 s; many at once need the listing fixed and more summary workers | (a) keep 1 MB and size for the mean, accepting that a burst of large files ends `ENRICHMENT_INCOMPLETE` (retryable) until the queue drains; (b) lower to 200 KB: about 220 requests, 0.3M tokens per document; (c) 100 KB: about 110 requests, 0.16M tokens. Each option assumes the listing defect is fixed |
-| 100 distinct images | VLM 342k tokens per document; OCR 43 s (corpus mix) to 55 s (1200 x 800 text); `enrich_vlm` about 100 x 4.5 / 4 = 113 s, inside the hard budget of 240 s up to 9.6 s a call | keep 100; the capacity comes from m, and at m = 100 for all documents the burst needs 12 OCR pods and 17M VLM TPM |
-| 20 MP per image | OCR 1.6–2.7 s per image; VLM input tokens stop growing at about 6,300 (the endpoint scales the image down) | keep 20 MP; recheck the token plateau on the company VLM (#354) |
-| `summary_budget_s` 900 s | Enough for one 1 MB file; too short for many at once only through the listing and worker count | keep 900 s; fix the listing and set the summary workers from the burst's mix |
+| 100 distinct images | VLM 342k tokens per document; OCR 43 s (corpus mix) to 55 s (1200 x 800 text); `enrich_vlm` about 100 x 4.5 / 4 = 113 s, inside the hard budget of 240 s up to 9.6 s a call | (a) keep 100: one document fits its budgets, and capacity comes from m (at m = 100 for every document the burst would need 12 OCR pods and 17M VLM TPM); (b) lower to 50: 171k tokens and about 57 s of VLM per document, budget room up to 19 s a call for a slower company VLM |
+| 20 MP per image | OCR 1.6–2.7 s per image; VLM input tokens stop growing at about 6,300 (the endpoint scales the image down) | (a) keep 20 MP; (b) lower to about 5 MP, where the tokens already plateau: OCR at most about 1.3 s per image, the same VLM tokens. Recheck the plateau on the company VLM (#354) either way |
+| `summary_budget_s` 900 s | Enough for one 1 MB file; many at once fail it through the listing and the worker count, not the budget | (a) keep 900 s, fix the listing and set the summary workers from the burst's mix; (b) raise it only if a large-file burst must finish without a retry; it does not add throughput |
 
 ## Rerun
 
