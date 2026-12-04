@@ -1,6 +1,7 @@
 # #351 gold plan: what to label, how, and what it costs
 
-**Status:** plan only. Nothing is labelled yet. The user chose the labeller on 2026-12-05:
+**Status:** run on 2026-12-05 as planned (12 tasks, no retry); the result is in the
+[README](README.md#gold), and the ten-item human check of § 2 is still to do. What follows is the plan as written before the run. The user chose the labeller on 2026-12-05:
 Claude Fable 5.2 at effort `low`, as packed subagent tasks run by the main line after this corpus
 is merged. This page is
 the spend estimate the ticket asks for before the run.
