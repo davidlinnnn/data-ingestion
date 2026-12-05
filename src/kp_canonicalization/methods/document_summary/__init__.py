@@ -333,26 +333,24 @@ def planned(document: dict[str, Any]) -> tuple[int, int]:
 
 
 def _reduction(prefixes: list[str], target: int, empty: dict[str, Any]) -> int:
-    """The requests of reduced_sentences() into target sentences of statements listed after
-    prefixes (their numbers and headings), each statement a sentence of SENTENCE_SIZE, each
-    sentence repaired once and verified again; empty is the reduce request without statements.
-    A level runs while the statements are more than GROUP or their request larger than
-    GROUP_SIZE, in runs of at most GROUP statements whose lines leave room for one more line;
-    each run gives at most max(GROUP_SENTENCES, ceil(target / runs)) sentences, listed as the
-    average statement was."""
+    """At least the requests of reduced_sentences() into target sentences, each sentence
+    repaired once and verified again, of statements listed after prefixes (their numbers and
+    headings), each statement a sentence of SENTENCE_SIZE; empty is the reduce request without
+    statements. Every line, condensed ones too, is counted as long as the longest."""
     fixed = size(empty["messages"][0]["content"])
-    lines = [SENTENCE_SIZE + size(p) + 1 for p in prefixes]  # + the line's "\n"
-    count, total, line = len(lines), sum(lines), sum(lines) / max(1, len(lines))
-    room = GROUP_SIZE - fixed - max(lines, default=0)
-    requests = 0
-    while count > GROUP or fixed + total > GROUP_SIZE:
-        runs = max(math.ceil(count / GROUP), math.ceil(total / room))
+    line = max(SENTENCE_SIZE + size(p) + 1 for p in prefixes)  # + the line's "\n"
+    # _runs() splits statements of one size into runs of about equal count, so a run of the
+    # longest lines, one more than its share, still has to fit
+    per_run = max(1, min(GROUP, (GROUP_SIZE - fixed) // line - 1))
+    count, requests = len(prefixes), 0
+    while count > GROUP or fixed + count * line > GROUP_SIZE:
+        runs = math.ceil(count / per_run)
         # at most this many in all, rising with runs: the sum of max(10, ceil(target / runs))
         sentences = max(GROUP_SENTENCES * runs, target + runs - 1)
         requests += runs + 3 * sentences
-        if sentences * line >= total:  # condensed() stops at a level that is no smaller
+        if sentences >= count:  # condensed() stops at a level that is no smaller
             break
-        count, total = sentences, sentences * line
+        count = sentences
     return requests + 1 + 3 * target
 
 

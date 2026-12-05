@@ -1275,6 +1275,36 @@ async def test_the_overview_activity_sends_at_most_its_planned_requests_each_sen
     assert 0 < len(sent) - by_chunks <= planned_overview
 
 
+@pytest.mark.parametrize("heading_chars", [20, 150, 300])
+async def test_the_overview_plan_holds_when_some_headings_are_much_longer_than_others(
+    heading_chars,
+):
+    ds = document_summary
+    headings = ["H" * heading_chars] * 25 + ["S"] * 25  # the long ones pack denser runs
+    document = {
+        "title": "Manual",
+        "chunks": [],
+        "sections": [{"heading": h, "text": "x" * 1500, "target": 8} for h in headings],
+    }
+    sentence = ("word " * 51)[: ds.SENTENCE_SIZE]  # a statement of the planned size
+    statements = [(i, sentence, [i]) for i in range(50) for _ in range(8)]
+    sent: list[dict] = []
+
+    def build(pairs, count):
+        return ds.reduce_request(document, pairs, count)
+
+    async def check(text, cited):  # every sentence repaired once and verified again
+        sent.extend([{}] * 3)
+        return {"text": text}
+
+    target = min(400, ds.overview_target(50 * 1500))
+    sentences = await ds.reduced_sentences(build, check, statements, target, asking(sent), [])
+
+    reduces = [r for r in sent if r]
+    assert len(reduces) > 1  # condensed first
+    assert 0 < len(sent) + 3 * len(sentences) <= ds.planned(document)[1]
+
+
 def kind(request: dict) -> str:
     """step(request), with a reduce named section or overview reduce."""
     if step(request) != "reduce":

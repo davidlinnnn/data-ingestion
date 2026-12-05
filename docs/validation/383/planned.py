@@ -47,7 +47,7 @@ async def main(sizes: list[int]) -> int:
                               for i in range(len(document["chunks"]))]  # fmt: skip
                     by_chunks = len(sent)
                     output, _ = await ds.overview(document, chunks, ask)
-                    assert output.outcome == "success"
+                    assert output.outcome == "success" and len(sent) > by_chunks > 0
                     planned_chunks, planned_overview = ds.planned(document)
                     over += len(sent) - by_chunks > planned_overview
                     print(f"| {lang} | {mb} MB | {shape or 'no headings'} | {fake} | "
