@@ -1,0 +1,117 @@
+# #374 Markdown `main` at 20 MB, end to end
+
+What #374 changed:
+
+- **The limit.** The draft profile `markdown@1` (`tests/profiles/markdown-dev.yaml`) takes a `main`
+  file of at most 20 MB, counted as the platform API counts its 50 MB: 20 × 2²⁰ = 20,971,520
+  bytes (`paper-pdf`'s 100 MB is 2²⁰-based too; the old Markdown 1,000,000 was decimal). Images
+  stay at 100 and 20 million pixels. Test:
+  `test_the_draft_profile_takes_a_main_file_of_20_mib_and_not_one_byte_more`.
+- **Summary chunks in child workflows.** A plan of more than `CHUNKS_PER_CHILD` (1,000,
+  `stages/summary.py`, carried in the plan as `chunks_per_child`) chunks runs them in
+  `summary_chunks` child workflows of 1,000 chunks each, one child after another, so a document
+  keeps 4 chunk Activities at once. The parent keeps the budget's timer and cancels the running
+  child when it runs out; a chunk's ProcessingFailure fails the document as it does inline. A plan
+  of exactly 1,000 chunks runs inline as before; 1,001 runs two children (1,000 and 1). Tests in
+  `tests/test_markdown_workflow.py` (the child size set to 2, 4 or 5 on five chunks).
+- **No memory mechanism.** The orchestration worker keeps 4 slots; its pod is sized for four
+  documents at the limit at once (below).
+
+No DEV model was called: the stand-in VLM and summary service (`tests/vlm.py`, `tests/summary.py`)
+answered at once, except in the budget cases. Laptop (Apple silicon, 48 GiB), Temporal dev server,
+the S3 stand-in: event counts, bytes and memory carry to PROD, seconds do not.
+
+## Temporal's limits (official documentation, read 2026-12-05)
+
+| Limit | Self-hosted default | Source |
+|---|---|---|
+| Event History | warns after 10,240 events or 10 MB; terminates the execution at 51,200 events or 50 MB | [self-hosted defaults](https://docs.temporal.io/self-hosted-guide/defaults), [workflow execution limits](https://docs.temporal.io/workflow-execution/limits) |
+| One payload (an argument or result) | warns at 512 KB, errors at 2 MB | [self-hosted defaults](https://docs.temporal.io/self-hosted-guide/defaults) |
+| Pending Activities or child workflows of one execution | 2,000 each; 500 or fewer recommended | [self-hosted defaults](https://docs.temporal.io/self-hosted-guide/defaults) |
+| Children of one parent | "a single Parent should not spawn more than 1,000 Child Workflow Executions" | [child workflows](https://docs.temporal.io/child-workflows) |
+| A long or large history | Continue-As-New checkpoints the workflow; it suits a workflow "calling many Activities" | [continue-as-new](https://docs.temporal.io/workflow-execution/continue-as-new) |
+| Versioning of a child | a Pinned parent's child on a task queue of the same version inherits that version | [worker versioning](https://docs.temporal.io/worker-versioning) |
+
+**Why child workflows, not Continue-As-New.** The summary runs inside the document's workflow,
+beside Picture OCR and Interpretation (`asyncio.gather`), and the attempt's run id keys its
+receipts, outcomes and `support_ref`: a new run would split one attempt. Children of 1,000 chunks
+keep each history below the warning and a 20 MB document at 3 to 5 children, far below 1,000.
+
+## One document at the limit (`single`, [run.py](run.py), run 370830)
+
+A self-made English file of exactly 20,971,520 bytes (#372's generator, padded): 15,055 sections,
+2,510 chunks.
+
+| | Chunks inline (before, [evidence](evidence-single-inline.json)) | Children of 1,000 ([evidence](evidence-single.json)) |
+|---|---|---|
+| Outcome | complete | complete |
+| Document seconds | 162.9 | 168.8 |
+| prepare / parse / inventory / finalize s | 0.1 / 8.7 / 0.7 / 3.7 | 0.2 / 8.5 / 0.7 / 4.0 |
+| Summary: sections / chunks / overview s | 10.0 / 126.4 / 12.9 | 10.4 / 131.2 / 13.3 |
+| Summary requests | 5,991 | 5,991 |
+| Summary budget s (overview share) | 7,661 (1,632) | 7,661 (1,632) |
+| Workflow history: events / bytes | **12,655** / 3.85 MB | 127 / 34 KB |
+| Children: events / bytes | — | 4,910 / 1.54 MB, 5,120 / 1.56 MB, 2,510 / 0.79 MB |
+| Largest event | 1,493 B (an Activity's schedule) | 2,173 B (a child's start: it carries the plan's runtime) |
+| Peak RSS MiB: orchestration / summary / inference / vlm | 1,489 / 996 / 185 / 185 | 1,492 / 998 / 185 / 185 |
+
+Against the limits: the inline history passed the 10,240 warning, about 5 events and 1.5 KB a
+chunk; #371's worst 20 MB shape plans 3,995 chunks, about 20,000 events inline. With children the
+largest child measured here and in the burst is **5,810 events and 1.65 MB**: headroom 4,430
+events (43 %) to the warning and 45,390 to the limit, 8.35 MB to the size warning. A 1,000-chunk
+child is always the largest, so a larger document adds children, not events per child. The
+workflow's own history stays near 130 events (about 6 per child more). The largest payload is
+2,173 bytes, against the 512 KB warning.
+
+## Read back (`single`)
+
+The content object (92,374,947 bytes, 88 MB) accepted in a fresh admission database (PostgreSQL
+17.10 in a test container) and served by the real `api` over the S3 stand-in; each reader is a
+process of its own.
+
+| Reader | Seconds | Reader's peak RSS MiB | SHA-256 matches |
+|---|---|---|---|
+| Platform API, a streamed `GET /read/v1/documents/{uid}/revisions/{crv}` | 0.35 | 159 | yes |
+| SDK `ProjectionClient.content()` (reads the whole body into memory) | 0.40 | 364 | yes |
+
+An artifact read parses the whole content object for its manifest (`kp_admission/content.py`
+`read_artifact`). [`artifact_parse.py`](artifact_parse.py) ran that parse
+(`content._manifest`) on the same object: 0.37 s, and the process's peak went from 313 to 662
+MiB, about 350 MiB for the parse on top of the 88 MB body
+([evidence](evidence-artifact-parse.json)). The `api` pod pays that for every concurrent
+artifact read of such a document.
+
+## Four documents at once (`burst`)
+
+Four files at the limit (four seeds) started together on one set of workers
+([evidence](evidence-burst.json)).
+
+| | |
+|---|---|
+| Outcomes | 4 × complete, 540 to 558 s each (the summary worker's 5 slots are shared) |
+| Most at once: prepare / parse / inventory / finalize | 4 / 4 / 4 / 2 |
+| parse seconds, four at once | 34.2 to 34.4 (8.5 alone) |
+| Peak RSS MiB: orchestration / summary / inference / vlm | **4,690** / 3,301 / 185 / 184 |
+| Children per document; largest child | 3; 5,810 events, 1.65 MB |
+
+**Orchestration pod memory: 6 GiB.** One document at the limit peaks at 1,492 MiB, about 1.3
+GiB above the idle worker (about 170 MiB); the burst's four parses at once peaked at 4,690 MiB,
+about 1.1 GiB each. Parse or finalize, whichever is larger, can run four at once (the 4 slots),
+so the pod needs about 0.2 + 4 × 1.3 = 5.4 GiB, rounded up to 6 GiB. It assumes at most four
+documents at the limit in parse or finalize on one pod at once, which the 4 slots guarantee; it
+is not measured with four finalizes at once (the burst had at most 2).
+
+The summary worker peaked at 3,301 MiB with four 20 MB plans in `summary_sections` at once
+(998 MiB for one). With its 5 slots the worst case is about 0.2 + 5 × 0.83 = 4.3 GiB.
+
+## Rerun
+
+```sh
+scripts/heavy-lock 374-validation -- .venv/bin/python docs/validation/374/run.py OUT single burst budget budget-fixed
+.venv/bin/python docs/validation/374/artifact_parse.py PART_FILE CONTENT_SHA256
+```
+
+OUT is outside the repository. Ports 9374, 7374, 7375, 8374, 8375 and 8376 must be free and Docker
+must run. `single` took about 4 minutes, `burst` about 10. The machine must not sleep during a
+run: a container whose clock drifted refuses every S3 call (`RequestTimeTooSkewed`), which ended
+the first burst run.
