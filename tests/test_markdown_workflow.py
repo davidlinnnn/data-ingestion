@@ -308,3 +308,23 @@ async def test_a_budget_that_runs_out_cancels_the_children_and_fails_retryably(
     (child,) = await children_of(client, start["request_id"])  # the first, cancelled
     described = await client.get_workflow_handle(child).describe()
     assert described.status == WorkflowExecutionStatus.CANCELED
+
+
+async def test_a_childs_chunks_keep_the_documents_priority_and_fairness_key(
+    client, monkeypatch, ports, md_runtime
+):
+    monkeypatch.setattr("kp_canonicalization.stages.summary.CHUNKS_PER_CHILD", 2)
+    start = await start_input(ports, ("doc.md", sections()))
+    start["priority"] = "low"
+
+    outcome = await process(client, ports, md_runtime, start)
+
+    assert outcome["outcome"] == "complete", outcome
+    seen = set()
+    for child in await children_of(client, start["request_id"]):
+        history = await client.get_workflow_handle(child).fetch_history()
+        for e in history.events:
+            if e.HasField("activity_task_scheduled_event_attributes"):
+                p = e.activity_task_scheduled_event_attributes.priority
+                seen.add((p.priority_key, p.fairness_key))
+    assert seen == {(priority("low").priority_key, start["document_uid"])}

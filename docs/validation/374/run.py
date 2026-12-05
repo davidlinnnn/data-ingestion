@@ -14,6 +14,7 @@ CASE is one of:
   burst         four such files (four seeds) started together on one set of workers: each
                 worker's peak RSS, the most prepare, parse, inventory and finalize Activities
                 running at once, and each document's outcome and seconds
+  zh-single, zh-burst  the same two in Chinese (#372's zh generator), the larger shape
   budget        the summary budget follows the plan: the stand-in answers every summary request
                 after DELAY_S, and the profile's summary_budget_s and summary_s_per_request are
                 divided by SCALE (900 -> 225 s, 2.4 -> 0.6 s, the stand-in's delay); a file of
@@ -64,10 +65,10 @@ BUDGET_BYTES = 12 * 2**20  # about 1,500 chunks, two children: more than 225 s h
 TOKEN = "retrieval-credential-374"
 
 
-def at_limit(seed: int = 374) -> bytes:
-    """#372's English generator filled to the limit: it stops within 4,000 bytes below, so the
-    rest is one paragraph of padding to exactly LIMIT bytes."""
-    data = r372.markdown(LIMIT, seed=seed)
+def at_limit(seed: int = 374, lang: str = "en") -> bytes:
+    """#372's generator filled to the limit: it stops within 4,000 bytes below, so the rest is
+    one paragraph of padding to exactly LIMIT bytes."""
+    data = r372.markdown(LIMIT, lang, seed=seed)
     return data + b"\n" + b"x" * (LIMIT - len(data) - 2) + b"\n"
 
 
@@ -262,9 +263,10 @@ def summary_share(data: bytes, runtime: dict) -> dict:
 
 
 async def case(out: Path, stack: Stack, client: Client, name: str) -> dict:
-    if name == "single":
+    lang = "zh" if name.startswith("zh-") else "en"
+    if name in ("single", "zh-single"):
         r350.PROFILE = r353.PROFILE = r350.PROFILE_SOURCE
-        data = at_limit()
+        data = at_limit(lang=lang)
         evidence = {"plan": summary_share(data, yaml.safe_load(r350.PROFILE.read_text())["runtime"])}
         evidence |= await run_documents(out, stack, client, name, [data])
         (doc,) = evidence["documents"]
@@ -273,9 +275,9 @@ async def case(out: Path, stack: Stack, client: Client, name: str) -> dict:
                 stack.store(evidence["bucket"]), doc["candidate"], doc["document_uid"]
             )
         return evidence
-    if name == "burst":
+    if name in ("burst", "zh-burst"):
         r350.PROFILE = r353.PROFILE = r350.PROFILE_SOURCE
-        files = [at_limit(seed) for seed in (374, 375, 376, 377)]
+        files = [at_limit(seed, lang) for seed in (374, 375, 376, 377)]
         return await run_documents(out, stack, client, name, files)
     runtime = yaml.safe_load(r350.PROFILE_SOURCE.read_text())["runtime"]
     scaled = {"summary_budget_s": runtime["summary_budget_s"] / SCALE,
@@ -305,7 +307,7 @@ def delayed_summary() -> None:
 
 
 async def main(out: Path, cases: list[str]) -> int:
-    known = ("single", "burst", "budget", "budget-fixed")
+    known = ("single", "burst", "zh-single", "zh-burst", "budget", "budget-fixed")
     if not cases or any(c not in known for c in cases):
         raise SystemExit(f"cases: {', '.join(known)}")
     out.mkdir(parents=True, exist_ok=True)
@@ -354,14 +356,14 @@ def check(name: str, evidence: dict) -> list[str]:
         for i, h in enumerate([hist["parent"], *hist["children"]] if "parent" in hist else [hist]):
             within(f"history {i} events", h["events"], 1, WARN_EVENTS - 1)
             within(f"history {i} bytes", h["bytes"], 1, WARN_BYTES - 1)
-    if name in ("single", "burst"):
+    if name in ("single", "burst", "zh-single", "zh-burst"):
         for d in evidence["documents"]:
             within("children", len(d["history"].get("children", [])), 1, 5)
         within("orchestration peak MiB", evidence["peak_rss_mib"][f"{name}-orchestration"], 1,
                POD_MIB)  # fmt: skip
     if "read_back" in evidence:
         within("read back matches", evidence["read_back"]["matches"], 1, 1)
-    if name == "burst":
+    if name.endswith("burst"):
         within("parses at once", evidence["most_at_once"]["parse"], 4, 4)
     if name.startswith("budget"):
         fixed = evidence["scaled_runtime"]["summary_budget_s"]
