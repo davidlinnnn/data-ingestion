@@ -12,7 +12,9 @@ request through the retry chain and returns parse(content), or raises when no us
 came back:
 
     sections(item, inputs) -> the sections document          (one Activity)
-    chunk(document, index, ask) -> one chunk's result         (one Activity per chunk)
+    planned(document) -> its requests, for the cap and budget
+    excerpt(document, index) -> what chunk index reads
+    chunk(excerpt, ask) -> one chunk's result                 (one Activity per chunk)
     overview(document, chunks, ask) -> (MethodOutput, record) (one Activity)
 """
 
@@ -225,6 +227,47 @@ def chunked(sections: list[dict[str, Any]]) -> list[Any]:
     return chunks
 
 
+def planned(document: dict[str, Any]) -> tuple[int, int]:
+    """The requests of the chunk Activities and of the overview Activity for a sections
+    document, estimated from its plan as if every sentence were repaired and its rewrite
+    verified, and every answer were used the first time: per chunk that has sentences to write,
+    a map, a verify and two per sentence; in the overview Activity, _reduction() of the
+    statements of each section whose parts write statements into its sentences, then of every
+    section sentence into the overview."""
+    sections = document["sections"]
+    chunks = 0
+    for entry in document["chunks"]:
+        if isinstance(entry, dict):
+            sentences = sections[entry["section"]]["parts"][entry["part"]]["target"]
+        else:
+            sentences = sum(sections[i]["target"] for i in entry)
+        # one verify per chunk; with one per section, a verify per section with a target instead
+        chunks += 2 + 2 * sentences if sentences else 0
+    overview = sum(
+        _reduction(len(s["parts"]) * PART_STATEMENTS, s["target"])
+        for s in sections
+        if "parts" in s and len(s["parts"]) > s["target"]
+    )
+    if statements := sum(s["target"] for s in sections):
+        total = sum(size(s["text"]) for s in sections)
+        overview += _reduction(statements, min(statements, overview_target(total)))
+    return chunks, overview
+
+
+def _reduction(statements: int, target: int) -> int:
+    """The requests of reduced_sentences() of statements into target sentences, runs taking
+    GROUP statements, each sentence repaired once and verified again."""
+    requests = 0
+    while statements > GROUP:
+        # shortcut: GROUP_SIZE ignored, so longer statements (35 words: ~160 a run) take more runs
+        # than counted; give runs a size term once #375 measures real statement sizes
+        runs = math.ceil(statements / GROUP)
+        count = max(GROUP_SENTENCES, math.ceil(target / runs))
+        requests += runs * (1 + 3 * count)
+        statements = runs * count
+    return requests + 1 + 3 * target
+
+
 # --- prompts, schemas and parsing -------------------------------------------------------------
 
 
@@ -359,15 +402,21 @@ def _titled_sections_xml(document: dict[str, Any], indices: list[int]) -> str:
     return f"<paper_title>{document['title']}</paper_title>\n{_sections_xml(document, indices)}"
 
 
+def window(count: int, indices: list[int]) -> range:
+    """The sections a map request's outline lists, of count: those of indices (consecutive) and
+    OUTLINE_MARGIN on each side, shifted inwards at the document's ends so it keeps its width."""
+    width = len(indices) + 2 * OUTLINE_MARGIN
+    start = max(0, min(indices[0] - OUTLINE_MARGIN, count - width))
+    return range(start, min(count, start + width))
+
+
 def map_request(document: dict[str, Any], indices: list[int]) -> dict[str, Any]:
     """Summarize the sections of indices (consecutive) that have a target, each in its target's
-    sentences. The outline lists the headings of those sections and OUTLINE_MARGIN on each side,
-    the window shifted inwards at the document's ends so it keeps its width."""
+    sentences. The outline lists the headings of window()."""
     sections = document["sections"]
-    width = len(indices) + 2 * OUTLINE_MARGIN
-    start = max(0, min(indices[0] - OUTLINE_MARGIN, len(sections) - width))
-    window = range(start, min(len(sections), start + width))
-    outline = "\n".join(f"{label(i)} {sections[i]['heading']}" for i in window)
+    outline = "\n".join(
+        f"{label(i)} {sections[i]['heading']}" for i in window(len(sections), indices)
+    )
     targets = "\n".join(
         f"- {label(i)}: {sections[i]['target']} sentence(s)"
         for i in indices
@@ -397,6 +446,30 @@ def verify_request(document: dict[str, Any], indices: list[int], sentences: list
         "generalisations that the text does not state are not. Give one verdict per sentence, "
         "with its n; in reason name the unsupported part in one sentence (or say why it is "
         "supported)."
+    )
+    return _request(prompt, VERIFY)
+
+
+def chunk_verify_request(document: dict[str, Any], given: dict[int, list[str]]) -> dict:
+    """Judge each sentence of given {section index: sentences} against its own section only, in
+    one request: the sections that have sentences, in order, and their sentences numbered across
+    them, each naming its section. With one such section, verify_request() of it."""
+    indices = sorted(i for i, sentences in given.items() if sentences)
+    if len(indices) == 1:
+        return verify_request(document, indices, given[indices[0]])
+    listing = "\n".join(
+        f'<sentence n="{n}" section="{label(i)}">{s}</sentence>'
+        for n, (i, s) in enumerate(((i, s) for i in indices for s in given[i]), 1)
+    )
+    prompt = (
+        f"{_titled_sections_xml(document, indices)}\n\n<sentences>\n{listing}\n</sentences>\n\n"
+        "For each sentence, is every claim in it supported by the section its section attribute "
+        "names? Judge each sentence only against that section's text and the paper's title (a "
+        "sentence may call the paper's method or system by the name in its title): background "
+        "knowledge, plausibility, the other sections above and other parts of the paper do not "
+        "count. Paraphrase is fine; added numbers, causes, comparisons or generalisations that "
+        "the text does not state are not. Give one verdict per sentence, with its n; in reason "
+        "name the unsupported part in one sentence (or say why it is supported)."
     )
     return _request(prompt, VERIFY)
 
@@ -483,11 +556,7 @@ async def checked(
     document: dict[str, Any], indices: list[int], sentences: list[str], ask: Ask
 ) -> list[dict[str, Any]]:
     """Each sentence's fate against the sections of indices, in order: one verify call for all
-    of them (D4); each unsupported one repaired once with the judge's reason and the rewrite
-    verified alone. A fate is {"text"} when supported, {"text", "original", "reason"} when
-    rewritten, {"text": None, "original", "reason", "rewrite", "second_reason"} when dropped
-    (second_reason None, never verified, when the rewrite is "" because repair found nothing
-    to keep, or is still not a sentence when sent again)."""
+    of them (D4), then _fates()."""
     if not sentences:
         return []
     verdicts = await ask(
@@ -495,8 +564,44 @@ async def checked(
         verify_request(document, indices, sentences),
         lambda content: parse_verdicts(len(sentences), content),
     )
+    return await _fates(document, [(indices, s) for s in sentences], verdicts, ask)
 
-    async def fate(sentence: str, supported: bool, reason: str) -> dict[str, Any]:
+
+async def checked_by_section(
+    document: dict[str, Any], given: dict[int, list[str]], ask: Ask
+) -> dict[int, list[dict[str, Any]]]:
+    """The fates of each section's sentences in given {section index: sentences}, each judged
+    against its own section: one chunk_verify_request() call for all of them (#372), then
+    _fates() against that section alone."""
+    pairs = [(i, s) for i, sentences in given.items() for s in sentences]
+    out: dict[int, list[dict[str, Any]]] = {i: [] for i in given}
+    if not pairs:
+        return out
+    verdicts = await ask(
+        "verify",
+        chunk_verify_request(document, given),
+        lambda content: parse_verdicts(len(pairs), content),
+    )
+    fates = await _fates(document, [([i], s) for i, s in pairs], verdicts, ask)
+    for (i, _), fate in zip(pairs, fates, strict=True):
+        out[i].append(fate)
+    return out
+
+
+async def _fates(
+    document: dict[str, Any],
+    sentences: list[tuple[list[int], str]],
+    verdicts: list[tuple[bool, str]],
+    ask: Ask,
+) -> list[dict[str, Any]]:
+    """The fate of each (indices, sentence) given its verdict, in order: an unsupported one
+    repaired once against the sections of indices with the judge's reason and the rewrite
+    verified alone. A fate is {"text"} when supported, {"text", "original", "reason"} when
+    rewritten, {"text": None, "original", "reason", "rewrite", "second_reason"} when dropped
+    (second_reason None, never verified, when the rewrite is "" because repair found nothing
+    to keep, or is still not a sentence when sent again)."""
+
+    async def fate(indices: list[int], sentence: str, supported: bool, reason: str) -> dict:
         if supported:
             return {"text": sentence}
         repaired = await ask(
@@ -518,7 +623,10 @@ async def checked(
         return {**dropped, "second_reason": second_reason}
 
     async with asyncio.TaskGroup() as group:
-        tasks = [group.create_task(fate(s, *v)) for s, v in zip(sentences, verdicts, strict=True)]
+        tasks = [
+            group.create_task(fate(indices, s, *v))
+            for (indices, s), v in zip(sentences, verdicts, strict=True)
+        ]
     return [task.result() for task in tasks]
 
 
@@ -538,31 +646,50 @@ async def _mapped(document: dict[str, Any], indices: list[int], ask: Ask) -> dic
     return given
 
 
-async def chunk(document: dict[str, Any], index: int, ask: Ask) -> dict[str, Any]:
-    """The result of chunk index: {"sections": [{"index", "fates"}]} for each of its sections,
-    in order. _mapped() the chunk's sections, then each section's sentences checked() against
-    that section alone (D4). A section the map did not answer for has no fates.
+def excerpt(document: dict[str, Any], index: int) -> dict[str, Any]:
+    """What chunk index reads of document, whose size does not grow with the number of sections:
+    {"title", "count": the number of sections, "first": window()'s start, "sections": window()'s
+    sections, "chunk": the chunk's entry}. A section of the chunk keeps its "heading", "text" and
+    "target"; a part chunk's section has its part's text and target instead. The others keep only
+    their "heading"."""
+    sections, entry = document["sections"], document["chunks"][index]
+    indices = [entry["section"]] if isinstance(entry, dict) else entry
+    shown = window(len(sections), indices)
+    out = [{"heading": sections[i]["heading"]} for i in shown]
+    for i in indices:
+        own = {key: sections[i][key] for key in ("heading", "text", "target")}
+        if isinstance(entry, dict):
+            k = entry["part"]
+            own.update(text=part_text(sections[i], [k]), target=sections[i]["parts"][k]["target"])
+        out[i - shown.start] = own
+    return {"title": document["title"], "count": len(sections), "first": shown.start,
+            "sections": out, "chunk": entry}  # fmt: skip
+
+
+async def chunk(excerpt: dict[str, Any], ask: Ask) -> dict[str, Any]:
+    """The result of the chunk of excerpt (excerpt()): {"sections": [{"index", "fates"}]} for
+    each of its sections, in order. _mapped() the chunk's sections, then their sentences
+    checked_by_section(): each judged against its own section alone (D4), all in one verify call.
+    A section the map did not answer for has no fates.
 
     A part chunk {"section", "part"} is the same with the part's text and target in place of
     its section's; its entry also carries "part", and each fate "parts": [that part]. When the
     section has more parts than sentences, these kept sentences are not published: they are the
     statements overview() reduces into the section's sentences."""
-    entry = document["chunks"][index]
-    indices = entry
-    if isinstance(entry, dict):
-        i, k = entry["section"], entry["part"]
-        section = document["sections"][i]
-        part = {"text": part_text(section, [k]), "target": section["parts"][k]["target"]}
-        document, indices = view(document, {i: part}), [i]
+    entry = excerpt["chunk"]
+    indices = [entry["section"]] if isinstance(entry, dict) else entry
+    # the document's own indices, so the prompts label and outline sections as before
+    sections: list[Any] = [None] * excerpt["count"]
+    first = excerpt["first"]
+    sections[first : first + len(excerpt["sections"])] = excerpt["sections"]
+    document = {"title": excerpt["title"], "sections": sections}
     given = await _mapped(document, indices, ask)
-    async with asyncio.TaskGroup() as group:
-        tasks = {
-            i: group.create_task(checked(document, [i], given.get(i, []), ask)) for i in indices
-        }
+    # #375 may restore one verify per section: checked(document, [i], given[i], ask) per i
+    fates = await checked_by_section(document, {i: given.get(i, []) for i in indices}, ask)
     if isinstance(entry, dict):  # each fate names the part it was judged against
-        fates = [{**f, "parts": [entry["part"]]} for f in tasks[indices[0]].result()]
-        return {"sections": [{"index": indices[0], "part": entry["part"], "fates": fates}]}
-    return {"sections": [{"index": i, "fates": tasks[i].result()} for i in indices]}
+        part = [{**f, "parts": [entry["part"]]} for f in fates[indices[0]]]
+        return {"sections": [{"index": indices[0], "part": entry["part"], "fates": part}]}
+    return {"sections": [{"index": i, "fates": fates[i]} for i in indices]}
 
 
 # A generated sentence gets its own verify call, its evidence only what it cites; a map's

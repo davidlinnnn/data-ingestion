@@ -46,7 +46,7 @@ def targets(text: str) -> dict[str, int]:
 
 def sentences(text: str) -> list[str]:
     """The sentences a verify request judges, or the one a repair request rewrites."""
-    found = re.findall(r'<sentence n="\d+">(.*?)</sentence>', text, re.S)
+    found = re.findall(r'<sentence n="\d+"[^>]*>(.*?)</sentence>', text, re.S)
     return found or re.findall(r"<sentence>(.*?)</sentence>", text, re.S)
 
 
@@ -184,10 +184,13 @@ def asking(sent: list[dict[str, Any]], answers: Callable[[dict[str, Any]], dict]
 
 async def run_method(inputs: bytes, ask) -> tuple[dict[str, Any], MethodOutput, dict[str, Any]]:
     """The sections document, the output and the record of the three entry points, the sections
-    document read back from JSON as the stage stores it."""
+    document and each chunk's excerpt read back from JSON as the stage stores them."""
     document = json.loads(json.dumps(document_summary.sections(ITEM, [inputs])))
     chunks = [
-        await document_summary.chunk(document, i, ask) for i in range(len(document["chunks"]))
+        await document_summary.chunk(
+            json.loads(json.dumps(document_summary.excerpt(document, i))), ask
+        )
+        for i in range(len(document["chunks"]))
     ]
     output, record = await document_summary.overview(document, chunks, ask)
     return document, output, record

@@ -511,6 +511,12 @@ class SummaryPlan:
     sections: Registered | None  # the registered sections.json; None when outcome is set
     chunks: int  # number of chunk Activities to run
     outcome: OutcomeRef | None  # the outcome record already registered, when reused
+    # the method's planned(): requests of the chunk Activities and of the overview Activity
+    chunk_requests: int = 0
+    overview_requests: int = 0
+    # the summary's budget and the overview Activity's least share of it, seconds (#372)
+    budget_s: float = 0.0
+    overview_share_s: float = 0.0
 
 
 @dataclass(frozen=True)
@@ -525,4 +531,4 @@ class OverviewInput:
     enrich: EnrichInput
     plan: SummaryPlan
     complete: bool  # every chunk Activity returned within the summary budget
-    budget_s: float  # what is left of it; no send starts later
+    budget_s: float  # its share of the summary budget; no send starts later

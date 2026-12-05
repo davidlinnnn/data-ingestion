@@ -45,7 +45,7 @@ async def row(mb: int, lang: str, shape: int | None, fake: str) -> bool:
     ask = asking(sent, FAKES[fake])
     inputs = shaped(mb * 1_000_000, shape, lang)
     document = json.loads(json.dumps(ds.sections(ITEM, [inputs])))
-    chunks = [await ds.chunk(document, i, ask) for i in range(len(document["chunks"]))]
+    chunks = [await ds.chunk(ds.excerpt(document, i), ask) for i in range(len(document["chunks"]))]
     before = len(sent)
     output, record = await ds.overview(document, chunks, ask)
     largest = max(map(tokens, sent))
