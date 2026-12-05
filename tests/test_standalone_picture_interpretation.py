@@ -152,7 +152,7 @@ def test_a_blank_field_fails_alone():
     "content",
     [
         "{not json",
-        json.dumps({**ANSWER, "figure_type": "map"}),
+        json.dumps({**ANSWER, "figure_type": "graph"}),
         json.dumps({**ANSWER, "extra": 1}),
         json.dumps({k: v for k, v in ANSWER.items() if k != "chart_values"}),
     ],

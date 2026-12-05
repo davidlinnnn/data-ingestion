@@ -305,6 +305,36 @@ image alone, is made once, and names every use in `target_refs` ([Markdown Proce
 entry or table cell carries the model's reading as its text, with the enrichment that marks it
 (§3.2). A PPTX chart's grid table is not generated: its values are the PPTX's own.
 
+**Picture Interpretation.** The `figure_type` entry's `content` is one of the values below,
+with the same definitions for a PDF picture and a Markdown image; each method's prompt carries
+these words unchanged (#391).
+
+| Value | Definition |
+|---|---|
+| `chart` | data plotted against axes or a scale (bars, lines, points, areas, pie slices, a heat map), from which values can be read. |
+| `map` | marks or values placed on the outline of a physical object or a place (a wafer, a floor plan, a geographic region), where the position on it is itself the content. |
+| `diagram` | components, steps or concepts drawn as shapes joined by lines, arrows or nesting (a flowchart, an architecture or block diagram, a schematic). |
+| `photo` | an image taken by a camera or a microscope. |
+| `screenshot` | a capture of a software user interface or a terminal. |
+| `table` | a grid of cells in rows and columns, pasted as an image with nothing around it. |
+| `other` | anything else. |
+
+At the boundaries:
+
+- A heat map or matrix whose two axes are categories or numbers is a chart; values drawn on a
+  wafer, a floor plan or a geographic outline are a map.
+- A geographic distribution, also in a paper, is a map; a scatter plot on axes is a chart.
+- A captured screen is a screenshot even when it shows a chart or a table.
+- A microscope image with a scale bar, an information bar or marks laid over it is a photo.
+- An image of only a legend, icons, a logo or a banner is other.
+- An image that mixes several types takes the type of the part that carries its main content.
+- chart_values is filled only for a chart; for a map it is [].
+
+`figure_type` is an open set (§7): a value is added without a new schema version, and a reader
+treats a value it does not know as `other`; the description still says what the picture shows.
+Plotted values are read from `chart_values` only. For a `map` it is always `[]`: the method
+takes an answer that gives a map chart values as invalid output.
+
 **Tables.** The `table-status` entry of a table carries `content` `{html, grid}`: docling's HTML
 export, and the native grid `{num_rows, num_cols, cells: [{row, col, row_span, col_span, text,
 column_header, row_header}]}`, with `row` and `col` counted from 0 (docling's offsets). The
@@ -604,8 +634,10 @@ not know (§6's `SCHEMA` holds the writer to §3, not the reader). A new value i
 and `omitted[].reason` are open sets that a new value is added to without a new version: the
 change that adds it lists it in §3.2 or §3.4, and `SCHEMA` holds the writer to the values
 listed. `locators[].kind`: a reader skips a locator whose kind it does not know (a video time
-range). A block's `kind` is not closed either, and `SCHEMA` holds it to no list. The `pptx`
-locator, the `notes` block kind (§3.2) and the `HIDDEN_SLIDE` reason (§3.4, a range) were added
+range). Picture Interpretation's `figure_type` (§3.3) is open the same way, except that
+the method's own schema, not `SCHEMA`, holds the writer to the values listed: a reader treats a
+value it does not know as `other` (#391). A block's `kind` is not closed either, and `SCHEMA`
+holds it to no list. The `pptx` locator, the `notes` block kind (§3.2) and the `HIDDEN_SLIDE` reason (§3.4, a range) were added
 this way (#337), and so was the `THEMATIC_BREAK` reason (§3.4, a range; #342). `omitted[].reason`
 (the 2026-12-02 ruling, #316): a reader that reads
 `omitted` keeps an entry whose reason it does not know, neither failing nor dropping it, as

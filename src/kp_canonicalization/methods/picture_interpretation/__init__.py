@@ -14,8 +14,45 @@ ORIGIN = "interpretation"
 TARGET = ("pictures", None)
 INPUTS = ("picture_image", "page_image")
 FIELDS = ("caption", "description", "figure_type", "chart_values")
-FigureType = Literal["chart", "diagram", "photo", "screenshot", "table", "other"]
+FigureType = Literal["chart", "map", "diagram", "photo", "screenshot", "table", "other"]
 FIGURE_TYPES = get_args(FigureType)
+# #391: one sentence per figure_type, then the boundary rules; the same words in both Picture
+# Interpretation packages and in the content specification §3.3 (a test holds the three equal)
+DEFINITIONS = {
+    "chart": (
+        "data plotted against axes or a scale (bars, lines, points, areas, pie slices, a heat "
+        "map), from which values can be read."
+    ),
+    "map": (
+        "marks or values placed on the outline of a physical object or a place (a wafer, a "
+        "floor plan, a geographic region), where the position on it is itself the content."
+    ),
+    "diagram": (
+        "components, steps or concepts drawn as shapes joined by lines, arrows or nesting (a "
+        "flowchart, an architecture or block diagram, a schematic)."
+    ),
+    "photo": "an image taken by a camera or a microscope.",
+    "screenshot": "a capture of a software user interface or a terminal.",
+    "table": "a grid of cells in rows and columns, pasted as an image with nothing around it.",
+    "other": "anything else.",
+}
+RULES = (
+    "A heat map or matrix whose two axes are categories or numbers is a chart; values drawn on "
+    "a wafer, a floor plan or a geographic outline are a map.",
+    "A geographic distribution, also in a paper, is a map; a scatter plot on axes is a chart.",
+    "A captured screen is a screenshot even when it shows a chart or a table.",
+    "A microscope image with a scale bar, an information bar or marks laid over it is a photo.",
+    "An image of only a legend, icons, a logo or a banner is other.",
+    "An image that mixes several types takes the type of the part that carries its main content.",
+    "chart_values is filled only for a chart; for a map it is [].",
+)
+FIGURE_TYPE_TEXT = (
+    "Choose figure_type by these definitions. "
+    + " ".join(f"{name}: {definition}" for name, definition in DEFINITIONS.items())
+    + " "
+    + " ".join(RULES)
+    + " "
+)
 # #211: what each chart_values label field holds, as #84's chart gold places them; the prompt
 # and the schema both carry these texts
 ROLES = {
@@ -41,7 +78,9 @@ PROMPT = (
     "unreadable content. Use an empty string for what cannot be read. No extra fields. "
     "The first image is original page context, the second is the target picture. Generate "
     "a caption, not a transcription of the source caption, and describe the picture and "
-    "its figure type. Describe only the target picture, never neighbouring figures. The "
+    "its figure type. "
+    + FIGURE_TYPE_TEXT
+    + "Describe only the target picture, never neighbouring figures. The "
     "description must let a reader who cannot see the picture recover: every labelled "
     "component and what it holds; every arrow or connection, its direction and its label; "
     "marks such as checks or crosses and which items carry them; the trends and comparisons "
@@ -125,15 +164,18 @@ def request(item: InventoryItem, inputs: list[bytes]) -> dict[str, Any]:
 def parse(item: InventoryItem, inputs: list[bytes], content: str) -> MethodOutput:
     """InvalidOutput("EMPTY_OUTPUT") when content is blank, or caption and description are both
     blank and chart_values is empty; InvalidOutput("SCHEMA_INVALID") when it is not JSON
-    matching the schema. Otherwise outcome success with content = the parsed object and
-    fields, one MethodOutput per FIELDS name with content = that value: a blank string field
-    is failed / EMPTY_OUTPUT (content None), every other field success."""
+    matching the schema, or figure_type is map with chart_values not empty. Otherwise outcome
+    success with content = the parsed object and fields, one MethodOutput per FIELDS name with
+    content = that value: a blank string field is failed / EMPTY_OUTPUT (content None), every
+    other field success."""
     if not content.strip():
         raise InvalidOutput("EMPTY_OUTPUT")
     try:
         value = Interpretation.model_validate_json(content)
     except ValidationError as exc:
         raise InvalidOutput("SCHEMA_INVALID") from exc
+    if value.figure_type == "map" and value.chart_values:
+        raise InvalidOutput("SCHEMA_INVALID")
     if not value.caption.strip() and not value.description.strip() and not value.chart_values:
         raise InvalidOutput("EMPTY_OUTPUT")
     parsed = value.model_dump()
