@@ -638,12 +638,9 @@ def _check_merged(sections: list[dict[str, Any]]) -> None:
         if s.get("merged") == []:
             raise _invalid("REFERENCE_UNRESOLVED", s["section_id"])
         for ref in (m["section_id"] for m in s.get("merged", [])):
-            if (
-                ref == s["section_id"]
-                or ref in seen
-                or ref not in listed
-                or listed[ref]["sentences"]
-            ):
+            if ref == s["section_id"] or ref in seen or ref not in listed:
+                raise _invalid("REFERENCE_UNRESOLVED", ref)
+            if listed[ref]["sentences"] or "merged" in listed[ref]:
                 raise _invalid("REFERENCE_UNRESOLVED", ref)
             seen.add(ref)
 
