@@ -181,21 +181,24 @@ prepare → parse → inventory ─┬─ Picture OCR             (inference)
 | Check | Result |
 |---|---|
 | Payload limit (2 MB a request; a self-hosted server warns at 512 KB) | Activities pass references and digests. A document has at most about 200 outcome references |
-| Event History limit (51,200 events or 50 MB) | About ten Activities and the reports |
+| Event History limit (51,200 events or 50 MB; a warning at 10,240 or 10 MB) | About ten Activities and the reports, plus the summary's chunk Activities: about 2,500 at 20 MB, 12,655 events inline. A plan of more than 1,000 chunks runs them in `summary_chunks` child workflows of 1,000, one after another: at most 5,810 events and 1.65 MB a child, 130 events in the workflow (#374, [evidence](../validation/374/README.md)) |
 | Retry and redispatch | Registration is write-once; a source-caused failure is not retryable |
-| Heartbeat | The OCR and VLM Activities register per item and heartbeat, as today. prepare and parse are sub-second |
+| Heartbeat | The OCR and VLM Activities register per item and heartbeat, as today. prepare and parse are sub-second up to 1 MB; parse takes 8.5 s at 20 MB, 34 s with four at once |
 | Versioning | Its own Worker Deployment, Pinned; workflow parameters come from prepare's result |
 | State | None in a pod: everything is in the object store or Temporal |
 
 Parse was measured on 2026-12-05 (markdown-it-py 4.3.0, one laptop): 0.03 s and 7 MB at
-0.1 MB, 0.41 s and 65 MB at 1 MB, 2.0 s and 322 MB at 5 MB.
+0.1 MB, 0.41 s and 65 MB at 1 MB, 2.0 s and 322 MB at 5 MB. At the 20 MB limit (#374) the
+orchestration worker's peak is 1.5 GiB for one document and 4.6 GiB with four parses at once.
 
 What the check added:
 
-- **Parse runs on the orchestration queue with a slot cap**, starting at 4. A parse holds at
-  most 65 MB and one attachment being registered (at most 50 MB), so the worst case is about
-  0.5 GiB and waiting work shows as backlog. On the inference queue it would wait behind
-  another document's OCR.
+- **Parse runs on the orchestration queue with a slot cap of 4**, so waiting work shows as
+  backlog; on the inference queue it would wait behind another document's OCR. A document at
+  the 20 MB limit peaks at about 1.3 GiB in parse or finalize, so the orchestration pod is
+  sized for four of them at once: 6 GiB (#374). Nothing else bounds it, by choice: a lock for
+  large documents would hold a slot while it waits, and a queue of their own needs another
+  Deployment.
 - **A profile declares its queues.** The promoter and the adoption gate wait for the declared
   queues, not a fixed five; otherwise each Markdown version runs an idle `d3` pod.
 - **Markdown workers import no docling, torch or pypdfium**, held by a test; docling-core is

@@ -38,7 +38,7 @@ from kp_canonicalization.stages import (
 )
 from kp_canonicalization.workflow import SEARCH_ATTRIBUTES, SummaryChunksWorkflow
 
-# Design §6.1: a parse holds at most about 65 MB and one attachment, so four stay near 0.5 GiB.
+# Design §6.1: a 20 MB main peaks at about 1.3 GiB in parse or finalize; the pod has 6 GiB (#374)
 ORCHESTRATION_SLOTS = 4
 
 
