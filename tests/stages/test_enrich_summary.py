@@ -9,7 +9,7 @@ import json
 
 import pytest
 
-from kp_canonicalization.methods import document_summary
+from kp_canonicalization.methods import canonical_mapping, document_summary
 from kp_canonicalization.ports.inference import FakeInference, ServiceUnavailable, completion
 from kp_canonicalization.stages import (
     ChunkInput,
@@ -25,7 +25,17 @@ from kp_canonicalization.stages.summary import NoAnswer
 from tests.pdfs import Page, write_pdf
 from tests.stages.conftest import with_runtime
 from tests.stages.test_enrich_local import native, records
-from tests.summary import answer, fake_llm, prompt, reply, step, summarize_all
+from tests.summary import (
+    answer,
+    asking,
+    fake_llm,
+    prompt,
+    reply,
+    run_method,
+    shaped,
+    step,
+    summarize_all,
+)
 
 ITEM_ID = "document-summary:#"
 RECEIPTS = f"requests/req_1/attempts/run_1/receipts/{ITEM_ID}"
@@ -730,3 +740,169 @@ async def test_a_document_without_a_section_long_enough_has_no_summary_text(port
     assert transport.requests == []
     enrichment = await summary_enrichment(ports, runtime, input, outcome)
     assert (enrichment["status"], enrichment["status_reason"]) == ("unverified", "NO_TEXT")
+
+
+# --- large documents: parts, condensed reduce, overview verify (#371) -------------------------
+
+CHARS_PER_TOKEN = 2.6  # English characters a token on the DEV model (#370's check_v3.py)
+MAX_TOKENS = 20_000  # the largest request #371 allows, estimated
+
+
+def estimated_tokens(request: dict) -> float:
+    return document_summary.size(prompt(request)) / CHARS_PER_TOKEN
+
+
+def listed(request: dict) -> list[str]:
+    return [line for line in prompt(request).split("\n") if line.startswith("[")]
+
+
+def by_step(sent: list[dict], name: str) -> list[str]:
+    return [prompt(r) for r in sent if step(r) == name]
+
+
+async def test_a_reduce_of_up_to_200_statements_and_its_verify_are_unchanged():
+    sent: list[dict] = []
+
+    _, output, _ = await run_method(shaped(240_000, 6000, "en"), asking(sent))
+
+    (reduce,) = by_step(sent, "reduce")
+    assert output.outcome == "success"
+    assert reduce.count("\n[") == 200
+    after = sent[[step(r) for r in sent].index("reduce") + 1 :]
+    verifies = "".join(prompt(r) for r in after)
+    # the package's prompts, hashed before #371 changed it
+    v370 = ("8fd0cb2e779e0d23620e577cd194b021d0178c9beb61e0238a493387f7725528",
+            "151aca9ced6a07d0d9699757c9df9b830a5db0da58c63cb8d22bee2b7ed7203c")  # fmt: skip
+    assert (hashlib.sha256(reduce.encode()).hexdigest(),
+            hashlib.sha256(verifies.encode()).hexdigest()) == v370  # fmt: skip
+
+
+async def test_more_than_200_statements_are_condensed_200_at_a_time():
+    sent: list[dict] = []
+
+    document, output, record = await run_method(shaped(300_000, 6000, "en"), asking(sent))
+
+    kept = sum(len(s["sentences"]) for s in output.content["sections"])
+    assert kept == 250
+    reduces = [r for r in sent if step(r) == "reduce"]
+    # two groups, then the overview; 12 a group, so the 23 overview sentences have statements
+    assert record["overview"]["target"] == 23
+    assert [len(listed(r)) for r in reduces] == [125, 125, 24]
+    assert ["in at most 12 sentences" in prompt(r) for r in reduces] == [True, True, False]
+    (level,) = record["overview"]["condensed"]
+    assert len(level) == 24 and all(len(s["origins"]) == 1 for s in level)
+    # each overview sentence's evidence is the section whose sentence it came from
+    texts = {s["section_id"]: [x["text"] for x in s["sentences"]]
+             for s in output.content["sections"]}  # fmt: skip
+    assert len(output.content["overview"]) == record["overview"]["target"] > 0
+    for sentence in output.content["overview"]:
+        (evidence,) = sentence["evidence"]
+        assert sentence["text"] in texts[evidence["section_id"]]
+
+
+def citing_all(request: dict) -> dict:
+    """The fake, except that the overview's reduce gives one sentence citing every statement."""
+    if step(request) == "reduce":
+        return {"sentences": [{"text": "Pumps changed pressure.",
+                               "sources": list(range(1, len(listed(request)) + 1))}]}  # fmt: skip
+    return answer(request)
+
+
+@pytest.mark.parametrize(("chars", "full_text"), [(3000, True), (5000, False)])
+async def test_an_overview_sentence_is_checked_against_kept_sentences_past_a_chunk(
+    chars, full_text
+):
+    sent: list[dict] = []
+
+    document, output, _ = await run_method(shaped(2 * chars, chars, "en"), asking(sent, citing_all))
+
+    (verify,) = by_step(sent, "verify")[-1:]
+    assert '<sentence n="1">Pumps changed pressure.</sentence>' in verify
+    assert len(output.content["overview"][0]["evidence"]) == 2
+    kept = "\n".join(x["text"] for x in output.content["sections"][0]["sentences"])
+    first = document["sections"][0]["text"]
+    assert (first in verify, f'heading="1 Heading 1">\n{kept}\n</section>' in verify) == (
+        full_text, not full_text
+    )  # fmt: skip
+
+
+async def test_a_section_over_a_chunk_is_split_and_each_part_checked_alone():
+    sent: list[dict] = []
+    inputs = shaped(13_000, 13_000, "en")
+
+    document, output, record = await run_method(inputs, asking(sent))
+
+    (section,) = document["sections"]
+    assert 13_000 <= len(section["text"]) <= 13_500 and section["target"] == 8
+    assert document["chunks"] == [{"section": 0, "part": 0}, {"section": 0, "part": 1}]
+    parts = [section["text"][p["start"] : p["end"]] for p in section["parts"]]
+    assert all(document_summary.size(p) <= document_summary.CHUNK_SIZE for p in parts)
+    assert "\n".join(parts) == section["text"]  # cut at a paragraph boundary
+    maps = by_step(sent, "map")
+    targets = [int(m.rsplit("- S1: ", 1)[1].split(" ")[0]) for m in maps]
+    assert sum(targets) == 8 and all(targets)
+    verifies = by_step(sent, "verify")[:2]
+    for part, other, verify in zip(parts, parts[::-1], verifies, strict=True):
+        assert part in verify and other not in verify
+    (published,) = output.content["sections"]
+    assert published["section_id"] == section["section_id"] and len(published["sentences"]) == 8
+    assert record["sections"][0]["parts"] == section["parts"]
+
+
+def test_a_paragraph_over_a_chunk_is_cut_after_a_space_or_where_it_fills():
+    ds = document_summary
+    words = "word " * 3000  # 15,000 characters in one paragraph
+    spans = ds.split(words)
+    assert [words[a:b].endswith(" ") for a, b in spans][:-1] == [True]
+    assert "".join(words[a:b] for a, b in spans) == words
+    unspaced = "字" * 6000  # size 18,000
+    assert [b - a for a, b in ds.split(unspaced)] == [2666, 2666, 668]
+
+
+async def test_a_1_mb_file_without_headings_is_one_summarized_section():
+    sent: list[dict] = []
+
+    document, output, record = await run_method(shaped(1_000_000, None, "en"), asking(sent))
+
+    (section,) = output.content["sections"]
+    assert section["section_id"] == "#/body" and 1 <= len(section["sentences"]) <= 8
+    size = document_summary.size(document["sections"][0]["text"])
+    kept = len(section["sentences"])
+    assert len(output.content["overview"]) == min(kept, document_summary.overview_target(size))
+    canonical_mapping.CONTENT_OF["document-summary"].model_validate(output.content)
+    detail = record["sections"][0]
+    assert len(detail["statements"]) == len(document["chunks"]) > 100  # unpublished, recorded
+    assert detail["condensed"] and all(f["parts"] for f in detail["fates"])
+    assert max(map(estimated_tokens, sent)) <= MAX_TOKENS
+
+
+@pytest.mark.parametrize("lang", ["en", "zh"])
+@pytest.mark.parametrize("section_chars", [1200, 5000, 20_000, 100_000, None])
+async def test_every_shape_of_1_mb_completes_within_the_request_bound(lang, section_chars):
+    sent: list[dict] = []
+
+    _, output, _ = await run_method(shaped(1_000_000, section_chars, lang), asking(sent))
+
+    assert output.outcome == "success" and output.content["overview"]
+    assert 0 < max(map(estimated_tokens, sent)) <= MAX_TOKENS
+
+
+async def test_condensing_repeats_until_a_reduce_takes_at_most_200_and_keeps_origins():
+    ds = document_summary
+    document = {"title": "Manual", "sections": [{"heading": f"H{i}"} for i in range(4500)]}
+    statements = [(i, f"Pump {i} pressure changed.", [i]) for i in range(4500)]
+    sent: list[dict] = []
+    levels: list = []
+
+    def build(pairs, count):
+        return ds.reduce_request(document, pairs, count)
+
+    sentences = await ds.reduced_sentences(build, statements, 15, asking(sent), levels)
+
+    sizes = [len(listed(r)) for r in sent]
+    assert (sum(sizes[:23]), sizes[23:]) == (4500, [115, 115, 20])
+    assert set(sizes[:23]) == {195, 196}  # 23 runs of equal length
+    assert [len(level) for level in levels] == [230, 20]
+    assert len(sentences) == 15
+    for text, origins in sentences:  # the fake keeps each statement's own text
+        assert text == f"Pump {origins[0]} pressure changed." and len(origins) == 1

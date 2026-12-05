@@ -355,8 +355,21 @@ profile is #83's question.
 [{section_id, heading, sentences: [{text}]}]}`. A `section_id` is the block ref of the
 section's heading, or `#/body` for the text before the first heading. An overview sentence's
 evidence is the sections it names; a section sentence's evidence is its own section. This is
-the method's own shape (`document-summary@2`), delivered unchanged: every sentence has its
+the method's own shape (`document-summary@3`), delivered unchanged: every sentence has its
 evidence, though not in a per-sentence `evidence_refs` field as #81's scope table worded it.
+
+Every published sentence was judged supported by a model against the text below, and a sentence
+judged unsupported was rewritten once or left out (#371). Sizes are the method's estimate: a CJK
+character counts 3, any other character 1; one request's share of text is 8,000.
+
+- A section sentence was judged against its section's text. A section larger than 8,000 is cut
+  at paragraph boundaries into parts of at most 8,000 (a paragraph larger than that is cut
+  first); each of its sentences was judged against the text of the part or parts it was written
+  from, not the whole section. It is still one section, and its sentences' evidence is still the
+  section.
+- An overview sentence was judged against the text of the sections in its evidence when that
+  text totals at most 8,000. Otherwise it was judged against those sections' published
+  sentences, so it rests on their text only through those sentences.
 
 Left in the Processing Result only (it is not in the content): each item's outcome record
 key, its input keys, `provider_artifact_ref` (the raw provider output) and `reused`. They are full
