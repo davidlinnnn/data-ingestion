@@ -74,7 +74,9 @@ flight): chunks `chunks / 4 x 2 x 2.4`, overview `requests / 4 x 2.4`. en: 2,873
 (57 min); without headings: 3,100 + 202 = 3,302 s (55 min); zh with the stand-in's long
 sentences: 2,916 + 3,031 = 5,947 s (99 min), within its 7,411 s budget but past its overview
 share: `planned()` takes a run of a reduce to hold 200 statements, which 900-size statements do
-not. With real sentences of about 35 words (about 200 of `size()`) the runs hold about 200.
+not. Real sentences of about 35 words (about 250 of `size()` with their listing) fill a run at
+about 160, so `planned()` undercounts a large overview's condensing by about a fifth (#375 measures
+the real sizes).
 
 ## A retry of the overview Activity at 20 MB (`retry-20mb`)
 
@@ -97,33 +99,10 @@ flight.
 
 ## The cap beside the requests sent ([`caps.py`](caps.py))
 
-#199's 21 stored papers (`caps.py papers`, sections from their stored runs, nothing committed):
-no cap lower than before. "Sent" is the stored run's requests (`document-summary@2`, DEV model).
-
-| Paper | Sections | Chunks | Cap before #372 | Planned requests | Cap | Sent (@2) |
-|---|---|---|---|---|---|---|
-| doc_03ccd0aeabb6ee74 | 52 | 11 | 2,100 | 172 | 3,116 | 71 |
-| doc_217c1ac0884312b8 | 25 | 9 | 1,020 | 117 | 2,126 | 42 |
-| doc_260727c7ed516cf3 | 22 | 6 | 900 | 100 | 1,820 | 37 |
-| doc_2893fe5517a3b5ee | 30 | 13 | 1,220 | 165 | 2,990 | 65 |
-| doc_44d8abc99ec95a80 | 29 | 4 | 1,180 | 80 | 1,460 | 33 |
-| doc_4af90c2d57ab4210 | 31 | 8 | 1,260 | 128 | 2,324 | 49 |
-| doc_605f35a5cd02c809 | 46 | 17 | 1,860 | 244 | 4,412 | 92 |
-| doc_61cc0e44c3489a82 | 29 | 4 | 1,180 | 76 | 1,388 | 32 |
-| doc_65afc6e12f6f7074 | 46 | 9 | 1,860 | 144 | 2,612 | 52 |
-| doc_7513023f9880fd80 | 40 | 6 | 1,620 | 94 | 1,712 | 38 |
-| doc_87f7f0f323b1671e | 34 | 11 | 1,380 | 142 | 2,576 | 56 |
-| doc_89cfc9d890e318e0 | 50 | 8 | 2,020 | 127 | 2,306 | 63 |
-| doc_97781b82ed43a330 | 24 | 6 | 980 | 86 | 1,568 | 39 |
-| doc_9f3f43101583a993 | 50 | 8 | 2,020 | 132 | 2,396 | 51 |
-| doc_b92a8992a78d58ef | 55 | 13 | 2,220 | 220 | 3,980 | 71 |
-| doc_c206af4e792e9550 | 36 | 7 | 1,460 | 109 | 1,982 | 44 |
-| doc_d9e08c61ab714304 | 43 | 10 | 1,740 | 155 | 2,810 | 57 |
-| doc_e951bbb8557e172a | 31 | 4 | 1,260 | 80 | 1,460 | 32 |
-| doc_ea284fb1a8809640 | 52 | 8 | 2,100 | 144 | 2,612 | 68 |
-| doc_eb3e7a5a10d35205 | 33 | 7 | 1,340 | 102 | 1,856 | 38 |
-| doc_fec32b521c4a1f79 | 48 | 8 | 1,940 | 144 | 2,612 | 59 |
-papers 21, cap lower than before: 0
+#199's 21 stored papers (`caps.py papers`, run on the stored sections outside the repository; its
+per-paper table is not committed): no cap is lower than before. The caps run from 1,388 to 4,412
+(before #372: 900 to 2,220) against 32 to 92 requests in the stored runs (`document-summary@2`, DEV
+model). The closest paper's old cap is 17.02 times its planned requests, hence the factor 18.
 
 #371's shapes (`caps.py shapes`, the stand-in with 35-word sentences, in process): no shape past
 its cap.

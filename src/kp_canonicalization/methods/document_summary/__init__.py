@@ -259,6 +259,8 @@ def _reduction(statements: int, target: int) -> int:
     GROUP statements, each sentence repaired once and verified again."""
     requests = 0
     while statements > GROUP:
+        # shortcut: GROUP_SIZE ignored, so longer statements (35 words: ~160 a run) take more runs
+        # than counted; give runs a size term once #375 measures real statement sizes
         runs = math.ceil(statements / GROUP)
         count = max(GROUP_SENTENCES, math.ceil(target / runs))
         requests += runs * (1 + 3 * count)
