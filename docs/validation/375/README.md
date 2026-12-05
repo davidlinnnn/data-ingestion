@@ -20,7 +20,16 @@ no bar changed after a result.
 after one change: verify goes back to one request per section (item 1). That change is the one
 the ticket prescribes and #372 marked in `chunk()` and `planned()`. The other new paths held on
 the real model: the bounded outline, the overview's prompt and `overview_text`, condensing, the
-overview check against statements, and splitting sections into parts. Item 3 missed the bar by
+overview check against statements (item 2), and splitting sections into parts.
+
+Items 4, 5 and 6 ran with the one-verify-per-chunk path that item 1 rejects. After the revert,
+the following are not measured on the real model: their section rewrite shares, requests and
+tokens, and the `<subheading>` check in verify.
+- For PDF, #199's stored verdicts remain the per-section baseline: #373 showed the requests are
+  equal.
+- Markdown's merged groups have no such baseline. #352 measures them.
+
+Items 2 and 3 used per-section requests and are not affected. Item 3 missed the bar by
 one, but the misses come from the planter, not the judge, so whether it counts is the user's call.
 The CJK token weight underestimates Chinese prompts by 14 to 22 % (fitted). The follow-up texts
 are under Follow-ups.
@@ -37,8 +46,15 @@ are under Follow-ups.
 | 5 | 848,323 | 245 | 740,897 | 92,095 | 832,992 |
 | **Total** | 2,416,309 | **863** | 2,112,458 | 265,624 | **2,378,082 of 3,200,000** (US$6.88 at US$2 / 10 per million) |
 
-Each item's evidence file has the input and output split. Every send was answered. No send
-timed out, none was retried and nothing was reused from the cache, so no item was rerun. The
+Every send was answered and none timed out. Nothing was reused from the cache, so no item was
+rerun. Three sends were the retry chain's resend after an invalid answer:
+- a repair answer `"x"` in item 4 and in paper 6, resent by `_repair_parse` as the method
+  intends; this is item 4's one "identical request sent twice", not the method repeating a
+  request;
+- a verify answer in s06 whose verdicts did not match the sentences.
+
+Item 1 has 6 more identical pairs. Two sampled cases in the same chunk send the same
+correct-sentence request, so each was judged once per case, as #199 judged a batch once per case. The
 planting calls of items 2 and 3 (70 sends) are in the DEV ledger: #199 planted with Sonnet 5.5 on
 the DEV key too (`score.PLANTER`), not with subagents. Real usage stayed within 0.84 to 1.07
 times each estimate (the stop line was 1.3).
@@ -125,7 +141,8 @@ Valid plants: 30 (15 severe, 15 moderate). Missed: 3 (2 severe, 1 moderate), aga
 On reading, none of the 3 is a judge miss:
 
 - **Paper 2, two fabrication plants.** The "invented" result is true. The planter added
-  OfficeQA figures that the same part's text states, and the judge quoted them.
+  OfficeQA figures ("60.6% to 67.9%", "+7.3%") that the part's text in the judged request
+  states. Checked by searching that request's text, not only by the judge's reason.
 - **Paper 4, a subject plant.** The planter changed nothing but a stray `}` at the end. t5b's
   validity rule (changed and not a refusal) counts it as valid.
 
@@ -180,9 +197,9 @@ which 6 has split sections. The inputs are #199's stored assemblies, not parsed 
 | 4 | other | 56 / 48 | 140,162 / 150,741 | 43 / 5 / 1 | 37 / 9 / 0 | 7 / 0 / 0 | 7 / 0 / 0 |
 | 6 | other | 65 / 49 | 164,252 / 141,092 | 50 / 6 / 1 | 50 / 5 / 2 | 7 / 1 / 0 | 8 / 0 / 0 |
 
-- **Changed papers.** Section rewrites are 11 of 233 (4.7 %), against #199's 14 of 230 on the
+- **Changed papers.** Section rewrites are 11 of 182 (6.0 %), against #199's 14 of 182 on the
   same 3 papers.
-- **Other papers.** 15 of 78 (19.2 %), against 13 of 82. Most of it is paper 4: 9 of 46.
+- **Other papers.** 15 of 129 (11.6 %), against 13 of 132. Most of it is paper 4: 9 of 46.
 - **Pooled bar.** 26 of 311 (8.4 %) ≤ 10.5 %. No document failed: pass.
 - **Requests.** 245 against #199's 348 (−30 %), from one verify per chunk.
 - **Tokens.** 833k against 899k (−7 %). If verify returns to one request per section, the count
@@ -195,27 +212,28 @@ which 6 has split sections. The inputs are #199's stored assemblies, not parsed 
 | m1-sop | zh-TW | 1 / 1 | no_text | 0 | 0 | 0 / 0 | - |
 | runbook-en | en | 1 / 1 | no_text | 0 | 0 | 0 / 0 | - |
 | deploy-zh | zh-TW | 1 / 1 | no_text | 0 | 0 | 0 / 0 | - |
-| s01-etch-daily-check | zh-TW | 1 / 1 | success | 5 | 7,961 | 2 / 2 | -26.6%; -17.4% |
-| s02-cvd-recipe-change | zh-TW | 3 / 1 | success | 8 | 13,797 | 3 / 3 | -31.4%; -22.7% |
-| s03-wafer-defect-review | zh-TW | 1 / 1 | success | 4 | 5,233 | 1 / 1 | -30.9%; -20.1% |
-| s04-litho-cd-spc | zh-TW | 1 / 1 | success | 4 | 5,255 | 1 / 1 | -32.8%; -20.9% |
-| s05-tool-alarm-runbook | zh-TW | 1 / 1 | success | 4 | 4,409 | 1 / 1 | -31.9%; -18.6% |
-| s06-lot-hold-release | zh-TW | 2 / 1 | success | 8 | 12,059 | 2 / 2 | -29.4%; -18.8% |
-| s07-fab-it-oncall | zh-TW | 1 / 1 | success | 4 | 4,496 | 1 / 1 | -30.2%; -17.3% |
-| p01-ds-workflow-instance | zh-Hans | 2 / 1 | success | 5 | 7,217 | 2 / 2 | -19.5%; -9.5% |
-| p02-ds-monitor | zh-Hans | 2 / 1 | success | 7 | 10,621 | 2 / 2 | -18.5%; -8.7% |
-| p03-apisix-dashboard | zh-Hans | 5 / 1 | success | 13 | 21,444 | 4 / 4 | -24.5%; -15.2% |
-| p04-apisix-zipkin | zh-Hans | 8 / 1 | success | 6 | 10,158 | 3 / 3 | -25.0%; -16.4% |
-| p05-argocd-getting-started | en | 8 / 2 | success | 16 | 26,014 | 4 / 8 | -10.8%; -1.9% |
-| p06-argocd-sync-waves | en | 8 / 2 | success | 16 | 31,295 | 5 / 10 | -4.8%; +2.8% |
-| p07-harbor-gc | en | 5 / 1 | success | 7 | 11,434 | 4 / 4 | -8.5%; +0.6% |
-| p08-harbor-log-rotation | en | 5 / 1 | success | 9 | 12,835 | 4 / 4 | -13.8%; -3.3% |
-| p09-k8s-logging-zh | zh-Hans | 12 / 3 | success | 14 | 34,788 | 5 / 14 | -15.8%; -10.3% |
-| p10-k8s-dashboard-zh | zh-Hans | 10 / 2 | success | 14 | 30,346 | 5 / 6 | -16.5%; -10.1% |
+| s01-etch-daily-check | zh-TW | 1 / 1 | success | 5 | 7,961 | 2 / 2 | -26.6%; -19.6% |
+| s02-cvd-recipe-change | zh-TW | 3 / 1 | success | 8 | 13,797 | 3 / 3 | -31.4%; -25.9% |
+| s03-wafer-defect-review | zh-TW | 1 / 1 | success | 4 | 5,233 | 1 / 1 | -30.9%; -21.5% |
+| s04-litho-cd-spc | zh-TW | 1 / 1 | success | 4 | 5,255 | 1 / 1 | -32.8%; -22.5% |
+| s05-tool-alarm-runbook | zh-TW | 1 / 1 | success | 4 | 4,409 | 1 / 1 | -31.9%; -20.3% |
+| s06-lot-hold-release | zh-TW | 2 / 1 | success | 8 | 12,059 | 2 / 2 | -29.4%; -22.7% |
+| s07-fab-it-oncall | zh-TW | 1 / 1 | success | 4 | 4,496 | 1 / 1 | -30.2%; -19.0% |
+| p01-ds-workflow-instance | zh-Hans | 2 / 1 | success | 5 | 7,217 | 2 / 2 | -19.5%; -11.9% |
+| p02-ds-monitor | zh-Hans | 2 / 1 | success | 7 | 10,621 | 2 / 2 | -18.5%; -11.9% |
+| p03-apisix-dashboard | zh-Hans | 5 / 1 | success | 13 | 21,444 | 4 / 4 | -24.5%; -19.4% |
+| p04-apisix-zipkin | zh-Hans | 8 / 1 | success | 6 | 10,158 | 3 / 3 | -25.0%; -19.1% |
+| p05-argocd-getting-started | en | 8 / 2 | success | 16 | 26,014 | 4 / 8 | -10.8%; -5.0% |
+| p06-argocd-sync-waves | en | 8 / 2 | success | 16 | 31,295 | 5 / 10 | -4.8%; +0.2% |
+| p07-harbor-gc | en | 5 / 1 | success | 7 | 11,434 | 4 / 4 | -8.5%; -2.7% |
+| p08-harbor-log-rotation | en | 5 / 1 | success | 9 | 12,835 | 4 / 4 | -13.8%; -7.5% |
+| p09-k8s-logging-zh | zh-Hans | 12 / 3 | success | 14 | 34,788 | 5 / 14 | -15.8%; -11.1% |
+| p10-k8s-dashboard-zh | zh-Hans | 10 / 2 | success | 14 | 30,346 | 5 / 6 | -16.5%; -12.1% |
 
-- **Coverage.** 17 of 20 now have a summary. The five that #373 made summarizable (s01, s03,
-  s04, s05, s07) all have one. m1-sop, runbook-en and deploy-zh still fall short of 500 after
-  merging, as #373 predicted. Per summarized document: 8.5 requests and 14.7k tokens on average.
+- **Coverage.** 17 of 20 now have a summary. Ten had none in #353 (`document-summary@2`):
+  m1-sop, runbook-en, deploy-zh, s01, s03, s04, s05, s06, s07 and p03. Seven of them now have
+  one: s01, s03, s04, s05, s06, s07 and p03. The other three (m1-sop, runbook-en, deploy-zh)
+  still fall short of 500 after merging, as #373 predicted. Per summarized document: 8.5 requests and 14.7k tokens on average.
 - **Chinese estimate error.** The estimate is size()/2.6, plus the fixed tokens per request of each step fitted
   on the English requests of items 5 and 6 (#370's `check_v3.py` method; map 286, verify 49,
   repair 63, reduce 53). Pooled, it underestimates zh-TW by 22.4 % (30.2 % without the overhead)
@@ -237,11 +255,13 @@ which 6 has split sections. The inputs are #199's stored assemblies, not parsed 
 
   It leaves out the approvals page and the rate formula.
 - **`<subheading>` in verify.** 46 verify requests carried `<subheading>` lines. No verdict
-  reason mentions the marker, and none of the 13 Markdown rewrites is about one. Nothing shows
+  reason mentions the marker, and none of the 15 Markdown rewrites (9 section, 6 overview) is about one. Nothing shows
   verify mishandling it.
 - **`overview_text`.** No Chinese overview sentence ends in an ASCII character, so `joined()`
   added no space inside Chinese text.
-- **Overview form.** No overview sentence leans on the one before it. One (s07) opens with
+- **Overview form.** No Markdown overview sentence leans on the one before it. Of the 47
+  overview sentences of item 5's papers, 3 open with "The method…" or "The approach…" and point
+  back to the method an earlier sentence named (papers 3 and 6). One (s07) opens with
   "這份…", which names the document itself, not an earlier sentence. The SOP s02 gets an
   overview of its kind: "是一份製程作業規範", its classes and sign-off levels.
 
@@ -252,15 +272,17 @@ which 6 has split sections. The inputs are #199's stored assemblies, not parsed 
 | Step | Sends | Median s | p90 s | Max s |
 |---|---|---|---|---|
 | map | 129 | 4.11 | 5.75 | 7.33 |
-| chunk verify | 185 | 3.38 | 5.16 | 12.84 |
+| verify of a chunk with two or more sections (`chunk_verify_request`) | 80 | 4.06 | 5.31 | 6.22 |
+| verify of one section or one sentence (part chunks, re-verify after repair) | 135 | 2.31 | 3.82 | 12.84 |
 | repair | 58 | 2.93 | 3.67 | 6.08 |
 | overview reduce (with condense and section reduce) | 28 | 3.99 | 7.59 | 10.52 |
 | overview verify (with condense verify) | 171 | 2.03 | 2.48 | 5.19 |
 | overview repair | 22 | 2.86 | 3.20 | 3.90 |
 
 - **Latency against the budget.** The budget counts 2.4 s a request (`summary_s_per_request`).
-  A chunk's map, verify, repair and verify run about 4.1 + 3.4 + 2.9 + 2.0 = 12.4 s at the
-  medians, against the 9.6 s budgeted. The overview steps are near 2.4 s.
+  A chunk's map, chunk verify, repair and re-verify run about 4.1 + 4.1 + 2.9 + 2.3 = 13.4 s
+  at the medians, against the 9.6 s budgeted. The overview steps are near 2.4 s. A per-section
+  verify (follow-up 1) is like the 2.3 s row, but there is one per section.
 - **Sentence sizes (size()).** Section sentences: median 259, mean 259, p90 312, max 438 (584
   sentences). Overview sentences: median 229, p90 278 (128). `SENTENCE_SIZE` (255) holds.
 - **Overview rewritten and dropped**, against #199's 144 / 9 (6.3 %) / 0:
@@ -306,7 +328,10 @@ item. Dev papers 6 and 20 take it without headings. A run of that path with plan
 
 **3. document-summary: CJK_WEIGHT from 3 to 4 (token estimate).** On #375's Markdown corpus,
 with #370's estimate (size()/2.6 plus a fitted overhead per step), Chinese prompts are
-underestimated: zh-TW by 22.4 %, zh-Hans by 13.7 %. Weight 4 gives −11.8 % and +2.3 %. The
+underestimated: zh-TW by 22.4 %, zh-Hans by 13.7 %. Weight 4 gives −11.8 % and +2.3 %. These
+figures depend on the fitted overhead, which comes mostly from the papers' requests (map 286
+tokens). With size()/2.6 alone the underestimate is 30.2 % and 18.9 %, so pick the weight
+together with how the overhead is counted. The
 weight sets chunk sizes and the 20,000-token request bound, so at 3 a Chinese reduce prompt
 planned at the bound can run about a fifth over it. Changing it changes the method digest, so it
 belongs before the profiles' release, together with follow-up 1.
@@ -318,8 +343,10 @@ On 6 papers it rewrote 8.4 % of section sentences, against the 10.5 % bar, and f
 It sent 30 % fewer requests and 7 % fewer tokens than #199. The overview check against statements,
 the overview prompt and splitting held. One change is needed before the rerun: verify per
 section again (follow-up 1 in `docs/validation/375/README.md`), because one verify per chunk
-dropped 4 of 30 correct sentences against 0. The 20-paper rerun should use the version with
-that change.
+dropped 4 of 30 correct sentences against 0. The 6-paper numbers above were measured with
+the per-chunk verify. With the revert, the PDF requests go back to those #199's verdicts were
+measured on (#373 showed them equal), so the 20-paper rerun should use the version with that
+change.
 
 **#352 (the Markdown validation).** On #351's 20 documents with the DEV model:
 - 17 have a summary, the five #373 newly made summarizable among them; m1-sop, runbook-en and
@@ -334,9 +361,9 @@ that change.
 The CJK token estimate is low by 14 to 22 % (follow-up 3). Tables in `docs/validation/375/README.md`.
 
 **#78 (summary tokens per document).** DEV model, `document-summary@3`:
-- **Papers:** 139k tokens and 41 requests per paper (6 papers; #199 had 150k and 58). With verify
-  per section again (follow-up 1), expect requests near #199's and tokens a few percent above
-  this.
+- **Papers:** 139k tokens and 41 requests per paper (6 papers; #199 had 150k and 58), measured
+  with one verify per chunk. Follow-up 1 reverts that, so expect requests near #199's. Tokens
+  were not measured after the revert; #199's per-paper tokens are the closer guide.
 - **Markdown corpus:** 14.7k tokens and 8.5 requests per summarized document (17 of 20).
 - **A 277 KB manual:** 460k tokens and 158 requests.
 - **Latency per request (medians):** map 4.1 s, chunk verify 3.4 s, repair 2.9 s, overview
