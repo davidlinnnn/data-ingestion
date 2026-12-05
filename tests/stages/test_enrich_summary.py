@@ -390,6 +390,29 @@ def test_the_map_request_shows_a_group_under_its_headings_and_says_whose_text_it
     assert "<subheading>" not in prompt(document_summary.map_request(plain, plain["chunks"][0]))
 
 
+async def test_a_groups_sentences_rest_on_its_section_and_the_merged_ones_listed_in_order():
+    sent: list[dict] = []
+
+    document, output, record = await run_method(outlined(PROCEDURE), asking(sent))
+
+    ids = {s["heading"]: s["section_id"] for s in document["sections"] + document["merged"]}
+    sections = output.content["sections"]
+    assert [s["heading"] for s in sections] == [h for _, h, _ in PROCEDURE]  # reading order
+    title, *rest = sections
+    assert title["merged"] == [{"section_id": ids[h]} for h in merged_ids(document)["Procedure"]]
+    assert len(title["sentences"]) >= 1
+    assert {s["heading"]: bool(s["sentences"]) for s in rest} == {
+        "1 Purpose": False, "2 Classes": True, "3 Flow": False, "4 Checks": False,
+        "4.1 Rate": False, "4.2 Uniformity": False, "5 Table": True, "6 Tracking": False,
+    }  # fmt: skip
+    assert all("merged" not in s for s in rest)
+    listed = {s["section_id"] for s in sections}
+    assert {e["section_id"] for o in output.content["overview"] for e in o["evidence"]} <= listed
+    # the record: the root's merged ids, and the merged sections as the sections document has them
+    assert record["merged"] == document["merged"]
+    assert record["sections"][0]["merged"] == document["sections"][0]["merged"]
+
+
 # --- the pipeline ---------------------------------------------------------------------------
 
 

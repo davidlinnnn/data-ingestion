@@ -171,7 +171,8 @@ def sections(item: DocumentItem, inputs: list[bytes]) -> dict[str, Any]:
         {"title": the first heading's text, "" when there is none,
          "sections": [{"section_id", "heading", "text", "target"}],  summarized, reading order
          "skipped": [{"section_id", "heading", "chars", "reason"}],  skip_reason() not None
-         "chunks": [[index into sections, ...] | {"section", "part"}, ...]}
+         "chunks": [[index into sections, ...] | {"section", "part"}, ...],
+         "merged": [{"section_id", "heading", "chars", "into", "after"}]}  only when there are any
 
     Sections come from the assembly's docling document in reading order, and from nothing else
     (v2 Q6: no caption, footnote, table, picture, code, formula or enrichment output). Each
@@ -180,6 +181,13 @@ def sections(item: DocumentItem, inputs: list[bytes]) -> dict[str, Any]:
     next heading, joined by "\\n"}. Body items before the first heading form a first section
     {"section_id": "#/body", "heading": "", ...}, only when there are any. "target" is
     section_target(size(text)); "chars" is len(text).
+
+    Then _merged() (#373): the sections merged into a section follow its own text in its "text",
+    in reading order, each as _subheading(); it gains "merged": their section_ids, and its target
+    is section_target() of the size()s of its own and their texts. A merged section is listed in
+    "merged" instead, "into" the section_id of that section, "after" the index of the summarized
+    section before it in reading order. A heading's level is its docling level; a title has
+    level 1, and "#/body" none.
 
     "chunks" is pack() of the size()s, except that a section larger than CHUNK_SIZE is split():
     it gains "parts": [{"start", "end", "target"}] (offsets into its text) and has one chunk
@@ -913,14 +921,18 @@ async def overview(
                statement (no reduce); a reduce answer without a sentence is EMPTY_OUTPUT
       success  content {"overview": [{"text", "evidence": [{"section_id"}]}],
                         "sections": [{"section_id", "heading", "sentences": [{"text"}]}]}
-               with every summarized section in reading order (sentences [] when it has none),
-               and signals {"rewritten", "dropped"}: counts over section and overview sentences
+               with every summarized section in reading order (sentences [] when it has none);
+               a section with sections merged into it has "merged": [{"section_id"}] of them,
+               and each of those is listed, in reading order, with sentences []; and signals
+               {"rewritten", "dropped"}: counts over section and overview sentences
                (intermediate statements are in the record only)
     The record: {"skipped": the document's, "sections": [{"section_id", "heading", "chars",
     "target", "fates"}], "overview": {"target", "fates"}} (overview fates also carry
-    "evidence"). A split section also has "parts" (its sections-document parts), and, when its
-    parts wrote statements, "statements": [{"part", "fates"}] and "condensed"; the overview has
-    "condensed" when its statements were condensed. The caller adds what it measured.
+    "evidence"). A section with "merged" in the sections document keeps it, and the record has
+    the document's "merged" when it has one. A split section also has "parts" (its
+    sections-document parts), and, when its parts wrote statements, "statements": [{"part",
+    "fates"}] and "condensed"; the overview has "condensed" when its statements were condensed.
+    The caller adds what it measured.
     """
     sections = document["sections"]
     fates: dict[int, list[dict[str, Any]]] = {}
@@ -954,8 +966,11 @@ async def overview(
         "overview": {"target": 0, "fates": []},
     }
     for i, s in enumerate(sections):
-        if "parts" in s:
-            record["sections"][i]["parts"] = s["parts"]
+        for key in ("parts", "merged"):
+            if key in s:
+                record["sections"][i][key] = s[key]
+    if "merged" in document:
+        record["merged"] = document["merged"]
     for i, task in tasks.items():
         fates[i], levels = task.result()
         record["sections"][i].update(
@@ -1007,16 +1022,24 @@ async def overview(
     record["overview"]["fates"] = [task.result() for task in overview_tasks]
     kept = [f for f in record["overview"]["fates"] if f["text"]]
     every = [f for s in record["sections"] for f in s["fates"]] + record["overview"]["fates"]
-    content = {
-        "overview": [{"text": f["text"], "evidence": f["evidence"]} for f in kept],
-        "sections": [
+    after: dict[int, list[dict[str, Any]]] = {}
+    for m in document.get("merged", []):
+        after.setdefault(m["after"], []).append(m)
+    listed = []
+    for i, s in enumerate(record["sections"]):
+        listed.append(
             {
                 "section_id": s["section_id"],
                 "heading": s["heading"],
                 "sentences": [{"text": f["text"]} for f in s["fates"] if f["text"]],
             }
-            for s in record["sections"]
-        ],  # fmt: skip
+            | ({"merged": [{"section_id": m} for m in s["merged"]]} if "merged" in s else {})
+        )
+        listed += [{"section_id": m["section_id"], "heading": m["heading"], "sentences": []}
+                   for m in after.get(i, [])]  # fmt: skip
+    content = {
+        "overview": [{"text": f["text"], "evidence": f["evidence"]} for f in kept],
+        "sections": listed,
     }
     signals = {
         "rewritten": sum(bool(f["text"]) and "original" in f for f in every),
