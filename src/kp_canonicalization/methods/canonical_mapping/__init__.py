@@ -549,7 +549,8 @@ class _Section(_Model):
     section_id: StrictStr
     heading: StrictStr
     sentences: list[_Sentence]
-    merged: list[_SectionRef] = []  # only on a section with sections merged into it (#373)
+    # only on a section with sections merged into it (#373)
+    merged: list[_SectionRef] = Field(default=[], min_length=1)
 
 
 class _Summary(_Model):
@@ -630,13 +631,11 @@ def check_content(content: dict[str, Any]) -> None:
 
 
 def _check_merged(sections: list[dict[str, Any]]) -> None:
-    """A summary section's `merged` is not empty, and each section it lists is another section of
-    the summary, listed without sentences or `merged`, and merged into no other (spec §3.3)."""
+    """Each section a summary section lists in `merged` is another section of the summary,
+    listed without sentences or `merged`, and merged into no other (spec §3.3)."""
     listed = {s["section_id"]: s for s in sections}
     seen: set[str] = set()
     for s in sections:
-        if s.get("merged") == []:
-            raise _invalid("REFERENCE_UNRESOLVED", s["section_id"])
         for ref in (m["section_id"] for m in s.get("merged", [])):
             if ref == s["section_id"] or ref in seen or ref not in listed:
                 raise _invalid("REFERENCE_UNRESOLVED", ref)

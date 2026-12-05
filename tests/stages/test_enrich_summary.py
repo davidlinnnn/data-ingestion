@@ -317,7 +317,7 @@ def test_a_small_section_joins_its_parent_and_a_group_still_small_joins_the_next
     }  # fmt: skip
     assert document["skipped"] == []
     title = document["sections"][0]
-    texts = [s for s in sectioned([(0, h, n) for _, h, n in PROCEDURE])["sections"]]
+    texts = sectioned([(0, h, n) for _, h, n in PROCEDURE])["sections"]
     own = {s["heading"]: s["text"] for s in texts}  # each heading alone, nothing merged
     # the group's text: the title's own, then each merged section under its heading, in order
     assert title["text"] == "\n".join(

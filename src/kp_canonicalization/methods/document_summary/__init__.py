@@ -182,7 +182,7 @@ def sections(item: DocumentItem, inputs: list[bytes]) -> dict[str, Any]:
     {"section_id": "#/body", "heading": "", ...}, only when there are any. "target" is
     section_target(size(text)); "chars" is len(text).
 
-    Then _merged() (#373): the sections merged into a section follow its own text in its "text",
+    Then _groups() (#373): the sections merged into a section follow its own text in its "text",
     in reading order, each as _subheading(); it gains "merged": their section_ids, and its target
     is section_target() of the size()s of its own and their texts. A merged section is listed in
     "merged" instead, "into" the section_id of that section, "after" the index of the summarized
@@ -208,8 +208,8 @@ def sections(item: DocumentItem, inputs: list[bytes]) -> dict[str, Any]:
                 raw.append({"section_id": "#/body", "heading": "", "body": [], "level": None})
             raw[-1]["body"].append(node.text)
     texts = ["\n".join(s["body"]) for s in raw]
-    reasons = [skip_reason(s["heading"], "x") for s in raw]  # by heading alone
-    members = _merged(raw, texts, reasons)
+    reasons = [skip_reason(s["heading"], "x") for s in raw]  # by heading alone ("x" not empty)
+    members = _groups(raw, texts, reasons)
     into = {j: i for i, m in members.items() for j in m}
     kept, skipped, merged = [], [], []
     for i, section in enumerate(raw):
@@ -219,11 +219,10 @@ def sections(item: DocumentItem, inputs: list[bytes]) -> dict[str, Any]:
             merged.append({**entry, "chars": len(texts[i]),
                            "into": raw[into[i]]["section_id"], "after": after})  # fmt: skip
             continue
-        content = sum(size(texts[j]) for j in [i, *members[i]])  # without the subheadings
-        text = "\n".join(
-            [texts[i]] * bool(texts[i] or not members[i])
-            + [_subheading(raw[j]["heading"], texts[j]) for j in members[i]]
-        )
+        # the target counts the texts alone; packing and parts count the subheading lines too
+        content = sum(size(texts[j]) for j in [i, *members[i]])
+        own = [texts[i]] if texts[i] or not members[i] else []  # no blank first line
+        text = "\n".join(own + [_subheading(raw[j]["heading"], texts[j]) for j in members[i]])
         if reason := skip_reason(section["heading"], text):
             skipped.append({**entry, "chars": len(text), "reason": reason})
         else:
@@ -241,7 +240,9 @@ def _subheading(heading: str, text: str) -> str:
     return f"{line}\n{text}" if text else line
 
 
-def _merged(raw: list[dict[str, Any]], texts: list[str], reasons: list[str | None]) -> dict:
+def _groups(
+    raw: list[dict[str, Any]], texts: list[str], reasons: list[str | None]
+) -> dict[int, list[int]]:
     """{index of a section: the indices merged into it, in order} (#373), bottom-up: a section
     whose group (its text and that of the sections merged into it) is under MIN_SECTION_SIZE but
     not blank joins its nearest ancestor, the nearest earlier heading of a lower level, unless

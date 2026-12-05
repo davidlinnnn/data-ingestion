@@ -424,6 +424,7 @@ CHANGES = {
         lambda c: c["enrichments"][-1]["content"]["sections"][0]["sentences"][0].pop("text"),
         lambda c: grouped(c) or c["enrichments"][-1]["content"]["sections"][0]["merged"][0].update(
             heading="Results"),
+        lambda c: c["enrichments"][-1]["content"]["sections"][0].update(merged=[]),
     ],
     "REFERENCE_FORM": [
         lambda c: [a.update(ref=ITEMS + a["ref"]) for a in c["artifacts"]]
@@ -443,11 +444,10 @@ CHANGES = {
         lambda c: grouped(c, merged="#/texts/2"),
         lambda c: grouped(c) or c["enrichments"][-1]["content"]["sections"][0]["merged"].append(
             {"section_id": "#/texts/3"}),
-        # a merged section with its own merged list, and an empty one
+        # a merged section with its own merged list
         lambda c: grouped(c) or c["enrichments"][-1]["content"]["sections"][0].update(
             sentences=[]) or c["enrichments"][-1]["content"]["sections"][1].update(
             merged=[{"section_id": "#/texts/2"}]),
-        lambda c: c["enrichments"][-1]["content"]["sections"][0].update(merged=[]),
         lambda c: c["enrichments"].pop(3),  # tables/1 would have no status
         lambda c: c["blocks"].append(copy.deepcopy(c["blocks"][0])),
     ],
