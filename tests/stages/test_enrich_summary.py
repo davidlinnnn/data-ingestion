@@ -42,6 +42,7 @@ from tests.summary import (
     asking,
     citing_every_statement,
     fake_llm,
+    outlined,
     prompt,
     reply,
     run_method,
@@ -1076,6 +1077,36 @@ async def test_the_requests_are_those_hashed_before_372(shape):
     await run_method(shaped(*shape), asking(sent, answers))
 
     assert requests_by_step(sent) == PINNED[shape]
+
+
+# Headings at levels 1 to 3 (a title, an empty parent, a split section, a small section at the
+# top level, references) where no section is merged: hashed before #373 added the merge.
+LEVELLED = [(1, "1 Install", 2000), (2, "1.1 Prerequisites", 900), (2, "1.2 Steps", 0),
+            (3, "1.2.1 Unpack", 700), (3, "1.2.2 Mount", 9000), (1, "2 Notes", 300),
+            (1, "References", 200)]  # fmt: skip
+LEVELLED_PINNED = {
+    "map": (3, "2c27c7323656fcfe568573eb625d45fe05af12ba50517af581328676ea64e858"),
+    "verify": (9, "e0a1db75832f26a45abc6e10537f4cedc358b35f37ccc668d1027853cca49552"),
+    "repair": (1, "e431b2654bccd752c12598e58add543977e6a6ac37d0b557e135b10c3e277c6f"),
+    "reduce": (1, "2f9c129daebe4b51037a0f56f3d3969617d5592ab5e61f7a504ce2255e53b971"),
+}
+
+
+async def test_headings_with_levels_but_no_section_to_merge_send_the_requests_hashed_before_373():
+    sent: list[dict] = []
+
+    def answers(request: dict) -> dict:
+        return answer(request, lambda s: "7" not in s, lambda s: s.replace("7", "seven"))
+
+    _, output, record = await run_method(outlined("Tool manual", LEVELLED), asking(sent, answers))
+
+    assert requests_by_step(sent) == LEVELLED_PINNED
+    digests = [hashlib.sha256(json.dumps(v, sort_keys=True).encode()).hexdigest()
+               for v in (dataclasses.asdict(output), record)]  # fmt: skip
+    assert digests == [
+        "e41d0510977ea37eb3187748466efb962f4f8f501b9b6901f36b1ddb6006d31c",
+        "8f5760d0c183fe66c48c11494160cb7a9f16dd44d2533d966b67bd0b1117e497",
+    ]
 
 
 def test_a_chunks_excerpt_does_not_grow_with_the_number_of_sections():
