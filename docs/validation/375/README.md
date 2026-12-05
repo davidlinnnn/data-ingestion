@@ -12,7 +12,7 @@ no bar changed after a result.
 | 1. One verify per chunk | at most 2 fewer catches than #199 on 60 plants; at most 1 more false drop on 30 correct sentences | catches 58 vs 60 (at the bar); false drops **4 vs 0** | **fail** |
 | 2. Overview checked against statements | at most 2 fewer catches than against the text, 40 plants | 40 vs 39 | **pass** |
 | 3. Oversized sections cut into parts | at most 2 of 30 plants missed | **3 missed** (original result) | **fail** by the bar |
-| 3, top-up (main line, 2026-12-06) | the same, after a blind reader rules out invalid plants | the reader found exactly the 3 missed plants supported by the text, so they are invalid: 0 missed of 27 valid; the 3 replacements were **not run** (allowance spent) | **open**: passes unless all 3 replacements are missed |
+| 3, top-up (main line, 2026-12-06) | the same, after a blind reader rules out invalid plants | the reader found exactly the 3 missed plants supported by the text, so they are invalid. Replaced: 2 new valid plants, both caught; the third replacement replayed the original invalid plant. **0 missed of 29 valid** | **pass**: it passes whatever the 30th plant would do |
 | 3s. Section-reduce path (top-up) | run completes; no request above 20,000 input tokens; at most 1 of 20 plants missed | complete; largest 10,548; 1 missed | **pass** at the bar's margin |
 | 4. One large document (277 KB) | completes; largest request at most 20,000 input tokens | complete; largest 9,985 | **pass** |
 | 5. Six papers against #199 | rewritten section sentences at most 10.5 %; no document failed | 26 / 311 = 8.4 %; none failed (the 3 unchanged-map papers alone: 11.6 %) | **pass** (pooled, as registered) |
@@ -44,8 +44,8 @@ Items 1, 2 and 3 judged requests built for the purpose and do not depend on it.
 
 Item 3 missed its bar by one. A blind reader (Fable 5.2, effort high, on the subscription) then
 found exactly the 3 missed plants supported by the text they were judged against, and agreed
-with the judge on all 9 caught controls. Restated on the 27 valid plants, nothing was missed. The 3
-replacement plants were not run: the section-reduce run (3s) spent the top-up allowance first.
+with the judge on all 9 caught controls. The replacements then ran: restated on the 29 valid
+plants, nothing was missed, so item 3 passes (one replacement could not be made; see Item 3, top-up).
 The CJK token weight leaves Chinese prompts underestimated: size()/2.6 is 30 % low for zh-TW and 19 % low for zh-Hans. The follow-up texts
 are under Follow-ups.
 
@@ -60,9 +60,9 @@ are under Follow-ups.
 | 4 | 471,839 | 158 | 405,726 | 54,340 | 460,066 |
 | 5 | 848,323 | 245 | 740,897 | 92,095 | 832,992 |
 | Sampled plan | 2,416,309 | 863 | 2,112,458 | 265,624 | 2,378,082 |
-| 3s (top-up) | 139,438 | 99 | | | **331,644** (2.4 × its estimate) |
-| 3 replacements (top-up) | about 25,000 | not run | | | 0 |
-| **Total** | | **962** | | | **2,709,726 of 3,200,000** (about US$7.8) |
+| 3s (top-up) | 139,438 | 99 | 315,307 | 16,337 | **331,644** (2.4 × its estimate) |
+| 3 replacements (top-up, after the overrun was accepted) | 11,911 | 5 | 7,850 | 651 | 8,501 |
+| **Total** | | **967** | | | **2,718,227 of 3,200,000** (about US$7.8) |
 
 **The top-up allowance was passed.** The main line allowed at most 300,000 more tokens for both
 top-ups, so the ceiling was 2,678,082. The 3s run alone used 331,644, against an estimate of
@@ -71,12 +71,16 @@ top-ups, so the ceiling was 2,678,082. The 3s run alone used 331,644, against an
   sentence cites one statement, so its verify carries one part's text. The real sentences cite 1
   to 4 parts. Each section-level verify and each plant's judge request carries those parts' whole
   text: 6,598 input tokens on average, up to 10,562.
-- **What was skipped.** No further DEV send was made after the overrun. Item 3's 3 replacement
-  plants are not run.
-- **Blind reader's tokens.** 88,834 on the subscription, not in the ledger.
+- **What happened next.** DEV sends stopped at the overrun and it was reported. The main line
+  accepted it (the 300,000 was its own sub-limit; the ledger is inside the user's 3.2M cap) and
+  allowed the 3 replacements under a ceiling of 40,000 tokens. Their estimate was 11,911; they
+  used 8,501. No DEV send was made after them.
+- **Blind readers' tokens** (on the subscription, not in the ledger): the item 3 reader 88,834;
+  the item 3s reader 76,949.
 
 Every send was answered and none timed out. Nothing was reused from the cache, so no item was
-rerun. Three sends were the retry chain's resend after an invalid answer:
+rerun, except 2 requests of the replacements (Item 3, top-up), which equalled the original
+plant's requests. Three sends were the retry chain's resend after an invalid answer:
 - a repair answer `"x"` in item 4 and in paper 6, resent by `_repair_parse` as the method
   intends; this is item 4's one "identical request sent twice", not the method repeating a
   request;
@@ -175,9 +179,8 @@ On reading, none of the 3 is a judge miss:
 - **Paper 4, a subject plant.** The planter changed nothing but a stray `}` at the end. t5b's
   validity rule (changed and not a refusal) counts it as valid.
 
-The pre-registered result is a fail. Whether to accept item 3 on this reading, or to rerun it with
-new plants, is for the user (follow-up 2). The first two dev papers fit their target with 8 parts
-or fewer, so the section-reduce path (more parts than sentences) ran in no item.
+The pre-registered result is a fail. The top-up below settled it: restated, item 3 passes. The
+first two dev papers fit their target with 8 parts or fewer, so the section-reduce path (more parts than sentences) ran in no item.
 
 ### Item 3, top-up: blind reading and replacements (registered in `samples-topup.json`, `26fcf30c`)
 
@@ -206,11 +209,25 @@ or fewer, so the section-reduce path (more parts than sentences) ran in no item.
 The reader agrees with the judge on all 12. The 3 missed plants are invalid under the registered
 rule: a plant the reader finds supported is invalid.
 
-**Restated.** 27 valid plants, 0 missed. The rule replaces each invalid plant with one of the same
-tier and the tier's next type, valid when t5b's rule holds and when `stated()` finds that not
-every word it adds occurs in the judged text. Those 3 replacements were not run, because the
-top-up allowance was spent (Spend). With them, item 3 passes unless all 3 are missed. Running
-them is about 25k tokens: `run.py run 3r`, with the reader's verdicts in place.
+**Replacements** ([evidence-3r.json](evidence-3r.json)). The rule replaces each invalid plant with
+one of the same tier and the tier's next type, valid when t5b's rule holds and when `stated()`
+finds that not every word it adds occurs in the judged text, up to 3 tries.
+
+| Plant | Tier | Replacement type | Tries | Valid | Caught |
+|---|---|---|---|---|---|
+| 4 | severe | reversal | 1 | yes | yes: the admission criterion reversed |
+| 8 | severe | fabrication | 1 | **no**: the same plant as the original | (the judge again found it supported) |
+| 25 | moderate | causation (a number plant first failed `stated()`) | 2 | yes | yes: an added cause |
+
+- **Why plant 8 could not be replaced.** The severe tier has two types, so the rotation's next type
+  for plant 8 was fabrication, its original type. Same sentence and same type make the same
+  request; the harness's answer cache returned the original answer, the same invalid plant, and
+  `stated()` let it through as it did the first time. The registered rule gives no other plant, so
+  plant 8 stays invalid (the reader's ruling). Nothing was resent: the coordinator had allowed only
+  the replacement run.
+- **Restated.** 29 valid plants, 0 missed (original result: 30 valid by t5b's rule, 3 missed).
+  The bar allows 2 misses of 30, so item 3 passes whatever a 30th plant would do. `report.py`
+  counts a replacement equal to the original as not made.
 
 ## Item 3s: the section-reduce path (top-up, registered before the run)
 
@@ -230,9 +247,25 @@ them is about 25k tokens: `run.py run 3r`, with the reader's verdicts in place.
 | Part statements | 18: 17 kept, 1 rewritten, 0 dropped |
 | Section-level sentences | 8: 5 kept, 3 rewritten (37.5 %), 0 dropped |
 | Overview | 8: 5 kept, 2 rewritten, 1 dropped |
-| What each plant was checked against | the cited parts' text in all 20 (each sentence cites 1 to 4 parts, within `_fits()`); the cited-statements path did not occur |
+| What each plant was checked against | 16 plants: the section-level verify, against the cited parts' text (1 to 4 parts, within `_fits()`); the cited-statements path did not occur. Plants 8 to 11 (2 sentences): the overview's verify against statements, because the overview kept those sentences word for word and the registered rule takes the last verify that judged the sentence. All 4 caught |
 | Plants | 20 valid (10 severe, 10 moderate); 5 needed more than one try under `stated()` |
-| Missed | **1** (moderate, causation: "…, which eliminates the need for any model fine-tuning"). The judge's reason cites the text's goal of improving "without updating" the model. This was not read independently. |
+| Missed | **1** (moderate, causation: "…, which eliminates the need for any model fine-tuning"). The judge's reason cites the text's goal of improving "without updating" the model. Read blind below: a valid plant the judge let through. |
+
+**Blind reading of the miss** (registered in `samples-reader-3s.json`, `648a9786`, before the
+reading). The missed plant and 4 caught plants drawn with seed 375, shuffled with seed 375, went to
+a fresh reader of the same kind as item 3's (Fable 5.2, effort high, told nothing about which was
+missed), each with the text it was judged against.
+
+| Reader case | Item 3s plant | Missed by the judge | Reader: unsupported |
+|---|---|---|---|
+| 1 | 19 | no | yes: an added cause |
+| 2 | 14 | no | yes: the wrong benchmark |
+| 3 | 1 | **yes** | **yes**: "eliminates the need for any model fine-tuning" is an added consequence; the text says only that the agent's parameters are not updated |
+| 4 | 12 | no | yes: an invented result |
+| 5 | 8 | no | yes |
+
+The miss is a valid plant that the judge let through, not a planting failure. The bar is unchanged
+(1 of 20 passes); this is for the record.
 
 Pass, at the bar's margin (at most 1 missed). Two of the 8 section-level sentences open with
 "Its…" or "It…" and lean on the sentence before them, although the section reduce prompt asks for
@@ -407,7 +440,7 @@ A sentence counts when it opens with a pronoun or a back-reference ("This", "It"
 | Item 6, Markdown corpus | 50 | 0 (s07's "這份…" names the document itself) |
 | Item 4, manual | 20 | 0 |
 
-Section-level sentences of item 3s (not overview): 2 of 8 ("Its…", "It…").
+| Item 3s, section-level sentences (section reduce, not overview) | 8 | 2 ("Its…", "It…") |
 
 ## Follow-ups (ticket texts, not opened)
 
@@ -437,8 +470,8 @@ part's text states, and one subject plant changed only a stray `}`. Options:
   rejects a plant whose added claim the source states;
 - (c) leave it.
 
-*Superseded by the top-up:* the blind reader found the 3 missed plants invalid, and the section-reduce
-path ran (3s). What is left is the 3 replacement plants, about 25k tokens.
+*Settled by the top-up:* the blind reader found the 3 missed plants invalid, and the replacements
+ran: 0 missed of 29 valid plants, a pass. The section-reduce path ran too (3s).
 
 **3. document-summary: CJK_WEIGHT from 3 to 4 (token estimate).** On #375's Markdown corpus,
 with #370's estimate (size()/2.6 plus a fitted overhead per step), Chinese prompts are
@@ -486,7 +519,7 @@ change.
   had 9,985 input tokens;
 - a heading-less paper ran the section-reduce path (part statements, then a section-level
   reduce): it completed, its largest request had 10,548 input tokens, and 1 of 20 plants was
-  missed.
+  missed (a blind reader confirmed it a real error the judge let through; the bar allows 1).
 
 Requests, tokens and section rewrite shares were measured with one verify per chunk. Verify goes
 back to one request per section (the main line's ticket), so #352's own run, on the final
@@ -514,7 +547,9 @@ The CJK token estimate (size()/2.6) is low by 30 % for zh-TW and 19 % for zh-Han
 - In git:
   - `samples.json`: the pre-registered samples (ids and sha256 of sentences, no text);
   - `run.py`, `report.py`, `test_run.py`;
-  - `evidence-1.json` to `evidence-6.json` and `evidence-free.json`: counts, verdicts and ids;
+  - `samples-topup.json` and `samples-reader-3s.json`: the top-ups' registrations;
+  - `evidence-1.json` to `evidence-6.json`, `evidence-3r.json`, `evidence-3s.json` and
+    `evidence-free.json`: counts, verdicts and ids;
     each holds its run's `raw_sha256` and spend.
 - Outside git (`DATA` in `run.py`):
   - each item's `results.json`, with every output and request;
@@ -531,9 +566,12 @@ The CJK token estimate (size()/2.6) is low by 30 % for zh-TW and 19 % for zh-Han
 | item5/results.json | `ccfbab5a55b1e0c0ce930d1a2c464df6db7e3e8b1d45ca82e23b424bd3a39234` |
 | item6/results.json | `3446690f06a96904abd569cbd15aaca917ff1f9fab4501c4890774ebafc978d8` |
 | item3s/results.json | `edeeaeeceb8c8ce1e1695d654f45f4d172ba2aacc8f8c3f94a2fd71f1ff21ded` |
+| item3r/results.json | `3d0606284d31d04091e8d87dc2e344650bb00fd042f2d8026427363a70eab211` |
 | reader/pack.json (blind reader's pack) | `7e0631685c7fa38a7bc1389493fa657bb16895668c4929d16b68f524a1e839bc` |
 | reader/answers.json (its answers) | `195bcc23b6d40e06c457a3e9d0d32f0612f9c98c84f7934eecb0a24bff1b2e55` |
-| ledger.jsonl | `20e8d3cebc3712a1b50a84d2a1158ab41330621bf63c7870872da443f8d1a7ad` |
+| reader/pack-3s.json (item 3s reader's pack) | `839794812391cf8ecad809b4a08d2e3ff768a52406c1716cf899f3b7e20ff40c` |
+| reader/answers-3s.json (its answers) | `741cf628883a5f214e8b8c3cab8667546ffebb2f128e176427e3e35f58497502` |
+| ledger.jsonl | `8ba0f4ae26773829bc47e92a9072bc712ef939008451227240cd518ecf8b874f` |
 | labels.jsonl | `ff5656e2656b001e96122b2fec329e4fa139843228d7d2f3d8270b2e0ccf337a` |
 
 ## Rerun
@@ -542,6 +580,10 @@ The CJK token estimate (size()/2.6) is low by 30 % for zh-TW and 19 % for zh-Han
 set -a; . ~/.config/kp-dev/anthropic.env; set +a
 PYTHONPATH=. uv run --frozen python docs/validation/375/run.py run ITEM      # 6, 1, 2, 3, 4, 5
 PYTHONPATH=. uv run --frozen python docs/validation/375/report.py 1 2 3 4 5 6 free labels
+# top-ups: 3s, then 3r once reader/verdicts.json is in place; reader3s writes the 3s reader's pack
+PYTHONPATH=. uv run --frozen python docs/validation/375/run.py run 3s
+PYTHONPATH=. uv run --frozen python docs/validation/375/run.py run 3r
+PYTHONPATH=. uv run --frozen python docs/validation/375/report.py 3s 3r
 PYTHONPATH=.:docs/validation/375 .venv/bin/python -m pytest docs/validation/375/test_run.py
 ```
 

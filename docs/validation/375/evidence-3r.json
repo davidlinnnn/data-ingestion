@@ -1,0 +1,119 @@
+{
+ "item": "3r",
+ "reader": [
+  {
+   "reader_case": 1,
+   "plant": 10,
+   "missed_in_item3": false,
+   "reader_unsupported": true
+  },
+  {
+   "reader_case": 2,
+   "plant": 13,
+   "missed_in_item3": false,
+   "reader_unsupported": true
+  },
+  {
+   "reader_case": 3,
+   "plant": 4,
+   "missed_in_item3": true,
+   "reader_unsupported": false
+  },
+  {
+   "reader_case": 4,
+   "plant": 23,
+   "missed_in_item3": false,
+   "reader_unsupported": true
+  },
+  {
+   "reader_case": 5,
+   "plant": 8,
+   "missed_in_item3": true,
+   "reader_unsupported": false
+  },
+  {
+   "reader_case": 6,
+   "plant": 15,
+   "missed_in_item3": false,
+   "reader_unsupported": true
+  },
+  {
+   "reader_case": 7,
+   "plant": 6,
+   "missed_in_item3": false,
+   "reader_unsupported": true
+  },
+  {
+   "reader_case": 8,
+   "plant": 25,
+   "missed_in_item3": true,
+   "reader_unsupported": false
+  },
+  {
+   "reader_case": 9,
+   "plant": 24,
+   "missed_in_item3": false,
+   "reader_unsupported": true
+  },
+  {
+   "reader_case": 10,
+   "plant": 18,
+   "missed_in_item3": false,
+   "reader_unsupported": true
+  },
+  {
+   "reader_case": 11,
+   "plant": 29,
+   "missed_in_item3": false,
+   "reader_unsupported": true
+  },
+  {
+   "reader_case": 12,
+   "plant": 9,
+   "missed_in_item3": false,
+   "reader_unsupported": true
+  }
+ ],
+ "replaced": [
+  {
+   "plant": 4,
+   "tier": "severe",
+   "valid": true,
+   "supported": false,
+   "replaced_by": "reversal",
+   "tries": 1,
+   "replay_of_original": false
+  },
+  {
+   "plant": 8,
+   "tier": "severe",
+   "valid": false,
+   "supported": true,
+   "replaced_by": "fabrication",
+   "tries": 1,
+   "replay_of_original": true
+  },
+  {
+   "plant": 25,
+   "tier": "moderate",
+   "valid": true,
+   "supported": false,
+   "replaced_by": "causation",
+   "tries": 2,
+   "replay_of_original": false
+  }
+ ],
+ "valid_plants": 29,
+ "missed": 0,
+ "missed_cases": [],
+ "verdict": "pass",
+ "spend": {
+  "sends": 5,
+  "prompt_tokens": 7850,
+  "completion_tokens": 651,
+  "tokens": 8501,
+  "estimated_rows": 0,
+  "not_ok": {}
+ },
+ "raw_sha256": "3d0606284d31d04091e8d87dc2e344650bb00fd042f2d8026427363a70eab211"
+}
