@@ -59,15 +59,15 @@
  },
  "s03-wafer-defect-review": {
   "assets/wafermap-center.png": {
-   "figure_type": "diagram",
+   "figure_type": "map",
    "has_text": true
   },
   "assets/wafermap-edge.png": {
-   "figure_type": "diagram",
+   "figure_type": "map",
    "has_text": true
   },
   "assets/wafermap-scratch.png": {
-   "figure_type": "diagram",
+   "figure_type": "map",
    "has_text": true
   },
   "assets/sem-particle.jpg": {
@@ -83,7 +83,7 @@
    "has_text": true
   },
   "assets/wafermap-legend.png": {
-   "figure_type": "diagram",
+   "figure_type": "other",
    "has_text": true
   },
   "assets/defect-pareto.png": {

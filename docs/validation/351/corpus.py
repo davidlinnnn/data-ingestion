@@ -215,7 +215,7 @@ def stats(docs: list[dict]) -> str:
         "# #351 corpus statistics",
         "",
         "Written by `corpus.py` from `manifest.json`; do not edit by hand. `figure_type` is the",
-        "provisional label in `sources.json` until the gold step replaces it.",
+        "label in `sources.json` and `selfmade-labels.json`, equal to the gold since #391's relabel.",
         "",
         "| Measure | Value |",
         "|---|---|",

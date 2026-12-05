@@ -3,6 +3,7 @@ images and #80's picture gold.
 
     label.py pack SET RUN [--old] [--size N]   RUN/images/, RUN/packs/pack-NN.json, RUN/INSTRUCTION.md
     label.py merge SET RUN                     RUN/labels.json from RUN/out/<labeller>/pack-NN.json
+    label.py score RUN [OLD_RUN]               held-out: each labeller against the expected labels
     label.py disputes RUN                      RUN/disputes.json: the items the two labellers split on
     label.py relabel-351 RUN GOLD_JSONL        write the decided labels into #351's gold.jsonl
     label.py pdf-labels RUN OUT_JSON           write the decided labels of #80's picture gold
@@ -150,6 +151,32 @@ def merge(name: str, run: pathlib.Path) -> dict[str, dict[str, str]]:
     return labels
 
 
+def score(run: pathlib.Path, old: pathlib.Path | None) -> None:
+    """Per labeller, agreement with the expected labels overall and on each boundary image; with
+    OLD_RUN, the control labeller's answer beside each image's."""
+    batch = json.loads((HERE / "heldout.json").read_text())["batches"]["a"]
+    labels = json.loads((run / "labels.json").read_text())
+    control = json.loads((old / "labels.json").read_text())["labeller-1"] if old else {}
+    names = [n for n in labels if n.startswith("labeller-")]
+    for name in names:
+        hits = sum(labels[name][i["sha256"]] == i["expected"] for i in batch)
+        boundary = [i for i in batch if i["boundary"] is not None]
+        on_boundary = sum(labels[name][i["sha256"]] == i["expected"] for i in boundary)
+        print(f"{name}: {hits}/{len(batch)} = {hits / len(batch):.1%}; "
+              f"boundary {on_boundary}/{len(boundary)}")  # fmt: skip
+    if control:
+        hits = sum(control[i["sha256"]] == i["expected"] for i in batch)
+        print(f"old definitions: {hits}/{len(batch)} = {hits / len(batch):.1%}")
+    print("| Image | Boundary | Expected | " + " | ".join(names) + (" | Old |" if control else " |"))
+    print("|---" * (3 + len(names) + bool(control)) + "|")
+    for i in batch:
+        got = [labels[n][i["sha256"]] for n in names] + ([control[i["sha256"]]] if control else [])
+        if i["boundary"] is not None or any(g != i["expected"] for g in got):
+            cells = [g if g == i["expected"] else f"**{g}**" for g in got]
+            row = [i["file"].split("/")[-1], str(i["boundary"] or ""), i["expected"], *cells]
+            print("| " + " | ".join(row) + " |")
+
+
 def disputes(run: pathlib.Path) -> None:
     labels = json.loads((run / "labels.json").read_text())
     first, second = labels["labeller-1"], labels["labeller-2"]
@@ -220,6 +247,9 @@ if __name__ == "__main__":
         pack(args[0], pathlib.Path(args[1]).expanduser(), "--old" in args, size)
     elif command == "merge":
         merge(args[0], pathlib.Path(args[1]).expanduser())
+    elif command == "score":
+        score(pathlib.Path(args[0]).expanduser(),
+              pathlib.Path(args[1]).expanduser() if len(args) > 1 else None)  # fmt: skip
     elif command == "disputes":
         disputes(pathlib.Path(args[0]).expanduser())
     elif command == "relabel-351":

@@ -82,6 +82,26 @@ One machine check was run: for the four charts that print their values on the ba
 category and value of the sidecar is in the transcript (one category label wraps onto two lines).
 Not yet done: the ten items `gold-plan.md` § 2 lists are to be read by a person against the image.
 
+**`figure_type` relabelled by #391 (2026-12-06).** #391 defined the seven values (content
+specification §3.3, `map` added). Two blind Fable 5.2 labellers (effort `low`) relabelled all 92
+images with those definitions and agreed on every one, so no adjudication was needed; only
+`figure_type` changed (`docs/validation/391/label.py relabel-351`). sha256 before
+`7aa176b31f0794f93532d5427cfeddbf4994eb2979ac86c193393503fe21f998` (after the main line's
+transcript check), after `5403f27e61e8bf906acb2dddce0bc7573c0ba76c352a756e4e5fc7a52c239dc6`; the
+replaced file is kept as `gold.jsonl.before-391`. Four labels changed:
+
+| Image | Before | After | Why |
+|---|---|---|---|
+| `s03-wafer-defect-review/assets/wafermap-center.png` | chart | map | Values on a wafer outline |
+| `s03-wafer-defect-review/assets/wafermap-edge.png` | chart | map | Same |
+| `s03-wafer-defect-review/assets/wafermap-scratch.png` | chart | map | Same |
+| `deploy-zh/assets/routing.png` | diagram | other | One line of text with an arrow, no shapes |
+
+The legend (`wafermap-legend.png`) stays `other`, as the rule for an image of only a legend says.
+The provisional labels in `sources.json` and `selfmade-labels.json` now equal the gold, and
+`stats.md` counts them. `gold.py merge` rebuilds `gold.jsonl` from `out/` and would undo this
+relabel and the transcript corrections: do not rerun it on this folder.
+
 ## Rerun
 
 ```sh
@@ -91,7 +111,8 @@ uv run --no-project --with matplotlib==3.10.3 --with pillow==12.0.0 --with numpy
     python docs/validation/351/make_images.py          # only to redraw: fonts differ per machine, so hashes change
 .venv/bin/python docs/validation/351/corpus.py check   # every target resolves; manifest, stats, items current
 .venv/bin/python -m pytest docs/validation/351/test_gold.py
-.venv/bin/python docs/validation/351/gold.py merge ~/kp-data/markdown-corpus/gold   # re-checks every answer and image; prints the sha256
+# gold.py merge rewrote gold.jsonl from out/; since the transcript check and #391 it would undo both
+.venv/bin/python docs/validation/391/label.py merge gold-351 ~/kp-data/figure-type-labels/gold-351   # #391's relabel
 ```
 
 The downloads use a generic User-Agent and fetch only raw files of public repositories at the

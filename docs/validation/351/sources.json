@@ -38,7 +38,7 @@
    "main": "deploy-zh.md",
    "image_labels": {
     "assets/routing.png": {
-     "figure_type": "diagram",
+     "figure_type": "other",
      "has_text": true
     }
    }

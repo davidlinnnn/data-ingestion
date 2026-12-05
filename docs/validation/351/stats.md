@@ -1,7 +1,7 @@
 # #351 corpus statistics
 
 Written by `corpus.py` from `manifest.json`; do not edit by hand. `figure_type` is the
-provisional label in `sources.json` until the gold step replaces it.
+label in `sources.json` and `selfmade-labels.json`, equal to the gold since #391's relabel.
 
 | Measure | Value |
 |---|---|
@@ -13,8 +13,9 @@ provisional label in `sources.json` until the gold step replaces it.
 | Remote images (not captured) | 7 |
 | HTML `<img>` | 5 |
 | `figure_type` chart | 11 |
-| `figure_type` diagram | 17 |
-| `figure_type` other | 4 |
+| `figure_type` diagram | 12 |
+| `figure_type` map | 3 |
+| `figure_type` other | 6 |
 | `figure_type` photo | 3 |
 | `figure_type` screenshot | 57 |
 | `figure_type` table | 1 |
