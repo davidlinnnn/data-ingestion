@@ -850,6 +850,7 @@ async def test_an_overview_sentence_is_checked_against_its_statements_past_4_chu
     (verify,) = by_step(sent, "verify")[-1:]
     assert '<sentence n="1">Pumps changed pressure.</sentence>' in verify
     assert len(output.content["overview"][0]["evidence"]) == count
+    assert document_summary.size(verify) / CHARS_PER_TOKEN <= MAX_TOKENS
     kept = "\n".join(x["text"] for x in output.content["sections"][0]["sentences"])
     first = document["sections"][0]["text"]
     assert (first in verify, f'heading="1 Heading 1">\n{kept}\n</section>' in verify) == (
@@ -956,3 +957,19 @@ async def test_condensing_repeats_until_a_reduce_takes_at_most_200_and_keeps_ori
     for text, cited in sentences:  # the fake keeps each statement's own text
         ((_, own, origins),) = cited
         assert text == own == f"Pump {origins[0]} pressure changed."
+
+
+async def test_a_split_section_goes_through_the_summary_activities(ports, runtime, monkeypatch):
+    monkeypatch.setattr(document_summary, "CHUNK_SIZE", 500)
+    transport = fake_llm()
+
+    _, record, outcome = await summarized(ports, runtime, transport)
+
+    # Introduction (881) and Method (857) are cut into 2 parts each, more than their 1 sentence:
+    # the parts' statements are reduced in the overview Activity into each section's sentence.
+    assert record["outcome"] == "success"
+    assert [len(s["sentences"]) for s in record["content"]["sections"]] == [1, 1, 0]
+    detail = json.loads(await ports.store.get(outcome.ref.replace("outcome.json", "record.json")))
+    assert [len(s.get("statements", [])) for s in detail["sections"]] == [2, 2, 0]
+    for name in ("c0", "c3", "overview"):
+        assert await ports.store.list_prefix(f"{RECEIPTS}/{name}")
