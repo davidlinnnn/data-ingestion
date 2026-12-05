@@ -1,0 +1,145 @@
+{
+ "run": "3e8b30",
+ "case": "none-20mb",
+ "bytes": 19996395,
+ "sections": 1,
+ "chunks": 2583,
+ "split_sections": 1,
+ "planned": {
+  "chunks": 15498,
+  "overview": 918
+ },
+ "cap": 295508,
+ "cap_before_372": 60,
+ "budget_s": 6753.6,
+ "overview_share_s": 552.0,
+ "document_s": 150.1,
+ "exit": 0,
+ "outcome": "complete",
+ "receipts": 5503,
+ "chunk_receipts": 5166,
+ "overview_receipts": 337,
+ "within_cap": true,
+ "summary_s": 145.5,
+ "chunk_activities": 2583,
+ "chunk_run_s": {
+  "n": 2583,
+  "mean": 0.129,
+  "median": 0.127,
+  "min": 0.083,
+  "p90": 0.152,
+  "max": 0.225
+ },
+ "overview_s": 6.6,
+ "overview_attempt": 1,
+ "peak_rss_mib": {
+  "none-20mb-orchestration": 578.7,
+  "none-20mb-inference": 185.0,
+  "none-20mb-vlm": 185.0,
+  "none-20mb-summary": 565.8
+ },
+ "ops": {
+  "get chunks": {
+   "calls": 2583,
+   "s": 16.85,
+   "per_request": 0.47,
+   "ms_each": 6.5
+  },
+  "get excerpts": {
+   "calls": 2583,
+   "s": 5.11,
+   "per_request": 0.47,
+   "ms_each": 2.0
+  },
+  "get other": {
+   "calls": 2,
+   "s": 0.23,
+   "per_request": 0.0,
+   "ms_each": 114.6
+  },
+  "get sections": {
+   "calls": 1,
+   "s": 0.13,
+   "per_request": 0.0,
+   "ms_each": 127.3
+  },
+  "head chunks": {
+   "calls": 2583,
+   "s": 4.87,
+   "per_request": 0.47,
+   "ms_each": 1.9
+  },
+  "head other": {
+   "calls": 1,
+   "s": 0.0,
+   "per_request": 0.0,
+   "ms_each": 1.8
+  },
+  "head request-cap": {
+   "calls": 58978,
+   "s": 70.73,
+   "per_request": 10.72,
+   "ms_each": 1.2
+  },
+  "list_prefix receipts": {
+   "calls": 2584,
+   "s": 6.43,
+   "per_request": 0.47,
+   "ms_each": 2.5
+  },
+  "put receipts": {
+   "calls": 5503,
+   "s": 52.12,
+   "per_request": 1.0,
+   "ms_each": 9.5
+  },
+  "put_if_absent chunks": {
+   "calls": 2583,
+   "s": 23.25,
+   "per_request": 0.47,
+   "ms_each": 9.0
+  },
+  "put_if_absent excerpts": {
+   "calls": 2583,
+   "s": 91.06,
+   "per_request": 0.47,
+   "ms_each": 35.3
+  },
+  "put_if_absent other": {
+   "calls": 4,
+   "s": 0.04,
+   "per_request": 0.0,
+   "ms_each": 11.1
+  },
+  "put_if_absent receipts": {
+   "calls": 5503,
+   "s": 56.28,
+   "per_request": 1.0,
+   "ms_each": 10.2
+  },
+  "put_if_absent request-cap": {
+   "calls": 10101,
+   "s": 72.72,
+   "per_request": 1.84,
+   "ms_each": 7.2
+  },
+  "put_if_absent responses": {
+   "calls": 5503,
+   "s": 32.37,
+   "per_request": 1.0,
+   "ms_each": 5.9
+  },
+  "put_if_absent sections": {
+   "calls": 1,
+   "s": 0.15,
+   "per_request": 0.0,
+   "ms_each": 145.9
+  },
+  "send model": {
+   "calls": 5503,
+   "s": 14.22,
+   "per_request": 1.0,
+   "ms_each": 2.6
+  }
+ }
+}

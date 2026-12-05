@@ -215,7 +215,8 @@ async def case(out: Path, stack: Stack, client: Client, name: str) -> dict:
         evidence["retry"] = {
             "overview_receipts_before_kill": len(killed["before"]),
             "sent_by_the_retry": len(after),
-            "resent": resent,  # sent before the kill and again by the retry
+            # with a digest sent before the kill: also the requests the method sends twice anyway
+            "same_digest_as_before_kill": resent,
             "retry_attempt_s": evidence["overview_s"],
             "kill_to_done_s": round(time.monotonic() - killed["killed"], 1),
         }
