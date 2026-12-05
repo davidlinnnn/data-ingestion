@@ -470,9 +470,7 @@ async def health_while_reading(conn, pool) -> list[float]:
         (sha(big), len(big), crv),
     )
     slow = S3ObjectStore(SlowS3({key: big}), "kp-custody")
-    # A full collection scans every object the earlier tests in this process left (about 0.5 M
-    # on CI, 0.27 s there, #386): that pause is the test process's, not a handler's blocking
-    # call. Freezing leaves them out; objects made while measuring are still collected.
+    # A full GC over the earlier tests' objects pauses the loop 0.27 s on CI, no handler's (#386).
     gc.freeze()
     try:
         async with client(pool, slow) as api:
