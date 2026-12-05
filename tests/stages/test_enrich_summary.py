@@ -207,15 +207,16 @@ def test_english_text_weighs_its_character_count():
     assert document_summary.size(ENGLISH) == len(ENGLISH)
 
 
-def test_a_chinese_character_weighs_three_so_its_sizes_follow_tokens():
+def test_a_chinese_character_weighs_four_and_a_half_so_its_sizes_follow_tokens():
+    # #394: at 4.5, size() / 2.6 is within 15 % of #375's prompt_tokens for zh-TW and zh-Hans
     ds = document_summary
-    assert ds.size(zh(100)) == 300
-    assert ds.size("Wafer 晶圓。") == 6 + 3 * 3
-    # a sentence from 167 characters, one more per 500
-    assert [ds.section_target(ds.size(zh(n))) for n in (166, 167, 500, 501)] == [0, 1, 1, 2]
-    # a chunk holds about 2,667 characters
-    assert ds.pack([ds.size(zh(2665)), ds.size(zh(1))]) == [[0, 1]]
-    assert ds.pack([ds.size(zh(2665)), ds.size(zh(2))]) == [[0], [1]]
+    assert ds.size(zh(100)) == 450
+    assert ds.size("Wafer 晶圓。") == 6 + 3 * 4.5
+    # a sentence from 112 characters, one more per 334
+    assert [ds.section_target(ds.size(zh(n))) for n in (111, 112, 333, 334)] == [0, 1, 1, 2]
+    # a chunk holds 1,777 characters
+    assert ds.pack([ds.size(zh(1776)), ds.size(zh(1))]) == [[0, 1]]
+    assert ds.pack([ds.size(zh(1777)), ds.size(zh(1))]) == [[0], [1]]
 
 
 def manual(count: int, chars: int) -> dict:
@@ -448,7 +449,7 @@ def test_a_markdown_file_without_h1_or_with_a_skipped_level_merges_under_its_nea
     assert merged_ids(no_h1) == {"Setup": ["Note"], "End": []}  # "End" has no parent
 
 
-async def test_the_procedure_in_the_corpus_keeps_its_two_large_sections_and_merges_the_rest():
+async def test_the_procedure_in_the_corpus_keeps_its_large_sections_and_merges_the_rest():
     path = CORPUS / "s02-cvd-recipe-change/s02-cvd-recipe-change.md"
     parsed = markdown_parse.parse(path.read_bytes())
     inputs = json.dumps({"document": markdown.summary_document(parsed)}).encode()
@@ -456,21 +457,17 @@ async def test_the_procedure_in_the_corpus_keeps_its_two_large_sections_and_merg
     document, output, _ = await run_method(inputs, asking([]))
 
     sentences = {s["heading"]: len(s["sentences"]) for s in output.content["sections"]}
-    title = output.content["sections"][0]
-    assert title["heading"] == "薄膜沉積 Recipe 變更管理程序" and sentences[title["heading"]] >= 1
-    assert sentences["2. 變更類別"] >= 1
-    assert sentences["5. 主沉積 Recipe 對照（CVD-OX-450，示意值）"] >= 1
-    others = [
-        "1. 目的",
-        "3. 流程",
-        "4. 驗證方法",
-        "4.1 沉積速率",
-        "4.2 厚度均勻度",
-        "6. 生效與追蹤",
-    ]
-    assert [sentences[h] for h in others] == [0] * 6
+    merged = {s["heading"]: [m["section_id"] for m in s.get("merged", [])]
+              for s in output.content["sections"]}  # fmt: skip
     heading = {s["section_id"]: s["heading"] for s in output.content["sections"]}
-    assert [heading[m["section_id"]] for m in title["merged"]] == others
+    title = "薄膜沉積 Recipe 變更管理程序"
+    # at CJK_WEIGHT 4.5 (#394) "4. 驗證方法" reaches the minimum with its two subsections
+    kept = [title, "2. 變更類別", "4. 驗證方法", "5. 主沉積 Recipe 對照（CVD-OX-450，示意值）"]
+    assert all(sentences[h] >= 1 for h in kept)
+    assert [heading[m] for m in merged[title]] == ["1. 目的", "3. 流程", "6. 生效與追蹤"]
+    assert [heading[m] for m in merged["4. 驗證方法"]] == ["4.1 沉積速率", "4.2 厚度均勻度"]
+    others = ["1. 目的", "3. 流程", "4.1 沉積速率", "4.2 厚度均勻度", "6. 生效與追蹤"]
+    assert [sentences[h] for h in others] == [0] * 5
     assert document["skipped"] == []  # "4. 驗證方法" was empty, so skipped, before #373
     canonical_mapping.CONTENT_OF["document-summary"].model_validate(output.content)
 
@@ -1130,8 +1127,8 @@ def test_a_paragraph_over_a_chunk_is_cut_after_a_space_or_where_it_fills():
     spans = ds.split(words)
     assert [words[a:b].endswith(" ") for a, b in spans][:-1] == [True]
     assert "".join(words[a:b] for a, b in spans) == words
-    unspaced = "字" * 6000  # size 18,000
-    assert [b - a for a, b in ds.split(unspaced)] == [2666, 2666, 668]
+    unspaced = "字" * 6000  # size 27,000
+    assert [b - a for a, b in ds.split(unspaced)] == [1777, 1777, 1777, 669]
 
 
 async def test_a_1_mb_file_without_headings_is_one_summarized_section():
@@ -1287,7 +1284,7 @@ async def test_the_overview_plan_holds_when_some_headings_are_much_longer_than_o
         "chunks": [],
         "sections": [{"heading": h, "text": "x" * 1500, "target": 8} for h in headings],
     }
-    sentence = ("word " * 51)[: ds.SENTENCE_SIZE]  # a statement of the planned size
+    sentence = ("word " * 81)[: ds.SENTENCE_SIZE]  # a statement of the planned size
     statements = [(i, sentence, [i]) for i in range(50) for _ in range(8)]
     sent: list[dict] = []
 
@@ -1378,7 +1375,9 @@ PINNED |= {
 
 
 @pytest.mark.parametrize("shape", PINNED)
-async def test_the_requests_are_those_hashed_before_372(shape):
+async def test_the_requests_are_those_hashed_before_372(shape, monkeypatch):
+    if shape[2] == "zh":  # hashed at CJK_WEIGHT 3: the same plan, so the same words (#394)
+        monkeypatch.setattr(document_summary, "CJK_WEIGHT", 3)
     sent: list[dict] = []
 
     def answers(request: dict) -> dict:
@@ -1387,6 +1386,37 @@ async def test_the_requests_are_those_hashed_before_372(shape):
     await run_method(shaped(*shape), asking(sent, answers))
 
     assert requests_by_step(sent) == PINNED[shape]
+
+
+# The Chinese shapes at CJK_WEIGHT 4.5 (#394): smaller chunks and parts, so more requests.
+PINNED_AT_4_5 = {
+    (60_000, 20_000, "zh"): {
+        "map": (18, "dcf2d8f70123afcf619850ff64083613825dd156cfa8d3bf306e4640e0c8b278"),
+        "verify": (58, "f9081ab760e6d6c9e848a23cb2294d8100cc1cfd1aa7c794f6bf0cc42555df64"),
+        "repair": (9, "e0a6b1a1d2fc029e87079b06c6a27806e2db29f9c3f07bf916c9909d111f5aef"),
+        "section reduce": (2, "56df591442144c3b6aad1e053ddbd58eacad909fc9769a74b52774fef01a00dd"),
+        "reduce": 1,
+    },
+    (1_000_000, None, "zh"): {
+        "map": (188, "8c655d90efdd8ab4a3e737fae897c3108955ee3889178a2bf1a085a06083351d"),
+        "verify": (345, "d139f4d658462b83d265ebfc6d7d135681b2cf440a578d11843a44eb21deb320"),
+        "repair": (121, "49bfaceab50590da9c57efb89bb513a695b5c7c92aef3b54b6c9b07d12e575a7"),
+        "section reduce": (3, "fd23a2823d081d61b68884907312226da9d0ff2f65b49b477e3c1e19dc3d3630"),
+        "reduce": 1,
+    },
+}
+
+
+@pytest.mark.parametrize("shape", PINNED_AT_4_5)
+async def test_the_chinese_shapes_send_the_requests_hashed_at_weight_4_5(shape):
+    sent: list[dict] = []
+
+    def answers(request: dict) -> dict:
+        return answer(request, lambda s: "7" not in s, lambda s: s.replace("7", "seven"))
+
+    await run_method(shaped(*shape), asking(sent, answers))
+
+    assert requests_by_step(sent) == PINNED_AT_4_5[shape]
 
 
 # Headings at levels 1 to 3 (a title, an empty parent, a split section, a small section at the

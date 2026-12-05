@@ -51,14 +51,15 @@ ACKNOWLEDGEMENTS = ("acknowledg", "致謝", "致谢", "誌謝")  # A10: heading 
 CJK = re.compile(  # CJK punctuation, kana, ideographs, full-width forms
     r"[\u3000-\u303f\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\uff00-\uffef]"
 )
-CJK_WEIGHT = 3
+CJK_WEIGHT = 4.5  # size() / 2.6 within 15 % of #375's zh-TW and zh-Hans prompt_tokens (#394)
 CHUNK_SIZE = 8000  # whole sections are packed up to this; a larger section is cut into parts
 PART_STATEMENTS = 2  # unpublished statements a part writes when its section has more parts
 SIZE_PER_SECTION_SENTENCE = 1500
 MAX_SECTION_SENTENCES = 8
 MIN_SECTION_SIZE = 500  # a smaller section gets no sentences
-# a sentence of about 35 words, as the prompts ask: #199's section sentences averaged 255
-SENTENCE_SIZE = 255
+# a sentence of about 35 words, as the prompts ask: #199's section sentences averaged 255, #375's
+# zh-TW ones 403 at CJK_WEIGHT 4.5 (#394)
+SENTENCE_SIZE = 403
 SIZE_PER_OVERVIEW_SENTENCE = 8000
 OVERVIEW_SENTENCES = (5, 15)
 OVERVIEW_SENTENCES_PER_DOUBLING = 6  # above OVERVIEW_SENTENCES' top
@@ -102,20 +103,21 @@ def joined(texts: list[str]) -> str:
     )
 
 
-def size(text: str) -> int:
+def size(text: str) -> float:
     """text's estimated size in tokens, counted in English characters: each character weighs 1,
-    a CJK character (CJK) CJK_WEIGHT."""
+    a CJK character (CJK) CJK_WEIGHT. Not rounded, so the size of a text is the sum of its
+    pieces' (split() counts on that)."""
     return len(text) + (CJK_WEIGHT - 1) * len(CJK.findall(text))
 
 
-def section_target(section_size: int) -> int:
+def section_target(section_size: float) -> int:
     """Sentences for a section of section_size (A8)."""
     if section_size < MIN_SECTION_SIZE:
         return 0
     return min(MAX_SECTION_SENTENCES, math.ceil(section_size / SIZE_PER_SECTION_SENTENCE))
 
 
-def overview_target(total: int) -> int:
+def overview_target(total: float) -> int:
     """Overview sentences for summarized sections of total size (A8): one per
     SIZE_PER_OVERVIEW_SENTENCE within OVERVIEW_SENTENCES, then OVERVIEW_SENTENCES_PER_DOUBLING
     more each time total doubles past the top (#370)."""
@@ -126,7 +128,7 @@ def overview_target(total: int) -> int:
     return round(high + OVERVIEW_SENTENCES_PER_DOUBLING * math.log2(total / top))
 
 
-def pack(sizes: list[int]) -> list[list[int]]:
+def pack(sizes: list[float]) -> list[list[int]]:
     """Consecutive indices of sizes packed into runs of at most CHUNK_SIZE in total; a larger
     size is a run of its own."""
     chunks: list[list[int]] = []
@@ -165,7 +167,7 @@ def split(text: str) -> list[tuple[int, int]]:
     return [(pieces[run[0]][0], pieces[run[-1]][1]) for run in packed]
 
 
-def shares(target: int, sizes: list[int]) -> list[int]:
+def shares(target: int, sizes: list[float]) -> list[int]:
     """target sentences (at least len(sizes)) shared among parts of sizes: one each, the rest
     in proportion to size, summing to target."""
     rest, total, done, out = target - len(sizes), sum(sizes), 0, []
@@ -824,7 +826,7 @@ def _runs(build: Build, statements: list[Statement]) -> list[list[Statement]]:
         groups: list[list[Statement]] = [[] for _ in range(runs)]
         done = 0
         for statement, statement_size in zip(statements, sizes, strict=True):
-            groups[min(runs - 1, done * runs // total)].append(statement)
+            groups[min(runs - 1, int(done * runs // total))].append(statement)
             done += statement_size
         groups = [g for g in groups if g]
         if runs >= len(statements) or all(_one_run(build, g, GROUP_SENTENCES) for g in groups):
