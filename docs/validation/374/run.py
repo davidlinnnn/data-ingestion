@@ -327,16 +327,59 @@ async def main(out: Path, cases: list[str]) -> int:
             text = json.dumps(evidence, indent=1, ensure_ascii=False) + "\n"
             (HERE / f"evidence-{name}.json").write_text(text)
             print(text, flush=True)
-            # the control fails as a summary past its budget does (test_workflow), the rest complete
-            expected = ("failed", "ENRICHMENT_INCOMPLETE") if name == "budget-fixed" else (
-                "complete", None)  # fmt: skip
-            if any((d["outcome"], d["error"]) != expected for d in evidence["documents"]):
+            if failures := check(name, evidence):
+                print("\n".join(failures), flush=True)
                 status = 1
     return status
+
+
+WARN_EVENTS, WARN_BYTES = 10_240, 10 * 2**20  # Temporal's history warnings (README)
+POD_MIB = 6 * 1024  # the orchestration pod this ticket sizes
+
+
+def check(name: str, evidence: dict) -> list[str]:
+    """Each criterion as a range with a lower bound; the failures, empty when all hold."""
+    failures = []
+
+    def within(label: str, value: float, low: float, high: float) -> None:
+        if not low <= value <= high:
+            failures.append(f"{name}: {label} {value} not in [{low}, {high}]")
+
+    # the control fails as a summary past its budget does (test_workflow), the rest complete
+    expected = ("failed", "ENRICHMENT_INCOMPLETE") if name == "budget-fixed" else ("complete", None)
+    for d in evidence["documents"]:
+        if (d["outcome"], d.get("error")) != expected:
+            failures.append(f"{name}: {d['outcome']} {d.get('error')}, expected {expected}")
+        hist = d["history"]  # evidence-single-inline.json, before the children: one history
+        for i, h in enumerate([hist["parent"], *hist["children"]] if "parent" in hist else [hist]):
+            within(f"history {i} events", h["events"], 1, WARN_EVENTS - 1)
+            within(f"history {i} bytes", h["bytes"], 1, WARN_BYTES - 1)
+    if name in ("single", "burst"):
+        for d in evidence["documents"]:
+            within("children", len(d["history"].get("children", [])), 1, 5)
+        within("orchestration peak MiB", evidence["peak_rss_mib"][f"{name}-orchestration"], 1,
+               POD_MIB)  # fmt: skip
+    if "read_back" in evidence:
+        within("read back matches", evidence["read_back"]["matches"], 1, 1)
+    if name == "burst":
+        within("parses at once", evidence["most_at_once"]["parse"], 4, 4)
+    if name.startswith("budget"):
+        fixed = evidence["scaled_runtime"]["summary_budget_s"]
+        need = evidence["chunks_need_at_least_s"]
+        within("chunks need past the fixed budget, s", need, fixed + 1, float("inf"))
+        if name == "budget":
+            (d,) = evidence["documents"]
+            within("chunk span past the fixed budget, s", d["stages"]["summary_chunk"]["s"],
+                   fixed, evidence["plan"]["budget_s"])  # fmt: skip
+    return failures
 
 
 if __name__ == "__main__":
     if sys.argv[1] == "--read":
         reader(*sys.argv[2:5])
+    elif sys.argv[1] == "--check":  # the criteria again, over evidence files already written
+        found = [f for p in sys.argv[2:] for f in check(json.load(open(p))["case"], json.load(open(p)))]
+        print("\n".join(found) or "all criteria hold")
+        sys.exit(1 if found else 0)
     else:
         sys.exit(asyncio.run(main(Path(sys.argv[1]), sys.argv[2:])))

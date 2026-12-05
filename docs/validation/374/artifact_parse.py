@@ -1,7 +1,7 @@
 """#374: what one artifact read costs the api at the 20 MB limit: content._manifest (json.loads of the
 whole content object) on the single case's content object, read from the S3 stand-in's data
 directory (rustfs keeps 1 MiB blocks, each after a 32-byte hash; the SHA-256 check proves the
-strip). Prints seconds and the process's peak RSS before and after.
+strip). Prints seconds and the process's peak RSS before and after (ru_maxrss in bytes: macOS).
 
     .venv/bin/python docs/validation/374/artifact_parse.py PART_FILE CONTENT_SHA256
 """

@@ -234,7 +234,7 @@ async def test_a_plan_over_the_child_size_runs_its_chunks_in_child_workflows(
     assert outcome["outcome"] == "complete", outcome
     result = json.loads(await ports.store.get(outcome["manifest_ref"]))
     (summary,) = [e for e in result["enrichments"] if e["item_id"] == "document-summary:#"]
-    assert summary["status"] != "failed"
+    assert summary["status"] == "unverified"  # as the summary fake answers inline
     children = await children_of(client, start["request_id"])
     assert len(children) == 3  # five chunks, two a child
     assert "summary_chunk" not in await activity_types(client, start["request_id"])
@@ -291,7 +291,7 @@ async def test_a_budget_that_runs_out_cancels_the_children_and_fails_retryably(
     client, monkeypatch, ports, md_runtime
 ):
     async def hang(request: dict):
-        await asyncio.sleep(60)
+        await asyncio.sleep(10)  # past the 2 s budget
         return completion("{}")
 
     monkeypatch.setattr("kp_canonicalization.stages.summary.CHUNKS_PER_CHILD", 2)
