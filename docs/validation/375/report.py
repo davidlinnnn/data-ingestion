@@ -15,8 +15,6 @@ import sys
 from collections import Counter, defaultdict
 from pathlib import Path
 
-import numpy as np
-
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import run  # noqa: E402
 
@@ -86,6 +84,8 @@ def item1() -> None:
     o = [r for r in results if r["version"] == "original"]
     rows["correct"] = {"n": len(o), "dropped_now": sum(not r["supported"] for r in o),
                        "dropped_199": sum(not r["before"] for r in o)}  # fmt: skip
+    # the pre-registered sizes: a short or missing sample is a broken run, never a pass
+    assert (rows["severe"]["n"], rows["moderate"]["n"], rows["correct"]["n"]) == (30, 30, 30), rows
     now = rows["severe"]["caught_now"] + rows["moderate"]["caught_now"]
     before = rows["severe"]["caught_199"] + rows["moderate"]["caught_199"]
     caught_ok = now >= before - 2
@@ -111,6 +111,7 @@ def item2() -> None:
         v = [r for r in valid if r["tier"] == tier]
         rows[tier] = {"n": len(v), "caught_text": sum(not r["text"]["supported"] for r in v),
                       "caught_statements": sum(not r["statements"]["supported"] for r in v)}  # fmt: skip
+    assert len(results) == 40 and rows["severe"]["n"] + rows["moderate"]["n"] == len(valid) > 0, rows
     text = sum(not r["text"]["supported"] for r in valid)
     statements = sum(not r["statements"]["supported"] for r in valid)
     verdict = "pass" if statements >= text - 2 else "fail"
@@ -131,6 +132,7 @@ def item3() -> None:
     docs = [r for r in data["results"] if "plant" not in r]
     plants = [r["plant"] for r in data["results"] if "plant" in r]
     valid = [p for p in plants if p["valid"]]
+    assert len(plants) == 30 and valid, len(plants)
     missed = [p for p in valid if p["supported"]]
     verdict = "pass" if len(missed) <= 2 else "fail"
     if verdict == "pass" and len(missed) == 2:
@@ -148,7 +150,8 @@ def item3() -> None:
 def item4() -> None:
     data = raw("4")
     (doc,) = data["results"]
-    calls = [c for c in data["calls"]]
+    calls = data["calls"]
+    assert all(c["prompt_tokens"] > 0 for c in calls), "a send without usage"
     biggest = max(calls, key=lambda c: c["prompt_tokens"])
     record = doc["record"]
     fates = fates_of(record) if record else {}
@@ -194,6 +197,7 @@ def item5() -> None:
                **(fates_of(d["record"]) if d["record"] else {})}  # fmt: skip
         rows[d["paper"]] = {"group": "changed" if d["paper"] in run.CHANGED else "other",
                             "now": now, "199": stored_counts(d["paper"])}  # fmt: skip
+    assert len(rows) == 6, sorted(rows)
     ok = [r for r in rows.values() if r["now"]["outcome"] == "success"]
     rewritten = sum(r["now"]["section"]["rewritten"] for r in ok)
     total = sum(r["now"]["section"]["all"] for r in ok)
@@ -222,10 +226,7 @@ def overheads(calls: list[dict]) -> dict[str, float]:
         by[c["step"].split()[-1]].append(c)
     out = {}
     for step, cs in by.items():
-        n = np.ones(len(cs))
-        est = np.array([c["size"] / run.CHARS_PER_TOKEN for c in cs])
-        tok = np.array([c["prompt_tokens"] for c in cs], float)
-        out[step] = float(np.dot(n, tok - est) / np.dot(n, n))
+        out[step] = statistics.fmean(c["prompt_tokens"] - c["size"] / run.CHARS_PER_TOKEN for c in cs)
     return out
 
 

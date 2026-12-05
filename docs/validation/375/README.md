@@ -13,7 +13,7 @@ no bar changed after a result.
 | 2. Overview checked against statements | at most 2 fewer catches than against the text, 40 plants | 40 vs 39 | **pass** |
 | 3. Oversized sections cut into parts | at most 2 of 30 plants missed | **3 missed** (all 3, on reading, are planting failures) | **fail** by the bar; the user decides (below) |
 | 4. One large document (277 KB) | completes; largest request at most 20,000 input tokens | complete; largest 9,985 | **pass** |
-| 5. Six papers against #199 | rewritten section sentences at most 10.5 %; no document failed | 26 / 311 = 8.4 %; none failed | **pass** |
+| 5. Six papers against #199 | rewritten section sentences at most 10.5 %; no document failed | 26 / 311 = 8.4 %; none failed (the 3 unchanged-map papers alone: 11.6 %) | **pass** (pooled, as registered) |
 | 6. Markdown corpus, 20 documents | (no bar) | 17 with a summary, 3 too short; none failed | done |
 
 **Conclusion (ticket item 7).** `document-summary@3` can be the summary method of both profiles
@@ -31,7 +31,7 @@ tokens, and the `<subheading>` check in verify.
 
 Items 2 and 3 used per-section requests and are not affected. Item 3 missed the bar by
 one, but the misses come from the planter, not the judge, so whether it counts is the user's call.
-The CJK token weight underestimates Chinese prompts by 14 to 22 % (fitted). The follow-up texts
+The CJK token weight leaves Chinese prompts underestimated: size()/2.6 is 30 % low for zh-TW and 19 % low for zh-Hans. The follow-up texts
 are under Follow-ups.
 
 ## Spend
@@ -185,7 +185,7 @@ then options, defaults files, exit codes, templates and extensions.
 ## Item 5: six papers against #199
 
 **Sample.** From the 9 papers whose map requests changed, the first 2 by number (1, 3) and the first
-with a split section (20). From the other 11 (W2 ran on the fake), the first 3: 2, 4 and 6, of
+with a split section (20). From the other 11 (the ticket's 12 less W2, which ran on the fake), the first 3: 2, 4 and 6, of
 which 6 has split sections. The inputs are #199's stored assemblies, not parsed again.
 
 | Paper | Group | Requests: #199 / now | Tokens: #199 / now | Section kept / rewritten / dropped: #199 | now | Overview: #199 | now |
@@ -200,7 +200,9 @@ which 6 has split sections. The inputs are #199's stored assemblies, not parsed 
 - **Changed papers.** Section rewrites are 11 of 182 (6.0 %), against #199's 14 of 182 on the
   same 3 papers.
 - **Other papers.** 15 of 129 (11.6 %), against 13 of 132. Most of it is paper 4: 9 of 46.
-- **Pooled bar.** 26 of 311 (8.4 %) ≤ 10.5 %. No document failed: pass.
+- **Pooled bar.** 26 of 311 (8.4 %) ≤ 10.5 %. No document failed: pass. The bar was
+  registered on the pooled share. The other group alone (11.6 %, 3 papers) is above 10.5 %. #199
+  had 9.8 % on the same papers. Follow-up 4.
 - **Requests.** 245 against #199's 348 (−30 %), from one verify per chunk.
 - **Tokens.** 833k against 899k (−7 %). If verify returns to one request per section, the count
   goes back toward #199's.
@@ -314,7 +316,9 @@ Acceptance: the requests of #199's 21 documents equal the pre-#372 verify reques
 #383's `changes_199.py`). Note: #375's item 5 counted 245 requests against #199's 348, so the
 budget and caps come back toward the per-section counts. Blocks the two profile releases.
 
-**2. #375 item 3: accept on reading, or re-plant (user's decision).** Item 3 missed 3 of 30
+**2. #375 item 3: accept on reading, or re-plant.** The 2026-12-06 pre-authorization lets the
+main line rerun borderline items only. Item 3 failed its bar, so this goes to the user through the
+main line. Item 3 missed 3 of 30
 plants against a bar of 2. All 3 are planting failures: two fabrication plants add facts that the
 part's text states, and one subject plant changed only a stray `}`. Options:
 - (a) accept item 3 as passed on this reading;
@@ -335,6 +339,17 @@ together with how the overhead is counted. The
 weight sets chunk sizes and the 20,000-token request bound, so at 3 a Chinese reduce prompt
 planned at the bound can run about a fifth over it. Changing it changes the method digest, so it
 belongs before the profiles' release, together with follow-up 1.
+
+**4. Observations for the main line, no bar missed.** These are not failed items but are worth a
+decision:
+- Overview sentences were rewritten at 10.6 % on the six papers (5 of 47), against #199's 6.3 %
+  (9 of 144), after #383's new overview prompt.
+- The unchanged-map papers' section rewrites were 11.6 % (15 of 129), against #199's 9.8 % on the
+  same papers.
+
+Both samples are small. A full rerun of item 5 (the 14 papers not run) would settle both. It
+costs about 1.57M tokens (#199's tokens for those papers), just under the 1.6M top-up line, and
+it should run after follow-up 1.
 
 ## Handoffs (texts, not posted)
 
@@ -358,7 +373,7 @@ change.
 - one 277 KB manual completed in 145 s, with 158 requests and 460k tokens; its largest request
   had 9,985 input tokens.
 
-The CJK token estimate is low by 14 to 22 % (follow-up 3). Tables in `docs/validation/375/README.md`.
+The CJK token estimate (size()/2.6) is low by 30 % for zh-TW and 19 % for zh-Hans (22 % and 14 % with a fitted per-step overhead; follow-up 3). Tables in `docs/validation/375/README.md`.
 
 **#78 (summary tokens per document).** DEV model, `document-summary@3`:
 - **Papers:** 139k tokens and 41 requests per paper (6 papers; #199 had 150k and 58), measured
@@ -366,9 +381,11 @@ The CJK token estimate is low by 14 to 22 % (follow-up 3). Tables in `docs/valid
   were not measured after the revert; #199's per-paper tokens are the closer guide.
 - **Markdown corpus:** 14.7k tokens and 8.5 requests per summarized document (17 of 20).
 - **A 277 KB manual:** 460k tokens and 158 requests.
-- **Latency per request (medians):** map 4.1 s, chunk verify 3.4 s, repair 2.9 s, overview
-  verify 2.0 s, against the 2.4 s the budget uses.
-- **Chinese prompts** run 14 to 22 % above the size-based estimate.
+- **Latency per request (medians):** map 4.1 s, verify of a multi-section chunk 4.1 s, verify of
+  one section or sentence 2.3 s, repair 2.9 s, overview verify 2.0 s, against the 2.4 s the
+  budget uses.
+- **Chinese prompts:** size()/2.6 underestimates zh-TW by 30 % and zh-Hans by 19 % of the real
+  `prompt_tokens` (22 % and 14 % with a per-step overhead fitted on English).
 
 ## Files
 
