@@ -247,6 +247,15 @@ def _merged(raw: list[dict[str, Any]], texts: list[str], reasons: list[str | Non
     not blank joins its nearest ancestor, the nearest earlier heading of a lower level, unless
     either is skipped by its heading; its group moves with it. A section without a level
     (#/body) has no ancestor."""
+    parents: list[int | None] = []
+    open_: list[int] = []  # the headings enclosing the next section, outermost first
+    for i, section in enumerate(raw):
+        level = section["level"]
+        while open_ and level is not None and raw[open_[-1]]["level"] >= level:
+            open_.pop()
+        parents.append(open_[-1] if open_ and level is not None else None)
+        if level is not None:
+            open_.append(i)
     members: dict[int, list[int]] = {i: [] for i in range(len(raw))}
     group = [size(t) for t in texts]
     has_text = [bool(t.strip()) for t in texts]
@@ -254,8 +263,7 @@ def _merged(raw: list[dict[str, Any]], texts: list[str], reasons: list[str | Non
         level = raw[i]["level"]
         if level is None or reasons[i] or not has_text[i] or group[i] >= MIN_SECTION_SIZE:
             continue
-        lower = (j for j in range(i - 1, -1, -1) if (raw[j]["level"] or level) < level)
-        parent = next(lower, None)
+        parent = parents[i]
         if parent is None or reasons[parent]:
             continue
         members[parent] += [i, *members.pop(i)]
@@ -711,16 +719,17 @@ async def _mapped(document: dict[str, Any], indices: list[int], ask: Ask) -> dic
 def excerpt(document: dict[str, Any], index: int) -> dict[str, Any]:
     """What chunk index reads of document, whose size does not grow with the number of sections:
     {"title", "count": the number of sections, "first": window()'s start, "sections": window()'s
-    sections, "chunk": the chunk's entry}. A section of the chunk keeps its "heading", "text",
-    "target" and any "merged"; a part chunk's section has its part's text and target instead.
-    The others keep only their "heading"."""
+    sections, "chunk": the chunk's entry}. A section of the chunk keeps its "heading", "text"
+    and "target", and "merged": true when it has merged sections; a part chunk's section has its
+    part's text and target instead. The others keep only their "heading"."""
     sections, entry = document["sections"], document["chunks"][index]
     indices = [entry["section"]] if isinstance(entry, dict) else entry
     shown = window(len(sections), indices)
     out = [{"heading": sections[i]["heading"]} for i in shown]
     for i in indices:
-        own = {key: sections[i][key] for key in ("heading", "text", "target", "merged")
-               if key in sections[i]}  # fmt: skip
+        own = {key: sections[i][key] for key in ("heading", "text", "target")}
+        if "merged" in sections[i]:  # only that it has some: their ids grow with the document
+            own["merged"] = True
         if isinstance(entry, dict):
             k = entry["part"]
             own.update(text=part_text(sections[i], [k]), target=sections[i]["parts"][k]["target"])

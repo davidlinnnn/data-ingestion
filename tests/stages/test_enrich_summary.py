@@ -415,6 +415,17 @@ async def test_a_groups_sentences_rest_on_its_section_and_the_merged_ones_listed
     assert record["sections"][0]["merged"] == document["sections"][0]["merged"]
 
 
+def test_a_chunk_of_a_large_group_reads_no_list_of_its_merged_sections():
+    ds = document_summary
+    shape = [(0, "Manual", 0)] + [(2, f"{i} Step", 100) for i in range(1, 3000)]
+    document = json.loads(json.dumps(sectioned(shape)))
+
+    assert len(document["sections"]) == 1 and len(document["merged"]) == 2999
+    excerpts = [ds.excerpt(document, i) for i in range(len(document["chunks"]))]
+    assert max(len(canonical_json(e)) for e in excerpts) < 2 * ds.CHUNK_SIZE
+    assert all(e["sections"][0]["merged"] is True for e in excerpts)
+
+
 def markdown_sections(source: bytes) -> dict:
     """sections() of a Markdown file as the Markdown stage gives it to the summary."""
     parsed = markdown_parse.parse(source)
