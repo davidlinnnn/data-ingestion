@@ -31,7 +31,7 @@ durability, per-item registration, the reuse key, the Processing Result and the 
 | B2 | Attachment images get what a PDF picture gets (the user's ruling): Picture OCR, and Picture Interpretation with its four outputs (`caption`, `description`, `figure_type`, `chart_values`). |
 | B3 | No d3 Quality Check: it would have only a weak signal to give, and listing it makes d3 a service every request needs. |
 | B4 | An attachment in a format the profile does not read (SVG, TIFF, BMP) is not a rejection: `image` `null`, `source_target` kept, document limitation `IMAGE_FORMAT_NOT_SUPPORTED`. |
-| C1 | Document Summary: yes, `document-summary@2` unchanged. No Document Category (`paper-pdf@1` has none). |
+| C1 | Document Summary: yes, `document-summary@2` unchanged (since 2026-12-05 `document-summary@3`, shared with PDF: #370). No Document Category (`paper-pdf@1` has none). |
 | C2 | Limits, starting values to be tuned after measurement: `main` UTF-8 only and at most 1 MB, at most 100 distinct attachment images, at most 20 million pixels per image (§8). |
 | D1 | Corpus: 20 public or self-made documents with at least 60 distinct images, zh-TW and English, including semiconductor-process-style content (large recipe tables, process images). No company data outside the company's DEV. |
 | D2 | Native content is a hard gate with no score; each enrichment category has its own gold or judge; the Canonical contract's Q22 is the consumer check (§9). |
@@ -140,7 +140,7 @@ it.
 |---|---|---|
 | Picture OCR | `picture-ocr@1`, unchanged | It decodes any raster image |
 | Picture Interpretation | Its own method package, same four outputs and output schema | See below |
-| Document Summary | `document-summary@2`, unchanged | Its input is a docling-core document built from the parsed document's text blocks in order, so a section id is the heading block's `ref` (probe of 2026-12-05) |
+| Document Summary | `document-summary@3` (#370), the version PDF uses | Its input is a docling-core document built from the parsed document's text blocks in order, so a section id is the heading block's `ref` (probe of 2026-12-05) |
 | Formula, code, `table-status` | None | The source is already the formula's LaTeX, the code and the cells |
 | d3 Quality Check | Not listed (B3) | Every OCR result is `unverified` |
 

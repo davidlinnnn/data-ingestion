@@ -18,7 +18,7 @@ Registered objects, write-once, under documents/{document_uid}/items/:
                            "summary_input": {"ref", "sha256"}}
     {key}/summary-input.json  {"document": DoclingDocument JSON}: the parsed document's text
                            blocks in order, each with its block's ref as self_ref, the input
-                           document-summary@2 reads as "assembly"
+                           document-summary@3 reads as "assembly"
     {key'}/attachments/{sha256}.{ext}  one attachment image, ext png, jpg, gif or webp by its
                            media type; key' depends on its bytes and ext alone, so another
                            revision of the document reuses it
