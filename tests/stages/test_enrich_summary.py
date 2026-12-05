@@ -284,6 +284,112 @@ async def test_sections_hold_native_text_and_record_what_was_skipped(ports, runt
     )
 
 
+# --- small sections merged under their parent heading (#373) ---------------------------------
+
+# The shape of the corpus's self-made procedure (s02): a title over numbered sections, two of
+# them large, and an empty "4" over two small subsections.
+PROCEDURE = [(0, "Procedure", 80), (2, "1 Purpose", 130), (2, "2 Classes", 700),
+             (2, "3 Flow", 360), (2, "4 Checks", 0), (3, "4.1 Rate", 250),
+             (3, "4.2 Uniformity", 100), (2, "5 Table", 900), (2, "6 Tracking", 250)]  # fmt: skip
+
+
+def sectioned(shape: list[tuple[int, str, int]]) -> dict:
+    return document_summary.sections(tests.summary.ITEM, [outlined(shape)])
+
+
+def merged_ids(document: dict) -> dict[str, list[str]]:
+    """Per summarized section's heading, the headings of the sections merged into it."""
+    heading = {m["section_id"]: m["heading"] for m in document.get("merged", [])}
+    return {s["heading"]: [heading[i] for i in s.get("merged", [])] for s in document["sections"]}
+
+
+def test_a_small_section_joins_its_parent_and_a_group_still_small_joins_the_next_parent():
+    document = sectioned(PROCEDURE)
+
+    # 4.1 and 4.2 join 4, which is still small with them, so all three join the title
+    assert merged_ids(document) == {
+        "Procedure": ["1 Purpose", "3 Flow", "4 Checks", "4.1 Rate", "4.2 Uniformity",
+                      "6 Tracking"],
+        "2 Classes": [],
+        "5 Table": [],
+    }  # fmt: skip
+    assert document["skipped"] == []
+    title = document["sections"][0]
+    texts = [s for s in sectioned([(0, h, n) for _, h, n in PROCEDURE])["sections"]]
+    own = {s["heading"]: s["text"] for s in texts}  # each heading alone, nothing merged
+    # the group's text: the title's own, then each merged section under its heading, in order
+    assert title["text"] == "\n".join(
+        [own["Procedure"]]
+        + [f"<subheading>{h}</subheading>" + (f"\n{own[h]}" if own.get(h) else "")
+           for h in merged_ids(document)["Procedure"]]
+    )  # fmt: skip
+    sizes = sum(
+        document_summary.size(own.get(h, ""))
+        for h in ["Procedure", "1 Purpose", "3 Flow", "4.1 Rate", "4.2 Uniformity", "6 Tracking"]
+    )
+    assert title["target"] == document_summary.section_target(sizes) == 1  # not its markers
+    # a merged section is listed in reading order, after the summarized section before it
+    assert [(m["heading"], m["into"], m["after"]) for m in document["merged"]] == [
+        ("1 Purpose", title["section_id"], 0), ("3 Flow", title["section_id"], 1),
+        ("4 Checks", title["section_id"], 1), ("4.1 Rate", title["section_id"], 1),
+        ("4.2 Uniformity", title["section_id"], 1), ("6 Tracking", title["section_id"], 2),
+    ]  # fmt: skip
+    assert [m["chars"] for m in document["merged"]][2] == 0
+    assert document["chunks"] == [[0, 1, 2]]  # the group's text is planned once, in its section
+
+
+def test_a_group_that_reaches_the_minimum_stays_under_its_own_heading():
+    document = sectioned([(0, "Manual", 600), (1, "4 Checks", 0), (2, "4.1 Rate", 320),
+                          (2, "4.2 Uniformity", 300)])  # fmt: skip
+
+    assert merged_ids(document) == {"Manual": [], "4 Checks": ["4.1 Rate", "4.2 Uniformity"]}
+    assert document["sections"][1]["target"] == 1
+
+
+def test_a_skipped_level_still_finds_the_nearest_parent_and_a_file_without_h1_merges_below_h2():
+    skipped = sectioned([(1, "A", 600), (3, "a", 100)])  # "#" then "###"
+    no_h1 = sectioned([(2, "A", 600), (3, "a", 100), (2, "B", 100)])
+
+    assert merged_ids(skipped) == {"A": ["a"]}
+    # B has no parent: it stays as it is, without sentences
+    assert merged_ids(no_h1) == {"A": ["a"], "B": []}
+    assert no_h1["sections"][1]["target"] == 0
+
+
+def test_headings_of_one_level_as_a_pdf_gives_them_merge_nothing():
+    shape = [(0, "Title", 100), (1, "1 Intro", 900), (1, "2 Note", 100), (1, "3 End", 100)]
+
+    document = sectioned(shape)
+
+    assert "merged" not in document and all("merged" not in s for s in document["sections"])
+    assert [(s["heading"], s["target"]) for s in document["sections"]] == [
+        ("Title", 0),
+        ("1 Intro", 1),
+        ("2 Note", 0),
+        ("3 End", 0),
+    ]
+
+
+def test_a_section_under_references_or_acknowledgements_is_not_merged_into_them():
+    document = sectioned([(0, "Paper", 600), (1, "References", 300), (2, "Notes", 100),
+                          (1, "Acknowledgements", 300), (2, "Funding", 100)])  # fmt: skip
+
+    assert merged_ids(document) == {"Paper": [], "Notes": [], "Funding": []}
+    assert [s["reason"] for s in document["skipped"]] == ["REFERENCES", "ACKNOWLEDGEMENTS"]
+
+
+def test_the_map_request_shows_a_group_under_its_headings_and_says_whose_text_it_is():
+    document = sectioned(PROCEDURE)
+
+    request = document_summary.map_request(document, [0, 1, 2])
+
+    text = prompt(request)
+    assert "<subheading>3 Flow</subheading>" in text
+    assert "A <subheading> line" in text
+    plain = sectioned([(0, h, n) for _, h, n in PROCEDURE])
+    assert "<subheading>" not in prompt(document_summary.map_request(plain, plain["chunks"][0]))
+
+
 # --- the pipeline ---------------------------------------------------------------------------
 
 
@@ -1081,9 +1187,9 @@ async def test_the_requests_are_those_hashed_before_372(shape):
 
 # Headings at levels 1 to 3 (a title, an empty parent, a split section, a small section at the
 # top level, references) where no section is merged: hashed before #373 added the merge.
-LEVELLED = [(1, "1 Install", 2000), (2, "1.1 Prerequisites", 900), (2, "1.2 Steps", 0),
-            (3, "1.2.1 Unpack", 700), (3, "1.2.2 Mount", 9000), (1, "2 Notes", 300),
-            (1, "References", 200)]  # fmt: skip
+LEVELLED = [(0, "Tool manual", 0), (1, "1 Install", 2000), (2, "1.1 Prerequisites", 900),
+            (2, "1.2 Steps", 0), (3, "1.2.1 Unpack", 700), (3, "1.2.2 Mount", 9000),
+            (1, "2 Notes", 300), (1, "References", 200)]  # fmt: skip
 LEVELLED_PINNED = {
     "map": (3, "2c27c7323656fcfe568573eb625d45fe05af12ba50517af581328676ea64e858"),
     "verify": (9, "e0a1db75832f26a45abc6e10537f4cedc358b35f37ccc668d1027853cca49552"),
@@ -1098,7 +1204,7 @@ async def test_headings_with_levels_but_no_section_to_merge_send_the_requests_ha
     def answers(request: dict) -> dict:
         return answer(request, lambda s: "7" not in s, lambda s: s.replace("7", "seven"))
 
-    _, output, record = await run_method(outlined("Tool manual", LEVELLED), asking(sent, answers))
+    _, output, record = await run_method(outlined(LEVELLED), asking(sent, answers))
 
     assert requests_by_step(sent) == LEVELLED_PINNED
     digests = [hashlib.sha256(json.dumps(v, sort_keys=True).encode()).hexdigest()
