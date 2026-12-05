@@ -365,7 +365,8 @@ The overview is what a reader of the summary reads first; the section summaries 
 that needs one section. Read in order, the overview's sentences summarize the document as
 connected text, written for the kind of document it is (the method judges this from the text,
 and no type is delivered), each sentence readable without the one before it (#383). Whether a
-large document's overview is split into paragraphs is #375's question; today it is one.
+large document's overview is split into paragraphs waits for #375's measurement of large
+overviews; today it is one.
 `overview_text` is that text as one string, for a reader that does not join the sentences
 itself; the method builds it from the delivered sentences, and no model writes it. It is the
 `text` of each `overview` entry, in order, each but the last followed by:

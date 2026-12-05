@@ -1018,6 +1018,8 @@ def test_the_overview_prompt_fits_the_kind_of_document_and_not_a_papers_template
     (["Kept as given. ", "Next."], "Kept as given.  Next."),  # whitespace is not trimmed
     (["One."], "One."),
     ([], ""),
+    # just outside the ranges (Hangul, a curly quote, U+2FFF, U+FFF0, U+20000): a space
+    (["다", "”", "\u2fff", "\ufff0", "\U00020000", "x"], "다 ” \u2fff \ufff0 \U00020000 x"),
 ])  # fmt: skip
 def test_overview_text_joins_the_sentences_with_a_space_unless_one_ends_in_cjk(texts, text):
     assert document_summary.joined(texts) == text
