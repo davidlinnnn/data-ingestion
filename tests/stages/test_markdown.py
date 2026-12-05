@@ -487,8 +487,13 @@ async def test_the_summary_input_gives_sections_named_by_heading_refs(ports, md_
 
     blocks = document["document"]["blocks"]
     headings = {b["ref"] for b in blocks if b["kind"] in ("title", "section_header")}
-    ids = [s["section_id"] for s in sections["sections"] + sections["skipped"]]
+    listed = sections["sections"] + sections["skipped"] + sections.get("merged", [])
+    ids = [s["section_id"] for s in listed]
     assert sorted(ids) == sorted(["#/body", "#/texts/1", "#/texts/7"])
+    # "## Second" is under its minimum, so it joins "# Title" (#373)
+    assert [(m["section_id"], m["into"]) for m in sections["merged"]] == [
+        ("#/texts/7", "#/texts/1")
+    ]
     assert set(ids) <= headings | {"#/body"}
     texts = json.loads(summary_input)["document"]["texts"]
     assert [(t["self_ref"], t["text"]) for t in texts] == [

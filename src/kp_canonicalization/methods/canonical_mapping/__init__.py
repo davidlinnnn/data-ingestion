@@ -549,6 +549,8 @@ class _Section(_Model):
     section_id: StrictStr
     heading: StrictStr
     sentences: list[_Sentence]
+    # only on a section with sections merged into it (#373)
+    merged: list[_SectionRef] = Field(default=[], min_length=1)
 
 
 class _Summary(_Model):
@@ -607,6 +609,9 @@ def check_content(content: dict[str, Any]) -> None:
             sections |= {x["section_id"] for o in e["content"]["overview"] for x in o["evidence"]}
     if unknown := sections - set(refs) - {"#/body"}:
         raise _invalid("REFERENCE_UNRESOLVED", min(unknown))
+    for e in enrichments:
+        if e["method_ref"]["id"] == "document-summary" and e["content"]:
+            _check_merged(e["content"]["sections"])
     # A table's status or a picture's supplement is found by its target; a table whose cells
     # are the source's own (grid) has no status and a picture not captured no supplement (§3.3).
     grids = {b["ref"] for b in blocks if "grid" in b}
@@ -623,6 +628,20 @@ def check_content(content: dict[str, Any]) -> None:
         if "parent" in block and block["parent"] not in earlier:
             raise _invalid("REFERENCE_UNRESOLVED", block["ref"])
         earlier.add(block["ref"])
+
+
+def _check_merged(sections: list[dict[str, Any]]) -> None:
+    """Each section a summary section lists in `merged` is another section of the summary,
+    listed without sentences or `merged`, and merged into no other (spec §3.3)."""
+    listed = {s["section_id"]: s for s in sections}
+    seen: set[str] = set()
+    for s in sections:
+        for ref in (m["section_id"] for m in s.get("merged", [])):
+            if ref == s["section_id"] or ref in seen or ref not in listed:
+                raise _invalid("REFERENCE_UNRESOLVED", ref)
+            if listed[ref]["sentences"] or "merged" in listed[ref]:
+                raise _invalid("REFERENCE_UNRESOLVED", ref)
+            seen.add(ref)
 
 
 async def validate(

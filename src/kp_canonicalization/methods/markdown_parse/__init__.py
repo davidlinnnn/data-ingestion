@@ -23,6 +23,9 @@ The parsed document (`parse`'s return value, plain JSON data):
     omitted           [{ref: None, reason, locators}] in line order (§3.4): FRONT_MATTER,
                       HTML_COMMENT, LINK_DEFINITION, THEMATIC_BREAK
     html_image_lines  ascending lines that hold an HTML <img> in delivered raw HTML (§3.5)
+    heading_levels    {ref: level} of each title and section_header block, 1 to 6 for h1 to h6
+                      (setext: 1 for "=", 2 for "-"); outside the blocks, which keep §3.2's
+                      fields, for the summary's input (#373)
 
 Every non-blank line of `main` is inside the locators of a block or an omitted range (§3.4).
 `main` must be UTF-8 (a leading BOM allowed); prepare rejects anything else before parse runs.
@@ -68,6 +71,7 @@ def parse(main: bytes) -> dict[str, Any]:
         "blocks": walk.blocks,
         "omitted": walk.omitted,
         "html_image_lines": sorted(walk.html_image_lines),
+        "heading_levels": walk.heading_levels,
     }
 
 
@@ -151,6 +155,7 @@ class _Walk:
         self.blocks: list[dict[str, Any]] = []
         self.omitted: list[dict[str, Any]] = []
         self.html_image_lines: set[int] = set()
+        self.heading_levels: dict[str, int] = {}
         self.containers: list[_Container] = []
         self.counts = {"texts": 0, "tables": 0, "pictures": 0}
         self.first_heading = True
@@ -236,7 +241,8 @@ class _Walk:
             markdown = (written[:at] + parts.markdown + written[at + len(inline.content) :]).strip()
             lines = parts.lines | {t.map[0] + 1}
         kind = "title" if title else "section_header"
-        self.lifted(kind, parts, lines, markdown, _mapped(t.map))
+        if ref := self.lifted(kind, parts, lines, markdown, _mapped(t.map)):
+            self.heading_levels[ref] = int(t.tag[1:])
 
     def paragraph(self, inline: Token) -> None:
         assert inline.map is not None
@@ -246,18 +252,20 @@ class _Walk:
 
     def lifted(
         self, kind: str, parts: _Inline, lines: set[int], markdown: str, own: set[int]
-    ) -> None:
-        """A paragraph or heading with its lifted pictures: no block of its own when it has
-        nothing but images, its lines that hold no picture then going to its last picture."""
+    ) -> str | None:
+        """A paragraph or heading with its lifted pictures, and its ref: no block of its own (None)
+        when it has nothing but images, its lines that hold no picture then going to its last
+        picture."""
         if parts.pictures and not parts.text.strip(" \t"):
             covered = set().union(*(_lines_of(p) for p in parts.pictures))
             last = parts.pictures[-1]
             last["locators"] = _locators(_lines_of(last) | (own - covered))
             self.add_pictures(parts.pictures, self.parent())
-            return
+            return None
         fields = {"text": parts.text, "markdown": _prefixed(self.prefix(), markdown)}
         ref = self.add("texts", kind, lines, fields)
         self.add_pictures(parts.pictures, ref)
+        return ref
 
     def text_block(self, kind: str, map_: list[int] | None, text: str, markdown: str) -> str:
         assert map_ is not None

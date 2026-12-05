@@ -195,7 +195,9 @@ removal is recorded in the processing record rather than shown to consumers. A
 statement written from other statements rather than from text, such as an
 overview statement whose cited Sections are long together, or a Section summary
 written from the parts of a very long Section, may be checked against the
-statements it cites, each of them checked the same way down to the text. It is distinct from
+statements it cites, each of them checked the same way down to the text. A Section too short
+for a summary of its own is summarized with the Section of its enclosing heading, when it has
+one, and that Section lists it. It is distinct from
 a summary or abstract present in the source itself.
 _Avoid_: abstract
 

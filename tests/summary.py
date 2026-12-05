@@ -143,6 +143,22 @@ def assembly(sections: list[tuple[str, list[str]]]) -> bytes:
     return json.dumps({"document": document.export_to_dict()}).encode()
 
 
+def outlined(sections: list[tuple[int, str, int]], lang: str = "en") -> bytes:
+    """An assembly of sections (level, heading, characters): the heading a title item at level 0,
+    else a section header at its level (docling's SectionHeaderItem.level, as the Markdown
+    stage gives it), then paragraphs of about the given characters (none for 0)."""
+    numbers = itertools.count(1)
+    document = DoclingDocument(name="synthetic")
+    for level, heading, chars in sections:
+        if level:
+            document.add_heading(heading, level=level)
+        else:
+            document.add_title(heading)
+        for text in paragraphs(chars, lang, numbers) if chars else []:
+            document.add_text(label=DocItemLabel.TEXT, text=text)
+    return json.dumps({"document": document.export_to_dict()}).encode()
+
+
 def shaped(total_bytes: int, section_chars: int | None, lang: str) -> bytes:
     """An assembly of about total_bytes UTF-8 bytes of text in lang: sections of section_chars
     characters under numbered headings, or one section without a heading (None)."""

@@ -140,7 +140,7 @@ it.
 |---|---|---|
 | Picture OCR | `picture-ocr@1`, unchanged | It decodes any raster image |
 | Picture Interpretation | Its own method package, same four outputs and output schema | See below |
-| Document Summary | `document-summary@3` (#370), the version PDF uses | Its input is a docling-core document built from the parsed document's text blocks in order, so a section id is the heading block's `ref` (probe of 2026-12-05) |
+| Document Summary | `document-summary@3` (#370), the version PDF uses | Its input is a docling-core document built from the parsed document's text blocks in order, so a section id is the heading block's `ref` (probe of 2026-12-05). Each heading carries its level (markdown-parse's `heading_levels`), so a section under the summary's minimum is summarized with its nearest enclosing heading (#373, content spec §3.3). Limit: a short section with no enclosing heading of a smaller level is not merged and still gets no sentences, such as `#` sections after a `#` title (the same level as the title) or `##` sections with no `#`; neither is a section under a reference list or acknowledgements, and a group still under the minimum with no enclosing heading left keeps no sentences. PDF headings all have one level in docling, so PDF summaries are unchanged |
 | Formula, code, `table-status` | None | The source is already the formula's LaTeX, the code and the cells |
 | d3 Quality Check | Not listed (B3) | Every OCR result is `unverified` |
 

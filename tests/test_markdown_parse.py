@@ -278,7 +278,17 @@ def test_an_empty_main_file_has_no_blocks():
         "blocks": [],
         "omitted": [],
         "html_image_lines": [],
+        "heading_levels": {},
     }
+
+
+def test_each_heading_has_its_level_outside_its_block():
+    source = "# Title\n\n### Skipped a level\n\nSetext\n------\n\n> # Quoted\n\n# Again\n"
+    parsed = markdown_parse.parse(source.encode())
+
+    headings = [b["ref"] for b in parsed["blocks"] if b["kind"] in ("title", "section_header")]
+    assert parsed["heading_levels"] == dict(zip(headings, [1, 3, 2, 1, 1], strict=True))
+    assert all("level" not in b for b in parsed["blocks"])  # the block keeps §3.2's fields
 
 
 # --- footnotes (design §2) -------------------------------------------------------------------

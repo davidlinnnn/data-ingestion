@@ -391,6 +391,20 @@ async def test_a_body_node_v1_does_not_map_fails_coverage_before_any_content(sto
     )  # fmt: skip
 
 
+def grouped(content: dict, merged: str = "#/texts/3", sentences: list | None = None) -> None:
+    """The summary's "Method" section with the section merged into it (#373) listed after it."""
+    summary = content["enrichments"][-1]["content"]
+    summary["sections"][0]["merged"] = [{"section_id": merged}]
+    summary["sections"].append({"section_id": "#/texts/3", "heading": "Results",
+                                "sentences": sentences or []})  # fmt: skip
+
+
+async def test_a_summary_section_that_lists_the_sections_merged_into_it_passes(store):
+    content = broken(await built(store), grouped)
+
+    await mapping.validate(content, result(), document(), store)
+
+
 def broken(content: dict, change) -> dict:
     copied = copy.deepcopy(content)
     change(copied)
@@ -408,6 +422,9 @@ CHANGES = {
         lambda c: c["enrichments"][2]["content"].update(association={"A": "0.9"}),
         lambda c: c["enrichments"][2]["content"]["grid"]["cells"][0].pop("row_span"),
         lambda c: c["enrichments"][-1]["content"]["sections"][0]["sentences"][0].pop("text"),
+        lambda c: grouped(c) or c["enrichments"][-1]["content"]["sections"][0]["merged"][0].update(
+            heading="Results"),
+        lambda c: c["enrichments"][-1]["content"]["sections"][0].update(merged=[]),
     ],
     "REFERENCE_FORM": [
         lambda c: [a.update(ref=ITEMS + a["ref"]) for a in c["artifacts"]]
@@ -421,6 +438,16 @@ CHANGES = {
     "REFERENCE_UNRESOLVED": [
         lambda c: c["enrichments"][0].update(target_refs=["#/pictures/9"]),
         lambda c: c["enrichments"][-1]["content"]["sections"][0].update(section_id="#/texts/99"),
+        # a merged section (#373) not listed, with sentences, the section itself, or merged twice
+        lambda c: grouped(c, merged="#/texts/5"),
+        lambda c: grouped(c, sentences=[{"text": "Bars rose."}]),
+        lambda c: grouped(c, merged="#/texts/2"),
+        lambda c: grouped(c) or c["enrichments"][-1]["content"]["sections"][0]["merged"].append(
+            {"section_id": "#/texts/3"}),
+        # a merged section with its own merged list
+        lambda c: grouped(c) or c["enrichments"][-1]["content"]["sections"][0].update(
+            sentences=[]) or c["enrichments"][-1]["content"]["sections"][1].update(
+            merged=[{"section_id": "#/texts/2"}]),
         lambda c: c["enrichments"].pop(3),  # tables/1 would have no status
         lambda c: c["blocks"].append(copy.deepcopy(c["blocks"][0])),
     ],
