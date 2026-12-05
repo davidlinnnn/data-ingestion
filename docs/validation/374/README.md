@@ -19,7 +19,8 @@ What #374 changed:
 
 No DEV model was called: the stand-in VLM and summary service (`tests/vlm.py`, `tests/summary.py`)
 answered at once, except in the budget cases. Laptop (Apple silicon, 48 GiB), Temporal dev server,
-the S3 stand-in: event counts, bytes and memory carry to PROD, seconds do not.
+the S3 stand-in: event counts and bytes carry to PROD; memory is the macOS RSS of each worker
+process, not a Linux container's accounting; seconds do not carry.
 
 ## Temporal's limits (official documentation, read 2026-12-05)
 
@@ -139,13 +140,17 @@ of them (the main line decides):
 
 | Where | What | At 20 MB |
 |---|---|---|
-| `kp_admission/status.py` 262–272; the canonical pipeline's example `update_interval_s: 1800` (submission guide, around line 1041) | `progress_stalled` once a running attempt has no report for `update_interval_s` | The workflow reports nothing between enrich `running` and `succeeded`; a 20 MB summary takes about 55 to 99 minutes with a real model (#372), so the document shows `progress_stalled` after 30 minutes |
+| `kp_admission/status.py` 262–272; admission spec §7.3 (lines 1361–1365: "1800 seconds for both: the PROD burst may wait 25 minutes, and `enrich` reports nothing between its start and its end"); the submission guide's example `update_interval_s: 1800` (line 1041) | `progress_stalled` once a running attempt has no report for `update_interval_s` | The workflow reports nothing between enrich `running` and `succeeded`; a 20 MB summary takes about 55 to 99 minutes with a real model (#372), so the document shows `progress_stalled` after 30 minutes |
 | `kp_admission/scan.py` 47 and 281–300 | `kp_admission_requests_overdue` (dispatched more than 1 hour ago, not ended) and `kp_admission_documents_without_current` (created more than 1 hour ago) | A 20 MB document counts in both while it runs normally; an alert on either fires |
 | Markdown design E2 and §10 | Canonical within 25 minutes of upload, the burst target | Not met by a 20 MB document, by the user's ruling (its summary budget grows with size) |
+| Submission guide line 556 | A document may take about 25 minutes at the peak, so a Source's polling must allow for it | A 20 MB document takes 1 to 2 hours; the advice to Sources understates it |
 | `kp_admission/content.py` 113–115, admission spec §5.9 | Every artifact read parses the whole content object | 88 MB, 0.37 s and about 350 MB on the `api` pod per concurrent read (above) |
 
-The reconciler (`kp_admission/reconciler.py`) settles a request from its workflow's state and
-leaves a running workflow alone; the scan skips a Document with an active request.
+Not affected: the reconciler (`kp_admission/reconciler.py`) settles a request from its
+workflow's state and leaves a running workflow alone; the scan skips a Document with an active
+request; `enrichment_stage_budget_s.hard` (240 s) stops only the VLM's sends
+(`stages/enrich_vlm.py` 126), not the summary, so the 530 s of chunks in `budget` completed; the
+capacity document's 25 minutes (line 163) is the parse of an initial batch of papers.
 
 ## Checks
 
