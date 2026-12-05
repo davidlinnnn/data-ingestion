@@ -32,7 +32,7 @@ durability, per-item registration, the reuse key, the Processing Result and the 
 | B3 | No d3 Quality Check: it would have only a weak signal to give, and listing it makes d3 a service every request needs. |
 | B4 | An attachment in a format the profile does not read (SVG, TIFF, BMP) is not a rejection: `image` `null`, `source_target` kept, document limitation `IMAGE_FORMAT_NOT_SUPPORTED`. |
 | C1 | Document Summary: yes, `document-summary@2` unchanged (since 2026-12-05 `document-summary@3`, shared with PDF: #370). No Document Category (`paper-pdf@1` has none). |
-| C2 | Limits, starting values to be tuned after measurement: `main` UTF-8 only and at most 1 MB, at most 100 distinct attachment images, at most 20 million pixels per image (§8). Since 2026-12-05 `main` is at most 20 MB (the user's ruling; #374). |
+| C2 | Limits (§8): `main` UTF-8 only and at most 20 MB (the user's ruling of 2026-12-05, #374; it was 1 MB), at most 100 distinct attachment images and at most 20 million pixels per image, the last two starting values to be tuned after measurement. |
 | D1 | Corpus: 20 public or self-made documents with at least 60 distinct images, zh-TW and English, including semiconductor-process-style content (large recipe tables, process images). No company data outside the company's DEV. |
 | D2 | Native content is a hard gate with no score; each enrichment category has its own gold or judge; the Canonical contract's Q22 is the consumer check (§9). |
 | D3 | Adoption bar: every native check passes; enrichment numbers are reported beside `paper-pdf@1`'s; a clearly worse category is fixed or declared a limitation; adoption is the user's word. No `verified`. |
@@ -221,7 +221,7 @@ What the check added:
 ## 8. Limits and source failures
 
 All reject the request with an error block whose `metadata.cause` is `source`, not retryable.
-The values are starting values (C2).
+The `main` size is the user's ruling; the image values are starting values (C2).
 
 | Check | Limit | Reason |
 |---|---|---|

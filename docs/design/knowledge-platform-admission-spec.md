@@ -1001,9 +1001,10 @@ the record's `content_ref`, an artifact at
 in the bucket the deployment names. The path's `document_uid` only confirms
 that the revision is that Document's. An artifact read first reads the content
 object for its manifest, so it answers the content object's errors too, and
-each artifact read also reads the whole content object from storage (up to
-1.1 MB in #81's corpus, 88 MiB for a Markdown `main` at its 20 MB limit (#374);
-#99 measures the cost). The reads need `GetObject` on
+each artifact read also reads and parses the whole content object (up to
+1.1 MB in #81's corpus; 88 MB measured for a self-made English Markdown `main`
+at its 20 MB limit with stand-in summaries, whose parse took 0.37 s and about
+350 MB of the reader's memory (#374); the real summary's share is #375's). The reads need `GetObject` on
 `documents/*/revisions/*` and `documents/*/items/*` (#78); storage that refuses
 it answers `403`, which counts as `STORAGE_UNAVAILABLE`, not as lost data.
 
