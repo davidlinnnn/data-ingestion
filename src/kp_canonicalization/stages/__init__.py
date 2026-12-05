@@ -517,6 +517,8 @@ class SummaryPlan:
     # the summary's budget and the overview Activity's least share of it, seconds (#372)
     budget_s: float = 0.0
     overview_share_s: float = 0.0
+    # chunks a child workflow runs when the plan has more; 0, or chunks <= it: all inline (#374)
+    chunks_per_child: int = 0
 
 
 @dataclass(frozen=True)
@@ -524,6 +526,17 @@ class ChunkInput:
     enrich: EnrichInput
     plan: SummaryPlan
     index: int  # which chunk of sections.json
+
+
+@dataclass(frozen=True)
+class ChunksInput:
+    """A summary_chunks child workflow's: chunks first to last - 1 of the plan (#374)."""
+
+    enrich: EnrichInput
+    plan: SummaryPlan
+    first: int
+    last: int
+    runtime: dict[str, Any]  # the Plan's, as the parent workflow has it
 
 
 @dataclass(frozen=True)

@@ -45,7 +45,7 @@ from kp_canonicalization.stages import (
     inventory,
     prepare,
 )
-from kp_canonicalization.workflow import SEARCH_ATTRIBUTES, PaperPdfWorkflow
+from kp_canonicalization.workflow import SEARCH_ATTRIBUTES, PaperPdfWorkflow, SummaryChunksWorkflow
 
 D3_SLOTS = 5  # documents in the Quality Check at once per worker, as VLM_SLOTS
 
@@ -130,7 +130,7 @@ async def worker_options(queue: str, ports: Ports, runtime: Runtime) -> dict[str
         # Temporal, visible as backlog, open to other workers and ordered by priority.
         return {"activities": Inference(ports, runtime).all(), "max_concurrent_activities": 1}
     return {
-        "workflows": [PaperPdfWorkflow],
+        "workflows": [PaperPdfWorkflow, SummaryChunksWorkflow],
         "activities": Orchestration(ports, runtime).all(),
         # Eager Activities skip matching: they would carry no priority and no queue age.
         "disable_eager_activity_execution": True,
