@@ -354,9 +354,36 @@ profile is #83's question.
 **Document Summary.** `content` is `{overview: [{text, evidence: [{section_id}]}], sections:
 [{section_id, heading, sentences: [{text}]}]}`. A `section_id` is the block ref of the
 section's heading, or `#/body` for the text before the first heading. An overview sentence's
-evidence is the sections it names; a section sentence's evidence is its own section. This is
-the method's own shape (`document-summary@2`), delivered unchanged: every sentence has its
-evidence, though not in a per-sentence `evidence_refs` field as #81's scope table worded it.
+evidence is the sections that the statements it cites come from (through any condensing step,
+which the method takes when a document has many section sentences); a section sentence's
+evidence is its own section. This is the method's own shape (`document-summary@3`), delivered
+unchanged: every sentence has its evidence, though not in a per-sentence `evidence_refs` field
+as #81's scope table worded it.
+
+Every published sentence was judged supported by a model against the evidence described below
+(and the document's title, whose names a sentence may use), and a sentence judged unsupported
+was rewritten once or left out (#371). The judgement does not change the item's `status`. Some
+sentences are written from statements rather than from text: the section sentences, or the
+method's unpublished intermediate sentences. Every such statement was judged the same way before
+it was used, against the inputs it cites of the request that wrote it, so each chain of
+judgements ends at the document's text. Sizes are the method's own estimate of tokens, and the
+chunk and the full-text limit below are the method's constants.
+
+- A section sentence was judged against its section's text. A section larger than a chunk is cut
+  at paragraph boundaries into parts of at most a chunk (a paragraph larger than a chunk is cut
+  first). When the section has no more parts than its planned number of sentences, each sentence
+  was written from one part and judged against that part's text. Otherwise each part first wrote
+  statements, judged against that part's text and not published, and the section's sentences
+  were written from them (through the same condensing step when a section has many parts); each
+  was judged against the text of the parts its statements come from when that text fits the
+  full-text limit, otherwise against the statements it cites: part statements, or condensed
+  statements, each judged against the statements it cites. It is still one section, and its
+  sentences' evidence is still the section.
+- An overview sentence was judged against the text of the sections in its evidence when that
+  text fits the full-text limit. Otherwise it was judged against the statements it cites: section
+  sentences (judged as above), or condensed statements, each judged against the statements it
+  cites. A document need not be large to take this path: it is taken whenever the cited sections
+  together exceed the limit.
 
 Left in the Processing Result only (it is not in the content): each item's outcome record
 key, its input keys, `provider_artifact_ref` (the raw provider output) and `reused`. They are full

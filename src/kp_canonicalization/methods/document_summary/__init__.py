@@ -1,6 +1,9 @@
 """document-summary: an overview of the whole document and a summary of each Section, every
-sentence checked against the Section text it rests on (v2 Q4b, Q6; #155). Sentences found
-unsupported are rewritten once with the judge's reason, then dropped if still unsupported.
+sentence checked against the Section text it rests on (v2 Q4b, Q6; #155). A sentence written
+from statements rather than text is checked against the text it cites when that fits
+FULL_TEXT_CHUNKS, otherwise against the statements it cites, each of them checked the same way
+down to the text (#371). Sentences found unsupported
+are rewritten once with the judge's reason, then dropped if still unsupported.
 
 The package is the whole output-shaping half of the pipeline (ADR-0010): how a document becomes
 Sections and chunks, the prompts and schemas, and the map, verify, repair and reduce steps. The
@@ -18,7 +21,7 @@ import html
 import json
 import math
 import re
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Coroutine
 from typing import Any
 
 from docling_core.types.doc.document import DoclingDocument
@@ -47,7 +50,8 @@ CJK = re.compile(  # CJK punctuation, kana, ideographs, full-width forms
     r"[\u3000-\u303f\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\uff00-\uffef]"
 )
 CJK_WEIGHT = 3
-CHUNK_SIZE = 8000  # whole sections are packed up to this; a larger section is its own chunk
+CHUNK_SIZE = 8000  # whole sections are packed up to this; a larger section is cut into parts
+PART_STATEMENTS = 2  # unpublished statements a part writes when its section has more parts
 SIZE_PER_SECTION_SENTENCE = 1500
 MAX_SECTION_SENTENCES = 8
 MIN_SECTION_SIZE = 500  # a smaller section gets no sentences
@@ -55,6 +59,11 @@ SIZE_PER_OVERVIEW_SENTENCE = 8000
 OVERVIEW_SENTENCES = (5, 15)
 OVERVIEW_SENTENCES_PER_DOUBLING = 6  # above OVERVIEW_SENTENCES' top
 OUTLINE_MARGIN = 20  # headings a map request lists on each side of its own sections
+GROUP = 200  # statements one reduce request takes
+# 52,000 (20,000 tokens x 2.6) less a verify's own share: a tag per cited section, ~200 x 50
+GROUP_SIZE = 40_000  # size() of one reduce prompt; its verifies show a subset of its statements
+GROUP_SENTENCES = 10  # sentences a group of statements is condensed into
+FULL_TEXT_CHUNKS = 4  # 32,000 of text leaves ~7,700 of the 20,000-token bound for the prompt
 MAX_TOKENS = 8000  # per answer
 
 Ask = Callable[[str, dict[str, Any], Callable[[str], Any]], Awaitable[Any]]
@@ -106,8 +115,8 @@ def overview_target(total: int) -> int:
 
 
 def pack(sizes: list[int]) -> list[list[int]]:
-    """Consecutive section indices packed into chunks of at most CHUNK_SIZE; a section is never
-    split, so a larger one is a chunk of its own."""
+    """Consecutive indices of sizes packed into runs of at most CHUNK_SIZE in total; a larger
+    size is a run of its own."""
     chunks: list[list[int]] = []
     total = 0
     for index, section_size in enumerate(sizes):
@@ -119,13 +128,48 @@ def pack(sizes: list[int]) -> list[list[int]]:
     return chunks
 
 
+def split(text: str) -> list[tuple[int, int]]:
+    """The parts of text, as (start, end) offsets: its paragraphs ("\\n"-separated) packed into
+    parts of at most CHUNK_SIZE; a paragraph larger than that is first cut into pieces of at
+    most CHUNK_SIZE, after the last space that fits when there is one."""
+    pieces: list[tuple[int, int]] = []
+    start = 0
+    for line in text.split("\n"):
+        end, left = start + len(line), size(line)
+        while left > CHUNK_SIZE:
+            stop, fits = start, 0
+            while fits + size(text[stop]) <= CHUNK_SIZE:
+                fits += size(text[stop])
+                stop += 1
+            if (space := text.rfind(" ", start, stop)) > start:
+                stop = space + 1
+            pieces.append((start, stop))
+            left -= size(text[start:stop])
+            start = stop
+        pieces.append((start, end))
+        start = end + 1
+    # a piece's size counts the "\n" after it, so a packed part stays within CHUNK_SIZE
+    packed = pack([size(text[a:b]) + 1 for a, b in pieces])
+    return [(pieces[run[0]][0], pieces[run[-1]][1]) for run in packed]
+
+
+def shares(target: int, sizes: list[int]) -> list[int]:
+    """target sentences (at least len(sizes)) shared among parts of sizes: one each, the rest
+    in proportion to size, summing to target."""
+    rest, total, done, out = target - len(sizes), sum(sizes), 0, []
+    for part_size in sizes:
+        out.append(1 + round(rest * (done + part_size) / total) - round(rest * done / total))
+        done += part_size
+    return out
+
+
 def sections(item: DocumentItem, inputs: list[bytes]) -> dict[str, Any]:
     """The sections document for inputs [assembly.json]:
 
         {"title": the first heading's text, "" when there is none,
          "sections": [{"section_id", "heading", "text", "target"}],  summarized, reading order
          "skipped": [{"section_id", "heading", "chars", "reason"}],  skip_reason() not None
-         "chunks": [[index into sections, ...], ...]}                pack() of the size()s
+         "chunks": [[index into sections, ...] | {"section", "part"}, ...]}
 
     Sections come from the assembly's docling document in reading order, and from nothing else
     (v2 Q6: no caption, footnote, table, picture, code, formula or enrichment output). Each
@@ -134,6 +178,11 @@ def sections(item: DocumentItem, inputs: list[bytes]) -> dict[str, Any]:
     next heading, joined by "\\n"}. Body items before the first heading form a first section
     {"section_id": "#/body", "heading": "", ...}, only when there are any. "target" is
     section_target(size(text)); "chars" is len(text).
+
+    "chunks" is pack() of the size()s, except that a section larger than CHUNK_SIZE is split():
+    it gains "parts": [{"start", "end", "target"}] (offsets into its text) and has one chunk
+    {"section": its index, "part": index into parts} per part. A part's target is its shares()
+    of the section's target when there are no more parts than that, else PART_STATEMENTS.
     """
     document = DoclingDocument.model_validate(json.loads(inputs[0])["document"])
     raw: list[dict[str, Any]] = []
@@ -155,8 +204,25 @@ def sections(item: DocumentItem, inputs: list[bytes]) -> dict[str, Any]:
         else:
             kept.append({**entry, "text": text, "target": section_target(size(text))})
     title = next((s["heading"] for s in raw if s["heading"]), "")
-    chunks = pack([size(s["text"]) for s in kept])
-    return {"title": title, "sections": kept, "skipped": skipped, "chunks": chunks}
+    return {"title": title, "sections": kept, "skipped": skipped, "chunks": chunked(kept)}
+
+
+def chunked(sections: list[dict[str, Any]]) -> list[Any]:
+    """The "chunks" of sections(), adding "parts" to each section split()."""
+    chunks: list[Any] = []
+    for run in pack([size(s["text"]) for s in sections]):
+        section = sections[run[0]]
+        if size(section["text"]) <= CHUNK_SIZE:
+            chunks.append(run)
+            continue
+        cuts = split(section["text"])
+        sizes = [size(section["text"][a:b]) for a, b in cuts]
+        many = len(cuts) > section["target"]
+        targets = [PART_STATEMENTS] * len(cuts) if many else shares(section["target"], sizes)
+        section["parts"] = [{"start": a, "end": b, "target": t}
+                            for (a, b), t in zip(cuts, targets, strict=True)]  # fmt: skip
+        chunks += [{"section": run[0], "part": k} for k in range(len(cuts))]
+    return chunks
 
 
 # --- prompts, schemas and parsing -------------------------------------------------------------
@@ -377,6 +443,39 @@ def reduce_request(document: dict[str, Any], statements: list[tuple[int, str]], 
     return _request(prompt, REDUCE)
 
 
+def section_reduce_request(
+    document: dict[str, Any], index: int, statements: list[tuple[int, str]], target: int
+) -> dict[str, Any]:
+    """At most target sentences for section index from statements [(part index, text)]."""
+    heading = html.escape(document["sections"][index]["heading"], quote=True)
+    listing = "\n".join(f"[{n}] (part {k + 1}) {text}" for n, (k, text) in enumerate(statements, 1))
+    prompt = (
+        f'<paper_title>{document["title"]}</paper_title>\n<section heading="{heading}">\n'
+        f"<statements>\n{listing}\n</statements>\n</section>\n\n"
+        f"Summarize the section in at most {target} sentences, in the language of the "
+        "statements, from the statements its parts gave. Keep each sentence to about 35 words. "
+        "Each sentence must stand alone (no 'this section', no 'the authors' without context), "
+        "carry the section's most important facts, and use only information in the statements "
+        "above. For each sentence, list in sources the numbers of the statements it draws on."
+    )
+    return _request(prompt, REDUCE)
+
+
+def view(document: dict[str, Any], changes: dict[int, dict[str, Any]]) -> dict[str, Any]:
+    """document with the fields of some sections replaced, so the prompt builders show, say, a
+    part's text as its section's."""
+    sections = list(document["sections"])
+    for i, fields in changes.items():
+        sections[i] = {**sections[i], **fields}
+    return {**document, "sections": sections}
+
+
+def part_text(section: dict[str, Any], parts: list[int]) -> str:
+    return "\n".join(
+        section["text"][p["start"] : p["end"]] for p in map(section["parts"].__getitem__, parts)
+    )
+
+
 # --- the steps --------------------------------------------------------------------------------
 
 
@@ -423,12 +522,9 @@ async def checked(
     return [task.result() for task in tasks]
 
 
-async def chunk(document: dict[str, Any], index: int, ask: Ask) -> dict[str, Any]:
-    """The result of chunk index: {"sections": [{"index", "fates"}]} for each of its sections,
-    in order. One map call for the sections with a target (none when no section has one): each
-    section keeps at most its target of the non-blank sentences the map gave it, then checked()
-    against that section alone (D4). A section the map did not answer for has no fates."""
-    indices = document["chunks"][index]
+async def _mapped(document: dict[str, Any], indices: list[int], ask: Ask) -> dict[int, list[str]]:
+    """One map call for the sections of indices with a target (none when no section has one):
+    each keeps at most its target of the non-blank sentences the map gave it."""
     targets = {label(i): i for i in indices if document["sections"][i]["target"]}
     given: dict[int, list[str]] = {}
     if targets:
@@ -439,11 +535,175 @@ async def chunk(document: dict[str, Any], index: int, ask: Ask) -> dict[str, Any
             if (i := targets.get(entry.id)) is not None and i not in given:
                 target = document["sections"][i]["target"]
                 given[i] = [s.strip() for s in entry.sentences if s.strip()][:target]
+    return given
+
+
+async def chunk(document: dict[str, Any], index: int, ask: Ask) -> dict[str, Any]:
+    """The result of chunk index: {"sections": [{"index", "fates"}]} for each of its sections,
+    in order. _mapped() the chunk's sections, then each section's sentences checked() against
+    that section alone (D4). A section the map did not answer for has no fates.
+
+    A part chunk {"section", "part"} is the same with the part's text and target in place of
+    its section's; its entry also carries "part", and each fate "parts": [that part]. When the
+    section has more parts than sentences, these kept sentences are not published: they are the
+    statements overview() reduces into the section's sentences."""
+    entry = document["chunks"][index]
+    indices = entry
+    if isinstance(entry, dict):
+        i, k = entry["section"], entry["part"]
+        section = document["sections"][i]
+        part = {"text": part_text(section, [k]), "target": section["parts"][k]["target"]}
+        document, indices = view(document, {i: part}), [i]
+    given = await _mapped(document, indices, ask)
     async with asyncio.TaskGroup() as group:
         tasks = {
             i: group.create_task(checked(document, [i], given.get(i, []), ask)) for i in indices
         }
+    if isinstance(entry, dict):  # each fate names the part it was judged against
+        fates = [{**f, "parts": [entry["part"]]} for f in tasks[indices[0]].result()]
+        return {"sections": [{"index": indices[0], "part": entry["part"], "fates": fates}]}
     return {"sections": [{"index": i, "fates": tasks[i].result()} for i in indices]}
+
+
+# A generated sentence gets its own verify call, its evidence only what it cites; a map's
+# sentences share one, as before.
+Statement = tuple[int, str, list[int]]  # (shown as, text, origins)
+Build = Callable[[list[tuple[int, str]], int], dict[str, Any]]
+# the fate of a sentence checked() against the statements it cites
+Check = Callable[[str, list[Statement]], Coroutine[Any, Any, dict[str, Any]]]
+
+
+def _cited(sources: list[int], statements: list[Statement]) -> list[Statement]:
+    """The statements that sources number (from 1), in order; numbers outside them ignored."""
+    return [statements[n - 1] for n in sorted(set(sources)) if 1 <= n <= len(statements)]
+
+
+def _origins(cited: list[Statement]) -> list[int]:
+    return sorted({o for c in cited for o in c[2]})
+
+
+async def condensed(
+    build: Build,
+    check: Check,
+    statements: list[Statement],
+    target: int,
+    ask: Ask,
+    levels: list[list[dict[str, Any]]],
+) -> list[Statement]:
+    """statements condensed until _one_run() holds them for build(..., target): split by _runs(),
+    each run is sent as build([(shown as, text)], count), count GROUP_SENTENCES or, when the runs
+    would give fewer than target in all, target shared among them (rounded up); a level that
+    leaves the statements no smaller ends it. Each sentence of an answer (at most count) that cites
+    statements of its run is check()ed against them; a kept one becomes a statement shown as
+    its first cited statement, with the origins of every statement it cites. One citing none is
+    left out. Each level's fates, with "origins", are appended to levels."""
+    while not _one_run(build, statements, target):
+        groups = _runs(build, statements)
+        count = max(GROUP_SENTENCES, math.ceil(target / len(groups)))
+
+        async def condense(g: list[Statement], count: int = count) -> list[dict[str, Any]]:
+            answer = await ask("reduce", build([(s, t) for s, t, _ in g], count), _reduced)
+            pairs = [(s.text, c) for s in answer.sentences[:count] if (c := _cited(s.sources, g))]
+            async with asyncio.TaskGroup() as checks:
+                tasks = [checks.create_task(check(text, c)) for text, c in pairs]
+            return [{**task.result(), "origins": _origins(c), "shown": c[0][0]}
+                    for task, (_, c) in zip(tasks, pairs, strict=True)]  # fmt: skip
+
+        async with asyncio.TaskGroup() as group:
+            done = [group.create_task(condense(g)) for g in groups]
+        level = [{k: v for k, v in f.items() if k != "shown"} for t in done for f in t.result()]
+        levels.append(level)
+        before = sum(size(t) for _, t, _ in statements)
+        statements = [(f["shown"], f["text"], f["origins"])
+                      for t in done for f in t.result() if f["text"]]  # fmt: skip
+        if sum(size(t) for _, t, _ in statements) >= before:
+            break
+    return statements
+
+
+def _one_run(build: Build, statements: list[Statement], count: int) -> bool:
+    """Whether one build() request takes statements: at most GROUP, its prompt at most
+    GROUP_SIZE."""
+    if len(statements) > GROUP:
+        return False
+    request = build([(s, t) for s, t, _ in statements], count)
+    return size(request["messages"][0]["content"]) <= GROUP_SIZE
+
+
+def _runs(build: Build, statements: list[Statement]) -> list[list[Statement]]:
+    """statements in the fewest consecutive runs, of about equal size(), that each pass
+    _one_run() (a single statement always does)."""
+    sizes = [size(t) for _, t, _ in statements]
+    total = sum(sizes) or 1
+    runs = max(math.ceil(len(statements) / GROUP), math.ceil(total / GROUP_SIZE))
+    while True:
+        groups: list[list[Statement]] = [[] for _ in range(runs)]
+        done = 0
+        for statement, statement_size in zip(statements, sizes, strict=True):
+            groups[min(runs - 1, done * runs // total)].append(statement)
+            done += statement_size
+        groups = [g for g in groups if g]
+        if runs >= len(statements) or all(_one_run(build, g, GROUP_SENTENCES) for g in groups):
+            return groups
+        runs += 1
+
+
+async def reduced_sentences(
+    build: Build, check: Check, statements: list[Statement], target: int, ask: Ask, levels: list
+) -> list[tuple[str, list[Statement]]]:
+    """(text, the statements it cites) of at most target sentences: the statements condensed(),
+    then one build(..., target) call."""
+    statements = await condensed(build, check, statements, target, ask, levels)
+    if not statements:
+        return []
+    answer = await ask("reduce", build([(s, t) for s, t, _ in statements], target), _reduced)
+    return [(s.text, _cited(s.sources, statements)) for s in answer.sentences[:target]]
+
+
+def _fits(texts: list[str]) -> bool:
+    """Whether texts are checked whole: together at most FULL_TEXT_CHUNKS chunks. Past that a
+    sentence is checked against the statements it cites, so a document of any size may take
+    that path. 4 chunks, not the 6 the bound allows for text alone, leave room for the headings
+    and tags of many cited sections."""
+    return sum(map(size, texts)) <= FULL_TEXT_CHUNKS * CHUNK_SIZE
+
+
+async def section_fates(
+    document: dict[str, Any], index: int, written: list[tuple[int, list[str]]], ask: Ask
+) -> tuple[list[dict[str, Any]], list]:
+    """The fates of section index, from the checked statements its parts wrote [(part index,
+    texts)]: reduced_sentences() with section_reduce_request() to the section's target, each
+    condensed statement checked() against the statements of its run it cites. A sentence is
+    checked() against the text of the parts its cited statements come from when _fits(),
+    otherwise against the statements it cites; one citing none is dropped (reason NO_SOURCES,
+    never verified). A fate also carries "parts"; the levels are condensed()'s."""
+    section = document["sections"][index]
+    statements = [(k, text, [k]) for k, texts in written for text in texts]
+    levels: list = []
+
+    def build(pairs: list[tuple[int, str]], target: int) -> dict[str, Any]:
+        return section_reduce_request(document, index, pairs, target)
+
+    async def against(text: str, cited: list[Statement]) -> dict[str, Any]:
+        evidence = view(document, {index: {"text": "\n".join(t for _, t, _ in cited)}})
+        (result,) = await checked(evidence, [index], [text], ask)
+        return result
+
+    sentences = await reduced_sentences(build, against, statements, section["target"], ask, levels)
+
+    async def fate(text: str, cited: list[Statement]) -> dict[str, Any]:
+        parts = _origins(cited)
+        if not parts:
+            return {"text": None, "original": text, "reason": "NO_SOURCES", "parts": parts}
+        whole = part_text(section, parts)
+        if not _fits([whole]):
+            return {**await against(text, cited), "parts": parts}
+        (result,) = await checked(view(document, {index: {"text": whole}}), [index], [text], ask)
+        return {**result, "parts": parts}
+
+    async with asyncio.TaskGroup() as group:
+        tasks = [group.create_task(fate(*s)) for s in sentences]
+    return [task.result() for task in tasks], levels
 
 
 async def overview(
@@ -451,28 +711,52 @@ async def overview(
 ) -> tuple[MethodOutput, dict[str, Any]]:
     """The summary from every chunk's result, in chunk order, and the processing record.
 
-    The statements are the kept sentences of every section, in reading order. One reduce call
-    asks for an overview of at most min(statements, overview_target(the size() of the summarized
-    sections)) sentences; each keeps the sections of the statements its sources name (numbers
-    outside the list ignored), in reading order, at most that many sentences; one without such a
-    source is dropped (reason NO_SOURCES, never verified), the others checked() against their
-    sections.
+    A section's fates are those of its chunk, or of its parts' chunks in part order; when it has
+    more parts than sentences, those fates' kept sentences are statements, and its fates are
+    section_fates() of them.
+
+    The statements are the kept sentences of every section, in reading order. An overview of at
+    most min(statements, overview_target(the size() of the summarized sections)) sentences is
+    reduced_sentences() with reduce_request(), each statement's origin its section: with at most
+    GROUP statements that is one reduce call. A condensed statement is checked() against the
+    statements of its run it cites. Each overview sentence keeps the sections of its cited
+    statements' origins, in reading order; one without is dropped (reason NO_SOURCES, never
+    verified). The others are checked() against those sections' text when _fits(), otherwise
+    against the statements it cites, so a document may take that path at any size.
 
     Output:
       no_text  no summarized section has a target (none, or all too short); content ""; no
                call
       failed   NO_SUPPORTED_SENTENCE when every section sentence was dropped, so there is no
-               statement (no call); a reduce answer without a sentence is EMPTY_OUTPUT
+               statement (no reduce); a reduce answer without a sentence is EMPTY_OUTPUT
       success  content {"overview": [{"text", "evidence": [{"section_id"}]}],
                         "sections": [{"section_id", "heading", "sentences": [{"text"}]}]}
                with every summarized section in reading order (sentences [] when it has none),
-               and signals {"rewritten", "dropped"}: counts over all sentences
+               and signals {"rewritten", "dropped"}: counts over section and overview sentences
+               (intermediate statements are in the record only)
     The record: {"skipped": the document's, "sections": [{"section_id", "heading", "chars",
     "target", "fates"}], "overview": {"target", "fates"}} (overview fates also carry
-    "evidence"); the caller adds what it measured.
+    "evidence"). A split section also has "parts" (its sections-document parts), and, when its
+    parts wrote statements, "statements": [{"part", "fates"}] and "condensed"; the overview has
+    "condensed" when its statements were condensed. The caller adds what it measured.
     """
     sections = document["sections"]
-    fates = {s["index"]: s["fates"] for result in chunks for s in result["sections"]}
+    fates: dict[int, list[dict[str, Any]]] = {}
+    for result in chunks:
+        for s in result["sections"]:
+            fates.setdefault(s["index"], []).extend(s["fates"])
+    written = {
+        i: [(k, [f for f in fates.get(i, []) if f["parts"] == [k]]) for k in range(len(s["parts"]))]
+        for i, s in enumerate(sections)
+        if "parts" in s and len(s["parts"]) > s["target"]
+    }
+    async with asyncio.TaskGroup() as group:
+        tasks = {
+            i: group.create_task(section_fates(
+                document, i, [(k, [f["text"] for f in fs if f["text"]]) for k, fs in w], ask
+            ))
+            for i, w in written.items()
+        }  # fmt: skip
     record: dict[str, Any] = {
         "skipped": document["skipped"],
         "sections": [
@@ -487,36 +771,58 @@ async def overview(
         ],  # fmt: skip
         "overview": {"target": 0, "fates": []},
     }
+    for i, s in enumerate(sections):
+        if "parts" in s:
+            record["sections"][i]["parts"] = s["parts"]
+    for i, task in tasks.items():
+        fates[i], levels = task.result()
+        record["sections"][i].update(
+            fates=fates[i],
+            statements=[{"part": k, "fates": fs} for k, fs in written[i]],
+            condensed=levels,
+        )
     if not any(s["target"] for s in sections):
         return MethodOutput(outcome="no_text", content=""), record
     statements = [
-        (i, f["text"]) for i in range(len(sections)) for f in fates.get(i, []) if f["text"]
+        (i, f["text"], [i]) for i in range(len(sections)) for f in fates.get(i, []) if f["text"]
     ]
     if not statements:
         return MethodOutput(outcome="failed", reason="NO_SUPPORTED_SENTENCE"), record
     target = min(len(statements), overview_target(sum(size(s["text"]) for s in sections)))
     record["overview"]["target"] = target
-    reduced = await ask(
-        "reduce",
-        reduce_request(document, statements, target),
-        _reduced,
-    )
 
-    async def fate(sentence: _ReduceSentence) -> dict[str, Any]:
-        cited = sorted(
-            {statements[n - 1][0] for n in sentence.sources if 1 <= n <= len(statements)}
-        )
-        evidence = [{"section_id": sections[i]["section_id"]} for i in cited]
-        if not cited:
-            return {"text": None, "original": sentence.text, "reason": "NO_SOURCES",
+    def build(pairs: list[tuple[int, str]], count: int) -> dict[str, Any]:
+        return reduce_request(document, pairs, count)
+
+    async def against(text: str, cited: list[Statement]) -> dict[str, Any]:
+        shown = sorted({s for s, _, _ in cited})
+        lines = {i: "\n".join(t for s, t, _ in cited if s == i) for i in shown}
+        # a heading shown over a condensed statement that also rests on other sections would mislead
+        mixed = {s for s, _, origins in cited if origins != [s]}
+        evidence = view(document, {i: {"text": lines[i]} | ({"heading": ""} if i in mixed else {})
+                                   for i in shown})  # fmt: skip
+        (result,) = await checked(evidence, shown, [text], ask)
+        return result
+
+    overview_levels: list = []
+    sentences = await reduced_sentences(build, against, statements, target, ask, overview_levels)
+    if overview_levels:
+        record["overview"]["condensed"] = overview_levels
+
+    async def fate(text: str, cited: list[Statement]) -> dict[str, Any]:
+        origins = _origins(cited)
+        evidence = [{"section_id": sections[i]["section_id"]} for i in origins]
+        if not origins:
+            return {"text": None, "original": text, "reason": "NO_SOURCES",
                     "evidence": evidence}  # fmt: skip
-        (result,) = await checked(document, cited, [sentence.text], ask)
+        if not _fits([sections[i]["text"] for i in origins]):
+            return {**await against(text, cited), "evidence": evidence}
+        (result,) = await checked(document, origins, [text], ask)
         return {**result, "evidence": evidence}
 
-    texts = reduced.sentences[:target]
     async with asyncio.TaskGroup() as group:
-        tasks = [group.create_task(fate(sentence)) for sentence in texts]
-    record["overview"]["fates"] = [task.result() for task in tasks]
+        overview_tasks = [group.create_task(fate(*sentence)) for sentence in sentences]
+    record["overview"]["fates"] = [task.result() for task in overview_tasks]
     kept = [f for f in record["overview"]["fates"] if f["text"]]
     every = [f for s in record["sections"] for f in s["fates"]] + record["overview"]["fates"]
     content = {

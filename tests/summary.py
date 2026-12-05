@@ -3,11 +3,16 @@ the whole pipeline runs in process. Its map sentences are word runs of the secti
 judge supports what judge(sentence) says, its repair returns rewrite(sentence), and its reduce
 turns the first statements into the overview, each citing its own statement."""
 
+import itertools
 import json
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from typing import Any
 
+from docling_core.types.doc.document import DoclingDocument
+from docling_core.types.doc.labels import DocItemLabel
+
+from kp_canonicalization.methods import DocumentItem, MethodOutput, document_summary
 from kp_canonicalization.ports.inference import Completion, FakeInference, completion
 from kp_canonicalization.stages import (
     ChunkInput,
@@ -20,6 +25,7 @@ from kp_canonicalization.stages import (
 )
 
 WORDS_PER_SENTENCE = 12
+MAX_SENTENCE = 300  # characters
 
 
 def step(request: dict[str, Any]) -> str:
@@ -51,7 +57,8 @@ def statements(text: str) -> list[str]:
 def map_sentences(text: str, count: int) -> list[str]:
     words = text.split()
     runs = [words[i : i + WORDS_PER_SENTENCE] for i in range(0, len(words), WORDS_PER_SENTENCE)]
-    return [" ".join(run) for run in runs[:count]]
+    # a word run of text without spaces could be a whole section
+    return [" ".join(run)[:MAX_SENTENCE] for run in runs[:count]]
 
 
 def answer(
@@ -102,3 +109,85 @@ async def summarize_all(
     budget = runtime.profile.runtime["summary_budget_s"]
     overview = OverviewInput(input, plan, complete, budget)
     return [await summary.run_overview(overview, ports, runtime)]
+
+
+# --- the method's entry points on synthetic documents (#371) ---------------------------------
+
+LINES = {
+    "en": "Line {n} reports that pump {n} pressure changed by {n} percent during the run.",
+    "zh": "第 {n} 項 製程 參數 變更 須經 驗證 與 簽核 後 方可 生效 。",  # spaced: the fake's words
+}
+PARAGRAPH_LINES = 8
+
+
+def paragraphs(chars: int, lang: str, numbers: Iterator[int]) -> list[str]:
+    """Paragraphs of PARAGRAPH_LINES distinct lines in lang, together about chars characters."""
+    lines: list[str] = []
+    total = 0  # characters with a separator each
+    while total < chars:
+        lines.append(LINES[lang].format(n=next(numbers)))
+        total += len(lines[-1]) + 1
+    runs = range(0, len(lines), PARAGRAPH_LINES)
+    return [" ".join(lines[i : i + PARAGRAPH_LINES]) for i in runs]
+
+
+def assembly(sections: list[tuple[str, list[str]]]) -> bytes:
+    """The assembly input sections() reads: per section its heading ("" for none) and its
+    paragraphs."""
+    document = DoclingDocument(name="synthetic")
+    for heading, body in sections:
+        if heading:
+            document.add_heading(heading)
+        for text in body:
+            document.add_text(label=DocItemLabel.TEXT, text=text)
+    return json.dumps({"document": document.export_to_dict()}).encode()
+
+
+def shaped(total_bytes: int, section_chars: int | None, lang: str) -> bytes:
+    """An assembly of about total_bytes UTF-8 bytes of text in lang: sections of section_chars
+    characters under numbered headings, or one section without a heading (None)."""
+    numbers = itertools.count(1)
+    if section_chars is None:
+        per_char = len(LINES[lang].encode()) / len(LINES[lang])
+        return assembly([("", paragraphs(round(total_bytes / per_char), lang, numbers))])
+    sections, size = [], 0
+    while size < total_bytes:
+        body = paragraphs(section_chars, lang, numbers)
+        sections.append((f"{len(sections) + 1} Heading {len(sections) + 1}", body))
+        size += sum(len(p.encode()) for p in body)
+    return assembly(sections)
+
+
+ITEM = DocumentItem(item_id="document-summary:#", method="document-summary", target_ref="#",
+                    document_uid="doc_1", input_refs=[])  # fmt: skip
+
+
+def citing_every_statement(request: dict[str, Any]) -> dict:
+    """The fake, except that each reduce sentence cites every statement it is given."""
+    body = answer(request)
+    if step(request) == "reduce":
+        count = len(statements(prompt(request)))
+        for sentence in body["sentences"]:
+            sentence["sources"] = list(range(1, count + 1))
+    return body
+
+
+def asking(sent: list[dict[str, Any]], answers: Callable[[dict[str, Any]], dict] = answer):
+    """The method's ask over the fake: each request is appended to sent, its answer parsed."""
+
+    async def ask(step: str, request: dict[str, Any], parse: Callable[[str], Any]) -> Any:
+        sent.append(request)
+        return parse(json.dumps(answers(request)))
+
+    return ask
+
+
+async def run_method(inputs: bytes, ask) -> tuple[dict[str, Any], MethodOutput, dict[str, Any]]:
+    """The sections document, the output and the record of the three entry points, the sections
+    document read back from JSON as the stage stores it."""
+    document = json.loads(json.dumps(document_summary.sections(ITEM, [inputs])))
+    chunks = [
+        await document_summary.chunk(document, i, ask) for i in range(len(document["chunks"]))
+    ]
+    output, record = await document_summary.overview(document, chunks, ask)
+    return document, output, record

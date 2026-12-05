@@ -191,8 +191,12 @@ _Avoid_: generated caption
 Enrichment interpreting a whole Document into a short overview and summaries of
 its Sections, whose every statement cites the Source Evidence that supports it.
 A statement found unsupported is revised or removed before publication, and the
-removal is recorded in the processing record rather than shown to consumers. It
-is distinct from a summary or abstract present in the source itself.
+removal is recorded in the processing record rather than shown to consumers. A
+statement written from other statements rather than from text, such as an
+overview statement whose cited Sections are long together, or a Section summary
+written from the parts of a very long Section, may be checked against the
+statements it cites, each of them checked the same way down to the text. It is distinct from
+a summary or abstract present in the source itself.
 _Avoid_: abstract
 
 **Section**:
