@@ -25,7 +25,7 @@ methods:
       - openai/gpt-6-luna
   table-status@1:
     components: []
-  document-summary@2:
+  document-summary@3:
     components:
       - anthropic/claude-sonnet-5-5
   # The d3 Quality Check, against the DEV stand-in: the model package's d3_server.py on MPS.
