@@ -1,0 +1,30 @@
+{
+ "run": "9e5687",
+ "case": "burst",
+ "documents": 20,
+ "budget_s": 900,
+ "runs": {
+  "w1": {
+   "summary_workers": 1,
+   "all_s": 231.5,
+   "outcomes": {
+    "complete:None": 20
+   },
+   "summary_s": {
+    "n": 20,
+    "mean": 214.031,
+    "median": 215.585,
+    "min": 204.435,
+    "p90": 220.52,
+    "max": 221.337
+   },
+   "summary_requests": 16887,
+   "peak_rss_mib": {
+    "w1-orchestration-0": 393.1,
+    "w1-inference-0": 185.5,
+    "w1-vlm-0": 185.9,
+    "w1-summary-0": 260.7
+   }
+  }
+ }
+}
