@@ -30,6 +30,7 @@ from pydantic import (
     model_validator,
 )
 
+from kp_canonicalization.methods.document_summary import joined
 from kp_canonicalization.ports.object_store import ObjectNotFound, ObjectStore
 from kp_canonicalization.stages import ProcessingFailure, in_thread, sha256
 
@@ -555,7 +556,14 @@ class _Section(_Model):
 
 class _Summary(_Model):
     overview: list[_Overview]
+    overview_text: StrictStr
     sections: list[_Section]
+
+    @model_validator(mode="after")
+    def _joined(self) -> "_Summary":
+        if self.overview_text != joined([o.text for o in self.overview]):
+            raise ValueError("overview_text is not the overview's sentences joined (spec §3.3)")
+        return self
 
 
 CONTENT_OF = {"table-status": _Table, "document-summary": _Summary}  # spec §3.3

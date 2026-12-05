@@ -92,6 +92,14 @@ def skip_reason(heading: str, text: str) -> str | None:
     return None
 
 
+def joined(texts: list[str]) -> str:
+    """The overview's sentences as one text (spec §3.3, #383): each sentence but the last
+    followed by nothing when its last character is in CJK, else by one space; "" for none."""
+    return "".join(t + ("" if CJK.fullmatch(t[-1:]) else " ") for t in texts[:-1]) + "".join(
+        texts[-1:]
+    )
+
+
 def size(text: str) -> int:
     """text's estimated size in tokens, counted in English characters: each character weighs 1,
     a CJK character (CJK) CJK_WEIGHT."""
@@ -935,6 +943,7 @@ async def overview(
       failed   NO_SUPPORTED_SENTENCE when every section sentence was dropped, so there is no
                statement (no reduce); a reduce answer without a sentence is EMPTY_OUTPUT
       success  content {"overview": [{"text", "evidence": [{"section_id"}]}],
+                        "overview_text": joined() of the overview's texts,
                         "sections": [{"section_id", "heading", "sentences": [{"text"}]}]}
                with every summarized section in reading order (sentences [] when it has none);
                a section with sections merged into it has "merged": [{"section_id"}] of them,
@@ -1054,6 +1063,7 @@ async def overview(
                    for m in after.get(i, [])]  # fmt: skip
     content = {
         "overview": [{"text": f["text"], "evidence": f["evidence"]} for f in kept],
+        "overview_text": joined([f["text"] for f in kept]),
         "sections": listed,
     }
     signals = {

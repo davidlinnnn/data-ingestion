@@ -490,6 +490,7 @@ async def test_a_summary_is_an_overview_citing_sections_and_a_summary_per_sectio
             {"text": INTRO, "evidence": [{"section_id": ids["1 Introduction"]}]},
             {"text": METHOD, "evidence": [{"section_id": ids["2 Method"]}]},
         ],
+        "overview_text": f"{INTRO} {METHOD}",
         "sections": [
             {"section_id": ids["1 Introduction"], "heading": "1 Introduction",
              "sentences": [{"text": INTRO}]},
@@ -1006,6 +1007,21 @@ def test_the_overview_prompt_fits_the_kind_of_document_and_not_a_papers_template
     assert "[1] (Scope) Changes need sign-off.\n[2] (Approval) QA approves within 2 days." in text
 
 
+@pytest.mark.parametrize(("texts", "text"), [
+    (["Pumps fail.", "Valves leak."], "Pumps fail. Valves leak."),
+    (["變更須經簽核。", "品保於兩日內核准。"], "變更須經簽核。品保於兩日內核准。"),
+    # mixed: the left sentence's last character alone decides
+    (["Recipe 7 changed.", "變更須經簽核。", "QA approves.", "最後一句沒有句號", "Done."],
+     "Recipe 7 changed. 變更須經簽核。QA approves. 最後一句沒有句號Done."),
+    (["見「附錄」", "Then (step 2)", "ＯＫ"], "見「附錄」Then (step 2) ＯＫ"),
+    (["Kept as given. ", "Next."], "Kept as given.  Next."),  # whitespace is not trimmed
+    (["One."], "One."),
+    ([], ""),
+])  # fmt: skip
+def test_overview_text_joins_the_sentences_with_a_space_unless_one_ends_in_cjk(texts, text):
+    assert document_summary.joined(texts) == text
+
+
 async def test_more_than_200_statements_are_condensed_200_at_a_time():
     sent: list[dict] = []
 
@@ -1342,8 +1358,8 @@ async def test_headings_with_levels_but_no_section_to_merge_send_the_requests_ha
     assert requests_by_step(sent) == LEVELLED_PINNED
     digests = [hashlib.sha256(json.dumps(v, sort_keys=True).encode()).hexdigest()
                for v in (dataclasses.asdict(output), record)]  # fmt: skip
-    assert digests == [
-        "e41d0510977ea37eb3187748466efb962f4f8f501b9b6901f36b1ddb6006d31c",
+    assert digests == [  # the output's changed when #383 added overview_text; the record's not
+        "372205fa3d5b40c7524536a0970b1cba8291d3e1d307a79679dca1569b20c419",
         "8f5760d0c183fe66c48c11494160cb7a9f16dd44d2533d966b67bd0b1117e497",
     ]
 

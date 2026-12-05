@@ -198,6 +198,23 @@ async def test_the_runbook_without_images_runs_to_complete(client, ports, md_run
 # --- #374: a plan over the child size runs its chunks in child workflows -------------------------
 
 
+async def test_a_chinese_document_delivers_its_overview_as_one_text(client, ports, md_runtime):
+    body = "製程參數變更須經驗證與簽核後方可生效，" * 20 + "並記錄於變更單。"
+    main = ("# 變更程序\n\n" + "".join(f"## 第{i}節\n\n{body}\n\n" for i in range(3))).encode()
+    start = await start_input(ports, ("doc.md", main))
+
+    outcome = await process(client, ports, md_runtime, start)
+
+    assert outcome["outcome"] == "complete", outcome
+    content = json.loads(await ports.store.get(outcome["candidate"]["ref"]))
+    await markdown_mapping.validate(content, main, ports.store)  # every check, again
+    (summary,) = [e["content"] for e in content["enrichments"]
+                  if e["method_ref"]["id"] == "document-summary"]  # fmt: skip
+    texts = [o["text"] for o in summary["overview"]]
+    # the fake's sentences end in a CJK character, so nothing goes between them (#383)
+    assert len(texts) > 1 and summary["overview_text"] == "".join(texts)
+
+
 def sections(count: int = 30) -> bytes:
     """count headed sections of about 1,200 characters: 30 make five summary chunks."""
     words = "process chamber recipe operator shift check value limit".split()
