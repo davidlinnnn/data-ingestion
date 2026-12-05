@@ -853,6 +853,9 @@ async def test_a_section_over_a_chunk_is_split_and_each_part_checked_alone():
     (published,) = output.content["sections"]
     assert published["section_id"] == section["section_id"] and len(published["sentences"]) == 8
     assert record["sections"][0]["parts"] == section["parts"]
+    assert [f["parts"] for f in record["sections"][0]["fates"]] == [[0]] * targets[0] + [
+        [1]
+    ] * targets[1]
 
 
 def test_a_paragraph_over_a_chunk_is_cut_after_a_space_or_where_it_fills():
@@ -876,6 +879,9 @@ async def test_a_1_mb_file_without_headings_is_one_summarized_section():
     kept = len(section["sentences"])
     assert len(output.content["overview"]) == min(kept, document_summary.overview_target(size))
     canonical_mapping.CONTENT_OF["document-summary"].model_validate(output.content)
+    assert {e["section_id"] for o in output.content["overview"] for e in o["evidence"]} == {
+        "#/body"
+    }
     detail = record["sections"][0]
     assert len(detail["statements"]) == len(document["chunks"]) > 100  # unpublished, recorded
     assert detail["condensed"] and all(f["parts"] for f in detail["fates"])

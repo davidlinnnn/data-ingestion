@@ -539,9 +539,9 @@ async def chunk(document: dict[str, Any], index: int, ask: Ask) -> dict[str, Any
     that section alone (D4). A section the map did not answer for has no fates.
 
     A part chunk {"section", "part"} is the same with the part's text and target in place of
-    its section's, and its entry also carries "part". When its section has more parts than
-    sentences, the part's sentences are not checked: the entry is {"index", "part",
-    "statements"}, for overview() to reduce."""
+    its section's; its entry also carries "part", and each fate "parts": [that part]. When its
+    section has more parts than sentences, the part's sentences are not checked: the entry is
+    {"index", "part", "statements"}, for overview() to reduce."""
     entry = document["chunks"][index]
     indices = entry
     if isinstance(entry, dict):
@@ -557,8 +557,10 @@ async def chunk(document: dict[str, Any], index: int, ask: Ask) -> dict[str, Any
         tasks = {
             i: group.create_task(checked(document, [i], given.get(i, []), ask)) for i in indices
         }
-    extra = {"part": entry["part"]} if isinstance(entry, dict) else {}
-    return {"sections": [{"index": i, **extra, "fates": tasks[i].result()} for i in indices]}
+    if isinstance(entry, dict):  # each fate names the part it was judged against
+        fates = [{**f, "parts": [entry["part"]]} for f in tasks[indices[0]].result()]
+        return {"sections": [{"index": indices[0], "part": entry["part"], "fates": fates}]}
+    return {"sections": [{"index": i, "fates": tasks[i].result()} for i in indices]}
 
 
 Statement = tuple[int, str, list[int]]  # (shown as, text, origins)
@@ -583,12 +585,15 @@ async def condensed(
         total, runs = len(statements), math.ceil(len(statements) / GROUP)
         groups = [statements[k * total // runs : (k + 1) * total // runs] for k in range(runs)]
         count = max(GROUP_SENTENCES, math.ceil(target / len(groups)))
-        answers = await asyncio.gather(*(
-            ask("reduce", build([(s, t) for s, t, _ in g], count), _reduced) for g in groups
-        ))  # fmt: skip
+
+        async def reduce(g: list[Statement], count: int = count) -> _Reduce:
+            return await ask("reduce", build([(s, t) for s, t, _ in g], count), _reduced)
+
+        async with asyncio.TaskGroup() as group:
+            answers = [group.create_task(reduce(g)) for g in groups]
         statements = []
         for g, answer in zip(groups, answers, strict=True):
-            for sentence in answer.sentences[:count]:
+            for sentence in answer.result().sentences[:count]:
                 cited = [g[n - 1] for n in sorted(set(sentence.sources)) if 1 <= n <= len(g)]
                 if cited:
                     origins = sorted({o for c in cited for o in c[2]})
