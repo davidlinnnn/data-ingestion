@@ -227,7 +227,7 @@ def wafer_map(doc: str, name: str, pattern: str, wafer: str, seed: int) -> None:
     for k, line in enumerate((f"Pass  {good}", f"Fail  {bad}", f"Yield {100 * good / (good + bad):.1f} %", "Notch: 6 o'clock")):
         d.text((lx, 170 + 28 * k), line, font=font(15), fill="#1d2733")
     im.save(out(doc, name), optimize=True)
-    label(doc, name, "map")  # #391
+    label(doc, name, "map")  # #391: the gold label, values on a wafer
 
 
 def micrograph(doc: str, name: str, kind: str, seed: int, mag: str, scale: str) -> None:
@@ -470,7 +470,7 @@ def s03() -> None:
         d.rectangle([20, 54 + 42 * k, 48, 82 + 42 * k], fill=c, outline="#555")
         d.text((62, 56 + 42 * k), t, font=font(16), fill="#1d2733")
     im.save(out(doc, "wafermap-legend.png"), optimize=True)
-    label(doc, "wafermap-legend.png", "other")  # #391
+    label(doc, "wafermap-legend.png", "other")  # #391: only a legend
 
     cats = ["Particle", "Bridge", "Scratch", "Residue", "Pattern\nmissing", "Other"]
     bar_chart(doc, "defect-pareto.png", "缺陷分類 Pareto (第 47 週)", "缺陷類別", "顆數", cats, {"count": [148, 62, 37, 21, 9, 6]})

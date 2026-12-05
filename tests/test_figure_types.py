@@ -21,7 +21,7 @@ PROMPT_BEFORE = {
     ),
 }
 SCHEMA_BEFORE = "6fa1d77528105aeeee2dd7f4403156770c42ff4323b42d50864ca40f546e2819"
-SIX = ["chart", "diagram", "photo", "screenshot", "table", "other"]
+TYPES_BEFORE = ["chart", "diagram", "photo", "screenshot", "table", "other"]
 
 
 def sha256(text: str) -> str:
@@ -63,7 +63,7 @@ def test_the_prompt_is_the_validated_one_plus_the_definitions_only(method):
 def test_the_schema_differs_only_by_map(method):
     schema = method.Interpretation.model_json_schema(union_format="primitive_type_array")
     assert schema["properties"]["figure_type"]["enum"] == list(method.FIGURE_TYPES)
-    schema["properties"]["figure_type"]["enum"] = SIX
+    schema["properties"]["figure_type"]["enum"] = TYPES_BEFORE
     assert sha256(json.dumps(schema, sort_keys=True)) == SCHEMA_BEFORE
 
 

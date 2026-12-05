@@ -32,6 +32,12 @@ at least 1. The files are outside git, under `~/kp-data/figure-type-heldout/`.
 | labeller-2 (new definitions) | 40/40 | 19/19 |
 | Control: #351's one-line definitions | 33/40 | 14/19 |
 
+The labellers return only a type, so boundary case 7 (a map has no chart values) is checked here
+only as a map with a printed value in each die (a09); the empty `chart_values` itself is
+`test_a_map_has_no_chart_values`. Only one of the four map boundary images is a wafer (a01; the
+floor plan is a25), so the wafer half rests on few images, with the three wafer maps of #351's
+gold below.
+
 The bar was 90% per labeller with every boundary image right for both; both labellers meet it.
 The control's 7 misses are the 7 maps, all labelled `chart`, 5 of them boundary images (the map halves of cases 1 and 2, and case 7).
 The old definitions have no `map` and count a "map of values" as a chart, so the control could not

@@ -21,8 +21,7 @@ INPUTS = ("picture_image",)
 FIELDS = ("caption", "description", "figure_type", "chart_values")
 FigureType = Literal["chart", "map", "diagram", "photo", "screenshot", "table", "other"]
 FIGURE_TYPES = get_args(FigureType)
-# #391: one sentence per figure_type, then the boundary rules; the same words in both Picture
-# Interpretation packages and in the content specification §3.3 (a test holds the three equal)
+# #391: readers get these words from the content specification §3.3; a test holds the three equal
 DEFINITIONS = {
     "chart": (
         "data plotted against axes or a scale (bars, lines, points, areas, pie slices, a heat "

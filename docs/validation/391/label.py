@@ -12,8 +12,9 @@ SET is heldout-a, heldout-b, gold-351 or pdf-80. Each image is copied to RUN/ima
 sha256, so a file name tells a labeller nothing. pack refuses unless every item is in exactly
 one pack and every copy has the item's sha256; merge checks the same again and that every
 labeller answered every item once with an allowed value. The adjudicator answers the disputes
-alone, in RUN/out/adjudicator.json, seeing the two labels in a seeded random order. The instruction is built from the
-picture-interpretation package's own text (--old: #351's one-line definitions, the control).
+alone, in RUN/out/adjudicator.json, seeing the two labels in a seeded random order. The
+instruction is built from the picture-interpretation package's own text (--old: #351's one-line
+definitions, the control).
 """
 
 import hashlib
@@ -100,7 +101,6 @@ def check(listed: list[dict], packs: list[list[dict]], run: pathlib.Path) -> Non
         for task in group:
             assert sha256(pathlib.Path(task["image"])) == task["sha256"], task["image"]
     assert all(sha256(i["source"]) == i["sha256"] for i in listed), "a source image changed"
-    assert run.is_dir()
 
 
 def pack(name: str, run: pathlib.Path, old: bool, size: int) -> None:
