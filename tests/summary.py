@@ -46,7 +46,7 @@ def targets(text: str) -> dict[str, int]:
 
 def sentences(text: str) -> list[str]:
     """The sentences a verify request judges, or the one a repair request rewrites."""
-    found = re.findall(r'<sentence n="\d+">(.*?)</sentence>', text, re.S)
+    found = re.findall(r'<sentence n="\d+"[^>]*>(.*?)</sentence>', text, re.S)
     return found or re.findall(r"<sentence>(.*?)</sentence>", text, re.S)
 
 

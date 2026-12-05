@@ -6,6 +6,7 @@ import asyncio
 import dataclasses
 import hashlib
 import json
+import re
 
 import pytest
 
@@ -296,9 +297,9 @@ async def test_a_summary_is_an_overview_citing_sections_and_a_summary_per_sectio
         ],
     }  # fmt: skip
     assert record["signals"] == {"rewritten": 0, "dropped": 0}
-    # One map for the chunk, one verify per section with sentences, one reduce, one verify per
-    # overview sentence against its cited section only.
-    assert steps(transport) == ["map", "verify", "verify", "reduce", "verify", "verify"]
+    # One map and one verify for the chunk, one reduce, one verify per overview sentence against
+    # its cited section only.
+    assert steps(transport) == ["map", "verify", "reduce", "verify", "verify"]
     (map_prompt, *_, overview_verify) = [prompt(r) for r in transport.requests]
     assert "<paper_title>1 Introduction</paper_title>" in map_prompt
     assert "S3 4 Note" in map_prompt and "- S3:" not in map_prompt  # outline, but no target
@@ -318,10 +319,10 @@ async def test_the_record_keeps_skipped_sections_fates_and_usage(ports, runtime)
     assert detail["overview"]["target"] == 2  # no more than the 2 section sentences
     assert detail["steps"] == {
         "map": {"calls": 1, "prompt_tokens": 1, "completion_tokens": 1},
-        "verify": {"calls": 4, "prompt_tokens": 4, "completion_tokens": 4},
+        "verify": {"calls": 3, "prompt_tokens": 3, "completion_tokens": 3},
         "reduce": {"calls": 1, "prompt_tokens": 1, "completion_tokens": 1},
     }
-    assert len(detail["responses"]) == 6
+    assert len(detail["responses"]) == 5
     for name in detail["responses"]:
         assert await ports.store.head(f"{prefix}/{name}") is not None
 
@@ -354,8 +355,8 @@ async def test_a_sentence_still_unsupported_after_repair_is_dropped(ports, runti
     (fate,) = detail["sections"][0]["fates"]
     assert fate == {"text": None, "original": INTRO, "reason": "judged 1", "rewrite": rewrite,
                     "second_reason": "judged 1" if rewrite else None}  # fmt: skip
-    # Two sections, one overview sentence, and the rewrite's verify unless it is empty.
-    assert steps(transport).count("verify") == (4 if rewrite else 3)
+    # The chunk, one overview sentence, and the rewrite's verify unless it is empty.
+    assert steps(transport).count("verify") == (3 if rewrite else 2)
     assert steps(transport).count("repair") == 1  # "" without quotes is not sent again
     assert record["signals"] == {"rewritten": 0, "dropped": 1}
 
@@ -398,7 +399,7 @@ async def test_a_repair_twice_not_a_sentence_is_dropped_without_a_verify(ports, 
     detail = json.loads(await ports.store.get(outcome.ref.replace("outcome.json", "record.json")))
     assert detail["sections"][0]["fates"] == [{"text": None, "original": INTRO,
         "reason": "judged 1", "rewrite": "x", "second_reason": None}]  # fmt: skip
-    assert steps(transport).count("verify") == 3  # two sections and one overview sentence
+    assert steps(transport).count("verify") == 2  # the chunk and one overview sentence
     assert record["signals"] == {"rewritten": 0, "dropped": 1}
 
 
@@ -513,7 +514,7 @@ async def test_an_invalid_answer_is_resent_once_then_fails_the_summary(
     input, record, outcome = await summarized(ports, runtime, transport)
 
     assert (record["outcome"], record["reason"]) == ("failed", reason)
-    assert steps(transport).count("verify") == 2 * 2  # two sections, each sent twice
+    assert steps(transport).count("verify") == 2  # the chunk's, sent twice
     assert (await summary_failure(ports, runtime, input, outcome)).retryable is False
 
 
@@ -640,7 +641,7 @@ async def test_every_send_has_a_receipt_in_its_chunk_or_overview_directory(ports
 
     keys = await ports.store.list_prefix(RECEIPTS)
     assert sorted(k[len(RECEIPTS) + 1 :] for k in keys) == [
-        "c0/1.json", "c0/2.json", "c0/3.json",
+        "c0/1.json", "c0/2.json",
         "overview/1.json", "overview/2.json", "overview/3.json",
     ]  # fmt: skip
     receipt = json.loads(await ports.store.get(f"{RECEIPTS}/c0/1.json"))
@@ -680,10 +681,10 @@ async def test_a_chunk_lists_only_its_own_receipts_once_however_many_the_attempt
 
     await summary.run_chunk(ChunkInput(enrich(input), plan, 0), ports, runtime)
 
-    assert len(ports.summary.requests) == 3  # type: ignore[union-attr]
+    assert len(ports.summary.requests) == 2  # type: ignore[union-attr]
     assert listed == [0]
     # Its sends take the next free cap entries, found without walking the 50 taken.
-    assert claims == [f"{cap}/51", f"{cap}/52", f"{cap}/53"]
+    assert claims == [f"{cap}/51", f"{cap}/52"]
 
 
 async def test_a_finished_chunk_is_reused_without_a_send(ports, runtime):
@@ -696,7 +697,7 @@ async def test_a_finished_chunk_is_reused_without_a_send(ports, runtime):
 
     await summary.run_chunk(ChunkInput(enrich(input, "req_2"), plan, 0), ports, runtime)
 
-    assert len(transport.requests) == sent == 3
+    assert len(transport.requests) == sent == 2
 
 
 async def test_a_second_request_reuses_the_summary_without_a_send(ports, runtime):
@@ -1026,12 +1027,14 @@ def requests_by_step(sent: list[dict]) -> dict[str, tuple[int, str]]:
 
 
 # Many sections (the outline window at both ends), split Chinese sections, and a file without
-# headings whose parts write statements; a "7" in a sentence fails its first verify.
+# headings whose parts write statements; a "7" in a sentence fails its first verify. Hashed
+# before #372 changed the stage, which left them all as they were.
 PINNED = {
     (200_000, 1200, "en"): {
         "map": (27, "b7ac75fae4a43206ec6af715e8df5d564e29312c713cf41daee1f016640bde62"),
-        "verify": (208, "aec54fe8ffd8e9932c76015931422ea62d45ff53c8236ec2bb85ac4e7358789b"),
-        "repair": (27, "f75646a1e7e2d20a40bab94ecb3b80549738f729fc00feba0f0aee3ff0cb7ca9"),
+        # one verify per chunk (#372); the fake's reasons, so its repairs, number across a chunk
+        "verify": (73, "335a1402fdd69d78732d4676d0dc338f553832f6717bb39db06098d26e77c22f"),
+        "repair": (27, "952a1cab3d60192f4bd3aae50bd00fccabe980e59572b0096b2f6d35de049ee6"),
         "reduce": (1, "cec2d06aeb6764d6cb0b9eaa9d198addd6ff2773b2c193116d7d869fcc81f437"),
     },
     (60_000, 20_000, "zh"): {
@@ -1058,7 +1061,6 @@ async def test_the_requests_are_those_hashed_before_372(shape):
 
     await run_method(shaped(*shape), asking(sent, answers))
 
-    # the package's requests, hashed before #372 changed the stage
     assert requests_by_step(sent) == PINNED[shape]
 
 
@@ -1108,3 +1110,50 @@ async def test_planning_again_completes_the_excerpts_of_a_stored_plan(ports, run
 
     assert again.sections is not None and again.sections.reused
     assert await ports.store.get(excerpt) == written
+
+
+async def test_a_chunk_of_six_sections_sends_one_verify_and_repairs_only_the_failed_sentence():
+    sent: list[dict] = []
+    inputs = shaped(7_000, 1200, "en")
+
+    def answers(request: dict) -> dict:
+        return answer(request, lambda s: not s.startswith("Line 50 "), lambda s: "Pump 50 changed.")
+
+    document, _, record = await run_method(inputs, asking(sent, answers))
+
+    assert document["chunks"][0] == [0, 1, 2, 3, 4, 5]
+    assert all(s["target"] == 1 for s in document["sections"][:6])
+    chunk = sent[: [step(r) for r in sent].index("reduce")]
+    assert [step(r) for r in chunk] == ["map", "verify", "repair", "verify"]
+    _, together, repair, alone = map(prompt, chunk)
+    assert re.findall(r'<sentence n="(\d)" section="(S\d)">', together) == [
+        (str(n), f"S{n}") for n in range(1, 7)
+    ]
+    # the failed sentence is S4's: repaired and checked again against S4 alone
+    for request in (repair, alone):
+        assert '<section id="S4"' in request and request.count("<section id=") == 1
+    fates = [s["fates"] for s in record["sections"][:6]]
+    assert [len(f) for f in fates] == [1] * 6
+    assert fates[3][0]["text"] == "Pump 50 changed." and fates[3][0]["original"].startswith(
+        "Line 50 "
+    )
+    assert all("original" not in f[0] for i, f in enumerate(fates) if i != 3)
+
+
+def test_the_chunk_verify_request_is_built_from_sections_and_their_sentences():
+    document = manual(3, 1240)
+
+    request = document_summary.chunk_verify_request(
+        document, {0: ["A one."], 2: ["C one.", "C two."]}
+    )
+    alone = document_summary.chunk_verify_request(document, {1: ["B one."], 2: []})
+
+    text = prompt(request)
+    assert '<section id="S2"' not in text  # a section without sentences is not shown
+    assert re.findall(r'<sentence n="(\d)" section="(S\d)">([^<]*)<', text) == [
+        ("1", "S1", "A one."),
+        ("2", "S3", "C one."),
+        ("3", "S3", "C two."),
+    ]
+    # one section with sentences is judged with the per-section request, as before #372
+    assert alone == document_summary.verify_request(document, [1], ["B one."])
