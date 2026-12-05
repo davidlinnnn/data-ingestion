@@ -1148,14 +1148,14 @@ pilot 的 PostgreSQL 與物件儲存由平台團隊自己部署在公司的叢�
 | 項目 | 需求 | 依據 |
 |---|---|---|
 | 版本 | 17 以上：`transaction_timeout` 是 17 才有的參數 | 第 6 節；`schema.sql` |
-| 部署 | 一個 instance，不用 operator。資料放在 block storage 的 persistent volume（ReadWriteOnce），不用 NFS 類的檔案系統。磁碟大小與 CPU、記憶體：#78 | 規格 §9；公司不能裝 operator |
+| 部署 | 一個 instance，不用 operator，資料放在 persistent volume。公司的 persistent volume 是 NFS（[#78 C29](https://github.com/davidlinnnn/data-ingestion/issues/78#issuecomment-6872340740)）：PostgreSQL 可以放在 NFS，唯一的硬性條件是用 `hard` 掛載，並強烈建議 NFS server 端用 `sync` 匯出（[PostgreSQL](https://www.postgresql.org/docs/17/creating-cluster.html)）。磁碟大小與 CPU、記憶體：#78 | 規格 §9；公司不能裝 operator |
 | instance 參數 | 在 `postgresql.conf` 或 `ALTER SYSTEM` 設 `transaction_timeout = 60s`、`idle_in_transaction_session_timeout = 30s`（兩個都暫定）、`max_prepared_transactions = 0`，要設在整個 instance。Change Feed 只回傳 snapshot xmin 以下的事件，xmin 是整個 instance 算的，所以同一個 instance 上任何 database 的寫入交易開著，feed 就停住。database、角色或 session 層級的設定會蓋過 instance 的值（[PostgreSQL](https://www.postgresql.org/docs/17/config-setting.html)）：`schema.sql` 用 `ALTER DATABASE` 設了同樣的值，改數值時兩處一起改；共用的元件不能在自己那一層放寬 | [#78 C44](https://github.com/davidlinnnn/data-ingestion/issues/78#issuecomment-7008857883) |
 | 長時間的維護作業 | 大型 migration、回填、建大索引要不要給豁免的專用帳號、誰能用，寫進 runbook：#78。豁免的交易開著時 feed 一樣停住，等於一段計畫內的暫停，事件延後，不會遺失 | #78 C44 |
 | 共用這個 instance 的元件 | 每個元件的寫入交易都不能超過 60 秒。Temporal 的 persistence 如果也放在這個 instance，同樣受這條限制；哪些元件共用：#78 | #78 C44 |
 | 角色與 schema | 空的 database 整份套用 `schema.sql`；`api` 的角色要有 `pg_read_all_stats`；跑 `feed-retention` 的角色是 `change_feed` 資料表的擁有者 | 第 6.9 節第 1 步 |
 | 連線數 | admission 自己約 20 條：`api` 2 個 pod × 5 條、`dispatcher` 每個 pod 1 條、CronJob 每次執行 1 條。共用的元件另計；`max_connections`：#78 | 第 6.9 節 |
 | PgBouncer | 會加（C44）。版本 1.22 以上、`max_prepared_statements` 大於 0，否則程式要關掉 psycopg 的自動 prepare。pool mode 與 `query_wait_timeout`：#78。`query_wait_timeout` 預設 120 秒：不調的話，`api` 等 2 秒拿不到連線回的 `503` 等的是 PgBouncer，不再代表 server 飽和 | #78 C44 |
-| 備份 | **pilot 上線的條件：** WAL 連續歸檔到 PostgreSQL 磁碟區之外的儲存，歸檔間隔目標一分鐘（例如 `archive_timeout = 60s`），加上排程的 base backup。歸檔放哪裡、工具與還原程序：#78。放在下面那個沒有冗餘的 MinIO 的話，一次磁碟毀損會同時失去資料庫的歸檔與已受理的內容；使用者 2026-11-23 接受的是遺失物件內容（#57 F2），不包含資料庫的歸檔 | 規格 §9；第 7.1 節 |
+| 備份 | **pilot 上線的條件：** WAL 連續歸檔到 PostgreSQL 磁碟區之外的儲存，歸檔間隔目標一分鐘（例如 `archive_timeout = 60s`），加上排程的 base backup。歸檔放哪裡、工具與還原程序：#78。放在下面那個沒有冗餘的 MinIO 的話，一次磁碟毀損會同時失去資料庫的歸檔與已受理的內容；使用者 2026-11-23 接受的是遺失物件內容（#57 F2），不包含資料庫的歸檔。C29 說公司的 MinIO 和 persistent volume 不在同一處、備份不會和資料庫一起消失；pilot 的 MinIO 改成自己部署之後，它如果也放在同一套 NFS，這個前提就不成立 | 規格 §9；第 7.1 節 |
 | 連線加密 | 走 TLS（第 6.5 節）。驗證的模式（例如 `sslmode=verify-full`）與 CA 怎麼掛進 pod：#78 | 第 6.5 節 |
 
 **MinIO**
@@ -1165,7 +1165,7 @@ pilot 的 PostgreSQL 與物件儲存由平台團隊自己部署在公司的叢�
 | 用哪個 image | **未定，#78 要先決定。** MinIO 社群版的 repo 已不再維護，只發原始碼，不再提供預先編好的 binary（[minio/minio README](https://github.com/minio/minio)）。CVE-2025-62506 只在 RELEASE.2025-10-15T17-29-55Z 修正（[NVD](https://nvd.nist.gov/vuln/detail/CVE-2025-62506)），比它舊的 image 已經缺這個修正。可選的有：自己從原始碼建置（AGPLv3）、README 指向的 AIStor Free，或其他 S3 相容的產品。RustFS 1.0.4 是 CI 的 S3 stand-in，每個 PR 都跑 `pytest -m s3`；SeaweedFS 只跑過 `storage_probe.py`（第 6.7 節）。不論選哪一個，都要通過下面的驗收 | 使用者 2026-12-05；`tests/s3/compose.yaml` |
 | conditional write | 處理端寫物件時帶 `If-None-Match: *`，key 已存在要回 `412`；不支援的話 worker 不啟動。MinIO 要 2023-02 之後的版本；多節點的叢集還要確認已修正「read quorum 不足時 conditional PUT 仍照常寫入」的問題 | [`object_store.py`](../../src/kp_canonicalization/ports/object_store.py)；[`families/__init__.py`](../../src/kp_canonicalization/families/__init__.py)；#137 |
 | 節點 | 單一節點可以：使用者 2026-11-23 裁決 pilot 接受沒有冗餘的風險，代價見第 7.1 節 | [#57 F2](https://github.com/davidlinnnn/data-ingestion/issues/57#issuecomment-7086855069) |
-| 磁碟 | block storage 的 persistent volume，不用 NFS 類的檔案系統。大小：#78；一次 burst 上傳約 10 GB（第 6.3 節），已受理的內容與處理結果會一直累積 | 第 6.3 節 |
+| 磁碟 | persistent volume。MinIO 自己的文件說 NFS 不是嚴格一致，放在 NFS 上不保證 MinIO 的一致性，非用不可時至少用 NFSv4（[MinIO](https://github.com/minio/minio/blob/master/docs/distributed/README.md)）。公司的 persistent volume 是 NFS（C29）：叢集有沒有 block storage 的 StorageClass 要問 infra，只有 NFS 時怎麼做：#78。大小：#78；一次 burst 上傳約 10 GB（第 6.3 節），已受理的內容與處理結果會一直累積 | 第 6.3 節 |
 | bucket | 一個 bucket，原始檔與處理結果共用。不開版本保留，也不開物件鎖定：開了的話刪除只加刪除標記，內容沒有真的清除。`worker-probes/` 前綴設 1 天的生命週期規則：每個 worker 啟動時在那裡寫一個探測物件 | 第 6 節；Custody Purge（#267）；#137 |
 | 帳號與權限 | 各角色的權限照第 6 節「物件儲存」一列。processing worker 要 `s3:GetObject`、`s3:PutObject`、`s3:ListBucket`（它會列出前綴，也用 HeadObject 判斷物件在不在）。Custody Purge 的工作要能照 key 樣式給權限（#267）。MinIO 的 root 帳號不給任何角色用，密碼不用預設值；管理介面的 port 不對外 | 第 6 節；`object_store.py`；#137 |
 | 存取方式 | path-style 定址、https 端點，例如 `https://<host>:9000`；region 照預設 `us-east-1`。CA 怎麼掛進 pod：#78 | 第 6.8 節 |
