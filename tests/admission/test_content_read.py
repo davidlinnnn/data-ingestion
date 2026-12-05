@@ -455,9 +455,50 @@ class SlowS3:
         return {"Body": Body()}
 
 
+DBG: dict = {}  # [DEBUG-386]
+
+
 async def health_while_reading(conn, pool) -> list[float]:
     """The seconds between consecutive /healthz answers, asked every 20 ms while a 3 MiB content
     object streams: a stalled event loop shows as a long gap."""
+    import gc
+    import sys
+    import threading
+    import traceback
+
+    events: list = []  # [DEBUG-386]
+
+    def ev(what):
+        events.append((time.monotonic(), what))
+
+    def on_gc(phase, info):
+        ev(f"gc {phase} gen{info['generation']}")
+
+    beats = [time.monotonic()]
+    loop_thread = threading.get_ident()
+    stop = threading.Event()
+    dumps: list = []
+
+    def watchdog():
+        dumped_for = None
+        while not stop.wait(0.01):
+            last = beats[-1]
+            if time.monotonic() - last > 0.1 and dumped_for != last:
+                dumped_for = last
+                frames = sys._current_frames()
+                text = []
+                for ident, frame in frames.items():
+                    name = next((t.name for t in threading.enumerate() if t.ident == ident), "?")
+                    mark = " (LOOP)" if ident == loop_thread else ""
+                    stack = "".join(traceback.format_stack(frame)[-12:])
+                    text.append(f"--- thread {name}{mark}\n{stack}")
+                dumps.append((time.monotonic(), "\n".join(text)))
+
+    async def beat():
+        while True:
+            beats.append(time.monotonic())
+            await asyncio.sleep(0.005)
+
     fake = Store()
     uid, srv = await revision(conn)
     crv = await accept(conn, fake, uid, srv, artifacts=())
@@ -468,18 +509,69 @@ async def health_while_reading(conn, pool) -> list[float]:
         " WHERE canonical_revision_id = %s",
         (sha(big), len(big), crv),
     )
-    slow = S3ObjectStore(SlowS3({key: big}), "kp-custody")
-    async with client(pool, slow) as api:
-        reading = asyncio.create_task(api.get(f"/v1/documents/{uid}/revisions/{crv}"))
-        answered = [time.monotonic()]
-        while not reading.done():
-            assert (await api.get("http://api/healthz")).status_code == 200
-            answered.append(time.monotonic())
-            await asyncio.sleep(0.02)
-        answered.append(time.monotonic())  # a stall inside the last sleep counts too
-        read = await reading
+    real_get = SlowS3.get_object
+
+    class Traced(SlowS3):
+        def get_object(self, **kw):
+            body = real_get(self, **kw)["Body"]
+
+            class B:
+                def read(self, size):
+                    ev("read start")
+                    out = body.read(size)
+                    ev(f"read end {len(out)}")
+                    return out
+
+                def close(self):
+                    ev("close")
+
+            return {"Body": B()}
+
+    slow = S3ObjectStore(Traced({key: big}), "kp-custody")
+    gc.callbacks.append(on_gc)
+    heart = asyncio.create_task(beat())
+    dog = threading.Thread(target=watchdog, name="dbg-watchdog", daemon=True)
+    dog.start()
+    try:
+        async with client(pool, slow) as api:
+            reading = asyncio.create_task(api.get(f"/v1/documents/{uid}/revisions/{crv}"))
+            answered = [time.monotonic()]
+            while not reading.done():
+                ev("healthz send")
+                assert (await api.get("http://api/healthz")).status_code == 200
+                answered.append(time.monotonic())
+                ev("healthz recv")
+                await asyncio.sleep(0.02)
+                ev("slept")
+            answered.append(time.monotonic())  # a stall inside the last sleep counts too
+            read = await reading
+    finally:
+        stop.set()
+        heart.cancel()
+        gc.callbacks.remove(on_gc)
     assert (read.status_code, len(read.content)) == (200, len(big))
-    return [later - earlier for earlier, later in itertools.pairwise(answered)]
+    gaps = [later - earlier for earlier, later in itertools.pairwise(answered)]
+    worst = max(range(len(gaps)), key=gaps.__getitem__)
+    lo, hi = answered[worst] - 0.05, answered[worst + 1] + 0.01
+    beat_gaps = [(b - a, a) for a, b in itertools.pairwise(beats)]
+    worst_beat = max(beat_gaps)
+    lines = [
+        f"[DEBUG-386] max gap {gaps[worst]:.3f} at index {worst} of {len(gaps)}",
+        f"max beat gap {worst_beat[0]:.3f} starting at {worst_beat[1] - lo:+.3f}",
+        f"cpu_count={os.cpu_count()} objects={len(gc.get_objects())} gc_count={gc.get_count()}"
+        f" threshold={gc.get_threshold()}",
+        f"to_thread original: {storage.asyncio.to_thread is asyncio.to_thread}"
+        f" {getattr(storage.asyncio.to_thread, '__module__', '?')}",
+        f"threads: {[t.name for t in threading.enumerate()]}",
+        "events in the long gap (s from window start):",
+        *(f"  {t - lo:+.3f} {w}" for t, w in events if lo <= t <= hi),
+        "beat gaps > 0.03 in window:",
+        *(f"  {g:.3f} at {a - lo:+.3f}" for g, a in beat_gaps if g > 0.03 and lo <= a <= hi),
+        "watchdog dumps:",
+        *(f"=== at {t - lo:+.3f}\n{d}" for t, d in dumps if lo <= t <= hi + 0.3),
+    ]
+    DBG["report"] = "\n".join(lines)
+    return gaps
 
 
 async def test_light_requests_are_answered_while_a_large_object_streams(conn, pool):
@@ -487,7 +579,7 @@ async def test_light_requests_are_answered_while_a_large_object_streams(conn, po
 
     assert len(gaps) >= 10  # the read took at least 3 chunks of 0.3 s
     # The first gap also holds the read's own start (its database query); a stall is >= 0.3 s.
-    assert 0 <= max(gaps) <= 0.2
+    assert 0 <= max(gaps) <= 0.2, DBG["report"]
 
 
 async def test_control_a_body_read_on_the_event_loop_delays_them(conn, pool, monkeypatch):
