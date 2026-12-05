@@ -336,7 +336,7 @@ async def main(out: Path, cases: list[str]) -> int:
 
 
 WARN_EVENTS, WARN_BYTES = 10_240, 10 * 2**20  # Temporal's history warnings (README)
-POD_MIB = 6 * 1024  # the orchestration pod this ticket sizes
+POD_MIB = 7 * 1024  # the orchestration pod this ticket sizes
 
 
 def check(name: str, evidence: dict) -> list[str]:

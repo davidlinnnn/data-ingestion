@@ -15,7 +15,7 @@ What #374 changed:
   of exactly 1,000 chunks runs inline as before; 1,001 runs two children (1,000 and 1). Tests in
   `tests/test_markdown_workflow.py` (the child size set to 2, 4 or 5 on five chunks).
 - **No memory mechanism.** The orchestration worker keeps 4 slots; its pod is sized for four
-  documents at the limit at once (below).
+  documents at the limit at once: 7 GiB (below).
 
 No DEV model was called: the stand-in VLM and summary service (`tests/vlm.py`, `tests/summary.py`)
 answered at once, except in the budget cases. Laptop (Apple silicon, 48 GiB), Temporal dev server,
@@ -60,33 +60,51 @@ A self-made English file of exactly 20,971,520 bytes (#372's generator, padded):
 
 Against the limits: the inline history passed the 10,240 warning, about 5 events and 1.5 KB a
 chunk; #371's worst 20 MB shape plans 3,995 chunks, about 20,000 events inline. With children the
-largest child measured here and in the burst is **5,810 events and 1.65 MB**: headroom 4,430
-events (43 %) to the warning and 45,390 to the limit, 8.35 MB to the size warning. A 1,000-chunk
-child is always the largest, so a larger document adds children, not events per child. The
+largest child measured in any run is **5,810 events and 1.65 MB**: headroom 4,430 events (43 %)
+to the warning and 45,390 to the limit, 8.35 MB to the size warning. A chunk costs at most about
+6 events (its Activity's scheduled, started and completed, and a workflow task's three when
+nothing else completes with it), so a 1,000-chunk child stays near 6,000 events whatever the
+document; a larger document adds children, not events per child. The
 workflow's own history stays near 130 events (about 6 per child more). The largest payload is
 2,173 bytes, against the 512 KB warning.
 
-## Read back (`single`)
+## The same in Chinese (`zh-single`, `zh-burst`, run d43459)
 
-The content object (92,374,947 bytes, 88 MB) accepted in a fresh admission database (PostgreSQL
-17.10 in a test container) and served by the real `api` over the S3 stand-in; each reader is a
-process of its own.
+#372's Chinese generator at the limit, the larger shape in #372 (its stand-in's map sentence is
+a paragraph cut at 300 characters, so the overview and the content object grow): 15,282
+sections, 2,548 chunks, 10,332 summary requests ([single](evidence-zh-single.json),
+[burst](evidence-zh-burst.json)).
 
-| Reader | Seconds | Reader's peak RSS MiB | SHA-256 matches |
-|---|---|---|---|
-| Platform API, a streamed `GET /read/v1/documents/{uid}/revisions/{crv}` | 0.35 | 159 | yes |
-| SDK `ProjectionClient.content()` (reads the whole body into memory) | 0.40 | 364 | yes |
+| | `zh-single` | `zh-burst` (four at once) |
+|---|---|---|
+| Outcome, seconds | complete, 220.6 | 4 × complete, 644 to 658 |
+| parse / finalize s | 9.2 / 4.7 | 34.0 to 34.4 / 6.3 to 9.2 |
+| Most at once: parse / finalize | — | 4 / 2 |
+| Workflow history; largest child (events / bytes) | 127; 4,901 / 1.54 MB | 130; 5,675 / 1.64 MB |
+| Peak RSS MiB: orchestration / summary | 1,624 / 1,129 | **5,189** / 2,919 |
+| Content object | 154,709,402 bytes (148 MB) | |
+
+## Read back
+
+Each content object accepted in a fresh admission database (PostgreSQL 17.10 in a test
+container) and served by the real `api` over the S3 stand-in; each reader is a process of its
+own. All digests match.
+
+| Reader | English, 88 MB: s / peak RSS MiB | Chinese, 148 MB: s / peak RSS MiB |
+|---|---|---|
+| Platform API, a streamed `GET /read/v1/documents/{uid}/revisions/{crv}` | 0.35 / 159 | 0.50 / 160 |
+| SDK `ProjectionClient.content()` (reads the whole body into memory) | 0.40 / 364 | 0.60 / 502 |
 
 An artifact read parses the whole content object for its manifest (`kp_admission/content.py`
-`read_artifact`). [`artifact_parse.py`](artifact_parse.py) ran that parse
-(`content._manifest`) on the same object: 0.37 s, and the process's peak went from 313 to 662
-MiB, about 350 MiB for the parse on top of the 88 MB body
-([evidence](evidence-artifact-parse.json)). The `api` pod pays that for every concurrent
+`read_artifact`). [`artifact_parse.py`](artifact_parse.py) ran that parse (`content._manifest`)
+on each object: 0.37 s and about 350 MiB on top of the body for the English one
+([evidence](evidence-artifact-parse.json)), 0.43 s and about 420 MiB for the Chinese one
+([evidence](evidence-artifact-parse-zh.json)). The `api` pod pays that for every concurrent
 artifact read of such a document.
 
 ## Four documents at once (`burst`)
 
-Four files at the limit (four seeds) started together on one set of workers
+Four English files at the limit (four seeds) started together on one set of workers
 ([evidence](evidence-burst.json)).
 
 | | |
@@ -97,16 +115,20 @@ Four files at the limit (four seeds) started together on one set of workers
 | Peak RSS MiB: orchestration / summary / inference / vlm | **4,690** / 3,301 / 185 / 184 |
 | Children per document; largest child | 3; 5,810 events, 1.65 MB |
 
-**Orchestration pod memory: 6 GiB.** One document at the limit peaks at 1,492 MiB, about 1.3
-GiB above the idle worker (about 170 MiB); the burst's four parses at once peaked at 4,690 MiB,
-about 1.1 GiB each. Parse or finalize, whichever is larger, can run four at once (the 4 slots),
-so the pod needs about 0.2 + 4 × 1.3 = 5.4 GiB, rounded up to 6 GiB. It assumes at most four
-documents at the limit in parse or finalize on one pod at once, which the 4 slots guarantee; it
-is not measured with four finalizes at once (the burst had at most 2).
+## Pod memory
 
-The summary worker peaked at 3,301 MiB with four 20 MB plans in `summary_sections` at once
-(998 MiB for one). With its 5 slots the worst case is about 0.2 + 5 × 0.83 = 4.3 GiB, so its pod
-needs about 4.5 GiB if five documents at the limit can reach `summary_sections` together.
+**Orchestration pod: 7 GiB.** The worst shape is the Chinese one: one document peaks at 1,624
+MiB, about 1.42 GiB above the idle worker (about 170 MiB); four parses at once peaked at 5,189
+MiB. Parse or finalize, whichever is larger, can run four at once (the 4 slots), so the pod needs
+about 0.17 + 4 × 1.42 = 5.9 GiB; 7 GiB leaves about 18 % for what a Linux container counts that
+macOS RSS does not. It assumes at most four documents at the limit in parse or finalize on one
+pod at once, which the 4 slots guarantee. Not measured: four finalizes at once (the bursts had
+at most 2).
+
+**Summary pod: about 5.5 GiB.** One Chinese plan in `summary_sections` peaks at 1,129 MiB (0.94
+GiB above idle); with the worker's 5 slots the worst case is 0.17 + 5 × 0.94 = 4.9 GiB. The
+bursts peaked at 3,301 (English) and 2,919 MiB (Chinese), their four `summary_sections` not all at
+once.
 
 ## The budget follows the plan (`budget`, `budget-fixed`)
 
@@ -144,7 +166,7 @@ of them (the main line decides):
 | `kp_admission/scan.py` 47 and 281–300 | `kp_admission_requests_overdue` (dispatched more than 1 hour ago, not ended) and `kp_admission_documents_without_current` (created more than 1 hour ago) | A 20 MB document counts in both while it runs normally; an alert on either fires |
 | Markdown design E2 and §10 | Canonical within 25 minutes of upload, the burst target | Not met by a 20 MB document, by the user's ruling (its summary budget grows with size) |
 | Submission guide line 556 | A document may take about 25 minutes at the peak, so a Source's polling must allow for it | A 20 MB document takes 1 to 2 hours; the advice to Sources understates it |
-| `kp_admission/content.py` 113–115, admission spec §5.9 | Every artifact read parses the whole content object | 88 MB, 0.37 s and about 350 MB on the `api` pod per concurrent read (above) |
+| `kp_admission/content.py` 113–115, admission spec §5.9 | Every artifact read parses the whole content object | 88 to 148 MB, 0.37 to 0.43 s and about 350 to 420 MiB on the `api` pod per concurrent read (above) |
 
 Not affected: the reconciler (`kp_admission/reconciler.py`) settles a request from its
 workflow's state and leaves a running workflow alone; the scan skips a Document with an active
@@ -155,7 +177,7 @@ capacity document's 25 minutes (line 163) is the parse of an initial batch of pa
 ## Checks
 
 `run.py` checks each criterion as a range with a lower bound (`check()`): every history below
-both warnings, 1 to 5 children at 20 MB, the orchestration peak within 6 GiB, the read-back
+both warnings, 1 to 5 children at 20 MB, the orchestration peak within 7 GiB, the read-back
 digests, four parses at once in the burst, and the budget cases' outcome and seconds. The
 inline evidence is the negative control:
 
@@ -170,12 +192,12 @@ inline evidence is the negative control:
 ## Rerun
 
 ```sh
-scripts/heavy-lock 374-validation -- .venv/bin/python docs/validation/374/run.py OUT single burst budget budget-fixed
+scripts/heavy-lock 374-validation -- .venv/bin/python docs/validation/374/run.py OUT single burst zh-single zh-burst budget budget-fixed
 .venv/bin/python docs/validation/374/artifact_parse.py PART_FILE CONTENT_SHA256
 ```
 
 OUT is outside the repository. Ports 9374, 7374, 7375, 8374, 8375 and 8376 must be free and Docker
 must run. `single` took about 4 minutes, `burst` about 10, `budget` 11 and `budget-fixed` 4.
-Runs: `single` 370830 (inline 0fc965), `burst`, `budget` and `budget-fixed` b34bd0. The machine must not sleep during a
+Runs: `single` 370830 (inline 0fc965), `burst`, `budget` and `budget-fixed` b34bd0, `zh-single` and `zh-burst` d43459. The machine must not sleep during a
 run: a container whose clock drifted refuses every S3 call (`RequestTimeTooSkewed`), which ended
 the first burst run.

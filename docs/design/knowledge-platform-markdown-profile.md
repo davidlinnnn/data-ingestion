@@ -189,14 +189,14 @@ prepare → parse → inventory ─┬─ Picture OCR             (inference)
 
 Parse was measured on 2026-12-05 (markdown-it-py 4.3.0, one laptop): 0.03 s and 7 MB at
 0.1 MB, 0.41 s and 65 MB at 1 MB, 2.0 s and 322 MB at 5 MB. At the 20 MB limit (#374) the
-orchestration worker's peak is 1.5 GiB for one document and 4.6 GiB with four parses at once.
+orchestration worker's peak is up to 1.6 GiB for one document and 5.1 GiB with four parses at once.
 
 What the check added:
 
 - **Parse runs on the orchestration queue with a slot cap of 4**, so waiting work shows as
   backlog; on the inference queue it would wait behind another document's OCR. A document at
-  the 20 MB limit peaks at about 1.3 GiB in parse or finalize, so the orchestration pod is
-  sized for four of them at once: 6 GiB (#374). Nothing else bounds it, by choice: a lock for
+  the 20 MB limit peaks at about 1.4 GiB in parse or finalize, so the orchestration pod is
+  sized for four of them at once: 7 GiB (#374). Nothing else bounds it, by choice: a lock for
   large documents would hold a slot while it waits, and a queue of their own needs another
   Deployment.
 - **A profile declares its queues.** The promoter and the adoption gate wait for the declared
