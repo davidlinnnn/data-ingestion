@@ -195,6 +195,22 @@ async def test_a_main_file_over_the_size_limit_is_rejected(ports, md_runtime):
     assert err.metadata == {"limit": "100", "actual": "101"}
 
 
+async def test_the_draft_profile_takes_a_main_file_of_20_mib_and_not_one_byte_more(
+    ports, md_runtime
+):
+    draft = load_profile(Path(__file__).parents[1] / "profiles" / "markdown-dev.yaml")
+    runtime = limited(md_runtime, **draft.runtime["preflight"])
+    limit = 20 * 2**20  # #374: 20 MB counted as the platform API's 50 MB is, in 2^20 bytes
+    at_limit = await start_input(ports, b"a" * limit)
+    over = await start_input(ports, b"a" * (limit + 1))
+
+    await markdown.run_prepare(PrepareInput(at_limit, "r"), ports, runtime)
+    err = await failure(markdown.run_prepare(PrepareInput(over, "r"), ports, runtime))
+
+    assert is_source_rejection(err, "SIZE_LIMIT_EXCEEDED")
+    assert err.metadata == {"limit": str(limit), "actual": str(limit + 1)}
+
+
 async def test_a_start_input_without_a_markdown_main_file_is_a_platform_failure(ports, md_runtime):
     start = await start_input(ports, "# T\n", {"b.md": (b"x", "text/markdown")})
     start["files"][1]["role"] = "main"
