@@ -1,0 +1,113 @@
+{
+ "figure_type_definitions": "#391",
+ "labels": [
+  {
+   "gold_index": 3,
+   "image": "docs/research/pdf-core-r1-method-2026-10-20/production/crops/5d914f77a08b22f8e0fe09d108a085e277962fabe3f0a47177b2b2d6d9064793.png",
+   "sha256": "418ee9c1967b9abe9e783c056b09bcc7f481f75ff77ac703c2a98a02d8e1f468",
+   "figure_type": "diagram"
+  },
+  {
+   "gold_index": 5,
+   "image": "docs/research/pdf-core-r1-method-2026-10-20/production/crops/4f76ca89da6dddbb9b93fc212efd53374eab8ae04f45ea3f97f5b5ad79e44332.png",
+   "sha256": "8761ad10fc2cf3e447d03d8f99b391dc29376864a41ce611f081d2324be4cdaf",
+   "figure_type": "other"
+  },
+  {
+   "gold_index": 6,
+   "image": "docs/research/pdf-core-r1-method-2026-10-20/production/crops/e18236759553e90343388c2d6bc7795dfcf71a1dde065689d8a03156cccc5770.png",
+   "sha256": "a3d6ff00707ddf91e48439d7b652f966cbbceb6016307eeb23601a93b8d22ede",
+   "figure_type": "chart"
+  },
+  {
+   "gold_index": 7,
+   "image": "docs/research/pdf-core-r1-method-2026-10-20/production/crops/3fae9e9c9d5c78c849779b6d175c88df0c9da85770c6f01a49d6fda2d0f31a10.png",
+   "sha256": "1053e3d8f42794874870e206e051cdc849dddb39d982108f69c9d7b13e75ff60",
+   "figure_type": "diagram"
+  },
+  {
+   "gold_index": 8,
+   "image": "docs/research/pdf-core-r1-method-2026-10-20/production/crops/baa86b179ac03fd5346adecf0299b71636743fd2e194dac4478b45f246d3ca80.png",
+   "sha256": "1ace242f838aaad7c6ada5e87f30a9321b5288a584176998d7a13691fe83c14b",
+   "figure_type": "other"
+  },
+  {
+   "gold_index": 9,
+   "image": "docs/research/pdf-core-r1-method-2026-10-20/production/crops/31a13d750d7edf3cc960da4c6fcfb67bf4ca3f8a6b37948eab2ad7d55ab2bc1a.png",
+   "sha256": "60b01345c840131fde988a7d4c0169aa9397128c49d299f3a072a11ddd72ce4c",
+   "figure_type": "other"
+  },
+  {
+   "gold_index": 10,
+   "image": "docs/research/pdf-core-r1-method-2026-10-20/production/crops/64bf39ab52a6f4415e07f3b0e09f460ecc246cec81a8d0c692d2fe513d071441.png",
+   "sha256": "308d873f68bc1ea6e64f5e3d6b620eab1014f4cc2b0aec682e962d9a5ab0eb5e",
+   "figure_type": "other"
+  },
+  {
+   "gold_index": 11,
+   "image": "docs/research/pdf-core-r1-method-2026-10-20/production/crops/615f3d93d3d52314289a6effcebe29759d1b3b20bee9025160232bc1ab279a2e.png",
+   "sha256": "a311ec370c37449c9a0e14b598c29e87edc699d11f98887b45720e109fbb1e81",
+   "figure_type": "other"
+  },
+  {
+   "gold_index": 12,
+   "image": "docs/research/pdf-core-r1-method-2026-10-20/production/crops/2f7bd86c48eba027fd610b4476d6340816b52dc642133315605c460fac2fb725.png",
+   "sha256": "18e4b74a27006ed5e4d2ecbcf8bdd9ff1235b757343ff4367ca15c952f5e31dc",
+   "figure_type": "other"
+  },
+  {
+   "gold_index": 13,
+   "image": "docs/research/pdf-core-r1-method-2026-10-20/production/crops/cca5e15e2fdebe596e77d35f91bd6042e52cb3450ff640c214766725f0724975.png",
+   "sha256": "984807aad798991aac33541d992cc49f1135a8d591e96fb4ffec29eb8abe334e",
+   "figure_type": "other"
+  },
+  {
+   "gold_index": 14,
+   "image": "docs/research/pdf-core-r1-method-2026-10-20/production/crops/dab739a9ace23053eeb6968f7b78a546451db94fda7f7b91926e6880a424cad5.png",
+   "sha256": "1e8c3fa04e76631b711f38e8efe073653e7f2ac5974fbb2ef26a67dff8998486",
+   "figure_type": "other"
+  },
+  {
+   "gold_index": 15,
+   "image": "docs/research/pdf-core-r1-method-2026-10-20/production/crops/b26b7434a207645fb770b5347f99d8573a224d4ada2e5710a1d9d7f4b4c87ad0.png",
+   "sha256": "3d7dbf225c7d096e0d010f94394665b602fce47aace56bce642429efb1d420ab",
+   "figure_type": "diagram"
+  },
+  {
+   "gold_index": 16,
+   "image": "docs/research/pdf-core-r1-method-2026-10-20/production/crops/a48ff5a79ae606c9cd90286c38d4ea9660f011e721c657d435d7907cb73faa85.png",
+   "sha256": "7b4c1fb8cdcd6e692726e61e3cddba16a70af44fb0d430c4fcadea3a73a9f08a",
+   "figure_type": "chart"
+  },
+  {
+   "gold_index": 17,
+   "image": "docs/research/pdf-core-r1-method-2026-10-20/production/crops/9ab840175c8a773cc0adc11fbdcd8a3a305848dda975351cd8bee5a9ad48fe69.png",
+   "sha256": "52497c8e7a563e53618f45c37c2921783894c1d3007cc5e04f36899b2277f7e4",
+   "figure_type": "chart"
+  },
+  {
+   "gold_index": 18,
+   "image": "docs/research/pdf-core-r1-method-2026-10-20/production/crops/6c081dc9cbccf8b3418458d5e75bcb042e1db037783d041b6548eb7b92881138.png",
+   "sha256": "177e4a89821308795130a87c68a2ed45fb8030240b2432aac174546025dc6b15",
+   "figure_type": "chart"
+  },
+  {
+   "gold_index": 20,
+   "image": "docs/research/pdf-core-r1-method-2026-10-20/production/crops/fc673007d57d0a4c443343a70a19b243bf17b4910f9e9a8c8797a13796cf5653.png",
+   "sha256": "c077962495c569f960ee8cac6ed86980c163c99de48db6d5d83065c4713fc295",
+   "figure_type": "diagram"
+  },
+  {
+   "gold_index": 21,
+   "image": "docs/research/pdf-core-r1-method-2026-10-20/production/crops/50df9f7bc7738f81881e1d66bbcf72b3f071104cf562e86e9be7f45fbc1985fd.png",
+   "sha256": "7ab9a75f173bec10b5e6a8bbfeb11d7b976be079579f24dbc5ec3eaab296f6cd",
+   "figure_type": "chart"
+  },
+  {
+   "gold_index": 22,
+   "image": "docs/research/pdf-core-r1-method-2026-10-20/production/crops/93740c5d5780f676096efcd22a2d95501c351f0717904c860e7ea08b5cd22f48.png",
+   "sha256": "b93ff4623d5d9b8114386675e0c40ccf48877e5b906828e56063b49367dba12f",
+   "figure_type": "chart"
+  }
+ ]
+}

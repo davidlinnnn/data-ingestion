@@ -108,7 +108,7 @@
      "sha256": "46949fd160569060c1c7aa4b584a4fdc19ab6a4ab8772f7da15ff3c0d5de5b0e",
      "uses": 1,
      "read_format": true,
-     "figure_type": "diagram",
+     "figure_type": "other",
      "has_text": true
     }
    ],
@@ -503,7 +503,7 @@
      "sha256": "1201071653912f8a2e7671ff540f919c0d9354ed9aef02f1cf53efa40d354ea6",
      "uses": 2,
      "read_format": true,
-     "figure_type": "diagram",
+     "figure_type": "map",
      "has_text": true
     },
     {
@@ -511,7 +511,7 @@
      "sha256": "a9d378c6567166a6648d1e730bb693967094bb9745fe6766d409d58f8fe52ba0",
      "uses": 1,
      "read_format": true,
-     "figure_type": "diagram",
+     "figure_type": "map",
      "has_text": true
     },
     {
@@ -519,7 +519,7 @@
      "sha256": "f4eb431ba62cd4e6e4dbaab2e9adf1a9a7913b7626df5daba30152b1d3a8dc97",
      "uses": 1,
      "read_format": true,
-     "figure_type": "diagram",
+     "figure_type": "other",
      "has_text": true
     },
     {
@@ -527,7 +527,7 @@
      "sha256": "ceea5859bc8a5128dd39009cb3061761ee9fb6a904b3a13cbebeb957185b97c9",
      "uses": 1,
      "read_format": true,
-     "figure_type": "diagram",
+     "figure_type": "map",
      "has_text": true
     }
    ],
