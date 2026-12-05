@@ -36,9 +36,9 @@ from kp_canonicalization.stages import (
     markdown,
     markdown_finalize,
 )
-from kp_canonicalization.workflow import SEARCH_ATTRIBUTES
+from kp_canonicalization.workflow import SEARCH_ATTRIBUTES, SummaryChunksWorkflow
 
-# Design §6.1: a parse holds at most about 65 MB and one attachment, so four stay near 0.5 GiB.
+# Design §6.1: a 20 MB main peaks at about 1.4 GiB in parse or finalize; the pod has 7 GiB (#374)
 ORCHESTRATION_SLOTS = 4
 
 
@@ -93,7 +93,7 @@ async def worker_options(queue: str, ports: Ports, runtime: Runtime) -> dict[str
         activities = [Inference(ports, runtime).enrich_local]
         return {"activities": activities, "max_concurrent_activities": 1}
     return {
-        "workflows": [MarkdownWorkflow],
+        "workflows": [MarkdownWorkflow, SummaryChunksWorkflow],
         "activities": Orchestration(ports, runtime).all(),
         "max_concurrent_activities": ORCHESTRATION_SLOTS,
         # Eager Activities skip matching: they would carry no priority and no queue age.

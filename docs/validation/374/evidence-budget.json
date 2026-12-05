@@ -1,0 +1,115 @@
+{
+ "run": "b34bd0",
+ "case": "budget",
+ "scaled_runtime": {
+  "summary_budget_s": 225.0,
+  "summary_s_per_request": 0.6
+ },
+ "delay_s": 0.6,
+ "plan": {
+  "sections": 9036,
+  "chunks": 1506,
+  "planned": {
+   "chunks": 21084,
+   "overview": 1754
+  },
+  "budget_s": 1168.2,
+  "overview_share_s": 263.4
+ },
+ "chunks_need_at_least_s": 452.4,
+ "bucket": "md374-budget-b34bd0",
+ "documents": [
+  {
+   "bytes": 12579983,
+   "exit": 0,
+   "outcome": "complete",
+   "error": null,
+   "document_s": 649.5,
+   "stages": {
+    "prepare": {
+     "s": 0.1,
+     "count": 1
+    },
+    "report": {
+     "s": 649.1,
+     "count": 8
+    },
+    "parse": {
+     "s": 5.5,
+     "count": 1
+    },
+    "inventory": {
+     "s": 0.5,
+     "count": 1
+    },
+    "enrich_local": {
+     "s": 0.0,
+     "count": 1
+    },
+    "enrich_vlm": {
+     "s": 0.0,
+     "count": 1
+    },
+    "summary_sections": {
+     "s": 6.1,
+     "count": 1
+    },
+    "summary_overview": {
+     "s": 104.2,
+     "count": 1
+    },
+    "finalize": {
+     "s": 2.3,
+     "count": 1
+    },
+    "summary_chunk": {
+     "s": 530.3,
+     "count": 1506
+    }
+   },
+   "summary_requests": 3630,
+   "history": {
+    "parent": {
+     "events": 118,
+     "bytes": 30706,
+     "largest_event_bytes": 2185,
+     "largest_event": "start_child_workflow_execution_initiated_event_attributes"
+    },
+    "children": [
+     {
+      "events": 5705,
+      "bytes": 1643865,
+      "largest_event_bytes": 2382,
+      "largest_event": "workflow_execution_started_event_attributes",
+      "children": []
+     },
+     {
+      "events": 2948,
+      "bytes": 840352,
+      "largest_event_bytes": 2387,
+      "largest_event": "workflow_execution_started_event_attributes",
+      "children": []
+     }
+    ]
+   },
+   "candidate": {
+    "ref": "documents/doc_b4f0fc65f83b7a8c/revisions/crv_b34bd0_budget_0.json",
+    "sha256": "5208d956fdceb7c0c776ad2df869fa58d706cfaa1a1a83b58709e6dbcc4dd96d",
+    "size": 55356235
+   },
+   "document_uid": "doc_b4f0fc65f83b7a8c"
+  }
+ ],
+ "peak_rss_mib": {
+  "budget-orchestration": 957.2,
+  "budget-inference": 184.8,
+  "budget-vlm": 185.5,
+  "budget-summary": 647.9
+ },
+ "most_at_once": {
+  "prepare": 1,
+  "parse": 1,
+  "inventory": 1,
+  "finalize": 1
+ }
+}

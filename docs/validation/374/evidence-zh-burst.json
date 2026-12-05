@@ -1,0 +1,367 @@
+{
+ "run": "d43459",
+ "case": "zh-burst",
+ "bucket": "md374-zh-burst-d43459",
+ "documents": [
+  {
+   "bytes": 20971520,
+   "exit": 0,
+   "outcome": "complete",
+   "error": null,
+   "document_s": 658.0,
+   "stages": {
+    "prepare": {
+     "s": 0.3,
+     "count": 1
+    },
+    "report": {
+     "s": 657.4,
+     "count": 8
+    },
+    "parse": {
+     "s": 34.4,
+     "count": 1
+    },
+    "inventory": {
+     "s": 3.4,
+     "count": 1
+    },
+    "enrich_local": {
+     "s": 0.0,
+     "count": 1
+    },
+    "enrich_vlm": {
+     "s": 0.0,
+     "count": 1
+    },
+    "summary_sections": {
+     "s": 40.1,
+     "count": 1
+    },
+    "summary_overview": {
+     "s": 201.6,
+     "count": 1
+    },
+    "finalize": {
+     "s": 7.6,
+     "count": 1
+    },
+    "summary_chunk": {
+     "s": 369.7,
+     "count": 2548
+    }
+   },
+   "summary_requests": 10332,
+   "history": {
+    "parent": {
+     "events": 127,
+     "bytes": 34175,
+     "largest_event_bytes": 2177,
+     "largest_event": "start_child_workflow_execution_initiated_event_attributes"
+    },
+    "children": [
+     {
+      "events": 5609,
+      "bytes": 1626727,
+      "largest_event_bytes": 2377,
+      "largest_event": "workflow_execution_started_event_attributes",
+      "children": []
+     },
+     {
+      "events": 5675,
+      "bytes": 1636043,
+      "largest_event_bytes": 2382,
+      "largest_event": "workflow_execution_started_event_attributes",
+      "children": []
+     },
+     {
+      "events": 3140,
+      "bytes": 900473,
+      "largest_event_bytes": 2383,
+      "largest_event": "workflow_execution_started_event_attributes",
+      "children": []
+     }
+    ]
+   },
+   "candidate": {
+    "ref": "documents/doc_e253798261407215/revisions/crv_d43459_zh-burst_0.json",
+    "sha256": "3f8056cb1758b47f32035e2d22df28bbe86e01d4e9a1b137cbe60088ea3c8e97",
+    "size": 154709400
+   },
+   "document_uid": "doc_e253798261407215"
+  },
+  {
+   "bytes": 20971520,
+   "exit": 0,
+   "outcome": "complete",
+   "error": null,
+   "document_s": 657.5,
+   "stages": {
+    "prepare": {
+     "s": 0.3,
+     "count": 1
+    },
+    "report": {
+     "s": 656.9,
+     "count": 8
+    },
+    "parse": {
+     "s": 34.3,
+     "count": 1
+    },
+    "inventory": {
+     "s": 3.4,
+     "count": 1
+    },
+    "enrich_local": {
+     "s": 0.0,
+     "count": 1
+    },
+    "enrich_vlm": {
+     "s": 0.0,
+     "count": 1
+    },
+    "summary_sections": {
+     "s": 40.5,
+     "count": 1
+    },
+    "summary_overview": {
+     "s": 202.2,
+     "count": 1
+    },
+    "finalize": {
+     "s": 9.2,
+     "count": 1
+    },
+    "summary_chunk": {
+     "s": 366.6,
+     "count": 2548
+    }
+   },
+   "summary_requests": 10332,
+   "history": {
+    "parent": {
+     "events": 130,
+     "bytes": 34558,
+     "largest_event_bytes": 2177,
+     "largest_event": "start_child_workflow_execution_initiated_event_attributes"
+    },
+    "children": [
+     {
+      "events": 5597,
+      "bytes": 1625281,
+      "largest_event_bytes": 2376,
+      "largest_event": "workflow_execution_started_event_attributes",
+      "children": []
+     },
+     {
+      "events": 5633,
+      "bytes": 1630806,
+      "largest_event_bytes": 2383,
+      "largest_event": "workflow_execution_started_event_attributes",
+      "children": []
+     },
+     {
+      "events": 3092,
+      "bytes": 894435,
+      "largest_event_bytes": 2383,
+      "largest_event": "workflow_execution_started_event_attributes",
+      "children": []
+     }
+    ]
+   },
+   "candidate": {
+    "ref": "documents/doc_a9465e97900728d4/revisions/crv_d43459_zh-burst_1.json",
+    "sha256": "614a4a7615fab43af09ec397a74ccfbe29065fc49c356fef1ae34cdf1c440c0b",
+    "size": 154713683
+   },
+   "document_uid": "doc_a9465e97900728d4"
+  },
+  {
+   "bytes": 20971520,
+   "exit": 0,
+   "outcome": "complete",
+   "error": null,
+   "document_s": 644.2,
+   "stages": {
+    "prepare": {
+     "s": 0.3,
+     "count": 1
+    },
+    "report": {
+     "s": 643.8,
+     "count": 8
+    },
+    "parse": {
+     "s": 34.2,
+     "count": 1
+    },
+    "inventory": {
+     "s": 3.4,
+     "count": 1
+    },
+    "enrich_local": {
+     "s": 0.0,
+     "count": 1
+    },
+    "enrich_vlm": {
+     "s": 0.0,
+     "count": 1
+    },
+    "summary_sections": {
+     "s": 40.3,
+     "count": 1
+    },
+    "summary_overview": {
+     "s": 199.6,
+     "count": 1
+    },
+    "finalize": {
+     "s": 7.9,
+     "count": 1
+    },
+    "summary_chunk": {
+     "s": 357.4,
+     "count": 2548
+    }
+   },
+   "summary_requests": 10332,
+   "history": {
+    "parent": {
+     "events": 127,
+     "bytes": 34188,
+     "largest_event_bytes": 2177,
+     "largest_event": "start_child_workflow_execution_initiated_event_attributes"
+    },
+    "children": [
+     {
+      "events": 5633,
+      "bytes": 1629736,
+      "largest_event_bytes": 2377,
+      "largest_event": "workflow_execution_started_event_attributes",
+      "children": []
+     },
+     {
+      "events": 5600,
+      "bytes": 1626616,
+      "largest_event_bytes": 2383,
+      "largest_event": "workflow_execution_started_event_attributes",
+      "children": []
+     },
+     {
+      "events": 3131,
+      "bytes": 899345,
+      "largest_event_bytes": 2382,
+      "largest_event": "workflow_execution_started_event_attributes",
+      "children": []
+     }
+    ]
+   },
+   "candidate": {
+    "ref": "documents/doc_68f3c39f02df2b2f/revisions/crv_d43459_zh-burst_2.json",
+    "sha256": "7e70a78ec5f4fbca37458615e8616e3078ae1d92b0a1b6d51adae35171922c35",
+    "size": 154717659
+   },
+   "document_uid": "doc_68f3c39f02df2b2f"
+  },
+  {
+   "bytes": 20971520,
+   "exit": 0,
+   "outcome": "complete",
+   "error": null,
+   "document_s": 647.9,
+   "stages": {
+    "prepare": {
+     "s": 0.3,
+     "count": 1
+    },
+    "report": {
+     "s": 647.6,
+     "count": 8
+    },
+    "parse": {
+     "s": 34.0,
+     "count": 1
+    },
+    "inventory": {
+     "s": 1.6,
+     "count": 1
+    },
+    "enrich_local": {
+     "s": 0.0,
+     "count": 1
+    },
+    "enrich_vlm": {
+     "s": 0.0,
+     "count": 1
+    },
+    "summary_sections": {
+     "s": 41.6,
+     "count": 1
+    },
+    "summary_overview": {
+     "s": 201.0,
+     "count": 1
+    },
+    "finalize": {
+     "s": 6.3,
+     "count": 1
+    },
+    "summary_chunk": {
+     "s": 362.8,
+     "count": 2548
+    }
+   },
+   "summary_requests": 10332,
+   "history": {
+    "parent": {
+     "events": 130,
+     "bytes": 34564,
+     "largest_event_bytes": 2177,
+     "largest_event": "start_child_workflow_execution_initiated_event_attributes"
+    },
+    "children": [
+     {
+      "events": 5663,
+      "bytes": 1633414,
+      "largest_event_bytes": 2377,
+      "largest_event": "workflow_execution_started_event_attributes",
+      "children": []
+     },
+     {
+      "events": 5603,
+      "bytes": 1627120,
+      "largest_event_bytes": 2383,
+      "largest_event": "workflow_execution_started_event_attributes",
+      "children": []
+     },
+     {
+      "events": 3065,
+      "bytes": 891122,
+      "largest_event_bytes": 2383,
+      "largest_event": "workflow_execution_started_event_attributes",
+      "children": []
+     }
+    ]
+   },
+   "candidate": {
+    "ref": "documents/doc_313e64aedd20d4bb/revisions/crv_d43459_zh-burst_3.json",
+    "sha256": "115835bb36012b804e36c928f6358b6615c00e92adf887519050294f98210a19",
+    "size": 154713118
+   },
+   "document_uid": "doc_313e64aedd20d4bb"
+  }
+ ],
+ "peak_rss_mib": {
+  "zh-burst-orchestration": 5188.7,
+  "zh-burst-inference": 183.3,
+  "zh-burst-vlm": 183.5,
+  "zh-burst-summary": 2919.2
+ },
+ "most_at_once": {
+  "prepare": 4,
+  "parse": 4,
+  "inventory": 4,
+  "finalize": 2
+ }
+}
