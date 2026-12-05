@@ -255,6 +255,20 @@ async def test_a_plan_at_the_child_size_runs_its_chunks_inline(
     assert (await activity_types(client, start["request_id"])).count("summary_chunk") == 5
 
 
+async def test_a_plan_one_chunk_over_the_child_size_runs_two_children(
+    client, monkeypatch, ports, md_runtime
+):
+    monkeypatch.setattr("kp_canonicalization.stages.summary.CHUNKS_PER_CHILD", 4)
+    start = await start_input(ports, ("doc.md", sections()))
+
+    outcome = await process(client, ports, md_runtime, start)
+
+    assert outcome["outcome"] == "complete", outcome
+    children = await children_of(client, start["request_id"])
+    per_child = [(await activity_types(client, c)).count("summary_chunk") for c in children]
+    assert per_child == [4, 1]
+
+
 async def test_a_processing_failure_in_a_child_fails_the_document_as_inline(
     client, monkeypatch, ports, md_runtime
 ):
