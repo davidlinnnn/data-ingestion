@@ -458,6 +458,7 @@ async def test_the_procedure_in_the_corpus_keeps_its_two_large_sections_and_merg
     heading = {s["section_id"]: s["heading"] for s in output.content["sections"]}
     assert [heading[m["section_id"]] for m in title["merged"]] == others
     assert document["skipped"] == []  # "4. 驗證方法" was empty, so skipped, before #373
+    canonical_mapping.CONTENT_OF["document-summary"].model_validate(output.content)
 
 
 # --- the pipeline ---------------------------------------------------------------------------
