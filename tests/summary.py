@@ -162,6 +162,16 @@ ITEM = DocumentItem(item_id="document-summary:#", method="document-summary", tar
                     document_uid="doc_1", input_refs=[])  # fmt: skip
 
 
+def citing_every_statement(request: dict[str, Any]) -> dict:
+    """The fake, except that each reduce sentence cites every statement it is given."""
+    body = answer(request)
+    if step(request) == "reduce":
+        count = len(statements(prompt(request)))
+        for sentence in body["sentences"]:
+            sentence["sources"] = list(range(1, count + 1))
+    return body
+
+
 def asking(sent: list[dict[str, Any]], answers: Callable[[dict[str, Any]], dict] = answer):
     """The method's ask over the fake: each request is appended to sent, its answer parsed."""
 

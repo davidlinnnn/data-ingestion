@@ -10,7 +10,8 @@ as #370's check_v3.py reads them. Per document:
       requests change (and, through their sentences, every later request of the document);
   (b) reduce: whether the kept sentences exceed GROUP, so the reduce is condensed;
   (c) overview verify: the overview sentences whose cited sections' size() totals more than
-      CHUNK_SIZE, now checked against those sections' kept sentences instead of their text.
+      FULL_TEXT_CHUNKS x CHUNK_SIZE, now checked against the statements they cite instead of
+      those sections' text.
 
 The other chunks are compared with the stored ones, and must be equal.
 """
@@ -41,10 +42,11 @@ def main(paths: list[str]) -> None:
         kept = sum(bool(f["text"]) for s in record["sections"] for f in s["fates"])
         sizes = {s["section_id"]: ds.size(s["text"]) for s in sections}
         fates = [f for f in record["overview"]["fates"] if f.get("reason") != "NO_SOURCES"]
-        over = sum(sum(sizes[e["section_id"]] for e in f["evidence"]) > ds.CHUNK_SIZE
+        limit = ds.FULL_TEXT_CHUNKS * ds.CHUNK_SIZE
+        over = sum(sum(sizes[e["section_id"]] for e in f["evidence"]) > limit
                    for f in fates)  # fmt: skip
         print(f"{name}: (a) split [(index, size, target, parts)] {split}; (b) kept {kept}, "
-              f"condensed {kept > ds.GROUP}; (c) overview sentences past a chunk {over} of "
+              f"condensed {kept > ds.GROUP}; (c) overview sentences past the full-text limit {over} of "
               f"{len(fates)}")  # fmt: skip
         totals["split docs"] += bool(split)
         totals["split sections"] += len(split)
