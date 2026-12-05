@@ -917,7 +917,7 @@ DevOps 要準備的東西。數值與設定名稱多數還是暫定的，由 [#7
 |---|---|---|
 | 角色 | 一個 image，三種角色：`api`（固定 2 個副本，不用 HPA）、`dispatcher`（至少 2 個副本）、CronJob（reconciler 每 5 分鐘；套用採用宣告每分鐘，`concurrencyPolicy: Forbid`；刪除判定每分鐘、掃描每 5 分鐘，都是 `concurrencyPolicy: Forbid`；batch 過期與上傳清理每小時；保留期每天） | 規格 §13；第 6.1、6.3 節 |
 | 指令 | 已有：`kp-admission api`、`dispatcher`、`reconcile`（跑一次就結束，CronJob 每 5 分鐘）、`expire`（把逾期的 batch 標為過期，再清理結束滿一小時的 batch 的上傳，跑一次就結束，CronJob 每小時；要物件儲存的設定）、`feed-retention`（CronJob 每天，見下一列）、`set-profile`（設定 Source 要求的 projection）、`apply-adoption`（CronJob 每分鐘：套用部署設定裡的採用宣告，見第 6.9 節第 7 步與規格 §3；要 Temporal 與物件儲存的設定）、`writes-lost EVENT`（資料庫遺失已提交的寫入之後，例如還原或遺失提交的 failover，在刪除判定恢復之前由部署 repo 的 Job 執行，要求每個未退役的 Build 修復；在 api 恢復接收回報之後執行；`EVENT` 從 1 起，記在部署 repo，每次宣告加一，重跑同一個不改任何東西，比較小的以 exit 1 結束；第一次執行要確認輸出的 `"applied": true`；從還原到這個 Job 結束，刪除判定不能跑；之後還要等所有 Build 修復完成、而且過了最長的 `update_interval_s`，判定才恢復；規格 §7.4 的 Lost writes）。`enforce`（刪除判定，CronJob 每分鐘：沒有任何 Build 還持有的已刪除文件改成 `enforced`；要和 `api` 相同的 `KP_PIPELINES`，用來判斷讀取端是否還在回報；從資料庫還原到 `writes-lost` 的 Job 結束，部署 repo 要讓它停著；規格 §8）、`scan`（掃描，CronJob 每 5 分鐘：重跑沒有結果的內容、重刷與重做 Canonical Revision；規格 §9）。兩者印出各類的數量（JSON）；`enforce` 的 `KP_PIPELINES` 沒設、是空的或不合格式時以 exit code 2 結束。`adopt` 與 `cancel-adoption` 只給本機開發與測試。第一次宣告之前，部署設定要採用 PDF 的版本、CronJob 已套用，否則每個宣告都是 `UNSUPPORTED_FORMAT`（規格 §3）。還沒有：規格 §11 的紀錄保留期（#250） | [`kp_admission/cli.py`](../../src/kp_admission/cli.py) |
-| Admission DB | pilot：一個 PostgreSQL instance，放在網路磁碟的 persistent volume，不用 operator；WAL 連續歸檔，加上排程的 base backup，都放到物件儲存。版本要 17 以上；`api` 的資料庫角色要 `pg_read_all_stats`。`feed-retention` 要每天跑：它刪掉超過 90 天的 Change Feed，也預先建立之後幾個月的分區，長期沒跑的話 admission 的寫入會失敗。目前沒有套用 schema 的指令：資料表定義在 [`schema.sql`](../../src/kp_admission/schema.sql)，整份套用在空的資料庫，由誰套用、用哪個 migration 工具由 #78 決定。PROD release 之前移到公司代管的 MongoDB | 規格 §9、§13；[#137 的交接](https://github.com/davidlinnnn/data-ingestion/issues/137#issuecomment-6983041476)；第 3 節；#239 |
+| Admission DB | pilot：一個 PostgreSQL instance，放在網路磁碟的 persistent volume，不用 operator；WAL 連續歸檔，加上排程的 base backup，放到 PostgreSQL 磁碟區之外的儲存（pilot 放哪裡：#78，第 6.10 節）。版本要 17 以上；`api` 的資料庫角色要 `pg_read_all_stats`。`feed-retention` 要每天跑：它刪掉超過 90 天的 Change Feed，也預先建立之後幾個月的分區，長期沒跑的話 admission 的寫入會失敗。目前沒有套用 schema 的指令：資料表定義在 [`schema.sql`](../../src/kp_admission/schema.sql)，整份套用在空的資料庫，由誰套用、用哪個 migration 工具由 #78 決定。PROD release 之前移到公司代管的 MongoDB | 規格 §9、§13；[#137 的交接](https://github.com/davidlinnnn/data-ingestion/issues/137#issuecomment-6983041476)；第 3 節；#239 |
 | 物件儲存 | S3 相容，一個 bucket，原始檔與處理結果共用。`api` 現在要 `s3:GetObject`（finalize 用 HeadObject 確認檔案已就位）與 `s3:ListBucket` 的權限：少了 `s3:ListBucket`，storage 對不存在的物件回 `403` 而不是 `404`（[AWS HeadObject](https://docs.aws.amazon.com/AmazonS3/latest/API/API_HeadObject.html)），finalize 會一直回 `503`。上傳另外要 `s3:PutObject` 與 `s3:AbortMultipartUpload`；`expire` 的 CronJob 要 `s3:DeleteObject`、`s3:AbortMultipartUpload` 與 `s3:ListBucketMultipartUploads`。`apply-adoption` 的 CronJob 要 `s3:GetObject`、`s3:ListBucket` 與 `s3:PutObject`：它把測試頁寫到 `checks/` 底下。少了任何一項，上傳會一直回 `503`，清理則每次都把 batch 留給下一次，並以 exit code 1 結束。processing worker 要讀寫。必要的行為用 `storage_probe.py` 驗證 | 規格 §10；第 6.3、6.7 節；產品由 #57 決定 |
 | Temporal | `dispatcher`、`reconcile` 與 `apply-adoption` 要連得到：`TEMPORAL_ADDRESS`、`TEMPORAL_NAMESPACE`。`api` 不連 Temporal，所以 Temporal 停機時照常受理，outbox 裡的 request 等它恢復 | 規格 §9 |
 | 路由 | 對外只開放 `/v1/`。`/authz/`、`/read/`、`/report/`（處理端回報狀態）、`/healthz`、`/openapi.json` 與 metrics 不對外。上傳路徑要另外放寬 | 授權指南 §6.1；第 6.2 節 |
@@ -989,6 +989,7 @@ pod 帶 mesh sidecar 時，body 上限、不先緩衝與 timeout 在 sidecar 那
 - 儲存端複製和「不覆蓋既有物件」能不能同時成立，要看產品和版本；不支援的實作不報錯，直接覆蓋。這是上傳改成直接就位、finalize 不複製的原因之一（[ADR-0012](../adr/0012-uploads-written-at-custody-key.md)）。
 - 一般 bucket 沒有原子的搬移，搬移就是先複製再刪除（[AWS：複製、搬移、改名物件](https://docs.aws.amazon.com/AmazonS3/latest/userguide/copy-object.html)）。
 - 未完成的分段會一直佔空間，到期規則刪不掉，AWS 建議用 lifecycle 規則中止（[AWS](https://docs.aws.amazon.com/AmazonS3/latest/userguide/mpu-abort-incomplete-mpu-lifecycle-config.html)）；AIStor 不支援這個 lifecycle 動作，所以由第 6.3 節的 CronJob 中止。
+- 上表是上傳路徑的行為。處理端另外依賴單一物件的 `PutObject` 帶 `If-None-Match: *`，key 已存在回 `412`（[`object_store.py`](../../src/kp_canonicalization/ports/object_store.py)），不支援的話 worker 不啟動；`storage_probe.py` 不驗這一項（它只把分段上傳的版本當選用項目探測），所以由 `tests/ports/test_object_store_contract.py` 驗證（第 6.10 節）。
 
 ### 6.8 設定值的格式
 
@@ -1136,6 +1137,40 @@ credential 本身可以是任意字串，平台只保存它的 SHA-256；建議�
 | request 不經過 `processing`，幾分鐘後直接變成 `succeeded` 或 `failed` | 回報沒送到，結果是 reconciler 補記的。檢查 `KP_PIPELINES`、worker 的 `KP_ADMISSION_URL` 與 `KP_ADMISSION_TOKEN`；`kp_api_calls_total{operation="report_status"}` 的 `401` 會增加 |
 | `readiness` 一直是 `not_ready` | 讀取端開始回報之前（#78）的正常結果。之後還是這樣：檢查讀取端在 `KP_PIPELINES` 的 `track` 和 `set-profile` 用的名稱相同；credential 不在 `KP_PIPELINES` 時它的回報都是 `401`（`kp_api_calls_total` 看得到）（第 6.8 節） |
 
+### 6.10 pilot 自建的 PostgreSQL 與 MinIO
+
+pilot 的 PostgreSQL 與物件儲存由平台團隊自己部署在公司的叢集，不用公司中央託管的服務（PostgreSQL：[#78 的補充 C44](https://github.com/davidlinnnn/data-ingestion/issues/78#issuecomment-7008966592)，2026-11-19；MinIO：使用者 2026-12-05，[#78 的交接](https://github.com/davidlinnnn/data-ingestion/issues/78#issuecomment-7430815208)）。這一節是部署前要備好的清單，它補充第 6 節的表與第 6.9 節的第 1、2 步；寫「#78」的還沒定，標「暫定」的數值由 #78 定案。PROD 不適用：PROD 的平台資料在公司代管的 MongoDB（#239），物件儲存是公司的託管服務（#57）。
+
+清單照現在的實作寫：一個 database、一個 bucket，所有 Source 共用。「Source 的儲存隔離」（#323）如果決定 pilot 就隔離，database 與 bucket 的數量會跟著改。
+
+**PostgreSQL**
+
+| 項目 | 需求 | 依據 |
+|---|---|---|
+| 版本 | 17 以上：`transaction_timeout` 是 17 才有的參數 | 第 6 節；`schema.sql` |
+| 部署 | 一個 instance，不用 operator。資料放在 block storage 的 persistent volume（ReadWriteOnce），不用 NFS 類的檔案系統。磁碟大小與 CPU、記憶體：#78 | 規格 §9；公司不能裝 operator |
+| instance 參數 | 在 `postgresql.conf` 或 `ALTER SYSTEM` 設 `transaction_timeout = 60s`、`idle_in_transaction_session_timeout = 30s`（兩個都暫定）、`max_prepared_transactions = 0`，要設在整個 instance。Change Feed 只回傳 snapshot xmin 以下的事件，xmin 是整個 instance 算的，所以同一個 instance 上任何 database 的寫入交易開著，feed 就停住。database、角色或 session 層級的設定會蓋過 instance 的值（[PostgreSQL](https://www.postgresql.org/docs/17/config-setting.html)）：`schema.sql` 用 `ALTER DATABASE` 設了同樣的值，改數值時兩處一起改；共用的元件不能在自己那一層放寬 | [#78 C44](https://github.com/davidlinnnn/data-ingestion/issues/78#issuecomment-7008857883) |
+| 長時間的維護作業 | 大型 migration、回填、建大索引要不要給豁免的專用帳號、誰能用，寫進 runbook：#78。豁免的交易開著時 feed 一樣停住，等於一段計畫內的暫停，事件延後，不會遺失 | #78 C44 |
+| 共用這個 instance 的元件 | 每個元件的寫入交易都不能超過 60 秒。Temporal 的 persistence 如果也放在這個 instance，同樣受這條限制；哪些元件共用：#78 | #78 C44 |
+| 角色與 schema | 空的 database 整份套用 `schema.sql`；`api` 的角色要有 `pg_read_all_stats`；跑 `feed-retention` 的角色是 `change_feed` 資料表的擁有者 | 第 6.9 節第 1 步 |
+| 連線數 | admission 自己約 20 條：`api` 2 個 pod × 5 條、`dispatcher` 每個 pod 1 條、CronJob 每次執行 1 條。共用的元件另計；`max_connections`：#78 | 第 6.9 節 |
+| PgBouncer | 會加（C44）。版本 1.22 以上、`max_prepared_statements` 大於 0，否則程式要關掉 psycopg 的自動 prepare。pool mode 與 `query_wait_timeout`：#78。`query_wait_timeout` 預設 120 秒：不調的話，`api` 等 2 秒拿不到連線回的 `503` 等的是 PgBouncer，不再代表 server 飽和 | #78 C44 |
+| 備份 | **pilot 上線的條件：** WAL 連續歸檔到 PostgreSQL 磁碟區之外的儲存，歸檔間隔目標一分鐘（例如 `archive_timeout = 60s`），加上排程的 base backup。歸檔放哪裡、工具與還原程序：#78。放在下面那個沒有冗餘的 MinIO 的話，一次磁碟毀損會同時失去資料庫的歸檔與已受理的內容；使用者 2026-11-23 接受的是遺失物件內容（#57 F2），不包含資料庫的歸檔 | 規格 §9；第 7.1 節 |
+| 連線加密 | 走 TLS（第 6.5 節）。驗證的模式（例如 `sslmode=verify-full`）與 CA 怎麼掛進 pod：#78 | 第 6.5 節 |
+
+**MinIO**
+
+| 項目 | 需求 | 依據 |
+|---|---|---|
+| 用哪個 image | **未定，#78 要先決定。** MinIO 社群版的 repo 已不再維護，只發原始碼，不再提供預先編好的 binary（[minio/minio README](https://github.com/minio/minio)）。CVE-2025-62506 只在 RELEASE.2025-10-15T17-29-55Z 修正（[NVD](https://nvd.nist.gov/vuln/detail/CVE-2025-62506)），比它舊的 image 已經缺這個修正。可選的有：自己從原始碼建置（AGPLv3）、README 指向的 AIStor Free，或其他 S3 相容的產品。RustFS 1.0.4 是 CI 的 S3 stand-in，每個 PR 都跑 `pytest -m s3`；SeaweedFS 只跑過 `storage_probe.py`（第 6.7 節）。不論選哪一個，都要通過下面的驗收 | 使用者 2026-12-05；`tests/s3/compose.yaml` |
+| conditional write | 處理端寫物件時帶 `If-None-Match: *`，key 已存在要回 `412`；不支援的話 worker 不啟動。MinIO 要 2023-02 之後的版本；多節點的叢集還要確認已修正「read quorum 不足時 conditional PUT 仍照常寫入」的問題 | [`object_store.py`](../../src/kp_canonicalization/ports/object_store.py)；[`families/__init__.py`](../../src/kp_canonicalization/families/__init__.py)；#137 |
+| 節點 | 單一節點可以：使用者 2026-11-23 裁決 pilot 接受沒有冗餘的風險，代價見第 7.1 節 | [#57 F2](https://github.com/davidlinnnn/data-ingestion/issues/57#issuecomment-7086855069) |
+| 磁碟 | block storage 的 persistent volume，不用 NFS 類的檔案系統。大小：#78；一次 burst 上傳約 10 GB（第 6.3 節），已受理的內容與處理結果會一直累積 | 第 6.3 節 |
+| bucket | 一個 bucket，原始檔與處理結果共用。不開版本保留，也不開物件鎖定：開了的話刪除只加刪除標記，內容沒有真的清除。`worker-probes/` 前綴設 1 天的生命週期規則：每個 worker 啟動時在那裡寫一個探測物件 | 第 6 節；Custody Purge（#267）；#137 |
+| 帳號與權限 | 各角色的權限照第 6 節「物件儲存」一列。processing worker 要 `s3:GetObject`、`s3:PutObject`、`s3:ListBucket`（它會列出前綴，也用 HeadObject 判斷物件在不在）。Custody Purge 的工作要能照 key 樣式給權限（#267）。MinIO 的 root 帳號不給任何角色用，密碼不用預設值；管理介面的 port 不對外 | 第 6 節；`object_store.py`；#137 |
+| 存取方式 | path-style 定址、https 端點，例如 `https://<host>:9000`；region 照預設 `us-east-1`。CA 怎麼掛進 pod：#78 | 第 6.8 節 |
+| 驗收 | 在 repo 的開發環境，`KP_S3_*` 指向同一個 MinIO 上另開的測試 bucket，不用正式的 bucket：`storage_probe.py` 以 exit code 0 結束，`tests/ports/test_object_store_contract.py` 與 `tests/admission/test_storage_contract.py` 全過。這兩個檔決定相容與否；`pytest -m s3` 其他的測試另有條件，例如 V9 的 100 ms 門檻從開發機連叢集會因為網路延遲失敗，不算。上傳出現 checksum 錯誤時，設 `AWS_REQUEST_CHECKSUM_CALCULATION=WHEN_REQUIRED` 再跑，並記錄下來。測試在測試 bucket 留下 `contract-test/` 底下的物件，跑完把 bucket 刪掉 | 第 6.9 節第 2 步；#137 |
+
 ## 7. 未決事項與變更紀錄
 
 ### 7.1 未決
@@ -1148,7 +1183,7 @@ credential 本身可以是任意字串，平台只保存它的 SHA-256；建議�
 | 大檔案的續傳 | 5 GB 以上才需要；可以用新增的端點加上，不破壞既有 client（第 7.4 節） | 不在第一版 |
 | 公司的 ingress 產品與設定值 | 第 6.2 節的數值 | #78 |
 | `KP_ADMISSION_PUBLIC_URL` 的值 | `api` 用它組 `uploads[].url`（規格 §5.1），必填，不依賴 ingress 轉送的 header；值是 ingress 的對外 origin。驗收：經 ingress 宣告，回應的 `url` 是對外網址 | #78 |
-| pilot 的物件儲存沒有冗餘 | 使用者 2026-11-23 裁決接受這個風險：MinIO 遺失已受理的內容時，平台沒有第二份，也沒有自動的修復。Source 要刪除文件後重交，`document_id` 不變，`document_uid` 會換掉，全部重新處理；同樣內容直接重交沒有用（回 `unchanged`）。PROD 用公司的託管儲存服務，不適用（[設計結果](knowledge-platform-canonical-persistence.md)第 7 節） | pilot 的 MinIO 怎麼部署：#137；不用 Source 動手的修復：#269，PROD 上線前 |
+| pilot 的物件儲存沒有冗餘 | 使用者 2026-11-23 裁決接受這個風險：MinIO 遺失已受理的內容時，平台沒有第二份，也沒有自動的修復。Source 要刪除文件後重交，`document_id` 不變，`document_uid` 會換掉，全部重新處理；同樣內容直接重交沒有用（回 `unchanged`）。PROD 用公司的託管儲存服務，不適用（[設計結果](knowledge-platform-canonical-persistence.md)第 7 節） | pilot 的 MinIO 怎麼部署：第 6.10 節，未定的部分：#78；不用 Source 動手的修復：#269，PROD 上線前 |
 | 資料庫還原之後的放行 | 資料庫從備份還原後，遺失區間的請求（包含刪除）要請 Source 重送。在遺失的刪除重新套用、各讀取端的 cursor 退回之前，`/read/v1/` 不回應，`/v1/` 照常：這段時間新交的文件不會進到搜尋。怎麼關與開、由誰宣告條件成立還沒定（[設計結果](knowledge-platform-canonical-persistence.md)第 7.2 節） | #78 |
 
 ### 7.2 變更紀錄
@@ -1182,6 +1217,7 @@ credential 本身可以是任意字串，平台只保存它的 SHA-256；建議�
 | 2026-11-24 | #280：reference projection 的 Build 生命週期實作完成：`KP_PROJECTION_BUILD_ID` 是應該在 serving 的 Build，換成新的 ID 就從 reader 目前的位置建一個新 Build、讀完每個 Source、通過 gate 後切換，舊的保留 7 天並繼續跟 feed，換回舊的 ID 就是 rollback；第一個 Build 也會讀完既有的文件，所以 reader 不必在第一份文件被接受之前啟動。Knowledge Profile 沒列這個 projection 的 Source 不寫入，拿掉時移除；後來才加入的 Source 補完後回報 backfill。第 7.3 節更新 |
 | 2026-12-03 | ADR-0017：Source 看到的 request 與文件狀態重新定義（第 4.3 節開頭的摘要）。規格已改寫，尚未實作；本文的改寫是 #335 |
 | 2026-12-05 | #343：第二個 profile family 的 admission 這一側：workflow type 是採用版本的 family（`markdown@1` 啟動 `markdown`）；`adoption` 項目可寫 `queues`，確認點等這些 queue，沒寫時是五條；Markdown 的測試檔是一份 `.md` 加一張 PNG 附件（規格 §3、§10）。第 6.9 節第 7 步更新 |
+| 2026-12-05 | 使用者：pilot 的 MinIO 與 PostgreSQL 一樣由平台團隊自己部署，不用公司中央託管的服務。新增第 6.10 節，列出部署前的清單；MinIO 社群版只發原始碼，image 待決定 |
 
 ### 7.3 實作狀態（2026-11-24）
 
