@@ -571,18 +571,23 @@ def repair_request(
 
 
 def reduce_request(document: dict[str, Any], statements: list[tuple[int, str]], target: int):
-    """An overview of at most target sentences from statements [(section index, text)]."""
+    """An overview of at most target sentences from statements [(section index, text)], written
+    for the kind of document the model judges it to be (#383): no type is given or returned."""
     sections = document["sections"]
     listing = "\n".join(
         f"[{n}] ({sections[i]['heading']}) {text}" for n, (i, text) in enumerate(statements, 1)
     )
     prompt = (
-        f"<paper_title>{document['title']}</paper_title>\n<statements>\n{listing}\n"
-        f"</statements>\n\nWrite an overview of the paper in at most {target} sentences, in the "
-        "language of the statements, for a reader deciding whether to read it: the problem, the "
-        "approach, the main results with their numbers, and limitations where stated. Use only "
-        "information in the statements above. For each sentence, list in sources the numbers "
-        "of the statements it draws on."
+        f"<document_title>{document['title']}</document_title>\n<statements>\n{listing}\n"
+        f"</statements>\n\nWrite an overview of this document in at most {target} sentences, in "
+        "the language of the statements, for a reader who has not seen it. First judge from the "
+        "statements what kind of document it is, then write what a reader of that kind of "
+        "document needs: what it is, what it covers, and its key rules, steps, findings or "
+        "figures. Keep each sentence to about 35 words. Each sentence must stand alone (no "
+        "pronoun or 'this' that points to an earlier sentence), so that the sentences read in "
+        "order as one paragraph and still read well when one is left out. Use only information "
+        "in the statements above. For each sentence, list in sources the numbers of the "
+        "statements it draws on."
     )
     return _request(prompt, REDUCE)
 

@@ -986,11 +986,24 @@ async def test_a_reduce_of_up_to_200_statements_and_its_verify_are_unchanged():
     assert reduce.count("\n[") == 200
     after = sent[[step(r) for r in sent].index("reduce") + 1 :]
     verifies = "".join(prompt(r) for r in after)
-    # the package's prompts, hashed before #371 changed it
-    v370 = ("8fd0cb2e779e0d23620e577cd194b021d0178c9beb61e0238a493387f7725528",
-            "151aca9ced6a07d0d9699757c9df9b830a5db0da58c63cb8d22bee2b7ed7203c")  # fmt: skip
-    assert (hashlib.sha256(reduce.encode()).hexdigest(),
-            hashlib.sha256(verifies.encode()).hexdigest()) == v370  # fmt: skip
+    # the verifies after it, hashed before #371 changed the package (#383 changed the reduce's
+    # own prompt, not its listing, so the fake's answer and these verifies are the same)
+    v370 = "151aca9ced6a07d0d9699757c9df9b830a5db0da58c63cb8d22bee2b7ed7203c"
+    assert hashlib.sha256(verifies.encode()).hexdigest() == v370
+
+
+def test_the_overview_prompt_fits_the_kind_of_document_and_not_a_papers_template():
+    document = {"title": "Recipe change procedure",
+                "sections": [{"heading": "Scope"}, {"heading": "Approval"}]}  # fmt: skip
+
+    text = prompt(document_summary.reduce_request(
+        document, [(0, "Changes need sign-off."), (1, "QA approves within 2 days.")], 5
+    ))  # fmt: skip
+
+    assert "paper" not in text.lower() and "the problem, the approach" not in text
+    assert "what kind of document" in text and "in at most 5 sentences" in text
+    assert "stand alone" in text and "in the language of the statements" in text
+    assert "[1] (Scope) Changes need sign-off.\n[2] (Approval) QA approves within 2 days." in text
 
 
 async def test_more_than_200_statements_are_condensed_200_at_a_time():
