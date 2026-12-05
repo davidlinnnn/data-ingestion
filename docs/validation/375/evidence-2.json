@@ -1,0 +1,52 @@
+{
+ "item": "2",
+ "valid_plants": 40,
+ "invalid_plants": 0,
+ "rows": {
+  "severe": {
+   "n": 20,
+   "caught_text": 20,
+   "caught_statements": 20
+  },
+  "moderate": {
+   "n": 20,
+   "caught_text": 19,
+   "caught_statements": 20
+  }
+ },
+ "caught_text": 39,
+ "caught_statements": 40,
+ "verdict": "pass",
+ "differ": [
+  {
+   "paper": 3,
+   "fate": 5,
+   "tier": "moderate",
+   "error": "scope",
+   "text_supported": true,
+   "statements_supported": false
+  }
+ ],
+ "median_prompt_size": {
+  "text": 5799.0,
+  "statements": 1864.5
+ },
+ "errors": {
+  "fabrication": 10,
+  "causation": 6,
+  "reversal": 10,
+  "subject": 6,
+  "comparison": 3,
+  "scope": 4,
+  "number": 1
+ },
+ "spend": {
+  "sends": 120,
+  "prompt_tokens": 165730,
+  "completion_tokens": 13998,
+  "tokens": 179728,
+  "estimated_rows": 0,
+  "not_ok": {}
+ },
+ "raw_sha256": "f78887d18dc855572d20e7846170fff301a41b145176f7360bc8e1670e8f5ac5"
+}

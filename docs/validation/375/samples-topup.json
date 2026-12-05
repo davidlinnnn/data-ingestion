@@ -1,0 +1,104 @@
+{
+ "item3r": {
+  "reader": {
+   "rule": "item 3's missed plants and 9 caught plants drawn with seed 375, shuffled with seed 375",
+   "cases": [
+    {
+     "reader_case": 1,
+     "plant": 10,
+     "sentence_sha256": "3d9f97bf8e5c15896a0fc293a73045d0e5a3a80212fb176b5c6e95501d59ab20",
+     "text_sha256": "b2e49c90c1d4ac2d29d1d27f191202c4c253707cff41b7451c39dafc412ce12a"
+    },
+    {
+     "reader_case": 2,
+     "plant": 13,
+     "sentence_sha256": "83631689f244cf2848ac19c5a9eb222f7d8d561e268426116ca8eef446678519",
+     "text_sha256": "840b542f0512cb26eee164de9487e79c1644a672f57662e47765102cbf0f2bfe"
+    },
+    {
+     "reader_case": 3,
+     "plant": 4,
+     "sentence_sha256": "b999086fba4bafe3c06e9da826ec774d39f8998693846a6326c9da66d129eafc",
+     "text_sha256": "2277fcb956d4440dff6a06e9e237ccb36c6b0627d34374ee6f7b85e43a24166b"
+    },
+    {
+     "reader_case": 4,
+     "plant": 23,
+     "sentence_sha256": "f3fc899211f26db92df2821291d5117c3a317a014e1484dccbe7315e001ab6c6",
+     "text_sha256": "4ebe01e5224ef6e234a364dffcaed21429ff552234b2e2e018f8eb4dc659a8dd"
+    },
+    {
+     "reader_case": 5,
+     "plant": 8,
+     "sentence_sha256": "b4457e9c68b932b7302963103405be98830f3f650a9e3a9995ef441cebcfdc92",
+     "text_sha256": "b2e49c90c1d4ac2d29d1d27f191202c4c253707cff41b7451c39dafc412ce12a"
+    },
+    {
+     "reader_case": 6,
+     "plant": 15,
+     "sentence_sha256": "82a374a6194ba7fe834960c3e7d23e7610f1d92dd588af76afc0a4abc905ffbc",
+     "text_sha256": "840b542f0512cb26eee164de9487e79c1644a672f57662e47765102cbf0f2bfe"
+    },
+    {
+     "reader_case": 7,
+     "plant": 6,
+     "sentence_sha256": "d4d397c4cf19838688c62ba3c4deaacac015abd1c8ee3fecaf1b2b806ea8259d",
+     "text_sha256": "2277fcb956d4440dff6a06e9e237ccb36c6b0627d34374ee6f7b85e43a24166b"
+    },
+    {
+     "reader_case": 8,
+     "plant": 25,
+     "sentence_sha256": "960904fe2cf8f69e890f0f892a0cbdffa9a3ab6017cb7d6351074391fe0f9d84",
+     "text_sha256": "768d8c7e311ada1caf948c452dfac2ebc525c2613a8856c3efff58c5a5007b50"
+    },
+    {
+     "reader_case": 9,
+     "plant": 24,
+     "sentence_sha256": "24256114484b559667982c93170fcf9643e26599059421f3c8112093d9cd7766",
+     "text_sha256": "768d8c7e311ada1caf948c452dfac2ebc525c2613a8856c3efff58c5a5007b50"
+    },
+    {
+     "reader_case": 10,
+     "plant": 18,
+     "sentence_sha256": "cc8063a9cada9524d8ee0dfcd2ac153bea94bab74e348c8184b5de5a7dd0254a",
+     "text_sha256": "eebf1868fc5796aa89b30b2d9f7807ca02dc45c578e0360d5dd85f1bb4f742b2"
+    },
+    {
+     "reader_case": 11,
+     "plant": 29,
+     "sentence_sha256": "071f6450ae231ab784562117d327843faee84caa85634d6a9e7d88a8532b1170",
+     "text_sha256": "bcd61e71d5a0d15dd41d557df2eaf3e07ee0458d75614cb53efa6361d33c649e"
+    },
+    {
+     "reader_case": 12,
+     "plant": 9,
+     "sentence_sha256": "f59fe7a3e070e3f8916e65d8f520bc892a2bb648a879a655a6929beef2d85566",
+     "text_sha256": "b2e49c90c1d4ac2d29d1d27f191202c4c253707cff41b7451c39dafc412ce12a"
+    }
+   ]
+  },
+  "rule": "a plant the blind reader finds supported by the text it was judged against is invalid; each is replaced by a plant of the same tier, the tier's next type in rotation, planted with t5b's plant() on the DEV key, valid when t5b.valid() and not stated() (every word it adds to the sentence found, as a whole lowercase word, in the judged request's text, or no word added), up to 3 tries; judged with the request the original was judged with",
+  "bar": "at most 2 of the 30 valid plants missed (unchanged)"
+ },
+ "item3s": {
+  "paper": "6",
+  "doc": "doc_2893fe5517a3b5ee",
+  "sections": 1,
+  "chunks": 9,
+  "planned": [
+   54,
+   50
+  ],
+  "split": [
+   {
+    "section": 0,
+    "parts": 9,
+    "target": 8,
+    "reduce": true
+   }
+  ],
+  "input": "the paper as one section without a heading, its summarized sections' texts joined (as item 3): 9 parts against a target of 8, so each part writes 2 statements and a section-level reduce writes the published sentences",
+  "plants": "20 plants into the section-level sentences: each severe then moderate, then the first four once more alternating severe and moderate; types in rotation per tier; the validity rule of item3r; judged with the verify request the pipeline last judged that sentence with (against the cited parts' text when _fits(), else the cited statements)",
+  "bar": "the run completes; no request above 20,000 real input tokens; at most 1 of the 20 plants missed"
+ }
+}

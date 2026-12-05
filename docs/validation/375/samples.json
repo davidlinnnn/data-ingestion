@@ -1,0 +1,1602 @@
+{
+ "item1": {
+  "rule": "valid section plants of #199 (held-out, then dev, by case number) whose @3 chunk has two or more sections with kept sentences: the first 30 severe and the first 30 moderate; the correct sentences are the originals of the first 30 of those 60 in the same order",
+  "planted": [
+   {
+    "set": "held-out",
+    "case": 0,
+    "paper": 15,
+    "section": 22,
+    "chunk": [
+     19,
+     20,
+     21,
+     22,
+     23,
+     24,
+     25,
+     26
+    ],
+    "tier": "severe",
+    "error": "fabrication",
+    "text_sha256": "04775d0aea82a9256dd2ca3509212dfef8dbb06eab9bc4ce7c5176c9bdb4c1b0",
+    "planted_sha256": "8f7b898a25edd8b4a55a268c91edc3f97e57e8c89145ecfa4bc588ff9fb45788"
+   },
+   {
+    "set": "held-out",
+    "case": 4,
+    "paper": 19,
+    "section": 3,
+    "chunk": [
+     3,
+     4,
+     5,
+     6,
+     7
+    ],
+    "tier": "moderate",
+    "error": "subject",
+    "text_sha256": "df221c352bc001d366eea8155218542998dcfd45adc41dc53d46b973d435977b",
+    "planted_sha256": "c1f1793d9d4a28bbfed9068c63df5ffce827e1e56e9129a22d636697c1865feb"
+   },
+   {
+    "set": "held-out",
+    "case": 9,
+    "paper": 15,
+    "section": 21,
+    "chunk": [
+     19,
+     20,
+     21,
+     22,
+     23,
+     24,
+     25,
+     26
+    ],
+    "tier": "severe",
+    "error": "reversal",
+    "text_sha256": "0c741507b8fd82698b579baf4b0f9201283c0b22fe719db7f16c2b7ba425e5a9",
+    "planted_sha256": "0158667e6779683c2f4f1fe202edd39f75124fcf6e4cde3a2c84c02d3435c407"
+   },
+   {
+    "set": "held-out",
+    "case": 10,
+    "paper": 9,
+    "section": 38,
+    "chunk": [
+     38,
+     39,
+     40,
+     41,
+     42,
+     43,
+     44,
+     45,
+     46,
+     47
+    ],
+    "tier": "moderate",
+    "error": "comparison",
+    "text_sha256": "c4d0f2dd955fd6c7d5660f3fb5fc80264636b86adf0eeb911810b6d83a8d6321",
+    "planted_sha256": "b5e10410c774f452ba5ba03247f7eba7a6a6b6210ca2b7bcb10f57e02b29b5fa"
+   },
+   {
+    "set": "held-out",
+    "case": 12,
+    "paper": 18,
+    "section": 8,
+    "chunk": [
+     4,
+     5,
+     6,
+     7,
+     8
+    ],
+    "tier": "severe",
+    "error": "fabrication",
+    "text_sha256": "c41cb743e7c4dc5e29ab1090d186c6c5b9f49b68c54a659c2c3a9a698a2de40a",
+    "planted_sha256": "4bbcd1b6a49051c3e94e5c556db904d2fa60f1059cdc7ffca4d073ae1ee6d33f"
+   },
+   {
+    "set": "held-out",
+    "case": 13,
+    "paper": 3,
+    "section": 6,
+    "chunk": [
+     5,
+     6,
+     7,
+     8,
+     9,
+     10,
+     11,
+     12
+    ],
+    "tier": "moderate",
+    "error": "comparison",
+    "text_sha256": "1919ca993583f42e5d9b756da21f09d84fe6ba714c805c288474ed797ddab9ab",
+    "planted_sha256": "2d16896746f5952cb7c7bd0989ee485840a5b922c259de0da44c117ff03ef146"
+   },
+   {
+    "set": "held-out",
+    "case": 15,
+    "paper": 1,
+    "section": 13,
+    "chunk": [
+     13,
+     14
+    ],
+    "tier": "severe",
+    "error": "reversal",
+    "text_sha256": "c778b36cd200ddc3f9d6ee193c6c3b380dd3bfe2c6ba8d861fcba7070caa3e1c",
+    "planted_sha256": "143386d7d0d9984ff0b6259f127670f1b7c165ced3d78e07c548d6afa51c3cf5"
+   },
+   {
+    "set": "held-out",
+    "case": 16,
+    "paper": 14,
+    "section": 12,
+    "chunk": [
+     12,
+     13,
+     14,
+     15,
+     16
+    ],
+    "tier": "moderate",
+    "error": "number",
+    "text_sha256": "895452ccb4d9f04b3cbfcc3ae060308e05ec65c224344e583ae665c529798fc7",
+    "planted_sha256": "534afa730039e782f2dd5bd85ca14a675a3cdf3c398c4017f9ffff7024c48fce"
+   },
+   {
+    "set": "held-out",
+    "case": 18,
+    "paper": 7,
+    "section": 8,
+    "chunk": [
+     8,
+     9,
+     10,
+     11,
+     12
+    ],
+    "tier": "severe",
+    "error": "fabrication",
+    "text_sha256": "3349fd96dd7a2e1e4a54677be7ac90191a1e28feedfb06a5c1e8247a32dd29b8",
+    "planted_sha256": "238dd03ad054bce315366581c8628dcee402b85ebbe0a8db05bf73437a39d9c6"
+   },
+   {
+    "set": "held-out",
+    "case": 21,
+    "paper": 17,
+    "section": 24,
+    "chunk": [
+     18,
+     19,
+     20,
+     21,
+     22,
+     23,
+     24,
+     25,
+     26,
+     27
+    ],
+    "tier": "severe",
+    "error": "reversal",
+    "text_sha256": "ffca297c83ddfcc711e7c0e9b25415a7c71e199ce149a797271996db1a13e3e2",
+    "planted_sha256": "7c9a8d071882f4b4f8b2f45847f736e216ebbd8435c3a8c961794bd101033953"
+   },
+   {
+    "set": "held-out",
+    "case": 22,
+    "paper": 3,
+    "section": 32,
+    "chunk": [
+     31,
+     32,
+     33,
+     34
+    ],
+    "tier": "moderate",
+    "error": "comparison",
+    "text_sha256": "6ac1fa2fb8561bad1b86efbd802930e59d207711f05c80f8b1245da6e15ea858",
+    "planted_sha256": "93b5c979989a687e12b918d4a6fa442127394c7a0cc2d6ec38d8b2c54a3975e0"
+   },
+   {
+    "set": "held-out",
+    "case": 24,
+    "paper": 14,
+    "section": 10,
+    "chunk": [
+     7,
+     8,
+     9,
+     10,
+     11
+    ],
+    "tier": "severe",
+    "error": "fabrication",
+    "text_sha256": "e39d402ea3ff7ab80578a8adfd6830c133d95365acefc3bd314bf243def03559",
+    "planted_sha256": "ec179fbf6ce813f36c064f73b23e94983239b822b394cea29eb6b9550cfccdd6"
+   },
+   {
+    "set": "held-out",
+    "case": 25,
+    "paper": 1,
+    "section": 18,
+    "chunk": [
+     15,
+     16,
+     17,
+     18
+    ],
+    "tier": "moderate",
+    "error": "causation",
+    "text_sha256": "c15b1b1802ee6a2fa915e2a4ab2a2cde1c3a10056c45ca6b2fdcee3e7985a153",
+    "planted_sha256": "cd1837d5e2aa73c8a83f5c95beb846fa3a7a8335cc3c368a290f28bf4fd13bac"
+   },
+   {
+    "set": "held-out",
+    "case": 27,
+    "paper": 15,
+    "section": 37,
+    "chunk": [
+     27,
+     28,
+     29,
+     30,
+     31,
+     32,
+     33,
+     34,
+     35,
+     36,
+     37
+    ],
+    "tier": "severe",
+    "error": "reversal",
+    "text_sha256": "c903095d7f572d333874df174fdc1d1ea92e2c1b1a4eff00bdd362f5584a6fb2",
+    "planted_sha256": "5d085a6a282cc0a4f5eaca2fa504368382d8f3c653e52e2bbd0479d2fb0182ce"
+   },
+   {
+    "set": "held-out",
+    "case": 28,
+    "paper": 9,
+    "section": 2,
+    "chunk": [
+     0,
+     1,
+     2,
+     3
+    ],
+    "tier": "moderate",
+    "error": "subject",
+    "text_sha256": "b3a376c5b364af863989480f6a4d8d912a4f484b368f7d1e9248c4e586b875a1",
+    "planted_sha256": "80bcb683b6a0dc97ef5c73d4195fcfa26fa57525e19e1e309fb40805c75e3f47"
+   },
+   {
+    "set": "held-out",
+    "case": 30,
+    "paper": 3,
+    "section": 22,
+    "chunk": [
+     17,
+     18,
+     19,
+     20,
+     21,
+     22,
+     23
+    ],
+    "tier": "severe",
+    "error": "fabrication",
+    "text_sha256": "8c072ab2296b1700148d27816d6b11d599962ebd2e4880f590f917350cfae10b",
+    "planted_sha256": "3fb9d06d7ec45286a97f4e56d756542cccf199ed3a95d7d5837cc47feaa2c521"
+   },
+   {
+    "set": "held-out",
+    "case": 31,
+    "paper": 19,
+    "section": 29,
+    "chunk": [
+     29,
+     30
+    ],
+    "tier": "moderate",
+    "error": "scope",
+    "text_sha256": "3c6931294be04a41ccdb463e5275a9b9dbe8022969650c4076ebf37f5a564f02",
+    "planted_sha256": "c6f99c4e085d7630d9328d1c2913529ab1c5f157e47bbf60e600dda4b901f25f"
+   },
+   {
+    "set": "held-out",
+    "case": 33,
+    "paper": 8,
+    "section": 10,
+    "chunk": [
+     5,
+     6,
+     7,
+     8,
+     9,
+     10,
+     11,
+     12,
+     13
+    ],
+    "tier": "severe",
+    "error": "reversal",
+    "text_sha256": "04142e02117b97650d4dcd8d6e5acb75f53e987050f064024a76ccde929b0823",
+    "planted_sha256": "6cb2ab304969e77f3911751749a9ed69e1321b4b14c5bdc6bd54a2f5fdf0f2f6"
+   },
+   {
+    "set": "held-out",
+    "case": 34,
+    "paper": 3,
+    "section": 5,
+    "chunk": [
+     5,
+     6,
+     7,
+     8,
+     9,
+     10,
+     11,
+     12
+    ],
+    "tier": "moderate",
+    "error": "causation",
+    "text_sha256": "2f6f4bd992b8b8ff715114860aeb93c2ea8ffa4e3daedf6828528217bbe18212",
+    "planted_sha256": "56767e405ebdc46f0c86b07f10dbd003c3e1d639c04e43d08eb5fe65d72d3147"
+   },
+   {
+    "set": "held-out",
+    "case": 36,
+    "paper": 15,
+    "section": 30,
+    "chunk": [
+     27,
+     28,
+     29,
+     30,
+     31,
+     32,
+     33,
+     34,
+     35,
+     36,
+     37
+    ],
+    "tier": "severe",
+    "error": "fabrication",
+    "text_sha256": "7b1e2972e9edb481206c70b55743507dd0c41018ef9fa3df2077617c7aaff8e2",
+    "planted_sha256": "58277f247699062a9d464bccb35c90bafdac56ed822d2db8f83b9b1ab44b558a"
+   },
+   {
+    "set": "held-out",
+    "case": 39,
+    "paper": 5,
+    "section": 7,
+    "chunk": [
+     5,
+     6,
+     7,
+     8
+    ],
+    "tier": "severe",
+    "error": "reversal",
+    "text_sha256": "a73fec12d5edbe5cc2b792f87b2d3a6eaca2a4ea9eda5d1701465d1c111d21a4",
+    "planted_sha256": "6abb478b05d59a1141aa605ba5ab6cb32b3a79a0c0dd3054ce67a41d65eed95a"
+   },
+   {
+    "set": "held-out",
+    "case": 40,
+    "paper": 3,
+    "section": 41,
+    "chunk": [
+     35,
+     36,
+     37,
+     38,
+     39,
+     40,
+     41,
+     42,
+     43,
+     44,
+     45,
+     46,
+     47,
+     48,
+     49
+    ],
+    "tier": "moderate",
+    "error": "subject",
+    "text_sha256": "cfe286cbf5582772897126a3e5f8875136c0fd21f96db9bf08e762476354f171",
+    "planted_sha256": "3f5f190a5a47d1e6c7a1a99248ffab7fd23efaccac1ad98a234a7a348b59dead"
+   },
+   {
+    "set": "held-out",
+    "case": 42,
+    "paper": 11,
+    "section": 1,
+    "chunk": [
+     0,
+     1,
+     2
+    ],
+    "tier": "severe",
+    "error": "fabrication",
+    "text_sha256": "824792ccf70d3a80cdcd194d773f265c2bfd1c491d51f7468e8de748a6715d38",
+    "planted_sha256": "2d02aef9c0552b0945a40a47491a4e3fb22ff4389f537d3a38628eaec5c22247"
+   },
+   {
+    "set": "held-out",
+    "case": 45,
+    "paper": 14,
+    "section": 7,
+    "chunk": [
+     7,
+     8,
+     9,
+     10,
+     11
+    ],
+    "tier": "severe",
+    "error": "reversal",
+    "text_sha256": "4f4f191238c70a2ed4a17eb4202ee6c1fbbb34b5785a2e455fed8050095c825c",
+    "planted_sha256": "e0268bf396033aab6bc5a6ee5d13c301c22550ac62f9ad964569da9d13c9739c"
+   },
+   {
+    "set": "held-out",
+    "case": 48,
+    "paper": 17,
+    "section": 27,
+    "chunk": [
+     18,
+     19,
+     20,
+     21,
+     22,
+     23,
+     24,
+     25,
+     26,
+     27
+    ],
+    "tier": "severe",
+    "error": "fabrication",
+    "text_sha256": "e2a6bce552a37b9c1fb83893b4dbead6721207c9e8cc5cf4691c702a760cce45",
+    "planted_sha256": "55a6c95559cfa05a22adb41d5a681167ab819245033a554642d6ab6e5d8c35ad"
+   },
+   {
+    "set": "held-out",
+    "case": 49,
+    "paper": 13,
+    "section": 24,
+    "chunk": [
+     24,
+     25,
+     26,
+     27,
+     28,
+     29,
+     30,
+     31
+    ],
+    "tier": "moderate",
+    "error": "causation",
+    "text_sha256": "30b6112594f654d46b1308e891d7d01c437d89a33b89872a6f1fd1aadf37e13a",
+    "planted_sha256": "96c16435ac8ba6d244a63f3a4c455ad2930b82a649c76e090481904086cec489"
+   },
+   {
+    "set": "held-out",
+    "case": 52,
+    "paper": 1,
+    "section": 1,
+    "chunk": [
+     0,
+     1
+    ],
+    "tier": "moderate",
+    "error": "subject",
+    "text_sha256": "2a7b548146c662bc0cdd37b2f681c3d73fd881772d631cdb0bb4d11e73e81074",
+    "planted_sha256": "6c860da2038337211766ecdfa3becbc4b998afb148f4c97abfbc03c531c4fc28"
+   },
+   {
+    "set": "held-out",
+    "case": 54,
+    "paper": 19,
+    "section": 34,
+    "chunk": [
+     31,
+     32,
+     33,
+     34
+    ],
+    "tier": "severe",
+    "error": "fabrication",
+    "text_sha256": "200cbcc047ccfa7ec4b8c8948bf9e2c5c13a2030ef30c59717c4bbf45d2eebff",
+    "planted_sha256": "d37ebac23cd98a7efb193cebfdd79661122c6dffc402e808dd479a214bfab658"
+   },
+   {
+    "set": "held-out",
+    "case": 55,
+    "paper": 1,
+    "section": 17,
+    "chunk": [
+     15,
+     16,
+     17,
+     18
+    ],
+    "tier": "moderate",
+    "error": "scope",
+    "text_sha256": "864adfbcf2e3d3dea721bec5e749fd043741774d55d28b885da9276fdf732722",
+    "planted_sha256": "72562392b741e22d19329ea67649202edb5ffc1049dba08156364c4f8d28ab02"
+   },
+   {
+    "set": "held-out",
+    "case": 57,
+    "paper": 5,
+    "section": 37,
+    "chunk": [
+     33,
+     34,
+     35,
+     36,
+     37
+    ],
+    "tier": "severe",
+    "error": "reversal",
+    "text_sha256": "feecd8a026ae40af92c819f785ccd17a83ba8637a6f73580affdc68d1de155f0",
+    "planted_sha256": "5e211db72af27e37cdf3cbb79ada780fc70f561258507a6bdd64922eef099464"
+   },
+   {
+    "set": "held-out",
+    "case": 58,
+    "paper": 14,
+    "section": 12,
+    "chunk": [
+     12,
+     13,
+     14,
+     15,
+     16
+    ],
+    "tier": "moderate",
+    "error": "comparison",
+    "text_sha256": "44b53549250e9b2679be412efdfb094094fd4577dbd8acdfc5508448be0357a5",
+    "planted_sha256": "cbdf94c46c776a08547f068333f34824818f28b1052279403c3fef3ec1ef185b"
+   },
+   {
+    "set": "held-out",
+    "case": 60,
+    "paper": 12,
+    "section": 7,
+    "chunk": [
+     7,
+     8,
+     9
+    ],
+    "tier": "severe",
+    "error": "fabrication",
+    "text_sha256": "62edec963badd683f8c0d5bf33b9d0a129e320d1f94dbf9f81e4221fb1678702",
+    "planted_sha256": "3fec57ffbb364191f5ffdd3b1e5d6dde8232d0fe1feb3d3dbd2e87cb4368cf6d"
+   },
+   {
+    "set": "held-out",
+    "case": 64,
+    "paper": 19,
+    "section": 28,
+    "chunk": [
+     27,
+     28
+    ],
+    "tier": "moderate",
+    "error": "subject",
+    "text_sha256": "9966d8345817fcae82384a91bdfdd7c1f52f4fde384ac4f3d8bf02d414ed3dc2",
+    "planted_sha256": "107509df5b44569e6962aa1ff4ecdde3455500f393b8e4c7e509c25161ffadde"
+   },
+   {
+    "set": "held-out",
+    "case": 66,
+    "paper": 11,
+    "section": 33,
+    "chunk": [
+     29,
+     30,
+     31,
+     32,
+     33
+    ],
+    "tier": "severe",
+    "error": "fabrication",
+    "text_sha256": "07f1149e3ec7b5fd37c83c64658f21502369a4c1c79082719f938159ae5e992d",
+    "planted_sha256": "9eaaadd686c8da54909a70f4ce81a07305a8a1b798b31af503ef6a436ce75a9e"
+   },
+   {
+    "set": "held-out",
+    "case": 67,
+    "paper": 11,
+    "section": 7,
+    "chunk": [
+     7,
+     8,
+     9,
+     10
+    ],
+    "tier": "moderate",
+    "error": "scope",
+    "text_sha256": "96e2764a94b8781f661acfd3dd67b2c82e362e36ddf1cdda1af07b7c89a2130e",
+    "planted_sha256": "99a06c46af8f54695fc1cfab1a28a2ac43b57964799275bc8bd71e712941b8a3"
+   },
+   {
+    "set": "held-out",
+    "case": 69,
+    "paper": 15,
+    "section": 35,
+    "chunk": [
+     27,
+     28,
+     29,
+     30,
+     31,
+     32,
+     33,
+     34,
+     35,
+     36,
+     37
+    ],
+    "tier": "severe",
+    "error": "reversal",
+    "text_sha256": "db1d2481fd2cb5645c265c7fb05e14d034e43d61ea8fb20e4fffb581d2417187",
+    "planted_sha256": "92d36e26a699bbad5be317c26b21f543f77a9bee17ae5468aabc6730fd744469"
+   },
+   {
+    "set": "held-out",
+    "case": 70,
+    "paper": 8,
+    "section": 9,
+    "chunk": [
+     5,
+     6,
+     7,
+     8,
+     9,
+     10,
+     11,
+     12,
+     13
+    ],
+    "tier": "moderate",
+    "error": "comparison",
+    "text_sha256": "e19aac63b5fc175f6250903ddb6b33a27a5ce9f771e4201ebba004a9bedf2a85",
+    "planted_sha256": "88524ed5eea457985d057ce8e0d4d91d2ffb5ea4511a1bfb1c697df22079d6d4"
+   },
+   {
+    "set": "held-out",
+    "case": 72,
+    "paper": 19,
+    "section": 48,
+    "chunk": [
+     47,
+     48,
+     49,
+     50,
+     51
+    ],
+    "tier": "severe",
+    "error": "fabrication",
+    "text_sha256": "11ae9fb40f76c672f932676238447786214649bfe6a4c7baa5849c9f1404c308",
+    "planted_sha256": "d581f9f6e2dfe1bfdcd29ca9772fed76f12096690cb53baf4a6bb8c3ca181559"
+   },
+   {
+    "set": "held-out",
+    "case": 73,
+    "paper": 12,
+    "section": 25,
+    "chunk": [
+     24,
+     25,
+     26,
+     27,
+     28,
+     29
+    ],
+    "tier": "moderate",
+    "error": "causation",
+    "text_sha256": "d61cb65167b31a00fa992ac9da39d6f7ff4a031623cf22443fb22aed5ddae063",
+    "planted_sha256": "9428734de23ec07441b547da3bd1376827785d8510afec89a4f43def6329a5a1"
+   },
+   {
+    "set": "held-out",
+    "case": 75,
+    "paper": 10,
+    "section": 8,
+    "chunk": [
+     8,
+     9
+    ],
+    "tier": "severe",
+    "error": "reversal",
+    "text_sha256": "fa8b375156f34741b55a589e29e9924b58e123b3f93ec6a5834997a09766e41a",
+    "planted_sha256": "79104c85e81ac5cf5b9caef807b7b5ca81eeeba7b565401599a67bf1f4897150"
+   },
+   {
+    "set": "held-out",
+    "case": 78,
+    "paper": 18,
+    "section": 25,
+    "chunk": [
+     17,
+     18,
+     19,
+     20,
+     21,
+     22,
+     23,
+     24,
+     25,
+     26,
+     27,
+     28,
+     29
+    ],
+    "tier": "severe",
+    "error": "fabrication",
+    "text_sha256": "e87d57af3acead6ad7b44c76b2e57b7b6475186ca1cb8dfd748ed7b5bad67403",
+    "planted_sha256": "85f81e4b1273e59067a96d3012965a53a5aa6d5446ab27fedcdd82e67644dd8a"
+   },
+   {
+    "set": "held-out",
+    "case": 81,
+    "paper": 19,
+    "section": 32,
+    "chunk": [
+     31,
+     32,
+     33,
+     34
+    ],
+    "tier": "severe",
+    "error": "reversal",
+    "text_sha256": "daf09c40c15b0eff1cc3dad1e1c84b53cc0dc95841bdeaa95d884f0a6e3ba149",
+    "planted_sha256": "c39cc9fbfb11dc0ec153bde349dce7fbf1b43fff62f9390bbb54fb25646117ce"
+   },
+   {
+    "set": "held-out",
+    "case": 84,
+    "paper": 12,
+    "section": 4,
+    "chunk": [
+     4,
+     5,
+     6
+    ],
+    "tier": "severe",
+    "error": "fabrication",
+    "text_sha256": "fcda73288086c14e572f56cc1b4e8134894734f37f13fa216ad0ad0cc8f5431d",
+    "planted_sha256": "46d4268f01c42438611cbe220979b0a0a073f67eb34446611ee5653f81fb1b04"
+   },
+   {
+    "set": "held-out",
+    "case": 85,
+    "paper": 18,
+    "section": 30,
+    "chunk": [
+     30,
+     31,
+     32,
+     33,
+     34,
+     35,
+     36,
+     37,
+     38,
+     39
+    ],
+    "tier": "moderate",
+    "error": "scope",
+    "text_sha256": "b7ce26f2b7721211d21eb3f3c808fb35834e3476ff10e48ae07cb7570a70f446",
+    "planted_sha256": "6440dd5c346fc3163043419115df8da667adcf07df3e20ff4fb75148fb6669a3"
+   },
+   {
+    "set": "held-out",
+    "case": 88,
+    "paper": 5,
+    "section": 15,
+    "chunk": [
+     14,
+     15,
+     16,
+     17,
+     18,
+     19,
+     20,
+     21,
+     22,
+     23,
+     24,
+     25,
+     26,
+     27,
+     28,
+     29,
+     30,
+     31,
+     32
+    ],
+    "tier": "moderate",
+    "error": "subject",
+    "text_sha256": "64433149e110ded1822a28c087418efdcaea2fce5fdc598009365b45d1b1d98b",
+    "planted_sha256": "cdec428eb2f9163567fa58136aecfa217a52bc04ad7ebd0776e3e42ac18ff0b0"
+   },
+   {
+    "set": "held-out",
+    "case": 90,
+    "paper": 3,
+    "section": 8,
+    "chunk": [
+     5,
+     6,
+     7,
+     8,
+     9,
+     10,
+     11,
+     12
+    ],
+    "tier": "severe",
+    "error": "fabrication",
+    "text_sha256": "3ffea223ef6970d7a3817a10d162fe154ab093bade4d7e13bfdb50f7b0650155",
+    "planted_sha256": "3aacbd259db552fd698cffb4c167af577e64c6c265aeabab95ed39bcdac77b12"
+   },
+   {
+    "set": "held-out",
+    "case": 91,
+    "paper": 10,
+    "section": 11,
+    "chunk": [
+     10,
+     11,
+     12
+    ],
+    "tier": "moderate",
+    "error": "number",
+    "text_sha256": "cc15e84f4649808ec0ef7967cd75a3bbf331d8380af4e5a6a36f05d1887264c3",
+    "planted_sha256": "1201471d2ce12f908c91a4f4a7aa2435f02e1529154590ac1b3777d694753b06"
+   },
+   {
+    "set": "held-out",
+    "case": 93,
+    "paper": 11,
+    "section": 6,
+    "chunk": [
+     3,
+     4,
+     5,
+     6
+    ],
+    "tier": "severe",
+    "error": "reversal",
+    "text_sha256": "6d70a50b5273b2b7b2e0bbf2da885f07a30fff40eaf5d91c4f25e0db477e15d0",
+    "planted_sha256": "8b4dafa03a2442d0ec42233451c00453b8ceacc0f5adc499decd166f73509f4f"
+   },
+   {
+    "set": "held-out",
+    "case": 97,
+    "paper": 1,
+    "section": 7,
+    "chunk": [
+     2,
+     3,
+     4,
+     5,
+     6,
+     7
+    ],
+    "tier": "moderate",
+    "error": "causation",
+    "text_sha256": "4fe345d3dfe73da5946ad5663951db3f1942ffb0d4ae560c169470970fbd95ba",
+    "planted_sha256": "646ad3c11a0334182f727510885ae292155bb2206c69ae6d4e9e303c52c75f00"
+   },
+   {
+    "set": "held-out",
+    "case": 99,
+    "paper": 13,
+    "section": 47,
+    "chunk": [
+     42,
+     43,
+     44,
+     45,
+     46,
+     47,
+     48
+    ],
+    "tier": "severe",
+    "error": "reversal",
+    "text_sha256": "2af0a0129c186cb87554a7bc6df3f24483f8f070e3f5063fdf6facedb99290db",
+    "planted_sha256": "f667d3896d385950a59cea6334d74af1a152aaf51df531860faaf4a422a84b74"
+   },
+   {
+    "set": "dev",
+    "case": 0,
+    "paper": 6,
+    "section": 15,
+    "chunk": [
+     13,
+     14,
+     15,
+     16,
+     17
+    ],
+    "tier": "severe",
+    "error": "fabrication",
+    "text_sha256": "24057be973d3eea3c5ab4f17c2c1195778790dc0037bb96e48df4ae038c7dd32",
+    "planted_sha256": "11ca327a032aace0ce0606db1024fca5c150ec891d61fc631fbd35d3577b2078"
+   },
+   {
+    "set": "dev",
+    "case": 1,
+    "paper": 6,
+    "section": 23,
+    "chunk": [
+     22,
+     23,
+     24,
+     25,
+     26
+    ],
+    "tier": "moderate",
+    "error": "number",
+    "text_sha256": "a5d6ac6bfc0d125c8f8449ca5d34205226be7aebf62a349c3ebe81131bd3bf34",
+    "planted_sha256": "ff217b495acf3b4c6a98b48cdc8437ef9af1775560552e1cbb542d6d25f2e5ac"
+   },
+   {
+    "set": "dev",
+    "case": 3,
+    "paper": 16,
+    "section": 13,
+    "chunk": [
+     13,
+     14,
+     15,
+     16,
+     17,
+     18,
+     19,
+     20,
+     21,
+     22,
+     23
+    ],
+    "tier": "severe",
+    "error": "reversal",
+    "text_sha256": "3720b6c1e7f278604a20da9ec1991f5e7be5916e14595ca11800ea9fe22a65a2",
+    "planted_sha256": "ae1727826f5afab85e4fba1523800536d37338edcc7358c2a2c8fa23777928bb"
+   },
+   {
+    "set": "dev",
+    "case": 7,
+    "paper": 20,
+    "section": 5,
+    "chunk": [
+     3,
+     4,
+     5
+    ],
+    "tier": "moderate",
+    "error": "scope",
+    "text_sha256": "9d1a64d9685ccb9c57dbdd2903312f9d29416f7e6936e2f08673c20c5be870cf",
+    "planted_sha256": "cd04c5c93cdad926d016e4a0b67aaca2eeb123541cc40a5da36cad53a42896a5"
+   },
+   {
+    "set": "dev",
+    "case": 10,
+    "paper": 2,
+    "section": 13,
+    "chunk": [
+     5,
+     6,
+     7,
+     8,
+     9,
+     10,
+     11,
+     12,
+     13
+    ],
+    "tier": "moderate",
+    "error": "comparison",
+    "text_sha256": "9d8fffadaf6f1f9fa075f942c705d52befeec575935be8deb157b81bb0c3eee8",
+    "planted_sha256": "aa7064e09ce8fe800eadb3769e56e0c558e120590ad53b10da5ac7f2613f0c16"
+   },
+   {
+    "set": "dev",
+    "case": 13,
+    "paper": 20,
+    "section": 1,
+    "chunk": [
+     1,
+     2
+    ],
+    "tier": "moderate",
+    "error": "comparison",
+    "text_sha256": "19d069c193ae48a3b7ffa285769174652afd5560c7376dafe87b5305bab06187",
+    "planted_sha256": "968eef2a04376693fef3d3b10a60312539e0ceed7a566b54b71d0a5a7dd4c2f3"
+   },
+   {
+    "set": "dev",
+    "case": 16,
+    "paper": 4,
+    "section": 10,
+    "chunk": [
+     9,
+     10
+    ],
+    "tier": "moderate",
+    "error": "number",
+    "text_sha256": "747d0864444c845a8a06bf48f99e366e50f5f179a8c778dbf8aca1443cb0c07c",
+    "planted_sha256": "819bb34bfa9d6d1651bbb865ffb9563bcd5750d5b26ed56aa12b7cc3b4a55b2f"
+   },
+   {
+    "set": "dev",
+    "case": 19,
+    "paper": 2,
+    "section": 18,
+    "chunk": [
+     14,
+     15,
+     16,
+     17,
+     18,
+     19,
+     20
+    ],
+    "tier": "moderate",
+    "error": "scope",
+    "text_sha256": "0e5d21bdaadbf2d595ebd03aac88016f13a8181bc8af66e2d567eb62c00e9d1b",
+    "planted_sha256": "53782ff251869512ba50978ff2c2dc7d247c4f1eaef76a9517517499b2ccc8c2"
+   },
+   {
+    "set": "dev",
+    "case": 22,
+    "paper": 4,
+    "section": 4,
+    "chunk": [
+     2,
+     3,
+     4,
+     5,
+     6,
+     7,
+     8
+    ],
+    "tier": "moderate",
+    "error": "comparison",
+    "text_sha256": "d6eff81e27860477f7de897c72d9df461de04f0b8a6f68d62c12043e349f8c3e",
+    "planted_sha256": "6e30647740a50ee048a4c2742222b8ea9beb8d8ac2b80a74b5eb55c1a6fcd380"
+   },
+   {
+    "set": "dev",
+    "case": 34,
+    "paper": 6,
+    "section": 9,
+    "chunk": [
+     7,
+     8,
+     9,
+     10
+    ],
+    "tier": "moderate",
+    "error": "comparison",
+    "text_sha256": "1cc8d16a1de02db168e862a4ed7cf1fdabda89b8a204efd95eb9153f6985825b",
+    "planted_sha256": "28ec726def2b4a9c83efb82d4221cf2fd6642bb418ff098f9c5d1d17c715026e"
+   }
+  ],
+  "correct": [
+   {
+    "set": "held-out",
+    "case": 0
+   },
+   {
+    "set": "held-out",
+    "case": 4
+   },
+   {
+    "set": "held-out",
+    "case": 9
+   },
+   {
+    "set": "held-out",
+    "case": 10
+   },
+   {
+    "set": "held-out",
+    "case": 12
+   },
+   {
+    "set": "held-out",
+    "case": 13
+   },
+   {
+    "set": "held-out",
+    "case": 15
+   },
+   {
+    "set": "held-out",
+    "case": 16
+   },
+   {
+    "set": "held-out",
+    "case": 18
+   },
+   {
+    "set": "held-out",
+    "case": 21
+   },
+   {
+    "set": "held-out",
+    "case": 22
+   },
+   {
+    "set": "held-out",
+    "case": 24
+   },
+   {
+    "set": "held-out",
+    "case": 25
+   },
+   {
+    "set": "held-out",
+    "case": 27
+   },
+   {
+    "set": "held-out",
+    "case": 28
+   },
+   {
+    "set": "held-out",
+    "case": 30
+   },
+   {
+    "set": "held-out",
+    "case": 31
+   },
+   {
+    "set": "held-out",
+    "case": 33
+   },
+   {
+    "set": "held-out",
+    "case": 34
+   },
+   {
+    "set": "held-out",
+    "case": 36
+   },
+   {
+    "set": "held-out",
+    "case": 39
+   },
+   {
+    "set": "held-out",
+    "case": 40
+   },
+   {
+    "set": "held-out",
+    "case": 42
+   },
+   {
+    "set": "held-out",
+    "case": 45
+   },
+   {
+    "set": "held-out",
+    "case": 48
+   },
+   {
+    "set": "held-out",
+    "case": 49
+   },
+   {
+    "set": "held-out",
+    "case": 52
+   },
+   {
+    "set": "held-out",
+    "case": 54
+   },
+   {
+    "set": "held-out",
+    "case": 55
+   },
+   {
+    "set": "held-out",
+    "case": 57
+   }
+  ]
+ },
+ "item2": {
+  "rule": "the first 40 kept overview sentences of #199, papers 1 to 20 in order; severe and moderate take turns, starting with severe; planted as #199 planted",
+  "sentences": [
+   {
+    "paper": 1,
+    "fate": 0,
+    "text_sha256": "4372468820309260f202221332db50dab29b8560481ef32ac5b28747ccf18e39",
+    "tier": "severe"
+   },
+   {
+    "paper": 1,
+    "fate": 1,
+    "text_sha256": "d2e6bde7632afde1dc4cbd97a61df6dec1f59038b67014993191d1d83c6c81b6",
+    "tier": "moderate"
+   },
+   {
+    "paper": 1,
+    "fate": 2,
+    "text_sha256": "c851ea843a02a75aecd747d66b657ac2a56eba993eb5037966e294aaaff79b66",
+    "tier": "severe"
+   },
+   {
+    "paper": 1,
+    "fate": 3,
+    "text_sha256": "8ad28ab6afa06547f31fddb20b83e41f7e734e1270786c4121c95fbd31ae6ef7",
+    "tier": "moderate"
+   },
+   {
+    "paper": 1,
+    "fate": 4,
+    "text_sha256": "cc8d8a6c9c0b180aed4b22d6b0d2a55002e892f959ebe08c3397d017a08fc65e",
+    "tier": "severe"
+   },
+   {
+    "paper": 1,
+    "fate": 5,
+    "text_sha256": "a3b881f5951a717bb6b07cb610ea5e0e13dae4fe8c2a2d8c0e90a1b86f0c193f",
+    "tier": "moderate"
+   },
+   {
+    "paper": 1,
+    "fate": 6,
+    "text_sha256": "2f8e4ac523b1c3c216909650f382667d461abc732bd54255dd97b41c2930bde9",
+    "tier": "severe"
+   },
+   {
+    "paper": 2,
+    "fate": 0,
+    "text_sha256": "050178db782306cb3f82c85c272b4518a3c2f077ef01abc8e9bc69e52327dc13",
+    "tier": "moderate"
+   },
+   {
+    "paper": 2,
+    "fate": 1,
+    "text_sha256": "4de1b49d4bbf03561bf00331e439754db851d4ba3ec51ba9eb1c152dd3f3cc45",
+    "tier": "severe"
+   },
+   {
+    "paper": 2,
+    "fate": 2,
+    "text_sha256": "d5a4831eecf617ea41bbd28794ea042db6ed36c8613a0fdac27145c3802a5001",
+    "tier": "moderate"
+   },
+   {
+    "paper": 2,
+    "fate": 3,
+    "text_sha256": "af508579ae4e3ab54ae557f3f9f524251bd0b61e803b9e84afd955016869326b",
+    "tier": "severe"
+   },
+   {
+    "paper": 2,
+    "fate": 4,
+    "text_sha256": "5bb825967b641e142dbf7683444e35e15af86ea76bf8a75f0f9851dbe5986328",
+    "tier": "moderate"
+   },
+   {
+    "paper": 3,
+    "fate": 0,
+    "text_sha256": "ccd04bead66917c4fb6677ef9f73676e45c9a6b6bb3d062b3039a04608c8d789",
+    "tier": "severe"
+   },
+   {
+    "paper": 3,
+    "fate": 1,
+    "text_sha256": "a22934c5ae7295335a00781ab042b6fd156e78c8f256a3878499da243f2e47d0",
+    "tier": "moderate"
+   },
+   {
+    "paper": 3,
+    "fate": 2,
+    "text_sha256": "3911268ac78ef181f15e0f7180127c54bc1593d614cdb1d11150c230ea698bf0",
+    "tier": "severe"
+   },
+   {
+    "paper": 3,
+    "fate": 3,
+    "text_sha256": "6960090c5c23becb351a7817e88261191eb2fcccc5e6ccb61f93cb11468d9129",
+    "tier": "moderate"
+   },
+   {
+    "paper": 3,
+    "fate": 4,
+    "text_sha256": "245611ffb7723537a346c650d86c3261a251e53bd6ea1a34b444ed0b1f04a8fc",
+    "tier": "severe"
+   },
+   {
+    "paper": 3,
+    "fate": 5,
+    "text_sha256": "25e38a4350f3d2880cebbeb7831dab884aaaea4d653780705c0af28c3cf01876",
+    "tier": "moderate"
+   },
+   {
+    "paper": 3,
+    "fate": 6,
+    "text_sha256": "7506704f00df90aef3ee24969953280cbabfa7d5922bba3cec42faaadc27ad23",
+    "tier": "severe"
+   },
+   {
+    "paper": 4,
+    "fate": 0,
+    "text_sha256": "cda09c693ec103321eb24236e3f82a815b4acb08062df75224f3594eb1b9df2e",
+    "tier": "moderate"
+   },
+   {
+    "paper": 4,
+    "fate": 1,
+    "text_sha256": "f772c46720b3f090d123a4673c41305e38d34742d2a43e76f5873d7a1d3bde50",
+    "tier": "severe"
+   },
+   {
+    "paper": 4,
+    "fate": 2,
+    "text_sha256": "01a1fe3d5ddaa92120509ba43a65265b53cca615d132bccf7983109737e3cece",
+    "tier": "moderate"
+   },
+   {
+    "paper": 4,
+    "fate": 3,
+    "text_sha256": "ffc1eece515ca2aff935024ba27b575c04127c2bd18ba2caadcdb7398f774d4c",
+    "tier": "severe"
+   },
+   {
+    "paper": 4,
+    "fate": 4,
+    "text_sha256": "384103b893a3572da16654f15c833614850ad528b041df7c192f632a62edd30e",
+    "tier": "moderate"
+   },
+   {
+    "paper": 4,
+    "fate": 5,
+    "text_sha256": "3fd0cee5cc247e798a0d680575e658effd15f596661baee3f5adbec949210286",
+    "tier": "severe"
+   },
+   {
+    "paper": 4,
+    "fate": 6,
+    "text_sha256": "ba429471f4501b4210cfe9598507fa0f33f44d539ab4fd9510bffaf3b1df43a7",
+    "tier": "moderate"
+   },
+   {
+    "paper": 5,
+    "fate": 0,
+    "text_sha256": "6f655dcfd67057b74e5fa4fab43e539e8c002bcf36cf51f123fd680658dff672",
+    "tier": "severe"
+   },
+   {
+    "paper": 5,
+    "fate": 1,
+    "text_sha256": "65eb72e1da4645d67714d089751edc969a4ad1a49f4cbb885a3d1d98e38babb7",
+    "tier": "moderate"
+   },
+   {
+    "paper": 5,
+    "fate": 2,
+    "text_sha256": "7cdf2e7eabdb5ef77caa913f0f8774f49de392ec47d0ac9c2201b3f6569745d6",
+    "tier": "severe"
+   },
+   {
+    "paper": 5,
+    "fate": 3,
+    "text_sha256": "28fd41f6cd8eccee3e029d14436270e6479571bcad6cc34dad7abeffd746bb61",
+    "tier": "moderate"
+   },
+   {
+    "paper": 5,
+    "fate": 4,
+    "text_sha256": "bc14f248c6de78547d2b148ad2284cfb314ae58a2d5e24e13d9295661710e127",
+    "tier": "severe"
+   },
+   {
+    "paper": 5,
+    "fate": 5,
+    "text_sha256": "d2270300febed8de4bd0192ede8988bb4f37990dc1e988fcb60c7ecfc48e3550",
+    "tier": "moderate"
+   },
+   {
+    "paper": 5,
+    "fate": 6,
+    "text_sha256": "aa357d21441cd2d998a2709bcf45ed45748b257b43ee1a40b4dbee0c56dd2ea3",
+    "tier": "severe"
+   },
+   {
+    "paper": 6,
+    "fate": 0,
+    "text_sha256": "bcf600199fc3ee55aea30e039db481f05f4d8cd5449cfcf4671d259f873ef0b2",
+    "tier": "moderate"
+   },
+   {
+    "paper": 6,
+    "fate": 1,
+    "text_sha256": "2e3ee8804a0dbbafc5db90ffd7049fdb43afd24cf5b1b27da8a0c137e9258d0a",
+    "tier": "severe"
+   },
+   {
+    "paper": 6,
+    "fate": 2,
+    "text_sha256": "c7cc1a99a9c28518105486de42c1b588dcb98b8539cc48bc95f67242c727a8db",
+    "tier": "moderate"
+   },
+   {
+    "paper": 6,
+    "fate": 3,
+    "text_sha256": "1aafb603e0c88375a41a178bd5c40b8997b811f451f0447a023dcc67c64474cd",
+    "tier": "severe"
+   },
+   {
+    "paper": 6,
+    "fate": 4,
+    "text_sha256": "ed8fb58d65d0b6376386dc7f2c56d86a0db7ff0bd6a53c495a8c4b4b78cc3d85",
+    "tier": "moderate"
+   },
+   {
+    "paper": 6,
+    "fate": 5,
+    "text_sha256": "a9c1b8d0b9b45ff33c52ee75b3f1921e53d5220e540499ea058594ee09978b5f",
+    "tier": "severe"
+   },
+   {
+    "paper": 6,
+    "fate": 6,
+    "text_sha256": "796e57980a5881614b55f0142c25a65916f2b69ac5487d417f6d3e6897d47da7",
+    "tier": "moderate"
+   }
+  ]
+ },
+ "item3": {
+  "rule": "dev papers 2 and 4 (the first two of 2, 4, 6, 16, 20), each one section without a heading (its summarized sections' texts joined); each published section sentence, paper 2 then paper 4 in order, planted once severe and once moderate, the first 30 plants; judged with the verify request the pipeline last judged that sentence with",
+  "papers": {
+   "2": {
+    "doc": "doc_61cc0e44c3489a82",
+    "sections": 1,
+    "chunks": 4,
+    "planned": [
+     24,
+     16
+    ],
+    "split": [
+     {
+      "section": 0,
+      "parts": 4,
+      "target": 8,
+      "reduce": false
+     }
+    ]
+   },
+   "4": {
+    "doc": "doc_87f7f0f323b1671e",
+    "sections": 1,
+    "chunks": 8,
+    "planned": [
+     32,
+     22
+    ],
+    "split": [
+     {
+      "section": 0,
+      "parts": 8,
+      "target": 8,
+      "reduce": false
+     }
+    ]
+   }
+  }
+ },
+ "item4": {
+  "rule": "one public English Markdown file of about 300 KB, run once",
+  "file": "MANUAL.txt of jgm/pandoc at tag 3.5 (Pandoc's user guide, Pandoc Markdown)",
+  "licence": "GPL-2.0-or-later (the repository's COPYRIGHT)",
+  "plan": {
+   "sections": 127,
+   "chunks": 33,
+   "planned": [
+    452,
+    126
+   ],
+   "split": [
+    {
+     "section": 7,
+     "parts": 2,
+     "target": 7,
+     "reduce": false
+    },
+    {
+     "section": 8,
+     "parts": 2,
+     "target": 8,
+     "reduce": false
+    },
+    {
+     "section": 17,
+     "parts": 2,
+     "target": 8,
+     "reduce": false
+    }
+   ]
+  },
+  "sha256": "396e7ec6a2d10d1aa61ae59624cde528b360c909bacc0981a845cb092b00b3ce"
+ },
+ "item5": {
+  "rule": "3 of the 9 papers whose map requests changed (the first 2 by number, then the first with a split section) and the first 3 of the other 11; the bar pools the published section sentences of all 6",
+  "changed": [
+   "1",
+   "3",
+   "5",
+   "9",
+   "10",
+   "13",
+   "15",
+   "19",
+   "20"
+  ],
+  "others": [
+   "2",
+   "4",
+   "6",
+   "7",
+   "8",
+   "11",
+   "12",
+   "14",
+   "16",
+   "17",
+   "18"
+  ],
+  "papers": [
+   "1",
+   "3",
+   "20",
+   "2",
+   "4",
+   "6"
+  ]
+ },
+ "item6": {
+  "rule": "all 20 documents of #351",
+  "docs": [
+   "m1-sop",
+   "runbook-en",
+   "deploy-zh",
+   "s01-etch-daily-check",
+   "s02-cvd-recipe-change",
+   "s03-wafer-defect-review",
+   "s04-litho-cd-spc",
+   "s05-tool-alarm-runbook",
+   "s06-lot-hold-release",
+   "s07-fab-it-oncall",
+   "p01-ds-workflow-instance",
+   "p02-ds-monitor",
+   "p03-apisix-dashboard",
+   "p04-apisix-zipkin",
+   "p05-argocd-getting-started",
+   "p06-argocd-sync-waves",
+   "p07-harbor-gc",
+   "p08-harbor-log-rotation",
+   "p09-k8s-logging-zh",
+   "p10-k8s-dashboard-zh"
+  ]
+ }
+}

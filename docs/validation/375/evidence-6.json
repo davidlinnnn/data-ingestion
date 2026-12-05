@@ -1,0 +1,961 @@
+{
+ "item": "6",
+ "rows": [
+  {
+   "id": "m1-sop",
+   "language": "zh-TW",
+   "sections": 1,
+   "chunks": 1,
+   "outcome": "no_text",
+   "calls": 0,
+   "cached": 0,
+   "tokens": 0,
+   "max_prompt_tokens": 0,
+   "summary": false,
+   "overview_sentences": 0,
+   "section_sentences": 0,
+   "prompt_tokens": 0,
+   "estimate_error_plain": null,
+   "estimate_error_fitted": null,
+   "fates": {
+    "section": {
+     "all": 0,
+     "kept": 0,
+     "rewritten": 0,
+     "dropped": 0,
+     "no_sources": 0
+    },
+    "overview": {
+     "all": 0,
+     "kept": 0,
+     "rewritten": 0,
+     "dropped": 0,
+     "no_sources": 0
+    },
+    "statements": {
+     "all": 0,
+     "kept": 0,
+     "rewritten": 0,
+     "dropped": 0,
+     "no_sources": 0
+    },
+    "condensed": {
+     "all": 0,
+     "kept": 0,
+     "rewritten": 0,
+     "dropped": 0,
+     "no_sources": 0
+    }
+   }
+  },
+  {
+   "id": "runbook-en",
+   "language": "en",
+   "sections": 1,
+   "chunks": 1,
+   "outcome": "no_text",
+   "calls": 0,
+   "cached": 0,
+   "tokens": 0,
+   "max_prompt_tokens": 0,
+   "summary": false,
+   "overview_sentences": 0,
+   "section_sentences": 0,
+   "prompt_tokens": 0,
+   "estimate_error_plain": null,
+   "estimate_error_fitted": null,
+   "fates": {
+    "section": {
+     "all": 0,
+     "kept": 0,
+     "rewritten": 0,
+     "dropped": 0,
+     "no_sources": 0
+    },
+    "overview": {
+     "all": 0,
+     "kept": 0,
+     "rewritten": 0,
+     "dropped": 0,
+     "no_sources": 0
+    },
+    "statements": {
+     "all": 0,
+     "kept": 0,
+     "rewritten": 0,
+     "dropped": 0,
+     "no_sources": 0
+    },
+    "condensed": {
+     "all": 0,
+     "kept": 0,
+     "rewritten": 0,
+     "dropped": 0,
+     "no_sources": 0
+    }
+   }
+  },
+  {
+   "id": "deploy-zh",
+   "language": "zh-TW",
+   "sections": 1,
+   "chunks": 1,
+   "outcome": "no_text",
+   "calls": 0,
+   "cached": 0,
+   "tokens": 0,
+   "max_prompt_tokens": 0,
+   "summary": false,
+   "overview_sentences": 0,
+   "section_sentences": 0,
+   "prompt_tokens": 0,
+   "estimate_error_plain": null,
+   "estimate_error_fitted": null,
+   "fates": {
+    "section": {
+     "all": 0,
+     "kept": 0,
+     "rewritten": 0,
+     "dropped": 0,
+     "no_sources": 0
+    },
+    "overview": {
+     "all": 0,
+     "kept": 0,
+     "rewritten": 0,
+     "dropped": 0,
+     "no_sources": 0
+    },
+    "statements": {
+     "all": 0,
+     "kept": 0,
+     "rewritten": 0,
+     "dropped": 0,
+     "no_sources": 0
+    },
+    "condensed": {
+     "all": 0,
+     "kept": 0,
+     "rewritten": 0,
+     "dropped": 0,
+     "no_sources": 0
+    }
+   }
+  },
+  {
+   "id": "s01-etch-daily-check",
+   "language": "zh-TW",
+   "sections": 1,
+   "chunks": 1,
+   "outcome": "success",
+   "calls": 5,
+   "cached": 0,
+   "tokens": 7961,
+   "max_prompt_tokens": 1638,
+   "summary": true,
+   "overview_sentences": 2,
+   "section_sentences": 2,
+   "prompt_tokens": 6917,
+   "estimate_error_plain": -0.2657,
+   "estimate_error_fitted": -0.1957,
+   "fates": {
+    "section": {
+     "all": 2,
+     "kept": 2,
+     "rewritten": 0,
+     "dropped": 0,
+     "no_sources": 0
+    },
+    "overview": {
+     "all": 2,
+     "kept": 2,
+     "rewritten": 0,
+     "dropped": 0,
+     "no_sources": 0
+    },
+    "statements": {
+     "all": 0,
+     "kept": 0,
+     "rewritten": 0,
+     "dropped": 0,
+     "no_sources": 0
+    },
+    "condensed": {
+     "all": 0,
+     "kept": 0,
+     "rewritten": 0,
+     "dropped": 0,
+     "no_sources": 0
+    }
+   }
+  },
+  {
+   "id": "s02-cvd-recipe-change",
+   "language": "zh-TW",
+   "sections": 3,
+   "chunks": 1,
+   "outcome": "success",
+   "calls": 8,
+   "cached": 0,
+   "tokens": 13797,
+   "max_prompt_tokens": 2651,
+   "summary": true,
+   "overview_sentences": 3,
+   "section_sentences": 3,
+   "prompt_tokens": 11769,
+   "estimate_error_plain": -0.3135,
+   "estimate_error_fitted": -0.2587,
+   "fates": {
+    "section": {
+     "all": 3,
+     "kept": 3,
+     "rewritten": 0,
+     "dropped": 0,
+     "no_sources": 0
+    },
+    "overview": {
+     "all": 3,
+     "kept": 2,
+     "rewritten": 1,
+     "dropped": 0,
+     "no_sources": 0
+    },
+    "statements": {
+     "all": 0,
+     "kept": 0,
+     "rewritten": 0,
+     "dropped": 0,
+     "no_sources": 0
+    },
+    "condensed": {
+     "all": 0,
+     "kept": 0,
+     "rewritten": 0,
+     "dropped": 0,
+     "no_sources": 0
+    }
+   }
+  },
+  {
+   "id": "s03-wafer-defect-review",
+   "language": "zh-TW",
+   "sections": 1,
+   "chunks": 1,
+   "outcome": "success",
+   "calls": 4,
+   "cached": 0,
+   "tokens": 5233,
+   "max_prompt_tokens": 1349,
+   "summary": true,
+   "overview_sentences": 1,
+   "section_sentences": 1,
+   "prompt_tokens": 4646,
+   "estimate_error_plain": -0.3088,
+   "estimate_error_fitted": -0.215,
+   "fates": {
+    "section": {
+     "all": 1,
+     "kept": 1,
+     "rewritten": 0,
+     "dropped": 0,
+     "no_sources": 0
+    },
+    "overview": {
+     "all": 1,
+     "kept": 1,
+     "rewritten": 0,
+     "dropped": 0,
+     "no_sources": 0
+    },
+    "statements": {
+     "all": 0,
+     "kept": 0,
+     "rewritten": 0,
+     "dropped": 0,
+     "no_sources": 0
+    },
+    "condensed": {
+     "all": 0,
+     "kept": 0,
+     "rewritten": 0,
+     "dropped": 0,
+     "no_sources": 0
+    }
+   }
+  },
+  {
+   "id": "s04-litho-cd-spc",
+   "language": "zh-TW",
+   "sections": 1,
+   "chunks": 1,
+   "outcome": "success",
+   "calls": 4,
+   "cached": 0,
+   "tokens": 5255,
+   "max_prompt_tokens": 1220,
+   "summary": true,
+   "overview_sentences": 1,
+   "section_sentences": 1,
+   "prompt_tokens": 4244,
+   "estimate_error_plain": -0.3277,
+   "estimate_error_fitted": -0.2251,
+   "fates": {
+    "section": {
+     "all": 1,
+     "kept": 1,
+     "rewritten": 0,
+     "dropped": 0,
+     "no_sources": 0
+    },
+    "overview": {
+     "all": 1,
+     "kept": 1,
+     "rewritten": 0,
+     "dropped": 0,
+     "no_sources": 0
+    },
+    "statements": {
+     "all": 0,
+     "kept": 0,
+     "rewritten": 0,
+     "dropped": 0,
+     "no_sources": 0
+    },
+    "condensed": {
+     "all": 0,
+     "kept": 0,
+     "rewritten": 0,
+     "dropped": 0,
+     "no_sources": 0
+    }
+   }
+  },
+  {
+   "id": "s05-tool-alarm-runbook",
+   "language": "zh-TW",
+   "sections": 1,
+   "chunks": 1,
+   "outcome": "success",
+   "calls": 4,
+   "cached": 0,
+   "tokens": 4409,
+   "max_prompt_tokens": 1082,
+   "summary": true,
+   "overview_sentences": 1,
+   "section_sentences": 1,
+   "prompt_tokens": 3782,
+   "estimate_error_plain": -0.3186,
+   "estimate_error_fitted": -0.2034,
+   "fates": {
+    "section": {
+     "all": 1,
+     "kept": 1,
+     "rewritten": 0,
+     "dropped": 0,
+     "no_sources": 0
+    },
+    "overview": {
+     "all": 1,
+     "kept": 1,
+     "rewritten": 0,
+     "dropped": 0,
+     "no_sources": 0
+    },
+    "statements": {
+     "all": 0,
+     "kept": 0,
+     "rewritten": 0,
+     "dropped": 0,
+     "no_sources": 0
+    },
+    "condensed": {
+     "all": 0,
+     "kept": 0,
+     "rewritten": 0,
+     "dropped": 0,
+     "no_sources": 0
+    }
+   }
+  },
+  {
+   "id": "s06-lot-hold-release",
+   "language": "zh-TW",
+   "sections": 2,
+   "chunks": 1,
+   "outcome": "success",
+   "calls": 8,
+   "cached": 0,
+   "tokens": 12059,
+   "max_prompt_tokens": 1514,
+   "summary": true,
+   "overview_sentences": 2,
+   "section_sentences": 2,
+   "prompt_tokens": 9600,
+   "estimate_error_plain": -0.2943,
+   "estimate_error_fitted": -0.2272,
+   "fates": {
+    "section": {
+     "all": 2,
+     "kept": 1,
+     "rewritten": 1,
+     "dropped": 0,
+     "no_sources": 0
+    },
+    "overview": {
+     "all": 2,
+     "kept": 2,
+     "rewritten": 0,
+     "dropped": 0,
+     "no_sources": 0
+    },
+    "statements": {
+     "all": 0,
+     "kept": 0,
+     "rewritten": 0,
+     "dropped": 0,
+     "no_sources": 0
+    },
+    "condensed": {
+     "all": 0,
+     "kept": 0,
+     "rewritten": 0,
+     "dropped": 0,
+     "no_sources": 0
+    }
+   }
+  },
+  {
+   "id": "s07-fab-it-oncall",
+   "language": "zh-TW",
+   "sections": 1,
+   "chunks": 1,
+   "outcome": "success",
+   "calls": 4,
+   "cached": 0,
+   "tokens": 4496,
+   "max_prompt_tokens": 1114,
+   "summary": true,
+   "overview_sentences": 1,
+   "section_sentences": 1,
+   "prompt_tokens": 3904,
+   "estimate_error_plain": -0.3019,
+   "estimate_error_fitted": -0.1903,
+   "fates": {
+    "section": {
+     "all": 1,
+     "kept": 1,
+     "rewritten": 0,
+     "dropped": 0,
+     "no_sources": 0
+    },
+    "overview": {
+     "all": 1,
+     "kept": 1,
+     "rewritten": 0,
+     "dropped": 0,
+     "no_sources": 0
+    },
+    "statements": {
+     "all": 0,
+     "kept": 0,
+     "rewritten": 0,
+     "dropped": 0,
+     "no_sources": 0
+    },
+    "condensed": {
+     "all": 0,
+     "kept": 0,
+     "rewritten": 0,
+     "dropped": 0,
+     "no_sources": 0
+    }
+   }
+  },
+  {
+   "id": "p01-ds-workflow-instance",
+   "language": "zh-Hans",
+   "sections": 2,
+   "chunks": 1,
+   "outcome": "success",
+   "calls": 5,
+   "cached": 0,
+   "tokens": 7217,
+   "max_prompt_tokens": 1776,
+   "summary": true,
+   "overview_sentences": 2,
+   "section_sentences": 2,
+   "prompt_tokens": 6348,
+   "estimate_error_plain": -0.1953,
+   "estimate_error_fitted": -0.119,
+   "fates": {
+    "section": {
+     "all": 2,
+     "kept": 2,
+     "rewritten": 0,
+     "dropped": 0,
+     "no_sources": 0
+    },
+    "overview": {
+     "all": 2,
+     "kept": 2,
+     "rewritten": 0,
+     "dropped": 0,
+     "no_sources": 0
+    },
+    "statements": {
+     "all": 0,
+     "kept": 0,
+     "rewritten": 0,
+     "dropped": 0,
+     "no_sources": 0
+    },
+    "condensed": {
+     "all": 0,
+     "kept": 0,
+     "rewritten": 0,
+     "dropped": 0,
+     "no_sources": 0
+    }
+   }
+  },
+  {
+   "id": "p02-ds-monitor",
+   "language": "zh-Hans",
+   "sections": 2,
+   "chunks": 1,
+   "outcome": "success",
+   "calls": 7,
+   "cached": 0,
+   "tokens": 10621,
+   "max_prompt_tokens": 1507,
+   "summary": true,
+   "overview_sentences": 2,
+   "section_sentences": 2,
+   "prompt_tokens": 9062,
+   "estimate_error_plain": -0.185,
+   "estimate_error_fitted": -0.1192,
+   "fates": {
+    "section": {
+     "all": 2,
+     "kept": 1,
+     "rewritten": 1,
+     "dropped": 0,
+     "no_sources": 0
+    },
+    "overview": {
+     "all": 2,
+     "kept": 2,
+     "rewritten": 0,
+     "dropped": 0,
+     "no_sources": 0
+    },
+    "statements": {
+     "all": 0,
+     "kept": 0,
+     "rewritten": 0,
+     "dropped": 0,
+     "no_sources": 0
+    },
+    "condensed": {
+     "all": 0,
+     "kept": 0,
+     "rewritten": 0,
+     "dropped": 0,
+     "no_sources": 0
+    }
+   }
+  },
+  {
+   "id": "p03-apisix-dashboard",
+   "language": "zh-Hans",
+   "sections": 5,
+   "chunks": 1,
+   "outcome": "success",
+   "calls": 13,
+   "cached": 0,
+   "tokens": 21444,
+   "max_prompt_tokens": 2431,
+   "summary": true,
+   "overview_sentences": 4,
+   "section_sentences": 4,
+   "prompt_tokens": 17946,
+   "estimate_error_plain": -0.245,
+   "estimate_error_fitted": -0.1939,
+   "fates": {
+    "section": {
+     "all": 4,
+     "kept": 3,
+     "rewritten": 1,
+     "dropped": 0,
+     "no_sources": 0
+    },
+    "overview": {
+     "all": 4,
+     "kept": 2,
+     "rewritten": 2,
+     "dropped": 0,
+     "no_sources": 0
+    },
+    "statements": {
+     "all": 0,
+     "kept": 0,
+     "rewritten": 0,
+     "dropped": 0,
+     "no_sources": 0
+    },
+    "condensed": {
+     "all": 0,
+     "kept": 0,
+     "rewritten": 0,
+     "dropped": 0,
+     "no_sources": 0
+    }
+   }
+  },
+  {
+   "id": "p04-apisix-zipkin",
+   "language": "zh-Hans",
+   "sections": 8,
+   "chunks": 1,
+   "outcome": "success",
+   "calls": 6,
+   "cached": 0,
+   "tokens": 10158,
+   "max_prompt_tokens": 2086,
+   "summary": true,
+   "overview_sentences": 3,
+   "section_sentences": 3,
+   "prompt_tokens": 8921,
+   "estimate_error_plain": -0.2503,
+   "estimate_error_fitted": -0.1906,
+   "fates": {
+    "section": {
+     "all": 3,
+     "kept": 3,
+     "rewritten": 0,
+     "dropped": 0,
+     "no_sources": 0
+    },
+    "overview": {
+     "all": 3,
+     "kept": 3,
+     "rewritten": 0,
+     "dropped": 0,
+     "no_sources": 0
+    },
+    "statements": {
+     "all": 0,
+     "kept": 0,
+     "rewritten": 0,
+     "dropped": 0,
+     "no_sources": 0
+    },
+    "condensed": {
+     "all": 0,
+     "kept": 0,
+     "rewritten": 0,
+     "dropped": 0,
+     "no_sources": 0
+    }
+   }
+  },
+  {
+   "id": "p05-argocd-getting-started",
+   "language": "en",
+   "sections": 8,
+   "chunks": 2,
+   "outcome": "success",
+   "calls": 16,
+   "cached": 0,
+   "tokens": 26014,
+   "max_prompt_tokens": 3710,
+   "summary": true,
+   "overview_sentences": 4,
+   "section_sentences": 8,
+   "prompt_tokens": 22276,
+   "estimate_error_plain": -0.1078,
+   "estimate_error_fitted": -0.0495,
+   "fates": {
+    "section": {
+     "all": 8,
+     "kept": 6,
+     "rewritten": 2,
+     "dropped": 0,
+     "no_sources": 0
+    },
+    "overview": {
+     "all": 5,
+     "kept": 4,
+     "rewritten": 0,
+     "dropped": 1,
+     "no_sources": 0
+    },
+    "statements": {
+     "all": 0,
+     "kept": 0,
+     "rewritten": 0,
+     "dropped": 0,
+     "no_sources": 0
+    },
+    "condensed": {
+     "all": 0,
+     "kept": 0,
+     "rewritten": 0,
+     "dropped": 0,
+     "no_sources": 0
+    }
+   }
+  },
+  {
+   "id": "p06-argocd-sync-waves",
+   "language": "en",
+   "sections": 8,
+   "chunks": 2,
+   "outcome": "success",
+   "calls": 16,
+   "cached": 0,
+   "tokens": 31295,
+   "max_prompt_tokens": 3829,
+   "summary": true,
+   "overview_sentences": 5,
+   "section_sentences": 10,
+   "prompt_tokens": 26116,
+   "estimate_error_plain": -0.048,
+   "estimate_error_fitted": 0.0017,
+   "fates": {
+    "section": {
+     "all": 10,
+     "kept": 8,
+     "rewritten": 2,
+     "dropped": 0,
+     "no_sources": 0
+    },
+    "overview": {
+     "all": 5,
+     "kept": 4,
+     "rewritten": 1,
+     "dropped": 0,
+     "no_sources": 0
+    },
+    "statements": {
+     "all": 0,
+     "kept": 0,
+     "rewritten": 0,
+     "dropped": 0,
+     "no_sources": 0
+    },
+    "condensed": {
+     "all": 0,
+     "kept": 0,
+     "rewritten": 0,
+     "dropped": 0,
+     "no_sources": 0
+    }
+   }
+  },
+  {
+   "id": "p07-harbor-gc",
+   "language": "en",
+   "sections": 5,
+   "chunks": 1,
+   "outcome": "success",
+   "calls": 7,
+   "cached": 0,
+   "tokens": 11434,
+   "max_prompt_tokens": 2195,
+   "summary": true,
+   "overview_sentences": 4,
+   "section_sentences": 4,
+   "prompt_tokens": 9985,
+   "estimate_error_plain": -0.0849,
+   "estimate_error_fitted": -0.0266,
+   "fates": {
+    "section": {
+     "all": 4,
+     "kept": 4,
+     "rewritten": 0,
+     "dropped": 0,
+     "no_sources": 0
+    },
+    "overview": {
+     "all": 4,
+     "kept": 4,
+     "rewritten": 0,
+     "dropped": 0,
+     "no_sources": 0
+    },
+    "statements": {
+     "all": 0,
+     "kept": 0,
+     "rewritten": 0,
+     "dropped": 0,
+     "no_sources": 0
+    },
+    "condensed": {
+     "all": 0,
+     "kept": 0,
+     "rewritten": 0,
+     "dropped": 0,
+     "no_sources": 0
+    }
+   }
+  },
+  {
+   "id": "p08-harbor-log-rotation",
+   "language": "en",
+   "sections": 5,
+   "chunks": 1,
+   "outcome": "success",
+   "calls": 9,
+   "cached": 0,
+   "tokens": 12835,
+   "max_prompt_tokens": 1985,
+   "summary": true,
+   "overview_sentences": 4,
+   "section_sentences": 4,
+   "prompt_tokens": 10977,
+   "estimate_error_plain": -0.1384,
+   "estimate_error_fitted": -0.0753,
+   "fates": {
+    "section": {
+     "all": 4,
+     "kept": 3,
+     "rewritten": 1,
+     "dropped": 0,
+     "no_sources": 0
+    },
+    "overview": {
+     "all": 4,
+     "kept": 4,
+     "rewritten": 0,
+     "dropped": 0,
+     "no_sources": 0
+    },
+    "statements": {
+     "all": 0,
+     "kept": 0,
+     "rewritten": 0,
+     "dropped": 0,
+     "no_sources": 0
+    },
+    "condensed": {
+     "all": 0,
+     "kept": 0,
+     "rewritten": 0,
+     "dropped": 0,
+     "no_sources": 0
+    }
+   }
+  },
+  {
+   "id": "p09-k8s-logging-zh",
+   "language": "zh-Hans",
+   "sections": 12,
+   "chunks": 3,
+   "outcome": "success",
+   "calls": 14,
+   "cached": 0,
+   "tokens": 34788,
+   "max_prompt_tokens": 4511,
+   "summary": true,
+   "overview_sentences": 5,
+   "section_sentences": 14,
+   "prompt_tokens": 30258,
+   "estimate_error_plain": -0.1576,
+   "estimate_error_fitted": -0.111,
+   "fates": {
+    "section": {
+     "all": 14,
+     "kept": 13,
+     "rewritten": 1,
+     "dropped": 0,
+     "no_sources": 0
+    },
+    "overview": {
+     "all": 5,
+     "kept": 5,
+     "rewritten": 0,
+     "dropped": 0,
+     "no_sources": 0
+    },
+    "statements": {
+     "all": 0,
+     "kept": 0,
+     "rewritten": 0,
+     "dropped": 0,
+     "no_sources": 0
+    },
+    "condensed": {
+     "all": 0,
+     "kept": 0,
+     "rewritten": 0,
+     "dropped": 0,
+     "no_sources": 0
+    }
+   }
+  },
+  {
+   "id": "p10-k8s-dashboard-zh",
+   "language": "zh-Hans",
+   "sections": 10,
+   "chunks": 2,
+   "outcome": "success",
+   "calls": 14,
+   "cached": 0,
+   "tokens": 30346,
+   "max_prompt_tokens": 3944,
+   "summary": true,
+   "overview_sentences": 5,
+   "section_sentences": 6,
+   "prompt_tokens": 26871,
+   "estimate_error_plain": -0.1651,
+   "estimate_error_fitted": -0.1209,
+   "fates": {
+    "section": {
+     "all": 6,
+     "kept": 6,
+     "rewritten": 0,
+     "dropped": 0,
+     "no_sources": 0
+    },
+    "overview": {
+     "all": 5,
+     "kept": 3,
+     "rewritten": 2,
+     "dropped": 0,
+     "no_sources": 0
+    },
+    "statements": {
+     "all": 0,
+     "kept": 0,
+     "rewritten": 0,
+     "dropped": 0,
+     "no_sources": 0
+    },
+    "condensed": {
+     "all": 0,
+     "kept": 0,
+     "rewritten": 0,
+     "dropped": 0,
+     "no_sources": 0
+    }
+   }
+  }
+ ],
+ "overhead_per_request_fitted_on_english": {
+  "map": 286,
+  "verify": 49,
+  "repair": 63,
+  "reduce": 53
+ },
+ "with_summary": 17,
+ "spend": {
+  "sends": 144,
+  "prompt_tokens": 213622,
+  "completion_tokens": 35740,
+  "tokens": 249362,
+  "estimated_rows": 0,
+  "not_ok": {}
+ },
+ "raw_sha256": "3446690f06a96904abd569cbd15aaca917ff1f9fab4501c4890774ebafc978d8"
+}

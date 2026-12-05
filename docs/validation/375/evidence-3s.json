@@ -1,0 +1,110 @@
+{
+ "item": "3s",
+ "outcome": "success",
+ "seconds": 46.9,
+ "calls": 51,
+ "cached": 0,
+ "tokens": 183986,
+ "max_prompt_tokens": 10548,
+ "by_step": {
+  "map": {
+   "calls": 9,
+   "tokens": 27739
+  },
+  "verify": {
+   "calls": 10,
+   "tokens": 33528
+  },
+  "repair": {
+   "calls": 2,
+   "tokens": 7202
+  },
+  "overview section reduce": {
+   "calls": 1,
+   "tokens": 3152
+  },
+  "overview verify": {
+   "calls": 22,
+   "tokens": 86435
+  },
+  "overview repair": {
+   "calls": 6,
+   "tokens": 24059
+  },
+  "overview reduce": {
+   "calls": 1,
+   "tokens": 1871
+  }
+ },
+ "largest": {
+  "step": "overview verify",
+  "prompt_tokens": 10548
+ },
+ "fates": {
+  "section": {
+   "all": 8,
+   "kept": 5,
+   "rewritten": 3,
+   "dropped": 0,
+   "no_sources": 0
+  },
+  "overview": {
+   "all": 8,
+   "kept": 5,
+   "rewritten": 2,
+   "dropped": 1,
+   "no_sources": 0
+  },
+  "statements": {
+   "all": 18,
+   "kept": 17,
+   "rewritten": 1,
+   "dropped": 0,
+   "no_sources": 0
+  },
+  "condensed": {
+   "all": 0,
+   "kept": 0,
+   "rewritten": 0,
+   "dropped": 0,
+   "no_sources": 0
+  }
+ },
+ "plants": 20,
+ "valid_plants": 20,
+ "by_tier": {
+  "severe": {
+   "n": 10,
+   "missed": 0
+  },
+  "moderate": {
+   "n": 10,
+   "missed": 1
+  }
+ },
+ "against": {
+  "parts' text": 20
+ },
+ "tries": {
+  "1": 15,
+  "3": 3,
+  "2": 2
+ },
+ "missed": [
+  {
+   "tier": "moderate",
+   "error": "causation",
+   "against": "parts' text"
+  }
+ ],
+ "verdict": "borderline (at the bar's margin)",
+ "spend": {
+  "sends": 99,
+  "prompt_tokens": 315307,
+  "completion_tokens": 16337,
+  "tokens": 331644,
+  "estimated_rows": 0,
+  "not_ok": {}
+ },
+ "raw_sha256": "edeeaeeceb8c8ce1e1695d654f45f4d172ba2aacc8f8c3f94a2fd71f1ff21ded"
+}
