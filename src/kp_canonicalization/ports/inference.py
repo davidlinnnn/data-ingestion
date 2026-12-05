@@ -125,20 +125,26 @@ class OpenAIChat:
             self.total_s,
         )
         try:
-            data = json.loads(body)
-            message = data["choices"][0]["message"]
-            if not isinstance(message, dict):
-                raise ValueError("Missing response message")
-            return Completion(
-                message.get("content"),
-                message.get("refusal"),
-                data.get("model", ""),
-                data.get("system_fingerprint"),
-                data.get("usage", {}),
-                body,
-            )
+            return chat_completion(body)
         except (ValueError, KeyError, IndexError, TypeError) as exc:
             raise ServiceUnavailable("MALFORMED_RESPONSE") from exc
+
+
+def chat_completion(body: bytes) -> Completion:
+    """The Completion of a chat-completions response body; ValueError, KeyError, IndexError or
+    TypeError when it is not one."""
+    data = json.loads(body)
+    message = data["choices"][0]["message"]
+    if not isinstance(message, dict):
+        raise ValueError("Missing response message")
+    return Completion(
+        message.get("content"),
+        message.get("refusal"),
+        data.get("model", ""),
+        data.get("system_fingerprint"),
+        data.get("usage", {}),
+        body,
+    )
 
 
 class SystemOne:

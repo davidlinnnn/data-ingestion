@@ -16,7 +16,8 @@ import math
 from typing import Any, NoReturn
 
 from kp_canonicalization.identity import canonical_json
-from kp_canonicalization.methods import MethodOutput
+from kp_canonicalization.methods import InvalidOutput, MethodOutput
+from kp_canonicalization.ports.inference import Completion, chat_completion
 from kp_canonicalization.ports.object_store import ObjectNotFound, ObjectStore
 from kp_canonicalization.profile import Method
 from kp_canonicalization.stages import (
@@ -105,9 +106,10 @@ async def run_chunk(input: ChunkInput, ports: Ports, runtime: Runtime) -> None:
     """Write {prefix}/chunks/{index}.json, unless it exists: the package's chunk(excerpt, ask) of
     {prefix}/excerpts/{index}.json plus {"steps": {step: {"calls", "prompt_tokens",
     "completion_tokens"}}, "responses": [names under prefix]} of this call's answers.
-    ask(step, request, parse) is Sends.send in directory "{item_id}/c{index}" (no deadline: the
-    workflow's budget cancels the Activity), storing each answer body at
-    {prefix}/responses/{sha256}.json before it returns.
+    ask(step, request, parse) is _ask(): Sends.send in directory "{item_id}/c{index}" (no
+    deadline: the workflow's budget cancels the Activity), storing each answer body at
+    {prefix}/responses/{sha256}.json before it returns, unless an earlier attempt of this
+    Activity was already answered for the request.
 
     The cap counts the summary method's sends in the attempt (Sends.start with the directory),
     limit request_cap.per_section x (summarized sections) + request_cap.extra.
@@ -133,7 +135,8 @@ async def run_chunk(input: ChunkInput, ports: Ports, runtime: Runtime) -> None:
     sends = await _sends(ports, runtime, input.enrich, excerpt["count"], math.inf, directory)
     steps: Steps = {}
     responses: list[str] = []
-    ask = _ask(ports.store, sends, plan, method, directory, prefix, steps, responses)
+    earlier = await _earlier(ports.store, sends, directory)
+    ask = _ask(ports.store, sends, plan, method, directory, prefix, steps, responses, earlier)
     try:
         result = await method.package.chunk(excerpt, ask)
     except Exception as exc:
@@ -187,7 +190,8 @@ async def run_overview(input: OverviewInput, ports: Ports, runtime: Runtime) -> 
     for result in chunks:
         _add(steps, result["steps"])
         responses += result["responses"]
-    ask = _ask(ports.store, sends, plan, method, directory, prefix, steps, responses)
+    earlier = await _earlier(ports.store, sends, directory)
+    ask = _ask(ports.store, sends, plan, method, directory, prefix, steps, responses, earlier)
     try:
         output, record = await method.package.overview(document, chunks, ask)
     except Exception as exc:
@@ -243,6 +247,26 @@ async def _sends(
     return await Sends.start(ports, runtime, "summary", attempt, limit, deadline, directory)
 
 
+async def _earlier(store: ObjectStore, sends: Sends, directory: str) -> dict[str, list[str]]:
+    """What an earlier attempt of this Activity was answered, by request: params_digest -> the
+    result_digest of each of its receipts in directory that has an answer (result ok or
+    invalid), in send order. Empty on a first attempt."""
+    keys = sorted(
+        sends.receipts(directory), key=lambda key: int(key.rsplit("/", 1)[1].removesuffix(".json"))
+    )
+    gate = asyncio.Semaphore(STORE_CALLS_IN_FLIGHT)
+
+    async def read(key: str) -> dict[str, Any]:
+        async with gate:
+            return json.loads(await store.get(key))
+
+    earlier: dict[str, list[str]] = {}
+    for receipt in await asyncio.gather(*(read(key) for key in keys)):
+        if receipt.get("result") in ("ok", "invalid") and receipt.get("result_digest"):
+            earlier.setdefault(receipt["params_digest"], []).append(receipt["result_digest"])
+    return earlier
+
+
 def _ask(
     store: ObjectStore,
     sends: Sends,
@@ -252,20 +276,38 @@ def _ask(
     prefix: str,
     steps: Steps,
     responses: list[str],
+    earlier: dict[str, list[str]],
 ):
+    """ask(step, request, parse): parse of the answers earlier stored for the same request, in
+    order, the first that parses (a retried Activity sends nothing it was already answered);
+    otherwise Sends.send. Either way each answer is counted in steps and named in responses."""
+
+    def count(step: str, completion: Completion) -> None:
+        responses.append(f"responses/{sha256(completion.body)}.json")
+        usage = completion.usage
+        counts = {
+            "calls": 1,
+            "prompt_tokens": usage.get("prompt_tokens") or 0,
+            "completion_tokens": usage.get("completion_tokens") or 0,
+        }
+        _add(steps, {step: counts})
+
     async def ask(step: str, request: dict[str, Any], parse: Any) -> Any:
+        for digest in earlier.pop(sha256(canonical_json(request)), []):
+            try:
+                completion = chat_completion(await store.get(f"{prefix}/responses/{digest}.json"))
+            except ObjectNotFound:  # the worker stopped before storing it
+                break
+            count(step, completion)
+            try:
+                return parse(completion.content or "")
+            except InvalidOutput:
+                continue
         sent = await sends.send(plan.item_id, method.ref, directory, request, parse)
         for completion in sent.completions:
-            name = f"responses/{sha256(completion.body)}.json"
-            await store.put_if_absent(f"{prefix}/{name}", completion.body)
-            responses.append(name)
-            usage = completion.usage
-            counts = {
-                "calls": 1,
-                "prompt_tokens": usage.get("prompt_tokens") or 0,
-                "completion_tokens": usage.get("completion_tokens") or 0,
-            }
-            _add(steps, {step: counts})
+            await store.put_if_absent(f"{prefix}/responses/{sha256(completion.body)}.json",
+                                      completion.body)  # fmt: skip
+            count(step, completion)
         if sent.value is None:
             raise NoAnswer(sent.reason or "SERVICE_UNAVAILABLE")
         return sent.value

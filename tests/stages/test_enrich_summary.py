@@ -13,7 +13,12 @@ import pytest
 import tests.summary
 from kp_canonicalization.identity import canonical_json
 from kp_canonicalization.methods import canonical_mapping, document_summary
-from kp_canonicalization.ports.inference import FakeInference, ServiceUnavailable, completion
+from kp_canonicalization.ports.inference import (
+    Completion,
+    FakeInference,
+    ServiceUnavailable,
+    completion,
+)
 from kp_canonicalization.stages import (
     ChunkInput,
     EnrichInput,
@@ -1157,3 +1162,40 @@ def test_the_chunk_verify_request_is_built_from_sections_and_their_sentences():
     ]
     # one section with sentences is judged with the per-section request, as before #372
     assert alone == document_summary.verify_request(document, [1], ["B one."])
+
+
+async def test_a_retried_overview_reuses_the_answers_it_already_had(ports, runtime):
+    held = asyncio.Event()  # never set: the overview's verifies hang until it is cancelled
+
+    async def hang() -> Completion:
+        await held.wait()
+        raise AssertionError("unreachable")
+
+    def reply_to(request: dict):
+        if step(request) == "verify" and "reduce" in steps(first):
+            return hang()
+        return reply(answer(request))
+
+    first = FakeInference(reply_to)
+    ports = dataclasses.replace(ports, summary=first)
+    input = await native(ports, runtime, summary_paper())
+    plan = await summary.run_sections(enrich(input), ports, runtime)
+    await summary.run_chunk(ChunkInput(enrich(input), plan, 0), ports, runtime)
+    overview = OverviewInput(enrich(input), plan, True, 900)
+    attempt = asyncio.ensure_future(summary.run_overview(overview, ports, runtime))
+    while steps(first).count("verify") < 3:  # the chunk's and the two overview sentences'
+        await asyncio.sleep(0)
+    attempt.cancel()  # the worker is gone; Temporal retries the Activity
+    with pytest.raises(asyncio.CancelledError):
+        await attempt
+    second = fake_llm()
+
+    retried = await summary.run_overview(
+        overview, dataclasses.replace(ports, summary=second), runtime
+    )
+
+    assert steps(second) == ["verify", "verify"]  # the reduce's answer is reused, not sent
+    (detail,) = (await records(ports, [retried])).values()
+    assert detail["outcome"] == "success" and len(detail["content"]["overview"]) == 2
+    record = json.loads(await ports.store.get(retried.ref.replace("outcome.json", "record.json")))
+    assert record["steps"]["reduce"]["calls"] == 1 and record["steps"]["verify"]["calls"] == 3
