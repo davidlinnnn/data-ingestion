@@ -192,9 +192,9 @@ Enrichment interpreting a whole Document into a short overview and summaries of
 its Sections, whose every statement cites the Source Evidence that supports it.
 A statement found unsupported is revised or removed before publication, and the
 removal is recorded in the processing record rather than shown to consumers. An
-overview statement that rests on long Sections is checked against those Sections'
-summaries rather than their text. It is distinct from a summary or abstract
-present in the source itself.
+overview statement whose cited Sections together exceed one chunk of text is
+checked against those Sections' published summary sentences rather than their
+text. It is distinct from a summary or abstract present in the source itself.
 _Avoid_: abstract
 
 **Section**:

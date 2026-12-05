@@ -354,19 +354,25 @@ profile is #83's question.
 **Document Summary.** `content` is `{overview: [{text, evidence: [{section_id}]}], sections:
 [{section_id, heading, sentences: [{text}]}]}`. A `section_id` is the block ref of the
 section's heading, or `#/body` for the text before the first heading. An overview sentence's
-evidence is the sections it names; a section sentence's evidence is its own section. This is
+evidence is the sections of the section sentences it cites (through any condensing step, which
+the method takes only above 200 section sentences); a section sentence's evidence is its own
+section. This is
 the method's own shape (`document-summary@3`), delivered unchanged: every sentence has its
 evidence, though not in a per-sentence `evidence_refs` field as #81's scope table worded it.
 
-Every published sentence was judged supported by a model against the text below, and a sentence
-judged unsupported was rewritten once or left out (#371). Sizes are the method's estimate: a CJK
-character counts 3, any other character 1; one request's share of text is 8,000.
+Every published sentence was judged supported by a model against the text described below (and
+the document's title, whose names a sentence may use), and a sentence judged unsupported was
+rewritten once or left out (#371). The judgement does not change the item's `status`. Sizes are
+the method's estimate: a Chinese or Japanese character (ideograph, kana, CJK punctuation or
+full-width form) counts 3, any other character 1. A chunk, the most source text one
+summarizing request takes, is 8,000.
 
 - A section sentence was judged against its section's text. A section larger than 8,000 is cut
   at paragraph boundaries into parts of at most 8,000 (a paragraph larger than that is cut
-  first); each of its sentences was judged against the text of the part or parts it was written
-  from, not the whole section. It is still one section, and its sentences' evidence is still the
-  section.
+  first); each of its sentences was judged against the text of the part or parts it cites, not
+  the whole section. When the section has more parts than sentences, each part first writes
+  statements that are not published and not judged, and the section's sentences are written from
+  them. It is still one section, and its sentences' evidence is still the section.
 - An overview sentence was judged against the text of the sections in its evidence when that
   text totals at most 8,000. Otherwise it was judged against those sections' published
   sentences, so it rests on their text only through those sentences.
