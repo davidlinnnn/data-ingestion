@@ -1630,8 +1630,8 @@ def plan_of(document: dict) -> SummaryPlan:
     return SummaryPlan("i", "k", None, chunks, None, chunk_requests, overview_requests)
 
 
-def counts(plan: SummaryPlan) -> tuple[int, int]:
-    return plan.chunks, plan.overview_requests
+def counts(plan: SummaryPlan) -> tuple[int, int, int]:
+    return plan.chunks, plan.chunk_requests, plan.overview_requests
 
 
 def test_a_document_of_up_to_16_chunks_keeps_the_900_s_budget(md_runtime_values):
@@ -1653,6 +1653,20 @@ def test_the_budget_of_2400_chunks_lets_them_finish_4_at_a_time_at_2_4_s_a_reque
     needed = 2400 / 4 * 2 * 2.4 + math.ceil(plan.overview_requests / 4) * 2.4
     assert needed <= budget <= 4 * needed
     assert overview == math.ceil(plan.overview_requests / 4) * 2.4
+
+
+def test_a_chunk_of_many_sections_gets_a_round_per_its_share_of_a_workers_requests(
+    md_runtime_values,
+):
+    document = manual(15 * 400, 520)  # 400 chunks of 15 sections of one sentence each
+
+    plan = plan_of(document)
+    budget, overview = budgets(md_runtime_values, *counts(plan))
+
+    # #394: a map, 15 verifies, then 15 repairs and 15 verifies; 4 chunks share a worker's 16
+    # requests at once, so a chunk's 46 take ceil(46 / 4) = 12 rounds, not CHUNK_ROUNDS (4)
+    assert (plan.chunks, plan.chunk_requests) == (400, 400 * 46)
+    assert budget == pytest.approx(400 / 4 * 12 * 2.4 + overview)
 
 
 @pytest.fixture

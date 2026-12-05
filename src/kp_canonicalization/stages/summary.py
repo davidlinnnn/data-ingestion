@@ -60,20 +60,24 @@ class NoAnswer(Exception):
         self.reason = reason
 
 
-CHUNK_ROUNDS = 4  # a chunk's map, verify, a repair and its verify, one after another
+CHUNK_ROUNDS = 4  # a chunk's map, its verifies, the repairs and their verifies, one after another
 
 
-def budgets(runtime: dict[str, Any], chunks: int, overview_requests: int) -> tuple[float, float]:
+def budgets(
+    runtime: dict[str, Any], chunks: int, chunk_requests: int, overview_requests: int
+) -> tuple[float, float]:
     """(the summary's budget, the overview Activity's least share of it), in seconds, of a plan
-    of chunks and overview_requests (#372). With s = summary_s_per_request and n =
-    summary_concurrency_per_document (runtime): the overview's share is ceil(overview_requests
-    / n) x s, the chunks' ceil(chunks / n) x CHUNK_ROUNDS x s, and the budget their sum, at
-    least summary_budget_s."""
+    of chunks, chunk_requests and overview_requests (#372). With s = summary_s_per_request, n =
+    summary_concurrency_per_document and r = summary_requests_per_worker (runtime): the
+    overview's share is ceil(overview_requests / n) x s; the chunks' is ceil(chunks / n) x rounds
+    x s, rounds being CHUNK_ROUNDS or, when more, a chunk's mean planned requests at r / n at once
+    (n chunks sharing one worker's requests, #394); the budget is their sum, at least
+    summary_budget_s."""
     s, n = runtime["summary_s_per_request"], runtime["summary_concurrency_per_document"]
     overview = math.ceil(overview_requests / n) * s
-    return max(
-        runtime["summary_budget_s"], math.ceil(chunks / n) * CHUNK_ROUNDS * s + overview
-    ), overview
+    share = runtime["summary_requests_per_worker"] / n
+    rounds = max(CHUNK_ROUNDS, math.ceil(chunk_requests / max(chunks, 1) / share))
+    return max(runtime["summary_budget_s"], math.ceil(chunks / n) * rounds * s + overview), overview
 
 
 def _method(runtime: Runtime) -> Method:
@@ -124,7 +128,9 @@ async def run_sections(input: EnrichInput, ports: Ports, runtime: Runtime) -> Su
     await asyncio.gather(*(write(index) for index in range(len(document["chunks"]))))
     chunk_requests, overview_requests = method.package.planned(document)
     chunks = len(document["chunks"])
-    budget_s, overview_share_s = budgets(runtime.profile.runtime, chunks, overview_requests)
+    budget_s, overview_share_s = budgets(
+        runtime.profile.runtime, chunks, chunk_requests, overview_requests
+    )
     return SummaryPlan(item_id, key, sections, chunks, None, chunk_requests, overview_requests,
                        budget_s, overview_share_s, CHUNKS_PER_CHILD, REPORT_EVERY_S)  # fmt: skip
 
