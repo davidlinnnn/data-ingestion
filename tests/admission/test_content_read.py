@@ -570,12 +570,32 @@ async def health_while_reading(conn, pool) -> list[float]:
         "watchdog dumps:",
         *(f"=== at {t - lo:+.3f}\n{d}" for t, d in dumps if lo <= t <= hi + 0.3),
     ]
-    DBG["report"] = "\n".join(lines)
+    pauses, start = [], None
+    for t, w in events:
+        if w.startswith("gc start"):
+            start = (t, w)
+        elif w.startswith("gc stop") and start:
+            pauses.append((t - start[0], start[1], start[0] - lo))
+            start = None
+    longest = max(pauses, default=(0.0, "", 0.0))
+    DBG["summary"] = (
+        f"gap {gaps[worst]:.3f}@{worst}/{len(gaps)} beat {worst_beat[0]:.3f}"
+        f" gc {longest[0]:.3f} {longest[1]} at {longest[2]:+.3f} objects={len(gc.get_objects())}"
+    )
+    DBG["report"] = DBG["summary"] + "\n" + "\n".join(lines)
     return gaps
 
 
 async def test_light_requests_are_answered_while_a_large_object_streams(conn, pool):
-    gaps = await health_while_reading(conn, pool)
+    import warnings
+
+    summaries = []
+    for _ in range(20):  # [DEBUG-386] repeat in place to raise the red rate
+        gaps = await health_while_reading(conn, pool)
+        summaries.append(DBG["summary"])
+        if max(gaps) > 0.2:
+            break
+    warnings.warn("[DEBUG-386] " + " | ".join(summaries), stacklevel=1)
 
     assert len(gaps) >= 10  # the read took at least 3 chunks of 0.3 s
     # The first gap also holds the read's own start (its database query); a stall is >= 0.3 s.
