@@ -352,13 +352,28 @@ including those #298 found failing as `disputed`, and whether the reader rules s
 profile is #83's question.
 
 **Document Summary.** `content` is `{overview: [{text, evidence: [{section_id}]}], sections:
-[{section_id, heading, sentences: [{text}]}]}`. A `section_id` is the block ref of the
-section's heading, or `#/body` for the text before the first heading. An overview sentence's
-evidence is the sections that the statements it cites come from (through any condensing step,
-which the method takes when a document has many section sentences); a section sentence's
-evidence is its own section. This is the method's own shape (`document-summary@3`), delivered
-unchanged: every sentence has its evidence, though not in a per-sentence `evidence_refs` field
-as #81's scope table worded it.
+[{section_id, heading, sentences: [{text}], merged?: [{section_id}]}]}`. A `section_id` is the
+block ref of the section's heading, or `#/body` for the text before the first heading. An
+overview sentence's evidence is the sections that the statements it cites come from (through
+any condensing step, which the method takes when a document has many section sentences); a
+section sentence's evidence is its own section. This is the method's own shape
+(`document-summary@3`), delivered unchanged: every sentence has its evidence, though not in a
+per-sentence `evidence_refs` field as #81's scope table worded it.
+
+A section too short for sentences of its own (under the method's minimum size) is summarized
+with the section of its nearest enclosing heading, the nearest earlier heading of a higher
+level (#373). That section's text is then its own followed by the merged sections' text, in
+reading order and each under its heading; when the whole is still under the minimum it is
+merged one level up in turn. The section's entry lists every section merged into it in
+`merged`, so its sentences, and an overview sentence whose evidence names it, rest on its own
+text and that of the sections in `merged`. Each merged section is still listed, in reading
+order, with `sentences` `[]` and no `merged`. `merged` is present only on a section that has
+sections merged into it. A heading's level is the parsed document's: a Markdown heading's `#`
+count (setext: 1 for `=`, 2 for `-`), the level-1 `title` included; docling's layout model gives
+every PDF heading the same level, so no PDF section is merged. Nor is a section with no
+enclosing heading, such as a short section at a Markdown file's top level or the `#/body`
+section. A section under a heading the method does not summarize
+(a reference list, acknowledgements) is not merged into it.
 
 Every published sentence was judged supported by a model against the evidence described below
 (and the document's title, whose names a sentence may use), and a sentence judged unsupported
@@ -369,7 +384,8 @@ it was used, against the inputs it cites of the request that wrote it, so each c
 judgements ends at the document's text. Sizes are the method's own estimate of tokens, and the
 chunk and the full-text limit below are the method's constants.
 
-- A section sentence was judged against its section's text. A section larger than a chunk is cut
+- A section sentence was judged against its section's text, which for a section with `merged`
+  includes the merged sections' text. A section larger than a chunk is cut
   at paragraph boundaries into parts of at most a chunk (a paragraph larger than a chunk is cut
   first). When the section has no more parts than its planned number of sentences, each sentence
   was written from one part and judged against that part's text. Otherwise each part first wrote
@@ -508,7 +524,7 @@ defect in one of those is not caught here.
 | `SCHEMA` | The content has exactly the fields of §3 with their types and values: `schema` is `canonical-content/v1`, every `status` is `unverified` or `disputed`, every locator's `kind` is one §3.2 lists with exactly its fields, every `omitted` `reason` is one §3.4 lists, on the entry (node or range) its row gives, a picture's `image` is `null` only with a `source_target`, `runtime_identity.docling_slim` is a string when present (whether the profile uses docling, §3.1, is not checked here); a `table-status` and a Document Summary `content` has exactly its §3.3 fields, or is `""` (no text) (other methods' `content` is their own) | `CANONICAL_INVALID` |
 | `REFERENCE_FORM` | Every reference (page `image`, picture `image` when not `null`, `evidence_refs`, manifest `ref`) matches §4's pattern | `CANONICAL_INVALID` |
 | `REFERENCE_UNLISTED` | Every reference used outside the manifest is in it, and every manifest entry is used | `CANONICAL_INVALID` |
-| `REFERENCE_UNRESOLVED` | Every `target_refs` entry is a block ref, a picture's `native_text` ref or `#`; every summary `section_id` is a block ref or `#/body`; block refs are unique; every `parent` is the ref of an earlier block; every table block without `grid` and every picture block with an `image` is the target of at least one enrichment, so its status or supplement can be found; no `table-status` entry targets a table with `grid`, and no enrichment a picture whose `image` is `null` | `CANONICAL_INVALID` |
+| `REFERENCE_UNRESOLVED` | Every `target_refs` entry is a block ref, a picture's `native_text` ref or `#`; every summary `section_id` is a block ref or `#/body`; every section a summary section lists in `merged` is another section listed in that summary, with no sentences, and is listed in no other `merged`; block refs are unique; every `parent` is the ref of an earlier block; every table block without `grid` and every picture block with an `image` is the target of at least one enrichment, so its status or supplement can be found; no `table-status` entry targets a table with `grid`, and no enrichment a picture whose `image` is `null` | `CANONICAL_INVALID` |
 | `COVERAGE` | PDF: every text, table and picture node of the assembly document is delivered once or listed in `omitted` under a rule of §3.4, and not both; each delivered text equals the node's `text`, or its `orig` when `text` is empty (#84 U1). *Markdown:* every non-blank line of the `main` file (§3.4 says which lines count as blank) is inside the `locators` of a delivered block or an `omitted` range, and each range's lines have its reason's form (front matter from line 1 between `---` lines, an HTML comment, a link reference definition, a thematic break: the line taken by itself, once its containers' markers and indentation are removed, has CommonMark §4.1's form, such as `---`). It reads the source file, not the parser's output, so a parser that drops a block fails it. *PPTX:* it reads the PPTX, not the model's output. For each shown slide, every non-empty paragraph of its shape tree (groups expanded) and every non-empty table cell, whitespace (Unicode `\s`) ignored, equals a string delivered on that slide, by the delivered item's own `pptx` locator (a cell of a `grid` or of a `table-status` grid, a picture's `native_text` entry, a block's `text`), or is one of the paragraphs of a block whose `text` is exactly a run of one shape's whole paragraphs. A substring does not count (`通過` is in `未通過`). Not counted: a paragraph of a `dt`, `ftr` or `sldNum` placeholder (§3.4), and text that cannot be seen: a shape wholly off the slide, or wholly under a later shape with a solid fill (the geometry of groups, rotation and transparency is #338's). List glyphs get no exception (§3.2). A slide with a block or `native_text` entry that a `reconstruction` enrichment marks `disputed`, or a table whose `table-status` is `disputed`, passes these text rules, since it declares its disagreement. The non-empty paragraphs of a slide's notes and that slide's `notes` blocks are the same strings, one block each. No block, entry or note has a `pptx` locator on a hidden slide, the `HIDDEN_SLIDE` ranges name exactly the hidden slides, one each, and `pages` is exactly the shown slides | `CANONICAL_INVALID` |
 | `ARTIFACT` | Every manifest entry's object exists with that sha256 and size; for a page or picture image, that sha256 is also the one its group or the assembly declared; *Markdown:* for an attachment image, the sha256 of one of the request's `attachment` files in `source_files` (they carry no path, so the check cannot name which). *PPTX:* for a slide rendering or a region's crop, the sha256 the worker declared when it registered the image (#338) | `ARTIFACT_MISMATCH` |
 
