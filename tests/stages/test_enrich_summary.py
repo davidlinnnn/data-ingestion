@@ -410,6 +410,9 @@ async def test_a_groups_sentences_rest_on_its_section_and_the_merged_ones_listed
     assert all("merged" not in s for s in rest)
     listed = {s["section_id"] for s in sections}
     assert {e["section_id"] for o in output.content["overview"] for e in o["evidence"]} <= listed
+    # the chunk Activity's map request, built from the excerpt, says what a subheading is
+    (mapped,) = [prompt(r) for r in sent if step(r) == "map"]
+    assert "<subheading>3 Flow</subheading>" in mapped and "A <subheading> line" in mapped
     # the record: the root's merged ids, and the merged sections as the sections document has them
     assert record["merged"] == document["merged"]
     assert record["sections"][0]["merged"] == document["sections"][0]["merged"]
