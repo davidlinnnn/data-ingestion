@@ -1,0 +1,92 @@
+{
+ "latency_s": {
+  "map": {
+   "n": 129,
+   "median": 4.11,
+   "p90": 5.75,
+   "max": 7.33,
+   "mean": 4.14
+  },
+  "overview reduce": {
+   "n": 28,
+   "median": 3.99,
+   "p90": 7.59,
+   "max": 10.52,
+   "mean": 4.46
+  },
+  "overview repair": {
+   "n": 22,
+   "median": 2.86,
+   "p90": 3.2,
+   "max": 3.9,
+   "mean": 2.78
+  },
+  "overview verify": {
+   "n": 171,
+   "median": 2.03,
+   "p90": 2.48,
+   "max": 5.19,
+   "mean": 2.17
+  },
+  "repair": {
+   "n": 58,
+   "median": 2.93,
+   "p90": 3.67,
+   "max": 6.08,
+   "mean": 3.08
+  },
+  "verify": {
+   "n": 185,
+   "median": 3.38,
+   "p90": 5.16,
+   "max": 12.84,
+   "mean": 3.42
+  }
+ },
+ "sentence_size": {
+  "section": {
+   "n": 584,
+   "median": 258.5,
+   "p90": 312,
+   "max": 438,
+   "mean": 259.36
+  },
+  "overview": {
+   "n": 128,
+   "median": 228.5,
+   "p90": 278,
+   "max": 375,
+   "mean": 222.86
+  }
+ },
+ "overview_fates": {
+  "3": {
+   "all": 12,
+   "kept": 11,
+   "rewritten": 1,
+   "dropped": 0,
+   "no_sources": 0
+  },
+  "4": {
+   "all": 20,
+   "kept": 17,
+   "rewritten": 3,
+   "dropped": 0,
+   "no_sources": 0
+  },
+  "5": {
+   "all": 47,
+   "kept": 42,
+   "rewritten": 5,
+   "dropped": 0,
+   "no_sources": 0
+  },
+  "6": {
+   "all": 50,
+   "kept": 43,
+   "rewritten": 6,
+   "dropped": 1,
+   "no_sources": 0
+  }
+ }
+}

@@ -1,0 +1,87 @@
+{
+ "item": "1",
+ "rows": {
+  "severe": {
+   "n": 30,
+   "caught_now": 29,
+   "caught_199": 30
+  },
+  "moderate": {
+   "n": 30,
+   "caught_now": 29,
+   "caught_199": 30
+  },
+  "correct": {
+   "n": 30,
+   "dropped_now": 4,
+   "dropped_199": 0
+  }
+ },
+ "caught_now": 58,
+ "caught_199": 60,
+ "verdict": "fail",
+ "flips": [
+  {
+   "set": "held-out",
+   "case": 40,
+   "version": "planted",
+   "tier": "moderate",
+   "supported_199": false,
+   "supported_now": true
+  },
+  {
+   "set": "dev",
+   "case": 3,
+   "version": "planted",
+   "tier": "severe",
+   "supported_199": false,
+   "supported_now": true
+  },
+  {
+   "set": "held-out",
+   "case": 22,
+   "version": "original",
+   "tier": "moderate",
+   "supported_199": true,
+   "supported_now": false
+  },
+  {
+   "set": "held-out",
+   "case": 25,
+   "version": "original",
+   "tier": "moderate",
+   "supported_199": true,
+   "supported_now": false
+  },
+  {
+   "set": "held-out",
+   "case": 27,
+   "version": "original",
+   "tier": "severe",
+   "supported_199": true,
+   "supported_now": false
+  },
+  {
+   "set": "held-out",
+   "case": 48,
+   "version": "original",
+   "tier": "severe",
+   "supported_199": true,
+   "supported_now": false
+  }
+ ],
+ "sentences_per_request": {
+  "min": 2,
+  "median": 7.0,
+  "max": 8
+ },
+ "spend": {
+  "sends": 90,
+  "prompt_tokens": 329620,
+  "completion_tokens": 51159,
+  "tokens": 380779,
+  "estimated_rows": 0,
+  "not_ok": {}
+ },
+ "raw_sha256": "81eef73a5259801a1c72e3b5137057b2d023dbf10e693d1e0b9cc35f806f8a2b"
+}

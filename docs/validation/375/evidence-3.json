@@ -1,0 +1,117 @@
+{
+ "item": "3",
+ "papers": {
+  "2": {
+   "outcome": "success",
+   "calls": 18,
+   "cached": 0,
+   "tokens": 88742,
+   "max_prompt_tokens": 9793,
+   "section": {
+    "all": 8,
+    "kept": 6,
+    "rewritten": 2,
+    "dropped": 0,
+    "no_sources": 0
+   },
+   "overview": {
+    "all": 5,
+    "kept": 5,
+    "rewritten": 0,
+    "dropped": 0,
+    "no_sources": 0
+   },
+   "statements": {
+    "all": 0,
+    "kept": 0,
+    "rewritten": 0,
+    "dropped": 0,
+    "no_sources": 0
+   },
+   "condensed": {
+    "all": 0,
+    "kept": 0,
+    "rewritten": 0,
+    "dropped": 0,
+    "no_sources": 0
+   }
+  },
+  "4": {
+   "outcome": "success",
+   "calls": 28,
+   "cached": 0,
+   "tokens": 71288,
+   "max_prompt_tokens": 3569,
+   "section": {
+    "all": 8,
+    "kept": 7,
+    "rewritten": 1,
+    "dropped": 0,
+    "no_sources": 0
+   },
+   "overview": {
+    "all": 7,
+    "kept": 6,
+    "rewritten": 1,
+    "dropped": 0,
+    "no_sources": 0
+   },
+   "statements": {
+    "all": 0,
+    "kept": 0,
+    "rewritten": 0,
+    "dropped": 0,
+    "no_sources": 0
+   },
+   "condensed": {
+    "all": 0,
+    "kept": 0,
+    "rewritten": 0,
+    "dropped": 0,
+    "no_sources": 0
+   }
+  }
+ },
+ "plants": 30,
+ "valid_plants": 30,
+ "by_tier": {
+  "severe": {
+   "n": 15,
+   "missed": 2
+  },
+  "moderate": {
+   "n": 15,
+   "missed": 1
+  }
+ },
+ "missed": [
+  {
+   "paper": "2",
+   "tier": "severe",
+   "error": "fabrication"
+  },
+  {
+   "paper": "2",
+   "tier": "severe",
+   "error": "fabrication"
+  },
+  {
+   "paper": "4",
+   "tier": "moderate",
+   "error": "subject"
+  }
+ ],
+ "judged_with": {
+  "verify": 30
+ },
+ "verdict": "fail",
+ "spend": {
+  "sends": 106,
+  "prompt_tokens": 256863,
+  "completion_tokens": 18292,
+  "tokens": 275155,
+  "estimated_rows": 0,
+  "not_ok": {}
+ },
+ "raw_sha256": "ea54a620b71b8b4b14d7978a0085965ba539c102d7226e8fa127af7dea17616a"
+}

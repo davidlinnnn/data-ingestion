@@ -1,0 +1,446 @@
+{
+ "item": "5",
+ "rows": {
+  "1": {
+   "group": "changed",
+   "now": {
+    "outcome": "success",
+    "calls": 38,
+    "cached": 0,
+    "tokens": 128810,
+    "max_prompt_tokens": 6534,
+    "section": {
+     "all": 52,
+     "kept": 48,
+     "rewritten": 4,
+     "dropped": 0,
+     "no_sources": 0
+    },
+    "overview": {
+     "all": 7,
+     "kept": 5,
+     "rewritten": 2,
+     "dropped": 0,
+     "no_sources": 0
+    },
+    "statements": {
+     "all": 0,
+     "kept": 0,
+     "rewritten": 0,
+     "dropped": 0,
+     "no_sources": 0
+    },
+    "condensed": {
+     "all": 0,
+     "kept": 0,
+     "rewritten": 0,
+     "dropped": 0,
+     "no_sources": 0
+    }
+   },
+   "199": {
+    "calls": 52,
+    "tokens": 134598,
+    "section": {
+     "all": 52,
+     "kept": 50,
+     "rewritten": 2,
+     "dropped": 0,
+     "no_sources": 0
+    },
+    "overview": {
+     "all": 7,
+     "kept": 6,
+     "rewritten": 1,
+     "dropped": 0,
+     "no_sources": 0
+    },
+    "statements": {
+     "all": 0,
+     "kept": 0,
+     "rewritten": 0,
+     "dropped": 0,
+     "no_sources": 0
+    },
+    "condensed": {
+     "all": 0,
+     "kept": 0,
+     "rewritten": 0,
+     "dropped": 0,
+     "no_sources": 0
+    }
+   }
+  },
+  "3": {
+   "group": "changed",
+   "now": {
+    "outcome": "success",
+    "calls": 26,
+    "cached": 0,
+    "tokens": 103205,
+    "max_prompt_tokens": 5800,
+    "section": {
+     "all": 45,
+     "kept": 45,
+     "rewritten": 0,
+     "dropped": 0,
+     "no_sources": 0
+    },
+    "overview": {
+     "all": 7,
+     "kept": 6,
+     "rewritten": 1,
+     "dropped": 0,
+     "no_sources": 0
+    },
+    "statements": {
+     "all": 0,
+     "kept": 0,
+     "rewritten": 0,
+     "dropped": 0,
+     "no_sources": 0
+    },
+    "condensed": {
+     "all": 0,
+     "kept": 0,
+     "rewritten": 0,
+     "dropped": 0,
+     "no_sources": 0
+    }
+   },
+   "199": {
+    "calls": 51,
+    "tokens": 110818,
+    "section": {
+     "all": 45,
+     "kept": 43,
+     "rewritten": 2,
+     "dropped": 0,
+     "no_sources": 0
+    },
+    "overview": {
+     "all": 7,
+     "kept": 7,
+     "rewritten": 0,
+     "dropped": 0,
+     "no_sources": 0
+    },
+    "statements": {
+     "all": 0,
+     "kept": 0,
+     "rewritten": 0,
+     "dropped": 0,
+     "no_sources": 0
+    },
+    "condensed": {
+     "all": 0,
+     "kept": 0,
+     "rewritten": 0,
+     "dropped": 0,
+     "no_sources": 0
+    }
+   }
+  },
+  "20": {
+   "group": "changed",
+   "now": {
+    "outcome": "success",
+    "calls": 66,
+    "cached": 0,
+    "tokens": 252453,
+    "max_prompt_tokens": 9607,
+    "section": {
+     "all": 85,
+     "kept": 77,
+     "rewritten": 7,
+     "dropped": 1,
+     "no_sources": 0
+    },
+    "overview": {
+     "all": 13,
+     "kept": 12,
+     "rewritten": 1,
+     "dropped": 0,
+     "no_sources": 0
+    },
+    "statements": {
+     "all": 0,
+     "kept": 0,
+     "rewritten": 0,
+     "dropped": 0,
+     "no_sources": 0
+    },
+    "condensed": {
+     "all": 0,
+     "kept": 0,
+     "rewritten": 0,
+     "dropped": 0,
+     "no_sources": 0
+    }
+   },
+   "199": {
+    "calls": 92,
+    "tokens": 286859,
+    "section": {
+     "all": 85,
+     "kept": 74,
+     "rewritten": 10,
+     "dropped": 1,
+     "no_sources": 0
+    },
+    "overview": {
+     "all": 13,
+     "kept": 12,
+     "rewritten": 1,
+     "dropped": 0,
+     "no_sources": 0
+    },
+    "statements": {
+     "all": 0,
+     "kept": 0,
+     "rewritten": 0,
+     "dropped": 0,
+     "no_sources": 0
+    },
+    "condensed": {
+     "all": 0,
+     "kept": 0,
+     "rewritten": 0,
+     "dropped": 0,
+     "no_sources": 0
+    }
+   }
+  },
+  "2": {
+   "group": "other",
+   "now": {
+    "outcome": "success",
+    "calls": 18,
+    "cached": 0,
+    "tokens": 56691,
+    "max_prompt_tokens": 3717,
+    "section": {
+     "all": 26,
+     "kept": 25,
+     "rewritten": 1,
+     "dropped": 0,
+     "no_sources": 0
+    },
+    "overview": {
+     "all": 5,
+     "kept": 4,
+     "rewritten": 1,
+     "dropped": 0,
+     "no_sources": 0
+    },
+    "statements": {
+     "all": 0,
+     "kept": 0,
+     "rewritten": 0,
+     "dropped": 0,
+     "no_sources": 0
+    },
+    "condensed": {
+     "all": 0,
+     "kept": 0,
+     "rewritten": 0,
+     "dropped": 0,
+     "no_sources": 0
+    }
+   },
+   "199": {
+    "calls": 32,
+    "tokens": 62158,
+    "section": {
+     "all": 26,
+     "kept": 24,
+     "rewritten": 2,
+     "dropped": 0,
+     "no_sources": 0
+    },
+    "overview": {
+     "all": 5,
+     "kept": 5,
+     "rewritten": 0,
+     "dropped": 0,
+     "no_sources": 0
+    },
+    "statements": {
+     "all": 0,
+     "kept": 0,
+     "rewritten": 0,
+     "dropped": 0,
+     "no_sources": 0
+    },
+    "condensed": {
+     "all": 0,
+     "kept": 0,
+     "rewritten": 0,
+     "dropped": 0,
+     "no_sources": 0
+    }
+   }
+  },
+  "4": {
+   "group": "other",
+   "now": {
+    "outcome": "success",
+    "calls": 48,
+    "cached": 0,
+    "tokens": 150741,
+    "max_prompt_tokens": 5786,
+    "section": {
+     "all": 46,
+     "kept": 37,
+     "rewritten": 9,
+     "dropped": 0,
+     "no_sources": 0
+    },
+    "overview": {
+     "all": 7,
+     "kept": 7,
+     "rewritten": 0,
+     "dropped": 0,
+     "no_sources": 0
+    },
+    "statements": {
+     "all": 0,
+     "kept": 0,
+     "rewritten": 0,
+     "dropped": 0,
+     "no_sources": 0
+    },
+    "condensed": {
+     "all": 0,
+     "kept": 0,
+     "rewritten": 0,
+     "dropped": 0,
+     "no_sources": 0
+    }
+   },
+   "199": {
+    "calls": 56,
+    "tokens": 140162,
+    "section": {
+     "all": 49,
+     "kept": 43,
+     "rewritten": 5,
+     "dropped": 1,
+     "no_sources": 0
+    },
+    "overview": {
+     "all": 7,
+     "kept": 7,
+     "rewritten": 0,
+     "dropped": 0,
+     "no_sources": 0
+    },
+    "statements": {
+     "all": 0,
+     "kept": 0,
+     "rewritten": 0,
+     "dropped": 0,
+     "no_sources": 0
+    },
+    "condensed": {
+     "all": 0,
+     "kept": 0,
+     "rewritten": 0,
+     "dropped": 0,
+     "no_sources": 0
+    }
+   }
+  },
+  "6": {
+   "group": "other",
+   "now": {
+    "outcome": "success",
+    "calls": 49,
+    "cached": 0,
+    "tokens": 141092,
+    "max_prompt_tokens": 7003,
+    "section": {
+     "all": 57,
+     "kept": 50,
+     "rewritten": 5,
+     "dropped": 2,
+     "no_sources": 0
+    },
+    "overview": {
+     "all": 8,
+     "kept": 8,
+     "rewritten": 0,
+     "dropped": 0,
+     "no_sources": 0
+    },
+    "statements": {
+     "all": 0,
+     "kept": 0,
+     "rewritten": 0,
+     "dropped": 0,
+     "no_sources": 0
+    },
+    "condensed": {
+     "all": 0,
+     "kept": 0,
+     "rewritten": 0,
+     "dropped": 0,
+     "no_sources": 0
+    }
+   },
+   "199": {
+    "calls": 65,
+    "tokens": 164252,
+    "section": {
+     "all": 57,
+     "kept": 50,
+     "rewritten": 6,
+     "dropped": 1,
+     "no_sources": 0
+    },
+    "overview": {
+     "all": 8,
+     "kept": 7,
+     "rewritten": 1,
+     "dropped": 0,
+     "no_sources": 0
+    },
+    "statements": {
+     "all": 0,
+     "kept": 0,
+     "rewritten": 0,
+     "dropped": 0,
+     "no_sources": 0
+    },
+    "condensed": {
+     "all": 0,
+     "kept": 0,
+     "rewritten": 0,
+     "dropped": 0,
+     "no_sources": 0
+    }
+   }
+  }
+ },
+ "section_rewritten": 26,
+ "section_all": 311,
+ "share": 0.0836,
+ "failed": 0,
+ "overview": {
+  "all": 47,
+  "kept": 42,
+  "rewritten": 5,
+  "dropped": 0,
+  "no_sources": 0
+ },
+ "verdict": "pass",
+ "spend": {
+  "sends": 245,
+  "prompt_tokens": 740897,
+  "completion_tokens": 92095,
+  "tokens": 832992,
+  "estimated_rows": 0,
+  "not_ok": {}
+ },
+ "raw_sha256": "ccfbab5a55b1e0c0ce930d1a2c464df6db7e3e8b1d45ca82e23b424bd3a39234"
+}
