@@ -56,7 +56,8 @@ class Ports:
     reporter: StatusReporter
     clock: Clock = SystemClock()
     heartbeat: Callable[[], None] = lambda: None  # called after each completed item
-    # told the requests the summary overview has answered, for its workflow's report (#396)
+    # told the requests the summary overview has answered, for its workflow's report (#396);
+    # it never raises: lost progress must not fail the overview
     progress: Callable[[int], Awaitable[None]] = lambda done: asyncio.sleep(0)
     vlm: InferenceTransport | None = None  # only the vlm worker has one
     summary: InferenceTransport | None = None  # only the summary worker has one

@@ -1405,7 +1405,10 @@ summary shorter than that adds none. Nothing else in `enrich` reports: the
 summary's planning, Picture OCR and Interpretation, which run beside the
 summary, and a PDF profile's Quality Check after them each run without one.
 While chunks or overview requests complete, two reports are at most 600
-seconds plus the longest gap between two completions apart.
+seconds plus the longest gap between two completions apart, except where the
+overview begins after chunks that ran under 600 seconds: the overview times its
+first report from its own start, so that gap is at most 1,200 seconds plus the
+longest gap between two completions.
 
 **Candidate.** A thirteenth field, `candidate`, may be left out or `null`, so a
 worker that predates it is still taken: `{"ref", "sha256", "size"}`, the
@@ -1438,8 +1441,8 @@ Changed on 2026-12-06 (#389): `enrich` reported nothing between its start and
 its end, and the 1800 seconds of both deadlines were explained by the PROD
 burst's wait of 25 minutes. That wait still explains `start_deadline_s`. A
 large document's summary outgrows `update_interval_s`: a 20 MB Markdown
-`main`'s takes 55 to 99 minutes (computed from 2.4 seconds a request; #372),
-and its budget grows with its size (the user's ruling of 2026-12-05, recorded
+`main`'s budget is 4.1 to 11.1 hours (computed, not measured; #396), and its
+budget grows with its size (the user's ruling of 2026-12-05, recorded
 on [#374](https://github.com/davidlinnnn/data-ingestion/issues/374)).
 Changed on 2026-12-06 (#396): the overview reported nothing, so an overview
 longer than `update_interval_s` showed a document running normally as stalled.

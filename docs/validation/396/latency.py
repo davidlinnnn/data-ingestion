@@ -17,7 +17,10 @@ import sys
 from collections import defaultdict
 from pathlib import Path
 
+import yaml
+
 ITEMS = ("item3", "item3s", "item4", "item5", "item6")
+PROFILE = Path(__file__).parents[3] / "tests/profiles/markdown-dev.yaml"
 
 
 def p90(xs: list[float]) -> float:
@@ -60,13 +63,17 @@ def main(data: Path) -> None:
 
 def weighted(latency: dict[str, list[float]], table: Path) -> None:
     """Per row of rounds.py's table, each part's p90 and mean weighted by the requests it sent
-    by step, and the measured rounds at the weighted means (the chunks' and the overview's)."""
+    by step, the measured rounds at the weighted means (the chunks' and the overview's), and how
+    far the budget at the draft profile's one summary_s_per_request is above the budget with
+    each part's own weighted p90 (the rule's 25 %)."""
+    one = yaml.safe_load(PROFILE.read_text())["runtime"]["summary_s_per_request"]
     latency = {**latency, "overview reduce": latency["overview reduce"]
                + latency.get("overview section reduce", [])}  # fmt: skip
     parts = (("map", "verify", "repair"), ("overview reduce", "overview verify", "overview repair"))
     print("| Shape | Chunks: weighted p90 s | Overview: weighted p90 s | Chunks: weighted mean s | "
-          "Overview: weighted mean s | Measured rounds at the means s |")  # fmt: skip
-    print("|---|---|---|---|---|---|")
+          f"Overview: weighted mean s | Measured rounds at the means s | Budget at {one} s | "
+          "Budget at its own p90s | Above |")  # fmt: skip
+    print("|---|---|---|---|---|---|---|---|---|")
     for line in table.read_text().splitlines():
         cells = [c.strip() for c in line.strip("|").split("|")]
         if len(cells) < 10 or not cells[1].replace(",", "").isdigit():
@@ -77,9 +84,12 @@ def weighted(latency: dict[str, list[float]], table: Path) -> None:
                 sent = [int(x.replace(",", "")) for x in cells[i].split(" / ")]
                 values = [stat(latency[k]) for k in steps]
                 out.append(sum(n * v for n, v in zip(sent, values, strict=True)) / sum(sent))
-        rounds = [float(cells[i].replace(",", "")) for i in (3, 6)]
-        at_means = rounds[0] * out[2] + rounds[1] * out[3]
-        print(f"| {cells[0]} | " + " | ".join(f"{v:.2f}" for v in out) + f" | {at_means:,.0f} |")
+        measured = [float(cells[i].replace(",", "")) for i in (3, 6)]
+        budgeted = [float(cells[i].replace(",", "")) for i in (5, 7)]
+        at_means = measured[0] * out[2] + measured[1] * out[3]
+        mine = budgeted[0] * out[0] + budgeted[1] * out[1]
+        print(f"| {cells[0]} | " + " | ".join(f"{v:.2f}" for v in out) + f" | {at_means:,.0f} | "
+              f"{sum(budgeted) * one:,.0f} | {mine:,.0f} | {sum(budgeted) * one / mine - 1:+.1%} |")
 
 
 if __name__ == "__main__":

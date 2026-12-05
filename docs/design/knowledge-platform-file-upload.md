@@ -1031,7 +1031,7 @@ printf '%s' "$TOKEN" | sha256sum    # 64 個小寫的十六進位字元；creden
 - `ordering`：`source_version`（Source 自己給版本，預設）或 `arrival`（依到達順序，item 不用填 `source_version`）。
 - `default_resource_id`：新文件沒填 `resources` 時用的 key。Source 仍然要先登記這個 key。
 
-`KP_PIPELINES`：canonical processing 的登記如下。兩個期限暫定各 1800 秒，等 #99 的叢集層量測。摘要的 chunk 或最後 overview 的請求持續完成時，canonical processing 最多每 600 秒回報一次 `enrich` 的進度，所以 `update_interval_s` 不能低於 600 秒加上兩次完成之間最久的間隔（規格 §7.3）。
+`KP_PIPELINES`：canonical processing 的登記如下。兩個期限暫定各 1800 秒，等 #99 的叢集層量測。摘要的 chunk 或最後 overview 的請求持續完成時，canonical processing 最多每 600 秒回報一次 `enrich` 的進度，所以 `update_interval_s` 不能低於 600 秒加上兩次完成之間最久的間隔；chunk 階段不到 600 秒時，overview 從自己開始的時間起算第一次回報，那一段最長是 1,200 秒加上兩次完成之間最久的間隔（規格 §7.3）。
 
 ```json
 {

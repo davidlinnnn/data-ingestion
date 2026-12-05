@@ -501,6 +501,35 @@ def overview_reports(reports: list) -> list:
     return [r for r in reports if r.progress and r.progress.unit == "requests"]
 
 
+def signaled(event, name: str = "") -> bool:
+    attributes = event.workflow_execution_signaled_event_attributes
+    return event.HasField("workflow_execution_signaled_event_attributes") and (
+        not name or attributes.signal_name == name
+    )
+
+
+async def events_per_overview_report(client: Client, workflow_id: str) -> list[int]:
+    """For each summary_overview_progress signal: its events through the workflow task after its
+    report Activity completed (the signal, the task it wakes, the Activity, the task it wakes)."""
+    events = (await client.get_workflow_handle(workflow_id).fetch_history()).events
+
+    def first(start: int, test) -> int:
+        return next(j for j in range(start, len(events)) if test(events[j]))
+
+    spans = []
+    for i, e in enumerate(events):
+        if not signaled(e, "summary_overview_progress"):
+            continue
+        k = first(i, lambda e: e.activity_task_scheduled_event_attributes.activity_type.name
+                  == "report")  # fmt: skip
+        scheduled = events[k].event_id
+        k = first(k, lambda e, s=scheduled: e.activity_task_completed_event_attributes
+                  .scheduled_event_id == s)  # fmt: skip
+        k = first(k, lambda e: e.HasField("workflow_task_completed_event_attributes"))
+        spans.append(k - i + 1)
+    return spans
+
+
 async def test_an_overview_longer_than_the_update_interval_reports_while_its_requests_complete(
     client, monkeypatch, ports, md_runtime
 ):
@@ -515,7 +544,7 @@ async def test_an_overview_longer_than_the_update_interval_reports_while_its_req
         assert outcome["outcome"] == "complete", outcome
         runs[every] = (start["request_id"], list(ports.reporter.reports))  # type: ignore[attr-defined]
 
-    control_id, control = runs[0.0]
+    _, control = runs[0.0]
     request_id, reports = runs[EVERY]
     assert overview_reports(control) == [] and chunk_reports(control) == []
     assert max(gaps(control)) > UPDATE  # control: the judgment would see the stall
@@ -530,10 +559,12 @@ async def test_an_overview_longer_than_the_update_interval_reports_while_its_req
     assert {(r.stage, r.state) for r in progress} == {("enrich", "running")}
     assert [r.seq for r in reports] == list(range(1, len(reports) + 1))
     assert len({r.due_at for r in progress}) == 1 and progress[0].due_at
-    # the events the reports add to the document's workflow: a signal, a workflow task and a
-    # report Activity each, about 7 (the PR records the count)
-    added = await history_size(client, request_id) - await history_size(client, control_id)
-    assert 0 < added <= 9 * len(progress), (added, len(progress))
+    # the events each report adds to the document's workflow (the PR records them): a signal, the
+    # workflow task it wakes, the report Activity, the workflow task its end wakes
+    spans = await events_per_overview_report(client, request_id)
+    assert len(spans) == len(progress)
+    # the last one also spans the overview's end and the stage's report
+    assert all(0 < n <= 10 for n in spans[:-1]), spans
 
 
 async def test_overview_requests_that_stop_completing_send_no_report_and_the_stall_shows(
@@ -556,3 +587,30 @@ async def test_overview_requests_that_stop_completing_send_no_report_and_the_sta
     assert before.progress.unit == "requests" and 1 <= before.progress.done <= 6
     assert after.stage == "enrich"  # ... and the restart: a report again, or the stage's end
     assert after.state == "succeeded" or after.progress.done > before.progress.done
+
+
+async def test_a_summary_shorter_than_report_every_s_keeps_its_report_sequence(
+    client, ports, md_runtime
+):
+    # REPORT_EVERY_S as built (600 s); the overview asks, on the system clock as a worker's
+    fake = FakeInference(lambda request: reply(summary_answer(request)))
+    ports = dataclasses.replace(ports, clock=SystemClock(), summary=fake)
+    start = await start_input(ports, ("doc.md", sections(144)))
+
+    outcome = await process(client, ports, md_runtime, start)
+
+    assert outcome["outcome"] == "complete", outcome
+    assert "reduce" in [step(r) for r in fake.requests]  # the overview sent requests
+    reports = ports.reporter.reports  # type: ignore[attr-defined]
+    assert [(r.seq, r.stage, r.state, r.progress) for r in reports] == [
+        (1, "prepare", "running", None),
+        (2, "prepare", "succeeded", None),
+        (3, "parse", "running", None),
+        (4, "parse", "succeeded", None),
+        (5, "enrich", "running", Progress(0, 1, "items")),
+        (6, "enrich", "succeeded", Progress(1, 1, "items")),
+        (7, "finalize", "running", None),
+        (8, "finalize", "succeeded", None),
+    ]
+    history = (await client.get_workflow_handle(start["request_id"]).fetch_history()).events
+    assert not [e for e in history if signaled(e)]
