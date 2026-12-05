@@ -443,6 +443,11 @@ CHANGES = {
         lambda c: grouped(c, merged="#/texts/2"),
         lambda c: grouped(c) or c["enrichments"][-1]["content"]["sections"][0]["merged"].append(
             {"section_id": "#/texts/3"}),
+        # a merged section with its own merged list, and an empty one
+        lambda c: grouped(c) or c["enrichments"][-1]["content"]["sections"][0].update(
+            sentences=[]) or c["enrichments"][-1]["content"]["sections"][1].update(
+            merged=[{"section_id": "#/texts/2"}]),
+        lambda c: c["enrichments"][-1]["content"]["sections"][0].update(merged=[]),
         lambda c: c["enrichments"].pop(3),  # tables/1 would have no status
         lambda c: c["blocks"].append(copy.deepcopy(c["blocks"][0])),
     ],

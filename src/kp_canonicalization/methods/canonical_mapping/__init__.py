@@ -630,11 +630,13 @@ def check_content(content: dict[str, Any]) -> None:
 
 
 def _check_merged(sections: list[dict[str, Any]]) -> None:
-    """Each section a summary section lists as merged into it is another section of the summary,
-    listed without sentences, and merged into no other (spec §3.3)."""
+    """A summary section's `merged` is not empty, and each section it lists is another section of
+    the summary, listed without sentences or `merged`, and merged into no other (spec §3.3)."""
     listed = {s["section_id"]: s for s in sections}
     seen: set[str] = set()
     for s in sections:
+        if s.get("merged") == []:
+            raise _invalid("REFERENCE_UNRESOLVED", s["section_id"])
         for ref in (m["section_id"] for m in s.get("merged", [])):
             if (
                 ref == s["section_id"]
