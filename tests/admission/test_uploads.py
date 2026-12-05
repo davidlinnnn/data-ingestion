@@ -3,6 +3,7 @@ pilot's allow-all provider and the object store's fake. The per-outcome cases of
 these are #194's acceptance criteria and the order of upload and finalization."""
 
 import asyncio
+import gc
 import hashlib
 import itertools
 import os
@@ -297,15 +298,19 @@ async def health_while_uploading(pool, conn, store: ObjectStore) -> list[float]:
         await adoption.adopt(conn, tenant_id="t1", media_type="application/pdf", version="p@1")
         content = b"%PDF-1.7\n" + os.urandom(2 * PART)
         batch = await declare(client, item("A", content))
-        uploading = asyncio.create_task(
-            put(client, batch["items"][0]["uploads"][0]["url"], content)
-        )
-        answered = [time.monotonic()]
-        while not uploading.done():
-            assert (await client.get("/healthz")).status_code == 200
-            answered.append(time.monotonic())
-            await asyncio.sleep(0.02)
-        assert (await uploading).status_code == 204
+        gc.freeze()  # a full collection of the earlier tests' objects stops the loop too (#386)
+        try:
+            uploading = asyncio.create_task(
+                put(client, batch["items"][0]["uploads"][0]["url"], content)
+            )
+            answered = [time.monotonic()]
+            while not uploading.done():
+                assert (await client.get("/healthz")).status_code == 200
+                answered.append(time.monotonic())
+                await asyncio.sleep(0.02)
+            assert (await uploading).status_code == 204
+        finally:
+            gc.unfreeze()
     return [later - earlier for earlier, later in itertools.pairwise(answered)]
 
 

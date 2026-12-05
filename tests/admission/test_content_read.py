@@ -3,6 +3,7 @@ Canonical Revision and the artifacts its manifest lists, for registered service 
 a real database and the object store's fake for fault injection."""
 
 import asyncio
+import gc
 import hashlib
 import itertools
 import json
@@ -469,15 +470,20 @@ async def health_while_reading(conn, pool) -> list[float]:
         (sha(big), len(big), crv),
     )
     slow = S3ObjectStore(SlowS3({key: big}), "kp-custody")
-    async with client(pool, slow) as api:
-        reading = asyncio.create_task(api.get(f"/v1/documents/{uid}/revisions/{crv}"))
-        answered = [time.monotonic()]
-        while not reading.done():
-            assert (await api.get("http://api/healthz")).status_code == 200
-            answered.append(time.monotonic())
-            await asyncio.sleep(0.02)
-        answered.append(time.monotonic())  # a stall inside the last sleep counts too
-        read = await reading
+    # A full GC over the earlier tests' objects pauses the loop 0.27 s on CI, no handler's (#386).
+    gc.freeze()
+    try:
+        async with client(pool, slow) as api:
+            reading = asyncio.create_task(api.get(f"/v1/documents/{uid}/revisions/{crv}"))
+            answered = [time.monotonic()]
+            while not reading.done():
+                assert (await api.get("http://api/healthz")).status_code == 200
+                answered.append(time.monotonic())
+                await asyncio.sleep(0.02)
+            answered.append(time.monotonic())  # a stall inside the last sleep counts too
+            read = await reading
+    finally:
+        gc.unfreeze()
     assert (read.status_code, len(read.content)) == (200, len(big))
     return [later - earlier for earlier, later in itertools.pairwise(answered)]
 
