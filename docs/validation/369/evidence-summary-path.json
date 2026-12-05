@@ -1,0 +1,126 @@
+{
+ "run": "9e5687",
+ "case": "summary-path",
+ "bytes": 987278,
+ "exit": 0,
+ "document_s": 16.6,
+ "outcome": "complete",
+ "planned": {
+  "map": 119,
+  "verify": 725,
+  "reduce": 1,
+  "total": 845,
+  "chars": 880547
+ },
+ "receipts": 845,
+ "summary_s": 15.5,
+ "chunk_activities": 119,
+ "chunk_schedule_to_start_s": {
+  "n": 119,
+  "mean": 0.002,
+  "median": 0.002,
+  "min": 0.001,
+  "p90": 0.003,
+  "max": 0.005
+ },
+ "chunk_run_s": {
+  "n": 119,
+  "mean": 0.485,
+  "median": 0.48,
+  "min": 0.273,
+  "p90": 0.65,
+  "max": 0.723
+ },
+ "ops": {
+  "get chunks": {
+   "calls": 119,
+   "s": 0.17,
+   "per_request": 0.14,
+   "ms_each": 1.4
+  },
+  "get other": {
+   "calls": 2,
+   "s": 0.02,
+   "per_request": 0.0,
+   "ms_each": 10.1
+  },
+  "get sections": {
+   "calls": 120,
+   "s": 1.24,
+   "per_request": 0.14,
+   "ms_each": 10.3
+  },
+  "head chunks": {
+   "calls": 119,
+   "s": 0.29,
+   "per_request": 0.14,
+   "ms_each": 2.5
+  },
+  "head other": {
+   "calls": 2061,
+   "s": 4.98,
+   "per_request": 2.44,
+   "ms_each": 2.4
+  },
+  "list_prefix receipts": {
+   "calls": 120,
+   "s": 0.51,
+   "per_request": 0.14,
+   "ms_each": 4.3
+  },
+  "put receipts": {
+   "calls": 845,
+   "s": 12.12,
+   "per_request": 1.0,
+   "ms_each": 14.3
+  },
+  "put_if_absent chunks": {
+   "calls": 119,
+   "s": 1.76,
+   "per_request": 0.14,
+   "ms_each": 14.8
+  },
+  "put_if_absent other": {
+   "calls": 2560,
+   "s": 37.37,
+   "per_request": 3.03,
+   "ms_each": 14.6
+  },
+  "put_if_absent receipts": {
+   "calls": 845,
+   "s": 14.97,
+   "per_request": 1.0,
+   "ms_each": 17.7
+  },
+  "put_if_absent responses": {
+   "calls": 845,
+   "s": 5.75,
+   "per_request": 1.0,
+   "ms_each": 6.8
+  },
+  "put_if_absent sections": {
+   "calls": 1,
+   "s": 0.02,
+   "per_request": 0.0,
+   "ms_each": 18.3
+  },
+  "send model": {
+   "calls": 845,
+   "s": 4.02,
+   "per_request": 1.0,
+   "ms_each": 4.8
+  }
+ },
+ "list_prefix_ms_by_keys": {
+  "0": 1.6,
+  "100": 29.0,
+  "200": 45.5,
+  "400": 113.3,
+  "800": 218.5,
+  "1600": 433.6
+ },
+ "before_353": {
+  "summary_s": 82.1,
+  "list_prefix_receipts_calls": 965
+ }
+}
