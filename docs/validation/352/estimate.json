@@ -1,0 +1,94 @@
+{
+ "lines": {
+  "workflow:vlm": {
+   "requests": 92,
+   "input": 315572,
+   "output": 46252,
+   "usd": 1.0937
+  },
+  "workflow:summary": {
+   "requests": 166,
+   "input": 174137,
+   "output": 31714,
+   "usd": 0.6654,
+   "usd_with_repairs": 0.8451
+  },
+  "a7:plant": {
+   "requests": 142,
+   "input": 33128,
+   "output": 8520,
+   "usd": 0.1515
+  },
+  "a7:judge": {
+   "requests": 284,
+   "input": 540851,
+   "output": 35216,
+   "usd": 1.4339
+  },
+  "q22": {
+   "requests": 1,
+   "input": 800,
+   "output": 400,
+   "usd": 0.0056
+  }
+ },
+ "repair_allowance": {
+  "requests": 45,
+  "input": 47017,
+  "output": 8563
+ },
+ "summary_floor_375_tokens": 249362,
+ "budget_usd": {
+  "workflow:vlm": 1.0937,
+  "workflow:summary": 0.8451,
+  "a7:plant": 0.1515,
+  "a7:judge": 1.4339,
+  "q22": 0.0056
+ },
+ "total_usd": 3.5298,
+ "cap_usd": 10.0,
+ "per_doc_usd": {
+  "m1-sop": 0.0066,
+  "deploy-zh": 0.0066,
+  "p04-apisix-zipkin": 0.0344,
+  "s06-lot-hold-release": 0.0725,
+  "s05-tool-alarm-runbook": 0.0825,
+  "p06-argocd-sync-waves": 0.0835,
+  "p02-ds-monitor": 0.0858,
+  "s02-cvd-recipe-change": 0.0875,
+  "s04-litho-cd-spc": 0.088,
+  "s01-etch-daily-check": 0.0932,
+  "s07-fab-it-oncall": 0.0936,
+  "p07-harbor-gc": 0.0978,
+  "p03-apisix-dashboard": 0.1071,
+  "p05-argocd-getting-started": 0.1115,
+  "p08-harbor-log-rotation": 0.1229,
+  "s03-wafer-defect-review": 0.1273,
+  "p09-k8s-logging-zh": 0.1322,
+  "p10-k8s-dashboard-zh": 0.1417,
+  "p01-ds-workflow-instance": 0.1844
+ },
+ "smoke": "s06-lot-hold-release",
+ "order": [
+  "m1-sop",
+  "deploy-zh",
+  "p04-apisix-zipkin",
+  "s06-lot-hold-release",
+  "s05-tool-alarm-runbook",
+  "p06-argocd-sync-waves",
+  "p02-ds-monitor",
+  "s02-cvd-recipe-change",
+  "s04-litho-cd-spc",
+  "s01-etch-daily-check",
+  "s07-fab-it-oncall",
+  "p07-harbor-gc",
+  "p03-apisix-dashboard",
+  "p05-argocd-getting-started",
+  "p08-harbor-log-rotation",
+  "s03-wafer-defect-review",
+  "p09-k8s-logging-zh",
+  "p10-k8s-dashboard-zh",
+  "p01-ds-workflow-instance"
+ ],
+ "dry_ledger_sha256": "48e1d2c251d047dcec44fcdeaa9accd74b5824bf760596ab2f12fc78143e47c3"
+}
