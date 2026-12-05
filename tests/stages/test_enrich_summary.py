@@ -15,7 +15,7 @@ import yaml
 
 import tests.summary
 from kp_canonicalization.identity import canonical_json
-from kp_canonicalization.methods import canonical_mapping, document_summary
+from kp_canonicalization.methods import canonical_mapping, document_summary, markdown_parse
 from kp_canonicalization.ports.inference import (
     Completion,
     FakeInference,
@@ -31,6 +31,7 @@ from kp_canonicalization.stages import (
     enrich_local,
     enrich_vlm,
     finalize,
+    markdown,
     summary,
 )
 from kp_canonicalization.stages.summary import NoAnswer, budgets
@@ -52,6 +53,7 @@ from tests.summary import (
 )
 
 ITEM_ID = "document-summary:#"
+CORPUS = Path(__file__).parents[2] / "docs/validation/351/corpus"
 MARKDOWN_PROFILE = Path(__file__).parents[1] / "profiles/markdown-dev.yaml"
 RECEIPTS = f"requests/req_1/attempts/run_1/receipts/{ITEM_ID}"
 INTRO = "Line 1 reports that glacier measurements changed by 1 percent this year."
@@ -411,6 +413,51 @@ async def test_a_groups_sentences_rest_on_its_section_and_the_merged_ones_listed
     # the record: the root's merged ids, and the merged sections as the sections document has them
     assert record["merged"] == document["merged"]
     assert record["sections"][0]["merged"] == document["sections"][0]["merged"]
+
+
+def markdown_sections(source: bytes) -> dict:
+    """sections() of a Markdown file as the Markdown stage gives it to the summary."""
+    parsed = markdown_parse.parse(source)
+    inputs = json.dumps({"document": markdown.summary_document(parsed)}).encode()
+    return document_summary.sections(tests.summary.ITEM, [inputs])
+
+
+def test_a_markdown_file_without_h1_or_with_a_skipped_level_merges_under_its_nearest_parent():
+    para = "Pump pressure changed during the run. " * 20  # 760 characters
+    small = "A short note on the pump."
+    skipped = markdown_sections(f"# Guide\n\n{para}\n\n### Note\n\n{small}\n".encode())
+    no_h1 = markdown_sections(
+        f"## Setup\n\n{para}\n\n### Note\n\n{small}\n\n## End\n\n{small}\n".encode()
+    )
+
+    assert merged_ids(skipped) == {"Guide": ["Note"]}
+    assert merged_ids(no_h1) == {"Setup": ["Note"], "End": []}  # "End" has no parent
+
+
+async def test_the_procedure_in_the_corpus_keeps_its_two_large_sections_and_merges_the_rest():
+    path = CORPUS / "s02-cvd-recipe-change/s02-cvd-recipe-change.md"
+    parsed = markdown_parse.parse(path.read_bytes())
+    inputs = json.dumps({"document": markdown.summary_document(parsed)}).encode()
+
+    document, output, _ = await run_method(inputs, asking([]))
+
+    sentences = {s["heading"]: len(s["sentences"]) for s in output.content["sections"]}
+    title = output.content["sections"][0]
+    assert title["heading"] == "薄膜沉積 Recipe 變更管理程序" and sentences[title["heading"]] >= 1
+    assert sentences["2. 變更類別"] >= 1
+    assert sentences["5. 主沉積 Recipe 對照（CVD-OX-450，示意值）"] >= 1
+    others = [
+        "1. 目的",
+        "3. 流程",
+        "4. 驗證方法",
+        "4.1 沉積速率",
+        "4.2 厚度均勻度",
+        "6. 生效與追蹤",
+    ]
+    assert [sentences[h] for h in others] == [0] * 6
+    heading = {s["section_id"]: s["heading"] for s in output.content["sections"]}
+    assert [heading[m["section_id"]] for m in title["merged"]] == others
+    assert document["skipped"] == []  # "4. 驗證方法" was empty, so skipped, before #373
 
 
 # --- the pipeline ---------------------------------------------------------------------------

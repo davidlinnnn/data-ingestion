@@ -231,8 +231,9 @@ def _check_image(data: bytes, declared: str, max_pixels: int, line: str, path: s
 
 def summary_document(document: dict[str, Any]) -> dict[str, Any]:
     """The DoclingDocument JSON of the parsed document's text blocks, in order: each block's
-    kind is its label, so its self_ref equals its ref (refs number text blocks in order).
-    Consecutive list items share one list group, which docling-core requires."""
+    kind is its label, so its self_ref equals its ref (refs number text blocks in order), and a
+    section_header has its heading_levels level (#373). Consecutive list items share one list
+    group, which docling-core requires."""
     doc = DoclingDocument(name="main")
     group: GroupItem | None = None
     for block in document["blocks"]:
@@ -241,6 +242,9 @@ def summary_document(document: dict[str, Any]) -> dict[str, Any]:
         if block["kind"] == "list_item":
             group = group or doc.add_list_group()
             doc.add_list_item(text=block["text"], parent=group)
+        elif block["kind"] == "section_header":
+            group = None
+            doc.add_heading(text=block["text"], level=document["heading_levels"][block["ref"]])
         else:
             group = None
             doc.add_text(label=DocItemLabel(block["kind"]), text=block["text"])
