@@ -22,6 +22,7 @@ import asyncio
 import glob
 import hashlib
 import json
+import re
 import sys
 from collections import Counter
 from pathlib import Path
@@ -86,8 +87,7 @@ async def document(out: str, paper: dict) -> dict:
         if name == "repair":
             original = text.split("<sentence>", 1)[1].split("</sentence>", 1)[0]
             return {"quotes": [], "sentence": fates[original].get("rewrite") or fates[original]["text"]}
-        import re
-        listed = re.findall(r'<sentence n="\d+">(.*?)</sentence>', text, re.S)
+        listed = re.findall(r'<sentence n="\d+"[^>]*>(.*?)</sentence>', text, re.S)
         verdicts = []
         for n, s in enumerate(listed, 1):
             if s in fates:
@@ -127,20 +127,27 @@ async def document(out: str, paper: dict) -> dict:
     for i, s in enumerate(record["sections"]):
         originals = [f.get("original") or f["text"] for f in s["fates"]]
         if originals:
-            known[digest(ds.verify_request(old, [i], originals))] = "verify"
+            known[digest(ds.verify_request(old, [i], originals))] = ("verify", s["section_id"])
         for f in s["fates"]:
             if "original" in f:
-                known[digest(ds.repair_request(old, [i], f["original"], f["reason"]))] = "repair"
+                known[digest(ds.repair_request(old, [i], f["original"], f["reason"]))] = (
+                    "repair", s["section_id"])
                 if f["text"] or f.get("second_reason") is not None:
                     again = f["text"] or f["rewrite"]
-                    known[digest(ds.verify_request(old, [i], [again]))] = "verify"
+                    known[digest(ds.verify_request(old, [i], [again]))] = ("verify", s["section_id"])
     left = Counter({d: n for d, n in unsent.items() if n > 0})
+    receipts = Counter(r["params_digest"] for r in chunk_receipts)
+    split_ids = {s["section_id"] for s in plan["sections"] if "parts" in s}
+    for d, n in left.items():  # a verify or repair not sent again: a resend, or a split section's
+        if d in known:
+            assert n <= receipts[d] - 1 or known[d][1] in split_ids, (uid, known[d])
+    kind = {d: v[0] for d, v in known.items()}
     return {
         "sent": dict(Counter(s for s, *_ in sent)),
         "new": dict(Counter(s for s, _, hit, _ in sent if not hit)),
         "new in part chunks": dict(Counter(s for s, _, hit, p in sent if not hit and p)),
-        "unsent": dict(Counter({known.get(d, "map"): 0 for d in left}) + Counter(
-            {k: sum(n for d, n in left.items() if known.get(d, "map") == k) for k in ("map", "verify", "repair")})),
+        "unsent": dict(Counter({kind.get(d, "map"): 0 for d in left}) + Counter(
+            {k: sum(n for d, n in left.items() if kind.get(d, "map") == k) for k in ("map", "verify", "repair")})),
         "resent": sum(n - 1 for n in Counter(r["params_digest"] for r in chunk_receipts).values()),
         "chunk_receipts": len(chunk_receipts),
         "split": [i for i, s in enumerate(plan["sections"]) if "parts" in s],
