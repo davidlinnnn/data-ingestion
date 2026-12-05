@@ -228,12 +228,14 @@ class Sends:
         self.service = service
         self.transport: InferenceTransport | None = getattr(ports, service)
         self.prefix = f"{attempt_prefix}/receipts/"
+        self.slots = f"{attempt_prefix}/request-cap/{service}/"
         self.methods = runtime.profile.methods
         self.keys: list[str] = []
         self.limit = limit
         self.deadline = deadline
         self.lock = asyncio.Lock()
         self.numbers: dict[str, int] = {}
+        self.slot = 1  # the first slot this instance may try to claim
 
     @classmethod
     async def start(
@@ -244,28 +246,68 @@ class Sends:
         attempt_prefix: str,
         limit: int,
         deadline: float,
+        directory: str | None = None,
     ) -> "Sends":
-        """Sends that count, toward limit, the receipts under {attempt_prefix}/receipts/ whose
-        item (the path after the prefix starts with its id, "<method id>:...") is of a method
-        whose service is service, and send nothing once ports.clock.monotonic() passes
-        deadline."""
+        """Sends that count every send of service's methods in the attempt toward limit, and send
+        nothing once ports.clock.monotonic() passes deadline.
+
+        Each send first claims, write-once, the next free slot
+        {attempt_prefix}/request-cap/{service}/{k}, k = 1 .. limit, so Activities sending at once
+        share the cap without listing (#369); start() finds the claimed slots with head()
+        probes. It lists, once, the receipts under {attempt_prefix}/receipts/ whose item (the
+        path after the prefix starts with its id, "<method id>:...") is of a method whose
+        service is service, only those in directory when given; they count toward limit too."""
         sends = cls(ports, runtime, service, attempt_prefix, limit, deadline)
-        sends.keys = await sends.listed()
+        sends.keys = await sends.listed(directory)
         for key in sends.keys:
-            directory, name = key[len(sends.prefix) :].rsplit("/", 1)
+            path, name = key[len(sends.prefix) :].rsplit("/", 1)
             number = int(name.removesuffix(".json"))
-            sends.numbers[directory] = max(sends.numbers.get(directory, 0), number)
+            sends.numbers[path] = max(sends.numbers.get(path, 0), number)
+        sends.slot = max(await sends.claimed(), len(sends.keys)) + 1
         return sends
 
-    async def listed(self) -> list[str]:
-        """The keys of the receipts under the attempt prefix of this service's methods."""
+    async def listed(self, directory: str | None) -> list[str]:
+        """The keys of the receipts under the attempt prefix (in directory when given) of this
+        service's methods."""
+        scope = self.prefix if directory is None else f"{self.prefix}{directory}/"
         return [
             key
-            for key in await self.ports.store.list_prefix(self.prefix.rstrip("/"))
-            if key.startswith(self.prefix)
+            for key in await self.ports.store.list_prefix(scope.rstrip("/"))
+            if key.startswith(scope)
             and (method := self.methods.get(key[len(self.prefix) :].split(":", 1)[0]))
             and method.service == self.service
         ]
+
+    async def claimed(self) -> int:
+        """The highest claimed slot, in O(log n) head() probes: slots are claimed in order, so
+        the claimed ones are 1 .. n. A claim the probes miss only makes claim() walk further."""
+
+        async def taken(k: int) -> bool:
+            return await self.ports.store.head(f"{self.slots}{k}") is not None
+
+        low, high = 0, 1
+        while await taken(high):
+            low, high = high, high * 2
+        while high - low > 1:
+            middle = (low + high) // 2
+            low, high = (middle, high) if await taken(middle) else (low, middle)
+        return low
+
+    async def claim(self, item_id: str, receipt_ref: str) -> None:
+        """Claim the next free slot for receipt_ref, or raise REQUEST_CAP_EXCEEDED when every
+        slot up to limit is taken."""
+        while True:
+            if self.slot > self.limit:
+                raise ProcessingFailure(
+                    "platform",
+                    "configuration",
+                    "REQUEST_CAP_EXCEEDED",
+                    "External request cap exceeded",
+                    metadata={"item_id": item_id, "limit": str(self.limit)},
+                )
+            k, self.slot = self.slot, self.slot + 1
+            if await self.ports.store.put_if_absent(f"{self.slots}{k}", receipt_ref.encode()):
+                return
 
     def receipts(self, directory: str) -> list[str]:
         """The keys of the receipts directly in directory when start() listed them."""
@@ -322,8 +364,7 @@ class Sends:
                                                           401, 403, 404 and 3xx
           a receipt number already taken (another worker
           sends the same chain in this attempt)           integrity     RECEIPT_CONFLICT R
-          a send beyond the limit (the service's receipts
-          in the attempt, listed before each send, so
+          a send beyond the limit (no free slot, start();
           Activities sending at once share it)            configuration REQUEST_CAP_EXCEEDED
                                                           (metadata also {"limit"})
           any exception from parse but InvalidOutput,
@@ -365,34 +406,27 @@ class Sends:
             async with self.lock:
                 if clock.monotonic() > self.deadline:
                     break
-                if len(await self.listed()) >= self.limit:
-                    raise ProcessingFailure(
-                        "platform",
-                        "configuration",
-                        "REQUEST_CAP_EXCEEDED",
-                        "External request cap exceeded",
-                        metadata={"item_id": item_id, "limit": str(self.limit)},
-                    )
                 number = self.numbers.get(directory, 0) + 1
-                self.numbers[directory] = number
-                receipt: dict[str, Any] = {
-                    "item_id": item_id,
-                    "method": method_ref,
-                    "attempt": number,
-                    "params_digest": params_digest,
-                    "sent_at": datetime.now(UTC).isoformat().replace("+00:00", "Z"),
-                }
                 receipt_ref = f"{self.prefix}{directory}/{number}.json"
-                if not await self.ports.store.put_if_absent(receipt_ref, canonical_json(receipt)):
-                    # Another worker is sending this chain in the same attempt.
-                    raise ProcessingFailure(
-                        "platform",
-                        "integrity",
-                        "RECEIPT_CONFLICT",
-                        "External request receipt already exists",
-                        retryable=True,
-                        metadata={"item_id": item_id},
-                    )
+                await self.claim(item_id, receipt_ref)
+                self.numbers[directory] = number
+            receipt: dict[str, Any] = {
+                "item_id": item_id,
+                "method": method_ref,
+                "attempt": number,
+                "params_digest": params_digest,
+                "sent_at": datetime.now(UTC).isoformat().replace("+00:00", "Z"),
+            }
+            if not await self.ports.store.put_if_absent(receipt_ref, canonical_json(receipt)):
+                # Another worker is sending this chain in the same attempt.
+                raise ProcessingFailure(
+                    "platform",
+                    "integrity",
+                    "RECEIPT_CONFLICT",
+                    "External request receipt already exists",
+                    retryable=True,
+                    metadata={"item_id": item_id},
+                )
             attempts += 1
             answer: Completion | None = None
             send_started = time.perf_counter()

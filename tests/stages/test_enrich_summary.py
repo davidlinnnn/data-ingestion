@@ -560,6 +560,43 @@ async def test_every_send_has_a_receipt_in_its_chunk_or_overview_directory(ports
     )  # fmt: skip
 
 
+async def test_a_chunk_lists_only_its_own_receipts_once_however_many_the_attempt_has(
+    ports, runtime, monkeypatch
+):
+    # #369: listing the whole attempt before each send made a document's sends O(n²).
+    ports = dataclasses.replace(ports, summary=fake_llm())
+    input = await native(ports, runtime, summary_paper())
+    plan = await summary.run_sections(enrich(input), ports, runtime)
+    cap = "requests/req_1/attempts/run_1/request-cap/summary"
+    for n in range(1, 51):  # another chunk's sends of this attempt
+        await ports.store.put(f"{RECEIPTS}/c9/{n}.json", b"{}")
+        await ports.store.put(f"{cap}/{n}", b"")
+    listed: list[int] = []
+    claims: list[str] = []
+    list_prefix, put_if_absent = ports.store.list_prefix, ports.store.put_if_absent
+
+    async def counted_list(prefix: str) -> list[str]:
+        keys = await list_prefix(prefix)
+        if "/receipts" in prefix:
+            listed.append(len(keys))
+        return keys
+
+    async def counted_put(key: str, data: bytes) -> bool:
+        if key.startswith(cap):
+            claims.append(key)
+        return await put_if_absent(key, data)
+
+    monkeypatch.setattr(ports.store, "list_prefix", counted_list)
+    monkeypatch.setattr(ports.store, "put_if_absent", counted_put)
+
+    await summary.run_chunk(ChunkInput(enrich(input), plan, 0), ports, runtime)
+
+    assert len(ports.summary.requests) == 3  # type: ignore[union-attr]
+    assert listed == [0]
+    # Its sends take the next free slots of the cap, found without walking the 50 taken.
+    assert claims == [f"{cap}/51", f"{cap}/52", f"{cap}/53"]
+
+
 async def test_a_finished_chunk_is_reused_without_a_send(ports, runtime):
     transport = fake_llm()
     ports = dataclasses.replace(ports, summary=transport)

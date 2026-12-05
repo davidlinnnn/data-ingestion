@@ -96,8 +96,8 @@ async def run_chunk(input: ChunkInput, ports: Ports, runtime: Runtime) -> None:
     directory "{item_id}/c{index}" (no deadline: the workflow's budget cancels the Activity),
     storing each answer body at {prefix}/responses/{sha256}.json before it returns.
 
-    The cap counts the receipts of the summary method's items, limit request_cap.per_section x
-    (summarized sections) + request_cap.extra.
+    The cap counts the summary method's sends in the attempt (Sends.start with the directory),
+    limit request_cap.per_section x (summarized sections) + request_cap.extra.
 
     A chain that ended with MODEL_REFUSAL, EMPTY_OUTPUT or SCHEMA_INVALID writes {"failed":
     reason} with the steps and responses instead; one that ended with SERVICE_UNAVAILABLE raises
@@ -112,11 +112,11 @@ async def run_chunk(input: ChunkInput, ports: Ports, runtime: Runtime) -> None:
     if await ports.store.head(ref) is not None:
         return
     method, document = await _document(ports.store, runtime, plan)
-    sends = await _sends(ports, runtime, input.enrich, document, math.inf)
+    directory = f"{plan.item_id}/c{input.index}"
+    sends = await _sends(ports, runtime, input.enrich, document, math.inf, directory)
     steps: Steps = {}
     responses: list[str] = []
-    ask = _ask(ports.store, sends, plan, method, f"{plan.item_id}/c{input.index}", prefix,
-               steps, responses)  # fmt: skip
+    ask = _ask(ports.store, sends, plan, method, directory, prefix, steps, responses)
     try:
         result = await method.package.chunk(document, input.index, ask)
     except Exception as exc:
@@ -158,14 +158,14 @@ async def run_overview(input: OverviewInput, ports: Ports, runtime: Runtime) -> 
     if failed := next((c["failed"] for c in chunks if "failed" in c), None):
         output = MethodOutput(outcome="failed", reason=failed)
         return await register_enrichment(ports.store, plan.item_id, method, prefix, output)
-    sends = await _sends(ports, runtime, enrich, document, started + input.budget_s)
+    directory = f"{plan.item_id}/overview"
+    sends = await _sends(ports, runtime, enrich, document, started + input.budget_s, directory)
     steps: Steps = {}
     responses: list[str] = []
     for result in chunks:
         _add(steps, result["steps"])
         responses += result["responses"]
-    ask = _ask(ports.store, sends, plan, method, f"{plan.item_id}/overview", prefix, steps,
-               responses)  # fmt: skip
+    ask = _ask(ports.store, sends, plan, method, directory, prefix, steps, responses)
     try:
         output, record = await method.package.overview(document, chunks, ask)
     except Exception as exc:
@@ -206,12 +206,17 @@ async def _document(
 
 
 async def _sends(
-    ports: Ports, runtime: Runtime, enrich: EnrichInput, document: dict[str, Any], deadline: float
+    ports: Ports,
+    runtime: Runtime,
+    enrich: EnrichInput,
+    document: dict[str, Any],
+    deadline: float,
+    directory: str,
 ) -> Sends:
     cap = runtime.profile.runtime["request_cap"]
     limit = cap["per_section"] * len(document["sections"]) + cap["extra"]
     attempt = f"requests/{enrich.request_id}/attempts/{enrich.run_id}"
-    return await Sends.start(ports, runtime, "summary", attempt, limit, deadline)
+    return await Sends.start(ports, runtime, "summary", attempt, limit, deadline, directory)
 
 
 def _ask(
