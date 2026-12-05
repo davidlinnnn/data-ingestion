@@ -110,7 +110,8 @@ async def read_artifact(
     if not REFERENCE.fullmatch(reference):
         raise read.refuse("not_found", _NO_ARTIFACT)
     record = await _record(pool, read)
-    # shortcut: each artifact read parses the whole content (<= 1.1 MB, #81), cache it if #99 asks.
+    # shortcut: each artifact read parses the whole content (1.1 MB in #81's corpus, 88 MiB for a
+    # 20 MB Markdown main, #374), cache it if #99 asks.
     content = await _whole(read, await _open(store, read, record["content_ref"]))
     manifest = await asyncio.to_thread(_manifest, content)
     if (entry := manifest.get(reference)) is None:

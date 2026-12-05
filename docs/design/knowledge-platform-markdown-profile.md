@@ -32,7 +32,7 @@ durability, per-item registration, the reuse key, the Processing Result and the 
 | B3 | No d3 Quality Check: it would have only a weak signal to give, and listing it makes d3 a service every request needs. |
 | B4 | An attachment in a format the profile does not read (SVG, TIFF, BMP) is not a rejection: `image` `null`, `source_target` kept, document limitation `IMAGE_FORMAT_NOT_SUPPORTED`. |
 | C1 | Document Summary: yes, `document-summary@2` unchanged (since 2026-12-05 `document-summary@3`, shared with PDF: #370). No Document Category (`paper-pdf@1` has none). |
-| C2 | Limits, starting values to be tuned after measurement: `main` UTF-8 only and at most 1 MB, at most 100 distinct attachment images, at most 20 million pixels per image (§8). |
+| C2 | Limits, starting values to be tuned after measurement: `main` UTF-8 only and at most 1 MB, at most 100 distinct attachment images, at most 20 million pixels per image (§8). Since 2026-12-05 `main` is at most 20 MB (the user's ruling; #374). |
 | D1 | Corpus: 20 public or self-made documents with at least 60 distinct images, zh-TW and English, including semiconductor-process-style content (large recipe tables, process images). No company data outside the company's DEV. |
 | D2 | Native content is a hard gate with no score; each enrichment category has its own gold or judge; the Canonical contract's Q22 is the consumer check (§9). |
 | D3 | Adoption bar: every native check passes; enrichment numbers are reported beside `paper-pdf@1`'s; a clearly worse category is fixed or declared a limitation; adoption is the user's word. No `verified`. |
@@ -226,7 +226,7 @@ The values are starting values (C2).
 | Check | Limit | Reason |
 |---|---|---|
 | `main` encoding | UTF-8, a leading BOM allowed | `ENCODING_UNSUPPORTED` |
-| `main` size | 1 MB | `SIZE_LIMIT_EXCEEDED` |
+| `main` size | 20 MB (20 × 2²⁰ bytes, as the platform API counts its 50 MB; #374) | `SIZE_LIMIT_EXCEEDED` |
 | Distinct attachment images used | 100 | `IMAGE_LIMIT_EXCEEDED` |
 | Pixels of one image | 20 million, a PDF page's limit | `PIXEL_LIMIT_EXCEEDED` |
 | An image's target matches no attachment | — | `ATTACHMENT_MISSING` |
