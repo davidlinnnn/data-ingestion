@@ -29,7 +29,7 @@ record of the item it judges.
 import asyncio
 import contextlib
 import hashlib
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Any, Literal
 from urllib.parse import urlsplit
@@ -56,6 +56,8 @@ class Ports:
     reporter: StatusReporter
     clock: Clock = SystemClock()
     heartbeat: Callable[[], None] = lambda: None  # called after each completed item
+    # told the requests the summary overview has answered, for its workflow's report (#396)
+    progress: Callable[[int], Awaitable[None]] = lambda done: asyncio.sleep(0)
     vlm: InferenceTransport | None = None  # only the vlm worker has one
     summary: InferenceTransport | None = None  # only the summary worker has one
     d3: InferenceTransport | None = None  # only the d3 worker has one

@@ -1390,27 +1390,22 @@ complete, with `progress` `{"done", "total", "unit": "chunks"}` (the plan's
 chunks done, of all of them): at the first chunk that completes 600 seconds or
 more after its previous report, or after the summary started; and, when the
 summary has run 600 seconds or more by the time its chunks end, once more then
-if chunks completed since the last report. So a report means that chunks
-completed since the last one: a summary whose chunks stop completing sends
-none, and its request is stalled `update_interval_s` after its last report
-(§7.2). A Document gets at most one such report per 600 seconds of the
-summary, plus the one as its chunks end; a summary shorter than that adds
-none. Nothing else in `enrich` reports: the summary's planning, its overview
-(the last step), Picture OCR and Interpretation, which run beside the summary,
-and a PDF profile's Quality Check after them each run without one. While chunks complete, two reports are at most 600
-seconds plus the longest gap between two chunk completions apart.
-
-The overview is the exception the platform has not settled. It reports
-nothing and may run until the summary's budget runs out (it gets the rest of
-the budget, at least its planned share). For a 20 MB Markdown `main` its
-planned share is 1,555 to 1,632 seconds
-([#372](../validation/372/README.md), [#374](../validation/374/README.md)),
-and #372 computes its time at 2.4 seconds a request as 556 seconds for an
-English file and 3,031 seconds for a Chinese one written with stand-in
-sentences several times a real one's length; none of these is measured. An
-overview that runs longer than `update_interval_s` shows a request that is
-running normally as stalled. #375 measures it; until then, 1800 seconds is not
-known to cover the largest documents.
+if chunks completed since the last report. While the summary's overview (its
+last step) runs, it repeats `enrich` `running` with `progress` `{"done",
+"total", "unit": "requests"}` (#396): the overview's requests answered, of
+the requests its plan counts for it, an upper bound that `done` may stay
+below; at the first request answered 600 seconds or more after the overview
+started or after its previous such report. A retried overview counts from 0
+again and reports only once its count passes the last one reported. So a
+report means that chunks or overview requests completed since the last one: a
+summary that stops completing them sends none, and its request is stalled
+`update_interval_s` after its last report (§7.2). A Document gets at most one
+such report per 600 seconds of the summary, plus the one as its chunks end; a
+summary shorter than that adds none. Nothing else in `enrich` reports: the
+summary's planning, Picture OCR and Interpretation, which run beside the
+summary, and a PDF profile's Quality Check after them each run without one.
+While chunks or overview requests complete, two reports are at most 600
+seconds plus the longest gap between two completions apart.
 
 **Candidate.** A thirteenth field, `candidate`, may be left out or `null`, so a
 worker that predates it is still taken: `{"ref", "sha256", "size"}`, the
@@ -1446,6 +1441,8 @@ large document's summary outgrows `update_interval_s`: a 20 MB Markdown
 `main`'s takes 55 to 99 minutes (computed from 2.4 seconds a request; #372),
 and its budget grows with its size (the user's ruling of 2026-12-05, recorded
 on [#374](https://github.com/davidlinnnn/data-ingestion/issues/374)).
+Changed on 2026-12-06 (#396): the overview reported nothing, so an overview
+longer than `update_interval_s` showed a document running normally as stalled.
 
 **Current attempt.** Run IDs cannot be ordered, so reports are ordered within
 one attempt only. The dispatcher records the run it started as the request's
@@ -2054,9 +2051,11 @@ keep their names.
     last report when it has one, §7.3), and
     `kp_admission_job_last_run_timestamp_seconds{job}`. Alert rules are #78's.
     A request whose reports stopped counts in them only after its `due_at`, for
-    #374's 20 MB Markdown `main` about 2.7 hours after its summary started (7,661
-    seconds of budget, 1,632 of overview share, 300 of slack); the stall judgment
-    (§7.2) has no gauge of its own.
+    the ten 20 MB Markdown shapes of [#396](../validation/396/README.md) 4.8 to
+    14.1 hours after its summary started (14,900 to 39,907 seconds of budget,
+    2,223 to 10,582 of overview share, 300 of slack; computed at the
+    profile's `summary_s_per_request`, not measured); the stall judgment (§7.2)
+    has no gauge of its own.
     Changed on 2026-12-06 (#389): both counted every request past the hour, so a
     large document running inside its own budget counted too.
   - A refresh scope that lists Documents (only those that used an affected

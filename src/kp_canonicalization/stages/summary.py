@@ -63,21 +63,31 @@ class NoAnswer(Exception):
 CHUNK_ROUNDS = 4  # a chunk's map, its verifies, the repairs and their verifies, one after another
 
 
+def rounds(runtime: dict[str, Any], chunks: int, chunk_requests: int) -> float:
+    """At most how many request times the chunk Activities of a plan take one after another
+    (#396), with n = summary_concurrency_per_document chunks at once sharing one worker's r =
+    summary_requests_per_worker requests in flight, every request taking the same time:
+    chunk_requests / r + CHUNK_ROUNDS x (chunks x (1 / n - 1 / r) + 1). A round with all r
+    requests in flight ends r of the planned requests. In any other round no request waits, so
+    each running chunk ends a request and takes its next step; a chunk has at most CHUNK_ROUNDS
+    steps, and fewer than n chunks run only for the last chunks' steps."""
+    n, r = runtime["summary_concurrency_per_document"], runtime["summary_requests_per_worker"]
+    return chunk_requests / r + CHUNK_ROUNDS * (chunks * max(0.0, 1 / n - 1 / r) + 1)
+
+
 def budgets(
     runtime: dict[str, Any], chunks: int, chunk_requests: int, overview_requests: int
 ) -> tuple[float, float]:
     """(the summary's budget, the overview Activity's least share of it), in seconds, of a plan
-    of chunks, chunk_requests and overview_requests (#372). With s = summary_s_per_request, n =
-    summary_concurrency_per_document and r = summary_requests_per_worker (runtime): the
-    overview's share is ceil(overview_requests / n) x s; the chunks' is ceil(chunks / n) x rounds
-    x s, rounds being CHUNK_ROUNDS or, when more, a chunk's mean planned requests at r / n at once
-    (n chunks sharing one worker's requests, #394); the budget is their sum, at least
-    summary_budget_s."""
+    of chunks, chunk_requests and overview_requests (#372). With s = summary_s_per_request and n
+    = summary_concurrency_per_document (runtime): the overview's share is (ceil(overview_requests
+    / n) + 2 x CHUNK_ROUNDS) x s, the second term for its two last reduces and their checks,
+    which run with fewer than n requests in flight (#396); the chunks' is rounds() x s; the
+    budget is their sum, at least summary_budget_s."""
     s, n = runtime["summary_s_per_request"], runtime["summary_concurrency_per_document"]
-    overview = math.ceil(overview_requests / n) * s
-    per_chunk = runtime["summary_requests_per_worker"] / n  # requests a chunk has at once
-    rounds = max(CHUNK_ROUNDS, math.ceil(chunk_requests / max(chunks, 1) / per_chunk))
-    return max(runtime["summary_budget_s"], math.ceil(chunks / n) * rounds * s + overview), overview
+    overview = (math.ceil(overview_requests / n) + 2 * CHUNK_ROUNDS) * s
+    chunks_s = rounds(runtime, chunks, chunk_requests) * s
+    return max(runtime["summary_budget_s"], chunks_s + overview), overview
 
 
 def _method(runtime: Runtime) -> Method:
@@ -191,7 +201,10 @@ async def run_overview(input: OverviewInput, ports: Ports, runtime: Runtime) -> 
     {"failed": reason}, outcome failed with that reason is registered.
     Otherwise the package's overview(document, chunks, ask) runs, ask as in run_chunk with
     directory "{item_id}/overview", at most summary_concurrency_per_document (runtime) asks at
-    once, and no send starting later than input.budget_s after this call started. Its output is
+    once, and no send starting later than input.budget_s after this call started. At the first
+    ask answered plan.report_every_s or more after this call started or after it last told
+    ports.progress (none when 0), ports.progress gets the number of asks this call has answered
+    (#396). Its output is
     registered at the prefix with record.json: the package's record plus {"schema":
     "document-summary-record/v1", "steps": the chunks' and this call's summed, "responses":
     theirs and this call's}, named as provider_artifact_ref.
@@ -227,10 +240,17 @@ async def run_overview(input: OverviewInput, ports: Ports, runtime: Runtime) -> 
     earlier = await _earlier(ports.store, sends, directory)
     send = _ask(ports.store, sends, plan, method, directory, prefix, steps, responses, earlier)
     gate = asyncio.Semaphore(runtime.profile.runtime["summary_concurrency_per_document"])
+    answered, told = 0, started
 
     async def ask(step: str, request: dict[str, Any], parse: Any) -> Any:
+        nonlocal answered, told
         async with gate:
-            return await send(step, request, parse)
+            value = await send(step, request, parse)
+        answered += 1
+        if plan.report_every_s and ports.clock.monotonic() - told >= plan.report_every_s:
+            told = ports.clock.monotonic()
+            await ports.progress(answered)
+        return value
 
     try:
         output, record = await method.package.overview(document, chunks, ask)

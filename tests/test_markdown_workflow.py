@@ -20,6 +20,7 @@ from temporalio.converter import DataConverter
 from kp_canonicalization.cli import start_request
 from kp_canonicalization.families import make_worker
 from kp_canonicalization.methods import markdown_mapping
+from kp_canonicalization.ports.clock import SystemClock
 from kp_canonicalization.ports.inference import Completion, FakeInference, completion
 from kp_canonicalization.ports.status_reporter import Progress
 from kp_canonicalization.profile import load_profile
@@ -429,9 +430,10 @@ async def test_a_summary_longer_than_the_update_interval_reports_while_its_chunk
     ]
     planned = datetime.fromisoformat(due_at) - datetime.fromisoformat(enrich.observed_at)
     # the summary's start + its budget (summary_budget_s for so small a plan) + slack, then the
-    # overview's least share (72 s for this plan since #394's SENTENCE_SIZE) and a margin
+    # overview's least share (163 s for this plan since #396: 38 requests' time at 4.3 s) and a
+    # margin
     floor = 900 + md_runtime.profile.runtime["external_start_to_close_slack_s"]
-    assert floor <= planned.total_seconds() <= floor + 120
+    assert floor <= planned.total_seconds() <= floor + 200
     # the events the reports add to the document's workflow: about 6 each inline, 9 with children
     # (the PR records them); the two runs' own counts differ by a few events
     added = await history_size(client, request_id) - await history_size(client, control_id)
@@ -469,3 +471,88 @@ def test_a_plan_recorded_before_progress_reports_decodes_to_none():
     (decoded,) = converter.from_payloads([payload], [SummaryPlan])
     assert (decoded.report_every_s, dataclasses.replace(decoded, report_every_s=600.0)) == (0, plan)
     assert ChunksInput.__dataclass_fields__["since"].default == 0.0  # a child's, likewise
+
+
+# --- #396: progress reports while the summary's overview runs ----------------------------------
+
+
+def slow_overview(seconds: float, stop_after: int | None = None, stop_s: float = 0.0):
+    """The summary fake, each of the overview's requests (from its first reduce on) answered
+    after `seconds`; from overview request number stop_after on, none answered until stop_s after
+    that request came, so that no overview request completes for about that long. The chunks
+    answer at once."""
+    overview = 0
+    resume_at: float | None = None
+
+    async def answer(request: dict) -> Completion:
+        nonlocal overview, resume_at
+        if overview or step(request) == "reduce":
+            overview += 1
+            now = asyncio.get_running_loop().time()
+            if stop_after is not None and overview > stop_after and resume_at is None:
+                resume_at = now + stop_s
+            await asyncio.sleep(max(seconds, (resume_at or 0) - now))
+        return reply(summary_answer(request))
+
+    return FakeInference(answer)
+
+
+def overview_reports(reports: list) -> list:
+    return [r for r in reports if r.progress and r.progress.unit == "requests"]
+
+
+async def test_an_overview_longer_than_the_update_interval_reports_while_its_requests_complete(
+    client, monkeypatch, ports, md_runtime
+):
+    # the overview Activity times its reports on its own clock: the system's, as a worker's
+    runs = {}
+    for every in (0.0, EVERY):  # the control first: no progress reports
+        monkeypatch.setattr("kp_canonicalization.stages.summary.REPORT_EVERY_S", every)
+        ports = dataclasses.replace(ports, clock=SystemClock(), summary=slow_overview(0.8))
+        ports.reporter.reports.clear()  # type: ignore[attr-defined]
+        start = await start_input(ports, ("doc.md", sections(144)))
+        outcome = await process(client, ports, md_runtime, start)
+        assert outcome["outcome"] == "complete", outcome
+        runs[every] = (start["request_id"], list(ports.reporter.reports))  # type: ignore[attr-defined]
+
+    control_id, control = runs[0.0]
+    request_id, reports = runs[EVERY]
+    assert overview_reports(control) == [] and chunk_reports(control) == []
+    assert max(gaps(control)) > UPDATE  # control: the judgment would see the stall
+    enrich = [r for r in reports if r.stage == "enrich"]
+    assert 0 < max(gaps(enrich)) <= UPDATE  # never past the interval while requests complete
+    progress = overview_reports(reports)
+    done = [r.progress.done for r in progress]
+    totals = {r.progress.total for r in progress}
+    (summary_s,) = gaps([enrich[0], enrich[-1]])
+    assert 2 <= len(done) <= summary_s / EVERY  # at most one per EVERY of the overview
+    assert done == sorted(set(done)) and len(totals) == 1 and 0 < done[-1] <= totals.pop()
+    assert {(r.stage, r.state) for r in progress} == {("enrich", "running")}
+    assert [r.seq for r in reports] == list(range(1, len(reports) + 1))
+    assert len({r.due_at for r in progress}) == 1 and progress[0].due_at
+    # the events the reports add to the document's workflow: a signal, a workflow task and a
+    # report Activity each, about 7 (the PR records the count)
+    added = await history_size(client, request_id) - await history_size(client, control_id)
+    assert 0 < added <= 9 * len(progress), (added, len(progress))
+
+
+async def test_overview_requests_that_stop_completing_send_no_report_and_the_stall_shows(
+    client, monkeypatch, ports, md_runtime
+):
+    monkeypatch.setattr("kp_canonicalization.stages.summary.REPORT_EVERY_S", EVERY)
+    # the overview's first six requests answer in 0.6 s each, then none for 3 s
+    fake = slow_overview(0.6, stop_after=6, stop_s=UPDATE + 1)
+    ports = dataclasses.replace(ports, clock=SystemClock(), summary=fake)
+    start = await start_input(ports, ("doc.md", sections(144)))
+
+    outcome = await process(client, ports, md_runtime, start)
+
+    assert outcome["outcome"] == "complete", outcome
+    reports = ports.reporter.reports  # type: ignore[attr-defined]
+    pairs = zip(itertools.pairwise(reports), gaps(reports), strict=True)
+    stalled = [pair for pair, gap in pairs if gap > UPDATE]
+    assert len(stalled) == 1  # the stop is seen ...
+    before, after = stalled[0]
+    assert before.progress.unit == "requests" and 1 <= before.progress.done <= 6
+    assert after.stage == "enrich"  # ... and the restart: a report again, or the stage's end
+    assert after.state == "succeeded" or after.progress.done > before.progress.done

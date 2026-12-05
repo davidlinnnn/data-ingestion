@@ -14,7 +14,9 @@ State = Literal["pending", "running", "succeeded", "failed"]
 class Progress:
     done: int
     total: int
-    unit: str  # "pages" for parse, "items" for enrich, "chunks" while the summary runs (#389)
+    # "pages" for parse, "items" for enrich, "chunks" while the summary's chunks run (#389),
+    # "requests" while its overview runs (#396)
+    unit: str
 
 
 @dataclass(frozen=True)

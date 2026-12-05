@@ -26,19 +26,23 @@ with workflow.unsafe.imports_passed_through():
 SUMMARY_CHUNKS = "summary_chunks"  # the child workflow type that runs a batch of chunks (#374)
 # The signal a summary_chunks child sends its parent: the number of the plan's chunks done (#389).
 SUMMARY_PROGRESS = "summary_progress"
+# The signal the summary_overview Activity sends its workflow: the overview's requests answered.
+SUMMARY_OVERVIEW_PROGRESS = "summary_overview_progress"
 
 
 @dataclass
 class ChunkProgress:
-    """The summary's chunk progress (#389). chunk_done() after each chunk that returns calls
-    send(done, total) when report_every_s or more of workflow time has passed since `since`, the
-    last send or the summary's start; flush() sends whatever completed since the last send. A plan
-    without report_every_s sends nothing. due_at is the latest the summary's overview may end
-    (RFC 3339), once start() has the plan. stop() ends the sending: after the chunks, or when the
-    stage failed."""
+    """The summary's progress in `unit` (#389): chunks, then the overview's requests (#396).
+    chunk_done() after each chunk that returns calls send(done, total) when report_every_s or more
+    of workflow time has passed since `since`, the last send or the summary's start; flush() sends
+    whatever completed since the last send. A plan without report_every_s sends nothing. due_at
+    is the latest the summary's overview may end (RFC 3339), once start() has the plan.
+    overview() counts the overview's requests from 0 instead. stop() ends the sending: after the
+    overview, or when the stage failed."""
 
     send: Callable[[int, int], None]
     every_s: float = 0.0
+    unit: str = "chunks"
     total: int = 0
     done: int = 0
     sent: int = 0
@@ -57,8 +61,12 @@ class ChunkProgress:
         if self.every_s and workflow.time() - self.since >= self.every_s:
             self.flush()
 
+    def overview(self, requests: int) -> None:
+        self.unit, self.total, self.done, self.sent = "requests", requests, 0, 0
+
     def reached(self, done: int) -> None:
-        """A child's count, already spaced by the child: sent at once."""
+        """A count already spaced by its sender (a child, the overview Activity): sent at once
+        when higher than the last sent, so a retried overview's lower count sends nothing."""
         self.done = max(self.done, done)
         self.flush()
 
@@ -157,7 +165,8 @@ async def summarize(
     workflows of that many chunks each, one after another, on this workflow's task queue (#374).
     progress is started with the plan and told of each chunk done; before summary_overview, when
     the chunks ran the plan's report_every_s or more, it sends what completed since its last
-    send; then it sends no more.
+    send; then it counts the overview's requests (the SUMMARY_OVERVIEW_PROGRESS signal) until
+    summary_overview ends.
 
     When the plan's budget_s (from summary_sections' start) runs out before every
     chunk returned, the rest are cancelled (with their child workflow) and summary_overview is
@@ -191,17 +200,20 @@ async def summarize(
         raise error
     else:
         complete = False
-    # The overview sends no progress: after chunks that ran report_every_s or more, it starts
-    # from a fresh report; a shorter summary adds no report.
+    # After chunks that ran report_every_s or more, the overview starts from a fresh report; a
+    # shorter summary adds none.
     if workflow.time() - started >= plan.report_every_s:
         progress.reached(plan.chunks if complete else progress.done)
-    progress.stop()
+    progress.overview(plan.overview_requests)
     left = max(plan.overview_share_s, deadline - workflow.time())
     timeout = timedelta(seconds=left + runtime["external_start_to_close_slack_s"])
-    outcome = await workflow.execute_activity(
-        "summary_overview",
-        OverviewInput(input, plan, complete, left),
-        result_type=OutcomeRef,
-        **{**options, "start_to_close_timeout": timeout},
-    )
+    try:
+        outcome = await workflow.execute_activity(
+            "summary_overview",
+            OverviewInput(input, plan, complete, left),
+            result_type=OutcomeRef,
+            **{**options, "start_to_close_timeout": timeout},
+        )
+    finally:
+        progress.stop()  # a signal of an attempt that timed out reports nothing after this
     return [outcome]

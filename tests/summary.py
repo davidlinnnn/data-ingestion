@@ -3,6 +3,7 @@ the whole pipeline runs in process. Its map sentences are word runs of the secti
 judge supports what judge(sentence) says, its repair returns rewrite(sentence), and its reduce
 turns the first statements into the overview, each citing its own statement."""
 
+import asyncio
 import itertools
 import json
 import re
@@ -226,3 +227,59 @@ async def run_method(inputs: bytes, ask) -> tuple[dict[str, Any], MethodOutput, 
     ]
     output, record = await document_summary.overview(document, chunks, ask)
     return document, output, record
+
+
+# --- request times on a virtual clock (#396) -------------------------------------------------
+
+
+class VirtualLoop(asyncio.SelectorEventLoop):
+    """An event loop whose clock jumps to the next timer when nothing is ready: a sleep takes no
+    wall time, so request times measured on it are exact."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.now = 0.0
+
+    def time(self) -> float:
+        return self.now
+
+    def _run_once(self) -> None:
+        if not self._ready and self._scheduled:  # type: ignore[attr-defined]
+            self.now = max(self.now, self._scheduled[0]._when)  # type: ignore[attr-defined]
+        super()._run_once()  # type: ignore[misc]
+
+
+async def timed(
+    document: dict[str, Any], answers: Callable[[dict[str, Any]], dict], slots: int, at_once: int
+) -> tuple[float, float, Counter[str], Counter[str]]:
+    """On a VirtualLoop: every chunk of document, at_once at a time (summarize.py's gate), then
+    the overview with at_once requests in flight (run_overview's gate), each request holding one
+    of slots (a worker's summary_requests_per_worker, cli.py's Bounded) for one time unit. (The
+    chunks' time, the overview's, the chunks' requests by step, the overview's.)"""
+    loop = asyncio.get_running_loop()
+    gate, chunk_gate, overview_gate = (asyncio.Semaphore(n) for n in (slots, at_once, at_once))
+    steps: Counter[str] = Counter()
+
+    async def ask(_: str, request: dict[str, Any], parse: Callable[[str], Any]) -> Any:
+        steps[step(request)] += 1
+        async with gate:
+            await asyncio.sleep(1)
+        return parse(json.dumps(answers(request)))
+
+    async def one(i: int) -> dict[str, Any]:
+        async with chunk_gate:
+            excerpt = json.loads(json.dumps(document_summary.excerpt(document, i)))
+            return await document_summary.chunk(excerpt, ask)
+
+    async def overview_ask(name: str, request: dict[str, Any], parse: Callable[[str], Any]) -> Any:
+        async with overview_gate:
+            return await ask(name, request, parse)
+
+    start = loop.time()
+    results = await asyncio.gather(*(one(i) for i in range(len(document["chunks"]))))
+    chunks_time, chunk_steps = loop.time() - start, Counter(steps)
+    steps.clear()
+    start = loop.time()
+    output, _ = await document_summary.overview(document, list(results), overview_ask)
+    assert output.outcome == "success", output
+    return chunks_time, loop.time() - start, chunk_steps, steps
