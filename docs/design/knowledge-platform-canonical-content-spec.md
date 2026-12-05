@@ -351,14 +351,32 @@ reads tables as before and needs no new measurement; it delivers every table `un
 including those #298 found failing as `disputed`, and whether the reader rules suffice for that
 profile is #83's question.
 
-**Document Summary.** `content` is `{overview: [{text, evidence: [{section_id}]}], sections:
-[{section_id, heading, sentences: [{text}], merged?: [{section_id}]}]}`. A `section_id` is the
+**Document Summary.** `content` is `{overview: [{text, evidence: [{section_id}]}],
+overview_text, sections: [{section_id, heading, sentences: [{text}], merged?: [{section_id}]}]}`.
+A `section_id` is the
 block ref of the section's heading, or `#/body` for the text before the first heading. An
 overview sentence's evidence is the sections that the statements it cites come from (through
 any condensing step, which the method takes when a document has many section sentences); a
 section sentence's evidence is its own section (with the sections in its `merged`, below). This
 is the method's own shape (`document-summary@3`), delivered unchanged: every sentence has its
 evidence, though not in a per-sentence `evidence_refs` field as #81's scope table worded it.
+
+The overview is what a reader of the summary reads first; the section summaries stay for a reader
+that needs one section. Read in order, the overview's sentences are one paragraph about the
+document, written for the kind of document it is (the method judges this from the text, and no
+type is delivered), each sentence readable without the one before it (#383). `overview_text` is that paragraph as one string, for a reader that does not
+join the sentences itself; the method builds it from the delivered sentences, no model writes it.
+It is the `text` of each `overview` entry, in order, each but the last followed by:
+
+- nothing, when the entry's last character (code point) is in one of the ranges U+3000–U+303F,
+  U+3040–U+30FF, U+3400–U+4DBF, U+4E00–U+9FFF, U+F900–U+FAFF or U+FF00–U+FFEF (CJK punctuation,
+  kana, ideographs, full-width and half-width forms);
+- otherwise one space (U+0020), an empty `text` included.
+
+Only that last character decides, whatever the next sentence starts with, and nothing is trimmed.
+An empty `overview` has `overview_text` `""`. So `["Pumps fail.", "Valves leak."]` gives
+`"Pumps fail. Valves leak."`, `["變更須經簽核。", "QA approves."]` gives `"變更須經簽核。QA approves."`,
+and `["QA approves.", "變更須經簽核。"]` gives `"QA approves. 變更須經簽核。"`.
 
 A section with text but too short for sentences of its own (under the method's minimum size)
 is summarized with the section of its nearest enclosing heading, the nearest earlier heading
@@ -523,7 +541,7 @@ defect in one of those is not caught here.
 
 | Check | Passes when | On failure |
 |---|---|---|
-| `SCHEMA` | The content has exactly the fields of §3 with their types and values: `schema` is `canonical-content/v1`, every `status` is `unverified` or `disputed`, every locator's `kind` is one §3.2 lists with exactly its fields, every `omitted` `reason` is one §3.4 lists, on the entry (node or range) its row gives, a picture's `image` is `null` only with a `source_target`, `runtime_identity.docling_slim` is a string when present (whether the profile uses docling, §3.1, is not checked here); a `table-status` and a Document Summary `content` has exactly its §3.3 fields, or is `""` (no text) (other methods' `content` is their own) | `CANONICAL_INVALID` |
+| `SCHEMA` | The content has exactly the fields of §3 with their types and values: `schema` is `canonical-content/v1`, every `status` is `unverified` or `disputed`, every locator's `kind` is one §3.2 lists with exactly its fields, every `omitted` `reason` is one §3.4 lists, on the entry (node or range) its row gives, a picture's `image` is `null` only with a `source_target`, `runtime_identity.docling_slim` is a string when present (whether the profile uses docling, §3.1, is not checked here); a `table-status` and a Document Summary `content` has exactly its §3.3 fields, or is `""` (no text) (other methods' `content` is their own); a Document Summary's `overview_text` is its `overview` joined by §3.3's rule | `CANONICAL_INVALID` |
 | `REFERENCE_FORM` | Every reference (page `image`, picture `image` when not `null`, `evidence_refs`, manifest `ref`) matches §4's pattern | `CANONICAL_INVALID` |
 | `REFERENCE_UNLISTED` | Every reference used outside the manifest is in it, and every manifest entry is used | `CANONICAL_INVALID` |
 | `REFERENCE_UNRESOLVED` | Every `target_refs` entry is a block ref, a picture's `native_text` ref or `#`; every summary `section_id` is a block ref or `#/body`; each section a summary section lists in `merged` is another section listed in that summary, with no sentences and no `merged`, and is listed in no other `merged`; block refs are unique; every `parent` is the ref of an earlier block; every table block without `grid` and every picture block with an `image` is the target of at least one enrichment, so its status or supplement can be found; no `table-status` entry targets a table with `grid`, and no enrichment a picture whose `image` is `null` | `CANONICAL_INVALID` |
@@ -590,6 +608,8 @@ this way (#337), and so was the `THEMATIC_BREAK` reason (§3.4, a range; #342). 
 source content left out for a reason it cannot name; the change that adds a reason also says
 whether its entry is a node or a range. An enrichment's `content` is its method's
 (`method_ref`), except the two shapes §3.3 fixes, which change only with a new schema version.
+The Document Summary's `merged` (#373) and `overview_text` (#383) were added before any
+Processing Profile was released, so no delivered content lacks them.
 
 Nothing checks today that the downstream readers support a schema before a version producing
 it is adopted ([#57 L11](https://github.com/davidlinnnn/data-ingestion/issues/81#issuecomment-7080528720)). The rule binds from the first schema change; that change adds the
