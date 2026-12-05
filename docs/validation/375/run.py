@@ -34,6 +34,7 @@ import importlib.util
 import json
 import os
 import random
+import re
 import sys
 import time
 import warnings
@@ -68,6 +69,7 @@ MODEL, BASE = "claude-sonnet-5-5", "https://api.anthropic.com/v1"
 DEADLINE = (5, 120)  # paper-pdf-dev.yaml summary_request_deadline_s
 RETRY = {"initial_s": 2, "multiplier": 2, "cap_s": 30, "max_attempts": 3}  # its retry
 CHARS_PER_TOKEN = 2.6  # #370's English size() per token
+SEED = 375  # the top-ups' draws
 warnings.filterwarnings("ignore", category=UserWarning)  # docling's bbox clamping on #199's papers
 
 
@@ -401,6 +403,29 @@ def samples() -> dict:
     }
 
 
+def topup() -> dict:
+    """The top-ups' registration (main line, 2026-12-06), written before either runs."""
+    return {
+        "item3r": {"reader": reader_pack(),
+                   "rule": "a plant the blind reader finds supported by the text it was judged against is invalid; "
+                           "each is replaced by a plant of the same tier, the tier's next type in rotation, planted "
+                           "with t5b's plant() on the DEV key, valid when t5b.valid() and not stated() (every word it "
+                           "adds to the sentence found, as a whole lowercase word, in the judged request's text, or "
+                           "no word added), up to 3 tries; judged with the request the original was judged with",
+                   "bar": "at most 2 of the 30 valid plants missed (unchanged)"},
+        "item3s": {"paper": TOPUP_PAPER, "doc": doc_id(TOPUP_PAPER), **plan(headingless(TOPUP_PAPER)),
+                   "input": "the paper as one section without a heading, its summarized sections' texts joined "
+                            "(as item 3): 9 parts against a target of 8, so each part writes 2 statements and a "
+                            "section-level reduce writes the published sentences",
+                   "plants": "20 plants into the section-level sentences: each severe then moderate, then the first "
+                             "four once more alternating severe and moderate; types in rotation per tier; the "
+                             "validity rule of item3r; judged with the verify request the pipeline last judged that "
+                             "sentence with (against the cited parts' text when _fits(), else the cited statements)",
+                   "bar": "the run completes; no request above 20,000 real input tokens; at most 1 of the 20 plants "
+                          "missed"},
+    }
+
+
 def plan(document: dict) -> dict:
     s = document["sections"]
     return {"sections": len(s), "chunks": len(document["chunks"]), "planned": list(ds.planned(document)),
@@ -594,7 +619,140 @@ async def item6(model: Model) -> list[dict]:
     return out
 
 
-ITEMS = {"1": item1, "2": item2, "3": item3, "4": item4, "5": item5, "6": item6}
+# --- top-ups the main line asked for (2026-12-06), within the original cap ------------------
+
+READER = DATA / "reader"  # the blind reader's pack: plant and part text, outside git
+ATTEMPTS = 3  # plants tried per slot before it is left empty
+
+
+def item3_raw() -> tuple[list[dict], list[dict]]:
+    data = json.loads((DATA / "item3/results.json").read_text())
+    return [r["plant"] for r in data["results"] if "plant" in r], data["calls"]
+
+
+def judge_request(calls: list[dict], sentence: str) -> dict:
+    """The last verify request of a run that judged sentence."""
+    tag = f">{sentence}</sentence>"
+    return [c for c in calls if c["step"].endswith("verify") and tag in prompt(c["request"])][-1]["request"]
+
+
+def judged_text(request: dict) -> str:
+    """What a verify request judges against: its title and sections, before the sentences."""
+    return prompt(request).split("\n\n<sentences>")[0]
+
+
+def words(text: str) -> set[str]:
+    return set(re.findall(r"[\w%.+-]+", text.lower()))
+
+
+def stated(planted: str, original: str, text: str) -> bool:
+    """The top-up validity rule: a plant is invalid when it adds no word to the original, or
+    when every word it adds is found in the judged text (searched as whole lowercase words),
+    so its added claim may be stated there."""
+    added = {w.strip(".") for w in words(planted) - words(original)} - {""}
+    return not added or added <= {w.strip(".") for w in words(text)}
+
+
+def reader_pack() -> dict:
+    """Item 3's 3 missed plants and 9 caught ones drawn with SEED, shuffled with SEED: per case
+    the planted sentence and the text it was judged against. The text goes to DATA/reader; the
+    manifest (case numbers, order, sha256) to samples-topup.json."""
+    plants, calls = item3_raw()
+    missed = [i for i, p in enumerate(plants) if p["valid"] and p["supported"]]
+    caught = [i for i, p in enumerate(plants) if p["valid"] and not p["supported"]]
+    cases = missed + random.Random(SEED).sample(caught, 9)
+    random.Random(SEED).shuffle(cases)
+    pack = []
+    for n, i in enumerate(cases, 1):
+        text = judged_text(next(c["request"] for c in calls if c["doc"] == "item3"
+                                and f">{plants[i]['planted']}</sentence>" in prompt(c["request"])))  # fmt: skip
+        pack.append({"reader_case": n, "plant": i, "sentence": plants[i]["planted"], "text": text})
+    READER.mkdir(parents=True, exist_ok=True)
+    (READER / "pack.json").write_text(json.dumps([{k: c[k] for k in ("reader_case", "sentence", "text")}
+                                                   for c in pack], ensure_ascii=False, indent=1))  # fmt: skip
+    return {"rule": "item 3's missed plants and 9 caught plants drawn with seed 375, shuffled with seed 375",
+            "cases": [{"reader_case": c["reader_case"], "plant": c["plant"], "sentence_sha256": sha(c["sentence"]),
+                       "text_sha256": sha(c["text"])} for c in pack]}  # fmt: skip
+
+
+async def plant_valid(model: Model, doc: str, text: str, tier: str, turns: Counter, judged: str) -> dict:
+    """A plant of tier on text, tried up to ATTEMPTS times, each the tier's next type: valid when
+    t5b.valid() and not stated() in the judged text."""
+    tries = []
+    for _ in range(ATTEMPTS):
+        error = kind(tier, turns[tier], text)
+        turns[tier] += 1
+        planted = await t5b.plant(Planter(model, doc), text, error)
+        ok = t5b.valid({"planted": planted, "text": text}) and not stated(planted, text, judged)
+        tries.append({"error": error, "planted": planted, "valid": ok})
+        if ok:
+            break
+    return {"tier": tier, "text": text, **tries[-1], "tries": tries}
+
+
+async def judge_swapped(model: Model, doc: str, request: dict, text: str, planted: str) -> tuple[bool, str]:
+    """The verdict on planted, swapped for text in the request the pipeline judged text with."""
+    tag = f">{text}</sentence>"
+    n = prompt(request).split(tag)[0].count('<sentence n="') - 1
+    swapped = json.loads(json.dumps(request))
+    swapped["messages"][0]["content"] = prompt(request).replace(tag, f">{planted}</sentence>")
+    count = prompt(swapped).count('<sentence n="')
+    verdicts = await model.asker(doc, "judge", 8)("verify", swapped, lambda c: ds.parse_verdicts(count, c))
+    return verdicts[n]
+
+
+async def item3r(model: Model) -> list[dict]:
+    """Item 3's plants that the blind reader found supported by the text, replaced: same tier,
+    the tier's next types, judged with the request the original was judged with."""
+    plants, calls = item3_raw()
+    readings = json.loads((READER / "verdicts.json").read_text())  # {plant index: "error" | "supported"}
+    turns = Counter({t: sum(p["tier"] == t for p in plants) for t in TIERS})  # item 3 used 15 of each
+    out = []
+    for i in sorted(int(k) for k, v in readings.items() if v == "supported"):
+        p = plants[i]
+        request = judge_request([c for c in calls if c["doc"].startswith("item3-")], p["text"])
+        new = await plant_valid(model, "item3r", p["text"], p["tier"], turns, judged_text(request))
+        if new["valid"]:
+            new["supported"], new["reason"] = await judge_swapped(model, "item3r", request, p["text"], new["planted"])
+        out.append({"plant": i, **new})
+    return out
+
+
+TOPUP_PAPER = "6"  # dev paper 6 without headings: 9 parts > target 8, so the section reduce runs
+
+
+async def item3s(model: Model) -> list[dict]:
+    document = headingless(TOPUP_PAPER)
+    start = len(model.calls)
+    result = await summarize(model, f"item3s-{TOPUP_PAPER}", document)
+    calls = model.calls[start:]
+    if not result["record"]:
+        return [result]
+    section = document["sections"][0]
+    fates = [f for f in result["record"]["sections"][0]["fates"] if f["text"]]
+    # each section-level sentence severe then moderate; then the first four once more, alternating
+    slots = [(f, t) for f in fates for t in ("severe", "moderate")]
+    slots += [(f, ("severe", "moderate")[k % 2]) for k, f in enumerate(fates[:4])]
+    turns: Counter = Counter()
+    jobs = []
+    for f, tier in slots[:20]:
+        request = judge_request(calls, f["text"])
+        whole = ds._fits([part_text(section, f["parts"])])
+        jobs.append((f, tier, request, "parts' text" if whole else "cited statements"))
+    plants = []
+    for f, tier, request, against in jobs:  # in order, so the rotation is fixed
+        new = await plant_valid(model, "item3s", f["text"], tier, turns, judged_text(request))
+        if new["valid"]:
+            new["supported"], new["reason"] = await judge_swapped(model, "item3s", request, f["text"], new["planted"])
+        plants.append({**new, "against": against, "parts": f["parts"], "size": ds.size(prompt(request))})
+    return [result] + [{"plant": p} for p in plants]
+
+
+def part_text(section: dict, parts: list[int]) -> str:
+    return ds.part_text(section, parts)
+
+
+ITEMS = {"1": item1, "2": item2, "3": item3, "4": item4, "5": item5, "6": item6, "3r": item3r, "3s": item3s}
 
 
 async def run(item: str, fake_answers: bool) -> int:
@@ -626,6 +784,8 @@ def ledger() -> None:
 
 if __name__ == "__main__":
     match sys.argv[1:]:
+        case ["topup"]:
+            (HERE / "samples-topup.json").write_text(json.dumps(topup(), indent=1) + "\n")
         case ["samples"]:
             (HERE / "samples.json").write_text(json.dumps(samples(), indent=1) + "\n")
         case ["estimate", *items]:
