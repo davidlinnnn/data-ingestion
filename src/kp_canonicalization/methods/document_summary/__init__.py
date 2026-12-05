@@ -171,7 +171,8 @@ def sections(item: DocumentItem, inputs: list[bytes]) -> dict[str, Any]:
         {"title": the first heading's text, "" when there is none,
          "sections": [{"section_id", "heading", "text", "target"}],  summarized, reading order
          "skipped": [{"section_id", "heading", "chars", "reason"}],  skip_reason() not None
-         "chunks": [[index into sections, ...] | {"section", "part"}, ...]}
+         "chunks": [[index into sections, ...] | {"section", "part"}, ...],
+         "merged": [{"section_id", "heading", "chars", "into", "after"}]}  only when there are any
 
     Sections come from the assembly's docling document in reading order, and from nothing else
     (v2 Q6: no caption, footnote, table, picture, code, formula or enrichment output). Each
@@ -180,6 +181,13 @@ def sections(item: DocumentItem, inputs: list[bytes]) -> dict[str, Any]:
     next heading, joined by "\\n"}. Body items before the first heading form a first section
     {"section_id": "#/body", "heading": "", ...}, only when there are any. "target" is
     section_target(size(text)); "chars" is len(text).
+
+    Then _groups() (#373): the sections merged into a section follow its own text in its "text",
+    in reading order, each as _subheading(); it gains "merged": their section_ids, and its target
+    is section_target() of the size()s of its own and their texts. A merged section is listed in
+    "merged" instead, "into" the section_id of that section, "after" the index of the summarized
+    section before it in reading order. A heading's level is its docling level; a title has
+    level 1, and "#/body" none.
 
     "chunks" is pack() of the size()s, except that a section larger than CHUNK_SIZE is split():
     it gains "parts": [{"start", "end", "target"}] (offsets into its text) and has one chunk
@@ -192,21 +200,77 @@ def sections(item: DocumentItem, inputs: list[bytes]) -> dict[str, Any]:
         if not isinstance(node, TextItem):
             continue
         if node.label in HEADING_LABELS:
-            raw.append({"section_id": node.self_ref, "heading": node.text, "body": []})
+            level = getattr(node, "level", 1)  # a title has none: it is a level-1 heading
+            raw.append({"section_id": node.self_ref, "heading": node.text, "body": [],
+                        "level": level})  # fmt: skip
         elif node.label in BODY_LABELS:
             if not raw:
-                raw.append({"section_id": "#/body", "heading": "", "body": []})
+                raw.append({"section_id": "#/body", "heading": "", "body": [], "level": None})
             raw[-1]["body"].append(node.text)
-    kept, skipped = [], []
-    for section in raw:
-        text = "\n".join(section["body"])
+    texts = ["\n".join(s["body"]) for s in raw]
+    reasons = [skip_reason(s["heading"], "x") for s in raw]  # by heading alone ("x" not empty)
+    members = _groups(raw, texts, reasons)
+    into = {j: i for i, m in members.items() for j in m}
+    kept, skipped, merged = [], [], []
+    for i, section in enumerate(raw):
         entry = {"section_id": section["section_id"], "heading": section["heading"]}
+        if i in into:
+            after = len(kept) - 1  # a section merges into one before it, so after >= 0
+            merged.append({**entry, "chars": len(texts[i]),
+                           "into": raw[into[i]]["section_id"], "after": after})  # fmt: skip
+            continue
+        # the target counts the texts alone; packing and parts count the subheading lines too
+        content = sum(size(texts[j]) for j in [i, *members[i]])
+        own = [texts[i]] if texts[i] or not members[i] else []  # no blank first line
+        text = "\n".join(own + [_subheading(raw[j]["heading"], texts[j]) for j in members[i]])
         if reason := skip_reason(section["heading"], text):
             skipped.append({**entry, "chars": len(text), "reason": reason})
         else:
-            kept.append({**entry, "text": text, "target": section_target(size(text))})
+            kept.append({**entry, "text": text, "target": section_target(content)})
+            if members[i]:
+                kept[-1]["merged"] = [raw[j]["section_id"] for j in members[i]]
     title = next((s["heading"] for s in raw if s["heading"]), "")
-    return {"title": title, "sections": kept, "skipped": skipped, "chunks": chunked(kept)}
+    out = {"title": title, "sections": kept, "skipped": skipped, "chunks": chunked(kept)}
+    return out | ({"merged": merged} if merged else {})
+
+
+def _subheading(heading: str, text: str) -> str:
+    """A merged section in its group's text: its heading on a line of its own, then its text."""
+    line = f"<subheading>{html.escape(heading, quote=False)}</subheading>"
+    return f"{line}\n{text}" if text else line
+
+
+def _groups(
+    raw: list[dict[str, Any]], texts: list[str], reasons: list[str | None]
+) -> dict[int, list[int]]:
+    """{index of a section: the indices merged into it, in order} (#373), bottom-up: a section
+    whose group (its text and that of the sections merged into it) is under MIN_SECTION_SIZE but
+    not blank joins its nearest ancestor, the nearest earlier heading of a lower level, unless
+    either is skipped by its heading; its group moves with it. A section without a level
+    (#/body) has no ancestor."""
+    parents: list[int | None] = []
+    open_: list[int] = []  # the headings enclosing the next section, outermost first
+    for i, section in enumerate(raw):
+        level = section["level"]
+        while open_ and level is not None and raw[open_[-1]]["level"] >= level:
+            open_.pop()
+        parents.append(open_[-1] if open_ and level is not None else None)
+        if level is not None:
+            open_.append(i)
+    members: dict[int, list[int]] = {i: [] for i in range(len(raw))}
+    group = [size(t) for t in texts]
+    has_text = [bool(t.strip()) for t in texts]
+    for i in range(len(raw) - 1, -1, -1):
+        level = raw[i]["level"]
+        if level is None or reasons[i] or not has_text[i] or group[i] >= MIN_SECTION_SIZE:
+            continue
+        parent = parents[i]
+        if parent is None or reasons[parent]:
+            continue
+        members[parent] += [i, *members.pop(i)]
+        group[parent] += group[i]
+        has_text[parent] = True
+    return {i: sorted(m) for i, m in members.items()}
 
 
 def chunked(sections: list[dict[str, Any]]) -> list[Any]:
@@ -412,7 +476,8 @@ def window(count: int, indices: list[int]) -> range:
 
 def map_request(document: dict[str, Any], indices: list[int]) -> dict[str, Any]:
     """Summarize the sections of indices (consecutive) that have a target, each in its target's
-    sentences. The outline lists the headings of window()."""
+    sentences. The outline lists the headings of window(). When one of them has "merged", the
+    request says what its subheading lines are."""
     sections = document["sections"]
     outline = "\n".join(
         f"{label(i)} {sections[i]['heading']}" for i in window(len(sections), indices)
@@ -422,6 +487,12 @@ def map_request(document: dict[str, Any], indices: list[int]) -> dict[str, Any]:
         for i in indices
         if sections[i]["target"]
     )
+    grouped = (
+        " A <subheading> line inside a section starts the text of a short section merged into "
+        "it, under that heading: that text is part of the section, so summarize it with the rest."
+        if any("merged" in sections[i] for i in indices)
+        else ""
+    )
     prompt = (
         f"<paper_title>{document['title']}</paper_title>\n<outline>\n{outline}\n</outline>\n\n"
         f"{_sections_xml(document, indices)}\n\n"
@@ -429,7 +500,7 @@ def map_request(document: dict[str, Any], indices: list[int]) -> dict[str, Any]:
         "of the section. Keep each sentence to about 35 words. Each sentence must stand alone "
         "(no 'this section', no 'the authors' without context), carry the section's most "
         "important facts, and state only what the section's own text says. Use the outline only "
-        f"to judge what matters; never summarize other sections.\n\n{targets}"
+        f"to judge what matters; never summarize other sections.{grouped}\n\n{targets}"
     )
     return _request(prompt, MAP)
 
@@ -649,15 +720,17 @@ async def _mapped(document: dict[str, Any], indices: list[int], ask: Ask) -> dic
 def excerpt(document: dict[str, Any], index: int) -> dict[str, Any]:
     """What chunk index reads of document, whose size does not grow with the number of sections:
     {"title", "count": the number of sections, "first": window()'s start, "sections": window()'s
-    sections, "chunk": the chunk's entry}. A section of the chunk keeps its "heading", "text" and
-    "target"; a part chunk's section has its part's text and target instead. The others keep only
-    their "heading"."""
+    sections, "chunk": the chunk's entry}. A section of the chunk keeps its "heading", "text"
+    and "target", and "merged": true when it has merged sections; a part chunk's section has its
+    part's text and target instead. The others keep only their "heading"."""
     sections, entry = document["sections"], document["chunks"][index]
     indices = [entry["section"]] if isinstance(entry, dict) else entry
     shown = window(len(sections), indices)
     out = [{"heading": sections[i]["heading"]} for i in shown]
     for i in indices:
         own = {key: sections[i][key] for key in ("heading", "text", "target")}
+        if "merged" in sections[i]:  # only that it has some: their ids grow with the document
+            own["merged"] = True
         if isinstance(entry, dict):
             k = entry["part"]
             own.update(text=part_text(sections[i], [k]), target=sections[i]["parts"][k]["target"])
@@ -858,14 +931,18 @@ async def overview(
                statement (no reduce); a reduce answer without a sentence is EMPTY_OUTPUT
       success  content {"overview": [{"text", "evidence": [{"section_id"}]}],
                         "sections": [{"section_id", "heading", "sentences": [{"text"}]}]}
-               with every summarized section in reading order (sentences [] when it has none),
-               and signals {"rewritten", "dropped"}: counts over section and overview sentences
+               with every summarized section in reading order (sentences [] when it has none);
+               a section with sections merged into it has "merged": [{"section_id"}] of them,
+               and each of those is listed, in reading order, with sentences []; and signals
+               {"rewritten", "dropped"}: counts over section and overview sentences
                (intermediate statements are in the record only)
     The record: {"skipped": the document's, "sections": [{"section_id", "heading", "chars",
     "target", "fates"}], "overview": {"target", "fates"}} (overview fates also carry
-    "evidence"). A split section also has "parts" (its sections-document parts), and, when its
-    parts wrote statements, "statements": [{"part", "fates"}] and "condensed"; the overview has
-    "condensed" when its statements were condensed. The caller adds what it measured.
+    "evidence"). A section with "merged" in the sections document keeps it, and the record has
+    the document's "merged" when it has one. A split section also has "parts" (its
+    sections-document parts), and, when its parts wrote statements, "statements": [{"part",
+    "fates"}] and "condensed"; the overview has "condensed" when its statements were condensed.
+    The caller adds what it measured.
     """
     sections = document["sections"]
     fates: dict[int, list[dict[str, Any]]] = {}
@@ -899,8 +976,11 @@ async def overview(
         "overview": {"target": 0, "fates": []},
     }
     for i, s in enumerate(sections):
-        if "parts" in s:
-            record["sections"][i]["parts"] = s["parts"]
+        for key in ("parts", "merged"):
+            if key in s:
+                record["sections"][i][key] = s[key]
+    if "merged" in document:
+        record["merged"] = document["merged"]
     for i, task in tasks.items():
         fates[i], levels = task.result()
         record["sections"][i].update(
@@ -952,16 +1032,24 @@ async def overview(
     record["overview"]["fates"] = [task.result() for task in overview_tasks]
     kept = [f for f in record["overview"]["fates"] if f["text"]]
     every = [f for s in record["sections"] for f in s["fates"]] + record["overview"]["fates"]
-    content = {
-        "overview": [{"text": f["text"], "evidence": f["evidence"]} for f in kept],
-        "sections": [
+    after: dict[int, list[dict[str, Any]]] = {}
+    for m in document.get("merged", []):
+        after.setdefault(m["after"], []).append(m)
+    listed = []
+    for i, s in enumerate(record["sections"]):
+        listed.append(
             {
                 "section_id": s["section_id"],
                 "heading": s["heading"],
                 "sentences": [{"text": f["text"]} for f in s["fates"] if f["text"]],
             }
-            for s in record["sections"]
-        ],  # fmt: skip
+            | ({"merged": [{"section_id": m} for m in s["merged"]]} if "merged" in s else {})
+        )
+        listed += [{"section_id": m["section_id"], "heading": m["heading"], "sentences": []}
+                   for m in after.get(i, [])]  # fmt: skip
+    content = {
+        "overview": [{"text": f["text"], "evidence": f["evidence"]} for f in kept],
+        "sections": listed,
     }
     signals = {
         "rewritten": sum(bool(f["text"]) and "original" in f for f in every),
