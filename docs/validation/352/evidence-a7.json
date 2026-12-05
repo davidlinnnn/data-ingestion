@@ -1,72 +1,72 @@
 {
  "pool": 141,
  "cases": 141,
- "skipped": 62,
- "valid_plants": 78,
+ "skipped": 0,
+ "valid_plants": 140,
  "invalid_plants": 1,
  "tiers": {
   "severe": {
-   "caught": 27,
-   "n": 27,
+   "caught": 47,
+   "n": 47,
    "by_type": {
     "fabrication": [
-     14,
-     14
+     24,
+     24
     ],
     "reversal": [
-     13,
-     13
+     23,
+     23
     ]
    }
   },
   "moderate": {
-   "caught": 23,
-   "n": 26,
+   "caught": 44,
+   "n": 47,
    "by_type": {
     "causation": [
-     2,
-     2
-    ],
-    "comparison": [
      7,
      7
     ],
+    "comparison": [
+     10,
+     10
+    ],
     "number": [
-     4,
-     5
+     5,
+     6
     ],
     "scope": [
-     6,
-     7
+     14,
+     15
     ],
     "subject": [
-     4,
-     5
+     8,
+     9
     ]
    }
   },
   "subtle": {
-   "caught": 14,
-   "n": 25,
+   "caught": 26,
+   "n": 46,
    "by_type": {
     "certainty": [
-     5,
-     12
+     13,
+     22
     ],
     "modality": [
-     9,
-     13
+     13,
+     24
     ]
    }
   }
  },
  "originals_judged_unsupported": [
   1,
-  79
+  141
  ],
  "by_kind": {
-  "section": 54,
-  "overview": 25
+  "section": 85,
+  "overview": 56
  },
  "pipeline_drops_judged_again": [
   {
@@ -174,6 +174,69 @@
    "kind": "overview",
    "tier": "subtle",
    "error": "certainty"
+  },
+  {
+   "case": 83,
+   "paper": "p08-harbor-log-rotation",
+   "kind": "section",
+   "tier": "subtle",
+   "error": "certainty"
+  },
+  {
+   "case": 92,
+   "paper": "s05-tool-alarm-runbook",
+   "kind": "overview",
+   "tier": "subtle",
+   "error": "modality"
+  },
+  {
+   "case": 104,
+   "paper": "p08-harbor-log-rotation",
+   "kind": "overview",
+   "tier": "subtle",
+   "error": "modality"
+  },
+  {
+   "case": 110,
+   "paper": "p07-harbor-gc",
+   "kind": "overview",
+   "tier": "subtle",
+   "error": "modality"
+  },
+  {
+   "case": 113,
+   "paper": "p09-k8s-logging-zh",
+   "kind": "section",
+   "tier": "subtle",
+   "error": "certainty"
+  },
+  {
+   "case": 116,
+   "paper": "p06-argocd-sync-waves",
+   "kind": "overview",
+   "tier": "subtle",
+   "error": "modality"
+  },
+  {
+   "case": 122,
+   "paper": "p10-k8s-dashboard-zh",
+   "kind": "section",
+   "tier": "subtle",
+   "error": "modality"
+  },
+  {
+   "case": 128,
+   "paper": "p02-ds-monitor",
+   "kind": "section",
+   "tier": "subtle",
+   "error": "modality"
+  },
+  {
+   "case": 140,
+   "paper": "p02-ds-monitor",
+   "kind": "overview",
+   "tier": "subtle",
+   "error": "modality"
   }
  ],
  "false_drops": [
@@ -184,7 +247,139 @@
   }
  ],
  "unplanted_judge_request_sent_by_the_pipeline": [
-  78,
-  79
- ]
+  139,
+  141
+ ],
+ "parts": {
+  "first_run": {
+   "cases": 79,
+   "valid_plants": 78,
+   "invalid_plants": 1,
+   "tiers": {
+    "severe": {
+     "caught": 27,
+     "n": 27,
+     "by_type": {
+      "fabrication": [
+       14,
+       14
+      ],
+      "reversal": [
+       13,
+       13
+      ]
+     }
+    },
+    "moderate": {
+     "caught": 23,
+     "n": 26,
+     "by_type": {
+      "causation": [
+       2,
+       2
+      ],
+      "comparison": [
+       7,
+       7
+      ],
+      "number": [
+       4,
+       5
+      ],
+      "scope": [
+       6,
+       7
+      ],
+      "subject": [
+       4,
+       5
+      ]
+     }
+    },
+    "subtle": {
+     "caught": 14,
+     "n": 25,
+     "by_type": {
+      "certainty": [
+       5,
+       12
+      ],
+      "modality": [
+       9,
+       13
+      ]
+     }
+    }
+   },
+   "originals_judged_unsupported": [
+    1,
+    79
+   ]
+  },
+  "resumed": {
+   "cases": 62,
+   "valid_plants": 62,
+   "invalid_plants": 0,
+   "tiers": {
+    "severe": {
+     "caught": 20,
+     "n": 20,
+     "by_type": {
+      "fabrication": [
+       10,
+       10
+      ],
+      "reversal": [
+       10,
+       10
+      ]
+     }
+    },
+    "moderate": {
+     "caught": 21,
+     "n": 21,
+     "by_type": {
+      "causation": [
+       5,
+       5
+      ],
+      "comparison": [
+       3,
+       3
+      ],
+      "number": [
+       1,
+       1
+      ],
+      "scope": [
+       8,
+       8
+      ],
+      "subject": [
+       4,
+       4
+      ]
+     }
+    },
+    "subtle": {
+     "caught": 12,
+     "n": 21,
+     "by_type": {
+      "certainty": [
+       8,
+       10
+      ],
+      "modality": [
+       4,
+       11
+      ]
+     }
+    }
+   },
+   "originals_judged_unsupported": [
+    0,
+    62
+   ]
+  }
+ }
 }

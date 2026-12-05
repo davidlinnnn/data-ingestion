@@ -507,13 +507,26 @@ def a7(dry: bool) -> dict:
     data = json.loads((out_dir(dry) / "a7.json").read_text())
     t5b = load("t5b_accuracy", REPO / "docs/validation/80/t5b-accuracy/run.py")
     cases = [c for c in data["cases"] if "skipped" not in c]
+
+    def tally(cases: list[dict]) -> dict:
+        valid = [c for c in cases if t5b.valid(c)]
+        tiers = {}
+        for tier in ("severe", "moderate", "subtle"):
+            v = [c for c in valid if c["tier"] == tier]
+            tiers[tier] = {"caught": sum(not c["planted_supported"] for c in v), "n": len(v),
+                           "by_type": {k: [sum(not c["planted_supported"] for c in v if c["error"] == k),
+                                           sum(c["error"] == k for c in v)] for k in sorted({c["error"] for c in v})}}  # fmt: skip
+        return {"cases": len(cases), "valid_plants": len(valid), "invalid_plants": len(cases) - len(valid),
+                "tiers": tiers, "originals_judged_unsupported": [sum(not c["original_supported"] for c in cases), len(cases)]}  # fmt: skip
+
     valid = [c for c in cases if t5b.valid(c)]
-    tiers = {}
-    for tier in ("severe", "moderate", "subtle"):
-        v = [c for c in valid if c["tier"] == tier]
-        tiers[tier] = {"caught": sum(not c["planted_supported"] for c in v), "n": len(v),
-                       "by_type": {k: [sum(not c["planted_supported"] for c in v if c["error"] == k),
-                                       sum(c["error"] == k for c in v)] for k in sorted({c["error"] for c in v})}}  # fmt: skip
+    tiers = tally(cases)["tiers"]
+    first = out_dir(dry) / "a7-first.json"  # the run the planting guard stopped (79 of 141 sent)
+    parts = {}
+    if first.exists():
+        ran = {c["case"] for c in json.loads(first.read_text())["cases"] if "skipped" not in c}
+        parts = {"first_run": tally([c for c in cases if c["case"] in ran]),
+                 "resumed": tally([c for c in cases if c["case"] not in ran])}  # fmt: skip
     # the unplanted judge request is a verify the pipeline sent (same prompt), where it judged that batch
     from kp_canonicalization.stages import canonical_json
 
@@ -535,7 +548,7 @@ def a7(dry: bool) -> dict:
                 "pipeline_drops_judged_again": data["pipeline_drops"],
                 "missed": [{k: c[k] for k in ("case", "paper", "kind", "tier", "error")} for c in valid if c["planted_supported"]],
                 "false_drops": [{k: c[k] for k in ("case", "paper", "kind")} for c in cases if not c["original_supported"]],
-                "unplanted_judge_request_sent_by_the_pipeline": [matched, len(cases)]}  # fmt: skip
+                "unplanted_judge_request_sent_by_the_pipeline": [matched, len(cases)], "parts": parts}  # fmt: skip
     write("evidence-a7.json", evidence, dry)
     return evidence
 
