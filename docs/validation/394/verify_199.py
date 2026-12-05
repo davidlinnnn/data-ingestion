@@ -142,6 +142,8 @@ async def document(out: str, paper: dict) -> dict:
         if d in known:
             assert n <= receipts[d] - 1 or known[d][1] in split_ids, (uid, known[d])
     kind = {d: v[0] for d, v in known.items()}
+    outside = Counter(s for s, _, hit, p in sent if not hit and not p and s != "map")
+    assert not outside, (uid, outside)  # every verify and repair outside a part chunk is #199's
     return {
         "sent": dict(Counter(s for s, *_ in sent)),
         "new": dict(Counter(s for s, _, hit, _ in sent if not hit)),

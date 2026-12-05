@@ -164,8 +164,9 @@ section sentences averaged 403 of `size()` at 4.5, about 90 characters.
 **`SENTENCE_SIZE`** (the size `planned()` gives each statement when it counts the overview's
 requests) goes from 255 to 403: at 255 the overview Activity of a Chinese document sent more than
 planned (`test_the_overview_activity_sends_at_most_its_planned_requests_each_sentence_repaired`,
-the zh rows). It also moves English plans: the en 20 MB overview plans below. No #199 paper's
-plan changes.
+the zh rows). It also moves English plans, since the constant is shared: the en 20 MB overview
+plans below, and the Markdown workflow test's 144 sections of 1,200 characters, from 58 to 120
+planned overview requests. The overview plans of #199's papers stay as they were (the table above).
 
 ## The Markdown corpus ([`markdown_corpus.py`](markdown_corpus.py))
 

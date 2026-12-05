@@ -28,6 +28,7 @@ REQUIRED_RUNTIME = (
     "summary_budget_s",
     "summary_concurrency_per_document",
     "summary_s_per_request",
+    "summary_requests_per_worker",
     *(f"retry.{key}" for key in ("initial_s", "multiplier", "cap_s", "max_attempts")),
     "request_cap.per_item",
     "request_cap.per_planned_request",

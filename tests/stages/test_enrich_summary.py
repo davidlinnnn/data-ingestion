@@ -1330,8 +1330,9 @@ def requests_by_step(sent: list[dict]) -> dict[str, tuple[int, str]]:
 PINNED = {
     (200_000, 1200, "en"): {
         "map": (27, "b7ac75fae4a43206ec6af715e8df5d564e29312c713cf41daee1f016640bde62"),
-        # one verify per section (#394): the hashes of 8b7dcc09, #372's first commit, before its
-        # chunk verify; the fake's reasons number one request's sentences, so repairs match too
+        # one verify per section (#394): the hashes of 8b7dcc09, #372's first commit (PR #382),
+        # before its chunk verify; the fake's reasons number one request's sentences, so repairs
+        # match too
         "verify": (208, "aec54fe8ffd8e9932c76015931422ea62d45ff53c8236ec2bb85ac4e7358789b"),
         "repair": (27, "f75646a1e7e2d20a40bab94ecb3b80549738f729fc00feba0f0aee3ff0cb7ca9"),
         "section reduce": (0, "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"),
