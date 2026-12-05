@@ -6,6 +6,7 @@ turns the first statements into the overview, each citing its own statement."""
 import itertools
 import json
 import re
+from collections import Counter
 from collections.abc import Callable, Iterator
 from typing import Any
 
@@ -186,6 +187,21 @@ def citing_every_statement(request: dict[str, Any]) -> dict:
         for sentence in body["sentences"]:
             sentence["sources"] = list(range(1, count + 1))
     return body
+
+
+def repairing_every(answers: Callable[[dict[str, Any]], dict] = answer):
+    """answers, except that each sentence fails its first verify and passes the next: every
+    sentence is repaired once and its rewrite (the same text) verified, as planned() assumes."""
+    verdicts: Counter[str] = Counter()
+
+    def judge(sentence: str) -> bool:
+        verdicts[sentence] += 1
+        return verdicts[sentence] % 2 == 0
+
+    def reply_to(request: dict[str, Any]) -> dict:
+        return answer(request, judge) if step(request) == "verify" else answers(request)
+
+    return reply_to
 
 
 def asking(sent: list[dict[str, Any]], answers: Callable[[dict[str, Any]], dict] = answer):

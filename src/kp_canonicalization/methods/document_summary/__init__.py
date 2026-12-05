@@ -57,6 +57,8 @@ PART_STATEMENTS = 2  # unpublished statements a part writes when its section has
 SIZE_PER_SECTION_SENTENCE = 1500
 MAX_SECTION_SENTENCES = 8
 MIN_SECTION_SIZE = 500  # a smaller section gets no sentences
+# a sentence of about 35 words, as the prompts ask: #199's section sentences averaged 255
+SENTENCE_SIZE = 255
 SIZE_PER_OVERVIEW_SENTENCE = 8000
 OVERVIEW_SENTENCES = (5, 15)
 OVERVIEW_SENTENCES_PER_DOUBLING = 6  # above OVERVIEW_SENTENCES' top
@@ -305,7 +307,7 @@ def planned(document: dict[str, Any]) -> tuple[int, int]:
     verified, and every answer were used the first time: per chunk that has sentences to write,
     a map, a verify and two per sentence; in the overview Activity, _reduction() of the
     statements of each section whose parts write statements into its sentences, then of every
-    section sentence into the overview."""
+    section sentence into the overview, each listed under its heading."""
     sections = document["sections"]
     chunks = 0
     for entry in document["chunks"]:
@@ -315,28 +317,42 @@ def planned(document: dict[str, Any]) -> tuple[int, int]:
             sentences = sum(sections[i]["target"] for i in entry)
         # one verify per chunk; with one per section, a verify per section with a target instead
         chunks += 2 + 2 * sentences if sentences else 0
-    overview = sum(
-        _reduction(len(s["parts"]) * PART_STATEMENTS, s["target"])
-        for s in sections
-        if "parts" in s and len(s["parts"]) > s["target"]
-    )
+    overview = 0
+    for i, s in enumerate(sections):
+        if "parts" in s and len(s["parts"]) > s["target"]:
+            parts = (k for k in range(len(s["parts"])) for _ in range(PART_STATEMENTS))
+            prefixes = [f"[{n}] (part {k + 1}) " for n, k in enumerate(parts, 1)]
+            empty = section_reduce_request(document, i, [], s["target"])
+            overview += _reduction(prefixes, s["target"], empty)
     if statements := sum(s["target"] for s in sections):
-        total = sum(size(s["text"]) for s in sections)
-        overview += _reduction(statements, min(statements, overview_target(total)))
+        target = min(statements, overview_target(sum(size(s["text"]) for s in sections)))
+        headings = (s["heading"] for s in sections for _ in range(s["target"]))
+        prefixes = [f"[{n}] ({heading}) " for n, heading in enumerate(headings, 1)]
+        overview += _reduction(prefixes, target, reduce_request(document, [], target))
     return chunks, overview
 
 
-def _reduction(statements: int, target: int) -> int:
-    """The requests of reduced_sentences() of statements into target sentences, runs taking
-    GROUP statements, each sentence repaired once and verified again."""
+def _reduction(prefixes: list[str], target: int, empty: dict[str, Any]) -> int:
+    """The requests of reduced_sentences() into target sentences of statements listed after
+    prefixes (their numbers and headings), each statement a sentence of SENTENCE_SIZE, each
+    sentence repaired once and verified again; empty is the reduce request without statements.
+    A level runs while the statements are more than GROUP or their request larger than
+    GROUP_SIZE, in runs of at most GROUP statements whose lines leave room for one more line;
+    each run gives at most max(GROUP_SENTENCES, ceil(target / runs)) sentences, listed as the
+    average statement was."""
+    fixed = size(empty["messages"][0]["content"])
+    lines = [SENTENCE_SIZE + size(p) + 1 for p in prefixes]  # + the line's "\n"
+    count, total, line = len(lines), sum(lines), sum(lines) / max(1, len(lines))
+    room = GROUP_SIZE - fixed - max(lines, default=0)
     requests = 0
-    while statements > GROUP:
-        # shortcut: GROUP_SIZE ignored, so longer statements (35 words: ~160 a run) take more runs
-        # than counted; give runs a size term once #375 measures real statement sizes
-        runs = math.ceil(statements / GROUP)
-        count = max(GROUP_SENTENCES, math.ceil(target / runs))
-        requests += runs * (1 + 3 * count)
-        statements = runs * count
+    while count > GROUP or fixed + total > GROUP_SIZE:
+        runs = max(math.ceil(count / GROUP), math.ceil(total / room))
+        # at most this many in all, rising with runs: the sum of max(10, ceil(target / runs))
+        sentences = max(GROUP_SENTENCES * runs, target + runs - 1)
+        requests += runs + 3 * sentences
+        if sentences * line >= total:  # condensed() stops at a level that is no smaller
+            break
+        count, total = sentences, sentences * line
     return requests + 1 + 3 * target
 
 

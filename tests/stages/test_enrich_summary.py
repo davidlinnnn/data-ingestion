@@ -45,6 +45,7 @@ from tests.summary import (
     fake_llm,
     outlined,
     prompt,
+    repairing_every,
     reply,
     run_method,
     shaped,
@@ -1249,6 +1250,29 @@ async def test_every_shape_of_1_mb_with_35_word_sentences_stays_within_the_bound
 
     assert output.outcome == "success"
     assert 0 < max(map(estimated_tokens, sent)) <= MAX_TOKENS
+
+
+@pytest.mark.parametrize("answers", [answer, citing_every_statement], ids=["one", "every"])
+@pytest.mark.parametrize("lang", ["en", "zh"])
+@pytest.mark.parametrize("section_chars", SHAPES)
+async def test_the_overview_activity_sends_at_most_its_planned_requests_each_sentence_repaired(
+    lang, section_chars, answers, monkeypatch
+):
+    monkeypatch.setattr(tests.summary, "WORDS_PER_SENTENCE", 35)  # what the map prompt asks for
+    sent: list[dict] = []
+    document = json.loads(json.dumps(document_summary.sections(
+        tests.summary.ITEM, [shaped(1_000_000, section_chars, lang)])))  # fmt: skip
+    ask = asking(sent, repairing_every(answers))
+    chunks = [await document_summary.chunk(document_summary.excerpt(document, i), ask)
+              for i in range(len(document["chunks"]))]  # fmt: skip
+    by_chunks = len(sent)
+
+    output, _ = await document_summary.overview(document, chunks, ask)
+
+    assert output.outcome == "success" and "repair" in {step(r) for r in sent[by_chunks:]}
+    planned_chunks, planned_overview = document_summary.planned(document)
+    assert by_chunks == planned_chunks  # the fake does what planned() assumes
+    assert 0 < len(sent) - by_chunks <= planned_overview
 
 
 def kind(request: dict) -> str:
