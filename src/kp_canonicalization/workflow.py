@@ -41,6 +41,7 @@ with workflow.unsafe.imports_passed_through():
     )
     from kp_canonicalization.summarize import (
         SUMMARY_CHUNKS,
+        SUMMARY_OVERVIEW_PROGRESS,
         SUMMARY_PROGRESS,
         ChunkProgress,
         run_chunks,
@@ -159,7 +160,7 @@ class PaperPdfWorkflow:
         self._sending: asyncio.Future[None] | None = None
         self._delivered = True  # whether the last report sent reached the receiver
         self._stage_started: dict[str, Any] = {}
-        self._progress = ChunkProgress(self._chunks_report)
+        self._progress = ChunkProgress(self._summary_report)
 
     @workflow.run
     async def run(self, start: Any) -> dict[str, Any]:
@@ -245,11 +246,18 @@ class PaperPdfWorkflow:
     @workflow.signal(name=SUMMARY_PROGRESS)
     def summary_progress(self, done: int) -> None:
         """A summary_chunks child's count of the plan's chunks done (#389)."""
+        if self._progress.unit == "chunks":  # a cancelled child's late signal counts no requests
+            self._progress.reached(done)
+
+    @workflow.signal(name=SUMMARY_OVERVIEW_PROGRESS)
+    def summary_overview_progress(self, done: int) -> None:
+        """The summary_overview Activity's count of its requests answered (#396)."""
         self._progress.reached(done)
 
-    def _chunks_report(self, done: int, total: int) -> None:
-        workflow.logger.info("stage enrich: %s of %s summary chunks done", done, total)
-        self._report("enrich", "running", Progress(done, total, "chunks"))
+    def _summary_report(self, done: int, total: int) -> None:
+        unit = self._progress.unit
+        workflow.logger.info("stage enrich: %s of %s summary %s done", done, total, unit)
+        self._report("enrich", "running", Progress(done, total, unit))
 
     async def _call(self, name: str, arg: Any, result_type: type[T], options: dict[str, Any]) -> T:
         return await workflow.execute_activity(name, arg, result_type=result_type, **options)

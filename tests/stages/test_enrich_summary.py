@@ -21,6 +21,7 @@ from kp_canonicalization.ports.inference import (
     ServiceUnavailable,
     completion,
 )
+from kp_canonicalization.ports.object_store import DictObjectStore
 from kp_canonicalization.stages import (
     ChunkInput,
     EnrichInput,
@@ -1641,7 +1642,7 @@ def test_a_document_of_up_to_16_chunks_keeps_the_900_s_budget(md_runtime_values)
         assert budgets(md_runtime_values, *counts(plan_of(document)))[0] == 900
 
 
-def test_the_budget_of_2400_chunks_lets_them_finish_4_at_a_time_at_2_4_s_a_request(
+def test_the_budget_of_2400_chunks_lets_them_finish_4_at_a_time_at_the_profiles_seconds(
     md_runtime_values,
 ):
     plan = plan_of(without_headings(2400))
@@ -1649,28 +1650,115 @@ def test_the_budget_of_2400_chunks_lets_them_finish_4_at_a_time_at_2_4_s_a_reque
     budget, overview = budgets(md_runtime_values, *counts(plan))
 
     assert plan.chunks == 2400
+    s = md_runtime_values["summary_s_per_request"]
     # each chunk's map and verify, one after another, 4 chunks at once; the overview's requests
     # 4 at once
-    needed = 2400 / 4 * 2 * 2.4 + math.ceil(plan.overview_requests / 4) * 2.4
+    needed = 2400 / 4 * 2 * s + math.ceil(plan.overview_requests / 4) * s
     assert needed <= budget <= 4 * needed
-    assert overview == math.ceil(plan.overview_requests / 4) * 2.4
+    # #396: and its two last reduces with their checks
+    assert overview == (math.ceil(plan.overview_requests / 4) + 2 * 4) * s
 
 
-def test_a_chunk_of_many_sections_gets_a_round_per_its_share_of_a_workers_requests(
-    md_runtime_values,
+def rounds_394(chunks: int, chunk_requests: int) -> int:
+    """#394's chunk rounds: the larger of 4 and a chunk's mean planned requests at 16 / 4 at
+    once."""
+    return math.ceil(chunks / 4) * max(4, math.ceil(chunk_requests / chunks / 4))
+
+
+@pytest.mark.parametrize(
+    ("inputs", "past_394"),
+    [
+        (shaped(300_000, 1200, "en"), True),
+        (shaped(200_000, 1200, "zh"), True),
+        (shaped(200_000, 520, "en"), False),
+        (shaped(200_000, 5000, "en"), False),
+    ],
+    ids=["en-1200", "zh-1200", "en-520", "en-5000"],
+)
+def test_the_chunk_rounds_bound_what_the_chunks_send_in_sequence(
+    md_runtime_values, monkeypatch, inputs, past_394
 ):
-    document = manual(15 * 400, 520)  # 400 chunks of 15 sections of one sentence each
-
+    """#396: every request one time unit, 16 in flight on the worker, 4 chunks at once, every
+    sentence repaired as planned() assumes. #394's rounds, the control, fall short on the
+    shapes of six sections a chunk."""
+    monkeypatch.setattr(tests.summary, "WORDS_PER_SENTENCE", 35)  # what the map prompt asks for
+    document = json.loads(json.dumps(document_summary.sections(tests.summary.ITEM, [inputs])))
     plan = plan_of(document)
-    budget, overview = budgets(md_runtime_values, *counts(plan))
+    loop = tests.summary.VirtualLoop()
+    try:
+        measured, *_ = loop.run_until_complete(
+            tests.summary.timed(document, repairing_every(answer), 16, 4)
+        )
+    finally:
+        loop.close()
 
-    # #394: a map, 15 verifies, then 15 repairs and 15 verifies; 4 chunks share a worker's 16
-    # requests at once, so a chunk's 46 take ceil(46 / 4) = 12 rounds, not CHUNK_ROUNDS (4)
-    assert (plan.chunks, plan.chunk_requests) == (400, 400 * 46)
-    assert budget == pytest.approx(400 / 4 * 12 * 2.4 + overview)
+    assert 0 < measured <= summary.rounds(md_runtime_values, plan.chunks, plan.chunk_requests)
+    assert (measured > rounds_394(plan.chunks, plan.chunk_requests)) == past_394
 
 
 @pytest.fixture
 def md_runtime_values() -> dict:
     """The runtime section of the Markdown draft profile."""
     return yaml.safe_load(MARKDOWN_PROFILE.read_text())["runtime"]
+
+
+# --- #396: the overview tells its workflow of answered requests --------------------------------
+
+
+async def overview_told(
+    ports, runtime, seconds: float, every_s: float = 600.0, since_s: float = 0.0
+):
+    """The summary paper's overview, every sentence repaired, each request taking `seconds` of
+    the fake clock; (the plan, [(clock, done)] of each ports.progress call)."""
+    repair = repairing_every(answer)
+
+    def slow(request: dict) -> Completion:
+        ports.clock.now += seconds
+        return reply(repair(request))
+
+    told: list[tuple[float, int]] = []
+
+    async def progress(done: int) -> None:
+        told.append((ports.clock.now, done))
+
+    ports = dataclasses.replace(
+        ports, store=DictObjectStore(), summary=fake_llm(), progress=progress
+    )
+    input = await native(ports, runtime, summary_paper())
+    plan = await summary.run_sections(enrich(input), ports, runtime)
+    assert plan.report_every_s == 600.0  # REPORT_EVERY_S, on the plan the workflow records
+    plan = dataclasses.replace(plan, report_every_s=every_s)
+    await summary.run_chunk(ChunkInput(enrich(input), plan, 0), ports, runtime)
+    ports = dataclasses.replace(ports, summary=FakeInference(slow))
+    started = ports.clock.now
+    overview = OverviewInput(enrich(input), plan, True, 10**6, since_s)
+    await summary.run_overview(overview, ports, runtime)
+    return plan, started, ports.clock.now, told
+
+
+async def test_the_overview_tells_its_answered_requests_at_most_once_per_report_every_s(
+    ports, runtime
+):
+    plan, started, ended, told = await overview_told(ports, runtime, seconds=250)
+
+    # a reduce, then a verify, a repair and a verify per overview sentence: 7 requests, 1,750 s
+    times, done = [t for t, _ in told], [d for _, d in told]
+    assert len(told) == 2 and done == sorted(set(done)) and 0 < done[-1] <= plan.overview_requests
+    assert all(b - a >= 600 for a, b in zip([started, *times], times, strict=False))
+    assert len(told) <= (ended - started) / 600
+
+
+async def test_the_overview_times_its_first_tell_from_the_workflows_last_report(ports, runtime):
+    _, started, _, told = await overview_told(ports, runtime, seconds=250, since_s=500)
+    _, control, _, untold = await overview_told(ports, runtime, seconds=250)
+
+    assert told[0] == (started + 250, 1)  # 500 s before the overview plus its first 250 s
+    assert untold[0][0] >= control + 600  # without it: 600 s after the overview started
+
+
+async def test_an_overview_shorter_than_report_every_s_or_planned_without_it_tells_nothing(
+    ports, runtime
+):
+    for seconds, every_s in ((80, 600.0), (250, 0.0)):  # 560 s; 1,750 s on a plan from before #396
+        *_, told = await overview_told(ports, runtime, seconds, every_s)
+        assert told == []

@@ -1,0 +1,47 @@
+{
+ "latency_s": {
+  "map": {
+   "n": 138,
+   "mean": 4.05,
+   "median": 4.06,
+   "p90": 5.73
+  },
+  "overview reduce": {
+   "n": 29,
+   "mean": 4.46,
+   "median": 4.04,
+   "p90": 7.59
+  },
+  "overview repair": {
+   "n": 28,
+   "mean": 2.66,
+   "median": 2.68,
+   "p90": 3.2
+  },
+  "overview section reduce": {
+   "n": 1,
+   "mean": 4.73,
+   "median": 4.73,
+   "p90": 4.73
+  },
+  "overview verify": {
+   "n": 193,
+   "mean": 2.16,
+   "median": 2.03,
+   "p90": 2.45
+  },
+  "repair": {
+   "n": 60,
+   "mean": 3.09,
+   "median": 2.95,
+   "p90": 3.67
+  },
+  "verify": {
+   "n": 165,
+   "mean": 2.61,
+   "median": 2.27,
+   "p90": 3.72
+  }
+ },
+ "verify_of_two_or_more_sections_left_out": 80
+}

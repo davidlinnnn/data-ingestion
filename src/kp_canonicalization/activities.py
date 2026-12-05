@@ -7,6 +7,7 @@ report."""
 import asyncio
 from collections.abc import Awaitable, Callable
 from dataclasses import replace
+from datetime import timedelta
 from typing import Any, TypeVar
 
 from temporalio import activity
@@ -30,6 +31,7 @@ from kp_canonicalization.stages import (
     report,
     summary,
 )
+from kp_canonicalization.summarize import SUMMARY_OVERVIEW_PROGRESS
 from kp_canonicalization.workflow import tier
 
 VLM_SLOTS = 5  # #93 §7: documents in VLM enrichment at once per worker
@@ -42,7 +44,7 @@ T = TypeVar("T")
 
 class Activities:
     def __init__(self, ports: Ports, runtime: Runtime) -> None:
-        self.ports = replace(ports, heartbeat=activity.heartbeat)
+        self.ports = replace(ports, heartbeat=activity.heartbeat, progress=signal_progress)
         self.runtime = runtime
 
     async def _run(self, body: Callable[..., Awaitable[T]], input: Any) -> T:
@@ -116,6 +118,21 @@ class Summary(Activities):
 
     def all(self) -> list[Callable[..., Any]]:
         return [self.summary_sections, self.summary_chunk, self.summary_overview]
+
+
+async def signal_progress(done: int) -> None:
+    """Signal this Activity's own workflow run SUMMARY_OVERVIEW_PROGRESS with done (#396), through
+    the worker's client. A run that ended, or a server that cannot be reached, loses the progress,
+    not the Activity."""
+    info = activity.info()
+    if info.workflow_id is None:  # a standalone Activity, as no workflow of ours starts
+        return
+    handle = activity.client().get_workflow_handle(info.workflow_id, run_id=info.workflow_run_id)
+    try:
+        # a server that does not answer delays the overview's next request by 10 s at most
+        await handle.signal(SUMMARY_OVERVIEW_PROGRESS, done, rpc_timeout=timedelta(seconds=10))
+    except Exception as err:
+        activity.logger.warning("summary progress signal failed: %s", type(err).__name__)
 
 
 def current_tier() -> str:
