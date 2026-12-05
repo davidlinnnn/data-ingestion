@@ -226,6 +226,44 @@ def chunked(sections: list[dict[str, Any]]) -> list[Any]:
     return chunks
 
 
+def planned(document: dict[str, Any]) -> tuple[int, int]:
+    """The requests of the chunk Activities and of the overview Activity for a sections
+    document, estimated from its plan as if every sentence were repaired and its rewrite
+    verified, and every answer were used the first time: per chunk that has sentences to write,
+    a map, a verify and two per sentence; in the overview Activity, _reduction() of the
+    statements of each section whose parts write statements into its sentences, then of every
+    section sentence into the overview."""
+    sections = document["sections"]
+    chunks = 0
+    for entry in document["chunks"]:
+        if isinstance(entry, dict):
+            sentences = sections[entry["section"]]["parts"][entry["part"]]["target"]
+        else:
+            sentences = sum(sections[i]["target"] for i in entry)
+        chunks += 2 + 2 * sentences if sentences else 0
+    overview = sum(
+        _reduction(len(s["parts"]) * PART_STATEMENTS, s["target"])
+        for s in sections
+        if "parts" in s and len(s["parts"]) > s["target"]
+    )
+    if statements := sum(s["target"] for s in sections):
+        total = sum(size(s["text"]) for s in sections)
+        overview += _reduction(statements, min(statements, overview_target(total)))
+    return chunks, overview
+
+
+def _reduction(statements: int, target: int) -> int:
+    """The requests of reduced_sentences() of statements into target sentences, runs taking
+    GROUP statements, each sentence repaired once and verified again."""
+    requests = 0
+    while statements > GROUP:
+        runs = math.ceil(statements / GROUP)
+        count = max(GROUP_SENTENCES, math.ceil(target / runs))
+        requests += runs * (1 + 3 * count)
+        statements = runs * count
+    return requests + 1 + 3 * target
+
+
 # --- prompts, schemas and parsing -------------------------------------------------------------
 
 

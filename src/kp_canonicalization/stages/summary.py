@@ -66,7 +66,8 @@ async def run_sections(input: EnrichInput, ports: Ports, runtime: Runtime) -> Su
     With the reuse key and prefix of enrich_local: when {prefix}/outcome.json is registered, the
     plan carries it (reused) and nothing else. Otherwise the package's sections(item, inputs) of
     the verified inputs is registered write-once at {prefix}/sections.json (the first writer's
-    wins) and the plan carries it and the number of its chunks. The package's excerpt(document,
+    wins) and the plan carries it, the number of its chunks and the package's planned(document)
+    requests. The package's excerpt(document,
     index) of each chunk is written write-once at {prefix}/excerpts/{index}.json, also when
     sections.json was already there.
 
@@ -99,7 +100,9 @@ async def run_sections(input: EnrichInput, ports: Ports, runtime: Runtime) -> Su
             await ports.store.put_if_absent(f"{prefix}/excerpts/{index}.json", excerpt)
 
     await asyncio.gather(*(write(index) for index in range(len(document["chunks"]))))
-    return SummaryPlan(item_id, key, sections, len(document["chunks"]), None)
+    chunk_requests, overview_requests = method.package.planned(document)
+    return SummaryPlan(item_id, key, sections, len(document["chunks"]), None, chunk_requests,
+                       overview_requests)  # fmt: skip
 
 
 async def run_chunk(input: ChunkInput, ports: Ports, runtime: Runtime) -> None:
@@ -112,7 +115,8 @@ async def run_chunk(input: ChunkInput, ports: Ports, runtime: Runtime) -> None:
     Activity was already answered for the request.
 
     The cap counts the summary method's sends in the attempt (Sends.start with the directory),
-    limit request_cap.per_section x (summarized sections) + request_cap.extra.
+    limit request_cap.per_planned_request x (the plan's chunk and overview requests) +
+    request_cap.extra.
 
     A chain that ended with MODEL_REFUSAL, EMPTY_OUTPUT or SCHEMA_INVALID writes {"failed":
     reason} with the steps and responses instead; one that ended with SERVICE_UNAVAILABLE raises
@@ -132,7 +136,7 @@ async def run_chunk(input: ChunkInput, ports: Ports, runtime: Runtime) -> None:
     except ObjectNotFound as exc:
         raise _missing(plan) from exc
     directory = f"{plan.item_id}/c{input.index}"
-    sends = await _sends(ports, runtime, input.enrich, excerpt["count"], math.inf, directory)
+    sends = await _sends(ports, runtime, input.enrich, plan, math.inf, directory)
     steps: Steps = {}
     responses: list[str] = []
     earlier = await _earlier(ports.store, sends, directory)
@@ -156,10 +160,11 @@ async def run_overview(input: OverviewInput, ports: Ports, runtime: Runtime) -> 
     The chunks' results are read STORE_CALLS_IN_FLIGHT at a time. When a chunk's result is
     {"failed": reason}, outcome failed with that reason is registered.
     Otherwise the package's overview(document, chunks, ask) runs, ask as in run_chunk with
-    directory "{item_id}/overview" and no send starting later than input.budget_s after this
-    call started. Its output is registered at the prefix with record.json: the package's record
-    plus {"schema": "document-summary-record/v1", "steps": the chunks' and this call's summed,
-    "responses": theirs and this call's}, named as provider_artifact_ref.
+    directory "{item_id}/overview", at most summary_concurrency_per_document (runtime) asks at
+    once, and no send starting later than input.budget_s after this call started. Its output is
+    registered at the prefix with record.json: the package's record plus {"schema":
+    "document-summary-record/v1", "steps": the chunks' and this call's summed, "responses":
+    theirs and this call's}, named as provider_artifact_ref.
 
     A chain that ended with SERVICE_UNAVAILABLE makes the outcome transient, as above; one that
     ended otherwise registers outcome failed with its reason. Errors are run_chunk's.
@@ -183,15 +188,20 @@ async def run_overview(input: OverviewInput, ports: Ports, runtime: Runtime) -> 
         output = MethodOutput(outcome="failed", reason=failed)
         return await register_enrichment(ports.store, plan.item_id, method, prefix, output)
     directory = f"{plan.item_id}/overview"
-    sections = len(document["sections"])
-    sends = await _sends(ports, runtime, enrich, sections, started + input.budget_s, directory)
+    sends = await _sends(ports, runtime, enrich, plan, started + input.budget_s, directory)
     steps: Steps = {}
     responses: list[str] = []
     for result in chunks:
         _add(steps, result["steps"])
         responses += result["responses"]
     earlier = await _earlier(ports.store, sends, directory)
-    ask = _ask(ports.store, sends, plan, method, directory, prefix, steps, responses, earlier)
+    send = _ask(ports.store, sends, plan, method, directory, prefix, steps, responses, earlier)
+    gate = asyncio.Semaphore(runtime.profile.runtime["summary_concurrency_per_document"])
+
+    async def ask(step: str, request: dict[str, Any], parse: Any) -> Any:
+        async with gate:
+            return await send(step, request, parse)
+
     try:
         output, record = await method.package.overview(document, chunks, ask)
     except Exception as exc:
@@ -237,12 +247,13 @@ async def _sends(
     ports: Ports,
     runtime: Runtime,
     enrich: EnrichInput,
-    sections: int,
+    plan: SummaryPlan,
     deadline: float,
     directory: str,
 ) -> Sends:
     cap = runtime.profile.runtime["request_cap"]
-    limit = cap["per_section"] * sections + cap["extra"]
+    planned = plan.chunk_requests + plan.overview_requests
+    limit = cap["per_planned_request"] * planned + cap["extra"]
     attempt = f"requests/{enrich.request_id}/attempts/{enrich.run_id}"
     return await Sends.start(ports, runtime, "summary", attempt, limit, deadline, directory)
 

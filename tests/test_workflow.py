@@ -528,8 +528,13 @@ async def test_activity_timeouts_and_retries_come_from_the_profile(client, ports
     for name in ("summary_sections", "summary_chunk", "summary_overview"):
         summary = scheduled[name]
         assert summary.task_queue.name == "paper-pdf-1.summary"
-        # the summary budget + 301 s slack: the budget's timer ends a slow summary (#155)
-        assert summary.start_to_close_timeout.seconds == 901 + 301
+        # the summary budget + 301 s slack: the budget's timer ends a slow summary (#155); the
+        # overview gets what is left of the budget + the slack (#372)
+        timeout = summary.start_to_close_timeout.seconds
+        if name == "summary_overview":
+            assert 901 + 301 - 60 <= timeout <= 901 + 301
+        else:
+            assert timeout == 901 + 301
         assert summary.heartbeat_timeout.seconds == 62
         assert summary.retry_policy.maximum_attempts == 4
         assert summary.retry_policy.initial_interval.seconds == 5

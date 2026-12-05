@@ -6,9 +6,12 @@ import asyncio
 import dataclasses
 import hashlib
 import json
+import math
 import re
+from pathlib import Path
 
 import pytest
+import yaml
 
 import tests.summary
 from kp_canonicalization.identity import canonical_json
@@ -24,12 +27,14 @@ from kp_canonicalization.stages import (
     EnrichInput,
     OverviewInput,
     ProcessingFailure,
+    SummaryPlan,
     enrich_local,
     enrich_vlm,
     finalize,
     summary,
 )
 from kp_canonicalization.stages.summary import NoAnswer
+from kp_canonicalization.summarize import budgets
 from tests.pdfs import Page, write_pdf
 from tests.stages.conftest import with_runtime
 from tests.stages.test_enrich_local import native, records
@@ -47,6 +52,7 @@ from tests.summary import (
 )
 
 ITEM_ID = "document-summary:#"
+MARKDOWN_PROFILE = Path(__file__).parents[1] / "profiles/markdown-dev.yaml"
 RECEIPTS = f"requests/req_1/attempts/run_1/receipts/{ITEM_ID}"
 INTRO = "Line 1 reports that glacier measurements changed by 1 percent this year."
 METHOD = "Line 1 reports that radar measurements changed by 1 percent this year."
@@ -577,7 +583,9 @@ async def test_an_overview_out_of_budget_is_service_unavailable(ports, runtime):
 
 
 async def test_a_send_past_the_request_cap_fails_the_document(ports, runtime):
-    runtime = with_runtime(runtime, request_cap={"per_item": 3, "per_section": 0, "extra": 1})
+    runtime = with_runtime(
+        runtime, request_cap={"per_item": 3, "per_planned_request": 0, "extra": 1}
+    )
     ports = dataclasses.replace(ports, summary=fake_llm())
     input = await native(ports, runtime, summary_paper())
     plan = await summary.run_sections(enrich(input), ports, runtime)
@@ -591,7 +599,9 @@ async def test_a_send_past_the_request_cap_fails_the_document(ports, runtime):
 
 async def test_the_request_cap_counts_sends_of_chunks_running_at_once(ports, runtime, monkeypatch):
     monkeypatch.setattr(document_summary, "CHUNK_SIZE", 1000)
-    runtime = with_runtime(runtime, request_cap={"per_item": 3, "per_section": 0, "extra": 3})
+    runtime = with_runtime(
+        runtime, request_cap={"per_item": 3, "per_planned_request": 0, "extra": 3}
+    )
     both = asyncio.Event()
 
     async def held(request: dict):
@@ -1199,3 +1209,71 @@ async def test_a_retried_overview_reuses_the_answers_it_already_had(ports, runti
     assert detail["outcome"] == "success" and len(detail["content"]["overview"]) == 2
     record = json.loads(await ports.store.get(retried.ref.replace("outcome.json", "record.json")))
     assert record["steps"]["reduce"]["calls"] == 1 and record["steps"]["verify"]["calls"] == 3
+
+
+async def test_a_1_mb_file_without_headings_goes_through_the_stage_within_its_cap(
+    ports, runtime, monkeypatch
+):
+    # The cap was 40 a summarized section + 20: 60 requests for this file, which sends 250.
+    sections, inputs = document_summary.sections, [shaped(1_000_000, None, "en")]
+    monkeypatch.setattr(document_summary, "sections", lambda item, _: sections(item, inputs))
+    transport = fake_llm()
+
+    _, record, _ = await summarized(ports, runtime, transport)
+
+    assert record["outcome"] == "success"
+    assert len(transport.requests) > 60
+
+
+async def test_the_plan_carries_its_planned_requests_for_the_cap(ports, runtime):
+    input = await native(ports, runtime, summary_paper())
+
+    plan = await summary.run_sections(enrich(input), ports, runtime)
+
+    # One chunk of two sentences: map, verify, a repair and a verify each. The overview: a reduce
+    # of the two sentences, and a verify, a repair and a verify each.
+    assert (plan.chunk_requests, plan.overview_requests) == (2 + 2 * 2, 1 + 3 * 2)
+    cap = 18 * (6 + 7) + 20
+    assert cap >= 40 * 3 + 20  # the earlier cap of its 3 summarized sections
+
+
+def without_headings(chunks: int) -> dict:
+    """A sections document of one section without a heading cut into chunks parts."""
+    ds = document_summary
+    text = "\n".join(["x" * (ds.CHUNK_SIZE - 1)] * chunks)
+    sections = [{"section_id": "#/body", "heading": "", "text": text,
+                 "target": ds.section_target(ds.size(text))}]  # fmt: skip
+    return {"title": "", "skipped": [], "sections": sections, "chunks": ds.chunked(sections)}
+
+
+def plan_of(document: dict) -> SummaryPlan:
+    chunk_requests, overview_requests = document_summary.planned(document)
+    chunks = len(document["chunks"])
+    return SummaryPlan("i", "k", None, chunks, None, chunk_requests, overview_requests)
+
+
+def test_a_document_of_up_to_16_chunks_keeps_the_900_s_budget(md_runtime_values):
+    for document in (manual(16, 8000), manual(96, 1300), without_headings(16)):
+        assert len(document["chunks"]) == 16
+        assert budgets(md_runtime_values, plan_of(document))[0] == 900
+
+
+def test_the_budget_of_2400_chunks_lets_them_finish_4_at_a_time_at_2_4_s_a_request(
+    md_runtime_values,
+):
+    plan = plan_of(without_headings(2400))
+
+    budget, overview = budgets(md_runtime_values, plan)
+
+    assert plan.chunks == 2400
+    # each chunk's map and verify, one after another, 4 chunks at once; the overview's requests
+    # 4 at once
+    needed = 2400 / 4 * 2 * 2.4 + math.ceil(plan.overview_requests / 4) * 2.4
+    assert needed <= budget <= 4 * needed
+    assert overview == math.ceil(plan.overview_requests / 4) * 2.4
+
+
+@pytest.fixture
+def md_runtime_values() -> dict:
+    """The runtime section of the Markdown draft profile."""
+    return yaml.safe_load(MARKDOWN_PROFILE.read_text())["runtime"]

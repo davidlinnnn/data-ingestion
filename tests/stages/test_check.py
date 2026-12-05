@@ -337,7 +337,7 @@ async def test_the_request_cap_counts_the_check_items(ports, runtime):
     # per_item x (7 inventory items + 3 check items) + extra = 10.
     retry = {**runtime.profile.runtime["retry"], "max_attempts": 4}
     capped = with_runtime(
-        runtime, retry=retry, request_cap={"per_item": 1, "per_section": 40, "extra": 0}
+        runtime, retry=retry, request_cap={"per_item": 1, "per_planned_request": 18, "extra": 0}
     )
     ports = dataclasses.replace(ports, d3=fake_d3(ServiceUnavailable("TIMEOUT")))
     input = await enrichment(ports, capped, checked_paper())
