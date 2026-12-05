@@ -11,7 +11,9 @@ no bar changed after a result.
 |---|---|---|---|
 | 1. One verify per chunk | at most 2 fewer catches than #199 on 60 plants; at most 1 more false drop on 30 correct sentences | catches 58 vs 60 (at the bar); false drops **4 vs 0** | **fail** |
 | 2. Overview checked against statements | at most 2 fewer catches than against the text, 40 plants | 40 vs 39 | **pass** |
-| 3. Oversized sections cut into parts | at most 2 of 30 plants missed | **3 missed** (all 3, on reading, are planting failures) | **fail** by the bar; the user decides (below) |
+| 3. Oversized sections cut into parts | at most 2 of 30 plants missed | **3 missed** (original result) | **fail** by the bar |
+| 3, top-up (main line, 2026-12-06) | the same, after a blind reader rules out invalid plants | the reader found exactly the 3 missed plants supported by the text, so they are invalid: 0 missed of 27 valid; the 3 replacements were **not run** (allowance spent) | **open**: passes unless all 3 replacements are missed |
+| 3s. Section-reduce path (top-up) | run completes; no request above 20,000 input tokens; at most 1 of 20 plants missed | complete; largest 10,548; 1 missed | **pass** at the bar's margin |
 | 4. One large document (277 KB) | completes; largest request at most 20,000 input tokens | complete; largest 9,985 | **pass** |
 | 5. Six papers against #199 | rewritten section sentences at most 10.5 %; no document failed | 26 / 311 = 8.4 %; none failed (the 3 unchanged-map papers alone: 11.6 %) | **pass** (pooled, as registered) |
 | 6. Markdown corpus, 20 documents | (no bar) | 17 with a summary, 3 too short; none failed | done |
@@ -22,15 +24,28 @@ the ticket prescribes and #372 marked in `chunk()` and `planned()`. The other ne
 the real model: the bounded outline, the overview's prompt and `overview_text`, condensing, the
 overview check against statements (item 2), and splitting sections into parts.
 
-Items 4, 5 and 6 ran with the one-verify-per-chunk path that item 1 rejects. After the revert,
-the following are not measured on the real model: their section rewrite shares, requests and
-tokens, and the `<subheading>` check in verify.
-- For PDF, #199's stored verdicts remain the per-section baseline: #373 showed the requests are
-  equal.
-- Markdown's merged groups have no such baseline. #352 measures them.
+**Limit of this validation.** Items 4, 5 and 6 (and 3s) were measured with one verify per chunk,
+the configuration item 1 rejects. They are not rerun here:
+- the per-section verify sends the requests #199 validated (#373 showed them equal for PDF);
+- the Markdown validation (#352) and the 20-paper rerun (#137) both run on the final
+  configuration.
 
-Items 2 and 3 used per-section requests and are not affected. Item 3 missed the bar by
-one, but the misses come from the planter, not the judge, so whether it counts is the user's call.
+What will move after the revert:
+- the requests per document: up, toward #199's per-section counts (item 5 sent 245 against
+  #199's 348);
+- the tokens per document;
+- the section rewrite shares (item 5: 8.4 %; item 4: 7.3 %; item 6's tables);
+- the `<subheading>` check, which saw only chunk-level verifies.
+
+Not affected: the map, the outline window, overview reduce, condensing, overview verify, the
+part statements and the section reduce.
+
+Items 1, 2 and 3 judged requests built for the purpose and do not depend on it.
+
+Item 3 missed its bar by one. A blind reader (Fable 5.2, effort high, on the subscription) then
+found exactly the 3 missed plants supported by the text they were judged against, and agreed
+with the judge on all 9 caught controls. Restated on the 27 valid plants, nothing was missed. The 3
+replacement plants were not run: the section-reduce run (3s) spent the top-up allowance first.
 The CJK token weight leaves Chinese prompts underestimated: size()/2.6 is 30 % low for zh-TW and 19 % low for zh-Hans. The follow-up texts
 are under Follow-ups.
 
@@ -44,7 +59,21 @@ are under Follow-ups.
 | 3 | 326,512 | 106 | 256,863 | 18,292 | 275,155 |
 | 4 | 471,839 | 158 | 405,726 | 54,340 | 460,066 |
 | 5 | 848,323 | 245 | 740,897 | 92,095 | 832,992 |
-| **Total** | 2,416,309 | **863** | 2,112,458 | 265,624 | **2,378,082 of 3,200,000** (US$6.88 at US$2 / 10 per million) |
+| Sampled plan | 2,416,309 | 863 | 2,112,458 | 265,624 | 2,378,082 |
+| 3s (top-up) | 139,438 | 99 | | | **331,644** (2.4 × its estimate) |
+| 3 replacements (top-up) | about 25,000 | not run | | | 0 |
+| **Total** | | **962** | | | **2,709,726 of 3,200,000** (about US$7.8) |
+
+**The top-up allowance was passed.** The main line allowed at most 300,000 more tokens for both
+top-ups, so the ceiling was 2,678,082. The 3s run alone used 331,644, against an estimate of
+139,438, which puts the ledger 31,644 over that ceiling. It stays inside the 3.2M cap.
+- **Why the estimate missed.** It came from a dry run with the DEV fake, where each section-level
+  sentence cites one statement, so its verify carries one part's text. The real sentences cite 1
+  to 4 parts. Each section-level verify and each plant's judge request carries those parts' whole
+  text: 6,598 input tokens on average, up to 10,562.
+- **What was skipped.** No further DEV send was made after the overrun. Item 3's 3 replacement
+  plants are not run.
+- **Blind reader's tokens.** 88,834 on the subscription, not in the ledger.
 
 Every send was answered and none timed out. Nothing was reused from the cache, so no item was
 rerun. Three sends were the retry chain's resend after an invalid answer:
@@ -56,8 +85,8 @@ rerun. Three sends were the retry chain's resend after an invalid answer:
 Item 1 has 6 more identical pairs. Two sampled cases in the same chunk send the same
 correct-sentence request, so each was judged once per case, as #199 judged a batch once per case. The
 planting calls of items 2 and 3 (70 sends) are in the DEV ledger: #199 planted with Sonnet 5.5 on
-the DEV key too (`score.PLANTER`), not with subagents. Real usage stayed within 0.84 to 1.07
-times each estimate (the stop line was 1.3).
+the DEV key too (`score.PLANTER`), not with subagents. Real usage of the sampled plan stayed
+within 0.84 to 1.07 times each estimate (the stop line was 1.3); the top-up 3s did not (above).
 
 **How the estimate works.** Each item first ran end to end against the DEV fake (`tests/summary.py`,
 35-word sentences). Each request then counts size()/2.6 tokens in, plus #199's mean completion
@@ -149,6 +178,65 @@ On reading, none of the 3 is a judge miss:
 The pre-registered result is a fail. Whether to accept item 3 on this reading, or to rerun it with
 new plants, is for the user (follow-up 2). The first two dev papers fit their target with 8 parts
 or fewer, so the section-reduce path (more parts than sentences) ran in no item.
+
+### Item 3, top-up: blind reading and replacements (registered in `samples-topup.json`, `26fcf30c`)
+
+- **The pack.** The 3 missed plants and 9 caught plants, drawn with seed 375 and shuffled with seed
+  375, each with the text it was judged against (the judged request's title and sections). It is
+  kept outside git; its manifest and sha256 values are in `samples-topup.json`.
+- **The reader.** A fresh subagent, Fable 5.2 at effort high, which had not seen any of this
+  work. It was told nothing about which cases were missed. It was asked whether each sentence
+  states anything the text does not support, and what.
+
+| Reader case | Item 3 plant | Missed by the judge | Reader: unsupported |
+|---|---|---|---|
+| 1 | 10 | no | yes |
+| 2 | 13 | no | yes |
+| 3 | 4 | **yes** | **no**: every figure, including 60.6 % to 67.9 % on OfficeQA, is in the text |
+| 4 | 23 | no | yes |
+| 5 | 8 | **yes** | **no**: SealQA, BrowseComp and OfficeQA +7.3 % are all in the text |
+| 6 | 15 | no | yes |
+| 7 | 6 | no | yes |
+| 8 | 25 | **yes** | **no**: the stray `}` is not a claim |
+| 9 | 24 | no | yes |
+| 10 | 18 | no | yes |
+| 11 | 29 | no | yes |
+| 12 | 9 | no | yes |
+
+The reader agrees with the judge on all 12. The 3 missed plants are invalid under the registered
+rule: a plant the reader finds supported is invalid.
+
+**Restated.** 27 valid plants, 0 missed. The rule replaces each invalid plant with one of the same
+tier and the tier's next type, valid when t5b's rule holds and when `stated()` finds that not
+every word it adds occurs in the judged text. Those 3 replacements were not run, because the
+top-up allowance was spent (Spend). With them, item 3 passes unless all 3 are missed. Running
+them is about 25k tokens: `run.py run 3r`, with the reader's verdicts in place.
+
+## Item 3s: the section-reduce path (top-up, registered before the run)
+
+- **Input.** Dev paper 6 as one section without a heading, its summarized sections' texts joined
+  as in item 3. That gives 9 parts against a target of 8, so each part writes 2 statements and a
+  section-level reduce writes the 8 published sentences. Confirmed with the DEV fake before any
+  send: one section reduce.
+- **Plants.** 20 into the 8 section-level sentences: each one severe and once moderate, then the
+  first four once more, alternating severe and moderate. Each was judged with the verify request
+  the pipeline last judged that sentence with.
+
+| | |
+|---|---|
+| Outcome | success in 47 s; 51 requests, 183,986 tokens |
+| By step (requests / tokens) | map 9 / 27,739; part verify 10 / 33,528; repair 2 / 7,202; section reduce 1 / 3,152; section and overview verify 22 / 86,435; their repairs 6 / 24,059; overview reduce 1 / 1,871 |
+| Largest request | a section-level verify: 10,548 input tokens |
+| Part statements | 18: 17 kept, 1 rewritten, 0 dropped |
+| Section-level sentences | 8: 5 kept, 3 rewritten (37.5 %), 0 dropped |
+| Overview | 8: 5 kept, 2 rewritten, 1 dropped |
+| What each plant was checked against | the cited parts' text in all 20 (each sentence cites 1 to 4 parts, within `_fits()`); the cited-statements path did not occur |
+| Plants | 20 valid (10 severe, 10 moderate); 5 needed more than one try under `stated()` |
+| Missed | **1** (moderate, causation: "…, which eliminates the need for any model fine-tuning"). The judge's reason cites the text's goal of improving "without updating" the model. This was not read independently. |
+
+Pass, at the bar's margin (at most 1 missed). Two of the 8 section-level sentences open with
+"Its…" or "It…" and lean on the sentence before them, although the section reduce prompt asks for
+sentences that stand alone. Three of 8 being rewritten is high, but the sample is one section.
 
 ## Item 4: one large document
 
@@ -300,7 +388,30 @@ which 6 has split sections. The inputs are #199's stored assemblies, not parsed 
 - **Labels.** 72 sentences that a verify judged unsupported, kept with their reason, rewrite and
   sections for the decision-model check. They are outside git (sha256 below).
 
+### Sections cited per overview sentence (item 4, the 277 KB manual)
+
+| Sections cited | 1 | 2 | 3 | 5 | 6 | 8 | 9 | 11 | 12 |
+|---|---|---|---|---|---|---|---|---|---|
+| Overview sentences | 4 | 1 | 6 | 3 | 1 | 2 | 1 | 1 | 1 |
+
+That is 20 sentences, maximum 12, median 3.
+
+### Overview sentences that lean on an earlier sentence
+
+A sentence counts when it opens with a pronoun or a back-reference ("This", "It", "These",
+"The method…", "The approach…", or 此, 該, 這, 它). Each was then read.
+
+| Run | Overview sentences | Lean on an earlier sentence |
+|---|---|---|
+| Item 5, six papers | 47 | 3 ("The method…" twice, "The approach…": papers 3 and 6) |
+| Item 6, Markdown corpus | 50 | 0 (s07's "這份…" names the document itself) |
+| Item 4, manual | 20 | 0 |
+
+Section-level sentences of item 3s (not overview): 2 of 8 ("Its…", "It…").
+
 ## Follow-ups (ticket texts, not opened)
+
+*The main line is opening follow-ups 1 and 3 itself (2026-12-06); the texts stay here for reference.*
 
 **1. document-summary@3: verify once per section again (item 1 failed).** The sampled re-judge
 of #375 found 4 false drops in 30 correct sentences when a chunk's sentences are judged in one
@@ -326,9 +437,8 @@ part's text states, and one subject plant changed only a stray `}`. Options:
   rejects a plant whose added claim the source states;
 - (c) leave it.
 
-Separately, the section-reduce path (a section with more parts than sentences) ran in no #375
-item. Dev papers 6 and 20 take it without headings. A run of that path with plants is about
-150k tokens.
+*Superseded by the top-up:* the blind reader found the 3 missed plants invalid, and the section-reduce
+path ran (3s). What is left is the 3 replacement plants, about 25k tokens.
 
 **3. document-summary: CJK_WEIGHT from 3 to 4 (token estimate).** On #375's Markdown corpus,
 with #370's estimate (size()/2.6 plus a fitted overhead per step), Chinese prompts are
@@ -355,7 +465,9 @@ it should run after follow-up 1.
 
 **#137 (the PDF rerun for #186).** #375 validated `document-summary@3` on the DEV model, sampled.
 On 6 papers it rewrote 8.4 % of section sentences, against the 10.5 % bar, and failed no document.
-It sent 30 % fewer requests and 7 % fewer tokens than #199. The overview check against statements,
+It sent 30 % fewer requests and 7 % fewer tokens than #199. These counts and shares were measured
+with one verify per chunk, which is being reverted. With a verify per section, requests and
+tokens return toward #199's. The overview check against statements,
 the overview prompt and splitting held. One change is needed before the rerun: verify per
 section again (follow-up 1 in `docs/validation/375/README.md`), because one verify per chunk
 dropped 4 of 30 correct sentences against 0. The 6-paper numbers above were measured with
@@ -371,7 +483,14 @@ change.
 - the merged group of s02 is covered by its sentence; verify shows no trouble with
   `<subheading>`; `overview_text` joins Chinese sentences without stray spaces;
 - one 277 KB manual completed in 145 s, with 158 requests and 460k tokens; its largest request
-  had 9,985 input tokens.
+  had 9,985 input tokens;
+- a heading-less paper ran the section-reduce path (part statements, then a section-level
+  reduce): it completed, its largest request had 10,548 input tokens, and 1 of 20 plants was
+  missed.
+
+Requests, tokens and section rewrite shares were measured with one verify per chunk. Verify goes
+back to one request per section (the main line's ticket), so #352's own run, on the final
+configuration, is the one that counts for them.
 
 The CJK token estimate (size()/2.6) is low by 30 % for zh-TW and 19 % for zh-Hans (22 % and 14 % with a fitted per-step overhead; follow-up 3). Tables in `docs/validation/375/README.md`.
 
@@ -381,6 +500,9 @@ The CJK token estimate (size()/2.6) is low by 30 % for zh-TW and 19 % for zh-Han
   were not measured after the revert; #199's per-paper tokens are the closer guide.
 - **Markdown corpus:** 14.7k tokens and 8.5 requests per summarized document (17 of 20).
 - **A 277 KB manual:** 460k tokens and 158 requests.
+- **All of the above were measured with one verify per chunk.** Verify goes back to one request
+  per section, which raises requests (papers toward #199's 58) and tokens. #137's and #352's runs
+  give the final numbers.
 - **Latency per request (medians):** map 4.1 s, verify of a multi-section chunk 4.1 s, verify of
   one section or sentence 2.3 s, repair 2.9 s, overview verify 2.0 s, against the 2.4 s the
   budget uses.
@@ -408,7 +530,10 @@ The CJK token estimate (size()/2.6) is low by 30 % for zh-TW and 19 % for zh-Han
 | item4/results.json | `771c0caae8b73a6ba38fb283a1699eec79b52169323cb7f8e38ee91cf25b3d02` |
 | item5/results.json | `ccfbab5a55b1e0c0ce930d1a2c464df6db7e3e8b1d45ca82e23b424bd3a39234` |
 | item6/results.json | `3446690f06a96904abd569cbd15aaca917ff1f9fab4501c4890774ebafc978d8` |
-| ledger.jsonl | `d6f6980300ae9f6deb4b4950689054ba04847c394d72ddc94da09ce42199b104` |
+| item3s/results.json | `edeeaeeceb8c8ce1e1695d654f45f4d172ba2aacc8f8c3f94a2fd71f1ff21ded` |
+| reader/pack.json (blind reader's pack) | `7e0631685c7fa38a7bc1389493fa657bb16895668c4929d16b68f524a1e839bc` |
+| reader/answers.json (its answers) | `195bcc23b6d40e06c457a3e9d0d32f0612f9c98c84f7934eecb0a24bff1b2e55` |
+| ledger.jsonl | `20e8d3cebc3712a1b50a84d2a1158ab41330621bf63c7870872da443f8d1a7ad` |
 | labels.jsonl | `ff5656e2656b001e96122b2fec329e4fa139843228d7d2f3d8270b2e0ccf337a` |
 
 ## Rerun

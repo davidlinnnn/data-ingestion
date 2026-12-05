@@ -334,6 +334,67 @@ def labels() -> None:
     print(f"{n} labels in {path}, sha256 {hashlib.sha256(path.read_bytes()).hexdigest()}")
 
 
+def item3r() -> None:
+    """Item 3 restated: the plants the blind reader found supported replaced by item3r's."""
+    plants = [r["plant"] for r in raw("3")["results"] if "plant" in r]
+    readings = json.loads((run.READER / "verdicts.json").read_text())
+    answers = json.loads((run.READER / "answers.json").read_text())
+    replaced = {r["plant"]: r for r in raw("3r")["results"]}
+    assert set(replaced) == {int(k) for k, v in readings.items() if v == "supported"}
+    restated = []
+    for i, p in enumerate(plants):
+        r = replaced.get(i)
+        if r is None:
+            restated.append({"plant": i, "tier": p["tier"], "valid": p["valid"], "supported": p["supported"]})
+        else:
+            restated.append({"plant": i, "tier": p["tier"], "valid": r["valid"], "supported": r.get("supported"),
+                             "replaced_by": r["error"], "tries": len(r["tries"])})  # fmt: skip
+    valid = [r for r in restated if r["valid"]]
+    missed = [r for r in valid if r["supported"]]
+    verdict = "pass" if len(valid) == 30 and len(missed) <= 2 else "fail"
+    if verdict == "pass" and len(missed) == 2:
+        verdict = "borderline (at the bar's margin)"
+    manifest = json.loads((run.HERE / "samples-topup.json").read_text())["item3r"]["reader"]["cases"]
+    reader = [{"reader_case": c["reader_case"], "plant": c["plant"], "missed_in_item3": plants[c["plant"]]["supported"],
+               "reader_unsupported": answers[str(c["reader_case"])]["unsupported"]} for c in manifest]  # fmt: skip
+    write("3r", {"reader": reader, "replaced": [{k: v for k, v in r.items() if k in ("plant", "tier", "replaced_by", "tries", "valid", "supported")}
+                                                for r in restated if "replaced_by" in r],
+                 "valid_plants": len(valid), "missed": len(missed),
+                 "missed_cases": [r["plant"] for r in missed], "verdict": verdict})  # fmt: skip
+    print(json.dumps(json.loads((run.HERE / "evidence-3r.json").read_text()), indent=1))
+
+
+def item3s() -> None:
+    data = raw("3s")
+    doc = data["results"][0]
+    plants = [r["plant"] for r in data["results"][1:]]
+    calls = [c for c in data["calls"] if c["doc"] == doc["doc"]]
+    biggest = max(calls, key=lambda c: c["prompt_tokens"])
+    assert all(c["prompt_tokens"] > 0 for c in data["calls"]), "a send without usage"
+    by_step = defaultdict(lambda: {"calls": 0, "tokens": 0})
+    for c in calls:
+        by_step[c["step"]]["calls"] += 1
+        by_step[c["step"]]["tokens"] += c["prompt_tokens"] + c["completion_tokens"]
+    valid = [p for p in plants if p["valid"]]
+    missed = [p for p in valid if p["supported"]]
+    ok = (doc["outcome"] == "success" and biggest["prompt_tokens"] <= 20_000 and len(plants) == 20
+          and len(valid) == 20 and len(missed) <= 1)  # fmt: skip
+    verdict = "pass" if ok else "fail"
+    if ok and len(missed) == 1:
+        verdict = "borderline (at the bar's margin)"
+    write("3s", {"outcome": doc["outcome"], "seconds": doc["seconds"], **calls_of(calls), "by_step": dict(by_step),
+                 "largest": {"step": biggest["step"], "prompt_tokens": biggest["prompt_tokens"]},
+                 "fates": fates_of(doc["record"]) if doc["record"] else {},
+                 "plants": len(plants), "valid_plants": len(valid),
+                 "by_tier": {t: {"n": sum(p["tier"] == t for p in valid), "missed": sum(p["tier"] == t for p in missed)}
+                             for t in ("severe", "moderate")},
+                 "against": dict(Counter(p["against"] for p in plants)),
+                 "tries": dict(Counter(len(p["tries"]) for p in plants)),
+                 "missed": [{"tier": p["tier"], "error": p["error"], "against": p["against"]} for p in missed],
+                 "verdict": verdict})  # fmt: skip
+    print(json.dumps(json.loads((run.HERE / "evidence-3s.json").read_text()), indent=1))
+
+
 if __name__ == "__main__":
     for arg in sys.argv[1:]:
-        {"1": item1, "2": item2, "3": item3, "4": item4, "5": item5, "6": item6, "free": free, "labels": labels}[arg]()
+        {"1": item1, "2": item2, "3": item3, "4": item4, "5": item5, "6": item6, "3r": item3r, "3s": item3s, "free": free, "labels": labels}[arg]()
