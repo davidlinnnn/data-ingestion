@@ -12,6 +12,7 @@ request through the retry chain and returns parse(content), or raises when no us
 came back:
 
     sections(item, inputs) -> the sections document          (one Activity)
+    planned(document) -> its requests, for the cap and budget
     excerpt(document, index) -> what chunk index reads
     chunk(excerpt, ask) -> one chunk's result                 (one Activity per chunk)
     overview(document, chunks, ask) -> (MethodOutput, record) (one Activity)
