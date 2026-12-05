@@ -23,6 +23,7 @@ with workflow.unsafe.imports_passed_through():
         FAILURE_TYPE,
         AssembleInput,
         CheckInput,
+        ChunksInput,
         EnrichInput,
         FailureInput,
         Finalized,
@@ -38,7 +39,7 @@ with workflow.unsafe.imports_passed_through():
         Registered,
         error_block,
     )
-    from kp_canonicalization.summarize import summarize
+    from kp_canonicalization.summarize import SUMMARY_CHUNKS, run_chunks, summarize
 
 T = TypeVar("T")
 # Start contract, mirrored by admission (#207): add optional fields only; see workflow_start.json.
@@ -300,6 +301,20 @@ class PaperPdfWorkflow:
         except ActivityError:
             self._delivered = False
             workflow.logger.warning("status report seq %s abandoned", report.seq)
+
+
+@workflow.defn(name=SUMMARY_CHUNKS)
+class SummaryChunksWorkflow:
+    """A batch of a large summary plan's chunks, run by summarize() as a child workflow so that
+    no history passes Temporal's event warning (#374). Every family's orchestration worker
+    registers it."""
+
+    @workflow.run
+    async def run(self, input: ChunksInput) -> bool:
+        deployment = workflow.info().task_queue.rpartition(".")[0]
+        options = activity_options(input.runtime, deployment)["summary"]
+        indices = range(input.first, input.last)
+        return await run_chunks(input.enrich, input.plan, indices, input.runtime, options)
 
 
 def _failure_details(err: ActivityError) -> dict[str, Any]:

@@ -1,0 +1,135 @@
+{
+ "run": "370830",
+ "case": "single",
+ "plan": {
+  "sections": 15055,
+  "chunks": 2510,
+  "planned": {
+   "chunks": 35134,
+   "overview": 2718
+  },
+  "budget_s": 7660.8,
+  "overview_share_s": 1632.0
+ },
+ "bucket": "md374-single-370830",
+ "documents": [
+  {
+   "bytes": 20971520,
+   "exit": 0,
+   "outcome": "complete",
+   "error": null,
+   "document_s": 168.8,
+   "stages": {
+    "prepare": {
+     "s": 0.2,
+     "count": 1
+    },
+    "report": {
+     "s": 168.6,
+     "count": 8
+    },
+    "parse": {
+     "s": 8.5,
+     "count": 1
+    },
+    "inventory": {
+     "s": 0.7,
+     "count": 1
+    },
+    "enrich_local": {
+     "s": 0.0,
+     "count": 1
+    },
+    "enrich_vlm": {
+     "s": 0.0,
+     "count": 1
+    },
+    "summary_sections": {
+     "s": 10.4,
+     "count": 1
+    },
+    "summary_overview": {
+     "s": 13.3,
+     "count": 1
+    },
+    "finalize": {
+     "s": 4.0,
+     "count": 1
+    },
+    "summary_chunk": {
+     "s": 131.2,
+     "count": 2510
+    }
+   },
+   "summary_requests": 5991,
+   "history": {
+    "parent": {
+     "events": 127,
+     "bytes": 34103,
+     "largest_event_bytes": 2173,
+     "largest_event": "start_child_workflow_execution_initiated_event_attributes"
+    },
+    "children": [
+     {
+      "events": 4910,
+      "bytes": 1537232,
+      "largest_event_bytes": 2369,
+      "largest_event": "workflow_execution_started_event_attributes",
+      "children": []
+     },
+     {
+      "events": 5120,
+      "bytes": 1564582,
+      "largest_event_bytes": 2375,
+      "largest_event": "workflow_execution_started_event_attributes",
+      "children": []
+     },
+     {
+      "events": 2510,
+      "bytes": 785834,
+      "largest_event_bytes": 2375,
+      "largest_event": "workflow_execution_started_event_attributes",
+      "children": []
+     }
+    ]
+   },
+   "candidate": {
+    "ref": "documents/doc_5ae0fc87a2c8a72a/revisions/crv_370830_single_0.json",
+    "sha256": "662217d213507bb68d5e23931dd581b997d9beb130976f8db2ec932bc472c0c6",
+    "size": 92374947
+   },
+   "document_uid": "doc_5ae0fc87a2c8a72a"
+  }
+ ],
+ "peak_rss_mib": {
+  "single-orchestration": 1492.0,
+  "single-inference": 184.7,
+  "single-vlm": 184.5,
+  "single-summary": 997.7
+ },
+ "most_at_once": {
+  "prepare": 1,
+  "parse": 1,
+  "inventory": 1,
+  "finalize": 1
+ },
+ "read_back": {
+  "content_bytes": 92374947,
+  "content_sha256": "662217d213507bb68d5e23931dd581b997d9beb130976f8db2ec932bc472c0c6",
+  "reads": {
+   "api": {
+    "s": 0.35,
+    "bytes": 92374947,
+    "sha256": "662217d213507bb68d5e23931dd581b997d9beb130976f8db2ec932bc472c0c6",
+    "peak_rss_mib": 159
+   },
+   "sdk": {
+    "s": 0.4,
+    "bytes": 92374947,
+    "sha256": "662217d213507bb68d5e23931dd581b997d9beb130976f8db2ec932bc472c0c6",
+    "peak_rss_mib": 364
+   }
+  },
+  "matches": true
+ }
+}
