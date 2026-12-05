@@ -123,8 +123,10 @@ PARAGRAPH_LINES = 8
 def paragraphs(chars: int, lang: str, numbers: Iterator[int]) -> list[str]:
     """Paragraphs of PARAGRAPH_LINES distinct lines in lang, together about chars characters."""
     lines: list[str] = []
-    while sum(map(len, lines)) + len(lines) < chars:
+    total = 0  # characters with a separator each
+    while total < chars:
         lines.append(LINES[lang].format(n=next(numbers)))
+        total += len(lines[-1]) + 1
     runs = range(0, len(lines), PARAGRAPH_LINES)
     return [" ".join(lines[i : i + PARAGRAPH_LINES]) for i in runs]
 
