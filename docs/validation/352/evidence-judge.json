@@ -1,0 +1,73 @@
+{
+ "controls_failed_by_the_judge": {
+  "swap": [
+   10,
+   10
+  ],
+  "number": [
+   10,
+   10
+  ]
+ },
+ "caption": {
+  "pass": 91,
+  "of": 92,
+  "judge_fail": 4,
+  "reader_overturned": 3,
+  "fails": [
+   {
+    "image": "p07-harbor-gc/docs/img/garbage-collection.png",
+    "judge": "FAIL",
+    "reader": "FAIL",
+    "final": "FAIL",
+    "errors": [
+     "calls the GC History table empty; the image is cropped at the header row, emptiness not shown"
+    ]
+   }
+  ]
+ },
+ "description": {
+  "pass": 88,
+  "of": 92,
+  "judge_fail": 6,
+  "reader_overturned": 2,
+  "fails": [
+   {
+    "image": "s04-litho-cd-spc/assets/line-space-topdown.jpg",
+    "judge": "FAIL",
+    "reader": "FAIL",
+    "final": "FAIL",
+    "errors": [
+     "says pitch is roughly 30 nm; about 60 px pitch against a 150 px 100 nm bar gives about 40 nm"
+    ]
+   },
+   {
+    "image": "s03-wafer-defect-review/assets/sem-bridge.jpg",
+    "judge": "FAIL",
+    "reader": "FAIL",
+    "final": "FAIL",
+    "errors": [
+     "stripe widths of about 40 and 50 nm are wrong; scale bar gives roughly 53 and 67 nm"
+    ]
+   },
+   {
+    "image": "s07-fab-it-oncall/assets/monitoring-dashboard-en.png",
+    "judge": "FAIL",
+    "reader": "FAIL",
+    "final": "FAIL",
+    "errors": [
+     "says Backlog's highest peaks are near the left and middle; they are near the left and right"
+    ]
+   },
+   {
+    "image": "p10-k8s-dashboard-zh/images/docs/ui-dashboard.png",
+    "judge": "FAIL",
+    "reader": "FAIL",
+    "final": "FAIL",
+    "errors": [
+     "memory bump placed near 11:18; it is just after the 11:20 gridline"
+    ]
+   }
+  ]
+ }
+}
