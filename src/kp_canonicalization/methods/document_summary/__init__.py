@@ -61,10 +61,7 @@ OVERVIEW_SENTENCES_PER_DOUBLING = 6  # above OVERVIEW_SENTENCES' top
 OUTLINE_MARGIN = 20  # headings a map request lists on each side of its own sections
 GROUP = 200  # statements one reduce request takes
 GROUP_SENTENCES = 10  # sentences a group of statements is condensed into
-# Text a sentence is checked against whole, in chunks: past it, against the statements it was
-# written from, so any document may take that path. 4 chunks (32,000) leave about 7,700 tokens
-# of the 20,000-token request bound for the verify prompt, headings, tags and the sentence.
-FULL_TEXT_CHUNKS = 4
+FULL_TEXT_CHUNKS = 4  # 32,000 of text leaves ~7,700 of the 20,000-token bound for the prompt
 MAX_TOKENS = 8000  # per answer
 
 Ask = Callable[[str, dict[str, Any], Callable[[str], Any]], Awaitable[Any]]
@@ -566,6 +563,8 @@ async def chunk(document: dict[str, Any], index: int, ask: Ask) -> dict[str, Any
     return {"sections": [{"index": i, "fates": tasks[i].result()} for i in indices]}
 
 
+# A generated sentence gets its own verify call, its evidence only what it cites; a map's
+# sentences share one, as before.
 Statement = tuple[int, str, list[int]]  # (shown as, text, origins)
 Build = Callable[[list[tuple[int, str]], int], dict[str, Any]]
 # the fate of a sentence checked() against the statements it cites
@@ -601,23 +600,20 @@ async def condensed(
         groups = [statements[k * total // runs : (k + 1) * total // runs] for k in range(runs)]
         count = max(GROUP_SENTENCES, math.ceil(target / len(groups)))
 
-        level: list[dict[str, Any]] = []
-
-        async def condense(g: list[Statement], count: int = count, level: list = level):
+        async def condense(g: list[Statement], count: int = count) -> list[dict[str, Any]]:
             answer = await ask("reduce", build([(s, t) for s, t, _ in g], count), _reduced)
             pairs = [(s.text, c) for s in answer.sentences[:count] if (c := _cited(s.sources, g))]
             async with asyncio.TaskGroup() as checks:
                 tasks = [checks.create_task(check(text, c)) for text, c in pairs]
-            fates = [{**task.result(), "origins": _origins(c)}
-                     for task, (_, c) in zip(tasks, pairs, strict=True)]  # fmt: skip
-            level.extend(fates)
-            return [(c[0][0], f["text"], f["origins"])
-                    for f, (_, c) in zip(fates, pairs, strict=True) if f["text"]]  # fmt: skip
+            return [{**task.result(), "origins": _origins(c), "shown": c[0][0]}
+                    for task, (_, c) in zip(tasks, pairs, strict=True)]  # fmt: skip
 
         async with asyncio.TaskGroup() as group:
             done = [group.create_task(condense(g)) for g in groups]
+        level = [{k: v for k, v in f.items() if k != "shown"} for t in done for f in t.result()]
         levels.append(level)
-        statements = [s for task in done for s in task.result()]
+        statements = [(f["shown"], f["text"], f["origins"])
+                      for t in done for f in t.result() if f["text"]]  # fmt: skip
     return statements
 
 
@@ -634,7 +630,10 @@ async def reduced_sentences(
 
 
 def _fits(texts: list[str]) -> bool:
-    """Whether texts are checked whole: together at most FULL_TEXT_CHUNKS chunks."""
+    """Whether texts are checked whole: together at most FULL_TEXT_CHUNKS chunks. Past that a
+    sentence is checked against the statements it cites, so a document of any size may take
+    that path. 4 chunks, not the 6 the bound allows for text alone, leave room for the headings
+    and tags of many cited sections."""
     return sum(map(size, texts)) <= FULL_TEXT_CHUNKS * CHUNK_SIZE
 
 
@@ -702,7 +701,8 @@ async def overview(
       success  content {"overview": [{"text", "evidence": [{"section_id"}]}],
                         "sections": [{"section_id", "heading", "sentences": [{"text"}]}]}
                with every summarized section in reading order (sentences [] when it has none),
-               and signals {"rewritten", "dropped"}: counts over all published sentences
+               and signals {"rewritten", "dropped"}: counts over section and overview sentences
+               (intermediate statements are in the record only)
     The record: {"skipped": the document's, "sections": [{"section_id", "heading", "chars",
     "target", "fates"}], "overview": {"target", "fates"}} (overview fates also carry
     "evidence"). A split section also has "parts" (its sections-document parts), and, when its
@@ -766,7 +766,10 @@ async def overview(
     async def against(text: str, cited: list[Statement]) -> dict[str, Any]:
         shown = sorted({s for s, _, _ in cited})
         lines = {i: "\n".join(t for s, t, _ in cited if s == i) for i in shown}
-        evidence = view(document, {i: {"text": lines[i]} for i in shown})
+        # a heading shown over a condensed statement that also rests on other sections would mislead
+        mixed = {s for s, _, origins in cited if origins != [s]}
+        evidence = view(document, {i: {"text": lines[i]} | ({"heading": ""} if i in mixed else {})
+                                   for i in shown})  # fmt: skip
         (result,) = await checked(evidence, shown, [text], ask)
         return result
 

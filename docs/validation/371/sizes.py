@@ -12,7 +12,9 @@ statement they were given ("every"), the case that makes a check's evidence larg
 Per row: sections, split sections, chunks, requests (and those the overview Activity sends),
 estimated input tokens (size() / 2.6, #370's check_v3.py), the largest request, the overview's
 sentences against its target, and the section ids one overview sentence gives as evidence (max
-and median). Exits 1 unless every row succeeds within 20,000 estimated tokens.
+and median). Exits 1 unless every row succeeds within 20,000 estimated tokens, and unless the
+control (the 1 MB file without headings, "every", with the full-text check unbounded) exceeds it,
+which shows the measurement sees an oversized request.
 """
 
 import asyncio
@@ -68,7 +70,12 @@ async def main(sizes: list[int]) -> int:
                for mb in sizes for lang in ("en", "zh") for shape in SHAPES
                for fake in FAKES]  # fmt: skip
     print(f"rows {len(results)}, within the bound and successful {sum(results)}")
-    return 0 if all(results) else 1
+    # negative control: without the statements path a sentence citing everything is unbounded
+    ds.FULL_TEXT_CHUNKS = 10**6  # type: ignore[misc]
+    print("control, full text whatever its size:")
+    control = await row(1, "en", None, "every")
+    print(f"control within the bound: {control} (expected False)")
+    return 0 if all(results) and not control else 1
 
 
 if __name__ == "__main__":
