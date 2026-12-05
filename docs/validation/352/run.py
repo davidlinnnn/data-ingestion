@@ -212,12 +212,12 @@ class Meter(BaseHTTPRequestHandler):
                 usage = {k: got.get(k) or 0 for k in ("prompt_tokens", "completion_tokens")}
         row |= {**usage, "usd": round(usd(usage["prompt_tokens"], usage["completion_tokens"]), 6),
                 "estimated": estimated, "status": status,
-                "latency_ms": round((time.monotonic() - begin) * 1000), "raw": n,
+                "latency_ms": round((time.monotonic() - begin) * 1000), "raw": f"{RUN}-{n:05d}",
                 "at": time.strftime("%Y-%m-%dT%H:%M:%S")}  # fmt: skip
         stored = {**request, "messages": [_strip(m) for m in request["messages"]]}
         with Meter.lock:
             (DATA / ("dry/raw" if Meter.fake else "raw")).mkdir(parents=True, exist_ok=True)
-            (DATA / ("dry/raw" if Meter.fake else "raw") / f"{n:05d}.json").write_text(
+            (DATA / ("dry/raw" if Meter.fake else "raw") / f"{RUN}-{n:05d}.json").write_text(
                 json.dumps({"row": row, "request": stored, "response": body.decode("utf-8", "replace")},
                            ensure_ascii=False))  # fmt: skip
             with Meter.ledger().open("a") as f:

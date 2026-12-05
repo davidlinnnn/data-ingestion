@@ -1,0 +1,18 @@
+{
+ "predicates": {
+  "stop_and_notify_at_line_5": true,
+  "picture_at_line_6": true,
+  "picture_in_the_release_step": true,
+  "both_uses_one_artifact": true,
+  "ocr_reads_the_warning": true,
+  "ocr_names_both_uses": true
+ },
+ "qa": {
+  "says_stop": true,
+  "says_notify_the_owner": true,
+  "quotes_the_warning_at_line_6": true,
+  "cites_line_5": true
+ },
+ "pass": true,
+ "usd": 0.0097
+}

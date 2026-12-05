@@ -515,12 +515,19 @@ def a7(dry: bool) -> dict:
                        "by_type": {k: [sum(not c["planted_supported"] for c in v if c["error"] == k),
                                        sum(c["error"] == k for c in v)] for k in sorted({c["error"] for c in v})}}  # fmt: skip
     # the unplanted judge request is a verify the pipeline sent (same prompt), where it judged that batch
-    sent = set()
-    ledger_raw = (DATA / ("dry/raw" if dry else "raw"))
-    for path in sorted(ledger_raw.glob("*.json")):
-        entry = json.loads(path.read_text())
-        if entry["row"]["phase"] == "workflow" and entry["row"]["step"] == "verify":
-            sent.add(hashlib.sha256(entry["request"]["messages"][0]["content"].encode()).hexdigest())
+    from kp_canonicalization.stages import canonical_json
+
+    out = out_dir(dry)
+    matched = 0
+    for c in cases:  # the receipts' params_digest is the sha256 of the method's request body
+        (sections,) = (out / c["paper"]).glob("objects/documents/*/items/*/sections.json")
+        sent = {json.loads(r.read_text())["params_digest"]
+                for r in (out / c["paper"]).glob("objects/requests/*/attempts/*/receipts/document-summary*/**/*.json")}  # fmt: skip
+        document = json.loads(sections.read_text())
+        record = json.loads((sections.parent / "record.json").read_text())
+        batch = [c["text"]] if c["kind"] == "overview" else [
+            f["text"] for f in record["sections"][c["indices"][0]]["fates"] if f["text"]]  # fmt: skip
+        matched += hashlib.sha256(canonical_json(ds.verify_request(document, c["indices"], batch))).hexdigest() in sent
     evidence = {"pool": data["pool"], "cases": len(data["cases"]), "skipped": len(data["cases"]) - len(cases),
                 "valid_plants": len(valid), "invalid_plants": len(cases) - len(valid), "tiers": tiers,
                 "originals_judged_unsupported": [sum(not c["original_supported"] for c in cases), len(cases)],
@@ -528,7 +535,7 @@ def a7(dry: bool) -> dict:
                 "pipeline_drops_judged_again": data["pipeline_drops"],
                 "missed": [{k: c[k] for k in ("case", "paper", "kind", "tier", "error")} for c in valid if c["planted_supported"]],
                 "false_drops": [{k: c[k] for k in ("case", "paper", "kind")} for c in cases if not c["original_supported"]],
-                "verify_prompts_sent_by_the_pipeline": len(sent)}  # fmt: skip
+                "unplanted_judge_request_sent_by_the_pipeline": [matched, len(cases)]}  # fmt: skip
     write("evidence-a7.json", evidence, dry)
     return evidence
 
@@ -631,6 +638,35 @@ def sheets(dry: bool) -> dict:
     return summary_
 
 
+def readers(dry: bool) -> dict:
+    """The Fable reader's packs (plan.md § Judges): every field the judge failed and every control
+    it passed, blind (the field alone, without the judge's view), packs of PACK, the image's
+    sha256 checked again. Writes DATA/judge/reader-packs/NN.json."""
+    judge = DATA / ("dry/judge" if dry else "judge")
+    key = json.loads((judge / "key.json").read_text())
+    sheets_ = {e["sheet"]: e for p in sorted((judge / "packs").glob("*.json")) for e in json.loads(p.read_text())}
+    answers = {a["sheet"]: a for p in sorted((judge / "answers").glob("*.json")) for a in json.loads(p.read_text())}
+    todo = []
+    for sheet, k in sorted(key.items()):
+        a = answers[sheet]
+        for field in ("caption", "description"):
+            if k["control"]:
+                if field == "description" and a["description"] == "PASS" and a["caption"] == "PASS":
+                    todo.append((sheet, field))
+            elif a[field] == "FAIL":
+                todo.append((sheet, field))
+    items = [{"sheet": s_, "field": f, **{k: sheets_[s_][k] for k in ("image", "sha256", "transcript")},
+              "text": sheets_[s_][f]} for s_, f in todo]  # fmt: skip
+    for item in items:
+        assert hashlib.sha256(Path(item["image"]).read_bytes()).hexdigest() == item["sha256"], item["image"]
+    (judge / "reader-packs").mkdir(parents=True, exist_ok=True)
+    for n in range(0, len(items), PACK):
+        (judge / "reader-packs" / f"{n // PACK + 1:02d}.json").write_text(
+            json.dumps(items[n : n + PACK], ensure_ascii=False, indent=1))  # fmt: skip
+    print(json.dumps({"items": len(items), "packs": -(-len(items) // PACK)}))
+    return {"items": len(items)}
+
+
 def judged(dry: bool) -> dict:
     """Merges DATA/judge/answers/NN.json (the Opus judge) and DATA/judge/reader/*.json (the Fable
     reader of every FAIL and every control the judge passed): the final verdict of a field the
@@ -670,7 +706,7 @@ def judged(dry: bool) -> dict:
 
 
 COMMANDS = {"native": native, "enrichment": enrichment, "summary": summary, "a7": a7,
-            "sheets": sheets, "judged": judged}  # fmt: skip
+            "sheets": sheets, "readers": readers, "judged": judged}  # fmt: skip
 
 if __name__ == "__main__":
     command, *flags = sys.argv[1:]
@@ -678,5 +714,5 @@ if __name__ == "__main__":
         print(json.dumps(reproduce()))
     else:
         result = COMMANDS[command]("--dry" in flags)
-        if command not in ("sheets",):
+        if command not in ("sheets", "readers"):
             print(json.dumps({k: v for k, v in result.items() if k not in ("rows", "documents", "requests")}, default=str)[:3000])
