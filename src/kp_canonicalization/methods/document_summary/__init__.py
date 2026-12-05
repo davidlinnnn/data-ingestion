@@ -28,7 +28,7 @@ from pydantic import BaseModel, ConfigDict, ValidationError
 from kp_canonicalization.methods import DocumentItem, InvalidOutput, MethodOutput
 
 ID = "document-summary"
-VERSION = 2
+VERSION = 3
 SCOPE = "document"
 SERVICE = "summary"
 ORIGIN = "interpretation"
@@ -42,12 +42,20 @@ REFERENCES = {
     "參考文獻", "参考文献", "參考資料",
 }  # A9  # fmt: skip
 ACKNOWLEDGEMENTS = ("acknowledg", "致謝", "致谢", "誌謝")  # A10: heading prefixes
-CHUNK_CHARS = 8000  # whole sections are packed up to this; a larger section is its own chunk
-CHARS_PER_SECTION_SENTENCE = 1500
+# Sizes are size()s, in English characters, so English text plans as in version 2. On the DEV
+# model about 2.6 English characters make a token, and a CJK character over one token (#370).
+CJK = re.compile(  # CJK punctuation, kana, ideographs, full-width forms
+    r"[\u3000-\u303f\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\uff00-\uffef]"
+)
+CJK_WEIGHT = 3
+CHUNK_SIZE = 8000  # whole sections are packed up to this; a larger section is its own chunk
+SIZE_PER_SECTION_SENTENCE = 1500
 MAX_SECTION_SENTENCES = 8
-MIN_SECTION_CHARS = 500  # a shorter section gets no sentences
-CHARS_PER_OVERVIEW_SENTENCE = 8000
+MIN_SECTION_SIZE = 500  # a smaller section gets no sentences
+SIZE_PER_OVERVIEW_SENTENCE = 8000
 OVERVIEW_SENTENCES = (5, 15)
+OVERVIEW_SENTENCES_PER_DOUBLING = 6  # above OVERVIEW_SENTENCES' top
+OUTLINE_MARGIN = 20  # headings a map request lists on each side of its own sections
 MAX_TOKENS = 8000  # per answer
 
 Ask = Callable[[str, dict[str, Any], Callable[[str], Any]], Awaitable[Any]]
@@ -74,30 +82,41 @@ def skip_reason(heading: str, text: str) -> str | None:
     return None
 
 
-def section_target(chars: int) -> int:
-    """Sentences for a section of chars characters (A8)."""
-    if chars < MIN_SECTION_CHARS:
+def size(text: str) -> int:
+    """text's estimated size in tokens, counted in English characters: each character weighs 1,
+    a CJK character (CJK) CJK_WEIGHT."""
+    return len(text) + (CJK_WEIGHT - 1) * len(CJK.findall(text))
+
+
+def section_target(size: int) -> int:
+    """Sentences for a section of that size (A8)."""
+    if size < MIN_SECTION_SIZE:
         return 0
-    return min(MAX_SECTION_SENTENCES, math.ceil(chars / CHARS_PER_SECTION_SENTENCE))
+    return min(MAX_SECTION_SENTENCES, math.ceil(size / SIZE_PER_SECTION_SENTENCE))
 
 
-def overview_target(chars: int) -> int:
-    """Overview sentences for chars characters of summarized sections (A8)."""
+def overview_target(size: int) -> int:
+    """Overview sentences for summarized sections of that size in all (A8): one per
+    SIZE_PER_OVERVIEW_SENTENCE within OVERVIEW_SENTENCES, then OVERVIEW_SENTENCES_PER_DOUBLING
+    more each time the size doubles past the top (#370)."""
     low, high = OVERVIEW_SENTENCES
-    return max(low, min(high, round(chars / CHARS_PER_OVERVIEW_SENTENCE)))
+    top = high * SIZE_PER_OVERVIEW_SENTENCE
+    if size <= top:
+        return max(low, min(high, round(size / SIZE_PER_OVERVIEW_SENTENCE)))
+    return round(high + OVERVIEW_SENTENCES_PER_DOUBLING * math.log2(size / top))
 
 
 def pack(sizes: list[int]) -> list[list[int]]:
-    """Consecutive section indices packed into chunks of at most CHUNK_CHARS characters; a
-    section is never split, so a larger one is a chunk of its own."""
+    """Consecutive section indices packed into chunks of at most CHUNK_SIZE; a section is never
+    split, so a larger one is a chunk of its own."""
     chunks: list[list[int]] = []
-    size = 0
-    for index, chars in enumerate(sizes):
-        if not chunks or size + chars > CHUNK_CHARS:
+    total = 0
+    for index, section in enumerate(sizes):
+        if not chunks or total + section > CHUNK_SIZE:
             chunks.append([])
-            size = 0
+            total = 0
         chunks[-1].append(index)
-        size += chars
+        total += section
     return chunks
 
 
@@ -107,7 +126,7 @@ def sections(item: DocumentItem, inputs: list[bytes]) -> dict[str, Any]:
         {"title": the first heading's text, "" when there is none,
          "sections": [{"section_id", "heading", "text", "target"}],  summarized, reading order
          "skipped": [{"section_id", "heading", "chars", "reason"}],  skip_reason() not None
-         "chunks": [[index into sections, ...], ...]}                pack() of the text sizes
+         "chunks": [[index into sections, ...], ...]}                pack() of the size()s
 
     Sections come from the assembly's docling document in reading order, and from nothing else
     (v2 Q6: no caption, footnote, table, picture, code, formula or enrichment output). Each
@@ -115,7 +134,7 @@ def sections(item: DocumentItem, inputs: list[bytes]) -> dict[str, Any]:
     its text, "text": the texts of the body items (label in BODY_LABELS) after it and before the
     next heading, joined by "\\n"}. Body items before the first heading form a first section
     {"section_id": "#/body", "heading": "", ...}, only when there are any. "target" is
-    section_target(len(text)).
+    section_target(size(text)); "chars" is len(text).
     """
     document = DoclingDocument.model_validate(json.loads(inputs[0])["document"])
     raw: list[dict[str, Any]] = []
@@ -135,9 +154,9 @@ def sections(item: DocumentItem, inputs: list[bytes]) -> dict[str, Any]:
         if reason := skip_reason(section["heading"], text):
             skipped.append({**entry, "chars": len(text), "reason": reason})
         else:
-            kept.append({**entry, "text": text, "target": section_target(len(text))})
+            kept.append({**entry, "text": text, "target": section_target(size(text))})
     title = next((s["heading"] for s in raw if s["heading"]), "")
-    chunks = pack([len(s["text"]) for s in kept])
+    chunks = pack([size(s["text"]) for s in kept])
     return {"title": title, "sections": kept, "skipped": skipped, "chunks": chunks}
 
 
@@ -276,9 +295,14 @@ def _titled_sections_xml(document: dict[str, Any], indices: list[int]) -> str:
 
 
 def map_request(document: dict[str, Any], indices: list[int]) -> dict[str, Any]:
-    """Summarize the sections of indices that have a target, each in its target's sentences."""
+    """Summarize the sections of indices (consecutive) that have a target, each in its target's
+    sentences. The outline lists the headings of those sections and OUTLINE_MARGIN on each side,
+    the window shifted inwards at the document's ends so it keeps its width."""
     sections = document["sections"]
-    outline = "\n".join(f"{label(i)} {s['heading']}" for i, s in enumerate(sections))
+    width = len(indices) + 2 * OUTLINE_MARGIN
+    start = max(0, min(indices[0] - OUTLINE_MARGIN, len(sections) - width))
+    window = range(start, min(len(sections), start + width))
+    outline = "\n".join(f"{label(i)} {sections[i]['heading']}" for i in window)
     targets = "\n".join(
         f"- {label(i)}: {sections[i]['target']} sentence(s)"
         for i in indices
@@ -429,10 +453,11 @@ async def overview(
     """The summary from every chunk's result, in chunk order, and the processing record.
 
     The statements are the kept sentences of every section, in reading order. One reduce call
-    asks for an overview of at most overview_target(summarized characters) sentences; each
-    keeps the sections of the statements its sources name (numbers outside the list ignored),
-    in reading order, at most that many sentences; one without such a source is dropped
-    (reason NO_SOURCES, never verified), the others checked() against their sections.
+    asks for an overview of at most min(statements, overview_target(the size() of the summarized
+    sections)) sentences; each keeps the sections of the statements its sources name (numbers
+    outside the list ignored), in reading order, at most that many sentences; one without such a
+    source is dropped (reason NO_SOURCES, never verified), the others checked() against their
+    sections.
 
     Output:
       no_text  no summarized section has a target (none, or all too short); content ""; no
@@ -470,7 +495,7 @@ async def overview(
     ]
     if not statements:
         return MethodOutput(outcome="failed", reason="NO_SUPPORTED_SENTENCE"), record
-    target = overview_target(sum(len(s["text"]) for s in sections))
+    target = min(len(statements), overview_target(sum(size(s["text"]) for s in sections)))
     record["overview"]["target"] = target
     reduced = await ask(
         "reduce",

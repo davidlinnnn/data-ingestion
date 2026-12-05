@@ -4,6 +4,7 @@ receipts and reuse, and the summary in the Processing Result."""
 
 import asyncio
 import dataclasses
+import hashlib
 import json
 
 import pytest
@@ -140,22 +141,90 @@ def test_a_section_is_skipped_only_for_its_heading_or_no_text(heading, text, rea
 
 
 @pytest.mark.parametrize(
-    ("chars", "sentences"), [(0, 0), (499, 0), (500, 1), (1500, 1), (1501, 2), (40_000, 8)]
+    ("size", "sentences"), [(0, 0), (499, 0), (500, 1), (1500, 1), (1501, 2), (40_000, 8)]
 )
-def test_a_section_gets_a_sentence_per_1500_characters_up_to_8(chars, sentences):
-    assert document_summary.section_target(chars) == sentences
+def test_a_section_gets_a_sentence_per_1500_of_size_up_to_8(size, sentences):
+    assert document_summary.section_target(size) == sentences
 
 
 @pytest.mark.parametrize(
-    ("chars", "sentences"), [(1_000, 5), (80_000, 10), (136_201, 15), (500_000, 15)]
-)
-def test_the_overview_gets_a_sentence_per_8000_characters_from_5_to_15(chars, sentences):
-    assert document_summary.overview_target(chars) == sentences
+    ("size", "sentences"),
+    [(1_000, 5), (50_000, 6), (80_000, 10), (120_000, 15), (136_201, 16), (500_000, 27),
+     (880_000, 32), (17_800_000, 58)],
+)  # fmt: skip
+def test_the_overview_gets_a_sentence_per_8000_to_15_then_6_more_per_doubling(size, sentences):
+    assert document_summary.overview_target(size) == sentences
 
 
-def test_whole_sections_are_packed_to_8000_characters_and_never_split():
+def test_whole_sections_are_packed_to_8000_of_size_and_never_split():
     assert document_summary.pack([5000, 3000, 1, 9000, 100, 100]) == [[0, 1], [2], [3], [4, 5]]
     assert document_summary.pack([]) == []
+
+
+ENGLISH = "Results (Table 2): accuracy rose 3.2% – from 81.0 to 84.2 – at α = 0.5 × β; see §4 “A”."
+ZH = "製程參數變更須經驗證與簽核後方可生效。"
+
+
+def zh(chars: int) -> str:
+    """chars characters of Traditional Chinese text."""
+    return (ZH * (chars // len(ZH) + 1))[:chars]
+
+
+def test_english_text_weighs_its_character_count():
+    assert document_summary.size(ENGLISH) == len(ENGLISH)
+
+
+def test_a_chinese_character_weighs_three_so_its_sizes_follow_tokens():
+    ds = document_summary
+    assert ds.size(zh(100)) == 300
+    assert ds.size("Wafer 晶圓。") == 6 + 3 * 3
+    # a sentence from 167 characters, one more per 500
+    assert [ds.section_target(ds.size(zh(n))) for n in (166, 167, 500, 501)] == [0, 1, 1, 2]
+    # a chunk holds about 2,667 characters
+    assert ds.pack([ds.size(zh(2665)), ds.size(zh(1))]) == [[0, 1]]
+    assert ds.pack([ds.size(zh(2665)), ds.size(zh(2))]) == [[0], [1]]
+
+
+def manual(count: int, chars: int) -> dict:
+    """A sections document of count sections of chars characters each, as sections() makes it."""
+    ds = document_summary
+    return {"title": "Manual", "skipped": [], "chunks": ds.pack([chars] * count),
+            "sections": [{"section_id": f"#/texts/{i}", "heading": f"{i} Heading",
+                          "text": "x" * chars, "target": ds.section_target(chars)}
+                         for i in range(count)]}  # fmt: skip
+
+
+def outline(request: dict) -> list[str]:
+    return prompt(request).split("<outline>\n")[1].split("\n</outline>")[0].split("\n")
+
+
+def headings(start: int, stop: int) -> list[str]:
+    return [f"S{i + 1} {i} Heading" for i in range(start, stop)]
+
+
+def test_a_map_request_lists_its_own_sections_and_20_headings_on_each_side():
+    document = manual(710, 1240)
+    chunks = document["chunks"]
+    listed = [outline(document_summary.map_request(document, c)) for c in chunks]
+
+    assert all(len(lines) <= len(c) + 40 for lines, c in zip(listed, chunks, strict=True))
+    first, middle, last = chunks[0], chunks[50], chunks[-1]
+    assert listed[50] == headings(middle[0] - 20, middle[-1] + 21)
+    # at either end the window shifts inwards, so it keeps its width
+    assert listed[0] == headings(0, len(first) + 40)
+    assert listed[-1] == headings(710 - len(last) - 40, 710)
+
+
+def test_a_map_request_of_up_to_41_sections_is_unchanged_from_version_2():
+    document = manual(41, 8000)  # one section per chunk: the narrowest window
+
+    prompts = "".join(prompt(document_summary.map_request(document, c)) for c in document["chunks"])
+
+    assert all(outline(document_summary.map_request(document, c)) == headings(0, 41)
+               for c in document["chunks"])  # fmt: skip
+    # document-summary@2's 41 prompts, hashed before #370 changed the package
+    v2 = "e97ca8a822089051d9664ab6195dc1a9e4d7826c973113de5b1657a4a7feb714"
+    assert hashlib.sha256(prompts.encode()).hexdigest() == v2
 
 
 async def test_sections_hold_native_text_and_record_what_was_skipped(ports, runtime):
@@ -226,7 +295,7 @@ async def test_the_record_keeps_skipped_sections_fates_and_usage(ports, runtime)
     detail = json.loads(await ports.store.get(f"{prefix}/record.json"))
     assert detail["schema"] == "document-summary-record/v1"
     assert [s["heading"] for s in detail["skipped"]] == ["References", "Acknowledgments"]
-    assert detail["overview"]["target"] == 5
+    assert detail["overview"]["target"] == 2  # no more than the 2 section sentences
     assert detail["steps"] == {
         "map": {"calls": 1, "prompt_tokens": 1, "completion_tokens": 1},
         "verify": {"calls": 4, "prompt_tokens": 4, "completion_tokens": 4},
@@ -359,7 +428,7 @@ async def test_an_overview_sentence_without_a_valid_source_is_dropped(ports, run
 
 
 async def test_large_documents_run_one_chunk_activity_per_chunk(ports, runtime, monkeypatch):
-    monkeypatch.setattr(document_summary, "CHUNK_CHARS", 1000)
+    monkeypatch.setattr(document_summary, "CHUNK_SIZE", 1000)
     transport = fake_llm()
 
     _, record, _ = await summarized(ports, runtime, transport)
@@ -495,7 +564,7 @@ async def test_a_send_past_the_request_cap_fails_the_document(ports, runtime):
 
 
 async def test_the_request_cap_counts_sends_of_chunks_running_at_once(ports, runtime, monkeypatch):
-    monkeypatch.setattr(document_summary, "CHUNK_CHARS", 1000)
+    monkeypatch.setattr(document_summary, "CHUNK_SIZE", 1000)
     runtime = with_runtime(runtime, request_cap={"per_item": 3, "per_section": 0, "extra": 3})
     both = asyncio.Event()
 
@@ -556,7 +625,7 @@ async def test_every_send_has_a_receipt_in_its_chunk_or_overview_directory(ports
     ]  # fmt: skip
     receipt = json.loads(await ports.store.get(f"{RECEIPTS}/c0/1.json"))
     assert (receipt["item_id"], receipt["method"], receipt["result"]) == (
-        ITEM_ID, "document-summary@2", "ok",
+        ITEM_ID, "document-summary@3", "ok",
     )  # fmt: skip
 
 
@@ -596,7 +665,7 @@ async def test_the_processing_result_carries_the_document_summary(ports, runtime
     assert enrichment == {
         "item_id": ITEM_ID,
         "result_ref": outcome.ref,
-        "method_ref": {"id": "document-summary", "version": 2, "digest": method.module_digest},
+        "method_ref": {"id": "document-summary", "version": 3, "digest": method.module_digest},
         "scope": "document",
         "origin": "interpretation",
         "target_refs": ["#"],

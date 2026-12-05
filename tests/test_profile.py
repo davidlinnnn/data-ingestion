@@ -31,7 +31,7 @@ def test_the_latest_paper_pdf_lists_its_nine_methods_with_declared_components():
         "formula@1",
         "code@1",
         "table-status@1",
-        "document-summary@2",
+        "document-summary@3",
         "d3-check@1",
         "canonical-mapping@1",
     ]
@@ -127,9 +127,9 @@ def test_the_latest_profile_is_the_file_with_the_highest_version_number(tmp_path
 
 
 def test_a_file_the_tree_has_moved_past_names_its_release_branch(tmp_path):
-    older = variant(tmp_path, "document-summary@2:", "document-summary@1:")
+    older = variant(tmp_path, "document-summary@3:", "document-summary@2:")
 
-    with pytest.raises(ProfileError, match="document-summary@1 .* load it on release/paper-pdf-1"):
+    with pytest.raises(ProfileError, match="document-summary@2 .* load it on release/paper-pdf-1"):
         load_profile(older)
 
 
