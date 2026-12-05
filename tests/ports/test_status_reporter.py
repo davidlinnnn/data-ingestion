@@ -101,6 +101,12 @@ def test_only_the_last_success_carries_the_candidate_as_a_thirteenth_field():
     assert "candidate" not in report().to_json()
 
 
+def test_due_at_is_sent_only_once_the_attempt_has_one():
+    """#389: an api that predates due_at still takes every report sent before the summary plan."""
+    assert "due_at" not in report().to_json()
+    assert report(due_at="2026-11-19T10:00:00Z").to_json()["due_at"] == "2026-11-19T10:00:00Z"
+
+
 async def test_recording_fake_keeps_reports_in_order():
     fake = RecordingStatusReporter()
 

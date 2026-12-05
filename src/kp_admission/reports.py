@@ -51,8 +51,8 @@ class ErrorBlock(BaseModel, extra="forbid"):
 
 class Report(BaseModel, extra="forbid"):
     """The twelve fields of #129, every one present; progress, manifest_ref and error may be
-    null, and error is present exactly when the state is failed. The candidate (#251) may be
-    left out."""
+    null, and error is present exactly when the state is failed. The candidate (#251) and due_at
+    (#389) may be left out."""
 
     request_id: str
     attempt_id: str = Field(min_length=1)
@@ -68,6 +68,8 @@ class Report(BaseModel, extra="forbid"):
     error: ErrorBlock | None
     # Optional, so a worker that predates it (#81) is still taken; read on the last success only.
     candidate: Candidate | None = None
+    # When the attempt's planned budget runs out (§7.3); the scan's overdue gauges read it.
+    due_at: AwareDatetime | None = None
 
     @model_validator(mode="after")
     def _error_on_failure(self) -> "Report":
@@ -126,6 +128,8 @@ async def take(conn: AsyncConnection, pipeline: Pipeline, report: Report) -> Tak
             return _logged(pipeline, report, Taken("no_attempt"))
         position = Position(attempt_id=attempt_id, seq=last["seq"] if last else 0)
         body = report.model_dump(mode="json")
+        if body["due_at"] is None:  # stored as before #389, so a resend across the upgrade repeats
+            del body["due_at"]
         if report.attempt_id != attempt_id:
             return _logged(pipeline, report, Taken("not_current", position))
         if last == body:

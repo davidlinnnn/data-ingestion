@@ -39,7 +39,13 @@ with workflow.unsafe.imports_passed_through():
         Registered,
         error_block,
     )
-    from kp_canonicalization.summarize import SUMMARY_CHUNKS, run_chunks, summarize
+    from kp_canonicalization.summarize import (
+        SUMMARY_CHUNKS,
+        SUMMARY_PROGRESS,
+        ChunkProgress,
+        run_chunks,
+        summarize,
+    )
 
 T = TypeVar("T")
 # Start contract, mirrored by admission (#207): add optional fields only; see workflow_start.json.
@@ -153,6 +159,7 @@ class PaperPdfWorkflow:
         self._sending: asyncio.Future[None] | None = None
         self._delivered = True  # whether the last report sent reached the receiver
         self._stage_started: dict[str, Any] = {}
+        self._progress = ChunkProgress(self._chunks_report)
 
     @workflow.run
     async def run(self, start: Any) -> dict[str, Any]:
@@ -201,7 +208,7 @@ class PaperPdfWorkflow:
             local, vlm, summary = await asyncio.gather(
                 self._call("enrich_local", enrich_input, list[OutcomeRef], inference),
                 self._call("enrich_vlm", enrich_input, list[OutcomeRef], external["vlm"]),
-                summarize(enrich_input, plan.runtime, external["summary"]),
+                summarize(enrich_input, plan.runtime, external["summary"], self._progress),
             )
             outcomes = local + vlm + summary
             enriched = Progress(len(outcomes), inventory.items, "items")
@@ -217,6 +224,7 @@ class PaperPdfWorkflow:
             self._report("finalize", "succeeded", manifest_ref=done.ref, candidate=done.candidate)
             outcome = {"outcome": "complete", "manifest_ref": done.ref, "candidate": done.candidate}
         except ActivityError as err:
+            self._progress.ended = True  # a summary still running reports nothing after this
             details = _failure_details(err)
             error = error_block(
                 details,
@@ -233,6 +241,15 @@ class PaperPdfWorkflow:
         if self._sending:
             await self._sending
         return outcome
+
+    @workflow.signal(name=SUMMARY_PROGRESS)
+    def summary_progress(self, done: int) -> None:
+        """A summary_chunks child's count of the plan's chunks done (#389)."""
+        self._progress.reached(done)
+
+    def _chunks_report(self, done: int, total: int) -> None:
+        workflow.logger.info("stage enrich: %s of %s summary chunks done", done, total)
+        self._report("enrich", "running", Progress(done, total, "chunks"))
 
     async def _call(self, name: str, arg: Any, result_type: type[T], options: dict[str, Any]) -> T:
         return await workflow.execute_activity(name, arg, result_type=result_type, **options)
@@ -281,6 +298,7 @@ class PaperPdfWorkflow:
             observed_at=_rfc3339(workflow.now()),
             error=error,
             candidate=candidate,
+            due_at=self._progress.due_at,
         )
         self._sending = asyncio.ensure_future(self._send(self._sending, report))
 
@@ -311,10 +329,36 @@ class SummaryChunksWorkflow:
 
     @workflow.run
     async def run(self, input: ChunksInput) -> bool:
-        deployment = workflow.info().task_queue.rpartition(".")[0]
+        """As run_chunks, signalling the parent SUMMARY_PROGRESS where an inline summary would
+        report, from the parent's last report on (input.since)."""
+        info = workflow.info()
+        deployment = info.task_queue.rpartition(".")[0]
         options = activity_options(input.runtime, deployment)["summary"]
+        signals: list[asyncio.Future[None]] = []
+
+        async def signal(done: int) -> None:
+            if info.parent is None:  # started on its own, as no workflow of ours does
+                return
+            parent = workflow.get_external_workflow_handle(
+                info.parent.workflow_id, run_id=info.parent.run_id
+            )
+            try:
+                await parent.signal(SUMMARY_PROGRESS, done)
+            except Exception as err:  # a parent that ended: progress is lost, the chunks are not
+                workflow.logger.warning("summary progress signal failed: %s", type(err).__name__)
+
+        def send(done: int, total: int) -> None:
+            signals.append(asyncio.ensure_future(signal(done)))
+
+        plan = input.plan
+        progress = ChunkProgress(send, plan.report_every_s, plan.chunks, input.first, input.first,
+                                 input.since)  # fmt: skip
         indices = range(input.first, input.last)
-        return await run_chunks(input.enrich, input.plan, indices, input.runtime, options)
+        complete = await run_chunks(
+            input.enrich, plan, indices, input.runtime, options, progress.chunk_done
+        )
+        await asyncio.gather(*signals)
+        return complete
 
 
 def _failure_details(err: ActivityError) -> dict[str, Any]:

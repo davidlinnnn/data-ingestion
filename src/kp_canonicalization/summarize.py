@@ -3,8 +3,9 @@ workflow (#155). It runs the summary Activities of kp_canonicalization.stages.su
 workflow timer of the plan's budget_s; what the summary says is the method package's."""
 
 import asyncio
-from collections.abc import Iterable
-from datetime import timedelta
+from collections.abc import Callable, Iterable
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from temporalio import workflow
@@ -23,6 +24,46 @@ with workflow.unsafe.imports_passed_through():
     )
 
 SUMMARY_CHUNKS = "summary_chunks"  # the child workflow type that runs a batch of chunks (#374)
+# The signal a summary_chunks child sends its parent: the number of the plan's chunks done (#389).
+SUMMARY_PROGRESS = "summary_progress"
+
+
+@dataclass
+class ChunkProgress:
+    """The summary's chunk progress (#389). chunk_done() after each chunk that returns calls
+    send(done, total) when report_every_s or more of workflow time has passed since `since`, the
+    last send or the summary's start; flush() sends whatever completed since the last send. A plan
+    without report_every_s sends nothing. due_at is when the plan's budget runs out, overview
+    share included (RFC 3339), once start() has the plan."""
+
+    send: Callable[[int, int], None]
+    every_s: float = 0.0
+    total: int = 0
+    done: int = 0
+    sent: int = 0
+    since: float = 0.0
+    due_at: str | None = None
+    ended: bool = False  # past the chunks, or the stage failed: nothing more is sent
+
+    def start(self, plan: SummaryPlan, started: float) -> None:
+        self.every_s, self.total, self.since = plan.report_every_s, plan.chunks, started
+        due = started + plan.budget_s + plan.overview_share_s
+        self.due_at = datetime.fromtimestamp(due, UTC).isoformat().replace("+00:00", "Z")
+
+    def chunk_done(self) -> None:
+        self.done += 1
+        if self.every_s and workflow.time() - self.since >= self.every_s:
+            self.flush()
+
+    def reached(self, done: int) -> None:
+        """A child's count, already spaced by the child: sent at once."""
+        self.done = max(self.done, done)
+        self.flush()
+
+    def flush(self) -> None:
+        if self.every_s and self.done > self.sent and not self.ended:
+            self.since, self.sent = workflow.time(), self.done
+            self.send(self.done, self.total)
 
 
 def _processing_failure(error: BaseException) -> bool:
@@ -36,11 +77,13 @@ async def run_chunks(
     indices: Iterable[int],
     runtime: dict[str, Any],
     options: dict[str, Any],
+    done: Callable[[], None],
 ) -> bool:
     """summary_chunk for each of indices, at most summary_concurrency_per_document at once, each
-    with fairness key document_uid. True when every chunk returned; a chunk that failed for good
-    after its retries makes it False. A chunk's ProcessingFailure (ApplicationError of
-    FAILURE_TYPE) is raised. Cancelled, it cancels the chunks it started and waits for them."""
+    with fairness key document_uid, calling done() after each chunk that returns. True when every
+    chunk returned; a chunk that failed for good after its retries makes it False. A chunk's
+    ProcessingFailure (ApplicationError of FAILURE_TYPE) is raised. Cancelled, it cancels the
+    chunks it started and waits for them."""
     fair = {
         **options,
         "priority": Priority(
@@ -53,6 +96,7 @@ async def run_chunks(
     async def chunk(index: int) -> None:
         async with gate:
             await workflow.execute_activity("summary_chunk", ChunkInput(input, plan, index), **fair)
+        done()
 
     tasks = [asyncio.ensure_future(chunk(index)) for index in indices]
     try:
@@ -73,9 +117,12 @@ async def run_chunks(
     return complete
 
 
-async def _in_children(input: EnrichInput, plan: SummaryPlan, runtime: dict[str, Any]) -> bool:
+async def _in_children(
+    input: EnrichInput, plan: SummaryPlan, runtime: dict[str, Any], progress: ChunkProgress
+) -> bool:
     """The plan's chunks in child workflows of plan.chunks_per_child, one after another, so that
-    each history stays below Temporal's event warning; as run_chunks."""
+    each history stays below Temporal's event warning; as run_chunks. Each child starts its
+    progress clock at progress.since and signals SUMMARY_PROGRESS instead of calling send."""
     info = workflow.info()
     complete = True
     for first in range(0, plan.chunks, plan.chunks_per_child):
@@ -83,7 +130,7 @@ async def _in_children(input: EnrichInput, plan: SummaryPlan, runtime: dict[str,
         try:
             complete &= await workflow.execute_child_workflow(
                 SUMMARY_CHUNKS,
-                ChunksInput(input, plan, first, last, runtime),
+                ChunksInput(input, plan, first, last, runtime, progress.since),
                 id=f"{info.workflow_id}/summary/{info.run_id}/{first}",
                 result_type=bool,
             )
@@ -96,12 +143,15 @@ async def _in_children(input: EnrichInput, plan: SummaryPlan, runtime: dict[str,
 
 
 async def summarize(
-    input: EnrichInput, runtime: dict[str, Any], options: dict[str, Any]
+    input: EnrichInput, runtime: dict[str, Any], options: dict[str, Any], progress: ChunkProgress
 ) -> list[OutcomeRef]:
     """The Document Summary's OutcomeRef, from the Activities
     summary_sections, then summary_chunk per chunk (run_chunks), then summary_overview, all with
     options. A plan of more than its chunks_per_child chunks runs them in summary_chunks child
     workflows of that many chunks each, one after another, on this workflow's task queue (#374).
+    progress is started with the plan and told of each chunk done; before summary_overview, when
+    the chunks ran the plan's report_every_s or more, it sends what completed since its last
+    send; then it sends no more.
 
     When the plan's budget_s (from summary_sections' start) runs out before every
     chunk returned, the rest are cancelled (with their child workflow) and summary_overview is
@@ -118,10 +168,11 @@ async def summarize(
     if plan.outcome is not None:
         return [plan.outcome]
     deadline = started + plan.budget_s
+    progress.start(plan, started)
     if 0 < plan.chunks_per_child < plan.chunks:
-        chunks = _in_children(input, plan, runtime)
+        chunks = _in_children(input, plan, runtime, progress)
     else:
-        chunks = run_chunks(input, plan, range(plan.chunks), runtime, options)
+        chunks = run_chunks(input, plan, range(plan.chunks), runtime, options, progress.chunk_done)
     task = asyncio.ensure_future(chunks)
     done, _ = await asyncio.wait([task], timeout=max(0.0, deadline - workflow.time()))
     if not done:
@@ -134,6 +185,11 @@ async def summarize(
         raise error
     else:
         complete = False
+    # The overview sends no progress: after chunks that ran report_every_s or more, it starts
+    # from a fresh report; a shorter summary adds no report.
+    if workflow.time() - started >= plan.report_every_s:
+        progress.reached(plan.chunks if complete else progress.done)
+    progress.ended = True
     left = max(plan.overview_share_s, deadline - workflow.time())
     timeout = timedelta(seconds=left + runtime["external_start_to_close_slack_s"])
     outcome = await workflow.execute_activity(
