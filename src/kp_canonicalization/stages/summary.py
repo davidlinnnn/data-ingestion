@@ -3,6 +3,7 @@ document_summary package, which shapes the output; kp_canonicalization.summarize
 workflow under the summary budget.
 
     documents/{document_uid}/items/{key}/sections.json        summary_sections, write-once
+    documents/{document_uid}/items/{key}/excerpts/{index}.json  summary_sections, write-once
     documents/{document_uid}/items/{key}/chunks/{index}.json  summary_chunk, write-once
     documents/{document_uid}/items/{key}/responses/{sha256}.json  every answer body, by digest
     documents/{document_uid}/items/{key}/record.json, outcome.json  summary_overview
@@ -16,7 +17,7 @@ from typing import Any, NoReturn
 
 from kp_canonicalization.identity import canonical_json
 from kp_canonicalization.methods import MethodOutput
-from kp_canonicalization.ports.object_store import ObjectStore
+from kp_canonicalization.ports.object_store import ObjectNotFound, ObjectStore
 from kp_canonicalization.profile import Method
 from kp_canonicalization.stages import (
     ChunkInput,
@@ -41,6 +42,7 @@ from kp_canonicalization.stages import (
 from kp_canonicalization.stages.enrich_vlm import Sends, register_transient
 
 Steps = dict[str, dict[str, int]]
+STORE_CALLS_IN_FLIGHT = 16  # excerpt writes or chunk-result reads at once, per Activity
 
 
 class NoAnswer(Exception):
@@ -63,7 +65,9 @@ async def run_sections(input: EnrichInput, ports: Ports, runtime: Runtime) -> Su
     With the reuse key and prefix of enrich_local: when {prefix}/outcome.json is registered, the
     plan carries it (reused) and nothing else. Otherwise the package's sections(item, inputs) of
     the verified inputs is registered write-once at {prefix}/sections.json (the first writer's
-    wins) and the plan carries it and the number of its chunks.
+    wins) and the plan carries it and the number of its chunks. The package's excerpt(document,
+    index) of each chunk is written write-once at {prefix}/excerpts/{index}.json, also when
+    sections.json was already there.
 
     Errors (ProcessingFailure, cause "platform", metadata {"item_id"}): an input missing or
     differing from its sha256, integrity INPUT_DIGEST_MISMATCH; any exception from the package,
@@ -86,15 +90,24 @@ async def run_sections(input: EnrichInput, ports: Ports, runtime: Runtime) -> Su
     sections = await register(ports.store, f"{prefix}/sections.json", canonical_json(document))
     if sections.reused:
         document = json.loads(await ports.store.get(sections.ref))
+    gate = asyncio.Semaphore(STORE_CALLS_IN_FLIGHT)
+
+    async def write(index: int) -> None:
+        excerpt = canonical_json(method.package.excerpt(document, index))
+        async with gate:
+            await ports.store.put_if_absent(f"{prefix}/excerpts/{index}.json", excerpt)
+
+    await asyncio.gather(*(write(index) for index in range(len(document["chunks"]))))
     return SummaryPlan(item_id, key, sections, len(document["chunks"]), None)
 
 
 async def run_chunk(input: ChunkInput, ports: Ports, runtime: Runtime) -> None:
-    """Write {prefix}/chunks/{index}.json, unless it exists: the package's chunk(document, index,
-    ask) plus {"steps": {step: {"calls", "prompt_tokens", "completion_tokens"}}, "responses":
-    [names under prefix]} of this call's answers. ask(step, request, parse) is Sends.send in
-    directory "{item_id}/c{index}" (no deadline: the workflow's budget cancels the Activity),
-    storing each answer body at {prefix}/responses/{sha256}.json before it returns.
+    """Write {prefix}/chunks/{index}.json, unless it exists: the package's chunk(excerpt, ask) of
+    {prefix}/excerpts/{index}.json plus {"steps": {step: {"calls", "prompt_tokens",
+    "completion_tokens"}}, "responses": [names under prefix]} of this call's answers.
+    ask(step, request, parse) is Sends.send in directory "{item_id}/c{index}" (no deadline: the
+    workflow's budget cancels the Activity), storing each answer body at
+    {prefix}/responses/{sha256}.json before it returns.
 
     The cap counts the summary method's sends in the attempt (Sends.start with the directory),
     limit request_cap.per_section x (summarized sections) + request_cap.extra.
@@ -103,22 +116,26 @@ async def run_chunk(input: ChunkInput, ports: Ports, runtime: Runtime) -> None:
     reason} with the steps and responses instead; one that ended with SERVICE_UNAVAILABLE raises
     NoAnswer, so that Temporal retries the Activity, and writes nothing.
 
-    Errors: Sends.send's; the sections.json missing or differing from the plan's digest,
-    integrity SECTIONS_MISSING; any other exception from the package, method_failure().
+    Errors: Sends.send's; the excerpt missing, integrity SECTIONS_MISSING; any other exception
+    from the package, method_failure().
     """
     plan = input.plan
     prefix = item_prefix(input.enrich.document_uid, plan.key)
     ref = f"{prefix}/chunks/{input.index}.json"
     if await ports.store.head(ref) is not None:
         return
-    method, document = await _document(ports.store, runtime, plan)
+    method = _method(runtime)
+    try:
+        excerpt = json.loads(await ports.store.get(f"{prefix}/excerpts/{input.index}.json"))
+    except ObjectNotFound as exc:
+        raise _missing(plan) from exc
     directory = f"{plan.item_id}/c{input.index}"
-    sends = await _sends(ports, runtime, input.enrich, document, math.inf, directory)
+    sends = await _sends(ports, runtime, input.enrich, excerpt["count"], math.inf, directory)
     steps: Steps = {}
     responses: list[str] = []
     ask = _ask(ports.store, sends, plan, method, directory, prefix, steps, responses)
     try:
-        result = await method.package.chunk(document, input.index, ask)
+        result = await method.package.chunk(excerpt, ask)
     except Exception as exc:
         error = _leaf(exc)
         if not isinstance(error, NoAnswer) or error.reason == "SERVICE_UNAVAILABLE":
@@ -133,7 +150,8 @@ async def run_overview(input: OverviewInput, ports: Ports, runtime: Runtime) -> 
 
     When input.complete is False, a failed SERVICE_UNAVAILABLE outcome is written by
     register_transient (requests/{request_id}/attempts/{run_id}/outcomes/{key}) without a call.
-    When a chunk's result is {"failed": reason}, outcome failed with that reason is registered.
+    The chunks' results are read STORE_CALLS_IN_FLIGHT at a time. When a chunk's result is
+    {"failed": reason}, outcome failed with that reason is registered.
     Otherwise the package's overview(document, chunks, ask) runs, ask as in run_chunk with
     directory "{item_id}/overview" and no send starting later than input.budget_s after this
     call started. Its output is registered at the prefix with record.json: the package's record
@@ -151,15 +169,19 @@ async def run_overview(input: OverviewInput, ports: Ports, runtime: Runtime) -> 
     unavailable = MethodOutput(outcome="failed", reason="SERVICE_UNAVAILABLE")
     if not input.complete:
         return await register_transient(ports.store, plan.item_id, method, transient, unavailable)
-    chunks = [
-        json.loads(await ports.store.get(f"{prefix}/chunks/{index}.json"))
-        for index in range(plan.chunks)
-    ]
+    gate = asyncio.Semaphore(STORE_CALLS_IN_FLIGHT)
+
+    async def read(index: int) -> dict[str, Any]:
+        async with gate:
+            return json.loads(await ports.store.get(f"{prefix}/chunks/{index}.json"))
+
+    chunks = await asyncio.gather(*(read(index) for index in range(plan.chunks)))
     if failed := next((c["failed"] for c in chunks if "failed" in c), None):
         output = MethodOutput(outcome="failed", reason=failed)
         return await register_enrichment(ports.store, plan.item_id, method, prefix, output)
     directory = f"{plan.item_id}/overview"
-    sends = await _sends(ports, runtime, enrich, document, started + input.budget_s, directory)
+    sections = len(document["sections"])
+    sends = await _sends(ports, runtime, enrich, sections, started + input.budget_s, directory)
     steps: Steps = {}
     responses: list[str] = []
     for result in chunks:
@@ -191,30 +213,32 @@ async def _document(
 ) -> tuple[Method, dict[str, Any]]:
     method = _method(runtime)
     assert plan.sections is not None  # run_sections planned this call
-
-    def missing() -> ProcessingFailure:
-        return ProcessingFailure(
-            "platform",
-            "integrity",
-            "SECTIONS_MISSING",
-            "Summary sections are missing or differ from their declared digest",
-            metadata={"item_id": plan.item_id},
-        )
-
-    data = await read_verified(store, plan.sections.ref, plan.sections.digest, missing)
+    data = await read_verified(
+        store, plan.sections.ref, plan.sections.digest, lambda: _missing(plan)
+    )
     return method, json.loads(data)
+
+
+def _missing(plan: SummaryPlan) -> ProcessingFailure:
+    return ProcessingFailure(
+        "platform",
+        "integrity",
+        "SECTIONS_MISSING",
+        "Summary sections are missing or differ from their declared digest",
+        metadata={"item_id": plan.item_id},
+    )
 
 
 async def _sends(
     ports: Ports,
     runtime: Runtime,
     enrich: EnrichInput,
-    document: dict[str, Any],
+    sections: int,
     deadline: float,
     directory: str,
 ) -> Sends:
     cap = runtime.profile.runtime["request_cap"]
-    limit = cap["per_section"] * len(document["sections"]) + cap["extra"]
+    limit = cap["per_section"] * sections + cap["extra"]
     attempt = f"requests/{enrich.request_id}/attempts/{enrich.run_id}"
     return await Sends.start(ports, runtime, "summary", attempt, limit, deadline, directory)
 

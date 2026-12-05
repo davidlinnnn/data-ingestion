@@ -10,6 +10,7 @@ import json
 import pytest
 
 import tests.summary
+from kp_canonicalization.identity import canonical_json
 from kp_canonicalization.methods import canonical_mapping, document_summary
 from kp_canonicalization.ports.inference import FakeInference, ServiceUnavailable, completion
 from kp_canonicalization.stages import (
@@ -1059,3 +1060,51 @@ async def test_the_requests_are_those_hashed_before_372(shape):
 
     # the package's requests, hashed before #372 changed the stage
     assert requests_by_step(sent) == PINNED[shape]
+
+
+def test_a_chunks_excerpt_does_not_grow_with_the_number_of_sections():
+    ds = document_summary
+
+    def largest(count: int) -> int:
+        document = manual(count, 1240)
+        return max(
+            len(canonical_json(ds.excerpt(document, i))) for i in range(len(document["chunks"]))
+        )
+
+    small, large = largest(100), largest(10_000)
+
+    assert 0 < small <= large <= small + 41 * 3  # wider heading numbers only
+    whole = manual(1, 1_000_000)
+    whole["chunks"] = ds.chunked(whole["sections"])
+    assert len(canonical_json(ds.excerpt(whole, 60))) < 2 * ds.CHUNK_SIZE  # one part's text
+
+
+async def test_a_chunk_activity_reads_its_excerpt_and_not_the_sections(ports, runtime, monkeypatch):
+    ports = dataclasses.replace(ports, summary=fake_llm())
+    input = await native(ports, runtime, summary_paper())
+    plan = await summary.run_sections(enrich(input), ports, runtime)
+    read: list[str] = []
+    get = ports.store.get
+
+    async def counted(key: str) -> bytes:
+        read.append(key.rsplit("/", 2)[-2] + "/" + key.rsplit("/", 1)[-1])
+        return await get(key)
+
+    monkeypatch.setattr(ports.store, "get", counted)
+
+    await summary.run_chunk(ChunkInput(enrich(input), plan, 0), ports, runtime)
+
+    assert read == ["excerpts/0.json"]
+
+
+async def test_planning_again_completes_the_excerpts_of_a_stored_plan(ports, runtime):
+    input = await native(ports, runtime, summary_paper())
+    plan = await summary.run_sections(enrich(input), ports, runtime)
+    excerpt = f"documents/doc_1/items/{plan.key}/excerpts/0.json"
+    written = await ports.store.get(excerpt)
+    del ports.store.objects[excerpt]
+
+    again = await summary.run_sections(enrich(input), ports, runtime)
+
+    assert again.sections is not None and again.sections.reused
+    assert await ports.store.get(excerpt) == written

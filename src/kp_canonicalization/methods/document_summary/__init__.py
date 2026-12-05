@@ -12,7 +12,8 @@ request through the retry chain and returns parse(content), or raises when no us
 came back:
 
     sections(item, inputs) -> the sections document          (one Activity)
-    chunk(document, index, ask) -> one chunk's result         (one Activity per chunk)
+    excerpt(document, index) -> what chunk index reads
+    chunk(excerpt, ask) -> one chunk's result                 (one Activity per chunk)
     overview(document, chunks, ask) -> (MethodOutput, record) (one Activity)
 """
 
@@ -359,15 +360,21 @@ def _titled_sections_xml(document: dict[str, Any], indices: list[int]) -> str:
     return f"<paper_title>{document['title']}</paper_title>\n{_sections_xml(document, indices)}"
 
 
+def window(count: int, indices: list[int]) -> range:
+    """The sections a map request's outline lists, of count: those of indices (consecutive) and
+    OUTLINE_MARGIN on each side, shifted inwards at the document's ends so it keeps its width."""
+    width = len(indices) + 2 * OUTLINE_MARGIN
+    start = max(0, min(indices[0] - OUTLINE_MARGIN, count - width))
+    return range(start, min(count, start + width))
+
+
 def map_request(document: dict[str, Any], indices: list[int]) -> dict[str, Any]:
     """Summarize the sections of indices (consecutive) that have a target, each in its target's
-    sentences. The outline lists the headings of those sections and OUTLINE_MARGIN on each side,
-    the window shifted inwards at the document's ends so it keeps its width."""
+    sentences. The outline lists the headings of window()."""
     sections = document["sections"]
-    width = len(indices) + 2 * OUTLINE_MARGIN
-    start = max(0, min(indices[0] - OUTLINE_MARGIN, len(sections) - width))
-    window = range(start, min(len(sections), start + width))
-    outline = "\n".join(f"{label(i)} {sections[i]['heading']}" for i in window)
+    outline = "\n".join(
+        f"{label(i)} {sections[i]['heading']}" for i in window(len(sections), indices)
+    )
     targets = "\n".join(
         f"- {label(i)}: {sections[i]['target']} sentence(s)"
         for i in indices
@@ -538,22 +545,42 @@ async def _mapped(document: dict[str, Any], indices: list[int], ask: Ask) -> dic
     return given
 
 
-async def chunk(document: dict[str, Any], index: int, ask: Ask) -> dict[str, Any]:
-    """The result of chunk index: {"sections": [{"index", "fates"}]} for each of its sections,
-    in order. _mapped() the chunk's sections, then each section's sentences checked() against
-    that section alone (D4). A section the map did not answer for has no fates.
+def excerpt(document: dict[str, Any], index: int) -> dict[str, Any]:
+    """What chunk index reads of document, whose size does not grow with the number of sections:
+    {"title", "count": the number of sections, "first": window()'s start, "sections": window()'s
+    sections, "chunk": the chunk's entry}. A section of the chunk keeps its "heading", "text" and
+    "target"; a part chunk's section has its part's text and target instead. The others keep only
+    their "heading"."""
+    sections, entry = document["sections"], document["chunks"][index]
+    indices = [entry["section"]] if isinstance(entry, dict) else entry
+    shown = window(len(sections), indices)
+    out = [{"heading": sections[i]["heading"]} for i in shown]
+    for i in indices:
+        own = {key: sections[i][key] for key in ("heading", "text", "target")}
+        if isinstance(entry, dict):
+            k = entry["part"]
+            own.update(text=part_text(sections[i], [k]), target=sections[i]["parts"][k]["target"])
+        out[i - shown.start] = own
+    return {"title": document["title"], "count": len(sections), "first": shown.start,
+            "sections": out, "chunk": entry}  # fmt: skip
+
+
+async def chunk(excerpt: dict[str, Any], ask: Ask) -> dict[str, Any]:
+    """The result of the chunk of excerpt (excerpt()): {"sections": [{"index", "fates"}]} for
+    each of its sections, in order. _mapped() the chunk's sections, then each section's sentences
+    checked() against that section alone (D4). A section the map did not answer for has no fates.
 
     A part chunk {"section", "part"} is the same with the part's text and target in place of
     its section's; its entry also carries "part", and each fate "parts": [that part]. When the
     section has more parts than sentences, these kept sentences are not published: they are the
     statements overview() reduces into the section's sentences."""
-    entry = document["chunks"][index]
-    indices = entry
-    if isinstance(entry, dict):
-        i, k = entry["section"], entry["part"]
-        section = document["sections"][i]
-        part = {"text": part_text(section, [k]), "target": section["parts"][k]["target"]}
-        document, indices = view(document, {i: part}), [i]
+    entry = excerpt["chunk"]
+    indices = [entry["section"]] if isinstance(entry, dict) else entry
+    # the document's own indices, so the prompts label and outline sections as before
+    sections: list[Any] = [None] * excerpt["count"]
+    first = excerpt["first"]
+    sections[first : first + len(excerpt["sections"])] = excerpt["sections"]
+    document = {"title": excerpt["title"], "sections": sections}
     given = await _mapped(document, indices, ask)
     async with asyncio.TaskGroup() as group:
         tasks = {
