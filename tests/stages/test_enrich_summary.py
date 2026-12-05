@@ -1012,3 +1012,50 @@ async def test_every_shape_of_1_mb_with_35_word_sentences_stays_within_the_bound
 
     assert output.outcome == "success"
     assert 0 < max(map(estimated_tokens, sent)) <= MAX_TOKENS
+
+
+def requests_by_step(sent: list[dict]) -> dict[str, tuple[int, str]]:
+    """Per step, the number of requests and the sha256 of their JSON, in the order sent."""
+    out = {}
+    for name in ("map", "verify", "repair", "reduce"):
+        body = "\n".join(json.dumps(r, sort_keys=True, ensure_ascii=False)
+                         for r in sent if step(r) == name)  # fmt: skip
+        out[name] = (sum(step(r) == name for r in sent), hashlib.sha256(body.encode()).hexdigest())
+    return out
+
+
+# Many sections (the outline window at both ends), split Chinese sections, and a file without
+# headings whose parts write statements; a "7" in a sentence fails its first verify.
+PINNED = {
+    (200_000, 1200, "en"): {
+        "map": (27, "b7ac75fae4a43206ec6af715e8df5d564e29312c713cf41daee1f016640bde62"),
+        "verify": (208, "aec54fe8ffd8e9932c76015931422ea62d45ff53c8236ec2bb85ac4e7358789b"),
+        "repair": (27, "f75646a1e7e2d20a40bab94ecb3b80549738f729fc00feba0f0aee3ff0cb7ca9"),
+        "reduce": (1, "cec2d06aeb6764d6cb0b9eaa9d198addd6ff2773b2c193116d7d869fcc81f437"),
+    },
+    (60_000, 20_000, "zh"): {
+        "map": (12, "2860df38d20de20306bdf4d7a0ae777bab0f7badba86a7d1ce69d03568245ba6"),
+        "verify": (26, "48490a3cc1f6b5916c3c1c5291d820be23141c52d587abfa7ee9d9f05b86135e"),
+        "repair": (3, "765f73b0705fb6933824cea4940e6a82d5e807218db0e9234eb3603d61ea9117"),
+        "reduce": (1, "b1f55ff202cf016c7003139c3e2dd3c7b1be7810cf43f238aab8573aec177f0e"),
+    },
+    (100_000, None, "en"): {
+        "map": (14, "3889e142840d21594bdfa5b8f5b1545a107b0f517850951cd219b7e9dd90a49d"),
+        "verify": (37, "ff56a6eca01b75bb4148939d40613439a59d52e932dfb0a70e3babfdac11da1d"),
+        "repair": (7, "30cc020e8546b1181245d07cc963660dcdb3c86541430528d79194ba5e9d9e9d"),
+        "reduce": (2, "4b6e14bb9f3788ed6ade6fa6c094c9fc2188d48dae56f2eca45f60ba26e4720c"),
+    },
+}
+
+
+@pytest.mark.parametrize("shape", PINNED)
+async def test_the_requests_are_those_hashed_before_372(shape):
+    sent: list[dict] = []
+
+    def answers(request: dict) -> dict:
+        return answer(request, lambda s: "7" not in s, lambda s: s.replace("7", "seven"))
+
+    await run_method(shaped(*shape), asking(sent, answers))
+
+    # the package's requests, hashed before #372 changed the stage
+    assert requests_by_step(sent) == PINNED[shape]
