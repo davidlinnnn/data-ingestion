@@ -1397,7 +1397,7 @@ none, and its request is stalled `update_interval_s` after its last report
 summary, plus the one as its chunks end; a summary shorter than that adds
 none. Nothing else in `enrich` reports: the summary's planning, its overview
 (the last step), Picture OCR and Interpretation, which run beside the summary,
-each run without one. While chunks complete, two reports are at most 600
+and a PDF profile's Quality Check after them each run without one. While chunks complete, two reports are at most 600
 seconds plus the longest gap between two chunk completions apart.
 
 The overview is the exception the platform has not settled. It reports
@@ -1427,10 +1427,11 @@ because old and new versions run side by side during an upgrade and a
 different stage count would end a request too early or never.
 
 **Due time** (#389). A fourteenth field, `due_at`, may be left out or `null`:
-RFC 3339 with a zone, the latest the attempt's summary may end: the Document
-Summary's start plus its plan's budget, the overview's share of it and the
-overview's timeout slack (`external_start_to_close_slack_s`), after which
-only finalize runs. Canonical processing sends it on every report after the
+RFC 3339 with a zone, the latest the attempt's summary ends when its overview
+is not retried: the Document Summary's start plus its plan's budget, the
+overview's share of it and the overview's timeout slack
+(`external_start_to_close_slack_s`); a retried overview, then finalize, may
+run past it. Canonical processing sends it on every report after the
 summary is planned, and on none when the summary is reused or before it is
 planned. Admission reads it from the request's last report for the scan's two
 overdue gauges (§9) and for nothing else; it changes no state and promises

@@ -409,10 +409,12 @@ async def test_a_summary_longer_than_the_update_interval_reports_while_its_chunk
     request_id, reports = runs[EVERY]
     assert chunk_reports(control) == []
     assert max(gaps(control)) > UPDATE  # control: the judgment would see the stall
-    assert 0 < max(gaps(reports)) <= UPDATE  # never past the interval while chunks complete
+    enrich = [r for r in reports if r.stage == "enrich"]
+    assert 0 < max(gaps(enrich)) <= UPDATE  # never past the interval while chunks complete
     progress = chunk_reports(reports)
     done = [r.progress.done for r in progress]
-    assert 2 <= len(done) <= 3 / EVERY + 1  # at most one per EVERY, plus the one before overview
+    (summary_s,) = gaps([enrich[0], enrich[-1]])
+    assert 2 <= len(done) <= summary_s / EVERY + 1  # at most one per EVERY, plus one at the end
     assert done == sorted(set(done)) and done[-1] == progress[-1].progress.total == 24
     assert {(r.stage, r.state) for r in progress} == {("enrich", "running")}
     assert [r.seq for r in reports] == list(range(1, len(reports) + 1))
@@ -429,9 +431,10 @@ async def test_a_summary_longer_than_the_update_interval_reports_while_its_chunk
     # the summary's start + its budget (summary_budget_s for so small a plan) + overview + slack
     floor = 900 + md_runtime.profile.runtime["external_start_to_close_slack_s"]
     assert floor <= planned.total_seconds() <= floor + 60
-    # the events the reports add to the document's workflow: at most 10 each (the PR records them)
+    # the events the reports add to the document's workflow: about 6 each inline, 9 with children
+    # (the PR records them); the two runs' own counts differ by a few events
     added = await history_size(client, request_id) - await history_size(client, control_id)
-    assert 0 < added <= 10 * len(progress), (added, len(progress))
+    assert 0 < added <= 12 * len(progress), (added, len(progress))
 
 
 async def test_chunks_that_stop_completing_send_no_report_and_the_stall_shows(

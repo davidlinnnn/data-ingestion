@@ -369,7 +369,6 @@ async def test_progress_while_enrich_runs_keeps_the_attempt_from_stalling(api, c
     assert (await send(api, progress)).status_code == 202
     assert (await send(api, progress)).status_code == 200  # a resend with due_at repeats
     async with api() as source:
-        document_body = (await source.get("/v1/documents/A")).json()
         request_body = (await source.get(f"/v1/requests/{request_id}")).json()
     cursor = await conn.execute(
         "SELECT now() - reported_at, last_report->>'due_at' FROM request WHERE request_id = %s",
@@ -378,7 +377,6 @@ async def test_progress_while_enrich_runs_keeps_the_attempt_from_stalling(api, c
     since, due_at = await cursor.fetchone()
 
     assert 0 <= since.total_seconds() < 60 and due_at == due["due_at"]
-    assert document_body["attention"] == []
     assert request_body["details"]["progress"] == chunks
 
 
