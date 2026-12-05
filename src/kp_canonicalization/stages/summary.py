@@ -43,7 +43,7 @@ from kp_canonicalization.stages import (
 from kp_canonicalization.stages.enrich_vlm import Sends, register_transient
 
 Steps = dict[str, dict[str, int]]
-STORE_CALLS_IN_FLIGHT = 16  # excerpt writes or chunk-result reads at once, per Activity
+STORE_CALLS_IN_FLIGHT = 16  # excerpt writes, chunk-result or receipt reads at once, per Activity
 
 
 class NoAnswer(Exception):
@@ -52,6 +52,22 @@ class NoAnswer(Exception):
     def __init__(self, reason: str) -> None:
         super().__init__(reason)
         self.reason = reason
+
+
+CHUNK_ROUNDS = 4  # a chunk's map, verify, a repair and its verify, one after another
+
+
+def budgets(runtime: dict[str, Any], chunks: int, overview_requests: int) -> tuple[float, float]:
+    """(the summary's budget, the overview Activity's least share of it), in seconds, of a plan
+    of chunks and overview_requests (#372). With s = summary_s_per_request and n =
+    summary_concurrency_per_document (runtime): the overview's share is ceil(overview_requests
+    / n) x s, the chunks' ceil(chunks / n) x CHUNK_ROUNDS x s, and the budget their sum, at
+    least summary_budget_s."""
+    s, n = runtime["summary_s_per_request"], runtime["summary_concurrency_per_document"]
+    overview = math.ceil(overview_requests / n) * s
+    return max(
+        runtime["summary_budget_s"], math.ceil(chunks / n) * CHUNK_ROUNDS * s + overview
+    ), overview
 
 
 def _method(runtime: Runtime) -> Method:
@@ -67,7 +83,7 @@ async def run_sections(input: EnrichInput, ports: Ports, runtime: Runtime) -> Su
     plan carries it (reused) and nothing else. Otherwise the package's sections(item, inputs) of
     the verified inputs is registered write-once at {prefix}/sections.json (the first writer's
     wins) and the plan carries it, the number of its chunks and the package's planned(document)
-    requests. The package's excerpt(document,
+    requests, with their budgets(). The package's excerpt(document,
     index) of each chunk is written write-once at {prefix}/excerpts/{index}.json, also when
     sections.json was already there.
 
@@ -101,8 +117,10 @@ async def run_sections(input: EnrichInput, ports: Ports, runtime: Runtime) -> Su
 
     await asyncio.gather(*(write(index) for index in range(len(document["chunks"]))))
     chunk_requests, overview_requests = method.package.planned(document)
-    return SummaryPlan(item_id, key, sections, len(document["chunks"]), None, chunk_requests,
-                       overview_requests)  # fmt: skip
+    chunks = len(document["chunks"])
+    budget_s, overview_share_s = budgets(runtime.profile.runtime, chunks, overview_requests)
+    return SummaryPlan(item_id, key, sections, chunks, None, chunk_requests, overview_requests,
+                       budget_s, overview_share_s)  # fmt: skip
 
 
 async def run_chunk(input: ChunkInput, ports: Ports, runtime: Runtime) -> None:

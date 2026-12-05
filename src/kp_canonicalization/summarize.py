@@ -1,9 +1,8 @@
 """summarize(): the Document Summary's orchestration in workflow code, for every format's
 workflow (#155). It runs the summary Activities of kp_canonicalization.stages.summary under one
-workflow timer of budgets(); what the summary says is the method package's."""
+workflow timer of the plan's budget_s; what the summary says is the method package's."""
 
 import asyncio
-import math
 from datetime import timedelta
 from typing import Any
 
@@ -22,20 +21,6 @@ with workflow.unsafe.imports_passed_through():
     )
 
 
-CHUNK_ROUNDS = 4  # a chunk's map, verify, a repair and its verify, one after another
-
-
-def budgets(runtime: dict[str, Any], plan: SummaryPlan) -> tuple[float, float]:
-    """(the summary's budget, the overview Activity's least share of it), in seconds, of plan
-    (#372). With s = summary_s_per_request and n = summary_concurrency_per_document (runtime):
-    the overview's share is ceil(plan.overview_requests / n) x s, the chunks' ceil(plan.chunks
-    / n) x CHUNK_ROUNDS x s, and the budget their sum, at least summary_budget_s."""
-    s, n = runtime["summary_s_per_request"], runtime["summary_concurrency_per_document"]
-    overview = math.ceil(plan.overview_requests / n) * s
-    chunks = math.ceil(plan.chunks / n) * CHUNK_ROUNDS * s
-    return max(runtime["summary_budget_s"], chunks + overview), overview
-
-
 async def summarize(
     input: EnrichInput, runtime: dict[str, Any], options: dict[str, Any]
 ) -> list[OutcomeRef]:
@@ -43,12 +28,12 @@ async def summarize(
     summary_sections, then summary_chunk per chunk (at most summary_concurrency_per_document at
     once, each with fairness key document_uid), then summary_overview, all with options.
 
-    When the summary's budget (budgets(), from summary_sections' start) runs out before every
+    When the plan's budget_s (from summary_sections' start) runs out before every
     chunk returned, the rest are cancelled and summary_overview is told the chunks are
     incomplete; a chunk that failed for good after its retries counts as incomplete too. A
     chunk's ProcessingFailure (ApplicationError of FAILURE_TYPE) is raised, failing the document.
-    summary_overview gets what is left of the budget, or its least share when that is more, and a
-    start-to-close timeout of that plus external_start_to_close_slack_s.
+    summary_overview gets what is left of it, or the plan's overview_share_s when that is more,
+    and a start-to-close timeout of that plus external_start_to_close_slack_s.
     """
     started = workflow.time()
     plan = await workflow.execute_activity(
@@ -56,8 +41,7 @@ async def summarize(
     )
     if plan.outcome is not None:
         return [plan.outcome]
-    budget, overview_share = budgets(runtime, plan)
-    deadline = started + budget
+    deadline = started + plan.budget_s
     fair = {
         **options,
         "priority": Priority(
@@ -87,7 +71,7 @@ async def summarize(
             if isinstance(cause, ApplicationError) and cause.type == FAILURE_TYPE:
                 raise error
             complete = False
-    left = max(overview_share, deadline - workflow.time())
+    left = max(plan.overview_share_s, deadline - workflow.time())
     timeout = timedelta(seconds=left + runtime["external_start_to_close_slack_s"])
     outcome = await workflow.execute_activity(
         "summary_overview",

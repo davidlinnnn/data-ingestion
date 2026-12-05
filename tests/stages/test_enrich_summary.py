@@ -33,8 +33,7 @@ from kp_canonicalization.stages import (
     finalize,
     summary,
 )
-from kp_canonicalization.stages.summary import NoAnswer
-from kp_canonicalization.summarize import budgets
+from kp_canonicalization.stages.summary import NoAnswer, budgets
 from tests.pdfs import Page, write_pdf
 from tests.stages.conftest import with_runtime
 from tests.stages.test_enrich_local import native, records
@@ -1252,10 +1251,14 @@ def plan_of(document: dict) -> SummaryPlan:
     return SummaryPlan("i", "k", None, chunks, None, chunk_requests, overview_requests)
 
 
+def counts(plan: SummaryPlan) -> tuple[int, int]:
+    return plan.chunks, plan.overview_requests
+
+
 def test_a_document_of_up_to_16_chunks_keeps_the_900_s_budget(md_runtime_values):
     for document in (manual(16, 8000), manual(96, 1300), without_headings(16)):
         assert len(document["chunks"]) == 16
-        assert budgets(md_runtime_values, plan_of(document))[0] == 900
+        assert budgets(md_runtime_values, *counts(plan_of(document)))[0] == 900
 
 
 def test_the_budget_of_2400_chunks_lets_them_finish_4_at_a_time_at_2_4_s_a_request(
@@ -1263,7 +1266,7 @@ def test_the_budget_of_2400_chunks_lets_them_finish_4_at_a_time_at_2_4_s_a_reque
 ):
     plan = plan_of(without_headings(2400))
 
-    budget, overview = budgets(md_runtime_values, plan)
+    budget, overview = budgets(md_runtime_values, *counts(plan))
 
     assert plan.chunks == 2400
     # each chunk's map and verify, one after another, 4 chunks at once; the overview's requests

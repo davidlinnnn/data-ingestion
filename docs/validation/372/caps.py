@@ -27,7 +27,7 @@ import yaml
 import tests.summary
 from kp_canonicalization.methods import document_summary as ds
 from kp_canonicalization.stages import SummaryPlan
-from kp_canonicalization.summarize import budgets
+from kp_canonicalization.stages.summary import budgets
 from tests.summary import ITEM, answer, asking, shaped
 
 REPO = Path(__file__).resolve().parents[3]
@@ -83,7 +83,7 @@ async def shapes(sizes: list[int]) -> int:
                 assert output.outcome == "success"
                 _, now = cap(document)
                 plan = SummaryPlan("i", "k", None, count, None, *ds.planned(document))
-                budget, share = budgets(RUNTIME, plan)
+                budget, share = budgets(RUNTIME, plan.chunks, plan.overview_requests)
                 over += len(sent) > now
                 print(f"| {lang} | {mb} MB | {shape or 'no headings'} | {len(document['sections']):,} "
                       f"| {count:,} | {40 * len(document['sections']) + 20:,} | {now:,} | "

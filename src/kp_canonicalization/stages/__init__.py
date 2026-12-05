@@ -514,6 +514,9 @@ class SummaryPlan:
     # the method's planned(): requests of the chunk Activities and of the overview Activity
     chunk_requests: int = 0
     overview_requests: int = 0
+    # the summary's budget and the overview Activity's least share of it, seconds (#372)
+    budget_s: float = 0.0
+    overview_share_s: float = 0.0
 
 
 @dataclass(frozen=True)

@@ -36,7 +36,7 @@ from temporalio.client import Client
 from kp_canonicalization.methods import document_summary, markdown_parse
 from kp_canonicalization.stages import SummaryPlan
 from kp_canonicalization.stages.markdown import summary_document
-from kp_canonicalization.summarize import budgets
+from kp_canonicalization.stages.summary import budgets
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[2]
@@ -45,6 +45,7 @@ assert _spec and _spec.loader
 r353 = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(r353)
 r350 = r353.r350
+r353.HERE = HERE  # its timed_worker runs HERE / "timed.py": this directory's
 
 r350.S3_PORT, r350.TEMPORAL_PORT, r350.ADMISSION_PORT, r350.STAND_IN_PORT = 9372, 7372, 8372, 8373
 r350.TEMPORAL = "127.0.0.1:7372"
@@ -104,7 +105,7 @@ def plan_of(data: bytes, runtime: dict) -> dict:
     chunk_requests, overview_requests = document_summary.planned(document)
     plan = SummaryPlan("i", "k", None, len(document["chunks"]), None, chunk_requests,
                        overview_requests)  # fmt: skip
-    budget, overview_share = budgets(runtime, plan)
+    budget, overview_share = budgets(runtime, plan.chunks, plan.overview_requests)
     cap = runtime["request_cap"]
     return {
         "sections": len(document["sections"]), "chunks": plan.chunks,

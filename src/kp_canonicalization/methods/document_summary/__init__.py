@@ -241,6 +241,7 @@ def planned(document: dict[str, Any]) -> tuple[int, int]:
             sentences = sections[entry["section"]]["parts"][entry["part"]]["target"]
         else:
             sentences = sum(sections[i]["target"] for i in entry)
+        # one verify per chunk; with one per section, a verify per section with a target instead
         chunks += 2 + 2 * sentences if sentences else 0
     overview = sum(
         _reduction(len(s["parts"]) * PART_STATEMENTS, s["target"])
@@ -681,8 +682,7 @@ async def chunk(excerpt: dict[str, Any], ask: Ask) -> dict[str, Any]:
     sections[first : first + len(excerpt["sections"])] = excerpt["sections"]
     document = {"title": excerpt["title"], "sections": sections}
     given = await _mapped(document, indices, ask)
-    # One verify per section instead (#375): checked(document, [i], given.get(i, []), ask) for
-    # each i of indices.
+    # #375 may restore one verify per section: checked(document, [i], given[i], ask) per i
     fates = await checked_by_section(document, {i: given.get(i, []) for i in indices}, ask)
     if isinstance(entry, dict):  # each fate names the part it was judged against
         part = [{**f, "parts": [entry["part"]]} for f in fates[indices[0]]]
