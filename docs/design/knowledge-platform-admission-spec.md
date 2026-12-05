@@ -1003,8 +1003,7 @@ that the revision is that Document's. An artifact read first reads the content
 object for its manifest, so it answers the content object's errors too, and
 each artifact read also reads and parses the whole content object (up to
 1.1 MB in #81's corpus; 88 to 148 MB measured for self-made English and Chinese
-Markdown at the 20 MB `main` limit with stand-in summaries, whose parse took
-0.37 to 0.43 s and about 350 to 420 MB of the reader's memory (#374); the real
+Markdown at the 20 MB `main` limit with stand-in summaries, #374; the real
 summary's share is #375's). The reads need `GetObject` on
 `documents/*/revisions/*` and `documents/*/items/*` (#78); storage that refuses
 it answers `403`, which counts as `STORAGE_UNAVAILABLE`, not as lost data.
@@ -1362,8 +1361,8 @@ judged stalled. `stages` is the ordered stage list;
 the two deadlines decide when a request or a row is stalled (§7.2). Canonical processing
 registers as `kp-canonicalization` with `prepare`, `parse`, `enrich`,
 `finalize` and, provisionally until the cluster-tier runs (§13), 1800 seconds
-for both: the PROD burst may wait 25 minutes, and `enrich` reports nothing
-between its start and its end.
+for both. Its `update_interval_s` has to exceed the longest it goes without a
+report while it works (Progress, below).
 
 **Intake.** `POST /report/v1/requests/{request_id}/status-reports` on the
 platform API, under its own prefix because `/v1/` is the Source-facing surface
@@ -1381,6 +1380,43 @@ breaks this is `400` and changes nothing; that check comes before the track's
 `occurred_at` optional; admission reads only
 `metadata.cause` (§3) and does not interpret domains, reasons or stages beyond
 the last one.
+
+**Progress** (#389). A stage reports `running` when it starts and may repeat
+it with `progress`; a repeat is taken as any report is, by its `seq`, and
+admission does not interpret `progress` (§5.5: it is for display). Canonical
+processing repeats `enrich` `running` while the Document Summary's chunks
+complete, with `progress` `{"done", "total", "unit": "chunks"}` (the plan's
+chunks done, of all of them): at the first chunk that completes 600 seconds or
+more after its previous report, or after the summary started, and, when the
+chunks ran 600 seconds or more, once more as they end. So a report means that
+chunks completed since the last one: a summary whose chunks stop completing
+sends none, and its request is stalled `update_interval_s` after its last
+report (§7.2). A Document gets at most one such report per 600 seconds of
+chunks, plus the one at their end; a summary shorter than that adds none.
+Nothing else in `enrich` reports: the summary's planning and its overview,
+the last step, each run without one. Between two reports there is at most 600
+seconds plus the longest gap between two chunk completions, or the overview's
+time after the last chunk. The overview's planned share for a 20 MB Markdown
+`main` is 1,555 to 1,632 seconds (computed from 2.4 seconds a request, not
+measured; [#372](../validation/372/README.md)), inside 1800 seconds; #375
+measures it.
+
+**Due time** (#389). A fourteenth field, `due_at`, may be left out or `null`:
+RFC 3339 with a zone, the time the attempt's planned budget runs out.
+Canonical processing sends it on every report from its first progress report
+on: the Document Summary's start plus its plan's budget and the overview's
+share of it (#372), after which only finalize runs. Admission reads it from the
+request's last report for the scan's two overdue gauges (§9) and for nothing
+else; it changes no state and promises nothing to a Source. A report without
+it is stored without it, so a resend of a report taken before the field
+existed still repeats. The `api` has to be deployed before a worker that sends
+it: one that predates the field answers `400`.
+
+Changed on 2026-12-06 (#389): `enrich` reported nothing between its start and
+its end, and the 1800 seconds were explained by the PROD burst's 25 minutes.
+A large document's summary outgrows both: a 20 MB Markdown `main`'s takes 55 to
+99 minutes (computed from 2.4 seconds a request; #372), and its budget grows
+with its size (the user's ruling of 2026-12-05).
 
 **Candidate.** A thirteenth field, `candidate`, may be left out or `null`, so a
 worker that predates it is still taken: `{"ref", "sha256", "size"}`, the
@@ -1997,9 +2033,13 @@ keep their names.
     service outage), `kp_admission_reruns_stopped{reason}` (those waiting for the
     next adoption), `kp_admission_documents_on_withdrawn{version}`,
     `kp_admission_documents_without_current{source_id}` (created more than an
-    hour ago), `kp_admission_requests_overdue{adopted_version}` (dispatched
-    more than an hour ago and not ended), and
+    hour ago, with no current Canonical Revision, and no active request whose
+    last report's `due_at` is still ahead), `kp_admission_requests_overdue{adopted_version}`
+    (dispatched more than an hour ago, not ended, and past the `due_at` of its
+    last report when it has one, §7.3), and
     `kp_admission_job_last_run_timestamp_seconds{job}`. Alert rules are #78's.
+    Changed on 2026-12-06 (#389): both counted every request past the hour, so a
+    large document running inside its own budget counted too.
   - A refresh scope that lists Documents (only those that used an affected
     component, from a run manifest) is not built: nothing produces such a list
     for a CronJob to read. `made_by` is the narrowest scope.
