@@ -107,6 +107,30 @@ The summary worker peaked at 3,301 MiB with four 20 MB plans in `summary_section
 (998 MiB for one). With its 5 slots the worst case is about 0.2 + 5 × 0.83 = 4.3 GiB, so its pod
 needs about 4.5 GiB if five documents at the limit can reach `summary_sections` together.
 
+## The budget follows the plan (`budget`, `budget-fixed`)
+
+No earlier run passed 900 s: the stand-in answered at once. Here the stand-in answers every
+summary request after 0.6 s (the DEV model's median 2.4 s, #353, divided by 4), and the profile's
+`summary_budget_s` and `summary_s_per_request` are divided by 4 too (900 → 225 s, 2.4 → 0.6 s).
+The file is 12 × 2²⁰ bytes of #372's English generator: 9,036 sections, 1,506 chunks, two
+children. Its chunks need at least ceil(1,506 / 4) × 2 × 0.6 = 452 s (map and verify, no repair),
+twice the fixed 225 s. The control sets `summary_s_per_request` to 0, so its budget is
+`summary_budget_s` whatever the plan, as before #372
+([evidence](evidence-budget.json), [control](evidence-budget-fixed.json)).
+
+| | `budget` | `budget-fixed` (control) |
+|---|---|---|
+| Budget s (overview share) | 1,168 (263) | 225 (0) |
+| Chunk Activities run / seconds | 1,506 / 530.3 | 624 / 218.0, then cancelled with their child |
+| Overview seconds | 104.2 | 0.1 (told the chunks are incomplete) |
+| Summary requests | 3,630 | 1,256 |
+| Outcome | **complete** after 649.5 s | **failed** `ENRICHMENT_INCOMPLETE` (retryable) after 231.1 s |
+| Histories: workflow; children (events / bytes) | 118; 5,705 / 1.64 MB, 2,948 / 0.84 MB | 126; 3,584 / 1.03 MB (cancelled) |
+
+The document completes only because its budget follows the plan: its chunks ran 530 s, past
+the fixed 225 s and within the planned 1,168 s. A real model at 2.4 s scales every second here by
+4 (2,121 s of chunks, 4,673 s of budget).
+
 ## What else assumes a document finishes within 25 minutes
 
 Nothing in the canonicalization or admission code sets a workflow timeout (no
@@ -146,6 +170,7 @@ scripts/heavy-lock 374-validation -- .venv/bin/python docs/validation/374/run.py
 ```
 
 OUT is outside the repository. Ports 9374, 7374, 7375, 8374, 8375 and 8376 must be free and Docker
-must run. `single` took about 4 minutes, `burst` about 10. The machine must not sleep during a
+must run. `single` took about 4 minutes, `burst` about 10, `budget` 11 and `budget-fixed` 4.
+Runs: `single` 370830 (inline 0fc965), `burst`, `budget` and `budget-fixed` b34bd0. The machine must not sleep during a
 run: a container whose clock drifted refuses every S3 call (`RequestTimeTooSkewed`), which ended
 the first burst run.
