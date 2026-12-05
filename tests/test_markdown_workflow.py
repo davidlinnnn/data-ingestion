@@ -2,7 +2,9 @@
 in-process workers on the draft profile's four queues, the real parser and Picture OCR, and the
 store, reporter, VLM and summary fakes."""
 
+import asyncio
 import contextlib
+import dataclasses
 import hashlib
 import json
 import logging
@@ -15,10 +17,12 @@ from temporalio.client import Client, WorkflowExecutionStatus
 from kp_canonicalization.cli import start_request
 from kp_canonicalization.families import make_worker
 from kp_canonicalization.methods import markdown_mapping
+from kp_canonicalization.ports.inference import FakeInference, completion
 from kp_canonicalization.ports.status_reporter import Progress
 from kp_canonicalization.profile import load_profile
 from kp_canonicalization.stages import Ports, Runtime
 from kp_canonicalization.workflow import priority, task_queue
+from tests.stages.conftest import with_runtime
 
 pytestmark = pytest.mark.network
 
@@ -189,3 +193,104 @@ async def test_the_runbook_without_images_runs_to_complete(client, ports, md_run
     await markdown_mapping.validate(content, main, ports.store)
     codes = [(x["code"], x["scope"]) for x in content["limitations"]]
     assert ("REMOTE_IMAGE_NOT_CAPTURED", "document") in codes  # its one remote image
+
+
+# --- #374: a plan over the child size runs its chunks in child workflows -------------------------
+
+
+def sections(count: int = 30) -> bytes:
+    """count headed sections of about 1,200 characters: 30 make five summary chunks."""
+    words = "process chamber recipe operator shift check value limit".split()
+    body = " ".join(words[i % len(words)] for i in range(180)) + "."
+    return ("# Doc\n\n" + "".join(f"## S{i}\n\n{body}\n\n" for i in range(count))).encode()
+
+
+async def children_of(client: Client, request_id: str) -> list[str]:
+    history = await client.get_workflow_handle(request_id).fetch_history()
+    return [
+        e.child_workflow_execution_started_event_attributes.workflow_execution.workflow_id
+        for e in history.events
+        if e.HasField("child_workflow_execution_started_event_attributes")
+    ]
+
+
+async def activity_types(client: Client, workflow_id: str) -> list[str]:
+    history = await client.get_workflow_handle(workflow_id).fetch_history()
+    return [
+        e.activity_task_scheduled_event_attributes.activity_type.name
+        for e in history.events
+        if e.HasField("activity_task_scheduled_event_attributes")
+    ]
+
+
+async def test_a_plan_over_the_child_size_runs_its_chunks_in_child_workflows(
+    client, monkeypatch, ports, md_runtime
+):
+    monkeypatch.setattr("kp_canonicalization.stages.summary.CHUNKS_PER_CHILD", 2)
+    start = await start_input(ports, ("doc.md", sections()))
+
+    outcome = await process(client, ports, md_runtime, start)
+
+    assert outcome["outcome"] == "complete", outcome
+    result = json.loads(await ports.store.get(outcome["manifest_ref"]))
+    (summary,) = [e for e in result["enrichments"] if e["item_id"] == "document-summary:#"]
+    assert summary["status"] != "failed"
+    children = await children_of(client, start["request_id"])
+    assert len(children) == 3  # five chunks, two a child
+    assert "summary_chunk" not in await activity_types(client, start["request_id"])
+    per_child = [(await activity_types(client, c)).count("summary_chunk") for c in children]
+    assert per_child == [2, 2, 1]
+
+
+async def test_a_plan_at_the_child_size_runs_its_chunks_inline(
+    client, monkeypatch, ports, md_runtime
+):
+    monkeypatch.setattr("kp_canonicalization.stages.summary.CHUNKS_PER_CHILD", 5)
+    start = await start_input(ports, ("doc.md", sections()))
+
+    outcome = await process(client, ports, md_runtime, start)
+
+    assert outcome["outcome"] == "complete", outcome
+    assert await children_of(client, start["request_id"]) == []
+    assert (await activity_types(client, start["request_id"])).count("summary_chunk") == 5
+
+
+async def test_a_processing_failure_in_a_child_fails_the_document_as_inline(
+    client, monkeypatch, ports, md_runtime
+):
+    # No cap entry: the first chunk's first send raises REQUEST_CAP_EXCEEDED, not retryable.
+    runtime = with_runtime(md_runtime, request_cap={"per_item": 3, "per_planned_request": 0,
+                                                    "extra": 0})  # fmt: skip
+    outcomes = []
+    for per_child in (5, 2):  # inline, then in children
+        monkeypatch.setattr("kp_canonicalization.stages.summary.CHUNKS_PER_CHILD", per_child)
+        start = await start_input(ports, ("doc.md", sections()))
+        outcomes.append(await process(client, ports, runtime, start))
+
+    errors = [(o["outcome"], o["error"]["reason"]) for o in outcomes]
+    assert errors[0] == errors[1] == ("failed", "REQUEST_CAP_EXCEEDED")
+    last = ports.reporter.reports[-1]  # type: ignore[attr-defined]
+    assert (last.stage, last.state) == ("enrich", "failed")
+
+
+async def test_a_budget_that_runs_out_cancels_the_children_and_fails_retryably(
+    client, monkeypatch, ports, md_runtime
+):
+    async def hang(request: dict):
+        await asyncio.sleep(60)
+        return completion("{}")
+
+    monkeypatch.setattr("kp_canonicalization.stages.summary.CHUNKS_PER_CHILD", 2)
+    ports = dataclasses.replace(ports, summary=FakeInference(hang))
+    runtime = with_runtime(md_runtime, summary_budget_s=2, summary_s_per_request=0)
+    start = await start_input(ports, ("doc.md", sections()))
+
+    outcome = await process(client, ports, runtime, start)
+
+    assert outcome["outcome"] == "failed"
+    assert (outcome["error"]["reason"], outcome["error"]["retryable"]) == (
+        "ENRICHMENT_INCOMPLETE", True,
+    )  # fmt: skip
+    (child,) = await children_of(client, start["request_id"])  # the first, cancelled
+    described = await client.get_workflow_handle(child).describe()
+    assert described.status == WorkflowExecutionStatus.CANCELED

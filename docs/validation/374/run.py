@@ -11,14 +11,16 @@ CASE is one of:
                 the largest event), then its content object read back through the platform API
                 (a streamed GET) and through the SDK (ProjectionClient.content), each in a reader
                 process of its own: seconds and the reader's peak RSS
-  burst         four such files (four seeds) started together on one set of workers: the
-                orchestration worker's peak RSS and each document's outcome and seconds
+  burst         four such files (four seeds) started together on one set of workers: each
+                worker's peak RSS, the most prepare, parse, inventory and finalize Activities
+                running at once, and each document's outcome and seconds
   budget        the summary budget follows the plan: the stand-in answers every summary request
                 after DELAY_S, and the profile's summary_budget_s and summary_s_per_request are
                 divided by SCALE (900 -> 225 s, 2.4 -> 0.6 s, the stand-in's delay); a file of
                 BUDGET_BYTES, whose chunks need more than the fixed budget, completes its summary
   budget-fixed  the control: the same, with summary_s_per_request 0, so the budget stays
-                summary_budget_s whatever the plan (as before #372); its summary fails
+                summary_budget_s whatever the plan (as before #372); the document fails
+                ENRICHMENT_INCOMPLETE, as a summary past its budget does
 
 Writes evidence-<case>.json next to this file; logs, the profile copies and the stand-in's data
 stay in OUT. Ports: S3 stand-in 9374, Temporal 7374/7375, fake_admission 8374, stand-in 8375,
@@ -58,7 +60,7 @@ r350.STAND_IN.update(KP_VLM_BASE_URL="http://127.0.0.1:8375",
 RUN = r350.RUN
 LIMIT = 20 * 2**20  # the profile's preflight.max_bytes
 SCALE, DELAY_S = 4, 0.6  # budget cases: runtime values / SCALE; 2.4 s / SCALE per summary request
-BUDGET_BYTES = 8 * 2**20  # about 1,000 chunks: more than the fixed 225 s holds at DELAY_S
+BUDGET_BYTES = 12 * 2**20  # about 1,500 chunks, two children: more than 225 s holds at DELAY_S
 TOKEN = "retrieval-credential-374"
 
 
@@ -92,20 +94,27 @@ def stages(history: list[dict]) -> dict:
     return {k: {"s": round(max(v) - min(v), 1), "count": len(v) // 2} for k, v in spans.items()}
 
 
-async def history_size(client: Client, request_id: str) -> dict:
-    handle = client.get_workflow_handle(request_id)
+async def history_size(client: Client, workflow_id: str) -> dict:
+    handle = client.get_workflow_handle(workflow_id)
     info = (await handle.describe()).raw_description.workflow_execution_info
     events = (await handle.fetch_history()).events
     largest = max(events, key=lambda e: e.ByteSize())
+    children = [e.child_workflow_execution_started_event_attributes.workflow_execution.workflow_id
+                for e in events if e.HasField("child_workflow_execution_started_event_attributes")]
     return {"events": info.history_length, "bytes": info.history_size_bytes,
             "largest_event_bytes": largest.ByteSize(),
-            "largest_event": largest.WhichOneof("attributes")}  # fmt: skip
+            "largest_event": largest.WhichOneof("attributes"), "children": children}  # fmt: skip
 
 
-async def outcome_of_summary(store, request_id: str) -> str:
-    """failed when the overview registered a transient failure (budget out), else succeeded."""
-    keys = await store.list_prefix(f"requests/{request_id}/attempts/")
-    return "failed" if any("/outcomes/" in k for k in keys) else "succeeded"
+async def histories(client: Client, request_id: str) -> dict:
+    """The workflow's history and each summary_chunks child's, and the Activities of all."""
+    parent = await history_size(client, request_id)
+    ids = parent.pop("children")
+    children = [await history_size(client, c) for c in ids]
+    rows = await r350.activities(client, request_id)
+    for child in ids:
+        rows += await r350.activities(client, child)
+    return {"parent": parent, "children": children}, rows
 
 
 async def run_documents(out: Path, stack: Stack, client: Client, name: str,
@@ -132,21 +141,28 @@ async def run_documents(out: Path, stack: Stack, client: Client, name: str,
     peaks.running = False
     await sampler
     stack.stop_all()
-    documents = []
+    documents, spans = [], defaultdict(list)
     for start, row in zip(starts, done, strict=True):
         rid = start["request_id"]
-        history = await r350.activities(client, rid)
+        history, activities = await histories(client, rid)
+        for a in activities:
+            if "closed" in a:
+                spans[a["activity"]].append((a["started"], a["closed"]))
         keys = await store.list_prefix(f"requests/{rid}/attempts/")
+        result = row["result"]
         documents.append({
             "bytes": start["files"][0]["size"], "exit": row["exit"],
-            "outcome": row["result"].get("outcome", row["result"]),
-            "document_s": row["document_s"], "stages": stages(history),
+            "outcome": result.get("outcome", result),
+            "error": (result.get("error") or {}).get("reason"),
+            "document_s": row["document_s"], "stages": stages(activities),
             "summary_requests": sum("/receipts/" in k for k in keys),
-            "summary": await outcome_of_summary(store, rid),
-            "history": await history_size(client, rid),
-            "candidate": row["result"].get("candidate"), "document_uid": start["document_uid"],
+            "history": history,
+            "candidate": result.get("candidate"), "document_uid": start["document_uid"],
         })  # fmt: skip
-    return {"bucket": bucket, "documents": documents, "peak_rss_mib": peaks.peaks}
+    # most Activities of a type running at once across the documents: the burst's memory question
+    overlap = {k: r350.max_overlap(spans[k]) for k in ("prepare", "parse", "inventory", "finalize")}
+    return {"bucket": bucket, "documents": documents, "peak_rss_mib": peaks.peaks,
+            "most_at_once": overlap}  # fmt: skip
 
 
 # --- read back ---------------------------------------------------------------------------------
@@ -311,11 +327,10 @@ async def main(out: Path, cases: list[str]) -> int:
             text = json.dumps(evidence, indent=1, ensure_ascii=False) + "\n"
             (HERE / f"evidence-{name}.json").write_text(text)
             print(text, flush=True)
-            summaries = [d["summary"] for d in evidence["documents"]]
-            expected = "failed" if name == "budget-fixed" else "succeeded"
-            if any(d["outcome"] != "complete" for d in evidence["documents"]) or any(
-                s != expected for s in summaries
-            ):
+            # the control fails as a summary past its budget does (test_workflow), the rest complete
+            expected = ("failed", "ENRICHMENT_INCOMPLETE") if name == "budget-fixed" else (
+                "complete", None)  # fmt: skip
+            if any((d["outcome"], d["error"]) != expected for d in evidence["documents"]):
                 status = 1
     return status
 

@@ -44,6 +44,9 @@ from kp_canonicalization.stages.enrich_vlm import Sends, register_transient
 
 Steps = dict[str, dict[str, int]]
 STORE_CALLS_IN_FLIGHT = 16  # excerpt writes, chunk-result or receipt reads at once, per Activity
+# #374: a child workflow's chunk Activities, about 5 history events each (docs/validation/374):
+# about 5,000 events a child, below Temporal's 10,240 warning, and at most 5 children at 20 MB.
+CHUNKS_PER_CHILD = 1000
 
 
 class NoAnswer(Exception):
@@ -83,7 +86,7 @@ async def run_sections(input: EnrichInput, ports: Ports, runtime: Runtime) -> Su
     plan carries it (reused) and nothing else. Otherwise the package's sections(item, inputs) of
     the verified inputs is registered write-once at {prefix}/sections.json (the first writer's
     wins) and the plan carries it, the number of its chunks and the package's planned(document)
-    requests, with their budgets(). The package's excerpt(document,
+    requests, with their budgets(), and CHUNKS_PER_CHILD. The package's excerpt(document,
     index) of each chunk is written write-once at {prefix}/excerpts/{index}.json, also when
     sections.json was already there.
 
@@ -120,7 +123,7 @@ async def run_sections(input: EnrichInput, ports: Ports, runtime: Runtime) -> Su
     chunks = len(document["chunks"])
     budget_s, overview_share_s = budgets(runtime.profile.runtime, chunks, overview_requests)
     return SummaryPlan(item_id, key, sections, chunks, None, chunk_requests, overview_requests,
-                       budget_s, overview_share_s)  # fmt: skip
+                       budget_s, overview_share_s, CHUNKS_PER_CHILD)  # fmt: skip
 
 
 async def run_chunk(input: ChunkInput, ports: Ports, runtime: Runtime) -> None:
