@@ -37,6 +37,7 @@ RUNBOOK = (FIXTURE / "runbook.md").read_bytes()
 REPORT_PNG = (FIXTURE / "assets" / "report.png").read_bytes()
 SUMMARY = {
     "overview": [{"text": "Restore the store.", "evidence": [{"section_id": "#/body"}]}],
+    "overview_text": "Restore the store.",
     "sections": [{"section_id": "#/body", "heading": "", "sentences": [{"text": "Restore."}]}],
 }
 

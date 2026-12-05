@@ -116,6 +116,12 @@ async def test_a_paper_runs_end_to_end_and_reports_four_stages(client, ports, ru
         ["#"],
     )
     assert (summary["status"], summary["status_reason"]) == ("unverified", None)
+    # the content object carries the overview as one text too (#383)
+    (delivered,) = [e["content"] for e in json.loads(stored)["enrichments"]
+                    if e["method_ref"]["id"] == "document-summary"]  # fmt: skip
+    assert delivered["overview"] and delivered["overview_text"] == " ".join(
+        o["text"] for o in delivered["overview"]
+    )  # English sentences ending in a full stop: one space between
     assert {"code": "NO_TEXT_LAYER_PAGES", "scope": "document",
             "detail": "no text layer on pages 6"} in result["limitations"]  # fmt: skip
 

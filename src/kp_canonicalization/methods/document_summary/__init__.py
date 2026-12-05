@@ -57,6 +57,8 @@ PART_STATEMENTS = 2  # unpublished statements a part writes when its section has
 SIZE_PER_SECTION_SENTENCE = 1500
 MAX_SECTION_SENTENCES = 8
 MIN_SECTION_SIZE = 500  # a smaller section gets no sentences
+# a sentence of about 35 words, as the prompts ask: #199's section sentences averaged 255
+SENTENCE_SIZE = 255
 SIZE_PER_OVERVIEW_SENTENCE = 8000
 OVERVIEW_SENTENCES = (5, 15)
 OVERVIEW_SENTENCES_PER_DOUBLING = 6  # above OVERVIEW_SENTENCES' top
@@ -90,6 +92,14 @@ def skip_reason(heading: str, text: str) -> str | None:
     if name.startswith(ACKNOWLEDGEMENTS):
         return "ACKNOWLEDGEMENTS"
     return None
+
+
+def joined(texts: list[str]) -> str:
+    """The overview's sentences as one text (spec §3.3, #383): each sentence but the last
+    followed by nothing when its last character is in CJK, else by one space; "" for none."""
+    return "".join(t + ("" if CJK.fullmatch(t[-1:]) else " ") for t in texts[:-1]) + "".join(
+        texts[-1:]
+    )
 
 
 def size(text: str) -> int:
@@ -297,7 +307,7 @@ def planned(document: dict[str, Any]) -> tuple[int, int]:
     verified, and every answer were used the first time: per chunk that has sentences to write,
     a map, a verify and two per sentence; in the overview Activity, _reduction() of the
     statements of each section whose parts write statements into its sentences, then of every
-    section sentence into the overview."""
+    section sentence into the overview, each listed under its heading."""
     sections = document["sections"]
     chunks = 0
     for entry in document["chunks"]:
@@ -307,28 +317,40 @@ def planned(document: dict[str, Any]) -> tuple[int, int]:
             sentences = sum(sections[i]["target"] for i in entry)
         # one verify per chunk; with one per section, a verify per section with a target instead
         chunks += 2 + 2 * sentences if sentences else 0
-    overview = sum(
-        _reduction(len(s["parts"]) * PART_STATEMENTS, s["target"])
-        for s in sections
-        if "parts" in s and len(s["parts"]) > s["target"]
-    )
+    overview = 0
+    for i, s in enumerate(sections):
+        if "parts" in s and len(s["parts"]) > s["target"]:
+            parts = (k for k in range(len(s["parts"])) for _ in range(PART_STATEMENTS))
+            prefixes = [f"[{n}] (part {k + 1}) " for n, k in enumerate(parts, 1)]
+            empty = section_reduce_request(document, i, [], s["target"])
+            overview += _reduction(prefixes, s["target"], empty)
     if statements := sum(s["target"] for s in sections):
-        total = sum(size(s["text"]) for s in sections)
-        overview += _reduction(statements, min(statements, overview_target(total)))
+        target = min(statements, overview_target(sum(size(s["text"]) for s in sections)))
+        headings = (s["heading"] for s in sections for _ in range(s["target"]))
+        prefixes = [f"[{n}] ({heading}) " for n, heading in enumerate(headings, 1)]
+        overview += _reduction(prefixes, target, reduce_request(document, [], target))
     return chunks, overview
 
 
-def _reduction(statements: int, target: int) -> int:
-    """The requests of reduced_sentences() of statements into target sentences, runs taking
-    GROUP statements, each sentence repaired once and verified again."""
-    requests = 0
-    while statements > GROUP:
-        # shortcut: GROUP_SIZE ignored, so longer statements (35 words: ~160 a run) take more runs
-        # than counted; give runs a size term once #375 measures real statement sizes
-        runs = math.ceil(statements / GROUP)
-        count = max(GROUP_SENTENCES, math.ceil(target / runs))
-        requests += runs * (1 + 3 * count)
-        statements = runs * count
+def _reduction(prefixes: list[str], target: int, empty: dict[str, Any]) -> int:
+    """At least the requests of reduced_sentences() into target sentences, each sentence
+    repaired once and verified again, of statements listed after prefixes (their numbers and
+    headings), each statement a sentence of SENTENCE_SIZE; empty is the reduce request without
+    statements. Every line, condensed ones too, is counted as long as the longest."""
+    fixed = size(empty["messages"][0]["content"])
+    line = max(SENTENCE_SIZE + size(p) + 1 for p in prefixes)  # + the line's "\n"
+    # _runs() splits statements of one size into runs of about equal count, so a run of the
+    # longest lines, one more than its share, still has to fit
+    per_run = max(1, min(GROUP, (GROUP_SIZE - fixed) // line - 1))
+    count, requests = len(prefixes), 0
+    while count > GROUP or fixed + count * line > GROUP_SIZE:
+        runs = math.ceil(count / per_run)
+        # at most this many in all, rising with runs: the sum of max(10, ceil(target / runs))
+        sentences = max(GROUP_SENTENCES * runs, target + runs - 1)
+        requests += runs + 3 * sentences
+        if sentences >= count:  # condensed() stops at a level that is no smaller
+            break
+        count = sentences
     return requests + 1 + 3 * target
 
 
@@ -571,18 +593,23 @@ def repair_request(
 
 
 def reduce_request(document: dict[str, Any], statements: list[tuple[int, str]], target: int):
-    """An overview of at most target sentences from statements [(section index, text)]."""
+    """An overview of at most target sentences from statements [(section index, text)], written
+    for the kind of document the model judges it to be (#383): no type is given or returned."""
     sections = document["sections"]
     listing = "\n".join(
         f"[{n}] ({sections[i]['heading']}) {text}" for n, (i, text) in enumerate(statements, 1)
     )
     prompt = (
-        f"<paper_title>{document['title']}</paper_title>\n<statements>\n{listing}\n"
-        f"</statements>\n\nWrite an overview of the paper in at most {target} sentences, in the "
-        "language of the statements, for a reader deciding whether to read it: the problem, the "
-        "approach, the main results with their numbers, and limitations where stated. Use only "
-        "information in the statements above. For each sentence, list in sources the numbers "
-        "of the statements it draws on."
+        f"<document_title>{document['title']}</document_title>\n<statements>\n{listing}\n"
+        f"</statements>\n\nWrite an overview of this document in at most {target} sentences, in "
+        "the language of the statements, for a reader who has not seen it. First judge from the "
+        "statements what kind of document it is, then write what a reader of that kind of "
+        "document needs: what it is, what it covers, and its key rules, steps, findings or "
+        "figures. Keep each sentence to about 35 words. Each sentence must stand alone (no "
+        "pronoun or 'this' that points to an earlier sentence), so that the sentences read in "
+        "order as one paragraph and still read well when one is left out. Use only information "
+        "in the statements above. For each sentence, list in sources the numbers of the "
+        "statements it draws on."
     )
     return _request(prompt, REDUCE)
 
@@ -930,6 +957,7 @@ async def overview(
       failed   NO_SUPPORTED_SENTENCE when every section sentence was dropped, so there is no
                statement (no reduce); a reduce answer without a sentence is EMPTY_OUTPUT
       success  content {"overview": [{"text", "evidence": [{"section_id"}]}],
+                        "overview_text": joined() of the overview's texts,
                         "sections": [{"section_id", "heading", "sentences": [{"text"}]}]}
                with every summarized section in reading order (sentences [] when it has none);
                a section with sections merged into it has "merged": [{"section_id"}] of them,
@@ -1049,6 +1077,7 @@ async def overview(
                    for m in after.get(i, [])]  # fmt: skip
     content = {
         "overview": [{"text": f["text"], "evidence": f["evidence"]} for f in kept],
+        "overview_text": joined([f["text"] for f in kept]),
         "sections": listed,
     }
     signals = {

@@ -113,7 +113,9 @@ def result() -> dict:
     page = f"{ITEMS}{PAGE_KEY}/pages/{hashlib.sha256(PAGE_PNG).hexdigest()}.png"
     picture = f"{ITEMS}{PICTURE_KEY}/pictures/{hashlib.sha256(PICTURE_PNG).hexdigest()}.png"
     summary = {
-        "overview": [{"text": "It measures bars.", "evidence": [{"section_id": "#/texts/2"}]}],
+        "overview": [{"text": "It measures bars.", "evidence": [{"section_id": "#/texts/2"}]},
+                     {"text": "量測長條。", "evidence": [{"section_id": "#/texts/2"}]}],
+        "overview_text": "It measures bars. 量測長條。",
         "sections": [{"section_id": "#/texts/2", "heading": "Method",
                       "sentences": [{"text": "Bars."}]}],
     }  # fmt: skip
@@ -425,6 +427,11 @@ CHANGES = {
         lambda c: grouped(c) or c["enrichments"][-1]["content"]["sections"][0]["merged"][0].update(
             heading="Results"),
         lambda c: c["enrichments"][-1]["content"]["sections"][0].update(merged=[]),
+        # overview_text (#383) missing, or not the overview's sentences joined by spec §3.3's rule
+        lambda c: c["enrichments"][-1]["content"].pop("overview_text"),
+        lambda c: c["enrichments"][-1]["content"].update(
+            overview_text="It measures bars.量測長條。"),
+        lambda c: c["enrichments"][-1]["content"]["overview"].pop(),
     ],
     "REFERENCE_FORM": [
         lambda c: [a.update(ref=ITEMS + a["ref"]) for a in c["artifacts"]]
