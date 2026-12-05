@@ -278,16 +278,18 @@ class Sends:
             and method.service == self.service
         ]
 
-    async def claimed(self) -> int:
-        """The highest claimed slot, in O(log n) head() probes: slots are claimed in order, so
-        the claimed ones are 1 .. n. A claim the probes miss only makes claim() walk further."""
+    async def claimed(self, low: int = 0) -> int:
+        """The highest claimed slot above low (claimed, or 0), in O(log gap) head() probes:
+        slots are claimed in order, so the claimed ones are 1 .. n. A claim the probes miss only
+        makes claim() try again."""
 
         async def taken(k: int) -> bool:
             return await self.ports.store.head(f"{self.slots}{k}") is not None
 
-        low, high = 0, 1
+        step, high = 1, low + 1
         while await taken(high):
-            low, high = high, high * 2
+            low, step = high, step * 2
+            high = low + step
         while high - low > 1:
             middle = (low + high) // 2
             low, high = (middle, high) if await taken(middle) else (low, middle)
@@ -308,6 +310,8 @@ class Sends:
             k, self.slot = self.slot, self.slot + 1
             if await self.ports.store.put_if_absent(f"{self.slots}{k}", receipt_ref.encode()):
                 return
+            # Another Activity took it: skip what they took since, by probes cheaper than writes.
+            self.slot = await self.claimed(k) + 1
 
     def receipts(self, directory: str) -> list[str]:
         """The keys of the receipts directly in directory when start() listed them."""
