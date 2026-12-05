@@ -64,3 +64,4 @@ p95 over 30 requests, in ms.
 | 2026-11-15 | dev machine, quiet | two writes | 0.0 | 10.2 to 14.3 (10 runs) | #216 |
 | 2026-11-15 | dev machine, 36 busy loops on 18 cores | two writes | not run | 144.4 to 416.9 (16 runs) | #216 |
 | 2026-11-15 | dev machine, quiet | listing and two writes | 0.0 | 16.6 to 36.3 (20 runs, 19 of them at most 20.5) | #216, follow-up |
+| 2026-12-05 | dev machine | cap entry claim and two writes | 0.0 | 24.4 to 26.1 (5 runs) | #369 |
