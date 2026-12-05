@@ -1,0 +1,3651 @@
+{
+ "gold_sha256": "5403f27e61e8bf906acb2dddce0bc7573c0ba76c352a756e4e5fc7a52c239dc6",
+ "completion": {
+  "complete": 20,
+  "documents": 20,
+  "failed": {}
+ },
+ "ocr": {
+  "images_scored": 90,
+  "views": {
+   "84": {
+    "pass": 1717,
+    "units": 1988,
+    "rate": 0.8637
+   },
+   "folded": {
+    "pass": 1727,
+    "units": 1988,
+    "rate": 0.8687
+   },
+   "rows": {
+    "pass": 1813,
+    "units": 1988,
+    "rate": 0.912
+   }
+  },
+  "by_figure_type_84": {
+   "chart": [
+    154,
+    177
+   ],
+   "diagram": [
+    98,
+    106
+   ],
+   "map": [
+    21,
+    21
+   ],
+   "other": [
+    5,
+    7
+   ],
+   "photo": [
+    2,
+    5
+   ],
+   "screenshot": [
+    1410,
+    1641
+   ],
+   "table": [
+    27,
+    31
+   ]
+  },
+  "by_origin_84": {
+   "prototype": [
+    1,
+    2
+   ],
+   "self-made": [
+    754,
+    877
+   ],
+   "public": [
+    962,
+    1109
+   ]
+  },
+  "missing_items": [],
+  "rows": [
+   {
+    "image": "m1-sop/assets/check.png",
+    "figure_type": "other",
+    "units": 1,
+    "84": [
+     1,
+     1
+    ],
+    "failed_units": [],
+    "folded": [
+     1,
+     1
+    ],
+    "rows": [
+     1,
+     1
+    ]
+   },
+   {
+    "image": "deploy-zh/assets/routing.png",
+    "figure_type": "other",
+    "units": 1,
+    "84": [
+     0,
+     1
+    ],
+    "failed_units": [
+     0
+    ],
+    "folded": [
+     0,
+     1
+    ],
+    "rows": [
+     0,
+     1
+    ]
+   },
+   {
+    "image": "s01-etch-daily-check/assets/chamber-status-en.png",
+    "figure_type": "screenshot",
+    "units": 55,
+    "84": [
+     50,
+     55
+    ],
+    "failed_units": [
+     0,
+     10,
+     21,
+     50,
+     52
+    ],
+    "folded": [
+     51,
+     55
+    ],
+    "rows": [
+     51,
+     55
+    ]
+   },
+   {
+    "image": "s01-etch-daily-check/assets/etch-main-screen.png",
+    "figure_type": "screenshot",
+    "units": 41,
+    "84": [
+     34,
+     41
+    ],
+    "failed_units": [
+     0,
+     6,
+     21,
+     22,
+     23,
+     27,
+     33
+    ],
+    "folded": [
+     36,
+     41
+    ],
+    "rows": [
+     36,
+     41
+    ]
+   },
+   {
+    "image": "s01-etch-daily-check/assets/leak-check-dialog.png",
+    "figure_type": "screenshot",
+    "units": 15,
+    "84": [
+     12,
+     15
+    ],
+    "failed_units": [
+     0,
+     5,
+     7
+    ],
+    "folded": [
+     12,
+     15
+    ],
+    "rows": [
+     13,
+     15
+    ]
+   },
+   {
+    "image": "s01-etch-daily-check/assets/leak-rate-trend.png",
+    "figure_type": "chart",
+    "units": 14,
+    "84": [
+     13,
+     14
+    ],
+    "failed_units": [
+     12
+    ],
+    "folded": [
+     13,
+     14
+    ],
+    "rows": [
+     13,
+     14
+    ]
+   },
+   {
+    "image": "s01-etch-daily-check/assets/particle-result-en.png",
+    "figure_type": "screenshot",
+    "units": 42,
+    "84": [
+     38,
+     42
+    ],
+    "failed_units": [
+     0,
+     12,
+     18,
+     24
+    ],
+    "folded": [
+     41,
+     42
+    ],
+    "rows": [
+     40,
+     42
+    ]
+   },
+   {
+    "image": "s02-cvd-recipe-change/assets/approval-list-en.png",
+    "figure_type": "screenshot",
+    "units": 33,
+    "84": [
+     29,
+     33
+    ],
+    "failed_units": [
+     0,
+     26,
+     31,
+     32
+    ],
+    "folded": [
+     31,
+     33
+    ],
+    "rows": [
+     32,
+     33
+    ]
+   },
+   {
+    "image": "s02-cvd-recipe-change/assets/change-request-form.png",
+    "figure_type": "screenshot",
+    "units": 15,
+    "84": [
+     6,
+     15
+    ],
+    "failed_units": [
+     0,
+     7,
+     8,
+     9,
+     10,
+     11,
+     12,
+     13,
+     14
+    ],
+    "folded": [
+     6,
+     15
+    ],
+    "rows": [
+     13,
+     15
+    ]
+   },
+   {
+    "image": "s02-cvd-recipe-change/assets/film-stack.png",
+    "figure_type": "diagram",
+    "units": 6,
+    "84": [
+     6,
+     6
+    ],
+    "failed_units": [],
+    "folded": [
+     6,
+     6
+    ],
+    "rows": [
+     6,
+     6
+    ]
+   },
+   {
+    "image": "s02-cvd-recipe-change/assets/recipe-editor.png",
+    "figure_type": "screenshot",
+    "units": 57,
+    "84": [
+     53,
+     57
+    ],
+    "failed_units": [
+     0,
+     14,
+     55,
+     56
+    ],
+    "folded": [
+     53,
+     57
+    ],
+    "rows": [
+     54,
+     57
+    ]
+   },
+   {
+    "image": "s02-cvd-recipe-change/assets/thickness-uniformity.png",
+    "figure_type": "chart",
+    "units": 15,
+    "84": [
+     14,
+     15
+    ],
+    "failed_units": [
+     13
+    ],
+    "folded": [
+     14,
+     15
+    ],
+    "rows": [
+     14,
+     15
+    ]
+   },
+   {
+    "image": "s03-wafer-defect-review/assets/classify-dialog.png",
+    "figure_type": "screenshot",
+    "units": 13,
+    "84": [
+     10,
+     13
+    ],
+    "failed_units": [
+     0,
+     10,
+     12
+    ],
+    "folded": [
+     10,
+     13
+    ],
+    "rows": [
+     12,
+     13
+    ]
+   },
+   {
+    "image": "s03-wafer-defect-review/assets/defect-density-trend.png",
+    "figure_type": "chart",
+    "units": 11,
+    "84": [
+     10,
+     11
+    ],
+    "failed_units": [
+     9
+    ],
+    "folded": [
+     10,
+     11
+    ],
+    "rows": [
+     11,
+     11
+    ]
+   },
+   {
+    "image": "s03-wafer-defect-review/assets/defect-pareto.png",
+    "figure_type": "chart",
+    "units": 19,
+    "84": [
+     18,
+     19
+    ],
+    "failed_units": [
+     16
+    ],
+    "folded": [
+     18,
+     19
+    ],
+    "rows": [
+     19,
+     19
+    ]
+   },
+   {
+    "image": "s03-wafer-defect-review/assets/icon-defect.png",
+    "figure_type": "other",
+    "units": 1,
+    "84": [
+     0,
+     1
+    ],
+    "failed_units": [
+     0
+    ],
+    "folded": [
+     0,
+     1
+    ],
+    "rows": [
+     0,
+     1
+    ]
+   },
+   {
+    "image": "s03-wafer-defect-review/assets/review-station-en.png",
+    "figure_type": "screenshot",
+    "units": 21,
+    "84": [
+     16,
+     21
+    ],
+    "failed_units": [
+     0,
+     1,
+     3,
+     10,
+     20
+    ],
+    "folded": [
+     16,
+     21
+    ],
+    "rows": [
+     19,
+     21
+    ]
+   },
+   {
+    "image": "s03-wafer-defect-review/assets/sem-bridge.jpg",
+    "figure_type": "photo",
+    "units": 2,
+    "84": [
+     1,
+     2
+    ],
+    "failed_units": [
+     1
+    ],
+    "folded": [
+     1,
+     2
+    ],
+    "rows": [
+     2,
+     2
+    ]
+   },
+   {
+    "image": "s03-wafer-defect-review/assets/sem-particle.jpg",
+    "figure_type": "photo",
+    "units": 2,
+    "84": [
+     1,
+     2
+    ],
+    "failed_units": [
+     1
+    ],
+    "folded": [
+     1,
+     2
+    ],
+    "rows": [
+     2,
+     2
+    ]
+   },
+   {
+    "image": "s03-wafer-defect-review/assets/wafermap-center.png",
+    "figure_type": "map",
+    "units": 7,
+    "84": [
+     7,
+     7
+    ],
+    "failed_units": [],
+    "folded": [
+     7,
+     7
+    ],
+    "rows": [
+     7,
+     7
+    ]
+   },
+   {
+    "image": "s03-wafer-defect-review/assets/wafermap-edge.png",
+    "figure_type": "map",
+    "units": 7,
+    "84": [
+     7,
+     7
+    ],
+    "failed_units": [],
+    "folded": [
+     7,
+     7
+    ],
+    "rows": [
+     7,
+     7
+    ]
+   },
+   {
+    "image": "s03-wafer-defect-review/assets/wafermap-legend.png",
+    "figure_type": "other",
+    "units": 4,
+    "84": [
+     4,
+     4
+    ],
+    "failed_units": [],
+    "folded": [
+     4,
+     4
+    ],
+    "rows": [
+     4,
+     4
+    ]
+   },
+   {
+    "image": "s03-wafer-defect-review/assets/wafermap-scratch.png",
+    "figure_type": "map",
+    "units": 7,
+    "84": [
+     7,
+     7
+    ],
+    "failed_units": [],
+    "folded": [
+     7,
+     7
+    ],
+    "rows": [
+     7,
+     7
+    ]
+   },
+   {
+    "image": "s04-litho-cd-spc/assets/cd-histogram.png",
+    "figure_type": "chart",
+    "units": 17,
+    "84": [
+     15,
+     17
+    ],
+    "failed_units": [
+     0,
+     15
+    ],
+    "folded": [
+     15,
+     17
+    ],
+    "rows": [
+     16,
+     17
+    ]
+   },
+   {
+    "image": "s04-litho-cd-spc/assets/cd-spec-table.png",
+    "figure_type": "table",
+    "units": 31,
+    "84": [
+     27,
+     31
+    ],
+    "failed_units": [
+     5,
+     13,
+     19,
+     29
+    ],
+    "folded": [
+     27,
+     31
+    ],
+    "rows": [
+     27,
+     31
+    ]
+   },
+   {
+    "image": "s04-litho-cd-spc/assets/cdsem-screen-en.png",
+    "figure_type": "screenshot",
+    "units": 21,
+    "84": [
+     18,
+     21
+    ],
+    "failed_units": [
+     0,
+     6,
+     20
+    ],
+    "folded": [
+     18,
+     21
+    ],
+    "rows": [
+     19,
+     21
+    ]
+   },
+   {
+    "image": "s04-litho-cd-spc/assets/line-space-topdown.jpg",
+    "figure_type": "photo",
+    "units": 1,
+    "84": [
+     0,
+     1
+    ],
+    "failed_units": [
+     0
+    ],
+    "folded": [
+     0,
+     1
+    ],
+    "rows": [
+     1,
+     1
+    ]
+   },
+   {
+    "image": "s04-litho-cd-spc/assets/overlay-scatter.png",
+    "figure_type": "chart",
+    "units": 14,
+    "84": [
+     11,
+     14
+    ],
+    "failed_units": [
+     10,
+     11,
+     12
+    ],
+    "folded": [
+     11,
+     14
+    ],
+    "rows": [
+     11,
+     14
+    ]
+   },
+   {
+    "image": "s04-litho-cd-spc/assets/spc-alarm.png",
+    "figure_type": "screenshot",
+    "units": 27,
+    "84": [
+     23,
+     27
+    ],
+    "failed_units": [
+     0,
+     7,
+     18,
+     23
+    ],
+    "folded": [
+     24,
+     27
+    ],
+    "rows": [
+     24,
+     27
+    ]
+   },
+   {
+    "image": "s04-litho-cd-spc/assets/xbar-chart.png",
+    "figure_type": "chart",
+    "units": 11,
+    "84": [
+     10,
+     11
+    ],
+    "failed_units": [
+     9
+    ],
+    "folded": [
+     10,
+     11
+    ],
+    "rows": [
+     11,
+     11
+    ]
+   },
+   {
+    "image": "s05-tool-alarm-runbook/assets/alarm-count-by-tool.png",
+    "figure_type": "chart",
+    "units": 28,
+    "84": [
+     17,
+     28
+    ],
+    "failed_units": [
+     8,
+     9,
+     10,
+     11,
+     12,
+     13,
+     14,
+     16,
+     17,
+     19,
+     20
+    ],
+    "folded": [
+     17,
+     28
+    ],
+    "rows": [
+     17,
+     28
+    ]
+   },
+   {
+    "image": "s05-tool-alarm-runbook/assets/alarm-flowchart.png",
+    "figure_type": "diagram",
+    "units": 12,
+    "84": [
+     12,
+     12
+    ],
+    "failed_units": [],
+    "folded": [
+     12,
+     12
+    ],
+    "rows": [
+     12,
+     12
+    ]
+   },
+   {
+    "image": "s05-tool-alarm-runbook/assets/alarm-list.png",
+    "figure_type": "screenshot",
+    "units": 37,
+    "84": [
+     35,
+     37
+    ],
+    "failed_units": [
+     1,
+     34
+    ],
+    "folded": [
+     35,
+     37
+    ],
+    "rows": [
+     35,
+     37
+    ]
+   },
+   {
+    "image": "s05-tool-alarm-runbook/assets/equipment-state-en.png",
+    "figure_type": "screenshot",
+    "units": 21,
+    "84": [
+     20,
+     21
+    ],
+    "failed_units": [
+     1
+    ],
+    "folded": [
+     20,
+     21
+    ],
+    "rows": [
+     20,
+     21
+    ]
+   },
+   {
+    "image": "s05-tool-alarm-runbook/assets/maintenance-ticket.png",
+    "figure_type": "screenshot",
+    "units": 20,
+    "84": [
+     18,
+     20
+    ],
+    "failed_units": [
+     1,
+     18
+    ],
+    "folded": [
+     18,
+     20
+    ],
+    "rows": [
+     18,
+     20
+    ]
+   },
+   {
+    "image": "s05-tool-alarm-runbook/assets/terminal-log-en.png",
+    "figure_type": "screenshot",
+    "units": 10,
+    "84": [
+     4,
+     10
+    ],
+    "failed_units": [
+     2,
+     4,
+     5,
+     6,
+     7,
+     9
+    ],
+    "folded": [
+     4,
+     10
+    ],
+    "rows": [
+     4,
+     10
+    ]
+   },
+   {
+    "image": "s06-lot-hold-release/assets/hold-dialog.png",
+    "figure_type": "screenshot",
+    "units": 15,
+    "84": [
+     15,
+     15
+    ],
+    "failed_units": [],
+    "folded": [
+     15,
+     15
+    ],
+    "rows": [
+     15,
+     15
+    ]
+   },
+   {
+    "image": "s06-lot-hold-release/assets/lot-history.png",
+    "figure_type": "screenshot",
+    "units": 37,
+    "84": [
+     33,
+     37
+    ],
+    "failed_units": [
+     4,
+     18,
+     23,
+     31
+    ],
+    "folded": [
+     33,
+     37
+    ],
+    "rows": [
+     33,
+     37
+    ]
+   },
+   {
+    "image": "s06-lot-hold-release/assets/lot-query.png",
+    "figure_type": "screenshot",
+    "units": 32,
+    "84": [
+     27,
+     32
+    ],
+    "failed_units": [
+     0,
+     3,
+     6,
+     7,
+     25
+    ],
+    "folded": [
+     28,
+     32
+    ],
+    "rows": [
+     30,
+     32
+    ]
+   },
+   {
+    "image": "s06-lot-hold-release/assets/lot-route.png",
+    "figure_type": "diagram",
+    "units": 12,
+    "84": [
+     10,
+     12
+    ],
+    "failed_units": [
+     2,
+     3
+    ],
+    "folded": [
+     10,
+     12
+    ],
+    "rows": [
+     10,
+     12
+    ]
+   },
+   {
+    "image": "s06-lot-hold-release/assets/release-approval-en.png",
+    "figure_type": "screenshot",
+    "units": 22,
+    "84": [
+     19,
+     22
+    ],
+    "failed_units": [
+     0,
+     11,
+     14
+    ],
+    "folded": [
+     19,
+     22
+    ],
+    "rows": [
+     19,
+     22
+    ]
+   },
+   {
+    "image": "s07-fab-it-oncall/assets/architecture.png",
+    "figure_type": "diagram",
+    "units": 11,
+    "84": [
+     11,
+     11
+    ],
+    "failed_units": [],
+    "folded": [
+     11,
+     11
+    ],
+    "rows": [
+     11,
+     11
+    ]
+   },
+   {
+    "image": "s07-fab-it-oncall/assets/incident-causes.png",
+    "figure_type": "chart",
+    "units": 11,
+    "84": [
+     10,
+     11
+    ],
+    "failed_units": [
+     6
+    ],
+    "folded": [
+     10,
+     11
+    ],
+    "rows": [
+     10,
+     11
+    ]
+   },
+   {
+    "image": "s07-fab-it-oncall/assets/kubectl-terminal-en.png",
+    "figure_type": "screenshot",
+    "units": 14,
+    "84": [
+     2,
+     14
+    ],
+    "failed_units": [
+     1,
+     2,
+     3,
+     4,
+     6,
+     7,
+     8,
+     9,
+     10,
+     11,
+     12,
+     13
+    ],
+    "folded": [
+     2,
+     14
+    ],
+    "rows": [
+     12,
+     14
+    ]
+   },
+   {
+    "image": "s07-fab-it-oncall/assets/latency-p95.png",
+    "figure_type": "chart",
+    "units": 15,
+    "84": [
+     14,
+     15
+    ],
+    "failed_units": [
+     13
+    ],
+    "folded": [
+     14,
+     15
+    ],
+    "rows": [
+     15,
+     15
+    ]
+   },
+   {
+    "image": "s07-fab-it-oncall/assets/monitoring-dashboard-en.png",
+    "figure_type": "screenshot",
+    "units": 25,
+    "84": [
+     24,
+     25
+    ],
+    "failed_units": [
+     0
+    ],
+    "folded": [
+     24,
+     25
+    ],
+    "rows": [
+     24,
+     25
+    ]
+   },
+   {
+    "image": "s07-fab-it-oncall/assets/oncall-handoff.png",
+    "figure_type": "screenshot",
+    "units": 24,
+    "84": [
+     21,
+     24
+    ],
+    "failed_units": [
+     1,
+     15,
+     17
+    ],
+    "folded": [
+     21,
+     24
+    ],
+    "rows": [
+     21,
+     24
+    ]
+   },
+   {
+    "image": "s07-fab-it-oncall/assets/queue-backlog.png",
+    "figure_type": "chart",
+    "units": 22,
+    "84": [
+     22,
+     22
+    ],
+    "failed_units": [],
+    "folded": [
+     22,
+     22
+    ],
+    "rows": [
+     22,
+     22
+    ]
+   },
+   {
+    "image": "p01-ds-workflow-instance/docs/img/new_ui/dev/project/instance-gantt.png",
+    "figure_type": "screenshot",
+    "units": 46,
+    "84": [
+     46,
+     46
+    ],
+    "failed_units": [],
+    "folded": [
+     46,
+     46
+    ],
+    "rows": [
+     46,
+     46
+    ]
+   },
+   {
+    "image": "p01-ds-workflow-instance/docs/img/new_ui/dev/project/instance-history.png",
+    "figure_type": "screenshot",
+    "units": 70,
+    "84": [
+     66,
+     70
+    ],
+    "failed_units": [
+     3,
+     4,
+     6,
+     47
+    ],
+    "folded": [
+     66,
+     70
+    ],
+    "rows": [
+     66,
+     70
+    ]
+   },
+   {
+    "image": "p01-ds-workflow-instance/docs/img/new_ui/dev/project/instance-log01.png",
+    "figure_type": "screenshot",
+    "units": 70,
+    "84": [
+     66,
+     70
+    ],
+    "failed_units": [
+     3,
+     4,
+     6,
+     47
+    ],
+    "folded": [
+     66,
+     70
+    ],
+    "rows": [
+     66,
+     70
+    ]
+   },
+   {
+    "image": "p01-ds-workflow-instance/docs/img/new_ui/dev/project/instance-log02.png",
+    "figure_type": "screenshot",
+    "units": 64,
+    "84": [
+     55,
+     64
+    ],
+    "failed_units": [
+     11,
+     43,
+     46,
+     48,
+     51,
+     52,
+     54,
+     57,
+     59
+    ],
+    "folded": [
+     55,
+     64
+    ],
+    "rows": [
+     55,
+     64
+    ]
+   },
+   {
+    "image": "p01-ds-workflow-instance/docs/img/new_ui/dev/project/instance-parameter.png",
+    "figure_type": "screenshot",
+    "units": 49,
+    "84": [
+     47,
+     49
+    ],
+    "failed_units": [
+     42,
+     45
+    ],
+    "folded": [
+     47,
+     49
+    ],
+    "rows": [
+     47,
+     49
+    ]
+   },
+   {
+    "image": "p01-ds-workflow-instance/docs/img/new_ui/dev/project/instance-state.png",
+    "figure_type": "screenshot",
+    "units": 43,
+    "84": [
+     43,
+     43
+    ],
+    "failed_units": [],
+    "folded": [
+     43,
+     43
+    ],
+    "rows": [
+     43,
+     43
+    ]
+   },
+   {
+    "image": "p01-ds-workflow-instance/docs/img/new_ui/dev/project/workflow-instance.png",
+    "figure_type": "screenshot",
+    "units": 26,
+    "84": [
+     21,
+     26
+    ],
+    "failed_units": [
+     0,
+     2,
+     16,
+     17,
+     23
+    ],
+    "folded": [
+     21,
+     26
+    ],
+    "rows": [
+     22,
+     26
+    ]
+   },
+   {
+    "image": "p02-ds-monitor/docs/img/new_ui/dev/monitor/alert-server.png",
+    "figure_type": "screenshot",
+    "units": 16,
+    "84": [
+     7,
+     16
+    ],
+    "failed_units": [
+     0,
+     2,
+     4,
+     8,
+     9,
+     10,
+     12,
+     14,
+     15
+    ],
+    "folded": [
+     7,
+     16
+    ],
+    "rows": [
+     9,
+     16
+    ]
+   },
+   {
+    "image": "p02-ds-monitor/docs/img/new_ui/dev/monitor/audit-log.png",
+    "figure_type": "screenshot",
+    "units": 52,
+    "84": [
+     49,
+     52
+    ],
+    "failed_units": [
+     0,
+     2,
+     51
+    ],
+    "folded": [
+     49,
+     52
+    ],
+    "rows": [
+     50,
+     52
+    ]
+   },
+   {
+    "image": "p02-ds-monitor/docs/img/new_ui/dev/monitor/command-list.png",
+    "figure_type": "screenshot",
+    "units": 23,
+    "84": [
+     15,
+     23
+    ],
+    "failed_units": [
+     0,
+     2,
+     12,
+     14,
+     15,
+     16,
+     18,
+     19
+    ],
+    "folded": [
+     15,
+     23
+    ],
+    "rows": [
+     17,
+     23
+    ]
+   },
+   {
+    "image": "p02-ds-monitor/docs/img/new_ui/dev/monitor/failure-command-list.png",
+    "figure_type": "screenshot",
+    "units": 22,
+    "84": [
+     14,
+     22
+    ],
+    "failed_units": [
+     0,
+     2,
+     12,
+     14,
+     15,
+     16,
+     18,
+     19
+    ],
+    "folded": [
+     14,
+     22
+    ],
+    "rows": [
+     15,
+     22
+    ]
+   },
+   {
+    "image": "p03-apisix-dashboard/docs/assets/images/dashboard-admin-key-is-correct.png",
+    "figure_type": "screenshot",
+    "units": 26,
+    "84": [
+     20,
+     26
+    ],
+    "failed_units": [
+     0,
+     1,
+     4,
+     13,
+     17,
+     20
+    ],
+    "folded": [
+     20,
+     26
+    ],
+    "rows": [
+     21,
+     26
+    ]
+   },
+   {
+    "image": "p03-apisix-dashboard/docs/assets/images/dashboard-admin-key-is-wrong.png",
+    "figure_type": "screenshot",
+    "units": 6,
+    "84": [
+     5,
+     6
+    ],
+    "failed_units": [
+     5
+    ],
+    "folded": [
+     5,
+     6
+    ],
+    "rows": [
+     6,
+     6
+    ]
+   },
+   {
+    "image": "p03-apisix-dashboard/docs/assets/images/dashboard-need-admin-key.png",
+    "figure_type": "screenshot",
+    "units": 4,
+    "84": [
+     3,
+     4
+    ],
+    "failed_units": [
+     3
+    ],
+    "folded": [
+     3,
+     4
+    ],
+    "rows": [
+     4,
+     4
+    ]
+   },
+   {
+    "image": "p03-apisix-dashboard/docs/assets/images/dashboard-reopen-settings-modal.png",
+    "figure_type": "screenshot",
+    "units": 20,
+    "84": [
+     20,
+     20
+    ],
+    "failed_units": [],
+    "folded": [
+     20,
+     20
+    ],
+    "rows": [
+     20,
+     20
+    ]
+   },
+   {
+    "image": "p05-argocd-getting-started/docs/assets/app-ui-information.png",
+    "figure_type": "screenshot",
+    "units": 7,
+    "84": [
+     7,
+     7
+    ],
+    "failed_units": [],
+    "folded": [
+     7,
+     7
+    ],
+    "rows": [
+     7,
+     7
+    ]
+   },
+   {
+    "image": "p05-argocd-getting-started/docs/assets/connect-repo.png",
+    "figure_type": "screenshot",
+    "units": 7,
+    "84": [
+     7,
+     7
+    ],
+    "failed_units": [],
+    "folded": [
+     7,
+     7
+    ],
+    "rows": [
+     7,
+     7
+    ]
+   },
+   {
+    "image": "p05-argocd-getting-started/docs/assets/create-app.png",
+    "figure_type": "screenshot",
+    "units": 1,
+    "84": [
+     0,
+     1
+    ],
+    "failed_units": [
+     0
+    ],
+    "folded": [
+     0,
+     1
+    ],
+    "rows": [
+     1,
+     1
+    ]
+   },
+   {
+    "image": "p05-argocd-getting-started/docs/assets/destination.png",
+    "figure_type": "screenshot",
+    "units": 5,
+    "84": [
+     5,
+     5
+    ],
+    "failed_units": [],
+    "folded": [
+     5,
+     5
+    ],
+    "rows": [
+     5,
+     5
+    ]
+   },
+   {
+    "image": "p05-argocd-getting-started/docs/assets/guestbook-app.png",
+    "figure_type": "screenshot",
+    "units": 27,
+    "84": [
+     9,
+     27
+    ],
+    "failed_units": [
+     1,
+     4,
+     7,
+     8,
+     9,
+     10,
+     11,
+     12,
+     13,
+     14,
+     16,
+     17,
+     18,
+     19,
+     20,
+     21,
+     22,
+     23
+    ],
+    "folded": [
+     9,
+     27
+    ],
+    "rows": [
+     25,
+     27
+    ]
+   },
+   {
+    "image": "p05-argocd-getting-started/docs/assets/guestbook-tree.png",
+    "figure_type": "screenshot",
+    "units": 12,
+    "84": [
+     4,
+     12
+    ],
+    "failed_units": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     9,
+     10
+    ],
+    "folded": [
+     4,
+     12
+    ],
+    "rows": [
+     10,
+     12
+    ]
+   },
+   {
+    "image": "p05-argocd-getting-started/docs/assets/new-app.png",
+    "figure_type": "screenshot",
+    "units": 2,
+    "84": [
+     1,
+     2
+    ],
+    "failed_units": [
+     1
+    ],
+    "folded": [
+     1,
+     2
+    ],
+    "rows": [
+     2,
+     2
+    ]
+   },
+   {
+    "image": "p06-argocd-sync-waves/docs/user-guide/how_phases_work.png",
+    "figure_type": "diagram",
+    "units": 7,
+    "84": [
+     7,
+     7
+    ],
+    "failed_units": [],
+    "folded": [
+     7,
+     7
+    ],
+    "rows": [
+     7,
+     7
+    ]
+   },
+   {
+    "image": "p06-argocd-sync-waves/docs/user-guide/how_waves_work.png",
+    "figure_type": "diagram",
+    "units": 21,
+    "84": [
+     21,
+     21
+    ],
+    "failed_units": [],
+    "folded": [
+     21,
+     21
+    ],
+    "rows": [
+     21,
+     21
+    ]
+   },
+   {
+    "image": "p07-harbor-gc/docs/img/garbage-collection.png",
+    "figure_type": "screenshot",
+    "units": 48,
+    "84": [
+     45,
+     48
+    ],
+    "failed_units": [
+     8,
+     19,
+     21
+    ],
+    "folded": [
+     45,
+     48
+    ],
+    "rows": [
+     45,
+     48
+    ]
+   },
+   {
+    "image": "p07-harbor-gc/docs/img/gc-history.png",
+    "figure_type": "screenshot",
+    "units": 24,
+    "84": [
+     22,
+     24
+    ],
+    "failed_units": [
+     14,
+     21
+    ],
+    "folded": [
+     22,
+     24
+    ],
+    "rows": [
+     23,
+     24
+    ]
+   },
+   {
+    "image": "p07-harbor-gc/docs/img/gc-policy.png",
+    "figure_type": "screenshot",
+    "units": 52,
+    "84": [
+     49,
+     52
+    ],
+    "failed_units": [
+     1,
+     7,
+     12
+    ],
+    "folded": [
+     49,
+     52
+    ],
+    "rows": [
+     49,
+     52
+    ]
+   },
+   {
+    "image": "p07-harbor-gc/docs/img/gc-stop-run.png",
+    "figure_type": "screenshot",
+    "units": 18,
+    "84": [
+     18,
+     18
+    ],
+    "failed_units": [],
+    "folded": [
+     18,
+     18
+    ],
+    "rows": [
+     18,
+     18
+    ]
+   },
+   {
+    "image": "p08-harbor-log-rotation/docs/img/audit-log-endpoint.png",
+    "figure_type": "screenshot",
+    "units": 47,
+    "84": [
+     43,
+     47
+    ],
+    "failed_units": [
+     22,
+     24,
+     26,
+     28
+    ],
+    "folded": [
+     43,
+     47
+    ],
+    "rows": [
+     44,
+     47
+    ]
+   },
+   {
+    "image": "p08-harbor-log-rotation/docs/img/log-rotation.png",
+    "figure_type": "screenshot",
+    "units": 41,
+    "84": [
+     37,
+     41
+    ],
+    "failed_units": [
+     1,
+     4,
+     27,
+     29
+    ],
+    "folded": [
+     37,
+     41
+    ],
+    "rows": [
+     37,
+     41
+    ]
+   },
+   {
+    "image": "p08-harbor-log-rotation/docs/img/lr-policy-settings.png",
+    "figure_type": "screenshot",
+    "units": 7,
+    "84": [
+     1,
+     7
+    ],
+    "failed_units": [
+     0,
+     1,
+     2,
+     3,
+     5,
+     6
+    ],
+    "folded": [
+     1,
+     7
+    ],
+    "rows": [
+     5,
+     7
+    ]
+   },
+   {
+    "image": "p08-harbor-log-rotation/docs/img/lr-policy.png",
+    "figure_type": "screenshot",
+    "units": 10,
+    "84": [
+     4,
+     10
+    ],
+    "failed_units": [
+     0,
+     1,
+     2,
+     4,
+     7,
+     9
+    ],
+    "folded": [
+     4,
+     10
+    ],
+    "rows": [
+     8,
+     10
+    ]
+   },
+   {
+    "image": "p08-harbor-log-rotation/docs/img/lr-stop-run.png",
+    "figure_type": "screenshot",
+    "units": 14,
+    "84": [
+     14,
+     14
+    ],
+    "failed_units": [],
+    "folded": [
+     14,
+     14
+    ],
+    "rows": [
+     14,
+     14
+    ]
+   },
+   {
+    "image": "p08-harbor-log-rotation/docs/img/purge-history.png",
+    "figure_type": "screenshot",
+    "units": 40,
+    "84": [
+     39,
+     40
+    ],
+    "failed_units": [
+     39
+    ],
+    "folded": [
+     39,
+     40
+    ],
+    "rows": [
+     39,
+     40
+    ]
+   },
+   {
+    "image": "p09-k8s-logging-zh/images/docs/user-guide/logging/logging-from-application.png",
+    "figure_type": "diagram",
+    "units": 4,
+    "84": [
+     4,
+     4
+    ],
+    "failed_units": [],
+    "folded": [
+     4,
+     4
+    ],
+    "rows": [
+     4,
+     4
+    ]
+   },
+   {
+    "image": "p09-k8s-logging-zh/images/docs/user-guide/logging/logging-node-level.png",
+    "figure_type": "diagram",
+    "units": 6,
+    "84": [
+     4,
+     6
+    ],
+    "failed_units": [
+     2,
+     3
+    ],
+    "folded": [
+     4,
+     6
+    ],
+    "rows": [
+     4,
+     6
+    ]
+   },
+   {
+    "image": "p09-k8s-logging-zh/images/docs/user-guide/logging/logging-with-node-agent.png",
+    "figure_type": "diagram",
+    "units": 10,
+    "84": [
+     8,
+     10
+    ],
+    "failed_units": [
+     4,
+     5
+    ],
+    "folded": [
+     8,
+     10
+    ],
+    "rows": [
+     8,
+     10
+    ]
+   },
+   {
+    "image": "p09-k8s-logging-zh/images/docs/user-guide/logging/logging-with-sidecar-agent.png",
+    "figure_type": "diagram",
+    "units": 5,
+    "84": [
+     5,
+     5
+    ],
+    "failed_units": [],
+    "folded": [
+     5,
+     5
+    ],
+    "rows": [
+     5,
+     5
+    ]
+   },
+   {
+    "image": "p09-k8s-logging-zh/images/docs/user-guide/logging/logging-with-streaming-sidecar.png",
+    "figure_type": "diagram",
+    "units": 12,
+    "84": [
+     10,
+     12
+    ],
+    "failed_units": [
+     6,
+     7
+    ],
+    "folded": [
+     10,
+     12
+    ],
+    "rows": [
+     10,
+     12
+    ]
+   },
+   {
+    "image": "p10-k8s-dashboard-zh/images/docs/ui-dashboard-logs-view.png",
+    "figure_type": "screenshot",
+    "units": 38,
+    "84": [
+     23,
+     38
+    ],
+    "failed_units": [
+     1,
+     2,
+     21,
+     22,
+     24,
+     25,
+     26,
+     27,
+     30,
+     31,
+     32,
+     33,
+     34,
+     35,
+     36
+    ],
+    "folded": [
+     23,
+     38
+    ],
+    "rows": [
+     30,
+     38
+    ]
+   },
+   {
+    "image": "p10-k8s-dashboard-zh/images/docs/ui-dashboard-zerostate.png",
+    "figure_type": "screenshot",
+    "units": 23,
+    "84": [
+     21,
+     23
+    ],
+    "failed_units": [
+     1,
+     2
+    ],
+    "folded": [
+     21,
+     23
+    ],
+    "rows": [
+     21,
+     23
+    ]
+   },
+   {
+    "image": "p10-k8s-dashboard-zh/images/docs/ui-dashboard.png",
+    "figure_type": "screenshot",
+    "units": 84,
+    "84": [
+     77,
+     84
+    ],
+    "failed_units": [
+     1,
+     2,
+     4,
+     29,
+     39,
+     73,
+     80
+    ],
+    "folded": [
+     77,
+     84
+    ],
+    "rows": [
+     77,
+     84
+    ]
+   }
+  ]
+ },
+ "ocr_no_text": {
+  "images": 1,
+  "of": 92,
+  "list": [
+   {
+    "image": "s01-etch-daily-check/assets/ok.png",
+    "gold_has_text": false
+   }
+  ]
+ },
+ "figure_type": {
+  "right": 91,
+  "of": 92,
+  "right_without_routing": 90,
+  "of_without_routing": 91,
+  "confusion": {
+   "screenshot -> other": 1
+  },
+  "misses": [
+   {
+    "image": "p05-argocd-getting-started/docs/assets/create-app.png",
+    "gold": "screenshot",
+    "answer": "other",
+    "ambiguous": false
+   }
+  ]
+ },
+ "chart_values": {
+  "charts": 11,
+  "points": 141,
+  "bound": 117,
+  "pass": 117,
+  "printed": {
+   "points": 29,
+   "bound": 29,
+   "pass": 29
+  },
+  "read_off": {
+   "points": 112,
+   "bound": 88,
+   "pass": 88
+  },
+  "per_chart": [
+   {
+    "image": "s01-etch-daily-check/assets/leak-rate-trend.png",
+    "printed": false,
+    "points": 14,
+    "bound": 14,
+    "pass": 14,
+    "answer_points": 16,
+    "rows": [
+     {
+      "series": null,
+      "category": "11-07",
+      "x": null,
+      "gold": 0.6,
+      "bound": true,
+      "value": 0.6,
+      "pass": true,
+      "value_status": "estimated"
+     },
+     {
+      "series": null,
+      "category": "11-08",
+      "x": null,
+      "gold": 0.7,
+      "bound": true,
+      "value": 0.7,
+      "pass": true,
+      "value_status": "estimated"
+     },
+     {
+      "series": null,
+      "category": "11-09",
+      "x": null,
+      "gold": 0.6,
+      "bound": true,
+      "value": 0.6,
+      "pass": true,
+      "value_status": "estimated"
+     },
+     {
+      "series": null,
+      "category": "11-10",
+      "x": null,
+      "gold": 0.8,
+      "bound": true,
+      "value": 0.8,
+      "pass": true,
+      "value_status": "estimated"
+     },
+     {
+      "series": null,
+      "category": "11-11",
+      "x": null,
+      "gold": 0.7,
+      "bound": true,
+      "value": 0.7,
+      "pass": true,
+      "value_status": "estimated"
+     },
+     {
+      "series": null,
+      "category": "11-12",
+      "x": null,
+      "gold": 0.9,
+      "bound": true,
+      "value": 0.9,
+      "pass": true,
+      "value_status": "estimated"
+     },
+     {
+      "series": null,
+      "category": "11-13",
+      "x": null,
+      "gold": 0.8,
+      "bound": true,
+      "value": 0.8,
+      "pass": true,
+      "value_status": "estimated"
+     },
+     {
+      "series": null,
+      "category": "11-14",
+      "x": null,
+      "gold": 1.0,
+      "bound": true,
+      "value": 1.0,
+      "pass": true,
+      "value_status": "estimated"
+     },
+     {
+      "series": null,
+      "category": "11-15",
+      "x": null,
+      "gold": 1.1,
+      "bound": true,
+      "value": 1.1,
+      "pass": true,
+      "value_status": "estimated"
+     },
+     {
+      "series": null,
+      "category": "11-16",
+      "x": null,
+      "gold": 0.9,
+      "bound": true,
+      "value": 0.9,
+      "pass": true,
+      "value_status": "estimated"
+     },
+     {
+      "series": null,
+      "category": "11-17",
+      "x": null,
+      "gold": 1.2,
+      "bound": true,
+      "value": 1.2,
+      "pass": true,
+      "value_status": "estimated"
+     },
+     {
+      "series": null,
+      "category": "11-18",
+      "x": null,
+      "gold": 1.3,
+      "bound": true,
+      "value": 1.3,
+      "pass": true,
+      "value_status": "estimated"
+     },
+     {
+      "series": null,
+      "category": "11-19",
+      "x": null,
+      "gold": 1.1,
+      "bound": true,
+      "value": 1.1,
+      "pass": true,
+      "value_status": "estimated"
+     },
+     {
+      "series": null,
+      "category": "11-20",
+      "x": null,
+      "gold": 0.8,
+      "bound": true,
+      "value": 0.8,
+      "pass": true,
+      "value_status": "estimated"
+     }
+    ]
+   },
+   {
+    "image": "s02-cvd-recipe-change/assets/thickness-uniformity.png",
+    "printed": false,
+    "points": 18,
+    "bound": 18,
+    "pass": 18,
+    "answer_points": 18,
+    "rows": [
+     {
+      "series": "v7",
+      "category": "P1",
+      "x": null,
+      "gold": 452.1,
+      "bound": true,
+      "value": 452.1,
+      "pass": true,
+      "value_status": "estimated"
+     },
+     {
+      "series": "v7",
+      "category": "P2",
+      "x": null,
+      "gold": 449.8,
+      "bound": true,
+      "value": 449.8,
+      "pass": true,
+      "value_status": "estimated"
+     },
+     {
+      "series": "v7",
+      "category": "P3",
+      "x": null,
+      "gold": 447.5,
+      "bound": true,
+      "value": 447.5,
+      "pass": true,
+      "value_status": "estimated"
+     },
+     {
+      "series": "v7",
+      "category": "P4",
+      "x": null,
+      "gold": 450.6,
+      "bound": true,
+      "value": 450.6,
+      "pass": true,
+      "value_status": "estimated"
+     },
+     {
+      "series": "v7",
+      "category": "P5",
+      "x": null,
+      "gold": 455.0,
+      "bound": true,
+      "value": 455.0,
+      "pass": true,
+      "value_status": "estimated"
+     },
+     {
+      "series": "v7",
+      "category": "P6",
+      "x": null,
+      "gold": 446.9,
+      "bound": true,
+      "value": 446.9,
+      "pass": true,
+      "value_status": "estimated"
+     },
+     {
+      "series": "v7",
+      "category": "P7",
+      "x": null,
+      "gold": 451.2,
+      "bound": true,
+      "value": 451.2,
+      "pass": true,
+      "value_status": "estimated"
+     },
+     {
+      "series": "v7",
+      "category": "P8",
+      "x": null,
+      "gold": 448.3,
+      "bound": true,
+      "value": 448.3,
+      "pass": true,
+      "value_status": "estimated"
+     },
+     {
+      "series": "v7",
+      "category": "P9",
+      "x": null,
+      "gold": 453.7,
+      "bound": true,
+      "value": 453.7,
+      "pass": true,
+      "value_status": "estimated"
+     },
+     {
+      "series": "v8 草稿",
+      "category": "P1",
+      "x": null,
+      "gold": 450.4,
+      "bound": true,
+      "value": 450.4,
+      "pass": true,
+      "value_status": "estimated"
+     },
+     {
+      "series": "v8 草稿",
+      "category": "P2",
+      "x": null,
+      "gold": 450.9,
+      "bound": true,
+      "value": 450.9,
+      "pass": true,
+      "value_status": "estimated"
+     },
+     {
+      "series": "v8 草稿",
+      "category": "P3",
+      "x": null,
+      "gold": 449.7,
+      "bound": true,
+      "value": 449.7,
+      "pass": true,
+      "value_status": "estimated"
+     },
+     {
+      "series": "v8 草稿",
+      "category": "P4",
+      "x": null,
+      "gold": 450.2,
+      "bound": true,
+      "value": 450.2,
+      "pass": true,
+      "value_status": "estimated"
+     },
+     {
+      "series": "v8 草稿",
+      "category": "P5",
+      "x": null,
+      "gold": 451.6,
+      "bound": true,
+      "value": 451.6,
+      "pass": true,
+      "value_status": "estimated"
+     },
+     {
+      "series": "v8 草稿",
+      "category": "P6",
+      "x": null,
+      "gold": 449.3,
+      "bound": true,
+      "value": 449.3,
+      "pass": true,
+      "value_status": "estimated"
+     },
+     {
+      "series": "v8 草稿",
+      "category": "P7",
+      "x": null,
+      "gold": 450.8,
+      "bound": true,
+      "value": 450.8,
+      "pass": true,
+      "value_status": "estimated"
+     },
+     {
+      "series": "v8 草稿",
+      "category": "P8",
+      "x": null,
+      "gold": 449.9,
+      "bound": true,
+      "value": 449.9,
+      "pass": true,
+      "value_status": "estimated"
+     },
+     {
+      "series": "v8 草稿",
+      "category": "P9",
+      "x": null,
+      "gold": 451.1,
+      "bound": true,
+      "value": 451.1,
+      "pass": true,
+      "value_status": "estimated"
+     }
+    ]
+   },
+   {
+    "image": "s03-wafer-defect-review/assets/defect-density-trend.png",
+    "printed": false,
+    "points": 20,
+    "bound": 20,
+    "pass": 20,
+    "answer_points": 20,
+    "rows": [
+     {
+      "series": "Line 1",
+      "category": "W38",
+      "x": null,
+      "gold": 0.12,
+      "bound": true,
+      "value": 0.12,
+      "pass": true,
+      "value_status": "estimated"
+     },
+     {
+      "series": "Line 1",
+      "category": "W39",
+      "x": null,
+      "gold": 0.11,
+      "bound": true,
+      "value": 0.11,
+      "pass": true,
+      "value_status": "estimated"
+     },
+     {
+      "series": "Line 1",
+      "category": "W40",
+      "x": null,
+      "gold": 0.13,
+      "bound": true,
+      "value": 0.13,
+      "pass": true,
+      "value_status": "estimated"
+     },
+     {
+      "series": "Line 1",
+      "category": "W41",
+      "x": null,
+      "gold": 0.1,
+      "bound": true,
+      "value": 0.1,
+      "pass": true,
+      "value_status": "estimated"
+     },
+     {
+      "series": "Line 1",
+      "category": "W42",
+      "x": null,
+      "gold": 0.09,
+      "bound": true,
+      "value": 0.09,
+      "pass": true,
+      "value_status": "estimated"
+     },
+     {
+      "series": "Line 1",
+      "category": "W43",
+      "x": null,
+      "gold": 0.11,
+      "bound": true,
+      "value": 0.11,
+      "pass": true,
+      "value_status": "estimated"
+     },
+     {
+      "series": "Line 1",
+      "category": "W44",
+      "x": null,
+      "gold": 0.14,
+      "bound": true,
+      "value": 0.14,
+      "pass": true,
+      "value_status": "estimated"
+     },
+     {
+      "series": "Line 1",
+      "category": "W45",
+      "x": null,
+      "gold": 0.16,
+      "bound": true,
+      "value": 0.16,
+      "pass": true,
+      "value_status": "estimated"
+     },
+     {
+      "series": "Line 1",
+      "category": "W46",
+      "x": null,
+      "gold": 0.12,
+      "bound": true,
+      "value": 0.12,
+      "pass": true,
+      "value_status": "estimated"
+     },
+     {
+      "series": "Line 1",
+      "category": "W47",
+      "x": null,
+      "gold": 0.1,
+      "bound": true,
+      "value": 0.1,
+      "pass": true,
+      "value_status": "estimated"
+     },
+     {
+      "series": "Line 2",
+      "category": "W38",
+      "x": null,
+      "gold": 0.08,
+      "bound": true,
+      "value": 0.08,
+      "pass": true,
+      "value_status": "estimated"
+     },
+     {
+      "series": "Line 2",
+      "category": "W39",
+      "x": null,
+      "gold": 0.09,
+      "bound": true,
+      "value": 0.09,
+      "pass": true,
+      "value_status": "estimated"
+     },
+     {
+      "series": "Line 2",
+      "category": "W40",
+      "x": null,
+      "gold": 0.08,
+      "bound": true,
+      "value": 0.08,
+      "pass": true,
+      "value_status": "estimated"
+     },
+     {
+      "series": "Line 2",
+      "category": "W41",
+      "x": null,
+      "gold": 0.1,
+      "bound": true,
+      "value": 0.1,
+      "pass": true,
+      "value_status": "estimated"
+     },
+     {
+      "series": "Line 2",
+      "category": "W42",
+      "x": null,
+      "gold": 0.09,
+      "bound": true,
+      "value": 0.09,
+      "pass": true,
+      "value_status": "estimated"
+     },
+     {
+      "series": "Line 2",
+      "category": "W43",
+      "x": null,
+      "gold": 0.08,
+      "bound": true,
+      "value": 0.08,
+      "pass": true,
+      "value_status": "estimated"
+     },
+     {
+      "series": "Line 2",
+      "category": "W44",
+      "x": null,
+      "gold": 0.07,
+      "bound": true,
+      "value": 0.07,
+      "pass": true,
+      "value_status": "estimated"
+     },
+     {
+      "series": "Line 2",
+      "category": "W45",
+      "x": null,
+      "gold": 0.09,
+      "bound": true,
+      "value": 0.09,
+      "pass": true,
+      "value_status": "estimated"
+     },
+     {
+      "series": "Line 2",
+      "category": "W46",
+      "x": null,
+      "gold": 0.08,
+      "bound": true,
+      "value": 0.08,
+      "pass": true,
+      "value_status": "estimated"
+     },
+     {
+      "series": "Line 2",
+      "category": "W47",
+      "x": null,
+      "gold": 0.07,
+      "bound": true,
+      "value": 0.07,
+      "pass": true,
+      "value_status": "estimated"
+     }
+    ]
+   },
+   {
+    "image": "s03-wafer-defect-review/assets/defect-pareto.png",
+    "printed": true,
+    "points": 6,
+    "bound": 6,
+    "pass": 6,
+    "answer_points": 6,
+    "rows": [
+     {
+      "series": null,
+      "category": "Particle",
+      "x": null,
+      "gold": 148,
+      "bound": true,
+      "value": 148.0,
+      "pass": true,
+      "value_status": "printed"
+     },
+     {
+      "series": null,
+      "category": "Bridge",
+      "x": null,
+      "gold": 62,
+      "bound": true,
+      "value": 62.0,
+      "pass": true,
+      "value_status": "printed"
+     },
+     {
+      "series": null,
+      "category": "Scratch",
+      "x": null,
+      "gold": 37,
+      "bound": true,
+      "value": 37.0,
+      "pass": true,
+      "value_status": "printed"
+     },
+     {
+      "series": null,
+      "category": "Residue",
+      "x": null,
+      "gold": 21,
+      "bound": true,
+      "value": 21.0,
+      "pass": true,
+      "value_status": "printed"
+     },
+     {
+      "series": null,
+      "category": "Pattern missing",
+      "x": null,
+      "gold": 9,
+      "bound": true,
+      "value": 9.0,
+      "pass": true,
+      "value_status": "printed"
+     },
+     {
+      "series": null,
+      "category": "Other",
+      "x": null,
+      "gold": 6,
+      "bound": true,
+      "value": 6.0,
+      "pass": true,
+      "value_status": "printed"
+     }
+    ]
+   },
+   {
+    "image": "s04-litho-cd-spc/assets/cd-histogram.png",
+    "printed": true,
+    "points": 6,
+    "bound": 6,
+    "pass": 6,
+    "answer_points": 6,
+    "rows": [
+     {
+      "series": null,
+      "category": null,
+      "x": 43.75,
+      "gold": 3,
+      "bound": true,
+      "value": 3.0,
+      "pass": true,
+      "value_status": "printed"
+     },
+     {
+      "series": null,
+      "category": null,
+      "x": 44.25,
+      "gold": 11,
+      "bound": true,
+      "value": 11.0,
+      "pass": true,
+      "value_status": "printed"
+     },
+     {
+      "series": null,
+      "category": null,
+      "x": 44.75,
+      "gold": 27,
+      "bound": true,
+      "value": 27.0,
+      "pass": true,
+      "value_status": "printed"
+     },
+     {
+      "series": null,
+      "category": null,
+      "x": 45.25,
+      "gold": 31,
+      "bound": true,
+      "value": 31.0,
+      "pass": true,
+      "value_status": "printed"
+     },
+     {
+      "series": null,
+      "category": null,
+      "x": 45.75,
+      "gold": 18,
+      "bound": true,
+      "value": 18.0,
+      "pass": true,
+      "value_status": "printed"
+     },
+     {
+      "series": null,
+      "category": null,
+      "x": 46.25,
+      "gold": 6,
+      "bound": true,
+      "value": 6.0,
+      "pass": true,
+      "value_status": "printed"
+     }
+    ]
+   },
+   {
+    "image": "s04-litho-cd-spc/assets/overlay-scatter.png",
+    "printed": false,
+    "points": 10,
+    "bound": 10,
+    "pass": 10,
+    "answer_points": 10,
+    "rows": [
+     {
+      "series": null,
+      "category": null,
+      "x": -2.1,
+      "gold": 1.2,
+      "bound": true,
+      "value": 1.2,
+      "pass": true,
+      "value_status": "estimated"
+     },
+     {
+      "series": null,
+      "category": null,
+      "x": 1.4,
+      "gold": -0.8,
+      "bound": true,
+      "value": -0.8,
+      "pass": true,
+      "value_status": "estimated"
+     },
+     {
+      "series": null,
+      "category": null,
+      "x": 0.3,
+      "gold": 2.5,
+      "bound": true,
+      "value": 2.5,
+      "pass": true,
+      "value_status": "estimated"
+     },
+     {
+      "series": null,
+      "category": null,
+      "x": 3.0,
+      "gold": 0.4,
+      "bound": true,
+      "value": 0.4,
+      "pass": true,
+      "value_status": "estimated"
+     },
+     {
+      "series": null,
+      "category": null,
+      "x": -1.2,
+      "gold": -1.9,
+      "bound": true,
+      "value": -1.9,
+      "pass": true,
+      "value_status": "estimated"
+     },
+     {
+      "series": null,
+      "category": null,
+      "x": 2.2,
+      "gold": 1.6,
+      "bound": true,
+      "value": 1.6,
+      "pass": true,
+      "value_status": "estimated"
+     },
+     {
+      "series": null,
+      "category": null,
+      "x": -0.4,
+      "gold": -0.2,
+      "bound": true,
+      "value": -0.2,
+      "pass": true,
+      "value_status": "estimated"
+     },
+     {
+      "series": null,
+      "category": null,
+      "x": 1.0,
+      "gold": -2.4,
+      "bound": true,
+      "value": -2.4,
+      "pass": true,
+      "value_status": "estimated"
+     },
+     {
+      "series": null,
+      "category": null,
+      "x": -2.8,
+      "gold": 0.9,
+      "bound": true,
+      "value": 0.9,
+      "pass": true,
+      "value_status": "estimated"
+     },
+     {
+      "series": null,
+      "category": null,
+      "x": 0.6,
+      "gold": 1.1,
+      "bound": true,
+      "value": 1.1,
+      "pass": true,
+      "value_status": "estimated"
+     }
+    ]
+   },
+   {
+    "image": "s04-litho-cd-spc/assets/xbar-chart.png",
+    "printed": false,
+    "points": 20,
+    "bound": 20,
+    "pass": 20,
+    "answer_points": 23,
+    "rows": [
+     {
+      "series": null,
+      "category": "L01",
+      "x": null,
+      "gold": 45.1,
+      "bound": true,
+      "value": 45.1,
+      "pass": true,
+      "value_status": "estimated"
+     },
+     {
+      "series": null,
+      "category": "L02",
+      "x": null,
+      "gold": 44.8,
+      "bound": true,
+      "value": 44.8,
+      "pass": true,
+      "value_status": "estimated"
+     },
+     {
+      "series": null,
+      "category": "L03",
+      "x": null,
+      "gold": 45.3,
+      "bound": true,
+      "value": 45.3,
+      "pass": true,
+      "value_status": "estimated"
+     },
+     {
+      "series": null,
+      "category": "L04",
+      "x": null,
+      "gold": 45.0,
+      "bound": true,
+      "value": 45.0,
+      "pass": true,
+      "value_status": "estimated"
+     },
+     {
+      "series": null,
+      "category": "L05",
+      "x": null,
+      "gold": 44.6,
+      "bound": true,
+      "value": 44.6,
+      "pass": true,
+      "value_status": "estimated"
+     },
+     {
+      "series": null,
+      "category": "L06",
+      "x": null,
+      "gold": 45.2,
+      "bound": true,
+      "value": 45.2,
+      "pass": true,
+      "value_status": "estimated"
+     },
+     {
+      "series": null,
+      "category": "L07",
+      "x": null,
+      "gold": 45.4,
+      "bound": true,
+      "value": 45.4,
+      "pass": true,
+      "value_status": "estimated"
+     },
+     {
+      "series": null,
+      "category": "L08",
+      "x": null,
+      "gold": 44.9,
+      "bound": true,
+      "value": 44.9,
+      "pass": true,
+      "value_status": "estimated"
+     },
+     {
+      "series": null,
+      "category": "L09",
+      "x": null,
+      "gold": 45.0,
+      "bound": true,
+      "value": 45.0,
+      "pass": true,
+      "value_status": "estimated"
+     },
+     {
+      "series": null,
+      "category": "L10",
+      "x": null,
+      "gold": 45.5,
+      "bound": true,
+      "value": 45.5,
+      "pass": true,
+      "value_status": "estimated"
+     },
+     {
+      "series": null,
+      "category": "L11",
+      "x": null,
+      "gold": 45.7,
+      "bound": true,
+      "value": 45.7,
+      "pass": true,
+      "value_status": "estimated"
+     },
+     {
+      "series": null,
+      "category": "L12",
+      "x": null,
+      "gold": 45.9,
+      "bound": true,
+      "value": 45.9,
+      "pass": true,
+      "value_status": "estimated"
+     },
+     {
+      "series": null,
+      "category": "L13",
+      "x": null,
+      "gold": 46.1,
+      "bound": true,
+      "value": 46.1,
+      "pass": true,
+      "value_status": "estimated"
+     },
+     {
+      "series": null,
+      "category": "L14",
+      "x": null,
+      "gold": 45.8,
+      "bound": true,
+      "value": 45.8,
+      "pass": true,
+      "value_status": "estimated"
+     },
+     {
+      "series": null,
+      "category": "L15",
+      "x": null,
+      "gold": 46.3,
+      "bound": true,
+      "value": 46.3,
+      "pass": true,
+      "value_status": "estimated"
+     },
+     {
+      "series": null,
+      "category": "L16",
+      "x": null,
+      "gold": 45.2,
+      "bound": true,
+      "value": 45.2,
+      "pass": true,
+      "value_status": "estimated"
+     },
+     {
+      "series": null,
+      "category": "L17",
+      "x": null,
+      "gold": 45.0,
+      "bound": true,
+      "value": 45.0,
+      "pass": true,
+      "value_status": "estimated"
+     },
+     {
+      "series": null,
+      "category": "L18",
+      "x": null,
+      "gold": 44.7,
+      "bound": true,
+      "value": 44.7,
+      "pass": true,
+      "value_status": "estimated"
+     },
+     {
+      "series": null,
+      "category": "L19",
+      "x": null,
+      "gold": 45.1,
+      "bound": true,
+      "value": 45.1,
+      "pass": true,
+      "value_status": "estimated"
+     },
+     {
+      "series": null,
+      "category": "L20",
+      "x": null,
+      "gold": 44.9,
+      "bound": true,
+      "value": 44.9,
+      "pass": true,
+      "value_status": "estimated"
+     }
+    ]
+   },
+   {
+    "image": "s05-tool-alarm-runbook/assets/alarm-count-by-tool.png",
+    "printed": true,
+    "points": 12,
+    "bound": 12,
+    "pass": 12,
+    "answer_points": 12,
+    "rows": [
+     {
+      "series": "Critical",
+      "category": "ET-01",
+      "x": null,
+      "gold": 2,
+      "bound": true,
+      "value": 2.0,
+      "pass": true,
+      "value_status": "printed"
+     },
+     {
+      "series": "Critical",
+      "category": "ET-02",
+      "x": null,
+      "gold": 1,
+      "bound": true,
+      "value": 1.0,
+      "pass": true,
+      "value_status": "printed"
+     },
+     {
+      "series": "Critical",
+      "category": "ET-03",
+      "x": null,
+      "gold": 6,
+      "bound": true,
+      "value": 6.0,
+      "pass": true,
+      "value_status": "printed"
+     },
+     {
+      "series": "Critical",
+      "category": "CVD-02",
+      "x": null,
+      "gold": 0,
+      "bound": true,
+      "value": 0.0,
+      "pass": true,
+      "value_status": "printed"
+     },
+     {
+      "series": "Critical",
+      "category": "CVD-05",
+      "x": null,
+      "gold": 1,
+      "bound": true,
+      "value": 1.0,
+      "pass": true,
+      "value_status": "printed"
+     },
+     {
+      "series": "Critical",
+      "category": "IMP-01",
+      "x": null,
+      "gold": 3,
+      "bound": true,
+      "value": 3.0,
+      "pass": true,
+      "value_status": "printed"
+     },
+     {
+      "series": "Warning",
+      "category": "ET-01",
+      "x": null,
+      "gold": 7,
+      "bound": true,
+      "value": 7.0,
+      "pass": true,
+      "value_status": "printed"
+     },
+     {
+      "series": "Warning",
+      "category": "ET-02",
+      "x": null,
+      "gold": 4,
+      "bound": true,
+      "value": 4.0,
+      "pass": true,
+      "value_status": "printed"
+     },
+     {
+      "series": "Warning",
+      "category": "ET-03",
+      "x": null,
+      "gold": 9,
+      "bound": true,
+      "value": 9.0,
+      "pass": true,
+      "value_status": "printed"
+     },
+     {
+      "series": "Warning",
+      "category": "CVD-02",
+      "x": null,
+      "gold": 5,
+      "bound": true,
+      "value": 5.0,
+      "pass": true,
+      "value_status": "printed"
+     },
+     {
+      "series": "Warning",
+      "category": "CVD-05",
+      "x": null,
+      "gold": 8,
+      "bound": true,
+      "value": 8.0,
+      "pass": true,
+      "value_status": "printed"
+     },
+     {
+      "series": "Warning",
+      "category": "IMP-01",
+      "x": null,
+      "gold": 2,
+      "bound": true,
+      "value": 2.0,
+      "pass": true,
+      "value_status": "printed"
+     }
+    ]
+   },
+   {
+    "image": "s07-fab-it-oncall/assets/incident-causes.png",
+    "printed": true,
+    "points": 5,
+    "bound": 5,
+    "pass": 5,
+    "answer_points": 5,
+    "rows": [
+     {
+      "series": null,
+      "category": "網路",
+      "x": null,
+      "gold": 3,
+      "bound": true,
+      "value": 3.0,
+      "pass": true,
+      "value_status": "printed"
+     },
+     {
+      "series": null,
+      "category": "資料庫",
+      "x": null,
+      "gold": 5,
+      "bound": true,
+      "value": 5.0,
+      "pass": true,
+      "value_status": "printed"
+     },
+     {
+      "series": null,
+      "category": "應用程式",
+      "x": null,
+      "gold": 9,
+      "bound": true,
+      "value": 9.0,
+      "pass": true,
+      "value_status": "printed"
+     },
+     {
+      "series": null,
+      "category": "設定變更",
+      "x": null,
+      "gold": 6,
+      "bound": true,
+      "value": 6.0,
+      "pass": true,
+      "value_status": "printed"
+     },
+     {
+      "series": null,
+      "category": "硬體",
+      "x": null,
+      "gold": 2,
+      "bound": true,
+      "value": 2.0,
+      "pass": true,
+      "value_status": "printed"
+     }
+    ]
+   },
+   {
+    "image": "s07-fab-it-oncall/assets/latency-p95.png",
+    "printed": false,
+    "points": 24,
+    "bound": 0,
+    "pass": 0,
+    "answer_points": 24,
+    "rows": [
+     {
+      "series": "昨日",
+      "category": "00:00",
+      "x": null,
+      "gold": 120,
+      "bound": false,
+      "value": null,
+      "pass": false,
+      "value_status": null
+     },
+     {
+      "series": "昨日",
+      "category": "02:00",
+      "x": null,
+      "gold": 118,
+      "bound": false,
+      "value": null,
+      "pass": false,
+      "value_status": null
+     },
+     {
+      "series": "昨日",
+      "category": "04:00",
+      "x": null,
+      "gold": 115,
+      "bound": false,
+      "value": null,
+      "pass": false,
+      "value_status": null
+     },
+     {
+      "series": "昨日",
+      "category": "06:00",
+      "x": null,
+      "gold": 117,
+      "bound": false,
+      "value": null,
+      "pass": false,
+      "value_status": null
+     },
+     {
+      "series": "昨日",
+      "category": "08:00",
+      "x": null,
+      "gold": 130,
+      "bound": false,
+      "value": null,
+      "pass": false,
+      "value_status": null
+     },
+     {
+      "series": "昨日",
+      "category": "10:00",
+      "x": null,
+      "gold": 162,
+      "bound": false,
+      "value": null,
+      "pass": false,
+      "value_status": null
+     },
+     {
+      "series": "昨日",
+      "category": "12:00",
+      "x": null,
+      "gold": 175,
+      "bound": false,
+      "value": null,
+      "pass": false,
+      "value_status": null
+     },
+     {
+      "series": "昨日",
+      "category": "14:00",
+      "x": null,
+      "gold": 168,
+      "bound": false,
+      "value": null,
+      "pass": false,
+      "value_status": null
+     },
+     {
+      "series": "昨日",
+      "category": "16:00",
+      "x": null,
+      "gold": 150,
+      "bound": false,
+      "value": null,
+      "pass": false,
+      "value_status": null
+     },
+     {
+      "series": "昨日",
+      "category": "18:00",
+      "x": null,
+      "gold": 142,
+      "bound": false,
+      "value": null,
+      "pass": false,
+      "value_status": null
+     },
+     {
+      "series": "昨日",
+      "category": "20:00",
+      "x": null,
+      "gold": 135,
+      "bound": false,
+      "value": null,
+      "pass": false,
+      "value_status": null
+     },
+     {
+      "series": "昨日",
+      "category": "22:00",
+      "x": null,
+      "gold": 128,
+      "bound": false,
+      "value": null,
+      "pass": false,
+      "value_status": null
+     },
+     {
+      "series": "今日",
+      "category": "00:00",
+      "x": null,
+      "gold": 125,
+      "bound": false,
+      "value": null,
+      "pass": false,
+      "value_status": null
+     },
+     {
+      "series": "今日",
+      "category": "02:00",
+      "x": null,
+      "gold": 121,
+      "bound": false,
+      "value": null,
+      "pass": false,
+      "value_status": null
+     },
+     {
+      "series": "今日",
+      "category": "04:00",
+      "x": null,
+      "gold": 119,
+      "bound": false,
+      "value": null,
+      "pass": false,
+      "value_status": null
+     },
+     {
+      "series": "今日",
+      "category": "06:00",
+      "x": null,
+      "gold": 124,
+      "bound": false,
+      "value": null,
+      "pass": false,
+      "value_status": null
+     },
+     {
+      "series": "今日",
+      "category": "08:00",
+      "x": null,
+      "gold": 141,
+      "bound": false,
+      "value": null,
+      "pass": false,
+      "value_status": null
+     },
+     {
+      "series": "今日",
+      "category": "10:00",
+      "x": null,
+      "gold": 178,
+      "bound": false,
+      "value": null,
+      "pass": false,
+      "value_status": null
+     },
+     {
+      "series": "今日",
+      "category": "12:00",
+      "x": null,
+      "gold": 196,
+      "bound": false,
+      "value": null,
+      "pass": false,
+      "value_status": null
+     },
+     {
+      "series": "今日",
+      "category": "14:00",
+      "x": null,
+      "gold": 182,
+      "bound": false,
+      "value": null,
+      "pass": false,
+      "value_status": null
+     },
+     {
+      "series": "今日",
+      "category": "16:00",
+      "x": null,
+      "gold": 160,
+      "bound": false,
+      "value": null,
+      "pass": false,
+      "value_status": null
+     },
+     {
+      "series": "今日",
+      "category": "18:00",
+      "x": null,
+      "gold": 151,
+      "bound": false,
+      "value": null,
+      "pass": false,
+      "value_status": null
+     },
+     {
+      "series": "今日",
+      "category": "20:00",
+      "x": null,
+      "gold": 140,
+      "bound": false,
+      "value": null,
+      "pass": false,
+      "value_status": null
+     },
+     {
+      "series": "今日",
+      "category": "22:00",
+      "x": null,
+      "gold": 131,
+      "bound": false,
+      "value": null,
+      "pass": false,
+      "value_status": null
+     }
+    ]
+   },
+   {
+    "image": "s07-fab-it-oncall/assets/queue-backlog.png",
+    "printed": false,
+    "points": 6,
+    "bound": 6,
+    "pass": 6,
+    "answer_points": 6,
+    "rows": [
+     {
+      "series": null,
+      "category": "05",
+      "x": null,
+      "gold": 210,
+      "bound": true,
+      "value": 210.0,
+      "pass": true,
+      "value_status": "printed"
+     },
+     {
+      "series": null,
+      "category": "06",
+      "x": null,
+      "gold": 380,
+      "bound": true,
+      "value": 380.0,
+      "pass": true,
+      "value_status": "printed"
+     },
+     {
+      "series": null,
+      "category": "07",
+      "x": null,
+      "gold": 940,
+      "bound": true,
+      "value": 940.0,
+      "pass": true,
+      "value_status": "printed"
+     },
+     {
+      "series": null,
+      "category": "08",
+      "x": null,
+      "gold": 1240,
+      "bound": true,
+      "value": 1240.0,
+      "pass": true,
+      "value_status": "printed"
+     },
+     {
+      "series": null,
+      "category": "09",
+      "x": null,
+      "gold": 860,
+      "bound": true,
+      "value": 860.0,
+      "pass": true,
+      "value_status": "printed"
+     },
+     {
+      "series": null,
+      "category": "10",
+      "x": null,
+      "gold": 410,
+      "bound": true,
+      "value": 410.0,
+      "pass": true,
+      "value_status": "printed"
+     }
+    ]
+   }
+  ],
+  "maps": [
+   {
+    "image": "s03-wafer-defect-review/assets/wafermap-center.png",
+    "chart_values_empty": true
+   },
+   {
+    "image": "s03-wafer-defect-review/assets/wafermap-edge.png",
+    "chart_values_empty": true
+   },
+   {
+    "image": "s03-wafer-defect-review/assets/wafermap-scratch.png",
+    "chart_values_empty": true
+   }
+  ]
+ },
+ "shares": {
+  "html_tables": [
+   3,
+   18
+  ],
+  "html_images": [
+   4,
+   114
+  ]
+ },
+ "averages": {
+  "distinct_images_per_document": 4.6,
+  "ocr_s_per_image": 0.42,
+  "ocr_s_per_image_by_document": {
+   "m1-sop": 0.454,
+   "deploy-zh": 0.327,
+   "s01-etch-daily-check": 0.323,
+   "s02-cvd-recipe-change": 0.375,
+   "s03-wafer-defect-review": 0.194,
+   "s04-litho-cd-spc": 0.306,
+   "s05-tool-alarm-runbook": 0.349,
+   "s06-lot-hold-release": 0.377,
+   "s07-fab-it-oncall": 0.35,
+   "p01-ds-workflow-instance": 0.863,
+   "p02-ds-monitor": 0.695,
+   "p03-apisix-dashboard": 0.474,
+   "p05-argocd-getting-started": 0.251,
+   "p06-argocd-sync-waves": 0.201,
+   "p07-harbor-gc": 0.604,
+   "p08-harbor-log-rotation": 0.549,
+   "p09-k8s-logging-zh": 0.176,
+   "p10-k8s-dashboard-zh": 1.195
+  },
+  "interpretation_requests": 92,
+  "interpretation_input_per_image": 3331,
+  "interpretation_output_per_image": 470,
+  "interpretation_latency_ms_median": 4369.5
+ }
+}

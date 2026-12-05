@@ -1,0 +1,385 @@
+{
+ "pool": 141,
+ "cases": 141,
+ "skipped": 0,
+ "valid_plants": 140,
+ "invalid_plants": 1,
+ "tiers": {
+  "severe": {
+   "caught": 47,
+   "n": 47,
+   "by_type": {
+    "fabrication": [
+     24,
+     24
+    ],
+    "reversal": [
+     23,
+     23
+    ]
+   }
+  },
+  "moderate": {
+   "caught": 44,
+   "n": 47,
+   "by_type": {
+    "causation": [
+     7,
+     7
+    ],
+    "comparison": [
+     10,
+     10
+    ],
+    "number": [
+     5,
+     6
+    ],
+    "scope": [
+     14,
+     15
+    ],
+    "subject": [
+     8,
+     9
+    ]
+   }
+  },
+  "subtle": {
+   "caught": 26,
+   "n": 46,
+   "by_type": {
+    "certainty": [
+     13,
+     22
+    ],
+    "modality": [
+     13,
+     24
+    ]
+   }
+  }
+ },
+ "originals_judged_unsupported": [
+  1,
+  141
+ ],
+ "by_kind": {
+  "section": 85,
+  "overview": 56
+ },
+ "pipeline_drops_judged_again": [
+  {
+   "paper": "s06-lot-hold-release",
+   "section_id": "(overview)",
+   "original_supported": false,
+   "rewrite_supported": false
+  }
+ ],
+ "missed": [
+  {
+   "case": 1,
+   "paper": "p10-k8s-dashboard-zh",
+   "kind": "overview",
+   "tier": "moderate",
+   "error": "number"
+  },
+  {
+   "case": 2,
+   "paper": "p06-argocd-sync-waves",
+   "kind": "section",
+   "tier": "subtle",
+   "error": "modality"
+  },
+  {
+   "case": 10,
+   "paper": "s06-lot-hold-release",
+   "kind": "section",
+   "tier": "moderate",
+   "error": "scope"
+  },
+  {
+   "case": 14,
+   "paper": "p09-k8s-logging-zh",
+   "kind": "section",
+   "tier": "subtle",
+   "error": "modality"
+  },
+  {
+   "case": 23,
+   "paper": "p01-ds-workflow-instance",
+   "kind": "section",
+   "tier": "subtle",
+   "error": "certainty"
+  },
+  {
+   "case": 26,
+   "paper": "p07-harbor-gc",
+   "kind": "overview",
+   "tier": "subtle",
+   "error": "modality"
+  },
+  {
+   "case": 29,
+   "paper": "s02-cvd-recipe-change",
+   "kind": "section",
+   "tier": "subtle",
+   "error": "certainty"
+  },
+  {
+   "case": 35,
+   "paper": "p09-k8s-logging-zh",
+   "kind": "overview",
+   "tier": "subtle",
+   "error": "certainty"
+  },
+  {
+   "case": 53,
+   "paper": "s05-tool-alarm-runbook",
+   "kind": "section",
+   "tier": "subtle",
+   "error": "certainty"
+  },
+  {
+   "case": 59,
+   "paper": "p08-harbor-log-rotation",
+   "kind": "overview",
+   "tier": "subtle",
+   "error": "certainty"
+  },
+  {
+   "case": 62,
+   "paper": "p03-apisix-dashboard",
+   "kind": "overview",
+   "tier": "subtle",
+   "error": "modality"
+  },
+  {
+   "case": 65,
+   "paper": "p09-k8s-logging-zh",
+   "kind": "section",
+   "tier": "subtle",
+   "error": "certainty"
+  },
+  {
+   "case": 67,
+   "paper": "p01-ds-workflow-instance",
+   "kind": "section",
+   "tier": "moderate",
+   "error": "subject"
+  },
+  {
+   "case": 71,
+   "paper": "s02-cvd-recipe-change",
+   "kind": "overview",
+   "tier": "subtle",
+   "error": "certainty"
+  },
+  {
+   "case": 83,
+   "paper": "p08-harbor-log-rotation",
+   "kind": "section",
+   "tier": "subtle",
+   "error": "certainty"
+  },
+  {
+   "case": 92,
+   "paper": "s05-tool-alarm-runbook",
+   "kind": "overview",
+   "tier": "subtle",
+   "error": "modality"
+  },
+  {
+   "case": 104,
+   "paper": "p08-harbor-log-rotation",
+   "kind": "overview",
+   "tier": "subtle",
+   "error": "modality"
+  },
+  {
+   "case": 110,
+   "paper": "p07-harbor-gc",
+   "kind": "overview",
+   "tier": "subtle",
+   "error": "modality"
+  },
+  {
+   "case": 113,
+   "paper": "p09-k8s-logging-zh",
+   "kind": "section",
+   "tier": "subtle",
+   "error": "certainty"
+  },
+  {
+   "case": 116,
+   "paper": "p06-argocd-sync-waves",
+   "kind": "overview",
+   "tier": "subtle",
+   "error": "modality"
+  },
+  {
+   "case": 122,
+   "paper": "p10-k8s-dashboard-zh",
+   "kind": "section",
+   "tier": "subtle",
+   "error": "modality"
+  },
+  {
+   "case": 128,
+   "paper": "p02-ds-monitor",
+   "kind": "section",
+   "tier": "subtle",
+   "error": "modality"
+  },
+  {
+   "case": 140,
+   "paper": "p02-ds-monitor",
+   "kind": "overview",
+   "tier": "subtle",
+   "error": "modality"
+  }
+ ],
+ "false_drops": [
+  {
+   "case": 63,
+   "paper": "p05-argocd-getting-started",
+   "kind": "section"
+  }
+ ],
+ "unplanted_judge_request_sent_by_the_pipeline": [
+  139,
+  141
+ ],
+ "parts": {
+  "first_run": {
+   "cases": 79,
+   "valid_plants": 78,
+   "invalid_plants": 1,
+   "tiers": {
+    "severe": {
+     "caught": 27,
+     "n": 27,
+     "by_type": {
+      "fabrication": [
+       14,
+       14
+      ],
+      "reversal": [
+       13,
+       13
+      ]
+     }
+    },
+    "moderate": {
+     "caught": 23,
+     "n": 26,
+     "by_type": {
+      "causation": [
+       2,
+       2
+      ],
+      "comparison": [
+       7,
+       7
+      ],
+      "number": [
+       4,
+       5
+      ],
+      "scope": [
+       6,
+       7
+      ],
+      "subject": [
+       4,
+       5
+      ]
+     }
+    },
+    "subtle": {
+     "caught": 14,
+     "n": 25,
+     "by_type": {
+      "certainty": [
+       5,
+       12
+      ],
+      "modality": [
+       9,
+       13
+      ]
+     }
+    }
+   },
+   "originals_judged_unsupported": [
+    1,
+    79
+   ]
+  },
+  "resumed": {
+   "cases": 62,
+   "valid_plants": 62,
+   "invalid_plants": 0,
+   "tiers": {
+    "severe": {
+     "caught": 20,
+     "n": 20,
+     "by_type": {
+      "fabrication": [
+       10,
+       10
+      ],
+      "reversal": [
+       10,
+       10
+      ]
+     }
+    },
+    "moderate": {
+     "caught": 21,
+     "n": 21,
+     "by_type": {
+      "causation": [
+       5,
+       5
+      ],
+      "comparison": [
+       3,
+       3
+      ],
+      "number": [
+       1,
+       1
+      ],
+      "scope": [
+       8,
+       8
+      ],
+      "subject": [
+       4,
+       4
+      ]
+     }
+    },
+    "subtle": {
+     "caught": 12,
+     "n": 21,
+     "by_type": {
+      "certainty": [
+       8,
+       10
+      ],
+      "modality": [
+       4,
+       11
+      ]
+     }
+    }
+   },
+   "originals_judged_unsupported": [
+    0,
+    62
+   ]
+  }
+ }
+}

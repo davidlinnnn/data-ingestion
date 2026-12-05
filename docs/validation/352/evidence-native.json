@@ -1,0 +1,376 @@
+{
+ "documents": {
+  "m1-sop": {
+   "blocks": 6,
+   "omitted": 0,
+   "checks": {
+    "validate (check_content, COVERAGE, ARTIFACT) in the run": "passed",
+    "check_content and COVERAGE again": "passed",
+    "text differs or a line in part (misdelivered)": [],
+    "delivered twice": [],
+    "setext read as breaks": [],
+    "reparse differences (strict)": []
+   },
+   "controls": {
+    "a dropped block fails COVERAGE": true,
+    "a changed text is misdelivered": true,
+    "a block delivered twice is caught": true
+   },
+   "pass": true
+  },
+  "runbook-en": {
+   "blocks": 14,
+   "omitted": 3,
+   "checks": {
+    "validate (check_content, COVERAGE, ARTIFACT) in the run": "passed",
+    "check_content and COVERAGE again": "passed",
+    "text differs or a line in part (misdelivered)": [],
+    "delivered twice": [],
+    "setext read as breaks": [],
+    "reparse differences (strict)": []
+   },
+   "controls": {
+    "a dropped block fails COVERAGE": true,
+    "a changed text is misdelivered": true,
+    "a block delivered twice is caught": true,
+    "an omitted range given another reason fails COVERAGE": true
+   },
+   "pass": true
+  },
+  "deploy-zh": {
+   "blocks": 13,
+   "omitted": 0,
+   "checks": {
+    "validate (check_content, COVERAGE, ARTIFACT) in the run": "passed",
+    "check_content and COVERAGE again": "passed",
+    "text differs or a line in part (misdelivered)": [],
+    "delivered twice": [],
+    "setext read as breaks": [],
+    "reparse differences (strict)": []
+   },
+   "controls": {
+    "a dropped block fails COVERAGE": true,
+    "a changed text is misdelivered": true,
+    "a block delivered twice is caught": true
+   },
+   "pass": true
+  },
+  "s01-etch-daily-check": {
+   "blocks": 41,
+   "omitted": 1,
+   "checks": {
+    "validate (check_content, COVERAGE, ARTIFACT) in the run": "passed",
+    "check_content and COVERAGE again": "passed",
+    "text differs or a line in part (misdelivered)": [],
+    "delivered twice": [],
+    "setext read as breaks": [],
+    "reparse differences (strict)": []
+   },
+   "controls": {
+    "a dropped block fails COVERAGE": true,
+    "a changed text is misdelivered": true,
+    "a block delivered twice is caught": true,
+    "an omitted range given another reason fails COVERAGE": true
+   },
+   "pass": true
+  },
+  "s02-cvd-recipe-change": {
+   "blocks": 36,
+   "omitted": 0,
+   "checks": {
+    "validate (check_content, COVERAGE, ARTIFACT) in the run": "passed",
+    "check_content and COVERAGE again": "passed",
+    "text differs or a line in part (misdelivered)": [],
+    "delivered twice": [],
+    "setext read as breaks": [],
+    "reparse differences (strict)": []
+   },
+   "controls": {
+    "a dropped block fails COVERAGE": true,
+    "a changed text is misdelivered": true,
+    "a block delivered twice is caught": true
+   },
+   "pass": true
+  },
+  "s03-wafer-defect-review": {
+   "blocks": 38,
+   "omitted": 0,
+   "checks": {
+    "validate (check_content, COVERAGE, ARTIFACT) in the run": "passed",
+    "check_content and COVERAGE again": "passed",
+    "text differs or a line in part (misdelivered)": [],
+    "delivered twice": [],
+    "setext read as breaks": [],
+    "reparse differences (strict)": []
+   },
+   "controls": {
+    "a dropped block fails COVERAGE": true,
+    "a changed text is misdelivered": true,
+    "a block delivered twice is caught": true
+   },
+   "pass": true
+  },
+  "s04-litho-cd-spc": {
+   "blocks": 31,
+   "omitted": 0,
+   "checks": {
+    "validate (check_content, COVERAGE, ARTIFACT) in the run": "passed",
+    "check_content and COVERAGE again": "passed",
+    "text differs or a line in part (misdelivered)": [],
+    "delivered twice": [],
+    "setext read as breaks": [],
+    "reparse differences (strict)": []
+   },
+   "controls": {
+    "a dropped block fails COVERAGE": true,
+    "a changed text is misdelivered": true,
+    "a block delivered twice is caught": true
+   },
+   "pass": true
+  },
+  "s05-tool-alarm-runbook": {
+   "blocks": 30,
+   "omitted": 0,
+   "checks": {
+    "validate (check_content, COVERAGE, ARTIFACT) in the run": "passed",
+    "check_content and COVERAGE again": "passed",
+    "text differs or a line in part (misdelivered)": [],
+    "delivered twice": [],
+    "setext read as breaks": [],
+    "reparse differences (strict)": []
+   },
+   "controls": {
+    "a dropped block fails COVERAGE": true,
+    "a changed text is misdelivered": true,
+    "a block delivered twice is caught": true
+   },
+   "pass": true
+  },
+  "s06-lot-hold-release": {
+   "blocks": 22,
+   "omitted": 2,
+   "checks": {
+    "validate (check_content, COVERAGE, ARTIFACT) in the run": "passed",
+    "check_content and COVERAGE again": "passed",
+    "text differs or a line in part (misdelivered)": [],
+    "delivered twice": [],
+    "setext read as breaks": [],
+    "reparse differences (strict)": []
+   },
+   "controls": {
+    "a dropped block fails COVERAGE": true,
+    "a changed text is misdelivered": true,
+    "a block delivered twice is caught": true,
+    "an omitted range given another reason fails COVERAGE": true
+   },
+   "pass": true
+  },
+  "s07-fab-it-oncall": {
+   "blocks": 26,
+   "omitted": 1,
+   "checks": {
+    "validate (check_content, COVERAGE, ARTIFACT) in the run": "passed",
+    "check_content and COVERAGE again": "passed",
+    "text differs or a line in part (misdelivered)": [],
+    "delivered twice": [],
+    "setext read as breaks": [],
+    "reparse differences (strict)": []
+   },
+   "controls": {
+    "a dropped block fails COVERAGE": true,
+    "a changed text is misdelivered": true,
+    "a block delivered twice is caught": true,
+    "an omitted range given another reason fails COVERAGE": true
+   },
+   "pass": true
+  },
+  "p01-ds-workflow-instance": {
+   "blocks": 32,
+   "omitted": 0,
+   "checks": {
+    "validate (check_content, COVERAGE, ARTIFACT) in the run": "passed",
+    "check_content and COVERAGE again": "passed",
+    "text differs or a line in part (misdelivered)": [],
+    "delivered twice": [],
+    "setext read as breaks": [],
+    "reparse differences (strict)": []
+   },
+   "controls": {
+    "a dropped block fails COVERAGE": true,
+    "a changed text is misdelivered": true,
+    "a block delivered twice is caught": true
+   },
+   "pass": true
+  },
+  "p02-ds-monitor": {
+   "blocks": 22,
+   "omitted": 0,
+   "checks": {
+    "validate (check_content, COVERAGE, ARTIFACT) in the run": "passed",
+    "check_content and COVERAGE again": "passed",
+    "text differs or a line in part (misdelivered)": [],
+    "delivered twice": [],
+    "setext read as breaks": [],
+    "reparse differences (strict)": []
+   },
+   "controls": {
+    "a dropped block fails COVERAGE": true,
+    "a changed text is misdelivered": true,
+    "a block delivered twice is caught": true
+   },
+   "pass": true
+  },
+  "p03-apisix-dashboard": {
+   "blocks": 55,
+   "omitted": 2,
+   "checks": {
+    "validate (check_content, COVERAGE, ARTIFACT) in the run": "passed",
+    "check_content and COVERAGE again": "passed",
+    "text differs or a line in part (misdelivered)": [],
+    "delivered twice": [],
+    "setext read as breaks": [],
+    "reparse differences (strict)": []
+   },
+   "controls": {
+    "a dropped block fails COVERAGE": true,
+    "a changed text is misdelivered": true,
+    "a block delivered twice is caught": true,
+    "an omitted range given another reason fails COVERAGE": true
+   },
+   "pass": true
+  },
+  "p04-apisix-zipkin": {
+   "blocks": 66,
+   "omitted": 2,
+   "checks": {
+    "validate (check_content, COVERAGE, ARTIFACT) in the run": "passed",
+    "check_content and COVERAGE again": "passed",
+    "text differs or a line in part (misdelivered)": [],
+    "delivered twice": [],
+    "setext read as breaks": [],
+    "reparse differences (strict)": []
+   },
+   "controls": {
+    "a dropped block fails COVERAGE": true,
+    "a changed text is misdelivered": true,
+    "a block delivered twice is caught": true,
+    "an omitted range given another reason fails COVERAGE": true
+   },
+   "pass": true
+  },
+  "p05-argocd-getting-started": {
+   "blocks": 93,
+   "omitted": 0,
+   "checks": {
+    "validate (check_content, COVERAGE, ARTIFACT) in the run": "passed",
+    "check_content and COVERAGE again": "passed",
+    "text differs or a line in part (misdelivered)": [],
+    "delivered twice": [],
+    "setext read as breaks": [],
+    "reparse differences (strict)": []
+   },
+   "controls": {
+    "a dropped block fails COVERAGE": true,
+    "a changed text is misdelivered": true,
+    "a block delivered twice is caught": true
+   },
+   "pass": true
+  },
+  "p06-argocd-sync-waves": {
+   "blocks": 97,
+   "omitted": 0,
+   "checks": {
+    "validate (check_content, COVERAGE, ARTIFACT) in the run": "passed",
+    "check_content and COVERAGE again": "passed",
+    "text differs or a line in part (misdelivered)": [],
+    "delivered twice": [],
+    "setext read as breaks": [],
+    "reparse differences (strict)": []
+   },
+   "controls": {
+    "a dropped block fails COVERAGE": true,
+    "a changed text is misdelivered": true,
+    "a block delivered twice is caught": true
+   },
+   "pass": true
+  },
+  "p07-harbor-gc": {
+   "blocks": 44,
+   "omitted": 1,
+   "checks": {
+    "validate (check_content, COVERAGE, ARTIFACT) in the run": "passed",
+    "check_content and COVERAGE again": "passed",
+    "text differs or a line in part (misdelivered)": [],
+    "delivered twice": [],
+    "setext read as breaks": [],
+    "reparse differences (strict)": []
+   },
+   "controls": {
+    "a dropped block fails COVERAGE": true,
+    "a changed text is misdelivered": true,
+    "a block delivered twice is caught": true,
+    "an omitted range given another reason fails COVERAGE": true
+   },
+   "pass": true
+  },
+  "p08-harbor-log-rotation": {
+   "blocks": 43,
+   "omitted": 1,
+   "checks": {
+    "validate (check_content, COVERAGE, ARTIFACT) in the run": "passed",
+    "check_content and COVERAGE again": "passed",
+    "text differs or a line in part (misdelivered)": [],
+    "delivered twice": [],
+    "setext read as breaks": [],
+    "reparse differences (strict)": []
+   },
+   "controls": {
+    "a dropped block fails COVERAGE": true,
+    "a changed text is misdelivered": true,
+    "a block delivered twice is caught": true,
+    "an omitted range given another reason fails COVERAGE": true
+   },
+   "pass": true
+  },
+  "p09-k8s-logging-zh": {
+   "blocks": 126,
+   "omitted": 69,
+   "checks": {
+    "validate (check_content, COVERAGE, ARTIFACT) in the run": "passed",
+    "check_content and COVERAGE again": "passed",
+    "text differs or a line in part (misdelivered)": [],
+    "delivered twice": [],
+    "setext read as breaks": [],
+    "reparse differences (strict)": []
+   },
+   "controls": {
+    "a dropped block fails COVERAGE": true,
+    "a changed text is misdelivered": true,
+    "a block delivered twice is caught": true,
+    "an omitted range given another reason fails COVERAGE": true
+   },
+   "pass": true
+  },
+  "p10-k8s-dashboard-zh": {
+   "blocks": 82,
+   "omitted": 61,
+   "checks": {
+    "validate (check_content, COVERAGE, ARTIFACT) in the run": "passed",
+    "check_content and COVERAGE again": "passed",
+    "text differs or a line in part (misdelivered)": [],
+    "delivered twice": [],
+    "setext read as breaks": [],
+    "reparse differences (strict)": []
+   },
+   "controls": {
+    "a dropped block fails COVERAGE": true,
+    "a changed text is misdelivered": true,
+    "a block delivered twice is caught": true,
+    "an omitted range given another reason fails COVERAGE": true
+   },
+   "pass": true
+  }
+ },
+ "all_pass": true,
+ "controls_run": 70
+}
