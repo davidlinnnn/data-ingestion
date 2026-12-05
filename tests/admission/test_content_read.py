@@ -532,6 +532,7 @@ async def health_while_reading(conn, pool) -> list[float]:
     heart = asyncio.create_task(beat())
     dog = threading.Thread(target=watchdog, name="dbg-watchdog", daemon=True)
     dog.start()
+    gc.freeze()  # the #386 fix, to see it against the same heap
     try:
         async with client(pool, slow) as api:
             reading = asyncio.create_task(api.get(f"/v1/documents/{uid}/revisions/{crv}"))
@@ -549,6 +550,7 @@ async def health_while_reading(conn, pool) -> list[float]:
         stop.set()
         heart.cancel()
         gc.callbacks.remove(on_gc)
+        gc.unfreeze()
     assert (read.status_code, len(read.content)) == (200, len(big))
     gaps = [later - earlier for earlier, later in itertools.pairwise(answered)]
     worst = max(range(len(gaps)), key=gaps.__getitem__)
