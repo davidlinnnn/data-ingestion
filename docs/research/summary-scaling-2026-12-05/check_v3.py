@@ -10,10 +10,11 @@ beside it.
 1. plan: the chunks and section targets @3 computes from the stored section texts, against the
    ones @2 stored; and whether every map request's outline is still the whole outline (then the
    map prompt is @2's, word for word).
+   The overview target @3 asks for, against the one @2 recorded.
 2. tokens: every request of the run rebuilt from sections.json and record.json, its size()
    divided by 2.6 (English characters a token) plus a fixed overhead per request of each step,
    fitted on the English documents, against the run's usage.prompt_tokens per step. Repeated for
-   CJK weights 13/7 (2.6/1.4), 2.6 and 3. A run whose usage is not a model's (the DEV fake) is
+   CJK weights 13/7 (2.6/1.4), 2.6, 3, 3.5 and 4. A run whose usage is not a model's (the DEV fake) is
    left out.
 """
 
@@ -28,7 +29,7 @@ from kp_canonicalization.methods import document_summary as ds
 
 CHARS_PER_TOKEN = 2.6
 STEPS = ("map", "verify", "repair", "reduce")
-WEIGHTS = (2.6 / 1.4, 2.6, 3)
+WEIGHTS = (2.6 / 1.4, 2.6, 3, 3.5, 4)
 
 
 def load(path: str) -> dict:
@@ -101,6 +102,11 @@ def main(paths: list[str]) -> None:
         name = path.split("/documents/")[-1].split("/")[0]
         doc, record = load(path), load(path.rsplit("/", 1)[0] + "/record.json")
         same = plan(name, doc)
+        kept = sum(bool(f["text"]) for s in record["sections"] for f in s["fates"])
+        total = sum(ds.size(s["text"]) for s in doc["sections"])
+        new = min(kept, ds.overview_target(total)) if kept else 0
+        print(f"overview {name}: size {total}, kept {kept}, "
+              f"target @2 {record['overview']['target']} -> @3 {new}")  # fmt: skip
         out, steps = requests(doc, record), record["steps"]
         rebuilt = all(len(out[s]) == steps.get(s, {}).get("calls", 0) for s in STEPS)
         cjk = sum(len(ds.CJK.findall(t)) for v in out.values() for t in v)
