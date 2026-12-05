@@ -458,11 +458,13 @@ def summaries(fake: bool) -> dict[str, dict]:
     return found
 
 
-async def a7(fake: bool) -> int:
+async def a7(fake: bool, resume: bool = False) -> int:
     """#199's A7 on every kept sentence (t5b.candidates), in the order of a seeded sample of the
     whole pool (seed 155, #199's), each planted by #199's three tiers in turn (its kind_of) on the
     DEV model and judged with the production verify request, the original beside it; every
-    sentence the pipeline dropped is judged again (t5b.judged's again())."""
+    sentence the pipeline dropped is judged again (t5b.judged's again()). With resume, only the
+    cases the earlier run skipped are sent (same numbers, so the same tier and judge requests);
+    the rest and the drops' verdicts are kept from that run, which is saved as a7-first.json."""
     score199 = _load("score199", REPO / "docs/validation/199/score.py")
     t5b.ERRORS = {k: v for errors in score199.SEVERITY.values() for k, v in errors.items()}
     Meter.fake, Meter.phase, Meter.doc = fake, "a7", None
@@ -511,9 +513,18 @@ async def a7(fake: bool) -> int:
                         result["rewrite_supported"] = v[0][0]
                     return result
 
-            cases = await asyncio.gather(*(case(n, c) for n, c in enumerate(sample)))
-            dropped = [d for s in found.values() for d in t5b.drops(s)]
-            redropped = await asyncio.gather(*(again(d) for d in dropped))
+            if resume:
+                first = json.loads((DATA / "dev/a7.json").read_text())
+                assert first["pool"] == len(pool)
+                (DATA / "dev/a7-first.json").write_text(json.dumps(first, ensure_ascii=False, indent=1))
+                todo = [c["case"] for c in first["cases"] if "skipped" in c]
+                done = {r["case"]: r for r in await asyncio.gather(*(case(n, sample[n]) for n in todo))}
+                cases = [done.get(c["case"], c) for c in first["cases"]]
+                redropped = first["pipeline_drops"]
+            else:
+                cases = await asyncio.gather(*(case(n, c) for n, c in enumerate(sample)))
+                dropped = [d for s in found.values() for d in t5b.drops(s)]
+                redropped = await asyncio.gather(*(again(d) for d in dropped))
     finally:
         server.shutdown()
     out = DATA / ("dry" if fake else "dev")
@@ -673,7 +684,10 @@ def main(argv: list[str]) -> int:
     if command == "dev":
         return asyncio.run(workflow(rest, fake=False))
     if command == "a7":
-        return asyncio.run(a7(fake="--fake" in rest))
+        if "--resume" in rest:  # the main line's ceiling for finishing A7 (2026-12-06)
+            global CAP_USD
+            CAP_USD = 4.5
+        return asyncio.run(a7(fake="--fake" in rest, resume="--resume" in rest))
     if command == "q22":
         return asyncio.run(q22())
     if command == "estimate":

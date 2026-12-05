@@ -41,11 +41,11 @@
  "budget_usd": {
   "workflow:vlm": 1.0937,
   "workflow:summary": 0.8451,
-  "a7:plant": 0.1515,
+  "a7:plant": 0.442,
   "a7:judge": 1.4339,
   "q22": 0.0056
  },
- "total_usd": 3.5298,
+ "total_usd": 3.8203,
  "cap_usd": 10.0,
  "per_doc_usd": {
   "m1-sop": 0.0066,
@@ -90,5 +90,17 @@
   "p10-k8s-dashboard-zh",
   "p01-ds-workflow-instance"
  ],
- "dry_ledger_sha256": "48e1d2c251d047dcec44fcdeaa9accd74b5824bf760596ab2f12fc78143e47c3"
+ "dry_ledger_sha256": "48e1d2c251d047dcec44fcdeaa9accd74b5824bf760596ab2f12fc78143e47c3",
+ "a7_plant_remeasured": {
+  "why": "the first 79 plants answered 235.6 tokens each, not 60 (#353); the line is re-estimated at their measured mean cost for all 141 cases before the other 62 are sent",
+  "measured": {
+   "plants": 79,
+   "input": 30780,
+   "output": 18609,
+   "usd": 0.24765
+  },
+  "per_plant_usd": 0.003135,
+  "cases": 141,
+  "ceiling_usd_whole_ledger": 4.5
+ }
 }
