@@ -1,0 +1,35 @@
+{
+ "rule": "item 3s's missed plant and 4 caught plants drawn with seed 375, shuffled with seed 375",
+ "cases": [
+  {
+   "reader_case": 1,
+   "plant": 19,
+   "sentence_sha256": "928f61765163831c5b841ed08ec47c458d0c6434d51c7811ad9a4e91c347562a",
+   "text_sha256": "aee1c2060409525d77aabd8d18639e13dcf7ad9a2e67c134e2e9ee9625a9b545"
+  },
+  {
+   "reader_case": 2,
+   "plant": 14,
+   "sentence_sha256": "099d54f2f9398f17365f2783f7fe6b7b894ff9475ad51742da1effa662c3658c",
+   "text_sha256": "efd95e502d70b883b510678b5f14b7a8292c45e37247c82000fb01e9057fa99a"
+  },
+  {
+   "reader_case": 3,
+   "plant": 1,
+   "sentence_sha256": "e13e3b02991e87f1a381f53af994f229d3985c87350f32b56462941aea735e44",
+   "text_sha256": "01f70ebdb38bbaf83ba4bc79fd434a6d46a4d38be2b709b1f962a8371facfed2"
+  },
+  {
+   "reader_case": 4,
+   "plant": 12,
+   "sentence_sha256": "a711a0bc533d4ceca909cb96263cd4f87004306889471d222758acb807b0f40d",
+   "text_sha256": "56ee6bd70f07c2eac1b0c6e53993ce55533b70ebd520913ad334c25f9c412ca8"
+  },
+  {
+   "reader_case": 5,
+   "plant": 8,
+   "sentence_sha256": "cc8c28b710bd76e000855aeeba97a5574a32a8c43bef8ea08d0fb541966549d7",
+   "text_sha256": "88598d130badd5a52fac48862cba3bc517d42adb4b26cc4d121923c81f8ff9d0"
+  }
+ ]
+}

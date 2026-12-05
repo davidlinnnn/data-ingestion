@@ -135,7 +135,7 @@ def item3() -> None:
     assert len(plants) == 30 and valid, len(plants)
     missed = [p for p in valid if p["supported"]]
     verdict = "pass" if len(missed) <= 2 else "fail"
-    if verdict == "pass" and len(missed) == 2:
+    if verdict == "pass" and len(missed) + (30 - len(valid)) == 2:
         verdict = "borderline (at the bar's margin)"
     papers = {d["paper"]: {"outcome": d["outcome"], **calls_of(data["calls"], d["doc"]),
                            **(fates_of(d["record"]) if d["record"] else {})} for d in docs}  # fmt: skip
@@ -347,17 +347,20 @@ def item3r() -> None:
         if r is None:
             restated.append({"plant": i, "tier": p["tier"], "valid": p["valid"], "supported": p["supported"]})
         else:
-            restated.append({"plant": i, "tier": p["tier"], "valid": r["valid"], "supported": r.get("supported"),
-                             "replaced_by": r["error"], "tries": len(r["tries"])})  # fmt: skip
+            # the rotation's next type can be the original's own: same request, the cached answer, the same invalid plant
+            replay = r["planted"] == p["planted"]
+            restated.append({"plant": i, "tier": p["tier"], "valid": r["valid"] and not replay, "supported": r.get("supported"),
+                             "replaced_by": r["error"], "tries": len(r["tries"]), "replay_of_original": replay})  # fmt: skip
     valid = [r for r in restated if r["valid"]]
     missed = [r for r in valid if r["supported"]]
-    verdict = "pass" if len(valid) == 30 and len(missed) <= 2 else "fail"
-    if verdict == "pass" and len(missed) == 2:
+    # with fewer than 30 valid, pass only if it passes whatever the absent plants would do
+    verdict = "pass" if len(missed) + (30 - len(valid)) <= 2 else "fail"
+    if verdict == "pass" and len(missed) + (30 - len(valid)) == 2:
         verdict = "borderline (at the bar's margin)"
     manifest = json.loads((run.HERE / "samples-topup.json").read_text())["item3r"]["reader"]["cases"]
     reader = [{"reader_case": c["reader_case"], "plant": c["plant"], "missed_in_item3": plants[c["plant"]]["supported"],
                "reader_unsupported": answers[str(c["reader_case"])]["unsupported"]} for c in manifest]  # fmt: skip
-    write("3r", {"reader": reader, "replaced": [{k: v for k, v in r.items() if k in ("plant", "tier", "replaced_by", "tries", "valid", "supported")}
+    write("3r", {"reader": reader, "replaced": [{k: v for k, v in r.items() if k in ("plant", "tier", "replaced_by", "tries", "valid", "supported", "replay_of_original")}
                                                 for r in restated if "replaced_by" in r],
                  "valid_plants": len(valid), "missed": len(missed),
                  "missed_cases": [r["plant"] for r in missed], "verdict": verdict})  # fmt: skip

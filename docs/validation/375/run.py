@@ -675,6 +675,29 @@ def reader_pack() -> dict:
                        "text_sha256": sha(c["text"])} for c in pack]}  # fmt: skip
 
 
+def reader_pack_3s() -> dict:
+    """Item 3s's missed plant and 4 caught ones drawn with SEED, shuffled with SEED, for a fresh
+    blind reader (main line, 2026-12-06): for the record only, the bar is unchanged."""
+    data = json.loads((DATA / "item3s/results.json").read_text())
+    plants = [r["plant"] for r in data["results"][1:]]
+    missed = [i for i, p in enumerate(plants) if p["valid"] and p["supported"]]
+    caught = [i for i, p in enumerate(plants) if p["valid"] and not p["supported"]]
+    assert len(missed) == 1, missed
+    cases = missed + random.Random(SEED).sample(caught, 4)
+    random.Random(SEED).shuffle(cases)
+    calls = [c for c in data["calls"] if c["doc"] == "item3s"]
+    pack = []
+    for n, i in enumerate(cases, 1):
+        text = judged_text(next(c["request"] for c in calls
+                                if f">{plants[i]['planted']}</sentence>" in prompt(c["request"])))  # fmt: skip
+        pack.append({"reader_case": n, "plant": i, "sentence": plants[i]["planted"], "text": text})
+    (READER / "pack-3s.json").write_text(json.dumps([{k: c[k] for k in ("reader_case", "sentence", "text")}
+                                                      for c in pack], ensure_ascii=False, indent=1))  # fmt: skip
+    return {"rule": "item 3s's missed plant and 4 caught plants drawn with seed 375, shuffled with seed 375",
+            "cases": [{"reader_case": c["reader_case"], "plant": c["plant"], "sentence_sha256": sha(c["sentence"]),
+                       "text_sha256": sha(c["text"])} for c in pack]}  # fmt: skip
+
+
 async def plant_valid(model: Model, doc: str, text: str, tier: str, turns: Counter, judged: str) -> dict:
     """A plant of tier on text, tried up to ATTEMPTS times, each the tier's next type: valid when
     t5b.valid() and not stated() in the judged text."""
@@ -786,6 +809,8 @@ if __name__ == "__main__":
     match sys.argv[1:]:
         case ["topup"]:
             (HERE / "samples-topup.json").write_text(json.dumps(topup(), indent=1) + "\n")
+        case ["reader3s"]:
+            (HERE / "samples-reader-3s.json").write_text(json.dumps(reader_pack_3s(), indent=1) + "\n")
         case ["samples"]:
             (HERE / "samples.json").write_text(json.dumps(samples(), indent=1) + "\n")
         case ["estimate", *items]:
