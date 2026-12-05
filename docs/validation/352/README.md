@@ -38,9 +38,9 @@ allowed**.
 | `figure_type` | 91/92; 90/91 without `routing.png` | 18/18 (#211, old prompt) | **Adoptable** |
 | `caption` | 91/92 | — | **Adoptable** |
 | `description` | 88/92 | 16/18 (#233, another rubric) | **Adoptable**, limitation declared |
-| `chart_values` | 117/141 points; printed 29/29; read-off 88/112; maps 3/3 `[]` | diagnosis 83/88 (#233) | **Adopt with a declared limitation**, fix ticket below |
+| `chart_values` | 117/141 points; printed 29/29; read-off 88/112; maps 3/3 `[]` | diagnosis 83/88 (#233) | **Adopt with a declared limitation**; follow-up in § Open |
 | Document Summary, A7 | 79 of 141 cases: severe 27/27, moderate 23/26, subtle 14/25; originals judged unsupported 1/79 | severe 50/51, moderate 45/49, subtle 25/46; 3/150 (#233) | **Adopt with a declared limitation** (A7 partial) |
-| Summary rewrites | section 1/85 rewritten (1.2 %); overview 8 rewritten + 1 dropped of 57 (15.8 %) | section 6.5 % held-out, 10.5 % dev; overview 7.0 %, 5.1 % (#199) | reported, question below |
+| Summary rewrites | section 1/85 rewritten (1.2 %); overview 8 rewritten + 1 dropped of 57 (15.8 %) | section 6.5 % held-out, 10.5 % dev; overview 7.0 %, 5.1 % (#199) | reported; § Open |
 | Q22 consumer check | pass: 6/6 predicates, answer 4/4 | — | **Pass** |
 | A file near 20 MB | not run | — | **Not covered** (plan § Not covered) |
 
@@ -74,9 +74,11 @@ unit ([evidence-reproduce.json](evidence-reproduce.json)).
   Largest: `guestbook-app.png` 9 → 25 of 27, `kubectl-terminal-en.png` 2 → 12 of 14,
   `change-request-form.png` 6 → 13 of 15.
 - Images OCR finds no text in: 1 of 92, `s01-etch-daily-check/assets/ok.png`, which the gold also
-  has without text.
+  has without text. The gold's other image without text, `ng.png` (a cross mark), was read as `X`.
 - The normalisation folds 10 more units than #84's measure; its rules were written before the dry
-  run rehearsed the scorer (plan § Disclosure).
+  run rehearsed the scorer (plan § Disclosure). Unicode category So also holds `°` and the
+  squared unit signs, so the folded view also forgives a dropped `°`, which the plan's table does
+  not say. Keeping those signs gives the same 1727: none of the 10 comes from them.
 
 ## Picture Interpretation
 
@@ -145,15 +147,36 @@ extents overlap by half the smaller height" without saying against what; the rec
 transitively, `score.py` against the row's extent so far, and "against every box of the row" gives
 1822. One unit apart on `p02-ds-monitor/.../command-list.png`; the reported figure stays 1813.
 
+## Open
+
+- **`chart_values` on a time axis.** On `latency-p95.png` the hour axis came back as a numeric
+  `x` while the gold keys it by category label, so the plan's binding rule binds none of its 24
+  points. Whether the answer's shape (a printed axis label kept as `category`) or the gold's
+  keying and the binding rule should change is a follow-up's question; the text is in the
+  report to the main line.
+- **Overview rewrites.** 15.8 % of overview sentences were rewritten or dropped against #199's
+  5–7 %; this run does not say whether that is the documents' kind (procedures, short pages) or
+  the overview prompt.
+- **A7's other 62 cases** (about US$0.75) and **a file near 20 MB** (about US$90 on the DEV
+  model) wait for the user's word.
+
 ## Departures from the plan
 
 - A7 is partial (79 of 141), stopped by the planting line's 1.5x guard as the plan says.
+- The recompute agrees on every number but the row view, 1812 against 1813 (§ Independent
+  recompute); the plan said every number must agree. The plan's grouping text allows both.
+- The meter numbered its raw request files from 1 in each invocation, so later invocations (the
+  full run, Q22, A7) overwrote earlier files: of the workflow's 278 requests 26 raw files remain,
+  and the `raw` ids of the overwritten rows in the ledger and `evidence-summary.json` no longer
+  name their file. Every result is still in the run's receipts and stored objects (results, OCR
+  lines, summary records, `q22.json`, `a7.json`); the lost files held the prompts and answers as
+  sent. `run.py` now names each file by its invocation (changed after the run).
 - The first full-run command failed before any request (the order was passed as one argument);
   rerun at once with the documents named. The smoke result was kept for `s06-lot-hold-release`,
   as the plan allows; the run commit is `1376ff62` for every document.
 - `score.py`'s check that A7's judge requests equal the pipeline's was rewritten after the run:
-  the first form compared message text the meter had not kept for the workflow (it now uses the
-  receipts' `params_digest`). No scoring rule changed.
+  the first form read the overwritten raw files (it now uses the receipts' `params_digest`). No
+  scoring rule changed.
 - The judge pilot used 78k tokens per pack, so all 92 images were judged (no fallback sample).
 
 ## Raw outputs (outside git, `~/kp-data/352/`)
@@ -167,8 +190,8 @@ transitively, `score.py` against the row's extent so far, and "against every box
 | `judge/key.json` | `2e889c056e9987cce95ab49d736fee29e63073e96fd3ae4dba71d60182815d75` |
 | `judge/reader/01.json` | `785ee9a302aa470ece04c223998f06c0003407f1003f6db16ad131d2102b9fc9` |
 
-Gold: `5403f27e…9dc6` (#351). Per-document content, results, OCR lines, summaries, prompts and
-answers are under `dev/<document>/` and `raw/`.
+Gold: `5403f27e…9dc6` (#351). Per-document content, results, OCR lines, summaries and receipts
+are under `dev/<document>/`; `raw/` holds A7's requests and 26 of the workflow's (§ Departures).
 
 ## Reproduce
 
