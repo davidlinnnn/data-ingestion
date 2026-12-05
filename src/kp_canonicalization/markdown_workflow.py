@@ -77,7 +77,7 @@ class MarkdownWorkflow(PaperPdfWorkflow):
             local, vlm, summary = await asyncio.gather(
                 self._call("enrich_local", enrich_input, list[OutcomeRef], options["inference"]),
                 self._call("enrich_vlm", enrich_input, list[OutcomeRef], external["vlm"]),
-                summarize(enrich_input, plan.runtime, external["summary"]),
+                summarize(enrich_input, plan.runtime, external["summary"], self._progress),
             )
             outcomes = local + vlm + summary
             self._report("enrich", "succeeded", Progress(len(outcomes), inventory.items, "items"))
@@ -89,6 +89,7 @@ class MarkdownWorkflow(PaperPdfWorkflow):
             self._report("finalize", "succeeded", manifest_ref=done.ref, candidate=done.candidate)
             outcome = {"outcome": "complete", "manifest_ref": done.ref, "candidate": done.candidate}
         except ActivityError as err:  # as paper-pdf's
+            self._progress.stop()
             details = _failure_details(err)
             error = error_block(
                 details,

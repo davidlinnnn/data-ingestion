@@ -240,6 +240,7 @@ async def test_a_report_before_the_dispatcher_records_the_attempt_is_retried(api
         {"stage": "publish"},  # a stage canonical processing did not register
         {"request_id": "req_other"},  # not the request of the path
         {"observed_at": "2026-11-19T08:00:00"},  # no time zone
+        {"due_at": "2026-11-19T09:00:00"},  # no time zone either (#389)
     ],
 )
 async def test_a_report_that_breaks_the_contract_is_400_and_changes_nothing(api, conn, change):
@@ -353,6 +354,41 @@ async def test_an_attempt_past_its_deadline_is_progress_stalled(api, conn):
         assert [(a["kind"], a["action_owner"]) for a in stalled["attention"]] == [
             ("progress_stalled", "platform")
         ]
+
+
+async def test_progress_while_enrich_runs_keeps_the_attempt_from_stalling(api, conn):
+    """#389: canonical processing repeats `enrich running` with chunk progress while its summary
+    runs; each one moves the time the stall judgment counts from (§7.2), and carries due_at."""
+    uid, srv = await document(conn)
+    request_id = await dispatched(conn, uid, srv)
+    assert (await send(api, report(request_id, 1, "enrich", "running"))).status_code == 202
+    await conn.execute("UPDATE request SET reported_at = now() - interval '29 minutes'")
+    due = {"due_at": "2026-11-19T10:00:00Z"}
+    chunks = {"done": 600, "total": 2500, "unit": "chunks"}
+    progress = report(request_id, 2, "enrich", "running", progress=chunks) | due
+    assert (await send(api, progress)).status_code == 202
+    assert (await send(api, progress)).status_code == 200  # a resend with due_at repeats
+    async with api() as source:
+        request_body = (await source.get(f"/v1/requests/{request_id}")).json()
+    cursor = await conn.execute(
+        "SELECT now() - reported_at, last_report->>'due_at' FROM request WHERE request_id = %s",
+        (request_id,),
+    )
+    since, due_at = await cursor.fetchone()
+
+    assert 0 <= since.total_seconds() < 60 and due_at == due["due_at"]
+    assert request_body["details"]["progress"] == chunks
+
+
+async def test_a_report_without_due_at_is_stored_as_before_it_existed(api, conn):
+    request_id = await dispatched(conn, *await document(conn))
+    body = report(request_id, 1, "prepare", "running")
+    assert (await send(api, body)).status_code == 202
+    cursor = await conn.execute("SELECT last_report FROM request WHERE request_id = %s",
+                                (request_id,))  # fmt: skip
+    (stored,) = await cursor.fetchone()
+    # no due_at key: a resend of a report stored before #389 still repeats
+    assert stored == body | {"candidate": None}
 
 
 @pytest.mark.parametrize(("ended_days_ago", "status"), [(29, 200), (30, 404)])

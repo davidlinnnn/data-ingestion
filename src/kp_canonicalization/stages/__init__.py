@@ -519,6 +519,8 @@ class SummaryPlan:
     overview_share_s: float = 0.0
     # chunks a child workflow runs when the plan has more; 0, or chunks <= it: all inline (#374)
     chunks_per_child: int = 0
+    # least seconds between two progress reports while chunks complete; 0: none (#389)
+    report_every_s: float = 0.0
 
 
 @dataclass(frozen=True)
@@ -537,6 +539,7 @@ class ChunksInput:
     first: int
     last: int
     runtime: dict[str, Any]  # the Plan's, as the parent workflow has it
+    since: float = 0.0  # workflow time of the parent's last progress report, or summary start
 
 
 @dataclass(frozen=True)

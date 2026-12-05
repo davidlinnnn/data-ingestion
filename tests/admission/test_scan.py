@@ -1,11 +1,12 @@
 """The scan (#98, admission spec §9): each rule of the scan table and each row of the limit
 table, the rollback by a withdrawn version, pacing, and the scan beside a Source's resend."""
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
 from prometheus_client import REGISTRY
+from psycopg.types.json import Jsonb
 
 from kp_admission import adoption, gauges, scan
 from kp_admission.dispatcher import dispatch_due
@@ -365,3 +366,28 @@ async def test_the_documents_and_requests_gauges(conn):
     assert value("kp_admission_documents_without_current", source_id="s1") == 1
     assert value("kp_admission_requests_overdue", adopted_version="paper-pdf@1") == 2
     assert value("kp_admission_job_last_run_timestamp_seconds", job="scan")
+
+
+async def test_a_request_inside_its_own_budget_is_not_overdue_and_one_past_it_is(conn):
+    """#389: the two gauges count a request dispatched over an hour ago, and its Document, only
+    once the due_at its last report carries has passed; without one, after the hour as before."""
+    await adopt(conn, "paper-pdf@1")
+    docs = {name: await document(conn, name) for name in ("within", "past", "none")}
+    await conn.execute("UPDATE document SET created_at = now() - interval '2 hours'")
+    assert await run(conn) == {"rerun": 3}
+    assert await dispatch_due(conn, started) == 3
+    await conn.execute("UPDATE outbox SET dispatched_at = now() - interval '2 hours'")
+    now = datetime.now(UTC)
+    for name, due in (("within", now + timedelta(hours=1)), ("past", now - timedelta(minutes=1))):
+        await conn.execute(
+            "UPDATE request SET last_report = %s WHERE document_uid = %s",
+            (Jsonb({"seq": 9, "due_at": due.isoformat().replace("+00:00", "Z")}), docs[name][0]),
+        )
+    await run(conn)
+    await gauges.observe(conn)
+
+    def value(name: str, **labels: str) -> float | None:
+        return REGISTRY.get_sample_value(name, labels)
+
+    assert value("kp_admission_requests_overdue", adopted_version="paper-pdf@1") == 2
+    assert value("kp_admission_documents_without_current", source_id="s1") == 2

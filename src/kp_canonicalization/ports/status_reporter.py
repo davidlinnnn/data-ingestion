@@ -14,7 +14,7 @@ State = Literal["pending", "running", "succeeded", "failed"]
 class Progress:
     done: int
     total: int
-    unit: str  # "pages" for parse, "items" for enrich
+    unit: str  # "pages" for parse, "items" for enrich, "chunks" while the summary runs (#389)
 
 
 @dataclass(frozen=True)
@@ -33,13 +33,17 @@ class StatusReport:
     error: dict[str, Any] | None  # AIP-193 block: domain, reason, message, ...
     # {"ref", "sha256", "size"} on the last success only (#81; admission spec §7.3)
     candidate: dict[str, Any] | None = None
+    # RFC 3339 UTC: when the attempt's summary budget runs out, once planned (#389; spec §7.3)
+    due_at: str | None = None
 
     def to_json(self) -> dict[str, Any]:
         """The twelve fields, nulls kept, progress as {done, total, unit} or null; and candidate
-        only when set, so that an api that predates it still takes every other report."""
+        and due_at only when set, so that an api that predates them still takes the reports
+        without them."""
         body = asdict(self)
-        if body["candidate"] is None:
-            del body["candidate"]
+        for optional in ("candidate", "due_at"):
+            if body[optional] is None:
+                del body[optional]
         return body
 
 
