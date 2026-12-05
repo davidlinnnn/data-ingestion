@@ -32,7 +32,9 @@ the S3 stand-in: event counts, bytes and memory carry to PROD, seconds do not.
 | A long or large history | Continue-As-New checkpoints the workflow; it suits a workflow "calling many Activities" | [continue-as-new](https://docs.temporal.io/workflow-execution/continue-as-new) |
 | Versioning of a child | a Pinned parent's child on a task queue of the same version inherits that version | [worker versioning](https://docs.temporal.io/worker-versioning) |
 
-**Why child workflows, not Continue-As-New.** The summary runs inside the document's workflow,
+**Why child workflows, not Continue-As-New.** The child-workflows page gives the pattern for
+partitioning many Activities: "a Parent Workflow Execution can spawn 1,000 Child Workflow
+Executions that each spawn 1,000 Activity Executions". The summary runs inside the document's workflow,
 beside Picture OCR and Interpretation (`asyncio.gather`), and the attempt's run id keys its
 receipts, outcomes and `support_ref`: a new run would split one attempt. Children of 1,000 chunks
 keep each history below the warning and a 20 MB document at 3 to 5 children, far below 1,000.
@@ -102,7 +104,39 @@ documents at the limit in parse or finalize on one pod at once, which the 4 slot
 is not measured with four finalizes at once (the burst had at most 2).
 
 The summary worker peaked at 3,301 MiB with four 20 MB plans in `summary_sections` at once
-(998 MiB for one). With its 5 slots the worst case is about 0.2 + 5 × 0.83 = 4.3 GiB.
+(998 MiB for one). With its 5 slots the worst case is about 0.2 + 5 × 0.83 = 4.3 GiB, so its pod
+needs about 4.5 GiB if five documents at the limit can reach `summary_sections` together.
+
+## What else assumes a document finishes within 25 minutes
+
+Nothing in the canonicalization or admission code sets a workflow timeout (no
+`execution_timeout` or `run_timeout`). These do assume a shorter document, and #374 changes none
+of them (the main line decides):
+
+| Where | What | At 20 MB |
+|---|---|---|
+| `kp_admission/status.py` 262–272; the canonical pipeline's example `update_interval_s: 1800` (submission guide, around line 1041) | `progress_stalled` once a running attempt has no report for `update_interval_s` | The workflow reports nothing between enrich `running` and `succeeded`; a 20 MB summary takes about 55 to 99 minutes with a real model (#372), so the document shows `progress_stalled` after 30 minutes |
+| `kp_admission/scan.py` 47 and 281–300 | `kp_admission_requests_overdue` (dispatched more than 1 hour ago, not ended) and `kp_admission_documents_without_current` (created more than 1 hour ago) | A 20 MB document counts in both while it runs normally; an alert on either fires |
+| Markdown design E2 and §10 | Canonical within 25 minutes of upload, the burst target | Not met by a 20 MB document, by the user's ruling (its summary budget grows with size) |
+| `kp_admission/content.py` 113–115, admission spec §5.9 | Every artifact read parses the whole content object | 88 MB, 0.37 s and about 350 MB on the `api` pod per concurrent read (above) |
+
+The reconciler (`kp_admission/reconciler.py`) settles a request from its workflow's state and
+leaves a running workflow alone; the scan skips a Document with an active request.
+
+## Checks
+
+`run.py` checks each criterion as a range with a lower bound (`check()`): every history below
+both warnings, 1 to 5 children at 20 MB, the orchestration peak within 6 GiB, the read-back
+digests, four parses at once in the burst, and the budget cases' outcome and seconds. The
+inline evidence is the negative control:
+
+```sh
+.venv/bin/python docs/validation/374/run.py --check docs/validation/374/evidence-single.json docs/validation/374/evidence-burst.json
+# all criteria hold
+.venv/bin/python docs/validation/374/run.py --check docs/validation/374/evidence-single-inline.json
+# single: history 0 events 12655 not in [1, 10239]
+# single: children 0 not in [1, 5]
+```
 
 ## Rerun
 
