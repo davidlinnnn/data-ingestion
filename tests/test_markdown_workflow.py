@@ -428,9 +428,10 @@ async def test_a_summary_longer_than_the_update_interval_reports_while_its_chunk
         if (r.stage, r.state, r.progress) == ("enrich", "running", Progress(0, 1, "items"))
     ]
     planned = datetime.fromisoformat(due_at) - datetime.fromisoformat(enrich.observed_at)
-    # the summary's start + its budget (summary_budget_s for so small a plan) + overview + slack
+    # the summary's start + its budget (summary_budget_s for so small a plan) + slack, then the
+    # overview's least share (72 s for this plan since #394's SENTENCE_SIZE) and a margin
     floor = 900 + md_runtime.profile.runtime["external_start_to_close_slack_s"]
-    assert floor <= planned.total_seconds() <= floor + 60
+    assert floor <= planned.total_seconds() <= floor + 120
     # the events the reports add to the document's workflow: about 6 each inline, 9 with children
     # (the PR records them); the two runs' own counts differ by a few events
     added = await history_size(client, request_id) - await history_size(client, control_id)

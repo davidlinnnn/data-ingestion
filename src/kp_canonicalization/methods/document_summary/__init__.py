@@ -308,9 +308,8 @@ def planned(document: dict[str, Any]) -> tuple[int, int]:
     document, estimated from its plan as if every sentence were repaired and its rewrite
     verified, and every answer were used the first time: per chunk that has sentences to write,
     a map, a verify per section with a target and two per sentence; in the overview Activity,
-    _reduction() of the
-    statements of each section whose parts write statements into its sentences, then of every
-    section sentence into the overview, each listed under its heading."""
+    _reduction() of the statements of each section whose parts write statements into its
+    sentences, then of every section sentence into the overview, each listed under its heading."""
     sections = document["sections"]
     chunks = 0
     for entry in document["chunks"]:

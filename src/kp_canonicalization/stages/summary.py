@@ -75,8 +75,8 @@ def budgets(
     summary_budget_s."""
     s, n = runtime["summary_s_per_request"], runtime["summary_concurrency_per_document"]
     overview = math.ceil(overview_requests / n) * s
-    share = runtime["summary_requests_per_worker"] / n
-    rounds = max(CHUNK_ROUNDS, math.ceil(chunk_requests / max(chunks, 1) / share))
+    per_chunk = runtime["summary_requests_per_worker"] / n  # requests a chunk has at once
+    rounds = max(CHUNK_ROUNDS, math.ceil(chunk_requests / max(chunks, 1) / per_chunk))
     return max(runtime["summary_budget_s"], math.ceil(chunks / n) * rounds * s + overview), overview
 
 

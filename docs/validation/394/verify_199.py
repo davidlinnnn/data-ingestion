@@ -146,8 +146,9 @@ async def document(out: str, paper: dict) -> dict:
         "sent": dict(Counter(s for s, *_ in sent)),
         "new": dict(Counter(s for s, _, hit, _ in sent if not hit)),
         "new in part chunks": dict(Counter(s for s, _, hit, p in sent if not hit and p)),
-        "unsent": dict(Counter({kind.get(d, "map"): 0 for d in left}) + Counter(
-            {k: sum(n for d, n in left.items() if kind.get(d, "map") == k) for k in ("map", "verify", "repair")})),
+        # a digest #199 sent that is not one of its rebuilt verifies or repairs is one of its maps
+        "unsent": {k: sum(n for d, n in left.items() if kind.get(d, "map") == k)
+                   for k in ("map", "verify", "repair")},
         "resent": sum(n - 1 for n in Counter(r["params_digest"] for r in chunk_receipts).values()),
         "chunk_receipts": len(chunk_receipts),
         "split": [i for i, s in enumerate(plan["sections"]) if "parts" in s],
