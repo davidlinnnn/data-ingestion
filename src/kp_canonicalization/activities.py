@@ -7,6 +7,7 @@ report."""
 import asyncio
 from collections.abc import Awaitable, Callable
 from dataclasses import replace
+from datetime import timedelta
 from typing import Any, TypeVar
 
 from temporalio import activity
@@ -128,7 +129,8 @@ async def signal_progress(done: int) -> None:
         return
     handle = activity.client().get_workflow_handle(info.workflow_id, run_id=info.workflow_run_id)
     try:
-        await handle.signal(SUMMARY_OVERVIEW_PROGRESS, done)
+        # a server that does not answer delays the overview's next request by 10 s at most
+        await handle.signal(SUMMARY_OVERVIEW_PROGRESS, done, rpc_timeout=timedelta(seconds=10))
     except Exception as err:
         activity.logger.warning("summary progress signal failed: %s", type(err).__name__)
 

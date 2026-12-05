@@ -246,7 +246,8 @@ class PaperPdfWorkflow:
     @workflow.signal(name=SUMMARY_PROGRESS)
     def summary_progress(self, done: int) -> None:
         """A summary_chunks child's count of the plan's chunks done (#389)."""
-        self._progress.reached(done)
+        if self._progress.unit == "chunks":  # a cancelled child's late signal counts no requests
+            self._progress.reached(done)
 
     @workflow.signal(name=SUMMARY_OVERVIEW_PROGRESS)
     def summary_overview_progress(self, done: int) -> None:

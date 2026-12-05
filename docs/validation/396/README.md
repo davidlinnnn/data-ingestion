@@ -42,7 +42,9 @@ This section was committed on its own, before the script that computes the laten
 
 **Design.** The `summary_overview` Activity counts the requests it has answered. At the first
 answer 600 seconds (`REPORT_EVERY_S`, recorded on the plan as `report_every_s`) or more after the
-Activity started or after it last told, it signals its own workflow run
+workflow's last report (the workflow passes the seconds since it in `OverviewInput.since_s`, so
+the gap where the overview begins stays 600 s plus the wait for a worker and for an answer) or
+after the Activity last told, it signals its own workflow run
 `summary_overview_progress(done)` through the worker's client (`activity.client()`, with the
 Activity's `workflow_id` and `workflow_run_id`). The workflow's handler hands the count to the
 same `ChunkProgress` that reports the chunks (#389), which now counts in `requests` once the
@@ -54,15 +56,25 @@ stays the only reporter (`seq` in one place).
 - **Work, not a timer.** A signal follows an answered request only; an overview that stops
   answering signals nothing and the stall judgment shows
   (`test_overview_requests_that_stop_completing_send_no_report_and_the_stall_shows`).
-- **Bounded.** At most one signal per 600 seconds of an attempt, so at most one report per 600
-  seconds of overview. A summary shorter than 600 seconds sends none: its report sequence is
+- **Bounded.** At most one signal per 600 seconds of an attempt after the first, which comes
+  600 seconds after the workflow's last report: at most one report per 600 seconds of overview
+  plus one, and one more for each retried attempt. A summary shorter than 600 seconds sends none: its report sequence is
   unchanged (`test_a_summary_shorter_than_report_every_s_keeps_its_report_sequence`, an overview
   that sends requests, no signal in the history; the stage test
   `test_an_overview_shorter_than_report_every_s_or_planned_without_it_tells_nothing`).
 - **Retries.** A retried overview reuses its answers (`_earlier`) and counts from 0 again; the
   workflow reports only a count above the last one sent, so progress never moves back. Intake
   compares only `seq` (`reports.py`), so a lower `done` would not be refused anyway. A signal from
-  an attempt that timed out arrives after the workflow stopped counting and reports nothing.
+  an attempt that timed out arrives after the workflow stopped counting and reports nothing; a
+  late chunk signal from a cancelled `summary_chunks` child is ignored once the overview counts.
+- **A slow server.** The signal has a 10 s RPC timeout and its failure is only logged, so an
+  unreachable server delays the overview's next request by at most 10 s per signal.
+- **A failed signal.** The Activity has already moved its clock, so the next report comes 600 s
+  later; the spec states the limit (§7.3) instead of retrying the signal.
+- **Gap figures.** One overview request's gap is at most 366 s (3 attempts of the 120 s deadline
+  plus 2 s and 4 s backoff), so 966 s plus the wait for a worker between reports; across a
+  retried overview about 1,630 s plus the wait (up to 600 s the failed attempt ran, the 60 s
+  heartbeat timeout, the backoff, then 600 s plus 366 s). Computed from the profile, not measured.
 - **Replay.** A history recorded before this change has no such signal, and the workflow issues
   no new command without one, so it replays as before. A plan from before #389 has
   `report_every_s` 0, and its overview signals nothing.
@@ -97,7 +109,8 @@ test's history: the signal, the workflow task it wakes (3), the `report` Activit
 workflow task its end wakes (3). At 20 MB the summary runs at most its budget (below), at most
 39,907 s for the zh 1,200 shape: at most 66 reports of chunks and overview plus the one as the
 chunks end, so at most 670 events from reports (a chunk report from a child is about 9, #389),
-plus 4 events for each signal of a retried overview that the workflow drops. Below Temporal's
+plus one report for each retried overview (at most 2) and 4 events for each signal the workflow
+drops. Below Temporal's
 10,240 warning.
 
 **Logs and metrics.** The workflow's progress log line names the unit (`stage enrich: 12 of 120
@@ -169,8 +182,9 @@ two or more sections left out):
 | verify | 165 | 2.61 | 2.27 | 3.72 |
 
 Weighted per shape by the requests the shape sent in `rounds.py` (the chunk Activities send
-exactly what `planned()` counts; the overview sends at most that), and the rule's check of one
-value against each part's own figure:
+exactly what `planned()` counts; the overview sends at most that, a departure from the rule's
+"planned" for the overview only: the chosen 4.3 s comes from the chunks' 4.21, the same either
+way), and the rule's check of one value against each part's own figure:
 
 | Shape | Chunks: weighted p90 s | Overview: weighted p90 s | Chunks: weighted mean s | Overview: weighted mean s | Measured rounds at the means s | Budget at 4.3 s | Budget at its own p90s | Above |
 |---|---|---|---|---|---|---|---|---|

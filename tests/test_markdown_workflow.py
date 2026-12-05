@@ -25,6 +25,7 @@ from kp_canonicalization.ports.inference import Completion, FakeInference, compl
 from kp_canonicalization.ports.status_reporter import Progress
 from kp_canonicalization.profile import load_profile
 from kp_canonicalization.stages import ChunksInput, Ports, Runtime, SummaryPlan
+from kp_canonicalization.summarize import SUMMARY_PROGRESS
 from kp_canonicalization.workflow import priority, task_queue
 from tests.stages.conftest import with_runtime
 from tests.summary import answer as summary_answer
@@ -565,6 +566,30 @@ async def test_an_overview_longer_than_the_update_interval_reports_while_its_req
     assert len(spans) == len(progress)
     # the last one also spans the overview's end and the stage's report
     assert all(0 < n <= 10 for n in spans[:-1]), spans
+
+
+async def test_a_chunk_count_arriving_while_the_overview_runs_moves_no_progress(
+    client, monkeypatch, ports, md_runtime
+):
+    # a summary_chunks child cancelled at the budget may still have a chunk count in flight
+    monkeypatch.setattr("kp_canonicalization.stages.summary.REPORT_EVERY_S", EVERY)
+    overview, late = slow_overview(0.8), {}
+
+    async def answer(request: dict) -> Completion:
+        if step(request) == "reduce" and not late:
+            late["sent"] = await client.get_workflow_handle(late_id).signal(SUMMARY_PROGRESS, 10**6)
+        return await overview.complete(request)
+
+    ports = dataclasses.replace(ports, clock=SystemClock(), summary=FakeInference(answer))
+    start = await start_input(ports, ("doc.md", sections(144)))
+    late_id = start["request_id"]
+    outcome = await process(client, ports, md_runtime, start)
+
+    assert outcome["outcome"] == "complete", outcome
+    assert "sent" in late  # the late count reached the workflow while the overview ran
+    progress = overview_reports(ports.reporter.reports)  # type: ignore[attr-defined]
+    done = [r.progress.done for r in progress]
+    assert len(done) >= 2 and done == sorted(set(done)) and done[-1] <= progress[0].progress.total
 
 
 async def test_overview_requests_that_stop_completing_send_no_report_and_the_stall_shows(

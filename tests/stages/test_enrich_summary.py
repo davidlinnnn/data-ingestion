@@ -1705,7 +1705,9 @@ def md_runtime_values() -> dict:
 # --- #396: the overview tells its workflow of answered requests --------------------------------
 
 
-async def overview_told(ports, runtime, seconds: float, every_s: float = 600.0):
+async def overview_told(
+    ports, runtime, seconds: float, every_s: float = 600.0, since_s: float = 0.0
+):
     """The summary paper's overview, every sentence repaired, each request taking `seconds` of
     the fake clock; (the plan, [(clock, done)] of each ports.progress call)."""
     repair = repairing_every(answer)
@@ -1729,7 +1731,8 @@ async def overview_told(ports, runtime, seconds: float, every_s: float = 600.0):
     await summary.run_chunk(ChunkInput(enrich(input), plan, 0), ports, runtime)
     ports = dataclasses.replace(ports, summary=FakeInference(slow))
     started = ports.clock.now
-    await summary.run_overview(OverviewInput(enrich(input), plan, True, 10**6), ports, runtime)
+    overview = OverviewInput(enrich(input), plan, True, 10**6, since_s)
+    await summary.run_overview(overview, ports, runtime)
     return plan, started, ports.clock.now, told
 
 
@@ -1743,6 +1746,14 @@ async def test_the_overview_tells_its_answered_requests_at_most_once_per_report_
     assert len(told) == 2 and done == sorted(set(done)) and 0 < done[-1] <= plan.overview_requests
     assert all(b - a >= 600 for a, b in zip([started, *times], times, strict=False))
     assert len(told) <= (ended - started) / 600
+
+
+async def test_the_overview_times_its_first_tell_from_the_workflows_last_report(ports, runtime):
+    _, started, _, told = await overview_told(ports, runtime, seconds=250, since_s=500)
+    _, control, _, untold = await overview_told(ports, runtime, seconds=250)
+
+    assert told[0] == (started + 250, 1)  # 500 s before the overview plus its first 250 s
+    assert untold[0][0] >= control + 600  # without it: 600 s after the overview started
 
 
 async def test_an_overview_shorter_than_report_every_s_or_planned_without_it_tells_nothing(

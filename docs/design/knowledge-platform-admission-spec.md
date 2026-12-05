@@ -1393,22 +1393,28 @@ summary has run 600 seconds or more by the time its chunks end, once more then
 if chunks completed since the last report. While the summary's overview (its
 last step) runs, it repeats `enrich` `running` with `progress` `{"done",
 "total", "unit": "requests"}` (#396): the overview's requests answered, of
-the requests its plan counts for it, an upper bound that `done` may stay
-below; at the first request answered 600 seconds or more after the overview
-started or after its previous such report. A retried overview counts from 0
-again and reports only once its count passes the last one reported. So a
+the requests its plan counts for it, planned as an upper bound that `done`
+may stay below; at the first request answered 600 seconds or more after the
+previous report. A retried overview counts from 0 again and reports only once
+its count passes the last one reported. So a
 report means that chunks or overview requests completed since the last one: a
 summary that stops completing them sends none, and its request is stalled
 `update_interval_s` after its last report (§7.2). A Document gets at most one
-such report per 600 seconds of the summary, plus the one as its chunks end; a
-summary shorter than that adds none. Nothing else in `enrich` reports: the
+such report per 600 seconds of the summary, plus the one as its chunks end
+and one per retried overview; a summary shorter than that adds none. Nothing else in `enrich` reports: the
 summary's planning, Picture OCR and Interpretation, which run beside the
 summary, and a PDF profile's Quality Check after them each run without one.
 While chunks or overview requests complete, two reports are at most 600
-seconds plus the longest gap between two completions apart, except where the
-overview begins after chunks that ran under 600 seconds: the overview times its
-first report from its own start, so that gap is at most 1,200 seconds plus the
-longest gap between two completions.
+seconds plus the longest gap between two completions apart; where the
+overview begins, add the time the overview Activity waits for a worker. One
+request's gap is at most 366 seconds (three attempts of 120 seconds and their
+backoff), so 966 seconds plus that wait, inside the 1800 seconds of
+`update_interval_s`. Two cases go further. A retried overview adds the time
+its failed attempt ran since the last report (up to 600 seconds), the
+heartbeat timeout (60 seconds) and the backoff, about 1,630 seconds plus the
+wait, which 1800 seconds covers while the wait stays under 170 seconds. A
+signal that fails is only logged, so the next report comes 600 seconds later.
+Neither has been measured under a burst.
 
 **Candidate.** A thirteenth field, `candidate`, may be left out or `null`, so a
 worker that predates it is still taken: `{"ref", "sha256", "size"}`, the
@@ -1441,11 +1447,13 @@ Changed on 2026-12-06 (#389): `enrich` reported nothing between its start and
 its end, and the 1800 seconds of both deadlines were explained by the PROD
 burst's wait of 25 minutes. That wait still explains `start_deadline_s`. A
 large document's summary outgrows `update_interval_s`: a 20 MB Markdown
-`main`'s budget is 4.1 to 11.1 hours (computed, not measured; #396), and its
-budget grows with its size (the user's ruling of 2026-12-05, recorded
+`main`'s takes 55 to 99 minutes (computed from 2.4 seconds a request; #372;
+replaced by #396 below), and its budget grows with its size (the user's ruling of 2026-12-05, recorded
 on [#374](https://github.com/davidlinnnn/data-ingestion/issues/374)).
 Changed on 2026-12-06 (#396): the overview reported nothing, so an overview
-longer than `update_interval_s` showed a document running normally as stalled.
+longer than `update_interval_s` showed a document running normally as stalled;
+and a 20 MB Markdown `main`'s budget is now 4.1 to 11.1 hours (computed from
+4.3 seconds a request, not measured).
 
 **Current attempt.** Run IDs cannot be ordered, so reports are ordered within
 one attempt only. The dispatcher records the run it started as the request's

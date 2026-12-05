@@ -551,3 +551,4 @@ class OverviewInput:
     plan: SummaryPlan
     complete: bool  # every chunk Activity returned within the summary budget
     budget_s: float  # its share of the summary budget; no send starts later
+    since_s: float = 0.0  # seconds since the workflow's last progress report, when scheduled

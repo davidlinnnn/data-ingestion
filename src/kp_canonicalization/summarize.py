@@ -210,7 +210,7 @@ async def summarize(
     try:
         outcome = await workflow.execute_activity(
             "summary_overview",
-            OverviewInput(input, plan, complete, left),
+            OverviewInput(input, plan, complete, left, workflow.time() - progress.since),
             result_type=OutcomeRef,
             **{**options, "start_to_close_timeout": timeout},
         )

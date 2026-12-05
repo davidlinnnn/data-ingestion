@@ -67,10 +67,8 @@ def rounds(runtime: dict[str, Any], chunks: int, chunk_requests: int) -> float:
     """At most how many request times the chunk Activities of a plan take one after another
     (#396), with n = summary_concurrency_per_document chunks at once sharing one worker's r =
     summary_requests_per_worker requests in flight, every request taking the same time:
-    chunk_requests / r + CHUNK_ROUNDS x (chunks x (1 / n - 1 / r) + 1). A round with all r
-    requests in flight ends r of the planned requests. In any other round no request waits, so
-    each running chunk ends a request and takes its next step; a chunk has at most CHUNK_ROUNDS
-    steps, and fewer than n chunks run only for the last chunks' steps."""
+    chunk_requests / r + CHUNK_ROUNDS x (chunks x (1 / n - 1 / r) + 1), the proof in
+    docs/validation/396."""
     n, r = runtime["summary_concurrency_per_document"], runtime["summary_requests_per_worker"]
     return chunk_requests / r + CHUNK_ROUNDS * (chunks * max(0.0, 1 / n - 1 / r) + 1)
 
@@ -202,9 +200,9 @@ async def run_overview(input: OverviewInput, ports: Ports, runtime: Runtime) -> 
     Otherwise the package's overview(document, chunks, ask) runs, ask as in run_chunk with
     directory "{item_id}/overview", at most summary_concurrency_per_document (runtime) asks at
     once, and no send starting later than input.budget_s after this call started. At the first
-    ask answered plan.report_every_s or more after this call started or after it last told
-    ports.progress (none when 0), ports.progress gets the number of asks this call has answered
-    (#396). Its output is
+    ask answered plan.report_every_s or more after the workflow's last report (input.since_s
+    before this call started) or after this call last told ports.progress (none when 0),
+    ports.progress gets the number of asks this call has answered (#396). Its output is
     registered at the prefix with record.json: the package's record plus {"schema":
     "document-summary-record/v1", "steps": the chunks' and this call's summed, "responses":
     theirs and this call's}, named as provider_artifact_ref.
@@ -240,7 +238,7 @@ async def run_overview(input: OverviewInput, ports: Ports, runtime: Runtime) -> 
     earlier = await _earlier(ports.store, sends, directory)
     send = _ask(ports.store, sends, plan, method, directory, prefix, steps, responses, earlier)
     gate = asyncio.Semaphore(runtime.profile.runtime["summary_concurrency_per_document"])
-    answered, told = 0, started
+    answered, told = 0, started - input.since_s
 
     async def ask(step: str, request: dict[str, Any], parse: Any) -> Any:
         nonlocal answered, told
