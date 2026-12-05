@@ -157,8 +157,10 @@ unit ([evidence-reproduce.json](evidence-reproduce.json)).
 ## Overview rewrites
 
 No model calls: from the stored summary records (each rewritten sentence keeps the verify's
-reason, the original and the repair), the reasons in my own short wording. The opening sentence
-is the one #383's prompt asks to say what kind of document it is.
+reason, the original and the repair), the reasons in my own short wording. #383's prompt asks the
+model to judge first what kind of document it is, then write "what it is, what it covers" and
+its key content; in every overview here the opening sentence is where that judgement lands
+(the prompt does not name a sentence).
 
 | Document | Sentence | The verify's reason | What the repair changed | Class |
 |---|---|---|---|---|
@@ -182,10 +184,13 @@ is the one #383's prompt asks to say what kind of document it is.
 - All 4 kind-or-purpose rewrites, and 5 of the 9, are opening sentences: 5 of this run's 17
   opening sentences were rewritten, against 0 of #375's 6. The other sentences were rewritten
   4 of 40 (10 %), as #375's 5 of 47 (10.6 %).
-- **So the rise comes from #383's kind-of-document sentence on this run's documents:** on papers
-  under the same prompt that sentence was never rewritten; on short how-to pages that do not
-  name their own kind or purpose, the model infers one and the verify catches it. This sample
-  cannot separate the instruction from the document type further (6 papers against 17 pages).
+- **The excess over #375 (15.8 % against 10.6 %) comes from #383's kind-of-document judgement on
+  this run's documents:** on papers under the same prompt the opening sentence was never
+  rewritten; on short how-to pages that do not name their own kind or purpose, the model infers
+  one and the verify catches it. This sample cannot separate the instruction from the document
+  type further (6 papers against 17 pages). The remaining level, about 10 % outside the opening
+  sentence here and on #375's papers against #199's 5–7 % (9 of 144), is shared with the papers
+  and cannot be attributed from these samples (4 of 40, 5 of 47).
 
 ## Q22 consumer check
 
