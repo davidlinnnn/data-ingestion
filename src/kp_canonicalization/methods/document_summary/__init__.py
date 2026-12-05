@@ -51,14 +51,15 @@ ACKNOWLEDGEMENTS = ("acknowledg", "致謝", "致谢", "誌謝")  # A10: heading 
 CJK = re.compile(  # CJK punctuation, kana, ideographs, full-width forms
     r"[\u3000-\u303f\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\uff00-\uffef]"
 )
-CJK_WEIGHT = 3
+CJK_WEIGHT = 4.5  # size() / 2.6 within 15 % of #375's zh-TW and zh-Hans prompt_tokens (#394)
 CHUNK_SIZE = 8000  # whole sections are packed up to this; a larger section is cut into parts
 PART_STATEMENTS = 2  # unpublished statements a part writes when its section has more parts
 SIZE_PER_SECTION_SENTENCE = 1500
 MAX_SECTION_SENTENCES = 8
 MIN_SECTION_SIZE = 500  # a smaller section gets no sentences
-# a sentence of about 35 words, as the prompts ask: #199's section sentences averaged 255
-SENTENCE_SIZE = 255
+# a sentence of about 35 words, as the prompts ask: #199's section sentences averaged 255, #375's
+# zh-TW ones 403 at CJK_WEIGHT 4.5 (#394)
+SENTENCE_SIZE = 403
 SIZE_PER_OVERVIEW_SENTENCE = 8000
 OVERVIEW_SENTENCES = (5, 15)
 OVERVIEW_SENTENCES_PER_DOUBLING = 6  # above OVERVIEW_SENTENCES' top
@@ -102,20 +103,21 @@ def joined(texts: list[str]) -> str:
     )
 
 
-def size(text: str) -> int:
+def size(text: str) -> float:
     """text's estimated size in tokens, counted in English characters: each character weighs 1,
-    a CJK character (CJK) CJK_WEIGHT."""
+    a CJK character (CJK) CJK_WEIGHT. Not rounded, so the size of a text is the sum of its
+    pieces' (split() counts on that)."""
     return len(text) + (CJK_WEIGHT - 1) * len(CJK.findall(text))
 
 
-def section_target(section_size: int) -> int:
+def section_target(section_size: float) -> int:
     """Sentences for a section of section_size (A8)."""
     if section_size < MIN_SECTION_SIZE:
         return 0
     return min(MAX_SECTION_SENTENCES, math.ceil(section_size / SIZE_PER_SECTION_SENTENCE))
 
 
-def overview_target(total: int) -> int:
+def overview_target(total: float) -> int:
     """Overview sentences for summarized sections of total size (A8): one per
     SIZE_PER_OVERVIEW_SENTENCE within OVERVIEW_SENTENCES, then OVERVIEW_SENTENCES_PER_DOUBLING
     more each time total doubles past the top (#370)."""
@@ -126,7 +128,7 @@ def overview_target(total: int) -> int:
     return round(high + OVERVIEW_SENTENCES_PER_DOUBLING * math.log2(total / top))
 
 
-def pack(sizes: list[int]) -> list[list[int]]:
+def pack(sizes: list[float]) -> list[list[int]]:
     """Consecutive indices of sizes packed into runs of at most CHUNK_SIZE in total; a larger
     size is a run of its own."""
     chunks: list[list[int]] = []
@@ -165,7 +167,7 @@ def split(text: str) -> list[tuple[int, int]]:
     return [(pieces[run[0]][0], pieces[run[-1]][1]) for run in packed]
 
 
-def shares(target: int, sizes: list[int]) -> list[int]:
+def shares(target: int, sizes: list[float]) -> list[int]:
     """target sentences (at least len(sizes)) shared among parts of sizes: one each, the rest
     in proportion to size, summing to target."""
     rest, total, done, out = target - len(sizes), sum(sizes), 0, []
@@ -305,18 +307,17 @@ def planned(document: dict[str, Any]) -> tuple[int, int]:
     """The requests of the chunk Activities and of the overview Activity for a sections
     document, estimated from its plan as if every sentence were repaired and its rewrite
     verified, and every answer were used the first time: per chunk that has sentences to write,
-    a map, a verify and two per sentence; in the overview Activity, _reduction() of the
-    statements of each section whose parts write statements into its sentences, then of every
-    section sentence into the overview, each listed under its heading."""
+    a map, a verify per section with a target and two per sentence; in the overview Activity,
+    _reduction() of the statements of each section whose parts write statements into its
+    sentences, then of every section sentence into the overview, each listed under its heading."""
     sections = document["sections"]
     chunks = 0
     for entry in document["chunks"]:
         if isinstance(entry, dict):
-            sentences = sections[entry["section"]]["parts"][entry["part"]]["target"]
+            targets = [sections[entry["section"]]["parts"][entry["part"]]["target"]]
         else:
-            sentences = sum(sections[i]["target"] for i in entry)
-        # one verify per chunk; with one per section, a verify per section with a target instead
-        chunks += 2 + 2 * sentences if sentences else 0
+            targets = [t for i in entry if (t := sections[i]["target"])]
+        chunks += 1 + len(targets) + 2 * sum(targets) if targets else 0
     overview = 0
     for i, s in enumerate(sections):
         if "parts" in s and len(s["parts"]) > s["target"]:
@@ -543,30 +544,6 @@ def verify_request(document: dict[str, Any], indices: list[int], sentences: list
     return _request(prompt, VERIFY)
 
 
-def chunk_verify_request(document: dict[str, Any], given: dict[int, list[str]]) -> dict:
-    """Judge each sentence of given {section index: sentences} against its own section only, in
-    one request: the sections that have sentences, in order, and their sentences numbered across
-    them, each naming its section. With one such section, verify_request() of it."""
-    indices = sorted(i for i, sentences in given.items() if sentences)
-    if len(indices) == 1:
-        return verify_request(document, indices, given[indices[0]])
-    listing = "\n".join(
-        f'<sentence n="{n}" section="{label(i)}">{s}</sentence>'
-        for n, (i, s) in enumerate(((i, s) for i in indices for s in given[i]), 1)
-    )
-    prompt = (
-        f"{_titled_sections_xml(document, indices)}\n\n<sentences>\n{listing}\n</sentences>\n\n"
-        "For each sentence, is every claim in it supported by the section its section attribute "
-        "names? Judge each sentence only against that section's text and the paper's title (a "
-        "sentence may call the paper's method or system by the name in its title): background "
-        "knowledge, plausibility, the other sections above and other parts of the paper do not "
-        "count. Paraphrase is fine; added numbers, causes, comparisons or generalisations that "
-        "the text does not state are not. Give one verdict per sentence, with its n; in reason "
-        "name the unsupported part in one sentence (or say why it is supported)."
-    )
-    return _request(prompt, VERIFY)
-
-
 def parse_verdicts(count: int, content: str) -> list[tuple[bool, str]]:
     """(supported, reason) per sentence, in sentence order; SCHEMA_INVALID unless the verdicts'
     n are exactly 1..count."""
@@ -665,27 +642,6 @@ async def checked(
     return await _fates(document, [(indices, s) for s in sentences], verdicts, ask)
 
 
-async def checked_by_section(
-    document: dict[str, Any], given: dict[int, list[str]], ask: Ask
-) -> dict[int, list[dict[str, Any]]]:
-    """The fates of each section's sentences in given {section index: sentences}, each judged
-    against its own section: one chunk_verify_request() call for all of them (#372), then
-    _fates() against that section alone."""
-    pairs = [(i, s) for i, sentences in given.items() for s in sentences]
-    out: dict[int, list[dict[str, Any]]] = {i: [] for i in given}
-    if not pairs:
-        return out
-    verdicts = await ask(
-        "verify",
-        chunk_verify_request(document, given),
-        lambda content: parse_verdicts(len(pairs), content),
-    )
-    fates = await _fates(document, [([i], s) for i, s in pairs], verdicts, ask)
-    for (i, _), fate in zip(pairs, fates, strict=True):
-        out[i].append(fate)
-    return out
-
-
 async def _fates(
     document: dict[str, Any],
     sentences: list[tuple[list[int], str]],
@@ -768,9 +724,9 @@ def excerpt(document: dict[str, Any], index: int) -> dict[str, Any]:
 
 async def chunk(excerpt: dict[str, Any], ask: Ask) -> dict[str, Any]:
     """The result of the chunk of excerpt (excerpt()): {"sections": [{"index", "fates"}]} for
-    each of its sections, in order. _mapped() the chunk's sections, then their sentences
-    checked_by_section(): each judged against its own section alone (D4), all in one verify call.
-    A section the map did not answer for has no fates.
+    each of its sections, in order. _mapped() the chunk's sections, then each section's sentences
+    checked() against that section alone (D4; one verify call per section, #394). A section the
+    map did not answer for has no fates.
 
     A part chunk {"section", "part"} is the same with the part's text and target in place of
     its section's; its entry also carries "part", and each fate "parts": [that part]. When the
@@ -784,12 +740,14 @@ async def chunk(excerpt: dict[str, Any], ask: Ask) -> dict[str, Any]:
     sections[first : first + len(excerpt["sections"])] = excerpt["sections"]
     document = {"title": excerpt["title"], "sections": sections}
     given = await _mapped(document, indices, ask)
-    # #375 may restore one verify per section: checked(document, [i], given[i], ask) per i
-    fates = await checked_by_section(document, {i: given.get(i, []) for i in indices}, ask)
+    async with asyncio.TaskGroup() as group:
+        tasks = {
+            i: group.create_task(checked(document, [i], given.get(i, []), ask)) for i in indices
+        }
     if isinstance(entry, dict):  # each fate names the part it was judged against
-        part = [{**f, "parts": [entry["part"]]} for f in fates[indices[0]]]
+        part = [{**f, "parts": [entry["part"]]} for f in tasks[indices[0]].result()]
         return {"sections": [{"index": indices[0], "part": entry["part"], "fates": part}]}
-    return {"sections": [{"index": i, "fates": fates[i]} for i in indices]}
+    return {"sections": [{"index": i, "fates": tasks[i].result()} for i in indices]}
 
 
 # A generated sentence gets its own verify call, its evidence only what it cites; a map's
@@ -867,7 +825,7 @@ def _runs(build: Build, statements: list[Statement]) -> list[list[Statement]]:
         groups: list[list[Statement]] = [[] for _ in range(runs)]
         done = 0
         for statement, statement_size in zip(statements, sizes, strict=True):
-            groups[min(runs - 1, done * runs // total)].append(statement)
+            groups[min(runs - 1, int(done * runs // total))].append(statement)
             done += statement_size
         groups = [g for g in groups if g]
         if runs >= len(statements) or all(_one_run(build, g, GROUP_SENTENCES) for g in groups):

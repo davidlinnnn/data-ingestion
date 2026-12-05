@@ -181,7 +181,7 @@ prepare → parse → inventory ─┬─ Picture OCR             (inference)
 | Check | Result |
 |---|---|
 | Payload limit (2 MB a request; a self-hosted server warns at 512 KB) | Activities pass references and digests. A document has at most about 200 outcome references |
-| Event History limit (51,200 events or 50 MB; a warning at 10,240 or 10 MB) | About ten Activities and the reports, plus the summary's chunk Activities: about 2,500 at 20 MB, 12,655 events inline. A plan of more than 1,000 chunks runs them in `summary_chunks` child workflows of 1,000, one after another: at most 5,810 events and 1.65 MB a child, 130 events in the workflow (#374, [evidence](../validation/374/README.md)) |
+| Event History limit (51,200 events or 50 MB; a warning at 10,240 or 10 MB) | About ten Activities and the reports, plus the summary's chunk Activities: about 2,500 at 20 MB of English, 12,655 events inline, and up to about 4,000 of Chinese since a CJK character weighs 4.5 ([#394](../validation/394/README.md)). A plan of more than 1,000 chunks runs them in `summary_chunks` child workflows of 1,000, one after another: at most 5,810 events and 1.65 MB a child, 130 events in the workflow (#374, [evidence](../validation/374/README.md)) |
 | Retry and redispatch | Registration is write-once; a source-caused failure is not retryable |
 | Heartbeat | The OCR and VLM Activities register per item and heartbeat, as today. prepare and parse are sub-second up to 1 MB; parse takes 8.5 s at 20 MB, 34 s with four at once |
 | Versioning | Its own Worker Deployment, Pinned; workflow parameters come from prepare's result |

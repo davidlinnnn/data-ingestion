@@ -88,7 +88,7 @@ async def run(assembly: bytes) -> dict:
     chunk_requests, overview_requests = ds.planned(document)
     settings = RUNTIME["request_cap"]
     cap = settings["per_planned_request"] * (chunk_requests + overview_requests) + settings["extra"]
-    budget, share = budgets(RUNTIME, len(document["chunks"]), overview_requests)
+    budget, share = budgets(RUNTIME, len(document["chunks"]), chunk_requests, overview_requests)
     return {
         "outcome": output.outcome,
         "steps": {k: [len(v), hashlib.sha256("\n".join(v).encode()).hexdigest()]

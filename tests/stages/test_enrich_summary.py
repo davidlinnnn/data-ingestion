@@ -7,7 +7,6 @@ import dataclasses
 import hashlib
 import json
 import math
-import re
 from pathlib import Path
 
 import pytest
@@ -208,15 +207,16 @@ def test_english_text_weighs_its_character_count():
     assert document_summary.size(ENGLISH) == len(ENGLISH)
 
 
-def test_a_chinese_character_weighs_three_so_its_sizes_follow_tokens():
+def test_a_chinese_character_weighs_four_and_a_half_so_its_sizes_follow_tokens():
+    # #394: at 4.5, size() / 2.6 is within 15 % of #375's prompt_tokens for zh-TW and zh-Hans
     ds = document_summary
-    assert ds.size(zh(100)) == 300
-    assert ds.size("Wafer 晶圓。") == 6 + 3 * 3
-    # a sentence from 167 characters, one more per 500
-    assert [ds.section_target(ds.size(zh(n))) for n in (166, 167, 500, 501)] == [0, 1, 1, 2]
-    # a chunk holds about 2,667 characters
-    assert ds.pack([ds.size(zh(2665)), ds.size(zh(1))]) == [[0, 1]]
-    assert ds.pack([ds.size(zh(2665)), ds.size(zh(2))]) == [[0], [1]]
+    assert ds.size(zh(100)) == 450
+    assert ds.size("Wafer 晶圓。") == 6 + 3 * 4.5
+    # a sentence from 112 characters, one more per 334
+    assert [ds.section_target(ds.size(zh(n))) for n in (111, 112, 333, 334)] == [0, 1, 1, 2]
+    # a chunk holds 1,777 characters
+    assert ds.pack([ds.size(zh(1776)), ds.size(zh(1))]) == [[0, 1]]
+    assert ds.pack([ds.size(zh(1777)), ds.size(zh(1))]) == [[0], [1]]
 
 
 def manual(count: int, chars: int) -> dict:
@@ -449,7 +449,7 @@ def test_a_markdown_file_without_h1_or_with_a_skipped_level_merges_under_its_nea
     assert merged_ids(no_h1) == {"Setup": ["Note"], "End": []}  # "End" has no parent
 
 
-async def test_the_procedure_in_the_corpus_keeps_its_two_large_sections_and_merges_the_rest():
+async def test_the_procedure_in_the_corpus_keeps_its_large_sections_and_merges_the_rest():
     path = CORPUS / "s02-cvd-recipe-change/s02-cvd-recipe-change.md"
     parsed = markdown_parse.parse(path.read_bytes())
     inputs = json.dumps({"document": markdown.summary_document(parsed)}).encode()
@@ -457,21 +457,17 @@ async def test_the_procedure_in_the_corpus_keeps_its_two_large_sections_and_merg
     document, output, _ = await run_method(inputs, asking([]))
 
     sentences = {s["heading"]: len(s["sentences"]) for s in output.content["sections"]}
-    title = output.content["sections"][0]
-    assert title["heading"] == "薄膜沉積 Recipe 變更管理程序" and sentences[title["heading"]] >= 1
-    assert sentences["2. 變更類別"] >= 1
-    assert sentences["5. 主沉積 Recipe 對照（CVD-OX-450，示意值）"] >= 1
-    others = [
-        "1. 目的",
-        "3. 流程",
-        "4. 驗證方法",
-        "4.1 沉積速率",
-        "4.2 厚度均勻度",
-        "6. 生效與追蹤",
-    ]
-    assert [sentences[h] for h in others] == [0] * 6
+    merged = {s["heading"]: [m["section_id"] for m in s.get("merged", [])]
+              for s in output.content["sections"]}  # fmt: skip
     heading = {s["section_id"]: s["heading"] for s in output.content["sections"]}
-    assert [heading[m["section_id"]] for m in title["merged"]] == others
+    title = "薄膜沉積 Recipe 變更管理程序"
+    # at CJK_WEIGHT 4.5 (#394) "4. 驗證方法" reaches the minimum with its two subsections
+    kept = [title, "2. 變更類別", "4. 驗證方法", "5. 主沉積 Recipe 對照（CVD-OX-450，示意值）"]
+    assert all(sentences[h] >= 1 for h in kept)
+    assert [heading[m] for m in merged[title]] == ["1. 目的", "3. 流程", "6. 生效與追蹤"]
+    assert [heading[m] for m in merged["4. 驗證方法"]] == ["4.1 沉積速率", "4.2 厚度均勻度"]
+    others = ["1. 目的", "3. 流程", "4.1 沉積速率", "4.2 厚度均勻度", "6. 生效與追蹤"]
+    assert [sentences[h] for h in others] == [0] * 5
     assert document["skipped"] == []  # "4. 驗證方法" was empty, so skipped, before #373
     canonical_mapping.CONTENT_OF["document-summary"].model_validate(output.content)
 
@@ -501,9 +497,9 @@ async def test_a_summary_is_an_overview_citing_sections_and_a_summary_per_sectio
         ],
     }  # fmt: skip
     assert record["signals"] == {"rewritten": 0, "dropped": 0}
-    # One map and one verify for the chunk, one reduce, one verify per overview sentence against
-    # its cited section only.
-    assert steps(transport) == ["map", "verify", "reduce", "verify", "verify"]
+    # One map for the chunk, one verify per section with sentences, one reduce, one verify per
+    # overview sentence against its cited section only.
+    assert steps(transport) == ["map", "verify", "verify", "reduce", "verify", "verify"]
     (map_prompt, *_, overview_verify) = [prompt(r) for r in transport.requests]
     assert "<paper_title>1 Introduction</paper_title>" in map_prompt
     assert "S3 4 Note" in map_prompt and "- S3:" not in map_prompt  # outline, but no target
@@ -523,10 +519,10 @@ async def test_the_record_keeps_skipped_sections_fates_and_usage(ports, runtime)
     assert detail["overview"]["target"] == 2  # no more than the 2 section sentences
     assert detail["steps"] == {
         "map": {"calls": 1, "prompt_tokens": 1, "completion_tokens": 1},
-        "verify": {"calls": 3, "prompt_tokens": 3, "completion_tokens": 3},
+        "verify": {"calls": 4, "prompt_tokens": 4, "completion_tokens": 4},
         "reduce": {"calls": 1, "prompt_tokens": 1, "completion_tokens": 1},
     }
-    assert len(detail["responses"]) == 5
+    assert len(detail["responses"]) == 6
     for name in detail["responses"]:
         assert await ports.store.head(f"{prefix}/{name}") is not None
 
@@ -559,8 +555,8 @@ async def test_a_sentence_still_unsupported_after_repair_is_dropped(ports, runti
     (fate,) = detail["sections"][0]["fates"]
     assert fate == {"text": None, "original": INTRO, "reason": "judged 1", "rewrite": rewrite,
                     "second_reason": "judged 1" if rewrite else None}  # fmt: skip
-    # The chunk, one overview sentence, and the rewrite's verify unless it is empty.
-    assert steps(transport).count("verify") == (3 if rewrite else 2)
+    # Two sections, one overview sentence, and the rewrite's verify unless it is empty.
+    assert steps(transport).count("verify") == (4 if rewrite else 3)
     assert steps(transport).count("repair") == 1  # "" without quotes is not sent again
     assert record["signals"] == {"rewritten": 0, "dropped": 1}
 
@@ -603,7 +599,7 @@ async def test_a_repair_twice_not_a_sentence_is_dropped_without_a_verify(ports, 
     detail = json.loads(await ports.store.get(outcome.ref.replace("outcome.json", "record.json")))
     assert detail["sections"][0]["fates"] == [{"text": None, "original": INTRO,
         "reason": "judged 1", "rewrite": "x", "second_reason": None}]  # fmt: skip
-    assert steps(transport).count("verify") == 2  # the chunk and one overview sentence
+    assert steps(transport).count("verify") == 3  # two sections and one overview sentence
     assert record["signals"] == {"rewritten": 0, "dropped": 1}
 
 
@@ -718,7 +714,7 @@ async def test_an_invalid_answer_is_resent_once_then_fails_the_summary(
     input, record, outcome = await summarized(ports, runtime, transport)
 
     assert (record["outcome"], record["reason"]) == ("failed", reason)
-    assert steps(transport).count("verify") == 2  # the chunk's, sent twice
+    assert steps(transport).count("verify") == 2 * 2  # two sections, each sent twice
     assert (await summary_failure(ports, runtime, input, outcome)).retryable is False
 
 
@@ -849,7 +845,7 @@ async def test_every_send_has_a_receipt_in_its_chunk_or_overview_directory(ports
 
     keys = await ports.store.list_prefix(RECEIPTS)
     assert sorted(k[len(RECEIPTS) + 1 :] for k in keys) == [
-        "c0/1.json", "c0/2.json",
+        "c0/1.json", "c0/2.json", "c0/3.json",
         "overview/1.json", "overview/2.json", "overview/3.json",
     ]  # fmt: skip
     receipt = json.loads(await ports.store.get(f"{RECEIPTS}/c0/1.json"))
@@ -889,10 +885,10 @@ async def test_a_chunk_lists_only_its_own_receipts_once_however_many_the_attempt
 
     await summary.run_chunk(ChunkInput(enrich(input), plan, 0), ports, runtime)
 
-    assert len(ports.summary.requests) == 2  # type: ignore[union-attr]
+    assert len(ports.summary.requests) == 3  # type: ignore[union-attr]
     assert listed == [0]
     # Its sends take the next free cap entries, found without walking the 50 taken.
-    assert claims == [f"{cap}/51", f"{cap}/52"]
+    assert claims == [f"{cap}/51", f"{cap}/52", f"{cap}/53"]
 
 
 async def test_a_finished_chunk_is_reused_without_a_send(ports, runtime):
@@ -905,7 +901,7 @@ async def test_a_finished_chunk_is_reused_without_a_send(ports, runtime):
 
     await summary.run_chunk(ChunkInput(enrich(input, "req_2"), plan, 0), ports, runtime)
 
-    assert len(transport.requests) == sent == 2
+    assert len(transport.requests) == sent == 3
 
 
 async def test_a_second_request_reuses_the_summary_without_a_send(ports, runtime):
@@ -1131,8 +1127,8 @@ def test_a_paragraph_over_a_chunk_is_cut_after_a_space_or_where_it_fills():
     spans = ds.split(words)
     assert [words[a:b].endswith(" ") for a, b in spans][:-1] == [True]
     assert "".join(words[a:b] for a, b in spans) == words
-    unspaced = "字" * 6000  # size 18,000
-    assert [b - a for a, b in ds.split(unspaced)] == [2666, 2666, 668]
+    unspaced = "字" * 6000  # size 27,000
+    assert [b - a for a, b in ds.split(unspaced)] == [1777, 1777, 1777, 669]
 
 
 async def test_a_1_mb_file_without_headings_is_one_summarized_section():
@@ -1288,7 +1284,7 @@ async def test_the_overview_plan_holds_when_some_headings_are_much_longer_than_o
         "chunks": [],
         "sections": [{"heading": h, "text": "x" * 1500, "target": 8} for h in headings],
     }
-    sentence = ("word " * 51)[: ds.SENTENCE_SIZE]  # a statement of the planned size
+    sentence = ("word " * 81)[: ds.SENTENCE_SIZE]  # a statement of the planned size
     statements = [(i, sentence, [i]) for i in range(50) for _ in range(8)]
     sent: list[dict] = []
 
@@ -1334,9 +1330,11 @@ def requests_by_step(sent: list[dict]) -> dict[str, tuple[int, str]]:
 PINNED = {
     (200_000, 1200, "en"): {
         "map": (27, "b7ac75fae4a43206ec6af715e8df5d564e29312c713cf41daee1f016640bde62"),
-        # one verify per chunk (#372); the fake's reasons, so its repairs, number across a chunk
-        "verify": (73, "335a1402fdd69d78732d4676d0dc338f553832f6717bb39db06098d26e77c22f"),
-        "repair": (27, "952a1cab3d60192f4bd3aae50bd00fccabe980e59572b0096b2f6d35de049ee6"),
+        # one verify per section (#394): the hashes of 8b7dcc09, #372's first commit (PR #382),
+        # before its chunk verify; the fake's reasons number one request's sentences, so repairs
+        # match too
+        "verify": (208, "aec54fe8ffd8e9932c76015931422ea62d45ff53c8236ec2bb85ac4e7358789b"),
+        "repair": (27, "f75646a1e7e2d20a40bab94ecb3b80549738f729fc00feba0f0aee3ff0cb7ca9"),
         "section reduce": (0, "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"),
         "reduce": 1,
     },
@@ -1378,7 +1376,9 @@ PINNED |= {
 
 
 @pytest.mark.parametrize("shape", PINNED)
-async def test_the_requests_are_those_hashed_before_372(shape):
+async def test_the_requests_are_those_hashed_before_372(shape, monkeypatch):
+    if shape[2] == "zh":  # hashed at CJK_WEIGHT 3: the same plan, so the same words (#394)
+        monkeypatch.setattr(document_summary, "CJK_WEIGHT", 3)
     sent: list[dict] = []
 
     def answers(request: dict) -> dict:
@@ -1389,14 +1389,46 @@ async def test_the_requests_are_those_hashed_before_372(shape):
     assert requests_by_step(sent) == PINNED[shape]
 
 
+# The Chinese shapes at CJK_WEIGHT 4.5 (#394): smaller chunks and parts, so more requests.
+PINNED_AT_4_5 = {
+    (60_000, 20_000, "zh"): {
+        "map": (18, "dcf2d8f70123afcf619850ff64083613825dd156cfa8d3bf306e4640e0c8b278"),
+        "verify": (58, "f9081ab760e6d6c9e848a23cb2294d8100cc1cfd1aa7c794f6bf0cc42555df64"),
+        "repair": (9, "e0a6b1a1d2fc029e87079b06c6a27806e2db29f9c3f07bf916c9909d111f5aef"),
+        "section reduce": (2, "56df591442144c3b6aad1e053ddbd58eacad909fc9769a74b52774fef01a00dd"),
+        "reduce": 1,
+    },
+    (1_000_000, None, "zh"): {
+        "map": (188, "8c655d90efdd8ab4a3e737fae897c3108955ee3889178a2bf1a085a06083351d"),
+        "verify": (345, "d139f4d658462b83d265ebfc6d7d135681b2cf440a578d11843a44eb21deb320"),
+        "repair": (121, "49bfaceab50590da9c57efb89bb513a695b5c7c92aef3b54b6c9b07d12e575a7"),
+        "section reduce": (3, "fd23a2823d081d61b68884907312226da9d0ff2f65b49b477e3c1e19dc3d3630"),
+        "reduce": 1,
+    },
+}
+
+
+@pytest.mark.parametrize("shape", PINNED_AT_4_5)
+async def test_the_chinese_shapes_send_the_requests_hashed_at_weight_4_5(shape):
+    sent: list[dict] = []
+
+    def answers(request: dict) -> dict:
+        return answer(request, lambda s: "7" not in s, lambda s: s.replace("7", "seven"))
+
+    await run_method(shaped(*shape), asking(sent, answers))
+
+    assert requests_by_step(sent) == PINNED_AT_4_5[shape]
+
+
 # Headings at levels 1 to 3 (a title, an empty parent, a split section, a small section at the
-# top level, references) where no section is merged: hashed before #373 added the merge.
+# top level, references) where no section is merged: hashed before #373 added the merge, but
+# the verify, one request per section again (#394; the output and record digests below hold).
 LEVELLED = [(0, "Tool manual", 0), (1, "1 Install", 2000), (2, "1.1 Prerequisites", 900),
             (2, "1.2 Steps", 0), (3, "1.2.1 Unpack", 700), (3, "1.2.2 Mount", 9000),
             (1, "2 Notes", 300), (1, "References", 200)]  # fmt: skip
 LEVELLED_PINNED = {
     "map": (3, "2c27c7323656fcfe568573eb625d45fe05af12ba50517af581328676ea64e858"),
-    "verify": (9, "e0a1db75832f26a45abc6e10537f4cedc358b35f37ccc668d1027853cca49552"),
+    "verify": (11, "248b06ec805c107dfa6a4f9f34c7c335f672544130347849140b0ce942a93f2d"),
     "repair": (1, "e431b2654bccd752c12598e58add543977e6a6ac37d0b557e135b10c3e277c6f"),
     "section reduce": (0, "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"),
     "reduce": 1,
@@ -1491,7 +1523,7 @@ async def test_planning_again_completes_the_excerpts_of_a_stored_plan(ports, run
     assert await ports.store.get(excerpt) == written
 
 
-async def test_a_chunk_of_six_sections_sends_one_verify_and_repairs_only_the_failed_sentence():
+async def test_a_chunk_of_six_sections_sends_a_verify_per_section_and_repairs_the_failed_one():
     sent: list[dict] = []
     inputs = shaped(7_000, 1200, "en")
 
@@ -1503,13 +1535,14 @@ async def test_a_chunk_of_six_sections_sends_one_verify_and_repairs_only_the_fai
     assert document["chunks"][0] == [0, 1, 2, 3, 4, 5]
     assert all(s["target"] == 1 for s in document["sections"][:6])
     chunk = sent[: [step(r) for r in sent].index("reduce")]
-    assert [step(r) for r in chunk] == ["map", "verify", "repair", "verify"]
-    _, together, repair, alone = map(prompt, chunk)
-    assert re.findall(r'<sentence n="(\d)" section="(S\d)">', together) == [
-        (str(n), f"S{n}") for n in range(1, 7)
-    ]
+    assert [step(r) for r in chunk] == ["map"] + ["verify"] * 6 + ["repair", "verify"]
+    verifies, (repair, alone) = chunk[1:7], chunk[7:]
+    # each section's sentences judged against that section alone, as #199 judged them
+    for i, request in enumerate(verifies):
+        sentences = [f.get("original") or f["text"] for f in record["sections"][i]["fates"]]
+        assert request == document_summary.verify_request(document, [i], sentences)
     # the failed sentence is S4's: repaired and checked again against S4 alone
-    for request in (repair, alone):
+    for request in map(prompt, (repair, alone)):
         assert '<section id="S4"' in request and request.count("<section id=") == 1
     fates = [s["fates"] for s in record["sections"][:6]]
     assert [len(f) for f in fates] == [1] * 6
@@ -1517,25 +1550,6 @@ async def test_a_chunk_of_six_sections_sends_one_verify_and_repairs_only_the_fai
         "Line 50 "
     )
     assert all("original" not in f[0] for i, f in enumerate(fates) if i != 3)
-
-
-def test_the_chunk_verify_request_is_built_from_sections_and_their_sentences():
-    document = manual(3, 1240)
-
-    request = document_summary.chunk_verify_request(
-        document, {0: ["A one."], 2: ["C one.", "C two."]}
-    )
-    alone = document_summary.chunk_verify_request(document, {1: ["B one."], 2: []})
-
-    text = prompt(request)
-    assert '<section id="S2"' not in text  # a section without sentences is not shown
-    assert re.findall(r'<sentence n="(\d)" section="(S\d)">([^<]*)<', text) == [
-        ("1", "S1", "A one."),
-        ("2", "S3", "C one."),
-        ("3", "S3", "C two."),
-    ]
-    # one section with sentences is judged with the per-section request, as before #372
-    assert alone == document_summary.verify_request(document, [1], ["B one."])
 
 
 async def test_a_retried_overview_reuses_the_answers_it_already_had(ports, runtime):
@@ -1557,7 +1571,7 @@ async def test_a_retried_overview_reuses_the_answers_it_already_had(ports, runti
     await summary.run_chunk(ChunkInput(enrich(input), plan, 0), ports, runtime)
     overview = OverviewInput(enrich(input), plan, True, 900)
     attempt = asyncio.ensure_future(summary.run_overview(overview, ports, runtime))
-    while steps(first).count("verify") < 3:  # the chunk's and the two overview sentences'
+    while steps(first).count("verify") < 4:  # the chunk's two sections' and two overview sentences'
         await asyncio.sleep(0)
     attempt.cancel()  # the worker is gone; Temporal retries the Activity
     with pytest.raises(asyncio.CancelledError):
@@ -1572,7 +1586,7 @@ async def test_a_retried_overview_reuses_the_answers_it_already_had(ports, runti
     (detail,) = (await records(ports, [retried])).values()
     assert detail["outcome"] == "success" and len(detail["content"]["overview"]) == 2
     record = json.loads(await ports.store.get(retried.ref.replace("outcome.json", "record.json")))
-    assert record["steps"]["reduce"]["calls"] == 1 and record["steps"]["verify"]["calls"] == 3
+    assert record["steps"]["reduce"]["calls"] == 1 and record["steps"]["verify"]["calls"] == 4
 
 
 async def test_a_1_mb_file_without_headings_goes_through_the_stage_within_its_cap(
@@ -1594,10 +1608,11 @@ async def test_the_plan_carries_its_planned_requests_for_the_cap(ports, runtime)
 
     plan = await summary.run_sections(enrich(input), ports, runtime)
 
-    # One chunk of two sentences: map, verify, a repair and a verify each. The overview: a reduce
-    # of the two sentences, and a verify, a repair and a verify each.
-    assert (plan.chunk_requests, plan.overview_requests) == (2 + 2 * 2, 1 + 3 * 2)
-    cap = 18 * (6 + 7) + 20
+    # One chunk of two sections of a sentence each: a map, a verify per section, a repair and a
+    # verify per sentence. The overview: a reduce of the two sentences, and a verify, a repair and
+    # a verify each.
+    assert (plan.chunk_requests, plan.overview_requests) == (1 + 2 + 2 * 2, 1 + 3 * 2)
+    cap = 18 * (7 + 7) + 20
     assert cap >= 40 * 3 + 20  # the earlier cap of its 3 summarized sections
 
 
@@ -1616,8 +1631,8 @@ def plan_of(document: dict) -> SummaryPlan:
     return SummaryPlan("i", "k", None, chunks, None, chunk_requests, overview_requests)
 
 
-def counts(plan: SummaryPlan) -> tuple[int, int]:
-    return plan.chunks, plan.overview_requests
+def counts(plan: SummaryPlan) -> tuple[int, int, int]:
+    return plan.chunks, plan.chunk_requests, plan.overview_requests
 
 
 def test_a_document_of_up_to_16_chunks_keeps_the_900_s_budget(md_runtime_values):
@@ -1639,6 +1654,20 @@ def test_the_budget_of_2400_chunks_lets_them_finish_4_at_a_time_at_2_4_s_a_reque
     needed = 2400 / 4 * 2 * 2.4 + math.ceil(plan.overview_requests / 4) * 2.4
     assert needed <= budget <= 4 * needed
     assert overview == math.ceil(plan.overview_requests / 4) * 2.4
+
+
+def test_a_chunk_of_many_sections_gets_a_round_per_its_share_of_a_workers_requests(
+    md_runtime_values,
+):
+    document = manual(15 * 400, 520)  # 400 chunks of 15 sections of one sentence each
+
+    plan = plan_of(document)
+    budget, overview = budgets(md_runtime_values, *counts(plan))
+
+    # #394: a map, 15 verifies, then 15 repairs and 15 verifies; 4 chunks share a worker's 16
+    # requests at once, so a chunk's 46 take ceil(46 / 4) = 12 rounds, not CHUNK_ROUNDS (4)
+    assert (plan.chunks, plan.chunk_requests) == (400, 400 * 46)
+    assert budget == pytest.approx(400 / 4 * 12 * 2.4 + overview)
 
 
 @pytest.fixture

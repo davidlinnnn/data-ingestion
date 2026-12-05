@@ -102,16 +102,16 @@ async def test_a_processed_paper_emits_the_activity_metrics(client, ports, runti
     }
     # Two pictures (one VLM request each); the summary of four sections of one sentence each
     # (docling reads sections 1 and 7 as empty; page 6 has no text layer): one map, one verify
-    # for the chunk (#372), one reduce and four overview verify; one d3 request per judged item.
+    # per section (#394), one reduce and four overview verify; one d3 request per judged item.
     # All answered at the first send.
     assert d["kp_canonicalization_external_requests_total"] == {
         (("outcome", "ok"), ("reason", ""), ("service", "vlm")): 2,
-        (("outcome", "ok"), ("reason", ""), ("service", "summary")): 7,
+        (("outcome", "ok"), ("reason", ""), ("service", "summary")): 10,
         (("outcome", "ok"), ("reason", ""), ("service", "d3")): judged,
     }
     assert d["kp_canonicalization_external_request_duration_seconds_count"] == {
         (("service", "vlm"),): 2,
-        (("service", "summary"),): 7,
+        (("service", "summary"),): 10,
         (("service", "d3"),): judged,
     }
     # System One reports input_tokens and output_tokens: 591 and 0 from the d3 fake.
