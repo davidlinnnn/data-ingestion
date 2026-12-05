@@ -15,6 +15,7 @@ from pathlib import Path
 
 import pytest
 from temporalio.client import Client, WorkflowExecutionStatus
+from temporalio.converter import DataConverter
 
 from kp_canonicalization.cli import start_request
 from kp_canonicalization.families import make_worker
@@ -22,7 +23,7 @@ from kp_canonicalization.methods import markdown_mapping
 from kp_canonicalization.ports.inference import Completion, FakeInference, completion
 from kp_canonicalization.ports.status_reporter import Progress
 from kp_canonicalization.profile import load_profile
-from kp_canonicalization.stages import Ports, Runtime
+from kp_canonicalization.stages import ChunksInput, Ports, Runtime, SummaryPlan
 from kp_canonicalization.workflow import priority, task_queue
 from tests.stages.conftest import with_runtime
 from tests.summary import answer as summary_answer
@@ -419,10 +420,18 @@ async def test_a_summary_longer_than_the_update_interval_reports_while_its_chunk
     first = reports.index(progress[0])
     assert {r.due_at for r in reports[:first]} == {None}
     (due_at,) = {r.due_at for r in reports[first:]}
-    assert datetime.fromisoformat(due_at) > datetime.fromisoformat(progress[0].observed_at)
+    (enrich,) = [
+        r
+        for r in reports
+        if (r.stage, r.state, r.progress) == ("enrich", "running", Progress(0, 1, "items"))
+    ]
+    planned = datetime.fromisoformat(due_at) - datetime.fromisoformat(enrich.observed_at)
+    # the summary's start + its budget (summary_budget_s for so small a plan) + overview + slack
+    floor = 900 + md_runtime.profile.runtime["external_start_to_close_slack_s"]
+    assert floor <= planned.total_seconds() <= floor + 60
     # the events the reports add to the document's workflow: at most 10 each (the PR records them)
     added = await history_size(client, request_id) - await history_size(client, control_id)
-    assert added <= 10 * len(progress), (added, len(progress))
+    assert 0 < added <= 10 * len(progress), (added, len(progress))
 
 
 async def test_chunks_that_stop_completing_send_no_report_and_the_stall_shows(
@@ -443,3 +452,16 @@ async def test_chunks_that_stop_completing_send_no_report_and_the_stall_shows(
     before, after = stalled[0]
     assert before.progress.unit == "chunks" and 1 <= before.progress.done <= 4
     assert after.progress.unit == "chunks" and after.progress.done > 4  # ... and the restart
+
+
+def test_a_plan_recorded_before_progress_reports_decodes_to_none():
+    """A SummaryPlan or ChunksInput in a history from before #389 lacks the new fields: they
+    decode to 0, so a replayed workflow sends no progress report and no signal (no new command)."""
+    converter = DataConverter.default.payload_converter
+    plan = SummaryPlan("i", "k", None, 5, None, 10, 2, 900.0, 4.8, 2, report_every_s=600.0)
+    old = json.loads(converter.to_payloads([plan])[0].data)
+    del old["report_every_s"]
+    (payload,) = converter.to_payloads([old])
+    (decoded,) = converter.from_payloads([payload], [SummaryPlan])
+    assert (decoded.report_every_s, dataclasses.replace(decoded, report_every_s=600.0)) == (0, plan)
+    assert ChunksInput.__dataclass_fields__["since"].default == 0.0  # a child's, likewise

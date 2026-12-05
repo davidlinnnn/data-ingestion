@@ -89,7 +89,7 @@ class MarkdownWorkflow(PaperPdfWorkflow):
             self._report("finalize", "succeeded", manifest_ref=done.ref, candidate=done.candidate)
             outcome = {"outcome": "complete", "manifest_ref": done.ref, "candidate": done.candidate}
         except ActivityError as err:  # as paper-pdf's
-            self._progress.ended = True
+            self._progress.stop()
             details = _failure_details(err)
             error = error_block(
                 details,

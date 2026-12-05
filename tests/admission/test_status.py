@@ -377,7 +377,7 @@ async def test_progress_while_enrich_runs_keeps_the_attempt_from_stalling(api, c
     )
     since, due_at = await cursor.fetchone()
 
-    assert since.total_seconds() < 60 and due_at == due["due_at"]
+    assert 0 <= since.total_seconds() < 60 and due_at == due["due_at"]
     assert document_body["attention"] == []
     assert request_body["details"]["progress"] == chunks
 

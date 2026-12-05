@@ -1361,8 +1361,9 @@ judged stalled. `stages` is the ordered stage list;
 the two deadlines decide when a request or a row is stalled (§7.2). Canonical processing
 registers as `kp-canonicalization` with `prepare`, `parse`, `enrich`,
 `finalize` and, provisionally until the cluster-tier runs (§13), 1800 seconds
-for both. Its `update_interval_s` has to exceed the longest it goes without a
-report while it works (Progress, below).
+for both: the PROD burst may wait 25 minutes before the first report. Its
+`update_interval_s` has to exceed the longest it goes without a report while
+it works (Progress, below).
 
 **Intake.** `POST /report/v1/requests/{request_id}/status-reports` on the
 platform API, under its own prefix because `/v1/` is the Source-facing surface
@@ -1387,36 +1388,29 @@ admission does not interpret `progress` (§5.5: it is for display). Canonical
 processing repeats `enrich` `running` while the Document Summary's chunks
 complete, with `progress` `{"done", "total", "unit": "chunks"}` (the plan's
 chunks done, of all of them): at the first chunk that completes 600 seconds or
-more after its previous report, or after the summary started, and, when the
-chunks ran 600 seconds or more, once more as they end. So a report means that
-chunks completed since the last one: a summary whose chunks stop completing
-sends none, and its request is stalled `update_interval_s` after its last
-report (§7.2). A Document gets at most one such report per 600 seconds of
-chunks, plus the one at their end; a summary shorter than that adds none.
-Nothing else in `enrich` reports: the summary's planning and its overview,
-the last step, each run without one. Between two reports there is at most 600
-seconds plus the longest gap between two chunk completions, or the overview's
-time after the last chunk. The overview's planned share for a 20 MB Markdown
-`main` is 1,555 to 1,632 seconds (computed from 2.4 seconds a request, not
-measured; [#372](../validation/372/README.md)), inside 1800 seconds; #375
-measures it.
+more after its previous report, or after the summary started; and, when the
+summary has run 600 seconds or more by the time its chunks end, once more then
+if chunks completed since the last report. So a report means that chunks
+completed since the last one: a summary whose chunks stop completing sends
+none, and its request is stalled `update_interval_s` after its last report
+(§7.2). A Document gets at most one such report per 600 seconds of the
+summary, plus the one as its chunks end; a summary shorter than that adds
+none. Nothing else in `enrich` reports: the summary's planning, its overview
+(the last step), Picture OCR and Interpretation, which run beside the summary,
+each run without one. While chunks complete, two reports are at most 600
+seconds plus the longest gap between two chunk completions apart.
 
-**Due time** (#389). A fourteenth field, `due_at`, may be left out or `null`:
-RFC 3339 with a zone, the time the attempt's planned budget runs out.
-Canonical processing sends it on every report from its first progress report
-on: the Document Summary's start plus its plan's budget and the overview's
-share of it (#372), after which only finalize runs. Admission reads it from the
-request's last report for the scan's two overdue gauges (§9) and for nothing
-else; it changes no state and promises nothing to a Source. A report without
-it is stored without it, so a resend of a report taken before the field
-existed still repeats. The `api` has to be deployed before a worker that sends
-it: one that predates the field answers `400`.
-
-Changed on 2026-12-06 (#389): `enrich` reported nothing between its start and
-its end, and the 1800 seconds were explained by the PROD burst's 25 minutes.
-A large document's summary outgrows both: a 20 MB Markdown `main`'s takes 55 to
-99 minutes (computed from 2.4 seconds a request; #372), and its budget grows
-with its size (the user's ruling of 2026-12-05).
+The overview is the exception the platform has not settled. It reports
+nothing and may run until the summary's budget runs out (it gets the rest of
+the budget, at least its planned share). For a 20 MB Markdown `main` its
+planned share is 1,555 to 1,632 seconds
+([#372](../validation/372/README.md), [#374](../validation/374/README.md)),
+and #372 computes its time at 2.4 seconds a request as 556 seconds for an
+English file and 3,031 seconds for a Chinese one written with stand-in
+sentences several times a real one's length; none of these is measured. An
+overview that runs longer than `update_interval_s` shows a request that is
+running normally as stalled. #375 measures it; until then, 1800 seconds is not
+known to cover the largest documents.
 
 **Candidate.** A thirteenth field, `candidate`, may be left out or `null`, so a
 worker that predates it is still taken: `{"ref", "sha256", "size"}`, the
@@ -1431,6 +1425,26 @@ workflow's result carries the same object as `candidate` next to `"outcome":
 The last registered stage stays `finalize`: mapping is not a fifth stage,
 because old and new versions run side by side during an upgrade and a
 different stage count would end a request too early or never.
+
+**Due time** (#389). A fourteenth field, `due_at`, may be left out or `null`:
+RFC 3339 with a zone, the latest the attempt's summary may end: the Document
+Summary's start plus its plan's budget, the overview's share of it and the
+overview's timeout slack (`external_start_to_close_slack_s`), after which
+only finalize runs. Canonical processing sends it on every report after the
+summary is planned, and on none when the summary is reused or before it is
+planned. Admission reads it from the request's last report for the scan's two
+overdue gauges (§9) and for nothing else; it changes no state and promises
+nothing to a Source. A report without it is stored without it, so a resend of
+a report taken before the field existed still repeats. The `api` has to be
+deployed before a worker that sends it (§13).
+
+Changed on 2026-12-06 (#389): `enrich` reported nothing between its start and
+its end, and the 1800 seconds of both deadlines were explained by the PROD
+burst's wait of 25 minutes. That wait still explains `start_deadline_s`. A
+large document's summary outgrows `update_interval_s`: a 20 MB Markdown
+`main`'s takes 55 to 99 minutes (computed from 2.4 seconds a request; #372),
+and its budget grows with its size (the user's ruling of 2026-12-05, recorded
+on [#374](https://github.com/davidlinnnn/data-ingestion/issues/374)).
 
 **Current attempt.** Run IDs cannot be ordered, so reports are ordered within
 one attempt only. The dispatcher records the run it started as the request's
@@ -2038,6 +2052,10 @@ keep their names.
     (dispatched more than an hour ago, not ended, and past the `due_at` of its
     last report when it has one, §7.3), and
     `kp_admission_job_last_run_timestamp_seconds{job}`. Alert rules are #78's.
+    A request whose reports stopped counts in them only after its `due_at`, for
+    #374's 20 MB Markdown `main` about 2.7 hours after its summary started (7,661
+    seconds of budget, 1,632 of overview share, 300 of slack); the stall judgment
+    (§7.2) has no gauge of its own.
     Changed on 2026-12-06 (#389): both counted every request past the hour, so a
     large document running inside its own budget counted too.
   - A refresh scope that lists Documents (only those that used an affected
@@ -2203,6 +2221,10 @@ is past its cleanup target).
   that sends one (#81). The report refuses unknown fields, so in the other
   order every last report is `400` and the reconciler ends each request with no
   candidate.
+- Likewise the `api` that takes a report's `due_at` (§7.3, #389) is deployed
+  before a worker that sends it: in the other order every report after a
+  summary is planned is `400`, so a request shows stalled after
+  `update_interval_s` and the reconciler ends it.
 - Uploads are written to the custody bucket (§5.2, §10). Admission writes source
   files there and deletes those of the items that created no Source Revision,
   with the incomplete uploads under their keys (§6.2); it changes nothing else

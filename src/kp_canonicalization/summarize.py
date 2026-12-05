@@ -33,8 +33,9 @@ class ChunkProgress:
     """The summary's chunk progress (#389). chunk_done() after each chunk that returns calls
     send(done, total) when report_every_s or more of workflow time has passed since `since`, the
     last send or the summary's start; flush() sends whatever completed since the last send. A plan
-    without report_every_s sends nothing. due_at is when the plan's budget runs out, overview
-    share included (RFC 3339), once start() has the plan."""
+    without report_every_s sends nothing. due_at is the latest the summary's overview may end
+    (RFC 3339), once start() has the plan. stop() ends the sending: after the chunks, or when the
+    stage failed."""
 
     send: Callable[[int, int], None]
     every_s: float = 0.0
@@ -43,11 +44,12 @@ class ChunkProgress:
     sent: int = 0
     since: float = 0.0
     due_at: str | None = None
-    ended: bool = False  # past the chunks, or the stage failed: nothing more is sent
+    ended: bool = False
 
-    def start(self, plan: SummaryPlan, started: float) -> None:
+    def start(self, plan: SummaryPlan, started: float, slack_s: float) -> None:
         self.every_s, self.total, self.since = plan.report_every_s, plan.chunks, started
-        due = started + plan.budget_s + plan.overview_share_s
+        # the overview's latest end: what is left of the budget, at least its share, plus slack
+        due = started + plan.budget_s + plan.overview_share_s + slack_s
         self.due_at = datetime.fromtimestamp(due, UTC).isoformat().replace("+00:00", "Z")
 
     def chunk_done(self) -> None:
@@ -59,6 +61,9 @@ class ChunkProgress:
         """A child's count, already spaced by the child: sent at once."""
         self.done = max(self.done, done)
         self.flush()
+
+    def stop(self) -> None:
+        self.ended = True
 
     def flush(self) -> None:
         if self.every_s and self.done > self.sent and not self.ended:
@@ -134,6 +139,7 @@ async def _in_children(
                 id=f"{info.workflow_id}/summary/{info.run_id}/{first}",
                 result_type=bool,
             )
+            progress.done = max(progress.done, last)  # its chunks after its last signal ended too
         except ChildWorkflowError as err:
             if isinstance(err.cause, ActivityError):  # a chunk's ProcessingFailure
                 # its own cause kept: an ActivityError's cause is its __cause__
@@ -168,7 +174,7 @@ async def summarize(
     if plan.outcome is not None:
         return [plan.outcome]
     deadline = started + plan.budget_s
-    progress.start(plan, started)
+    progress.start(plan, started, runtime["external_start_to_close_slack_s"])
     if 0 < plan.chunks_per_child < plan.chunks:
         chunks = _in_children(input, plan, runtime, progress)
     else:
@@ -189,7 +195,7 @@ async def summarize(
     # from a fresh report; a shorter summary adds no report.
     if workflow.time() - started >= plan.report_every_s:
         progress.reached(plan.chunks if complete else progress.done)
-    progress.ended = True
+    progress.stop()
     left = max(plan.overview_share_s, deadline - workflow.time())
     timeout = timedelta(seconds=left + runtime["external_start_to_close_slack_s"])
     outcome = await workflow.execute_activity(

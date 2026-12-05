@@ -224,7 +224,7 @@ class PaperPdfWorkflow:
             self._report("finalize", "succeeded", manifest_ref=done.ref, candidate=done.candidate)
             outcome = {"outcome": "complete", "manifest_ref": done.ref, "candidate": done.candidate}
         except ActivityError as err:
-            self._progress.ended = True  # a summary still running reports nothing after this
+            self._progress.stop()  # a summary still running reports nothing after this
             details = _failure_details(err)
             error = error_block(
                 details,
@@ -351,8 +351,10 @@ class SummaryChunksWorkflow:
             signals.append(asyncio.ensure_future(signal(done)))
 
         plan = input.plan
-        progress = ChunkProgress(send, plan.report_every_s, plan.chunks, input.first, input.first,
-                                 input.since)  # fmt: skip
+        progress = ChunkProgress(
+            send, every_s=plan.report_every_s, total=plan.chunks, done=input.first,
+            sent=input.first, since=input.since,
+        )  # fmt: skip
         indices = range(input.first, input.last)
         complete = await run_chunks(
             input.enrich, plan, indices, input.runtime, options, progress.chunk_done

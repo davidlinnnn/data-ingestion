@@ -38,7 +38,7 @@ durability, per-item registration, the reuse key, the Processing Result and the 
 | D3 | Adoption bar: every native check passes; enrichment numbers are reported beside `paper-pdf@1`'s; a clearly worse category is fixed or declared a limitation; adoption is the user's word. No `verified`. |
 | D4 | Before PROD adoption, 10–20 real company documents are measured in the company's DEV. |
 | E1 | Profile `markdown@1`, workflow type `markdown`, routed by the declared media type `text/markdown`. |
-| E2 | The burst specification is the PDF one (the user's ruling): 50 documents a minute for 10 minutes, Canonical within 25 minutes of upload. |
+| E2 | The burst specification is the PDF one (the user's ruling): 50 documents a minute for 10 minutes, Canonical within 25 minutes of upload. Dated note 2026-12-06 (#389): a document of very much text is outside the 25 minutes, its summary budget growing with its size (the user's ruling of 2026-12-05, on [#374](https://github.com/davidlinnnn/data-ingestion/issues/374)). |
 | E3 | The 50 a minute is the total over all formats, in any mix. |
 | F1 | The Markdown track builds the format-neutral seams of a second profile family now; #338 keeps what is PPTX-specific. |
 | F2 | Thirteen implementation tickets (§12) and #342. The workflow ticket the user saw as one was split in two (#349, #350) when it was opened. |
