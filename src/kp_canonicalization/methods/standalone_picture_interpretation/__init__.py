@@ -202,18 +202,18 @@ def request(item: InventoryItem, inputs: list[bytes]) -> dict[str, Any] | Method
 def parse(item: InventoryItem, inputs: list[bytes], content: str) -> MethodOutput:
     """InvalidOutput("EMPTY_OUTPUT") when content is blank, or caption and description are both
     blank and chart_values is empty; InvalidOutput("SCHEMA_INVALID") when it is not JSON
-    matching the schema, or figure_type is map with chart_values not empty. Otherwise outcome
-    success with content = the parsed object and fields, one MethodOutput per FIELDS name with
-    content = that value: a blank string field is failed / EMPTY_OUTPUT (content None), every
-    other field success."""
+    matching the schema. A map's chart_values are dropped (made []) before these checks.
+    Otherwise outcome success with content = the parsed object and fields, one MethodOutput per
+    FIELDS name with content = that value: a blank string field is failed / EMPTY_OUTPUT
+    (content None), every other field success."""
     if not content.strip():
         raise InvalidOutput("EMPTY_OUTPUT")
     try:
         value = Interpretation.model_validate_json(content)
     except ValidationError as exc:
         raise InvalidOutput("SCHEMA_INVALID") from exc
-    if value.figure_type == "map" and value.chart_values:
-        raise InvalidOutput("SCHEMA_INVALID")
+    if value.figure_type == "map":
+        value.chart_values = []  # #391: a map has no plotted values; dropped, not failed
     if not value.caption.strip() and not value.description.strip() and not value.chart_values:
         raise InvalidOutput("EMPTY_OUTPUT")
     parsed = value.model_dump()

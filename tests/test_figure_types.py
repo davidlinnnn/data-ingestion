@@ -8,7 +8,6 @@ from pathlib import Path
 
 import pytest
 
-from kp_canonicalization.methods import InvalidOutput
 from kp_canonicalization.methods import picture_interpretation as pdf
 from kp_canonicalization.methods import standalone_picture_interpretation as standalone
 
@@ -74,11 +73,11 @@ VALUE = {"series": None, "category": "A", "x": None, "value": 1.0, "value_status
 
 @pytest.mark.parametrize("method", PACKAGES, ids=lambda m: m.ID)
 def test_a_map_has_no_chart_values(method):
-    output = method.parse({}, [], json.dumps(MAP))
+    output = method.parse({}, [], json.dumps({**MAP, "chart_values": [VALUE]}))
     assert output.outcome == "success" and output.content["figure_type"] == "map"
-    with pytest.raises(InvalidOutput) as raised:
-        method.parse({}, [], json.dumps({**MAP, "chart_values": [VALUE]}))
-    assert raised.value.reason == "SCHEMA_INVALID"
+    assert output.content["chart_values"] == []
+    assert output.fields["chart_values"].content == []
+    assert output.fields["description"].content == "d"
 
 
 @pytest.mark.parametrize("method", PACKAGES, ids=lambda m: m.ID)
