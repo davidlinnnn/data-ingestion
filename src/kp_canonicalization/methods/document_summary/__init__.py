@@ -60,6 +60,8 @@ OVERVIEW_SENTENCES = (5, 15)
 OVERVIEW_SENTENCES_PER_DOUBLING = 6  # above OVERVIEW_SENTENCES' top
 OUTLINE_MARGIN = 20  # headings a map request lists on each side of its own sections
 GROUP = 200  # statements one reduce request takes
+# 52,000 (20,000 tokens x 2.6) less a verify's own share: a tag per cited section, ~200 x 50
+GROUP_SIZE = 40_000  # size() of one reduce prompt; its verifies show a subset of its statements
 GROUP_SENTENCES = 10  # sentences a group of statements is condensed into
 FULL_TEXT_CHUNKS = 4  # 32,000 of text leaves ~7,700 of the 20,000-token bound for the prompt
 MAX_TOKENS = 8000  # per answer
@@ -588,16 +590,15 @@ async def condensed(
     ask: Ask,
     levels: list[list[dict[str, Any]]],
 ) -> list[Statement]:
-    """statements condensed until there are at most GROUP: split into the fewest runs of at most
-    GROUP, of equal length give or take one, each run is sent as build([(shown as, text)],
-    count), count GROUP_SENTENCES or, when the runs would give fewer than target in all, target
-    shared among them (rounded up). Each sentence of an answer (at most count) that cites
+    """statements condensed until _one_run() holds them for build(..., target): split by _runs(),
+    each run is sent as build([(shown as, text)], count), count GROUP_SENTENCES or, when the runs
+    would give fewer than target in all, target shared among them (rounded up); a level that
+    leaves the statements no smaller ends it. Each sentence of an answer (at most count) that cites
     statements of its run is check()ed against them; a kept one becomes a statement shown as
     its first cited statement, with the origins of every statement it cites. One citing none is
     left out. Each level's fates, with "origins", are appended to levels."""
-    while len(statements) > GROUP:
-        total, runs = len(statements), math.ceil(len(statements) / GROUP)
-        groups = [statements[k * total // runs : (k + 1) * total // runs] for k in range(runs)]
+    while not _one_run(build, statements, target):
+        groups = _runs(build, statements)
         count = max(GROUP_SENTENCES, math.ceil(target / len(groups)))
 
         async def condense(g: list[Statement], count: int = count) -> list[dict[str, Any]]:
@@ -612,9 +613,39 @@ async def condensed(
             done = [group.create_task(condense(g)) for g in groups]
         level = [{k: v for k, v in f.items() if k != "shown"} for t in done for f in t.result()]
         levels.append(level)
+        before = sum(size(t) for _, t, _ in statements)
         statements = [(f["shown"], f["text"], f["origins"])
                       for t in done for f in t.result() if f["text"]]  # fmt: skip
+        if sum(size(t) for _, t, _ in statements) >= before:
+            break
     return statements
+
+
+def _one_run(build: Build, statements: list[Statement], count: int) -> bool:
+    """Whether one build() request takes statements: at most GROUP, its prompt at most
+    GROUP_SIZE."""
+    if len(statements) > GROUP:
+        return False
+    request = build([(s, t) for s, t, _ in statements], count)
+    return size(request["messages"][0]["content"]) <= GROUP_SIZE
+
+
+def _runs(build: Build, statements: list[Statement]) -> list[list[Statement]]:
+    """statements in the fewest consecutive runs, of about equal size(), that each pass
+    _one_run() (a single statement always does)."""
+    sizes = [size(t) for _, t, _ in statements]
+    total = sum(sizes) or 1
+    runs = max(math.ceil(len(statements) / GROUP), math.ceil(total / GROUP_SIZE))
+    while True:
+        groups: list[list[Statement]] = [[] for _ in range(runs)]
+        done = 0
+        for statement, statement_size in zip(statements, sizes, strict=True):
+            groups[min(runs - 1, done * runs // total)].append(statement)
+            done += statement_size
+        groups = [g for g in groups if g]
+        if runs >= len(statements) or all(_one_run(build, g, GROUP_SENTENCES) for g in groups):
+            return groups
+        runs += 1
 
 
 async def reduced_sentences(

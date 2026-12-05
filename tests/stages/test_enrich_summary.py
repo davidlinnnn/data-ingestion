@@ -9,6 +9,7 @@ import json
 
 import pytest
 
+import tests.summary
 from kp_canonicalization.methods import canonical_mapping, document_summary
 from kp_canonicalization.ports.inference import FakeInference, ServiceUnavailable, completion
 from kp_canonicalization.stages import (
@@ -794,7 +795,8 @@ async def test_more_than_200_statements_are_condensed_200_at_a_time():
     reduces = [r for r in sent if step(r) == "reduce"]
     # two groups, then the overview; 12 a group, so the 23 overview sentences have statements
     assert record["overview"]["target"] == 23
-    assert [len(listed(r)) for r in reduces] == [125, 125, 24]
+    one, two, last = (len(listed(r)) for r in reduces)
+    assert (one + two, last) == (250, 24) and max(one, two) <= 200
     assert ["in at most 12 sentences" in prompt(r) for r in reduces] == [True, True, False]
     (level,) = record["overview"]["condensed"]
     assert len(level) == 24 and all(len(s["origins"]) == 1 and s["text"] for s in level)
@@ -950,9 +952,9 @@ async def test_condensing_repeats_until_a_reduce_takes_at_most_200_and_keeps_ori
     sentences = await ds.reduced_sentences(build, keep, statements, 15, asking(sent), levels)
 
     sizes = [len(listed(r)) for r in sent]
-    assert (sum(sizes[:23]), sizes[23:]) == (4500, [115, 115, 20])
-    assert set(sizes[:23]) == {195, 196}  # 23 runs of equal length
-    assert [len(level) for level in levels] == [230, 20]
+    runs = len(levels[0]) // 10
+    assert sum(sizes[:runs]) == 4500 and max(sizes) <= 200
+    assert len(levels) == 2 and len(levels[1]) == 20 and sizes[-1] == 20
     assert len(sentences) == 15
     for text, cited in sentences:  # the fake keeps each statement's own text
         ((_, own, origins),) = cited
@@ -973,3 +975,40 @@ async def test_a_split_section_goes_through_the_summary_activities(ports, runtim
     assert [len(s.get("statements", [])) for s in detail["sections"]] == [2, 2, 0]
     for name in ("c0", "c3", "overview"):
         assert await ports.store.list_prefix(f"{RECEIPTS}/{name}")
+
+
+async def test_statements_too_large_for_one_reduce_are_condensed_though_fewer_than_200():
+    ds = document_summary
+    document = {"title": "Manual", "sections": [{"heading": f"H{i}"} for i in range(150)]}
+    long = " ".join(["pump pressure changed"] * 20)  # about 440 characters a statement
+    statements = [(i, f"Pump {i}: {long}.", [i]) for i in range(150)]
+    sent: list[dict] = []
+    levels: list = []
+
+    def build(pairs, count):
+        return ds.reduce_request(document, pairs, count)
+
+    async def keep(text, cited):
+        return {"text": text}
+
+    await ds.reduced_sentences(build, keep, statements, 15, asking(sent), levels)
+
+    assert ds.size(prompt(build([(s, t) for s, t, _ in statements], 15))) > ds.GROUP_SIZE
+    assert len(levels) == 1 and len(sent) >= 3  # two runs or more, then the final reduce
+    assert all(ds.size(prompt(r)) <= ds.GROUP_SIZE for r in sent)
+    assert sum(len(listed(r)) for r in sent[:-1]) == 150
+
+
+@pytest.mark.parametrize("lang", ["en", "zh"])
+@pytest.mark.parametrize("section_chars", SHAPES)
+async def test_every_shape_of_1_mb_with_35_word_sentences_stays_within_the_bound(
+    lang, section_chars, monkeypatch
+):
+    monkeypatch.setattr(tests.summary, "WORDS_PER_SENTENCE", 35)  # what the map prompt asks for
+    sent: list[dict] = []
+
+    inputs = shaped(1_000_000, section_chars, lang)
+    _, output, _ = await run_method(inputs, asking(sent, citing_every_statement))
+
+    assert output.outcome == "success"
+    assert 0 < max(map(estimated_tokens, sent)) <= MAX_TOKENS

@@ -2,7 +2,10 @@
 overview) run in process against the DEV fake of the summary model (tests/summary.py). No model
 is called.
 
-    PYTHONPATH=. uv run --frozen python docs/validation/371/sizes.py [MB ...]
+    PYTHONPATH=. uv run --frozen python docs/validation/371/sizes.py [--words N] [MB ...]
+
+--words sets the fake's sentence length in words (default its own 12; the map prompt asks for
+about 35).
 
 For each size (default 1 5 20 MB of UTF-8 text), language (en, zh) and shape (sections of about
 1,200, 5,000, 20,000 and 100,000 characters, or no heading), twice: with the fake whose reduce
@@ -24,6 +27,7 @@ import sys
 from collections import Counter
 
 from kp_canonicalization.methods import document_summary as ds
+import tests.summary
 from tests.summary import ITEM, answer, asking, citing_every_statement, prompt, shaped, step
 
 CHARS_PER_TOKEN = 2.6
@@ -79,4 +83,8 @@ async def main(sizes: list[int]) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(asyncio.run(main([int(a) for a in sys.argv[1:]] or [1, 5, 20])))
+    args = sys.argv[1:]
+    if args[:1] == ["--words"]:
+        tests.summary.WORDS_PER_SENTENCE = int(args[1])
+        args = args[2:]
+    sys.exit(asyncio.run(main([int(a) for a in args] or [1, 5, 20])))
