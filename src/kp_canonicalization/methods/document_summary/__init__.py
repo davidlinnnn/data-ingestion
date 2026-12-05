@@ -42,8 +42,7 @@ REFERENCES = {
     "參考文獻", "参考文献", "參考資料",
 }  # A9  # fmt: skip
 ACKNOWLEDGEMENTS = ("acknowledg", "致謝", "致谢", "誌謝")  # A10: heading prefixes
-# Sizes are size()s, in English characters, so English text plans as in version 2. On the DEV
-# model about 2.6 English characters make a token, and a CJK character over one token (#370).
+# Sizes are size()s: English characters, so English text plans as in version 2 (#370).
 CJK = re.compile(  # CJK punctuation, kana, ideographs, full-width forms
     r"[\u3000-\u303f\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\uff00-\uffef]"
 )
@@ -88,22 +87,22 @@ def size(text: str) -> int:
     return len(text) + (CJK_WEIGHT - 1) * len(CJK.findall(text))
 
 
-def section_target(size: int) -> int:
-    """Sentences for a section of that size (A8)."""
-    if size < MIN_SECTION_SIZE:
+def section_target(section_size: int) -> int:
+    """Sentences for a section of section_size (A8)."""
+    if section_size < MIN_SECTION_SIZE:
         return 0
-    return min(MAX_SECTION_SENTENCES, math.ceil(size / SIZE_PER_SECTION_SENTENCE))
+    return min(MAX_SECTION_SENTENCES, math.ceil(section_size / SIZE_PER_SECTION_SENTENCE))
 
 
-def overview_target(size: int) -> int:
-    """Overview sentences for summarized sections of that size in all (A8): one per
+def overview_target(total: int) -> int:
+    """Overview sentences for summarized sections of total size (A8): one per
     SIZE_PER_OVERVIEW_SENTENCE within OVERVIEW_SENTENCES, then OVERVIEW_SENTENCES_PER_DOUBLING
-    more each time the size doubles past the top (#370)."""
+    more each time total doubles past the top (#370)."""
     low, high = OVERVIEW_SENTENCES
     top = high * SIZE_PER_OVERVIEW_SENTENCE
-    if size <= top:
-        return max(low, min(high, round(size / SIZE_PER_OVERVIEW_SENTENCE)))
-    return round(high + OVERVIEW_SENTENCES_PER_DOUBLING * math.log2(size / top))
+    if total <= top:
+        return max(low, min(high, round(total / SIZE_PER_OVERVIEW_SENTENCE)))
+    return round(high + OVERVIEW_SENTENCES_PER_DOUBLING * math.log2(total / top))
 
 
 def pack(sizes: list[int]) -> list[list[int]]:
@@ -111,12 +110,12 @@ def pack(sizes: list[int]) -> list[list[int]]:
     split, so a larger one is a chunk of its own."""
     chunks: list[list[int]] = []
     total = 0
-    for index, section in enumerate(sizes):
-        if not chunks or total + section > CHUNK_SIZE:
+    for index, section_size in enumerate(sizes):
+        if not chunks or total + section_size > CHUNK_SIZE:
             chunks.append([])
             total = 0
         chunks[-1].append(index)
-        total += section
+        total += section_size
     return chunks
 
 

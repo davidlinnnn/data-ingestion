@@ -235,6 +235,7 @@ async def test_sections_hold_native_text_and_record_what_was_skipped(ports, runt
     assert plan.sections is not None and plan.outcome is None
     document = json.loads(await ports.store.get(plan.sections.ref))
     assert plan.sections.ref == f"documents/doc_1/items/{plan.key}/sections.json"
+    # English text: the targets and chunks below are document-summary@2's, unchanged in @3
     assert [(s["heading"], len(s["text"]), s["target"]) for s in document["sections"]] == [
         ("1 Introduction", 881, 1),
         ("2 Method", 857, 1),
