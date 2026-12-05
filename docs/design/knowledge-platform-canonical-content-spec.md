@@ -353,20 +353,22 @@ profile is #83's question.
 
 **Document Summary.** `content` is `{overview: [{text, evidence: [{section_id}]}],
 overview_text, sections: [{section_id, heading, sentences: [{text}], merged?: [{section_id}]}]}`.
-A `section_id` is the
-block ref of the section's heading, or `#/body` for the text before the first heading. An
-overview sentence's evidence is the sections that the statements it cites come from (through
-any condensing step, which the method takes when a document has many section sentences); a
-section sentence's evidence is its own section (with the sections in its `merged`, below). This
-is the method's own shape (`document-summary@3`), delivered unchanged: every sentence has its
-evidence, though not in a per-sentence `evidence_refs` field as #81's scope table worded it.
+A `section_id` is the block ref of the section's heading, or `#/body` for the text before the
+first heading. An overview sentence's evidence is the sections that the statements it cites come
+from (through any condensing step, which the method takes when a document has many section
+sentences); a section sentence's evidence is its own section (with the sections in its `merged`,
+below). This is the method's own shape (`document-summary@3`), delivered unchanged: every
+sentence has its evidence, though not in a per-sentence `evidence_refs` field as #81's scope
+table worded it.
 
 The overview is what a reader of the summary reads first; the section summaries stay for a reader
-that needs one section. Read in order, the overview's sentences are one paragraph about the
-document, written for the kind of document it is (the method judges this from the text, and no
-type is delivered), each sentence readable without the one before it (#383). `overview_text` is that paragraph as one string, for a reader that does not
-join the sentences itself; the method builds it from the delivered sentences, no model writes it.
-It is the `text` of each `overview` entry, in order, each but the last followed by:
+that needs one section. Read in order, the overview's sentences summarize the document as
+connected text, written for the kind of document it is (the method judges this from the text,
+and no type is delivered), each sentence readable without the one before it (#383). Whether a
+large document's overview is split into paragraphs is #375's question; today it is one.
+`overview_text` is that text as one string, for a reader that does not join the sentences
+itself; the method builds it from the delivered sentences, and no model writes it. It is the
+`text` of each `overview` entry, in order, each but the last followed by:
 
 - nothing, when the entry's last character (code point) is in one of the ranges U+3000–U+303F,
   U+3040–U+30FF, U+3400–U+4DBF, U+4E00–U+9FFF, U+F900–U+FAFF or U+FF00–U+FFEF (CJK punctuation,
@@ -374,7 +376,8 @@ It is the `text` of each `overview` entry, in order, each but the last followed 
 - otherwise one space (U+0020), an empty `text` included.
 
 Only that last character decides, whatever the next sentence starts with, and nothing is trimmed.
-An empty `overview` has `overview_text` `""`. So `["Pumps fail.", "Valves leak."]` gives
+An empty `overview` has `overview_text` `""`; the overview is empty when every overview sentence
+was left out, while the sections may still have sentences. So `["Pumps fail.", "Valves leak."]` gives
 `"Pumps fail. Valves leak."`, `["變更須經簽核。", "QA approves."]` gives `"變更須經簽核。QA approves."`,
 and `["QA approves.", "變更須經簽核。"]` gives `"QA approves. 變更須經簽核。"`.
 
