@@ -1222,38 +1222,72 @@ async def test_every_shape_of_1_mb_with_35_word_sentences_stays_within_the_bound
     assert 0 < max(map(estimated_tokens, sent)) <= MAX_TOKENS
 
 
+def kind(request: dict) -> str:
+    """step(request), with a reduce named section or overview reduce."""
+    if step(request) != "reduce":
+        return step(request)
+    return "section reduce" if "Summarize the section in at most" in prompt(request) else "reduce"
+
+
 def requests_by_step(sent: list[dict]) -> dict[str, tuple[int, str]]:
-    """Per step, the number of requests and the sha256 of their JSON, in the order sent."""
+    """Per kind(), the number of requests and the sha256 of their JSON, in the order sent; the
+    overview's reduce (#383 changed its prompt) by number only."""
     out = {}
-    for name in ("map", "verify", "repair", "reduce"):
+    for name in ("map", "verify", "repair", "section reduce", "reduce"):
         body = "\n".join(json.dumps(r, sort_keys=True, ensure_ascii=False)
-                         for r in sent if step(r) == name)  # fmt: skip
-        out[name] = (sum(step(r) == name for r in sent), hashlib.sha256(body.encode()).hexdigest())
+                         for r in sent if kind(r) == name)  # fmt: skip
+        out[name] = (sum(kind(r) == name for r in sent), hashlib.sha256(body.encode()).hexdigest())
+    out["reduce"] = out["reduce"][0]
     return out
 
 
 # Many sections (the outline window at both ends), split Chinese sections, and a file without
 # headings whose parts write statements; a "7" in a sentence fails its first verify. Hashed
-# before #372 changed the stage, which left them all as they were.
+# before #372 changed the stage, which left them all as they were; the section reduce hashed
+# before #383, which changed only the overview's prompt (map, verify, repair and section reduce
+# stay word for word, and the fake answers the overview as before, so its verifies do too).
 PINNED = {
     (200_000, 1200, "en"): {
         "map": (27, "b7ac75fae4a43206ec6af715e8df5d564e29312c713cf41daee1f016640bde62"),
         # one verify per chunk (#372); the fake's reasons, so its repairs, number across a chunk
         "verify": (73, "335a1402fdd69d78732d4676d0dc338f553832f6717bb39db06098d26e77c22f"),
         "repair": (27, "952a1cab3d60192f4bd3aae50bd00fccabe980e59572b0096b2f6d35de049ee6"),
-        "reduce": (1, "cec2d06aeb6764d6cb0b9eaa9d198addd6ff2773b2c193116d7d869fcc81f437"),
+        "section reduce": (0, "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"),
+        "reduce": 1,
     },
     (60_000, 20_000, "zh"): {
         "map": (12, "2860df38d20de20306bdf4d7a0ae777bab0f7badba86a7d1ce69d03568245ba6"),
         "verify": (26, "48490a3cc1f6b5916c3c1c5291d820be23141c52d587abfa7ee9d9f05b86135e"),
         "repair": (3, "765f73b0705fb6933824cea4940e6a82d5e807218db0e9234eb3603d61ea9117"),
-        "reduce": (1, "b1f55ff202cf016c7003139c3e2dd3c7b1be7810cf43f238aab8573aec177f0e"),
+        "section reduce": (0, "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"),
+        "reduce": 1,
     },
     (100_000, None, "en"): {
         "map": (14, "3889e142840d21594bdfa5b8f5b1545a107b0f517850951cd219b7e9dd90a49d"),
         "verify": (37, "ff56a6eca01b75bb4148939d40613439a59d52e932dfb0a70e3babfdac11da1d"),
         "repair": (7, "30cc020e8546b1181245d07cc963660dcdb3c86541430528d79194ba5e9d9e9d"),
-        "reduce": (2, "4b6e14bb9f3788ed6ade6fa6c094c9fc2188d48dae56f2eca45f60ba26e4720c"),
+        "section reduce": (1, "7148314070179c62c32f12eb8a01eecaf0134dde9b03744da0408d7cf5a86e6d"),
+        "reduce": 1,
+    },
+}
+
+
+PINNED |= {
+    # the overview's statements condensed (3 overview reduces)
+    (300_000, 6000, "en"): {
+        "map": (50, "78639862d23ac50ebc7025df55b9823a245690487fdbe276fd98c6a2078149b6"),
+        "verify": (148, "96d58481968cc4d13b7d9f2cd7462517c21f42e2884ae152f3771e61fdd09a22"),
+        "repair": (51, "8a795345f2e7c0d511c494b6043a416725e4106ee941f527fa1b2ebb35dc136d"),
+        "section reduce": (0, "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"),
+        "reduce": 3,
+    },
+    # a section's part statements condensed (3 section reduces)
+    (1_000_000, None, "zh"): {
+        "map": (125, "11906195cba1c841b5e1cf46fc2d2054a53d837d82df837795df0fcc6383b92b"),
+        "verify": (242, "60900f0d23803182159bf4f315c8b8b0b8999531a64e19877f6bfc1fdf67ac91"),
+        "repair": (81, "1a333ce6486617415f18bc5550ca9b81a8bbf3d70677f10bd695718baf8505f9"),
+        "section reduce": (3, "7ec560e5a06b247b5a01ac7a1b052864fd572c92866f1cea1cba1f7b00cc1c68"),
+        "reduce": 1,
     },
 }
 
@@ -1279,7 +1313,8 @@ LEVELLED_PINNED = {
     "map": (3, "2c27c7323656fcfe568573eb625d45fe05af12ba50517af581328676ea64e858"),
     "verify": (9, "e0a1db75832f26a45abc6e10537f4cedc358b35f37ccc668d1027853cca49552"),
     "repair": (1, "e431b2654bccd752c12598e58add543977e6a6ac37d0b557e135b10c3e277c6f"),
-    "reduce": (1, "2f9c129daebe4b51037a0f56f3d3969617d5592ab5e61f7a504ce2255e53b971"),
+    "section reduce": (0, "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"),
+    "reduce": 1,
 }
 
 
@@ -1298,6 +1333,29 @@ async def test_headings_with_levels_but_no_section_to_merge_send_the_requests_ha
         "e41d0510977ea37eb3187748466efb962f4f8f501b9b6901f36b1ddb6006d31c",
         "8f5760d0c183fe66c48c11494160cb7a9f16dd44d2533d966b67bd0b1117e497",
     ]
+
+
+# Short sections merged into their parents (#373): hashed before #383.
+MERGED = [(0, "Tool manual", 0), (1, "1 Install", 2000), (2, "1.1 Short", 200),
+          (3, "1.1.1 Tiny", 100), (2, "1.2 Long", 9000), (1, "2 Notes", 300)]  # fmt: skip
+
+
+async def test_merged_sections_send_the_map_verify_and_repair_requests_hashed_before_383():
+    sent: list[dict] = []
+
+    def answers(request: dict) -> dict:
+        return answer(request, lambda s: "7" not in s, lambda s: s.replace("7", "seven"))
+
+    document, _, _ = await run_method(outlined(MERGED), asking(sent, answers))
+
+    assert document["merged"]
+    assert requests_by_step(sent) == {
+        "map": (3, "eb2ff69930ad94f94fce2fe8653070c1f4f7a8a7f9a24b3ee6b6cf24b8c1337a"),
+        "verify": (9, "89c7c98f33ea07755ab28406267a16d490a6ae034a8bc1b33e0183c27ec8f4a3"),
+        "repair": (1, "6195e6e0c29906b2058b190426f7d875f8aaf8e659dd9cd9672a4f57bce35e9b"),
+        "section reduce": (0, "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"),
+        "reduce": 1,
+    }
 
 
 def test_a_chunks_excerpt_does_not_grow_with_the_number_of_sections():
