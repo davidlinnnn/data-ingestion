@@ -6,23 +6,28 @@ import asyncio
 import contextlib
 import dataclasses
 import hashlib
+import itertools
 import json
 import logging
 import uuid
+from datetime import datetime
 from pathlib import Path
 
 import pytest
 from temporalio.client import Client, WorkflowExecutionStatus
+from temporalio.converter import DataConverter
 
 from kp_canonicalization.cli import start_request
 from kp_canonicalization.families import make_worker
 from kp_canonicalization.methods import markdown_mapping
-from kp_canonicalization.ports.inference import FakeInference, completion
+from kp_canonicalization.ports.inference import Completion, FakeInference, completion
 from kp_canonicalization.ports.status_reporter import Progress
 from kp_canonicalization.profile import load_profile
-from kp_canonicalization.stages import Ports, Runtime
+from kp_canonicalization.stages import ChunksInput, Ports, Runtime, SummaryPlan
 from kp_canonicalization.workflow import priority, task_queue
 from tests.stages.conftest import with_runtime
+from tests.summary import answer as summary_answer
+from tests.summary import reply, step
 
 pytestmark = pytest.mark.network
 
@@ -345,3 +350,121 @@ async def test_a_childs_chunks_keep_the_documents_priority_and_fairness_key(
                 p = e.activity_task_scheduled_event_attributes.priority
                 seen.add((p.priority_key, p.fairness_key))
     assert seen == {(priority("low").priority_key, start["document_uid"])}
+
+
+# --- #389: progress reports while the summary's chunks complete ----------------------------------
+
+# Scaled down from 1,800 s (canonical processing's update_interval_s, admission spec §7.3) and
+# 600 s (REPORT_EVERY_S): the stall judgment (§7.2) holds once no report comes within UPDATE.
+UPDATE = 2.0
+EVERY = 0.5
+
+
+def slow_maps(seconds: float, stop_after: int | None = None, stop_s: float = 0.0) -> FakeInference:
+    """The summary fake, each map request (one a chunk) answered after `seconds`; from map
+    number stop_after on, after stop_s instead, so that no chunk completes for that long."""
+    maps = 0
+
+    async def answer(request: dict) -> Completion:
+        nonlocal maps
+        if step(request) == "map":
+            maps += 1
+            stopped = stop_after is not None and maps > stop_after
+            await asyncio.sleep(stop_s if stopped else seconds)
+        return reply(summary_answer(request))
+
+    return FakeInference(answer)
+
+
+def gaps(reports: list) -> list[float]:
+    """Seconds between consecutive reports: what the stall judgment compares to UPDATE."""
+    times = [datetime.fromisoformat(r.observed_at) for r in reports]
+    return [(b - a).total_seconds() for a, b in itertools.pairwise(times)]
+
+
+def chunk_reports(reports: list) -> list:
+    return [r for r in reports if r.progress and r.progress.unit == "chunks"]
+
+
+async def history_size(client: Client, workflow_id: str) -> int:
+    return len((await client.get_workflow_handle(workflow_id).fetch_history()).events)
+
+
+@pytest.mark.parametrize("per_child", [1000, 8], ids=["inline", "children"])
+async def test_a_summary_longer_than_the_update_interval_reports_while_its_chunks_complete(
+    client, monkeypatch, ports, md_runtime, per_child
+):
+    monkeypatch.setattr("kp_canonicalization.stages.summary.CHUNKS_PER_CHILD", per_child)
+    ports = dataclasses.replace(ports, summary=slow_maps(0.5))  # 24 chunks, 4 at once: 3 s
+    runs = {}
+    for every in (0.0, EVERY):  # the control first: no progress reports
+        monkeypatch.setattr("kp_canonicalization.stages.summary.REPORT_EVERY_S", every)
+        ports.reporter.reports.clear()  # type: ignore[attr-defined]
+        start = await start_input(ports, ("doc.md", sections(144)))
+        outcome = await process(client, ports, md_runtime, start)
+        assert outcome["outcome"] == "complete", outcome
+        runs[every] = (start["request_id"], list(ports.reporter.reports))  # type: ignore[attr-defined]
+
+    control_id, control = runs[0.0]
+    request_id, reports = runs[EVERY]
+    assert chunk_reports(control) == []
+    assert max(gaps(control)) > UPDATE  # control: the judgment would see the stall
+    enrich = [r for r in reports if r.stage == "enrich"]
+    assert 0 < max(gaps(enrich)) <= UPDATE  # never past the interval while chunks complete
+    progress = chunk_reports(reports)
+    done = [r.progress.done for r in progress]
+    (summary_s,) = gaps([enrich[0], enrich[-1]])
+    assert 2 <= len(done) <= summary_s / EVERY + 1  # at most one per EVERY, plus one at the end
+    assert done == sorted(set(done)) and done[-1] == progress[-1].progress.total == 24
+    assert {(r.stage, r.state) for r in progress} == {("enrich", "running")}
+    assert [r.seq for r in reports] == list(range(1, len(reports) + 1))
+    # due_at rides on every report from the first progress report on, and on none before
+    first = reports.index(progress[0])
+    assert {r.due_at for r in reports[:first]} == {None}
+    (due_at,) = {r.due_at for r in reports[first:]}
+    (enrich,) = [
+        r
+        for r in reports
+        if (r.stage, r.state, r.progress) == ("enrich", "running", Progress(0, 1, "items"))
+    ]
+    planned = datetime.fromisoformat(due_at) - datetime.fromisoformat(enrich.observed_at)
+    # the summary's start + its budget (summary_budget_s for so small a plan) + overview + slack
+    floor = 900 + md_runtime.profile.runtime["external_start_to_close_slack_s"]
+    assert floor <= planned.total_seconds() <= floor + 60
+    # the events the reports add to the document's workflow: about 6 each inline, 9 with children
+    # (the PR records them); the two runs' own counts differ by a few events
+    added = await history_size(client, request_id) - await history_size(client, control_id)
+    assert 0 < added <= 12 * len(progress), (added, len(progress))
+
+
+async def test_chunks_that_stop_completing_send_no_report_and_the_stall_shows(
+    client, monkeypatch, ports, md_runtime
+):
+    monkeypatch.setattr("kp_canonicalization.stages.summary.REPORT_EVERY_S", EVERY)
+    # 8 chunks, 4 at once: the first four answer in 0.6 s, the other four after 2.5 s
+    ports = dataclasses.replace(ports, summary=slow_maps(0.6, stop_after=4, stop_s=UPDATE + 0.5))
+    start = await start_input(ports, ("doc.md", sections(48)))
+
+    outcome = await process(client, ports, md_runtime, start)
+
+    assert outcome["outcome"] == "complete", outcome
+    reports = ports.reporter.reports  # type: ignore[attr-defined]
+    pairs = zip(itertools.pairwise(reports), gaps(reports), strict=True)
+    stalled = [pair for pair, gap in pairs if gap > UPDATE]
+    assert len(stalled) == 1  # the stop is seen ...
+    before, after = stalled[0]
+    assert before.progress.unit == "chunks" and 1 <= before.progress.done <= 4
+    assert after.progress.unit == "chunks" and after.progress.done > 4  # ... and the restart
+
+
+def test_a_plan_recorded_before_progress_reports_decodes_to_none():
+    """A SummaryPlan or ChunksInput in a history from before #389 lacks the new fields: they
+    decode to 0, so a replayed workflow sends no progress report and no signal (no new command)."""
+    converter = DataConverter.default.payload_converter
+    plan = SummaryPlan("i", "k", None, 5, None, 10, 2, 900.0, 4.8, 2, report_every_s=600.0)
+    old = json.loads(converter.to_payloads([plan])[0].data)
+    del old["report_every_s"]
+    (payload,) = converter.to_payloads([old])
+    (decoded,) = converter.from_payloads([payload], [SummaryPlan])
+    assert (decoded.report_every_s, dataclasses.replace(decoded, report_every_s=600.0)) == (0, plan)
+    assert ChunksInput.__dataclass_fields__["since"].default == 0.0  # a child's, likewise

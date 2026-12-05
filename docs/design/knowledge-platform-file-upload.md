@@ -553,7 +553,7 @@ curl https://kp.example/v1/requests/req_01J… -H "Authorization: Bearer $KP_TOK
 
 - `succeeded` 不保證內容會被讀到。文件在處理完成前已刪除、處理端沒有交出內容，或做它的處理方法版本已作廢時，平台不接受這次結果：document 維持原本的 `readiness` 與 `serving`，也沒有 `attention`。這不需要 Source 處理，平台會自己重跑（已刪除的不重跑；規格 §5.5）。
 - 查詢的間隔契約沒有規定。建議從幾秒開始，逐次拉長到 30 秒左右；這是建議，不是量測出來的值。
-- 處理要多久沒有承諾值。尖峰時一份文件可能等到大約 25 分鐘才處理完（規格 §7.3 的估計，不是量測），所以輪詢的總時限要留得夠長。進行中的 request 不會過期。
+- 處理要多久沒有承諾值，處理時間隨文件的文字量成長（摘要的工作量跟著文字量，不是檔案的位元組數）。PROD 尖峰（每分鐘 50 份、持續 10 分鐘）的設計目標是上傳後 25 分鐘內有結果，這是規劃容量用的目標，不涵蓋文字量很大的文件。以 20 MB 的純文字 Markdown 為例：光是摘要就估計要 55 到 99 分鐘，摘要的預算用完時會停下，大約是開始後 2.7 小時（以每個請求 2.4 秒計算，不是量測；#372、#374，#375 會量測）。所以輪詢的總時限要依文字量留得夠長，這樣的文件留 3 小時以上。進行中的 request 不會過期。
 - 查詢不扣進件配額；配額只算宣告的 item（第 5.4 節），被拒絕或不可重試地失敗之後、內容相同而回 `unchanged` 的 item 除外。
 - request 結束滿 30 天後回 `404`；刪除的 request 是刪除套用滿 30 天後，不論是否已 `enforced`。
 
@@ -1031,7 +1031,7 @@ printf '%s' "$TOKEN" | sha256sum    # 64 個小寫的十六進位字元；creden
 - `ordering`：`source_version`（Source 自己給版本，預設）或 `arrival`（依到達順序，item 不用填 `source_version`）。
 - `default_resource_id`：新文件沒填 `resources` 時用的 key。Source 仍然要先登記這個 key。
 
-`KP_PIPELINES`：canonical processing 的登記如下。兩個期限暫定各 1800 秒，等 #99 的叢集層量測。
+`KP_PIPELINES`：canonical processing 的登記如下。兩個期限暫定各 1800 秒，等 #99 的叢集層量測。摘要的 chunk 持續完成時，canonical processing 最多每 600 秒回報一次 `enrich` 的進度，所以 `update_interval_s` 不能低於 600 秒加上兩個 chunk 完成之間最久的間隔。摘要最後的 overview 不回報：20 MB 的 Markdown 文件規劃給它 1,555 到 1,632 秒，以每個請求 2.4 秒計算的時間從 556 秒到 3,031 秒都有（#372、#374，不是量測），超過 `update_interval_s` 時正常處理中的文件也會被判定 stalled。1800 秒能否涵蓋最大的文件要等 #375 量測（規格 §7.3）。
 
 ```json
 {
@@ -1089,7 +1089,7 @@ credential 本身可以是任意字串，平台只保存它的 SHA-256；建議�
 |---|---|---|
 | 1 | 建立空的 PostgreSQL 資料庫（17 以上），整份套用 [`schema.sql`](../../src/kp_admission/schema.sql)，它也建立 Change Feed 頭三個月的分區。`api` 的資料庫角色要有 `pg_read_all_stats`；跑 `feed-retention` 的角色要是 `change_feed` 資料表的擁有者，因為它建立與刪除分區 | 資料表都在 |
 | 2 | 準備 custody bucket 與 storage 的憑證（權限見第 6 節「物件儲存」一列） | [`storage_probe.py`](../validation/184/storage_probe.py) 以 exit code 0 結束。它在 repo 的開發環境執行，讀 `KP_S3_ENDPOINT`、`KP_S3_BUCKET` 與 `AWS_*`，寫在 `probe184/` 這個前綴底下，跑完自己刪掉 |
-| 3 | 確認 Temporal 的 namespace 連得到，processing worker 已部署。回報帶 `candidate` 的 worker（#81 起的每個 build）要等接受它的 `api`（#251 起）部署之後才部署，順序反了每一筆最後回報都是 `400`（規格 §13） | 五種 worker（orchestration、inference、vlm、summary、d3）都在輪詢 `<profile>-<版本>.<queue>`，採用 `paper-pdf@1` 時是 `paper-pdf-1.orchestration` 等；promoter 的 CronJob（`kp-canonicalization promote`，#178）在跑，把這個 build 設成 current |
+| 3 | 確認 Temporal 的 namespace 連得到，processing worker 已部署。回報帶 `candidate` 的 worker（#81 起的每個 build）要等接受它的 `api`（#251 起）部署之後才部署，順序反了每一筆最後回報都是 `400`；回報帶 `due_at` 的 worker（#389 起）同樣要等接受它的 `api`（#389 起）部署之後，順序反了摘要規劃之後的每一筆回報都是 `400`（規格 §13） | 五種 worker（orchestration、inference、vlm、summary、d3）都在輪詢 `<profile>-<版本>.<queue>`，採用 `paper-pdf@1` 時是 `paper-pdf-1.orchestration` 等；promoter 的 CronJob（`kp-canonicalization promote`，#178）在跑，把這個 build 設成 current |
 | 4 | 產生 Source credential 與回報用的 credential，把 digest 寫進 `KP_CREDENTIALS` 與 `KP_PIPELINES`（第 6.8 節）；設定第 6 節「設定」一列的必填項目 | Secret 與環境變數就緒 |
 | 5 | 啟動 `kp-admission api`（2 個副本）與 `kp-admission dispatcher`（至少 2 個副本） | `api`：叢集內 `GET /healthz` 回 `200`。`dispatcher` 沒有 HTTP 端點：pod 維持 Running、沒有重啟，log 沒有錯誤 |
 | 6 | 建立三個 CronJob：`reconcile` 每 5 分鐘、`expire` 每小時、`feed-retention` 每天 | 各跑一次，exit code 0 |
@@ -1104,7 +1104,7 @@ credential 本身可以是任意字串，平台只保存它的 SHA-256；建議�
 - 資料庫連線數：每個 `api` pod 最多 5 條，等不到連線 2 秒後那個呼叫回 `503`；每個 `dispatcher` 1 條；CronJob 每次執行 1 條。
 - 進件配額存在資料庫，所有 `api` pod 共用一份。
 - `reconcile` 連不到 Temporal 時以非 0 結束；`expire` 有 batch 沒清完時以 exit code 1 結束，下一次接著清。兩者重跑都安全，`enforce` 與 `scan` 也是。建議 CronJob 設 `concurrencyPolicy: Forbid`；兩次執行重疊的情況沒有測過。
-- `enforce` 與 `scan` 的 pod 跑完就結束，所以它們把量到的值寫進資料庫，由 `api` 的 metrics port 匯出：`kp_admission_deletions_unenforced{reason}`（刪除套用超過 10 分鐘還沒 `enforced`）、`kp_admission_reruns_retrying{reason}`（連續可重試地失敗 5 次以上）、`kp_admission_reruns_stopped{reason}`（等下一次採用）、`kp_admission_documents_on_withdrawn{version}`、`kp_admission_documents_without_current{source_id}`（建立超過 1 小時）、`kp_admission_requests_overdue{adopted_version}`（派送超過 1 小時還沒結束），以及每個 CronJob 最後一次跑完的時間 `kp_admission_job_last_run_timestamp_seconds{job}`。CronJob 沒跑時其他值不會更新，用最後一次跑完的時間判斷它們是否過時。數量降到 0 的 label 會消失而不是回 0，例如退版做完後 `documents_on_withdrawn` 就沒有那個 `version`。告警規則由 #78 彙整。
+- `enforce` 與 `scan` 的 pod 跑完就結束，所以它們把量到的值寫進資料庫，由 `api` 的 metrics port 匯出：`kp_admission_deletions_unenforced{reason}`（刪除套用超過 10 分鐘還沒 `enforced`）、`kp_admission_reruns_retrying{reason}`（連續可重試地失敗 5 次以上）、`kp_admission_reruns_stopped{reason}`（等下一次採用）、`kp_admission_documents_on_withdrawn{version}`、`kp_admission_documents_without_current{source_id}`（建立超過 1 小時還沒有 Canonical Revision，而且沒有還在自己預算內的進行中 request）、`kp_admission_requests_overdue{adopted_version}`（派送超過 1 小時還沒結束，而且最後一筆回報帶有 `due_at` 時已經超過它；規格 §7.3、§9），以及每個 CronJob 最後一次跑完的時間 `kp_admission_job_last_run_timestamp_seconds{job}`。CronJob 沒跑時其他值不會更新，用最後一次跑完的時間判斷它們是否過時。數量降到 0 的 label 會消失而不是回 0，例如退版做完後 `documents_on_withdrawn` 就沒有那個 `version`。告警規則由 #78 彙整。
 - batch 過期是呼叫當下依 `expires_at` 判斷的，不等 `expire` 跑；`expire` 沒跑只會讓沒受理的檔案留在 bucket。
 - `feed-retention` 每次建立當月與之後兩個月的分區。連續兩個月沒跑，admission 的寫入會開始失敗。
 
@@ -1218,6 +1218,7 @@ pilot 的 PostgreSQL 與物件儲存由平台團隊自己部署在公司的叢�
 | 2026-12-03 | ADR-0017：Source 看到的 request 與文件狀態重新定義（第 4.3 節開頭的摘要）。規格已改寫，尚未實作；本文的改寫是 #335 |
 | 2026-12-05 | #343：第二個 profile family 的 admission 這一側：workflow type 是採用版本的 family（`markdown@1` 啟動 `markdown`）；`adoption` 項目可寫 `queues`，確認點等這些 queue，沒寫時是五條；Markdown 的測試檔是一份 `.md` 加一張 PNG 附件（規格 §3、§10）。第 6.9 節第 7 步更新 |
 | 2026-12-05 | 使用者：pilot 的 MinIO 與 PostgreSQL 一樣由平台團隊自己部署，不用公司中央託管的服務。新增第 6.10 節，列出部署前的清單；MinIO 社群版只發原始碼，image 待決定 |
+| 2026-12-06 | #389：處理時間隨文件大小成長，大文件不適用「大約 25 分鐘」；摘要的 chunk 持續完成時 canonical processing 回報進度，兩個 overdue 指標改看 request 自己的預算（`due_at`，規格 §7.3、§9） |
 
 ### 7.3 實作狀態（2026-11-24）
 

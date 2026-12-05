@@ -44,7 +44,8 @@ WARN_AFTER = 5  # retryable failures after which kp_admission_reruns_retrying co
 # The scan's requests waiting for dispatch it keeps at most, the PROD burst's 500 documents
 # (#88): a refresh of every Document trickles in as the dispatcher's budgets take them.
 PACE = 500
-OVERDUE = timedelta(hours=1)  # the time limit of the documents and requests gauges
+# The documents and requests gauges' time limit, or the active request's later due_at (#389).
+OVERDUE = timedelta(hours=1)
 PAGE = 500
 
 Initiator = Literal["operator", "platform"]
@@ -272,16 +273,21 @@ WHERE d.deleted_at IS NULL
 GROUP BY 1
 """
 
-_WITHOUT_CURRENT = """
-SELECT source_id, count(*) FROM document
-WHERE deleted_at IS NULL AND current_canonical_revision_id IS NULL AND created_at < now() - %s
+# A request's own budget: the due_at of its last report (admission spec §7.3), when it has one.
+_IN_BUDGET = "(r.last_report->>'due_at')::timestamptz >= now()"
+
+_WITHOUT_CURRENT = f"""
+SELECT d.source_id, count(*) FROM document d
+WHERE d.deleted_at IS NULL AND d.current_canonical_revision_id IS NULL AND d.created_at < now() - %s
+  AND NOT EXISTS (SELECT 1 FROM request r WHERE r.document_uid = d.document_uid
+                  AND r.kind = 'process' AND r.state IN ('queued', 'processing') AND {_IN_BUDGET})
 GROUP BY 1
 """
 
-_OVERDUE = """
+_OVERDUE = f"""
 SELECT r.adopted_version, count(*) FROM request r JOIN outbox o USING (request_id)
 WHERE r.kind = 'process' AND r.state IN ('queued', 'processing')
-  AND o.dispatched_at < now() - %s
+  AND o.dispatched_at < now() - %s AND NOT coalesce({_IN_BUDGET}, false)
 GROUP BY 1
 """
 
