@@ -3,8 +3,10 @@
 The full validation of the draft `markdown@1` profile, run under the user's approval of
 2026-12-06 (option A: cap US$10 on the DEV model, Sonnet 5.5 at list price). The plan was posted
 on the ticket and committed before any DEV call ([plan.md](plan.md), commit `1376ff62`, tree
-`docs/validation/352` = `cf08dd20`). This page gives the verdict per category; adoption and release
-stay the user's.
+`docs/validation/352` = `cf08dd20`). Every run used that commit, on `dev` at `5982c572`; the branch
+was rebased onto #396 (`d165659a`) only after the run, which makes the plan's commit `80378d7f`
+with the same tree. #396's summary changes are not in these results. This page gives the verdict
+per category; adoption and release stay the user's.
 
 ## DEV spend against the cap
 
