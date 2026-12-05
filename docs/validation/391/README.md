@@ -22,7 +22,7 @@ review) left the definitions and the prompts as they were.
 
 ## Held-out batch A
 
-40 images: 15 public (Wikimedia Commons; URL, licence, author and sha256 in `heldout.json`)
+40 images: 15 public (Wikimedia Commons; URLs, licence and sha256 in `heldout.json`, the author on each page)
 and 25 self-made by [`draw.py`](draw.py). Every category has at least 4 and every boundary case
 at least 1. The files are outside git, under `~/kp-data/figure-type-heldout/`.
 
@@ -64,11 +64,11 @@ the old prompt in t4's `targets.json` give the same type on all 18.
 
 ## Spend
 
-These are subagent totals as the harness reported them (input, cache and output together):
+Subagent token totals as the harness reported them:
 
 | Task | Agents | Tokens |
 |---|---:|---:|
-| Held-out batches, collector (default model) | 1 | about 426,000 |
+| Held-out batches, collector (default model) | 1 | 362,592 at its last interim notice, then 64,078 at its final one |
 | Held-out labellers | 4 | 379,668 |
 | Control, old definitions | 2 | 189,667 |
 | #351 relabel | 8 | 675,706 |

@@ -1,5 +1,5 @@
 {
- "note": "#391 held-out batch A: made by a subagent that saw only the category names and the ticket's boundary cases, never the definitions. Images under ~/kp-data/figure-type-heldout/ (outside git); self-made ones drawn by draw.py. expected is fixed before any labeller runs.",
+ "note": "#391 held-out batch A: made by a subagent that saw only the category names and the ticket's boundary cases, never the definitions. Images under ~/kp-data/figure-type-heldout/ (outside git); self-made ones drawn by draw.py. expected is fixed before any labeller runs. Authors are on each page_url; they are left out here because this repository names no persons or companies.",
  "batches": {
   "a": [
    {
@@ -11,7 +11,6 @@
     "page_url": null,
     "file_url": null,
     "licence": null,
-    "author": null,
     "what": "wafer heat map of film thickness interpolated over a 300 mm wafer outline with notch and 49 measurement sites"
    },
    {
@@ -23,7 +22,6 @@
     "page_url": null,
     "file_url": null,
     "licence": null,
-    "author": null,
     "what": "labelled schematic cross-section of a planar transistor: substrate, isolation, gate stack, spacers, contacts and metal"
    },
    {
@@ -35,7 +33,6 @@
     "page_url": null,
     "file_url": null,
     "licence": null,
-    "author": null,
     "what": "captured terminal window with a runbook shell session checking a data-collection service"
    },
    {
@@ -47,7 +44,6 @@
     "page_url": null,
     "file_url": null,
     "licence": null,
-    "author": null,
     "what": "wafer bin map with dies coloured by test bin and a bin legend"
    },
    {
@@ -59,7 +55,6 @@
     "page_url": "https://commons.wikimedia.org/wiki/File:Leak_Detection_Machine.jpg",
     "file_url": "https://upload.wikimedia.org/wikipedia/commons/c/cd/Leak_Detection_Machine.jpg",
     "licence": "CC BY 2.0",
-    "author": "Intel Free Press",
     "what": "black-and-white photo of a technician at an open-lid machine in a semiconductor lab"
    },
    {
@@ -71,7 +66,6 @@
     "page_url": null,
     "file_url": null,
     "licence": null,
-    "author": null,
     "what": "captured MES desktop window showing a lot-tracking table with filter fields and status colours"
    },
    {
@@ -83,7 +77,6 @@
     "page_url": null,
     "file_url": null,
     "licence": null,
-    "author": null,
     "what": "recipe step table with a two-level merged header (gas flows grouped) and step rows"
    },
    {
@@ -95,7 +88,6 @@
     "page_url": "https://commons.wikimedia.org/wiki/File:SRAM_of_STM32-like_controller.tif",
     "file_url": "https://upload.wikimedia.org/wikipedia/commons/c/c3/SRAM_of_STM32-like_controller.tif",
     "licence": "CC BY-SA 4.0",
-    "author": "TiberiusRufus",
     "what": "SEM image of an SRAM cell array on a microcontroller die, no data bar"
    },
    {
@@ -107,7 +99,6 @@
     "page_url": null,
     "file_url": null,
     "licence": null,
-    "author": null,
     "what": "200 mm wafer map whose dies each carry a printed threshold-voltage value, coloured by value"
    },
    {
@@ -119,7 +110,6 @@
     "page_url": null,
     "file_url": null,
     "licence": null,
-    "author": null,
     "what": "synthetic SEM image of a resist line/space pattern with an instrument information bar, scale bar and a yellow measurement mark"
    },
    {
@@ -131,7 +121,6 @@
     "page_url": null,
     "file_url": null,
     "licence": null,
-    "author": null,
     "what": "heat map of defect counts, chamber (rows) by work week (columns), with the count printed in each cell"
    },
    {
@@ -143,7 +132,6 @@
     "page_url": "https://commons.wikimedia.org/wiki/File:Asia_population_map.png",
     "file_url": "https://upload.wikimedia.org/wikipedia/commons/2/2f/Asia_population_map.png",
     "licence": "CC BY-SA 4.0",
-    "author": "Wizmut",
     "what": "population map of Asia"
    },
    {
@@ -155,7 +143,6 @@
     "page_url": null,
     "file_url": null,
     "licence": null,
-    "author": null,
     "what": "box plot of critical dimension by chamber with spec limits"
    },
    {
@@ -167,7 +154,6 @@
     "page_url": "https://commons.wikimedia.org/wiki/File:SUM_formula_in_LibreOffice_Calc.png",
     "file_url": "https://upload.wikimedia.org/wikipedia/commons/a/a9/SUM_formula_in_LibreOffice_Calc.png",
     "licence": "CC0",
-    "author": "Arlo Barnes",
     "what": "desktop screenshot of a spreadsheet application with a SUM formula and a functions sidebar"
    },
    {
@@ -179,7 +165,6 @@
     "page_url": null,
     "file_url": null,
     "licence": null,
-    "author": null,
     "what": "Pareto chart of defect types with cumulative percentage line"
    },
    {
@@ -191,7 +176,6 @@
     "page_url": null,
     "file_url": null,
     "licence": null,
-    "author": null,
     "what": "SOP table of process parameters with target, lower and upper limits and units"
    },
    {
@@ -203,7 +187,6 @@
     "page_url": null,
     "file_url": null,
     "licence": null,
-    "author": null,
     "what": "captured equipment HMI screen (dark theme) with chamber status panel and a live pressure trend chart"
    },
    {
@@ -215,7 +198,6 @@
     "page_url": "https://commons.wikimedia.org/wiki/File:Figure-3-SEM-micrograph-of-Ag-microclusters-covering-a-silicon-grain.jpg",
     "file_url": "https://upload.wikimedia.org/wikipedia/commons/3/34/Figure-3-SEM-micrograph-of-Ag-microclusters-covering-a-silicon-grain.jpg",
     "licence": "CC BY 4.0",
-    "author": "Rachid Ouertani, Abderrahmen Hamdi, Chohdi Amri, Marouan Khalifa, Hatem Ezzaouia",
     "what": "research-paper SEM micrograph of Ag microclusters on a silicon grain, with overlaid scale bar, kV/magnification text and a zoomed inset"
    },
    {
@@ -227,7 +209,6 @@
     "page_url": null,
     "file_url": null,
     "licence": null,
-    "author": null,
     "what": "front-end process flow of nine steps from wafer clean to metrology, drawn as boxes and arrows in two rows"
    },
    {
@@ -239,7 +220,6 @@
     "page_url": "https://commons.wikimedia.org/wiki/File:Distribution_of_Ochsenheimeria.jpg",
     "file_url": "https://upload.wikimedia.org/wikipedia/commons/8/81/Distribution_of_Ochsenheimeria.jpg",
     "licence": "CC0",
-    "author": "TheUltimateGrass",
     "what": "species distribution map of a moth genus"
    },
    {
@@ -251,7 +231,6 @@
     "page_url": "https://commons.wikimedia.org/wiki/File:Warning_sign_%E2%80%93_flammable_battery.svg",
     "file_url": "https://upload.wikimedia.org/wikipedia/commons/0/05/Warning_sign_%E2%80%93_flammable_battery.svg",
     "licence": "CC0",
-    "author": "Clemenspool",
     "what": "warning sign icon for a flammable battery"
    },
    {
@@ -263,7 +242,6 @@
     "page_url": null,
     "file_url": null,
     "licence": null,
-    "author": null,
     "what": "dashboard-style composite: one large tool-utilisation area chart dominates, small legend box and small KPI strip"
    },
    {
@@ -275,7 +253,6 @@
     "page_url": "https://commons.wikimedia.org/wiki/File:Process_Flow_Diagram_BSC.png",
     "file_url": "https://upload.wikimedia.org/wikipedia/commons/d/d8/Process_Flow_Diagram_BSC.png",
     "licence": "CC BY-SA 4.0",
-    "author": "Henning Roedel",
     "what": "process flow diagram"
    },
    {
@@ -287,7 +264,6 @@
     "page_url": "https://commons.wikimedia.org/wiki/File:Clean_room.jpg",
     "file_url": "https://upload.wikimedia.org/wikipedia/commons/5/50/Clean_room.jpg",
     "licence": "Public domain",
-    "author": "Uploaded by Duk 08:45, 16 Feb 2005 (UTC)",
     "what": "photo of a semiconductor clean room with workers in clean suits"
    },
    {
@@ -299,7 +275,6 @@
     "page_url": null,
     "file_url": null,
     "licence": null,
-    "author": null,
     "what": "fab floor plan with bays and tools, overlaid with an airborne particle-count heat map"
    },
    {
@@ -311,7 +286,6 @@
     "page_url": "https://commons.wikimedia.org/wiki/File:Heteroscedasticity_scatter_plot.svg",
     "file_url": "https://upload.wikimedia.org/wikipedia/commons/7/7c/Heteroscedasticity_scatter_plot.svg",
     "licence": "CC BY 4.0",
-    "author": "Derek Jansen",
     "what": "scatter plot showing heteroscedastic data"
    },
    {
@@ -323,7 +297,6 @@
     "page_url": null,
     "file_url": null,
     "licence": null,
-    "author": null,
     "what": "stand-alone legend box: coloured swatches for six defect classes, no chart"
    },
    {
@@ -335,7 +308,6 @@
     "page_url": null,
     "file_url": null,
     "licence": null,
-    "author": null,
     "what": "research-paper style booktabs table comparing etch chemistries by rate, selectivity and roughness"
    },
    {
@@ -347,7 +319,6 @@
     "page_url": null,
     "file_url": null,
     "licence": null,
-    "author": null,
     "what": "wide decorative banner for an etch-area safety briefing, hazard stripes and title text"
    },
    {
@@ -359,7 +330,6 @@
     "page_url": null,
     "file_url": null,
     "licence": null,
-    "author": null,
     "what": "spec compliance table with check and cross marks per tool and test"
    },
    {
@@ -371,7 +341,6 @@
     "page_url": "https://commons.wikimedia.org/wiki/File:Water_System_Validation_Process_Flow.jpg",
     "file_url": "https://upload.wikimedia.org/wikipedia/commons/e/e3/Water_System_Validation_Process_Flow.jpg",
     "licence": "CC BY-SA 4.0",
-    "author": "Igorsky",
     "what": "process flow diagram of a water-system validation procedure"
    },
    {
@@ -383,7 +352,6 @@
     "page_url": "https://commons.wikimedia.org/wiki/File:LibreOffice_Calc_screenshot_showing_a_simple_chart.png",
     "file_url": "https://upload.wikimedia.org/wikipedia/commons/8/85/LibreOffice_Calc_screenshot_showing_a_simple_chart.png",
     "licence": "CC BY-SA 4.0",
-    "author": "Yanpas",
     "what": "spreadsheet application window with data cells and an embedded chart"
    },
    {
@@ -395,7 +363,6 @@
     "page_url": null,
     "file_url": null,
     "licence": null,
-    "author": null,
     "what": "SPC X-bar control chart of gate CD over 50 lots with UCL/CL/LCL and out-of-control points"
    },
    {
@@ -407,7 +374,6 @@
     "page_url": "https://commons.wikimedia.org/wiki/File:Cuba_annual_precipitation_map.png",
     "file_url": "https://upload.wikimedia.org/wikipedia/commons/3/31/Cuba_annual_precipitation_map.png",
     "licence": "CC0",
-    "author": "ChristianJessM8",
     "what": "annual precipitation heat map drawn on the outline of Cuba"
    },
    {
@@ -419,7 +385,6 @@
     "page_url": null,
     "file_url": null,
     "licence": null,
-    "author": null,
     "what": "swimlane diagram of a tool-down escalation procedure across operator, shift lead, equipment engineer and vendor"
    },
    {
@@ -431,7 +396,6 @@
     "page_url": "https://commons.wikimedia.org/wiki/File:Silicon_Wafer_20190210.jpg",
     "file_url": "https://upload.wikimedia.org/wikipedia/commons/f/fa/Silicon_Wafer_20190210.jpg",
     "licence": "CC BY-SA 2.0",
-    "author": "Enrique Jiménez",
     "what": "photo of a patterned silicon wafer"
    },
    {
@@ -443,7 +407,6 @@
     "page_url": null,
     "file_url": null,
     "licence": null,
-    "author": null,
     "what": "out-of-control response flowchart with decision diamonds and a small SEM thumbnail of a reference defect"
    },
    {
@@ -455,7 +418,6 @@
     "page_url": null,
     "file_url": null,
     "licence": null,
-    "author": null,
     "what": "lot history table with zebra striping: timestamps, steps, tools, operators by badge number and results"
    },
    {
@@ -467,7 +429,6 @@
     "page_url": "https://commons.wikimedia.org/wiki/File:Correlations_between_mental_tests.svg",
     "file_url": "https://upload.wikimedia.org/wikipedia/commons/a/a4/Correlations_between_mental_tests.svg",
     "licence": "CC BY-SA 4.0",
-    "author": "Jeyavigneshdav",
     "what": "correlation matrix heat map between test categories"
    },
    {
@@ -479,7 +440,6 @@
     "page_url": null,
     "file_url": null,
     "licence": null,
-    "author": null,
     "what": "single flat icon of a gear with a wrench (maintenance icon)"
    }
   ]

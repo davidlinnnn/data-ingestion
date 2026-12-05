@@ -336,7 +336,7 @@ methods' schemas). A reader treats a value it does not know as `other`; the desc
 says what the picture shows. A reader takes plotted values from `chart_values` only when
 `figure_type` is `chart`. For a `map` it is always `[]`: the method drops values a model gives
 for a map. For the other types the prompt asks for `[]`, but nothing checks it. A `table`
-picture has no grid and no `table-status` entry: its text is in its Picture OCR entry.
+picture has no grid and no `table-status` entry.
 
 **Tables.** The `table-status` entry of a table carries `content` `{html, grid}`: docling's HTML
 export, and the native grid `{num_rows, num_cols, cells: [{row, col, row_span, col_span, text,
