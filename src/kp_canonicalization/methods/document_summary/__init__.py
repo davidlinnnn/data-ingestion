@@ -110,8 +110,8 @@ def overview_target(total: int) -> int:
 
 
 def pack(sizes: list[int]) -> list[list[int]]:
-    """Consecutive section indices packed into chunks of at most CHUNK_SIZE; a section is never
-    split, so a larger one is a chunk of its own."""
+    """Consecutive indices of sizes packed into runs of at most CHUNK_SIZE in total; a larger
+    size is a run of its own."""
     chunks: list[list[int]] = []
     total = 0
     for index, section_size in enumerate(sizes):
@@ -149,10 +149,11 @@ def split(text: str) -> list[tuple[int, int]]:
 
 
 def shares(target: int, sizes: list[int]) -> list[int]:
-    """target sentences shared among parts of sizes, in proportion, summing to target."""
-    total, done, out = sum(sizes), 0, []
+    """target sentences (at least len(sizes)) shared among parts of sizes: one each, the rest
+    in proportion to size, summing to target."""
+    rest, total, done, out = target - len(sizes), sum(sizes), 0, []
     for part_size in sizes:
-        out.append(round(target * (done + part_size) / total) - round(target * done / total))
+        out.append(1 + round(rest * (done + part_size) / total) - round(rest * done / total))
         done += part_size
     return out
 
@@ -741,8 +742,8 @@ async def overview(
         return {**result, "evidence": evidence}
 
     async with asyncio.TaskGroup() as group:
-        tasks_ = [group.create_task(fate(*sentence)) for sentence in sentences]
-    record["overview"]["fates"] = [task.result() for task in tasks_]
+        overview_tasks = [group.create_task(fate(*sentence)) for sentence in sentences]
+    record["overview"]["fates"] = [task.result() for task in overview_tasks]
     kept = [f for f in record["overview"]["fates"] if f["text"]]
     every = [f for s in record["sections"] for f in s["fates"]] + record["overview"]["fates"]
     content = {

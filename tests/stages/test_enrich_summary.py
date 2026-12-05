@@ -166,9 +166,15 @@ def test_the_overview_gets_a_sentence_per_8000_to_15_then_6_more_per_doubling(si
     assert document_summary.overview_target(size) == sentences
 
 
-def test_whole_sections_are_packed_to_8000_of_size_and_never_split():
+def test_whole_sections_are_packed_to_8000_of_size_and_a_larger_one_alone():
     assert document_summary.pack([5000, 3000, 1, 9000, 100, 100]) == [[0, 1], [2], [3], [4, 5]]
     assert document_summary.pack([]) == []
+
+
+def test_every_part_gets_a_sentence_and_the_rest_go_by_size():
+    assert document_summary.shares(6, [8000, 100]) == [5, 1]
+    assert document_summary.shares(8, [8000, 5000]) == [5, 3]
+    assert document_summary.shares(3, [10, 10, 10]) == [1, 1, 1]
 
 
 ENGLISH = "Results (Table 2): accuracy rose 3.2% – from 81.0 to 84.2 – at α = 0.5 × β; see §4 “A”."
