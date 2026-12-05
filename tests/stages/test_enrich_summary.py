@@ -593,7 +593,7 @@ async def test_a_chunk_lists_only_its_own_receipts_once_however_many_the_attempt
 
     assert len(ports.summary.requests) == 3  # type: ignore[union-attr]
     assert listed == [0]
-    # Its sends take the next free slots of the cap, found without walking the 50 taken.
+    # Its sends take the next free cap entries, found without walking the 50 taken.
     assert claims == [f"{cap}/51", f"{cap}/52", f"{cap}/53"]
 
 

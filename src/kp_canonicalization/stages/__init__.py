@@ -13,8 +13,8 @@ Object keys (#129, object storage and registration):
                                                       Document Summary's add a directory per
                                                       chunk or the overview (#155)
     requests/{request_id}/attempts/{run_id}/request-cap/{service}/{n}
-                                                      one write-once slot per send, n up to the
-                                                      request cap; holds the receipt's key (#369)
+                                                      one write-once cap entry per send, n up to
+                                                      the request cap; holds the receipt key (#369)
     requests/{request_id}/attempts/{run_id}/outcomes/{key}/outcome.json
                                                       outcome records that must not be reused
     requests/{request_id}/result.json | failure.json  the Processing Result or failure report

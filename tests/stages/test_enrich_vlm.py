@@ -897,8 +897,8 @@ async def test_a_configured_header_is_sent_and_stays_out_of_receipts_and_logs(
 
 
 class TimingStore:
-    """Wraps a store and records each call on an attempt's receipts and request-cap slots,
-    (method, key, seconds),
+    """Wraps a store and records each call on an attempt's receipts and request-cap entries
+    as (method, key, seconds),
     under the task that made it: the stage's own task, or the task that sends one item."""
 
     def __init__(self, store) -> None:
@@ -951,15 +951,15 @@ async def receipt_calls(ports, runtime, store):
     return stage, list(timing.per_task.values())
 
 
-async def test_v9_each_request_claims_a_cap_slot_and_writes_its_own_receipt_twice(
+async def test_v9_each_request_claims_a_cap_entry_and_writes_its_own_receipt_twice(
     ports, runtime, v9_store
 ):
     """What the pull request gate holds of V9: the calls, whose number no runner changes."""
     stage, sends = await receipt_calls(ports, runtime, v9_store)
 
-    # Once, when the stage starts: its receipts, then a probe that finds no claimed cap slot.
+    # Once, when the stage starts: its receipts, then a probe that finds no claimed cap entry.
     assert [method for method, _, _ in stage] == ["list_prefix", "head"]
-    for calls in sends:  # the cap's slot, then its receipt written before the send and after
+    for calls in sends:  # the cap entry, then its receipt written before the send and after
         assert [method for method, _, _ in calls] == ["put_if_absent", "put_if_absent", "put"]
         assert "/request-cap/vlm/" in calls[0][1]
         assert calls[1][1] == calls[2][1]

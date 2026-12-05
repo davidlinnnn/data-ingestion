@@ -4,14 +4,14 @@ V9 (#129; #93 §9): one document with 30 VLM requests; the receipts add less
 than 100 ms per request at p95. Over budget: batch the receipt writes.
 
 Each request makes three object store calls (`Sends` in
-`src/kp_canonicalization/stages/enrich_vlm.py`): a `put_if_absent` that claims its slot of the
+`src/kp_canonicalization/stages/enrich_vlm.py`): a `put_if_absent` that claims its entry of the
 request cap, then `put_if_absent` of its receipt before the send and `put` after it. Until #369
 the first call was a listing of the attempt's receipts, which grew with every request sent. V9 is checked in two parts, both in
 `tests/stages/test_enrich_vlm.py`, on the in-memory store and on the S3 stand-in:
 
 | Part | Test | Runs |
 |---|---|---|
-| Each request makes exactly those three calls, and the stage one listing and one slot probe when it starts | `test_v9_each_request_claims_a_cap_slot_and_writes_its_own_receipt_twice` | every pull request (`code-checks`) |
+| Each request makes exactly those three calls, and the stage one listing and one cap probe when it starts | `test_v9_each_request_claims_a_cap_entry_and_writes_its_own_receipt_twice` | every pull request (`code-checks`) |
 | The three calls take more than 0 and less than 100 ms per request at p95 | `test_v9_receipts_add_under_100_ms_per_request_at_p95` | on request, with `KP_WALLCLOCK=1`; skipped otherwise |
 
 The time is not asserted on pull requests because it measures the machine as much as the code
@@ -25,7 +25,7 @@ machine the listing took 6 ms at p50 and 10 ms at p95 (31 listings, 3 runs), abo
 the two writes. With a 0.12 s sleep in `S3ObjectStore.list_prefix`, the old time read 20.0 ms
 and passed (one run); the time of the three calls read 155.5 and 158.4 ms and failed.
 
-The time is the duration of the three calls. `Sends.send` holds a lock over the slot claim, so
+The time is the duration of the three calls. `Sends.send` holds a lock over the cap claim, so
 a request also waits for the claims of the document's other requests; that wait is not in the
 time. Before #369 the lock covered the listing and the receipt's first write.
 
