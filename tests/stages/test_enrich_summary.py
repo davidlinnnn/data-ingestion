@@ -568,8 +568,8 @@ async def test_a_chunk_lists_only_its_own_receipts_once_however_many_the_attempt
     input = await native(ports, runtime, summary_paper())
     plan = await summary.run_sections(enrich(input), ports, runtime)
     cap = "requests/req_1/attempts/run_1/request-cap/summary"
-    for n in range(1, 51):  # another chunk's sends of this attempt
-        await ports.store.put(f"{RECEIPTS}/c9/{n}.json", b"{}")
+    for n in range(1, 51):  # sends of chunk 00 of this attempt: its name extends c0's
+        await ports.store.put(f"{RECEIPTS}/c00/{n}.json", b"{}")
         await ports.store.put(f"{cap}/{n}", b"")
     listed: list[int] = []
     claims: list[str] = []

@@ -31,7 +31,7 @@ async def run(input: CheckInput, ports: Ports, runtime: Runtime) -> list[Outcome
 
     The items then go through enrich_vlm.send_items with service "d3": reuse of a registered
     outcome, the retry chain, receipts, the stage budget and the transient SERVICE_UNAVAILABLE
-    outcome are the VLM items'. The cap counts the check items' receipts, limit
+    outcome are the VLM items'. The cap counts the check items' sends, limit
     request_cap.per_item x (inventory items + check items) + request_cap.extra.
 
     Errors: send_items', and (ProcessingFailure, platform, integrity, OUTCOME_RECORD_MISSING,

@@ -80,8 +80,8 @@ async def run(input: EnrichInput, ports: Ports, runtime: Runtime) -> list[Outcom
     loop; a MethodOutput it returns is recorded as below, a request body is sent with
     Sends.send (directory: the item_id), parse being the package's parse(item, inputs, content),
     resuming the chain of the item's receipts already present when the call starts. The cap
-    counts the receipts of the vlm methods' items, limit request_cap.per_item x (inventory
-    items, all methods) + request_cap.extra; sends stop at enrichment_stage_budget_s.hard
+    counts the sends of the vlm methods' items (Sends.start), limit request_cap.per_item x
+    (inventory items, all methods) + request_cap.extra; sends stop at enrichment_stage_budget_s.hard
     seconds after this call started. The item's sends at the end of its chain, earlier receipts
     included, are counted by metrics.item_attempts. The output is parse's, or outcome failed with
     the chain's reason.
@@ -272,9 +272,8 @@ class Sends:
         scope = self.prefix if directory is None else f"{self.prefix}{directory}/"
         return [
             key
-            for key in await self.ports.store.list_prefix(scope.rstrip("/"))
-            if key.startswith(scope)
-            and (method := self.methods.get(key[len(self.prefix) :].split(":", 1)[0]))
+            for key in await self.ports.store.list_prefix(scope)
+            if (method := self.methods.get(key[len(self.prefix) :].split(":", 1)[0]))
             and method.service == self.service
         ]
 

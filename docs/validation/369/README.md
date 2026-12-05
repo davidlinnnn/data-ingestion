@@ -32,7 +32,9 @@ Per request now (`evidence-summary-path.json`, `ops`):
 - The receipt's two writes and the response body: as in #353.
 
 A trial that probed forward after a lost claim, instead of trying the next entry, read 13.2 s
-with 2.5 claims and 4.6 probes per send: no faster, so it was dropped.
+with 2.5 claims and 4.6 probes per send, against 13.1 s for trying the next entry in a run of the
+same day (a7a132): no faster, so it was dropped. The 15.5 s above comes from a run in which every
+store call was slower (the receipt's `put` 14.3 ms against 12.0 ms in a7a132).
 
 ## 20 x 1 MB at once
 
@@ -55,4 +57,4 @@ scripts/heavy-lock 369-summary -- .venv/bin/python docs/validation/369/run.py OU
 ```
 
 OUT is outside the repo. The ports 9369, 7369, 7370, 8369 and 8370 must be free; Docker must run.
-The runs here: `summary-path` and `burst` 9e5687; the probing trial 585ce0 (evidence not kept).
+The runs here: `summary-path` and `burst` 9e5687; the probing trial 585ce0 and the earlier walking run a7a132 (evidence not kept).
