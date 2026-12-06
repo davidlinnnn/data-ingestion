@@ -1,18 +1,22 @@
-"""The two example owners of #407 as Temporal workflows against the in-memory platform. Both use
-the SDK unchanged: changing the unit (a Document, a Resource) or the batch's size and timing is
-a change to the owner's workflow only."""
+"""The two example owners of #407 as Temporal workflows, against the in-memory platform and, for
+their main runs, against the real api (#413). Both use the SDK unchanged: changing the unit (a
+Document, a Resource) or the batch's size and timing is a change to the owner's workflow only.
+The runs that need the fake's clock or a fake that misbehaves run on the fake alone."""
 
 import asyncio
 import re
+import threading
 import uuid
 from collections.abc import Callable, Sequence
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
 from temporalio.client import Client
 from temporalio.worker import Worker
 
-from examples.per_document import Index, IndexActivities, IndexDocuments, IndexRun
+import examples.per_resource
+from examples.per_document import Entry, Index, IndexActivities, IndexDocuments, IndexRun
 from examples.per_resource import (
     Batching,
     GenerateWiki,
@@ -21,16 +25,17 @@ from examples.per_resource import (
     WikiActivities,
     WikiRun,
 )
-from kp_sdk.fake_platform import FakePlatform
-from kp_sdk.handoff import Kind, Work
-from tests.test_handoff import RETRY, WAIT, Clock
+from examples.per_resource import Entry as WikiEntry
+from kp_sdk.fake_platform import FakePlatform, Row
+from kp_sdk.handoff import Confirmation, Kind, Refused, Work
+from tests.handoff_sides import RETRY, WAIT, WINDOW, Clock
 
 pytestmark = pytest.mark.network
 LIMIT = 60  # seconds for any workflow to finish: a stuck workflow task hangs, not fails
 
 
 def platform(clock: Clock) -> FakePlatform:
-    return FakePlatform(wait=WAIT, retry=RETRY, now=clock)
+    return FakePlatform(wait=WAIT, now=clock)
 
 
 async def until(condition: Callable[[], bool]) -> None:
@@ -53,41 +58,59 @@ async def index_documents(client: Client, activities: IndexActivities) -> None:
         await asyncio.wait_for(handle.result(), LIMIT)
 
 
-async def test_the_per_document_owner_writes_reports_and_writes_the_next_revision(client):
-    fake, index = platform(Clock()), Index()
-    fake.publish("d1", "r1", "crv-1", b"one")
-    fake.publish("d2", "r1", "crv-1", b"three")
-    await index_documents(client, IndexActivities(fake, index))
-    assert {uid: e.canonical_revision_id for uid, e in index.entries.items()} == {
+async def test_the_per_document_owner_writes_reports_and_writes_the_next_revision(
+    client, handoff, source
+):
+    index = Index()
+    await source.publish("d1", "r1", "crv-1", b"one")
+    await source.publish("d2", "r1", "crv-1", b"three")
+    await index_documents(client, IndexActivities(handoff, index))
+    assert {uid: source.label(e.canonical_revision_id) for uid, e in index.entries.items()} == {
         "d1": "crv-1",
         "d2": "crv-1",
     }
-    assert fake.status("d1", "r1").state == fake.status("d2", "r1").state == "done"
-    assert await fake.take() == []
+    source.expect_fake_view("d1", "r1", "done")
+    source.expect_fake_view("d2", "r1", "done")
+    assert await handoff.take() == []
 
-    fake.publish("d1", "r1", "crv-2", b"four")
-    fake.delete("d2")
-    await index_documents(client, IndexActivities(fake, index))
+    await source.publish("d1", "r1", "crv-2", b"four")
+    await source.delete("d2")
+    await index_documents(client, IndexActivities(handoff, index))
     assert {uid: e.vector for uid, e in index.entries.items()} == {"d1": [4.0]}
-    assert fake.status("d2", "r1").state == "removed"
+    source.expect_fake_view("d2", "r1", "removed")
+    assert await handoff.take() == []
+
+
+async def test_after_a_reset_the_per_document_owner_asks_before_acknowledging_what_it_holds(
+    handoff, source
+):
+    index = Index()
+    owner = IndexActivities(handoff, index)
+    await source.publish("d1", "r1", "crv-1", b"one")
+    await owner.write((await handoff.take())[0])
+    await handoff.declare_reset(1)
+    [work] = await handoff.take()
+    assert work.kind == Kind.BULK
+    await owner.write(work)  # the index holds crv-1 already
+    assert (await handoff.get_summary()).reset_pending == 0 and await handoff.take() == []
 
 
 class Reads(FakePlatform):
     """Counts content reads; the first `done` is lost, as when the worker dies before it."""
 
     def __init__(self, clock: Clock) -> None:
-        super().__init__(wait=WAIT, retry=RETRY, now=clock)
+        super().__init__(wait=WAIT, now=clock)
         self.content_reads, self.lose = 0, 1
 
     async def content(self, uid: str, canonical_revision_id: str):
         self.content_reads += 1
         return await super().content(uid, canonical_revision_id)
 
-    async def done(self, works: Sequence[Work]) -> None:
+    async def done(self, works: Sequence[Work]) -> list[Refused]:
         if self.lose:
             self.lose -= 1
             raise ConnectionError("the worker died before the report")
-        await super().done(works)
+        return await super().done(works)
 
 
 async def test_a_document_offered_again_costs_one_read_of_the_owners_store():
@@ -113,7 +136,7 @@ async def test_a_redo_is_not_skipped_though_the_store_holds_that_revision():
     owner = IndexActivities(fake, index)
     fake.publish("d1", "r1", "crv-1", b"one")
     await owner.write((await fake.take())[0])
-    fake.redo_all()
+    await fake.declare_redo(1)
     [work] = await fake.take()
     assert work.kind == Kind.REDO
     await owner.write(work)
@@ -125,6 +148,8 @@ async def test_a_write_that_arrives_after_the_removal_does_not_bring_the_documen
     fake, index = platform(clock), Index()
     owner = IndexActivities(fake, index)
     fake.publish("d1", "r1", "crv-1", b"one")
+    await owner.write((await owner.take())[0])
+    fake.publish("d1", "r1", "crv-2", b"two")
     [update] = await owner.take()
     fake.delete("d1")
     [removal] = await owner.take()  # not behind the update in hand (D3)
@@ -159,25 +184,147 @@ BATCHINGS = [
 
 @pytest.mark.parametrize("batching", BATCHINGS, ids=["by-count", "by-time"])
 async def test_a_resource_run_reports_together_and_a_failed_revision_keeps_its_old_content(
-    client, batching
+    client, handoff, source, clock, batching
 ):
-    clock = Clock()
-    fake, wiki = platform(clock), Wiki()
+    wiki = Wiki()
     for uid in ("d1", "d2", "d3"):
-        fake.publish(uid, "r1", "crv-1", f"{uid} first".encode())
-    await generate_wiki(client, WikiActivities(fake, wiki), batching)
+        await source.publish(uid, "r1", "crv-1", f"{uid} first".encode())
+    await generate_wiki(client, WikiActivities(handoff, wiki), batching)
     assert wiki.pages[("r1", "overview")] == "d1 first\nd2 first\nd3 first"
 
-    fake.publish("d1", "r1", "crv-2", b"d1 second")
-    fake.publish("d2", "r1", "crv-2", b"\xff unreadable")
-    fake.publish("d4", "r1", "crv-1", b"d4 first")
-    await generate_wiki(client, WikiActivities(fake, wiki), batching)
+    await source.publish("d1", "r1", "crv-2", b"d1 second")
+    await source.publish("d2", "r1", "crv-2", b"\xff unreadable")
+    await source.publish("d4", "r1", "crv-1", b"d4 first")
+    await generate_wiki(client, WikiActivities(handoff, wiki), batching)
     assert wiki.pages[("r1", "overview")] == "d1 second\nd2 first\nd3 first\nd4 first"
-    states = {uid: fake.status(uid, "r1").state for uid in ("d1", "d2", "d3", "d4")}
-    assert states == {"d1": "done", "d2": "failed", "d3": "done", "d4": "done"}
-    assert await fake.take() == []
+    source.expect_fake_view("d2", "r1", "failed")
+    for uid in ("d1", "d3", "d4"):
+        source.expect_fake_view(uid, "r1", "done")
+    assert await handoff.take() == []
     clock.now += RETRY
-    assert [(w.uid, w.canonical_revision_id) for w in await fake.take()] == [("d2", "crv-2")]
+    assert source.owed(await handoff.take()) == [("d2", Kind.UPDATE, "crv-2")]
+
+
+async def test_a_resource_run_asks_first_for_what_it_holds():
+    """A Reset offers again what the store holds; the run confirms it before `done`."""
+    fake, wiki = platform(Clock()), Wiki()
+    owner = WikiActivities(fake, wiki)
+    fake.publish("d1", "r1", "crv-1", b"d1 first")
+    await owner.generate("r1", [Taken(w, 0.0) for w in await fake.take()])
+    await fake.declare_reset(1)
+    held = await fake.take()
+    assert [w.kind for w in held] == [Kind.BULK]
+    await owner.generate("r1", [Taken(w, 0.0) for w in held])
+    assert (await fake.get_summary()).reset_pending == 0 and await fake.take() == []
+
+
+class Late(FakePlatform):
+    """All but half a second of the write's time passes between `confirm` and the store write."""
+
+    def __init__(self, clock: Clock) -> None:
+        super().__init__(wait=WAIT, write_within=WINDOW, now=clock)
+        self.clock = clock
+
+    async def confirm(self, works: Sequence[Work]) -> list[Confirmation]:
+        confirmations = await super().confirm(works)
+        self.clock.now += WINDOW - 0.5
+        return confirmations
+
+
+PASSED = Row("failed", reason="WRITE_WINDOW_PASSED")
+
+
+async def test_a_write_with_less_than_a_second_left_is_abandoned_and_reported_failed():
+    fake, index, wiki = Late(Clock()), Index(), Wiki()
+    fake.publish("d1", "r1", "crv-1", b"one")
+    await IndexActivities(fake, index).write((await fake.take())[0])
+    assert index.entries == {} and fake.status("d1", "r1") == PASSED  # no done
+    fake.clock.now += WAIT
+    await WikiActivities(fake, wiki).generate("r1", [Taken(w, 0.0) for w in await fake.take()])
+    assert wiki.entries == wiki.pages == {} and fake.status("d1", "r1") == PASSED
+
+
+class Queued(FakePlatform):
+    """After it answers, the one executor thread is busy until the test lets it go, and the
+    window passes meanwhile: the store write waits in the queue behind it."""
+
+    def __init__(self, clock: Clock) -> None:
+        super().__init__(wait=WAIT, write_within=WINDOW, now=clock)
+        self.clock, self.answered, self.go = clock, False, threading.Event()
+        self.reports: list[str] = []
+
+    async def confirm(self, works: Sequence[Work]) -> list[Confirmation]:
+        confirmations = await super().confirm(works)
+
+        def busy() -> None:
+            self.go.wait(LIMIT)
+            self.clock.now += WINDOW
+
+        asyncio.get_running_loop().run_in_executor(None, busy)
+        self.answered = True
+        return confirmations
+
+    async def done(self, works: Sequence[Work]) -> list[Refused]:
+        self.reports.append("done")
+        return await super().done(works)
+
+    async def failed(self, works: Sequence[Work], reason: str) -> list[Refused]:
+        self.reports.append(reason)
+        return await super().failed(works, reason)
+
+
+async def test_a_write_queued_behind_a_busy_thread_past_its_window_is_abandoned():
+    fake, index = Queued(Clock()), Index()
+    fake.publish("d1", "r1", "crv-1", b"one")
+    [work] = await fake.take()
+    with ThreadPoolExecutor(1) as one:
+        asyncio.get_running_loop().set_default_executor(one)
+        writing = asyncio.create_task(IndexActivities(fake, index).write(work))
+        await until(lambda: fake.answered)
+        fake.go.set()
+        await writing
+    assert index.entries == {} and fake.reports == ["WRITE_WINDOW_PASSED"]
+    assert fake.status("d1", "r1") == Row("waiting")  # the window ended first: the offer expired
+
+
+def slow(clock: Clock, render: Callable) -> Callable:
+    """Page generation that takes twice the write window."""
+
+    def rendering(entries):
+        clock.now += 2 * WINDOW
+        return render(entries)
+
+    return rendering
+
+
+async def test_a_slow_render_does_not_eat_the_write_window_of_a_publish_or_a_removal(
+    monkeypatch,
+):
+    clock = Clock()
+    fake, wiki = FakePlatform(wait=WAIT, write_within=WINDOW, now=clock), Wiki()
+    owner = WikiActivities(fake, wiki)
+    monkeypatch.setattr(examples.per_resource, "render", slow(clock, examples.per_resource.render))
+    fake.publish("d1", "r1", "crv-1", b"d1 first")
+    fake.publish("d2", "r1", "crv-1", b"d2 first")
+    await owner.generate("r1", [Taken(w, 0.0) for w in await fake.take(2)])
+    assert wiki.pages[("r1", "overview")] == "d1 first\nd2 first"
+    assert fake.status("d1", "r1").state == "done"
+    fake.delete("d1")
+    await owner.remove((await fake.take())[0])
+    assert wiki.pages[("r1", "overview")] == "d2 first"
+    assert fake.status("d1", "r1").state == "removed"
+
+
+async def test_a_document_the_store_holds_is_acknowledged_after_confirm_with_no_time_check():
+    fake, index, wiki = Late(Clock()), Index(), Wiki()
+    fake.publish("d1", "r1", "crv-1", b"one")
+    fake.publish("d2", "r2", "crv-1", b"two")
+    index.entries["d1"] = Entry("r1", "crv-1", [3.0])
+    wiki.entries[("r2", "d2")] = WikiEntry("crv-1", "two")
+    d1, d2 = await fake.take(2)
+    await IndexActivities(fake, index).write(d1)
+    await WikiActivities(fake, wiki).generate("r2", [Taken(d2, 0.0)])
+    assert fake.status("d1", "r1").state == fake.status("d2", "r2").state == "done"
 
 
 async def test_a_removal_during_batching_is_handled_at_once_and_stays_off_the_page(client):
@@ -207,7 +354,7 @@ class Gated(FakePlatform):
     """Holds the first `confirm` until the test opens the gate: a generation still running."""
 
     def __init__(self, clock: Clock) -> None:
-        super().__init__(wait=WAIT, retry=RETRY, now=clock)
+        super().__init__(wait=WAIT, now=clock)
         self.entered, self.gate = asyncio.Event(), asyncio.Event()
 
     async def confirm(self, works: Sequence[Work]):
@@ -252,6 +399,8 @@ async def test_a_batch_that_finishes_after_a_removal_does_not_put_the_document_b
     fake, wiki = platform(clock), Wiki()
     owner = WikiActivities(fake, wiki)
     fake.publish("d1", "r1", "crv-1", b"d1 first")
+    await owner.generate("r1", [Taken(w, 0.0) for w in await owner.take()])
+    fake.publish("d1", "r1", "crv-2", b"d1 second")
     taken = await owner.take()
     fake.delete("d1")
     await owner.remove((await owner.take())[0])
@@ -271,3 +420,52 @@ def test_the_owner_guides_code_is_the_code_ci_runs():
     sources = [p.read_text() for p in [*RUN, Path(__file__)]]
     assert len(blocks) == 3
     assert [b for b in blocks if not any(b in s for s in sources)] == []
+
+
+def slow_second(clock: Clock, render: Callable, meanwhile: Callable | None = None) -> Callable:
+    """Page generation whose second call, the pages without what was not let through, takes
+    twice the write window; `meanwhile` runs during it."""
+    calls = []
+
+    def rendering(entries):
+        calls.append(entries)
+        if len(calls) == 2:
+            clock.now += 2 * WINDOW
+            if meanwhile:
+                meanwhile()
+        return render(entries)
+
+    return rendering
+
+
+async def test_a_slow_second_render_asks_again_and_publishes_what_was_let_through(
+    handoff, source, clock, monkeypatch
+):
+    rendering = slow_second(clock, examples.per_resource.render)
+    monkeypatch.setattr(examples.per_resource, "render", rendering)
+    wiki = Wiki()
+    await source.publish("d1", "r1", "crv-1", b"d1 first")
+    await source.publish("d2", "r1", "crv-1", b"d2 first")
+    batch = [Taken(w, 0.0) for w in await handoff.take(2)]
+    await source.publish("d2", "r1", "crv-2", b"d2 second")  # d2's offer ends: not let through
+    await WikiActivities(handoff, wiki).generate("r1", batch)
+    assert wiki.pages[("r1", "overview")] == "d1 first"
+    source.expect_fake_view("d1", "r1", "done")
+    assert source.owed(await handoff.take()) == [("d2", Kind.UPDATE, "crv-2")]  # d1 acknowledged
+
+
+async def test_a_run_that_changes_again_while_it_renders_is_left_to_the_next_run(monkeypatch):
+    clock = Clock()
+    fake, wiki = FakePlatform(wait=WAIT, write_within=WINDOW, now=clock), Wiki()
+    for uid in ("d1", "d2", "d3"):
+        fake.publish(uid, "r1", "crv-1", f"{uid} first".encode())
+    batch = [Taken(w, 0.0) for w in await fake.take(3)]
+    fake.publish("d3", "r1", "crv-2", b"d3 second")  # not let through at the first ask
+
+    def change_d2() -> None:
+        fake.publish("d2", "r1", "crv-2", b"d2 second")  # not let through at the second
+
+    rendering = slow_second(clock, examples.per_resource.render, change_d2)
+    monkeypatch.setattr(examples.per_resource, "render", rendering)
+    await WikiActivities(fake, wiki).generate("r1", batch)
+    assert wiki.pages == {} and fake.status("d1", "r1") == Row("failed", reason="RUN_CHANGED")
