@@ -259,6 +259,107 @@ async def test_an_accepted_document_is_written_acknowledged_and_ready(
     assert (await record(conn, uid))[1] == "done"
 
 
+async def test_a_new_revision_reads_ready_stale_until_its_write_is_acknowledged(
+    conn, platform, store, reader
+):
+    uid, _, _ = await published(conn, platform)
+    await settle(reader)
+    ready = await view(platform)
+    await revised(conn, uid, "srv_2")
+    await accepted(conn, platform, uid, "srv_2", "crv_a2", content("srv_2", "crv_a2", ["# A2"]))
+    stale = await view(platform)
+    during: list[str] = []
+
+    async def look(request: httpx.Request) -> None:
+        if request.url.path == "/handoff/v1/reports":  # written, not yet acknowledged
+            during.append(await readiness(platform))
+
+    platform.hooks.append(look)
+    await settle(reader)
+    written = await view(platform)
+
+    assert [v["readiness"] for v in (ready, stale, written)] == ["ready", "ready_stale", "ready"]
+    assert during == ["ready_stale"]
+    assert ready["since"] < stale["since"] < written["since"]
+    assert await entries(store) == [(uid, "s1/hr-all", "crv_a2", "# A2")]
+
+
+async def test_a_deletion_is_judged_only_once_its_removal_is_confirmed_cleared_and_acknowledged(
+    conn, platform, store, reader
+):
+    uid, _, _ = await published(conn, platform)
+    await settle(reader)
+    await delete(conn)
+    before = await enforce(conn)
+    during: list = []
+
+    async def look(request: httpx.Request) -> None:
+        if request.url.path == "/handoff/v1/reports":  # confirmed and cleared, not acknowledged
+            during.extend([await entries(store), await enforce(conn)])
+
+    platform.hooks.append(look)
+    await settle(reader)
+
+    assert before == {"held": 1}
+    assert during == [[], {"held": 1}]
+    assert await enforce(conn) == {"enforced": 1}
+    assert (await view(platform))["readiness"] == "deleted"
+
+
+async def test_a_reset_keeps_a_judged_deletion_and_readiness_and_holds_an_unjudged_one(
+    conn, platform, store, reader
+):
+    """X deleted and judged; Y ready; Z deleted and its removal acknowledged, not yet judged.
+    After a Reset (G1, F5): X stays judged, Y's readiness and since are unchanged, Z waits for
+    its removal to be acknowledged again. Y's store holds its revision: no content read again."""
+    x, _, _ = await published(conn, platform, "X")
+    await published(conn, platform, "Y")
+    z, _, _ = await published(conn, platform, "Z")
+    await settle(reader)
+    await delete(conn, "X")
+    await settle(reader)
+    assert await enforce(conn) == {"enforced": 1}
+    await delete(conn, "Z")
+    await settle(reader)
+    y_before = await view(platform, "Y")
+
+    await reader.start(1)
+    after_reset = await enforce(conn)
+    y_after = await view(platform, "Y")
+    await settle(reader)
+
+    assert after_reset == {"held": 1}  # Z, by the reset
+    assert (y_after["readiness"], y_after["since"]) == ("ready", y_before["since"])
+    assert await enforce(conn) == {"enforced": 1}
+    judged = "SELECT document_uid FROM request WHERE kind = 'delete' AND state = 'enforced'"
+    assert sorted(u for (u,) in await (await conn.execute(judged)).fetchall()) == sorted([x, z])
+    assert platform.reads("crv_y1") == 1
+    assert (await reader.handoff.get_summary()).reset_pending == 0
+
+
+async def test_an_offer_the_store_holds_confirmed_as_discard_reports_nothing(
+    conn, platform, store, reader
+):
+    """The store already holds the offered revision: it still confirms, and on `discard` it
+    reports nothing."""
+    await published(conn, platform)
+    await settle(reader)
+    await reader.start(1)  # every acknowledgement void: offered again as bulk
+    dones = len(platform.reports("done"))
+    deleted: list[bool] = []
+
+    async def delete_first(request: httpx.Request) -> None:
+        if request.url.path == "/handoff/v1/confirmations" and not deleted:
+            deleted.append(True)
+            await delete(conn)  # between the take and the confirmation
+
+    platform.hooks.append(delete_first)
+    assert await reader.step() == 1
+
+    assert deleted and len(platform.reports("done")) == dones
+    assert platform.reports("failed") == []
+
+
 async def test_a_write_whose_time_ran_out_writes_nothing_and_is_not_acknowledged(
     conn, platform, store, reader
 ):
@@ -409,7 +510,8 @@ async def test_a_store_of_the_old_protocol_is_refused_with_exit_2(postgres, tabl
     url = await new_database(postgres)
     async with await psycopg.AsyncConnection.connect(url, autocommit=True) as conn:
         await conn.execute(sql.SQL("CREATE TABLE {} (one int)").format(sql.Identifier(table)))
-        code = await cli.run("http://api", "c", url, "retrieval", workers=1, metrics_port=0)
+        async with asyncio.timeout(10):  # a store taken would run until stopped
+            code = await cli.run("http://api", "c", url, "retrieval", workers=1, metrics_port=0)
         made = await (await conn.execute("SELECT to_regclass('entry')")).fetchone()
 
     assert (code, made) == (2, (None,))  # refused before the schema
