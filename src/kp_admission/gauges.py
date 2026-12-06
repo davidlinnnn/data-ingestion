@@ -9,12 +9,17 @@ from typing import Any
 from prometheus_client import Gauge
 from psycopg import AsyncConnection
 
+from kp_admission.handoff import SILENT
+
+_SILENT_MIN = int(SILENT.total_seconds() // 60)
+
 _SPECS = (
     (
         "kp_admission_deletions_unenforced",
         "deletions applied more than 10 minutes ago and not enforced, each by the first reason"
-        " that holds: silent (held by a projection with no take for 15 minutes), reset (held by"
-        " a reset not acknowledged since) or held (a handoff record is possibly held)",
+        f" that holds: silent (held by a projection with no take for {_SILENT_MIN} minutes),"
+        " reset (held by a reset not acknowledged since) or held (a handoff record is possibly"
+        " held)",
         ("reason",),
     ),
     (

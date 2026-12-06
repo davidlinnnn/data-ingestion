@@ -15,7 +15,6 @@ from kp_admission import feed, gauges, handoff, handoff_declare
 from kp_admission.requests import ERROR_DOMAIN
 
 TARGET = timedelta(minutes=10)  # spec §11's enforced target; #56 sets the cleanup time limit
-SILENT = timedelta(minutes=15)  # F4: a projection with no take for this long has stopped pulling
 
 # A queued request ended by the deletion: the Source's own act, so its message is shown.
 DOCUMENT_DELETED = {
@@ -120,16 +119,6 @@ def _view(request_id: str, state: str) -> dict[str, Any]:
 # Every record of the Document, for any projection, that is possibly held (§7.4): flagged, or
 # written under an earlier generation of its projection, which counts as reset. A record whose
 # projection has no row holds as well, as a projection that never pulled.
-_HOLDERS = """
-SELECT r.projection,
-       p.projection IS NULL OR coalesce(p.last_take_at, p.created_at) < %(silent)s AS silent,
-       r.generation IS DISTINCT FROM p.generation OR r.reset_unacked AS reset
-FROM handoff_record r LEFT JOIN handoff_projection p USING (projection)
-WHERE r.document_uid = %(uid)s AND (r.possibly_held OR r.generation IS DISTINCT FROM p.generation)
-ORDER BY r.projection, r.resource_id
-"""
-
-
 async def enforce(conn: AsyncConnection, now: datetime, restore: int) -> Counter[str]:
     """One run of the enforcement judgment (§8) on an autocommit connection: each applied
     deletion becomes `enforced` once no handoff record of its Document, for any projection, is
@@ -158,8 +147,7 @@ async def enforce(conn: AsyncConnection, now: datetime, restore: int) -> Counter
         async with conn.transaction():
             # A statement of its own: one that waits for the lock reads rows as of its start.
             await conn.execute("SELECT 1 FROM document WHERE document_uid = %s FOR UPDATE", (uid,))
-            params = {"uid": uid, "silent": now - SILENT}
-            holders = await (await conn.execute(_HOLDERS, params)).fetchall()
+            holders = await handoff.holders(conn, uid, now - handoff.SILENT)
             if not holders:
                 await conn.execute(
                     "UPDATE request SET state = 'enforced', terminal_at = now(),"
@@ -176,14 +164,14 @@ async def enforce(conn: AsyncConnection, now: datetime, restore: int) -> Counter
         judged["held"] += 1
         if now - applied_at > TARGET:
             # Counted once, by the first reason that holds: a silent projection, a reset, held.
-            silent, reset = (any(h[k] for h in holders) for k in (1, 2))
+            silent, reset = (any(h[k] for h in holders) for k in ("silent", "reset"))
             reason = "silent" if silent else "reset" if reset else "held"
             overdue[reason] += 1
             log.warning(  # the alert's cause: which projections still hold it
                 "deletion past its target, still held",
                 extra={"correlation": {"request_id": request_id, "document_uid": uid,
                                        "reason": reason,
-                                       "held_by": sorted({h[0] for h in holders})}},
+                                       "held_by": sorted({h["projection"] for h in holders})}},
             )  # fmt: skip
     await gauges.record(
         conn,

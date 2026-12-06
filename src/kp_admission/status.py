@@ -3,14 +3,13 @@ each Document's readiness and serving, from the projections' handoff records (§
 attention."""
 
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any, Literal
 
 from psycopg import AsyncConnection
 from psycopg.rows import dict_row
 
-from kp_admission import adoption, feed
+from kp_admission import adoption, feed, handoff
 from kp_admission.reports import Pipeline, details
 from kp_admission.resources import source_and_key
 
@@ -93,7 +92,7 @@ async def document(
         return None
     row, uid = rows[0], rows[0]["document_uid"]
     required = await _required(conn, tenant_id, source_id)
-    served = (await _served(conn, [uid])).get(uid, {})
+    served = (await handoff.served(conn, [uid])).get(uid, {})
     view = _view(row, required, served, pipelines.get("canonical"))
     return view | {"details": await _lag(conn, row) if view["readiness"] != "deleted" else None}
 
@@ -148,7 +147,7 @@ async def documents(
     )
     more, rows = len(rows) > page_size, rows[:page_size]
     required = await _required(conn, tenant_id, source_id)
-    served = await _served(conn, [row["document_uid"] for row in rows])
+    served = await handoff.served(conn, [row["document_uid"] for row in rows])
     entries = []
     for row in rows:
         view = _view(row, required, served.get(row["document_uid"], {}), None)
@@ -191,7 +190,7 @@ async def refresh(conn: AsyncConnection, uids: Sequence[str]) -> int:
                 continue
             tenant_id, source_id, deleted, latest, stored = row
             required = await _required(conn, tenant_id, source_id)
-            served = (await _served(conn, [uid])).get(uid, {})
+            served = (await handoff.served(conn, [uid])).get(uid, {})
             state = _readiness(deleted, required, served, latest)
             if state != stored:
                 changed += 1
@@ -203,12 +202,6 @@ async def refresh(conn: AsyncConnection, uids: Sequence[str]) -> int:
     return changed
 
 
-@dataclass(frozen=True)
-class Served:
-    source_revision_id: str
-    source_version: str | None  # as the Source Revision carries it now (#258)
-
-
 async def _required(conn: AsyncConnection, tenant_id: str, source_id: str) -> list[str]:
     """The Source's required projections, in its Knowledge Profile's order: each counts from the
     profile change that adds it (§7.1)."""
@@ -218,25 +211,6 @@ async def _required(conn: AsyncConnection, tenant_id: str, source_id: str) -> li
     )
     row = await cursor.fetchone()
     return list(row[0]) if row else []
-
-
-async def _served(conn: AsyncConnection, uids: Sequence[str]) -> dict[str, dict[str, Served]]:
-    """Per Document and projection, the Source Revision the projection's handoff record in the
-    Document's current Resource holds as served (§7.4): set by a `done`, so a write confirmed and
-    not yet acknowledged counts for nothing."""
-    cursor = await conn.execute(
-        "SELECT r.document_uid, r.projection, c.source_revision_id, s.source_version"
-        " FROM handoff_record r"
-        " JOIN document d ON d.document_uid = r.document_uid AND d.resource_id = r.resource_id"
-        " JOIN canonical_revision c ON c.canonical_revision_id = r.served_canonical_revision_id"
-        " JOIN source_revision s ON s.source_revision_id = c.source_revision_id"
-        " WHERE r.document_uid = ANY(%s)",
-        (list(uids),),
-    )
-    found: dict[str, dict[str, Served]] = {}
-    for uid, projection, srv, version in await cursor.fetchall():
-        found.setdefault(uid, {})[projection] = Served(srv, version)
-    return found
 
 
 async def refresh_source(conn: AsyncConnection, source_id: str) -> None:
@@ -262,7 +236,7 @@ async def refresh_live(conn: AsyncConnection) -> int:
     required: dict[tuple[str, str], list[str]] = {}
     while rows := await (await conn.execute(_LIVE, (after, PAGE))).fetchall():
         after = rows[-1][0]
-        served = await _served(conn, [row[0] for row in rows])
+        served = await handoff.served(conn, [row[0] for row in rows])
         differ = []
         for uid, tenant_id, source_id, latest, stored in rows:
             if (key := (tenant_id, source_id)) not in required:
@@ -324,7 +298,7 @@ def attention(row: Mapping[str, Any], canonical: Pipeline | None, now: datetime)
 
 
 def _readiness(
-    deleted: bool, required: Sequence[str], served: Mapping[str, Served], latest: Any
+    deleted: bool, required: Sequence[str], served: Mapping[str, handoff.Served], latest: Any
 ) -> Readiness:
     """§7.1 over every required projection."""
     by_revision = {p: s.source_revision_id for p, s in served.items()}
@@ -332,7 +306,7 @@ def _readiness(
 
 
 def _serving(
-    required: Sequence[str], served: Mapping[str, Served], latest: Any
+    required: Sequence[str], served: Mapping[str, handoff.Served], latest: Any
 ) -> list[dict[str, Any]]:
     """A row per required projection that serves the Document: `ready` when it serves the latest
     Source Revision, else `stale`."""
@@ -351,7 +325,7 @@ def _serving(
 def _view(
     row: dict[str, Any],
     required: Sequence[str],
-    served: Mapping[str, Served],
+    served: Mapping[str, handoff.Served],
     canonical: Pipeline | None,
 ) -> dict[str, Any]:
     """The Document's view (§5.6). A list (§5.7) shows no attention and passes no pipeline.
