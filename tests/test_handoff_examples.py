@@ -3,8 +3,10 @@ the SDK unchanged: changing the unit (a Document, a Resource) or the batch's siz
 a change to the owner's workflow only."""
 
 import asyncio
+import re
 import uuid
 from collections.abc import Callable, Sequence
+from pathlib import Path
 
 import pytest
 from temporalio.client import Client
@@ -175,3 +177,16 @@ async def test_a_removal_during_batching_is_handled_at_once_and_stays_off_the_pa
     assert wiki.pages[("r1", "overview")] == "d2 first"
     assert fake.status("d2", "r1").state == "done"
     assert fake.status("d1", "r1").state == "removed"
+
+
+GUIDE = Path(__file__).parents[1] / "docs/design/knowledge-platform-projection-sdk-start.md"
+RUN = [
+    Path(__file__).parents[1] / p for p in ("examples/per_document.py", "examples/per_resource.py")
+]
+
+
+def test_the_start_guides_code_is_the_code_ci_runs():
+    blocks = re.findall(r"^```python\n(.*?)^```$", GUIDE.read_text(), re.MULTILINE | re.DOTALL)
+    sources = [p.read_text() for p in [*RUN, Path(__file__)]]
+    assert len(blocks) == 3
+    assert [b for b in blocks if not any(b in s for s in sources)] == []
