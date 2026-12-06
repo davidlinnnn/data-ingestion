@@ -11,6 +11,7 @@ answers until #332, #333 and
 simulated in #406 and written into this document on 2026-12-06 (#408). It is
 not built: §7.4 names the tickets that build it and links what the api answers
 until then, and §5.5, §7.1, §7.2 and §8 read the handoff records it defines.
+§3 (step 5 of Canonical Acceptance) and §5.9 carry a not-built note too.
 
 The buildable contract for
 [Design ingestion admission, task status, and infrastructure integration](https://github.com/davidlinnnn/data-ingestion/issues/31).
@@ -293,7 +294,9 @@ candidate (§7.3) into the same function. In that transaction, in order:
    raises the Document's handoff records in the same transaction (§7.4; not
    built, #412). As built, until #415 removes the protocol as built, it is
    written with a `current_revision_changed` event of the Change Feed
-   (ADR-0009) instead.
+   (ADR-0009) instead: `normal` when the revision it replaces was made by a
+   withdrawn version, otherwise `background` for a platform refresh and
+   `normal` for any other request.
 
 - A success writes the Document on every path, `acceptance_version` when it
   forms no acceptance or loses, so that on MongoDB a concurrent deletion
@@ -1033,6 +1036,10 @@ follows the column of
 | Storage does not answer | `503 STORAGE_UNAVAILABLE` with `Retry-After` | Retries |
 | The database does not answer | `503 UNAVAILABLE` with `Retry-After` | Retries |
 
+After a database restore the content reads fall under the rule of canonical
+persistence §7.2: the deletions of the lost interval are resent first. How the
+declared restore of §7.4 holds that rule is open (ADR-0018, Open).
+
 The bytes stream from storage as they are read, with no `Range` support. When
 storage fails part way, the response ends short of `Content-Length`.
 
@@ -1356,7 +1363,7 @@ Admission and canonical processing report through the round-3 status
 reporting contract (registered pipeline IDs, attempt reports, AIP-193-style
 error blocks). #97 builds canonical processing's reports. A projection reports
 through §7.4's calls, and shares only the registration below and the error
-block; until #415 removes the protocol as built, a projection's registration
+block; from #412 until #415 removes the protocol as built, a projection's registration
 carries both its fields as built and §7.4's three values.
 
 **Registration.** A reporter calls with its own service credential, which
@@ -1963,7 +1970,10 @@ limit, not handled here; #406's model did not cover it (ADR-0018, Open), and
 how a restore finds such copies is not decided: it goes to the restore drill
 (#78). Sources submit again the requests lost with the restore (§9); a
 Document sent again gets a new `document_uid`, so that does not remove the
-copy held under the lost one.
+copy held under the lost one. Also a known limit, not a rule: a Document whose
+deletion was lost is a target again; a Reset offers it as a write, so a
+projection that had removed it writes it back until the Source resends the
+deletion (canonical persistence §7.2; ADR-0018, Open).
 
 **Logs and metrics.** Each call's log line carries `projection`, `operation`
 and its counts, and per item `document_uid`, `resource_id`, `seq`, `action`,
@@ -2412,7 +2422,7 @@ declaration with a lower integer than the last applied is `409`
 | I7 Handoff records and calls (#412) | the records, `take`, `working`, `confirm`, `report`, the declarations, `get_summary`, `kp-admission declare` and the handoff gauges (§7.4, §11, §12) | — |
 | I7a SDK client (#413) | `kp_sdk.handoff` over the real api, the declaration calls (§7.4) | I7 |
 | I7b Switch to the records (#414) | readiness's serving part and Source Deletion's judgment read the records; the reference projection takes offers through the SDK (§7.1, §7.4, §8) | I7, I7a |
-| I7c Removal of the protocol as built (#415) | Builds, facts, heartbeats, repair views, `writes-lost`, attempts, backfill, the Change Feed's read route and cursor (§7.4) | I7b |
+| I7c Removal of the protocol as built (#415) | Builds, facts, heartbeats, repair views, `writes-lost`, attempts, backfill, the Change Feed's read route and cursor, and the Document state read (`GET /read/v1/documents/{document_uid}/state`) (§7.4) | I7b |
 | I7d Projection owner guide (#416) | a new guide for owners, from §7.4 and the SDK start guide | I7a |
 
 The dependencies follow the tracker's edges as of 2026-11-19, when #97 was split
