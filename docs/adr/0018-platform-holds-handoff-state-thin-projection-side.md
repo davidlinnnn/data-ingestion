@@ -26,7 +26,8 @@ the specification on 2026-12-06 and opened the tickets that build it (#412 to
 does, each with a dated note at the place:
 
 - the [admission specification](../design/knowledge-platform-admission-spec.md):
-  its head, §5.5, §7.1, §7.2, §7.4 and §8 state the new protocol, each with a
+  its head, §3 (step 5 of Canonical Acceptance), §5.5, §5.9, §7.1, §7.2, §7.4
+  and §8 state the new protocol, each with a
   note that links what the api answers until it is built;
 - the canonical consumption design record carried such notes too. It was
   deleted on 2026-12-06, on the user's ruling that the documents of a replaced
@@ -568,6 +569,14 @@ provisional.
 - The field names and endpoints of the declarations (F7a), and how a
   declaration's result becomes a metric (#408).
 - The values of F6, until the cluster measurements (#99).
+- Answered on 2026-12-07: whether `start_deadline_s`, which as built bounds
+  the wait before a batch starts, stays beside the registered wait. The
+  specification's §7.4 waits replace it, as the dated note above says.
+- Added on 2026-12-07: after a restore of the platform's database, what keeps
+  a projection from writing back a Document whose deletion was lost. The
+  earlier design closed the reads until the Sources had resent the lost
+  interval's deletions (canonical persistence §7.2); the declared restore of
+  F5 and F8 does not wait for them.
 - How long the platform keeps its records (#408, with
   [#264](https://github.com/davidlinnnn/data-ingestion/issues/264)).
 - What #406's model does not cover: the database statements that make each
