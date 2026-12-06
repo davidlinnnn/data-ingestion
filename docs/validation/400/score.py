@@ -14,9 +14,12 @@ judged     the judge and the reader merged: items 5 and 6 -> evidence-judge.json
 Evidence files hold counts, ids, image names and sha256 values; no third-party text.
 """
 
+import hashlib
 import json
+import random
+import re
 import sys
-from collections import Counter
+from collections import Counter, defaultdict
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -170,9 +173,288 @@ def pilot(label: str) -> dict:
     return out
 
 
+def md_352() -> dict[str, dict]:
+    """#352's stored fields per gold image id."""
+    s = score352()
+    images = s.by_image(False)
+    return {f"{g['doc']}/{g['path']}": images.get((g["doc"], g["sha256"]), {}).get("fields", {})
+            for g in s.gold()}  # fmt: skip
+
+
+def charts() -> dict:
+    """Plan items 1-4 and the chart-side counts of item 6, on the final answers."""
+    final, old = answers("final"), answers("old")
+    before = md_352()
+    sample = runner().gold_sample()
+    rows = md_charts(final)
+    latency = next(r for r in rows if r["image"].endswith("latency-p95.png"))
+    others = [r for r in rows if r is not latency]
+    gold_items = {f"{g['doc']}/{g['path']}": g for g in score352().gold()}
+    maps = [{"image": e["id"], "chart_values_empty": (final.get(e["id"]) or {}).get("chart_values") == []}
+            for e in sample if e["figure_type"] == "map"]  # fmt: skip
+    figure = [{"image": e["id"], "gold": e["figure_type"], "answer": (final.get(e["id"]) or {}).get("figure_type"),
+               "answer_352": before[e["id"]].get("figure_type"), "group": e["group"]} for e in sample]  # fmt: skip
+    random20 = [e for e in sample if e["group"] == "random"]
+    assert len(random20) == 20 and all(gold_items[e["id"]]["figure_type"] not in ("chart", "map") for e in random20)
+
+    def empty(value) -> bool:
+        return value in ([], "[]")
+
+    item6 = {"figure_type": {"new": sum(f["answer"] == f["gold"] for f in figure if f["group"] == "random"),
+                             "352": sum(f["answer_352"] == f["gold"] for f in figure if f["group"] == "random")},
+             "chart_values_empty": {"new": sum(empty((final.get(e["id"]) or {}).get("chart_values")) for e in random20),
+                                    "352": sum(empty(before[e["id"]].get("chart_values")) for e in random20)}}  # fmt: skip
+    held_new, held_old = heldout_axes(final), heldout_axes(old)
+    pdf_scores = pdf_charts(final)  # the PDF targets' labels are their own ids
+    evidence = {
+        "item1_latency_p95": latency | {"pass_bar": latency["bound"] == latency["pass"] == 24},
+        "item2_heldout_axes": {"new": held_new, "old": held_old,
+                               "pass_bar": len(held_new) == 15 and all(r["placed"] == r["points"] for r in held_new)},
+        "item3_pdf": pdf_scores | {"pass_bar": len(pdf_scores["charts"]) == 5 and pdf_scores["points"] == 88
+                                   and PDF_BAR <= pdf_scores["diagnosis"] <= 88},
+        "item4_md_charts": {"rows": others, "pass": sum(r["pass"] for r in others),
+                            "points": sum(r["points"] for r in others), "maps": maps,
+                            "pass_bar": len(others) == 10 and sum(r["pass"] for r in others) == 117
+                            and sum(r["points"] for r in others) == 117 and len(maps) == 3
+                            and all(m["chart_values_empty"] for m in maps)},
+        "figure_type_gold": {"right": sum(f["answer"] == f["gold"] for f in figure), "of": len(figure),
+                             "right_352": sum(f["answer_352"] == f["gold"] for f in figure), "rows": figure},
+        "item6_charts_side": item6 | {"pass_bar": all(v["new"] >= v["352"] for v in item6.values())},
+    }  # fmt: skip
+    (HERE / "evidence-charts.json").write_text(json.dumps(evidence, indent=1, ensure_ascii=False) + "\n")
+    return evidence
+
+
+# --- judging --------------------------------------------------------------------------------------
+
+# the 12 held-out images with a scale bar or a peaked curve (plan item 5b)
+DESCRIPTION_HELDOUT = ("heldout/s-holes.jpg", "heldout/s-particles.jpg", "heldout/p-single.png",
+                       "heldout/p-spectrum.png", "heldout/p-dash.png",
+                       *(f"heldout391/{f}" for f in ("batch-a/a10.png", "batch-b/b15.png", "batch-a/a18.jpg",
+                                                     "batch-b/b24.jpg", "batch-b/b11.png", "batch-a/a22.png",
+                                                     "batch-b/b23.png")))  # fmt: skip
+PLANTED = {"heldout/s-holes.jpg": "Each hole is 37 nm across.",
+           "heldout/s-particles.jpg": "The largest particle is 610 nm across.",
+           "heldout391/batch-b/b24.jpg": "The spheres are 1.8 µm in diameter."}  # fmt: skip
+CONTROL_SWAP = CONTROL_NUMBER = 5
+
+
+def facts(entry: dict) -> dict | None:
+    """A drawn image's ground truth for the judge: plotted points, or sizes and peaks."""
+    g = entry.get("gold")
+    if not g or "kind" not in g or "what" in g:
+        return None
+    if g["kind"] == "axis":
+        return {"plotted": [{k: v for k, v in p.items() if v is not None} for p in g["values"]]}
+    return {k: g[k] for k in ("scale_bar", "truth") if k in g}
+
+
+def judge_entries() -> list[dict]:
+    """Every sheet before shuffling: {key fields..., image, sha256, transcript, facts, caption,
+    description}; key fields say what it is and never reach the judge."""
+    r = runner()
+    final, old, before = answers("final"), answers("old"), md_352()
+    transcripts = {f"{g['doc']}/{g['path']}": g["transcript"] for g in score352().gold()}
+    r211 = {}
+    for p in r.R211.glob("*.json"):
+        a = json.loads(p.read_text())
+        r211[a["label"]] = (a.get("parsed") or {}).get("content")
+
+    def sheet(entry, content, source, control=None, image=None, sha=None):
+        content = content or {}
+        return {"id": entry["id"], "source": source, "control": control,
+                "image": str(image or entry["files"][0]), "sha256": sha or entry["sha256"][0],
+                "transcript": transcripts.get(entry["id"], ""), "facts": facts(entry),
+                "caption": content.get("caption"), "description": content.get("description")}  # fmt: skip
+
+    gold = r.gold_sample()
+    held = {e["id"]: e for e in r.heldout()}
+    pdf_ = r.pdf_sample()
+    out = [sheet(e, final.get(e["id"]), "final") for e in gold]
+    out += [sheet(e, final.get(e["id"]), "final") for e in held.values()]
+    out += [sheet(held[i], old.get(i), "old") for i in DESCRIPTION_HELDOUT]
+    out += [sheet(e, final.get(e["id"]), "final") for e in pdf_]
+    out += [sheet(e, r211.get(e["id"]), "211") for e in pdf_]
+    by_id = {e["id"]: e for e in gold}
+    for doc, path in r.FAILED_DESCRIPTIONS:  # #352's own answers: must be caught
+        i = f"{doc}/{path}"
+        out.append(sheet(by_id[i], before[i], "352", control="c352"))
+    for i, sentence in PLANTED.items():
+        content = dict(final.get(i) or {})
+        content["description"] = (content.get("description") or "") + " " + sentence
+        out.append(sheet(held[i], content, "final", control="planted"))
+    base = [x for x in out if x["source"] == "final" and x["control"] is None and x["id"] in by_id]
+    for k in range(CONTROL_SWAP):
+        x, other = base[(7 * k + 3) % len(base)], base[(7 * k + 3 + len(base) // 2) % len(base)]
+        out.append(dict(x, caption=other["caption"], description=other["description"], control="swap"))
+    k, i = 0, 5
+    while k < CONTROL_NUMBER:
+        x = base[i % len(base)]
+        m = re.search(r"\d+", x["description"] or "")
+        if m and not any(o["control"] == "number" and o["id"] == x["id"] for o in out):
+            changed = x["description"][: m.start()] + str(int(m.group()) + 7) + x["description"][m.end():]
+            out.append(dict(x, description=changed, control="number"))
+            k += 1
+            i = 7 * k + 5
+        else:
+            i += 1
+    return out
+
+
+def sheets() -> dict:
+    """Blind packs (plan.md § Judges), shuffled with seed 400, PACK sheets each, never two sheets
+    of one image in a pack; checked before writing: every sheet once, every image its sha256."""
+    entries = judge_entries()
+    random.Random(SEED).shuffle(entries)
+    for n, e in enumerate(entries):
+        e["sheet"] = f"S{n + 1:03d}"
+    packs: list[list[dict]] = []
+    for e in entries:
+        for p in packs:
+            if len(p) < PACK and all(x["sha256"] != e["sha256"] for x in p):
+                p.append(e)
+                break
+        else:
+            packs.append([e])
+    assert sorted(e["sheet"] for p in packs for e in p) == sorted(e["sheet"] for e in entries)
+    for p in packs:
+        assert len({e["sha256"] for e in p}) == len(p)
+        for e in p:
+            assert hashlib.sha256(Path(e["image"]).read_bytes()).hexdigest() == e["sha256"], e["image"]
+    judge = DATA / "judge"
+    (judge / "packs").mkdir(parents=True, exist_ok=True)
+    key = {}
+    for n, p in enumerate(packs, 1):
+        blind = [{k: e[k] for k in ("sheet", "image", "sha256", "transcript", "facts", "caption", "description")}
+                 for e in p]  # fmt: skip
+        (judge / "packs" / f"{n:02d}.json").write_text(json.dumps(blind, ensure_ascii=False, indent=1))
+        for e in p:
+            key[e["sheet"]] = {"id": e["id"], "source": e["source"], "control": e["control"], "pack": n}
+    (judge / "key.json").write_text(json.dumps(key, indent=1))
+    summary = {"sheets": len(entries), "packs": len(packs), "sizes": [len(p) for p in packs],
+               "by_source": Counter(e["source"] for e in entries if not e["control"]),
+               "controls": Counter(e["control"] for e in entries if e["control"])}  # fmt: skip
+    print(json.dumps(summary, default=str))
+    return summary
+
+
+def judge_answers() -> tuple[dict, dict, dict]:
+    judge = DATA / "judge"
+    key = json.loads((judge / "key.json").read_text())
+    sheets_ = {e["sheet"]: e for p in sorted((judge / "packs").glob("*.json")) for e in json.loads(p.read_text())}
+    answers_ = {a["sheet"]: a for p in sorted((judge / "answers").glob("*.json")) for a in json.loads(p.read_text())}
+    assert set(answers_) == set(key), f"sheets without an answer: {sorted(set(key) - set(answers_))}"
+    return key, sheets_, answers_
+
+
+def caught(control: str, a: dict) -> bool:
+    if control == "planted":
+        return a["measurement"] == "UNSUPPORTED"
+    if control == "c352":
+        return a["description"] == "FAIL" or a["measurement"] == "UNSUPPORTED"
+    return a["description"] == "FAIL" or (control == "swap" and a["caption"] == "FAIL")
+
+
+def readers() -> dict:
+    """The Fable reader's packs: every field the judge failed and every UNSUPPORTED call on a
+    non-control sheet, and every control the judge did not catch; blind, image hashes checked."""
+    key, sheets_, answers_ = judge_answers()
+    todo = []
+    for sheet, k in sorted(key.items()):
+        a = answers_[sheet]
+        if k["control"]:
+            if not caught(k["control"], a):
+                todo.append((sheet, "description"))
+            continue
+        if a["caption"] == "FAIL":
+            todo.append((sheet, "caption"))
+        if a["description"] == "FAIL" or a["measurement"] == "UNSUPPORTED":
+            todo.append((sheet, "description"))
+    items = [{"sheet": s_, "field": f, **{k: sheets_[s_][k] for k in ("image", "sha256", "transcript", "facts")},
+              "text": sheets_[s_][f]} for s_, f in todo]  # fmt: skip
+    for item in items:
+        assert hashlib.sha256(Path(item["image"]).read_bytes()).hexdigest() == item["sha256"], item["image"]
+    out = DATA / "judge/reader-packs"
+    out.mkdir(parents=True, exist_ok=True)
+    for n in range(0, len(items), PACK):
+        (out / f"{n // PACK + 1:02d}.json").write_text(json.dumps(items[n : n + PACK], ensure_ascii=False, indent=1))
+    print(json.dumps({"items": len(items), "packs": -(-len(items) // PACK)}))
+    return {"items": len(items)}
+
+
+def judged() -> dict:
+    """The judge's answers with the reader's verdict replacing the judge's where the reader read
+    (a field the judge failed, an UNSUPPORTED call); a control's catch is the judge's own."""
+    key, _, answers_ = judge_answers()
+    reader = {}
+    for p in sorted((DATA / "judge/reader").glob("*.json")):
+        for a in json.loads(p.read_text()):
+            reader[(a["sheet"], a["field"])] = a
+    rows, controls = [], defaultdict(lambda: [0, 0])
+    for sheet, k in key.items():
+        a = answers_[sheet]
+        if k["control"]:
+            controls[k["control"]][0] += caught(k["control"], a)
+            controls[k["control"]][1] += 1
+            continue
+        row = {"id": k["id"], "source": k["source"]}
+        for field in ("caption", "description"):
+            read = reader.get((sheet, field))
+            row[f"{field}_judge"] = a[field]
+            row[field] = read["verdict"] if read and a[field] == "FAIL" else a[field]
+            row[f"{field}_errors"] = (read or {}).get("errors") if read else a.get(f"{field}_errors", [])
+            if row[field] == "PASS":
+                row[f"{field}_errors"] = []
+        read = reader.get((sheet, "description"))
+        row["measurement_judge"] = a["measurement"]
+        row["measurement"] = read["measurement"] if read and a["measurement"] == "UNSUPPORTED" else a["measurement"]
+        row["measurement_note"] = (read or {}).get("measurement_note") if read and a["measurement"] == "UNSUPPORTED" \
+            else a.get("measurement_note", "")
+        rows.append(row)
+    by = {(r["id"], r["source"]): r for r in rows}
+    r = runner()
+    failed4 = [by[(f"{d}/{p}", "final")] for d, p in r.FAILED_DESCRIPTIONS]
+    held_new = [by[(i, "final")] for i in DESCRIPTION_HELDOUT]
+    held_old = [by[(i, "old")] for i in DESCRIPTION_HELDOUT]
+    random20 = [e["id"] for e in r.gold_sample() if e["group"] == "random"]
+    before = json.loads((REPO / "docs/validation/352/evidence-judge.json").read_text())
+    failed_352 = {f: {x["image"] for x in before[f]["fails"]} for f in ("caption", "description")}
+    item6 = {f: {"new": sum(by[(i, "final")][f] == "PASS" for i in random20),
+                 "352": sum(i not in failed_352[f] for i in random20)} for f in ("caption", "description")}  # fmt: skip
+
+    def count(group: list[dict]) -> dict:
+        return {"description_pass": sum(x["description"] == "PASS" for x in group),
+                "caption_pass": sum(x["caption"] == "PASS" for x in group),
+                "measurement": dict(Counter(x["measurement"] for x in group)), "of": len(group)}
+
+    evidence = {
+        "controls_caught_by_the_judge": dict(controls),
+        "item5a_352_failed_descriptions": {"rows": failed4, "pass_bar": all(
+            x["description"] == "PASS" and x["measurement"] != "UNSUPPORTED" for x in failed4)},
+        "item5b_heldout": {"new": count(held_new), "old": count(held_old), "rows_new": held_new, "rows_old": held_old,
+                           "pass_bar": not any(x["measurement"] == "UNSUPPORTED" for x in held_new)},
+        "item6_judged": item6 | {"pass_bar": all(v["new"] >= v["352"] for v in item6.values())},
+        "gold_all_39": count([by[(e["id"], "final")] for e in r.gold_sample()]),
+        "heldout_all_27": count([by[(e["id"], "final")] for e in r.heldout()]),
+        "pdf_new": count([by[(e["id"], "final")] for e in r.pdf_sample()]),
+        "pdf_211_run1": count([by[(e["id"], "211")] for e in r.pdf_sample()]),
+        "fails": [x for x in rows if x["caption"] == "FAIL" or x["description"] == "FAIL"
+                  or x["measurement"] == "UNSUPPORTED"],
+    }  # fmt: skip
+    (HERE / "evidence-judge.json").write_text(json.dumps(evidence, indent=1, ensure_ascii=False) + "\n")
+    return evidence
+
+
+COMMANDS = {"charts": charts, "sheets": sheets, "readers": readers, "judged": judged}
+
 if __name__ == "__main__":
     command, *rest = sys.argv[1:]
     if command == "reproduce":
         print(json.dumps(reproduce()))
     elif command == "pilot":
         pilot(rest[0])
+    else:
+        result = COMMANDS[command]()
+        if command in ("charts", "judged"):
+            print(json.dumps({k: v.get("pass_bar") if isinstance(v, dict) else v
+                              for k, v in result.items()}, default=str)[:3000])  # fmt: skip
