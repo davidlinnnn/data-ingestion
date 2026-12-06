@@ -619,6 +619,7 @@ def pdf_judged() -> dict:
         "replaces": "evidence-judge.json pdf_new and pdf_211_run1 (crop-only judge)",
         "controls_caught_by_the_judge": dict(controls),
         "controls_pass_bar": all(v[0] == v[1] for v in controls.values()),
+        "missed_controls_read": {s_: reader[(s_, f)]["verdict"] for s_, f in reader if key[s_]["control"]},
         "pass": count,
         "pass_bar": all(count["final"][f] >= count["211"][f] for f in ("caption", "description")),
         "fails": sorted((r for r in rows if r["caption"] == "FAIL" or r["description"] == "FAIL"),

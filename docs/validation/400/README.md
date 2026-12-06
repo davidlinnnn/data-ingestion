@@ -66,19 +66,38 @@ Also measured (no bar in the plan):
   blank.
 - Caption and description on all 39 gold images: caption 39/39, description 38/39 (the miss is
   `ui-dashboard.png`, item 5a). All 27 held-out images: 27/27 and 27/27.
-- **PDF captions and descriptions under this judge are not a usable measure.** The PDF method
-  reads the whole page as well as the crop; the judge saw the crop only. So it failed names the
-  page prints, such as a figure caption's method and benchmark names, or "Table 3" for a check
-  mark in a table cell. This run: captions 6/18, descriptions 10/18. #211's run-1 answers, judged
-  blind in the same packs: 12/18 and 10/18. Eight captions fail now and passed for #211: images 6, 8,
-  9, 11, 13, 14, 17 and 22. In each, every name the judge called "not shown" is printed on the
-  page the method was given, which I checked on the three pages involved: "Table 3" and the
-  "Wiki Access" columns for the five table-cell marks, "average accuracy" and
-  "skill-evolution methods" in image 6's figure caption, "Answer Agent" in image 17's, and
-  "MaTTS" and "WebArena-Shopping" in image 22's. The new captions use page context more often;
-  the judge cannot tell that use from an error. The one PDF description error that is not page context (image 16's stacked increments)
-  is in both arms. #211 judged these 18 against t4's obligation rubric; #137's rerun will measure
-  PDF descriptions in the workflow.
+- **PDF captions and descriptions, judged with the page** ([evidence-judge-pdf.json](evidence-judge-pdf.json)).
+  This replaces the first judge's PDF numbers (captions 6/18 against #211's 12/18, descriptions
+  10/18 against 10/18). That judge saw the crop only, while the PDF method reads the page as well,
+  so it failed names that the page prints. The same 18 targets were judged again, both arms
+  (this run's answers and #211's run-1 answers, not resent), blind in the same packs. Each sheet
+  gave the page and the crop. The bar was posted on #400 before dispatch: new captions and new
+  descriptions each pass at least as many as #211's arm, and the judge catches all 6 controls.
+
+  | | This run | #211 run 1 |
+  |---|---|---|
+  | Captions | 18/18 | 18/18 |
+  | Descriptions | 18/18 | 17/18 |
+
+  The count bar is met. The control bar is **not** met. The judge caught 5 of 6 controls: the 3
+  numbers raised by 7, and 2 of the 3 swapped fields. It passed sheet P013, which put image 6's
+  line-chart caption and description on image 15's wiki-and-skill-files diagram. The reader, given
+  the missed control blind, failed it. By the posted bar, this count is not a measurement that
+  stands on the judge alone. Read it as the judge's verdicts with the reader's corrections.
+
+  The judge failed 3 descriptions on non-control sheets; the reader upheld one of them:
+  - Upheld: #211's description of image 16 says GRPO adds the smaller increment "in every bar".
+    For Llama J, GRPO adds about 4 and PPO about 1.
+  - Overturned: this run's description of image 16 says "with GRPO adding a further smaller
+    increment". The reader passed it without giving a reason. The sentence does not say "every
+    bar", and for F1 and B1 the claim holds.
+  - Overturned, and I disagree: this run's description of image 7 adds "a yellow line from Step 3
+    up to the Skill Layer". In the crop, all three yellow lines run down into Step 3. The scoring
+    rule, the same as in the first judge, lets the reader's verdict replace the judge's FAIL. So it
+    counts as a pass. Counted as a fail, descriptions
+    are 17/18 against 17/18, and the count bar is still met.
+
+  The first judge's 8 caption fails (images 6, 8, 9, 11, 13, 14, 17, 22) all pass with the page.
 
 ## Judges and controls
 
@@ -97,6 +116,14 @@ Subagents on the session's subscription, not the DEV key.
   definite feature size 3/3, and #352's own failed answers 3/4. The miss is
   `monitoring-dashboard-en.png`, whose #352 answer this judge passed; #352's reader had upheld
   that fail.
+- **PDF judged with the page** (`score.py pdf-sheets`, [judge-instruction-pdf.md](judge-instruction-pdf.md),
+  [reader-instruction-pdf.md](reader-instruction-pdf.md)):
+  - Judge: 4 Opus 5.5 packs at effort high, 42 sheets: 36 targets and 6 controls, shuffled with
+    seed 401. The 6 controls are 3 swapped fields from another page and 3 description numbers
+    raised by 7.
+  - Reader: 1 Fable 5.2 pack at effort high, 4 items: the judge's 3 non-control description
+    fails and the missed control.
+  - The pack check was the same as below, with the page's sha256 also checked.
 - **Pack check before dispatch** (`score.py sheets`): every sheet once, never two sheets of one
   image in a pack, every image's bytes equal to its sha256.
 
@@ -136,9 +163,9 @@ answered 200, none entered at an estimate.
 ## Departures from the plan
 
 - The pilot used 2 of its 3 allowed rounds.
-- The judge failed PDF captions and descriptions for names the page prints (§ Results). The plan
-  sent PDF answers to a crop-only judge without saying so; the numbers are reported but are not
-  a measure of accuracy.
+- The plan sent the PDF answers to a crop-only judge without saying so. That judge failed names
+  that the page prints. A second blind judge, after the run and with the page added
+  (§ Results), replaces those numbers. Its bar was posted on #400 before dispatch.
 - The plan's reader read only the controls the judge missed. The judge caught all 3 planted
   sizes, so the reader had never been tested on keeping an `UNSUPPORTED` call, and item 5b's pass
   rests on its overrides. After the run, one more blind Fable 5.2 pack (`score.py
@@ -154,10 +181,11 @@ answered 200, none entered at an estimate.
 |---|---|
 | `ledger.jsonl` | `7fec0e1f53b4a3d6764b0329f3473b09825281eb06f52f889574e30952ba3b69` |
 | `judge/key.json` | `a200c81638c02b653e4aff111a20cfe0a8091b16e384d16b90a636b3008cfa71` |
+| `judge-pdf/key.json` | `d03e40789398508a327849d5e797c865dc671afdc9f97ceca0129943ec2dcb1a` |
 
 `answers/{pilot1,pilot2,final,old}/` hold the answers. `raw/` holds the 131 requests (images as
 sha256) with their responses, each named by its invocation. `judge/` holds the packs, answers,
-reader packs and reader answers, and `heldout/` the self-made images (sha256 in
+reader packs and reader answers (`judge-pdf/` the same for the PDF judge with the page), and `heldout/` the self-made images (sha256 in
 [heldout/manifest.json](heldout/manifest.json)).
 
 ## Reproduce
@@ -177,4 +205,7 @@ set -a; . ~/.config/kp-dev/anthropic.env; set +a
 .venv/bin/python docs/validation/400/score.py readers    # then the readers write judge/reader/
 .venv/bin/python docs/validation/400/score.py reader-controls  # then judge/reader-controls/answer.json
 .venv/bin/python docs/validation/400/score.py judged
+.venv/bin/python docs/validation/400/score.py pdf-sheets   # then the judges write judge-pdf/answers/
+.venv/bin/python docs/validation/400/score.py pdf-readers  # then the reader writes judge-pdf/reader/
+.venv/bin/python docs/validation/400/score.py pdf-judged
 ```
