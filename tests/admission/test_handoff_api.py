@@ -3,12 +3,14 @@ four calls as a projection's worker makes them, the calling identity, the shapes
 the platform did not sign for the caller."""
 
 import logging
+from datetime import UTC, datetime
 
 import httpx
 import pytest
 from prometheus_client import REGISTRY
 from psycopg_pool import AsyncConnectionPool
 
+from kp_admission import handoff_declare
 from kp_admission.api import app
 from kp_admission.reports import Pipeline
 from tests.admission.authz_fake import FakeAuthorizer
@@ -37,16 +39,18 @@ ERROR = {"domain": "wiki.example", "reason": "TOO_LONG", "message": "s3cr3t", "r
 @pytest.fixture
 async def api(dsn):
     async with AsyncConnectionPool(dsn, kwargs={"autocommit": True}) as pool:
-        application = app(
-            FakeAuthorizer(),
-            {},
-            {},
-            pool,
-            INTAKE,
-            pipelines={digest(track): p for track, p in PIPELINES.items()},
-        )
 
-        def connect(token: str | None) -> httpx.AsyncClient:
+        def connect(token: str | None, restore: int = 0) -> httpx.AsyncClient:
+            """A client of an api whose KP_HANDOFF_DECLARATIONS declares `restore`."""
+            application = app(
+                FakeAuthorizer(),
+                {},
+                {},
+                pool,
+                INTAKE,
+                pipelines={digest(track): p for track, p in PIPELINES.items()},
+                restore=restore,
+            )
             headers = {"authorization": f"Bearer {token}"} if token else {}
             transport = httpx.ASGITransport(application)
             return httpx.AsyncClient(transport=transport, base_url="http://api", headers=headers)
@@ -209,3 +213,69 @@ async def test_only_a_registered_projection_calls(api):
             (await canonical.post("/handoff/v1/reports", json={"items": []})).status_code,
         ]
     assert statuses == [401, 401, 403, 403, 403]
+
+
+async def test_a_team_declares_a_reset_and_a_redo_and_reads_its_summary(api, conn):
+    await accept(conn, *await document(conn))
+    async with api("retrieval") as http:
+        before = await http.get("/handoff/v1/summary")
+        reset = await http.post("/handoff/v1/resets", json={"number": 1})
+        again = await http.post("/handoff/v1/resets", json={"number": 1})
+        redo = await http.post("/handoff/v1/redos", json={"number": 3})
+        stale = await http.post("/handoff/v1/redos", json={"number": 2})
+        after = await http.get("/handoff/v1/summary")
+        shapes = [
+            await http.post("/handoff/v1/resets", json={"number": 0}),
+            await http.post("/handoff/v1/resets", json={"number": "1"}),
+            await http.post("/handoff/v1/redos", json={}),
+        ]
+
+    assert before.json() == {
+        "owed": {"removal": 0, "update": 1, "redo": 0, "bulk": 0},
+        "raising": 1,  # no declare run has walked the Source's profile yet
+        "reset_pending": 0,
+        "redo_count": 1,
+        "declarations": {"reset": 0, "redo": 0},
+        "registration": {"wait_s": 1800, "removal_wait_s": 120, "write_window_s": 60},
+    }
+    assert (reset.status_code, reset.json()) == (200, {"applied": True, "records": 1})
+    assert again.json() == {"applied": False, "records": 0}
+    assert redo.json() == {"applied": True, "records": 1}
+    assert (stale.status_code, stale.json()["error"]["details"][0]["reason"]) == (
+        409,
+        "DECLARATION_STALE",
+    )
+    summary = after.json()
+    assert (summary["declarations"], summary["reset_pending"], summary["raising"]) == (
+        {"reset": 1, "redo": 3},
+        1,
+        1,
+    )
+    assert [r.status_code for r in shapes] == [400] * 3
+    counted = {"operation": "declare_reset", "status": "200"}
+    assert REGISTRY.get_sample_value("kp_api_calls_total", counted)
+
+
+async def test_the_handoff_answers_503_while_a_declared_restore_is_not_applied(api, conn):
+    await accept(conn, *await document(conn))
+    calls = [
+        ("POST", "offers", {"limit": 1}),
+        ("POST", "progress", {"items": [{"token": "t"}]}),
+        ("POST", "confirmations", {"tokens": ["t"]}),
+        ("POST", "reports", {"items": [{"token": "t", "outcome": "done"}]}),
+        ("POST", "resets", {"number": 1}),
+        ("POST", "redos", {"number": 1}),
+        ("GET", "summary", None),
+    ]
+    async with api("retrieval", restore=1) as http, api("canonical", restore=1) as canonical:
+        pending = [
+            await http.request(method, f"/handoff/v1/{path}", json=body)
+            for method, path, body in calls
+        ]
+        forbidden = await canonical.post("/handoff/v1/offers", json={"limit": 1})
+        await handoff_declare.run(conn, handoff_declare.Declarations(restore=1), datetime.now(UTC))
+        applied = await http.post("/handoff/v1/offers", json={"limit": 1})
+
+    assert {(r.status_code, r.json()["error"]["status"]) for r in pending} == {(503, "UNAVAILABLE")}
+    assert forbidden.status_code == 403
+    assert (applied.status_code, applied.json()) == (200, {"offers": []})  # its 300 s pause

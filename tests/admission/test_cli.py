@@ -61,6 +61,7 @@ def api_env(dsn: str, port: int) -> dict[str, str]:
         "KP_AUTHZ_PROVIDER": "allow-all",
         "KP_DEPLOYMENT": "pilot",
         **S3,
+        "KP_HANDOFF_DECLARATIONS": "{}",
         "KP_AUTHZ_PEP_CREDENTIALS": json.dumps({hashlib.sha256(b"pep-1").hexdigest(): "wiki"}),
         "KP_CREDENTIALS": json.dumps(
             {
@@ -264,6 +265,10 @@ WIKI = {  # a projection's registration (§7.4)
         ("KP_ADMISSION_PUBLIC_URL", ""),
         ("KP_ADMISSION_PUBLIC_URL", "http://kp.example"),
         ("KP_ADMISSION_PUBLIC_URL", "https://kp.example/v1"),
+        ("KP_HANDOFF_DECLARATIONS", "not json"),
+        ("KP_HANDOFF_DECLARATIONS", '{"restore": -1}'),
+        ("KP_HANDOFF_DECLARATIONS", '{"retire": {"wiki": 0}}'),
+        ("KP_HANDOFF_DECLARATIONS", '{"rewind": 1}'),
     ],
 )
 def test_the_api_refuses_a_malformed_setting(monkeypatch, capsys, variable, value):
@@ -541,11 +546,65 @@ async def test_enforce_and_scan_are_one_shot_runs_that_print_their_counts(conn, 
 
     assert run("scan") == (0, {"rerun": 1})
     assert run("scan") == (0, {})  # its request is active
-    assert run("enforce", KP_PIPELINES=json.dumps({"d1": wiki})) == (0, {})
+    declared = {"KP_PIPELINES": json.dumps({"d1": wiki}), "KP_HANDOFF_DECLARATIONS": "{}"}
+    assert run("enforce", **declared) == (0, {})
+    assert run("enforce", KP_PIPELINES=json.dumps({"d1": wiki})) == (2, None)  # no declarations
     assert run("enforce", KP_PIPELINES="[]") == (2, None)
     no_handoff = PIPELINE | {"pipeline_id": "kp-wiki", "track": "wiki"}
     assert run("enforce", KP_PIPELINES=json.dumps({"d1": no_handoff})) == (2, None)
     assert run("enforce") == (2, None)  # unset: no liveness to suspend on
+
+
+@pytest.mark.parametrize("command", ["api", "enforce", "declare"])
+def test_the_roles_of_the_handoff_refuse_to_start_without_its_declarations(
+    monkeypatch, capsys, command
+):
+    monkeypatch.setenv("KP_ADMISSION_DATABASE_URL", "host=127.0.0.1 port=9")
+    monkeypatch.setenv("KP_AUTHZ_PROVIDER", "allow-all")
+    monkeypatch.setenv("KP_DEPLOYMENT", "pilot")
+    monkeypatch.setenv("KP_PIPELINES", json.dumps({"d1": PIPELINE | WIKI}))
+    for name, setting in S3.items():
+        monkeypatch.setenv(name, setting)
+    monkeypatch.delenv("KP_HANDOFF_DECLARATIONS", raising=False)
+
+    assert main([command]) == 2
+    assert "KP_HANDOFF_DECLARATIONS" in capsys.readouterr().err
+
+
+@pytest.mark.docker
+async def test_declare_applies_each_declaration_once_and_fails_on_what_it_refuses(conn, dsn):
+    """The CronJob of #412: one JSON line per declaration it applies; exit 1 when the restore
+    went backwards or a Knowledge Profile still names a projection to retire."""
+    env = os.environ | {"KP_ADMISSION_DATABASE_URL": dsn}
+
+    def run(declared: str) -> tuple[int, list[dict]]:
+        done = subprocess.run(
+            [sys.executable, "-m", "kp_admission.cli", "declare"],
+            env=env | {"KP_HANDOFF_DECLARATIONS": declared},
+            capture_output=True,
+            text=True,
+        )
+        return done.returncode, [json.loads(line) for line in done.stdout.splitlines()]
+
+    assert run('{"restore": 1}') == (
+        0,
+        [{"kind": "restore", "number": 1, "applied": True, "records": 0}],
+    )
+    assert run('{"restore": 1}') == (0, [])
+    assert run('{"restore": 0}') == (1, [])
+    await feed.set_profile(conn, tenant_id="t1", source_id="s1", projections=["wiki"])
+    assert run('{"restore": 1, "retire": {"wiki": 1}}') == (1, [])
+    await feed.set_profile(conn, tenant_id="t1", source_id="s1", projections=[])
+    assert run('{"restore": 1, "retire": {"wiki": 1}}') == (
+        0,
+        [{"projection": "wiki", "kind": "retire", "number": 1, "applied": True, "records": 0}],
+    )
+    assert run("[]")[0] == 2
+    cursor = await conn.execute(
+        "SELECT 1 FROM job_gauge WHERE name = 'kp_admission_job_last_run_timestamp_seconds'"
+        " AND label = 'declare'"
+    )
+    assert await cursor.fetchall() == [(1,)]
 
 
 def test_a_logged_exception_keeps_its_types_and_frames_and_drops_every_message():
