@@ -1,0 +1,125 @@
+{
+ "run": "436dc1",
+ "case": "zh-single",
+ "plan": {
+  "sections": 3820,
+  "chunks": 956,
+  "planned": {
+   "chunks": 20060,
+   "overview": 3220
+  },
+  "budget_s": 11987.3,
+  "overview_share_s": 3495.9
+ },
+ "bucket": "md374-zh-single-436dc1",
+ "documents": [
+  {
+   "bytes": 5242880,
+   "exit": 0,
+   "outcome": "complete",
+   "error": null,
+   "document_s": 106.0,
+   "stages": {
+    "prepare": {
+     "s": 0.1,
+     "count": 1
+    },
+    "report": {
+     "s": 105.8,
+     "count": 8
+    },
+    "parse": {
+     "s": 2.4,
+     "count": 1
+    },
+    "inventory": {
+     "s": 0.3,
+     "count": 1
+    },
+    "enrich_local": {
+     "s": 0.0,
+     "count": 1
+    },
+    "enrich_vlm": {
+     "s": 0.0,
+     "count": 1
+    },
+    "summary_sections": {
+     "s": 3.9,
+     "count": 1
+    },
+    "summary_chunk": {
+     "s": 72.7,
+     "count": 956
+    },
+    "summary_overview": {
+     "s": 25.2,
+     "count": 1
+    },
+    "finalize": {
+     "s": 1.2,
+     "count": 1
+    }
+   },
+   "summary_requests": 6741,
+   "history": {
+    "parent": {
+     "events": 5539,
+     "bytes": 1637582,
+     "largest_event_bytes": 1491,
+     "largest_event": "activity_task_scheduled_event_attributes"
+    },
+    "children": []
+   },
+   "candidate": {
+    "ref": "documents/doc_1b1d97590f62ecf9/revisions/crv_436dc1_zh-single_0.json",
+    "sha256": "2dc865c9e9e62a1f425162e41a41f181b10aa3a2c70137c507b2a16d73c6d63b",
+    "size": 38971755
+   },
+   "document_uid": "doc_1b1d97590f62ecf9"
+  }
+ ],
+ "peak_rss_mib": {
+  "zh-single-orchestration": 547.5,
+  "zh-single-inference": 184.2,
+  "zh-single-vlm": 185.0,
+  "zh-single-summary": 417.7
+ },
+ "most_at_once": {
+  "prepare": 1,
+  "parse": 1,
+  "inventory": 1,
+  "finalize": 1
+ },
+ "read_back": {
+  "content_bytes": 38971755,
+  "content_sha256": "2dc865c9e9e62a1f425162e41a41f181b10aa3a2c70137c507b2a16d73c6d63b",
+  "reads": {
+   "api": {
+    "s": 0.19,
+    "bytes": 38971755,
+    "sha256": "2dc865c9e9e62a1f425162e41a41f181b10aa3a2c70137c507b2a16d73c6d63b",
+    "peak_rss_mib": 159
+   },
+   "sdk": {
+    "s": 0.21,
+    "bytes": 38971755,
+    "sha256": "2dc865c9e9e62a1f425162e41a41f181b10aa3a2c70137c507b2a16d73c6d63b",
+    "peak_rss_mib": 244
+   }
+  },
+  "matches": true
+ },
+ "plans": [
+  {
+   "sections": 3820,
+   "chunks": 956,
+   "planned": {
+    "chunks": 20060,
+    "overview": 3220
+   },
+   "budget_s": 11987.3,
+   "overview_share_s": 3495.9
+  }
+ ]
+}

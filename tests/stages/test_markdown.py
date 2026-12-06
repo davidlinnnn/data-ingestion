@@ -195,12 +195,12 @@ async def test_a_main_file_over_the_size_limit_is_rejected(ports, md_runtime):
     assert err.metadata == {"limit": "100", "actual": "101"}
 
 
-async def test_the_draft_profile_takes_a_main_file_of_20_mib_and_not_one_byte_more(
+async def test_the_draft_profile_takes_a_main_file_of_5_mib_and_not_one_byte_more(
     ports, md_runtime
 ):
     draft = load_profile(Path(__file__).parents[1] / "profiles" / "markdown-dev.yaml")
     runtime = limited(md_runtime, **draft.runtime["preflight"])
-    limit = 20 * 2**20  # #374: 20 MB counted as the platform API's 50 MB is, in 2^20 bytes
+    limit = 5 * 2**20  # #402: 5 MB counted as the platform API's 50 MB is, in 2^20 bytes
     at_limit = await start_input(ports, b"a" * limit)
     over = await start_input(ports, b"a" * (limit + 1))
 
