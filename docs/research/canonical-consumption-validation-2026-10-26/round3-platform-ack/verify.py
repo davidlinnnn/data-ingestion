@@ -181,7 +181,8 @@ def report(e):
     lines += ['', 'Wait from a record becoming owed to its first offer, by class and by whether a redo was in progress:', '']
     lines += table(['Group', 'Class', 'First offers', 'Mean', 'Max'],
                    [[m, k, v['first_offers'], v['mean'], v['max']] for m in main for k, v in g[m]['offer_wait'].items()])
-    lines += ['', 'Time from a deletion to its judgment:', '']
+    lines += ['', 'Time from a deletion to its judgment. The workloads pause `retrieval` for 120 ticks on even seeds and freeze `wiki` for 55, '
+              'which dominates these values; a Document judged again after a declared restore is counted again:', '']
     lines += table(['Group', 'Deletions judged', 'Mean', 'p95', 'Max'],
                    [[m, d.get('n'), d.get('mean'), d.get('p95'), d.get('max')] for m in g
                     for d in [g[m]['deletion_to_judgment']]])

@@ -1,0 +1,14 @@
+P_W-real 1000 rows 0.9s
+P_W-rewind_declared 1000 rows 1.0s
+P_W-real_mid-restore 1000 rows 0.9s
+P_W-rewind_undeclared 1000 rows 5.5s
+P_W-drift 1000 rows 5.5s
+D-only_W-real 1000 rows 1.0s
+N-epoch_W-real_mid-restore 1000 rows 11.8s
+N-order_W-real 1000 rows 1.0s
+N-rev_W-real 1000 rows 1.0s
+N-reg_W-real 1000 rows 0.9s
+N-reoffer_W-real 1000 rows 10.3s
+N-window_W-real 1000 rows 0.9s
+N-wback_W-real 1000 rows 0.9s
+COMPLETE

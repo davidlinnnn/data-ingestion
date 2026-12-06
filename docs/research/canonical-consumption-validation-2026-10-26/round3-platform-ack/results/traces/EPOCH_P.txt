@@ -1,0 +1,23 @@
+0000 DECLARE retire wiki
+0010 action source_update ['d0']
+0010 target ('retrieval', 'd0', 'r0') seq=2 target=50 class=daily
+0011 offer ('retrieval', 'd0', 'r0') seq=2 write rev=50 class=daily to w1 lease=1
+0012 confirm ('retrieval', 'd0', 'r0') seq=2 write -> go
+0013 store write ('retrieval', 'd0', 'r0') rev=50 copies=['c0']
+0014 action source_update ['d0']
+0014 target ('retrieval', 'd0', 'r0') seq=3 target=60 class=daily
+0014 ack ('retrieval', 'd0', 'r0') seq=2 write rev=50 settled=False
+0015 offer ('retrieval', 'd0', 'r0') seq=3 write rev=60 class=daily to w0 lease=2
+0016 confirm ('retrieval', 'd0', 'r0') seq=3 write -> go
+0017 store write ('retrieval', 'd0', 'r0') rev=60 copies=['c0']
+0020 rewind platform records of retrieval declared=True
+0020 DECLARE restore retrieval epoch=1
+0021 action delete ['d0']
+0021 target ('retrieval', 'd0', 'r0') seq=3 target=None class=removal
+0025 REJECT report of an earlier restore epoch ('retrieval', 'd0', 'r0') seq=3
+0061 expire ('retrieval', 'd0', 'r0') lease=2 state=writing
+0066 offer ('retrieval', 'd0', 'r0') seq=3 remove rev=None class=removal to w1 lease=3
+0067 confirm ('retrieval', 'd0', 'r0') seq=3 remove -> go
+0068 store remove ('retrieval', 'd0', 'r0') rev=None copies=['c0']
+0069 ack ('retrieval', 'd0', 'r0') seq=3 remove rev=None settled=True
+0069 JUDGED deleted d0

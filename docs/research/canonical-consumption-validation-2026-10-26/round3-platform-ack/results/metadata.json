@@ -1,0 +1,140 @@
+{
+  "code": {
+    "MAPPING.md": "63061d40a2dcf35015e3cc934b6c2287e74e743b2b29938daf0e8f8ce3488e9e",
+    "model.py": "f7f6362f81428748639c07cf73c01c27f65ef850ed7c04bd1b8ed7eead8de0b7",
+    "run.py": "d3b834b4123a74bb01ee38e5fb80a6c2dd409dd7b2f7693f44365f86202bcaeb",
+    "scenarios.py": "bb869cd70783cd39307132b42585c809f39ba189d257b8c61117efd671920047"
+  },
+  "command": "python3 -B run.py",
+  "end": "2026-12-06T11:52:20.981017+00:00",
+  "groups": [
+    [
+      "P_W-real",
+      "P",
+      "W-real",
+      true,
+      false
+    ],
+    [
+      "P_W-rewind_declared",
+      "P",
+      "W-rewind",
+      true,
+      false
+    ],
+    [
+      "P_W-real_mid-restore",
+      "P",
+      "W-real",
+      true,
+      true
+    ],
+    [
+      "P_W-rewind_undeclared",
+      "P",
+      "W-rewind",
+      false,
+      false
+    ],
+    [
+      "P_W-drift",
+      "P",
+      "W-drift",
+      true,
+      false
+    ],
+    [
+      "D-only_W-real",
+      "D-only",
+      "W-real",
+      true,
+      false
+    ],
+    [
+      "N-epoch_W-real_mid-restore",
+      "N-epoch",
+      "W-real",
+      true,
+      true
+    ],
+    [
+      "N-order_W-real",
+      "N-order",
+      "W-real",
+      true,
+      false
+    ],
+    [
+      "N-rev_W-real",
+      "N-rev",
+      "W-real",
+      true,
+      false
+    ],
+    [
+      "N-reg_W-real",
+      "N-reg",
+      "W-real",
+      true,
+      false
+    ],
+    [
+      "N-reoffer_W-real",
+      "N-reoffer",
+      "W-real",
+      true,
+      false
+    ],
+    [
+      "N-window_W-real",
+      "N-window",
+      "W-real",
+      true,
+      false
+    ],
+    [
+      "N-wback_W-real",
+      "N-wback",
+      "W-real",
+      true,
+      false
+    ]
+  ],
+  "platform": "macOS-26.4-arm64-arm-64bit",
+  "python": "3.9.6 (default, Apr 17 2026, 18:15:52) \n[Clang 21.0.0 (clang-2100.1.1.101)]",
+  "raw_sha256": {
+    "D-only_W-real": "afa40cb8e48e0c35b4727979d5f01a199cc1a59465a70e6a783c167eab40e58c",
+    "N-epoch_W-real_mid-restore": "24ad4e4910fd5ec18688d3fd11ad2625dfec354eb94dea109a898b951e206645",
+    "N-order_W-real": "567909d1cdb44d889b57562cc024396e17454f55294cbe5b16de48978e76f0f5",
+    "N-reg_W-real": "edd46a9edb28443354685abf8a128081f5dc039b433e0496869dece19cc666d0",
+    "N-reoffer_W-real": "e9f947493e8271f93d40f52b5db080169d7aa39212b3b772a20cbc77360d3d0b",
+    "N-rev_W-real": "9c2fc93907acbc3b9e636c6c19668031b469629dd3cfc4e6135ef7d3f67a8380",
+    "N-wback_W-real": "8f0fb4da0b918c22d6b945e5420629e5fb0bbbbca278fe46a32015030b8eccea",
+    "N-window_W-real": "ed239283d75ca4316f8fbb49f4d5244e67c678459e59e99602a445a9b400ef6b",
+    "P_W-drift": "90060e1d88ac94df1ef673f003ba626b0b2dd3185699934e13177d6b414be729",
+    "P_W-real": "f481c83a0fecbdc18509caf773225cc4c092963325ba6a4ecb795c388a2fd920",
+    "P_W-real_mid-restore": "25f32b3ce91a0baad64dc8e7317f3044cdc1c86229061a8b04c49c1916693e24",
+    "P_W-rewind_declared": "3f60af05907f9fca6ac8ca684074ebce3aae7a68faa44bacc9898bf98a44e5b2",
+    "P_W-rewind_undeclared": "101e21818095583ff25554a60f79fddfa16308bc139e19fa32be4ef4029e0f6c"
+  },
+  "seed_start": 0,
+  "seed_stop": 999,
+  "start": "2026-12-06T11:51:39.132953+00:00",
+  "wall_seconds": {
+    "D-only_W-real": 1.0481167500000002,
+    "N-epoch_W-real_mid-restore": 11.781902542000001,
+    "N-order_W-real": 0.9945884169999992,
+    "N-reg_W-real": 0.9267181250000007,
+    "N-reoffer_W-real": 10.301295166999996,
+    "N-rev_W-real": 0.9547090000000011,
+    "N-wback_W-real": 0.9073354160000022,
+    "N-window_W-real": 0.9418602499999977,
+    "P_W-drift": 5.537421708,
+    "P_W-real": 0.935895875,
+    "P_W-real_mid-restore": 0.926504666,
+    "P_W-rewind_declared": 0.983020958,
+    "P_W-rewind_undeclared": 5.547445209000001,
+    "deterministic": 0.010219250000000006
+  },
+  "workers": 10
+}

@@ -1,0 +1,14 @@
+0000 DECLARE retire wiki
+0010 rewind platform records of retrieval declared=True
+0010 DECLARE restore retrieval epoch=1
+0011 action delete ['d2']
+0011 target ('retrieval', 'd2', 'r0') seq=3 target=None class=removal
+0011 offer ('retrieval', 'd2', 'r0') seq=3 remove rev=None class=removal to w1 lease=1
+0012 offer ('retrieval', 'd0', 'r0') seq=2 write rev=1 class=bulk to w0 lease=2
+0012 confirm ('retrieval', 'd2', 'r0') seq=3 remove -> go
+0013 store remove ('retrieval', 'd2', 'r0') rev=None copies=['c0']
+0013 confirm ('retrieval', 'd0', 'r0') seq=2 write -> go
+0014 store write ('retrieval', 'd0', 'r0') rev=1 copies=['c0']
+0014 ack ('retrieval', 'd2', 'r0') seq=3 remove rev=None settled=True
+0014 JUDGED deleted d2
+0015 ack ('retrieval', 'd0', 'r0') seq=2 write rev=1 settled=True

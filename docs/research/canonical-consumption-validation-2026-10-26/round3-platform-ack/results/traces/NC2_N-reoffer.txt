@@ -1,0 +1,17 @@
+0000 DECLARE retire wiki
+0001 action source_update ['d0']
+0001 target ('retrieval', 'd0', 'r0') seq=2 target=50 class=daily
+0002 offer ('retrieval', 'd0', 'r0') seq=2 write rev=50 class=daily to w1 lease=1
+0003 confirm ('retrieval', 'd0', 'r0') seq=2 write -> go
+0004 store write ('retrieval', 'd0', 'r0') rev=50 copies=['c0']
+0005 ack ('retrieval', 'd0', 'r0') seq=2 write rev=50 settled=True
+0010 action delete ['d0']
+0010 target ('retrieval', 'd0', 'r0') seq=3 target=None class=removal
+0011 offer ('retrieval', 'd0', 'r0') seq=3 remove rev=None class=removal to w0 lease=2
+0012 confirm ('retrieval', 'd0', 'r0') seq=3 remove -> go
+0013 store remove ('retrieval', 'd0', 'r0') rev=None copies=['c0']
+0014 IGNORE old ack ('retrieval', 'd0', 'r0') seq=1 < acknowledged seq=2
+0057 expire ('retrieval', 'd0', 'r0') lease=2 state=writing
+0071 VIOLATION L2 {"acknowledged": "{('d0', 'r0'): 50}", "copy": "retrieval/c0", "store": "{}"}
+0071 VIOLATION Lq {"left": [[["retrieval", "d0", "r0"], "owed"]]}
+0071 VIOLATION L5 {"scope": "document", "uid": "d0"}

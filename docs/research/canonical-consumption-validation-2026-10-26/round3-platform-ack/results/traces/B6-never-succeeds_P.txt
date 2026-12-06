@@ -1,0 +1,33 @@
+0000 DECLARE retire wiki
+0010 action source_update ['d0']
+0010 target ('retrieval', 'd0', 'r0') seq=2 target=50 class=daily
+0011 offer ('retrieval', 'd0', 'r0') seq=2 write rev=50 class=daily to w1 lease=1
+0013 report failed ('retrieval', 'd0', 'r0') seq=2
+0018 offer ('retrieval', 'd0', 'r0') seq=2 write rev=50 class=daily to w0 lease=2
+0020 report failed ('retrieval', 'd0', 'r0') seq=2
+0029 offer ('retrieval', 'd0', 'r0') seq=2 write rev=50 class=daily to w1 lease=3
+0031 report failed ('retrieval', 'd0', 'r0') seq=2
+0040 action source_update ['d2']
+0040 target ('retrieval', 'd2', 'r0') seq=2 target=60 class=daily
+0041 offer ('retrieval', 'd2', 'r0') seq=2 write rev=60 class=daily to w0 lease=4
+0042 confirm ('retrieval', 'd2', 'r0') seq=2 write -> go
+0043 store write ('retrieval', 'd2', 'r0') rev=60 copies=['c0']
+0044 ack ('retrieval', 'd2', 'r0') seq=2 write rev=60 settled=True
+0048 offer ('retrieval', 'd0', 'r0') seq=2 write rev=50 class=daily to w1 lease=5
+0050 report failed ('retrieval', 'd0', 'r0') seq=2
+0083 offer ('retrieval', 'd0', 'r0') seq=2 write rev=50 class=daily to w0 lease=6
+0085 report failed ('retrieval', 'd0', 'r0') seq=2
+0150 offer ('retrieval', 'd0', 'r0') seq=2 write rev=50 class=daily to w1 lease=7
+0152 report failed ('retrieval', 'd0', 'r0') seq=2
+0217 offer ('retrieval', 'd0', 'r0') seq=2 write rev=50 class=daily to w0 lease=8
+0219 report failed ('retrieval', 'd0', 'r0') seq=2
+0284 offer ('retrieval', 'd0', 'r0') seq=2 write rev=50 class=daily to w1 lease=9
+0286 report failed ('retrieval', 'd0', 'r0') seq=2
+0351 offer ('retrieval', 'd0', 'r0') seq=2 write rev=50 class=daily to w0 lease=10
+0353 report failed ('retrieval', 'd0', 'r0') seq=2
+0418 offer ('retrieval', 'd0', 'r0') seq=2 write rev=50 class=daily to w1 lease=11
+0420 report failed ('retrieval', 'd0', 'r0') seq=2
+0485 offer ('retrieval', 'd0', 'r0') seq=2 write rev=50 class=daily to w0 lease=12
+0487 report failed ('retrieval', 'd0', 'r0') seq=2
+0552 offer ('retrieval', 'd0', 'r0') seq=2 write rev=50 class=daily to w1 lease=13
+0554 report failed ('retrieval', 'd0', 'r0') seq=2

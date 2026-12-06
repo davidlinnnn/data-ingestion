@@ -1,0 +1,9 @@
+0000 DECLARE retire wiki
+0010 action source_update ['d0']
+0010 target ('retrieval', 'd0', 'r0') seq=2 target=50 class=daily
+0011 offer ('retrieval', 'd0', 'r0') seq=2 write rev=50 class=daily to w1 lease=1
+0012 confirm ('retrieval', 'd0', 'r0') seq=2 write -> go
+0013 store write ('retrieval', 'd0', 'r0') rev=50 copies=['c0']
+0057 expire ('retrieval', 'd0', 'r0') lease=1 state=writing
+0071 VIOLATION L2 {"acknowledged": "{('d0', 'r0'): 1}", "copy": "retrieval/c0", "store": "{('d0', 'r0'): 50}"}
+0071 VIOLATION Lq {"left": [[["retrieval", "d0", "r0"], "owed"]]}

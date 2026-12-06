@@ -1,0 +1,17 @@
+0000 DECLARE retire wiki
+0010 action source_update ['d0']
+0010 target ('retrieval', 'd0', 'r0') seq=2 target=50 class=daily
+0011 offer ('retrieval', 'd0', 'r0') seq=2 write rev=50 class=daily to w1 lease=1
+0012 confirm ('retrieval', 'd0', 'r0') seq=2 write -> go
+0013 store write ('retrieval', 'd0', 'r0') rev=50 copies=['c0']
+0014 ack ('retrieval', 'd0', 'r0') seq=2 write rev=50 settled=True
+0020 rewind platform records of retrieval declared=True
+0020 DECLARE restore retrieval epoch=1
+0021 offer ('retrieval', 'd0', 'r0') seq=2 write rev=50 class=bulk to w0 lease=2
+0021 offer ('retrieval', 'd2', 'r0') seq=2 write rev=3 class=bulk to w1 lease=3
+0022 confirm ('retrieval', 'd0', 'r0') seq=2 write -> go
+0022 confirm ('retrieval', 'd2', 'r0') seq=2 write -> go
+0023 store write ('retrieval', 'd0', 'r0') rev=50 copies=['c0']
+0023 store write ('retrieval', 'd2', 'r0') rev=3 copies=['c0']
+0024 ack ('retrieval', 'd0', 'r0') seq=2 write rev=50 settled=True
+0024 ack ('retrieval', 'd2', 'r0') seq=2 write rev=3 settled=True

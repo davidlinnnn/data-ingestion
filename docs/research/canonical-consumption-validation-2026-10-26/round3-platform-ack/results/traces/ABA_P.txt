@@ -1,0 +1,21 @@
+0000 DECLARE retire wiki
+0010 action source_update ['d0']
+0010 target ('retrieval', 'd0', 'r0') seq=2 target=50 class=daily
+0011 offer ('retrieval', 'd0', 'r0') seq=2 write rev=50 class=daily to w1 lease=1
+0012 confirm ('retrieval', 'd0', 'r0') seq=2 write -> go
+0013 store write ('retrieval', 'd0', 'r0') rev=50 copies=['c0']
+0020 action source_update ['d0']
+0020 target ('retrieval', 'd0', 'r0') seq=3 target=60 class=daily
+0057 expire ('retrieval', 'd0', 'r0') lease=1 state=writing
+0062 offer ('retrieval', 'd0', 'r0') seq=3 write rev=60 class=daily to w0 lease=2
+0063 confirm ('retrieval', 'd0', 'r0') seq=3 write -> go
+0064 store write ('retrieval', 'd0', 'r0') rev=60 copies=['c0']
+0065 ack ('retrieval', 'd0', 'r0') seq=3 write rev=60 settled=True
+0070 action rollback ['d0']
+0070 target ('retrieval', 'd0', 'r0') seq=4 target=50 class=daily
+0071 offer ('retrieval', 'd0', 'r0') seq=4 write rev=50 class=daily to w1 lease=3
+0114 IGNORE old ack ('retrieval', 'd0', 'r0') seq=2 < acknowledged seq=3
+0131 expire ('retrieval', 'd0', 'r0') lease=3 state=offered
+0131 confirm ('retrieval', 'd0', 'r0') seq=4 write -> go
+0132 store write ('retrieval', 'd0', 'r0') rev=50 copies=['c0']
+0133 ack ('retrieval', 'd0', 'r0') seq=4 write rev=50 settled=True

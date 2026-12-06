@@ -1,0 +1,12 @@
+0000 DECLARE retire wiki
+0010 action rebind ['d0', 'r1']
+0010 target ('retrieval', 'd0', 'r0') seq=2 target=None class=removal
+0010 target ('retrieval', 'd0', 'r1') seq=1 target=1 class=daily
+0011 offer ('retrieval', 'd0', 'r0') seq=2 remove rev=None class=removal to w1 lease=1
+0011 offer ('retrieval', 'd0', 'r1') seq=1 write rev=1 class=daily to w0 lease=2
+0012 confirm ('retrieval', 'd0', 'r0') seq=2 remove -> go
+0012 confirm ('retrieval', 'd0', 'r1') seq=1 write -> go
+0013 store remove ('retrieval', 'd0', 'r0') rev=None copies=['c0']
+0013 store write ('retrieval', 'd0', 'r1') rev=1 copies=['c0']
+0014 ack ('retrieval', 'd0', 'r0') seq=2 remove rev=None settled=True
+0014 ack ('retrieval', 'd0', 'r1') seq=1 write rev=1 settled=True

@@ -1,0 +1,23 @@
+0000 DECLARE retire wiki
+0010 DECLARE redo retrieval records=4
+0011 action source_update ['d2']
+0011 target ('retrieval', 'd2', 'r0') seq=3 target=50 class=daily
+0011 offer ('retrieval', 'd2', 'r0') seq=3 write rev=50 class=daily to w1 lease=1
+0012 action delete ['d4']
+0012 target ('retrieval', 'd4', 'r0') seq=3 target=None class=removal
+0012 offer ('retrieval', 'd4', 'r0') seq=3 remove rev=None class=removal to w0 lease=2
+0012 confirm ('retrieval', 'd2', 'r0') seq=3 write -> go
+0013 offer ('retrieval', 'd0', 'r0') seq=2 write rev=1 class=bulk to w1 lease=3
+0013 store write ('retrieval', 'd2', 'r0') rev=50 copies=['c0']
+0013 confirm ('retrieval', 'd4', 'r0') seq=3 remove -> go
+0014 offer ('retrieval', 'd6', 'r0') seq=2 write rev=7 class=bulk to w0 lease=4
+0014 store remove ('retrieval', 'd4', 'r0') rev=None copies=['c0']
+0014 confirm ('retrieval', 'd0', 'r0') seq=2 write -> go
+0014 ack ('retrieval', 'd2', 'r0') seq=3 write rev=50 settled=True
+0015 store write ('retrieval', 'd0', 'r0') rev=1 copies=['c0']
+0015 confirm ('retrieval', 'd6', 'r0') seq=2 write -> go
+0015 ack ('retrieval', 'd4', 'r0') seq=3 remove rev=None settled=True
+0015 JUDGED deleted d4
+0016 store write ('retrieval', 'd6', 'r0') rev=7 copies=['c0']
+0016 ack ('retrieval', 'd0', 'r0') seq=2 write rev=1 settled=True
+0017 ack ('retrieval', 'd6', 'r0') seq=2 write rev=7 settled=True

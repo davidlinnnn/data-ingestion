@@ -1,0 +1,6 @@
+0000 DECLARE retire wiki
+0009 offer ('retrieval', 'd0', 'r0') seq=1 write rev=1 class=daily to w1 lease=1
+0012 action delete ['d0']
+0012 target ('retrieval', 'd0', 'r0') seq=2 target=None class=removal
+0012 JUDGED deleted d0
+0039 confirm ('retrieval', 'd0', 'r0') seq=1 write -> stale

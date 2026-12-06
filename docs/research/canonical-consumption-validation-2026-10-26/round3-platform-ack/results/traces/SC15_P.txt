@@ -1,0 +1,12 @@
+0000 DECLARE retire wiki
+0009 offer ('retrieval', 'd0', 'r0') seq=1 write rev=1 class=daily to w1 lease=1
+0010 confirm ('retrieval', 'd0', 'r0') seq=1 write -> go
+0010 store write ('retrieval', 'd0', 'r0') rev=1 copies=['c0']
+0011 action delete ['d0']
+0011 target ('retrieval', 'd0', 'r0') seq=2 target=None class=removal
+0012 ack ('retrieval', 'd0', 'r0') seq=1 write rev=1 settled=False
+0013 offer ('retrieval', 'd0', 'r0') seq=2 remove rev=None class=removal to w0 lease=2
+0014 confirm ('retrieval', 'd0', 'r0') seq=2 remove -> go
+0015 store remove ('retrieval', 'd0', 'r0') rev=None copies=['c0']
+0016 ack ('retrieval', 'd0', 'r0') seq=2 remove rev=None settled=True
+0016 JUDGED deleted d0

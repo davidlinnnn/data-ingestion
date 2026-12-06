@@ -1,0 +1,13 @@
+0000 DECLARE retire wiki
+0009 offer ('retrieval', 'd0', 'r0') seq=1 write rev=1 class=daily to w1 lease=1
+0012 action delete ['d0']
+0012 target ('retrieval', 'd0', 'r0') seq=2 target=None class=removal
+0013 offer ('retrieval', 'd0', 'r0') seq=2 remove rev=None class=removal to w0 lease=2
+0015 store remove ('retrieval', 'd0', 'r0') rev=None copies=['c0']
+0016 ack ('retrieval', 'd0', 'r0') seq=2 remove rev=None settled=True
+0016 JUDGED deleted d0
+0018 store write ('retrieval', 'd0', 'r0') rev=1 copies=['c0']
+0018 VIOLATION S1 {"stores": ["retrieval/c0"], "uid": "d0"}
+0019 IGNORE old ack ('retrieval', 'd0', 'r0') seq=1 < acknowledged seq=2
+0073 VIOLATION L1 {"copy": "retrieval/c0", "desired": "{}", "store": "{('d0', 'r0'): 1}"}
+0073 VIOLATION L2 {"acknowledged": "{}", "copy": "retrieval/c0", "store": "{('d0', 'r0'): 1}"}

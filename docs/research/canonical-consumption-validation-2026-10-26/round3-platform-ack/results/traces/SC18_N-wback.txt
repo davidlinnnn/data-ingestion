@@ -1,0 +1,17 @@
+0000 DECLARE retire retrieval
+0010 action source_update ['d2']
+0010 target ('wiki', 'd2', 'r0') seq=2 target=50 class=daily
+0011 offer ('wiki', 'd2', 'r0') seq=2 write rev=50 class=daily to w1 lease=1
+0013 action delete ['d0']
+0013 target ('wiki', 'd0', 'r0') seq=2 target=None class=removal
+0014 offer ('wiki', 'd0', 'r0') seq=2 remove rev=None class=removal to w0 lease=2
+0015 confirm ('wiki', 'd0', 'r0') seq=2 remove -> go
+0016 store remove ('wiki', 'd0', 'r0') rev=None copies=['c0']
+0017 confirm ('wiki', 'd2', 'r0') seq=2 write -> go
+0017 ack ('wiki', 'd0', 'r0') seq=2 remove rev=None settled=True
+0017 JUDGED deleted d0
+0018 store write ('wiki', 'd2', 'r0') rev=50 copies=['c0']
+0018 VIOLATION S1 {"stores": ["wiki/c0"], "uid": "d0"}
+0019 ack ('wiki', 'd2', 'r0') seq=2 write rev=50 settled=True
+0074 VIOLATION L1 {"copy": "wiki/c0", "desired": "{('d2', 'r0'): 50}", "store": "{('d0', 'r0'): 1, ('d2', 'r0'): 50}"}
+0074 VIOLATION L2 {"acknowledged": "{('d2', 'r0'): 50}", "copy": "wiki/c0", "store": "{('d0', 'r0'): 1, ('d2', 'r0'): 50}"}

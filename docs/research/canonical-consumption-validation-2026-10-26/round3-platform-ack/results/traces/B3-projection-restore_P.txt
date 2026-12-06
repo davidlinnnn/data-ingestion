@@ -1,0 +1,26 @@
+0000 DECLARE retire wiki
+0010 action delete ['d0']
+0010 target ('retrieval', 'd0', 'r0') seq=2 target=None class=removal
+0011 offer ('retrieval', 'd0', 'r0') seq=2 remove rev=None class=removal to w1 lease=1
+0012 confirm ('retrieval', 'd0', 'r0') seq=2 remove -> go
+0013 store remove ('retrieval', 'd0', 'r0') rev=None copies=['c0']
+0014 ack ('retrieval', 'd0', 'r0') seq=2 remove rev=None settled=True
+0014 JUDGED deleted d0
+0030 action source_update ['d2']
+0030 target ('retrieval', 'd2', 'r0') seq=2 target=50 class=daily
+0031 offer ('retrieval', 'd2', 'r0') seq=2 write rev=50 class=daily to w0 lease=2
+0032 confirm ('retrieval', 'd2', 'r0') seq=2 write -> go
+0033 store write ('retrieval', 'd2', 'r0') rev=50 copies=['c0']
+0040 projection store restored to its backup
+0040 DECLARE restore retrieval epoch=1
+0041 offer ('retrieval', 'd0', 'r0') seq=3 remove rev=None class=removal to w1 lease=3
+0042 confirm ('retrieval', 'd0', 'r0') seq=3 remove -> go
+0043 store remove ('retrieval', 'd0', 'r0') rev=None copies=['c0']
+0044 ack ('retrieval', 'd0', 'r0') seq=3 remove rev=None settled=True
+0044 JUDGED deleted d0
+0073 REJECT report of an earlier restore epoch ('retrieval', 'd2', 'r0') seq=2
+0077 expire ('retrieval', 'd2', 'r0') lease=2 state=writing
+0082 offer ('retrieval', 'd2', 'r0') seq=3 write rev=50 class=daily to w0 lease=4
+0083 confirm ('retrieval', 'd2', 'r0') seq=3 write -> go
+0084 store write ('retrieval', 'd2', 'r0') rev=50 copies=['c0']
+0085 ack ('retrieval', 'd2', 'r0') seq=3 write rev=50 settled=True

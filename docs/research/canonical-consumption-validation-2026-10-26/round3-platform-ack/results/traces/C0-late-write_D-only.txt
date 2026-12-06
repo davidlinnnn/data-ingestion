@@ -1,0 +1,19 @@
+0000 DECLARE retire wiki
+0010 action source_update ['d0']
+0010 target ('retrieval', 'd0', 'r0') seq=2 target=50 class=daily
+0011 offer ('retrieval', 'd0', 'r0') seq=2 write rev=50 class=daily to w1 lease=1
+0071 expire ('retrieval', 'd0', 'r0') lease=1 state=offered
+0076 offer ('retrieval', 'd0', 'r0') seq=2 write rev=50 class=daily to w0 lease=2
+0078 store write ('retrieval', 'd0', 'r0') rev=50 copies=['c0']
+0079 ack ('retrieval', 'd0', 'r0') seq=2 write rev=50 settled=True
+0080 action delete ['d0']
+0080 target ('retrieval', 'd0', 'r0') seq=3 target=None class=removal
+0081 offer ('retrieval', 'd0', 'r0') seq=3 remove rev=None class=removal to w1 lease=3
+0083 store remove ('retrieval', 'd0', 'r0') rev=None copies=['c0']
+0084 ack ('retrieval', 'd0', 'r0') seq=3 remove rev=None settled=True
+0084 JUDGED deleted d0
+0112 store write ('retrieval', 'd0', 'r0') rev=50 copies=['c0']
+0112 VIOLATION S1 {"stores": ["retrieval/c0"], "uid": "d0"}
+0113 IGNORE old ack ('retrieval', 'd0', 'r0') seq=2 < acknowledged seq=3
+0141 VIOLATION L1 {"copy": "retrieval/c0", "desired": "{}", "store": "{('d0', 'r0'): 50}"}
+0141 VIOLATION L2 {"acknowledged": "{}", "copy": "retrieval/c0", "store": "{('d0', 'r0'): 50}"}
