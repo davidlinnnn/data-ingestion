@@ -20,6 +20,7 @@ kp-canonicalization = "kp_canonicalization.cli:main"
 kp-admission = "kp_admission.cli:main"
 kp-reference-projection = "kp_reference_projection.cli:main"
 kp-reference-projection-query = "kp_reference_projection.cli:query_main"
+kp-projection = "kp_sdk.handoff:main"
 
 [dependency-groups]
 canonicalization = [
@@ -86,6 +87,6 @@ select = ["E", "F", "I", "UP", "B"]
 [tool.pyright]
 typeCheckingMode = "basic"
 pythonVersion = "3.12"
-include = ["src", "tests", "tools"]
+include = ["src", "tests", "tools", "examples"]
 venvPath = "."
 venv = ".venv"

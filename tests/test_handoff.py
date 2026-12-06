@@ -1,0 +1,268 @@
+"""The owner interface against the in-memory platform (#407): what a projection observes through
+`Handoff` when it reports, stays silent, fails or shares the work with another worker. Written
+against the interface plus a small driver, so the same tests can run against the real api."""
+
+import asyncio
+import dataclasses
+import inspect
+import threading
+
+import pytest
+
+from kp_sdk.fake_platform import FakePlatform, Row
+from kp_sdk.handoff import Handoff, Kind, Progress, Work, main
+from kp_sdk.projection import ProjectionClient
+
+WAIT = 600.0  # the projection's configured wait, seconds
+RETRY = 60.0
+
+
+class Clock:
+    def __init__(self) -> None:
+        self.now = 0.0
+
+    def __call__(self) -> float:
+        return self.now
+
+
+@pytest.fixture
+def clock() -> Clock:
+    return Clock()
+
+
+@pytest.fixture
+def platform(clock: Clock) -> FakePlatform:
+    return FakePlatform(wait=WAIT, retry=RETRY, now=clock)
+
+
+def owed(works: list[Work]) -> list[tuple[str, Kind, str | None]]:
+    return [(w.uid, w.kind, w.canonical_revision_id) for w in works]
+
+
+async def test_a_reported_document_is_not_handed_over_again_until_it_changes(platform, clock):
+    platform.publish("d1", "r1", "crv-1", b"one")
+    [work] = await platform.take(10)
+    assert owed([work]) == [("d1", Kind.UPDATE, "crv-1")] and work.resource_id == "r1"
+    await platform.done([work])
+    clock.now += 10 * WAIT
+    assert await platform.take(10) == []
+
+    platform.publish("d1", "r1", "crv-2", b"two")
+    assert owed(await platform.take(10)) == [("d1", Kind.UPDATE, "crv-2")]
+
+
+async def test_a_silent_document_is_handed_over_again_after_the_wait(platform, clock):
+    platform.publish("d1", "r1", "crv-1", b"one")
+    await platform.take()
+    clock.now += WAIT - 1
+    assert await platform.take() == []
+    clock.now += 1
+    assert owed(await platform.take()) == [("d1", Kind.UPDATE, "crv-1")]
+
+
+async def test_still_working_reports_keep_a_long_job_past_the_wait_until_they_stop(platform, clock):
+    platform.publish("d1", "r1", "crv-1", b"one")
+    [work] = await platform.take()
+    for step in range(1, 4):  # three waits long in all
+        clock.now += WAIT * 0.9
+        await platform.working([work], stage="generate", progress=Progress(step, 4, "pages"))
+        assert await platform.take() == []
+    assert platform.status("d1", "r1") == Row("processing", "generate", Progress(3, 4, "pages"))
+    clock.now += WAIT
+    assert owed(await platform.take()) == [("d1", Kind.UPDATE, "crv-1")]
+
+
+async def test_a_failed_document_comes_back_after_growing_intervals_and_others_go_on(
+    platform, clock
+):
+    platform.publish("bad", "r1", "crv-1", b"x")
+    [work] = await platform.take()
+    intervals = []
+    for round in range(3):
+        await platform.failed([work], "UNREADABLE")
+        assert platform.status("bad", "r1") == Row("failed", reason="UNREADABLE")
+        platform.publish(f"ok-{round}", "r1", "crv-1", b"y")
+        assert owed(await platform.take()) == [(f"ok-{round}", Kind.UPDATE, "crv-1")]
+        start = clock.now
+        while not (works := await platform.take()):
+            clock.now += 1
+        intervals.append(clock.now - start)
+        [work] = works
+        assert owed(works) == [("bad", Kind.UPDATE, "crv-1")]
+    assert intervals == [RETRY, 2 * RETRY, 4 * RETRY]
+
+
+async def test_a_removal_is_handed_over_before_updates(platform):
+    for uid in ("d1", "d2", "d3"):
+        platform.publish(uid, "r1", "crv-1", b"x")
+    await platform.done(await platform.take(3))
+    platform.publish("d1", "r1", "crv-2", b"x")
+    platform.delete("d2")
+    platform.publish("d4", "r1", "crv-1", b"x")
+    assert owed(await platform.take(3)) == [
+        ("d2", Kind.REMOVAL, None),
+        ("d1", Kind.UPDATE, "crv-2"),
+        ("d4", Kind.UPDATE, "crv-1"),
+    ]
+
+
+async def test_a_removal_does_not_wait_for_a_document_in_hand_and_the_late_write_is_refused(
+    platform,
+):
+    platform.publish("d1", "r1", "crv-1", b"x")
+    [update] = await platform.take()  # sits in the owner's batch
+    platform.delete("d1")
+    [removal] = await platform.take()
+    assert owed([removal]) == [("d1", Kind.REMOVAL, None)]
+    await platform.done([removal])
+    await platform.done([update])  # the batch finishes late
+    assert platform.status("d1", "r1").state == "removed"
+    assert await platform.take() == []
+
+
+async def test_reports_of_an_expired_hand_over_leave_the_current_holder_alone(platform, clock):
+    platform.publish("d1", "r1", "crv-1", b"x")
+    [late] = await platform.take()
+    clock.now += WAIT
+    [current] = await platform.take()
+    await platform.failed([late], "BOOM")
+    await platform.working([late])
+    assert await platform.take() == [] and platform.status("d1", "r1").state == "processing"
+    clock.now += WAIT  # the late `working` did not extend the current hand-over
+    assert owed(await platform.take()) == [("d1", Kind.UPDATE, "crv-1")]
+    await platform.done([current])  # still true of the store: acknowledged
+    assert platform.status("d1", "r1").state == "done"
+
+
+async def test_done_for_a_superseded_revision_leaves_the_new_one_owed(platform):
+    platform.publish("d1", "r1", "crv-1", b"x")
+    [old] = await platform.take()
+    platform.publish("d1", "r1", "crv-2", b"y")
+    assert await platform.take() == []  # one processing of a Document at a time
+    await platform.done([old])
+    assert owed(await platform.take()) == [("d1", Kind.UPDATE, "crv-2")]
+
+
+async def test_a_failure_of_a_superseded_revision_does_not_delay_the_new_one(platform):
+    platform.publish("d1", "r1", "crv-1", b"x")
+    [old] = await platform.take()
+    platform.publish("d1", "r1", "crv-2", b"y")
+    await platform.failed([old], "BOOM")
+    assert owed(await platform.take()) == [("d1", Kind.UPDATE, "crv-2")]
+
+
+async def test_a_document_moved_to_another_resource_owes_a_removal_and_a_write(platform):
+    platform.publish("d1", "r1", "crv-1", b"x")
+    await platform.done(await platform.take())
+    platform.publish("d1", "r2", "crv-2", b"x")
+    works = await platform.take(2)
+    assert [(w.resource_id, w.kind) for w in works] == [("r1", Kind.REMOVAL), ("r2", Kind.UPDATE)]
+
+
+async def test_redo_all_hands_every_document_over_again_after_removals_and_updates(platform):
+    for uid in ("d1", "d2", "d3", "d4"):
+        platform.publish(uid, "r1", "crv-1", b"x")
+    await platform.done(await platform.take(4))
+    await platform.redo_all()
+    platform.delete("d2")
+    platform.publish("d3", "r1", "crv-2", b"y")
+    assert owed(await platform.take(10)) == [
+        ("d2", Kind.REMOVAL, None),
+        ("d3", Kind.UPDATE, "crv-2"),
+        ("d1", Kind.BULK, "crv-1"),
+        ("d4", Kind.BULK, "crv-1"),
+    ]
+    assert platform.status("d1", "r1").state == "done"  # a Source sees no change (C6)
+
+
+async def test_a_declared_restore_hands_over_every_document_and_every_removal_again(platform):
+    platform.publish("d1", "r1", "crv-1", b"x")
+    platform.publish("d2", "r1", "crv-1", b"x")
+    await platform.done(await platform.take(2))
+    platform.delete("d2")
+    await platform.done(await platform.take())
+    await platform.restored()
+    assert owed(await platform.take(10)) == [("d2", Kind.REMOVAL, None), ("d1", Kind.BULK, "crv-1")]
+
+
+async def test_a_skipped_document_is_acknowledged(platform):
+    platform.publish("d1", "r1", "crv-1", b"x")
+    await platform.skipped(await platform.take(), "EMPTY", "source")
+    assert await platform.take() == []
+    assert platform.status("d1", "r1") == Row("skipped", reason="EMPTY (source)")
+
+
+@pytest.mark.parametrize("wait, control", [(WAIT, False), (0.0, True)])
+def test_two_workers_pulling_at_once_never_hold_the_same_document(wait, control):
+    """The control expires every hand-over at once, so the workers must collide."""
+    platform = FakePlatform(wait=wait, retry=RETRY)
+    for n in range(200):
+        platform.publish(f"d{n}", "r1", "crv-1", b"x")
+    holding: dict[str, str] = {}
+    overlaps: list[str] = []
+    seen: list[str] = []
+    guard = threading.Lock()
+
+    async def worker(name: str) -> None:
+        while works := await platform.take(3):
+            with guard:
+                for w in works:
+                    if w.uid in holding:
+                        overlaps.append(w.uid)
+                    holding[w.uid] = name
+                    seen.append(w.uid)
+            await asyncio.sleep(0.001)
+            with guard:
+                for w in works:
+                    if holding.get(w.uid) == name:
+                        del holding[w.uid]
+            await platform.done(works)
+
+    threads = [threading.Thread(target=asyncio.run, args=(worker(n),)) for n in ("a", "b")]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    if control:
+        assert overlaps
+    else:
+        assert overlaps == [] and sorted(seen) == sorted(f"d{n}" for n in range(200))
+
+
+BANNED = ("cursor", "position", "seq", "offset", "number", "regist", "build", "lease", "deadline")
+BANNED += ("expir", "timer", "attempt", "epoch")
+
+
+def owner_facing_names() -> set[str]:
+    """Every public name an owner meets: types, their fields and members, calls and parameters."""
+    names = {"Handoff", "Work", "Kind", "Progress", "FakePlatform", "Row"}
+    names |= {m.value for m in Kind} | {m.name.lower() for m in Kind}
+    for kind in (Work, Progress, Row):
+        names |= {f.name for f in dataclasses.fields(kind) if not f.name.startswith("_")}
+    for kind in (Handoff, FakePlatform):
+        for name, member in vars(kind).items():
+            if not name.startswith("_") and inspect.isfunction(member):
+                names |= {name, *inspect.signature(member).parameters}
+    return names
+
+
+def banned(names: set[str]) -> list[str]:
+    return sorted(n for n in names if any(word in n.lower() for word in BANNED))
+
+
+def test_no_owner_facing_name_carries_a_protocol_internal():
+    assert banned(owner_facing_names()) == []
+
+
+def test_control_the_name_check_sees_the_old_protocols_names():
+    old = {name for name in vars(ProjectionClient) if not name.startswith("_")}
+    assert {"report_build", "report_cursor", "register"} <= set(banned(old))
+
+
+def test_the_declarations_go_out_from_the_command_line(platform):
+    platform.publish("d1", "r1", "crv-1", b"x")
+    asyncio.run(platform.done(asyncio.run(platform.take())))
+    main(["redo-all"], connect=lambda: platform)
+    assert owed(asyncio.run(platform.take())) == [("d1", Kind.BULK, "crv-1")]
+    with pytest.raises(SystemExit, match="#408"):
+        main(["restored"])
