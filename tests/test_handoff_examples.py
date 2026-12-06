@@ -260,13 +260,13 @@ async def test_a_batch_that_finishes_after_a_removal_does_not_put_the_document_b
     assert fake.status("d1", "r1").state == "removed"
 
 
-GUIDE = Path(__file__).parents[1] / "docs/design/knowledge-platform-projection-sdk-start.md"
+GUIDE = Path(__file__).parents[1] / "docs/design/knowledge-platform-projection-owner-guide.md"
 RUN = [
     Path(__file__).parents[1] / p for p in ("examples/per_document.py", "examples/per_resource.py")
 ]
 
 
-def test_the_start_guides_code_is_the_code_ci_runs():
+def test_the_owner_guides_code_is_the_code_ci_runs():
     blocks = re.findall(r"^```python\n(.*?)^```$", GUIDE.read_text(), re.MULTILINE | re.DOTALL)
     sources = [p.read_text() for p in [*RUN, Path(__file__)]]
     assert len(blocks) == 3
