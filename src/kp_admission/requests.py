@@ -246,14 +246,19 @@ async def _accept(
     await conn.execute(_CURRENT, params)
     # Replacing a withdrawn version's revision is a canonical rollback (DR §3), not a refresh.
     rollback = current_version in withdrawn
+    background = initiator == "platform" and not rollback
     await feed.append(
         conn,
         "current_revision_changed",
         tenant_id=tenant_id,
         source_id=source_id,
         document_uid=uid,
-        priority="background" if initiator == "platform" and not rollback else "normal",
+        priority="background" if background else "normal",
     )
+    # Imported here: handoff imports reports, which imports this module.
+    from kp_admission import handoff
+
+    await handoff.raise_document(conn, uid, datetime.now(UTC), "bulk" if background else "update")
 
 
 def is_withdrawn(error: dict[str, Any] | None) -> bool:

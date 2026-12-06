@@ -392,6 +392,95 @@ CREATE TABLE job_gauge (
     PRIMARY KEY (name, label)
 );
 
+-- A projection of the handoff (spec §7.4 "The projection itself"), keyed by its track: its
+-- generation, the declarations applied to it and its last take. The pilot holds one tenant.
+CREATE TABLE handoff_projection (
+    projection    text PRIMARY KEY,
+    generation    uuid NOT NULL,  -- random, minted again by each Reset and restore (F8)
+    reset_at      timestamptz NOT NULL,  -- when `generation` was minted
+    reset_number  bigint NOT NULL DEFAULT 0,
+    redo_number   bigint NOT NULL DEFAULT 0,
+    redo_after    text,  -- the redo walk's last document_uid; NULL: no walk
+    retire_number bigint NOT NULL DEFAULT 0,
+    last_take_at  timestamptz,
+    created_at    timestamptz NOT NULL
+);
+
+CREATE SEQUENCE handoff_record_id;
+
+-- The handoff record (spec §7.4 "The record"): one per projection, Document and Resource, kept
+-- until the projection's retirement (§11). owed_since and next_offer_at are derived from the
+-- rest for `take` and valid while `generation` is the projection's current one.
+CREATE TABLE handoff_record (
+    record_id     bigint NOT NULL UNIQUE DEFAULT nextval('handoff_record_id'),  -- a token's key
+    projection    text NOT NULL,
+    document_uid  text NOT NULL REFERENCES document,
+    resource_id   text NOT NULL,
+    tenant_id     text NOT NULL,
+    seq           bigint NOT NULL,
+    target_canonical_revision_id text,  -- the target `seq` stands for; NULL: nothing
+    generation    uuid NOT NULL,  -- the generation it was last written under
+    reset_unacked boolean NOT NULL DEFAULT false,  -- rewritten by a Reset, not acknowledged since
+    possibly_held boolean NOT NULL DEFAULT false,
+    confirmed_generation uuid,  -- the last write let through
+    confirmed_seq        bigint,
+    confirmed_action     text CHECK (confirmed_action IN ('write', 'remove')),
+    confirmed_offer      bigint,  -- the offer number of its token
+    window_end           timestamptz,
+    acknowledged_generation uuid,
+    acknowledged_seq        bigint,
+    acknowledged_outcome    text CHECK (acknowledged_outcome IN ('done', 'skipped')),
+    acknowledged_action     text CHECK (acknowledged_action IN ('write', 'remove')),
+    acknowledged_canonical_revision_id text,
+    served_canonical_revision_id text,
+    kind          text NOT NULL CHECK (kind IN ('removal', 'update', 'redo', 'bulk')),
+    owed_since    timestamptz,  -- NULL: not owed
+    next_offer_at timestamptz NOT NULL,  -- not offered before it
+    offers_made   bigint NOT NULL DEFAULT 0,  -- each offer's number, never reused
+    offer_no      bigint,  -- the current offer's number
+    offer_state   text CHECK (offer_state IN ('offered', 'writing')),  -- NULL: no current offer
+    offered_at    timestamptz,
+    offer_due     timestamptz,  -- the wait's end, or the write window's when writing
+    failures      integer NOT NULL DEFAULT 0,  -- in a row, of this seq
+    last_end      text CHECK (last_end IN ('done', 'skipped', 'failed', 'expired', 'superseded')),
+    last_end_canonical_revision_id text,
+    last_error    jsonb,  -- the §7.3 error block of the last failed or skipped
+    stalled_at    timestamptz,  -- an offer ended by silence; cleared by working or a report
+    stage         text,
+    progress      jsonb,
+    profile_mark  text,  -- the Source's profile_seq the record reflects
+    redo_mark     bigint NOT NULL DEFAULT 0,  -- the projection's redo number it reflects
+    created_at    timestamptz NOT NULL,
+    PRIMARY KEY (projection, document_uid, resource_id)
+);
+
+CREATE INDEX handoff_record_owed ON handoff_record (projection, owed_since)
+    WHERE owed_since IS NOT NULL;
+CREATE INDEX handoff_record_by_document ON handoff_record (document_uid);
+
+-- A Knowledge Profile walk of `kp-admission declare` (spec §7.4), per Source and projection.
+CREATE TABLE handoff_profile_walk (
+    projection  text NOT NULL,
+    tenant_id   text NOT NULL,
+    source_id   text NOT NULL,
+    applying    text NOT NULL,  -- the Source's profile_seq it applies
+    after_document_uid text NOT NULL DEFAULT '',
+    finished    boolean NOT NULL DEFAULT false,
+    PRIMARY KEY (projection, tenant_id, source_id)
+);
+
+-- The restore number applied (spec §7.4 "The restore's integer") and the key that signs the
+-- handoff tokens, restored with the database so a token from before a rewind still verifies.
+CREATE TABLE handoff_platform (
+    one                boolean PRIMARY KEY DEFAULT true CHECK (one),
+    restore_applied    bigint NOT NULL DEFAULT 0,
+    restore_applied_at timestamptz,
+    token_key          bytea NOT NULL
+);
+
+INSERT INTO handoff_platform (token_key)
+    VALUES (decode(replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', ''), 'hex'));
+
 -- Authorization records (authorization design §5.1, #113), in their own schema so that a
 -- later provider and its database role can own them.
 CREATE SCHEMA authz;

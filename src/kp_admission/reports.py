@@ -21,13 +21,17 @@ Result = Literal[
 class Pipeline(BaseModel, frozen=True, extra="forbid"):
     """A reporter's registration (admission spec §7.3): its pipeline ID, the track its failures
     show under (`canonical`, or a projection with #252), its ordered stages, and the deadlines
-    past which a pending or running attempt is progress_stalled."""
+    past which a pending or running attempt is progress_stalled. A projection's also carries its
+    three handoff values (§7.4), which kp-admission requires of it."""
 
     pipeline_id: str = Field(min_length=1)
     track: str = Field(min_length=1)
     stages: list[str] = Field(min_length=1)
     start_deadline_s: int = Field(gt=0)  # from dispatch to the first report
     update_interval_s: int = Field(gt=0)  # from one report to the next
+    wait_s: int | None = Field(default=None, gt=0)
+    removal_wait_s: int | None = Field(default=None, gt=0)
+    write_window_s: int | None = Field(default=None, gt=0)
 
 
 class Progress(BaseModel, extra="forbid"):
