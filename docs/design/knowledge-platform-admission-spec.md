@@ -1530,9 +1530,9 @@ rulings A to E on #325, the mechanics F1 to F8 on #406 and #408, G1 and G2 on
 [#406](https://github.com/davidlinnnn/data-ingestion/issues/406), written here on
 2026-12-06 (#408). Built on 2026-12-07 (#412): the platform's records, the
 calls under `/handoff/v1/` and the declarations; a rebind's two records are
-#205's. Readiness and the deletion judgment read the records since 2026-12-07
-(#414). Not built: #413 the SDK's client; #414 moves the reference projection
-onto the records; #415 removes the protocol as built. Until #415 the api also
+#205's. The SDK's client is built (#413), and readiness and the deletion
+judgment read the records since 2026-12-07 (#414). Not built: #414 moves the
+reference projection onto the records; #415 removes the protocol as built. Until #415 the api also
 answers
 [this section as it read before](https://github.com/davidlinnnn/data-ingestion/blob/15cbfb73df25484e26f1f03273a03db898c6726e/docs/design/knowledge-platform-admission-spec.md#74-projection-reports):
 Builds, facts, heartbeats, repair views, lost writes, attempts, backfill and
