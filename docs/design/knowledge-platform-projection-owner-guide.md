@@ -1,13 +1,13 @@
 # Knowledge Platform projection owner 指南
 
-**類型：Contract companion。日期：2026-12-07。狀態：協定已寫進規格；平台的紀錄、呼叫與宣告、SDK 的 client、讀紀錄的 readiness 與刪除判定都已實作；Source 看到的每個 request、文件與刪除的新狀態還沒實作（第三部分〈現況〉）。**
+**類型：Contract companion。日期：2026-12-07。狀態：協定已寫進規格；平台的紀錄、呼叫與宣告、SDK 的 client、讀紀錄的 readiness 與刪除判定都已實作，ADR-0018 之前的協定已移除；Source 看到的每個 request、文件與刪除的新狀態還沒實作（第三部分〈現況〉）。**
 本文是新的 projection owner 指南（#416）。它解釋
 [admission 規格](knowledge-platform-admission-spec.md) §7.4 的 handoff 協定，以及 SDK
 `kp_sdk.handoff` 怎麼用。本文不另立契約：**本文與規格不同的地方，以規格為準。** 實作分在幾張票：
 #412 建平台的紀錄、四個呼叫與宣告，#413 建 SDK 對真的 api 的 client，#414 讓 readiness（每個 projection serve 哪一版）
-與刪除判定讀紀錄、reference projection 用 SDK（三張都在 2026-12-07 完成）；#415 移除舊協定（進行中）；
-Source 看到的新狀態是 #332、#333、#334；rebind 的兩筆紀錄是 #205 的事。在 #415 之前，api 也照規格 §7.4
-開頭連結的舊版回答舊協定的路由。
+與刪除判定讀紀錄、reference projection 用 SDK，#415 移除 ADR-0018 之前的協定與 Change Feed（四張都在 2026-12-07
+完成）；Source 看到的新狀態是 #332、#333、#334，還沒實作；rebind 的兩筆紀錄是 #205 的事；〈規格未定的地方〉的
+四項由 #433 決定。
 
 舊的 owner 指南描述被 [ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md)
 取代的協定，已撤回：[2026-12-06 撤回前的最後一版](https://github.com/davidlinnnn/data-ingestion/blob/15cbfb73df25484e26f1f03273a03db898c6726e/docs/design/knowledge-platform-projection-owner-guide.md)。
@@ -172,7 +172,7 @@ worker 先 `confirm`（移除也要），清掉每一份副本裡的這份文件
 projection 的名稱；內容讀取用的身分登記在 `KP_AUTHZ_PEP_CREDENTIALS`（§7.4 Identity and
 registration）。登記另外帶三個 projection 自己的值：`wait_s`、`removal_wait_s`、`write_window_s`
 （數值表）。少了它們，或 `write_window_s` 超過 300，`api` 拒絕啟動；其他角色不讀它們。改值是對平台的部署 repo 發 pull
-request。在 #415 之前，登記也帶舊協定的欄位（[規格 §7.3](knowledge-platform-admission-spec.md#73-reports)）。先登記並開始 `take`，再把 projection 加進
+request。canonical processing 登記的 `stages`、`start_deadline_s`、`update_interval_s`，projection 不帶（§7.4「`start_deadline_s`, `update_interval_s` and `stages` do not apply to a projection」）。先登記並開始 `take`，再把 projection 加進
 Knowledge Profile：沒登記或沒部署的 projection 會讓要求它的每個 request 一直 `processing`，而且什麼都
 不顯示（§7.2）（規格已定，尚未實作；今天見 e 節的「今天」欄）；今天 request 在 canonical processing 結束時就是 `succeeded`，文件的 readiness 停在
 `not_ready`。Knowledge Profile 開始指名它之後，CronJob `kp-admission declare` 一份文件一個交易地走過
@@ -180,7 +180,7 @@ Source 的文件，為每份有目前 Canonical Revision 的文件建立紀錄�
 its first raise.」）；這些紀錄從沒持有，寫入以 `bulk` 交出（新加入的 projection 的補齊）。所以第一批交付
 是 Source 現有的每份這種文件。在 #333 之前，把 projection 加進一個已經在用的 Source 的 Knowledge Profile，
 那個 Source `ready` 與 `ready_stale` 的文件會變成 `not_ready`，直到這個 projection 寫入它們（§7.1「since
-2026-12-07 (#414) a projection counts from the profile change that adds it, with no backfill to wait for」）。
+2026-12-07 (#414) a projection counts from the profile change that adds it, at once」）。
 所以這樣做：在 `kp-admission set-profile` 之前和那個 Source 的 owner 說好；readiness 會隨著 `bulk` 補齊寫入
 一份一份回來；summary 的 `raising` 與 `owed.bulk` 都讀到 0 時補齊結束。新 projection 回報 `skipped` 的文件，
 在 #333 之前一直是 `not_ready`：Served 只由寫入的 `done` 設定（§7.4 The record「the revision of the last `done` of a write」）。
@@ -386,7 +386,7 @@ Owed 與 possibly held 是兩個獨立的值：寫入 ack 之後，紀錄不欠�
 
 | # | 從 | 事件 | 到 | possibly held | 平台回答或顯示 | 規格 |
 |---|---|---|---|---|---|---|
-| a1 | `no record` | 第一次 raise，target 是一個版本：Canonical Acceptance、Knowledge Profile 開始指名這個 projection（rebind 也會，但 pilot 沒有 rebind，§8） | `owed` | false | `take` 開始交出它；Canonical Acceptance 的 `kind` 是 `update`，Knowledge Profile 開始指名這個 projection（新加入的 projection 的補齊）與平台自己開的 request 產生的新版本是 `bulk`；取代一個撤回版本的修訂例外（§7.4 Offers 的 `kind`「one that replaces a withdrawn version's revision is an `update`, §3」） | §7.4 The record「A record is created at its first raise.」 |
+| a1 | `no record` | 第一次 raise，target 是一個版本：Canonical Acceptance、Knowledge Profile 開始指名這個 projection（rebind 也會，但 pilot 沒有 rebind，§8） | `owed` | false | `take` 開始交出它；Canonical Acceptance 的 `kind` 是 `update`，Knowledge Profile 開始指名這個 projection（新加入的 projection 的補齊）與平台自己開的 request 產生的新版本是 `bulk`；取代一個撤回版本的修訂例外（§7.4 Offers 的 `kind`「one that replaces a withdrawn version's revision is an `update`」） | §7.4 The record「A record is created at its first raise.」 |
 | a2 | `owed` | `take`，紀錄沒有目前的交付、重試間隔已過 | `offered` | 不變 | 一個 offer 與它的 token；寫入等 `wait_s`、移除等 `removal_wait_s` | §7.4 Offers「the owed records that have no current offer and whose retry interval has passed」 |
 | a3 | `offered` | 目前交付的 token 送 `working` | `offered` | 不變 | `taken`；due time 移到現在加上等待時限 | §7.4 Still working「it moves the due time to now plus `wait_s`」 |
 | a4 | `offered` | due time 到了，沒有回報 | `owed` | 不變 | 交付結束，算一次連續失敗；projection 不 serve R 或更新的 Source Revision 時，列顯示 `PROGRESS_STALLED`（§7.2） | §7.4 Silence「An offer whose due time passes with no report ends and counts as a failure in a row」 |
@@ -401,7 +401,7 @@ Owed 與 possibly held 是兩個獨立的值：寫入 ack 之後，紀錄不欠�
 | a13 | `write window open` | 目前交付的 token 送 `failed` | `write window open` | true | `taken`；交付結束，window 開到時間到為止 | §7.4 Reports「a write window opened for it stays open until it ends」 |
 | a14 | `write window open` | raise | `write window open` | true | 目前的交付結束，window 照開；不交給任何人，移除也不交，直到 window 結束，寫入的人沒回報也一樣 | §7.4 Confirmations「While a record's write window is open, the platform offers it to no one, its removal included」 |
 | a15 | `write window open` | 已放行的 token 再 `confirm`（`seq` 仍是紀錄的、沒有 ack、target 沒變；否則見 c 節 c1 到 c3） | `write window open` | true | `write`，剩下的秒數，不延長 | §7.4 Confirmations「A token already let through answers `write` again while its window is open, its `seq` is still the record's, that `seq` is not acknowledged and the target stands」 |
-| a16 | `not owed` | raise：target 變了（新版、刪除、rebind、Knowledge Profile 不再指名或重新指名），或 Redo；新的 target 是版本，或紀錄 possibly held | `owed` | 不變 | 再交，`kind` 為 `update`、`removal` 或 `redo`；Knowledge Profile 重新指名與平台自己開的 request 產生的新版本是 `bulk`（取代撤回版本的修訂是 `update`，§7.4 Offers「one that replaces a withdrawn version's revision is an `update`, §3」） | §7.4 The record「the platform raises `seq` each time the target changes and at each declared redo」 |
+| a16 | `not owed` | raise：target 變了（新版、刪除、rebind、Knowledge Profile 不再指名或重新指名），或 Redo；新的 target 是版本，或紀錄 possibly held | `owed` | 不變 | 再交，`kind` 為 `update`、`removal` 或 `redo`；Knowledge Profile 重新指名與平台自己開的 request 產生的新版本是 `bulk`（取代撤回版本的修訂是 `update`，§7.4 Offers「one that replaces a withdrawn version's revision is an `update`」） | §7.4 The record「the platform raises `seq` each time the target changes and at each declared redo」 |
 | a17 | `owed`、`offered` 或 `not owed` | Reset（或平台資料庫的 restore，d 節） | `owed` | true | 目前的交付結束；舊 token 得到 `discard`；寫入以 `bulk`（已經欠日常更新的保持 `update`，欠 Redo 的保持 `redo`）、移除以 `removal` 再交。紀錄被改寫到新 generation 之後仍 possibly held，直到一個移除被放行並 ack（a10），寫入的 ack 或 `skipped` 不改變它 | §7.4 Declarations「every record is possibly held, owed and offered again」 |
 | a18 | `write window open` | Reset（或平台資料庫的 restore） | `write window open` | true | window 保留；那個寫入的回報 `ignored`；window 結束前不交 | §7.4 Declarations「A write let through before the reset keeps its window」 |
 | a19 | 任何 | projection 退役 | `no record` | 不適用 | 紀錄移除；它擋住的刪除在下一次判定時判 | §7.4 Declarations「The projection's records are removed」 |
@@ -1224,7 +1224,7 @@ def platform(clock: Clock) -> FakePlatform:
 | 平台資料庫的 restore 還沒套用時 `enforce` 不判定（y10） | 有（#412） | 無 |
 | readiness 讀的「每個 projection serve 哪一版」與刪除判定讀紀錄；reference projection 用 SDK 拿交付 | 有（#414，2026-12-07） | 無 |
 | rebind 的兩筆紀錄 | 沒有；pilot 沒有 rebind | #205 |
-| 移除舊協定（規格 §14 的 I7c） | 進行中；api 今天也照舊協定回答 | #415 |
+| 移除 ADR-0018 之前的協定與 Change Feed（規格 §14 的 I7c） | 已移除（#415，2026-12-07）：projection 不讀 change feed、不回報 cursor | 無 |
 | Source 看到的狀態（ADR-0017：`process` request 的列、readiness 的新值、`deleting` 與 `deleted`） | 沒有 | #332、#333、#334 |
 
-依據：規格 §14 的票表（I7 到 I7d、I6 到 I6b）與各節開頭的實作註記，以及已合併的 #412、#413、#414（2026-12-07）。
+依據：規格 §14 的票表（I7 到 I7d、I6 到 I6b）與各節開頭的實作註記，以及已合併的 #412、#413、#414、#415（2026-12-07）。
