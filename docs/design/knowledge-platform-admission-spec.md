@@ -2167,8 +2167,12 @@ keep their names.
   and the stop shows as the `503` on `/handoff/v1/` and in
   `kp_handoff_declaration_applied`.
 - **Measured** on 2026-11-24 (`docs/validation/98`): `applied` within 35 ms of
-  1000 calls; one `enforce` run judged 1001 deletions in 0.8 s. Not cluster
-  numbers: #99 measures them, and a projection's share is its owner's.
+  1000 calls; one `enforce` run judged 1001 deletions in 0.8 s. On 2026-12-07
+  (`docs/validation/414`), on the handoff with the reference projection's
+  1-second pause after an empty pull: from the delete call to "not found" in
+  its query p50 0.48 s, max 0.75 s, and to the removal acknowledged p50 0.50 s,
+  max 0.75 s, of 20; `enforce` adds its schedule's interval. Not cluster
+  numbers: #99 measures them, and another projection's share is its owner's.
 - **Rebind.** No move between Resources exists in the pilot, so there is no
   move-out to judge. The rule for it: complete when no record of the old
   Resource is possibly held (§7.4).

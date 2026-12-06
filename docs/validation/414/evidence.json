@@ -1,0 +1,40 @@
+{
+  "date_utc": "2026-12-06",
+  "readings": {
+    "delete_to_not_found": {
+      "n": 20,
+      "p50_s": 0.483,
+      "max_s": 0.75,
+      "min_s": 0.222
+    },
+    "delete_to_removal_acknowledged": {
+      "n": 20,
+      "p50_s": 0.497,
+      "max_s": 0.75,
+      "min_s": 0.222
+    },
+    "delete_to_enforced_runs_back_to_back": {
+      "n": 20,
+      "p50_s": 0.497,
+      "max_s": 0.75,
+      "min_s": 0.222
+    },
+    "control": {
+      "retrieval_removed": true,
+      "state": "applied",
+      "gauge_after_11_minutes": {
+        "held": 1.0,
+        "silent": 0.0,
+        "reset": 0.0
+      }
+    }
+  },
+  "checks": {
+    "not found within the target": true,
+    "removal acknowledged within the target": true,
+    "enforced within the target": true,
+    "the control is removed by retrieval": true,
+    "the control stays applied": true,
+    "the control counts held, not silent or reset": true
+  }
+}
