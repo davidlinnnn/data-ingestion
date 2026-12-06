@@ -164,8 +164,9 @@ async def record_outcome(
     candidate's ref is not the revision's own key, or the request's version is withdrawn for its
     media type: the Canonical Revision is recorded, its
     Source Revision becomes accepted, and it becomes the Document's current one, with a
-    current_revision_changed event, when it is of a newer Source Revision or, of the same one,
-    under a higher adoption sequence."""
+    current_revision_changed event and its handoff records raised (§7.4; `bulk` for a platform
+    refresh), when it is of a newer Source Revision or, of the same one, under a higher adoption
+    sequence."""
     async with conn.transaction():
         await lock_document(conn, request_id)
         ended = await (

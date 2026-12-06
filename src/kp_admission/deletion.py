@@ -73,9 +73,10 @@ async def delete(
 ) -> dict[str, Any] | None:
     """Source Deletion of the Source's Document `document_id` (§5.8): in one transaction a delete
     request is recorded `applied`, the Document reads `deleted` with its catalog fields cleared,
-    a document_deleted event is appended, and its process requests not yet dispatched end
-    `failed` with DOCUMENT_DELETED. Without a current generation it returns the delete request of
-    the one deleted last, for 30 days, as a repeated call does; None when there is neither."""
+    a document_deleted event is appended, its handoff records are raised (§7.4), and its process
+    requests not yet dispatched end `failed` with DOCUMENT_DELETED. Without a current generation
+    it returns the delete request of the one deleted last, for 30 days, as a repeated call does;
+    None when there is neither."""
     params = (tenant_id, source_id, document_id)
     async with conn.transaction():
         # A statement of its own: one that waits for the lock reads rows as they were at its start.
