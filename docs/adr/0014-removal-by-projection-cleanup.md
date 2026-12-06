@@ -1,8 +1,8 @@
 # Remove content through projection cleanup, without a serving-time block
 
 After a Source Deletion, a withdrawal or a rebind, content stops being served
-when each projection has applied the Change Feed event to its own store: it has
-removed the Document from its index, regenerated or deleted the Wiki pages that
+when each projection has applied the removal the platform offers it to its own
+store (wording updated 2026-12-07: ADR-0018): it has removed the Document from its index, regenerated or deleted the Wiki pages that
 used it, or moved it to its new Resource. A reader does not ask the platform
 about a Document at query time. The platform sets a cleanup time limit and
 judges, per Document, when no projection holds the content any more
@@ -20,15 +20,12 @@ content, for withdrawal and for rebind), during the review of the
 
 Amended on 2026-12-06 by
 [ADR-0018](0018-platform-holds-handoff-state-thin-projection-side.md) (its
-ruling F3; written into the specification on 2026-12-06 (#408) and not
-built): a projection
-will be offered a removal by the platform and will no longer read the Change
-Feed to learn of it. The cleanup obligation and its time limit are unchanged.
-Where this record says a projection applies or follows the Change Feed, that
-text is the rule in force until the handoff of the
-[specification's §7.4](../design/knowledge-platform-admission-spec.md#74-projection-reports),
-written on 2026-12-06 ([#408](https://github.com/davidlinnnn/data-ingestion/issues/408)),
-is built.
+ruling F3): a projection is offered a removal by the platform instead of
+reading the Change Feed. The cleanup obligation and its time limit are
+unchanged. The handoff of the
+[specification's §7.4](../design/knowledge-platform-admission-spec.md#74-projection-reports)
+is not built (#412 to #415); until #415 removes the protocol as built, a
+projection learns of a removal from the Change Feed.
 
 ## Consequences
 
@@ -45,7 +42,8 @@ is built.
   would call it before disclosure, which the reader SDK can absorb.
 - `applied` (admission specification §8) keeps its meaning inside admission:
   the deletion is recorded, the status shows `deleted`, the catalog fields are
-  cleared and the event is in the Change Feed. It no longer means that agents
+  cleared and each handoff record's `seq` is raised (not built, #412; wording
+  updated 2026-12-07: ADR-0018). It no longer means that agents
   cannot find the content; that is `enforced`.
   Amended on 2026-12-03 by
   [ADR-0017](0017-source-visible-status-states-confirmed-facts.md): the status
@@ -53,12 +51,15 @@ is built.
   platform judges that no projection holds it, and a Source sees the delete
   request as `processing`, then `succeeded`. The decision above is unchanged.
 - A reader filters and checks on the Resource its own store records for a
-  Document, kept current by the Change Feed. E2's rule that an index's copy of a
+  Document, kept current by the removals and writes the platform offers
+  (wording updated 2026-12-07: ADR-0018). E2's rule that an index's copy of a
   Resource is never authority for a read decision is withdrawn for v1.
-- The commit-time check of #55 B5 stays: from its own records the platform
-  refuses a projection's write for a Document that is deleted, withdrawn or
-  moved out.
-- Narrowing events keep their priority in the Change Feed (#55), which is what
-  makes the limit reachable.
+- The check before a projection's write stays, as the confirmation: from its
+  own records the platform answers `discard` to a write for a Document that is
+  deleted, withdrawn or moved out (specification §7.4; wording updated
+  2026-12-07: ADR-0018).
+- Removals are offered first (ADR-0018 C5), with a shorter wait of their own
+  (F6), which is what makes the limit reachable (wording updated 2026-12-07:
+  ADR-0018).
 - Cross-Source copies (#55 B3) are not designed; their design follows this
   decision.

@@ -28,9 +28,9 @@ flowchart LR
     A --> W[processing workflow<br/>最後一步：mapping 與驗證]
     W -->|內容物件，寫一次| O[(物件儲存)]
     W -->|最後一筆回報帶 candidate| T[受理的交易<br/>平台資料庫]
-    T -->|revision 紀錄、目前版本| DB[(平台資料庫)]
-    T -->|current_revision_changed| F[Change Feed]
-    F --> P[projection]
+    T -->|revision 紀錄、目前版本、交接紀錄| DB[(平台資料庫)]
+    P[projection] -->|拿該有的文件、寫入前確認、回報| H[平台的交接 API]
+    H --> DB
     P -->|用確切的 revision 讀| R[平台的讀取 API]
     R --> DB
     R --> O
@@ -47,7 +47,7 @@ flowchart LR
 | N1 | Canonical Revision 被接受後不可改（ADR-0003）；紀錄帶內容的 digest |
 | N2 | 同一個 candidate 重送只形成一個 revision；以 request 為唯一 |
 | N3 | 受理時在同一筆交易裡讀文件的狀態；已刪除的文件不形成接受 |
-| N4 | 目前版本的改變和文件的狀態在同一筆交易寫入；在有上限的延遲內出現在 Change Feed；事件之間不保證順序；跟在某個 feed 位置之後的現況讀取，至少和那個位置一樣新 |
+| N4 | 目前版本的改變、文件的狀態，以及目標因此改變的交接紀錄，在同一筆交易寫入（規格 §7.4；尚未實作，#412）（2026-12-07 依 [ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md) 改寫） |
 | N5 | 找得到同一個 Source Revision 的前一個被採用的 revision |
 | N6 | 這一層的讀取只有：依確切的 revision 讀、列出一份文件的 revision、讀 revision 引用的圖。搜尋是 projection 的事 |
 | N7 | 清除以文件為單位；一個 revision 日後要能被不只一份文件引用（#120） |
@@ -61,7 +61,6 @@ flowchart LR
 | | PostgreSQL 加物件儲存 | MongoDB 加物件儲存 |
 |---|---|---|
 | 交易與並行控制（N2、N3、N11） | 列鎖與唯一索引，admission 已經這樣建好 | 多文件交易加每份文件的版本欄位；[#236](https://github.com/davidlinnnn/data-ingestion/issues/236) 在 7.0 與 9.0 驗證四項保證成立 |
-| Change Feed（N4） | 同一筆交易寫 feed（ADR-0009） | change stream 加 tailer 寫 feed collection；[#240](https://github.com/davidlinnnn/data-ingestion/issues/240) 驗證 |
 | HA 與備份 | 平台自己維運：單一實例加 WAL 歸檔 | 公司代管，含 HA |
 | 現有程式 | 已建在上面 | 資料存取的程式要移植 |
 
@@ -74,7 +73,7 @@ flowchart LR
 
 - revision 的內容（mapper 的輸出：Markdown、表格的 HTML、enrichment 項目、佐證的對應）是物件儲存裡**每個 revision 一個、寫一次不改的物件**。
 - 資料庫的 revision 紀錄（識別、digest、位置、大小）是「什麼被接受了」唯一的依據，也決定保留。
-- **沒有採用**：在受理的交易裡把內容寫進資料庫。mapper 還沒做，內容的大小用處理結果的 `result.json` 估：56 到 348 KB（PROD 的 PDF 更大，估計到 1 MB）；在 MongoDB 上，交易要等內容複寫到多數成員才算 commit，期間佔住 feed 的計數器。
+- **沒有採用**：在受理的交易裡把內容寫進資料庫。mapper 還沒做，內容的大小用處理結果的 `result.json` 估：56 到 348 KB（PROD 的 PDF 更大，估計到 1 MB）；在 MongoDB 上，交易要等內容複寫到多數成員才算 commit，期間佔住受理交易持有的計數器（2026-12-07 依 ADR-0018 改寫）。
 - 代價：物件寫了而交易沒有 commit 時，會留下沒有紀錄指向的物件。它不是 Canonical 資料，隨文件的清除清掉（第 5 節）。
 
 ## 3. Canonical Acceptance（範圍 2）
@@ -83,7 +82,7 @@ flowchart LR
 
 | 編號 | 決定 | 理由，或沒有採用的做法 |
 |---|---|---|
-| B1 | **Canonical Acceptance 是平台資料庫一筆交易的 commit**，由收到最後一筆成功回報的程式執行；回報遺失時 reconciler 跑同一個函式。交易裡：request 結束、revision 紀錄、Source Revision 變成 `accepted`、目前版本（贏了才改）、feed 事件 | workflow 結束、物件寫入、結果登錄都不算接受：它們不能和文件的狀態一起原子地成立 |
+| B1 | **Canonical Acceptance 是平台資料庫一筆交易的 commit**，由收到最後一筆成功回報的程式執行；回報遺失時 reconciler 跑同一個函式。交易裡：request 結束、revision 紀錄、Source Revision 變成 `accepted`、目前版本（贏了才改）、目標因此改變的交接紀錄（規格 §7.4；尚未實作，#412）（2026-12-07 依 ADR-0018 改寫） | workflow 結束、物件寫入、結果登錄都不算接受：它們不能和文件的狀態一起原子地成立 |
 | B2 | mapping 與驗證是 processing workflow 的最後一步，在 `finalize` 這個 stage 裡，不另設一個受理元件；處理端仍然不碰資料庫。mapper 的版本跟著 Processing Profile：改 mapper 就是新版本 | 另設元件多一個要部署、要重試的東西。驗證沒過時 request 是 `failed`，不寫 candidate |
 | B3 | revision 的識別是 `crv_` 加上 request id 的 32 個十六進位字元；一個 request 最多形成一個 revision。對讀取端不透明 | 開始處理前就知道識別，內容物件的 key 可以先定；重送自然落在同一個識別（N2） |
 | B4 | 成功的結果到達時文件已刪除：不形成接受，request 照實結束。寫成義務是「受理和這份文件的其他變更（刪除、finalize、另一次受理）序列化」，不是「鎖住那一列」 | 正確性不依賴先停掉 workflow。兩種資料庫都做得到 |
@@ -179,7 +178,7 @@ flowchart LR
 - 清除由排程的工作執行，可以中斷後重跑：先刪物件，全部刪完才在資料庫記下已清除。文件還有排隊或處理中的 request 時先不清。
 - 清除後資料庫留下文件、request 與 revision 的列（revision 標成已清除，不留位置）。完成的證據是資料庫的清除時間與一行 log。這個證據只涵蓋線上的儲存：物件什麼時候從備份裡消失，以及儲存若開了版本保留時刪除是不是只加一個標記，是儲存服務的事實，由 #137 確認、#56 使用。
 - 資安事件的立即清除：在部署 repo 宣告要清除的 `document_uid`，同一個工作執行。只對已刪除的文件有效。它一樣要等這份文件進行中的 request 結束；卡住的 request 會讓它一直等，所以跳過的次數與到期而還沒清除的數量都有計數（#267）。由誰核准是 #56 的流程。
-- 不在這裡：projection 自己的資料由 projection 的清理負責（ADR-0014）；serving 事實的紀錄的保留是 #264；平台的儲存裡沒有屬於某個 Build 的物件。
+- 不在這裡：projection 自己的資料由 projection 的清理負責（ADR-0014）；交接紀錄的保留是 #264（規格 §7.4）（2026-12-07 依 ADR-0018 改寫）。
 
 ## 6. 儲存層與 tenant（範圍 6）
 
@@ -206,8 +205,6 @@ flowchart LR
 
 ### 7.2 還原之後的語意
 
-**2026-12-06（[ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md)，已設計並模擬（#406），2026-12-06 寫進規格 §7.4（#408），尚未實作）：** 還原改成由人宣告：受影響的 projection 的每一筆確認都視為遺失，平台把每份文件再交一次；每份文件在重新確認之前，它的刪除判定逐份等待，不是整個平台暫停（ADR-0018 的 F5；討論紀錄 [#325](https://github.com/davidlinnnn/data-ingestion/issues/325)）。下面放行條件 2 的「對所有 Build 的修復」會被取代。同一個條件裡 projection 的 cursor 退回也會被取代：projection 不再讀 Change Feed、不保存讀取位置（ADR-0018 的 F3），宣告還原之後由平台把每份文件再交一次。平台不讀自己的 Change Feed，欠什麼由每筆紀錄算出（規格 §7.4），所以沒有平台自己的讀取位置要處理。新協定實作之前（#412 到 #415），本節仍是現在的規則。
-
 資料庫與物件儲存各自還原，不會一起回到同一個時間點。還原的程序在 #78（C12、C26）；這裡是本文件的規則在還原之後怎麼收斂。
 
 資料庫還原到較早的時間 T，其他不變：
@@ -217,28 +214,26 @@ flowchart LR
 | 一個結果被接受 | request 的列在 T 之前就有：reconciler 照同一個函式再記一次，得到同一個 revision。request 的列也遺失：是 C26 的不明 workflow |
 | 採用或作廢被套用 | 宣告在部署 repo，排程再套用一次 |
 | 一份文件被清除 | 清除工作再跑一次，沒有東西可刪，記下已清除 |
-| 一份文件被刪除 | 文件又變成存在，要 Source 重送刪除。見下面的規則 |
+| 一份文件被刪除 | 文件又變成存在，要 Source 重送刪除。見下面「從還原到放行為止，平台的讀取面不對外回應」 |
 | 一份文件第一次被受理，或既有文件新開 request | 物件還在，沒有紀錄。還原的程序列出沒有紀錄的 `documents/` 與 `requests/` 前綴並刪除，**但要避開還開著的 batch**：新文件的識別在宣告時就配好，上傳的檔案在文件的列出現之前就寫在它的前綴之下。做法的條件：C26 的不明 workflow 已經結束（它們還在寫）；先列儲存，刪除每個前綴之前才查資料庫，或先暫停交件。遺失的 batch 寫在既有文件前綴之下的上傳檔，這一步找不到，留到那份文件的清除 |
 
-**從還原到放行為止，平台的讀取面不對外回應。** 讀取面是 `/read/v1/` 之下的全部：Change Feed、文件現況、內容、bootstrap 的列舉；projection 的修復也是從這裡讀。平台分不出哪幾份文件的刪除遺失了（紀錄就是遺失了），所以關的是整個讀取面。
+**從還原到放行為止，平台的讀取面不對外回應。** 讀取面是 `/read/v1/` 之下的全部。平台分不出哪幾份文件的刪除遺失了（紀錄就是遺失了），所以關的是整個讀取面。
 
-放行的條件，兩個都要：
+放行的條件：遺失區間的刪除已由 Source 重送並套用。
 
-1. 遺失區間的刪除已由 Source 重送並套用。
-2. 每個 projection 的 cursor 已退回到 T 或更早（C12）。feed 的位置是交易編號加序號，還原之後交易編號從 T 接著算，新事件的位置會落在 projection 已經讀過的範圍裡；feed 的讀取只回 cursor 之後的事件，不會報錯。不退回的話，reconciler 補記的接受與重送的刪除都會被跳過。對所有 Build 的修復（C12）在這之後。reader 怎麼退回由 #127 提供。
-   - **已實測**（2026-11-23，[驗證紀錄](../validation/57/README.md)：PostgreSQL 17、平台自己的 schema 與 feed 程式、還原到 T 三次）。遺失的事件用過的交易編號會再發一次；前兩次還原前後的寫入相同，新事件拿到的編號和遺失的事件一一相同。遺失 5 筆時，新事件被跳過 4 筆；遺失 40 筆時跳過 39 筆。交易編號超過舊 cursor 之後才又讀得到，讀取從頭到尾不報錯。cursor 退回到 T 的對照組讀到全部的新事件。
-   - projection 回報舊 cursor 會被拒絕（`400`），但只到交易編號超過舊 cursor 為止。回報走的是讀取面；讀取面關著的期間寫入面照常，放行時這個拒絕可能已經消失。所以它是訊號，不能取代退回；第三次實測裡回報被接受時，已經有 10 筆事件被跳過。可靠的偵測是把還原的世代放進位置（#240 的 epoch 那種做法），舊的 cursor 就會被判成過期、走既有的 bootstrap。pilot 沒有做，也沒有測。
-   - 位置跨還原不是唯一的：第三次實測有 10 個位置先後指兩筆不同的事件。projection 不能拿位置當事件的識別。
-   - PROD 的 MongoDB feed（#239）沒有實測，那個 feed 還沒建。它的位置是 epoch 加序號，還原之後兩者一樣回到 T 的值，推論是同一個條件；還原時把 epoch 往前推能不能取代退回，由 #239 確認。
-
-- 寫入面照常：交件、狀態回報、reconciler、掃描都繼續。reconciler 要把遺失的接受補回來；這段時間產生的事件留在 feed 裡。放行之後 projection 讀到事件會再讀現況，那時現況已經是刪除過的。
-- projection 既有的索引照常服務，但它向平台拿的內容與圖在這段時間拿不到（第 8 節）。
-- 殘留，範圍都是遺失區間（目標 1 分鐘）裡的刪除：
-  - 被刪除、而 projection 還沒讀到那筆事件的文件，留在索引裡，直到刪除重送。
-  - 關閉之前已經讀到資料的 projection 工作，仍可以把一份被還原的文件登記進 Build（登記只檢查文件沒有被刪除、revision 是目前版本）。放行之後的修復會清掉。
-  - authz 的判定照常回應；遺失區間裡被刪除的 Resource 也變回存在，一樣要 Source 重送。
-- 留給 #78 定：怎麼關與開讀取面（部署 repo 的設定）；由誰宣告兩個條件已成立；有 Source 一直不重送時怎麼辦。
+- 觀察，不是規則：讀取面關著的期間，projection 讀不到交給它寫入的內容，那次交付寫不進去，之後會再交一次（規格 §5.9、§7.4）；移除不用讀內容。
+- 這個關閉在規格 §7.4 宣告的還原之下是否照舊，還沒定（[ADR-0018 的 Open](../adr/0018-platform-holds-handoff-state-thin-projection-side.md#open)）。
+- #415 移除舊協定之前，還原的做法照[本節改寫前的文字](https://github.com/davidlinnnn/data-ingestion/blob/fbbd2f5289414c7d38e86ff7a867902c87f1ced2/docs/design/knowledge-platform-canonical-persistence.md#72-還原之後的語意)，以及規格 §7.4 開頭連結的舊版本裡的 `kp-admission writes-lost`。
 - 代價：從還原到放行之間，新交的文件不會進到搜尋，使用者點開的圖讀不到。
+
+**還原之後的交接**（2026-12-07 依 [ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md) 改寫），照規格 §7.4，尚未實作（#412 到 #414）：
+
+- 資料庫的還原由平台維運宣告（`KP_HANDOFF_DECLARATIONS` 的 `restore`），等於對每個 projection 宣告一次 Reset：每一筆確認作廢，每份文件再交一次，移除也在內；儲存裡已經相符的只要再確認一次。
+- 宣告套用之前，還原後的資料庫看不出遺失，所以 `api` 對 `/handoff/v1/` 回 `503`，刪除判定什麼都不判；runbook 在 `api` 於還原後的資料庫啟動之前提高這個數字（#78）。
+- 套用之後，刪除判定逐份等待：一份文件要等每個 projection 確認並回報它的移除，不是整個平台暫停（規格 §7.4；ADR-0018 的 F5）。
+- 遺失區間的請求，刪除也在內，由 Source 重送（規格 §9）。遺失區間裡被刪除的 Resource 也變回存在，一樣要 Source 重送。
+- 已知的限制：備份點之後才建立的文件或改綁，還原後的資料庫不知道，平台不會交出它的移除，projection 可能留著一份。怎麼找出來交給還原演練（#78）。
+- 留給 #78 定：怎麼關與開讀取面（部署 repo 的設定）；由誰宣告條件已成立；有 Source 一直不重送時怎麼辦。
 
 物件儲存還原到較早的時間 T'（或整個遺失），資料庫是現在的。受影響的範圍從資料庫的時間算：
 
@@ -267,7 +262,7 @@ flowchart LR
 | 紀錄說有，物件讀不到 | `503`，獨立的錯誤碼與計數 |
 
 - 平台不在每次讀取時重算 digest；回應帶紀錄裡的 sha256 與大小。
-- **Source Revision 的時間**（讀取端的結果要帶它，consumption 設計紀錄的 B6、E4）是 finalize 建立那個 Source Revision 的時間，不是 revision 被接受的時間。現在的紀錄沒有這個欄位，由 #268 加上，從現況的讀取與內容的讀取給出。同樣內容、較高版本的重交不改它。
+- **Source Revision 的時間**（讀取端的結果要帶它，consumption 設計紀錄的 B6、E4）是 finalize 建立那個 Source Revision 的時間，不是 revision 被接受的時間。現在的紀錄沒有這個欄位，由 #268 加上，從內容的讀取給出（2026-12-07 依 ADR-0018 改寫）。同樣內容、較高版本的重交不改它。
 - 「紀錄說有，物件讀不到」指儲存回答物件不存在。儲存暫時連不上是另一個錯誤碼，不算進遺失的計數。
 - 需求 N6 的「列出一份文件的 revision」沒有票：目前沒有讀取端需要它。#76 需要時再開。
 
@@ -288,7 +283,7 @@ flowchart LR
 | 項目 | 結果 |
 |---|---|
 | MongoDB 上的四項保證（[#236](https://github.com/davidlinnnn/data-ingestion/issues/236)） | 在 7.0 與 9.0 成立，各有條件 |
-| MongoDB 上的 Change Feed（[#240](https://github.com/davidlinnnn/data-ingestion/issues/240)） | change stream 加有 epoch 的 tailer |
+| MongoDB 上的 Change Feed（[#240](https://github.com/davidlinnnn/data-ingestion/issues/240)） | change stream 加有 epoch 的 tailer（舊協定的 feed，#415 移除） |
 | 受理流程的模擬（[`docs/prototypes/acceptance-flow-simulation`](../prototypes/acceptance-flow-simulation/README.md)） | 資料庫這一側的規則在隨機交錯下，每個不變量都成立；拿掉掃描的第 4 列會失敗 |
 | 獨立審查（2026-11-22） | 153 個情境；受理的交易在追過的每種交錯下都成立；37 個缺口與矛盾都已修正並交給各票 |
 | 受理的交易（#251） | `tests/admission/test_acceptance.py`、`test_reconciler.py` |

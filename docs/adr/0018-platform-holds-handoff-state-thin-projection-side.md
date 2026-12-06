@@ -26,7 +26,8 @@ the specification on 2026-12-06 and opened the tickets that build it (#412 to
 does, each with a dated note at the place:
 
 - the [admission specification](../design/knowledge-platform-admission-spec.md):
-  its head, §5.5, §7.1, §7.2, §7.4 and §8 state the new protocol, each with a
+  its head, §3 (step 5 of Canonical Acceptance), §5.5, §5.9, §7.1, §7.2, §7.4
+  and §8 state the new protocol, each with a
   note that links what the api answers until it is built;
 - the canonical consumption design record carried such notes too. It was
   deleted on 2026-12-06, on the user's ruling that the documents of a replaced
@@ -37,15 +38,16 @@ does, each with a dated note at the place:
   builds from the replaced protocol: the page now says what to read instead
   and links [its last full text](https://github.com/davidlinnnn/data-ingestion/blob/15cbfb73df25484e26f1f03273a03db898c6726e/docs/design/knowledge-platform-projection-owner-guide.md), to which the "owner guide §" references
   in this record point;
-- [ADR-0009](0009-cursor-feed-change-discovery.md),
-  [ADR-0017](0017-source-visible-status-states-confirmed-facts.md) points 6
-  and 7, and the
-  [canonical persistence record](../design/knowledge-platform-canonical-persistence.md)
-  §7.2;
-- [ADR-0014](0014-removal-by-projection-cleanup.md) and the
-  [authorization guide](../design/knowledge-platform-authorization-guide.md)
-  §3.3, at the place where each first has a projection follow the Change Feed
-  (F3).
+- [ADR-0009](0009-cursor-feed-change-discovery.md).
+
+[ADR-0014](0014-removal-by-projection-cleanup.md), the
+[authorization guide](../design/knowledge-platform-authorization-guide.md),
+[ADR-0017](0017-source-visible-status-states-confirmed-facts.md) points 6
+and 7 and the
+[canonical persistence record](../design/knowledge-platform-canonical-persistence.md)
+§7.2 carried such notes too; on 2026-12-07 (#415) they were rewritten to the
+new design. ADR-0014's amendment and the guide's §3.3 keep a short note on
+what runs until #415.
 
 [CONTEXT.md](../../CONTEXT.md) carries the new terms, and the persistence
 record's scenarios carry a dated note (#408), and the
@@ -393,7 +395,8 @@ The canonical consumption design record
   on batching (D3). As built, two values bound a batch: `PENDING_MAX` bounds
   the time from registration to confirmation, and the pipeline's
   `start_deadline_s` bounds the wait before a batch starts. D3 names only the
-  first; the second is under Open.
+  first; the specification's §7.4 says the second does not apply to a
+  projection.
 - **The owner's 24-hour limit** on resending a report, after which the owner
   sends a repair view instead (B6 with B1′): a Document that does not succeed
   keeps being offered. Beside it, the built rule that an owner's own retries
@@ -566,10 +569,15 @@ provisional.
 - The field names and endpoints of the declarations (F7a), and how a
   declaration's result becomes a metric (#408).
 - The values of F6, until the cluster measurements (#99).
+- Answered on 2026-12-07: whether `start_deadline_s`, which as built bounds
+  the wait before a batch starts, stays beside the registered wait. The
+  specification's §7.4 waits replace it, as the dated note above says.
+- Added on 2026-12-07: whether the read closure after a restore of the
+  platform's database (canonical persistence §7.2: `/read/v1/` stays closed
+  until the lost interval's deletions are resent and applied) stays as it is
+  under the declared restore, or is replaced.
 - How long the platform keeps its records (#408, with
   [#264](https://github.com/davidlinnnn/data-ingestion/issues/264)).
-- Whether `start_deadline_s`, which as built bounds the wait before a batch
-  starts, stays beside the registered wait (D3 names only `PENDING_MAX`).
 - What #406's model does not cover: the database statements that make each
   platform call atomic; a confirmation before a write that is lost or late;
   a store write and its window check as anything but one event on the

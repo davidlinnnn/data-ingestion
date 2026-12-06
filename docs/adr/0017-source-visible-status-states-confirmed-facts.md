@@ -98,12 +98,11 @@ Document serves it, whatever the Document's readiness says.
   warning condition.
 - A projection that will not process a Document has to report `skipped` for
   it, or the Source's request never ends. Serving a revision needs no extra
-  report: the serving fact is the answer.
+  report: the acknowledgement is the answer (wording updated 2026-12-07:
+  [ADR-0018](0018-platform-holds-handoff-state-thin-projection-side.md)).
 - `deleted` is as true as the projections' reports: the platform judges from
-  their serving facts and does not search their stores. Whether the report
-  protocol becomes declarative is a separate, open question (#325). Answered on
-  2026-12-05 and 2026-12-06 by
-  [ADR-0018](0018-platform-holds-handoff-state-thin-projection-side.md).
+  their handoff records and does not search their stores (wording updated
+  2026-12-07: ADR-0018).
 
 ## Decided by the main line, not by the user
 
@@ -125,29 +124,17 @@ answers them as follows; each can be changed without touching the model. Points
 5. A batch item follows the state its request shows, so a batch stays visible
    while one of its requests waits for a projection.
 6. The backfill report route stays and is accepted, and changes nothing.
-   Dated note, 2026-12-06
-   ([ADR-0018](0018-platform-holds-handoff-state-thin-projection-side.md)):
-   the platform knows a newly added projection's fill from the
-   acknowledgements, so the owner's report goes. The route is removed with the
-   protocol as built ([#408](https://github.com/davidlinnnn/data-ingestion/issues/408),
-   specification §7.4). Not built: until then the route answers as this point
-   says.
+   Reversed by #408 (specification §14 I7c), after
+   [ADR-0018](0018-platform-holds-handoff-state-thin-projection-side.md) E4.
 7. A row is computed from the reports until the request is final, so an answer
-   can be lost again before settling (a Build switch, a repair view).
-   Superseded in part on 2026-12-05 and 2026-12-06 by
-   [ADR-0018](0018-platform-holds-handoff-state-thin-projection-side.md), as
-   a consequence the main line drew and not a ruling on this point: the
-   platform sees no Build switch, so a switch moves no row; the rulings remove
-   the repair view's uses against drift, after an expired `pending`, after
-   lost writes, after a report given up at 24 hours and before a switch, and
-   no use remains in the simulation of [#406](https://github.com/davidlinnnn/data-ingestion/issues/406), whose model has no
-   repair view. Not
-   built: until the handoff of the specification's §7.4 (written by #408) is
-   built, the platform computes a row as this point says.
+   can be lost again before settling: after a rebind, or when a new target
+   follows a `skipped` (specification §5.5; wording updated 2026-12-07:
+   ADR-0018, under which a Build switch and a repair view no longer move a
+   row).
 8. A request that ended before the change is built keeps what it showed.
 9. A `delete` request's rows and the Document's `held_by` are recorded at the
-   judgment and change no more. A fact reported afterwards shows nothing to
-   the Source.
+   judgment and change no more. A report taken afterwards shows nothing to
+   the Source (wording updated 2026-12-07: ADR-0018).
 10. A projection reports `failed` for a failure its owner will resolve, and
     `skipped` when it decides not to write the Document.
 11. Of a projection's error a Source is shown `domain`, `reason`, `message`,
@@ -158,13 +145,17 @@ answers them as follows; each can be changed without touching the model. Points
 
 ## Open
 
-- The length of the time limit for the `projections` phase, and the limit for a
-  newly added projection to read a Source's existing Documents. Until the
-  first is set, a required projection that reports nothing for a Document
+- The length of the time limit for the `projections` phase. Until it is set,
+  a required projection that reports nothing for a Document
   keeps the request `processing` with no error.
-- Whether the platform refuses a fact a projection reports for a Document
-  after its deletion was judged complete. Today it records the fact and the
-  platform owner is alerted.
+- Answered on 2026-12-07: the limit for a newly added projection to read a
+  Source's existing Documents. ADR-0018 C5: bulk work "carries no promise of
+  when it ends", and the specification's §7.4 offers the fill as `bulk`.
+- Answered on 2026-12-07: whether the platform refuses a fact a projection
+  reports for a Document after its deletion was judged complete. Under §7.4
+  such a report is not taken: an unconfirmed `done` is `refused`
+  `UNCONFIRMED`, a lower or equal `seq` is `ignored`, and a removal cannot be
+  `skipped`.
 - Whether a Document's status points to an earlier generation of the same
   `document_id` that is still `deleting`.
 - Field names and error reasons introduced here may still change; each is
