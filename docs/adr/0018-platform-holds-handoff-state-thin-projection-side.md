@@ -28,8 +28,10 @@ does, each with a dated note at the place:
 - the [admission specification](../design/knowledge-platform-admission-spec.md):
   its head, §5.5, §7.1, §7.2, §7.4 and §8 state the new protocol, each with a
   note that links what the api answers until it is built;
-- the [canonical consumption design record](../design/knowledge-platform-canonical-consumption.md):
-  its head note, and each row and paragraph that note lists;
+- the canonical consumption design record carried such notes too. It was
+  deleted on 2026-12-06, on the user's ruling that the documents of a replaced
+  decision are deleted and not kept beside the new one; the "DR" references
+  in this record point to [its last text](https://github.com/davidlinnnn/data-ingestion/blob/3c264f06c0ee40b0e96de4be2de38cdef91a8a2f/docs/design/knowledge-platform-canonical-consumption.md);
 - the [projection owner guide](../design/knowledge-platform-projection-owner-guide.md)
   carried such notes too. It was withdrawn on 2026-12-06, so that no owner
   builds from the replaced protocol: the page now says what to read instead
@@ -46,9 +48,9 @@ does, each with a dated note at the place:
   (F3).
 
 [CONTEXT.md](../../CONTEXT.md) carries the new terms, and the persistence
-record's scenarios and the design record's §3 and row A1 carry a dated note
-(#408), and the [design index](../design/README.md) points from its summary
-of the design record to this record.
+record's scenarios carry a dated note (#408), and the
+[design index](../design/README.md) points from the deleted design record's
+entry to this record.
 
 The specification's §7.4 states the new protocol; the protocol as built is
 [§7.4 as it read before](https://github.com/davidlinnnn/data-ingestion/blob/15cbfb73df25484e26f1f03273a03db898c6726e/docs/design/knowledge-platform-admission-spec.md#74-projection-reports), and the owner guide's last full text.
@@ -323,7 +325,8 @@ those comments:
 ## What this reverses
 
 The canonical consumption design record
-([#55](https://github.com/davidlinnnn/data-ingestion/issues/55)) is "DR" below.
+([#55](https://github.com/davidlinnnn/data-ingestion/issues/55), deleted on
+2026-12-06; [its last text](https://github.com/davidlinnnn/data-ingestion/blob/3c264f06c0ee40b0e96de4be2de38cdef91a8a2f/docs/design/knowledge-platform-canonical-consumption.md)) is "DR" below.
 
 - **DR C1 and A3**, as the only path: "the durable execution layer retries
   until success", with the platform never offering a change again. The

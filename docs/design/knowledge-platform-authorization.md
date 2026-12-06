@@ -37,7 +37,7 @@ change: the `contributor` relation and its endpoints; eviction, meaning the
 Document without a binding; and the maintainer's listing of other Sources'
 Documents, the exception to #31's visibility rule. Rebind stays: the Document's
 Source moves it between two Resources it created. The affected places below are
-marked; see the [#55 design record](knowledge-platform-canonical-consumption.md).
+marked; see the [#55 design record](https://github.com/davidlinnnn/data-ingestion/blob/3c264f06c0ee40b0e96de4be2de38cdef91a8a2f/docs/design/knowledge-platform-canonical-consumption.md).
 
 Amended on 2026-11-13 by
 [#113](https://github.com/davidlinnnn/data-ingestion/issues/113) (user rulings):

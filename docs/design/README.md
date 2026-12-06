@@ -27,7 +27,7 @@ four kinds, and says which in a status line at its top:
 | [Authorization guide](knowledge-platform-authorization-guide.md) (zh-TW) | Contract | #204, #114, #127 | The authz API contract; system diagram with the provider options; sequence diagrams for ingestion, Retrieval and LLM-Wiki; guide for PEP implementers and operators |
 | [Canonical content specification](knowledge-platform-canonical-content-spec.md) | Contract | #81, #316; read by #268 | The content object of a Canonical Revision, one schema for every source format (paper PDF built; Markdown specified, its mapper is #346): fields, blocks and Markdown, enrichments and tables, references and the artifact manifest, validation, schema and mapper versions |
 | [Canonical persistence](knowledge-platform-canonical-persistence.md) (zh-TW) | Design result | #57 | Database, the acceptance point, content and artifact custody, retention and purge, tenant, recovery, exact-revision reads; with the [scenario table](knowledge-platform-canonical-persistence-scenarios.md) |
-| [Canonical consumption](knowledge-platform-canonical-consumption.md) | Design result | #55 | Canonical consumption and publication for Wiki and Retrieval |
+| [Canonical consumption](https://github.com/davidlinnnn/data-ingestion/blob/3c264f06c0ee40b0e96de4be2de38cdef91a8a2f/docs/design/knowledge-platform-canonical-consumption.md) | Design result, deleted 2026-12-06 | #55 | The #55 decisions on consumption and publication for Wiki and Retrieval. Its handoff is replaced by [ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md), so the file was deleted; the link is its last text |
 | [Data security](knowledge-platform-data-security.md) (zh-TW) | Design result | #87 | Data-security governance principles and the Agent Platform boundary |
 | [Processing workflow v2](knowledge-platform-processing-workflow-v2.md) | Design result | #91 | Stage graph, durability and retry units, failure semantics, Processing Result |
 | [Processing inference and capacity](knowledge-platform-processing-inference-capacity.md) | Design result | #93 | External inference call rules, worker pools, capacity model |
@@ -178,13 +178,13 @@ provider), what a Source and a PEP each do when documents are submitted, a
 question is answered and a Wiki page is read, and what operators watch. The
 design result above keeps the decisions and their reasons.
 
-[Canonical consumption and publication](knowledge-platform-canonical-consumption.md)
-records the #55 decisions (A–E, G1–G9, J1, K1–K2): the Change Feed, the inclusion
-rule and readiness, rebind and cross-Source copies, Builds and commit-by-commit
-publication, serving facts with registration before write, snapshot-then-stream
-repair and the deletion predicate, with simulation evidence for each rule.
-Its handoff rules are replaced by [ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md)
-and the specification's §7.4 (2026-12-06, not built).
+The canonical consumption and publication record (#55 decisions A–E, G1–G9, J1,
+K1–K2) was deleted on 2026-12-06: its handoff rules are replaced by
+[ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md)
+and the specification's §7.4 (not built), and the documents of a replaced
+decision are not kept in the tree. [Its last text](https://github.com/davidlinnnn/data-ingestion/blob/3c264f06c0ee40b0e96de4be2de38cdef91a8a2f/docs/design/knowledge-platform-canonical-consumption.md) is what a "DR §"
+citation means in the code and tests of the protocol as built, until #415
+removes them.
 
 [Data-security governance](knowledge-platform-data-security.md) records the #87
 decisions (rounds A–G): the company classification mapped with no classification

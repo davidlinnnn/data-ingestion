@@ -163,4 +163,4 @@ the [Cosmos DB change feed pull model](https://learn.microsoft.com/en-us/azure/c
 and [DynamoDB Streams](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/Streams.html),
 and snapshot ordering in [PgQ](https://www.pgcon.org/2008/schedule/attachments/55_pgq.pdf).
 The event schema, serving-fact reporting and repair are in the
-[#55 design record](../design/knowledge-platform-canonical-consumption.md).
+[#55 design record](https://github.com/davidlinnnn/data-ingestion/blob/3c264f06c0ee40b0e96de4be2de38cdef91a8a2f/docs/design/knowledge-platform-canonical-consumption.md).

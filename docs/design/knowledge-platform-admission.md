@@ -189,7 +189,7 @@ Each item is checked in order:
   another Source, the revocation case above and the maintainer's removal of
   placed documents (eviction) are deferred; a placed document would have two
   owners, and cross-Source Document copies cover the need. See the
-  [#55 design record](knowledge-platform-canonical-consumption.md).
+  [#55 design record](https://github.com/davidlinnnn/data-ingestion/blob/3c264f06c0ee40b0e96de4be2de38cdef91a8a2f/docs/design/knowledge-platform-canonical-consumption.md).
 - Multiple audiences in v1: for a union, the Source creates one Resource whose
   readers cover both audiences; for an intersection, a Resource representing the
   intersection. Appearing in several knowledge scopes is not supported in v1,
@@ -630,7 +630,7 @@ no longer a full inclusion list once per product version. Projections report
 per-commit deltas of inclusion facts keyed by (projection, Build, `document_uid`,
 `resource_id`) with a Build-wide monotonic `fact_version`, plus repair snapshots
 on request. See the
-[#55 design record](knowledge-platform-canonical-consumption.md).
+[#55 design record](https://github.com/davidlinnnn/data-ingestion/blob/3c264f06c0ee40b0e96de4be2de38cdef91a8a2f/docs/design/knowledge-platform-canonical-consumption.md).
 
 Superseded on 2026-11-19 by
 [#97](https://github.com/davidlinnnn/data-ingestion/issues/97): run IDs cannot
@@ -949,7 +949,7 @@ Scenario 20 is superseded on 2026-10-26 by
 projection does not count for readiness until its owner reports the Source's
 backfill complete, and the document keeps its previous readiness meanwhile;
 `serving[]` shows the projection as `building`. See the
-[#55 design record](knowledge-platform-canonical-consumption.md).
+[#55 design record](https://github.com/davidlinnnn/data-ingestion/blob/3c264f06c0ee40b0e96de4be2de38cdef91a8a2f/docs/design/knowledge-platform-canonical-consumption.md).
 
 ### Deletion follow-up (Q10.3–Q10.8)
 
