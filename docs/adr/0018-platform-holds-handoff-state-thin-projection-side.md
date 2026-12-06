@@ -37,7 +37,7 @@ The documents of the replaced protocol:
   [new guide](../design/knowledge-platform-projection-owner-guide.md) is the
   owners' entry document. The "owner guide §" references in this record point
   to [the old guide's last full text](https://github.com/davidlinnnn/data-ingestion/blob/15cbfb73df25484e26f1f03273a03db898c6726e/docs/design/knowledge-platform-projection-owner-guide.md);
-- [ADR-0009](0009-cursor-feed-change-discovery.md) keeps only its decision
+- [ADR-0009](0009-no-broker-between-platform-and-projections.md) keeps only its decision
   against a broker and its revisit triggers (#415).
 
 [CONTEXT.md](../../CONTEXT.md) carries the new terms, and the persistence
@@ -59,7 +59,7 @@ The specification's §7.4 states the new protocol; the protocol as built was
   its range: it holds for writes, not for computation (Consequences). That is
   the simulation's result; the user was not asked to rule on it.
 - **No broker** (A3). The platform keeps the state in its own database.
-  [ADR-0009](0009-cursor-feed-change-discovery.md)'s decision against a
+  [ADR-0009](0009-no-broker-between-platform-and-projections.md)'s decision against a
   broker stands; E3 below replaces its one-reader rule.
 - **What a Source sees does not change** (A4).
   [ADR-0017](0017-source-visible-status-states-confirmed-facts.md) is not
@@ -422,7 +422,7 @@ The canonical consumption design record
   keeps its old content) are answered by D1, D1′, D2 and D4.
 
 What stands: ADR-0009's decision against a broker, its revisit triggers and
-its "Parallelism belongs to that execution layer" (F3 takes the feed and the
+its "A projection's parallelism belongs to its own execution layer" (F3 takes the feed and the
 cursor away from the projection, and #415 removed the feed);
 [ADR-0014](0014-removal-by-projection-cleanup.md); ADR-0017 apart from the
 Build-switch and repair-view cases of point 7; DR G1 (register before write,

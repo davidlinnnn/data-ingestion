@@ -39,10 +39,10 @@
 |---|---|---|---|---|---|
 | NS1 | 第一次交件，每個項目都有結果，最後一筆回報到達 | B1 B2 B3 B5 | Source：request `succeeded`、Source Revision `accepted`。讀取端讀到新的目前版本。交接紀錄被提高（`update`） | 涵蓋 | |
 | NS2 | 最後一筆回報遺失（平台 API 停超過回報的 60 秒預算） | B1 | workflow 結束後，reconciler（每 5 分鐘）讀 workflow 結果，跑同一個函式。接受最多晚約 5 分鐘；Source 期間看到 `processing` | 涵蓋 | |
-| NS3 | 最後一筆回報與 reconciler 同時處理同一個 request | B1 N2 | 第二個發現 request 已結束，什麼都不做。一筆 revision、一筆事件 | 涵蓋 | |
+| NS3 | 最後一筆回報與 reconciler 同時處理同一個 request | B1 N2 | 第二個發現 request 已結束，什麼都不做。一筆 revision，交接紀錄提高一次 | 涵蓋 | |
 | NS4 | 同一筆最後回報重送 | B1 N2 | 回 `200`，什麼都不變 | 涵蓋 | |
-| NS5 | 回報不帶 candidate（#81 完成前每個真實的 workflow 都是這樣） | B2 | request `succeeded`、Source Revision `pending`，沒有 revision、沒有事件，計數。掃描把它當「沒有 Canonical Revision」重跑，沒有次數或間隔的限制 | 缺口 | M1 |
-| NS6 | 輸了的 candidate（較舊的 Source Revision，或較低的採用序號） | B5 N10 | 記下 revision 與 `accepted`；目前版本不變；沒有事件。用確切識別讀得到，但讀取的端點還沒有票 | 涵蓋；讀取由 #268 | |
+| NS5 | 回報不帶 candidate（#81 完成前每個真實的 workflow 都是這樣） | B2 | request `succeeded`、Source Revision `pending`，沒有 revision、不提高交接紀錄，計數。掃描把它當「沒有 Canonical Revision」重跑，沒有次數或間隔的限制 | 缺口 | M1 |
+| NS6 | 輸了的 candidate（較舊的 Source Revision，或較低的採用序號） | B5 N10 | 記下 revision 與 `accepted`；目前版本不變；不提高交接紀錄。用確切識別讀得到，但讀取的端點還沒有票 | 涵蓋；讀取由 #268 | |
 | NS7 | 沒有採用中的版本時交件（第一次確認點通過前，或取消採用後） | B8 #261 | 該項被拒 `UNSUPPORTED_FORMAT`，不建 Source Revision。Source 之後要再交 | 交接 | |
 | NS8 | 滾動部署時，帶 candidate 欄位的回報送到還不認得它的 API，或反過來 | B2 | 回報模型不允許多餘欄位：回 `400`，回報不被收下；reconciler 以沒有 candidate 結案，形成不了接受 | 缺口 | L12 |
 | NS9 | worker 寫了內容物件，受理的交易沒有 commit | B1 A2 | 沒有紀錄指向這個物件。它不是 Canonical 資料，隨文件的清除一起清掉 | 已定（D 組） | |
@@ -57,21 +57,21 @@
 | R3 | 同樣內容，最新的因平台原因失敗、可重試 | 規格 §6.4、B7 | 新 request，`retry_of` 指向失敗的那次，計入額度。掃描可能先開；唯一索引保證只有一筆 | 涵蓋 | |
 | R4 | 同樣內容，最新的失敗且不可重試（已登錄的內容失敗） | B7 | #98 起回 `unchanged`，不開 request、不扣額度（規格 §6.4）；掃描在下一次採用後重跑一次 | 涵蓋 | L1f |
 | R5 | 同樣內容，最新的 Source Revision `pending` 且沒有進行中的 request（成功但沒有形成接受） | B4 B6.3 | `unchanged`：Source 開不了重跑，只有掃描能 | 交接 | |
-| R6 | 舊的 Source Revision 還在處理時，新內容到了 | B5 | 兩個都跑。不論到達順序，新的 Source Revision 成為目前版本。一或兩筆事件 | 涵蓋 | |
+| R6 | 舊的 Source Revision 還在處理時，新內容到了 | B5 | 兩個都跑。不論到達順序，新的 Source Revision 成為目前版本。交接紀錄提高一或兩次 | 涵蓋 | |
 | R7 | 新內容失敗（可重試），已有舊的 revision | B7 B9 | 舊 revision 繼續提供。Source 看到 `processing_failed`，屬平台。掃描照逐次拉長的間隔重跑，超過次數警示 | 交接 | |
 | R8 | 新內容因 Source 的原因被拒（密碼、損壞） | 規格 §3 | Source Revision `rejected`，attention `source_revision_rejected`，舊 revision 繼續提供。掃描不重跑 | 涵蓋 | M13 |
 | R9 | 內容退版：A、B、再 A | B6.1 | 第三個 Source Revision（`ordering: source_version` 時要更高的版本號）。登錄過的結果全部重用；新的 `crv_`；它最新，成為目前版本 | 涵蓋 | |
 | R10 | 較低的版本，或版本相同但內容不同 | 規格 §6.3 | `STALE_SOURCE_VERSION`／`VERSION_CONFLICT`，什麼都不建 | 涵蓋 | |
-| R11 | 前一個 Source Revision 的平台重刷進行中，Source 交了更新 | B5 | 重刷的結果記下但輸了，沒有事件 | 涵蓋 | |
+| R11 | 前一個 Source Revision 的平台重刷進行中，Source 交了更新 | B5 | 重刷的結果記下但輸了，不提高交接紀錄 | 涵蓋 | |
 | R12 | 因 profile 的上限被拒（例如超過 64 頁）；之後的版本放寬了上限 | #98 掃描、規格 §6.4 | 掃描：被拒的不重跑。Source 交同一個檔案：`unchanged`。除了刪除再交，沒有辦法；Source 不會被告知 | 缺口 | M13 |
 
 #### 3. 並行與亂序的結果
 
 | 編號 | 情境 | 決策 | 結果 | 狀態 | 發現 |
 |---|---|---|---|---|---|
-| C1 | 舊 Source Revision 的結果比新的晚到 | B5 | 記下，不成為目前版本，沒有事件 | 涵蓋 | |
+| C1 | 舊 Source Revision 的結果比新的晚到 | B5 | 記下，不成為目前版本，不提高交接紀錄 | 涵蓋 | |
 | C2 | 同一個 Source Revision、不同採用序號的兩個結果 | B5 | 序號高的成為目前版本。兩者不會同時跑：每個 Source Revision 只有一筆進行中的 request | 涵蓋 | |
-| C3 | 平手（同一個 Source Revision、同一個採用序號） | B5 ADR-0003 | 維持現有的，沒有事件 | 涵蓋 | |
+| C3 | 平手（同一個 Source Revision、同一個採用序號） | B5 ADR-0003 | 維持現有的，不提高交接紀錄 | 涵蓋 | |
 | C4 | 重新派送後，舊 attempt 的回報 | #97 | `409`，不會觸發接受 | 涵蓋 | |
 | C5 | 同一份文件的兩筆受理交易同時進行 | B5 N11 | PostgreSQL：先鎖 Document。MongoDB：兩筆都寫 Document 的版本欄位，一筆重試 | 交接 | |
 | C6 | 受理交易和新增 Source Revision 的 finalize 同時進行 | B5 | 兩者都取 Document；序號在它之內給 | 交接 | |
@@ -80,8 +80,8 @@
 
 | 編號 | 情境 | 決策 | 結果 | 狀態 | 發現 |
 |---|---|---|---|---|---|
-| D1 | 成功結果到達前文件已刪除 | B4 | request `succeeded`、Source Revision `pending`，沒有 revision、沒有事件，計數與 log。讀現況：`deleted` | 涵蓋 | |
-| D2 | 接受之後才刪除 | ADR-0014 | `document_deleted`（`narrowing`）；projection 在時限內清掉。revision 紀錄與物件留到清除 | 涵蓋；清除由 #267 | |
+| D1 | 成功結果到達前文件已刪除 | B4 | request `succeeded`、Source Revision `pending`，沒有 revision、不提高交接紀錄，計數與 log。文件是 `deleted` | 涵蓋 | |
+| D2 | 接受之後才刪除 | ADR-0014 | 交接紀錄以 `removal` 提高；projection 在時限內清掉。revision 紀錄與物件留到清除 | 涵蓋；清除由 #267 | |
 | D3 | 刪除和受理同時 commit | B4 N3 | PostgreSQL：在 Document 上序列化。MongoDB：受理一定寫 Document，所以會衝突。兩種順序都是 `deleted`，之後沒有接受 | 交接 | |
 | D4 | 文件刪除時，它的 request 還在排隊（沒派送） | B4 #98 | #98 寫「不 dispatch」，但沒有結束狀態：request 永遠 `queued`，計入暫停的門檻 | 缺口 | H3 |
 | D5 | 誤交的一整批被大量刪除 | B4 | 排隊中的：同 D4。跑到一半的：做完後丟棄，算力白花 | 交接 | H3 |
@@ -96,7 +96,7 @@
 | 編號 | 情境 | 決策 | 結果 | 狀態 | 發現 |
 |---|---|---|---|---|---|
 | U1 | 升版，`refresh: none` | B8 | 新 request 用新版本。舊文件保留原本的 revision；`details` 顯示方法版本落後。失敗與沒形成接受的文件仍會重跑 | 涵蓋 | |
-| U2 | 升版，`refresh: all` | B8 B5 N9 | 每份別的版本做的文件開一筆平台 request。成功就是新的目前版本，`background` 事件。照 N9 的規模，1000 萬份、每分鐘 50 份要約 139 天 | 交接 | |
+| U2 | 升版，`refresh: all` | B8 B5 N9 | 每份別的版本做的文件開一筆平台 request。成功就是新的目前版本，交接紀錄以 `bulk` 提高。照 N9 的規模，1000 萬份、每分鐘 50 份要約 139 天 | 交接 | |
 | U3 | 升版，`refresh: {made_by: [...]}` | B8 | 同 U2，只限列出的版本。列了採用中的版本等於沒列，也沒有訊息 | 涵蓋 | |
 | U4 | 第一次重刷還沒做完，第二次採用就來了 | B8 | 只看最新一次的範圍；之後的 `none` 會停掉之前 `all` 剩下的部分 | 涵蓋 | |
 | U5 | 重刷失敗 | B8 B6.4 | 舊 revision 繼續提供；Source 看不到（`initiator: platform`）。#98 的表只對「沒有 Canonical Revision」的列寫了重試上限：照字面，失敗的重刷每次掃描都重開 | 缺口 | M12 |
@@ -113,8 +113,8 @@
 
 | 編號 | 情境 | 決策 | 結果 | 狀態 | 發現 |
 |---|---|---|---|---|---|
-| W1 | 退版：再採用 N，`withdrawn: [N+1]` | B6.2 | 確認點通過後，一筆交易寫入採用紀錄與作廢項目。新 request 用 N。目前版本是 N+1 做的文件被重做；每次成功一筆 `normal` 事件 | 涵蓋 | |
-| W2 | N+1 的結果在作廢之後才到 | B6.3 | 丟棄：request `succeeded`，沒有 revision、沒有事件，計數。掃描用 N 重跑 | 涵蓋 | |
+| W1 | 退版：再採用 N，`withdrawn: [N+1]` | B6.2 | 確認點通過後，一筆交易寫入採用紀錄與作廢項目。新 request 用 N。目前版本是 N+1 做的文件被重做；每次成功，交接紀錄以 `update` 提高 | 涵蓋 | |
+| W2 | N+1 的結果在作廢之後才到 | B6.3 | 丟棄：request `succeeded`，沒有 revision、不提高交接紀錄，計數。掃描用 N 重跑 | 涵蓋 | |
 | W3 | N+1 的結果和作廢在同一刻 commit | B6.3 | 可能被接受（兩筆交易沒有共同寫入的資料）。之後掃描的作廢規則會重做它。B6.3 在那一刻只是省工，不是保證 | 涵蓋 | L7 |
 | W4 | 在 N+1 之下第一次交、作廢前已接受 | B6.2 | 由 N+1 的內容提供，直到重做成功 | 涵蓋（已知代價） | |
 | W5 | 在 N+1 之下第一次交、作廢時還在跑 | B6.3 | 丟棄，然後重跑。期間 Source 看到 request `succeeded`、沒有內容、沒有 attention；B6 的紀錄寫的是「處理中」 | 缺口 | L6 |
@@ -125,7 +125,7 @@
 | W10 | 重做還沒做完，下一次採用宣告 `refresh: none` | B6.2 | 作廢規則不受範圍影響，繼續做 | 涵蓋 | |
 | W11 | 宣告採用一個作廢的版本 | B6.2 #261 | 拒絕：exit 非 0、計數、什麼都不寫 | 涵蓋 | |
 | W12 | 降版卻沒處理較高的版本 | B6.2 #261 | 同樣拒絕 | 涵蓋 | |
-| W13 | 把錯的版本放進 `withdrawn` | #261 | 不能撤銷；它做的每份文件都被重做（事件 `normal`）；那個版本永遠不能再採用 | 缺口 | L10 |
+| W13 | 把錯的版本放進 `withdrawn` | #261 | 不能撤銷；它做的每份文件都被重做（交接紀錄以 `update` 提高）；那個版本永遠不能再採用 | 缺口 | L10 |
 | W14 | 退回一個 worker 已退役的版本 | B8 | 在確認點等，直到 build 回來且 current | 涵蓋 | |
 | W15 | 模型服務中斷時退版 | B8 #261 | B7、B9 之下確認點的測試 workflow 過不了。能不能重用之前通過的結果，#261 還沒定。作廢跟著一起等 | 交接 | M10 |
 | W16 | 作廢一個較舊的版本，但不降版 | B6.2 | 允許；它做的文件用採用中的版本重做 | 涵蓋 | |

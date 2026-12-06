@@ -12,9 +12,15 @@ A broker such as NATS JetStream was considered and deferred, not rejected. It
 would replace the projections' pulling with pushed messages, which costs little
 at this load. It does not remove the platform's records: the authoritative
 facts commit in PostgreSQL, so publishing them needs an outbox and a relay
-beside them, and the answer before a write, the `deleted` judgment, a Source's
-rows and "only the latest target" still read the records; a broker could take
-over the dispatch only (the answer the user accepted, ADR-0018). It adds a
+beside them (the
+[dual-write problem](https://milanjovanovic.tech/blog/outbox-pattern-dual-write-problem);
+a [wallet event backbone on NATS JetStream](https://nats.io/blog/brosettlement-building-a-wallet-event-backbone-with-nats-jetstream/)
+keeps PostgreSQL as the source of truth and relays after commit), and the
+answer before a write, the `deleted` judgment, the rows of a Source's requests
+and "only the latest target" still read the records; a broker could take over
+the dispatch only (the answer the user accepted, on F3, in
+[ADR-0018](0018-platform-holds-handoff-state-thin-projection-side.md)'s list of
+the user's reasons). It adds a
 second access-control surface, because a message's identities reveal that a
 Document exists in a Resource. Its strongest feature, a durable consumer shared
 by many workers, duplicates what the execution layer already provides for work
@@ -39,10 +45,8 @@ trigger either.
 
 Decided on 2026-10-22 during the
 [publication grilling](https://github.com/davidlinnnn/data-ingestion/issues/55)
-together with a cursor feed, which was removed on 2026-12-07 (#415); this
-record keeps the decision against a broker
-([its last full text](https://github.com/davidlinnnn/data-ingestion/blob/bf0999dcfb59eda31f7a2226ed5af3d0b4ec628a/docs/adr/0009-cursor-feed-change-discovery.md),
-and the [independent review](../research/change-feed-alternatives-2026-11-19/README.md)
-of 2026-11-19). It follows the
+and reviewed on 2026-11-19 by an
+[independent review](../research/change-feed-alternatives-2026-11-19/README.md).
+It follows the
 [admission outbox decision](https://github.com/davidlinnnn/data-ingestion/issues/31)
 that rejected a separate broker for dispatch.

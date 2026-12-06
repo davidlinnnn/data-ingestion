@@ -20,8 +20,7 @@ content, for withdrawal and for rebind), during the review of the
 
 Amended on 2026-12-06 by
 [ADR-0018](0018-platform-holds-handoff-state-thin-projection-side.md) (its
-ruling F3): a projection is offered a removal by the platform instead of
-reading the Change Feed. The cleanup obligation and its time limit are
+ruling F3): the platform offers a projection each removal it owes. The cleanup obligation and its time limit are
 unchanged. The handoff of the
 [specification's §7.4](../design/knowledge-platform-admission-spec.md#74-projection-reports)
 is built (#412 to #415).

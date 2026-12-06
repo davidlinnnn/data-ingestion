@@ -208,8 +208,7 @@ The canonical consumption and publication record (#55 decisions A–E, G1–G9, 
 K1–K2) was deleted on 2026-12-06: its handoff rules are replaced by
 [ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md)
 and the specification's §7.4, and the documents of a replaced decision are not
-kept in the tree. [Its last text](https://github.com/davidlinnnn/data-ingestion/blob/3c264f06c0ee40b0e96de4be2de38cdef91a8a2f/docs/design/knowledge-platform-canonical-consumption.md) is what a "DR §"
-citation means.
+kept in the tree.
 
 [Data-security governance](knowledge-platform-data-security.md) records the #87
 decisions (rounds A–G): the company classification mapped with no classification

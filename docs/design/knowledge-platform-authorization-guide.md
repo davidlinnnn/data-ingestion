@@ -94,7 +94,7 @@ flowchart LR
   ADM -- "check(source, place)<br/>同一個 process" --> AZ
   ADM --> DB
   ADM --> PROC
-  PEP -- "交接：拿該有的文件、寫入前確認、回報<br/>讀 Canonical 內容" --> ADM
+  PEP == "交接：拿該有的文件、寫入前確認、回報<br/>讀 Canonical 內容" ==> ADM
   U -- "問答、看頁面<br/>（使用者的 tSSO token）" --> PEP
   PEP -- "驗證 token<br/>取得帳號 id" --> AUTH
   PEP -- "check、list_resources<br/>（HTTP，讀取端憑證）" --> AZ

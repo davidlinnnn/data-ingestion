@@ -24,7 +24,7 @@ were changed to take the throwaway database password from
 `PART_A_PG_PASSWORD` instead of a literal, to drop a local command wrapper and
 to run from this directory; the experiment logic is unchanged. This is the
 evidence behind A5 and
-[ADR-0009](../../adr/0009-cursor-feed-change-discovery.md).
+[ADR-0009](../../adr/0009-no-broker-between-platform-and-projections.md).
 
 `part_b.py` and `MODEL.md` are the round-1 protocol model. Round 2 imports and
 extends `part_b.py` without changing it. Its round-1 results

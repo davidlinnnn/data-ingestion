@@ -51,8 +51,8 @@ to learn a second list to find out why something failed.
   sees of them is an error on a request.
 - **#55 B1, the readiness part** (a newly added projection does not count until
   its owner reports the Source's backfill complete). It counts at once, so the
-  Source's Documents become `partially_ready` together. The owner's backfill
-  report no longer changes readiness.
+  Source's Documents become `partially_ready` together. There is no backfill
+  report (ADR-0018 E4).
 - **ADR-0014**, the consequence "the status shows `deleted`" at `applied`.
   ADR-0014's decision itself stands: content stops being served through
   projection cleanup, with no serving-time block.
@@ -125,13 +125,12 @@ answers them as follows; each can be changed without touching the model. Points
    while one of its requests waits for a projection.
 6. A projection makes no backfill report: the platform knows the fill from
    the acknowledgements
-   ([ADR-0018](0018-platform-holds-handoff-state-thin-projection-side.md) E4;
-   wording updated 2026-12-07).
+   (reversed by #408 after
+   [ADR-0018](0018-platform-holds-handoff-state-thin-projection-side.md) E4).
 7. A row is computed from the reports until the request is final, so an answer
    can be lost again before settling: after a rebind, or when a new target
    follows a `skipped` (specification §5.5; wording updated 2026-12-07:
-   ADR-0018, under which a Build switch and a repair view no longer move a
-   row).
+   ADR-0018).
 8. A request that ended before the change is built keeps what it showed.
 9. A `delete` request's rows and the Document's `held_by` are recorded at the
    judgment and change no more. A report taken afterwards shows nothing to
