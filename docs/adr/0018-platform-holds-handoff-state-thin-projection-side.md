@@ -19,13 +19,15 @@ designed and simulated in
 so on 1,000 seeds each, and a restore that is not declared does not converge
 ([conclusion](https://github.com/davidlinnnn/data-ingestion/issues/406#issuecomment-7456996192),
 [report](https://github.com/davidlinnnn/data-ingestion/blob/prototype/406-handoff-ack-simulation/docs/research/canonical-consumption-validation-2026-10-26/round3-platform-ack/REPORT.md)).
-**It is not written into the specification and not built.** Until
-[#408](https://github.com/davidlinnnn/data-ingestion/issues/408) lands, the
-documents below keep the rules this record replaces, each with a dated note at
-the place:
+**It is written into the specification and not built.**
+[#408](https://github.com/davidlinnnn/data-ingestion/issues/408) wrote it into
+the specification on 2026-12-06 and opened the tickets that build it (#412 to
+#415). Until they are built, the documents below describe what the platform
+does, each with a dated note at the place:
 
 - the [admission specification](../design/knowledge-platform-admission-spec.md):
-  its head, §5.5, §7.1, §7.2, §7.4 and §8;
+  its head, §5.5, §7.1, §7.2, §7.4 and §8 state the new protocol, each with a
+  note that links what the api answers until it is built;
 - the [canonical consumption design record](../design/knowledge-platform-canonical-consumption.md):
   its head note, and each row and paragraph that note lists;
 - the [projection owner guide](../design/knowledge-platform-projection-owner-guide.md)
@@ -43,13 +45,13 @@ the place:
   §3.3, at the place where each first has a projection follow the Change Feed
   (F3).
 
-[CONTEXT.md](../../CONTEXT.md), the
-[design index](../design/README.md), the persistence record's scenarios and
-the design record's §3 and row A1 also describe a projection reading the feed.
-They carry no note; #408 rewrites them.
+[CONTEXT.md](../../CONTEXT.md) carries the new terms, and the persistence
+record's scenarios and the design record's §3 and row A1 carry a dated note
+(#408). The [design index](../design/README.md) still summarizes the design
+record as it was decided.
 
-The specification's §7.4 describes the protocol as built, as did the owner
-guide's last full text.
+The specification's §7.4 states the new protocol; the protocol as built is
+[§7.4 as it read before](https://github.com/davidlinnnn/data-ingestion/blob/15cbfb73df25484e26f1f03273a03db898c6726e/docs/design/knowledge-platform-admission-spec.md#74-projection-reports), and the owner guide's last full text.
 
 **The goal**
 
