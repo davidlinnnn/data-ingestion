@@ -1762,8 +1762,10 @@ obligations); the platform takes no list of the Documents on a page (F2).
 
 While a record's write window is open, the platform offers it to no one, its
 removal included, so a removal waits at most one window behind a write in
-progress (F1). An offer not yet confirmed holds nothing back: when the target
-changes, its token gets `discard`, and a removal is offered at once (D3).
+progress (F1). An offer not yet confirmed holds nothing back: a raise of the
+record's `seq` ends it, its token gets `discard`, and the record is offered
+again at once, a removal included (D3; #406's model ends such an offer the
+same way).
 
 **Reports.** `POST /handoff/v1/reports` (`report`) with
 `{"items": [{"token", "outcome", "error"}]}`, 1 to 1000 items, answers `200`
