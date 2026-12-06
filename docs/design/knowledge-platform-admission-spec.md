@@ -1024,6 +1024,13 @@ is #375's). The reads need `GetObject` on
 `documents/*/revisions/*` and `documents/*/items/*` (#78); storage that refuses
 it answers `403`, which counts as `STORAGE_UNAVAILABLE`, not as lost data.
 
+Dated note, 2026-12-06 (#408): the Reader column says what a reader does under
+the protocol as built, such as reading the Document state again or waiting for
+the next event. The handoff of §7.4 removes those reads and events (#415), and
+what an owner does with an offer whose content read answers `410` or `503`
+`CONTENT_MISSING` is not set yet; it is handed to the main line. Until then the
+column stands as written.
+
 | Situation | Response | Reader |
 |---|---|---|
 | The Document has the revision and storage holds the object | `200` with the bytes | Checks the size and SHA-256 against the headers: a short body is read again; a full-length body whose SHA-256 differs is handled as `CONTENT_MISSING` |
