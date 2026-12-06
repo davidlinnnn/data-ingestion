@@ -1643,9 +1643,11 @@ own (#406 REBIND).
   #406's model. *Decided here.*
 - **Confirmed**: the generation, `seq` and action of the last write the
   confirmation let through, and when its write window ends.
-- **Acknowledged**: the highest-`seq` report taken under the record's
-  generation: its `seq`, its outcome (`done` or `skipped`), its action and its
-  revision.
+- **Acknowledged**: the last acknowledgement taken: the generation it was
+  taken under, its `seq`, its outcome (`done` or `skipped`), its action and
+  its revision. Only an acknowledgement of the projection's current generation
+  counts for owed and possibly held; what a Source is shown reads it whatever
+  its generation (below), so a Reset changes no row.
 - **Served**: the revision of the last `done` of a write. A `done` of a
   removal clears it; a `skipped` and a Reset leave it. What a Source is shown
   reads it (below). *Decided here.*
@@ -1659,8 +1661,9 @@ The projection itself has its current generation, the declarations applied to
 it, and the time of its last `take`. Two values follow, and every rule below
 reads them:
 
-- **Owed**: the acknowledged `seq` is below the record's `seq` (a record that
-  counts as reset has acknowledged nothing), and the target is a revision or
+- **Owed**: the acknowledged `seq` is below the record's `seq`, an
+  acknowledgement of an earlier generation counting as none, and the target is
+  a revision or
   the record is possibly held. A record that never held anything and is owed
   nothing is not offered (#406).
 - **Possibly held**: a write was let through, and the last one let through is
@@ -1707,7 +1710,7 @@ update per record, so two workers that pull at once never get the same record
 | `token` | Opaque, at most 512 characters, bound to the projection that took it; the owner sends it back unchanged. A token of another projection, or one the platform did not issue, is `400` for the whole call (*decided here*) |
 | `document_uid`, `resource_id` | The record's Document and Resource |
 | `action` | `write` or `remove` |
-| `kind` | `removal`; `update`, a day-to-day change; `redo`, from a declared redo, which the owner does not skip because its store already holds that revision; `bulk`, the fill of a newly added projection, or a write offered again after a reset |
+| `kind` | `removal`; `update`, a day-to-day change; `redo`, from a declared redo, which the owner does not skip because its store already holds that revision; `bulk`, the fill of a newly added projection, which the platform follows from the acknowledgements with no report from the team that a Source was read (E4), or a write offered again after a reset |
 | `source_revision_id`, `canonical_revision_id` | The target revision; `null` for a removal |
 
 A record with a pending redo that becomes owed for a day-to-day change is
@@ -1776,10 +1779,11 @@ its own Document (D1, D1′).
 
 - **`done`** is the acknowledgement: the write the confirmation let through for
   this token's `seq` has landed, or the removal is done. It is `taken` when the
-  token's generation is current and its `seq` is above the acknowledged one,
-  and records the token's `seq`, action and revision as acknowledged. The same
-  `seq` again is `ignored` (a resend); a lower one is `ignored` and changes
-  nothing (#406 ABA, NC2). A `done` is taken only when the last write let
+  token's generation is current and its `seq` is above the acknowledged one
+  (an acknowledgement of an earlier generation counting as none), and records
+  the token's generation, `seq`, action and revision as acknowledged. The same
+  generation and `seq` again is `ignored` (a resend); a lower `seq` is
+  `ignored` and changes nothing (#406 ABA, NC2). A `done` is taken only when the last write let
   through has the token's generation and `seq`; any other is `refused`,
   `UNCONFIRMED`, and changes nothing. A store that already holds the target
   still asks first, then reports, as #406's owner did (SC22, B4); its model
@@ -1919,13 +1923,16 @@ records it affects, or false for the number last applied. A lower number is
 a Document when the record in the Document's current Resource holds it as
 served (The record, above): it keeps serving it while it writes a newer one,
 after a `skipped`, and across a reset, until a later `done` replaces or clears
-it. A reset voids acknowledgements for the handoff and the deletion judgment,
-not what a Source is shown (F5). *Decided here.* §5.5 computes the rows, §7.1
+it. A row reads the record's last acknowledgement and the error of its last
+`failed`, whatever their generation. A reset voids acknowledgements for the
+handoff and the deletion judgment, not what a Source is shown (F5). *Decided
+here.* §5.5 computes the rows, §7.1
 readiness and §7.2 the judgments from that; §8 judges a deletion from possibly
 held: a Document is `deleted` when none of its records, for any projection,
 is possibly held. A projection that does not pull, a reset not yet
-acknowledged, and an open write window each hold back only their own records:
-nothing pauses platform-wide (B2, F5, F1).
+acknowledged, and an open write window each hold back only their own records
+(B2, F5, F1). The one platform-wide stop is a declared restore of the
+platform's database not yet applied (Declarations, above).
 
 **Retention.** Records are kept, a removed Document's included, until the
 projection's retirement (#406's seventh condition). A store restored to a backup
@@ -1963,11 +1970,9 @@ with `w: majority` and `j: true` (#239). A failover that loses writes already
 answered is a rewind of the platform's database and is declared as a restore.
 *Decided here.* A Document, or a rebind, created after the backup point of a
 restored database is unknown to it: its records are lost with it, and nothing
-offers its removal. The restore's procedure already lists the `documents/`
-prefixes that have no record (canonical persistence §7.2); their
-`document_uid`s go to each projection's team to remove from its store (#78).
-A rebind made after the backup point is not found that way and stays a known
-limit; #406's model covered neither case (ADR-0018, Open).
+offers its removal, so a projection may keep a copy of it. This is a known
+limit, not handled here; #406's model did not cover it (ADR-0018, Open), and
+how a restore finds such copies is handed to the main line.
 
 **Logs and metrics.** Each call's log line carries `projection`, `operation`
 and its counts, and per item `document_uid`, `resource_id`, `seq`, `action`,
@@ -1983,9 +1988,9 @@ the `api` exports, as the adoption gauges (§3), read with `max` across the api
 pods: `kp_handoff_owed` (also by `kind`), `kp_handoff_oldest_owed_seconds`,
 `kp_handoff_seconds_since_pull`, `kp_handoff_records_failing` (five failures or
 more in a row), `kp_handoff_offers_over_24h`, `kp_handoff_raising` and
-`kp_handoff_reset_pending`. Each declaration applied counts in
-`kp_handoff_declarations_applied_total` by `projection` and `kind` (`reset`,
-`redo`, `restore`, `retire`), and the CronJob's run sets
+`kp_handoff_reset_pending`, and `kp_handoff_declaration_applied` by
+`projection` and `kind` (`reset`, `redo`, `restore`, `retire`), the number
+last applied. The CronJob's run sets
 `kp_admission_job_last_run_timestamp_seconds{job="declare"}` (§9), so a run that stops is
 seen, and the restore drill of §13 is read from `kp_handoff_reset_pending`
 (F7a). The alerts of B6, F4 and F6 are rules on these gauges (#78).
@@ -2001,7 +2006,8 @@ the delete request shows `applied` then `enforced`, and the Document shows
 
 Rewritten on 2026-12-06 for [ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md)
 (#408) and not built (#414): the judgment reads the handoff
-records of §7.4, and nothing suspends it platform-wide. Until then
+records of §7.4, and only a declared restore of the platform's database not
+yet applied suspends it platform-wide (§7.4). Until then
 `enforce` judges from the serving facts of Builds and pauses as
 [this section read before](https://github.com/davidlinnnn/data-ingestion/blob/15cbfb73df25484e26f1f03273a03db898c6726e/docs/design/knowledge-platform-admission-spec.md#8-source-deletion).
 
