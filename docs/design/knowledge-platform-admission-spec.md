@@ -1963,9 +1963,11 @@ with `w: majority` and `j: true` (#239). A failover that loses writes already
 answered is a rewind of the platform's database and is declared as a restore.
 *Decided here.* A Document, or a rebind, created after the backup point of a
 restored database is unknown to it: its records are lost with it, and nothing
-offers its removal, so the restore's runbook lists the Documents admitted
-after the backup point for their Sources to send again or delete (#78). #406's
-model did not cover this case (ADR-0018, Open).
+offers its removal. The restore's procedure already lists the `documents/`
+prefixes that have no record (canonical persistence §7.2); their
+`document_uid`s go to each projection's team to remove from its store (#78).
+A rebind made after the backup point is not found that way and stays a known
+limit; #406's model covered neither case (ADR-0018, Open).
 
 **Logs and metrics.** Each call's log line carries `projection`, `operation`
 and its counts, and per item `document_uid`, `resource_id`, `seq`, `action`,
