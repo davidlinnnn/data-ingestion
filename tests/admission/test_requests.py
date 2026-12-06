@@ -105,21 +105,16 @@ async def test_every_admission_record_carries_a_tenant(conn):
         "SELECT t.table_name, c.is_nullable FROM information_schema.tables t"
         " LEFT JOIN information_schema.columns c ON c.table_name = t.table_name"
         " AND c.column_name = 'tenant_id' WHERE t.table_schema = 'public'"
-        " AND t.table_name !~ '^change_feed_[0-9]{6}$'"  # the feed's partitions
     )
 
     assert dict(await cursor.fetchall()) == dict.fromkeys(
         ["batch", "batch_item", "document", "source_revision", "request", "outbox",
-         "idempotency_key", "source", "change_feed", "adoption",
+         "idempotency_key", "source", "adoption",
          "intake_quota", "canonical_revision", "withdrawn_version", "adoption_check",
          "adoption_run", "adoption_status", "handoff_record", "handoff_profile_walk"], "NO",
     ) | {
-        # Platform-wide: a projection reads every tenant's feed (#126) and its Builds serve
-        # them all (#252), a repair or a loss of writes concerns a whole Build (#260), and the
-        # enforce and scan CronJobs measure every tenant (#98).
-        "consumer_cursor": None, "change_feed_horizon": None,
-        "build": None, "serving_fact": None, "projection_attempt": None,
-        "repair_page": None, "writes_lost": None, "job_gauge": None,
+        # Platform-wide: the enforce and scan CronJobs measure every tenant (#98).
+        "job_gauge": None,
         # A projection's handoff serves every tenant, and a restore concerns the platform (#412).
         "handoff_projection": None, "handoff_platform": None,
     }  # fmt: skip
