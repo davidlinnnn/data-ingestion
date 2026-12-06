@@ -12,7 +12,7 @@ import pytest
 from temporalio.client import Client
 from temporalio.worker import Worker
 
-from examples.per_document import Index, IndexActivities, IndexDocuments
+from examples.per_document import Index, IndexActivities, IndexDocuments, IndexRun
 from examples.per_resource import Batching, GenerateWiki, Wiki, WikiActivities, WikiRun
 from kp_sdk.fake_platform import FakePlatform
 from kp_sdk.handoff import Kind, Work
@@ -38,9 +38,11 @@ async def until(condition: Callable[[], bool]) -> None:
 async def index_documents(client: Client, activities: IndexActivities) -> None:
     queue = uuid.uuid4().hex
     async with Worker(
-        client, task_queue=queue, workflows=[IndexDocuments], activities=activities.all()
+        client, task_queue=queue, workflows=[IndexDocuments], activities=activities.activities()
     ):
-        handle = await client.start_workflow(IndexDocuments.run, True, id=queue, task_queue=queue)
+        handle = await client.start_workflow(
+            IndexDocuments.run, IndexRun(until_idle=True), id=queue, task_queue=queue
+        )
         await asyncio.wait_for(handle.result(), LIMIT)
 
 
@@ -109,6 +111,20 @@ async def test_a_declared_redo_is_not_skipped_by_the_owner_whose_program_changed
     assert index.entries["d1"].pipeline == "embed-v2"
 
 
+async def test_a_write_that_arrives_after_the_removal_does_not_bring_the_document_back():
+    clock = Clock()
+    fake, index = platform(clock), Index(now=clock)
+    owner = IndexActivities(fake, index)
+    fake.publish("d1", "r1", "crv-1", b"one")
+    pulled = await owner.take()
+    clock.now += 1
+    fake.delete("d1")
+    removal = await owner.take()
+    await owner.remove(removal.works[0])
+    await owner.write(pulled.works[0], pulled.at)  # the slow write lands last
+    assert index.entries == {} and fake.status("d1", "r1").state == "removed"
+
+
 # Wiki pages per Resource
 
 
@@ -117,7 +133,7 @@ async def generate_wiki(
 ) -> None:
     queue = uuid.uuid4().hex
     async with Worker(
-        client, task_queue=queue, workflows=[GenerateWiki], activities=activities.all()
+        client, task_queue=queue, workflows=[GenerateWiki], activities=activities.activities()
     ):
         handle = await client.start_workflow(
             GenerateWiki.run, WikiRun(batching, until_idle=True), id=queue, task_queue=queue

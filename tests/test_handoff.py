@@ -92,17 +92,19 @@ async def test_a_failed_document_comes_back_after_growing_intervals_and_others_g
     assert intervals == [RETRY, 2 * RETRY, 4 * RETRY]
 
 
-async def test_a_removal_is_handed_over_before_updates(platform):
+async def test_removals_come_first_then_updates_then_bulk_work(platform):
     for uid in ("d1", "d2", "d3"):
         platform.publish(uid, "r1", "crv-1", b"x")
     await platform.done(await platform.take(3))
     platform.publish("d1", "r1", "crv-2", b"x")
     platform.delete("d2")
+    platform.publish("d5", "r1", "crv-1", b"x", first_fill=True)
     platform.publish("d4", "r1", "crv-1", b"x")
-    assert owed(await platform.take(3)) == [
+    assert owed(await platform.take(4)) == [
         ("d2", Kind.REMOVAL, None),
         ("d1", Kind.UPDATE, "crv-2"),
         ("d4", Kind.UPDATE, "crv-1"),
+        ("d5", Kind.BULK, "crv-1"),
     ]
 
 

@@ -77,8 +77,10 @@ class FakePlatform:
         canonical_revision_id: str,
         body: bytes,
         artifacts: dict[str, bytes] | None = None,
+        first_fill: bool = False,
     ) -> None:
-        """A new current revision of `uid` in `resource_id`, owed as an UPDATE."""
+        """A new current revision of `uid` in `resource_id`, owed as an UPDATE; as BULK with
+        `first_fill`, a Document that was there before this projection was added (E4)."""
         with self._lock:
             self._bodies[(uid, canonical_revision_id)] = body
             for reference, data in (artifacts or {}).items():
@@ -87,7 +89,7 @@ class FakePlatform:
                 if other_uid == uid and other_resource != resource_id:
                     self._remove(other)  # moved to another Resource (#205, E5)
             entry = self._entries.setdefault((uid, resource_id), _Entry(target=None))
-            entry.target, entry.bulk, entry.failures = canonical_revision_id, False, 0
+            entry.target, entry.bulk, entry.failures = canonical_revision_id, first_fill, 0
             entry.due, entry.row = self._now(), Row("waiting")
 
     def delete(self, uid: str) -> None:
@@ -120,10 +122,12 @@ class FakePlatform:
             return works
 
     async def content(self, uid: str, canonical_revision_id: str) -> Served:
-        return self._served(self._bodies.get((uid, canonical_revision_id)))
+        with self._lock:
+            return self._served(self._bodies.get((uid, canonical_revision_id)))
 
     async def artifact(self, uid: str, canonical_revision_id: str, reference: str) -> Served:
-        return self._served(self._artifacts.get((uid, canonical_revision_id, reference)))
+        with self._lock:
+            return self._served(self._artifacts.get((uid, canonical_revision_id, reference)))
 
     async def done(self, works: Sequence[Work]) -> None:
         self._settle(works, Row("done"))

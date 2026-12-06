@@ -21,14 +21,14 @@
 ## 平台做的
 
 - 沒回報的文件，等待時限過後再交一次（B4、B5）。你不保存讀取位置。
-- 同一份文件同一時間只在一個 worker 手上；多個 worker 可以同時拉（E3）。
+- 同一份文件同一時間只在一個 worker 手上；多個 worker 可以同時拉（E3）。例外是移除：它不等還在你手上的更新（D3），所以會同時交出去（見義務 3）。
 - 只交這個 projection 該有的文件；Source 不再要它時交付移除（E5）。新加入的 projection 補齊多少，平台從 ack 得知（E4）。
 
 ## 你的義務
 
 1. **重複交付時略過。** 同一版再交給你時，讀一次自己的儲存就回報 `done`。比的是 `canonical_revision_id` 加上你自己的程式版本：改了處理方式就換版本、部署，再宣告 `redo_all`，否則重做會被略過。
 2. **移除要清掉手上每一份資料**，包括你為了切換或退回保留的那幾份（C0）。
-3. **已刪除的文件不能被晚到的寫入寫回去。** 移除不等你的湊批（D3），所以一批裡的文件可能先被移除；寫入時檢查它在交給你之後有沒有被移除，被移除的不寫也不回報。
+3. **已刪除的文件不能被晚到的寫入寫回去。** 移除不等你的湊批（D3），所以一批裡的文件可能先被移除；寫入時檢查它在交給你之後有沒有被移除，被移除的不寫也不回報。兩個時間用同一個時鐘（你資料庫的），交付的時間在拉取之前讀，檢查與寫入在同一個操作裡。
 4. **等待時限要涵蓋湊批的時間**，加上生成的時間；涵蓋不了就定期回報 `working`（D3、B5）。
 5. **只 ack 真的做進去的。** 一次生成裡失敗的那篇回報 `failed`，頁上保留它的舊內容（D2）；已刪除的文件不能留在頁上。
 
@@ -46,9 +46,8 @@
             await self.handoff.done([work])  # handed over again: one read, no costly work (A2)
             return
         served = await self.handoff.content(work.uid, work.canonical_revision_id)
-        entry = Entry(
-            work.resource_id, work.canonical_revision_id, self.pipeline, embed(served.body.decode())
-        )
+        vector = await asyncio.to_thread(embed, served.body.decode())  # off the event loop
+        entry = Entry(work.resource_id, work.canonical_revision_id, self.pipeline, vector)
         if self.index.put(work.uid, entry, taken_at):
             await self.handoff.done([work])
 ```

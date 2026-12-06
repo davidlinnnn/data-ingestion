@@ -8,6 +8,7 @@ again is the backstop (B4).
 
 import asyncio
 import time
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import timedelta
 
@@ -20,9 +21,22 @@ with workflow.unsafe.imports_passed_through():
 
 PIPELINE = "embed-v1"  # bump it with a change to your processing, deploy, then declare redo_all
 TAKE = 20  # Documents per pull
-ROUNDS = 500  # pulls before continue-as-new, to keep the history short
-IDLE = timedelta(seconds=5)
 STEP = timedelta(minutes=5)
+
+
+@dataclass(frozen=True)
+class IndexRun:
+    """The workflow's one input: workflow code reads no module state a later build could change."""
+
+    until_idle: bool = False  # return once nothing is owed (a scheduled drain)
+    rounds: int = 500  # pulls before continue-as-new, to keep the history short
+    idle: float = 5.0  # seconds between pulls when nothing came
+
+
+@dataclass(frozen=True)
+class Pulled:
+    works: list[Work]
+    at: float  # by the store's clock, read before the pull, so a later removal is later
 
 
 @dataclass(frozen=True)
@@ -36,7 +50,8 @@ class Entry:
 class Index:
     """Stand-in for your own store."""
 
-    def __init__(self) -> None:
+    def __init__(self, now: Callable[[], float] = time.time) -> None:
+        self.now = now  # your database's clock: the one both times below are read from
         self.entries: dict[str, Entry] = {}
         self.removed_at: dict[tuple[str, str], float] = {}
         self.reads = 0
@@ -57,7 +72,7 @@ class Index:
         held = self.entries.get(uid)
         if held and held.resource_id == resource_id:  # a move leaves the new Resource's entry
             del self.entries[uid]
-        self.removed_at[(uid, resource_id)] = time.time()
+        self.removed_at[(uid, resource_id)] = self.now()
 
 
 def embed(text: str) -> list[float]:
@@ -70,8 +85,9 @@ class IndexActivities:
         self.handoff, self.index, self.pipeline = handoff, index, pipeline
 
     @activity.defn
-    async def take(self) -> list[Work]:
-        return await self.handoff.take(TAKE)
+    async def take(self) -> Pulled:
+        at = self.index.now()
+        return Pulled(await self.handoff.take(TAKE), at)
 
     @activity.defn
     async def write(self, work: Work, taken_at: float) -> None:
@@ -82,9 +98,8 @@ class IndexActivities:
             await self.handoff.done([work])  # handed over again: one read, no costly work (A2)
             return
         served = await self.handoff.content(work.uid, work.canonical_revision_id)
-        entry = Entry(
-            work.resource_id, work.canonical_revision_id, self.pipeline, embed(served.body.decode())
-        )
+        vector = await asyncio.to_thread(embed, served.body.decode())  # off the event loop
+        entry = Entry(work.resource_id, work.canonical_revision_id, self.pipeline, vector)
         if self.index.put(work.uid, entry, taken_at):
             await self.handoff.done([work])
 
@@ -97,30 +112,28 @@ class IndexActivities:
     async def give_up(self, work: Work, reason: str) -> None:
         await self.handoff.failed([work], reason)  # handed over again later (B6)
 
-    def all(self) -> list:
+    def activities(self) -> list:
         return [self.take, self.write, self.remove, self.give_up]
 
 
 @workflow.defn
 class IndexDocuments:
     @workflow.run
-    async def run(self, until_idle: bool = False) -> None:
-        """Pulls for good; with `until_idle`, returns once nothing is owed (a scheduled drain)."""
-        for _ in range(ROUNDS):
-            works = await workflow.execute_activity_method(
+    async def run(self, run: IndexRun) -> None:
+        for _ in range(run.rounds):
+            pulled = await workflow.execute_activity_method(
                 IndexActivities.take, start_to_close_timeout=STEP
             )
-            if not works:
-                if until_idle:
+            if not pulled.works:
+                if run.until_idle:
                     return
-                await workflow.sleep(IDLE)
+                await workflow.sleep(run.idle)
                 continue
-            taken_at = workflow.now().timestamp()
-            removals = [w for w in works if w.kind == Kind.REMOVAL]
+            removals = [w for w in pulled.works if w.kind == Kind.REMOVAL]
             await asyncio.gather(*(self._step(IndexActivities.remove, w) for w in removals))
-            writes = [w for w in works if w.kind != Kind.REMOVAL]
-            await asyncio.gather(*(self._step(IndexActivities.write, w, taken_at) for w in writes))
-        workflow.continue_as_new(until_idle)
+            writes = [w for w in pulled.works if w.kind != Kind.REMOVAL]
+            await asyncio.gather(*(self._step(IndexActivities.write, w, pulled.at) for w in writes))
+        workflow.continue_as_new(run)
 
     async def _step(self, step, work: Work, *args: object) -> None:
         try:

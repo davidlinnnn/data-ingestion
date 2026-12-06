@@ -10,6 +10,7 @@ handled at once, never behind a batch (D3). The wait configured for the projecti
 
 import asyncio
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import timedelta
 
@@ -18,11 +19,11 @@ from temporalio.common import RetryPolicy
 from temporalio.exceptions import ActivityError
 
 with workflow.unsafe.imports_passed_through():
+    from kp_sdk import PlatformError
     from kp_sdk.handoff import Handoff, Kind, Progress, Work
 
 PIPELINE = "wiki-v1"  # bump it with a change to your generation, deploy, then declare redo_all
 TAKE = 50
-ROUNDS = 500  # pulls before continue-as-new, to keep the history short
 STEP = timedelta(minutes=30)
 
 
@@ -34,17 +35,25 @@ class Batching:
 
 
 @dataclass(frozen=True)
+class Pulled:
+    works: list[Work]
+    at: float  # by the store's clock, read before the pull, so a later removal is later
+
+
+@dataclass(frozen=True)
 class Taken:
     work: Work
-    at: float  # when it was handed over, by the workflow's clock
+    at: float  # Pulled.at
+    queued: float  # by the workflow's clock, for the batching window
 
 
 @dataclass(frozen=True)
 class WikiRun:
-    """The workflow's one input, so a new field never shifts a positional argument."""
+    """The workflow's one input: workflow code reads no module state a later build could change."""
 
     batching: Batching
     until_idle: bool = False  # return once nothing is owed, waiting or running
+    rounds: int = 500  # pulls before continue-as-new, to keep the history short
     waiting: list[Taken] = field(default_factory=list)  # carried across continue-as-new
 
 
@@ -58,7 +67,8 @@ class Entry:
 class Wiki:
     """Stand-in for your own store: what each Document gave, and the pages made from it."""
 
-    def __init__(self) -> None:
+    def __init__(self, now: Callable[[], float] = time.time) -> None:
+        self.now = now  # your database's clock: the one both times below are read from
         self.entries: dict[tuple[str, str], Entry] = {}  # (resource_id, uid)
         self.pages: dict[tuple[str, str], str] = {}  # (resource_id, page name)
         self.removed_at: dict[tuple[str, str], float] = {}
@@ -77,7 +87,7 @@ class Wiki:
 
     def remove(self, resource_id: str, uid: str) -> None:
         self.entries.pop((resource_id, uid), None)
-        self.removed_at[(resource_id, uid)] = time.time()
+        self.removed_at[(resource_id, uid)] = self.now()
         self._pages(resource_id)
 
     def _pages(self, resource_id: str) -> None:
@@ -96,8 +106,9 @@ class WikiActivities:
         self.handoff, self.wiki, self.pipeline = handoff, wiki, pipeline
 
     @activity.defn
-    async def take(self) -> list[Work]:
-        return await self.handoff.take(TAKE)
+    async def take(self) -> Pulled:
+        at = self.wiki.now()
+        return Pulled(await self.handoff.take(TAKE), at)
 
     @activity.defn
     async def remove(self, work: Work) -> None:
@@ -118,9 +129,12 @@ class WikiActivities:
                 new[t.work.uid] = (held, t.at)  # handed over again: no costly work (A2)
                 continue
             try:
-                text = summarize((await self.handoff.content(t.work.uid, revision)).body)
+                body = (await self.handoff.content(t.work.uid, revision)).body
+                text = await asyncio.to_thread(summarize, body)  # off the event loop
             except UnicodeDecodeError:
                 unreadable.append(t.work)
+                continue
+            except PlatformError:  # removed meanwhile, or lost: handed over again if still owed
                 continue
             new[t.work.uid] = (Entry(revision, self.pipeline, text), t.at)
         written = self.wiki.publish(resource_id, new)
@@ -132,7 +146,7 @@ class WikiActivities:
     async def give_up(self, works: list[Work], reason: str) -> None:
         await self.handoff.failed(works, reason)
 
-    def all(self) -> list:
+    def activities(self) -> list:
         return [self.take, self.remove, self.generate, self.give_up]
 
 
@@ -145,33 +159,38 @@ class GenerateWiki:
         for t in run.waiting:
             queues.setdefault(t.work.resource_id, []).append(t)
         running: set[asyncio.Task] = set()
-        for _ in range(ROUNDS):
-            works = await workflow.execute_activity_method(
+        for _ in range(run.rounds):
+            pulled = await workflow.execute_activity_method(
                 WikiActivities.take, start_to_close_timeout=STEP
             )
             now = workflow.now().timestamp()
-            for work in works:
-                if work.kind == Kind.REMOVAL:
-                    running.add(asyncio.create_task(self._step(WikiActivities.remove, [work])))
-                    continue
+            for work in pulled.works:
                 queue = queues.setdefault(work.resource_id, [])
-                queue[:] = [t for t in queue if t.work.uid != work.uid] + [Taken(work, now)]
+                queue[:] = [t for t in queue if t.work.uid != work.uid]
+                if work.kind == Kind.REMOVAL:  # at once, never behind a batch (D3)
+                    step = self._step(WikiActivities.remove, [work], [work])
+                    running.add(asyncio.create_task(step))
+                else:
+                    queue.append(Taken(work, pulled.at, now))
+                if not queue:
+                    del queues[work.resource_id]
             for resource_id, queue in list(queues.items()):
-                if len(queue) >= batching.size or now - queue[0].at >= batching.window:
+                if len(queue) >= batching.size or now - queue[0].queued >= batching.window:
                     del queues[resource_id]
-                    step = self._step(WikiActivities.generate, [resource_id, queue])
+                    step = self._step(
+                        WikiActivities.generate, [resource_id, queue], [t.work for t in queue]
+                    )
                     running.add(asyncio.create_task(step))
             running = {task for task in running if not task.done()}
-            if not works:
+            if not pulled.works:
                 if run.until_idle and not queues and not running:
                     return
                 await workflow.sleep(batching.poll)
         await asyncio.gather(*running)
-        workflow.continue_as_new(
-            WikiRun(batching, run.until_idle, [t for q in queues.values() for t in q])
-        )
+        waiting = [t for q in queues.values() for t in q]
+        workflow.continue_as_new(WikiRun(batching, run.until_idle, run.rounds, waiting))
 
-    async def _step(self, step, args: list) -> None:
+    async def _step(self, step, args: list, works: list[Work]) -> None:
         try:
             await workflow.execute_activity_method(
                 step,
@@ -180,7 +199,6 @@ class GenerateWiki:
                 retry_policy=RetryPolicy(maximum_attempts=3),
             )
         except ActivityError:  # Temporal's retries are spent; the platform takes over
-            works = [t.work for t in args[1]] if step is WikiActivities.generate else args
             await workflow.execute_activity_method(
                 WikiActivities.give_up, args=[works, "STEP_FAILED"], start_to_close_timeout=STEP
             )
