@@ -47,8 +47,8 @@ does, each with a dated note at the place:
 
 [CONTEXT.md](../../CONTEXT.md) carries the new terms, and the persistence
 record's scenarios and the design record's §3 and row A1 carry a dated note
-(#408). The [design index](../design/README.md) still summarizes the design
-record as it was decided.
+(#408), and the [design index](../design/README.md) points from its summary
+of the design record to this record.
 
 The specification's §7.4 states the new protocol; the protocol as built is
 [§7.4 as it read before](https://github.com/davidlinnnn/data-ingestion/blob/15cbfb73df25484e26f1f03273a03db898c6726e/docs/design/knowledge-platform-admission-spec.md#74-projection-reports), and the owner guide's last full text.
