@@ -1,0 +1,43 @@
+{
+ "image": "n-plain.png",
+ "kind": "axis",
+ "axis": "numeric",
+ "values": [
+  {
+   "series": null,
+   "category": null,
+   "x": 100.0,
+   "value": 33.4
+  },
+  {
+   "series": null,
+   "category": null,
+   "x": 200.0,
+   "value": 31.3
+  },
+  {
+   "series": null,
+   "category": null,
+   "x": 300.0,
+   "value": 31.3
+  },
+  {
+   "series": null,
+   "category": null,
+   "x": 400.0,
+   "value": 33.5
+  },
+  {
+   "series": null,
+   "category": null,
+   "x": 500.0,
+   "value": 35.9
+  },
+  {
+   "series": null,
+   "category": null,
+   "x": 600.0,
+   "value": 38.2
+  }
+ ]
+}

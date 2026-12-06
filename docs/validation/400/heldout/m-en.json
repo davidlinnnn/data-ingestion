@@ -1,0 +1,79 @@
+{
+ "image": "m-en.png",
+ "kind": "axis",
+ "axis": "month",
+ "values": [
+  {
+   "series": "2024",
+   "category": "Jan",
+   "x": null,
+   "value": 40
+  },
+  {
+   "series": "2024",
+   "category": "Feb",
+   "x": null,
+   "value": 45
+  },
+  {
+   "series": "2024",
+   "category": "Mar",
+   "x": null,
+   "value": 42
+  },
+  {
+   "series": "2024",
+   "category": "Apr",
+   "x": null,
+   "value": 49
+  },
+  {
+   "series": "2024",
+   "category": "May",
+   "x": null,
+   "value": 58
+  },
+  {
+   "series": "2024",
+   "category": "Jun",
+   "x": null,
+   "value": 43
+  },
+  {
+   "series": "2025",
+   "category": "Jan",
+   "x": null,
+   "value": 37
+  },
+  {
+   "series": "2025",
+   "category": "Feb",
+   "x": null,
+   "value": 41
+  },
+  {
+   "series": "2025",
+   "category": "Mar",
+   "x": null,
+   "value": 44
+  },
+  {
+   "series": "2025",
+   "category": "Apr",
+   "x": null,
+   "value": 45
+  },
+  {
+   "series": "2025",
+   "category": "May",
+   "x": null,
+   "value": 48
+  },
+  {
+   "series": "2025",
+   "category": "Jun",
+   "x": null,
+   "value": 31
+  }
+ ]
+}

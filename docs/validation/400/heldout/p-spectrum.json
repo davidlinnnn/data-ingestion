@@ -1,0 +1,17 @@
+{
+ "image": "p-spectrum.png",
+ "kind": "description",
+ "truth": {
+  "peaks": [
+   {
+    "x_nm": 468,
+    "y": 0.95
+   },
+   {
+    "x_nm": 612,
+    "y": 0.6
+   }
+  ],
+  "x_ticks": "400 to 700 every 50"
+ }
+}

@@ -1,0 +1,43 @@
+{
+ "image": "z-hours.png",
+ "kind": "axis",
+ "axis": "zero-padded number",
+ "values": [
+  {
+   "series": null,
+   "category": "07",
+   "x": null,
+   "value": 16
+  },
+  {
+   "series": null,
+   "category": "08",
+   "x": null,
+   "value": 18
+  },
+  {
+   "series": null,
+   "category": "09",
+   "x": null,
+   "value": 16
+  },
+  {
+   "series": null,
+   "category": "10",
+   "x": null,
+   "value": 14
+  },
+  {
+   "series": null,
+   "category": "11",
+   "x": null,
+   "value": 15
+  },
+  {
+   "series": null,
+   "category": "12",
+   "x": null,
+   "value": 14
+  }
+ ]
+}

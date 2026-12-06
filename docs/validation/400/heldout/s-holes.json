@@ -1,0 +1,14 @@
+{
+ "image": "s-holes.jpg",
+ "kind": "description",
+ "scale_bar": {
+  "text": "200 nm",
+  "length_px": 160,
+  "image_width_px": 960
+ },
+ "truth": {
+  "hole_diameter_nm": 68,
+  "pitch_nm": 120,
+  "pattern": "staggered array of round contact holes"
+ }
+}

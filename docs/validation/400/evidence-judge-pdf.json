@@ -1,0 +1,55 @@
+{
+ "replaces": "evidence-judge.json pdf_new and pdf_211_run1 (crop-only judge)",
+ "pack_02": "answers-rerun/02.json (fresh judge, unchanged pack) replaces answers/02.json",
+ "controls_caught_first_run": {
+  "number": [
+   3,
+   3
+  ],
+  "swap": [
+   2,
+   3
+  ]
+ },
+ "controls_caught_by_the_judge": {
+  "number": [
+   3,
+   3
+  ],
+  "swap": [
+   3,
+   3
+  ]
+ },
+ "controls_pass_bar": true,
+ "controls_read_by_the_reader": {
+  "P013": "FAIL"
+ },
+ "unread_judge_fails": [],
+ "pass": {
+  "final": {
+   "caption": 18,
+   "description": 18
+  },
+  "211": {
+   "caption": 18,
+   "description": 17
+  }
+ },
+ "pass_bar": true,
+ "fails": [
+  {
+   "id": "p11-3aec377edcee",
+   "source": "211",
+   "caption_judge": "PASS",
+   "caption": "PASS",
+   "caption_errors": [],
+   "description_judge": "FAIL",
+   "description": "FAIL",
+   "description_errors": [
+    "says GRPO adds the smaller increment in every bar; in Llama J the GRPO segment exceeds PPO's"
+   ],
+   "gold_index": 16
+  }
+ ]
+}

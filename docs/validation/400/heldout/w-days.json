@@ -1,0 +1,49 @@
+{
+ "image": "w-days.png",
+ "kind": "axis",
+ "axis": "weekday",
+ "values": [
+  {
+   "series": null,
+   "category": "Mon",
+   "x": null,
+   "value": 15
+  },
+  {
+   "series": null,
+   "category": "Tue",
+   "x": null,
+   "value": 20
+  },
+  {
+   "series": null,
+   "category": "Wed",
+   "x": null,
+   "value": 12
+  },
+  {
+   "series": null,
+   "category": "Thu",
+   "x": null,
+   "value": 14
+  },
+  {
+   "series": null,
+   "category": "Fri",
+   "x": null,
+   "value": 16
+  },
+  {
+   "series": null,
+   "category": "Sat",
+   "x": null,
+   "value": 18
+  },
+  {
+   "series": null,
+   "category": "Sun",
+   "x": null,
+   "value": 7
+  }
+ ]
+}

@@ -1,5 +1,6 @@
 """#391: one set of figure_type definitions, the same in both Picture Interpretation packages and
-in the content specification §3.3, added to prompts that otherwise stay as validated."""
+in the content specification §3.3, added to prompts that otherwise stay as validated (#400
+validated the label roles and MEASUREMENTS it changed in both)."""
 
 import hashlib
 import json
@@ -13,14 +14,15 @@ from kp_canonicalization.methods import standalone_picture_interpretation as sta
 
 SPEC = Path(__file__).parents[1] / "docs/design/knowledge-platform-canonical-content-spec.md"
 PACKAGES = [pdf, standalone]
-# sha256 of each PROMPT and of the schema at b4f49c16, before #391 added the definitions and map
+# sha256 of each PROMPT without the definitions, and of the schema without map, as #400
+# validated them (docs/validation/400); #391's were taken at b4f49c16
 PROMPT_BEFORE = {
-    "picture-interpretation": "a737c86967abfd5156a3cfeac8ed3f61b7684ca7a93896d9c6baba70c0319fdc",
+    "picture-interpretation": "471c54b7065c8b3d7d1e34f439d29a3647a280f59eba3c8474c7ce83c09c962c",
     "standalone-picture-interpretation": (
-        "29b1b868a3407428ccdfb4dc9ad9234a38d00ce8bd1b8349737d649eff3a5807"
+        "f192d7d3983eb4afc92687284216d4139736c7d6d07f4add36d0e5a2ad6d7898"
     ),
 }
-SCHEMA_BEFORE = "6fa1d77528105aeeee2dd7f4403156770c42ff4323b42d50864ca40f546e2819"
+SCHEMA_BEFORE = "fa939a3123c538f17b6fa57a849ece1385b38800af79a32ff085bdecf45010cc"
 TYPES_BEFORE = ["chart", "diagram", "photo", "screenshot", "table", "other"]
 
 
@@ -30,7 +32,15 @@ def sha256(text: str) -> str:
 
 def picture_interpretation_section() -> str:
     text = SPEC.read_text()
-    return text[text.index("**Picture Interpretation.**") : text.index("**Tables.**")]
+    return text[text.index("**Picture Interpretation.**") : text.index("**Chart values.**")]
+
+
+def test_the_specification_has_a_row_for_each_chart_values_field():
+    text = SPEC.read_text()
+    section = text[text.index("**Chart values.**") : text.index("**Tables.**")]
+    listed = re.findall(r"^\| `(\w+)` \| ", section, flags=re.MULTILINE)
+    assert listed == list(pdf.ChartValue.model_fields)
+    assert set(pdf.ROLES) <= set(listed)
 
 
 def test_both_packages_carry_the_same_definitions_and_types():
@@ -38,6 +48,8 @@ def test_both_packages_carry_the_same_definitions_and_types():
     assert pdf.DEFINITIONS == standalone.DEFINITIONS
     assert pdf.RULES == standalone.RULES
     assert pdf.FIGURE_TYPE_TEXT == standalone.FIGURE_TYPE_TEXT
+    assert pdf.ROLES == standalone.ROLES
+    assert pdf.MEASUREMENTS == standalone.MEASUREMENTS
     assert list(pdf.DEFINITIONS) == list(pdf.FIGURE_TYPES)
     assert "map" in pdf.FIGURE_TYPES
 
@@ -56,6 +68,7 @@ def test_the_specification_lists_the_same_types_with_the_same_words():
 @pytest.mark.parametrize("method", PACKAGES, ids=lambda m: m.ID)
 def test_the_prompt_is_the_validated_one_plus_the_definitions_only(method):
     assert method.PROMPT.count(method.FIGURE_TYPE_TEXT) == 1
+    assert method.PROMPT.count(method.MEASUREMENTS) == 1
     assert sha256(method.PROMPT.replace(method.FIGURE_TYPE_TEXT, "")) == PROMPT_BEFORE[method.ID]
 
 

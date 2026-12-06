@@ -1,0 +1,43 @@
+{
+ "image": "y-bars.png",
+ "kind": "axis",
+ "axis": "year (numeric)",
+ "values": [
+  {
+   "series": null,
+   "category": null,
+   "x": 2019.0,
+   "value": 70
+  },
+  {
+   "series": null,
+   "category": null,
+   "x": 2020.0,
+   "value": 67
+  },
+  {
+   "series": null,
+   "category": null,
+   "x": 2021.0,
+   "value": 72
+  },
+  {
+   "series": null,
+   "category": null,
+   "x": 2022.0,
+   "value": 67
+  },
+  {
+   "series": null,
+   "category": null,
+   "x": 2023.0,
+   "value": 59
+  },
+  {
+   "series": null,
+   "category": null,
+   "x": 2024.0,
+   "value": 50
+  }
+ ]
+}

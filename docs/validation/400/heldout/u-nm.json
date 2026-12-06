@@ -1,0 +1,79 @@
+{
+ "image": "u-nm.png",
+ "kind": "axis",
+ "axis": "unit suffix",
+ "values": [
+  {
+   "series": "Recipe A",
+   "category": "10 nm",
+   "x": null,
+   "value": 1.33
+  },
+  {
+   "series": "Recipe A",
+   "category": "20 nm",
+   "x": null,
+   "value": 1.59
+  },
+  {
+   "series": "Recipe A",
+   "category": "30 nm",
+   "x": null,
+   "value": 1.55
+  },
+  {
+   "series": "Recipe A",
+   "category": "40 nm",
+   "x": null,
+   "value": 2.19
+  },
+  {
+   "series": "Recipe A",
+   "category": "50 nm",
+   "x": null,
+   "value": 2.01
+  },
+  {
+   "series": "Recipe A",
+   "category": "60 nm",
+   "x": null,
+   "value": 2.51
+  },
+  {
+   "series": "Recipe B",
+   "category": "10 nm",
+   "x": null,
+   "value": 0.18
+  },
+  {
+   "series": "Recipe B",
+   "category": "20 nm",
+   "x": null,
+   "value": 0.56
+  },
+  {
+   "series": "Recipe B",
+   "category": "30 nm",
+   "x": null,
+   "value": 0.79
+  },
+  {
+   "series": "Recipe B",
+   "category": "40 nm",
+   "x": null,
+   "value": 0.39
+  },
+  {
+   "series": "Recipe B",
+   "category": "50 nm",
+   "x": null,
+   "value": -0.2
+  },
+  {
+   "series": "Recipe B",
+   "category": "60 nm",
+   "x": null,
+   "value": 0.4
+  }
+ ]
+}

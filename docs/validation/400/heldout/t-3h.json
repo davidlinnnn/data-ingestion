@@ -1,0 +1,55 @@
+{
+ "image": "t-3h.png",
+ "kind": "axis",
+ "axis": "time",
+ "values": [
+  {
+   "series": null,
+   "category": "00:00",
+   "x": null,
+   "value": 39
+  },
+  {
+   "series": null,
+   "category": "03:00",
+   "x": null,
+   "value": 33
+  },
+  {
+   "series": null,
+   "category": "06:00",
+   "x": null,
+   "value": 38
+  },
+  {
+   "series": null,
+   "category": "09:00",
+   "x": null,
+   "value": 39
+  },
+  {
+   "series": null,
+   "category": "12:00",
+   "x": null,
+   "value": 35
+  },
+  {
+   "series": null,
+   "category": "15:00",
+   "x": null,
+   "value": 34
+  },
+  {
+   "series": null,
+   "category": "18:00",
+   "x": null,
+   "value": 35
+  },
+  {
+   "series": null,
+   "category": "21:00",
+   "x": null,
+   "value": 31
+  }
+ ]
+}

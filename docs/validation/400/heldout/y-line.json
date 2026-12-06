@@ -1,0 +1,67 @@
+{
+ "image": "y-line.png",
+ "kind": "axis",
+ "axis": "year (numeric)",
+ "values": [
+  {
+   "series": null,
+   "category": null,
+   "x": 2016.0,
+   "value": 110
+  },
+  {
+   "series": null,
+   "category": null,
+   "x": 2017.0,
+   "value": 114
+  },
+  {
+   "series": null,
+   "category": null,
+   "x": 2018.0,
+   "value": 101
+  },
+  {
+   "series": null,
+   "category": null,
+   "x": 2019.0,
+   "value": 98
+  },
+  {
+   "series": null,
+   "category": null,
+   "x": 2020.0,
+   "value": 95
+  },
+  {
+   "series": null,
+   "category": null,
+   "x": 2021.0,
+   "value": 87
+  },
+  {
+   "series": null,
+   "category": null,
+   "x": 2022.0,
+   "value": 82
+  },
+  {
+   "series": null,
+   "category": null,
+   "x": 2023.0,
+   "value": 75
+  },
+  {
+   "series": null,
+   "category": null,
+   "x": 2024.0,
+   "value": 78
+  },
+  {
+   "series": null,
+   "category": null,
+   "x": 2025.0,
+   "value": 78
+  }
+ ]
+}

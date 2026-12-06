@@ -1,0 +1,955 @@
+{
+ "item1_latency_p95": {
+  "image": "s07-fab-it-oncall/assets/latency-p95.png",
+  "points": 24,
+  "bound": 24,
+  "pass": 24,
+  "pass_bar": true
+ },
+ "item2_heldout_axes": {
+  "new": [
+   {
+    "image": "d-between.png",
+    "axis": "date, points between ticks",
+    "keyed_by": "category",
+    "points": 11,
+    "bound": 11,
+    "placed": 11,
+    "values_pass": 11,
+    "answer_points": 11,
+    "answer_layout": {
+     "category": 11
+    },
+    "figure_type": "chart"
+   },
+   {
+    "image": "d-iso.png",
+    "axis": "date",
+    "keyed_by": "category",
+    "points": 7,
+    "bound": 7,
+    "placed": 7,
+    "values_pass": 7,
+    "answer_points": 7,
+    "answer_layout": {
+     "category": 7
+    },
+    "figure_type": "chart"
+   },
+   {
+    "image": "m-en.png",
+    "axis": "month",
+    "keyed_by": "category",
+    "points": 12,
+    "bound": 12,
+    "placed": 12,
+    "values_pass": 12,
+    "answer_points": 12,
+    "answer_layout": {
+     "category": 12
+    },
+    "figure_type": "chart"
+   },
+   {
+    "image": "m-zh.png",
+    "axis": "month",
+    "keyed_by": "category",
+    "points": 12,
+    "bound": 12,
+    "placed": 12,
+    "values_pass": 12,
+    "answer_points": 12,
+    "answer_layout": {
+     "category": 12
+    },
+    "figure_type": "chart"
+   },
+   {
+    "image": "n-plain.png",
+    "axis": "numeric",
+    "keyed_by": "x",
+    "points": 6,
+    "bound": 6,
+    "placed": 6,
+    "values_pass": 6,
+    "answer_points": 6,
+    "answer_layout": {
+     "x": 6
+    },
+    "figure_type": "chart"
+   },
+   {
+    "image": "q-quarters.png",
+    "axis": "quarter",
+    "keyed_by": "category",
+    "points": 6,
+    "bound": 6,
+    "placed": 6,
+    "values_pass": 6,
+    "answer_points": 6,
+    "answer_layout": {
+     "category": 6
+    },
+    "figure_type": "chart"
+   },
+   {
+    "image": "t-3h.png",
+    "axis": "time",
+    "keyed_by": "category",
+    "points": 8,
+    "bound": 8,
+    "placed": 8,
+    "values_pass": 8,
+    "answer_points": 8,
+    "answer_layout": {
+     "category": 8
+    },
+    "figure_type": "chart"
+   },
+   {
+    "image": "t-between.png",
+    "axis": "time, points between ticks",
+    "keyed_by": "category",
+    "points": 26,
+    "bound": 26,
+    "placed": 26,
+    "values_pass": 26,
+    "answer_points": 26,
+    "answer_layout": {
+     "category": 26
+    },
+    "figure_type": "chart"
+   },
+   {
+    "image": "t-minutes.png",
+    "axis": "time",
+    "keyed_by": "category",
+    "points": 10,
+    "bound": 10,
+    "placed": 10,
+    "values_pass": 10,
+    "answer_points": 10,
+    "answer_layout": {
+     "category": 10
+    },
+    "figure_type": "chart"
+   },
+   {
+    "image": "u-nm.png",
+    "axis": "unit suffix",
+    "keyed_by": "category",
+    "points": 12,
+    "bound": 12,
+    "placed": 12,
+    "values_pass": 12,
+    "answer_points": 12,
+    "answer_layout": {
+     "category": 12
+    },
+    "figure_type": "chart"
+   },
+   {
+    "image": "u-seconds.png",
+    "axis": "unit suffix",
+    "keyed_by": "category",
+    "points": 7,
+    "bound": 7,
+    "placed": 7,
+    "values_pass": 7,
+    "answer_points": 7,
+    "answer_layout": {
+     "category": 7
+    },
+    "figure_type": "chart"
+   },
+   {
+    "image": "w-days.png",
+    "axis": "weekday",
+    "keyed_by": "category",
+    "points": 7,
+    "bound": 7,
+    "placed": 7,
+    "values_pass": 7,
+    "answer_points": 7,
+    "answer_layout": {
+     "category": 7
+    },
+    "figure_type": "chart"
+   },
+   {
+    "image": "y-bars.png",
+    "axis": "year (numeric)",
+    "keyed_by": "x",
+    "points": 6,
+    "bound": 6,
+    "placed": 6,
+    "values_pass": 6,
+    "answer_points": 6,
+    "answer_layout": {
+     "x": 6
+    },
+    "figure_type": "chart"
+   },
+   {
+    "image": "y-line.png",
+    "axis": "year (numeric)",
+    "keyed_by": "x",
+    "points": 10,
+    "bound": 10,
+    "placed": 10,
+    "values_pass": 10,
+    "answer_points": 10,
+    "answer_layout": {
+     "x": 10
+    },
+    "figure_type": "chart"
+   },
+   {
+    "image": "z-hours.png",
+    "axis": "zero-padded number",
+    "keyed_by": "category",
+    "points": 6,
+    "bound": 6,
+    "placed": 6,
+    "values_pass": 6,
+    "answer_points": 6,
+    "answer_layout": {
+     "category": 6
+    },
+    "figure_type": "chart"
+   }
+  ],
+  "old": [
+   {
+    "image": "d-between.png",
+    "axis": "date, points between ticks",
+    "keyed_by": "category",
+    "points": 11,
+    "bound": 0,
+    "placed": 0,
+    "values_pass": 0,
+    "answer_points": 11,
+    "answer_layout": {
+     "x": 11
+    },
+    "figure_type": "chart"
+   },
+   {
+    "image": "d-iso.png",
+    "axis": "date",
+    "keyed_by": "category",
+    "points": 7,
+    "bound": 7,
+    "placed": 7,
+    "values_pass": 7,
+    "answer_points": 7,
+    "answer_layout": {
+     "category": 7
+    },
+    "figure_type": "chart"
+   },
+   {
+    "image": "m-en.png",
+    "axis": "month",
+    "keyed_by": "category",
+    "points": 12,
+    "bound": 12,
+    "placed": 12,
+    "values_pass": 12,
+    "answer_points": 12,
+    "answer_layout": {
+     "category": 12
+    },
+    "figure_type": "chart"
+   },
+   {
+    "image": "m-zh.png",
+    "axis": "month",
+    "keyed_by": "category",
+    "points": 12,
+    "bound": 12,
+    "placed": 12,
+    "values_pass": 12,
+    "answer_points": 12,
+    "answer_layout": {
+     "category": 12
+    },
+    "figure_type": "chart"
+   },
+   {
+    "image": "n-plain.png",
+    "axis": "numeric",
+    "keyed_by": "x",
+    "points": 6,
+    "bound": 6,
+    "placed": 6,
+    "values_pass": 6,
+    "answer_points": 6,
+    "answer_layout": {
+     "x": 6
+    },
+    "figure_type": "chart"
+   },
+   {
+    "image": "q-quarters.png",
+    "axis": "quarter",
+    "keyed_by": "category",
+    "points": 6,
+    "bound": 6,
+    "placed": 6,
+    "values_pass": 6,
+    "answer_points": 6,
+    "answer_layout": {
+     "category": 6
+    },
+    "figure_type": "chart"
+   },
+   {
+    "image": "t-3h.png",
+    "axis": "time",
+    "keyed_by": "category",
+    "points": 8,
+    "bound": 8,
+    "placed": 8,
+    "values_pass": 8,
+    "answer_points": 8,
+    "answer_layout": {
+     "category": 8
+    },
+    "figure_type": "chart"
+   },
+   {
+    "image": "t-between.png",
+    "axis": "time, points between ticks",
+    "keyed_by": "category",
+    "points": 26,
+    "bound": 0,
+    "placed": 0,
+    "values_pass": 0,
+    "answer_points": 26,
+    "answer_layout": {
+     "x": 26
+    },
+    "figure_type": "chart"
+   },
+   {
+    "image": "t-minutes.png",
+    "axis": "time",
+    "keyed_by": "category",
+    "points": 10,
+    "bound": 10,
+    "placed": 10,
+    "values_pass": 10,
+    "answer_points": 10,
+    "answer_layout": {
+     "category": 10
+    },
+    "figure_type": "chart"
+   },
+   {
+    "image": "u-nm.png",
+    "axis": "unit suffix",
+    "keyed_by": "category",
+    "points": 12,
+    "bound": 12,
+    "placed": 12,
+    "values_pass": 12,
+    "answer_points": 12,
+    "answer_layout": {
+     "category": 12
+    },
+    "figure_type": "chart"
+   },
+   {
+    "image": "u-seconds.png",
+    "axis": "unit suffix",
+    "keyed_by": "category",
+    "points": 7,
+    "bound": 0,
+    "placed": 0,
+    "values_pass": 0,
+    "answer_points": 7,
+    "answer_layout": {
+     "x": 7
+    },
+    "figure_type": "chart"
+   },
+   {
+    "image": "w-days.png",
+    "axis": "weekday",
+    "keyed_by": "category",
+    "points": 7,
+    "bound": 7,
+    "placed": 7,
+    "values_pass": 7,
+    "answer_points": 7,
+    "answer_layout": {
+     "category": 7
+    },
+    "figure_type": "chart"
+   },
+   {
+    "image": "y-bars.png",
+    "axis": "year (numeric)",
+    "keyed_by": "x",
+    "points": 6,
+    "bound": 6,
+    "placed": 6,
+    "values_pass": 6,
+    "answer_points": 6,
+    "answer_layout": {
+     "x": 6
+    },
+    "figure_type": "chart"
+   },
+   {
+    "image": "y-line.png",
+    "axis": "year (numeric)",
+    "keyed_by": "x",
+    "points": 10,
+    "bound": 10,
+    "placed": 10,
+    "values_pass": 10,
+    "answer_points": 10,
+    "answer_layout": {
+     "x": 10
+    },
+    "figure_type": "chart"
+   },
+   {
+    "image": "z-hours.png",
+    "axis": "zero-padded number",
+    "keyed_by": "category",
+    "points": 6,
+    "bound": 6,
+    "placed": 6,
+    "values_pass": 6,
+    "answer_points": 6,
+    "answer_layout": {
+     "category": 6
+    },
+    "figure_type": "chart"
+   }
+  ],
+  "pass_bar": true
+ },
+ "item3_pdf": {
+  "charts": [
+   {
+    "gold_index": 6,
+    "points": 16,
+    "diagnosis": 16,
+    "formal": 16
+   },
+   {
+    "gold_index": 16,
+    "points": 18,
+    "diagnosis": 18,
+    "formal": 18
+   },
+   {
+    "gold_index": 17,
+    "points": 12,
+    "diagnosis": 8,
+    "formal": 8
+   },
+   {
+    "gold_index": 21,
+    "points": 30,
+    "diagnosis": 30,
+    "formal": 30
+   },
+   {
+    "gold_index": 22,
+    "points": 12,
+    "diagnosis": 12,
+    "formal": 12
+   }
+  ],
+  "diagnosis": 84,
+  "points": 88,
+  "figure": [
+   {
+    "gold_index": 3,
+    "chart_gold": false,
+    "figure_type": "diagram",
+    "caption": true
+   },
+   {
+    "gold_index": 5,
+    "chart_gold": false,
+    "figure_type": "other",
+    "caption": true
+   },
+   {
+    "gold_index": 6,
+    "chart_gold": true,
+    "figure_type": "chart",
+    "caption": true
+   },
+   {
+    "gold_index": 7,
+    "chart_gold": false,
+    "figure_type": "diagram",
+    "caption": true
+   },
+   {
+    "gold_index": 8,
+    "chart_gold": false,
+    "figure_type": "other",
+    "caption": true
+   },
+   {
+    "gold_index": 9,
+    "chart_gold": false,
+    "figure_type": "other",
+    "caption": true
+   },
+   {
+    "gold_index": 10,
+    "chart_gold": false,
+    "figure_type": "other",
+    "caption": true
+   },
+   {
+    "gold_index": 11,
+    "chart_gold": false,
+    "figure_type": "other",
+    "caption": true
+   },
+   {
+    "gold_index": 12,
+    "chart_gold": false,
+    "figure_type": "other",
+    "caption": true
+   },
+   {
+    "gold_index": 13,
+    "chart_gold": false,
+    "figure_type": "other",
+    "caption": true
+   },
+   {
+    "gold_index": 14,
+    "chart_gold": false,
+    "figure_type": "other",
+    "caption": true
+   },
+   {
+    "gold_index": 15,
+    "chart_gold": false,
+    "figure_type": "diagram",
+    "caption": true
+   },
+   {
+    "gold_index": 16,
+    "chart_gold": true,
+    "figure_type": "chart",
+    "caption": true
+   },
+   {
+    "gold_index": 17,
+    "chart_gold": true,
+    "figure_type": "chart",
+    "caption": true
+   },
+   {
+    "gold_index": 18,
+    "chart_gold": true,
+    "figure_type": "chart",
+    "caption": true
+   },
+   {
+    "gold_index": 20,
+    "chart_gold": false,
+    "figure_type": "diagram",
+    "caption": true
+   },
+   {
+    "gold_index": 21,
+    "chart_gold": true,
+    "figure_type": "chart",
+    "caption": true
+   },
+   {
+    "gold_index": 22,
+    "chart_gold": true,
+    "figure_type": "chart",
+    "caption": true
+   }
+  ],
+  "pass_bar": true
+ },
+ "item4_md_charts": {
+  "rows": [
+   {
+    "image": "s01-etch-daily-check/assets/leak-rate-trend.png",
+    "points": 14,
+    "bound": 14,
+    "pass": 14
+   },
+   {
+    "image": "s02-cvd-recipe-change/assets/thickness-uniformity.png",
+    "points": 18,
+    "bound": 18,
+    "pass": 18
+   },
+   {
+    "image": "s03-wafer-defect-review/assets/defect-density-trend.png",
+    "points": 20,
+    "bound": 20,
+    "pass": 20
+   },
+   {
+    "image": "s03-wafer-defect-review/assets/defect-pareto.png",
+    "points": 6,
+    "bound": 6,
+    "pass": 6
+   },
+   {
+    "image": "s04-litho-cd-spc/assets/cd-histogram.png",
+    "points": 6,
+    "bound": 6,
+    "pass": 6
+   },
+   {
+    "image": "s04-litho-cd-spc/assets/overlay-scatter.png",
+    "points": 10,
+    "bound": 10,
+    "pass": 10
+   },
+   {
+    "image": "s04-litho-cd-spc/assets/xbar-chart.png",
+    "points": 20,
+    "bound": 20,
+    "pass": 20
+   },
+   {
+    "image": "s05-tool-alarm-runbook/assets/alarm-count-by-tool.png",
+    "points": 12,
+    "bound": 12,
+    "pass": 12
+   },
+   {
+    "image": "s07-fab-it-oncall/assets/incident-causes.png",
+    "points": 5,
+    "bound": 5,
+    "pass": 5
+   },
+   {
+    "image": "s07-fab-it-oncall/assets/queue-backlog.png",
+    "points": 6,
+    "bound": 6,
+    "pass": 6
+   }
+  ],
+  "pass": 117,
+  "points": 117,
+  "maps": [
+   {
+    "image": "s03-wafer-defect-review/assets/wafermap-center.png",
+    "chart_values_empty": true
+   },
+   {
+    "image": "s03-wafer-defect-review/assets/wafermap-edge.png",
+    "chart_values_empty": true
+   },
+   {
+    "image": "s03-wafer-defect-review/assets/wafermap-scratch.png",
+    "chart_values_empty": true
+   }
+  ],
+  "pass_bar": true
+ },
+ "figure_type_gold": {
+  "right": 39,
+  "of": 39,
+  "right_352": 38,
+  "rows": [
+   {
+    "image": "s01-etch-daily-check/assets/leak-rate-trend.png",
+    "gold": "chart",
+    "answer": "chart",
+    "answer_352": "chart",
+    "group": "fixed"
+   },
+   {
+    "image": "s02-cvd-recipe-change/assets/thickness-uniformity.png",
+    "gold": "chart",
+    "answer": "chart",
+    "answer_352": "chart",
+    "group": "fixed"
+   },
+   {
+    "image": "s03-wafer-defect-review/assets/defect-density-trend.png",
+    "gold": "chart",
+    "answer": "chart",
+    "answer_352": "chart",
+    "group": "fixed"
+   },
+   {
+    "image": "s03-wafer-defect-review/assets/defect-pareto.png",
+    "gold": "chart",
+    "answer": "chart",
+    "answer_352": "chart",
+    "group": "fixed"
+   },
+   {
+    "image": "s03-wafer-defect-review/assets/sem-bridge.jpg",
+    "gold": "photo",
+    "answer": "photo",
+    "answer_352": "photo",
+    "group": "fixed"
+   },
+   {
+    "image": "s03-wafer-defect-review/assets/wafermap-center.png",
+    "gold": "map",
+    "answer": "map",
+    "answer_352": "map",
+    "group": "fixed"
+   },
+   {
+    "image": "s03-wafer-defect-review/assets/wafermap-edge.png",
+    "gold": "map",
+    "answer": "map",
+    "answer_352": "map",
+    "group": "fixed"
+   },
+   {
+    "image": "s03-wafer-defect-review/assets/wafermap-scratch.png",
+    "gold": "map",
+    "answer": "map",
+    "answer_352": "map",
+    "group": "fixed"
+   },
+   {
+    "image": "s04-litho-cd-spc/assets/cd-histogram.png",
+    "gold": "chart",
+    "answer": "chart",
+    "answer_352": "chart",
+    "group": "fixed"
+   },
+   {
+    "image": "s04-litho-cd-spc/assets/line-space-topdown.jpg",
+    "gold": "photo",
+    "answer": "photo",
+    "answer_352": "photo",
+    "group": "fixed"
+   },
+   {
+    "image": "s04-litho-cd-spc/assets/overlay-scatter.png",
+    "gold": "chart",
+    "answer": "chart",
+    "answer_352": "chart",
+    "group": "fixed"
+   },
+   {
+    "image": "s04-litho-cd-spc/assets/xbar-chart.png",
+    "gold": "chart",
+    "answer": "chart",
+    "answer_352": "chart",
+    "group": "fixed"
+   },
+   {
+    "image": "s05-tool-alarm-runbook/assets/alarm-count-by-tool.png",
+    "gold": "chart",
+    "answer": "chart",
+    "answer_352": "chart",
+    "group": "fixed"
+   },
+   {
+    "image": "s07-fab-it-oncall/assets/incident-causes.png",
+    "gold": "chart",
+    "answer": "chart",
+    "answer_352": "chart",
+    "group": "fixed"
+   },
+   {
+    "image": "s07-fab-it-oncall/assets/latency-p95.png",
+    "gold": "chart",
+    "answer": "chart",
+    "answer_352": "chart",
+    "group": "fixed"
+   },
+   {
+    "image": "s07-fab-it-oncall/assets/monitoring-dashboard-en.png",
+    "gold": "screenshot",
+    "answer": "screenshot",
+    "answer_352": "screenshot",
+    "group": "fixed"
+   },
+   {
+    "image": "s07-fab-it-oncall/assets/queue-backlog.png",
+    "gold": "chart",
+    "answer": "chart",
+    "answer_352": "chart",
+    "group": "fixed"
+   },
+   {
+    "image": "p05-argocd-getting-started/docs/assets/create-app.png",
+    "gold": "screenshot",
+    "answer": "screenshot",
+    "answer_352": "other",
+    "group": "fixed"
+   },
+   {
+    "image": "p10-k8s-dashboard-zh/images/docs/ui-dashboard.png",
+    "gold": "screenshot",
+    "answer": "screenshot",
+    "answer_352": "screenshot",
+    "group": "fixed"
+   },
+   {
+    "image": "p01-ds-workflow-instance/docs/img/new_ui/dev/project/workflow-instance.png",
+    "gold": "screenshot",
+    "answer": "screenshot",
+    "answer_352": "screenshot",
+    "group": "random"
+   },
+   {
+    "image": "p10-k8s-dashboard-zh/images/docs/ui-dashboard-logs-view.png",
+    "gold": "screenshot",
+    "answer": "screenshot",
+    "answer_352": "screenshot",
+    "group": "random"
+   },
+   {
+    "image": "s07-fab-it-oncall/assets/oncall-handoff.png",
+    "gold": "screenshot",
+    "answer": "screenshot",
+    "answer_352": "screenshot",
+    "group": "random"
+   },
+   {
+    "image": "s02-cvd-recipe-change/assets/recipe-editor.png",
+    "gold": "screenshot",
+    "answer": "screenshot",
+    "answer_352": "screenshot",
+    "group": "random"
+   },
+   {
+    "image": "p08-harbor-log-rotation/docs/img/lr-policy-settings.png",
+    "gold": "screenshot",
+    "answer": "screenshot",
+    "answer_352": "screenshot",
+    "group": "random"
+   },
+   {
+    "image": "p07-harbor-gc/docs/img/gc-policy.png",
+    "gold": "screenshot",
+    "answer": "screenshot",
+    "answer_352": "screenshot",
+    "group": "random"
+   },
+   {
+    "image": "p05-argocd-getting-started/docs/assets/guestbook-tree.png",
+    "gold": "screenshot",
+    "answer": "screenshot",
+    "answer_352": "screenshot",
+    "group": "random"
+   },
+   {
+    "image": "p06-argocd-sync-waves/docs/user-guide/how_phases_work.png",
+    "gold": "diagram",
+    "answer": "diagram",
+    "answer_352": "diagram",
+    "group": "random"
+   },
+   {
+    "image": "p09-k8s-logging-zh/images/docs/user-guide/logging/logging-with-streaming-sidecar.png",
+    "gold": "diagram",
+    "answer": "diagram",
+    "answer_352": "diagram",
+    "group": "random"
+   },
+   {
+    "image": "p01-ds-workflow-instance/docs/img/new_ui/dev/project/instance-log02.png",
+    "gold": "screenshot",
+    "answer": "screenshot",
+    "answer_352": "screenshot",
+    "group": "random"
+   },
+   {
+    "image": "s06-lot-hold-release/assets/lot-route.png",
+    "gold": "diagram",
+    "answer": "diagram",
+    "answer_352": "diagram",
+    "group": "random"
+   },
+   {
+    "image": "s03-wafer-defect-review/assets/icon-defect.png",
+    "gold": "other",
+    "answer": "other",
+    "answer_352": "other",
+    "group": "random"
+   },
+   {
+    "image": "p02-ds-monitor/docs/img/new_ui/dev/monitor/command-list.png",
+    "gold": "screenshot",
+    "answer": "screenshot",
+    "answer_352": "screenshot",
+    "group": "random"
+   },
+   {
+    "image": "p07-harbor-gc/docs/img/gc-history.png",
+    "gold": "screenshot",
+    "answer": "screenshot",
+    "answer_352": "screenshot",
+    "group": "random"
+   },
+   {
+    "image": "s06-lot-hold-release/assets/lot-query.png",
+    "gold": "screenshot",
+    "answer": "screenshot",
+    "answer_352": "screenshot",
+    "group": "random"
+   },
+   {
+    "image": "s02-cvd-recipe-change/assets/change-request-form.png",
+    "gold": "screenshot",
+    "answer": "screenshot",
+    "answer_352": "screenshot",
+    "group": "random"
+   },
+   {
+    "image": "p05-argocd-getting-started/docs/assets/destination.png",
+    "gold": "screenshot",
+    "answer": "screenshot",
+    "answer_352": "screenshot",
+    "group": "random"
+   },
+   {
+    "image": "p05-argocd-getting-started/docs/assets/guestbook-app.png",
+    "gold": "screenshot",
+    "answer": "screenshot",
+    "answer_352": "screenshot",
+    "group": "random"
+   },
+   {
+    "image": "p03-apisix-dashboard/docs/assets/images/dashboard-need-admin-key.png",
+    "gold": "screenshot",
+    "answer": "screenshot",
+    "answer_352": "screenshot",
+    "group": "random"
+   },
+   {
+    "image": "s01-etch-daily-check/assets/chamber-status-en.png",
+    "gold": "screenshot",
+    "answer": "screenshot",
+    "answer_352": "screenshot",
+    "group": "random"
+   }
+  ]
+ },
+ "item6_charts_side": {
+  "figure_type": {
+   "new": 20,
+   "352": 20
+  },
+  "chart_values_empty": {
+   "new": 20,
+   "352": 20
+  },
+  "pass_bar": true
+ }
+}

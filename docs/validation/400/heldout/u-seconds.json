@@ -1,0 +1,49 @@
+{
+ "image": "u-seconds.png",
+ "kind": "axis",
+ "axis": "unit suffix",
+ "values": [
+  {
+   "series": null,
+   "category": "0 s",
+   "x": null,
+   "value": 59.8
+  },
+  {
+   "series": null,
+   "category": "5 s",
+   "x": null,
+   "value": 57.0
+  },
+  {
+   "series": null,
+   "category": "10 s",
+   "x": null,
+   "value": 58.1
+  },
+  {
+   "series": null,
+   "category": "15 s",
+   "x": null,
+   "value": 54.8
+  },
+  {
+   "series": null,
+   "category": "20 s",
+   "x": null,
+   "value": 53.1
+  },
+  {
+   "series": null,
+   "category": "25 s",
+   "x": null,
+   "value": 49.7
+  },
+  {
+   "series": null,
+   "category": "30 s",
+   "x": null,
+   "value": 49.2
+  }
+ ]
+}

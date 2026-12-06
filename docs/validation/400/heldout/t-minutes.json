@@ -1,0 +1,67 @@
+{
+ "image": "t-minutes.png",
+ "kind": "axis",
+ "axis": "time",
+ "values": [
+  {
+   "series": "In",
+   "category": "14:00",
+   "x": null,
+   "value": 32
+  },
+  {
+   "series": "In",
+   "category": "14:15",
+   "x": null,
+   "value": 29
+  },
+  {
+   "series": "In",
+   "category": "14:30",
+   "x": null,
+   "value": 33
+  },
+  {
+   "series": "In",
+   "category": "14:45",
+   "x": null,
+   "value": 32
+  },
+  {
+   "series": "In",
+   "category": "15:00",
+   "x": null,
+   "value": 29
+  },
+  {
+   "series": "Out",
+   "category": "14:00",
+   "x": null,
+   "value": 28
+  },
+  {
+   "series": "Out",
+   "category": "14:15",
+   "x": null,
+   "value": 32
+  },
+  {
+   "series": "Out",
+   "category": "14:30",
+   "x": null,
+   "value": 35
+  },
+  {
+   "series": "Out",
+   "category": "14:45",
+   "x": null,
+   "value": 32
+  },
+  {
+   "series": "Out",
+   "category": "15:00",
+   "x": null,
+   "value": 32
+  }
+ ]
+}
