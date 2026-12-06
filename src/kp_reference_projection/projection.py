@@ -7,15 +7,22 @@ reports each, through `kp_sdk.handoff` (admission spec §7.4). The owner pattern
   (A2), unless the offer is a Redo. Otherwise the content is read and the entry built before
   `confirm`: everything costly is done before it. Only `Answer.WRITE` goes on; DISCARD and DONE
   drop the work and report nothing.
-- **The window.** The store write reads the confirmation's `time_left()` once its transaction is
-  open. Below a second it writes nothing; otherwise that time, never 0 (PostgreSQL reads 0 as no
-  limit), is the statement's timeout. A write that cannot land in time reports `failed`,
-  `WRITE_WINDOW_PASSED`, and is offered again (B6). A removal follows the same rule and clears the
-  entry of the offered Resource only (C0).
+- **The window reaches through the COMMIT.** The store write reads the confirmation's
+  `time_left()` once its transaction is open: below `MARGIN_S` plus a second it writes nothing;
+  otherwise the time left less `MARGIN_S`, never 0 (PostgreSQL reads 0 as no limit), is the
+  statement's timeout. Just before the COMMIT, which no statement timeout bounds, it reads the
+  time again and rolls back below `MARGIN_S`. A write that cannot land in time reports `failed`,
+  `WRITE_WINDOW_PASSED`, and is offered again (B6): a write committed after its window could put
+  back a Document whose removal was confirmed and judged meanwhile. A removal follows the same
+  rule and clears the entry of the offered Resource only (C0).
 - **Reports.** `done` follows a write or a removal that landed; a store that already holds the
   revision confirms and reports `done` with no write. Only the work up to the store write is
-  reported `failed`, the failed content reads of G2 included; a `done` whose call fails is left to
-  the platform, which offers the Document again and finds the store holding it.
+  reported `failed`, the failed content reads of G2 included, with the platform's reason code
+  when the platform failed the step and `STEP_FAILED` otherwise (the exception's class goes to
+  the log and the metric only). A `done` whose call fails is left to the platform, which offers
+  the Document again and finds the store holding it; a report the platform refuses is counted and
+  logged, never logged as `done`.
+- **Off the event loop.** The content's parse and the entry's texts run in a thread.
 - **`stale`.** Each pull records the revision offered on the entry it targets (`offered`), before
   any `confirm`: bookkeeping for the query's `stale`, not content. An entry is stale while that
   revision differs from the one it holds; an offer not yet taken does not show.
@@ -29,7 +36,7 @@ import asyncio
 import json
 import logging
 from contextlib import suppress
-from typing import Any
+from typing import Any, NamedTuple
 
 import psycopg
 from prometheus_client import Counter
@@ -37,19 +44,36 @@ from psycopg.types.json import Jsonb
 from psycopg_pool import AsyncConnectionPool
 
 from kp_sdk import PlatformError
-from kp_sdk.handoff import Answer, Confirmation, Declared, Handoff, Kind, Work
+from kp_sdk.handoff import Answer, Confirmation, Declared, Handoff, Kind, Refused, Work
 
 log = logging.getLogger(__name__)
 
 TAKE = 20  # Documents per pull
 WINDOW_PASSED = "WRITE_WINDOW_PASSED"  # the store write could not land in time (B6)
-OLD_TABLES = ("build", "reader")  # the old protocol's store (#127 to #414): refused at start
+STEP_FAILED = "STEP_FAILED"  # reported for a failure that is not the platform's
+MARGIN_S = 0.5  # the round trip before the statement and the COMMIT, which no timeout bounds
+OLD_TABLES = ("build", "reader")  # the old protocol's store: refused at start
 
 failures = Counter(
     "kp_projection_failures",
-    "work that failed, by step (take, content, confirm, write, report) and reason code",
+    "work that failed, by step (take, mark, store, content, confirm, write, report) and reason",
     ["step", "reason"],
 )
+
+
+class Entry(NamedTuple):
+    """What the store holds for an offered revision, built before `confirm`."""
+
+    source_revision_id: str
+    created_at: str
+    markdown: str
+    cited: str
+    tables: list[dict[str, str]]
+
+
+class _TooLate(Exception):
+    """The window would end before the COMMIT: the transaction rolls back."""
+
 
 UPSERT = (
     "INSERT INTO entry (document_uid, resource_id, source_revision_id, canonical_revision_id,"
@@ -83,7 +107,11 @@ class Projection:
         """One pull, each Document on its own in the order offered (removals first): how many
         came."""
         works = await self.handoff.take(self.take)
-        await self._mark([w for w in works if w.kind != Kind.REMOVAL])
+        try:
+            await self._mark([w for w in works if w.kind != Kind.REMOVAL])
+        except Exception as error:  # bookkeeping for `stale`: the work goes on
+            failures.labels("mark", _cause(error)).inc()
+            log.warning("mark failed: reason=%s", _cause(error))
         for work in works:
             await (self._remove(work) if work.kind == Kind.REMOVAL else self._write(work))
         return len(works)
@@ -96,9 +124,9 @@ class Projection:
             while not stop.is_set():
                 try:
                     came = await self.step()
-                except Exception as error:  # a take, or the mark before any work
-                    failures.labels("take", _reason(error)).inc()
-                    log.warning("pull failed: reason=%s", _reason(error))
+                except Exception as error:  # the take: each work handles its own failure
+                    failures.labels("take", _cause(error)).inc()
+                    log.warning("pull failed: reason=%s", _cause(error))
                     came = 0
                 if not came:
                     with suppress(TimeoutError):
@@ -107,9 +135,9 @@ class Projection:
         await asyncio.gather(*(pull() for _ in range(workers)))
 
     async def _write(self, work: Work) -> None:
-        assert work.canonical_revision_id is not None
-        step = "write"
+        step = "store"
         try:
+            assert work.canonical_revision_id is not None
             async with self.store.connection() as conn:
                 held = await (
                     await conn.execute(
@@ -122,7 +150,8 @@ class Projection:
             if not held or work.kind == Kind.REDO:  # offered again: one read, no content (A2)
                 step = "content"
                 served = await self.handoff.content(work.uid, work.canonical_revision_id)
-                entry = _entry(json.loads(served.body), served.source_revision_created_at)
+                created_at = served.source_revision_created_at
+                entry = await asyncio.to_thread(_entry, served.body, created_at)  # megabytes
             step = "confirm"
             [confirmed] = await self.handoff.confirm([work])
             if confirmed.answer is not Answer.WRITE:
@@ -131,7 +160,7 @@ class Projection:
             step = "write"
             landed = entry is None or await self._put(work, entry, confirmed)
         except Exception as error:
-            await self._failed(work, step, _reason(error))
+            await self._failed(work, step, error)
             return
         await self._report(work, landed)
 
@@ -149,28 +178,30 @@ class Projection:
                 (work.uid, work.resource_id),  # another Resource's entry stays (C0)
             )
         except Exception as error:
-            await self._failed(work, step, _reason(error))
+            await self._failed(work, step, error)
             return
         await self._report(work, cleared)
 
-    async def _put(self, work: Work, entry: tuple, confirmed: Confirmation) -> bool:
-        source_revision_id, created_at, markdown, cited, tables = entry
-        row = (work.uid, work.resource_id, source_revision_id, work.canonical_revision_id,
-               created_at, markdown, cited, Jsonb(tables), work.canonical_revision_id)  # fmt: skip
+    async def _put(self, work: Work, entry: Entry, confirmed: Confirmation) -> bool:
+        row = (work.uid, work.resource_id, entry.source_revision_id, work.canonical_revision_id,
+               entry.created_at, entry.markdown, entry.cited, Jsonb(entry.tables),
+               work.canonical_revision_id)  # fmt: skip
         return await self._within(confirmed, UPSERT, row)
 
     async def _within(self, confirmed: Confirmation, statement: str, params: tuple) -> bool:
-        """`statement` in a transaction that lands within the confirmation's time, or nothing
+        """`statement` in a transaction that commits within the confirmation's time, or nothing
         written: False."""
         try:
             async with self.store.connection() as conn, conn.transaction():
                 left = confirmed.time_left()  # read as the transaction opens, after the pool
-                if left < 1:
-                    return False
-                timeout = f"{int(left * 1000)}ms"  # at least 1000: 0 would mean no limit
+                if left < MARGIN_S + 1:
+                    raise _TooLate
+                timeout = f"{int((left - MARGIN_S) * 1000)}ms"  # at least 1000: 0 is no limit
                 await conn.execute("SELECT set_config('statement_timeout', %s, true)", (timeout,))
                 await conn.execute(statement, params)
-        except psycopg.errors.QueryCanceled:  # the window ended during the write: rolled back
+                if confirmed.time_left() < MARGIN_S:  # the COMMIT could land after the window
+                    raise _TooLate
+        except (_TooLate, psycopg.errors.QueryCanceled):  # rolled back: nothing written
             return False
         return True
 
@@ -194,21 +225,37 @@ class Projection:
             await self._failed(work, "write", WINDOW_PASSED)
             return
         try:
-            await self.handoff.done([work])
+            refused = await self.handoff.done([work])
         except Exception as error:  # offered again after the wait; the store then holds it (M4)
-            failures.labels("report", _reason(error)).inc()
-            _log("report failed", work, reason=_reason(error))
+            failures.labels("report", _cause(error)).inc()
+            _log("report failed", work, reason=_cause(error))
             return
-        _log("done", work)
+        if not _refused(refused):
+            _log("done", work)
 
-    async def _failed(self, work: Work, step: str, reason: str) -> None:
-        failures.labels(step, reason).inc()
-        _log("failed", work, step=step, reason=reason)
+    async def _failed(self, work: Work, step: str, error: Exception | str) -> None:
+        """`error` is the exception that failed the step, or the reason code itself."""
+        if isinstance(error, str):
+            cause = reason = error
+        else:
+            cause = _cause(error)
+            reason = error.reason if isinstance(error, PlatformError) else STEP_FAILED
+        failures.labels(step, cause).inc()
+        _log("failed", work, step=step, reason=cause)
         try:
-            await self.handoff.failed([work], reason)  # offered again later (B6)
+            _refused(await self.handoff.failed([work], reason))  # offered again later (B6)
         except Exception as error:
-            failures.labels("report", _reason(error)).inc()
-            _log("report failed", work, reason=_reason(error))
+            failures.labels("report", _cause(error)).inc()
+            _log("report failed", work, reason=_cause(error))
+
+
+def _refused(refused: list[Refused]) -> bool:
+    """Counts and logs each report the platform refused: a defect, or one a newer write
+    overtook (§7.4 Reports). True when there was one."""
+    for item in refused:
+        failures.labels("report", item.reason).inc()
+        _log("report refused", item.work, reason=item.reason)
+    return bool(refused)
 
 
 def _log(what: str, work: Work, **fields: object) -> None:
@@ -220,9 +267,10 @@ def _log(what: str, work: Work, **fields: object) -> None:
 WITHHELD = "[withheld: disputed]"
 
 
-def _entry(content: dict[str, Any], created_at: str) -> tuple:
+def _entry(body: bytes, created_at: str) -> Entry:
     """The Source Revision, its time, and `_texts` of a content object (content spec §3)."""
-    return content["revision"]["source_revision_id"], created_at, *_texts(content)
+    content = json.loads(body)
+    return Entry(content["revision"]["source_revision_id"], created_at, *_texts(content))
 
 
 def _texts(content: dict[str, Any]) -> tuple[str, str, list[dict[str, str]]]:
@@ -254,5 +302,6 @@ def _texts(content: dict[str, Any]) -> tuple[str, str, list[dict[str, str]]]:
     return markdown, cited, tables
 
 
-def _reason(error: BaseException) -> str:
+def _cause(error: BaseException) -> str:
+    """For the log and the metric: the platform's reason code, or the exception's class."""
     return error.reason if isinstance(error, PlatformError) else type(error).__name__

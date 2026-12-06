@@ -16,19 +16,21 @@ Environment:
   pull. A one-time step: at the switch to this protocol when `retrieval` already has records
   acknowledged or possibly held (spec §13), and after the store is restored from a backup (§7.4
   obligations), raised each time. The same number again is not applied, so the setting may stay;
-  a lower one is refused and the process exits 1.
+  a lower one is refused and the process exits 1. Left in place, it is applied again after the
+  platform's database is rewound to before it was applied, which voids acknowledgements again.
 
-Exit codes: 0 after SIGTERM or SIGINT (the pull in progress finishes first); 1 when the Reset is
-refused; 2 for a missing or malformed setting, or a store that still holds the old protocol's
-tables (`build`, `reader`): drop that database and start on an empty one. Its Deployment may use
-`RollingUpdate`.
+Exit codes: 0 after SIGTERM or SIGINT (the pull in progress finishes first, and may outlast the
+pod's termination grace period); 1 when the Reset is refused or the platform is unreachable; 2 for a
+missing or malformed setting, or a store that still holds the old protocol's tables (`build`,
+`reader`): drop that database and start on an empty one. Its Deployment may use `RollingUpdate`.
 
 Metrics, for alerts (CODING_STANDARDS § Logs and metrics): `kp_projection_failures_total{step,
-reason}`, steps `take`, `content`, `confirm`, `write` (`WRITE_WINDOW_PASSED` when the store write
-could not land in time) and `report`; and the query's `kp_projection_queries_total{outcome}`. What
-is owed and how late is the platform's `kp_handoff_*` gauges. Log lines carry `document_uid`,
-`resource_id`, `kind`, `answer`, `step`, `reason`, `reset`, `applied`, `count` and the old tables
-as they apply, never content, a token or an error's message.
+reason}`, steps `take`, `mark`, `store`, `content`, `confirm`, `write` (`WRITE_WINDOW_PASSED` when
+the store write could not land in time) and `report` (a refused report under its reason); and the
+query's `kp_projection_queries_total{outcome}`. What is owed and how late is the platform's
+`kp_handoff_*` gauges. Log lines carry `document_uid`, `resource_id`, `kind`, `answer`, `step`,
+`reason`, `reset`, `applied`, `count` and the old tables as they apply, never content, a token or an
+error's message.
 """
 
 import asyncio
@@ -120,7 +122,7 @@ async def run(
         try:
             await puller.start(reset)
         except PlatformError as refused:
-            log.error("reset refused: reset=%s reason=%s", reset, refused.reason)
+            log.error("reset not declared: reset=%s reason=%s", reset, refused.reason)
             return 1
         await puller.run(stop, workers)
     return 0
@@ -128,15 +130,16 @@ async def run(
 
 def query_main() -> int:
     """`kp-reference-projection-query`: the query API (#279), the second role, in its own
-    process (DR A7); any number of replicas. It reads the store the reader's process writes and
+    process (DR A7); any number of replicas. It reads the store the puller's process writes and
     never applies the schema.
 
     Environment: KP_PLATFORM_URL; KP_PROJECTION_CREDENTIAL, registered in
-    KP_AUTHZ_PEP_CREDENTIALS for the authz API; KP_PROJECTION_DATABASE_URL, the reader's
-    database; KP_QUERY_USERS, a JSON object from the SHA-256 hex of each user's bearer token to
-    the user id (shortcut: a fixed list instead of the identity component of guide §5.1; the
-    real query entry is #76's and #125's); KP_QUERY_PORT (default 8080) and
-    KP_QUERY_METRICS_PORT (default 9101). Exit 2 for a missing or malformed setting."""
+    KP_AUTHZ_PEP_CREDENTIALS for the authz API; KP_PROJECTION_NAME (default `retrieval`);
+    KP_PROJECTION_DATABASE_URL, the puller's database; KP_QUERY_USERS, a JSON object from the
+    SHA-256 hex of each user's bearer token to the user id (shortcut: a fixed list instead of the
+    identity component of guide §5.1; the real query entry is #76's and #125's); KP_QUERY_PORT
+    (default 8080) and KP_QUERY_METRICS_PORT (default 9101). Exit 2 for a missing or malformed
+    setting."""
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
     logging.getLogger("httpx").setLevel(logging.WARNING)
     try:

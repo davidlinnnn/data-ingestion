@@ -1,6 +1,6 @@
 -- The reference projection's own database (#127, #414), applied at every start, so idempotent.
--- A store of the old protocol (tables `build`, `reader`, before #414) is refused at start, not
--- migrated: it is dropped at the switch and a new one made (admission spec §13).
+-- A store of the old protocol (tables `build`, `reader`) is refused at start, not migrated: it is
+-- dropped at the switch and a new one made (admission spec §13).
 
 -- The store, one row per (Document, Resource); a removal deletes its row. `offered` is the
 -- revision last offered for it: the query reads `stale` while it differs from the one held.

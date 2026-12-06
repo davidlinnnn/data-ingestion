@@ -4,6 +4,7 @@ database, connected over HTTP by `kp_sdk.handoff_client.HandoffClient`. Canonica
 from a successful report with a candidate (#251); each test drives the puller step by step."""
 
 import asyncio
+import dataclasses
 import hashlib
 import json
 import logging
@@ -26,13 +27,14 @@ from psycopg import sql
 from psycopg.conninfo import make_conninfo
 from psycopg_pool import AsyncConnectionPool
 
-from kp_admission import deletion, feed
+from kp_admission import deletion, feed, handoff_declare
 from kp_admission.api import app
 from kp_admission.batches import Intake
 from kp_admission.requests import Candidate, record_outcome
 from kp_admission.storage import FakeObjectStore
-from kp_reference_projection import SCHEMA, cli
+from kp_reference_projection import SCHEMA, cli, projection
 from kp_reference_projection.projection import Projection
+from kp_sdk.handoff import Confirmation
 from kp_sdk.handoff_client import HandoffClient
 from tests.admission.authz_fake import FakeAuthorizer
 from tests.admission.support import RETRIEVAL, credential, digest, document, revised
@@ -240,6 +242,42 @@ def window(platform: Platform, seconds: int) -> Hook:
             if a["answer"] == "write":
                 a["write_within_s"] = seconds
         return httpx.Response(answered.status_code, json=body)
+
+    return answer
+
+
+def clocked(reader: Projection, *left: float) -> None:
+    """Each confirmation's `time_left()` reads `left` in turn, its last value from then on: the
+    confirmation's own clock, not a sleep."""
+    confirm = reader.handoff.confirm
+
+    async def confirmed(works):
+        answers = await confirm(works)
+        return [dataclasses.replace(c, _clock=readings(c, left)) for c in answers]
+
+    reader.handoff.confirm = confirmed  # type: ignore[method-assign]
+
+
+def readings(confirmation: Confirmation, left: tuple[float, ...]) -> Callable[[], float]:
+    values = iter(left)
+    last = [left[-1]]
+
+    def clock() -> float:
+        last[0] = next(values, last[0])
+        return confirmation._ends - last[0]
+
+    return clock
+
+
+def refusing(platform: Platform, reason: str) -> Hook:
+    """The platform refuses every report it is sent, for `reason`."""
+
+    async def answer(request: httpx.Request) -> httpx.Response | None:
+        if request.url.path != "/handoff/v1/reports":
+            return None
+        items = json.loads(request.content)["items"]
+        return httpx.Response(200, json={"results": [{"result": "refused", "reason": reason}
+                                                     for _ in items]})  # fmt: skip
 
     return answer
 
@@ -483,6 +521,142 @@ async def test_an_offer_superseded_before_confirm_writes_nothing_and_the_new_one
     assert await entries(store) == [(uid, "s1/hr-all", "crv_a2", "# A2")]
     assert len(platform.reports("done")) == 1
     assert await readiness(platform) == "ready"
+
+
+async def test_a_write_whose_window_ends_before_its_commit_is_rolled_back(
+    conn, platform, store, reader
+):
+    """60 s left as the transaction opens, 0.1 s left just before its COMMIT: a COMMIT then could
+    land after the window, so nothing is stored."""
+    uid, _, _ = await published(conn, platform)
+    clocked(reader, 60, 0.1)
+
+    await settle(reader)
+
+    assert await entries(store) == []
+    assert platform.reports("done") == []
+    assert await record(conn, uid) == (None, "failed", "WRITE_WINDOW_PASSED")
+
+
+async def test_a_removal_whose_window_ends_before_its_commit_is_rolled_back(
+    conn, platform, store, reader
+):
+    uid, _, crv = await published(conn, platform)
+    await settle(reader)
+    await delete(conn)
+    clocked(reader, 60, 0.1)
+
+    await settle(reader)
+
+    assert await entries(store) == [(uid, "s1/hr-all", crv, "# A")]
+    assert (await record(conn, uid))[1:] == ("failed", "WRITE_WINDOW_PASSED")
+    assert await enforce(conn) == {"held": 1}
+
+
+@pytest.mark.parametrize("outcome", ["done", "failed"])
+async def test_a_refused_report_is_counted_and_logged_never_as_done(
+    conn, platform, store, reader, caplog, outcome
+):
+    uid, _, _ = await published(conn, platform)
+    if outcome == "failed":
+        platform.hooks.append(window(platform, 1))  # the write cannot land: reported failed
+    platform.hooks.append(refusing(platform, "UNCONFIRMED"))
+    caplog.set_level(logging.INFO, logger="kp_reference_projection")
+    before = sample("kp_projection_failures_total", step="report", reason="UNCONFIRMED")
+
+    assert await reader.step() == 1
+
+    own = [r.message for r in caplog.records if r.name == projection.__name__]
+    refused = f"report refused: document_uid={uid} resource_id=s1/hr-all kind=update"
+    assert [m for m in own if m.startswith("report refused")] == [f"{refused} reason=UNCONFIRMED"]
+    assert not any(m.startswith("done") for m in own)
+    after = sample("kp_projection_failures_total", step="report", reason="UNCONFIRMED")
+    assert after - before == 1
+
+
+async def test_a_failure_that_is_not_the_platforms_is_reported_as_step_failed(
+    conn, platform, store, reader, monkeypatch
+):
+    """The exception's class goes to the metric and the log, never to the platform (P3)."""
+    uid, _, _ = await published(conn, platform)
+
+    def broken(body: bytes, created_at: str):
+        raise KeyError("revision")
+
+    monkeypatch.setattr(projection, "_entry", broken)
+    before = sample("kp_projection_failures_total", step="content", reason="KeyError")
+    await settle(reader)
+
+    assert [r["error"]["reason"] for r in platform.reports("failed")] == ["STEP_FAILED"]
+    assert (await record(conn, uid))[2] == "STEP_FAILED"
+    after = sample("kp_projection_failures_total", step="content", reason="KeyError")
+    assert after - before == 1
+
+
+async def test_a_mark_that_fails_drops_no_work(conn, platform, store, reader, monkeypatch):
+    uid, _, crv = await published(conn, platform)
+
+    async def broken(works) -> None:
+        if works:
+            raise psycopg.OperationalError("store gone")
+
+    monkeypatch.setattr(reader, "_mark", broken)
+    before = sample("kp_projection_failures_total", step="mark", reason="OperationalError")
+    await settle(reader)
+
+    assert await entries(store) == [(uid, "s1/hr-all", crv, "# A")]
+    assert (await record(conn, uid))[1] == "done"
+    after = sample("kp_projection_failures_total", step="mark", reason="OperationalError")
+    assert after - before == 1
+
+
+async def test_a_redo_is_rewritten_though_the_store_holds_its_revision(
+    conn, platform, store, reader
+):
+    """A Redo asks for the revision again with the method fixed: the store holding it is no
+    reason to skip the read."""
+    uid, _, crv = await published(conn, platform)
+    await settle(reader)
+    await reader.handoff.declare_redo(1)
+    assert (await handoff_declare.run(conn, handoff_declare.Declarations(), datetime.now(UTC))).ok
+
+    await settle(reader)
+
+    assert platform.reads(crv) == 2  # read and written again
+    assert await entries(store) == [(uid, "s1/hr-all", crv, "# A")]
+    assert len(platform.reports("done")) == 2
+
+
+async def test_a_removal_clears_only_its_own_resources_entry(conn, platform, store, reader):
+    """C0: the offer names the Resource; another Resource's entry of the Document stays."""
+    uid, srv, crv = await published(conn, platform)
+    await settle(reader)
+    async with store.connection() as own:
+        await own.execute(
+            "INSERT INTO entry SELECT document_uid, 's1/legal', source_revision_id,"
+            " canonical_revision_id, source_revision_created_at, markdown, cited, tables, offered"
+            " FROM entry WHERE document_uid = %s",
+            (uid,),
+        )
+    await delete(conn)
+
+    await settle(reader)
+
+    assert await entries(store) == [(uid, "s1/legal", crv, "# A")]
+
+
+async def test_a_reset_lower_than_the_one_applied_exits_1(
+    conn, platform, store, reader, monkeypatch, caplog
+):
+    await reader.start(2)
+    monkeypatch.setattr(cli, "HandoffClient", lambda url, credential, name: HandoffClient(
+        url, credential, name, transport=platform))  # fmt: skip
+
+    async with asyncio.timeout(10):  # a reset let through would pull until stopped
+        code = await cli.run("http://api", CREDENTIAL, store.conninfo, "retrieval", 1, 0, reset=1)
+
+    assert code == 1
+    assert "reset not declared: reset=1 reason=DECLARATION_STALE" in caplog.text
 
 
 OLD_CALLS = (  # every ProjectionClient call of the old protocol (#415 removes them)

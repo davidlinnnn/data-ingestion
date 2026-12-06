@@ -9,7 +9,8 @@ reads the store.
 - **The pre-filter** is every page of `list_resources`, read for each query and never cached
   (§5.4, §5.8). Without a decision (§5.6) the answer is `503` with no content. The stored
   `resource_id` is compared as an opaque string; nothing asks the platform about a Document at
-  query time: removal is the puller's cleanup (ADR-0014).
+  query time: removal is the puller's cleanup (ADR-0014), so a Document being removed is served,
+  `stale` false, until its removal is written: nothing is blocked at serving time.
 - **The search** is PostgreSQL full-text search of each entry's whole Markdown; ranking is not a
   goal (`search` is the one place to change it).
 - **A result** carries `document_uid`, `resource_id`, the served Source and Canonical Revisions,
