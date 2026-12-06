@@ -222,7 +222,12 @@ def estimate(calls: list[dict], lang: str) -> dict:
             tout += REPAIRED * n * (out["repair"] + out["verify"])
             extra += REPAIRED * n * 2
     largest = max(calls, key=lambda c: c["size"])
-    return {"requests": round(len(calls) + extra), "input": round(tin), "output": round(tout),
+    phases = {}
+    if len({c["phase"] for c in calls}) > 1:
+        for phase in ("chunk", "overview"):
+            phases[phase] = estimate([c for c in calls if c["phase"] == phase], lang)
+            phases[phase].pop("largest")
+    return {"requests": round(len(calls) + extra), "input": round(tin), "output": round(tout), **phases,
             "usd": round(r352.usd(tin, tout), 4),
             "largest": {"step": largest["step"], "tokens": round(largest["size"] / CHARS_PER_TOKEN)}}  # fmt: skip
 
@@ -569,7 +574,7 @@ def raw_calls(raw: Path) -> list[dict]:
     return calls
 
 
-STATEMENT = re.compile(r"^\[(\d+)\] \((.*?)\) (.*)$", re.M)
+STATEMENT = re.compile(r"^\[(\d+)\] (.*)$", re.M)  # "[n] (heading) text"; a heading may hold ")"
 
 
 def cited_layers(record: dict, calls: list[dict]) -> list[dict]:
@@ -590,9 +595,9 @@ def cited_layers(record: dict, calls: list[dict]) -> list[dict]:
 
     def layers(call: dict, sources: list[int]) -> dict:
         listing = STATEMENT.findall(r352.text_of(call["request"]).split("<statements>")[1].split("</statements>")[0])
-        cited = [listing[n - 1][2] for n in sorted(set(sources)) if 1 <= n <= len(listing)]
-        return {"cited": len(cited), "condensed": sum(t in condensed for t in cited),
-                "section": sum(t not in condensed for t in cited)}
+        cited = [listing[n - 1][1] for n in sorted(set(sources)) if 1 <= n <= len(listing)]
+        hit = [any(line.endswith(") " + t) for t in condensed) for line in cited]
+        return {"cited": len(cited), "condensed": sum(hit), "section": len(hit) - sum(hit)}
 
     call, sentences = answer_of("reduce", written)
     out = [{"sentence": k, **layers(call, x["sources"])} for k, x in enumerate(sentences[: len(written)])]
@@ -636,9 +641,17 @@ def score(kind: str = "dev") -> int:
     document = json.loads((item / "sections.json").read_text())
     planned = ds.planned(document)
     chunk_steps: dict[str, int] = {}
+    chunk_tokens = {"input": 0, "output": 0}
     for f in (item / "chunks").glob("*.json"):
         for step, v in json.loads(f.read_text())["steps"].items():
             chunk_steps[step] = chunk_steps.get(step, 0) + v["calls"]
+            chunk_tokens["input"] += v["prompt_tokens"]
+            chunk_tokens["output"] += v["completion_tokens"]
+    total_tokens = {"input": sum(v["prompt_tokens"] for v in record["steps"].values()),
+                    "output": sum(v["completion_tokens"] for v in record["steps"].values())}  # fmt: skip
+    by_phase = {"chunk": chunk_tokens, "overview": {k: total_tokens[k] - chunk_tokens[k] for k in total_tokens}}
+    for v in by_phase.values():
+        v["usd"] = round(r352.usd(v["input"], v["output"]), 4)
     all_steps = {k: v["calls"] for k, v in record["steps"].items()}
     overview_steps = {k: all_steps[k] - chunk_steps.get(k, 0) for k in all_steps}
     raw = DATA / "raw" if kind == "dev" else DATA / "dry/raw"
@@ -676,6 +689,7 @@ def score(kind: str = "dev") -> int:
         "sends_within_plan": 0 < len(ledger) <= sum(planned),
         "spend": {"input": sum(r["prompt_tokens"] for r in ledger), "output": sum(r["completion_tokens"] for r in ledger),
                   "usd": round(sum(r["usd"] for r in ledger), 4)},
+        "spend_by_phase_from_the_record": by_phase,
         "estimate": estimate_json["estimate"], "cap_usd": CAP_USD,
         "largest_request": largest and {"step": largest["step"], "prompt_tokens": largest["prompt_tokens"],
                                         "estimated_tokens": largest["est_input"], "size": largest["size"]},

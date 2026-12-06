@@ -1,0 +1,279 @@
+{
+ "run": "316806",
+ "kind": "dev",
+ "commit": "acf84ec97a09d70d136a700fa2e92f2c2b1dfcf4",
+ "doc": "oh-telephony-kit",
+ "sha256": "50fb3465e510f63c44a97146b651db827f7bcf8b21fbc4624bb9f88e864893ba",
+ "outcome": "complete",
+ "reason": null,
+ "validate": "passed",
+ "workflow_s": 195.5,
+ "summary_s": 194.1,
+ "chunks_s": 124.5,
+ "overview_s": 69.2,
+ "budget_s": 900,
+ "overview_share_s": 305,
+ "time_within_budget": true,
+ "planned": {
+  "chunk": 953,
+  "overview": 230,
+  "total": 1183
+ },
+ "asked": {
+  "chunk": 351,
+  "overview": 76,
+  "by_step_chunk": {
+   "map": 47,
+   "verify": 286,
+   "repair": 18
+  },
+  "by_step_overview": {
+   "guide": 1,
+   "map": 0,
+   "reduce": 4,
+   "repair": 9,
+   "verify": 62
+  }
+ },
+ "sends": {
+  "sent": 427,
+  "status_200": 427,
+  "estimated_rows": 0,
+  "served_from_cache": 0
+ },
+ "sends_within_plan": true,
+ "spend": {
+  "input": 801868,
+  "output": 103383,
+  "usd": 2.6376
+ },
+ "spend_by_phase_from_the_record": {
+  "chunk": {
+   "input": 573717,
+   "output": 84170,
+   "usd": 1.9891
+  },
+  "overview": {
+   "input": 228151,
+   "output": 19213,
+   "usd": 0.6484
+  }
+ },
+ "estimate": {
+  "requests": 475,
+  "input": 751592,
+  "output": 101075,
+  "chunk": {
+   "requests": 380,
+   "input": 521018,
+   "output": 82576,
+   "usd": 1.8678
+  },
+  "overview": {
+   "requests": 95,
+   "input": 230574,
+   "output": 18499,
+   "usd": 0.6461
+  },
+  "usd": 2.5139,
+  "largest": {
+   "step": "overview reduce",
+   "tokens": 15159
+  },
+  "usd_calibrated": 2.7753
+ },
+ "cap_usd": 6.0,
+ "largest_request": {
+  "step": "reduce",
+  "prompt_tokens": 14005,
+  "estimated_tokens": 14127,
+  "size": 36730.0
+ },
+ "largest_estimated_tokens": 14244,
+ "progress_reports": [],
+ "progress_expected": {
+  "chunks": false,
+  "requests": false
+ },
+ "progress_as_designed": true,
+ "due_at_reported": true,
+ "sections": {
+  "all": 318,
+  "kept": 301,
+  "rewritten": 14,
+  "dropped": 3
+ },
+ "overview": {
+  "target": 23,
+  "all": 23,
+  "kept": 20,
+  "rewritten": 3,
+  "dropped": 0,
+  "published": 23,
+  "opening": "rewritten",
+  "second": null,
+  "published_opening": "first",
+  "sentences": 23,
+  "others": 22,
+  "others_rewritten": 2,
+  "others_dropped": 0
+ },
+ "condensed": {
+  "levels": 1,
+  "all": 30,
+  "kept": 24,
+  "rewritten": 6,
+  "dropped": 0
+ },
+ "layers": [
+  {
+   "sentence": 0,
+   "cited": 1,
+   "condensed": 1,
+   "section": 0
+  },
+  {
+   "sentence": 1,
+   "cited": 1,
+   "condensed": 1,
+   "section": 0
+  },
+  {
+   "sentence": 2,
+   "cited": 1,
+   "condensed": 1,
+   "section": 0
+  },
+  {
+   "sentence": 3,
+   "cited": 1,
+   "condensed": 1,
+   "section": 0
+  },
+  {
+   "sentence": 4,
+   "cited": 1,
+   "condensed": 1,
+   "section": 0
+  },
+  {
+   "sentence": 5,
+   "cited": 1,
+   "condensed": 1,
+   "section": 0
+  },
+  {
+   "sentence": 6,
+   "cited": 1,
+   "condensed": 1,
+   "section": 0
+  },
+  {
+   "sentence": 7,
+   "cited": 1,
+   "condensed": 1,
+   "section": 0
+  },
+  {
+   "sentence": 8,
+   "cited": 1,
+   "condensed": 1,
+   "section": 0
+  },
+  {
+   "sentence": 9,
+   "cited": 1,
+   "condensed": 1,
+   "section": 0
+  },
+  {
+   "sentence": 10,
+   "cited": 1,
+   "condensed": 1,
+   "section": 0
+  },
+  {
+   "sentence": 11,
+   "cited": 2,
+   "condensed": 2,
+   "section": 0
+  },
+  {
+   "sentence": 12,
+   "cited": 2,
+   "condensed": 2,
+   "section": 0
+  },
+  {
+   "sentence": 13,
+   "cited": 1,
+   "condensed": 1,
+   "section": 0
+  },
+  {
+   "sentence": 14,
+   "cited": 1,
+   "condensed": 1,
+   "section": 0
+  },
+  {
+   "sentence": 15,
+   "cited": 1,
+   "condensed": 1,
+   "section": 0
+  },
+  {
+   "sentence": 16,
+   "cited": 1,
+   "condensed": 1,
+   "section": 0
+  },
+  {
+   "sentence": 17,
+   "cited": 2,
+   "condensed": 2,
+   "section": 0
+  },
+  {
+   "sentence": 18,
+   "cited": 1,
+   "condensed": 1,
+   "section": 0
+  },
+  {
+   "sentence": 19,
+   "cited": 2,
+   "condensed": 2,
+   "section": 0
+  },
+  {
+   "sentence": 20,
+   "cited": 1,
+   "condensed": 1,
+   "section": 0
+  },
+  {
+   "sentence": 21,
+   "cited": 1,
+   "condensed": 1,
+   "section": 0
+  },
+  {
+   "sentence": 22,
+   "cited": 1,
+   "condensed": 1,
+   "section": 0
+  }
+ ],
+ "guide": {
+  "kind": "API参考文档",
+  "points": [
+   "文档定位：Telephony Kit蜂窝通信服务的ArkTS与C API参考",
+   "核心模块：call、data、observer、radio、sim、esim、sms、vcard",
+   "通话与蜂窝数据：拨号、号码格式化、APN管理及状态订阅",
+   "SIM、eSIM与短信管理：网络搜索、卡管理、短信彩信收发",
+   "系统接口与权限：多数接口需特定权限，部分仅限系统应用",
+   "版本演进与错误码：接口废弃替代、新增版本及电话子系统错误码"
+  ]
+ }
+}

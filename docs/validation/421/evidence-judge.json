@@ -1,0 +1,418 @@
+{
+ "judge": "Opus 5.5, effort high, blind; unsure items: Fable 5.2, effort high",
+ "overview": {
+  "items": 23,
+  "supported": 23,
+  "unsupported": [],
+  "still_unsure": [],
+  "controls": 5,
+  "controls_caught": 5,
+  "rows": [
+   {
+    "code": "O251",
+    "kind": "overview",
+    "n": 0,
+    "verdict": "supported",
+    "unsure_first": false
+   },
+   {
+    "code": "O458",
+    "kind": "overview",
+    "n": 0,
+    "control": "identifier Telephony -> radio.getNetworkSelectionMode",
+    "verdict": "unsupported",
+    "unsure_first": false
+   },
+   {
+    "code": "O301",
+    "kind": "overview",
+    "n": 1,
+    "verdict": "supported",
+    "unsure_first": false
+   },
+   {
+    "code": "O201",
+    "kind": "overview",
+    "n": 2,
+    "verdict": "supported",
+    "unsure_first": false
+   },
+   {
+    "code": "O218",
+    "kind": "overview",
+    "n": 2,
+    "control": "number 164 -> 171",
+    "verdict": "unsupported",
+    "unsure_first": false
+   },
+   {
+    "code": "O294",
+    "kind": "overview",
+    "n": 3,
+    "verdict": "supported",
+    "unsure_first": false
+   },
+   {
+    "code": "O975",
+    "kind": "overview",
+    "n": 3,
+    "control": "number 23 -> 30",
+    "verdict": "unsupported",
+    "unsure_first": false
+   },
+   {
+    "code": "O475",
+    "kind": "overview",
+    "n": 4,
+    "verdict": "supported",
+    "unsure_first": false
+   },
+   {
+    "code": "O825",
+    "kind": "overview",
+    "n": 5,
+    "verdict": "supported",
+    "unsure_first": false
+   },
+   {
+    "code": "O620",
+    "kind": "overview",
+    "n": 5,
+    "control": "number 16 -> 23",
+    "verdict": "unsupported",
+    "unsure_first": false
+   },
+   {
+    "code": "O858",
+    "kind": "overview",
+    "n": 6,
+    "verdict": "supported",
+    "unsure_first": false
+   },
+   {
+    "code": "O896",
+    "kind": "overview",
+    "n": 7,
+    "verdict": "supported",
+    "unsure_first": false
+   },
+   {
+    "code": "O319",
+    "kind": "overview",
+    "n": 8,
+    "verdict": "supported",
+    "unsure_first": false
+   },
+   {
+    "code": "O838",
+    "kind": "overview",
+    "n": 9,
+    "verdict": "supported",
+    "unsure_first": false
+   },
+   {
+    "code": "O737",
+    "kind": "overview",
+    "n": 10,
+    "verdict": "supported",
+    "unsure_first": false
+   },
+   {
+    "code": "O684",
+    "kind": "overview",
+    "n": 11,
+    "verdict": "supported",
+    "unsure_first": false
+   },
+   {
+    "code": "O217",
+    "kind": "overview",
+    "n": 12,
+    "verdict": "supported",
+    "unsure_first": false
+   },
+   {
+    "code": "O149",
+    "kind": "overview",
+    "n": 12,
+    "control": "identifier call -> radio.getNetworkSelectionMode",
+    "verdict": "unsupported",
+    "unsure_first": false
+   },
+   {
+    "code": "O206",
+    "kind": "overview",
+    "n": 13,
+    "verdict": "supported",
+    "unsure_first": false
+   },
+   {
+    "code": "O723",
+    "kind": "overview",
+    "n": 14,
+    "verdict": "supported",
+    "unsure_first": false
+   },
+   {
+    "code": "O194",
+    "kind": "overview",
+    "n": 15,
+    "verdict": "supported",
+    "unsure_first": false
+   },
+   {
+    "code": "O265",
+    "kind": "overview",
+    "n": 16,
+    "verdict": "supported",
+    "unsure_first": false
+   },
+   {
+    "code": "O130",
+    "kind": "overview",
+    "n": 17,
+    "verdict": "supported",
+    "unsure_first": false
+   },
+   {
+    "code": "O937",
+    "kind": "overview",
+    "n": 18,
+    "verdict": "supported",
+    "unsure_first": false
+   },
+   {
+    "code": "O831",
+    "kind": "overview",
+    "n": 19,
+    "verdict": "supported",
+    "unsure_first": false
+   },
+   {
+    "code": "O648",
+    "kind": "overview",
+    "n": 20,
+    "verdict": "supported",
+    "unsure_first": false
+   },
+   {
+    "code": "O633",
+    "kind": "overview",
+    "n": 21,
+    "verdict": "supported",
+    "unsure_first": false
+   },
+   {
+    "code": "O418",
+    "kind": "overview",
+    "n": 22,
+    "verdict": "supported",
+    "unsure_first": false
+   }
+  ]
+ },
+ "condensed": {
+  "items": 20,
+  "supported": 20,
+  "unsupported": [],
+  "still_unsure": [],
+  "controls": 3,
+  "controls_caught": 3,
+  "rows": [
+   {
+    "code": "C987",
+    "kind": "condensed",
+    "level": 0,
+    "n": 0,
+    "verdict": "supported",
+    "unsure_first": false
+   },
+   {
+    "code": "C227",
+    "kind": "condensed",
+    "level": 0,
+    "n": 1,
+    "verdict": "supported",
+    "unsure_first": false
+   },
+   {
+    "code": "C582",
+    "kind": "condensed",
+    "level": 0,
+    "n": 2,
+    "verdict": "supported",
+    "unsure_first": false
+   },
+   {
+    "code": "C182",
+    "kind": "condensed",
+    "level": 0,
+    "n": 5,
+    "verdict": "supported",
+    "unsure_first": false
+   },
+   {
+    "code": "C190",
+    "kind": "condensed",
+    "level": 0,
+    "n": 6,
+    "verdict": "supported",
+    "unsure_first": false
+   },
+   {
+    "code": "C199",
+    "kind": "condensed",
+    "level": 0,
+    "n": 8,
+    "verdict": "supported",
+    "unsure_first": false
+   },
+   {
+    "code": "C606",
+    "kind": "condensed",
+    "level": 0,
+    "n": 9,
+    "verdict": "supported",
+    "unsure_first": false
+   },
+   {
+    "code": "C551",
+    "kind": "condensed",
+    "level": 0,
+    "n": 10,
+    "verdict": "supported",
+    "unsure_first": false
+   },
+   {
+    "code": "C113",
+    "kind": "condensed",
+    "level": 0,
+    "n": 10,
+    "control": "identifier Telephony -> radio.getNetworkSelectionMode",
+    "verdict": "unsupported",
+    "unsure_first": false
+   },
+   {
+    "code": "C518",
+    "kind": "condensed",
+    "level": 0,
+    "n": 12,
+    "verdict": "supported",
+    "unsure_first": false
+   },
+   {
+    "code": "C257",
+    "kind": "condensed",
+    "level": 0,
+    "n": 13,
+    "verdict": "supported",
+    "unsure_first": false
+   },
+   {
+    "code": "C237",
+    "kind": "condensed",
+    "level": 0,
+    "n": 14,
+    "verdict": "supported",
+    "unsure_first": false
+   },
+   {
+    "code": "C373",
+    "kind": "condensed",
+    "level": 0,
+    "n": 15,
+    "verdict": "supported",
+    "unsure_first": false
+   },
+   {
+    "code": "C748",
+    "kind": "condensed",
+    "level": 0,
+    "n": 15,
+    "control": "number 10 -> 17",
+    "verdict": "unsupported",
+    "unsure_first": false
+   },
+   {
+    "code": "C949",
+    "kind": "condensed",
+    "level": 0,
+    "n": 18,
+    "verdict": "supported",
+    "unsure_first": false
+   },
+   {
+    "code": "C766",
+    "kind": "condensed",
+    "level": 0,
+    "n": 21,
+    "verdict": "supported",
+    "unsure_first": false
+   },
+   {
+    "code": "C127",
+    "kind": "condensed",
+    "level": 0,
+    "n": 22,
+    "verdict": "supported",
+    "unsure_first": false
+   },
+   {
+    "code": "C986",
+    "kind": "condensed",
+    "level": 0,
+    "n": 23,
+    "verdict": "supported",
+    "unsure_first": false
+   },
+   {
+    "code": "C115",
+    "kind": "condensed",
+    "level": 0,
+    "n": 24,
+    "verdict": "supported",
+    "unsure_first": false
+   },
+   {
+    "code": "C462",
+    "kind": "condensed",
+    "level": 0,
+    "n": 26,
+    "verdict": "supported",
+    "unsure_first": false
+   },
+   {
+    "code": "C352",
+    "kind": "condensed",
+    "level": 0,
+    "n": 26,
+    "control": "identifier SIM -> radio.getNetworkSelectionMode",
+    "verdict": "unsupported",
+    "unsure_first": false
+   },
+   {
+    "code": "C706",
+    "kind": "condensed",
+    "level": 0,
+    "n": 27,
+    "verdict": "supported",
+    "unsure_first": false
+   },
+   {
+    "code": "C460",
+    "kind": "condensed",
+    "level": 0,
+    "n": 28,
+    "verdict": "supported",
+    "unsure_first": false
+   }
+  ]
+ },
+ "standalone": {
+  "own": "match",
+  "control": "no match",
+  "pass": true,
+  "first_sentence_says_what": "yes",
+  "standalone": "yes"
+ }
+}

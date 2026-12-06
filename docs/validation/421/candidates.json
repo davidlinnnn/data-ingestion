@@ -34,6 +34,18 @@
    "requests": 249,
    "input": 360650,
    "output": 50629,
+   "chunk": {
+    "requests": 197,
+    "input": 295536,
+    "output": 41500,
+    "usd": 1.0061
+   },
+   "overview": {
+    "requests": 52,
+    "input": 65114,
+    "output": 9129,
+    "usd": 0.2215
+   },
    "usd": 1.2276,
    "largest": {
     "step": "overview reduce",
@@ -84,6 +96,18 @@
     "requests": 1402,
     "input": 3097136,
     "output": 332268,
+    "chunk": {
+     "requests": 923,
+     "input": 2132349,
+     "output": 237525,
+     "usd": 6.6399
+    },
+    "overview": {
+     "requests": 479,
+     "input": 964787,
+     "output": 94743,
+     "usd": 2.877
+    },
     "usd": 9.517,
     "largest": {
      "step": "overview reduce",
@@ -136,6 +160,18 @@
     "requests": 1028,
     "input": 1575812,
     "output": 217070,
+    "chunk": {
+     "requests": 769,
+     "input": 1096413,
+     "output": 165797,
+     "usd": 3.8508
+    },
+    "overview": {
+     "requests": 259,
+     "input": 479399,
+     "output": 51273,
+     "usd": 1.4715
+    },
     "usd": 5.3223,
     "largest": {
      "step": "overview reduce",
@@ -188,6 +224,18 @@
     "requests": 931,
     "input": 1554302,
     "output": 197391,
+    "chunk": {
+     "requests": 812,
+     "input": 1368481,
+     "output": 176409,
+     "usd": 4.5011
+    },
+    "overview": {
+     "requests": 120,
+     "input": 185821,
+     "output": 20981,
+     "usd": 0.5815
+    },
     "usd": 5.0825,
     "largest": {
      "step": "overview reduce",
@@ -240,6 +288,18 @@
     "requests": 859,
     "input": 1537801,
     "output": 193653,
+    "chunk": {
+     "requests": 621,
+     "input": 1079010,
+     "output": 146787,
+     "usd": 3.6259
+    },
+    "overview": {
+     "requests": 238,
+     "input": 458791,
+     "output": 46866,
+     "usd": 1.3862
+    },
     "usd": 5.0121,
     "largest": {
      "step": "overview reduce",
@@ -292,6 +352,18 @@
     "requests": 770,
     "input": 1043397,
     "output": 152970,
+    "chunk": {
+     "requests": 667,
+     "input": 902502,
+     "output": 134905,
+     "usd": 3.1541
+    },
+    "overview": {
+     "requests": 103,
+     "input": 140896,
+     "output": 18065,
+     "usd": 0.4624
+    },
     "usd": 3.6165,
     "largest": {
      "step": "overview reduce",
@@ -344,6 +416,18 @@
     "requests": 475,
     "input": 751592,
     "output": 101075,
+    "chunk": {
+     "requests": 380,
+     "input": 521018,
+     "output": 82576,
+     "usd": 1.8678
+    },
+    "overview": {
+     "requests": 95,
+     "input": 230574,
+     "output": 18499,
+     "usd": 0.6461
+    },
     "usd": 2.5139,
     "largest": {
      "step": "overview reduce",
@@ -396,6 +480,18 @@
     "requests": 424,
     "input": 693926,
     "output": 90299,
+    "chunk": {
+     "requests": 331,
+     "input": 469297,
+     "output": 72005,
+     "usd": 1.6586
+    },
+    "overview": {
+     "requests": 93,
+     "input": 224629,
+     "output": 18295,
+     "usd": 0.6322
+    },
     "usd": 2.2908,
     "largest": {
      "step": "overview reduce",
