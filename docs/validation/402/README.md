@@ -98,9 +98,86 @@ below 4.3, inside the rule's 5 %. `summary_s_per_request` stays 4.3; the comment
 profiles now say it holds on both mixes. The weights barely move because a shape's mix of map,
 verify and repair requests depends on its section length, not on the document's size.
 
+## End to end at 5 MB with the stand-in summary ([e2e.py](e2e.py), run 436dc1)
+
+#374's harness and method (`docs/validation/374/run.py`; laptop, Apple silicon, 48 GiB; Temporal
+dev server; the S3 stand-in; the stand-in VLM and summary service answering at once) with the
+limit set to 5 × 2²⁰ bytes, ports of its own and its own checks. Files: #372's generator padded to
+exactly 5,242,880 bytes, English and Chinese, one alone and four started together. Event counts
+and bytes carry to PROD; memory is the macOS RSS of each worker process; seconds do not carry.
+#374's budget cases are left out: their 12 × 2²⁰-byte file is past the new limit.
+
+At 5 MB this generator plans 628 English and 956 Chinese chunks, so every run kept its chunks
+inline in the document's workflow: **no `summary_chunks` child ran** here. The child path stays
+covered by #374's runs at 20 MB and by `tests/test_markdown_workflow.py`; five of #371's ten shapes
+(above) plan 1,019 to 1,064 chunks and would run two children.
+
+| | `single` (English) | `zh-single` | `burst` (4 English at once) | `zh-burst` (4 Chinese at once) |
+|---|---|---|---|---|
+| Outcome, document seconds | complete, 76.4 | complete, 106.0 | 4 × complete, 229 to 237 | 4 × complete, 376 |
+| Chunks / summary requests | 628 / 4,649 | 956 / 6,741 | 628 / 4,648 to 4,650 | 956 / 6,741 to 6,742 |
+| prepare / parse / inventory / summary_sections s | 0.1 / 2.2 / 0.2 / 2.6 | 0.1 / 2.4 / 0.3 / 3.9 | 0.1 / 8.1 to 8.4 / 0.5 / 9.4 to 9.7 | 0.1 / 5.1 to 8.9 / 0.8 / 13.7 to 13.9 |
+| finalize s | 0.9 | 1.2 | 0.9 to 1.4 | 4.5 to 4.8 |
+| Most at once: prepare / parse / inventory / finalize | — | — | 4 / 4 / 3 / 1 | 4 / 4 / 4 / 4 |
+| Workflow history: events / bytes | 3,868 / 1.10 MB | 5,539 / 1.64 MB | 3,853 to 3,868 / 1.10 MB | 5,806 to 5,821 / 1.67 MB |
+| Largest event | 1,492 B | 1,491 B | 1,492 B | 1,492 B |
+| Children | 0 | 0 | 0 | 0 |
+| Peak RSS MiB: orchestration / summary / inference / vlm | 507 / 379 / 185 / 185 | 548 / 418 / 184 / 185 | **1,285** / 763 / 185 / 186 | 1,188 / **1,082** / 185 / 186 |
+| Content object | 23,021,240 bytes | 38,971,755 bytes | | |
+
+The largest history, 5,821 events and 1.67 MB, has 4,419 events (43 %) of headroom to Temporal's
+10,240-event warning and 8.3 MB to the 10 MB one. A plan of exactly 1,000 chunks, the most that
+runs inline, adds about 6 events a chunk (#374), about 6,100 events in all.
+
+**Read back.** Each content object accepted in a fresh admission database and served by the real
+`api`, as #374 did; both digests match. A streamed `GET` of the platform API took 0.16 s (English)
+and 0.19 s (Chinese) with a reader peak of 159 MiB; the SDK's `ProjectionClient.content()` 0.15 s
+and 0.21 s, 209 and 244 MiB. One artifact read's parse of the whole content object
+(`docs/validation/374/artifact_parse.py`): 0.08 s and 87 MiB above the process for the English
+object ([evidence](evidence-artifact-parse.json)), 0.11 s and 107 MiB for the Chinese one
+([evidence](evidence-artifact-parse-zh.json)), against 0.43 s and about 420 MiB at 20 MB.
+
+## Pod memory at 5 MB (#78's input; the deployment is not changed here)
+
+**Orchestration.** One document peaks at 548 MiB (Chinese), about 363 MiB above an idle worker
+(185 MiB, the inference and vlm workers' peak in the same runs, which had nothing to do). The 4
+slots let parse or finalize run four at once, so the pod needs about 185 + 4 × 363 = 1,637 MiB,
+1.6 GiB; with #374's 18 % for what a Linux container counts that macOS RSS does not, about
+1.9 GiB. Measured four at once: 1,285 MiB (English, four parses at once) and 1,188 MiB (Chinese,
+four parses and four finalizes at once). #374 set 7 GiB for four documents at 20 MB; that setting
+stays until #78 decides.
+
+**Summary.** One Chinese document peaks at 418 MiB, about 233 MiB above idle; with the worker's 5
+slots about 185 + 5 × 233 = 1,350 MiB, 1.3 GiB, about 1.6 GiB with the same margin; the bursts
+peaked at 763 and 1,082 MiB. #374's figure was about 5.5 GiB.
+
+## The polling time in the submission guide
+
+The guide's example is a 5 MB plain-text Markdown file: the budget 1.1 to 2.9 hours and `due_at`
+at most 3.81 hours after the summary starts (the table above, zh 1,200). Before the summary the
+request may wait for its start up to `start_deadline_s`, 1,800 s (admission spec §7.3, the PROD
+burst's wait); the stages before and after the summary took at most 24 s and 5 s here, four at
+once. 3.81 + 0.5 h + under a minute is about 4.3 hours; the guide says to allow 5 hours, which
+leaves about 40 minutes for a worker that is busy with other documents (#396's 15 hours at
+20 MB left about 25 minutes over the same sum).
+
+## Checks
+
+`e2e.py` checks each criterion as a range with a lower bound: the file is exactly at the limit,
+every document completes, every history is below both warnings, the children are the number its
+plan implies (0 for 1,000 chunks or fewer), the orchestration peak is within the 7 GiB pod, the
+read-back digests match, and a burst runs four parses at once.
+
+```sh
+.venv/bin/python docs/validation/402/e2e.py --check docs/validation/402/evidence-single.json docs/validation/402/evidence-zh-single.json docs/validation/402/evidence-burst.json docs/validation/402/evidence-zh-burst.json
+# all criteria hold
+```
+
 ## Rerun
 
 ```sh
+scripts/heavy-lock 402-e2e -- .venv/bin/python docs/validation/402/e2e.py OUT single zh-single burst zh-burst   # about 16 minutes
+.venv/bin/python docs/validation/374/artifact_parse.py PART_FILE CONTENT_SHA256
 PYTHONPATH=. uv run --frozen python docs/validation/402/shapes.py one > docs/validation/402/shapes-one.txt     # about 1 minute
 PYTHONPATH=. uv run --frozen python docs/validation/402/shapes.py every > docs/validation/402/shapes-every.txt
 uv run --frozen python docs/validation/396/latency.py DATA docs/validation/402/shapes-one.txt > docs/validation/402/latency.txt   # #375's DATA
