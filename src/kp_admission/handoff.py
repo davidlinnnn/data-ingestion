@@ -628,7 +628,8 @@ async def report(
             r = records.get(t.record_id)
             result = _report(r, t, item, current, now)
             results.append(result)
-            logged.append(_item(r, t, result.result, result.reason))
+            reason = result.reason or (item.error.reason if item.error else None)
+            logged.append(_item(r, t, result.result, reason))
         await _commit(conn, records, before, now)
     for item, result in zip(items, results, strict=True):
         reports_received.labels(projection, item.outcome, result.result).inc()

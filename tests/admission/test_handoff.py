@@ -267,11 +267,12 @@ async def test_unconfirmed_done_and_skipped_removal_are_refused_and_change_nothi
     await acknowledged(conn, offer, now + seconds(1))  # not acknowledged by the refused done
 
     await delete(conn, uid)
-    [removal] = await take(conn, now + seconds(2))
-    assert await report(conn, now + seconds(2), removal.token, "skipped") == handoff.Result(
+    deleted = max(datetime.now(UTC), now + seconds(1))  # the raise stamps the real time
+    [removal] = await take(conn, deleted)
+    assert await report(conn, deleted, removal.token, "skipped") == handoff.Result(
         result="refused", reason="REMOVAL_NOT_SKIPPABLE"
     )
-    await acknowledged(conn, removal, now + seconds(3))
+    await acknowledged(conn, removal, deleted + seconds(1))
     assert await take(conn, now + LATER) == []
 
 
@@ -340,12 +341,13 @@ async def test_unconfirmed_offer_ends_at_deletion_and_the_removal_is_offered_at_
     [offer] = await take(conn, now)
     await acknowledged(conn, offer, now)
     await accept(conn, uid, await newer(conn, uid))
-    [update] = await take(conn, now + seconds(1))
+    [update] = await take(conn, datetime.now(UTC))  # the raise stamps the real time
 
     await delete(conn, uid)
-    [removal] = await take(conn, now + seconds(1))
+    deleted = datetime.now(UTC)
+    [removal] = await take(conn, deleted)
     assert (removal.document_uid, removal.action) == (uid, "remove")
-    assert await confirm(conn, now + seconds(2), update.token) == [DISCARD]
+    assert await confirm(conn, deleted, update.token) == [DISCARD]
 
 
 async def test_holder_not_yet_confirmed_at_deletion_gets_discard_and_record_is_not_held(conn):
@@ -444,7 +446,7 @@ async def test_take_offers_removals_before_updates(conn):
     await accept(conn, newer_, srv)
     await delete(conn, held)
 
-    offers = await take(conn, now + seconds(1))
+    offers = await take(conn, datetime.now(UTC))
     assert [(o.document_uid, o.kind) for o in offers] == [
         (held, "removal"),
         (older, "update"),
@@ -529,6 +531,7 @@ async def test_a_record_of_an_earlier_generation_counts_as_reset(conn):
     for offer in await take(conn, now):
         await acknowledged(conn, offer, now)
     await accept(conn, uid, await newer(conn, uid))
+    now = datetime.now(UTC)  # the raise stamps the real time
     [update] = await take(conn, now + seconds(1))
     assert await confirm(conn, now + seconds(1), update.token) == [WRITE]
 

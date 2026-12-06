@@ -60,7 +60,24 @@ async def offers(http: httpx.AsyncClient) -> list[dict]:
     return response.json()["offers"]
 
 
+COUNTERS = [
+    ("kp_handoff_offers_total", {"projection": "retrieval", "kind": "update"}),
+    ("kp_handoff_answers_total", {"projection": "retrieval", "answer": "write"}),
+    ("kp_handoff_answers_total", {"projection": "retrieval", "answer": "done"}),
+    ("kp_handoff_reports_total", {"projection": "retrieval", "outcome": "done", "result": "taken"}),
+    (
+        "kp_handoff_reports_total",
+        {"projection": "retrieval", "outcome": "failed", "result": "ignored"},
+    ),
+]
+
+
+def sample(name: str, labels: dict[str, str]) -> float:
+    return REGISTRY.get_sample_value(name, labels) or 0.0
+
+
 async def test_a_projection_takes_confirms_and_reports_through_the_routes(api, conn, caplog):
+    before = [sample(*c) for c in COUNTERS]
     uid, srv = await document(conn)
     crv = await accept(conn, uid, srv)
     caplog.set_level(logging.INFO, "kp_admission.handoff")
@@ -117,6 +134,8 @@ async def test_a_projection_takes_confirms_and_reports_through_the_routes(api, c
     assert token not in logged and token.split(".")[2] not in logged and "s3cr3t" not in logged
     counted = {"operation": "take", "status": "200"}
     assert REGISTRY.get_sample_value("kp_api_calls_total", counted)
+    assert [sample(*c) for c in COUNTERS] == [b + 1 for b in before]
+    assert lines[5].correlation["items"][0]["reason"] == "TOO_LONG"  # type: ignore[attr-defined]
 
 
 async def test_foreign_or_forged_token_fails_the_whole_call_and_changes_nothing(api, conn):

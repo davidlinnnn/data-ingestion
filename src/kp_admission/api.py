@@ -811,7 +811,7 @@ def app(
         track = pipeline_of[_request.get()["pipeline"]].track
         if track == "canonical":
             raise Refused(
-                403, "PERMISSION_DENIED", "PERMISSION_DENIED", "Only projections make this call."
+                403, "PERMISSION_DENIED", "PERMISSION_DENIED", "Only projections report Builds."
             )
         return track
 
@@ -914,8 +914,13 @@ def app(
     )
 
     def calling_pipeline() -> reports.Pipeline:
-        calling_projection()  # 403 for canonical processing
-        return pipeline_of[_request.get()["pipeline"]]
+        """The calling projection's registration (admission spec §7.4)."""
+        pipeline = pipeline_of[_request.get()["pipeline"]]
+        if pipeline.track == "canonical":
+            raise Refused(
+                403, "PERMISSION_DENIED", "PERMISSION_DENIED", "Only projections take offers."
+            )
+        return pipeline
 
     @handing_off.post("/offers", name="take", response_model=Offers)
     async def take_offers(body: TakeBody) -> JSONResponse:
