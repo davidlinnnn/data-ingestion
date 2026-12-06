@@ -1085,7 +1085,7 @@ content.
    [#55](https://github.com/davidlinnnn/data-ingestion/issues/55): in v1 a Source
    may place documents only into Resources it created; the contributor grant is
    deferred. See the
-   [#55 design record](knowledge-platform-canonical-consumption.md).
+   [#55 design record](https://github.com/davidlinnnn/data-ingestion/blob/3c264f06c0ee40b0e96de4be2de38cdef91a8a2f/docs/design/knowledge-platform-canonical-consumption.md).
    Since 2026-11-14 (ADR-0013) the Resource is named by the Source's own key,
    registered beforehand; an unregistered key is `RESOURCE_NOT_FOUND`.
 6. Order against the latest Source Revision (§6.3) → `STALE_SOURCE_VERSION`,
@@ -1528,7 +1528,7 @@ Superseded on 2026-10-26 by
 inclusion list per product version, projections report per-commit deltas of
 inclusion facts keyed by (projection, Build, `document_uid`, `resource_id`) with a
 Build-wide monotonic `fact_version`, plus repair snapshots on request. See the
-[#55 design record](knowledge-platform-canonical-consumption.md). Superseded
+[#55 design record](https://github.com/davidlinnnn/data-ingestion/blob/3c264f06c0ee40b0e96de4be2de38cdef91a8a2f/docs/design/knowledge-platform-canonical-consumption.md). Superseded
 again on 2026-12-06 by ADR-0018: the handoff of §7.4.
 
 ### 7.4 Projection reports

@@ -332,7 +332,7 @@ sequenceDiagram
 要點：
 
 - **為什麼不跨 Resource 合成**：一個頁面如果用了兩個 Resource 的文件，只能讀其中一個的人就會透過頁面看到另一個的內容（ADR-0007）。需要跨讀者群的主題時，由 Source 建一個涵蓋目標讀者的 Resource。
-- **不必立即下架頁面（2026-11-14 與 2026-11-15 裁決，ADR-0014）。** 文件被刪除、撤回或改綁之後，用到它的頁面由 LLM-Wiki 的流程在清理時限內清掉。時限的目標是 10 分鐘，還沒量測，由 #56 定案。這取代了 [consumption 設計](knowledge-platform-canonical-consumption.md) B5 原本「查詢當下就隱藏頁面」的要求。
+- **不必立即下架頁面（2026-11-14 與 2026-11-15 裁決，ADR-0014）。** 文件被刪除、撤回或改綁之後，用到它的頁面由 LLM-Wiki 的流程在清理時限內清掉。時限的目標是 10 分鐘，還沒量測，由 #56 定案。這取代了 [consumption 設計](https://github.com/davidlinnnn/data-ingestion/blob/3c264f06c0ee40b0e96de4be2de38cdef91a8a2f/docs/design/knowledge-platform-canonical-consumption.md) B5 原本「查詢當下就隱藏頁面」的要求。
 - **拒絕與不存在要長得一樣。** 回 `404`，不要讓使用者從回應分辨「沒有這一頁」和「你沒有權限」。
 - **無法判定時，回應會透露頁面存在。** 頁面不存在回 `404`，頁面存在但無法判定回錯誤，兩者分得出來。這是接受的殘餘：要消除它，讀取端得對不存在的頁面也呼叫 authz API。
 - **建頁面時不問授權**，因為頁面的讀者就是它所屬 Resource 的讀者，在讀取時才判定。

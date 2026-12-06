@@ -1,7 +1,7 @@
 # Canonical consumption validation (#55)
 
 Evidence for the reporting, repair and change-discovery rules of the
-[#55 design record](../../design/knowledge-platform-canonical-consumption.md)
+[#55 design record](https://github.com/davidlinnnn/data-ingestion/blob/3c264f06c0ee40b0e96de4be2de38cdef91a8a2f/docs/design/knowledge-platform-canonical-consumption.md)
 (§5 and §7). Codex implemented and ran the experiments from briefs the main
 line wrote; each round passed a reviewed rule mapping and a smoke test before
 its full batches ran. Results were verified by `round2/verify.py` and
