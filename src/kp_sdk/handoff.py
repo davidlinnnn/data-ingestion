@@ -13,9 +13,10 @@ user's F1 ruling of 2026-12-06), and lands within the confirmed time or is aband
 Obligations that stay with the owner: a Document offered again costs one read of the owner's
 store (A2), unless the offer is a REDO; an acknowledged removal means every copy the team holds
 is cleared (C0); the wait configured for the projection covers the owner's batching (D3); a
-late publish never puts a removed Document back on a page (F2). A team declares a redo or a
-restore by an API call with a number it increments (F7a); #408 specifies the endpoint and its
-fields, and the implementation ticket it opens adds the call here.
+late publish never puts a removed Document back on a page (F2). A team declares "redo
+everything" or "acknowledgements void, offer everything again" by an API call with a number it
+increments (F7a); #408 specifies the endpoint and its fields, and the implementation ticket it
+opens adds the call here.
 
 The wire is #406's and #408's: everything below the method signatures may change, the
 signatures not. This module depends on the standard library only, so a Temporal workflow can
@@ -38,7 +39,7 @@ class Kind(StrEnum):
     REMOVAL = "removal"  # clear it from every copy the team holds (C0, E5)
     UPDATE = "update"  # a new revision, or the Document is new to this projection
     REDO = "redo"  # a declared redo, bulk work: do it even if the store holds this revision (C6)
-    BULK = "bulk"  # a declared restore, or this projection's first fill (B3′, E4)
+    BULK = "bulk"  # acknowledgements declared void, or this projection's first fill (B3′, E4)
 
 
 class Answer(StrEnum):

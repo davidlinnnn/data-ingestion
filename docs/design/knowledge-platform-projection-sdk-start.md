@@ -8,7 +8,7 @@
 
 | 呼叫 | 用途 |
 |---|---|
-| `take(limit)` | 拿現在欠著的文件，最多 `limit` 份；移除先、日常更新次、大量工作最後（C5）。每份是一個 `Work`：`uid`、`resource_id`、`kind`、要寫的 `canonical_revision_id`（移除時是 `None`）。`kind` 是 `removal`、`update`、`redo`（宣告的重做）或 `bulk`（還原、新 projection 的補齊） |
+| `take(limit)` | 拿現在欠著的文件，最多 `limit` 份；移除先、日常更新次、大量工作最後（C5）。每份是一個 `Work`：`uid`、`resource_id`、`kind`、要寫的 `canonical_revision_id`（移除時是 `None`）。`kind` 是 `removal`、`update`、`redo`（宣告的全部重做）或 `bulk`（宣告 ack 作廢後的全部重交、新 projection 的補齊） |
 | `content()`、`artifact()` | 讀那一版的 Canonical content，和 `ProjectionClient` 的同名呼叫一樣 |
 | `confirm(works)` | 寫入儲存之前問平台，移除也一樣。逐份回 `write`（現在寫）、`discard`（這次交付過期或被取代，丟掉，不回報）、`done`（已經做完，不回報） |
 | `done(works)` | 寫好了（發布出去的內容已經反映它），或移除完成。這就是 ack（B4） |
@@ -16,7 +16,12 @@
 | `failed(works, reason)` | 失敗；平台之後再交，間隔一次比一次長（B6） |
 | `working(works, stage, progress)` | 還在做；平台多等一個等待時限（B5），Source 看得到 `stage` 與 `progress`。`confirm` 回 `write` 之後的寫入時間不能延長 |
 
-團隊對自己的 projection 宣告「全部重做一次」（C6）與「儲存從備份還原」（B3′），不放在處理程式裡。形式（F7a）：呼叫平台的 API，帶一個團隊自己往上加的編號；全部重做之前可以先預覽會影響幾份。端點與欄位由 #408 寫進規格，SDK 的呼叫由它開出的實作票加入，本介面還沒有。
+團隊對自己的 projection 有兩個宣告，不放在處理程式裡（F8）：
+
+- **全部重做**（C6）：ack 仍然為真，該有的文件以 `redo` 再做一次；**不會**把移除再交一次。用在相容的改動就地重做、填一份新的資料。
+- **ack 作廢、全部重交**（B3′）：每一筆 ack 都作廢，每一份文件再交一次，**包含移除**；儲存已經正確的只補 ack。用途有兩個：儲存從備份還原（期間關閉查詢端）；程式錯誤造成 ack 不實，例如已刪除的文件被寫回去、保留的舊資料沒清，修好程式之後宣告。這類錯誤的補救是這個宣告，不是全部重做。
+
+宣告的形式（F7a）：呼叫平台的 API，帶一個團隊自己往上加的編號；全部重做之前可以先預覽會影響幾份。端點與欄位由 #408 寫進規格，SDK 的呼叫由它開出的實作票加入，本介面還沒有。
 
 回報與 `confirm` 都把拿到的 `Work` 原樣交回。一次可以帶多份，逐份得到結果：以 Resource 為單位的 owner 在一次生成結束時一起確認、一起回報（D1、D1′）。處理的單位、平行度、湊批的大小與時機都由你的 workflow 決定，換掉它們不用改 SDK。
 

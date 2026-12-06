@@ -323,3 +323,14 @@ async def test_a_report_of_a_work_rebuilt_by_the_owner_is_refused(platform):
     [work] = await platform.take()
     with pytest.raises(ValueError, match="as take gave it"):
         await platform.failed([Work(work.uid, work.resource_id, work.kind, "crv-1")], "BOOM")
+
+
+async def test_redo_all_offers_no_removal_again_but_voiding_the_acknowledgements_does(platform):
+    platform.publish("d1", "r1", "crv-1", b"x")
+    await platform.done(await platform.take())
+    platform.delete("d1")
+    await platform.done(await platform.take())
+    platform.redo_all()
+    assert await platform.take() == []  # a removal a program error undid is not repaired (F8)
+    platform.restored()
+    assert owed(await platform.take()) == [("d1", Kind.REMOVAL, None)]

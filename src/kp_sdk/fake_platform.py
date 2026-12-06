@@ -117,16 +117,18 @@ class FakePlatform:
             return self._entries[(uid, resource_id)].row
 
     def redo_all(self) -> None:
-        """The team declares "redo everything" (C6): every Document is offered again as REDO. A
-        driver call until #408's implementation ticket adds the declaration (F7a) to `Handoff`."""
+        """The team declares "redo everything" (C6): every current Document is offered again as
+        REDO, no removal. A driver call until #408's implementation ticket adds the declaration
+        (F7a) to `Handoff`."""
         with self._lock:
             for entry in self._entries.values():
                 if entry.target is not None and not entry.owed():
                     entry.bulk, entry.due = Kind.REDO, self._now()  # acknowledged: no change shown
 
     def restored(self) -> None:
-        """The team declares its store restored (B3′): every acknowledgement is taken as lost
-        and every Document, removals included, is offered again."""
+        """The team declares every acknowledgement void (B3′, F8): every Document, removals
+        included, is offered again. For a store restored from a backup, and for acknowledgements
+        a program error made untrue; "redo everything" offers no removal again."""
         with self._lock:
             for entry in self._entries.values():
                 was_owed = entry.owed()
