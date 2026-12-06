@@ -7,6 +7,7 @@
  "outcome": "complete",
  "reason": null,
  "validate": "passed",
+ "first_send_at": "2026-12-06T23:27:03",
  "workflow_s": 10.9,
  "summary_s": 9.3,
  "chunks_s": 7.2,
@@ -45,10 +46,34 @@
   "output": 63275,
   "usd": 1.8084
  },
+ "spend_by_phase_from_the_record": {
+  "chunk": {
+   "input": 317,
+   "output": 317,
+   "usd": 0.0038
+  },
+  "overview": {
+   "input": 80,
+   "output": 80,
+   "usd": 0.001
+  }
+ },
  "estimate": {
   "requests": 475,
   "input": 751592,
   "output": 101075,
+  "chunk": {
+   "requests": 380,
+   "input": 521018,
+   "output": 82576,
+   "usd": 1.8678
+  },
+  "overview": {
+   "requests": 95,
+   "input": 230574,
+   "output": 18499,
+   "usd": 0.6461
+  },
   "usd": 2.5139,
   "largest": {
    "step": "overview reduce",

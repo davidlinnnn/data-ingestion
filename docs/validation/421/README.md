@@ -10,7 +10,7 @@ Every bar of the plan passed.
 
 | Acceptance | Bar | Result |
 |---|---|---|
-| Plan before the first call; DEV spend | ≤ US$6.00 | plan at `acf84ec9`, posted before the run; **US$2.6376** (estimate US$2.7753) |
+| Plan before the first call; DEV spend | ≤ US$6.00 | plan committed (`acf84ec9`, 15:32:37Z) and posted (15:33:11Z) before the first send (15:33:37Z, `first_send_at`); **US$2.6376** (estimate US$2.7753) |
 | Document `complete`, summary item succeeded | complete, no failed item | `complete`, mapping check `passed`, summary item succeeded |
 | Summary time | (0, 900] s | **194.1 s** (chunks 124.5 s, overview Activity 69.2 s) |
 | Requests sent | (0, 1,183] | **427** (all status 200; none estimated, none from the cache) |
@@ -25,7 +25,7 @@ bytes, a Chinese API reference whose summarized text is 294k in `size()`, about 
 file): the summary took 3.2 minutes (194 s of a 900 s budget), 427 requests and 905k tokens
 (US$2.64), its largest request 14,005 prompt tokens; a blind judge found every one of the 23
 overview sentences and of 20 sampled condensed statements supported by the source text (8 of 8
-planted errors caught), and the overview alone told a reader what the document is.
+planted changes caught, four of them numbers), and the overview alone told a reader what the document is.
 
 ## The document
 
@@ -50,13 +50,21 @@ prose works of 0.86 to 1.11 MB estimated US$5.53 to 10.51.
 | Actual, chunk phase (from the record) | 351 | 573,717 | 84,170 | 1.9891 |
 | Estimate, overview phase (dry run) | 95 | 230,574 | 18,499 | 0.6461 |
 | Actual, overview phase (from the record) | 76 | 228,151 | 19,213 | 0.6484 |
-| **Estimate, total** (calibrated x 1.104) | 474 | 745,300 | 100,871 | 2.4993 (**2.7753**) |
+| **Estimate, total** (calibrated x 1.104) | 475 | 751,592 | 101,075 | 2.5139 (**2.7753**) |
 | **Ledger, total** | **427** | **801,868** | **103,383** | **2.6376** |
 
 The meter's one budget line, `workflow:summary`, spent 0.95 x its estimate (refusal at 1.5 x).
 Ledger by step: map 47, verify 348, repair 27, reduce 4 (3 condensing, 1 overview), guide 1; no
 second opening was needed. The per-phase estimate columns were added to `candidates.json` and
-`estimate.json` after the run by splitting the same dry run; the totals are the plan's.
+`estimate.json` after the run by splitting the same dry run; the totals are unchanged.
+
+**A departure in the plan's text.** `plan.md` (and the comment on #421) give the dry run as 474
+requests, 745,300 / 100,871 tokens, US$2.4993, 259 sections, summarized size 294,124 and a
+largest request of 15,262 tokens. The committed `candidates.json` and `estimate.json`, which the
+meter used, give 475, 751,592 / 101,075, US$2.5139, 260, 295,235 and 15,159: the text kept the
+numbers of an earlier dry run of the same document. The calibrated estimate (US$2.7753), the
+planned requests (1,183), the budget, the cap and the 1.5 x line are the same in both. The plan's
+text is left as committed.
 
 ### Requests against the plan
 
@@ -82,13 +90,13 @@ only `due_at` was exercised.
 
 - 23 sentences against a target of 23; 3 rewritten by their check (the opening and two others),
   none dropped; no second opening.
-- **The opening was rewritten for a kind reason.** The guide named the kind `API参考文档`; the
-  reduce wrote it into the opening ("…是一份API参考文档…") although the prompt says the kind is
-  not to be written into a sentence; the check found no statement calling it that and removed the
+- **The opening was rewritten because it named the guide's kind.** The guide named the kind `API参考文档`; the
+  reduce wrote it into the opening ("…是一份API参考文档…") although the reduce prompt says the guide's
+  kind "is not to be written into a sentence"; the check found no statement calling it that and removed the
   clause, leaving a subject-only opening. This is the case #401 set out to remove (an opening
-  rewritten because the model named the document's kind), seen again on an unseen document. The other two rewrites narrowed an
-  over-general claim (a null result stated for every formatting interface, a permission stated
-  for every observer interface) to what the text says.
+  rewritten because the model named the document's kind), seen again on an unseen document.
+  The other two rewrites narrowed an over-general claim (a null result stated for every
+  formatting interface, a permission stated for every observer interface) to what the text says.
 - Section sentences: 318, of them 14 rewritten (4.4 %) and 3 dropped (0.9 %).
 - Condensing: 1 level, 3 condensing requests, 30 condensed statements, 6 of them rewritten by
   their check, none dropped. The overview's last reduce read only condensed statements: every
@@ -108,6 +116,13 @@ No item was marked `unsure`, so Fable 5.2 read none.
 | Overview sentences, each against its evidence sections' text | 23 | 23 | 5 of 5 (3 numbers, 2 subjects) |
 | Condensed statements (seed 421, 20 of 30), each against its origin sections' text | 20 | 20 | 3 of 3 (1 number, 2 subjects) |
 
+**The controls are a weak test of sensitivity.** The plan's rule takes, for a name control, the
+first identifier of the document absent from the evidence, and all four name controls received
+the same one (`radio.getNetworkSelectionMode`), put in place of a word in Chinese prose (the
+kit's name, `SIM`, `call`). A function name in the wrong place is easy to see; the four number
+controls (23 to 30, 164 to 171, 16 to 23, 10 to 17) are the harder half. "8 of 8 caught" shows
+the judge reads the evidence, not that it would catch a subtle error.
+
 No overview sentence was unsupported, so no layer attribution was needed. The #401 finding (the
 condensing layer carrying an error into the overview) did not recur in this run's 30 condensed
 statements as sampled, nor in the overview.
@@ -121,8 +136,8 @@ reader account of the Pandoc manual) `no match`.
 ## Findings for the main line
 
 1. **The opening named the guide's kind** and was rewritten by its check (above): the case #401
-   set out to remove, on an unseen document. The published opening is subject-only, but the "no kind in the opening"
-   instruction is not reliable; the check is what holds.
+   set out to remove, on an unseen document. The published opening is subject-only, but the
+   "no kind in the opening" instruction is not reliable; the check is what holds.
 2. **What "1 MB" means for the summary depends on the prose share.** This file's summarized text
    is about a third of its bytes (tables and code are not summarized), so its load is close to
    twice #375's 277 KB manual (158 requests, 460k tokens), not four times. A 1 MB Chinese prose
@@ -134,6 +149,22 @@ reader account of the Pandoc manual) `no match`.
    text by design.
 4. **Joining chapter files needs the work's own first page**: without the kit's `Readme-CN.md` the
    title would have been the first module's name (`sections()` takes the first heading).
+
+5. **The output tables used the English column.** The document's CJK share is under 0.3 (its
+   tables and code are Latin), so `estimate()` took the English mean completion tokens; the
+   estimate still came within 5 %.
+
+## Harness notes
+
+- After the run, `cited_layers` was corrected: a statement's heading can hold ")", and the
+  first version cut it there, so one overview sentence's cited condensed statement read as a
+  section statement. `evidence-gate.json`'s layers are the same under both versions. Also after
+  the run, from the code review: `run` exits 1 when the run is not complete, `verdicts` fails on
+  a missing pack or answer, the summary's start is the earliest `summary_sections` scheduling,
+  and `first_send_at` is recorded. None changes a number above.
+- The hard cap counts a send in flight at its estimate, and a send that has answered but not yet
+  written its ledger row at nothing, so it is near, not exact. At US$2.64 of US$6.00 it did not
+  bind.
 
 ## Gate and rehearsal (no spend)
 

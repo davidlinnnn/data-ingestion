@@ -27,7 +27,9 @@ verdicts     evidence-judge.json here, from the judges' answers
 THE RUN. #352's meter (ledger row per send, the request and answer under DATA/raw, US$ at list
 price, refusal once a budget line passes 1.5 x its estimate) on METER_PORT, with two additions:
 the hard cap is checked before each send against the ledger plus the estimates of the sends in
-flight plus this one's, so it holds with 16 requests in flight; and every answer with status 200
+flight plus this one's (a send in flight counts at its estimate, and a send that has answered but
+not yet written its ledger row counts at nothing, so the cap is near, not exact: the run spent
+US$2.64 of US$6.00); and every answer with status 200
 is kept by request digest under DATA/cache. A request whose digest has a kept answer not yet used
 in this process is answered from it, unsent and unbilled (DATA/served.jsonl). So after an
 interruption `run` starts a fresh stack and request, and every request answered before is served
@@ -468,6 +470,7 @@ def run() -> int:
         (DATA / "done").write_text(row["run"])
     else:
         print("not complete: apply plan.md's One run rule before anything else", flush=True)
+        return 1
     return 0
 
 
@@ -618,7 +621,7 @@ def summary_times(activities: list[dict]) -> dict:
     """Seconds from summary_sections' scheduling to summary_overview's close, and per phase."""
     by = lambda name: [a for a in activities if a["activity"] == name]  # noqa: E731
     sections, chunks, overview = by("summary_sections"), by("summary_chunk"), by("summary_overview")
-    start, end = sections[0]["scheduled"], max(a["closed"] for a in overview)
+    start, end = min(a["scheduled"] for a in sections), max(a["closed"] for a in overview)
     return {"summary_s": round(end - start, 1),
             "chunks_s": round(max(a["closed"] for a in chunks) - min(a["started"] for a in chunks), 1),
             "overview_s": round(sum(a["closed"] - a["started"] for a in overview), 1),
@@ -678,6 +681,7 @@ def score(kind: str = "dev") -> int:
     out_json = {
         "run": run["run"], "kind": kind, "commit": run["commit"], "doc": CHOSEN, "sha256": CHOSEN_SHA256,
         "outcome": run["outcome"], "reason": run["reason"], "validate": run.get("validate"),
+        "first_send_at": ledger[0]["at"] if ledger else None,  # local time; the plan must come first
         "workflow_s": run["seconds"], **{k: v for k, v in times.items() if k.endswith("_s")},
         "budget_s": p["budget_s"], "overview_share_s": p["overview_share_s"],
         "time_within_budget": 0 < times["summary_s"] <= p["budget_s"],
@@ -828,9 +832,7 @@ def verdicts() -> int:
     """evidence-judge.json: per judged item its kind, place, control and verdict (Fable's when the
     judge was unsure); counts; the standalone check. No sentence, evidence or reason text."""
     out: dict = {"judge": "Opus 5.5, effort high, blind; unsure items: Fable 5.2, effort high"}
-    for kind in ("overview", "condensed", "layers"):
-        if not (JUDGE / f"{kind}-key.json").exists():
-            continue
+    for kind in ("overview", "condensed"):  # a missing pack or answer fails here
         key = json.loads((JUDGE / f"{kind}-key.json").read_text())
         got = {a["code"]: a for a in json.loads((JUDGE / f"{kind}-answer.json").read_text())}
         fable_path = JUDGE / f"{kind}-fable-answer.json"
@@ -847,15 +849,14 @@ def verdicts() -> int:
                      "still_unsure": [r["n"] for r in real if r["verdict"] == "unsure"],
                      "controls": len(ctrl), "controls_caught": sum(r["verdict"] == "unsupported" for r in ctrl),
                      "rows": rows}  # fmt: skip
-    if (JUDGE / "matcher-answer.json").exists():
-        (m,) = json.loads((JUDGE / "matcher-answer.json").read_text())
-        (r,) = json.loads((JUDGE / "reader-answer.json").read_text())
-        truth = json.loads((JUDGE / "matcher-key.json").read_text())
-        verdict = {truth["A"]: m["A"], truth["B"]: m["B"]}
-        out["standalone"] = {"own": verdict["own"], "control": verdict["control"],
-                             "pass": verdict["own"] == "match" and verdict["control"] == "no match",
-                             "first_sentence_says_what": r["first_sentence_says_what"],
-                             "standalone": r["standalone"]}  # fmt: skip
+    (m,) = json.loads((JUDGE / "matcher-answer.json").read_text())
+    (r,) = json.loads((JUDGE / "reader-answer.json").read_text())
+    truth = json.loads((JUDGE / "matcher-key.json").read_text())
+    verdict = {truth["A"]: m["A"], truth["B"]: m["B"]}
+    out["standalone"] = {"own": verdict["own"], "control": verdict["control"],
+                         "pass": verdict["own"] == "match" and verdict["control"] == "no match",
+                         "first_sentence_says_what": r["first_sentence_says_what"],
+                         "standalone": r["standalone"]}  # fmt: skip
     (HERE / "evidence-judge.json").write_text(json.dumps(out, indent=1, ensure_ascii=False) + "\n")
     print(json.dumps({k: {x: y for x, y in v.items() if x != "rows"} if isinstance(v, dict) else v
                       for k, v in out.items()}, ensure_ascii=False))  # fmt: skip
