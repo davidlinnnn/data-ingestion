@@ -13,8 +13,9 @@ user's F1 ruling of 2026-12-06), and lands within the confirmed time or is aband
 Obligations that stay with the owner: a Document offered again costs one read of the owner's
 store (A2), unless the offer is a REDO; an acknowledged removal means every copy the team holds
 is cleared (C0); the wait configured for the projection covers the owner's batching (D3); a
-late publish never puts a removed Document back on a page (F2). How a team declares a redo or
-a restore is not settled yet (F7), so this interface has no call for it.
+late publish never puts a removed Document back on a page (F2). A team declares a redo or a
+restore by an API call with a number it increments (F7a); #408 specifies the endpoint and its
+fields, and the implementation ticket it opens adds the call here.
 
 The wire is #406's and #408's: everything below the method signatures may change, the
 signatures not. This module depends on the standard library only, so a Temporal workflow can

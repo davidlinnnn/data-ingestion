@@ -117,8 +117,8 @@ class FakePlatform:
             return self._entries[(uid, resource_id)].row
 
     def redo_all(self) -> None:
-        """The team declares "redo everything" (C6): every Document is offered again as REDO. How
-        a team declares it is not settled (F7), so it is a driver call here."""
+        """The team declares "redo everything" (C6): every Document is offered again as REDO. A
+        driver call until #408's implementation ticket adds the declaration (F7a) to `Handoff`."""
         with self._lock:
             for entry in self._entries.values():
                 if entry.target is not None and not entry.owed():
