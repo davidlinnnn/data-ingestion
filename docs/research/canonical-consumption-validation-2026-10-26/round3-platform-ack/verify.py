@@ -181,6 +181,13 @@ def report(e):
     lines += ['', 'Wait from a record becoming owed to its first offer, by class and by whether a redo was in progress:', '']
     lines += table(['Group', 'Class', 'First offers', 'Mean', 'Max'],
                    [[m, k, v['first_offers'], v['mean'], v['max']] for m in main for k, v in g[m]['offer_wait'].items()])
+    cf = json.loads((DATA / 'redo-counterfactual.json').read_text())
+    lines += ['', 'The "redo" rows above are confounded: in W-real the redo runs while `retrieval` is paused and `wiki` is frozen. '
+              '`redo_counterfactual.py` reruns the same 1,000 seeds with the redo taken out (all %d and %d PASS):' %
+              (cf['with_redo']['passed'], cf['without_redo']['passed']), '']
+    lines += table(['Class', 'Mean wait with the redo', 'Max', 'Mean wait without it', 'Max'],
+                   [[c, cf['with_redo'][c]['mean'], cf['with_redo'][c]['max'], cf['without_redo'][c]['mean'],
+                     cf['without_redo'][c]['max']] for c in ('removal', 'daily', 'bulk')])
     lines += ['', 'Time from a deletion to its judgment. The workloads pause `retrieval` for 120 ticks on even seeds and freeze `wiki` for 55, '
               'which dominates these values; a Document judged again after a declared restore is counted again:', '']
     lines += table(['Group', 'Deletions judged', 'Mean', 'p95', 'Max'],

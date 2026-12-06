@@ -170,6 +170,14 @@ Wait from a record becoming owed to its first offer, by class and by whether a r
 | P_W-real_mid-restore | removal|no-redo | 7171 | 7.248 | 81 |
 | P_W-real_mid-restore | removal|redo | 11734 | 18.738 | 111 |
 
+The "redo" rows above are confounded: in W-real the redo runs while `retrieval` is paused and `wiki` is frozen. `redo_counterfactual.py` reruns the same 1,000 seeds with the redo taken out (all 1000 and 1000 PASS):
+
+| Class | Mean wait with the redo | Max | Mean wait without it | Max |
+| --- | --- | --- | --- | --- |
+| removal | 16.11 | 111 | 15.9 | 111 |
+| daily | 10.04 | 124 | 9.78 | 115 |
+| bulk | 10.16 | 105 | 8.49 | 51 |
+
 Time from a deletion to its judgment. The workloads pause `retrieval` for 120 ticks on even seeds and freeze `wiki` for 55, which dominates these values; a Document judged again after a declared restore is counted again:
 
 | Group | Deletions judged | Mean | p95 | Max |

@@ -1,0 +1,38 @@
+{
+ "with_redo": {
+  "bulk": {
+   "first_offers": 6586,
+   "max": 105,
+   "mean": 10.16
+  },
+  "daily": {
+   "first_offers": 42445,
+   "max": 124,
+   "mean": 10.04
+  },
+  "passed": 1000,
+  "removal": {
+   "first_offers": 15713,
+   "max": 111,
+   "mean": 16.11
+  }
+ },
+ "without_redo": {
+  "bulk": {
+   "first_offers": 4303,
+   "max": 51,
+   "mean": 8.49
+  },
+  "daily": {
+   "first_offers": 39942,
+   "max": 115,
+   "mean": 9.78
+  },
+  "passed": 1000,
+  "removal": {
+   "first_offers": 15918,
+   "max": 111,
+   "mean": 15.9
+  }
+ }
+}
