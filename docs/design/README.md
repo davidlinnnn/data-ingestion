@@ -23,9 +23,8 @@ The handoff between the platform and its projections is the design of
 4. [`CONTEXT.md`](../../CONTEXT.md): Handoff Record, Offer, Confirmation,
    Acknowledgement, Reset, Redo.
 
-Built: #412 (the platform's records, calls and declarations; 2026-12-07).
-Being built: #413 (the
-SDK's client), #414 (readiness, the deletion judgment and the reference
+Built on 2026-12-07: #412 (the platform's records, calls and declarations)
+and #413 (the SDK's client). Being built: #414 (readiness, the deletion judgment and the reference
 projection on the records), #415 (removal of the protocol built before
 ADR-0018). Until #415, a few passages say what the code still does; each is
 labelled "as built" and names #415. They are not the design.
