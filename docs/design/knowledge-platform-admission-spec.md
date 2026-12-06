@@ -1679,10 +1679,11 @@ A record is created at its first raise. A change of a single Document
 transaction, which locks the Document. A change that fans out, a Knowledge
 Profile change or a declared redo, is recorded first: the Source's
 `profile_seq`, or the projection's redo number. `kp-admission declare` then
-raises the records it reaches, one Document per transaction, and marks each
-record with the change it reflects; a run that stops is resumed by the next,
-every minute, until no record is behind its marks (`raising`, below).
-*Decided here.* A raise still to come cannot let an old write land: the
+walks the Documents it reaches in `document_uid` order, one Document per
+transaction, raising their records or creating them, and keeps per Source and
+projection the change it is applying and the last Document it reached; a run
+that stops is resumed there by the next, every minute, until every walk has
+finished (`raising`, below). *Decided here.* A raise still to come cannot let an old write land: the
 confirmation computes the target from the current state in its own
 transaction (Confirmations, below). That meets #406's sixth condition without
 the platform reading its own Change Feed. *Decided here.* A change that leaves
@@ -1707,7 +1708,7 @@ update per record, so two workers that pull at once never get the same record
 
 | Field | Meaning |
 |---|---|
-| `token` | Opaque, at most 512 characters, bound to the projection that took it; the owner sends it back unchanged. A token of another projection, or one the platform did not issue, is `400` for the whole call (*decided here*) |
+| `token` | Opaque, at most 512 characters, signed by the platform and naming the projection that took it; the owner sends it back unchanged. A token whose signature fails, or of another projection, is `400` for the whole call; a signed token of an earlier generation, one from before a rewind included, gets `discard` per item (*decided here*) |
 | `document_uid`, `resource_id` | The record's Document and Resource |
 | `action` | `write` or `remove` |
 | `kind` | `removal`; `update`, a day-to-day change; `redo`, from a declared redo, which the owner does not skip because its store already holds that revision; `bulk`, the fill of a newly added projection, which the platform follows from the acknowledgements with no report from the team that a Source was read (E4), or a write offered again after a reset |
@@ -1743,8 +1744,8 @@ owner's deadline is the moment it sent the confirmation plus
 
 | Answer | When | The owner |
 |---|---|---|
-| `write` | The token's generation is the projection's current one and its `seq` is the record's, the target computed now is the token's, the record is not acknowledged at that `seq`, and no other write of the record is in its window | Writes before its deadline, or abandons the write |
-| `done` | The record is acknowledged at the token's `seq` | Drops its work; nothing is owed for it |
+| `write` | The token's generation is the projection's current one and its `seq` is the record's, the target computed now is the token's, the record is not acknowledged at that `seq` in the projection's current generation, and no other write of the record is in its window | Writes before its deadline, or abandons the write |
+| `done` | The record is acknowledged at the token's `seq` in the projection's current generation | Drops its work; nothing is owed for it |
 | `discard` | Anything else: a later `seq` or another generation; a target that changed (deleted, superseded, rebound, out of the Knowledge Profile); or another worker's write of the record in its window | Drops its work; the record is offered again when it is still owed |
 
 The answer to another worker's write in its window is `discard`: #406's model
@@ -1807,7 +1808,8 @@ its own Document (D1, D1′).
 
 Every report is safe to resend. A `failed` of a dropped result, for example after
 `discard`, is not sent: the record is offered again anyway. A `refused` item is
-a defect in the owner's program: the record stays owed and is offered again.
+a defect in the owner's program, or a report overtaken by a newer write: it
+changes nothing, and the record stays owed and is offered again.
 
 **The owner's obligations.** The platform cannot see these broken; each is the
 team's (ADR-0018, Consequences):
@@ -1889,11 +1891,11 @@ records it affects, or false for the number last applied. A lower number is
 - **`GET /handoff/v1/summary`** (`get_summary`) changes nothing and answers
   `{"owed": {"removal", "update", "redo", "bulk"}, "raising", "reset_pending",
   "redo_count", "declarations": {"reset", "redo"}, "registration"}`:
-  `raising`, the records a recorded Knowledge Profile change or redo has not
-  reached yet (a team that changes over waits for `raising` and `owed.redo` to
+  `raising`, the Documents a recorded Knowledge Profile change or redo has
+  not reached yet (a team that changes over waits for `raising` and `owed.redo` to
   be 0); `reset_pending`, the records not acknowledged since the last reset;
   `redo_count`, what a redo declared now would affect (the count F6 asks for
-  before a redo); the last `seq` applied of each declaration; and the
+  before a redo); the last number applied of each declaration; and the
   projection's three registered values.
 - **`KP_HANDOFF_DECLARATIONS`** is a value of the platform's deployment
   repository, changed by pull request: `{"restore": N, "retire": {"<projection>":
@@ -2074,13 +2076,12 @@ keep their names.
   possibly held. With none, the request becomes `enforced`, and `terminal_at`
   is that time. A confirmation either committed its `write` answer before this
   read, or finds the Document deleted and answers `discard`.
-- **What holds a judgment back** is a record possibly held, per Document,
-  never the whole run: its projection has not yet confirmed and acknowledged
+- **What holds a judgment back** is a record possibly held, per Document: its projection has not yet confirmed and acknowledged
   the removal, has not pulled (B2), was reset and has not acknowledged the
   Document again (F5), or has a write window open (F1). A retired projection
-  holds nothing back (F4). From a restore of the platform's database until the
-  `declare` CronJob has applied its declaration, the deployment repo keeps
-  this CronJob suspended (§7.4, #78).
+  holds nothing back (F4). The one stop of the whole run: while a declared
+  restore of the platform's database is not yet applied, this CronJob judges
+  nothing (§7.4 Declarations).
 - **Alerting.** `kp_admission_deletions_unenforced{reason}` counts the
   deletions applied more than 10 minutes ago and not yet `enforced`: `held` (a
   record is possibly held), `silent` (held by a projection that has not pulled
