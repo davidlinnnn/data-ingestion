@@ -1,0 +1,1248 @@
+{
+ "method": "ac6356854ae8",
+ "unseen_run": false,
+ "totals": {
+  "all:old": {
+   "documents": 24,
+   "openings_rewritten_or_dropped": 6,
+   "without_opening": 0,
+   "second_openings": 0,
+   "second_openings_kept": 0,
+   "others": 100,
+   "others_rewritten": 11
+  },
+  "all:A": {
+   "documents": 24,
+   "openings_rewritten_or_dropped": 3,
+   "without_opening": 0,
+   "second_openings": 1,
+   "second_openings_kept": 1,
+   "others": 100,
+   "others_rewritten": 9
+  },
+  "all:B": {
+   "documents": 24,
+   "openings_rewritten_or_dropped": 3,
+   "without_opening": 0,
+   "second_openings": 0,
+   "second_openings_kept": 0,
+   "others": 100,
+   "others_rewritten": 4
+  },
+  "seen:old": {
+   "documents": 24,
+   "openings_rewritten_or_dropped": 6,
+   "without_opening": 0,
+   "second_openings": 0,
+   "second_openings_kept": 0,
+   "others": 100,
+   "others_rewritten": 11
+  },
+  "seen:A": {
+   "documents": 24,
+   "openings_rewritten_or_dropped": 3,
+   "without_opening": 0,
+   "second_openings": 1,
+   "second_openings_kept": 1,
+   "others": 100,
+   "others_rewritten": 9
+  },
+  "seen:B": {
+   "documents": 24,
+   "openings_rewritten_or_dropped": 3,
+   "without_opening": 0,
+   "second_openings": 0,
+   "second_openings_kept": 0,
+   "others": 100,
+   "others_rewritten": 4
+  },
+  "unseen:old": {
+   "documents": 0,
+   "openings_rewritten_or_dropped": 0,
+   "without_opening": 0,
+   "second_openings": 0,
+   "second_openings_kept": 0,
+   "others": 0,
+   "others_rewritten": 0
+  },
+  "unseen:A": {
+   "documents": 0,
+   "openings_rewritten_or_dropped": 0,
+   "without_opening": 0,
+   "second_openings": 0,
+   "second_openings_kept": 0,
+   "others": 0,
+   "others_rewritten": 0
+  },
+  "unseen:B": {
+   "documents": 0,
+   "openings_rewritten_or_dropped": 0,
+   "without_opening": 0,
+   "second_openings": 0,
+   "second_openings_kept": 0,
+   "others": 0,
+   "others_rewritten": 0
+  },
+  "papers and long:old": {
+   "documents": 7,
+   "openings_rewritten_or_dropped": 1,
+   "without_opening": 0,
+   "second_openings": 0,
+   "second_openings_kept": 0,
+   "others": 60,
+   "others_rewritten": 7
+  },
+  "papers and long:A": {
+   "documents": 7,
+   "openings_rewritten_or_dropped": 1,
+   "without_opening": 0,
+   "second_openings": 0,
+   "second_openings_kept": 0,
+   "others": 60,
+   "others_rewritten": 7
+  },
+  "papers and long:B": {
+   "documents": 7,
+   "openings_rewritten_or_dropped": 1,
+   "without_opening": 0,
+   "second_openings": 0,
+   "second_openings_kept": 0,
+   "others": 60,
+   "others_rewritten": 2
+  },
+  "short:old": {
+   "documents": 17,
+   "openings_rewritten_or_dropped": 5,
+   "without_opening": 0,
+   "second_openings": 0,
+   "second_openings_kept": 0,
+   "others": 40,
+   "others_rewritten": 4
+  },
+  "short:A": {
+   "documents": 17,
+   "openings_rewritten_or_dropped": 2,
+   "without_opening": 0,
+   "second_openings": 1,
+   "second_openings_kept": 1,
+   "others": 40,
+   "others_rewritten": 2
+  },
+  "short:B": {
+   "documents": 17,
+   "openings_rewritten_or_dropped": 2,
+   "without_opening": 0,
+   "second_openings": 0,
+   "second_openings_kept": 0,
+   "others": 40,
+   "others_rewritten": 2
+  }
+ },
+ "documents": [
+  {
+   "doc": "p01-ds-workflow-instance",
+   "group": "seen markdown",
+   "long": false,
+   "old": {
+    "opening": "rewritten",
+    "opening_reason": "3c2ce9bcb64c",
+    "second": null,
+    "published_opening": "first",
+    "sentences": 4,
+    "others": 3,
+    "others_rewritten": 0,
+    "others_dropped": 0
+   },
+   "A": {
+    "opening": "rewritten",
+    "opening_reason": "584cdcc26811",
+    "second": null,
+    "published_opening": "first",
+    "sentences": 4,
+    "others": 3,
+    "others_rewritten": 0,
+    "others_dropped": 0
+   },
+   "B": {
+    "opening": "rewritten",
+    "opening_reason": "b412080667ae",
+    "second": null,
+    "published_opening": "first",
+    "sentences": 4,
+    "others": 3,
+    "others_rewritten": 0,
+    "others_dropped": 0
+   },
+   "guide": {
+    "kind": "工作流实例使用说明文档（操作指南）",
+    "points": [
+     "通过DAG页面查看任务状态、日志和历史",
+     "查看工作流实例的启动参数与全局、局部参数",
+     "实例可执行的操作：编辑、重跑、恢复失败、停止等",
+     "编辑仅适用于成功、失败或停止状态并可同步工作流定义",
+     "停止、暂停、恢复暂停和删除操作的具体行为",
+     "甘特图按拓扑排序和运行时间展示任务实例"
+    ]
+   }
+  },
+  {
+   "doc": "p02-ds-monitor",
+   "group": "seen markdown",
+   "long": false,
+   "old": {
+    "opening": "kept",
+    "opening_reason": null,
+    "second": null,
+    "published_opening": "first",
+    "sentences": 3,
+    "others": 2,
+    "others_rewritten": 1,
+    "others_dropped": 0
+   },
+   "A": {
+    "opening": "kept",
+    "opening_reason": null,
+    "second": null,
+    "published_opening": "first",
+    "sentences": 3,
+    "others": 2,
+    "others_rewritten": 0,
+    "others_dropped": 0
+   },
+   "B": {
+    "opening": "kept",
+    "opening_reason": null,
+    "second": null,
+    "published_opening": "first",
+    "sentences": 3,
+    "others": 2,
+    "others_rewritten": 0,
+    "others_dropped": 0
+   },
+   "guide": {
+    "kind": "产品功能说明文档（监控中心用户手册）",
+    "points": [
+     "监控中心的三大组成：服务管理、统计管理、审计日志",
+     "服务管理监控各服务健康状况及Alert Server信息",
+     "统计管理展示命令与失败命令列表及数据来源表",
+     "集群总览取代原Master、Worker页面，按层级拓扑展示",
+     "节点显示CPU和内存利用率，查询失败时显示未知",
+     "API的RPC端口配置、内网放行要求及旧页面跳转调整"
+    ]
+   }
+  },
+  {
+   "doc": "p03-apisix-dashboard",
+   "group": "seen markdown",
+   "long": false,
+   "old": {
+    "opening": "kept",
+    "opening_reason": null,
+    "second": null,
+    "published_opening": "first",
+    "sentences": 4,
+    "others": 3,
+    "others_rewritten": 0,
+    "others_dropped": 0
+   },
+   "A": {
+    "opening": "kept",
+    "opening_reason": null,
+    "second": null,
+    "published_opening": "first",
+    "sentences": 4,
+    "others": 3,
+    "others_rewritten": 0,
+    "others_dropped": 0
+   },
+   "B": {
+    "opening": "kept",
+    "opening_reason": null,
+    "second": null,
+    "published_opening": "first",
+    "sentences": 4,
+    "others": 3,
+    "others_rewritten": 0,
+    "others_dropped": 0
+   },
+   "guide": {
+    "kind": "产品概述与使用指南（Apache APISIX Dashboard）",
+    "points": [
+     "如何在 config.yaml 中配置内嵌 Dashboard",
+     "Admin API 的 IP 白名单与 API Key 设置",
+     "在 Dashboard 中输入 Admin API Key 验证使用",
+     "Dashboard 重构的背景与演进历程",
+     "重构目标：简化架构、用户体验、版本同步、生产就绪",
+     "旧版 3.0.1 的适用范围与新用户建议"
+    ]
+   }
+  },
+  {
+   "doc": "p04-apisix-zipkin",
+   "group": "seen markdown",
+   "long": false,
+   "old": {
+    "opening": "rewritten",
+    "opening_reason": "35a4884c0a77",
+    "second": null,
+    "published_opening": "first",
+    "sentences": 4,
+    "others": 3,
+    "others_rewritten": 0,
+    "others_dropped": 0
+   },
+   "A": {
+    "opening": "kept",
+    "opening_reason": null,
+    "second": null,
+    "published_opening": "first",
+    "sentences": 4,
+    "others": 3,
+    "others_rewritten": 0,
+    "others_dropped": 0
+   },
+   "B": {
+    "opening": "kept",
+    "opening_reason": null,
+    "second": null,
+    "published_opening": "first",
+    "sentences": 4,
+    "others": 3,
+    "others_rewritten": 0,
+    "others_dropped": 0
+   },
+   "guide": {
+    "kind": "APISIX zipkin 插件使用指南（操作教程）",
+    "points": [
+     "在 Docker 中启动 Zipkin 并创建启用 zipkin 插件的路由",
+     "在 Zipkin Web UI 查看默认 span 版本 2 的 trace",
+     "span 版本 2 中 proxy 与 response 的含义",
+     "更新为 span 版本 1 后 span 结构不同",
+     "在 Jaeger 中启动并通过 Web UI 查看 trace",
+     "自定义日志格式，使用 zipkin 追踪变量并重新加载生效"
+    ]
+   }
+  },
+  {
+   "doc": "p05-argocd-getting-started",
+   "group": "seen markdown",
+   "long": false,
+   "old": {
+    "opening": "kept",
+    "opening_reason": null,
+    "second": null,
+    "published_opening": "first",
+    "sentences": 5,
+    "others": 4,
+    "others_rewritten": 0,
+    "others_dropped": 0
+   },
+   "A": {
+    "opening": "dropped",
+    "opening_reason": "daed3066d7bf",
+    "second": "kept",
+    "published_opening": "second",
+    "sentences": 5,
+    "others": 4,
+    "others_rewritten": 0,
+    "others_dropped": 0
+   },
+   "B": {
+    "opening": "rewritten",
+    "opening_reason": "ba3f06cd7d4c",
+    "second": null,
+    "published_opening": "first",
+    "sentences": 5,
+    "others": 4,
+    "others_rewritten": 0,
+    "others_dropped": 0
+   },
+   "guide": {
+    "kind": "a step-by-step getting-started tutorial",
+    "points": [
+     "Prerequisites: kubectl, kubeconfig, CoreDNS, and the Argo CD CLI",
+     "Installing Argo CD with the stable manifests and certificate considerations",
+     "Exposing the API server via LoadBalancer, ingress, or port-forward",
+     "Logging in with the CLI using the initial admin password",
+     "Optionally registering an external cluster to deploy apps to",
+     "Creating and syncing the guestbook app via CLI or UI"
+    ]
+   }
+  },
+  {
+   "doc": "p06-argocd-sync-waves",
+   "group": "seen markdown",
+   "long": false,
+   "old": {
+    "opening": "kept",
+    "opening_reason": null,
+    "second": null,
+    "published_opening": "first",
+    "sentences": 5,
+    "others": 4,
+    "others_rewritten": 0,
+    "others_dropped": 0
+   },
+   "A": {
+    "opening": "kept",
+    "opening_reason": null,
+    "second": null,
+    "published_opening": "first",
+    "sentences": 5,
+    "others": 4,
+    "others_rewritten": 0,
+    "others_dropped": 0
+   },
+   "B": {
+    "opening": "kept",
+    "opening_reason": null,
+    "second": null,
+    "published_opening": "first",
+    "sentences": 5,
+    "others": 4,
+    "others_rewritten": 0,
+    "others_dropped": 0
+   },
+   "guide": {
+    "kind": "technical documentation (Argo CD user guide)",
+    "points": [
+     "Sync phases and hooks: PreSync, Sync, PostSync, SyncFail, and failure behavior",
+     "Sync waves: integer ordering, default zero, delay between waves",
+     "Combining phases and waves: ordering rules and health checks",
+     "Hook cleanup via delete policies and PreDelete/PostDelete hooks",
+     "Cautions for hooks: idempotency, secrets ordering, limited success checks, long-running hooks"
+    ]
+   }
+  },
+  {
+   "doc": "p07-harbor-gc",
+   "group": "seen markdown",
+   "long": false,
+   "old": {
+    "opening": "rewritten",
+    "opening_reason": "c7048a94b674",
+    "second": null,
+    "published_opening": "first",
+    "sentences": 4,
+    "others": 3,
+    "others_rewritten": 0,
+    "others_dropped": 0
+   },
+   "A": {
+    "opening": "kept",
+    "opening_reason": null,
+    "second": null,
+    "published_opening": "first",
+    "sentences": 4,
+    "others": 3,
+    "others_rewritten": 0,
+    "others_dropped": 0
+   },
+   "B": {
+    "opening": "kept",
+    "opening_reason": null,
+    "second": null,
+    "published_opening": "first",
+    "sentences": 4,
+    "others": 3,
+    "others_rewritten": 0,
+    "others_dropped": 0
+   },
+   "guide": {
+    "kind": "Administrator how-to guide (product documentation)",
+    "points": [
+     "Run garbage collection immediately or as a dry run",
+     "Safeguards: two-hour upload protection window, once-per-minute limit",
+     "Schedule garbage collection: hourly, daily, weekly, or custom cron",
+     "Options: parallel workers and deleting untagged artifacts",
+     "Review run history, including dry-run estimates and logs",
+     "Stop running tasks; already collected artifacts are not restored"
+    ]
+   }
+  },
+  {
+   "doc": "p08-harbor-log-rotation",
+   "group": "seen markdown",
+   "long": false,
+   "old": {
+    "opening": "kept",
+    "opening_reason": null,
+    "second": null,
+    "published_opening": "first",
+    "sentences": 4,
+    "others": 3,
+    "others_rewritten": 0,
+    "others_dropped": 0
+   },
+   "A": {
+    "opening": "kept",
+    "opening_reason": null,
+    "second": null,
+    "published_opening": "first",
+    "sentences": 4,
+    "others": 3,
+    "others_rewritten": 0,
+    "others_dropped": 0
+   },
+   "B": {
+    "opening": "kept",
+    "opening_reason": null,
+    "second": null,
+    "published_opening": "first",
+    "sentences": 4,
+    "others": 3,
+    "others_rewritten": 0,
+    "others_dropped": 0
+   },
+   "guide": {
+    "kind": "Product documentation (Harbor administration how-to guide)",
+    "points": [
+     "Scheduling log purge: frequency, retention period, event types, dry run or immediate purge",
+     "Viewing Purge History: task ID, trigger, status, timestamps, logs link",
+     "Estimating artifacts to be purged through dry run results",
+     "Configuring an audit log forward syslog endpoint, optionally skipping the database",
+     "Forwarding all purged records to the configured endpoint",
+     "Stopping in-progress purge tasks; already purged logs are not restored"
+    ]
+   }
+  },
+  {
+   "doc": "p09-k8s-logging-zh",
+   "group": "seen markdown",
+   "long": false,
+   "old": {
+    "opening": "rewritten",
+    "opening_reason": "5fbf418b5718",
+    "second": null,
+    "published_opening": "first",
+    "sentences": 5,
+    "others": 4,
+    "others_rewritten": 1,
+    "others_dropped": 0
+   },
+   "A": {
+    "opening": "kept",
+    "opening_reason": null,
+    "second": null,
+    "published_opening": "first",
+    "sentences": 5,
+    "others": 4,
+    "others_rewritten": 0,
+    "others_dropped": 0
+   },
+   "B": {
+    "opening": "kept",
+    "opening_reason": null,
+    "second": null,
+    "published_opening": "first",
+    "sentences": 5,
+    "others": 4,
+    "others_rewritten": 1,
+    "others_dropped": 0
+   },
+   "guide": {
+    "kind": "Kubernetes 官方概念文档（日志架构参考指南）",
+    "points": [
+     "容器日志基础：标准输出捕获与 kubectl logs 查看",
+     "节点上的日志处理与 kubelet 日志轮换配置",
+     "系统组件日志位置及轮换注意事项",
+     "集群级日志需独立存储，Kubernetes 不提供原生方案",
+     "节点级日志代理（DaemonSet）的做法",
+     "边车容器方案：传输数据流与内置日志代理的取舍"
+    ]
+   }
+  },
+  {
+   "doc": "p10-k8s-dashboard-zh",
+   "group": "seen markdown",
+   "long": false,
+   "old": {
+    "opening": "rewritten",
+    "opening_reason": "689ce01cd22a",
+    "second": null,
+    "published_opening": "first",
+    "sentences": 5,
+    "others": 4,
+    "others_rewritten": 0,
+    "others_dropped": 0
+   },
+   "A": {
+    "opening": "kept",
+    "opening_reason": null,
+    "second": null,
+    "published_opening": "first",
+    "sentences": 5,
+    "others": 4,
+    "others_rewritten": 0,
+    "others_dropped": 0
+   },
+   "B": {
+    "opening": "kept",
+    "opening_reason": null,
+    "second": null,
+    "published_opening": "first",
+    "sentences": 5,
+    "others": 4,
+    "others_rewritten": 0,
+    "others_dropped": 0
+   },
+   "guide": {
+    "kind": "Kubernetes Dashboard 部署与使用指南",
+    "points": [
+     "Dashboard 已弃用，建议改用 Headlamp",
+     "访问方式：Bearer 令牌登录与 kubectl 命令行代理",
+     "通过部署向导或 YAML/JSON 清单部署容器化应用",
+     "应用详细配置：必填项、服务、高级选项与资源设置",
+     "导航视图：对象分组、名字空间筛选、存储与日志查看",
+     "管理概述与负载视图：节点、持久卷及应用状态"
+    ]
+   }
+  },
+  {
+   "doc": "s01-etch-daily-check",
+   "group": "seen markdown",
+   "long": false,
+   "old": {
+    "opening": "kept",
+    "opening_reason": null,
+    "second": null,
+    "published_opening": "first",
+    "sentences": 3,
+    "others": 2,
+    "others_rewritten": 0,
+    "others_dropped": 0
+   },
+   "A": {
+    "opening": "kept",
+    "opening_reason": null,
+    "second": null,
+    "published_opening": "first",
+    "sentences": 3,
+    "others": 2,
+    "others_rewritten": 0,
+    "others_dropped": 0
+   },
+   "B": {
+    "opening": "kept",
+    "opening_reason": null,
+    "second": null,
+    "published_opening": "first",
+    "sentences": 3,
+    "others": 2,
+    "others_rewritten": 0,
+    "others_dropped": 0
+   },
+   "guide": {
+    "kind": "作業標準書（設備日常點檢標準作業程序）",
+    "points": [
+     "適用範圍：ET 系列乾式蝕刻機台每日開機與交接班點檢",
+     "涵蓋 Chamber A、B、C 與 Load Lock 點檢項目及權責分工",
+     "點檢步驟：確認狀態與 Recipe、比對參數、洩漏率測試、顆粒檢查、填表簽核",
+     "洩漏率須小於 2.0 mTorr/min 的判定標準",
+     "洩漏率趨勢監控：連三天上升或高於 1.5 即提前安排 PM",
+     "異常處置：NG 設為 DOWN、開維修單，顆粒超規先重測再 chamber clean"
+    ]
+   }
+  },
+  {
+   "doc": "s02-cvd-recipe-change",
+   "group": "seen markdown",
+   "long": false,
+   "old": {
+    "opening": "kept",
+    "opening_reason": null,
+    "second": null,
+    "published_opening": "first",
+    "sentences": 4,
+    "others": 3,
+    "others_rewritten": 1,
+    "others_dropped": 0
+   },
+   "A": {
+    "opening": "kept",
+    "opening_reason": null,
+    "second": null,
+    "published_opening": "first",
+    "sentences": 4,
+    "others": 3,
+    "others_rewritten": 1,
+    "others_dropped": 0
+   },
+   "B": {
+    "opening": "kept",
+    "opening_reason": null,
+    "second": null,
+    "published_opening": "first",
+    "sentences": 4,
+    "others": 3,
+    "others_rewritten": 0,
+    "others_dropped": 0
+   },
+   "guide": {
+    "kind": "作業程序文件（薄膜沉積 Recipe 變更管理程序／SOP）",
+    "points": [
+     "文件目的：防止未驗證參數進入量產",
+     "變更流程：新版本草稿、申請單、簽核、生效",
+     "變更分類：Class A/B/C 的驗證與試產要求",
+     "驗證方法：沉積速率模型與均勻度須小於 1.5%",
+     "生效後追蹤 30 天，異常時回復前一版本",
+     "CVD-OX-450 v7 至 v8 主沉積參數對照"
+    ]
+   }
+  },
+  {
+   "doc": "s03-wafer-defect-review",
+   "group": "seen markdown",
+   "long": false,
+   "old": {
+    "opening": "kept",
+    "opening_reason": null,
+    "second": null,
+    "published_opening": "first",
+    "sentences": 1,
+    "others": 0,
+    "others_rewritten": 0,
+    "others_dropped": 0
+   },
+   "A": {
+    "opening": "kept",
+    "opening_reason": null,
+    "second": null,
+    "published_opening": "first",
+    "sentences": 1,
+    "others": 0,
+    "others_rewritten": 0,
+    "others_dropped": 0
+   },
+   "B": {
+    "opening": "kept",
+    "opening_reason": null,
+    "second": null,
+    "published_opening": "first",
+    "sentences": 1,
+    "others": 0,
+    "others_rewritten": 0,
+    "others_dropped": 0
+   },
+   "guide": {
+    "kind": "作業標準(標準作業規範)",
+    "points": [
+     "適用範圍:線上缺陷檢測後 wafer map 的判讀、複檢與分類",
+     "目的:使各班判讀結果一致",
+     "三種缺陷型態:中心聚集、邊緣環狀、刮痕,用以辨識成因",
+     "信心低於 0.9 時需人工確認",
+     "每週彙整 Pareto,前三大類別須提出對策",
+     "同批次 2 片以上相同型態:Hold 批次並通知模組工程師"
+    ]
+   }
+  },
+  {
+   "doc": "s04-litho-cd-spc",
+   "group": "seen markdown",
+   "long": false,
+   "old": {
+    "opening": "kept",
+    "opening_reason": null,
+    "second": null,
+    "published_opening": "first",
+    "sentences": 1,
+    "others": 0,
+    "others_rewritten": 0,
+    "others_dropped": 0
+   },
+   "A": {
+    "opening": "kept",
+    "opening_reason": null,
+    "second": null,
+    "published_opening": "first",
+    "sentences": 1,
+    "others": 0,
+    "others_rewritten": 0,
+    "others_dropped": 0
+   },
+   "B": {
+    "opening": "kept",
+    "opening_reason": null,
+    "second": null,
+    "published_opening": "first",
+    "sentences": 1,
+    "others": 0,
+    "others_rewritten": 0,
+    "others_dropped": 0
+   },
+   "guide": {
+    "kind": "作業標準（SOP，標準作業程序文件）",
+    "points": [
+     "文件編號與版本：SOP-LI-0208 第4版",
+     "適用範圍：關鍵尺寸（CD）與疊對的量測",
+     "CD-SEM 量測規則：每片量測 13 點",
+     "SPC 管制：X-bar 圖單點超限或連續 7 點同側即警報",
+     "警報處置：30 分鐘內開立 OCAP 並重測",
+     "仍超規處置：Hold 批次、檢查曝光機、必要時重工"
+    ]
+   }
+  },
+  {
+   "doc": "s05-tool-alarm-runbook",
+   "group": "seen markdown",
+   "long": false,
+   "old": {
+    "opening": "kept",
+    "opening_reason": null,
+    "second": null,
+    "published_opening": "first",
+    "sentences": 2,
+    "others": 1,
+    "others_rewritten": 0,
+    "others_dropped": 0
+   },
+   "A": {
+    "opening": "kept",
+    "opening_reason": null,
+    "second": null,
+    "published_opening": "first",
+    "sentences": 2,
+    "others": 1,
+    "others_rewritten": 0,
+    "others_dropped": 0
+   },
+   "B": {
+    "opening": "kept",
+    "opening_reason": null,
+    "second": null,
+    "published_opening": "first",
+    "sentences": 2,
+    "others": 1,
+    "others_rewritten": 0,
+    "others_dropped": 0
+   },
+   "guide": {
+    "kind": "設備異常處理作業手冊（Runbook）",
+    "points": [
+     "適用範圍：所有生產機台的 Critical 與 Warning 警報",
+     "責任人：值班設備工程師",
+     "處理步驟：確認警報碼、機台、等級",
+     "未自動停機者手動 Pause 並設為 DOWN（原因 ALARM）",
+     "查 EAP 日誌、評估產能影響，15 分鐘未排除則開維修單並通知主管",
+     "復機條件：警報清除、洩漏率與壓力合格、監控片通過、ET-03 列入檢討"
+    ]
+   }
+  },
+  {
+   "doc": "s06-lot-hold-release",
+   "group": "seen markdown",
+   "long": false,
+   "old": {
+    "opening": "kept",
+    "opening_reason": null,
+    "second": null,
+    "published_opening": "first",
+    "sentences": 2,
+    "others": 1,
+    "others_rewritten": 1,
+    "others_dropped": 1
+   },
+   "A": {
+    "opening": "kept",
+    "opening_reason": null,
+    "second": null,
+    "published_opening": "first",
+    "sentences": 2,
+    "others": 1,
+    "others_rewritten": 1,
+    "others_dropped": 0
+   },
+   "B": {
+    "opening": "kept",
+    "opening_reason": null,
+    "second": null,
+    "published_opening": "first",
+    "sentences": 2,
+    "others": 1,
+    "others_rewritten": 1,
+    "others_dropped": 1
+   },
+   "guide": {
+    "kind": "作業標準文件(SOP)",
+    "points": [
+     "文件編號、版本與負責單位",
+     "批次 Hold 與 Release 的時機:缺陷檢測超規時於該站 Hold",
+     "Hold 時須選代碼、填原因與負責單位",
+     "Hold 代碼種類:EQ-ALM、EQ-PM、QA-DEF、QA-SPC、ENG-EXP",
+     "各代碼的負責單位與 Release 權責",
+     "處置後經 Release Approval 由品保確認放行,逾時批次每日寄清單給主管"
+    ]
+   }
+  },
+  {
+   "doc": "s07-fab-it-oncall",
+   "group": "seen markdown",
+   "long": false,
+   "old": {
+    "opening": "kept",
+    "opening_reason": null,
+    "second": null,
+    "published_opening": "first",
+    "sentences": 1,
+    "others": 0,
+    "others_rewritten": 0,
+    "others_dropped": 0
+   },
+   "A": {
+    "opening": "kept",
+    "opening_reason": null,
+    "second": null,
+    "published_opening": "first",
+    "sentences": 1,
+    "others": 0,
+    "others_rewritten": 0,
+    "others_dropped": 0
+   },
+   "B": {
+    "opening": "kept",
+    "opening_reason": null,
+    "second": null,
+    "published_opening": "first",
+    "sentences": 1,
+    "others": 0,
+    "others_rewritten": 0,
+    "others_dropped": 0
+   },
+   "guide": {
+    "kind": "值班操作手冊（On-call 交接與事件處理指引）",
+    "points": [
+     "涵蓋系統範圍：EAP、MES、資料平台",
+     "機台事件經 EAP 閘道進入訊息佇列",
+     "最常見值班事件為佇列積壓",
+     "擴充 consumer 前須確認資料庫連線數低於 400",
+     "擴充後觀察 30 分鐘，未下降則升級給應用程式負責人",
+     "每班結束前填寫交接，註明未結事件下一步與負責人"
+    ]
+   }
+  },
+  {
+   "doc": "paper-1",
+   "group": "seen paper",
+   "long": true,
+   "old": {
+    "opening": "kept",
+    "opening_reason": null,
+    "second": null,
+    "published_opening": "first",
+    "sentences": 7,
+    "others": 6,
+    "others_rewritten": 2,
+    "others_dropped": 0
+   },
+   "A": {
+    "opening": "kept",
+    "opening_reason": null,
+    "second": null,
+    "published_opening": "first",
+    "sentences": 7,
+    "others": 6,
+    "others_rewritten": 1,
+    "others_dropped": 0
+   },
+   "B": {
+    "opening": "kept",
+    "opening_reason": null,
+    "second": null,
+    "published_opening": "first",
+    "sentences": 7,
+    "others": 6,
+    "others_rewritten": 0,
+    "others_dropped": 0
+   },
+   "guide": {
+    "kind": "research paper",
+    "points": [
+     "WikiSkill framework co-evolving agent skills with a persistent wiki knowledge base",
+     "Three-layer architecture: raw traces, wiki knowledge, skills, with gating and rollback",
+     "Four agents: Inference Agent, Wiki Maintainer, Skill Proposer, validation gating",
+     "Evaluation on five benchmarks and five models against EvoSkill, Trace2Skill, SkillOpt",
+     "Gains grow with scale, and skills transfer across models, depending on execution ability",
+     "Ablations show persistent wiki is critical; limitations include no wiki pruning"
+    ]
+   }
+  },
+  {
+   "doc": "paper-3",
+   "group": "seen paper",
+   "long": true,
+   "old": {
+    "opening": "kept",
+    "opening_reason": null,
+    "second": null,
+    "published_opening": "first",
+    "sentences": 7,
+    "others": 6,
+    "others_rewritten": 1,
+    "others_dropped": 0
+   },
+   "A": {
+    "opening": "kept",
+    "opening_reason": null,
+    "second": null,
+    "published_opening": "first",
+    "sentences": 7,
+    "others": 6,
+    "others_rewritten": 1,
+    "others_dropped": 0
+   },
+   "B": {
+    "opening": "kept",
+    "opening_reason": null,
+    "second": null,
+    "published_opening": "first",
+    "sentences": 7,
+    "others": 6,
+    "others_rewritten": 1,
+    "others_dropped": 0
+   },
+   "guide": {
+    "kind": "research paper",
+    "points": [
+     "Problem: human-written and parametric agent skills are unreliable; existing experience methods fragment or depend on order",
+     "Method: three-stage parallel trajectory analysis and hierarchical patch consolidation into one skill",
+     "Experiments: SpreadsheetBench, OOD tables, math, DocVQA, with [model] models as authors and users",
+     "Results: skills deepen or create, transfer across models and domains, beating baselines",
+     "Ablations: parallel versus sequential, retrieval memory, agentic analysis, patch selection, learned SoPs",
+     "Limitations, compute details, and comparisons with concurrent systems"
+    ]
+   }
+  },
+  {
+   "doc": "paper-20",
+   "group": "seen paper",
+   "long": true,
+   "old": {
+    "opening": "kept",
+    "opening_reason": null,
+    "second": null,
+    "published_opening": "first",
+    "sentences": 13,
+    "others": 12,
+    "others_rewritten": 1,
+    "others_dropped": 0
+   },
+   "A": {
+    "opening": "kept",
+    "opening_reason": null,
+    "second": null,
+    "published_opening": "first",
+    "sentences": 13,
+    "others": 12,
+    "others_rewritten": 1,
+    "others_dropped": 0
+   },
+   "B": {
+    "opening": "kept",
+    "opening_reason": null,
+    "second": null,
+    "published_opening": "first",
+    "sentences": 13,
+    "others": 12,
+    "others_rewritten": 0,
+    "others_dropped": 0
+   },
+   "guide": {
+    "kind": "research paper (machine learning)",
+    "points": [
+     "Problem: RL reasoning still depends on scarce human-curated data",
+     "Absolute Zero paradigm: one model proposes and solves its own tasks",
+     "AZR method: code executor, induction, abduction and deduction tasks, Task-Relative REINFORCE++",
+     "Results: state-of-the-art coding and math without external data, gains scaling with model size",
+     "Ablations and findings: code priors, emergent plans, component importance, failed variants",
+     "Limitations and safety: [model] \"uh-oh moments\", future verifiable environments"
+    ]
+   }
+  },
+  {
+   "doc": "paper-2",
+   "group": "seen paper",
+   "long": true,
+   "old": {
+    "opening": "kept",
+    "opening_reason": null,
+    "second": null,
+    "published_opening": "first",
+    "sentences": 5,
+    "others": 4,
+    "others_rewritten": 1,
+    "others_dropped": 0
+   },
+   "A": {
+    "opening": "kept",
+    "opening_reason": null,
+    "second": null,
+    "published_opening": "first",
+    "sentences": 5,
+    "others": 4,
+    "others_rewritten": 1,
+    "others_dropped": 0
+   },
+   "B": {
+    "opening": "kept",
+    "opening_reason": null,
+    "second": null,
+    "published_opening": "first",
+    "sentences": 5,
+    "others": 4,
+    "others_rewritten": 1,
+    "others_dropped": 0
+   },
+   "guide": {
+    "kind": "research paper",
+    "points": [
+     "Problem: hand-crafted agent skills scale poorly and prior evolutionary methods are tied to models",
+     "EvoSkill framework: Executor, Proposer, Skill-Builder, and Pareto frontier loop with frozen model",
+     "Experimental setup on OfficeQA and SealQA with [model]",
+     "Results: OfficeQA 60.6% to 67.9%, SealQA 26.6% to 38.7%",
+     "Zero-shot transfer of SealQA-evolved skill to BrowseComp, +5.3%",
+     "Related work, conclusions, and future directions like shared skill libraries"
+    ]
+   }
+  },
+  {
+   "doc": "paper-4",
+   "group": "seen paper",
+   "long": true,
+   "old": {
+    "opening": "kept",
+    "opening_reason": null,
+    "second": null,
+    "published_opening": "first",
+    "sentences": 7,
+    "others": 6,
+    "others_rewritten": 0,
+    "others_dropped": 0
+   },
+   "A": {
+    "opening": "kept",
+    "opening_reason": null,
+    "second": null,
+    "published_opening": "first",
+    "sentences": 7,
+    "others": 6,
+    "others_rewritten": 0,
+    "others_dropped": 0
+   },
+   "B": {
+    "opening": "kept",
+    "opening_reason": null,
+    "second": null,
+    "published_opening": "first",
+    "sentences": 7,
+    "others": 6,
+    "others_rewritten": 0,
+    "others_dropped": 0
+   },
+   "guide": {
+    "kind": "research paper",
+    "points": [
+     "SkillOpt method: optimizing a text skill document for frozen agents via bounded edits",
+     "Core mechanisms: reflection, validation gating, rejected-edit buffer, slow/meta updates",
+     "Headline results: best or tied on all 52 cells, [model] gains",
+     "Ablations showing which components drive the gains",
+     "Transfer across models, harnesses and benchmarks, plus compact skills and cost",
+     "Limitations and experimental protocol details"
+    ]
+   }
+  },
+  {
+   "doc": "paper-6",
+   "group": "seen paper",
+   "long": true,
+   "old": {
+    "opening": "kept",
+    "opening_reason": null,
+    "second": null,
+    "published_opening": "first",
+    "sentences": 8,
+    "others": 7,
+    "others_rewritten": 0,
+    "others_dropped": 0
+   },
+   "A": {
+    "opening": "kept",
+    "opening_reason": null,
+    "second": null,
+    "published_opening": "first",
+    "sentences": 8,
+    "others": 7,
+    "others_rewritten": 1,
+    "others_dropped": 0
+   },
+   "B": {
+    "opening": "kept",
+    "opening_reason": null,
+    "second": null,
+    "published_opening": "first",
+    "sentences": 8,
+    "others": 7,
+    "others_rewritten": 0,
+    "others_dropped": 0
+   },
+   "guide": {
+    "kind": "research paper",
+    "points": [
+     "Problem: skills may not fit tasks, and outcome-supervised revision is costly or unavailable",
+     "Method: paired with/without-skill audits, PACE diagnosis, Refine or Repair, task-compiled verifier",
+     "Setup: 89 SkillsBench tasks, 8 domains, [model], at most five audits",
+     "Results: 73.9% mean reward, +33.0 over no-skill, +17.2 over curated",
+     "Ablations: matched pairs, adaptive mode routing, and multi-round revision each improve reward",
+     "Failure analysis and caveats: frozen-agent failures dominate; cross-paper comparisons not controlled"
+    ]
+   }
+  },
+  {
+   "doc": "manual",
+   "group": "seen long",
+   "long": true,
+   "old": {
+    "opening": "rewritten",
+    "opening_reason": "10b3b4e89626",
+    "second": null,
+    "published_opening": "first",
+    "sentences": 20,
+    "others": 19,
+    "others_rewritten": 2,
+    "others_dropped": 0
+   },
+   "A": {
+    "opening": "rewritten",
+    "opening_reason": "9d11a8738361",
+    "second": null,
+    "published_opening": "first",
+    "sentences": 20,
+    "others": 19,
+    "others_rewritten": 2,
+    "others_dropped": 0
+   },
+   "B": {
+    "opening": "rewritten",
+    "opening_reason": "1c901f57a8f2",
+    "second": null,
+    "published_opening": "first",
+    "sentences": 20,
+    "others": 19,
+    "others_rewritten": 0,
+    "others_dropped": 0
+   },
+   "guide": {
+    "kind": "software reference manual (command-line tool and library documentation)",
+    "points": [
+     "What Pandoc is: a document converter built around an AST",
+     "Basic usage, command-line options, and defaults files",
+     "Templates, variables, and exit codes",
+     "Extensions and Pandoc's Markdown syntax, including citations",
+     "Output features: slide shows, syntax highlighting, custom styles, EPUB",
+     "Accessible PDFs and security guidance such as --sandbox"
+    ]
+   }
+  }
+ ],
+ "forced": [],
+ "ledger_usd": 4.6496
+}

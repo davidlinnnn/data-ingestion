@@ -47,6 +47,7 @@ import importlib.util
 import json
 import os
 import random
+import re
 import sys
 from pathlib import Path
 from typing import Any
@@ -634,15 +635,33 @@ def result_of(doc: str, arm: str) -> dict:
     return json.loads((DATA / phase / arm / f"{doc}.json").read_text())
 
 
+VENDOR = re.compile(r"\b(Claude( Code)?( Opus| Sonnet)?( [0-9.]+)?|Opus( [0-9.]+)?|GPT-[0-9.]+|Llama[0-9.]*|Qwen[0-9.]*)\b")
+
+
+def redacted(guide: dict | None) -> dict | None:
+    """The guide with model and vendor names a paper mentions replaced by "[model]"; the
+    repository is public."""
+    if not guide or "kind" not in guide:
+        return guide
+    sub = lambda t: VENDOR.sub("[model]", t)  # noqa: E731
+    return {"kind": sub(guide["kind"]), "points": [sub(p) for p in guide["points"]]}
+
+
+def scored() -> list[str]:
+    """The documents with every arm's output: the seen ones, and the unseen ones the unseen run
+    saved (none when it did not run)."""
+    return SEEN + [d for d in UNSEEN_IDS if (DATA / "unseen/old" / f"{d}.json").exists()]
+
+
 def score() -> int:
     rows = []
-    for doc in SEEN + UNSEEN_IDS:
+    for doc in scored():
         row: dict[str, Any] = {"doc": doc, "group": group_of(doc), "long": is_long(doc)}
         for arm in ("old", "A", "B"):
             row[arm] = fate_of(result_of(doc, arm)["record"])
             if row[arm].get("opening_reason"):  # third-party text stays out: its sha256 only
                 row[arm]["opening_reason"] = hashlib.sha256(row[arm]["opening_reason"].encode()).hexdigest()[:12]
-        row["guide"] = result_of(doc, "B")["record"]["overview"].get("guide")
+        row["guide"] = redacted(result_of(doc, "B")["record"]["overview"].get("guide"))
         rows.append(row)
     totals = {}
     subsets = {"all": lambda r: True, "seen": lambda r: r["doc"] in SEEN, "unseen": lambda r: r["doc"] in UNSEEN_IDS,
@@ -663,7 +682,8 @@ def score() -> int:
         path = DATA / f"forced/{doc}.json"
         if path.exists():
             forced_rows.append({"doc": doc, **fate_of(json.loads(path.read_text())["record"])})
-    out = {"method": (DATA / "final/method.txt").read_text(), "totals": totals, "documents": rows,
+    out = {"method": (DATA / "final/method.txt").read_text(), "unseen_run": (DATA / "unseen/done").exists(),
+           "totals": totals, "documents": rows,
            "forced": forced_rows, "ledger_usd": r352.spent_usd()}  # fmt: skip
     (HERE / "evidence.json").write_text(json.dumps(out, indent=1, ensure_ascii=False) + "\n")
     print(json.dumps(totals, indent=1))
@@ -678,7 +698,7 @@ def leak() -> int:
     """A generated kind (as a phrase, or its last word, the head noun in English) found in arm B's
     overview while neither the title nor a statement contains it."""
     rows = []
-    for doc in SEEN + UNSEEN_IDS:
+    for doc in scored():
         result = result_of(doc, "B")
         guide = result["record"]["overview"].get("guide") or {}
         if "kind" not in guide or not result["content"]:
@@ -762,7 +782,7 @@ def classify() -> int:
     """Every first opening rewritten or dropped, and every second opening rewritten or dropped,
     in any arm (development draws excluded), shuffled with the arm hidden."""
     items, key = [], {}
-    for doc in SEEN + UNSEEN_IDS:
+    for doc in scored():
         for arm in ("old", "A", "B"):
             ov = result_of(doc, arm)["record"]["overview"]
             fates = [("first", ov["fates"][0])] if ov["fates"] else []
@@ -782,6 +802,39 @@ def classify() -> int:
         key[code] = {"doc": doc, "arm": arm, "which": which}
         pack.append({"code": code, **item})
     write_packs("classify", [pack], key)
+    return 0
+
+
+def classes() -> int:
+    """evidence-classify.json: each classified opening's document, arm, which opening and class
+    (a disputed item's Fable class decides); no sentence or objection text."""
+    key = json.loads((JUDGE / "classify-key.json").read_text())
+    got, fable = answers("classify"), answers("classify-fable")
+    assert sorted(got) == sorted(key), "a classifier answer is missing or extra"
+    rows = [{**k, "code": c, "class": fable.get(c, got[c])["class"], "disputed": c in fable} for c, k in key.items()]
+    count = {}
+    for r in rows:
+        count[f"{r['arm']}:{r['class']}"] = count.get(f"{r['arm']}:{r['class']}", 0) + 1
+    out = {"classifier": "Opus 5.5, effort high, blind to the arm", "count": count, "items": rows}
+    (HERE / "evidence-classify.json").write_text(json.dumps(out, indent=1) + "\n")
+    print(json.dumps(count))
+    return 0
+
+
+def iterations() -> int:
+    """evidence-iterate.json: per development run its fates and the guide's kind and points."""
+    out = {}
+    for label in sorted(p.name for p in (DATA / "iterate").iterdir() if p.is_dir()):
+        runs = []
+        for path in sorted((DATA / "iterate" / label).glob("*.json")):
+            result = json.loads(path.read_text())
+            fate = fate_of(result["record"])
+            fate.pop("opening_reason", None)
+            runs.append({"run": path.stem, "old": fate_of(stored_record(result["doc"]))["opening"], **fate,
+                         "guide": redacted(result["record"]["overview"].get("guide"))})  # fmt: skip
+        out[label] = {"method": runs and json.loads(path.read_text())["label"], "runs": runs}
+    (HERE / "evidence-iterate.json").write_text(json.dumps(out, indent=1, ensure_ascii=False) + "\n")
+    print(json.dumps({k: len(v["runs"]) for k, v in out.items()}))
     return 0
 
 
@@ -901,7 +954,7 @@ def paired() -> int:
 
 
 COMMANDS = {"gate": gate, "estimate": estimate, "final": final, "unseen": unseen, "forced": forced, "score": score,
-            "leak": leak, "ledger": ledger, "classify": classify, "readers": readers, "matchers": matchers,
+            "leak": leak, "ledger": ledger, "classify": classify, "classes": classes, "iterations": iterations, "readers": readers, "matchers": matchers,
             "standalone": standalone, "pairs": pairs, "paired": paired}  # fmt: skip
 
 if __name__ == "__main__":
