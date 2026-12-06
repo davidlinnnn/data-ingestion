@@ -572,11 +572,10 @@ provisional.
 - Answered on 2026-12-07: whether `start_deadline_s`, which as built bounds
   the wait before a batch starts, stays beside the registered wait. The
   specification's §7.4 waits replace it, as the dated note above says.
-- Added on 2026-12-07: after a restore of the platform's database, what keeps
-  a projection from writing back a Document whose deletion was lost. The
-  earlier design closed the reads until the Sources had resent the lost
-  interval's deletions (canonical persistence §7.2); the declared restore of
-  F5 and F8 does not wait for them.
+- Added on 2026-12-07: whether the read closure after a restore of the
+  platform's database (canonical persistence §7.2: `/read/v1/` stays closed
+  until the lost interval's deletions are resent and applied) stays as it is
+  under the declared restore, or is replaced.
 - How long the platform keeps its records (#408, with
   [#264](https://github.com/davidlinnnn/data-ingestion/issues/264)).
 - What #406's model does not cover: the database statements that make each
