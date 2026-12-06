@@ -432,12 +432,13 @@ first included, is judged as the paragraph and list at the end of this section s
 rewritten or dropped. If the first is dropped (unsupported after repair, or citing no statement),
 the method writes a second opening, one more sentence on the document's subject from the same
 statements, and judges it the same way. If the second opening is kept, it is the first entry of
-`overview`. If it is dropped too, or its answer stays invalid, empty or refused after the
-stage's retries, `overview` starts with the next kept sentence; the guide's request falls back the
+`overview`. If it is dropped too, or its answer is refused, or still invalid or empty after the
+stage's resend, `overview` starts with the next kept sentence; the guide's request falls back the
 same way, to the reduce without a guide. No answer from the model service (`SERVICE_UNAVAILABLE`,
 the overview's deadline included) to the guide or the second opening is a transient failure, as
-for the method's other requests: the Activity is retried, and no `success` outcome is stored
-without them because of an outage. So `overview[0]`
+for the method's other requests: the summary's outcome is SERVICE_UNAVAILABLE and is never
+registered, so the request fails retryable and a rerun asks again, and no `success` outcome is
+stored without the guide or the second opening because of an outage. So `overview[0]`
 is not guaranteed to be a sentence on the subject. The content does not say which of these cases
 happened, though the second opening, and the first sentence it replaces, count in the item's
 `signals` (`rewritten`, `dropped`) like any overview sentence. The first sentence is sometimes

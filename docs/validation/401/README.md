@@ -53,10 +53,11 @@ After the statements:
   Fewer than 3 points are accepted.
 - **Record only.** The guide is stored in `overview.guide` in the processing record; the content
   never carries it. A test checks that the kind never reaches the content.
-- **Failure.** If the guide's answer stays invalid, empty or refused after the stage's retries,
-  the reduce runs with the generic instruction, the summary completes, and the record holds
-  `{"failed": reason}`. No answer from the service (`SERVICE_UNAVAILABLE`, the overview's
-  deadline included) is a transient failure and the Activity is retried, as for any request
+- **Failure.** If the guide's answer is refused, or still invalid or empty after the stage's
+  resend, the reduce runs with the generic instruction, the summary completes, and the record
+  holds `{"failed": reason}`. No answer from the service (`SERVICE_UNAVAILABLE`, the overview's
+  deadline included) is a transient failure, as for any request: the outcome is never
+  registered, the request fails retryable, and a rerun asks again
   (decided after the runs, [comment 7459147986](https://github.com/davidlinnnn/data-ingestion/issues/401#issuecomment-7459147986)).
   A platform failure (the request cap) or a bug also ends the Activity. No validation run met
   any of these cases.
@@ -76,7 +77,7 @@ having no valid source, one `opening` request goes out on the same statements. I
 the same verify and repair as any other sentence:
 
 - **Kept:** it becomes the first entry.
-- **Dropped, or an answer still invalid after retries:** the overview starts with the next kept sentence, and
+- **Dropped, or an answer refused or still invalid after the resend:** the overview starts with the next kept sentence, and
   `overview.opening` in the record says which happened.
 
 The prompt:
