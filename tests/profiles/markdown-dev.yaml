@@ -1,6 +1,6 @@
-# Draft of markdown@1 (#350; Markdown profile design §5 to §8, §11): free to change until #355
-# releases it by moving it into src/kp_canonicalization/profiles/. The VLM and summary components
-# are the DEV model, Claude Sonnet 5.5 through Anthropic's OpenAI-compatible endpoint.
+# DEV profile for tests and local runs (#350): markdown@1 (src/kp_canonicalization/profiles/,
+# #355) with the DEV model for the VLM and summary, Claude Sonnet 5.5 through Anthropic's
+# OpenAI-compatible endpoint, and status_report_budget_s 1 instead of 60. Not a released profile.
 profile: markdown@1
 status_rule: v1
 queues: [orchestration, inference, vlm, summary]
