@@ -1,0 +1,409 @@
+{
+ "documents": 40,
+ "pass": 40,
+ "first_sentence_says_what": 36,
+ "standalone_yes": 33,
+ "disputed": 0,
+ "rows": [
+  {
+   "doc": "p01-ds-workflow-instance",
+   "control_from": "p02-ds-monitor",
+   "own": "match",
+   "control": "no match",
+   "disputed": false,
+   "first_sentence_says_what": "no",
+   "standalone": "no",
+   "pass": true
+  },
+  {
+   "doc": "p02-ds-monitor",
+   "control_from": "p01-ds-workflow-instance",
+   "own": "match",
+   "control": "no match",
+   "disputed": false,
+   "first_sentence_says_what": "no",
+   "standalone": "no",
+   "pass": true
+  },
+  {
+   "doc": "p03-apisix-dashboard",
+   "control_from": "p04-apisix-zipkin",
+   "own": "match",
+   "control": "no match",
+   "disputed": false,
+   "first_sentence_says_what": "yes",
+   "standalone": "yes",
+   "pass": true
+  },
+  {
+   "doc": "p04-apisix-zipkin",
+   "control_from": "p03-apisix-dashboard",
+   "own": "match",
+   "control": "no match",
+   "disputed": false,
+   "first_sentence_says_what": "yes",
+   "standalone": "yes",
+   "pass": true
+  },
+  {
+   "doc": "p05-argocd-getting-started",
+   "control_from": "p06-argocd-sync-waves",
+   "own": "match",
+   "control": "no match",
+   "disputed": false,
+   "first_sentence_says_what": "yes",
+   "standalone": "yes",
+   "pass": true
+  },
+  {
+   "doc": "p06-argocd-sync-waves",
+   "control_from": "p05-argocd-getting-started",
+   "own": "match",
+   "control": "no match",
+   "disputed": false,
+   "first_sentence_says_what": "yes",
+   "standalone": "yes",
+   "pass": true
+  },
+  {
+   "doc": "p07-harbor-gc",
+   "control_from": "p08-harbor-log-rotation",
+   "own": "match",
+   "control": "no match",
+   "disputed": false,
+   "first_sentence_says_what": "yes",
+   "standalone": "yes",
+   "pass": true
+  },
+  {
+   "doc": "p08-harbor-log-rotation",
+   "control_from": "p07-harbor-gc",
+   "own": "match",
+   "control": "no match",
+   "disputed": false,
+   "first_sentence_says_what": "yes",
+   "standalone": "yes",
+   "pass": true
+  },
+  {
+   "doc": "p09-k8s-logging-zh",
+   "control_from": "p10-k8s-dashboard-zh",
+   "own": "match",
+   "control": "no match",
+   "disputed": false,
+   "first_sentence_says_what": "yes",
+   "standalone": "yes",
+   "pass": true
+  },
+  {
+   "doc": "p10-k8s-dashboard-zh",
+   "control_from": "p09-k8s-logging-zh",
+   "own": "match",
+   "control": "no match",
+   "disputed": false,
+   "first_sentence_says_what": "yes",
+   "standalone": "yes",
+   "pass": true
+  },
+  {
+   "doc": "s01-etch-daily-check",
+   "control_from": "s02-cvd-recipe-change",
+   "own": "match",
+   "control": "no match",
+   "disputed": false,
+   "first_sentence_says_what": "yes",
+   "standalone": "yes",
+   "pass": true
+  },
+  {
+   "doc": "s02-cvd-recipe-change",
+   "control_from": "s03-wafer-defect-review",
+   "own": "match",
+   "control": "no match",
+   "disputed": false,
+   "first_sentence_says_what": "yes",
+   "standalone": "yes",
+   "pass": true
+  },
+  {
+   "doc": "s03-wafer-defect-review",
+   "control_from": "s04-litho-cd-spc",
+   "own": "match",
+   "control": "no match",
+   "disputed": false,
+   "first_sentence_says_what": "yes",
+   "standalone": "yes",
+   "pass": true
+  },
+  {
+   "doc": "s04-litho-cd-spc",
+   "control_from": "s05-tool-alarm-runbook",
+   "own": "match",
+   "control": "no match",
+   "disputed": false,
+   "first_sentence_says_what": "yes",
+   "standalone": "yes",
+   "pass": true
+  },
+  {
+   "doc": "s05-tool-alarm-runbook",
+   "control_from": "s06-lot-hold-release",
+   "own": "match",
+   "control": "no match",
+   "disputed": false,
+   "first_sentence_says_what": "yes",
+   "standalone": "yes",
+   "pass": true
+  },
+  {
+   "doc": "s06-lot-hold-release",
+   "control_from": "s07-fab-it-oncall",
+   "own": "match",
+   "control": "no match",
+   "disputed": false,
+   "first_sentence_says_what": "yes",
+   "standalone": "yes",
+   "pass": true
+  },
+  {
+   "doc": "s07-fab-it-oncall",
+   "control_from": "s01-etch-daily-check",
+   "own": "match",
+   "control": "no match",
+   "disputed": false,
+   "first_sentence_says_what": "yes",
+   "standalone": "yes",
+   "pass": true
+  },
+  {
+   "doc": "paper-1",
+   "control_from": "paper-3",
+   "own": "match",
+   "control": "no match",
+   "disputed": false,
+   "first_sentence_says_what": "yes",
+   "standalone": "yes",
+   "pass": true
+  },
+  {
+   "doc": "paper-3",
+   "control_from": "paper-20",
+   "own": "match",
+   "control": "no match",
+   "disputed": false,
+   "first_sentence_says_what": "yes",
+   "standalone": "no",
+   "pass": true
+  },
+  {
+   "doc": "paper-20",
+   "control_from": "paper-2",
+   "own": "match",
+   "control": "no match",
+   "disputed": false,
+   "first_sentence_says_what": "yes",
+   "standalone": "yes",
+   "pass": true
+  },
+  {
+   "doc": "paper-2",
+   "control_from": "paper-4",
+   "own": "match",
+   "control": "no match",
+   "disputed": false,
+   "first_sentence_says_what": "yes",
+   "standalone": "yes",
+   "pass": true
+  },
+  {
+   "doc": "paper-4",
+   "control_from": "paper-6",
+   "own": "match",
+   "control": "no match",
+   "disputed": false,
+   "first_sentence_says_what": "yes",
+   "standalone": "yes",
+   "pass": true
+  },
+  {
+   "doc": "paper-6",
+   "control_from": "paper-1",
+   "own": "match",
+   "control": "no match",
+   "disputed": false,
+   "first_sentence_says_what": "yes",
+   "standalone": "yes",
+   "pass": true
+  },
+  {
+   "doc": "manual",
+   "control_from": "l03-rocketmq-operation-zh",
+   "own": "match",
+   "control": "no match",
+   "disputed": false,
+   "first_sentence_says_what": "yes",
+   "standalone": "yes",
+   "pass": true
+  },
+  {
+   "doc": "m01-build-cache-incident",
+   "control_from": "m02-order-db-incident-zh",
+   "own": "match",
+   "control": "no match",
+   "disputed": false,
+   "first_sentence_says_what": "yes",
+   "standalone": "yes",
+   "pass": true
+  },
+  {
+   "doc": "m02-order-db-incident-zh",
+   "control_from": "m01-build-cache-incident",
+   "own": "match",
+   "control": "no match",
+   "disputed": false,
+   "first_sentence_says_what": "yes",
+   "standalone": "yes",
+   "pass": true
+  },
+  {
+   "doc": "m03-platform-sync-minutes",
+   "control_from": "m04-release-review-minutes",
+   "own": "match",
+   "control": "no match",
+   "disputed": false,
+   "first_sentence_says_what": "yes",
+   "standalone": "no",
+   "pass": true
+  },
+  {
+   "doc": "m04-release-review-minutes",
+   "control_from": "m03-platform-sync-minutes",
+   "own": "match",
+   "control": "no match",
+   "disputed": false,
+   "first_sentence_says_what": "yes",
+   "standalone": "yes",
+   "pass": true
+  },
+  {
+   "doc": "m05-account-review-policy",
+   "control_from": "u06-auto-alumni",
+   "own": "match",
+   "control": "no match",
+   "disputed": false,
+   "first_sentence_says_what": "yes",
+   "standalone": "yes",
+   "pass": true
+  },
+  {
+   "doc": "u06-auto-alumni",
+   "control_from": "m05-account-review-policy",
+   "own": "match",
+   "control": "no match",
+   "disputed": false,
+   "first_sentence_says_what": "yes",
+   "standalone": "yes",
+   "pass": true
+  },
+  {
+   "doc": "u07-rfc-c-str-literal",
+   "control_from": "u08-rfc-demote-darwin",
+   "own": "match",
+   "control": "no match",
+   "disputed": false,
+   "first_sentence_says_what": "yes",
+   "standalone": "yes",
+   "pass": true
+  },
+  {
+   "doc": "u08-rfc-demote-darwin",
+   "control_from": "u07-rfc-c-str-literal",
+   "own": "match",
+   "control": "no match",
+   "disputed": false,
+   "first_sentence_says_what": "no",
+   "standalone": "no",
+   "pass": true
+  },
+  {
+   "doc": "u09-registry-deploying",
+   "control_from": "u10-rocketmq-deployment-zh",
+   "own": "match",
+   "control": "no match",
+   "disputed": false,
+   "first_sentence_says_what": "yes",
+   "standalone": "yes",
+   "pass": true
+  },
+  {
+   "doc": "u10-rocketmq-deployment-zh",
+   "control_from": "u09-registry-deploying",
+   "own": "match",
+   "control": "no match",
+   "disputed": false,
+   "first_sentence_says_what": "no",
+   "standalone": "no",
+   "pass": true
+  },
+  {
+   "doc": "u11-rocketmq-controller-design-zh",
+   "control_from": "l03-rocketmq-operation-zh",
+   "own": "match",
+   "control": "no match",
+   "disputed": false,
+   "first_sentence_says_what": "yes",
+   "standalone": "no",
+   "pass": true
+  },
+  {
+   "doc": "l01-rfc-try-trait-v2",
+   "control_from": "u07-rfc-c-str-literal",
+   "own": "match",
+   "control": "no match",
+   "disputed": false,
+   "first_sentence_says_what": "yes",
+   "standalone": "yes",
+   "pass": true
+  },
+  {
+   "doc": "l02-kep-node-swap",
+   "control_from": "l01-rfc-try-trait-v2",
+   "own": "match",
+   "control": "no match",
+   "disputed": false,
+   "first_sentence_says_what": "yes",
+   "standalone": "yes",
+   "pass": true
+  },
+  {
+   "doc": "l03-rocketmq-operation-zh",
+   "control_from": "manual",
+   "own": "match",
+   "control": "no match",
+   "disputed": false,
+   "first_sentence_says_what": "yes",
+   "standalone": "yes",
+   "pass": true
+  },
+  {
+   "doc": "paper-7",
+   "control_from": "paper-14",
+   "own": "match",
+   "control": "no match",
+   "disputed": false,
+   "first_sentence_says_what": "yes",
+   "standalone": "yes",
+   "pass": true
+  },
+  {
+   "doc": "paper-14",
+   "control_from": "paper-7",
+   "own": "match",
+   "control": "no match",
+   "disputed": false,
+   "first_sentence_says_what": "yes",
+   "standalone": "yes",
+   "pass": true
+  }
+ ]
+}

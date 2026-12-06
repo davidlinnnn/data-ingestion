@@ -1,0 +1,213 @@
+{
+ "documents": 40,
+ "count": {
+  "A": 5,
+  "B": 4,
+  "tie": 31,
+  "tie (identical)": 0
+ },
+ "per_document": {
+  "p03-apisix-dashboard": "tie",
+  "p09-k8s-logging-zh": "tie",
+  "p10-k8s-dashboard-zh": "tie",
+  "m02-order-db-incident-zh": "tie",
+  "s01-etch-daily-check": "tie",
+  "paper-4": "tie",
+  "u08-rfc-demote-darwin": "tie",
+  "l01-rfc-try-trait-v2": "tie",
+  "manual": "A",
+  "paper-14": "A",
+  "u11-rocketmq-controller-design-zh": "tie",
+  "p07-harbor-gc": "tie",
+  "paper-3": "tie",
+  "s04-litho-cd-spc": "tie",
+  "paper-6": "tie",
+  "paper-20": "tie",
+  "p08-harbor-log-rotation": "tie",
+  "s06-lot-hold-release": "A",
+  "u09-registry-deploying": "B",
+  "p06-argocd-sync-waves": "tie",
+  "p01-ds-workflow-instance": "tie",
+  "u07-rfc-c-str-literal": "B",
+  "m03-platform-sync-minutes": "tie",
+  "p05-argocd-getting-started": "tie",
+  "s02-cvd-recipe-change": "tie",
+  "paper-7": "tie",
+  "m05-account-review-policy": "tie",
+  "m04-release-review-minutes": "tie",
+  "paper-1": "tie",
+  "u10-rocketmq-deployment-zh": "tie",
+  "l03-rocketmq-operation-zh": "tie",
+  "m01-build-cache-incident": "tie",
+  "u06-auto-alumni": "B",
+  "p02-ds-monitor": "tie",
+  "paper-2": "tie",
+  "s05-tool-alarm-runbook": "A",
+  "s07-fab-it-oncall": "tie",
+  "p04-apisix-zipkin": "A",
+  "s03-wafer-defect-review": "B",
+  "l02-kep-node-swap": "tie"
+ },
+ "votes": {
+  "p03-apisix-dashboard": [
+   "tie",
+   "tie"
+  ],
+  "p09-k8s-logging-zh": [
+   "tie",
+   "A"
+  ],
+  "p10-k8s-dashboard-zh": [
+   "tie",
+   "tie"
+  ],
+  "m02-order-db-incident-zh": [
+   "B",
+   "tie"
+  ],
+  "s01-etch-daily-check": [
+   "tie",
+   "tie"
+  ],
+  "paper-4": [
+   "tie",
+   "tie"
+  ],
+  "u08-rfc-demote-darwin": [
+   "tie",
+   "tie"
+  ],
+  "l01-rfc-try-trait-v2": [
+   "tie",
+   "A"
+  ],
+  "manual": [
+   "A",
+   "A"
+  ],
+  "paper-14": [
+   "A",
+   "A"
+  ],
+  "u11-rocketmq-controller-design-zh": [
+   "tie",
+   "tie"
+  ],
+  "p07-harbor-gc": [
+   "tie",
+   "A"
+  ],
+  "paper-3": [
+   "tie",
+   "tie"
+  ],
+  "s04-litho-cd-spc": [
+   "tie",
+   "tie"
+  ],
+  "paper-6": [
+   "tie",
+   "tie"
+  ],
+  "paper-20": [
+   "B",
+   "tie"
+  ],
+  "p08-harbor-log-rotation": [
+   "tie",
+   "tie"
+  ],
+  "s06-lot-hold-release": [
+   "A",
+   "A"
+  ],
+  "u09-registry-deploying": [
+   "B",
+   "B"
+  ],
+  "p06-argocd-sync-waves": [
+   "B",
+   "tie"
+  ],
+  "p01-ds-workflow-instance": [
+   "tie",
+   "tie"
+  ],
+  "u07-rfc-c-str-literal": [
+   "B",
+   "B"
+  ],
+  "m03-platform-sync-minutes": [
+   "B",
+   "tie"
+  ],
+  "p05-argocd-getting-started": [
+   "A",
+   "tie"
+  ],
+  "s02-cvd-recipe-change": [
+   "A",
+   "tie"
+  ],
+  "paper-7": [
+   "tie",
+   "A"
+  ],
+  "m05-account-review-policy": [
+   "tie",
+   "tie"
+  ],
+  "m04-release-review-minutes": [
+   "tie",
+   "tie"
+  ],
+  "paper-1": [
+   "tie",
+   "A"
+  ],
+  "u10-rocketmq-deployment-zh": [
+   "tie",
+   "tie"
+  ],
+  "l03-rocketmq-operation-zh": [
+   "B",
+   "A"
+  ],
+  "m01-build-cache-incident": [
+   "tie",
+   "tie"
+  ],
+  "u06-auto-alumni": [
+   "B",
+   "B"
+  ],
+  "p02-ds-monitor": [
+   "tie",
+   "tie"
+  ],
+  "paper-2": [
+   "tie",
+   "tie"
+  ],
+  "s05-tool-alarm-runbook": [
+   "A",
+   "A"
+  ],
+  "s07-fab-it-oncall": [
+   "tie",
+   "tie"
+  ],
+  "p04-apisix-zipkin": [
+   "A",
+   "A"
+  ],
+  "s03-wafer-defect-review": [
+   "B",
+   "B"
+  ],
+  "l02-kep-node-swap": [
+   "tie",
+   "A"
+  ]
+ }
+}

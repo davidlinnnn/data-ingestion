@@ -433,9 +433,9 @@ If the second opening is kept, it is the first entry of `overview`. If it is dro
 usable sentence comes back, `overview` starts with the next kept sentence. So `overview[0]` is
 not guaranteed to be a sentence on the subject. The content does not say which of these cases
 happened, though the second opening, and the first sentence it replaces, count in the item's
-`signals` like any overview sentence. How often first sentences were rewritten or dropped was
-measured on 24 seen documents in [#401's validation](../validation/401/README.md), whose round 2
-stopped at a failed bar before its held-out documents and its standalone check ran. Whether a
+`signals` like any overview sentence. The first sentence is sometimes rewritten to cut or fix a
+clause the text does not support, a known case: on #401's 40 validation documents, 3 first
+sentences were rewritten and none dropped ([#401's validation](../validation/401/README.md)). Whether a
 large document's overview is split into paragraphs waits for #375's measurement of large
 overviews; today it is one.
 `overview_text` is that text as one string, for a reader that does not join the sentences

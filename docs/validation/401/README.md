@@ -1,29 +1,34 @@
 # #401: the overview's opening sentence, round 2 on the DEV model
 
-**Verdict: arm B fails B3, and round 2 stopped there under the plan's stop rule.** On the 24 seen
-documents, arm B had 3 first openings rewritten for reasons other than kind or purpose. B3 allows
-at most 2 over all 40 planned documents, so no result on the 16 unseen documents could bring B3
-back under its bar. The plan says "if exceeded, stop and report" ([plan.md](plan.md), B3). The
-other bars, counted on the seen documents only:
+**Verdict: arm B fails B3 and passes B1, B2, B4, B5 and B6 on all 40 documents.** B3's 3
+openings rewritten for other reasons, against at most 2, are recorded as failed and not
+re-defined, as the user ruled ([comment 7458261757](https://github.com/davidlinnnn/data-ingestion/issues/401#issuecomment-7458261757),
+2026-12-06). In all 3, the verify cut or fixed one clause that the text does not support. The
+paired comparison does not show B improving on A: B won 4 documents, A won 5, and 31 were ties.
 
-| Bar | Arm B on the 24 seen documents | Result |
-|---|---|---|
-| B1: 0 openings rewritten or dropped for kind or purpose | 0 (old: 5) | pass on the seen set |
-| B2: 0 overviews without an opening | 0 | pass on the seen set |
-| B3: other-reason rewrites at most 2 | **3** (p01, p05, the manual) | **fail** |
-| B4: long documents no worse than old | 1 against old's 1 (the manual, in both) | pass on the seen set |
-| B5: other sentences' rewrite rate no higher than old's | 4 / 100 against 11 / 100 | pass on the seen set |
-| B6: standalone readers | not run (stop rule) | — |
+| Bar (plan) | Arm B, 40 documents | old | Result |
+|---|---|---|---|
+| B1: first or second openings rewritten or dropped for kind or purpose = 0 | 0 | 6 | pass |
+| B2: published overviews without an opening = 0 | 0 | 0 | pass |
+| B3: first openings rewritten or dropped for other reasons ≤ 2 | **3** (p01, p05, the manual; all seen) | 4 | **fail** |
+| B4: long documents (12): first openings rewritten or dropped ≤ old's | 1 (the manual) | 1 (the manual) | pass |
+| B5: other sentences' rewrite rate ≤ old's | 8 / 150 (5.3 %) | 14 / 150 (9.3 %) | pass |
+| B6: standalone: every arm-B overview matched, every control not | 40 of 40; 40 controls no match | — | pass |
 
-Not run under the stop rule: the 16 unseen documents, the forced control of the second opening,
-the blind standalone readers and matchers, and the paired A-against-B comparison. There is no
-"improves" count. DEV spend was **US$4.6496** of the US$10.00 cap on round 2's own ledger, and
-US$5.35 is unspent (the estimate for unseen plus forced was US$3.34).
+**How the round ran.** The plan, its samples, its bars and the definition of "improves" were
+committed (`dbe8955f`) and [posted](https://github.com/davidlinnnn/data-ingestion/issues/401#issuecomment-7455807619)
+before the first round-2 call.
 
-The plan, its samples, bars and the meaning of "improves" were committed (`dbe8955f`) and
-[posted on #401](https://github.com/davidlinnnn/data-ingestion/issues/401#issuecomment-7455807619)
-before the first round-2 call. Round 1 (a new reduce prompt alone, failed, US$2.1628, its own
-ledger) is in [round1/](round1/README.md).
+1. The final run on the 24 seen documents showed B3 exceeded, so I stopped under the plan's
+   stop rule.
+2. The user then ruled: record B3 as failed, freeze the wording, run the rest of the plan. The
+   ruling was posted before the continuation's first call.
+3. The continuation ran exactly what the plan held back: the 16 unseen documents, the forced
+   control, the standalone readers and matchers, and the paired comparison. The method stayed
+   frozen at v2 (`4c8dc346`, label `ac6356854ae8`), with no new iteration.
+
+**Spend.** DEV spend was **US$8.7279** of the US$10.00 cap, on round 2's own ledger. Round 1
+(a new reduce prompt alone, failed, US$2.1628, its own ledger) is in [round1/](round1/README.md).
 
 ## What was built (`document-summary@3`, version unchanged)
 
@@ -39,27 +44,38 @@ After the statements:
 > chosen from what these statements contain. Write both in the language of the statements.
 
 - **Schema** `guide`, strict: `{kind: string, points: [string]}`.
-- **Bounds**, refused as `SCHEMA_INVALID` (the stage's retry rule then applies): a blank kind, a
-  kind over 100 `size()` units, no points or more than 6, a point over 150 units. Fewer than 3
-  points are accepted.
-- **Record only**: `overview.guide` in the processing record; the content never carries it.
-- **Failure**: the reduce runs with the generic instruction, the summary completes, and the record
-  holds `{"failed": reason}`. A platform failure such as the request cap still ends the Activity.
-- **Condensing groups** get no guide and keep #383's request byte for byte (its hash is pinned).
+- **Bounds.** The answer is refused as `SCHEMA_INVALID`, after which the stage's retry rule
+  applies, when:
+  - the kind is blank, or longer than 100 `size()` units;
+  - there are no points, or more than 6;
+  - a point is longer than 150 units.
 
-**The reduce, old against new.** The title line, numbered statements and schema are the same.
-With a guide, `<overview_guide><kind>…</kind><points><point>…</point></points></overview_guide>`
-(HTML-escaped) follows the statements.
+  Fewer than 3 points are accepted.
+- **Record only.** The guide is stored in `overview.guide` in the processing record; the content
+  never carries it. A test checks that the kind never reaches the content.
+- **Failure.** If the guide gets no usable answer (the stage's `NoAnswer`), the reduce runs with
+  the generic instruction, the summary completes, and the record holds `{"failed": reason}`. A
+  platform failure (the request cap) or a bug still ends the Activity.
+- **Condensing groups** get no guide and keep #383's request byte for byte; its hash is pinned.
+
+**The reduce, old against new.** The title line, the numbered statements and the schema are
+unchanged. With a guide,
+`<overview_guide><kind>…</kind><points><point>…</point></points></overview_guide>` (HTML-escaped)
+follows the statements.
 
 | #383 (old; the stored runs) | #401 (frozen at iteration v2, commit `4c8dc346`) |
 |---|---|
 | Write an overview of this document in at most N sentences, in the language of the statements, for a reader who has not seen it. First judge from the statements what kind of document it is, then write what a reader of that kind of document needs: what it is, what it covers, and its key rules, steps, findings or figures. Keep each sentence to about 35 words. Each sentence must stand alone (no pronoun or 'this' that points to an earlier sentence), so that the sentences read in order as one paragraph and still read well when one is left out. Use only information in the statements above. For each sentence, list in sources the numbers of the statements it draws on. | Write an overview of this document in at most N sentences, in the language of the statements, for a reader who has not seen it, so that it alone tells that reader what the document is about and its key rules, steps, findings or figures, like an abstract or an introduction. *(With a guide:)* The overview guide above was written by a model from these statements: use it only to choose which points to give and in what order, as far as the statements support them. It is not a source of facts, and its kind is not to be written into a sentence. Open with one sentence on the document's subject itself: name the subject and say what it is, as the statements say it, not what the document does or covers (not 'this document explains how to ...') and not a list of its contents: the sentences after it give those. Name a kind of document, a purpose, an audience or a product only where the title or a statement names it. Keep each sentence to about 35 words. *(Then old's last three sentences, unchanged.)* |
 
-**The second opening.** When the first overview sentence is still dropped after repair, one
-`opening` request on the same statements asks for a sentence and that sentence gets the same
-verify and repair as any other. Kept, it becomes the first entry. Dropped, or with no usable
-answer, the overview starts with the next kept sentence, and `overview.opening` in the record
-says which. The prompt:
+**The second opening.** If the first overview sentence is dropped, either after repair or for
+having no valid source, one `opening` request goes out on the same statements. Its sentence gets
+the same verify and repair as any other sentence:
+
+- **Kept:** it becomes the first entry.
+- **Dropped, or no usable answer:** the overview starts with the next kept sentence, and
+  `overview.opening` in the record says which happened.
+
+The prompt:
 
 > Write one sentence, in the language of the statements, on this document's subject itself, for a
 > reader who has not seen it: name the subject and say what it is, as the statements say it, not
@@ -67,7 +83,7 @@ says which. The prompt:
 > its contents. Name a kind of document, a purpose, an audience or a product only where the title
 > or a statement names it. *(Then the reduce's sentence rules.)*
 
-Verify, repair, map and section reduce are unchanged; their pinned hashes pass.
+Verify, repair, map and section reduce are unchanged, and their pinned hashes pass.
 
 ## Development, in-sample, arm B ([evidence-iterate.json](evidence-iterate.json))
 
@@ -76,79 +92,158 @@ Verify, repair, map and section reduce are unchanged; their pinned hashes pass.
 | v1 (`1c0756dad6b1`) | 6 of 6 openings kept | 2 rewritten: the opening said the page explains how to deploy and use Dashboard | kept | pass | the guide, the subject-only opening, the second opening |
 | v2 (`ac6356854ae8`) | 6 of 6 kept | 2 of 2 kept | rewritten: one clause, other | pass | the opening names the subject and says what it is, not what the document does or covers |
 
-Both iterations passed the plan's development rule, which did not say which passing iteration to
-freeze. I ran v2 after seeing v1, because p10's two rewrites in v1 looked likely to use B3's
-allowance, and froze v2. That choice was in-sample. The guide answered in every development run
-within its bounds, Chinese included; no development run sent a second opening.
+Both iterations passed the plan's development rule, and the rule did not say which passing
+iteration to freeze. I ran v2 after seeing v1, because p10's two rewrites in v1 looked likely to
+use up B3's allowance, and froze v2. That choice was made in-sample.
 
-## Final run on the seen documents ([evidence.json](evidence.json))
+The guide answered within its bounds in every development run, Chinese included. No development
+run sent a second opening.
 
-- **old**: #352's and #375's stored runs (no send).
-- **A**: the frozen method with the guide answered "not sent".
-- **B**: the frozen method.
-- All three arms reduce the same statements: the requests before the guide were served from the
-  stored runs' calls, and the harness asserted that the condensed levels match the stored ones.
+## The first opening's fate per document and arm ([evidence.json](evidence.json))
 
-The run was not interrupted: it saved all 48 A and B results and its `done` marker at 18:39:23,
-the time of its last send. All 361 sends returned HTTP 200, none partial or failed, and no
-document was drawn twice. One guide (B, `p03-apisix-dashboard`) was refused for a kind over its
-size bound and answered within bounds on the stage's retry.
+**The arms:**
 
-Classes are blind ([evidence-classify.json](evidence-classify.json)): an Opus 5.5 subagent at
-effort high classed all 12 rewritten or dropped first openings of the three arms, shuffled, the
-arm hidden. It marked none unsure, so no item went to Fable.
+- **old:** #383's reduce, no guide, no second opening. For the seen documents these are #352's
+  and #375's stored runs, with no send. For the unseen documents it is a replay on arm B's chunk
+  results.
+- **A:** the frozen method, with the guide answered "not sent".
+- **B:** the frozen method.
+
+All three arms reduce the same statements. The requests before the guide were served from one
+set of calls, and the harness asserted that the condensed levels are equal.
+
+**Classes.** They are blind ([evidence-classify.json](evidence-classify.json)): an Opus 5.5
+subagent at effort high classed every rewritten or dropped opening of every arm, shuffled, with
+the arm hidden.
+
+- The seen set (12 items) was classed after the final run.
+- The unseen set (6 items) was classed in its own pack after the continuation.
+- No item was unsure, so none went to Fable.
 
 | Document | Group | old | A | B | B: other sentences rewritten |
 |---|---|---|---|---|---|
-| `p01-ds-workflow-instance` | Markdown | **rewritten**: kind or purpose | **rewritten**: other | **rewritten**: other | 0 / 3 |
-| `p02-ds-monitor` | Markdown | kept | kept | kept | 0 / 2 |
-| `p03-apisix-dashboard` | Markdown | kept | kept | kept | 0 / 3 |
-| `p04-apisix-zipkin` | Markdown | **rewritten**: kind or purpose | kept | kept | 0 / 3 |
-| `p05-argocd-getting-started` | Markdown | kept | **dropped**: other; second opening kept | **rewritten**: other | 0 / 4 |
-| `p06-argocd-sync-waves` | Markdown | kept | kept | kept | 0 / 4 |
-| `p07-harbor-gc` | Markdown | **rewritten**: kind or purpose | kept | kept | 0 / 3 |
-| `p08-harbor-log-rotation` | Markdown | kept | kept | kept | 0 / 3 |
-| `p09-k8s-logging-zh` | Markdown | **rewritten**: other | kept | kept | 1 / 4 |
-| `p10-k8s-dashboard-zh` | Markdown | **rewritten**: kind or purpose | kept | kept | 0 / 4 |
-| `s01` to `s07` (7 documents) | Markdown | kept | kept | kept | 1 / 7 |
-| papers 1, 3, 20, 2, 4, 6 | paper, long | kept | kept | kept | 2 / 41 |
-| `manual` | long | **rewritten**: kind or purpose | **rewritten**: other | **rewritten**: other | 0 / 19 |
+| `p01-ds-workflow-instance` | seen, short | **rewritten**: kind or purpose | **rewritten**: other | **rewritten**: other | 0 / 3 |
+| `p02-ds-monitor` | seen, short | kept | kept | kept | 0 / 2 |
+| `p03-apisix-dashboard` | seen, short | kept | kept | kept | 0 / 3 |
+| `p04-apisix-zipkin` | seen, short | **rewritten**: kind or purpose | kept | kept | 0 / 3 |
+| `p05-argocd-getting-started` | seen, short | kept | **dropped**: other; second opening kept | **rewritten**: other | 0 / 4 |
+| `p06-argocd-sync-waves` | seen, short | kept | kept | kept | 0 / 4 |
+| `p07-harbor-gc` | seen, short | **rewritten**: kind or purpose | kept | kept | 0 / 3 |
+| `p08-harbor-log-rotation` | seen, short | kept | kept | kept | 0 / 3 |
+| `p09-k8s-logging-zh` | seen, short | **rewritten**: other | kept | kept | 1 / 4 |
+| `p10-k8s-dashboard-zh` | seen, short | **rewritten**: kind or purpose | kept | kept | 0 / 4 |
+| `s01` to `s07` (7 documents) | seen, short | kept | kept | kept | 1 / 7 |
+| papers 1, 3, 20, 2, 4, 6 | seen, paper, long | kept | kept | kept | 2 / 41 |
+| `manual` | seen, long | **rewritten**: kind or purpose | **rewritten**: other | **rewritten**: other | 0 / 19 |
+| `m01-build-cache-incident` | unseen, short | kept | kept | kept | 0 / 2 |
+| `m02-order-db-incident-zh` | unseen, short | **rewritten**: other | kept | kept | 0 / 3 |
+| `m03-platform-sync-minutes` | unseen, short | kept | kept | kept | 0 / 1 |
+| `m04-release-review-minutes` | unseen, short | kept | kept | kept | 0 / 1 |
+| `m05-account-review-policy` | unseen, short | **rewritten**: other | kept | kept | 0 / 1 |
+| `u06-auto-alumni` | unseen, short | kept | kept | kept | 0 / 1 |
+| `u07-rfc-c-str-literal` | unseen, short | **rewritten**: kind or purpose | kept | kept | 0 / 2 |
+| `u08-rfc-demote-darwin` | unseen, short | kept | kept | kept | 1 / 3 |
+| `u09-registry-deploying` | unseen, short | **rewritten**: other | **rewritten**: other | kept | 0 / 4 |
+| `u10-rocketmq-deployment-zh` | unseen, short | kept | kept | kept | 0 / 3 |
+| `u11-rocketmq-controller-design-zh` | unseen, short | kept | kept | kept | 0 / 4 |
+| `l01-rfc-try-trait-v2` | unseen, long | kept | kept | kept | 0 / 4 |
+| `l02-kep-node-swap` | unseen, long | kept | kept | kept | 2 / 5 |
+| `l03-rocketmq-operation-zh` | unseen, long | kept | **rewritten**: other | kept | 0 / 8 |
+| `paper-7` | unseen, paper, long | kept | kept | kept | 0 / 4 |
+| `paper-14` | unseen, paper, long | kept | kept | kept | 1 / 4 |
 
-| On the 24 seen documents | old | A | B |
+| Counts | old | A | B |
 |---|---|---|---|
-| First openings rewritten or dropped | 6 (5 kind or purpose, 1 other) | 3 (other) | 3 (other) |
+| First openings rewritten or dropped, 40 documents | 10 (6 kind or purpose, 4 other) | 5 (all other) | 3 (all other) |
+| on the 24 seen / the 16 unseen | 6 / 4 | 3 / 2 | 3 / 0 |
 | Overviews without an opening | 0 | 0 | 0 |
 | Second openings sent / kept | — | 1 / 1 (p05) | 0 / 0 |
-| Long documents (6 papers, the manual): first openings rewritten or dropped | 1 | 1 | 1 |
-| Other sentences rewritten | 11 / 100 | 9 / 100 | 4 / 100 |
+| Long documents (12): first openings rewritten or dropped | 1 | 2 | 1 |
+| Other sentences rewritten | 14 / 150 | 14 / 150 | 8 / 150 |
 
-**What the verify objected to in arm B** (paraphrased):
+**What the verify objected to in arm B's three** (paraphrased):
 
-- **p01**: the opening defined a workflow instance as what a run of a workflow definition
-  produces; the cited section never gives that definition. The repair cut the clause.
-- **p05**: the opening called Argo CD "a tool" set up with kubectl, a kubeconfig, CoreDNS and its
-  CLI; the text gives neither the definition nor that framing.
-- **manual**: the opening said Pandoc's conversion is lossy "to simpler formats"; the text says
-  conversion from formats more expressive than pandoc's Markdown is lossy. The repair fixed it.
+- **p01:** the opening defined a workflow instance as what a run of a workflow definition
+  produces. The cited section never gives that definition, and the repair cut the clause.
+- **p05:** the opening called Argo CD "a tool" that is set up with kubectl, a kubeconfig, CoreDNS
+  and its CLI. The text gives neither the definition nor that framing.
+- **The manual:** the opening said Pandoc's conversion is lossy "to simpler formats". The text
+  says conversion from formats more expressive than pandoc's Markdown is lossy, and the repair
+  fixed the clause.
 
 **Mechanisms, checked offline from the saved records:**
 
-- **Not the guide.** Arm A, with no guide, failed on the same three documents as B.
-- **p01 and p05** both objected to a definition the text does not give ("is the instance
+- **The guide is not the cause.** Arm A, with no guide, failed on the same three documents.
+- **p01 and p05.** Both objections are to a definition the text does not give ("is the instance
   produced…", "is a tool…"), and v2 asks the opening to "name the subject and say what it is".
   That link is my reading, not a measurement: v1 never ran on these two pages.
-- **The manual is a separate mechanism.** The first condensed statement it reduces, kept by
-  #375's condensing check, already says "with lossy conversion to simpler formats". That check
-  judges a condensed sentence against the statements it cites; the overview's opening is judged
-  against the sections' text, and that check objected. The cause sits in the condensing level
-  (#371, #383), not in this ticket's prompts.
+- **The manual is a separate mechanism.** The first condensed statement it reduces already says
+  "with lossy conversion to simpler formats", and #375's condensing check kept it. That check
+  judges a condensed sentence against the statements it cites, while the overview's opening is
+  judged against the sections' text, and that check objected. The cause is in the condensing
+  level (#371, #383), not in this ticket's prompts.
 
-## Generated kinds and points (arm B, final run)
+## The second opening ([evidence.json](evidence.json), `forced`)
 
-Model phrases, as generated; names of models a paper mentions are replaced with `[model]` here.
-The leak check ([evidence-leak.json](evidence-leak.json)) found no kind phrase, nor its head
-noun, in an arm-B overview that the title and statements do not contain. A test checks that the
-kind never reaches the content.
+**Forced control** (positive control, not a bar). Arm B ran with the reduce's first sentence made
+to cite nothing, so the first sentence is dropped as `NO_SOURCES`:
+
+- **Uses:** 5 of 5.
+- **Kept, and published first:** 4 (papers 3, 20, 6 and p04).
+- **Dropped:** 1 (p01). The verify objected to the same definition as in the final run, and its
+  rewrite placed the instance operations on the DAG page, which the text does not. That overview
+  starts with its next sentence, as specified.
+
+**Without forcing**, the second opening ran once in the whole round: arm A on p05, where it was
+kept. It never ran in arm B.
+
+## Standalone: blind readers with controls ([evidence-standalone.json](evidence-standalone.json))
+
+1. **Readers.** Three Opus 5.5 readers at effort high read the 40 arm-B overviews only, shuffled
+   and under random codes. For each they wrote what the document is and what it covers.
+2. **Matchers.** A matcher saw each document's text and two reader accounts in seeded order: its
+   own, and a control's, which is a similar document's account (`control_of`).
+
+| Check | Result |
+|---|---|
+| Own account judged a match | 40 of 40 |
+| Control's account judged no match | 40 of 40 |
+| Unsure, sent to Fable | 0 |
+| The reader's own view: first sentence says what the document is | 36 of 40 |
+| The reader's own view: overview stands alone | 33 of 40 |
+
+The last two rows are the readers' yes/no answers, not a bar. The seven "no" answers to "stands
+alone", in the readers' words, shortened:
+
+- **p01:** starts mid-procedure, never names the product (first sentence: no);
+- **p02:** the product is never named (first sentence: no);
+- **u08:** opens with an argumentative claim; "the RFC" is not introduced (first sentence: no);
+- **u10:** the system being deployed is never named (first sentence: no);
+- **u11:** terms used without introduction;
+- **m03:** "the chair", "the old log shipper" as known things;
+- **paper-3:** unexplained result labels.
+
+## Paired comparison, A against B ([evidence-paired.json](evidence-paired.json))
+
+**Method.** Opus 5.5 at effort high judged each document's A and B overviews blind, in both
+orders, with the two orders in different packs and different judges. "Improves" was fixed in the
+plan before any call:
+
+- a document is a win only when both orders pick the same arm;
+- a split, or a tie in both orders, is a tie;
+- B improves if it wins more documents than A.
+
+**Result: B does not improve on A.**
+
+| B wins | A wins | Ties (split) | Ties (both orders) | Identical overviews |
+|---|---|---|---|---|
+| 4 (u06, u07, u09, s03) | 5 (manual, paper-14, p04, s05, s06) | 13 | 18 | 0 |
+
+## Generated kinds and points (arm B)
+
+These are model phrases. Model names are replaced with `[model]` and company names with
+`[company]`. The leak check ([evidence-leak.json](evidence-leak.json)) found no kind phrase, nor
+its head noun, in an arm-B overview without it also being in the title or the statements.
 
 | Document | Kind | Points |
 |---|---|---|
@@ -176,50 +271,98 @@ kind never reaches the content.
 | `paper-4` | research paper | SkillOpt method: optimizing a text skill document for frozen agents via bounded edits; Core mechanisms: reflection, validation gating, rejected-edit buffer, slow/meta updates; Headline results: best or tied on all 52 cells, [model] gains; Ablations showing which components drive the gains; Transfer across models, harnesses and benchmarks, plus compact skills and cost; Limitations and experimental protocol details |
 | `paper-6` | research paper | Problem: skills may not fit tasks, and outcome-supervised revision is costly or unavailable; Method: paired with/without-skill audits, PACE diagnosis, Refine or Repair, task-compiled verifier; Setup: 89 SkillsBench tasks, 8 domains, [model], at most five audits; Results: 73.9% mean reward, +33.0 over no-skill, +17.2 over curated; Ablations: matched pairs, adaptive mode routing, and multi-round revision each improve reward; Failure analysis and caveats: frozen-agent failures dominate; cross-paper comparisons not controlled |
 | `manual` | software reference manual (command-line tool and library documentation) | What Pandoc is: a document converter built around an AST; Basic usage, command-line options, and defaults files; Templates, variables, and exit codes; Extensions and Pandoc's Markdown syntax, including citations; Output features: slide shows, syntax highlighting, custom styles, EPUB; Accessible PDFs and security guidance such as --sandbox |
+| `m01-build-cache-incident` | incident report (post-incident review) | Build cache write outage on 2026-03-14 lasting 2 hours 47 minutes; Impact: CI median time rose 9 to 41 minutes, 312 of 1,860 pipelines timed out; No build outputs were lost; Timeline: compaction started 08:55, volume filled 09:12, restart at 11:59 restored writes; Root cause: compaction needed 180 GB free but only 100 GB remained; Prolonged by cache server not refreshing free space until restarted |
+| `m02-order-db-incident-zh` | 事件報告（資料庫連線耗盡事故後檢討） | 事件摘要：影響時間約 47 分鐘、18% 下單請求出錯; 時間軸：從設定變更、擴容、告警到回滾完成; 根本原因：每 Pod 連線池乘以 Pod 數超過資料庫上限; 改善措施：管線檢查、閒置逾時、使用率告警、可重試錯誤碼; 改善措施期限：5 月 13 日至 27 日 |
+| `m03-platform-sync-minutes` | meeting minutes | Attendees: platform lead, engineers, SRE on call, product manager, security observer; Night-time batch workloads move to scale-to-zero node pool with quota only there; Old log shipper removed from base image on 2026-07-01, with chair-approved exceptions; Next sync moved to Wednesday; Base image upgrade status: 64 of 81 services migrated, 17 blocked by native library incompatibility; Compatibility image usable until 2026-08-31, built by one engineer by next sync |
+| `m04-release-review-minutes` | meeting minutes (release go/no-go review decision record) | No-go decision for the 2026-06-19 release of Release 4.2; Cause: high-severity export defect dropping last row of reports over 10,000 rows; Fix not yet run through the full regression suite; Release rescheduled to 2026-06-23 after regression run on 2026-06-22; Fallback if fix fails: ship without it, export capped at 10,000 rows; Fallback includes known-issues note and informing customers of the new date |
+| `m05-account-review-policy` | access control policy | Covers production systems storing customer data, including user, service and break-glass accounts; System owners approve access through the portal; Access ends on leaving or after team changes; Service keys must be owned and expiring; Exceptions last at most 12 months; Quarterly owner reviews, with unconfirmed access removed within 5 working days and security team enforcement |
+| `u06-auto-alumni` | policy | Purpose: improve planning, clarify election participants, and give people an easy exit; Council keeps rust-lang/team membership current; Annual survey of everyone except alumni-only members, inviting removal requests; Non-responders may move to alumni after six months of inactivity; Exceptions: activity checks or a vouching team member showing activity; Removal PR open at least 10 days; alumni may rejoin |
+| `u07-rfc-c-str-literal` | Rust language proposal (RFC) for C string literals | Adds c"…" and cr#"…"# literals of type &core::ffi::CStr; Makes CStr a lang item; Accepts quote, Unicode and byte escapes, UTF-8 encoded; nul bytes rejected; Excluded from concat! and format_args!; Rationale: cstr!() macro is complex; c"" supports UTF-8 and arbitrary bytes; Future ideas: concat! support, FFI-safe CStr, Unicode in b"", more prefixes |
+| `u08-rfc-demote-darwin` | Rust RFC proposing demotion of a platform target from Tier 1 to Tier 2 | Motivation: [company] ending free x86_64 macOS runners, low downloads; Timeline of [company]'s architecture transition and Rust's aarch64 promotion; Plan: last Tier 1 release, then Tier 2 with host tools; Publicity via Rust Blog post and release announcements; Alternatives considered: Rosetta 2 CI, Foundation-funded runners, third-party resources; Extra testing after demotion to be evaluated separately |
+| `u09-registry-deploying` | deployment how-to guide | Starting a local registry quickly and its test-only default settings; Pushing and pulling images, with custom ports and storage locations; Securing the registry with TLS certificates for external access; Running the registry as a Swarm service with load balancing and header requirements; Restricting access with basic or advanced authentication; Air-gapped setups and handling non-distributable layers |
+| `u10-rocketmq-deployment-zh` | 部署指南（消息队列部署架构与搭建步骤说明） | 单master模式：配置最简单但风险最高，仅适合本地测试; 单master搭建顺序：先启动NameServer再启动Broker; 多Master模式：性能最高，宕机期间未消费消息影响实时性; 多Master多Slave异步复制：性能接近，主盘损坏会丢少量消息; 多Master多Slave同步双写：可用性高，但性能略低且不自动切换; 同步双写配置要求：master的brokerId为0，slave大于0 |
+| `u11-rocketmq-controller-design-zh` | 技术设计文档（RocketMQ Controller 模式方案） | 引入 Controller 模式的背景与现有 Raft 模式的不足; 核心组件：DledgerController、SyncStateSet、AutoSwitchHAService、ReplicasManager; MasterEpoch、StartOffset 与 EpochFile 的基本概念; Master/Slave 切换流程与 Handshake 截断算法; 复制流程与 Handshake、Transfer 阶段的数据包交互; 选主触发及 SyncStateSet 的 Shrink 与 Expand 变更 |
+| `l01-rfc-try-trait-v2` | Rust language design proposal (RFC) for the Try trait and ? operator | Replaces RFC #1859 with a two-trait Try and FromResidual design; Introduces ControlFlow and residual types to control ? interconversions; Moves From conversion into implementations; removes accidental Option/Result interconversions; Explains rationale, rejected alternatives, drawbacks, and optional edition-based compatibility; Lists unresolved naming and trait-splitting questions for nightly; Sketches future uses: try blocks, yeet, and HKT-like families |
+| `l02-kep-node-swap` | Kubernetes Enhancement Proposal (design specification) | Motivation: why Linux swap support is wanted and its use cases; Scope: goals, non-goals, and the three swap scenarios; Design: NodeSwap gate, LimitedSwap/NoSwap, CRI and kubelet API changes; Risks, security concerns, best practices, and swap limit calculation; Test plan and alpha/beta/GA graduation criteria; Production readiness, rollout and rollback, monitoring, and implementation history |
+| `l03-rocketmq-operation-zh` | RocketMQ运维管理手册 | 集群部署模式及优缺点对比; mqadmin工具使用与通用规则; Topic、集群、Broker相关命令; 消息、消费者、连接及NameServer命令; 运维常见问题与解决方法; msgId与offsetMsgId的区别 |
+| `paper-7` | research paper | SICA: a coding agent that edits its own codebase to self-improve; Gains from 17% to 53% on SWE Bench Verified subset; Method: archive-based loop, best agent as meta-agent, utility function; Initial agent design: tools, sub-agents, asynchronous overseer, context ordering; Experiments, results, and limitations, including weaker gains on reasoning tasks; Safety considerations, related work, and future directions |
+| `paper-14` | research paper | Problem: AI agents need memory, but existing methods use predefined strategies; SelfMem approach: agent-controlled memory workspace, tools, and feedback signals over immutable transcript; Experimental setup: BEAM benchmark at 100K, 500K, 1M tokens against many baselines; Results: best scores across scales at lower cost than MemGPT, A-Mem, Mem0; Strategy refinement analysis: held-out gains and compact-memory policy learned by optimizer; Limitations: BEAM only, refinement at 100K scale, shared baseline harness |
 
-## Not run, under the stop rule
+## Interruptions, a harness defect, and the order of the sends
 
-The final run showed B3 exceeded, so I stopped the phase chain before `unseen`. Not run: the 16
-unseen documents the plan lists, the forced control, the standalone readers and matchers with their controls, and the
-paired comparison. Their packers, judge instructions and harness code are committed
-([run.py](run.py)), so a later round can run them under a new plan.
-
-**The second opening on the DEV model** ran once, in arm A on p05, and was kept; it never ran in
-arm B. The zero-spend [gate](evidence-gate.json) ran it end to end on the meter's fake.
+- **The final run was not interrupted.** All 48 A and B results and the `done` marker were saved
+  at 18:39:23, the time of its last send.
+- **Guide retries.** One guide (B, `p03-apisix-dashboard`) was refused for a kind over its size
+  bound, and the stage's retry answered within bounds.
+- **The stop.** I stopped the phase chain before `unseen` under the stop rule.
+- **The continuation** (`unseen`, then `forced`) ran from 21:35 after the user's ruling. It ran
+  at the branch head `fbf48950`. Its only method change since the final run is the review fix in
+  `88393bf8`: a summary goes on only past a `NoAnswer`. The prompts, and therefore the label `ac6356854ae8`, are those of the final run.
+- **A harness defect.** The zero-spend gate had run the unseen flow on m05 and u11 against the
+  meter's fake, and it wrote those fake answers (27 entries) into the cache that the real
+  `unseen` run reads. The first unseen pass therefore served fake chunk and guide answers to
+  m05 and u11. It made 24 real sends on top of them (US$0.0958), and their records showed the
+  fake guide's kind "fake document".
+  - **The fix.** I found it in the scored output. The gate now writes to its own cache. I moved
+    the 27 entries and the six m05 and u11 results to
+    `~/kp-data/401/r2/quarantine-gate-cache-in-unseen/`, and re-ran only those two documents, in
+    all three arms, from 21:48 (49 sends, US$0.2398).
+  - **What else it touched.** No other document read a gate entry: every other cache entry
+    postdates the gate. No other phase shares the gate's cache.
+  - **The tables** use the re-run. The 24 wasted sends stay in the ledger total.
+- **Status.** Every send in the round returned HTTP 200, and none was estimated.
 
 ## DEV spend ([estimate.json](estimate.json))
 
-Ledger `~/kp-data/401/r2/ledger.jsonl`, list price: 607 sends, all HTTP 200, none estimated.
+The ledger is `~/kp-data/401/r2/ledger.jsonl`, at list price. The meter refuses a line at 1.5
+times its estimate.
 
 | Budget line | Sends | US$ | Estimate (US$) |
 |---|---|---|---|
 | iterate (v1, v2) | 246 | 2.2037 | 2.9620 for up to 3 iterations |
-| final | 361 | 2.4459 | 2.3666 (1.03 times; the meter refuses at 1.5) |
-| **total** | **607** | **4.6496** | |
+| final | 361 | 2.4459 | 2.3666 (1.03 times) |
+| unseen (with the m05 and u11 re-run) | 613 | 3.5746 | 2.9260 (1.22 times) |
+| forced | 57 | 0.5037 | 0.4133 (1.22 times) |
+| **total** | **1,277** | **8.7279** | of the US$10.00 cap |
+
+The judges ran as subagents on the session subscription, with no DEV spend.
 
 ## Planning: `planned()` and #402's tables
 
-`planned()` counts one guide and up to four requests for the second opening
-(`OVERVIEW_EXTRA = 5`). The last reduce is sized with the largest guide (`LARGEST_GUIDE`), and the
-overview's budget share adds the guide's round and the second opening's rounds
-(`OVERVIEW_TAIL_ROUNDS = 2 × CHUNK_ROUNDS + 1 + CHUNK_ROUNDS`). #402's offline tables and its
-end-to-end run, rerun at the frozen method ([#402](../402/README.md)):
+**What `planned()` counts:**
 
-- overview sends at or below planned on every row; the largest request 17,672 estimated tokens,
-  within 20,000;
-- the ten shapes' budgets 1.1 to 3.0 hours (was 1.1 to 2.9) and due offsets 1.4 to 4.0 hours (was
-  1.4 to 3.8); the worst shape found 6.51 hours of budget and 8.59 of due offset (was 6.41 and
-  8.39);
-- the 10-hour polling allowance still holds (8.59 + 0.5 h + under a minute is about 9.1 hours).
+- One guide, plus up to four requests for the second opening (`OVERVIEW_EXTRA = 5`).
+- The last reduce, sized with the largest guide (`LARGEST_GUIDE`).
+- The overview's budget share, which adds the guide's round and the second opening's rounds
+  (`OVERVIEW_TAIL_ROUNDS = 2 × CHUNK_ROUNDS + 1 + CHUNK_ROUNDS`).
+
+**What the tests check.** The 1 MB plan rows run each sentence repaired, and also the worst case:
+the first sentence is dropped after repair, and the second opening is then repaired. Every row's
+overview sends stay at or below `planned()`.
+
+**#402's offline tables and its end-to-end run**, rerun at the frozen method
+([#402](../402/README.md)):
+
+| Measure | Before | After the rerun |
+|---|---|---|
+| Largest request (estimated tokens) | | 17,672, within 20,000 |
+| Budget, ten shapes | 1.1 to 2.9 hours | 1.1 to 3.0 hours |
+| Due offset, ten shapes | 1.4 to 3.8 hours | 1.4 to 4.0 hours |
+| Worst shape found: budget / due offset | 6.41 / 8.39 hours | 6.51 / 8.59 hours |
+
+The 10-hour polling allowance still holds: 8.59 hours, plus 0.5 hours, plus under a minute, is
+about 9.1 hours.
 
 ## Rerun
 
 ```sh
 set -a; . ~/.config/kp-dev/anthropic.env; set +a
 PYTHONPATH=. uv run --frozen python docs/validation/401/run.py estimate      # no send
-PYTHONPATH=. uv run --frozen python docs/validation/401/run.py gate          # no send, meter fake
+PYTHONPATH=. uv run --frozen python docs/validation/401/run.py gate          # no send, meter fake, its own cache
 PYTHONPATH=. uv run --frozen python docs/validation/401/run.py iterate LABEL
 PYTHONPATH=. uv run --frozen python docs/validation/401/run.py final         # then unseen, forced
-PYTHONPATH=. uv run --frozen python docs/validation/401/run.py score         # leak, iterations
-PYTHONPATH=. uv run --frozen python docs/validation/401/run.py classify      # packs; classes reads answers
+PYTHONPATH=. uv run --frozen python docs/validation/401/run.py score         # leak, iterations, ledger
+PYTHONPATH=. uv run --frozen python docs/validation/401/run.py classify      # and classify-unseen; classes reads the answers
+PYTHONPATH=. uv run --frozen python docs/validation/401/run.py readers       # then matchers, standalone
+PYTHONPATH=. uv run --frozen python docs/validation/401/run.py pairs         # then paired
 ```

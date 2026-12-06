@@ -1,33 +1,33 @@
 {
  "method": "ac6356854ae8",
- "unseen_run": false,
+ "unseen_run": true,
  "totals": {
   "all:old": {
-   "documents": 24,
-   "openings_rewritten_or_dropped": 6,
+   "documents": 40,
+   "openings_rewritten_or_dropped": 10,
    "without_opening": 0,
    "second_openings": 0,
    "second_openings_kept": 0,
-   "others": 100,
-   "others_rewritten": 11
+   "others": 150,
+   "others_rewritten": 14
   },
   "all:A": {
-   "documents": 24,
-   "openings_rewritten_or_dropped": 3,
+   "documents": 40,
+   "openings_rewritten_or_dropped": 5,
    "without_opening": 0,
    "second_openings": 1,
    "second_openings_kept": 1,
-   "others": 100,
-   "others_rewritten": 9
+   "others": 150,
+   "others_rewritten": 14
   },
   "all:B": {
-   "documents": 24,
+   "documents": 40,
    "openings_rewritten_or_dropped": 3,
    "without_opening": 0,
    "second_openings": 0,
    "second_openings_kept": 0,
-   "others": 100,
-   "others_rewritten": 4
+   "others": 150,
+   "others_rewritten": 8
   },
   "seen:old": {
    "documents": 24,
@@ -57,85 +57,85 @@
    "others_rewritten": 4
   },
   "unseen:old": {
-   "documents": 0,
-   "openings_rewritten_or_dropped": 0,
+   "documents": 16,
+   "openings_rewritten_or_dropped": 4,
    "without_opening": 0,
    "second_openings": 0,
    "second_openings_kept": 0,
-   "others": 0,
-   "others_rewritten": 0
+   "others": 50,
+   "others_rewritten": 3
   },
   "unseen:A": {
-   "documents": 0,
-   "openings_rewritten_or_dropped": 0,
+   "documents": 16,
+   "openings_rewritten_or_dropped": 2,
    "without_opening": 0,
    "second_openings": 0,
    "second_openings_kept": 0,
-   "others": 0,
-   "others_rewritten": 0
+   "others": 50,
+   "others_rewritten": 5
   },
   "unseen:B": {
-   "documents": 0,
+   "documents": 16,
    "openings_rewritten_or_dropped": 0,
    "without_opening": 0,
    "second_openings": 0,
    "second_openings_kept": 0,
-   "others": 0,
-   "others_rewritten": 0
+   "others": 50,
+   "others_rewritten": 4
   },
   "papers and long:old": {
-   "documents": 7,
+   "documents": 12,
    "openings_rewritten_or_dropped": 1,
    "without_opening": 0,
    "second_openings": 0,
    "second_openings_kept": 0,
-   "others": 60,
-   "others_rewritten": 7
+   "others": 85,
+   "others_rewritten": 10
   },
   "papers and long:A": {
-   "documents": 7,
-   "openings_rewritten_or_dropped": 1,
+   "documents": 12,
+   "openings_rewritten_or_dropped": 2,
    "without_opening": 0,
    "second_openings": 0,
    "second_openings_kept": 0,
-   "others": 60,
-   "others_rewritten": 7
+   "others": 85,
+   "others_rewritten": 11
   },
   "papers and long:B": {
-   "documents": 7,
+   "documents": 12,
    "openings_rewritten_or_dropped": 1,
    "without_opening": 0,
    "second_openings": 0,
    "second_openings_kept": 0,
-   "others": 60,
-   "others_rewritten": 2
+   "others": 85,
+   "others_rewritten": 5
   },
   "short:old": {
-   "documents": 17,
-   "openings_rewritten_or_dropped": 5,
+   "documents": 28,
+   "openings_rewritten_or_dropped": 9,
    "without_opening": 0,
    "second_openings": 0,
    "second_openings_kept": 0,
-   "others": 40,
+   "others": 65,
    "others_rewritten": 4
   },
   "short:A": {
-   "documents": 17,
-   "openings_rewritten_or_dropped": 2,
+   "documents": 28,
+   "openings_rewritten_or_dropped": 3,
    "without_opening": 0,
    "second_openings": 1,
    "second_openings_kept": 1,
-   "others": 40,
-   "others_rewritten": 2
+   "others": 65,
+   "others_rewritten": 3
   },
   "short:B": {
-   "documents": 17,
+   "documents": 28,
    "openings_rewritten_or_dropped": 2,
    "without_opening": 0,
    "second_openings": 0,
    "second_openings_kept": 0,
-   "others": 40,
-   "others_rewritten": 2
+   "others": 65,
+   "others_rewritten": 3
   }
  },
  "documents": [
@@ -1241,8 +1241,799 @@
      "Accessible PDFs and security guidance such as --sandbox"
     ]
    }
+  },
+  {
+   "doc": "m01-build-cache-incident",
+   "group": "unseen",
+   "long": false,
+   "old": {
+    "opening": "kept",
+    "opening_reason": null,
+    "second": null,
+    "published_opening": "first",
+    "sentences": 3,
+    "others": 2,
+    "others_rewritten": 0,
+    "others_dropped": 0
+   },
+   "A": {
+    "opening": "kept",
+    "opening_reason": null,
+    "second": null,
+    "published_opening": "first",
+    "sentences": 3,
+    "others": 2,
+    "others_rewritten": 0,
+    "others_dropped": 0
+   },
+   "B": {
+    "opening": "kept",
+    "opening_reason": null,
+    "second": null,
+    "published_opening": "first",
+    "sentences": 3,
+    "others": 2,
+    "others_rewritten": 0,
+    "others_dropped": 0
+   },
+   "guide": {
+    "kind": "incident report (post-incident review)",
+    "points": [
+     "Build cache write outage on 2026-03-14 lasting 2 hours 47 minutes",
+     "Impact: CI median time rose 9 to 41 minutes, 312 of 1,860 pipelines timed out",
+     "No build outputs were lost",
+     "Timeline: compaction started 08:55, volume filled 09:12, restart at 11:59 restored writes",
+     "Root cause: compaction needed 180 GB free but only 100 GB remained",
+     "Prolonged by cache server not refreshing free space until restarted"
+    ]
+   }
+  },
+  {
+   "doc": "m02-order-db-incident-zh",
+   "group": "unseen",
+   "long": false,
+   "old": {
+    "opening": "rewritten",
+    "opening_reason": "049011abab79",
+    "second": null,
+    "published_opening": "first",
+    "sentences": 4,
+    "others": 3,
+    "others_rewritten": 0,
+    "others_dropped": 0
+   },
+   "A": {
+    "opening": "kept",
+    "opening_reason": null,
+    "second": null,
+    "published_opening": "first",
+    "sentences": 4,
+    "others": 3,
+    "others_rewritten": 0,
+    "others_dropped": 0
+   },
+   "B": {
+    "opening": "kept",
+    "opening_reason": null,
+    "second": null,
+    "published_opening": "first",
+    "sentences": 4,
+    "others": 3,
+    "others_rewritten": 0,
+    "others_dropped": 0
+   },
+   "guide": {
+    "kind": "事件報告（資料庫連線耗盡事故後檢討）",
+    "points": [
+     "事件摘要：影響時間約 47 分鐘、18% 下單請求出錯",
+     "時間軸：從設定變更、擴容、告警到回滾完成",
+     "根本原因：每 Pod 連線池乘以 Pod 數超過資料庫上限",
+     "改善措施：管線檢查、閒置逾時、使用率告警、可重試錯誤碼",
+     "改善措施期限：5 月 13 日至 27 日"
+    ]
+   }
+  },
+  {
+   "doc": "m03-platform-sync-minutes",
+   "group": "unseen",
+   "long": false,
+   "old": {
+    "opening": "kept",
+    "opening_reason": null,
+    "second": null,
+    "published_opening": "first",
+    "sentences": 2,
+    "others": 1,
+    "others_rewritten": 0,
+    "others_dropped": 0
+   },
+   "A": {
+    "opening": "kept",
+    "opening_reason": null,
+    "second": null,
+    "published_opening": "first",
+    "sentences": 2,
+    "others": 1,
+    "others_rewritten": 0,
+    "others_dropped": 0
+   },
+   "B": {
+    "opening": "kept",
+    "opening_reason": null,
+    "second": null,
+    "published_opening": "first",
+    "sentences": 2,
+    "others": 1,
+    "others_rewritten": 0,
+    "others_dropped": 0
+   },
+   "guide": {
+    "kind": "meeting minutes",
+    "points": [
+     "Attendees: platform lead, engineers, SRE on call, product manager, security observer",
+     "Night-time batch workloads move to scale-to-zero node pool with quota only there",
+     "Old log shipper removed from base image on 2026-07-01, with chair-approved exceptions",
+     "Next sync moved to Wednesday",
+     "Base image upgrade status: 64 of 81 services migrated, 17 blocked by native library incompatibility",
+     "Compatibility image usable until 2026-08-31, built by one engineer by next sync"
+    ]
+   }
+  },
+  {
+   "doc": "m04-release-review-minutes",
+   "group": "unseen",
+   "long": false,
+   "old": {
+    "opening": "kept",
+    "opening_reason": null,
+    "second": null,
+    "published_opening": "first",
+    "sentences": 2,
+    "others": 1,
+    "others_rewritten": 0,
+    "others_dropped": 0
+   },
+   "A": {
+    "opening": "kept",
+    "opening_reason": null,
+    "second": null,
+    "published_opening": "first",
+    "sentences": 2,
+    "others": 1,
+    "others_rewritten": 0,
+    "others_dropped": 0
+   },
+   "B": {
+    "opening": "kept",
+    "opening_reason": null,
+    "second": null,
+    "published_opening": "first",
+    "sentences": 2,
+    "others": 1,
+    "others_rewritten": 0,
+    "others_dropped": 0
+   },
+   "guide": {
+    "kind": "meeting minutes (release go/no-go review decision record)",
+    "points": [
+     "No-go decision for the 2026-06-19 release of Release 4.2",
+     "Cause: high-severity export defect dropping last row of reports over 10,000 rows",
+     "Fix not yet run through the full regression suite",
+     "Release rescheduled to 2026-06-23 after regression run on 2026-06-22",
+     "Fallback if fix fails: ship without it, export capped at 10,000 rows",
+     "Fallback includes known-issues note and informing customers of the new date"
+    ]
+   }
+  },
+  {
+   "doc": "m05-account-review-policy",
+   "group": "unseen",
+   "long": false,
+   "old": {
+    "opening": "rewritten",
+    "opening_reason": "b0c444d8c0a3",
+    "second": null,
+    "published_opening": "first",
+    "sentences": 2,
+    "others": 1,
+    "others_rewritten": 0,
+    "others_dropped": 0
+   },
+   "A": {
+    "opening": "kept",
+    "opening_reason": null,
+    "second": null,
+    "published_opening": "first",
+    "sentences": 2,
+    "others": 1,
+    "others_rewritten": 0,
+    "others_dropped": 0
+   },
+   "B": {
+    "opening": "kept",
+    "opening_reason": null,
+    "second": null,
+    "published_opening": "first",
+    "sentences": 2,
+    "others": 1,
+    "others_rewritten": 0,
+    "others_dropped": 0
+   },
+   "guide": {
+    "kind": "access control policy",
+    "points": [
+     "Covers production systems storing customer data, including user, service and break-glass accounts",
+     "System owners approve access through the portal",
+     "Access ends on leaving or after team changes",
+     "Service keys must be owned and expiring",
+     "Exceptions last at most 12 months",
+     "Quarterly owner reviews, with unconfirmed access removed within 5 working days and security team enforcement"
+    ]
+   }
+  },
+  {
+   "doc": "u06-auto-alumni",
+   "group": "unseen",
+   "long": false,
+   "old": {
+    "opening": "kept",
+    "opening_reason": null,
+    "second": null,
+    "published_opening": "first",
+    "sentences": 2,
+    "others": 1,
+    "others_rewritten": 0,
+    "others_dropped": 0
+   },
+   "A": {
+    "opening": "kept",
+    "opening_reason": null,
+    "second": null,
+    "published_opening": "first",
+    "sentences": 2,
+    "others": 1,
+    "others_rewritten": 0,
+    "others_dropped": 0
+   },
+   "B": {
+    "opening": "kept",
+    "opening_reason": null,
+    "second": null,
+    "published_opening": "first",
+    "sentences": 2,
+    "others": 1,
+    "others_rewritten": 0,
+    "others_dropped": 0
+   },
+   "guide": {
+    "kind": "policy",
+    "points": [
+     "Purpose: improve planning, clarify election participants, and give people an easy exit",
+     "Council keeps rust-lang/team membership current",
+     "Annual survey of everyone except alumni-only members, inviting removal requests",
+     "Non-responders may move to alumni after six months of inactivity",
+     "Exceptions: activity checks or a vouching team member showing activity",
+     "Removal PR open at least 10 days; alumni may rejoin"
+    ]
+   }
+  },
+  {
+   "doc": "u07-rfc-c-str-literal",
+   "group": "unseen",
+   "long": false,
+   "old": {
+    "opening": "rewritten",
+    "opening_reason": "d866526a6813",
+    "second": null,
+    "published_opening": "first",
+    "sentences": 3,
+    "others": 2,
+    "others_rewritten": 0,
+    "others_dropped": 0
+   },
+   "A": {
+    "opening": "kept",
+    "opening_reason": null,
+    "second": null,
+    "published_opening": "first",
+    "sentences": 3,
+    "others": 2,
+    "others_rewritten": 0,
+    "others_dropped": 0
+   },
+   "B": {
+    "opening": "kept",
+    "opening_reason": null,
+    "second": null,
+    "published_opening": "first",
+    "sentences": 3,
+    "others": 2,
+    "others_rewritten": 0,
+    "others_dropped": 0
+   },
+   "guide": {
+    "kind": "Rust language proposal (RFC) for C string literals",
+    "points": [
+     "Adds c\"…\" and cr#\"…\"# literals of type &core::ffi::CStr",
+     "Makes CStr a lang item",
+     "Accepts quote, Unicode and byte escapes, UTF-8 encoded; nul bytes rejected",
+     "Excluded from concat! and format_args!",
+     "Rationale: cstr!() macro is complex; c\"\" supports UTF-8 and arbitrary bytes",
+     "Future ideas: concat! support, FFI-safe CStr, Unicode in b\"\", more prefixes"
+    ]
+   }
+  },
+  {
+   "doc": "u08-rfc-demote-darwin",
+   "group": "unseen",
+   "long": false,
+   "old": {
+    "opening": "kept",
+    "opening_reason": null,
+    "second": null,
+    "published_opening": "first",
+    "sentences": 4,
+    "others": 3,
+    "others_rewritten": 0,
+    "others_dropped": 0
+   },
+   "A": {
+    "opening": "kept",
+    "opening_reason": null,
+    "second": null,
+    "published_opening": "first",
+    "sentences": 4,
+    "others": 3,
+    "others_rewritten": 0,
+    "others_dropped": 0
+   },
+   "B": {
+    "opening": "kept",
+    "opening_reason": null,
+    "second": null,
+    "published_opening": "first",
+    "sentences": 4,
+    "others": 3,
+    "others_rewritten": 1,
+    "others_dropped": 0
+   },
+   "guide": {
+    "kind": "Rust RFC proposing demotion of a platform target from Tier 1 to Tier 2",
+    "points": [
+     "Motivation: [company] ending free x86_64 macOS runners, low downloads",
+     "Timeline of [company]'s architecture transition and Rust's aarch64 promotion",
+     "Plan: last Tier 1 release, then Tier 2 with host tools",
+     "Publicity via Rust Blog post and release announcements",
+     "Alternatives considered: Rosetta 2 CI, Foundation-funded runners, third-party resources",
+     "Extra testing after demotion to be evaluated separately"
+    ]
+   }
+  },
+  {
+   "doc": "u09-registry-deploying",
+   "group": "unseen",
+   "long": false,
+   "old": {
+    "opening": "rewritten",
+    "opening_reason": "7740be5bbb28",
+    "second": null,
+    "published_opening": "first",
+    "sentences": 5,
+    "others": 4,
+    "others_rewritten": 0,
+    "others_dropped": 0
+   },
+   "A": {
+    "opening": "rewritten",
+    "opening_reason": "2ddcb5476fbc",
+    "second": null,
+    "published_opening": "first",
+    "sentences": 5,
+    "others": 4,
+    "others_rewritten": 0,
+    "others_dropped": 0
+   },
+   "B": {
+    "opening": "kept",
+    "opening_reason": null,
+    "second": null,
+    "published_opening": "first",
+    "sentences": 5,
+    "others": 4,
+    "others_rewritten": 0,
+    "others_dropped": 0
+   },
+   "guide": {
+    "kind": "deployment how-to guide",
+    "points": [
+     "Starting a local registry quickly and its test-only default settings",
+     "Pushing and pulling images, with custom ports and storage locations",
+     "Securing the registry with TLS certificates for external access",
+     "Running the registry as a Swarm service with load balancing and header requirements",
+     "Restricting access with basic or advanced authentication",
+     "Air-gapped setups and handling non-distributable layers"
+    ]
+   }
+  },
+  {
+   "doc": "u10-rocketmq-deployment-zh",
+   "group": "unseen",
+   "long": false,
+   "old": {
+    "opening": "kept",
+    "opening_reason": null,
+    "second": null,
+    "published_opening": "first",
+    "sentences": 4,
+    "others": 3,
+    "others_rewritten": 0,
+    "others_dropped": 0
+   },
+   "A": {
+    "opening": "kept",
+    "opening_reason": null,
+    "second": null,
+    "published_opening": "first",
+    "sentences": 4,
+    "others": 3,
+    "others_rewritten": 0,
+    "others_dropped": 0
+   },
+   "B": {
+    "opening": "kept",
+    "opening_reason": null,
+    "second": null,
+    "published_opening": "first",
+    "sentences": 4,
+    "others": 3,
+    "others_rewritten": 0,
+    "others_dropped": 0
+   },
+   "guide": {
+    "kind": "部署指南（消息队列部署架构与搭建步骤说明）",
+    "points": [
+     "单master模式：配置最简单但风险最高，仅适合本地测试",
+     "单master搭建顺序：先启动NameServer再启动Broker",
+     "多Master模式：性能最高，宕机期间未消费消息影响实时性",
+     "多Master多Slave异步复制：性能接近，主盘损坏会丢少量消息",
+     "多Master多Slave同步双写：可用性高，但性能略低且不自动切换",
+     "同步双写配置要求：master的brokerId为0，slave大于0"
+    ]
+   }
+  },
+  {
+   "doc": "u11-rocketmq-controller-design-zh",
+   "group": "unseen",
+   "long": false,
+   "old": {
+    "opening": "kept",
+    "opening_reason": null,
+    "second": null,
+    "published_opening": "first",
+    "sentences": 5,
+    "others": 4,
+    "others_rewritten": 0,
+    "others_dropped": 0
+   },
+   "A": {
+    "opening": "kept",
+    "opening_reason": null,
+    "second": null,
+    "published_opening": "first",
+    "sentences": 5,
+    "others": 4,
+    "others_rewritten": 1,
+    "others_dropped": 0
+   },
+   "B": {
+    "opening": "kept",
+    "opening_reason": null,
+    "second": null,
+    "published_opening": "first",
+    "sentences": 5,
+    "others": 4,
+    "others_rewritten": 0,
+    "others_dropped": 0
+   },
+   "guide": {
+    "kind": "技术设计文档（RocketMQ Controller 模式方案）",
+    "points": [
+     "引入 Controller 模式的背景与现有 Raft 模式的不足",
+     "核心组件：DledgerController、SyncStateSet、AutoSwitchHAService、ReplicasManager",
+     "MasterEpoch、StartOffset 与 EpochFile 的基本概念",
+     "Master/Slave 切换流程与 Handshake 截断算法",
+     "复制流程与 Handshake、Transfer 阶段的数据包交互",
+     "选主触发及 SyncStateSet 的 Shrink 与 Expand 变更"
+    ]
+   }
+  },
+  {
+   "doc": "l01-rfc-try-trait-v2",
+   "group": "unseen",
+   "long": true,
+   "old": {
+    "opening": "kept",
+    "opening_reason": null,
+    "second": null,
+    "published_opening": "first",
+    "sentences": 5,
+    "others": 4,
+    "others_rewritten": 1,
+    "others_dropped": 0
+   },
+   "A": {
+    "opening": "kept",
+    "opening_reason": null,
+    "second": null,
+    "published_opening": "first",
+    "sentences": 5,
+    "others": 4,
+    "others_rewritten": 2,
+    "others_dropped": 0
+   },
+   "B": {
+    "opening": "kept",
+    "opening_reason": null,
+    "second": null,
+    "published_opening": "first",
+    "sentences": 5,
+    "others": 4,
+    "others_rewritten": 0,
+    "others_dropped": 0
+   },
+   "guide": {
+    "kind": "Rust language design proposal (RFC) for the Try trait and ? operator",
+    "points": [
+     "Replaces RFC #1859 with a two-trait Try and FromResidual design",
+     "Introduces ControlFlow and residual types to control ? interconversions",
+     "Moves From conversion into implementations; removes accidental Option/Result interconversions",
+     "Explains rationale, rejected alternatives, drawbacks, and optional edition-based compatibility",
+     "Lists unresolved naming and trait-splitting questions for nightly",
+     "Sketches future uses: try blocks, yeet, and HKT-like families"
+    ]
+   }
+  },
+  {
+   "doc": "l02-kep-node-swap",
+   "group": "unseen",
+   "long": true,
+   "old": {
+    "opening": "kept",
+    "opening_reason": null,
+    "second": null,
+    "published_opening": "first",
+    "sentences": 6,
+    "others": 5,
+    "others_rewritten": 2,
+    "others_dropped": 0
+   },
+   "A": {
+    "opening": "kept",
+    "opening_reason": null,
+    "second": null,
+    "published_opening": "first",
+    "sentences": 6,
+    "others": 5,
+    "others_rewritten": 2,
+    "others_dropped": 0
+   },
+   "B": {
+    "opening": "kept",
+    "opening_reason": null,
+    "second": null,
+    "published_opening": "first",
+    "sentences": 6,
+    "others": 5,
+    "others_rewritten": 2,
+    "others_dropped": 1
+   },
+   "guide": {
+    "kind": "Kubernetes Enhancement Proposal (design specification)",
+    "points": [
+     "Motivation: why Linux swap support is wanted and its use cases",
+     "Scope: goals, non-goals, and the three swap scenarios",
+     "Design: NodeSwap gate, LimitedSwap/NoSwap, CRI and kubelet API changes",
+     "Risks, security concerns, best practices, and swap limit calculation",
+     "Test plan and alpha/beta/GA graduation criteria",
+     "Production readiness, rollout and rollback, monitoring, and implementation history"
+    ]
+   }
+  },
+  {
+   "doc": "l03-rocketmq-operation-zh",
+   "group": "unseen",
+   "long": true,
+   "old": {
+    "opening": "kept",
+    "opening_reason": null,
+    "second": null,
+    "published_opening": "first",
+    "sentences": 9,
+    "others": 8,
+    "others_rewritten": 0,
+    "others_dropped": 0
+   },
+   "A": {
+    "opening": "rewritten",
+    "opening_reason": "64fa09ce8986",
+    "second": null,
+    "published_opening": "first",
+    "sentences": 9,
+    "others": 8,
+    "others_rewritten": 0,
+    "others_dropped": 0
+   },
+   "B": {
+    "opening": "kept",
+    "opening_reason": null,
+    "second": null,
+    "published_opening": "first",
+    "sentences": 9,
+    "others": 8,
+    "others_rewritten": 0,
+    "others_dropped": 0
+   },
+   "guide": {
+    "kind": "RocketMQ运维管理手册",
+    "points": [
+     "集群部署模式及优缺点对比",
+     "mqadmin工具使用与通用规则",
+     "Topic、集群、Broker相关命令",
+     "消息、消费者、连接及NameServer命令",
+     "运维常见问题与解决方法",
+     "msgId与offsetMsgId的区别"
+    ]
+   }
+  },
+  {
+   "doc": "paper-7",
+   "group": "unseen paper",
+   "long": true,
+   "old": {
+    "opening": "kept",
+    "opening_reason": null,
+    "second": null,
+    "published_opening": "first",
+    "sentences": 5,
+    "others": 4,
+    "others_rewritten": 0,
+    "others_dropped": 0
+   },
+   "A": {
+    "opening": "kept",
+    "opening_reason": null,
+    "second": null,
+    "published_opening": "first",
+    "sentences": 5,
+    "others": 4,
+    "others_rewritten": 0,
+    "others_dropped": 0
+   },
+   "B": {
+    "opening": "kept",
+    "opening_reason": null,
+    "second": null,
+    "published_opening": "first",
+    "sentences": 5,
+    "others": 4,
+    "others_rewritten": 0,
+    "others_dropped": 0
+   },
+   "guide": {
+    "kind": "research paper",
+    "points": [
+     "SICA: a coding agent that edits its own codebase to self-improve",
+     "Gains from 17% to 53% on SWE Bench Verified subset",
+     "Method: archive-based loop, best agent as meta-agent, utility function",
+     "Initial agent design: tools, sub-agents, asynchronous overseer, context ordering",
+     "Experiments, results, and limitations, including weaker gains on reasoning tasks",
+     "Safety considerations, related work, and future directions"
+    ]
+   }
+  },
+  {
+   "doc": "paper-14",
+   "group": "unseen paper",
+   "long": true,
+   "old": {
+    "opening": "kept",
+    "opening_reason": null,
+    "second": null,
+    "published_opening": "first",
+    "sentences": 5,
+    "others": 4,
+    "others_rewritten": 0,
+    "others_dropped": 0
+   },
+   "A": {
+    "opening": "kept",
+    "opening_reason": null,
+    "second": null,
+    "published_opening": "first",
+    "sentences": 5,
+    "others": 4,
+    "others_rewritten": 0,
+    "others_dropped": 0
+   },
+   "B": {
+    "opening": "kept",
+    "opening_reason": null,
+    "second": null,
+    "published_opening": "first",
+    "sentences": 5,
+    "others": 4,
+    "others_rewritten": 1,
+    "others_dropped": 1
+   },
+   "guide": {
+    "kind": "research paper",
+    "points": [
+     "Problem: AI agents need memory, but existing methods use predefined strategies",
+     "SelfMem approach: agent-controlled memory workspace, tools, and feedback signals over immutable transcript",
+     "Experimental setup: BEAM benchmark at 100K, 500K, 1M tokens against many baselines",
+     "Results: best scores across scales at lower cost than MemGPT, A-Mem, Mem0",
+     "Strategy refinement analysis: held-out gains and compact-memory policy learned by optimizer",
+     "Limitations: BEAM only, refinement at 100K scale, shared baseline harness"
+    ]
+   }
   }
  ],
- "forced": [],
- "ledger_usd": 4.6496
+ "forced": [
+  {
+   "doc": "paper-3",
+   "opening": "dropped",
+   "opening_reason": "NO_SOURCES",
+   "second": "kept",
+   "published_opening": "second",
+   "sentences": 7,
+   "others": 6,
+   "others_rewritten": 1,
+   "others_dropped": 0
+  },
+  {
+   "doc": "paper-20",
+   "opening": "dropped",
+   "opening_reason": "NO_SOURCES",
+   "second": "kept",
+   "published_opening": "second",
+   "sentences": 13,
+   "others": 12,
+   "others_rewritten": 0,
+   "others_dropped": 0
+  },
+  {
+   "doc": "paper-6",
+   "opening": "dropped",
+   "opening_reason": "NO_SOURCES",
+   "second": "kept",
+   "published_opening": "second",
+   "sentences": 8,
+   "others": 7,
+   "others_rewritten": 1,
+   "others_dropped": 0
+  },
+  {
+   "doc": "p01-ds-workflow-instance",
+   "opening": "dropped",
+   "opening_reason": "NO_SOURCES",
+   "second": "dropped",
+   "published_opening": "none",
+   "sentences": 4,
+   "others": 3,
+   "others_rewritten": 0,
+   "others_dropped": 0
+  },
+  {
+   "doc": "p04-apisix-zipkin",
+   "opening": "dropped",
+   "opening_reason": "NO_SOURCES",
+   "second": "kept",
+   "published_opening": "second",
+   "sentences": 4,
+   "others": 3,
+   "others_rewritten": 0,
+   "others_dropped": 0
+  }
+ ],
+ "ledger_usd": 8.7279
 }

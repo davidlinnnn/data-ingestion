@@ -501,7 +501,8 @@ async def _unseen(docs: list[str], mode: str = "dev") -> list[dict]:
     """Per document: the chunks (as the stage runs them, 4 at a time), then the overview in arm B,
     then arms A and old on the same chunk results, answered from B's condensing; a document
     whose three arms are saved is skipped."""
-    server = metered("unseen", mode != "dev")
+    # the gate's fake answers go to the gate's cache, never to the one the real run reads
+    server = metered("unseen", mode != "dev", None if mode == "dev" else "gate")
     results = []
     try:
         async with httpx.AsyncClient() as http:
@@ -639,12 +640,15 @@ def result_of(doc: str, arm: str) -> dict:
 VENDOR = re.compile(r"\b(Claude( Code)?( Opus| Sonnet)?( [0-9.]+)?|Opus( [0-9.]+)?|GPT-[0-9.]+|Llama[0-9.]*|Qwen[0-9.]*)\b")
 
 
+COMPANY = re.compile(r"\b(Apple|GitHub)(?=['’]s|\b)")
+
+
 def redacted(guide: dict | None) -> dict | None:
-    """The guide with model and vendor names a paper mentions replaced by "[model]"; the
-    repository is public."""
+    """The guide with model names replaced by "[model]" and company names by "[company]", as the
+    documents mention them; the repository is public."""
     if not guide or "kind" not in guide:
         return guide
-    sub = lambda t: VENDOR.sub("[model]", t)  # noqa: E731
+    sub = lambda t: COMPANY.sub("[company]", VENDOR.sub("[model]", t))  # noqa: E731
     return {"kind": sub(guide["kind"]), "points": [sub(p) for p in guide["points"]]}
 
 
@@ -779,11 +783,12 @@ def answers(kind: str) -> dict[str, dict]:
     return {a["code"]: a for f in sorted(JUDGE.glob(f"{kind}-answer-*.json")) for a in json.loads(f.read_text())}
 
 
-def classify() -> int:
+def classify(kind: str = "classify", docs: list[str] | None = None) -> int:
     """Every first opening rewritten or dropped, and every second opening rewritten or dropped,
-    in any arm (development draws excluded), shuffled with the arm hidden."""
+    in any arm (development draws excluded), shuffled with the arm hidden. The unseen documents,
+    run after the seen set was classed, get a pack of their own (classify-unseen, codes U01...)."""
     items, key = [], {}
-    for doc in scored():
+    for doc in scored() if docs is None else docs:
         for arm in ("old", "A", "B"):
             ov = result_of(doc, arm)["record"]["overview"]
             fates = [("first", ov["fates"][0])] if ov["fates"] else []
@@ -798,11 +803,11 @@ def classify() -> int:
     rng.shuffle(items)
     pack = []
     for n, item in enumerate(items, 1):
-        code = f"C{n:02d}"
+        code = f"{'C' if kind == 'classify' else 'U'}{n:02d}"
         doc, arm, which = item.pop("_")
         key[code] = {"doc": doc, "arm": arm, "which": which}
         pack.append({"code": code, **item})
-    write_packs("classify", [pack], key)
+    write_packs(kind, [pack], key)
     return 0
 
 
@@ -811,6 +816,9 @@ def classes() -> int:
     (a disputed item's Fable class decides); no sentence or objection text."""
     key = json.loads((JUDGE / "classify-key.json").read_text())
     got, fable = answers("classify"), answers("classify-fable")
+    if (JUDGE / "classify-unseen-key.json").exists():
+        key |= json.loads((JUDGE / "classify-unseen-key.json").read_text())
+        got |= answers("classify-unseen")
     assert sorted(got) == sorted(key), "a classifier answer is missing or extra"
     rows = [{**k, "code": c, "class": fable.get(c, got[c])["class"], "disputed": c in fable} for c, k in key.items()]
     count = {}
@@ -955,7 +963,7 @@ def paired() -> int:
 
 
 COMMANDS = {"gate": gate, "estimate": estimate, "final": final, "unseen": unseen, "forced": forced, "score": score,
-            "leak": leak, "ledger": ledger, "classify": classify, "classes": classes, "iterations": iterations, "readers": readers, "matchers": matchers,
+            "leak": leak, "ledger": ledger, "classify": classify, "classify-unseen": lambda: classify("classify-unseen", UNSEEN_IDS), "classes": classes, "iterations": iterations, "readers": readers, "matchers": matchers,
             "standalone": standalone, "pairs": pairs, "paired": paired}  # fmt: skip
 
 if __name__ == "__main__":
