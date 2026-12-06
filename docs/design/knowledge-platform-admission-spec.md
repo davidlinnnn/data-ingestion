@@ -1497,9 +1497,11 @@ ruling of 2026-12-06, replacing the 20 MB of 2026-12-05); at the limit a
 summary's budget is 1.1 to 2.9 hours over the ten shapes of
 [#402](../validation/402/README.md) and 6.4 hours for the worst shape found
 (sections just above the size that gets a sentence), not a bound (computed
-from 4.3 seconds a request at 5 × 2²⁰ bytes, not measured).
-Changed on 2026-12-06 (#401): the overview adds a guide request and, when its
-first sentence is dropped, one more opening; recomputed at #401's method, a
+from 4.3 seconds a request at 5 × 2²⁰ bytes, not measured; replaced by #401 below).
+Changed on 2026-12-06 (#401): the overview adds a guide request (kept in the
+processing record only) before its last reduce, which is now sized with the
+largest guide, and, when its first sentence is dropped, a second opening; the
+overview's share of the budget counts their rounds. Recomputed at #401's method, a
 5 MB summary's budget is 1.1 to 3.0 hours over the ten shapes and 6.5 hours for
 the worst shape found ([#402](../validation/402/README.md), rerun).
 

@@ -419,22 +419,23 @@ sentence has its evidence, though not in a per-sentence `evidence_refs` field as
 table worded it.
 
 The overview is what a reader of the summary reads first; the section summaries stay for a reader
-that needs one section. Read in order, the overview's sentences summarize the document as
-connected text that stands alone for a reader who has not seen the document, like an abstract or
-an introduction (#401), each sentence readable without the one before it (#383), and not in a
-paper's fixed structure. The method asks for a first sentence that says only what the document is
+that needs one section. The method asks that the overview's sentences, read in order, summarize the
+document as connected text that stands alone for a reader who has not seen the document, like an
+abstract or an introduction (#401), each sentence readable without the one before it and not in a
+paper's fixed structure (#383). The method asks for a first sentence that says only what the document is
 about, its subject, without a list of what it covers, and for the sentences after it to
 give the document's key rules, steps, findings or figures. It asks that a kind of document, a
-purpose, an audience or a product be named only where the document's title or text names it. No
-type is delivered. Every overview sentence, the first included, is judged against the sections
-it rests on, and it may be rewritten or dropped. If the first is dropped, the method writes one
-more sentence on the document's subject from the same statements and judges it the same way.
-If that sentence is kept, it is the first entry of `overview`. If it is dropped too, or no
+purpose, an audience or a product be named only where the title or the statements the overview is written from name it. No
+type is delivered. Every overview sentence, the first included, is judged as the last items of
+this section say, and it may be rewritten or dropped. If the first is dropped, the method writes a
+second opening, one more sentence on the document's subject from the same statements and judges it the same way.
+If the second opening is kept, it is the first entry of `overview`. If it is dropped too, or no
 usable sentence comes back, `overview` starts with the next kept sentence. So `overview[0]` is
 not guaranteed to be a sentence on the subject. The content does not say which of these cases
-happened, though the second sentence counts in the item's `signals` like any overview sentence.
-How often first sentences are rewritten or dropped is measured in
-[#401's validation](../validation/401/README.md). Whether a
+happened, though the second opening, and the first sentence it replaces, count in the item's
+`signals` like any overview sentence. How often first sentences were rewritten or dropped was
+measured on 24 seen documents in [#401's validation](../validation/401/README.md), whose round 2
+stopped at a failed bar before its held-out documents and its standalone check ran. Whether a
 large document's overview is split into paragraphs waits for #375's measurement of large
 overviews; today it is one.
 `overview_text` is that text as one string, for a reader that does not join the sentences

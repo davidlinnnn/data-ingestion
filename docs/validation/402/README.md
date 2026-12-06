@@ -207,7 +207,7 @@ read-back digests match, and a burst runs four parses at once.
 
 ## Rerun
 
-The offline tables were computed on `dev` at 9e2d1c84 with this branch's changes. A later change to
+The offline tables and the end-to-end run were first computed on `dev` at 9e2d1c84 with #402's changes, then rerun on 2026-12-06 at #401's frozen method (commit `4c8dc346`); the tables and evidence here are the rerun's. A later change to
 the summary method (its prompts, `planned()`, `SENTENCE_SIZE`) needs them rerun before they are quoted.
 
 
