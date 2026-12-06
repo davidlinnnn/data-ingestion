@@ -273,7 +273,9 @@ the owner's own term for one copy of its data
   #313 were written for the protocol as built and are closed, #313 as
   answered by D1, D1′, D2 and D4.
   [#326](https://github.com/davidlinnnn/data-ingestion/issues/326) is held
-  until #408 opens the tickets that rewrite the guides.
+  until #408 opens the tickets that rewrite the guides, and
+  [#264](https://github.com/davidlinnnn/data-ingestion/issues/264) (retention
+  of the serving mirror) until #408 says what the new record keeps.
   [#332](https://github.com/davidlinnnn/data-ingestion/issues/332) and
   [#334](https://github.com/davidlinnnn/data-ingestion/issues/334) each have
   one acceptance item that C0, B2 or B3′ contradicts and wait for #406.
