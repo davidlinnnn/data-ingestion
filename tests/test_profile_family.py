@@ -125,3 +125,12 @@ def test_the_queues_of_a_version_are_read_from_its_file_alone(profiles, monkeypa
 
 def test_the_bundled_paper_pdf_declares_no_queues_and_so_has_the_five():
     assert load_profile(profile.latest_profile()).queues == FIVE
+
+
+def test_the_bundled_markdown_file_loads_and_declares_four_queues():
+    """#355: a worker of markdown-1 loads it without --profile, and the promoter waits for four
+    queues, not the five it assumes for a version this image has no file of."""
+    four = ("orchestration", "inference", "vlm", "summary")
+
+    assert load_profile(latest_profile("markdown")).id == "markdown@1"
+    assert profile_queues("markdown@1") == four
