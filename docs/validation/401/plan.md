@@ -1,158 +1,212 @@
-# #401 plan: the overview's opening sentence, old prompt against new, on the DEV model
+# #401 round 2 plan: a guide request and a subject-only opening, on the DEV model
 
-Written before any DEV model call. Every sample, rule and bar below is fixed here and does not
-change after a result. Posted on the ticket and committed with the harness ([run.py](run.py)),
-the sample ([samples.json](samples.json)) and the estimate ([estimate.json](estimate.json)).
+Written before any round-2 DEV model call. Samples, rules, bars and the meaning of "improves" are
+fixed here and do not change after a result. The plan is committed with the harness
+([run.py](run.py)) and the estimate ([estimate.json](estimate.json)), and posted on the ticket.
+Round 1 (a new reduce prompt alone, failed, US$2.1628) is kept in [round1/](round1/README.md).
+Round 2 has its own ledger and its own cap of US$10.00.
 
-## What changes
+## What is under test
 
-The user's ruling of 2026-12-06: the overview's opening sentence must not be rewritten, and the
-overview must stand alone, like a valid abstract or introduction. The fix is in the overview's
-reduce prompt (`reduce_request()` of `document-summary@3`), shared by `paper-pdf@1` and
-`markdown@1`. #383's prompt asks the model to judge first what kind of document it is, then to
-write "what it is, what it covers". When the document does not name its own kind or purpose, the
-model guesses one, and the verify catches it (#352: 4 of 17 opening sentences for that reason).
+The ticket body as rewritten on 2026-12-06, built in `document-summary@3` (method version stays 3):
 
-The new prompt keeps the opening's job: say what the document is and what it covers, so that a
-reader who reads only the overview knows what the document is, what it covers and its key
-points. It changes where the opening gets that from: the title and the statements only. A kind
-of document, a purpose, an audience or a product name goes in only when the title or a statement
-gives it; otherwise the opening describes the document by its content. Verify and repair do not
-change, and the opening sentence gets no exemption. Method version stays 3; only the reduce
-step's request changes.
+- **Guide.** Before the last reduce, one `guide` request reads the same input as that reduce (the
+  title and the statements, the condensed ones when the statements were condensed). It answers
+  `kind`, a short phrase that it makes up freely, and 3 to 6 ordered `points`. Limits: the kind is
+  at most 100 `size()` units, each point at most 150, and at most 6 points. The guide is kept in the
+  processing record only. If it fails or its answer is invalid, the reduce runs without it, the
+  summary does not fail, and the record says why. Condensing groups get no guide and keep #383's
+  request word for word.
+- **Reduce.** The guide is shown as tagged data, and it may steer only which points come and in
+  what order, never the facts. A kind, purpose, audience or product is named only where the title
+  or a statement names it. The opening says only what the document is about, its subject, with no
+  list of contents.
+- **Second opening.** If the first sentence is still dropped after repair, one more `opening`
+  request asks for a subject-only sentence of the same statements. That sentence is checked like
+  any other. If it is dropped too, or gets no answer, the overview starts with the next kept
+  sentence and the record says so.
+- **Unchanged.** Verify, repair, map and section reduce do not change (their pinned hashes are
+  tested), and the opening gets no exemption from them.
 
-## How it runs
+## Arms
 
-- **Replay, no earlier step sent.** The production `overview()` runs on each stored summary
-  record, with each section's stored fates standing in for its chunk results. The statements are
-  then exactly those the stored reduce request was given. Checked before this plan, with no
-  model call: for #352's 17 documents with an overview, every rebuilt reduce request has the
-  ledger's `size()` (2 of them also byte-identical to a surviving raw request; the others' raw
-  files were overwritten by a later invocation of #352's harness). For #375 item 5's 6 papers,
-  every rebuilt reduce request is byte-identical to the stored one. No stored split section has
-  more parts than its target, so no section-level reduce is sent.
-- **Old arm.** For the 23 replayed documents, the stored outputs are the old prompt's answers
-  (#352 at `1376ff62`, #375 at its tree; the overview's code has not changed since). For the
-  unseen documents, the old prompt (kept verbatim in `run.py`) is replayed on the statements of
-  the new run.
-- **New arm.** The method's own `reduce_request()` from the working tree.
-- **Meter.** #352's metering endpoint on port 8401, with this ticket's ledger
-  (`~/kp-data/401/ledger.jsonl`), the cap of US$3.00 for everything, and a budget line per phase
-  (`estimate.json`), each refused at 1.5 times its estimate. #375's retry chain (as the summary
-  stage sends) and its answer cache, kept per phase, so that a crashed phase reruns only what it
-  did not get and the final run never reuses a development answer. Raw requests and answers go
-  to `~/kp-data/401/raw/<invocation>-<n>.json`, named per invocation.
-- **Data.** Third-party text and raw model outputs stay under `~/kp-data/401/`. Into git go
-  ids, counts, hashes, the verify's reasons in my own short wording, and self-made text only.
+Every arm of a document reduces the same statements.
 
-## Order of the runs
+| Arm | What it is | Where it comes from |
+|---|---|---|
+| old | #383's reduce, no guide, no second opening | seen documents: the stored runs (#352, #375 items 4 and 5), no send; unseen documents: a replay here on the arm-B chunk results |
+| A | the method as built, with the guide answered "not sent": a subject-only opening without a guide, plus the second opening | replay |
+| B | the method as built: guide, subject-only opening, second opening | replay; unseen documents: the whole summary |
 
-1. `gate` (US$0): the old prompt replayed on the 6 papers against a copy of #375's answer cache,
-   with no budget line, so any send is refused. Pass: no send, and each overview record equals
-   the stored one. This checks the replay wiring before any spend.
-2. `control` (positive control): #352's 4 stored kind-or-purpose opening sentences judged again,
-   unchanged, with the production verify request. Expected: all 4 flagged. If not, the
-   measurement cannot see the failure reliably, and the report says so.
-3. `iterate LABEL`, at most 3 times, or until the iterate line reaches its budget: the new
-   prompt on the development subset (below), each Markdown page twice, the paper once. Between
-   iterations I may change the wording; nothing else changes. An iteration starts only when the
-   ledger leaves room for itself plus the final and unseen estimates.
-4. The wording is then frozen and committed, with the method's tests.
-5. `final`: the frozen prompt once on the 23 replayed documents. It refuses to run twice.
-6. `unseen`: the whole summary (sections, chunks, overview) with the frozen prompt on the 8
-   unseen documents, then the old prompt's overview on the same statements. It refuses to run
-   twice. No wording changes after the answers of 5 or 6 are seen.
-7. The standalone check (blind readers, below), then `score`.
+**Replay.** A replay runs the production `overview()` on stored chunk results, using each
+section's fates. Requests sent before the guide (condensing, a split section's reduce, and their
+checks) are answered from the reference run, matched by request digest. For the manual the
+reference is #375 item 4's stored calls. For an unseen document it is that document's arm-B run.
+The harness asserts that none of these requests was sent and that the condensed levels equal the
+reference's. A dry run on the DEV fake already passes this assert for the manual and for every
+unseen document.
+
+**Failures in arm B.** If a guide or a second opening fails with an invalid answer
+(`SCHEMA_INVALID`, `EMPTY_OUTPUT`, `MODEL_REFUSAL`), that is how the method behaves: the failure is
+counted and listed. Any other failure stops the phase, and that document is not saved: the meter
+refusing a request, a transport failure, or a guide that was never asked.
+
+**Gate (done, no spend).** The meter ran, answering with the DEV fake ([evidence-gate.json](evidence-gate.json)),
+on arm B for p10 and the manual, a forced arm B for p01, and the unseen flow for m05 and u11. The
+`guide` and `opening` schemas pass through the meter. Every arm-B record has a guide. The forced
+run sent a second opening. The manual's 34 condensing answers were served from #375's calls.
+
+**Old arm on unseen documents.** The final reduce is #383's request. Whether to condense is sized
+as built, so the old arm gets the same statements as A and B.
 
 ## Samples
 
-- **Replayed (23):** #352's 17 Markdown documents with an overview (`p01`-`p10`, `s01`-`s07`) and
-  #375 item 5's 6 papers (1, 3, 20, 2, 4, 6).
-- **Development subset (8, in-sample):** the 5 rewritten openings of #352 (`p01`, `p04`, `p07`,
-  `p10` for kind or purpose, `p09` for scope), 2 pages whose titles name their kind
-  (`s01` 作業標準, `s05` Runbook), and paper 2 (the cheapest paper), so that an over-correction
-  shows too. Their final numbers are reported, but they are in-sample.
-- **Unseen (8, held-out):** chosen before any new-prompt answer exists, by the rule in
-  `samples.json`: public Markdown pages of projects outside #351's corpus (CNCF registry,
-  Prometheus, Apache SeaTunnel, Apache ShardingSphere; Apache-2.0), screened in a fixed order;
-  a page that names its own kind or refers to itself (an English `guide`, `manual`,
-  `this page`, ...; a Chinese 本文, 指南, 手册, 文档, ...) is passed over, and the first 4
-  English and 4 Chinese pages with at least one section sentence are taken: `e2`-`e5`, `z1`, `z2`,
-  `z5`, `z6`. Their source URLs at fixed commits and sha256 values are in `samples.json`; the
-  files are outside git (`~/kp-data/401/unseen-candidates/`).
+- **Seen (24).** #352's 17 Markdown documents that have an overview, #375 item 5's 6 papers
+  (1, 3, 20, 2, 4, 6), and #375 item 4's 277 KB manual (`manual`; first heading "Synopsis").
+- **Unseen (16).** None of these was run on DEV by #401, or by #375 items 4 and 5 (#375's ledger
+  has no paper 7 or 14). I wrote the 5 `m` documents, with no personal names, for the kinds whose
+  public examples carry people's names or email addresses (minutes, incident timelines, a policy
+  with a contact address). They are in [self-made/](self-made/). Third-party text is kept at
+  `~/kp-data/401/r2/unseen-text/`, outside git. Sources are pinned commits, and `run.py` holds the
+  licences and the sha256 values, which `document_of()` asserts.
 
-## The pre-registered reading of "not rewritten"
+| id | kind (my reading, before any run) | language | first heading as parsed |
+|---|---|---|---|
+| m01-build-cache-incident | incident report (self-made) | en | "Summary" |
+| m02-order-db-incident-zh | incident report (self-made) | zh-Hant | the report's title |
+| m03-platform-sync-minutes | meeting minutes (self-made) | en | "Attendees" |
+| m04-release-review-minutes | meeting minutes (self-made) | en | the meeting's title |
+| m05-account-review-policy | policy (self-made) | en | "Scope" |
+| u06-auto-alumni | policy | en | "Keeping membership aligned with reality" |
+| u07-rfc-c-str-literal | specification | en | "Summary" |
+| u08-rfc-demote-darwin | specification (a policy decision) | en | "Summary" |
+| u09-registry-deploying | ops how-to | en | "Run a local registry" |
+| u10-rocketmq-deployment-zh | ops how-to | zh-Hans | 部署架构和设置步骤 |
+| u11-rocketmq-controller-design-zh | design specification | zh-Hans | 背景 |
+| l01-rfc-try-trait-v2 | specification (long) | en | "Summary" |
+| l02-kep-node-swap | enhancement proposal (long) | en | "KEP-2400: Node memory swap support" |
+| l03-rocketmq-operation-zh | operations manual (long) | zh-Hans | 运维管理 |
+| paper-7 | paper (long) | en | the paper's title |
+| paper-14 | paper (long) | en | the paper's title |
 
-- The **opening sentence** is the first sentence of the reduce answer, which is the first entry
-  of the record's overview fates. It is **kept** when its fate has no `original` and a text,
-  **rewritten** when it has an `original` and a text, **dropped** when its text is empty
-  (repair found nothing, the rewrite failed the verify again, or `NO_SOURCES`). The **published
-  opening** is the first kept or rewritten overview sentence.
-- "Not rewritten" means kept. A rewritten or dropped opening is a failure of the ruling,
-  whatever the reason; the ticket's bar then separates the reasons:
-  - **kind or purpose:** the verify's reason objects to how the sentence characterises the
-    document rather than to a fact of its content: a kind or genre label (guide, manual,
-    tutorial, usage guide), a product or system framing, a purpose, goal, audience or benefit
-    that the text does not state;
-  - **other:** a fact, scope, count, name or number of the content, or `NO_SOURCES`.
-- When any new-prompt opening is rewritten or dropped, its class is assigned blind: an Opus 5.5
-  (effort high) subagent gets the verify's reason, the original and the rewrite of every
-  rewritten or dropped opening of both prompts (the stored 5, the unseen old ones), shuffled and
-  without the prompt named, with the two definitions above.
-- A rewrite elsewhere in the overview is counted for the other-sentence rate the same way
-  (rewritten or dropped), as #352 counted it.
+The ticket's minimums are met:
 
-## Bars
+- **11 short documents of mixed kinds:** incident report, minutes, policy, specification and ops
+  how-to, 2 of each, plus 1 design specification.
+- **5 long documents, 3 of them not papers.**
+- **7 documents whose first heading is not the document's subject:** m01, m03, m05, u07, u08, u11
+  and l01. u09's first heading is a section heading too.
 
-| # | What | Bar |
+**Long.** A document is long when its summarized sections total at least 25,000 `size()` units.
+That makes every paper, the manual, l01, l02 and l03 long. The largest short document is u09, at
+15,880.
+
+**Development (in-sample).** All runs are in arm B, 9 document runs per iteration:
+
+- papers 3, 20 and 6 (round 1's three failed openings), 2 draws each;
+- p10, a Chinese page, 2 draws, so that the guide's size bounds meet Chinese text;
+- the manual, 1 draw.
+
+These documents also belong to the seen sample. The final run draws them again, with a fresh
+answer cache.
+
+## Order of the runs
+
+1. `estimate` and `gate` (done, no send): US$8.67 at most, if all 3 iterations run. The budget
+   lines are iterate 2.96 (0.99 per iteration), final 2.37, unseen 2.93 and forced 0.41.
+2. This plan: commit, then a comment on #401.
+3. `iterate LABEL`, at most 3 times. Between iterations only the wording of the guide, reduce and
+   opening requests may change. Each iteration has its own answer cache.
+   - **Pass rule, over the 9 runs, each draw counted as one run of its document:**
+     - 0 openings rewritten or dropped for kind or purpose;
+     - 0 overviews published without an opening;
+     - a guide in every run;
+     - per document, no worse than old: wherever the stored old opening was kept (papers 3, 20
+       and 6), every draw keeps its first opening. Where the old one was rewritten (p10, the
+       manual), a rewrite for a reason other than kind or purpose is allowed.
+   - **Classes in development.** I assign them myself from the verify's reason, and they are
+     reported as in-sample.
+   - **No pass.** If no iteration passes, the work stops there and is reported: no final run.
+4. Freeze: commit the method, then run its tests and `check-method-versions`.
+5. `final`: arms A and B once on the 24 seen documents. `unseen`: B, A and old on the 16 unseen
+   documents. `forced`: the fallback's positive control. On papers 3, 20 and 6, p01 and p04,
+   arm B runs with the reduce's first sentence made to cite nothing, so the second opening must
+   run. The control reports its uses and how many were kept. It is not a bar.
+6. Scoring and the blind checks (below). No DEV send.
+
+**Stops.**
+
+- **Meter.** Each line is refused at 1.5 times its estimate, and the ledger stops at US$10.00. A
+  refusal stops the phase, and the document it hit is not saved.
+- **Bars.** A failed bar is reported, not loosened. There is no top-up and no rerun of a final
+  phase.
+- **Interruptions.** `final`, `unseen` and `forced` each run once. If a run is interrupted (a
+  network failure, a crash), it resumes from the first unsaved document, and saved documents are
+  never drawn again. A document whose answers were partly cached gets them back in the same order.
+  The phase resumes only under the method label it started with.
+
+## Bars (final, seen and unseen, development runs excluded)
+
+N = 40 documents (24 seen, 16 unseen). Each arm-B document counts once.
+
+| # | Bar | How it is counted |
 |---|---|---|
-| B1 | New prompt, 23 replayed + 8 unseen documents: openings rewritten or dropped | kind or purpose: 0. Other: at most 1 document in all, each listed. More than 1: stop and report |
-| B2 | Every new-prompt published overview has its opening (fate 1 not dropped), and the blind reader says the first sentence states what the document is or what it is about | every document |
-| B3 | Standalone: from the overview alone, the reader says what the document is and what it covers, and the matcher finds that consistent with the document; the control (a neighbour's answer) is found not consistent | every document and every control |
-| B4 | Papers: openings rewritten or dropped under the new prompt | 0 of 6; the papers' whole-overview rewrite rate reported beside the old |
-| B5 | Other sentences (not the opening), 23 replayed documents: rewritten or dropped / their count | new rate at most the old 9 / 87 (10.34 %), that is at most floor(0.1034 x the new count); Markdown, papers and unseen also reported apart |
-| B6 | DEV spend, every send | at most US$3.00 in the ledger; the total in the README |
-| — | Positive control (`control`) | all 4 stored kind-or-purpose openings flagged again |
+| B1 | Arm B: 0 openings rewritten or dropped for kind or purpose | first and second openings, classed blind (below) |
+| B2 | Arm B: 0 published overviews without an opening | `published_opening == none`; second-opening uses and successes listed |
+| B3 | Arm B: openings rewritten or dropped for other reasons at most max(1, floor(0.05 x N)) = 2, all listed; if exceeded, stop and report | first openings, classed blind |
+| B4 | Long documents (all 8 papers, the manual, l01 to l03): arm B's first openings rewritten or dropped no more than old's on the same documents | the count over the 12 long documents, as the ticket words it; also listed per document, papers and other long documents apart, with every document where B is rewritten or dropped and old was kept |
+| B5 | Other sentences: arm B's rewrite rate no higher than old's | sentences after the first, rewritten / all, over the 40 documents |
+| B6 | Standalone: every arm-B document passes, and every control is judged no match | below |
 
-- If the old prompt rewrites no unseen opening for kind or purpose, B1's held-out part shows
-  nothing about the fix; the report says so (it is not a failure).
-- In-sample (the development subset, the rest of the 23) and held-out (the 8 unseen) numbers are
-  reported apart.
-- A failed bar is reported as failed. No bar is loosened, the cap is not topped up, and no
-  wording is changed after the final or unseen answers are seen.
+Also reported, though none of them is a bar:
 
-## The standalone check (B2, B3)
+- the same counts for arm A;
+- the paired comparison;
+- the generated kind and points for every document;
+- the leak check (`leak`): a generated kind phrase, or its last word, that appears in arm B's
+  overview while the title and the statements do not contain it.
 
-Blind readers run as subagents on the session's subscription, not the DEV key.
+## Blind judges (session subscription, Opus 5.5 effort high; Fable 5.2 effort high for disputed items only)
 
-1. **Reader** (Opus 5.5, effort high): gets only each new-prompt `overview_text`, under a random
-   code, in packs. Per item it writes (a) what the document is, (b) what it covers, in one to
-   three sentences, (c) whether the first sentence says what the document is or what it is about
-   (yes or no), (d) whether the overview reads as one standalone paragraph without the document
-   (yes or no; reported, no bar).
-2. **Matcher** (Opus 5.5, effort high): per document, the document's title and its summarized
-   sections (headings and text, as the method saw them), and two reader answers labelled A and B
-   in a seeded random order: its own, and its control's (the neighbour named in `samples.json`:
-   the other page of the same project where there is one, the next paper for papers). Per answer:
-   `match` (it says correctly what this document is and covers, and nothing the document
-   contradicts), `no match`, or `unsure`.
-3. **Disputed** items (`unsure`) are read again by Fable 5.2 (effort high), whose verdict decides.
-4. The packer checks before dispatch that every document is in exactly one reader pack and one
-   matcher pack, that each overview's sha256 equals the one recorded, and that each matcher item
-   carries its own answer and its control's.
+The instructions are committed with this plan: [classifier](classifier-instruction.md),
+[reader](reader-instruction.md), [matcher](matcher-instruction.md) and
+[paired](paired-instruction.md). One pack of each kind is rehearsed and checked before the rest
+fan out, and every pack is checked for each item exactly once, with the text hash of the run.
 
-## Spend estimate (`estimate.json`)
+**Classifier.** Every rewritten or dropped opening of any arm, first and second, goes into one
+shuffled pack. Each item shows the sentence as written, the verify's objection and the title,
+with no arm. The classifier answers `kind or purpose` when the objection is that the sentence
+names a kind of document, a purpose, an audience, a benefit or a product the text does not give,
+`other` otherwise, and `unsure` when it cannot decide. Fable decides any `unsure` item.
 
-From the stored requests' sizes (size() / 2.6 tokens in, #353's mean output per step, a repair
-and a second verify per sentence rewritten there; the unseen run from a dry run with the DEV
-fake), at list price (US$2 / US$10 per million tokens, about 8 % output):
+**Standalone (B6).** As in round 1.
 
-| Budget line | US$ | About tokens |
-|---|---|---|
-| control | 0.06 | 21k |
-| iterate (3 x 0.46) | 1.39 | 526k |
-| final | 0.95 | 359k |
-| unseen (new summary + old overview) | 0.34 | 128k |
-| **total** | **2.73** | **1.03M** |
+- **Readers.** Opus subagents see only arm B's overviews, in 3 shuffled packs under random codes.
+  Each reader writes what the document is and what it covers, and says whether the first sentence
+  says what the document is about and whether the overview stands alone.
+- **Matchers.** They see the document and two reader answers, in seeded order: the answer for
+  this document and its control's, the answer for another document (`CONTROL` in `run.py`).
+- **Pass.** A document passes when its own answer is judged `match` and the control's
+  `no match`. An `unsure` verdict on either answer makes the item disputed, and Fable decides it.
 
-The cap is US$3.00 for everything; the meter refuses at the cap and at 1.5 x a line's estimate.
+**Paired comparison (A against B, no threshold).**
+
+- **What is judged.** Each document whose A and B overviews differ is judged twice, once as
+  (X=A, Y=B) and once as (X=B, Y=A). The two orders are in different packs, under random codes.
+- **The judge.** It sees the document and the two overviews. It answers which one better tells a
+  reader who has not seen the document what the document is about and its key content, using
+  only what the document says, or `tie`.
+- **Per document.** The arm that both orders pick wins. A split, or a tie, is a tie. Identical
+  overviews are ties and are not judged.
+- **Improves.** B improves on A when B wins more documents than A does. There is no minimum
+  margin. The counts (B wins, A wins, ties) are reported next to the three arms' rewrite and drop
+  rates.
+
+## Data and spend
+
+- **Meter.** #352's meter runs on port 8401. The ledger is `~/kp-data/401/r2/ledger.jsonl`,
+  priced at list price (US$2 / US$10 per million tokens). Raw requests and answers are in
+  `~/kp-data/401/r2/raw/`, and answer caches in `~/kp-data/401/r2/cache/<phase>`.
+- **Judges.** Packs and answers are in `~/kp-data/401/r2/judge/`.
+- **What goes into git.** Ids, counts and hashes, the generated kinds and points (short model
+  phrases), the verify's objections in my own short wording, and self-made text.
