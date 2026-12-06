@@ -6,7 +6,9 @@ Source sees of a request and a Document (§5.4–§5.8, §7.1, §7.2, §8) was r
 again on 2026-12-03 ([ADR-0017](../adr/0017-source-visible-status-states-confirmed-facts.md))
 and is not built: each of those sections says so and links what the api
 answers until #332, #333 and
-#334 build it.
+#334 build it. The projection report protocol of §7.4 was ruled again on
+2026-12-05 and 2026-12-06 ([ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md))
+and is neither designed nor built: §7.4 says where.
 
 The buildable contract for
 [Design ingestion admission, task status, and infrastructure integration](https://github.com/davidlinnnn/data-ingestion/issues/31).
@@ -1513,6 +1515,8 @@ They are the mirror that readiness (§7.1), a request's rows and their errors
 (§5.5, §7.2) and Source Deletion's judgment (#98) read. The pilot deployment holds one tenant, so a
 Source is named by its `source_id` alone here until a deployment holds two.
 
+Ruled on 2026-12-05 and 2026-12-06 ([ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md), #325), not designed and not built: the platform keeps, for each projection and each Document, the revision the projection last acknowledged, and offers a Document again while its current revision is not acknowledged. The paragraphs **Builds**, **A projection's own database lost or restored**, **Repairs and heartbeats**, **Repair views**, **Lost writes** and **Liveness** below state rules that ADR-0018 replaces; each carries a note. Registration before a write (**Facts**) stays. Until the new protocol is written into this section, the text below is what the api does and what an owner follows.
+
 **Identity.** A projection calls with its service credential, registered twice
 under its name (DR C1): in `KP_AUTHZ_PEP_CREDENTIALS`, to read the Change Feed,
 and in `KP_PIPELINES` (§7.3) with that name as its `track`. Its pipeline's two
@@ -1537,6 +1541,8 @@ A refusal is an AIP-193 error whose ErrorInfo `metadata` names what failed:
 `{"gate"}`, `{"state"}`, `{"document_uid"}` or `{"reason"}`. The `409` of a status report is
 the bare position, as in §7.3, except to a retired Build, where it is the
 `BUILD_STATE` error: a client tells the two apart by the `error` member.
+
+Ruled on 2026-12-05 and 2026-12-06 ([ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md), #325), not designed and not built: the platform no longer knows a projection's Builds. No call names a Build, and there is no switch, retention or retire report, and no `approval_ref` or `evidence_ref`; the changeover and the way back are the owner's own. Until the new protocol is written into this section, the text below is what the api does and what an owner follows.
 
 **Builds.** `build_id` is the owner's, unique within the projection. Its first
 report creates the Build as `building`. A Build switches to `serving` by a
@@ -1572,6 +1578,8 @@ projection, retired ones included, with its state, `switch_seq`, the number of
 the last switch it took (0 for none), and `fact_version`, the highest of its
 facts the platform holds, expired tombstones included until #264 removes them
 (0 for none).
+
+Ruled on 2026-12-05 and 2026-12-06 ([ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md), #325), not designed and not built: a person declares the restore, every acknowledgement of that projection is treated as lost and every Document is offered again, and the projection's query side stays closed until that ends. The start comparison below is replaced. Until the new protocol is written into this section, the text below is what the api does and what an owner follows.
 
 **A projection's own database lost or restored.** A projection database
 recreated empty, or restored from a backup, may have lost writes the platform
@@ -1675,6 +1683,8 @@ at most 128 characters, `document_uid` and the revision IDs 64, `resource_id`
   expired one fences only reports issued, and views captured, before it
   expired, but a report's `issued_at` has no age limit the platform enforces.
 
+Ruled on 2026-12-05 and 2026-12-06 ([ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md), #325), not designed and not built: there is no periodic check. The count and digest comparison goes, and the acknowledgement is taken as what the store holds. `PENDING_MAX` as one platform-wide 30 minutes goes too: each projection registers how long the platform waits before it offers a Document again, and a "still working" report extends the wait. Until the new protocol is written into this section, the text below is what the api does and what an owner follows.
+
 **Repairs and heartbeats.** Every `200` of a Build's state, registration, fact,
 heartbeat or repair view report carries `repair_requested`: `null`, or `{"reason", "requested_at"}` while the platform
 asks for a repair view of the Build. Reasons: `heartbeat_mismatch`,
@@ -1696,6 +1706,8 @@ write took at most 0.1 s on one machine). It must exceed the longest write, a
 liveness pause included: an owner keeps a write, from its registration to its
 confirmation, below it (the reference projection ends a run at 600 s); a write
 that outlasts it only causes a `pending_expired` repair.
+
+Ruled on 2026-12-05 and 2026-12-06 ([ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md), #325), not designed and not built: the platform's record is not repaired from a view. A wrong acknowledgement is repaired by fixing the program and declaring that everything be offered again. Until the new protocol is written into this section, the text below is what the api does and what an owner follows.
 
 **Repair views.** A repair view is the Build's whole state captured at one
 moment (DR §5.4): every store entry as `included` and every registration whose
@@ -1753,6 +1765,8 @@ ahead of the platform's clock.
   a fact of.
 - A discarded view's pages answer `409` `VIEW_DISCARDED` with the same reason
   when sent again. The owner then captures a fresh view, under a new `view_id`.
+
+Ruled on 2026-12-05 and 2026-12-06 ([ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md), #325), not designed and not built: the declaration by a person stays, and deletion judgments still pause. What follows it changes: every acknowledgement of the affected projections is treated as lost and every Document is offered again, in place of a repair view of every Build and the owner's recovery order. Until the new protocol is written into this section, the text below is what the api does and what an owner follows.
 
 **Lost writes.** When the admission database loses committed writes (a
 restore, a point-in-time restore, or a failover that loses commits; DR §5.6,
@@ -1861,6 +1875,8 @@ Build's Document count times that cost. #99 measures a switch, a backfill report
 comparison and a view's last page on the real environment. The reports of one
 Build are taken one at a time. The readiness a query answers is
 computed when it answers; only `since` comes from the stored moment.
+
+Ruled on 2026-12-05 and 2026-12-06 ([ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md), #325), not designed and not built: a projection that does not pull holds back only the Documents it still holds, which stay `deleting`; a Document it never held is judged as usual. A silent Build no longer pauses every enforcement judgment. Until the new protocol is written into this section, the text below is what the api does and what an owner follows.
 
 **Liveness.** A Build's liveness signal is its last report taken, of any kind
 (a refused one does not count, except a `FENCED` registration, a status

@@ -101,7 +101,9 @@ Document serves it, whatever the Document's readiness says.
   report: the serving fact is the answer.
 - `deleted` is as true as the projections' reports: the platform judges from
   their serving facts and does not search their stores. Whether the report
-  protocol becomes declarative is a separate, open question (#325).
+  protocol becomes declarative is a separate, open question (#325). Answered on
+  2026-12-05 and 2026-12-06 by
+  [ADR-0018](0018-platform-holds-handoff-state-thin-projection-side.md).
 
 ## Decided by the main line, not by the user
 
@@ -125,6 +127,10 @@ answers them as follows; each can be changed without touching the model. Points
 6. The backfill report route stays and is accepted, and changes nothing.
 7. A row is computed from the reports until the request is final, so an answer
    can be lost again before settling (a Build switch, a repair view).
+   Superseded in part on 2026-12-05 and 2026-12-06 by
+   [ADR-0018](0018-platform-holds-handoff-state-thin-projection-side.md): the
+   platform sees no Build switch, so a switch moves no row, and the repair
+   view's use against drift goes with the periodic check.
 8. A request that ended before the change is built keeps what it showed.
 9. A `delete` request's rows and the Document's `held_by` are recorded at the
    judgment and change no more. A fact reported afterwards shows nothing to
