@@ -1,6 +1,6 @@
 # Knowledge Platform projection owner 指南
 
-**類型：Contract companion。日期：2026-12-07。狀態：協定已寫進規格；平台的紀錄、呼叫與宣告、SDK 的 client、讀紀錄的 readiness 與刪除判定都已實作，ADR-0018 之前的協定已移除；Source 看到的每個 request、文件與刪除的新狀態還沒實作（第三部分〈現況〉）。**
+**類型：Contract companion。日期：2026-12-07。狀態：協定已寫進規格；平台的紀錄、呼叫與宣告、SDK 的 client、讀紀錄的 readiness 與刪除判定都已實作，api 只回答 ADR-0018 的協定；Source 看到的每個 request、文件與刪除的新狀態還沒實作（第三部分〈現況〉）。**
 本文是新的 projection owner 指南（#416）。它解釋
 [admission 規格](knowledge-platform-admission-spec.md) §7.4 的 handoff 協定，以及 SDK
 `kp_sdk.handoff` 怎麼用。本文不另立契約：**本文與規格不同的地方，以規格為準。** 實作分在幾張票：
@@ -172,7 +172,7 @@ worker 先 `confirm`（移除也要），清掉每一份副本裡的這份文件
 projection 的名稱；內容讀取用的身分登記在 `KP_AUTHZ_PEP_CREDENTIALS`（§7.4 Identity and
 registration）。登記另外帶三個 projection 自己的值：`wait_s`、`removal_wait_s`、`write_window_s`
 （數值表）。少了它們，或 `write_window_s` 超過 300，`api` 拒絕啟動；其他角色不讀它們。改值是對平台的部署 repo 發 pull
-request。canonical processing 登記的 `stages`、`start_deadline_s`、`update_interval_s`，projection 不帶（§7.4「`start_deadline_s`, `update_interval_s` and `stages` do not apply to a projection」）。先登記並開始 `take`，再把 projection 加進
+request。canonical processing 登記的 `stages`、`start_deadline_s`、`update_interval_s`，projection 不需要（§7.4「`start_deadline_s`, `update_interval_s` and `stages` do not apply to a projection」）。先登記並開始 `take`，再把 projection 加進
 Knowledge Profile：沒登記或沒部署的 projection 會讓要求它的每個 request 一直 `processing`，而且什麼都
 不顯示（§7.2）（規格已定，尚未實作；今天見 e 節的「今天」欄）；今天 request 在 canonical processing 結束時就是 `succeeded`，文件的 readiness 停在
 `not_ready`。Knowledge Profile 開始指名它之後，CronJob `kp-admission declare` 一份文件一個交易地走過
@@ -1224,7 +1224,7 @@ def platform(clock: Clock) -> FakePlatform:
 | 平台資料庫的 restore 還沒套用時 `enforce` 不判定（y10） | 有（#412） | 無 |
 | readiness 讀的「每個 projection serve 哪一版」與刪除判定讀紀錄；reference projection 用 SDK 拿交付 | 有（#414，2026-12-07） | 無 |
 | rebind 的兩筆紀錄 | 沒有；pilot 沒有 rebind | #205 |
-| 移除 ADR-0018 之前的協定與 Change Feed（規格 §14 的 I7c） | 已移除（#415，2026-12-07）：projection 不讀 change feed、不回報 cursor | 無 |
+| ADR-0018 之前的協定與 Change Feed（規格 §14 的 I7c） | 沒有（#415，2026-12-07）：api 不回答它們的路由，projection 不讀 change feed、不回報 cursor | 無 |
 | Source 看到的狀態（ADR-0017：`process` request 的列、readiness 的新值、`deleting` 與 `deleted`） | 沒有 | #332、#333、#334 |
 
 依據：規格 §14 的票表（I7 到 I7d、I6 到 I6b）與各節開頭的實作註記，以及已合併的 #412、#413、#414、#415（2026-12-07）。
