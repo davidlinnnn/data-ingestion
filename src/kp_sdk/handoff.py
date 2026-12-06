@@ -116,3 +116,8 @@ class Handoff(Protocol):
         """Each is still in progress: not offered again for another wait (B5). The Source
         sees `stage` and `progress`."""
         ...
+
+
+def _check(works: Sequence[Work]) -> None:
+    if any(not work._handle for work in works):
+        raise ValueError("Report each Work as take gave it, not one built by the owner.")
