@@ -23,15 +23,11 @@ The handoff between the platform and its projections is the design of
 4. [`CONTEXT.md`](../../CONTEXT.md): Handoff Record, Offer, Confirmation,
    Acknowledgement, Reset, Redo.
 
-Built: #412 (the platform's records, calls and declarations; 2026-12-07).
-Being built: #413 (the
-SDK's client), #414 (readiness, the deletion judgment and the reference
+Built on 2026-12-07: #412 (the platform's records, calls and declarations)
+and #413 (the SDK's client). Being built: #414 (readiness, the deletion judgment and the reference
 projection on the records), #415 (removal of the protocol built before
 ADR-0018). Until #415, a few passages say what the code still does; each is
-labelled "as built" and names #415. They are not the design. The owner
-guide's lists of points the specification left open, and its build status,
-are brought in line with §7.4 by #416 after #413 merges; where the two
-differ, §7.4 is right.
+labelled "as built" and names #415. They are not the design.
 
 ## Index
 
@@ -53,7 +49,7 @@ four kinds, and says which in a status line at its top:
 | [Document submission guide](knowledge-platform-file-upload.md) (zh-TW) | Contract companion | #96, #194, #184 | The one document to read on how a Source hands documents to the platform: design and decisions, why the API has these calls, architecture and sequence diagrams, failure table, quick start and field tables for Source developers, deployment needs for DevOps, implementation status, the large-file assessment |
 | [Admission design notes](knowledge-platform-admission.md) | Design record | #31 | Rounds 1–5 and their reasons |
 | [Authorization](knowledge-platform-authorization.md) | Design result | #85 | Decision interface, model and pilot provider |
-| [Projection owner guide](knowledge-platform-projection-owner-guide.md) (zh-TW) | Contract companion | #416; built by #412–#415 | The one document a projection owner reads on the handoff of [ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md) (specified in the specification's §7.4; the platform's side is built, #412): the design, its state machines with the specification's sentences, the SDK `kp_sdk.handoff` with the two example owners and the in-memory platform, the names that differ between the SDK and the specification, and what waits for which ticket. It states no contract of its own: the specification wins. First version; the guide withdrawn on 2026-12-06 is linked from its head |
+| [Projection owner guide](knowledge-platform-projection-owner-guide.md) (zh-TW) | Contract companion | #416; built by #412–#415 | The one document a projection owner reads on the handoff of [ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md) (specified in the specification's §7.4; the platform's side is built, #412, and the SDK's client, #413): the design, its state machines with the specification's sentences, the SDK `kp_sdk.handoff` with the two example owners and the in-memory platform, the names that differ between the SDK and the specification, and what waits for which ticket. It states no contract of its own: the specification wins. In line with #412 and #413 since 2026-12-07; the guide withdrawn on 2026-12-06 is linked from its head |
 | [Projection SDK start](knowledge-platform-projection-sdk-start.md) (zh-TW) | Notes | #407 | Moved into the projection owner guide's third part on 2026-12-06 (#416); the page is a pointer |
 | [Authorization guide](knowledge-platform-authorization-guide.md) (zh-TW) | Contract | #204, #114, #127 | The authz API contract; system diagram with the provider options; sequence diagrams for ingestion, Retrieval and LLM-Wiki; guide for PEP implementers and operators |
 | [Canonical content specification](knowledge-platform-canonical-content-spec.md) | Contract | #81, #316; read by #268 | The content object of a Canonical Revision, one schema for every source format (paper PDF built; Markdown specified, its mapper is #346): fields, blocks and Markdown, enrichments and tables, references and the artifact manifest, validation, schema and mapper versions |

@@ -1,12 +1,12 @@
 # Knowledge Platform projection owner 指南
 
-**類型：Contract companion。日期：2026-12-06。狀態：協定已寫進規格，部分已實作（第三部分〈現況〉）。**
-本文是新的 projection owner 指南的第一版（#416；本票保持開著，之後再修一輪）。它解釋
+**類型：Contract companion。日期：2026-12-07。狀態：協定已寫進規格；平台的紀錄、呼叫與宣告與 SDK 的 client 已實作，Source 看到的狀態與刪除判定還沒改讀紀錄（第三部分〈現況〉）。**
+本文是新的 projection owner 指南（#416）。它解釋
 [admission 規格](knowledge-platform-admission-spec.md) §7.4 的 handoff 協定，以及 SDK
 `kp_sdk.handoff` 怎麼用。本文不另立契約：**本文與規格不同的地方，以規格為準。** 實作分在幾張票：
-#412 建平台的紀錄、四個呼叫與宣告（都已在 `dev`），#413 建 SDK 對真的 api 的 client，
-#414 讓 readiness 與刪除判定改讀紀錄，#415 移除舊協定。在 #414 之前，readiness 與刪除判定照舊協定
-（規格 §7.4 開頭連結的舊版）。
+#412 建平台的紀錄、四個呼叫與宣告（2026-12-07 完成），#413 建 SDK 對真的 api 的 client（2026-12-07
+完成），#414 讓 readiness 與刪除判定改讀紀錄，#415 移除舊協定；rebind 的兩筆紀錄是 #205 的事。在 #414
+之前，readiness 與刪除判定照舊協定（規格 §7.4 開頭連結的舊版）。
 
 舊的 owner 指南描述被 [ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md)
 取代的協定，已撤回：[2026-12-06 撤回前的最後一版](https://github.com/davidlinnnn/data-ingestion/blob/15cbfb73df25484e26f1f03273a03db898c6726e/docs/design/knowledge-platform-projection-owner-guide.md)。
@@ -15,7 +15,8 @@
 句子，圖只照表格畫。第三部分是 SDK：介面、義務、兩個範例、記憶體裡的平台、名稱對照與現況。
 
 引用的寫法：「§7.4 Offers」指規格 §7.4 裡粗體標題 **Offers.** 那一段；「」裡是規格或 ADR 的原文；
-A1、B2、F8、G1 這類代號是 ADR-0018 的裁決。規格沒有定的地方，本文一律寫 **規格未定**，不自己補規則。
+A1、B2、F8、G1 這類代號是 ADR-0018 的裁決。規格沒有定的地方，本文一律寫 **規格未定**，不自己補規則；
+平台今天有一種做法時另外寫出來，標明它不是契約。
 
 ## 第一部分：handoff 設計
 
@@ -58,7 +59,8 @@ Temporal 也救不回來時的後備（B4）。
 - **`enforce`**：平台每分鐘跑一次的 CronJob `kp-admission enforce`，判定刪除是否完成（§8）。
 - **summary**：`GET /handoff/v1/summary`，團隊查自己 projection 的狀況：各類欠著的筆數（`owed`，分
   `removal`、`update`、`redo`、`bulk`）、`raising`（一個已記下的 Knowledge Profile 變更或 Redo 還沒走到的
-  文件數）、`reset_pending`（自上次 Reset 以來還沒 ack 的紀錄數）、`redo_count`（現在宣告 Redo 會影響的
+  文件數；走到之前，紀錄不會變的文件也算在內，例如一個 Source 為別的 projection 改了 Knowledge Profile）、
+  `reset_pending`（上次 Reset 時已經存在、之後還沒 ack 的紀錄數）、`redo_count`（現在宣告 Redo 會影響的
   筆數）、已套用的宣告編號、登記的三個值（§7.4 Declarations）。
 - **查詢端**：projection 對讀者提供搜尋或頁面的那一側。關閉與開放查詢端是團隊自己的動作（§7.4
   Declarations）。
@@ -78,7 +80,8 @@ handoff 的詞（§7.4）：
 - **due time**：一份交付等回報的期限。`take` 時是現在加上 `wait_s`（移除是 `removal_wait_s`），被接受的
   `working` 把它移到現在加上同一個值；過了 due time 沒有回報，交付結束（§7.4 Still working、Silence）。
 - **confirm 與 write window**：寫入前的確認；答 `write` 時打開這筆紀錄的 write window，寫入要在裡面
-  落地，否則放棄。
+  落地，否則放棄。`write` 帶 `write_within_s`：window 剩下的整數秒，無條件捨去；`0` 表示不到 1 秒，
+  owner 放棄寫入（§7.4 Confirmations）。
 - **ack（acknowledgement）**：一個被接受的 `done`（或 `skipped`）。
 - **owed（欠著）**與 **possibly held（可能持有）**：由紀錄算出的兩個值，定義在第二部分 a 節。刪除判定
   只看 possibly held。
@@ -115,11 +118,14 @@ flowchart LR
    CronJob `kp-admission declare` 一份文件一個交易地走過去。
 3. 你的 worker 呼叫 `take`，拿到一個 offer：`token`、`document_uid`、`resource_id`、`action`（`write`）、
    `kind`（`update`）、`source_revision_id`、`canonical_revision_id`。移除先交，然後日常更新，最後是大量
-   工作（C5）。從這時開始算 `wait_s`。
+   工作（C5）；同一類裡欠最久的先交（§7.4 Offers「within each, the record owed longest first」）。還欠著的
+   紀錄再被 raise，並不是「變成欠著」，所以仍從它第一次變成欠著的時刻算（§7.4 The record 的 Marks
+   「when it became owed」）。從這時開始算 `wait_s`。
 4. worker 用 §5.9 的路由讀那一版的內容，做自己的工作。工作比 `wait_s` 久時送 `working`，平台多等一個
-   `wait_s`；`stage` 與 `progress` 會出現在 Source 看到的列的 `details`。
+   `wait_s`；`stage` 與 `progress` 會出現在 Source 看到的列的 `details`，`working` 沒帶的那一個清掉上一次
+   的值（§7.4 Still working）。
 5. 寫入之前，worker 呼叫 `confirm`。答 `write` 時帶 `write_within_s`：寫入的期限是**送出** `confirm` 的
-   時刻加上它，所以回答慢只會讓期限變短。
+   時刻加上它，所以回答慢只會讓期限變短；`0` 表示不到 1 秒，放棄寫入。
 6. worker 在期限內寫入自己的儲存，或放棄寫入。
 7. worker 回報 `done`。這是 ack：紀錄不再欠；Served 變成這一版；Source 看到的列變成 `served`；文件的
    readiness 重算。
@@ -140,10 +146,11 @@ worker 先 `confirm`（移除也要），清掉每一份副本裡的這份文件
 | 回報 `failed` | k 次連續失敗後，不早於 30 秒 × 2^(k−1)，最多 1 小時（移除 5 分鐘）；沒有次數上限，第 5 次時平台發警示 | §7.4 Reports，B6 |
 | write window 結束沒有回報 | 同 due time 到了；紀錄仍 possibly held | §7.4 Silence |
 | 還沒 `confirm` 時 target 變了 | 立刻，帶最新的 target；舊 token 之後得到 `discard` | §7.4 Confirmations |
+| 寫入已放行、window 還開著時 target 變了 | 那份交付結束；window 結束時再交，帶最新的 target，寫入的人沒回報也一樣 | §7.4 Confirmations |
 | worker 停機期間 target 變了好幾次 | 只交一次，帶最新的 target | §7.4 Offers（F3） |
 | 回報被 `refused` | 紀錄仍欠，照常再交 | §7.4 Reports |
 | Reset | 全部，包含移除 | §7.4 Declarations |
-| Redo | target 是版本的全部，以 `redo`；不含移除 | §7.4 Declarations |
+| Redo | target 是版本的全部，以 `redo`（已經欠日常更新的保持 `update`）；不含移除 | §7.4 Declarations |
 
 再交的意義：
 
@@ -161,10 +168,13 @@ worker 先 `confirm`（移除也要），清掉每一份副本裡的這份文件
 **上線前登記。** projection 用自己的 service credential 呼叫，登記在 `KP_PIPELINES`（§7.3），`track` 是
 projection 的名稱；內容讀取用的身分登記在 `KP_AUTHZ_PEP_CREDENTIALS`（§7.4 Identity and
 registration）。登記另外帶三個 projection 自己的值：`wait_s`、`removal_wait_s`、`write_window_s`
-（數值表）。少了它們，或 `write_window_s` 超過 300，`api` 拒絕啟動。改值是對平台的部署 repo 發 pull
+（數值表）。少了它們，或 `write_window_s` 超過 300，`api` 與 `enforce` 拒絕啟動；其他角色不讀它們。改值是對平台的部署 repo 發 pull
 request。在 #415 之前，登記也帶舊協定的欄位（[規格 §7.3](knowledge-platform-admission-spec.md#73-reports)）。先登記並開始 `take`，再把 projection 加進
 Knowledge Profile：沒登記或沒部署的 projection 會讓要求它的每個 request 一直 `processing`，而且什麼都
-不顯示（§7.2）。
+不顯示（§7.2）。Knowledge Profile 開始指名它之後，CronJob `kp-admission declare` 一份文件一個交易地走過
+Source 的文件，為每份有目前 Canonical Revision 的文件建立紀錄（§7.4 The record「A record is created at
+its first raise.」）；這些紀錄從沒持有，寫入以 `bulk` 交出（新加入的 projection 的補齊）。所以第一批交付
+是 Source 現有的每份這種文件。平台今天的做法：紀錄建立之前就已經存了文件的儲存，它的紀錄從「從沒持有」開始，所以平台不會為那些文件交出移除，刪除也不等它們；儲存裡已經有 handoff 之前的內容的 projection，在第一次拉取之前清空那個儲存（reference projection 在它的切換時這麼做，#414）。
 
 **owner 的義務。** 平台看不到這些被違反；每一條都是團隊的（§7.4 The owner's obligations）：
 
@@ -213,7 +223,7 @@ people, not by the platform.」）。補救是修好程式再宣告 Reset（F8�
 | | Reset | Redo |
 |---|---|---|
 | ack | 全部作廢 | 仍然為真 |
-| 再交什麼 | 每筆紀錄，**包含移除**；寫入以 `bulk`（已經欠日常更新的保持 `update`，欠 Redo 的保持 `redo`），移除以 `removal` | target 是版本的每筆紀錄，以 `redo`；**不含移除** |
+| 再交什麼 | 每筆紀錄，**包含移除**；寫入以 `bulk`（已經欠日常更新的保持 `update`，欠 Redo 的保持 `redo`），移除以 `removal` | target 是版本的每筆紀錄，以 `redo`（已經欠日常更新的保持 `update`）；**不含移除** |
 | 儲存已經正確的 | `confirm` 再 ack，不重做 | owner 照樣重做（`redo` 不跳過） |
 | 用在 | 儲存從備份還原；程式錯誤讓 ack 不實（例如被移除的文件留在保留的副本裡、被晚到的發布寫回去），修好程式之後 | 相容的方法變更就地重做；補齊一份新的資料副本（C6） |
 | Source 看到的 | 不變（G1）；還沒判定的刪除重新等待（F5） | 不變（C6） |
@@ -221,10 +231,10 @@ people, not by the platform.」）。補救是修好程式再宣告 Reset（F8�
 | 呼叫 | `POST /handoff/v1/resets` | `POST /handoff/v1/redos`；先看 summary 的 `redo_count` |
 
 不要用 Redo 修一個不實的 ack：Redo 不再交移除，留在副本裡的已移除文件不會被清掉（F8）。換到新副本
-的團隊，等 summary 的 `raising` 與 `owed.redo` 都是 0 再切換（§7.4 Declarations）。注意：一筆等著
-`redo` 的紀錄遇到日常更新，會改以 `update` 交付一次，一次處理同時結清兩者（§7.4 Offers）；它依交付的
-`kind` 算在 `owed.update`，所以 `owed.redo` 為 0 時這種紀錄可能還欠著。兩個宣告都帶一個
-團隊自己往上加的整數，重複送同一個號碼不會套用兩次。
+的團隊什麼時候切換，見〈規格未定的地方〉第 4 項。一筆等著 `redo` 的紀錄遇到日常更新，會改以 `update`
+交付一次，一次處理同時結清兩者；反過來，已經欠 `update` 的紀錄被 Redo 走到，也保持 `update`（§7.4
+Offers）。兩個宣告都帶一個團隊自己往上加的整數，重複送同一個號碼不會套用兩次。
+上一個 Redo 還在 raise 時宣告一個更高的 Redo，新的取代舊的：紀錄從第一份重新 raise（§7.4 Declarations）。
 
 ### 平台的 restore 與退役
 
@@ -232,9 +242,17 @@ people, not by the platform.」）。補救是修好程式再宣告 Reset（F8�
 `kp-admission declare` 每分鐘套用）：
 
 - 等於對每個 projection 做一次 Reset（§7.4 Declarations）。
-- 從資料庫還原到 CronJob 套用之間，還原的資料庫看不出遺失，所以 `/handoff/v1/` 回 `503`
-  `UNAVAILABLE`，`enforce` 不判定任何刪除。
+- 從資料庫還原到 CronJob 套用之間，還原的資料庫看不出遺失，所以 `/handoff/v1/` 對登記的 projection 回
+  `503` `UNAVAILABLE`，`enforce` 不判定任何刪除。
 - 每次套用產生新的 generation，rewind 之前發出的 token 不會再被接受。
+- 套用之後 300 秒內（登記能寫的最長 write window），`take` 什麼都不交，讓 rewind 弄丟的 write window
+  在同一份文件的移除交出之前結束；這段時間的 `take` 仍算一次拉取。
+- `KP_HANDOFF_DECLARATIONS` 一定要有：沒有它，`api`、`enforce`、`declare` 都不啟動；沒有任何宣告時它是
+  `{}`。宣告過的號碼留在值裡：`restore` 低於已套用的編號（包括套用過之後把 `restore` 拿掉），什麼都不
+  套用，那次執行記 log 並以 1 結束。
+- `declare` 對每個套用或拒絕的項目印一行 `{"kind", "projection", "number", "applied", "records"}`，被拒時
+  另帶 `reason`（`DECLARATION_STALE`、`PROFILE_NAMES_PROJECTION` 或 `PROJECTION_UNKNOWN`）；restore 那一行
+  沒有 `projection`。先套用 restore，再依名稱順序套用退役；一個被拒的項目不擋其他項目。
 - 套用之後，每個團隊比對 summary 的 `declarations` 與自己最後的編號，把 rewind 弄丟的 Redo 再宣告一次。
 - 一次 failover 遺失了已回答的寫入，就是一次 rewind，要宣告為 restore（§7.4 When the platform is down
   or a call is lost）。
@@ -247,9 +265,14 @@ people, not by the platform.」）。補救是修好程式再宣告 Reset（F8�
 - 不拉的 projection 不會自動退役（F4）。它有欠的工作而 15 分鐘沒有 `take` 時，平台發警示；它持有的
   文件的刪除一直 `deleting`（§7.4 Silence）。
 - 團隊先銷毀這個 projection 的儲存，再由平台維運宣告退役；沒有東西檢查儲存是否已銷毀。
-- 還有 Knowledge Profile 指名它時，退役不套用。
+- 還有 Knowledge Profile 指名它時，退役不套用；平台不認得的名稱（從沒呼叫、沒宣告，也從沒 raise 過
+  紀錄）也不套用。兩種情況下那次執行都記 log 並以 1 結束。
 - 套用時，它的紀錄被移除，它擋住的刪除在下一次判定時判。紀錄（包括被移除文件的）一直保留到退役；v1
   不清除任何紀錄（§7.4 Retention）。
+- 退役的 projection 不會再活過來：它不再有紀錄，它的呼叫照紀錄已經不在回答：`take` 什麼都不交、
+  `confirm` 得到 `discard`、回報與 `working` 是 `ignored`、它宣告的 Reset 或 Redo 不影響任何紀錄、它的
+  summary 什麼都不算。之後再有 Knowledge Profile 指名它，它什麼都拿不到，`declare` 每次執行記 log 並以
+  1 結束，直到那個 Knowledge Profile 拿掉這個名稱（§7.4 Declarations）。
 
 ### 平台停機或呼叫遺失時
 
@@ -271,7 +294,7 @@ Source 看到的狀態由紀錄算出，owner 不用自己算；完整的表在�
   刪除時 `deleting`，判定完成後 `deleted`。
 - **Reset 不改變 Source 看到的列與 readiness**（G1），已顯示 `deleted` 的維持 `deleted`（F5）；但**還沒
   判定的刪除**會重新等待，它的 `delete` request 的列顯示這一點（§5.5，§7.4 What a Source sees）。
-- 列的 `details` 是你最後一次 `working` 送的 `stage` 與 `progress`；錯誤區塊裡 Source 看得到
+- 列的 `details` 是你最後一次 `working` 送的 `stage` 與 `progress`（沒送的那一個是空的）；錯誤區塊裡 Source 看得到
   `domain`、`reason`、`message`、`retryable`、`metadata.cause`、`occurred_at`，`message` 只有在 `cause` 是
   `source` 時才是你寫的（§5.5）。
 
@@ -281,66 +304,57 @@ Source 看到的狀態由紀錄算出，owner 不用自己算；完整的表在�
 |---|---|---|---|
 | `wait_s`：寫入的交付等回報多久 | 預設 1800 秒，projection 登記 | 暫定，到 #99 為止 | §7.4 Identity and registration，§11 |
 | `removal_wait_s`：移除的交付等回報多久 | 預設 120 秒，projection 登記；要短到能達成 §8 的清理目標 | 暫定，到 #99 為止 | 同上 |
-| `write_window_s`：`write` 之後寫入要落地的時間 | 預設 60 秒，最多 300 秒，projection 登記 | 暫定，到 #99 為止；上限 300 由 `api` 啟動時檢查 | 同上 |
+| `write_window_s`：`write` 之後寫入要落地的時間 | 預設 60 秒，最多 300 秒，projection 登記 | 暫定，到 #99 為止；上限 300 由 `api` 與 `enforce` 啟動時檢查 | 同上 |
 | 失敗後的重試間隔 | 30 秒 × 2^(k−1)，寫入最多 1 小時、移除最多 5 分鐘；沒有次數上限 | 暫定（§11「provisional until #99」） | §7.4 Reports，§11 |
 | `working` 能延長的總時間 | 沒有上限；一份交付超過 24 小時時發警示 | 沒有上限是裁決（B5）；24 小時暫定 | §7.4 Still working，§11 |
 | 連續失敗警示 | 第 5 次 | 暫定 | §7.4 Reports，§11 |
 | 不拉的警示 | 有欠的工作而 15 分鐘沒有 `take` | 暫定 | §7.4 Silence，§7.2，§11 |
 | 每次呼叫的數量 | `limit`、token、項目各 1 到 1000；token 最多 512 字元 | 沒有標為暫定 | §7.4，§11 |
 | `kp-admission declare` 與 `enforce` | 每分鐘一次 | 沒有標為暫定 | §7.4 Declarations，§8 |
+| 平台資料庫的 restore 套用後 `take` 不交的時間 | 300 秒（登記能寫的最長 write window） | 沒有標為暫定 | §7.4 Declarations |
 | 刪除判定完成的目標 | 10 分鐘 | *unmeasured*；10 分鐘後 `delete` request 帶 `DELETION_STALLED` | §8，§5.5，§11 |
 | projections 階段的時間上限 | 沒有設定；在設定之前，那個 stall 條件永遠不成立 | 未設定（ADR-0017 Open） | §7.2 |
 | handoff 紀錄保留 | 到 projection 退役為止；v1 不清除 | 清除是 #264 的事，在 pilot 之後 | §7.4 Retention，§11 |
 
 ### 規格未定的地方
 
-下面這些地方規格沒有定，本文不補規則。實作票（多半是 #412 與 #413）定案之前，owner 的程式不要依賴
-其中任何一種答案。
+下面四點規格沒有定，本文不補規則。每一點後面寫平台今天的做法，它不是契約：owner 的程式不要依賴它。
+四點都由平台團隊在規格 §7.4 決定，還沒有票。
 
-1. **Reset 之後紀錄被改寫到新 generation 時，什麼讓它繼續算作被 reset。** 規格說舊 generation 的紀錄
-   「counts as reset: possibly held, nothing acknowledged, owed」，也說紀錄「are rewritten under the new
-   generation as they are next touched」，沒有說改寫後的 possibly held 怎麼算（例如被改寫後以 `skipped`
-   結清的紀錄）。
-2. **`reset_pending` 怎麼算 Reset 之後才建立的紀錄。** 這會影響從備份還原的團隊什麼時候能重新開放查詢端。
-3. **答案的格式。** `working` 與 `report` 的結果項目是物件還是字串；`refused` 的原因放在哪個欄位；
-   `applied` 為 false 時的 `records`；`write_within_s` 是整數還是小數。
-4. **`confirm` 時現在算出的 target 與紀錄存的不同（平台還沒 raise 它）**：答案是 `discard`，但那份交付
-   是否結束、紀錄是否在 raise 之前一直被交出又被 `discard`。
-5. **`KP_HANDOFF_DECLARATIONS` 不存在，或 `restore` 低於已套用的編號時**平台怎麼做。
-6. **`working` 沒帶 `stage` 或 `progress` 時**，列的 `details` 是清空還是保留上一次的值。
-7. **Reset 之前已放行的 token 在自己的 window 裡再 `confirm`**：一句說「answers `write` again while
-   its window is open」，另一句說舊 generation 的 token「gets `discard`」（第二部分 c 節；下面〈來源之間
-   的不一致〉第 1 項）。
-8. **token 簽章金鑰的輪替**：輪替時還在外面的 token 會不會讓整個呼叫變成 `400`。
-9. **上線時紀錄的初始狀態**：協定上線時，已經被 projection 寫進儲存的文件，紀錄由誰建立、建成什麼
-   （已 ack、可能持有，或從沒持有）。這決定第一批交付與第一批刪除判定。
-10. **一個 `done` 同時是較低的 `seq` 又從沒被放行**：回 `ignored` 還是 `refused`（第二部分 c 節）。
-11. **`skipped` 一個移除、而 token 又是舊 generation**：回 `refused` 還是 `ignored`。
-12. **`done` 是否提早結束 write window**（第二部分 a11）。
-13. **退役之後還在外面的 token** 得到什麼答案。
-14. **已經欠日常更新的紀錄遇到 Redo** 時以哪個 `kind` 交付（反方向，先 Redo 後日常更新，規格說是
-    `update`）。
-15. **SDK 的 `skipped(reason, cause)`、`failed(reason)` 怎麼填 §7.3 錯誤區塊**的 `domain`、`message`、
-    `retryable`：規格沒有定；SDK 的填法（#413）寫在第三部分〈`failed` 與 `skipped` 的錯誤區塊〉。
-
-兩點規格字面上有答案，寫在這裡以免被當成未定：
-
-- **「owed longest first」在第二次 raise 之後從什麼時候算。** 紀錄的 Marks 保存「when it became
-  owed」；還欠著的紀錄再被 raise，並不是「變成欠著」，所以照字面，排序仍從它第一次變成欠著的時刻算。
-- **平台重新處理（`initiator: platform`）產生的新版本以哪個 `kind` 交付。** 規格 `bulk` 的清單沒有列出
-  平台重新處理。#412 會以 `bulk` 交付它，規格的句子跟著 #412 補上。
+1. **`confirm` 時現在算出的 target 與紀錄存的不同，而平台還沒 raise 這筆紀錄**（例如 Knowledge Profile
+   的變更還沒走到這份文件）：答案是 `discard`，「the record is offered again when it is still owed」；那份
+   交付是否因此結束，規格沒有說。平台今天不結束它：交付留到它的 due time，或留到 `declare` 走到這份文件
+   raise 它（`src/kp_admission/handoff.py` 的 `_answer` 不改交付）。交付之後過了 due time 就結束，算一次失敗，
+   再交時 owner 可能又得到 `discard`，直到 `declare` 走到這份文件。owner 照樣丟掉工作、不回報。
+2. **一個 `done` 同時是較低的 `seq`（r3）又從沒被放行（r4）**：回 `ignored` 還是 `refused`。平台今天回
+   `ignored`（`_report` 先比 ack 的 `seq`，再比放行的寫入）。兩者都什麼都不變；差別只在 SDK 的 `done`
+   會不會把它當作被拒的項目回傳。
+3. **token 簽章金鑰的輪替**：規格沒有談。平台今天的金鑰在資料庫建立時產生一次，跟著資料庫備份與還原，
+   沒有輪替的做法（`src/kp_admission/schema.sql` 的 `handoff_platform`）。
+4. **補齊新副本之後什麼時候切換。** 規格的切換規則只等 `raising` 與 `owed.redo`（「a team that changes over
+   waits for `raising` and `owed.redo` to be 0」）。可是 Redo 走到時已經欠 `update` 的紀錄算在
+   `owed.update`，所以 `owed.redo` 為 0 時，新副本可能還沒有那份文件（不只是還留著較舊的版本）。在規格
+   定下來之前，團隊這樣做：`owed.redo` 到 0 之後，等 `owed.update` 也讀到一次 0 再切換；或者新副本沒有的
+   文件，繼續從舊副本回答。
 
 ### 來源之間的不一致
 
-讀到下面幾處時，以規格為準：
+1. **`confirm` 的答案的先後。** 規格的答案表沒有排先後，§7.4 Confirmations 又有一句「A token already let
+   through answers `write` again while its window is open」。下面五種情況，規格給了兩個答案：
 
-1. Reset 之前已放行的 token 在自己的 window 裡再 `confirm`：§7.4 Confirmations 說已放行的 token「answers
-   `write` again while its window is open」，§7.4 Declarations 說「A token of an earlier generation gets
-   `discard`」。不論哪個答案，那個寫入的回報都是 `ignored`（a18）。
-2. ADR-0018 的 #406 條件說 Reset 前放行的寫入「and that write's report is refused」；規格說「that write's
-   report is `ignored`」。
-3. ADR-0018 F4 說退役後被擋的刪除「the deletions it held back are judged at once」；規格說「the deletions
-   they held back are judged at the next run」。
+   | 情況 | 「asks again」那一句 | 規格的答案表 | 平台今天（`_answer`） | owner |
+   |---|---|---|---|---|
+   | (a) 已放行、window 還開著，之後 `seq` 被 raise | `write` | `discard`（「a later `seq`」） | `discard` | 丟掉工作 |
+   | (b) 已放行、window 還開著，同一個 `seq` 已以 `skipped` ack | `write` | `done` | `done` | 丟掉工作 |
+   | (c) 已放行、window 還開著，target 變了但紀錄還沒 raise | `write` | `discard`（「a target that changed」） | `discard` | 丟掉工作 |
+   | (d) token 的 `seq` 已在本 generation ack，之後任何一次 raise（新版、刪除、Knowledge Profile 變更、Redo）讓 `seq` 變大 | 不適用 | 由上往下讀是 `done`，但 `discard` 那一列也列了「a later `seq`」 | `discard`（先判 generation 與 `seq`） | 丟掉工作，不回報 |
+   | (e) 較早 generation 的 token，它的 `seq` 等於紀錄在本 generation 的 ack | 不適用 | 照字面是 `done`（`done` 那一列沒有提 token 的 generation）；token 欄位那一列與 Declarations 說 `discard` | `discard` | 丟掉工作，不回報 |
+
+   (a) 到 (c) 是規格那一句和它自己的表不一致，程式照表；(d) 與 (e) 是表照字面的順序和程式不一致。平台
+   今天的順序（`src/kp_admission/handoff.py` 的 `_answer`）：token 的 generation 或 `seq` 不是紀錄的 →
+   `discard`；紀錄在本 generation ack 在這個 `seq` → `done`；現在算出的 target 不是 token 的 → `discard`；
+   別的寫入在 window 裡 → `discard`；其他 → `write`。規格的字句由平台團隊改成這個順序（與 #414 一起）。
+   owner 該做的：照平台給的答案做；這五種情況下都是丟掉工作、不回報。
 
 ## 第二部分：狀態機
 
@@ -373,7 +387,7 @@ Owed 與 possibly held 是兩個獨立的值：寫入 ack 之後，紀錄不欠�
 
 | # | 從 | 事件 | 到 | possibly held | 平台回答或顯示 | 規格 |
 |---|---|---|---|---|---|---|
-| a1 | `no record` | 第一次 raise，target 是一個版本：Canonical Acceptance、Knowledge Profile 開始指名這個 projection（rebind 也會，但 pilot 沒有 rebind，§8） | `owed` | false | `take` 開始交出它；Canonical Acceptance 的 `kind` 是 `update`，Knowledge Profile 開始指名這個 projection（新加入的 projection 的補齊）是 `bulk` | §7.4 The record「A record is created at its first raise.」 |
+| a1 | `no record` | 第一次 raise，target 是一個版本：Canonical Acceptance、Knowledge Profile 開始指名這個 projection（rebind 也會，但 pilot 沒有 rebind，§8） | `owed` | false | `take` 開始交出它；Canonical Acceptance 的 `kind` 是 `update`，Knowledge Profile 開始指名這個 projection（新加入的 projection 的補齊）與平台自己開的 request 產生的新版本是 `bulk`；取代一個撤回版本的修訂例外（§7.4 Offers 的 `kind`「one that replaces a withdrawn version's revision is an `update`, §3」） | §7.4 The record「A record is created at its first raise.」 |
 | a2 | `owed` | `take`，紀錄沒有目前的交付、重試間隔已過 | `offered` | 不變 | 一個 offer 與它的 token；寫入等 `wait_s`、移除等 `removal_wait_s` | §7.4 Offers「the owed records that have no current offer and whose retry interval has passed」 |
 | a3 | `offered` | 目前交付的 token 送 `working` | `offered` | 不變 | `taken`；due time 移到現在加上等待時限 | §7.4 Still working「it moves the due time to now plus `wait_s`」 |
 | a4 | `offered` | due time 到了，沒有回報 | `owed` | 不變 | 交付結束，算一次連續失敗；projection 不 serve R 或更新的 Source Revision 時，列顯示 `PROGRESS_STALLED`（§7.2） | §7.4 Silence「An offer whose due time passes with no report ends and counts as a failure in a row」 |
@@ -382,20 +396,20 @@ Owed 與 possibly held 是兩個獨立的值：寫入 ack 之後，紀錄不欠�
 | a7 | `offered` | raise（target 變了，或 Redo），新的 target 是版本，或紀錄 possibly held | `owed` | 不變 | 交付結束；舊 token 得到 `discard`；紀錄立刻再交 | §7.4 Confirmations「a raise of the record's `seq` ends it, its token gets `discard`, and the record is offered again at once」 |
 | a8 | `offered` 或 `owed` | raise，target 變成 nothing，紀錄不是 possibly held | `not owed` | false | 不交移除 | §7.4 The record「A record offered but never let through to write is not held」 |
 | a9 | `offered` 或 `owed` | `skipped` 被接受（不是移除；`seq` 規則同 `done`，不需要 `confirm`） | `not owed`（token 的 `seq` 等於紀錄的時候） | 不變 | `taken`；列顯示 `skipped` | §7.4 Reports「it leaves possibly held as it was」 |
-| a10 | `write window open` | `done` 被接受，token 的 `seq` 等於紀錄的 `seq` | `not owed` | 寫入：true；移除：false | `taken`；寫入時 Served 變成這一版，移除時 Served 清掉 | §7.4 The record「It turns false only by a removal confirmed and acknowledged」 |
-| a11 | `write window open` | `done` 被接受，但 window 期間紀錄又被 raise | `owed` | 寫入：true；移除：false | `taken`；紀錄仍欠。`done` 是否提早結束 write window，**規格未定**；不結束的話，window 結束前不交（a14） | §7.4 Reports「An acknowledgement of a `seq` below the record's leaves the record owed」 |
+| a10 | `write window open` | `done` 被接受，token 的 `seq` 等於紀錄的 `seq` | `not owed` | 寫入：true；移除：false | `taken`；write window 結束；寫入時 Served 變成這一版，移除時 Served 清掉 | §7.4 The record「It turns false only by a removal confirmed and acknowledged」 |
+| a11 | `write window open` | `done` 被接受，但 window 期間紀錄又被 raise | `owed` | 寫入：true；移除：false | `taken`；紀錄仍欠（較低的 `seq` 的 ack 記下的是較舊的真實狀態）；window 結束，紀錄立刻再交，欠的移除也一樣 | §7.4 Reports「A `done` taken from the write the window was opened for ends that window, so a removal owed behind it is offered at once」 |
 | a12 | `write window open` | window 結束，沒有任何回報 | `owed` | true | 交付結束，算一次連續失敗；還欠就再交 | §7.4 Silence「the record stays possibly held and is offered again while it is owed」 |
 | a13 | `write window open` | 目前交付的 token 送 `failed` | `write window open` | true | `taken`；交付結束，window 開到時間到為止 | §7.4 Reports「a write window opened for it stays open until it ends」 |
-| a14 | `write window open` | raise | `write window open` | true | 不交給任何人，移除也不交，直到 window 結束 | §7.4 Confirmations「While a record's write window is open, the platform offers it to no one, its removal included」 |
-| a15 | `write window open` | 已放行的 token 再 `confirm` | `write window open` | true | `write`，剩下的秒數，不延長 | §7.4 Confirmations「A token already let through answers `write` again while its window is open」 |
-| a16 | `not owed` | raise：target 變了（新版、刪除、rebind、Knowledge Profile 不再指名），或 Redo；新的 target 是版本，或紀錄 possibly held | `owed` | 不變 | 再交，`kind` 為 `update`、`removal` 或 `redo` | §7.4 The record「the platform raises `seq` each time the target changes and at each declared redo」 |
-| a17 | `owed`、`offered` 或 `not owed` | Reset（或平台資料庫的 restore，d 節） | `owed` | true | 目前的交付結束；舊 token 得到 `discard`；寫入以 `bulk`（已經欠日常更新的保持 `update`，欠 Redo 的保持 `redo`）、移除以 `removal` 再交 | §7.4 Declarations「every record is possibly held, owed and offered again」 |
+| a14 | `write window open` | raise | `write window open` | true | 目前的交付結束，window 照開；不交給任何人，移除也不交，直到 window 結束，寫入的人沒回報也一樣 | §7.4 Confirmations「While a record's write window is open, the platform offers it to no one, its removal included」 |
+| a15 | `write window open` | 已放行的 token 再 `confirm`（window 期間 `seq` 被 raise 時見〈來源之間的不一致〉(a)） | `write window open` | true | `write`，剩下的秒數，不延長 | §7.4 Confirmations「A token already let through answers `write` again while its window is open」 |
+| a16 | `not owed` | raise：target 變了（新版、刪除、rebind、Knowledge Profile 不再指名或重新指名），或 Redo；新的 target 是版本，或紀錄 possibly held | `owed` | 不變 | 再交，`kind` 為 `update`、`removal` 或 `redo`；Knowledge Profile 重新指名與平台自己開的 request 產生的新版本是 `bulk`（取代撤回版本的修訂是 `update`，§7.4 Offers「one that replaces a withdrawn version's revision is an `update`, §3」） | §7.4 The record「the platform raises `seq` each time the target changes and at each declared redo」 |
+| a17 | `owed`、`offered` 或 `not owed` | Reset（或平台資料庫的 restore，d 節） | `owed` | true | 目前的交付結束；舊 token 得到 `discard`；寫入以 `bulk`（已經欠日常更新的保持 `update`，欠 Redo 的保持 `redo`）、移除以 `removal` 再交。紀錄被改寫到新 generation 之後仍 possibly held，直到一個移除被放行並 ack（a10），寫入的 ack 或 `skipped` 不改變它 | §7.4 Declarations「every record is possibly held, owed and offered again」 |
 | a18 | `write window open` | Reset（或平台資料庫的 restore） | `write window open` | true | window 保留；那個寫入的回報 `ignored`；window 結束前不交 | §7.4 Declarations「A write let through before the reset keeps its window」 |
 | a19 | 任何 | projection 退役 | `no record` | 不適用 | 紀錄移除；它擋住的刪除在下一次判定時判 | §7.4 Declarations「The projection's records are removed」 |
 | a20 | `owed` | 一個 due time 已過的較早持有者的 token `confirm`，回 `write`（`seq` 與 generation 不變，見 b7） | `write window open` | true | `write` 與 `write_within_s` | §7.4 Offers「the earlier holder's token stays valid for a confirmation while the `seq` and the generation are unchanged」 |
 | a21 | `write window open` | a13 的 `failed` 之後，window 結束 | `owed` | true | 交付已在 a13 結束並算過一次失敗，window 結束不再算一次；還欠就在重試間隔後再交 | §7.4 Silence「A write window that ends with no report ends the offer the same way」 |
 | a22 | 任何 | 只改 `title`、`source_url` 或 Source Metadata 的變更 | 不變 | 不變 | 不 raise，不交給任何 projection | §7.4 The record「raises nothing and is offered to no projection」 |
-| a23 | `owed`（等著 `redo`） | 這筆紀錄又因日常更新變成欠著 | `owed` | 不變 | 只交一次，`kind` 為 `update`；一次處理同時結清兩者 | §7.4 Offers「A record with a pending redo that becomes owed for a day-to-day change is offered once, as `update`, and one processing settles both」 |
+| a23 | `owed`（等著 `redo`，或等著 `update`） | 這筆紀錄又因日常更新變成欠著；或反過來，欠著 `update` 時被 Redo 走到 | `owed` | 不變 | 只交一次，`kind` 為 `update`；一次處理同時結清兩者 | §7.4 Offers「A record with a pending redo that becomes owed for a day-to-day change is offered once, as `update`, and one processing settles both」；「a record owed as `update` that a redo then reaches stays `update` the same way」 |
 | a24 | `write window open` | `skipped` 被接受（不需要 `confirm`） | `not owed`（token 的 `seq` 等於紀錄的時候）；window 仍開到時間到 | 不變 | `taken`；列顯示 `skipped` | §7.4 Reports「Taken by the same `seq` rule as `done`, with no confirmation」 |
 | a25 | `owed` 或 `offered` | b21 那種晚到的 `done` 被接受：最後放行的寫入就是這個 token 的 generation 與 `seq`，而且 `seq` 等於紀錄的 | `not owed` | 寫入：true；移除：false | `taken` | §7.4 Reports「A `done` is taken only when the last write let through has the token's generation and `seq`」 |
 
@@ -446,7 +460,7 @@ a22 是每個狀態上的自迴圈，圖裡沒有畫。
 | # | 從 | 事件 | 到 | 平台回答或顯示 | 規格 |
 |---|---|---|---|---|---|
 | b1 | 開始 | `take` 交出這份 | `taken` | offer 與 token | §7.4 Offers「Taking an offer is one atomic update per record, so two workers that pull at once never get the same record」 |
-| b2 | `taken` | `working` | `taken` | `taken`；due time 延後；`stage`、`progress` 進列的 `details` | §7.4 Still working「keeps the item's `stage` and `progress` for the row's `details`」 |
+| b2 | `taken` | `working` | `taken` | `taken`；due time 延後；`stage`、`progress` 進列的 `details`，沒帶的那一個清掉上一次的值 | §7.4 Still working「keeps the item's `stage` and `progress` for the row's `details`」 |
 | b3 | `taken` | due time 到了，沒有回報 | `expired` | 算一次連續失敗；projection 不 serve R 或更新的 Source Revision 時，列顯示 `PROGRESS_STALLED`，直到下一個 `working` 或回報（§7.2） | §7.4 Silence「Its row shows `PROGRESS_STALLED` until the next "still working" or report taken on the record」 |
 | b4 | `expired` | `working` | `expired` | `ignored`，什麼都不變 | §7.4 Still working「an earlier holder does not extend the current holder's offer」 |
 | b5 | `expired` | `failed` | `expired` | `ignored` | §7.4 Reports「taken only from the current offer's token; an earlier holder's is `ignored`」 |
@@ -458,15 +472,15 @@ a22 是每個狀態上的自迴圈，圖裡沒有畫。
 | b11 | `taken` 或 `expired` | `skipped`（不是移除） | `skipped` | `taken`（`seq` 規則同 `done`） | §7.4 Reports「Taken by the same `seq` rule as `done`, with no confirmation」 |
 | b12 | `taken` 或 `expired` | `seq` 被 raise（target 變了，或 Redo） | `ended by raise` | 之後的 `confirm` 得到 `discard`；紀錄立刻再交 | §7.4 Confirmations「An offer not yet confirmed holds nothing back」 |
 | b13 | `taken` 或 `expired` | Reset | `ended by raise` | token 得到 `discard`；它的回報與 `working` 是 `ignored` | §7.4 Declarations「A token of an earlier generation gets `discard`, and its reports and "still working" are `ignored`.」 |
-| b14 | `confirmed` | 同一個 token 再 `confirm` | `confirmed` | `write`，剩下的秒數，不延長 | §7.4 Confirmations「with the time left and without extending the window」 |
+| b14 | `confirmed` | 同一個 token 再 `confirm`（b19 的 raise 之後見〈來源之間的不一致〉(a)） | `confirmed` | `write`，剩下的秒數，不延長 | §7.4 Confirmations「with the time left and without extending the window」 |
 | b15 | `confirmed` | `working` | `confirmed` | `ignored`；window 不延長 | §7.4 Still working「a write window is not extended (F1)」 |
 | b16 | `confirmed` | `done` | `done` | `taken`；記下 ack；若 window 期間 `seq` 被 raise，紀錄仍欠 | §7.4 Reports「records the token's generation, `seq`, action and revision as acknowledged」 |
 | b17 | `confirmed` | window 結束，沒有回報 | `window ended` | 交付結束，算一次連續失敗；紀錄 possibly held，還欠就再交 | §7.4 Silence「A write window that ends with no report ends the offer the same way」 |
 | b18 | `confirmed` | `failed`（目前交付的 token，generation 是目前的；Reset 之後見 b20） | `confirmed` | `taken`；交付結束，window 開到時間到為止，因為放棄的寫入仍可能落地 | §7.4 Reports「since a write the owner gave up on may still land」 |
-| b19 | `confirmed` | `seq` 被 raise | `confirmed` | window 保留；之後的 `done` 記下的是較舊的 `seq`，紀錄仍欠 | §7.4 Reports「it records a true, older state」 |
+| b19 | `confirmed` | `seq` 被 raise | `confirmed` | 交付結束，window 保留；之後的 `done` 記下的是較舊的 `seq`，紀錄仍欠；window 結束時紀錄再交 | §7.4 Reports「it records a true, older state」 |
 | b20 | `confirmed` | Reset | `confirmed` | window 保留；這個寫入的回報 `ignored` | §7.4 Declarations「that write's report is `ignored`」 |
 | b21 | `window ended` | `done` | `done` | 規格的接受條件只看最後放行的寫入的 generation 與 `seq`，沒有提到 window 是否已結束；所以沒有更新的寫入被放行時，這個 `done` 依條件是 `taken`。寫入晚於 window 是 owner 違反義務（F1），平台看不到 | §7.4 Reports「A `done` is taken only when the last write let through has the token's generation and `seq`」 |
-| b22 | `window ended` | 同一個 token 再 `confirm` | `confirmed` 或 `dropped` | 由答案表決定：`write` 那一列的條件都成立時，得到 `write` 和一個新的 write window（照 b21 的推法，條件裡沒有「這個 token 以前沒被放行過」）；否則照其他列，得到 `done` 或 `discard` | §7.4 Confirmations「A `write` answer records the write as confirmed, opens the record's write window」 |
+| b22 | `window ended` | 同一個 token 再 `confirm` | `confirmed` 或 `dropped` | 和任何 token 一樣由答案表決定：`write` 那一列的條件都成立時，得到 `write` 和一個新的 write window；否則得到 `done` 或 `discard` | §7.4 Confirmations「A token that asks again after its window has ended is judged as any token is: `write`, with a new window, when the conditions of the table hold.」 |
 | b23 | `confirmed` | `skipped`（不是移除） | `skipped` | `taken`（`seq` 規則同 `done`，不需要 `confirm`）；window 開到時間到 | §7.4 Reports「Taken by the same `seq` rule as `done`, with no confirmation」 |
 | b24 | `ended by raise`（因 `seq` 被 raise） | `skipped`，token 的 `seq` 高於已記下的 ack | `skipped` | `taken`；紀錄在較舊的 `seq` 結清，仍欠 | §7.4 Reports「An acknowledgement of a `seq` below the record's leaves the record owed」 |
 
@@ -512,34 +526,36 @@ stateDiagram-v2
 
 **所有 `/handoff/v1/` 呼叫共用的答案**
 
+規格定了 `403` 先於 body 的檢查（「Canonical processing's credential is `403` whatever a JSON body holds.」）；
+`503` 先於格式不合的 JSON body 的 `400`，是平台今天的順序（`src/kp_admission/api.py` 的 `/handoff/v1/`
+router 先檢查呼叫者與 restore，再檢查 body）；body 不是 JSON 時，FastAPI 在這些檢查之前就回 `400`，restore
+還沒套用時也一樣。
+
 | # | 條件 | 答案 | 規格 |
 |---|---|---|---|
 | g1 | 沒有登記為 projection 的憑證 | `401` | §7.4 Identity and registration「A call without a registered projection credential is `401`」 |
 | g2 | canonical processing 的憑證 | `403` | §7.4 Identity and registration「canonical processing's is `403`」 |
-| g3 | body 不合格式 | `400`，什麼都不變 | §7.4 Identity and registration「A body that breaks the shapes below is `400` and changes nothing.」 |
-| g4 | 平台資料庫的 restore 已宣告、還沒套用 | `503` `UNAVAILABLE` | §7.4 Declarations「the `api` answers `503` `UNAVAILABLE` on `/handoff/v1/`」 |
+| g3 | 登記的 projection，而平台資料庫的 restore 已宣告、還沒套用 | `503` `UNAVAILABLE` | §7.4 Declarations「`api` answers `503` `UNAVAILABLE` on `/handoff/v1/` to a registered projection」 |
+| g4 | JSON body 不合格式 | `400`，什麼都不變 | §7.4 Identity and registration「A body that breaks the shapes below is `400` and changes nothing.」 |
 | g5 | 有任何一個 token 簽章不對，或屬於別的 projection | 整個呼叫 `400` | §7.4 Offers「A token whose signature fails, or of another projection, is `400` for the whole call」 |
 
 **`confirm` 的答案（每個 token 一個）**
 
 | # | 條件 | 答案 | owner 該做的 | 規格 |
 |---|---|---|---|---|
-| c1 | token 已經被放行，它的 window 還開著 | `write`，`write_within_s` 是剩下的秒數，不延長 | 在原來的期限前寫完，或放棄 | §7.4 Confirmations「so an owner whose answer was lost may ask again」 |
+| c1 | token 已經被放行，generation 是目前的，它的 window 還開著（`seq` 已被 raise、已以 `skipped` ack 或 target 變了時，見〈來源之間的不一致〉(a) 到 (c)） | `write`，`write_within_s` 是剩下的秒數，不延長 | 在原來的期限前寫完，或放棄 | §7.4 Confirmations「This holds for a token of the projection's current generation only: after a Reset the token gets `discard` even inside the window of its own write」 |
 | c2 | token 的 generation 是目前的、`seq` 等於紀錄的、現在算出的 target 等於 token 的、紀錄在本 generation 沒有 ack 在這個 `seq`、沒有別的寫入在 window 裡 | `write`，帶 `write_within_s` | 在期限（送出 `confirm` 的時刻加上 `write_within_s`）前寫完，或放棄；寫完送 `done` | §7.4 Confirmations「The owner's deadline is the moment it sent the confirmation plus `write_within_s`」 |
-| c3 | 紀錄在本 generation 已經 ack 在 token 的 `seq` | `done` | 丟掉工作，不回報 | §7.4 Confirmations「The record is acknowledged at the token's `seq` in the projection's current generation」 |
-| c4 | 其他：更新的 `seq`；另一個 generation（包括資料庫 rewind 之前發出的 token）；target 變了（刪除、被取代、rebind、不在 Knowledge Profile 裡）；別的 worker 的寫入在 window 裡 | `discard` | 丟掉工作，不回報；還欠的話紀錄會再交 | §7.4 Confirmations「a target that changed (deleted, superseded, rebound, out of the Knowledge Profile); or another worker's write of the record in its window」 |
+| c3 | 紀錄在本 generation 已經 ack 在 token 的 `seq`（之後 `seq` 被 raise，或 token 是較早 generation 的，見〈來源之間的不一致〉(d)、(e)） | `done` | 丟掉工作，不回報 | §7.4 Confirmations「The record is acknowledged at the token's `seq` in the projection's current generation」 |
+| c4 | 其他：更新的 `seq`；另一個 generation（包括資料庫 rewind 之前發出的 token，以及 Reset 之前已放行、window 還開著的 token）；target 變了（刪除、被取代、rebind、不在 Knowledge Profile 裡）；別的 worker 的寫入在 window 裡 | `discard` | 丟掉工作，不回報；還欠的話紀錄會再交 | §7.4 Confirmations「a target that changed (deleted, superseded, rebound, out of the Knowledge Profile); or another worker's write of the record in its window」 |
 
 表下：
 
-- c1 與 c4 衝突：一個在 Reset **之前**已放行的 token，在自己的 window 裡再問。規格一句說已放行的
-  token 在 window 開著時「answers `write` again」，另一句說「A token of an earlier generation gets
-  `discard`」。**規格未定**哪一句優先。兩種答案下紀錄都要等 window 結束才再交（a18）。
-- c1 與 c3 重疊：一個 token 的 `done` 已被接受，又在自己的 window 還開著時再問。c1 的句子沒有條件；
-  c2 的 `write` 條件要求「the record is not acknowledged at that `seq`」，c3 的條件也成立。**規格未定**
-  答 `write` 還是 `done`。這和 `done` 是否提早結束 write window（a11）是同一個缺口。
+- 一個 token 的 `done` 被接受時，它的 write window 結束（a10），所以它之後再問落在 c3，得到 `done`。
 - 現在算出的 target 與 token 的不同、但平台還沒 raise 這筆紀錄時（例如 Knowledge Profile 的變更還沒
   走到這份文件），答案是 `discard`，「the record is offered again when it is still owed」。這份交付
-  是否因此結束，**規格未定**。
+  是否因此結束，**規格未定**（第一部分〈規格未定的地方〉第 1 項）。
+
+`working` 與 `report` 的每個結果是一個物件 `{"result"}`，`refused` 另帶 `reason`（§7.4 Reports）。
 
 **`report` 的結果：`done`（每項一個）**
 
@@ -552,18 +568,16 @@ stateDiagram-v2
 | r5 | 其他：generation 是目前的、`seq` 高於本 generation 已記下的 ack（較早 generation 的 ack 算沒有；Reset 不 raise `seq`，所以 Reset 後的新 token 可以和舊 ack 同一個 `seq`）、最後放行的寫入就是這個 token 的 | `taken`；記下 ack；若 `seq` 低於紀錄的，紀錄仍欠 | 什麼都不做 | §7.4 Reports「It is `taken` when the token's generation is current and its `seq` is above the acknowledged one (an acknowledgement of an earlier generation counting as none)」 |
 
 表下：一個 `done` 同時符合 r3（`seq` 較低）與 r4（從沒被放行）時，**規格未定**回 `ignored` 還是
-`refused`；兩者都什麼都不變。
+`refused`；兩者都什麼都不變，平台今天照表的順序回 `ignored`（第一部分〈規格未定的地方〉第 2 項）。
 
 **`report` 的結果：`skipped`**
 
 | # | 條件 | 結果 | 規格 |
 |---|---|---|---|
-| s1 | 是移除 | `refused`，`REMOVAL_NOT_SKIPPABLE` | §7.4 Reports「A removal cannot be skipped」 |
-| s2 | token 的 generation 不是目前的 | `ignored` | §7.4 Declarations「its reports and "still working" are `ignored`」 |
+| s1 | token 的 generation 不是目前的（移除也一樣） | `ignored` | §7.4 Declarations「its reports and "still working" are `ignored`」 |
+| s2 | 是移除 | `refused`，`REMOVAL_NOT_SKIPPABLE` | §7.4 Reports「A removal cannot be skipped」 |
 | s3 | generation 與 `seq` 和已記下的 ack 相同，或 `seq` 低於本 generation 已記下的 ack（較早 generation 的 ack 算沒有） | `ignored` | §7.4 Reports「Taken by the same `seq` rule as `done`」 |
 | s4 | 其他 | `taken`；紀錄在這個 `seq` 結清；possibly held 不變；列顯示 `skipped` | §7.4 Reports「The record is settled at that `seq`, and the row shows `skipped`」 |
-
-表下：s1 與 s2 同時成立時哪個優先，**規格未定**。
 
 **`report` 的結果：`failed`**
 
@@ -580,7 +594,7 @@ stateDiagram-v2
 
 | # | 條件 | 結果 | 規格 |
 |---|---|---|---|
-| w1 | token 的紀錄的目前交付，而且不在 write window 裡 | `taken`；due time 移到現在加上等待時限；記下 `stage` 與 `progress` | §7.4 Still working「For the current offer of the token's record, not in a write window」 |
+| w1 | token 的紀錄的目前交付，而且不在 write window 裡 | `taken`；due time 移到現在加上等待時限；記下 `stage` 與 `progress`，沒帶的那一個清掉上一次的值 | §7.4 Still working「For the current offer of the token's record, not in a write window」 |
 | w2 | 其他 | `ignored`，什麼都不變 | §7.4 Still working「Anything else is `ignored` and changes nothing」 |
 
 **宣告呼叫的結果**（`POST /handoff/v1/resets` 與 `POST /handoff/v1/redos`，body `{"number"}`）
@@ -592,7 +606,7 @@ stateDiagram-v2
 | n3 | `number` 低於上一次套用的 | `409` `DECLARATION_STALE`，什麼都不變 | §7.4 Declarations「A lower number is `409` `DECLARATION_STALE` and changes nothing.」 |
 
 `skipped`、`failed`、`working` 的結果，owner 都不需要再做什麼：`taken` 是記下了，`ignored` 是什麼都沒變，
-`refused`（s1）和 r4 一樣，是 owner 程式的錯誤，什麼都不變，紀錄仍欠。每一種回報都可以安全重送
+`refused`（s2）和 r4 一樣，是 owner 程式的錯誤，什麼都不變，紀錄仍欠。每一種回報都可以安全重送
 （§7.4 Reports「Every report is safe to resend.」）。`confirm` 的答案遺失時，
 用同一個 token 再問（§7.4 When the platform is down or a call is lost）。
 
@@ -603,9 +617,9 @@ stateDiagram-v2
 | 宣告 | 誰、怎麼宣告 | 紀錄 | `seq` 與 generation | token | 交付與 write window | Source 看到的 | 規格 |
 |---|---|---|---|---|---|---|---|
 | Reset | 團隊：`POST /handoff/v1/resets` | 每筆都 possibly held、owed、再交：寫入以 `bulk`（已經欠日常更新的保持 `update`，欠 Redo 的保持 `redo`），移除以 `removal`；儲存已經正確的照樣 `confirm` 再 ack | 一個交易裡產生新的隨機 generation；不 raise `seq`；紀錄在下次被碰到時改寫到新 generation | 舊 generation 的 token：`confirm` 得到 `discard`，回報與 `working` 是 `ignored` | 目前的交付結束，write window 除外；window 裡的寫入保留 window，它的回報 `ignored`，window 結束前不交 | `process` request 的列與 readiness 不變（G1）；已顯示 `deleted` 的維持 `deleted`（F5）；還沒判定的刪除重新等待，`delete` request 的列顯示 `waiting`（§5.5） | §7.4 Declarations「it mints a new generation for the projection in one transaction」 |
-| Redo | 團隊：`POST /handoff/v1/redos` | target 是版本的每筆紀錄得到新的 `seq`，以 `redo` 交付，排在移除與日常更新之後；ack 仍然為真；不再交移除 | `kp-admission declare` 逐份文件 raise `seq`；generation 不變 | 舊 `seq` 的 token：`confirm` 得到 `discard`，除非那個 `seq` 已經 ack（得到 `done`，c3）或它的 window 還開著（得到 `write`，c1） | 照常 | 不變：「rows read revisions, not `seq`」 | §7.4 Declarations「is recorded at once, and `declare` raises the `seq` of the records whose target is a revision」 |
-| 平台資料庫的 restore | 平台維運：`KP_HANDOFF_DECLARATIONS` 的 `restore` | 每個 projection 都做一次 Reset | 每次套用都產生新的 generation，不會是 rewind 之前發出的 token 能帶的值 | rewind 之前的 token 得到 `discard` | 宣告了、還沒套用時，`/handoff/v1/` 回 `503` `UNAVAILABLE`，`enforce` 什麼都不判 | 同 Reset | §7.4 Declarations「A reset of every projection」 |
-| 退役 | 平台維運：`KP_HANDOFF_DECLARATIONS` 的 `retire` | 這個 projection 的紀錄移除 | 不適用 | 退役後還在外面的 token 得到什麼，**規格未定** | 不適用 | 它擋住的刪除在下一次判定時判 | §7.4 Declarations「the deletions they held back are judged at the next run (F4)」 |
+| Redo | 團隊：`POST /handoff/v1/redos` | target 是版本的每筆紀錄得到新的 `seq`，以 `redo` 交付（已經欠日常更新的保持 `update`），排在移除與日常更新之後；ack 仍然為真；不再交移除 | `kp-admission declare` 逐份文件 raise `seq`；generation 不變；上一個 Redo 還在 raise 時宣告更高的 Redo，新的取代舊的，從第一份重新 raise | 舊 `seq` 的 token：`confirm` 得到 `discard`（那個 `seq` 已經 ack 或 window 還開著時也一樣：`seq` 被 raise 之後，見〈來源之間的不一致〉(a)、(d)） | 照常 | 不變：「rows read revisions, not `seq`」 | §7.4 Declarations「is recorded at once, and `declare` raises the `seq` of the records whose target is a revision」 |
+| 平台資料庫的 restore | 平台維運：`KP_HANDOFF_DECLARATIONS` 的 `restore` | 每個 projection 都做一次 Reset | 每次套用都產生新的 generation，不會是 rewind 之前發出的 token 能帶的值 | rewind 之前的 token 得到 `discard` | 宣告了、還沒套用時，`/handoff/v1/` 對登記的 projection 回 `503` `UNAVAILABLE`，`enforce` 什麼都不判；套用後 300 秒內 `take` 什麼都不交 | 同 Reset | §7.4 Declarations「A reset of every projection」 |
+| 退役 | 平台維運：`KP_HANDOFF_DECLARATIONS` 的 `retire` | 這個 projection 的紀錄移除 | 不適用 | 退役後還在外面的 token：`confirm` 得到 `discard`，回報與 `working` 是 `ignored`；之後的 `take` 什麼都不交 | 不適用 | 它擋住的刪除在下一次判定時判 | §7.4 Declarations「the deletions they held back are judged at the next run (F4)」 |
 
 兩個團隊宣告都帶一個團隊自己往上加的整數，只有高於上一次套用的才套用（c 節 n1 到 n3）。Redo 要先部署
 新程式再宣告：「an update the old program finishes after the declaration settles that record's earlier
@@ -617,8 +631,8 @@ stateDiagram-v2
 | 狀態 | 意思 | 名稱 |
 |---|---|---|
 | `steady` | 沒有進行中的宣告 | 本文的標籤 |
-| `reset pending` | summary 的 `reset_pending` 大於 0：還有紀錄自上次 Reset 以來沒有 ack | 本文的標籤（規格：`reset_pending`） |
-| `raising` | summary 的 `raising` 大於 0：Redo 或 Knowledge Profile 變更還沒走到的文件 | 規格的 `raising` |
+| `reset pending` | summary 的 `reset_pending` 大於 0：上次 Reset 時已經存在的紀錄，還有沒 ack 的 | 本文的標籤（規格：`reset_pending`） |
+| `raising` | summary 的 `raising` 大於 0：Redo 或 Knowledge Profile 變更還沒走到的文件（走到之前也算紀錄不會變的文件） | 規格的 `raising` |
 | `redo owed` | `raising` 為 0，`owed.redo` 大於 0 | 本文的標籤（規格：`owed.redo`） |
 | `restore not applied` | `KP_HANDOFF_DECLARATIONS` 的 `restore` 高於資料庫記下已套用的編號 | 本文的標籤 |
 | `retired` | 紀錄已移除 | 本文的標籤 |
@@ -627,20 +641,26 @@ stateDiagram-v2
 |---|---|---|---|---|---|
 | d1 | `steady`、`raising` 或 `redo owed` | Reset 套用（`number` 較高） | `reset pending` | `200` `{"applied": true, "records"}`；summary 的 `declarations.reset` 是這個編號，`reset_pending` 大於 0 | §7.4 Declarations「so the whole projection counts as reset at once and no judgment sees it half done」 |
 | d2 | `reset pending` | 再一次 Reset 套用 | `reset pending` | 同 d1 | §7.4 The record「a fresh random value minted by each Reset」 |
-| d3 | `reset pending` | 每筆紀錄都在新 generation 下 ack 了（`reset_pending` 為 0）；從備份還原的團隊此時重新開放查詢端 | `steady` | summary 的 `reset_pending` 為 0 | §7.4 Declarations「reopens the query side when `reset_pending` (below) is 0」 |
+| d3 | `reset pending` | Reset 時已經存在的每筆紀錄都在新 generation 下 ack 了（`reset_pending` 為 0）；從備份還原的團隊此時重新開放查詢端 | `steady` | summary 的 `reset_pending` 為 0 | §7.4 Declarations「reopens the query side when `reset_pending` (below) is 0」 |
 | d4 | `steady` | Redo 套用 | `raising` | `200` `{"applied": true, "records"}`；summary 的 `raising` 大於 0 | §7.4 The record「A change that fans out, a Knowledge Profile change or a declared redo, is recorded first」 |
 | d5 | `raising` | `declare` 走完每份文件 | `redo owed` | summary 的 `raising` 為 0，`owed.redo` 大於 0 | §7.4 Declarations「the Documents a recorded Knowledge Profile change or redo has not reached yet」 |
-| d6 | `redo owed` | 每個 `redo` 交付都有了答案（`owed.redo` 為 0） | `steady` | summary 的 `owed.redo` 為 0 | §7.4 Declarations「a team that changes over waits for `raising` and `owed.redo` to be 0」 |
+| d6 | `redo owed` | 每個 `redo` 交付都有了答案（`owed.redo` 為 0） | `steady` | summary 的 `owed.redo` 為 0；切換到新副本之前見〈規格未定的地方〉第 4 項 | §7.4 Declarations「a team that changes over waits for `raising` and `owed.redo` to be 0」 |
 | d7 | 任何 | 宣告的 `number` 等於上一次套用的，或較低 | 不變 | 等於：`200`，`applied` 為 false；較低：`409` `DECLARATION_STALE` | §7.4 Declarations「A lower number is `409` `DECLARATION_STALE` and changes nothing.」 |
 | d8 | 任何（除 `retired`） | 平台維運把 `restore` 提高到資料庫已套用的編號之上（資料庫還原的 runbook） | `restore not applied` | `/handoff/v1/` 回 `503` `UNAVAILABLE`；`enforce` 不判定 | §7.4 Declarations「the runbook raises the number before any `api` pod serves on the restored database」 |
-| d9 | `restore not applied` | CronJob `kp-admission declare` 套用它 | `reset pending` | CronJob 印出 `{"applied", "records"}`；`restore` 不再高於已套用的編號，`503` 的條件不再成立 | §7.4 Declarations「The CronJob `kp-admission declare` applies it every minute」 |
-| d10 | 任何（除 `retired`） | 平台維運宣告退役，沒有 Knowledge Profile 指名這個 projection | `retired` | CronJob 印出 `{"applied", "records"}` | §7.4 Declarations「The projection's records are removed」 |
-| d11 | 任何 | 宣告退役，但還有 Knowledge Profile 指名它 | 不變 | 這次執行記 log 並以 1 結束 | §7.4 Declarations「A retirement of a projection that a Knowledge Profile still names is not applied」 |
+| d9 | `restore not applied` | CronJob `kp-admission declare` 套用它 | `reset pending` | CronJob 印出 `{"kind", "number", "applied", "records"}`；`restore` 不再高於已套用的編號，`503` 的條件不再成立 | §7.4 Declarations「The CronJob `kp-admission declare` applies it every minute」 |
+| d10 | 任何（除 `retired`） | 平台維運宣告退役，沒有 Knowledge Profile 指名這個 projection | `retired` | CronJob 印出 `{"kind", "projection", "number", "applied", "records"}`；之後這個 projection 的呼叫照紀錄已經不在回答，它宣告的 Reset 或 Redo 不影響任何紀錄 | §7.4 Declarations「The projection's records are removed」 |
+| d11 | 任何 | 宣告退役，但還有 Knowledge Profile 指名它（或平台不認得這個名稱） | 不變 | 印出的那一行帶 `reason` `PROFILE_NAMES_PROJECTION`（或 `PROJECTION_UNKNOWN`）；這次執行記 log 並以 1 結束 | §7.4 Declarations「A retirement of a projection that a Knowledge Profile still names is not applied」 |
 | d12 | `steady` | 一個 Source 的 Knowledge Profile 變更被記下（加入或拿掉這個 projection） | `raising` | summary 的 `raising` 大於 0 | §7.4 Declarations「`raising`, the Documents a recorded Knowledge Profile change or redo has not reached yet」 |
 | d13 | `raising`（由 d12 來） | `declare` 走完每份文件 | `steady` | summary 的 `raising` 為 0；走到的紀錄照 a16 欠著 | §7.4 The record「a run that stops is resumed there by the next, every minute, until every walk has finished」 |
 
-d1 到 d6 的狀態可以同時存在（例如 Reset 期間又宣告 Redo）；圖只畫單一路徑。`reset_pending` 對 Reset
-之後才建立的紀錄怎麼算，**規格未定**；這會影響 d3 什麼時候發生。
+d1 到 d6 的狀態可以同時存在（例如 Reset 期間又宣告 Redo）；圖只畫單一路徑。`reset_pending` 只算 Reset
+時已經存在的紀錄，Reset 之後才建立的不算（§7.4 Declarations「the records that existed at the last reset and
+are not acknowledged since」）。
+
+d8 與 d9 讀的 `KP_HANDOFF_DECLARATIONS` 一定要有（沒有宣告時是 `{}`），否則 `api`、`enforce`、`declare`
+都不啟動。`restore` 或某個 `retire` 低於已套用的編號（包括套用過之後把 `restore` 拿掉）時什麼都不套用，
+印出的那一行帶 `reason` `DECLARATION_STALE`，這次執行以 1 結束（§7.4 Declarations「A number once declared
+stays in the value」）。
 
 ```mermaid
 stateDiagram-v2
@@ -674,9 +694,12 @@ stateDiagram-v2
 
 ### e. Source 看到的（規格已定，尚未實作）
 
-**本節的狀態都還沒實作。** Source 看到的狀態（ADR-0017）由 #332、#333、#334 建；它們改讀 handoff
-紀錄要等 #412 與 #414。在那之前 api 照規格 §5.5、§5.6、§7.1、§8 開頭連結的舊版回答。owner 的回報
-透過下面這些規則變成 Source 看到的狀態；owner 不需要自己算。
+**本節的狀態還沒實作，y10 除外。** handoff 紀錄已經有了（#412），但規格說「Until #414 nothing a Source
+sees and no judgment reads the records」（§7.4 開頭）：readiness 與刪除判定改讀紀錄是 #414，`process`
+request 的列、readiness 的新值與 `delete` request 的列是 #332、#333、#334（在 #414 之後）。在那之前 api
+照規格 §5.5、§5.6、§7.1、§8 開頭連結的舊版回答，刪除判定不等新協定 owner 的移除 ack。y10（平台資料庫的
+restore 已宣告、還沒套用時 `enforce` 不判定）已由 #412 建好。owner 的回報透過下面這些規則變成 Source
+看到的狀態；owner 不需要自己算。
 
 規則的根據：一個 projection 對一份文件「serve」的是它在文件目前 Resource 的紀錄裡的 Served：最後一個
 寫入 `done` 的版本，寫新版期間、`skipped` 之後、Reset 之後都保留，直到一個移除的 `done` 清掉它
@@ -865,13 +888,13 @@ lost），所以連線中斷、`429` 與 `5xx` 由 client 重送；仍被拒的�
 
 | 呼叫 | 用途 | 對應的規格呼叫 |
 |---|---|---|
-| `take(limit)` | 拿現在欠著的文件，最多 `limit` 份；移除先、日常更新次、大量工作最後（C5）。每份是一個 `Work`：`uid`、`resource_id`、`kind`、要寫的 `canonical_revision_id`（移除時是 `None`）。`kind` 是 `removal`、`update`、`redo`（宣告的 Redo）或 `bulk`（Reset 之後重交的寫入、新加入的 projection 的補齊）。空的答案表示現在沒有欠的 | `take`：`POST /handoff/v1/offers` |
+| `take(limit)` | 拿現在欠著的文件，最多 `limit` 份；移除先、日常更新次、大量工作最後（C5）。每份是一個 `Work`：`uid`、`resource_id`、`kind`、要寫的 `canonical_revision_id`（移除時是 `None`）。`kind` 是 `removal`、`update`、`redo`（宣告的 Redo）或 `bulk`（Reset 之後重交的寫入、新加入的 projection 的補齊、平台自己開的 request 產生的新版本；取代撤回版本的修訂是 `update`）。空的答案表示現在沒有欠的 | `take`：`POST /handoff/v1/offers` |
 | `content()`、`artifact()` | 讀那一版的 Canonical content 與產物，用的是規格 §5.9 的兩個讀取 | `GET /read/v1/documents/...` |
 | `confirm(works)` | **每次**寫入自己的儲存之前問平台，移除也一樣，儲存已經有那一版時也一樣。逐份回一個 `Confirmation`：`answer` 是 `Answer.WRITE`（現在寫）、`Answer.DONE`（已經 ack，丟掉工作，不回報）或 `Answer.DISCARD`（丟掉工作，不回報；還欠著的話平台會再交）；`time_left()` 是寫入還剩幾秒，一律在寫入時讀，見下面〈寫入的期限〉。平台回答時已經沒有時間的 `write` 回成 `DISCARD`；`WRITE` 到寫入時仍可能沒有時間 | `confirm`：`POST /handoff/v1/confirmations` |
 | `done(works)` | 寫好了（發布出去的內容已經反映它），或移除完成。這就是 ack（B4）。只在同一份 `Work` 的 `confirm` 回 `write` 之後送 | `report`，`outcome` 為 `done` |
 | `skipped(works, reason, cause)` | 刻意不寫這一版；也是 ack。移除不能 `skipped` | `report`，`outcome` 為 `skipped` |
 | `failed(works, reason)` | 失敗；平台之後再交，間隔一次比一次長（B6） | `report`，`outcome` 為 `failed` |
-| `working(works, stage, progress)` | 還在做；平台多等一個等待時限（B5）。Source 看得到 `stage` 與 `progress`，所以不要放別份文件的資訊；`failed` 的原因也一樣。`confirm` 回 `write` 之後的 write window 不能延長 | `working`：`POST /handoff/v1/progress` |
+| `working(works, stage, progress)` | 還在做；平台多等一個等待時限（B5）。Source 看得到 `stage` 與 `progress`，所以不要放別份文件的資訊；`failed` 的原因也一樣。`confirm` 回 `write` 之後的 write window 不能延長。沒帶 `stage` 或 `progress` 的呼叫會清掉 Source 看到的值（client 把兩者都送成 null），所以只為延長等待的呼叫要再帶一次 | `working`：`POST /handoff/v1/progress` |
 | `declare_reset(number)`、`declare_redo(number)`、`get_summary()` | 團隊的兩個宣告與 summary，見下面〈團隊的兩個宣告〉 | `POST /handoff/v1/resets`、`POST /handoff/v1/redos`、`GET /handoff/v1/summary` |
 
 回報與 `confirm` 都把拿到的 `Work` 原樣交回（owner 自己組出來的 `Work` 沒有 token，兩個實作都丟
@@ -1103,7 +1126,7 @@ def platform(clock: Clock) -> FakePlatform:
 
 | # | `FakePlatform` | 規格或真的 api |
 |---|---|---|
-| 1 | `status()` 的列：交付中是 `processing`，ack 後是 `done` | 交付中是 `waiting`（帶 `details`），寫入 ack 後是 `served`（§5.5）；真的 api 的列由 #414 改讀紀錄 |
+| 1 | `status()` 的列：交付中是 `processing`，ack 後是 `done` | 交付中是 `waiting`（帶 `details`），寫入 ack 後是 `served`（§5.5）；真的 api 的列由 #332 建（在 #414 之後） |
 | 2 | Reset 之後，已經移除的文件的列在移除再被 ack 之前顯示 `waiting` | G1：「so a Reset changes no row」；已顯示 `deleted` 的文件仍是 `deleted`（F5） |
 | 3 | `declare_redo` 之後 `redo` 交付立刻出現，`get_summary()` 的 `raising` 永遠是 0 | Redo 之後，`redo` 交付要等 CronJob `kp-admission declare` 逐份文件 raise 過才出現（§7.4 The record）：等 `get_summary()` 的 `raising` 歸零。`raising` 也算 Knowledge Profile 的變更還沒走到的文件，包括 Knowledge Profile 指名這個 projection 之後、第一次 `declare` 之前 Source 的每份文件 |
 | 4 | 不是它交出的 token 丟 `PlatformError(400, "INVALID_ARGUMENT")` | 簽章不符或別的 projection 的 token，整個呼叫 `400`（§7.4 Offers） |
@@ -1111,16 +1134,23 @@ def platform(clock: Clock) -> FakePlatform:
 
 ### 現況：今天能跑什麼，什麼在等哪張票
 
+今天（`dev`，2026-12-07）團隊能跑：兩個範例 owner 對 `FakePlatform`，也對真的 `api`（`HandoffClient`）；
+兩個團隊宣告與 summary；平台的 restore 與退役宣告（CronJob `kp-admission declare`）。還不能依賴的：
+Source 看到的狀態與刪除判定。規格說「Until #414 nothing a Source sees and no judgment reads the
+records」：在 #414 之前，文件的 readiness 不反映你的 ack，刪除判定也不等你的移除 ack。
+
 | 項目 | 今天（`dev`） | 等 |
 |---|---|---|
 | owner 介面 `kp_sdk.handoff` | 有（#407、#413） | 無 |
 | 記憶體裡的平台 `kp_sdk.fake_platform` | 有；不是契約，差異見上表 | 無 |
-| SDK 對真的 api 的 client `kp_sdk.handoff_client` | 有（#413）：四個呼叫與三個宣告呼叫都對真的 api 測過 | 無 |
+| SDK 對真的 api 的 client `kp_sdk.handoff_client` | 有（#413，2026-12-07）：四個呼叫與三個宣告呼叫都對真的 api 測過 | 無 |
 | 兩個範例與它們的測試 | 有；CI 對 `FakePlatform` 跑，主要的兩個測試也對真的 api 跑 | 無 |
-| 平台的紀錄、`take`、`working`、`confirm`、`report` | 有（#412 第一片） | 無 |
-| 宣告、`get_summary`、CronJob `kp-admission declare`、handoff 的 gauge | 有（#412 第二片） | 無 |
+| 平台的紀錄、`take`、`working`、`confirm`、`report` | 有（#412，2026-12-07） | 無 |
+| 宣告、`get_summary`、CronJob `kp-admission declare`、handoff 的 gauge | 有（#412，2026-12-07） | 無 |
+| 平台資料庫的 restore 還沒套用時 `enforce` 不判定（y10） | 有（#412） | 無 |
+| rebind 的兩筆紀錄 | 沒有；pilot 沒有 rebind | #205 |
 | readiness 的 serving 部分與刪除判定改讀紀錄；reference projection 改用 SDK 拿交付 | 沒有；在那之前照舊協定判定 | #414（在 #412、#413 之後） |
-| 移除舊協定（規格 §14 的 I7c） | api 今天照舊協定回答 | #415（在 #414 之後） |
-| Source 看到的狀態（ADR-0017：`process` request 的列、readiness 的新值、`deleting` 與 `deleted`） | 沒有 | #332、#333、#334 |
+| 移除舊協定（規格 §14 的 I7c） | api 今天也照舊協定回答 | #415（在 #414 之後） |
+| Source 看到的狀態（ADR-0017：`process` request 的列、readiness 的新值、`deleting` 與 `deleted`） | 沒有 | #332、#333、#334（在 #414 之後） |
 
-依據：規格 §14 的票表（I7 到 I7d、I6 到 I6b）與 §7.4 開頭。
+依據：規格 §14 的票表（I7 到 I7d、I6 到 I6b），以及已合併的 #412 與 #413（2026-12-07）；規格 §7.4 開頭的建置狀態跟著 #414 更正。
