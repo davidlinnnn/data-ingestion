@@ -498,6 +498,23 @@ the sixth is a consequence it did not test.
 
 ## Open
 
+Dated note, 2026-12-06: [#408](https://github.com/davidlinnnn/data-ingestion/issues/408)
+wrote the protocol into the
+[specification's §7.4](../design/knowledge-platform-admission-spec.md#74-projection-reports)
+and answered the items below that name it; each answer is marked *decided
+here* there. The answer to a write in another worker's window is `discard`.
+A restored projection reopens its query side when `reset_pending` is 0.
+The restore's integer stays recorded in the platform's database, and its
+application again after a rewind is intended, because each application mints
+a new generation. The platform does not read its own feed for the handoff: a
+single Document's change raises its records in its own transaction, and the
+confirmation computes the target from the current state. The declarations are
+`POST /handoff/v1/resets`, `POST /handoff/v1/redos` and
+`KP_HANDOFF_DECLARATIONS`, applied by `kp-admission declare`. Records are
+kept until a projection's retirement; purging them is #264's.
+`start_deadline_s` does not apply to a projection. The values of F6 stay
+provisional.
+
 - Writing the protocol into the specification and opening the implementation
   tickets ([#408](https://github.com/davidlinnnn/data-ingestion/issues/408)).
 - When a restored projection may reopen its query side (#408). The main

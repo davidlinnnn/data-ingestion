@@ -2,6 +2,8 @@
 
 **Status:** design result of [#57](https://github.com/davidlinnnn/data-ingestion/issues/57)（2026-11-23）。這份文件不隨之後的決定修改，除非文中有加上日期的註記；決定以 [wayfinder map](https://github.com/davidlinnnn/data-ingestion/issues/52) 與它的票為準。
 
+**2026-12-06 註記（[ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md)，#408）：** 本文寫 projection 讀 Change Feed、回報 cursor、bootstrap、repair view 或 Build 的情境，描述的是現行實作的協定。新協定裡 projection 向平台要它欠著的文件，平台在還原之後由宣告（Reset）把每份文件再交一次，見[規格 §7.4](knowledge-platform-admission-spec.md#74-projection-reports)；尚未實作。
+
 [Canonical persistence 設計結果](knowledge-platform-canonical-persistence.md)的附件，兩個部分：
 
 1. 跨界檢查（#57 範圍 9）：地圖要求的八個情境，各自對到哪些決策、由誰負責、在哪裡驗證。
