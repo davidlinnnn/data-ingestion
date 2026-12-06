@@ -1,5 +1,7 @@
 # #374 Markdown `main` at 20 MB, end to end
 
+> The limit is 5 MB since the user's ruling of 2026-12-06: [#402](../402/README.md) has the 5 MB run. This page is the record of the 20 MB one.
+
 What #374 changed:
 
 - **The limit.** The draft profile `markdown@1` (`tests/profiles/markdown-dev.yaml`) takes a `main`

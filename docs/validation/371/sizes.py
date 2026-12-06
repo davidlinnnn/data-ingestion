@@ -2,6 +2,8 @@
 overview) run in process against the DEV fake of the summary model (tests/summary.py). No model
 is called.
 
+Sizes here are decimal (MB x 10^6 bytes); #402's shapes.py checks the 5 x 2^20-byte limit.
+
     PYTHONPATH=. uv run --frozen python docs/validation/371/sizes.py [--words N] [MB ...]
 
 --words sets the fake's sentence length in words (default its own 12; the map prompt asks for
