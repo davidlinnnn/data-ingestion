@@ -366,7 +366,7 @@ async def test_no_judgment_and_no_gauge_while_a_declared_restore_is_not_applied(
     assert await deletion.enforce(conn, now, restore=1) == {"enforced": 1}
 
 
-REASONS = {"held"}  # the gauge's labels, every one written on every judging run
+REASONS = {"held", "silent", "reset"}  # the gauge's labels, every one written on every judging run
 
 
 async def unenforced(conn, now: datetime) -> dict[str, float | None]:
@@ -399,10 +399,36 @@ async def overdue(conn) -> str:
 async def test_unenforced_reason_held(conn):
     await overdue(conn)
 
-    assert await unenforced(conn, datetime.now(UTC)) == {"held": 1}
+    assert await unenforced(conn, datetime.now(UTC)) == {"held": 1, "silent": 0, "reset": 0}
     assert REGISTRY.get_sample_value(
         "kp_admission_job_last_run_timestamp_seconds", {"job": "enforce"}
     )
+
+
+async def test_unenforced_reason_silent(conn):
+    """F4: held by a projection that has not pulled for 15 minutes, read as
+    kp_handoff_seconds_since_pull reads it."""
+    await overdue(conn)
+    later = datetime.now(UTC) + timedelta(minutes=15, seconds=1)
+
+    assert await unenforced(conn, later) == {"held": 0, "silent": 1, "reset": 0}
+
+
+async def test_unenforced_reason_reset(conn):
+    """F5: held by a reset the projection has not acknowledged the Document again since; the
+    Document it never confirmed counts as reset too, until its removal is acknowledged."""
+    await overdue(conn)
+    await handoff_declare.reset(conn, "retrieval", 1, datetime.now(UTC))
+
+    assert await unenforced(conn, datetime.now(UTC)) == {"held": 0, "silent": 0, "reset": 2}
+
+
+async def test_a_deletion_counts_once_silent_first_then_reset(conn):
+    await overdue(conn)
+    await handoff_declare.reset(conn, "retrieval", 1, datetime.now(UTC))
+    later = datetime.now(UTC) + timedelta(minutes=15, seconds=1)
+
+    assert await unenforced(conn, later) == {"held": 0, "silent": 2, "reset": 0}
 
 
 async def test_4_a_platform_failure_resent_and_scanned_has_one_rerun_at_a_time(
