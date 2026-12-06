@@ -6,15 +6,33 @@ Each call is safe to repeat (§7.4: a lost answer is asked again, a report sent 
 connection, a 429 or a 5xx is sent again as `ProjectionClient` does; what is still refused
 raises kp_sdk.PlatformError. A list longer than the platform's 1000 items goes in several calls,
 and an empty one makes no call. It depends on httpx and the standard library only.
+
+What the platform's answers carry beyond the owner interface stays here: an answer's
+`write_within_s` becomes `Answer.write_within`, counted from when the confirmation was sent
+(§7.4 Confirmations); an item `refused` is returned and logged, one `taken` or `ignored` is not.
+The error block of `failed` and `skipped` (§7.3) is filled from the owner's `reason`: `domain`
+is the projection's name, `message` the reason again, `retryable` true for `failed` and false
+for `skipped`, whose `cause` goes in `metadata.cause`.
 """
 
 import asyncio
+import time
 from collections.abc import Awaitable, Callable, Sequence
 from typing import Any
 
 import httpx
 
-from kp_sdk.handoff import Answer, Kind, Progress, Work, _check
+from kp_sdk.handoff import (
+    Answer,
+    Declared,
+    Kind,
+    Progress,
+    Refused,
+    Summary,
+    Work,
+    _check,
+    _refused,
+)
 from kp_sdk.projection import ProjectionClient, Served
 
 _MOST = 1000  # items per call (§7.4)
@@ -75,19 +93,23 @@ class HandoffClient:
         _check(works)
         answers = []
         for part in _parts(works):
+            sent = time.monotonic()
             body = {"tokens": [w._handle for w in part]}
-            answers += (await self._post("/handoff/v1/confirmations", body))["answers"]
-        return [Answer(a["answer"]) for a in answers]
+            listed = (await self._post("/handoff/v1/confirmations", body))["answers"]
+            left = sent - time.monotonic()  # the owner's deadline is the sending plus the answer
+            for a in listed:
+                answers.append(Answer(a["answer"], max(0.0, a.get("write_within_s", 0) + left)))
+        return answers
 
-    async def done(self, works: Sequence[Work]) -> None:
-        await self._report(works, "done", None)
+    async def done(self, works: Sequence[Work]) -> list[Refused]:
+        return await self._report(works, "done", None)
 
-    async def skipped(self, works: Sequence[Work], reason: str, cause: str) -> None:
+    async def skipped(self, works: Sequence[Work], reason: str, cause: str) -> list[Refused]:
         error = self._error(reason, retryable=False) | {"metadata": {"cause": cause}}
-        await self._report(works, "skipped", error)
+        return await self._report(works, "skipped", error)
 
-    async def failed(self, works: Sequence[Work], reason: str) -> None:
-        await self._report(works, "failed", self._error(reason, retryable=True))
+    async def failed(self, works: Sequence[Work], reason: str) -> list[Refused]:
+        return await self._report(works, "failed", self._error(reason, retryable=True))
 
     async def working(
         self, works: Sequence[Work], stage: str | None = None, progress: Progress | None = None
@@ -98,17 +120,39 @@ class HandoffClient:
             items = [{"token": w._handle, "stage": stage, "progress": shown} for w in part]
             await self._post("/handoff/v1/progress", {"items": items})
 
+    async def declare_reset(self, n: int) -> Declared:
+        return Declared(**await self._post("/handoff/v1/resets", {"number": n}))
+
+    async def declare_redo(self, n: int) -> Declared:
+        return Declared(**await self._post("/handoff/v1/redos", {"number": n}))
+
+    async def get_summary(self) -> Summary:
+        body = (await self._api._call("GET", "/handoff/v1/summary")).json()
+        return Summary(
+            owed=body["owed"],
+            raising=body["raising"],
+            reset_pending=body["reset_pending"],
+            redo_count=body["redo_count"],
+            declarations=body["declarations"],
+            configured=body["registration"],
+        )
+
     def _error(self, reason: str, retryable: bool) -> dict[str, Any]:
         """The error block of §7.3 from the owner's reason: the projection's name is its domain."""
         return {"domain": self._projection, "reason": reason, "message": reason,
                 "retryable": retryable}  # fmt: skip
 
-    async def _report(self, works: Sequence[Work], outcome: str, error: dict | None) -> None:
+    async def _report(
+        self, works: Sequence[Work], outcome: str, error: dict | None
+    ) -> list[Refused]:
         _check(works)
         extra = {} if error is None else {"error": error}
+        reasons = []
         for part in _parts(works):
             items = [{"token": w._handle, "outcome": outcome} | extra for w in part]
-            await self._post("/handoff/v1/reports", {"items": items})
+            results = (await self._post("/handoff/v1/reports", {"items": items}))["results"]
+            reasons += [r.get("reason", "") if r["result"] == "refused" else None for r in results]
+        return _refused(works, reasons)
 
     async def _post(self, path: str, body: dict[str, Any]) -> dict[str, Any]:
         return (await self._api._call("POST", path, json=body)).json()

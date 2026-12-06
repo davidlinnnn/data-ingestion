@@ -17,7 +17,17 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 
 from kp_sdk import PlatformError
-from kp_sdk.handoff import Answer, Kind, Progress, Work, _check
+from kp_sdk.handoff import (
+    Answer,
+    Declared,
+    Kind,
+    Progress,
+    Refused,
+    Summary,
+    Work,
+    _check,
+    _refused,
+)
 from kp_sdk.projection import Served
 
 # After k failures in a row the next offer waits RETRY_S × 2^(k-1), at most these (§7.4 Reports).
@@ -108,6 +118,7 @@ class FakePlatform:
         self._wait, self._write_within, self._now = wait, write_within, now
         self._removal_wait = wait if removal_wait is None else removal_wait
         self._generation = uuid.uuid4().hex
+        self._declared = {"reset": 0, "redo": 0}
         self._records: dict[tuple[str, str], _Record] = {}
         self._tokens: dict[str, _Token] = {}
         self._bodies: dict[tuple[str, str], bytes] = {}
@@ -164,21 +175,6 @@ class FakePlatform:
             if r.last_end == "failed":
                 return Row("failed", reason=r.last_error)
             return Row("waiting")
-
-    def redo_all(self) -> None:
-        """The team declares "redo everything" (C6): each record whose target is a revision
-        gets a new `seq` and is offered as REDO; no removal is offered again."""
-        with self._lock:
-            now = self._now()
-            for r in self._records.values():
-                if r.target is not None:
-                    self._raise(r, r.target, Kind.REDO, now, again=True)
-
-    def restored(self) -> None:
-        """The team declares a Reset (B3′, F8): a new generation, so every acknowledgement is
-        void and every record, removals included, is offered again."""
-        with self._lock:
-            self._generation = uuid.uuid4().hex
 
     # Handoff
 
@@ -237,18 +233,19 @@ class FakePlatform:
                         r.offer_no, r.offer_state, r.offer_due = t.offer, "writing", r.window_end
                         r.retry_after(r.window_end, r.failures + 1)
                         r.possibly_held = True
-                    answers.append(Answer.WRITE)
+                    left = int((r.window_end or now) - now)  # whole seconds, as on the platform
+                    answers.append(Answer("write", float(left)))
                 r.derive(now)
             return answers
 
-    async def done(self, works: Sequence[Work]) -> None:
-        self._report(works, "done", None)
+    async def done(self, works: Sequence[Work]) -> list[Refused]:
+        return _refused(works, self._report(works, "done", None))
 
-    async def skipped(self, works: Sequence[Work], reason: str, cause: str) -> None:
-        self._report(works, "skipped", f"{reason} ({cause})")
+    async def skipped(self, works: Sequence[Work], reason: str, cause: str) -> list[Refused]:
+        return _refused(works, self._report(works, "skipped", f"{reason} ({cause})"))
 
-    async def failed(self, works: Sequence[Work], reason: str) -> None:
-        self._report(works, "failed", reason)
+    async def failed(self, works: Sequence[Work], reason: str) -> list[Refused]:
+        return _refused(works, self._report(works, "failed", reason))
 
     async def working(
         self, works: Sequence[Work], stage: str | None = None, progress: Progress | None = None
@@ -261,6 +258,55 @@ class FakePlatform:
                     r.offer_due = now + self._wait_for(r)
                     r.retry_after(r.offer_due, r.failures + 1)
                     r.stage, r.progress = stage, progress
+
+    async def declare_reset(self, n: int) -> Declared:
+        """A new generation: every record counts as reset when it is next touched (F8)."""
+        with self._lock:
+            if not self._declare("reset", n):
+                return Declared(False, 0)
+            self._generation = uuid.uuid4().hex
+            return Declared(True, len(self._records))
+
+    async def declare_redo(self, n: int) -> Declared:
+        with self._lock:
+            if not self._declare("redo", n):
+                return Declared(False, 0)
+            now, redone = self._now(), 0
+            for r in self._records.values():
+                if r.target is not None:
+                    self._raise(r, r.target, Kind.REDO, now, again=True)
+                    redone += 1
+            return Declared(True, redone)
+
+    async def get_summary(self) -> Summary:
+        with self._lock:
+            now = self._now()
+            owed: dict[str, int] = dict.fromkeys(("removal", "update", "redo", "bulk"), 0)
+            for r in self._records.values():
+                if self._touched(r, now).owed():
+                    owed["removal" if r.target is None else r.kind.value] += 1
+            return Summary(
+                owed=owed,
+                raising=0,  # the fake raises each record at once
+                reset_pending=sum(r.reset_unacked for r in self._records.values()),
+                redo_count=sum(r.target is not None for r in self._records.values()),
+                declarations=dict(self._declared),
+                configured={
+                    "wait_s": int(self._wait),
+                    "removal_wait_s": int(self._removal_wait),
+                    "write_window_s": int(self._write_within),
+                },
+            )
+
+    def _declare(self, declaration: str, n: int) -> bool:
+        """Whether `n` is applied: above the last one; the same again is not; lower is a 409."""
+        if n < self._declared[declaration]:
+            message = f"{declaration} {self._declared[declaration]} is applied already."
+            raise PlatformError(409, "DECLARATION_STALE", message, None)
+        if n == self._declared[declaration]:
+            return False
+        self._declared[declaration] = n
+        return True
 
     def _report(self, works: Sequence[Work], outcome: str, error: str | None) -> list[str | None]:
         """Each item's refusal reason, None when taken or ignored (§7.4 Reports)."""

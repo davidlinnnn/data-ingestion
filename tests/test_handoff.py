@@ -9,13 +9,16 @@ import asyncio
 import dataclasses
 import inspect
 import itertools
+import logging
 import threading
 import time
 
 import pytest
 
+from kp_sdk import PlatformError
 from kp_sdk.fake_platform import FakePlatform, Row
-from kp_sdk.handoff import Answer, Handoff, Kind, Progress, Work
+from kp_sdk.handoff import Answer, Declared, Handoff, Kind, Progress, Refused, Summary, Work
+from kp_sdk.handoff_client import HandoffClient
 from kp_sdk.projection import ProjectionClient
 from tests.handoff_sides import (  # noqa: F401 (fixtures)
     REMOVAL_WAIT,
@@ -235,11 +238,12 @@ async def test_a_document_moved_to_another_resource_owes_a_removal_and_a_write(h
     assert [(w.resource_id, w.kind) for w in works] == [("r1", Kind.REMOVAL), ("r2", Kind.UPDATE)]
 
 
-async def test_redo_all_offers_every_document_again_after_removals_and_updates(handoff, source):
+async def test_a_redo_offers_every_document_again_after_removals_and_updates(handoff, source):
+    source.needs_declarations()
     for uid in ("d1", "d2", "d3", "d4"):
         await source.publish(uid, "r1", "crv-1", b"x")
     await written(handoff, await handoff.take(4))
-    await source.redo_all()
+    assert await handoff.declare_redo(1) == Declared(applied=True, records=4)
     await source.delete("d2")
     await source.publish("d3", "r1", "crv-2", b"y")
     assert source.owed(await handoff.take(10)) == [
@@ -251,17 +255,19 @@ async def test_redo_all_offers_every_document_again_after_removals_and_updates(h
     assert source.shows("d1", "r1", "done")  # a Source sees no change (C6)
 
 
-async def test_a_declared_restore_offers_every_document_and_every_removal_again(handoff, source):
+async def test_a_reset_offers_every_document_and_every_removal_again(handoff, source):
+    source.needs_declarations()
     await source.publish("d1", "r1", "crv-1", b"x")
     await source.publish("d2", "r1", "crv-1", b"x")
     await written(handoff, await handoff.take(2))
     await source.delete("d2")
     await written(handoff, await handoff.take())
-    await source.restored()
-    assert source.owed(await handoff.take(10)) == [
-        ("d2", Kind.REMOVAL, None),
-        ("d1", Kind.BULK, "crv-1"),
-    ]
+    assert (await handoff.declare_reset(1)).applied
+    assert (await handoff.get_summary()).reset_pending == 2
+    works = await handoff.take(10)
+    assert source.owed(works) == [("d2", Kind.REMOVAL, None), ("d1", Kind.BULK, "crv-1")]
+    await written(handoff, works)  # the store matches: it confirms and acknowledges again
+    assert (await handoff.get_summary()).reset_pending == 0
 
 
 async def test_a_skipped_document_is_acknowledged(handoff, source):
@@ -341,14 +347,18 @@ BANNED = ("cursor", "position", "seq", "offset", "number", "regist", "build", "l
 BANNED += ("expir", "timer", "attempt", "epoch")
 
 
+ANSWERS = (Answer.WRITE, Answer.DISCARD, Answer.DONE)
+
+
 def owner_facing_names() -> set[str]:
     """Every public name an owner meets: types, their fields and members, calls and parameters."""
-    names = {"Handoff", "Work", "Kind", "Answer", "Progress", "FakePlatform", "Row"}
-    for enum in (Kind, Answer):
-        names |= {m.value for m in enum} | {m.name.lower() for m in enum}
-    for kind in (Work, Progress, Row):
+    names = {"Handoff", "Work", "Kind", "Answer", "Progress", "Refused", "Declared", "Summary"}
+    names |= {"FakePlatform", "Row", "HandoffClient"}
+    names |= {m.value for m in Kind} | {m.name.lower() for m in Kind}
+    names |= {a.value for a in ANSWERS} | {"write", "discard", "done"}
+    for kind in (Work, Answer, Progress, Refused, Declared, Summary, Row):
         names |= {f.name for f in dataclasses.fields(kind) if not f.name.startswith("_")}
-    for kind in (Handoff, FakePlatform):
+    for kind in (Handoff, FakePlatform, HandoffClient):
         for name, member in vars(kind).items():
             if not name.startswith("_") and inspect.isfunction(member):
                 names |= {name, *inspect.signature(member).parameters}
@@ -389,14 +399,92 @@ async def test_a_report_of_a_work_rebuilt_by_the_owner_is_refused(handoff, sourc
         await handoff.failed([Work(work.uid, work.resource_id, work.kind, "crv-1")], "BOOM")
 
 
-async def test_redo_all_offers_no_removal_again_but_voiding_the_acknowledgements_does(
-    handoff, source
-):
+async def test_a_redo_offers_no_removal_again_but_a_reset_does(handoff, source):
+    source.needs_declarations()
     await source.publish("d1", "r1", "crv-1", b"x")
     await written(handoff, await handoff.take())
     await source.delete("d1")
     await written(handoff, await handoff.take())
-    await source.redo_all()
+    await handoff.declare_redo(1)
     assert await handoff.take() == []  # a removal a program error undid is not repaired (F8)
-    await source.restored()
+    await handoff.declare_reset(1)
     assert source.owed(await handoff.take()) == [("d1", Kind.REMOVAL, None)]
+
+
+async def test_a_declaration_sent_again_is_not_applied_and_a_lower_one_is_an_error(handoff, source):
+    source.needs_declarations()
+    await source.publish("d1", "r1", "crv-1", b"x")
+    await source.publish("d2", "r1", "crv-1", b"x")
+    await written(handoff, await handoff.take(2))
+    summary = await handoff.get_summary()
+    assert (summary.redo_count, summary.declarations) == (2, {"reset": 0, "redo": 0})
+    assert summary.configured == {
+        "wait_s": WAIT,
+        "removal_wait_s": REMOVAL_WAIT,
+        "write_window_s": WINDOW,
+    }
+    assert await handoff.declare_redo(2) == Declared(applied=True, records=2)
+    assert (await handoff.declare_redo(2)).applied is False
+    with pytest.raises(PlatformError) as stale:
+        await handoff.declare_redo(1)
+    assert (stale.value.status, stale.value.reason) == (409, "DECLARATION_STALE")
+    assert (await handoff.declare_reset(1)).applied
+    assert (await handoff.declare_reset(1)).applied is False
+    summary = await handoff.get_summary()
+    assert summary.declarations == {"reset": 1, "redo": 2}
+    assert summary.owed == {"removal": 0, "update": 0, "redo": 0, "bulk": 2}
+    assert summary.raising == 0
+
+
+async def test_an_unconfirmed_done_is_refused_visibly_and_changes_nothing(handoff, source, caplog):
+    await source.publish("d1", "r1", "crv-1", b"x")
+    [work] = await handoff.take()
+    caplog.set_level(logging.WARNING, "kp_sdk.handoff")
+    assert await handoff.done([work]) == [Refused(work, "UNCONFIRMED")]
+    [line] = [r for r in caplog.records if r.name == "kp_sdk.handoff"]
+    assert line.levelno == logging.WARNING
+    logged = line.getMessage()
+    assert "d1" in logged and "r1" in logged and "UNCONFIRMED" in logged
+    assert work._handle not in logged + str(line.__dict__)
+    assert await handoff.take() == []  # still this offer's
+    await written(handoff, [work])
+    assert await handoff.done([work]) == []  # a resend
+
+
+async def test_a_removal_cannot_be_skipped(handoff, source):
+    await source.publish("d1", "r1", "crv-1", b"x")
+    await written(handoff, await handoff.take())
+    await source.delete("d1")
+    [removal] = await handoff.take()
+    assert await handoff.skipped([removal], "EMPTY", "source") == [
+        Refused(removal, "REMOVAL_NOT_SKIPPABLE")
+    ]
+    await written(handoff, [removal])
+
+
+async def test_confirm_gives_the_time_left_to_write_and_none_after_the_window(
+    handoff, source, clock
+):
+    await source.publish("d1", "r1", "crv-1", b"x")
+    await source.publish("d2", "r1", "crv-1", b"x")
+    first, second = await handoff.take(2)
+    [answer] = await handoff.confirm([first])
+    assert answer == Answer.WRITE and WINDOW - 1 <= answer.write_within <= WINDOW
+    clock.now += WINDOW / 2
+    [again] = await handoff.confirm([first])  # the same window: its time left
+    assert again == Answer.WRITE and WINDOW / 2 - 1 <= again.write_within <= WINDOW / 2
+    await handoff.done([first])
+    [done] = await handoff.confirm([first])
+    assert done == Answer.DONE and done.write_within == 0
+    [late] = await handoff.confirm([second])
+    clock.now += WINDOW - 0.5  # less than a second left: the owner abandons the write
+    [last] = await handoff.confirm([second])
+    assert late.write_within > 0 and last == Answer.WRITE and last.write_within == 0
+
+
+async def test_an_empty_list_is_an_empty_answer(handoff, source):
+    assert await handoff.confirm([]) == []
+    assert await handoff.done([]) == []
+    assert await handoff.skipped([], "EMPTY", "source") == []
+    assert await handoff.failed([], "BOOM") == []
+    await handoff.working([])

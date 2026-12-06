@@ -77,11 +77,8 @@ class FakeSource:
     def label(self, canonical_revision_id: str | None) -> str | None:
         return canonical_revision_id
 
-    async def redo_all(self) -> None:
-        self.fake.redo_all()
-
-    async def restored(self) -> None:
-        self.fake.restored()
+    def needs_declarations(self) -> None:
+        """Reset, Redo and the summary: the fake has them."""
 
     def owed(self, works: Sequence[Work]) -> list[Owed]:
         return [(w.uid, w.kind, self.label(w.canonical_revision_id)) for w in works]
@@ -135,11 +132,8 @@ class ApiSource(FakeSource):
     def label(self, canonical_revision_id: str | None) -> str | None:
         return canonical_revision_id and self.labels[canonical_revision_id]
 
-    async def redo_all(self) -> None:
-        pytest.skip("#412 declarations not merged")
-
-    async def restored(self) -> None:
-        pytest.skip("#412 declarations not merged")
+    def needs_declarations(self) -> None:
+        pytest.skip("#412 declarations not merged")  # remove once their routes are on dev
 
     def shows(self, uid: str, resource_id: str, row: Row | str) -> bool:
         return True  # the rows read from the records are #414's
