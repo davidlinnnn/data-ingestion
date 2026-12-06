@@ -25,7 +25,7 @@
 | tSSO | 公司的單一登入。使用者的身分來自它發的 token |
 | admission | 平台收文件的入口。交文件分三步：宣告（列出要交的文件）、上傳檔案、finalize（確認交付） |
 | Canonical | 文件經平台處理後的標準內容。讀取端用它建立索引與頁面 |
-| Change Feed | 平台給讀取端的事件流：哪些文件新增、更新、刪除、改綁 |
+| 交接（handoff） | 平台把讀取端該有的文件交給它：讀取端向平台拿文件（寫入一個版本，或移除），寫進自己的儲存之前先問平台這次還能不能寫，寫完回報。平台記下每個讀取端確認到哪裡（admission 規格 §7.4，尚未實作） |
 | pilot | 第一個試行的部署。授權全部放行，不能當成正式環境 |
 
 ## 1. 摘要
@@ -94,7 +94,7 @@ flowchart LR
   ADM -- "check(source, place)<br/>同一個 process" --> AZ
   ADM --> DB
   ADM --> PROC
-  PROC -- "Canonical 與 Change Feed" --> PEP
+  PEP -- "交接：拿該有的文件、寫入前確認、回報<br/>讀 Canonical 內容" --> ADM
   U -- "問答、看頁面<br/>（使用者的 tSSO token）" --> PEP
   PEP -- "驗證 token<br/>取得帳號 id" --> AUTH
   PEP -- "check、list_resources<br/>（HTTP，讀取端憑證）" --> AZ
@@ -108,7 +108,7 @@ flowchart LR
 
 圖上要注意四件事：
 
-- **今天存在的只有 authz API、全放行與 Admission DB。** Resource 登記、交文件、Change Feed 與各讀取端都還沒實作，進度見 §7。
+- **各部分做到哪裡，見 §7。** 讀取端和平台之間的交接（[規格 §7.4](knowledge-platform-admission-spec.md#74-projection-reports)）還沒實作。
 - **Source 與使用者都不呼叫 authz API。** Source 只呼叫平台 API 登記 Resource 和交文件；使用者只接觸讀取端。authz API 不對外開放（§6.1），只接受登錄過的讀取端。
 - **讀取端不知道後面接的是哪一種授權來源。** request 與 response 的格式不因授權來源而變。
 - **走 GAM 路線時，誰能讀由 Source 自己在 GAM 設定，不經過平台。** 圖上沒有畫這條線；流程見 §3.2。
@@ -215,8 +215,8 @@ sequenceDiagram
   P->>DB: 文件綁定到 km 的 hr-all，建立處理請求
   P-->>K: 202：每份文件的 request_id
   P->>W: 啟動處理
-  W-->>P: Canonical 完成，寫入 Change Feed
-  Note over P,W: Retrieval 與 LLM-Wiki 從 Change Feed 取得文件，索引與頁面都帶著 Resource 的識別碼
+  W-->>P: Canonical 完成
+  Note over P,W: 平台把文件交給 Retrieval 與 LLM-Wiki（交接），索引與頁面都帶著 Resource 的識別碼
 ```
 
 | 步驟 | KM（Source）要做的 | 平台做的 |
@@ -267,7 +267,7 @@ sequenceDiagram
   X-->>R: 命中的段落
   R-->>A: 段落與出處
   A-->>U: 用這些段落產生的回答
-  Note over R,X: 索引由 Change Feed 維持：刪除、撤回、改綁在清理時限內套用
+  Note over R,X: 索引由平台交來的移除與寫入維持：刪除、撤回、改綁在清理時限內套用
 ```
 
 | 步驟 | agent 應用要做的 | Retrieval（讀取端）要做的 | 平台做的 |
@@ -277,7 +277,7 @@ sequenceDiagram
 | 取得可讀範圍 | | 呼叫 `list_resources`，帶上 `actor`，跟著 `next_cursor` 讀到最後一頁 | authz API 回傳這個使用者能讀的 Resource。pilot 回傳所有登記過的 Resource |
 | 搜尋 | | 只在清單內的 Resource 裡搜尋。清單是空的就直接回「沒有結果」 | |
 | 回傳 | 只用拿到的段落產生回答 | 回傳段落與出處。結果不跨使用者快取 | |
-| 維持索引（背景工作） | | 跟著 Change Feed：文件被刪除或撤回就移除，改綁就更新它所屬的 Resource。在清理時限內完成 | 送出事件，並判斷每個讀取端是否已經清理完成 |
+| 維持索引（背景工作） | | 向平台拿該有的文件，移除排在最前面；寫進自己的儲存之前先確認，寫完回報。文件被刪除或撤回就移除；改綁時，舊 Resource 之下移除，新 Resource 之下寫入。在清理時限內完成 | 交出移除與寫入，並依讀取端的回報判斷每個讀取端是否已經清理完成 |
 
 要點：
 
@@ -285,7 +285,7 @@ sequenceDiagram
 - **`actor` 目前只記錄，不影響結果。** 它讓稽核紀錄看得出這次查詢是經由哪個 agent 應用。
 - **回答由 agent 應用產生時**，權限已經在取得段落的那一步把關：使用者讀不到的文件不會進入 LLM 的輸入。
 - **查詢當下不向平台確認文件現況（2026-11-15 裁決，ADR-0014）。** 文件被刪除、撤回或改綁之後，在 Retrieval 清理完成之前還查得到。上限是清理時限，見 §3.6。
-- **「跟著 Change Feed」會改（2026-12-06，[ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md) 的 F3；2026-12-06 寫進[規格 §7.4](knowledge-platform-admission-spec.md#74-projection-reports)（#408），尚未實作）。** 讀取端之後不再讀 Change Feed，改由平台把移除交給它。清理的義務與清理時限不變。本文各處寫「跟著 Change Feed」或「從 Change Feed 收到事件」的地方（本節、§3.4、§3.6 與 §5 的義務清單），在新協定實作之前仍是現在的規則（實作票列在規格 §7.4 開頭，[#408](https://github.com/davidlinnnn/data-ingestion/issues/408) 開出）。
+- **交接的規則在[規格 §7.4](knowledge-platform-admission-spec.md#74-projection-reports)，還沒實作（#412 到 #415，[ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md)）。** 本節、§3.4、§3.6 與 §5 寫的交接都是這個新協定。在那之前，現行的讀取端照規格 §7.4 開頭連結的舊版本讀 Change Feed。清理的義務與清理時限不變。
 - **判定不能重用。** 同一個使用者的快取結果，再次送出前也要重新判定。
 - **MCP 的流程和本節相同。** 它是另一種入口，規則一樣。
 
@@ -294,14 +294,19 @@ sequenceDiagram
 ```mermaid
 sequenceDiagram
   autonumber
-  participant F as Change Feed
+  participant P as 平台
   participant W as LLM-Wiki（讀取端）
   actor U as 使用者 Alice
   participant I as 身分驗證元件
   participant Z as authz API
-  Note over F,W: 建頁面：背景工作，不問授權
-  F-->>W: km 的 hr-all 有文件新增或更新
+  Note over P,W: 建頁面：背景工作，不問授權
+  W->>P: 拿該有的文件
+  P-->>W: km 的 hr-all 有文件新增或更新
   W->>W: 只用同一個 Resource 的文件產生頁面，頁面記下所屬的 Resource
+  W->>P: 寫入前確認
+  P-->>W: write
+  W->>W: 寫入頁面
+  W->>P: 回報 done
   Note over W,Z: 讀頁面：每次都問
   U->>W: 開啟頁面「請假規定」
   W->>I: 驗證 token
@@ -317,17 +322,22 @@ sequenceDiagram
     Z-->>W: 503
     W-->>U: 錯誤訊息，不含內容
   end
-  Note over F,W: 文件被刪除、撤回或改綁：背景清理，有時限
-  F-->>W: km 的 hr-all 有文件被刪除
-  W->>W: 在清理時限內，重建或移除用到這份文件的頁面
+  Note over P,W: 文件被刪除、撤回或改綁：背景清理，有時限
+  W->>P: 拿該有的文件，移除排在最前面
+  P-->>W: km 的 hr-all 有文件要移除
+  W->>W: 重新產生用到這份文件的頁面
+  W->>P: 寫入前確認
+  P-->>W: write
+  W->>W: 在清理時限內，換掉或移除這些頁面
+  W->>P: 回報 done
 ```
 
 | 階段 | LLM-Wiki 要做的 | 平台做的 |
 |---|---|---|
-| 建頁面 | 一個 Resource 的文件只用來產生這個 Resource 的頁面，不跨 Resource 合成。每個頁面記下它所屬 Resource 的識別碼，以及它用了哪些文件 | 經 Change Feed 提供文件與它所屬的 Resource |
+| 建頁面 | 一個 Resource 的文件只用來產生這個 Resource 的頁面，不跨 Resource 合成。每個頁面記下它所屬 Resource 的識別碼，以及它用了哪些文件 | 交出文件與它所屬的 Resource（交接，規格 §7.4） |
 | 讀單一頁面 | 驗證使用者身分，對頁面所屬的 Resource 呼叫 `check`，`allow` 才給內容 | 回傳判定 |
 | 列出或搜尋頁面 | 做法和 §3.3 相同：先呼叫 `list_resources`，只列出清單內 Resource 的頁面 | 回傳可讀範圍 |
-| 文件被刪除、撤回或改綁 | 從 Change Feed 收到事件後，在清理時限內重建或移除用到這份文件的頁面。清理完成前，頁面可以照常提供；讀頁面時不用逐一檢查來源文件 | 送出事件，並判斷每個讀取端是否已經清理完成 |
+| 文件被刪除、撤回或改綁 | 平台交來移除後，在清理時限內重建或移除用到這份文件的頁面，寫入前先確認，寫完回報。清理完成前，頁面可以照常提供；讀頁面時不用逐一檢查來源文件 | 交出移除，並依讀取端的回報判斷每個讀取端是否已經清理完成 |
 
 要點：
 
@@ -370,8 +380,8 @@ sequenceDiagram
 | 事件 | 誰做什麼 | 讀取端要做的 | 多久生效 |
 |---|---|---|---|
 | 使用者被移出 space（GAM 路線） | KM 在 GAM 移除，不用通知平台 | 不用做事 | GAM 的延遲上限過後，判定就會反映。數值待 #86 確認、#56 接受 |
-| 文件被刪除或撤回 | Source 呼叫刪除（規格 §8）；撤回的做法由 #56 定 | 從 Change Feed 收到事件後，移除索引裡的內容，重建或移除用到它的頁面 | 清理時限以內。清理完成前，內容還查得到 |
-| 文件改綁到另一個 Resource | Source 呼叫改綁（#205） | 從 Change Feed 收到事件後，更新索引裡它所屬的 Resource，重建受影響的頁面 | 清理時限以內。清理完成前，舊 Resource 的讀者還看得到 |
+| 文件被刪除或撤回 | Source 呼叫刪除（規格 §8）；撤回的做法由 #56 定 | 平台交來移除後，移除索引裡的內容，重建或移除用到它的頁面 | 清理時限以內。清理完成前，內容還查得到 |
+| 文件改綁到另一個 Resource | Source 呼叫改綁（#205） | 平台交來舊 Resource 之下的移除與新 Resource 之下的寫入後，更新索引裡它所屬的 Resource，重建受影響的頁面 | 清理時限以內。清理完成前，舊 Resource 的讀者還看得到 |
 | 刪除 Resource | Source 先刪除或搬走裡面的文件，再呼叫 `DELETE /v1/resources/{key}`。還有文件時回 `409` | 無 | 立即 |
 
 pilot 沒有權限資料，所以第一列不適用。
@@ -667,7 +677,7 @@ admission 和 authz API 在同一個 process，直接呼叫[授權介面](../../
 2. **單一文件（搜尋命中、引用的段落）。** 對這份文件所屬的 Resource 呼叫 `check`，`outcome` 等於 `allow` 才給。所屬的 Resource 用讀取端自己記錄的值，由第 5 點維持。
 3. **Wiki 頁面。** 對頁面所屬的 Resource 呼叫 `check`，`allow` 才給。
 4. **搜尋與列表。** 呼叫 `list_resources` 讀完所有頁，只在清單內搜尋。
-5. **跟著 Change Feed 清理。** 文件被刪除或撤回：移除索引裡的內容，重建或移除用到它的頁面。文件改綁：更新它所屬的 Resource，重建受影響的頁面。在清理時限內完成（§3.6）。查詢當下不用向平台確認文件現況。
+5. **照平台交來的移除與寫入清理（規格 §7.4）。** 文件被刪除或撤回：移除索引裡的內容，重建或移除用到它的頁面。文件改綁：舊 Resource 之下移除，新 Resource 之下寫入，重建受影響的頁面。寫進自己的儲存之前先向平台確認，寫完回報（尚未實作；SDK 的 client 是 #413）。在清理時限內完成（§3.6）。查詢當下不用向平台確認文件現況。
 6. **`200` 以外一律不給內容。** 包含 `503`、其他狀態碼、連線錯誤、逾時。可以重試一次；列表的重試從第一頁重來。
 7. **拒絕和不存在要長得一樣。** `reason` 只寫進自己的 log，不回給使用者。無法判定時的錯誤會透露內容存在，這是接受的殘餘（§3.4）。
 8. **不重用判定。** 結果不跨使用者快取。同一個使用者的快取結果，再次送出前也要重新判定；快取和索引一樣要照第 5 點清理。
@@ -700,7 +710,7 @@ while True:
 ### 6.1 部署形態與依賴
 
 - authz API 在平台 API 的 `api` 角色裡，和 Resource 登記、Batch API 同一個 process、同一個 port。固定 2 個 pod，每個 pod 一個 uvicorn worker。
-- **對外的路由只開放 `/v1/`。** `/authz/`、`/read/`（#126 的 Change Feed 與文件現況）、`/openapi.json`、`/healthz` 與 metrics 不對外。authz API「不對外開放」靠的是這條路由規則，由 #78 落實。
+- **對外的路由只開放 `/v1/`。** `/authz/`、`/read/`（Canonical 內容的讀取；現行協定的 Change Feed 與文件現況也在這裡，#415 移除）、`/handoff/`（交接，規格 §7.4、§13）、`/openapi.json`、`/healthz` 與 metrics 不對外。authz API「不對外開放」靠的是這條路由規則，由 #78 落實。
 - 依賴 Admission DB。所以讀取的可用性不會高於平台 API 與 Admission DB 的可用性；走 GAM 路線時再加上 GAM。
 - 資料庫連不上時 `api` 仍然能啟動，判定一律回無法判定，資料庫恢復後自動回復。
 
@@ -739,7 +749,7 @@ while True:
 | 項目 | 內容 |
 |---|---|
 | 健康檢查 | `GET /healthz`，不需憑證、不碰資料庫。liveness 與 readiness 都用 HTTP probe 打它。pod 帶 sidecar 時，TCP probe 只要 sidecar 活著就會通過，不能用。路徑是暫定的，#78 可以調整 |
-| metrics | 判定次數，依操作、結果（`allow`、`deny`、`unavailable`）、讀取端區分；判定耗時的 histogram。`/v1/` 與 `/read/v1/` 的呼叫次數 `kp_api_calls_total`，依操作（route 的名稱，例如 `register_resource`、`list_resources_of_source`、`get_resource`、`delete_resource`、`read_feed`）與狀態碼區分。用 `--metrics-port` 開啟。`401` 不算判定，也不算進 `/v1/` 的次數 |
+| metrics | 判定次數，依操作、結果（`allow`、`deny`、`unavailable`）、讀取端區分；判定耗時的 histogram。`/v1/` 與 `/read/v1/` 的呼叫次數 `kp_api_calls_total`，依操作（route 的名稱，例如 `register_resource`、`list_resources_of_source`、`get_resource`、`delete_resource`）與狀態碼區分。用 `--metrics-port` 開啟。`401` 不算判定，也不算進 `/v1/` 的次數 |
 | log | JSON，寫到 stderr。每一行帶 `trace_id`；`/v1/` 的呼叫再帶 `source_id`（或 `client_id`）與 `credential_id`。無法判定時另外記 `decision_id`、操作、讀取端名稱、例外的型別。`allow` 與 `deny` 沒有逐筆的 log。每個 HTTP 呼叫有一行 uvicorn 的 access log，帶 method、路徑（含 key）與狀態碼。log 不含憑證，也不含使用者帳號 |
 
 ### 6.4 要看什麼
@@ -775,7 +785,8 @@ while True:
 | Resource 登記（Source 的 key）、完整識別碼、憑證登錄 | 已完成 | #114 |
 | 宣告與 finalize 的放置檢查 | 未實作，在 #114 之後 | #96 |
 | 改綁 | 未實作 | #205 |
-| Change Feed 與文件現況的讀取 | 已完成，在 `dev` | #126 |
+| Change Feed 與文件現況的讀取（現行的交接） | 已完成，在 `dev`；#415 移除 | #126 |
+| 新的交接：平台的紀錄與呼叫、SDK 的 client、讀取狀態與刪除判定改讀紀錄（規格 §7.4） | 未實作 | #412、#413、#414 |
 | 清理時限的數值、判定可重用的上限 | 設計中 | #56 |
 | 查詢當下的封鎖檢查 | v1 不做（ADR-0014）。需要立即生效的手段時再加 | 無 |
 | 讀取端 SDK 與第一個示範用的讀取端 | 已完成，在 `dev`：SDK 的 `readable` 讀完 `list_resources` 的所有頁，沒有判定時從第一頁重來一次；reference projection 的查詢端點照 §5 第 4、6、8～12 點做。只在 pilot，使用者身分用固定的 token 清單，沒有接身分驗證元件（§5 第 1 點，正式入口是 #76、#125） | #127、#279 |
