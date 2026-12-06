@@ -53,9 +53,11 @@ After the statements:
   Fewer than 3 points are accepted.
 - **Record only.** The guide is stored in `overview.guide` in the processing record; the content
   never carries it. A test checks that the kind never reaches the content.
-- **Failure.** If the guide gets no usable answer (the stage's `NoAnswer`), the reduce runs with
-  the generic instruction, the summary completes, and the record holds `{"failed": reason}`. A
-  platform failure (the request cap) or a bug still ends the Activity.
+- **Failure.** If the guide's answers are unusable (invalid, empty or refused), the reduce runs
+  with the generic instruction, the summary completes, and the record holds `{"failed": reason}`.
+  No answer from the service (`SERVICE_UNAVAILABLE`), a platform failure (the request cap) or a
+  bug still ends the Activity, as for any other request; that came from the code review and the
+  third doc review, after the runs, and no run met it.
 - **Condensing groups** get no guide and keep #383's request byte for byte; its hash is pinned.
 
 **The reduce, old against new.** The title line, the numbered statements and the schema are
@@ -72,7 +74,7 @@ having no valid source, one `opening` request goes out on the same statements. I
 the same verify and repair as any other sentence:
 
 - **Kept:** it becomes the first entry.
-- **Dropped, or no usable answer:** the overview starts with the next kept sentence, and
+- **Dropped, or unusable answers:** the overview starts with the next kept sentence, and
   `overview.opening` in the record says which happened.
 
 The prompt:

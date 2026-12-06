@@ -1016,12 +1016,15 @@ async def section_fates(
 async def _optional(
     ask: Ask, step: str, request: dict[str, Any], parse: Callable[[str], Any]
 ) -> Any:
-    """ask()'s answer, or {"failed": the reason} when none came back usable: a request the summary
-    goes on without (#401). A platform failure (the request cap, the deadline) still ends the
-    Activity."""
+    """ask()'s answer, or {"failed": the reason} when the answers came back unusable (invalid,
+    empty, refused): a request the summary goes on without (#401). No answer from the service
+    (SERVICE_UNAVAILABLE: attempts used up, or the budget's deadline) and a platform failure (the
+    request cap) still end the Activity, as for any other request."""
     try:
         return await ask(step, request, parse)
     except NoAnswer as exc:
+        if exc.reason == "SERVICE_UNAVAILABLE":  # the service did not answer: transient
+            raise
         return {"failed": exc.reason}
 
 

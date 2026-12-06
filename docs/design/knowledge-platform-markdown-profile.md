@@ -189,8 +189,8 @@ prepare → parse → inventory ─┬─ Picture OCR             (inference)
 
 Parse was measured on 2026-12-05 (markdown-it-py 4.3.0, one laptop): 0.03 s and 7 MB at
 0.1 MB, 0.41 s and 65 MB at 1 MB, 2.0 s and 322 MB at 5 MB. At the 5 MB limit (#402) the
-orchestration worker's peak is up to 548 MiB for one document and 1,146 to 1,285 MiB with four at once over two runs (#402's first run and its rerun at #401's method)
-(1.6 and 5.1 GiB at the former 20 MB limit, #374).
+orchestration worker's peak is up to 548 MiB for one document and up to 1,285 MiB with four at once (1,146 in the rerun at #401's method; 1.6 and 5.1 GiB at the
+former 20 MB limit, #374).
 
 What the check added:
 
