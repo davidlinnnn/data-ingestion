@@ -423,8 +423,6 @@ async def test_a_redo_offers_no_removal_again_but_a_reset_does(handoff, source):
 
 
 async def test_a_redo_not_yet_acknowledged_stays_redo_through_a_reset(handoff, source):
-    if isinstance(handoff, HandoffClient):
-        pytest.skip("#429 not merged")  # remove once the platform's rewrite keeps redo on dev
     await source.publish("d1", "r1", "crv-1", b"x")
     await written(handoff, await handoff.take())
     await handoff.declare_redo(1)
@@ -460,7 +458,7 @@ async def test_a_declaration_sent_again_is_not_applied_and_a_lower_one_is_an_err
     await source.walk()
     summary = await handoff.get_summary()
     assert summary.declarations == {"reset": 1, "redo": 2}
-    assert sum(summary.owed.values()) == 2
+    assert summary.owed == {"removal": 0, "update": 0, "redo": 2, "bulk": 0}  # owed redo stays
     assert summary.raising == 0
 
 
