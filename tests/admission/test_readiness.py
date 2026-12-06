@@ -276,30 +276,27 @@ async def test_the_scan_records_readiness_a_recompute_left_behind(api, conn):
     assert corrected["readiness"] == "not_ready" and corrected["since"] > left["since"]
 
 
-async def test_the_scan_refreshes_only_a_readiness_the_records_no_longer_give(conn, monkeypatch):
-    """A set-based read finds what differs: a run over correct Documents refreshes none, so it
-    locks none; one left behind is corrected and counted."""
+async def test_the_scan_refreshes_only_a_readiness_the_records_no_longer_give(conn):
+    """The scan reads every live Document's readiness per page and refreshes those the records
+    no longer give: a run over correct Documents counts none; one left behind is corrected and
+    counted."""
     await profile(conn, "retrieval")
     for document_id in "ABC":
         await document(conn, document_id)
     await status.refresh_live(conn)  # each one's readiness as the records give it
-    refreshed: list[list[str]] = []
-    refresh = status.refresh
+    given = await readinesses(conn)
 
-    async def spy(conn, uids):
-        refreshed.append(list(uids))
-        return await refresh(conn, uids)
-
-    monkeypatch.setattr(status, "refresh", spy)
     correct = await status.refresh_live(conn)
     await conn.execute("UPDATE document SET readiness = 'ready' WHERE document_id = 'B'")
     left = await status.refresh_live(conn)
 
-    [(b,)] = await (
-        await conn.execute("SELECT document_uid FROM document WHERE document_id = 'B'")
-    ).fetchall()
     assert (correct, left) == (0, 1)
-    assert refreshed == [[], [b]]
+    assert await readinesses(conn) == given
+
+
+async def readinesses(conn) -> list[tuple[str, str]]:
+    cursor = await conn.execute("SELECT document_id, readiness FROM document ORDER BY 1")
+    return await cursor.fetchall()
 
 
 async def test_a_refresh_that_finds_the_readiness_right_leaves_its_since(api, conn):

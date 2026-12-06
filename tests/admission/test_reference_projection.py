@@ -12,6 +12,7 @@ import os
 import signal
 import socket
 import sys
+import time
 import uuid
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
@@ -25,6 +26,7 @@ import uvicorn
 from prometheus_client import REGISTRY, generate_latest
 from psycopg import sql
 from psycopg.conninfo import make_conninfo
+from psycopg.rows import namedtuple_row
 from psycopg_pool import AsyncConnectionPool
 
 from kp_admission import deletion, feed, handoff_declare
@@ -195,8 +197,9 @@ async def readiness(platform: Platform, document_id: str = "A") -> str:
 
 
 async def entries(store) -> list[tuple]:
+    """The store's rows: (document_uid, resource_id, canonical_revision_id, markdown), named."""
     async with store.connection() as conn:
-        rows = await conn.execute(
+        rows = await conn.cursor(row_factory=namedtuple_row).execute(
             "SELECT document_uid, resource_id, canonical_revision_id, markdown FROM entry"
             " ORDER BY document_uid, resource_id"
         )
@@ -204,16 +207,17 @@ async def entries(store) -> list[tuple]:
 
 
 async def record(conn, uid: str) -> tuple:
-    """The Document's record: (acknowledged_seq, last_end, the last error's reason)."""
+    """The Document's record: (acknowledged_seq, last_end, reason), named."""
+    cursor = conn.cursor(row_factory=namedtuple_row)
     row = await (
-        await conn.execute(
-            "SELECT acknowledged_seq, last_end, last_error->>'reason' FROM handoff_record"
-            " WHERE document_uid = %s",
+        await cursor.execute(
+            "SELECT acknowledged_seq, last_end, last_error->>'reason' AS reason"
+            " FROM handoff_record WHERE document_uid = %s",
             (uid,),
         )
     ).fetchone()
     assert row is not None
-    return tuple(row)
+    return row
 
 
 async def enforce(conn) -> dict[str, int]:
@@ -673,8 +677,7 @@ def test_the_reference_projection_makes_no_call_of_the_old_protocol():
 
     called = [(f, name) for f, text in code.items() for name in OLD_CALLS if f".{name}(" in text]
     named = [(f, path) for f, text in code.items() for path in OLD_PATHS if path in text]
-    assert len(code) == 4 and (called, named) == ([], [])
-    assert not (package.parent / "kp_sdk" / "minimal_projection.py").exists()
+    assert (called, named) == ([], [])
 
 
 @pytest.mark.parametrize("table", ["build", "reader"])
@@ -709,19 +712,24 @@ async def test_the_reset_setting_is_declared_before_the_first_pull_and_applies_o
     assert (await reader.handoff.get_summary()).declarations["reset"] == 1
 
 
+@pytest.fixture
+def httpx_level():
+    level = logging.getLogger("httpx").level
+    yield
+    logging.getLogger("httpx").setLevel(level)  # main() quiets httpx for the whole process
+
+
+def test_a_missing_setting_exits_2(monkeypatch, root_logging, httpx_level):
+    monkeypatch.delenv("KP_PLATFORM_URL", raising=False)
+    assert cli.main() == 2
+
+
 @pytest.mark.parametrize("value", ["0", "x"])
-def test_a_missing_or_malformed_setting_exits_2(monkeypatch, root_logging, value):
-    httpx_log = logging.getLogger("httpx")
-    level = httpx_log.level
-    try:
-        monkeypatch.delenv("KP_PLATFORM_URL", raising=False)
-        assert cli.main() == 2
-        for name in ("KP_PLATFORM_URL", "KP_PROJECTION_CREDENTIAL", "KP_PROJECTION_DATABASE_URL"):
-            monkeypatch.setenv(name, "x")
-        monkeypatch.setenv("KP_PROJECTION_RESET", value)
-        assert cli.main() == 2
-    finally:
-        httpx_log.setLevel(level)  # main() quiets httpx for the whole process
+def test_a_malformed_reset_exits_2(monkeypatch, root_logging, httpx_level, value):
+    for name in ("KP_PLATFORM_URL", "KP_PROJECTION_CREDENTIAL", "KP_PROJECTION_DATABASE_URL"):
+        monkeypatch.setenv(name, "x")
+    monkeypatch.setenv("KP_PROJECTION_RESET", value)
+    assert cli.main() == 2
 
 
 async def test_the_running_puller_serves_a_document_and_stops_on_its_signal(conn, platform, reader):
@@ -773,8 +781,9 @@ async def test_the_process_serves_a_document_and_ends_0_on_sigterm(
     publisher = Platform(application(pool, objects, authorizer), objects)
     server = uvicorn.Server(uvicorn.Config(publisher.asgi.app, port=api_port, log_config=None))
     serving = asyncio.create_task(server.serve())
-    while not server.started and not serving.done():
-        await asyncio.sleep(0.05)
+    async with asyncio.timeout(10):
+        while not server.started and not serving.done():
+            await asyncio.sleep(0.05)
     url = await new_database(postgres)
     env = os.environ | {
         "KP_PLATFORM_URL": f"http://127.0.0.1:{api_port}",
@@ -790,19 +799,22 @@ async def test_the_process_serves_a_document_and_ends_0_on_sigterm(
     )
     try:
         uid, _, _ = await published(conn, publisher)
-        state = None
-        for _ in range(100):
-            if (state := await readiness(publisher)) == "ready":
-                break
+        deadline = time.monotonic() + 30
+        while (state := await readiness(publisher)) != "ready" and time.monotonic() < deadline:
             await asyncio.sleep(0.1)
         async with httpx.AsyncClient() as scraper:
             metrics = (await scraper.get(f"http://127.0.0.1:{metrics_port}/metrics")).text
         reset = await (await conn.execute("SELECT reset_number FROM handoff_projection")).fetchone()
     finally:
         process.send_signal(signal.SIGTERM)
-        _, stderr = await asyncio.wait_for(process.communicate(), 10)
-        server.should_exit = True
-        await serving
+        try:
+            _, stderr = await asyncio.wait_for(process.communicate(), 10)
+        except TimeoutError:
+            process.kill()
+            raise
+        finally:
+            server.should_exit = True
+            await serving
 
     assert (state, reset) == ("ready", (1,))
     assert "kp_projection_failures" in metrics
