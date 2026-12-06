@@ -266,7 +266,7 @@ RUN = [
 ]
 
 
-def test_the_start_guides_code_is_the_code_ci_runs():
+def test_the_owner_guides_code_is_the_code_ci_runs():
     blocks = re.findall(r"^```python\n(.*?)^```$", GUIDE.read_text(), re.MULTILINE | re.DOTALL)
     sources = [p.read_text() for p in [*RUN, Path(__file__)]]
     assert len(blocks) == 3
