@@ -5,7 +5,8 @@ run when the final succeeded report of a `process` request is recorded (the
 reconciler runs the same function when the report is lost). That transaction
 ends the request, records the Canonical Revision, marks its Source Revision
 `accepted`, moves the Document's current revision when the candidate wins, and
-writes the change event. The revision's content is not in the database: the
+raises the Document's handoff records (wording updated 2026-12-07: ADR-0018;
+admission specification §7.4). The revision's content is not in the database: the
 processing workflow's last step writes it as one object, written once, at
 `documents/{document_uid}/revisions/{canonical_revision_id}.json`, and hands
 its key, digest and size to the platform as the candidate. The revision record
@@ -46,8 +47,7 @@ purged; a record can outlive its object when storage loses data, which the read
 API reports as its own error; and image reads pass through the platform API
 instead of going to storage directly. Rejected: writing the content into the
 database inside the acceptance transaction (56 to 348 KB per Document estimated
-from the Processing Result, larger in production; on MongoDB the commit would hold the feed counter while
-the content replicates); a separate acceptance component between processing and
+from the Processing Result, larger in production); a separate acceptance component between processing and
 the platform; copying adopted artifacts into a Canonical area (23 MB per
 Document at the median, 230 TB at ten million Documents); and letting readers
 read the bucket.
