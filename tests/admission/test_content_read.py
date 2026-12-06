@@ -119,12 +119,11 @@ async def test_the_content_read_returns_the_recorded_bytes_with_sha256_size_and_
     crv = await accept(conn, store, uid, srv)
     async with client(pool, store) as api:
         read = await api.get(f"/v1/documents/{uid}/revisions/{crv}")
-        state = await api.get(f"/v1/documents/{uid}/state")
 
-    [(recorded_sha, recorded_size)] = await (
+    [(recorded_sha, recorded_size, created_at)] = await (
         await conn.execute(
-            "SELECT content_sha256, content_size FROM canonical_revision"
-            " WHERE canonical_revision_id = %s",
+            "SELECT c.content_sha256, c.content_size, s.created_at FROM canonical_revision c"
+            " JOIN source_revision s USING (source_revision_id) WHERE canonical_revision_id = %s",
             (crv,),
         )
     ).fetchall()
@@ -133,7 +132,7 @@ async def test_the_content_read_returns_the_recorded_bytes_with_sha256_size_and_
     assert sha(read.content) == recorded_sha == read.headers["x-content-sha256"]
     assert len(read.content) == recorded_size == int(read.headers["content-length"])
     created = read.headers["x-source-revision-created-at"]
-    assert created == state.json()["current"]["source_revision_created_at"]
+    assert datetime.fromisoformat(created) == created_at  # finalization's, not acceptance's
     assert created.endswith("Z")  # RFC 3339 UTC (spec §4)
     assert start - timedelta(seconds=1) <= datetime.fromisoformat(created) <= datetime.now(UTC)
 
@@ -254,14 +253,16 @@ async def test_a_replaced_revision_and_a_losing_candidate_stay_readable(conn, po
     replaced = await accept(conn, store, uid, srv, adoption_sequence=7)
     current = await accept(conn, store, uid, await newer(conn, uid), adoption_sequence=7)
     losing = await accept(conn, store, uid, srv, adoption_sequence=5)  # older: recorded only
+    cursor = await conn.execute(
+        "SELECT current_canonical_revision_id FROM document WHERE document_uid = %s", (uid,)
+    )
     async with client(pool, store) as api:
-        state = (await api.get(f"/v1/documents/{uid}/state")).json()
         answers = [
             await api.get(f"/v1/documents/{uid}/revisions/{crv}") for crv in (replaced, losing)
         ]
         picture = await api.get(f"/v1/documents/{uid}/revisions/{replaced}/artifacts/{PAGE[0]}")
 
-    assert state["current"]["canonical_revision_id"] == current
+    assert await cursor.fetchall() == [(current,)]
     assert [a.status_code for a in answers] == [200, 200]
     assert picture.status_code == 200
 

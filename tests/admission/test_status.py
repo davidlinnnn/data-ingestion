@@ -9,7 +9,7 @@ import httpx
 import pytest
 from psycopg_pool import AsyncConnectionPool
 
-from kp_admission import feed, status
+from kp_admission import knowledge_profile, status
 from kp_admission.adoption import CHECK_PREFIX
 from kp_admission.api import app
 from kp_admission.dispatcher import dispatch_due
@@ -416,7 +416,9 @@ async def listing(source, **params: Any) -> list[str]:
 
 
 async def test_the_list_filters_and_pages_and_a_first_page_alone_misses_matches(api, conn):
-    await feed.set_profile(conn, tenant_id="t1", source_id="s1", projections=["retrieval"])
+    await knowledge_profile.set_profile(
+        conn, tenant_id="t1", source_id="s1", projections=["retrieval"]
+    )
     for document_id, key in [("A", "hr-all"), ("B", "hr-all"), ("C", "fin"), ("D", "hr-all")]:
         await document(conn, document_id, key=key)
     await conn.execute("UPDATE document SET deleted_at = now() WHERE document_id = 'B'")

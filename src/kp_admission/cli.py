@@ -1,5 +1,5 @@
 """kp-admission command line: the api, dispatcher and reconciler roles (#95, #113, admission
-spec §13), Change Feed retention and the Knowledge Profile write point (#126), batch expiry and
+spec §13), the Knowledge Profile write point (#126), batch expiry and
 the two adoption commands (#96, admission spec §3), the upload cleanup (#194), declarative
 adoption (#261), the enforcement judgment and the scan (#98).
 
@@ -31,10 +31,10 @@ from kp_admission import (
     adoption,
     batches,
     deletion,
-    feed,
     gate,
     gauges,
     handoff_declare,
+    knowledge_profile,
     reports,
     scan,
     status,
@@ -104,8 +104,8 @@ def main(argv: list[str] | None = None) -> int:
     """`kp-admission api [--metrics-port P]`: serve the platform API on KP_ADMISSION_API_PORT
     (default 8080) until SIGTERM or SIGINT; it finishes open requests, then ends by that signal, as
     uvicorn does. With P it serves kp_admission.api's metrics at http://0.0.0.0:P/metrics, and
-    the gauges of kp_admission.feed, kp_admission.adoption and the CronJobs'
-    (kp_admission.gauges), measured every OBSERVE_S seconds. It reads KP_HANDOFF_DECLARATIONS as
+    the gauges of kp_admission.adoption and the CronJobs' (kp_admission.gauges), measured every
+    OBSERVE_S seconds. It reads KP_HANDOFF_DECLARATIONS as
     `kp-admission declare` does.
     KP_AUTHZ_PROVIDER selects the authz provider: `allow-all`, the only one, which it refuses
     unless KP_DEPLOYMENT is `pilot` (#113; the marker is #78's). KP_AUTHZ_PEP_CREDENTIALS registers
@@ -140,9 +140,6 @@ def main(argv: list[str] | None = None) -> int:
 
     `kp-admission reconcile`: one reconciler run. It prints how many requests went each way, as
     JSON, and fails when Temporal is unreachable.
-
-    `kp-admission feed-retention`: one Change Feed retention run (kp_admission.feed.retain), daily
-    at least. It prints the partitions it created and dropped, as JSON.
 
     `kp-admission set-profile --tenant T SOURCE [PROJECTION ...]`: set the Source's Knowledge
     Profile, the Projection Types it requires, and print its profile_seq as JSON.
@@ -200,7 +197,6 @@ def main(argv: list[str] | None = None) -> int:
     roles.add_parser("api").add_argument("--metrics-port", type=int)
     roles.add_parser("dispatcher")
     roles.add_parser("reconcile")
-    roles.add_parser("feed-retention")
     profile = roles.add_parser("set-profile")
     profile.add_argument("--tenant", required=True)
     profile.add_argument("source")
@@ -301,8 +297,6 @@ def main(argv: list[str] | None = None) -> int:
         return asyncio.run(run_declare(dsn, declarations))
     if args.role == "scan":
         return asyncio.run(run_scan(dsn))
-    if args.role == "feed-retention":
-        return asyncio.run(run_feed_retention(dsn))
     if args.role == "set-profile":
         return asyncio.run(run_set_profile(dsn, args.tenant, args.source, args.projections))
     if args.role in ("adopt", "cancel-adoption"):
@@ -404,11 +398,10 @@ async def observe(pool: AsyncConnectionPool[Any]) -> None:
     while True:
         try:
             async with pool.connection() as conn:
-                await feed.observe(conn)
                 await adoption.observe(conn)
                 await gauges.observe(conn)
         except Exception as error:  # the gauges keep their last values; the api keeps serving
-            log.warning("feed and job metrics not measured: %s", type(error).__name__)
+            log.warning("job metrics not measured: %s", type(error).__name__)
         await asyncio.sleep(OBSERVE_S)
 
 
@@ -432,15 +425,9 @@ async def run_scan(dsn: str) -> int:
     return 0
 
 
-async def run_feed_retention(dsn: str) -> int:
-    async with await psycopg.AsyncConnection.connect(dsn, autocommit=True) as conn:
-        print(json.dumps(await feed.retain(conn, datetime.now(UTC))))
-    return 0
-
-
 async def run_set_profile(dsn: str, tenant: str, source: str, projections: list[str]) -> int:
     async with await psycopg.AsyncConnection.connect(dsn, autocommit=True) as conn:
-        seq = await feed.set_profile(
+        seq = await knowledge_profile.set_profile(
             conn, tenant_id=tenant, source_id=source, projections=projections
         )
         await status.refresh_source(conn, source)  # a dropped projection stops counting

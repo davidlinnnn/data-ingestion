@@ -43,7 +43,7 @@ from testcontainers.community.postgres import PostgresContainer
 sys.path.insert(0, str(Path(__file__).parents[3]))  # the test helpers build the fixtures
 
 from kp_admission import SCHEMA as ADMISSION  # noqa: E402
-from kp_admission import deletion, feed, gauges  # noqa: E402
+from kp_admission import deletion, gauges, knowledge_profile  # noqa: E402
 from kp_admission.api import app  # noqa: E402
 from kp_admission.batches import Intake  # noqa: E402
 from kp_admission.storage import FakeObjectStore  # noqa: E402
@@ -150,8 +150,10 @@ async def measure(admission: str, store_url: str) -> dict:
 
         await until(listening, "the api to start")
         base = f"http://127.0.0.1:{PORT}"
-        await feed.set_profile(conn, tenant_id="t1", source_id="s1", projections=["retrieval"])
-        await feed.set_profile(
+        await knowledge_profile.set_profile(
+            conn, tenant_id="t1", source_id="s1", projections=["retrieval"]
+        )
+        await knowledge_profile.set_profile(
             conn, tenant_id="t1", source_id="s2", projections=["retrieval", "wiki"]
         )
         stop = asyncio.Event()

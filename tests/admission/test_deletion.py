@@ -16,7 +16,15 @@ import pytest
 from prometheus_client import REGISTRY
 from psycopg_pool import AsyncConnectionPool
 
-from kp_admission import adoption, deletion, feed, gauges, handoff, handoff_declare, scan
+from kp_admission import (
+    adoption,
+    deletion,
+    gauges,
+    handoff,
+    handoff_declare,
+    knowledge_profile,
+    scan,
+)
 from kp_admission.api import app
 from kp_admission.authz import AllowAll
 from kp_admission.batches import Intake
@@ -132,27 +140,31 @@ async def test_14_a_deletion_applies_at_once_repeats_and_a_new_c_is_a_new_genera
     assert [d["document_uid"] for d in listed["documents"]] == [old_uid]
 
 
-async def test_a_deletion_appends_its_event_and_reads_deleted_on_the_read_plane(
+async def test_a_deletion_offers_its_removal_and_reads_deleted_on_the_read_plane(
     platform, api, store, conn
 ):
-    """SC16's platform side: a projection that bootstraps after the deletion lists no such
-    Document and reads it deleted (A4 R-a)."""
+    """SC16's platform side: a projection that wrote the Document is offered its removal, and its
+    content reads answer DOCUMENT_DELETED."""
+    await knowledge_profile.set_profile(
+        conn, tenant_id="t1", source_id="hr-km", projections=["retrieval"]
+    )
     async with api() as hr:
-        declared, _ = await submit(hr, store, [A])
-        uid = of(declared, "A")["document_uid"]
+        declared, finalized = await submit(hr, store, [A])
+        uid, request_id = of(declared, "A")["document_uid"], of(finalized.json(), "A")["request_id"]
+        await processed(conn, request_id, "accepted")
+        now = datetime.now(UTC)
+        [write] = await take(conn, now)
+        await acknowledged(conn, write, now)
+        await hr.delete("/v1/documents/A")
+        crv = "crv_" + request_id.removeprefix("req_")
         async with api("retrieval") as reader:
-            listed = (await reader.get("/read/v1/sources/hr-km/documents")).json()
-            start = (await reader.get("/read/v1/feed")).json()["next_cursor"]
-            await hr.delete("/v1/documents/A")
-            state = (await reader.get(f"/read/v1/documents/{uid}/state")).json()
-            bootstrap = (await reader.get("/read/v1/sources/hr-km/documents")).json()
-    events, _ = await feed.read(conn, start, 100)
+            read = await reader.get(f"/read/v1/documents/{uid}/revisions/{crv}")
+    offered = await take(conn, datetime.now(UTC))
 
-    assert state["status"] == "deleted" and state["current"] is None
-    assert listed["document_uids"] == [uid] and bootstrap["document_uids"] == []
-    assert [(e.kind, e.priority, e.document_uid) for e in events] == [
-        ("document_deleted", "narrowing", uid)
-    ]
+    assert (read.status_code, read.json()["error"]["details"][0]["reason"]) == (
+        410, "DOCUMENT_DELETED"
+    )  # fmt: skip
+    assert [(o.document_uid, o.action, o.kind) for o in offered] == [(uid, "remove", "removal")]
 
 
 async def test_a_deletion_ends_its_requests_not_dispatched_and_leaves_a_dispatched_one(
@@ -197,7 +209,9 @@ async def test_a_deletion_does_not_wait_for_a_request_a_dispatcher_holds(
 async def test_15_a_late_success_of_a_deleted_document_does_not_restore_it(
     platform, api, store, conn
 ):
-    await feed.set_profile(conn, tenant_id="t1", source_id="hr-km", projections=["retrieval"])
+    await knowledge_profile.set_profile(
+        conn, tenant_id="t1", source_id="hr-km", projections=["retrieval"]
+    )
     async with api() as hr:
         declared, finalized = await submit(hr, store, [A])
         uid, request_id = of(declared, "A")["document_uid"], of(finalized.json(), "A")["request_id"]
@@ -430,7 +444,9 @@ async def test_a_deletion_counts_once_silent_first_then_reset(conn):
 async def test_4_a_platform_failure_resent_and_scanned_has_one_rerun_at_a_time(
     platform, api, store, conn
 ):
-    await feed.set_profile(conn, tenant_id="t1", source_id="hr-km", projections=["retrieval"])
+    await knowledge_profile.set_profile(
+        conn, tenant_id="t1", source_id="hr-km", projections=["retrieval"]
+    )
     async with api() as hr:
         declared, finalized = await submit(hr, store, [A])
         uid, failed = of(declared, "A")["document_uid"], of(finalized.json(), "A")["request_id"]

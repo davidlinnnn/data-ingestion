@@ -19,7 +19,7 @@ import httpx
 import pytest
 from prometheus_client import REGISTRY
 
-from kp_admission import adoption, feed, gauges, handoff
+from kp_admission import adoption, gauges, handoff, knowledge_profile
 from kp_admission.cli import JsonFormatter, main
 from tests.admission.support import request, resource, revision, runs
 
@@ -404,27 +404,21 @@ async def test_the_adoption_commands_and_the_expiry_run_print_their_outcome(dsn,
 
 
 @pytest.mark.docker
-async def test_set_profile_and_feed_retention_are_one_shot_runs_that_print_json(conn, dsn):
+async def test_set_profile_is_a_one_shot_run_that_prints_json(conn, dsn):
     env = os.environ | {"KP_ADMISSION_DATABASE_URL": dsn}
-    runs_ = [
-        role(
-            "set-profile", env, "--tenant", "t1", "s1", "retrieval", "wiki", stdout=subprocess.PIPE
-        ),
-        role("feed-retention", env, stdout=subprocess.PIPE),
-    ]
-    outs = [json.loads(run.communicate(timeout=30)[0]) for run in runs_]
-
-    assert [run.returncode for run in runs_] == [0, 0]
-    assert await feed.profile(conn, "s1") == feed.Profile(
-        source_id="s1", projections=["retrieval", "wiki"], profile_seq=outs[0]["profile_seq"]
+    run = role(
+        "set-profile", env, "--tenant", "t1", "s1", "retrieval", "wiki", stdout=subprocess.PIPE
     )
-    assert outs[1] == {"created": [], "dropped": []}
+    out = json.loads(run.communicate(timeout=30)[0])
+
+    assert run.returncode == 0
+    cursor = await conn.execute("SELECT projections, profile_seq FROM source")
+    assert await cursor.fetchall() == [(["retrieval", "wiki"], out["profile_seq"])]
 
 
 @pytest.mark.docker
 @pytest.mark.network
-async def test_the_api_exports_the_feed_and_job_gauges_on_its_metrics_port(conn, dsn):
-    await feed.report_cursor(conn, "wiki", await feed.head(conn))
+async def test_the_api_exports_the_job_gauges_on_its_metrics_port(conn, dsn):
     await conn.execute(  # an enforce run's record (#98)
         "INSERT INTO job_gauge (name, label, value)"
         " VALUES ('kp_admission_deletions_unenforced', 'held', 2)"
@@ -450,8 +444,6 @@ async def test_the_api_exports_the_feed_and_job_gauges_on_its_metrics_port(conn,
         api.send_signal(signal.SIGTERM)
         api.wait(timeout=10)
 
-    assert 'kp_feed_consumer_lag_seconds{projection="wiki"} 0.0' in page
-    assert "kp_feed_oldest_xmin_age_seconds " in page
     assert (
         'kp_admission_adoption_status{media_type="application/pdf",reason="version_withdrawn",'
         'result="refused"} 1.0'
@@ -578,11 +570,11 @@ async def test_declare_applies_each_declaration_once_and_fails_on_what_it_refuse
     wiki = {"projection": "wiki", "kind": "retire", "number": 1}
     unknown = wiki | {"applied": False, "records": 0, "reason": "PROJECTION_UNKNOWN"}
     assert run('{"restore": 1, "retire": {"wiki": 1}}') == (1, [unknown])
-    await feed.set_profile(conn, tenant_id="t1", source_id="s1", projections=["wiki"])
+    await knowledge_profile.set_profile(conn, tenant_id="t1", source_id="s1", projections=["wiki"])
     named = wiki | {"applied": False, "records": 0, "reason": "PROFILE_NAMES_PROJECTION"}
     assert run('{"restore": 1, "retire": {"wiki": 1}}') == (1, [named])
     await handoff.projection_row(conn, "wiki", datetime.now(UTC))  # as its first call makes it
-    await feed.set_profile(conn, tenant_id="t1", source_id="s1", projections=[])
+    await knowledge_profile.set_profile(conn, tenant_id="t1", source_id="s1", projections=[])
     started = datetime.now(UTC).timestamp()
     applied = wiki | {"applied": True, "records": 0}
     assert run('{"restore": 1, "retire": {"wiki": 1}}') == (0, [applied])

@@ -10,7 +10,7 @@ import httpx
 import pytest
 from psycopg_pool import AsyncConnectionPool
 
-from kp_admission import adoption, feed, handoff, handoff_declare, scan, status
+from kp_admission import adoption, handoff, handoff_declare, knowledge_profile, scan, status
 from kp_admission.api import app
 from kp_admission.batches import Intake
 from kp_admission.requests import record_outcome
@@ -49,7 +49,9 @@ async def api(dsn):
 
 
 async def profile(conn, *projections: str) -> None:
-    await feed.set_profile(conn, tenant_id="t1", source_id="s1", projections=list(projections))
+    await knowledge_profile.set_profile(
+        conn, tenant_id="t1", source_id="s1", projections=list(projections)
+    )
 
 
 async def finalized(conn, uid: str) -> str:

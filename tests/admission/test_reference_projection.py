@@ -16,7 +16,6 @@ import time
 import uuid
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
-from pathlib import Path
 from typing import Any
 
 import httpx
@@ -29,7 +28,7 @@ from psycopg.conninfo import make_conninfo
 from psycopg.rows import namedtuple_row
 from psycopg_pool import AsyncConnectionPool
 
-from kp_admission import deletion, feed, handoff_declare
+from kp_admission import deletion, handoff_declare, knowledge_profile
 from kp_admission.api import app
 from kp_admission.batches import Intake
 from kp_admission.requests import Candidate, record_outcome
@@ -137,7 +136,9 @@ async def handoff(platform):
 @pytest.fixture
 async def reader(conn, handoff, store) -> Projection:
     """The puller, for Source s1, whose Knowledge Profile names the projection."""
-    await feed.set_profile(conn, tenant_id="t1", source_id="s1", projections=[RETRIEVAL.track])
+    await knowledge_profile.set_profile(
+        conn, tenant_id="t1", source_id="s1", projections=[RETRIEVAL.track]
+    )
     return Projection(handoff, store)
 
 
@@ -663,23 +664,6 @@ async def test_a_reset_lower_than_the_one_applied_exits_1(
     assert "reset not declared: reset=1 reason=DECLARATION_STALE" in caplog.text
 
 
-OLD_CALLS = (  # every ProjectionClient call of the old protocol (#415 removes them)
-    "feed", "report_cursor", "document_state", "sources", "source_profile", "source_documents",
-    "builds", "report_build", "register", "report_facts", "report_attempt", "heartbeat",
-    "repair_page", "report_backfill",
-)  # fmt: skip
-OLD_PATHS = ("/report/v1/", "/read/v1/feed", "/read/v1/sources", "cursor", "switch_seq")
-
-
-def test_the_reference_projection_makes_no_call_of_the_old_protocol():
-    package = Path(cli.__file__).parent
-    code = {p.name: p.read_text() for p in package.glob("*.py")}
-
-    called = [(f, name) for f, text in code.items() for name in OLD_CALLS if f".{name}(" in text]
-    named = [(f, path) for f, text in code.items() for path in OLD_PATHS if path in text]
-    assert (called, named) == ([], [])
-
-
 @pytest.mark.parametrize("table", ["build", "reader"])
 async def test_a_store_of_the_old_protocol_is_refused_with_exit_2(postgres, table, caplog):
     url = await new_database(postgres)
@@ -770,7 +754,9 @@ async def test_a_canary_in_the_content_stays_out_of_logs_reports_and_metrics(
 async def test_the_process_serves_a_document_and_ends_0_on_sigterm(
     conn, pool, authorizer, postgres
 ):
-    await feed.set_profile(conn, tenant_id="t1", source_id="s1", projections=[RETRIEVAL.track])
+    await knowledge_profile.set_profile(
+        conn, tenant_id="t1", source_id="s1", projections=[RETRIEVAL.track]
+    )
     ports = []
     for _ in range(2):
         with socket.socket() as probe:

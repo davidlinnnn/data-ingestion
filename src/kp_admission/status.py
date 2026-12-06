@@ -9,7 +9,7 @@ from typing import Any, Literal
 from psycopg import AsyncConnection
 from psycopg.rows import dict_row
 
-from kp_admission import adoption, feed, handoff
+from kp_admission import adoption, handoff
 from kp_admission.reports import Pipeline, details
 from kp_admission.resources import source_and_key
 
@@ -217,9 +217,20 @@ async def refresh_source(conn: AsyncConnection, source_id: str) -> None:
     """refresh, in pages, for every Document of the Source not deleted: after its Knowledge
     Profile changed."""
     after = None
-    while page := await feed.list_documents(conn, source_id, after, PAGE):
+    while page := await _documents(conn, source_id, after):
         await refresh(conn, page)
         after = page[-1]
+
+
+async def _documents(conn: AsyncConnection, source_id: str, after: str | None) -> list[str]:
+    """Up to PAGE uids of the Source's Documents that are not deleted, in uid order after
+    `after`; a shorter page is the last."""
+    cursor = await conn.execute(
+        "SELECT document_uid FROM document WHERE source_id = %s AND deleted_at IS NULL"
+        " AND document_uid > %s ORDER BY document_uid LIMIT %s",
+        (source_id, after or "", PAGE),
+    )
+    return [uid for (uid,) in await cursor.fetchall()]
 
 
 _LIVE = (

@@ -18,7 +18,7 @@ import psycopg
 import pytest
 from psycopg_pool import AsyncConnectionPool
 
-from kp_admission import adoption, feed, scan
+from kp_admission import adoption, scan
 from kp_admission.api import SourceCredential, app
 from kp_admission.authz import AllowAll
 from kp_admission.batches import Intake, SourceSettings, expire
@@ -708,10 +708,10 @@ C2 = C1 | {"source_version": "2", "title": "Renamed", "metadata": {"km_folder": 
 async def test_a_higher_version_of_processed_content_is_unchanged_and_recorded(seeded, api, conn):
     async with api() as hr:
         before = (await hr.get("/v1/documents/C")).json()
-        state = await feed.document_state(conn, before["document_uid"], None)
+        current = await current_revision(conn, before["document_uid"])
         declared = await hr.post("/v1/batches", json={"items": [C2]})
         after = (await hr.get("/v1/documents/C")).json()
-        state_after = await feed.document_state(conn, before["document_uid"], None)
+        current_after = await current_revision(conn, before["document_uid"])
 
     entry = of(declared.json(), "C")
     assert entry["status"] == "unchanged" and "uploads" not in entry and "request_id" not in entry
@@ -719,8 +719,20 @@ async def test_a_higher_version_of_processed_content_is_unchanged_and_recorded(s
     assert after["latest"] == before["latest"] | {"source_version": "2"}
     assert (after["title"], after["metadata"]) == ("Renamed", {"km_folder": "HR"})
     # The time is the Source Revision's creation, which a version rewrite does not move (#268).
-    assert state and state.current and state.current.source_revision_created_at is not None
-    assert state_after == state
+    assert current[2] is not None and current_after == current
+
+
+async def current_revision(conn, uid: str) -> tuple:
+    """The Document's current (Source Revision, Canonical Revision, the Source Revision's
+    creation time), which content reads carry (§5.9)."""
+    cursor = await conn.execute(
+        "SELECT d.current_source_revision_id, d.current_canonical_revision_id, s.created_at"
+        " FROM document d JOIN source_revision s ON s.source_revision_id ="
+        " d.current_source_revision_id WHERE d.document_uid = %s",
+        (uid,),
+    )
+    [found] = await cursor.fetchall()
+    return tuple(found)
 
 
 async def resent_higher(api, store, conn, outcome: str | None) -> tuple[dict, str, dict]:

@@ -8,6 +8,7 @@ import pytest
 from psycopg import AsyncConnection
 from temporalio.service import RPCError, RPCStatusCode
 
+from tests.admission.database import TEMPLATE
 from tests.admission.support import request, revision
 
 pytestmark = pytest.mark.docker
@@ -122,6 +123,20 @@ async def test_every_admission_record_carries_a_tenant(conn):
         # A projection's handoff serves every tenant, and a restore concerns the platform (#412).
         "handoff_projection": None, "handoff_platform": None,
     }  # fmt: skip
+
+
+async def test_the_schema_sets_the_long_transaction_timeouts_on_its_database(postgres):
+    """A stuck transaction would hold its row locks and hold back vacuum, so the database ends
+    long ones, for every session."""
+    async with await psycopg.AsyncConnection.connect(postgres) as base:
+        cursor = await base.execute(
+            "SELECT setconfig FROM pg_db_role_setting s JOIN pg_database d ON d.oid = s.setdatabase"
+            " WHERE d.datname = %s AND s.setrole = 0",
+            (TEMPLATE,),
+        )
+        [(settings,)] = await cursor.fetchall()
+
+    assert set(settings) == {"transaction_timeout=60s", "idle_in_transaction_session_timeout=30s"}
 
 
 async def test_a_document_id_is_unique_among_the_live_documents_of_a_source(conn):

@@ -4,13 +4,14 @@ platform restore and retirement. Each test passes its own `now`, starting at the
 tests/admission/test_handoff.py does."""
 
 import asyncio
+import uuid
 from datetime import UTC, datetime
 
 import psycopg
 import pytest
 from prometheus_client import REGISTRY
 
-from kp_admission import feed, gauges, handoff, handoff_declare
+from kp_admission import gauges, handoff, handoff_declare, knowledge_profile
 from kp_admission.errors import Refused
 from kp_admission.handoff_declare import STALE, Applied, Declared, Owed, Ran
 from tests.admission.support import WIKI, newer
@@ -244,7 +245,9 @@ async def test_a_stopped_run_is_resumed_and_each_record_is_offered_once(conn, mo
     now = datetime.now(UTC)
     for offer in await take(conn, now):
         await acknowledged(conn, offer, now)
-    await feed.set_profile(conn, tenant_id="t1", source_id="s1", projections=["retrieval", "wiki"])
+    await knowledge_profile.set_profile(
+        conn, tenant_id="t1", source_id="s1", projections=["retrieval", "wiki"]
+    )
     await handoff_declare.redo(conn, "retrieval", 1, now)
     assert (await summary(conn, now)).raising == 3
     assert (await handoff_declare.summary(conn, WIKI, now)).raising == 3
@@ -380,7 +383,7 @@ async def test_retirement_waits_while_a_profile_names_it_then_removes_the_record
 
     named = Declared("retire", 2, False, 0, "retrieval", "PROFILE_NAMES_PROJECTION")
     assert await run(conn, now, retire={"retrieval": 2}) == Ran(False, [named])
-    await feed.set_profile(conn, tenant_id="t1", source_id="s1", projections=[])
+    await knowledge_profile.set_profile(conn, tenant_id="t1", source_id="s1", projections=[])
     applied = Declared("retire", 2, True, 1, "retrieval")
     assert await run(conn, now, retire={"retrieval": 2}) == Ran(True, [applied])
     assert await take(conn, now + LATER) == []  # no record, so no removal
@@ -395,7 +398,7 @@ async def test_a_knowledge_profile_that_drops_the_projection_is_walked_to_remova
     now = datetime.now(UTC)
     [offer] = await take(conn, now)
     await acknowledged(conn, offer, now)
-    await feed.set_profile(conn, tenant_id="t1", source_id="s1", projections=["wiki"])
+    await knowledge_profile.set_profile(conn, tenant_id="t1", source_id="s1", projections=["wiki"])
     assert await take(conn, now + seconds(1)) == []  # recorded, not yet walked
 
     assert (await run(conn, now)).ok
@@ -434,7 +437,7 @@ async def retired(conn) -> tuple[str, datetime]:
     now = datetime.now(UTC)
     [offer] = await take(conn, now)
     await acknowledged(conn, offer, now)
-    await feed.set_profile(conn, tenant_id="t1", source_id="s1", projections=["wiki"])
+    await knowledge_profile.set_profile(conn, tenant_id="t1", source_id="s1", projections=["wiki"])
     assert (await run(conn, now, retire={"retrieval": 1})).ok
     return uid, now
 
@@ -463,7 +466,7 @@ async def test_a_retired_projection_calls_and_gets_fixed_answers(conn):
     await accept(conn, uid, srv)
     now = datetime.now(UTC)
     [offer] = await take(conn, now)
-    await feed.set_profile(conn, tenant_id="t1", source_id="s1", projections=[])
+    await knowledge_profile.set_profile(conn, tenant_id="t1", source_id="s1", projections=[])
     assert (await run(conn, now, retire={"retrieval": 1})).ok
 
     item = handoff.WorkingItem(token=offer.token)
@@ -475,7 +478,9 @@ async def test_a_retired_projection_calls_and_gets_fixed_answers(conn):
 
 async def test_a_profile_naming_a_retired_projection_fails_each_run_and_gets_nothing(conn, caplog):
     uid, now = await retired(conn)
-    await feed.set_profile(conn, tenant_id="t1", source_id="s1", projections=["wiki", "retrieval"])
+    await knowledge_profile.set_profile(
+        conn, tenant_id="t1", source_id="s1", projections=["wiki", "retrieval"]
+    )
 
     assert await run(conn, now) == Ran(ok=False)
     assert await run(conn, now) == Ran(ok=False)  # for as long as a profile names it
@@ -485,7 +490,7 @@ async def test_a_profile_naming_a_retired_projection_fails_each_run_and_gets_not
     assert await take(conn, now + LATER) == []
     reasons = [r.correlation.get("reason") for r in caplog.records if hasattr(r, "correlation")]
     assert "PROJECTION_RETIRED" in reasons
-    await feed.set_profile(conn, tenant_id="t1", source_id="s1", projections=["wiki"])
+    await knowledge_profile.set_profile(conn, tenant_id="t1", source_id="s1", projections=["wiki"])
     assert (await run(conn, now)).ok
 
 
@@ -500,7 +505,9 @@ async def test_a_retirement_of_an_unknown_projection_is_refused_and_creates_noth
 async def test_a_run_with_no_walk_time_walks_nothing_and_the_next_resumes(conn):
     await accept(conn, *await document(conn))
     now = datetime.now(UTC)
-    await feed.set_profile(conn, tenant_id="t1", source_id="s1", projections=["retrieval", "wiki"])
+    await knowledge_profile.set_profile(
+        conn, tenant_id="t1", source_id="s1", projections=["retrieval", "wiki"]
+    )
     declared = handoff_declare.Declarations()
 
     assert (await handoff_declare.run(conn, declared, now, budget_s=0)).ok
@@ -517,15 +524,65 @@ async def test_a_walk_starts_again_when_the_profile_changes_after_a_run(conn):
         await acknowledged(conn, offer, now)
     assert (await run(conn, now)).ok  # walks retrieval for the first profile
 
-    await feed.set_profile(conn, tenant_id="t1", source_id="s1", projections=[])
+    await knowledge_profile.set_profile(conn, tenant_id="t1", source_id="s1", projections=[])
     assert (await run(conn, now)).ok
     [removal] = await take(conn, now + seconds(1))
     assert (removal.document_uid, removal.kind) == (uid, "removal")
     await acknowledged(conn, removal, now + seconds(1))
-    await feed.set_profile(conn, tenant_id="t1", source_id="s1", projections=["retrieval"])
+    await knowledge_profile.set_profile(
+        conn, tenant_id="t1", source_id="s1", projections=["retrieval"]
+    )
     assert (await run(conn, now)).ok
     [write] = await take(conn, now + seconds(2))
     assert (write.document_uid, write.action, write.kind) == (uid, "write", "bulk")
+
+
+async def test_a_profile_change_gives_a_new_mark_and_starts_the_walk_again(conn):
+    """profile_seq is an opaque mark compared for equality: each change of the Knowledge Profile
+    gives a new one, a return to an earlier profile included, and the walk applying the old mark
+    starts over; an unchanged profile keeps its mark and its finished walk."""
+    await accept(conn, *await document(conn))
+    now = datetime.now(UTC)
+    assert (await run(conn, now)).ok
+
+    first = await mark(conn)
+    same = await knowledge_profile.set_profile(
+        conn, tenant_id="t1", source_id="s1", projections=["retrieval"]
+    )
+    kept = await walk(conn)
+    wider = await knowledge_profile.set_profile(
+        conn, tenant_id="t1", source_id="s1", projections=["retrieval", "wiki"]
+    )
+    behind = await handoff_declare.summary(conn, RETRIEVAL, now)
+    assert (await run(conn, now)).ok
+    walked = await walk(conn)
+    back = await knowledge_profile.set_profile(
+        conn, tenant_id="t1", source_id="s1", projections=["retrieval"]
+    )
+
+    assert same == first and kept == (first, True)
+    assert len({first, wider, back}) == 3
+    # A UUID with its hyphens, never equal to a 32-hex mark already stored.
+    assert [str(uuid.UUID(m)) for m in (wider, back)] == [wider, back]
+    assert behind.raising == 1  # the walk of retrieval is behind the new mark
+    assert walked == (wider, True)
+    assert await mark(conn) == back
+
+
+async def mark(conn) -> str:
+    cursor = await conn.execute("SELECT profile_seq FROM source WHERE source_id = 's1'")
+    [(found,)] = await cursor.fetchall()
+    return found
+
+
+async def walk(conn) -> tuple[str, bool]:
+    """retrieval's profile walk of s1: (the mark it applies, finished)."""
+    cursor = await conn.execute(
+        "SELECT applying, finished FROM handoff_profile_walk"
+        " WHERE projection = 'retrieval' AND source_id = 's1'"
+    )
+    [found] = await cursor.fetchall()
+    return tuple(found)
 
 
 async def queued(conn, *pids: int) -> None:
@@ -574,7 +631,9 @@ async def test_a_walk_step_waits_for_an_acceptance_of_its_document(conn, dsn):
     await accept(conn, uid, srv)
     now = datetime.now(UTC)
     assert (await run(conn, now)).ok
-    await feed.set_profile(conn, tenant_id="t1", source_id="s1", projections=["retrieval", "wiki"])
+    await knowledge_profile.set_profile(
+        conn, tenant_id="t1", source_id="s1", projections=["retrieval", "wiki"]
+    )
     srv = await newer(conn, uid)
     async with (
         await psycopg.AsyncConnection.connect(dsn, autocommit=True) as accepting,

@@ -74,4 +74,4 @@ def test_control_a_parsing_module_is_seen():
 
 
 def test_control_a_platform_module_is_seen():
-    assert loaded("kp_admission.feed", PLATFORM) == {"kp_admission"}
+    assert loaded("kp_admission.knowledge_profile", PLATFORM) == {"kp_admission"}

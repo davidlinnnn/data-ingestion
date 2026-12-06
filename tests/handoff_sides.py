@@ -27,7 +27,7 @@ from psycopg_pool import AsyncConnectionPool
 import kp_admission.api
 import kp_admission.deletion
 import kp_admission.requests
-from kp_admission import feed, handoff_declare
+from kp_admission import handoff_declare, knowledge_profile
 from kp_admission.api import app
 from kp_admission.batches import Intake
 from kp_admission.handoff import raise_document
@@ -199,7 +199,9 @@ async def side(request, clock, monkeypatch):
         AsyncConnectionPool(dsn, kwargs={"autocommit": True}) as pool,
         await AsyncConnection.connect(dsn, autocommit=True) as conn,
     ):
-        await feed.set_profile(conn, tenant_id="t1", source_id="s1", projections=[PROJECTION])
+        await knowledge_profile.set_profile(
+            conn, tenant_id="t1", source_id="s1", projections=[PROJECTION]
+        )
         application = app(
             FakeAuthorizer(),
             {digest(CREDENTIAL): PROJECTION},

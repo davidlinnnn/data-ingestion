@@ -4,9 +4,8 @@ the PEPs outside this process, open only to registered PEP service identities; u
 only to registered credentials (§7), the Resource registration of a Source (#114, authorization
 design §6.1) and its batches: declare, finalize and get_batch (#96, admission spec §5.1, §5.3,
 §5.4), and its requests and Documents with their status (#97, admission spec §5.5–§5.7); under
-/read/v1/ the governed read API (#126, canonical consumption DR §3): the Change Feed, cursors,
-Document state and bootstrap listings that kp_admission.feed describes, open only to the same
-registered service identities as the authz API; and under /report/v1/ the status report intake
+/read/v1/ the Canonical content and artifact reads (#268, admission spec §5.9), open only to the
+same registered service identities as the authz API; and under /report/v1/ the status report intake
 (#97, admission spec §7.3), open only to the registered pipelines; under /handoff/v1/ the
 projections' handoff calls take, working, confirm and report, their teams' Reset and Redo
 declarations and their summary (#412, admission spec §7.4), open only to the registered
@@ -31,7 +30,7 @@ conventions:
 - `kp_admission_items_total` (count) of the batch items decided, by `operation` (declare,
   finalize), `status` (declared, unchanged, queued, rejected) and `reason`, a rejection's reason
   code (admission spec §12), empty otherwise.
-- kp_admission.feed's gauges and kp_admission.handoff's counters (#412).
+- kp_admission.handoff's counters (#412).
 """
 
 import hashlib
@@ -65,7 +64,6 @@ from kp_admission import (
     batches,
     content,
     deletion,
-    feed,
     handoff,
     handoff_declare,
     reports,
@@ -267,15 +265,6 @@ class DocumentList(BaseModel):
     next_page_token: str = ""  # empty on the last page (AIP-158)
 
 
-class CursorReport(BaseModel):
-    cursor: str
-
-
-class FeedPage(BaseModel):
-    events: list[feed.Event]
-    next_cursor: str
-
-
 class TakeBody(BaseModel, extra="forbid"):
     limit: int = Field(ge=1, le=1000, strict=True)
 
@@ -307,17 +296,6 @@ class Answers(BaseModel):
 class Results(BaseModel):
     results: list[handoff.Result]
 
-
-class SourceList(BaseModel):
-    source_ids: list[str]
-
-
-class DocumentPage(BaseModel):
-    document_uids: list[str]
-    next_after: str | None  # null on the last page
-
-
-_Limit = Annotated[int, Query(ge=1, le=1000)]
 
 Key = Annotated[
     str, Path(min_length=1, max_length=200, description="The Source's own key, URL-encoded")
@@ -491,11 +469,11 @@ def app(
     register is 404, a credential without the scope an operation needs 403, and a client
     credential holds none. A batch is the Source's own too: another Source's is 404.
 
-    Under /read/v1/ a registered PEP reads the Change Feed and reports only its own cursor.
+    Under /read/v1/ a registered PEP reads Canonical content and artifacts.
 
     `pipelines` maps that of each reporter's service credential to its registration (#97); under
-    /report/v1/ only those reach a route. The `canonical` one reports a request's status, and
-    every other one, a projection named by its track, its Builds (#252, admission spec §7.4).
+    /report/v1/ only those reach a route, and only the `canonical` one reports a request's
+    status; every other one is a projection, named by its track (admission spec §7.4).
     Under /handoff/v1/ a projection's pipeline takes, confirms and reports its offers (#412,
     §7.4); canonical processing's is 403, and a token the platform did not sign for the calling
     projection fails the whole call with 400. Its team declares a Reset or a Redo and reads its
@@ -907,79 +885,14 @@ def app(
         dependencies=declared,
         responses={
             "200": traced,
-            "4XX": error | {"description": "400, 401, 403, 404, 409 or 410"},
+            "4XX": error | {"description": "400, 401, 404 or 410"},
             "503": error
             | {
-                "description": "STATE_BEHIND, STORAGE_UNAVAILABLE or UNAVAILABLE: retry;"
+                "description": "STORAGE_UNAVAILABLE or UNAVAILABLE: retry;"
                 " CONTENT_MISSING: storage lost the object, no retry repairs it"
             },
         },
     )
-
-    @read.get("/feed", response_model=FeedPage, response_model_exclude_none=True)
-    async def read_feed(cursor: str | None = None, limit: _Limit = 100) -> FeedPage:
-        """Without a cursor: no events and the position to start from before enumerating
-        Documents (A4). An expired cursor is 410 CURSOR_EXPIRED: bootstrap again."""
-        async with pool.connection() as conn:
-            if cursor is None:
-                return FeedPage(events=[], next_cursor=await feed.head(conn))
-            try:
-                events, next_cursor = await feed.read(conn, cursor, limit)
-            except ValueError:
-                raise _invalid("cursor: not a feed position") from None
-            except feed.CursorExpired:
-                raise Refused(
-                    410,
-                    "FAILED_PRECONDITION",
-                    "CURSOR_EXPIRED",
-                    "Retention dropped entries after this cursor.",
-                ) from None
-        return FeedPage(events=events, next_cursor=next_cursor)
-
-    @read.put("/consumers/{projection}/cursor", status_code=204, response_class=Response)
-    async def report_cursor(projection: str, body: CursorReport) -> None:
-        """Only forward: a step back is 409 CURSOR_BACKWARDS with the platform's cursor, which
-        wins (A3)."""
-        if projection != _request.get()["pep"]:
-            raise Refused(
-                403,
-                "PERMISSION_DENIED",
-                "PERMISSION_DENIED",
-                "A projection reports only its own cursor.",
-            )
-        async with pool.connection() as conn:
-            try:
-                await feed.report_cursor(conn, projection, body.cursor)
-            except ValueError:
-                raise _invalid("cursor: not a position of the feed") from None
-            except feed.Backwards as backwards:
-                raise Refused(
-                    409,
-                    "FAILED_PRECONDITION",
-                    "CURSOR_BACKWARDS",
-                    "The cursor only moves forward.",
-                    {"cursor": backwards.position},
-                ) from None
-
-    @read.get("/documents/{document_uid}/state", response_model=feed.State)
-    async def document_state(document_uid: str, at_least: str | None = None) -> feed.State:
-        """At least as new as at_least, else 503 STATE_BEHIND to retry (A6); a deleted Document
-        answers `deleted` (A4 R-a), a uid the platform never had 404."""
-        async with pool.connection() as conn:
-            try:
-                state = await feed.document_state(conn, document_uid, at_least)
-            except ValueError:
-                raise _invalid("at_least: not a feed position") from None
-            except feed.Behind:
-                raise Refused(
-                    503,
-                    "UNAVAILABLE",
-                    "STATE_BEHIND",
-                    "The state does not include at_least yet; retry.",
-                ) from None
-        if state is None:
-            raise Refused(404, "NOT_FOUND", "DOCUMENT_NOT_FOUND", "No such Document.")
-        return state
 
     gone = error | {"description": "DOCUMENT_DELETED, or CONTENT_NOT_RETAINED once purged"}
 
@@ -1016,27 +929,6 @@ def app(
                 pool, intake.store, document_uid, canonical_revision_id, reference
             )
         )
-
-    @read.get("/sources", response_model=SourceList)
-    async def list_sources() -> SourceList:
-        async with pool.connection() as conn:
-            return SourceList(source_ids=await feed.list_sources(conn))
-
-    @read.get("/sources/{source_id}/profile", response_model=feed.Profile)
-    async def source_profile(source_id: str) -> feed.Profile:
-        async with pool.connection() as conn:
-            if found := await feed.profile(conn, source_id):
-                return found
-        raise Refused(404, "NOT_FOUND", "SOURCE_NOT_FOUND", "No such Source.")
-
-    @read.get("/sources/{source_id}/documents", response_model=DocumentPage)
-    async def list_documents(
-        source_id: str, after: str | None = None, limit: _Limit = 100
-    ) -> DocumentPage:
-        """The Source's Documents that are not deleted, by uid after `after`."""
-        async with pool.connection() as conn:
-            uids = await feed.list_documents(conn, source_id, after, limit)
-        return DocumentPage(document_uids=uids, next_after=uids[-1] if len(uids) == limit else None)
 
     # No /docs or /redoc: those pages load their scripts from another site.
     api = FastAPI(title="Knowledge Platform API", version="1", docs_url=None, redoc_url=None)
