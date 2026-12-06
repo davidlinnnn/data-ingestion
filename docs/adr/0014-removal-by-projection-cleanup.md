@@ -42,8 +42,8 @@ projection learns of a removal from the Change Feed.
   would call it before disclosure, which the reader SDK can absorb.
 - `applied` (admission specification §8) keeps its meaning inside admission:
   the deletion is recorded, the status shows `deleted`, the catalog fields are
-  cleared and each handoff record's `seq` is raised (wording updated
-  2026-12-07: ADR-0018). It no longer means that agents
+  cleared and each handoff record's `seq` is raised (not built, #412; wording
+  updated 2026-12-07: ADR-0018). It no longer means that agents
   cannot find the content; that is `enforced`.
   Amended on 2026-12-03 by
   [ADR-0017](0017-source-visible-status-states-confirmed-facts.md): the status
