@@ -12,7 +12,6 @@ from typing import Any
 import httpx
 import psycopg
 import pytest
-from psycopg.types.json import Jsonb
 from psycopg_pool import AsyncConnectionPool
 
 from kp_admission import adoption, feed, serving, status
@@ -22,7 +21,7 @@ from kp_admission.reports import Pipeline
 from kp_admission.requests import record_outcome
 from kp_admission.storage import FakeObjectStore
 from tests.admission.authz_fake import FakeAuthorizer
-from tests.admission.support import FILES, INTAKE, candidate, resource
+from tests.admission.support import INTAKE, candidate, newer, resource
 from tests.admission.test_batches import PDF, file, item, submit
 from tests.admission.test_status import PLATFORM, REJECTED, credential, digest, document
 
@@ -92,12 +91,7 @@ async def accepted(conn, uid: str, srv: str, crv: str = "crv_1") -> None:
 
 async def revised(conn, uid: str, srv: str, version: str = "2") -> None:
     """A newer Source Revision of the Document, its latest, as finalization leaves it."""
-    await conn.execute(
-        "INSERT INTO source_revision (source_revision_id, tenant_id, document_uid,"
-        " source_version, files, sequence) SELECT %s, 't1', %s, %s, %s, max(sequence) + 1"
-        " FROM source_revision WHERE document_uid = %s",
-        (srv, uid, version, Jsonb(FILES), uid),
-    )
+    await newer(conn, uid, srv, version)
     await conn.execute(
         "UPDATE document SET latest_source_revision_id = %s WHERE document_uid = %s", (srv, uid)
     )

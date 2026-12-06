@@ -55,6 +55,19 @@ async def revision(conn: AsyncConnection, source_id: str = "s1") -> tuple[str, s
     return uid, srv
 
 
+async def newer(conn: AsyncConnection, uid: str, srv: str | None = None, version: str = "2") -> str:
+    """A newer Source Revision of the Document, numbered after its latest as finalization
+    numbers it: `srv`, or a new ID."""
+    srv = srv or f"srv_{uuid.uuid4().hex[:12]}"
+    await conn.execute(
+        "INSERT INTO source_revision (source_revision_id, tenant_id, document_uid,"
+        " source_version, files, sequence) SELECT %s, 't1', %s, %s, %s, max(sequence) + 1"
+        " FROM source_revision WHERE document_uid = %s",
+        (srv, uid, version, Jsonb(FILES), uid),
+    )
+    return srv
+
+
 async def resource(conn: AsyncConnection, resource_id: str = "res_01") -> str:
     """A Resource record under `resource_id`, which the provider treats as opaque."""
     await conn.execute(
