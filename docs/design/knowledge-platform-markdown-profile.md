@@ -311,7 +311,7 @@ All are sub-issues of #312.
 | #352 | The validation run and its verdict | #350, #351 |
 | #353 | Burst measurement (§10) | #350 |
 | #354 | Company documents in the company's DEV (D4) | #352 |
-| #355 | Release of `markdown@1`, with the reader notes in the projection owner guide | #343, #352 |
+| #355 | Release of `markdown@1`, with its reader notes | #343, #352 |
 
 ## 13. What PPTX can reuse
 
