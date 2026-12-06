@@ -10,7 +10,7 @@
 四項由 #433 決定。
 
 本文講 handoff。handoff 以外 owner 還要讀的：讀到的內容怎麼解讀，在
-[Canonical content 規格](knowledge-platform-canonical-content-spec.md)（第三部分〈讀到的內容〉列出要注意的地方）；查詢端對讀者的授權，在[授權指南](knowledge-platform-authorization-guide.md)的 `check` 與 `list_resources`（SDK 的 `ProjectionClient.readable` 包裝後者）；警示送給誰、restore 演練這些部署與維運的事，是 #78 的。
+[Canonical content 規格](knowledge-platform-canonical-content-spec.md)（第三部分〈讀到的內容〉列出要注意的地方）；查詢端對讀者的授權，在[授權指南](knowledge-platform-authorization-guide.md)的 `check` 與 `list_resources`（SDK 的 `ProjectionClient.readable` 包裝後者；SDK 沒有 `check`，要用時直接呼叫授權指南的路由）；警示送給誰、restore 演練這些部署與維運的事，是 #78 的。
 
 舊的 owner 指南描述被 [ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md)
 取代的協定，已撤回：[2026-12-06 撤回前的最後一版](https://github.com/davidlinnnn/data-ingestion/blob/15cbfb73df25484e26f1f03273a03db898c6726e/docs/design/knowledge-platform-projection-owner-guide.md)。
@@ -62,7 +62,8 @@ Temporal 也救不回來時的後備（B4）。
   一個交易裡發生。
 - **撤回的版本**：平台撤回的一個 Processing Profile 版本（Processing Profile 是處理一種格式的方法組合，
   有版本）。用它做出的修訂，平台重新處理（§3、§9）。
-- **pilot、v1、TEST**：pilot 是平台的第一次上線；v1 是這一版契約；TEST 是測試環境。
+- **pilot、v1、TEST**：規格的範圍詞。pilot 是規格現在涵蓋的第一次上線，「pilot 沒有 rebind」表示規格把它
+  排在 pilot 之後；v1 是這一版契約，「v1 不清除」表示這一版沒有那個功能；TEST 是測試環境。
 - **Knowledge Profile**：Source 層級的設定，列出這個 Source 的文件要進哪些 projection。平台依它決定交給
   哪些 projection（E5），owner 不需要讀它。
 - **`enforce`**：平台每分鐘跑一次的 CronJob `kp-admission enforce`，判定刪除是否完成（§8）。
@@ -95,8 +96,8 @@ handoff 的詞（§7.4）：
 - **owed（欠著）**與 **possibly held（可能持有）**：由紀錄算出的兩個值，定義在第二部分 a 節。刪除判定
   只看 possibly held。
 - **Served**：最後一個寫入 `done` 的版本；Source 看到的「serve」讀它。
-- **儲存**：團隊自己的資料（搜尋索引、Wiki 頁與它們的資料庫）。「平台資料庫」指平台自己的資料庫，
-  兩者不混用。
+- **儲存**：團隊自己的資料（搜尋索引、Wiki 頁與它們的資料庫）。本文單說「資料庫」或「平台資料庫」時，
+  指平台自己的資料庫。
 
 ### 總覽
 
@@ -961,7 +962,8 @@ owner 讀的時候要注意的地方。標 *Markdown* 的是內容規格裡 Mark
   照來源的文字使用，上面的規則不約束它（內容規格 §3.3 Tables）。
 - **圖片的 supplement**（OCR、Picture Interpretation）只在 enrichment，不在任何區塊的 `markdown` 或 `text`。
   `image` 是 `null` 的圖片沒有 supplement，`source_target` 是原文寫的目標；*Markdown* 的這種圖片是網址，或
-  profile 不讀的格式（內容規格 §3.2、§3.3 Supplement）。
+  profile 不讀的格式（內容規格 §3.2、§3.3 Supplement）。*Markdown* 的同一個附件圖片用了幾次就有幾個圖片
+  區塊，`image` 都相同；它的每個 enrichment 只做一次，`target_refs` 列出每一次使用（內容規格 §3.3 Supplement）。
 - **`figure_type`** 是開放的集合，不認得的值當作 `other`；圖表的數值只在 `figure_type` 是 `chart` 時從
   `chart_values` 取，讀法在內容規格 §3.3 Chart values：`x` 不是 null 時位置是 `x`，否則是 `category`；
   `value_status` `estimated` 是讀自座標軸的估計。
