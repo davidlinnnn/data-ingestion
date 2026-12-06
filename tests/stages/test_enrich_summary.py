@@ -1107,7 +1107,8 @@ def test_the_overview_prompt_asks_for_a_subject_opening_and_names_no_kind_the_te
     assert "paper_title" not in text and "the problem, the approach" not in text
     assert "what kind of document" not in text and "overview_guide" not in text
     assert "in at most 5 sentences" in text and "like an abstract or an introduction" in text
-    assert "says only what the document is about, its subject, not a list" in text
+    assert "one sentence on the document's subject itself" in text
+    assert "not what the document does or covers" in text and "not a list of its contents" in text
     assert "a product only where the title or a statement names it" in text
     assert "stand alone" in text and "in the language of the statements" in text
     assert "[1] (Scope) Changes need sign-off.\n[2] (Approval) QA approves within 2 days." in text

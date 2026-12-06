@@ -691,9 +691,10 @@ def reduce_request(
         f"Write an overview of this document in at most {target} sentences, in the language of "
         "the statements, for a reader who has not seen it, so that it alone tells that reader "
         "what the document is about and its key rules, steps, findings or figures, like an "
-        f"abstract or an introduction. {steer}Open with one sentence that says only what the "
-        "document is about, its subject, not a list of what it covers: the sentences after it "
-        f"give that. {_NAMES_ONLY_AS_STATED} {_SENTENCES}"
+        f"abstract or an introduction. {steer}Open with one sentence on the document's subject "
+        "itself: name the subject and say what it is, as the statements say it, not what the "
+        "document does or covers (not 'this document explains how to ...') and not a list of "
+        f"its contents: the sentences after it give those. {_NAMES_ONLY_AS_STATED} {_SENTENCES}"
     )
     return _request(prompt, REDUCE)
 
@@ -702,8 +703,9 @@ def opening_request(document: dict[str, Any], statements: list[tuple[int, str]])
     """One more opening sentence when the overview's was dropped (#401): its subject only."""
     prompt = (
         f"{_listing(document, statements)}\n\nWrite one sentence, in the language of the "
-        "statements, that says only what this document is about, its subject, for a reader who "
-        "has not seen it: not a list of what it covers. "
+        "statements, on this document's subject itself, for a reader who has not seen it: name "
+        "the subject and say what it is, as the statements say it, not what the document does or "
+        "covers (not 'this document explains how to ...') and not a list of its contents. "
         f"{_NAMES_ONLY_AS_STATED} {_SENTENCES}"
     )
     return _request(prompt, OPENING)
