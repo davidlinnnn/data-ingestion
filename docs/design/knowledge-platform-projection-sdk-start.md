@@ -14,7 +14,7 @@
 | `done(works)` | 寫好了（發布出去的內容已經反映它），或移除完成。這就是 ack（B4） |
 | `skipped(works, reason, cause)` | 刻意不寫；也是 ack |
 | `failed(works, reason)` | 失敗；平台之後再交，間隔一次比一次長（B6） |
-| `working(works, stage, progress)` | 還在做；平台多等一個等待時限（B5），Source 看得到 `stage` 與 `progress`。`confirm` 回 `write` 之後的寫入時間不能延長 |
+| `working(works, stage, progress)` | 還在做；平台多等一個等待時限（B5），Source 看得到 `stage` 與 `progress`，所以不要放別份文件的資訊；`failed` 的原因也一樣。`confirm` 回 `write` 之後的寫入時間不能延長 |
 
 團隊對自己的 projection 有兩個宣告，不放在處理程式裡（F8）：
 

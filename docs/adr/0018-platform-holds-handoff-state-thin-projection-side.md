@@ -28,10 +28,11 @@ the place:
   its head, §5.5, §7.1, §7.2, §7.4 and §8;
 - the [canonical consumption design record](../design/knowledge-platform-canonical-consumption.md):
   its head note, and each row and paragraph that note lists;
-- the [projection owner guide](../design/knowledge-platform-projection-owner-guide.md):
-  its head, §3.1 to §3.3, §3.5 to §3.10, §12.1 and §12.2; the head note names
-  the replaced rules that sit in §3.4, §4, §10, §12.2 and §12.3, and §4, §10
-  and §12.3 point back to it;
+- the [projection owner guide](../design/knowledge-platform-projection-owner-guide.md)
+  carried such notes too. It was withdrawn on 2026-12-06, so that no owner
+  builds from the replaced protocol: the page now says what to read instead
+  and links [its last full text](https://github.com/davidlinnnn/data-ingestion/blob/15cbfb73df25484e26f1f03273a03db898c6726e/docs/design/knowledge-platform-projection-owner-guide.md), to which the "owner guide §" references
+  in this record point;
 - [ADR-0009](0009-cursor-feed-change-discovery.md),
   [ADR-0017](0017-source-visible-status-states-confirmed-facts.md) points 6
   and 7, and the
@@ -47,7 +48,8 @@ the place:
 the design record's §3 and row A1 also describe a projection reading the feed.
 They carry no note; #408 rewrites them.
 
-The specification's §7.4 and the owner guide describe the protocol as built.
+The specification's §7.4 describes the protocol as built, as did the owner
+guide's last full text.
 
 **The goal**
 
@@ -528,8 +530,9 @@ the sixth is a consequence it did not test.
   only; the alerts; the closing of the query side during a restore; a restore
   of the whole platform database, in which Documents and their bindings are
   lost too; and a Wiki page made of more than two Documents.
-- The owner's interface in the SDK
-  ([#407](https://github.com/davidlinnnn/data-ingestion/issues/407)).
+- The calls for a team's declarations (F7a) in the SDK. The owner's interface
+  itself is delivered (`kp_sdk.handoff`,
+  [#407](https://github.com/davidlinnnn/data-ingestion/issues/407)).
 
 Conditions from #406 that #408 writes into the specification:
 

@@ -1,5 +1,9 @@
 """A minimal projection on the consumer SDK, the example of the projection owner guide (#301 §8).
 
+ADR-0018 (2026-12-06) replaces the protocol this example follows, and the guide is withdrawn;
+the examples of the new interface are `examples/per_document.py` and `examples/per_resource.py`.
+It stays as the tested example of the protocol as built.
+
 It keeps one Build of one projection, stores each Document's Canonical content as text in a
 SQLite file, and meets every obligation of the protocol in its simplest form: it reads the
 Change Feed, registers before it writes, confirms each write with a new `fact_version`, reports

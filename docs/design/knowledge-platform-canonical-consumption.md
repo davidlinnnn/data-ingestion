@@ -5,15 +5,20 @@ decisions unless a dated note in it says so; those decisions are on the
 [wayfinder map](https://github.com/davidlinnnn/data-ingestion/issues/52) and its tickets, which win where they differ.
 
 Dated note, 2026-12-01: a projection owner reads the
-[projection owner guide](knowledge-platform-projection-owner-guide.md) (#301)
+[projection owner guide](https://github.com/davidlinnnn/data-ingestion/blob/15cbfb73df25484e26f1f03273a03db898c6726e/docs/design/knowledge-platform-projection-owner-guide.md) (#301)
 instead of this record: the protocol of §3–§5 as it is built, with the HTTP
 calls and the consumer SDK. The endpoint names in §3 and the SDK operation names
 in §5.1 are this record's illustrations; the guide gives the real ones.
 
 Dated note, 2026-12-02: the projection owner's checklist (§9, #127's row) is
-[§12.3 of the projection owner guide](knowledge-platform-projection-owner-guide.md#123-義務檢查表)
+[§12.3 of the projection owner guide](https://github.com/davidlinnnn/data-ingestion/blob/15cbfb73df25484e26f1f03273a03db898c6726e/docs/design/knowledge-platform-projection-owner-guide.md#123-義務檢查表)
 (#296), with the composite product of a Wiki page (A9, B5 R-b, E4) in §12.1 and
 mini-batches per Resource (A3, B4) in §12.2.
+
+Dated note, 2026-12-06: the projection owner guide was withdrawn, because
+[ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md)
+replaces the handoff it described. The two notes above point to [its last full text](https://github.com/davidlinnnn/data-ingestion/blob/15cbfb73df25484e26f1f03273a03db898c6726e/docs/design/knowledge-platform-projection-owner-guide.md). An owner starting now
+reads the [projection SDK start](knowledge-platform-projection-sdk-start.md).
 
 Dated note, 2026-12-06: [ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md) (#325) moves the handoff
 state to the platform, which offers a Document again until the projection
