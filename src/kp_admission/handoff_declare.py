@@ -311,7 +311,9 @@ async def _retire(
     conn: AsyncConnection, projection: str, number: int, now: datetime, ran: Ran
 ) -> None:
     """The projection's records and walks removed, unless a Knowledge Profile names it: checked
-    in the same transaction, which holds every Source row against a concurrent profile change."""
+    in the same transaction, which holds the Sources naming it against a profile change that
+    would drop it. A profile that names it after the check gets a walk at the next run, which
+    raises its records again."""
     try:
         records = await _delete_records(conn, projection, number, now, ran)
     except _Refused:
