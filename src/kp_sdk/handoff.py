@@ -44,7 +44,7 @@ class Kind(StrEnum):
     REMOVAL = "removal"  # clear it from every copy the team holds (C0, E5)
     UPDATE = "update"  # a new revision, or the Document is new to this projection
     REDO = "redo"  # a declared redo, bulk work: do it even if the store holds this revision (C6)
-    BULK = "bulk"  # acknowledgements declared void, or this projection's first fill (B3′, E4)
+    BULK = "bulk"  # a new projection's first fill (E4), a write after a Reset, a platform refresh
 
 
 class Answer(StrEnum):

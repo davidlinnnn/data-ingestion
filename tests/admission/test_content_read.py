@@ -165,7 +165,7 @@ async def test_the_sdk_reads_both_through_the_real_routes(conn, pool, store):
     uid, srv = await revision(conn)
     crv = await accept(conn, store, uid, srv)
     transport = httpx.ASGITransport(app(FakeAuthorizer(), PEPS, {}, pool, Intake(store)))
-    sdk = ProjectionClient("http://api", TOKEN, "retrieval", transport=transport)
+    sdk = ProjectionClient("http://api", TOKEN, transport=transport)
     try:
         read = await sdk.content(uid, crv)
         page = await sdk.artifact(uid, crv, PAGE[0])

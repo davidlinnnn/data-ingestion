@@ -162,7 +162,7 @@ async def measure(admission: str, store_url: str) -> dict:
             ) as wiki,
         ):
             puller = asyncio.create_task(Projection(handoff, store).run(stop, 4, 1.0))
-            query_sdk = ProjectionClient(base, CREDENTIAL, "retrieval")
+            query_sdk = ProjectionClient(base, CREDENTIAL)
             async with httpx.AsyncClient(
                 transport=httpx.ASGITransport(query.app(query_sdk, store, USERS)),
                 base_url="http://query",

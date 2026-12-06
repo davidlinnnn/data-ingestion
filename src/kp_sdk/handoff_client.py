@@ -1,5 +1,5 @@
 """`Handoff` against the platform API (#413): the calls of admission spec §7.4 under `/handoff/v1/`,
-and the content reads of §5.9 through `ProjectionClient`. An owner's code and tests do not change
+and the content reads of §5.9. An owner's code and tests do not change
 when `FakePlatform` is swapped for this client.
 
 Each call is safe to repeat (§7.4: a lost answer is asked again, a report sent again), so a lost
@@ -58,7 +58,7 @@ class HandoffClient:
     ) -> None:
         # Repeats, waits and timeouts are the transport's defaults: the client's own business.
         self._http = Transport(base_url, credential, transport=transport)
-        self._api = ProjectionClient(base_url, credential, projection, transport=transport)
+        self._api = ProjectionClient(base_url, credential, transport=transport)
         self._projection = projection
 
     async def aclose(self) -> None:
@@ -179,5 +179,4 @@ def _parts(works: Sequence[Work]) -> list[Sequence[Work]]:
 
 
 def _declared(body: dict[str, Any]) -> Declared:
-    # What `records` is when nothing was applied the spec leaves open; 0 when it is absent.
-    return Declared(applied=body["applied"], records=body.get("records") or 0)
+    return Declared(applied=body["applied"], records=body["records"])

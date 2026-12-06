@@ -29,7 +29,6 @@ from kp_sdk.handoff import (
     Work,
 )
 from kp_sdk.handoff_client import HandoffClient
-from kp_sdk.projection import ProjectionClient
 from tests.handoff_sides import REMOVAL_WAIT, RETRY, WAIT, WINDOW, Clock
 
 
@@ -385,8 +384,11 @@ def test_no_owner_facing_name_carries_a_protocol_internal():
 
 
 def test_control_the_name_check_sees_the_old_protocols_names():
-    old = {name for name in vars(ProjectionClient) if not name.startswith("_")}
-    assert {"report_build", "report_cursor", "register"} <= set(banned(old))
+    assert banned({"report_build", "register", "lease", "take"}) == [
+        "lease",
+        "register",
+        "report_build",
+    ]
 
 
 async def test_a_document_let_through_owes_its_removal_one_only_offered_owes_none(
