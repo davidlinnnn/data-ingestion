@@ -86,6 +86,6 @@ select = ["E", "F", "I", "UP", "B"]
 [tool.pyright]
 typeCheckingMode = "basic"
 pythonVersion = "3.12"
-include = ["src", "tests", "tools"]
+include = ["src", "tests", "tools", "examples"]
 venvPath = "."
 venv = ".venv"
