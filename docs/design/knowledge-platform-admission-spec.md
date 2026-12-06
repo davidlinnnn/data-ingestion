@@ -1200,7 +1200,9 @@ Ruled on 2026-12-03 ([ADR-0017](../adr/0017-source-visible-status-states-confirm
 and not built as of 2026-12-07: #333 builds §7.1, and
 #332 the request's side of §7.2. Until then readiness and
 attention are as
-[these sections read before](https://github.com/davidlinnnn/data-ingestion/blob/a1492c8208bd66d435d33cb8a2a80938201a4007/docs/design/knowledge-platform-admission-spec.md#71-readiness).
+[these sections read before](https://github.com/davidlinnnn/data-ingestion/blob/a1492c8208bd66d435d33cb8a2a80938201a4007/docs/design/knowledge-platform-admission-spec.md#71-readiness),
+except that since 2026-12-07 (#414) a projection counts from the profile change
+that adds it, with no backfill to wait for.
 
 Rewritten on 2026-12-06 for [ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md)
 (#408) and built on 2026-12-07 (#414): what a projection serves is read from
@@ -2171,8 +2173,9 @@ keep their names.
   1000 calls; one `enforce` run judged 1001 deletions in 0.8 s. On 2026-12-07
   (`docs/validation/414`), on the handoff with the reference projection's
   1-second pause after an empty pull: from the delete call to "not found" in
-  its query p50 0.48 s, max 0.75 s, and to the removal acknowledged p50 0.50 s,
-  max 0.75 s, of 20; `enforce` adds its schedule's interval. Not cluster
+  its query p50 0.49 s, max 0.75 s, and to `enforced` with `enforce` run back
+  to back p50 0.49 s, max 0.76 s, of 20; a deployment adds the CronJob's
+  interval. Not cluster
   numbers: #99 measures them, and another projection's share is its owner's.
 - **Rebind.** No move between Resources exists in the pilot, so there is no
   move-out to judge. The rule for it: complete when no record of the old

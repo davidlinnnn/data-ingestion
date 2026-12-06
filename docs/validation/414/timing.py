@@ -176,16 +176,15 @@ async def measure(admission: str, store_url: str) -> dict:
                     await delete(conn, document_id)
                     started = time.monotonic()
                     seen = {}
-                    while len(seen) < 3:
-                        now = time.monotonic() - started
+                    while len(seen) < 3:  # each moment stamped when its check returns
                         if "gone" not in seen and not await found(client, f"w{document_id}"):
-                            seen["gone"] = now
+                            seen["gone"] = time.monotonic() - started
                         if "removed" not in seen and await removed(conn, uid):
-                            seen["removed"] = now
+                            seen["removed"] = time.monotonic() - started
                         if "removed" in seen and "enforced" not in seen:
                             if await enforced(conn, uid):
-                                seen["enforced"] = now
-                        if now > TARGET_S:
+                                seen["enforced"] = time.monotonic() - started
+                        if time.monotonic() - started > TARGET_S:
                             break
                         await asyncio.sleep(0.01)
                     gone.append(seen.get("gone", float("inf")))

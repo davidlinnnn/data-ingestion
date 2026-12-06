@@ -3,21 +3,21 @@
   "readings": {
     "delete_to_not_found": {
       "n": 20,
-      "p50_s": 0.483,
-      "max_s": 0.75,
-      "min_s": 0.222
+      "p50_s": 0.488,
+      "max_s": 0.745,
+      "min_s": 0.219
     },
     "delete_to_removal_acknowledged": {
       "n": 20,
-      "p50_s": 0.497,
-      "max_s": 0.75,
-      "min_s": 0.222
+      "p50_s": 0.488,
+      "max_s": 0.745,
+      "min_s": 0.22
     },
     "delete_to_enforced_runs_back_to_back": {
       "n": 20,
-      "p50_s": 0.497,
-      "max_s": 0.75,
-      "min_s": 0.222
+      "p50_s": 0.493,
+      "max_s": 0.755,
+      "min_s": 0.228
     },
     "control": {
       "retrieval_removed": true,
