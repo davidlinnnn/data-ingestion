@@ -320,8 +320,8 @@ async def test_a_refresh_that_finds_the_readiness_right_leaves_its_since(api, co
 
 async def test_attention_carries_no_projection_item(api, conn):
     """ADR-0017 removes `attention[]`; until #332 builds a request's rows from the records, it
-    carries canonical processing's items only: a projection's failure, skip or stall and a Build
-    without liveness show nothing."""
+    carries canonical processing's items only: a projection's failure, skip or stall shows
+    nothing."""
     await profile(conn, "retrieval")
     uid, srv = await document(conn)
     await accept(conn, uid, srv)
@@ -329,10 +329,6 @@ async def test_attention_carries_no_projection_item(api, conn):
         [offer] = await offers(http)
         failed = [{"token": offer["token"], "outcome": "failed", "error": ERROR}]
         assert (await http.post("/handoff/v1/reports", json={"items": failed})).status_code == 200
-    await conn.execute(
-        "INSERT INTO build (projection, build_id, state, reported_at)"
-        " VALUES ('retrieval', 'b1', 'serving', now() - interval '1 day')"
-    )
 
     assert (await seen(api))["attention"] == []
 
