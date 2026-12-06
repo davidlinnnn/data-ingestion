@@ -8,6 +8,24 @@ handled at once, never behind a batch (D3), but after a generation of its Resour
 running: pages computed before the removal must not be published after it (F2). The wait
 configured for the projection must cover `window` plus the generation time, or the batch
 reports `working`.
+
+A copy relies on three things the code does not check:
+- One change (a generation or a removal) per Resource at a time. One execution pulls, and its
+  workflow chains each Resource's changes (`latest`), so pages rendered before a removal are
+  not published after it (F2). Scale with more Temporal workers for the activities. For more
+  than one chain, the pulling execution routes each Resource's work to exactly one chain;
+  executions that each pull cannot, since `take` cannot choose Resources. Whatever runs a
+  chain is not ended while its activities run, and an execution started after an old one is
+  terminated waits out the old one's running activities (`step`) before it pulls.
+- The store enforces the deadline itself (see `Wiki`), and `WikiRun.step` (1800 s) must
+  exceed the work before the last `confirm` (both renders) plus the registered write window.
+  A store write in a thread runs on after its attempt times out, and a token whose window is
+  still open gets `write` again with the time left: the retry could write and report `done`,
+  which ends the window and lets a removal in, while the first attempt's write, still inside
+  its own deadline, lands afterwards. The bound counts from the last `confirm` because a
+  second `confirm` after the window ended opens a new window.
+- The entries and the pages commit in one transaction: a Document whose entry holds the
+  revision is reported `done` with no new write, so its entry must mean the pages hold it.
 """
 
 import asyncio
@@ -60,9 +78,24 @@ class Entry:
 class Wiki:
     """Stand-in for your own store: what each Document gave, and the pages made from it, called
     off the event loop. A write reads the shortest `time_left()` of its confirmations as its
-    transaction opens and takes it as the transaction's timeout, so it lands by then or not at
-    all; below a second it writes nothing and returns False. The pages come rendered: nothing
-    costly runs inside the window. This stand-in writes at once."""
+    transaction opens; below a second it writes nothing and returns False. A real store
+    enforces the time left itself, so nothing lands after it. PostgreSQL's `statement_timeout`
+    bounds each statement, not the transaction: before each statement set it transaction-scoped
+    (`SET LOCAL`, or `set_config('statement_timeout', ..., true)`) to the time still left minus
+    a margin for the network, in whole milliseconds, and roll back instead when that is below
+    1 ms (0 means no limit); before COMMIT read the time left again and roll back when it is
+    below a margin longer than the slowest commit, since the setting is not documented to
+    bound COMMIT. A store whose client-side timeout does not stop the write on the server
+    refuses below a margin longer than its worst write latency instead of one second.
+
+    The entries and the pages are one transaction, so the order inside `publish` means
+    nothing. With two stores, `publish` writes the pages first and the entries last (an entry
+    marks that the pages hold its revision), and `remove` the entry first and the pages last
+    (a run after a crash renders from the entries, so a removed Document's entry would bring
+    its text back); after a crash between the two writes the pages still show the removed
+    text until the retry, and no `done` was sent. The pages come rendered: nothing costly runs
+    inside the window except the second render of a run that changed (`generate`). This
+    stand-in writes at once."""
 
     def __init__(self) -> None:
         self.entries: dict[tuple[str, str], Entry] = {}  # (resource_id, uid)
@@ -174,6 +207,7 @@ class WikiActivities:
         await self.handoff.failed(missing, "CONTENT_MISSING")
 
     async def report(self, works: list[Work], written: bool) -> None:
+        # the refused items returned are not read: the SDK logs each, and the record stays owed
         if written:
             await self.handoff.done(works)
         else:  # the window passed before the store's transaction opened
