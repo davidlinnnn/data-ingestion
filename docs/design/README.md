@@ -183,6 +183,8 @@ records the #55 decisions (A–E, G1–G9, J1, K1–K2): the Change Feed, the in
 rule and readiness, rebind and cross-Source copies, Builds and commit-by-commit
 publication, serving facts with registration before write, snapshot-then-stream
 repair and the deletion predicate, with simulation evidence for each rule.
+Its handoff rules are replaced by [ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md)
+and the specification's §7.4 (2026-12-06, not built).
 
 [Data-security governance](knowledge-platform-data-security.md) records the #87
 decisions (rounds A–G): the company classification mapped with no classification

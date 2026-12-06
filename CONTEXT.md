@@ -264,7 +264,9 @@ compatible method changes update it in place; an incompatible method change,
 a change of storage or layout, or a repair produces a new Build that replaces
 it at a switch, and a retained earlier Build can be switched back to. It is a
 logical unit: its owner maps it to one or more physical search indexes or
-collections, or shares one with other Builds.
+collections, or shares one with other Builds. The owner's own concept: the
+Handoff does not carry it, and switching, retaining and retiring Builds are
+the owner's (ADR-0018 C0).
 _Avoid_: generation, index or collection (physical storage that implements a Build), alias (the pointer that selects the serving Build), software build
 
 **Governed Published Interface**:
@@ -276,12 +278,64 @@ The platform's ordered, replayable record of the changes projections must act
 on: changes to a Document's current revision, including withdrawal, deletions,
 and changes to which products a Document, or every Document of a Source,
 belongs in. Its entries identify what changed without carrying content.
+Projections no longer read it; they take Offers (ADR-0018 F3).
 _Avoid_: notification, event bus, work queue
 
+**Handoff**:
+How the platform hands Documents to a projection and learns what the
+projection holds. The platform keeps the state, one Handoff Record per
+projection, Document and Resource; the projection keeps no read position or
+ledger of its own.
+_Avoid_: Change Feed (no longer the projection's path), broker, subscription
+
+**Handoff Record**:
+The platform's record of one projection, Document and Resource: the target
+(what the projection should hold now, a Canonical Revision or nothing), a
+number raised at each change of target, the last write confirmed and the last
+Acknowledgement. A record is owed while its Acknowledgement is behind it, and
+possibly held from a confirmed write until a removal is confirmed and
+acknowledged, while a Reset counts it as held again, and until the
+projection's retirement; Source Deletion waits only for possibly held
+records.
+_Avoid_: serving fact, cursor, lease
+
+**Offer**:
+A Document handed to one worker of a projection, with a token the worker sends
+back: a write of a revision or a removal. An Offer not reported within the
+projection's registered wait is offered again.
+_Avoid_: event, message, delivery (alone)
+
+**Confirmation**:
+The question a projection asks once before each write to its own store,
+removals included: may this write still land? The answer is write, discard or
+done; after write, the write lands within the projection's write window or is
+abandoned.
+_Avoid_: registration, pending fact, lock
+
+**Acknowledgement**:
+A projection's report that the write an Offer asked for has landed in its
+store, or the removal is done. It is true of the store as the projection
+reports it; the platform does not check the store.
+_Avoid_: fact report, heartbeat, delivery receipt
+
+**Reset**:
+A declaration by a projection's team that every Acknowledgement of its
+projection is void: everything is offered again, removals included, and a
+store that already matches only acknowledges again. Used after a restore from
+a backup and after a program error made an Acknowledgement untrue. A restore of
+the platform's database is a Reset of every projection.
+_Avoid_: restore (one of its uses), repair view, writes-lost declaration
+
+**Redo**:
+A declaration by a projection's team that every Document whose target is a
+Canonical Revision be processed again: the Acknowledgements stay true, and no
+removal is offered again.
+_Avoid_: Reset, backfill, rebuild
+
 **Projection Status Report**:
-A pipeline owner's report, in the platform's common status format, of a
-projection pipeline's attempt progress and outcome and of which revisions its
-published products serve. The owner remains authoritative; the platform does not
+A projection's report on an Offer, in the platform's common error format:
+done (the Acknowledgement), skipped or failed, and while it works, its stage
+and progress. The owner remains authoritative; the platform does not
 interpret owner-defined stages, error reasons or method manifests.
 _Avoid_: Published View Version, platform-defined pipeline stages
 

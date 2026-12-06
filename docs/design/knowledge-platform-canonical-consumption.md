@@ -25,13 +25,22 @@ state to the platform, which offers a Document again until the projection
 acknowledges it. It supersedes, in whole or in part, A2 to A7, A9, B1, B4, B5,
 C1, C2, C3 (with R-c), C4, D1, D2, G2, G3, G5, G6, G7 and K2, and rules in §5.2, §5.3,
 §5.6 and §6; each carries a dated note where it stands. §4 and §5.1–§5.6
-describe the protocol as built, which stays in force until the new protocol is
-written into the specification (#408). The mechanics were ruled the same day,
+describe the protocol as built, which stays in force until the new protocol,
+written into the specification's §7.4 on 2026-12-06 (#408), is built. The mechanics were ruled the same day,
 on the rules that [#406](https://github.com/davidlinnnn/data-ingestion/issues/406) proposed and simulated (ADR-0018, F1 to F7a): among them, a
 projection asks the platform for the Documents it is owed and no longer reads
 the feed (ADR-0018 F3), and it asks before every store write whether that
-write may still land (ADR-0018 F1). The new protocol is designed and simulated; it is not
-written into the specification and not built.
+write may still land (ADR-0018 F1). Dated note, 2026-12-06 (#408): the
+specification's §7.4 states the protocol; it is not built, and §7.4 names the
+tickets that build it. Where neither a ruling nor #406 set a mechanism, #408
+set it and §7.4 marks it *decided here*: the platform derives what is owed from
+its records, not its own feed; a write of another worker in its window is
+answered `discard`; `skipped` settles a record without a store write and is
+refused for a removal; the declaration that voids acknowledgements is named
+Reset, and each one mints a new generation; a restored projection reopens its
+query side when nothing awaits its new acknowledgement; a restore declaration
+applied again after a rewind is intended; and records are kept until a
+projection's retirement.
 
 Dated note, 2026-12-03: E1 (2) is refined by
 [content spec §3.3, Reading a table](knowledge-platform-canonical-content-spec.md#33-enrichments)
@@ -105,7 +114,7 @@ TypeScript).
 
 | ID | Decision |
 |---|---|
-| A1 | One append-only Change Feed in the admission PostgreSQL database, each entry written in the same transaction as the fact it records, so the feed table is the transactional outbox. Facts owned by other components (the current canonical revision through status intake; withdrawal and reinstatement through #56's shared block record) enter the feed in the transaction that records them in the admission database. Projections read it only through the governed read API and never connect to the database. [ADR-0009](../adr/0009-cursor-feed-change-discovery.md). |
+| A1 | One append-only Change Feed in the admission PostgreSQL database, each entry written in the same transaction as the fact it records, so the feed table is the transactional outbox. Facts owned by other components (the current canonical revision through status intake; withdrawal and reinstatement through #56's shared block record) enter the feed in the transaction that records them in the admission database. Projections read it only through the governed read API and never connect to the database. [ADR-0009](../adr/0009-cursor-feed-change-discovery.md). **Dated note, 2026-12-06** ([ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md) F3, #408): projections no longer read the feed; they take offers derived from the platform's handoff records ([specification §7.4](knowledge-platform-admission-spec.md#74-projection-reports)). Not built. |
 | A2 | Thin events of four kinds: `current_revision_changed` (a new revision accepted, a method refresh, a canonical rollback, a governance withdrawal or reinstatement; the Document may end with no usable revision), `document_deleted`, `inclusion_changed` (per Document: rebind, or a rebind or narrowing of a copy's original), `source_profile_changed` (carries only `source_id`; its position doubles as `profile_seq`). Unknown kinds are logged and skipped and the cursor advances. **Superseded in part on 2026-11-22** (user ruling, [#252](https://github.com/davidlinnnn/data-ingestion/issues/252#issuecomment-7075713259)): an event of a kind the reader does not know that carries a `document_uid` is reconciled as A3 handles any event (`reconcile_doc`); only one without a `document_uid` is logged and skipped. Every event means "re-read the current state", so skipping would let an older reader miss a kind added later. **Superseded in part on 2026-12-06** by [ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md) (F3, [#408](https://github.com/davidlinnnn/data-ingestion/issues/408)): a projection no longer reads the feed or holds a read position; it asks the platform for the Documents it is owed. These events stop being what a projection reads; whether the platform still uses them inside is #408's. Until the new protocol is written into the specification (#408), this row is the rule in force. |
 | A3 | A projection reports a position only after each event's effect is durable (applied, or handed to durable execution). The cursor only moves forward. Changes that narrow access (deletion, withdrawal, moving out of a Resource) carry the highest priority; bulk refreshes must not hold up daily updates; coalescing events of one Document is allowed but never across a deletion. Events of one Document may arrive out of order; handling is level-triggered: every event means "re-read the current state". **Superseded in part on 2026-12-05 and 2026-12-06** by [ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md) (#325): the platform offers a Document again while its current revision is not acknowledged, so the execution layer's retry is no longer the only path. The order of work (narrowing first, bulk never ahead of daily updates) stays. Under ADR-0018's F3 (ruled 2026-12-06, [#408](https://github.com/davidlinnnn/data-ingestion/issues/408)) a projection reads no feed and reports no position: it asks the platform for the Documents it is owed, in that order of work. |
 | A4 | 90-day retention, monthly partitions. An expired cursor receives `cursor_expired` and resynchronises through the same bootstrap as a new projection: fix the feed starting point first, then enumerate Documents (review m2). **R-a:** that bootstrap also reconciles every Document the projection still stores but the enumeration did not return, and a state read for a deleted Document answers `deleted`, not `404`. **Superseded in part on 2026-12-06** by [ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md) (F3, [#408](https://github.com/davidlinnnn/data-ingestion/issues/408)): a projection no longer reads the feed or holds a read position; it asks the platform for the Documents it is owed. A projection then has no cursor to expire and no bootstrap of its own; the simulation of #406 confirms the bootstrap has no use left. Until the new protocol is written into the specification (#408), this row is the rule in force. |
@@ -176,6 +185,13 @@ B1's inclusion rule is unchanged.
 | J1 | No cross-Source placement in v1. A placed Document would have two owners: its Source owns content and lifecycle while the Resource's maintainer owns its readers, unlike a copy, whose readers remain bounded by the original's (B3). The need is covered by copies, no first-release need is named, and mainstream products (Google Drive, Confluence, Notion) do not keep one document live in two spaces either. #85's `contributor` relation and endpoints, eviction and the maintainer's listing of other Sources' Documents are deferred and can be added later as additive changes. |
 
 ## 3. Governed reads
+
+Dated note, 2026-12-06 ([ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md) F3, E4, E5; #408):
+the feed, the cursor report, the list of Sources and the Source profile below
+leave a projection's contract; it takes offers instead
+([specification §7.4](knowledge-platform-admission-spec.md#74-projection-reports)).
+The content and artifact reads stay (specification §5.9). Not built: until the
+protocol as built is removed, this table is what the api serves.
 
 | Use | Endpoint (illustrative) | Returns | Errors and compatibility |
 |---|---|---|---|
@@ -274,8 +290,8 @@ delay, including a liveness pause; the admission specification §7.4 sets it:
 Dated note, 2026-12-05: [ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md) (#325) replaces
 `PENDING_MAX` as one platform-wide value and the repair it leads to. Each
 projection registers how long the platform waits before it offers a Document
-again, and a "still working" report extends the wait. Not designed and not
-built: until the new protocol is written into the specification (#408), the
+again, and a "still working" report extends the wait. Written into the
+specification's §7.4 on 2026-12-06 (#408) and not built: until it is built, the
 paragraph above is what the platform does.
 
 ### 5.3 Tombstones and the expiry fence
@@ -283,10 +299,10 @@ paragraph above is what the platform does.
 Dated note, 2026-12-05: [ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md) (#325) replaces
 "a report retry must give up … and request a repair instead": a Document that
 is not acknowledged is offered again, with no count limit. The model of #406
-has no expiry fence and never removes a record; what the platform keeps is
-#408's. Until the new protocol
-is written into the specification (#408), this section is what the platform
-does.
+has no expiry fence and never removes a record. Dated note, 2026-12-06
+(#408): records are kept until the projection's retirement (specification
+§7.4, Retention). Until the protocol of §7.4 is built, this section is what
+the platform does.
 
 A `removed` fact is a tombstone kept 30 days. A report retry must give up
 before then and request a repair instead (review M2). After a tombstone

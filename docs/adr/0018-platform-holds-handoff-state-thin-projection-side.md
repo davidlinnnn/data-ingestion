@@ -19,13 +19,15 @@ designed and simulated in
 so on 1,000 seeds each, and a restore that is not declared does not converge
 ([conclusion](https://github.com/davidlinnnn/data-ingestion/issues/406#issuecomment-7456996192),
 [report](https://github.com/davidlinnnn/data-ingestion/blob/prototype/406-handoff-ack-simulation/docs/research/canonical-consumption-validation-2026-10-26/round3-platform-ack/REPORT.md)).
-**It is not written into the specification and not built.** Until
-[#408](https://github.com/davidlinnnn/data-ingestion/issues/408) lands, the
-documents below keep the rules this record replaces, each with a dated note at
-the place:
+**It is written into the specification and not built.**
+[#408](https://github.com/davidlinnnn/data-ingestion/issues/408) wrote it into
+the specification on 2026-12-06 and opened the tickets that build it (#412 to
+#415). Until they are built, the documents below describe what the platform
+does, each with a dated note at the place:
 
 - the [admission specification](../design/knowledge-platform-admission-spec.md):
-  its head, §5.5, §7.1, §7.2, §7.4 and §8;
+  its head, §5.5, §7.1, §7.2, §7.4 and §8 state the new protocol, each with a
+  note that links what the api answers until it is built;
 - the [canonical consumption design record](../design/knowledge-platform-canonical-consumption.md):
   its head note, and each row and paragraph that note lists;
 - the [projection owner guide](../design/knowledge-platform-projection-owner-guide.md)
@@ -43,13 +45,13 @@ the place:
   §3.3, at the place where each first has a projection follow the Change Feed
   (F3).
 
-[CONTEXT.md](../../CONTEXT.md), the
-[design index](../design/README.md), the persistence record's scenarios and
-the design record's §3 and row A1 also describe a projection reading the feed.
-They carry no note; #408 rewrites them.
+[CONTEXT.md](../../CONTEXT.md) carries the new terms, and the persistence
+record's scenarios and the design record's §3 and row A1 carry a dated note
+(#408), and the [design index](../design/README.md) points from its summary
+of the design record to this record.
 
-The specification's §7.4 describes the protocol as built, as did the owner
-guide's last full text.
+The specification's §7.4 states the new protocol; the protocol as built is
+[§7.4 as it read before](https://github.com/davidlinnnn/data-ingestion/blob/15cbfb73df25484e26f1f03273a03db898c6726e/docs/design/knowledge-platform-admission-spec.md#74-projection-reports), and the owner guide's last full text.
 
 **The goal**
 
@@ -497,6 +499,23 @@ the sixth is a consequence it did not test.
    ruled that ADR-0017 is not reopened (A4) and was not asked about point 7.
 
 ## Open
+
+Dated note, 2026-12-06: [#408](https://github.com/davidlinnnn/data-ingestion/issues/408)
+wrote the protocol into the
+[specification's §7.4](../design/knowledge-platform-admission-spec.md#74-projection-reports)
+and answered the items below that name it; each answer is marked *decided
+here* there. The answer to a write in another worker's window is `discard`.
+A restored projection reopens its query side when `reset_pending` is 0.
+The restore's integer stays recorded in the platform's database, and its
+application again after a rewind is intended, because each application mints
+a new generation. The platform does not read its own feed for the handoff: a
+single Document's change raises its records in its own transaction, and the
+confirmation computes the target from the current state. The declarations are
+`POST /handoff/v1/resets`, `POST /handoff/v1/redos` and
+`KP_HANDOFF_DECLARATIONS`, applied by `kp-admission declare`. Records are
+kept until a projection's retirement; purging them is #264's.
+`start_deadline_s` does not apply to a projection. The values of F6 stay
+provisional.
 
 - Writing the protocol into the specification and opening the implementation
   tickets ([#408](https://github.com/davidlinnnn/data-ingestion/issues/408)).

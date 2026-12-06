@@ -20,12 +20,15 @@ content, for withdrawal and for rebind), during the review of the
 
 Amended on 2026-12-06 by
 [ADR-0018](0018-platform-holds-handoff-state-thin-projection-side.md) (its
-ruling F3; not written into the specification and not built): a projection
+ruling F3; written into the specification on 2026-12-06 (#408) and not
+built): a projection
 will be offered a removal by the platform and will no longer read the Change
 Feed to learn of it. The cleanup obligation and its time limit are unchanged.
 Where this record says a projection applies or follows the Change Feed, that
-text is the rule in force until the specification is rewritten
-([#408](https://github.com/davidlinnnn/data-ingestion/issues/408)).
+text is the rule in force until the handoff of the
+[specification's §7.4](../design/knowledge-platform-admission-spec.md#74-projection-reports),
+written on 2026-12-06 ([#408](https://github.com/davidlinnnn/data-ingestion/issues/408)),
+is built.
 
 ## Consequences
 
