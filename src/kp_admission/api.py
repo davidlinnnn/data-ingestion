@@ -9,10 +9,10 @@ Document state and bootstrap listings that kp_admission.feed describes, open onl
 registered service identities as the authz API; and under /report/v1/ the status report intake
 (#97, admission spec §7.3) and the projections' reports (#252, §7.4) with their repair views
 (#260), open only to the registered
-pipelines; under /handoff/v1/ the projections' handoff calls take, working, confirm and report
-(#412, admission spec §7.4), open only to the registered projection pipelines. Each has its own
-prefix
-because /v1/ is the Source-facing surface that an ingress exposes.
+pipelines; under /handoff/v1/ the projections' handoff calls take, working, confirm and report,
+their teams' Reset and Redo declarations and their summary (#412, admission spec §7.4), open
+only to the registered projection pipelines and 503 while a declared restore is not applied.
+Each has its own prefix because /v1/ is the Source-facing surface that an ingress exposes.
 
 Every request has a trace id (admission spec §4): the trace id of its `traceparent` header, or a
 generated one when the header is absent or invalid. Every response returns it in X-Trace-Id and

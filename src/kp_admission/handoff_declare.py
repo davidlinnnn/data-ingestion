@@ -9,12 +9,18 @@ same integer again applies nothing, a lower one is refused. A Reset and a restor
 projection rows: a record of an earlier generation counts as reset and is rewritten when a call
 next locks it (kp_admission.handoff). The gauges read such a record as reset too.
 
+A retired projection is never live again: it gets no records, no walks and no gauges but
+`kp_handoff_declaration_applied`; its row stays, holding the numbers applied. A Knowledge Profile
+that names it fails each run (exit 1) until the profile drops it. Its calls find no records:
+`take` offers nothing, "still working" and reports are `ignored`, confirmations `discard`.
+
 Lock order, added to kp_admission.handoff's (Documents, then records): the platform row, then
 projection rows (by name), then walk rows, then Source rows, then Documents, then records. A
 projection row is locked by a Reset, a Redo, the restore, a retirement and the redo walk; no
 holder of a Document or record lock waits on one, since the calls and raises read it unlocked.
 
-Gauges, by `projection`, written by each run before its walks and exported by the api
+Gauges, by `projection`, measured by each run before its walks, written with the run's timestamp
+once the walks have run (so the timestamp marks a finished run), and exported by the api
 (kp_admission.gauges): `kp_handoff_owed` (by `projection` and `kind`: removal, update, redo,
 bulk), `kp_handoff_oldest_owed_seconds`, `kp_handoff_seconds_since_pull`,
 `kp_handoff_records_failing` (five failures or more in a row, an offer silent past its due time
@@ -23,13 +29,13 @@ counted), `kp_handoff_offers_over_24h`, `kp_handoff_raising`, `kp_handoff_reset_
 
 import logging
 import time
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from datetime import datetime
 from typing import Annotated, Any, Literal
 
 from psycopg import AsyncConnection
 from psycopg.rows import dict_row
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StrictInt
 
 from kp_admission import gauges, handoff
 from kp_admission.errors import Refused
@@ -38,19 +44,39 @@ from kp_admission.registration import Pipeline
 log = logging.getLogger(__name__)
 
 WALK_BUDGET_S = 50.0  # each run walks this long, then stops for the next run to resume
+STALE = "DECLARATION_STALE"  # a number below the one applied: nothing is applied
 
 
 class Declarations(BaseModel, frozen=True, extra="forbid"):
     """`KP_HANDOFF_DECLARATIONS`: the restore integer of the platform's database, and the
     retirement integer of each projection."""
 
-    restore: int = Field(default=0, ge=0)
-    retire: dict[str, Annotated[int, Field(ge=1)]] = {}
+    restore: StrictInt = Field(default=0, ge=0)
+    retire: dict[str, Annotated[StrictInt, Field(ge=1)]] = {}
 
 
 class Applied(BaseModel):
+    """A team route's answer."""
+
     applied: bool
     records: int  # 0 when not applied
+
+
+@dataclass(frozen=True)
+class Declared:
+    """What a call or a run did with one declaration, as its log line and `declare`'s output
+    show it: applied with the records it affects, not applied (the number applied already), or
+    refused with a reason code."""
+
+    kind: Literal["reset", "redo", "restore", "retire"]
+    number: int
+    applied: bool
+    records: int = 0
+    projection: str | None = None  # none for the restore, which is the platform's
+    reason: str | None = None
+
+    def fields(self) -> dict[str, Any]:
+        return {k: v for k, v in asdict(self).items() if v is not None}
 
 
 class Owed(BaseModel):
@@ -82,11 +108,16 @@ class Summary(BaseModel):
 
 @dataclass
 class Ran:
-    """One run of `declare`: `ok` false when a declaration went backwards or a retirement was
-    refused (the CronJob exits 1); `applied`, each entry it applied."""
+    """One run of `declare`: each declaration it applied or refused, and `ok` false when it
+    refused one or a Knowledge Profile names a retired projection (the CronJob exits 1)."""
 
     ok: bool = True
-    applied: list[dict[str, Any]] = field(default_factory=list)
+    declared: list[Declared] = field(default_factory=list)
+
+    def note(self, declared: Declared) -> None:
+        _log(declared)
+        self.declared.append(declared)
+        self.ok = self.ok and declared.reason is None
 
 
 # ---- the team's declarations ---------------------------------------------------------------
@@ -116,10 +147,10 @@ async def _declare(
         )
         [(last,)] = await cursor.fetchall()
         if number < last:
+            _log(Declared(kind, number, False, projection=projection, reason=STALE))
             raise Refused(
-                409, "FAILED_PRECONDITION", "DECLARATION_STALE",
-                f"number: below {last}, the {kind} applied last",
-            )  # fmt: skip
+                409, "FAILED_PRECONDITION", STALE, f"number: below {last}, the {kind} applied last"
+            )
         answer = Applied(applied=number > last, records=0)
         if answer.applied:
             if kind == "reset":
@@ -139,23 +170,25 @@ async def _declare(
                 f"SELECT count(*) FROM handoff_record WHERE projection = %s{only}", (projection,)
             )
             [(answer.records,)] = await cursor.fetchall()
-    _log(kind, projection, number, answer)
+    _log(Declared(kind, number, answer.applied, answer.records, projection))
     return answer
 
 
-def _log(kind: str, projection: str | None, number: int, answer: Applied) -> None:
-    log.info(
+def _log(declared: Declared) -> None:
+    """A declaration's line: its kind, number, `applied`, `records`, and a refusal's reason."""
+    log.log(
+        logging.WARNING if declared.reason else logging.INFO,
         "handoff declaration %s",
-        kind,
-        extra={"correlation": {"kind": kind, "projection": projection, "number": number,
-                               "applied": answer.applied, "records": answer.records}},
-    )  # fmt: skip
+        declared.kind,
+        extra={"correlation": {"operation": f"declare_{declared.kind}", **declared.fields()}},
+    )
 
 
 # ---- what a projection reads -----------------------------------------------------------------
 
 # The projection's records as the calls read them: one of an earlier generation (`stale`) counts
-# as reset, possibly held and owed, with the kind and owed-since its rewrite will give it.
+# as reset, possibly held and owed, with the kind and owed-since its rewrite will give it. The
+# same rule as kp_admission.handoff._rewrite: a change to one is a change to both.
 _RECORDS = """
 WITH r AS (
     SELECT r.*, r.generation <> p.generation AS stale,
@@ -253,24 +286,28 @@ async def run(
     budget_s: float = WALK_BUDGET_S,
 ) -> Ran:  # fmt: skip
     """One run of `kp-admission declare` on an autocommit connection: the restore, each
-    retirement, the gauges and the job's timestamp, then the walks for at most `budget_s`
-    seconds. A run that stops anywhere is resumed by the next: every step is applied once."""
+    retirement, the gauges measured, the walks for at most `budget_s` seconds, then the gauges
+    written with the job's timestamp. A run that stops anywhere is resumed by the next: every
+    step is applied once."""
     ran = Ran()
     await _restore(conn, declarations.restore, now, ran)
     for projection, number in sorted(declarations.retire.items()):
-        await _retire(conn, projection, number, now, ran)
+        await _retire(conn, projection, number, ran)
+    await _retired_named(conn, ran)
     walks = await _start_walks(conn)
-    await gauges.record(conn, "declare", await _gauges(conn, now))
+    measured = await _gauges(conn, now)
     deadline = time.monotonic() + budget_s
     for walk in walks:
         while time.monotonic() < deadline and await _profile_step(conn, *walk, now):
             pass
     cursor = await conn.execute(
-        "SELECT projection FROM handoff_projection WHERE redo_after IS NOT NULL ORDER BY 1"
+        "SELECT projection FROM handoff_projection WHERE redo_after IS NOT NULL"
+        " AND retire_number = 0 ORDER BY 1"
     )
     for (projection,) in await cursor.fetchall():
         while time.monotonic() < deadline and await _redo_step(conn, projection, now):
             pass
+    await gauges.record(conn, "declare", measured)
     return ran
 
 
@@ -281,11 +318,7 @@ async def _restore(conn: AsyncConnection, number: int, now: datetime, ran: Ran) 
         cursor = await conn.execute("SELECT restore_applied FROM handoff_platform FOR UPDATE")
         [(last,)] = await cursor.fetchall()
         if number < last:  # the configuration went backwards
-            log.warning(
-                "handoff restore below the one applied",
-                extra={"correlation": {"kind": "restore", "number": number, "applied_last": last}},
-            )
-            ran.ok = False
+            ran.note(Declared("restore", number, False, reason=STALE))
             return
         if number == last:
             return
@@ -298,102 +331,103 @@ async def _restore(conn: AsyncConnection, number: int, now: datetime, ran: Ran) 
             (number, now),
         )
         [(records,)] = await (await conn.execute("SELECT count(*) FROM handoff_record")).fetchall()
-    _applied(ran, "restore", None, number, records)
+    ran.note(Declared("restore", number, True, records))
 
 
-def _applied(ran: Ran, kind: str, projection: str | None, number: int, records: int) -> None:
-    _log(kind, projection, number, Applied(applied=True, records=records))
-    entry = {"kind": kind, "number": number, "applied": True, "records": records}
-    ran.applied.append(entry if projection is None else {"projection": projection, **entry})
-
-
-async def _retire(
-    conn: AsyncConnection, projection: str, number: int, now: datetime, ran: Ran
-) -> None:
-    """The projection's records and walks removed, unless a Knowledge Profile names it: checked
+async def _retire(conn: AsyncConnection, projection: str, number: int, ran: Ran) -> None:
+    """The projection's records and walks removed, unless a Knowledge Profile names it (checked
     in the same transaction, which holds the Sources naming it against a profile change that
-    would drop it. A profile that names it after the check gets a walk at the next run, which
-    raises its records again."""
+    would drop it) or the projection is unknown: no row, and no profile names it."""
     try:
-        records = await _delete_records(conn, projection, number, now, ran)
-    except _Refused:
-        return
-    if records is not None:
-        _applied(ran, "retire", projection, number, records)
+        async with conn.transaction():
+            declared = await _retirement(conn, projection, number)
+    except _Refused as refused:
+        declared = refused.declared
+    if declared is not None:
+        ran.note(declared)
 
 
-async def _delete_records(
-    conn: AsyncConnection, projection: str, number: int, now: datetime, ran: Ran
-) -> int | None:
-    async with conn.transaction():
-        await handoff.projection_row(conn, projection, now)
-        cursor = await conn.execute(
-            "SELECT retire_number FROM handoff_projection WHERE projection = %s FOR UPDATE",
-            (projection,),
-        )
-        [(last,)] = await cursor.fetchall()
-        if number <= last:
-            if number < last:  # the configuration went backwards
-                log.warning(
-                    "handoff retirement below the one applied",
-                    extra={"correlation": {"kind": "retire", "projection": projection,
-                                           "number": number, "applied_last": last}},
-                )  # fmt: skip
-                ran.ok = False
-            return None
-        await conn.execute(
-            "DELETE FROM handoff_profile_walk WHERE ctid IN (SELECT ctid FROM handoff_profile_walk"
-            " WHERE projection = %s ORDER BY tenant_id, source_id FOR UPDATE)",
-            (projection,),
-        )
-        cursor = await conn.execute(
-            "SELECT tenant_id, source_id FROM source WHERE %s = ANY(projections)"
-            " ORDER BY tenant_id, source_id FOR SHARE",
-            (projection,),
-        )
-        if naming := await cursor.fetchall():
-            log.warning(
-                "handoff retirement refused: a Knowledge Profile names the projection",
-                extra={"correlation": {"kind": "retire", "projection": projection,
-                                       "number": number,
-                                       "source_ids": [s for _, s in naming]}},
-            )  # fmt: skip
-            ran.ok = False
-            raise _Refused
-        # Primary key order, as the calls lock records, so a retirement and a call never deadlock.
-        # shortcut: one transaction deletes all of the projection's records, at pilot counts;
-        # delete in batches by key when #99 measures one near the transaction timeout.
-        await conn.execute(
-            "SELECT 1 FROM handoff_record WHERE projection = %s"
-            " ORDER BY document_uid, resource_id FOR UPDATE",
-            (projection,),
-        )
-        cursor = await conn.execute(
-            "DELETE FROM handoff_record WHERE projection = %s", (projection,)
-        )
-        records = cursor.rowcount
-        await conn.execute(
-            "UPDATE handoff_projection SET retire_number = %s WHERE projection = %s",
-            (number, projection),
-        )
-    return records
+async def _retirement(conn: AsyncConnection, projection: str, number: int) -> Declared | None:
+    def refused(reason: str) -> _Refused:
+        return _Refused(Declared("retire", number, False, projection=projection, reason=reason))
+
+    cursor = await conn.execute(
+        "SELECT retire_number FROM handoff_projection WHERE projection = %s FOR UPDATE",
+        (projection,),
+    )
+    row = await cursor.fetchone()
+    last = row[0] if row else 0
+    if number == last:
+        return None
+    if number < last:  # the configuration went backwards
+        raise refused(STALE)
+    await conn.execute(
+        "DELETE FROM handoff_profile_walk WHERE ctid IN (SELECT ctid FROM handoff_profile_walk"
+        " WHERE projection = %s ORDER BY tenant_id, source_id FOR UPDATE)",
+        (projection,),
+    )
+    cursor = await conn.execute(
+        "SELECT 1 FROM source WHERE %s = ANY(projections) ORDER BY tenant_id, source_id FOR SHARE",
+        (projection,),
+    )
+    if await cursor.fetchall():  # a profile naming it would keep requests waiting on it
+        raise refused("PROFILE_NAMES_PROJECTION")
+    if row is None:
+        raise refused("PROJECTION_UNKNOWN")
+    # Primary key order, as the calls lock records, so a retirement and a call never deadlock.
+    # shortcut: one transaction deletes all of the projection's records, at pilot counts;
+    # delete in batches by key when #99 measures one near the transaction timeout.
+    await conn.execute(
+        "SELECT 1 FROM handoff_record WHERE projection = %s"
+        " ORDER BY document_uid, resource_id FOR UPDATE",
+        (projection,),
+    )
+    cursor = await conn.execute("DELETE FROM handoff_record WHERE projection = %s", (projection,))
+    records = cursor.rowcount
+    await conn.execute(
+        "UPDATE handoff_projection SET retire_number = %s WHERE projection = %s",
+        (number, projection),
+    )
+    return Declared("retire", number, True, records, projection)
 
 
 class _Refused(Exception):
     """Rolls a refused retirement's transaction back."""
 
+    def __init__(self, declared: Declared) -> None:
+        self.declared = declared
+
+
+async def _retired_named(conn: AsyncConnection, ran: Ran) -> None:
+    """Fails the run while a Knowledge Profile names a retired projection: nothing is created
+    for it, and requests would wait on it."""
+    cursor = await conn.execute(
+        "SELECT p.projection, array_agg(s.source_id ORDER BY s.source_id) FROM handoff_projection p"
+        " JOIN source s ON p.projection = ANY(s.projections) WHERE p.retire_number > 0"
+        " GROUP BY 1 ORDER BY 1"
+    )
+    for projection, source_ids in await cursor.fetchall():
+        log.warning(
+            "handoff: a Knowledge Profile names a retired projection",
+            extra={"correlation": {"operation": "declare", "reason": "PROJECTION_RETIRED",
+                                   "projection": projection, "source_ids": source_ids}},
+        )  # fmt: skip
+        ran.ok = False
+
 
 async def _start_walks(conn: AsyncConnection) -> list[tuple[str, str, str]]:
     """Starts a walk for each Source and each projection its Knowledge Profile names or that has
     a projection row, at a Source whose profile_seq the walk does not apply yet; a walk under
-    way for an earlier profile_seq starts over. The unfinished walks, by key."""
+    way for an earlier profile_seq starts over. None for a retired projection. The unfinished
+    walks, by key."""
     # shortcut: every known projection is walked at every profile change of every Source, as
-    # records carry no Source; fine with a few projections, add the Source to the record if not.
+    # records carry no Source; add the Source to the record when a run's walks stop finishing
+    # within its budget (kp_handoff_raising staying above 0 across runs).
     await conn.execute(
         "INSERT INTO handoff_profile_walk (projection, tenant_id, source_id, applying)"
         " SELECT p.projection, s.tenant_id, s.source_id, s.profile_seq FROM source s,"
-        " (SELECT projection FROM handoff_projection UNION SELECT unnest(projections)"
-        "  FROM source) p"
+        " (SELECT projection FROM handoff_projection UNION SELECT unnest(projections) FROM source"
+        "  EXCEPT SELECT projection FROM handoff_projection WHERE retire_number > 0) p"
         " ON CONFLICT (projection, tenant_id, source_id) DO UPDATE"
         " SET applying = excluded.applying, after_document_uid = '', finished = false"
         " WHERE handoff_profile_walk.applying <> excluded.applying"
@@ -427,7 +461,7 @@ async def _profile_step(
         [(uid,)] = await cursor.fetchall()
         if uid is not None:
             await conn.execute("SELECT 1 FROM document WHERE document_uid = %s FOR UPDATE", (uid,))
-            await handoff.raise_document(conn, uid, now, "bulk", [projection])
+            await handoff.raise_document(conn, uid, now, "bulk", projections=[projection])
         await conn.execute(
             "UPDATE handoff_profile_walk SET after_document_uid = coalesce(%s, after_document_uid),"
             " finished = %s WHERE (projection, tenant_id, source_id) = (%s, %s, %s)",
@@ -466,10 +500,13 @@ async def _redo_step(conn: AsyncConnection, projection: str, now: datetime) -> b
 
 
 async def _gauges(conn: AsyncConnection, now: datetime) -> dict[str, dict[Any, float]]:
+    """Each projection's gauges: those with a row or that a profile names; a retired one has only
+    `kp_handoff_declaration_applied`."""
     cursor = await conn.execute(
-        "SELECT projection, reset_number, redo_number, retire_number,"
-        " extract(epoch FROM %s - coalesce(last_take_at, created_at)) FROM handoff_projection"
-        " UNION SELECT unnest(projections), NULL, NULL, NULL, NULL FROM source ORDER BY 1, 2",
+        "SELECT n.projection, p.reset_number, p.redo_number, p.retire_number,"
+        " extract(epoch FROM %s - coalesce(p.last_take_at, p.created_at))"
+        " FROM (SELECT projection FROM handoff_projection UNION SELECT unnest(projections)"
+        "  FROM source) n LEFT JOIN handoff_projection p USING (projection) ORDER BY 1",
         (now,),
     )
     [(restored,)] = await (
@@ -477,8 +514,12 @@ async def _gauges(conn: AsyncConnection, now: datetime) -> dict[str, dict[Any, f
     ).fetchall()
     values: dict[str, dict[Any, float]] = {name: {} for name in gauges.HANDOFF}
     for projection, reset_number, redo_number, retire_number, since in await cursor.fetchall():
-        if projection in values["kp_handoff_raising"]:
-            continue  # its projection row came first
+        applied = {"reset": reset_number, "redo": redo_number, "retire": retire_number,
+                   "restore": restored}  # fmt: skip
+        for kind, number in applied.items():
+            values["kp_handoff_declaration_applied"][(projection, kind)] = float(number or 0)
+        if retire_number:
+            continue
         measured = await _measure(conn, projection, now)
         for kind in ("removal", "update", "redo", "bulk"):
             values["kp_handoff_owed"][(projection, kind)] = measured[kind]
@@ -487,8 +528,4 @@ async def _gauges(conn: AsyncConnection, now: datetime) -> dict[str, dict[Any, f
             values[f"kp_handoff_{name}"][projection] = float(measured[name])
         if since is not None:  # none for a projection a profile names and nothing raised yet
             values["kp_handoff_seconds_since_pull"][projection] = float(since)
-        applied = {"reset": reset_number, "redo": redo_number, "retire": retire_number,
-                   "restore": restored}  # fmt: skip
-        for kind, number in applied.items():
-            values["kp_handoff_declaration_applied"][(projection, kind)] = float(number or 0)
     return values

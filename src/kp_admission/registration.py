@@ -3,6 +3,8 @@
 
 from pydantic import BaseModel, Field, StrictInt
 
+WRITE_WINDOW_MAX_S = 300  # the longest write window a projection registers (§7.4)
+
 
 class Pipeline(BaseModel, frozen=True, extra="forbid"):
     """A reporter's registration (admission spec §7.3): its pipeline ID, the track its failures
@@ -17,7 +19,7 @@ class Pipeline(BaseModel, frozen=True, extra="forbid"):
     update_interval_s: int = Field(gt=0)  # from one report to the next
     wait_s: int | None = Field(default=None, gt=0)
     removal_wait_s: int | None = Field(default=None, gt=0)
-    write_window_s: int | None = Field(default=None, gt=0, le=300)
+    write_window_s: int | None = Field(default=None, gt=0, le=WRITE_WINDOW_MAX_S)
 
 
 class Progress(BaseModel, extra="forbid"):

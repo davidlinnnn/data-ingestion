@@ -582,6 +582,8 @@ async def test_a_record_of_an_earlier_generation_counts_as_reset(conn):
     assert await confirm(conn, now + seconds(1), update.token) == [WRITE]
 
     await handoff_declare.reset(conn, "retrieval", 1, now + seconds(2))
+    summary = await handoff_declare.summary(conn, RETRIEVAL, now + seconds(2))  # not rewritten yet
+    assert summary.owed == handoff_declare.Owed(update=1, bulk=1)
     assert await confirm(conn, now + seconds(3), update.token) == [DISCARD]
     assert await report(conn, now + seconds(3), update.token) == IGNORED
     [bulk] = await take(conn, now + seconds(60))  # not uid: the earlier write's window

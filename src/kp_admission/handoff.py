@@ -44,7 +44,7 @@ from psycopg.types.json import Jsonb
 from pydantic import BaseModel, Field, model_validator
 
 from kp_admission.errors import Refused
-from kp_admission.registration import ErrorBlock, Pipeline, Progress
+from kp_admission.registration import WRITE_WINDOW_MAX_S, ErrorBlock, Pipeline, Progress
 
 log = logging.getLogger(__name__)
 
@@ -60,7 +60,7 @@ offers_expired = Counter(
 # After k failures in a row the next offer waits 30 s × 2^(k-1), at most these (B6, F6).
 RETRY_S, CAP_S, REMOVAL_CAP_S = 30, 3600, 300
 Token = Annotated[str, Field(min_length=1, max_length=512)]
-RESTORE_HOLD = timedelta(seconds=300)  # the longest write window (§7.4; review M3, main line)
+RESTORE_HOLD = timedelta(seconds=WRITE_WINDOW_MAX_S)  # a window a rewind lost may run (#412)
 
 
 class Offer(BaseModel):
@@ -179,7 +179,8 @@ def _expire(r: Record, now: datetime) -> bool:
 
 def _rewrite(r: Record, projection: Record, now: datetime) -> None:
     """A record of an earlier generation counts as reset (F8): possibly held, nothing
-    acknowledged, owed. Its open offer ends; a write window in progress runs on."""
+    acknowledged, owed. Its open offer ends; a write window in progress runs on. The gauges and
+    the summary read a record not yet rewritten by the same rule (handoff_declare._RECORDS)."""
     if r["generation"] == projection["generation"]:
         return
     update = r["owed_since"] is not None and r["kind"] == "update"
@@ -280,7 +281,7 @@ async def raise_document(
     record of a projection that should now hold a revision, inside the caller's transaction,
     which has locked the Document and written the change. A write is offered as `kind`, unless
     the record is owed as `update` already; a removal as `removal`. With `projections`, only
-    their records (a Knowledge Profile walk's step)."""
+    their records (a Knowledge Profile walk's step). Never a retired projection's."""
     cursor = conn.cursor(row_factory=dict_row)
     document = await (await cursor.execute(_DOCUMENT, ([document_uid],))).fetchone()
     assert document
@@ -298,6 +299,7 @@ async def raise_document(
     if projections is not None:
         keys = {k for k in keys if k[0] in projections}
     rows = {p: await projection_row(conn, p, now) for p in sorted({k[0] for k in keys})}
+    keys = {k for k in keys if not rows[k[0]]["retire_number"]}  # a retired one gets no records
     for key in sorted(keys):
         target = _target(document, key[0], key[2])
         r = held.get(key)
@@ -320,11 +322,11 @@ async def raise_document(
 
 async def redo_document(
     conn: AsyncConnection, document_uid: str, projection: str, now: datetime
-) -> int:
+) -> None:
     """Raises, for a declared Redo, the `seq` of each record of the projection and Document whose
     target is a revision and that does not reflect the projection's redo number yet, inside the
     caller's transaction, which has locked the Document: offered as `redo`, unless owed as
-    `update` already (C6). Returns how many it raised."""
+    `update` already (C6)."""
     cursor = conn.cursor(row_factory=dict_row)
     records = await (
         await cursor.execute(
@@ -334,7 +336,6 @@ async def redo_document(
         )
     ).fetchall()
     current = await projection_row(conn, projection, now)  # after the locks: generation rule
-    raised = 0
     for r in records:
         before = dict(r)
         _rewrite(r, current, now)
@@ -342,10 +343,8 @@ async def redo_document(
         if target is not None and r["redo_mark"] < current["redo_number"]:
             _expire(r, now)  # not counted, as in raise_document
             _raise(r, target, "redo", current, r["profile_mark"], now)
-            raised += 1
         if r != before:
             await _save(conn, r)
-    return raised
 
 
 # ---- tokens ----------------------------------------------------------------------------------

@@ -90,7 +90,7 @@ async def platform(api, conn):
 
 
 async def enforce(conn, now: datetime | None = None):
-    return await deletion.enforce(conn, PIPELINES, now or datetime.now(UTC))
+    return await deletion.enforce(conn, PIPELINES, now or datetime.now(UTC), restore=0)
 
 
 async def started(start_input: dict) -> str:

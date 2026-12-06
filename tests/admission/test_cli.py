@@ -12,12 +12,14 @@ import socket
 import subprocess
 import sys
 import uuid
+from datetime import UTC, datetime
 from pathlib import Path
 
 import httpx
 import pytest
+from prometheus_client import REGISTRY
 
-from kp_admission import adoption, feed, serving
+from kp_admission import adoption, feed, gauges, handoff, serving
 from kp_admission.cli import JsonFormatter, main
 from tests.admission.support import request, resource, revision, runs
 
@@ -568,13 +570,21 @@ def test_the_roles_of_the_handoff_refuse_to_start_without_its_declarations(
     monkeypatch.delenv("KP_HANDOFF_DECLARATIONS", raising=False)
 
     assert main([command]) == 2
-    assert "KP_HANDOFF_DECLARATIONS" in capsys.readouterr().err
+    assert "KP_HANDOFF_DECLARATIONS is required" in capsys.readouterr().err
+
+
+def test_an_invalid_declaration_is_named_where_it_fails(monkeypatch, capsys):
+    monkeypatch.setenv("KP_ADMISSION_DATABASE_URL", "host=127.0.0.1 port=9")
+    monkeypatch.setenv("KP_HANDOFF_DECLARATIONS", '{"retire": {"wiki": "1"}}')
+
+    assert main(["declare"]) == 2
+    assert "KP_HANDOFF_DECLARATIONS is not valid at retire.wiki" in capsys.readouterr().err
 
 
 @pytest.mark.docker
 async def test_declare_applies_each_declaration_once_and_fails_on_what_it_refuses(conn, dsn):
-    """The CronJob of #412: one JSON line per declaration it applies; exit 1 when the restore
-    went backwards or a Knowledge Profile still names a projection to retire."""
+    """The CronJob of #412: one JSON line per declaration it applies or refuses; exit 1 when it
+    refuses one."""
     env = os.environ | {"KP_ADMISSION_DATABASE_URL": dsn}
 
     def run(declared: str) -> tuple[int, list[dict]]:
@@ -591,20 +601,25 @@ async def test_declare_applies_each_declaration_once_and_fails_on_what_it_refuse
         [{"kind": "restore", "number": 1, "applied": True, "records": 0}],
     )
     assert run('{"restore": 1}') == (0, [])
-    assert run('{"restore": 0}') == (1, [])
+    stale = {"kind": "restore", "number": 0, "applied": False, "records": 0}
+    assert run('{"restore": 0}') == (1, [stale | {"reason": "DECLARATION_STALE"}])
+    wiki = {"projection": "wiki", "kind": "retire", "number": 1}
+    unknown = wiki | {"applied": False, "records": 0, "reason": "PROJECTION_UNKNOWN"}
+    assert run('{"restore": 1, "retire": {"wiki": 1}}') == (1, [unknown])
     await feed.set_profile(conn, tenant_id="t1", source_id="s1", projections=["wiki"])
-    assert run('{"restore": 1, "retire": {"wiki": 1}}') == (1, [])
+    named = wiki | {"applied": False, "records": 0, "reason": "PROFILE_NAMES_PROJECTION"}
+    assert run('{"restore": 1, "retire": {"wiki": 1}}') == (1, [named])
+    await handoff.projection_row(conn, "wiki", datetime.now(UTC))  # as its first call makes it
     await feed.set_profile(conn, tenant_id="t1", source_id="s1", projections=[])
-    assert run('{"restore": 1, "retire": {"wiki": 1}}') == (
-        0,
-        [{"projection": "wiki", "kind": "retire", "number": 1, "applied": True, "records": 0}],
-    )
+    started = datetime.now(UTC).timestamp()
+    applied = wiki | {"applied": True, "records": 0}
+    assert run('{"restore": 1, "retire": {"wiki": 1}}') == (0, [applied])
     assert run("[]")[0] == 2
-    cursor = await conn.execute(
-        "SELECT 1 FROM job_gauge WHERE name = 'kp_admission_job_last_run_timestamp_seconds'"
-        " AND label = 'declare'"
+    await gauges.observe(conn)
+    last = REGISTRY.get_sample_value(
+        "kp_admission_job_last_run_timestamp_seconds", {"job": "declare"}
     )
-    assert await cursor.fetchall() == [(1,)]
+    assert last is not None and last >= started - 1
 
 
 def test_a_logged_exception_keeps_its_types_and_frames_and_drops_every_message():

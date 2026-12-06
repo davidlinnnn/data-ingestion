@@ -8,6 +8,7 @@ import pytest
 from prometheus_client import REGISTRY
 
 from kp_admission import gauges, handoff_declare
+from kp_admission.errors import Refused
 from tests.admission.test_handoff import accept, document, report, seconds, take
 
 pytestmark = pytest.mark.docker
@@ -81,13 +82,21 @@ async def test_a_declaration_logs_its_kind_number_applied_and_records(conn, capl
     await accept(conn, *await document(conn))
     caplog.set_level(logging.INFO, "kp_admission.handoff_declare")
     now = datetime.now(UTC)
-    await handoff_declare.reset(conn, "retrieval", 1, now)
-    await handoff_declare.reset(conn, "retrieval", 1, now)
+    await handoff_declare.reset(conn, "retrieval", 2, now)
+    await handoff_declare.reset(conn, "retrieval", 2, now)
+    with pytest.raises(Refused):
+        await handoff_declare.reset(conn, "retrieval", 1, now)
     await handoff_declare.run(conn, handoff_declare.Declarations(restore=1), now)
+    await handoff_declare.run(conn, handoff_declare.Declarations(restore=0), now)
 
     lines = [r.correlation for r in caplog.records]  # type: ignore[attr-defined]
+    reset = {"operation": "declare_reset", "kind": "reset", "projection": "retrieval"}
+    restore = {"operation": "declare_restore", "kind": "restore"}
     assert lines == [
-        {"kind": "reset", "projection": "retrieval", "number": 1, "applied": True, "records": 1},
-        {"kind": "reset", "projection": "retrieval", "number": 1, "applied": False, "records": 0},
-        {"kind": "restore", "projection": None, "number": 1, "applied": True, "records": 1},
+        reset | {"number": 2, "applied": True, "records": 1},
+        reset | {"number": 2, "applied": False, "records": 0},
+        reset | {"number": 1, "applied": False, "records": 0, "reason": "DECLARATION_STALE"},
+        restore | {"number": 1, "applied": True, "records": 1},
+        restore | {"number": 0, "applied": False, "records": 0, "reason": "DECLARATION_STALE"},
     ]
+    assert [r.levelname for r in caplog.records] == ["INFO", "INFO", "WARNING", "INFO", "WARNING"]

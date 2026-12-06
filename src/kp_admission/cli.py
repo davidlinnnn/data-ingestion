@@ -106,15 +106,15 @@ def main(argv: list[str] | None = None) -> int:
     (default 8080) until SIGTERM or SIGINT; it finishes open requests, then ends by that signal, as
     uvicorn does. With P it serves kp_admission.api's metrics at http://0.0.0.0:P/metrics, and
     the gauges of kp_admission.feed, kp_admission.serving, kp_admission.adoption and the CronJobs'
-    (kp_admission.gauges), measured every OBSERVE_S seconds.
+    (kp_admission.gauges), measured every OBSERVE_S seconds. It reads KP_HANDOFF_DECLARATIONS as
+    `kp-admission declare` does.
     KP_AUTHZ_PROVIDER selects the authz provider: `allow-all`, the only one, which it refuses
     unless KP_DEPLOYMENT is `pilot` (#113; the marker is #78's). KP_AUTHZ_PEP_CREDENTIALS registers
     the PEPs that may call the authz API, as a JSON object from the SHA-256 hex digest of each
     credential to its service identity. KP_CREDENTIALS registers the Source and client
     credentials (§7), as a JSON object from the SHA-256 hex digest of each credential to
     `{"credential_id", "tenant_id", "source_id", "scopes": ["submit", "manage_relations"]}` or
-    `{"credential_id", "client_id", "delegate"}`; a Source may hold several at once. It reads
-    KP_HANDOFF_DECLARATIONS as `kp-admission declare` does. Every
+    `{"credential_id", "client_id", "delegate"}`; a Source may hold several at once. Every
     credential_id is distinct and every Source credential names the deployment's one tenant (Q7).
     KP_SOURCES holds each Source's settings (admission spec §2), as a JSON object from source_id
     to `{"ordering": "source_version" | "arrival", "default_resource_id": <its own key>}`; a
@@ -183,12 +183,13 @@ def main(argv: list[str] | None = None) -> int:
     minute with concurrencyPolicy Forbid: it applies KP_HANDOFF_DECLARATIONS, a JSON object
     `{"restore": N, "retire": {"<projection>": N}}` (`{}` when nothing is declared), walks the
     Knowledge Profile changes and declared Redos for up to 50 seconds (the next run resumes
-    them), and writes the handoff gauges first. It prints one JSON line per declaration it
-    applies, `{"kind", "projection"?, "number", "applied", "records"}`, and fails (exit 1) when
-    the restore is below the one applied or a Knowledge Profile still names a projection to
-    retire; it then applies the rest. The `api` and `enforce` read KP_HANDOFF_DECLARATIONS too:
-    while its restore is above the one applied, /handoff/v1/ answers 503 and enforce judges
-    nothing. All three exit 2 without it.
+    them), then writes the handoff gauges with its timestamp. It prints one JSON line per
+    declaration it applies or refuses, `{"kind", "projection"?, "number", "applied", "records",
+    "reason"?}`, and fails (exit 1) when it refuses one (`DECLARATION_STALE`: below the number
+    applied; for a retirement, `PROFILE_NAMES_PROJECTION` or `PROJECTION_UNKNOWN`) or a Knowledge
+    Profile names a retired projection; it still applies the rest. The `api` and `enforce` read
+    KP_HANDOFF_DECLARATIONS too: while its restore is above the one applied, /handoff/v1/
+    answers 503 and enforce judges nothing. All three exit 2 without it.
 
     `kp-admission scan`: one run of the scan (#98, §9), the CronJob, every 5 minutes, that reruns
     content without a result, refreshes and redoes Canonical Revisions under the adopted version
@@ -373,12 +374,16 @@ def _pipelines() -> dict[str, reports.Pipeline] | None:
 def _declarations() -> handoff_declare.Declarations | None:
     """KP_HANDOFF_DECLARATIONS, or None, said on stderr, when it is absent or not valid: `{}`
     must be stated, so a role never misses a declared restore."""
+    if (value := os.environ.get("KP_HANDOFF_DECLARATIONS")) is None:
+        print("KP_HANDOFF_DECLARATIONS is required: `{}` when nothing is declared", file=sys.stderr)
+        return None
     try:
-        return handoff_declare.Declarations.model_validate_json(
-            os.environ["KP_HANDOFF_DECLARATIONS"]
-        )
-    except (KeyError, pydantic.ValidationError):
-        print("KP_HANDOFF_DECLARATIONS is required, as a JSON object", file=sys.stderr)
+        return handoff_declare.Declarations.model_validate_json(value)
+    except pydantic.ValidationError as error:
+        where = [
+            ".".join(map(str, e["loc"])) or "(root)" for e in error.errors(include_input=False)
+        ]
+        print(f"KP_HANDOFF_DECLARATIONS is not valid at {', '.join(where)}", file=sys.stderr)
         return None
 
 
@@ -445,8 +450,8 @@ async def run_enforce(dsn: str, pipelines: dict[str, reports.Pipeline], restore:
 async def run_declare(dsn: str, declarations: handoff_declare.Declarations) -> int:
     async with await psycopg.AsyncConnection.connect(dsn, autocommit=True) as conn:
         ran = await handoff_declare.run(conn, declarations, datetime.now(UTC))
-    for applied in ran.applied:
-        print(json.dumps(applied))
+    for declared in ran.declared:
+        print(json.dumps(declared.fields()))
     return 0 if ran.ok else 1
 
 

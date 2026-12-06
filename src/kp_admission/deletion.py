@@ -119,7 +119,7 @@ def _view(request_id: str, state: str) -> dict[str, Any]:
 
 
 async def enforce(
-    conn: AsyncConnection, pipelines: Mapping[str, Pipeline], now: datetime, restore: int = 0
+    conn: AsyncConnection, pipelines: Mapping[str, Pipeline], now: datetime, restore: int
 ) -> Counter[str]:
     """One run of the enforcement judgment, on an autocommit connection: each applied deletion
     becomes `enforced` once no Build that is not retired holds an included or pending fact of its
