@@ -1036,9 +1036,8 @@ follows the column of
 | Storage does not answer | `503 STORAGE_UNAVAILABLE` with `Retry-After` | Retries |
 | The database does not answer | `503 UNAVAILABLE` with `Retry-After` | Retries |
 
-After a database restore the content reads fall under the rule of canonical
-persistence §7.2: the deletions of the lost interval are resent first. How the
-declared restore of §7.4 holds that rule is open (ADR-0018, Open).
+After a database restore the whole of `/read/v1/`, these reads included, stays
+closed until the release (canonical persistence §7.2).
 
 The bytes stream from storage as they are read, with no `Range` support. When
 storage fails part way, the response ends short of `Content-Length`.
@@ -1970,10 +1969,7 @@ limit, not handled here; #406's model did not cover it (ADR-0018, Open), and
 how a restore finds such copies is not decided: it goes to the restore drill
 (#78). Sources submit again the requests lost with the restore (§9); a
 Document sent again gets a new `document_uid`, so that does not remove the
-copy held under the lost one. Also a known limit, not a rule: a Document whose
-deletion was lost is a target again; a Reset offers it as a write, so a
-projection that had removed it writes it back until the Source resends the
-deletion (canonical persistence §7.2; ADR-0018, Open).
+copy held under the lost one.
 
 **Logs and metrics.** Each call's log line carries `projection`, `operation`
 and its counts, and per item `document_uid`, `resource_id`, `seq`, `action`,
