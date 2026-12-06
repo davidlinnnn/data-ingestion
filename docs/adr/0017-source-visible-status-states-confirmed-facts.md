@@ -101,7 +101,9 @@ Document serves it, whatever the Document's readiness says.
   report: the serving fact is the answer.
 - `deleted` is as true as the projections' reports: the platform judges from
   their serving facts and does not search their stores. Whether the report
-  protocol becomes declarative is a separate, open question (#325).
+  protocol becomes declarative is a separate, open question (#325). Answered on
+  2026-12-05 and 2026-12-06 by
+  [ADR-0018](0018-platform-holds-handoff-state-thin-projection-side.md).
 
 ## Decided by the main line, not by the user
 
@@ -123,8 +125,23 @@ answers them as follows; each can be changed without touching the model. Points
 5. A batch item follows the state its request shows, so a batch stays visible
    while one of its requests waits for a projection.
 6. The backfill report route stays and is accepted, and changes nothing.
+   Dated note, 2026-12-06
+   ([ADR-0018](0018-platform-holds-handoff-state-thin-projection-side.md)):
+   the platform knows a newly added projection's fill from the
+   acknowledgements, so the owner's report goes; whether this route is removed
+   is [#408](https://github.com/davidlinnnn/data-ingestion/issues/408)'s. Not
+   built: until then the route answers as this point says.
 7. A row is computed from the reports until the request is final, so an answer
    can be lost again before settling (a Build switch, a repair view).
+   Superseded in part on 2026-12-05 and 2026-12-06 by
+   [ADR-0018](0018-platform-holds-handoff-state-thin-projection-side.md), as
+   a consequence the main line drew and not a ruling on this point: the
+   platform sees no Build switch, so a switch moves no row; the rulings remove
+   the repair view's uses against drift, after an expired `pending`, after
+   lost writes, after a report given up at 24 hours and before a switch, and
+   whether any use remains is
+   [#406](https://github.com/davidlinnnn/data-ingestion/issues/406)'s. Not
+   built: until #408 the platform computes a row as this point says.
 8. A request that ended before the change is built keeps what it showed.
 9. A `delete` request's rows and the Document's `held_by` are recorded at the
    judgment and change no more. A fact reported afterwards shows nothing to
