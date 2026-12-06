@@ -1,0 +1,123 @@
+{
+ "runs": [
+  {
+   "doc": "p10-k8s-dashboard-zh",
+   "arm": "B",
+   "forced": false,
+   "guide": true,
+   "second": null,
+   "steps": [
+    "overview guide",
+    "overview reduce",
+    "overview verify"
+   ],
+   "served": 0
+  },
+  {
+   "doc": "manual",
+   "arm": "B",
+   "forced": false,
+   "guide": true,
+   "second": null,
+   "steps": [
+    "overview guide",
+    "overview reduce",
+    "overview verify"
+   ],
+   "served": 34
+  },
+  {
+   "doc": "p01-ds-workflow-instance",
+   "arm": "B",
+   "forced": true,
+   "guide": true,
+   "second": "kept",
+   "steps": [
+    "overview guide",
+    "overview opening",
+    "overview reduce",
+    "overview verify"
+   ],
+   "served": 0
+  },
+  {
+   "doc": "m05-account-review-policy",
+   "arm": "B",
+   "forced": false,
+   "guide": true,
+   "second": null,
+   "steps": [
+    "map",
+    "overview guide",
+    "overview reduce",
+    "overview verify",
+    "verify"
+   ],
+   "served": 0
+  },
+  {
+   "doc": "m05-account-review-policy",
+   "arm": "A",
+   "forced": false,
+   "guide": false,
+   "second": null,
+   "steps": [
+    "overview reduce",
+    "overview verify"
+   ],
+   "served": 0
+  },
+  {
+   "doc": "m05-account-review-policy",
+   "arm": "old",
+   "forced": false,
+   "guide": false,
+   "second": null,
+   "steps": [
+    "overview reduce",
+    "overview verify"
+   ],
+   "served": 0
+  },
+  {
+   "doc": "u11-rocketmq-controller-design-zh",
+   "arm": "B",
+   "forced": false,
+   "guide": true,
+   "second": null,
+   "steps": [
+    "map",
+    "overview guide",
+    "overview reduce",
+    "overview verify",
+    "verify"
+   ],
+   "served": 0
+  },
+  {
+   "doc": "u11-rocketmq-controller-design-zh",
+   "arm": "A",
+   "forced": false,
+   "guide": false,
+   "second": null,
+   "steps": [
+    "overview reduce",
+    "overview verify"
+   ],
+   "served": 0
+  },
+  {
+   "doc": "u11-rocketmq-controller-design-zh",
+   "arm": "old",
+   "forced": false,
+   "guide": false,
+   "second": null,
+   "steps": [
+    "overview reduce",
+    "overview verify"
+   ],
+   "served": 0
+  }
+ ],
+ "pass": true
+}

@@ -419,9 +419,32 @@ sentence has its evidence, though not in a per-sentence `evidence_refs` field as
 table worded it.
 
 The overview is what a reader of the summary reads first; the section summaries stay for a reader
-that needs one section. Read in order, the overview's sentences summarize the document as
-connected text, written for the kind of document it is (the method judges this from the text,
-and no type is delivered), each sentence readable without the one before it (#383). Whether a
+that needs one section. The method asks that the overview's sentences, read in order, summarize the
+document as connected text that stands alone for a reader who has not seen the document, like an
+abstract or an introduction (#401), each sentence readable without the one before it (#383); the
+request no longer follows a paper's fixed structure (#383). The method asks for a first sentence
+that says only what the document is about, its subject, without a list of what it covers, and for
+the sentences after it to give the document's key rules, steps, findings or figures. It asks that
+a kind of document, a purpose, an audience or a product be named only where the title or the
+statements the overview is written from name it (when the statements are condensed first, the
+condensing step still uses #383's request). No type is delivered. Every overview sentence, the
+first included, is judged as the paragraph and list at the end of this section say, and it may be
+rewritten or dropped. If the first is dropped (unsupported after repair, or citing no statement),
+the method writes a second opening, one more sentence on the document's subject from the same
+statements, and judges it the same way. If the second opening is kept, it is the first entry of
+`overview`. If it is dropped too, or its answer is refused, or still invalid or empty after the
+stage's resend, `overview` starts with the next kept sentence; the guide's request falls back the
+same way, to the reduce without a guide. No answer from the model service (`SERVICE_UNAVAILABLE`,
+the overview's deadline included) to the guide or the second opening is a transient failure, as
+for the method's other requests: the summary's outcome is SERVICE_UNAVAILABLE and is never
+registered, so the request fails retryable and a rerun asks again, and no `success` outcome is
+stored without the guide or the second opening because of an outage. So `overview[0]`
+is not guaranteed to be a sentence on the subject. The content does not say which of these cases
+happened, though the second opening, and the first sentence it replaces, count in the item's
+`signals` (`rewritten`, `dropped`) like any overview sentence. The first sentence is sometimes
+rewritten to cut or fix a clause the text does not support, a known case: on #401's 40 validation
+documents with the DEV model, 3 first sentences were rewritten, all in the 24 documents seen before
+the wording was frozen and none in the 16 held out, and none dropped ([#401's validation](../validation/401/README.md)). Whether a
 large document's overview is split into paragraphs waits for #375's measurement of large
 overviews; today it is one.
 `overview_text` is that text as one string, for a reader that does not join the sentences

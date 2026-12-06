@@ -1,0 +1,39 @@
+{
+ "per_doc_usd": {
+  "p01-ds-workflow-instance": 0.0251,
+  "p02-ds-monitor": 0.0223,
+  "p03-apisix-dashboard": 0.0165,
+  "p04-apisix-zipkin": 0.0265,
+  "p05-argocd-getting-started": 0.0272,
+  "p06-argocd-sync-waves": 0.022,
+  "p07-harbor-gc": 0.0265,
+  "p08-harbor-log-rotation": 0.0145,
+  "p09-k8s-logging-zh": 0.0665,
+  "p10-k8s-dashboard-zh": 0.0383,
+  "s01-etch-daily-check": 0.0117,
+  "s02-cvd-recipe-change": 0.0191,
+  "s03-wafer-defect-review": 0.0061,
+  "s04-litho-cd-spc": 0.0056,
+  "s05-tool-alarm-runbook": 0.0084,
+  "s06-lot-hold-release": 0.0152,
+  "s07-fab-it-oncall": 0.0055,
+  "paper-1": 0.0996,
+  "paper-3": 0.0833,
+  "paper-20": 0.1812,
+  "paper-2": 0.0574,
+  "paper-4": 0.0872,
+  "paper-6": 0.0817
+ },
+ "dev_iteration_usd": 0.4631,
+ "iterations": 3,
+ "unseen_tokens_new": 83906,
+ "budget_usd": {
+  "control": 0.0554,
+  "iterate": 1.3893,
+  "final": 0.9473,
+  "unseen": 0.3381
+ },
+ "total_usd": 2.7301,
+ "cap_usd": 3.0,
+ "overrun": 1.5
+}

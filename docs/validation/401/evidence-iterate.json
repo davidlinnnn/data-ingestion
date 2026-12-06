@@ -1,0 +1,408 @@
+{
+ "v1": {
+  "method": "1c0756dad6b1",
+  "runs": [
+   {
+    "run": "manual-0",
+    "old": "rewritten",
+    "opening": "kept",
+    "second": null,
+    "published_opening": "first",
+    "sentences": 20,
+    "others": 19,
+    "others_rewritten": 3,
+    "others_dropped": 1,
+    "guide": {
+     "kind": "software reference manual (Pandoc user guide)",
+     "points": [
+      "What Pandoc is: a document converter built around an AST",
+      "Basic usage, command-line options, and defaults files",
+      "Templates, variables, and exit codes for customizing output",
+      "Extensions and Pandoc's Markdown syntax, including citations",
+      "Slide shows, syntax highlighting, and custom readers and writers",
+      "Accessible PDFs and security guidance for safe use"
+     ]
+    }
+   },
+   {
+    "run": "p10-k8s-dashboard-zh-0",
+    "old": "rewritten",
+    "opening": "rewritten",
+    "second": null,
+    "published_opening": "first",
+    "sentences": 5,
+    "others": 4,
+    "others_rewritten": 0,
+    "others_dropped": 0,
+    "guide": {
+     "kind": "Kubernetes Dashboard 部署与使用指南",
+     "points": [
+      "Dashboard 已弃用，建议改用 Headlamp",
+      "访问方式：Bearer 令牌登录与 kubectl 命令行代理",
+      "通过部署向导或 YAML/JSON 清单部署容器化应用",
+      "应用详细配置：名称、镜像、Pod 数量、服务及高级选项",
+      "导航界面：按类别查看对象、日志、存储与配置",
+      "管理概述与负载视图：节点、名字空间及运行应用状态"
+     ]
+    }
+   },
+   {
+    "run": "p10-k8s-dashboard-zh-1",
+    "old": "rewritten",
+    "opening": "rewritten",
+    "second": null,
+    "published_opening": "first",
+    "sentences": 5,
+    "others": 4,
+    "others_rewritten": 0,
+    "others_dropped": 0,
+    "guide": {
+     "kind": "Kubernetes Dashboard 部署与使用指南",
+     "points": [
+      "Dashboard 已弃用，建议改用 Headlamp",
+      "访问方式：Bearer 令牌登录与命令行代理",
+      "通过部署向导或 YAML/JSON 清单部署容器化应用",
+      "应用详细配置：必填项、服务、高级选项与资源设置",
+      "导航视图：对象分组、名字空间筛选、日志查看",
+      "管理概述与负载视图：节点、存储及工作负载状态"
+     ]
+    }
+   },
+   {
+    "run": "paper-20-0",
+    "old": "kept",
+    "opening": "kept",
+    "second": null,
+    "published_opening": "first",
+    "sentences": 13,
+    "others": 12,
+    "others_rewritten": 1,
+    "others_dropped": 0,
+    "guide": {
+     "kind": "research paper",
+     "points": [
+      "Problem: reliance on human-curated data in reinforcement learning with verifiable rewards limits scalability",
+      "Absolute Zero paradigm: one model proposes and solves its own tasks via self-play",
+      "Absolute Zero Reasoner: code executor verifies induction, abduction, deduction tasks; Task-Relative REINFORCE++",
+      "Results: state-of-the-art coding, strong math transfer, gains growing with model size",
+      "Findings: emergent comment-based plans, token growth, and [model]-8b safety-concerning 'uh-oh moments'",
+      "Ablations, failed variants, limitations, and future directions such as new verifiable environments"
+     ]
+    }
+   },
+   {
+    "run": "paper-20-1",
+    "old": "kept",
+    "opening": "kept",
+    "second": null,
+    "published_opening": "first",
+    "sentences": 13,
+    "others": 12,
+    "others_rewritten": 0,
+    "others_dropped": 0,
+    "guide": {
+     "kind": "research paper",
+     "points": [
+      "Problem: reinforcement learning for reasoning still depends on scarce human-curated question-answer data",
+      "Absolute Zero paradigm: one model proposes and solves its own tasks, verified by environment",
+      "Absolute Zero Reasoner: code executor, deduction, abduction and induction tasks, Task-Relative REINFORCE++",
+      "Results: state-of-the-art coding and math without external data, gains growing with model size",
+      "Findings and ablations: code priors, cross-domain transfer, emergent comment plans, task components all matter",
+      "Limitations: safety concerns like [model]'s \"uh-oh moment\" and future directions for other environments"
+     ]
+    }
+   },
+   {
+    "run": "paper-3-0",
+    "old": "kept",
+    "opening": "kept",
+    "second": null,
+    "published_opening": "first",
+    "sentences": 7,
+    "others": 6,
+    "others_rewritten": 1,
+    "others_dropped": 0,
+    "guide": {
+     "kind": "research paper",
+     "points": [
+      "Problem: human-written and parametric agent skills are unreliable; existing experience methods fragment knowledge",
+      "Trace2Skill method: parallel trajectory analysis, patch proposal, hierarchical consolidation into one skill",
+      "Experiments on spreadsheets with OOD transfer, math, DocVQA, and document skills",
+      "Comparisons with sequential editing, retrieval memory, and concurrent systems; Trace2Skill leads and is faster",
+      "Analysis of learned SoPs, selective patch aggregation, and agentic error analysis",
+      "Limitations, costs, and experimental details"
+     ]
+    }
+   },
+   {
+    "run": "paper-3-1",
+    "old": "kept",
+    "opening": "kept",
+    "second": null,
+    "published_opening": "first",
+    "sentences": 7,
+    "others": 6,
+    "others_rewritten": 1,
+    "others_dropped": 0,
+    "guide": {
+     "kind": "research paper",
+     "points": [
+      "Problem: skills from humans or LLM knowledge are uneven; experience methods fragment or depend on order",
+      "Method: three-stage Trace2Skill with parallel patch proposal and hierarchical consolidation into one skill",
+      "Setup: SpreadsheetBench with OOD tables, [model] models, Deepening and Creation modes",
+      "Results: skills transfer across model scales, families, and tasks like math, VQA, documents",
+      "Ablations: parallel beats sequential editing, memory retrieval, and concurrent systems; patch selection costly",
+      "Learned SoPs, limitations, and appendix details on analysis, latency, and prompts"
+     ]
+    }
+   },
+   {
+    "run": "paper-6-0",
+    "old": "kept",
+    "opening": "kept",
+    "second": null,
+    "published_opening": "first",
+    "sentences": 8,
+    "others": 7,
+    "others_rewritten": 1,
+    "others_dropped": 1,
+    "guide": {
+     "kind": "research paper",
+     "points": [
+      "Problem: skills may not fit tasks, and outcome supervision is costly or unavailable",
+      "Method: paired with/without-skill audits, PACE diagnosis, Refine or Repair modes, Task-Compiled Verifier",
+      "Setup: 89 SkillsBench tasks, 8 domains, [model], five audits, best-of-two",
+      "Main results: 73.9% mean reward, +33.0 over no skill, +17.2 over curated",
+      "Ablations: matched pairing, adaptive routing, and multi-round revision each improve reward",
+      "Failure analysis and caveats: frozen-agent failures dominate; baseline comparisons are not controlled"
+     ]
+    }
+   },
+   {
+    "run": "paper-6-1",
+    "old": "kept",
+    "opening": "kept",
+    "second": null,
+    "published_opening": "first",
+    "sentences": 8,
+    "others": 7,
+    "others_rewritten": 2,
+    "others_dropped": 0,
+    "guide": {
+     "kind": "research paper",
+     "points": [
+      "Problem: skills may not fit tasks; outcome supervision is costly or unavailable",
+      "Method: paired with/without-skill audits, PACE diagnosis, Refine/Repair modes, task-compiled verifier",
+      "Setup: 89 SkillsBench tasks, 8 domains, [model], best-of-two reporting",
+      "Results: 73.9% mean reward, +33.0 over no-skill, +17.2 over curated skills",
+      "Ablations: matched pairs, adaptive routing, and multi-round revision each improve reward",
+      "Failure analysis and limits: most nonpassing cases are agent execution failures"
+     ]
+    }
+   }
+  ]
+ },
+ "v2": {
+  "method": "ac6356854ae8",
+  "runs": [
+   {
+    "run": "manual-0",
+    "old": "rewritten",
+    "opening": "rewritten",
+    "second": null,
+    "published_opening": "first",
+    "sentences": 20,
+    "others": 19,
+    "others_rewritten": 2,
+    "others_dropped": 0,
+    "guide": {
+     "kind": "software reference manual (command-line tool and library documentation)",
+     "points": [
+      "What Pandoc is: a format-converting library and CLI built around an AST",
+      "Basic usage, command-line options and defaults files",
+      "Templates, variables and exit codes",
+      "Extensions and Pandoc's Markdown syntax, including citations",
+      "Slide shows, syntax highlighting and custom output styling",
+      "Accessible PDFs and security guidance"
+     ]
+    }
+   },
+   {
+    "run": "p10-k8s-dashboard-zh-0",
+    "old": "rewritten",
+    "opening": "kept",
+    "second": null,
+    "published_opening": "first",
+    "sentences": 5,
+    "others": 4,
+    "others_rewritten": 0,
+    "others_dropped": 0,
+    "guide": {
+     "kind": "Kubernetes Dashboard 部署与使用指南",
+     "points": [
+      "Dashboard 已弃用，建议改用 Headlamp",
+      "访问方式：Bearer 令牌登录与命令行代理",
+      "通过向导或 YAML/JSON 清单部署容器化应用",
+      "应用详细配置：必填项、服务、高级选项与资源设置",
+      "导航与管理视图：对象分组、节点、存储和日志",
+      "负载视图：展示各类工作负载状态与关系"
+     ]
+    }
+   },
+   {
+    "run": "p10-k8s-dashboard-zh-1",
+    "old": "rewritten",
+    "opening": "kept",
+    "second": null,
+    "published_opening": "first",
+    "sentences": 5,
+    "others": 4,
+    "others_rewritten": 0,
+    "others_dropped": 0,
+    "guide": {
+     "kind": "Kubernetes Dashboard 部署与使用指南",
+     "points": [
+      "Dashboard 已弃用，建议改用 Headlamp",
+      "通过令牌登录或 kubectl 代理访问界面",
+      "用部署向导或清单文件部署容器化应用",
+      "应用名称、镜像、Pod 数量及服务等配置项",
+      "导航视图：名字空间筛选、服务、存储、日志",
+      "管理概述与负载视图查看节点和应用状态"
+     ]
+    }
+   },
+   {
+    "run": "paper-20-0",
+    "old": "kept",
+    "opening": "kept",
+    "second": null,
+    "published_opening": "first",
+    "sentences": 13,
+    "others": 12,
+    "others_rewritten": 0,
+    "others_dropped": 0,
+    "guide": {
+     "kind": "research paper (machine learning)",
+     "points": [
+      "Problem: RL reasoning still depends on scarce human-curated data",
+      "Absolute Zero paradigm: one model proposes and solves its own tasks",
+      "AZR method: code executor, induction/abduction/deduction tasks, Task-Relative REINFORCE++",
+      "Results: state-of-the-art coding and math with no external data, scaling with model size",
+      "Ablations, failed variants, and analyses of complexity and diversity",
+      "Limitations: safety concerns like the [model] 'uh-oh moment' and future directions"
+     ]
+    }
+   },
+   {
+    "run": "paper-20-1",
+    "old": "kept",
+    "opening": "kept",
+    "second": null,
+    "published_opening": "first",
+    "sentences": 13,
+    "others": 12,
+    "others_rewritten": 1,
+    "others_dropped": 0,
+    "guide": {
+     "kind": "research paper",
+     "points": [
+      "Problem: reliance on human-curated data in reinforcement learning with verifiable rewards",
+      "Absolute Zero paradigm: one model proposes and solves its own tasks",
+      "AZR method: code executor, deduction, abduction, induction tasks, Task-Relative REINFORCE++",
+      "Results: state-of-the-art coding and math without external data, gains scale with model size",
+      "Ablations, failed variants, and analyses of reasoning behaviors and token growth",
+      "Limitations and safety: [model]-8b 'uh-oh moment', future directions"
+     ]
+    }
+   },
+   {
+    "run": "paper-3-0",
+    "old": "kept",
+    "opening": "kept",
+    "second": null,
+    "published_opening": "first",
+    "sentences": 7,
+    "others": 6,
+    "others_rewritten": 1,
+    "others_dropped": 0,
+    "guide": {
+     "kind": "research paper",
+     "points": [
+      "Problem: human-written and LLM-generated agent skills are limited, and experience-based methods fragment knowledge or depend on order",
+      "Method: three-stage Trace2Skill pipeline with parallel patch proposal and hierarchical consolidation into one skill",
+      "Setup: SpreadsheetBench with OOD tables, math, DocVQA, [model] author and user models",
+      "Results: evolved skills transfer across model scales, families and domains, with +Combined usually strongest",
+      "Ablations: parallel beats sequential editing, retrieval memory and concurrent systems; agentic error analysis is more reliable",
+      "Learned SoPs, selective patch aggregation, limitations, and broader applications to office documents"
+     ]
+    }
+   },
+   {
+    "run": "paper-3-1",
+    "old": "kept",
+    "opening": "kept",
+    "second": null,
+    "published_opening": "first",
+    "sentences": 7,
+    "others": 6,
+    "others_rewritten": 1,
+    "others_dropped": 0,
+    "guide": {
+     "kind": "research paper",
+     "points": [
+      "Problem: human-written and parametric agent skills transfer unevenly; existing experience methods fragment knowledge or depend on order",
+      "Method: Trace2Skill's three stages: trajectories, parallel patch proposal, hierarchical consolidation into one skill",
+      "Setup: SpreadsheetBench with OOD tables, [model] models, Deepening and Creation modes",
+      "Results: evolved skills transfer across models and tasks, including math, DocVQA, and office documents",
+      "Ablations: parallel beats sequential editing, beats retrieval memory and concurrent systems; patch selection is costly",
+      "Learned SoPs, limitations, and appendix details on latency, analysis, and baselines"
+     ]
+    }
+   },
+   {
+    "run": "paper-6-0",
+    "old": "kept",
+    "opening": "kept",
+    "second": null,
+    "published_opening": "first",
+    "sentences": 8,
+    "others": 7,
+    "others_rewritten": 2,
+    "others_dropped": 1,
+    "guide": {
+     "kind": "research paper",
+     "points": [
+      "Problem: revising agent skills without external outcome supervision",
+      "Method: paired with/without-skill audits, PACE diagnosis, Refine/Repair modes, Task-Compiled Verifier",
+      "Setup: 89 SkillsBench tasks, 8 domains, [model], five audits",
+      "Results: 73.9% mean reward, +33.0 over no skill, +17.2 over curated",
+      "Ablations: matched pairs, adaptive routing, and multi-round revision each help",
+      "Failure analysis, limitations, and planned release of code and evolved skills"
+     ]
+    }
+   },
+   {
+    "run": "paper-6-1",
+    "old": "kept",
+    "opening": "kept",
+    "second": null,
+    "published_opening": "first",
+    "sentences": 8,
+    "others": 7,
+    "others_rewritten": 0,
+    "others_dropped": 0,
+    "guide": {
+     "kind": "research paper",
+     "points": [
+      "Problem: skills may not fit tasks and outcome supervision is unavailable",
+      "Method: paired with/without-skill audits, PACE diagnosis, Refine/Repair modes, task-compiled verifier",
+      "Setup: 89 SkillsBench tasks, 8 domains, [model], five iterations",
+      "Main results: 73.9% mean reward, +33.0 over no-skill, +17.2 over curated",
+      "Ablations: matched pairs, adaptive routing, and multi-round revision each help",
+      "Failure analysis and limits: most failures are frozen-agent execution, plus case studies and release plans"
+     ]
+    }
+   }
+  ]
+ }
+}

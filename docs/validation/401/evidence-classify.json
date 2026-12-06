@@ -1,0 +1,155 @@
+{
+ "classifier": "Opus 5.5, effort high, blind to the arm",
+ "count": {
+  "A:other": 5,
+  "old:kind or purpose": 6,
+  "B:other": 3,
+  "old:other": 4
+ },
+ "items": [
+  {
+   "doc": "p01-ds-workflow-instance",
+   "arm": "A",
+   "which": "first",
+   "code": "C01",
+   "class": "other",
+   "disputed": false
+  },
+  {
+   "doc": "p10-k8s-dashboard-zh",
+   "arm": "old",
+   "which": "first",
+   "code": "C02",
+   "class": "kind or purpose",
+   "disputed": false
+  },
+  {
+   "doc": "manual",
+   "arm": "B",
+   "which": "first",
+   "code": "C03",
+   "class": "other",
+   "disputed": false
+  },
+  {
+   "doc": "manual",
+   "arm": "A",
+   "which": "first",
+   "code": "C04",
+   "class": "other",
+   "disputed": false
+  },
+  {
+   "doc": "p07-harbor-gc",
+   "arm": "old",
+   "which": "first",
+   "code": "C05",
+   "class": "kind or purpose",
+   "disputed": false
+  },
+  {
+   "doc": "p05-argocd-getting-started",
+   "arm": "B",
+   "which": "first",
+   "code": "C06",
+   "class": "other",
+   "disputed": false
+  },
+  {
+   "doc": "p09-k8s-logging-zh",
+   "arm": "old",
+   "which": "first",
+   "code": "C07",
+   "class": "other",
+   "disputed": false
+  },
+  {
+   "doc": "p01-ds-workflow-instance",
+   "arm": "old",
+   "which": "first",
+   "code": "C08",
+   "class": "kind or purpose",
+   "disputed": false
+  },
+  {
+   "doc": "p04-apisix-zipkin",
+   "arm": "old",
+   "which": "first",
+   "code": "C09",
+   "class": "kind or purpose",
+   "disputed": false
+  },
+  {
+   "doc": "p05-argocd-getting-started",
+   "arm": "A",
+   "which": "first",
+   "code": "C10",
+   "class": "other",
+   "disputed": false
+  },
+  {
+   "doc": "manual",
+   "arm": "old",
+   "which": "first",
+   "code": "C11",
+   "class": "kind or purpose",
+   "disputed": false
+  },
+  {
+   "doc": "p01-ds-workflow-instance",
+   "arm": "B",
+   "which": "first",
+   "code": "C12",
+   "class": "other",
+   "disputed": false
+  },
+  {
+   "doc": "l03-rocketmq-operation-zh",
+   "arm": "A",
+   "which": "first",
+   "code": "U01",
+   "class": "other",
+   "disputed": false
+  },
+  {
+   "doc": "u09-registry-deploying",
+   "arm": "old",
+   "which": "first",
+   "code": "U02",
+   "class": "other",
+   "disputed": false
+  },
+  {
+   "doc": "m02-order-db-incident-zh",
+   "arm": "old",
+   "which": "first",
+   "code": "U03",
+   "class": "other",
+   "disputed": false
+  },
+  {
+   "doc": "u07-rfc-c-str-literal",
+   "arm": "old",
+   "which": "first",
+   "code": "U04",
+   "class": "kind or purpose",
+   "disputed": false
+  },
+  {
+   "doc": "u09-registry-deploying",
+   "arm": "A",
+   "which": "first",
+   "code": "U05",
+   "class": "other",
+   "disputed": false
+  },
+  {
+   "doc": "m05-account-review-policy",
+   "arm": "old",
+   "which": "first",
+   "code": "U06",
+   "class": "other",
+   "disputed": false
+  }
+ ]
+}

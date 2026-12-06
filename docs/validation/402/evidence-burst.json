@@ -1,25 +1,25 @@
 {
- "run": "436dc1",
+ "run": "6fa4c2",
  "case": "burst",
- "bucket": "md374-burst-436dc1",
+ "bucket": "md374-burst-6fa4c2",
  "documents": [
   {
    "bytes": 5242880,
    "exit": 0,
    "outcome": "complete",
    "error": null,
-   "document_s": 234.8,
+   "document_s": 279.7,
    "stages": {
     "prepare": {
      "s": 0.1,
      "count": 1
     },
     "report": {
-     "s": 234.7,
+     "s": 279.3,
      "count": 8
     },
     "parse": {
-     "s": 8.4,
+     "s": 8.9,
      "count": 1
     },
     "inventory": {
@@ -35,35 +35,35 @@
      "count": 1
     },
     "summary_sections": {
-     "s": 9.4,
+     "s": 9.6,
      "count": 1
     },
     "summary_chunk": {
-     "s": 207.6,
+     "s": 246.5,
      "count": 628
     },
     "summary_overview": {
-     "s": 6.9,
+     "s": 11.8,
      "count": 1
     },
     "finalize": {
-     "s": 1.1,
+     "s": 1.9,
      "count": 1
     }
    },
-   "summary_requests": 4649,
+   "summary_requests": 4650,
    "history": {
     "parent": {
-     "events": 3856,
-     "bytes": 1098024,
-     "largest_event_bytes": 1492,
+     "events": 3862,
+     "bytes": 1094834,
+     "largest_event_bytes": 1491,
      "largest_event": "activity_task_scheduled_event_attributes"
     },
     "children": []
    },
    "candidate": {
-    "ref": "documents/doc_bdfa381e6931bb82/revisions/crv_436dc1_burst_0.json",
-    "sha256": "b0fdb63ca507d567f0e9c97e6ad624923d6f8d69e27c567de57c9efdc98e2c53",
+    "ref": "documents/doc_bdfa381e6931bb82/revisions/crv_6fa4c2_burst_0.json",
+    "sha256": "8939e7f0a0a35414b2d975d16d2d151cdffff43542f0569ff7e99f1c0f1230e8",
     "size": 23021238
    },
    "document_uid": "doc_bdfa381e6931bb82"
@@ -73,22 +73,22 @@
    "exit": 0,
    "outcome": "complete",
    "error": null,
-   "document_s": 230.2,
+   "document_s": 264.6,
    "stages": {
     "prepare": {
      "s": 0.1,
      "count": 1
     },
     "report": {
-     "s": 230.1,
+     "s": 264.3,
      "count": 8
     },
     "parse": {
-     "s": 8.4,
+     "s": 8.8,
      "count": 1
     },
     "inventory": {
-     "s": 0.5,
+     "s": 0.3,
      "count": 1
     },
     "enrich_local": {
@@ -100,35 +100,35 @@
      "count": 1
     },
     "summary_sections": {
-     "s": 9.4,
+     "s": 10.0,
      "count": 1
     },
     "summary_chunk": {
-     "s": 200.8,
+     "s": 233.0,
      "count": 628
     },
     "summary_overview": {
-     "s": 9.4,
+     "s": 10.5,
      "count": 1
     },
     "finalize": {
-     "s": 1.2,
+     "s": 1.4,
      "count": 1
     }
    },
-   "summary_requests": 4648,
+   "summary_requests": 4649,
    "history": {
     "parent": {
-     "events": 3853,
-     "bytes": 1102684,
-     "largest_event_bytes": 1492,
+     "events": 3859,
+     "bytes": 1099550,
+     "largest_event_bytes": 1491,
      "largest_event": "activity_task_scheduled_event_attributes"
     },
     "children": []
    },
    "candidate": {
-    "ref": "documents/doc_6d3b11f6e109e647/revisions/crv_436dc1_burst_1.json",
-    "sha256": "49001895265fa990b6b663a3432d4449effdaaa2f72b506d7602526b52642190",
+    "ref": "documents/doc_6d3b11f6e109e647/revisions/crv_6fa4c2_burst_1.json",
+    "sha256": "0a51d277452f5a9880c761ae028692f31fd05881a2a41dd19c4c921cfd99cd10",
     "size": 23017660
    },
    "document_uid": "doc_6d3b11f6e109e647"
@@ -138,18 +138,18 @@
    "exit": 0,
    "outcome": "complete",
    "error": null,
-   "document_s": 228.8,
+   "document_s": 268.2,
    "stages": {
     "prepare": {
      "s": 0.1,
      "count": 1
     },
     "report": {
-     "s": 228.6,
+     "s": 267.9,
      "count": 8
     },
     "parse": {
-     "s": 8.1,
+     "s": 8.9,
      "count": 1
     },
     "inventory": {
@@ -165,35 +165,35 @@
      "count": 1
     },
     "summary_sections": {
-     "s": 9.7,
+     "s": 9.6,
      "count": 1
     },
     "summary_chunk": {
-     "s": 199.7,
+     "s": 232.3,
      "count": 628
     },
     "summary_overview": {
-     "s": 9.0,
+     "s": 11.2,
      "count": 1
     },
     "finalize": {
-     "s": 1.4,
+     "s": 1.3,
      "count": 1
     }
    },
-   "summary_requests": 4650,
+   "summary_requests": 4651,
    "history": {
     "parent": {
-     "events": 3868,
-     "bytes": 1104583,
-     "largest_event_bytes": 1492,
+     "events": 3865,
+     "bytes": 1100232,
+     "largest_event_bytes": 1491,
      "largest_event": "activity_task_scheduled_event_attributes"
     },
     "children": []
    },
    "candidate": {
-    "ref": "documents/doc_6b59fda86fdd28aa/revisions/crv_436dc1_burst_2.json",
-    "sha256": "c7e0c6919c96fdcf1f1bc54e6360d90bd1bbccd63ca11ab9b8b3057f4dec7d81",
+    "ref": "documents/doc_6b59fda86fdd28aa/revisions/crv_6fa4c2_burst_2.json",
+    "sha256": "c707f464e989741c2d9d2f01d67042da36c9ce04f109cc62851ad119b3e185b5",
     "size": 23024310
    },
    "document_uid": "doc_6b59fda86fdd28aa"
@@ -203,18 +203,18 @@
    "exit": 0,
    "outcome": "complete",
    "error": null,
-   "document_s": 237.0,
+   "document_s": 279.7,
    "stages": {
     "prepare": {
      "s": 0.1,
      "count": 1
     },
     "report": {
-     "s": 236.8,
+     "s": 279.4,
      "count": 8
     },
     "parse": {
-     "s": 8.4,
+     "s": 4.7,
      "count": 1
     },
     "inventory": {
@@ -230,51 +230,51 @@
      "count": 1
     },
     "summary_sections": {
-     "s": 9.4,
+     "s": 9.6,
      "count": 1
     },
     "summary_chunk": {
-     "s": 212.9,
+     "s": 246.3,
      "count": 628
     },
     "summary_overview": {
-     "s": 4.1,
+     "s": 11.7,
      "count": 1
     },
     "finalize": {
-     "s": 0.9,
+     "s": 1.8,
      "count": 1
     }
    },
-   "summary_requests": 4650,
+   "summary_requests": 4651,
    "history": {
     "parent": {
-     "events": 3853,
-     "bytes": 1098276,
-     "largest_event_bytes": 1492,
+     "events": 3859,
+     "bytes": 1099524,
+     "largest_event_bytes": 1490,
      "largest_event": "activity_task_scheduled_event_attributes"
     },
     "children": []
    },
    "candidate": {
-    "ref": "documents/doc_0824fcbcb2acdb27/revisions/crv_436dc1_burst_3.json",
-    "sha256": "f04cffbe1a8e6891891cc57ac8f2194b53737cb8ae37b996facaf7f07f08d8dc",
+    "ref": "documents/doc_0824fcbcb2acdb27/revisions/crv_6fa4c2_burst_3.json",
+    "sha256": "3c9b7398a3f2d107643904538d261215bbf65b4f28195d6739b2cb23bd56e86d",
     "size": 23024525
    },
    "document_uid": "doc_0824fcbcb2acdb27"
   }
  ],
  "peak_rss_mib": {
-  "burst-orchestration": 1284.7,
-  "burst-inference": 184.8,
+  "burst-orchestration": 1026.8,
+  "burst-inference": 185.3,
   "burst-vlm": 185.7,
-  "burst-summary": 763.4
+  "burst-summary": 730.6
  },
  "most_at_once": {
   "prepare": 4,
   "parse": 4,
-  "inventory": 3,
-  "finalize": 1
+  "inventory": 4,
+  "finalize": 2
  },
  "plans": [
   {
@@ -282,40 +282,40 @@
    "chunks": 628,
    "planned": {
     "chunks": 11926,
-    "overview": 1602
+    "overview": 1697
    },
-   "budget_s": 7006.3,
-   "overview_share_s": 1758.7
+   "budget_s": 7131.0,
+   "overview_share_s": 1883.4
   },
   {
    "sections": 3763,
    "chunks": 628,
    "planned": {
     "chunks": 11923,
-    "overview": 1602
+    "overview": 1697
    },
-   "budget_s": 7005.5,
-   "overview_share_s": 1758.7
+   "budget_s": 7130.2,
+   "overview_share_s": 1883.4
   },
   {
    "sections": 3765,
    "chunks": 628,
    "planned": {
     "chunks": 11927,
-    "overview": 1602
+    "overview": 1697
    },
-   "budget_s": 7006.6,
-   "overview_share_s": 1758.7
+   "budget_s": 7131.3,
+   "overview_share_s": 1883.4
   },
   {
    "sections": 3765,
    "chunks": 628,
    "planned": {
     "chunks": 11929,
-    "overview": 1602
+    "overview": 1697
    },
-   "budget_s": 7007.1,
-   "overview_share_s": 1758.7
+   "budget_s": 7131.8,
+   "overview_share_s": 1883.4
   }
  ]
 }
