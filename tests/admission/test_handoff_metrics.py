@@ -1,0 +1,93 @@
+"""The handoff's metrics and log lines (#412, admission spec §7.4 Logs and metrics): the gauges
+`kp-admission declare` writes and the api exports, the counters, and the declarations' lines."""
+
+import logging
+from datetime import UTC, datetime
+
+import pytest
+from prometheus_client import REGISTRY
+
+from kp_admission import gauges, handoff_declare
+from tests.admission.test_handoff import accept, document, report, seconds, take
+
+pytestmark = pytest.mark.docker
+
+GAUGES = {
+    "kp_handoff_owed": ("projection", "kind"),
+    "kp_handoff_oldest_owed_seconds": ("projection",),
+    "kp_handoff_seconds_since_pull": ("projection",),
+    "kp_handoff_records_failing": ("projection",),
+    "kp_handoff_offers_over_24h": ("projection",),
+    "kp_handoff_raising": ("projection",),
+    "kp_handoff_reset_pending": ("projection",),
+    "kp_handoff_declaration_applied": ("projection", "kind"),
+}
+COUNTERS = {
+    "kp_handoff_offers": ("projection", "kind"),
+    "kp_handoff_answers": ("projection", "answer"),
+    "kp_handoff_reports": ("projection", "outcome", "result"),
+    "kp_handoff_offers_expired": ("projection",),
+}
+
+
+async def exported(conn, now: datetime) -> None:
+    """A declare run's gauges, as the api's observe loop sets them."""
+    assert (await handoff_declare.run(conn, handoff_declare.Declarations(), now)).ok
+    await gauges.observe(conn)
+
+
+def gauge(name: str, **labels: str) -> float | None:
+    return REGISTRY.get_sample_value(name, {"projection": "retrieval", **labels})
+
+
+async def test_the_fifth_failure_in_a_row_counts_the_record_failing(conn):
+    uid, srv = await document(conn)
+    await accept(conn, uid, srv)
+    t = datetime.now(UTC)
+    counted = []
+    for interval in (30, 60, 120, 240, 480):
+        [offer] = await take(conn, t)
+        await report(conn, t, offer.token, "failed")
+        await exported(conn, t)
+        counted.append(gauge("kp_handoff_records_failing"))
+        t += seconds(interval)
+    assert counted == [0, 0, 0, 0, 1]
+
+
+async def test_every_handoff_metric_is_exported_under_its_name_and_labels(conn):
+    await accept(conn, *await document(conn))
+    now = datetime.now(UTC)
+    await take(conn, now)
+    await exported(conn, now)
+    assert gauge("kp_handoff_raising") == 1  # written before the run's walk
+    await exported(conn, now)
+
+    families = {m.name: m for m in REGISTRY.collect()}
+    for name, labels in GAUGES.items():
+        samples = families[name].samples
+        assert samples and {tuple(s.labels) for s in samples} == {labels}, name
+    for name, labels in COUNTERS.items():
+        assert families[name].type == "counter", name
+        assert all(tuple(s.labels) == labels for s in families[name].samples), name
+    assert gauge("kp_handoff_owed", kind="update") == 1
+    assert gauge("kp_handoff_declaration_applied", kind="restore") == 0
+    assert gauge("kp_handoff_raising") == 0  # the first run walked it
+    assert REGISTRY.get_sample_value(
+        "kp_admission_job_last_run_timestamp_seconds", {"job": "declare"}
+    )
+
+
+async def test_a_declaration_logs_its_kind_number_applied_and_records(conn, caplog):
+    await accept(conn, *await document(conn))
+    caplog.set_level(logging.INFO, "kp_admission.handoff_declare")
+    now = datetime.now(UTC)
+    await handoff_declare.reset(conn, "retrieval", 1, now)
+    await handoff_declare.reset(conn, "retrieval", 1, now)
+    await handoff_declare.run(conn, handoff_declare.Declarations(restore=1), now)
+
+    lines = [r.correlation for r in caplog.records]  # type: ignore[attr-defined]
+    assert lines == [
+        {"kind": "reset", "projection": "retrieval", "number": 1, "applied": True, "records": 1},
+        {"kind": "reset", "projection": "retrieval", "number": 1, "applied": False, "records": 0},
+        {"kind": "restore", "projection": None, "number": 1, "applied": True, "records": 1},
+    ]

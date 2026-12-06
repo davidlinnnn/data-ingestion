@@ -1,6 +1,10 @@
 """Gauges the admission CronJobs measure and the api exports (#98). A job's pod ends with its run,
 so each run writes its values to job_gauge and the api's observe loop sets them, the pattern of
-#261's adoption gauges. Every gauge has one label."""
+#261's adoption gauges. A gauge with one label stores its value in job_gauge.label; one with two
+stores them as a JSON array (the handoff gauges by projection and kind, #412)."""
+
+import json
+from typing import Any
 
 from prometheus_client import Gauge
 from psycopg import AsyncConnection
@@ -9,56 +13,77 @@ _SPECS = (
     (
         "kp_admission_deletions_unenforced",
         "deletions applied more than 10 minutes ago and not enforced, by why: held (a Build"
-        " still holds the Document), liveness or writes_lost (the judgment is suspended)",
-        "reason",
+        " still holds the Document), liveness, writes_lost or restore (the judgment is"
+        " suspended)",
+        ("reason",),
     ),
     (
         "kp_admission_documents_on_withdrawn",
         "live Documents whose current Canonical Revision a withdrawn version made",
-        "version",
+        ("version",),
     ),
     (
         "kp_admission_documents_without_current",
         "live Documents created more than an hour ago with no current Canonical Revision",
-        "source_id",
+        ("source_id",),
     ),
     (
         "kp_admission_requests_overdue",
         "process requests dispatched more than an hour ago and still queued or processing",
-        "adopted_version",
+        ("adopted_version",),
     ),
     (
         "kp_admission_reruns_retrying",
         "latest Source Revisions with at least the warning count of retryable failures under"
         " the adoption, by the last failure's reason; the scan keeps retrying them",
-        "reason",
+        ("reason",),
     ),
     (
         "kp_admission_reruns_stopped",
         "latest Source Revisions the scan does not reopen until the next adoption, by the"
         " last request's reason: a non-retryable failure, a rejection or NO_CANDIDATE",
-        "reason",
+        ("reason",),
     ),
     (
         "kp_admission_job_last_run_timestamp_seconds",
-        "when each admission CronJob (enforce, scan) last finished a run, Unix time",
-        "job",
+        "when each admission CronJob (enforce, scan, declare) last finished a run, Unix time",
+        ("job",),
     ),
 )
-GAUGES = {name: Gauge(name, doc, [label]) for name, doc, label in _SPECS}
-_shown: dict[str, set[str]] = {name: set() for name in GAUGES}
+# The handoff gauges (admission spec §7.4 Logs and metrics), written by `declare`.
+_HANDOFF_SPECS = (
+    ("kp_handoff_owed", "records owed, by kind", ("projection", "kind")),
+    ("kp_handoff_oldest_owed_seconds", "how long the record owed longest has been owed",
+     ("projection",)),
+    ("kp_handoff_seconds_since_pull", "seconds since the projection's last take",
+     ("projection",)),
+    ("kp_handoff_records_failing", "records with five failures or more in a row",
+     ("projection",)),
+    ("kp_handoff_offers_over_24h", "open offers made more than 24 hours ago", ("projection",)),
+    ("kp_handoff_raising", "Documents a Knowledge Profile change or Redo has not reached yet",
+     ("projection",)),
+    ("kp_handoff_reset_pending", "records not acknowledged since the last reset",
+     ("projection",)),
+    ("kp_handoff_declaration_applied", "the number of each declaration last applied",
+     ("projection", "kind")),
+)  # fmt: skip
+HANDOFF = tuple(name for name, _, _ in _HANDOFF_SPECS)
+_LABELS = {name: labels for name, _, labels in _SPECS + _HANDOFF_SPECS}
+GAUGES = {name: Gauge(name, doc, list(labels)) for name, doc, labels in _SPECS + _HANDOFF_SPECS}
+_shown: dict[str, set[tuple[str, ...]]] = {name: set() for name in GAUGES}
 
 
-async def record(conn: AsyncConnection, job: str, values: dict[str, dict[str, float]]) -> None:
-    """Replaces the values of each gauge in `values`, label value to value, and marks the run of
-    `job`, in one transaction."""
+async def record(conn: AsyncConnection, job: str, values: dict[str, dict[Any, float]]) -> None:
+    """Replaces the values of each gauge in `values`, label value (a tuple of them for a gauge
+    with two labels) to value, and marks the run of `job`, in one transaction."""
     async with conn.transaction():
         await conn.execute("DELETE FROM job_gauge WHERE name = ANY(%s)", (list(values),))
         for name, by_label in values.items():
             for label, value in by_label.items():
+                stored = json.dumps(list(label)) if isinstance(label, tuple) else label
                 await conn.execute(
                     "INSERT INTO job_gauge (name, label, value) VALUES (%s, %s, %s)",
-                    (name, label, value),
+                    (name, stored, value),
                 )
         await conn.execute(
             "INSERT INTO job_gauge (name, label, value)"
@@ -72,13 +97,13 @@ async def observe(conn: AsyncConnection) -> None:
     """Sets the gauges from the jobs' last runs. A label a run no longer wrote is removed after
     the new values are set, so a scrape never reads a gauge missing."""
     rows = await (await conn.execute("SELECT name, label, value FROM job_gauge")).fetchall()
-    found: dict[str, dict[str, float]] = {name: {} for name in GAUGES}
+    found: dict[str, dict[tuple[str, ...], float]] = {name: {} for name in GAUGES}
     for name, label, value in rows:
         if name in found:
-            found[name][label] = value
+            found[name][tuple(json.loads(label)) if len(_LABELS[name]) > 1 else (label,)] = value
     for name, gauge in GAUGES.items():
-        for label, value in found[name].items():
-            gauge.labels(label).set(value)
-        for label in _shown[name] - found[name].keys():
-            gauge.remove(label)
+        for labels, value in found[name].items():
+            gauge.labels(*labels).set(value)
+        for labels in _shown[name] - found[name].keys():
+            gauge.remove(*labels)
         _shown[name] = set(found[name])

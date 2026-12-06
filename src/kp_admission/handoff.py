@@ -32,6 +32,7 @@ import json
 import logging
 import uuid
 from collections import Counter as Counts
+from collections.abc import Collection
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Annotated, Any, Literal, cast
@@ -59,6 +60,7 @@ offers_expired = Counter(
 # After k failures in a row the next offer waits 30 s × 2^(k-1), at most these (B6, F6).
 RETRY_S, CAP_S, REMOVAL_CAP_S = 30, 3600, 300
 Token = Annotated[str, Field(min_length=1, max_length=512)]
+RESTORE_HOLD = timedelta(seconds=300)  # the longest write window (§7.4; review M3, main line)
 
 
 class Offer(BaseModel):
@@ -229,7 +231,7 @@ def _json(value: Any) -> Any:
     return None if value is None else Jsonb(value)
 
 
-async def _projection(conn: AsyncConnection, name: str, now: datetime) -> Record:
+async def projection_row(conn: AsyncConnection, name: str, now: datetime) -> Record:
     """The projection's row, created at its first use. Read first: an insert would wait on a
     transaction that updated the row (a declaration), and the callers hold Document locks."""
     query = "SELECT * FROM handoff_projection WHERE projection = %s"
@@ -272,11 +274,13 @@ async def raise_document(
     document_uid: str,
     now: datetime,
     kind: Literal["update", "bulk"] = "update",
+    projections: Collection[str] | None = None,
 ) -> None:
     """Raises the `seq` of each record of the Document whose target changed, creating the
     record of a projection that should now hold a revision, inside the caller's transaction,
     which has locked the Document and written the change. A write is offered as `kind`, unless
-    the record is owed as `update` already; a removal as `removal`."""
+    the record is owed as `update` already; a removal as `removal`. With `projections`, only
+    their records (a Knowledge Profile walk's step)."""
     cursor = conn.cursor(row_factory=dict_row)
     document = await (await cursor.execute(_DOCUMENT, ([document_uid],))).fetchone()
     assert document
@@ -291,25 +295,57 @@ async def raise_document(
     keys = set(held)
     for projection in document["projections"] or []:
         keys.add((projection, document_uid, document["resource_id"]))
-    projections = {p: await _projection(conn, p, now) for p in sorted({k[0] for k in keys})}
+    if projections is not None:
+        keys = {k for k in keys if k[0] in projections}
+    rows = {p: await projection_row(conn, p, now) for p in sorted({k[0] for k in keys})}
     for key in sorted(keys):
         target = _target(document, key[0], key[2])
         r = held.get(key)
         if r is None:
             if target is None:
                 continue
-            r = _new(projections[key[0]], key, document["tenant_id"], now)
+            r = _new(rows[key[0]], key, document["tenant_id"], now)
         else:
             before = dict(r)
-            _rewrite(r, projections[key[0]], now)
+            _rewrite(r, rows[key[0]], now)
             if r["target_canonical_revision_id"] == target:
                 if r != before:
                     await _save(conn, r)
                 continue  # an expired offer is left to the next handoff call, which counts it
             # Expired at its due time, before this raise; not counted: no commit is ours to follow.
             _expire(r, now)
-        _raise(r, target, kind, projections[key[0]], document["profile_seq"], now)
+        _raise(r, target, kind, rows[key[0]], document["profile_seq"], now)
         await _save(conn, r)
+
+
+async def redo_document(
+    conn: AsyncConnection, document_uid: str, projection: str, now: datetime
+) -> int:
+    """Raises, for a declared Redo, the `seq` of each record of the projection and Document whose
+    target is a revision and that does not reflect the projection's redo number yet, inside the
+    caller's transaction, which has locked the Document: offered as `redo`, unless owed as
+    `update` already (C6). Returns how many it raised."""
+    cursor = conn.cursor(row_factory=dict_row)
+    records = await (
+        await cursor.execute(
+            "SELECT * FROM handoff_record WHERE projection = %s AND document_uid = %s"
+            " ORDER BY document_uid, resource_id FOR UPDATE",
+            (projection, document_uid),
+        )
+    ).fetchall()
+    current = await projection_row(conn, projection, now)  # after the locks: generation rule
+    raised = 0
+    for r in records:
+        before = dict(r)
+        _rewrite(r, current, now)
+        target = r["target_canonical_revision_id"]
+        if target is not None and r["redo_mark"] < current["redo_number"]:
+            _expire(r, now)  # not counted, as in raise_document
+            _raise(r, target, "redo", current, r["profile_mark"], now)
+            raised += 1
+        if r != before:
+            await _save(conn, r)
+    return raised
 
 
 # ---- tokens ----------------------------------------------------------------------------------
@@ -393,7 +429,7 @@ async def _lock(
             (projection, sorted({t.record_id for t in tokens})),
         )
     ).fetchall()
-    current = await _projection(conn, projection, now)
+    current = await projection_row(conn, projection, now)
     records, before, expired = {}, {}, 0
     for r in rows:
         before[r["record_id"]] = dict(r)
@@ -467,15 +503,22 @@ async def _candidates(
 
 async def take(conn: AsyncConnection, pipeline: Pipeline, limit: int, now: datetime) -> list[Offer]:
     """`take` (§7.4 Offers): at most `limit` owed records, each now offered to this caller only;
-    a record two callers pull at once goes to one of them (E3)."""
+    a record two callers pull at once goes to one of them (E3). Nothing within RESTORE_HOLD
+    after a restore of the platform's database was applied: a write window the rewind lost may
+    still be open."""
     projection = pipeline.track
-    key = await _key(conn)
+    cursor = await conn.execute("SELECT token_key, restore_applied_at FROM handoff_platform")
+    [(key, restored)] = await cursor.fetchall()
+    key = bytes(key)
+    if restored is not None and now < restored + RESTORE_HOLD:
+        _log(projection, "take", [])
+        return []
     offers: list[Offer] = []
     offered: list[Record] = []
     expired = 0
     async with conn.transaction():
-        rows = await _candidates(conn, await _projection(conn, projection, now), limit, now)
-        current = await _projection(conn, projection, now)  # after the locks: generation rule
+        rows = await _candidates(conn, await projection_row(conn, projection, now), limit, now)
+        current = await projection_row(conn, projection, now)  # after the locks: generation rule
         for r in rows:
             _rewrite(r, current, now)
             expired += _expire(r, now)
