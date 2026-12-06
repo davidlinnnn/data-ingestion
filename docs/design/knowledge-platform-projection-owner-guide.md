@@ -930,8 +930,8 @@ owner abandons the write」。`Confirmation.time_left()` 在呼叫的當下算�
 - **昂貴的工作都在 `confirm` 之前做完**；window 裡只做儲存的寫入，而且這次寫入要放得進登記的
   `write_window_s`。例外是 `per_resource.py` 裡變了的 run 的第二次生成（下面〈以 Resource 為單位、湊批後
   生成多頁〉）。
-- **在儲存開啟寫入交易的那一刻讀 `time_left()`**，在排隊等執行緒之後，不是在排隊之前：把它當作交易的
-  逾時，寫入要嘛在期限內落地，要嘛不落地。範例把 `Confirmation` 交給儲存的寫入，由它在交易開始時讀。
+- **在儲存開啟寫入交易的那一刻讀 `time_left()`**，在排隊等執行緒之後，不是在排隊之前：把它當作這次
+  寫入的時間上限（下一點說怎麼執行），寫入要嘛在期限內落地，要嘛不落地。範例把 `Confirmation` 交給儲存的寫入，由它在交易開始時讀。
 - **期限由儲存自己執行，commit 也算在內。** 範例裡的記憶體儲存讀到不足 1 秒就不寫，否則立刻寫完；真的儲存要
   把剩下的時間當作它自己執行的上限，期限過後沒有東西落地。PostgreSQL 的 `statement_timeout` 限制的是每個
   statement，不是整個交易：**每個** statement 之前把交易範圍的 `statement_timeout`（`SET LOCAL`，或
@@ -1034,7 +1034,7 @@ owner abandons the write」。`Confirmation.time_left()` 在呼叫的當下算�
             await self.report([work], written)
 ```
 
-`Index.put` 代表你的儲存的寫入：它收下 `Confirmation`，在交易開始時讀 `time_left()` 當作交易的逾時，
+`Index.put` 代表你的儲存的寫入：它收下 `Confirmation`，在交易開始時讀 `time_left()` 當作這次寫入的時間上限（〈寫入的期限〉），
 不足 1 秒就什麼都不寫、回傳 `False`，owner 這時回報 `failed`（`WRITE_WINDOW_PASSED`）。儲存的讀與寫都在
 `asyncio.to_thread` 裡呼叫，和 `embed` 一樣不擋住 event loop；範例裡的記憶體儲存立刻寫完。
 
