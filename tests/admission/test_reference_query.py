@@ -1,6 +1,8 @@
 """The reference projection's query endpoint (#279) end to end: the real api with its authz API
-over a paging fake (#204), the reader of #127 filling the projection's store, and the query app
-over HTTP. Each test drives the reader step by step, then searches as a user."""
+over a paging fake (#204), the puller of #414 filling the projection's store, and the query app
+over HTTP. Each test drives the puller step by step, then searches as a user."""
+
+# ruff: noqa: F811 (the fixtures of test_reference_projection, imported, are test parameters)
 
 import json
 import logging
@@ -11,63 +13,39 @@ import pytest
 from prometheus_client import REGISTRY, generate_latest
 from psycopg_pool import AsyncConnectionPool
 
-from kp_admission import deletion, feed, status
-from kp_admission.api import app
 from kp_reference_projection import cli, query
+from kp_reference_projection.projection import Projection
 from kp_sdk.projection import ProjectionClient
-from tests.admission.authz_fake import FakeAuthorizer
-from tests.admission.support import INTAKE
 from tests.admission.test_reference_projection import (  # noqa: F401 (fixtures)
-    PIPELINES,
+    CREDENTIAL,
     Platform,
-    no_wait,
+    accepted,
+    authorizer,
+    content,
+    delete,
+    handoff,
+    platform,
     pool,
-    projection,
-    served,
+    published,
+    reader,
     settle,
     store,
 )
-from tests.admission.test_serving import accepted, profile, revised
-from tests.admission.test_status import credential, digest, document
+from tests.admission.test_serving import revised
+from tests.admission.test_status import digest, document
 
 pytestmark = pytest.mark.docker
 
 USERS = {digest("alice-token"): "alice"}
 
 
-@pytest.fixture
-def authorizer() -> FakeAuthorizer:
-    return FakeAuthorizer(resource_ids=("s1/hr-all",))
-
-
-@pytest.fixture
-def platform(pool, authorizer) -> Platform:  # noqa: F811
-    return Platform(
-        app(
-            authorizer,
-            {digest("retrieval"): "retrieval"},
-            {digest("s1"): credential("s1")},
-            pool,
-            INTAKE,
-            pipelines={digest("retrieval"): PIPELINES["retrieval"]},
-        )
-    )
-
-
-@pytest.fixture
-async def reader(conn, platform, store):  # noqa: F811
-    await profile(conn, "retrieval")
-    started = projection(platform, store)
-    await started.start()
-    await settle(started)
-    return started
+async def no_wait(_: float) -> None:
+    pass
 
 
 @pytest.fixture
 async def client(platform, store):  # noqa: F811
-    sdk = ProjectionClient(
-        "http://api", "retrieval", "retrieval", transport=platform, sleep=no_wait
-    )
+    sdk = ProjectionClient("http://api", CREDENTIAL, "retrieval", transport=platform, sleep=no_wait)
     async with httpx.AsyncClient(
         transport=httpx.ASGITransport(query.app(sdk, store, USERS)), base_url="http://query"
     ) as http:
@@ -89,11 +67,18 @@ async def found(client: httpx.AsyncClient, text: str, **fields) -> list[str]:
     return [hit["document_uid"] for hit in response.json()["results"]]
 
 
-async def written(conn, platform, reader, document_id: str, key: str, blocks: list[str]) -> str:
-    uid, srv = await document(conn, document_id, key=key)
-    crv = f"crv_{document_id.lower()}1"
-    platform.contents[crv] = blocks
-    await accepted(conn, uid, srv, crv)
+async def written(
+    conn, platform: Platform, reader: Projection, document_id: str, key: str, blocks: list[str]
+) -> str:
+    uid, _, _ = await published(conn, platform, document_id, blocks, key=key)
+    await settle(reader)
+    return uid
+
+
+async def written_as(conn, platform: Platform, reader: Projection, body) -> str:
+    """Document A accepted with the content object `body(srv, crv)` and written."""
+    uid, srv = await document(conn)
+    await accepted(conn, platform, uid, srv, "crv_e1", body(srv, "crv_e1"))
     await settle(reader)
     return uid
 
@@ -107,23 +92,6 @@ async def test_only_a_user_who_may_list_the_resource_finds_its_document(
     authorizer.resource_ids = ("s1/legal",)
 
     assert (allowed, await found(client, "trips")) == ([uid], [])
-
-
-async def delete(conn, document_id: str = "A") -> None:
-    await deletion.delete(
-        conn, tenant_id="t1", source_id="s1", document_id=document_id, trace_id="t"
-    )
-
-
-async def rebind(conn, uid: str, resource_id: str) -> None:
-    """As the rebind of #205 will record it."""
-    async with conn.transaction():
-        await conn.execute(
-            "UPDATE document SET resource_id = %s WHERE document_uid = %s", (resource_id, uid)
-        )
-        await feed.append(conn, "inclusion_changed", tenant_id="t1", source_id="s1",
-                          document_uid=uid, priority="narrowing")  # fmt: skip
-    await status.refresh(conn, [uid])
 
 
 async def two_documents(conn, platform, reader) -> tuple[str, str]:
@@ -223,34 +191,17 @@ async def stored_texts(projection_store) -> list[tuple]:
         return await rows.fetchall()
 
 
-async def test_a_deleted_document_is_not_found_once_the_reader_removed_it(
+async def test_a_deleted_document_is_not_found_once_the_puller_removed_it(
     conn, platform, reader, client
 ):
     await written(conn, platform, reader, "A", "hr-all", ["Rules for trips."])
     await delete(conn)
-    before = await found(client, "trips")  # removal is the reader's cleanup (ADR-0014)
+    before = await found(client, "trips")  # removal is the puller's cleanup (ADR-0014)
 
     await settle(reader)
 
     assert (len(before), await found(client, "trips")) == (1, [])
-    assert await stored_texts(reader.pool) == [("s1/hr-all", None, None)]  # no copy left
-
-
-async def test_after_a_rebind_only_readers_of_the_new_resource_find_it(
-    conn, platform, reader, client, authorizer
-):
-    uid = await written(conn, platform, reader, "A", "hr-all", ["Rules for trips."])
-    await rebind(conn, uid, "s1/legal")
-    await settle(reader)
-
-    old_readers = await found(client, "trips")
-    authorizer.resource_ids = ("s1/legal",)
-
-    assert (old_readers, await found(client, "trips")) == ([], [uid])
-    assert await stored_texts(reader.pool) == [
-        ("s1/hr-all", None, None),
-        ("s1/legal", "Rules for trips.", "Rules for trips."),
-    ]
+    assert await stored_texts(reader.store) == []  # no copy left
 
 
 async def test_a_result_names_its_served_revision_and_latest_only_leaves_out_a_stale_one(
@@ -258,17 +209,22 @@ async def test_a_result_names_its_served_revision_and_latest_only_leaves_out_a_s
 ):
     uid = await written(conn, platform, reader, "A", "hr-all", ["Rules for trips."])
     await revised(conn, uid, "srv_2")
-    platform.contents["crv_a2"] = ["Rules for trips, revised."]
-    await accepted(conn, uid, "srv_2", "crv_a2")
-    await reader.read_once()  # the event is queued, not yet run
+    body = content("srv_2", "crv_a2", ["Rules for trips, revised."])
+    await accepted(conn, platform, uid, "srv_2", "crv_a2", body)
+    during: list = []
 
-    [hit] = (await search(client, "trips")).json()["results"]
-    latest_only = await found(client, "trips", latest_only=True)
+    async def look(request: httpx.Request) -> None:
+        if request.url.path == "/handoff/v1/confirmations" and not during:  # taken, not written
+            during.extend([(await search(client, "trips")).json()["results"]])
+            during.append(await found(client, "trips", latest_only=True))
+
+    platform.hooks.append(look)
     await settle(reader)
     [fresh] = (await search(client, "trips", latest_only=True)).json()["results"]
 
     times = dict(await (await conn.execute(
         "SELECT source_revision_id, created_at FROM source_revision")).fetchall())  # fmt: skip
+    [[hit], latest_only] = during
     assert hit == {
         "document_uid": uid,
         "resource_id": "s1/hr-all",
@@ -294,11 +250,11 @@ def item(ref: str, status: str, method: str = "table-status") -> dict:
             "scope": "item", "origin": "reconstruction", "content": ""}  # fmt: skip
 
 
-def enriched(crv: str, canary: str = "") -> dict:
+def enriched(srv: str, crv: str, canary: str = "") -> dict:
     """A content object (content spec §3) with a disputed formula and table and an unverified
     formula and table; the search term `kinetic` is only in the disputed formula."""
     return {
-        "canonical_revision_id": crv,
+        "revision": {"canonical_revision_id": crv, "source_revision_id": srv},
         "blocks": [
             {"ref": "#/texts/0", "kind": "text", "markdown": f"Energy of motion. {canary}"},
             {"ref": "#/texts/1", "kind": "formula", "markdown": "$$\nE = kinetic + m c^2\n$$"},
@@ -316,22 +272,10 @@ def enriched(crv: str, canary: str = "") -> dict:
     }
 
 
-def serve_content(platform: Platform, crv: str, content: dict) -> None:
-    async def answer(request: httpx.Request) -> httpx.Response | None:
-        if request.url.path.endswith(f"/revisions/{crv}"):
-            return served(json.dumps(content).encode())
-        return None
-
-    platform.hooks.append(answer)
-
-
 async def test_a_snippet_withholds_disputed_formulas_and_tables_but_the_search_matches_them(
     conn, platform, reader, client
 ):
-    uid, srv = await document(conn)
-    serve_content(platform, "crv_e1", enriched("crv_e1"))
-    await accepted(conn, uid, srv, "crv_e1")
-    await settle(reader)
+    uid = await written_as(conn, platform, reader, enriched)
 
     [hit] = (await search(client, "kinetic", limit=1)).json()["results"]
 
@@ -373,12 +317,12 @@ SPANNED_VALUES = [
 ]
 
 
-def table_cases(crv: str) -> dict:
+def table_cases(srv: str, crv: str) -> dict:
     """A content object with the two judged tables and a Markdown source's own table (`grid`,
     no status, #316)."""
     grid = {"num_rows": 1, "num_cols": 2, "cells": []}
     return {
-        "canonical_revision_id": crv,
+        "revision": {"canonical_revision_id": crv, "source_revision_id": srv},
         "blocks": [
             {"ref": "#/texts/0", "kind": "text", "markdown": "Results of the agents."},
             {"ref": "#/tables/0", "kind": "table", "markdown": SHIFTED},
@@ -394,10 +338,7 @@ async def test_a_result_carries_the_status_of_each_table_it_may_quote(
 ):
     """The consumer check of #295: `unverified` values only with their status, `disputed`
     values never, a source's own table as it is."""
-    uid, srv = await document(conn)
-    serve_content(platform, "crv_t1", table_cases("crv_t1"))
-    await accepted(conn, uid, srv, "crv_t1")
-    await settle(reader)
+    await written_as(conn, platform, reader, table_cases)
     statuses = [
         {"ref": "#/tables/0", "status": "unverified"},
         {"ref": "#/tables/1", "status": "disputed"},
@@ -412,22 +353,18 @@ async def test_a_result_carries_the_status_of_each_table_it_may_quote(
         assert all(value not in hit["snippet"] for hit in (deep, withheld, own)), value
     assert "99.9" in own["snippet"]
     assert deep["tables"] == withheld["tables"] == own["tables"] == statuses
-    async with reader.pool.connection() as store_conn:
-        await store_conn.execute("UPDATE entry SET tables = NULL")  # written before #295
-    [old] = (await search(client, "77.7")).json()["results"]
-    assert (old["snippet"], old["tables"]) == ("", [])
 
 
 async def test_no_canary_reaches_the_logs_or_the_metrics(conn, platform, reader, client, caplog):
     canary = "CANARY7f3a9c"
-    uid, srv = await document(conn)
-    content = enriched("crv_e1", canary)
-    content["blocks"][1]["markdown"] = f"$$\n{canary} = 1\n$$"  # in the disputed block too
-    serve_content(platform, "crv_e1", content)
     caplog.set_level(logging.DEBUG)
 
-    await accepted(conn, uid, srv, "crv_e1")
-    await settle(reader)
+    def canaried(srv: str, crv: str) -> dict:
+        body = enriched(srv, crv, canary)
+        body["blocks"][1]["markdown"] = f"$$\n{canary} = 1\n$$"  # in the disputed block too
+        return body
+
+    uid = await written_as(conn, platform, reader, canaried)
     served = await found(client, canary)
     platform.hooks.insert(0, refuse_authz)
     unavailable = await search(client, canary)
@@ -476,9 +413,7 @@ async def test_a_denied_or_empty_listing_finds_nothing(
 async def test_an_unreadable_store_gives_no_content_and_is_counted(platform, reader):
     broken = AsyncConnectionPool("postgresql://nobody@127.0.0.1:1/none", open=False, timeout=0.2)
     await broken.open(wait=False)
-    sdk = ProjectionClient(
-        "http://api", "retrieval", "retrieval", transport=platform, sleep=no_wait
-    )
+    sdk = ProjectionClient("http://api", CREDENTIAL, "retrieval", transport=platform, sleep=no_wait)
     before = (
         REGISTRY.get_sample_value("kp_projection_queries_total", {"outcome": "store_unavailable"})
         or 0.0

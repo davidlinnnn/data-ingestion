@@ -1,5 +1,5 @@
 """The consumer SDK (#127) at its HTTP seam: what each call sends, which answers it repeats and
-what it returns or raises. tests/admission/test_reference_projection.py runs it against the
+what it returns or raises. tests/admission/test_reference_query.py runs `readable` against the
 real api."""
 
 import hashlib
