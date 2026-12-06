@@ -275,6 +275,24 @@ wrong acknowledgement did not fit the mechanics.
   offers removals again too, which would add a pass over every removed
   Document's record to every redo, and those records only grow.
 
+**Two rulings after the specification was written** (2026-12-06, G1 and G2).
+#408 wrote the protocol into the specification and marked the rules it set
+itself. Two of them are seen by a Source or an owner, and the user ruled on
+them ([G1 and G2](https://github.com/davidlinnnn/data-ingestion/issues/414#issuecomment-7458988377)).
+
+- **Voiding a projection's acknowledgements changes no row a Source sees**
+  (G1). A row reads the last acknowledgement and the last failure whatever
+  their generation, and changes when the projection reports again. This
+  extends F5, which ruled it for `deleted`. The cost accepted: after a
+  program error the rows of the Documents it touched were untrue before the
+  declaration and stay so until the projection reports again. Not taken:
+  dropping every row of that projection to not ready, which would show a
+  Source thousands of changes it did not cause.
+- **An owner whose read of an offer's content fails reports `failed`** (G2),
+  for `410` and for `503` `CONTENT_MISSING` alike. The platform offers the
+  Document again at growing intervals (B6) and alerts on repeated failures
+  (F6). No new answer and no new rule.
+
 Decided by the user on 2026-12-05 and 2026-12-06, in a review of the handoff
 recorded on #325
 ([goal](https://github.com/davidlinnnn/data-ingestion/issues/325#issuecomment-7438958210),

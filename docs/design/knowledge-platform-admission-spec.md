@@ -1028,9 +1028,12 @@ it answers `403`, which counts as `STORAGE_UNAVAILABLE`, not as lost data.
 Dated note, 2026-12-06 (#408): the Reader column says what a reader does under
 the protocol as built, such as reading the Document state again or waiting for
 the next event. The handoff of §7.4 removes those reads and events (#415), and
-what an owner does with an offer whose content read answers `410` or `503`
-`CONTENT_MISSING` is not set yet; it is handed to the main line. Until then the
-column stands as written.
+an owner whose content read of an offer answers `410` or `503`
+`CONTENT_MISSING` reports `failed` for that offer
+([ruled 2026-12-06, G2](https://github.com/davidlinnnn/data-ingestion/issues/414#issuecomment-7458988377)): the record is
+offered again at growing intervals and counts toward the failing gauge (§7.4);
+after a `410` the next offer carries the target as it then is. For the
+protocol as built the column stands as written.
 
 | Situation | Response | Reader |
 |---|---|---|
@@ -1927,8 +1930,9 @@ served (The record, above): it keeps serving it while it writes a newer one,
 after a `skipped`, and across a reset, until a later `done` replaces or clears
 it. A row reads the record's last acknowledgement and the error of its last
 `failed`, whatever their generation. A reset voids acknowledgements for the
-handoff and the deletion judgment, not what a Source is shown (F5). *Decided
-here.* §5.5 computes the rows, §7.1
+handoff and the deletion judgment, not what a Source is shown
+([ruled 2026-12-06, G1](https://github.com/davidlinnnn/data-ingestion/issues/414#issuecomment-7458988377), which
+extends F5 from `deleted` to every row). §5.5 computes the rows, §7.1
 readiness and §7.2 the judgments from that; §8 judges a deletion from possibly
 held: a Document is `deleted` when none of its records, for any projection,
 is possibly held. A projection that does not pull, a reset not yet
@@ -1974,7 +1978,9 @@ answered is a rewind of the platform's database and is declared as a restore.
 restored database is unknown to it: its records are lost with it, and nothing
 offers its removal, so a projection may keep a copy of it. This is a known
 limit, not handled here; #406's model did not cover it (ADR-0018, Open), and
-how a restore finds such copies is handed to the main line.
+how a restore finds such copies is not decided: it goes to the restore drill
+(#78) and the retention rule (#264). Sources submit again the requests lost
+with the restore (§9), which covers the Documents they send again.
 
 **Logs and metrics.** Each call's log line carries `projection`, `operation`
 and its counts, and per item `document_uid`, `resource_id`, `seq`, `action`,
