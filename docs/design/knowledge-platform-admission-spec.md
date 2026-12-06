@@ -1511,414 +1511,353 @@ Build-wide monotonic `fact_version`, plus repair snapshots on request. See the
 
 ### 7.4 Projection reports
 
-A projection reports to the platform over HTTP, under the protocol of the
-[#55 design record](knowledge-platform-canonical-consumption.md) (DR) §4 and §5:
-the state of each of its Builds, its serving facts, a heartbeat per Build, its
-attempts, and the completion of each Source's backfill. Projection owners read
-this section through the [projection owner guide](knowledge-platform-projection-owner-guide.md)
-(#301), which states it for them with the governed reads and the SDK calls; where
-the two differ, this section wins. The platform keeps them
-per projection, platform-wide like its feed cursor: a Build serves every tenant.
-They are the mirror that readiness (§7.1), a request's rows and their errors
-(§5.5, §7.2) and Source Deletion's judgment (#98) read. The pilot deployment holds one tenant, so a
-Source is named by its `source_id` alone here until a deployment holds two.
+Ruled on 2026-12-05 and 2026-12-06 ([ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md):
+rulings A to E on #325, the mechanics F1 to F8 on #406 and #408), simulated in
+[#406](https://github.com/davidlinnnn/data-ingestion/issues/406), written here on
+2026-12-06 (#408), and not built: {#HANDOFF_PLATFORM} builds the platform's records,
+the four calls and the declarations; {#HANDOFF_SDK} the SDK's client;
+{#HANDOFF_REFERENCE} moves the reference projection and removes the protocol as
+built. Until then the api answers, and an owner follows,
+[this section read before](https://github.com/davidlinnnn/data-ingestion/blob/15cbfb73df25484e26f1f03273a03db898c6726e/docs/design/knowledge-platform-admission-spec.md#74-projection-reports):
+Builds, facts, heartbeats, repair views, lost writes, attempts, backfill and
+liveness, and the Change Feed with its cursor.
 
-Ruled on 2026-12-05 and 2026-12-06 ([ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md), #325), not designed and not built: the platform keeps, for each projection and each Document, the revision the projection last acknowledged, and offers a Document again while its current revision is not acknowledged. The paragraphs **Builds**, **A projection's own database lost or restored**, **Repairs and heartbeats**, **Repair views**, **Lost writes**, **Attempts**, **Backfill** and **Liveness** below state rules that ADR-0018 replaces; each carries a note. Of **Facts**, only registration before a write is ruled to stay. Until the new protocol is written into this section (#408), the text below is what the api does and what an owner follows.
+The platform keeps the handoff state: for each projection, what it should hold
+and what it has acknowledged. A projection asks for the Documents it is owed,
+does its work, asks once before each write to its own store whether that write
+may still land, writes, and reports. The report is the acknowledgement. A
+Document that is not acknowledged is offered again. The projection keeps no read
+position, no ledger and no counter for the handoff (A1, F3). Projection owners
+read this section through the [projection owner guide](knowledge-platform-projection-owner-guide.md)
+and the SDK's `kp_sdk.handoff` (#407); where they differ, this section wins.
 
-**Identity.** A projection calls with its service credential, registered twice
-under its name (DR C1): in `KP_AUTHZ_PEP_CREDENTIALS`, to read the Change Feed,
-and in `KP_PIPELINES` (§7.3) with that name as its `track`. Its pipeline's two
-deadlines decide when its rows are stalled and when a Build has lost liveness
-(§7.2). A call without
-a registered pipeline credential is `401`; canonical processing's is `403`. A
-body that breaks the shapes below is `400` and changes nothing. A Build exists
-once the projection reported its state; its other routes are `404` before.
+Each rule says where it comes from: a ruling by its letter, #406 where the
+simulation tested it, or *decided here* for a rule #408 set where neither did.
 
-| Route under `/report/v1/` | Body | Answers |
+```mermaid
+sequenceDiagram
+  participant W as Owner's worker
+  participant A as api
+  W->>A: POST /handoff/v1/offers (take)
+  A-->>W: offers, each with a token
+  W->>W: the owner's own work
+  opt longer than the wait
+    W->>A: POST /handoff/v1/progress (still working)
+  end
+  W->>A: POST /handoff/v1/confirmations
+  A-->>W: write, discard or done, per token
+  W->>W: write to its own store, within the write window
+  W->>A: POST /handoff/v1/reports (done)
+```
+
+**Identity and registration.** A projection calls with its service
+credential, registered in `KP_PIPELINES` (§7.3) with the projection's name as
+its `track`, and in `KP_AUTHZ_PEP_CREDENTIALS` for the content reads of §5.9's
+`/read/v1/` routes. A projection's registration carries, beside `pipeline_id`
+and `track`, three values that are the projection's own (B5, F1, F6; values
+provisional until #99):
+
+| Field | Meaning | Default |
 |---|---|---|
-| `GET builds` | — | `200` `{"builds": [{"build_id", "state", "switch_seq", "fact_version"}]}` (below) |
-| `PUT builds/{build_id}` | the Build's state (below) | `200` `{"state", "repair_requested"}`; `409` `GATE_FAILED`, `BUILD_STATE` |
-| `POST builds/{build_id}/registrations` | `{"facts": [...]}`, each to become `pending` | `200` `{"repair_requested"}`; `409` `SUPERSEDED`, `FENCED`, `BUILD_STATE` |
-| `POST builds/{build_id}/facts` | `{"facts": [...]}`, each with `state` `included` or `removed` | `200` `{"fenced", "repair_requested"}`; `409` `BUILD_STATE` |
-| `POST builds/{build_id}/heartbeats` | `{"count", "digest"}` | `200` `{"repair_requested"}`; `409` `BUILD_STATE` |
-| `PUT builds/{build_id}/repair-views/{view_id}/pages/{page}` | a page of a repair view (below) | `200` `{"view", "repair_requested"}`; `409` `VIEW_DISCARDED`, `BUILD_STATE` |
-| `POST builds/{build_id}/status-reports` | an attempt report (below) | `202` taken, `200` a resend, `409` `{"attempt_no", "seq"}` or `BUILD_STATE` |
-| `PUT sources/{source_id}/backfill` | `{"profile_seq"}` | `204`; `404` for a Source without a Knowledge Profile; `400` for a `profile_seq` after the Source's |
+| `wait_s` | How long an offer of a revision waits for a report before the record is offered again | 1800 |
+| `removal_wait_s` | The same, for a removal; short enough for the cleanup target of §8 | 120 |
+| `write_window_s` | After a `write` answer, the time within which the store write lands or is abandoned | 60, at most 300 |
 
-A refusal is an AIP-193 error whose ErrorInfo `metadata` names what failed:
-`{"gate"}`, `{"state"}`, `{"document_uid"}` or `{"reason"}`. The `409` of a status report is
-the bare position, as in §7.3, except to a retired Build, where it is the
-`BUILD_STATE` error: a client tells the two apart by the `error` member.
+`start_deadline_s`, `update_interval_s` and `stages` do not apply to a
+projection: the wait covers a batch window (D3), and silence is judged per
+record (Silence, below). *Decided here.* The `api` refuses to start on a
+projection's registration without the three values or with `write_window_s`
+above 300. A team changes its values by a pull request to the platform's
+deployment repository, as for the rest of `KP_PIPELINES`. A call without a
+registered projection credential is `401`; canonical processing's is `403`. A
+body that breaks the shapes below is `400` and changes nothing.
 
-Ruled on 2026-12-05 and 2026-12-06 ([ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md), #325), not designed and not built: the platform no longer knows a projection's Builds. No call names a Build, and there is no switch, retention or retire report, and no `approval_ref` or `evidence_ref`; the changeover and the way back are the owner's own. Until the new protocol is written into this section, the text below is what the api does and what an owner follows.
+**The record.** The platform keeps one record for each projection, Document and
+Resource (#406). Keying by Resource makes a rebind two records: the old
+Resource's is owed a removal, the new one's a write, each acknowledged on its
+own (#406 REBIND).
 
-**Builds.** `build_id` is the owner's, unique within the projection. Its first
-report creates the Build as `building`. A Build switches to `serving` by a
-report that carries `switch_seq`, a number above every earlier switch of the
-projection; `replaces`, the Build serving now (`null` when none serves); and
-`feed_position`, the Change Feed position the Build has read to; with the
-owner's `approval_ref` and `evidence_ref` (DR D2). The platform re-runs the
-gates in this order and refuses the switch with the first that fails:
-`replaces` names another Build than the one serving; `caught_up`, the oldest
-feed entry after `feed_position` has waited more than 300 seconds (kept after
-[#281's measurements](../validation/281/README.md): a reader at most 1.01 s behind at the burst
-rate, on one machine); `coverage`, it serves fewer Documents than the Build it
-replaces, counting on both sides the `included` facts and the
-`pending` ones written over a revision still served (§7.1);
-`removed_documents`, an `included` or `pending` fact of
-a Document deleted, unknown, or bound to another Resource than the fact's. A
-`feed_position` the feed has not reached is `400`, as a malformed one is; it
-is read after `replaces` passed, and not at all for a late switch. A switch that
-passes makes the replaced Build `retained` in the same step, so one Build of a
-projection serves: of two switches sent at once the later fails `replaces`. A `serving` report
-numbered at or below the last switch came late and changes nothing; its answer
-carries the Build's state. A `retained` Build switches back by the same report,
-which is a rollback (DR D2). `retired` is the owner's report that the Build's
-data is gone (DR §4) and is final: every later registration, fact, heartbeat,
-repair view page and status report to it is `409` `BUILD_STATE`. A Build reported in the state it is in
-answers `200` with its state unchanged; a repeated `serving` or `retired`
-report runs the recompute of readiness again (below), so it is a retry, not a
-keepalive. Any other step, such as back to
-`building`, is `409` `BUILD_STATE` with the state the Build is in.
+- **Target**: what the projection should hold now, computed and not stored: the
+  Document's current Canonical Revision when the Document is not deleted, is
+  bound to the record's Resource and has a current Canonical Revision, and the
+  Source's Knowledge Profile names the projection (E5); nothing otherwise.
+- **`seq`**: a number the platform raises each time the target changes and at
+  each declared redo (#406). A token carries it, and an acknowledgement is
+  ordered by it, not by the revision: a target that goes from A to B and back
+  to A gives three numbers, and the late acknowledgement of the first A is
+  refused (#406 ABA; comparing revisions fails 331 of 1,000 seeds).
+- **Generation**: the projection's current generation, a value minted by each
+  reset (Declarations, below). A record written under an earlier generation
+  counts as reset: possibly held, nothing acknowledged, owed (F8, F5).
+- **Confirmed**: the `seq` and action of the last write the confirmation let
+  through, and whether its write window is open.
+- **Acknowledged**: the highest-`seq` report taken: its `seq`, its outcome
+  (`done` or `skipped`), its action and its revision.
+- **Offer**: the current offer, if any: its due time, and the failures in a
+  row of this `seq` (Reports, below).
 
-`GET builds` reads the Builds back and changes nothing: every Build of the
-projection, retired ones included, with its state, `switch_seq`, the number of
-the last switch it took (0 for none), and `fact_version`, the highest of its
-facts the platform holds, expired tombstones included until #264 removes them
-(0 for none).
+Two values follow, and every rule below reads them:
 
-Ruled on 2026-12-05 and 2026-12-06 ([ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md), #325), not designed and not built: the projection's team declares the restore of its own store (ADR-0018 F7; through a call to the platform's API, F7a), every acknowledgement of that projection is treated as lost and every Document is offered again, and the projection's query side stays closed until that ends. The start comparison below is replaced. Until the new protocol is written into this section, the text below is what the api does and what an owner follows.
+- **Owed**: the acknowledged `seq` is below the record's `seq`, and the target is
+  a revision or the record is possibly held. A record that never held anything
+  and is owed nothing is not offered (#406).
+- **Possibly held**: a write was let through, and the last one let through is
+  not a removal that was then acknowledged; or the record counts as reset. It
+  turns false only by a removal confirmed and acknowledged, or by the
+  projection's retirement. A record offered but never let through to write is
+  not held: the owner puts a Document's content in its store only after its own
+  offer was confirmed (F2), so deletion judgment does not wait for it (B2).
 
-**A projection's own database lost or restored.** A projection database
-recreated empty, or restored from a backup, may have lost writes the platform
-took. An owner records each switch before it sends it. At every start, before
-it reports anything, the owner reads the Builds back and compares them with its
-database. The database lost writes when the list names a Build the database
-does not hold, a switch above every one the database recorded, or a
-`fact_version` of a Build above every number the database allocated, a repair
-view's `watermark` included. A sequence left ahead of the numbers it handed
-out (PostgreSQL leaves gaps after a crash) hides a loss of facts numbered below
-it; the facts numbered after are above them all the same.
+A record is created when a Document first has a revision as its target for the
+projection. A change of a single Document (Canonical Acceptance, a deletion, a
+rebind) raises the `seq` of its records in its own transaction, which locks the
+Document. A Knowledge Profile change and a declared redo raise them after their
+own commit, one Document per transaction, like the readiness recompute below. A
+raise still to come cannot let an old write land: the confirmation computes the
+target from the current state in its own transaction (Confirmations, below).
+That meets #406's sixth condition without the platform reading its own Change
+Feed. *Decided here.*
 
-- **The Build the owner is asked to serve** is not continued when the list
-  shows it `retired` (the process ends as for any retired Build), names it and
-  the database does not hold it, shows that the database lost a switch or a
-  fact of it, or, unless it is a candidate still `building`, holds a switch
-  above every one the database recorded. A fact numbered at or below the
-  platform's changes nothing, silently (DR C2), and such a switch is taken as
-  late (Builds, above). The owner serves a new Build instead, the repair
-  rebuild of DR D2 and B4.
-- **In either case** the owner numbers its new switches and facts above every
-  listed `switch_seq` and `fact_version`, and a repair view's `watermark` is at
-  least the Build's listed `fact_version`. It reports `retired` each Build
-  listed and not retired that the database does not hold, the serving one
-  included, once whatever of its data remains outside the database is cleared:
-  no query finds that data any more (DR §4). It does so at the start, or once a
-  recovery after lost writes in progress ends. That projection's `serving` row
-  of the Documents the Build served is `not_ready` until the new Build switches, with `replaces` null when no
-  Build serves, and Source Deletion's judgment does not wait on a Build that
-  can no longer report (DR C3, R-c; [user ruling on #293](https://github.com/davidlinnnn/data-ingestion/issues/293#issuecomment-7309294668)).
-  Retiring a serving Build recomputes its Documents' readiness in the call, so
-  its timeout follows the advice for a switch (below).
-- **The Builds it holds** take the state listed when the list shows them
-  `retired`, and when the list holds a switch above every one the database
-  recorded; a candidate the list shows `serving` takes that state instead of
-  being given up. They keep reporting: a heartbeat that does not match asks
-  for a repair view, which puts the Build's mirror back to its store, and the
-  reader reads the feed again from the restored cursor. An owner whose data
-  lives outside its database computes its heartbeats and views from that data.
-  Attempt numbers can go back with the database: their reports are refused
-  (`409`) until they pass the platform's, so a row may show
-  `PROGRESS_STALLED` meanwhile.
+**The Change Feed.** A projection no longer reads it and reports no cursor
+(F3): the read route and the cursor report leave the contract when
+{#HANDOFF_REFERENCE} removes the protocol as built. The platform derives what is
+owed from the records, not from the feed. Whether the platform keeps writing
+feed entries is not part of any contract. ADR-0009's decision against a broker
+and its revisit triggers stand. *Decided here.*
 
-A database recreated or restored under a running process is not compared, so
-the owner stops the projection, its query side too, before the recreate or
-restore, and starts it after. After a restore, a held Build's mirror can say
-`removed` for content its restored store holds again, deleted after the
-restore point, and nothing in the reports suspends Source Deletion's judgment
-for it (DR B5). So the runbook keeps the judgment from running, as in Lost
-writes (below), and the query side stopped, until the reader has read the feed
-from the restored cursor to its head and the work that queued for a Build other
-than a candidate is done: the reference projection's
-`kp_projection_reader_caught_up` is 1. A candidate's work does not count: no
-query reads a candidate, and its switch waits for its reader. The platform's
-lag gauge cannot show the reread, as the platform's cursor only moves forward.
-A process that ends on the Build it is asked to serve reports nothing: after
-`update_interval_s` its Builds lose liveness, which suspends Source Deletion's
-judgment for every Source and raises the platform's liveness alert (§7.2). So the new Build
-is named in the same change as the recreate or the restore.
+**Offers.** `POST /handoff/v1/offers` (`take`) with `{"limit"}`, 1 to 1000,
+answers `200` `{"offers": [...]}`, possibly empty: the owed records that have no
+current offer and whose retry interval has passed (Reports, below), at most
+`limit`. Removals come first, then day-to-day changes (`update`), then bulk work (`redo`, `bulk`) (C5);
+within each, the record owed longest first. Taking an offer is one atomic
+update per record, so two workers that pull at once never get the same record
+(E3). An offer carries:
 
-**Facts.** A fact carries `document_uid`, `resource_id` (the full identifier the
-Document state read answers), `source_revision_id`, `canonical_revision_id`,
-`fact_version` (an integer from 1, monotonic within the Build, gaps allowed)
-and `issued_at` (RFC 3339 with a zone: when the projection first created this
-report, which the fence reads). A call carries 1 to 1000 facts. `build_id` is
-at most 128 characters, `document_uid` and the revision IDs 64, `resource_id`
-512.
+| Field | Meaning |
+|---|---|
+| `token` | Opaque, at most 512 characters; the owner sends it back unchanged |
+| `document_uid`, `resource_id` | The record's Document and Resource |
+| `action` | `write` or `remove` |
+| `kind` | `removal`; `update`, a day-to-day change; `redo`, from a declared redo, which the owner does not skip because its store already holds that revision; `bulk`, the fill of a newly added projection, or a write offered again after a reset |
+| `source_revision_id`, `canonical_revision_id` | The target revision; `null` for a removal |
 
-- A registration records every fact as `pending`, or none, after the B5 check
-  in the same transaction (DR §5.2, K1): each Document exists, is not deleted,
-  is bound to the fact's Resource, and has the fact's Source Revision and
-  Canonical Revision as its current ones (#251 records them). It locks the
-  Documents in `document_id` order, as declaration and finalization do, and
-  holds them until it commits, so Source Deletion's judgment, which locks the
-  Document, comes before it or sees the `pending` fact. A failed check is `409`
-  `SUPERSEDED` naming the first Document that failed: the projection drops the
-  result and does not write. When that answer came to a registration sent
-  more than once, an earlier send may have been recorded, so the projection
-  then reports each key as for an abandoned write. A projection that abandons a registered write
-  reports, with a new `fact_version`, what its store holds for the key:
-  `included` with the revisions still stored, or `removed` when it holds
-  nothing. A registration resent, or any fact whose `fact_version` is not
-  above the one held, answers `200` and records nothing. A registration over
-  an `included` fact keeps that fact's Source Revision as the one served until
-  the write is confirmed, so the Document keeps counting as served while it is
-  written, `ready_stale` when the write is of a newer Source Revision, and
-  its `serving` row does not turn `not_ready` (user ruling, 2026-11-22); the fact is
-  `pending` for every other reader, Source Deletion's judgment included.
-- `included` and `removed` facts are taken one by one: the highest
-  `fact_version` of a key, (Build, `document_uid`, `resource_id`), is kept, and an
-  older one answers `200` and changes nothing.
-- A `removed` fact is a tombstone kept 30 days. After that it counts as no
-  fact, except that it stops a report at or below its version issued before it
-  expired (DR §5.3). A stopped fact is listed in `fenced`, the other facts of
-  the call are taken, and a repair is requested; a fenced registration is `409`
-  `FENCED` and records nothing. A fenced fact is not sent again. Tombstones
-  stay in the database after their 30 days, as do the facts and attempts of
-  a retired Build and the attempts of earlier Canonical Revisions; their
-  removal is #264, after the pilot. A repair gives each live tombstone it
-  writes a fresh 30 days and leaves an expired one as it is (Repair views); an
-  expired one fences only reports issued, and views captured, before it
-  expired, but a report's `issued_at` has no age limit the platform enforces.
+A record with a pending redo that becomes owed for a day-to-day change is
+offered once, as `update`, and one processing settles both (#406). Several
+changes while a worker was down are offered once, with the latest target (F3).
+The owner pulls again when it wants more; an empty answer means nothing is owed
+now. An offer whose due time has passed is offered again, maybe to another
+worker; the earlier holder's token stays valid for a confirmation while the
+`seq` and the generation are unchanged (#406 D3-batch: a batch longer than the
+wait still converges).
 
-Ruled on 2026-12-05 and 2026-12-06 ([ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md), #325), not designed and not built: there is no periodic check. The count and digest comparison goes, and the acknowledgement is taken as what the store holds. `PENDING_MAX` as one platform-wide 30 minutes goes too: each projection registers how long the platform waits before it offers a Document again, and a "still working" report extends the wait. Until the new protocol is written into this section, the text below is what the api does and what an owner follows.
+**Still working.** `POST /handoff/v1/progress` (`working`) with
+`{"items": [{"token", "stage", "progress"}]}`, 1 to 1000 items, `stage` and
+`progress` optional (`progress` is `{"done", "total", "unit"}`), answers `200`
+`{"results": [...]}`, one per item in order: `taken` or `ignored`. For the
+current offer of the token's record, not in a write window, it moves the due
+time to now plus `wait_s` (`removal_wait_s` for a removal) and keeps `stage` and
+`progress` for the row's `details` (§5.5). Anything else is `ignored` and
+changes nothing: a write window is not extended (F1), and an earlier holder
+does not extend the current holder's offer. There is no cap on the total
+extension (B5); the platform alerts once one offer passes 24 hours (F6).
 
-**Repairs and heartbeats.** Every `200` of a Build's state, registration, fact,
-heartbeat or repair view report carries `repair_requested`: `null`, or `{"reason", "requested_at"}` while the platform
-asks for a repair view of the Build. Reasons: `heartbeat_mismatch`,
-`pending_expired`, `fenced`, `view_expired`, `view_fenced` (below) and
-`writes_lost` (Lost writes, below). The request stays until a repair view is
-installed; until then it
-is information for the owner and refuses no report, and it shows the first
-reason: a later one does not replace it, except `writes_lost`, which replaces
-any other. The owner computes a heartbeat with
-no report of the Build in flight; a report still on its way is a mismatch. A heartbeat carries `count` and `digest` over the
-Build's store entries plus its unfinished registrations, a registration winning
-for a key with both (DR §5.5). `digest` is 64 lowercase hex digits: the XOR of
-the SHA-256 of each entry's `document_uid`, `resource_id` and
-`canonical_revision_id` joined by the byte 0x1F, UTF-8; all zeros for none. The
-platform computes the same over the Build's `included` and `pending` facts, and
-requests a repair when either differs, or when a `pending` fact is older than
-`PENDING_MAX`: 30 minutes (kept after [#281's measurements](../validation/281/README.md): a store
-write took at most 0.1 s on one machine). It must exceed the longest write, a
-liveness pause included: an owner keeps a write, from its registration to its
-confirmation, below it (the reference projection ends a run at 600 s); a write
-that outlasts it only causes a `pending_expired` repair.
+**Confirmations.** Before every write to its own store, a removal included,
+the owner calls `POST /handoff/v1/confirmations` (`confirm`) with
+`{"tokens": [...]}`, 1 to 1000, and gets `200` `{"answers": [...]}`, one per
+token in order (F1):
 
-Ruled on 2026-12-05 and 2026-12-06 ([ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md), #325), designed and simulated (#406), not written into this document and not built (#408): the platform's record is not repaired from a view against drift, after an expired `pending`, after lost writes, after a report given up at 24 hours or before a switch; no use remains in the simulation of #406, whose model has no repair view and no expiry fence. A wrong acknowledgement is repaired by fixing the program and declaring that everything be offered again. The owner's rule to resend a report for at most 24 hours and then send a repair view (below, and again under **Readiness changes**) goes with it: a Document that is not acknowledged is offered again. Until the new protocol is written into this section, the text below is what the api does and what an owner follows.
+| Answer | When | The owner |
+|---|---|---|
+| `write` | The token's generation and `seq` are the record's, the target computed now is the token's, the record is not acknowledged at that `seq`, and no other write of the record is in its window | Writes within `write_window_s`, or abandons the write |
+| `done` | The record is acknowledged at the token's `seq` | Drops its work; nothing is owed for it |
+| `discard` | Anything else: a later `seq` or another generation; a target that changed (deleted, superseded, rebound, out of the Knowledge Profile); or another worker's write of the record in its window | Drops its work; the record is offered again when it is still owed |
 
-**Repair views.** A repair view is the Build's whole state captured at one
-moment (DR §5.4): every store entry as `included` and every registration whose
-write has not completed as `pending`, a key with both listed both ways. The
-owner may send one at any time; it sends one when `repair_requested` is set
-and no view of the Build is in transfer, and before it reports a Build `serving`
-(DR §5.4, review m8), which the platform does not check. A request is answered
-by the view in transfer, except `writes_lost` (Lost writes, below): an owner
-captures again only after a `409` `VIEW_DISCARDED` other than `superseded`. It sends the view in pages numbered from 1. Each page carries
-the view's `captured_at` (RFC 3339 with a zone, by a clock within a minute of
-the platform's), `watermark` (the highest `fact_version`
-allocated in the Build at capture, 0 for none), `pages` (how many pages the view
-has) and `entries`, 0 to 1000 of them. An entry carries `document_uid`,
-`resource_id`, `state` (`included` or `pending`), `source_revision_id`,
-`canonical_revision_id` and `fact_version`, the version last reported for the
-entry, at most `watermark`. `view_id` is the owner's, at most 64 characters,
-and names one capture. A page is `400` when it states another `captured_at`,
-`watermark` or `pages` than the first page the platform took of the view, when
-its `page` is above `pages`, or when its `captured_at` is more than a minute
-ahead of the platform's clock.
+The answer to another worker's write in its window is `discard`: #406's model
+answered "busy", and its owner dropped the work on any answer other than
+`write`. If that write is never reported, the record is offered again.
+*Decided here* (ADR-0018, Open). A token already let through answers `write`
+again while its window is open, without extending it, so an owner whose answer
+was lost may ask again.
 
-- A Build has at most one view in transfer. A view captured after the Build's
-  last one starts and ends any other in transfer. A page of a view captured at
-  or before the last one is `409` `VIEW_DISCARDED`: `writes_lost` while a
-  `writes_lost` request stands and no later view is in transfer, which asks for
-  a fresh view (Lost writes, below); `superseded` otherwise, which asks for
-  nothing.
-- Pages arrive in any order and any number of times. The answer's `view` is
-  `incomplete` until every page has arrived, then `installed`; a page of the
-  installed view sent again answers `installed` and runs the recompute of
-  readiness again.
-- A view must be complete within 24 hours of `captured_at` (kept after
-  [#281's measurements](../validation/281/README.md): a view of 50,000 entries transferred
-  in 21 s on one machine; the lifetime rides out a platform outage, below the
-  tombstones' 30 days). After that the view is discarded, by its next page, which answers `409` `VIEW_DISCARDED`
-  `expired`, or by the Build's next registration, fact, heartbeat or status
-  report, and a repair is
-  requested, `view_expired`. The owner keeps its report retries within the same
-  24 hours, from the report's `issued_at`, and then sends a repair view instead.
-- When the last page arrives, each key's entry passes the expiry fence with its
-  own `fact_version`, the view's `captured_at` standing for `issued_at`; for a
-  key listed both ways, its `pending` entry. If any entry is stopped, the whole
-  view is discarded: `409` `VIEW_DISCARDED` `fenced`, and a repair is
-  requested, `view_fenced`.
-- Otherwise the platform replaces the Build's mirror in one step, which a query
-  sees before or after, never in part: a fact above `watermark` was reported
-  after the capture and stays; every other key of the view takes the view's
-  state and revisions; every other key the view lacks becomes `removed`, a
-  tombstone of 30 days from now, except a tombstone already expired, which stays
-  as it is and fences as before. Each written fact takes `watermark` as its
-  `fact_version`, and a written `pending` fact's age toward `PENDING_MAX`
-  starts at the install. A key listed both ways is `pending`, and the Source
-  Revision of its `included` entry is the one it still serves. The repair
-  request ends, and readiness is recomputed for every Document the Build holds
-  a fact of.
-- A discarded view's pages answer `409` `VIEW_DISCARDED` with the same reason
-  when sent again. The owner then captures a fresh view, under a new `view_id`.
+A `write` answer records the write as confirmed, opens the record's write
+window, and makes the record possibly held. The calls lock the Documents in
+`document_id` order, as declaration, finalization and Source Deletion's judgment
+do, so a judgment either sees the confirmed write or finds that the
+confirmation refused it. What the owner does after `discard` or `done` is its
+own; the platform manages no conflict inside the projection's store (F1). After
+a `write` answer the write lands within the window or is abandoned: an
+owner's obligation the platform cannot see broken (ADR-0018, Consequences). A
+removed Document is not written back by a late publish, also as the owner's
+obligation; the platform takes no list of the Documents on a page (F2).
 
-Ruled on 2026-12-05 and 2026-12-06 ([ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md), #325), designed and simulated (#406), not written into this document and not built (#408): the declaration by a person stays. Deletion judgments no longer pause as a whole: a Document's judgment waits for an affected projection until it acknowledges that Document again (F5). What follows it changes: every acknowledgement of the affected projections is treated as lost and every Document is offered again, in place of a repair view of every Build and the owner's recovery order. Until the new protocol is written into this section, the text below is what the api does and what an owner follows.
+While a record's write window is open, the platform offers it to no one, its
+removal included, so a removal waits at most one window behind a write in
+progress (F1). An offer not yet confirmed holds nothing back: when the target
+changes, its token gets `discard`, and a removal is offered at once (D3).
 
-**Lost writes.** When the admission database loses committed writes (a
-restore, a point-in-time restore, or a failover that loses commits; DR §5.6,
-K2), operations declare it with `kp-admission writes-lost EVENT`, run by a Job
-of the deployment repo once the api takes reports again: the window for erased
-Builds, below, counts from the declaration. Until the Job has run, the
-restored database carries no sign of the loss, so the runbook keeps Source
-Deletion's judgment from running (for example, its CronJob stays suspended)
-from the restore until the Job ends; where the Job falls among the restore's
-other steps, such as reopening the read surface ([#57 scope 7](https://github.com/davidlinnnn/data-ingestion/issues/78#issuecomment-7086864591)),
-is #78's runbook too. `EVENT` is a number from 1, above every earlier
-declaration's, kept in the deployment repo (the database's own record of it may
-be among the lost writes). The last declaration applied, run again, changes
-nothing and exits 0; one with a lower number changes nothing and exits 1, and
-an `EVENT` that is not a number from 1 exits 2. It
-prints `{"applied", "builds"}`, whether it applied and how many Builds it asked,
-and its log lines; the runbook checks `"applied": true` on its first run. The
-gauge `kp_serving_builds_writes_lost` counts, per projection, the Builds still
-asked; with two api pods each reports it, so it is read with `max`.
+**Reports.** `POST /handoff/v1/reports` (`report`) with
+`{"items": [{"token", "outcome", "error"}]}`, 1 to 1000 items, answers `200`
+`{"results": [...]}`, one per item in order. `outcome` is `done`, `skipped` or
+`failed`; `error` is the error block of §7.3, present exactly for `skipped` and
+`failed`. A run of a Resource reports its Documents together, each one true for
+its own Document (D1, D1′).
 
-- It asks every Build not retired for a repair, `writes_lost`, and discards the
-  Build's last view, in transfer or installed: that view's pages answer `409`
-  `VIEW_DISCARDED` `writes_lost`, and so does a view captured at or before the
-  declaration, by the platform's clock. A `writes_lost` request is answered only
-  by a view captured after the declaration; every other request is answered by
-  the view in transfer.
-- The loss can erase Builds and reports. A Build first reported within its
-  pipeline's `update_interval_s` after the declaration may be one it erased: it
-  starts with a `writes_lost` request and refuses views captured at or before
-  the declaration, as the Builds the declaration asked. An owner that reads a
-  `writes_lost` request, or a `404` for a Build it reported, puts its Builds
-  back in this order: it reports `building` each Build the platform no longer
-  knows; it sends each Build it holds and has not retired a view; it sends
-  again, in `switch_seq` order, each switch the platform does not show, with a
-  `feed_position` read after its cursor was rewound (#78), and retries one that
-  answers `400` or `GATE_FAILED` once it has caught up; only then it reports
-  `retired` each Build retired since the restore point, so a switch sent again
-  still names in `replaces` the Build the platform serves. It reports its
-  backfill completions again.
-- Source Deletion's judgment stays suspended until no Build not retired carries
-  `writes_lost`, and for at least the longest `update_interval_s` of the
-  registered projections' pipelines after the declaration, so an owner whose
-  Builds were erased has reported them again (#98). A projection leaves
-  `KP_PIPELINES` only once its Builds are retired (Liveness, below); a Build of
-  one that left keeps the suspension until it is retired. Which events trigger
-  the declaration, and the feed, cursor and block rewinds that come with it, are
-  #78's runbook.
+- **`done`** is the acknowledgement: the write the confirmation let through for
+  this token's `seq` has landed, or the removal is done. It is `taken` when the
+  token's generation is current and its `seq` is above the acknowledged one,
+  and records the token's `seq`, action and revision as acknowledged. The same
+  `seq` again is `ignored` (a resend); a lower one is `ignored` and changes
+  nothing (#406 ABA, NC2). A `done` for a `seq` the confirmation never let
+  through is `refused`, `UNCONFIRMED`, and changes nothing: a store that
+  already holds the target still asks first, then reports (#406 SC22, B4).
+  An acknowledgement of a `seq` below the record's leaves the record owed: it
+  records a true, older state.
+- **`skipped`**: the owner decides not to write this target. Taken by the same
+  `seq` rule as `done`, with no confirmation: it is no store write, so it leaves
+  possibly held as it was, and a store that held an earlier revision still
+  holds it. The record is settled at that `seq`, and the row shows `skipped`
+  (§5.5). A removal cannot be skipped: `refused`, `REMOVAL_NOT_SKIPPABLE`
+  ([ADR-0014](../adr/0014-removal-by-projection-cleanup.md)). *Decided here.*
+- **`failed`**: taken only from the current offer's token; an earlier holder's
+  is `ignored`. The offer ends and the record keeps the error for its row. With
+  k failures in a row of this `seq`, the next offer comes no sooner than
+  30 seconds × 2^(k−1), at most 1 hour, or 5 minutes for a removal (B6, F6),
+  with no count limit; the platform alerts at the fifth. A new `seq`, or a
+  report taken, starts k again from 0.
 
-Ruled on 2026-12-06 ([ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md), #325), not designed and not built: the platform no longer knows a Build (C0), so an attempt's unit no longer names one. Until the new protocol is written into this section (#408), the paragraph below is what the platform does.
+Every report is safe to resend. A `failed` of a dropped result, for example after
+`discard`, is not sent: the record is offered again anyway.
 
-**Attempts.** A projection's attempt is for one unit: (Build, `document_uid`,
-`canonical_revision_id`) (DR C4). Its report carries the fields of §7.3 without
-`request_id`, plus `document_uid`, `source_revision_id`,
-`canonical_revision_id` and `attempt_no`, a number the projection allocates
-durably per unit and only increases. The highest `attempt_no` of a unit is its
-current attempt; within it the `seq` rule of §7.3 holds (`202` taken, `200` a
-resend, `409` with the position), and a lower `attempt_no` is `409` with the
-current position. `attempt_id` is the owner's name of the run, such as its
-workflow run ID; the platform keeps it and orders nothing by it. `state` also takes
-`skipped`, and the error block is present exactly when the state is `failed`
-or `skipped`. A dropped result (B5) is `failed` with the owner's reason, such
-as `SUPERSEDED`, which the platform does not interpret.
+**Silence.** An offer whose due time passes with no report ends and counts as a
+failure in a row for the interval above (#406). Its row shows
+`PROGRESS_STALLED` until the record's next report (§7.2). A write window that
+ends with no report ends the offer the same way; the record stays possibly held
+and is offered again while it is owed. A projection that does not pull keeps
+its records owed: the Documents it holds stay `deleting` (B2), and the platform
+alerts when it has work owed and has not pulled for 15 minutes (F4, F6).
 
-Ruled on 2026-12-06 ([ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md), #325), not designed and not built: the owner's backfill report goes. The platform knows from the acknowledgements whether a newly added projection holds a Source's existing Documents, and it decides which Documents a projection should have. Until the new protocol is written into this section (#408), what the platform does is the last sentence of the paragraph below: a projection added later counts once its backfill report is at or after the `profile_seq` that added it.
+**Declarations.** Four declarations exist, each applied only when its integer is
+above the last one applied for it, so a repeated run applies nothing twice
+([ADR-0016](../adr/0016-declared-adoption-and-rollback-by-withdrawal.md); F7,
+F7a):
 
-**Backfill.** The platform records the `profile_seq` at which each projection
-joined the Source's Knowledge Profile, none for those of its first one. The
-owner reports a Source's backfill complete with the `profile_seq` it read; an
-earlier one than recorded changes nothing. Changed on 2026-12-03 (ADR-0017): the report no longer changes readiness,
-because a projection counts from the Knowledge Profile change that adds it
-(§7.1). The route stays and answers as before, records the `profile_seq`, and
-starts no recompute; an owner need not call it.
-Not built (#333): until then a projection added later
-counts toward the Source's readiness once its report is at or after the
-`profile_seq` that added it.
+| Declaration | Who, and how | Effect |
+|---|---|---|
+| Reset of a projection | Its team: `POST /handoff/v1/resets` (`declare_reset`) | Every acknowledgement of that projection is void: every record is possibly held, owed and offered again, writes as `bulk` and removals as `removal`; a store that already matches confirms and acknowledges again (F8) |
+| Redo of a projection | Its team: `POST /handoff/v1/redos` (`declare_redo`) | Each record whose target is a revision gets a new `seq` and is offered as `redo`; acknowledgements stay true and no removal is offered again (C6, F8) |
+| Restore of the platform's database | Platform operations: `restore` in `KP_HANDOFF_DECLARATIONS` | A reset of every projection |
+| Retirement of a projection | Platform operations: `retire` in `KP_HANDOFF_DECLARATIONS` | The projection's records are removed; the deletions they held back are judged at the next run (F4) |
+
+The two team routes take `{"seq"}`, an integer from 1 the team raises, and
+answer `200` `{"applied", "records"}`: `applied` true with the number of records
+it affects, or false for the `seq` last applied. A lower `seq` is `409`
+`DECLARATION_STALE` and changes nothing.
+
+- **Reset**, the term for the declaration F8 names by its effect: it mints a new
+  generation for the projection in one transaction, so the whole projection
+  counts as reset at once and no judgment sees it half done. Records are
+  rewritten under the new generation as they are next touched. A token of an
+  earlier generation gets `discard` and its reports are `ignored`. A write let
+  through before the reset keeps its window: the record is not offered until
+  the window ends, and that write's report is `ignored` (#406's fourth
+  condition). A Document already shown `deleted` stays `deleted` to its Source
+  while its removal is offered and confirmed again (F5; ADR-0017 point 9). Its
+  uses: a store restored from a backup, and a program error that made an
+  acknowledgement untrue, after the program is fixed (F8). After a restore from
+  a backup the team keeps the projection's query side closed until
+  `reset_pending` (below) is 0; after a program error, closing it is the team's
+  call (B3′, F8). Closing and reopening are the team's own acts. *Decided here*
+  (ADR-0018, Open).
+- **Redo** raises the `seq` of the records whose target is a revision, as bulk
+  work behind removals and day-to-day changes (C5). A Source sees no change
+  while it runs, because rows read revisions, not `seq` (C6, §5.5). Deploy the
+  new program before declaring: an update the old program finishes after the
+  declaration settles that record's earlier `seq` only, so the record is
+  offered again.
+- **`GET /handoff/v1/summary`** (`get_summary`) changes nothing and answers
+  `{"owed": {"removal", "update", "redo", "bulk"}, "reset_pending",
+  "redo_count", "declarations": {"reset", "redo"}, "registration"}`:
+  `reset_pending`, the records not acknowledged since the last reset;
+  `redo_count`, what a redo declared now would affect (the count F6 asks for
+  before a redo); the last `seq` applied of each declaration; and the
+  projection's three registered values.
+- **`KP_HANDOFF_DECLARATIONS`** is a value of the platform's deployment
+  repository, changed by pull request: `{"restore": N, "retire": {"<projection>":
+  N}}`. The CronJob `kp-admission declare` applies it every minute and prints
+  `{"applied", "records"}` for each entry it applies. A retirement of a
+  projection that a Knowledge Profile still names is not applied: the run logs
+  it and exits 1, since a profile naming it would keep requests waiting on it.
+  *Decided here.* The team destroys the projection's store before the
+  retirement; nothing checks that (F4).
+- **The restore's integer** is recorded as applied in the platform's database,
+  which a later rewind can take back to before it, so the CronJob may apply the
+  same integer again. That is intended: a rewound database needs the reset
+  again, and each application mints new generations, never a value a token
+  handed out before the rewind can carry, so no such token is taken afterwards
+  (#406's third condition: the generation comes from the declaration, not from
+  a counter in the restored database). *Decided here* (ADR-0018, Open). From the
+  database's restore until the CronJob has applied it, the restored database
+  carries no sign of the loss, so the runbook keeps the `/handoff/v1/` routes
+  closed and Source Deletion's CronJob suspended (#78).
+
+**What a Source sees, read from the records.** A projection serves a revision of
+a Document when the record in the Document's current Resource holds an
+acknowledged `done` of a write of it; it keeps serving it while it writes a
+newer one, and across a reset, until a later acknowledgement replaces it. A
+reset voids acknowledgements for the handoff and the deletion judgment, not
+what a Source is shown (F5). *Decided here.* §5.5 computes the rows, §7.1
+readiness and §7.2 the judgments from that; §8 judges a deletion from possibly
+held: a Document is `deleted` when none of its records, for any projection,
+is possibly held. A projection that does not pull, a reset not yet
+acknowledged, and an open write window each hold back only their own records:
+nothing pauses platform-wide (B2, F5, F1).
+
+**Retention.** Records are kept, a removed Document's included, until the
+projection's retirement (#406's seventh condition). A store restored to a backup
+taken before a purge could hold a removed Document again, and a reset needs the
+record to offer its removal. Purging needs a bound: the oldest backup each
+projection may restore. That rule is #264's, after the pilot; v1 purges none.
+*Decided here.*
 
 **Readiness changes.** The platform stores each Document's readiness and the
-moment it last changed, which is `since` (§5.6). The same recompute settles
-the Document's requests that wait for projections (§5.5; ADR-0017, not built).
-It recomputes after the
-calls that can change them: the end of a `process` request's canonical
-processing and Source Deletion's judgment (each in its own transaction, §5.5,
-§8), a fact report, an attempt report (it can settle a
-request), a Build switch or retirement, or an
-installed repair view (for every Document the Builds hold a fact of), a backfill report and a Knowledge
+moment it last changed, which is `since` (§5.6). The same recompute settles the
+Document's requests that wait for projections (§5.5). It runs after the calls
+that can change them: the end of a `process` request's canonical processing and
+Source Deletion's judgment (each in its own transaction, §5.5, §8), a report
+taken, a reset or a retirement (for the projection's Documents), a Knowledge
 Profile change (for the Source's Documents), finalization (for its Documents),
-and a rebind (#205 calls the platform's recompute for the Documents it moves). Each Document in a transaction of its own, so a large
-fan-out holds no long transaction: the database ends one at 60 seconds. The
-recompute follows the report's own commit, so a call that ends in an error or
-no answer is sent again: every report here is safe to resend, and the resend
-finishes the recompute. An owner resends for at most 24 hours, then sends a
-repair view instead (Repair views, above). The
-recompute after a Build's state report, a backfill report or an installed
-repair view, a heartbeat's comparison, and a repair view's replacement of the
-mirror, run inside the call and grow with the Build or the Source. The
-replacement is one transaction, which the database ends at 60 seconds, or at
-30 seconds idle while the platform merges the view: a Build
-too large for it never installs a view, and resending repeats the same
-transaction; after lost writes that keeps Source Deletion's judgment suspended.
-The sign is repair requests with no `kp_serving_repair_seconds` observation and
-`503` answers to the view's last page. Only a repair view's last page was
-measured, once, on one machine ([#281's measurements](../validation/281/README.md)): for
-50,000 synthetic entries with no Document the replacement took 1.6 s and the
-whole last page 20 s (0.4 ms an entry); a real Document's recompute cost about
-1.2 ms (a 500-Document Build). Extrapolated, a view's last page, a switch, or the
-retirement of a serving Build of some 50,000 Documents reaches the SDK's 60 s
-timeout. A resend after a timeout runs the whole recompute again, possibly
-beside the first, so an owner sets the timeout of these three calls above the
-Build's Document count times that cost. #99 measures a switch, a backfill report, a heartbeat's
-comparison and a view's last page on the real environment. The reports of one
-Build are taken one at a time. The readiness a query answers is
-computed when it answers; only `since` comes from the stored moment.
+and a rebind (#205 calls it for the Documents it moves). Each Document is
+recomputed in a transaction of its own, so a large fan-out holds no long
+transaction. The recompute follows the call's own commit; a call that ends in an
+error or no answer is sent again, and the resend finishes the recompute. The
+readiness a query answers is computed when it answers; only `since` comes from
+the stored moment.
 
-Ruled on 2026-12-05 and 2026-12-06 ([ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md), #325), not designed and not built: a projection that does not pull holds back only the Documents it still holds, which stay `deleting` (`deleting` under ADR-0017, not built); a Document it never held is judged as usual. A silent Build no longer pauses every enforcement judgment. Until the new protocol is written into this section, the text below is what the api does and what an owner follows.
+**When the platform is down or a call is lost.** While the api is down a
+projection gets no offer and no `write` answer: nothing is written wrongly, and
+work is late (ADR-0018). A lost answer to `take` leaves offers that run out
+their wait and are offered again. A lost `confirm` answer is asked again with
+the same token. A lost report is sent again. A worker that crashes comes back
+with no state and takes new offers; a costly result lost before its store write
+is done once more (A2). "One at a time" holds for writes, not for computation:
+when a wait runs out while the first worker still works, two workers may
+compute the same Document, and only one is let write (#406's eighth condition).
 
-**Liveness.** A Build's liveness signal is its last report taken, of any kind
-(a refused one does not count, except a `FENCED` registration, a status
-report's `409` and a `VIEW_DISCARDED` page), so each
-Build not retired, `building` and `retained` ones too, reports at least a
-heartbeat more often than its pipeline's `update_interval_s`, and a candidate
-its owner gives up is reported `retired` once its data is gone. A Build not
-retired with no report within that interval has lost liveness: the gauge `kp_serving_builds_without_liveness` counts them per
-projection, a serving one is the lost liveness of §7.2, and Source
-Deletion's judgment pauses while any exists (DR §5.6, #98). The interval is
-the registered pipeline's, so a projection stays in `KP_PIPELINES` until its
-Builds are retired (DR D1); a Build of one that left is not measured.
-
-**Logs and metrics.** Each report's log line carries `projection` and
-`build_id` (a backfill's carries `source_id` in its place), and as they apply
-`document_uid`, `resource_id`, `fact_version`, `state`, `attempt_no`, `seq`,
-`stage`, `result`, `reason` (a gate, an error block's reason, a repair's
-reason) and a call's counts (`count`, `results`, `late_landings`); a repair view's page
-also `view_id`, `page`, `pages` and `watermark`;
-never an error message. Metrics: `kp_api_calls_total` by operation and status
-(§7.3); `kp_serving_facts_total` by `projection` and `result` (`recorded`,
-`older`, `fenced`, `superseded`); `kp_serving_repairs_requested_total` by
-`projection` and `reason`; `kp_serving_repair_views_total` by `projection` and
-`result` (`incomplete`, `installed`, `resent`, `expired`, `fenced`,
-`discarded`, `superseded`); `kp_serving_repair_seconds`, a histogram by
-`projection` of the time from a repair request to the installed view that
-ended it (DR §9's repair latency); `kp_serving_late_landings_total` by `projection`, an
-`included` fact report recorded for a deleted Document (DR §9; a repair view
-is not counted); the gauge `kp_serving_builds_writes_lost` (Lost writes); and
-the gauge above.
+**Logs and metrics.** Each call's log line carries `projection`, `operation`
+and its counts, and per item `document_uid`, `resource_id`, `seq`, `action`,
+`kind` and the answer or result, with `reason` where one applies; never a
+token's content or an error's message. A declaration's log line carries its
+kind, integer, `applied` and `records`. Metrics: `kp_api_calls_total` by
+operation and status (§7.3); `kp_handoff_offers_total` by `projection` and
+`kind`; `kp_handoff_answers_total` by `projection` and `answer`;
+`kp_handoff_reports_total` by `projection`, `outcome` and `result`;
+`kp_handoff_offers_expired_total` by `projection`; and gauges by `projection`
+that the `declare` CronJob computes every minute, writes to the database, and
+the `api` exports, as the adoption gauges (§3), read with `max` across the api
+pods: `kp_handoff_owed` (also by `kind`), `kp_handoff_oldest_owed_seconds`,
+`kp_handoff_seconds_since_pull`, `kp_handoff_records_failing` (five failures or
+more in a row) and `kp_handoff_offers_over_24h`. The alerts of B6, F4 and F6
+are rules on these gauges (#78).
 
 ## 8. Source Deletion
 
