@@ -13,15 +13,17 @@ A copy relies on three things the code does not check:
 - One change (a generation or a removal) per Resource at a time. One execution pulls, and its
   workflow chains each Resource's changes (`latest`), so pages rendered before a removal are
   not published after it (F2). Scale with more Temporal workers for the activities. For more
-  than one chain, the pulling execution routes each Resource's work to exactly one chain (a
-  child workflow per Resource, say); executions that each pull cannot, since `take` cannot
-  choose Resources. An execution started after an old one is terminated waits out the old
-  one's running activities (`step`) before it pulls.
+  than one chain, the pulling execution routes each Resource's work to exactly one chain;
+  executions that each pull cannot, since `take` cannot choose Resources. Whatever runs a
+  chain is not ended while its activities run, and an execution started after an old one is
+  terminated waits out the old one's running activities (`step`) before it pulls.
 - The store enforces the deadline itself (see `Wiki`), and `WikiRun.step` (1800 s) must
   exceed the work before the last `confirm` (both renders) plus the registered write window.
-  A store write in a thread runs on after its attempt times out, and a token whose window
-  ended gets `write` with a new window: the retry could confirm, write and report `done`,
-  which ends the window and lets a removal in before the first attempt's write lands.
+  A store write in a thread runs on after its attempt times out, and a token whose window is
+  still open gets `write` again with the time left: the retry could write and report `done`,
+  which ends the window and lets a removal in, while the first attempt's write, still inside
+  its own deadline, lands afterwards. The bound counts from the last `confirm` because a
+  second `confirm` after the window ended opens a new window.
 - The entries and the pages commit in one transaction: a Document whose entry holds the
   revision is reported `done` with no new write, so its entry must mean the pages hold it.
 """
@@ -80,18 +82,20 @@ class Wiki:
     enforces the time left itself, so nothing lands after it. PostgreSQL's `statement_timeout`
     bounds each statement, not the transaction: before each statement set it transaction-scoped
     (`SET LOCAL`, or `set_config('statement_timeout', ..., true)`) to the time still left minus
-    a margin for the network, and roll back instead when that is not above 0 (0 means no
-    limit); before COMMIT read the time left again and roll back when it is below a margin
-    longer than the slowest commit, since the setting is not documented to bound COMMIT. A
-    store whose client-side timeout does not stop the write on the server refuses below a
-    margin longer than its worst write latency instead of one second.
+    a margin for the network, in whole milliseconds, and roll back instead when that is below
+    1 ms (0 means no limit); before COMMIT read the time left again and roll back when it is
+    below a margin longer than the slowest commit, since the setting is not documented to
+    bound COMMIT. A store whose client-side timeout does not stop the write on the server
+    refuses below a margin longer than its worst write latency instead of one second.
 
     The entries and the pages are one transaction, so the order inside `publish` means
     nothing. With two stores, `publish` writes the pages first and the entries last (an entry
     marks that the pages hold its revision), and `remove` the entry first and the pages last
     (a run after a crash renders from the entries, so a removed Document's entry would bring
-    its text back). The pages come rendered: nothing costly runs inside the window except the
-    second render of a run that changed (`generate`). This stand-in writes at once."""
+    its text back); after a crash between the two writes the pages still show the removed
+    text until the retry, and no `done` was sent. The pages come rendered: nothing costly runs
+    inside the window except the second render of a run that changed (`generate`). This
+    stand-in writes at once."""
 
     def __init__(self) -> None:
         self.entries: dict[tuple[str, str], Entry] = {}  # (resource_id, uid)

@@ -935,15 +935,16 @@ owner abandons the write」。`Confirmation.time_left()` 在呼叫的當下算�
 - **期限由儲存自己執行，commit 也算在內。** 範例裡的記憶體儲存讀到不足 1 秒就不寫，否則立刻寫完；真的儲存要
   把剩下的時間當作它自己執行的上限，期限過後沒有東西落地。PostgreSQL 的 `statement_timeout` 限制的是每個
   statement，不是整個交易：**每個** statement 之前把交易範圍的 `statement_timeout`（`SET LOCAL`，或
-  `set_config('statement_timeout', …, true)`）設成那時還剩的時間減掉網路的餘裕，結果不大於 0 時改成
-  rollback（PostgreSQL 把 0 當作不限時）；COMMIT 之前再讀一次剩下的時間，小於一個比最慢的 commit 還長的
+  `set_config('statement_timeout', …, true)`）設成那時還剩的時間減掉網路的餘裕，以整數毫秒計，結果不到
+  1 毫秒時改成 rollback（PostgreSQL 把 0 當作不限時）；COMMIT 之前再讀一次剩下的時間，小於一個比最慢的 commit 還長的
   餘裕就 rollback，因為文件沒說這個設定限制 COMMIT。儲存的 client 端逾時不會中止伺服器上的寫入時，門檻
   不能是 1 秒：剩下的時間小於一個比最慢的寫入還長的餘裕，就不寫。
 - **儲存的寫入要在它的 Temporal activity attempt 裡結束。** attempt 逾時時，執行緒裡的寫入不會停下，
-  Temporal 的重試和它同時跑。window 已經結束的 token 在第二次 `confirm` 會得到 `write` 與新的 window，所以
-  activity 的 `start_to_close_timeout` 要長過**最後一次** `confirm` 之前的工作（`per_resource.py` 是兩次生成）
-  加上登記的 `write_window_s`：否則逾時的 attempt 的寫入還在跑時，重試可以 `confirm`、寫入、回報 `done`，
-  `done` 結束 window，移除就能在第一個 attempt 的寫入落地之前進來。範例設的是 `IndexRun.step` 300 秒、
+  Temporal 的重試和它同時跑。所以 activity 的 `start_to_close_timeout` 要長過**最後一次** `confirm` 之前的
+  工作（`per_resource.py` 是兩次生成）加上登記的 `write_window_s`：window 還開著的 token 再問一次會得到
+  `write` 與剩下的時間，重試可以寫入、回報 `done`，`done` 結束 window，移除就能進來，而第一個 attempt 的
+  寫入仍在它自己的期限內，之後才落地。從最後一次 `confirm` 算，是因為 window 結束之後的第二次 `confirm`
+  會開新的 window。範例設的是 `IndexRun.step` 300 秒、
   `WikiRun.step` 1800 秒；`write_window_s` 預設 60 秒、最多 300 秒，登記 300 秒時 `per_document.py` 的
   `step` 不夠，要加大。
 - 讀到不足 1 秒：什麼都不寫，回報 `failed`，原因 `WRITE_WINDOW_PASSED`。回報到達時 window 還開著，
@@ -1096,14 +1097,15 @@ window 結束、而且失敗的間隔也過了才再交；這段時間 Source �
 （`latest[resource_id]`），晚到的發布才不會把已移除的文件寫回去（F2）。兩個變更同時跑就破了：一次生成從
 還有某份文件的內容生成頁，同時那份文件的移除被拿去做完並 ack，生成接著發布舊的頁。要擴充就加跑 activity
 的 Temporal worker。要不只一列時，由拉文件的那個 execution 把每個 Resource 的工作只送進那個 Resource 的
-一列（例如每個 Resource 一個 child workflow）；各自拉文件的幾個 execution 做不到，因為 `take` 不能選
-Resource。舊的 execution 被 terminate 之後才啟動的新 execution，要等舊的那些還在跑的 activity 結束
-（最多 `step`）才拉。`per_document.py` 沒有這個限制：它的每次寫入都是一份文件自己經過 `confirm` 的寫入。
+一列；各自拉文件的幾個 execution 做不到，因為 `take` 不能選 Resource。跑一列的不論是什麼，它的 activity
+還在跑時都不能被結束；舊的 execution 被 terminate 之後才啟動的新 execution，要等舊的那些還在跑的 activity
+結束（最多 `step`）才拉。`per_document.py` 沒有這個限制：它的每次寫入都是一份文件自己經過 `confirm` 的寫入。
 
 **entries 與頁在同一個交易提交。** 範例從 entries 判斷儲存已經有那一版，對那幾份只 `confirm` 再回報
 `done`；這只在 entries 與頁一起寫入時為真。stand-in 在 `publish` 裡先寫哪一個沒有意義，它代表一個交易。
 用兩個儲存時，發布先寫頁、最後寫 entries：entries 是頁已經有那一版的標記；移除先刪 entry、最後寫頁：
-先寫頁之後當掉的話，串在後面的生成會從 entries 把已移除的文件的內容又生成回頁上。
+先寫頁之後當掉的話，串在後面的生成會從 entries 把已移除的文件的內容又生成回頁上。照這個順序，在兩次寫入
+之間當掉時，頁上仍有已移除的內容，直到重試為止，而且 `done` 沒有送出。
 
 ### 先 `confirm` 再 `done`
 

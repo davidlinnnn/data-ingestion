@@ -8,11 +8,11 @@ platform is the backstop (B4).
 Each write is its own confirmed write of one Document: a removal waits for a write's window,
 and a write that asks after the removal is turned away, so the activities need no order. The
 store enforces the deadline itself (see `Index`), and `IndexRun.step` (300 s) must exceed the
-work before the last `confirm` plus the registered write window. A store write in a thread
-runs on after its attempt times out, and a token whose window ended gets `write` with a new
-window: the retry could confirm, write and report `done`, which ends the window and lets a
-removal in before the first attempt's write lands. With the largest window (300 s), raise
-`step`.
+work before `confirm` plus the registered write window. A store write in a thread runs on
+after its attempt times out, and a token whose window is still open gets `write` again with
+the time left: the retry could write and report `done`, which ends the window and lets a
+removal in, while the first attempt's write, still inside its own deadline, lands
+afterwards. With the largest window (300 s), raise `step`.
 """
 
 import asyncio
@@ -53,8 +53,9 @@ class Index:
     and returns False. A real store enforces the time left itself, so nothing lands after it.
     PostgreSQL's `statement_timeout` bounds each statement, not the transaction: before each
     statement set it transaction-scoped (`SET LOCAL`, or `set_config('statement_timeout', ...,
-    true)`) to the time still left minus a margin for the network, and roll back instead when
-    that is not above 0 (0 means no limit); before COMMIT read the time left again and roll
+    true)`) to the time still left minus a margin for the network, in whole milliseconds, and
+    roll back instead when that is below 1 ms (0 means no limit); before COMMIT read the time
+    left again and roll
     back when it is below a margin longer than the slowest commit, since the setting is not
     documented to bound COMMIT. A store whose client-side timeout does not stop the write on
     the server refuses below a margin longer than its worst write latency instead of one
