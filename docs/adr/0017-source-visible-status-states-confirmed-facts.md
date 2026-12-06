@@ -139,8 +139,8 @@ answers them as follows; each can be changed without touching the model. Points
    platform sees no Build switch, so a switch moves no row; the rulings remove
    the repair view's uses against drift, after an expired `pending`, after
    lost writes, after a report given up at 24 hours and before a switch, and
-   whether any use remains is
-   [#406](https://github.com/davidlinnnn/data-ingestion/issues/406)'s. Not
+   no use remains in the simulation of [#406](https://github.com/davidlinnnn/data-ingestion/issues/406), whose model has no
+   repair view. Not
    built: until #408 the platform computes a row as this point says.
 8. A request that ended before the change is built keeps what it showed.
 9. A `delete` request's rows and the Document's `held_by` are recorded at the

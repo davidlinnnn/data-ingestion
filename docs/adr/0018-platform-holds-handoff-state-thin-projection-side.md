@@ -2,15 +2,24 @@
 
 The handoff between the platform and a projection is redesigned around one
 record that the platform keeps: for each projection and each Document, the
-revision the projection last acknowledged. A Document whose current revision
-is not acknowledged is owed to that projection and is offered to it again.
+revision the projection last acknowledged. (#406 keys the record by
+projection, Document and Resource, so that a Document moved between two
+Resources is removed from one and written to the other; "record" below means
+that.) A Document whose current revision is not acknowledged is owed to that
+projection and is offered to it again.
 The protocol as built puts the bookkeeping that keeps that state correct on
 the projection's side: a registration and a numbered fact for every write, a
 count and digest heartbeat, repair views, Builds with switch gates, and
 recovery orders after a lost write. The user judged that side too thick.
 
-This record states what was ruled. **The protocol that carries it out is not
-designed and not simulated.** Until
+This record states what was ruled. The protocol that carries it out was
+designed and simulated in
+[#406](https://github.com/davidlinnnn/data-ingestion/issues/406), closed on
+2026-12-06 as "holds, with conditions": the three groups required to pass do
+so on 1,000 seeds each, and a restore that is not declared does not converge
+([conclusion](https://github.com/davidlinnnn/data-ingestion/issues/406#issuecomment-7456996192),
+[report](https://github.com/davidlinnnn/data-ingestion/blob/prototype/406-handoff-ack-simulation/docs/research/canonical-consumption-validation-2026-10-26/round3-platform-ack/REPORT.md)).
+**It is not written into the specification and not built.** Until
 [#408](https://github.com/davidlinnnn/data-ingestion/issues/408) lands, the
 documents below keep the rules this record replaces, each with a dated note at
 the place:
@@ -27,7 +36,16 @@ the place:
   [ADR-0017](0017-source-visible-status-states-confirmed-facts.md) points 6
   and 7, and the
   [canonical persistence record](../design/knowledge-platform-canonical-persistence.md)
-  §7.2.
+  §7.2;
+- [ADR-0014](0014-removal-by-projection-cleanup.md) and the
+  [authorization guide](../design/knowledge-platform-authorization-guide.md)
+  §3.3, at the place where each first has a projection follow the Change Feed
+  (F3).
+
+[CONTEXT.md](../../CONTEXT.md), the
+[design index](../design/README.md), the persistence record's scenarios and
+the design record's §3 and row A1 also describe a projection reading the feed.
+They carry no note; #408 rewrites them.
 
 The specification's §7.4 and the owner guide describe the protocol as built.
 
@@ -38,13 +56,16 @@ The specification's §7.4 and the owner guide describe the protocol as built.
 - **"Only once"** (A2) means: one processing of a Document at a time, a result
   equal to a single processing, and a repeated offer that costs one read. One
   accepted case: a crash after the costly work and before the store write is
-  durable; that work is done once more.
+  durable; that work is done once more. The simulation gives "one at a time"
+  its range: it holds for writes, not for computation (Consequences). That is
+  the simulation's result; the user was not asked to rule on it.
 - **No broker** (A3). The platform keeps the state in its own database.
   [ADR-0009](0009-cursor-feed-change-discovery.md)'s decision against a
   broker stands; E3 below replaces its one-reader rule.
 - **What a Source sees does not change** (A4).
   [ADR-0017](0017-source-visible-status-states-confirmed-facts.md) is not
-  reopened, and registration before a write stays.
+  reopened, and registration before a write stays; F1 below gives it its
+  form.
 - **The unit and the parallelism are the projection's.** The SDK hands
   Documents over one by one, each with its Resource. How many a projection
   works on at once, what its unit of work is, and whether it batches are its
@@ -60,9 +81,13 @@ The specification's §7.4 and the owner guide describe the protocol as built.
 - **No periodic check** (B1′). The acknowledgement is taken as what the
   projection's store holds. The platform does not ask the projection to list
   its store and does not compare a digest. A mismatch caused by a program
-  error is repaired by fixing the program; operations then declare once that
-  everything be offered again. (C6 below says a team declares a redo for its
-  own projection; who may declare is under Open.)
+  error is repaired by fixing the program; a declaration then has everything
+  offered again. (The ruling of 2026-12-05 said operations declare it; F7
+  below says who declares: the team, for its own projection. The rulings
+  named "redo everything" as that declaration. Under #406's mechanics a
+  declared redo offers no removal again, so F8 below names the declaration
+  that repairs an acknowledgement that was untrue: the one that treats
+  acknowledgements as lost.)
 - **The wait is registered by each projection** (B5). A projection registers
   how long the platform waits for an offered Document before it offers it
   again. A "still working" report keeps the wait from running out; only
@@ -77,9 +102,14 @@ The specification's §7.4 and the owner guide describe the protocol as built.
 - **A restore is declared by a person** (B3′), whether it is the platform's
   database or a projection's. Every acknowledgement of the affected projections
   is treated as lost and every Document is offered again; a store that already
-  holds the current revision only acknowledges again. Until that ends,
-  deletion judgments pause (a platform restore) or that projection's query
-  side stays closed (a projection restore).
+  holds the current revision only acknowledges again. Until a Document is
+  acknowledged again, its deletion judgment waits for that projection. A
+  restored projection keeps its query side closed meanwhile; the query side
+  is one per projection, and when it may reopen is under Open. (As first
+  ruled on 2026-12-05, deletion judgments paused as a whole after a platform
+  restore, and a projection's own restore only closed its query side. F5
+  below sets the scope: per Document, nothing platform-wide, and the
+  per-Document wait applies after a projection's own restore too.)
 
 **Rebuilding and changing over**
 
@@ -95,7 +125,8 @@ The specification's §7.4 and the owner guide describe the protocol as built.
   projection. The platform offers every Document again, as bulk work. While it
   runs a Source sees no change and deletions are judged as usual. It serves a
   compatible change redone in place and the fill of a new copy of its data. It
-  is not the restore declaration, which treats acknowledgements as lost.
+  is not the declaration that treats acknowledgements as lost (B3′, F8), and
+  it offers no removal again.
 - **The platform records no approval and no validation evidence** of a method
   change (C4). Those stay the team's own process.
 - **Order of offers** (C5): removals, then day-to-day changes, then bulk work.
@@ -143,6 +174,101 @@ and one Document may feed several pages.
   the Source no longer wants the projection. The team does not read the
   Source's Knowledge Profile.
 
+**The mechanics** (ruled 2026-12-06, F1 to F8)
+
+#406 proposed the mechanics, marked each rule the user had not ruled on, and
+simulated them, except three: who declares and the form of a declaration (F7,
+F7a), the separate wait for removals (F6), and the count before a redo (F6).
+The user ruled on those rules one by one, as F1 to F7a; F1 was ruled shortly
+before the simulation's conclusion, the others after it. F8 came from the
+independent review of this record, which found that the remedy named for a
+wrong acknowledgement did not fit the mechanics.
+
+- **A confirmation before every store write** (F1). After its own work and
+  before it writes to its own store, the owner asks the platform once whether
+  this update or removal may still land. The platform answers one of three:
+  go ahead, expired (drop it), or already done. After a go-ahead the owner
+  writes, and reports when the write is done; that report is the
+  acknowledgement. The platform answers this one question only: what the
+  owner does after a refusal (drop, generate again, merge pages) is its own,
+  and the platform manages no conflict inside the projection's store. After a
+  go-ahead the write lands within the registered write window or is
+  abandoned, as the owner's obligation. Updates and removals follow the same
+  flow, and a run of a Resource asks and reports for its Documents together
+  (D1, D1′). This is the registration before a write that A4 keeps. Two costs
+  were shown to the user and accepted: an answer of "expired" means that
+  costly work was wasted, and while a write is in its window the platform
+  does not offer that Document's removal, so a removal waits at most one
+  write window.
+- **A removed Document is not written back by a late publish, as the owner's
+  obligation** (F2). How is the owner's own: for example one generation of a
+  page at a time, with the removal queued behind it. The platform does not
+  know pages; it takes no list of the Documents on a page and checks none.
+  #406's rule that a Document's new content enters the store only after its
+  own offer was confirmed stays.
+- **A projection asks for what it is owed** (F3). It no longer reads the
+  Change Feed and keeps no read position. It asks the platform for the
+  Documents still owed to it: removals first, then day-to-day changes, then
+  bulk work. The unit is the Document: several changes made while a worker
+  was down are offered once, with the latest target (#406's word for what the
+  projection should hold now: a revision, or nothing).
+- **A projection that stops pulling is not retired automatically** (F4). With
+  work owed and no pull for a time (15 minutes, provisional), the platform
+  alerts. Retirement is declared by a person, on the condition that the team
+  has destroyed that projection's store; its records are then removed and the
+  deletions it held back are judged at once.
+- **After a declared restore, deletion judgments wait per Document** (F5).
+  Each record of that projection counts as possibly held until it is
+  acknowledged again; nothing pauses platform-wide. A Document already shown
+  `deleted` to its Source stays `deleted` to the Source, while the platform
+  offers and confirms its removal again internally. The restored projection
+  keeps its query side closed meanwhile.
+- **The values are provisional** (F6), until the cluster measurements
+  ([#99](https://github.com/davidlinnnn/data-ingestion/issues/99)): a wait
+  before a new offer of 30 minutes by default, registered by each projection;
+  a separate, shorter wait registered for removals (for example 2 minutes),
+  so that ADR-0014's 10-minute cleanup target can be met; no cap on the total
+  that "still working" reports can extend, with an alert once one offer
+  passes 24 hours; intervals after a failure from 30 seconds, doubling up to
+  1 hour (5 minutes for a removal), with an alert at the fifth failure in a
+  row; a write window of 60 seconds by default and 5 minutes at most; and,
+  before "redo everything" is declared, a count of what it would affect.
+- **Who declares** (F7). A team declares a restore and "redo everything" for
+  its own projection. Platform operations declare a restore of the platform's
+  database and the retirement of a projection. Each has a declarative form;
+  none is a command run inside a production pod
+  ([ADR-0016](0016-declared-adoption-and-rollback-by-withdrawal.md)).
+- **The form of a declaration** (F7a). Platform operations declare through a
+  value in the platform's deployment repository, changed by pull request and
+  applied by a scheduled job of the platform. A team declares for its own
+  projection through a call to the platform's API, which the SDK provides;
+  before "redo everything" it can ask for the count the declaration would
+  affect (F6). Both carry an integer that the author raises and are applied
+  only when it is above the last one applied, as ADR-0016 has it, so a
+  repeated run applies nothing twice. A team's declaration is an API call
+  because the team cannot change the platform's deployment repository and
+  because #301's ruling keeps every owner obligation doable over the HTTP
+  contract alone; how the team triggers the call is its own. Field names and
+  endpoints are #408's.
+- **Two declarations, told apart by what they do to the acknowledgements**
+  (F8). The declaration B3′ ruled for a restore treats every acknowledgement
+  of that projection as lost: everything is offered again, removals included,
+  and a store that already matches only acknowledges again. It has two uses:
+  a store restored from a backup, and a program error that made an
+  acknowledgement untrue, such as a removed Document left in a kept copy of
+  its data or written back by a late publish; the team fixes the program and
+  then declares it. "Redo everything" (C6) keeps its meaning: the
+  acknowledgements are true and the work is done again, and no removal is
+  offered again. The rulings before F8 named "redo everything" as the remedy
+  for a wrong acknowledgement (B1′, C0, F2); for an acknowledgement that was
+  untrue F8 replaces that. The declaration is named by its effect and no
+  longer only "restore"; its term is #408's to write into the specification
+  and CONTEXT.md. B3′'s closed query side applies to a store restored from a
+  backup; after a program error the content was already exposed, and whether
+  to close the query side is the team's own call. Not taken: a redo that
+  offers removals again too, which would add a pass over every removed
+  Document's record to every redo, and those records only grow.
+
 Decided by the user on 2026-12-05 and 2026-12-06, in a review of the handoff
 recorded on #325
 ([goal](https://github.com/davidlinnnn/data-ingestion/issues/325#issuecomment-7438958210),
@@ -150,10 +276,17 @@ recorded on #325
 [rebuilding](https://github.com/davidlinnnn/data-ingestion/issues/325#issuecomment-7453006415),
 [composite products](https://github.com/davidlinnnn/data-ingestion/issues/325#issuecomment-7453227368),
 [the owner's side](https://github.com/davidlinnnn/data-ingestion/issues/325#issuecomment-7453300075),
-[closing rulings](https://github.com/davidlinnnn/data-ingestion/issues/325#issuecomment-7455489338)).
+[closing rulings](https://github.com/davidlinnnn/data-ingestion/issues/325#issuecomment-7455489338)),
+and, for F1 to F8, on #406
+([F1](https://github.com/davidlinnnn/data-ingestion/issues/406#issuecomment-7456900621))
+and #408
+([F1 and F3](https://github.com/davidlinnnn/data-ingestion/issues/408#issuecomment-7457141704),
+[F2 and F4 to F7](https://github.com/davidlinnnn/data-ingestion/issues/408#issuecomment-7457186135),
+[F7a](https://github.com/davidlinnnn/data-ingestion/issues/408#issuecomment-7457281161),
+[F8](https://github.com/davidlinnnn/data-ingestion/issues/408#issuecomment-7457578470)).
 The user's reasons, in the user's words, as said in the review sessions of
-2026-12-05 and 2026-12-06; the rulings they led to are the ones recorded on
-#325:
+2026-12-05 and 2026-12-06; the rulings they led to are the ones recorded in
+those comments:
 
 - On where the state lives: "我原本想像是平台要記這些狀態 … 如果跟 nats
   jetstream 貼近，應該是這個 message broker (or queue) 應該要有機制去防止多個
@@ -170,6 +303,18 @@ The user's reasons, in the user's words, as said in the review sessions of
   bundle) 全部做完完成後，才會 ack 平台".
 - On batching: "平台不需要知道背後 projection 批次與否的邏輯".
 - On a failure inside a run: "如果有任一失敗，那就看 wiki 的邏輯是什麼".
+- On the confirmation before a write (F1), the user restating the flow before
+  accepting it: "所以流程上是 llm wiki 做完了後，會來問一次平台這次事件 (update or
+  delete) 是否可以落地？可以的話他會落在自己的 storage 後才會再跟平台回報狀態?".
+- On asking the platform instead of reading the feed (F3), the user's question
+  before accepting it: "邏輯封裝在 platform API 裡面，未來如果流量大了，需要引入
+  broker，會有很大的 migration effort?". The answer the user accepted: an
+  owner's code then depends on four calls (pull, still working, the
+  confirmation before a write, the report) and no longer on the feed's events
+  and cursor, so a later change of dispatch stays inside the platform; and a
+  broker could take over the dispatch only, because the answer before a
+  write, the `deleted` judgment, a Source's rows and "only the latest target"
+  need the platform's records.
 
 ## What this reverses
 
@@ -182,21 +327,32 @@ The canonical consumption design record
 - **DR A7 and ADR-0009**, one logical reader per projection (for Temporal, a
   singleton workflow): several workers of one projection may pull at once, and
   the platform ensures a Document is with one of them at a time (E3).
+- **The cursor feed as the way a projection discovers changes** (ADR-0009; DR
+  A2 to A7 on the reader's side: the events a projection reads, the position
+  it reports, the expired cursor and its bootstrap, paging, read-your-feed,
+  the cursor held for each projection): a projection asks the platform for
+  the Documents it is owed and holds no read position (F3). The decision
+  against a broker and ADR-0009's revisit triggers stand. Whether the feed is
+  still used inside the platform is #408's.
 - **DR G2** (the count and digest heartbeat), the heartbeat comparison, and
   the specification's sentence that a heartbeat is computed with no report of
   the Build in flight (B1′).
 - **The repair view's uses** (**DR G5**): against a drifted mirror (B1′),
   after an expired `pending` (B5), after lost writes (B3′), after a report
-  given up at 24 hours (B6) and before a switch (C0). Whether any use remains,
-  such as after a report that the expiry fence stopped (`fenced`), was not put
-  to the user; it is #406's.
+  given up at 24 hours (B6) and before a switch (C0). No use remains: #406's
+  model has no repair view and no expiry fence; its three required groups
+  pass, and so do the fixed scenarios that passed in the earlier round only
+  with a repair view (SC21 to SC23). That is the simulation's result; the
+  user was not asked to rule on it.
 - **DR R-c** (in DR C3), its scope: any Build without liveness paused every enforcement
   judgment. Only the Documents the silent projection holds wait (B2).
 - **DR G7 and K2**, on the owner's side: the recovery order after the admission
   database loses committed writes. **DR B4's amendment of 2026-12-01**
   ([#293](https://github.com/davidlinnnn/data-ingestion/issues/293)): the
   start comparison of a projection whose own database was lost or restored.
-  Both are replaced by the declared restore (B3′).
+  Both are replaced by the declared restore (B3′). With them goes the
+  suspension of every enforcement judgment until every Build is repaired (DR
+  G7, K2 and §5.6 "Lost writes"): a judgment waits per Document (F5).
   [#294](https://github.com/davidlinnnn/data-ingestion/issues/294) is no
   longer needed.
 - **`PENDING_MAX`** as one platform-wide 30 minutes from a registration to its
@@ -237,18 +393,19 @@ The canonical consumption design record
   revision a key shared by several pages reports; whether a Document in retry
   keeps its old content) are answered by D1, D1′, D2 and D4.
 
-What stands: ADR-0009's decision against a broker, its "a change may appear
-more than once" and its "Parallelism belongs to that execution layer" (whether
-the Change Feed stays the shape a projection pulls through, and what becomes
-of the cursor, are under Open);
+What stands: ADR-0009's decision against a broker, its revisit triggers and
+its "Parallelism belongs to that execution layer" (F3 takes the feed and the
+cursor away from the projection; whether the platform still uses the feed
+inside is #408's);
 [ADR-0014](0014-removal-by-projection-cleanup.md); ADR-0017 apart from the
 Build-switch and repair-view cases of point 7; DR G1 (register before write,
-which A4 keeps; when the check of DR K1 runs is #406's); DR A3's order
+which A4 keeps and F1 gives its form; in #406's model the check that the
+revision written is the current one runs at that confirmation); DR A3's order
 (narrowing first, bulk work never ahead of daily updates), which C5 keeps; the
 part of DR D2 that lets the old Build serve while the new one is built (C1);
 and the ruling of
 [#301](https://github.com/davidlinnnn/data-ingestion/issues/301) that every
-obligation of an owner can be met over the HTTP contract alone, which is a
+obligation of an owner can be met over the HTTP contract alone, which was a
 design limit of #406 (the SDK wraps that contract, #407). A **Build** stays
 the owner's own term for one copy of its data
 ([CONTEXT.md](../../CONTEXT.md)); the handoff protocol no longer carries it.
@@ -260,13 +417,37 @@ the owner's own term for one copy of its data
   its data was filled. In the first case a Source is shown `deleted` while the
   kept copy of its data still holds the content, and going back to it makes
   the content findable again. The user was shown this cost of C0 and accepted
-  it. Both cases are treated as
-  B1′ treats any wrong acknowledgement: the program is fixed and everything is
-  offered again. Making each copy of its data visible to the platform later is
-  an added field on the protocol.
+  it, with B1′'s remedy named for both cases: the program is fixed and a redo
+  is declared. For the first case a redo does not clear the content, because
+  it offers no removal again; the remedy there is the declaration that treats
+  acknowledgements as lost (F8). Making each copy of its data visible to the
+  platform later is an added field on the protocol.
 - A wrong acknowledgement is found by people, not by the platform.
+- Three obligations of an owner cannot be seen by the platform when they are
+  broken. A late publish that writes a removed Document back (F2) leaves a
+  Source shown `deleted` while a page still holds the content; the user was
+  shown this cost; the remedy is to fix the program and then declare that
+  acknowledgements are void, so that the removal is offered again (F8; the
+  ruling on F2 named a redo, which offers no removal again). In #406's
+  simulation the three required groups pass on 3,000 seeds with that
+  obligation kept, and 163 of 1,000 seeds write a judged Document back
+  without it. A write that lands after its write window (F1) is the second;
+  one fixed scenario of the simulation tests it. A retirement declared while
+  the projection's store still exists (F4) is the third: the deletions it
+  held back are judged at once, and nothing checks the condition.
+- "One at a time" (A2) holds for writes, not for computation. When a wait
+  runs out while the first worker still works, two workers compute the same
+  Document and one of them is let write. In the simulation's main workload
+  40,943 writes landed and a further 11,352 pieces of work were done a second
+  time or more, after a failure, a failed write, a crash or a new offer
+  following silence. This range is the simulation's result; the user was not
+  asked to rule on it.
+- The platform's API is on the path of every projection write (F1, F3). While
+  it is down a projection gets no work and no go-ahead: nothing is written
+  wrongly, and work is late.
 - A projection that never pulls again keeps the removals of the Documents it
-  holds at `deleting` for as long as it is silent.
+  holds at `deleting` for as long as it is silent, until a person declares
+  its retirement (F4).
 - Bulk work can wait behind removals and daily changes for as long as they
   keep arriving.
 - [#341](https://github.com/davidlinnnn/data-ingestion/issues/341), #294 and
@@ -278,62 +459,100 @@ the owner's own term for one copy of its data
   of the serving mirror) until #408 says what the new record keeps.
   [#332](https://github.com/davidlinnnn/data-ingestion/issues/332) and
   [#334](https://github.com/davidlinnnn/data-ingestion/issues/334) each have
-  one acceptance item that C0, B2 or B3′ contradicts and wait for #406.
+  one acceptance item that C0, B2 or B3′ contradicts. #406 answered their
+  questions on 2026-12-06; they are blocked by #408, and the main line
+  rewrites their scope after it.
 
 ## Decided by the main line, not by the user
 
-These follow from the rulings but were not put to the user as questions. Each
-is [#406](https://github.com/davidlinnnn/data-ingestion/issues/406)'s to
-confirm or change.
+These followed from the rulings of 2026-12-05 and 2026-12-06 and were not put
+to the user as questions.
+[#406](https://github.com/davidlinnnn/data-ingestion/issues/406) tested the
+first five
+([its conclusion](https://github.com/davidlinnnn/data-ingestion/issues/406#issuecomment-7456996192));
+the sixth is a consequence it did not test.
 
 1. The projection keeps no read position: the platform knows what is owed.
+   Confirmed by the simulation, and since ruled as F3.
 2. The projection side has no ledger and no counter of its own for the
-   handoff.
+   handoff. Confirmed: in the model a projection holds only its store, and a
+   worker comes back from a crash with no state.
 3. With C6 and E4, the projection-side bootstrap and the pass over each Source
-   have no use left.
-4. An offer can serve as the registration before a write that A4 keeps.
-   #406's rules draft of 2026-12-06 proposes the opposite, a confirmation
-   before each store write, because a worker whose offer ran out can still
-   write late; that proposal is before the user and is not a ruling.
-5. ADR-0017 point 7 loses two of its cases: a Build switch no longer takes a
+   have no use left. Confirmed: a change of a Knowledge Profile and the fill
+   of a new copy of its data are a change of target or a declared redo.
+4. "An offer can serve as the registration before a write that A4 keeps."
+   Refuted: with no confirmation before the write, a worker whose offer ran
+   out writes a Document back after its removal was acknowledged and judged.
+   Replaced by ruling F1.
+5. An acknowledgement names what it confirms. Confirmed, and the revision is
+   not enough: it carries the sequence number the platform gave that record
+   (in #406, a number the platform raises each time the record's target
+   changes and at each declared restore or redo), because comparing revisions
+   alone fails when a target goes from A to B and back to A.
+6. ADR-0017 point 7 loses two of its cases: a Build switch no longer takes a
    row's answer away, because the platform sees no switch (C0), and a repair
-   view no longer does where the rulings remove its use (above). The user
+   view no longer does, since no use of it remains (above). The user
    ruled that ADR-0017 is not reopened (A4) and was not asked about point 7.
 
 ## Open
 
-- The protocol: its calls, the platform's records, how acknowledgements that
-  arrive late, twice or out of order are ordered (the built protocol uses
-  `fact_version`), the limits and the intervals between offers, and what
-  offering everything again costs. None of it is designed or simulated; #406
-  designs it and runs it on the
-  [#55 simulator](../research/canonical-consumption-validation-2026-10-26/).
-- How an offer relates to the Change Feed and its cursor (ADR-0009): whether
-  the feed stays the shape a projection pulls through, and what becomes of the
-  cursor the platform holds for each projection.
-- What registration before a write (A4) looks like once the platform knows
-  every offer it made.
-- What "one processing at a time" (A2, E3) means once the registered wait (B5)
-  runs out while the first worker still runs. The platform can refuse the late
-  acknowledgement; it cannot stop the work.
-- Whether the wait differs by kind of offer. A removal whose worker goes
-  silent is offered again only after the registered wait, and ADR-0014's
-  cleanup target is 10 minutes.
+- Writing the protocol into the specification and opening the implementation
+  tickets ([#408](https://github.com/davidlinnnn/data-ingestion/issues/408)).
+- When a restored projection may reopen its query side (#408). The main
+  line's reading, not a ruling: when no record of that projection still
+  awaits its new acknowledgement; the platform can show that count; closing
+  and reopening are the team's own act.
+- The answers to the confirmation before a write (#408). F1 rules three.
+  #406's model has a fourth, "later", given while another worker's write of
+  the same record is in its window; how it maps onto the three is #408's.
+- Where "the last one applied" is kept for a declaration of a restore of the
+  platform's database (#408): ADR-0016 keeps the applied record in the
+  platform's database, the one being restored, so after a rewind the
+  scheduled job could apply the previous declaration again.
+- Whether the Change Feed is still used inside the platform, and how a change
+  becomes an owed Document (#408). #406's condition: a Document's change and
+  the change of each record's target are one transaction, or the deletion
+  judgment waits until the platform's own reader of the feed has caught up.
+- The field names and endpoints of the declarations (F7a), and how a
+  declaration's result becomes a metric (#408).
+- The values of F6, until the cluster measurements (#99).
+- How long the platform keeps its records (#408, with
+  [#264](https://github.com/davidlinnnn/data-ingestion/issues/264)).
 - Whether `start_deadline_s`, which as built bounds the wait before a batch
   starts, stays beside the registered wait (D3 names only `PENDING_MAX`).
-- Whether a declared redo (C6) and a declared restore (B3′) offer again the
-  removals of Documents already judged `deleted`.
-- What ends a restore, and what happens when a projection is silent during
-  it.
-- Who may declare a redo or a restore, and in what form. B1′ has operations
-  declare the redo after a program error; C6 has a team declare it for its
-  own projection.
-  [ADR-0016](0016-declared-adoption-and-rollback-by-withdrawal.md) records
-  that every operation in this design has a declared, scheduled form.
+- What #406's model does not cover: the database statements that make each
+  platform call atomic; a confirmation before a write that is lost or late;
+  a store write and its window check as anything but one event on the
+  platform's clock; a store restore and its declaration as two events; a
+  separate wait for removals (F6); a `skipped` report; a change of metadata
+  only; the alerts; the closing of the query side during a restore; a restore
+  of the whole platform database, in which Documents and their bindings are
+  lost too; and a Wiki page made of more than two Documents.
 - The owner's interface in the SDK
   ([#407](https://github.com/davidlinnnn/data-ingestion/issues/407)).
 
-The mechanics are designed and simulated in
-[#406](https://github.com/davidlinnnn/data-ingestion/issues/406) and written
-into the specification in
-[#408](https://github.com/davidlinnnn/data-ingestion/issues/408).
+Conditions from #406 that #408 writes into the specification:
+
+- A restore is always declared. A rewind of the platform's records that is
+  not declared does not repair itself (970 of 1,000 seeds fail).
+- The restore generation that a token carries comes from the declaration
+  itself, not from a counter in the restored database: sequence numbers go
+  back with the database, so a token handed out before the rewind can equal a
+  later one. (In #406 the token is the opaque value an offer carries and the
+  owner sends back; the restore generation is a value in it that changes at
+  each declared restore, so that a report from before the restore is
+  refused.)
+- A write given the go-ahead before a restore was declared keeps its write
+  window. That record is not offered until the window ends, and that write's
+  report is refused.
+- A declared restore offers again the removals of Documents already removed;
+  a declared redo does not.
+- Records are not removed, a removed Document's included, except at a
+  declared retirement. If a removed Document's record were purged, a store
+  later restored to a backup taken before the purge could hold that Document
+  again, and the platform would have no record from which to offer its
+  removal. The retention rule is #408's.
+
+The mechanics were designed and simulated in
+[#406](https://github.com/davidlinnnn/data-ingestion/issues/406); #408
+writes them into the specification.

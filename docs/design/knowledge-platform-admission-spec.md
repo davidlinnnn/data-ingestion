@@ -8,7 +8,7 @@ and is not built: each of those sections says so and links what the api
 answers until #332, #333 and
 #334 build it. The projection report protocol of §7.4 was ruled again on
 2026-12-05 and 2026-12-06 ([ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md))
-and is neither designed nor built: §7.4 says where, and §5.5, §7.1, §7.2 and
+and is designed and simulated (#406), not written into this document and not built (#408): §7.4 says where, and §5.5, §7.1, §7.2 and
 §8 each carry a note that names their sentences resting on a Build, a repair
 view, liveness or lost writes.
 
@@ -530,7 +530,7 @@ and not built: #332 builds this section, and
 answers as
 [this section read before](https://github.com/davidlinnnn/data-ingestion/blob/a1492c8208bd66d435d33cb8a2a80938201a4007/docs/design/knowledge-platform-admission-spec.md#55-request-get-v1requestsrequest_id).
 
-Ruled on 2026-12-05 and 2026-12-06 ([ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md), #325), not designed and not built: two passages of this section rest on rules that ADR-0018 replaces. "A Build switch or a repair view can take a `served` fact away, and a `skipped` report belongs to one Build": the platform sees no Build and no switch (C0), and the rulings remove the repair view's uses against drift, after an expired `pending`, after lost writes, after a report given up at 24 hours and before a switch. In a `delete` request, "a Build of the projection that is not retired" and "the judgment is suspended while a Build is silent or lost writes are unrepaired": a projection that does not pull holds back only the Documents it still holds (B2), and a restore is declared by a person, with deletion judgments paused until it ends (B3′). #408 rewrites them; until then they stay this section's text, and what the api answers is as the note above says.
+Ruled on 2026-12-05 and 2026-12-06 ([ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md), #325), designed and simulated (#406), not written into this document and not built (#408): two passages of this section rest on rules that ADR-0018 replaces. "A Build switch or a repair view can take a `served` fact away, and a `skipped` report belongs to one Build": the platform sees no Build and no switch (C0), and the rulings remove the repair view's uses against drift, after an expired `pending`, after lost writes, after a report given up at 24 hours and before a switch. In a `delete` request, "a Build of the projection that is not retired" and "the judgment is suspended while a Build is silent or lost writes are unrepaired": a projection that does not pull holds back only the Documents it still holds (B2), and a restore is declared by a person, and a Document's deletion judgment waits for an affected projection until it acknowledges that Document again (B3′, its scope set per Document by F5). #408 rewrites them; until then they stay this section's text, and what the api answers is as the note above says.
 
 ```json
 {
@@ -1587,7 +1587,7 @@ the last switch it took (0 for none), and `fact_version`, the highest of its
 facts the platform holds, expired tombstones included until #264 removes them
 (0 for none).
 
-Ruled on 2026-12-05 and 2026-12-06 ([ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md), #325), not designed and not built: a person declares the restore, every acknowledgement of that projection is treated as lost and every Document is offered again, and the projection's query side stays closed until that ends. The start comparison below is replaced. Until the new protocol is written into this section, the text below is what the api does and what an owner follows.
+Ruled on 2026-12-05 and 2026-12-06 ([ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md), #325), not designed and not built: the projection's team declares the restore of its own store (ADR-0018 F7; through a call to the platform's API, F7a), every acknowledgement of that projection is treated as lost and every Document is offered again, and the projection's query side stays closed until that ends. The start comparison below is replaced. Until the new protocol is written into this section, the text below is what the api does and what an owner follows.
 
 **A projection's own database lost or restored.** A projection database
 recreated empty, or restored from a backup, may have lost writes the platform
@@ -1715,7 +1715,7 @@ liveness pause included: an owner keeps a write, from its registration to its
 confirmation, below it (the reference projection ends a run at 600 s); a write
 that outlasts it only causes a `pending_expired` repair.
 
-Ruled on 2026-12-05 and 2026-12-06 ([ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md), #325), not designed and not built: the platform's record is not repaired from a view against drift, after an expired `pending`, after lost writes, after a report given up at 24 hours or before a switch; whether any use remains, such as after a report that the expiry fence stopped (`fenced`), is #406's. A wrong acknowledgement is repaired by fixing the program and declaring that everything be offered again. The owner's rule to resend a report for at most 24 hours and then send a repair view (below, and again under **Readiness changes**) goes with it: a Document that is not acknowledged is offered again. Until the new protocol is written into this section, the text below is what the api does and what an owner follows.
+Ruled on 2026-12-05 and 2026-12-06 ([ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md), #325), designed and simulated (#406), not written into this document and not built (#408): the platform's record is not repaired from a view against drift, after an expired `pending`, after lost writes, after a report given up at 24 hours or before a switch; no use remains in the simulation of #406, whose model has no repair view and no expiry fence. A wrong acknowledgement is repaired by fixing the program and declaring that everything be offered again. The owner's rule to resend a report for at most 24 hours and then send a repair view (below, and again under **Readiness changes**) goes with it: a Document that is not acknowledged is offered again. Until the new protocol is written into this section, the text below is what the api does and what an owner follows.
 
 **Repair views.** A repair view is the Build's whole state captured at one
 moment (DR §5.4): every store entry as `included` and every registration whose
@@ -1774,7 +1774,7 @@ ahead of the platform's clock.
 - A discarded view's pages answer `409` `VIEW_DISCARDED` with the same reason
   when sent again. The owner then captures a fresh view, under a new `view_id`.
 
-Ruled on 2026-12-05 and 2026-12-06 ([ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md), #325), not designed and not built: the declaration by a person stays, and deletion judgments still pause. What follows it changes: every acknowledgement of the affected projections is treated as lost and every Document is offered again, in place of a repair view of every Build and the owner's recovery order. Until the new protocol is written into this section, the text below is what the api does and what an owner follows.
+Ruled on 2026-12-05 and 2026-12-06 ([ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md), #325), designed and simulated (#406), not written into this document and not built (#408): the declaration by a person stays. Deletion judgments no longer pause as a whole: a Document's judgment waits for an affected projection until it acknowledges that Document again (F5). What follows it changes: every acknowledgement of the affected projections is treated as lost and every Document is offered again, in place of a repair view of every Build and the owner's recovery order. Until the new protocol is written into this section, the text below is what the api does and what an owner follows.
 
 **Lost writes.** When the admission database loses committed writes (a
 restore, a point-in-time restore, or a failover that loses commits; DR §5.6,
@@ -1929,7 +1929,7 @@ then they are as
 the delete request shows `applied` then `enforced`, and the Document shows
 `deleted` from the moment the deletion is recorded.
 
-Ruled on 2026-12-05 and 2026-12-06 ([ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md), #325), not designed and not built: two rules of this section are replaced. "No Build that is not retired holds an `included` or `pending` fact of it": the platform knows the projection, not its Builds, and an acknowledged removal means that every copy of its data the team holds is cleared (C0). **No judgment** ("while any Build not retired lacks liveness", "while `writes_unrepaired` lists a Build", the wait after a lost-writes declaration): a projection that does not pull holds back only the Documents it still holds (B2), and a restore is declared by a person, with deletion judgments paused until it ends (B3′). #408 rewrites them; until then they stay this section's text, and **No judgment** is what the CronJob does.
+Ruled on 2026-12-05 and 2026-12-06 ([ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md), #325), designed and simulated (#406), not written into this document and not built (#408): two rules of this section are replaced. "No Build that is not retired holds an `included` or `pending` fact of it": the platform knows the projection, not its Builds, and an acknowledged removal means that every copy of its data the team holds is cleared (C0). **No judgment** ("while any Build not retired lacks liveness", "while `writes_unrepaired` lists a Build", the wait after a lost-writes declaration): a projection that does not pull holds back only the Documents it still holds (B2), and a restore is declared by a person, and a Document's deletion judgment waits for an affected projection until it acknowledges that Document again (B3′, its scope set per Document by F5). #408 rewrites them; until then they stay this section's text, and **No judgment** is what the CronJob does.
 
 | The delete request | The Document | Meaning | Who | Target |
 |---|---|---|---|---|
