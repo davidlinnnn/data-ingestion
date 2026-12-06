@@ -1,0 +1,49 @@
+{
+ "image": "d-iso.png",
+ "kind": "axis",
+ "axis": "date",
+ "values": [
+  {
+   "series": null,
+   "category": "2025-03-01",
+   "x": null,
+   "value": 11
+  },
+  {
+   "series": null,
+   "category": "2025-03-02",
+   "x": null,
+   "value": 13
+  },
+  {
+   "series": null,
+   "category": "2025-03-03",
+   "x": null,
+   "value": 12
+  },
+  {
+   "series": null,
+   "category": "2025-03-04",
+   "x": null,
+   "value": 15
+  },
+  {
+   "series": null,
+   "category": "2025-03-05",
+   "x": null,
+   "value": 16
+  },
+  {
+   "series": null,
+   "category": "2025-03-06",
+   "x": null,
+   "value": 14
+  },
+  {
+   "series": null,
+   "category": "2025-03-07",
+   "x": null,
+   "value": 12
+  }
+ ]
+}

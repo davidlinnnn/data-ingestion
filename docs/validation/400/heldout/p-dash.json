@@ -1,0 +1,15 @@
+{
+ "image": "p-dash.png",
+ "kind": "description",
+ "truth": {
+  "CPU %": {
+   "peak_at": "13:20",
+   "peak": 85
+  },
+  "Requests/s": {
+   "peak_at": "11:40",
+   "peak": 1300
+  },
+  "x_ticks": "10:00 to 16:00 every 2 h"
+ }
+}

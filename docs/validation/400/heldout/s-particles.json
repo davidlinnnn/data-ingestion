@@ -1,0 +1,16 @@
+{
+ "image": "s-particles.jpg",
+ "kind": "description",
+ "scale_bar": {
+  "text": "1 µm",
+  "length_px": 240,
+  "image_width_px": 960
+ },
+ "truth": {
+  "particle_diameter_nm_range": [
+   100,
+   400
+  ],
+  "pattern": "scattered round particles of mixed sizes"
+ }
+}

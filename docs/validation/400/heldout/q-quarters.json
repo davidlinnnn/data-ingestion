@@ -1,0 +1,43 @@
+{
+ "image": "q-quarters.png",
+ "kind": "axis",
+ "axis": "quarter",
+ "values": [
+  {
+   "series": null,
+   "category": "Q1 2024",
+   "x": null,
+   "value": 326
+  },
+  {
+   "series": null,
+   "category": "Q2 2024",
+   "x": null,
+   "value": 336
+  },
+  {
+   "series": null,
+   "category": "Q3 2024",
+   "x": null,
+   "value": 350
+  },
+  {
+   "series": null,
+   "category": "Q4 2024",
+   "x": null,
+   "value": 456
+  },
+  {
+   "series": null,
+   "category": "Q1 2025",
+   "x": null,
+   "value": 476
+  },
+  {
+   "series": null,
+   "category": "Q2 2025",
+   "x": null,
+   "value": 433
+  }
+ ]
+}

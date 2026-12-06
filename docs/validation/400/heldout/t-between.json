@@ -1,0 +1,163 @@
+{
+ "image": "t-between.png",
+ "kind": "axis",
+ "axis": "time, points between ticks",
+ "values": [
+  {
+   "series": "Tool A",
+   "category": "08:00",
+   "x": null,
+   "value": 65
+  },
+  {
+   "series": "Tool A",
+   "category": "09:00",
+   "x": null,
+   "value": 67
+  },
+  {
+   "series": "Tool A",
+   "category": "10:00",
+   "x": null,
+   "value": 64
+  },
+  {
+   "series": "Tool A",
+   "category": "11:00",
+   "x": null,
+   "value": 69
+  },
+  {
+   "series": "Tool A",
+   "category": "12:00",
+   "x": null,
+   "value": 67
+  },
+  {
+   "series": "Tool A",
+   "category": "13:00",
+   "x": null,
+   "value": 66
+  },
+  {
+   "series": "Tool A",
+   "category": "14:00",
+   "x": null,
+   "value": 68
+  },
+  {
+   "series": "Tool A",
+   "category": "15:00",
+   "x": null,
+   "value": 74
+  },
+  {
+   "series": "Tool A",
+   "category": "16:00",
+   "x": null,
+   "value": 78
+  },
+  {
+   "series": "Tool A",
+   "category": "17:00",
+   "x": null,
+   "value": 81
+  },
+  {
+   "series": "Tool A",
+   "category": "18:00",
+   "x": null,
+   "value": 76
+  },
+  {
+   "series": "Tool A",
+   "category": "19:00",
+   "x": null,
+   "value": 74
+  },
+  {
+   "series": "Tool A",
+   "category": "20:00",
+   "x": null,
+   "value": 79
+  },
+  {
+   "series": "Tool B",
+   "category": "08:00",
+   "x": null,
+   "value": 53
+  },
+  {
+   "series": "Tool B",
+   "category": "09:00",
+   "x": null,
+   "value": 52
+  },
+  {
+   "series": "Tool B",
+   "category": "10:00",
+   "x": null,
+   "value": 54
+  },
+  {
+   "series": "Tool B",
+   "category": "11:00",
+   "x": null,
+   "value": 51
+  },
+  {
+   "series": "Tool B",
+   "category": "12:00",
+   "x": null,
+   "value": 52
+  },
+  {
+   "series": "Tool B",
+   "category": "13:00",
+   "x": null,
+   "value": 51
+  },
+  {
+   "series": "Tool B",
+   "category": "14:00",
+   "x": null,
+   "value": 55
+  },
+  {
+   "series": "Tool B",
+   "category": "15:00",
+   "x": null,
+   "value": 56
+  },
+  {
+   "series": "Tool B",
+   "category": "16:00",
+   "x": null,
+   "value": 53
+  },
+  {
+   "series": "Tool B",
+   "category": "17:00",
+   "x": null,
+   "value": 51
+  },
+  {
+   "series": "Tool B",
+   "category": "18:00",
+   "x": null,
+   "value": 46
+  },
+  {
+   "series": "Tool B",
+   "category": "19:00",
+   "x": null,
+   "value": 44
+  },
+  {
+   "series": "Tool B",
+   "category": "20:00",
+   "x": null,
+   "value": 38
+  }
+ ]
+}

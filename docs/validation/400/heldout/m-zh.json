@@ -1,0 +1,79 @@
+{
+ "image": "m-zh.png",
+ "kind": "axis",
+ "axis": "month",
+ "values": [
+  {
+   "series": null,
+   "category": "1月",
+   "x": null,
+   "value": 51
+  },
+  {
+   "series": null,
+   "category": "2月",
+   "x": null,
+   "value": 56
+  },
+  {
+   "series": null,
+   "category": "3月",
+   "x": null,
+   "value": 59
+  },
+  {
+   "series": null,
+   "category": "4月",
+   "x": null,
+   "value": 59
+  },
+  {
+   "series": null,
+   "category": "5月",
+   "x": null,
+   "value": 61
+  },
+  {
+   "series": null,
+   "category": "6月",
+   "x": null,
+   "value": 67
+  },
+  {
+   "series": null,
+   "category": "7月",
+   "x": null,
+   "value": 67
+  },
+  {
+   "series": null,
+   "category": "8月",
+   "x": null,
+   "value": 66
+  },
+  {
+   "series": null,
+   "category": "9月",
+   "x": null,
+   "value": 72
+  },
+  {
+   "series": null,
+   "category": "10月",
+   "x": null,
+   "value": 75
+  },
+  {
+   "series": null,
+   "category": "11月",
+   "x": null,
+   "value": 72
+  },
+  {
+   "series": null,
+   "category": "12月",
+   "x": null,
+   "value": 69
+  }
+ ]
+}

@@ -1,0 +1,12 @@
+{
+ "image": "p-single.png",
+ "kind": "description",
+ "truth": {
+  "peak": {
+   "x_min": 23,
+   "y_c": 412
+  },
+  "x_ticks": "0 to 60 every 10",
+  "baseline_c": 25
+ }
+}

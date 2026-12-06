@@ -1,0 +1,73 @@
+{
+ "image": "d-between.png",
+ "kind": "axis",
+ "axis": "date, points between ticks",
+ "values": [
+  {
+   "series": null,
+   "category": "03/02",
+   "x": null,
+   "value": 94.1
+  },
+  {
+   "series": null,
+   "category": "03/03",
+   "x": null,
+   "value": 92.9
+  },
+  {
+   "series": null,
+   "category": "03/04",
+   "x": null,
+   "value": 92.0
+  },
+  {
+   "series": null,
+   "category": "03/05",
+   "x": null,
+   "value": 93.7
+  },
+  {
+   "series": null,
+   "category": "03/06",
+   "x": null,
+   "value": 94.2
+  },
+  {
+   "series": null,
+   "category": "03/07",
+   "x": null,
+   "value": 93.9
+  },
+  {
+   "series": null,
+   "category": "03/08",
+   "x": null,
+   "value": 94.3
+  },
+  {
+   "series": null,
+   "category": "03/09",
+   "x": null,
+   "value": 94.5
+  },
+  {
+   "series": null,
+   "category": "03/10",
+   "x": null,
+   "value": 94.8
+  },
+  {
+   "series": null,
+   "category": "03/11",
+   "x": null,
+   "value": 94.5
+  },
+  {
+   "series": null,
+   "category": "03/12",
+   "x": null,
+   "value": 94.0
+  }
+ ]
+}
