@@ -29,6 +29,7 @@ from urllib.parse import quote
 import httpx
 
 from kp_sdk import PlatformError, _refused
+from kp_sdk.transport import Transport, repeatable
 
 log = logging.getLogger(__name__)
 
@@ -65,14 +66,16 @@ class ProjectionClient:
         transport: httpx.AsyncBaseTransport | None = None,
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
     ) -> None:
-        self.http = httpx.AsyncClient(
-            base_url=base_url,
-            headers={"authorization": f"Bearer {credential}"},
+        self._transport = Transport(
+            base_url,
+            credential,
+            attempts=attempts,
             timeout=timeout,
             transport=transport,
+            sleep=sleep,
         )
+        self.http = self._transport.http
         self.projection = projection
-        self._attempts, self._sleep = attempts, sleep
         self._long_timeout = timeout if long_timeout is None else long_timeout
 
     async def aclose(self) -> None:
@@ -250,46 +253,24 @@ class ProjectionClient:
     async def _call(
         self, method: str, path: str, check_length: bool = False, **options: Any
     ) -> httpx.Response:
-        """`check_length`: a body short of its Content-Length is repeated like a lost connection."""
-        for attempt in range(1, self._attempts + 1):
-            last = attempt == self._attempts
-            try:
-                response = await self.http.request(method, path, **options)
-                if check_length and response.is_success and _short(response):
-                    raise httpx.ReadError("body shorter than Content-Length")
-            except httpx.TransportError as error:
-                if last:
-                    raise PlatformError(0, "UNREACHABLE", type(error).__name__, None) from error
-                log.warning("%s: %s; repeating", method, type(error).__name__)
-                await self._sleep(2**attempt)
-                continue
-            trace_id = response.headers.get("x-trace-id")
-            retryable = response.status_code == 429 or response.status_code >= 500
-            if retryable and not last and not _content_missing(response):
-                wait = response.headers.get("retry-after", "")
-                log.warning(
-                    "%s: %s; repeating (trace_id %s)", method, response.status_code, trace_id
-                )
-                await self._sleep(int(wait) if wait.isdecimal() else 2**attempt)
-                continue
-            if response.status_code == 409 and _is_position(response):
-                # A status report's 409 is the bare position, not an error (spec §7.3).
-                raise PlatformError(409, "POSITION", "", trace_id, [response.json()])
-            if response.is_error:
-                raise _refused(response, trace_id)
-            return response
-        raise AssertionError("unreachable")
+        """`check_length`: a body short of its Content-Length is repeated like a lost connection.
+        A lost object is not repeated (spec §5.9); a status report's 409 is the bare position,
+        not an error (spec §7.3)."""
+        response = await self._transport.send(method, path, check_length, _repeat, **options)
+        trace_id = response.headers.get("x-trace-id")
+        if response.status_code == 409 and _is_position(response):
+            raise PlatformError(409, "POSITION", "", trace_id, [response.json()])
+        if response.is_error:
+            raise _refused(response, trace_id)
+        return response
+
+
+def _repeat(response: httpx.Response) -> bool:
+    return repeatable(response) and not _content_missing(response)
 
 
 def _q(segment: str) -> str:
     return quote(segment, safe="")
-
-
-def _short(response: httpx.Response) -> bool:
-    # An encoded body's Content-Length is not its decoded size; its SHA-256 still checks it.
-    if "content-encoding" in response.headers:
-        return False
-    return len(response.content) < int(response.headers.get("content-length") or 0)
 
 
 def _unchecked(response: httpx.Response, message: str) -> PlatformError:
