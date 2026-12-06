@@ -30,7 +30,7 @@ LIMIT = 60  # seconds for any workflow to finish: a stuck workflow task hangs, n
 
 
 def platform(clock: Clock) -> FakePlatform:
-    return FakePlatform(wait=WAIT, retry=RETRY, now=clock)
+    return FakePlatform(wait=WAIT, now=clock)
 
 
 async def until(condition: Callable[[], bool]) -> None:
@@ -76,7 +76,7 @@ class Reads(FakePlatform):
     """Counts content reads; the first `done` is lost, as when the worker dies before it."""
 
     def __init__(self, clock: Clock) -> None:
-        super().__init__(wait=WAIT, retry=RETRY, now=clock)
+        super().__init__(wait=WAIT, now=clock)
         self.content_reads, self.lose = 0, 1
 
     async def content(self, uid: str, canonical_revision_id: str):
@@ -207,7 +207,7 @@ class Gated(FakePlatform):
     """Holds the first `confirm` until the test opens the gate: a generation still running."""
 
     def __init__(self, clock: Clock) -> None:
-        super().__init__(wait=WAIT, retry=RETRY, now=clock)
+        super().__init__(wait=WAIT, now=clock)
         self.entered, self.gate = asyncio.Event(), asyncio.Event()
 
     async def confirm(self, works: Sequence[Work]):
