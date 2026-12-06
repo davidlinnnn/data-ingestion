@@ -1173,8 +1173,7 @@ content the design record's ruling of 2026-11-20 takes precedence over Q6b.
 
 Submitted `title` and `source_url` replace the current values. `metadata` replaces
 the whole map; omitted keeps it; `{}` clears it. None of them creates a Source
-Revision. A rejected item applies nothing. Metadata is returned only to the
-owning Source and never reaches projections, agents or filters.
+Revision. A rejected item applies nothing.
 
 Ruled on 2026-10-31 by
 [#76](https://github.com/davidlinnnn/data-ingestion/issues/96#issuecomment-6542094987):
@@ -2442,8 +2441,9 @@ declaration with a lower integer than the last applied is `409`
   was applied, when it is applied again. Last, the migration of the next item
   is applied. *Decided here.*
 - **Upgrading a database from the build before #415.** First the new image on
-  every `api` pod and every CronJob: the new code runs on the schema as it is,
-  and neither reads nor writes the objects the migration drops. Then the
+  every `api` and `dispatcher` pod and every CronJob: the new code runs on the
+  schema as it is, and neither reads nor writes the objects the migration
+  drops. Then the
   `feed-retention` CronJob and the `writes-lost` Job are deleted: their
   commands do not exist. Then, once no pod of the earlier build remains,
   `migrations/0001-remove-protocol-as-built.sql` is applied once, as a one-off
