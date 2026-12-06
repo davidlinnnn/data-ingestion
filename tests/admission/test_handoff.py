@@ -67,7 +67,7 @@ async def confirm(conn, now: datetime, *tokens: str) -> list[handoff.Answer]:
 async def report(conn, now: datetime, token: str, outcome: str = "done") -> handoff.Result:
     error = ERROR if outcome != "done" else None
     item = handoff.ReportItem(token=token, outcome=outcome, error=error)  # type: ignore[arg-type]
-    [result] = await handoff.report(conn, RETRIEVAL, [item], now)
+    [result], _ = await handoff.report(conn, RETRIEVAL, [item], now)
     return result
 
 

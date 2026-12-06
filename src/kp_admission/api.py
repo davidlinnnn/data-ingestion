@@ -974,7 +974,10 @@ def app(
     ) -> JSONResponse:
         """done, skipped or failed per token (§7.4 Reports)."""
         async with pool.connection() as conn:
-            results = await handoff.report(conn, pipeline, body.items, datetime.now(UTC))
+            results, recompute = await handoff.report(conn, pipeline, body.items, datetime.now(UTC))
+            # shortcut: up to 1000 Documents recomputed inside the call, one transaction each
+            # (about 1-3 s); move them to a queue when #99 measures a report near its timeout.
+            await status.refresh(conn, recompute)
         return JSONResponse({"results": [r.model_dump(exclude_none=True) for r in results]})
 
     @handing_off.post("/resets", name="declare_reset", response_model=handoff_declare.Applied)

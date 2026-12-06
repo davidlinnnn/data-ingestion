@@ -695,16 +695,19 @@ def _answer(
 
 async def report(
     conn: AsyncConnection, pipeline: Pipeline, items: list[ReportItem], now: datetime
-) -> list[Result]:
+) -> tuple[list[Result], list[str]]:
     """`report` (§7.4 Reports), per item in order. `done` acknowledges the write its token's
     confirmation let through, and `skipped` a target the owner does not write: `taken` when the
     token's generation is current and its `seq` above the one acknowledged, else `ignored`; a
     `done` whose write was not the last let through is refused `UNCONFIRMED`, a skipped removal
     `REMOVAL_NOT_SKIPPABLE`. `failed` is taken from the current offer's token only and puts
-    the next offer off by the retry interval. A refused or ignored item changes nothing."""
+    the next offer off by the retry interval. A refused or ignored item changes nothing. Also
+    returns the Documents whose readiness the caller recomputes after the commit (§7.4
+    Readiness changes): those of each `done` taken or ignored."""
     projection = pipeline.track
     tokens = await _tokens(conn, projection, [i.token for i in items])
     results: list[Result] = []
+    recompute: set[str] = set()
     logged = []
     async with conn.transaction():
         current, records, before, expired = await _lock(conn, projection, tokens, now)
@@ -712,6 +715,9 @@ async def report(
             r = records.get(t.record_id)
             result = _report(r, t, item, current, now)
             results.append(result)
+            # An ignored `done` is also a resend whose first answer was lost (§7.4).
+            if r is not None and item.outcome == "done" and result.result != "refused":
+                recompute.add(r["document_uid"])
             reason = result.reason or (item.error.reason if item.error else None)
             logged.append(_item(r, t, result.result, reason))
         await _save_changed(conn, records, before, now)
@@ -719,7 +725,7 @@ async def report(
     for item, result in zip(items, results, strict=True):
         reports_received.labels(projection, item.outcome, result.result).inc()
     _log(projection, "report", logged)
-    return results
+    return results, sorted(recompute)
 
 
 def _report(

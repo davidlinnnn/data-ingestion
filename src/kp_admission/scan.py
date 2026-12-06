@@ -20,7 +20,10 @@ Whether a Source Revision may be reopened follows from the last request of it un
 adoption, whoever made it: none, yes; a retryable failure, once the retry interval since it
 has passed; a withdrawn version, at once; a failure that is not retryable, a rejection or a
 success without a candidate, not before the next adoption. No request the scan makes counts
-against a quota."""
+against a quota.
+
+Each run also records the readiness of every live Document (§7.4 Readiness changes): the backstop
+of a recompute a report's call did not finish."""
 
 import logging
 import uuid
@@ -31,7 +34,7 @@ from typing import Any, Literal
 
 from psycopg import AsyncConnection
 
-from kp_admission import adoption, gauges
+from kp_admission import adoption, gauges, status
 from kp_admission.requests import create_process_request, is_withdrawn, main_media_type
 
 # The retry interval after the nth retryable failure of a Source Revision under an adoption:
@@ -122,8 +125,9 @@ async def run(conn: AsyncConnection, now: datetime, pace: int = PACE) -> Counter
     """One run of the scan on an autocommit connection, each Document read on its own and each
     request opened in a transaction that locks its Document first. It opens reruns, then redos,
     then refreshes, while fewer than `pace` requests it made wait for dispatch; no refresh while
-    a redo of a withdrawn version is planned or in flight. Records its
-    gauges and returns how many requests it opened of each kind: rerun, redo, refresh."""
+    a redo of a withdrawn version is planned or in flight. Records each live Document's
+    readiness (status.refresh_live), then its gauges, and returns how many requests it opened of
+    each kind: rerun, redo, refresh."""
     plans: list[tuple[int, str]] = []
     stopped: Counter[str] = Counter()
     retrying: Counter[str] = Counter()
@@ -152,6 +156,7 @@ async def run(conn: AsyncConnection, now: datetime, pace: int = PACE) -> Counter
         if kind := await _open(conn, uid, now, trace_id):
             opened[kind] += 1
             waiting += 1
+    await status.refresh_live(conn)
     await _record(conn, stopped, retrying)
     log.info(
         "scan run",

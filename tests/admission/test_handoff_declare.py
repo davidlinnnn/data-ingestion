@@ -304,7 +304,7 @@ async def test_a_stopped_run_is_resumed_and_each_record_is_offered_once(conn, mo
         )
         for offer in offers:
             assert await handoff.confirm(conn, pipeline, [offer.token], later) == [WRITE]
-            [result] = await handoff.report(
+            [result], _ = await handoff.report(
                 conn, pipeline, [handoff.ReportItem(token=offer.token, outcome="done")], later
             )
             assert result == TAKEN
