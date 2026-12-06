@@ -43,7 +43,7 @@
         held = self.index.get(work.uid)
         mine = (work.resource_id, work.canonical_revision_id, self.pipeline)
         if held and (held.resource_id, held.canonical_revision_id, held.pipeline) == mine:
-            await self.handoff.done([work])  # handed over again: one read, no costly work (A2)
+            await self.handoff.done([work])  # offered again: one read, no costly work (A2)
             return
         served = await self.handoff.content(work.uid, work.canonical_revision_id)
         vector = await asyncio.to_thread(embed, served.body.decode())  # off the event loop

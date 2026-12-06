@@ -75,7 +75,7 @@ class Wiki:
 
     def publish(self, resource_id: str, new: dict[str, tuple[Entry, float]]) -> set[str]:
         """Writes the entries and regenerates the Resource's pages; returns the uids written. A
-        Document removed after it was handed over is left out (D2). Entries not in `new`, a
+        Document removed after it was offered is left out (D2). Entries not in `new`, a
         failed new revision's among them, keep their old content."""
         written = set()
         for uid, (entry, taken_at) in new.items():
@@ -126,7 +126,7 @@ class WikiActivities:
             assert revision is not None
             held = self.wiki.entries.get((resource_id, t.work.uid))
             if held and (held.canonical_revision_id, held.pipeline) == (revision, self.pipeline):
-                new[t.work.uid] = (held, t.at)  # handed over again: no costly work (A2)
+                new[t.work.uid] = (held, t.at)  # offered again: no costly work (A2)
                 continue
             try:
                 body = (await self.handoff.content(t.work.uid, revision)).body
@@ -134,7 +134,7 @@ class WikiActivities:
             except UnicodeDecodeError:
                 unreadable.append(t.work)
                 continue
-            except PlatformError:  # removed meanwhile, or lost: handed over again if still owed
+            except PlatformError:  # removed meanwhile, or lost: offered again if still owed
                 continue
             new[t.work.uid] = (Entry(revision, self.pipeline, text), t.at)
         written = self.wiki.publish(resource_id, new)

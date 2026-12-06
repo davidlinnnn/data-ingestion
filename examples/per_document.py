@@ -2,8 +2,8 @@
 workflow that pulls from the platform. Copy it and replace `Index` and `embed` with your own.
 
 The workflow pulls, runs each removal and write as its own activity and pulls again; several
-workers may run it at once (#325 E3). Temporal's retry is the fast path; the platform's hand-over
-again is the backstop (B4).
+workers may run it at once (#325 E3). Temporal's retry is the fast path; a new offer
+from the platform is the backstop (B4).
 """
 
 import asyncio
@@ -61,7 +61,7 @@ class Index:
         return self.entries.get(uid)
 
     def put(self, uid: str, entry: Entry, taken_at: float) -> bool:
-        """False when the Document was removed after it was handed over: a late write never
+        """False when the Document was removed after it was offered: a late write never
         brings a removed Document back. Your database does this check in the write itself."""
         if self.removed_at.get((uid, entry.resource_id), 0.0) > taken_at:
             return False
@@ -95,7 +95,7 @@ class IndexActivities:
         held = self.index.get(work.uid)
         mine = (work.resource_id, work.canonical_revision_id, self.pipeline)
         if held and (held.resource_id, held.canonical_revision_id, held.pipeline) == mine:
-            await self.handoff.done([work])  # handed over again: one read, no costly work (A2)
+            await self.handoff.done([work])  # offered again: one read, no costly work (A2)
             return
         served = await self.handoff.content(work.uid, work.canonical_revision_id)
         vector = await asyncio.to_thread(embed, served.body.decode())  # off the event loop
@@ -110,7 +110,7 @@ class IndexActivities:
 
     @activity.defn
     async def give_up(self, work: Work, reason: str) -> None:
-        await self.handoff.failed([work], reason)  # handed over again later (B6)
+        await self.handoff.failed([work], reason)  # offered again later (B6)
 
     def activities(self) -> list:
         return [self.take, self.write, self.remove, self.give_up]

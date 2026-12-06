@@ -1,4 +1,4 @@
-"""An in-memory platform that hands Documents to one projection as the #325 rulings say (#407),
+"""An in-memory platform that offers Documents to one projection as the #325 rulings say (#407),
 for owners' unit tests and the examples. It is not the contract: tests written against `Handoff`
 are meant to run against the real api once #408's implementation exists.
 
@@ -37,8 +37,8 @@ class _Entry:
     target: str | None  # the revision owed; None owes a removal
     bulk: bool = False
     acked: object = _NEVER
-    due: float = 0.0  # not handed over before this time
-    handle: str | None = None  # the current hand-over
+    due: float = 0.0  # not offered before this time
+    handle: str | None = None  # the current offer
     held_until: float = 0.0
     failures: int = 0
     row: Row = Row("waiting")
@@ -197,7 +197,7 @@ class FakePlatform:
         entry.handle, entry.row = None, Row("waiting")  # a removal does not wait (D3)
 
     def _held(self, works: Sequence[Work]) -> list[tuple[Work, _Entry]]:
-        """The entries these hand-overs still hold: a report of an expired one is not news."""
+        """The entries these offers still hold: a report of an expired one is not news."""
         pairs = ((w, self._entries.get((w.uid, w.resource_id))) for w in works)
         return [(w, e) for w, e in pairs if e is not None and e.handle == w._handle]
 

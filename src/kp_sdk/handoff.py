@@ -1,13 +1,13 @@
-"""What a projection owner codes against (#407): take the Documents the platform hands this
+"""What a projection owner codes against (#407): take the Documents the platform offers this
 projection, read their Canonical content, report each one. Called from the team's own Temporal
 activities (#325 E2); the platform keeps the handoff state (A3, B4), so the owner keeps no read
 position and the SDK keeps no ledger.
 
-The owner decides the unit and the parallelism (#325, 2026-12-05): `take` hands Documents over one
+The owner decides the unit and the parallelism (#325, 2026-12-05): `take` offers Documents one
 by one with their Resource; a report takes any number of them, so a Resource run reports its
 Documents together at its end (D1, D1′).
 
-Obligations that stay with the owner: a Document handed over again costs one read of the owner's
+Obligations that stay with the owner: a Document offered again costs one read of the owner's
 store (A2: compare `canonical_revision_id` and the owner's own program version, so a declared
 redo is not skipped); an acknowledged removal means every copy the team holds is cleared (C0);
 a late write never puts a removed Document back (D2); the wait configured for the projection
@@ -30,7 +30,7 @@ if TYPE_CHECKING:
 
 
 class Kind(StrEnum):
-    """Why a Document is handed over. `take` hands removals first, then day-to-day updates, then
+    """Why a Document is offered. `take` offers removals first, then day-to-day updates, then
     bulk work (#325 C5)."""
 
     REMOVAL = "removal"  # clear it from every copy the team holds (C0, E5)
@@ -42,7 +42,7 @@ class Kind(StrEnum):
 class Work:
     """One Document handed to this projection: write `canonical_revision_id` for `resource_id`,
     or remove it from `resource_id` (`kind` REMOVAL, revision None). Report it back as it is:
-    the report answers this hand-over."""
+    the report answers this offer."""
 
     uid: str
     resource_id: str
@@ -63,7 +63,7 @@ class Progress:
 class Handoff(Protocol):
     """A projection's connection to the platform. Several workers may share a projection: a
     Document is with one of them at a time (E3). A Document not reported within the projection's
-    configured wait is handed over again (B4, B5)."""
+    configured wait is offered again (B4, B5)."""
 
     async def take(self, limit: int = 1) -> list[Work]:
         """Up to `limit` Documents now owed, removals first; empty when none is."""
@@ -78,7 +78,7 @@ class Handoff(Protocol):
         ...
 
     async def done(self, works: Sequence[Work]) -> None:
-        """Each written as handed over (what is published reflects it, D1′), or each removal
+        """Each written as offered (what is published reflects it, D1′), or each removal
         cleared from every copy (C0). This is the acknowledgement (B4)."""
         ...
 
@@ -88,25 +88,25 @@ class Handoff(Protocol):
         ...
 
     async def failed(self, works: Sequence[Work], reason: str) -> None:
-        """Each failed for `reason`, the owner's own word; handed over again later, each time
+        """Each failed for `reason`, the owner's own word; offered again later, each time
         after a longer interval (B6). An old revision may stay published (D2)."""
         ...
 
     async def working(
         self, works: Sequence[Work], stage: str | None = None, progress: Progress | None = None
     ) -> None:
-        """Each is still in progress: not handed over again for another wait (B5). The Source
+        """Each is still in progress: not offered again for another wait (B5). The Source
         sees `stage` and `progress`."""
         ...
 
     async def redo_all(self) -> None:
-        """Declares "redo everything": every Document is handed over again as BULK (C6). Called
+        """Declares "redo everything": every Document is offered again as BULK (C6). Called
         from the team's release step, never from processing code."""
         ...
 
     async def restored(self) -> None:
         """Declares that the projection's store was restored from a backup: every
-        acknowledgement is taken as lost and every Document, removals included, is handed over
+        acknowledgement is taken as lost and every Document, removals included, is offered
         again (B3′)."""
         ...
 

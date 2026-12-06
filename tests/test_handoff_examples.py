@@ -83,7 +83,7 @@ class Reads(FakePlatform):
         await super().done(works)
 
 
-async def test_a_document_handed_over_again_costs_one_read_of_the_owners_store():
+async def test_a_document_offered_again_costs_one_read_of_the_owners_store():
     clock = Clock()
     fake, index = Reads(clock), Index()
     owner = IndexActivities(fake, index)

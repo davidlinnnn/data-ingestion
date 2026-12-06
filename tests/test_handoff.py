@@ -39,7 +39,7 @@ def owed(works: list[Work]) -> list[tuple[str, Kind, str | None]]:
     return [(w.uid, w.kind, w.canonical_revision_id) for w in works]
 
 
-async def test_a_reported_document_is_not_handed_over_again_until_it_changes(platform, clock):
+async def test_a_reported_document_is_not_offered_again_until_it_changes(platform, clock):
     platform.publish("d1", "r1", "crv-1", b"one")
     [work] = await platform.take(10)
     assert owed([work]) == [("d1", Kind.UPDATE, "crv-1")] and work.resource_id == "r1"
@@ -51,7 +51,7 @@ async def test_a_reported_document_is_not_handed_over_again_until_it_changes(pla
     assert owed(await platform.take(10)) == [("d1", Kind.UPDATE, "crv-2")]
 
 
-async def test_a_silent_document_is_handed_over_again_after_the_wait(platform, clock):
+async def test_a_silent_document_is_offered_again_after_the_wait(platform, clock):
     platform.publish("d1", "r1", "crv-1", b"one")
     await platform.take()
     clock.now += WAIT - 1
@@ -122,7 +122,7 @@ async def test_a_removal_does_not_wait_for_a_document_in_hand_and_the_late_write
     assert await platform.take() == []
 
 
-async def test_reports_of_an_expired_hand_over_leave_the_current_holder_alone(platform, clock):
+async def test_reports_of_an_expired_offer_leave_the_current_holder_alone(platform, clock):
     platform.publish("d1", "r1", "crv-1", b"x")
     [late] = await platform.take()
     clock.now += WAIT
@@ -130,7 +130,7 @@ async def test_reports_of_an_expired_hand_over_leave_the_current_holder_alone(pl
     await platform.failed([late], "BOOM")
     await platform.working([late])
     assert await platform.take() == [] and platform.status("d1", "r1").state == "processing"
-    clock.now += WAIT  # the late `working` did not extend the current hand-over
+    clock.now += WAIT  # the late `working` did not extend the current offer
     assert owed(await platform.take()) == [("d1", Kind.UPDATE, "crv-1")]
     await platform.done([current])  # still true of the store: acknowledged
     assert platform.status("d1", "r1").state == "done"
@@ -161,7 +161,7 @@ async def test_a_document_moved_to_another_resource_owes_a_removal_and_a_write(p
     assert [(w.resource_id, w.kind) for w in works] == [("r1", Kind.REMOVAL), ("r2", Kind.UPDATE)]
 
 
-async def test_redo_all_hands_every_document_over_again_after_removals_and_updates(platform):
+async def test_redo_all_offers_every_document_again_after_removals_and_updates(platform):
     for uid in ("d1", "d2", "d3", "d4"):
         platform.publish(uid, "r1", "crv-1", b"x")
     await platform.done(await platform.take(4))
@@ -177,7 +177,7 @@ async def test_redo_all_hands_every_document_over_again_after_removals_and_updat
     assert platform.status("d1", "r1").state == "done"  # a Source sees no change (C6)
 
 
-async def test_a_declared_restore_hands_over_every_document_and_every_removal_again(platform):
+async def test_a_declared_restore_offers_every_document_and_every_removal_again(platform):
     platform.publish("d1", "r1", "crv-1", b"x")
     platform.publish("d2", "r1", "crv-1", b"x")
     await platform.done(await platform.take(2))
@@ -196,7 +196,7 @@ async def test_a_skipped_document_is_acknowledged(platform):
 
 @pytest.mark.parametrize("wait, control", [(WAIT, False), (0.0, True)])
 def test_two_workers_pulling_at_once_never_hold_the_same_document(wait, control):
-    """The control expires every hand-over at once, so the workers must collide."""
+    """The control expires every offer at once, so the workers must collide."""
     platform = FakePlatform(wait=wait, retry=RETRY)
     for n in range(200):
         platform.publish(f"d{n}", "r1", "crv-1", b"x")
