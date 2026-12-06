@@ -4,6 +4,15 @@ workflow that pulls from the platform. Copy it and replace `Index` and `embed` w
 The workflow pulls, runs each removal and write as its own activity and pulls again; several
 workers may run it at once (#325 E3). Temporal's retry is the fast path; a new offer from the
 platform is the backstop (B4).
+
+Each write is its own confirmed write of one Document: a removal waits for a write's window,
+and a write that asks after the removal is turned away, so the activities need no order. The
+store enforces the deadline itself (see `Index`), and `IndexRun.step` (300 s) must exceed the
+work before `confirm` plus the registered write window. A store write in a thread runs on
+after its attempt times out, and a token whose window is still open gets `write` again with
+the time left: the retry could write and report `done`, which ends the window and lets a
+removal in, while the first attempt's write, still inside its own deadline, lands
+afterwards. With the largest window (300 s), raise `step`.
 """
 
 import asyncio
@@ -40,9 +49,17 @@ class Entry:
 
 class Index:
     """Stand-in for your own store, called off the event loop as `embed` is. A write reads the
-    confirmation's `time_left()` as its transaction opens and takes it as the transaction's
-    timeout, so it lands by then or not at all; below a second it writes nothing and returns
-    False. This stand-in writes at once."""
+    confirmation's `time_left()` as its transaction opens; below a second it writes nothing
+    and returns False. A real store enforces the time left itself, so nothing lands after it.
+    PostgreSQL's `statement_timeout` bounds each statement, not the transaction: before each
+    statement set it transaction-scoped (`SET LOCAL`, or `set_config('statement_timeout', ...,
+    true)`) to the time still left minus a margin for the network, in whole milliseconds, and
+    roll back instead when that is below 1 ms (0 means no limit); before COMMIT read the time
+    left again and roll
+    back when it is below a margin longer than the slowest commit, since the setting is not
+    documented to bound COMMIT. A store whose client-side timeout does not stop the write on
+    the server refuses below a margin longer than its worst write latency instead of one
+    second. This stand-in writes at once."""
 
     def __init__(self) -> None:
         self.entries: dict[str, Entry] = {}
@@ -109,6 +126,7 @@ class IndexActivities:
             await self.report([work], cleared)  # every copy you hold is cleared (C0)
 
     async def report(self, works: list[Work], written: bool) -> None:
+        # the refused items returned are not read: the SDK logs each, and the record stays owed
         if written:
             await self.handoff.done(works)
         else:  # the window passed before the store's transaction opened

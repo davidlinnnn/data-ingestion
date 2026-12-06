@@ -107,7 +107,7 @@ class Reads(FakePlatform):
         return await super().content(uid, canonical_revision_id)
 
     async def done(self, works: Sequence[Work]) -> list[Refused]:
-        if self.lose:
+        if self.lose and works:
             self.lose -= 1
             raise ConnectionError("the worker died before the report")
         return await super().done(works)
@@ -219,15 +219,16 @@ async def test_a_resource_run_asks_first_for_what_it_holds():
 
 
 class Late(FakePlatform):
-    """All but half a second of the write's time passes between `confirm` and the store write."""
+    """`lag` seconds pass between `confirm` and the store write: all but half a second of the
+    write's time unless a test sets it."""
 
     def __init__(self, clock: Clock) -> None:
         super().__init__(wait=WAIT, write_within=WINDOW, now=clock)
-        self.clock = clock
+        self.clock, self.lag = clock, WINDOW - 0.5
 
     async def confirm(self, works: Sequence[Work]) -> list[Confirmation]:
         confirmations = await super().confirm(works)
-        self.clock.now += WINDOW - 0.5
+        self.clock.now += self.lag
         return confirmations
 
 
@@ -242,6 +243,38 @@ async def test_a_write_with_less_than_a_second_left_is_abandoned_and_reported_fa
     fake.clock.now += WAIT
     await WikiActivities(fake, wiki).generate("r1", [Taken(w, 0.0) for w in await fake.take()])
     assert wiki.entries == wiki.pages == {} and fake.status("d1", "r1") == PASSED
+
+
+async def test_a_removal_with_less_than_a_second_left_is_abandoned_and_reported_failed():
+    fake, index, wiki = Late(Clock()), Index(), Wiki()
+    fake.lag = 0
+    fake.publish("d1", "r1", "crv-1", b"one")
+    fake.publish("d2", "r2", "crv-1", b"two")
+    taken = {w.uid: w for w in await fake.take(2)}
+    await IndexActivities(fake, index).write(taken["d1"])
+    await WikiActivities(fake, wiki).generate("r2", [Taken(taken["d2"], 0.0)])
+    fake.delete("d1")
+    fake.delete("d2")
+    fake.lag = WINDOW - 0.5
+    removals = {w.uid: w for w in await fake.take(2)}
+    await IndexActivities(fake, index).remove(removals["d1"])
+    await WikiActivities(fake, wiki).remove(removals["d2"])
+    assert "d1" in index.entries and ("r2", "d2") in wiki.entries
+    assert fake.status("d1", "r1") == fake.status("d2", "r2") == PASSED
+
+
+async def test_one_publish_keeps_the_shortest_deadline_of_its_confirmations():
+    clock = Clock()
+    fake, wiki = Late(clock), Wiki()
+    fake.lag = 0
+    fake.publish("d1", "r1", "crv-1", b"d1 first")
+    fake.publish("d2", "r1", "crv-1", b"d2 first")
+    works = await fake.take(2)
+    await fake.confirm([w for w in works if w.uid == "d1"])  # an earlier attempt let d1 through
+    clock.now += WINDOW - 1.2  # d1 asks again with a second left, d2 with a whole window
+    fake.lag = 0.5
+    await WikiActivities(fake, wiki).generate("r1", [Taken(w, 0.0) for w in works])
+    assert wiki.pages == {} and fake.status("d1", "r1") == fake.status("d2", "r1") == PASSED
 
 
 class Queued(FakePlatform):
@@ -313,6 +346,24 @@ async def test_a_slow_render_does_not_eat_the_write_window_of_a_publish_or_a_rem
     await owner.remove((await fake.take())[0])
     assert wiki.pages[("r1", "overview")] == "d2 first"
     assert fake.status("d1", "r1").state == "removed"
+
+
+async def test_a_resource_run_that_dies_before_done_is_acknowledged_next_time_without_rework():
+    clock = Clock()
+    fake, wiki = Reads(clock), Wiki()
+    owner = WikiActivities(fake, wiki)
+    fake.publish("d1", "r1", "crv-1", b"d1 first")
+    fake.publish("d2", "r1", "crv-1", b"d2 first")
+    with pytest.raises(ConnectionError):  # after the publish
+        await owner.generate("r1", [Taken(w, 0.0) for w in await fake.take(2)])
+    assert wiki.pages[("r1", "overview")] == "d1 first\nd2 first"
+    clock.now += WAIT
+    again = await fake.take(2)
+    assert len(again) == 2
+    await owner.generate("r1", [Taken(w, 0.0) for w in again])
+    assert fake.content_reads == 2  # no costly work the second time
+    assert fake.status("d1", "r1").state == fake.status("d2", "r1").state == "done"
+    assert await fake.take() == []
 
 
 async def test_a_document_the_store_holds_is_acknowledged_after_confirm_with_no_time_check():
@@ -452,6 +503,26 @@ async def test_a_slow_second_render_asks_again_and_publishes_what_was_let_throug
     assert wiki.pages[("r1", "overview")] == "d1 first"
     source.expect_fake_view("d1", "r1", "done")
     assert source.owed(await handoff.take()) == [("d2", Kind.UPDATE, "crv-2")]  # d1 acknowledged
+
+
+async def test_the_pages_without_what_was_not_let_through_keep_the_resources_other_content(
+    handoff, source
+):
+    """d1 and d2 change, d2 again before the first ask: the pages take d1's new text and keep
+    d2's old text and d3 (D2)."""
+    wiki = Wiki()
+    owner = WikiActivities(handoff, wiki)
+    for uid in ("d1", "d2", "d3"):
+        await source.publish(uid, "r1", "crv-1", f"{uid} first".encode())
+    await owner.generate("r1", [Taken(w, 0.0) for w in await handoff.take(3)])
+    await source.publish("d1", "r1", "crv-2", b"d1 second")
+    await source.publish("d2", "r1", "crv-2", b"d2 second")
+    batch = [Taken(w, 0.0) for w in await handoff.take(2)]
+    await source.publish("d2", "r1", "crv-3", b"d2 third")  # not let through at the first ask
+    await owner.generate("r1", batch)
+    assert wiki.pages[("r1", "overview")] == "d1 second\nd2 first\nd3 first"
+    assert source.label(wiki.entries[("r1", "d2")].canonical_revision_id) == "crv-1"
+    source.expect_fake_view("d1", "r1", "done")
 
 
 async def test_a_run_that_changes_again_while_it_renders_is_left_to_the_next_run(monkeypatch):
