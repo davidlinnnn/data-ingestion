@@ -535,8 +535,7 @@ answers as
 Rewritten on 2026-12-06 for [ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md)
 (#408) and not built: the projections' rows and the delete request's rows read
 the handoff records of §7.4. #412 builds the records, #332 and
-#334 the rows. Until then the rows that are built read serving facts and
-attempts, as [this section read before](https://github.com/davidlinnnn/data-ingestion/blob/15cbfb73df25484e26f1f03273a03db898c6726e/docs/design/knowledge-platform-admission-spec.md#55-request-get-v1requestsrequest_id).
+#334 the rows. No request row is built yet.
 
 ```json
 {
@@ -1202,13 +1201,13 @@ and not built as of 2026-12-07: #333 builds §7.1, and
 attention are as
 [these sections read before](https://github.com/davidlinnnn/data-ingestion/blob/a1492c8208bd66d435d33cb8a2a80938201a4007/docs/design/knowledge-platform-admission-spec.md#71-readiness),
 except that since 2026-12-07 (#414) a projection counts from the profile change
-that adds it, with no backfill to wait for.
+that adds it, with no backfill to wait for, and `attention[]` carries canonical
+processing's items only (§7.2).
 
 Rewritten on 2026-12-06 for [ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md)
 (#408) and built on 2026-12-07 (#414): what a projection serves is read from
 its handoff records (§7.4), and a projection counts from the profile change that
-adds it, with no backfill to wait for (ADR-0017). Before then it was the `included` fact of its serving
-Build, as [this section read before](https://github.com/davidlinnnn/data-ingestion/blob/15cbfb73df25484e26f1f03273a03db898c6726e/docs/design/knowledge-platform-admission-spec.md#71-readiness).
+adds it, with no backfill to wait for (ADR-0017).
 
 Required projections are the Source's current `projections`. Only serving within
 the document's current Resource counts. First match:
@@ -1275,11 +1274,8 @@ Document's `attention[]`, as
 Rewritten on 2026-12-06 for [ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md)
 (#408) and not built: a required projection's judgments read its handoff
 records (§7.4); #332 builds them on #412. Since 2026-12-07 (#414) the
-`attention[]` of the interim shape carries canonical processing's items only:
-its projection items and `status_unverified`, which read attempts in a serving
-Build and a Build's liveness as [this section read before](https://github.com/davidlinnnn/data-ingestion/blob/15cbfb73df25484e26f1f03273a03db898c6726e/docs/design/knowledge-platform-admission-spec.md#72-problems-and-where-a-source-sees-them),
-are removed with the Builds, as ADR-0017 removes `attention[]`. Until #332 a
-Source sees no projection's failure, skip or stall.
+`attention[]` of the interim shape carries canonical processing's items only.
+Until #332 a Source sees no projection's failure, skip or stall.
 
 The platform judges the problems below from the reports it holds. A Source
 sees a problem as an error on a request (§5.5), and through it on the
@@ -1753,7 +1749,7 @@ second is left, and the owner abandons the write. *Decided here.*
 |---|---|---|
 | `write` | The token's generation is the projection's current one and its `seq` is the record's, the record is not acknowledged at that `seq` in the projection's current generation, the target computed now is the token's, and no other write of the record is in its window | Writes before its deadline, or abandons the write |
 | `done` | The token's generation is the projection's current one, its `seq` is still the record's, and the record is acknowledged at that `seq` in that generation (`done` or `skipped`) | Drops its work; nothing is owed for it |
-| `discard` | Anything else: a token of an earlier generation, or one whose `seq` is no longer the record's (any raise: a new revision, a deletion, a profile change, a redo), even when that `seq` was acknowledged before the raise; a target that changed and is not raised yet (deleted, superseded, rebound, out of the Knowledge Profile); or another worker's write of the record in its window | Drops its work; the record is offered again when it is still owed |
+| `discard` | Anything else: a token of an earlier generation, or one whose `seq` is no longer the record's (any raise: a new revision, a deletion, a profile change, a redo), even when that `seq` was acknowledged before the raise; a target that changed and is not raised yet (a Knowledge Profile change `declare` has not reached; a deletion, a supersession and a rebind raise the record in their own transaction); or another worker's write of the record in its window | Drops its work; the record is offered again when it is still owed |
 
 The platform judges in the table's terms in this order: the token's generation
 and `seq`, then the acknowledgement, then the target, then another worker's
@@ -2014,9 +2010,11 @@ recomputed in a transaction of its own, so a large fan-out holds no long
 transaction. The recompute follows the call's own commit; a call that ends in an
 error or no answer is sent again, and the resend finishes the recompute. The
 readiness a query answers is computed when it answers; only `since` comes from
-the stored moment. Built on 2026-12-07 (#414) for readiness: `report`
+the stored moment. Built on 2026-12-07 (#414) for readiness: the reports call
 recomputes the Documents of its `done` items, taken or ignored, so a resend
-finishes it, and the scan (§9) is the backstop. A reset and a retirement change
+finishes it; `set-profile` recomputes the Source's Documents; a deletion sets
+its Document's readiness in its own transaction. The scan (§9) corrects any
+other within one run's period. A reset and a retirement change
 no readiness (G1; a retired projection is in no profile), so their recompute,
 which settles requests, is #332's.
 
@@ -2081,9 +2079,7 @@ the delete request shows `applied` then `enforced`, and the Document shows
 Rewritten on 2026-12-06 for [ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md)
 (#408) and built on 2026-12-07 (#414): the judgment reads the handoff
 records of §7.4, and only a declared restore of the platform's database not
-yet applied suspends it platform-wide (§7.4; that stop is #412's). Before
-then `enforce` judged from the serving facts of Builds and paused as
-[this section read before](https://github.com/davidlinnnn/data-ingestion/blob/15cbfb73df25484e26f1f03273a03db898c6726e/docs/design/knowledge-platform-admission-spec.md#8-source-deletion).
+yet applied suspends it platform-wide (§7.4; that stop is #412's).
 
 | The delete request | The Document | Meaning | Who | Target |
 |---|---|---|---|---|
@@ -2170,13 +2166,16 @@ keep their names.
   and the stop shows as the `503` on `/handoff/v1/` and in
   `kp_handoff_declaration_applied`.
 - **Measured** on 2026-11-24 (`docs/validation/98`): `applied` within 35 ms of
-  1000 calls; one `enforce` run judged 1001 deletions in 0.8 s. On 2026-12-07
-  (`docs/validation/414`), on the handoff with the reference projection's
-  1-second pause after an empty pull: from the delete call to "not found" in
-  its query p50 0.49 s, max 0.75 s, and to `enforced` with `enforce` run back
-  to back p50 0.49 s, max 0.76 s, of 20; a deployment adds the CronJob's
-  interval. Not cluster
-  numbers: #99 measures them, and another projection's share is its owner's.
+  1000 calls. On 2026-12-07 (`docs/validation/414`), on the handoff with the
+  reference projection's 1-second pause after an empty pull: from the delete
+  call's return to "not found" in its query p50 0.50 s, max 0.75 s, and to
+  `enforced` with `enforce` run back to back p50 0.50 s, max 0.75 s, of 20;
+  a deployment adds the CronJob's interval. The samples are phase-locked to
+  the pause, so the maximum is not a bound (about one pause more), and one
+  event loop carried the api, the projection and the query. The judgment's run
+  time over many deletions is not measured since it reads the records; #99's
+  capacity runs measure it. Not cluster numbers: #99 measures them, and
+  another projection's share is its owner's.
 - **Rebind.** No move between Resources exists in the pilot, so there is no
   move-out to judge. The rule for it: complete when no record of the old
   Resource is possibly held (§7.4).
@@ -2453,12 +2452,16 @@ declaration with a lower integer than the last applied is `409`
   ran only in TEST, so the switch is made there once, in this order: stop the
   old reference projection and drop its store (its tables `build` and
   `reader`; the new projection refuses to start on them); deploy the platform;
-  run `scan` once, so each Document's readiness is read again from the records;
-  start the new projection, with `KP_PROJECTION_RESET` set to the next Reset
-  number when
+  run `scan` once and let it finish, so each Document's readiness is read again
+  from the records before any new `done` (a first `done` that lands before the
+  scan leaves `since` at its old value); then start the new projection, with
+  `KP_PROJECTION_RESET` set to the next Reset number (the summary's
+  `declarations.reset` plus 1) when
   `SELECT count(*) FROM handoff_record WHERE projection = 'retrieval' AND (acknowledged_seq IS NOT NULL OR possibly_held)`
   is not 0, since a dropped store holds nothing the records may say it holds
-  (§7.4 Declarations). *Decided here.*
+  (§7.4 Declarations). The setting may stay set, since the same number is not
+  applied again, except after the platform's database is rewound to before it
+  was applied, when it is applied again. *Decided here.*
 - Uploads are written to the custody bucket (§5.2, §10). Admission writes source
   files there and deletes those of the items that created no Source Revision,
   with the incomplete uploads under their keys (§6.2); it changes nothing else
@@ -2517,7 +2520,7 @@ declaration with a lower integer than the last applied is `409`
 | The guides (#335) | the document submission guide restated for ADR-0017 | I6, I6a, I6b |
 | I7 Handoff records and calls (#412) | the records, `take`, `working`, `confirm`, `report`, the declarations, `get_summary`, `kp-admission declare` and the handoff gauges (§7.4, §11, §12) | — |
 | I7a SDK client (#413) | `kp_sdk.handoff` over the real api, the declaration calls (§7.4) | I7 |
-| I7b Switch to the records (#414) | readiness's serving part and Source Deletion's judgment read the records, which ends the backfill rule (the backfill route itself goes with I7c); the reference projection takes offers through the SDK; the switch order is §13s (§7.1, §7.4, §8, §13) | I7, I7a |
+| I7b Switch to the records (#414) | readiness's serving part and Source Deletion's judgment read the records, which ends the backfill rule (the backfill route itself goes with I7c); the reference projection takes offers through the SDK; the switch order is §13's (§7.1, §7.4, §8, §13) | I7, I7a |
 | I7c Removal of the protocol as built (#415) | Builds, facts, heartbeats, repair views, `writes-lost`, attempts, backfill, the Change Feed's read route and cursor, and the Document state read (`GET /read/v1/documents/{document_uid}/state`) (§7.4) | I7b |
 | I7d Projection owner guide (#416) | a new guide for owners, from §7.4 and the SDK start guide | I7a |
 
