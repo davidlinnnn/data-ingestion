@@ -1,11 +1,11 @@
 # Knowledge Platform projection owner 指南
 
-**類型：Contract companion。日期：2026-12-07。狀態：協定已寫進規格；平台的紀錄、呼叫與宣告、SDK 的 client、讀紀錄的 readiness 與刪除判定都已實作，api 只回答 ADR-0018 的協定；Source 看到的每個 request、文件與刪除的新狀態還沒實作（第三部分〈現況〉）。**
+**類型：Contract companion。日期：2026-12-07。狀態：協定已寫進規格；平台的紀錄、呼叫與宣告、SDK 的 client、讀紀錄的 readiness 與刪除判定都已實作，projection 的呼叫只有這套協定；Source 看到的每個 request、文件與刪除的新狀態還沒實作（第三部分〈現況〉）。**
 本文是新的 projection owner 指南（#416）。它解釋
 [admission 規格](knowledge-platform-admission-spec.md) §7.4 的 handoff 協定，以及 SDK
 `kp_sdk.handoff` 怎麼用。本文不另立契約：**本文與規格不同的地方，以規格為準。** 實作分在幾張票：
 #412 建平台的紀錄、四個呼叫與宣告，#413 建 SDK 對真的 api 的 client，#414 讓 readiness（每個 projection serve 哪一版）
-與刪除判定讀紀錄、reference projection 用 SDK，#415 移除 ADR-0018 之前的協定與 Change Feed（四張都在 2026-12-07
+與刪除判定讀紀錄、reference projection 用 SDK，#415 讓 api 只留這套協定（四張都在 2026-12-07
 完成）；Source 看到的新狀態是 #332、#333、#334，還沒實作；rebind 的兩筆紀錄是 #205 的事；〈規格未定的地方〉的
 四項由 #433 決定。
 
@@ -1224,7 +1224,6 @@ def platform(clock: Clock) -> FakePlatform:
 | 平台資料庫的 restore 還沒套用時 `enforce` 不判定（y10） | 有（#412） | 無 |
 | readiness 讀的「每個 projection serve 哪一版」與刪除判定讀紀錄；reference projection 用 SDK 拿交付 | 有（#414，2026-12-07） | 無 |
 | rebind 的兩筆紀錄 | 沒有；pilot 沒有 rebind | #205 |
-| ADR-0018 之前的協定與 Change Feed（規格 §14 的 I7c） | 沒有（#415，2026-12-07）：api 不回答它們的路由，projection 不讀 change feed、不回報 cursor | 無 |
 | Source 看到的狀態（ADR-0017：`process` request 的列、readiness 的新值、`deleting` 與 `deleted`） | 沒有 | #332、#333、#334 |
 
 依據：規格 §14 的票表（I7 到 I7d、I6 到 I6b）與各節開頭的實作註記，以及已合併的 #412、#413、#414、#415（2026-12-07）。
