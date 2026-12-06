@@ -420,8 +420,12 @@ table worded it.
 
 The overview is what a reader of the summary reads first; the section summaries stay for a reader
 that needs one section. Read in order, the overview's sentences summarize the document as
-connected text, written for the kind of document it is (the method judges this from the text,
-and no type is delivered), each sentence readable without the one before it (#383). Whether a
+connected text that stands alone, like an abstract, for a reader who has not seen the document,
+each sentence readable without the one before it (#383). Its first sentence says what the
+document is about and what it covers, only as the document's title and text say it: a kind of
+document, a purpose, an audience or a product name only where the title or text states one, and
+no type is delivered (#401). Like every overview sentence, it is judged against the sections it
+rests on and may be rewritten or dropped. Whether a
 large document's overview is split into paragraphs waits for #375's measurement of large
 overviews; today it is one.
 `overview_text` is that text as one string, for a reader that does not join the sentences

@@ -991,7 +991,7 @@ async def test_a_reduce_of_up_to_200_statements_and_its_verify_are_unchanged():
     assert hashlib.sha256(verifies.encode()).hexdigest() == v370
 
 
-def test_the_overview_prompt_fits_the_kind_of_document_and_not_a_papers_template():
+def test_the_overview_prompt_reads_like_an_abstract_and_names_no_kind_the_text_does_not():
     document = {"title": "Recipe change procedure",
                 "sections": [{"heading": "Scope"}, {"heading": "Approval"}]}  # fmt: skip
 
@@ -999,8 +999,13 @@ def test_the_overview_prompt_fits_the_kind_of_document_and_not_a_papers_template
         document, [(0, "Changes need sign-off."), (1, "QA approves within 2 days.")], 5
     ))  # fmt: skip
 
-    assert "paper" not in text.lower() and "the problem, the approach" not in text
-    assert "what kind of document" in text and "in at most 5 sentences" in text
+    # not a paper's template ("paper" is only one of the kinds it may name when the text does)
+    assert "paper_title" not in text and "the problem, the approach" not in text
+    # #401: no judgement of the document's kind; the opening says only what the title and the
+    # statements say, and a kind, purpose, audience or product only when they give it
+    assert "what kind of document" not in text and "in at most 5 sentences" in text
+    assert "like an abstract" in text and "taken from the statements and the title only" in text
+    assert "only when the title or a statement does" in text
     assert "stand alone" in text and "in the language of the statements" in text
     assert "[1] (Scope) Changes need sign-off.\n[2] (Approval) QA approves within 2 days." in text
 

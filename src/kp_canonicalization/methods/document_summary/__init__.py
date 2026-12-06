@@ -570,8 +570,9 @@ def repair_request(
 
 
 def reduce_request(document: dict[str, Any], statements: list[tuple[int, str]], target: int):
-    """An overview of at most target sentences from statements [(section index, text)], written
-    for the kind of document the model judges it to be (#383): no type is given or returned."""
+    """An overview of at most target sentences from statements [(section index, text)] that reads
+    alone like an abstract (#383), its opening sentence saying what the document is about only as
+    the title and the statements say it (#401): no type is given or returned."""
     sections = document["sections"]
     listing = "\n".join(
         f"[{n}] ({sections[i]['heading']}) {text}" for n, (i, text) in enumerate(statements, 1)
@@ -579,10 +580,16 @@ def reduce_request(document: dict[str, Any], statements: list[tuple[int, str]], 
     prompt = (
         f"<document_title>{document['title']}</document_title>\n<statements>\n{listing}\n"
         f"</statements>\n\nWrite an overview of this document in at most {target} sentences, in "
-        "the language of the statements, for a reader who has not seen it. First judge from the "
-        "statements what kind of document it is, then write what a reader of that kind of "
-        "document needs: what it is, what it covers, and its key rules, steps, findings or "
-        "figures. Keep each sentence to about 35 words. Each sentence must stand alone (no "
+        "the language of the statements, for a reader who has not seen it: like an abstract, it "
+        "alone tells that reader what the document is about, what it covers, and its key rules, "
+        "steps, findings or figures. Open with one sentence that says what the document is about "
+        "and what it covers, taken from the statements and the title only (a title such as "
+        "'Description' or 'Overview' names no subject: leave it out), and cite in its sources a "
+        "statement for each thing it names. Call the document a kind of document (a "
+        "guide, manual, procedure, paper), give it a purpose, audience or benefit, or name a "
+        "product, only when the title or a statement does; otherwise say what it describes, "
+        "such as how to deploy or configure something or what a component does. Keep each "
+        "sentence to about 35 words. Each sentence must stand alone (no "
         "pronoun or 'this' that points to an earlier sentence), so that the sentences read in "
         "order as one paragraph and still read well when one is left out. Use only information "
         "in the statements above. For each sentence, list in sources the numbers of the "

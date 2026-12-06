@@ -169,8 +169,11 @@ ARMS = {"old": old_reduce_request, "new": NEW_REDUCE}
 
 
 def prompt_label() -> str:
-    """The new prompt's identity: the sha256 of its request without statements, first 12."""
+    """The new prompt's identity: the sha256 of its request without statements, first 12. Refuses
+    when it is still the old prompt."""
     empty = NEW_REDUCE({"title": "", "sections": []}, [], 5)
+    if empty == old_reduce_request({"title": "", "sections": []}, [], 5):
+        raise SystemExit("the method's reduce_request() is still the old prompt")
     return hashlib.sha256(json.dumps(empty, sort_keys=True).encode()).hexdigest()[:12]
 
 
@@ -217,11 +220,12 @@ async def replay(model, doc: str, document: dict, record: dict, arm: str) -> dic
             "record": out_record}  # fmt: skip
 
 
-def save(phase: str, name: str, result: dict, model) -> None:
-    where = DATA / phase
-    where.mkdir(parents=True, exist_ok=True)
-    calls = [c for c in model.calls if c["doc"] == result["doc"]]
-    (where / f"{name}.json").write_text(json.dumps({**result, "calls": calls}, ensure_ascii=False, indent=1))
+def save(phase: str, name: str, result: dict, model, start: int = 0) -> None:
+    """result and the model's calls for it (from start on) under DATA/phase/name.json."""
+    path = DATA / phase / f"{name}.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    calls = [c for c in model.calls[start:] if c["doc"] == result["doc"]]
+    path.write_text(json.dumps({**result, "calls": calls}, ensure_ascii=False, indent=1))
 
 
 def metered(phase: str, budgets: dict[str, float]):
@@ -248,8 +252,9 @@ async def run_replays(phase: str, jobs: list[tuple[str, str, str]], budget: dict
                     raise SystemExit(f"stop before {name}: {reason}")
                 r352.Meter.doc = doc
                 document, record = stored(doc)
+                start = len(model.calls)
                 result = await replay(model, doc, document, record, arm)
-                save(phase, name, result, model)
+                save(phase, name, result, model, start)
                 print(json.dumps({"name": name, "opening": fate_of(result["record"])["opening"],
                                   "usd": r352.spent_usd()}, ensure_ascii=False), flush=True)  # fmt: skip
     finally:
@@ -309,6 +314,7 @@ def iterate(label: str) -> int:
     if on_line + budgets()["iterate"] / ITERATIONS > budgets()["iterate"]:
         raise SystemExit(f"not started: the iterate line is at US${on_line:.4f} of its budget")
     room("final", "unseen", extra=budgets()["iterate"] / ITERATIONS)
+    prompt_label()
     jobs = []
     for doc in DEV:
         for k in range(1 if doc.startswith("paper-") else SAMPLES_PER_DEV_DOC):
@@ -329,6 +335,7 @@ def final() -> int:
     if (DATA / "final").exists():
         raise SystemExit("the final run exists: it runs once")
     room("final", "unseen")
+    prompt_label()
     docs = MARKDOWN + [f"paper-{p}" for p in PAPERS]
     asyncio.run(run_replays("final", [(d, "new", d) for d in docs], budgets()))
     (DATA / "final/prompt.txt").write_text(prompt_label())
@@ -345,10 +352,12 @@ async def _unseen(chosen: list[str]) -> None:
                     raise SystemExit(f"stop before {doc}: {reason}")
                 r352.Meter.doc = doc
                 document = unseen_document(doc)
+                start = len(model.calls)
                 new = await r375.summarize(model, doc, document)
-                save("unseen", f"new/{doc}", {**new, "arm": "new"}, model)
+                save("unseen", f"new/{doc}", {**new, "arm": "new"}, model, start)
+                start = len(model.calls)
                 old = await replay(model, doc, document, new["record"], "old")
-                save("unseen", f"old/{doc}", old, model)
+                save("unseen", f"old/{doc}", old, model, start)
                 print(json.dumps({"doc": doc, "new": fate_of(new["record"])["opening"],
                                   "old": fate_of(old["record"])["opening"], "usd": r352.spent_usd()}))  # fmt: skip
     finally:
@@ -358,6 +367,7 @@ async def _unseen(chosen: list[str]) -> None:
 def unseen() -> int:
     if (DATA / "unseen").exists():
         raise SystemExit("the unseen run exists: it runs once")
+    prompt_label()
     asyncio.run(_unseen(json.loads(SAMPLES.read_text())["unseen"]["chosen"]))
     (DATA / "unseen/prompt.txt").write_text(prompt_label())
     return 0
