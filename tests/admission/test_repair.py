@@ -22,7 +22,6 @@ from tests.admission.test_serving import (
     included,
     profile,
     registered,
-    seen,
 )
 
 api, pool = test_serving.api, test_serving.pool  # its fixtures
@@ -102,17 +101,12 @@ async def test_a_pending_fact_whose_confirmation_was_lost_is_repaired_to_include
     await aged(conn, uid, "31 minutes")
     stored = (uid, RESOURCE, "crv_1")
     asked = (await beat(api, "wiki", stored)).json()["repair_requested"]
-    pending = await seen(api)
 
     installed = await page(api, "wiki", 1, 1, 1, entry(uid, srv, 1))
-    repaired = await seen(api)
 
     assert asked["reason"] == "pending_expired"
-    assert pending["readiness"] == "not_ready"
     assert installed.json() == {"view": "installed", "repair_requested": None}
     assert await serving.held(conn, uid) == [("wiki", "b1", RESOURCE, "included")]
-    assert repaired["readiness"] == "ready"
-    assert repaired["since"] > pending["since"]
     assert (await beat(api, "wiki", stored)).json() == {"repair_requested": None}
 
 
@@ -201,7 +195,6 @@ async def test_a_lost_removal_is_restated_by_the_view_and_an_old_include_stays_o
     assert removed == []
     assert old.json() == {"fenced": [], "repair_requested": None}
     assert await serving.held(conn, uid) == []
-    assert (await seen(api))["readiness"] == "not_ready"
 
 
 def refusal(response) -> tuple[int, str, dict[str, str]]:
@@ -262,7 +255,7 @@ async def test_a_view_the_expiry_fence_stops_is_discarded_whole(api, conn):
 
 
 async def test_a_key_stored_and_registered_is_pending_and_keeps_serving(api, conn):
-    """DR §5.4: the registration wins; the stored revision still counts for readiness."""
+    """DR §5.4: the registration wins."""
     uid, srv = await document(conn)
     await profile(conn, "retrieval")
     await build(api, "retrieval")
@@ -270,7 +263,6 @@ async def test_a_key_stored_and_registered_is_pending_and_keeps_serving(api, con
     await page(api, "retrieval", 1, 1, 2, entry(uid, srv, 1), entry(uid, srv, 2, "pending"))
 
     assert await serving.held(conn, uid) == [("retrieval", "b1", RESOURCE, "pending")]
-    assert (await seen(api))["readiness"] == "ready"
 
 
 async def test_a_query_during_the_replacement_sees_it_whole(api, conn, pool):
@@ -444,6 +436,5 @@ async def test_an_owner_puts_erased_builds_back_in_order(api, conn):
     assert switched.json() == {"state": "serving", "repair_requested": None}
     assert retired.status_code == 200
     assert await serving.held(conn, uid) == [("retrieval", "b2", RESOURCE, "included")]
-    assert (await seen(api))["readiness"] == "ready"
     assert await serving.writes_unrepaired(conn) == []
     assert REGISTRY.get_sample_value("kp_serving_builds_writes_lost", LABELS) == 0

@@ -113,7 +113,12 @@ async def test_readiness_reads_what_each_projections_record_serves(api, conn):
     stale = await seen(api)
     await accept(conn, uid, srv2)
     owed = await seen(api)  # accepted, not yet acknowledged
-    await worked(api, "retrieval")
+    async with api("retrieval") as http:  # a write over the served revision, let through
+        [offer] = await offers(http)
+        await http.post("/handoff/v1/confirmations", json={"tokens": [offer["token"]]})
+        writing = await seen(api)
+        done = [{"token": offer["token"], "outcome": "done"}]
+        await http.post("/handoff/v1/reports", json={"items": done})
     behind = await seen(api)
     await worked(api, "wiki")
     caught_up = await seen(api)
@@ -131,6 +136,7 @@ async def test_readiness_reads_what_each_projections_record_serves(api, conn):
     assert (owed["readiness"], states(owed), owed["since"]) == (
         "ready_stale", states(stale), stale["since"]
     )  # fmt: skip
+    assert (writing["readiness"], states(writing)) == ("ready_stale", states(stale))
     assert states(behind) == [("retrieval", "ready", "2"), ("wiki", "stale", "1")]
     assert behind["readiness"] == "ready_stale"
     assert caught_up["readiness"] == "ready" and caught_up["since"] > stale["since"]
@@ -149,6 +155,8 @@ async def test_a_write_confirmed_or_in_another_resource_serves_nothing(api, conn
             {"token": offer["token"], "outcome": "done"}
         ]})  # fmt: skip
     acknowledged = await seen(api)
+    await conn.execute("UPDATE source_revision SET source_version = '9'")  # #258's rewrite
+    renumbered = await seen(api)
     await conn.execute(
         "UPDATE document SET resource_id = 's1/other' WHERE document_uid = %s", (uid,)
     )
@@ -156,6 +164,7 @@ async def test_a_write_confirmed_or_in_another_resource_serves_nothing(api, conn
 
     assert (confirmed["readiness"], confirmed["serving"]) == ("not_ready", [])
     assert acknowledged["readiness"] == "ready"
+    assert states(renumbered) == [("retrieval", "ready", "9")]  # read when it answers
     assert (moved["readiness"], moved["serving"]) == ("not_ready", [])
 
 

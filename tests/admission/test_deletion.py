@@ -1,6 +1,6 @@
 """Source Deletion (#98, admission spec §5.8, §8): the admission rules prototype's scenarios 14, 15
-and 19 as acceptance tests over the platform API, and the enforcement judgment (C3) with the #55
-handoff's SC15, SC16 and SC20r; and scenario 4, a resend beside the scan.
+and 19 as acceptance tests over the platform API, the enforcement judgment on the handoff records
+(§7.4, #414) and its gauge, and scenario 4, a resend beside the scan.
 
 Where the prototype differs from the current spec, the spec wins: since ADR-0014 there is no
 serving-time block, so the call applies the deletion and the Document reads `deleted` at once
@@ -43,7 +43,6 @@ from tests.admission.test_serving import (
     PIPELINES,
     build,
     fact,
-    included,
     registered,
 )
 from tests.admission.test_status import credential, digest
@@ -444,11 +443,9 @@ async def test_4_a_platform_failure_resent_and_scanned_has_one_rerun_at_a_time(
         again = of((await hr.post("/v1/batches", json={"items": [A]})).json(), "A")
         scanned = await scan.run(conn, datetime.now(UTC) + timedelta(hours=2))
         await processed(conn, retry["request_id"], "accepted")
-        await build(api, "retrieval")
-        crv = "crv_" + retry["request_id"].removeprefix("req_")
-        srv = of(finalized.json(), "A")["source_revision_id"]
-        published = fact(uid, srv, 1, resource_id="hr-km/hr-all", canonical_revision_id=crv)
-        await included(api, "retrieval", published)
+        now = datetime.now(UTC)
+        [offer] = [o for o in await take(conn, now) if o.document_uid == uid]
+        await acknowledged(conn, offer, now)
         ready = (await hr.get("/v1/documents/A")).json()
 
     assert seen["readiness"] == "not_ready"
