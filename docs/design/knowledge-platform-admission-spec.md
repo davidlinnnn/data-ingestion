@@ -848,7 +848,7 @@ the newest submission stands (`latest`), and the deletion (`deletion`).
   `{"method_version_lag": {"canonical_revision_id", "processing_profile_version",
   "adopted_version"}}`. A lag changes neither readiness nor any error.
 - Readiness reads what the projections serve, from their handoff records
-  (§7.4; not built, #414: until then from their serving facts);
+  (§7.4; built on 2026-12-07, #414);
   until a projection acknowledges a write, a Document with a Canonical Revision
   is `canonical_ready`.
 
@@ -1202,8 +1202,8 @@ attention are as
 [these sections read before](https://github.com/davidlinnnn/data-ingestion/blob/a1492c8208bd66d435d33cb8a2a80938201a4007/docs/design/knowledge-platform-admission-spec.md#71-readiness).
 
 Rewritten on 2026-12-06 for [ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md)
-(#408) and not built (#414): what a projection serves is read from
-its handoff records (§7.4). Until then it is the `included` fact of its serving
+(#408) and built on 2026-12-07 (#414): what a projection serves is read from
+its handoff records (§7.4). Before then it was the `included` fact of its serving
 Build, as [this section read before](https://github.com/davidlinnnn/data-ingestion/blob/15cbfb73df25484e26f1f03273a03db898c6726e/docs/design/knowledge-platform-admission-spec.md#71-readiness).
 
 Required projections are the Source's current `projections`. Only serving within
@@ -1270,9 +1270,12 @@ Document's `attention[]`, as
 
 Rewritten on 2026-12-06 for [ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md)
 (#408) and not built: a required projection's judgments read its handoff
-records (§7.4); #332 builds them on #412. Until then the
-judgments that are built read attempts in a serving Build and a Build's
-liveness, as [this section read before](https://github.com/davidlinnnn/data-ingestion/blob/15cbfb73df25484e26f1f03273a03db898c6726e/docs/design/knowledge-platform-admission-spec.md#72-problems-and-where-a-source-sees-them).
+records (§7.4); #332 builds them on #412. Since 2026-12-07 (#414) the
+`attention[]` of the interim shape carries canonical processing's items only:
+its projection items and `status_unverified`, which read attempts in a serving
+Build and a Build's liveness as [this section read before](https://github.com/davidlinnnn/data-ingestion/blob/15cbfb73df25484e26f1f03273a03db898c6726e/docs/design/knowledge-platform-admission-spec.md#72-problems-and-where-a-source-sees-them),
+are removed with the Builds, as ADR-0017 removes `attention[]`. Until #332 a
+Source sees no projection's failure, skip or stall.
 
 The platform judges the problems below from the reports it holds. A Source
 sees a problem as an error on a request (§5.5), and through it on the
@@ -1527,10 +1530,10 @@ rulings A to E on #325, the mechanics F1 to F8 on #406 and #408, G1 and G2 on
 [#406](https://github.com/davidlinnnn/data-ingestion/issues/406), written here on
 2026-12-06 (#408). Built on 2026-12-07 (#412): the platform's records, the
 calls under `/handoff/v1/` and the declarations; a rebind's two records are
-#205's. Not built: #413 the SDK's client; #414 moves readiness, the deletion
-judgment and the reference projection onto the records; #415 removes the
-protocol as built. Until #414 nothing a Source sees and no judgment reads the
-records, and until #415 the api also answers
+#205's. Readiness and the deletion judgment read the records since 2026-12-07
+(#414). Not built: #413 the SDK's client; #414 moves the reference projection
+onto the records; #415 removes the protocol as built. Until #415 the api also
+answers
 [this section as it read before](https://github.com/davidlinnnn/data-ingestion/blob/15cbfb73df25484e26f1f03273a03db898c6726e/docs/design/knowledge-platform-admission-spec.md#74-projection-reports):
 Builds, facts, heartbeats, repair views, lost writes, attempts, backfill and
 liveness, and the Change Feed with its cursor.
@@ -1602,8 +1605,8 @@ provisional until #99):
 
 `start_deadline_s`, `update_interval_s` and `stages` do not apply to a
 projection: the wait covers a batch window (D3), and silence is judged per
-record (Silence, below). The `api` and `enforce`
-refuse to start on a projection's registration without the three values or
+record (Silence, below). The `api`
+refuses to start on a projection's registration without the three values or
 with `write_window_s` above 300; the other roles do not read them and start.
 *Decided here.* A team changes its values by a pull request to the platform's
 deployment repository, as for the rest of `KP_PIPELINES`. A call without a
@@ -1998,7 +2001,11 @@ recomputed in a transaction of its own, so a large fan-out holds no long
 transaction. The recompute follows the call's own commit; a call that ends in an
 error or no answer is sent again, and the resend finishes the recompute. The
 readiness a query answers is computed when it answers; only `since` comes from
-the stored moment.
+the stored moment. Built on 2026-12-07 (#414) for readiness: `report`
+recomputes the Documents of its `done` items, taken or ignored, so a resend
+finishes it, and the scan (§9) is the backstop. A reset and a retirement change
+no readiness (G1; a retired projection is in no profile), so their recompute,
+which settles requests, is #332's.
 
 **When the platform is down or a call is lost.** While the api is down a
 projection gets no offer and no `write` answer: nothing is written wrongly, and
@@ -2058,11 +2065,10 @@ the delete request shows `applied` then `enforced`, and the Document shows
 `deleted` from the moment the deletion is recorded.
 
 Rewritten on 2026-12-06 for [ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md)
-(#408) and not built (#414): the judgment reads the handoff
+(#408) and built on 2026-12-07 (#414): the judgment reads the handoff
 records of §7.4, and only a declared restore of the platform's database not
-yet applied suspends it platform-wide (§7.4; that stop is built, #412, and
-shows as reason `restore` on the gauge until #414). Until then
-`enforce` judges from the serving facts of Builds and pauses as
+yet applied suspends it platform-wide (§7.4; that stop is #412's). Before
+then `enforce` judged from the serving facts of Builds and paused as
 [this section read before](https://github.com/davidlinnnn/data-ingestion/blob/15cbfb73df25484e26f1f03273a03db898c6726e/docs/design/knowledge-platform-admission-spec.md#8-source-deletion).
 
 | The delete request | The Document | Meaning | Who | Target |
@@ -2105,9 +2111,8 @@ shows as reason `restore` on the gauge until #414). Until then
   the application deletes the document and the security team requests an
   immediate purge through the #56 governance path.
 
-How the pilot does it (#98), with the stored names. Built, except the input of
-the judgment and the alert's reasons, which the note at the head of this
-section dates (#414):
+How the pilot does it (#98), with the stored names. Built; the input of the
+judgment and the alert's reasons on 2026-12-07 (#414):
 `applied` is the state a Source will see as `processing`, `enforced` the one
 it will see as `succeeded`; the CronJob `kp-admission enforce` and its metrics
 keep their names.
@@ -2139,11 +2144,16 @@ keep their names.
 - **Alerting.** `kp_admission_deletions_unenforced{reason}` counts the
   deletions applied more than 10 minutes ago and not yet `enforced`: `held` (a
   record is possibly held), `silent` (held by a projection that has not pulled
-  for 15 minutes) or `reset` (held by a reset not yet acknowledged). Each held
-  deletion past that time is logged with the projections that hold it. The CronJob writes the value to the
+  for 15 minutes) or `reset` (held by a reset not yet acknowledged). A
+  deletion counts once, under the first that holds: `silent`, then `reset`,
+  then `held`. Each held deletion past that time is logged with its reason and
+  the projections that hold it. The CronJob writes the value to the
   database, and the `api` exports it, as with the adoption gauges (§3). While the
   CronJob does not run, the value is stale; a rule on
   `kp_admission_job_last_run_timestamp_seconds{job="enforce"}` (§9) shows it.
+  A declared restore not yet applied is not a reason: while it stops the
+  judgment, a run writes neither the value nor that timestamp, and the stop
+  shows as the `503` on `/handoff/v1/` and in `kp_handoff_declaration_applied`.
 - **Measured** on 2026-11-24 (`docs/validation/98`): `applied` within 35 ms of
   1000 calls; one `enforce` run judged 1001 deletions in 0.8 s. Not cluster
   numbers: #99 measures them, and a projection's share is its owner's.
@@ -2179,7 +2189,9 @@ keep their names.
   or a withdrawn one. A request that waits for projections is not active
   (§5.5), so a slow projection does not hold the scan off a Document. Each run
   also settles the requests whose stored state is `succeeded` and that are not
-  final (§5.5; ADR-0017, not built).
+  final (§5.5; ADR-0017, not built). Each run also records the readiness of
+  every Document not deleted: the backstop of a recompute a call did not
+  finish (§7.4 Readiness changes; #414).
   For the others the first rule that holds decides:
 
   | # | The Document | The scan opens |
