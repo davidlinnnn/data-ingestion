@@ -432,15 +432,15 @@ first included, is judged as the paragraph and list at the end of this section s
 rewritten or dropped. If the first is dropped (unsupported after repair, or citing no statement),
 the method writes a second opening, one more sentence on the document's subject from the same
 statements, and judges it the same way. If the second opening is kept, it is the first entry of
-`overview`. If it is dropped too, or its answers are unusable (invalid, empty or refused),
-`overview` starts with the next kept sentence; if the model service gives no answer to it, or to
-the method's other requests, the summary fails as transient, as for any request. So `overview[0]`
+`overview`. If it is dropped too, or no usable answer comes back (an invalid, empty or
+refused answer, or none from the model service, the overview's deadline included), `overview`
+starts with the next kept sentence. So `overview[0]`
 is not guaranteed to be a sentence on the subject. The content does not say which of these cases
 happened, though the second opening, and the first sentence it replaces, count in the item's
 `signals` (`rewritten`, `dropped`) like any overview sentence. The first sentence is sometimes
 rewritten to cut or fix a clause the text does not support, a known case: on #401's 40 validation
-documents with the DEV model, 3 first sentences were rewritten, all in documents the wording was
-developed on, and none dropped ([#401's validation](../validation/401/README.md)). Whether a
+documents with the DEV model, 3 first sentences were rewritten, all in the 24 documents seen before
+the wording was frozen and none in the 16 held out, and none dropped ([#401's validation](../validation/401/README.md)). Whether a
 large document's overview is split into paragraphs waits for #375's measurement of large
 overviews; today it is one.
 `overview_text` is that text as one string, for a reader that does not join the sentences

@@ -16,7 +16,7 @@ paired comparison does not show B improving on A: B won 4 documents, A won 5, an
 | B6: standalone: every arm-B overview matched, every control not | 40 of 40; 40 controls no match | — | pass |
 
 **How the round ran.** The plan, its samples, its bars and the definition of "improves" were
-committed (`dbe8955f`) and [posted](https://github.com/davidlinnnn/data-ingestion/issues/401#issuecomment-7455807619)
+committed (commit "#401 validation round 2: plan, harness, …"; the branch was rebased since, so commit ids here are those of the time) and [posted](https://github.com/davidlinnnn/data-ingestion/issues/401#issuecomment-7455807619)
 before the first round-2 call.
 
 1. The final run on the 24 seen documents showed B3 exceeded, so I stopped under the plan's
@@ -25,7 +25,7 @@ before the first round-2 call.
    ruling was posted before the continuation's first call.
 3. The continuation ran exactly what the plan held back: the 16 unseen documents, the forced
    control, the standalone readers and matchers, and the paired comparison. The method stayed
-   frozen at v2 (`4c8dc346`, label `ac6356854ae8`), with no new iteration.
+   frozen at v2 (label `ac6356854ae8`, the stable identifier: the sha256 of the guide, reduce and opening requests; commit "iteration v2"), with no new iteration.
 
 **Spend.** DEV spend was **US$8.7279** of the US$10.00 cap, on round 2's own ledger. Round 1
 (a new reduce prompt alone, failed, US$2.1628, its own ledger) is in [round1/](round1/README.md).
@@ -53,11 +53,11 @@ After the statements:
   Fewer than 3 points are accepted.
 - **Record only.** The guide is stored in `overview.guide` in the processing record; the content
   never carries it. A test checks that the kind never reaches the content.
-- **Failure.** If the guide's answers are unusable (invalid, empty or refused), the reduce runs
-  with the generic instruction, the summary completes, and the record holds `{"failed": reason}`.
-  No answer from the service (`SERVICE_UNAVAILABLE`), a platform failure (the request cap) or a
-  bug still ends the Activity, as for any other request; that came from the code review and the
-  third doc review, after the runs, and no run met it.
+- **Failure.** If the guide gets no usable answer (invalid, empty or refused, or none from the
+  service: `SERVICE_UNAVAILABLE`, the overview's deadline included), the reduce runs with the
+  generic instruction, the summary completes, and the record holds `{"failed": reason}`. A
+  platform failure (the request cap) or a bug still ends the Activity (the code review's fix; no
+  run met either case).
 - **Condensing groups** get no guide and keep #383's request byte for byte; its hash is pinned.
 
 **The reduce, old against new.** The title line, the numbered statements and the schema are
@@ -65,7 +65,7 @@ unchanged. With a guide,
 `<overview_guide><kind>…</kind><points><point>…</point></points></overview_guide>` (HTML-escaped)
 follows the statements.
 
-| #383 (old; the stored runs) | #401 (frozen at iteration v2, commit `4c8dc346`) |
+| #383 (old; the stored runs) | #401 (frozen at iteration v2, label `ac6356854ae8`) |
 |---|---|
 | Write an overview of this document in at most N sentences, in the language of the statements, for a reader who has not seen it. First judge from the statements what kind of document it is, then write what a reader of that kind of document needs: what it is, what it covers, and its key rules, steps, findings or figures. Keep each sentence to about 35 words. Each sentence must stand alone (no pronoun or 'this' that points to an earlier sentence), so that the sentences read in order as one paragraph and still read well when one is left out. Use only information in the statements above. For each sentence, list in sources the numbers of the statements it draws on. | Write an overview of this document in at most N sentences, in the language of the statements, for a reader who has not seen it, so that it alone tells that reader what the document is about and its key rules, steps, findings or figures, like an abstract or an introduction. *(With a guide:)* The overview guide above was written by a model from these statements: use it only to choose which points to give and in what order, as far as the statements support them. It is not a source of facts, and its kind is not to be written into a sentence. Open with one sentence on the document's subject itself: name the subject and say what it is, as the statements say it, not what the document does or covers (not 'this document explains how to ...') and not a list of its contents: the sentences after it give those. Name a kind of document, a purpose, an audience or a product only where the title or a statement names it. Keep each sentence to about 35 words. *(Then old's last three sentences, unchanged.)* |
 
@@ -74,7 +74,7 @@ having no valid source, one `opening` request goes out on the same statements. I
 the same verify and repair as any other sentence:
 
 - **Kept:** it becomes the first entry.
-- **Dropped, or unusable answers:** the overview starts with the next kept sentence, and
+- **Dropped, or no usable answer:** the overview starts with the next kept sentence, and
   `overview.opening` in the record says which happened.
 
 The prompt:
@@ -297,9 +297,9 @@ its head noun, in an arm-B overview without it also being in the title or the st
 - **Guide retries.** One guide (B, `p03-apisix-dashboard`) was refused for a kind over its size
   bound, and the stage's retry answered within bounds.
 - **The stop.** I stopped the phase chain before `unseen` under the stop rule.
-- **The continuation** (`unseen`, then `forced`) ran from 21:35 after the user's ruling. It ran
-  at the branch head `fbf48950`. Its only method change since the final run is the review fix in
-  `88393bf8`: a summary goes on only past a `NoAnswer`. The prompts, and therefore the label `ac6356854ae8`, are those of the final run.
+- **The continuation** (`unseen`, then `forced`) ran from 21:35 after the user's ruling. Its only
+  method change since the final run is the code review's fix (commit "#401 review: the summary
+  goes on only past a missing answer"): a bug no longer passes as a failed guide or opening. The prompts, and therefore the label `ac6356854ae8`, are those of the final run.
 - **A harness defect.** The zero-spend gate had run the unseen flow on m05 and u11 against the
   meter's fake, and it wrote those fake answers (27 entries) into the cache that the real
   `unseen` run reads. The first unseen pass therefore served fake chunk and guide answers to
