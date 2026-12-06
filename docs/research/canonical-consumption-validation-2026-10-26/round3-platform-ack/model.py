@@ -23,7 +23,7 @@ round2 = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(round2)
 workload, FAMILIES = round2.workload, round2.FAMILIES
 
-VARIANTS = ['P', 'D-only', 'N-order', 'N-rev', 'N-reg', 'N-reoffer', 'N-window', 'N-wback']
+VARIANTS = ['P', 'D-only', 'N-order', 'N-rev', 'N-reg', 'N-reoffer', 'N-window', 'N-wback', 'N-epoch']
 INVARIANTS = ['S1', 'S1_flipback', 'L0', 'L1', 'L2', 'Lq', 'L5']
 PROJECTIONS = ['retrieval', 'wiki']
 ACK_WAIT, WRITE_WINDOW, RETRY_LIFETIME = 60, 45, 90
@@ -34,7 +34,7 @@ WORKER_KINDS = {'batch', 'start_run', 'finish', 'land', 'extend', 'outbox'}
 
 class Sim:
     def __init__(self, seed=0, variant='P', name='W-real', actions=None,
-                 full_trace=False, faults=True, declare=True):
+                 full_trace=False, faults=True, declare=True, extra_restore=False):
         assert variant in VARIANTS
         self.seed, self.variant, self.name = seed, variant, name
         self.faults, self.declare = faults, declare
@@ -52,7 +52,7 @@ class Sim:
         self.moved_out = set()
         self.projs = {p: dict(copies={'c0': {}}, serving='c0', switched=False, epoch=0, cepoch=0,
                               paused_until=0, lost_until=0, next_pull=None, rr=0, retired=False,
-                              queue={}, batching=set(), locked=set(), query_closed=False)
+                              queue={}, batching=set(), locked=set())
                       for p in PROJECTIONS}
         self.keys = {}
         self.ids = 0
@@ -75,6 +75,13 @@ class Sim:
         self.external_end = max([t for t, _, _ in self.actions] or [0])
         for t, kind, args in self.actions:
             self.at(t, 'action', kind, args)
+        self.extra_restore = extra_restore
+        if extra_restore:   # not a workload action: a declared restore in the middle of the workload
+            self.restore_time = 60 + (seed * 37) % 240
+            self.at(self.restore_time, 'x_extra_restore', PROJECTIONS[seed % 2])
+
+    def x_extra_restore(self, p):
+        self.rewind_platform(p, self.saved['half'], declared=True)
 
     # ---- scheduling, logging --------------------------------------------
     def at(self, t, kind, *args):
@@ -268,7 +275,7 @@ class Sim:
         self.wake(p)
 
     def fresh(self, tok, rec):
-        if tok['epoch'] != self.projs[tok['p']]['epoch']:
+        if tok['epoch'] != self.projs[tok['p']]['epoch'] and self.variant != 'N-epoch':
             return False
         if self.variant == 'N-rev':
             return (tok['rev'] if tok['action'] == 'write' else None) == rec['target']
@@ -330,7 +337,7 @@ class Sim:
         if not self.live(p):
             return
         rec = self.keys[key]
-        if tok['epoch'] != self.projs[p]['epoch']:
+        if tok['epoch'] != self.projs[p]['epoch'] and self.variant != 'N-epoch':
             self.metrics['reports_rejected_epoch'] += 1
             self.log('REJECT report of an earlier restore epoch %s seq=%d' % (key, tok['seq']))
             return
@@ -366,12 +373,13 @@ class Sim:
     def declare_restore(self, p):
         P = self.projs[p]
         P['epoch'] += 1
-        P['query_closed'] = True
         for key, rec in self.keys.items():
             if key[0] != p:
                 continue
             daily = self.owed(rec) and rec['cls'] == 'daily'
-            rec.update(seq=rec['seq'] + 1, confirmed=(rec['seq'] + 1, 'unknown'), acked=None, lease=None,
+            if rec['lease'] is not None and rec['lease']['state'] == 'offered':
+                rec['lease'] = None   # a go already given keeps its window; nothing is offered until it closes
+            rec.update(seq=rec['seq'] + 1, confirmed=(rec['seq'] + 1, 'unknown'), acked=None,
                        k=0, not_before=self.time, since=self.time, restoring=True,
                        cls='removal' if rec['target'] is None else ('daily' if daily else 'bulk'))
         self.metrics['restores_declared'] += 1
@@ -476,11 +484,11 @@ class Sim:
         self.wake(p)
 
     def rewind_platform(self, p, saved, declared):
-        """Round 2's mirror-only rewind: the acknowledgement records go back; stores,
-        sequence numbers, restore epoch and open offers do not."""
+        """The platform's records of one projection go back: sequence number, confirmed write
+        and acknowledgement. Stores, Documents, the restore epoch and open offers do not."""
         for key, rec in self.keys.items():
             if key[0] == p:
-                rec['confirmed'], rec['acked'] = deepcopy(saved.get(key, (None, None)))
+                rec['seq'], rec['confirmed'], rec['acked'] = deepcopy(saved.get(key, (0, None, None)))
         self.metrics['platform_rewinds'] += 1
         self.log('rewind platform records of %s declared=%s' % (p, declared))
         if declared:
@@ -677,7 +685,8 @@ class Sim:
             judged = self.enforced(uid)
             if self.previous.get(uid, False) and not judged:
                 self.metrics['flip_backs'] += 1
-                if any(rec['restoring'] for key, rec in self.keys.items() if key[1] == uid):
+                holders = [rec for key, rec in self.keys.items() if key[1] == uid and self.held(rec)]
+                if all(rec['restoring'] for rec in holders):
                     self.metrics['restore_gate_flips'] += 1
                 else:
                     self.metrics['fact_based_flip_backs'] += 1
@@ -693,12 +702,6 @@ class Sim:
             if judged and stores:
                 self.metrics['S1_boundaries'] += 1
                 self.fail('S1', dict(uid=uid, stores=stores))
-        for key, rec in self.keys.items():
-            if rec['restoring']:
-                break
-        else:
-            for P in self.projs.values():
-                P['query_closed'] = False
 
     def liveness(self):
         for p, P in self.projs.items():
@@ -728,6 +731,9 @@ class Sim:
             if self.docs[uid]['resource'] != resource and not self.enforced(uid, resource):
                 self.fail('L5', dict(uid=uid, resource=resource, scope='moved-out'))
 
+    def snapshot(self):
+        return {key: deepcopy((rec['seq'], rec['confirmed'], rec['acked'])) for key, rec in self.keys.items()}
+
     def step(self):
         self.time, _, kind, args = heapq.heappop(self.q)
         self.steps += 1
@@ -735,7 +741,9 @@ class Sim:
         getattr(self, kind)(*args)
         self.safety()
         if self.time >= 200 and 't200' not in self.saved:
-            self.saved['t200'] = {key: deepcopy((rec['confirmed'], rec['acked'])) for key, rec in self.keys.items()}
+            self.saved['t200'] = self.snapshot()
+        if self.extra_restore and self.time >= self.restore_time // 2 and 'half' not in self.saved:
+            self.saved['half'] = self.snapshot()
         return kind
 
     def run(self, max_steps=30000, horizon=None):
@@ -752,6 +760,7 @@ class Sim:
             assert not any(P['locked'] or P['queue'] for P in self.projs.values())
             self.liveness()
         result = dict(seed=self.seed, variant=self.variant, workload=self.name, declared=self.declare,
+                      extra_restore=self.extra_restore,
                       violations=dict(self.failures), witnesses=self.witnesses, metrics=dict(self.metrics),
                       unknown=self.unknown, steps=self.steps, time=self.time, quiescent=not self.q,
                       workload_hash=self.workload_hash, trace_tail=list(self.trace)[-30:],

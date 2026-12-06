@@ -37,7 +37,7 @@ class Scripted(Sim):
             for copy in P['copies'].values():
                 for key in [k for k in copy if k[0] not in uids]:
                     del copy[key]
-        self.saved['initial'] = {key: (rec['confirmed'], rec['acked']) for key, rec in self.keys.items()}
+        self.saved['initial'] = self.snapshot()
 
     def never_held(self, uid, start):
         """The Document is new to the projection: nothing stored, nothing acknowledged."""
@@ -136,7 +136,7 @@ EXPECTED = {
     'SC18': {'P': set(), 'N-wback': {'S1'}},
     'SC19': {'P': set(), 'N-order': {'S1_flipback'}},
     'SC20r': P_ONLY,
-    'SC20u': P_ONLY,
+    'SC20u': {'P': {'L2'}},
     'NC2': {'P': set(), 'N-reoffer': {'L5'}},
     'SC21': P_ONLY,
     'SC22': {'P': set(), 'N-reoffer': {'Lq'}},
@@ -148,13 +148,18 @@ EXPECTED = {
     'B5-silent': P_ONLY,
     'B6-never-succeeds': P_ONLY,
     'B2-silent-projection': P_ONLY,
+    'B2-offered-never-written': P_ONLY,
     'B3-projection-restore': P_ONLY,
+    'RESTORE-in-window': P_ONLY,
+    'RESTORE-then-delete': P_ONLY,
+    'EPOCH': {'P': set(), 'N-epoch': {'L5'}},
     'C6-redo': P_ONLY,
     'C0-two-copies': P_ONLY,
     'C0-late-write': {'P': set(), 'D-only': {'S1'}},
     'D1-partial': P_ONLY,
     'D1-void': P_ONLY,
     'D3-batch': P_ONLY,
+    'D3-removal': P_ONLY,
     'E3-two-workers': P_ONLY,
     'REBIND': P_ONLY,
     'ABA': {'P': set(), 'N-rev': {'L2'}, 'N-order': set()},
@@ -203,18 +208,21 @@ def scenario(name, variant):
         need = [lambda s: s.metrics['restores_declared'] == (name == 'SC20r') or 'declaration count']
     elif name == 'NC2':     # the removal's acknowledgement is lost; an old write ack arrives
         s = Scripted(variant, uids=('d0',))
-        s.reports[('ack', 'd0')] = [[]]
-        s.at(1, 'action', 'delete', ['d0'])
+        s.reports[('ack', 'd0')] = [[1], []]
+        s.at(1, 'x_revision', 'd0', 50)
+        s.at(10, 'action', 'delete', ['d0'])
         old = dict(p='retrieval', key=('retrieval', 'd0', 'r0'), seq=1, epoch=0, lease=0,
                    action='write', rev=1, redo=False, cls='daily', worker='w0')
-        s.at(5, 'receive', dict(kind='ack', tok=old, p='retrieval'))
-        need = [lambda s: len(s.offers_of('d0')) == 2 or s.variant != 'P' or 'removal not offered twice']
+        s.at(14, 'receive', dict(kind='ack', tok=old, p='retrieval'))
+        need = [lambda s: len([e for e in s.offers_of('d0') if e[3] == 'remove']) == 2 or s.variant != 'P' or 'removal not offered twice',
+                lambda s: s.metrics['acks_old_ignored'] == 1 or s.variant != 'P' or 'old ack not ignored']
     elif name == 'SC21':    # round 2's witness: a confirmed write lands after another key moved on
         s = Scripted(variant)
         s.plan[('retrieval', 'd0')] = [dict(post=5)]
         s.at(9, 'x_revision', 'd0', 50)
         s.at(11, 'action', 'withdraw', ['d2', True])
-        need = [lambda s: s.projs['retrieval']['copies']['c0'] == {('d0', 'r0'): 50} or 'store']
+        need = [lambda s: s.projs['retrieval']['copies']['c0'] == {('d0', 'r0'): 50} or 'store',
+                lambda s: s.metrics['acks_accepted'] == 2 and s.metrics['confirm_go'] == 2 or 'both records not confirmed and acknowledged']
     elif name == 'SC22':    # the page write lands, the worker dies before any ack is sent
         s = Scripted(variant, 'wiki')
         s.crash_after_land = True
@@ -256,28 +264,40 @@ def scenario(name, variant):
                 lambda s: s.metrics['confirm_done'] == 1 or 'the silent worker was not told it is done']
     elif name == 'B6-never-succeeds':
         s = Scripted(variant)
+        s.offer_cap = 1
         s.plan[('retrieval', 'd0')] = [dict(fail=True) for _ in range(40)]
         s.at(10, 'x_revision', 'd0', 50)
-        s.at(10, 'x_revision', 'd2', 60)
+        s.at(40, 'x_revision', 'd2', 60)
 
         def gaps_grow(s):
             times = [entry[0] for entry in s.offers_of('d0')]
             gaps = [b - a for a, b in zip(times, times[1:])]
             return (len(gaps) >= 6 and gaps == sorted(gaps) and gaps[-1] > gaps[0]) or 'gaps %s' % gaps
         need = [gaps_grow,
-                lambda s: s.projs['retrieval']['copies']['c0'][('d2', 'r0')] == 60 or 'd2 held up',
+                lambda s: [e[0] for e in s.offers_of('d2')] == [41] or 'd2 held up: offered at %s' % [e[0] for e in s.offers_of('d2')],
+                lambda s: s.projs['retrieval']['copies']['c0'][('d2', 'r0')] == 60 or 'd2 not written',
                 lambda s: s.row('retrieval', 'd0') == 'failed' or 'row is not failed',
                 lambda s: s.row('retrieval', 'd2') == 'serving' or 'd2 row',
                 lambda s: s.metrics['alerts_never_succeeds'] == 1 or 'no alert']
-    elif name == 'B2-silent-projection':   # d0 is held by wiki, d1 never was
-        s = Scripted(variant, uids=('d0', 'd1'), both=True)
+    elif name == 'B2-silent-projection':   # d0 is held by wiki; d2 is owed to wiki and was never written
+        s = Scripted(variant, both=True)
+        del s.projs['wiki']['copies']['c0'][('d2', 'r0')]
+        s.keys[('wiki', 'd2', 'r0')].update(confirmed=None, acked=None)
         s.at(1, 'action', 'pause', ['wiki', 10 ** 6])
         s.at(10, 'action', 'delete', ['d0'])
-        s.at(10, 'action', 'delete', ['d1'])
+        s.at(10, 'action', 'delete', ['d2'])
         s.at(300, 'x_retire', 'wiki')
-        s.watch = [lambda s: 30 < s.time < 300 and (s.enforced('d0') or not s.enforced('d1'))
-                   and 'while wiki is silent: d0 judged or d1 not judged']
+        s.watch = [lambda s: 30 < s.time < 300 and (s.enforced('d0') or not s.enforced('d2'))
+                   and 'while wiki is silent: d0 judged or d2 not judged']
         need = [lambda s: s.enforced('d0') or 'd0 not judged after the declared retirement']
+    elif name == 'B2-offered-never-written':   # offered, deleted before any go
+        s = Scripted(variant, uids=('d0',))
+        s.never_held('d0', 8)
+        s.plan[('retrieval', 'd0')] = [dict(work=30)]
+        s.at(12, 'action', 'delete', ['d0'])
+        s.watch = [lambda s: s.time >= 12 and not s.enforced('d0') and 'not judged at once',
+                   lambda s: s.stores_holding('d0') and 'written after the deletion']
+        need = [lambda s: s.metrics['confirm_stale'] == 1 or 'the worker was not refused']
     elif name == 'B3-projection-restore':
         s = Scripted(variant)
         backup = dict(s.projs['retrieval']['copies']['c0'])
@@ -287,9 +307,32 @@ def scenario(name, variant):
         s.at(40, 'x_restore_store', backup)
         need = [lambda s: s.metrics['reports_rejected_epoch'] == 1 or 'pre-restore ack not rejected',
                 lambda s: s.metrics['restore_gate_flips'] == 1 or 'no gated flip for d0',
-                lambda s: not s.projs['retrieval']['query_closed'] or 'query side still closed']
-        s.watch = [lambda s: 40 <= s.time and any(r['restoring'] for r in s.keys.values())
-                   and not s.projs['retrieval']['query_closed'] and 'query side open during the pass']
+                lambda s: not s.stores_holding('d0') or 'the restored copy of d0 was not removed']
+    elif name == 'RESTORE-in-window':   # a restore is declared while a confirmed write has not landed
+        s = Scripted(variant, uids=('d0',))
+        s.plan[('retrieval', 'd0')] = [dict(post=30)]
+        s.at(10, 'x_revision', 'd0', 50)
+        s.at(14, 'x_rewind', True)
+        s.at(15, 'action', 'delete', ['d0'])
+        need = [lambda s: s.enforced('d0') or 'not judged',
+                lambda s: s.metrics['reports_rejected_epoch'] == 1 or 'the pre-restore ack was not rejected']
+    elif name == 'RESTORE-then-delete':   # a deletion arrives while the pass is running
+        s = Scripted(variant)
+        s.offer_cap = 1
+        s.at(10, 'x_rewind', True)
+        s.at(11, 'action', 'delete', ['d2'])
+        s.watch = [lambda s: s.enforced('d2') and s.stores_holding('d2') and 'judged while stored']
+        need = [lambda s: s.offer_log[0][1][1] == 'd2' and s.offer_log[0][3] == 'remove' or 'the removal was not first',
+                lambda s: s.enforced('d2') or 'not judged']
+    elif name == 'EPOCH':   # the rewind takes sequence numbers back; an old token then equals a new one
+        s = Scripted(variant, uids=('d0',))
+        s.reports[('ack', 'd0')] = [[1], [8]]
+        s.at(10, 'x_revision', 'd0', 50)
+        s.at(14, 'x_revision', 'd0', 60)
+        s.at(20, 'x_rewind', True)
+        s.at(21, 'action', 'delete', ['d0'])
+        need = [lambda s: s.metrics['reports_rejected_epoch'] == 1 or 'the pre-restore ack was not rejected',
+                lambda s: s.enforced('d0') or 'not judged']
     elif name == 'C6-redo':
         s = Scripted(variant, uids=('d0', 'd2', 'd4', 'd6'))
         s.offer_cap = 1
@@ -300,8 +343,9 @@ def scenario(name, variant):
                    and 'a row changed during the redo']
 
         def order(s):
-            seen = [entry[4] for entry in s.offer_log if entry[0] >= 12]
-            return seen == sorted(seen, key=['removal', 'daily', 'bulk'].index) or 'order %s' % seen
+            seen = [(entry[1][1], entry[4]) for entry in s.offer_log]
+            want = [('d2', 'daily'), ('d4', 'removal'), ('d0', 'bulk'), ('d6', 'bulk')]
+            return seen == want or 'order %s' % seen
         need = [order,
                 lambda s: all(s.runs_of(u) == 1 for u in ('d0', 'd2', 'd6')) or 'not redone exactly once',
                 lambda s: s.metrics['skips_by_one_read'] == 0 or 'a redo was skipped']
@@ -344,6 +388,13 @@ def scenario(name, variant):
         s.at(10, 'x_revision', 'd0', 50)
         need = [lambda s: len(s.offers_of('d0')) == 2 or 'no second offer',
                 lambda s: s.runs_of('d0') == 1 or 'generated twice']
+    elif name == 'D3-removal':   # a removal passes a batch that is still waiting
+        s = Scripted(variant, 'wiki')
+        s.batch_wait['wiki'] = 50
+        s.at(10, 'x_revision', 'd2', 50)
+        s.at(20, 'action', 'delete', ['d0'])
+        s.watch = [lambda s: s.time == 40 and not s.enforced('d0') and 'the removal waited for the batch']
+        need = [lambda s: s.projs['wiki']['copies']['c0'] == {('d2', 'r0'): 50} or 'store']
     elif name == 'E3-two-workers':   # the first holder is silent; both reach the write
         s = Scripted(variant, uids=('d0',))
         s.plan[('retrieval', 'd0')] = [dict(work=72), dict(work=5, post=5)]
