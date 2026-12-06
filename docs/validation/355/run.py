@@ -119,7 +119,7 @@ async def adopt(out: Path, env: dict, client: Client, conn) -> dict:
     apply = [str(REPO / ".venv/bin/kp-admission"), "apply-adoption", "--tenant", TENANT]
     # The control: the same entry without `queues` waits for a d3 queue markdown@1 has not got.
     entry = {k: v for k, v in ADOPTION["text/markdown"].items() if k != "queues"}
-    code, _ = run(out, "apply-adoption", apply, {**env, "KP_ADOPTION": json.dumps(
+    control_code, _ = run(out, "apply-adoption", apply, {**env, "KP_ADOPTION": json.dumps(
         {"text/markdown": entry})})  # fmt: skip
     control = await (await conn.execute(
         "SELECT result, reason FROM adoption_status WHERE media_type = 'text/markdown'"
@@ -142,7 +142,7 @@ async def adopt(out: Path, env: dict, client: Client, conn) -> dict:
         "SELECT media_type, adopted_version, declaration FROM adoption WHERE tenant_id = %s",
         (TENANT,))).fetchall()  # fmt: skip
     return {"promoter_runs": runs, "current_build": current.build_id, "polled_queues": polled,
-            "without_queues": [*control, code] if control else None,
+            "without_queues": [*control, control_code] if control else None,
             "apply_adoption_results": reasons,
             "check_workflow": {"outcome": check.get("outcome"),
                                "candidate_ref": (check.get("candidate") or {}).get("ref")},
@@ -233,6 +233,7 @@ async def document(http, reader, conn, store, out: Path) -> dict:
         and row["read_v1_matches_stored"]
         and row["read_v1_state_current"] == crv
         and "current_revision_changed" in row["feed_kinds"]
+        and row["content_checks"] == "passed"
     )
     return row
 
@@ -358,6 +359,10 @@ async def main(out: Path) -> int:
         and adoption["check_workflow"]["outcome"] == "complete"
         and adoption["check_workflow"]["candidate_ref"]
         and row["pass"]
+        # s01 has seven images: each takes a VLM call, and the summary takes at least one
+        and 1 <= evidence["stand_in_requests"]["gate"]
+        and 8 <= evidence["stand_in_requests"]["document"]
+        and {"picture", "table", "section_header", "text"} <= set(row["content"]["kinds"])
     )
     text = json.dumps(evidence, indent=1, ensure_ascii=False) + "\n"
     (HERE / "evidence.json").write_text(text)
