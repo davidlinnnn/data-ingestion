@@ -4,7 +4,7 @@
 
 **2026-12-03（[ADR-0017](../adr/0017-source-visible-status-states-confirmed-facts.md)，尚未實作）：** Source 看到的狀態重新定義了，本文有三處會跟著改，各處有同一天的註記：backfill 的回報不再影響 readiness（§3.8）；你不處理某份文件時必須回報 `skipped`，否則 Source 的 request 不會結束；`attention` 拿掉，本文提到的 `processing_failed`、`skipped`、`progress_stalled`、`status_unverified` 改成 request 上的錯誤或只給平台看。另外有四件事要先知道（規格 §5.5、§7.2）：(1) 你的 owner 會處理的失敗回報 `failed`，你決定不寫這份文件才回報 `skipped`；(2) `skipped` 屬於一個 Build 與一個 Canonical Revision，換了其中一個要照常再回報；(3) 你回報的 `stage` 名稱、`progress`，以及錯誤的 `domain`、`reason`，Source 之後看得到，不要放別份文件的資訊；(4) projection 登記好、有 serving 的 Build 之後，才請 Source 把它加進 Knowledge Profile，否則那些 Source 的 request 都不會結束。你要呼叫的路由與 SDK 都不變。改寫是 #335。
 
-**2026-12-06（[ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md)，尚未設計與實作）：** handoff 重新裁決了（[#325](https://github.com/davidlinnnn/data-ingestion/issues/325)）：平台替每個 projection 記住每份文件最後確認到哪個版本，沒確認的會再交給你一次，你回報的狀態就是確認。projection 這一側要變薄。會被取代的章節各有同一天的註記：§3.1、§3.2、§3.3、§3.5 到 §3.10，以及 §12.1、§12.2。下列規則散在其他章節（§3.4、§4、§10、§12.2、§12.3），同樣會被取代，以這一段為準，不逐處註記：一筆回報 24 小時送不成功就改送 repair view；`PENDING_MAX` 與被取代的 Build 的保留期；feed 只能有一個 reader；「平台不重送事件」；單獨重試用完次數之後停止、等新事件才重新開始（平台會一再交付）；heartbeat、repair view、Build、backfill 回報、查 Knowledge Profile 與遺失寫入後恢復順序的各條義務；上一段第 (2)、(4) 點裡的 Build。還沒開始寫的團隊，對著「定出 projection SDK 的 owner 介面」（[#407](https://github.com/davidlinnnn/data-ingestion/issues/407)）定出的介面與在記憶體裡運作的假平台寫；以下各節約束的是已經照現行協定運作的 projection。新協定還沒設計，也沒有模擬；在它寫進規格（[#408](https://github.com/davidlinnnn/data-ingestion/issues/408)）之前，本文仍是平台現在的行為。
+**2026-12-06（[ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md)，已設計並模擬（#406），尚未寫進規格與實作（#408））：** handoff 重新裁決了（[#325](https://github.com/davidlinnnn/data-ingestion/issues/325)）：平台替每個 projection 記住每份文件最後確認到哪個版本，沒確認的會再交給你一次，你回報的狀態就是確認。projection 這一側要變薄。projection 之後不再讀 Change Feed、也不保存讀取位置，改成向平台要還欠著的文件（F3）；寫入自己的儲存之前先向平台確認一次的步驟留著（F1）。會被取代的章節各有同一天的註記：§3.1、§3.2、§3.3、§3.5 到 §3.10，以及 §12.1、§12.2。下列規則散在其他章節（§3.4、§4、§10、§12.2、§12.3），同樣會被取代，以這一段為準，不逐處註記：一筆回報 24 小時送不成功就改送 repair view；`PENDING_MAX` 與被取代的 Build 的保留期；feed 只能有一個 reader；「平台不重送事件」；單獨重試用完次數之後停止、等新事件才重新開始（平台會一再交付）；heartbeat、repair view、Build、backfill 回報、查 Knowledge Profile 與遺失寫入後恢復順序的各條義務；上一段第 (2)、(4) 點裡的 Build。還沒開始寫的團隊，對著「定出 projection SDK 的 owner 介面」（[#407](https://github.com/davidlinnnn/data-ingestion/issues/407)）定出的介面與在記憶體裡運作的假平台寫；以下各節約束的是已經照現行協定運作的 projection。新協定已經設計並模擬過（#406），還沒寫進規格，也沒有實作；在它寫進規格（[#408](https://github.com/davidlinnnn/data-ingestion/issues/408)）之前，本文仍是平台現在的行為。
 
 **讀者是 projection owner**：在 LLM-Wiki、RAG 等團隊裡，要把平台的文件變化接進自己服務的開發者。讀完本文，不必讀規格、設計紀錄或程式，就能做出一個符合契約的 projection，不論用 Python SDK，還是直接打 HTTP（例如 TypeScript 服務）。
 
@@ -284,7 +284,7 @@ body = {"count": len(entries), "digest": f"{digest:064x}"}
 
 ### 3.6 repair view
 
-**2026-12-06（[ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md)，尚未設計與實作）：** 平台的紀錄不再用 view 修正；repair view 是否還留下任何用途（例如回報被過期擋板擋下，`fenced`）還沒有裁決（#406）。回報錯了（程式錯誤）的處理方式是修好程式，再宣告「全部重做一次」，平台把每份文件再交一次。一筆回報 24 小時送不成功就改送 view 的規則也隨之取代：沒確認的文件由平台再交。新協定寫進規格之前，本節仍是平台現在的行為，照本節做。
+**2026-12-06（[ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md)，尚未設計與實作）：** 平台的紀錄不再用 view 修正；repair view 不再有任何用途：#406 的模擬沒有 repair view 也通過（這是模擬的結果，不是使用者的裁決）。回報錯了（程式錯誤）的處理方式是修好程式，再宣告「全部重做一次」，平台把每份文件再交一次。一筆回報 24 小時送不成功就改送 view 的規則也隨之取代：沒確認的文件由平台再交。新協定寫進規格之前，本節仍是平台現在的行為，照本節做。
 
 | 問題 | 回答 |
 |---|---|
@@ -382,7 +382,7 @@ body = {"count": len(entries), "digest": f"{digest:064x}"}
 
 ### 3.9 平台遺失寫入之後的恢復
 
-**2026-12-06（[ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md)，尚未設計與實作）：** 仍由平台維運者宣告，刪除判定仍然暫停；之後改成你的每一筆確認都視為遺失，平台把每份文件再交一次，你不必照本節的順序恢復。本節末提到的 [#294](https://github.com/davidlinnnn/data-ingestion/issues/294) 不再需要，已關閉。新協定寫進規格之前，本節仍是平台現在的行為，照本節做。
+**2026-12-06（[ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md)，尚未設計與實作）：** 仍由平台維運者宣告，刪除判定仍然暫停；之後改成你的每一筆確認都視為遺失，平台把每份文件再交一次，你不必照本節的順序恢復。之後的刪除判定是逐份等待（那一份重新確認之前），不是整個平台暫停（F5）。本節末提到的 [#294](https://github.com/davidlinnnn/data-ingestion/issues/294) 不再需要，已關閉。新協定寫進規格之前，本節仍是平台現在的行為，照本節做。
 
 | 問題 | 回答 |
 |---|---|
@@ -1072,7 +1072,7 @@ Wiki 裡一份文件常出現在好幾頁（主題頁、`overview`、`index`）�
 
 ### 12.2 mini-batch：依 Resource 湊批
 
-**2026-12-06（[ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md)，尚未設計與實作）：** 平台不需要知道你是否湊批。文件在你自己的佇列裡等待時，Source 看到 `waiting`，你不必為此回報；你登記的等待時限要涵蓋湊批的時間，否則回報「還在做」；移除不排在湊批後面等。Wiki 以 Resource 的一次生成為單位確認：那一次生成全部完成後才確認。只有現行版本已經在發布出去的頁裡的文件才確認；沒做進去的那一篇回報 `failed`，不能一起確認。本節的 `PENDING_MAX`（從登記到確認的 30 分鐘）會被取代；湊批前等待的 T 現在受 `start_deadline_s` 限制，這個限制是否保留還沒有裁決（#406）。「平台不重送事件」與單獨重試用完次數之後停止的規則也會被取代：沒確認的文件由平台再交。新協定寫進規格之前，本節仍是平台現在的行為，照本節做。
+**2026-12-06（[ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md)，尚未設計與實作）：** 平台不需要知道你是否湊批。文件在你自己的佇列裡等待時，Source 看到 `waiting`，你不必為此回報；你登記的等待時限要涵蓋湊批的時間，否則回報「還在做」；移除不排在湊批後面等。Wiki 以 Resource 的一次生成為單位確認：那一次生成全部完成後才確認。只有現行版本已經在發布出去的頁裡的文件才確認；沒做進去的那一篇回報 `failed`，不能一起確認。本節的 `PENDING_MAX`（從登記到確認的 30 分鐘）會被取代；湊批前等待的 T 現在受 `start_deadline_s` 限制，這個限制是否保留還沒有裁決（#408）。「平台不重送事件」與單獨重試用完次數之後停止的規則也會被取代：沒確認的文件由平台再交。新協定寫進規格之前，本節仍是平台現在的行為，照本節做。
 
 正式的 LLM-Wiki 以 Resource 為單位建頁，一次生成要幾分鐘，所以不在每個事件都重寫一頁，而是等同一個 Resource 湊到一批再生成（使用者 2026-12-01 的需求）。現有的 feed、cursor 與回報做得到，不需要新的呼叫：DR A3 允許事件交給可持久的佇列之後就回報 cursor，DR B4 把 mini-batch 列為一個 Build 裡的 commit 單位。
 
@@ -1148,7 +1148,7 @@ Wiki 裡一份文件常出現在好幾頁（主題頁、`overview`、`index`）�
 
 ### 12.3 義務檢查表
 
-**2026-12-06（[ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md)，尚未設計與實作）：** 本表有幾條會被取代，見文首 2026-12-06 的註記：第 1、8、10、16、48 條，以及「heartbeat 與 repair view」、「Build」、「平台遺失寫入、cursor 倒回」三組（第 19 到 37 條）裡關於 heartbeat、repair view、Build 與恢復順序的義務；其中 cursor 會怎樣還沒有裁決（#406）。新協定寫進規格之前，本表仍是平台現在的義務，照本表做。
+**2026-12-06（[ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md)，尚未設計與實作）：** 本表有幾條會被取代，見文首 2026-12-06 的註記：第 1、8、10、16、48 條，以及「heartbeat 與 repair view」、「Build」、「平台遺失寫入、cursor 倒回」三組（第 19 到 37 條）裡關於 heartbeat、repair view、Build 與恢復順序的義務；cursor 的義務也會被取代：projection 不再讀 Change Feed、不保存讀取位置，改成向平台要還欠著的文件（F3）。新協定寫進規格之前，本表仍是平台現在的義務，照本表做。
 
 做完一個 projection 之後逐條對照。每條連到說明它的那一節，那一節有完整的「什麼時候做、平台怎麼回、失敗怎麼辦」；本表只列義務本身、要持久化的狀態與回報時機。「驗證」欄的測試都在 `tests/admission/`，沒有測試的標**未驗證**。
 

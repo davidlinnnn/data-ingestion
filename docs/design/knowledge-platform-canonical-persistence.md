@@ -206,7 +206,7 @@ flowchart LR
 
 ### 7.2 還原之後的語意
 
-**2026-12-06（[ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md)，尚未設計與實作）：** 還原改成由人宣告：受影響的 projection 的每一筆確認都視為遺失，平台把每份文件再交一次，完成之前暫停刪除判定（[#325](https://github.com/davidlinnnn/data-ingestion/issues/325)）。下面放行條件 2 的「對所有 Build 的修復」會被取代。同一個條件的 cursor 退回是否還需要，取決於交付與 Change Feed 的 cursor 的關係，還沒有設計（#406）。新協定寫進規格（#408）之前，本節仍是現在的規則。
+**2026-12-06（[ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md)，尚未設計與實作）：** 還原改成由人宣告：受影響的 projection 的每一筆確認都視為遺失，平台把每份文件再交一次；每份文件在重新確認之前，它的刪除判定逐份等待，不是整個平台暫停（F5，見 ADR-0018；討論紀錄 [#325](https://github.com/davidlinnnn/data-ingestion/issues/325)）。下面放行條件 2 的「對所有 Build 的修復」會被取代。同一個條件的 cursor 退回也會被取代：projection 不再讀 Change Feed、不保存讀取位置（F3），宣告還原之後由平台把每份文件再交一次。新協定寫進規格（#408）之前，本節仍是現在的規則。
 
 資料庫與物件儲存各自還原，不會一起回到同一個時間點。還原的程序在 #78（C12、C26）；這裡是本文件的規則在還原之後怎麼收斂。
 
