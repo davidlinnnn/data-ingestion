@@ -541,6 +541,53 @@ async def test_a_finalized_revision_makes_a_ready_document_stale_from_that_momen
     assert states(stale) == [("retrieval", "stale", "1")]
 
 
+async def test_a_document_written_over_keeps_its_served_revision_until_confirmed(api, conn):
+    """While a projection writes a new revision over the one it serves, the `pending` fact keeps
+    the revision served and holds the Document until the write is confirmed."""
+    uid, srv = await document(conn)
+    await accepted(conn, uid, srv)
+    await profile(conn, "retrieval")
+    await build(api, "retrieval")
+    await included(api, "retrieval", fact(uid, srv, 1))
+    await revised(conn, uid, "srv_2")
+    await accepted(conn, uid, "srv_2", "crv_2")
+    await registered(api, "retrieval", fact(uid, "srv_2", 2, canonical_revision_id="crv_2"))
+    writing = await mirrored(conn, uid)
+    held = await serving.held(conn, uid)
+    await included(api, "retrieval", fact(uid, "srv_2", 3, canonical_revision_id="crv_2"))
+
+    assert writing == ("pending", "srv_2", srv)
+    assert held == [("retrieval", "b1", RESOURCE, "pending")]
+    assert await mirrored(conn, uid) == ("included", "srv_2", None)
+
+
+async def test_an_abandoned_write_over_a_served_revision_reports_what_the_store_holds(api, conn):
+    uid, srv = await document(conn)
+    await accepted(conn, uid, srv)
+    await profile(conn, "retrieval")
+    await build(api, "retrieval")
+    await included(api, "retrieval", fact(uid, srv, 1))
+    await revised(conn, uid, "srv_2")
+    await accepted(conn, uid, "srv_2", "crv_2")
+    await registered(api, "retrieval", fact(uid, "srv_2", 2, canonical_revision_id="crv_2"))
+
+    await included(api, "retrieval", fact(uid, srv, 3))  # the write failed; srv_1 is stored
+
+    assert await mirrored(conn, uid) == ("included", srv, None)
+    assert await serving.held(conn, uid) == [("retrieval", "b1", RESOURCE, "included")]
+
+
+async def mirrored(conn, uid: str) -> tuple:
+    """The mirror's fact of the Document: (state, source_revision_id, served_source_revision_id)."""
+    cursor = await conn.execute(
+        "SELECT state, source_revision_id, served_source_revision_id FROM serving_fact"
+        " WHERE document_uid = %s",
+        (uid,),
+    )
+    [row] = await cursor.fetchall()
+    return tuple(row)
+
+
 async def test_a_build_writing_over_served_revisions_keeps_its_coverage(api, conn):
     """The coverage gate counts what a Build serves, so a rewrite under way does not fail it."""
     uid, srv = await document(conn)
