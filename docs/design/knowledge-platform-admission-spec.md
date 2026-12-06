@@ -532,7 +532,7 @@ answers as
 
 Rewritten on 2026-12-06 for [ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md)
 (#408) and not built: the projections' rows and the delete request's rows read
-the handoff records of §7.4. {#HANDOFF_PLATFORM} builds the records, #332 and
+the handoff records of §7.4. #412 builds the records, #332 and
 #334 the rows. Until then the rows that are built read serving facts and
 attempts, as [this section read before](https://github.com/davidlinnnn/data-ingestion/blob/15cbfb73df25484e26f1f03273a03db898c6726e/docs/design/knowledge-platform-admission-spec.md#55-request-get-v1requestsrequest_id).
 
@@ -845,7 +845,7 @@ the newest submission stands (`latest`), and the deletion (`deletion`).
   `{"method_version_lag": {"canonical_revision_id", "processing_profile_version",
   "adopted_version"}}`. A lag changes neither readiness nor any error.
 - Readiness reads what the projections serve, from their handoff records
-  (§7.4; not built, {#HANDOFF_SWITCH}: until then from their serving facts);
+  (§7.4; not built, #414: until then from their serving facts);
   until a projection acknowledges a write, a Document with a Canonical Revision
   is `canonical_ready`.
 
@@ -1200,7 +1200,7 @@ attention are as
 [these sections read before](https://github.com/davidlinnnn/data-ingestion/blob/a1492c8208bd66d435d33cb8a2a80938201a4007/docs/design/knowledge-platform-admission-spec.md#71-readiness).
 
 Rewritten on 2026-12-06 for [ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md)
-(#408) and not built ({#HANDOFF_SWITCH}): what a projection serves is read from
+(#408) and not built (#414): what a projection serves is read from
 its handoff records (§7.4). Until then it is the `included` fact of its serving
 Build, as [this section read before](https://github.com/davidlinnnn/data-ingestion/blob/15cbfb73df25484e26f1f03273a03db898c6726e/docs/design/knowledge-platform-admission-spec.md#71-readiness).
 
@@ -1273,7 +1273,7 @@ Document's `attention[]`, as
 
 Rewritten on 2026-12-06 for [ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md)
 (#408) and not built: a required projection's judgments read its handoff
-records (§7.4); #332 builds them on {#HANDOFF_PLATFORM}. Until then the
+records (§7.4); #332 builds them on #412. Until then the
 judgments that are built read attempts in a serving Build and a Build's
 liveness, as [this section read before](https://github.com/davidlinnnn/data-ingestion/blob/15cbfb73df25484e26f1f03273a03db898c6726e/docs/design/knowledge-platform-admission-spec.md#72-problems-and-where-a-source-sees-them).
 
@@ -1523,10 +1523,10 @@ again on 2026-12-06 by ADR-0018: the handoff of §7.4.
 Ruled on 2026-12-05 and 2026-12-06 ([ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md):
 rulings A to E on #325, the mechanics F1 to F8 on #406 and #408), simulated in
 [#406](https://github.com/davidlinnnn/data-ingestion/issues/406), written here on
-2026-12-06 (#408), and not built: {#HANDOFF_PLATFORM} builds the platform's records,
-the four calls and the declarations; {#HANDOFF_SDK} the SDK's client;
-{#HANDOFF_SWITCH} moves readiness, the deletion judgment and the reference
-projection onto the records; {#HANDOFF_REMOVAL} removes the protocol as built. Until then the api answers, and an owner follows,
+2026-12-06 (#408), and not built: #412 builds the platform's records,
+the four calls and the declarations; #413 the SDK's client;
+#414 moves readiness, the deletion judgment and the reference
+projection onto the records; #415 removes the protocol as built. Until then the api answers, and an owner follows,
 [this section read before](https://github.com/davidlinnnn/data-ingestion/blob/15cbfb73df25484e26f1f03273a03db898c6726e/docs/design/knowledge-platform-admission-spec.md#74-projection-reports):
 Builds, facts, heartbeats, repair views, lost writes, attempts, backfill and
 liveness, and the Change Feed with its cursor.
@@ -1630,7 +1630,7 @@ Feed. *Decided here.*
 
 **The Change Feed.** A projection no longer reads it and reports no cursor
 (F3): the read route and the cursor report leave the contract when
-{#HANDOFF_REMOVAL} removes the protocol as built. The platform derives what is
+#415 removes the protocol as built. The platform derives what is
 owed from the records, not from the feed. Whether the platform keeps writing
 feed entries is not part of any contract. ADR-0009's decision against a broker
 and its revisit triggers stand. *Decided here.*
@@ -1879,7 +1879,7 @@ the delete request shows `applied` then `enforced`, and the Document shows
 `deleted` from the moment the deletion is recorded.
 
 Rewritten on 2026-12-06 for [ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md)
-(#408) and not built ({#HANDOFF_SWITCH}): the judgment reads the handoff
+(#408) and not built (#414): the judgment reads the handoff
 records of §7.4, and nothing suspends it platform-wide. Until then
 `enforce` judges from the serving facts of Builds and pauses as
 [this section read before](https://github.com/davidlinnnn/data-ingestion/blob/15cbfb73df25484e26f1f03273a03db898c6726e/docs/design/knowledge-platform-admission-spec.md#8-source-deletion).
@@ -2294,11 +2294,11 @@ declaration with a lower integer than the last applied is `409`
 | I6a The Document a Source sees (#333) | the record and `/status` routes, the readiness values, `canonical`, `serving`, `latest`, the list's filters and `needs_source_action`, the end of the backfill rule (§5.6, §5.7, §7.1; ADR-0017; the backfill route itself goes with I7c) | I6 |
 | I6b Deletion as a Source sees it (#334) | `processing` and `succeeded`, `deleting` and `deleted`, the delete request's rows and `DELETION_STALLED`, `deletion`, the 30 days counted from the judgment (§5.5, §5.6, §5.8, §8, §11; ADR-0017) | I6a, I7 |
 | The guides (#335) | the document submission guide restated for ADR-0017 | I6, I6a, I6b |
-| I7 Handoff records and calls ({#HANDOFF_PLATFORM}) | the records, `take`, `working`, `confirm`, `report`, the declarations, `get_summary`, `kp-admission declare` and the handoff gauges (§7.4, §11, §12) | — |
-| I7a SDK client ({#HANDOFF_SDK}) | `kp_sdk.handoff` over the real api, the declaration calls (§7.4) | I7 |
-| I7b Switch to the records ({#HANDOFF_SWITCH}) | readiness's serving part and Source Deletion's judgment read the records; the reference projection takes offers through the SDK (§7.1, §7.4, §8) | I7, I7a |
-| I7c Removal of the protocol as built ({#HANDOFF_REMOVAL}) | Builds, facts, heartbeats, repair views, `writes-lost`, attempts, backfill, the Change Feed's read route and cursor (§7.4) | I7b |
-| I7d Projection owner guide ({#OWNER_GUIDE}) | a new guide for owners, from §7.4 and the SDK start guide | I7a |
+| I7 Handoff records and calls (#412) | the records, `take`, `working`, `confirm`, `report`, the declarations, `get_summary`, `kp-admission declare` and the handoff gauges (§7.4, §11, §12) | — |
+| I7a SDK client (#413) | `kp_sdk.handoff` over the real api, the declaration calls (§7.4) | I7 |
+| I7b Switch to the records (#414) | readiness's serving part and Source Deletion's judgment read the records; the reference projection takes offers through the SDK (§7.1, §7.4, §8) | I7, I7a |
+| I7c Removal of the protocol as built (#415) | Builds, facts, heartbeats, repair views, `writes-lost`, attempts, backfill, the Change Feed's read route and cursor (§7.4) | I7b |
+| I7d Projection owner guide (#416) | a new guide for owners, from §7.4 and the SDK start guide | I7a |
 
 The dependencies follow the tracker's edges as of 2026-11-19, when #97 was split
 into I3, I3a and I3b, without the
