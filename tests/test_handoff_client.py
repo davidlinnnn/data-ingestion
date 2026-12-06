@@ -3,14 +3,17 @@ does not show, read off a recording transport. Its behaviour against the real ap
 tests/test_handoff.py's."""
 
 import asyncio
+import copy
 import json
+import pickle
 import time
 
 import httpx
 import pytest
+from temporalio.converter import DataConverter
 
 from kp_sdk import PlatformError
-from kp_sdk.handoff import Answer, Declared, Handoff, Kind, Summary, Work
+from kp_sdk.handoff import Answer, Confirmation, Declared, Handoff, Kind, Summary, Work
 from kp_sdk.handoff_client import HandoffClient
 
 
@@ -30,7 +33,10 @@ class Recording:
         return self.answers[request.url.path]
 
 
-def client(recording: Recording) -> Handoff:  # the client is one
+IS_ONE: type[Handoff] = HandoffClient  # the client implements the owner interface
+
+
+def client(recording: Recording) -> HandoffClient:
     return HandoffClient(
         "http://api", "credential", "wiki", transport=httpx.MockTransport(recording)
     )
@@ -42,42 +48,42 @@ def works(n: int) -> list[Work]:
 
 async def test_failed_and_skipped_send_the_error_block_filled_from_the_owners_reason():
     recording = Recording()
-    sdk = client(recording)
-    await sdk.failed(works(1), "UNREADABLE")
-    await sdk.skipped(works(1), "EMPTY", "source")
-    await sdk.done(works(1))
-    [failed, skipped, done] = [body["items"][0] for _, body in recording.sent]  # type: ignore[index]
-    assert failed == {
-        "token": "token-0",
-        "outcome": "failed",
-        "error": {
+    async with client(recording) as sdk:
+        await sdk.failed(works(1), "UNREADABLE")
+        await sdk.skipped(works(1), "EMPTY", "source")
+        await sdk.done(works(1))
+        [failed, skipped, done] = [body["items"][0] for _, body in recording.sent]  # type: ignore[index]
+        assert failed == {
+            "token": "token-0",
+            "outcome": "failed",
+            "error": {
+                "domain": "wiki",
+                "reason": "UNREADABLE",
+                "message": "UNREADABLE",
+                "retryable": True,
+            },
+        }
+        assert skipped["error"] == {
             "domain": "wiki",
-            "reason": "UNREADABLE",
-            "message": "UNREADABLE",
-            "retryable": True,
-        },
-    }
-    assert skipped["error"] == {
-        "domain": "wiki",
-        "reason": "EMPTY",
-        "message": "EMPTY",
-        "retryable": False,
-        "metadata": {"cause": "source"},
-    }
-    assert done == {"token": "token-0", "outcome": "done"}
+            "reason": "EMPTY",
+            "message": "EMPTY",
+            "retryable": False,
+            "metadata": {"cause": "source"},
+        }
+        assert done == {"token": "token-0", "outcome": "done"}
 
 
 async def test_an_empty_list_sends_nothing_and_a_long_one_goes_in_calls_of_a_thousand():
     recording = Recording()
-    sdk = client(recording)
-    assert await sdk.done([]) == [] and await sdk.failed([], "BOOM") == []
-    assert await sdk.skipped([], "EMPTY", "source") == [] and await sdk.confirm([]) == []
-    await sdk.working([])
-    assert recording.sent == []
+    async with client(recording) as sdk:
+        assert await sdk.done([]) == [] and await sdk.failed([], "BOOM") == []
+        assert await sdk.skipped([], "EMPTY", "source") == [] and await sdk.confirm([]) == []
+        await sdk.working([])
+        assert recording.sent == []
 
-    assert await sdk.done(works(2500)) == []
-    sizes = [len(body["items"]) for _, body in recording.sent]  # type: ignore[index]
-    assert sizes == [1000, 1000, 500]
+        assert await sdk.done(works(2500)) == []
+        sizes = [len(body["items"]) for _, body in recording.sent]  # type: ignore[index]
+        assert sizes == [1000, 1000, 500]
 
 
 async def test_a_refused_item_is_returned_with_its_work_and_reason():
@@ -87,9 +93,11 @@ async def test_a_refused_item_is_returned_with_its_work_and_reason():
         results = [{"result": "taken"}, {"result": "refused", "reason": "UNCONFIRMED"}]
         return httpx.Response(200, json={"results": results})
 
-    sdk = HandoffClient("http://api", "c", "wiki", transport=httpx.MockTransport(refuse_second))
-    [refused] = await sdk.done(two)
-    assert (refused.work, refused.reason) == (two[1], "UNCONFIRMED")
+    async with HandoffClient(
+        "http://api", "c", "wiki", transport=httpx.MockTransport(refuse_second)
+    ) as sdk:
+        [refused] = await sdk.done(two)
+        assert (refused.work, refused.reason) == (two[1], "UNCONFIRMED")
 
 
 def answering(*answers: dict, delay: float = 0) -> httpx.MockTransport:
@@ -106,36 +114,77 @@ def answering(*answers: dict, delay: float = 0) -> httpx.MockTransport:
 
 async def test_time_left_counts_from_the_first_sending_of_each_part():
     write = {"answer": "write", "write_within_s": 2}
-    sdk = HandoffClient("http://api", "c", "wiki", transport=answering(write, delay=0.5))
-    confirmations = await sdk.confirm(works(1001))  # two calls of half a second each
-    first, second = confirmations[0].time_left(), confirmations[1000].time_left()
-    assert 0.8 <= first <= 1.0 and 1.3 <= second <= 1.5
-    time.sleep(0.2)
-    assert confirmations[0].time_left() <= first - 0.2
+    async with HandoffClient(
+        "http://api", "c", "wiki", transport=answering(write, delay=0.5)
+    ) as sdk:
+        confirmations = await sdk.confirm(works(1001))  # two calls of half a second each
+        first, second = confirmations[0].time_left(), confirmations[1000].time_left()
+        assert 0.8 <= first <= 1.0 and 1.3 <= second <= 1.5
+        time.sleep(0.2)
+        assert confirmations[0].time_left() <= first - 0.2
+
+
+async def test_time_left_counts_from_the_attempt_that_got_the_answer():
+    calls = 0
+
+    async def lost_then_answered(request: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        calls += 1
+        if calls == 1:  # a slow first attempt, then a 503 the client repeats at once
+            await asyncio.sleep(0.5)
+            return httpx.Response(503, headers={"retry-after": "0"})
+        listed = [{"answer": "write", "write_within_s": 2}]
+        return httpx.Response(200, json={"answers": listed})
+
+    transport = httpx.MockTransport(lost_then_answered)
+    async with HandoffClient("http://api", "c", "wiki", transport=transport) as sdk:
+        [write] = await sdk.confirm(works(1))
+    assert calls == 2 and 1.8 <= write.time_left() <= 2
+
+
+async def test_a_confirmation_compares_by_its_answer_and_cannot_leave_its_process():
+    write = {"answer": "write", "write_within_s": 2}
+    async with HandoffClient("http://api", "c", "wiki", transport=answering(write)) as sdk:
+        [first] = await sdk.confirm(works(1))
+        [second] = await sdk.confirm(works(1))
+    assert first == second == Confirmation(Answer.WRITE)
+    for leave in (pickle.dumps, copy.deepcopy):
+        with pytest.raises(TypeError, match="stays in the activity that confirmed"):
+            leave(first)
+    with pytest.raises(TypeError):  # nor as an activity's argument or result
+        DataConverter.default.payload_converter.to_payloads([first])
+
+
+async def test_the_client_closes_both_its_connections_on_leaving_its_block():
+    async with client(Recording()) as sdk:
+        pass
+    assert sdk._http.http.is_closed and sdk._api.http.is_closed
 
 
 async def test_a_write_with_no_time_left_reaches_the_owner_as_discard():
     answers = [{"answer": "write", "write_within_s": 0}, {"answer": "done"}, {"answer": "discard"}]
-    sdk = HandoffClient("http://api", "c", "wiki", transport=answering(*answers))
-    confirmations = await sdk.confirm(works(3))
-    assert [c.answer for c in confirmations] == [Answer.DISCARD, Answer.DONE, Answer.DISCARD]
-    assert [c.time_left() for c in confirmations] == [0, 0, 0]
+    async with HandoffClient("http://api", "c", "wiki", transport=answering(*answers)) as sdk:
+        confirmations = await sdk.confirm(works(3))
+        assert [c.answer for c in confirmations] == [Answer.DISCARD, Answer.DONE, Answer.DISCARD]
+        assert [c.time_left() for c in confirmations] == [0, 0, 0]
 
 
 async def test_an_answer_the_interface_does_not_know_raises():
-    sdk = HandoffClient("http://api", "c", "wiki", transport=answering({"answer": "maybe"}))
-    with pytest.raises(ValueError, match="maybe"):
-        await sdk.confirm(works(1))
+    async with HandoffClient(
+        "http://api", "c", "wiki", transport=answering({"answer": "maybe"})
+    ) as sdk:
+        with pytest.raises(ValueError, match="maybe"):
+            await sdk.confirm(works(1))
 
 
 async def test_a_bare_409_on_a_handoff_call_is_an_error_not_a_position():
     async def bare(request: httpx.Request) -> httpx.Response:
         return httpx.Response(409, json={"position": 7})
 
-    sdk = HandoffClient("http://api", "c", "wiki", transport=httpx.MockTransport(bare))
-    with pytest.raises(PlatformError) as refused:
-        await sdk.done(works(1))
-    assert (refused.value.status, refused.value.reason) == (409, "UNKNOWN")
+    async with HandoffClient("http://api", "c", "wiki", transport=httpx.MockTransport(bare)) as sdk:
+        with pytest.raises(PlatformError) as refused:
+            await sdk.done(works(1))
+        assert (refused.value.status, refused.value.reason) == (409, "UNKNOWN")
 
 
 async def test_the_declarations_and_the_summary_speak_the_spec_shapes():
@@ -162,21 +211,21 @@ async def test_the_declarations_and_the_summary_speak_the_spec_shapes():
             "/handoff/v1/summary": httpx.Response(200, json=summary),
         }
     )
-    sdk = client(recording)
-    assert await sdk.declare_redo(2) == Declared(applied=True, records=7)
-    with pytest.raises(PlatformError) as refused:
-        await sdk.declare_reset(1)
-    assert (refused.value.status, refused.value.reason) == (409, "DECLARATION_STALE")
-    assert await sdk.get_summary() == Summary(
-        owed={"removal": 1, "update": 2, "redo": 0, "bulk": 3},
-        raising=4,
-        reset_pending=5,
-        redo_count=6,
-        declarations={"reset": 3, "redo": 1},
-        registration={"wait_s": 1800, "removal_wait_s": 120, "write_window_s": 60},
-    )
-    assert recording.sent == [
-        ("/handoff/v1/redos", {"number": 2}),
-        ("/handoff/v1/resets", {"number": 1}),
-        ("/handoff/v1/summary", None),
-    ]
+    async with client(recording) as sdk:
+        assert await sdk.declare_redo(2) == Declared(applied=True, records=7)
+        with pytest.raises(PlatformError) as refused:
+            await sdk.declare_reset(1)
+        assert (refused.value.status, refused.value.reason) == (409, "DECLARATION_STALE")
+        assert await sdk.get_summary() == Summary(
+            owed={"removal": 1, "update": 2, "redo": 0, "bulk": 3},
+            raising=4,
+            reset_pending=5,
+            redo_count=6,
+            declarations={"reset": 3, "redo": 1},
+            registration={"wait_s": 1800, "removal_wait_s": 120, "write_window_s": 60},
+        )
+        assert recording.sent == [
+            ("/handoff/v1/redos", {"number": 2}),
+            ("/handoff/v1/resets", {"number": 1}),
+            ("/handoff/v1/summary", None),
+        ]

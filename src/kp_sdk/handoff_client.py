@@ -1,24 +1,25 @@
-"""`Handoff` against the platform API (#413): the calls of admission spec §7.4 under
-`/handoff/v1/`, and the content reads of §5.9 through `ProjectionClient`. An owner's code and
-tests do not change when `FakePlatform` is swapped for this client.
+"""`Handoff` against the platform API (#413): the calls of admission spec §7.4 under `/handoff/v1/`,
+and the content reads of §5.9 through `ProjectionClient`. An owner's code and tests do not change
+when `FakePlatform` is swapped for this client.
 
 Each call is safe to repeat (§7.4: a lost answer is asked again, a report sent again), so a lost
 connection, a 429 or a 5xx is sent again through `kp_sdk.transport`; what is still refused raises
-kp_sdk.PlatformError, a 409 included: no handoff call answers a bare position. A list longer than
-the platform's 1000 items goes in several calls, and an empty one makes no call. It depends on httpx
-and the standard library only.
+kp_sdk.PlatformError, a 409 included: no handoff call answers a bare position. A `take` whose answer
+is lost leaves its offers waiting out the wait, and the owner does not see them; a declaration sent
+again answers `applied` false once the number is applied, by this call or an earlier sending. A list
+longer than the platform's 1000 items goes in several calls, and an empty one makes no call. It
+depends on httpx and the standard library only.
 
 What the platform's answers carry beyond the owner interface stays here: an answer's
-`write_within_s` becomes `Confirmation.time_left()`, counted from when the confirmation was
-first sent (§7.4 Confirmations), each part of a long list from its own sending, and a `write`
-with 0 left becomes DISCARD; an item `refused` is returned and logged, one `taken` or `ignored`
-is not.
-The error block of `failed` and `skipped` (§7.3) is filled from the owner's `reason`: `domain`
-is the projection's name, `message` the reason again, `retryable` true for `failed` and false
-for `skipped`, whose `cause` goes in `metadata.cause`.
+`write_within_s` becomes `Confirmation.time_left()`, counted from the sending of the attempt that
+got the answer (§7.4 Confirmations: never later than the platform's window), each part of a long
+list from its own, and a `write` with 0 left on the wire becomes DISCARD; an item `refused` is
+returned and logged, one `taken` or `ignored` is not. The error block of `failed` and `skipped`
+(§7.3) is filled from the owner's `reason`: `domain` is the projection's name, `message` the reason
+again, `retryable` true for `failed` and false for `skipped`, whose `cause` goes in
+`metadata.cause`.
 """
 
-import time
 from collections.abc import Sequence
 from typing import Any
 
@@ -64,6 +65,12 @@ class HandoffClient:
         await self._http.aclose()
         await self._api.aclose()
 
+    async def __aenter__(self) -> "HandoffClient":
+        return self
+
+    async def __aexit__(self, *_: object) -> None:
+        await self.aclose()
+
     async def take(self, limit: int = 1) -> list[Work]:
         if limit < 1:
             return []
@@ -90,9 +97,9 @@ class HandoffClient:
         _check(works)
         confirmations = []
         for part in _parts(works):
-            sent = time.monotonic()  # a repeat inside the transport still counts from here
             body = {"tokens": [w._handle for w in part]}
-            listed = (await self._post("/handoff/v1/confirmations", body))["answers"]
+            response, sent = await self._http.timed("POST", "/handoff/v1/confirmations", json=body)
+            listed = _answered(response)["answers"]
             for a in listed:
                 confirmations.append(_confirmation(a["answer"], a.get("write_within_s", 0), sent))
         return confirmations
@@ -158,10 +165,13 @@ class HandoffClient:
         return await self._send("POST", path, json=body)
 
     async def _send(self, method: str, path: str, **options: Any) -> dict[str, Any]:
-        response = await self._http.send(method, path, **options)
-        if response.is_error:
-            raise _refused(response, response.headers.get("x-trace-id"))
-        return response.json()
+        return _answered(await self._http.send(method, path, **options))
+
+
+def _answered(response: httpx.Response) -> dict[str, Any]:
+    if response.is_error:
+        raise _refused(response, response.headers.get("x-trace-id"))
+    return response.json()
 
 
 def _parts(works: Sequence[Work]) -> list[Sequence[Work]]:

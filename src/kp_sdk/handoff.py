@@ -48,9 +48,11 @@ class Kind(StrEnum):
 
 
 class Answer(StrEnum):
-    """`confirm`'s answer for one Document: WRITE, write it now and report it; DISCARD, the
-    target changed, the projection was reset, another worker writes it or no time is left: drop
-    the work, report nothing; DONE, already acknowledged: report nothing."""
+    """`confirm`'s answer for one Document: WRITE, write it now, within the confirmation's
+    `time_left()`, and report it; DISCARD, the target changed, the projection was reset, another
+    worker writes it or the platform answered with no time left: drop the work, report nothing;
+    DONE, already acknowledged: report nothing. A WRITE may still have no time left by the
+    moment of the write: the time is always read at the write."""
 
     WRITE = "write"
     DISCARD = "discard"
@@ -62,14 +64,20 @@ class Confirmation:
     """`confirm`'s answer for one Work, and for a WRITE the time its store write has."""
 
     answer: Answer
-    _ends: float = field(default=0.0, repr=False)  # on `_clock`
+    _ends: float = field(default=0.0, repr=False, compare=False)  # on `_clock`
     _clock: Callable[[], float] = field(default=time.monotonic, repr=False, compare=False)
 
     def time_left(self) -> float:
-        """Seconds left for the store write, counted from when this confirmation was first
-        sent, at least 0: read it at the moment of the write and abandon the write at 0. It is
-        a reading of this process's clock, not for passing between activities."""
+        """Seconds left for the store write, counted from the sending of the call that got this
+        answer, at least 0: read it when the store's transaction opens and write nothing below a
+        second. It is a reading of this process's clock, not for passing between activities."""
         return max(0.0, self._ends - self._clock())
+
+    def __reduce__(self):
+        raise TypeError(
+            "A Confirmation stays in the activity that confirmed: its time is this process's"
+            " clock. Pass the Work and confirm again where the write happens."
+        )
 
 
 @dataclass(frozen=True)
@@ -137,7 +145,8 @@ class Handoff(Protocol):
     configured wait, one for removals and one for writes, is offered again (B4, B5, F6)."""
 
     async def take(self, limit: int = 1) -> list[Work]:
-        """Up to `limit` Documents now owed, removals first; empty when none is."""
+        """Up to `limit` Documents now owed, removals first; empty when none is. A take whose
+        answer is lost leaves its offers waiting out the wait; the owner does not see them."""
         ...
 
     async def content(self, uid: str, canonical_revision_id: str) -> "Served":
@@ -151,8 +160,9 @@ class Handoff(Protocol):
     async def confirm(self, works: Sequence[Work]) -> list[Confirmation]:
         """One confirmation per Work, in order; ask right before the store write, removal
         included, and also when the store already holds the revision. After WRITE the write
-        lands within `time_left()` or is abandoned; `working` does not extend it. A write with
-        no time left comes back as DISCARD."""
+        lands within `time_left()`, read at the write, or is abandoned; `working` does not
+        extend it. The platform's answer of a write with no time left comes back as DISCARD,
+        but a WRITE may still have none left by the write."""
         ...
 
     async def done(self, works: Sequence[Work]) -> list[Refused]:
@@ -185,8 +195,8 @@ class Handoff(Protocol):
         for acknowledgements a program error made untrue, once it is fixed. `number` is the team's
         integer for its Resets, from 1, raised each time: the same again is not applied, a lower
         one raises PlatformError `DECLARATION_STALE` (409), below 1 `INVALID_ARGUMENT` (400).
-        Not applied after a timeout may mean the first sending applied it: check
-        `get_summary().declarations`."""
+        `applied` false means this number is applied, by this call or an earlier sending of
+        it: read `get_summary().declarations`."""
         ...
 
     async def declare_redo(self, number: int) -> Declared:
@@ -208,8 +218,9 @@ def _check(works: Sequence[Work]) -> None:
 def _confirmation(
     answer: str, write_within_s: float, sent: float, clock: Callable[[], float] = time.monotonic
 ) -> Confirmation:
-    """The wire's answer to a confirmation first sent at `sent` on `clock`; an unknown answer
-    raises ValueError. A write with no time left is a discard: nothing could land in it."""
+    """The wire's answer to a confirmation sent at `sent` on `clock`; an unknown answer raises
+    ValueError. A write the platform answered with no time left is a discard: nothing could
+    land in it. A computed 0 later is not: a held revision is still acknowledged after it."""
     if answer == Answer.WRITE and write_within_s <= 0:
         return Confirmation(Answer.DISCARD)
     return Confirmation(Answer(answer), sent + write_within_s, clock)

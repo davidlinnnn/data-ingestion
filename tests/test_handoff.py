@@ -500,8 +500,9 @@ async def test_confirm_gives_the_time_left_to_write_and_a_discard_when_none_is_l
     [again] = await handoff.confirm([first])  # the same window: its time left
     assert again.answer is Answer.WRITE and WINDOW / 2 - 1 <= again.time_left() <= WINDOW / 2
     await handoff.done([first])
+    assert await handoff.confirm([first]) == [Confirmation(Answer.DONE)]  # equal on both sides
     [done] = await handoff.confirm([first])
-    assert done.answer is Answer.DONE and done.time_left() == 0
+    assert done.time_left() == 0
     [late] = await handoff.confirm([second])
     assert late.answer is Answer.WRITE and late.time_left() > 0
     clock.now += WINDOW - 0.5  # less than a second left: nothing could land in it

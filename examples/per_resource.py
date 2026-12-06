@@ -20,9 +20,10 @@ from temporalio.exceptions import ActivityError
 
 with workflow.unsafe.imports_passed_through():
     from kp_sdk import PlatformError
-    from kp_sdk.handoff import Answer, Handoff, Kind, Progress, Work
+    from kp_sdk.handoff import Answer, Confirmation, Handoff, Kind, Progress, Work
 
 TAKE = 50
+WINDOW_PASSED = "WRITE_WINDOW_PASSED"  # the write could not start in time: offered again (B6)
 
 
 @dataclass(frozen=True)
@@ -56,9 +57,11 @@ class Entry:
 
 
 class Wiki:
-    """Stand-in for your own store: what each Document gave, and the pages made from it. Called
-    off the event loop, a write takes the confirmation's `time_left()` as its transaction
-    timeout, so it lands by then or not at all; this stand-in writes at once."""
+    """Stand-in for your own store: what each Document gave, and the pages made from it, called
+    off the event loop. A write reads the shortest `time_left()` of its confirmations as its
+    transaction opens and takes it as the transaction's timeout, so it lands by then or not at
+    all; below a second it writes nothing and returns False. The pages come rendered: nothing
+    costly runs inside the window. This stand-in writes at once."""
 
     def __init__(self) -> None:
         self.entries: dict[tuple[str, str], Entry] = {}  # (resource_id, uid)
@@ -68,16 +71,27 @@ class Wiki:
         return {uid: e for (r, uid), e in self.entries.items() if r == resource_id}
 
     def publish(
-        self, resource_id: str, new: dict[str, Entry], pages: dict[str, str], timeout: float
-    ) -> None:
+        self,
+        resource_id: str,
+        new: dict[str, Entry],
+        pages: dict[str, str],
+        confirmed: list[Confirmation],
+    ) -> bool:
+        if min(c.time_left() for c in confirmed) < 1:  # read as the transaction opens
+            return False
         for uid, entry in new.items():
             self.entries[(resource_id, uid)] = entry
         self.pages.update({(resource_id, name): text for name, text in pages.items()})
+        return True
 
-    def remove(self, resource_id: str, uid: str, timeout: float) -> None:
+    def remove(
+        self, resource_id: str, uid: str, pages: dict[str, str], confirmed: Confirmation
+    ) -> bool:
+        if confirmed.time_left() < 1:
+            return False
         self.entries.pop((resource_id, uid), None)
-        pages = render(self.held(resource_id))
         self.pages.update({(resource_id, name): text for name, text in pages.items()})
+        return True
 
 
 def render(entries: dict[str, Entry]) -> dict[str, str]:
@@ -104,16 +118,18 @@ class WikiActivities:
 
     @activity.defn
     async def remove(self, work: Work) -> None:
+        held = await asyncio.to_thread(self.wiki.held, work.resource_id)
+        held.pop(work.uid, None)
+        pages = await asyncio.to_thread(render, held)  # before confirm: the window is the write's
         [c] = await self.handoff.confirm([work])
-        left = c.time_left()  # read at the write
-        if c.answer is Answer.WRITE and left > 0:  # else drop it, report nothing
-            await asyncio.to_thread(self.wiki.remove, work.resource_id, work.uid, timeout=left)
-            await self.handoff.done([work])  # every copy you hold is cleared (C0)
+        if c.answer is Answer.WRITE:  # else drop it, report nothing
+            args = (work.resource_id, work.uid, pages, c)
+            await self.report([work], await asyncio.to_thread(self.wiki.remove, *args))  # C0
 
     @activity.defn
     async def generate(self, resource_id: str, batch: list[Taken]) -> None:
         works = [t.work for t in batch]
-        before = self.wiki.held(resource_id)  # what the pages are generated from
+        before = await asyncio.to_thread(self.wiki.held, resource_id)  # the pages' sources
         new: dict[str, Entry] = {}
         held_already, unreadable, missing = [], [], []
         for count, t in enumerate(batch):
@@ -134,21 +150,27 @@ class WikiActivities:
                 missing.append(t.work)
                 continue
             new[t.work.uid] = Entry(revision, text)
+        pages = await asyncio.to_thread(render, before | new)  # everything costly before confirm
         writing = [w for w in works if w.uid in new] + held_already  # held ones ask first too
         asked = zip(writing, await self.handoff.confirm(writing), strict=True)
         let_through = [(w, c) for w, c in asked if c.answer is Answer.WRITE]
-        reported = [w for w, _ in let_through if w.uid not in new]  # held: nothing to write
+        await self.handoff.done([w for w, _ in let_through if w.uid not in new])  # held
         fresh = [(w, c) for w, c in let_through if w.uid in new]
         if fresh:  # a failed one keeps its old content on the pages (D2)
             written = {w.uid: new[w.uid] for w, _ in fresh}
-            pages = render(before | written)
-            left = min(c.time_left() for _, c in fresh)  # read at the write
-            if left > 0:  # else abandon the write and report none of them
-                await asyncio.to_thread(self.wiki.publish, resource_id, written, pages, left)
-                reported += [w for w, _ in fresh]
-        await self.handoff.done(reported)  # only what the published pages reflect (D1′)
+            if len(written) < len(new):  # some not let through: the pages leave them out
+                pages = await asyncio.to_thread(render, before | written)
+            args = (resource_id, written, pages, [c for _, c in fresh])
+            published = await asyncio.to_thread(self.wiki.publish, *args)
+            await self.report([w for w, _ in fresh], published)  # what the pages reflect (D1′)
         await self.handoff.failed(unreadable, "UNREADABLE")
         await self.handoff.failed(missing, "CONTENT_MISSING")
+
+    async def report(self, works: list[Work], written: bool) -> None:
+        if written:
+            await self.handoff.done(works)
+        else:  # the window passed before the store's transaction opened
+            await self.handoff.failed(works, WINDOW_PASSED)
 
     @activity.defn
     async def give_up(self, works: list[Work], reason: str) -> None:

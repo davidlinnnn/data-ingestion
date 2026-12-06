@@ -5,6 +5,7 @@ library only."""
 
 import asyncio
 import logging
+import time
 from collections.abc import Awaitable, Callable
 from typing import Any
 
@@ -52,13 +53,25 @@ class Transport:
         repeat: Callable[[httpx.Response], bool] = repeatable,
         **options: Any,
     ) -> httpx.Response:
-        """The first answer not to repeat. A lost connection, a body short of its Content-Length
+        return (await self.timed(method, path, check_length, repeat, **options))[0]
+
+    async def timed(
+        self,
+        method: str,
+        path: str,
+        check_length: bool = False,
+        repeat: Callable[[httpx.Response], bool] = repeatable,
+        **options: Any,
+    ) -> tuple[httpx.Response, float]:
+        """`send`'s answer, and the `time.monotonic()` instant the attempt that got it was sent.
+        The first answer not to repeat. A lost connection, a body short of its Content-Length
         (`check_length`) and an answer `repeat` accepts (429 and 5xx by default) are sent again,
         after its Retry-After or a doubling wait; the last attempt's answer is returned as it
         is, and a connection lost at the last raises PlatformError `UNREACHABLE` (status 0)."""
         for attempt in range(1, self._attempts + 1):
             last = attempt == self._attempts
             try:
+                sent = time.monotonic()
                 response = await self.http.request(method, path, **options)
                 if check_length and response.is_success and _short(response):
                     raise httpx.ReadError("body shorter than Content-Length")
@@ -76,7 +89,7 @@ class Transport:
                 )
                 await self._sleep(int(wait) if wait.isdecimal() else 2**attempt)
                 continue
-            return response
+            return response, sent
         raise AssertionError("unreachable")
 
 

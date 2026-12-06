@@ -15,9 +15,10 @@ from temporalio.common import RetryPolicy
 from temporalio.exceptions import ActivityError
 
 with workflow.unsafe.imports_passed_through():
-    from kp_sdk.handoff import Answer, Handoff, Kind, Work
+    from kp_sdk.handoff import Answer, Confirmation, Handoff, Kind, Work
 
 TAKE = 20  # Documents per pull
+WINDOW_PASSED = "WRITE_WINDOW_PASSED"  # the write could not start in time: offered again (B6)
 
 
 @dataclass(frozen=True)
@@ -38,9 +39,10 @@ class Entry:
 
 
 class Index:
-    """Stand-in for your own store, called off the event loop as `embed` is. A write takes the
-    confirmation's `time_left()` as its transaction timeout, so it lands by then or not at all;
-    this stand-in writes at once."""
+    """Stand-in for your own store, called off the event loop as `embed` is. A write reads the
+    confirmation's `time_left()` as its transaction opens and takes it as the transaction's
+    timeout, so it lands by then or not at all; below a second it writes nothing and returns
+    False. This stand-in writes at once."""
 
     def __init__(self) -> None:
         self.entries: dict[str, Entry] = {}
@@ -50,13 +52,19 @@ class Index:
         self.reads += 1
         return self.entries.get(uid)
 
-    def put(self, uid: str, entry: Entry, timeout: float) -> None:
+    def put(self, uid: str, entry: Entry, confirmed: Confirmation) -> bool:
+        if confirmed.time_left() < 1:  # read as the transaction opens, after any queue
+            return False
         self.entries[uid] = entry
+        return True
 
-    def delete(self, uid: str, resource_id: str, timeout: float) -> None:
+    def delete(self, uid: str, resource_id: str, confirmed: Confirmation) -> bool:
+        if confirmed.time_left() < 1:
+            return False
         held = self.entries.get(uid)
         if held and held.resource_id == resource_id:  # a move leaves the new Resource's entry
             del self.entries[uid]
+        return True
 
 
 def embed(text: str) -> list[float]:
@@ -75,7 +83,7 @@ class IndexActivities:
     @activity.defn
     async def write(self, work: Work) -> None:
         assert work.canonical_revision_id is not None
-        held = self.index.get(work.uid)
+        held = await asyncio.to_thread(self.index.get, work.uid)
         same = held and (held.resource_id, held.canonical_revision_id) == (
             work.resource_id,
             work.canonical_revision_id,
@@ -88,19 +96,23 @@ class IndexActivities:
         served = await self.handoff.content(work.uid, work.canonical_revision_id)
         vector = await asyncio.to_thread(embed, served.body.decode())  # off the event loop
         entry = Entry(work.resource_id, work.canonical_revision_id, vector)
-        [c] = await self.handoff.confirm([work])
-        left = c.time_left()  # read at the write
-        if c.answer is Answer.WRITE and left > 0:  # else drop it, report nothing
-            await asyncio.to_thread(self.index.put, work.uid, entry, timeout=left)
-            await self.handoff.done([work])
+        [c] = await self.handoff.confirm([work])  # everything costly is done: only the write left
+        if c.answer is Answer.WRITE:  # else drop it, report nothing
+            written = await asyncio.to_thread(self.index.put, work.uid, entry, c)
+            await self.report([work], written)
 
     @activity.defn
     async def remove(self, work: Work) -> None:
         [c] = await self.handoff.confirm([work])
-        left = c.time_left()
-        if c.answer is Answer.WRITE and left > 0:
-            await asyncio.to_thread(self.index.delete, work.uid, work.resource_id, timeout=left)
-            await self.handoff.done([work])  # every copy you hold is cleared (C0)
+        if c.answer is Answer.WRITE:
+            cleared = await asyncio.to_thread(self.index.delete, work.uid, work.resource_id, c)
+            await self.report([work], cleared)  # every copy you hold is cleared (C0)
+
+    async def report(self, works: list[Work], written: bool) -> None:
+        if written:
+            await self.handoff.done(works)
+        else:  # the window passed before the store's transaction opened
+            await self.handoff.failed(works, WINDOW_PASSED)
 
     @activity.defn
     async def give_up(self, work: Work, reason: str) -> None:

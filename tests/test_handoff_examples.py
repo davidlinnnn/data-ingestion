@@ -5,14 +5,17 @@ The runs that need the fake's clock or a fake that misbehaves run on the fake al
 
 import asyncio
 import re
+import threading
 import uuid
 from collections.abc import Callable, Sequence
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
 from temporalio.client import Client
 from temporalio.worker import Worker
 
+import examples.per_resource
 from examples.per_document import Entry, Index, IndexActivities, IndexDocuments, IndexRun
 from examples.per_resource import (
     Batching,
@@ -23,7 +26,7 @@ from examples.per_resource import (
     WikiRun,
 )
 from examples.per_resource import Entry as WikiEntry
-from kp_sdk.fake_platform import FakePlatform
+from kp_sdk.fake_platform import FakePlatform, Row
 from kp_sdk.handoff import Confirmation, Kind, Refused, Work
 from tests.handoff_sides import RETRY, WAIT, WINDOW, Clock
 
@@ -216,7 +219,7 @@ async def test_a_resource_run_asks_first_for_what_it_holds():
 
 
 class Late(FakePlatform):
-    """The write's whole time passes between `confirm` and the store write."""
+    """All but half a second of the write's time passes between `confirm` and the store write."""
 
     def __init__(self, clock: Clock) -> None:
         super().__init__(wait=WAIT, write_within=WINDOW, now=clock)
@@ -224,18 +227,91 @@ class Late(FakePlatform):
 
     async def confirm(self, works: Sequence[Work]) -> list[Confirmation]:
         confirmations = await super().confirm(works)
-        self.clock.now += WINDOW
+        self.clock.now += WINDOW - 0.5
         return confirmations
 
 
-async def test_a_write_whose_time_ran_out_after_confirm_is_abandoned_by_both_owners():
+PASSED = Row("failed", reason="WRITE_WINDOW_PASSED")
+
+
+async def test_a_write_with_less_than_a_second_left_is_abandoned_and_reported_failed():
     fake, index, wiki = Late(Clock()), Index(), Wiki()
     fake.publish("d1", "r1", "crv-1", b"one")
     await IndexActivities(fake, index).write((await fake.take())[0])
-    assert index.entries == {} and fake.status("d1", "r1").state == "waiting"  # no done
+    assert index.entries == {} and fake.status("d1", "r1") == PASSED  # no done
     fake.clock.now += WAIT
     await WikiActivities(fake, wiki).generate("r1", [Taken(w, 0.0) for w in await fake.take()])
-    assert wiki.entries == wiki.pages == {} and fake.status("d1", "r1").state == "waiting"
+    assert wiki.entries == wiki.pages == {} and fake.status("d1", "r1") == PASSED
+
+
+class Queued(FakePlatform):
+    """After it answers, the one executor thread is busy until the test lets it go, and the
+    window passes meanwhile: the store write waits in the queue behind it."""
+
+    def __init__(self, clock: Clock) -> None:
+        super().__init__(wait=WAIT, write_within=WINDOW, now=clock)
+        self.clock, self.answered, self.go = clock, False, threading.Event()
+        self.reports: list[str] = []
+
+    async def confirm(self, works: Sequence[Work]) -> list[Confirmation]:
+        confirmations = await super().confirm(works)
+
+        def busy() -> None:
+            self.go.wait(LIMIT)
+            self.clock.now += WINDOW
+
+        asyncio.get_running_loop().run_in_executor(None, busy)
+        self.answered = True
+        return confirmations
+
+    async def done(self, works: Sequence[Work]) -> list[Refused]:
+        self.reports.append("done")
+        return await super().done(works)
+
+    async def failed(self, works: Sequence[Work], reason: str) -> list[Refused]:
+        self.reports.append(reason)
+        return await super().failed(works, reason)
+
+
+async def test_a_write_queued_behind_a_busy_thread_past_its_window_is_abandoned():
+    fake, index = Queued(Clock()), Index()
+    fake.publish("d1", "r1", "crv-1", b"one")
+    [work] = await fake.take()
+    with ThreadPoolExecutor(1) as one:
+        asyncio.get_running_loop().set_default_executor(one)
+        writing = asyncio.create_task(IndexActivities(fake, index).write(work))
+        await until(lambda: fake.answered)
+        fake.go.set()
+        await writing
+    assert index.entries == {} and fake.reports == ["WRITE_WINDOW_PASSED"]
+
+
+def slow(clock: Clock, render: Callable) -> Callable:
+    """Page generation that takes twice the write window."""
+
+    def rendering(entries):
+        clock.now += 2 * WINDOW
+        return render(entries)
+
+    return rendering
+
+
+async def test_a_slow_render_does_not_eat_the_write_window_of_a_publish_or_a_removal(
+    monkeypatch,
+):
+    clock = Clock()
+    fake, wiki = FakePlatform(wait=WAIT, write_within=WINDOW, now=clock), Wiki()
+    owner = WikiActivities(fake, wiki)
+    monkeypatch.setattr(examples.per_resource, "render", slow(clock, examples.per_resource.render))
+    fake.publish("d1", "r1", "crv-1", b"d1 first")
+    fake.publish("d2", "r1", "crv-1", b"d2 first")
+    await owner.generate("r1", [Taken(w, 0.0) for w in await fake.take(2)])
+    assert wiki.pages[("r1", "overview")] == "d1 first\nd2 first"
+    assert fake.status("d1", "r1").state == "done"
+    fake.delete("d1")
+    await owner.remove((await fake.take())[0])
+    assert wiki.pages[("r1", "overview")] == "d2 first"
+    assert fake.status("d1", "r1").state == "removed"
 
 
 async def test_a_document_the_store_holds_is_acknowledged_after_confirm_with_no_time_check():

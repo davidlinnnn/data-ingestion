@@ -858,7 +858,8 @@ owner 在 `examples/`。SDK 是
 `KP_PIPELINES`（`track` 是 projection 的名稱），也登記在 `KP_AUTHZ_PEP_CREDENTIALS` 給內容讀取用
 （§7.4 Identity and registration）。每個呼叫都可以重送（§7.4 When the platform is down or a call is
 lost），所以連線中斷、`429` 與 `5xx` 由 client 重送；仍被拒的丟 `kp_sdk.PlatformError`，`409` 也一樣。
-超過 1000 項的清單分成幾次呼叫送出。
+超過 1000 項的清單分成幾次呼叫送出。一個 `take` 的答案遺失時，它交出的文件要等滿等待時限才再交，owner
+看不到它們。client 用完要關掉：`async with HandoffClient(base_url, credential, projection) as handoff:`。
 
 ### 你寫的：每個呼叫
 
@@ -866,7 +867,7 @@ lost），所以連線中斷、`429` 與 `5xx` 由 client 重送；仍被拒的�
 |---|---|---|
 | `take(limit)` | 拿現在欠著的文件，最多 `limit` 份；移除先、日常更新次、大量工作最後（C5）。每份是一個 `Work`：`uid`、`resource_id`、`kind`、要寫的 `canonical_revision_id`（移除時是 `None`）。`kind` 是 `removal`、`update`、`redo`（宣告的 Redo）或 `bulk`（Reset 之後重交的寫入、新加入的 projection 的補齊）。空的答案表示現在沒有欠的 | `take`：`POST /handoff/v1/offers` |
 | `content()`、`artifact()` | 讀那一版的 Canonical content 與產物，用的是規格 §5.9 的兩個讀取 | `GET /read/v1/documents/...` |
-| `confirm(works)` | **每次**寫入自己的儲存之前問平台，移除也一樣，儲存已經有那一版時也一樣。逐份回一個 `Confirmation`：`answer` 是 `Answer.WRITE`（現在寫）、`Answer.DONE`（已經 ack，丟掉工作，不回報）或 `Answer.DISCARD`（丟掉工作，不回報；還欠著的話平台會再交）；`time_left()` 是寫入還剩幾秒，見下面〈寫入的期限〉。沒有時間的 `write` 回成 `DISCARD` | `confirm`：`POST /handoff/v1/confirmations` |
+| `confirm(works)` | **每次**寫入自己的儲存之前問平台，移除也一樣，儲存已經有那一版時也一樣。逐份回一個 `Confirmation`：`answer` 是 `Answer.WRITE`（現在寫）、`Answer.DONE`（已經 ack，丟掉工作，不回報）或 `Answer.DISCARD`（丟掉工作，不回報；還欠著的話平台會再交）；`time_left()` 是寫入還剩幾秒，一律在寫入時讀，見下面〈寫入的期限〉。平台回答時已經沒有時間的 `write` 回成 `DISCARD`；`WRITE` 到寫入時仍可能沒有時間 | `confirm`：`POST /handoff/v1/confirmations` |
 | `done(works)` | 寫好了（發布出去的內容已經反映它），或移除完成。這就是 ack（B4）。只在同一份 `Work` 的 `confirm` 回 `write` 之後送 | `report`，`outcome` 為 `done` |
 | `skipped(works, reason, cause)` | 刻意不寫這一版；也是 ack。移除不能 `skipped` | `report`，`outcome` 為 `skipped` |
 | `failed(works, reason)` | 失敗；平台之後再交，間隔一次比一次長（B6） | `report`，`outcome` 為 `failed` |
@@ -898,14 +899,20 @@ WARNING log，帶 `reason`、`document_uid`、`resource_id`、`canonical_revisio
 
 規格：「The owner's deadline is the moment it sent the confirmation plus `write_within_s`」（§7.4
 Confirmations）。`write_within_s` 是整數秒、無條件捨去：「`0` means less than a second is left, and the
-owner abandons the write」。`Confirmation.time_left()` 在呼叫的當下算：第一次送出這個
-`confirm` 的時刻加上 `write_within_s`，減掉現在，最小是 0；超過 1000 份分成幾次送時，每一次各從自己送出的
-時刻算。時刻取自這個程序的單調時鐘，所以 `Confirmation` 不要傳到別的 activity 再用。
+owner abandons the write」。`Confirmation.time_left()` 在呼叫的當下算：拿到這個答案的那次送出（client
+重送時是最後那次）的時刻加上 `write_within_s`，減掉現在，最小是 0；超過 1000 份分成幾次送時，每一次各從
+自己送出的時刻算。這個期限不會晚於平台的 write window。時刻取自這個程序的單調時鐘，所以 `Confirmation`
+不能傳到別的 activity 再用：pickle 或序列化它會丟 `TypeError`。
 
-- **在寫入的那一刻讀 `time_left()`**，把它當作儲存寫入交易的逾時，寫入要嘛在期限內落地，要嘛不落地。
-- 讀到 0：沒有時間了，放棄這次寫入，不回報；紀錄會再交。
-- `write_within_s` 是 0 的 `write`，兩個實作都回成 `Answer.DISCARD`：那段時間裡什麼都寫不進去。`discard`
-  與 `done` 的 `time_left()` 永遠是 0。
+- **昂貴的工作都在 `confirm` 之前做完**；window 裡只做儲存的寫入，而且這次寫入要放得進登記的
+  `write_window_s`。
+- **在儲存開啟寫入交易的那一刻讀 `time_left()`**，在排隊等執行緒之後，不是在排隊之前：把它當作交易的
+  逾時，寫入要嘛在期限內落地，要嘛不落地。範例把 `Confirmation` 交給儲存的寫入，由它在交易開始時讀。
+- 讀到不足 1 秒：什麼都不寫，回報 `failed`，原因 `WRITE_WINDOW_PASSED`。Source 的列看得到原因，平台照
+  失敗的間隔再交，一次比一次長（B6）。
+- 平台回答時 `write_within_s` 就是 0 的 `write`，兩個實作都回成 `Answer.DISCARD`：那段時間裡什麼都寫
+  不進去。`WRITE` 到寫入時仍可能沒有時間（重送、答案來得慢），所以時間一律在寫入時讀。`discard` 與
+  `done` 的 `time_left()` 永遠是 0。
 - 儲存已經有那一版時沒有東西要寫：得到 `write` 就送 `done`，不看 `time_left()`。
 
 ### 平台做的
@@ -924,7 +931,7 @@ owner abandons the write」。`Confirmation.time_left()` 在呼叫的當下算�
 完整的義務清單與規格出處在第一部分〈團隊自己要做的〉。用 SDK 寫時是這幾條：
 
 1. **每次寫入儲存之前先 `confirm`**，只有 `write` 的才寫（F1），而且在 `time_left()` 秒內寫完，否則
-   放棄（上面〈寫入的期限〉）。
+   放棄並回報 `failed`（上面〈寫入的期限〉）。
 2. **重複交付時不做昂貴的工作。** 同一版再交給你、而且 `kind` 不是 `redo` 時，讀一次自己的儲存，確認
    已經有那一版，然後**照樣先 `confirm`、得到 `write` 再 `done`**（下面〈先 `confirm` 再 `done`〉）。
 3. **移除要清掉手上每一份資料**，包括你為了切換或退回保留的那幾份（C0），而且只清移除所指的
@@ -952,7 +959,7 @@ owner abandons the write」。`Confirmation.time_left()` 在呼叫的當下算�
 - `declare_reset(number)`、`declare_redo(number)` 回傳 `Declared`：`applied` 為真時 `records` 是受影響的
   紀錄數；`number` 等於上次套用的整數時 `applied` 為假（重送不會套用兩次）；`number` 比上次小時丟
   `PlatformError`，`status` 409、`reason` `DECLARATION_STALE`（§7.4 Declarations）；小於 1 時是 `400`
-  `INVALID_ARGUMENT`。逾時之後重送得到 `applied` 為假，可能是第一次送出已經套用：看
+  `INVALID_ARGUMENT`。`applied` 為假表示這個整數已經套用了，可能是這次、也可能是先前送出的同一個：看
   `get_summary().declarations`。
 - `get_summary()` 不改任何東西，回傳 `Summary`：`owed`（各 `kind` 欠著的紀錄數）、`raising`、
   `reset_pending`、`redo_count`（現在宣告 Redo 會影響的筆數）、`declarations`（`reset` 與 `redo` 上次
@@ -966,6 +973,11 @@ owner abandons the write」。`Confirmation.time_left()` 在呼叫的當下算�
 `embed`，但照樣先 `confirm`。
 
 ```python
+        held = await asyncio.to_thread(self.index.get, work.uid)
+        same = held and (held.resource_id, held.canonical_revision_id) == (
+            work.resource_id,
+            work.canonical_revision_id,
+        )
         if same and work.kind != Kind.REDO:  # offered again: one read, no costly work (A2)
             [held_already] = await self.handoff.confirm([work])  # ask first; nothing to write
             if held_already.answer is Answer.WRITE:
@@ -974,15 +986,15 @@ owner abandons the write」。`Confirmation.time_left()` 在呼叫的當下算�
         served = await self.handoff.content(work.uid, work.canonical_revision_id)
         vector = await asyncio.to_thread(embed, served.body.decode())  # off the event loop
         entry = Entry(work.resource_id, work.canonical_revision_id, vector)
-        [c] = await self.handoff.confirm([work])
-        left = c.time_left()  # read at the write
-        if c.answer is Answer.WRITE and left > 0:  # else drop it, report nothing
-            await asyncio.to_thread(self.index.put, work.uid, entry, timeout=left)
-            await self.handoff.done([work])
+        [c] = await self.handoff.confirm([work])  # everything costly is done: only the write left
+        if c.answer is Answer.WRITE:  # else drop it, report nothing
+            written = await asyncio.to_thread(self.index.put, work.uid, entry, c)
+            await self.report([work], written)
 ```
 
-`Index.put` 的 `timeout` 代表你的儲存的寫入交易逾時，在 `asyncio.to_thread` 裡呼叫，和 `embed` 一樣不
-擋住 event loop；範例裡的記憶體儲存立刻寫完。
+`Index.put` 代表你的儲存的寫入：它收下 `Confirmation`，在交易開始時讀 `time_left()` 當作交易的逾時，
+不足 1 秒就什麼都不寫、回傳 `False`，owner 這時回報 `failed`（`WRITE_WINDOW_PASSED`）。儲存的讀與寫都在
+`asyncio.to_thread` 裡呼叫，和 `embed` 一樣不擋住 event loop；範例裡的記憶體儲存立刻寫完。
 
 ### 以 Resource 為單位、湊批後生成多頁
 
@@ -991,25 +1003,28 @@ owner abandons the write」。`Confirmation.time_left()` 在呼叫的當下算�
 但排在那個 Resource 正在跑的生成之後。
 
 ```python
+        pages = await asyncio.to_thread(render, before | new)  # everything costly before confirm
         writing = [w for w in works if w.uid in new] + held_already  # held ones ask first too
         asked = zip(writing, await self.handoff.confirm(writing), strict=True)
         let_through = [(w, c) for w, c in asked if c.answer is Answer.WRITE]
-        reported = [w for w, _ in let_through if w.uid not in new]  # held: nothing to write
+        await self.handoff.done([w for w, _ in let_through if w.uid not in new])  # held
         fresh = [(w, c) for w, c in let_through if w.uid in new]
         if fresh:  # a failed one keeps its old content on the pages (D2)
             written = {w.uid: new[w.uid] for w, _ in fresh}
-            pages = render(before | written)
-            left = min(c.time_left() for _, c in fresh)  # read at the write
-            if left > 0:  # else abandon the write and report none of them
-                await asyncio.to_thread(self.wiki.publish, resource_id, written, pages, left)
-                reported += [w for w, _ in fresh]
-        await self.handoff.done(reported)  # only what the published pages reflect (D1′)
+            if len(written) < len(new):  # some not let through: the pages leave them out
+                pages = await asyncio.to_thread(render, before | written)
+            args = (resource_id, written, pages, [c for _, c in fresh])
+            published = await asyncio.to_thread(self.wiki.publish, *args)
+            await self.report([w for w, _ in fresh], published)  # what the pages reflect (D1′)
         await self.handoff.failed(unreadable, "UNREADABLE")
         await self.handoff.failed(missing, "CONTENT_MISSING")
 ```
 
-一次發布寫進好幾份文件，期限取被放行的那幾份裡最短的 `time_left()`，在發布的那一刻讀（頁先生成，再讀期限）；
-讀到 0 就整次不發布，那幾份都不回報。範例對讀內容失敗（`PlatformError`）回報
+頁在 `confirm` 之前就生成好：昂貴的工作都在 `confirm` 之前，window 裡只有儲存的寫入，而且這次寫入要放得進
+`write_window_s`。有文件沒被放行時，從被放行的那幾份重新生成頁，不再為其他文件問 `confirm`（它們的
+window 已經開了）。一次發布寫進好幾份文件，期限取它們最短的 `time_left()`，由儲存在交易開始時讀；不足
+1 秒就整次不發布，那幾份回報 `failed`（`WRITE_WINDOW_PASSED`）。移除也一樣：頁先從去掉那份文件的內容
+生成，再 `confirm`、再寫。範例對讀內容失敗（`PlatformError`）回報
 `failed`，符合 G2；內容讀取回 `410` 時 target 已經變了，那個 `failed` 會被 `ignored`（規格 §5.9 的表）。
 
 ### 先 `confirm` 再 `done`
@@ -1057,7 +1072,7 @@ def platform(clock: Clock) -> FakePlatform:
 | `Handoff.working(works, stage, progress)`，回傳 `None` | `working`，`POST /handoff/v1/progress`，逐項回 `taken` 或 `ignored` | SDK 不回結果 |
 | `Progress(done, total, unit)` | `progress`：`{"done", "total", "unit"}` | 無 |
 | `Handoff.confirm(works)`，回傳 `list[Confirmation]` | `confirm`，`POST /handoff/v1/confirmations`，逐項 `{"answer"}`，`write` 另帶 `write_within_s` | 無 |
-| `Confirmation.answer`：`Answer.WRITE`、`DISCARD`、`DONE`；`Confirmation.time_left()` | `write`、`discard`、`done`；`write_within_s` | `time_left()` 是第一次送出的時刻加上 `write_within_s` 減掉現在，最小是 0；`write_within_s` 是 0 的 `write` 回成 `DISCARD` |
+| `Confirmation.answer`：`Answer.WRITE`、`DISCARD`、`DONE`；`Confirmation.time_left()` | `write`、`discard`、`done`；`write_within_s` | `time_left()` 是拿到答案的那次送出的時刻加上 `write_within_s` 減掉現在，最小是 0，一律在寫入時讀；線上 `write_within_s` 是 0 的 `write` 回成 `DISCARD`，`WRITE` 到寫入時仍可能沒有時間；比較兩個 `Confirmation` 只看 `answer` |
 | `Handoff.done(works)`、`skipped(...)`、`failed(...)`，回傳 `list[Refused]` | 一個 `report`，`POST /handoff/v1/reports`，`outcome` 為 `done`、`skipped`、`failed`；逐項回 `taken`、`ignored` 或 `refused`（帶 `reason`） | SDK 分成三個方法；只回傳 `refused` 的項目，`taken` 與 `ignored` 不分 |
 | `skipped(works, reason, cause)`、`failed(works, reason)` | `error`：§7.3 的錯誤區塊，`domain`、`reason`、`message`、`retryable` 必填，`skipped` 與 `failed` 都要帶 | SDK 只收 `reason`（`skipped` 另收 `cause`），其餘由 client 填（上面〈`failed` 與 `skipped` 的錯誤區塊〉） |
 | `Handoff.content()`、`artifact()` | §5.9 的兩個 `/read/v1/` 讀取 | 無 |
