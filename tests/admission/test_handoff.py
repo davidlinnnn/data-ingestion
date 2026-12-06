@@ -3,9 +3,12 @@ confirm and report, and the raises of Canonical Acceptance and Source Deletion. 
 passes its own `now`, starting at the real time, since the raises use the real time; the #406
 scenario a test follows is named in its docstring."""
 
+import asyncio
 from datetime import UTC, datetime, timedelta
 
+import psycopg
 import pytest
+from prometheus_client import REGISTRY
 
 from kp_admission import deletion, feed, handoff
 from kp_admission.reports import ErrorBlock, Pipeline
@@ -38,9 +41,9 @@ async def document(conn, *projections: str) -> tuple[str, str]:
     return await revision(conn, "s1")
 
 
-async def accept(conn, uid: str, srv: str) -> str:
+async def accept(conn, uid: str, srv: str, initiator: str = "source") -> str:
     """Canonical Acceptance of a run of `srv`: its Canonical Revision becomes the current one."""
-    request_id, _ = await request(conn, uid, srv)
+    request_id, _ = await request(conn, uid, srv, initiator=initiator)
     assert await record_outcome(
         conn, request_id, "succeeded", None, None, candidate(uid, request_id)
     )
@@ -119,3 +122,421 @@ async def test_accepted_document_is_offered_until_done_and_again_as_update(conn)
         srv2,
         second,
     )
+
+
+def seconds(n: float) -> timedelta:
+    return timedelta(seconds=n)
+
+
+async def test_concurrent_takes_never_hand_out_one_record_twice(conn, dsn, monkeypatch):
+    """E3: take A is paused holding its records until take B has answered."""
+    for _ in range(20):
+        await accept(conn, *await document(conn))
+    real, locked, release = handoff._candidates, asyncio.Event(), asyncio.Event()
+
+    async def paused(*args):
+        rows = await real(*args)
+        if not locked.is_set():
+            locked.set()
+            await release.wait()
+        return rows
+
+    monkeypatch.setattr(handoff, "_candidates", paused)
+    now = datetime.now(UTC)
+    async with (
+        await psycopg.AsyncConnection.connect(dsn, autocommit=True) as a,
+        await psycopg.AsyncConnection.connect(dsn, autocommit=True) as b,
+    ):
+        pulling = asyncio.create_task(handoff.take(a, RETRIEVAL, 10, now))
+        await asyncio.wait_for(locked.wait(), 10)
+        second = await asyncio.wait_for(handoff.take(b, RETRIEVAL, 20, now), 10)
+        release.set()
+        first = await pulling
+
+    offered = [o.document_uid for o in first + second]
+    assert (len(first), len(second), len(set(offered))) == (10, 10, 20)
+
+
+async def test_offer_silent_past_wait_is_offered_again_and_first_holder_gets_write(conn):
+    """#406 D3-batch: the team's batch outlasts the wait, so the record is offered again; the
+    first holder's token still gets `write` while the seq is unchanged and nobody writes, and
+    the Document is written once."""
+    uid, srv = await document(conn)
+    await accept(conn, uid, srv)
+    now = datetime.now(UTC)
+    [first] = await take(conn, now)
+    assert await take(conn, now + WAIT - seconds(1)) == []
+
+    # Silent past its wait: a failure in a row, offered again after 30 s.
+    assert await take(conn, now + WAIT + seconds(29)) == []
+    [second] = await take(conn, now + WAIT + seconds(30))
+    assert second.document_uid == uid and second.token != first.token
+
+    later = now + WAIT + seconds(40)
+    assert await confirm(conn, later, first.token) == [WRITE]
+    assert await report(conn, later, first.token) == TAKEN
+    assert await confirm(conn, later, second.token) == [DONE]  # the second batch drops it
+    assert await report(conn, later, second.token) == IGNORED
+    assert await take(conn, later + LATER) == []
+
+
+async def test_confirm_discards_during_another_window_and_repeats_write_without_extending(conn):
+    """#406 E3-two-workers: the first holder is silent, the second writes; the first is held
+    off while the window is open, and the second asking again gets the time left."""
+    await accept(conn, *await document(conn))
+    now = datetime.now(UTC)
+    [first] = await take(conn, now)
+    t = now + WAIT + seconds(30)
+    [second] = await take(conn, t)
+
+    assert await confirm(conn, t, second.token) == [WRITE]
+    assert await confirm(conn, t + seconds(5), first.token) == [DISCARD]
+    assert await confirm(conn, t + seconds(20), second.token) == [
+        handoff.Answer(answer="write", write_within_s=40)
+    ]
+    assert await confirm(conn, t + seconds(50), second.token) == [
+        handoff.Answer(answer="write", write_within_s=10)
+    ]
+    # Its window closed with nothing else in one: let through again, with a new window (model).
+    assert await confirm(conn, t + seconds(61), second.token) == [WRITE]
+
+
+async def test_failed_keeps_open_window_and_removal_waits_for_it(conn):
+    uid, srv = await document(conn)
+    await accept(conn, uid, srv)
+    now = datetime.now(UTC)
+    [offer] = await take(conn, now)
+    assert await confirm(conn, now, offer.token) == [WRITE]
+
+    assert await report(conn, now + seconds(5), offer.token, "failed") == TAKEN
+    # The write given up on may still land: its window runs on, for its own token too.
+    assert await confirm(conn, now + seconds(10), offer.token) == [
+        handoff.Answer(answer="write", write_within_s=50)
+    ]
+    assert await take(conn, now + seconds(40)) == []
+
+    await delete(conn, uid)
+    assert await take(conn, now + seconds(59)) == []
+    [removal] = await take(conn, now + seconds(61))
+    assert (removal.document_uid, removal.action, removal.kind) == (uid, "remove", "removal")
+    assert (removal.source_revision_id, removal.canonical_revision_id) == (None, None)
+
+
+async def test_late_done_of_first_target_in_a_b_a_is_ignored_and_record_stays_owed(conn):
+    """#406 ABA: A, B, then A again; the first A's acknowledgement arrives after B's. No code
+    path makes an older Canonical Revision current again, so the test sets A back by hand in a
+    transaction that locks the Document, as the raise sites do."""
+    uid, srv = await document(conn)
+    a = await accept(conn, uid, srv)
+    now = datetime.now(UTC)
+    [first] = await take(conn, now)
+    assert await confirm(conn, now, first.token) == [WRITE]  # its done is delayed
+
+    await accept(conn, uid, await newer(conn, uid))
+    assert await take(conn, now + seconds(30)) == []  # the first write's window
+    [second] = await take(conn, now + seconds(61))
+    await acknowledged(conn, second, now + seconds(61))
+
+    async with conn.transaction():
+        await conn.execute("SELECT 1 FROM document WHERE document_uid = %s FOR UPDATE", (uid,))
+        await conn.execute(
+            "UPDATE document SET current_canonical_revision_id = %s WHERE document_uid = %s",
+            (a, uid),
+        )
+        await handoff.raise_document(conn, uid, datetime.now(UTC))
+
+    assert await report(conn, now + seconds(62), first.token) == IGNORED
+    [third] = await take(conn, now + seconds(62))
+    assert (third.action, third.canonical_revision_id, third.source_revision_id) == (
+        "write",
+        a,
+        srv,
+    )
+
+
+async def test_unconfirmed_done_and_skipped_removal_are_refused_and_change_nothing(conn):
+    uid, srv = await document(conn)
+    await accept(conn, uid, srv)
+    now = datetime.now(UTC)
+    [offer] = await take(conn, now)
+
+    assert await report(conn, now, offer.token) == handoff.Result(
+        result="refused", reason="UNCONFIRMED"
+    )
+    assert await take(conn, now + seconds(1)) == []  # its offer is still the current one
+    await acknowledged(conn, offer, now + seconds(1))  # not acknowledged by the refused done
+
+    await delete(conn, uid)
+    [removal] = await take(conn, now + seconds(2))
+    assert await report(conn, now + seconds(2), removal.token, "skipped") == handoff.Result(
+        result="refused", reason="REMOVAL_NOT_SKIPPABLE"
+    )
+    await acknowledged(conn, removal, now + seconds(3))
+    assert await take(conn, now + LATER) == []
+
+
+async def test_skipped_settles_without_confirm_and_leaves_possibly_held(conn):
+    """Possibly held is read through deletion: a held Document's deletion offers a removal,
+    one never held offers nothing."""
+    never, srv = await document(conn)
+    await accept(conn, never, srv)
+    now = datetime.now(UTC)
+    [offer] = await take(conn, now)
+    assert await report(conn, now, offer.token, "skipped") == TAKEN
+    assert await take(conn, now + LATER) == []
+    await delete(conn, never)
+    assert await take(conn, now + LATER) == []  # still not held
+
+    held, srv = await document(conn)
+    await accept(conn, held, srv)
+    [offer] = await take(conn, now + LATER)
+    await acknowledged(conn, offer, now + LATER)
+    await accept(conn, held, await newer(conn, held))
+    [offer] = await take(conn, now + 2 * LATER)
+    assert await report(conn, now + 2 * LATER, offer.token, "skipped") == TAKEN
+    assert await take(conn, now + 3 * LATER) == []
+    await delete(conn, held)
+    [removal] = await take(conn, now + 3 * LATER)  # still held
+    assert (removal.document_uid, removal.action) == (held, "remove")
+
+
+async def test_removal_waits_for_the_window_of_a_write_that_never_reports(conn):
+    uid, srv = await document(conn)
+    await accept(conn, uid, srv)
+    now = datetime.now(UTC)
+    [offer] = await take(conn, now)
+    assert await confirm(conn, now, offer.token) == [WRITE]
+
+    await delete(conn, uid)
+    assert await confirm(conn, now + seconds(1), offer.token) == [DISCARD]
+    assert await take(conn, now + seconds(59)) == []
+    [removal] = await take(conn, now + seconds(61))
+    assert (removal.document_uid, removal.action) == (uid, "remove")
+
+
+async def test_sc23_write_landing_after_the_deletion_is_followed_by_its_removal(conn):
+    """#406 SC23 as scripted: a Document new to the projection is offered and confirmed, then
+    deleted, then the confirmed write lands within its window and is reported; the removal is
+    offered once the window is over, and acknowledged."""
+    uid, srv = await document(conn)
+    await accept(conn, uid, srv)
+    now = datetime.now(UTC)
+    [offer] = await take(conn, now)
+    assert await confirm(conn, now, offer.token) == [WRITE]
+    await delete(conn, uid)
+    assert await take(conn, now + seconds(4)) == []
+
+    assert await report(conn, now + seconds(8), offer.token) == TAKEN  # a true, older state
+    [removal] = await take(conn, now + seconds(8))  # its window ended with the write
+    assert (removal.document_uid, removal.action, removal.kind) == (uid, "remove", "removal")
+    await acknowledged(conn, removal, now + seconds(9))
+    assert await take(conn, now + LATER) == []
+
+
+async def test_unconfirmed_offer_ends_at_deletion_and_the_removal_is_offered_at_once(conn):
+    uid, srv = await document(conn)
+    await accept(conn, uid, srv)
+    now = datetime.now(UTC)
+    [offer] = await take(conn, now)
+    await acknowledged(conn, offer, now)
+    await accept(conn, uid, await newer(conn, uid))
+    [update] = await take(conn, now + seconds(1))
+
+    await delete(conn, uid)
+    [removal] = await take(conn, now + seconds(1))
+    assert (removal.document_uid, removal.action) == (uid, "remove")
+    assert await confirm(conn, now + seconds(2), update.token) == [DISCARD]
+
+
+async def test_holder_not_yet_confirmed_at_deletion_gets_discard_and_record_is_not_held(conn):
+    """#406 C0-late-write: a worker past its wait asks to write after the deletion. The
+    Document is new to the projection, so nothing is held and no removal is owed."""
+    uid, srv = await document(conn)
+    await accept(conn, uid, srv)
+    now = datetime.now(UTC)
+    [late] = await take(conn, now)
+    [current] = await take(conn, now + WAIT + seconds(30))
+
+    await delete(conn, uid)
+    later = now + WAIT + seconds(40)
+    assert await confirm(conn, later, late.token, current.token) == [DISCARD, DISCARD]
+    assert await take(conn, later + LATER) == []
+
+
+async def test_confirm_waits_for_a_deletion_holding_the_document(conn, dsn, monkeypatch):
+    """The deletion is paused after it marked the Document deleted and before it raises the
+    records, so only the Document lock orders the confirmation after it."""
+    uid, srv = await document(conn)
+    await accept(conn, uid, srv)
+    now = datetime.now(UTC)
+    [offer] = await take(conn, now)
+    real, applied, release = handoff.raise_document, asyncio.Event(), asyncio.Event()
+
+    async def paused(*args, **kwargs):
+        applied.set()
+        await release.wait()
+        await real(*args, **kwargs)
+
+    monkeypatch.setattr(handoff, "raise_document", paused)
+    async with (
+        await psycopg.AsyncConnection.connect(dsn, autocommit=True) as d,
+        await psycopg.AsyncConnection.connect(dsn, autocommit=True) as c,
+    ):
+        deleting = asyncio.create_task(delete(d, uid))
+        await asyncio.wait_for(applied.wait(), 10)
+        confirming = asyncio.create_task(confirm(c, now, offer.token))
+        for _ in range(100):  # until the confirmation waits on a lock, or has answered
+            cursor = await conn.execute(
+                "SELECT wait_event_type FROM pg_stat_activity WHERE pid = %s",
+                (c.info.backend_pid,),
+            )
+            if confirming.done() or (await cursor.fetchone()) == ("Lock",):
+                break
+            await asyncio.sleep(0.05)
+        release.set()
+        await deleting
+        answers = await confirming
+
+    assert answers == [DISCARD]
+    assert await take(conn, now + LATER) == []  # not held: no removal owed
+
+
+async def test_failed_doubles_the_interval_to_the_cap(conn):
+    """B6 (the gauge at the fifth failure is #412's next slice): 30 s doubling to 1 hour, or
+    to 5 minutes for a removal; other Documents are offered meanwhile."""
+    uid, srv = await document(conn)
+    await accept(conn, uid, srv)
+    t = datetime.now(UTC)
+    for interval in (30, 60, 120, 240, 480, 960, 1920, 3600, 3600):
+        [offer] = await take(conn, t)
+        assert await report(conn, t, offer.token, "failed") == TAKEN
+        assert await take(conn, t + seconds(interval - 1)) == []
+        t += seconds(interval)
+
+    other, srv = await document(conn)
+    await accept(conn, other, srv)
+    [offer] = await take(conn, t - seconds(1))
+    assert offer.document_uid == other
+    await acknowledged(conn, offer, t - seconds(1))
+
+    [offer] = await take(conn, t)
+    await acknowledged(conn, offer, t)
+    await delete(conn, uid)
+    for interval in (30, 60, 120, 240, 300, 300):
+        [offer] = await take(conn, t)
+        assert (offer.document_uid, offer.action) == (uid, "remove")
+        assert await report(conn, t, offer.token, "failed") == TAKEN
+        assert await take(conn, t + seconds(interval - 1)) == []
+        t += seconds(interval)
+
+
+async def test_take_offers_removals_before_updates(conn):
+    """C5 within slice 1 (redo is #412's next slice): removals first, then day-to-day changes,
+    each owed longest first."""
+    held, srv = await document(conn)
+    await accept(conn, held, srv)
+    now = datetime.now(UTC)
+    [offer] = await take(conn, now)
+    await acknowledged(conn, offer, now)
+    older, srv = await document(conn)
+    await accept(conn, older, srv)
+    newer_, srv = await document(conn)
+    await accept(conn, newer_, srv)
+    await delete(conn, held)
+
+    offers = await take(conn, now + seconds(1))
+    assert [(o.document_uid, o.kind) for o in offers] == [
+        (held, "removal"),
+        (older, "update"),
+        (newer_, "update"),
+    ]
+
+
+async def test_a_platform_refresh_is_offered_as_bulk(conn):
+    uid, srv = await document(conn)
+    await accept(conn, uid, srv, initiator="platform")
+    [offer] = await take(conn, datetime.now(UTC))
+    assert offer.kind == "bulk"
+
+
+async def test_working_extends_the_wait_and_is_ignored_in_a_write_window(conn):
+    await accept(conn, *await document(conn))
+    now = datetime.now(UTC)
+    [offer] = await take(conn, now)
+    item = handoff.WorkingItem(token=offer.token, stage="embed")
+
+    assert await handoff.working(conn, RETRIEVAL, [item], now + WAIT - seconds(1)) == [TAKEN]
+    assert await take(conn, now + WAIT + seconds(31)) == []  # its wait runs from the extension
+    assert await confirm(conn, now + WAIT, offer.token) == [WRITE]
+    assert await handoff.working(conn, RETRIEVAL, [item], now + WAIT + seconds(1)) == [IGNORED]
+    assert await take(conn, now + WAIT + seconds(61)) == []  # silent past its window: 30 s more
+    [again] = await take(conn, now + WAIT + seconds(90))
+    assert await handoff.working(conn, RETRIEVAL, [item], now + WAIT + seconds(90)) == [IGNORED]
+    assert again.token != offer.token
+
+
+async def test_an_older_done_taken_while_a_newer_offer_is_open_does_not_offer_the_record_again(
+    conn,
+):
+    """Review M1: the acknowledgement of an older seq leaves the open offer of the newer one."""
+    uid, srv = await document(conn)
+    await accept(conn, uid, srv)
+    now = datetime.now(UTC)
+    [first] = await take(conn, now)
+    assert await confirm(conn, now, first.token) == [WRITE]
+    await accept(conn, uid, await newer(conn, uid))
+    [second] = await take(conn, now + seconds(61))
+
+    assert await report(conn, now + seconds(62), first.token) == TAKEN
+    assert await take(conn, now + seconds(63)) == []
+    assert await confirm(conn, now + seconds(63), second.token) == [WRITE]
+
+
+def expired() -> float:
+    labels = {"projection": "retrieval"}
+    return REGISTRY.get_sample_value("kp_handoff_offers_expired_total", labels) or 0.0
+
+
+async def test_a_settling_done_from_an_earlier_holder_ends_the_current_offer(conn):
+    """Review m4: the first holder's write lands and is reported while a second holder of the
+    same seq writes; the record is settled and its offer does not later expire as a failure."""
+    await accept(conn, *await document(conn))
+    now = datetime.now(UTC)
+    [first] = await take(conn, now)
+    assert await confirm(conn, now, first.token) == [WRITE]
+    t = now + seconds(61 + 30)  # its window ended silently: offered again after 30 s
+    [second] = await take(conn, t)
+    assert await confirm(conn, t, second.token) == [WRITE]
+
+    assert await report(conn, t + seconds(1), first.token) == TAKEN
+    before = expired()
+    assert await confirm(conn, t + LATER, second.token) == [DONE]
+    assert expired() == before
+    assert await report(conn, t + LATER, second.token) == IGNORED
+    assert await take(conn, t + LATER) == []
+
+
+async def test_a_record_of_an_earlier_generation_counts_as_reset(conn):
+    """A stand-in for #412's Reset (its next slice) by a direct update of the projection's
+    generation: earlier tokens are discarded and their reports ignored, a write let through
+    before keeps its window, and the settled record is owed again as bulk."""
+    uid, srv = await document(conn)
+    await accept(conn, uid, srv)
+    now = datetime.now(UTC)
+    [offer] = await take(conn, now)
+    await acknowledged(conn, offer, now)
+    await accept(conn, uid, await newer(conn, uid))
+    [update] = await take(conn, now + seconds(1))
+    assert await confirm(conn, now + seconds(1), update.token) == [WRITE]
+
+    await conn.execute(
+        "UPDATE handoff_projection SET generation = gen_random_uuid(), reset_at = %s",
+        (now + seconds(2),),
+    )
+    assert await confirm(conn, now + seconds(3), update.token) == [DISCARD]
+    assert await report(conn, now + seconds(3), update.token) == IGNORED
+    assert await take(conn, now + seconds(60)) == []  # the earlier write's window
+    [again] = await take(conn, now + seconds(62))
+    assert (again.kind, again.action) == ("update", "write")  # it was owed as update
+    await acknowledged(conn, again, now + seconds(62))
+    assert await take(conn, now + LATER) == []
