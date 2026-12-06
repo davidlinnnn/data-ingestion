@@ -1459,7 +1459,7 @@ and a 20 MB Markdown `main`'s budget became 4.1 to 11.1 hours (computed from
 Changed on 2026-12-06 (#402): the Markdown `main` limit is 5 MB (the user's
 ruling of 2026-12-06, replacing the 20 MB of 2026-12-05); at the limit a
 summary's budget is 1.1 to 2.9 hours over the ten shapes of
-[#402](../validation/402/README.md) and 5.4 hours for the worst shape found
+[#402](../validation/402/README.md) and 6.4 hours for the worst shape found
 (sections just above the size that gets a sentence), not a bound (computed
 from 4.3 seconds a request at 5 × 2²⁰ bytes, not measured).
 
@@ -2073,7 +2073,7 @@ keep their names.
     the ten Markdown shapes at the 5 MB `main` limit of
     [#402](../validation/402/README.md) 1.4 to 3.8 hours after its summary
     started (4,072 to 10,572 seconds of budget, 688 to 2,834 of overview share,
-    300 of slack), and 7.1 hours for the worst shape found there, which is not
+    300 of slack), and 8.4 hours for the worst shape found there, which is not
     a bound (computed at the profile's `summary_s_per_request`, not measured);
     the stall judgment (§7.2)
     has no gauge of its own.

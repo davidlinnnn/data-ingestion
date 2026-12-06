@@ -30,8 +30,9 @@ change; otherwise the ticket stops and reports.
 
 #371's generator (`tests.summary.shaped`) at exactly 5,242,880 bytes: the ten shapes (English
 and Chinese; sections of about 1,200, 5,000, 20,000 and 100,000 characters, or no heading),
-#396's "mixed", and "short": sections just above the size that gets a sentence (500 characters in
-English, 180 in Chinese), the worst plan the sweep below found. #396's tables were built at 20 × 10⁶ bytes, about 5 % below the 20 × 2²⁰ limit of
+#396's "mixed", and "short": every section exactly at the size that gets a sentence
+(`MIN_SECTION_SIZE`, 500), in text that packs the most size into a byte (500 English characters;
+112 CJK characters without spaces, size 504), the worst plan found (below). #396's tables were built at 20 × 10⁶ bytes, about 5 % below the 20 × 2²⁰ limit of
 the time; this one is at the limit itself. The generator adds whole sections until it reaches
 the size, so a document can run past it by up to one section (about 300 KB, 6 %, for zh 100,000):
 the figures err high.
@@ -60,14 +61,14 @@ statement ([shapes-every.txt](shapes-every.txt), the case that makes a check's e
 | zh no headings | 964 | 5,784 / 794 | 964 / 1,088 | 147 / 207 | 577 / 794 | 5,571 (1.55) | 6,761 (1.88) | 15,072 / 15,072 |
 | en mixed | 905 | 8,385 / 1,356 | 908 / 1,207 | 222 / 347 | 880 / 1,356 | 6,681 (1.86) | 8,473 (2.35) | 14,588 / 14,588 |
 | zh mixed | 1,028 | 6,472 / 1,054 | 1,029 / 1,180 | 219 / 272 | 864 / 1,054 | 6,241 (1.73) | 7,711 (2.14) | 14,691 / 14,691 |
-| en short (500) | 689 | 31,073 / 4,231 | 1,944 / 2,463 | 555 / 1,066 | 2,215 / 4,231 | 15,174 (4.21) | 20,058 (5.57) | 15,323 / 17,612 |
-| zh short (180) | 918 | 39,456 / 5,334 | 2,468 / 3,158 | 901 / 1,342 | 3,595 / 5,334 | 19,352 (5.38) | 25,423 (7.06) | 15,363 / 17,168 |
+| en short | 656 | 32,114 / 4,324 | 1,475 / 2,503 | 296 / 1,089 | 1,180 / 4,324 | 15,446 (4.29) | 20,429 (5.67) | 15,381 / 17,672 |
+| zh short | 1,041 | 47,853 / 6,330 | 2,084 / 3,776 | 973 / 1,591 | 3,880 / 6,330 | 23,076 (6.41) | 30,218 (8.39) | 15,252 / 16,432 |
 
 Over the ten shapes: 691 to 1,064 chunks; 4,140 to 15,960 planned chunk requests and 608 to
 2,603 overview requests; a budget of 1.13 to 2.94 hours and a due offset of 1.41 to 3.81 hours
 after the summary starts. The two short shapes plan two to three times the requests of the ten:
-a budget of 4.21 and 5.38 hours, a due offset of 5.57 and 7.06 hours. On all fourteen rows every
-request is within 20,000 estimated tokens (at most 17,612), the overview never sends more than
+a budget of 4.29 and 6.41 hours, a due offset of 5.67 and 8.39 hours. On all fourteen rows every
+request is within 20,000 estimated tokens (at most 17,672), the overview never sends more than
 planned, and every measured round count is within its bound
 (zh 20,000 is the tight one, 1,028 against 1,032, as at 20 MB). The negative control (#371's: the
 1 MB file without headings, "every", with the full-text check unbounded) sends a request of
@@ -82,14 +83,19 @@ child workflows, the progress reports and `due_at` stay.
 
 The independent review of this ticket found that the end-to-end file below (#372's generator)
 already plans past the ten shapes, and that shorter sections plan far more. `shapes.py sweep`
-plans (no request sent) sections of 400 to 1,000 characters in English and 100 to 500 in Chinese.
-Below `MIN_SECTION_SIZE` (500, a CJK character weighing 4.5) a section gets no sentence and the
-plan is almost empty; just above it every section gets a sentence target, so a document of such
-sections plans the most requests per byte: in English 500 to 510 characters, a budget of 4.21
-hours and a due offset of 5.57; in Chinese 170 to 190 characters, **5.38 and 7.06 hours**. These
-are the worst found over the lengths tried, not a proven maximum: `planned()` depends on how
-sections pack into chunks and how the overview reduces, which gave no closed form within this
-ticket. The documents cite the ten shapes' range and this worst case beside it.
+plans (no request sent) #371's generator with sections of 400 to 1,000 characters in English and
+100 to 500 in Chinese, then the two short documents. Below `MIN_SECTION_SIZE` (500, a CJK character
+weighing 4.5) a section gets no sentence and the plan is almost empty; at or just above it every
+section gets a sentence target, so a document of such sections plans the most requests per byte:
+the generator peaks at 500 to 510 English characters (due offset 5.57 hours) and 170 to 190 Chinese
+ones (7.06 hours, sections of size 547 to 567, spaced text). Sections exactly at the minimum in
+unspaced CJK text pack more of them into the bytes: **a budget of 6.41 hours and a due offset of
+8.39 hours** (zh short). That is the worst found, not a proven maximum. A ceiling argument
+narrows it: a chunk of at most 8,000 holds at most 16 sections of 500, so `planned()` counts at
+most 1 + 3 × 16 = 49 requests a chunk; zh short has 46 (47,853 / 1,041), so a document packed
+to the ceiling would plan about 6.5 % more, about 6.8 hours of budget and 8.9 of due offset. The
+overview's reduction and the chunk count have no such closed form here. The documents cite the
+ten shapes' range and the worst found beside it.
 
 ## Seconds per request on the 5 MB mix ([latency.txt](latency.txt))
 
@@ -110,12 +116,12 @@ rows); the weights are the requests each 5 MB shape sent.
 | zh 100000 | 4.04 | 2.85 | 6,020 | 5,357 | +12.4% |
 | zh none | 4.04 | 2.86 | 5,568 | 4,987 | +11.7% |
 | zh mixed | 4.02 | 2.82 | 6,244 | 5,515 | +13.2% |
-| en short | 3.75 | 2.85 | 15,175 | 12,268 | +23.7% |
-| zh short | 3.75 | 2.85 | 19,350 | 15,672 | +23.5% |
+| en short | 3.77 | 2.86 | 15,446 | 12,543 | +23.1% |
+| zh short | 3.77 | 2.87 | 23,078 | 18,805 | +22.7% |
 
 The largest figure is **4.21 s** (the chunks of zh 20,000), the same as on the 20 MB mix: 2.1 %
 below 4.3, inside the rule's 5 %; one value stays within #396's 25 % of each part's own figure
-(at most +23.7 %, the short shapes). `summary_s_per_request` stays 4.3; the comments in both draft
+(at most +23.1 %, en short). `summary_s_per_request` stays 4.3; the comments in both draft
 profiles now say it holds on both mixes. The weights barely move because a shape's mix of map,
 verify and repair requests depends on its section length, not on the document's size.
 
@@ -176,14 +182,14 @@ peaked at 763 and 1,082 MiB. #374's figure was about 5.5 GiB.
 ## The polling time in the submission guide
 
 The guide's example is a 5 MB plain-text Markdown file. Its figures: the budget is 1.1 to 2.9
-hours over the ten shapes and 5.4 hours for the worst shape found; `due_at` comes 1.4 to 3.8 hours
-after the summary starts over the ten shapes and 7.06 hours for the worst found (the tables above;
+hours over the ten shapes and 6.4 hours for the worst shape found; `due_at` comes 1.4 to 3.8 hours
+after the summary starts over the ten shapes and 8.39 hours for the worst found (the tables above;
 the end-to-end Chinese file plans 4.38). The stages before and after the summary took at most
 24 s and 5 s here, four at once; image enrichment runs beside the summary. Before its start a
 request waits in the queue: usually within the 1,800 s of `start_deadline_s`, past which the
 document shows `progress_stalled` (admission spec §7.2 and §7.3; that is the stall judgment's
-deadline, not a bound on the wait). 7.06 + 0.5 h + under a minute is about 7.6 hours; the guide
-says to allow 8 hours, and past that to read the document's `attention`: without
+deadline, not a bound on the wait). 8.39 + 0.5 h + under a minute is about 8.9 hours, and about
+9.4 at the per-chunk ceiling above; the guide says to allow 10 hours, and past that to read the document's `attention`: without
 `progress_stalled` the request is still running normally. #396's 15 hours at 20 MB rested on the
 ten shapes alone (14.1 hours), the same method this ticket found short.
 

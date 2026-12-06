@@ -7,8 +7,9 @@ first verify, as planned() assumes; no model is called.
 
 "one" (default): the fake's reduce sentences cite one statement each; "every": each cites every
 statement it was given, the case that makes a check's evidence largest (#371). Per shape (#371's
-ten shapes, #396's "mixed", and "short": sections just above the size that gets a sentence, the
-worst plan the sweep found per language), two tables:
+ten shapes, #396's "mixed", and "short": every section exactly as large as gets a sentence,
+MIN_SECTION_SIZE, in text that packs the most size into a byte: 500 English characters, 112 CJK
+characters without spaces), two tables:
 
 1. rounds.py's table, column for column (latency.py reads it): the chunks' measured rounds on a
    virtual clock against #394's budgeted rounds (the control) and summary.rounds(); the
@@ -24,9 +25,9 @@ request passes 20,000 estimated tokens; and unless the negative control (#371's:
 without headings, "every", with the full-text check unbounded) passes 20,000, which shows the
 measurement sees an oversized request.
 
-"sweep": the plan alone (no request is sent) for sections of SWEEP's lengths in each language:
-chunks, planned requests, budget and due offset. The ten shapes are not a bound: sections just
-above MIN_SECTION_SIZE (500, a CJK character weighing 4.5) each get a sentence target, so a
+"sweep": the plan alone (no request is sent) for sections of SWEEP's lengths in each language,
+then the two "short" documents: chunks, planned requests, budget and due offset. The ten shapes
+are not a bound: sections just above MIN_SECTION_SIZE (500, a CJK character weighing 4.5) each get a sentence target, so a
 document of them plans the most requests per byte.
 """
 
@@ -41,7 +42,7 @@ import tests.summary
 from kp_canonicalization.methods import document_summary as ds
 from kp_canonicalization.stages.summary import budgets
 from tests.summary import ITEM, VirtualLoop, answer, citing_every_statement, prompt, repairing_every
-from tests.summary import shaped, timed
+from tests.summary import assembly, shaped, timed
 
 HERE = Path(__file__).resolve().parent
 _spec = importlib.util.spec_from_file_location("rounds396", HERE.parent / "396/rounds.py")
@@ -53,9 +54,21 @@ LIMIT = 5 * 2**20  # the draft profile's preflight.max_bytes
 MAX_TOKENS, CHARS_PER_TOKEN = 20_000, 2.6
 RUNTIME = yaml.safe_load((HERE.parents[2] / "tests/profiles/markdown-dev.yaml").read_text())["runtime"]
 FAKES = {"one": answer, "every": citing_every_statement}
-SHORT = {"en": 500, "zh": 180}  # the sweep's worst section length per language
+SHORT = {"en": ("pump pressure changed during the run ", 500),
+         "zh": ("製程參數變更須經驗證與簽核後方可生效", 112)}  # fmt: skip
 SWEEP = {"en": (400, 450, 480, 490, 500, 510, 520, 550, 600, 700, 800, 1000),
          "zh": (100, 120, 150, 160, 170, 180, 190, 200, 210, 230, 250, 300, 333, 400, 500)}  # fmt: skip
+
+
+def short(lang: str) -> bytes:
+    """Sections whose text is SHORT[lang]'s phrase cut to its length (size() 500 or 504), under
+    numbered headings, to at least LIMIT bytes."""
+    phrase, length = SHORT[lang]
+    text, sections, size = (phrase * (length // len(phrase) + 1))[:length], [], 0
+    while size < LIMIT:
+        sections.append((f"{len(sections) + 1} Heading", [text]))
+        size += len(text.encode())
+    return assembly(sections)
 
 
 def document_of(inputs: bytes) -> dict:
@@ -83,7 +96,7 @@ async def main(fake: str) -> int:
             if name == "mixed":
                 inputs = r396.mixed(LIMIT, lang)
             else:
-                inputs = shaped(LIMIT, SHORT[lang] if name == "short" else r396.SHAPES[name], lang)
+                inputs = short(lang) if name == "short" else shaped(LIMIT, r396.SHAPES[name], lang)
             document = document_of(inputs)
             chunks = len(document["chunks"])
             chunk_requests, overview_requests = ds.planned(document)
@@ -132,15 +145,16 @@ def sweep() -> int:
     print("| Language | Section chars | Chunks | Planned chunk / overview requests | Budget s (h) | "
           "Due offset s (h) |")  # fmt: skip
     print("|---|---|---|---|---|---|")
-    for lang, lengths in SWEEP.items():
-        for chars in lengths:
-            document = document_of(shaped(LIMIT, chars, lang))
-            chunks, planned = len(document["chunks"]), ds.planned(document)
-            budget, share = budgets(RUNTIME, chunks, *planned)
-            due = budget + share + RUNTIME["external_start_to_close_slack_s"]
-            print(f"| {lang} | {chars:,} | {chunks:,} | {planned[0]:,} / {planned[1]:,} | "
-                  f"{budget:,.0f} ({budget / 3600:.2f}) | {due:,.0f} ({due / 3600:.2f}) |",
-                  flush=True)  # fmt: skip
+    rows = [(lang, chars) for lang, lengths in SWEEP.items() for chars in lengths]
+    for lang, chars in rows + [(lang, None) for lang in SHORT]:
+        document = document_of(short(lang) if chars is None else shaped(LIMIT, chars, lang))
+        chunks, planned = len(document["chunks"]), ds.planned(document)
+        budget, share = budgets(RUNTIME, chunks, *planned)
+        due = budget + share + RUNTIME["external_start_to_close_slack_s"]
+        print(f"| {lang} | {'short' if chars is None else f'{chars:,}'} | {chunks:,} | "
+              f"{planned[0]:,} / {planned[1]:,} | "
+              f"{budget:,.0f} ({budget / 3600:.2f}) | {due:,.0f} ({due / 3600:.2f}) |",
+              flush=True)  # fmt: skip
     return 0
 
 
