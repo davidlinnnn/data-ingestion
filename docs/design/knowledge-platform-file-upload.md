@@ -1184,7 +1184,7 @@ pilot 的 PostgreSQL 與物件儲存由平台團隊自己部署在公司的叢�
 | 公司的 ingress 產品與設定值 | 第 6.2 節的數值 | #78 |
 | `KP_ADMISSION_PUBLIC_URL` 的值 | `api` 用它組 `uploads[].url`（規格 §5.1），必填，不依賴 ingress 轉送的 header；值是 ingress 的對外 origin。驗收：經 ingress 宣告，回應的 `url` 是對外網址 | #78 |
 | pilot 的物件儲存沒有冗餘 | 使用者 2026-11-23 裁決接受這個風險：MinIO 遺失已受理的內容時，平台沒有第二份，也沒有自動的修復。Source 要刪除文件後重交，`document_id` 不變，`document_uid` 會換掉，全部重新處理；同樣內容直接重交沒有用（回 `unchanged`）。PROD 用公司的託管儲存服務，不適用（[設計結果](knowledge-platform-canonical-persistence.md)第 7 節） | pilot 的 MinIO 怎麼部署：第 6.10 節，未定的部分：#78；不用 Source 動手的修復：#269，PROD 上線前 |
-| 資料庫還原之後的放行 | 資料庫從備份還原後，遺失區間的請求（包含刪除）要請 Source 重送，遺失區間的刪除先重送並套用（[設計結果](knowledge-platform-canonical-persistence.md)第 7.2 節）；宣告的還原套用之前，交接的路由 `/handoff/v1/` 回 `503`，刪除判定暫停（規格 §7.4、§9，尚未實作） | #78 |
+| 資料庫還原之後的放行 | 資料庫從備份還原後，遺失區間的請求（包含刪除）要請 Source 重送。在遺失的刪除重新套用之前，`/read/v1/` 不回應，`/v1/` 照常：這段時間新交的文件不會進到搜尋。宣告的還原套用之前，交接的路由 `/handoff/v1/` 回 `503`（規格 §7.4，尚未實作）。怎麼關與開、由誰宣告條件成立還沒定（[設計結果](knowledge-platform-canonical-persistence.md)第 7.2 節） | #78 |
 
 ### 7.2 變更紀錄
 
