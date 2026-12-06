@@ -291,10 +291,10 @@ candidate (§7.3) into the same function. In that transaction, in order:
    same one under a higher `adoption_sequence`. A lower or equal candidate
    leaves the current one. Completion time does not count, so results that
    arrive in any order leave the same current revision. A new current revision
-   raises the Document's handoff records in the same transaction (§7.4; not
-   built, #412). As built, until #415 removes the protocol as built, it is
+   raises the Document's handoff records in the same transaction (§7.4).
+   Until #415 removes the protocol as built, it is also
    written with a `current_revision_changed` event of the Change Feed
-   (ADR-0009) instead: `normal` when the revision it replaces was made by a
+   (ADR-0009): `normal` when the revision it replaces was made by a
    withdrawn version, otherwise `background` for a platform refresh and
    `normal` for any other request.
 
@@ -1021,7 +1021,8 @@ is #375's). The reads need `GetObject` on
 it answers `403`, which counts as `STORAGE_UNAVAILABLE`, not as lost data.
 
 The Reader column is what an owner does when it reads an offer's content under
-the handoff of §7.4, which is not built (#412 to #414). Until then a reader
+the handoff of §7.4, which no owner uses yet (the SDK's client is #413, the
+reference projection #414). Until then a reader
 follows the column of
 [this section read before](https://github.com/davidlinnnn/data-ingestion/blob/fbbd2f5289414c7d38e86ff7a867902c87f1ced2/docs/design/knowledge-platform-admission-spec.md#59-content-reads-get-readv1documentsdocument_uidrevisionscanonical_revision_id).
 
@@ -1545,7 +1546,7 @@ whose third part is the guide to the SDK's `kp_sdk.handoff` (#407), which wraps
 these calls; where they differ, this section wins.
 
 Each rule says where it comes from: a ruling by its letter, #406 where the
-simulation tested it, or *decided here* for a rule #408 set where neither did.
+simulation tested it, or *decided here* for a rule #408 or #412 set where neither did.
 The rulings are recorded on #325
 ([goal](https://github.com/davidlinnnn/data-ingestion/issues/325#issuecomment-7438958210),
 [failures](https://github.com/davidlinnnn/data-ingestion/issues/325#issuecomment-7440709650),
@@ -1601,14 +1602,14 @@ provisional until #99):
 
 `start_deadline_s`, `update_interval_s` and `stages` do not apply to a
 projection: the wait covers a batch window (D3), and silence is judged per
-record (Silence, below). *Decided here.* The `api` and `enforce`
+record (Silence, below). The `api` and `enforce`
 refuse to start on a projection's registration without the three values or
-with `write_window_s` above 300; the other roles do not read them and start. A team changes its values by a pull request to the platform's
+with `write_window_s` above 300; the other roles do not read them and start.
+*Decided here.* A team changes its values by a pull request to the platform's
 deployment repository, as for the rest of `KP_PIPELINES`. A call without a
 registered projection credential is `401`; canonical processing's is `403`. A
-body that breaks the shapes below is `400` and changes nothing. The caller is
-judged before the body's shape (one exception: canonical processing's
-credential with a body that is not JSON gets the `400`).
+body that breaks the shapes below is `400` and changes nothing. Canonical
+processing's credential is `403` whatever a JSON body holds.
 
 **The record.** The platform keeps one record for each projection, Document and
 Resource (#406). Keying by Resource makes a rebind two records: the old
@@ -1705,11 +1706,12 @@ update per record, so two workers that pull at once never get the same record
 | `token` | Opaque, at most 512 characters, signed by the platform and naming the projection that took it; the owner sends it back unchanged. A token whose signature fails, or of another projection, is `400` for the whole call; a signed token of an earlier generation, one from before a rewind included, gets `discard` per item (*decided here*) |
 | `document_uid`, `resource_id` | The record's Document and Resource |
 | `action` | `write` or `remove` |
-| `kind` | `removal`; `update`, a day-to-day change; `redo`, from a declared redo, which the owner does not skip because its store already holds that revision; `bulk`, the fill of a newly added projection, which the platform follows from the acknowledgements with no report from the team that a Source was read (E4), a write offered again after a reset, or the new revision of a request the platform started (a platform refresh, §5.5): bulk work never goes ahead of a day-to-day change (C5, which keeps the order ADR-0018 says stands; *decided here*) |
+| `kind` | `removal`; `update`, a day-to-day change; `redo`, from a declared redo, which the owner does not skip because its store already holds that revision; `bulk`, the fill of a newly added projection, which the platform follows from the acknowledgements with no report from the team that a Source was read (E4), a write offered again after a reset, or the new revision of a request the platform started (a platform refresh, §5.5; one that replaces a withdrawn version's revision is an `update`, §3): bulk work never goes ahead of a day-to-day change (C5, which keeps the order ADR-0018 says stands; *decided here*) |
 | `source_revision_id`, `canonical_revision_id` | The target revision; `null` for a removal |
 
 A record with a pending redo that becomes owed for a day-to-day change is
-offered once, as `update`, and one processing settles both (#406). Several
+offered once, as `update`, and one processing settles both (#406); a record
+owed as `update` that a redo then reaches stays `update` the same way. Several
 changes while a worker was down are offered once, with the latest target (F3).
 The owner pulls again when it wants more; an empty answer means nothing is owed
 now. An offer whose due time has passed is offered again, maybe to another
@@ -1723,8 +1725,9 @@ wait still converges).
 `{"results": [...]}`, one per item in order, each `{"result"}`: `taken` or
 `ignored`. For the
 current offer of the token's record, not in a write window, it moves the due
-time to now plus `wait_s` (`removal_wait_s` for a removal) and keeps `stage` and
-`progress` for the row's `details` (§5.5). Anything else is `ignored` and
+time to now plus `wait_s` (`removal_wait_s` for a removal) and keeps the item's `stage` and
+`progress` for the row's `details` (§5.5); one the item leaves out clears the
+earlier value. Anything else is `ignored` and
 changes nothing: a write window is not extended (F1), and an earlier holder
 does not extend the current holder's offer. There is no cap on the total
 extension (B5); the platform alerts once one offer passes 24 hours (F6).
@@ -1796,7 +1799,7 @@ its own Document (D1, D1′).
   An acknowledgement of a `seq` below the record's leaves the record owed: it
   records a true, older state. A `done` taken from the write the window was
   opened for ends that window, so a removal owed behind it is offered at once
-  (#406's model closes the window the same way). *Decided here.*
+  (#406's model closes the window the same way).
 - **`skipped`**: the owner decides not to write this target. Taken by the same
   `seq` rule as `done`, with no confirmation: it is no store write, so it leaves
   possibly held as it was, and a store that held an earlier revision still
@@ -1859,15 +1862,19 @@ F7a):
 
 | Declaration | Who, and how | Effect |
 |---|---|---|
-| Reset of a projection | Its team: `POST /handoff/v1/resets` (`declare_reset`) | Every acknowledgement of that projection is void: every record is possibly held, owed and offered again, writes as `bulk` (a record already owed for a day-to-day change keeps `update`) and removals as `removal`; a store that already matches confirms and acknowledges again (F8) |
+| Reset of a projection | Its team: `POST /handoff/v1/resets` (`declare_reset`) | Every acknowledgement of that projection is void: every record is possibly held, owed and offered again, writes as `bulk` (a record already owed for a day-to-day change keeps `update`, and one owed for a redo keeps `redo`, so a Reset during a Redo skips nothing) and removals as `removal`; a store that already matches confirms and acknowledges again (F8) |
 | Redo of a projection | Its team: `POST /handoff/v1/redos` (`declare_redo`) | Each record whose target is a revision gets a new `seq` and is offered as `redo`; acknowledgements stay true and no removal is offered again (C6, F8) |
 | Restore of the platform's database | Platform operations: `restore` in `KP_HANDOFF_DECLARATIONS` | A reset of every projection |
 | Retirement of a projection | Platform operations: `retire` in `KP_HANDOFF_DECLARATIONS` | The projection's records are removed; the deletions they held back are judged at the next run (F4) |
 
 The two team routes take `{"number"}`, an integer from 1 the team raises, and
 answer `200` `{"applied", "records"}`: `applied` true with the number of
-records it affects, or false for the number last applied. A lower number is
-`409` `DECLARATION_STALE` and changes nothing.
+records it affects (for a Reset every record of the projection, for a Redo
+those whose target is a revision), or false with `records` 0 for the number
+last applied. A lower number is
+`409` `DECLARATION_STALE` and changes nothing. A higher Redo declared while
+the last one is still being raised replaces it: the records are raised again
+from the first. *Decided here.*
 
 - **Reset**, the term for the declaration F8 names by its effect: it mints a new
   generation for the projection in one transaction, so the whole projection
@@ -1899,7 +1906,9 @@ records it affects, or false for the number last applied. A lower number is
   "redo_count", "declarations": {"reset", "redo"}, "registration"}`:
   `raising`, the Documents a recorded Knowledge Profile change or redo has
   not reached yet (a team that changes over waits for `raising` and `owed.redo` to
-  be 0); `reset_pending`, the records that existed at the last reset and are not
+  be 0; until a walk has passed them it also counts Documents whose records
+  will not change, such as those of a Source whose profile changed for another
+  projection); `reset_pending`, the records that existed at the last reset and are not
   acknowledged since;
   `redo_count`, what a redo declared now would affect (the count F6 asks for
   before a redo); the last number applied of each declaration; and the
@@ -1909,17 +1918,24 @@ records it affects, or false for the number last applied. A lower number is
   N}}`. The CronJob `kp-admission declare` applies it every minute and prints
   one line for each entry it applies or refuses: `{"kind", "projection",
   "number", "applied", "records"}`, with `reason` when refused (`projection` is
-  absent for the restore). The `api`, `enforce` and `declare` refuse to start
-  without the value; it is `{}` when nothing is declared. A `restore` or a
-  `retire` number below the one applied applies nothing: the run logs it and
+  absent for the restore; `reason` is `DECLARATION_STALE`,
+  `PROFILE_NAMES_PROJECTION` or `PROJECTION_UNKNOWN`). A run applies the
+  restore first, then the retirements in the order of their names, and a
+  refused entry does not stop the others. The `api`, `enforce` and `declare`
+  refuse to start
+  without the value; it is `{}` until something is declared. A number once
+  declared stays in the value: a `restore` or a
+  `retire` number below the one applied, an absent `restore` after one was
+  applied included, applies nothing, and the run logs it and
   exits 1. A retirement of a
   projection that a Knowledge Profile still names is not applied: the run logs
   it and exits 1, since a profile naming it would keep requests waiting on it.
-  So is a retirement of a name the platform does not know: one that never
-  called and that no profile names.
+  So is a retirement of a name the platform does not know: one that made no
+  call or declaration and for which no record was ever raised.
   A retired projection is not live again: it gets no record, and its calls are
   answered as for records that are gone (`take` offers nothing, a confirmation
-  gets `discard`, a report and "still working" are `ignored`). A Knowledge
+  gets `discard`, a report and "still working" are `ignored`, a Reset or a
+  Redo it declares affects no record, and its summary counts nothing). A Knowledge
   Profile that names it afterwards gets nothing for it, and each run logs that
   and exits 1 until the profile drops the name.
   *Decided here.* The team destroys the projection's store before the
@@ -1934,8 +1950,8 @@ records it affects, or false for the number last applied. A lower number is
   database's restore until the CronJob has applied it, the restored database
   carries no sign of the loss. So while `restore` in
   `KP_HANDOFF_DECLARATIONS` is above the number the database has applied, the
-  `api` answers `503` `UNAVAILABLE` on `/handoff/v1/` to a caller it has
-  authenticated, and `enforce` judges
+  `api` answers `503` `UNAVAILABLE` on `/handoff/v1/` to a registered
+  projection, and `enforce` judges
   nothing. An `api` pod reads the value when it starts, so the runbook raises
   the number before any `api` pod serves on the
   restored database (#78). For 300 s after the restore is applied (the longest
@@ -2016,18 +2032,20 @@ operation and status (§7.3); `kp_handoff_offers_total` by `projection` and
 `kind`; `kp_handoff_answers_total` by `projection` and `answer`;
 `kp_handoff_reports_total` by `projection`, `outcome` and `result`;
 `kp_handoff_offers_expired_total` by `projection`, counted when a handoff call
-first sees the expiry (an expiry that only a raise sees ends the offer and is
-not counted); and gauges by `projection`
+first sees the expiry (an expiry that only a raise or a reset sees ends the
+offer and is not counted); and gauges by `projection`
 that the `declare` CronJob computes every minute, writes to the database, and
 the `api` exports, as the adoption gauges (§3), read with `max` across the api
-pods: `kp_handoff_owed` (also by `kind`), `kp_handoff_oldest_owed_seconds`,
+pods: `kp_handoff_owed` (by `projection` and `kind`), `kp_handoff_oldest_owed_seconds`,
 `kp_handoff_seconds_since_pull`, `kp_handoff_records_failing` (five failures or
 more in a row), `kp_handoff_offers_over_24h`, `kp_handoff_raising` and
 `kp_handoff_reset_pending`, and `kp_handoff_declaration_applied` by
 `projection` and `kind` (`reset`, `redo`, `restore`, `retire`), the number
 last applied. A run that finishes sets
 `kp_admission_job_last_run_timestamp_seconds{job="declare"}` (§9), so a run that stops is
-seen (a run gives its walks at most 50 s and the next run resumes them), and the restore drill of §13 is read from `kp_handoff_reset_pending`
+seen. A run gives its walks at most 50 s and the next run resumes them, so
+walks that do not finish show in `kp_handoff_raising`, not in the timestamp;
+the gauges are measured before the run's walks. *Decided here.* and the restore drill of §13 is read from `kp_handoff_reset_pending`
 (F7a). The alerts of B6, F4 and F6 are rules on these gauges (#78).
 
 ## 8. Source Deletion
@@ -2042,7 +2060,8 @@ the delete request shows `applied` then `enforced`, and the Document shows
 Rewritten on 2026-12-06 for [ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md)
 (#408) and not built (#414): the judgment reads the handoff
 records of §7.4, and only a declared restore of the platform's database not
-yet applied suspends it platform-wide (§7.4). Until then
+yet applied suspends it platform-wide (§7.4; that stop is built, #412, and
+shows as reason `restore` on the gauge until #414). Until then
 `enforce` judges from the serving facts of Builds and pauses as
 [this section read before](https://github.com/davidlinnnn/data-ingestion/blob/15cbfb73df25484e26f1f03273a03db898c6726e/docs/design/knowledge-platform-admission-spec.md#8-source-deletion).
 
@@ -2088,7 +2107,7 @@ yet applied suspends it platform-wide (§7.4). Until then
 
 How the pilot does it (#98), with the stored names. Built, except the input of
 the judgment and the alert's reasons, which the note at the head of this
-section dates (#414), and the raise of the handoff records (#412):
+section dates (#414):
 `applied` is the state a Source will see as `processing`, `enforced` the one
 it will see as `succeeded`; the CronJob `kp-admission enforce` and its metrics
 keep their names.
@@ -2096,9 +2115,9 @@ keep their names.
 - **`applied`, in the call.** One transaction locks the live Document, records
   the delete request `applied`, sets `deleted_at` (the time a Custody Purge,
   #267, counts from) and `delete_request_id`, clears `title`, `source_url` and
-  `metadata`, and raises each of the Document's handoff records (§7.4). As
-  built, until #415 removes the protocol as built, it appends a
-  `document_deleted` event of priority `narrowing` to the Change Feed instead.
+  `metadata`, and raises each of the Document's handoff records (§7.4).
+  Until #415 removes the protocol as built, it also appends a
+  `document_deleted` event of priority `narrowing` to the Change Feed.
   It also ends each `process` request of the Document that no dispatcher has
   started: `failed`, `DOCUMENT_DELETED`, whose `cause` is `source`, so its
   message is shown. A request already started runs on and forms no acceptance

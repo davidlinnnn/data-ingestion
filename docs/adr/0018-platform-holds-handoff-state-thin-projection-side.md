@@ -19,10 +19,11 @@ designed and simulated in
 so on 1,000 seeds each, and a restore that is not declared does not converge
 ([conclusion](https://github.com/davidlinnnn/data-ingestion/issues/406#issuecomment-7456996192),
 [report](https://github.com/davidlinnnn/data-ingestion/blob/prototype/406-handoff-ack-simulation/docs/research/canonical-consumption-validation-2026-10-26/round3-platform-ack/REPORT.md)).
-**It is written into the specification and not built.**
+**It is written into the specification and built in part: the platform's
+side (#412, 2026-12-07).**
 [#408](https://github.com/davidlinnnn/data-ingestion/issues/408) wrote it into
 the specification on 2026-12-06 and opened the tickets that build it (#412 to
-#415). Until they are built, the documents below describe what the platform
+#415). Until all are built, the documents below describe what the platform
 does, each with a dated note at the place:
 
 - the [admission specification](../design/knowledge-platform-admission-spec.md):
@@ -226,7 +227,7 @@ wrong acknowledgement did not fit the mechanics.
   alerts. Retirement is declared by a person, on the condition that the team
   has destroyed that projection's store; its records are then removed and the
   deletions it held back are judged at once (in the specification: at the
-  judgment's next run, at most a minute later).
+  judgment's next run).
 - **After a declared restore, deletion judgments wait per Document** (F5).
   Each record of that projection counts as possibly held until it is
   acknowledged again; nothing pauses platform-wide. A Document already shown
