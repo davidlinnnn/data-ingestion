@@ -2152,8 +2152,9 @@ keep their names.
   CronJob does not run, the value is stale; a rule on
   `kp_admission_job_last_run_timestamp_seconds{job="enforce"}` (§9) shows it.
   A declared restore not yet applied is not a reason: while it stops the
-  judgment, a run writes neither the value nor that timestamp, and the stop
-  shows as the `503` on `/handoff/v1/` and in `kp_handoff_declaration_applied`.
+  judgment, each run sets that timestamp and leaves the gauge with no series,
+  and the stop shows as the `503` on `/handoff/v1/` and in
+  `kp_handoff_declaration_applied`.
 - **Measured** on 2026-11-24 (`docs/validation/98`): `applied` within 35 ms of
   1000 calls; one `enforce` run judged 1001 deletions in 0.8 s. Not cluster
   numbers: #99 measures them, and a projection's share is its owner's.

@@ -136,8 +136,8 @@ async def enforce(conn: AsyncConnection, now: datetime, restore: int) -> Counter
     possibly held (§7.4), read with the Document locked as a confirmation locks it. Records the
     kp_admission_deletions_unenforced gauge and returns how many deletions went each way:
     enforced or held. While `restore`, KP_HANDOFF_DECLARATIONS's, is above the restore the
-    database applied, it judges none and writes nothing, and returns how many it left as
-    suspended_restore, 0 included."""
+    database applied, it judges none, clears the gauge's series, marks the run, and returns how
+    many it left as suspended_restore, 0 included."""
     cursor = await conn.execute(
         "SELECT r.request_id, r.document_uid, d.deleted_at FROM request r"
         " JOIN document d ON d.document_uid = r.document_uid"
@@ -149,6 +149,8 @@ async def enforce(conn: AsyncConnection, now: datetime, restore: int) -> Counter
             "enforcement judgment stopped: a declared restore is not applied",
             extra={"correlation": {"restore": restore, "deletions": len(applied)}},
         )
+        # A finished run: its timestamp moves, and no reason is shown for what it did not judge.
+        await gauges.record(conn, "enforce", {"kp_admission_deletions_unenforced": {}})
         return Counter({"suspended_restore": len(applied)})
     judged: Counter[str] = Counter()
     overdue: Counter[str] = Counter()

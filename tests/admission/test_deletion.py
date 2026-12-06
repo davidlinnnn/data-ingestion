@@ -338,9 +338,10 @@ async def test_the_judgment_locks_the_document_as_a_confirmation_does(conn, dsn)
         assert await judging == {"enforced": 1}
 
 
-async def test_no_judgment_and_no_gauge_while_a_declared_restore_is_not_applied(conn):
-    """§7.4 Declarations: the one platform-wide stop. The run writes nothing: the stop shows as
-    the 503 on /handoff/v1/ and in kp_handoff_declaration_applied."""
+async def test_a_run_stopped_by_an_unapplied_restore_judges_nothing_and_says_so(conn):
+    """§7.4 Declarations: the one platform-wide stop. The run finishes, so it marks its job's
+    timestamp, and leaves no kp_admission_deletions_unenforced series: the stop shows as the 503
+    on /handoff/v1/ and in kp_handoff_declaration_applied, not as a reason."""
     uid = await written(conn)
     await handoff_delete(conn, uid)
     await removed(conn, uid)
@@ -349,19 +350,24 @@ async def test_no_judgment_and_no_gauge_while_a_declared_restore_is_not_applied(
         " ('kp_admission_deletions_unenforced', 'held', 7),"
         " ('kp_admission_job_last_run_timestamp_seconds', 'enforce', 1)"
     )
-    gauge_rows = "SELECT name, label, value FROM job_gauge ORDER BY name, label"
-    before = await (await conn.execute(gauge_rows)).fetchall()
     now = datetime.now(UTC)
 
     stopped = await deletion.enforce(conn, now, restore=1)
-    after = await (await conn.execute(gauge_rows)).fetchall()
+    rows = await (await conn.execute("SELECT name, label, value FROM job_gauge")).fetchall()
+    await gauges.observe(conn)
+    exported = REGISTRY.get_sample_value("kp_admission_deletions_unenforced", {"reason": "held"})
     await handoff_declare.run(conn, handoff_declare.Declarations(restore=1), now)
     later = now + handoff.RESTORE_HOLD + timedelta(seconds=1)  # no offer before (#412)
     [removal_again] = [o for o in await take(conn, later) if o.document_uid == uid]
     await acknowledged(conn, removal_again, later)
 
     assert stopped == {"suspended_restore": 1}
-    assert (await state(conn, uid), after) == ("applied", before)
+    assert await state(conn, uid) == "applied"
+    [(name, label, marked)] = rows
+    assert (name, label) == ("kp_admission_job_last_run_timestamp_seconds", "enforce")
+    # This run's mark, not the seeded 1; the database's clock may trail ours by a little.
+    assert now.timestamp() - 5 <= marked <= now.timestamp() + 60
+    assert exported is None
     assert await deletion.enforce(conn, now, restore=1) == {"enforced": 1}
 
 
