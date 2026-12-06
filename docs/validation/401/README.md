@@ -53,11 +53,13 @@ After the statements:
   Fewer than 3 points are accepted.
 - **Record only.** The guide is stored in `overview.guide` in the processing record; the content
   never carries it. A test checks that the kind never reaches the content.
-- **Failure.** If the guide gets no usable answer (invalid, empty or refused, or none from the
-  service: `SERVICE_UNAVAILABLE`, the overview's deadline included), the reduce runs with the
-  generic instruction, the summary completes, and the record holds `{"failed": reason}`. A
-  platform failure (the request cap) or a bug still ends the Activity (the code review's fix; no
-  run met either case).
+- **Failure.** If the guide's answer stays invalid, empty or refused after the stage's retries,
+  the reduce runs with the generic instruction, the summary completes, and the record holds
+  `{"failed": reason}`. No answer from the service (`SERVICE_UNAVAILABLE`, the overview's
+  deadline included) is a transient failure and the Activity is retried, as for any request
+  (decided after the runs, [comment 7459147986](https://github.com/davidlinnnn/data-ingestion/issues/401#issuecomment-7459147986)).
+  A platform failure (the request cap) or a bug also ends the Activity. No validation run met
+  any of these cases.
 - **Condensing groups** get no guide and keep #383's request byte for byte; its hash is pinned.
 
 **The reduce, old against new.** The title line, the numbered statements and the schema are
@@ -74,7 +76,7 @@ having no valid source, one `opening` request goes out on the same statements. I
 the same verify and repair as any other sentence:
 
 - **Kept:** it becomes the first entry.
-- **Dropped, or no usable answer:** the overview starts with the next kept sentence, and
+- **Dropped, or an answer still invalid after retries:** the overview starts with the next kept sentence, and
   `overview.opening` in the record says which happened.
 
 The prompt:

@@ -695,9 +695,8 @@ async def test_an_overview_left_empty_keeps_the_section_summaries(ports, runtime
 BLANK_GUIDE = json.dumps({"kind": "", "points": []})
 
 
-@pytest.mark.parametrize("error", [ServiceUnavailable("HTTP_5XX"), BLANK_GUIDE],
-                         ids=["unavailable", "invalid"])  # fmt: skip
-async def test_a_guide_without_an_answer_leaves_the_summary_to_the_plain_reduce(
+@pytest.mark.parametrize("error", [BLANK_GUIDE, "not json"], ids=["invalid", "unparsed"])
+async def test_a_guide_without_a_usable_answer_leaves_the_summary_to_the_plain_reduce(
     ports, runtime, error
 ):
     transport = failing("guide", error)
@@ -708,8 +707,23 @@ async def test_a_guide_without_an_answer_leaves_the_summary_to_the_plain_reduce(
     (reduce,) = [prompt(r) for r in transport.requests if step(r) == "reduce"]
     assert "overview_guide" not in reduce
     detail = json.loads(await ports.store.get(outcome.ref.replace("outcome.json", "record.json")))
-    reason = "SERVICE_UNAVAILABLE" if isinstance(error, Exception) else "SCHEMA_INVALID"
-    assert detail["overview"]["guide"] == {"failed": reason}
+    assert detail["overview"]["guide"] == {"failed": "SCHEMA_INVALID"}
+
+
+@pytest.mark.parametrize("at", ["guide", "opening"])
+async def test_no_answer_from_the_service_for_the_guide_or_opening_is_transient(ports, runtime, at):
+    def reply_to(request: dict):
+        if at == "opening" and step(request) == "reduce":
+            return reply({"sentences": [{"text": "Unsourced.", "sources": [9]},
+                                        {"text": METHOD, "sources": [2]}]})  # fmt: skip
+        if step(request) == at:
+            return ServiceUnavailable("HTTP_5XX")
+        return reply(answer(request))
+
+    input, record, outcome = await summarized(ports, runtime, FakeInference(reply_to))
+
+    assert (record["outcome"], record["reason"]) == ("failed", "SERVICE_UNAVAILABLE")
+    assert (await summary_failure(ports, runtime, input, outcome)).retryable is True
 
 
 async def test_the_generated_kind_reaches_the_reduce_but_not_the_content(ports, runtime):
@@ -771,7 +785,7 @@ async def test_a_second_opening_that_fails_too_leaves_the_overview_to_the_next_s
     assert record["signals"]["dropped"] == 2
 
 
-async def test_a_second_opening_without_an_answer_leaves_the_overview_to_the_next_sentence(
+async def test_a_second_opening_without_a_usable_answer_leaves_the_overview_to_the_next_sentence(
     ports, runtime
 ):
     def reply_to(request: dict):
@@ -779,7 +793,7 @@ async def test_a_second_opening_without_an_answer_leaves_the_overview_to_the_nex
             return reply({"sentences": [{"text": "Unsourced.", "sources": [9]},
                                         {"text": METHOD, "sources": [2]}]})  # fmt: skip
         if step(request) == "opening":
-            return ServiceUnavailable("HTTP_5XX")
+            return completion("not json")
         return reply(answer(request))
 
     _, record, outcome = await summarized(ports, runtime, FakeInference(reply_to))
@@ -787,7 +801,7 @@ async def test_a_second_opening_without_an_answer_leaves_the_overview_to_the_nex
     assert record["outcome"] == "success"
     assert [s["text"] for s in record["content"]["overview"]] == [METHOD]
     detail = json.loads(await ports.store.get(outcome.ref.replace("outcome.json", "record.json")))
-    assert detail["overview"]["opening"] == {"failed": "SERVICE_UNAVAILABLE"}
+    assert detail["overview"]["opening"] == {"failed": "SCHEMA_INVALID"}
 
 
 async def test_a_reduce_without_a_sentence_is_empty_output(ports, runtime):
