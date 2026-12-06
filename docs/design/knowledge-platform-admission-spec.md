@@ -1028,9 +1028,14 @@ it answers `403`, which counts as `STORAGE_UNAVAILABLE`, not as lost data.
 Dated note, 2026-12-06 (#408): the Reader column says what a reader does under
 the protocol as built, such as reading the Document state again or waiting for
 the next event. The handoff of §7.4 removes those reads and events (#415), and
-what an owner does with an offer whose content read answers `410` or `503`
-`CONTENT_MISSING` is not set yet; it is handed to the main line. Until then the
-column stands as written.
+an owner whose content read of an offer answers `410` or `503`
+`CONTENT_MISSING` reports `failed` for that offer
+([ruled 2026-12-06, G2](https://github.com/davidlinnnn/data-ingestion/issues/414#issuecomment-7458988377)). For
+`CONTENT_MISSING` the record is offered again at growing intervals and, from
+five failures in a row, counts in `kp_handoff_records_failing` (§7.4). After a
+`410` the target has changed: that `failed` is `ignored`, and the record,
+while owed, is offered with the target as it then is. For the protocol as
+built the column stands as written.
 
 | Situation | Response | Reader |
 |---|---|---|
@@ -1534,7 +1539,8 @@ again on 2026-12-06 by ADR-0018: the handoff of §7.4.
 ### 7.4 Projection reports
 
 Ruled on 2026-12-05 and 2026-12-06 ([ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md):
-rulings A to E on #325, the mechanics F1 to F8 on #406 and #408), simulated in
+rulings A to E on #325, the mechanics F1 to F8 on #406 and #408, G1 and G2 on
+#414), simulated in
 [#406](https://github.com/davidlinnnn/data-ingestion/issues/406), written here on
 2026-12-06 (#408), and not built: #412 builds the platform's records,
 the four calls and the declarations; #413 the SDK's client;
@@ -1567,7 +1573,8 @@ on #406 ([F1](https://github.com/davidlinnnn/data-ingestion/issues/406#issuecomm
 ([F1 and F3](https://github.com/davidlinnnn/data-ingestion/issues/408#issuecomment-7457141704),
 [F2 and F4 to F7](https://github.com/davidlinnnn/data-ingestion/issues/408#issuecomment-7457186135),
 [F7a](https://github.com/davidlinnnn/data-ingestion/issues/408#issuecomment-7457281161),
-[F8](https://github.com/davidlinnnn/data-ingestion/issues/408#issuecomment-7457578470)).
+[F8](https://github.com/davidlinnnn/data-ingestion/issues/408#issuecomment-7457578470))
+and on #414 ([G1 and G2](https://github.com/davidlinnnn/data-ingestion/issues/414#issuecomment-7458988377)).
 
 Some rulings bind by what the platform leaves out. It runs no broker and keeps
 the state in its own database (A3). It never asks a projection to list its
@@ -1649,8 +1656,8 @@ own (#406 REBIND).
   counts for owed and possibly held; what a Source is shown reads it whatever
   its generation (below), so a Reset changes no row.
 - **Served**: the revision of the last `done` of a write. A `done` of a
-  removal clears it; a `skipped` and a Reset leave it. What a Source is shown
-  reads it (below). *Decided here.*
+  removal clears it; a `skipped` and a Reset leave it (the Reset: ruled, G1).
+  What a Source is shown reads it (below). *Decided here.*
 - **Offer**: the current offer, if any: its kind, its due time, the failures
   in a row of this `seq`, how the last offer ended and its error, and the
   `stage` and `progress` of its last "still working".
@@ -1927,8 +1934,11 @@ served (The record, above): it keeps serving it while it writes a newer one,
 after a `skipped`, and across a reset, until a later `done` replaces or clears
 it. A row reads the record's last acknowledgement and the error of its last
 `failed`, whatever their generation. A reset voids acknowledgements for the
-handoff and the deletion judgment, not what a Source is shown (F5). *Decided
-here.* §5.5 computes the rows, §7.1
+handoff and the deletion judgment, not what a Source is shown
+([ruled 2026-12-06, G1](https://github.com/davidlinnnn/data-ingestion/issues/414#issuecomment-7458988377), which
+extends F5 from `deleted` to a `process` request's rows and to readiness). The
+rows of a deletion not yet judged are F5's own case: its records are possibly
+held again, so its rows follow §5.5. §5.5 computes the rows, §7.1
 readiness and §7.2 the judgments from that; §8 judges a deletion from possibly
 held: a Document is `deleted` when none of its records, for any projection,
 is possibly held. A projection that does not pull, a reset not yet
@@ -1974,7 +1984,10 @@ answered is a rewind of the platform's database and is declared as a restore.
 restored database is unknown to it: its records are lost with it, and nothing
 offers its removal, so a projection may keep a copy of it. This is a known
 limit, not handled here; #406's model did not cover it (ADR-0018, Open), and
-how a restore finds such copies is handed to the main line.
+how a restore finds such copies is not decided: it goes to the restore drill
+(#78). Sources submit again the requests lost with the restore (§9); a
+Document sent again gets a new `document_uid`, so that does not remove the
+copy held under the lost one.
 
 **Logs and metrics.** Each call's log line carries `projection`, `operation`
 and its counts, and per item `document_uid`, `resource_id`, `seq`, `action`,

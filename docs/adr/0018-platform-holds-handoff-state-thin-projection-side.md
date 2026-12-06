@@ -275,6 +275,31 @@ wrong acknowledgement did not fit the mechanics.
   offers removals again too, which would add a pass over every removed
   Document's record to every redo, and those records only grow.
 
+**Two rulings after the specification was written** (2026-12-06, G1 and G2;
+not the deleted design record's decisions G1 and G2, cited as "DR G1" and
+"DR G2" below). #408 wrote the protocol into the specification. Two points
+that a Source or an owner sees had no ruling: one #408 set itself (G1), one
+it left unset (G2). The user ruled on both
+([G1 and G2](https://github.com/davidlinnnn/data-ingestion/issues/414#issuecomment-7458988377)).
+
+- **Voiding a projection's acknowledgements changes no row of a `process`
+  request and no readiness a Source sees** (G1). A row reads the last
+  acknowledgement and the last failure whatever their generation, and changes
+  when the projection reports again. This extends F5, which ruled that a
+  Document already shown `deleted` stays `deleted`. A deletion not yet judged
+  is F5's own case and is not changed by G1: its judgment waits, and its rows
+  show that. The cost accepted: after a program error the rows of the
+  Documents it touched were untrue before the declaration and stay so until
+  the projection reports again. Not taken: dropping the rows of every
+  Document of that projection at once, a change the Source did nothing to
+  cause.
+- **An owner whose read of an offer's content answers `410` or `503`
+  `CONTENT_MISSING` reports `failed`** (G2). For `CONTENT_MISSING` the
+  platform offers the Document again at growing intervals (B6) and alerts
+  after five failures in a row (F6). After a `410` the target has already
+  changed: that report is ignored, and the Document, while still owed, is
+  offered with the new target. No new answer and no new rule.
+
 Decided by the user on 2026-12-05 and 2026-12-06, in a review of the handoff
 recorded on #325
 ([goal](https://github.com/davidlinnnn/data-ingestion/issues/325#issuecomment-7438958210),
@@ -289,7 +314,8 @@ and #408
 ([F1 and F3](https://github.com/davidlinnnn/data-ingestion/issues/408#issuecomment-7457141704),
 [F2 and F4 to F7](https://github.com/davidlinnnn/data-ingestion/issues/408#issuecomment-7457186135),
 [F7a](https://github.com/davidlinnnn/data-ingestion/issues/408#issuecomment-7457281161),
-[F8](https://github.com/davidlinnnn/data-ingestion/issues/408#issuecomment-7457578470)).
+[F8](https://github.com/davidlinnnn/data-ingestion/issues/408#issuecomment-7457578470)),
+and for G1 and G2 on #414.
 The user's reasons, in the user's words, as said in the review sessions of
 2026-12-05 and 2026-12-06; the rulings they led to are the ones recorded in
 those comments:
