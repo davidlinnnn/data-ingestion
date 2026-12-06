@@ -1,0 +1,676 @@
+{
+ "prompt": "367cb187953d",
+ "totals": {
+  "markdown:old": {
+   "documents": 17,
+   "openings_rewritten_or_dropped": 5,
+   "others": 40,
+   "others_rewritten": 4
+  },
+  "markdown:new": {
+   "documents": 17,
+   "openings_rewritten_or_dropped": 0,
+   "others": 40,
+   "others_rewritten": 3
+  },
+  "papers:old": {
+   "documents": 6,
+   "openings_rewritten_or_dropped": 0,
+   "others": 41,
+   "others_rewritten": 5
+  },
+  "papers:new": {
+   "documents": 6,
+   "openings_rewritten_or_dropped": 3,
+   "others": 41,
+   "others_rewritten": 1
+  },
+  "unseen:old": {
+   "documents": 8,
+   "openings_rewritten_or_dropped": 2,
+   "others": 15,
+   "others_rewritten": 0
+  },
+  "unseen:new": {
+   "documents": 8,
+   "openings_rewritten_or_dropped": 1,
+   "others": 15,
+   "others_rewritten": 0
+  },
+  "replayed:old": {
+   "documents": 23,
+   "openings_rewritten_or_dropped": 5,
+   "others": 81,
+   "others_rewritten": 9
+  },
+  "replayed:new": {
+   "documents": 23,
+   "openings_rewritten_or_dropped": 3,
+   "others": 81,
+   "others_rewritten": 4
+  }
+ },
+ "documents": [
+  {
+   "doc": "p01-ds-workflow-instance",
+   "group": "markdown",
+   "old": {
+    "opening": "rewritten",
+    "opening_reason": "3c2ce9bcb64c",
+    "sentences": 4,
+    "others": 3,
+    "others_rewritten": 0,
+    "dropped": 0
+   },
+   "new": {
+    "opening": "kept",
+    "opening_reason": null,
+    "sentences": 4,
+    "others": 3,
+    "others_rewritten": 0,
+    "dropped": 0
+   }
+  },
+  {
+   "doc": "p02-ds-monitor",
+   "group": "markdown",
+   "old": {
+    "opening": "kept",
+    "opening_reason": null,
+    "sentences": 3,
+    "others": 2,
+    "others_rewritten": 1,
+    "dropped": 0
+   },
+   "new": {
+    "opening": "kept",
+    "opening_reason": null,
+    "sentences": 3,
+    "others": 2,
+    "others_rewritten": 1,
+    "dropped": 0
+   }
+  },
+  {
+   "doc": "p03-apisix-dashboard",
+   "group": "markdown",
+   "old": {
+    "opening": "kept",
+    "opening_reason": null,
+    "sentences": 4,
+    "others": 3,
+    "others_rewritten": 0,
+    "dropped": 0
+   },
+   "new": {
+    "opening": "kept",
+    "opening_reason": null,
+    "sentences": 4,
+    "others": 3,
+    "others_rewritten": 1,
+    "dropped": 0
+   }
+  },
+  {
+   "doc": "p04-apisix-zipkin",
+   "group": "markdown",
+   "old": {
+    "opening": "rewritten",
+    "opening_reason": "35a4884c0a77",
+    "sentences": 4,
+    "others": 3,
+    "others_rewritten": 0,
+    "dropped": 0
+   },
+   "new": {
+    "opening": "kept",
+    "opening_reason": null,
+    "sentences": 4,
+    "others": 3,
+    "others_rewritten": 0,
+    "dropped": 0
+   }
+  },
+  {
+   "doc": "p05-argocd-getting-started",
+   "group": "markdown",
+   "old": {
+    "opening": "kept",
+    "opening_reason": null,
+    "sentences": 5,
+    "others": 4,
+    "others_rewritten": 0,
+    "dropped": 0
+   },
+   "new": {
+    "opening": "kept",
+    "opening_reason": null,
+    "sentences": 5,
+    "others": 4,
+    "others_rewritten": 1,
+    "dropped": 0
+   }
+  },
+  {
+   "doc": "p06-argocd-sync-waves",
+   "group": "markdown",
+   "old": {
+    "opening": "kept",
+    "opening_reason": null,
+    "sentences": 5,
+    "others": 4,
+    "others_rewritten": 0,
+    "dropped": 0
+   },
+   "new": {
+    "opening": "kept",
+    "opening_reason": null,
+    "sentences": 5,
+    "others": 4,
+    "others_rewritten": 0,
+    "dropped": 0
+   }
+  },
+  {
+   "doc": "p07-harbor-gc",
+   "group": "markdown",
+   "old": {
+    "opening": "rewritten",
+    "opening_reason": "c7048a94b674",
+    "sentences": 4,
+    "others": 3,
+    "others_rewritten": 0,
+    "dropped": 0
+   },
+   "new": {
+    "opening": "kept",
+    "opening_reason": null,
+    "sentences": 4,
+    "others": 3,
+    "others_rewritten": 0,
+    "dropped": 0
+   }
+  },
+  {
+   "doc": "p08-harbor-log-rotation",
+   "group": "markdown",
+   "old": {
+    "opening": "kept",
+    "opening_reason": null,
+    "sentences": 4,
+    "others": 3,
+    "others_rewritten": 0,
+    "dropped": 0
+   },
+   "new": {
+    "opening": "kept",
+    "opening_reason": null,
+    "sentences": 4,
+    "others": 3,
+    "others_rewritten": 0,
+    "dropped": 0
+   }
+  },
+  {
+   "doc": "p09-k8s-logging-zh",
+   "group": "markdown",
+   "old": {
+    "opening": "rewritten",
+    "opening_reason": "5fbf418b5718",
+    "sentences": 5,
+    "others": 4,
+    "others_rewritten": 1,
+    "dropped": 0
+   },
+   "new": {
+    "opening": "kept",
+    "opening_reason": null,
+    "sentences": 5,
+    "others": 4,
+    "others_rewritten": 0,
+    "dropped": 0
+   }
+  },
+  {
+   "doc": "p10-k8s-dashboard-zh",
+   "group": "markdown",
+   "old": {
+    "opening": "rewritten",
+    "opening_reason": "689ce01cd22a",
+    "sentences": 5,
+    "others": 4,
+    "others_rewritten": 0,
+    "dropped": 0
+   },
+   "new": {
+    "opening": "kept",
+    "opening_reason": null,
+    "sentences": 5,
+    "others": 4,
+    "others_rewritten": 0,
+    "dropped": 0
+   }
+  },
+  {
+   "doc": "s01-etch-daily-check",
+   "group": "markdown",
+   "old": {
+    "opening": "kept",
+    "opening_reason": null,
+    "sentences": 3,
+    "others": 2,
+    "others_rewritten": 0,
+    "dropped": 0
+   },
+   "new": {
+    "opening": "kept",
+    "opening_reason": null,
+    "sentences": 3,
+    "others": 2,
+    "others_rewritten": 0,
+    "dropped": 0
+   }
+  },
+  {
+   "doc": "s02-cvd-recipe-change",
+   "group": "markdown",
+   "old": {
+    "opening": "kept",
+    "opening_reason": null,
+    "sentences": 4,
+    "others": 3,
+    "others_rewritten": 1,
+    "dropped": 0
+   },
+   "new": {
+    "opening": "kept",
+    "opening_reason": null,
+    "sentences": 4,
+    "others": 3,
+    "others_rewritten": 0,
+    "dropped": 0
+   }
+  },
+  {
+   "doc": "s03-wafer-defect-review",
+   "group": "markdown",
+   "old": {
+    "opening": "kept",
+    "opening_reason": null,
+    "sentences": 1,
+    "others": 0,
+    "others_rewritten": 0,
+    "dropped": 0
+   },
+   "new": {
+    "opening": "kept",
+    "opening_reason": null,
+    "sentences": 1,
+    "others": 0,
+    "others_rewritten": 0,
+    "dropped": 0
+   }
+  },
+  {
+   "doc": "s04-litho-cd-spc",
+   "group": "markdown",
+   "old": {
+    "opening": "kept",
+    "opening_reason": null,
+    "sentences": 1,
+    "others": 0,
+    "others_rewritten": 0,
+    "dropped": 0
+   },
+   "new": {
+    "opening": "kept",
+    "opening_reason": null,
+    "sentences": 1,
+    "others": 0,
+    "others_rewritten": 0,
+    "dropped": 0
+   }
+  },
+  {
+   "doc": "s05-tool-alarm-runbook",
+   "group": "markdown",
+   "old": {
+    "opening": "kept",
+    "opening_reason": null,
+    "sentences": 2,
+    "others": 1,
+    "others_rewritten": 0,
+    "dropped": 0
+   },
+   "new": {
+    "opening": "kept",
+    "opening_reason": null,
+    "sentences": 2,
+    "others": 1,
+    "others_rewritten": 0,
+    "dropped": 0
+   }
+  },
+  {
+   "doc": "s06-lot-hold-release",
+   "group": "markdown",
+   "old": {
+    "opening": "kept",
+    "opening_reason": null,
+    "sentences": 2,
+    "others": 1,
+    "others_rewritten": 1,
+    "dropped": 1
+   },
+   "new": {
+    "opening": "kept",
+    "opening_reason": null,
+    "sentences": 2,
+    "others": 1,
+    "others_rewritten": 0,
+    "dropped": 0
+   }
+  },
+  {
+   "doc": "s07-fab-it-oncall",
+   "group": "markdown",
+   "old": {
+    "opening": "kept",
+    "opening_reason": null,
+    "sentences": 1,
+    "others": 0,
+    "others_rewritten": 0,
+    "dropped": 0
+   },
+   "new": {
+    "opening": "kept",
+    "opening_reason": null,
+    "sentences": 1,
+    "others": 0,
+    "others_rewritten": 0,
+    "dropped": 0
+   }
+  },
+  {
+   "doc": "paper-1",
+   "group": "papers",
+   "old": {
+    "opening": "kept",
+    "opening_reason": null,
+    "sentences": 7,
+    "others": 6,
+    "others_rewritten": 2,
+    "dropped": 0
+   },
+   "new": {
+    "opening": "kept",
+    "opening_reason": null,
+    "sentences": 7,
+    "others": 6,
+    "others_rewritten": 0,
+    "dropped": 0
+   }
+  },
+  {
+   "doc": "paper-3",
+   "group": "papers",
+   "old": {
+    "opening": "kept",
+    "opening_reason": null,
+    "sentences": 7,
+    "others": 6,
+    "others_rewritten": 1,
+    "dropped": 0
+   },
+   "new": {
+    "opening": "dropped",
+    "opening_reason": "62c7377e9cb5",
+    "sentences": 7,
+    "others": 6,
+    "others_rewritten": 1,
+    "dropped": 1
+   }
+  },
+  {
+   "doc": "paper-20",
+   "group": "papers",
+   "old": {
+    "opening": "kept",
+    "opening_reason": null,
+    "sentences": 13,
+    "others": 12,
+    "others_rewritten": 1,
+    "dropped": 0
+   },
+   "new": {
+    "opening": "rewritten",
+    "opening_reason": "b4d03c0cb18d",
+    "sentences": 13,
+    "others": 12,
+    "others_rewritten": 0,
+    "dropped": 0
+   }
+  },
+  {
+   "doc": "paper-2",
+   "group": "papers",
+   "old": {
+    "opening": "kept",
+    "opening_reason": null,
+    "sentences": 5,
+    "others": 4,
+    "others_rewritten": 1,
+    "dropped": 0
+   },
+   "new": {
+    "opening": "kept",
+    "opening_reason": null,
+    "sentences": 5,
+    "others": 4,
+    "others_rewritten": 0,
+    "dropped": 0
+   }
+  },
+  {
+   "doc": "paper-4",
+   "group": "papers",
+   "old": {
+    "opening": "kept",
+    "opening_reason": null,
+    "sentences": 7,
+    "others": 6,
+    "others_rewritten": 0,
+    "dropped": 0
+   },
+   "new": {
+    "opening": "kept",
+    "opening_reason": null,
+    "sentences": 7,
+    "others": 6,
+    "others_rewritten": 0,
+    "dropped": 0
+   }
+  },
+  {
+   "doc": "paper-6",
+   "group": "papers",
+   "old": {
+    "opening": "kept",
+    "opening_reason": null,
+    "sentences": 8,
+    "others": 7,
+    "others_rewritten": 0,
+    "dropped": 0
+   },
+   "new": {
+    "opening": "rewritten",
+    "opening_reason": "6efc2f38a274",
+    "sentences": 8,
+    "others": 7,
+    "others_rewritten": 0,
+    "dropped": 0
+   }
+  },
+  {
+   "doc": "e2-distribution-mirror",
+   "group": "unseen",
+   "old": {
+    "opening": "kept",
+    "opening_reason": null,
+    "sentences": 5,
+    "others": 4,
+    "others_rewritten": 0,
+    "dropped": 0
+   },
+   "new": {
+    "opening": "kept",
+    "opening_reason": null,
+    "sentences": 5,
+    "others": 4,
+    "others_rewritten": 0,
+    "dropped": 0
+   }
+  },
+  {
+   "doc": "e3-prometheus-federation",
+   "group": "unseen",
+   "old": {
+    "opening": "rewritten",
+    "opening_reason": "d28e7b4b45d1",
+    "sentences": 4,
+    "others": 3,
+    "others_rewritten": 0,
+    "dropped": 0
+   },
+   "new": {
+    "opening": "kept",
+    "opening_reason": null,
+    "sentences": 4,
+    "others": 3,
+    "others_rewritten": 0,
+    "dropped": 0
+   }
+  },
+  {
+   "doc": "e4-prometheus-installation",
+   "group": "unseen",
+   "old": {
+    "opening": "kept",
+    "opening_reason": null,
+    "sentences": 2,
+    "others": 1,
+    "others_rewritten": 0,
+    "dropped": 0
+   },
+   "new": {
+    "opening": "kept",
+    "opening_reason": null,
+    "sentences": 2,
+    "others": 1,
+    "others_rewritten": 0,
+    "dropped": 0
+   }
+  },
+  {
+   "doc": "e5-prometheus-http-sd",
+   "group": "unseen",
+   "old": {
+    "opening": "kept",
+    "opening_reason": null,
+    "sentences": 2,
+    "others": 1,
+    "others_rewritten": 0,
+    "dropped": 0
+   },
+   "new": {
+    "opening": "rewritten",
+    "opening_reason": "7ade2ae35ed4",
+    "sentences": 2,
+    "others": 1,
+    "others_rewritten": 0,
+    "dropped": 0
+   }
+  },
+  {
+   "doc": "z1-seatunnel-edge-ops",
+   "group": "unseen",
+   "old": {
+    "opening": "kept",
+    "opening_reason": null,
+    "sentences": 3,
+    "others": 2,
+    "others_rewritten": 0,
+    "dropped": 0
+   },
+   "new": {
+    "opening": "kept",
+    "opening_reason": null,
+    "sentences": 3,
+    "others": 2,
+    "others_rewritten": 0,
+    "dropped": 0
+   }
+  },
+  {
+   "doc": "z2-seatunnel-local-mode",
+   "group": "unseen",
+   "old": {
+    "opening": "rewritten",
+    "opening_reason": "eb5c7cccbb52",
+    "sentences": 3,
+    "others": 2,
+    "others_rewritten": 0,
+    "dropped": 0
+   },
+   "new": {
+    "opening": "kept",
+    "opening_reason": null,
+    "sentences": 3,
+    "others": 2,
+    "others_rewritten": 0,
+    "dropped": 0
+   }
+  },
+  {
+   "doc": "z5-shardingsphere-agent-docker",
+   "group": "unseen",
+   "old": {
+    "opening": "kept",
+    "opening_reason": null,
+    "sentences": 2,
+    "others": 1,
+    "others_rewritten": 0,
+    "dropped": 0
+   },
+   "new": {
+    "opening": "kept",
+    "opening_reason": null,
+    "sentences": 2,
+    "others": 1,
+    "others_rewritten": 0,
+    "dropped": 0
+   }
+  },
+  {
+   "doc": "z6-seatunnel-zeta-deployment",
+   "group": "unseen",
+   "old": {
+    "opening": "kept",
+    "opening_reason": null,
+    "sentences": 2,
+    "others": 1,
+    "others_rewritten": 0,
+    "dropped": 0
+   },
+   "new": {
+    "opening": "kept",
+    "opening_reason": null,
+    "sentences": 2,
+    "others": 1,
+    "others_rewritten": 0,
+    "dropped": 0
+   }
+  }
+ ],
+ "ledger_usd": 2.1628
+}

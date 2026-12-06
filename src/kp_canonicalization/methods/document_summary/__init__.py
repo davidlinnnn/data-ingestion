@@ -571,8 +571,9 @@ def repair_request(
 
 def reduce_request(document: dict[str, Any], statements: list[tuple[int, str]], target: int):
     """An overview of at most target sentences from statements [(section index, text)] that reads
-    alone like an abstract (#383), its opening sentence saying what the document is about only as
-    the title and the statements say it (#401): no type is given or returned."""
+    alone like an abstract (#401), not in a paper's form (#383), its opening sentence saying what
+    the document is about only as the title and the statements say it (#401): no type is given
+    or returned."""
     sections = document["sections"]
     listing = "\n".join(
         f"[{n}] ({sections[i]['heading']}) {text}" for n, (i, text) in enumerate(statements, 1)

@@ -1,0 +1,71 @@
+{
+ "classifier": "Opus 5.5, effort high, blind to the prompt",
+ "items": [
+  {
+   "code": "C01",
+   "arm": "new",
+   "doc": "paper-20",
+   "class": "other"
+  },
+  {
+   "code": "C02",
+   "arm": "old",
+   "doc": "e3-prometheus-federation",
+   "class": "other"
+  },
+  {
+   "code": "C03",
+   "arm": "old",
+   "doc": "p09-k8s-logging-zh",
+   "class": "other"
+  },
+  {
+   "code": "C04",
+   "arm": "new",
+   "doc": "e5-prometheus-http-sd",
+   "class": "kind or purpose"
+  },
+  {
+   "code": "C05",
+   "arm": "old",
+   "doc": "p04-apisix-zipkin",
+   "class": "kind or purpose"
+  },
+  {
+   "code": "C06",
+   "arm": "new",
+   "doc": "paper-3",
+   "class": "other"
+  },
+  {
+   "code": "C07",
+   "arm": "new",
+   "doc": "paper-6",
+   "class": "other"
+  },
+  {
+   "code": "C08",
+   "arm": "old",
+   "doc": "p10-k8s-dashboard-zh",
+   "class": "kind or purpose"
+  },
+  {
+   "code": "C09",
+   "arm": "old",
+   "doc": "p07-harbor-gc",
+   "class": "kind or purpose"
+  },
+  {
+   "code": "C10",
+   "arm": "old",
+   "doc": "z2-seatunnel-local-mode",
+   "class": "kind or purpose"
+  },
+  {
+   "code": "C11",
+   "arm": "old",
+   "doc": "p01-ds-workflow-instance",
+   "class": "kind or purpose"
+  }
+ ]
+}

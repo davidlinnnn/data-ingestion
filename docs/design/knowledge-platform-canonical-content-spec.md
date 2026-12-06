@@ -420,12 +420,17 @@ table worded it.
 
 The overview is what a reader of the summary reads first; the section summaries stay for a reader
 that needs one section. Read in order, the overview's sentences summarize the document as
-connected text that stands alone, like an abstract, for a reader who has not seen the document,
-each sentence readable without the one before it (#383). Its first sentence says what the
-document is about and what it covers, only as the document's title and text say it: a kind of
-document, a purpose, an audience or a product name only where the title or text states one, and
-no type is delivered (#401). Like every overview sentence, it is judged against the sections it
-rests on and may be rewritten or dropped. Whether a
+connected text that stands alone for a reader who has not seen the document, like an abstract or
+an introduction (#401): what the document is about, what it covers, and its key rules, steps,
+findings or figures, in the form the document's content calls for rather than a paper's
+structure, each sentence readable without the one before it (#383). The method asks for an
+opening sentence that says what the document is about and what it covers only as the document's
+title and text say it: a kind of document, a purpose, an audience, a benefit or a product name
+only where the title or text states one, and no type is delivered (#401). Like every overview
+sentence, the opening is judged against the sections it rests on and may be rewritten or
+dropped; when it is dropped, `overview` starts with the next kept sentence, and the content does
+not mark either case. How often the check rewrites or drops the opening is measured
+([#401's validation](../validation/401/README.md)). Whether a
 large document's overview is split into paragraphs waits for #375's measurement of large
 overviews; today it is one.
 `overview_text` is that text as one string, for a reader that does not join the sentences

@@ -524,8 +524,123 @@ def ledger() -> int:
     return 0
 
 
+# --- the standalone check (blind readers on the session's subscription) ----------------------
+
+READER = DATA / "reader"
+SEED = 401
+
+
+def published() -> dict[str, dict]:
+    """doc -> its new-prompt overview: {"text": overview_text, "first": the first sentence,
+    "sha256"}, for the 23 replayed and the unseen documents, in that order."""
+    out = {}
+    for doc in MARKDOWN + [f"paper-{p}" for p in PAPERS]:
+        out[doc] = json.loads((DATA / f"final/{doc}.json").read_text())["content"]
+    for doc in json.loads(SAMPLES.read_text())["unseen"]["chosen"]:
+        out[doc] = json.loads((DATA / f"unseen/new/{doc}.json").read_text())["content"]
+    return {d: {"text": c["overview_text"], "first": c["overview"][0]["text"] if c["overview"] else "",
+                "sha256": hashlib.sha256(c["overview_text"].encode()).hexdigest()} for d, c in out.items()}  # fmt: skip
+
+
+def document_text(doc: str) -> str:
+    """The document as the method saw it: its title, then each summarized section's heading and text."""
+    document = unseen_document(doc) if doc[:1] in "ez" else stored(doc)[0]
+    parts = [f"Title: {document['title']}"] + [f"## {s['heading']}\n{s['text']}" for s in document["sections"]]
+    return "\n\n".join(parts)
+
+
+def readers() -> int:
+    """Reader packs: every overview once, under a random code, shuffled, in 2 packs."""
+    import random
+
+    overviews = published()
+    docs = list(overviews)
+    rng = random.Random(SEED)
+    codes = rng.sample(range(100, 1000), len(docs))
+    key = {f"R{c}": d for c, d in zip(codes, docs, strict=True)}
+    items = [{"code": c, "overview": overviews[d]["text"], "sha256": overviews[d]["sha256"]} for c, d in key.items()]
+    rng.shuffle(items)
+    packs = [items[0::2], items[1::2]]
+    # the self-check: every document once, each text the recorded one
+    seen = [i["code"] for p in packs for i in p]
+    assert sorted(seen) == sorted(key) and len(seen) == len(set(seen))
+    assert all(hashlib.sha256(i["overview"].encode()).hexdigest() == overviews[key[i["code"]]]["sha256"]
+               for p in packs for i in p)  # fmt: skip
+    READER.mkdir(parents=True, exist_ok=True)
+    (READER / "key.json").write_text(json.dumps(key, indent=1))
+    for k, pack in enumerate(packs):
+        (READER / f"reader-pack-{k}.json").write_text(json.dumps(
+            [{"code": i["code"], "overview": i["overview"]} for i in pack], ensure_ascii=False, indent=1))  # fmt: skip
+    print(json.dumps({"documents": len(docs), "packs": [len(p) for p in packs]}))
+    return 0
+
+
+def answers(kind: str) -> dict[str, dict]:
+    return {a["code"]: a for f in sorted(READER.glob(f"{kind}-answer-*.json")) for a in json.loads(f.read_text())}
+
+
+def matchers() -> int:
+    """Matcher packs: per document its text and two reader answers, A and B in seeded order:
+    its own and its control's. Papers two to a pack, Markdown pages and unseen pages by group."""
+    import random
+
+    key = json.loads((READER / "key.json").read_text())
+    code_of = {d: c for c, d in key.items()}
+    got = answers("reader")
+    assert sorted(got) == sorted(key), "a reader answer is missing or extra"
+    rng = random.Random(SEED + 1)
+    items, truth = [], {}
+    for doc in key.values():
+        own, other = got[code_of[doc]], got[code_of[CONTROL[doc]]]
+        pair = [("own", own), ("control", other)]
+        rng.shuffle(pair)
+        code = f"M{len(items) + 1:02d}"
+        truth[code] = {"doc": doc, "A": pair[0][0], "B": pair[1][0], "control": CONTROL[doc]}
+        items.append({"code": code, "doc": doc, "document": document_text(doc),
+                      **{label: {"is": a["is"], "covers": a["covers"]} for label, (_, a) in zip("AB", pair, strict=True)}})  # fmt: skip
+    groups = {"papers": [i for i in items if i["doc"].startswith("paper-")],
+              "markdown": [i for i in items if i["doc"][:1] in "ps" and not i["doc"].startswith("paper-")],
+              "unseen": [i for i in items if i["doc"][:1] in "ez"]}  # fmt: skip
+    packs = [groups["papers"][k : k + 2] for k in range(0, len(groups["papers"]), 2)]
+    packs += [groups["markdown"][:9], groups["markdown"][9:], groups["unseen"]]
+    seen = [i["code"] for p in packs for i in p]
+    assert sorted(seen) == sorted(truth) and len(seen) == len(set(seen)) == len(key)
+    for k, pack in enumerate(packs):
+        (READER / f"matcher-pack-{k}.json").write_text(json.dumps(
+            [{x: i[x] for x in ("code", "document", "A", "B")} for i in pack], ensure_ascii=False, indent=1))  # fmt: skip
+    (READER / "matcher-key.json").write_text(json.dumps(truth, indent=1))
+    print(json.dumps({"items": len(items), "packs": [len(p) for p in packs]}))
+    return 0
+
+
+def standalone() -> int:
+    """B2 and B3 from the reader and matcher answers (a disputed item's Fable verdict decides)."""
+    key = json.loads((READER / "key.json").read_text())
+    truth = json.loads((READER / "matcher-key.json").read_text())
+    reader, matcher = answers("reader"), answers("matcher")
+    fable = answers("fable")
+    rows = []
+    for code, t in truth.items():
+        m = {**matcher[code], **{k: v for k, v in fable.get(code, {}).items() if k in ("A", "B")}}
+        verdict = {t["A"]: m["A"], t["B"]: m["B"]}
+        r = reader[next(c for c, d in key.items() if d == t["doc"])]
+        rows.append({"doc": t["doc"], "control_from": t["control"], "own": verdict["own"],
+                     "control": verdict["control"], "disputed": code in fable,
+                     "first_sentence_says_what": r["first_sentence_says_what"], "standalone": r["standalone"],
+                     "pass": verdict["own"] == "match" and verdict["control"] == "no match"})  # fmt: skip
+    first = {d: published()[d]["first"] for d in key.values()}
+    out = {"documents": len(rows), "b3_pass": sum(r["pass"] for r in rows),
+           "b2_pass": sum(r["first_sentence_says_what"] == "yes" and bool(first[r["doc"]]) for r in rows),
+           "standalone_yes": sum(r["standalone"] == "yes" for r in rows),
+           "disputed": sum(r["disputed"] for r in rows), "rows": rows}  # fmt: skip
+    (HERE / "evidence-standalone.json").write_text(json.dumps(out, indent=1) + "\n")
+    print(json.dumps({k: v for k, v in out.items() if k != "rows"}))
+    return 0
+
+
 COMMANDS = {"select": select, "estimate": estimate, "gate": gate, "control": control, "final": final,
-            "unseen": unseen, "score": score, "ledger": ledger}  # fmt: skip
+            "unseen": unseen, "score": score, "ledger": ledger, "readers": readers, "matchers": matchers,
+            "standalone": standalone}  # fmt: skip
 
 if __name__ == "__main__":
     match sys.argv[1:]:
