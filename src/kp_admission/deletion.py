@@ -6,13 +6,13 @@ import logging
 import uuid
 from collections import Counter
 from collections.abc import Mapping
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from psycopg import AsyncConnection
 from psycopg.types.json import Jsonb
 
-from kp_admission import feed, gauges, serving
+from kp_admission import feed, gauges, handoff, serving
 from kp_admission.reports import Pipeline
 from kp_admission.requests import ERROR_DOMAIN
 
@@ -73,9 +73,10 @@ async def delete(
 ) -> dict[str, Any] | None:
     """Source Deletion of the Source's Document `document_id` (§5.8): in one transaction a delete
     request is recorded `applied`, the Document reads `deleted` with its catalog fields cleared,
-    a document_deleted event is appended, and its process requests not yet dispatched end
-    `failed` with DOCUMENT_DELETED. Without a current generation it returns the delete request of
-    the one deleted last, for 30 days, as a repeated call does; None when there is neither."""
+    a document_deleted event is appended, its handoff records are raised (§7.4), and its process
+    requests not yet dispatched end `failed` with DOCUMENT_DELETED. Without a current generation
+    it returns the delete request of the one deleted last, for 30 days, as a repeated call does;
+    None when there is neither."""
     params = (tenant_id, source_id, document_id)
     async with conn.transaction():
         # A statement of its own: one that waits for the lock reads rows as they were at its start.
@@ -87,6 +88,7 @@ async def delete(
         uid, request_id = live[0], f"req_{uuid.uuid4().hex}"
         await conn.execute(_INSERT, (request_id, tenant_id, uid, trace_id))
         await conn.execute(_APPLY, (request_id, uid))
+        await handoff.raise_document(conn, uid, datetime.now(UTC))
         ended = [r for (r,) in await (await conn.execute(_UNSTARTED, (uid,))).fetchall()]
         await end_unstarted(conn, ended)
         await feed.append(

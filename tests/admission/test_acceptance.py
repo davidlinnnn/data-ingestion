@@ -9,7 +9,7 @@ from prometheus_client import REGISTRY
 
 from kp_admission import adoption, feed, reports, status
 from kp_admission.requests import Candidate, record_outcome
-from tests.admission.support import candidate, request, revision
+from tests.admission.support import candidate, newer, request, revision
 from tests.admission.test_status import PIPELINE, dispatched, document, report
 
 pytestmark = pytest.mark.docker
@@ -25,17 +25,6 @@ async def accepted_iff_recorded(conn):
         "         WHERE c.source_revision_id = s.source_revision_id)"
     )
     assert await cursor.fetchall() == []
-
-
-async def newer(conn, uid: str, srv: str) -> str:
-    """A newer Source Revision of the Document, as finalization numbers it."""
-    await conn.execute(
-        "INSERT INTO source_revision (source_revision_id, tenant_id, document_uid, source_version,"
-        " files, sequence) SELECT %s, 't1', document_uid, '2', files, sequence + 1"
-        " FROM source_revision WHERE source_revision_id = %s",
-        (f"{srv}_2", srv),
-    )
-    return f"{srv}_2"
 
 
 OWN = Candidate(ref="own", sha256="c" * 64, size=0)  # stands for the request's own candidate
@@ -195,7 +184,7 @@ async def test_the_newer_source_revision_is_current_whichever_result_arrives_fir
     conn, newer_first: bool
 ):
     uid, old = await revision(conn)
-    new = await newer(conn, uid, old)
+    new = await newer(conn, uid)
     runs = {srv: (await request(conn, uid, srv))[0] for srv in (old, new)}
     order = [new, old] if newer_first else [old, new]
     seen = []

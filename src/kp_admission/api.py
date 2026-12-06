@@ -9,7 +9,9 @@ Document state and bootstrap listings that kp_admission.feed describes, open onl
 registered service identities as the authz API; and under /report/v1/ the status report intake
 (#97, admission spec §7.3) and the projections' reports (#252, §7.4) with their repair views
 (#260), open only to the registered
-pipelines. Both have their own prefix
+pipelines; under /handoff/v1/ the projections' handoff calls take, working, confirm and report
+(#412, admission spec §7.4), open only to the registered projection pipelines. Each has its own
+prefix
 because /v1/ is the Source-facing surface that an ingress exposes.
 
 Every request has a trace id (admission spec §4): the trace id of its `traceparent` header, or a
@@ -23,15 +25,15 @@ conventions:
   deny, unavailable) and `pep`, the calling PEP's service identity.
 - `kp_authz_decision_duration_seconds` (histogram, seconds), the Authorizer's time per decision, by
   `operation`.
-- `kp_api_calls_total` (count) of the /v1/, /read/v1/ and /report/v1/ calls that reached an
-  operation, by `operation` (its route's name, such as register_resource) and `status`, the HTTP
-  status code: for report_status 202 recorded, 200 a repeat, 409 out of order or another attempt,
-  503 an attempt not recorded yet.
+- `kp_api_calls_total` (count) of the /v1/, /read/v1/, /report/v1/ and /handoff/v1/ calls that
+  reached an operation, by `operation` (its route's name, such as register_resource) and `status`,
+  the HTTP status code: for report_status 202 recorded, 200 a repeat, 409 out of order or another
+  attempt, 503 an attempt not recorded yet.
 - `kp_admission_items_total` (count) of the batch items decided, by `operation` (declare,
   finalize), `status` (declared, unchanged, queued, rejected) and `reason`, a rejection's reason
   code (admission spec §12), empty otherwise.
-- kp_admission.feed's gauges, and kp_admission.serving's counters, histogram and gauge (#252,
-  #260).
+- kp_admission.feed's gauges, kp_admission.serving's counters, histogram and gauge (#252,
+  #260), and kp_admission.handoff's counters (#412).
 """
 
 import hashlib
@@ -41,7 +43,7 @@ import time
 import uuid
 from collections.abc import Awaitable, Mapping
 from contextvars import ContextVar
-from datetime import datetime
+from datetime import UTC, datetime
 from types import MappingProxyType
 from typing import Annotated, Any, Literal
 
@@ -66,6 +68,7 @@ from kp_admission import (
     content,
     deletion,
     feed,
+    handoff,
     reports,
     resources,
     serving,
@@ -89,6 +92,7 @@ ADMISSION = "admission.knowledge-platform"
 V1 = "/v1/"  # the Source-facing routes
 READ = "/read/"  # the governed reads, for projections
 REPORT = "/report/"  # status reports, for the registered pipelines
+HANDOFF = "/handoff/"  # the handoff calls, for the registered projections
 RETRY_AFTER_S = 1
 
 # Keyed by log field (trace_id, x_request_id, pep, source_id or client_id, credential_id):
@@ -274,6 +278,34 @@ class FeedPage(BaseModel):
     next_cursor: str
 
 
+class TakeBody(BaseModel, extra="forbid"):
+    limit: int = Field(ge=1, le=1000, strict=True)
+
+
+class WorkingBody(BaseModel, extra="forbid"):
+    items: list[handoff.WorkingItem] = Field(min_length=1, max_length=1000)
+
+
+class ConfirmBody(BaseModel, extra="forbid"):
+    tokens: list[handoff.Token] = Field(min_length=1, max_length=1000)
+
+
+class ReportBody(BaseModel, extra="forbid"):
+    items: list[handoff.ReportItem] = Field(min_length=1, max_length=1000)
+
+
+class Offers(BaseModel):
+    offers: list[handoff.Offer]
+
+
+class Answers(BaseModel):
+    answers: list[handoff.Answer]
+
+
+class Results(BaseModel):
+    results: list[handoff.Result]
+
+
 class SourceList(BaseModel):
     source_ids: list[str]
 
@@ -354,7 +386,7 @@ class ServiceOnly:
     """Answers 401 to a call under one of `prefixes` that carries none of the registered service
     credentials `identities` maps to a service identity, before anything reads its body, and
     records the identity of the others on the request under `field`: `pep` for the PEPs under
-    /authz/ and /read/, `pipeline` for the reporters under /report/."""
+    /authz/ and /read/, `pipeline` for the reporters under /report/ and /handoff/."""
 
     def __init__(
         self, app: ASGIApp, identities: Mapping[str, str], prefixes: tuple[str, ...], field: str
@@ -413,14 +445,14 @@ class Credentialed:
 
 
 class Counted:
-    """Counts each call under /v1/, /read/ or /report/ that reached a route, by the route's name
-    and status code."""
+    """Counts each call under /v1/, /read/, /report/ or /handoff/ that reached a route, by the
+    route's name and status code."""
 
     def __init__(self, app: ASGIApp) -> None:
         self._app = app
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        if scope["type"] != "http" or not scope["path"].startswith((V1, READ, REPORT)):
+        if scope["type"] != "http" or not scope["path"].startswith((V1, READ, REPORT, HANDOFF)):
             await self._app(scope, receive, send)
             return
         status = 500  # unless a response starts
@@ -461,7 +493,10 @@ def app(
 
     `pipelines` maps that of each reporter's service credential to its registration (#97); under
     /report/v1/ only those reach a route. The `canonical` one reports a request's status, and
-    every other one, a projection named by its track, its Builds (#252, admission spec §7.4)."""
+    every other one, a projection named by its track, its Builds (#252, admission spec §7.4).
+    Under /handoff/v1/ a projection's pipeline takes, confirms and reports its offers (#412,
+    §7.4); canonical processing's is 403, and a token the platform did not sign for the calling
+    projection fails the whole call with 400."""
     traced = {"headers": {"X-Trace-Id": {"description": "trace_id", "schema": {"type": "string"}}}}
     error = traced | {"model": ErrorResponse}
     errors = error | {"description": "400 INVALID_ARGUMENT or 401 UNAUTHENTICATED"}
@@ -867,6 +902,65 @@ def app(
             await status.refresh(conn, sorted({f.document_uid for f in body.facts}))
         return JSONResponse(answer.model_dump(mode="json"))
 
+    def calling_pipeline() -> reports.Pipeline:
+        """The calling projection's registration (admission spec §7.4)."""
+        pipeline = pipeline_of[_request.get()["pipeline"]]
+        if pipeline.track == "canonical":
+            raise Refused(
+                403, "PERMISSION_DENIED", "PERMISSION_DENIED", "Only projections take offers."
+            )
+        return pipeline
+
+    handing_off = APIRouter(
+        prefix="/handoff/v1",
+        # A dependency: the caller is judged before its body, so canonical processing gets 403.
+        dependencies=[*declared, Depends(calling_pipeline)],
+        responses={
+            "4XX": error | {"description": "400, 401 or 403"},
+            "503": error | {"description": "UNAVAILABLE: retry"},
+        },
+    )
+
+    @handing_off.post("/offers", name="take", response_model=Offers)
+    async def take_offers(
+        body: TakeBody,
+        pipeline: Annotated[reports.Pipeline, Depends(calling_pipeline)],
+    ) -> JSONResponse:
+        """At most `limit` owed records, each offered to this caller (§7.4 Offers)."""
+        async with pool.connection() as conn:
+            offers = await handoff.take(conn, pipeline, body.limit, datetime.now(UTC))
+        return JSONResponse({"offers": [o.model_dump() for o in offers]})
+
+    @handing_off.post("/progress", name="working", response_model=Results)
+    async def report_progress(
+        body: WorkingBody,
+        pipeline: Annotated[reports.Pipeline, Depends(calling_pipeline)],
+    ) -> JSONResponse:
+        """Still working: each current offer waits again (§7.4 Still working)."""
+        async with pool.connection() as conn:
+            results = await handoff.working(conn, pipeline, body.items, datetime.now(UTC))
+        return JSONResponse({"results": [r.model_dump(exclude_none=True) for r in results]})
+
+    @handing_off.post("/confirmations", name="confirm", response_model=Answers)
+    async def confirm_writes(
+        body: ConfirmBody,
+        pipeline: Annotated[reports.Pipeline, Depends(calling_pipeline)],
+    ) -> JSONResponse:
+        """Before each store write: write, done or discard per token (§7.4 Confirmations)."""
+        async with pool.connection() as conn:
+            answers = await handoff.confirm(conn, pipeline, body.tokens, datetime.now(UTC))
+        return JSONResponse({"answers": [a.model_dump(exclude_none=True) for a in answers]})
+
+    @handing_off.post("/reports", name="report", response_model=Results)
+    async def report_outcomes(
+        body: ReportBody,
+        pipeline: Annotated[reports.Pipeline, Depends(calling_pipeline)],
+    ) -> JSONResponse:
+        """done, skipped or failed per token (§7.4 Reports)."""
+        async with pool.connection() as conn:
+            results = await handoff.report(conn, pipeline, body.items, datetime.now(UTC))
+        return JSONResponse({"results": [r.model_dump(exclude_none=True) for r in results]})
+
     read = APIRouter(
         prefix="/read/v1",
         dependencies=declared,
@@ -1009,11 +1103,14 @@ def app(
     api.include_router(v1)
     api.include_router(read)
     api.include_router(report)
+    api.include_router(handing_off)
     api.add_middleware(Counted)
     api.add_middleware(Credentialed, credentials=credentials)
     api.add_middleware(ServiceOnly, identities=peps, prefixes=("/authz/", READ), field="pep")
     reporters = {credential: p.pipeline_id for credential, p in pipelines.items()}
-    api.add_middleware(ServiceOnly, identities=reporters, prefixes=(REPORT,), field="pipeline")
+    api.add_middleware(
+        ServiceOnly, identities=reporters, prefixes=(REPORT, HANDOFF), field="pipeline"
+    )
     api.add_middleware(Traced)  # added last, so it runs first: a 401 carries the trace id too
 
     @api.get("/healthz")

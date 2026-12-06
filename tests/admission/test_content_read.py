@@ -26,7 +26,7 @@ from kp_admission.requests import Candidate, record_outcome
 from kp_admission.storage import FakeObjectStore, ObjectStore, S3ObjectStore
 from kp_sdk.projection import ProjectionClient
 from tests.admission.authz_fake import FakeAuthorizer
-from tests.admission.support import request, revision
+from tests.admission.support import newer, request, revision
 from tests.admission.test_api import PEPS, TOKEN
 
 pytestmark = pytest.mark.docker
@@ -100,16 +100,6 @@ async def accept(conn, store: Store, uid: str, srv: str, artifacts=(PAGE, CROP),
     candidate = Candidate(ref=key, sha256=sha(body), size=len(body))
     assert await record_outcome(conn, request_id, "succeeded", None, None, candidate)
     return crv
-
-
-async def newer(conn, uid: str, srv: str) -> str:
-    await conn.execute(
-        "INSERT INTO source_revision (source_revision_id, tenant_id, document_uid, source_version,"
-        " files, sequence) SELECT %s, 't1', document_uid, '2', files, sequence + 1"
-        " FROM source_revision WHERE source_revision_id = %s",
-        (f"{srv}_2", srv),
-    )
-    return f"{srv}_2"
 
 
 def reason(response: httpx.Response) -> str:
@@ -262,7 +252,7 @@ async def test_another_document_s_revision_or_an_unknown_id_is_404(conn, pool, s
 async def test_a_replaced_revision_and_a_losing_candidate_stay_readable(conn, pool, store):
     uid, srv = await revision(conn)
     replaced = await accept(conn, store, uid, srv, adoption_sequence=7)
-    current = await accept(conn, store, uid, await newer(conn, uid, srv), adoption_sequence=7)
+    current = await accept(conn, store, uid, await newer(conn, uid), adoption_sequence=7)
     losing = await accept(conn, store, uid, srv, adoption_sequence=5)  # older: recorded only
     async with client(pool, store) as api:
         state = (await api.get(f"/v1/documents/{uid}/state")).json()

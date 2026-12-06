@@ -11,6 +11,7 @@ import signal
 import socket
 import subprocess
 import sys
+import uuid
 from pathlib import Path
 
 import httpx
@@ -84,8 +85,22 @@ async def test_two_dispatcher_processes_start_each_request_once_and_stop_on_sigt
     conn, dsn, temporal, temporal_address
 ):
     env = os.environ | {"KP_ADMISSION_DATABASE_URL": dsn, "TEMPORAL_ADDRESS": temporal_address}
-    dispatchers = [role("dispatcher", env) for _ in range(2)]
+    names = [f"dispatcher-{uuid.uuid4().hex[:8]}" for _ in range(2)]
+    dispatchers = [role("dispatcher", env | {"PGAPPNAME": name}) for name in names]
     try:
+        # Ready: its database session is open, which it opens after installing its SIGTERM
+        # handler; a SIGTERM before then ends it by the signal.
+        for _ in range(300):
+            cursor = await conn.execute(
+                "SELECT count(DISTINCT application_name) FROM pg_stat_activity"
+                " WHERE application_name = ANY(%s)",
+                (names,),
+            )
+            if await cursor.fetchone() == (2,):
+                break
+            await asyncio.sleep(0.1)
+        else:
+            pytest.fail("the dispatchers never opened their database sessions")
         request_ids = [(await request(conn, *await revision(conn)))[0] for _ in range(6)]
         for _ in range(100):
             cursor = await conn.execute("SELECT count(*) FROM outbox WHERE dispatched_at IS NULL")
@@ -191,6 +206,14 @@ PIPELINE = {
     "start_deadline_s": 1800,
     "update_interval_s": 1800,
 }
+WIKI = {  # a projection's registration (§7.4)
+    "pipeline_id": "kp-wiki",
+    "track": "wiki",
+    "update_interval_s": 600,
+    "wait_s": 1800,
+    "removal_wait_s": 120,
+    "write_window_s": 60,
+}
 
 
 @pytest.mark.parametrize(
@@ -226,6 +249,13 @@ PIPELINE = {
                 }
             ),
         ),
+        # A projection without its handoff values, or with a write window above 300 s.
+        ("KP_PIPELINES", json.dumps({"d1": PIPELINE | {"track": "wiki"}})),
+        (
+            "KP_PIPELINES",
+            json.dumps({"d1": PIPELINE | WIKI | {"wait_s": None}}),
+        ),
+        ("KP_PIPELINES", json.dumps({"d1": PIPELINE | WIKI | {"write_window_s": 301}})),
         ("KP_ADMISSION_API_PORT", "http"),
         ("KP_SOURCES", '{"km": {"ordering": "newest"}}'),
         ("KP_MAX_FILE_SIZE", "50MB"),
@@ -419,7 +449,7 @@ async def test_the_api_exports_the_feed_and_liveness_gauges_on_its_metrics_port(
         " VALUES ('wiki', 'b1', 'serving', now() - interval '1 hour')"
     )
     port, metrics_port = free_port(), free_port()
-    wiki = PIPELINE | {"pipeline_id": "kp-wiki", "track": "wiki", "update_interval_s": 600}
+    wiki = PIPELINE | WIKI
     env = api_env(dsn, port) | {"KP_PIPELINES": json.dumps({"d1": wiki})}
     api = role("api", env, "--metrics-port", str(metrics_port))
     try:
@@ -502,7 +532,7 @@ async def test_enforce_and_scan_are_one_shot_runs_that_print_their_counts(conn, 
     )
     await adoption.adopt(conn, tenant_id="t1", media_type="application/pdf", version="paper-pdf@1")
     env = os.environ | {"KP_ADMISSION_DATABASE_URL": dsn}
-    wiki = PIPELINE | {"pipeline_id": "kp-wiki", "track": "wiki", "update_interval_s": 600}
+    wiki = PIPELINE | WIKI
 
     def run(command: str, **more: str) -> tuple[int, object]:
         process = role(command, env | more, stdout=subprocess.PIPE)
@@ -513,6 +543,8 @@ async def test_enforce_and_scan_are_one_shot_runs_that_print_their_counts(conn, 
     assert run("scan") == (0, {})  # its request is active
     assert run("enforce", KP_PIPELINES=json.dumps({"d1": wiki})) == (0, {})
     assert run("enforce", KP_PIPELINES="[]") == (2, None)
+    no_handoff = PIPELINE | {"pipeline_id": "kp-wiki", "track": "wiki"}
+    assert run("enforce", KP_PIPELINES=json.dumps({"d1": no_handoff})) == (2, None)
     assert run("enforce") == (2, None)  # unset: no liveness to suspend on
 
 
