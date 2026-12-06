@@ -214,18 +214,26 @@ flowchart LR
 | 一個結果被接受 | request 的列在 T 之前就有：reconciler 照同一個函式再記一次，得到同一個 revision。request 的列也遺失：是 C26 的不明 workflow |
 | 採用或作廢被套用 | 宣告在部署 repo，排程再套用一次 |
 | 一份文件被清除 | 清除工作再跑一次，沒有東西可刪，記下已清除 |
-| 一份文件被刪除 | 文件又變成存在，要 Source 重送刪除。見下面「遺失區間的刪除先重送」 |
+| 一份文件被刪除 | 文件又變成存在，要 Source 重送刪除。見下面「從還原到放行為止，平台的讀取面不對外回應」 |
 | 一份文件第一次被受理，或既有文件新開 request | 物件還在，沒有紀錄。還原的程序列出沒有紀錄的 `documents/` 與 `requests/` 前綴並刪除，**但要避開還開著的 batch**：新文件的識別在宣告時就配好，上傳的檔案在文件的列出現之前就寫在它的前綴之下。做法的條件：C26 的不明 workflow 已經結束（它們還在寫）；先列儲存，刪除每個前綴之前才查資料庫，或先暫停交件。遺失的 batch 寫在既有文件前綴之下的上傳檔，這一步找不到，留到那份文件的清除 |
+
+**從還原到放行為止，平台的讀取面不對外回應。** 讀取面是 `/read/v1/` 之下的全部。平台分不出哪幾份文件的刪除遺失了（紀錄就是遺失了），所以關的是整個讀取面。
+
+放行的條件：遺失區間的刪除已由 Source 重送並套用。
+
+- 觀察，不是規則：讀取面關著的期間，projection 讀不到交給它寫入的內容，那次交付寫不進去，之後會再交一次（規格 §5.9、§7.4）；移除不用讀內容。
+- 這個關閉在規格 §7.4 宣告的還原之下是否照舊，還沒定（[ADR-0018 的 Open](../adr/0018-platform-holds-handoff-state-thin-projection-side.md#open)）。
+- #415 移除舊協定之前，還原的做法照[本節改寫前的文字](https://github.com/davidlinnnn/data-ingestion/blob/fbbd2f5289414c7d38e86ff7a867902c87f1ced2/docs/design/knowledge-platform-canonical-persistence.md#72-還原之後的語意)，以及規格 §7.4 開頭連結的舊版本裡的 `kp-admission writes-lost`。
+- 代價：從還原到放行之間，新交的文件不會進到搜尋，使用者點開的圖讀不到。
 
 **還原之後的交接**（2026-12-07 依 [ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md) 改寫），照規格 §7.4，尚未實作（#412 到 #414）：
 
-- **遺失區間的刪除先重送（這條規則仍然成立）。** 還原之後，在 Source 重送遺失區間的刪除、平台套用之前，projection 不能依還原後的紀錄行動。理由：平台分不出哪幾份文件的刪除遺失了（紀錄就是遺失了）。新協定怎麼守住這條規則還沒定（[ADR-0018 的 Open](../adr/0018-platform-holds-handoff-state-thin-projection-side.md#open)）。#415 移除舊協定之前，還原的做法照[本節改寫前的文字](https://github.com/davidlinnnn/data-ingestion/blob/fbbd2f5289414c7d38e86ff7a867902c87f1ced2/docs/design/knowledge-platform-canonical-persistence.md#72-還原之後的語意)，以及規格 §7.4 開頭連結的舊版本裡的 `kp-admission writes-lost`。
 - 資料庫的還原由平台維運宣告（`KP_HANDOFF_DECLARATIONS` 的 `restore`），等於對每個 projection 宣告一次 Reset：每一筆確認作廢，每份文件再交一次，移除也在內；儲存裡已經相符的只要再確認一次。
 - 宣告套用之前，還原後的資料庫看不出遺失，所以 `api` 對 `/handoff/v1/` 回 `503`，刪除判定什麼都不判；runbook 在 `api` 於還原後的資料庫啟動之前提高這個數字（#78）。
 - 套用之後，刪除判定逐份等待：一份文件要等每個 projection 確認並回報它的移除，不是整個平台暫停（規格 §7.4；ADR-0018 的 F5）。
-- 遺失區間的其他請求也由 Source 重送（規格 §9）。遺失區間裡被刪除的 Resource 也變回存在，一樣要 Source 重送。
+- 遺失區間的請求，刪除也在內，由 Source 重送（規格 §9）。遺失區間裡被刪除的 Resource 也變回存在，一樣要 Source 重送。
 - 已知的限制：備份點之後才建立的文件或改綁，還原後的資料庫不知道，平台不會交出它的移除，projection 可能留著一份。怎麼找出來交給還原演練（#78）。
-- 留給 #78 定：有 Source 一直不重送時怎麼辦。
+- 留給 #78 定：怎麼關與開讀取面（部署 repo 的設定）；由誰宣告條件已成立；有 Source 一直不重送時怎麼辦。
 
 物件儲存還原到較早的時間 T'（或整個遺失），資料庫是現在的。受影響的範圍從資料庫的時間算：
 
