@@ -12,16 +12,16 @@ user's F1 ruling of 2026-12-06), and lands within the confirmed time or is aband
 
 Obligations that stay with the owner: a Document offered again costs one read of the owner's
 store (A2), unless the offer is a REDO; an acknowledged removal means every copy the team holds
-is cleared (C0); the wait configured for the projection covers the owner's batching (D3).
+is cleared (C0); the wait configured for the projection covers the owner's batching (D3); a
+late publish never puts a removed Document back on a page (F2). How a team declares a redo or
+a restore is not settled yet (F7), so this interface has no call for it.
 
 The wire is #406's and #408's: everything below the method signatures may change, the
 signatures not. This module depends on the standard library only, so a Temporal workflow can
 load `Work`.
 """
 
-import argparse
-import asyncio
-from collections.abc import Callable, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import TYPE_CHECKING, Protocol
@@ -73,7 +73,7 @@ class Progress:
 class Handoff(Protocol):
     """A projection's connection to the platform. Several workers may share a projection: a
     Document is with one of them at a time (E3). A Document not reported within the projection's
-    configured wait is offered again (B4, B5)."""
+    configured wait, one for removals and one for writes, is offered again (B4, B5, F6)."""
 
     async def take(self, limit: int = 1) -> list[Work]:
         """Up to `limit` Documents now owed, removals first; empty when none is."""
@@ -114,28 +114,3 @@ class Handoff(Protocol):
         """Each is still in progress: not offered again for another wait (B5). The Source
         sees `stage` and `progress`."""
         ...
-
-    async def redo_all(self) -> None:
-        """Declares "redo everything": every Document is offered again as BULK (C6). Called
-        from the team's release step, never from processing code."""
-        ...
-
-    async def restored(self) -> None:
-        """Declares that the projection's store was restored from a backup: every
-        acknowledgement is taken as lost and every Document, removals included, is offered
-        again (B3′)."""
-        ...
-
-
-def main(argv: list[str] | None = None, connect: Callable[[], Handoff] | None = None) -> None:
-    """`kp-projection redo-all` or `kp-projection restored`, for the team's release step."""
-    parser = argparse.ArgumentParser(prog="kp-projection", description="Projection declarations.")
-    parser.add_argument("declaration", choices=["redo-all", "restored"])
-    declaration = parser.parse_args(argv).declaration
-    handoff = (connect or _connect)()
-    asyncio.run(handoff.redo_all() if declaration == "redo-all" else handoff.restored())
-
-
-def _connect() -> Handoff:
-    # shortcut: no client of the real api yet; #408's implementation ticket adds it here.
-    raise SystemExit("kp-projection: the platform side is not built yet (#408)")

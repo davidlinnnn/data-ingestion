@@ -113,7 +113,7 @@ async def test_a_redo_is_not_skipped_though_the_store_holds_that_revision():
     owner = IndexActivities(fake, index)
     fake.publish("d1", "r1", "crv-1", b"one")
     await owner.write((await fake.take())[0])
-    await fake.redo_all()
+    fake.redo_all()
     [work] = await fake.take()
     assert work.kind == Kind.REDO
     await owner.write(work)
@@ -200,6 +200,50 @@ async def test_a_removal_during_batching_is_handled_at_once_and_stays_off_the_pa
     )
     assert wiki.pages[("r1", "overview")] == "d2 first"
     assert fake.status("d2", "r1").state == "done"
+    assert fake.status("d1", "r1").state == "removed"
+
+
+class Gated(FakePlatform):
+    """Holds the first `confirm` until the test opens the gate: a generation still running."""
+
+    def __init__(self, clock: Clock) -> None:
+        super().__init__(wait=WAIT, retry=RETRY, now=clock)
+        self.entered, self.gate = asyncio.Event(), asyncio.Event()
+
+    async def confirm(self, works: Sequence[Work]):
+        if not self.entered.is_set():
+            self.entered.set()
+            await self.gate.wait()
+        return await super().confirm(works)
+
+
+async def test_a_removal_waits_for_the_running_generation_so_its_pages_cannot_bring_it_back(
+    client,
+):
+    fake, wiki = Gated(Clock()), Wiki()
+    fake.entered.set()  # the first round runs freely
+    fake.publish("d1", "r1", "crv-1", b"d1 first")
+    fake.publish("d2", "r1", "crv-1", b"d2 first")
+    batching = Batching(size=2, window=600, poll=0.1)
+    await generate_wiki(client, WikiActivities(fake, wiki), batching)
+    assert wiki.pages[("r1", "overview")] == "d1 first\nd2 first"
+
+    fake.entered.clear()
+    fake.publish("d2", "r1", "crv-2", b"d2 second")
+    fake.publish("d3", "r1", "crv-1", b"d3 first")
+
+    async def remove_while_generating() -> None:
+        await asyncio.wait_for(fake.entered.wait(), LIMIT)  # its pages hold d1's old text
+        fake.delete("d1")
+        await until(lambda: fake.status("d1", "r1").state in ("processing", "removed"))
+        await asyncio.sleep(0.5)  # time enough for an unordered removal to finish
+        assert fake.status("d1", "r1").state != "removed"
+        fake.gate.set()
+
+    await generate_wiki(
+        client, WikiActivities(fake, wiki), batching, meanwhile=remove_while_generating
+    )
+    assert wiki.pages[("r1", "overview")] == "d2 second\nd3 first"
     assert fake.status("d1", "r1").state == "removed"
 
 

@@ -18,7 +18,8 @@ from kp_sdk import PlatformError
 from kp_sdk.handoff import Answer, Kind, Progress, Work
 from kp_sdk.projection import Served
 
-RETRY_CAP = 3600.0  # seconds; B6 sets no count limit, only a growing interval
+# Seconds; B6 sets no count limit, only a growing interval, capped as F6 proposes.
+RETRY_CAP = {True: 300.0, False: 3600.0}  # keyed by "is a removal"
 _PRIORITY = {Kind.REMOVAL: 0, Kind.UPDATE: 1, Kind.REDO: 2, Kind.BULK: 2}
 _NEVER = object()  # nothing acknowledged yet
 
@@ -59,7 +60,8 @@ class _Entry:
 
 
 class FakePlatform:
-    """The platform as one projection sees it. `wait` is the projection's configured wait,
+    """The platform as one projection sees it. `wait` and `removal_wait` are the projection's
+    configured waits for a write and a removal (F6, `wait` for both when only it is given),
     `retry` the first interval after a failure and `write_within` the time a write `confirm` lets
     through has to land, all in seconds of `now`."""
 
@@ -67,10 +69,12 @@ class FakePlatform:
         self,
         wait: float,
         retry: float,
+        removal_wait: float | None = None,
         write_within: float = 60.0,
         now: Callable[[], float] = time.monotonic,
     ) -> None:
         self._wait, self._retry, self._write_within, self._now = wait, retry, write_within, now
+        self._removal_wait = wait if removal_wait is None else removal_wait
         self._entries: dict[tuple[str, str], _Entry] = {}
         self._bodies: dict[tuple[str, str], bytes] = {}
         self._artifacts: dict[tuple[str, str, str], bytes] = {}
@@ -112,6 +116,26 @@ class FakePlatform:
         with self._lock:
             return self._entries[(uid, resource_id)].row
 
+    def redo_all(self) -> None:
+        """The team declares "redo everything" (C6): every Document is offered again as REDO. How
+        a team declares it is not settled (F7), so it is a driver call here."""
+        with self._lock:
+            for entry in self._entries.values():
+                if entry.target is not None and not entry.owed():
+                    entry.bulk, entry.due = Kind.REDO, self._now()  # acknowledged: no change shown
+
+    def restored(self) -> None:
+        """The team declares its store restored (B3′): every acknowledgement is taken as lost
+        and every Document, removals included, is offered again."""
+        with self._lock:
+            for entry in self._entries.values():
+                was_owed = entry.owed()
+                entry.acked = _NEVER
+                if not was_owed:
+                    entry.bulk = Kind.BULK if entry.target is not None else None
+                    entry.due = self._now()
+                    entry.row = Row("waiting")
+
     # Handoff
 
     async def take(self, limit: int = 1) -> list[Work]:
@@ -125,7 +149,7 @@ class FakePlatform:
             ready.sort(key=lambda item: (_PRIORITY[item[1].kind], item[1].due))
             works = []
             for (uid, resource_id), entry in ready[:limit]:
-                entry.handle, entry.held_until = uuid.uuid4().hex, now + self._wait
+                entry.handle, entry.held_until = uuid.uuid4().hex, now + self._wait_for(entry)
                 entry.offered, entry.confirmed = True, False
                 entry.show(Row("processing"))
                 works.append(Work(uid, resource_id, entry.kind, entry.target, entry.handle))
@@ -169,7 +193,8 @@ class FakePlatform:
                     entry.handle = None  # superseded: the current revision is owed now
                     continue
                 entry.failures += 1
-                interval = min(self._retry * 2 ** (entry.failures - 1), RETRY_CAP)
+                cap = RETRY_CAP[entry.target is None]
+                interval = min(self._retry * 2 ** (entry.failures - 1), cap)
                 entry.handle, entry.due = None, self._now() + interval
                 entry.show(Row("failed", reason=reason))
 
@@ -180,24 +205,11 @@ class FakePlatform:
             for _, entry in self._held(works):
                 if entry.confirmed:
                     continue  # the confirmed time is not extended (F1)
-                entry.held_until = self._now() + self._wait
+                entry.held_until = self._now() + self._wait_for(entry)
                 entry.show(Row("processing", stage, progress))
 
-    async def redo_all(self) -> None:
-        with self._lock:
-            for entry in self._entries.values():
-                if entry.target is not None and not entry.owed():
-                    entry.bulk, entry.due = Kind.REDO, self._now()  # acknowledged: no change shown
-
-    async def restored(self) -> None:
-        with self._lock:
-            for entry in self._entries.values():
-                was_owed = entry.owed()
-                entry.acked = _NEVER
-                if not was_owed:
-                    entry.bulk = Kind.BULK if entry.target is not None else None
-                    entry.due = self._now()
-                    entry.row = Row("waiting")
+    def _wait_for(self, entry: _Entry) -> float:
+        return self._removal_wait if entry.target is None else self._wait
 
     def _settle(self, works: Sequence[Work], row: Row) -> None:
         _check(works)

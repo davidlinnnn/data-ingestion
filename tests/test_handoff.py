@@ -10,7 +10,7 @@ import threading
 import pytest
 
 from kp_sdk.fake_platform import FakePlatform, Row
-from kp_sdk.handoff import Answer, Handoff, Kind, Progress, Work, main
+from kp_sdk.handoff import Answer, Handoff, Kind, Progress, Work
 from kp_sdk.projection import ProjectionClient
 
 WAIT = 600.0  # the projection's configured wait, seconds
@@ -58,6 +58,16 @@ async def test_a_silent_document_is_offered_again_after_the_wait(platform, clock
     assert await platform.take() == []
     clock.now += 1
     assert owed(await platform.take()) == [("d1", Kind.UPDATE, "crv-1")]
+
+
+async def test_a_removal_has_its_own_shorter_wait(clock):
+    platform = FakePlatform(wait=WAIT, retry=RETRY, removal_wait=120, now=clock)
+    platform.publish("d1", "r1", "crv-1", b"x")
+    await platform.done(await platform.take())
+    platform.delete("d1")
+    await platform.take()
+    clock.now += 120
+    assert owed(await platform.take()) == [("d1", Kind.REMOVAL, None)]
 
 
 async def test_still_working_reports_keep_a_long_job_past_the_wait_until_they_stop(platform, clock):
@@ -202,7 +212,7 @@ async def test_redo_all_offers_every_document_again_after_removals_and_updates(p
     for uid in ("d1", "d2", "d3", "d4"):
         platform.publish(uid, "r1", "crv-1", b"x")
     await platform.done(await platform.take(4))
-    await platform.redo_all()
+    platform.redo_all()
     platform.delete("d2")
     platform.publish("d3", "r1", "crv-2", b"y")
     assert owed(await platform.take(10)) == [
@@ -220,7 +230,7 @@ async def test_a_declared_restore_offers_every_document_and_every_removal_again(
     await platform.done(await platform.take(2))
     platform.delete("d2")
     await platform.done(await platform.take())
-    await platform.restored()
+    platform.restored()
     assert owed(await platform.take(10)) == [("d2", Kind.REMOVAL, None), ("d1", Kind.BULK, "crv-1")]
 
 
@@ -297,15 +307,6 @@ def test_no_owner_facing_name_carries_a_protocol_internal():
 def test_control_the_name_check_sees_the_old_protocols_names():
     old = {name for name in vars(ProjectionClient) if not name.startswith("_")}
     assert {"report_build", "report_cursor", "register"} <= set(banned(old))
-
-
-def test_the_declarations_go_out_from_the_command_line(platform):
-    platform.publish("d1", "r1", "crv-1", b"x")
-    asyncio.run(platform.done(asyncio.run(platform.take())))
-    main(["redo-all"], connect=lambda: platform)
-    assert owed(asyncio.run(platform.take())) == [("d1", Kind.REDO, "crv-1")]
-    with pytest.raises(SystemExit, match="#408"):
-        main(["restored"])
 
 
 async def test_a_document_offered_once_owes_its_removal_even_with_nothing_acknowledged(platform):

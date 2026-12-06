@@ -4,8 +4,10 @@ Temporal workflow. Copy it and replace `Wiki` and `summarize` with your own.
 The workflow keeps each Resource's Documents waiting until `Batching.size` of them have come or
 the first has waited `Batching.window` seconds, then generates that Resource's pages in one
 activity and reports the run's Documents together at its end (#325 D1, D1′). A removal is
-handled at once, never behind a batch (D3). The wait configured for the projection must cover
-`window` plus the generation time, or the batch reports `working`.
+handled at once, never behind a batch (D3), but after a generation of its Resource already
+running: pages computed before the removal must not be published after it (F2). The wait
+configured for the projection must cover `window` plus the generation time, or the batch
+reports `working`.
 """
 
 import asyncio
@@ -61,21 +63,27 @@ class Wiki:
         self.entries: dict[tuple[str, str], Entry] = {}  # (resource_id, uid)
         self.pages: dict[tuple[str, str], str] = {}  # (resource_id, page name)
 
-    def publish(self, resource_id: str, new: dict[str, Entry]) -> None:
-        """Writes the entries and regenerates the Resource's pages. Entries not in `new`, a
-        failed new revision's among them, keep their old content (D2)."""
+    def held(self, resource_id: str) -> dict[str, Entry]:
+        return {uid: e for (r, uid), e in self.entries.items() if r == resource_id}
+
+    def publish(self, resource_id: str, new: dict[str, Entry], pages: dict[str, str]) -> None:
         for uid, entry in new.items():
             self.entries[(resource_id, uid)] = entry
-        self._pages(resource_id)
+        self.pages.update({(resource_id, name): text for name, text in pages.items()})
 
     def remove(self, resource_id: str, uid: str) -> None:
         self.entries.pop((resource_id, uid), None)
-        self._pages(resource_id)
+        pages = render(self.held(resource_id))
+        self.pages.update({(resource_id, name): text for name, text in pages.items()})
 
-    def _pages(self, resource_id: str) -> None:
-        texts = [e.text for (r, _), e in sorted(self.entries.items()) if r == resource_id]
-        self.pages[(resource_id, "overview")] = "\n".join(t.splitlines()[0] for t in texts if t)
-        self.pages[(resource_id, "full")] = "\n\n".join(texts)
+
+def render(entries: dict[str, Entry]) -> dict[str, str]:
+    """Stand-in for page generation: every page may draw on every Document (#325 D0)."""
+    texts = [entries[uid].text for uid in sorted(entries)]
+    return {
+        "overview": "\n".join(t.splitlines()[0] for t in texts if t),
+        "full": "\n\n".join(texts),
+    }
 
 
 def summarize(body: bytes) -> str:
@@ -100,13 +108,14 @@ class WikiActivities:
     @activity.defn
     async def generate(self, resource_id: str, batch: list[Taken]) -> None:
         works = [t.work for t in batch]
+        before = self.wiki.held(resource_id)  # what the pages are generated from
         new: dict[str, Entry] = {}
         held_already, unreadable, missing = [], [], []
         for count, t in enumerate(batch):
             await self.handoff.working(works, "generate", Progress(count, len(batch), "documents"))
             revision = t.work.canonical_revision_id
             assert revision is not None
-            held = self.wiki.entries.get((resource_id, t.work.uid))
+            held = before.get(t.work.uid)
             if t.work.kind != Kind.REDO and held and held.canonical_revision_id == revision:
                 held_already.append(t.work)  # offered again: no costly work (A2)
                 continue
@@ -123,7 +132,8 @@ class WikiActivities:
         writing = [w for w in works if w.uid in new]
         answers = await self.handoff.confirm(writing)
         confirmed = [w for w, a in zip(writing, answers, strict=True) if a == Answer.WRITE]
-        self.wiki.publish(resource_id, {w.uid: new[w.uid] for w in confirmed})
+        written = {w.uid: new[w.uid] for w in confirmed}  # failed ones keep old content (D2)
+        self.wiki.publish(resource_id, written, render(before | written))
         # Only what the published pages reflect is acknowledged (D1′).
         await self.handoff.done(held_already + confirmed)
         await self.handoff.failed(unreadable, "UNREADABLE")
@@ -146,6 +156,13 @@ class GenerateWiki:
         for t in run.waiting:
             queues.setdefault(t.work.resource_id, []).append(t)
         running: set[asyncio.Task] = set()
+        latest: dict[str, asyncio.Task] = {}  # each Resource's last change, done or not
+
+        def change(resource_id: str, step, args: list, works: list[Work]) -> None:
+            task = asyncio.create_task(self._after(latest.get(resource_id), step, args, works))
+            latest[resource_id] = task
+            running.add(task)
+
         for _ in range(run.rounds):
             works = await workflow.execute_activity_method(
                 WikiActivities.take, start_to_close_timeout=self.step
@@ -154,9 +171,8 @@ class GenerateWiki:
             for work in works:
                 queue = queues.setdefault(work.resource_id, [])
                 queue[:] = [t for t in queue if t.work.uid != work.uid]
-                if work.kind == Kind.REMOVAL:  # at once, never behind a batch (D3)
-                    step = self._step(WikiActivities.remove, [work], [work])
-                    running.add(asyncio.create_task(step))
+                if work.kind == Kind.REMOVAL:  # never behind a batch (D3)
+                    change(work.resource_id, WikiActivities.remove, [work], [work])
                 else:
                     queue.append(Taken(work, now))
                 if not queue:
@@ -164,11 +180,10 @@ class GenerateWiki:
             for resource_id, queue in list(queues.items()):
                 if len(queue) >= batching.size or now - queue[0].queued >= batching.window:
                     del queues[resource_id]
-                    step = self._step(
-                        WikiActivities.generate, [resource_id, queue], [t.work for t in queue]
-                    )
-                    running.add(asyncio.create_task(step))
+                    run_works = [t.work for t in queue]
+                    change(resource_id, WikiActivities.generate, [resource_id, queue], run_works)
             running = {task for task in running if not task.done()}
+            latest = {r: task for r, task in latest.items() if not task.done()}
             if not works:
                 if run.until_idle and not queues and not running:
                     return
@@ -176,6 +191,11 @@ class GenerateWiki:
         await asyncio.gather(*running)
         waiting = [t for q in queues.values() for t in q]
         workflow.continue_as_new(WikiRun(batching, run.until_idle, run.rounds, run.step, waiting))
+
+    async def _after(self, previous: asyncio.Task | None, step, args: list, works: list[Work]):
+        if previous:  # one change per Resource at a time: a late publish cannot follow a removal
+            await previous
+        await self._step(step, args, works)
 
     async def _step(self, step, args: list, works: list[Work]) -> None:
         try:

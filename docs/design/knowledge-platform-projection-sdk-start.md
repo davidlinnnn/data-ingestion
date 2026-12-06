@@ -1,6 +1,6 @@
 # Projection SDK 上手（方向）
 
-> **類型：Notes。** 這是方向，不是契約。wire（#406、#408）與平台這一側都還沒完成；owner 看到的介面（`kp_sdk.handoff`）定在 #407，wire 定案時只改 SDK 的內部。生效中的裁決在 #325 與 #406 的留言與 ADR-0018，優先於本頁。
+> **類型：Notes。** 這是方向，不是契約。wire（#406、#408）與平台這一側都還沒完成；owner 看到的介面（`kp_sdk.handoff`）定在 #407，wire 定案時只改 SDK 的內部。生效中的裁決在 #325、#406、#408 的留言與 ADR-0018，優先於本頁。
 
 你寫一個 Temporal worker：一個 activity 向平台拿文件，其他 activity 處理、寫入並回報。SDK 是一個 Python 函式庫，在你自己的 activity 裡呼叫，沒有要另外部署的程序（E2）。
 
@@ -15,13 +15,14 @@
 | `skipped(works, reason, cause)` | 刻意不寫；也是 ack |
 | `failed(works, reason)` | 失敗；平台之後再交，間隔一次比一次長（B6） |
 | `working(works, stage, progress)` | 還在做；平台多等一個等待時限（B5），Source 看得到 `stage` 與 `progress`。`confirm` 回 `write` 之後的寫入時間不能延長 |
-| `redo_all()`、`restored()` | 宣告「全部重做一次」（C6）與「儲存從備份還原」（B3′）。從發布步驟呼叫，或用命令列 `kp-projection redo-all`、`kp-projection restored`；不放在處理程式裡 |
+
+團隊對自己的 projection 宣告「全部重做一次」（C6）與「儲存從備份還原」（B3′），不放在處理程式裡；宣告的形式待定（F7），介面還沒有這兩個呼叫。
 
 回報與 `confirm` 都把拿到的 `Work` 原樣交回。一次可以帶多份，逐份得到結果：以 Resource 為單位的 owner 在一次生成結束時一起確認、一起回報（D1、D1′）。處理的單位、平行度、湊批的大小與時機都由你的 workflow 決定，換掉它們不用改 SDK。
 
 ## 平台做的
 
-- 沒回報的文件，等待時限過後再交一次（B4、B5）。你不保存讀取位置。
+- 沒回報的文件，等待時限過後再交一次（B4、B5）。等待時限由 projection 登記，移除與寫入各一個值，移除的較短（F6）；數值都是暫定的。你不保存讀取位置（F3）。
 - 多個 worker 可以同時拉，同一份文件同一時間只交給其中一個（E3）。例外是移除：它不等還在你手上、還沒確認的更新（D3），那份更新之後的 `confirm` 會回 `discard`。
 - 只交這個 projection 該有的文件；Source 不再要它時交付移除（E5）。新加入的 projection 補齊多少，平台從 ack 得知（E4）。
 
@@ -31,9 +32,8 @@
 2. **重複交付時略過。** 同一版再交給你、而且 `kind` 不是 `redo` 時，讀一次自己的儲存就回報 `done`。
 3. **移除要清掉手上每一份資料**，包括你為了切換或退回保留的那幾份（C0）。
 4. **等待時限要涵蓋湊批的時間**，加上生成的時間；涵蓋不了就定期回報 `working`（D3、B5）。
-5. **只 ack 真的做進去的。** 一次生成裡失敗的那篇回報 `failed`，頁上保留它的舊內容（D2）；`confirm` 沒放行的不能出現在發布的頁上；已刪除的文件不能留在頁上。
-
-**待確認，還不是義務：** 一次發布重寫了含有其他文件舊內容的頁時，那些文件怎麼處理：owner 的義務，或由平台檢查一份清單（#406 的兩個選項，使用者還沒選）。介面不要求那份清單，範例沒有做。
+5. **只 ack 真的做進去的。** 一次生成裡失敗的那篇回報 `failed`，頁上保留它的舊內容（D2）；`confirm` 沒放行的新內容不能進入儲存。
+6. **已刪除的文件不能被晚到的發布寫回去**（F2）。頁可能沿用其他文件的舊內容，平台不知道頁，不收也不檢查頁上有哪些文件；做法由你決定。範例的做法：同一個 Resource 的變更一次只跑一個，移除排在正在跑的那次生成之後，生成用的是開始時的內容。
 
 ## 一份文件一筆
 
@@ -52,13 +52,14 @@
 
 ## 以 Resource 為單位、湊批後生成多頁
 
-[`examples/per_resource.py`](../../examples/per_resource.py)：workflow 把同一個 Resource 的文件留著，滿 `Batching.size` 份或第一份等滿 `Batching.window` 秒就生成；移除立刻做，也把排隊中的同一份拿掉。
+[`examples/per_resource.py`](../../examples/per_resource.py)：workflow 把同一個 Resource 的文件留著，滿 `Batching.size` 份或第一份等滿 `Batching.window` 秒就生成。移除不等湊批，也把排隊中的同一份拿掉，但排在那個 Resource 正在跑的生成之後。
 
 ```python
         writing = [w for w in works if w.uid in new]
         answers = await self.handoff.confirm(writing)
         confirmed = [w for w, a in zip(writing, answers, strict=True) if a == Answer.WRITE]
-        self.wiki.publish(resource_id, {w.uid: new[w.uid] for w in confirmed})
+        written = {w.uid: new[w.uid] for w in confirmed}  # failed ones keep old content (D2)
+        self.wiki.publish(resource_id, written, render(before | written))
         # Only what the published pages reflect is acknowledged (D1′).
         await self.handoff.done(held_already + confirmed)
         await self.handoff.failed(unreadable, "UNREADABLE")
@@ -66,7 +67,7 @@
 
 ## 測試
 
-`kp_sdk.fake_platform.FakePlatform` 是記憶體裡的平台，照上面的規則運作：`publish()`、`delete()` 扮演 Source，`status()` 是 Source 看到的列，時間由你傳入的 `now` 控制。它不是契約；真的 `api` 完成後，同一組測試要能對著它跑。範例在 CI 裡對它跑：[`tests/test_handoff_examples.py`](../../tests/test_handoff_examples.py)。
+`kp_sdk.fake_platform.FakePlatform` 是記憶體裡的平台，照上面的規則運作：`publish()`、`delete()` 扮演 Source，`redo_all()`、`restored()` 扮演宣告，`status()` 是 Source 看到的列，時間由你傳入的 `now` 控制。它不是契約；真的 `api` 完成後，同一組測試要能對著它跑。範例在 CI 裡對它跑：[`tests/test_handoff_examples.py`](../../tests/test_handoff_examples.py)。
 
 ```python
 def platform(clock: Clock) -> FakePlatform:
