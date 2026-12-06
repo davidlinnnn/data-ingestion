@@ -1,31 +1,31 @@
 {
- "run": "436dc1",
+ "run": "6fa4c2",
  "case": "single",
  "plan": {
   "sections": 3764,
   "chunks": 628,
   "planned": {
    "chunks": 11926,
-   "overview": 1602
+   "overview": 1697
   },
-  "budget_s": 7006.3,
-  "overview_share_s": 1758.7
+  "budget_s": 7131.0,
+  "overview_share_s": 1883.4
  },
- "bucket": "md374-single-436dc1",
+ "bucket": "md374-single-6fa4c2",
  "documents": [
   {
    "bytes": 5242880,
    "exit": 0,
    "outcome": "complete",
    "error": null,
-   "document_s": 76.4,
+   "document_s": 75.2,
    "stages": {
     "prepare": {
      "s": 0.1,
      "count": 1
     },
     "report": {
-     "s": 76.2,
+     "s": 74.9,
      "count": 8
     },
     "parse": {
@@ -45,11 +45,11 @@
      "count": 1
     },
     "summary_sections": {
-     "s": 2.6,
+     "s": 2.7,
      "count": 1
     },
     "summary_chunk": {
-     "s": 66.6,
+     "s": 65.2,
      "count": 628
     },
     "summary_overview": {
@@ -61,29 +61,29 @@
      "count": 1
     }
    },
-   "summary_requests": 4649,
+   "summary_requests": 4650,
    "history": {
     "parent": {
      "events": 3868,
-     "bytes": 1100223,
-     "largest_event_bytes": 1492,
+     "bytes": 1096252,
+     "largest_event_bytes": 1491,
      "largest_event": "activity_task_scheduled_event_attributes"
     },
     "children": []
    },
    "candidate": {
-    "ref": "documents/doc_bdfa381e6931bb82/revisions/crv_436dc1_single_0.json",
-    "sha256": "70477f1908b807b40f4eaa3142f180e449cd49a10d0b8c193a4806307061462f",
+    "ref": "documents/doc_bdfa381e6931bb82/revisions/crv_6fa4c2_single_0.json",
+    "sha256": "0b476cb080a53bf780a1b1c943c686370018c9b85db4a3ea8e434b57ac4378d8",
     "size": 23021240
    },
    "document_uid": "doc_bdfa381e6931bb82"
   }
  ],
  "peak_rss_mib": {
-  "single-orchestration": 506.8,
-  "single-inference": 184.9,
-  "single-vlm": 184.9,
-  "single-summary": 378.7
+  "single-orchestration": 501.3,
+  "single-inference": 184.7,
+  "single-vlm": 184.6,
+  "single-summary": 385.4
  },
  "most_at_once": {
   "prepare": 1,
@@ -93,19 +93,19 @@
  },
  "read_back": {
   "content_bytes": 23021240,
-  "content_sha256": "70477f1908b807b40f4eaa3142f180e449cd49a10d0b8c193a4806307061462f",
+  "content_sha256": "0b476cb080a53bf780a1b1c943c686370018c9b85db4a3ea8e434b57ac4378d8",
   "reads": {
    "api": {
-    "s": 0.16,
+    "s": 0.15,
     "bytes": 23021240,
-    "sha256": "70477f1908b807b40f4eaa3142f180e449cd49a10d0b8c193a4806307061462f",
-    "peak_rss_mib": 159
+    "sha256": "0b476cb080a53bf780a1b1c943c686370018c9b85db4a3ea8e434b57ac4378d8",
+    "peak_rss_mib": 158
    },
    "sdk": {
     "s": 0.15,
     "bytes": 23021240,
-    "sha256": "70477f1908b807b40f4eaa3142f180e449cd49a10d0b8c193a4806307061462f",
-    "peak_rss_mib": 209
+    "sha256": "0b476cb080a53bf780a1b1c943c686370018c9b85db4a3ea8e434b57ac4378d8",
+    "peak_rss_mib": 208
    }
   },
   "matches": true
@@ -116,10 +116,10 @@
    "chunks": 628,
    "planned": {
     "chunks": 11926,
-    "overview": 1602
+    "overview": 1697
    },
-   "budget_s": 7006.3,
-   "overview_share_s": 1758.7
+   "budget_s": 7131.0,
+   "overview_share_s": 1883.4
   }
  ]
 }

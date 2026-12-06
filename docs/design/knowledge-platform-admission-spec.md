@@ -1498,6 +1498,10 @@ summary's budget is 1.1 to 2.9 hours over the ten shapes of
 [#402](../validation/402/README.md) and 6.4 hours for the worst shape found
 (sections just above the size that gets a sentence), not a bound (computed
 from 4.3 seconds a request at 5 × 2²⁰ bytes, not measured).
+Changed on 2026-12-06 (#401): the overview adds a guide request and, when its
+first sentence is dropped, one more opening; recomputed at #401's method, a
+5 MB summary's budget is 1.1 to 3.0 hours over the ten shapes and 6.5 hours for
+the worst shape found ([#402](../validation/402/README.md), rerun).
 
 **Current attempt.** Run IDs cannot be ordered, so reports are ordered within
 one attempt only. The dispatcher records the run it started as the request's
@@ -2196,9 +2200,9 @@ keep their names.
     `kp_admission_job_last_run_timestamp_seconds{job}`. Alert rules are #78's.
     A request whose reports stopped counts in them only after its `due_at`, for
     the ten Markdown shapes at the 5 MB `main` limit of
-    [#402](../validation/402/README.md) 1.4 to 3.8 hours after its summary
-    started (4,072 to 10,572 seconds of budget, 688 to 2,834 of overview share,
-    300 of slack), and 8.4 hours for the worst shape found there, which is not
+    [#402](../validation/402/README.md) 1.4 to 4.0 hours after its summary
+    started (4,102 to 10,937 seconds of budget, 718 to 3,199 of overview share,
+    300 of slack; rerun at #401's method), and 8.6 hours for the worst shape found there, which is not
     a bound (computed at the profile's `summary_s_per_request`, not measured);
     the stall judgment (§7.2)
     has no gauge of its own.

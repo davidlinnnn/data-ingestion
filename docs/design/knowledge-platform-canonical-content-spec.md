@@ -422,8 +422,8 @@ The overview is what a reader of the summary reads first; the section summaries 
 that needs one section. Read in order, the overview's sentences summarize the document as
 connected text that stands alone for a reader who has not seen the document, like an abstract or
 an introduction (#401), each sentence readable without the one before it (#383), and not in a
-paper's fixed structure. The method asks for a first sentence on the document's subject itself,
-not on what the document does or a list of what it covers, and for the sentences after it to
+paper's fixed structure. The method asks for a first sentence that says only what the document is
+about, its subject, without a list of what it covers, and for the sentences after it to
 give the document's key rules, steps, findings or figures. It asks that a kind of document, a
 purpose, an audience or a product be named only where the document's title or text names it. No
 type is delivered. Every overview sentence, the first included, is judged against the sections
