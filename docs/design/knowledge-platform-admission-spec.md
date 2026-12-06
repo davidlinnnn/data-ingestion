@@ -752,7 +752,7 @@ Other fields:
 ### 5.6 Document: `GET /v1/documents/{document_id}`
 
 Ruled on 2026-12-03 ([ADR-0017](../adr/0017-source-visible-status-states-confirmed-facts.md))
-and not built: #333 builds this section and §5.7. Until
+and not built as of 2026-12-07: #333 builds this section and §5.7. Until
 then one route returns the record and the status together, as
 [this section read before](https://github.com/davidlinnnn/data-ingestion/blob/a1492c8208bd66d435d33cb8a2a80938201a4007/docs/design/knowledge-platform-admission-spec.md#56-document-get-v1documentsdocument_id).
 
@@ -1197,7 +1197,7 @@ unchanged, and the platform still does not interpret or filter on it.
 ### 7.1 Readiness
 
 Ruled on 2026-12-03 ([ADR-0017](../adr/0017-source-visible-status-states-confirmed-facts.md))
-and not built: #333 builds §7.1, and
+and not built as of 2026-12-07: #333 builds §7.1, and
 #332 the request's side of §7.2. Until then readiness and
 attention are as
 [these sections read before](https://github.com/davidlinnnn/data-ingestion/blob/a1492c8208bd66d435d33cb8a2a80938201a4007/docs/design/knowledge-platform-admission-spec.md#71-readiness).
@@ -1533,8 +1533,9 @@ rulings A to E on #325, the mechanics F1 to F8 on #406 and #408, G1 and G2 on
 2026-12-06 (#408). Built on 2026-12-07 (#412): the platform's records, the
 calls under `/handoff/v1/` and the declarations; a rebind's two records are
 #205's. The SDK's client is built (#413), and readiness and the deletion
-judgment read the records since 2026-12-07 (#414). Not built: #414 moves the
-reference projection onto the records; #415 removes the protocol as built. Until #415 the api also
+judgment read the records since 2026-12-07 (#414), and the reference projection
+takes its offers through the SDK (#414; its switch: §13). Not built as of
+2026-12-07: #415 removes the protocol as built. Until #415 the api also
 answers
 [this section as it read before](https://github.com/davidlinnnn/data-ingestion/blob/15cbfb73df25484e26f1f03273a03db898c6726e/docs/design/knowledge-platform-admission-spec.md#74-projection-reports):
 Builds, facts, heartbeats, repair views, lost writes, attempts, backfill and
@@ -2069,7 +2070,7 @@ reads `kp_handoff_reset_pending` (F7a).
 ## 8. Source Deletion
 
 Ruled on 2026-12-03 ([ADR-0017](../adr/0017-source-visible-status-states-confirmed-facts.md))
-and not built: #334 builds the states a Source sees. Until
+and not built as of 2026-12-07: #334 builds the states a Source sees. Until
 then they are as
 [this section read before](https://github.com/davidlinnnn/data-ingestion/blob/a1492c8208bd66d435d33cb8a2a80938201a4007/docs/design/knowledge-platform-admission-spec.md#8-source-deletion):
 the delete request shows `applied` then `enforced`, and the Document shows
@@ -2444,6 +2445,17 @@ declaration with a lower integer than the last applied is `409`
   before a worker that sends it: in the other order every report after a
   summary is planned is `400`, so a request shows stalled after
   `update_interval_s` and the reconciler ends it.
+- **The switch to the handoff records (#414), in TEST only.** No projection
+  other than the reference projection ever ran the protocol as built, and it
+  ran only in TEST, so the switch is made there once, in this order: stop the
+  old reference projection and drop its store (its tables `build` and
+  `reader`; the new projection refuses to start on them); deploy the platform;
+  run `scan` once, so each Document's readiness is read again from the records;
+  start the new projection, with `KP_PROJECTION_RESET` set to the next Reset
+  number when
+  `SELECT count(*) FROM handoff_record WHERE projection = 'retrieval' AND (acknowledged_seq IS NOT NULL OR possibly_held)`
+  is not 0, since a dropped store holds nothing the records may say it holds
+  (§7.4 Declarations). *Decided here.*
 - Uploads are written to the custody bucket (§5.2, §10). Admission writes source
   files there and deletes those of the items that created no Source Revision,
   with the incomplete uploads under their keys (§6.2); it changes nothing else
@@ -2502,7 +2514,7 @@ declaration with a lower integer than the last applied is `409`
 | The guides (#335) | the document submission guide restated for ADR-0017 | I6, I6a, I6b |
 | I7 Handoff records and calls (#412) | the records, `take`, `working`, `confirm`, `report`, the declarations, `get_summary`, `kp-admission declare` and the handoff gauges (§7.4, §11, §12) | — |
 | I7a SDK client (#413) | `kp_sdk.handoff` over the real api, the declaration calls (§7.4) | I7 |
-| I7b Switch to the records (#414) | readiness's serving part and Source Deletion's judgment read the records, which ends the backfill rule (the backfill route itself goes with I7c); the reference projection takes offers through the SDK (§7.1, §7.4, §8) | I7, I7a |
+| I7b Switch to the records (#414) | readiness's serving part and Source Deletion's judgment read the records, which ends the backfill rule (the backfill route itself goes with I7c); the reference projection takes offers through the SDK; the switch order is §13s (§7.1, §7.4, §8, §13) | I7, I7a |
 | I7c Removal of the protocol as built (#415) | Builds, facts, heartbeats, repair views, `writes-lost`, attempts, backfill, the Change Feed's read route and cursor, and the Document state read (`GET /read/v1/documents/{document_uid}/state`) (§7.4) | I7b |
 | I7d Projection owner guide (#416) | a new guide for owners, from §7.4 and the SDK start guide | I7a |
 
