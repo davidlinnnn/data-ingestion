@@ -11,22 +11,12 @@ import pytest
 from prometheus_client import REGISTRY
 
 from kp_admission import deletion, feed, handoff, handoff_declare
-from kp_admission.registration import ErrorBlock, Pipeline
+from kp_admission.registration import ErrorBlock
 from kp_admission.requests import record_outcome
-from tests.admission.support import candidate, newer, request, revision
+from tests.admission.support import RETRIEVAL, candidate, newer, request, revision
 
 pytestmark = pytest.mark.docker
 
-RETRIEVAL = Pipeline(
-    pipeline_id="kp-retrieval",
-    track="retrieval",
-    stages=["index"],
-    start_deadline_s=600,
-    update_interval_s=600,
-    wait_s=1800,
-    removal_wait_s=120,
-    write_window_s=60,
-)
 WAIT, WINDOW = timedelta(seconds=1800), timedelta(seconds=60)
 LATER = timedelta(days=1)  # past every wait, window and retry interval
 ERROR = ErrorBlock(domain="wiki.example", reason="TOO_LONG", message="not logged", retryable=False)

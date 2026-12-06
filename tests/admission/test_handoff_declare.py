@@ -13,7 +13,7 @@ from prometheus_client import REGISTRY
 from kp_admission import feed, gauges, handoff, handoff_declare
 from kp_admission.errors import Refused
 from kp_admission.handoff_declare import STALE, Applied, Declared, Owed, Ran
-from tests.admission.support import newer
+from tests.admission.support import WIKI, newer
 from tests.admission.test_handoff import (
     DISCARD,
     DONE,
@@ -226,9 +226,6 @@ async def test_a_redo_raises_once_a_record_an_acceptance_raised_after_the_declar
     assert await confirm(conn, now, update.token) == [WRITE]  # the walk did not end its offer
     assert await report(conn, now, update.token) == TAKEN
     assert await take(conn, now + LATER) == []
-
-
-WIKI = RETRIEVAL.model_copy(update={"pipeline_id": "kp-wiki", "track": "wiki"})
 
 
 async def run(conn, now: datetime, **declared) -> handoff_declare.Ran:

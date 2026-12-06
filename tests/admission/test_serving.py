@@ -21,10 +21,17 @@ from kp_admission.reports import Pipeline
 from kp_admission.requests import record_outcome
 from kp_admission.storage import FakeObjectStore
 from tests.admission.authz_fake import FakeAuthorizer
-from tests.admission.support import INTAKE, candidate, newer, resource
+from tests.admission.support import (
+    INTAKE,
+    RETRIEVAL,
+    candidate,
+    credential,
+    digest,
+    document,
+    resource,
+    revised,
+)
 from tests.admission.test_batches import PDF, file, item, submit
-from tests.admission.test_handoff import RETRIEVAL
-from tests.admission.test_status import credential, digest, document
 
 pytestmark = pytest.mark.docker
 
@@ -88,15 +95,6 @@ async def accepted(conn, uid: str, srv: str, crv: str = "crv_1") -> None:
     assert await record_outcome(
         conn, request_id, "succeeded", None, None, candidate(uid, request_id)
     )
-
-
-async def revised(conn, uid: str, srv: str, version: str = "2") -> None:
-    """A newer Source Revision of the Document, its latest, as finalization leaves it."""
-    await newer(conn, uid, srv, version)
-    await conn.execute(
-        "UPDATE document SET latest_source_revision_id = %s WHERE document_uid = %s", (srv, uid)
-    )
-    await status.refresh(conn, [uid])
 
 
 def fact(uid: str, srv: str, version: int, **fields: Any) -> dict[str, Any]:

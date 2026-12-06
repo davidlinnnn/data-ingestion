@@ -11,9 +11,8 @@ from psycopg.types.json import Jsonb
 from kp_admission import adoption, gauges, scan
 from kp_admission.dispatcher import dispatch_due
 from kp_admission.requests import record_outcome
-from tests.admission.support import candidate, request
+from tests.admission.support import candidate, request, revised
 from tests.admission.test_deletion import started
-from tests.admission.test_serving import revised
 from tests.admission.test_status import PLATFORM, REJECTED, document
 
 pytestmark = pytest.mark.docker

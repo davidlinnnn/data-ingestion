@@ -51,8 +51,7 @@ from kp_reference_projection.projection import Projection  # noqa: E402
 from kp_sdk.handoff_client import HandoffClient  # noqa: E402
 from kp_sdk.projection import ProjectionClient  # noqa: E402
 from tests.admission.authz_fake import FakeAuthorizer  # noqa: E402
-from tests.admission.test_handoff import RETRIEVAL  # noqa: E402
-from tests.admission.test_handoff_declare import WIKI  # noqa: E402
+from tests.admission.support import RETRIEVAL, WIKI, credential, digest  # noqa: E402
 from tests.admission.test_reference_projection import (  # noqa: E402
     CREDENTIAL,
     Platform,
@@ -60,7 +59,6 @@ from tests.admission.test_reference_projection import (  # noqa: E402
     published,
 )
 from tests.admission.test_reference_query import USERS  # noqa: E402
-from tests.admission.test_status import credential, digest  # noqa: E402
 
 PORT = 18414
 N = 20

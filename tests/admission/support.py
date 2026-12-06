@@ -1,6 +1,7 @@
 """Records and Temporal checks shared by the admission tests and the crash harness."""
 
 import asyncio
+import hashlib
 import uuid
 from typing import Any
 
@@ -8,7 +9,10 @@ from psycopg import AsyncConnection
 from psycopg.types.json import Jsonb
 from temporalio.client import Client
 
+from kp_admission import status
+from kp_admission.api import SourceCredential
 from kp_admission.batches import Intake
+from kp_admission.registration import Pipeline
 from kp_admission.requests import Candidate, create_process_request
 from kp_admission.storage import FakeObjectStore
 
@@ -118,3 +122,60 @@ async def runs(client: Client, request_id: str) -> int:
             return count
         await asyncio.sleep(0.1)
     return 0
+
+
+# ---- a Source, its Documents and the projections the handoff tests register ----------------
+
+RETRIEVAL = Pipeline(
+    pipeline_id="kp-retrieval",
+    track="retrieval",
+    stages=["index"],
+    start_deadline_s=600,
+    update_interval_s=600,
+    wait_s=1800,
+    removal_wait_s=120,
+    write_window_s=60,
+)
+WIKI = RETRIEVAL.model_copy(update={"pipeline_id": "kp-wiki", "track": "wiki"})
+
+
+def digest(token: str) -> str:
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+def credential(source_id: str) -> SourceCredential:
+    return SourceCredential.model_validate(
+        {"credential_id": f"{source_id}-1", "tenant_id": "t1", "source_id": source_id,
+         "scopes": ["submit"]}
+    )  # fmt: skip
+
+
+async def document(
+    conn, document_id: str = "A", source_id: str = "s1", key: str = "hr-all", generation: int = 1
+):
+    """A Document of `source_id` with one Source Revision, its latest: (uid, srv)."""
+    uid = f"doc_{source_id}_{document_id}" + (f"_{generation}" if generation > 1 else "")
+    srv = uid.replace("doc_", "srv_", 1)
+    await conn.execute(
+        "INSERT INTO document (document_uid, tenant_id, source_id, document_id, resource_id,"
+        " title, metadata) VALUES (%s, 't1', %s, %s, %s, 'Travel', '{\"km\": \"HR\"}')",
+        (uid, source_id, document_id, f"{source_id}/{key}"),
+    )
+    await conn.execute(
+        "INSERT INTO source_revision (source_revision_id, tenant_id, document_uid,"
+        " source_version, files, sequence) VALUES (%s, 't1', %s, '1', %s, 1)",
+        (srv, uid, Jsonb(FILES)),
+    )
+    await conn.execute(
+        "UPDATE document SET latest_source_revision_id = %s WHERE document_uid = %s", (srv, uid)
+    )
+    return uid, srv
+
+
+async def revised(conn, uid: str, srv: str, version: str = "2") -> None:
+    """A newer Source Revision of the Document, its latest, as finalization leaves it."""
+    await newer(conn, uid, srv, version)
+    await conn.execute(
+        "UPDATE document SET latest_source_revision_id = %s WHERE document_uid = %s", (srv, uid)
+    )
+    await status.refresh(conn, [uid])

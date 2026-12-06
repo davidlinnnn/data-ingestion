@@ -16,6 +16,7 @@ from psycopg_pool import AsyncConnectionPool
 from kp_reference_projection import cli, query
 from kp_reference_projection.projection import Projection
 from kp_sdk.projection import ProjectionClient
+from tests.admission.support import digest, document, revised
 from tests.admission.test_reference_projection import (  # noqa: F401 (fixtures)
     CREDENTIAL,
     Platform,
@@ -33,8 +34,6 @@ from tests.admission.test_reference_projection import (  # noqa: F401 (fixtures)
     store,
     view,
 )
-from tests.admission.test_serving import revised
-from tests.admission.test_status import digest, document
 
 pytestmark = pytest.mark.docker
 

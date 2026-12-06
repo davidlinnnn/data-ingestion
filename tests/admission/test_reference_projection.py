@@ -35,9 +35,7 @@ from kp_reference_projection import SCHEMA, cli
 from kp_reference_projection.projection import Projection
 from kp_sdk.handoff_client import HandoffClient
 from tests.admission.authz_fake import FakeAuthorizer
-from tests.admission.test_handoff import RETRIEVAL
-from tests.admission.test_serving import revised
-from tests.admission.test_status import credential, digest, document
+from tests.admission.support import RETRIEVAL, credential, digest, document, revised
 
 pytestmark = pytest.mark.docker
 
