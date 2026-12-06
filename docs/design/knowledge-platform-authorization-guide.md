@@ -285,6 +285,7 @@ sequenceDiagram
 - **`actor` 目前只記錄，不影響結果。** 它讓稽核紀錄看得出這次查詢是經由哪個 agent 應用。
 - **回答由 agent 應用產生時**，權限已經在取得段落的那一步把關：使用者讀不到的文件不會進入 LLM 的輸入。
 - **查詢當下不向平台確認文件現況（2026-11-15 裁決，ADR-0014）。** 文件被刪除、撤回或改綁之後，在 Retrieval 清理完成之前還查得到。上限是清理時限，見 §3.6。
+- **「跟著 Change Feed」會改（2026-12-06，[ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md) 的 F3；尚未寫進規格與實作）。** 讀取端之後不再讀 Change Feed，改由平台把移除交給它。清理的義務與清理時限不變。本文各處寫「跟著 Change Feed」或「從 Change Feed 收到事件」的地方（本節、§3.4、§3.6 與 §5 的義務清單），在新協定寫進規格（[#408](https://github.com/davidlinnnn/data-ingestion/issues/408)）之前仍是現在的規則。
 - **判定不能重用。** 同一個使用者的快取結果，再次送出前也要重新判定。
 - **MCP 的流程和本節相同。** 它是另一種入口，規則一樣。
 
