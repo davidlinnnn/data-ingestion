@@ -482,6 +482,7 @@ async def test_a_profile_naming_a_retired_projection_fails_each_run_and_gets_not
 
     assert await run(conn, now) == Ran(ok=False)
     assert await run(conn, now) == Ran(ok=False)  # for as long as a profile names it
+    assert (await summary(conn, now)).raising == 0  # a retired projection's counts nothing
     srv = await newer(conn, uid)
     await accept(conn, uid, srv)
     assert await take(conn, now + LATER) == []

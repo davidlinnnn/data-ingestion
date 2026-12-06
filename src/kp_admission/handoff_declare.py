@@ -237,6 +237,9 @@ SELECT count(*) FROM (
     WHERE r.projection = %(projection)s AND p.redo_after IS NOT NULL
       AND r.target_canonical_revision_id IS NOT NULL AND r.redo_mark < p.redo_number
 ) reached_not
+WHERE NOT EXISTS (  -- a retired projection's summary counts nothing (§7.4 Declarations)
+    SELECT 1 FROM handoff_projection WHERE projection = %(projection)s AND retire_number > 0
+)
 """
 
 
