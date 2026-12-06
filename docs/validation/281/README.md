@@ -1,5 +1,8 @@
 # #281: the reference projection's four measurements
 
+The script reruns only on a checkout before #414, which replaced the code it imports; this record
+stays as evidence.
+
 Earlier tickets set three values in the admission specification
 [§7.4](../../design/knowledge-platform-admission-spec.md#74-projection-reports) as provisional
 until the reference projection was measured. The values are the switch's lag limit (300 s),

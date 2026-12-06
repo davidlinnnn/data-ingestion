@@ -8,9 +8,10 @@ Canonical Acceptance and Source Deletion, from the real time at the test's start
 The api side mints its own revision IDs, so the driver names each revision by the test's label
 (`crv-1`) and `owed` maps them back. Its rebind and its return to an earlier revision (A→B→A)
 change the Document by hand in a transaction that locks it, as the raise sites do: #205 builds
-the rebind, and no code path makes an older revision current again. What a Source sees is read
-on the fake only: the api's status query does not read the handoff records on this branch, so
-`expect_fake_view` checks the fake's row and skips on the api side."""
+the rebind, and no code path makes an older revision current again. The per-record row
+state a Source sees is read on the fake only: the api's status query reads the handoff records
+for readiness but shows no row per record (#332, #333), so `expect_fake_view` checks the fake's
+row and skips on the api side."""
 
 import hashlib
 import uuid
@@ -142,8 +143,8 @@ class ApiSource(FakeSource):
         await handoff_declare.run(self.conn, handoff_declare.Declarations(), self.now())
 
     def expect_fake_view(self, uid: str, resource_id: str, row: Row | str) -> None:
-        """Skipped on the api side: its status query does not read the handoff records on this
-        branch."""
+        """Skipped on the api side: its status query shows no row per handoff record yet (#332,
+        #333)."""
 
     async def _create(self, uid: str, resource_id: str) -> str:
         srv = f"srv_{uuid.uuid4().hex[:12]}"

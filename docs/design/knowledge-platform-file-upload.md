@@ -308,7 +308,7 @@ sequenceDiagram
 |---|---|---|---|
 | batch 裡 item 的 `status` | 這個 item 有沒有被受理 | 宣告時是 `declared`、`unchanged`、`queued` 或 `rejected`。之後 `declared` 變成 `queued`（受理）、`unchanged`、`rejected` 或 `expired` | 宣告與 finalize 時的規則（規格 §6） |
 | request 的 `state` | 這一次處理做完了沒 | `queued` → `processing` → `succeeded` 或 `failed` | 處理端的回報；回報沒送到時由 reconciler 補記 |
-| document 的 `readiness` | 這份文件現在讀不讀得到 | `not_ready`、`ready_stale`、`ready`、`deleted` | 各讀取端回報自己提供哪一版（#252） |
+| document 的 `readiness` | 這份文件現在讀不讀得到 | `not_ready`、`ready_stale`、`ready`、`deleted` | 各讀取端的 handoff 紀錄記下的、它寫入並回報完成的版本（規格 §7.4） |
 
 受理（`202`）之後，平台在背景依序做這些事：
 
@@ -322,7 +322,7 @@ sequenceDiagram
 
 ## 5. 使用指南：給 Source 開發者
 
-本節依契約寫，不是現況。`dev` 上能呼叫的是 Resource 登記、宣告、上傳、finalize、`GET /v1/batches/{batch_id}`、狀態查詢與刪除，進度見第 7.3 節。讀取端的回報接收（#252）與 Canonical Acceptance 的記錄（#251）已經接上，但還沒有讀取端會送回報：處理端從 #81 起交出 Canonical 內容與 candidate，成功的 request 形成 Canonical Acceptance、文件有目前版本；consumer SDK 與 reference projection（#127）與它讀 Canonical 內容的端點（#268）也已在 `dev`，部署單位由 #78 定（C58）。它部署並開始回報之前，每份未刪除的文件的 `readiness` 都是 `not_ready`；這段期間用 request 的 `state` 追蹤一次提交（規格 §5.6）。
+本節依契約寫，不是現況。`dev` 上能呼叫的是 Resource 登記、宣告、上傳、finalize、`GET /v1/batches/{batch_id}`、狀態查詢與刪除，進度見第 7.3 節。處理端從 #81 起交出 Canonical 內容與 candidate，成功的 request 形成 Canonical Acceptance、文件有目前版本（#251）。讀取端從平台的 handoff 拿文件、寫入、回報（規格 §7.4）；`readiness` 讀它們的 handoff 紀錄。reference projection 用這個協定，部署單位由 #78 定（C58）；它部署並寫入之前，每份未刪除的文件的 `readiness` 都是 `not_ready`，這段期間用 request 的 `state` 追蹤一次提交（規格 §5.6）。
 
 ### Quick start：一份文件、一個 PDF
 
@@ -359,7 +359,7 @@ curl https://kp.example/v1/requests/req_01J… -H "Authorization: Bearer $KP_TOK
 | `Idempotency-Key` | 選填。沒帶而重送宣告，會多一個 batch、多扣一次配額，但同樣的內容不會被受理兩次（規格 §6.2、§6.4） |
 | `title`、`source_url`、`metadata`、`uploaded_by` | 選填，不影響處理 |
 | `carried_over` | 只有重送多檔文件時才不是空的 |
-| `GET /v1/documents/{document_id}` | 讀取端開始回報之前（reference projection 部署之前，#78），`readiness` 都是 `not_ready`；這段期間看 request 的 `state` 就夠（第 5.2 節「之後：查詢」） |
+| `GET /v1/documents/{document_id}` | 讀取端寫入並回報之前（reference projection 部署之前，#78），`readiness` 都是 `not_ready`；這段期間看 request 的 `state` 就夠（第 5.2 節「之後：查詢」） |
 | `GET /v1/batches/{batch_id}` | 整批的進度；交單份文件用不到 |
 
 以下各小節是完整的說明。
@@ -588,7 +588,7 @@ request 的 `succeeded` 只代表處理完成；文件是否可被讀到，看 `
 | `ready` | 每個讀取端都是最新版 |
 | `deleted` | 已刪除 |
 
-**現況（2026-11-24）：** 讀取端的回報接收（#252）與 Canonical Acceptance 的記錄（#251）已經完成，但還沒有讀取端會送回報：處理端從 #81 起交出 Canonical 內容與 candidate，consumer SDK 與 reference projection（#127，2026-11-24）與它讀內容的端點（#268）已在 `dev`，部署要等 #78，所以在它開始回報之前每份未刪除的文件仍是 `not_ready`，`serving` 是空陣列。在那之前，一次提交成功與否只看 request 的 `state`。之後新加進 Knowledge Profile 的讀取端，要等它回報補建完成才計入 `readiness`，在那之前它在 `serving` 的那一列是 `building`。讀取端寫入新的一版時，在確認完成之前仍算提供著原本那一版：文件是 `ready_stale`，不會變回 `not_ready`（規格 §7.4）。規格還有 `withdrawn` 這個值，pilot 不會出現。
+**readiness 從哪裡來：** 每個讀取端在文件現行 Resource 的 handoff 紀錄記下它最後一次寫入並回報完成（`done`）的版本，`readiness` 與 `serving` 由這個版本算出（規格 §7.1、§7.4）。讀取端還沒寫入並回報之前，文件是 `not_ready`，`serving` 是空陣列，一次提交成功與否只看 request 的 `state`。Knowledge Profile 列出的讀取端從列入的那一刻就計入 `readiness`，之後才加入的也一樣，不等它補建。在 #333 做出新的 readiness 值之前，替已在使用的 Source 加上讀取端，會讓它每份 `ready` 的文件變回 `not_ready`，直到新的讀取端寫入它為止（還沒有 `partially_ready`）。讀取端寫入新的一版時，在回報完成之前仍算提供著原本那一版：文件是 `ready_stale`，不會變回 `not_ready`。規格還有 `withdrawn` 這個值，pilot 不會出現。
 
 `attention` 列出需要有人處理的事，沒有就是空陣列。`action_owner` 是 `source` 時輪到 Source 處理：
 
@@ -598,12 +598,7 @@ request 的 `succeeded` 只代表處理完成；文件是否可被讀到，看 `
 | `processing_failed` | `platform` | 平台這一側處理失敗，而且沒有進行中的 request。帶 `track`，說明是哪一段失敗 | 不用做事；要催的話附上 request 的 `error.support_ref` |
 | `progress_stalled` | `platform` | 處理超過期限沒有回報進度 | 不用做事，平台會處理 |
 
-讀取端也會帶來下面兩種，`track` 是讀取端的名稱（規格 §7.2）。`processing_failed` 與 `progress_stalled` 也可能來自讀取端，這時 `track` 是它的名稱，不是 `canonical`。`withdrawn` 在 pilot 不會出現。
-
-| `kind` | `action_owner` | 意思 | Source 要做什麼 |
-|---|---|---|---|
-| `skipped` | `source` 或 `platform` | 讀取端略過這份文件。`source` 表示原因在內容 | `source`：依 `message` 修正；`platform`：不用做事 |
-| `status_unverified` | `platform` | 讀取端一段時間沒有回報，平台無法確認它提供的狀態 | 不用做事，平台會處理 |
+`processing_failed` 與 `progress_stalled` 的 `track` 都是 `canonical`：讀取端的問題不列在 `attention` 裡（規格 §7.2）。
 
 **刪除**
 
@@ -876,8 +871,8 @@ item 被拒的原因（`error.reason`）。「階段」是它出現在宣告還�
 | `readiness` | 字串 | `not_ready`、`ready_stale`、`ready`、`deleted`（第 5.2 節） |
 | `since` | 時間 | `readiness` 從什麼時候開始是現在這個值。刪除的文件是刪除的時間；還沒變過的是文件建立的時間 |
 | `latest` | 物件 | 最後受理的版本：`source_revision_id`、`source_version`，以及它最新的 `request_id`（不算平台的重刷與重做，`initiator: platform`）。同樣的檔案用較大的 `source_version` 再送，`source_version` 會變成新的版本，`source_revision_id` 不變 |
-| `serving` | 陣列 | 每個讀取端在提供哪一版，每筆有 `projection`、`state`（`ready`、`building`、`stale`）、`source_revision_id`、`source_version`。`source_version` 是那一版目前記下的版本，所以 `source_revision_id` 和 `latest` 的相同時，讀取端提供的就是最新的內容。沒有在提供這份文件的讀取端不列出 |
-| `attention` | 陣列 | 需要有人處理的事，每筆有 `kind`、`action_owner`、`source_version`（最新版記下的版本）、`message`、`since`；`processing_failed`、`progress_stalled`、`status_unverified`、`skipped` 另外帶 `track`。沒有就是空陣列 |
+| `serving` | 陣列 | 每個讀取端在提供哪一版，每筆有 `projection`、`state`（`ready`、`stale`）、`source_revision_id`、`source_version`。`source_version` 是那一版目前記下的版本，所以 `source_revision_id` 和 `latest` 的相同時，讀取端提供的就是最新的內容。沒有在提供這份文件的讀取端不列出 |
+| `attention` | 陣列 | 需要有人處理的事，每筆有 `kind`、`action_owner`、`source_version`（最新版記下的版本）、`message`、`since`；`processing_failed`、`progress_stalled` 另外帶 `track`，一律是 `canonical`。沒有就是空陣列 |
 | `deleted_at` | 時間或 `null` | 刪除的時間 |
 | `details` | 物件或 `null` | 給平台用，不要拿來判斷狀態。目前的 Canonical Revision 是較舊的處理方法版本做的時候是 `{"method_version_lag": {"canonical_revision_id", "processing_profile_version", "adopted_version"}}`，其他時候是 `null`。不影響 `readiness` 與 `attention` |
 
@@ -916,7 +911,7 @@ DevOps 要準備的東西。數值與設定名稱多數還是暫定的，由 [#7
 | 項目 | 需求 | 細節在哪 |
 |---|---|---|
 | 角色 | 一個 image，三種角色：`api`（固定 2 個副本，不用 HPA）、`dispatcher`（至少 2 個副本）、CronJob（reconciler 每 5 分鐘；套用採用宣告每分鐘，`concurrencyPolicy: Forbid`；刪除判定每分鐘、掃描每 5 分鐘，都是 `concurrencyPolicy: Forbid`；batch 過期與上傳清理每小時；保留期每天） | 規格 §13；第 6.1、6.3 節 |
-| 指令 | 已有：`kp-admission api`、`dispatcher`、`reconcile`（跑一次就結束，CronJob 每 5 分鐘）、`expire`（把逾期的 batch 標為過期，再清理結束滿一小時的 batch 的上傳，跑一次就結束，CronJob 每小時；要物件儲存的設定）、`feed-retention`（CronJob 每天，見下一列）、`set-profile`（設定 Source 要求的 projection）、`apply-adoption`（CronJob 每分鐘：套用部署設定裡的採用宣告，見第 6.9 節第 7 步與規格 §3；要 Temporal 與物件儲存的設定）、`writes-lost EVENT`（資料庫遺失已提交的寫入之後，例如還原或遺失提交的 failover，在刪除判定恢復之前由部署 repo 的 Job 執行，要求每個未退役的 Build 修復；在 api 恢復接收回報之後執行；`EVENT` 從 1 起，記在部署 repo，每次宣告加一，重跑同一個不改任何東西，比較小的以 exit 1 結束；第一次執行要確認輸出的 `"applied": true`；從還原到這個 Job 結束，刪除判定不能跑；之後還要等所有 Build 修復完成、而且過了最長的 `update_interval_s`，判定才恢復；規格 §7.4 的 Lost writes）。`enforce`（刪除判定，CronJob 每分鐘：沒有任何 Build 還持有的已刪除文件改成 `enforced`；要和 `api` 相同的 `KP_PIPELINES`，用來判斷讀取端是否還在回報；從資料庫還原到 `writes-lost` 的 Job 結束，部署 repo 要讓它停著；規格 §8）、`scan`（掃描，CronJob 每 5 分鐘：重跑沒有結果的內容、重刷與重做 Canonical Revision；規格 §9）。兩者印出各類的數量（JSON）；`enforce` 的 `KP_PIPELINES` 沒設、是空的或不合格式時以 exit code 2 結束。`adopt` 與 `cancel-adoption` 只給本機開發與測試。第一次宣告之前，部署設定要採用 PDF 的版本、CronJob 已套用，否則每個宣告都是 `UNSUPPORTED_FORMAT`（規格 §3）。還沒有：規格 §11 的紀錄保留期（#250） | [`kp_admission/cli.py`](../../src/kp_admission/cli.py) |
+| 指令 | 已有：`kp-admission api`、`dispatcher`、`reconcile`（跑一次就結束，CronJob 每 5 分鐘）、`expire`（把逾期的 batch 標為過期，再清理結束滿一小時的 batch 的上傳，跑一次就結束，CronJob 每小時；要物件儲存的設定）、`feed-retention`（CronJob 每天，見下一列）、`set-profile`（設定 Source 要求的 projection）、`apply-adoption`（CronJob 每分鐘：套用部署設定裡的採用宣告，見第 6.9 節第 7 步與規格 §3；要 Temporal 與物件儲存的設定）、`writes-lost EVENT`（資料庫遺失已提交的寫入之後，例如還原或遺失提交的 failover，由部署 repo 的 Job 執行，要求每個未退役的 Build 修復；在 api 恢復接收回報之後執行；`EVENT` 從 1 起，記在部署 repo，每次宣告加一，重跑同一個不改任何東西，比較小的以 exit 1 結束；第一次執行要確認輸出的 `"applied": true`；刪除判定不等它；規格 §7.4 的 Lost writes）。`enforce`（刪除判定，CronJob 每分鐘：handoff 紀錄沒有任何一筆可能持有的已刪除文件改成 `enforced`；要 `KP_HANDOFF_DECLARATIONS`，宣告的還原還沒套用時不判定；規格 §8）、`scan`（掃描，CronJob 每 5 分鐘：重跑沒有結果的內容、重刷與重做 Canonical Revision；規格 §9）。兩者印出各類的數量（JSON）；`enforce` 沒有 `KP_HANDOFF_DECLARATIONS` 時以 exit code 2 結束。`adopt` 與 `cancel-adoption` 只給本機開發與測試。第一次宣告之前，部署設定要採用 PDF 的版本、CronJob 已套用，否則每個宣告都是 `UNSUPPORTED_FORMAT`（規格 §3）。還沒有：規格 §11 的紀錄保留期（#250） | [`kp_admission/cli.py`](../../src/kp_admission/cli.py) |
 | Admission DB | pilot：一個 PostgreSQL instance，放在網路磁碟的 persistent volume，不用 operator；WAL 連續歸檔，加上排程的 base backup，放到 PostgreSQL 磁碟區之外的儲存（pilot 放哪裡：#78，第 6.10 節）。版本要 17 以上；`api` 的資料庫角色要 `pg_read_all_stats`。`feed-retention` 要每天跑：它刪掉超過 90 天的 Change Feed，也預先建立之後幾個月的分區，長期沒跑的話 admission 的寫入會失敗。目前沒有套用 schema 的指令：資料表定義在 [`schema.sql`](../../src/kp_admission/schema.sql)，整份套用在空的資料庫，由誰套用、用哪個 migration 工具由 #78 決定。PROD release 之前移到公司代管的 MongoDB | 規格 §9、§13；[#137 的交接](https://github.com/davidlinnnn/data-ingestion/issues/137#issuecomment-6983041476)；第 3 節；#239 |
 | 物件儲存 | S3 相容，一個 bucket，原始檔與處理結果共用。`api` 現在要 `s3:GetObject`（finalize 用 HeadObject 確認檔案已就位）與 `s3:ListBucket` 的權限：少了 `s3:ListBucket`，storage 對不存在的物件回 `403` 而不是 `404`（[AWS HeadObject](https://docs.aws.amazon.com/AmazonS3/latest/API/API_HeadObject.html)），finalize 會一直回 `503`。上傳另外要 `s3:PutObject` 與 `s3:AbortMultipartUpload`；`expire` 的 CronJob 要 `s3:DeleteObject`、`s3:AbortMultipartUpload` 與 `s3:ListBucketMultipartUploads`。`apply-adoption` 的 CronJob 要 `s3:GetObject`、`s3:ListBucket` 與 `s3:PutObject`：它把測試頁寫到 `checks/` 底下。少了任何一項，上傳會一直回 `503`，清理則每次都把 batch 留給下一次，並以 exit code 1 結束。processing worker 要讀寫。必要的行為用 `storage_probe.py` 驗證 | 規格 §10；第 6.3、6.7 節；產品由 #57 決定 |
 | Temporal | `dispatcher`、`reconcile` 與 `apply-adoption` 要連得到：`TEMPORAL_ADDRESS`、`TEMPORAL_NAMESPACE`。`api` 不連 Temporal，所以 Temporal 停機時照常受理，outbox 裡的 request 等它恢復 | 規格 §9 |
@@ -1052,7 +1047,7 @@ printf '%s' "$TOKEN" | sha256sum    # 64 個小寫的十六進位字元；creden
 
 - 同一把 credential 也要登記在 `KP_AUTHZ_PEP_CREDENTIALS`，名稱相同：讀取端用它讀 `/read/v1/` 的 Canonical 內容（規格 §7.4）。
 - 兩個 pipeline 不能用同一個 `track`，否則 `api` 不啟動。
-- 讀取端的登記另帶 `wait_s`、`removal_wait_s`、`write_window_s`，`start_deadline_s`、`update_interval_s` 與 `stages` 不適用（規格 §7.4，尚未實作）；從 #412 起到 #415 移除舊協定為止，登記同時帶舊的欄位與這三個值（規格 §7.3）。
+- 讀取端的登記另帶 `wait_s`、`removal_wait_s`、`write_window_s`（規格 §7.4，已實作），缺了任何一個 `api` 不啟動；`start_deadline_s`、`update_interval_s` 與 `stages` 不適用；從 #412 起到 #415 移除舊協定為止，登記同時帶舊的欄位與這三個值（規格 §7.3）。
 
 四個設定共同的行為：
 
@@ -1094,7 +1089,7 @@ credential 本身可以是任意字串，平台只保存它的 SHA-256；建議�
 | 5 | 啟動 `kp-admission api`（2 個副本）與 `kp-admission dispatcher`（至少 2 個副本） | `api`：叢集內 `GET /healthz` 回 `200`。`dispatcher` 沒有 HTTP 端點：pod 維持 Running、沒有重啟，log 沒有錯誤 |
 | 6 | 建立三個 CronJob：`reconcile` 每 5 分鐘、`expire` 每小時、`feed-retention` 每天 | 各跑一次，exit code 0 |
 | 7 | 採用 PDF 的處理方法版本：在部署設定寫 `adoption: {application/pdf: {declaration: 1, version: paper-pdf@1, refresh: none}}`，建立 `kp-admission apply-adoption --tenant <tenant>` 的 CronJob（每分鐘，`concurrencyPolicy: Forbid`；要資料庫、Temporal、物件儲存的設定與 `KP_ADOPTION`；物件儲存多要 `s3:PutObject`）。`<tenant>` 是 `KP_CREDENTIALS` 裡的 `tenant_id`。CronJob 等 profile 宣告的 queue（`adoption` 項目的 `queues`，沒寫時是五條）都在 current build 上，再用一份合成的測試頁跑一次 workflow，結果是 `complete` 才套用：VLM、摘要與 d3 服務要連得到，第 10 步的回報 token 要先設好（沒設時每次測試 workflow 的回報被拒，晚一兩分鐘才結束）。`set-profile` 等其他指令怎麼排程由 #78 決定 | CronJob 的 log 有一行 `"result": "applied"`。之前每次是 `waiting`，`reason` 說在等什麼：`not_deployed`、`no_current_build`、`queues_not_polled`、`routing_in_progress`、`check_started`、`check_running`、`check_failed`（失敗的測試 workflow 十分鐘後才換新的；log 的 `check_id` 是它的 workflow ID，在 Temporal 查它為什麼失敗）、`no_check_file`（這個格式沒有測試檔，目前只有 PDF 與 Markdown 有）、`gate_unavailable`（連不到 Temporal 或物件儲存，exit code 1）。`KP_ADOPTION` 沒設或不是 JSON 物件時 exit code 2。`refused` 時 exit code 1，`reason` 是違反的規則（規格 §3） |
-| 8 | 設定每個 Source 要求的讀取端：`kp-admission set-profile`（第 6.8 節），執行方式同上一步。名稱是讀取端登記的名稱，例如 `retrieval`。讀取端開始回報之前（#78）這一步不影響任何結果，可以晚點做；Knowledge Profile 第一次設定時就有的讀取端直接計入 `readiness`，之後加入的要等它回報補建完成 | 印出 `profile_seq` |
+| 8 | 設定每個 Source 要求的讀取端：`kp-admission set-profile`（第 6.8 節），執行方式同上一步。名稱是讀取端登記的名稱，例如 `retrieval`。Knowledge Profile 列出的讀取端從列入的那一刻就計入 `readiness`，平台從此把那個 Source 的文件交給它；之後才加入的也一樣，不等它補建。在 #333 做出新的 readiness 值之前，替已在使用的 Source 加上讀取端，會讓它每份 `ready` 的文件變回 `not_ready`，直到新的讀取端寫入它為止（還沒有 `partially_ready`） | 印出 `profile_seq` |
 | 9 | 設定 ingress：對外只開放 `/v1/`，上傳路徑放寬 body 上限、關閉緩衝、放寬 timeout（第 6.2 節） | 從 Source 的網段連得到 `/v1/`，連不到 `/report/`、`/read/`、`/authz/` |
 | 10 | 設定 orchestration worker 的 `KP_ADMISSION_URL`（`api` 的叢集內位址）與 `KP_ADMISSION_TOKEN`，然後重啟 worker | worker 的 log 沒有 `KP_ADMISSION_TOKEN is not set` 這行 warning |
 
@@ -1179,12 +1174,12 @@ pilot 的 PostgreSQL 與物件儲存由平台團隊自己部署在公司的叢�
 |---|---|---|
 | pull 路徑 | 等有「檔案已在公司核准 storage」的具體來源再開 | #96 之後另開票 |
 | Temporal 連線的 TLS 與驗證 | `dispatcher`、`reconcile`、`apply-adoption` 與 worker 目前只讀 `TEMPORAL_ADDRESS` 與 `TEMPORAL_NAMESPACE`，連線不加密也不帶憑證。部署的 Temporal 要求其中之一時，要先加設定與程式 | #78 |
-| PostgreSQL 的備份工具、排程與還原程序 | 規格 §9 只定了目標：WAL 連續歸檔，磁碟區毀損時最多遺失約一分鐘內受理的 request。做法與演練還沒定。還原與遺失已回應寫入的 failover 都宣告為平台資料庫的還原（`KP_HANDOFF_DECLARATIONS` 的 `restore`，規格 §7.4，尚未實作）；#78 的 runbook 在 `api` 於還原後的資料庫啟動之前提高這個數字。#415 移除舊協定之前，做法照[這一列改寫前的文字](https://github.com/davidlinnnn/data-ingestion/blob/fbbd2f5289414c7d38e86ff7a867902c87f1ced2/docs/design/knowledge-platform-file-upload.md#71-未決)，包含 `kp-admission writes-lost` | #78、#99 |
+| PostgreSQL 的備份工具、排程與還原程序 | 規格 §9 只定了目標：WAL 連續歸檔，磁碟區毀損時最多遺失約一分鐘內受理的 request。做法與演練還沒定。還原與遺失已回應寫入的 failover 都宣告為平台資料庫的還原：`KP_HANDOFF_DECLARATIONS` 的 `restore`（規格 §7.4，已實作），#78 的 runbook 在 `api` 於還原後的資料庫啟動之前提高這個數字。宣告的還原套用之前刪除判定不進行，這是還原之後唯一讓刪除判定停下的條件。`kp-admission writes-lost` 到 #415 移除舊協定為止仍會要求各 Build 送修復 view，沒有任何判定等它（第 6 節「指令」一列） | #78、#99 |
 | 大檔案的續傳 | 5 GB 以上才需要；可以用新增的端點加上，不破壞既有 client（第 7.4 節） | 不在第一版 |
 | 公司的 ingress 產品與設定值 | 第 6.2 節的數值 | #78 |
 | `KP_ADMISSION_PUBLIC_URL` 的值 | `api` 用它組 `uploads[].url`（規格 §5.1），必填，不依賴 ingress 轉送的 header；值是 ingress 的對外 origin。驗收：經 ingress 宣告，回應的 `url` 是對外網址 | #78 |
 | pilot 的物件儲存沒有冗餘 | 使用者 2026-11-23 裁決接受這個風險：MinIO 遺失已受理的內容時，平台沒有第二份，也沒有自動的修復。Source 要刪除文件後重交，`document_id` 不變，`document_uid` 會換掉，全部重新處理；同樣內容直接重交沒有用（回 `unchanged`）。PROD 用公司的託管儲存服務，不適用（[設計結果](knowledge-platform-canonical-persistence.md)第 7 節） | pilot 的 MinIO 怎麼部署：第 6.10 節，未定的部分：#78；不用 Source 動手的修復：#269，PROD 上線前 |
-| 資料庫還原之後的放行 | 資料庫從備份還原後，遺失區間的請求（包含刪除）要請 Source 重送。在遺失的刪除重新套用之前，`/read/v1/` 不回應，`/v1/` 照常：這段時間新交的文件不會進到搜尋。宣告的還原套用之前，交接的路由 `/handoff/v1/` 回 `503`（規格 §7.4，尚未實作）。怎麼關與開、由誰宣告條件成立還沒定（[設計結果](knowledge-platform-canonical-persistence.md)第 7.2 節） | #78 |
+| 資料庫還原之後的放行 | 資料庫從備份還原後，遺失區間的請求（包含刪除）要請 Source 重送。在遺失的刪除重新套用之前，`/read/v1/` 不回應，`/v1/` 照常：這段時間新交的文件不會進到搜尋。宣告的還原套用之前，交接的路由 `/handoff/v1/` 回 `503`（規格 §7.4，已實作）。怎麼關與開、由誰宣告條件成立還沒定（[設計結果](knowledge-platform-canonical-persistence.md)第 7.2 節） | #78 |
 
 ### 7.2 變更紀錄
 
@@ -1222,8 +1217,9 @@ pilot 的 PostgreSQL 與物件儲存由平台團隊自己部署在公司的叢�
 | 2026-12-06 | #396：摘要的 overview 執行時也回報進度；摘要預算改成請求輪數的上限、每個請求 4.3 秒（由 #375 實測的延遲推得），20 MB 的純文字 Markdown 預算 4.1 到 11.1 小時，輪詢留 15 小時（規格 §7.3、§9） |
 | 2026-12-06 | #402：使用者把 Markdown `main` 的上限從 20 MB 改成 5 MB（5 × 2²⁰ bytes）；處理時間的例子改成 5 MB：摘要預算常見形狀 1.1 到 2.9 小時、找到的最壞 6.4 小時，`due_at` 在摘要開始後 1.4 到 3.8 小時、最壞 8.4 小時，輪詢留 10 小時（規格 §7.3、§9） |
 | 2026-12-06 | #401：摘要的 overview 在最後的 reduce 前多一個 guide 請求，第一句被刪時再要一句主題句；5 MB 的例子重算：摘要預算常見形狀 1.1 到 3.0 小時、找到的最壞 6.5 小時，`due_at` 在摘要開始後 1.4 到 4.0 小時、最壞 8.6 小時，輪詢仍留 10 小時（規格 §7.3、§9） |
+| 2026-12-07 | #414：`readiness` 與 `serving` 讀讀取端的 handoff 紀錄，新加入的讀取端立刻計入；`attention` 只列 canonical 的項目，沒有 `status_unverified`，`serving` 沒有 `building`；reference projection 改用 handoff；還原的宣告已實作，是還原後唯一讓刪除判定停下的條件。第 4.3 節的狀態表、第 5 節開頭與 Quick start 的表、第 5.2 節、第 5.6 節的 `serving` 與 `attention` 兩列、第 6 節的角色表（「指令」一列）、第 6.8、6.9 節、第 7.1 節的兩列與第 7.3 節（標題的日期與兩列）更新 |
 
-### 7.3 實作狀態（2026-11-24）
+### 7.3 實作狀態（2026-12-07）
 
 進度以各票為準；這張表在票結案時更新。
 
@@ -1237,8 +1233,8 @@ pilot 的 PostgreSQL 與物件儲存由平台團隊自己部署在公司的叢�
 | 上傳 | `PUT /v1/batches/{batch_id}/items/{index}/files/{path}`、上傳清理、最小 SDK | #194 | 已完成，在 `dev` |
 | 版本較大、檔案相同不重新處理 | 宣告與 finalize 的排序規則（規格 §6.3、§6.4） | #258 | 已完成，在 `dev` |
 | 狀態查詢 | `GET /v1/requests/{request_id}`、`GET /v1/documents/{document_id}`、`GET /v1/documents`；canonical processing 的回報接收（`/report/v1/`，不對外） | #97 | 已完成，在 `dev` |
-| projection 的回報接收 | Build 狀態、登記、serving 事實、heartbeat 與修復要求、attempt、補建完成；`readiness` 的 serving 部分 | #252 | 已完成，在 `dev`；讀取端開始回報之前（#78）`readiness` 仍是 `not_ready`；舊協定，#415 移除 |
-| consumer SDK 與 reference projection | `kp_sdk.projection`（讀取、內容讀取、回報的包裝）；`kp-reference-projection`：讀 Change Feed、每份文件收斂到現況、寫入前登記、確認、移除、heartbeat | #127 | 已完成，在 `dev`；部署單位等 #78；查詢端點 `kp-reference-projection-query`（#279）與 Build 生命週期（#280）已完成；修復 #281、合成產物 #282；舊協定，#415 移除 |
+| projection 的回報接收 | Build 狀態、登記、serving 事實、heartbeat 與修復要求、attempt、補建完成 | #252 | 已完成，在 `dev`；`readiness` 與刪除判定不讀它（#414）；舊協定，#415 移除 |
+| consumer SDK 與 reference projection | `kp_sdk.projection`（舊協定的讀取與回報的包裝，`readable` 留給查詢端）；`kp-reference-projection`：從 handoff 拿文件、讀內容、確認、在期限內寫入或移除、回報（#414）；查詢端點 `kp-reference-projection-query`（#279） | #127、#414 | 已完成，在 `dev`；部署單位等 #78；`kp_sdk.projection` 的舊協定呼叫由 #415 移除 |
 | 修復 view 的接收 | 讀取端分頁送來整份 view（`PUT /report/v1/builds/{build_id}/repair-views/{view_id}/pages/{page}`），到齊後一次替換 mirror；遺失寫入之後的 `kp-admission writes-lost` | #260 | 已完成，在 `dev`；舊協定，#415 移除 |
 | 交接紀錄的保留 | 清掉已移除文件的交接紀錄，以每個讀取端可能還原的最舊備份為界（規格 §7.4） | #264 | 未實作，pilot 之後，在 #412 之後 |
 | Canonical Acceptance 的記錄 | `accepted`、目前的 Canonical Revision、`current_revision_changed`、作廢的版本、`details` 的方法版本落後 | #251 | 已完成，在 `dev` |

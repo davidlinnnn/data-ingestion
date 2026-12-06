@@ -473,7 +473,8 @@ the owner's own term for one copy of its data
   without it. A write that lands after its write window (F1) is the second;
   one fixed scenario of the simulation tests it. A retirement declared while
   the projection's store still exists (F4) is the third: the deletions it
-  held back are judged at once, and nothing checks the condition.
+  held back are judged at once (in the specification: at the judgment's next
+  run), and nothing checks the condition.
 - "One at a time" (A2) holds for writes, not for computation. When a wait
   runs out while the first worker still works, two workers compute the same
   Document and one of them is let write. In the simulation's main workload

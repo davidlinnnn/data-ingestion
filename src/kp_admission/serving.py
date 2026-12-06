@@ -1,8 +1,7 @@
-"""Projection report intake (#252, admission spec §7.4, canonical consumption DR §4–§5): the
+"""Projection report intake of the old protocol (#252, canonical consumption DR §4–§5): the
 platform's mirror of the serving facts each projection reports per Build, its repair from the
 projection's repair views (#260), the Builds' states, the projections' attempts and their
-backfill reports. kp_admission.status reads it for readiness and attention; Source Deletion's
-judgment (#98) reads `held`, `silent` and `writes_unrepaired`.
+backfill reports. Its routes are kept until #415.
 
 Metrics:
 
@@ -20,10 +19,6 @@ Metrics:
   of the view that ended it (DR §9's repair latency).
 - `kp_serving_late_landings_total` (count) by `projection`: an `included` fact recorded for a
   Document that Source Deletion already applies to.
-- `kp_serving_builds_writes_lost` (gauge) by `projection`: its Builds not retired that a
-  lost-writes declaration asked to repair and no view has repaired since (DR §5.6).
-- `kp_serving_builds_without_liveness` (gauge) by `projection`: its Builds not retired whose last
-  report is older than the pipeline's update interval.
 """
 
 import asyncio
@@ -35,7 +30,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any, Literal
 
 import psycopg
-from prometheus_client import Counter, Gauge, Histogram
+from prometheus_client import Counter, Histogram
 from psycopg import AsyncConnection
 from psycopg.types.json import Jsonb
 from pydantic import AwareDatetime, BaseModel, Field, StrictInt, model_validator
@@ -60,17 +55,6 @@ repair_latency = Histogram(
     ["projection"],
     buckets=(10, 30, 60, 300, 900, 1800, 3600, 7200, 21600, 86400),
 )
-writes_lost_builds = Gauge(
-    "kp_serving_builds_writes_lost",
-    "Builds not retired a lost-writes declaration asked to repair",
-    ["projection"],
-)
-without_liveness = Gauge(
-    "kp_serving_builds_without_liveness",
-    "Builds not retired that stopped reporting",
-    ["projection"],
-)
-
 TOMBSTONE = timedelta(days=30)  # how long a `removed` fact is held (DR §5.3)
 # Kept after #281 measured a store write at most 0.1 s (docs/validation/281): a slow write, with
 # a liveness pause, stays below it, and a lost confirmation is repaired within the hour.
@@ -242,19 +226,6 @@ class BuildList(BaseModel):
     builds: list[ListedBuild]
 
 
-@dataclass(frozen=True)
-class Served:
-    source_revision_id: str
-    source_version: str | None  # as the Source Revision carries it now (#258)
-
-
-@dataclass(frozen=True)
-class Attempt:
-    source_revision_id: str
-    last_report: dict[str, Any]
-    reported_at: datetime
-
-
 _Held = tuple[str, int, datetime]  # state, fact_version, recorded_at
 
 
@@ -275,17 +246,16 @@ async def report_build(
     build_id: str,
     report: BuildReport,
     update_interval_s: int,
-) -> tuple[BuildAnswer, list[str]]:
-    """Takes a Build's state report (DR §4, D2), in one transaction, and returns the Builds whose
-    Documents' readiness it may have changed. A Build starts `building`. `serving` is a switch:
-    the platform re-runs the gates and, in the same step, retains the Build it replaces; a switch
-    numbered at or below the projection's last one came late and changes nothing. `retired` is
-    final. A report of the state the Build is in is a repeat, and returns the Builds again so
-    the caller finishes a refresh the first call did not. Refused: 409 GATE_FAILED naming the
-    gate (replaces, caught_up, coverage, removed_documents), 409 BUILD_STATE for a state the
-    Build cannot take from where it is, 400 for a feed_position that is not one or is ahead of
-    the feed. A Build first reported within `update_interval_s`, its pipeline's, of a lost-writes
-    declaration may be one the loss erased: it starts asked for a view captured after it."""
+) -> BuildAnswer:
+    """Takes a Build's state report (DR §4, D2), in one transaction. A Build starts `building`.
+    `serving` is a switch: the platform re-runs the gates and, in the same step, retains the Build
+    it replaces; a switch numbered at or below the projection's last one came late and changes
+    nothing. `retired` is final. A report of the state the Build is in is a repeat. Refused: 409
+    GATE_FAILED naming the gate (replaces, caught_up, coverage, removed_documents), 409 BUILD_STATE
+    for a state the Build cannot take from where it is, 400 for a feed_position that is not one or
+    is ahead of the feed. A Build first reported within `update_interval_s`, its pipeline's, of a
+    lost-writes declaration may be one the loss erased: it starts asked for a view captured after
+    it."""
     async with conn.transaction():
         cursor = await conn.execute(
             "INSERT INTO build (projection, build_id, state) VALUES (%s, %s, 'building')"
@@ -305,11 +275,8 @@ async def report_build(
         )
         builds = {row[0]: row for row in await cursor.fetchall()}
         _, state, _, reason, requested_at = builds[build_id]
-        changed: list[str] = []
         if report.state == state:
-            # A resend finishes the refresh that a crash after the first one cut short.
-            finishing = state in ("serving", "retired")
-            changed = [b for b in (build_id, report.replaces) if b] if finishing else []
+            pass  # a repeat changes nothing
         elif state == "retired" or report.state in ("building", "retained"):
             # The platform retains a Build when another replaces it; its owner only repeats it.
             raise Refused(
@@ -320,7 +287,6 @@ async def report_build(
                 metadata={"state": state},
             )
         elif report.state == "retired":
-            changed = [build_id] if state == "serving" else []
             state = "retired"
             await conn.execute(
                 "UPDATE build SET state = 'retired' WHERE projection = %s AND build_id = %s",
@@ -349,14 +315,14 @@ async def report_build(
                     f"The switch failed the gate {gate}.",
                     metadata={"gate": gate},
                 )
-            state, changed = "serving", [b for b in (build_id, replaced) if b]
+            state = "serving"
         await conn.execute(
             "UPDATE build SET reported_at = now() WHERE projection = %s AND build_id = %s",
             (projection, build_id),
         )
     _log(logging.INFO, "build state", projection, build_id, state=state, reported=report.state)
     repair = Repair(reason=reason, requested_at=requested_at) if reason else None
-    return BuildAnswer(state=state, repair_requested=repair), changed
+    return BuildAnswer(state=state, repair_requested=repair)
 
 
 async def builds(conn: AsyncConnection, projection: str) -> BuildList:
@@ -604,19 +570,16 @@ def digest(entries: Iterable[tuple[str, str, str]]) -> str:
 
 async def repair_view(
     conn: AsyncConnection, projection: str, build_id: str, view_id: str, number: int, page: ViewPage
-) -> tuple[ViewAnswer, bool]:
-    """Takes page `number` of a repair view of the Build (DR §5.4), in one transaction, and
-    returns whether the caller refreshes the readiness of the Build's Documents: the page
-    completed the view, or is a resend of the view installed. A view captured after the Build's
-    last one starts and ends any other in transfer. Pages arrive in any order, a duplicate
-    changes nothing, and when every page is in, the Build's mirror is replaced in one step and
-    the repair request ends. Refused: 409 VIEW_DISCARDED naming why (`expired`, past
-    VIEW_LIFETIME from capture; `fenced`, an entry the expiry fence stops; `writes_lost`, the
-    view was in transfer or done when committed writes were lost; `superseded`, a later view
-    started), which except for `superseded` asks for a fresh view; 400 for a page beyond
-    `pages`, a header unlike the view's first page or a captured_at more than CLOCK_SKEW ahead
-    of the platform's clock; 404 for a Build the projection did not
-    report."""
+) -> ViewAnswer:
+    """Takes page `number` of a repair view of the Build (DR §5.4), in one transaction. A view
+    captured after the Build's last one starts and ends any other in transfer. Pages arrive in any
+    order, a duplicate changes nothing, and when every page is in, the Build's mirror is replaced in
+    one step and the repair request ends. Refused: 409 VIEW_DISCARDED naming why (`expired`, past
+    VIEW_LIFETIME from capture; `fenced`, an entry the expiry fence stops; `writes_lost`, the view
+    was in transfer or done when committed writes were lost; `superseded`, a later view started),
+    which except for `superseded` asks for a fresh view; 400 for a page beyond `pages`, a header
+    unlike the view's first page or a captured_at more than CLOCK_SKEW ahead of the platform's
+    clock; 404 for a Build the projection did not report."""
     if number > page.pages:
         raise Refused(400, "INVALID_ARGUMENT", "INVALID_ARGUMENT", "page: beyond pages")
     now = datetime.now(UTC)
@@ -683,8 +646,7 @@ async def repair_view(
             "The repair view was discarded.",
             metadata={"reason": refused},
         )
-    answer = ViewAnswer(view="installed" if installed else "incomplete", repair_requested=repair)
-    return answer, installed
+    return ViewAnswer(view="installed" if installed else "incomplete", repair_requested=repair)
 
 
 async def _start_view(
@@ -860,21 +822,13 @@ async def lose_writes(conn: AsyncConnection, event: int) -> int | None:
 
 async def writes_unrepaired(conn: AsyncConnection) -> list[tuple[str, str]]:
     """(projection, build_id) of the Builds not retired that no view captured after the last
-    loss of committed writes has repaired. While there is one, and for the longest update
-    interval of the registered pipelines after the declaration, #98 makes no enforcement
-    judgment (DR §5.6, K2, spec §7.4)."""
+    loss of committed writes has repaired (DR §5.6): the state `writes-lost` leaves, read by the
+    tests of the repair until #415 removes it. No judgment reads it."""
     cursor = await conn.execute(
         "SELECT projection, build_id FROM build WHERE repair_reason = 'writes_lost'"
         " AND state <> 'retired' ORDER BY 1, 2"
     )
     return await cursor.fetchall()
-
-
-async def writes_lost_at(conn: AsyncConnection) -> datetime | None:
-    """When the last loss of committed writes was declared (lose_writes); None before any."""
-    cursor = await conn.execute("SELECT max(applied_at) FROM writes_lost")
-    [(at,)] = await cursor.fetchall()
-    return at
 
 
 async def take_attempt(
@@ -968,80 +922,10 @@ async def report_backfill(
     )
 
 
-async def required(conn: AsyncConnection, tenant_id: str, source_id: str) -> dict[str, bool]:
-    """The Source's required projections, in the profile's order, and whether each counts toward
-    readiness (DR B1): one of the Source's first profile does at once, one added later when its
-    owner reported the backfill complete at or after the profile_seq that added it."""
-    cursor = await conn.execute(
-        "SELECT projections, added, backfilled FROM source WHERE tenant_id = %s AND source_id = %s",
-        (tenant_id, source_id),
-    )
-    if (row := await cursor.fetchone()) is None:
-        return {}
-    projections, added, backfilled = row
-    return {p: backfilled.get(p, "") >= added.get(p, "") for p in projections}
-
-
-async def served(conn: AsyncConnection, uids: Sequence[str]) -> dict[str, dict[str, Served]]:
-    """Per Document and projection, the Source Revision the projection's serving Build includes
-    for the Document's current Resource; while it writes a newer one over it, still that one."""
-    cursor = await conn.execute(
-        "SELECT f.document_uid, f.projection, v.srv, s.source_version"
-        " FROM serving_fact f"
-        " JOIN build b ON b.projection = f.projection AND b.build_id = f.build_id"
-        " JOIN document d ON d.document_uid = f.document_uid AND d.resource_id = f.resource_id"
-        " CROSS JOIN LATERAL (SELECT CASE WHEN f.state = 'included' THEN f.source_revision_id"
-        "  WHEN f.state = 'pending' THEN f.served_source_revision_id END AS srv) v"
-        " LEFT JOIN source_revision s ON s.source_revision_id = v.srv"
-        " WHERE f.document_uid = ANY(%s) AND v.srv IS NOT NULL AND b.state = 'serving'",
-        (list(uids),),
-    )
-    found: dict[str, dict[str, Served]] = {}
-    for uid, projection, srv, version in await cursor.fetchall():
-        found.setdefault(uid, {})[projection] = Served(srv, version)
-    return found
-
-
-async def attempts(conn: AsyncConnection, uids: Sequence[str]) -> dict[str, dict[str, Attempt]]:
-    """Per Document and projection, the current attempt for the Document's current Canonical
-    Revision in the projection's serving Build: the only attempt attention reads (DR C4)."""
-    cursor = await conn.execute(
-        "SELECT a.document_uid, a.projection, a.source_revision_id, a.last_report, a.reported_at"
-        " FROM projection_attempt a"
-        " JOIN build b ON b.projection = a.projection AND b.build_id = a.build_id"
-        " JOIN document d ON d.document_uid = a.document_uid"
-        "  AND d.current_canonical_revision_id = a.canonical_revision_id"
-        " WHERE a.document_uid = ANY(%s) AND b.state = 'serving'",
-        (list(uids),),
-    )
-    found: dict[str, dict[str, Attempt]] = {}
-    for uid, projection, srv, last, at in await cursor.fetchall():
-        found.setdefault(uid, {})[projection] = Attempt(srv, last, at)
-    return found
-
-
-async def serving_builds(conn: AsyncConnection) -> dict[str, datetime]:
-    """Each projection's serving Build's last report of any kind: its liveness signal."""
-    cursor = await conn.execute("SELECT projection, reported_at FROM build WHERE state = 'serving'")
-    return dict(await cursor.fetchall())
-
-
-async def documents(
-    conn: AsyncConnection, projection: str, builds: Sequence[str], after: str, limit: int
-) -> list[str]:
-    """Up to `limit` uids, in order after `after`, of the Documents the Builds hold a fact of."""
-    cursor = await conn.execute(
-        "SELECT DISTINCT document_uid FROM serving_fact WHERE projection = %s"
-        " AND build_id = ANY(%s) AND document_uid > %s ORDER BY document_uid LIMIT %s",
-        (projection, list(builds), after, limit),
-    )
-    return [uid for (uid,) in await cursor.fetchall()]
-
-
 async def held(conn: AsyncConnection, document_uid: str) -> list[tuple[str, str, str, str]]:
     """(projection, build_id, resource_id, state) of each `included` or `pending` fact a Build
-    not retired holds of the Document. C3 (#98) judges a deletion enforced when there is none,
-    and a move out of a Resource complete when none names it."""
+    not retired holds of the Document: what the mirror holds, read by the tests of its intake
+    until #415 removes it. No judgment reads it."""
     cursor = await conn.execute(
         "SELECT f.projection, f.build_id, f.resource_id, f.state FROM serving_fact f"
         " JOIN build b ON b.projection = f.projection AND b.build_id = f.build_id"
@@ -1050,33 +934,6 @@ async def held(conn: AsyncConnection, document_uid: str) -> list[tuple[str, str,
         (document_uid,),
     )
     return await cursor.fetchall()
-
-
-async def silent(
-    conn: AsyncConnection, pipelines: Mapping[str, Pipeline], now: datetime
-) -> list[tuple[str, str]]:
-    """(projection, build_id) of the Builds not retired without liveness: no report within the
-    update interval of the projection's pipeline, `pipelines` by track. While there is one, #98
-    makes no enforcement judgment (R-c). Sets kp_serving_builds_without_liveness, and
-    kp_serving_builds_writes_lost from the same read."""
-    cursor = await conn.execute(
-        "SELECT projection, build_id, reported_at, repair_reason FROM build"
-        " WHERE state <> 'retired' ORDER BY 1, 2"
-    )
-    rows = await cursor.fetchall()
-    found = [
-        (projection, build_id)
-        for projection, build_id, at, _ in rows
-        if (p := pipelines.get(projection)) and at + timedelta(seconds=p.update_interval_s) < now
-    ]
-    # Every projection is set on each pass, so the series are never cleared: a scrape between a
-    # clear and the sets would read them missing.
-    for projection in pipelines.keys() - {"canonical"}:
-        without_liveness.labels(projection).set(sum(p == projection for p, _ in found))
-        writes_lost_builds.labels(projection).set(
-            sum(p == projection and reason == "writes_lost" for p, _, _, reason in rows)
-        )
-    return found
 
 
 async def _reported(conn: AsyncConnection, projection: str, build_id: str) -> Repair | None:

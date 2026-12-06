@@ -188,7 +188,8 @@ def _log(declared: Declared) -> None:
 
 # The projection's records as the calls read them: one of an earlier generation (`stale`) counts
 # as reset, possibly held and owed, with the kind and owed-since its rewrite will give it. The
-# same rule as kp_admission.handoff._rewrite: a change to one is a change to both.
+# same rule as kp_admission.handoff._rewrite and handoff.holders: a change to one is a change to
+# all three.
 _RECORDS = """
 WITH r AS (
     SELECT r.*, r.generation <> p.generation AS stale,
@@ -236,6 +237,9 @@ SELECT count(*) FROM (
     WHERE r.projection = %(projection)s AND p.redo_after IS NOT NULL
       AND r.target_canonical_revision_id IS NOT NULL AND r.redo_mark < p.redo_number
 ) reached_not
+WHERE NOT EXISTS (  -- a retired projection's summary counts nothing (§7.4 Declarations)
+    SELECT 1 FROM handoff_projection WHERE projection = %(projection)s AND retire_number > 0
+)
 """
 
 
@@ -501,7 +505,8 @@ async def _redo_step(conn: AsyncConnection, projection: str, now: datetime) -> b
 
 async def _gauges(conn: AsyncConnection, now: datetime) -> dict[str, dict[Any, float]]:
     """Each projection's gauges: those with a row or that a profile names; a retired one has only
-    `kp_handoff_declaration_applied`."""
+    `kp_handoff_declaration_applied`. The take clock is the one handoff.holders reads for
+    `silent`."""
     cursor = await conn.execute(
         "SELECT n.projection, p.reset_number, p.redo_number, p.retire_number,"
         " extract(epoch FROM %s - coalesce(p.last_take_at, p.created_at))"

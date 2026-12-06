@@ -13,7 +13,7 @@ from prometheus_client import REGISTRY
 from kp_admission import feed, gauges, handoff, handoff_declare
 from kp_admission.errors import Refused
 from kp_admission.handoff_declare import STALE, Applied, Declared, Owed, Ran
-from tests.admission.support import newer
+from tests.admission.support import WIKI, newer
 from tests.admission.test_handoff import (
     DISCARD,
     DONE,
@@ -228,9 +228,6 @@ async def test_a_redo_raises_once_a_record_an_acceptance_raised_after_the_declar
     assert await take(conn, now + LATER) == []
 
 
-WIKI = RETRIEVAL.model_copy(update={"pipeline_id": "kp-wiki", "track": "wiki"})
-
-
 async def run(conn, now: datetime, **declared) -> handoff_declare.Ran:
     return await handoff_declare.run(conn, handoff_declare.Declarations(**declared), now)
 
@@ -304,7 +301,7 @@ async def test_a_stopped_run_is_resumed_and_each_record_is_offered_once(conn, mo
         )
         for offer in offers:
             assert await handoff.confirm(conn, pipeline, [offer.token], later) == [WRITE]
-            [result] = await handoff.report(
+            [result], _ = await handoff.report(
                 conn, pipeline, [handoff.ReportItem(token=offer.token, outcome="done")], later
             )
             assert result == TAKEN
@@ -482,6 +479,7 @@ async def test_a_profile_naming_a_retired_projection_fails_each_run_and_gets_not
 
     assert await run(conn, now) == Ran(ok=False)
     assert await run(conn, now) == Ran(ok=False)  # for as long as a profile names it
+    assert (await summary(conn, now)).raising == 0  # a retired projection's counts nothing
     srv = await newer(conn, uid)
     await accept(conn, uid, srv)
     assert await take(conn, now + LATER) == []

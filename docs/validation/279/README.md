@@ -1,5 +1,8 @@
 # #279: from a deletion or rebind to "not found" in the reference projection's query
 
+The script reruns only on a checkout before #414, which replaced the code it imports; this record
+stays as evidence.
+
 [timing.py](timing.py) ran on 2026-11-24 on a Mac, with PostgreSQL 17.10 in Docker Desktop and the
 platform API in process. The reader ran as its process does (`Projection.run`: a 1-second feed
 poll, 4 workers and 1 narrowing worker), and the query app answered over ASGI for a user who may

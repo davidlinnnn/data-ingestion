@@ -12,9 +12,10 @@ from psycopg import AsyncConnection
 _SPECS = (
     (
         "kp_admission_deletions_unenforced",
-        "deletions applied more than 10 minutes ago and not enforced, by why: held (a Build"
-        " still holds the Document), liveness, writes_lost or restore (the judgment is"
-        " suspended)",
+        "deletions applied more than 10 minutes ago and not enforced, each by the first reason"
+        " that holds: silent (held by a projection with no take for 15 minutes),"  # handoff.SILENT
+        " reset (held by a reset not acknowledged since) or held (a handoff record is possibly"
+        " held)",
         ("reason",),
     ),
     (

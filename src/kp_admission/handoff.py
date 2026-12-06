@@ -61,6 +61,7 @@ offers_expired = Counter(
 RETRY_S, CAP_S, REMOVAL_CAP_S = 30, 3600, 300
 Token = Annotated[str, Field(min_length=1, max_length=512)]
 RESTORE_HOLD = timedelta(seconds=WRITE_WINDOW_MAX_S)  # a window a rewind lost may run (#412)
+SILENT = timedelta(minutes=15)  # F4: a projection with no take for this long has stopped pulling
 
 
 class Offer(BaseModel):
@@ -180,7 +181,8 @@ def _expire(r: Record, now: datetime) -> bool:
 def _rewrite(r: Record, projection: Record, now: datetime) -> None:
     """A record of an earlier generation counts as reset (F8): possibly held, nothing
     acknowledged, owed. Its open offer ends; a write window in progress runs on. The gauges and
-    the summary read a record not yet rewritten by the same rule (handoff_declare._RECORDS)."""
+    the summary (handoff_declare._RECORDS) and the deletion judgment (`holders`) read a record
+    not yet rewritten by the same rule: a change to one is a change to all three."""
     if r["generation"] == projection["generation"]:
         return
     # An owed update or redo is still owed as that: a redo must not become a fill the owner
@@ -695,16 +697,19 @@ def _answer(
 
 async def report(
     conn: AsyncConnection, pipeline: Pipeline, items: list[ReportItem], now: datetime
-) -> list[Result]:
+) -> tuple[list[Result], list[str]]:
     """`report` (§7.4 Reports), per item in order. `done` acknowledges the write its token's
     confirmation let through, and `skipped` a target the owner does not write: `taken` when the
     token's generation is current and its `seq` above the one acknowledged, else `ignored`; a
     `done` whose write was not the last let through is refused `UNCONFIRMED`, a skipped removal
     `REMOVAL_NOT_SKIPPABLE`. `failed` is taken from the current offer's token only and puts
-    the next offer off by the retry interval. A refused or ignored item changes nothing."""
+    the next offer off by the retry interval. A refused or ignored item changes nothing. Also
+    returns the Documents whose readiness the caller recomputes after the commit (§7.4
+    Readiness changes): those of each `done` taken or ignored."""
     projection = pipeline.track
     tokens = await _tokens(conn, projection, [i.token for i in items])
     results: list[Result] = []
+    recompute: set[str] = set()
     logged = []
     async with conn.transaction():
         current, records, before, expired = await _lock(conn, projection, tokens, now)
@@ -712,6 +717,9 @@ async def report(
             r = records.get(t.record_id)
             result = _report(r, t, item, current, now)
             results.append(result)
+            # An ignored `done` is also a resend whose first answer was lost (§7.4).
+            if r is not None and item.outcome == "done" and result.result != "refused":
+                recompute.add(r["document_uid"])
             reason = result.reason or (item.error.reason if item.error else None)
             logged.append(_item(r, t, result.result, reason))
         await _save_changed(conn, records, before, now)
@@ -719,7 +727,7 @@ async def report(
     for item, result in zip(items, results, strict=True):
         reports_received.labels(projection, item.outcome, result.result).inc()
     _log(projection, "report", logged)
-    return results
+    return results, sorted(recompute)
 
 
 def _report(
@@ -788,3 +796,52 @@ def _log(
                                "items_count": len(items), "counts": dict(counts),
                                "items": listed}},
     )  # fmt: skip
+
+
+# A record of an earlier generation, or one rewritten by a Reset and not acknowledged since,
+# counts as reset and is possibly held: the rule of `_rewrite`, a change to one is a change to
+# all three. `silent` reads the take clock as handoff_declare._gauges does.
+_HOLDERS = """
+SELECT r.projection,
+       p.projection IS NULL OR coalesce(p.last_take_at, p.created_at) < %(silent_before)s
+           AS silent,
+       r.generation IS DISTINCT FROM p.generation OR r.reset_unacked AS reset
+FROM handoff_record r LEFT JOIN handoff_projection p USING (projection)
+WHERE r.document_uid = %(uid)s AND (r.possibly_held OR r.generation IS DISTINCT FROM p.generation)
+ORDER BY r.projection, r.resource_id
+"""
+
+
+async def holders(conn: AsyncConnection, document_uid: str, now: datetime) -> list[dict[str, Any]]:
+    """The Document's records that are possibly held (§8 How the pilot does it), one per
+    record: `projection`, `silent` (its projection's last take, or its creation, more than
+    SILENT before `now`; a record whose projection has no row counts as silent) and `reset` (it
+    counts as reset). A record whose projection has no row holds."""
+    cursor = conn.cursor(row_factory=dict_row)
+    params = {"uid": document_uid, "silent_before": now - SILENT}
+    return await (await cursor.execute(_HOLDERS, params)).fetchall()
+
+
+@dataclass(frozen=True)
+class Served:
+    source_revision_id: str
+    source_version: str | None  # as the Source Revision carries it now (#258)
+
+
+async def served(conn: AsyncConnection, uids: Collection[str]) -> dict[str, dict[str, Served]]:
+    """Per Document and projection, the Source Revision the projection's record in the
+    Document's current Resource holds as served (§7.4 The record): set by a `done`, so a write
+    confirmed and not yet acknowledged counts for nothing."""
+    cursor = await conn.execute(
+        "SELECT r.document_uid, r.projection, c.source_revision_id, s.source_version"
+        " FROM handoff_record r"
+        " JOIN document d ON d.document_uid = r.document_uid AND d.resource_id = r.resource_id"
+        " JOIN canonical_revision c ON c.canonical_revision_id = r.served_canonical_revision_id"
+        " JOIN source_revision s ON s.source_revision_id = c.source_revision_id"
+        " WHERE r.document_uid = ANY(%s)",
+        (list(uids),),
+    )
+    found: dict[str, dict[str, Served]] = {}
+    for uid, projection, srv, version in await cursor.fetchall():
+        found.setdefault(uid, {})[projection] = Served(srv, version)
+    return found

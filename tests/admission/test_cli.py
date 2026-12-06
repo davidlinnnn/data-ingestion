@@ -441,7 +441,7 @@ async def test_writes_lost_applies_each_declared_event_once(conn, dsn):
 
 @pytest.mark.docker
 @pytest.mark.network
-async def test_the_api_exports_the_feed_and_liveness_gauges_on_its_metrics_port(conn, dsn):
+async def test_the_api_exports_the_feed_and_job_gauges_on_its_metrics_port(conn, dsn):
     await feed.report_cursor(conn, "wiki", await feed.head(conn))
     await conn.execute(  # an enforce run's record (#98)
         "INSERT INTO job_gauge (name, label, value)"
@@ -450,10 +450,6 @@ async def test_the_api_exports_the_feed_and_liveness_gauges_on_its_metrics_port(
     await conn.execute(  # an apply-adoption run's record (#261)
         "INSERT INTO adoption_status (tenant_id, media_type, result, reason, since)"
         " VALUES ('t1', 'application/pdf', 'refused', 'version_withdrawn', now())"
-    )
-    await conn.execute(
-        "INSERT INTO build (projection, build_id, state, reported_at)"
-        " VALUES ('wiki', 'b1', 'serving', now() - interval '1 hour')"
     )
     port, metrics_port = free_port(), free_port()
     wiki = PIPELINE | WIKI
@@ -474,7 +470,8 @@ async def test_the_api_exports_the_feed_and_liveness_gauges_on_its_metrics_port(
 
     assert 'kp_feed_consumer_lag_seconds{projection="wiki"} 0.0' in page
     assert "kp_feed_oldest_xmin_age_seconds " in page
-    assert 'kp_serving_builds_without_liveness{projection="wiki"} 1.0' in page
+    assert "kp_serving_builds_without_liveness" not in page  # not exported
+    assert "kp_serving_builds_writes_lost" not in page
     assert (
         'kp_admission_adoption_status{media_type="application/pdf",reason="version_withdrawn",'
         'result="refused"} 1.0'
@@ -532,14 +529,13 @@ async def test_apply_adoption_logs_one_line_per_media_type_and_fails_on_a_refusa
 
 @pytest.mark.docker
 async def test_enforce_and_scan_are_one_shot_runs_that_print_their_counts(conn, dsn):
-    """#98: the deployment repo's CronJobs; enforce reads KP_PIPELINES as the api does."""
+    """#98: the deployment repo's CronJobs; enforce needs KP_HANDOFF_DECLARATIONS only (#414)."""
     uid, srv = await revision(conn)
     await conn.execute(
         "UPDATE document SET latest_source_revision_id = %s WHERE document_uid = %s", (srv, uid)
     )
     await adoption.adopt(conn, tenant_id="t1", media_type="application/pdf", version="paper-pdf@1")
     env = os.environ | {"KP_ADMISSION_DATABASE_URL": dsn}
-    wiki = PIPELINE | WIKI
 
     def run(command: str, **more: str) -> tuple[int, object]:
         process = role(command, env | more, stdout=subprocess.PIPE)
@@ -548,13 +544,9 @@ async def test_enforce_and_scan_are_one_shot_runs_that_print_their_counts(conn, 
 
     assert run("scan") == (0, {"rerun": 1})
     assert run("scan") == (0, {})  # its request is active
-    declared = {"KP_PIPELINES": json.dumps({"d1": wiki}), "KP_HANDOFF_DECLARATIONS": "{}"}
-    assert run("enforce", **declared) == (0, {})
-    assert run("enforce", KP_PIPELINES=json.dumps({"d1": wiki})) == (2, None)  # no declarations
-    assert run("enforce", KP_PIPELINES="[]") == (2, None)
-    no_handoff = PIPELINE | {"pipeline_id": "kp-wiki", "track": "wiki"}
-    assert run("enforce", KP_PIPELINES=json.dumps({"d1": no_handoff})) == (2, None)
-    assert run("enforce") == (2, None)  # unset: no liveness to suspend on
+    assert run("enforce", KP_HANDOFF_DECLARATIONS="{}") == (0, {})
+    assert run("enforce", KP_HANDOFF_DECLARATIONS='{"restore": 1}') == (0, {"suspended_restore": 0})
+    assert run("enforce") == (2, None)  # no declarations
 
 
 @pytest.mark.parametrize("command", ["api", "enforce", "declare"])

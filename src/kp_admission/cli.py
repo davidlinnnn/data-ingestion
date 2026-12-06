@@ -174,10 +174,9 @@ def main(argv: list[str] | None = None) -> int:
     (#98 does).
 
     `kp-admission enforce`: one run of Source Deletion's enforcement judgment (#98, §8), the
-    CronJob that marks each applied deletion enforced once no Build holds its Document
-    (kp_admission.deletion.enforce). It needs KP_PIPELINES as the api does, for liveness, and
-    exits 2 without it; the deployment repo stops it from a database restore until the
-    writes-lost Job has run. It prints how many deletions went each way, as JSON.
+    CronJob that marks each applied deletion enforced once none of its Document's handoff
+    records is possibly held (kp_admission.deletion.enforce). It prints how many deletions went
+    each way, as JSON; while a declared restore is not applied, `{"suspended_restore": N}`.
 
     `kp-admission declare`: one run of the handoff's CronJob (#412, §7.4 Declarations), every
     minute with concurrencyPolicy Forbid: it applies KP_HANDOFF_DECLARATIONS, a JSON object
@@ -198,9 +197,9 @@ def main(argv: list[str] | None = None) -> int:
     `kp-admission writes-lost EVENT`: operations' declaration that the admission database lost
     committed writes (a restore, a point-in-time restore, a failover that lost commits; DR §5.6),
     run by a Job of the deployment repo with the event's number, which each such declaration
-    raises (#78's runbook). Every Build not retired is asked for a repair view, and Source
-    Deletion's judgment stays suspended until a view captured after the run repairs each one
-    (kp_admission.serving.writes_unrepaired). EVENT is a number from 1, above every earlier
+    raises (#78's runbook). Every Build not retired is asked for a repair view
+    (kp_admission.serving.writes_unrepaired lists those not repaired yet); no judgment waits for
+    it. EVENT is a number from 1, above every earlier
     declaration's, kept in the deployment repo. The event applied last, run again, changes
     nothing, so the Job can run again; an event below it fails (exit 1) and changes nothing. It
     prints whether it applied the event and how many Builds it asked, as JSON.
@@ -305,15 +304,9 @@ def main(argv: list[str] | None = None) -> int:
         )
     log_json_lines()
     if args.role == "enforce":
-        if (pipelines := _pipelines()) is None:
-            return 2
-        if not pipelines:  # with no projection, no silent Build would suspend the judgment
-            print("enforce needs KP_PIPELINES", file=sys.stderr)
-            return 2
         if (declarations := _declarations()) is None:
             return 2
-        by_track = {p.track: p for p in pipelines.values()}
-        return asyncio.run(run_enforce(dsn, by_track, declarations.restore))
+        return asyncio.run(run_enforce(dsn, declarations.restore))
     if args.role == "declare":
         if (declarations := _declarations()) is None:
             return 2
@@ -388,8 +381,8 @@ def _declarations() -> handoff_declare.Declarations | None:
 
 
 def _lacks_handoff(pipeline: reports.Pipeline) -> bool:
-    """A projection's registration without its three handoff values (§7.4); the roles that
-    serve or judge the handoff refuse it, the others never read KP_PIPELINES."""
+    """A projection's registration without its three handoff values (§7.4); the api, which
+    serves the handoff, refuses it, and no other role reads KP_PIPELINES."""
     values = (pipeline.wait_s, pipeline.removal_wait_s, pipeline.write_window_s)
     return pipeline.track != "canonical" and None in values
 
@@ -421,29 +414,27 @@ async def run_api(
             port=port,
             log_config=None,
         )
-        by_track = {p.track: p for p in pipelines.values()}
-        observing = asyncio.create_task(observe(pool, by_track))
+        observing = asyncio.create_task(observe(pool))
         await uvicorn.Server(config).serve()
         observing.cancel()
     return 0
 
 
-async def observe(pool: AsyncConnectionPool[Any], pipelines: dict[str, reports.Pipeline]) -> None:
+async def observe(pool: AsyncConnectionPool[Any]) -> None:
     while True:
         try:
             async with pool.connection() as conn:
                 await feed.observe(conn)
-                await serving.silent(conn, pipelines, datetime.now(UTC))
                 await adoption.observe(conn)
                 await gauges.observe(conn)
         except Exception as error:  # the gauges keep their last values; the api keeps serving
-            log.warning("feed and liveness metrics not measured: %s", type(error).__name__)
+            log.warning("feed and job metrics not measured: %s", type(error).__name__)
         await asyncio.sleep(OBSERVE_S)
 
 
-async def run_enforce(dsn: str, pipelines: dict[str, reports.Pipeline], restore: int) -> int:
+async def run_enforce(dsn: str, restore: int) -> int:
     async with await psycopg.AsyncConnection.connect(dsn, autocommit=True) as conn:
-        print(json.dumps(await deletion.enforce(conn, pipelines, datetime.now(UTC), restore)))
+        print(json.dumps(await deletion.enforce(conn, datetime.now(UTC), restore)))
     return 0
 
 
