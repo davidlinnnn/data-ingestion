@@ -5,15 +5,13 @@ consumption DR)."""
 import logging
 import uuid
 from collections import Counter
-from collections.abc import Mapping
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from psycopg import AsyncConnection
 from psycopg.types.json import Jsonb
 
-from kp_admission import feed, gauges, handoff, handoff_declare, serving
-from kp_admission.reports import Pipeline
+from kp_admission import feed, gauges, handoff, handoff_declare
 from kp_admission.requests import ERROR_DOMAIN
 
 TARGET = timedelta(minutes=10)  # spec §11's enforced target; #56 sets the cleanup time limit
@@ -118,86 +116,71 @@ def _view(request_id: str, state: str) -> dict[str, Any]:
     return {"request_id": request_id, "kind": "delete", "state": state}
 
 
-async def enforce(
-    conn: AsyncConnection, pipelines: Mapping[str, Pipeline], now: datetime, restore: int
-) -> Counter[str]:
-    """One run of the enforcement judgment, on an autocommit connection: each applied deletion
-    becomes `enforced` once no Build that is not retired holds an included or pending fact of its
-    Document (C3). It judges none while a Build lacks liveness (R-c), while a Build has not
-    repaired the last loss of committed writes, or within the longest projection update interval
-    after its declaration (K2), nor while `restore`, KP_HANDOFF_DECLARATIONS's, is above the
-    restore the database applied (§7.4). `pipelines` are the registered ones by track. Records the
+# Every record of the Document, for any projection, that is possibly held (§7.4): flagged, or
+# written under an earlier generation of its projection, which counts as reset. A record whose
+# projection has no row holds as well.
+_HOLDERS = """
+SELECT r.projection
+FROM handoff_record r LEFT JOIN handoff_projection p USING (projection)
+WHERE r.document_uid = %s AND (r.possibly_held OR r.generation IS DISTINCT FROM p.generation)
+ORDER BY r.projection, r.resource_id
+"""
+
+
+async def enforce(conn: AsyncConnection, now: datetime, restore: int) -> Counter[str]:
+    """One run of the enforcement judgment (§8) on an autocommit connection: each applied
+    deletion becomes `enforced` once no handoff record of its Document, for any projection, is
+    possibly held (§7.4), read with the Document locked as a confirmation locks it. Records the
     kp_admission_deletions_unenforced gauge and returns how many deletions went each way:
-    enforced, held, or suspended with its reason."""
-    judged: Counter[str] = Counter()
-    suspended = await _suspended(conn, pipelines, now, restore)
+    enforced or held. While `restore`, KP_HANDOFF_DECLARATIONS's, is above the restore the
+    database applied, it judges none and writes nothing, and returns how many it left as
+    suspended_restore, 0 included."""
     cursor = await conn.execute(
         "SELECT r.request_id, r.document_uid, d.deleted_at FROM request r"
         " JOIN document d ON d.document_uid = r.document_uid"
         " WHERE r.kind = 'delete' AND r.state = 'applied' ORDER BY d.deleted_at"
     )
+    applied = await cursor.fetchall()
+    if await handoff_declare.restore_pending(conn, restore):
+        log.warning(
+            "enforcement judgment stopped: a declared restore is not applied",
+            extra={"correlation": {"restore": restore, "deletions": len(applied)}},
+        )
+        return Counter({"suspended_restore": len(applied)})
+    judged: Counter[str] = Counter()
     overdue: Counter[str] = Counter()
-    for request_id, uid, applied_at in await cursor.fetchall():
-        holders: list[tuple[str, str, str, str]] = []
-        if suspended:
-            judged[f"suspended_{suspended}"] += 1
-            reason = suspended
-        else:
-            # The Document lock first, as registration takes it (#252): a registration either
-            # committed its pending fact before this read, or it meets the deletion and is refused.
-            async with conn.transaction():
+    for request_id, uid, applied_at in applied:
+        async with conn.transaction():
+            # A statement of its own: one that waits for the lock reads rows as of its start.
+            await conn.execute("SELECT 1 FROM document WHERE document_uid = %s FOR UPDATE", (uid,))
+            holders = [p for (p,) in await (await conn.execute(_HOLDERS, (uid,))).fetchall()]
+            if not holders:
                 await conn.execute(
-                    "SELECT 1 FROM document WHERE document_uid = %s FOR UPDATE", (uid,)
+                    "UPDATE request SET state = 'enforced', terminal_at = now(),"
+                    " updated_at = now() WHERE request_id = %s AND state = 'applied'",
+                    (request_id,),
                 )
-                if holders := await serving.held(conn, uid):
-                    reason = "held"
-                else:
-                    await conn.execute(
-                        "UPDATE request SET state = 'enforced', terminal_at = now(),"
-                        " updated_at = now() WHERE request_id = %s AND state = 'applied'",
-                        (request_id,),
-                    )
-                    reason = "enforced"
-            judged[reason] += 1
-            if reason == "enforced":
-                log.info(
-                    "deletion enforced",
-                    extra={"correlation": {"request_id": request_id, "document_uid": uid}},
-                )
-                continue
+        if not holders:
+            judged["enforced"] += 1
+            log.info(
+                "deletion enforced",
+                extra={"correlation": {"request_id": request_id, "document_uid": uid}},
+            )
+            continue
+        judged["held"] += 1
         if now - applied_at > TARGET:
-            overdue[reason] += 1
-            if reason == "held":  # the alert's cause: which projection still serves it
-                log.warning(
-                    "deletion past its target, still held",
-                    extra={"correlation": {"request_id": request_id, "document_uid": uid,
-                                           "held_by": sorted({(p, b) for p, b, *_ in holders})}},
-                )  # fmt: skip
+            overdue["held"] += 1
+            log.warning(  # the alert's cause: which projections still hold it
+                "deletion past its target, still held",
+                extra={"correlation": {"request_id": request_id, "document_uid": uid,
+                                       "held_by": sorted(set(holders))}},
+            )  # fmt: skip
     await gauges.record(
         conn,
         "enforce",
         {"kp_admission_deletions_unenforced": {r: float(overdue[r]) for r in REASONS}},
     )
-    if suspended:
-        log.warning("enforcement judgment suspended: %s", suspended)
     return judged
 
 
-REASONS = ("held", "liveness", "writes_lost", "restore")
-
-
-async def _suspended(
-    conn: AsyncConnection, pipelines: Mapping[str, Pipeline], now: datetime, restore: int
-) -> str | None:
-    if await handoff_declare.restore_pending(conn, restore):
-        return "restore"
-    if await serving.silent(conn, pipelines, now):
-        return "liveness"
-    if await serving.writes_unrepaired(conn):
-        return "writes_lost"
-    declared = await serving.writes_lost_at(conn)
-    intervals = [p.update_interval_s for track, p in pipelines.items() if track != "canonical"]
-    # A Build the restore erased reports again within its own interval, starting unrepaired.
-    if declared and now < declared + timedelta(seconds=max(intervals, default=0)):
-        return "writes_lost"
-    return None
+REASONS = ("held",)

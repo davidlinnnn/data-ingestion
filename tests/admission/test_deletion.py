@@ -16,7 +16,7 @@ import pytest
 from prometheus_client import REGISTRY
 from psycopg_pool import AsyncConnectionPool
 
-from kp_admission import adoption, deletion, feed, gauges, handoff_declare, scan, serving
+from kp_admission import adoption, deletion, feed, gauges, handoff, handoff_declare, scan, serving
 from kp_admission.api import app
 from kp_admission.authz import AllowAll
 from kp_admission.batches import Intake
@@ -36,15 +36,17 @@ from tests.admission.test_batches import (
     submit,
     upload,
 )
+from tests.admission.test_handoff import accept, acknowledged, take, waiting
+from tests.admission.test_handoff import delete as handoff_delete
+from tests.admission.test_handoff import document as handoff_document
 from tests.admission.test_serving import (
     PIPELINES,
-    accepted,
     build,
     fact,
     included,
     registered,
 )
-from tests.admission.test_status import credential, digest, document
+from tests.admission.test_status import credential, digest
 
 pytestmark = pytest.mark.docker
 
@@ -90,7 +92,7 @@ async def platform(api, conn):
 
 
 async def enforce(conn, now: datetime | None = None):
-    return await deletion.enforce(conn, PIPELINES, now or datetime.now(UTC), restore=0)
+    return await deletion.enforce(conn, now or datetime.now(UTC), restore=0)
 
 
 async def started(start_input: dict) -> str:
@@ -239,87 +241,165 @@ async def test_19_a_deleted_document_and_its_delete_request_are_404_after_30_day
     assert [r.status_code for r in (document, request, again, unknown, theirs)] == [404] * 5
 
 
-async def test_sc15_a_registered_write_holds_the_deletion_until_it_is_removed(api, conn):
-    uid, srv = await document(conn)
-    await accepted(conn, uid, srv)
-    await build(api, "retrieval")
-    assert (await registered(api, "retrieval", fact(uid, srv, 1))).status_code == 200
-    async with api("s1") as source:
-        await source.delete("/v1/documents/A")
-
-    pending = await enforce(conn)
-    await included(api, "retrieval", fact(uid, srv, 2))  # the write confirmed after the deletion
-    landed = await enforce(conn)
-    await included(api, "retrieval", fact(uid, srv, 3, state="removed"))
-    removed = await enforce(conn)
-
-    assert (pending, landed, removed) == ({"held": 1}, {"held": 1}, {"enforced": 1})
+async def written(conn) -> str:
+    """A Document of Source s1 that `retrieval` was offered, confirmed and acknowledged."""
+    uid, srv = await handoff_document(conn)
+    await accept(conn, uid, srv)
+    now = datetime.now(UTC)
+    await acknowledged(conn, next(o for o in await take(conn, now) if o.document_uid == uid), now)
+    return uid
 
 
-async def test_no_judgment_while_a_build_has_no_liveness(api, conn):
-    uid, srv = await document(conn)
-    await build(api, "retrieval")
-    async with api("s1") as source:
-        await source.delete("/v1/documents/A")
-    later = datetime.now(UTC) + timedelta(seconds=PIPELINES["retrieval"].update_interval_s + 1)
-
-    assert await enforce(conn, later) == {"suspended_liveness": 1}
-    assert await enforce(conn) == {"enforced": 1}  # the Build reported within its interval
+async def removed(conn, uid: str) -> None:
+    """`retrieval` takes the Document's removal, confirms it, clears its store, reports done."""
+    now = datetime.now(UTC)
+    offers = [o for o in await take(conn, now) if o.document_uid == uid]
+    assert [o.action for o in offers] == ["remove"]
+    await acknowledged(conn, offers[0], now)
 
 
-async def test_no_judgment_while_a_declared_restore_is_not_applied(api, conn):
-    await document(conn)
-    async with api("s1") as source:
-        await source.delete("/v1/documents/A")
+async def state(conn, uid: str) -> str:
+    cursor = await conn.execute(
+        "SELECT state FROM request WHERE kind = 'delete' AND document_uid = %s", (uid,)
+    )
+    [(found,)] = await cursor.fetchall()
+    return found
+
+
+async def test_a_held_record_holds_only_its_own_deletion_whatever_old_builds_say(conn):
+    """§8: a Document is judged when none of its records is possibly held. A silent `serving`
+    Build and a lost-writes declaration, which the judgment read before #414, pause nothing."""
+    held = await written(conn)
+    free, srv = await handoff_document(conn)  # accepted and offered, never confirmed
+    await accept(conn, free, srv)
+    await handoff_delete(conn, held)
+    await handoff_delete(conn, free)
+    await conn.execute(
+        "INSERT INTO build (projection, build_id, state, reported_at)"
+        " VALUES ('retrieval', 'b1', 'serving', now() - interval '1 day')"
+    )
+    await serving.lose_writes(conn, 1)
+    await conn.execute("UPDATE handoff_projection SET last_take_at = now() - interval '1 day'")
+
+    first = await enforce(conn)
+    states = await state(conn, held), await state(conn, free)
+    await removed(conn, held)
+    second = await enforce(conn)
+
+    assert first == {"enforced": 1, "held": 1}
+    assert states == ("applied", "enforced")
+    assert second == {"enforced": 1}
+    assert await state(conn, held) == "enforced"
+
+
+async def test_a_reset_holds_a_deletion_not_yet_judged_and_keeps_one_judged(conn, dsn):
+    """F5, G1: after a reset the projection's records count as possibly held again until it
+    acknowledges each again; a deletion already judged stays judged."""
+    judged, waiting_ = await written(conn), await written(conn)
+    await handoff_delete(conn, judged)
+    await removed(conn, judged)
+    assert await enforce(conn) == {"enforced": 1}
+    await handoff_delete(conn, waiting_)
+    await removed(conn, waiting_)  # acknowledged, not yet judged
+
+    await handoff_declare.reset(conn, "retrieval", 1, datetime.now(UTC))
+    after_reset = await enforce(conn)
+    await removed(conn, waiting_)  # offered again under the new generation
+    again = await enforce(conn)
+
+    assert after_reset == {"held": 1}
+    assert again == {"enforced": 1}
+    assert (await state(conn, judged), await state(conn, waiting_)) == ("enforced", "enforced")
+
+
+async def test_a_record_whose_projection_has_no_row_still_holds(conn):
+    uid = await written(conn)
+    await handoff_delete(conn, uid)
+    await conn.execute("DELETE FROM handoff_projection")
+
+    assert await enforce(conn) == {"held": 1}
+
+
+async def test_the_judgment_locks_the_document_as_a_confirmation_does(conn, dsn):
+    """§8: the judgment reads the records with the Document locked, so a confirmation either
+    committed its write before the read or answers discard after it."""
+    uid, srv = await handoff_document(conn)
+    await accept(conn, uid, srv)
+    await handoff_delete(conn, uid)
+    async with (
+        await psycopg.AsyncConnection.connect(dsn, autocommit=True) as holder,
+        await psycopg.AsyncConnection.connect(dsn, autocommit=True) as judge,
+    ):
+        async with holder.transaction():
+            await holder.execute(
+                "SELECT 1 FROM document WHERE document_uid = %s FOR UPDATE", (uid,)
+            )
+            judging = asyncio.create_task(enforce(judge))
+            await waiting(conn, judge.info.backend_pid, "transactionid")
+        assert await judging == {"enforced": 1}
+
+
+async def test_no_judgment_and_no_gauge_while_a_declared_restore_is_not_applied(conn):
+    """§7.4 Declarations: the one platform-wide stop. The run writes nothing: the stop shows as
+    the 503 on /handoff/v1/ and in kp_handoff_declaration_applied."""
+    uid = await written(conn)
+    await handoff_delete(conn, uid)
+    await removed(conn, uid)
+    await conn.execute(
+        "INSERT INTO job_gauge (name, label, value) VALUES"
+        " ('kp_admission_deletions_unenforced', 'held', 7),"
+        " ('kp_admission_job_last_run_timestamp_seconds', 'enforce', 1)"
+    )
+    gauge_rows = "SELECT name, label, value FROM job_gauge ORDER BY name, label"
+    before = await (await conn.execute(gauge_rows)).fetchall()
     now = datetime.now(UTC)
 
-    assert await deletion.enforce(conn, PIPELINES, now, restore=1) == {"suspended_restore": 1}
+    stopped = await deletion.enforce(conn, now, restore=1)
+    after = await (await conn.execute(gauge_rows)).fetchall()
     await handoff_declare.run(conn, handoff_declare.Declarations(restore=1), now)
-    assert await deletion.enforce(conn, PIPELINES, now, restore=1) == {"enforced": 1}
+    later = now + handoff.RESTORE_HOLD + timedelta(seconds=1)  # no offer before (#412)
+    [removal_again] = [o for o in await take(conn, later) if o.document_uid == uid]
+    await acknowledged(conn, removal_again, later)
+
+    assert stopped == {"suspended_restore": 1}
+    assert (await state(conn, uid), after) == ("applied", before)
+    assert await deletion.enforce(conn, now, restore=1) == {"enforced": 1}
 
 
-async def test_sc20r_no_judgment_after_lost_writes_until_repaired_and_an_interval_passed(api, conn):
-    uid, srv = await document(conn)
-    await build(api, "retrieval")
-    async with api("s1") as source:
-        await source.delete("/v1/documents/A")
-    await serving.lose_writes(conn, 1)
+REASONS = {"held"}  # the gauge's labels, every one written on every judging run
 
-    unrepaired = await enforce(conn)
-    # The repair #260 installs when the owner's view arrives.
-    await conn.execute("UPDATE build SET repair_reason = NULL, repair_requested_at = NULL")
-    within = await enforce(conn)
-    interval = PIPELINES["retrieval"].update_interval_s + 1
-    await conn.execute(
-        "UPDATE writes_lost SET applied_at = applied_at - %s * interval '1 second'", (interval,)
+
+async def unenforced(conn, now: datetime) -> dict[str, float | None]:
+    """One judging run at `now`, then each reason of kp_admission_deletions_unenforced as the api
+    exports it; every reason is written on every run."""
+    await enforce(conn, now)
+    await gauges.observe(conn)
+    cursor = await conn.execute(
+        "SELECT label FROM job_gauge WHERE name = 'kp_admission_deletions_unenforced'"
     )
-    after = await enforce(conn)
+    assert {label for (label,) in await cursor.fetchall()} == REASONS
+    return {
+        r: REGISTRY.get_sample_value("kp_admission_deletions_unenforced", {"reason": r})
+        for r in REASONS
+    }
 
-    assert unrepaired == within == {"suspended_writes_lost": 1}
-    assert after == {"enforced": 1}
 
-
-async def test_deletions_past_the_target_are_measured_by_why_they_wait(api, conn):
-    held, srv = await document(conn)
-    await accepted(conn, held, srv)
-    await build(api, "retrieval")
-    await included(api, "retrieval", fact(held, srv, 1))
-    await document(conn, "B")
-    async with api("s1") as source:
-        await source.delete("/v1/documents/A")
-        await source.delete("/v1/documents/B")
+async def overdue(conn) -> str:
+    """A deletion of a Document `retrieval` holds, applied 11 minutes ago, and one it does not
+    hold, which is enforced and counts under no reason."""
+    uid = await written(conn)
+    free, srv = await handoff_document(conn)
+    await accept(conn, free, srv)
+    await handoff_delete(conn, uid)
+    await handoff_delete(conn, free)
     await conn.execute("UPDATE document SET deleted_at = deleted_at - interval '11 minutes'")
+    return uid
 
-    await enforce(conn)
-    await gauges.observe(conn)
-    held_now = REGISTRY.get_sample_value("kp_admission_deletions_unenforced", {"reason": "held"})
-    later = datetime.now(UTC) + timedelta(seconds=PIPELINES["retrieval"].update_interval_s + 1)
-    await enforce(conn, later)
-    await gauges.observe(conn)
-    labels = {"reason": "liveness"}
 
-    assert held_now == 1  # B, held by nothing, was enforced
-    assert REGISTRY.get_sample_value("kp_admission_deletions_unenforced", labels) == 1
+async def test_unenforced_reason_held(conn):
+    await overdue(conn)
+
+    assert await unenforced(conn, datetime.now(UTC)) == {"held": 1}
     assert REGISTRY.get_sample_value(
         "kp_admission_job_last_run_timestamp_seconds", {"job": "enforce"}
     )
