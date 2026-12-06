@@ -148,6 +148,8 @@ sequenceDiagram
 
 ### 3.1 讀 feed 與回報 cursor
 
+**2026-12-06（[ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md)，尚未設計與實作）：** 同一個 projection 可以開多個 worker 同時向平台拉文件，同一份文件同一時間只交給其中一個，由平台保證。「一個 reader」的限制會被取代。新協定寫進規格之前，本節仍是平台現在的行為，照本節做。
+
 | 問題 | 回答 |
 |---|---|
 | 做什麼、為什麼 | 從 feed 得知哪些文件變了。平台替每個 projection 只存**一個** cursor，用它算這個 projection 落後多少；你自己存的 cursor 讓你當機重啟後從原處接著讀 |
@@ -170,6 +172,8 @@ sequenceDiagram
 來源：DR A2–A5、§3；不帶 cursor 時的 `next_cursor` 是 feed 頭：`kp_admission/api.py` 的 feed 路由（`feed.head`），沒有測試斷言它等於 feed 頭（**未驗證**）；`test_feed_api.py::test_a_feed_page_carries_identities_only_and_each_read_is_counted`、`::test_a_cursor_report_that_steps_back_gets_409_with_the_platform_position`、`::test_a_projection_paused_beyond_retention_is_consistent_again_after_bootstrap`。
 
 ### 3.2 從事件到一次 reconcile；bootstrap
+
+**2026-12-06（[ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md)，尚未設計與實作）：** 文件該不該出現在你的產品裡，改由平台判斷：平台只把這個 projection 該有的文件交給你，Source 不再要這個 projection 時交付移除，你不必自己查 Knowledge Profile。新協定寫進規格之前，本節仍是平台現在的行為，照本節做。
 
 | 問題 | 回答 |
 |---|---|
@@ -358,6 +362,8 @@ body = {"count": len(entries), "digest": f"{digest:064x}"}
 來源：DR §4、D1、D2；規格 §7.4 Builds；`test_serving.py::test_only_a_serving_build_counts_and_a_switch_moves_readiness`、`::test_a_switch_that_fails_a_gate_changes_nothing`、`::test_a_build_moves_only_forward_and_its_owner_retires_it`、`::test_two_switches_racing_leave_one_serving_build`、`::test_a_retired_build_takes_no_more_reports`、`::test_the_builds_read_back_with_their_last_switch_and_highest_fact_version`、`test_reference_builds.py::test_a_new_build_reads_everything_from_a_fixed_start_switches_and_readiness_follows_it`、`::test_a_retained_build_follows_the_feed_and_a_rollback_serves_what_changed_meanwhile`、`::test_a_switch_refused_as_behind_the_feed_is_tried_again_once_caught_up`。
 
 ### 3.8 backfill 的回報
+
+**2026-12-06（[ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md)，尚未設計與實作）：** 這個回報會被拿掉：Source 新加入這個 projection 時，既有文件補齊了沒有，平台從你回報的狀態自己得知。新協定寫進規格之前，本節仍是平台現在的行為，照本節做。
 
 **2026-12-03（[ADR-0017](../adr/0017-source-visible-status-states-confirmed-facts.md)，尚未實作，#333）：** 這個回報之後不再影響 readiness：Source 加進 Knowledge Profile 的 projection 立刻計入。路由與 SDK 的呼叫保留，回應不變。平台實作完成之前照本節做；之後送不送都可以。本節的改寫是 #335。
 

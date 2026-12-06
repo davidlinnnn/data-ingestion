@@ -10,8 +10,8 @@ count and digest heartbeat, repair views, Builds with switch gates, and
 recovery orders after a lost write. The user judged that side too thick.
 
 This record states what was ruled. **The protocol that carries it out is not
-designed and not simulated.** Until the design ticket that follows
-[#325](https://github.com/davidlinnnn/data-ingestion/issues/325) lands, the
+designed and not simulated.** Until
+[#408](https://github.com/davidlinnnn/data-ingestion/issues/408) lands, the
 [admission specification](../design/knowledge-platform-admission-spec.md) §7.4
 and the
 [projection owner guide](../design/knowledge-platform-projection-owner-guide.md)
@@ -91,6 +91,14 @@ and one Document may feed several pages.
 
 - **Wiki acknowledges per run of a Resource** (D1): only when that run is
   wholly complete.
+- **Each Document's report is true for that Document** (D1′). A Document is
+  acknowledged only when the published pages reflect its current revision.
+  The Documents a run wrote are acknowledged together when it completes. When
+  one fails, the Wiki chooses between publishing the rest (it acknowledges
+  them, reports the failed one `failed` and keeps its old content, D2) and
+  holding the whole run (it acknowledges none). The contract does not choose.
+  Acknowledging a Document that did not make it into the pages is never
+  allowed.
 - **A failing Document keeps its old content on the page** (D2). While a
   Document's new revision keeps failing, a page regenerated for another
   Document's change keeps the content of the revision the Wiki already holds,
@@ -103,12 +111,29 @@ and one Document may feed several pages.
 - **Whether a Resource's pages change together** is the Wiki team's own choice
   (D4). The contract says nothing about it.
 
+**What the owner team writes and deploys**
+
+- **The SDK is a library** (E2): a Python library the team calls from its own
+  Temporal activities. It brings no process to deploy; the team deploys only
+  its own workers.
+- **Several workers may pull at once** (E3). A Document is with one of them at
+  a time, which the platform ensures; with no acknowledgement it is offered
+  again after the registered wait (B5).
+- **The platform knows the fill of a newly added projection** (E4) from the
+  acknowledgements. The team does not report that a Source has been read.
+- **The platform decides what a projection should have** (E5). It offers a
+  projection only the Documents it should have, and offers the removal when
+  the Source no longer wants the projection. The team does not read the
+  Source's Knowledge Profile.
+
 Decided by the user on 2026-12-05 and 2026-12-06, in a review of the handoff
 recorded on #325
 ([goal](https://github.com/davidlinnnn/data-ingestion/issues/325#issuecomment-7438958210),
 [failures](https://github.com/davidlinnnn/data-ingestion/issues/325#issuecomment-7440709650),
 [rebuilding](https://github.com/davidlinnnn/data-ingestion/issues/325#issuecomment-7453006415),
-[composite products](https://github.com/davidlinnnn/data-ingestion/issues/325#issuecomment-7453227368)).
+[composite products](https://github.com/davidlinnnn/data-ingestion/issues/325#issuecomment-7453227368),
+[the owner's side](https://github.com/davidlinnnn/data-ingestion/issues/325#issuecomment-7453300075),
+[closing rulings](https://github.com/davidlinnnn/data-ingestion/issues/325#issuecomment-7455489338)).
 The user's reasons, in the user's words:
 
 - On where the state lives: "我原本想像是平台要記這些狀態 … 如果跟 nats
@@ -125,6 +150,7 @@ The user's reasons, in the user's words:
 - On a Resource's run: "做完的定義都是指，那次 Resource (KM space, or called
   bundle) 全部做完完成後，才會 ack 平台".
 - On batching: "平台不需要知道背後 projection 批次與否的邏輯".
+- On a failure inside a run: "如果有任一失敗，那就看 wiki 的邏輯是什麼".
 
 ## What this reverses
 
@@ -159,6 +185,12 @@ The canonical consumption design record
   ([#280](https://github.com/davidlinnnn/data-ingestion/issues/280)) and the
   read that lists a projection's Builds (#293) (C0, C4). "Deletion covers
   building and retained Builds" (DR §6) becomes the team's obligation.
+- **DR B1 and review M7**, the owner's report that a Source's backfill is
+  complete: the platform knows the fill from the acknowledgements (E4).
+  Whether the backfill route that ADR-0017 point 6 kept is removed is #408's.
+- **The owner reading the Source's Knowledge Profile** to learn whether its
+  projection should hold a Document: the platform decides and offers (E5). DR
+  D1 stands: a projection turned off for a Source removes what it wrote.
 - **ADR-0017, point 7**: a Build switch no longer takes a row's answer away,
   because the platform sees no switch.
 - **DR B5**, its letter: the revision written must equal the current one. A
@@ -167,7 +199,7 @@ The canonical consumption design record
 - **The open items of the owner guide's §12** and both questions of
   [#313](https://github.com/davidlinnnn/data-ingestion/issues/313) (which
   revision a key shared by several pages reports; whether a Document in retry
-  keeps its old content) are answered by D1, D2 and D4.
+  keeps its old content) are answered by D1, D1′, D2 and D4.
 
 What stands: ADR-0009 (the Change Feed, "a change may appear more than once",
 "Parallelism belongs to that execution layer", no broker);
@@ -193,34 +225,42 @@ the owner's own term for one copy of its data
   holds at `deleting` for as long as it is silent.
 - Bulk work can wait behind removals and daily changes for as long as they
   keep arriving.
-- [#341](https://github.com/davidlinnnn/data-ingestion/issues/341),
-  [#326](https://github.com/davidlinnnn/data-ingestion/issues/326), #313 and
-  #294 were written for the protocol as built. They are held until the design
-  ticket is opened, and then rewritten or closed.
+- [#341](https://github.com/davidlinnnn/data-ingestion/issues/341) and #294
+  were written for the protocol as built and are closed.
+  [#326](https://github.com/davidlinnnn/data-ingestion/issues/326) and #313
+  are held until #408 opens the tickets that rewrite the guides.
+  [#332](https://github.com/davidlinnnn/data-ingestion/issues/332) and
+  [#334](https://github.com/davidlinnnn/data-ingestion/issues/334) each have
+  one acceptance item that C0, B2 or B3′ contradicts and wait for #406.
 
 ## Decided by the main line, not by the user
 
 These follow from the rulings but were not put to the user as questions. Each
-is the design ticket's to confirm or change.
+is [#406](https://github.com/davidlinnnn/data-ingestion/issues/406)'s to
+confirm or change.
 
 1. The projection keeps no read position: the platform knows what is owed.
-2. The projection side has no runtime process, no ledger and no counter of its
-   own for the handoff.
-3. With C6, the projection-side bootstrap, the pass over each Source, and the
-   backfill report have no use left.
-4. A Document whose new revision failed in a Resource's run is not in that
-   run's acknowledgement (D1 with D2); the others are acknowledged together
-   when the run completes.
+2. The projection side has no ledger and no counter of its own for the
+   handoff.
+3. With C6 and E4, the projection-side bootstrap and the pass over each Source
+   have no use left.
+4. An offer can serve as the registration before a write that A4 keeps.
 
 ## Open
 
 - The protocol: its calls, the platform's records, how acknowledgements that
   arrive late, twice or out of order are ordered (the built protocol uses
   `fact_version`), the limits and the intervals between offers, and what
-  offering everything again costs. None of it is designed or simulated; the
-  design ticket writes it into the specification and runs it on the
+  offering everything again costs. None of it is designed or simulated; #406
+  designs it and runs it on the
   [#55 simulator](../research/canonical-consumption-validation-2026-10-26/).
 - How an offer relates to the Change Feed and its cursor (ADR-0009).
 - What registration before a write (A4) looks like once the platform knows
   every offer it made.
-- What the owner team writes and deploys, and the consumer SDK's shape.
+- The owner's interface in the SDK
+  ([#407](https://github.com/davidlinnnn/data-ingestion/issues/407)).
+
+The mechanics are designed and simulated in
+[#406](https://github.com/davidlinnnn/data-ingestion/issues/406) and written
+into the specification in
+[#408](https://github.com/davidlinnnn/data-ingestion/issues/408).

@@ -1828,6 +1828,8 @@ workflow run ID; the platform keeps it and orders nothing by it. `state` also ta
 or `skipped`. A dropped result (B5) is `failed` with the owner's reason, such
 as `SUPERSEDED`, which the platform does not interpret.
 
+Ruled on 2026-12-06 ([ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md), #325), not designed and not built: the owner's backfill report goes. The platform knows from the acknowledgements whether a newly added projection holds a Source's existing Documents, and it decides which Documents a projection should have. Until the new protocol is written into this section (#408), the paragraph below is what the platform does.
+
 **Backfill.** The platform records the `profile_seq` at which each projection
 joined the Source's Knowledge Profile, none for those of its first one. The
 owner reports a Source's backfill complete with the `profile_seq` it read; an
