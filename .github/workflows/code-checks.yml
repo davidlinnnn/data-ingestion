@@ -1,6 +1,5 @@
 # Runs ruff, pyright and the whole pytest suite on every pull request that changes more than
-# Markdown (docs-checks covers Markdown; one test reads it, tests/test_projection_owner_guide.py,
-# which a Markdown-only change skips until the next code change runs it), including the tests
+# Markdown (docs-checks covers Markdown), including the tests
 # that need Docker or a local socket: the S3 contract against tests/s3/compose.yaml (marker `s3`)
 # and the local-socket tests (marker `network`, which download the Temporal dev server).
 # The docling tests need the pinned weights, fetched once per manifest and verified against it.
