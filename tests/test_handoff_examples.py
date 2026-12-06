@@ -81,7 +81,6 @@ async def test_the_per_document_owner_writes_reports_and_writes_the_next_revisio
 async def test_after_a_reset_the_per_document_owner_asks_before_acknowledging_what_it_holds(
     handoff, source
 ):
-    source.needs_declarations()
     index = Index()
     owner = IndexActivities(handoff, index)
     await source.publish("d1", "r1", "crv-1", b"one")

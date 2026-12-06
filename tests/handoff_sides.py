@@ -13,7 +13,6 @@ on the fake only: the api's status query does not read the handoff records on th
 `expect_fake_view` checks the fake's row and skips on the api side."""
 
 import hashlib
-import importlib
 import uuid
 from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
@@ -27,7 +26,7 @@ from psycopg_pool import AsyncConnectionPool
 import kp_admission.api
 import kp_admission.deletion
 import kp_admission.requests
-from kp_admission import feed
+from kp_admission import feed, handoff_declare
 from kp_admission.api import app
 from kp_admission.batches import Intake
 from kp_admission.handoff import raise_document
@@ -85,9 +84,6 @@ class FakeSource:
     def label(self, canonical_revision_id: str | None) -> str | None:
         return canonical_revision_id
 
-    def needs_declarations(self) -> None:
-        """Reset, Redo and the summary: the fake has them."""
-
     async def walk(self) -> None:
         """The platform's walk after a declaration: the fake raises each record at once."""
 
@@ -141,13 +137,9 @@ class ApiSource(FakeSource):
     def label(self, canonical_revision_id: str | None) -> str | None:
         return canonical_revision_id and self.labels[canonical_revision_id]
 
-    def needs_declarations(self) -> None:
-        pytest.skip("#412 declarations not merged")  # remove once their routes are on dev
-
     async def walk(self) -> None:
-        # Imported when called: the module comes with #412's second piece.
-        declare = importlib.import_module("kp_admission.handoff_declare")
-        await declare.run(self.conn, declare.Declarations(), self.now())
+        """One run of `kp-admission declare`: the Knowledge Profile and Redo walks."""
+        await handoff_declare.run(self.conn, handoff_declare.Declarations(), self.now())
 
     def expect_fake_view(self, uid: str, resource_id: str, row: Row | str) -> None:
         """Skipped on the api side: its status query does not read the handoff records on this

@@ -4,7 +4,7 @@
 本文是新的 projection owner 指南的第一版（#416；本票保持開著，之後再修一輪）。它解釋
 [admission 規格](knowledge-platform-admission-spec.md) §7.4 的 handoff 協定，以及 SDK
 `kp_sdk.handoff` 怎麼用。本文不另立契約：**本文與規格不同的地方，以規格為準。** 實作分在幾張票：
-#412 建平台的紀錄、四個呼叫與宣告（紀錄與四個呼叫已在 `dev`），#413 建 SDK 對真的 api 的 client，
+#412 建平台的紀錄、四個呼叫與宣告（都已在 `dev`），#413 建 SDK 對真的 api 的 client，
 #414 讓 readiness 與刪除判定改讀紀錄，#415 移除舊協定。在 #414 之前，readiness 與刪除判定照舊協定
 （規格 §7.4 開頭連結的舊版）。
 
@@ -591,7 +591,7 @@ stateDiagram-v2
 | n2 | `number` 等於上一次套用的 | `200`，`applied` 為 false | §7.4 Declarations「or false for the number last applied」 |
 | n3 | `number` 低於上一次套用的 | `409` `DECLARATION_STALE`，什麼都不變 | §7.4 Declarations「A lower number is `409` `DECLARATION_STALE` and changes nothing.」 |
 
-n2 的 `records` 是多少，**規格未定**。
+n2 的 `records` 是多少，**規格未定**；#412 的實作給 0。
 
 `skipped`、`failed`、`working` 的結果，owner 都不需要再做什麼：`taken` 是記下了，`ignored` 是什麼都沒變，
 `refused`（s1）和 r4 一樣，是 owner 程式的錯誤，什麼都不變，紀錄仍欠。每一種回報都可以安全重送
@@ -1083,9 +1083,10 @@ def platform(clock: Clock) -> FakePlatform:
 |---|---|---|
 | 1 | `status()` 的列：交付中是 `processing`，ack 後是 `done` | 交付中是 `waiting`（帶 `details`），寫入 ack 後是 `served`（§5.5）；真的 api 的列由 #414 改讀紀錄 |
 | 2 | Reset 之後，已經移除的文件的列在移除再被 ack 之前顯示 `waiting` | G1：「so a Reset changes no row」；已顯示 `deleted` 的文件仍是 `deleted`（F5） |
-| 3 | `declare_redo` 之後 `redo` 交付立刻出現，`get_summary()` 的 `raising` 永遠是 0 | Redo 之後，`redo` 交付要等 CronJob `kp-admission declare` 逐份文件 raise 過才出現（§7.4 The record）：等 `get_summary()` 的 `raising` 歸零 |
+| 3 | `declare_redo` 之後 `redo` 交付立刻出現，`get_summary()` 的 `raising` 永遠是 0 | Redo 之後，`redo` 交付要等 CronJob `kp-admission declare` 逐份文件 raise 過才出現（§7.4 The record）：等 `get_summary()` 的 `raising` 歸零。`raising` 也算 Knowledge Profile 的變更還沒走到的文件，包括 Knowledge Profile 指名這個 projection 之後、第一次 `declare` 之前 Source 的每份文件 |
 | 4 | 不是它交出的 token 丟 `PlatformError(400, "INVALID_ARGUMENT")` | 簽章不符或別的 projection 的 token，整個呼叫 `400`（§7.4 Offers） |
 | 5 | 已刪除的版本照樣讀得到內容；不存在的版本丟 `PlatformError(503, "CONTENT_MISSING")` | 已刪除的版本 `410`，不存在的 `404`（§5.9）：owner 讀內容失敗的那條路在 fake 上跑不到 |
+| 6 | Reset 時已經欠著、還沒 ack 的 `redo` 保持 `redo`，和欠著的 `update` 保持 `update` 一樣 | 規格與今天 `dev` 上的 api 只讓 `update` 保持，其他寫入改為 `bulk`；平台的同一個修正在 #429 |
 
 ### 現況：今天能跑什麼，什麼在等哪張票
 
@@ -1093,10 +1094,10 @@ def platform(clock: Clock) -> FakePlatform:
 |---|---|---|
 | owner 介面 `kp_sdk.handoff` | 有（#407、#413） | 無 |
 | 記憶體裡的平台 `kp_sdk.fake_platform` | 有；不是契約，差異見上表 | 無 |
-| SDK 對真的 api 的 client `kp_sdk.handoff_client` | 有（#413）：四個呼叫對真的 api 測過；三個宣告呼叫照規格的形狀寫，對真的 api 的測試等平台的宣告 | 宣告的路由：#412 |
+| SDK 對真的 api 的 client `kp_sdk.handoff_client` | 有（#413）：四個呼叫與三個宣告呼叫都對真的 api 測過 | 無 |
 | 兩個範例與它們的測試 | 有；CI 對 `FakePlatform` 跑，主要的兩個測試也對真的 api 跑 | 無 |
 | 平台的紀錄、`take`、`working`、`confirm`、`report` | 有（#412 第一片） | 無 |
-| 宣告、`get_summary`、CronJob `kp-admission declare`、handoff 的 gauge | 沒有 | #412 |
+| 宣告、`get_summary`、CronJob `kp-admission declare`、handoff 的 gauge | 有（#412 第二片） | 無 |
 | readiness 的 serving 部分與刪除判定改讀紀錄；reference projection 改用 SDK 拿交付 | 沒有；在那之前照舊協定判定 | #414（在 #412、#413 之後） |
 | 移除舊協定（規格 §14 的 I7c） | api 今天照舊協定回答 | #415（在 #414 之後） |
 | Source 看到的狀態（ADR-0017：`process` request 的列、readiness 的新值、`deleting` 與 `deleted`） | 沒有 | #332、#333、#334 |

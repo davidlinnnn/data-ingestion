@@ -364,15 +364,16 @@ class FakePlatform:
         return [(t, self._touched(self._records[t.key], now)) for t in tokens]
 
     def _touched(self, r: _Record, now: float) -> _Record:
-        """A record of an earlier generation counts as reset (F8); an offer silent past its due
-        time ends as a failure (§7.4 Silence)."""
+        """A record of an earlier generation counts as reset (F8), owed as BULK unless it is
+        owed already as UPDATE or REDO, which it stays; an offer silent past its due time ends as
+        a failure (§7.4 Silence)."""
         if r.generation != self._generation:
-            update = r.owed_since is not None and r.kind == Kind.UPDATE
+            kept = r.owed_since is not None and r.kind in (Kind.UPDATE, Kind.REDO)
             r.generation, r.reset_unacked, r.possibly_held = self._generation, True, True
             r.confirmed, r.confirmed_removal = None, False
             r.end_offer("superseded")
             r.failures = 0
-            r.kind = Kind.UPDATE if update else Kind.BULK
+            r.kind = r.kind if kept else Kind.BULK
             r.owed_since = r.owed_since or now
             r.next_offer_at = now
         if r.offer_state and r.offer_due <= now:
