@@ -53,10 +53,10 @@ DEV model Sonnet 5.5, one request per image, frozen prompt. Evidence:
 | 2 | held-out time and date axes keyed by `category`, `x` null; year and plain-number axes keyed by `x` | 15/15 charts, 146/146 points placed as the rule says (12 charts by `category`, 3 by `x`); values 146/146 within tolerance | old prompt on the same charts: 102/146 placed; it gave a number `x` on both between-tick charts (`t-between` hourly with 4-hour ticks, `d-between` daily with 2-day ticks) and on `u-seconds` (`0 s`, `5 s`, ...) | yes |
 | 3 | #84's chart gold, diagnosis view | 84/88 (images 6, 16, 21, 22 all points; image 17 8/12) | #211: 83, 82, 83 | yes (bar 82) |
 | 4 | #351's charts other than `latency-p95.png`; maps | 117/117 points pass; 3/3 maps `[]` | 117/117; 3/3 | yes |
-| 5a | #352's 4 failed descriptions | 3/4: `line-space-topdown.jpg` and `sem-bridge.jpg` give no size off the scale bar (measurement `NONE`); `monitoring-dashboard-en.png` PASS. **`ui-dashboard.png` FAIL**: it puts the memory curve "just above the 429 Mi tick" where it runs near 520–572 Mi (measurement `UNSUPPORTED`, upheld by the reader); the reader also failed "Chrome" as a browser name not printed | 0/4 | **no** |
+| 5a | #352's 4 failed descriptions | 3/4: `line-space-topdown.jpg` and `sem-bridge.jpg` give no size off the scale bar (measurement `NONE`); `monitoring-dashboard-en.png` PASS (judge, and the reader in its control pack). **`ui-dashboard.png` FAIL**: it puts the memory curve "just above the 429 Mi tick" where it runs near 520–572 Mi (measurement `UNSUPPORTED`, upheld by the reader); the reader also failed "Chrome" as a browser name not printed | 0/4 | **no** |
 | 5b | 12 held-out images with a scale bar or a peaked curve | description 12/12 PASS, measurement `UNSUPPORTED` 0/12 (`OK` 8, `NONE` 4) | old prompt: description 8/12, `UNSUPPORTED` 4/12 (a particle size about 3x too small off the 1 µm bar, a histogram bar width, a curve crossing placed 2 min early, a gap between lines off) | yes |
 | 6 | the random 20, per field | `figure_type` 20, `caption` 20, `description` 20, `chart_values` `[]` 20 | 20, 20, 20, 20 | yes |
-| 7 | prompts equal in both packages; checks | `tests/test_figure_types.py` (ROLES and MEASUREMENTS equal, each once in each prompt, prompt and schema pinned by sha256); `scripts/check-method-versions` "0 released profiles"; `scripts/check --all` 1634 passed, 5 skipped | — | yes |
+| 7 | prompts equal in both packages; checks | `tests/test_figure_types.py` (ROLES and MEASUREMENTS equal, each once in each prompt, prompt and schema pinned by sha256); `scripts/check-method-versions` "0 released profiles"; `scripts/check --all` 1634 passed, 5 skipped; `scripts/check-docs` passed; CI on the pull request | — | yes, CI in the pull request |
 | 8 | DEV spend | **US$1.78** of US$3.00 | — | yes |
 
 Also measured (no bar in the plan):
@@ -71,8 +71,8 @@ Also measured (no bar in the plan):
   page prints, such as a figure caption's method and benchmark names, or "Table 3" for a check
   mark in a table cell. This run: captions 6/18, descriptions 10/18. #211's run-1 answers, judged
   blind in the same packs: 12/18 and 10/18. The new captions name the page's method or benchmark
-  more often (for example "MaTTS on WebArena-Shopping", printed in the figure's caption on the
-  page). The one PDF description error that is not page context (image 16's stacked increments)
+  more often (for example "MaTTS on WebArena-Shopping", which I checked is printed in the
+  figure's caption on that page). The one PDF description error that is not page context (image 16's stacked increments)
   is in both arms. #211 judged these 18 against t4's obligation rubric; #137's rerun will measure
   PDF descriptions in the workflow.
 
@@ -83,11 +83,12 @@ Subagents on the session's subscription, not the DEV key.
 - **Judge:** 10 Opus 5.5 packs at effort high, 131 sheets, blind, shuffled with seed 400. It used
   #352's rubric unchanged plus the `measurement` question ([judge-instruction.md](judge-instruction.md)),
   about 748k tokens.
-- **Reader:** 4 Fable 5.2 packs at effort high, 52 items, about 295k tokens
+- **Reader:** 4 Fable 5.2 packs at effort high, 52 items, about 295k tokens, then 1 control pack of 8 items, about 82k
   ([reader-instruction.md](reader-instruction.md)). It read every field the judge failed, every
   `UNSUPPORTED` call and every control the judge missed. It overturned the judge's `UNSUPPORTED`
   on held-out `t-3h`, `t-between` and on `leak-rate-trend.png`: values described as read off a
   chart's axis, within reading.
+- **Controls caught by the reader** (a pack added after the plan, § Departures): 7/7. That covers the 3 planted sizes and #352's 4 failed answers, `monitoring-dashboard-en.png` included, all `UNSUPPORTED`. In the same blind pack it passed the new `monitoring-dashboard-en.png` answer (`OK`). So the reader's overrides of `UNSUPPORTED` rest on a reader shown to keep it.
 - **Controls caught by the judge:** swapped fields 5/5, a number raised by 7 5/5, a planted
   definite feature size 3/3, and #352's own failed answers 3/4. The miss is
   `monitoring-dashboard-en.png`, whose #352 answer this judge passed; #352's reader had upheld
@@ -126,6 +127,12 @@ answered 200, none entered at an estimate.
 - The judge failed PDF captions and descriptions for names the page prints (§ Results). The plan
   sent PDF answers to a crop-only judge without saying so; the numbers are reported but are not
   a measure of accuracy.
+- The plan's reader read only the controls the judge missed. The judge caught all 3 planted
+  sizes, so the reader had never been tested on keeping an `UNSUPPORTED` call, and item 5b's pass
+  rests on its overrides. After the run, one more blind Fable 5.2 pack (`score.py
+  reader-controls`) gave the reader the 7 planted and #352 controls and the new
+  `monitoring-dashboard-en.png` answer, whose PASS had rested on the judge alone. Result: 7/7
+  caught, the new answer PASS. No verdict on a non-control sheet changed.
 - Item 5b's "none FAIL for a number" was read off the final verdicts: all 12 descriptions PASS,
   so no number-error triage was needed.
 
@@ -156,5 +163,6 @@ set -a; . ~/.config/kp-dev/anthropic.env; set +a
 .venv/bin/python docs/validation/400/score.py charts
 .venv/bin/python docs/validation/400/score.py sheets     # then the judges write judge/answers/
 .venv/bin/python docs/validation/400/score.py readers    # then the readers write judge/reader/
+.venv/bin/python docs/validation/400/score.py reader-controls  # then judge/reader-controls/answer.json
 .venv/bin/python docs/validation/400/score.py judged
 ```

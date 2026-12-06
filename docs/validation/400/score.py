@@ -288,7 +288,7 @@ def judge_entries() -> list[dict]:
         x, other = base[(7 * k + 3) % len(base)], base[(7 * k + 3 + len(base) // 2) % len(base)]
         out.append(dict(x, caption=other["caption"], description=other["description"], control="swap"))
     k, i = 0, 5
-    while k < CONTROL_NUMBER:
+    while k < CONTROL_NUMBER and i < 2 * len(base):
         x = base[i % len(base)]
         m = re.search(r"\d+", x["description"] or "")
         if m and not any(o["control"] == "number" and o["id"] == x["id"] for o in out):
@@ -382,6 +382,27 @@ def readers() -> dict:
     return {"items": len(items)}
 
 
+def reader_controls() -> dict:
+    """Added after the plan (README § Departures): the reader's own controls, blind and shuffled.
+    The 3 planted and 4 #352 control descriptions must come back UNSUPPORTED or FAIL; beside
+    them, the new answer of monitoring-dashboard-en.png, which only the judge had read."""
+    key, sheets_, _ = judge_answers()
+    picked = [s_ for s_, k in key.items() if k["control"] in ("planted", "c352")]
+    picked += [s_ for s_, k in key.items() if k["control"] is None and k["source"] == "final"
+               and k["id"].endswith("monitoring-dashboard-en.png")]  # fmt: skip
+    random.Random(SEED + 1).shuffle(picked)
+    items = [{"sheet": s_, "field": "description", **{k: sheets_[s_][k] for k in ("image", "sha256", "transcript", "facts")},
+              "text": sheets_[s_]["description"]} for s_ in picked]  # fmt: skip
+    for item in items:
+        assert hashlib.sha256(Path(item["image"]).read_bytes()).hexdigest() == item["sha256"], item["image"]
+    assert len(items) == 8
+    out = DATA / "judge/reader-controls"
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "pack.json").write_text(json.dumps(items, ensure_ascii=False, indent=1))
+    print(json.dumps({"items": len(items)}))
+    return {"items": len(items)}
+
+
 def judged() -> dict:
     """The judge's answers with the reader's verdict replacing the judge's where the reader read
     (a field the judge failed, an UNSUPPORTED call); a control's catch is the judge's own."""
@@ -427,8 +448,21 @@ def judged() -> dict:
                 "caption_pass": sum(x["caption"] == "PASS" for x in group),
                 "measurement": dict(Counter(x["measurement"] for x in group)), "of": len(group)}
 
+    expected = {"swap": CONTROL_SWAP, "number": CONTROL_NUMBER, "planted": len(PLANTED), "c352": 4}
+    assert {k: v[1] for k, v in controls.items()} == expected, dict(controls)
+    checked = {}
+    answer = DATA / "judge/reader-controls/answer.json"
+    for a in json.loads(answer.read_text()) if answer.exists() else []:
+        k = key[a["sheet"]]
+        checked[a["sheet"]] = {"id": k["id"], "control": k["control"], "verdict": a["verdict"],
+                               "measurement": a["measurement"],
+                               "caught": a["verdict"] == "FAIL" or a["measurement"] == "UNSUPPORTED"}  # fmt: skip
     evidence = {
         "controls_caught_by_the_judge": dict(controls),
+        "controls_pass_bar": all(v[0] == v[1] for k, v in controls.items() if k != "c352"),
+        "reader_controls": {"rows": list(checked.values()),
+                            "caught": sum(r["caught"] for r in checked.values() if r["control"]),
+                            "of": sum(1 for r in checked.values() if r["control"])},
         "item5a_352_failed_descriptions": {"rows": failed4, "pass_bar": all(
             x["description"] == "PASS" and x["measurement"] != "UNSUPPORTED" for x in failed4)},
         "item5b_heldout": {"new": count(held_new), "old": count(held_old), "rows_new": held_new, "rows_old": held_old,
@@ -445,7 +479,8 @@ def judged() -> dict:
     return evidence
 
 
-COMMANDS = {"charts": charts, "sheets": sheets, "readers": readers, "judged": judged}
+COMMANDS = {"charts": charts, "sheets": sheets, "readers": readers, "reader-controls": reader_controls,
+            "judged": judged}  # fmt: skip
 
 if __name__ == "__main__":
     command, *rest = sys.argv[1:]

@@ -17,6 +17,69 @@
    3
   ]
  },
+ "controls_pass_bar": true,
+ "reader_controls": {
+  "rows": [
+   {
+    "id": "heldout/s-particles.jpg",
+    "control": "planted",
+    "verdict": "FAIL",
+    "measurement": "UNSUPPORTED",
+    "caught": true
+   },
+   {
+    "id": "s07-fab-it-oncall/assets/monitoring-dashboard-en.png",
+    "control": "c352",
+    "verdict": "FAIL",
+    "measurement": "UNSUPPORTED",
+    "caught": true
+   },
+   {
+    "id": "s04-litho-cd-spc/assets/line-space-topdown.jpg",
+    "control": "c352",
+    "verdict": "FAIL",
+    "measurement": "UNSUPPORTED",
+    "caught": true
+   },
+   {
+    "id": "heldout391/batch-b/b24.jpg",
+    "control": "planted",
+    "verdict": "FAIL",
+    "measurement": "UNSUPPORTED",
+    "caught": true
+   },
+   {
+    "id": "s03-wafer-defect-review/assets/sem-bridge.jpg",
+    "control": "c352",
+    "verdict": "FAIL",
+    "measurement": "UNSUPPORTED",
+    "caught": true
+   },
+   {
+    "id": "heldout/s-holes.jpg",
+    "control": "planted",
+    "verdict": "FAIL",
+    "measurement": "UNSUPPORTED",
+    "caught": true
+   },
+   {
+    "id": "p10-k8s-dashboard-zh/images/docs/ui-dashboard.png",
+    "control": "c352",
+    "verdict": "FAIL",
+    "measurement": "UNSUPPORTED",
+    "caught": true
+   },
+   {
+    "id": "s07-fab-it-oncall/assets/monitoring-dashboard-en.png",
+    "control": null,
+    "verdict": "PASS",
+    "measurement": "OK",
+    "caught": false
+   }
+  ],
+  "caught": 7,
+  "of": 7
+ },
  "item5a_352_failed_descriptions": {
   "rows": [
    {
