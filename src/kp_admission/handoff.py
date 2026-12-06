@@ -183,7 +183,9 @@ def _rewrite(r: Record, projection: Record, now: datetime) -> None:
     the summary read a record not yet rewritten by the same rule (handoff_declare._RECORDS)."""
     if r["generation"] == projection["generation"]:
         return
-    update = r["owed_since"] is not None and r["kind"] == "update"
+    # An owed update or redo is still owed as that: a redo must not become a fill the owner
+    # may acknowledge because its store already holds the revision.
+    kept = r["kind"] if r["owed_since"] is not None and r["kind"] in ("update", "redo") else None
     r["generation"], r["reset_unacked"], r["possibly_held"] = projection["generation"], True, True
     r["confirmed_generation"] = r["confirmed_seq"] = r["confirmed_offer"] = None
     r["confirmed_action"] = None
@@ -192,7 +194,7 @@ def _rewrite(r: Record, projection: Record, now: datetime) -> None:
     if r["target_canonical_revision_id"] is None:
         r["kind"] = "removal"
     else:
-        r["kind"] = "update" if update else "bulk"
+        r["kind"] = kept or "bulk"
     r["owed_since"] = r["owed_since"] or projection["reset_at"]
     r["next_offer_at"] = now
 
