@@ -16,6 +16,291 @@
 引用的寫法：「§7.4 Offers」指規格 §7.4 裡粗體標題 **Offers.** 那一段；「」裡是規格或 ADR 的原文；
 A1、B2、F8、G1 這類代號是 ADR-0018 的裁決。規格沒有定的地方，本文一律寫 **規格未定**，不自己補規則。
 
+## 第一部分：handoff 設計
+
+### 一段話說完
+
+平台記住每個 projection 該持有什麼、已經 ack 了什麼。projection 向平台要欠它的文件，做自己的工作，
+在每次寫入自己的儲存之前問平台一次這個寫入還能不能落地，寫入，然後回報。回報就是 ack。沒有 ack 的
+文件，平台會再交。projection 不存讀取位置、不存帳本、不存計數器（§7.4 開頭，A1、F3）。projection
+不再讀 Change Feed，也不回報 cursor（§7.4 The Change Feed，F3）。
+
+如果你熟 Temporal：平台的角色像一個 task queue 加上它的 ack，只是狀態存在平台自己的資料庫，沒有
+broker（A3）。你的 workflow 用 activity 呼叫平台的四個呼叫；Temporal 的重試是第一層，平台的再交是
+Temporal 也救不回來時的後備（B4）。
+
+### 誰保存什麼
+
+| 平台保存 | projection 保存 |
+|---|---|
+| 每個（projection、Document、Resource）一筆 handoff 紀錄：target、`seq`、generation、最後放行的寫入、最後的 ack、Served、目前的交付（§7.4 The record） | 自己的儲存（搜尋索引、Wiki 頁），以及它為切換或退回保留的資料副本 |
+| 每個 projection 的目前 generation、已套用的宣告、最後一次 `take` 的時間 | 沒有讀取位置、沒有 handoff 的帳本或計數器 |
+| 每份文件的 readiness 與它上次變化的時刻 `since`（§7.4 Readiness changes） | 自己的工作佇列、湊批、平行度（D3；ADR-0018「The unit and the parallelism are the projection's」） |
+
+平台不知道 projection 有幾份資料副本：沒有呼叫指名一份副本，也沒有切換、保留或退役副本的呼叫（C0）。
+Build 這個詞現在是 owner 自己的詞，handoff 不帶它（CONTEXT.md 的 Build）。
+
+### 用到的詞
+
+- **target**：projection 現在該持有什麼，由平台從目前狀態算出：文件沒被刪除、綁在這筆紀錄的
+  Resource、有目前的 Canonical Revision、而且 Source 的 Knowledge Profile 指名這個 projection 時，是那個
+  Canonical Revision；否則是 nothing（§7.4 The record，E5）。target 是 nothing 而 projection 可能還持有
+  時，欠的是一個移除。
+- **raise**：平台在 target 改變、或團隊宣告 Redo 時，把紀錄的 `seq` 加一，並存下對應的 target。
+- **`seq`**：ack 用它排序，不用版本排序：target 從 A 變 B 再變回 A 會有三個號碼，第一個 A 晚到的 ack
+  會被拒（#406 ABA）。
+- **generation**：每次 Reset 產生一個新的隨機值。比目前 generation 舊的紀錄算作被 reset。注意：規格
+  §5.6 另有一個「generation」，指同一個 `document_id` 刪除後重送產生的新文件；兩者無關。
+- **offer（交付）與 token**：`take` 交出的一份工作；token 是不透明字串，owner 原樣交回。
+- **confirm 與 write window**：寫入前的確認；答 `write` 時打開這筆紀錄的 write window，寫入要在裡面
+  落地，否則放棄。
+- **ack（acknowledgement）**：一個被接受的 `done`（或 `skipped`）。
+- **owed（欠著）**與 **possibly held（可能持有）**：由紀錄算出的兩個值，定義在第二部分 a 節。刪除判定
+  只看 possibly held。
+- **Served**：最後一個寫入 `done` 的版本；Source 看到的「serve」讀它。
+
+### 總覽
+
+```mermaid
+flowchart LR
+  S[Source] -->|submit and delete| API
+  subgraph PLATFORM[platform]
+    API[api] --- DB[(handoff records)]
+  end
+  subgraph OWNER[owner team]
+    W[worker, Temporal activities] --> ST[(owner store)]
+  end
+  W -->|1 take| API
+  W -->|2 read content| API
+  W -->|3 confirm| API
+  W -->|4 write| ST
+  W -->|5 report| API
+  API -->|rows, readiness, deleted| S
+```
+
+平台保存紀錄並回答四個呼叫；owner 的 worker 拉工作、讀內容、確認、寫自己的儲存、回報；Source 看到的
+狀態從紀錄算出。
+
+### 一份文件從 acceptance 到 acknowledged
+
+1. Source 送出文件，canonical processing 產生一個 Canonical Revision 並被接受（Canonical Acceptance）。
+2. 平台在同一個交易裡 raise 這份文件的紀錄：每個被指名的 projection 各一筆，target 是新的 Canonical
+   Revision（§7.4 The record「A change of a single Document (Canonical Acceptance, a deletion, a rebind)
+   raises its records in its own transaction」）。Knowledge Profile 的變更與 Redo 會影響很多文件，由
+   CronJob `kp-admission declare` 一份文件一個交易地走過去。
+3. 你的 worker 呼叫 `take`，拿到一個 offer：`token`、`document_uid`、`resource_id`、`action`（`write`）、
+   `kind`（`update`）、`source_revision_id`、`canonical_revision_id`。移除先交，然後日常更新，最後是大量
+   工作（C5）。從這時開始算 `wait_s`。
+4. worker 用 §5.9 的路由讀那一版的內容，做自己的工作。工作比 `wait_s` 久時送 `working`，平台多等一個
+   `wait_s`；`stage` 與 `progress` 會出現在 Source 看到的列的 `details`。
+5. 寫入之前，worker 呼叫 `confirm`。答 `write` 時帶 `write_within_s`：寫入的期限是**送出** `confirm` 的
+   時刻加上它，所以回答慢只會讓期限變短。
+6. worker 在期限內寫入自己的儲存，或放棄寫入。
+7. worker 回報 `done`。這是 ack：紀錄不再欠；Served 變成這一版；Source 看到的列變成 `served`；文件的
+   readiness 重算。
+
+刪除走同一條路：刪除被記下時，每筆紀錄的 `seq` 被 raise，target 變成 nothing；移除排在最前面交出；
+worker 先 `confirm`（移除也要），清掉每一份副本裡的這份文件，回報 `done`。當沒有任何 projection 的
+任何紀錄 possibly held，平台判定刪除完成，文件顯示 `deleted`（§8）。
+
+第二部分 a 節是這條路的完整狀態表；b 節是一份交付從拿到到結束的每種結果。
+
+### 「再交一次」是什麼意思
+
+一筆還欠著的紀錄，在這些情況下會再交出（每次是新的 offer、新的 token，可能交給另一個 worker）：
+
+| 情況 | 什麼時候再交 | 規格 |
+|---|---|---|
+| due time 到了沒有回報 | 算一次連續失敗，重試間隔過後 | §7.4 Silence |
+| 回報 `failed` | k 次連續失敗後，不早於 30 秒 × 2^(k−1)，最多 1 小時（移除 5 分鐘）；沒有次數上限，第 5 次時平台發警示 | §7.4 Reports，B6 |
+| write window 結束沒有回報 | 同 due time 到了；紀錄仍 possibly held | §7.4 Silence |
+| 還沒 `confirm` 時 target 變了 | 立刻，帶最新的 target；舊 token 之後得到 `discard` | §7.4 Confirmations |
+| worker 停機期間 target 變了好幾次 | 只交一次，帶最新的 target | §7.4 Offers（F3） |
+| 回報被 `refused` | 紀錄仍欠，照常再交 | §7.4 Reports |
+| Reset | 全部，包含移除 | §7.4 Declarations |
+| Redo | target 是版本的全部，以 `redo`；不含移除 | §7.4 Declarations |
+
+再交的意義：
+
+- **一次只有一個寫入**，不是一次只有一個計算。等待時限到了而第一個 worker 還在做時，兩個 worker 可能
+  計算同一份文件，只有一個被允許寫入（§7.4 When the platform is down or a call is lost，A2）。
+- **舊的 token 不一定作廢。** 等待時限過了，舊持有者的 token 在 `seq` 與 generation 不變時仍可
+  `confirm`；誰先問到 `write`，誰寫（第二部分 b7、c2）。
+- **再交的成本是一次讀自己的儲存。** 同一版再交而 `kind` 不是 `redo` 時，owner 讀到儲存已經有那一版，
+  就不重做昂貴的工作，但**仍然先 `confirm` 再 `done`**（§7.4 Reports「A store that already holds the
+  target still asks first, then reports」）。
+- **`redo` 不跳過。** `redo` 來自宣告的 Redo，owner 不因為儲存已經有那一版就跳過（§7.4 Offers 的 `kind`）。
+
+### 團隊自己要做的
+
+**上線前登記。** projection 用自己的 service credential 呼叫，登記在 `KP_PIPELINES`（§7.3），`track` 是
+projection 的名稱；內容讀取用的身分登記在 `KP_AUTHZ_PEP_CREDENTIALS`（§7.4 Identity and
+registration）。登記另外帶三個 projection 自己的值：`wait_s`、`removal_wait_s`、`write_window_s`
+（數值表）。少了它們，或 `write_window_s` 超過 300，`api` 拒絕啟動。改值是對平台的部署 repo 發 pull
+request。`start_deadline_s`、`update_interval_s`、`stages` 不適用於 projection；在 #415 移除舊協定之前，
+projection 的登記同時帶舊協定的欄位與這三個值（§7.3）。先登記並開始 `take`，再把 projection 加進
+Knowledge Profile：沒登記或沒部署的 projection 會讓要求它的每個 request 一直 `processing`，而且什麼都
+不顯示（§7.2）。
+
+**owner 的義務。** 平台看不到這些被違反；每一條都是團隊的（§7.4 The owner's obligations）：
+
+| 義務 | 規格 |
+|---|---|
+| 得到 `write` 之後，寫入在期限前落地，否則放棄 | 「After a `write` answer, the write lands before its deadline or is abandoned (F1).」 |
+| 一份文件的新內容，只在那份文件自己的交付被 `confirm` 之後才進儲存；晚到的發布不把被移除的文件寫回去 | 「a late publish does not write a removed Document back (F2)」 |
+| `done` 對那份文件為真：projection 從它提供的一切都反映那一版。一次處理多份文件的 run，在整個 run 完成時才 ack | 「A run of several Documents acknowledges them when it is wholly complete (D1).」 |
+| 為了別份文件的變更重新生成的頁，保留失敗那份文件的舊內容（從團隊自己的儲存拿）；被移除的文件除外 | 「never a removed Document's (D2)」 |
+| 移除把文件從團隊持有的每一份資料副本清掉，包括為退回保留的副本，而且只清移除所指的 Resource 底下的：同一份文件在別的 Resource 下的留著 | 「A removal clears the Document from every copy of its data the team holds」 |
+| 儲存從備份還原之後宣告 Reset；程式錯誤造成不實的 ack，修好程式後宣告 Reset | 「A store restored from a backup is followed by a Reset」 |
+| 一次一個處理，結果等於處理一次：平台給一筆紀錄一次一個交付、一個 write window；結果是 owner 的 | 「One processing at a time with a result equal to one processing (A2)」 |
+
+規格在別處另外要求 owner 做的：
+
+- 讀交付的內容時遇到 `410` 或 `503` `CONTENT_MISSING`，回報 `failed`（§5.9 的 2026-12-06 註記，G2）。
+- 等待時限要涵蓋湊批的時間；涵蓋不了就送 `working`（ADR-0018 D3「The registered wait covers the batch
+  window, or the team reports "still working".」）。
+- 刻意不寫一份文件時回報 `skipped`；會由 owner 解決的失敗回報 `failed`。一個永遠不寫某份文件、又不回報
+  `skipped` 的 projection，讓那個 request 一直 `processing`（§5.5）。
+- `discard` 之後不回報 `failed`：紀錄反正會再交（§7.4 Reports）。
+- 宣告 Redo 之前先部署新程式（§7.4 Declarations）。
+- 從備份還原時，關閉查詢端、還原儲存、宣告 Reset、確認 summary 的 `declarations.reset` 顯示這個編號，
+  `reset_pending` 為 0 時再開放查詢端；關閉與開放是團隊自己的動作（§7.4 Declarations）。
+- 退役之前銷毀這個 projection 的儲存；沒有任何東西檢查這一點（§7.4 Declarations，F4）。
+
+### 平台從不檢查的
+
+- **儲存的內容。** 平台不要求列出儲存、不比對 digest（B1′）。ack 就當作儲存的真相；`deleted` 只和
+  projection 的回報一樣真（§8）。
+- **資料副本與切換。** 平台不知道你保留了幾份副本，看不到一份忘了清掉被移除文件的副本，也看不到在新
+  副本補齊之前就做的切換（ADR-0018 Consequences）。
+- **寫入是否在 window 內落地**（F1）、**晚到的發布是否寫回被移除的文件**（F2；平台不收、不檢查頁上
+  有哪些文件）、**退役前儲存是否已銷毀**（F4）。這三條被違反時平台看不到（ADR-0018 Consequences）。
+- **`done` 對那份文件是否為真**（D1′）。
+- **是否湊批、一個 Resource 的頁是否一起變**（D3、D4）。
+- **方法變更的核准或驗證證據**（C4）。
+- **stage 名稱與錯誤原因**：平台不解讀 owner 定義的 stage（§5.5「the platform does not interpret
+  them」）與錯誤原因（CONTEXT.md 的 Projection Status Report）。
+
+所以不實的 ack 是由人發現的，不是平台（ADR-0018 Consequences「A wrong acknowledgement is found by
+people, not by the platform.」）。補救是修好程式再宣告 Reset（F8）。
+
+### 兩個宣告：Reset 與 Redo
+
+| | Reset | Redo |
+|---|---|---|
+| ack | 全部作廢 | 仍然為真 |
+| 再交什麼 | 每筆紀錄，**包含移除**；寫入以 `bulk`（已經欠日常更新的保持 `update`），移除以 `removal` | target 是版本的每筆紀錄，以 `redo`；**不含移除** |
+| 儲存已經正確的 | `confirm` 再 ack，不重做 | owner 照樣重做（`redo` 不跳過） |
+| 用在 | 儲存從備份還原；程式錯誤讓 ack 不實（例如被移除的文件留在保留的副本裡、被晚到的發布寫回去），修好程式之後 | 相容的方法變更就地重做；補齊一份新的資料副本（C6） |
+| Source 看到的 | 不變（G1）；還沒判定的刪除重新等待（F5） | 不變（C6） |
+| 刪除判定 | 這個 projection 的紀錄全部 possibly held，直到重新 ack | 照常 |
+| 呼叫 | `POST /handoff/v1/resets` | `POST /handoff/v1/redos`；先看 summary 的 `redo_count` |
+
+不要用 Redo 修一個不實的 ack：Redo 不再交移除，留在副本裡的已移除文件不會被清掉（F8）。換到新副本
+的團隊，等 summary 的 `raising` 與 `owed.redo` 都是 0 再切換（§7.4 Declarations）。兩個宣告都帶一個
+團隊自己往上加的整數，重複送同一個號碼不會套用兩次。
+
+### 平台的 restore 與退役
+
+**平台資料庫的 restore**（平台維運宣告：值 `KP_HANDOFF_DECLARATIONS` 的 `restore`，由 CronJob
+`kp-admission declare` 每分鐘套用）：
+
+- 等於對每個 projection 做一次 Reset（§7.4 Declarations）。
+- 從資料庫還原到 CronJob 套用之間，還原的資料庫看不出遺失，所以 `/handoff/v1/` 回 `503`
+  `UNAVAILABLE`，`enforce` 不判定任何刪除。
+- 每次套用產生新的 generation，rewind 之前發出的 token 不會再被接受。
+- 套用之後，每個團隊比對 summary 的 `declarations` 與自己最後的編號，把 rewind 弄丟的 Redo 再宣告一次。
+- 一次 failover 遺失了已回答的寫入，就是一次 rewind，要宣告為 restore（§7.4 When the platform is down
+  or a call is lost）。
+- 已知的限制：在備份時間點之後建立的文件或 rebind，還原的資料庫不知道，它們的紀錄跟著遺失，沒有東西會
+  交出它們的移除，projection 可能留著一份副本。restore 怎麼找出這種副本還沒決定，交給 restore 演練
+  （#78）。
+
+**退役**（平台維運宣告：值 `KP_HANDOFF_DECLARATIONS` 的 `retire`）：
+
+- 不拉的 projection 不會自動退役（F4）。它有欠的工作而 15 分鐘沒有 `take` 時，平台發警示；它持有的
+  文件的刪除一直 `deleting`（§7.4 Silence）。
+- 團隊先銷毀這個 projection 的儲存，再由平台維運宣告退役；沒有東西檢查儲存是否已銷毀。
+- 還有 Knowledge Profile 指名它時，退役不套用。
+- 套用時，它的紀錄被移除，它擋住的刪除在下一次判定時判。紀錄（包括被移除文件的）一直保留到退役；v1
+  不清除任何紀錄（§7.4 Retention）。
+
+### 平台停機或呼叫遺失時
+
+依 §7.4 When the platform is down or a call is lost：
+
+- api 停機時，projection 拿不到交付、也拿不到 `write`：不會寫錯，只是工作延遲。
+- `take` 的答案遺失：那些交付等滿等待時限後再交。
+- `confirm` 的答案遺失：用同一個 token 再問。
+- 回報遺失：再送一次；每種回報都可以安全重送。
+- worker 當掉：回來時沒有狀態，拿新的交付就好；寫入儲存之前遺失的昂貴結果會再做一次。
+
+### Source 看到什麼
+
+Source 看到的狀態由紀錄算出，owner 不用自己算；完整的表在第二部分 e 節，而且**還沒實作**。要點：
+
+- `process` request 的每個 projection 一列：`served`、`skipped`、`failed`、`waiting`；`waiting` 被判定
+  stalled 時帶 `PROGRESS_STALLED`。每一列都 final 時 request 結清為 `succeeded`；`failed` 不是 final。
+- 文件的 readiness 依序是 `not_ready`、`canonical_ready`、`partially_ready`、`ready_stale`、`ready`，
+  刪除時 `deleting`，判定完成後 `deleted`。
+- **Reset 不改變 Source 看到的列與 readiness**（G1），已顯示 `deleted` 的維持 `deleted`（F5）；但**還沒
+  判定的刪除**會重新等待，它的 `delete` request 的列顯示這一點（§5.5，§7.4 What a Source sees）。
+- 列的 `details` 是你最後一次 `working` 送的 `stage` 與 `progress`；錯誤區塊裡 Source 看得到
+  `domain`、`reason`、`message`、`retryable`、`metadata.cause`、`occurred_at`，`message` 只有在 `cause` 是
+  `source` 時才是你寫的（§5.5）。
+
+### 數值
+
+| 值 | 數值 | 狀態 | 規格 |
+|---|---|---|---|
+| `wait_s`：寫入的交付等回報多久 | 預設 1800 秒，projection 登記 | 暫定，到 #99 為止 | §7.4 Identity and registration，§11 |
+| `removal_wait_s`：移除的交付等回報多久 | 預設 120 秒，projection 登記；要短到能達成 §8 的清理目標 | 暫定，到 #99 為止 | 同上 |
+| `write_window_s`：`write` 之後寫入要落地的時間 | 預設 60 秒，最多 300 秒，projection 登記 | 暫定，到 #99 為止；上限 300 由 `api` 啟動時檢查 | 同上 |
+| 失敗後的重試間隔 | 30 秒 × 2^(k−1)，寫入最多 1 小時、移除最多 5 分鐘；沒有次數上限 | 暫定（§11「provisional until #99」） | §7.4 Reports，§11 |
+| `working` 能延長的總時間 | 沒有上限；一份交付超過 24 小時時發警示 | 沒有上限是裁決（B5）；24 小時暫定 | §7.4 Still working，§11 |
+| 連續失敗警示 | 第 5 次 | 暫定 | §7.4 Reports，§11 |
+| 不拉的警示 | 有欠的工作而 15 分鐘沒有 `take` | 暫定 | §7.4 Silence，§7.2，§11 |
+| 每次呼叫的數量 | `limit`、token、項目各 1 到 1000；token 最多 512 字元 | 沒有標為暫定 | §7.4，§11 |
+| `kp-admission declare` 與 `enforce` | 每分鐘一次 | 沒有標為暫定 | §7.4 Declarations，§8 |
+| 刪除判定完成的目標 | 10 分鐘 | *unmeasured*；10 分鐘後 `delete` request 帶 `DELETION_STALLED` | §8，§5.5，§11 |
+| projections 階段的時間上限 | 沒有設定；在設定之前，那個 stall 條件永遠不成立 | 未設定（ADR-0017 Open） | §7.2 |
+| handoff 紀錄保留 | 到 projection 退役為止；v1 不清除 | 清除是 #264 的事，在 pilot 之後 | §7.4 Retention，§11 |
+
+### 規格未定的地方
+
+下面這些地方規格沒有定，本文不補規則。實作票（多半是 #412 與 #413）定案之前，owner 的程式不要依賴
+其中任何一種答案。
+
+1. **Reset 之後紀錄被改寫到新 generation 時，什麼讓它繼續算作被 reset。** 規格說舊 generation 的紀錄
+   「counts as reset: possibly held, nothing acknowledged, owed」，也說紀錄「are rewritten under the new
+   generation as they are next touched」，沒有說改寫後的 possibly held 怎麼算（例如被改寫後以 `skipped`
+   結清的紀錄）。
+2. **`reset_pending` 怎麼算 Reset 之後才建立的紀錄。** 這會影響從備份還原的團隊什麼時候能重新開放查詢端。
+3. **「owed longest first」在第二次 raise 之後從什麼時候算**（§7.4 Offers 的排序）。
+4. **平台重新處理（`initiator: platform`）產生的新 Canonical Revision 以哪個 `kind` 交付**：`update`
+   還是 `bulk`。
+5. **答案的格式。** `working` 與 `report` 的結果項目是物件還是字串；`refused` 的原因放在哪個欄位；
+   `applied` 為 false 時的 `records`；`write_within_s` 是整數還是小數。
+6. **`confirm` 時現在算出的 target 與紀錄存的不同（平台還沒 raise 它）**：答案是 `discard`，但那份交付
+   是否結束、紀錄是否在 raise 之前一直被交出又被 `discard`。
+7. **`KP_HANDOFF_DECLARATIONS` 不存在，或 `restore` 低於已套用的編號時**平台怎麼做。
+8. **`working` 沒帶 `stage` 或 `progress` 時**，列的 `details` 是清空還是保留上一次的值。
+9. **Reset 之前已放行的 token 在自己的 window 裡再 `confirm`**：一句說「answers `write` again while
+   its window is open」，另一句說舊 generation 的 token「gets `discard`」（第二部分 c 節）。
+10. **token 簽章金鑰的輪替**：輪替時還在外面的 token 會不會讓整個呼叫變成 `400`。
+11. **上線時紀錄的初始狀態**：協定上線時，已經被 projection 寫進儲存的文件，紀錄由誰建立、建成什麼
+    （已 ack、可能持有，或從沒持有）。這決定第一批交付與第一批刪除判定。
+12. **已放行的 token 在自己的 window 結束後再 `confirm`**：答案表的 `write` 條件可能全部成立，但規格
+    沒有專門的句子（第二部分 b22）。
+13. **一個 `done` 同時是較低的 `seq` 又從沒被放行**：回 `ignored` 還是 `refused`（第二部分 c 節）。
+14. **`skipped` 一個移除、而 token 又是舊 generation**：回 `refused` 還是 `ignored`。
+15. **`done` 是否提早結束 write window**（第二部分 a11）。
+16. **退役之後還在外面的 token** 得到什麼答案。
+17. **已經欠日常更新的紀錄遇到 Redo** 時以哪個 `kind` 交付（反方向，先 Redo 後日常更新，規格說是
+    `update`）。
+18. **SDK 的 `skipped(reason, cause)`、`failed(reason)` 怎麼填 §7.3 錯誤區塊**的 `domain`、`message`、
+    `retryable`（第三部分名稱對照表）。
+
 ## 第二部分：狀態機
 
 每個機器先有表格，再有圖。表格每一列有編號（a1、b3……），圖上每一條邊只標列號，圖不帶表格以外的
