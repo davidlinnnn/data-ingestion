@@ -479,7 +479,157 @@ def judged() -> dict:
     return evidence
 
 
+# --- PDF captions and descriptions judged with the page (main line, after the first judge) ------
+
+PDF_JUDGE = DATA / "judge-pdf"
+PDF_CONTROLS = 3  # swap and number controls each, on the new answers
+
+
+def pdf_sheets() -> dict:
+    """The 18 PDF targets, both arms (#400's final answers, #211's run 1), each sheet with the
+    crop and the page the method read; 3 swap and 3 number controls on the new answers. Blind,
+    shuffled with seed 401, never two sheets of one target in a pack; hashes checked."""
+    r = runner()
+    final = answers("final")
+    r211 = {}
+    for p in r.R211.glob("*.json"):
+        a = json.loads(p.read_text())
+        r211[a["label"]] = (a.get("parsed") or {}).get("content")
+    entries = []
+    for e in r.pdf_sample():
+        for source, content in (("final", final.get(e["id"])), ("211", r211.get(e["id"]))):
+            entries.append({"id": e["id"], "source": source, "control": None,
+                            "image": str(e["files"][0]), "sha256": e["sha256"][0],
+                            "page": str(e["files"][1]), "page_sha256": e["sha256"][1],
+                            "caption": (content or {}).get("caption"),
+                            "description": (content or {}).get("description")})  # fmt: skip
+    base = [x for x in entries if x["source"] == "final"]
+    for k in range(PDF_CONTROLS):  # another target's fields, from a different page
+        x = base[(5 * k + 1) % len(base)]
+        other = next(o for o in base[(5 * k + 10) % len(base):] + base if o["page_sha256"] != x["page_sha256"])
+        entries.append(dict(x, caption=other["caption"], description=other["description"], control="swap"))
+    k, i = 0, 2
+    while k < PDF_CONTROLS and i < 2 * len(base):
+        x = base[i % len(base)]
+        m = re.search(r"(?<![\w.])\d+(?![\w.])", x["description"] or "")  # a standalone number
+        if m and not any(o["control"] == "number" and o["id"] == x["id"] for o in entries):
+            changed = x["description"][: m.start()] + str(int(m.group()) + 7) + x["description"][m.end():]
+            entries.append(dict(x, description=changed, control="number"))
+            k += 1
+            i = 5 * k + 2
+        else:
+            i += 1
+    assert Counter(e["control"] for e in entries) == {None: 36, "swap": 3, "number": 3}
+    random.Random(SEED + 1).shuffle(entries)
+    for n, e in enumerate(entries):
+        e["sheet"] = f"P{n + 1:03d}"
+    packs: list[list[dict]] = []
+    for e in entries:
+        for p in packs:
+            if len(p) < PACK and all(x["id"] != e["id"] for x in p):
+                p.append(e)
+                break
+        else:
+            packs.append([e])
+    assert sorted(e["sheet"] for p in packs for e in p) == sorted(e["sheet"] for e in entries)
+    for p in packs:
+        assert len({e["id"] for e in p}) == len(p)
+        for e in p:
+            assert hashlib.sha256(Path(e["image"]).read_bytes()).hexdigest() == e["sha256"], e["image"]
+            assert hashlib.sha256(Path(e["page"]).read_bytes()).hexdigest() == e["page_sha256"], e["page"]
+    (PDF_JUDGE / "packs").mkdir(parents=True, exist_ok=True)
+    key = {}
+    for n, p in enumerate(packs, 1):
+        blind = [{k: e[k] for k in ("sheet", "page", "page_sha256", "image", "sha256", "caption", "description")}
+                 for e in p]  # fmt: skip
+        (PDF_JUDGE / "packs" / f"{n:02d}.json").write_text(json.dumps(blind, ensure_ascii=False, indent=1))
+        for e in p:
+            key[e["sheet"]] = {"id": e["id"], "source": e["source"], "control": e["control"], "pack": n}
+    (PDF_JUDGE / "key.json").write_text(json.dumps(key, indent=1))
+    summary = {"sheets": len(entries), "packs": len(packs), "sizes": [len(p) for p in packs]}
+    print(json.dumps(summary))
+    return summary
+
+
+def pdf_answers() -> tuple[dict, dict, dict]:
+    key = json.loads((PDF_JUDGE / "key.json").read_text())
+    sheets_ = {e["sheet"]: e for p in sorted((PDF_JUDGE / "packs").glob("*.json")) for e in json.loads(p.read_text())}
+    found = {a["sheet"]: a for p in sorted((PDF_JUDGE / "answers").glob("*.json")) for a in json.loads(p.read_text())}
+    assert set(found) == set(key), f"sheets without an answer: {sorted(set(key) - set(found))}"
+    return key, sheets_, found
+
+
+def pdf_readers() -> dict:
+    """The reader's items: every field the judge failed on a non-control sheet, every control
+    the judge missed; with the page and the crop, blind, hashes checked."""
+    key, sheets_, found = pdf_answers()
+    todo = []
+    for sheet, k in sorted(key.items()):
+        a = found[sheet]
+        if k["control"]:
+            if not (a["description"] == "FAIL" or (k["control"] == "swap" and a["caption"] == "FAIL")):
+                todo.append((sheet, "description"))
+            continue
+        todo += [(sheet, f) for f in ("caption", "description") if a[f] == "FAIL"]
+    items = [{"sheet": s_, "field": f, **{k: sheets_[s_][k] for k in ("page", "page_sha256", "image", "sha256")},
+              "text": sheets_[s_][f]} for s_, f in todo]  # fmt: skip
+    for item in items:
+        assert hashlib.sha256(Path(item["image"]).read_bytes()).hexdigest() == item["sha256"]
+        assert hashlib.sha256(Path(item["page"]).read_bytes()).hexdigest() == item["page_sha256"]
+    out = PDF_JUDGE / "reader-packs"
+    out.mkdir(parents=True, exist_ok=True)
+    for n in range(0, len(items), PACK):
+        (out / f"{n // PACK + 1:02d}.json").write_text(json.dumps(items[n : n + PACK], ensure_ascii=False, indent=1))
+    print(json.dumps({"items": len(items), "packs": -(-len(items) // PACK)}))
+    return {"items": len(items)}
+
+
+def pdf_judged() -> dict:
+    """The bar posted on #400: new captions and new descriptions each pass at least as many of
+    the 18 as #211's arm in the same packs. The reader's verdict replaces a judge FAIL it read;
+    a control's catch is the judge's own."""
+    key, _, found = pdf_answers()
+    reader = {}
+    for p in sorted((PDF_JUDGE / "reader").glob("*.json")):
+        for a in json.loads(p.read_text()):
+            reader[(a["sheet"], a["field"])] = a
+    rows, controls = [], defaultdict(lambda: [0, 0])
+    for sheet, k in key.items():
+        a = found[sheet]
+        if k["control"]:
+            controls[k["control"]][0] += a["description"] == "FAIL" or (k["control"] == "swap" and a["caption"] == "FAIL")
+            controls[k["control"]][1] += 1
+            continue
+        row = {"id": k["id"], "source": k["source"]}
+        for field in ("caption", "description"):
+            read = reader.get((sheet, field))
+            row[f"{field}_judge"] = a[field]
+            row[field] = read["verdict"] if read and a[field] == "FAIL" else a[field]
+            row[f"{field}_errors"] = [] if row[field] == "PASS" else (read or a).get(
+                "errors" if read else f"{field}_errors", [])
+        rows.append(row)
+    assert {k: v[1] for k, v in controls.items()} == {"swap": PDF_CONTROLS, "number": PDF_CONTROLS}
+    labels = {e["id"]: e["gold_index"] for e in runner().pdf_sample()}
+    for row in rows:
+        row["gold_index"] = labels[row["id"]]
+    count = {src: {f: sum(r[f] == "PASS" for r in rows if r["source"] == src) for f in ("caption", "description")}
+             for src in ("final", "211")}  # fmt: skip
+    assert all(sum(r["source"] == src for r in rows) == 18 for src in ("final", "211"))
+    evidence = {
+        "replaces": "evidence-judge.json pdf_new and pdf_211_run1 (crop-only judge)",
+        "controls_caught_by_the_judge": dict(controls),
+        "controls_pass_bar": all(v[0] == v[1] for v in controls.values()),
+        "pass": count,
+        "pass_bar": all(count["final"][f] >= count["211"][f] for f in ("caption", "description")),
+        "fails": sorted((r for r in rows if r["caption"] == "FAIL" or r["description"] == "FAIL"),
+                        key=lambda r: (r["gold_index"], r["source"])),
+    }  # fmt: skip
+    (HERE / "evidence-judge-pdf.json").write_text(json.dumps(evidence, indent=1, ensure_ascii=False) + "\n")
+    return evidence
+
+
 COMMANDS = {"charts": charts, "sheets": sheets, "readers": readers, "reader-controls": reader_controls,
+            "pdf-sheets": pdf_sheets, "pdf-readers": pdf_readers, "pdf-judged": pdf_judged,
             "judged": judged}  # fmt: skip
 
 if __name__ == "__main__":
@@ -490,6 +640,6 @@ if __name__ == "__main__":
         pilot(rest[0])
     else:
         result = COMMANDS[command]()
-        if command in ("charts", "judged"):
+        if command in ("charts", "judged", "pdf-judged"):
             print(json.dumps({k: v.get("pass_bar") if isinstance(v, dict) else v
                               for k, v in result.items()}, default=str)[:3000])  # fmt: skip
