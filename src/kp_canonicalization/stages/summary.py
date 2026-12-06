@@ -45,8 +45,8 @@ from kp_canonicalization.stages.enrich_vlm import Sends, register_transient
 Steps = dict[str, dict[str, int]]
 STORE_CALLS_IN_FLIGHT = 16  # excerpt writes, chunk-result or receipt reads at once, per Activity
 # #374: a child workflow's chunk Activities, about 5 history events each (docs/validation/374):
-# about 5,000 events a child, below Temporal's 10,240 warning, and 2 children at the 5 MB limit
-# (#402: its shapes plan at most 1,064 chunks).
+# about 5,000 events a child, below Temporal's 10,240 warning, and at most 2 children in #402's
+# 5 MB shapes (1,064 chunks the most).
 CHUNKS_PER_CHILD = 1000
 # #389: a progress report at most every 10 minutes while chunks complete, so that a running
 # summary reports within canonical processing's update_interval_s (1800 s, admission spec §7.3).

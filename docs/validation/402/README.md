@@ -201,6 +201,10 @@ read-back digests match, and a burst runs four parses at once.
 
 ## Rerun
 
+The offline tables were computed on `dev` at 9e2d1c84 with this branch's changes. A later change to
+the summary method (its prompts, `planned()`, `SENTENCE_SIZE`) needs them rerun before they are quoted.
+
+
 ```sh
 scripts/heavy-lock 402-e2e -- .venv/bin/python docs/validation/402/e2e.py OUT single zh-single burst zh-burst   # about 16 minutes
 .venv/bin/python docs/validation/374/artifact_parse.py PART_FILE CONTENT_SHA256
