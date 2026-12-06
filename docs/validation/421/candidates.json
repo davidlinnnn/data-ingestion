@@ -1,0 +1,515 @@
+{
+ "calibration": {
+  "doc": "manual-375",
+  "bytes": 284057,
+  "sha256": "396e7ec6a2d10d1aa61ae59624cde528b360c909bacc0981a845cb092b00b3ce",
+  "cjk_language": "en",
+  "plan": {
+   "sections": 127,
+   "merged": 101,
+   "skipped": 17,
+   "summarized_size": 212391,
+   "chunks": 33,
+   "split_sections": 3,
+   "section_reduces": 0,
+   "planned": {
+    "chunk": 544,
+    "overview": 159,
+    "total": 703
+   },
+   "statements_planned": 193,
+   "overview_target": 20,
+   "budget_s": 900,
+   "overview_share_s": 228,
+   "due_offset_s": 1428
+  },
+  "dry_outcome": "success",
+  "dry_sends": 202,
+  "condensing": {
+   "levels": 1,
+   "requests": 2,
+   "statements": 20
+  },
+  "estimate": {
+   "requests": 249,
+   "input": 360650,
+   "output": 50629,
+   "chunk": {
+    "requests": 197,
+    "input": 295536,
+    "output": 41500,
+    "usd": 1.0061
+   },
+   "overview": {
+    "requests": 52,
+    "input": 65114,
+    "output": 9129,
+    "usd": 0.2215
+   },
+   "usd": 1.2276,
+   "largest": {
+    "step": "overview reduce",
+    "tokens": 9967
+   }
+  },
+  "spent": {
+   "requests": 158,
+   "input": 405726,
+   "output": 54340,
+   "usd": 1.3549
+  },
+  "spent_over_estimate": 1.104
+ },
+ "candidates": [
+  {
+   "doc": "trpl-zh-cn",
+   "bytes": 1109942,
+   "sha256": "7c7d39cfc30e074cc9274f10c78ab2b043d223626f552b4668863ce89c57269b",
+   "cjk_language": "zh",
+   "plan": {
+    "sections": 514,
+    "merged": 30,
+    "skipped": 0,
+    "summarized_size": 1271861,
+    "chunks": 205,
+    "split_sections": 5,
+    "section_reduces": 0,
+    "planned": {
+     "chunk": 2918,
+     "overview": 690,
+     "total": 3608
+    },
+    "statements_planned": 1097,
+    "overview_target": 35,
+    "budget_s": 2262,
+    "overview_share_s": 800,
+    "due_offset_s": 3362
+   },
+   "dry_outcome": "success",
+   "dry_sends": 1129,
+   "condensing": {
+    "levels": 3,
+    "requests": 32,
+    "statements": 336
+   },
+   "estimate": {
+    "requests": 1402,
+    "input": 3097136,
+    "output": 332268,
+    "chunk": {
+     "requests": 923,
+     "input": 2132349,
+     "output": 237525,
+     "usd": 6.6399
+    },
+    "overview": {
+     "requests": 479,
+     "input": 964787,
+     "output": 94743,
+     "usd": 2.877
+    },
+    "usd": 9.517,
+    "largest": {
+     "step": "overview reduce",
+     "tokens": 14938
+    },
+    "usd_calibrated": 10.5068
+   },
+   "language": "zh-Hans",
+   "repository": "KaiserY/trpl-zh-cn",
+   "commit": "db594d9c100ad8fe3ad90fb2afdfcaf47c9c0733",
+   "licence": "MIT",
+   "eligible": {
+    "size_0.8_to_1.2_MB": true,
+    "estimate_at_most_usd_5": false,
+    "condenses": true
+   }
+  },
+  {
+   "doc": "docker-practice",
+   "bytes": 864621,
+   "sha256": "8d8839ce12dd0127cd138d32e7e327060f7196c412ae44b715912f540f0fc7e1",
+   "cjk_language": "zh",
+   "plan": {
+    "sections": 548,
+    "merged": 979,
+    "skipped": 320,
+    "summarized_size": 642593,
+    "chunks": 92,
+    "split_sections": 1,
+    "section_reduces": 0,
+    "planned": {
+     "chunk": 1946,
+     "overview": 501,
+     "total": 2447
+    },
+    "statements_planned": 653,
+    "overview_target": 30,
+    "budget_s": 1435,
+    "overview_share_s": 598,
+    "due_offset_s": 2332
+   },
+   "dry_outcome": "success",
+   "dry_sends": 859,
+   "condensing": {
+    "levels": 2,
+    "requests": 17,
+    "statements": 170
+   },
+   "estimate": {
+    "requests": 1028,
+    "input": 1575812,
+    "output": 217070,
+    "chunk": {
+     "requests": 769,
+     "input": 1096413,
+     "output": 165797,
+     "usd": 3.8508
+    },
+    "overview": {
+     "requests": 259,
+     "input": 479399,
+     "output": 51273,
+     "usd": 1.4715
+    },
+    "usd": 5.3223,
+    "largest": {
+     "step": "overview reduce",
+     "tokens": 14364
+    },
+    "usd_calibrated": 5.8758
+   },
+   "language": "zh-Hans",
+   "repository": "yeasy/docker_practice",
+   "commit": "fa7738760931e6b5835b139373d8aa965bdc9523",
+   "licence": "CC-BY-NC-SA-4.0",
+   "eligible": {
+    "size_0.8_to_1.2_MB": true,
+    "estimate_at_most_usd_5": false,
+    "condenses": true
+   }
+  },
+  {
+   "doc": "rust-book-en",
+   "bytes": 1214179,
+   "sha256": "1a52d334db7363d27bae371faa246aa06e06214f5607430240a3d37bd6fd42fd",
+   "cjk_language": "en",
+   "plan": {
+    "sections": 487,
+    "merged": 55,
+    "skipped": 0,
+    "summarized_size": 981764,
+    "chunks": 148,
+    "split_sections": 2,
+    "section_reduces": 0,
+    "planned": {
+     "chunk": 2403,
+     "overview": 581,
+     "total": 2984
+    },
+    "statements_planned": 884,
+    "overview_target": 33,
+    "budget_s": 1824,
+    "overview_share_s": 684,
+    "due_offset_s": 2808
+   },
+   "dry_outcome": "success",
+   "dry_sends": 736,
+   "condensing": {
+    "levels": 1,
+    "requests": 6,
+    "statements": 60
+   },
+   "estimate": {
+    "requests": 931,
+    "input": 1554302,
+    "output": 197391,
+    "chunk": {
+     "requests": 812,
+     "input": 1368481,
+     "output": 176409,
+     "usd": 4.5011
+    },
+    "overview": {
+     "requests": 120,
+     "input": 185821,
+     "output": 20981,
+     "usd": 0.5815
+    },
+    "usd": 5.0825,
+    "largest": {
+     "step": "overview reduce",
+     "tokens": 14425
+    },
+    "usd_calibrated": 5.6111
+   },
+   "language": "en",
+   "repository": "rust-lang/book",
+   "commit": "c976903459e37407cfa6964530ea3469957b3549",
+   "licence": "MIT OR Apache-2.0",
+   "eligible": {
+    "size_0.8_to_1.2_MB": false,
+    "estimate_at_most_usd_5": false,
+    "condenses": true
+   }
+  },
+  {
+   "doc": "es6tutorial",
+   "bytes": 869389,
+   "sha256": "3a50db07443c51a2ff77f7f6bb6e58b80ea7b008cbc4ce1b1157637138b5bf2e",
+   "cjk_language": "zh",
+   "plan": {
+    "sections": 425,
+    "merged": 88,
+    "skipped": 28,
+    "summarized_size": 731640,
+    "chunks": 109,
+    "split_sections": 1,
+    "section_reduces": 0,
+    "planned": {
+     "chunk": 1881,
+     "overview": 507,
+     "total": 2388
+    },
+    "statements_planned": 679,
+    "overview_target": 31,
+    "budget_s": 1476,
+    "overview_share_s": 602,
+    "due_offset_s": 2378
+   },
+   "dry_outcome": "success",
+   "dry_sends": 724,
+   "condensing": {
+    "levels": 2,
+    "requests": 15,
+    "statements": 153
+   },
+   "estimate": {
+    "requests": 859,
+    "input": 1537801,
+    "output": 193653,
+    "chunk": {
+     "requests": 621,
+     "input": 1079010,
+     "output": 146787,
+     "usd": 3.6259
+    },
+    "overview": {
+     "requests": 238,
+     "input": 458791,
+     "output": 46866,
+     "usd": 1.3862
+    },
+    "usd": 5.0121,
+    "largest": {
+     "step": "overview reduce",
+     "tokens": 14414
+    },
+    "usd_calibrated": 5.5334
+   },
+   "language": "zh-Hans",
+   "repository": "ruanyf/es6tutorial",
+   "commit": "d27a751258f25cb4d27de70161d3bcd7fe19251e",
+   "licence": "CC-BY-NC-4.0",
+   "eligible": {
+    "size_0.8_to_1.2_MB": true,
+    "estimate_at_most_usd_5": false,
+    "condenses": true
+   }
+  },
+  {
+   "doc": "rust-reference-en",
+   "bytes": 1133787,
+   "sha256": "e6c2088712f5cf307b0b5ae9e8f924a7d1fe1ba464c5b6bf1086cbc8029a1c9c",
+   "cjk_language": "en",
+   "plan": {
+    "sections": 478,
+    "merged": 264,
+    "skipped": 14,
+    "summarized_size": 649221,
+    "chunks": 95,
+    "split_sections": 2,
+    "section_reduces": 0,
+    "planned": {
+     "chunk": 1788,
+     "overview": 470,
+     "total": 2258
+    },
+    "statements_planned": 623,
+    "overview_target": 30,
+    "budget_s": 1367,
+    "overview_share_s": 563,
+    "due_offset_s": 2231
+   },
+   "dry_outcome": "success",
+   "dry_sends": 629,
+   "condensing": {
+    "levels": 1,
+    "requests": 5,
+    "statements": 50
+   },
+   "estimate": {
+    "requests": 770,
+    "input": 1043397,
+    "output": 152970,
+    "chunk": {
+     "requests": 667,
+     "input": 902502,
+     "output": 134905,
+     "usd": 3.1541
+    },
+    "overview": {
+     "requests": 103,
+     "input": 140896,
+     "output": 18065,
+     "usd": 0.4624
+    },
+    "usd": 3.6165,
+    "largest": {
+     "step": "overview reduce",
+     "tokens": 13829
+    },
+    "usd_calibrated": 3.9926
+   },
+   "language": "en",
+   "repository": "rust-lang/reference",
+   "commit": "8ae7bb4e14595acba232a957446c440066bafeb3",
+   "licence": "MIT OR Apache-2.0",
+   "eligible": {
+    "size_0.8_to_1.2_MB": true,
+    "estimate_at_most_usd_5": true,
+    "condenses": true
+   }
+  },
+  {
+   "doc": "oh-telephony-kit",
+   "bytes": 1017317,
+   "sha256": "50fb3465e510f63c44a97146b651db827f7bcf8b21fbc4624bb9f88e864893ba",
+   "cjk_language": "en",
+   "plan": {
+    "sections": 260,
+    "merged": 417,
+    "skipped": 26,
+    "summarized_size": 295235,
+    "chunks": 47,
+    "split_sections": 7,
+    "section_reduces": 0,
+    "planned": {
+     "chunk": 953,
+     "overview": 230,
+     "total": 1183
+    },
+    "statements_planned": 318,
+    "overview_target": 23,
+    "budget_s": 900,
+    "overview_share_s": 305,
+    "due_offset_s": 1505
+   },
+   "dry_outcome": "success",
+   "dry_sends": 397,
+   "condensing": {
+    "levels": 1,
+    "requests": 5,
+    "statements": 50
+   },
+   "estimate": {
+    "requests": 475,
+    "input": 751592,
+    "output": 101075,
+    "chunk": {
+     "requests": 380,
+     "input": 521018,
+     "output": 82576,
+     "usd": 1.8678
+    },
+    "overview": {
+     "requests": 95,
+     "input": 230574,
+     "output": 18499,
+     "usd": 0.6461
+    },
+    "usd": 2.5139,
+    "largest": {
+     "step": "overview reduce",
+     "tokens": 15159
+    },
+    "usd_calibrated": 2.7753
+   },
+   "language": "zh-Hans",
+   "repository": "openharmony/docs",
+   "commit": "f41b9345badd47c7ab0c263344cd7f4b5a549afb",
+   "licence": "CC-BY-4.0",
+   "eligible": {
+    "size_0.8_to_1.2_MB": true,
+    "estimate_at_most_usd_5": true,
+    "condenses": true
+   }
+  },
+  {
+   "doc": "oh-localization-kit",
+   "bytes": 830132,
+   "sha256": "89f138c4339c6fa884cb39a992bf8f653254a391eeb3e045791e7d3ba5d98801",
+   "cjk_language": "zh",
+   "plan": {
+    "sections": 252,
+    "merged": 362,
+    "skipped": 51,
+    "summarized_size": 270913,
+    "chunks": 41,
+    "split_sections": 4,
+    "section_reduces": 0,
+    "planned": {
+     "chunk": 848,
+     "overview": 196,
+     "total": 1044
+    },
+    "statements_planned": 287,
+    "overview_target": 22,
+    "budget_s": 900,
+    "overview_share_s": 267,
+    "due_offset_s": 1467
+   },
+   "dry_outcome": "success",
+   "dry_sends": 353,
+   "condensing": {
+    "levels": 1,
+    "requests": 5,
+    "statements": 50
+   },
+   "estimate": {
+    "requests": 424,
+    "input": 693926,
+    "output": 90299,
+    "chunk": {
+     "requests": 331,
+     "input": 469297,
+     "output": 72005,
+     "usd": 1.6586
+    },
+    "overview": {
+     "requests": 93,
+     "input": 224629,
+     "output": 18295,
+     "usd": 0.6322
+    },
+    "usd": 2.2908,
+    "largest": {
+     "step": "overview reduce",
+     "tokens": 14640
+    },
+    "usd_calibrated": 2.529
+   },
+   "language": "zh-Hans",
+   "repository": "openharmony/docs",
+   "commit": "f41b9345badd47c7ab0c263344cd7f4b5a549afb",
+   "licence": "CC-BY-4.0",
+   "eligible": {
+    "size_0.8_to_1.2_MB": true,
+    "estimate_at_most_usd_5": true,
+    "condenses": true
+   }
+  }
+ ],
+ "cap_usd": 6.0,
+ "max_estimate_usd": 5.0
+}

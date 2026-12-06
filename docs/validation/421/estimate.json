@@ -1,0 +1,57 @@
+{
+ "doc": "oh-telephony-kit",
+ "sha256": "50fb3465e510f63c44a97146b651db827f7bcf8b21fbc4624bb9f88e864893ba",
+ "bytes": 1017317,
+ "plan": {
+  "sections": 260,
+  "merged": 417,
+  "skipped": 26,
+  "summarized_size": 295235,
+  "chunks": 47,
+  "split_sections": 7,
+  "section_reduces": 0,
+  "planned": {
+   "chunk": 953,
+   "overview": 230,
+   "total": 1183
+  },
+  "statements_planned": 318,
+  "overview_target": 23,
+  "budget_s": 900,
+  "overview_share_s": 305,
+  "due_offset_s": 1505
+ },
+ "condensing": {
+  "levels": 1,
+  "requests": 5,
+  "statements": 50
+ },
+ "estimate": {
+  "requests": 475,
+  "input": 751592,
+  "output": 101075,
+  "chunk": {
+   "requests": 380,
+   "input": 521018,
+   "output": 82576,
+   "usd": 1.8678
+  },
+  "overview": {
+   "requests": 95,
+   "input": 230574,
+   "output": 18499,
+   "usd": 0.6461
+  },
+  "usd": 2.5139,
+  "largest": {
+   "step": "overview reduce",
+   "tokens": 15159
+  },
+  "usd_calibrated": 2.7753
+ },
+ "budget_usd": {
+  "workflow:summary": 2.7753
+ },
+ "cap_usd": 6.0,
+ "overrun": 1.5
+}
