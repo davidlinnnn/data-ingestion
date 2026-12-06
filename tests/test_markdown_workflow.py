@@ -478,16 +478,16 @@ def test_a_plan_recorded_before_progress_reports_decodes_to_none():
 
 
 def slow_overview(seconds: float, stop_after: int | None = None, stop_s: float = 0.0):
-    """The summary fake, each of the overview's requests (from its first reduce on) answered
-    after `seconds`; from overview request number stop_after on, none answered until stop_s after
-    that request came, so that no overview request completes for about that long. The chunks
-    answer at once."""
+    """The summary fake, each of the overview's requests (from its first guide or reduce on, #401)
+    answered after `seconds`; from overview request number stop_after on, none answered until
+    stop_s after that request came, so that no overview request completes for about that long.
+    The chunks answer at once."""
     overview = 0
     resume_at: float | None = None
 
     async def answer(request: dict) -> Completion:
         nonlocal overview, resume_at
-        if overview or step(request) == "reduce":
+        if overview or step(request) in ("reduce", "guide"):
             overview += 1
             now = asyncio.get_running_loop().time()
             if stop_after is not None and overview > stop_after and resume_at is None:

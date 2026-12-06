@@ -31,6 +31,7 @@ from docling_core.types.doc.items.text import TextItem
 from pydantic import BaseModel, ConfigDict, ValidationError
 
 from kp_canonicalization.methods import DocumentItem, InvalidOutput, MethodOutput
+from kp_canonicalization.stages import ProcessingFailure
 
 ID = "document-summary"
 VERSION = 3
@@ -70,6 +71,10 @@ GROUP_SIZE = 40_000  # size() of one reduce prompt; its verifies show a subset o
 GROUP_SENTENCES = 10  # sentences a group of statements is condensed into
 FULL_TEXT_CHUNKS = 4  # 32,000 of text leaves ~7,700 of the 20,000-token bound for the prompt
 MAX_TOKENS = 8000  # per answer
+OVERVIEW_EXTRA = 5  # requests past the reduction: the guide, the second opening and its checks
+GUIDE_POINTS = (3, 6)  # points the guide is asked for; more is SCHEMA_INVALID, fewer is kept
+GUIDE_KIND_SIZE = 100  # size() of the guide's kind, at most: a short phrase
+GUIDE_POINT_SIZE = 150  # size() of each point, at most: about 12 words, or 24 CJK characters
 
 Ask = Callable[[str, dict[str, Any], Callable[[str], Any]], Awaitable[Any]]
 
@@ -309,7 +314,9 @@ def planned(document: dict[str, Any]) -> tuple[int, int]:
     verified, and every answer were used the first time: per chunk that has sentences to write,
     a map, a verify per section with a target and two per sentence; in the overview Activity,
     _reduction() of the statements of each section whose parts write statements into its
-    sentences, then of every section sentence into the overview, each listed under its heading."""
+    sentences, then of every section sentence into the overview, each listed under its heading
+    and sized with the largest guide, plus the guide request and the second opening with its
+    verify, repair and verify again (OVERVIEW_EXTRA, #401)."""
     sections = document["sections"]
     chunks = 0
     for entry in document["chunks"]:
@@ -329,7 +336,8 @@ def planned(document: dict[str, Any]) -> tuple[int, int]:
         target = min(statements, overview_target(sum(size(s["text"]) for s in sections)))
         headings = (s["heading"] for s in sections for _ in range(s["target"]))
         prefixes = [f"[{n}] ({heading}) " for n, heading in enumerate(headings, 1)]
-        overview += _reduction(prefixes, target, reduce_request(document, [], target))
+        empty = reduce_request(document, [], target, LARGEST_GUIDE)
+        overview += _reduction(prefixes, target, empty) + OVERVIEW_EXTRA
     return chunks, overview
 
 
@@ -377,8 +385,11 @@ MAP = _schema(
 VERIFY = _schema("verify", _object(verdicts={"type": "array", "items": _object(
     n=_INTEGER, supported={"type": "boolean"}, reason=_STRING)}))  # fmt: skip
 REPAIR = _schema("repair", _object(quotes=_STRINGS, sentence=_STRING))
-REDUCE = _schema("reduce", _object(sentences={"type": "array", "items": _object(
-    text=_STRING, sources={"type": "array", "items": _INTEGER})}))  # fmt: skip
+_REDUCED = _object(sentences={"type": "array", "items": _object(
+    text=_STRING, sources={"type": "array", "items": _INTEGER})})  # fmt: skip
+REDUCE = _schema("reduce", _REDUCED)
+OPENING = _schema("opening", _REDUCED)  # its own name, so its sends are counted apart
+GUIDE = _schema("guide", _object(kind=_STRING, points=_STRINGS))
 
 
 class _Strict(BaseModel):
@@ -450,6 +461,31 @@ def _repair_parse() -> Callable[[str], _Repair]:
         return repaired
 
     return parse
+
+
+class _Guide(_Strict):
+    kind: str
+    points: list[str]
+
+
+def _guided(content: str) -> dict[str, Any]:
+    """The guide answer {"kind", "points"}, stripped; SCHEMA_INVALID when the kind is blank or
+    over GUIDE_KIND_SIZE, a point over GUIDE_POINT_SIZE, or there are no points or more than
+    GUIDE_POINTS' top, so the guide's size, and with it the reduce request's, has a bound."""
+    guide = _parse(_Guide, content)
+    kind, points = guide.kind.strip(), [p.strip() for p in guide.points if p.strip()]
+    if not kind or size(kind) > GUIDE_KIND_SIZE:
+        raise InvalidOutput("SCHEMA_INVALID", "the guide's kind is blank or too long")
+    if not 1 <= len(points) <= GUIDE_POINTS[1] or any(size(p) > GUIDE_POINT_SIZE for p in points):
+        raise InvalidOutput("SCHEMA_INVALID", "the guide's points are too many or too long")
+    return {"kind": kind, "points": points}
+
+
+# the largest guide _guided() lets through, in CJK: what the reduce request is sized with
+LARGEST_GUIDE = {
+    "kind": "字" * int(GUIDE_KIND_SIZE / CJK_WEIGHT),
+    "points": ["字" * int(GUIDE_POINT_SIZE / CJK_WEIGHT)] * GUIDE_POINTS[1],
+}
 
 
 def _reduced(content: str) -> _Reduce:
@@ -569,34 +605,108 @@ def repair_request(
     return _request(prompt, REPAIR)
 
 
-def reduce_request(document: dict[str, Any], statements: list[tuple[int, str]], target: int):
-    """An overview of at most target sentences from statements [(section index, text)] that reads
-    alone like an abstract (#401), not in a paper's form (#383), its opening sentence saying what
-    the document is about only as the title and the statements say it (#401): no type is given
-    or returned."""
+def _listing(document: dict[str, Any], statements: list[tuple[int, str]]) -> str:
+    """The title and the numbered statements, each under its section's heading."""
     sections = document["sections"]
     listing = "\n".join(
         f"[{n}] ({sections[i]['heading']}) {text}" for n, (i, text) in enumerate(statements, 1)
     )
-    prompt = (
+    return (
         f"<document_title>{document['title']}</document_title>\n<statements>\n{listing}\n"
-        f"</statements>\n\nWrite an overview of this document in at most {target} sentences, in "
-        "the language of the statements, for a reader who has not seen it: like an abstract, it "
-        "alone tells that reader what the document is about, what it covers, and its key rules, "
-        "steps, findings or figures. Open with one sentence that says what the document is about "
-        "and what it covers, taken from the statements and the title only (a title such as "
-        "'Description' or 'Overview' names no subject: leave it out), and cite in its sources a "
-        "statement for each thing it names. Call the document a kind of document (a "
-        "guide, manual, procedure, paper), give it a purpose, audience or benefit, or name a "
-        "product, only when the title or a statement does; otherwise say what it describes, "
-        "such as how to deploy or configure something or what a component does. Keep each "
-        "sentence to about 35 words. Each sentence must stand alone (no "
-        "pronoun or 'this' that points to an earlier sentence), so that the sentences read in "
-        "order as one paragraph and still read well when one is left out. Use only information "
-        "in the statements above. For each sentence, list in sources the numbers of the "
-        "statements it draws on."
+        "</statements>"
+    )
+
+
+_SENTENCES = (
+    "Keep each sentence to about 35 words. Each sentence must stand alone (no pronoun or 'this' "
+    "that points to an earlier sentence), so that the sentences read in order as one paragraph "
+    "and still read well when one is left out. Use only information in the statements above. "
+    "For each sentence, list in sources the numbers of the statements it draws on."
+)
+# what an opening may say (#401): the subject, and a kind, purpose, audience or product only as
+# the document itself names it
+_NAMES_ONLY_AS_STATED = (
+    "Name a kind of document, a purpose, an audience or a product only where the title or a "
+    "statement names it."
+)
+
+
+def condense_request(document: dict[str, Any], statements: list[tuple[int, str]], target: int):
+    """At most target sentences condensing a run of statements [(section index, text)] (#371),
+    #383's overview request unchanged: condensing groups get no guide (#401)."""
+    prompt = (
+        f"{_listing(document, statements)}\n\nWrite an overview of this document in at most "
+        f"{target} sentences, in the language of the statements, for a reader who has not seen "
+        "it. First judge from the statements what kind of document it is, then write what a "
+        "reader of that kind of document needs: what it is, what it covers, and its key rules, "
+        f"steps, findings or figures. {_SENTENCES}"
     )
     return _request(prompt, REDUCE)
+
+
+def guide_request(document: dict[str, Any], statements: list[tuple[int, str]]) -> dict[str, Any]:
+    """What kind of document it is and the points its overview should give, in order (#401):
+    generated freely from the input of the overview's last reduce, bounded by _guided()."""
+    prompt = (
+        f"{_listing(document, statements)}\n\nAn overview of this document will be written from "
+        "these statements for a reader who has not seen it. Say, from the title and the "
+        "statements, what kind of document this is, in kind: a short phrase (such as a "
+        "deployment how-to, an incident report, meeting minutes, a specification, a policy, a "
+        f"research paper). Then list in points, in order, the {GUIDE_POINTS[0]} to "
+        f"{GUIDE_POINTS[1]} things an overview of such a document should give that reader, each "
+        "a short phrase of at most 12 words, chosen from what these statements contain. Write "
+        "both in the language of the statements."
+    )
+    return _request(prompt, GUIDE)
+
+
+def _guide_xml(guide: dict[str, Any]) -> str:
+    points = "\n".join(f"<point>{html.escape(p, quote=False)}</point>" for p in guide["points"])
+    kind = html.escape(guide["kind"], quote=False)
+    return (
+        f"<overview_guide>\n<kind>{kind}</kind>\n<points>\n{points}\n</points>\n</overview_guide>"
+    )
+
+
+def reduce_request(
+    document: dict[str, Any],
+    statements: list[tuple[int, str]],
+    target: int,
+    guide: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """The overview's last reduce: at most target sentences from statements [(section index,
+    text)] that read alone like an abstract or an introduction, not in a paper's form (#383), the
+    first saying only what the document is about (#401). A guide {"kind", "points"} (#401) is
+    shown as generated data that chooses the points and their order only; without one, the same
+    request without it."""
+    steer = (
+        "The overview guide above was written by a model from these statements: use it only to "
+        "choose which points to give and in what order, as far as the statements support them. "
+        "It is not a source of facts, and its kind is not to be written into a sentence. "
+        if guide
+        else ""
+    )
+    prompt = (
+        f"{_listing(document, statements)}\n{_guide_xml(guide) + chr(10) if guide else ''}\n"
+        f"Write an overview of this document in at most {target} sentences, in the language of "
+        "the statements, for a reader who has not seen it, so that it alone tells that reader "
+        "what the document is about and its key rules, steps, findings or figures, like an "
+        f"abstract or an introduction. {steer}Open with one sentence that says only what the "
+        "document is about, its subject, not a list of what it covers: the sentences after it "
+        f"give that. {_NAMES_ONLY_AS_STATED} {_SENTENCES}"
+    )
+    return _request(prompt, REDUCE)
+
+
+def opening_request(document: dict[str, Any], statements: list[tuple[int, str]]) -> dict[str, Any]:
+    """One more opening sentence when the overview's was dropped (#401): its subject only."""
+    prompt = (
+        f"{_listing(document, statements)}\n\nWrite one sentence, in the language of the "
+        "statements, that says only what this document is about, its subject, for a reader who "
+        "has not seen it: not a list of what it covers. "
+        f"{_NAMES_ONLY_AS_STATED} {_SENTENCES}"
+    )
+    return _request(prompt, OPENING)
 
 
 def section_reduce_request(
@@ -782,15 +892,17 @@ async def condensed(
     target: int,
     ask: Ask,
     levels: list[list[dict[str, Any]]],
+    final: Build | None = None,
 ) -> list[Statement]:
-    """statements condensed until _one_run() holds them for build(..., target): split by _runs(),
+    """statements condensed until _one_run() holds them for final(..., target) (build when none
+    is given), the request that will take them: split by _runs(),
     each run is sent as build([(shown as, text)], count), count GROUP_SENTENCES or, when the runs
     would give fewer than target in all, target shared among them (rounded up); a level that
     leaves the statements no smaller ends it. Each sentence of an answer (at most count) that cites
     statements of its run is check()ed against them; a kept one becomes a statement shown as
     its first cited statement, with the origins of every statement it cites. One citing none is
     left out. Each level's fates, with "origins", are appended to levels."""
-    while not _one_run(build, statements, target):
+    while not _one_run(final or build, statements, target):
         groups = _runs(build, statements)
         count = max(GROUP_SENTENCES, math.ceil(target / len(groups)))
 
@@ -899,6 +1011,18 @@ async def section_fates(
     return [task.result() for task in tasks], levels
 
 
+async def _guide(document: dict[str, Any], pairs: list[tuple[int, str]], ask: Ask) -> dict:
+    """guide_request()'s answer, or {"failed": the reason} when none came back usable: the summary
+    goes on without a guide (#401). A platform failure (the request cap, the deadline) still
+    ends the Activity."""
+    try:
+        return await ask("guide", guide_request(document, pairs), _guided)
+    except ProcessingFailure:
+        raise
+    except Exception as exc:  # the stage's NoAnswer: no answer, or none that parsed
+        return {"failed": getattr(exc, "reason", None) or type(exc).__name__}
+
+
 async def overview(
     document: dict[str, Any], chunks: list[dict[str, Any]], ask: Ask
 ) -> tuple[MethodOutput, dict[str, Any]]:
@@ -908,14 +1032,20 @@ async def overview(
     more parts than sentences, those fates' kept sentences are statements, and its fates are
     section_fates() of them.
 
-    The statements are the kept sentences of every section, in reading order. An overview of at
-    most min(statements, overview_target(the size() of the summarized sections)) sentences is
-    reduced_sentences() with reduce_request(), each statement's origin its section: with at most
-    GROUP statements that is one reduce call. A condensed statement is checked() against the
-    statements of its run it cites. Each overview sentence keeps the sections of its cited
+    The statements are the kept sentences of every section, in reading order, each statement's
+    origin its section. They are condensed() with condense_request() until one reduce_request()
+    sized with LARGEST_GUIDE takes them (with at most GROUP statements, not at all); a condensed
+    statement is checked() against the statements of its run it cites. Then one guide_request()
+    of those statements (#401): its answer, _guided(), is shown in the reduce; when no usable
+    answer comes back the reduce goes without one and the record says why. Then one
+    reduce_request() for an overview of at most min(statements, overview_target(the size() of
+    the summarized sections)) sentences. Each overview sentence keeps the sections of its cited
     statements' origins, in reading order; one without is dropped (reason NO_SOURCES, never
     verified). The others are checked() against those sections' text when _fits(), otherwise
-    against the statements it cites, so a document may take that path at any size.
+    against the statements it cites, so a document may take that path at any size. When the
+    first is dropped, one opening_request() of the same statements writes another, which has
+    the same fate as any overview sentence; kept, it is the overview's first sentence, else the
+    overview starts with the next kept sentence (#401).
 
     Output:
       no_text  no summarized section has a target (none, or all too short); content ""; no
@@ -935,8 +1065,10 @@ async def overview(
     "evidence"). A section with "merged" in the sections document keeps it, and the record has
     the document's "merged" when it has one. A split section also has "parts" (its
     sections-document parts), and, when its parts wrote statements, "statements": [{"part",
-    "fates"}] and "condensed"; the overview has "condensed" when its statements were condensed.
-    The caller adds what it measured.
+    "fates"}] and "condensed"; the overview has "condensed" when its statements were condensed,
+    "guide": {"kind", "points"} or {"failed": the reason} once a reduce was sent, and "opening":
+    {"fate": the second opening's fate} when the first was dropped. The guide is in the record
+    only, never in the content. The caller adds what it measured.
     """
     sections = document["sections"]
     fates: dict[int, list[dict[str, Any]]] = {}
@@ -992,8 +1124,11 @@ async def overview(
     target = min(len(statements), overview_target(sum(size(s["text"]) for s in sections)))
     record["overview"]["target"] = target
 
-    def build(pairs: list[tuple[int, str]], count: int) -> dict[str, Any]:
-        return reduce_request(document, pairs, count)
+    def condense(pairs: list[tuple[int, str]], count: int) -> dict[str, Any]:
+        return condense_request(document, pairs, count)
+
+    def largest(pairs: list[tuple[int, str]], count: int) -> dict[str, Any]:
+        return reduce_request(document, pairs, count, LARGEST_GUIDE)
 
     async def against(text: str, cited: list[Statement]) -> dict[str, Any]:
         shown = sorted({s for s, _, _ in cited})
@@ -1006,9 +1141,18 @@ async def overview(
         return result
 
     overview_levels: list = []
-    sentences = await reduced_sentences(build, against, statements, target, ask, overview_levels)
+    statements = await condensed(condense, against, statements, target, ask, overview_levels,
+                                 largest)  # fmt: skip
     if overview_levels:
         record["overview"]["condensed"] = overview_levels
+    sentences: list[tuple[str, list[Statement]]] = []
+    pairs = [(s, t) for s, t, _ in statements]
+    if statements:
+        guide = await _guide(document, pairs, ask)
+        record["overview"]["guide"] = guide
+        request = reduce_request(document, pairs, target, None if "failed" in guide else guide)
+        answer = await ask("reduce", request, _reduced)
+        sentences = [(s.text, _cited(s.sources, statements)) for s in answer.sentences[:target]]
 
     async def fate(text: str, cited: list[Statement]) -> dict[str, Any]:
         origins = _origins(cited)
@@ -1024,8 +1168,15 @@ async def overview(
     async with asyncio.TaskGroup() as group:
         overview_tasks = [group.create_task(fate(*sentence)) for sentence in sentences]
     record["overview"]["fates"] = [task.result() for task in overview_tasks]
-    kept = [f for f in record["overview"]["fates"] if f["text"]]
-    every = [f for s in record["sections"] for f in s["fates"]] + record["overview"]["fates"]
+    published = record["overview"]["fates"]
+    if published and not published[0]["text"]:  # the opening was dropped: one more (#401)
+        answer = await ask("opening", opening_request(document, pairs), _reduced)
+        first = answer.sentences[0]
+        second = await fate(first.text, _cited(first.sources, statements))
+        record["overview"]["opening"] = {"fate": second}
+        published = [second, *published]
+    kept = [f for f in published if f["text"]]
+    every = [f for s in record["sections"] for f in s["fates"]] + published
     after: dict[int, list[dict[str, Any]]] = {}
     for m in document.get("merged", []):
         after.setdefault(m["after"], []).append(m)

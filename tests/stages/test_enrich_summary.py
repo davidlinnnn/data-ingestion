@@ -14,7 +14,12 @@ import yaml
 
 import tests.summary
 from kp_canonicalization.identity import canonical_json
-from kp_canonicalization.methods import canonical_mapping, document_summary, markdown_parse
+from kp_canonicalization.methods import (
+    InvalidOutput,
+    canonical_mapping,
+    document_summary,
+    markdown_parse,
+)
 from kp_canonicalization.ports.inference import (
     Completion,
     FakeInference,
@@ -498,9 +503,9 @@ async def test_a_summary_is_an_overview_citing_sections_and_a_summary_per_sectio
         ],
     }  # fmt: skip
     assert record["signals"] == {"rewritten": 0, "dropped": 0}
-    # One map for the chunk, one verify per section with sentences, one reduce, one verify per
-    # overview sentence against its cited section only.
-    assert steps(transport) == ["map", "verify", "verify", "reduce", "verify", "verify"]
+    # One map for the chunk, one verify per section with sentences, the guide (#401), one reduce,
+    # one verify per overview sentence against its cited section only.
+    assert steps(transport) == ["map", "verify", "verify", "guide", "reduce", "verify", "verify"]
     (map_prompt, *_, overview_verify) = [prompt(r) for r in transport.requests]
     assert "<paper_title>1 Introduction</paper_title>" in map_prompt
     assert "S3 4 Note" in map_prompt and "- S3:" not in map_prompt  # outline, but no target
@@ -521,9 +526,13 @@ async def test_the_record_keeps_skipped_sections_fates_and_usage(ports, runtime)
     assert detail["steps"] == {
         "map": {"calls": 1, "prompt_tokens": 1, "completion_tokens": 1},
         "verify": {"calls": 4, "prompt_tokens": 4, "completion_tokens": 4},
+        "guide": {"calls": 1, "prompt_tokens": 1, "completion_tokens": 1},
         "reduce": {"calls": 1, "prompt_tokens": 1, "completion_tokens": 1},
     }
-    assert len(detail["responses"]) == 6
+    assert detail["overview"]["guide"] == {"kind": "fake document",
+                                           "points": ["its subject", "its key facts"]}  # fmt: skip
+    assert "guide" not in json.dumps(record["content"])  # in the record only
+    assert len(detail["responses"]) == 7  # the guide too (#401)
     for name in detail["responses"]:
         assert await ports.store.head(f"{prefix}/{name}") is not None
 
@@ -643,8 +652,11 @@ async def test_an_overview_sentence_without_a_valid_source_is_dropped(ports, run
 
     _, record, _ = await summarized(ports, runtime, FakeInference(reply_to))
 
+    ids = await section_ids(ports)
+    # the dropped opening is replaced by a second one (#401), the fake's first statement
     assert record["content"]["overview"] == [
-        {"text": METHOD, "evidence": [{"section_id": (await section_ids(ports))["2 Method"]}]}
+        {"text": INTRO, "evidence": [{"section_id": ids["1 Introduction"]}]},
+        {"text": METHOD, "evidence": [{"section_id": ids["2 Method"]}]},
     ]
     assert record["signals"]["dropped"] == 1
 
@@ -659,7 +671,7 @@ async def test_large_documents_run_one_chunk_activity_per_chunk(ports, runtime, 
     assert steps(transport).count("map") == 2
     for name in ("c0", "c1", "c2", "overview"):
         receipts = await ports.store.list_prefix(f"{RECEIPTS}/{name}")
-        assert len(receipts) == {"c0": 2, "c1": 2, "c2": 0, "overview": 3}[name]
+        assert len(receipts) == {"c0": 2, "c1": 2, "c2": 0, "overview": 4}[name]  # guide too
     assert record["outcome"] == "success"
 
 
@@ -668,7 +680,7 @@ async def test_an_overview_left_empty_keeps_the_section_summaries(ports, runtime
         return sentence != METHOD  # the only overview sentence is unsupported
 
     def reply_to(request: dict):
-        if step(request) == "reduce":
+        if step(request) in ("reduce", "opening"):  # the second opening fails too (#401)
             return reply({"sentences": [{"text": METHOD, "sources": [2]}]})
         return reply(answer(request, judge, rewrite=lambda s: ""))
 
@@ -677,6 +689,79 @@ async def test_an_overview_left_empty_keeps_the_section_summaries(ports, runtime
     assert record["outcome"] == "success"
     assert record["content"]["overview"] == []
     assert record["content"]["sections"][0]["sentences"] != []
+
+
+BLANK_GUIDE = json.dumps({"kind": "", "points": []})
+
+
+@pytest.mark.parametrize("error", [ServiceUnavailable("HTTP_5XX"), BLANK_GUIDE],
+                         ids=["unavailable", "invalid"])  # fmt: skip
+async def test_a_guide_without_an_answer_leaves_the_summary_to_the_plain_reduce(
+    ports, runtime, error
+):
+    transport = failing("guide", error)
+
+    _, record, outcome = await summarized(ports, runtime, transport)
+
+    assert record["outcome"] == "success" and len(record["content"]["overview"]) == 2
+    (reduce,) = [prompt(r) for r in transport.requests if step(r) == "reduce"]
+    assert "overview_guide" not in reduce
+    detail = json.loads(await ports.store.get(outcome.ref.replace("outcome.json", "record.json")))
+    reason = "SERVICE_UNAVAILABLE" if isinstance(error, Exception) else "SCHEMA_INVALID"
+    assert detail["overview"]["guide"] == {"failed": reason}
+
+
+async def test_the_generated_kind_reaches_the_reduce_but_not_the_content(ports, runtime):
+    def reply_to(request: dict):
+        if step(request) == "guide":
+            return reply({"kind": "zz-kind-phrase", "points": ["zz-point-phrase"]})
+        return reply(answer(request))
+
+    transport = FakeInference(reply_to)
+    _, record, _ = await summarized(ports, runtime, transport)
+
+    (reduce,) = [prompt(r) for r in transport.requests if step(r) == "reduce"]
+    assert "<kind>zz-kind-phrase</kind>" in reduce
+    assert "zz-" not in json.dumps(record["content"])  # no field, no text of it
+
+
+async def test_a_platform_failure_in_the_guide_still_ends_the_overview():
+    failure = ProcessingFailure("platform", "configuration", "REQUEST_CAP_EXCEEDED", "cap")
+
+    async def ask(step: str, request: dict, parse):
+        if step == "guide":
+            raise failure
+        return parse(json.dumps(answer(request)))
+
+    document = json.loads(
+        json.dumps(document_summary.sections(tests.summary.ITEM, [shaped(4000, 1200, "en")]))
+    )
+    chunks = [await document_summary.chunk(document_summary.excerpt(document, i), ask)
+              for i in range(len(document["chunks"]))]  # fmt: skip
+    with pytest.raises(ProcessingFailure) as caught:
+        await document_summary.overview(document, chunks, ask)
+    assert caught.value is failure
+
+
+async def test_a_second_opening_that_fails_too_leaves_the_overview_to_the_next_sentence(
+    ports, runtime
+):
+    def judge(sentence: str) -> bool:
+        return sentence != "Unsupported opening."
+
+    def reply_to(request: dict):
+        if step(request) in ("reduce", "opening"):
+            first = {"text": "Unsupported opening.", "sources": [1]}
+            rest = [{"text": METHOD, "sources": [2]}] if step(request) == "reduce" else []
+            return reply({"sentences": [first, *rest]})
+        return reply(answer(request, judge, rewrite=lambda s: ""))
+
+    _, record, outcome = await summarized(ports, runtime, FakeInference(reply_to))
+
+    assert [s["text"] for s in record["content"]["overview"]] == [METHOD]
+    detail = json.loads(await ports.store.get(outcome.ref.replace("outcome.json", "record.json")))
+    assert detail["overview"]["opening"]["fate"]["text"] is None  # marked: no opening
+    assert record["signals"]["dropped"] == 2
 
 
 async def test_a_reduce_without_a_sentence_is_empty_output(ports, runtime):
@@ -847,7 +932,7 @@ async def test_every_send_has_a_receipt_in_its_chunk_or_overview_directory(ports
     keys = await ports.store.list_prefix(RECEIPTS)
     assert sorted(k[len(RECEIPTS) + 1 :] for k in keys) == [
         "c0/1.json", "c0/2.json", "c0/3.json",
-        "overview/1.json", "overview/2.json", "overview/3.json",
+        "overview/1.json", "overview/2.json", "overview/3.json", "overview/4.json",
     ]  # fmt: skip
     receipt = json.loads(await ports.store.get(f"{RECEIPTS}/c0/1.json"))
     assert (receipt["item_id"], receipt["method"], receipt["result"]) == (
@@ -991,23 +1076,58 @@ async def test_a_reduce_of_up_to_200_statements_and_its_verify_are_unchanged():
     assert hashlib.sha256(verifies.encode()).hexdigest() == v370
 
 
-def test_the_overview_prompt_reads_like_an_abstract_and_names_no_kind_the_text_does_not():
-    document = {"title": "Recipe change procedure",
-                "sections": [{"heading": "Scope"}, {"heading": "Approval"}]}  # fmt: skip
+RECIPE = {"title": "Recipe change procedure",
+          "sections": [{"heading": "Scope"}, {"heading": "Approval"}]}  # fmt: skip
+RECIPE_STATEMENTS = [(0, "Changes need sign-off."), (1, "QA approves within 2 days.")]
 
-    text = prompt(document_summary.reduce_request(
-        document, [(0, "Changes need sign-off."), (1, "QA approves within 2 days.")], 5
-    ))  # fmt: skip
 
-    # not a paper's template ("paper" is only one of the kinds it may name when the text does)
+def test_the_overview_prompt_asks_for_a_subject_opening_and_names_no_kind_the_text_does_not():
+    text = prompt(document_summary.reduce_request(RECIPE, RECIPE_STATEMENTS, 5))
+
+    # not a paper's template, no judgement of the kind (#401) and no guide without one
     assert "paper_title" not in text and "the problem, the approach" not in text
-    # #401: no judgement of the document's kind; the opening says only what the title and the
-    # statements say, and a kind, purpose, audience or product only when they give it
-    assert "what kind of document" not in text and "in at most 5 sentences" in text
-    assert "like an abstract" in text and "taken from the statements and the title only" in text
-    assert "only when the title or a statement does" in text
+    assert "what kind of document" not in text and "overview_guide" not in text
+    assert "in at most 5 sentences" in text and "like an abstract or an introduction" in text
+    assert "says only what the document is about, its subject, not a list" in text
+    assert "a product only where the title or a statement names it" in text
     assert "stand alone" in text and "in the language of the statements" in text
     assert "[1] (Scope) Changes need sign-off.\n[2] (Approval) QA approves within 2 days." in text
+
+
+def test_the_guide_is_shown_as_escaped_data_that_steers_order_only():
+    guide = {"kind": "a <change> procedure", "points": ["who signs", "how fast QA approves"]}
+
+    text = prompt(document_summary.reduce_request(RECIPE, RECIPE_STATEMENTS, 5, guide))
+
+    assert "<kind>a &lt;change&gt; procedure</kind>" in text
+    assert "<point>who signs</point>\n<point>how fast QA approves</point>" in text
+    assert "only to choose which points to give and in what order" in text
+    assert "its kind is not to be written into a sentence" in text
+
+
+def test_condensing_groups_send_383s_request_word_for_word():
+    request = document_summary.condense_request(RECIPE, RECIPE_STATEMENTS, 5)
+
+    # the hash of dev's reduce_request() at 9e2d1c84 on the same input (#401 leaves it alone)
+    digest = hashlib.sha256(json.dumps(request, sort_keys=True).encode()).hexdigest()
+    assert digest == "adc679fd648c9f38bc2124319bae5aab1ba49af3d6bb05d1e362ec8751bb540c"
+
+
+@pytest.mark.parametrize(("content", "valid"), [
+    ({"kind": "an incident report", "points": ["what failed", "the cause"]}, True),
+    ({"kind": " ", "points": ["what failed"]}, False),
+    ({"kind": "x" * 101, "points": ["what failed"]}, False),
+    ({"kind": "事件報告", "points": ["字" * 34]}, False),  # 34 x 4.5 > 150
+    ({"kind": "an incident report", "points": []}, False),
+    ({"kind": "an incident report", "points": ["a point"] * 7}, False),
+])  # fmt: skip
+def test_the_guide_answer_is_bounded(content, valid):
+    parse = document_summary._guided
+    if valid:
+        assert parse(json.dumps(content)) == content
+    else:
+        with pytest.raises(InvalidOutput):
+            parse(json.dumps(content))
 
 
 @pytest.mark.parametrize(("texts", "text"), [
@@ -1250,9 +1370,11 @@ async def test_every_shape_of_1_mb_with_35_word_sentences_stays_within_the_bound
     sent: list[dict] = []
 
     inputs = shaped(1_000_000, section_chars, lang)
-    _, output, _ = await run_method(inputs, asking(sent, citing_every_statement))
+    _, output, _ = await run_method(inputs, asking(sent, largest_guide(citing_every_statement)))
 
-    assert output.outcome == "success"
+    assert output.outcome == "success" and "<overview_guide>" in prompt(
+        sent[-1 - len(output.content["overview"])]
+    )
     assert 0 < max(map(estimated_tokens, sent)) <= MAX_TOKENS
 
 
@@ -1266,7 +1388,7 @@ async def test_the_overview_activity_sends_at_most_its_planned_requests_each_sen
     sent: list[dict] = []
     document = json.loads(json.dumps(document_summary.sections(
         tests.summary.ITEM, [shaped(1_000_000, section_chars, lang)])))  # fmt: skip
-    ask = asking(sent, repairing_every(answers))
+    ask = asking(sent, repairing_every(largest_guide(answers)))
     chunks = [await document_summary.chunk(document_summary.excerpt(document, i), ask)
               for i in range(len(document["chunks"]))]  # fmt: skip
     by_chunks = len(sent)
@@ -1307,6 +1429,17 @@ async def test_the_overview_plan_holds_when_some_headings_are_much_longer_than_o
     reduces = [r for r in sent if r]
     assert len(reduces) > 1  # condensed first
     assert 0 < len(sent) + 3 * len(sentences) <= ds.planned(document)[1]
+
+
+def largest_guide(answers):
+    """answers, except that the guide is the largest _guided() lets through (#401)."""
+
+    def reply_to(request: dict) -> dict:
+        return (
+            dict(document_summary.LARGEST_GUIDE) if step(request) == "guide" else answers(request)
+        )
+
+    return reply_to
 
 
 def kind(request: dict) -> str:
@@ -1452,9 +1585,10 @@ async def test_headings_with_levels_but_no_section_to_merge_send_the_requests_ha
     assert requests_by_step(sent) == LEVELLED_PINNED
     digests = [hashlib.sha256(json.dumps(v, sort_keys=True).encode()).hexdigest()
                for v in (dataclasses.asdict(output), record)]  # fmt: skip
-    assert digests == [  # the output's changed when #383 added overview_text; the record's not
+    assert digests == [  # the output's changed when #383 added overview_text
         "372205fa3d5b40c7524536a0970b1cba8291d3e1d307a79679dca1569b20c419",
-        "8f5760d0c183fe66c48c11494160cb7a9f16dd44d2533d966b67bd0b1117e497",
+        # the record's changed when #401 added the overview's guide
+        "2df40751dc5bc8647b2a934f9eca98649d39a9684f6fdd8188f4d541008ae800",
     ]
 
 
@@ -1540,7 +1674,7 @@ async def test_a_chunk_of_six_sections_sends_a_verify_per_section_and_repairs_th
 
     assert document["chunks"][0] == [0, 1, 2, 3, 4, 5]
     assert all(s["target"] == 1 for s in document["sections"][:6])
-    chunk = sent[: [step(r) for r in sent].index("reduce")]
+    chunk = sent[: [step(r) for r in sent].index("guide")]  # the overview starts with it (#401)
     assert [step(r) for r in chunk] == ["map"] + ["verify"] * 6 + ["repair", "verify"]
     verifies, (repair, alone) = chunk[1:7], chunk[7:]
     # each section's sentences judged against that section alone, as #199 judged them
@@ -1616,8 +1750,8 @@ async def test_the_plan_carries_its_planned_requests_for_the_cap(ports, runtime)
 
     # One chunk of two sections of a sentence each: a map, a verify per section, a repair and a
     # verify per sentence. The overview: a reduce of the two sentences, and a verify, a repair and
-    # a verify each.
-    assert (plan.chunk_requests, plan.overview_requests) == (1 + 2 + 2 * 2, 1 + 3 * 2)
+    # a verify each; the guide, and a second opening with its three (#401).
+    assert (plan.chunk_requests, plan.overview_requests) == (1 + 2 + 2 * 2, 1 + 3 * 2 + 1 + 4)
     cap = 18 * (7 + 7) + 20
     assert cap >= 40 * 3 + 20  # the earlier cap of its 3 summarized sections
 
@@ -1660,8 +1794,9 @@ def test_the_budget_of_2400_chunks_lets_them_finish_4_at_a_time_at_the_profiles_
     # 4 at once
     needed = 2400 / 4 * 2 * s + math.ceil(plan.overview_requests / 4) * s
     assert needed <= budget <= 4 * needed
-    # #396: and its two last reduces with their checks
-    assert overview == (math.ceil(plan.overview_requests / 4) + 2 * 4) * s
+    # #396: and its two last reduces with their checks; #401: the guide, a second opening and
+    # its checks
+    assert overview == (math.ceil(plan.overview_requests / 4) + 2 * 4 + 1 + 4) * s
 
 
 def rounds_394(chunks: int, chunk_requests: int) -> int:
@@ -1764,6 +1899,7 @@ async def test_the_overview_times_its_first_tell_from_the_workflows_last_report(
 async def test_an_overview_shorter_than_report_every_s_or_planned_without_it_tells_nothing(
     ports, runtime
 ):
-    for seconds, every_s in ((80, 600.0), (250, 0.0)):  # 560 s; 1,750 s on a plan from before #396
+    # 8 requests (the guide too, #401): 560 s; 2,000 s on a plan from before #396
+    for seconds, every_s in ((70, 600.0), (250, 0.0)):
         *_, told = await overview_told(ports, runtime, seconds, every_s)
         assert told == []

@@ -84,6 +84,10 @@ def answer(
             (target,) = re.findall(r"in at most (\d+) sentences", text)
             chosen = statements(text)[: int(target)]
             return {"sentences": [{"text": s, "sources": [n]} for n, s in enumerate(chosen, 1)]}
+        case "guide":  # #401: a kind and points, inside its bounds
+            return {"kind": "fake document", "points": ["its subject", "its key facts"]}
+        case "opening":  # #401: the first statement as the second opening
+            return {"sentences": [{"text": statements(text)[0], "sources": [1]}]}
     raise ValueError(f"unknown step {step(request)}")
 
 

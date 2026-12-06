@@ -62,6 +62,9 @@ class NoAnswer(Exception):
 
 
 CHUNK_ROUNDS = 4  # a chunk's map, its verifies, the repairs and their verifies, one after another
+# the overview's last requests, each waiting for the one before: its two last reduces and their
+# checks (#396), the guide before the last, and a second opening with its checks (#401)
+OVERVIEW_TAIL_ROUNDS = 2 * CHUNK_ROUNDS + 1 + CHUNK_ROUNDS
 
 
 def rounds(runtime: dict[str, Any], chunks: int, chunk_requests: int) -> float:
@@ -80,11 +83,11 @@ def budgets(
     """(the summary's budget, the overview Activity's least share of it), in seconds, of a plan
     of chunks, chunk_requests and overview_requests (#372). With s = summary_s_per_request and n
     = summary_concurrency_per_document (runtime): the overview's share is (ceil(overview_requests
-    / n) + 2 x CHUNK_ROUNDS) x s, the second term for its two last reduces and their checks,
-    which run with fewer than n requests in flight (#396); the chunks' is rounds() x s; the
-    budget is their sum, at least summary_budget_s."""
+    / n) + OVERVIEW_TAIL_ROUNDS) x s, the second term for its last requests, which run with fewer
+    than n requests in flight (#396, #401); the chunks' is rounds() x s; the budget is their
+    sum, at least summary_budget_s."""
     s, n = runtime["summary_s_per_request"], runtime["summary_concurrency_per_document"]
-    overview = (math.ceil(overview_requests / n) + 2 * CHUNK_ROUNDS) * s
+    overview = (math.ceil(overview_requests / n) + OVERVIEW_TAIL_ROUNDS) * s
     chunks_s = rounds(runtime, chunks, chunk_requests) * s
     return max(runtime["summary_budget_s"], chunks_s + overview), overview
 
