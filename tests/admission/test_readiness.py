@@ -10,10 +10,14 @@ import httpx
 import pytest
 from psycopg_pool import AsyncConnectionPool
 
-from kp_admission import feed, handoff, handoff_declare, scan, status
+from kp_admission import adoption, feed, handoff, handoff_declare, scan, status
 from kp_admission.api import app
+from kp_admission.batches import Intake
+from kp_admission.requests import record_outcome
+from kp_admission.storage import FakeObjectStore
 from tests.admission.authz_fake import FakeAuthorizer
-from tests.admission.support import INTAKE, newer
+from tests.admission.support import INTAKE, candidate, newer, resource
+from tests.admission.test_batches import PDF, file, item, submit
 from tests.admission.test_handoff import accept
 from tests.admission.test_handoff_api import ERROR, PIPELINES
 from tests.admission.test_status import credential, digest, document
@@ -329,3 +333,45 @@ async def test_attention_carries_no_projection_item(api, conn):
     )
 
     assert (await seen(api))["attention"] == []
+
+
+async def test_a_finalized_revision_makes_a_ready_document_stale_from_that_moment(dsn, conn):
+    store = FakeObjectStore()
+    async with AsyncConnectionPool(dsn, kwargs={"autocommit": True}) as pool:
+        application = app(
+            FakeAuthorizer(),
+            {},
+            {digest("s1"): credential("s1")},
+            pool,
+            Intake(store),
+            pipelines={digest("retrieval"): PIPELINES["retrieval"]},
+        )
+
+        def api(token: str) -> httpx.AsyncClient:
+            return httpx.AsyncClient(
+                transport=httpx.ASGITransport(application),
+                base_url="http://api",
+                headers={"authorization": f"Bearer {token}"},
+            )
+
+        await resource(conn, "s1/hr-all")
+        await adoption.adopt(conn, tenant_id="t1", media_type=PDF, version="paper-pdf@1")
+        await profile(conn, "retrieval")
+        async with api("s1") as source:
+            _, first = await submit(source, store, [item("A", "1", file("a.pdf", "a-1", PDF))])
+        uid = first.json()["items"][0]["document_uid"]
+        request_id = first.json()["items"][0]["request_id"]
+        assert await record_outcome(
+            conn, request_id, "succeeded", None, None, candidate(uid, request_id)
+        )
+        await worked(api, "retrieval")
+        ready = await seen(api)
+
+        async with api("s1") as source:
+            _, second = await submit(source, store, [item("A", "2", file("a.pdf", "a-2", PDF))])
+        stale = await seen(api)
+
+    assert second.status_code == 202
+    assert (ready["readiness"], stale["readiness"]) == ("ready", "ready_stale")
+    assert stale["since"] > ready["since"]
+    assert states(stale) == [("retrieval", "stale", "1")]

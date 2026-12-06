@@ -37,7 +37,6 @@ from kp_admission import (
     handoff_declare,
     reports,
     scan,
-    serving,
     status,
     uploads,
 )
@@ -105,7 +104,7 @@ def main(argv: list[str] | None = None) -> int:
     """`kp-admission api [--metrics-port P]`: serve the platform API on KP_ADMISSION_API_PORT
     (default 8080) until SIGTERM or SIGINT; it finishes open requests, then ends by that signal, as
     uvicorn does. With P it serves kp_admission.api's metrics at http://0.0.0.0:P/metrics, and
-    the gauges of kp_admission.feed, kp_admission.serving, kp_admission.adoption and the CronJobs'
+    the gauges of kp_admission.feed, kp_admission.adoption and the CronJobs'
     (kp_admission.gauges), measured every OBSERVE_S seconds. It reads KP_HANDOFF_DECLARATIONS as
     `kp-admission declare` does.
     KP_AUTHZ_PROVIDER selects the authz provider: `allow-all`, the only one, which it refuses
@@ -194,16 +193,6 @@ def main(argv: list[str] | None = None) -> int:
     content without a result, refreshes and redoes Canonical Revisions under the adopted version
     (kp_admission.scan). It prints how many requests it opened of each kind, as JSON.
 
-    `kp-admission writes-lost EVENT`: operations' declaration that the admission database lost
-    committed writes (a restore, a point-in-time restore, a failover that lost commits; DR §5.6),
-    run by a Job of the deployment repo with the event's number, which each such declaration
-    raises (#78's runbook). Every Build not retired is asked for a repair view
-    (kp_admission.serving.writes_unrepaired lists those not repaired yet); no judgment waits for
-    it. EVENT is a number from 1, above every earlier
-    declaration's, kept in the deployment repo. The event applied last, run again, changes
-    nothing, so the Job can run again; an event below it fails (exit 1) and changes nothing. It
-    prints whether it applied the event and how many Builds it asked, as JSON.
-
     All log JSON lines to stderr and exit 2 without KP_ADMISSION_DATABASE_URL or on another
     configuration error."""
     parser = argparse.ArgumentParser(prog="kp-admission")
@@ -220,7 +209,6 @@ def main(argv: list[str] | None = None) -> int:
     roles.add_parser("enforce")
     roles.add_parser("declare")
     roles.add_parser("scan")
-    roles.add_parser("writes-lost").add_argument("event", type=_positive)
     for command in ("adopt", "cancel-adoption"):
         adopting = roles.add_parser(command)
         adopting.add_argument("--tenant", required=True)
@@ -331,17 +319,9 @@ def main(argv: list[str] | None = None) -> int:
             print("KP_ADOPTION must be a JSON object of media types", file=sys.stderr)
             return 2
         return asyncio.run(run_apply_adoption(dsn, args.tenant, declared)) if _storage_set() else 2
-    if args.role == "writes-lost":
-        return asyncio.run(run_writes_lost(dsn, args.event))
     if args.role == "expire":
         return asyncio.run(run_expiry(dsn)) if _storage_set() else 2
     return asyncio.run(run_dispatcher(dsn) if args.role == "dispatcher" else run_reconciler(dsn))
-
-
-def _positive(value: str) -> int:
-    if not value.isdecimal() or int(value) < 1:
-        raise argparse.ArgumentTypeError("a number from 1")
-    return int(value)
 
 
 def _pipelines() -> dict[str, reports.Pipeline] | None:
@@ -455,17 +435,6 @@ async def run_scan(dsn: str) -> int:
 async def run_feed_retention(dsn: str) -> int:
     async with await psycopg.AsyncConnection.connect(dsn, autocommit=True) as conn:
         print(json.dumps(await feed.retain(conn, datetime.now(UTC))))
-    return 0
-
-
-async def run_writes_lost(dsn: str, event: int) -> int:
-    async with await psycopg.AsyncConnection.connect(dsn, autocommit=True) as conn:
-        try:
-            builds = await serving.lose_writes(conn, event)
-        except ValueError as error:
-            print(error, file=sys.stderr)
-            return 1
-    print(json.dumps({"applied": builds is not None, "builds": builds or 0}))
     return 0
 
 

@@ -16,7 +16,7 @@ import pytest
 from prometheus_client import REGISTRY
 from psycopg_pool import AsyncConnectionPool
 
-from kp_admission import adoption, deletion, feed, gauges, handoff, handoff_declare, scan, serving
+from kp_admission import adoption, deletion, feed, gauges, handoff, handoff_declare, scan
 from kp_admission.api import app
 from kp_admission.authz import AllowAll
 from kp_admission.batches import Intake
@@ -39,12 +39,7 @@ from tests.admission.test_batches import (
 from tests.admission.test_handoff import accept, acknowledged, take, waiting
 from tests.admission.test_handoff import delete as handoff_delete
 from tests.admission.test_handoff import document as handoff_document
-from tests.admission.test_serving import (
-    PIPELINES,
-    build,
-    fact,
-    registered,
-)
+from tests.admission.test_handoff_api import PIPELINES
 from tests.admission.test_status import credential, digest
 
 pytestmark = pytest.mark.docker
@@ -202,6 +197,7 @@ async def test_a_deletion_does_not_wait_for_a_request_a_dispatcher_holds(
 async def test_15_a_late_success_of_a_deleted_document_does_not_restore_it(
     platform, api, store, conn
 ):
+    await feed.set_profile(conn, tenant_id="t1", source_id="hr-km", projections=["retrieval"])
     async with api() as hr:
         declared, finalized = await submit(hr, store, [A])
         uid, request_id = of(declared, "A")["document_uid"], of(finalized.json(), "A")["request_id"]
@@ -212,15 +208,16 @@ async def test_15_a_late_success_of_a_deleted_document_does_not_restore_it(
             conn, request_id, "succeeded", None, None, candidate(uid, request_id)
         )
         seen = (await hr.get("/v1/documents/A")).json()
-    await build(api, "retrieval")
-    publish = await registered(api, "retrieval", fact(uid, "srv", 1, canonical_revision_id="crv"))
-    state = await feed.document_state(conn, uid, None)
+    offered = [o for o in await take(conn, datetime.now(UTC)) if o.document_uid == uid]
+    cursor = await conn.execute(
+        "SELECT current_canonical_revision_id FROM document WHERE document_uid = %s", (uid,)
+    )
 
     assert running["state"] == "queued"  # dispatched before the deletion: it runs on
     assert late  # the result is recorded
     assert seen["readiness"] == "deleted"
-    assert state and state.current is None
-    assert publish.status_code == 409
+    assert await cursor.fetchall() == [(None,)]
+    assert offered == []  # no projection is offered the late revision
 
 
 async def test_19_a_deleted_document_and_its_delete_request_are_404_after_30_days(
@@ -265,19 +262,14 @@ async def state(conn, uid: str) -> str:
     return found
 
 
-async def test_a_held_record_holds_only_its_own_deletion_whatever_old_builds_say(conn):
-    """§8: a Document is judged when none of its records is possibly held. A silent `serving`
-    Build, a lost-writes declaration and a projection silent for a day pause nothing."""
+async def test_a_held_record_holds_only_its_own_deletion(conn):
+    """§8: a Document is judged when none of its records is possibly held. A projection silent
+    for a day pauses nothing."""
     held = await written(conn)
     free, srv = await handoff_document(conn)  # accepted and offered, never confirmed
     await accept(conn, free, srv)
     await handoff_delete(conn, held)
     await handoff_delete(conn, free)
-    await conn.execute(
-        "INSERT INTO build (projection, build_id, state, reported_at)"
-        " VALUES ('retrieval', 'b1', 'serving', now() - interval '1 day')"
-    )
-    await serving.lose_writes(conn, 1)
 
     first = await enforce(conn, datetime.now(UTC) + timedelta(days=1))  # no take for a day
     states = await state(conn, held), await state(conn, free)

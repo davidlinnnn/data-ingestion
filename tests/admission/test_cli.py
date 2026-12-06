@@ -19,7 +19,7 @@ import httpx
 import pytest
 from prometheus_client import REGISTRY
 
-from kp_admission import adoption, feed, gauges, handoff, serving
+from kp_admission import adoption, feed, gauges, handoff
 from kp_admission.cli import JsonFormatter, main
 from tests.admission.support import request, resource, revision, runs
 
@@ -422,24 +422,6 @@ async def test_set_profile_and_feed_retention_are_one_shot_runs_that_print_json(
 
 
 @pytest.mark.docker
-async def test_writes_lost_applies_each_declared_event_once(conn, dsn):
-    """DR §5.6, K2: a Job of the deployment repo runs it with the event's number."""
-    await conn.execute(
-        "INSERT INTO build (projection, build_id, state) VALUES ('wiki', 'b1', 'serving')"
-    )
-    env = os.environ | {"KP_ADMISSION_DATABASE_URL": dsn}
-    outs = []
-    for event in ("2", "2", "1", "0"):
-        run = role("writes-lost", env, event, stdout=subprocess.PIPE)
-        printed = run.communicate(timeout=30)[0]
-        outs.append((json.loads(printed) if printed else None, run.returncode))
-
-    assert outs[:2] == [({"applied": True, "builds": 1}, 0), ({"applied": False, "builds": 0}, 0)]
-    assert outs[2:] == [(None, 1), (None, 2)]  # lower than applied; not a number from 1
-    assert await serving.writes_unrepaired(conn) == [("wiki", "b1")]
-
-
-@pytest.mark.docker
 @pytest.mark.network
 async def test_the_api_exports_the_feed_and_job_gauges_on_its_metrics_port(conn, dsn):
     await feed.report_cursor(conn, "wiki", await feed.head(conn))
@@ -470,8 +452,6 @@ async def test_the_api_exports_the_feed_and_job_gauges_on_its_metrics_port(conn,
 
     assert 'kp_feed_consumer_lag_seconds{projection="wiki"} 0.0' in page
     assert "kp_feed_oldest_xmin_age_seconds " in page
-    assert "kp_serving_builds_without_liveness" not in page  # not exported
-    assert "kp_serving_builds_writes_lost" not in page
     assert (
         'kp_admission_adoption_status{media_type="application/pdf",reason="version_withdrawn",'
         'result="refused"} 1.0'
