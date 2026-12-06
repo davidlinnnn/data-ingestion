@@ -1,5 +1,5 @@
 {
- "commit": "bf423dc15ceffd25d856b102829e6e3ae9360352",
+ "commit": "e33bd715ed5c4bc3cac7c919bddb42a0c2f1fbe7",
  "workers_started": {
   "orchestration": "worker markdown@1 build b355 on markdown-1.orchestration",
   "inference": "worker markdown@1 build b355 on markdown-1.inference",
@@ -34,7 +34,7 @@
   ],
   "check_workflow": {
    "outcome": "complete",
-   "candidate_ref": "documents/doc_27321c41fbda48a99fa06e4ccf529d46/revisions/crv_chk_609fe5aee8b14cc8a5e0bf5d5bb7b2f6.json"
+   "candidate_ref": "documents/doc_0a8f0578131d4870a8d04ff898f773c0/revisions/crv_chk_0e116c5c706248ac8a7a40eb66aa9071.json"
   },
   "adoption_rows": [
    [
@@ -52,9 +52,9 @@
   "files": 8,
   "uploads": 8,
   "main_sha256": "92d92bc4af7926a14f0e9e04f8aacac50978ed6c56a1e292d904a0eca9be157c",
-  "document_uid": "doc_7b645e15bacf41879793069da69e10a8",
-  "request_id": "req_88a967349bfc440eb2241af8cbf93221",
-  "source_revision_id": "srv_b84a3edb41ca490e823505cdd376b38d",
+  "document_uid": "doc_ef0b3f9a8d3e4da99b0570aba59db571",
+  "request_id": "req_67d0beef8aa6465fad978d5192cdf10e",
+  "source_revision_id": "srv_176dbac1b6b64aab920892f0846dd1d8",
   "request_states": [
    "queued",
    "processing",
@@ -63,16 +63,16 @@
   "seconds": 4.0,
   "source_revision_outcome": "accepted",
   "canonical_revision": {
-   "id": "crv_88a967349bfc440eb2241af8cbf93221",
-   "ref": "documents/doc_7b645e15bacf41879793069da69e10a8/revisions/crv_88a967349bfc440eb2241af8cbf93221.json",
-   "sha256": "04d95c4142c3d0fa5a17cf000d6eae438f80d35b0c973869050ee87bba2a7acd",
+   "id": "crv_67d0beef8aa6465fad978d5192cdf10e",
+   "ref": "documents/doc_ef0b3f9a8d3e4da99b0570aba59db571/revisions/crv_67d0beef8aa6465fad978d5192cdf10e.json",
+   "sha256": "60c5642fe8d393d1bf836c39b77b55dfad22a8e3c150a1105cb899da00175994",
    "size": 68590,
    "adopted_version": "markdown@1"
   },
   "stored_matches_row": true,
   "read_v1_status": 200,
   "read_v1_matches_stored": true,
-  "read_v1_state_current": "crv_88a967349bfc440eb2241af8cbf93221",
+  "read_v1_state_current": "crv_67d0beef8aa6465fad978d5192cdf10e",
   "feed_kinds": [
    "current_revision_changed"
   ],
