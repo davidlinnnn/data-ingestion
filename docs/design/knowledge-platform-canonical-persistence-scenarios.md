@@ -13,18 +13,18 @@
 
 - 處理完成：workflow 結束，request 是 `succeeded` 或 `failed`。
 - Canonical Acceptance：平台資料庫一筆交易的 commit（B1）。成功的結果不一定形成接受（已刪除的文件、作廢的版本、沒有 candidate、candidate 的位置不對）。
-- 可以發布：projection 向平台拿該有的文件，寫進自己的儲存之前先確認，寫完回報（規格 §7.4，尚未實作）。怎麼發布是 projection 自己的事（2026-12-07 依 [ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md) 改寫）。
+- 可以發布：projection 向平台拿該有的文件，寫進自己的儲存之前先確認，寫完回報（規格 §7.4）。怎麼發布是 projection 自己的事（2026-12-07 依 [ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md) 改寫）。
 - custody 交接：和接受是同一個 commit；產物留在原地，那一刻沒有儲存操作（C 組）。
 
 | 情境 | 前置狀態與固定的輸入 | 要有的結果，在哪裡看得到 | 決策與負責的票 | 目錄的列 | 驗證 |
 |---|---|---|---|---|---|
-| 初次交文件 | Source 已登錄 Resource；有採用中的版本 | request `succeeded`、Source Revision `accepted`、一筆 revision 紀錄、目前版本，目標因此改變的交接紀錄被提高（規格 §7.4，尚未實作；現行協定是一筆 `current_revision_changed`）。文件狀態查詢（2026-12-07 依 ADR-0018 改寫） | B1–B5、B7、B9。#251（已完成）、#81 | NS1–NS10 | `tests/admission/test_acceptance.py`；模擬；#83 的端到端 |
+| 初次交文件 | Source 已登錄 Resource；有採用中的版本 | request `succeeded`、Source Revision `accepted`、一筆 revision 紀錄、目前版本，目標因此改變的交接紀錄被提高（規格 §7.4）。文件狀態查詢（2026-12-07 依 ADR-0018 改寫） | B1–B5、B7、B9。#251（已完成）、#81 | NS1–NS10 | `tests/admission/test_acceptance.py`；模擬；#83 的端到端 |
 | 來源更新 | 已有被接受的 revision；Source 交新內容或重交 | 新的 Source Revision 與新的 revision；較舊的結果晚到不會蓋掉新的；同樣內容回 `unchanged` | B5、#258。#251、#96（已完成） | R1–R12、C1、C4–C6 | 同上；模擬的亂序案例 |
-| 只換方法的重處理 | 宣告採用新版本並指定重刷範圍 | 範圍內的文件由平台重做，得到新的 revision；`current_revision_changed` 是 `background`；Source 的 Source Revision 不變 | B8、修正後的掃描規則。#261、#98 | U1–U13、C2、C3、P1–P5 | 模擬（採用、範圍、掃描的隨機交錯）；#137 在公司環境 |
-| projection 獨立失敗與重建 | 某個 projection 的儲存壞了或要重建 | Canonical 這一側沒有任何變化：接受不等 projection。重建時 team 宣告 Redo，儲存從備份還原後宣告 Reset；平台把文件再交一次，projection 用確切的 revision 讀內容（規格 §7.4，尚未實作）（2026-12-07 依 ADR-0018 改寫） | ADR-0018 C6、F8；C 組。#268（讀取）、#412 到 #414 | E1–E7 | #127 的端到端；#83 |
+| 只換方法的重處理 | 宣告採用新版本並指定重刷範圍 | 範圍內的文件由平台重做，得到新的 revision；交接紀錄以 `bulk` 提高；Source 的 Source Revision 不變 | B8、修正後的掃描規則。#261、#98 | U1–U13、C2、C3、P1–P5 | 模擬（採用、範圍、掃描的隨機交錯）；#137 在公司環境 |
+| projection 獨立失敗與重建 | 某個 projection 的儲存壞了或要重建 | Canonical 這一側沒有任何變化：接受不等 projection。重建時 team 宣告 Redo，儲存從備份還原後宣告 Reset；平台把文件再交一次，projection 用確切的 revision 讀內容（規格 §7.4）（2026-12-07 依 ADR-0018 改寫） | ADR-0018 C6、F8；C 組。#268（讀取）、#412 到 #414 | E1–E7 | #127 的端到端；#83 |
 | 撤回後晚到的結果與清理 | pilot 沒有撤回（使用者 2026-11-18，[#56 的紀錄](https://github.com/davidlinnnn/data-ingestion/issues/56#issuecomment-6982506436)），拿掉一份文件的做法是 Source 刪除它。所以這一列用兩種實際存在的情況檢查：文件被刪除、方法版本被作廢 | 晚到的成功結果不形成接受，也不讓文件復活；request 照實結束。物件留到文件的清除。之後加入撤回時用同一條規則 | B4、B6.3、D 組。#251、#98、#267 | D1–D10、W2、W3、W5、W6 | `test_acceptance.py`；模擬；#267 的驗收 |
 | 破壞相容的升級演練 | 新的 Processing Profile 版本改了內容的 schema 版本 | 平台這一側是一次帶重刷範圍的採用；projection 怎麼換過去是它自己的事（ADR-0018 C0、C1）（2026-12-07 依 ADR-0018 改寫）。出問題時再採用舊版本並作廢新版本 | B6、B8。#261、#98、#81（schema 版本） | U10、W1–W18 | 演練是 first-adoption 的 V04，還沒執行 |
-| 撤權後的還原 | 資料庫或物件儲存從備份還原 | 遺失區間的刪除重新套用之前，平台的讀取面（`/read/v1/`）不對外回應；交接的還原由平台維運宣告，等於對每個 projection 的 Reset（規格 §7.4，尚未實作）（2026-12-07 依 ADR-0018 改寫）；已清除的物件不會留在儲存裡；授權由目前的 authz 判定，不取自備份 | F 組；#78 的 C12、C26 | V1–V3 | #99 的還原演練；PROD 的排程化在 #269 |
+| 撤權後的還原 | 資料庫或物件儲存從備份還原 | 遺失區間的刪除重新套用之前，平台的讀取面（`/read/v1/`）不對外回應；交接的還原由平台維運宣告，等於對每個 projection 的 Reset（規格 §7.4）（2026-12-07 依 ADR-0018 改寫）；已清除的物件不會留在儲存裡；授權由目前的 authz 判定，不取自備份 | F 組；#78 的 C12、C26 | V1–V3 | #99 的還原演練；PROD 的排程化在 #269 |
 | 狀態查詢的識別一路對得上 | 一個 request 從受理到被讀取 | `request_id` 就是 Temporal 的 workflow ID；`crv_` 加上 request id 的 32 個十六進位字元是 revision 的識別；revision 紀錄帶 `document_uid`、`source_revision_id`、`request_id` 與做出它的版本；內容物件的 key 帶 `document_uid` 與 revision 的識別 | B3、C 組。#251、#97（已完成） | NS2–NS4、X1 | `tests/admission/test_status.py`、`test_acceptance.py` |
 
 ## 2. 情境目錄
@@ -37,7 +37,7 @@
 
 | 編號 | 情境 | 決策 | 結果 | 狀態 | 發現 |
 |---|---|---|---|---|---|
-| NS1 | 第一次交件，每個項目都有結果，最後一筆回報到達 | B1 B2 B3 B5 | Source：request `succeeded`、Source Revision `accepted`。讀取端讀到新的目前版本。feed 一筆 `current_revision_changed`（`normal`） | 涵蓋 | |
+| NS1 | 第一次交件，每個項目都有結果，最後一筆回報到達 | B1 B2 B3 B5 | Source：request `succeeded`、Source Revision `accepted`。讀取端讀到新的目前版本。交接紀錄被提高（`update`） | 涵蓋 | |
 | NS2 | 最後一筆回報遺失（平台 API 停超過回報的 60 秒預算） | B1 | workflow 結束後，reconciler（每 5 分鐘）讀 workflow 結果，跑同一個函式。接受最多晚約 5 分鐘；Source 期間看到 `processing` | 涵蓋 | |
 | NS3 | 最後一筆回報與 reconciler 同時處理同一個 request | B1 N2 | 第二個發現 request 已結束，什麼都不做。一筆 revision、一筆事件 | 涵蓋 | |
 | NS4 | 同一筆最後回報重送 | B1 N2 | 回 `200`，什麼都不變 | 涵蓋 | |
@@ -265,11 +265,11 @@
 
 | 編號 | 情境 | 決策 | 結果 | 狀態 | 發現 |
 |---|---|---|---|---|---|
-| E1 | 只有目標改變才提高交接紀錄 | B5 | 輸的 revision、沒形成接受、失敗，都不提高：目標不變的改變什麼都不提高（規格 §7.4） | 已定（規格 §7.4，尚未實作） | |
+| E1 | 只有目標改變才提高交接紀錄 | B5 | 輸的 revision、沒形成接受、失敗，都不提高：目標不變的改變什麼都不提高（規格 §7.4） | 已定（規格 §7.4） | |
 | E2 | （removed 2026-12-07: ADR-0018） | | | | |
 | E3 | （removed 2026-12-07: ADR-0018） | | | | |
-| E4 | projection 寫入一個已不是目前版本的 revision | ADR-0018 F1 | 寫入前的確認回 `discard`：目標已改變（規格 §7.4） | 已定（規格 §7.4，尚未實作） | |
-| E5 | 沒有目前版本的文件 | B7 | 目標是空的；從沒持有、也不欠任何東西的紀錄不交給 projection（規格 §7.4） | 已定（規格 §7.4，尚未實作） | |
+| E4 | projection 寫入一個已不是目前版本的 revision | ADR-0018 F1 | 寫入前的確認回 `discard`：目標已改變（規格 §7.4） | 已定（規格 §7.4） | |
+| E5 | 沒有目前版本的文件 | B7 | 目標是空的；從沒持有、也不欠任何東西的紀錄不交給 projection（規格 §7.4） | 已定（規格 §7.4） | |
 | E6 | 讀目前版本或確切 revision 的內容 | A2 N6 | 內容物件在 `documents/{document_uid}/revisions/{canonical_revision_id}.json`；內容與它列出的產物的位元組由平台的讀取 API 提供 | 已定（C 組，#268） | |
 | E7 | 「接受之後失效」（DR §6：pilot 照樣有） | B5 | #251 假設目前版本不會被拿掉；DR 2026-11-18 的註記說文件可以沒有目前版本。沒有裁決說誰會這樣做 | 矛盾 | M8 |
 

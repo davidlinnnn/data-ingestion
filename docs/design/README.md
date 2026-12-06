@@ -24,9 +24,9 @@ The handoff between the platform and its projections is the design of
    Acknowledgement, Reset, Redo.
 
 Built on 2026-12-07: #412 (the platform's records, calls and declarations),
-#413 (the SDK's client) and #414 (readiness, the deletion judgment and the reference projection on
-the records). Being built: #415 (removal of the protocol built before ADR-0018). Until #415, a few passages say what the code still does; each is
-labelled "as built" and names #415. They are not the design.
+#413 (the SDK's client), #414 (readiness, the deletion judgment and the
+reference projection on the records) and #415 (removal of the protocol built
+before ADR-0018).
 
 ## Index
 
@@ -207,10 +207,9 @@ design result above keeps the decisions and their reasons.
 The canonical consumption and publication record (#55 decisions A–E, G1–G9, J1,
 K1–K2) was deleted on 2026-12-06: its handoff rules are replaced by
 [ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md)
-and the specification's §7.4 (not built), and the documents of a replaced
-decision are not kept in the tree. [Its last text](https://github.com/davidlinnnn/data-ingestion/blob/3c264f06c0ee40b0e96de4be2de38cdef91a8a2f/docs/design/knowledge-platform-canonical-consumption.md) is what a "DR §"
-citation means in the code and tests of the protocol as built, until #415
-removes them.
+and the specification's §7.4, and the documents of a replaced decision are not
+kept in the tree. [Its last text](https://github.com/davidlinnnn/data-ingestion/blob/3c264f06c0ee40b0e96de4be2de38cdef91a8a2f/docs/design/knowledge-platform-canonical-consumption.md) is what a "DR §"
+citation means.
 
 [Data-security governance](knowledge-platform-data-security.md) records the #87
 decisions (rounds A–G): the company classification mapped with no classification

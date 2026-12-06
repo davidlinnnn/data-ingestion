@@ -9,9 +9,8 @@ answers until #332, #333 and
 #334 build it. The projection handoff of §7.4 was ruled again on
 2026-12-05 and 2026-12-06 ([ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md)),
 simulated in #406 and written into this document on 2026-12-06 (#408). The
-platform's side is built (#412, 2026-12-07); §7.4 names the tickets that build
-the rest and links what the api also answers until then, and §5.5, §7.1, §7.2 and §8 read the handoff records it defines.
-§3 (step 5 of Canonical Acceptance) and §5.9 carry a not-built note too.
+handoff is built (#412 to #415, 2026-12-07), and §5.5, §7.1, §7.2 and §8 read
+the handoff records it defines.
 
 The buildable contract for
 [Design ingestion admission, task status, and infrastructure integration](https://github.com/davidlinnnn/data-ingestion/issues/31).
@@ -292,11 +291,6 @@ candidate (§7.3) into the same function. In that transaction, in order:
    leaves the current one. Completion time does not count, so results that
    arrive in any order leave the same current revision. A new current revision
    raises the Document's handoff records in the same transaction (§7.4).
-   Until #415 removes the protocol as built, it is also
-   written with a `current_revision_changed` event of the Change Feed
-   (ADR-0009): `normal` when the revision it replaces was made by a
-   withdrawn version, otherwise `background` for a platform refresh and
-   `normal` for any other request.
 
 - A success writes the Document on every path, `acceptance_version` when it
   forms no acceptance or loses, so that on MongoDB a concurrent deletion
@@ -1022,9 +1016,7 @@ it answers `403`, which counts as `STORAGE_UNAVAILABLE`, not as lost data.
 
 The Reader column is what an owner does when it reads an offer's content under
 the handoff of §7.4: the SDK's client (#413) and the reference projection
-(#414) read it so. A reader of the protocol as built until #415 follows the
-column of
-[this section read before](https://github.com/davidlinnnn/data-ingestion/blob/fbbd2f5289414c7d38e86ff7a867902c87f1ced2/docs/design/knowledge-platform-admission-spec.md#59-content-reads-get-readv1documentsdocument_uidrevisionscanonical_revision_id).
+(#414) read it so.
 
 | Situation | Response | Reader |
 |---|---|---|
@@ -1333,10 +1325,7 @@ report counts when its target's Source Revision is R or a later one:
   one of two conditions holds.
   1. The record's last offer ended with no report within its wait (Silence,
      §7.4), and no "still working" or report has come since; the next one
-     clears it. This replaces
-     the attempt's deadlines of the protocol as built (`start_deadline_s` and
-     `update_interval_s`, [#302](https://github.com/davidlinnnn/data-ingestion/issues/302));
-     what a Source is shown is ADR-0017's. *Decided here* (#408).
+     clears it. What a Source is shown is ADR-0017's. *Decided here* (#408).
   2. The row has had no final answer for longer than the projections time
      limit since the request's canonical processing succeeded. The limit is not
      set (ADR-0017, Open); until it is, this condition never holds.
@@ -1366,8 +1355,7 @@ Admission and canonical processing report through the round-3 status
 reporting contract (registered pipeline IDs, attempt reports, AIP-193-style
 error blocks). #97 builds canonical processing's reports. A projection reports
 through §7.4's calls, and shares only the registration below and the error
-block; from #412 until #415 removes the protocol as built, a projection's registration
-carries both its fields as built and §7.4's three values.
+block.
 
 **Registration.** A reporter calls with its own service credential, which
 `KP_PIPELINES` registers: a JSON object from the credential's SHA-256 hex digest
@@ -1532,12 +1520,8 @@ rulings A to E on #325, the mechanics F1 to F8 on #406 and #408, G1 and G2 on
 calls under `/handoff/v1/` and the declarations; a rebind's two records are
 #205's. The SDK's client is built (#413), and readiness and the deletion
 judgment read the records since 2026-12-07 (#414), and the reference projection
-takes its offers through the SDK (#414; its switch: §13). Not built as of
-2026-12-07: #415 removes the protocol as built. Until #415 the api also
-answers
-[this section as it read before](https://github.com/davidlinnnn/data-ingestion/blob/15cbfb73df25484e26f1f03273a03db898c6726e/docs/design/knowledge-platform-admission-spec.md#74-projection-reports):
-Builds, facts, heartbeats, repair views, lost writes, attempts, backfill and
-liveness, and the Change Feed with its cursor.
+takes its offers through the SDK (#414; its switch: §13). The protocol built
+before ADR-0018 is removed (#415).
 
 The platform keeps the handoff state: for each projection, what it should hold
 and what it has acknowledged. A projection asks for the Documents it is owed,
@@ -1684,18 +1668,17 @@ projection the change it is applying and the last Document it reached; a run
 that stops is resumed there by the next, every minute, until every walk has
 finished (`raising`, below). *Decided here.* A raise still to come cannot let an old write land: the
 confirmation computes the target from the current state in its own
-transaction (Confirmations, below). That meets #406's sixth condition without
-the platform reading its own Change Feed. *Decided here.* A change that leaves
+transaction (Confirmations, below). That meets #406's sixth condition from the
+records alone. *Decided here.* A change that leaves
 every target as it is, such as a change of `title`, `source_url` or Source
 Metadata, raises nothing and is offered to no projection; whether a
 projection needs it is #76's.
 
-**The Change Feed.** A projection no longer reads it and reports no cursor
-(F3): the read route and the cursor report leave the contract when
-#415 removes the protocol as built. The platform derives what is
-owed from the records, not from the feed. Whether the platform keeps writing
-feed entries is not part of any contract. ADR-0009's decision against a broker
-and its revisit triggers stand. *Decided here.*
+**The Change Feed.** The platform keeps no change feed: a projection reads no
+feed and reports no cursor (F3), and the platform derives what is owed from the
+records. *Decided here* (#408). The platform no longer writes the Change Feed,
+and its tables are removed. *Decided here* (#415). ADR-0009's decision against
+a broker and its revisit triggers stand.
 
 **Offers.** `POST /handoff/v1/offers` (`take`) with `{"limit"}`, 1 to 1000,
 answers `200` `{"offers": [...]}`, possibly empty: the owed records that have no
@@ -2131,8 +2114,6 @@ keep their names.
   the delete request `applied`, sets `deleted_at` (the time a Custody Purge,
   #267, counts from) and `delete_request_id`, clears `title`, `source_url` and
   `metadata`, and raises each of the Document's handoff records (§7.4).
-  Until #415 removes the protocol as built, it also appends a
-  `document_deleted` event of priority `narrowing` to the Change Feed.
   It also ends each `process` request of the Document that no dispatcher has
   started: `failed`, `DOCUMENT_DELETED`, whose `cause` is `source`, so its
   message is shown. A request already started runs on and forms no acceptance
@@ -2421,7 +2402,7 @@ declaration with a lower integer than the last applied is `409`
   `concurrencyPolicy: Forbid`, deletion enforcement every minute and the scan
   every 5 minutes, both with `concurrencyPolicy: Forbid`, the handoff's
   `declare` every minute with `concurrencyPolicy: Forbid` (§7.4, #412), batch
-  expiry and upload cleanup hourly, retention daily).
+  expiry and upload cleanup hourly).
 - The `api` role is FastAPI on one uvicorn worker per replica, with no HPA and no
   worker-count setting: the company sizes a fixed pod count for the peak. This
   role's peak is the sum of its Sources' intake quotas (§11), estimated at a few
@@ -2507,12 +2488,10 @@ declaration with a lower integer than the last applied is `409`
 | I2 Batch API (#96) | §5.1, §5.3, §5.4, §6, idempotency, quota, the adoption record | I1, #113, #184, #204, #114 |
 | I2b File upload (#194) | §5.2, the upload cleanup (§6.2), minimal SDK | I2 |
 | I3 Status (#97) | §5.5–§5.7, canonical processing's report intake and request outcomes (§3, §7.3), readiness over no serving facts and canonical attention (§7) | I1, #55, #126 |
-| I3a Canonical Acceptance record (#251) | `accepted`, the current Canonical Revision and its selection, `current_revision_changed`, the withdrawn versions, the candidate and `details` (§3, §5.5, §5.6, §7.3) | I3 |
-| I3b Projection report intake (#252) | the projections' reports and serving facts, readiness's serving part, lost liveness, `skipped` (§7); the protocol as built, replaced by I7 | I3 |
-| I3c Serving-fact repair (#260, done) | the repair view's intake, the replacement of a Build's mirror and the lost-writes declaration (DR §5.4, §5.6); the protocol as built, replaced by I7 | I3b |
+| I3a Canonical Acceptance record (#251) | `accepted`, the current Canonical Revision and its selection, the withdrawn versions, the candidate and `details` (§3, §5.5, §5.6, §7.3) | I3 |
 | I2c Declarative adoption (#261) | the adoption record's declaration, refresh scope and withdrawn versions, the gate, `apply-adoption` (§3) | I3a |
-| I3d Retention (#264, after the pilot) | the purge of handoff records of removed Documents, bounded by the oldest backup a projection may restore (§7.4, §11); written for the serving mirror, to be rewritten | I7 |
-| I4 Deletion and retry (#98) | §5.8, §8, retry (§6.4), the scan and the withdrawn version's requests (§9) | I1, I2, I2c, I3, I3b, I3c, #55, #126 |
+| I3d Retention (#264, after the pilot) | the purge of handoff records of removed Documents, bounded by the oldest backup a projection may restore (§7.4, §11) | I7 |
+| I4 Deletion and retry (#98) | §5.8, §8, retry (§6.4), the scan and the withdrawn version's requests (§9) | I1, I2, I2c, I3, #55, #126 |
 | I5 Validation harness (#99) | §13 tiers | I1–I4, #78 |
 | I6 The request a Source sees (#332) | the shown state and `phase`, the projections' rows, settling, `cancelled`, `retried_by`, the scan's settling pass, the stall errors, the batch item and the `unchanged` item's `request_id` (§3, §5.1, §5.4, §5.5, §6.4, §7.2, §9, §11, §12; ADR-0017) | I3, I4, I7, I7b |
 | I6a The Document a Source sees (#333) | the record and `/status` routes, the readiness values, `canonical`, `serving`, `latest`, the list's filters and `needs_source_action` (§5.6, §5.7, §7.1; ADR-0017) | I6 |
@@ -2520,8 +2499,8 @@ declaration with a lower integer than the last applied is `409`
 | The guides (#335) | the document submission guide restated for ADR-0017 | I6, I6a, I6b |
 | I7 Handoff records and calls (#412) | the records, `take`, `working`, `confirm`, `report`, the declarations, `get_summary`, `kp-admission declare` and the handoff gauges (§7.4, §11, §12) | — |
 | I7a SDK client (#413) | `kp_sdk.handoff` over the real api, the declaration calls (§7.4) | I7 |
-| I7b Switch to the records (#414) | readiness's serving part and Source Deletion's judgment read the records, which ends the backfill rule (the backfill route itself goes with I7c); the reference projection takes offers through the SDK; the switch order is §13's (§7.1, §7.4, §8, §13) | I7, I7a |
-| I7c Removal of the protocol as built (#415) | Builds, facts, heartbeats, repair views, `writes-lost`, attempts, backfill, the Change Feed's read route and cursor, and the Document state read (`GET /read/v1/documents/{document_uid}/state`) (§7.4) | I7b |
+| I7b Switch to the records (#414) | readiness's serving part and Source Deletion's judgment read the records, which ends the backfill rule; the reference projection takes offers through the SDK; the switch order is §13's (§7.1, §7.4, §8, §13) | I7, I7a |
+| I7c Removal of the protocol built before ADR-0018 (#415, done) | its routes, tables, CronJobs and SDK calls, and the Change Feed (§7.4) | I7b |
 | I7d Projection owner guide (#416) | a new guide for owners, from §7.4 and the SDK start guide | I7a |
 
 The dependencies follow the tracker's edges as of 2026-11-19, when #97 was split

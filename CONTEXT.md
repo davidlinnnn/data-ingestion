@@ -273,22 +273,12 @@ _Avoid_: generation, index or collection (physical storage that implements a Bui
 The boundary through which an authorized External Consumer observes a Published
 View and its permitted evidence, version, and availability information.
 
-**Change Feed**:
-The platform's ordered, replayable record of changes to Documents: changes to
-a Document's current revision, including withdrawal, deletions, and changes to
-which products a Document, or every Document of a Source, belongs in. Its
-entries identify what changed without carrying content. Projections no longer
-read it; they take Offers (ADR-0018 F3). Its read route and cursor leave the
-contract when #415 removes the protocol as built, and whether the platform
-keeps writing it is not part of any contract (admission specification §7.4).
-_Avoid_: notification, event bus, work queue
-
 **Handoff**:
 How the platform hands Documents to a projection and learns what the
 projection holds. The platform keeps the state, one Handoff Record per
 projection, Document and Resource; the projection keeps no read position or
 ledger of its own.
-_Avoid_: Change Feed (no longer the projection's path), broker, subscription
+_Avoid_: Change Feed (the platform keeps none), broker, subscription
 
 **Handoff Record**:
 The platform's record of one projection, Document and Resource: the target

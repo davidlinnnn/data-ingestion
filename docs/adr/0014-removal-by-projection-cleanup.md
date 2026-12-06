@@ -24,8 +24,7 @@ ruling F3): a projection is offered a removal by the platform instead of
 reading the Change Feed. The cleanup obligation and its time limit are
 unchanged. The handoff of the
 [specification's §7.4](../design/knowledge-platform-admission-spec.md#74-projection-reports)
-is not built (#412 to #415); until #415 removes the protocol as built, a
-projection learns of a removal from the Change Feed.
+is built (#412 to #415).
 
 ## Consequences
 
@@ -42,8 +41,8 @@ projection learns of a removal from the Change Feed.
   would call it before disclosure, which the reader SDK can absorb.
 - `applied` (admission specification §8) keeps its meaning inside admission:
   the deletion is recorded, the status shows `deleted`, the catalog fields are
-  cleared and each handoff record's `seq` is raised (not built, #412; wording
-  updated 2026-12-07: ADR-0018). It no longer means that agents
+  cleared and each handoff record's `seq` is raised (wording updated
+  2026-12-07: ADR-0018). It no longer means that agents
   cannot find the content; that is `enforced`.
   Amended on 2026-12-03 by
   [ADR-0017](0017-source-visible-status-states-confirmed-facts.md): the status
