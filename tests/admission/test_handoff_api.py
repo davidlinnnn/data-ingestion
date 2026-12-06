@@ -164,6 +164,11 @@ async def test_foreign_or_forged_token_fails_the_whole_call_and_changes_nothing(
 
     assert {r.status_code for r in refused} == {400}
     assert {r.json()["error"]["status"] for r in refused} == {"INVALID_ARGUMENT"}
+    assert {r.json()["error"]["message"] for r in refused} == {
+        "tokens: a token another projection took",
+        "tokens: a token whose signature fails",
+        "tokens: a token the platform did not sign",
+    }
     assert all(token not in r.text for r in refused)
     # The reports refused with them took nothing: the write is still let through, not done.
     assert still.json()["answers"][0]["answer"] == "write"
@@ -199,5 +204,8 @@ async def test_only_a_registered_projection_calls(api):
             (await nobody.post("/handoff/v1/offers", json={"limit": 1})).status_code,
             (await other.post("/handoff/v1/offers", json={"limit": 1})).status_code,
             (await canonical.post("/handoff/v1/offers", json={"limit": 1})).status_code,
+            # The caller is judged before its body.
+            (await canonical.post("/handoff/v1/offers", json={"limit": 0})).status_code,
+            (await canonical.post("/handoff/v1/reports", json={"items": []})).status_code,
         ]
-    assert statuses == [401, 401, 403]
+    assert statuses == [401, 401, 403, 403, 403]

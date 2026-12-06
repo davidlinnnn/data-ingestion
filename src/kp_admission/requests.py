@@ -11,7 +11,7 @@ from psycopg import AsyncConnection
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, Field, StrictInt
 
-from kp_admission import adoption, feed
+from kp_admission import adoption, feed, handoff
 
 _INSERT = """
 INSERT INTO request (request_id, tenant_id, kind, document_uid, source_revision_id, state,
@@ -256,9 +256,6 @@ async def _accept(
         document_uid=uid,
         priority="background" if background else "normal",
     )
-    # Imported here: handoff imports reports, which imports this module.
-    from kp_admission import handoff
-
     await handoff.raise_document(conn, uid, datetime.now(UTC), "bulk" if background else "update")
 
 

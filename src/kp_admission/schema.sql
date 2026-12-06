@@ -454,8 +454,11 @@ CREATE TABLE handoff_record (
     PRIMARY KEY (projection, document_uid, resource_id)
 );
 
+-- take reads the owed records of the current generation through the first, the records not
+-- rewritten since a Reset through the second.
 CREATE INDEX handoff_record_owed ON handoff_record (projection, owed_since)
     WHERE owed_since IS NOT NULL;
+CREATE INDEX handoff_record_generation ON handoff_record (projection, generation);
 CREATE INDEX handoff_record_by_document ON handoff_record (document_uid);
 
 -- A Knowledge Profile walk of `kp-admission declare` (spec §7.4), per Source and projection.

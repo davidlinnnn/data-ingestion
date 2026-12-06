@@ -346,12 +346,10 @@ def _pipelines() -> dict[str, reports.Pipeline] | None:
 
 
 def _lacks_handoff(pipeline: reports.Pipeline) -> bool:
-    """A projection's registration without its three handoff values, or with a write window
-    above 300 s (§7.4)."""
-    if pipeline.track == "canonical":
-        return False
+    """A projection's registration without its three handoff values (§7.4); the roles that
+    serve or judge the handoff refuse it, the others never read KP_PIPELINES."""
     values = (pipeline.wait_s, pipeline.removal_wait_s, pipeline.write_window_s)
-    return None in values or (pipeline.write_window_s or 0) > 300
+    return pipeline.track != "canonical" and None in values
 
 
 def _storage_set() -> bool:

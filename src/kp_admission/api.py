@@ -287,9 +287,7 @@ class WorkingBody(BaseModel, extra="forbid"):
 
 
 class ConfirmBody(BaseModel, extra="forbid"):
-    tokens: list[Annotated[str, Field(min_length=1, max_length=handoff.TOKEN_MAX)]] = Field(
-        min_length=1, max_length=1000
-    )
+    tokens: list[handoff.Token] = Field(min_length=1, max_length=1000)
 
 
 class ReportBody(BaseModel, extra="forbid"):
@@ -904,15 +902,6 @@ def app(
             await status.refresh(conn, sorted({f.document_uid for f in body.facts}))
         return JSONResponse(answer.model_dump(mode="json"))
 
-    handing_off = APIRouter(
-        prefix="/handoff/v1",
-        dependencies=declared,
-        responses={
-            "4XX": error | {"description": "400, 401 or 403"},
-            "503": error | {"description": "UNAVAILABLE: retry"},
-        },
-    )
-
     def calling_pipeline() -> reports.Pipeline:
         """The calling projection's registration (admission spec §7.4)."""
         pipeline = pipeline_of[_request.get()["pipeline"]]
@@ -922,34 +911,52 @@ def app(
             )
         return pipeline
 
+    handing_off = APIRouter(
+        prefix="/handoff/v1",
+        # A dependency: the caller is judged before its body, so canonical processing gets 403.
+        dependencies=[*declared, Depends(calling_pipeline)],
+        responses={
+            "4XX": error | {"description": "400, 401 or 403"},
+            "503": error | {"description": "UNAVAILABLE: retry"},
+        },
+    )
+
     @handing_off.post("/offers", name="take", response_model=Offers)
-    async def take_offers(body: TakeBody) -> JSONResponse:
+    async def take_offers(
+        body: TakeBody,
+        pipeline: Annotated[reports.Pipeline, Depends(calling_pipeline)],
+    ) -> JSONResponse:
         """At most `limit` owed records, each offered to this caller (§7.4 Offers)."""
-        pipeline = calling_pipeline()
         async with pool.connection() as conn:
             offers = await handoff.take(conn, pipeline, body.limit, datetime.now(UTC))
         return JSONResponse({"offers": [o.model_dump() for o in offers]})
 
     @handing_off.post("/progress", name="working", response_model=Results)
-    async def report_progress(body: WorkingBody) -> JSONResponse:
+    async def report_progress(
+        body: WorkingBody,
+        pipeline: Annotated[reports.Pipeline, Depends(calling_pipeline)],
+    ) -> JSONResponse:
         """Still working: each current offer waits again (§7.4 Still working)."""
-        pipeline = calling_pipeline()
         async with pool.connection() as conn:
             results = await handoff.working(conn, pipeline, body.items, datetime.now(UTC))
         return JSONResponse({"results": [r.model_dump(exclude_none=True) for r in results]})
 
     @handing_off.post("/confirmations", name="confirm", response_model=Answers)
-    async def confirm_writes(body: ConfirmBody) -> JSONResponse:
+    async def confirm_writes(
+        body: ConfirmBody,
+        pipeline: Annotated[reports.Pipeline, Depends(calling_pipeline)],
+    ) -> JSONResponse:
         """Before each store write: write, done or discard per token (§7.4 Confirmations)."""
-        pipeline = calling_pipeline()
         async with pool.connection() as conn:
             answers = await handoff.confirm(conn, pipeline, body.tokens, datetime.now(UTC))
         return JSONResponse({"answers": [a.model_dump(exclude_none=True) for a in answers]})
 
     @handing_off.post("/reports", name="report", response_model=Results)
-    async def report_outcomes(body: ReportBody) -> JSONResponse:
+    async def report_outcomes(
+        body: ReportBody,
+        pipeline: Annotated[reports.Pipeline, Depends(calling_pipeline)],
+    ) -> JSONResponse:
         """done, skipped or failed per token (§7.4 Reports)."""
-        pipeline = calling_pipeline()
         async with pool.connection() as conn:
             results = await handoff.report(conn, pipeline, body.items, datetime.now(UTC))
         return JSONResponse({"results": [r.model_dump(exclude_none=True) for r in results]})
@@ -1124,10 +1131,6 @@ def app(
                 400, "INVALID_ARGUMENT", str(error.detail), domain=_domain(request.url.path)
             )
         return await http_exception_handler(request, error)
-
-    @api.exception_handler(handoff.BadToken)
-    async def bad_token(request: Request, error: handoff.BadToken) -> JSONResponse:
-        return _error(400, "INVALID_ARGUMENT", f"tokens: {error}", domain=ADMISSION)
 
     @api.exception_handler(Refused)
     async def refused(request: Request, error: Refused) -> JSONResponse:

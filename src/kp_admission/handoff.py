@@ -8,12 +8,22 @@ The rules follow #406's simulated model: a record's `seq` orders acknowledgement
 offer and one write window at a time per record, a raise ends an offer, and an offer that is
 silent past its due time ends as a failure, observed by the next call that touches the record.
 A record written under an earlier generation of its projection counts as reset, and the call
-that next locks it rewrites it under the current one. Every call is one transaction, committed
-before it answers. Lock order: Documents (by document_id, document_uid), then records (by key).
+that next locks it rewrites it under the current one. Each call changes its records in one
+transaction, committed before it answers; `take` reads the signing key before that transaction
+and records the time of the pull after it. Lock order: Documents (by document_id,
+document_uid), then records (by key); `take` locks in offer order but never waits (SKIP LOCKED).
 
-Metrics: `kp_handoff_offers_total` by projection and kind, `kp_handoff_answers_total` by
-projection and answer, `kp_handoff_reports_total` by projection, outcome and result, and
-`kp_handoff_offers_expired_total` by projection, counted when a call observes the expiry."""
+Metrics, counted after the call's commit:
+
+- `kp_handoff_offers_total` (count) by `projection` (its track) and `kind`: removal, update,
+  redo, bulk.
+- `kp_handoff_answers_total` (count) of the confirmations, by `projection` and `answer`: write,
+  discard, done.
+- `kp_handoff_reports_total` (count) by `projection`, `outcome` (done, skipped, failed) and
+  `result` (taken, ignored, refused).
+- `kp_handoff_offers_expired_total` (count) by `projection`: offers silent past their due time,
+  counted by the call that observes the expiry, not at the due time.
+"""
 
 import base64
 import hashlib
@@ -24,7 +34,7 @@ import uuid
 from collections import Counter as Counts
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from typing import Any, Literal
+from typing import Annotated, Any, Literal, cast
 
 from prometheus_client import Counter
 from psycopg import AsyncConnection
@@ -32,7 +42,8 @@ from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, Field, model_validator
 
-from kp_admission.reports import ErrorBlock, Pipeline, Progress
+from kp_admission.errors import Refused
+from kp_admission.registration import ErrorBlock, Pipeline, Progress
 
 log = logging.getLogger(__name__)
 
@@ -47,8 +58,7 @@ offers_expired = Counter(
 
 # After k failures in a row the next offer waits 30 s × 2^(k-1), at most these (B6, F6).
 RETRY_S, CAP_S, REMOVAL_CAP_S = 30, 3600, 300
-TOKEN_MAX = 512
-Token = Field(min_length=1, max_length=TOKEN_MAX)
+Token = Annotated[str, Field(min_length=1, max_length=512)]
 
 
 class Offer(BaseModel):
@@ -72,13 +82,13 @@ class Result(BaseModel):
 
 
 class WorkingItem(BaseModel, extra="forbid"):
-    token: str = Token
+    token: Token
     stage: str | None = None
     progress: Progress | None = None
 
 
 class ReportItem(BaseModel, extra="forbid"):
-    token: str = Token
+    token: Token
     outcome: Literal["done", "skipped", "failed"]
     error: ErrorBlock | None = None
 
@@ -87,10 +97,6 @@ class ReportItem(BaseModel, extra="forbid"):
         if (self.outcome == "done") != (self.error is None):
             raise ValueError("error is required for skipped and failed, and only for them")
         return self
-
-
-class BadToken(ValueError):
-    """A token whose signature fails or that another projection took: the whole call is 400."""
 
 
 @dataclass(frozen=True)
@@ -127,16 +133,15 @@ _INSERT = (
 Record = dict[str, Any]
 
 
-def _interval(failures: int, removal: bool) -> timedelta:
-    return timedelta(
-        seconds=min(RETRY_S * 2 ** (failures - 1), REMOVAL_CAP_S if removal else CAP_S)
-    )
+def _next_offer(r: Record, after: datetime, failures: int) -> None:
+    """Not offered again before `after` plus the retry interval of `failures` in a row."""
+    cap = REMOVAL_CAP_S if r["target_canonical_revision_id"] is None else CAP_S
+    r["next_offer_at"] = after + timedelta(seconds=min(RETRY_S * 2 ** (failures - 1), cap))
 
 
 def _wait(pipeline: Pipeline, removal: bool) -> timedelta:
-    seconds = pipeline.removal_wait_s if removal else pipeline.wait_s
-    assert seconds, "a projection's registration carries its handoff values"
-    return timedelta(seconds=seconds)
+    # kp-admission refuses to start on a projection registered without its handoff values.
+    return timedelta(seconds=cast(int, pipeline.removal_wait_s if removal else pipeline.wait_s))
 
 
 def _owed(r: Record) -> bool:
@@ -159,15 +164,15 @@ def _end_offer(r: Record, how: str) -> None:
         r["last_end_canonical_revision_id"] = r["target_canonical_revision_id"]
 
 
-def _expire(r: Record, now: datetime) -> None:
-    """An offer silent past its due time ends as a failure (#406 `expire`)."""
-    if r["offer_state"] and r["offer_due"] <= now:
-        r["failures"] += 1
-        _end_offer(r, "expired")
-        r["stalled_at"] = r["offer_due"]
-        removal = r["target_canonical_revision_id"] is None
-        r["next_offer_at"] = r["offer_due"] + _interval(r["failures"], removal)
-        offers_expired.labels(r["projection"]).inc()
+def _expire(r: Record, now: datetime) -> bool:
+    """An offer silent past its due time ends as a failure (#406 `expire`); whether it did."""
+    if not (r["offer_state"] and r["offer_due"] <= now):
+        return False
+    r["failures"] += 1
+    _end_offer(r, "expired")
+    r["stalled_at"] = r["offer_due"]
+    _next_offer(r, r["offer_due"], r["failures"])
+    return True
 
 
 def _rewrite(r: Record, projection: Record, now: datetime) -> None:
@@ -297,7 +302,6 @@ async def raise_document(
         else:
             before = dict(r)
             _rewrite(r, projections[key[0]], now)
-            _expire(r, now)
             if r["target_canonical_revision_id"] == target:
                 if r != before:
                     await _save(conn, r)
@@ -341,33 +345,44 @@ def _verify(key: bytes, projection: str, token: str) -> _Token:
         version, body, mac = token.split(".")
         expected = hmac.new(key, f"v1.{body}".encode(), hashlib.sha256).digest()
         if version != "v1" or not hmac.compare_digest(_unb64(mac), expected):
-            raise BadToken("a token's signature fails")
+            raise _bad("tokens: a token whose signature fails")
         p = json.loads(_unb64(body))
         if p["p"] != _caller(projection):
-            raise BadToken("a token another projection took")
+            raise _bad("tokens: a token another projection took")
         return _Token(
             int(p["r"]), int(p["s"]), uuid.UUID(bytes=_unb64(p["g"])), int(p["o"]),
             "remove" if p["a"] == "r" else "write", p["c"],
         )  # fmt: skip
-    except BadToken:
+    except Refused:
         raise
     except (ValueError, KeyError, TypeError) as error:  # never quotes the token
-        raise BadToken("a token that is not one the platform signed") from error
+        raise _bad("tokens: a token the platform did not sign") from error
+
+
+def _bad(message: str) -> Refused:
+    return Refused(400, "INVALID_ARGUMENT", "INVALID_ARGUMENT", message)
+
+
+async def _key(conn: AsyncConnection) -> bytes:
+    """The key that signs the tokens, read on each call: a pod keeps no state."""
+    cursor = await conn.execute("SELECT token_key FROM handoff_platform")
+    [(key,)] = await cursor.fetchall()
+    return bytes(key)
 
 
 async def _tokens(conn: AsyncConnection, projection: str, tokens: list[str]) -> list[_Token]:
-    """Every token checked before any record is read: one bad token fails the whole call."""
-    cursor = await conn.execute("SELECT token_key FROM handoff_platform")
-    [(key,)] = await cursor.fetchall()
-    return [_verify(bytes(key), projection, t) for t in tokens]
+    """Every token checked before any record is read: one bad token fails the whole call with
+    400 INVALID_ARGUMENT."""
+    key = await _key(conn)
+    return [_verify(key, projection, t) for t in tokens]
 
 
 async def _lock(
     conn: AsyncConnection, projection: str, tokens: list[_Token], now: datetime
-) -> tuple[Record, dict[int, Record], dict[int, Record]]:
+) -> tuple[Record, dict[int, Record], dict[int, Record], int]:
     """Locks the tokens' records of the calling projection, then reads its generation (so a
     Reset committing meanwhile orders before or after the whole call), and rewrites and expires
-    them: (projection row, records by id, their state as read)."""
+    them: (projection row, records by id, their state as read, offers expired)."""
     cursor = conn.cursor(row_factory=dict_row)
     rows = await (
         await cursor.execute(
@@ -377,16 +392,16 @@ async def _lock(
         )
     ).fetchall()
     current = await _projection(conn, projection, now)
-    records, before = {}, {}
+    records, before, expired = {}, {}, 0
     for r in rows:
         before[r["record_id"]] = dict(r)
         _rewrite(r, current, now)
-        _expire(r, now)
+        expired += _expire(r, now)
         records[r["record_id"]] = r
-    return current, records, before
+    return current, records, before, expired
 
 
-async def _commit(
+async def _save_changed(
     conn: AsyncConnection, records: dict[int, Record], before: dict[int, Record], now: datetime
 ) -> None:
     for record_id, r in records.items():
@@ -397,59 +412,78 @@ async def _commit(
 
 # ---- the four calls --------------------------------------------------------------------------
 
-# The owed records with no current offer whose retry time and write window have passed, in offer
-# order (C5): removals, day-to-day changes, then bulk work, each owed longest first. A record of
-# an earlier generation counts as reset and owed, with the kind and time its rewrite gives it.
-# shortcut: records not yet rewritten after a Reset are sorted on each take; add a rewrite walk
-# to `declare` when #99 measures a projection's records in the millions.
-_CANDIDATES = """
-SELECT r.* FROM handoff_record r JOIN handoff_projection p USING (projection)
-WHERE r.projection = %(projection)s
-  AND (r.window_end IS NULL OR r.window_end <= %(now)s)
-  AND (r.generation <> p.generation
-       OR (r.owed_since IS NOT NULL AND r.next_offer_at <= %(now)s
-           AND (r.offer_state IS NULL OR r.offer_due <= %(now)s)))
-ORDER BY CASE WHEN r.target_canonical_revision_id IS NULL THEN 0
-              WHEN r.generation = p.generation AND r.kind = 'update' THEN 1
-              WHEN r.generation <> p.generation AND r.owed_since IS NOT NULL
-                   AND r.kind = 'update' THEN 1
-              ELSE 2 END,
-         CASE WHEN r.generation = p.generation THEN r.owed_since
-              ELSE coalesce(r.owed_since, p.reset_at) END,
-         r.document_uid, r.resource_id
-LIMIT %(limit)s FOR UPDATE OF r SKIP LOCKED
+# The owed records of the current generation with no current offer whose retry time and write
+# window have passed, in offer order (C5): removals, day-to-day changes, then bulk work, each
+# owed longest first. handoff_record_owed reads only the owed records.
+_OWED = """
+SELECT * FROM handoff_record
+WHERE projection = %(projection)s AND owed_since IS NOT NULL AND generation = %(generation)s
+  AND next_offer_at <= %(now)s AND (offer_state IS NULL OR offer_due <= %(now)s)
+  AND (window_end IS NULL OR window_end <= %(now)s)
+ORDER BY CASE kind WHEN 'removal' THEN 0 WHEN 'update' THEN 1 ELSE 2 END, owed_since,
+         document_uid, resource_id
+LIMIT %(limit)s FOR UPDATE SKIP LOCKED
+"""
+
+# The records not rewritten since a Reset, all owed, ranked as their rewrite will rank them. The
+# two ranges read handoff_record_generation, so no record is read when there are none.
+# shortcut: after a Reset each take reads and sorts every record not yet rewritten; add a
+# rewrite walk to `declare` when #99 measures a projection's records in the millions.
+_RESET = """
+SELECT * FROM handoff_record
+WHERE projection = %(projection)s
+  AND (generation < %(generation)s OR generation > %(generation)s)
+  AND (window_end IS NULL OR window_end <= %(now)s)
+ORDER BY CASE WHEN target_canonical_revision_id IS NULL THEN 0
+              WHEN owed_since IS NOT NULL AND kind = 'update' THEN 1 ELSE 2 END,
+         coalesce(owed_since, %(reset_at)s), document_uid, resource_id
+LIMIT %(limit)s FOR UPDATE SKIP LOCKED
 """
 
 
+def _offer_order(r: Record, projection: Record) -> tuple[int, datetime, str, str]:
+    if r["target_canonical_revision_id"] is None:
+        rank = 0
+    elif r["kind"] == "update" and r["owed_since"] is not None:
+        rank = 1
+    else:
+        rank = 2
+    since = r["owed_since"] or projection["reset_at"]
+    return rank, since, r["document_uid"], r["resource_id"]
+
+
 async def _candidates(
-    conn: AsyncConnection, projection: str, limit: int, now: datetime
+    conn: AsyncConnection, projection: Record, limit: int, now: datetime
 ) -> list[Record]:
+    """The records `take` may offer, locked, in offer order: at most `limit`."""
     cursor = conn.cursor(row_factory=dict_row)
-    params = {"projection": projection, "limit": limit, "now": now}
-    return await (await cursor.execute(_CANDIDATES, params)).fetchall()
+    params = projection | {"limit": limit, "now": now}
+    rows = await (await cursor.execute(_RESET, params)).fetchall()
+    rows += await (await cursor.execute(_OWED, params)).fetchall()
+    return sorted(rows, key=lambda r: _offer_order(r, projection))[:limit]
 
 
 async def take(conn: AsyncConnection, pipeline: Pipeline, limit: int, now: datetime) -> list[Offer]:
     """`take` (§7.4 Offers): at most `limit` owed records, each now offered to this caller only;
     a record two callers pull at once goes to one of them (E3)."""
     projection = pipeline.track
-    cursor = await conn.execute("SELECT token_key FROM handoff_platform")
-    [(key,)] = await cursor.fetchall()
+    key = await _key(conn)
     offers: list[Offer] = []
+    offered: list[Record] = []
+    expired = 0
     async with conn.transaction():
-        rows = await _candidates(conn, projection, limit, now)
-        current = await _projection(conn, projection, now)
-        offered = []
+        rows = await _candidates(conn, await _projection(conn, projection, now), limit, now)
+        current = await _projection(conn, projection, now)  # after the locks: generation rule
         for r in rows:
             _rewrite(r, current, now)
-            _expire(r, now)
+            expired += _expire(r, now)
             _derive(r, now)
-            removal = r["target_canonical_revision_id"] is None
             if r["owed_since"] is not None and not r["offer_state"] and r["next_offer_at"] <= now:
+                removal = r["target_canonical_revision_id"] is None
                 r["offers_made"] += 1
                 r.update(offer_no=r["offers_made"], offer_state="offered", offered_at=now)
                 r.update(offer_due=now + _wait(pipeline, removal), stage=None, progress=None)
-                r["next_offer_at"] = r["offer_due"] + _interval(r["failures"] + 1, removal)
+                _next_offer(r, r["offer_due"], r["failures"] + 1)
                 offered.append(r)
             await _save(conn, r)
         revisions = await _source_revisions(
@@ -459,7 +493,7 @@ async def take(conn: AsyncConnection, pipeline: Pipeline, limit: int, now: datet
             crv = r["target_canonical_revision_id"]
             offers.append(
                 Offer(
-                    token=_sign(bytes(key), projection, r),
+                    token=_sign(key, projection, r),
                     document_uid=r["document_uid"],
                     resource_id=r["resource_id"],
                     action="remove" if crv is None else "write",
@@ -476,6 +510,7 @@ async def take(conn: AsyncConnection, pipeline: Pipeline, limit: int, now: datet
     )
     for o in offers:
         offers_made.labels(projection, o.kind).inc()
+    _count_expired(projection, expired)
     _log(
         projection,
         "take",
@@ -485,6 +520,11 @@ async def take(conn: AsyncConnection, pipeline: Pipeline, limit: int, now: datet
         ],
     )
     return offers
+
+
+def _count_expired(projection: str, expired: int) -> None:
+    if expired:
+        offers_expired.labels(projection).inc(expired)
 
 
 async def _source_revisions(conn: AsyncConnection, crvs: list[str | None]) -> dict[str, str]:
@@ -507,7 +547,7 @@ async def working(
     results: list[Result] = []
     logged = []
     async with conn.transaction():
-        current, records, before = await _lock(conn, projection, tokens, now)
+        current, records, before, expired = await _lock(conn, projection, tokens, now)
         for item, t in zip(items, tokens, strict=True):
             r = records.get(t.record_id)
             if (
@@ -516,16 +556,16 @@ async def working(
                 and r["offer_no"] == t.offer
                 and r["offer_state"] == "offered"
             ):
-                removal = t.action == "remove"
-                r["offer_due"] = now + _wait(pipeline, removal)
-                r["next_offer_at"] = r["offer_due"] + _interval(r["failures"] + 1, removal)
+                r["offer_due"] = now + _wait(pipeline, t.action == "remove")
+                _next_offer(r, r["offer_due"], r["failures"] + 1)
                 progress = item.progress.model_dump() if item.progress else None
                 r.update(stage=item.stage, progress=progress, stalled_at=None)
                 results.append(Result(result="taken"))
             else:
                 results.append(Result(result="ignored"))
             logged.append(_item(r, t, results[-1].result, None))
-        await _commit(conn, records, before, now)
+        await _save_changed(conn, records, before, now)
+    _count_expired(projection, expired)
     _log(projection, "working", logged)
     return results
 
@@ -541,7 +581,7 @@ async def confirm(
     time left. The Documents are locked first, so a deletion either sees the write or the
     write is refused."""
     projection = pipeline.track
-    assert pipeline.write_window_s, "a projection's registration carries its handoff values"
+    window = timedelta(seconds=cast(int, pipeline.write_window_s))
     parsed = await _tokens(conn, projection, tokens)
     answers: list[Answer] = []
     logged = []
@@ -561,27 +601,26 @@ async def confirm(
         cursor = conn.cursor(row_factory=dict_row)
         rows = await (await cursor.execute(_DOCUMENT, (uids,))).fetchall()
         documents = {d["document_uid"]: d for d in rows}
-        current, records, before = await _lock(conn, projection, parsed, now)
+        current, records, before, expired = await _lock(conn, projection, parsed, now)
         for t in parsed:
             r = records.get(t.record_id)
             answer = _answer(r, t, current, documents, now)
             if answer == "write" and r is not None and not _mine(r, t, now):
-                window = timedelta(seconds=pipeline.write_window_s)
                 r.update(
                     confirmed_generation=t.generation, confirmed_seq=t.seq,
                     confirmed_action=t.action, confirmed_offer=t.offer, window_end=now + window,
                     offer_no=t.offer, offer_state="writing", offer_due=now + window,
                     possibly_held=True,
                 )  # fmt: skip
-                removal = t.action == "remove"
-                r["next_offer_at"] = r["offer_due"] + _interval(r["failures"] + 1, removal)
+                _next_offer(r, r["offer_due"], r["failures"] + 1)
             if answer == "write" and r is not None:
                 left = int((r["window_end"] - now).total_seconds())
                 answers.append(Answer(answer="write", write_within_s=left))
             else:
                 answers.append(Answer(answer=answer))
             logged.append(_item(r, t, answer, None))
-        await _commit(conn, records, before, now)
+        await _save_changed(conn, records, before, now)
+    _count_expired(projection, expired)
     for a in answers:
         answers_given.labels(projection, a.answer).inc()
     _log(projection, "confirm", logged)
@@ -623,14 +662,15 @@ async def report(
     results: list[Result] = []
     logged = []
     async with conn.transaction():
-        current, records, before = await _lock(conn, projection, tokens, now)
+        current, records, before, expired = await _lock(conn, projection, tokens, now)
         for item, t in zip(items, tokens, strict=True):
             r = records.get(t.record_id)
             result = _report(r, t, item, current, now)
             results.append(result)
             reason = result.reason or (item.error.reason if item.error else None)
             logged.append(_item(r, t, result.result, reason))
-        await _commit(conn, records, before, now)
+        await _save_changed(conn, records, before, now)
+    _count_expired(projection, expired)
     for item, result in zip(items, results, strict=True):
         reports_received.labels(projection, item.outcome, result.result).inc()
     _log(projection, "report", logged)
@@ -650,8 +690,7 @@ def _report(
         r["failures"] += 1
         _end_offer(r, "failed")
         r.update(last_error=error, stalled_at=None)
-        removal = r["target_canonical_revision_id"] is None
-        r["next_offer_at"] = now + _interval(r["failures"], removal)
+        _next_offer(r, now, r["failures"])
         return Result(result="taken")
     if item.outcome == "skipped" and t.action == "remove":
         return Result(result="refused", reason="REMOVAL_NOT_SKIPPABLE")

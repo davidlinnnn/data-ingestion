@@ -9,6 +9,7 @@ from psycopg import AsyncConnection
 from psycopg.types.json import Jsonb
 from pydantic import AwareDatetime, BaseModel, Field, StrictInt, model_validator
 
+from kp_admission.registration import ErrorBlock, Pipeline, Progress
 from kp_admission.requests import Candidate, lock_document, record_outcome
 
 log = logging.getLogger(__name__)
@@ -16,41 +17,6 @@ log = logging.getLogger(__name__)
 Result = Literal[
     "recorded", "repeated", "out_of_order", "not_current", "no_attempt", "not_found", "bad_stage"
 ]
-
-
-class Pipeline(BaseModel, frozen=True, extra="forbid"):
-    """A reporter's registration (admission spec §7.3): its pipeline ID, the track its failures
-    show under (`canonical`, or a projection with #252), its ordered stages, and the deadlines
-    past which a pending or running attempt is progress_stalled. A projection's also carries its
-    three handoff values (§7.4), which kp-admission requires of it."""
-
-    pipeline_id: str = Field(min_length=1)
-    track: str = Field(min_length=1)
-    stages: list[str] = Field(min_length=1)
-    start_deadline_s: int = Field(gt=0)  # from dispatch to the first report
-    update_interval_s: int = Field(gt=0)  # from one report to the next
-    wait_s: int | None = Field(default=None, gt=0)
-    removal_wait_s: int | None = Field(default=None, gt=0)
-    write_window_s: int | None = Field(default=None, gt=0)
-
-
-class Progress(BaseModel, extra="forbid"):
-    done: StrictInt
-    total: StrictInt
-    unit: str
-
-
-class ErrorBlock(BaseModel, extra="forbid"):
-    """AIP-193-style (admission design record, Error block); admission reads only
-    metadata.cause, which decides between rejected and failed."""
-
-    domain: str
-    reason: str
-    message: str
-    retryable: bool
-    metadata: dict[str, str] = {}
-    support_ref: str | None = None
-    occurred_at: str | None = None
 
 
 class Report(BaseModel, extra="forbid"):
