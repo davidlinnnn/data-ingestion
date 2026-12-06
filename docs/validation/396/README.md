@@ -1,5 +1,7 @@
 # #396 Large documents, part two: overview progress, the budget as a bound, seconds per request
 
+> The Markdown `main` limit is 5 MB since the user's ruling of 2026-12-06: [#402](../402/README.md) recomputes these tables at 5 × 2²⁰ bytes. The 20 MB shapes here were built at 20 × 10⁶ bytes, about 5 % below the 20 × 2²⁰ limit of the time.
+
 No model was called. The evidence is the DEV fake of the summary model (`tests/summary.py`), the
 shapes of #371's generator, and #375's stored ledger and results (the DEV model's latency).
 

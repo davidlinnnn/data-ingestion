@@ -38,7 +38,8 @@ from kp_canonicalization.stages import (
 )
 from kp_canonicalization.workflow import SEARCH_ATTRIBUTES, SummaryChunksWorkflow
 
-# Design §6.1: a 20 MB main peaks at about 1.4 GiB in parse or finalize; the pod has 7 GiB (#374)
+# Design §6.1: a 5 MB main takes about 0.35 GiB above idle in parse or finalize; four need about
+# 1.6 GiB, the pod has 7 GiB (#402)
 ORCHESTRATION_SLOTS = 4
 
 

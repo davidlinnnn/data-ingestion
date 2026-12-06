@@ -69,9 +69,10 @@ runtime:
   summary_concurrency_per_document: 4
   summary_requests_per_worker: 16
   # #396: a larger plan's budget counts its rounds at the p90 of the DEV model's latency per step
-  # weighted by the requests a 20 MB plan sends (#375; one environment: set it for the model the
-  # deployment calls). The summary's cap is per_planned_request x its planned requests + extra,
-  # and 18 keeps every #199 paper's cap at or above the earlier 40 a section.
+  # weighted by the requests a large plan sends (#375): 4.21 s at most on #396's 20 MB shapes and
+  # on #402's 5 MB ones (one environment: set it for the model the deployment calls). The
+  # summary's cap is per_planned_request x its planned requests + extra, and 18 keeps every #199
+  # paper's cap at or above the earlier 40 a section.
   summary_s_per_request: 4.3
   request_cap: {per_item: 3, per_planned_request: 18, extra: 20}
   enrichment_stage_budget_s: {p50: 120, hard: 240}

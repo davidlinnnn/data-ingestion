@@ -1,0 +1,321 @@
+{
+ "run": "436dc1",
+ "case": "zh-burst",
+ "bucket": "md374-zh-burst-436dc1",
+ "documents": [
+  {
+   "bytes": 5242880,
+   "exit": 0,
+   "outcome": "complete",
+   "error": null,
+   "document_s": 375.6,
+   "stages": {
+    "prepare": {
+     "s": 0.1,
+     "count": 1
+    },
+    "report": {
+     "s": 375.3,
+     "count": 8
+    },
+    "parse": {
+     "s": 5.1,
+     "count": 1
+    },
+    "inventory": {
+     "s": 0.8,
+     "count": 1
+    },
+    "enrich_local": {
+     "s": 0.0,
+     "count": 1
+    },
+    "enrich_vlm": {
+     "s": 0.1,
+     "count": 1
+    },
+    "summary_sections": {
+     "s": 13.9,
+     "count": 1
+    },
+    "summary_chunk": {
+     "s": 263.5,
+     "count": 956
+    },
+    "summary_overview": {
+     "s": 82.9,
+     "count": 1
+    },
+    "finalize": {
+     "s": 4.8,
+     "count": 1
+    }
+   },
+   "summary_requests": 6741,
+   "history": {
+    "parent": {
+     "events": 5815,
+     "bytes": 1671572,
+     "largest_event_bytes": 1492,
+     "largest_event": "activity_task_scheduled_event_attributes"
+    },
+    "children": []
+   },
+   "candidate": {
+    "ref": "documents/doc_1b1d97590f62ecf9/revisions/crv_436dc1_zh-burst_0.json",
+    "sha256": "24a22fe540b7367abc184da5a8d5548922a9c3030f5b6c966a3fc9e41f330225",
+    "size": 38971753
+   },
+   "document_uid": "doc_1b1d97590f62ecf9"
+  },
+  {
+   "bytes": 5242880,
+   "exit": 0,
+   "outcome": "complete",
+   "error": null,
+   "document_s": 375.7,
+   "stages": {
+    "prepare": {
+     "s": 0.1,
+     "count": 1
+    },
+    "report": {
+     "s": 375.4,
+     "count": 8
+    },
+    "parse": {
+     "s": 8.9,
+     "count": 1
+    },
+    "inventory": {
+     "s": 0.8,
+     "count": 1
+    },
+    "enrich_local": {
+     "s": 0.0,
+     "count": 1
+    },
+    "enrich_vlm": {
+     "s": 0.1,
+     "count": 1
+    },
+    "summary_sections": {
+     "s": 13.7,
+     "count": 1
+    },
+    "summary_chunk": {
+     "s": 264.4,
+     "count": 956
+    },
+    "summary_overview": {
+     "s": 82.7,
+     "count": 1
+    },
+    "finalize": {
+     "s": 4.6,
+     "count": 1
+    }
+   },
+   "summary_requests": 6741,
+   "history": {
+    "parent": {
+     "events": 5806,
+     "bytes": 1670351,
+     "largest_event_bytes": 1491,
+     "largest_event": "activity_task_scheduled_event_attributes"
+    },
+    "children": []
+   },
+   "candidate": {
+    "ref": "documents/doc_7c09f952a589a077/revisions/crv_436dc1_zh-burst_1.json",
+    "sha256": "02b2b3c67b1b8d39cdfe8794453d2d476dd656e8cab32cbdea726479e12988d9",
+    "size": 38975881
+   },
+   "document_uid": "doc_7c09f952a589a077"
+  },
+  {
+   "bytes": 5242880,
+   "exit": 0,
+   "outcome": "complete",
+   "error": null,
+   "document_s": 375.8,
+   "stages": {
+    "prepare": {
+     "s": 0.1,
+     "count": 1
+    },
+    "report": {
+     "s": 375.4,
+     "count": 8
+    },
+    "parse": {
+     "s": 8.9,
+     "count": 1
+    },
+    "inventory": {
+     "s": 0.8,
+     "count": 1
+    },
+    "enrich_local": {
+     "s": 0.0,
+     "count": 1
+    },
+    "enrich_vlm": {
+     "s": 0.1,
+     "count": 1
+    },
+    "summary_sections": {
+     "s": 13.7,
+     "count": 1
+    },
+    "summary_chunk": {
+     "s": 263.4,
+     "count": 956
+    },
+    "summary_overview": {
+     "s": 83.6,
+     "count": 1
+    },
+    "finalize": {
+     "s": 4.6,
+     "count": 1
+    }
+   },
+   "summary_requests": 6742,
+   "history": {
+    "parent": {
+     "events": 5821,
+     "bytes": 1672394,
+     "largest_event_bytes": 1491,
+     "largest_event": "activity_task_scheduled_event_attributes"
+    },
+    "children": []
+   },
+   "candidate": {
+    "ref": "documents/doc_ca8bb15cb796c4b2/revisions/crv_436dc1_zh-burst_2.json",
+    "sha256": "3c798461ab15f6c53ef7f4ce78876e6969df24fc1a78c56783a6f044b5db4325",
+    "size": 38972586
+   },
+   "document_uid": "doc_ca8bb15cb796c4b2"
+  },
+  {
+   "bytes": 5242880,
+   "exit": 0,
+   "outcome": "complete",
+   "error": null,
+   "document_s": 375.8,
+   "stages": {
+    "prepare": {
+     "s": 0.1,
+     "count": 1
+    },
+    "report": {
+     "s": 375.5,
+     "count": 8
+    },
+    "parse": {
+     "s": 8.9,
+     "count": 1
+    },
+    "inventory": {
+     "s": 0.8,
+     "count": 1
+    },
+    "enrich_local": {
+     "s": 0.0,
+     "count": 1
+    },
+    "enrich_vlm": {
+     "s": 0.1,
+     "count": 1
+    },
+    "summary_sections": {
+     "s": 13.8,
+     "count": 1
+    },
+    "summary_chunk": {
+     "s": 263.2,
+     "count": 956
+    },
+    "summary_overview": {
+     "s": 83.6,
+     "count": 1
+    },
+    "finalize": {
+     "s": 4.5,
+     "count": 1
+    }
+   },
+   "summary_requests": 6742,
+   "history": {
+    "parent": {
+     "events": 5812,
+     "bytes": 1671210,
+     "largest_event_bytes": 1491,
+     "largest_event": "activity_task_scheduled_event_attributes"
+    },
+    "children": []
+   },
+   "candidate": {
+    "ref": "documents/doc_7997af3c04949bab/revisions/crv_436dc1_zh-burst_3.json",
+    "sha256": "ae508778b6ae8d8d454aba2bae73d53e4226903db063f42dc5de490626b3f03a",
+    "size": 38974384
+   },
+   "document_uid": "doc_7997af3c04949bab"
+  }
+ ],
+ "peak_rss_mib": {
+  "zh-burst-orchestration": 1188.0,
+  "zh-burst-inference": 185.2,
+  "zh-burst-vlm": 185.5,
+  "zh-burst-summary": 1081.9
+ },
+ "most_at_once": {
+  "prepare": 4,
+  "parse": 4,
+  "inventory": 4,
+  "finalize": 4
+ },
+ "plans": [
+  {
+   "sections": 3820,
+   "chunks": 956,
+   "planned": {
+    "chunks": 20060,
+    "overview": 3220
+   },
+   "budget_s": 11987.3,
+   "overview_share_s": 3495.9
+  },
+  {
+   "sections": 3820,
+   "chunks": 956,
+   "planned": {
+    "chunks": 20060,
+    "overview": 3220
+   },
+   "budget_s": 11987.3,
+   "overview_share_s": 3495.9
+  },
+  {
+   "sections": 3821,
+   "chunks": 956,
+   "planned": {
+    "chunks": 20065,
+    "overview": 3220
+   },
+   "budget_s": 11988.7,
+   "overview_share_s": 3495.9
+  },
+  {
+   "sections": 3821,
+   "chunks": 956,
+   "planned": {
+    "chunks": 20065,
+    "overview": 3220
+   },
+   "budget_s": 11988.7,
+   "overview_share_s": 3495.9
+  }
+ ]
+}
