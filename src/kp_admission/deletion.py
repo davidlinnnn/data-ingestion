@@ -1,6 +1,5 @@
 """Source Deletion (admission spec §5.8, §8): the DELETE call applies the deletion in the
-transaction that records it, and the enforce CronJob judges it enforced (C3 of the canonical
-consumption DR)."""
+transaction that records it, and the enforce CronJob judges it enforced."""
 
 import logging
 import uuid
@@ -11,7 +10,7 @@ from typing import Any
 from psycopg import AsyncConnection
 from psycopg.types.json import Jsonb
 
-from kp_admission import feed, gauges, handoff, handoff_declare
+from kp_admission import gauges, handoff, handoff_declare
 from kp_admission.requests import ERROR_DOMAIN
 
 TARGET = timedelta(minutes=10)  # spec §11's enforced target; #56 sets the cleanup time limit
@@ -89,14 +88,6 @@ async def delete(
         await handoff.raise_document(conn, uid, datetime.now(UTC))
         ended = [r for (r,) in await (await conn.execute(_UNSTARTED, (uid,))).fetchall()]
         await end_unstarted(conn, ended)
-        await feed.append(
-            conn,
-            "document_deleted",
-            tenant_id=tenant_id,
-            source_id=source_id,
-            document_uid=uid,
-            priority="narrowing",
-        )
     log.info(
         "deletion applied",
         extra={"correlation": {"request_id": request_id, "document_uid": uid,

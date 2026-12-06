@@ -47,7 +47,7 @@ flowchart LR
 | N1 | Canonical Revision 被接受後不可改（ADR-0003）；紀錄帶內容的 digest |
 | N2 | 同一個 candidate 重送只形成一個 revision；以 request 為唯一 |
 | N3 | 受理時在同一筆交易裡讀文件的狀態；已刪除的文件不形成接受 |
-| N4 | 目前版本的改變、文件的狀態，以及目標因此改變的交接紀錄，在同一筆交易寫入（規格 §7.4；尚未實作，#412）（2026-12-07 依 [ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md) 改寫） |
+| N4 | 目前版本的改變、文件的狀態，以及目標因此改變的交接紀錄，在同一筆交易寫入（規格 §7.4）（2026-12-07 依 [ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md) 改寫） |
 | N5 | 找得到同一個 Source Revision 的前一個被採用的 revision |
 | N6 | 這一層的讀取只有：依確切的 revision 讀、列出一份文件的 revision、讀 revision 引用的圖。搜尋是 projection 的事 |
 | N7 | 清除以文件為單位；一個 revision 日後要能被不只一份文件引用（#120） |
@@ -82,7 +82,7 @@ flowchart LR
 
 | 編號 | 決定 | 理由，或沒有採用的做法 |
 |---|---|---|
-| B1 | **Canonical Acceptance 是平台資料庫一筆交易的 commit**，由收到最後一筆成功回報的程式執行；回報遺失時 reconciler 跑同一個函式。交易裡：request 結束、revision 紀錄、Source Revision 變成 `accepted`、目前版本（贏了才改）、目標因此改變的交接紀錄（規格 §7.4；尚未實作，#412）（2026-12-07 依 ADR-0018 改寫） | workflow 結束、物件寫入、結果登錄都不算接受：它們不能和文件的狀態一起原子地成立 |
+| B1 | **Canonical Acceptance 是平台資料庫一筆交易的 commit**，由收到最後一筆成功回報的程式執行；回報遺失時 reconciler 跑同一個函式。交易裡：request 結束、revision 紀錄、Source Revision 變成 `accepted`、目前版本（贏了才改）、目標因此改變的交接紀錄（規格 §7.4）（2026-12-07 依 ADR-0018 改寫） | workflow 結束、物件寫入、結果登錄都不算接受：它們不能和文件的狀態一起原子地成立 |
 | B2 | mapping 與驗證是 processing workflow 的最後一步，在 `finalize` 這個 stage 裡，不另設一個受理元件；處理端仍然不碰資料庫。mapper 的版本跟著 Processing Profile：改 mapper 就是新版本 | 另設元件多一個要部署、要重試的東西。驗證沒過時 request 是 `failed`，不寫 candidate |
 | B3 | revision 的識別是 `crv_` 加上 request id 的 32 個十六進位字元；一個 request 最多形成一個 revision。對讀取端不透明 | 開始處理前就知道識別，內容物件的 key 可以先定；重送自然落在同一個識別（N2） |
 | B4 | 成功的結果到達時文件已刪除：不形成接受，request 照實結束。寫成義務是「受理和這份文件的其他變更（刪除、finalize、另一次受理）序列化」，不是「鎖住那一列」 | 正確性不依賴先停掉 workflow。兩種資料庫都做得到 |
@@ -223,10 +223,9 @@ flowchart LR
 
 - 觀察，不是規則：讀取面關著的期間，projection 讀不到交給它寫入的內容，那次交付寫不進去，之後會再交一次（規格 §5.9、§7.4）；移除不用讀內容。
 - 這個關閉在規格 §7.4 宣告的還原之下是否照舊，還沒定（[ADR-0018 的 Open](../adr/0018-platform-holds-handoff-state-thin-projection-side.md#open)）。
-- #415 移除舊協定之前，還原的做法照[本節改寫前的文字](https://github.com/davidlinnnn/data-ingestion/blob/fbbd2f5289414c7d38e86ff7a867902c87f1ced2/docs/design/knowledge-platform-canonical-persistence.md#72-還原之後的語意)，以及規格 §7.4 開頭連結的舊版本裡的 `kp-admission writes-lost`。
 - 代價：從還原到放行之間，新交的文件不會進到搜尋，使用者點開的圖讀不到。
 
-**還原之後的交接**（2026-12-07 依 [ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md) 改寫），照規格 §7.4，尚未實作（#412 到 #414）：
+**還原之後的交接**（2026-12-07 依 [ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md) 改寫），照規格 §7.4，已實作（#412–#415）：
 
 - 資料庫的還原由平台維運宣告（`KP_HANDOFF_DECLARATIONS` 的 `restore`），等於對每個 projection 宣告一次 Reset：每一筆確認作廢，每份文件再交一次，移除也在內；儲存裡已經相符的只要再確認一次。
 - 宣告套用之前，還原後的資料庫看不出遺失，所以 `api` 對 `/handoff/v1/` 回 `503`，刪除判定什麼都不判；runbook 在 `api` 於還原後的資料庫啟動之前提高這個數字（#78）。
@@ -283,7 +282,6 @@ flowchart LR
 | 項目 | 結果 |
 |---|---|
 | MongoDB 上的四項保證（[#236](https://github.com/davidlinnnn/data-ingestion/issues/236)） | 在 7.0 與 9.0 成立，各有條件 |
-| MongoDB 上的 Change Feed（[#240](https://github.com/davidlinnnn/data-ingestion/issues/240)） | change stream 加有 epoch 的 tailer（舊協定的 feed，#415 移除） |
 | 受理流程的模擬（[`docs/prototypes/acceptance-flow-simulation`](../prototypes/acceptance-flow-simulation/README.md)） | 資料庫這一側的規則在隨機交錯下，每個不變量都成立；拿掉掃描的第 4 列會失敗 |
 | 獨立審查（2026-11-22） | 153 個情境；受理的交易在追過的每種交錯下都成立；37 個缺口與矛盾都已修正並交給各票 |
 | 受理的交易（#251） | `tests/admission/test_acceptance.py`、`test_reconciler.py` |

@@ -188,7 +188,7 @@ flowchart LR
     D["Dispatcher"]
     T["Temporal"]
     W["Processing worker"]
-    J["CronJob：reconciler、過期與清理、保留期"]
+    J["CronJob：reconciler、過期與清理、採用、刪除判定、掃描、交接宣告"]
   end
   C -- "登記 Resource、宣告、finalize、查詢、刪除（JSON）" --> I
   C -- "PUT 檔案 bytes" --> I
@@ -217,7 +217,7 @@ Admission DB 在 pilot 是 PostgreSQL。PROD release 之前，admission 要移�
 | Admission DB | resource、batch、document、source_revision、request、outbox 等紀錄 | 規格 §3；resource 見授權指南 §4.6 |
 | Custody bucket | 上傳的檔案；受理後成為固定輸入，processing 依 `custody_ref` 讀取；沒被受理的由 admission 清除 | 規格 §6.2、§10，#57 |
 | Dispatcher、Temporal | 受理後的派送與處理，與上傳方式無關 | 規格 §9、§10 |
-| CronJob | reconciler 每 5 分鐘核對已派送但沒有結果的 request；每小時把逾期的 batch 標為過期，並清除沒被受理的檔案；每天執行 Change Feed 的保留期（batch 等紀錄的保留期還沒實作，#250） | 規格 §9、§13 |
+| CronJob | reconciler 每 5 分鐘核對已派送但沒有結果的 request；每小時把逾期的 batch 標為過期，並清除沒被受理的檔案（batch 等紀錄的保留期還沒實作，#250） | 規格 §9、§13 |
 
 ### 3.2 憑證與信任邊界
 
@@ -910,14 +910,14 @@ DevOps 要準備的東西。數值與設定名稱多數還是暫定的，由 [#7
 
 | 項目 | 需求 | 細節在哪 |
 |---|---|---|
-| 角色 | 一個 image，三種角色：`api`（固定 2 個副本，不用 HPA）、`dispatcher`（至少 2 個副本）、CronJob（reconciler 每 5 分鐘；套用採用宣告每分鐘，`concurrencyPolicy: Forbid`；刪除判定每分鐘、掃描每 5 分鐘，都是 `concurrencyPolicy: Forbid`；batch 過期與上傳清理每小時；保留期每天） | 規格 §13；第 6.1、6.3 節 |
-| 指令 | 已有：`kp-admission api`、`dispatcher`、`reconcile`（跑一次就結束，CronJob 每 5 分鐘）、`expire`（把逾期的 batch 標為過期，再清理結束滿一小時的 batch 的上傳，跑一次就結束，CronJob 每小時；要物件儲存的設定）、`feed-retention`（CronJob 每天，見下一列）、`set-profile`（設定 Source 要求的 projection）、`apply-adoption`（CronJob 每分鐘：套用部署設定裡的採用宣告，見第 6.9 節第 7 步與規格 §3；要 Temporal 與物件儲存的設定）、`writes-lost EVENT`（資料庫遺失已提交的寫入之後，例如還原或遺失提交的 failover，由部署 repo 的 Job 執行，要求每個未退役的 Build 修復；在 api 恢復接收回報之後執行；`EVENT` 從 1 起，記在部署 repo，每次宣告加一，重跑同一個不改任何東西，比較小的以 exit 1 結束；第一次執行要確認輸出的 `"applied": true`；刪除判定不等它；規格 §7.4 的 Lost writes）。`enforce`（刪除判定，CronJob 每分鐘：handoff 紀錄沒有任何一筆可能持有的已刪除文件改成 `enforced`；要 `KP_HANDOFF_DECLARATIONS`，宣告的還原還沒套用時不判定；規格 §8）、`scan`（掃描，CronJob 每 5 分鐘：重跑沒有結果的內容、重刷與重做 Canonical Revision；規格 §9）。兩者印出各類的數量（JSON）；`enforce` 沒有 `KP_HANDOFF_DECLARATIONS` 時以 exit code 2 結束。`adopt` 與 `cancel-adoption` 只給本機開發與測試。第一次宣告之前，部署設定要採用 PDF 的版本、CronJob 已套用，否則每個宣告都是 `UNSUPPORTED_FORMAT`（規格 §3）。還沒有：規格 §11 的紀錄保留期（#250） | [`kp_admission/cli.py`](../../src/kp_admission/cli.py) |
-| Admission DB | pilot：一個 PostgreSQL instance，放在網路磁碟的 persistent volume，不用 operator；WAL 連續歸檔，加上排程的 base backup，放到 PostgreSQL 磁碟區之外的儲存（pilot 放哪裡：#78，第 6.10 節）。版本要 17 以上；`api` 的資料庫角色要 `pg_read_all_stats`。`feed-retention` 要每天跑：它刪掉超過 90 天的 Change Feed，也預先建立之後幾個月的分區，長期沒跑的話 admission 的寫入會失敗。目前沒有套用 schema 的指令：資料表定義在 [`schema.sql`](../../src/kp_admission/schema.sql)，整份套用在空的資料庫，由誰套用、用哪個 migration 工具由 #78 決定。PROD release 之前移到公司代管的 MongoDB | 規格 §9、§13；[#137 的交接](https://github.com/davidlinnnn/data-ingestion/issues/137#issuecomment-6983041476)；第 3 節；#239 |
+| 角色 | 一個 image，三種角色：`api`（固定 2 個副本，不用 HPA）、`dispatcher`（至少 2 個副本）、CronJob（reconciler 每 5 分鐘；套用採用宣告每分鐘，`concurrencyPolicy: Forbid`；刪除判定每分鐘、掃描每 5 分鐘、交接宣告 `declare` 每分鐘，都是 `concurrencyPolicy: Forbid`；batch 過期與上傳清理每小時） | 規格 §13；第 6.1、6.3 節 |
+| 指令 | 已有：`kp-admission api`、`dispatcher`、`reconcile`（跑一次就結束，CronJob 每 5 分鐘）、`expire`（把逾期的 batch 標為過期，再清理結束滿一小時的 batch 的上傳，跑一次就結束，CronJob 每小時；要物件儲存的設定）、`set-profile`（設定 Source 要求的 projection，印出 `profile_seq`：有改變時是新的，沒改變時不變）、`apply-adoption`（CronJob 每分鐘：套用部署設定裡的採用宣告，見第 6.9 節第 7 步與規格 §3；要 Temporal 與物件儲存的設定）。`enforce`（刪除判定，CronJob 每分鐘：handoff 紀錄沒有任何一筆可能持有的已刪除文件改成 `enforced`；要 `KP_HANDOFF_DECLARATIONS`，宣告的還原還沒套用時不判定；規格 §8）、`scan`（掃描，CronJob 每 5 分鐘：重跑沒有結果的內容、重刷與重做 Canonical Revision；規格 §9）。兩者印出各類的數量（JSON）。`declare`（交接的 CronJob，每分鐘，`concurrencyPolicy: Forbid`；規格 §7.4 Declarations）：套用 `KP_HANDOFF_DECLARATIONS`（`{"restore": N, "retire": {"<projection>": N}}`，沒有宣告時是 `{}`），推進 Knowledge Profile 的變更與宣告的 Redo，每次最多 50 秒，下一次接著做，再寫入交接的 gauge；每個套用或拒絕的宣告印一行 JSON，拒絕任何一個（`DECLARATION_STALE`、`PROFILE_NAMES_PROJECTION`、`PROJECTION_UNKNOWN`）或 Knowledge Profile 列了已退役的讀取端時以 exit code 1 結束，其餘照樣套用。`api`、`enforce` 與 `declare` 都讀 `KP_HANDOFF_DECLARATIONS`，沒有它時以 exit code 2 結束；它的 `restore` 大於已套用的值時，`/handoff/v1/` 回 `503`、`enforce` 不判定。`adopt` 與 `cancel-adoption` 只給本機開發與測試。第一次宣告之前，部署設定要採用 PDF 的版本、CronJob 已套用，否則每個宣告都是 `UNSUPPORTED_FORMAT`（規格 §3）。還沒有：規格 §11 的紀錄保留期（#250） | [`kp_admission/cli.py`](../../src/kp_admission/cli.py) |
+| Admission DB | pilot：一個 PostgreSQL instance，放在網路磁碟的 persistent volume，不用 operator；WAL 連續歸檔，加上排程的 base backup，放到 PostgreSQL 磁碟區之外的儲存（pilot 放哪裡：#78，第 6.10 節）。版本要 17 以上。目前沒有套用 schema 的指令：資料表定義在 [`schema.sql`](../../src/kp_admission/schema.sql)，整份套用在空的資料庫，由誰套用、用哪個 migration 工具由 #78 決定。已在跑前一版的資料庫照這個順序升級：先把新的 image 換到每個 `api`、`dispatcher` pod 與每個 CronJob，新程式在現有的 schema 上就能跑，不讀也不寫要刪的物件；再刪掉 `feed-retention` CronJob 與 `writes-lost` Job，它們的指令已經不存在；前一版的 pod 一個都不剩之後，用一次性的 Job（PROD 不在 pod 裡下指令）套用一次 [`migrations/0001-remove-protocol-as-built.sql`](../../src/kp_admission/migrations/0001-remove-protocol-as-built.sql)，執行的資料庫角色要是被刪資料表的擁有者。**套用之後前一版的 image 不能再部署**：它在受理與刪除的交易裡寫 `change_feed`、在 `set-profile` 寫 `source.added`，每一筆受理與刪除都會失敗；要退回 image 只能在套用之前。讀取端在 `KP_PIPELINES` 裡的 `stages`、`start_deadline_s`、`update_interval_s` 等升級完成才拿掉，前一版的 `api` 少了它們不啟動。這個 migration 只給前一版 schema 的資料庫用；它的 `ALTER TABLE source` 會短暫拿 ACCESS EXCLUSIVE 鎖；再跑一次不改任何東西（規格 §13）。PROD release 之前移到公司代管的 MongoDB | 規格 §9、§13；[#137 的交接](https://github.com/davidlinnnn/data-ingestion/issues/137#issuecomment-6983041476)；第 3 節；#239 |
 | 物件儲存 | S3 相容，一個 bucket，原始檔與處理結果共用。`api` 現在要 `s3:GetObject`（finalize 用 HeadObject 確認檔案已就位）與 `s3:ListBucket` 的權限：少了 `s3:ListBucket`，storage 對不存在的物件回 `403` 而不是 `404`（[AWS HeadObject](https://docs.aws.amazon.com/AmazonS3/latest/API/API_HeadObject.html)），finalize 會一直回 `503`。上傳另外要 `s3:PutObject` 與 `s3:AbortMultipartUpload`；`expire` 的 CronJob 要 `s3:DeleteObject`、`s3:AbortMultipartUpload` 與 `s3:ListBucketMultipartUploads`。`apply-adoption` 的 CronJob 要 `s3:GetObject`、`s3:ListBucket` 與 `s3:PutObject`：它把測試頁寫到 `checks/` 底下。少了任何一項，上傳會一直回 `503`，清理則每次都把 batch 留給下一次，並以 exit code 1 結束。processing worker 要讀寫。必要的行為用 `storage_probe.py` 驗證 | 規格 §10；第 6.3、6.7 節；產品由 #57 決定 |
 | Temporal | `dispatcher`、`reconcile` 與 `apply-adoption` 要連得到：`TEMPORAL_ADDRESS`、`TEMPORAL_NAMESPACE`。`api` 不連 Temporal，所以 Temporal 停機時照常受理，outbox 裡的 request 等它恢復 | 規格 §9 |
-| 路由 | 對外只開放 `/v1/`。`/authz/`、`/read/`、`/report/`（處理端回報狀態）、`/healthz`、`/openapi.json` 與 metrics 不對外。上傳路徑要另外放寬 | 授權指南 §6.1；第 6.2 節 |
+| 路由 | 對外只開放 `/v1/`。`/authz/`、`/read/`、`/report/`（處理端回報狀態）、`/handoff/`（讀取端的交接，規格 §7.4）、`/healthz`、`/openapi.json` 與 metrics 不對外。上傳路徑要另外放寬 | 授權指南 §6.1；第 6.2 節 |
 | Mesh sidecar | CronJob 的 pod 可能因為 sidecar 不會自己退出而無法結束：確認是否啟用 native sidecar，沒有的話關閉注入，或在結束時停止 proxy。應用程式可能比 proxy 先啟動：`api` 會自行重連資料庫；`dispatcher` 啟動時連不上資料庫，或執行中斷了資料庫連線，會結束，由 Kubernetes 重啟。`dispatcher` 連不上 Temporal 不會結束，outbox 的 request 等它恢復。`api` 收到 SIGTERM 會先處理完進行中的 request，結束碼是 143 | [#78 的交接](https://github.com/davidlinnnn/data-ingestion/issues/78#issuecomment-6854292201)；第 6.2 節 |
-| 設定 | 環境變數。每個角色都要 `KP_ADMISSION_DATABASE_URL`，缺了就以 exit code 2 結束。`api` 另外必填：`KP_AUTHZ_PROVIDER=allow-all`、`KP_DEPLOYMENT=pilot`、`KP_ADMISSION_PUBLIC_URL`（Source 經 ingress 呼叫的 https origin，例如 `https://kp.example`；`uploads[].url` 用它組成，不依賴 ingress 轉送的 header。只接受 `https`、不帶路徑，DEV 也一樣），以及物件儲存的 `KP_S3_ENDPOINT`、`KP_S3_BUCKET`、`AWS_ACCESS_KEY_ID`、`AWS_SECRET_ACCESS_KEY`；缺一個就不啟動。`api` 的其他設定：`KP_CREDENTIALS`（每個 Source credential 的 SHA-256 與權限）、`KP_AUTHZ_PEP_CREDENTIALS`（讀取端的憑證）、`KP_PIPELINES`（回報者憑證的 SHA-256 與它登記的 pipeline；沒設時 `api` 照常啟動，但每筆回報都是 `401`，規格 §7.3）、`KP_SOURCES`（每個 Source 的排序方式與預設 Resource）、`KP_MAX_FILE_SIZE`（bytes；預設是規格 §11 的 50 MB 上限，程式用 50 × 2²⁰ bytes）、`KP_PAUSE_BACKLOG`、`KP_ADMISSION_API_PORT`（預設 8080）、`AWS_REGION`（預設 `us-east-1`）。`expire` 也要物件儲存的四個設定。canonical processing 的 orchestration worker 另外要 `KP_ADMISSION_URL`（`api` 的叢集內位址）與 `KP_ADMISSION_TOKEN`（回報用的憑證，從 Secret 掛載）。改了要重啟 pod | 授權指南 §6.2；[`kp_admission/cli.py`](../../src/kp_admission/cli.py) |
+| 設定 | 環境變數。每個角色都要 `KP_ADMISSION_DATABASE_URL`，缺了就以 exit code 2 結束。`api` 另外必填：`KP_AUTHZ_PROVIDER=allow-all`、`KP_DEPLOYMENT=pilot`、`KP_ADMISSION_PUBLIC_URL`（Source 經 ingress 呼叫的 https origin，例如 `https://kp.example`；`uploads[].url` 用它組成，不依賴 ingress 轉送的 header。只接受 `https`、不帶路徑，DEV 也一樣），以及物件儲存的 `KP_S3_ENDPOINT`、`KP_S3_BUCKET`、`AWS_ACCESS_KEY_ID`、`AWS_SECRET_ACCESS_KEY`，以及 `KP_HANDOFF_DECLARATIONS`（還原與退役的宣告；沒宣告過填 `{}`）；缺一個就不啟動。`enforce` 與 `declare` 也必填 `KP_HANDOFF_DECLARATIONS`。`api` 的其他設定：`KP_CREDENTIALS`（每個 Source credential 的 SHA-256 與權限）、`KP_AUTHZ_PEP_CREDENTIALS`（讀取端的憑證）、`KP_PIPELINES`（回報者憑證的 SHA-256 與它登記的 pipeline；沒設時 `api` 照常啟動，但每筆回報都是 `401`，規格 §7.3）、`KP_SOURCES`（每個 Source 的排序方式與預設 Resource）、`KP_MAX_FILE_SIZE`（bytes；預設是規格 §11 的 50 MB 上限，程式用 50 × 2²⁰ bytes）、`KP_PAUSE_BACKLOG`、`KP_ADMISSION_API_PORT`（預設 8080）、`AWS_REGION`（預設 `us-east-1`）。`expire` 也要物件儲存的四個設定。canonical processing 的 orchestration worker 另外要 `KP_ADMISSION_URL`（`api` 的叢集內位址）與 `KP_ADMISSION_TOKEN`（回報用的憑證，從 Secret 掛載）。改了要重啟 pod | 授權指南 §6.2；[`kp_admission/cli.py`](../../src/kp_admission/cli.py) |
 | 健康檢查、metrics、log | `api` 的 `GET /healthz` 用 HTTP probe，並用 `--metrics-port` 開 metrics；`dispatcher` 還沒有 HTTP 端點與 metrics（#189）。log 是 JSON、寫到 stderr，`api` 的每一行帶 `trace_id` | 授權指南 §6.3、§6.6；第 6.4 節 |
 | 上線前的驗證 | pilot 前跑叢集層驗證：資料庫故障三案、終止 pod、Temporal 停機、容量 | 第 6.6 節；規格 §13；#99 |
 
@@ -1047,7 +1047,7 @@ printf '%s' "$TOKEN" | sha256sum    # 64 個小寫的十六進位字元；creden
 
 - 同一把 credential 也要登記在 `KP_AUTHZ_PEP_CREDENTIALS`，名稱相同：讀取端用它讀 `/read/v1/` 的 Canonical 內容（規格 §7.4）。
 - 兩個 pipeline 不能用同一個 `track`，否則 `api` 不啟動。
-- 讀取端的登記另帶 `wait_s`、`removal_wait_s`、`write_window_s`（規格 §7.4，已實作），缺了任何一個 `api` 不啟動；`start_deadline_s`、`update_interval_s` 與 `stages` 不適用；從 #412 起到 #415 移除舊協定為止，登記同時帶舊的欄位與這三個值（規格 §7.3）。
+- 讀取端的登記另帶 `wait_s`、`removal_wait_s`、`write_window_s`（規格 §7.4，已實作），缺了任何一個 `api` 不啟動；`start_deadline_s`、`update_interval_s` 與 `stages` 不適用（規格 §7.3）。
 
 四個設定共同的行為：
 
@@ -1082,15 +1082,15 @@ credential 本身可以是任意字串，平台只保存它的 SHA-256；建議�
 
 | # | 做什麼 | 完成的樣子 |
 |---|---|---|
-| 1 | 建立空的 PostgreSQL 資料庫（17 以上），整份套用 [`schema.sql`](../../src/kp_admission/schema.sql)，它也建立 Change Feed 頭三個月的分區。`api` 的資料庫角色要有 `pg_read_all_stats`；跑 `feed-retention` 的角色要是 `change_feed` 資料表的擁有者，因為它建立與刪除分區 | 資料表都在 |
+| 1 | 建立空的 PostgreSQL 資料庫（17 以上），整份套用 [`schema.sql`](../../src/kp_admission/schema.sql)。已在跑前一版的資料庫照這個順序升級：先把新的 image 換到每個 `api`、`dispatcher` pod 與每個 CronJob，新程式在現有的 schema 上就能跑，不讀也不寫要刪的物件；再刪掉 `feed-retention` CronJob 與 `writes-lost` Job，它們的指令已經不存在；前一版的 pod 一個都不剩之後，用一次性的 Job（PROD 不在 pod 裡下指令）套用一次 [`migrations/0001-remove-protocol-as-built.sql`](../../src/kp_admission/migrations/0001-remove-protocol-as-built.sql)，執行的資料庫角色要是被刪資料表的擁有者。**套用之後前一版的 image 不能再部署**：它在受理與刪除的交易裡寫 `change_feed`、在 `set-profile` 寫 `source.added`，每一筆受理與刪除都會失敗；要退回 image 只能在套用之前。讀取端在 `KP_PIPELINES` 裡的 `stages`、`start_deadline_s`、`update_interval_s` 等升級完成才拿掉，前一版的 `api` 少了它們不啟動。這個 migration 只給前一版 schema 的資料庫用；它的 `ALTER TABLE source` 會短暫拿 ACCESS EXCLUSIVE 鎖；再跑一次不改任何東西（規格 §13） | 資料表都在 |
 | 2 | 準備 custody bucket 與 storage 的憑證（權限見第 6 節「物件儲存」一列） | [`storage_probe.py`](../validation/184/storage_probe.py) 以 exit code 0 結束。它在 repo 的開發環境執行，讀 `KP_S3_ENDPOINT`、`KP_S3_BUCKET` 與 `AWS_*`，寫在 `probe184/` 這個前綴底下，跑完自己刪掉 |
 | 3 | 確認 Temporal 的 namespace 連得到，processing worker 已部署。回報帶 `candidate` 的 worker（#81 起的每個 build）要等接受它的 `api`（#251 起）部署之後才部署，順序反了每一筆最後回報都是 `400`；回報帶 `due_at` 的 worker（#389 起）同樣要等接受它的 `api`（#389 起）部署之後，順序反了摘要規劃之後的每一筆回報都是 `400`（規格 §13） | 五種 worker（orchestration、inference、vlm、summary、d3）都在輪詢 `<profile>-<版本>.<queue>`，採用 `paper-pdf@1` 時是 `paper-pdf-1.orchestration` 等；promoter 的 CronJob（`kp-canonicalization promote`，#178）在跑，把這個 build 設成 current |
 | 4 | 產生 Source credential 與回報用的 credential，把 digest 寫進 `KP_CREDENTIALS` 與 `KP_PIPELINES`（第 6.8 節）；設定第 6 節「設定」一列的必填項目 | Secret 與環境變數就緒 |
 | 5 | 啟動 `kp-admission api`（2 個副本）與 `kp-admission dispatcher`（至少 2 個副本） | `api`：叢集內 `GET /healthz` 回 `200`。`dispatcher` 沒有 HTTP 端點：pod 維持 Running、沒有重啟，log 沒有錯誤 |
-| 6 | 建立三個 CronJob：`reconcile` 每 5 分鐘、`expire` 每小時、`feed-retention` 每天 | 各跑一次，exit code 0 |
+| 6 | 建立 CronJob：`reconcile` 每 5 分鐘、`expire` 每小時；`enforce` 與 `declare` 每分鐘、`scan` 每 5 分鐘，三者都是 `concurrencyPolicy: Forbid`，`enforce` 與 `declare` 要 `KP_HANDOFF_DECLARATIONS`（沒有宣告時是 `{}`） | 各跑一次，exit code 0 |
 | 7 | 採用 PDF 的處理方法版本：在部署設定寫 `adoption: {application/pdf: {declaration: 1, version: paper-pdf@1, refresh: none}}`，建立 `kp-admission apply-adoption --tenant <tenant>` 的 CronJob（每分鐘，`concurrencyPolicy: Forbid`；要資料庫、Temporal、物件儲存的設定與 `KP_ADOPTION`；物件儲存多要 `s3:PutObject`）。`<tenant>` 是 `KP_CREDENTIALS` 裡的 `tenant_id`。CronJob 等 profile 宣告的 queue（`adoption` 項目的 `queues`，沒寫時是五條）都在 current build 上，再用一份合成的測試頁跑一次 workflow，結果是 `complete` 才套用：VLM、摘要與 d3 服務要連得到，第 10 步的回報 token 要先設好（沒設時每次測試 workflow 的回報被拒，晚一兩分鐘才結束）。`set-profile` 等其他指令怎麼排程由 #78 決定 | CronJob 的 log 有一行 `"result": "applied"`。之前每次是 `waiting`，`reason` 說在等什麼：`not_deployed`、`no_current_build`、`queues_not_polled`、`routing_in_progress`、`check_started`、`check_running`、`check_failed`（失敗的測試 workflow 十分鐘後才換新的；log 的 `check_id` 是它的 workflow ID，在 Temporal 查它為什麼失敗）、`no_check_file`（這個格式沒有測試檔，目前只有 PDF 與 Markdown 有）、`gate_unavailable`（連不到 Temporal 或物件儲存，exit code 1）。`KP_ADOPTION` 沒設或不是 JSON 物件時 exit code 2。`refused` 時 exit code 1，`reason` 是違反的規則（規格 §3） |
 | 8 | 設定每個 Source 要求的讀取端：`kp-admission set-profile`（第 6.8 節），執行方式同上一步。名稱是讀取端登記的名稱，例如 `retrieval`。Knowledge Profile 列出的讀取端從列入的那一刻就計入 `readiness`，平台從此把那個 Source 的文件交給它；之後才加入的也一樣，不等它補建。在 #333 做出新的 readiness 值之前，替已在使用的 Source 加上讀取端，會讓它每份 `ready` 的文件變回 `not_ready`，直到新的讀取端寫入它為止（還沒有 `partially_ready`） | 印出 `profile_seq` |
-| 9 | 設定 ingress：對外只開放 `/v1/`，上傳路徑放寬 body 上限、關閉緩衝、放寬 timeout（第 6.2 節） | 從 Source 的網段連得到 `/v1/`，連不到 `/report/`、`/read/`、`/authz/` |
+| 9 | 設定 ingress：對外只開放 `/v1/`，上傳路徑放寬 body 上限、關閉緩衝、放寬 timeout（第 6.2 節） | 從 Source 的網段連得到 `/v1/`，連不到 `/report/`、`/read/`、`/handoff/`、`/authz/` |
 | 10 | 設定 orchestration worker 的 `KP_ADMISSION_URL`（`api` 的叢集內位址）與 `KP_ADMISSION_TOKEN`，然後重啟 worker | worker 的 log 沒有 `KP_ADMISSION_TOKEN is not set` 這行 warning |
 
 維運上要知道的幾件事：
@@ -1099,9 +1099,8 @@ credential 本身可以是任意字串，平台只保存它的 SHA-256；建議�
 - 資料庫連線數：每個 `api` pod 最多 5 條，等不到連線 2 秒後那個呼叫回 `503`；每個 `dispatcher` 1 條；CronJob 每次執行 1 條。
 - 進件配額存在資料庫，所有 `api` pod 共用一份。
 - `reconcile` 連不到 Temporal 時以非 0 結束；`expire` 有 batch 沒清完時以 exit code 1 結束，下一次接著清。兩者重跑都安全，`enforce` 與 `scan` 也是。建議 CronJob 設 `concurrencyPolicy: Forbid`；兩次執行重疊的情況沒有測過。
-- `enforce` 與 `scan` 的 pod 跑完就結束，所以它們把量到的值寫進資料庫，由 `api` 的 metrics port 匯出：`kp_admission_deletions_unenforced{reason}`（刪除套用超過 10 分鐘還沒 `enforced`）、`kp_admission_reruns_retrying{reason}`（連續可重試地失敗 5 次以上）、`kp_admission_reruns_stopped{reason}`（等下一次採用）、`kp_admission_documents_on_withdrawn{version}`、`kp_admission_documents_without_current{source_id}`（建立超過 1 小時還沒有 Canonical Revision，而且沒有還在自己預算內的進行中 request）、`kp_admission_requests_overdue{adopted_version}`（派送超過 1 小時還沒結束，而且最後一筆回報帶有 `due_at` 時已經超過它；規格 §7.3、§9），以及每個 CronJob 最後一次跑完的時間 `kp_admission_job_last_run_timestamp_seconds{job}`。CronJob 沒跑時其他值不會更新，用最後一次跑完的時間判斷它們是否過時。數量降到 0 的 label 會消失而不是回 0，例如退版做完後 `documents_on_withdrawn` 就沒有那個 `version`。告警規則由 #78 彙整。
+- `enforce` 與 `scan` 的 pod 跑完就結束，所以它們把量到的值寫進資料庫，由 `api` 的 metrics port 匯出：`kp_admission_deletions_unenforced{reason}`（刪除套用超過 10 分鐘還沒 `enforced`）、`kp_admission_reruns_retrying{reason}`（連續可重試地失敗 5 次以上）、`kp_admission_reruns_stopped{reason}`（等下一次採用）、`kp_admission_documents_on_withdrawn{version}`、`kp_admission_documents_without_current{source_id}`（建立超過 1 小時還沒有 Canonical Revision，而且沒有還在自己預算內的進行中 request）、`kp_admission_requests_overdue{adopted_version}`（派送超過 1 小時還沒結束，而且最後一筆回報帶有 `due_at` 時已經超過它；規格 §7.3、§9），以及每個 CronJob 最後一次跑完的時間 `kp_admission_job_last_run_timestamp_seconds{job}`。`declare` 同樣寫入交接的 gauge（規格 §7.4 Logs and metrics）：`kp_handoff_owed{projection,kind}`、`kp_handoff_oldest_owed_seconds`、`kp_handoff_seconds_since_pull`、`kp_handoff_records_failing`（連續失敗 5 次以上）、`kp_handoff_offers_over_24h`、`kp_handoff_raising`、`kp_handoff_reset_pending`（都依 `projection`），以及 `kp_handoff_declaration_applied{projection,kind}`（最後套用的宣告數字）；跨 `api` pod 用 `max` 讀。CronJob 沒跑時其他值不會更新，用最後一次跑完的時間判斷它們是否過時。數量降到 0 的 label 會消失而不是回 0，例如退版做完後 `documents_on_withdrawn` 就沒有那個 `version`。告警規則由 #78 彙整。
 - batch 過期是呼叫當下依 `expires_at` 判斷的，不等 `expire` 跑；`expire` 沒跑只會讓沒受理的檔案留在 bucket。
-- `feed-retention` 每次建立當月與之後兩個月的分區。連續兩個月沒跑，admission 的寫入會開始失敗。
 
 驗收：從 Source 的網段，用一把真的 Source credential 跑第 5 節的 quick start。
 
@@ -1144,10 +1143,9 @@ pilot 的 PostgreSQL 與物件儲存由平台團隊自己部署在公司的叢�
 |---|---|---|
 | 版本 | 17 以上：`transaction_timeout` 是 17 才有的參數 | 第 6 節；`schema.sql` |
 | 部署 | 一個 instance，不用 operator，資料放在 persistent volume。公司的 persistent volume 是 NFS（[#78 C29](https://github.com/davidlinnnn/data-ingestion/issues/78#issuecomment-6872340740)）：PostgreSQL 可以放在 NFS，唯一的硬性條件是用 `hard` 掛載，並強烈建議 NFS server 端用 `sync` 匯出（[PostgreSQL](https://www.postgresql.org/docs/17/creating-cluster.html)）。掛載選項由 StorageClass 與 NFS server 決定，要向 infra 確認。磁碟大小與 CPU、記憶體：#78 | 規格 §9；公司不能裝 operator |
-| instance 參數 | 在 `postgresql.conf` 或 `ALTER SYSTEM` 設 `transaction_timeout = 60s`、`idle_in_transaction_session_timeout = 30s`（兩個都暫定）、`max_prepared_transactions = 0`，要設在整個 instance。Change Feed 只回傳 snapshot xmin 以下的事件，xmin 是整個 instance 算的，所以同一個 instance 上任何 database 的寫入交易開著，feed 就停住。database、角色或 session 層級的設定會蓋過 instance 的值（[PostgreSQL](https://www.postgresql.org/docs/17/config-setting.html)）：`schema.sql` 用 `ALTER DATABASE` 設了同樣的值，改數值時兩處一起改；共用的元件不能在自己那一層放寬 | [#78 C44](https://github.com/davidlinnnn/data-ingestion/issues/78#issuecomment-7008857883) |
-| 長時間的維護作業 | 大型 migration、回填、建大索引要不要給豁免的專用帳號、誰能用，寫進 runbook：#78。豁免的交易開著時 feed 一樣停住，等於一段計畫內的暫停，事件延後，不會遺失 | #78 C44 |
-| 共用這個 instance 的元件 | 每個元件的寫入交易都不能超過 60 秒。Temporal 的 persistence 如果也放在這個 instance，同樣受這條限制；哪些元件共用：#78 | #78 C44 |
-| 角色與 schema | 空的 database 整份套用 `schema.sql`；`api` 的角色要有 `pg_read_all_stats`；跑 `feed-retention` 的角色是 `change_feed` 資料表的擁有者 | 第 6.9 節第 1 步 |
+| 交易逾時 | `schema.sql` 用 `ALTER DATABASE` 在 admission 的 database 設 `transaction_timeout = 60s`、`idle_in_transaction_session_timeout = 30s`（兩個都暫定）：開太久的交易一直持有它的列鎖，也擋住 vacuum。角色或 session 層級的設定會蓋過 database 的值（[PostgreSQL](https://www.postgresql.org/docs/17/config-setting.html)），共用的元件不能在自己那一層放寬。平台只要求這兩個 database 層級的值：instance 層級的逾時、`max_prepared_transactions`，以及共用這個 instance 的其他元件的交易長度，都沒有要求 | [#78 C44](https://github.com/davidlinnnn/data-ingestion/issues/78#issuecomment-7008857883) |
+| 長時間的維護作業 | 大型 migration、回填、建大索引要不要給豁免的專用帳號、誰能用，寫進 runbook：#78。豁免的交易開著時一樣持有列鎖、擋住 vacuum | #78 C44 |
+| 角色與 schema | 空的 database 整份套用 `schema.sql`。已在跑前一版的資料庫照這個順序升級：先把新的 image 換到每個 `api`、`dispatcher` pod 與每個 CronJob，新程式在現有的 schema 上就能跑，不讀也不寫要刪的物件；再刪掉 `feed-retention` CronJob 與 `writes-lost` Job，它們的指令已經不存在；前一版的 pod 一個都不剩之後，用一次性的 Job（PROD 不在 pod 裡下指令）套用一次 [`migrations/0001-remove-protocol-as-built.sql`](../../src/kp_admission/migrations/0001-remove-protocol-as-built.sql)，執行的資料庫角色要是被刪資料表的擁有者。**套用之後前一版的 image 不能再部署**：它在受理與刪除的交易裡寫 `change_feed`、在 `set-profile` 寫 `source.added`，每一筆受理與刪除都會失敗；要退回 image 只能在套用之前。讀取端在 `KP_PIPELINES` 裡的 `stages`、`start_deadline_s`、`update_interval_s` 等升級完成才拿掉，前一版的 `api` 少了它們不啟動。這個 migration 只給前一版 schema 的資料庫用；它的 `ALTER TABLE source` 會短暫拿 ACCESS EXCLUSIVE 鎖；再跑一次不改任何東西（規格 §13） | 第 6.9 節第 1 步 |
 | 連線數 | admission 自己約 20 條：`api` 2 個 pod × 5 條、`dispatcher` 每個 pod 1 條、CronJob 每次執行 1 條。共用的元件另計；`max_connections`：#78 | 第 6.9 節 |
 | PgBouncer | 會加（C44）。版本 1.22 以上、`max_prepared_statements` 大於 0，否則程式要關掉 psycopg 的自動 prepare。pool mode 與 `query_wait_timeout`：#78。`query_wait_timeout` 預設 120 秒：不調的話，`api` 等 2 秒拿不到連線回的 `503` 等的是 PgBouncer，不再代表 server 飽和 | #78 C44 |
 | 備份 | **pilot 上線的條件：** WAL 連續歸檔到 PostgreSQL 磁碟區之外的儲存，歸檔間隔目標一分鐘（例如 `archive_timeout = 60s`），加上排程的 base backup。歸檔放哪裡、工具與還原程序：#78。放在下面那個沒有冗餘的 MinIO 的話，一次磁碟毀損會同時失去資料庫的歸檔與已受理的內容；使用者 2026-11-23 接受的是遺失物件內容（#57 F2），不包含資料庫的歸檔。C29 說公司的 MinIO 和 persistent volume 不在同一處、備份不會和資料庫一起消失；pilot 的 MinIO 改成自己部署之後，它如果也放在同一套 NFS，這個前提就不成立 | 規格 §9；第 7.1 節 |
@@ -1174,7 +1172,7 @@ pilot 的 PostgreSQL 與物件儲存由平台團隊自己部署在公司的叢�
 |---|---|---|
 | pull 路徑 | 等有「檔案已在公司核准 storage」的具體來源再開 | #96 之後另開票 |
 | Temporal 連線的 TLS 與驗證 | `dispatcher`、`reconcile`、`apply-adoption` 與 worker 目前只讀 `TEMPORAL_ADDRESS` 與 `TEMPORAL_NAMESPACE`，連線不加密也不帶憑證。部署的 Temporal 要求其中之一時，要先加設定與程式 | #78 |
-| PostgreSQL 的備份工具、排程與還原程序 | 規格 §9 只定了目標：WAL 連續歸檔，磁碟區毀損時最多遺失約一分鐘內受理的 request。做法與演練還沒定。還原與遺失已回應寫入的 failover 都宣告為平台資料庫的還原：`KP_HANDOFF_DECLARATIONS` 的 `restore`（規格 §7.4，已實作），#78 的 runbook 在 `api` 於還原後的資料庫啟動之前提高這個數字。宣告的還原套用之前刪除判定不進行，這是還原之後唯一讓刪除判定停下的條件。`kp-admission writes-lost` 到 #415 移除舊協定為止仍會要求各 Build 送修復 view，沒有任何判定等它（第 6 節「指令」一列） | #78、#99 |
+| PostgreSQL 的備份工具、排程與還原程序 | 規格 §9 只定了目標：WAL 連續歸檔，磁碟區毀損時最多遺失約一分鐘內受理的 request。做法與演練還沒定。還原與遺失已回應寫入的 failover 都宣告為平台資料庫的還原：`KP_HANDOFF_DECLARATIONS` 的 `restore`（規格 §7.4，已實作），#78 的 runbook 在 `api` 於還原後的資料庫啟動之前提高這個數字。宣告的還原套用之前刪除判定不進行，這是還原之後唯一讓刪除判定停下的條件 | #78、#99 |
 | 大檔案的續傳 | 5 GB 以上才需要；可以用新增的端點加上，不破壞既有 client（第 7.4 節） | 不在第一版 |
 | 公司的 ingress 產品與設定值 | 第 6.2 節的數值 | #78 |
 | `KP_ADMISSION_PUBLIC_URL` 的值 | `api` 用它組 `uploads[].url`（規格 §5.1），必填，不依賴 ingress 轉送的 header；值是 ingress 的對外 origin。驗收：經 ingress 宣告，回應的 `url` 是對外網址 | #78 |
@@ -1195,21 +1193,18 @@ pilot 的 PostgreSQL 與物件儲存由平台團隊自己部署在公司的叢�
 | 2026-11-18 | 對齊之後的決定：Resource 由 Source 自己的 key 識別、先登記再宣告（ADR-0013，#114）；上傳與 SDK 拆到 #194；每個回應帶 `X-Trace-Id`（#204）；pilot 用 PostgreSQL，PROD release 前移到 MongoDB（#239）。新增讀者表、刪除的呼叫、第 6 節的總表與第 7.3 節。`document_id` 的例子改成符合規格 §11 的字元 |
 | 2026-11-19 | 本文成為「Source 交付文件」的單一入口，標題改為文件交付指南：新增摘要、第 2.5 節（API 的獨立審查，契約不改）、quick start、欄位表、`readiness` 的說明、第 7.4 節（大檔案的評估）。#96 已合併，第 5、6、7.3 節跟著更新。規格 §5.1 寫明必填欄位與 `uploaded_by`，並要求 client 照 `uploads[]` 的 `url` 上傳。`metadata` 讀者可見（2026-10-31 的裁決）補進規格 §6.5、設計筆記與 `CONTEXT.md` |
 | 2026-11-19 | #194：上傳端點、上傳清理與最小 SDK 實作完成。上傳中 storage 無法回應定為 `503 UNAVAILABLE`（規格 §5.2 補上一列）；`uploads[].url` 改用 `KP_ADMISSION_PUBLIC_URL` 組成；media type 的偵測規則補進規格 §5.2 與第 6.5 節。第 7.1 節移除 storage 那一列，對外網址那一列改成 #78 要給的設定值；第 5.5、6 節跟著更新。獨立審查之後：規格 §5.1 寫明 `url` 用平台的對外 origin（部署設定），§5.2 列出偵測的六種型別、`503` 那一列涵蓋資料庫並註明檔案可能已就位，§3 的 `batch` 加上 `cleaned_at`，§13 改為引用 §6.2；本文第 6 節的 S3 權限按角色列出 |
-| 2026-11-20 | #97：canonical processing 的回報接收與狀態查詢實作完成（PR #253）。#97 在開工前拆成三張：projection 的回報接收（#252）與 Canonical Acceptance 的記錄（#251）另外實作。第 5 節寫明 `readiness` 在 #252 之前都是 `not_ready`，以及平台原因失敗的訊息是固定句子；第 6 節補上 `/report/`、`KP_PIPELINES` 與 worker 的兩個設定；第 7.3 節更新，保留期的票是 #250 |
+| 2026-11-20 | #97：canonical processing 的回報接收與狀態查詢實作完成（PR #253）。#97 在開工前拆開：Canonical Acceptance 的記錄（#251）另外實作。第 5 節寫明平台原因失敗的訊息是固定句子；第 6 節補上 `/report/`、`KP_PIPELINES` 與 worker 的兩個設定；第 7.3 節更新，保留期的票是 #250 |
 | 2026-11-20 | 補上讓 Source 開發者與 DevOps 只讀本文就能串接的內容：第 4.3 節（三種狀態與受理後平台做的事）、第 5.2 節的查詢改寫（用 request 的 `state` 判斷結果，各種結果該怎麼處理）、第 5.3 節 item 被拒的原因表、第 5.6 節（每個呼叫的 request 與回應欄位）、第 6.8 節（四個 JSON 設定的格式）、第 6.9 節（部署順序、驗收與常見現象）。回應的欄位對 `dev` 上的 `api` 實際跑過一次核對。另外請兩個只讀本文的獨立讀者試做：一個照本文寫出 client，對真的 `api`、資料庫與物件儲存跑過 8 個情境；一個照本文寫出部署計畫。兩者回報的缺口已補上。契約不變 |
 | 2026-11-20 | #258：版本較大、檔案都相同的重送不再處理一次，和版本相同、內容相同一樣走規格 §6.4（`unchanged`、`queued` 或平台失敗後的重試），並把新的版本記成最新版的 `source_version`。原本回 `declared`、`uploads: []`，finalize 後重新處理整份文件；這是規格 §6.3 漏掉的組合（設計筆記的裁決同日補上）。第 5.2 節的 `source_version`、`declared`、`unchanged`，第 5.3 節的 `STALE_SOURCE_VERSION`，與第 5.6 節的 `latest`、`serving`、`attention` 跟著改；規格 §3、§6.3、§6.4 與 `CONTEXT.md` 的 Source Revision 條目一起更新 |
 | 2026-11-22 | 第 7.3 節跟上 2026-11-22 的票：#251 可以開始（#57 定了受理點），新增宣告式採用（#261），#98 改等 #251、#260、#261。第 6.9 節寫明 PROD 不能由人進 pod 下指令 |
-| 2026-11-22 | #252：讀取端的回報接收實作完成：Build 狀態、寫入前登記與 B5 檢查、serving 事實、heartbeat、attempt 回報、補建完成；`readiness`、`since`、`serving` 與讀取端的 `attention` 改由這些回報算出（規格 §7.4）。修復 view 的接收拆到 #260。第 5 節更新現況：讀取端還沒開始回報（#251、#127），所以仍是 `not_ready`；第 6.8 節補上讀取端的登記 |
-| 2026-11-22 | #251：Canonical Acceptance 的記錄實作完成：成功的 request 帶 candidate 時記下 Canonical Revision、Source Revision 改成 `accepted`，較新的成為目前版本並發出 `current_revision_changed`（規格 §3）；文件已刪除、沒有 candidate、版本已作廢時不形成接受（規格 §5.5）。第 5 節的現況改成等 #81 與 #127，第 5.6 節補上 `details`，第 6.9 節補上部署順序，第 7.3 節更新 |
+| 2026-11-22 | #251：Canonical Acceptance 的記錄實作完成：成功的 request 帶 candidate 時記下 Canonical Revision、Source Revision 改成 `accepted`，較新的成為目前版本（規格 §3）；文件已刪除、沒有 candidate、版本已作廢時不形成接受（規格 §5.5）。第 5 節的現況改成等 #81 與 #127，第 5.6 節補上 `details`，第 6.9 節補上部署順序，第 7.3 節更新 |
 | 2026-11-23 | #57 結案（Canonical 的保存與處理產物的歸屬）：第 7.1 節新增兩項，pilot 的物件儲存沒有冗餘、資料庫還原之後的放行；第 7.3 節新增 Canonical 內容的讀取（#268）與清除已刪除文件的物件（#267） |
-| 2026-11-23 | #260：serving 事實的修復實作完成：讀取端分頁送來 repair view，到齊後一次替換 Build 的 mirror，結束修復要求並重算 readiness；view 從 capture 起 24 小時內要到齊（暫定），過期或被到期柵欄擋下就整份丟棄；遺失寫入之後由 Job 執行 `kp-admission writes-lost`（規格 §7.4）。第 6、7.1、7.3 節跟上 |
 | 2026-11-23 | #261：宣告式採用實作完成：採用寫在部署設定，由 `apply-adoption` 的 CronJob 在確認點（五條 queue、測試 workflow 的結果）之後套用（規格 §3）。第 6 節的角色、指令與設定，第 6.9 節第 7 步與常見現象，第 7.3 節更新 |
 | 2026-11-24 | #81：處理端交出 Canonical 內容與 candidate，成功的 request 形成 Canonical Acceptance。新的 Contract 文件「Canonical 內容規格」；驗證沒過的兩個原因碼；採用的確認點要求 candidate。第 5 節開頭、第 6.9 節第 3 步與第 7.3 節更新 |
 | 2026-11-24 | #98：刪除、重送與掃描實作完成。`DELETE /v1/documents/{document_id}` 在呼叫的 transaction 裡套用刪除，回 `applied`（規格 §5.8 原本寫 `received`；ADR-0014 之後兩者之間沒有事要做），還沒開始的 request 以 `DOCUMENT_DELETED` 結束；CronJob `enforce` 判定 `enforced`（規格 §8）。不可重試的失敗用相同內容重送回 `unchanged`，被拒絕與不可重試的失敗之後的相同內容重送不扣配額（規格 §6.4）。CronJob `scan` 取代 redrive 與 refresh 的指令：重跑沒有結果的內容、重刷範圍內與作廢版本做的 Canonical Revision（規格 §9）；作廢版本的 request 以 `VERSION_WITHDRAWN` 結束。交件暫停只算 Source 交的 request。第 5 節開頭、第 5.2、5.6、6 節與第 7.1、7.3 節更新 |
-| 2026-11-24 | #127：consumer SDK（`kp_sdk.projection`）與 reference projection（`kp-reference-projection`）實作完成：reader 把事件收進自己資料庫的工作表，每份文件收斂到現況，寫入前登記、寫完確認、刪除與改綁時移除，heartbeat 與 attempt 回報。它讀內容的端點（#268）還沒有，部署單位由 #78 定，所以 `readiness` 仍是 `not_ready`。第 5 節開頭、第 5.2、6.9 與 7.3 節更新 |
-| 2026-11-24 | #268：Canonical 內容的讀取實作完成：讀取端依確切的 revision 讀內容物件與它清單列出的產物（規格 §5.9），回應帶紀錄的 SHA-256、大小與 Source Revision 建立的時間；文件現況的 `current` 也帶這個時間。reference projection 現在等的只剩部署單位（#78）。第 5 節開頭與 Quick start、第 5.2、6.9 與 7.3 節更新 |
-| 2026-11-24 | #279：reference projection 的查詢端點實作完成：第二個 process `kp-reference-projection-query`，在 serving 的 Build 裡做關鍵字搜尋，先用 `list_resources` 的所有頁限定範圍，沒有判定就不給內容；結果帶 `document_uid`、served Source Revision 與它的時間、stale 旗標，支援 `latest_only`；`disputed` 的公式與表格不進片段。從刪除寫入到查不到約 1 秒（規格 §8）。第 7.3 節更新 |
-| 2026-11-24 | #280：reference projection 的 Build 生命週期實作完成：`KP_PROJECTION_BUILD_ID` 是應該在 serving 的 Build，換成新的 ID 就從 reader 目前的位置建一個新 Build、讀完每個 Source、通過 gate 後切換，舊的保留 7 天並繼續跟 feed，換回舊的 ID 就是 rollback；第一個 Build 也會讀完既有的文件，所以 reader 不必在第一份文件被接受之前啟動。Knowledge Profile 沒列這個 projection 的 Source 不寫入，拿掉時移除；後來才加入的 Source 補完後回報 backfill。第 7.3 節更新 |
+| 2026-11-24 | #127：consumer SDK（`kp_sdk.projection`）與 reference projection（`kp-reference-projection`）實作完成。部署單位由 #78 定。第 5 節開頭、第 5.2、6.9 與 7.3 節更新 |
+| 2026-11-24 | #268：Canonical 內容的讀取實作完成：讀取端依確切的 revision 讀內容物件與它清單列出的產物（規格 §5.9），回應帶紀錄的 SHA-256、大小與 Source Revision 建立的時間。reference projection 現在等的只剩部署單位（#78）。第 5 節開頭與 Quick start、第 5.2、6.9 與 7.3 節更新 |
+| 2026-11-24 | #279：reference projection 的查詢端點實作完成：第二個 process `kp-reference-projection-query`，做關鍵字搜尋，先用 `list_resources` 的所有頁限定範圍，沒有判定就不給內容；結果帶 `document_uid`、served Source Revision 與它的時間、stale 旗標，支援 `latest_only`；`disputed` 的公式與表格不進片段。從刪除寫入到查不到約 1 秒（規格 §8）。第 7.3 節更新 |
 | 2026-12-03 | ADR-0017：Source 看到的 request 與文件狀態重新定義（第 4.3 節開頭的摘要）。規格已改寫，尚未實作；本文的改寫是 #335 |
 | 2026-12-05 | #343：第二個 profile family 的 admission 這一側：workflow type 是採用版本的 family（`markdown@1` 啟動 `markdown`）；`adoption` 項目可寫 `queues`，確認點等這些 queue，沒寫時是五條；Markdown 的測試檔是一份 `.md` 加一張 PNG 附件（規格 §3、§10）。第 6.9 節第 7 步更新 |
 | 2026-12-05 | 使用者：pilot 的 MinIO 與 PostgreSQL 一樣由平台團隊自己部署，不用公司中央託管的服務。新增第 6.10 節，列出部署前的清單；MinIO 社群版只發原始碼，image 待決定 |
@@ -1217,7 +1212,8 @@ pilot 的 PostgreSQL 與物件儲存由平台團隊自己部署在公司的叢�
 | 2026-12-06 | #396：摘要的 overview 執行時也回報進度；摘要預算改成請求輪數的上限、每個請求 4.3 秒（由 #375 實測的延遲推得），20 MB 的純文字 Markdown 預算 4.1 到 11.1 小時，輪詢留 15 小時（規格 §7.3、§9） |
 | 2026-12-06 | #402：使用者把 Markdown `main` 的上限從 20 MB 改成 5 MB（5 × 2²⁰ bytes）；處理時間的例子改成 5 MB：摘要預算常見形狀 1.1 到 2.9 小時、找到的最壞 6.4 小時，`due_at` 在摘要開始後 1.4 到 3.8 小時、最壞 8.4 小時，輪詢留 10 小時（規格 §7.3、§9） |
 | 2026-12-06 | #401：摘要的 overview 在最後的 reduce 前多一個 guide 請求，第一句被刪時再要一句主題句；5 MB 的例子重算：摘要預算常見形狀 1.1 到 3.0 小時、找到的最壞 6.5 小時，`due_at` 在摘要開始後 1.4 到 4.0 小時、最壞 8.6 小時，輪詢仍留 10 小時（規格 §7.3、§9） |
-| 2026-12-07 | #414：`readiness` 與 `serving` 讀讀取端的 handoff 紀錄，新加入的讀取端立刻計入；`attention` 只列 canonical 的項目，沒有 `status_unverified`，`serving` 沒有 `building`；reference projection 改用 handoff；還原的宣告已實作，是還原後唯一讓刪除判定停下的條件。第 4.3 節的狀態表、第 5 節開頭與 Quick start 的表、第 5.2 節、第 5.6 節的 `serving` 與 `attention` 兩列、第 6 節的角色表（「指令」一列）、第 6.8、6.9 節、第 7.1 節的兩列與第 7.3 節（標題的日期與兩列）更新 |
+| 2026-12-07 | #414：`readiness` 與 `serving` 讀讀取端的 handoff 紀錄，新加入的讀取端立刻計入；`attention` 只列 canonical 的項目；reference projection 改用 handoff；還原的宣告已實作，是還原後唯一讓刪除判定停下的條件。第 4.3 節的狀態表、第 5 節開頭與 Quick start 的表、第 5.2 節、第 5.6 節的 `serving` 與 `attention` 兩列、第 6 節的角色表（「指令」一列）、第 6.8、6.9 節、第 7.1 節的兩列與第 7.3 節（標題的日期與兩列）更新 |
+| 2026-12-07 | #415：讀取端只經 `/handoff/v1/` 與平台交接，`/read/v1/` 只有 Canonical 內容的讀取；已有的資料庫照第 6.9 節第 1 步升級（第 6、6.9、7.3 節） |
 
 ### 7.3 實作狀態（2026-12-07）
 
@@ -1228,16 +1224,13 @@ pilot 的 PostgreSQL 與物件儲存由平台團隊自己部署在公司的叢�
 | 受理核心 | 受理紀錄、outbox、dispatcher、reconciler | #95 | 已完成，在 `dev` |
 | 共用處理 | `trace_id`、`/healthz`、metrics、log | #204 | 已完成，在 `dev` |
 | 登記 Resource | `PUT`、`GET`、`DELETE /v1/resources/{key}`，`GET /v1/resources` | #114 | 已完成，在 `dev` |
-| Change Feed | 讀取端取得文件變更的 API（`/read/v1/`，不對外） | #126 | 已完成，在 `dev`；舊協定，#415 移除 |
 | 宣告、finalize | `POST /v1/batches`、`POST /v1/batches/{batch_id}/finalize`、`GET /v1/batches/{batch_id}`、batch 過期、採用紀錄 | #96 | 已完成，在 `dev` |
 | 上傳 | `PUT /v1/batches/{batch_id}/items/{index}/files/{path}`、上傳清理、最小 SDK | #194 | 已完成，在 `dev` |
 | 版本較大、檔案相同不重新處理 | 宣告與 finalize 的排序規則（規格 §6.3、§6.4） | #258 | 已完成，在 `dev` |
 | 狀態查詢 | `GET /v1/requests/{request_id}`、`GET /v1/documents/{document_id}`、`GET /v1/documents`；canonical processing 的回報接收（`/report/v1/`，不對外） | #97 | 已完成，在 `dev` |
-| projection 的回報接收 | Build 狀態、登記、serving 事實、heartbeat 與修復要求、attempt、補建完成 | #252 | 已完成，在 `dev`；`readiness` 與刪除判定不讀它（#414）；舊協定，#415 移除 |
-| consumer SDK 與 reference projection | `kp_sdk.projection`（舊協定的讀取與回報的包裝，`readable` 留給查詢端）；`kp-reference-projection`：從 handoff 拿文件、讀內容、確認、在期限內寫入或移除、回報（#414）；查詢端點 `kp-reference-projection-query`（#279） | #127、#414 | 已完成，在 `dev`；部署單位等 #78；`kp_sdk.projection` 的舊協定呼叫由 #415 移除 |
-| 修復 view 的接收 | 讀取端分頁送來整份 view（`PUT /report/v1/builds/{build_id}/repair-views/{view_id}/pages/{page}`），到齊後一次替換 mirror；遺失寫入之後的 `kp-admission writes-lost` | #260 | 已完成，在 `dev`；舊協定，#415 移除 |
-| 交接紀錄的保留 | 清掉已移除文件的交接紀錄，以每個讀取端可能還原的最舊備份為界（規格 §7.4） | #264 | 未實作，pilot 之後，在 #412 之後 |
-| Canonical Acceptance 的記錄 | `accepted`、目前的 Canonical Revision、`current_revision_changed`、作廢的版本、`details` 的方法版本落後 | #251 | 已完成，在 `dev` |
+| consumer SDK 與 reference projection | `kp_sdk.projection`（Canonical 內容的讀取，與查詢端的 `readable`）；`kp-reference-projection`：從 handoff 拿文件、讀內容、確認、在期限內寫入或移除、回報（#414）；查詢端點 `kp-reference-projection-query`（#279） | #127、#414、#415 | 已完成，在 `dev`；部署單位等 #78 |
+| 交接紀錄的保留 | 清掉已移除文件的交接紀錄，以每個讀取端可能還原的最舊備份為界（規格 §7.4） | #264 | 未實作，pilot 之後 |
+| Canonical Acceptance 的記錄 | `accepted`、目前的 Canonical Revision、作廢的版本、`details` 的方法版本落後 | #251 | 已完成，在 `dev` |
 | Canonical 內容與 candidate | 處理端把 Processing Result 對應成 Canonical 內容、驗證、寫成每個 revision 一個的物件，在最後一筆成功回報與 workflow 結果交出 candidate（[Canonical 內容規格](knowledge-platform-canonical-content-spec.md)）；驗證沒過是 request `failed`，原因 `CANONICAL_INVALID` 或 `ARTIFACT_MISMATCH`；採用的確認點要求結果帶 candidate | #81 | 已完成，在 `dev` |
 | 宣告式採用 | 採用的版本、重刷範圍與作廢的版本寫在部署設定，由 CronJob `apply-adoption` 在確認點之後套用；取代手動的 `kp-admission adopt` | #261 | 已完成，在 `dev` |
 | 刪除、重送、掃描 | `DELETE /v1/documents/{document_id}` 與 CronJob `enforce`；相同內容的重送；CronJob `scan`（重跑、重刷、作廢版本的重做） | #98 | 已完成，在 `dev`；改綁 Resource 不存在，所以沒有移出的判定 |

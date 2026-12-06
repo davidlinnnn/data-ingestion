@@ -129,14 +129,19 @@ async def runs(client: Client, request_id: str) -> int:
 RETRIEVAL = Pipeline(
     pipeline_id="kp-retrieval",
     track="retrieval",
-    stages=["index"],
-    start_deadline_s=600,
-    update_interval_s=600,
     wait_s=1800,
     removal_wait_s=120,
     write_window_s=60,
 )
 WIKI = RETRIEVAL.model_copy(update={"pipeline_id": "kp-wiki", "track": "wiki"})
+CANONICAL = Pipeline(
+    pipeline_id="kp-canonical",
+    track="canonical",
+    stages=["index"],
+    start_deadline_s=600,
+    update_interval_s=600,
+)
+PIPELINES = {p.track: p for p in (RETRIEVAL, WIKI, CANONICAL)}  # by token: the track
 
 
 def digest(token: str) -> str:

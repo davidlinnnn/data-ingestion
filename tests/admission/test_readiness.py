@@ -10,12 +10,16 @@ import httpx
 import pytest
 from psycopg_pool import AsyncConnectionPool
 
-from kp_admission import feed, handoff, handoff_declare, scan, status
+from kp_admission import adoption, handoff, handoff_declare, knowledge_profile, scan, status
 from kp_admission.api import app
+from kp_admission.batches import Intake
+from kp_admission.requests import record_outcome
+from kp_admission.storage import FakeObjectStore
 from tests.admission.authz_fake import FakeAuthorizer
-from tests.admission.support import INTAKE, newer
+from tests.admission.support import INTAKE, PIPELINES, candidate, newer, resource, revision
+from tests.admission.test_batches import PDF, file, item, submit
 from tests.admission.test_handoff import accept
-from tests.admission.test_handoff_api import ERROR, PIPELINES
+from tests.admission.test_handoff_api import ERROR
 from tests.admission.test_status import credential, digest, document
 
 pytestmark = pytest.mark.docker
@@ -45,7 +49,9 @@ async def api(dsn):
 
 
 async def profile(conn, *projections: str) -> None:
-    await feed.set_profile(conn, tenant_id="t1", source_id="s1", projections=list(projections))
+    await knowledge_profile.set_profile(
+        conn, tenant_id="t1", source_id="s1", projections=list(projections)
+    )
 
 
 async def finalized(conn, uid: str) -> str:
@@ -252,12 +258,12 @@ async def test_a_resent_report_finishes_the_recompute_its_first_send_missed(api,
 
 async def test_the_scan_records_readiness_a_recompute_left_behind(api, conn):
     """The scan is the backstop of a recompute that did not run, and corrects a stored readiness
-    the records do not give, such as one left by the serving facts at the switch."""
+    the records do not give, such as a readiness stored before the migration."""
     await profile(conn, "retrieval")
     uid, srv = await document(conn)
     await accept(conn, uid, srv)
     await document(conn, "B")
-    await conn.execute(  # B as the serving facts left it: ready, a day ago
+    await conn.execute(  # B as a readiness stored before the migration: ready, a day ago
         "UPDATE document SET readiness = 'ready', readiness_since = now() - interval '1 day'"
         " WHERE document_id = 'B'"
     )
@@ -314,8 +320,8 @@ async def test_a_refresh_that_finds_the_readiness_right_leaves_its_since(api, co
 
 async def test_attention_carries_no_projection_item(api, conn):
     """ADR-0017 removes `attention[]`; until #332 builds a request's rows from the records, it
-    carries canonical processing's items only: a projection's failure, skip or stall and a Build
-    without liveness show nothing."""
+    carries canonical processing's items only: a projection's failure, skip or stall shows
+    nothing."""
     await profile(conn, "retrieval")
     uid, srv = await document(conn)
     await accept(conn, uid, srv)
@@ -323,9 +329,74 @@ async def test_attention_carries_no_projection_item(api, conn):
         [offer] = await offers(http)
         failed = [{"token": offer["token"], "outcome": "failed", "error": ERROR}]
         assert (await http.post("/handoff/v1/reports", json={"items": failed})).status_code == 200
-    await conn.execute(
-        "INSERT INTO build (projection, build_id, state, reported_at)"
-        " VALUES ('retrieval', 'b1', 'serving', now() - interval '1 day')"
-    )
 
     assert (await seen(api))["attention"] == []
+
+
+async def test_a_finalized_revision_makes_a_ready_document_stale_from_that_moment(dsn, conn):
+    store = FakeObjectStore()
+    async with AsyncConnectionPool(dsn, kwargs={"autocommit": True}) as pool:
+        application = app(
+            FakeAuthorizer(),
+            {},
+            {digest("s1"): credential("s1")},
+            pool,
+            Intake(store),
+            pipelines={digest("retrieval"): PIPELINES["retrieval"]},
+        )
+
+        def api(token: str) -> httpx.AsyncClient:
+            return httpx.AsyncClient(
+                transport=httpx.ASGITransport(application),
+                base_url="http://api",
+                headers={"authorization": f"Bearer {token}"},
+            )
+
+        await resource(conn, "s1/hr-all")
+        await adoption.adopt(conn, tenant_id="t1", media_type=PDF, version="paper-pdf@1")
+        await profile(conn, "retrieval")
+        async with api("s1") as source:
+            _, first = await submit(source, store, [item("A", "1", file("a.pdf", "a-1", PDF))])
+        uid = first.json()["items"][0]["document_uid"]
+        request_id = first.json()["items"][0]["request_id"]
+        assert await record_outcome(
+            conn, request_id, "succeeded", None, None, candidate(uid, request_id)
+        )
+        await worked(api, "retrieval")
+        ready = await seen(api)
+
+        async with api("s1") as source:
+            _, second = await submit(source, store, [item("A", "2", file("a.pdf", "a-2", PDF))])
+        stale = await seen(api)
+
+    assert second.status_code == 202
+    assert (ready["readiness"], stale["readiness"]) == ("ready", "ready_stale")
+    assert stale["since"] > ready["since"]
+    assert states(stale) == [("retrieval", "stale", "1")]
+
+
+async def test_a_profile_change_refreshes_every_page_of_the_source_and_skips_a_deleted_one(
+    conn, monkeypatch
+):
+    uids = sorted([(await revision(conn))[0] for _ in range(5)])
+    await conn.execute("UPDATE document SET readiness = 'ready'")  # stale: nothing serves them
+    await conn.execute(
+        "UPDATE document SET deleted_at = now(), readiness = 'deleted' WHERE document_uid = %s",
+        (uids[1],),
+    )
+    await profile(conn, "retrieval")
+    pages, refresh = [], status.refresh
+
+    async def spied(conn, page):
+        pages.append(list(page))
+        return await refresh(conn, page)
+
+    monkeypatch.setattr(status, "PAGE", 2)
+    monkeypatch.setattr(status, "refresh", spied)
+    await status.refresh_source(conn, "s1")
+    readiness = dict(
+        await (await conn.execute("SELECT document_uid, readiness FROM document")).fetchall()
+    )
+
+    assert pages == [[uids[0], uids[2]], [uids[3], uids[4]]]
+    assert readiness == {u: "deleted" if u == uids[1] else "not_ready" for u in uids}

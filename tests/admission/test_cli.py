@@ -19,7 +19,7 @@ import httpx
 import pytest
 from prometheus_client import REGISTRY
 
-from kp_admission import adoption, feed, gauges, handoff, serving
+from kp_admission import adoption, gauges, handoff, knowledge_profile
 from kp_admission.cli import JsonFormatter, main
 from tests.admission.support import request, resource, revision, runs
 
@@ -212,7 +212,6 @@ PIPELINE = {
 WIKI = {  # a projection's registration (§7.4)
     "pipeline_id": "kp-wiki",
     "track": "wiki",
-    "update_interval_s": 600,
     "wait_s": 1800,
     "removal_wait_s": 120,
     "write_window_s": 60,
@@ -239,6 +238,10 @@ WIKI = {  # a projection's registration (§7.4)
         ),
         ("KP_PIPELINES", "not json"),
         ("KP_PIPELINES", '{"d1": {"pipeline_id": "kp-canonicalization", "track": "canonical"}}'),
+        # Canonical processing's stages and deadlines (§7.3), each required of it.
+        ("KP_PIPELINES", json.dumps({"d1": PIPELINE | {"stages": None}})),
+        ("KP_PIPELINES", json.dumps({"d1": PIPELINE | {"start_deadline_s": None}})),
+        ("KP_PIPELINES", json.dumps({"d1": PIPELINE | {"update_interval_s": None}})),
         # Two credentials of one pipeline rotate; they must not disagree on its registration.
         ("KP_PIPELINES", json.dumps({"d1": PIPELINE, "d2": PIPELINE | {"stages": ["prepare"]}})),
         ("KP_PIPELINES", json.dumps({"d1": PIPELINE, "d2": PIPELINE | {"pipeline_id": "other"}})),
@@ -283,6 +286,29 @@ def test_the_api_refuses_a_malformed_setting(monkeypatch, capsys, variable, valu
 
     assert main(["api"]) == 2
     assert variable in capsys.readouterr().err
+
+
+@pytest.mark.network
+async def test_the_api_starts_with_a_projection_registered_by_its_handoff_values_only():
+    """A projection registers its id, track and the three values of §7.4; the stages and
+    deadlines of §7.3 are canonical processing's."""
+    port = free_port()
+    pipelines = {"d1": PIPELINE, "d2": WIKI}
+    api = role(
+        "api", api_env("host=127.0.0.1 port=9", port) | {"KP_PIPELINES": json.dumps(pipelines)}
+    )
+    try:
+        async with httpx.AsyncClient(base_url=f"http://127.0.0.1:{port}") as http:
+            for _ in range(100):
+                with contextlib.suppress(httpx.ConnectError):
+                    health = await http.get("/healthz")
+                    break
+                await asyncio.sleep(0.1)
+    finally:
+        api.send_signal(signal.SIGTERM)
+        api.wait(timeout=10)
+
+    assert health.status_code == 200
 
 
 @pytest.mark.network
@@ -404,45 +430,21 @@ async def test_the_adoption_commands_and_the_expiry_run_print_their_outcome(dsn,
 
 
 @pytest.mark.docker
-async def test_set_profile_and_feed_retention_are_one_shot_runs_that_print_json(conn, dsn):
+async def test_set_profile_is_a_one_shot_run_that_prints_json(conn, dsn):
     env = os.environ | {"KP_ADMISSION_DATABASE_URL": dsn}
-    runs_ = [
-        role(
-            "set-profile", env, "--tenant", "t1", "s1", "retrieval", "wiki", stdout=subprocess.PIPE
-        ),
-        role("feed-retention", env, stdout=subprocess.PIPE),
-    ]
-    outs = [json.loads(run.communicate(timeout=30)[0]) for run in runs_]
-
-    assert [run.returncode for run in runs_] == [0, 0]
-    assert await feed.profile(conn, "s1") == feed.Profile(
-        source_id="s1", projections=["retrieval", "wiki"], profile_seq=outs[0]["profile_seq"]
+    run = role(
+        "set-profile", env, "--tenant", "t1", "s1", "retrieval", "wiki", stdout=subprocess.PIPE
     )
-    assert outs[1] == {"created": [], "dropped": []}
+    out = json.loads(run.communicate(timeout=30)[0])
 
-
-@pytest.mark.docker
-async def test_writes_lost_applies_each_declared_event_once(conn, dsn):
-    """DR §5.6, K2: a Job of the deployment repo runs it with the event's number."""
-    await conn.execute(
-        "INSERT INTO build (projection, build_id, state) VALUES ('wiki', 'b1', 'serving')"
-    )
-    env = os.environ | {"KP_ADMISSION_DATABASE_URL": dsn}
-    outs = []
-    for event in ("2", "2", "1", "0"):
-        run = role("writes-lost", env, event, stdout=subprocess.PIPE)
-        printed = run.communicate(timeout=30)[0]
-        outs.append((json.loads(printed) if printed else None, run.returncode))
-
-    assert outs[:2] == [({"applied": True, "builds": 1}, 0), ({"applied": False, "builds": 0}, 0)]
-    assert outs[2:] == [(None, 1), (None, 2)]  # lower than applied; not a number from 1
-    assert await serving.writes_unrepaired(conn) == [("wiki", "b1")]
+    assert run.returncode == 0
+    cursor = await conn.execute("SELECT projections, profile_seq FROM source")
+    assert await cursor.fetchall() == [(["retrieval", "wiki"], out["profile_seq"])]
 
 
 @pytest.mark.docker
 @pytest.mark.network
-async def test_the_api_exports_the_feed_and_job_gauges_on_its_metrics_port(conn, dsn):
-    await feed.report_cursor(conn, "wiki", await feed.head(conn))
+async def test_the_api_exports_the_job_gauges_on_its_metrics_port(conn, dsn):
     await conn.execute(  # an enforce run's record (#98)
         "INSERT INTO job_gauge (name, label, value)"
         " VALUES ('kp_admission_deletions_unenforced', 'held', 2)"
@@ -468,10 +470,6 @@ async def test_the_api_exports_the_feed_and_job_gauges_on_its_metrics_port(conn,
         api.send_signal(signal.SIGTERM)
         api.wait(timeout=10)
 
-    assert 'kp_feed_consumer_lag_seconds{projection="wiki"} 0.0' in page
-    assert "kp_feed_oldest_xmin_age_seconds " in page
-    assert "kp_serving_builds_without_liveness" not in page  # not exported
-    assert "kp_serving_builds_writes_lost" not in page
     assert (
         'kp_admission_adoption_status{media_type="application/pdf",reason="version_withdrawn",'
         'result="refused"} 1.0'
@@ -598,11 +596,11 @@ async def test_declare_applies_each_declaration_once_and_fails_on_what_it_refuse
     wiki = {"projection": "wiki", "kind": "retire", "number": 1}
     unknown = wiki | {"applied": False, "records": 0, "reason": "PROJECTION_UNKNOWN"}
     assert run('{"restore": 1, "retire": {"wiki": 1}}') == (1, [unknown])
-    await feed.set_profile(conn, tenant_id="t1", source_id="s1", projections=["wiki"])
+    await knowledge_profile.set_profile(conn, tenant_id="t1", source_id="s1", projections=["wiki"])
     named = wiki | {"applied": False, "records": 0, "reason": "PROFILE_NAMES_PROJECTION"}
     assert run('{"restore": 1, "retire": {"wiki": 1}}') == (1, [named])
     await handoff.projection_row(conn, "wiki", datetime.now(UTC))  # as its first call makes it
-    await feed.set_profile(conn, tenant_id="t1", source_id="s1", projections=[])
+    await knowledge_profile.set_profile(conn, tenant_id="t1", source_id="s1", projections=[])
     started = datetime.now(UTC).timestamp()
     applied = wiki | {"applied": True, "records": 0}
     assert run('{"restore": 1, "retire": {"wiki": 1}}') == (0, [applied])

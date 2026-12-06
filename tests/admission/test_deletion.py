@@ -16,14 +16,22 @@ import pytest
 from prometheus_client import REGISTRY
 from psycopg_pool import AsyncConnectionPool
 
-from kp_admission import adoption, deletion, feed, gauges, handoff, handoff_declare, scan, serving
+from kp_admission import (
+    adoption,
+    deletion,
+    gauges,
+    handoff,
+    handoff_declare,
+    knowledge_profile,
+    scan,
+)
 from kp_admission.api import app
 from kp_admission.authz import AllowAll
 from kp_admission.batches import Intake
 from kp_admission.dispatcher import dispatch_due
 from kp_admission.requests import record_outcome
 from kp_admission.storage import FakeObjectStore
-from tests.admission.support import candidate
+from tests.admission.support import PIPELINES, candidate
 from tests.admission.test_batches import (
     C1,
     CREDENTIALS,
@@ -39,12 +47,6 @@ from tests.admission.test_batches import (
 from tests.admission.test_handoff import accept, acknowledged, take, waiting
 from tests.admission.test_handoff import delete as handoff_delete
 from tests.admission.test_handoff import document as handoff_document
-from tests.admission.test_serving import (
-    PIPELINES,
-    build,
-    fact,
-    registered,
-)
 from tests.admission.test_status import credential, digest
 
 pytestmark = pytest.mark.docker
@@ -137,27 +139,31 @@ async def test_14_a_deletion_applies_at_once_repeats_and_a_new_c_is_a_new_genera
     assert [d["document_uid"] for d in listed["documents"]] == [old_uid]
 
 
-async def test_a_deletion_appends_its_event_and_reads_deleted_on_the_read_plane(
+async def test_a_deletion_offers_its_removal_and_reads_deleted_on_the_read_plane(
     platform, api, store, conn
 ):
-    """SC16's platform side: a projection that bootstraps after the deletion lists no such
-    Document and reads it deleted (A4 R-a)."""
+    """SC16's platform side: a projection that wrote the Document is offered its removal, and its
+    content reads answer DOCUMENT_DELETED."""
+    await knowledge_profile.set_profile(
+        conn, tenant_id="t1", source_id="hr-km", projections=["retrieval"]
+    )
     async with api() as hr:
-        declared, _ = await submit(hr, store, [A])
-        uid = of(declared, "A")["document_uid"]
+        declared, finalized = await submit(hr, store, [A])
+        uid, request_id = of(declared, "A")["document_uid"], of(finalized.json(), "A")["request_id"]
+        await processed(conn, request_id, "accepted")
+        now = datetime.now(UTC)
+        [write] = await take(conn, now)
+        await acknowledged(conn, write, now)
+        await hr.delete("/v1/documents/A")
+        crv = "crv_" + request_id.removeprefix("req_")
         async with api("retrieval") as reader:
-            listed = (await reader.get("/read/v1/sources/hr-km/documents")).json()
-            start = (await reader.get("/read/v1/feed")).json()["next_cursor"]
-            await hr.delete("/v1/documents/A")
-            state = (await reader.get(f"/read/v1/documents/{uid}/state")).json()
-            bootstrap = (await reader.get("/read/v1/sources/hr-km/documents")).json()
-    events, _ = await feed.read(conn, start, 100)
+            read = await reader.get(f"/read/v1/documents/{uid}/revisions/{crv}")
+    offered = await take(conn, datetime.now(UTC))
 
-    assert state["status"] == "deleted" and state["current"] is None
-    assert listed["document_uids"] == [uid] and bootstrap["document_uids"] == []
-    assert [(e.kind, e.priority, e.document_uid) for e in events] == [
-        ("document_deleted", "narrowing", uid)
-    ]
+    assert (read.status_code, read.json()["error"]["details"][0]["reason"]) == (
+        410, "DOCUMENT_DELETED"
+    )  # fmt: skip
+    assert [(o.document_uid, o.action, o.kind) for o in offered] == [(uid, "remove", "removal")]
 
 
 async def test_a_deletion_ends_its_requests_not_dispatched_and_leaves_a_dispatched_one(
@@ -202,6 +208,9 @@ async def test_a_deletion_does_not_wait_for_a_request_a_dispatcher_holds(
 async def test_15_a_late_success_of_a_deleted_document_does_not_restore_it(
     platform, api, store, conn
 ):
+    await knowledge_profile.set_profile(
+        conn, tenant_id="t1", source_id="hr-km", projections=["retrieval"]
+    )
     async with api() as hr:
         declared, finalized = await submit(hr, store, [A])
         uid, request_id = of(declared, "A")["document_uid"], of(finalized.json(), "A")["request_id"]
@@ -212,15 +221,16 @@ async def test_15_a_late_success_of_a_deleted_document_does_not_restore_it(
             conn, request_id, "succeeded", None, None, candidate(uid, request_id)
         )
         seen = (await hr.get("/v1/documents/A")).json()
-    await build(api, "retrieval")
-    publish = await registered(api, "retrieval", fact(uid, "srv", 1, canonical_revision_id="crv"))
-    state = await feed.document_state(conn, uid, None)
+    offered = [o for o in await take(conn, datetime.now(UTC)) if o.document_uid == uid]
+    cursor = await conn.execute(
+        "SELECT current_canonical_revision_id FROM document WHERE document_uid = %s", (uid,)
+    )
 
     assert running["state"] == "queued"  # dispatched before the deletion: it runs on
     assert late  # the result is recorded
     assert seen["readiness"] == "deleted"
-    assert state and state.current is None
-    assert publish.status_code == 409
+    assert await cursor.fetchall() == [(None,)]
+    assert offered == []  # no projection is offered the late revision
 
 
 async def test_19_a_deleted_document_and_its_delete_request_are_404_after_30_days(
@@ -265,19 +275,14 @@ async def state(conn, uid: str) -> str:
     return found
 
 
-async def test_a_held_record_holds_only_its_own_deletion_whatever_old_builds_say(conn):
-    """§8: a Document is judged when none of its records is possibly held. A silent `serving`
-    Build, a lost-writes declaration and a projection silent for a day pause nothing."""
+async def test_a_held_record_holds_only_its_own_deletion(conn):
+    """§8: a Document is judged when none of its records is possibly held. A projection silent
+    for a day pauses nothing."""
     held = await written(conn)
     free, srv = await handoff_document(conn)  # accepted and offered, never confirmed
     await accept(conn, free, srv)
     await handoff_delete(conn, held)
     await handoff_delete(conn, free)
-    await conn.execute(
-        "INSERT INTO build (projection, build_id, state, reported_at)"
-        " VALUES ('retrieval', 'b1', 'serving', now() - interval '1 day')"
-    )
-    await serving.lose_writes(conn, 1)
 
     first = await enforce(conn, datetime.now(UTC) + timedelta(days=1))  # no take for a day
     states = await state(conn, held), await state(conn, free)
@@ -438,7 +443,9 @@ async def test_a_deletion_counts_once_silent_first_then_reset(conn):
 async def test_4_a_platform_failure_resent_and_scanned_has_one_rerun_at_a_time(
     platform, api, store, conn
 ):
-    await feed.set_profile(conn, tenant_id="t1", source_id="hr-km", projections=["retrieval"])
+    await knowledge_profile.set_profile(
+        conn, tenant_id="t1", source_id="hr-km", projections=["retrieval"]
+    )
     async with api() as hr:
         declared, finalized = await submit(hr, store, [A])
         uid, failed = of(declared, "A")["document_uid"], of(finalized.json(), "A")["request_id"]

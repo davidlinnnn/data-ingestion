@@ -46,7 +46,7 @@ async def no_wait(_: float) -> None:
 
 @pytest.fixture
 async def client(platform, store):  # noqa: F811
-    sdk = ProjectionClient("http://api", CREDENTIAL, "retrieval", transport=platform, sleep=no_wait)
+    sdk = ProjectionClient("http://api", CREDENTIAL, transport=platform, sleep=no_wait)
     async with httpx.AsyncClient(
         transport=httpx.ASGITransport(query.app(sdk, store, USERS)), base_url="http://query"
     ) as http:
@@ -414,7 +414,7 @@ async def test_a_denied_or_empty_listing_finds_nothing(
 async def test_an_unreadable_store_gives_no_content_and_is_counted(platform, reader):
     broken = AsyncConnectionPool("postgresql://nobody@127.0.0.1:1/none", open=False, timeout=0.2)
     await broken.open(wait=False)
-    sdk = ProjectionClient("http://api", CREDENTIAL, "retrieval", transport=platform, sleep=no_wait)
+    sdk = ProjectionClient("http://api", CREDENTIAL, transport=platform, sleep=no_wait)
     before = (
         REGISTRY.get_sample_value("kp_projection_queries_total", {"outcome": "store_unavailable"})
         or 0.0

@@ -12,27 +12,13 @@ from psycopg_pool import AsyncConnectionPool
 
 from kp_admission import handoff_declare
 from kp_admission.api import app
-from kp_admission.reports import Pipeline
 from tests.admission.authz_fake import FakeAuthorizer
-from tests.admission.support import INTAKE
+from tests.admission.support import INTAKE, PIPELINES
 from tests.admission.test_handoff import accept, document
 from tests.admission.test_status import digest
 
 pytestmark = pytest.mark.docker
 
-PIPELINES = {
-    name: Pipeline(
-        pipeline_id=f"kp-{name}",
-        track=name,
-        stages=["index"],
-        start_deadline_s=600,
-        update_interval_s=600,
-        wait_s=1800,
-        removal_wait_s=120,
-        write_window_s=60,
-    )
-    for name in ("retrieval", "wiki", "canonical")
-}
 ERROR = {"domain": "wiki.example", "reason": "TOO_LONG", "message": "s3cr3t", "retryable": False}
 
 

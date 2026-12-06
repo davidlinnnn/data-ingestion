@@ -130,11 +130,11 @@ async def run(
 
 def query_main() -> int:
     """`kp-reference-projection-query`: the query API (#279), the second role, in its own
-    process (DR A7); any number of replicas. It reads the store the puller's process writes and
-    never applies the schema.
+    process, so that queries scale apart from the puller; any number of replicas. It reads the
+    store the puller's process writes and never applies the schema.
 
     Environment: KP_PLATFORM_URL; KP_PROJECTION_CREDENTIAL, registered in
-    KP_AUTHZ_PEP_CREDENTIALS for the authz API; KP_PROJECTION_NAME (default `retrieval`);
+    KP_AUTHZ_PEP_CREDENTIALS for the authz API;
     KP_PROJECTION_DATABASE_URL, the puller's database; KP_QUERY_USERS, a JSON object from the
     SHA-256 hex of each user's bearer token to the user id (shortcut: a fixed list instead of the
     identity component of guide §5.1; the real query entry is #76's and #125's); KP_QUERY_PORT
@@ -160,7 +160,7 @@ def query_main() -> int:
     prometheus_client.start_http_server(metrics_port)
 
     async def serve() -> None:
-        sdk = ProjectionClient(url, credential, os.environ.get("KP_PROJECTION_NAME", "retrieval"))
+        sdk = ProjectionClient(url, credential)
         try:
             async with AsyncConnectionPool(
                 dsn, kwargs={"autocommit": True}, min_size=1, max_size=4, timeout=2

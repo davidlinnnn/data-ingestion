@@ -11,7 +11,7 @@ from temporalio.client import Client, WorkflowExecutionStatus
 from temporalio.service import RPCError, RPCStatusCode
 from temporalio.worker import UnsandboxedWorkflowRunner, Worker
 
-from kp_admission import feed, reports
+from kp_admission import knowledge_profile, reports
 from kp_admission.dispatcher import dispatch_due, temporal_start
 from kp_admission.reconciler import reconcile
 from kp_admission.requests import record_outcome
@@ -92,6 +92,9 @@ async def test_the_reconciler_accepts_a_lost_report_s_candidate_once(conn, tempo
     """#251: the reconciler records the acceptance a lost last report would have, a malformed
     candidate ends the request without one, and an acceptance a report recorded first stays: a
     report and the reconciler both arriving is the resend of test_acceptance."""
+    await knowledge_profile.set_profile(
+        conn, tenant_id="t1", source_id="s1", projections=["retrieval"]
+    )
     ids = {}
     for trace in ("accepted", "malformed", "reported"):
         uid, srv = await revision(conn)
@@ -107,15 +110,16 @@ async def test_the_reconciler_accepts_a_lost_report_s_candidate_once(conn, tempo
     assert await record_outcome(
         conn, reported_id, "succeeded", None, None, candidate(reported_uid, reported_id)
     )
-    start = await feed.head(conn)
+    before = await seqs(conn)
 
     assert await reconcile(conn, temporal) == Counter(recorded=2)
 
     current = {}
     for trace, (uid, _) in ids.items():
-        state = await feed.document_state(conn, uid, None)
-        assert state
-        current[trace] = state.current and state.current.canonical_revision_id
+        cursor = await conn.execute(
+            "SELECT current_canonical_revision_id FROM document WHERE document_uid = %s", (uid,)
+        )
+        [(current[trace],)] = await cursor.fetchall()
     accepted_uid, accepted_id = ids["accepted"]
     assert current == {
         "accepted": "crv_" + accepted_id.removeprefix("req_"),
@@ -130,10 +134,17 @@ async def test_the_reconciler_accepts_a_lost_report_s_candidate_once(conn, tempo
                   candidate=candidate(accepted_uid, accepted_id).model_dump())  # fmt: skip
     taken = await reports.take(conn, PIPELINE, reports.Report.model_validate(late))
     assert taken.result == "recorded"
-    found, _ = await feed.read(conn, start, limit=10)
-    assert [e.document_uid for e in found] == [accepted_uid]  # once, and none for the reported one
+    raised = [uid for uid, seq in (await seqs(conn)).items() if before.get(uid) != seq]
+    assert raised == [accepted_uid]  # once, and not again for the reported one
     cursor = await conn.execute("SELECT count(*) FROM canonical_revision")
     assert await cursor.fetchone() == (2,)
+
+
+async def seqs(conn) -> dict[str, int]:
+    """Each Document's handoff record `seq`: raised by each acceptance that changes its current
+    Canonical Revision (§3 step 5)."""
+    cursor = await conn.execute("SELECT document_uid, seq FROM handoff_record")
+    return dict(await cursor.fetchall())
 
 
 async def test_the_reconciler_redispatches_a_lost_workflow_under_the_same_id(conn, temporal):

@@ -11,7 +11,7 @@ from psycopg import AsyncConnection
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, Field, StrictInt
 
-from kp_admission import adoption, feed, handoff
+from kp_admission import adoption, handoff
 
 _INSERT = """
 INSERT INTO request (request_id, tenant_id, kind, document_uid, source_revision_id, state,
@@ -245,17 +245,9 @@ async def _accept(
     ):
         return  # an older or equal candidate: recorded, the current one stays
     await conn.execute(_CURRENT, params)
-    # Replacing a withdrawn version's revision is a canonical rollback (DR §3), not a refresh.
+    # Replacing a withdrawn version's revision is an `update`, not a refresh (spec §7.4, `kind`).
     rollback = current_version in withdrawn
     background = initiator == "platform" and not rollback
-    await feed.append(
-        conn,
-        "current_revision_changed",
-        tenant_id=tenant_id,
-        source_id=source_id,
-        document_uid=uid,
-        priority="background" if background else "normal",
-    )
     await handoff.raise_document(conn, uid, datetime.now(UTC), "bulk" if background else "update")
 
 

@@ -188,7 +188,7 @@ def reader(how: str, uid: str, crv: str) -> None:
                     digest.update(part)
                     size += len(part)
             return size, digest.hexdigest()
-        sdk = ProjectionClient(url, TOKEN, "retrieval")
+        sdk = ProjectionClient(url, TOKEN)
         try:
             served = await sdk.content(uid, crv)
         finally:

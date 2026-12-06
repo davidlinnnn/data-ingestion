@@ -10,7 +10,7 @@ import psycopg
 import pytest
 from prometheus_client import REGISTRY
 
-from kp_admission import deletion, feed, handoff, handoff_declare
+from kp_admission import deletion, handoff, handoff_declare, knowledge_profile
 from kp_admission.registration import ErrorBlock
 from kp_admission.requests import record_outcome
 from tests.admission.support import RETRIEVAL, candidate, newer, request, revision
@@ -25,7 +25,7 @@ ERROR = ErrorBlock(domain="wiki.example", reason="TOO_LONG", message="not logged
 async def document(conn, *projections: str) -> tuple[str, str]:
     """A Document of Source s1, whose Knowledge Profile names `projections`, with one Source
     Revision: (document_uid, source_revision_id)."""
-    await feed.set_profile(
+    await knowledge_profile.set_profile(
         conn, tenant_id="t1", source_id="s1", projections=list(projections or ["retrieval"])
     )
     return await revision(conn, "s1")
@@ -291,7 +291,7 @@ async def test_confirm_discards_once_the_knowledge_profile_drops_the_projection(
     await accept(conn, *await document(conn))
     now = datetime.now(UTC)
     [offer] = await take(conn, now)
-    await feed.set_profile(conn, tenant_id="t1", source_id="s1", projections=["wiki"])
+    await knowledge_profile.set_profile(conn, tenant_id="t1", source_id="s1", projections=["wiki"])
     assert await confirm(conn, now, offer.token) == [DISCARD]
 
 
