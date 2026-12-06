@@ -1052,7 +1052,7 @@ printf '%s' "$TOKEN" | sha256sum    # 64 個小寫的十六進位字元；creden
 
 - 同一把 credential 也要登記在 `KP_AUTHZ_PEP_CREDENTIALS`，名稱相同：讀取端用它讀 `/read/v1/` 的 Canonical 內容（規格 §7.4）。
 - 兩個 pipeline 不能用同一個 `track`，否則 `api` 不啟動。
-- 讀取端的登記另帶 `wait_s`、`removal_wait_s`、`write_window_s`，`start_deadline_s`、`update_interval_s` 與 `stages` 不適用（規格 §7.4，尚未實作）；#415 移除舊協定之前，登記同時帶舊的欄位與這三個值（規格 §7.3）。
+- 讀取端的登記另帶 `wait_s`、`removal_wait_s`、`write_window_s`，`start_deadline_s`、`update_interval_s` 與 `stages` 不適用（規格 §7.4，尚未實作）；從 #412 起到 #415 移除舊協定為止，登記同時帶舊的欄位與這三個值（規格 §7.3）。
 
 四個設定共同的行為：
 
@@ -1179,12 +1179,12 @@ pilot 的 PostgreSQL 與物件儲存由平台團隊自己部署在公司的叢�
 |---|---|---|
 | pull 路徑 | 等有「檔案已在公司核准 storage」的具體來源再開 | #96 之後另開票 |
 | Temporal 連線的 TLS 與驗證 | `dispatcher`、`reconcile`、`apply-adoption` 與 worker 目前只讀 `TEMPORAL_ADDRESS` 與 `TEMPORAL_NAMESPACE`，連線不加密也不帶憑證。部署的 Temporal 要求其中之一時，要先加設定與程式 | #78 |
-| PostgreSQL 的備份工具、排程與還原程序 | 規格 §9 只定了目標：WAL 連續歸檔，磁碟區毀損時最多遺失約一分鐘內受理的 request。做法與演練還沒定。還原與遺失已回應寫入的 failover 都宣告為平台資料庫的還原（`KP_HANDOFF_DECLARATIONS` 的 `restore`，規格 §7.4，尚未實作）；#78 的 runbook 在 `api` 於還原後的資料庫啟動之前提高這個數字 | #78、#99 |
+| PostgreSQL 的備份工具、排程與還原程序 | 規格 §9 只定了目標：WAL 連續歸檔，磁碟區毀損時最多遺失約一分鐘內受理的 request。做法與演練還沒定。還原與遺失已回應寫入的 failover 都宣告為平台資料庫的還原（`KP_HANDOFF_DECLARATIONS` 的 `restore`，規格 §7.4，尚未實作）；#78 的 runbook 在 `api` 於還原後的資料庫啟動之前提高這個數字。#415 移除舊協定之前，做法照[這一列改寫前的文字](https://github.com/davidlinnnn/data-ingestion/blob/fbbd2f5289414c7d38e86ff7a867902c87f1ced2/docs/design/knowledge-platform-file-upload.md#71-未決)，包含 `kp-admission writes-lost` | #78、#99 |
 | 大檔案的續傳 | 5 GB 以上才需要；可以用新增的端點加上，不破壞既有 client（第 7.4 節） | 不在第一版 |
 | 公司的 ingress 產品與設定值 | 第 6.2 節的數值 | #78 |
 | `KP_ADMISSION_PUBLIC_URL` 的值 | `api` 用它組 `uploads[].url`（規格 §5.1），必填，不依賴 ingress 轉送的 header；值是 ingress 的對外 origin。驗收：經 ingress 宣告，回應的 `url` 是對外網址 | #78 |
 | pilot 的物件儲存沒有冗餘 | 使用者 2026-11-23 裁決接受這個風險：MinIO 遺失已受理的內容時，平台沒有第二份，也沒有自動的修復。Source 要刪除文件後重交，`document_id` 不變，`document_uid` 會換掉，全部重新處理；同樣內容直接重交沒有用（回 `unchanged`）。PROD 用公司的託管儲存服務，不適用（[設計結果](knowledge-platform-canonical-persistence.md)第 7 節） | pilot 的 MinIO 怎麼部署：第 6.10 節，未定的部分：#78；不用 Source 動手的修復：#269，PROD 上線前 |
-| 資料庫還原之後的放行 | 資料庫從備份還原後，遺失區間的請求（包含刪除）要請 Source 重送。宣告的還原套用之前，`/handoff/v1/` 回 `503`，刪除判定暫停（規格 §7.4、§9，尚未實作；[設計結果](knowledge-platform-canonical-persistence.md)第 7.2 節） | #78 |
+| 資料庫還原之後的放行 | 資料庫從備份還原後，遺失區間的請求（包含刪除）要請 Source 重送，遺失區間的刪除先重送並套用（[設計結果](knowledge-platform-canonical-persistence.md)第 7.2 節）；宣告的還原套用之前，交接的路由 `/handoff/v1/` 回 `503`，刪除判定暫停（規格 §7.4、§9，尚未實作） | #78 |
 
 ### 7.2 變更紀錄
 
@@ -1232,14 +1232,14 @@ pilot 的 PostgreSQL 與物件儲存由平台團隊自己部署在公司的叢�
 | 受理核心 | 受理紀錄、outbox、dispatcher、reconciler | #95 | 已完成，在 `dev` |
 | 共用處理 | `trace_id`、`/healthz`、metrics、log | #204 | 已完成，在 `dev` |
 | 登記 Resource | `PUT`、`GET`、`DELETE /v1/resources/{key}`，`GET /v1/resources` | #114 | 已完成，在 `dev` |
-| Change Feed | 讀取端取得文件變更的 API（`/read/v1/`，不對外） | #126 | 已完成，在 `dev` |
+| Change Feed | 讀取端取得文件變更的 API（`/read/v1/`，不對外） | #126 | 已完成，在 `dev`；舊協定，#415 移除 |
 | 宣告、finalize | `POST /v1/batches`、`POST /v1/batches/{batch_id}/finalize`、`GET /v1/batches/{batch_id}`、batch 過期、採用紀錄 | #96 | 已完成，在 `dev` |
 | 上傳 | `PUT /v1/batches/{batch_id}/items/{index}/files/{path}`、上傳清理、最小 SDK | #194 | 已完成，在 `dev` |
 | 版本較大、檔案相同不重新處理 | 宣告與 finalize 的排序規則（規格 §6.3、§6.4） | #258 | 已完成，在 `dev` |
 | 狀態查詢 | `GET /v1/requests/{request_id}`、`GET /v1/documents/{document_id}`、`GET /v1/documents`；canonical processing 的回報接收（`/report/v1/`，不對外） | #97 | 已完成，在 `dev` |
-| projection 的回報接收 | Build 狀態、登記、serving 事實、heartbeat 與修復要求、attempt、補建完成；`readiness` 的 serving 部分 | #252 | 已完成，在 `dev`；讀取端開始回報之前（#78）`readiness` 仍是 `not_ready` |
-| consumer SDK 與 reference projection | `kp_sdk.projection`（讀取、內容讀取、回報的包裝）；`kp-reference-projection`：讀 Change Feed、每份文件收斂到現況、寫入前登記、確認、移除、heartbeat | #127 | 已完成，在 `dev`；部署單位等 #78；查詢端點 `kp-reference-projection-query`（#279）與 Build 生命週期（#280）已完成；修復 #281、合成產物 #282 |
-| 修復 view 的接收 | 讀取端分頁送來整份 view（`PUT /report/v1/builds/{build_id}/repair-views/{view_id}/pages/{page}`），到齊後一次替換 mirror；遺失寫入之後的 `kp-admission writes-lost` | #260 | 已完成，在 `dev` |
+| projection 的回報接收 | Build 狀態、登記、serving 事實、heartbeat 與修復要求、attempt、補建完成；`readiness` 的 serving 部分 | #252 | 已完成，在 `dev`；讀取端開始回報之前（#78）`readiness` 仍是 `not_ready`；舊協定，#415 移除 |
+| consumer SDK 與 reference projection | `kp_sdk.projection`（讀取、內容讀取、回報的包裝）；`kp-reference-projection`：讀 Change Feed、每份文件收斂到現況、寫入前登記、確認、移除、heartbeat | #127 | 已完成，在 `dev`；部署單位等 #78；查詢端點 `kp-reference-projection-query`（#279）與 Build 生命週期（#280）已完成；修復 #281、合成產物 #282；舊協定，#415 移除 |
+| 修復 view 的接收 | 讀取端分頁送來整份 view（`PUT /report/v1/builds/{build_id}/repair-views/{view_id}/pages/{page}`），到齊後一次替換 mirror；遺失寫入之後的 `kp-admission writes-lost` | #260 | 已完成，在 `dev`；舊協定，#415 移除 |
 | 交接紀錄的保留 | 清掉已移除文件的交接紀錄，以每個讀取端可能還原的最舊備份為界（規格 §7.4） | #264 | 未實作，pilot 之後，在 #412 之後 |
 | Canonical Acceptance 的記錄 | `accepted`、目前的 Canonical Revision、`current_revision_changed`、作廢的版本、`details` 的方法版本落後 | #251 | 已完成，在 `dev` |
 | Canonical 內容與 candidate | 處理端把 Processing Result 對應成 Canonical 內容、驗證、寫成每個 revision 一個的物件，在最後一筆成功回報與 workflow 結果交出 candidate（[Canonical 內容規格](knowledge-platform-canonical-content-spec.md)）；驗證沒過是 request `failed`，原因 `CANONICAL_INVALID` 或 `ARTIFACT_MISMATCH`；採用的確認點要求結果帶 candidate | #81 | 已完成，在 `dev` |
