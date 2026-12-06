@@ -32,7 +32,15 @@ def sha256(text: str) -> str:
 
 def picture_interpretation_section() -> str:
     text = SPEC.read_text()
-    return text[text.index("**Picture Interpretation.**") : text.index("**Tables.**")]
+    return text[text.index("**Picture Interpretation.**") : text.index("**Chart values.**")]
+
+
+def test_the_specification_has_a_row_for_each_chart_values_field():
+    text = SPEC.read_text()
+    section = text[text.index("**Chart values.**") : text.index("**Tables.**")]
+    listed = re.findall(r"^\| `(\w+)` \| ", section, flags=re.MULTILINE)
+    assert listed == list(pdf.ChartValue.model_fields)
+    assert set(pdf.ROLES) <= set(listed)
 
 
 def test_both_packages_carry_the_same_definitions_and_types():

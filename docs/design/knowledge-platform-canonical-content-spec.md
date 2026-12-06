@@ -338,6 +338,30 @@ says what the picture shows. A reader takes plotted values from `chart_values` o
 for a map. For the other types the prompt asks for `[]`, but nothing checks it. A `table`
 picture has no grid and no `table-status` entry.
 
+**Chart values.** The `chart_values` entry's `content` is a list of points, one per plotted value read, each
+`{series, category, x, value, value_status}`:
+
+| Field | Value |
+|---|---|
+| `series` | The point's data series: its legend entry or line label exactly as printed, with no panel, unit or note added; `null` for a single unnamed series |
+| `category` | The point's position when the position axis (the one the marks are placed along) is not numeric, exactly as its tick labels are printed: names, times, dates, months, weekdays, quarters, numbers with a leading zero (`05`), numbers with a unit (`10 nm`, `5 s`). A point between two printed ticks carries its position in the same printed form (`01:00` between `00:00` and `02:00`). With several panels it is the panel title as printed, followed by that label when the axis is not numeric. `null` for a single panel whose position axis is numeric |
+| `x` | The point's position when the position axis is numeric, that is when its tick labels are plain numbers (years such as `2021` included, also under bars): a JSON number, which may carry a fraction (`2021.0`); `null` otherwise |
+| `value` | The reading on the other axis: a number, a string or `null`. For a stacked bar, a segment's value is the axis reading at its top edge (the running total), not the segment's own size |
+| `value_status` | The model's reading of the value: `printed` (printed in the picture), `estimated` (read off the axis) or `unreadable` |
+
+A reader finds a point's position from the point alone. When `x` is not null, the position is
+`x`, and a `category` beside it is the panel title. Otherwise the position is `category`. That
+is, `category` where the axis's tick labels are not plain numbers, `x` where they are. With
+several panels and a non-numeric axis, `category` is the panel title and the tick label with
+no separator promised, so a reader matches the whole string. A reader may meet a point with
+both `null` (seen for a control-limit line): it has no position, and only its `series` names it. A reader treats
+`""` in `series` or `category` as `null`. Neither the unit nor the axis titles are in a point.
+
+The method checks the field types only. Which of `category` and `x` a point fills, and whether
+`value_status` agrees with `value`, is the model's reading. `docs/validation/400` measured the
+placement, matching labels after normalising width, whitespace and case, and `x` to the
+nearest printed position.
+
 **Tables.** The `table-status` entry of a table carries `content` `{html, grid}`: docling's HTML
 export, and the native grid `{num_rows, num_cols, cells: [{row, col, row_span, col_span, text,
 column_header, row_header}]}`, with `row` and `col` counted from 0 (docling's offsets). The

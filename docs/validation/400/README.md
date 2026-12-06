@@ -34,9 +34,9 @@ Both packages, `picture-interpretation` (PDF) and `standalone-picture-interpreta
 
 Unit-suffixed ticks go to `category`. A consumer matches on the printed label, and the schema
 has no unit field, so `x` = 10 would drop the tick's unit. One test decides `x`: is the printed
-label a plain number. `VERSION` stays 1 in both packages, since neither profile is released. The
-content specification and the projection owner guide do not say what `category` or `x` hold, so
-no Contract text changed.
+label a plain number. `VERSION` stays 1 in both packages, since neither profile is released. After the run, the
+content specification §3.3 (**Chart values.**) was given what a point holds and how a reader
+matches it, and the projection owner guide points to it, in one commit of their own.
 
 The pilot's second round added the last `MEASUREMENTS` sentence. In the first round, #84's image 17
 (training curves without printed values) came back with no `chart_values` at all (0/12); with the
