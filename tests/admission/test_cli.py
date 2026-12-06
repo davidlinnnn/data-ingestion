@@ -99,6 +99,8 @@ async def test_two_dispatcher_processes_start_each_request_once_and_stop_on_sigt
             if await cursor.fetchone() == (2,):
                 break
             await asyncio.sleep(0.1)
+        else:
+            pytest.fail("the dispatchers never opened their database sessions")
         request_ids = [(await request(conn, *await revision(conn)))[0] for _ in range(6)]
         for _ in range(100):
             cursor = await conn.execute("SELECT count(*) FROM outbox WHERE dispatched_at IS NULL")

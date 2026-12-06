@@ -305,7 +305,9 @@ async def raise_document(
             if r["target_canonical_revision_id"] == target:
                 if r != before:
                     await _save(conn, r)
-                continue
+                continue  # an expired offer is left to the next handoff call, which counts it
+            # Expired at its due time, before this raise; not counted: no commit is ours to follow.
+            _expire(r, now)
         _raise(r, target, kind, projections[key[0]], document["profile_seq"], now)
         await _save(conn, r)
 
