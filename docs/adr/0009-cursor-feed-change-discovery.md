@@ -121,6 +121,19 @@ Revised on 2026-11-19 after an
 instance-wide reach of the xmin). It withdraws the promise that the events of
 one Document arrive in commit order, which the implementation tickets had
 carried since 2026-11-18.
+Superseded in part on 2026-12-06 by
+[ADR-0018](0018-platform-holds-handoff-state-thin-projection-side.md) (#325):
+several workers of one projection may pull at once, and the platform ensures a
+Document is with one of them at a time. That replaces "Each projection runs
+one logical reader" and the singleton workflow. The decision against a broker,
+"a change may appear more than once" and "Parallelism belongs to that
+execution layer" stand. Whether the feed stays the shape a projection pulls
+through, and what becomes of the cursor, are not ruled
+([#406](https://github.com/davidlinnnn/data-ingestion/issues/406)). The new
+protocol is not designed and not built: until it is written into the
+specification
+([#408](https://github.com/davidlinnnn/data-ingestion/issues/408)) this record
+describes what the platform does.
 The ordering evidence is in the
 [validation record](../research/canonical-consumption-validation-2026-10-26/README.md).
 This applies [#58 Q18](https://github.com/davidlinnnn/data-ingestion/issues/58#issuecomment-5843984257)

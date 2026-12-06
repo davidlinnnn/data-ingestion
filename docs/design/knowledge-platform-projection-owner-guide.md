@@ -4,7 +4,7 @@
 
 **2026-12-03（[ADR-0017](../adr/0017-source-visible-status-states-confirmed-facts.md)，尚未實作）：** Source 看到的狀態重新定義了，本文有三處會跟著改，各處有同一天的註記：backfill 的回報不再影響 readiness（§3.8）；你不處理某份文件時必須回報 `skipped`，否則 Source 的 request 不會結束；`attention` 拿掉，本文提到的 `processing_failed`、`skipped`、`progress_stalled`、`status_unverified` 改成 request 上的錯誤或只給平台看。另外有四件事要先知道（規格 §5.5、§7.2）：(1) 你的 owner 會處理的失敗回報 `failed`，你決定不寫這份文件才回報 `skipped`；(2) `skipped` 屬於一個 Build 與一個 Canonical Revision，換了其中一個要照常再回報；(3) 你回報的 `stage` 名稱、`progress`，以及錯誤的 `domain`、`reason`，Source 之後看得到，不要放別份文件的資訊；(4) projection 登記好、有 serving 的 Build 之後，才請 Source 把它加進 Knowledge Profile，否則那些 Source 的 request 都不會結束。你要呼叫的路由與 SDK 都不變。改寫是 #335。
 
-**2026-12-06（[ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md)，尚未設計與實作）：** handoff 重新裁決了（[#325](https://github.com/davidlinnnn/data-ingestion/issues/325)）：平台替每個 projection 記住每份文件最後確認到哪個版本，沒確認的會再交給你一次，你回報的狀態就是確認。projection 這一側要變薄。會被取代的章節各有同一天的註記：§3.3 的 `PENDING_MAX`、§3.5、§3.6、§3.7、§3.9、§3.10，以及 §12.1、§12.2 的限制與未決。新協定還沒設計，也沒有模擬；在它寫進規格之前，本文仍是平台現在的行為。
+**2026-12-06（[ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md)，尚未設計與實作）：** handoff 重新裁決了（[#325](https://github.com/davidlinnnn/data-ingestion/issues/325)）：平台替每個 projection 記住每份文件最後確認到哪個版本，沒確認的會再交給你一次，你回報的狀態就是確認。projection 這一側要變薄。會被取代的章節各有同一天的註記：§3.1、§3.2、§3.3、§3.5 到 §3.10，以及 §12.1、§12.2。下列規則散在其他章節（§3.4、§4、§10、§12.2、§12.3），同樣會被取代，以這一段為準，不逐處註記：一筆回報 24 小時送不成功就改送 repair view；`PENDING_MAX` 與被取代的 Build 的保留期；feed 只能有一個 reader；「平台不重送事件」；單獨重試用完次數之後停止、等新事件才重新開始（平台會一再交付）；heartbeat、repair view、Build、backfill 回報、查 Knowledge Profile 與遺失寫入後恢復順序的各條義務；上一段第 (2)、(4) 點裡的 Build。還沒開始寫的團隊，對著「定出 projection SDK 的 owner 介面」（[#407](https://github.com/davidlinnnn/data-ingestion/issues/407)）定出的介面與在記憶體裡運作的假平台寫；以下各節約束的是已經照現行協定運作的 projection。新協定還沒設計，也沒有模擬；在它寫進規格（[#408](https://github.com/davidlinnnn/data-ingestion/issues/408)）之前，本文仍是平台現在的行為。
 
 **讀者是 projection owner**：在 LLM-Wiki、RAG 等團隊裡，要把平台的文件變化接進自己服務的開發者。讀完本文，不必讀規格、設計紀錄或程式，就能做出一個符合契約的 projection，不論用 Python SDK，還是直接打 HTTP（例如 TypeScript 服務）。
 
@@ -252,7 +252,7 @@ sequenceDiagram
 
 ### 3.5 heartbeat
 
-**2026-12-06（[ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md)，尚未設計與實作）：** 不再做定期比對：筆數與 digest 的比對拿掉，你回報的狀態就代表儲存的內容。存活的範圍也改了：一個 projection 沒有來拉的時候，只有它還存著的文件停在 `deleting`，它沒存過的文件照常判定。新協定寫進規格之前，本節仍是平台現在的行為，照本節做。
+**2026-12-06（[ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md)，尚未設計與實作）：** 不再做定期比對：筆數與 digest 的比對拿掉，你回報的狀態就代表儲存的內容。存活的範圍也改了：一個 projection 沒有來拉的時候，只有它還存著的文件停在 `deleting`（ADR-0017 的 `deleting`，尚未實作），它沒存過的文件照常判定。新協定寫進規格之前，本節仍是平台現在的行為，照本節做。
 
 | 問題 | 回答 |
 |---|---|
@@ -284,7 +284,7 @@ body = {"count": len(entries), "digest": f"{digest:064x}"}
 
 ### 3.6 repair view
 
-**2026-12-06（[ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md)，尚未設計與實作）：** 平台的紀錄不再用 view 修正。回報錯了（程式錯誤）的處理方式是修好程式，再宣告「全部重做一次」，平台把每份文件再交一次。一筆回報 24 小時送不成功就改送 view 的規則也隨之取代：沒確認的文件由平台再交。新協定寫進規格之前，本節仍是平台現在的行為，照本節做。
+**2026-12-06（[ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md)，尚未設計與實作）：** 平台的紀錄不再用 view 修正；repair view 是否還留下任何用途（例如回報被過期擋板擋下，`fenced`）還沒有裁決（#406）。回報錯了（程式錯誤）的處理方式是修好程式，再宣告「全部重做一次」，平台把每份文件再交一次。一筆回報 24 小時送不成功就改送 view 的規則也隨之取代：沒確認的文件由平台再交。新協定寫進規格之前，本節仍是平台現在的行為，照本節做。
 
 | 問題 | 回答 |
 |---|---|
@@ -382,7 +382,7 @@ body = {"count": len(entries), "digest": f"{digest:064x}"}
 
 ### 3.9 平台遺失寫入之後的恢復
 
-**2026-12-06（[ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md)，尚未設計與實作）：** 仍由平台維運者宣告，刪除判定仍然暫停；之後改成你的每一筆確認都視為遺失，平台把每份文件再交一次，你不必照本節的順序恢復。新協定寫進規格之前，本節仍是平台現在的行為，照本節做。
+**2026-12-06（[ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md)，尚未設計與實作）：** 仍由平台維運者宣告，刪除判定仍然暫停；之後改成你的每一筆確認都視為遺失，平台把每份文件再交一次，你不必照本節的順序恢復。本節末提到的 [#294](https://github.com/davidlinnnn/data-ingestion/issues/294) 不再需要，已關閉。新協定寫進規格之前，本節仍是平台現在的行為，照本節做。
 
 | 問題 | 回答 |
 |---|---|
@@ -409,7 +409,7 @@ body = {"count": len(entries), "digest": f"{digest:064x}"}
 
 ### 3.10 projection 自己的資料庫遺失或還原
 
-**2026-12-06（[ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md)，尚未設計與實作）：** 改成由人宣告還原：這個 projection 的每一筆確認都視為遺失，平台把每份文件再交一次，完成之前你的查詢端保持關閉。啟動時的比對被取代，[#294](https://github.com/davidlinnnn/data-ingestion/issues/294) 不再需要。新協定寫進規格之前，本節仍是平台現在的行為，照本節做。
+**2026-12-06（[ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md)，尚未設計與實作）：** 改成由人宣告還原：這個 projection 的每一筆確認都視為遺失，平台把每份文件再交一次，完成之前你的查詢端保持關閉。啟動時的比對被取代。新協定寫進規格之前，本節仍是平台現在的行為，照本節做。
 
 | 問題 | 回答 |
 |---|---|
@@ -537,6 +537,8 @@ body 不合格是 `400`；Build 沒回報過是 `404`。登記被拒、結果被
 來源：規格 §7.2、§7.4 Attempts；DR C4；`test_serving.py::test_a_unit_takes_the_reports_of_its_highest_attempt_in_seq_order`、`::test_a_projection_failure_shows_until_the_latest_revision_is_served`、`::test_a_silent_attempt_is_stalled_and_a_silent_build_unverified`、`::test_an_attempt_past_its_deadline_stalls_only_while_its_revision_is_not_served`、`::test_an_attempt_at_an_older_revision_stalls_until_that_revision_is_served`。
 
 ## 4. 數值總表
+
+**2026-12-06（[ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md)，尚未設計與實作）：** 本表有幾列會被取代（`PENDING_MAX`、被取代的 Build 的保留期、回報重送的 24 小時），見文首 2026-12-06 的註記。新協定寫進規格之前，本表仍是平台現在的值。
 
 | 項目 | 值 | 誰定、來源 |
 |---|---|---|
@@ -977,6 +979,8 @@ log 每行建議帶：`projection`、`build_id`、`document_uid`、`resource_id`
 
 ## 10. 常見問題
 
+**2026-12-06（[ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md)，尚未設計與實作）：** 本節有幾題的答案會被取代（heartbeat、24 小時後改送 repair view、只能有一個 reader），見文首 2026-12-06 的註記。新協定寫進規格之前，本節仍是平台現在的行為。
+
 **heartbeat 怎麼做？** 每個沒退役的 Build，間隔小於登記的 `update_interval_s`，送 `count` 與 `digest`：儲存項目加上未完成的登記，每項的 `document_uid`、`resource_id`、`canonical_revision_id` 用 `0x1F` 接起來取 SHA-256，全部 XOR。算的時候不能有回報在途中。回應的 `repair_requested` 不是 `null` 就送 repair view。見 §3.5。
 
 **有沒有 ack？** 有。每個回報的成功回應就是平台已經記下的確認：登記的 `200` 表示平台持有 `pending`、可以寫入；事實的 `200` 表示 `fenced` 以外都已處理；Build 狀態與 heartbeat 的 `200`；cursor 與 backfill 的 `204`；view 最後一頁的 `installed`；attempt 的 `202`（`200` 是重送）。沒收到回應就當成沒有 ack，原樣重送。見 §3 各節的「平台怎麼回」與 §6.1。
@@ -1063,12 +1067,12 @@ Wiki 裡一份文件常出現在好幾頁（主題頁、`overview`、`index`）�
 **限制**
 
 - **一頁最多 1000 個來源。** 一次登記收 1–1000 筆事實（規格 §7.4 Facts），而一頁的來源要一次登記。使用者 2026-12-02 裁決：PROD 一個 Resource 不超過 1000 份文件，這個上限不改，也沒有分次登記（[裁決](https://github.com/davidlinnnn/data-ingestion/issues/296#issuecomment-7328301701)）。超過時**明確失敗**，不能只登記一部分的來源（DR B5 R-b）。綜合一大群文件的頁（例如整個 Resource 的 overview）受這個上限。**做法：** reference projection 在送出登記之前失敗（`TooManyDocuments`），移除照常進行；`test_reference_composite.py::test_a_product_above_the_registration_limit_fails_before_registering_and_still_removes`。
-- **2026-12-06（[ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md)，尚未設計與實作）：** 下一點有答案了：不逐頁回報，Wiki 在那個 Resource 的一次生成全部完成後才確認。
+- **2026-12-06（[ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md)，尚未設計與實作）：** 下一點有答案了：不逐頁回報，Wiki 在那個 Resource 的一次生成全部完成後才確認。只有現行版本已經在發布出去的頁裡的文件才確認；沒做進去的那一篇回報 `failed`，不能一起確認。新協定寫進規格之前，下一點仍是現在的情況。
 - **共用 key 回報哪個 revision。** 平台對一個 key 只記一個 revision，而 D 更新後，含 D 的幾頁不會同時重新生成：有一段時間各頁持有 D 的不同版本。契約沒有說這段時間 key 該報哪一版、什麼時候確認新版（每一頁都寫完？第一頁寫完？），也沒有說 heartbeat 與 view 的那一筆取哪一版；它要等於最後回報給平台的事實，否則每次 heartbeat 都要求 repair。交給 [#313](https://github.com/davidlinnnn/data-ingestion/issues/313)。
 
 ### 12.2 mini-batch：依 Resource 湊批
 
-**2026-12-06（[ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md)，尚未設計與實作）：** 平台不需要知道你是否湊批。文件在你自己的佇列裡等待時，Source 看到 `waiting`，你不必為此回報；你登記的等待時限要涵蓋湊批的時間，否則回報「還在做」；移除不排在湊批後面等。Wiki 以 Resource 的一次生成為單位確認：那一次生成全部完成後才確認。本節以 `PENDING_MAX` 限制湊批時間的說法會被取代。新協定寫進規格之前，本節仍是平台現在的行為，照本節做。
+**2026-12-06（[ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md)，尚未設計與實作）：** 平台不需要知道你是否湊批。文件在你自己的佇列裡等待時，Source 看到 `waiting`，你不必為此回報；你登記的等待時限要涵蓋湊批的時間，否則回報「還在做」；移除不排在湊批後面等。Wiki 以 Resource 的一次生成為單位確認：那一次生成全部完成後才確認。只有現行版本已經在發布出去的頁裡的文件才確認；沒做進去的那一篇回報 `failed`，不能一起確認。本節的 `PENDING_MAX`（從登記到確認的 30 分鐘）會被取代；湊批前等待的 T 現在受 `start_deadline_s` 限制，這個限制是否保留還沒有裁決（#406）。「平台不重送事件」與單獨重試用完次數之後停止的規則也會被取代：沒確認的文件由平台再交。新協定寫進規格之前，本節仍是平台現在的行為，照本節做。
 
 正式的 LLM-Wiki 以 Resource 為單位建頁，一次生成要幾分鐘，所以不在每個事件都重寫一頁，而是等同一個 Resource 湊到一批再生成（使用者 2026-12-01 的需求）。現有的 feed、cursor 與回報做得到，不需要新的呼叫：DR A3 允許事件交給可持久的佇列之後就回報 cursor，DR B4 把 mini-batch 列為一個 Build 裡的 commit 單位。
 
@@ -1143,6 +1147,8 @@ Wiki 裡一份文件常出現在好幾頁（主題頁、`overview`、`index`）�
 - **重試中的文件，舊內容留不留在重新生成的頁上**（[#313](https://github.com/davidlinnnn/data-ingestion/issues/313)）。(a) 不留：重新生成的頁不含它；沒有其他頁含它時才對它報 `removed`（§12.1 多頁共用來源）；守住 DR B5 的字面（寫入的 revision 等於現行版本），代價是它在重試期間 `not_ready`，而且一次暫時的讀取失敗就讓它從頁上消失。(b) 留：它原本的 `included` 事實不動（這次若已經登記它，照 §3.3 當放棄的寫入回報）；頁面照常，但重新生成等於再寫一次不是現行、沒登記的 revision，要裁決這算不算 B5 的寫入。reference projection 一份文件一列、重寫時不動那一列，所以不必選。
 
 ### 12.3 義務檢查表
+
+**2026-12-06（[ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md)，尚未設計與實作）：** 本表有幾條會被取代，見文首 2026-12-06 的註記：第 1、8、10、16、48 條，以及「heartbeat 與 repair view」、「Build」、「平台遺失寫入、cursor 倒回」三組（第 19 到 37 條）裡關於 heartbeat、repair view、Build 與恢復順序的義務；其中 cursor 會怎樣還沒有裁決（#406）。新協定寫進規格之前，本表仍是平台現在的義務，照本表做。
 
 做完一個 projection 之後逐條對照。每條連到說明它的那一節，那一節有完整的「什麼時候做、平台怎麼回、失敗怎麼辦」；本表只列義務本身、要持久化的狀態與回報時機。「驗證」欄的測試都在 `tests/admission/`，沒有測試的標**未驗證**。
 

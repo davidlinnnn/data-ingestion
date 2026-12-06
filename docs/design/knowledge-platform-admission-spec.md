@@ -8,7 +8,9 @@ and is not built: each of those sections says so and links what the api
 answers until #332, #333 and
 #334 build it. The projection report protocol of §7.4 was ruled again on
 2026-12-05 and 2026-12-06 ([ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md))
-and is neither designed nor built: §7.4 says where.
+and is neither designed nor built: §7.4 says where, and §5.5, §7.1, §7.2 and
+§8 each carry a note that names their sentences resting on a Build, a repair
+view, liveness or lost writes.
 
 The buildable contract for
 [Design ingestion admission, task status, and infrastructure integration](https://github.com/davidlinnnn/data-ingestion/issues/31).
@@ -527,6 +529,8 @@ and not built: #332 builds this section, and
 #334 its `delete` request. Until then the api
 answers as
 [this section read before](https://github.com/davidlinnnn/data-ingestion/blob/a1492c8208bd66d435d33cb8a2a80938201a4007/docs/design/knowledge-platform-admission-spec.md#55-request-get-v1requestsrequest_id).
+
+Ruled on 2026-12-05 and 2026-12-06 ([ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md), #325), not designed and not built: two passages of this section rest on rules that ADR-0018 replaces. "A Build switch or a repair view can take a `served` fact away, and a `skipped` report belongs to one Build": the platform sees no Build and no switch (C0), and the rulings remove the repair view's uses against drift, after an expired `pending`, after lost writes, after a report given up at 24 hours and before a switch. In a `delete` request, "a Build of the projection that is not retired" and "the judgment is suspended while a Build is silent or lost writes are unrepaired": a projection that does not pull holds back only the Documents it still holds (B2), and a restore is declared by a person, with deletion judgments paused until it ends (B3′). #408 rewrites them; until then they stay this section's text, and what the api answers is as the note above says.
 
 ```json
 {
@@ -1187,6 +1191,8 @@ and not built: #333 builds §7.1, and
 attention are as
 [these sections read before](https://github.com/davidlinnnn/data-ingestion/blob/a1492c8208bd66d435d33cb8a2a80938201a4007/docs/design/knowledge-platform-admission-spec.md#71-readiness).
 
+Ruled on 2026-12-06 ([ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md), #325), not designed and not built: the platform no longer knows a projection's Builds (C0), so "the `included` fact its serving Build holds" and "one in a Build not `serving` counts for nothing" below rest on a rule that ADR-0018 replaces. #408 rewrites them; until then they stay this section's text, and what is built is as the note above says.
+
 Required projections are the Source's current `projections`. Only serving within
 the document's current Resource counts. First match:
 
@@ -1251,6 +1257,8 @@ Ruled on 2026-12-03 (ADR-0017) and not built (#332,
 #334). Until then a Source sees these judgments as the
 Document's `attention[]`, as
 [this section read before](https://github.com/davidlinnnn/data-ingestion/blob/a1492c8208bd66d435d33cb8a2a80938201a4007/docs/design/knowledge-platform-admission-spec.md#72-attention).
+
+Ruled on 2026-12-05 and 2026-12-06 ([ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md), #325), not designed and not built: the passages below that name a Build rest on a rule that ADR-0018 replaces (C0): the table row "A projection's serving Build lost liveness", "in that projection's serving Build", "has a serving Build", and **Lost liveness**. Its "It suspends Source Deletion's judgment" is replaced in scope: a projection that does not pull holds back only the Documents it still holds (B2). "A repair view without its entry" goes with the repair view's use against drift (B1′). #408 rewrites them; until then they stay this section's text, and what a Source sees is as the note above says.
 
 The platform judges the problems below from the reports it holds. A Source
 sees a problem as an error on a request (§5.5), and through it on the
@@ -1515,7 +1523,7 @@ They are the mirror that readiness (§7.1), a request's rows and their errors
 (§5.5, §7.2) and Source Deletion's judgment (#98) read. The pilot deployment holds one tenant, so a
 Source is named by its `source_id` alone here until a deployment holds two.
 
-Ruled on 2026-12-05 and 2026-12-06 ([ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md), #325), not designed and not built: the platform keeps, for each projection and each Document, the revision the projection last acknowledged, and offers a Document again while its current revision is not acknowledged. The paragraphs **Builds**, **A projection's own database lost or restored**, **Repairs and heartbeats**, **Repair views**, **Lost writes** and **Liveness** below state rules that ADR-0018 replaces; each carries a note. Registration before a write (**Facts**) stays. Until the new protocol is written into this section, the text below is what the api does and what an owner follows.
+Ruled on 2026-12-05 and 2026-12-06 ([ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md), #325), not designed and not built: the platform keeps, for each projection and each Document, the revision the projection last acknowledged, and offers a Document again while its current revision is not acknowledged. The paragraphs **Builds**, **A projection's own database lost or restored**, **Repairs and heartbeats**, **Repair views**, **Lost writes**, **Attempts**, **Backfill** and **Liveness** below state rules that ADR-0018 replaces; each carries a note. Of **Facts**, only registration before a write is ruled to stay. Until the new protocol is written into this section (#408), the text below is what the api does and what an owner follows.
 
 **Identity.** A projection calls with its service credential, registered twice
 under its name (DR C1): in `KP_AUTHZ_PEP_CREDENTIALS`, to read the Change Feed,
@@ -1707,7 +1715,7 @@ liveness pause included: an owner keeps a write, from its registration to its
 confirmation, below it (the reference projection ends a run at 600 s); a write
 that outlasts it only causes a `pending_expired` repair.
 
-Ruled on 2026-12-05 and 2026-12-06 ([ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md), #325), not designed and not built: the platform's record is not repaired from a view. A wrong acknowledgement is repaired by fixing the program and declaring that everything be offered again. Until the new protocol is written into this section, the text below is what the api does and what an owner follows.
+Ruled on 2026-12-05 and 2026-12-06 ([ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md), #325), not designed and not built: the platform's record is not repaired from a view against drift, after an expired `pending`, after lost writes, after a report given up at 24 hours or before a switch; whether any use remains, such as after a report that the expiry fence stopped (`fenced`), is #406's. A wrong acknowledgement is repaired by fixing the program and declaring that everything be offered again. The owner's rule to resend a report for at most 24 hours and then send a repair view (below, and again under **Readiness changes**) goes with it: a Document that is not acknowledged is offered again. Until the new protocol is written into this section, the text below is what the api does and what an owner follows.
 
 **Repair views.** A repair view is the Build's whole state captured at one
 moment (DR §5.4): every store entry as `included` and every registration whose
@@ -1815,6 +1823,8 @@ asked; with two api pods each reports it, so it is read with `max`.
   the declaration, and the feed, cursor and block rewinds that come with it, are
   #78's runbook.
 
+Ruled on 2026-12-06 ([ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md), #325), not designed and not built: the platform no longer knows a Build (C0), so an attempt's unit no longer names one. Until the new protocol is written into this section (#408), the paragraph below is what the platform does.
+
 **Attempts.** A projection's attempt is for one unit: (Build, `document_uid`,
 `canonical_revision_id`) (DR C4). Its report carries the fields of §7.3 without
 `request_id`, plus `document_uid`, `source_revision_id`,
@@ -1828,7 +1838,7 @@ workflow run ID; the platform keeps it and orders nothing by it. `state` also ta
 or `skipped`. A dropped result (B5) is `failed` with the owner's reason, such
 as `SUPERSEDED`, which the platform does not interpret.
 
-Ruled on 2026-12-06 ([ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md), #325), not designed and not built: the owner's backfill report goes. The platform knows from the acknowledgements whether a newly added projection holds a Source's existing Documents, and it decides which Documents a projection should have. Until the new protocol is written into this section (#408), the paragraph below is what the platform does.
+Ruled on 2026-12-06 ([ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md), #325), not designed and not built: the owner's backfill report goes. The platform knows from the acknowledgements whether a newly added projection holds a Source's existing Documents, and it decides which Documents a projection should have. Until the new protocol is written into this section (#408), what the platform does is the last sentence of the paragraph below: a projection added later counts once its backfill report is at or after the `profile_seq` that added it.
 
 **Backfill.** The platform records the `profile_seq` at which each projection
 joined the Source's Knowledge Profile, none for those of its first one. The
@@ -1878,7 +1888,7 @@ comparison and a view's last page on the real environment. The reports of one
 Build are taken one at a time. The readiness a query answers is
 computed when it answers; only `since` comes from the stored moment.
 
-Ruled on 2026-12-05 and 2026-12-06 ([ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md), #325), not designed and not built: a projection that does not pull holds back only the Documents it still holds, which stay `deleting`; a Document it never held is judged as usual. A silent Build no longer pauses every enforcement judgment. Until the new protocol is written into this section, the text below is what the api does and what an owner follows.
+Ruled on 2026-12-05 and 2026-12-06 ([ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md), #325), not designed and not built: a projection that does not pull holds back only the Documents it still holds, which stay `deleting` (`deleting` under ADR-0017, not built); a Document it never held is judged as usual. A silent Build no longer pauses every enforcement judgment. Until the new protocol is written into this section, the text below is what the api does and what an owner follows.
 
 **Liveness.** A Build's liveness signal is its last report taken, of any kind
 (a refused one does not count, except a `FENCED` registration, a status
@@ -1918,6 +1928,8 @@ then they are as
 [this section read before](https://github.com/davidlinnnn/data-ingestion/blob/a1492c8208bd66d435d33cb8a2a80938201a4007/docs/design/knowledge-platform-admission-spec.md#8-source-deletion):
 the delete request shows `applied` then `enforced`, and the Document shows
 `deleted` from the moment the deletion is recorded.
+
+Ruled on 2026-12-05 and 2026-12-06 ([ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md), #325), not designed and not built: two rules of this section are replaced. "No Build that is not retired holds an `included` or `pending` fact of it": the platform knows the projection, not its Builds, and an acknowledged removal means that every copy of its data the team holds is cleared (C0). **No judgment** ("while any Build not retired lacks liveness", "while `writes_unrepaired` lists a Build", the wait after a lost-writes declaration): a projection that does not pull holds back only the Documents it still holds (B2), and a restore is declared by a person, with deletion judgments paused until it ends (B3′). #408 rewrites them; until then they stay this section's text, and **No judgment** is what the CronJob does.
 
 | The delete request | The Document | Meaning | Who | Target |
 |---|---|---|---|---|
