@@ -70,9 +70,13 @@ Also measured (no bar in the plan):
   reads the whole page as well as the crop; the judge saw the crop only. So it failed names the
   page prints, such as a figure caption's method and benchmark names, or "Table 3" for a check
   mark in a table cell. This run: captions 6/18, descriptions 10/18. #211's run-1 answers, judged
-  blind in the same packs: 12/18 and 10/18. The new captions name the page's method or benchmark
-  more often (for example "MaTTS on WebArena-Shopping", which I checked is printed in the
-  figure's caption on that page). The one PDF description error that is not page context (image 16's stacked increments)
+  blind in the same packs: 12/18 and 10/18. Eight captions fail now and passed for #211: images 6, 8,
+  9, 11, 13, 14, 17 and 22. In each, every name the judge called "not shown" is printed on the
+  page the method was given, which I checked on the three pages involved: "Table 3" and the
+  "Wiki Access" columns for the five table-cell marks, "average accuracy" and
+  "skill-evolution methods" in image 6's figure caption, "Answer Agent" in image 17's, and
+  "MaTTS" and "WebArena-Shopping" in image 22's. The new captions use page context more often;
+  the judge cannot tell that use from an error. The one PDF description error that is not page context (image 16's stacked increments)
   is in both arms. #211 judged these 18 against t4's obligation rubric; #137's rerun will measure
   PDF descriptions in the workflow.
 
@@ -109,6 +113,14 @@ answered 200, none entered at an estimate.
 | `heldout-old` | 27 | 73,881 / 16,974 | 0.318 | 0.340 | 0.510 |
 | `pdf` | 18 | 92,579 / 11,994 | 0.305 | 0.293 | 0.440 |
 | **Total** | 131 | 466,037 / 84,473 | **1.777** | 1.943 | cap 3.00 |
+
+## Order of the run
+
+- The plan was committed at 12:39:54 (+0800, `413cb5b2`) and posted on the ticket at 12:40:48. The
+  first DEV request (pilot) went at 12:42:21, by the ledger's first row.
+- The prompt was frozen at 12:46:08 (`ccd38af9`). The first final request went at 12:46:31.
+- All 84 final answers carry the `prompt_sha256` of the prompts at `ccd38af9`, and all 27 old
+  answers that of `9e2d1c84`.
 
 ## Held-out discipline
 
