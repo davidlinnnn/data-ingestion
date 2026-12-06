@@ -19,10 +19,11 @@ designed and simulated in
 so on 1,000 seeds each, and a restore that is not declared does not converge
 ([conclusion](https://github.com/davidlinnnn/data-ingestion/issues/406#issuecomment-7456996192),
 [report](https://github.com/davidlinnnn/data-ingestion/blob/prototype/406-handoff-ack-simulation/docs/research/canonical-consumption-validation-2026-10-26/round3-platform-ack/REPORT.md)).
-**It is written into the specification and not built.**
+**It is written into the specification and built in part: the platform's
+side (#412, 2026-12-07).**
 [#408](https://github.com/davidlinnnn/data-ingestion/issues/408) wrote it into
 the specification on 2026-12-06 and opened the tickets that build it (#412 to
-#415). Until they are built, the documents below describe what the platform
+#415). Until all are built, the documents below describe what the platform
 does, each with a dated note at the place:
 
 - the [admission specification](../design/knowledge-platform-admission-spec.md):
@@ -33,11 +34,12 @@ does, each with a dated note at the place:
   deleted on 2026-12-06, on the user's ruling that the documents of a replaced
   decision are deleted and not kept beside the new one; the "DR" references
   in this record point to [its last text](https://github.com/davidlinnnn/data-ingestion/blob/3c264f06c0ee40b0e96de4be2de38cdef91a8a2f/docs/design/knowledge-platform-canonical-consumption.md);
-- the [projection owner guide](../design/knowledge-platform-projection-owner-guide.md)
-  carried such notes too. It was withdrawn on 2026-12-06, so that no owner
-  builds from the replaced protocol: the page now says what to read instead
-  and links [its last full text](https://github.com/davidlinnnn/data-ingestion/blob/15cbfb73df25484e26f1f03273a03db898c6726e/docs/design/knowledge-platform-projection-owner-guide.md), to which the "owner guide §" references
-  in this record point;
+- the projection owner guide carried such notes too. It was withdrawn on
+  2026-12-06, so that no owner builds from the replaced protocol, and
+  rewritten for this record's protocol on 2026-12-07 (#416): the
+  [new guide](../design/knowledge-platform-projection-owner-guide.md) is the
+  owners' entry document. The "owner guide §" references in this record point
+  to [the old guide's last full text](https://github.com/davidlinnnn/data-ingestion/blob/15cbfb73df25484e26f1f03273a03db898c6726e/docs/design/knowledge-platform-projection-owner-guide.md);
 - [ADR-0009](0009-cursor-feed-change-discovery.md).
 
 [ADR-0014](0014-removal-by-projection-cleanup.md), the
@@ -224,7 +226,8 @@ wrong acknowledgement did not fit the mechanics.
   work owed and no pull for a time (15 minutes, provisional), the platform
   alerts. Retirement is declared by a person, on the condition that the team
   has destroyed that projection's store; its records are then removed and the
-  deletions it held back are judged at once.
+  deletions it held back are judged at once (in the specification: at the
+  judgment's next run).
 - **After a declared restore, deletion judgments wait per Document** (F5).
   Each record of that projection counts as possibly held until it is
   acknowledged again; nothing pauses platform-wide. A Document already shown
@@ -600,10 +603,11 @@ Conditions from #406 that #408 writes into the specification:
   later one. (In #406 the token is the opaque value an offer carries and the
   owner sends back; the restore generation is a value in it that changes at
   each declared restore, so that a report from before the restore is
-  refused.)
+  not taken; the specification's result for it is `ignored`, since `refused`
+  there names a defect in the owner's program.)
 - A write given the go-ahead before a restore was declared keeps its write
   window. That record is not offered until the window ends, and that write's
-  report is refused.
+  report is not taken (`ignored` in the specification).
 - A declared restore offers again the removals of Documents already removed;
   a declared redo does not.
 - Records are not removed, a removed Document's included, except at a

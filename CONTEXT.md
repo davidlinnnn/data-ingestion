@@ -293,9 +293,10 @@ _Avoid_: Change Feed (no longer the projection's path), broker, subscription
 **Handoff Record**:
 The platform's record of one projection, Document and Resource: the target
 (what the projection should hold now, a Canonical Revision or nothing), a
-number raised at each change of target, the last write confirmed and the last
-Acknowledgement. A record is owed while its Acknowledgement is behind it, and
-possibly held from a confirmed write until a removal is confirmed and
+number raised at each change of target and at each Redo, the last write
+confirmed and the last Acknowledgement. A record is owed while its
+Acknowledgement is behind that number and the target is a revision or the
+record is possibly held. It is possibly held from a confirmed write until a removal is confirmed and
 acknowledged, while a Reset counts it as held again, and until the
 projection's retirement; Source Deletion waits only for possibly held
 records.
@@ -317,7 +318,9 @@ _Avoid_: registration, pending fact, lock
 **Acknowledgement**:
 A projection's report that the write an Offer asked for has landed in its
 store, or the removal is done. It is true of the store as the projection
-reports it; the platform does not check the store.
+reports it; the platform does not check the store. A report that the
+projection decided not to write a target settles the record the same way
+without a store write.
 _Avoid_: fact report, heartbeat, delivery receipt
 
 **Reset**:
