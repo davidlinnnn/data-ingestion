@@ -519,12 +519,15 @@ async def test_a_settling_done_from_an_earlier_holder_ends_the_current_offer(con
 async def test_a_record_of_an_earlier_generation_counts_as_reset(conn):
     """A stand-in for #412's Reset (its next slice) by a direct update of the projection's
     generation: earlier tokens are discarded and their reports ignored, a write let through
-    before keeps its window, and the settled record is owed again as bulk."""
+    before keeps its window, a settled record is owed again as bulk and one owed for a
+    day-to-day change stays update."""
+    settled, srv = await document(conn)
+    await accept(conn, settled, srv)
     uid, srv = await document(conn)
     await accept(conn, uid, srv)
     now = datetime.now(UTC)
-    [offer] = await take(conn, now)
-    await acknowledged(conn, offer, now)
+    for offer in await take(conn, now):
+        await acknowledged(conn, offer, now)
     await accept(conn, uid, await newer(conn, uid))
     [update] = await take(conn, now + seconds(1))
     assert await confirm(conn, now + seconds(1), update.token) == [WRITE]
@@ -535,8 +538,11 @@ async def test_a_record_of_an_earlier_generation_counts_as_reset(conn):
     )
     assert await confirm(conn, now + seconds(3), update.token) == [DISCARD]
     assert await report(conn, now + seconds(3), update.token) == IGNORED
-    assert await take(conn, now + seconds(60)) == []  # the earlier write's window
+    [bulk] = await take(conn, now + seconds(60))  # not uid: the earlier write's window
+    assert (bulk.document_uid, bulk.kind, bulk.action) == (settled, "bulk", "write")
+    assert await confirm(conn, now + seconds(60), bulk.token) == [WRITE]  # not done
     [again] = await take(conn, now + seconds(62))
-    assert (again.kind, again.action) == ("update", "write")  # it was owed as update
+    assert (again.document_uid, again.kind) == (uid, "update")
     await acknowledged(conn, again, now + seconds(62))
+    assert await report(conn, now + seconds(62), bulk.token) == TAKEN
     assert await take(conn, now + LATER) == []

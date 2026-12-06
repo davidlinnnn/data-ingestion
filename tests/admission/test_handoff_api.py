@@ -1,0 +1,184 @@
+"""The handoff routes under /handoff/v1/ (#412, admission spec §7.4) with a real database: the
+four calls as a projection's worker makes them, the calling identity, the shapes, and a token
+the platform did not sign for the caller."""
+
+import logging
+
+import httpx
+import pytest
+from prometheus_client import REGISTRY
+from psycopg_pool import AsyncConnectionPool
+
+from kp_admission.api import app
+from kp_admission.reports import Pipeline
+from tests.admission.authz_fake import FakeAuthorizer
+from tests.admission.support import INTAKE
+from tests.admission.test_handoff import accept, document
+from tests.admission.test_status import digest
+
+pytestmark = pytest.mark.docker
+
+PIPELINES = {
+    name: Pipeline(
+        pipeline_id=f"kp-{name}",
+        track=name,
+        stages=["index"],
+        start_deadline_s=600,
+        update_interval_s=600,
+        wait_s=1800,
+        removal_wait_s=120,
+        write_window_s=60,
+    )
+    for name in ("retrieval", "wiki", "canonical")
+}
+ERROR = {"domain": "wiki.example", "reason": "TOO_LONG", "message": "s3cr3t", "retryable": False}
+
+
+@pytest.fixture
+async def api(dsn):
+    async with AsyncConnectionPool(dsn, kwargs={"autocommit": True}) as pool:
+        application = app(
+            FakeAuthorizer(),
+            {},
+            {},
+            pool,
+            INTAKE,
+            pipelines={digest(track): p for track, p in PIPELINES.items()},
+        )
+
+        def connect(token: str | None) -> httpx.AsyncClient:
+            headers = {"authorization": f"Bearer {token}"} if token else {}
+            transport = httpx.ASGITransport(application)
+            return httpx.AsyncClient(transport=transport, base_url="http://api", headers=headers)
+
+        yield connect
+
+
+async def offers(http: httpx.AsyncClient) -> list[dict]:
+    response = await http.post("/handoff/v1/offers", json={"limit": 10})
+    assert response.status_code == 200, response.text
+    return response.json()["offers"]
+
+
+async def test_a_projection_takes_confirms_and_reports_through_the_routes(api, conn, caplog):
+    uid, srv = await document(conn)
+    crv = await accept(conn, uid, srv)
+    caplog.set_level(logging.INFO, "kp_admission.handoff")
+    async with api("retrieval") as http:
+        [offer] = await offers(http)
+        token = offer.pop("token")
+        progress = {"done": 3, "total": 10, "unit": "chunks"}
+        working = [{"token": token, "stage": "embed", "progress": progress}]
+        progressed = await http.post("/handoff/v1/progress", json={"items": working})
+        confirmed = await http.post("/handoff/v1/confirmations", json={"tokens": [token]})
+        done = [{"token": token, "outcome": "done"}]
+        reported = await http.post("/handoff/v1/reports", json={"items": done})
+        again = await http.post("/handoff/v1/confirmations", json={"tokens": [token]})
+        failed = [{"token": token, "outcome": "failed", "error": ERROR}]
+        late = await http.post("/handoff/v1/reports", json={"items": failed})
+
+    assert offer == {
+        "document_uid": uid,
+        "resource_id": "res_1",
+        "action": "write",
+        "kind": "update",
+        "source_revision_id": srv,
+        "canonical_revision_id": crv,
+    }
+    assert len(token) <= 512
+    assert (progressed.status_code, progressed.json()) == (200, {"results": [{"result": "taken"}]})
+    assert confirmed.json() == {"answers": [{"answer": "write", "write_within_s": 60}]}
+    assert reported.json() == {"results": [{"result": "taken"}]}
+    assert again.json() == {"answers": [{"answer": "done"}]}  # no write_within_s
+    assert late.json() == {"results": [{"result": "ignored"}]}
+
+    lines = [r for r in caplog.records if r.name == "kp_admission.handoff"]
+    assert [r.correlation["operation"] for r in lines] == [  # type: ignore[attr-defined]
+        "take",
+        "working",
+        "confirm",
+        "report",
+        "confirm",
+        "report",
+    ]
+    first = lines[0].correlation  # type: ignore[attr-defined]
+    assert first["projection"] == "retrieval"
+    assert first["items"] == [
+        {
+            "document_uid": uid,
+            "resource_id": "res_1",
+            "seq": 1,
+            "action": "write",
+            "kind": "update",
+            "result": "offered",
+        }
+    ]
+    logged = " ".join(str(r.__dict__) for r in lines)
+    assert token not in logged and token.split(".")[2] not in logged and "s3cr3t" not in logged
+    counted = {"operation": "take", "status": "200"}
+    assert REGISTRY.get_sample_value("kp_api_calls_total", counted)
+
+
+async def test_foreign_or_forged_token_fails_the_whole_call_and_changes_nothing(api, conn):
+    await accept(conn, *await document(conn, "retrieval", "wiki"))
+    async with api("retrieval") as http, api("wiki") as wiki:
+        [mine] = await offers(http)
+        [theirs] = await offers(wiki)
+        token = mine["token"]
+        version, body, mac = token.split(".")
+        forged = f"{version}.{body}.{mac[:-2]}{'AA' if mac[-2:] != 'AA' else 'BB'}"
+        assert (await http.post("/handoff/v1/confirmations", json={"tokens": [token]})).json() == {
+            "answers": [{"answer": "write", "write_within_s": 60}]
+        }
+
+        refused = []
+        for bad in (theirs["token"], forged, "v1.e30.AAAA", "not a token"):
+            done = [{"token": token, "outcome": "done"}, {"token": bad, "outcome": "done"}]
+            refused.append(await http.post("/handoff/v1/reports", json={"items": done}))
+            refused.append(
+                await http.post("/handoff/v1/progress", json={"items": [{"token": bad}]})
+            )
+            refused.append(
+                await http.post("/handoff/v1/confirmations", json={"tokens": [token, bad]})
+            )
+        still = await http.post("/handoff/v1/confirmations", json={"tokens": [token]})
+
+    assert {r.status_code for r in refused} == {400}
+    assert {r.json()["error"]["status"] for r in refused} == {"INVALID_ARGUMENT"}
+    assert all(token not in r.text for r in refused)
+    # The reports refused with them took nothing: the write is still let through, not done.
+    assert still.json()["answers"][0]["answer"] == "write"
+
+
+@pytest.mark.parametrize(
+    "path, body",
+    [
+        ("offers", {"limit": 0}),
+        ("offers", {"limit": 1001}),
+        ("offers", {"limit": "10"}),
+        ("offers", {}),
+        ("progress", {"items": []}),
+        ("progress", {"items": [{"token": "t", "stage": "a", "extra": 1}]}),
+        ("confirmations", {"tokens": []}),
+        ("confirmations", {"tokens": ["t" * 513]}),
+        ("confirmations", {"tokens": ["t"] * 1001}),
+        ("reports", {"items": [{"token": "t", "outcome": "failed"}]}),
+        ("reports", {"items": [{"token": "t", "outcome": "skipped"}]}),
+        ("reports", {"items": [{"token": "t", "outcome": "done", "error": ERROR}]}),
+        ("reports", {"items": [{"token": "t", "outcome": "lost"}]}),
+    ],
+)
+async def test_a_body_that_breaks_the_shapes_is_400(api, path, body):
+    async with api("retrieval") as http:
+        response = await http.post(f"/handoff/v1/{path}", json=body)
+    assert (response.status_code, response.json()["error"]["status"]) == (400, "INVALID_ARGUMENT")
+
+
+async def test_only_a_registered_projection_calls(api):
+    async with api(None) as nobody, api("someone") as other, api("canonical") as canonical:
+        statuses = [
+            (await nobody.post("/handoff/v1/offers", json={"limit": 1})).status_code,
+            (await other.post("/handoff/v1/offers", json={"limit": 1})).status_code,
+            (await canonical.post("/handoff/v1/offers", json={"limit": 1})).status_code,
+        ]
+    assert statuses == [401, 401, 403]
