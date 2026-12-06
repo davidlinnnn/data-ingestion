@@ -4,6 +4,12 @@ workflow that pulls from the platform. Copy it and replace `Index` and `embed` w
 The workflow pulls, runs each removal and write as its own activity and pulls again; several
 workers may run it at once (#325 E3). Temporal's retry is the fast path; a new offer from the
 platform is the backstop (B4).
+
+Each write is its own confirmed write of one Document: a removal waits for a write's window,
+and a write confirmed after the removal is turned away, so the activities need no order. The
+store enforces the deadline itself (see `Index`), and `IndexRun.step` (300 s) exceeds the work
+before `confirm` plus the registered write window: a store write in a thread runs on after its
+activity attempt times out. With the largest window (300 s), raise `step`.
 """
 
 import asyncio
@@ -42,7 +48,11 @@ class Index:
     """Stand-in for your own store, called off the event loop as `embed` is. A write reads the
     confirmation's `time_left()` as its transaction opens and takes it as the transaction's
     timeout, so it lands by then or not at all; below a second it writes nothing and returns
-    False. This stand-in writes at once."""
+    False. The store enforces that timeout, the commit included (PostgreSQL: a
+    transaction-scoped `statement_timeout` set to the time still left before each statement,
+    never 0, which means no limit); a store whose client-side timeout does not stop the write
+    on the server refuses below a margin longer than its worst write latency instead of one
+    second. This stand-in writes at once."""
 
     def __init__(self) -> None:
         self.entries: dict[str, Entry] = {}
@@ -109,6 +119,7 @@ class IndexActivities:
             await self.report([work], cleared)  # every copy you hold is cleared (C0)
 
     async def report(self, works: list[Work], written: bool) -> None:
+        # the refused items returned are not read: the SDK logs each, and the record stays owed
         if written:
             await self.handoff.done(works)
         else:  # the window passed before the store's transaction opened

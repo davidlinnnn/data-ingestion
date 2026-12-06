@@ -8,6 +8,18 @@ handled at once, never behind a batch (D3), but after a generation of its Resour
 running: pages computed before the removal must not be published after it (F2). The wait
 configured for the projection must cover `window` plus the generation time, or the batch
 reports `working`.
+
+A copy relies on three things the code does not check:
+- At most one run generates the pages of a given Resource at a time. The workflow chains each
+  Resource's runs (`latest`); a second execution over the same Resource could publish pages
+  rendered before a removal it did not wait for (F2). Run one execution, or split the
+  Resources between executions (by a hash of `resource_id`, say), and scale with more
+  workers for the activities, not with more executions over the same Resources.
+- The store enforces the deadline itself (see `Wiki`), and `WikiRun.step` (1800 s) exceeds
+  the work before `confirm` plus the registered write window: a store write in a thread runs
+  on after its activity attempt times out.
+- The entries and the pages commit in one transaction: a Document whose entry holds the
+  revision is reported `done` with no new write, so its entry must mean the pages hold it.
 """
 
 import asyncio
@@ -61,8 +73,13 @@ class Wiki:
     """Stand-in for your own store: what each Document gave, and the pages made from it, called
     off the event loop. A write reads the shortest `time_left()` of its confirmations as its
     transaction opens and takes it as the transaction's timeout, so it lands by then or not at
-    all; below a second it writes nothing and returns False. The pages come rendered: nothing
-    costly runs inside the window. This stand-in writes at once."""
+    all; below a second it writes nothing and returns False. The store enforces that timeout,
+    the commit included (PostgreSQL: a transaction-scoped `statement_timeout` set to the time
+    still left before each statement, never 0, which means no limit); a store whose
+    client-side timeout does not stop the write on the server refuses below a margin longer
+    than its worst write latency instead of one second. The entries and the pages are one
+    transaction; with two stores, write the pages first and the entries last. The pages come
+    rendered: nothing costly runs inside the window. This stand-in writes at once."""
 
     def __init__(self) -> None:
         self.entries: dict[tuple[str, str], Entry] = {}  # (resource_id, uid)
@@ -174,6 +191,7 @@ class WikiActivities:
         await self.handoff.failed(missing, "CONTENT_MISSING")
 
     async def report(self, works: list[Work], written: bool) -> None:
+        # the refused items returned are not read: the SDK logs each, and the record stays owed
         if written:
             await self.handoff.done(works)
         else:  # the window passed before the store's transaction opened
