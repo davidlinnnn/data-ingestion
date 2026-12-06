@@ -132,10 +132,15 @@ feed and no cursor is held for it; it asks the platform for the Documents it
 is owed, removals first. That replaces the feed as the way a projection
 discovers changes. The decision against a broker and the revisit triggers
 above stand, and so does "Parallelism belongs to that execution layer".
-Whether the platform still uses the feed inside, and with it what this record
-promises a reader of the feed, is #408's. The new protocol is designed and
-simulated; it is not written into the specification and not built: until
-#408 this record describes what the platform does.
+Dated note, 2026-12-06
+([#408](https://github.com/davidlinnnn/data-ingestion/issues/408)): the platform
+does not read its own feed for the handoff; what a projection is owed comes
+from the platform's records
+([specification §7.4](../design/knowledge-platform-admission-spec.md#74-projection-reports),
+The Change Feed). The feed's read route and cursor leave the contract when the
+protocol as built is removed, and whether the platform keeps writing feed
+entries is part of no contract. Not built: until then this record describes
+what the platform does.
 The ordering evidence is in the
 [validation record](../research/canonical-consumption-validation-2026-10-26/README.md).
 This applies [#58 Q18](https://github.com/davidlinnnn/data-ingestion/issues/58#issuecomment-5843984257)

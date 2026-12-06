@@ -25,13 +25,22 @@ state to the platform, which offers a Document again until the projection
 acknowledges it. It supersedes, in whole or in part, A2 to A7, A9, B1, B4, B5,
 C1, C2, C3 (with R-c), C4, D1, D2, G2, G3, G5, G6, G7 and K2, and rules in §5.2, §5.3,
 §5.6 and §6; each carries a dated note where it stands. §4 and §5.1–§5.6
-describe the protocol as built, which stays in force until the new protocol is
-written into the specification (#408). The mechanics were ruled the same day,
+describe the protocol as built, which stays in force until the new protocol,
+written into the specification's §7.4 on 2026-12-06 (#408), is built. The mechanics were ruled the same day,
 on the rules that [#406](https://github.com/davidlinnnn/data-ingestion/issues/406) proposed and simulated (ADR-0018, F1 to F7a): among them, a
 projection asks the platform for the Documents it is owed and no longer reads
 the feed (ADR-0018 F3), and it asks before every store write whether that
-write may still land (ADR-0018 F1). The new protocol is designed and simulated; it is not
-written into the specification and not built.
+write may still land (ADR-0018 F1). Dated note, 2026-12-06 (#408): the
+specification's §7.4 states the protocol; it is not built, and §7.4 names the
+tickets that build it. Where neither a ruling nor #406 set a mechanism, #408
+set it and §7.4 marks it *decided here*: the platform derives what is owed from
+its records, not its own feed; a write of another worker in its window is
+answered `discard`; `skipped` settles a record without a store write and is
+refused for a removal; the declaration that voids acknowledgements is named
+Reset, and each one mints a new generation; a restored projection reopens its
+query side when nothing awaits its new acknowledgement; a restore declaration
+applied again after a rewind is intended; and records are kept until a
+projection's retirement.
 
 Dated note, 2026-12-03: E1 (2) is refined by
 [content spec §3.3, Reading a table](knowledge-platform-canonical-content-spec.md#33-enrichments)
@@ -274,8 +283,8 @@ delay, including a liveness pause; the admission specification §7.4 sets it:
 Dated note, 2026-12-05: [ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md) (#325) replaces
 `PENDING_MAX` as one platform-wide value and the repair it leads to. Each
 projection registers how long the platform waits before it offers a Document
-again, and a "still working" report extends the wait. Not designed and not
-built: until the new protocol is written into the specification (#408), the
+again, and a "still working" report extends the wait. Written into the
+specification's §7.4 on 2026-12-06 (#408) and not built: until it is built, the
 paragraph above is what the platform does.
 
 ### 5.3 Tombstones and the expiry fence
@@ -283,10 +292,10 @@ paragraph above is what the platform does.
 Dated note, 2026-12-05: [ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md) (#325) replaces
 "a report retry must give up … and request a repair instead": a Document that
 is not acknowledged is offered again, with no count limit. The model of #406
-has no expiry fence and never removes a record; what the platform keeps is
-#408's. Until the new protocol
-is written into the specification (#408), this section is what the platform
-does.
+has no expiry fence and never removes a record. Dated note, 2026-12-06
+(#408): records are kept until the projection's retirement (specification
+§7.4, Retention). Until the protocol of §7.4 is built, this section is what
+the platform does.
 
 A `removed` fact is a tombstone kept 30 days. A report retry must give up
 before then and request a repair instead (review M2). After a tombstone
