@@ -3,7 +3,7 @@ reports, stays silent, fails or shares the work with another worker. Each test r
 in-memory platform and against the real api, through `HandoffClient`; `source` drives the
 changes on either side (tests/handoff_sides.py). Those that drive the fake from two threads, read
 its clock or its limits, or read the names of the interface run on the fake alone; a Source's
-view (`source.expect_view`) is checked on the fake alone (tests/handoff_sides.py)."""
+view (`source.expect_fake_view`) is checked on the fake alone (tests/handoff_sides.py)."""
 
 import asyncio
 import dataclasses
@@ -86,7 +86,7 @@ async def test_still_working_reports_keep_a_long_job_past_the_wait_until_they_st
         clock.now += WAIT * 0.9
         await handoff.working([work], stage="generate", progress=Progress(step, 4, "pages"))
         assert await handoff.take() == []
-    source.expect_view("d1", "r1", Row("processing", "generate", Progress(3, 4, "pages")))
+    source.expect_fake_view("d1", "r1", Row("processing", "generate", Progress(3, 4, "pages")))
     clock.now += WAIT + RETRY
     assert source.owed(await handoff.take()) == [("d1", Kind.UPDATE, "crv-1")]
 
@@ -99,7 +99,7 @@ async def test_a_failed_document_comes_back_after_growing_intervals_and_others_g
     intervals = []
     for round in range(3):
         await handoff.failed([work], "UNREADABLE")
-        source.expect_view("bad", "r1", Row("failed", reason="UNREADABLE"))
+        source.expect_fake_view("bad", "r1", Row("failed", reason="UNREADABLE"))
         await source.publish(f"ok-{round}", "r1", "crv-1", b"y")
         assert source.owed(await handoff.take()) == [(f"ok-{round}", Kind.UPDATE, "crv-1")]
         start = clock.now
@@ -150,7 +150,7 @@ async def test_a_removal_waits_for_a_confirmed_write_only(handoff, source, clock
     await source.delete("d2")
     assert await handoff.take(2) == []  # d1 not while its write may land; d2 was never written
     assert await asked(handoff, [waiting]) == [Answer.DISCARD]
-    source.expect_view("d2", "r1", "removed")
+    source.expect_fake_view("d2", "r1", "removed")
     await handoff.done([writing])  # landed; its removal is owed now
     assert source.owed(await handoff.take()) == [("d1", Kind.REMOVAL, None)]
 
@@ -183,7 +183,7 @@ async def test_a_removal_does_not_wait_for_a_document_in_hand_and_the_late_write
     assert source.owed([removal]) == [("d1", Kind.REMOVAL, None)]
     await written(handoff, [removal])
     assert await asked(handoff, [update]) == [Answer.DISCARD]  # the batch finishes late
-    source.expect_view("d1", "r1", "removed")
+    source.expect_fake_view("d1", "r1", "removed")
     assert await handoff.take() == []
 
 
@@ -195,11 +195,11 @@ async def test_reports_of_an_expired_offer_leave_the_current_holder_alone(handof
     await handoff.failed([late], "BOOM")
     await handoff.working([late])
     assert await handoff.take() == []
-    source.expect_view("d1", "r1", "processing")
+    source.expect_fake_view("d1", "r1", "processing")
     clock.now += WAIT + 2 * RETRY  # the late `working` did not extend the current offer
     assert source.owed(await handoff.take()) == [("d1", Kind.UPDATE, "crv-1")]
     await written(handoff, [current])  # its target stands: let through and acknowledged
-    source.expect_view("d1", "r1", "done")
+    source.expect_fake_view("d1", "r1", "done")
 
 
 async def test_a_new_revision_ends_an_unconfirmed_offer_and_is_offered_at_once(handoff, source):
@@ -257,7 +257,7 @@ async def test_a_redo_offers_every_document_again_after_removals_and_updates(han
         ("d1", Kind.REDO, "crv-1"),
         ("d4", Kind.REDO, "crv-1"),
     ]
-    source.expect_view("d1", "r1", "done")  # a Source sees no change (C6)
+    source.expect_fake_view("d1", "r1", "done")  # a Source sees no change (C6)
 
 
 async def test_a_reset_offers_every_document_and_every_removal_again(handoff, source):
@@ -279,7 +279,7 @@ async def test_a_skipped_document_is_acknowledged(handoff, source):
     await source.publish("d1", "r1", "crv-1", b"x")
     await handoff.skipped(await handoff.take(), "EMPTY", "source")
     assert await handoff.take() == []
-    source.expect_view("d1", "r1", Row("skipped", reason="EMPTY (source)"))
+    source.expect_fake_view("d1", "r1", Row("skipped", reason="EMPTY (source)"))
 
 
 async def test_two_workers_pulling_at_once_never_hold_the_same_document(handoff, source):

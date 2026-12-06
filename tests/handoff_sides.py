@@ -10,7 +10,7 @@ The api side mints its own revision IDs, so the driver names each revision by th
 change the Document by hand in a transaction that locks it, as the raise sites do: #205 builds
 the rebind, and no code path makes an older revision current again. What a Source sees is read
 on the fake only: the api's status query does not read the handoff records on this branch, so
-`ApiSource.expect_view` checks nothing."""
+`expect_fake_view` checks the fake's row and skips on the api side."""
 
 import hashlib
 import importlib
@@ -94,8 +94,8 @@ class FakeSource:
     def owed(self, works: Sequence[Work]) -> list[Owed]:
         return [(w.uid, w.kind, self.label(w.canonical_revision_id)) for w in works]
 
-    def expect_view(self, uid: str, resource_id: str, row: Row | str) -> None:
-        """The row the Source sees, or its state."""
+    def expect_fake_view(self, uid: str, resource_id: str, row: Row | str) -> None:
+        """The row the Source sees, or its state: checked on the fake alone."""
         seen = self.fake.status(uid, resource_id)
         assert (seen.state if isinstance(row, str) else seen) == row
 
@@ -149,9 +149,9 @@ class ApiSource(FakeSource):
         declare = importlib.import_module("kp_admission.handoff_declare")
         await declare.run(self.conn, declare.Declarations(), self.now())
 
-    def expect_view(self, uid: str, resource_id: str, row: Row | str) -> None:
-        """Not checked on the api side: its status query does not read the handoff records on
-        this branch."""
+    def expect_fake_view(self, uid: str, resource_id: str, row: Row | str) -> None:
+        """Skipped on the api side: its status query does not read the handoff records on this
+        branch."""
 
     async def _create(self, uid: str, resource_id: str) -> str:
         srv = f"srv_{uuid.uuid4().hex[:12]}"

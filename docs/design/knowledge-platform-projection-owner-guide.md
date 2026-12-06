@@ -972,6 +972,15 @@ Confirmations）。#412 的實作給的 `write_within_s` 是整數秒、無條�
             [held_already] = await self.handoff.confirm([work])  # ask first; nothing to write
             if held_already.answer is Answer.WRITE:
                 await self.handoff.done([work])
+            return
+        served = await self.handoff.content(work.uid, work.canonical_revision_id)
+        vector = await asyncio.to_thread(embed, served.body.decode())  # off the event loop
+        entry = Entry(work.resource_id, work.canonical_revision_id, vector)
+        [c] = await self.handoff.confirm([work])
+        left = c.time_left()  # read at the write
+        if c.answer is Answer.WRITE and left > 0:  # else drop it, report nothing
+            await asyncio.to_thread(self.index.put, work.uid, entry, timeout=left)
+            await self.handoff.done([work])
 ```
 
 `Index.put` 的 `timeout` 代表你的儲存的寫入交易逾時，在 `asyncio.to_thread` 裡呼叫，和 `embed` 一樣不
@@ -1022,7 +1031,7 @@ target 從 A 變 B 再變回 A、任何新的 `seq`。被拒的項目出現在 `
 `status()` 近似 Source 看到的一列。它不是契約：`tests/test_handoff.py` 用同一組測試對它與對真的 api
 （`HandoffClient`，api 在測試的程序裡、PostgreSQL 由 Testcontainers 啟動）各跑一次，切換只靠
 `tests/handoff_sides.py` 的一個 fixture。只對 fake 跑的有：兩個執行緒同時拉、讀 fake 的時鐘或上限、檢查
-介面的名稱，因為它們測的是 fake 本身；Source 看到的列（`source.expect_view`）也只在 fake 檢查，因為這個
+介面的名稱，因為它們測的是 fake 本身；Source 看到的列（`source.expect_fake_view`）也只在 fake 檢查，因為這個
 分支上 api 的狀態查詢還不讀紀錄。範例在 CI 裡對它跑，兩個範例的主要測試也對真的 api 跑，要 fake 的時鐘
 或故意出錯的 fake 的只對 fake 跑：[`tests/test_handoff_examples.py`](../../tests/test_handoff_examples.py)。
 

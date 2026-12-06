@@ -22,6 +22,7 @@ from examples.per_resource import (
     WikiActivities,
     WikiRun,
 )
+from examples.per_resource import Entry as WikiEntry
 from kp_sdk.fake_platform import FakePlatform
 from kp_sdk.handoff import Confirmation, Kind, Refused, Work
 from tests.handoff_sides import RETRY, WAIT, WINDOW, Clock
@@ -65,15 +66,15 @@ async def test_the_per_document_owner_writes_reports_and_writes_the_next_revisio
         "d1": "crv-1",
         "d2": "crv-1",
     }
-    source.expect_view("d1", "r1", "done")
-    source.expect_view("d2", "r1", "done")
+    source.expect_fake_view("d1", "r1", "done")
+    source.expect_fake_view("d2", "r1", "done")
     assert await handoff.take() == []
 
     await source.publish("d1", "r1", "crv-2", b"four")
     await source.delete("d2")
     await index_documents(client, IndexActivities(handoff, index))
     assert {uid: e.vector for uid, e in index.entries.items()} == {"d1": [4.0]}
-    source.expect_view("d2", "r1", "removed")
+    source.expect_fake_view("d2", "r1", "removed")
     assert await handoff.take() == []
 
 
@@ -194,9 +195,9 @@ async def test_a_resource_run_reports_together_and_a_failed_revision_keeps_its_o
     await source.publish("d4", "r1", "crv-1", b"d4 first")
     await generate_wiki(client, WikiActivities(handoff, wiki), batching)
     assert wiki.pages[("r1", "overview")] == "d1 second\nd2 first\nd3 first\nd4 first"
-    source.expect_view("d2", "r1", "failed")
+    source.expect_fake_view("d2", "r1", "failed")
     for uid in ("d1", "d3", "d4"):
-        source.expect_view(uid, "r1", "done")
+        source.expect_fake_view(uid, "r1", "done")
     assert await handoff.take() == []
     clock.now += RETRY
     assert source.owed(await handoff.take()) == [("d2", Kind.UPDATE, "crv-2")]
@@ -239,11 +240,15 @@ async def test_a_write_whose_time_ran_out_after_confirm_is_abandoned_by_both_own
 
 
 async def test_a_document_the_store_holds_is_acknowledged_after_confirm_with_no_time_check():
-    fake, index = Late(Clock()), Index()
+    fake, index, wiki = Late(Clock()), Index(), Wiki()
     fake.publish("d1", "r1", "crv-1", b"one")
+    fake.publish("d2", "r2", "crv-1", b"two")
     index.entries["d1"] = Entry("r1", "crv-1", [3.0])
-    await IndexActivities(fake, index).write((await fake.take())[0])
-    assert fake.status("d1", "r1").state == "done"
+    wiki.entries[("r2", "d2")] = WikiEntry("crv-1", "two")
+    d1, d2 = await fake.take(2)
+    await IndexActivities(fake, index).write(d1)
+    await WikiActivities(fake, wiki).generate("r2", [Taken(d2, 0.0)])
+    assert fake.status("d1", "r1").state == fake.status("d2", "r2").state == "done"
 
 
 async def test_a_removal_during_batching_is_handled_at_once_and_stays_off_the_page(client):

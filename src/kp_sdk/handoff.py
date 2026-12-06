@@ -10,8 +10,8 @@ Documents together at its end (D1, D1′).
 Every store write, an update or a removal, follows a `confirm` that answers `write` (#406, the
 user's F1 ruling of 2026-12-06), and lands within the confirmation's `time_left()` or is
 abandoned. A store that already holds the revision still asks first, then reports `done`
-(admission spec §7.4 Reports): a `done` is refused unless the last write let through for the
-Document is at the projection's generation and at that `seq`.
+(admission spec §7.4 Reports): a `done` is refused when the last write let through is not at
+the token's generation and `seq`.
 
 Obligations that stay with the owner: a Document offered again costs one read of the owner's
 store (A2), unless the offer is a REDO; an acknowledged removal means every copy the team holds
@@ -88,7 +88,7 @@ class Work:
 @dataclass(frozen=True)
 class Refused:
     """A report the platform refused: `UNCONFIRMED`, a `done` when the last write let through is not
-    at the projection's generation and at that `seq`, or `REMOVAL_NOT_SKIPPABLE`. A defect in
+    at the token's generation and `seq`, or `REMOVAL_NOT_SKIPPABLE`. A defect in
     the owner's program, or a report overtaken by a newer write: it changes nothing, and the
     Document is offered again (§7.4 Reports)."""
 
