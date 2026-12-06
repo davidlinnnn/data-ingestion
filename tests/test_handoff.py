@@ -362,6 +362,8 @@ def owner_facing_names() -> set[str]:
         for name, member in vars(kind).items():
             if not name.startswith("_") and inspect.isfunction(member):
                 names |= {name, *inspect.signature(member).parameters}
+    for kind in (FakePlatform, HandoffClient):
+        names |= set(inspect.signature(kind).parameters)
     return names
 
 

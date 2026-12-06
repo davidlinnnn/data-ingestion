@@ -1,11 +1,12 @@
 # Knowledge Platform projection owner 指南
 
-**類型：Contract companion。日期：2026-12-06。狀態：協定已寫進規格，還沒實作。**
+**類型：Contract companion。日期：2026-12-06。狀態：協定已寫進規格，部分已實作（第三部分〈現況〉）。**
 本文是新的 projection owner 指南的第一版（#416；本票保持開著，之後再修一輪）。它解釋
 [admission 規格](knowledge-platform-admission-spec.md) §7.4 的 handoff 協定，以及 SDK
-`kp_sdk.handoff` 怎麼用。本文不另立契約：**本文與規格不同的地方，以規格為準。** 平台這一側還沒有
-實作：#412 建平台的紀錄、四個呼叫與宣告，#413 建 SDK 對真的 api 的 client，#414 讓 readiness
-與刪除判定改讀紀錄，#415 移除舊協定。在那之前，api 照舊協定回答（規格 §7.4 開頭連結的舊版）。
+`kp_sdk.handoff` 怎麼用。本文不另立契約：**本文與規格不同的地方，以規格為準。** 實作分在幾張票：
+#412 建平台的紀錄、四個呼叫與宣告（紀錄與四個呼叫已在 `dev`），#413 建 SDK 對真的 api 的 client，
+#414 讓 readiness 與刪除判定改讀紀錄，#415 移除舊協定。在 #414 之前，readiness 與刪除判定照舊協定
+（規格 §7.4 開頭連結的舊版）。
 
 舊的 owner 指南描述被 [ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md)
 取代的協定，已撤回：[2026-12-06 撤回前的最後一版](https://github.com/davidlinnnn/data-ingestion/blob/15cbfb73df25484e26f1f03273a03db898c6726e/docs/design/knowledge-platform-projection-owner-guide.md)。
@@ -897,7 +898,8 @@ WARNING log，帶 `reason`、`document_uid`、`resource_id`、`canonical_revisio
 ### 寫入的期限
 
 規格：「The owner's deadline is the moment it sent the confirmation plus `write_within_s`」（§7.4
-Confirmations）；平台給的 `write_within_s` 是整數秒、無條件捨去，可能是 0。`HandoffClient` 把它換成
+Confirmations）。#412 的實作給的 `write_within_s` 是整數秒、無條件捨去，可能是 0（整數或小數規格沒有
+定，第一部分〈規格未定的地方〉第 3 項）。`HandoffClient` 把它換成
 `Answer.write_within`：`write_within_s` 減掉從送出 `confirm` 到收到答案的時間，最小是 0，也就是從
 `confirm` 回來的那一刻算起還剩幾秒。`FakePlatform` 給的是 write window 剩下的整數秒。
 
