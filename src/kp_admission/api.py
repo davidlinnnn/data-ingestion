@@ -9,10 +9,10 @@ Document state and bootstrap listings that kp_admission.feed describes, open onl
 registered service identities as the authz API; and under /report/v1/ the status report intake
 (#97, admission spec §7.3) and the projections' reports (#252, §7.4) with their repair views
 (#260), open only to the registered
-pipelines; under /handoff/v1/ the projections' handoff calls take, working, confirm and report
-(#412, admission spec §7.4), open only to the registered projection pipelines. Each has its own
-prefix
-because /v1/ is the Source-facing surface that an ingress exposes.
+pipelines; under /handoff/v1/ the projections' handoff calls take, working, confirm and report,
+their teams' Reset and Redo declarations and their summary (#412, admission spec §7.4), open
+only to the registered projection pipelines and 503 while a declared restore is not applied.
+Each has its own prefix because /v1/ is the Source-facing surface that an ingress exposes.
 
 Every request has a trace id (admission spec §4): the trace id of its `traceparent` header, or a
 generated one when the header is absent or invalid. Every response returns it in X-Trace-Id and
@@ -69,6 +69,7 @@ from kp_admission import (
     deletion,
     feed,
     handoff,
+    handoff_declare,
     reports,
     resources,
     serving,
@@ -290,6 +291,10 @@ class ConfirmBody(BaseModel, extra="forbid"):
     tokens: list[handoff.Token] = Field(min_length=1, max_length=1000)
 
 
+class DeclarationBody(BaseModel, extra="forbid"):
+    number: int = Field(ge=1, strict=True)
+
+
 class ReportBody(BaseModel, extra="forbid"):
     items: list[handoff.ReportItem] = Field(min_length=1, max_length=1000)
 
@@ -477,6 +482,7 @@ def app(
     pool: AsyncConnectionPool[Any],
     intake: batches.Intake,
     pipelines: Mapping[str, reports.Pipeline] = MappingProxyType({}),
+    restore: int = 0,
 ) -> FastAPI:
     """`peps` maps the SHA-256 hex digest of each registered PEP credential to the PEP's service
     identity, `credentials` that of each Source and client credential to it. A call under /authz/
@@ -496,7 +502,9 @@ def app(
     every other one, a projection named by its track, its Builds (#252, admission spec §7.4).
     Under /handoff/v1/ a projection's pipeline takes, confirms and reports its offers (#412,
     §7.4); canonical processing's is 403, and a token the platform did not sign for the calling
-    projection fails the whole call with 400."""
+    projection fails the whole call with 400. Its team declares a Reset or a Redo and reads its
+    summary there. While `restore`, KP_HANDOFF_DECLARATIONS's, is above the restore the database
+    applied, every /handoff/v1/ call is 503."""
     traced = {"headers": {"X-Trace-Id": {"description": "trace_id", "schema": {"type": "string"}}}}
     error = traced | {"model": ErrorResponse}
     errors = error | {"description": "400 INVALID_ARGUMENT or 401 UNAUTHENTICATED"}
@@ -911,10 +919,18 @@ def app(
             )
         return pipeline
 
+    async def restored() -> None:
+        """503 while the declared restore of the platform's database is not applied (§7.4)."""
+        async with pool.connection() as conn:
+            if await handoff_declare.restore_pending(conn, restore):
+                raise Refused(
+                    503, "UNAVAILABLE", "UNAVAILABLE", "A declared restore is not applied yet."
+                )
+
     handing_off = APIRouter(
         prefix="/handoff/v1",
-        # A dependency: the caller is judged before its body, so canonical processing gets 403.
-        dependencies=[*declared, Depends(calling_pipeline)],
+        # Dependencies: the caller is judged before its body, so canonical processing gets 403.
+        dependencies=[*declared, Depends(calling_pipeline), Depends(restored)],
         responses={
             "4XX": error | {"description": "400, 401 or 403"},
             "503": error | {"description": "UNAVAILABLE: retry"},
@@ -960,6 +976,30 @@ def app(
         async with pool.connection() as conn:
             results = await handoff.report(conn, pipeline, body.items, datetime.now(UTC))
         return JSONResponse({"results": [r.model_dump(exclude_none=True) for r in results]})
+
+    @handing_off.post("/resets", name="declare_reset", response_model=handoff_declare.Applied)
+    async def declare_reset(
+        body: DeclarationBody, pipeline: Annotated[reports.Pipeline, Depends(calling_pipeline)]
+    ) -> handoff_declare.Applied:
+        """A Reset of the projection (§7.4 Declarations); a lower number is 409."""
+        async with pool.connection() as conn:
+            return await handoff_declare.reset(conn, pipeline.track, body.number, datetime.now(UTC))
+
+    @handing_off.post("/redos", name="declare_redo", response_model=handoff_declare.Applied)
+    async def declare_redo(
+        body: DeclarationBody, pipeline: Annotated[reports.Pipeline, Depends(calling_pipeline)]
+    ) -> handoff_declare.Applied:
+        """A Redo of the projection (§7.4 Declarations); a lower number is 409."""
+        async with pool.connection() as conn:
+            return await handoff_declare.redo(conn, pipeline.track, body.number, datetime.now(UTC))
+
+    @handing_off.get("/summary", name="get_summary", response_model=handoff_declare.Summary)
+    async def get_summary(
+        pipeline: Annotated[reports.Pipeline, Depends(calling_pipeline)],
+    ) -> handoff_declare.Summary:
+        """What the projection is owed, raising, pending and declared (§7.4); changes nothing."""
+        async with pool.connection() as conn:
+            return await handoff_declare.summary(conn, pipeline, datetime.now(UTC))
 
     read = APIRouter(
         prefix="/read/v1",

@@ -12,7 +12,7 @@ from typing import Any
 from psycopg import AsyncConnection
 from psycopg.types.json import Jsonb
 
-from kp_admission import feed, gauges, handoff, serving
+from kp_admission import feed, gauges, handoff, handoff_declare, serving
 from kp_admission.reports import Pipeline
 from kp_admission.requests import ERROR_DOMAIN
 
@@ -119,17 +119,18 @@ def _view(request_id: str, state: str) -> dict[str, Any]:
 
 
 async def enforce(
-    conn: AsyncConnection, pipelines: Mapping[str, Pipeline], now: datetime
+    conn: AsyncConnection, pipelines: Mapping[str, Pipeline], now: datetime, restore: int
 ) -> Counter[str]:
     """One run of the enforcement judgment, on an autocommit connection: each applied deletion
     becomes `enforced` once no Build that is not retired holds an included or pending fact of its
     Document (C3). It judges none while a Build lacks liveness (R-c), while a Build has not
     repaired the last loss of committed writes, or within the longest projection update interval
-    after its declaration (K2). `pipelines` are the registered ones by track. Records the
+    after its declaration (K2), nor while `restore`, KP_HANDOFF_DECLARATIONS's, is above the
+    restore the database applied (§7.4). `pipelines` are the registered ones by track. Records the
     kp_admission_deletions_unenforced gauge and returns how many deletions went each way:
     enforced, held, or suspended with its reason."""
     judged: Counter[str] = Counter()
-    suspended = await _suspended(conn, pipelines, now)
+    suspended = await _suspended(conn, pipelines, now, restore)
     cursor = await conn.execute(
         "SELECT r.request_id, r.document_uid, d.deleted_at FROM request r"
         " JOIN document d ON d.document_uid = r.document_uid"
@@ -182,12 +183,14 @@ async def enforce(
     return judged
 
 
-REASONS = ("held", "liveness", "writes_lost")
+REASONS = ("held", "liveness", "writes_lost", "restore")
 
 
 async def _suspended(
-    conn: AsyncConnection, pipelines: Mapping[str, Pipeline], now: datetime
+    conn: AsyncConnection, pipelines: Mapping[str, Pipeline], now: datetime, restore: int
 ) -> str | None:
+    if await handoff_declare.restore_pending(conn, restore):
+        return "restore"
     if await serving.silent(conn, pipelines, now):
         return "liveness"
     if await serving.writes_unrepaired(conn):

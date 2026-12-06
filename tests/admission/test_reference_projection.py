@@ -188,7 +188,7 @@ async def mirror(conn) -> list[tuple]:
 
 
 async def enforce(conn) -> dict[str, int]:
-    return await deletion.enforce(conn, PIPELINES, datetime.now(UTC))
+    return await deletion.enforce(conn, PIPELINES, datetime.now(UTC), restore=0)
 
 
 async def delete(conn, document_id: str = "A") -> None:

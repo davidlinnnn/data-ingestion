@@ -34,6 +34,7 @@ from kp_admission import (
     feed,
     gate,
     gauges,
+    handoff_declare,
     reports,
     scan,
     serving,
@@ -105,7 +106,8 @@ def main(argv: list[str] | None = None) -> int:
     (default 8080) until SIGTERM or SIGINT; it finishes open requests, then ends by that signal, as
     uvicorn does. With P it serves kp_admission.api's metrics at http://0.0.0.0:P/metrics, and
     the gauges of kp_admission.feed, kp_admission.serving, kp_admission.adoption and the CronJobs'
-    (kp_admission.gauges), measured every OBSERVE_S seconds.
+    (kp_admission.gauges), measured every OBSERVE_S seconds. It reads KP_HANDOFF_DECLARATIONS as
+    `kp-admission declare` does.
     KP_AUTHZ_PROVIDER selects the authz provider: `allow-all`, the only one, which it refuses
     unless KP_DEPLOYMENT is `pilot` (#113; the marker is #78's). KP_AUTHZ_PEP_CREDENTIALS registers
     the PEPs that may call the authz API, as a JSON object from the SHA-256 hex digest of each
@@ -177,6 +179,18 @@ def main(argv: list[str] | None = None) -> int:
     exits 2 without it; the deployment repo stops it from a database restore until the
     writes-lost Job has run. It prints how many deletions went each way, as JSON.
 
+    `kp-admission declare`: one run of the handoff's CronJob (#412, §7.4 Declarations), every
+    minute with concurrencyPolicy Forbid: it applies KP_HANDOFF_DECLARATIONS, a JSON object
+    `{"restore": N, "retire": {"<projection>": N}}` (`{}` when nothing is declared), walks the
+    Knowledge Profile changes and declared Redos for up to 50 seconds (the next run resumes
+    them), then writes the handoff gauges with its timestamp. It prints one JSON line per
+    declaration it applies or refuses, `{"kind", "projection"?, "number", "applied", "records",
+    "reason"?}`, and fails (exit 1) when it refuses one (`DECLARATION_STALE`: below the number
+    applied; for a retirement, `PROFILE_NAMES_PROJECTION` or `PROJECTION_UNKNOWN`) or a Knowledge
+    Profile names a retired projection; it still applies the rest. The `api` and `enforce` read
+    KP_HANDOFF_DECLARATIONS too: while its restore is above the one applied, /handoff/v1/
+    answers 503 and enforce judges nothing. All three exit 2 without it.
+
     `kp-admission scan`: one run of the scan (#98, §9), the CronJob, every 5 minutes, that reruns
     content without a result, refreshes and redoes Canonical Revisions under the adopted version
     (kp_admission.scan). It prints how many requests it opened of each kind, as JSON.
@@ -205,6 +219,7 @@ def main(argv: list[str] | None = None) -> int:
     profile.add_argument("projections", nargs="*")
     roles.add_parser("expire")
     roles.add_parser("enforce")
+    roles.add_parser("declare")
     roles.add_parser("scan")
     roles.add_parser("writes-lost").add_argument("event", type=_positive)
     for command in ("adopt", "cancel-adoption"):
@@ -273,6 +288,8 @@ def main(argv: list[str] | None = None) -> int:
         ):
             print("KP_ADMISSION_PUBLIC_URL must be an https origin", file=sys.stderr)
             return 2
+        if (declarations := _declarations()) is None:
+            return 2
         intake = batches.Intake(
             S3ObjectStore.from_env(),
             sources,
@@ -283,7 +300,9 @@ def main(argv: list[str] | None = None) -> int:
         log_json_lines(RequestLog())
         if args.metrics_port is not None:
             prometheus_client.start_http_server(args.metrics_port)
-        return asyncio.run(run_api(dsn, peps, credentials, intake, int(port), pipelines))
+        return asyncio.run(
+            run_api(dsn, peps, credentials, intake, int(port), pipelines, declarations.restore)
+        )
     log_json_lines()
     if args.role == "enforce":
         if (pipelines := _pipelines()) is None:
@@ -291,7 +310,14 @@ def main(argv: list[str] | None = None) -> int:
         if not pipelines:  # with no projection, no silent Build would suspend the judgment
             print("enforce needs KP_PIPELINES", file=sys.stderr)
             return 2
-        return asyncio.run(run_enforce(dsn, {p.track: p for p in pipelines.values()}))
+        if (declarations := _declarations()) is None:
+            return 2
+        by_track = {p.track: p for p in pipelines.values()}
+        return asyncio.run(run_enforce(dsn, by_track, declarations.restore))
+    if args.role == "declare":
+        if (declarations := _declarations()) is None:
+            return 2
+        return asyncio.run(run_declare(dsn, declarations))
     if args.role == "scan":
         return asyncio.run(run_scan(dsn))
     if args.role == "feed-retention":
@@ -345,6 +371,22 @@ def _pipelines() -> dict[str, reports.Pipeline] | None:
     return pipelines
 
 
+def _declarations() -> handoff_declare.Declarations | None:
+    """KP_HANDOFF_DECLARATIONS, or None, said on stderr, when it is absent or not valid: `{}`
+    must be stated, so a role never misses a declared restore."""
+    if (value := os.environ.get("KP_HANDOFF_DECLARATIONS")) is None:
+        print("KP_HANDOFF_DECLARATIONS is required: `{}` when nothing is declared", file=sys.stderr)
+        return None
+    try:
+        return handoff_declare.Declarations.model_validate_json(value)
+    except pydantic.ValidationError as error:
+        where = [
+            ".".join(map(str, e["loc"])) or "(root)" for e in error.errors(include_input=False)
+        ]
+        print(f"KP_HANDOFF_DECLARATIONS is not valid at {', '.join(where)}", file=sys.stderr)
+        return None
+
+
 def _lacks_handoff(pipeline: reports.Pipeline) -> bool:
     """A projection's registration without its three handoff values (§7.4); the roles that
     serve or judge the handoff refuse it, the others never read KP_PIPELINES."""
@@ -367,13 +409,14 @@ async def run_api(
     intake: batches.Intake,
     port: int,
     pipelines: dict[str, reports.Pipeline],
+    restore: int,
 ) -> int:
     pool = AsyncConnectionPool(
         dsn, max_size=POOL_SIZE, kwargs={"autocommit": True}, timeout=POOL_WAIT_S, open=False
     )
     async with pool:
         config = uvicorn.Config(
-            app(AllowAll(pool), peps, credentials, pool, intake, pipelines),
+            app(AllowAll(pool), peps, credentials, pool, intake, pipelines, restore),
             host="0.0.0.0",
             port=port,
             log_config=None,
@@ -398,10 +441,18 @@ async def observe(pool: AsyncConnectionPool[Any], pipelines: dict[str, reports.P
         await asyncio.sleep(OBSERVE_S)
 
 
-async def run_enforce(dsn: str, pipelines: dict[str, reports.Pipeline]) -> int:
+async def run_enforce(dsn: str, pipelines: dict[str, reports.Pipeline], restore: int) -> int:
     async with await psycopg.AsyncConnection.connect(dsn, autocommit=True) as conn:
-        print(json.dumps(await deletion.enforce(conn, pipelines, datetime.now(UTC))))
+        print(json.dumps(await deletion.enforce(conn, pipelines, datetime.now(UTC), restore)))
     return 0
+
+
+async def run_declare(dsn: str, declarations: handoff_declare.Declarations) -> int:
+    async with await psycopg.AsyncConnection.connect(dsn, autocommit=True) as conn:
+        ran = await handoff_declare.run(conn, declarations, datetime.now(UTC))
+    for declared in ran.declared:
+        print(json.dumps(declared.fields()))
+    return 0 if ran.ok else 1
 
 
 async def run_scan(dsn: str) -> int:

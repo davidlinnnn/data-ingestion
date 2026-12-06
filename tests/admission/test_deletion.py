@@ -16,7 +16,7 @@ import pytest
 from prometheus_client import REGISTRY
 from psycopg_pool import AsyncConnectionPool
 
-from kp_admission import adoption, deletion, feed, gauges, scan, serving
+from kp_admission import adoption, deletion, feed, gauges, handoff_declare, scan, serving
 from kp_admission.api import app
 from kp_admission.authz import AllowAll
 from kp_admission.batches import Intake
@@ -90,7 +90,7 @@ async def platform(api, conn):
 
 
 async def enforce(conn, now: datetime | None = None):
-    return await deletion.enforce(conn, PIPELINES, now or datetime.now(UTC))
+    return await deletion.enforce(conn, PIPELINES, now or datetime.now(UTC), restore=0)
 
 
 async def started(start_input: dict) -> str:
@@ -265,6 +265,17 @@ async def test_no_judgment_while_a_build_has_no_liveness(api, conn):
 
     assert await enforce(conn, later) == {"suspended_liveness": 1}
     assert await enforce(conn) == {"enforced": 1}  # the Build reported within its interval
+
+
+async def test_no_judgment_while_a_declared_restore_is_not_applied(api, conn):
+    await document(conn)
+    async with api("s1") as source:
+        await source.delete("/v1/documents/A")
+    now = datetime.now(UTC)
+
+    assert await deletion.enforce(conn, PIPELINES, now, restore=1) == {"suspended_restore": 1}
+    await handoff_declare.run(conn, handoff_declare.Declarations(restore=1), now)
+    assert await deletion.enforce(conn, PIPELINES, now, restore=1) == {"enforced": 1}
 
 
 async def test_sc20r_no_judgment_after_lost_writes_until_repaired_and_an_interval_passed(api, conn):

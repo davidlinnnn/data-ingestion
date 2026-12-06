@@ -10,7 +10,7 @@ import psycopg
 import pytest
 from prometheus_client import REGISTRY
 
-from kp_admission import deletion, feed, handoff
+from kp_admission import deletion, feed, handoff, handoff_declare
 from kp_admission.registration import ErrorBlock, Pipeline
 from kp_admission.requests import record_outcome
 from tests.admission.support import candidate, newer, request, revision
@@ -566,9 +566,9 @@ async def test_a_settling_done_from_an_earlier_holder_ends_the_current_offer(con
 
 
 async def test_a_record_of_an_earlier_generation_counts_as_reset(conn):
-    """A direct update of the projection's generation stands in for a Reset: earlier tokens
-    are discarded and their reports ignored, a write let through before keeps its window, a
-    settled record is owed again as bulk and one owed for a day-to-day change stays update."""
+    """After a Reset, earlier tokens are discarded and their reports ignored, a write let through
+    before keeps its window, a settled record is owed again as bulk and one owed for a day-to-day
+    change stays update."""
     settled, srv = await document(conn)
     await accept(conn, settled, srv)
     uid, srv = await document(conn)
@@ -581,10 +581,9 @@ async def test_a_record_of_an_earlier_generation_counts_as_reset(conn):
     [update] = await take(conn, now + seconds(1))
     assert await confirm(conn, now + seconds(1), update.token) == [WRITE]
 
-    await conn.execute(
-        "UPDATE handoff_projection SET generation = gen_random_uuid(), reset_at = %s",
-        (now + seconds(2),),
-    )
+    await handoff_declare.reset(conn, "retrieval", 1, now + seconds(2))
+    summary = await handoff_declare.summary(conn, RETRIEVAL, now + seconds(2))  # not rewritten yet
+    assert summary.owed == handoff_declare.Owed(update=1, bulk=1)
     assert await confirm(conn, now + seconds(3), update.token) == [DISCARD]
     assert await report(conn, now + seconds(3), update.token) == IGNORED
     [bulk] = await take(conn, now + seconds(60))  # not uid: the earlier write's window
