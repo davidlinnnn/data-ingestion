@@ -267,3 +267,22 @@ async def test_the_scan_records_readiness_a_recompute_left_behind(api, conn):
     assert corrected["readiness"] == "not_ready" and corrected["since"] > left["since"]
     cursor = await conn.execute("SELECT readiness FROM document ORDER BY document_id")
     assert await cursor.fetchall() == [("ready",), ("not_ready",)]
+
+
+async def test_attention_carries_no_projection_item(api, conn):
+    """ADR-0017 removes `attention[]`; until #332 builds a request's rows from the records, it
+    carries canonical processing's items only: a projection's failure, skip or stall and a Build
+    without liveness show nothing."""
+    await profile(conn, "retrieval")
+    uid, srv = await document(conn)
+    await accept(conn, uid, srv)
+    async with api("retrieval") as http:
+        [offer] = await offers(http)
+        failed = [{"token": offer["token"], "outcome": "failed", "error": ERROR}]
+        assert (await http.post("/handoff/v1/reports", json={"items": failed})).status_code == 200
+    await conn.execute(
+        "INSERT INTO build (projection, build_id, state, reported_at)"
+        " VALUES ('retrieval', 'b1', 'serving', now() - interval '1 day')"
+    )
+
+    assert (await seen(api))["attention"] == []

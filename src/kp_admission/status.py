@@ -95,16 +95,7 @@ async def document(
     row, uid = rows[0], rows[0]["document_uid"]
     required = await _required(conn, tenant_id, source_id)
     served = (await _served(conn, [uid])).get(uid, {})
-    projected = _projected(
-        row,
-        required,
-        served,
-        (await mirror.attempts(conn, [uid])).get(uid, {}),
-        await mirror.serving_builds(conn),
-        pipelines,
-        datetime.now(UTC),
-    )
-    view = _view(row, required, served, pipelines.get("canonical"), projected)
+    view = _view(row, required, served, pipelines.get("canonical"))
     return view | {"details": await _lag(conn, row) if view["readiness"] != "deleted" else None}
 
 
@@ -328,70 +319,6 @@ def attention(row: Mapping[str, Any], canonical: Pipeline | None, now: datetime)
     return found
 
 
-def _projected(
-    row: Mapping[str, Any],
-    required: Sequence[str],
-    served: Mapping[str, Served],
-    attempts: Mapping[str, mirror.Attempt],
-    live: Mapping[str, datetime],
-    pipelines: Mapping[str, Pipeline],
-    now: datetime,
-) -> list[dict[str, Any]]:
-    """§7.2 from the required projections (#252). Of each, only the serving Build's attempt for
-    the Document's current Canonical Revision counts (DR C4): failed or skipped for the latest
-    Source Revision while that is not served, or past its deadline while its own Source Revision
-    is not served (#302); and the serving Build without liveness, no report within the
-    pipeline's update interval, is status_unverified."""
-    latest, version = row["source_revision_id"], row["source_version"]
-    found: list[dict[str, Any]] = []
-    for projection in required:
-        pipeline = pipelines.get(projection)
-        attempt = attempts.get(projection)
-        base = {"action_owner": "platform", "track": projection, "source_version": version}
-        if attempt and pipeline:
-            last, at = attempt.last_report, attempt.reported_at
-            open_ = attempt.source_revision_id == latest and (
-                projection not in served or served[projection].source_revision_id != latest
-            )
-            error = last["error"] or {}
-            if last["state"] == "failed" and open_:
-                found.append(
-                    base | {"kind": "processing_failed", "message": PLATFORM_FAILURE,
-                            "since": _json(at)}
-                )  # fmt: skip
-            elif last["state"] == "skipped" and open_:
-                by_source = (error.get("metadata") or {}).get("cause") == "source"
-                found.append(
-                    base | {"kind": "skipped", "since": _json(at),
-                            "action_owner": "source" if by_source else "platform",
-                            "message": error["message"] if by_source else PLATFORM_FAILURE}
-                )  # fmt: skip
-            elif (
-                last["state"] in ("pending", "running")
-                or (last["state"] == "succeeded" and last["stage"] != pipeline.stages[-1])
-            ) and (  # as §7.3: only the last stage's success ends the attempt
-                projection not in served
-                or served[projection].source_revision_id != attempt.source_revision_id
-            ):
-                wait = pipeline.start_deadline_s if last["state"] == "pending" else None
-                deadline = at + timedelta(seconds=wait or pipeline.update_interval_s)
-                if deadline < now:
-                    found.append(
-                        base | {"kind": "progress_stalled",
-                                "message": "The projection has not reported within its deadline.",
-                                "since": _json(deadline)}
-                    )  # fmt: skip
-        if pipeline and projection in live:
-            deadline = live[projection] + timedelta(seconds=pipeline.update_interval_s)
-            if deadline < now:
-                found.append(
-                    base | {"kind": "status_unverified",
-                            "message": "The projection's serving Build has stopped reporting.",
-                            "since": _json(deadline)}
-                )  # fmt: skip
-    return found
-
-
 def _readiness(
     deleted: bool, required: Sequence[str], served: Mapping[str, Served], latest: Any
 ) -> Readiness:
@@ -422,9 +349,10 @@ def _view(
     required: Sequence[str],
     served: Mapping[str, Served],
     canonical: Pipeline | None,
-    projected: Sequence[dict[str, Any]] = (),
 ) -> dict[str, Any]:
-    """The Document's view (§5.6). A list (§5.7) shows no attention and passes none."""
+    """The Document's view (§5.6). A list (§5.7) shows no attention and passes no pipeline.
+    Attention carries canonical processing's items only: ADR-0017 removes it, and #332 shows a
+    projection's problems on a request's rows."""
     latest = row["source_revision_id"]
     state = _readiness(row["deleted_at"] is not None, required, served, latest)
     since = row["deleted_at"] or row["readiness_since"]
@@ -443,9 +371,7 @@ def _view(
             "request_id": row["request_id"],
         },
         "serving": _serving(required, served, latest),
-        "attention": []
-        if state == "deleted"
-        else [*attention(row, canonical, datetime.now(UTC)), *projected],
+        "attention": [] if state == "deleted" else attention(row, canonical, datetime.now(UTC)),
         "deleted_at": _json(row["deleted_at"]),
     }
 
