@@ -206,7 +206,7 @@ flowchart LR
 
 ### 7.2 還原之後的語意
 
-**2026-12-06（[ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md)，已設計並模擬（#406），2026-12-06 寫進規格 §7.4（#408），尚未實作）：** 還原改成由人宣告：受影響的 projection 的每一筆確認都視為遺失，平台把每份文件再交一次；每份文件在重新確認之前，它的刪除判定逐份等待，不是整個平台暫停（ADR-0018 的 F5；討論紀錄 [#325](https://github.com/davidlinnnn/data-ingestion/issues/325)）。下面放行條件 2 的「對所有 Build 的修復」會被取代。同一個條件裡 projection 的 cursor 退回也會被取代：projection 不再讀 Change Feed、不保存讀取位置（ADR-0018 的 F3），宣告還原之後由平台把每份文件再交一次。平台內部若仍讀 Change Feed，它自己的讀取位置在還原之後怎麼處理還沒有定（#408）。新協定寫進規格（#408）之前，本節仍是現在的規則。
+**2026-12-06（[ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md)，已設計並模擬（#406），2026-12-06 寫進規格 §7.4（#408），尚未實作）：** 還原改成由人宣告：受影響的 projection 的每一筆確認都視為遺失，平台把每份文件再交一次；每份文件在重新確認之前，它的刪除判定逐份等待，不是整個平台暫停（ADR-0018 的 F5；討論紀錄 [#325](https://github.com/davidlinnnn/data-ingestion/issues/325)）。下面放行條件 2 的「對所有 Build 的修復」會被取代。同一個條件裡 projection 的 cursor 退回也會被取代：projection 不再讀 Change Feed、不保存讀取位置（ADR-0018 的 F3），宣告還原之後由平台把每份文件再交一次。平台不讀自己的 Change Feed，欠什麼由每筆紀錄算出（規格 §7.4），所以沒有平台自己的讀取位置要處理。新協定實作之前（#412 到 #415），本節仍是現在的規則。
 
 資料庫與物件儲存各自還原，不會一起回到同一個時間點。還原的程序在 #78（C12、C26）；這裡是本文件的規則在還原之後怎麼收斂。
 

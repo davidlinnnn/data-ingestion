@@ -727,7 +727,8 @@ scan's rerun (§9). It is `null` while there is none.
 - A row is `waiting` while any record of the projection for the Document is
   possibly held (§7.4), else `removed`. The rows are the projections the Source
   required when the deletion was recorded, and any other projection with a
-  record possibly held then; a row has no `error` and no `details`. Every row
+  record possibly held then or later, until the judgment (after a reset, for
+  example); a row has no `error` and no `details`. Every row
   can be `removed` while the request is still `processing`: the judgment runs
   every minute (§8).
 - The rows, and the Document's `held_by`, are recorded at the judgment and
@@ -1245,10 +1246,11 @@ all refuse or skip a Document from the moment its deletion is recorded.
 Platform refreshes (`initiator: platform`) change neither readiness nor what a
 Source is shown of the Document's requests in `latest` (§5.6), whatever their
 outcome. A projection serves the Source
-Revision that its record in the Document's current Resource last acknowledged
-as written (§7.4), and keeps serving it while it writes a newer one over it and
-across a reset; an acknowledgement in another Resource, or a write confirmed
-and not yet acknowledged, counts for nothing.
+Revision that its record in the Document's current Resource holds as served
+(§7.4): the revision of its last `done` of a write, kept while it writes a
+newer one, after a `skipped` and across a reset, and cleared by a `done` of a
+removal. A record in another Resource, or a write confirmed and not yet
+acknowledged, counts for nothing.
 
 Every required projection counts from the Knowledge Profile change that adds
 it. When a Source adds a projection, its Documents that were `ready` or
@@ -1339,7 +1341,8 @@ report counts when its target's Source Revision is R or a later one:
 - **Stalled**: the projection does not serve R or a later Source Revision, and
   one of two conditions holds.
   1. The record's last offer ended with no report within its wait (Silence,
-     §7.4), and no report has come since; the next one clears it. This replaces
+     §7.4), and no "still working" or report has come since; the next one
+     clears it. This replaces
      the attempt's deadlines of the protocol as built (`start_deadline_s` and
      `update_interval_s`, [#302](https://github.com/davidlinnnn/data-ingestion/issues/302));
      what a Source is shown is ADR-0017's. *Decided here* (#408).
@@ -1347,7 +1350,7 @@ report counts when its target's Source Revision is R or a later one:
      limit since the request's canonical processing succeeded. The limit is not
      set (ADR-0017, Open); until it is, this condition never holds.
 
-  A projection that takes no offer shows no stall: its rows wait with no
+  A projection that makes no `take` call shows no stall: its rows wait with no
   error, and the platform alerts its team (below). So a projection that is not
   deployed, or not registered in `KP_PIPELINES` (§7.3), keeps every request of
   the Sources that require it `processing` with nothing to show for it: add a
@@ -1358,7 +1361,7 @@ report counts when its target's Source Revision is R or a later one:
   failed one is not a failure, because serving is counted by Source Revision,
   as readiness counts it. It shows only to the platform, in the handoff
   gauges (§7.4).
-- **A projection that does not pull**: it has work owed and has taken no offer
+- **A projection that does not pull**: it has work owed and has made no `take` call
   for 15 minutes (F4, F6; provisional). It shows a Source nothing, holds back
   only the deletions of the Documents it holds (§8, B2), and the platform
   alerts its team and the platform owner.
@@ -1368,15 +1371,17 @@ report.
 
 ### 7.3 Reports
 
-Admission, canonical processing and each projection report through the round-3
-status reporting contract (registered pipeline IDs, attempt reports,
-AIP-193-style error blocks, serving facts). #97 builds canonical processing's
-reports; the projections' are §7.4's, with the same registration, whose
-fields for a projection §7.4 sets.
+Admission and canonical processing report through the round-3 status
+reporting contract (registered pipeline IDs, attempt reports, AIP-193-style
+error blocks). #97 builds canonical processing's reports. A projection reports
+through §7.4's calls, and shares only the registration below and the error
+block; until #415 removes the protocol as built, a projection's registration
+carries both its fields as built and §7.4's three values.
 
 **Registration.** A reporter calls with its own service credential, which
 `KP_PIPELINES` registers: a JSON object from the credential's SHA-256 hex digest
-to `{"pipeline_id", "track", "stages", "start_deadline_s", "update_interval_s"}`.
+to `{"pipeline_id", "track", "stages", "start_deadline_s", "update_interval_s"}`
+for canonical processing, and to the fields §7.4 sets for a projection.
 `track` is what its failures show under: `canonical`, or a projection's name,
 the value of the Source's `projections` (§7.4). No two pipelines share a
 track. Several digests may name one
@@ -1403,7 +1408,8 @@ of #129, all twelve fields present: `request_id` (that of the path), `attempt_id
 `method_version`, `manifest_ref` (or `null`), `observed_at` (RFC 3339 with a
 zone) and `error`, the error block exactly when `state` is `failed`. A body that
 breaks this is `400` and changes nothing; that check comes before the track's
-`403`. `skipped` is a projection's state (§7.4). The error block is AIP-193-style: `domain`, `reason`, `message` and
+`403`. A projection's `skipped` is an outcome of §7.4's report, not a state
+here. The error block is AIP-193-style: `domain`, `reason`, `message` and
 `retryable` are required, `metadata` (string values), `support_ref` and
 `occurred_at` optional; admission reads only
 `metadata.cause` (§3) and does not interpret domains, reasons or stages beyond
@@ -1550,6 +1556,28 @@ differ, this section wins.
 
 Each rule says where it comes from: a ruling by its letter, #406 where the
 simulation tested it, or *decided here* for a rule #408 set where neither did.
+The rulings are recorded on #325
+([goal](https://github.com/davidlinnnn/data-ingestion/issues/325#issuecomment-7438958210),
+[failures](https://github.com/davidlinnnn/data-ingestion/issues/325#issuecomment-7440709650),
+[rebuilding](https://github.com/davidlinnnn/data-ingestion/issues/325#issuecomment-7453006415),
+[composite products](https://github.com/davidlinnnn/data-ingestion/issues/325#issuecomment-7453227368),
+[the owner's side](https://github.com/davidlinnnn/data-ingestion/issues/325#issuecomment-7453300075),
+[closing rulings](https://github.com/davidlinnnn/data-ingestion/issues/325#issuecomment-7455489338)),
+on #406 ([F1](https://github.com/davidlinnnn/data-ingestion/issues/406#issuecomment-7456900621)) and on #408
+([F1 and F3](https://github.com/davidlinnnn/data-ingestion/issues/408#issuecomment-7457141704),
+[F2 and F4 to F7](https://github.com/davidlinnnn/data-ingestion/issues/408#issuecomment-7457186135),
+[F7a](https://github.com/davidlinnnn/data-ingestion/issues/408#issuecomment-7457281161),
+[F8](https://github.com/davidlinnnn/data-ingestion/issues/408#issuecomment-7457578470)).
+
+Some rulings bind by what the platform leaves out. It runs no broker and keeps
+the state in its own database (A3). It never asks a projection to list its
+store and compares no digest (B1′). No call names a copy of a projection's
+data, and there is no switch, retention or retirement of one; a projection
+may keep serving old data while it builds new data (C0, C1). It records no
+approval or evidence of a method change (C4). It does not know whether a
+projection batches, or whether a Resource's pages change together (D3, D4).
+The SDK is a library the team calls from its own Temporal activities, with no
+process of its own to deploy (E2). What a Source sees follows ADR-0017 (A4).
 
 ```mermaid
 sequenceDiagram
@@ -1594,46 +1622,70 @@ Resource (#406). Keying by Resource makes a rebind two records: the old
 Resource's is owed a removal, the new one's a write, each acknowledged on its
 own (#406 REBIND).
 
-- **Target**: what the projection should hold now, computed and not stored: the
-  Document's current Canonical Revision when the Document is not deleted, is
-  bound to the record's Resource and has a current Canonical Revision, and the
-  Source's Knowledge Profile names the projection (E5); nothing otherwise.
-- **`seq`**: a number the platform raises each time the target changes and at
-  each declared redo (#406). A token carries it, and an acknowledgement is
-  ordered by it, not by the revision: a target that goes from A to B and back
-  to A gives three numbers, and the late acknowledgement of the first A is
-  refused (#406 ABA; comparing revisions fails 331 of 1,000 seeds).
-- **Generation**: the projection's current generation, a value minted by each
-  reset (Declarations, below). A record written under an earlier generation
-  counts as reset: possibly held, nothing acknowledged, owed (F8, F5).
-- **Confirmed**: the `seq` and action of the last write the confirmation let
-  through, and whether its write window is open.
-- **Acknowledged**: the highest-`seq` report taken: its `seq`, its outcome
-  (`done` or `skipped`), its action and its revision.
-- **Offer**: the current offer, if any: its due time, and the failures in a
-  row of this `seq` (Reports, below).
+- **Target**: what the projection should hold now, computed from the current
+  state: the Document's current Canonical Revision when the Document is not
+  deleted, is bound to the record's Resource and has a current Canonical
+  Revision, and the Source's Knowledge Profile names the projection (E5);
+  nothing otherwise. Withdrawal (#56) is not in the pilot; when it is built, a
+  withdrawn Document's target is nothing.
+- **`seq`**, and the target it stands for: the platform raises `seq` each time
+  the target changes and at each declared redo, and stores the target with it
+  (#406). A token carries the `seq`, and an acknowledgement is ordered by it,
+  not by the revision: a target that goes from A to B and back to A gives three
+  numbers, and the late acknowledgement of the first A is refused (#406 ABA;
+  comparing revisions fails 331 of 1,000 seeds).
+- **Generation**: the generation under which the record was last written. The
+  projection's current generation is a fresh random value minted by each
+  Reset (Declarations, below), never a counter and never a declaration's
+  number. A record written under an earlier generation counts as reset:
+  possibly held, nothing acknowledged, owed (F8, F5). A Reset raises no `seq`:
+  the generation refuses the earlier tokens, which is what the raise did in
+  #406's model. *Decided here.*
+- **Confirmed**: the generation, `seq` and action of the last write the
+  confirmation let through, and when its write window ends.
+- **Acknowledged**: the highest-`seq` report taken under the record's
+  generation: its `seq`, its outcome (`done` or `skipped`), its action and its
+  revision.
+- **Served**: the revision of the last `done` of a write. A `done` of a
+  removal clears it; a `skipped` and a Reset leave it. What a Source is shown
+  reads it (below). *Decided here.*
+- **Offer**: the current offer, if any: its kind, its due time, the failures
+  in a row of this `seq`, how the last offer ended and its error, and the
+  `stage` and `progress` of its last "still working".
+- **Marks**: the Knowledge Profile change and the redo the record reflects
+  (below), and when it became owed.
 
-Two values follow, and every rule below reads them:
+The projection itself has its current generation, the declarations applied to
+it, and the time of its last `take`. Two values follow, and every rule below
+reads them:
 
-- **Owed**: the acknowledged `seq` is below the record's `seq`, and the target is
-  a revision or the record is possibly held. A record that never held anything
-  and is owed nothing is not offered (#406).
+- **Owed**: the acknowledged `seq` is below the record's `seq` (a record that
+  counts as reset has acknowledged nothing), and the target is a revision or
+  the record is possibly held. A record that never held anything and is owed
+  nothing is not offered (#406).
 - **Possibly held**: a write was let through, and the last one let through is
   not a removal that was then acknowledged; or the record counts as reset. It
   turns false only by a removal confirmed and acknowledged, or by the
   projection's retirement. A record offered but never let through to write is
-  not held: the owner puts a Document's content in its store only after its own
-  offer was confirmed (F2), so deletion judgment does not wait for it (B2).
+  not held: the owner puts a Document's new content in its store only after
+  that Document's own offer was confirmed (F2), so deletion judgment does not
+  wait for it (B2).
 
-A record is created when a Document first has a revision as its target for the
-projection. A change of a single Document (Canonical Acceptance, a deletion, a
-rebind) raises the `seq` of its records in its own transaction, which locks the
-Document. A Knowledge Profile change and a declared redo raise them after their
-own commit, one Document per transaction, like the readiness recompute below. A
-raise still to come cannot let an old write land: the confirmation computes the
-target from the current state in its own transaction (Confirmations, below).
-That meets #406's sixth condition without the platform reading its own Change
-Feed. *Decided here.*
+A record is created at its first raise. A change of a single Document
+(Canonical Acceptance, a deletion, a rebind) raises its records in its own
+transaction, which locks the Document. A change that fans out, a Knowledge
+Profile change or a declared redo, is recorded first: the Source's
+`profile_seq`, or the projection's redo number. `kp-admission declare` then
+raises the records it reaches, one Document per transaction, and marks each
+record with the change it reflects; a run that stops is resumed by the next,
+every minute, until no record is behind its marks (`raising`, below).
+*Decided here.* A raise still to come cannot let an old write land: the
+confirmation computes the target from the current state in its own
+transaction (Confirmations, below). That meets #406's sixth condition without
+the platform reading its own Change Feed. *Decided here.* A change that leaves
+every target as it is, such as a change of `title`, `source_url` or Source
+Metadata, raises nothing and is offered to no projection; whether a
+projection needs it is #76's.
 
 **The Change Feed.** A projection no longer reads it and reports no cursor
 (F3): the read route and the cursor report leave the contract when
@@ -1652,7 +1704,7 @@ update per record, so two workers that pull at once never get the same record
 
 | Field | Meaning |
 |---|---|
-| `token` | Opaque, at most 512 characters; the owner sends it back unchanged |
+| `token` | Opaque, at most 512 characters, bound to the projection that took it; the owner sends it back unchanged. A token of another projection, or one the platform did not issue, is `400` for the whole call (*decided here*) |
 | `document_uid`, `resource_id` | The record's Document and Resource |
 | `action` | `write` or `remove` |
 | `kind` | `removal`; `update`, a day-to-day change; `redo`, from a declared redo, which the owner does not skip because its store already holds that revision; `bulk`, the fill of a newly added projection, or a write offered again after a reset |
@@ -1681,11 +1733,14 @@ extension (B5); the platform alerts once one offer passes 24 hours (F6).
 **Confirmations.** Before every write to its own store, a removal included,
 the owner calls `POST /handoff/v1/confirmations` (`confirm`) with
 `{"tokens": [...]}`, 1 to 1000, and gets `200` `{"answers": [...]}`, one per
-token in order (F1):
+token in order, each `{"answer"}`, and for `write` also `write_within_s`: the
+seconds left in the record's write window when the platform answered (F1). The
+owner's deadline is the moment it sent the confirmation plus
+`write_within_s`, so a slow answer only shortens it. *Decided here.*
 
 | Answer | When | The owner |
 |---|---|---|
-| `write` | The token's generation and `seq` are the record's, the target computed now is the token's, the record is not acknowledged at that `seq`, and no other write of the record is in its window | Writes within `write_window_s`, or abandons the write |
+| `write` | The token's generation is the projection's current one and its `seq` is the record's, the target computed now is the token's, the record is not acknowledged at that `seq`, and no other write of the record is in its window | Writes before its deadline, or abandons the write |
 | `done` | The record is acknowledged at the token's `seq` | Drops its work; nothing is owed for it |
 | `discard` | Anything else: a later `seq` or another generation; a target that changed (deleted, superseded, rebound, out of the Knowledge Profile); or another worker's write of the record in its window | Drops its work; the record is offered again when it is still owed |
 
@@ -1693,19 +1748,17 @@ The answer to another worker's write in its window is `discard`: #406's model
 answered "busy", and its owner dropped the work on any answer other than
 `write`. If that write is never reported, the record is offered again.
 *Decided here* (ADR-0018, Open). A token already let through answers `write`
-again while its window is open, without extending it, so an owner whose answer
-was lost may ask again.
+again while its window is open, with the time left and without extending the
+window, so an owner whose answer was lost may ask again.
 
 A `write` answer records the write as confirmed, opens the record's write
 window, and makes the record possibly held. The calls lock the Documents in
 `document_id` order, as declaration, finalization and Source Deletion's judgment
 do, so a judgment either sees the confirmed write or finds that the
 confirmation refused it. What the owner does after `discard` or `done` is its
-own; the platform manages no conflict inside the projection's store (F1). After
-a `write` answer the write lands within the window or is abandoned: an
-owner's obligation the platform cannot see broken (ADR-0018, Consequences). A
-removed Document is not written back by a late publish, also as the owner's
-obligation; the platform takes no list of the Documents on a page (F2).
+own; the platform manages no conflict inside the projection's store (F1). The
+owner's obligations around the write are listed below (The owner's
+obligations); the platform takes no list of the Documents on a page (F2).
 
 While a record's write window is open, the platform offers it to no one, its
 removal included, so a removal waits at most one window behind a write in
@@ -1724,9 +1777,11 @@ its own Document (D1, D1′).
   token's generation is current and its `seq` is above the acknowledged one,
   and records the token's `seq`, action and revision as acknowledged. The same
   `seq` again is `ignored` (a resend); a lower one is `ignored` and changes
-  nothing (#406 ABA, NC2). A `done` for a `seq` the confirmation never let
-  through is `refused`, `UNCONFIRMED`, and changes nothing: a store that
-  already holds the target still asks first, then reports (#406 SC22, B4).
+  nothing (#406 ABA, NC2). A `done` is taken only when the last write let
+  through has the token's generation and `seq`; any other is `refused`,
+  `UNCONFIRMED`, and changes nothing. A store that already holds the target
+  still asks first, then reports, as #406's owner did (SC22, B4); its model
+  never refused a report. *Decided here.*
   An acknowledgement of a `seq` below the record's leaves the record owed: it
   records a true, older state.
 - **`skipped`**: the owner decides not to write this target. Taken by the same
@@ -1736,22 +1791,52 @@ its own Document (D1, D1′).
   (§5.5). A removal cannot be skipped: `refused`, `REMOVAL_NOT_SKIPPABLE`
   ([ADR-0014](../adr/0014-removal-by-projection-cleanup.md)). *Decided here.*
 - **`failed`**: taken only from the current offer's token; an earlier holder's
-  is `ignored`. The offer ends and the record keeps the error for its row. With
+  is `ignored`. The offer ends and the record keeps the error for its row; a
+  write window opened for it stays open until it ends, since a write the owner
+  gave up on may still land. With
   k failures in a row of this `seq`, the next offer comes no sooner than
   30 seconds × 2^(k−1), at most 1 hour, or 5 minutes for a removal (B6, F6),
   with no count limit; the platform alerts at the fifth. A new `seq`, or a
-  report taken, starts k again from 0.
+  `done` or `skipped` taken, starts k again from 0.
 
 Every report is safe to resend. A `failed` of a dropped result, for example after
-`discard`, is not sent: the record is offered again anyway.
+`discard`, is not sent: the record is offered again anyway. A `refused` item is
+a defect in the owner's program: the record stays owed and is offered again.
+
+**The owner's obligations.** The platform cannot see these broken; each is the
+team's (ADR-0018, Consequences):
+
+- After a `write` answer, the write lands before its deadline or is abandoned
+  (F1).
+- A Document's new content goes into the store only after that Document's own
+  offer was confirmed, and a late publish does not write a removed Document
+  back (F2).
+- A `done` is true for that Document: everything the projection serves from it
+  reflects the revision (D1′). A run of several Documents acknowledges them
+  when it is wholly complete (D1).
+- A page regenerated for another Document's change keeps a failing Document's
+  old content, taken from the team's own store; never a removed Document's
+  (D2).
+- A removal clears the Document from every copy of its data the team holds, a
+  copy kept for going back included (C0), and only under the removal's
+  Resource: the same Document under another Resource stays
+  ([#406 rules](https://github.com/davidlinnnn/data-ingestion/issues/406#issuecomment-7455831896), item 1).
+- A store restored from a backup is followed by a Reset; an acknowledgement
+  made untrue by a program error, by a Reset once the program is fixed (B3′,
+  F8).
+- One processing at a time with a result equal to one processing (A2): the
+  platform gives a record one offer and one write window at a time; the
+  result is the owner's.
 
 **Silence.** An offer whose due time passes with no report ends and counts as a
 failure in a row for the interval above (#406). Its row shows
-`PROGRESS_STALLED` until the record's next report (§7.2). A write window that
+`PROGRESS_STALLED` until the next "still working" or report taken on the
+record (§7.2). A write window that
 ends with no report ends the offer the same way; the record stays possibly held
 and is offered again while it is owed. A projection that does not pull keeps
 its records owed: the Documents it holds stay `deleting` (B2), and the platform
-alerts when it has work owed and has not pulled for 15 minutes (F4, F6).
+alerts when it has work owed and has made no `take` call for 15 minutes (F4,
+F6).
 
 **Declarations.** Four declarations exist, each applied only when its integer is
 above the last one applied for it, so a repeated run applies nothing twice
@@ -1760,41 +1845,47 @@ F7a):
 
 | Declaration | Who, and how | Effect |
 |---|---|---|
-| Reset of a projection | Its team: `POST /handoff/v1/resets` (`declare_reset`) | Every acknowledgement of that projection is void: every record is possibly held, owed and offered again, writes as `bulk` and removals as `removal`; a store that already matches confirms and acknowledges again (F8) |
+| Reset of a projection | Its team: `POST /handoff/v1/resets` (`declare_reset`) | Every acknowledgement of that projection is void: every record is possibly held, owed and offered again, writes as `bulk` (a record already owed for a day-to-day change keeps `update`) and removals as `removal`; a store that already matches confirms and acknowledges again (F8) |
 | Redo of a projection | Its team: `POST /handoff/v1/redos` (`declare_redo`) | Each record whose target is a revision gets a new `seq` and is offered as `redo`; acknowledgements stay true and no removal is offered again (C6, F8) |
 | Restore of the platform's database | Platform operations: `restore` in `KP_HANDOFF_DECLARATIONS` | A reset of every projection |
 | Retirement of a projection | Platform operations: `retire` in `KP_HANDOFF_DECLARATIONS` | The projection's records are removed; the deletions they held back are judged at the next run (F4) |
 
-The two team routes take `{"seq"}`, an integer from 1 the team raises, and
-answer `200` `{"applied", "records"}`: `applied` true with the number of records
-it affects, or false for the `seq` last applied. A lower `seq` is `409`
-`DECLARATION_STALE` and changes nothing.
+The two team routes take `{"number"}`, an integer from 1 the team raises, and
+answer `200` `{"applied", "records"}`: `applied` true with the number of
+records it affects, or false for the number last applied. A lower number is
+`409` `DECLARATION_STALE` and changes nothing.
 
 - **Reset**, the term for the declaration F8 names by its effect: it mints a new
   generation for the projection in one transaction, so the whole projection
   counts as reset at once and no judgment sees it half done. Records are
   rewritten under the new generation as they are next touched. A token of an
-  earlier generation gets `discard` and its reports are `ignored`. A write let
+  earlier generation gets `discard`, and its reports and "still working" are
+  `ignored`. The Reset ends the current offers, except a write window in
+  progress, so the records are offered again at once. A write let
   through before the reset keeps its window: the record is not offered until
   the window ends, and that write's report is `ignored` (#406's fourth
   condition). A Document already shown `deleted` stays `deleted` to its Source
   while its removal is offered and confirmed again (F5; ADR-0017 point 9). Its
   uses: a store restored from a backup, and a program error that made an
   acknowledgement untrue, after the program is fixed (F8). After a restore from
-  a backup the team keeps the projection's query side closed until
-  `reset_pending` (below) is 0; after a program error, closing it is the team's
-  call (B3′, F8). Closing and reopening are the team's own acts. *Decided here*
+  a backup the team closes the projection's query side, restores the store,
+  declares the Reset, checks that `declarations.reset` in the summary shows its
+  number, and reopens the query side when `reset_pending` (below) is 0; after a
+  program error, closing it is the team's call (B3′, F8). Closing and reopening are the team's own acts. *Decided here*
   (ADR-0018, Open).
-- **Redo** raises the `seq` of the records whose target is a revision, as bulk
-  work behind removals and day-to-day changes (C5). A Source sees no change
+- **Redo** is recorded at once, and `declare` raises the `seq` of the records
+  whose target is a revision (above); they are offered as bulk work behind
+  removals and day-to-day changes (C5). A Source sees no change
   while it runs, because rows read revisions, not `seq` (C6, §5.5). Deploy the
   new program before declaring: an update the old program finishes after the
   declaration settles that record's earlier `seq` only, so the record is
   offered again.
 - **`GET /handoff/v1/summary`** (`get_summary`) changes nothing and answers
-  `{"owed": {"removal", "update", "redo", "bulk"}, "reset_pending",
+  `{"owed": {"removal", "update", "redo", "bulk"}, "raising", "reset_pending",
   "redo_count", "declarations": {"reset", "redo"}, "registration"}`:
-  `reset_pending`, the records not acknowledged since the last reset;
+  `raising`, the records a recorded Knowledge Profile change or redo has not
+  reached yet (a team that changes over waits for `raising` and `owed.redo` to
+  be 0); `reset_pending`, the records not acknowledged since the last reset;
   `redo_count`, what a redo declared now would affect (the count F6 asks for
   before a redo); the last `seq` applied of each declaration; and the
   projection's three registered values.
@@ -1814,15 +1905,20 @@ it affects, or false for the `seq` last applied. A lower `seq` is `409`
   (#406's third condition: the generation comes from the declaration, not from
   a counter in the restored database). *Decided here* (ADR-0018, Open). From the
   database's restore until the CronJob has applied it, the restored database
-  carries no sign of the loss, so the runbook keeps the `/handoff/v1/` routes
-  closed and Source Deletion's CronJob suspended (#78).
+  carries no sign of the loss. So while `restore` in
+  `KP_HANDOFF_DECLARATIONS` is above the number the database has applied, the
+  `api` answers `503` `UNAVAILABLE` on `/handoff/v1/` and `enforce` judges
+  nothing; the runbook raises the number before the `api` starts on the
+  restored database (#78). After the restore each team compares
+  `declarations` in its summary with its own last numbers and declares again a
+  Redo the rewind lost. *Decided here.*
 
 **What a Source sees, read from the records.** A projection serves a revision of
-a Document when the record in the Document's current Resource holds an
-acknowledged `done` of a write of it; it keeps serving it while it writes a
-newer one, and across a reset, until a later acknowledgement replaces it. A
-reset voids acknowledgements for the handoff and the deletion judgment, not
-what a Source is shown (F5). *Decided here.* §5.5 computes the rows, §7.1
+a Document when the record in the Document's current Resource holds it as
+served (The record, above): it keeps serving it while it writes a newer one,
+after a `skipped`, and across a reset, until a later `done` replaces or clears
+it. A reset voids acknowledgements for the handoff and the deletion judgment,
+not what a Source is shown (F5). *Decided here.* §5.5 computes the rows, §7.1
 readiness and §7.2 the judgments from that; §8 judges a deletion from possibly
 held: a Document is `deleted` when none of its records, for any projection,
 is possibly held. A projection that does not pull, a reset not yet
@@ -1860,6 +1956,15 @@ is done once more (A2). "One at a time" holds for writes, not for computation:
 when a wait runs out while the first worker still works, two workers may
 compute the same Document, and only one is let write (#406's eighth condition).
 
+Each handoff write is durable before its answer is sent: on MongoDB, written
+with `w: majority` and `j: true` (#239). A failover that loses writes already
+answered is a rewind of the platform's database and is declared as a restore.
+*Decided here.* A Document, or a rebind, created after the backup point of a
+restored database is unknown to it: its records are lost with it, and nothing
+offers its removal, so the restore's runbook lists the Documents admitted
+after the backup point for their Sources to send again or delete (#78). #406's
+model did not cover this case (ADR-0018, Open).
+
 **Logs and metrics.** Each call's log line carries `projection`, `operation`
 and its counts, and per item `document_uid`, `resource_id`, `seq`, `action`,
 `kind` and the answer or result, with `reason` where one applies; never a
@@ -1873,8 +1978,13 @@ that the `declare` CronJob computes every minute, writes to the database, and
 the `api` exports, as the adoption gauges (§3), read with `max` across the api
 pods: `kp_handoff_owed` (also by `kind`), `kp_handoff_oldest_owed_seconds`,
 `kp_handoff_seconds_since_pull`, `kp_handoff_records_failing` (five failures or
-more in a row) and `kp_handoff_offers_over_24h`. The alerts of B6, F4 and F6
-are rules on these gauges (#78).
+more in a row), `kp_handoff_offers_over_24h`, `kp_handoff_raising` and
+`kp_handoff_reset_pending`. Each declaration applied counts in
+`kp_handoff_declarations_applied_total` by `projection` and `kind` (`reset`,
+`redo`, `restore`, `retire`), and the CronJob's run sets
+`kp_admission_job_last_run_timestamp_seconds{job="declare"}` (§9), so a run that stops is
+seen, and the restore drill of §13 is read from `kp_handoff_reset_pending`
+(F7a). The alerts of B6, F4 and F6 are rules on these gauges (#78).
 
 ## 8. Source Deletion
 
@@ -1893,7 +2003,7 @@ records of §7.4, and nothing suspends it platform-wide. Until then
 
 | The delete request | The Document | Meaning | Who | Target |
 |---|---|---|---|---|
-| `processing` | `deleting` | The deletion is recorded: the catalog fields are cleared, the content reads refuse (§5.9), and the event is in the Change Feed. Agents may still find the content in a projection | #31, in the call | Same call |
+| `processing` | `deleting` | The deletion is recorded: the catalog fields are cleared, the content reads refuse (§5.9), and each record's `seq` is raised (§7.4). Agents may still find the content in a projection | #31, in the call | Same call |
 | `succeeded` | `deleted` | The platform judged that no projection holds the Document: no record of it, for any projection, is possibly held (§7.4) | Projection owners remove it when it is offered (§7.4); #31 judges from the handoff records | 10 minutes, *unmeasured* |
 
 - The two columns move together: the judgment that ends the request is the one
@@ -1932,7 +2042,8 @@ records of §7.4, and nothing suspends it platform-wide. Until then
   immediate purge through the #56 governance path.
 
 How the pilot does it (#98), with the stored names. Built, except the input of
-the judgment, which the note at the head of this section dates:
+the judgment and the alert's reasons, which the note at the head of this
+section dates (#414):
 `applied` is the state a Source will see as `processing`, `enforced` the one
 it will see as `succeeded`; the CronJob `kp-admission enforce` and its metrics
 keep their names.
@@ -2218,8 +2329,9 @@ declaration with a lower integer than the last applied is `409`
 - One image, three roles: `api` (2 fixed replicas), `dispatcher` (≥ 2 replicas),
   CronJobs (reconciler every 5 minutes, declarative adoption every minute with
   `concurrencyPolicy: Forbid`, deletion enforcement every minute and the scan
-  every 5 minutes, both with `concurrencyPolicy: Forbid`, batch expiry and
-  upload cleanup hourly, retention daily).
+  every 5 minutes, both with `concurrencyPolicy: Forbid`, the handoff's
+  `declare` every minute with `concurrencyPolicy: Forbid` (§7.4, #412), batch
+  expiry and upload cleanup hourly, retention daily).
 - The `api` role is FastAPI on one uvicorn worker per replica, with no HPA and no
   worker-count setting: the company sizes a fixed pod count for the peak. This
   role's peak is the sum of its Sources' intake quotas (§11), estimated at a few
@@ -2256,8 +2368,8 @@ declaration with a lower integer than the last applied is `409`
   these values. Capacity runs include the PROD burst (#88) through the upload
   route.
 - Status reports (§7.3) reach the `api` inside the cluster under `/report/`,
-  which the ingress does not expose, as it does not expose `/read/` and
-  `/authz/`. The `api` reads `KP_PIPELINES`; canonical processing's
+  which the ingress does not expose, as it does not expose `/read/`,
+  `/handoff/` and `/authz/`. The `api` reads `KP_PIPELINES`; canonical processing's
   orchestration worker reads `KP_ADMISSION_URL` (the `api`'s in-cluster address)
   and `KP_ADMISSION_TOKEN` (its credential, from a Secret), and without the
   token logs a warning and reports without a credential. Report intake counts in
@@ -2297,9 +2409,9 @@ declaration with a lower integer than the last applied is `409`
 | I3d Retention (#264, after the pilot) | the purge of handoff records of removed Documents, bounded by the oldest backup a projection may restore (§7.4, §11); written for the serving mirror, to be rewritten | I7 |
 | I4 Deletion and retry (#98) | §5.8, §8, retry (§6.4), the scan and the withdrawn version's requests (§9) | I1, I2, I2c, I3, I3b, I3c, #55, #126 |
 | I5 Validation harness (#99) | §13 tiers | I1–I4, #78 |
-| I6 The request a Source sees (#332) | the shown state and `phase`, the projections' rows, settling, `cancelled`, `retried_by`, the scan's settling pass, the stall errors, the batch item and the `unchanged` item's `request_id` (§3, §5.1, §5.4, §5.5, §6.4, §7.2, §9, §11, §12; ADR-0017) | I3, I4, I7 |
+| I6 The request a Source sees (#332) | the shown state and `phase`, the projections' rows, settling, `cancelled`, `retried_by`, the scan's settling pass, the stall errors, the batch item and the `unchanged` item's `request_id` (§3, §5.1, §5.4, §5.5, §6.4, §7.2, §9, §11, §12; ADR-0017) | I3, I4, I7, I7b |
 | I6a The Document a Source sees (#333) | the record and `/status` routes, the readiness values, `canonical`, `serving`, `latest`, the list's filters and `needs_source_action`, the end of the backfill rule (§5.6, §5.7, §7.1; ADR-0017; the backfill route itself goes with I7c) | I6 |
-| I6b Deletion as a Source sees it (#334) | `processing` and `succeeded`, `deleting` and `deleted`, the delete request's rows and `DELETION_STALLED`, `deletion`, the 30 days counted from the judgment (§5.5, §5.6, §5.8, §8, §11; ADR-0017) | I6a, I7 |
+| I6b Deletion as a Source sees it (#334) | `processing` and `succeeded`, `deleting` and `deleted`, the delete request's rows and `DELETION_STALLED`, `deletion`, the 30 days counted from the judgment (§5.5, §5.6, §5.8, §8, §11; ADR-0017) | I6a, I7, I7b |
 | The guides (#335) | the document submission guide restated for ADR-0017 | I6, I6a, I6b |
 | I7 Handoff records and calls (#412) | the records, `take`, `working`, `confirm`, `report`, the declarations, `get_summary`, `kp-admission declare` and the handoff gauges (§7.4, §11, §12) | — |
 | I7a SDK client (#413) | `kp_sdk.handoff` over the real api, the declaration calls (§7.4) | I7 |

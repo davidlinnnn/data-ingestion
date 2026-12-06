@@ -294,7 +294,9 @@ The platform's record of one projection, Document and Resource: the target
 number raised at each change of target, the last write confirmed and the last
 Acknowledgement. A record is owed while its Acknowledgement is behind it, and
 possibly held from a confirmed write until a removal is confirmed and
-acknowledged; Source Deletion waits only for possibly held records.
+acknowledged, while a Reset counts it as held again, and until the
+projection's retirement; Source Deletion waits only for possibly held
+records.
 _Avoid_: serving fact, cursor, lease
 
 **Offer**:
@@ -325,8 +327,9 @@ the platform's database is a Reset of every projection.
 _Avoid_: restore (one of its uses), repair view, writes-lost declaration
 
 **Redo**:
-A declaration by a projection's team that every Document it holds be processed
-again: the Acknowledgements stay true, and no removal is offered again.
+A declaration by a projection's team that every Document whose target is a
+Canonical Revision be processed again: the Acknowledgements stay true, and no
+removal is offered again.
 _Avoid_: Reset, backfill, rebuild
 
 **Projection Status Report**:
