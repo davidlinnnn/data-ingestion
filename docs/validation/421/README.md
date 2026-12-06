@@ -21,7 +21,7 @@ Every bar of the plan passed.
 | Handoffs | written | in the session's report, for the main line to post |
 
 **Release notes:** verified on the real model with a 1.0 MB real Markdown document (1,017,317
-bytes, a Chinese API reference whose summarized text is 294k in `size()`, about a third of the
+bytes, a Chinese API reference whose summarized text is 295k in `size()`, about a third of the
 file): the summary took 3.2 minutes (194 s of a 900 s budget), 427 requests and 905k tokens
 (US$2.64), its largest request 14,005 prompt tokens; a blind judge found every one of the 23
 overview sentences and of 20 sampled condensed statements supported by the source text (8 of 8
@@ -62,7 +62,10 @@ second opening was needed. The per-phase estimate columns were added to `candida
 requests, 745,300 / 100,871 tokens, US$2.4993, 259 sections, summarized size 294,124 and a
 largest request of 15,262 tokens. The committed `candidates.json` and `estimate.json`, which the
 meter used, give 475, 751,592 / 101,075, US$2.5139, 260, 295,235 and 15,159: the text kept the
-numbers of an earlier dry run of the same document. The calibrated estimate (US$2.7753), the
+numbers of an earlier dry run of the same document. Its "Chinese rows" is wrong too: the
+document's CJK share is under 0.3, so the estimate took the English output rows (finding 5).
+And its condensed pool, "the kept condensed statements", was drawn as every published condensed
+statement, kept or rewritten (none was dropped), so 20 of 30. The calibrated estimate (US$2.7753), the
 planned requests (1,183), the budget, the cap and the 1.5 x line are the same in both. The plan's
 text is left as committed.
 
@@ -91,7 +94,7 @@ only `due_at` was exercised.
 - 23 sentences against a target of 23; 3 rewritten by their check (the opening and two others),
   none dropped; no second opening.
 - **The opening was rewritten because it named the guide's kind.** The guide named the kind `API参考文档`; the
-  reduce wrote it into the opening ("…是一份API参考文档…") although the reduce prompt says the guide's
+  reduce wrote it into the opening as "is an API reference document" although the reduce prompt says the guide's
   kind "is not to be written into a sentence"; the check found no statement calling it that and removed the
   clause, leaving a subject-only opening. This is the case #401 set out to remove (an opening
   rewritten because the model named the document's kind), seen again on an unseen document.
@@ -109,7 +112,9 @@ only `due_at` was exercised.
 ### Blind judging ([`evidence-judge.json`](evidence-judge.json))
 
 Opus 5.5 at effort high, one agent per pack, with [`judge-instruction.md`](judge-instruction.md).
-No item was marked `unsure`, so Fable 5.2 read none.
+No item was marked `unsure`, so Fable 5.2 read none. The answer keys sat beside the packs; the
+judges' transcripts show no read of a key, plan or script (the overview judge listed the
+directory and so saw the key files' names).
 
 | Pack | Items | Supported | Controls caught |
 |---|---|---|---|
@@ -144,8 +149,8 @@ reader account of the Pandoc manual) `no match`.
    book plans 3,608 requests and estimates US$10.5 (`candidates.json`: trpl-zh-cn). The release
    sentence should carry the summarized size, not bytes alone.
 3. **A heading's inline HTML comment is part of the title.** The kit's first heading is
-   `Telephony Kit（蜂窝通信服务）<!--telephony-api-->`, and the title in every prompt carries the
-   comment. Harmless here (the overview never repeats it); markdown@1 keeps inline HTML in heading
+   the kit's name followed by an HTML comment holding a short id, and the title in every prompt
+   carries the comment. Harmless here (the overview never repeats it); markdown@1 keeps inline HTML in heading
    text by design.
 4. **Joining chapter files needs the work's own first page**: without the kit's `Readme-CN.md` the
    title would have been the first module's name (`sections()` takes the first heading).
@@ -162,6 +167,9 @@ reader account of the Pandoc manual) `no match`.
   the run, from the code review: `run` exits 1 when the run is not complete, `verdicts` fails on
   a missing pack or answer, the summary's start is the earliest `summary_sections` scheduling,
   and `first_send_at` is recorded. None changes a number above.
+- `evidence-gate.json` was scored again after the run, which only added fields: its
+  `first_send_at` is a send to the meter answered by the DEV fake, and its per-phase spend is
+  the fake's token counts, which mean nothing.
 - The hard cap counts a send in flight at its estimate, and a send that has answered but not yet
   written its ledger row at nothing, so it is near, not exact. At US$2.64 of US$6.00 it did not
   bind.
