@@ -194,7 +194,7 @@ WITH r AS (
     SELECT r.*, r.generation <> p.generation AS stale,
            CASE WHEN r.generation = p.generation THEN r.kind
                 WHEN r.target_canonical_revision_id IS NULL THEN 'removal'
-                WHEN r.owed_since IS NOT NULL AND r.kind = 'update' THEN 'update'
+                WHEN r.owed_since IS NOT NULL AND r.kind IN ('update', 'redo') THEN r.kind
                 ELSE 'bulk' END AS owed_kind,
            CASE WHEN r.generation = p.generation THEN r.owed_since
                 ELSE coalesce(r.owed_since, p.reset_at) END AS since
