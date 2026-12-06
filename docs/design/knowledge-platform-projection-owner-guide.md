@@ -42,6 +42,28 @@ Build 這個詞現在是 owner 自己的詞，handoff 不帶它（CONTEXT.md 的
 
 ### 用到的詞
 
+平台的詞（CONTEXT.md）：
+
+- **Source**：送文件進平台的一方，通常是一個知識管理應用；它也管理自己的 Resource。
+- **Document**：Source 送來的一份邏輯文件，內容會隨時間改變；Source 用自己的 `document_id` 識別它，平台
+  給它 `document_uid`。刪除後同一個 `document_id` 再送，是一份新的 Document。
+- **Resource**：授權的範圍；每份文件綁在一個 Resource 上，讀者能不能看由 Resource 決定。**rebind** 是把
+  文件移到另一個 Resource；pilot 沒有 rebind（§8）。
+- **Source Revision**：Source 送來的一份文件內容的一次觀察（主檔與依賴）。
+- **Canonical Revision**：平台從一個 Source Revision 處理出來、被接受後不再改變的內容版本；projection
+  讀的就是它（§5.9）。
+- **Canonical Acceptance**：一個候選結果被接受、成為文件目前 Canonical Revision 的那一刻，在平台資料庫的
+  一個交易裡發生。
+- **Knowledge Profile**：Source 層級的設定，列出這個 Source 的文件要進哪些 projection。平台依它決定交給
+  哪些 projection（E5），owner 不需要讀它。
+- **`enforce`**：平台每分鐘跑一次的 CronJob `kp-admission enforce`，判定刪除是否完成（§8）。
+- **summary**：`GET /handoff/v1/summary`，團隊查自己 projection 的狀況：各類欠著的筆數、`raising`、
+  `reset_pending`、`redo_count`、已套用的宣告編號、登記的三個值（§7.4 Declarations）。
+- **查詢端**：projection 對讀者提供搜尋或頁面的那一側。關閉與開放查詢端是團隊自己的動作（§7.4
+  Declarations）。
+
+handoff 的詞（§7.4）：
+
 - **target**：projection 現在該持有什麼，由平台從目前狀態算出：文件沒被刪除、綁在這筆紀錄的
   Resource、有目前的 Canonical Revision、而且 Source 的 Knowledge Profile 指名這個 projection 時，是那個
   Canonical Revision；否則是 nothing（§7.4 The record，E5）。target 是 nothing 而 projection 可能還持有
@@ -343,7 +365,7 @@ Owed 與 possibly held 是兩個獨立的值：寫入 ack 之後，紀錄不欠�
 | a9 | `offered` 或 `owed` | `skipped` 被接受（不是移除；`seq` 規則同 `done`，不需要 `confirm`） | `not owed`（token 的 `seq` 等於紀錄的時候） | 不變 | `taken`；列顯示 `skipped` | §7.4 Reports「it leaves possibly held as it was」 |
 | a10 | `write window open` | `done` 被接受，token 的 `seq` 等於紀錄的 `seq` | `not owed` | 寫入：true；移除：false | `taken`；寫入時 Served 變成這一版，移除時 Served 清掉 | §7.4 The record「It turns false only by a removal confirmed and acknowledged」 |
 | a11 | `write window open` | `done` 被接受，但 window 期間紀錄又被 raise | `owed` | 不變 | `taken`；紀錄仍欠。`done` 是否提早結束 write window，**規格未定**；不結束的話，window 結束前不交（a14） | §7.4 Reports「An acknowledgement of a `seq` below the record's leaves the record owed」 |
-| a12 | `write window open` | window 結束，沒有回報 | `owed` | true | 交付結束，算一次連續失敗；還欠就再交 | §7.4 Silence「the record stays possibly held and is offered again while it is owed」 |
+| a12 | `write window open` | window 結束，期間沒有被接受的 `done`（包括 a13 的 `failed` 之後） | `owed` | true | 交付結束，算一次連續失敗；還欠就再交 | §7.4 Silence「the record stays possibly held and is offered again while it is owed」 |
 | a13 | `write window open` | 目前交付的 token 送 `failed` | `write window open` | true | `taken`；交付結束，window 開到時間到為止 | §7.4 Reports「a write window opened for it stays open until it ends」 |
 | a14 | `write window open` | raise | `write window open` | true | 不交給任何人，移除也不交，直到 window 結束 | §7.4 Confirmations「While a record's write window is open, the platform offers it to no one, its removal included」 |
 | a15 | `write window open` | 已放行的 token 再 `confirm` | `write window open` | true | `write`，剩下的秒數，不延長 | §7.4 Confirmations「A token already let through answers `write` again while its window is open」 |
@@ -351,6 +373,7 @@ Owed 與 possibly held 是兩個獨立的值：寫入 ack 之後，紀錄不欠�
 | a17 | `owed`、`offered` 或 `not owed` | Reset（或平台資料庫的 restore，d 節） | `owed` | true | 目前的交付結束；舊 token 得到 `discard`；寫入以 `bulk`（已經欠日常更新的保持 `update`）、移除以 `removal` 再交 | §7.4 Declarations「every record is possibly held, owed and offered again」 |
 | a18 | `write window open` | Reset（或平台資料庫的 restore） | `write window open` | true | window 保留；那個寫入的回報 `ignored`；window 結束前不交 | §7.4 Declarations「A write let through before the reset keeps its window」 |
 | a19 | 任何 | projection 退役 | `no record` | 不適用 | 紀錄移除；它擋住的刪除在下一次判定時判 | §7.4 Declarations「The projection's records are removed」 |
+| a20 | `owed` | 一個 due time 已過的較早持有者的 token `confirm`，回 `write`（`seq` 與 generation 不變，見 b7） | `write window open` | true | `write` 與 `write_within_s` | §7.4 Offers「the earlier holder's token stays valid for a confirmation while the `seq` and the generation are unchanged」 |
 
 ```mermaid
 stateDiagram-v2
@@ -368,6 +391,7 @@ stateDiagram-v2
   offered --> settled : a8 a9
   owed --> settled : a8 a9
   owed --> owed : a17
+  owed --> window : a20
   window --> settled : a10
   window --> owed : a11 a12
   window --> window : a13 a14 a15 a18
@@ -480,6 +504,9 @@ stateDiagram-v2
 - c1 與 c4 衝突：一個在 Reset **之前**已放行的 token，在自己的 window 裡再問。規格一句說已放行的
   token 在 window 開著時「answers `write` again」，另一句說「A token of an earlier generation gets
   `discard`」。**規格未定**哪一句優先。兩種答案下紀錄都要等 window 結束才再交（a18）。
+- c1 與 c3 重疊：一個 token 的 `done` 已被接受，又在自己的 window 還開著時再問。c1 的句子沒有條件；
+  c2 的 `write` 條件要求「the record is not acknowledged at that `seq`」，c3 的條件也成立。**規格未定**
+  答 `write` 還是 `done`。這和 `done` 是否提早結束 write window（a11）是同一個缺口。
 - 現在算出的 target 與 token 的不同、但平台還沒 raise 這筆紀錄時（例如 Knowledge Profile 的變更還沒
   走到這份文件），答案是 `discard`，「the record is offered again when it is still owed」。這份交付
   是否因此結束，**規格未定**。
@@ -535,7 +562,9 @@ stateDiagram-v2
 
 n2 的 `records` 是多少，**規格未定**。
 
-每一種回報都可以安全重送（§7.4 Reports「Every report is safe to resend.」）。`confirm` 的答案遺失時，
+`skipped`、`failed`、`working` 的結果，owner 都不需要再做什麼：`taken` 是記下了，`ignored` 是什麼都沒變，
+`refused`（s1）和 r4 一樣，是 owner 程式的錯誤，什麼都不變，紀錄仍欠。每一種回報都可以安全重送
+（§7.4 Reports「Every report is safe to resend.」）。`confirm` 的答案遺失時，
 用同一個 token 再問（§7.4 When the platform is down or a call is lost）。
 
 ### d. 宣告：Reset、Redo、平台的 restore、退役
@@ -565,19 +594,19 @@ n2 的 `records` 是多少，**規格未定**。
 | `restore not applied` | `KP_HANDOFF_DECLARATIONS` 的 `restore` 高於資料庫記下已套用的編號 | 本文的標籤 |
 | `retired` | 紀錄已移除 | 本文的標籤 |
 
-| # | 從 | 事件 | 到 | 規格 |
-|---|---|---|---|---|
-| d1 | `steady`、`raising` 或 `redo owed` | Reset 套用（`number` 較高） | `reset pending` | §7.4 Declarations「so the whole projection counts as reset at once and no judgment sees it half done」 |
-| d2 | `reset pending` | 再一次 Reset 套用 | `reset pending` | §7.4 The record「a fresh random value minted by each Reset」 |
-| d3 | `reset pending` | 每筆紀錄都在新 generation 下 ack 了（`reset_pending` 為 0）；從備份還原的團隊此時重新開放查詢端 | `steady` | §7.4 Declarations「reopens the query side when `reset_pending` (below) is 0」 |
-| d4 | `steady` | Redo 套用 | `raising` | §7.4 The record「A change that fans out, a Knowledge Profile change or a declared redo, is recorded first」 |
-| d5 | `raising` | `declare` 走完每份文件 | `redo owed` | §7.4 Declarations「the Documents a recorded Knowledge Profile change or redo has not reached yet」 |
-| d6 | `redo owed` | 每個 `redo` 交付都有了答案（`owed.redo` 為 0） | `steady` | §7.4 Declarations「a team that changes over waits for `raising` and `owed.redo` to be 0」 |
-| d7 | 任何 | 宣告的 `number` 等於上一次套用的，或較低 | 不變 | §7.4 Declarations「A lower number is `409` `DECLARATION_STALE` and changes nothing.」 |
-| d8 | 任何（除 `retired`） | 平台維運把 `restore` 提高到資料庫已套用的編號之上（資料庫還原的 runbook） | `restore not applied` | §7.4 Declarations「the runbook raises the number before the `api` starts on the restored database」 |
-| d9 | `restore not applied` | CronJob `kp-admission declare` 套用它 | `reset pending` | §7.4 Declarations「The CronJob `kp-admission declare` applies it every minute」 |
-| d10 | 任何（除 `retired`） | 平台維運宣告退役，沒有 Knowledge Profile 指名這個 projection | `retired` | §7.4 Declarations「The projection's records are removed」 |
-| d11 | 任何 | 宣告退役，但還有 Knowledge Profile 指名它 | 不變；這次執行記 log 並以 1 結束 | §7.4 Declarations「A retirement of a projection that a Knowledge Profile still names is not applied」 |
+| # | 從 | 事件 | 到 | 平台回答或顯示 | 規格 |
+|---|---|---|---|---|---|
+| d1 | `steady`、`raising` 或 `redo owed` | Reset 套用（`number` 較高） | `reset pending` | `200` `{"applied": true, "records"}`；summary 的 `declarations.reset` 是這個編號，`reset_pending` 大於 0 | §7.4 Declarations「so the whole projection counts as reset at once and no judgment sees it half done」 |
+| d2 | `reset pending` | 再一次 Reset 套用 | `reset pending` | 同 d1 | §7.4 The record「a fresh random value minted by each Reset」 |
+| d3 | `reset pending` | 每筆紀錄都在新 generation 下 ack 了（`reset_pending` 為 0）；從備份還原的團隊此時重新開放查詢端 | `steady` | summary 的 `reset_pending` 為 0 | §7.4 Declarations「reopens the query side when `reset_pending` (below) is 0」 |
+| d4 | `steady` | Redo 套用 | `raising` | `200` `{"applied": true, "records"}`；summary 的 `raising` 大於 0 | §7.4 The record「A change that fans out, a Knowledge Profile change or a declared redo, is recorded first」 |
+| d5 | `raising` | `declare` 走完每份文件 | `redo owed` | summary 的 `raising` 為 0，`owed.redo` 大於 0 | §7.4 Declarations「the Documents a recorded Knowledge Profile change or redo has not reached yet」 |
+| d6 | `redo owed` | 每個 `redo` 交付都有了答案（`owed.redo` 為 0） | `steady` | summary 的 `owed.redo` 為 0 | §7.4 Declarations「a team that changes over waits for `raising` and `owed.redo` to be 0」 |
+| d7 | 任何 | 宣告的 `number` 等於上一次套用的，或較低 | 不變 | 等於：`200`，`applied` 為 false；較低：`409` `DECLARATION_STALE` | §7.4 Declarations「A lower number is `409` `DECLARATION_STALE` and changes nothing.」 |
+| d8 | 任何（除 `retired`） | 平台維運把 `restore` 提高到資料庫已套用的編號之上（資料庫還原的 runbook） | `restore not applied` | `/handoff/v1/` 回 `503` `UNAVAILABLE`；`enforce` 不判定 | §7.4 Declarations「the runbook raises the number before the `api` starts on the restored database」 |
+| d9 | `restore not applied` | CronJob `kp-admission declare` 套用它 | `reset pending` | CronJob 印出 `{"applied", "records"}`；`restore` 不再高於已套用的編號，`503` 的條件不再成立 | §7.4 Declarations「The CronJob `kp-admission declare` applies it every minute」 |
+| d10 | 任何（除 `retired`） | 平台維運宣告退役，沒有 Knowledge Profile 指名這個 projection | `retired` | CronJob 印出 `{"applied", "records"}` | §7.4 Declarations「The projection's records are removed」 |
+| d11 | 任何 | 宣告退役，但還有 Knowledge Profile 指名它 | 不變 | 這次執行記 log 並以 1 結束 | §7.4 Declarations「A retirement of a projection that a Knowledge Profile still names is not applied」 |
 
 d1 到 d6 的狀態可以同時存在（例如 Reset 期間又宣告 Redo）；圖只畫單一路徑。`reset_pending` 對 Reset
 之後才建立的紀錄怎麼算，**規格未定**；這會影響 d3 什麼時候發生。
@@ -697,6 +726,38 @@ serve；一個已 `confirm`、還沒 ack 的寫入不算。readiness 不擋任�
 | x7 | `deleting` | Reset（判定之前） | `deleting`（重新等這個 projection） | §7.4 What a Source sees「The rows of a deletion not yet judged are F5's own case: its records are possibly held again, so its rows follow §5.5.」 |
 | x8 | `deleted` | Reset（判定之後） | `deleted` | §7.4 Declarations「A Document already shown `deleted` stays `deleted` to its Source while its removal is offered and confirmed again」 |
 
+圖裡的 x2 只畫了幾條常見的重算結果；x4 只畫在 `ready` 上，其他狀態相同。
+
+```mermaid
+stateDiagram-v2
+  state "not_ready" as notready
+  state "canonical_ready" as canonical
+  state "partially_ready" as partial
+  state "ready_stale" as stale
+  state "ready" as ready
+  state "deleting" as deleting
+  state "deleted" as deleted
+  [*] --> notready
+  notready --> canonical : x1
+  canonical --> partial : x2
+  canonical --> ready : x2
+  partial --> stale : x2
+  partial --> ready : x2
+  ready --> stale : x2
+  stale --> ready : x2
+  ready --> partial : x3
+  stale --> partial : x3
+  ready --> ready : x4
+  notready --> deleting : x5
+  canonical --> deleting : x5
+  partial --> deleting : x5
+  stale --> deleting : x5
+  ready --> deleting : x5
+  deleting --> deleted : x6
+  deleting --> deleting : x7
+  deleted --> deleted : x8
+```
+
 **e3. 一次刪除：`delete` request 與它的列**
 
 | # | 從 | 事件 | 到 | 規格 |
@@ -745,7 +806,9 @@ SDK 是這個 repo 的 `src/kp_sdk/`。owner 寫的程式只依賴 `kp_sdk.hando
 
 `kp_sdk.handoff` 的方法簽名定在 #407；簽名以下的 wire 會在 #413 換成規格 §7.4 的路由，簽名不變
 （模組 docstring：「everything below the method signatures may change, the signatures not」）。
-簽名和規格的差異列在下面的名稱對照表；#413 怎麼處理那些差異，**規格未定**，是 #413 的事。
+「簽名不變」是 docstring 的說法；規格的 `confirm` 答案帶 `write_within_s`、回報有逐項結果，這兩點
+SDK 現在的簽名放不下，和這句說法衝突。簽名和規格的差異列在下面的名稱對照表；#413 怎麼處理那些差異，
+**規格未定**，是 #413 的事。
 
 ### 你寫的：每個呼叫
 
