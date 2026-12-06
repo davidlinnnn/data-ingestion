@@ -1002,9 +1002,11 @@ in the bucket the deployment names. The path's `document_uid` only confirms
 that the revision is that Document's. An artifact read first reads the content
 object for its manifest, so it answers the content object's errors too, and
 each artifact read also reads and parses the whole content object (up to
-1.1 MB in #81's corpus; 23 to 39 MB measured for self-made English and Chinese
-Markdown at the 5 MB `main` limit with stand-in summaries, #402, after 88 to
-148 MB at the former 20 MB limit, #374; the real summary's share is #375's). The reads need `GetObject` on
+1.1 MB in #81's corpus; 22 to 37 MiB measured for self-made English and
+Chinese Markdown at the 5 MB `main` limit with stand-in summaries, 0.08 to
+0.11 s and about 90 to 110 MiB on the `api` pod per concurrent read, #402,
+after 88 to 148 MiB at the former 20 MB limit, #374; the real summary's share
+is #375's). The reads need `GetObject` on
 `documents/*/revisions/*` and `documents/*/items/*` (#78); storage that refuses
 it answers `403`, which counts as `STORAGE_UNAVAILABLE`, not as lost data.
 
@@ -1457,8 +1459,9 @@ and a 20 MB Markdown `main`'s budget became 4.1 to 11.1 hours (computed from
 Changed on 2026-12-06 (#402): the Markdown `main` limit is 5 MB (the user's
 ruling of 2026-12-06, replacing the 20 MB of 2026-12-05); at the limit a
 summary's budget is 1.1 to 2.9 hours over the ten shapes of
-[#402](../validation/402/README.md) (computed from 4.3 seconds a request at
-5 × 2²⁰ bytes, not measured).
+[#402](../validation/402/README.md) and 5.4 hours for the worst shape found
+(sections just above the size that gets a sentence), not a bound (computed
+from 4.3 seconds a request at 5 × 2²⁰ bytes, not measured).
 
 **Current attempt.** Run IDs cannot be ordered, so reports are ordered within
 one attempt only. The dispatcher records the run it started as the request's
@@ -2070,8 +2073,9 @@ keep their names.
     the ten Markdown shapes at the 5 MB `main` limit of
     [#402](../validation/402/README.md) 1.4 to 3.8 hours after its summary
     started (4,072 to 10,572 seconds of budget, 688 to 2,834 of overview share,
-    300 of slack; computed at the profile's `summary_s_per_request`, not
-    measured); the stall judgment (§7.2)
+    300 of slack), and 7.1 hours for the worst shape found there, which is not
+    a bound (computed at the profile's `summary_s_per_request`, not measured);
+    the stall judgment (§7.2)
     has no gauge of its own.
     Changed on 2026-12-06 (#389): both counted every request past the hour, so a
     large document running inside its own budget counted too.

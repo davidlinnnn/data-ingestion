@@ -21,14 +21,14 @@ import yaml
 from kp_canonicalization.methods import document_summary as ds
 from kp_canonicalization.methods.markdown_parse import parse
 from kp_canonicalization.stages.markdown import summary_document
-from kp_canonicalization.stages.summary import budgets
+from kp_canonicalization.stages.summary import CHUNKS_PER_CHILD, budgets
 
 HERE = Path(__file__).resolve().parent
 _spec = importlib.util.spec_from_file_location("run374", HERE.parent / "374/run.py")
 assert _spec and _spec.loader
 r374 = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(r374)
-r350, CHUNKS_PER_CHILD = r374.r350, 1000  # stages/summary.py
+r350 = r374.r350
 
 r374.HERE, r374.LIMIT, r374.API_PORT = HERE, 5 * 2**20, 8404
 r374.__file__ = __file__  # read_back starts its reader processes through this script
@@ -78,7 +78,7 @@ async def case(out, stack, client, name: str) -> dict:
 
 r374.case = case
 WARN_EVENTS, WARN_BYTES = r374.WARN_EVENTS, r374.WARN_BYTES
-POD_MIB = 7 * 1024  # the orchestration pod as #374 set it; #402 does not change it
+POD_MIB = r374.POD_MIB  # the orchestration pod as #374 set it; #402 does not change it
 
 
 def check(name: str, evidence: dict) -> list[str]:
@@ -101,8 +101,8 @@ def check(name: str, evidence: dict) -> list[str]:
         children = -(-chunks // CHUNKS_PER_CHILD) if chunks > CHUNKS_PER_CHILD else 0
         within("children", len(hist["children"]), children, children)
     within("orchestration peak MiB", evidence["peak_rss_mib"][f"{name}-orchestration"], 1, POD_MIB)
-    if "read_back" in evidence:
-        within("read back matches", evidence["read_back"]["matches"], 1, 1)
+    if name.endswith("single"):
+        within("read back matches", evidence.get("read_back", {}).get("matches", 0), 1, 1)
     if name.endswith("burst"):
         within("parses at once", evidence["most_at_once"]["parse"], 4, 4)
     return failures

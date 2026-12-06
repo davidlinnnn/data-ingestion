@@ -26,11 +26,12 @@ the requests the 5 MB shapes send (`shapes.py one`, the table `latency.py` reads
 stays 4.3 when the 5 MB figure is within 5 % of 4.3 (4.085 to 4.515 s) and only the comments
 change; otherwise the ticket stops and reports.
 
-## The ten shapes at 5 MB ([shapes.py](shapes.py))
+## The shapes at 5 MB ([shapes.py](shapes.py))
 
-#371's generator (`tests.summary.shaped`) at exactly 5,242,880 bytes, the ten shapes (English
-and Chinese; sections of about 1,200, 5,000, 20,000 and 100,000 characters, or no heading) and
-#396's "mixed". #396's tables were built at 20 × 10⁶ bytes, about 5 % below the 20 × 2²⁰ limit of
+#371's generator (`tests.summary.shaped`) at exactly 5,242,880 bytes: the ten shapes (English
+and Chinese; sections of about 1,200, 5,000, 20,000 and 100,000 characters, or no heading),
+#396's "mixed", and "short": sections just above the size that gets a sentence (500 characters in
+English, 180 in Chinese), the worst plan the sweep below found. #396's tables were built at 20 × 10⁶ bytes, about 5 % below the 20 × 2²⁰ limit of
 the time; this one is at the limit itself. The generator adds whole sections until it reaches
 the size, so a document can run past it by up to one section (about 300 KB, 6 %, for zh 100,000):
 the figures err high.
@@ -59,11 +60,15 @@ statement ([shapes-every.txt](shapes-every.txt), the case that makes a check's e
 | zh no headings | 964 | 5,784 / 794 | 964 / 1,088 | 147 / 207 | 577 / 794 | 5,571 (1.55) | 6,761 (1.88) | 15,072 / 15,072 |
 | en mixed | 905 | 8,385 / 1,356 | 908 / 1,207 | 222 / 347 | 880 / 1,356 | 6,681 (1.86) | 8,473 (2.35) | 14,588 / 14,588 |
 | zh mixed | 1,028 | 6,472 / 1,054 | 1,029 / 1,180 | 219 / 272 | 864 / 1,054 | 6,241 (1.73) | 7,711 (2.14) | 14,691 / 14,691 |
+| en short (500) | 689 | 31,073 / 4,231 | 1,944 / 2,463 | 555 / 1,066 | 2,215 / 4,231 | 15,174 (4.21) | 20,058 (5.57) | 15,323 / 17,612 |
+| zh short (180) | 918 | 39,456 / 5,334 | 2,468 / 3,158 | 901 / 1,342 | 3,595 / 5,334 | 19,352 (5.38) | 25,423 (7.06) | 15,363 / 17,168 |
 
 Over the ten shapes: 691 to 1,064 chunks; 4,140 to 15,960 planned chunk requests and 608 to
 2,603 overview requests; a budget of 1.13 to 2.94 hours and a due offset of 1.41 to 3.81 hours
-after the summary starts. Every request is within 20,000 estimated tokens (at most 17,082), the
-overview never sends more than planned, and every measured round count is within its bound
+after the summary starts. The two short shapes plan two to three times the requests of the ten:
+a budget of 4.21 and 5.38 hours, a due offset of 5.57 and 7.06 hours. On all fourteen rows every
+request is within 20,000 estimated tokens (at most 17,612), the overview never sends more than
+planned, and every measured round count is within its bound
 (zh 20,000 is the tight one, 1,028 against 1,032, as at 20 MB). The negative control (#371's: the
 1 MB file without headings, "every", with the full-text check unbounded) sends a request of
 384,956 estimated tokens, so the measurement sees an oversized one. The fakes' choice does not
@@ -72,6 +77,19 @@ change the rounds or the counts: the two runs' rounds tables are identical.
 Five of the ten shapes plan more than 1,000 chunks, so a 5 MB document can still run its
 chunks in two `summary_chunks` children, and every shape's summary can run past 30 minutes: the
 child workflows, the progress reports and `due_at` stay.
+
+### The ten shapes are not a bound ([sweep.txt](sweep.txt))
+
+The independent review of this ticket found that the end-to-end file below (#372's generator)
+already plans past the ten shapes, and that shorter sections plan far more. `shapes.py sweep`
+plans (no request sent) sections of 400 to 1,000 characters in English and 100 to 500 in Chinese.
+Below `MIN_SECTION_SIZE` (500, a CJK character weighing 4.5) a section gets no sentence and the
+plan is almost empty; just above it every section gets a sentence target, so a document of such
+sections plans the most requests per byte: in English 500 to 510 characters, a budget of 4.21
+hours and a due offset of 5.57; in Chinese 170 to 190 characters, **5.38 and 7.06 hours**. These
+are the worst found over the lengths tried, not a proven maximum: `planned()` depends on how
+sections pack into chunks and how the overview reduces, which gave no closed form within this
+ticket. The documents cite the ten shapes' range and this worst case beside it.
 
 ## Seconds per request on the 5 MB mix ([latency.txt](latency.txt))
 
@@ -92,9 +110,12 @@ rows); the weights are the requests each 5 MB shape sent.
 | zh 100000 | 4.04 | 2.85 | 6,020 | 5,357 | +12.4% |
 | zh none | 4.04 | 2.86 | 5,568 | 4,987 | +11.7% |
 | zh mixed | 4.02 | 2.82 | 6,244 | 5,515 | +13.2% |
+| en short | 3.75 | 2.85 | 15,175 | 12,268 | +23.7% |
+| zh short | 3.75 | 2.85 | 19,350 | 15,672 | +23.5% |
 
 The largest figure is **4.21 s** (the chunks of zh 20,000), the same as on the 20 MB mix: 2.1 %
-below 4.3, inside the rule's 5 %. `summary_s_per_request` stays 4.3; the comments in both draft
+below 4.3, inside the rule's 5 %; one value stays within #396's 25 % of each part's own figure
+(at most +23.7 %, the short shapes). `summary_s_per_request` stays 4.3; the comments in both draft
 profiles now say it holds on both mixes. The weights barely move because a shape's mix of map,
 verify and repair requests depends on its section length, not on the document's size.
 
@@ -116,6 +137,7 @@ covered by #374's runs at 20 MB and by `tests/test_markdown_workflow.py`; five o
 |---|---|---|---|---|
 | Outcome, document seconds | complete, 76.4 | complete, 106.0 | 4 × complete, 229 to 237 | 4 × complete, 376 |
 | Chunks / summary requests | 628 / 4,649 | 956 / 6,741 | 628 / 4,648 to 4,650 | 956 / 6,741 to 6,742 |
+| Plan: budget s (h) / due offset s (h) | 7,006 (1.95) / 9,065 (2.52) | 11,987 (3.33) / 15,783 (4.38) | as `single` | as `zh-single` |
 | prepare / parse / inventory / summary_sections s | 0.1 / 2.2 / 0.2 / 2.6 | 0.1 / 2.4 / 0.3 / 3.9 | 0.1 / 8.1 to 8.4 / 0.5 / 9.4 to 9.7 | 0.1 / 5.1 to 8.9 / 0.8 / 13.7 to 13.9 |
 | finalize s | 0.9 | 1.2 | 0.9 to 1.4 | 4.5 to 4.8 |
 | Most at once: prepare / parse / inventory / finalize | — | — | 4 / 4 / 3 / 1 | 4 / 4 / 4 / 4 |
@@ -153,13 +175,17 @@ peaked at 763 and 1,082 MiB. #374's figure was about 5.5 GiB.
 
 ## The polling time in the submission guide
 
-The guide's example is a 5 MB plain-text Markdown file: the budget 1.1 to 2.9 hours and `due_at`
-at most 3.81 hours after the summary starts (the table above, zh 1,200). Before the summary the
-request may wait for its start up to `start_deadline_s`, 1,800 s (admission spec §7.3, the PROD
-burst's wait); the stages before and after the summary took at most 24 s and 5 s here, four at
-once. 3.81 + 0.5 h + under a minute is about 4.3 hours; the guide says to allow 5 hours, which
-leaves about 40 minutes for a worker that is busy with other documents (#396's 15 hours at
-20 MB left about 25 minutes over the same sum).
+The guide's example is a 5 MB plain-text Markdown file. Its figures: the budget is 1.1 to 2.9
+hours over the ten shapes and 5.4 hours for the worst shape found; `due_at` comes 1.4 to 3.8 hours
+after the summary starts over the ten shapes and 7.06 hours for the worst found (the tables above;
+the end-to-end Chinese file plans 4.38). The stages before and after the summary took at most
+24 s and 5 s here, four at once; image enrichment runs beside the summary. Before its start a
+request waits in the queue: usually within the 1,800 s of `start_deadline_s`, past which the
+document shows `progress_stalled` (admission spec §7.2 and §7.3; that is the stall judgment's
+deadline, not a bound on the wait). 7.06 + 0.5 h + under a minute is about 7.6 hours; the guide
+says to allow 8 hours, and past that to read the document's `attention`: without
+`progress_stalled` the request is still running normally. #396's 15 hours at 20 MB rested on the
+ten shapes alone (14.1 hours), the same method this ticket found short.
 
 ## Checks
 
@@ -180,5 +206,6 @@ scripts/heavy-lock 402-e2e -- .venv/bin/python docs/validation/402/e2e.py OUT si
 .venv/bin/python docs/validation/374/artifact_parse.py PART_FILE CONTENT_SHA256
 PYTHONPATH=. uv run --frozen python docs/validation/402/shapes.py one > docs/validation/402/shapes-one.txt     # about 1 minute
 PYTHONPATH=. uv run --frozen python docs/validation/402/shapes.py every > docs/validation/402/shapes-every.txt
+PYTHONPATH=. uv run --frozen python docs/validation/402/shapes.py sweep > docs/validation/402/sweep.txt
 uv run --frozen python docs/validation/396/latency.py DATA docs/validation/402/shapes-one.txt > docs/validation/402/latency.txt   # #375's DATA
 ```
