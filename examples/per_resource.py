@@ -24,6 +24,7 @@ with workflow.unsafe.imports_passed_through():
 
 TAKE = 50
 WINDOW_PASSED = "WRITE_WINDOW_PASSED"  # the write could not start in time: offered again (B6)
+RUN_CHANGED = "RUN_CHANGED"  # the run changed twice while it rendered: the next run takes it
 
 
 @dataclass(frozen=True)
@@ -156,10 +157,16 @@ class WikiActivities:
         let_through = [(w, c) for w, c in asked if c.answer is Answer.WRITE]
         await self.handoff.done([w for w, _ in let_through if w.uid not in new])  # held
         fresh = [(w, c) for w, c in let_through if w.uid in new]
+        if fresh and len(fresh) < len(new):  # some not let through: pages without them, ask again
+            pages = await asyncio.to_thread(render, before | {w.uid: new[w.uid] for w, _ in fresh})
+            again = zip(fresh, await self.handoff.confirm([w for w, _ in fresh]), strict=True)
+            kept = [(w, c) for (w, _), c in again if c.answer is Answer.WRITE]
+            if len(kept) < len(fresh):  # changed again: no third render
+                await self.handoff.failed([w for w, _ in kept], RUN_CHANGED)
+                kept = []
+            fresh = kept
         if fresh:  # a failed one keeps its old content on the pages (D2)
             written = {w.uid: new[w.uid] for w, _ in fresh}
-            if len(written) < len(new):  # some not let through: the pages leave them out
-                pages = await asyncio.to_thread(render, before | written)
             args = (resource_id, written, pages, [c for _, c in fresh])
             published = await asyncio.to_thread(self.wiki.publish, *args)
             await self.report([w for w, _ in fresh], published)  # what the pages reflect (D1′)

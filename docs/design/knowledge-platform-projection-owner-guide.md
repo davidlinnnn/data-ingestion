@@ -908,8 +908,9 @@ owner abandons the write」。`Confirmation.time_left()` 在呼叫的當下算�
   `write_window_s`。
 - **在儲存開啟寫入交易的那一刻讀 `time_left()`**，在排隊等執行緒之後，不是在排隊之前：把它當作交易的
   逾時，寫入要嘛在期限內落地，要嘛不落地。範例把 `Confirmation` 交給儲存的寫入，由它在交易開始時讀。
-- 讀到不足 1 秒：什麼都不寫，回報 `failed`，原因 `WRITE_WINDOW_PASSED`。Source 的列看得到原因，平台照
-  失敗的間隔再交，一次比一次長（B6）。
+- 讀到不足 1 秒：什麼都不寫，回報 `failed`，原因 `WRITE_WINDOW_PASSED`。回報到達時 window 還開著，
+  Source 的列看得到這個原因，平台照失敗的間隔再交，一次比一次長（B6）；window 已經結束時，那份交付已經
+  以逾期結束，這個 `failed` 被 `ignored`、原因不留下，紀錄照樣再交。
 - 平台回答時 `write_within_s` 就是 0 的 `write`，兩個實作都回成 `Answer.DISCARD`：那段時間裡什麼都寫
   不進去。`WRITE` 到寫入時仍可能沒有時間（重送、答案來得慢），所以時間一律在寫入時讀。`discard` 與
   `done` 的 `time_left()` 永遠是 0。
@@ -1009,10 +1010,16 @@ owner abandons the write」。`Confirmation.time_left()` 在呼叫的當下算�
         let_through = [(w, c) for w, c in asked if c.answer is Answer.WRITE]
         await self.handoff.done([w for w, _ in let_through if w.uid not in new])  # held
         fresh = [(w, c) for w, c in let_through if w.uid in new]
+        if fresh and len(fresh) < len(new):  # some not let through: pages without them, ask again
+            pages = await asyncio.to_thread(render, before | {w.uid: new[w.uid] for w, _ in fresh})
+            again = zip(fresh, await self.handoff.confirm([w for w, _ in fresh]), strict=True)
+            kept = [(w, c) for (w, _), c in again if c.answer is Answer.WRITE]
+            if len(kept) < len(fresh):  # changed again: no third render
+                await self.handoff.failed([w for w, _ in kept], RUN_CHANGED)
+                kept = []
+            fresh = kept
         if fresh:  # a failed one keeps its old content on the pages (D2)
             written = {w.uid: new[w.uid] for w, _ in fresh}
-            if len(written) < len(new):  # some not let through: the pages leave them out
-                pages = await asyncio.to_thread(render, before | written)
             args = (resource_id, written, pages, [c for _, c in fresh])
             published = await asyncio.to_thread(self.wiki.publish, *args)
             await self.report([w for w, _ in fresh], published)  # what the pages reflect (D1′)
@@ -1021,8 +1028,10 @@ owner abandons the write」。`Confirmation.time_left()` 在呼叫的當下算�
 ```
 
 頁在 `confirm` 之前就生成好：昂貴的工作都在 `confirm` 之前，window 裡只有儲存的寫入，而且這次寫入要放得進
-`write_window_s`。有文件沒被放行時，從被放行的那幾份重新生成頁，不再為其他文件問 `confirm`（它們的
-window 已經開了）。一次發布寫進好幾份文件，期限取它們最短的 `time_left()`，由儲存在交易開始時讀；不足
+`write_window_s`。有文件沒被放行時，從被放行的那幾份重新生成頁，再為它們問一次 `confirm`，把新的答案
+交給發布：window 還開著的 token 得到剩下的時間，window 已經結束的照一般 token 判定，可以再得到 `write` 與
+新的 window（§7.4 Confirmations）。第二次沒得到 `write` 的丟掉；只要有丟掉的，就不再生成第三次，其餘的
+這次回報 `failed`，原因 `RUN_CHANGED`，留給下一次生成。一次發布寫進好幾份文件，期限取它們最短的 `time_left()`，由儲存在交易開始時讀；不足
 1 秒就整次不發布，那幾份回報 `failed`（`WRITE_WINDOW_PASSED`）。移除也一樣：頁先從去掉那份文件的內容
 生成，再 `confirm`、再寫。範例對讀內容失敗（`PlatformError`）回報
 `failed`，符合 G2；內容讀取回 `410` 時 target 已經變了，那個 `failed` 會被 `ignored`（規格 §5.9 的表）。

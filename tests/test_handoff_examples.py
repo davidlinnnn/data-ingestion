@@ -284,6 +284,7 @@ async def test_a_write_queued_behind_a_busy_thread_past_its_window_is_abandoned(
         fake.go.set()
         await writing
     assert index.entries == {} and fake.reports == ["WRITE_WINDOW_PASSED"]
+    assert fake.status("d1", "r1") == Row("waiting")  # the window ended first: the offer expired
 
 
 def slow(clock: Clock, render: Callable) -> Callable:
@@ -419,3 +420,52 @@ def test_the_owner_guides_code_is_the_code_ci_runs():
     sources = [p.read_text() for p in [*RUN, Path(__file__)]]
     assert len(blocks) == 3
     assert [b for b in blocks if not any(b in s for s in sources)] == []
+
+
+def slow_second(clock: Clock, render: Callable, meanwhile: Callable | None = None) -> Callable:
+    """Page generation whose second call, the pages without what was not let through, takes
+    twice the write window; `meanwhile` runs during it."""
+    calls = []
+
+    def rendering(entries):
+        calls.append(entries)
+        if len(calls) == 2:
+            clock.now += 2 * WINDOW
+            if meanwhile:
+                meanwhile()
+        return render(entries)
+
+    return rendering
+
+
+async def test_a_slow_second_render_asks_again_and_publishes_what_was_let_through(
+    handoff, source, clock, monkeypatch
+):
+    rendering = slow_second(clock, examples.per_resource.render)
+    monkeypatch.setattr(examples.per_resource, "render", rendering)
+    wiki = Wiki()
+    await source.publish("d1", "r1", "crv-1", b"d1 first")
+    await source.publish("d2", "r1", "crv-1", b"d2 first")
+    batch = [Taken(w, 0.0) for w in await handoff.take(2)]
+    await source.publish("d2", "r1", "crv-2", b"d2 second")  # d2's offer ends: not let through
+    await WikiActivities(handoff, wiki).generate("r1", batch)
+    assert wiki.pages[("r1", "overview")] == "d1 first"
+    source.expect_fake_view("d1", "r1", "done")
+    assert source.owed(await handoff.take()) == [("d2", Kind.UPDATE, "crv-2")]  # d1 acknowledged
+
+
+async def test_a_run_that_changes_again_while_it_renders_is_left_to_the_next_run(monkeypatch):
+    clock = Clock()
+    fake, wiki = FakePlatform(wait=WAIT, write_within=WINDOW, now=clock), Wiki()
+    for uid in ("d1", "d2", "d3"):
+        fake.publish(uid, "r1", "crv-1", f"{uid} first".encode())
+    batch = [Taken(w, 0.0) for w in await fake.take(3)]
+    fake.publish("d3", "r1", "crv-2", b"d3 second")  # not let through at the first ask
+
+    def change_d2() -> None:
+        fake.publish("d2", "r1", "crv-2", b"d2 second")  # not let through at the second
+
+    rendering = slow_second(clock, examples.per_resource.render, change_d2)
+    monkeypatch.setattr(examples.per_resource, "render", rendering)
+    await WikiActivities(fake, wiki).generate("r1", batch)
+    assert wiki.pages == {} and fake.status("d1", "r1") == Row("failed", reason="RUN_CHANGED")
