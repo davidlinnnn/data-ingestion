@@ -38,8 +38,8 @@ class Entry:
 
 
 class Index:
-    """Stand-in for your own store. Give its write transaction a timeout shorter than the time
-    `confirm` lets a write through."""
+    """Stand-in for your own store. A write takes the time `confirm` left it as its transaction
+    timeout, so it lands by then or not at all; this stand-in writes at once."""
 
     def __init__(self) -> None:
         self.entries: dict[str, Entry] = {}
@@ -49,10 +49,10 @@ class Index:
         self.reads += 1
         return self.entries.get(uid)
 
-    def put(self, uid: str, entry: Entry) -> None:
+    def put(self, uid: str, entry: Entry, timeout: float) -> None:
         self.entries[uid] = entry
 
-    def delete(self, uid: str, resource_id: str) -> None:
+    def delete(self, uid: str, resource_id: str, timeout: float) -> None:
         held = self.entries.get(uid)
         if held and held.resource_id == resource_id:  # a move leaves the new Resource's entry
             del self.entries[uid]
@@ -79,19 +79,23 @@ class IndexActivities:
             work.resource_id,
             work.canonical_revision_id,
         )
-        if same and work.kind != Kind.REDO:
-            await self.handoff.done([work])  # offered again: one read, no costly work (A2)
+        if same and work.kind != Kind.REDO:  # offered again: one read, no costly work (A2)
+            if await self.handoff.confirm([work]) == [Answer.WRITE]:  # held already: ask first
+                await self.handoff.done([work])
             return
         served = await self.handoff.content(work.uid, work.canonical_revision_id)
         vector = await asyncio.to_thread(embed, served.body.decode())  # off the event loop
-        if await self.handoff.confirm([work]) == [Answer.WRITE]:  # else expired, or done
-            self.index.put(work.uid, Entry(work.resource_id, work.canonical_revision_id, vector))
+        [answer] = await self.handoff.confirm([work])
+        if answer == Answer.WRITE and answer.write_within > 0:  # else drop it, report nothing
+            entry = Entry(work.resource_id, work.canonical_revision_id, vector)
+            self.index.put(work.uid, entry, timeout=answer.write_within)
             await self.handoff.done([work])
 
     @activity.defn
     async def remove(self, work: Work) -> None:
-        if await self.handoff.confirm([work]) == [Answer.WRITE]:
-            self.index.delete(work.uid, work.resource_id)
+        [answer] = await self.handoff.confirm([work])
+        if answer == Answer.WRITE and answer.write_within > 0:
+            self.index.delete(work.uid, work.resource_id, timeout=answer.write_within)
             await self.handoff.done([work])  # every copy you hold is cleared (C0)
 
     @activity.defn

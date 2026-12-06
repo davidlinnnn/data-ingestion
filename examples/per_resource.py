@@ -56,8 +56,9 @@ class Entry:
 
 
 class Wiki:
-    """Stand-in for your own store: what each Document gave, and the pages made from it. Give
-    its write transaction a timeout shorter than the time `confirm` lets a write through."""
+    """Stand-in for your own store: what each Document gave, and the pages made from it. A write
+    takes the time `confirm` left it as its transaction timeout, so it lands by then or not at
+    all; this stand-in writes at once."""
 
     def __init__(self) -> None:
         self.entries: dict[tuple[str, str], Entry] = {}  # (resource_id, uid)
@@ -66,12 +67,14 @@ class Wiki:
     def held(self, resource_id: str) -> dict[str, Entry]:
         return {uid: e for (r, uid), e in self.entries.items() if r == resource_id}
 
-    def publish(self, resource_id: str, new: dict[str, Entry], pages: dict[str, str]) -> None:
+    def publish(
+        self, resource_id: str, new: dict[str, Entry], pages: dict[str, str], timeout: float
+    ) -> None:
         for uid, entry in new.items():
             self.entries[(resource_id, uid)] = entry
         self.pages.update({(resource_id, name): text for name, text in pages.items()})
 
-    def remove(self, resource_id: str, uid: str) -> None:
+    def remove(self, resource_id: str, uid: str, timeout: float) -> None:
         self.entries.pop((resource_id, uid), None)
         pages = render(self.held(resource_id))
         self.pages.update({(resource_id, name): text for name, text in pages.items()})
@@ -101,8 +104,9 @@ class WikiActivities:
 
     @activity.defn
     async def remove(self, work: Work) -> None:
-        if await self.handoff.confirm([work]) == [Answer.WRITE]:
-            self.wiki.remove(work.resource_id, work.uid)
+        [answer] = await self.handoff.confirm([work])
+        if answer == Answer.WRITE and answer.write_within > 0:  # else drop it, report nothing
+            self.wiki.remove(work.resource_id, work.uid, timeout=answer.write_within)
             await self.handoff.done([work])  # every copy you hold is cleared (C0)
 
     @activity.defn
@@ -129,15 +133,20 @@ class WikiActivities:
                 missing.append(t.work)
                 continue
             new[t.work.uid] = Entry(revision, text)
-        writing = [w for w in works if w.uid in new]
-        answers = await self.handoff.confirm(writing)
-        confirmed = [w for w, a in zip(writing, answers, strict=True) if a == Answer.WRITE]
-        written = {w.uid: new[w.uid] for w in confirmed}  # failed ones keep old content (D2)
-        self.wiki.publish(resource_id, written, render(before | written))
-        # Only what the published pages reflect is acknowledged (D1′).
-        await self.handoff.done(held_already + confirmed)
-        await self.handoff.failed(unreadable, "UNREADABLE")
-        await self.handoff.failed(missing, "CONTENT_MISSING")
+        writing = [w for w in works if w.uid in new] + held_already  # held ones ask first too
+        answers = await self.handoff.confirm(writing) if writing else []
+        let_through = [(w, a) for w, a in zip(writing, answers, strict=True) if a == Answer.WRITE]
+        let_through = [(w, a) for w, a in let_through if a.write_within > 0]  # 0: no time left
+        if let_through:  # a failed one keeps its old content on the pages (D2)
+            confirmed = [w for w, _ in let_through]
+            written = {w.uid: new[w.uid] for w in confirmed if w.uid in new}
+            within = min(a.write_within for _, a in let_through)
+            self.wiki.publish(resource_id, written, render(before | written), timeout=within)
+            await self.handoff.done(confirmed)  # only what the published pages reflect (D1′)
+        if unreadable:
+            await self.handoff.failed(unreadable, "UNREADABLE")
+        if missing:
+            await self.handoff.failed(missing, "CONTENT_MISSING")
 
     @activity.defn
     async def give_up(self, works: list[Work], reason: str) -> None:

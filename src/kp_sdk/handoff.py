@@ -8,28 +8,31 @@ by one with their Resource; a report takes any number of them, so a Resource run
 Documents together at its end (D1, D1′).
 
 Every store write, an update or a removal, follows a `confirm` that answers `write` (#406, the
-user's F1 ruling of 2026-12-06), and lands within the confirmed time or is abandoned.
+user's F1 ruling of 2026-12-06), and lands within the answer's `write_within` seconds or is
+abandoned. A store that already holds the revision still asks first, then reports `done`
+(admission spec §7.4 Reports): a `done` with no write let through for that offer is refused.
 
 Obligations that stay with the owner: a Document offered again costs one read of the owner's
 store (A2), unless the offer is a REDO; an acknowledged removal means every copy the team holds
 is cleared (C0); the wait configured for the projection covers the owner's batching (D3); a
-late publish never puts a removed Document back on a page (F2). A team declares "redo
-everything" or "acknowledgements void, offer everything again" by an API call with a number it
-increments (F7a); #408 specifies the endpoint and its fields, and the implementation ticket it
-opens adds the call here.
+late publish never puts a removed Document back on a page (F2). A team declares a Redo or a
+Reset with an integer it raises each time (F7a), not from its processing code.
 
-The wire is #406's and #408's: everything below the method signatures may change, the
-signatures not. This module depends on the standard library only, so a Temporal workflow can
-load `Work`.
+The wire is admission spec §7.4's; `kp_sdk.handoff_client.HandoffClient` speaks it and
+`kp_sdk.fake_platform.FakePlatform` keeps the same rules in memory. This module depends on the
+standard library only, so a Temporal workflow can load `Work`.
 """
 
+import logging
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from enum import StrEnum
-from typing import TYPE_CHECKING, Protocol
+from typing import TYPE_CHECKING, ClassVar, Protocol
 
 if TYPE_CHECKING:
     from kp_sdk.projection import Served
+
+log = logging.getLogger(__name__)
 
 
 class Kind(StrEnum):
@@ -42,12 +45,23 @@ class Kind(StrEnum):
     BULK = "bulk"  # acknowledgements declared void, or this projection's first fill (B3′, E4)
 
 
-class Answer(StrEnum):
-    """`confirm`'s answer for one Document."""
+@dataclass(frozen=True)
+class Answer:
+    """`confirm`'s answer for one Document, compared by `value` alone: `Answer.WRITE`, write it
+    now and report it; `Answer.DISCARD`, the target changed, the projection was reset or another
+    worker writes it: drop the work, report nothing; `Answer.DONE`, already acknowledged: report
+    nothing. `write_within` is the seconds left from the moment `confirm` returned: the write
+    lands by then or is abandoned, and 0 (always so for `discard` and `done`) leaves no time."""
 
-    WRITE = "write"  # write it now, within the confirmed time, then report it
-    DISCARD = "discard"  # this offer expired or was superseded: drop the work, report nothing
-    DONE = "done"  # already written and acknowledged: report nothing
+    value: str  # write, discard, done
+    write_within: float = field(default=0.0, compare=False)
+
+    WRITE: ClassVar["Answer"]
+    DISCARD: ClassVar["Answer"]
+    DONE: ClassVar["Answer"]
+
+
+Answer.WRITE, Answer.DISCARD, Answer.DONE = Answer("write"), Answer("discard"), Answer("done")
 
 
 @dataclass(frozen=True)
@@ -61,6 +75,42 @@ class Work:
     kind: Kind
     canonical_revision_id: str | None
     _handle: str = field(default="", repr=False, compare=False)  # opaque; the wire's (#406)
+
+
+@dataclass(frozen=True)
+class Refused:
+    """A report the platform refused: `UNCONFIRMED`, a `done` with no write let through for that
+    offer, or `REMOVAL_NOT_SKIPPABLE`. A defect in the owner's program, or a report overtaken by
+    a newer write: it changes nothing, and the Document is offered again (§7.4 Reports)."""
+
+    work: Work
+    reason: str
+
+
+@dataclass(frozen=True)
+class Declared:
+    """A declaration's answer: `applied`, with the records it affects, or not, for the integer
+    last applied."""
+
+    applied: bool
+    records: int
+
+
+@dataclass(frozen=True)
+class Summary:
+    """The projection's handoff as the platform holds it (§7.4 Declarations): the records owed
+    by kind (`removal`, `update`, `redo`, `bulk`); `raising`, Documents a recorded Knowledge
+    Profile change or Redo has not reached yet; `reset_pending`, records not acknowledged since
+    the last Reset; `redo_count`, what a Redo declared now would affect; the integer last applied
+    of each declaration (`reset`, `redo`); and the projection's `configured` values (`wait_s`,
+    `removal_wait_s`, `write_window_s`)."""
+
+    owed: dict[str, int]
+    raising: int
+    reset_pending: int
+    redo_count: int
+    declarations: dict[str, int]
+    configured: dict[str, int]
 
 
 @dataclass(frozen=True)
@@ -90,24 +140,26 @@ class Handoff(Protocol):
         ...
 
     async def confirm(self, works: Sequence[Work]) -> list[Answer]:
-        """One answer per Work, in order; ask right before the store write, removal included.
-        After `write` the write lands within the confirmed time, a value the projection is
-        configured with, or is abandoned; `working` does not extend that time."""
+        """One answer per Work, in order; ask right before the store write, removal included,
+        and also when the store already holds the revision. After `write` the write lands
+        within the answer's `write_within` or is abandoned; `working` does not extend it."""
         ...
 
-    async def done(self, works: Sequence[Work]) -> None:
-        """Each written after `confirm` (what is published reflects it, D1′), or each removal
-        cleared from every copy (C0). This is the acknowledgement (B4)."""
+    async def done(self, works: Sequence[Work]) -> list[Refused]:
+        """Each written after `confirm` answered `write` for it (what is published reflects it,
+        D1′), or each removal cleared from every copy (C0). This is the acknowledgement (B4).
+        Returns the refused ones, also logged at WARNING; an empty list sends nothing."""
         ...
 
-    async def skipped(self, works: Sequence[Work], reason: str, cause: str) -> None:
+    async def skipped(self, works: Sequence[Work], reason: str, cause: str) -> list[Refused]:
         """Each is deliberately not written; an acknowledgement too. `cause` names who acts,
-        such as `source`."""
+        such as `source`. A removal cannot be skipped. Returns the refused ones, as `done`."""
         ...
 
-    async def failed(self, works: Sequence[Work], reason: str) -> None:
+    async def failed(self, works: Sequence[Work], reason: str) -> list[Refused]:
         """Each failed for `reason`, the owner's own word; offered again later, each time
-        after a longer interval (B6). An old revision may stay published (D2)."""
+        after a longer interval (B6). An old revision may stay published (D2). Returns the
+        refused ones, as `done`."""
         ...
 
     async def working(
@@ -116,3 +168,37 @@ class Handoff(Protocol):
         """Each is still in progress: not offered again for another wait (B5). The Source
         sees `stage` and `progress`."""
         ...
+
+    async def declare_reset(self, n: int) -> Declared:
+        """Reset (B3′, F8): every acknowledgement of the projection is void, and every
+        Document, removals included, is offered again. For a store restored from a backup, and
+        for acknowledgements a program error made untrue, once it is fixed. `n` is the team's
+        integer for its Resets, from 1, raised each time: the same again is not applied, a lower
+        one raises PlatformError `DECLARATION_STALE` (409)."""
+        ...
+
+    async def declare_redo(self, n: int) -> Declared:
+        """Redo (C6): every Document whose target is a revision is offered again as REDO; the
+        acknowledgements stay true and no removal is offered again. Deploy the new program
+        first. `n` as for `declare_reset`, counted apart."""
+        ...
+
+    async def get_summary(self) -> Summary:
+        """The projection's handoff as the platform holds it; changes nothing."""
+        ...
+
+
+def _check(works: Sequence[Work]) -> None:
+    if any(not work._handle for work in works):
+        raise ValueError("Report each Work as take gave it, not one built by the owner.")
+
+
+def _refused(works: Sequence[Work], reasons: Sequence[str | None]) -> list[Refused]:
+    """The refused reports, each logged with the record's identifiers, never its token."""
+    refused = [Refused(w, r) for w, r in zip(works, reasons, strict=True) if r is not None]
+    for r in refused:
+        log.warning(
+            "report refused: %s document_uid=%s resource_id=%s canonical_revision_id=%s kind=%s",
+            r.reason, r.work.uid, r.work.resource_id, r.work.canonical_revision_id, r.work.kind,
+        )  # fmt: skip
+    return refused
