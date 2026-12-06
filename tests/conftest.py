@@ -17,6 +17,10 @@ from tests.vlm import canned_vlm
 
 DEV_PROFILE = Path(__file__).parent / "profiles" / "paper-pdf-dev.yaml"
 
+# `postgres` for every test that needs the platform's database; `handoff` and `source`, on the
+# fake and on the api
+pytest_plugins = ["tests.admission.database", "tests.handoff_sides"]
+
 
 @pytest.fixture
 def root_logging(monkeypatch):

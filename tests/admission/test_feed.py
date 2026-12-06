@@ -12,7 +12,7 @@ import pytest
 from prometheus_client import REGISTRY
 
 from kp_admission import feed
-from tests.admission.conftest import TEMPLATE
+from tests.admission.database import TEMPLATE
 from tests.admission.support import revision
 
 pytestmark = pytest.mark.docker
