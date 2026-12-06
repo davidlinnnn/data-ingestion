@@ -1,7 +1,9 @@
-# Processing Profile markdown@1 (#350, #355; Markdown profile design §5 to §8, §11; ADR-0010). A
-# file in this directory on `dev` is released and immutable: any change to a method, a component,
-# the method set or `runtime` is a new markdown@N file (README.md). Its content is the draft's,
-# tests/profiles/markdown-dev.yaml, as of its release.
+# Processing Profile markdown@1 (#350, #355; Markdown profile design §5 to §8, §10, §11;
+# ADR-0010). A file in this directory on `dev` is released and immutable: any change to a method,
+# a component, the method set or `runtime` is a new markdown@N file (README.md). As in
+# paper-pdf@1, it names the company VLM (design §10). The DEV profile
+# tests/profiles/markdown-dev.yaml differs only in that component (the DEV model) and in
+# status_report_budget_s (1 s).
 profile: markdown@1
 status_rule: v1
 queues: [orchestration, inference, vlm, summary]
@@ -12,9 +14,9 @@ methods:
   picture-ocr@1:
     components: [rapidocr-ppocrv6-small]
   standalone-picture-interpretation@1:
-    components: [anthropic/claude-sonnet-5-5]
+    components: [company-vlm/Qwen3.8-27B]
   document-summary@3:
-    components: [anthropic/claude-sonnet-5-5]
+    components: [company-vlm/Qwen3.8-27B]
   # markdown-mapping runs its check_content and finalize its incomplete(): listed so that a
   # change to it needs a new version of this profile (#57 M2).
   canonical-mapping@1:
@@ -69,4 +71,4 @@ runtime:
   # Design §8: main file 5 MB (#402, 5 x 2^20 bytes, as the platform API counts its 50 MB),
   # 100 distinct images, 20 million pixels (C2's starting values).
   preflight: {max_bytes: 5242880, max_images: 100, max_image_pixels: 20000000}
-  status_report_budget_s: 1
+  status_report_budget_s: 60
