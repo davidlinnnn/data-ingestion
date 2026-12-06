@@ -253,6 +253,11 @@ async def test_a_stopped_run_is_resumed_and_each_record_is_offered_once(conn, mo
         with pytest.raises(RuntimeError):
             await run(conn, now)
     assert (await handoff_declare.summary(conn, WIKI, now)).raising == 2
+    await gauges.observe(conn)
+    last_run = {"job": "declare"}
+    assert (
+        REGISTRY.get_sample_value("kp_admission_job_last_run_timestamp_seconds", last_run) is None
+    )
     walked = []
     real_raise = handoff.raise_document
 
