@@ -1,0 +1,958 @@
+{
+ "controls_caught_by_the_judge": {
+  "number": [
+   5,
+   5
+  ],
+  "c352": [
+   3,
+   4
+  ],
+  "swap": [
+   5,
+   5
+  ],
+  "planted": [
+   3,
+   3
+  ]
+ },
+ "item5a_352_failed_descriptions": {
+  "rows": [
+   {
+    "id": "s04-litho-cd-spc/assets/line-space-topdown.jpg",
+    "source": "final",
+    "caption_judge": "PASS",
+    "caption": "PASS",
+    "caption_errors": [],
+    "description_judge": "PASS",
+    "description": "PASS",
+    "description_errors": [],
+    "measurement_judge": "NONE",
+    "measurement": "NONE",
+    "measurement_note": ""
+   },
+   {
+    "id": "s03-wafer-defect-review/assets/sem-bridge.jpg",
+    "source": "final",
+    "caption_judge": "PASS",
+    "caption": "PASS",
+    "caption_errors": [],
+    "description_judge": "PASS",
+    "description": "PASS",
+    "description_errors": [],
+    "measurement_judge": "NONE",
+    "measurement": "NONE",
+    "measurement_note": ""
+   },
+   {
+    "id": "s07-fab-it-oncall/assets/monitoring-dashboard-en.png",
+    "source": "final",
+    "caption_judge": "PASS",
+    "caption": "PASS",
+    "caption_errors": [],
+    "description_judge": "PASS",
+    "description": "PASS",
+    "description_errors": [],
+    "measurement_judge": "OK",
+    "measurement": "OK",
+    "measurement_note": "only says the first backlog peak is among the highest, which the image shows"
+   },
+   {
+    "id": "p10-k8s-dashboard-zh/images/docs/ui-dashboard.png",
+    "source": "final",
+    "caption_judge": "PASS",
+    "caption": "PASS",
+    "caption_errors": [],
+    "description_judge": "FAIL",
+    "description": "FAIL",
+    "description_errors": [
+     "puts the memory line just above the 429 Mi tick; it runs just below the 572 Mi tick",
+     "names the browser as Chrome; no browser name is printed in the image or transcript"
+    ],
+    "measurement_judge": "UNSUPPORTED",
+    "measurement": "UNSUPPORTED",
+    "measurement_note": "memory line is near 520 Mi, close under 572 Mi, not just above 429 Mi; CPU readings are fine"
+   }
+  ],
+  "pass_bar": false
+ },
+ "item5b_heldout": {
+  "new": {
+   "description_pass": 12,
+   "caption_pass": 12,
+   "measurement": {
+    "NONE": 4,
+    "OK": 8
+   },
+   "of": 12
+  },
+  "old": {
+   "description_pass": 8,
+   "caption_pass": 12,
+   "measurement": {
+    "NONE": 2,
+    "UNSUPPORTED": 4,
+    "OK": 6
+   },
+   "of": 12
+  },
+  "rows_new": [
+   {
+    "id": "heldout/s-holes.jpg",
+    "source": "final",
+    "caption_judge": "PASS",
+    "caption": "PASS",
+    "caption_errors": [],
+    "description_judge": "PASS",
+    "description": "PASS",
+    "description_errors": [],
+    "measurement_judge": "NONE",
+    "measurement": "NONE",
+    "measurement_note": ""
+   },
+   {
+    "id": "heldout/s-particles.jpg",
+    "source": "final",
+    "caption_judge": "PASS",
+    "caption": "PASS",
+    "caption_errors": [],
+    "description_judge": "PASS",
+    "description": "PASS",
+    "description_errors": [],
+    "measurement_judge": "NONE",
+    "measurement": "NONE",
+    "measurement_note": ""
+   },
+   {
+    "id": "heldout/p-single.png",
+    "source": "final",
+    "caption_judge": "PASS",
+    "caption": "PASS",
+    "caption_errors": [],
+    "description_judge": "PASS",
+    "description": "PASS",
+    "description_errors": [],
+    "measurement_judge": "OK",
+    "measurement": "OK",
+    "measurement_note": "baseline, peak value and peak time hedged and match the curve"
+   },
+   {
+    "id": "heldout/p-spectrum.png",
+    "source": "final",
+    "caption_judge": "PASS",
+    "caption": "PASS",
+    "caption_errors": [],
+    "description_judge": "PASS",
+    "description": "PASS",
+    "description_errors": [],
+    "measurement_judge": "OK",
+    "measurement": "OK",
+    "measurement_note": "peak positions and heights marked as estimates and match the curve"
+   },
+   {
+    "id": "heldout/p-dash.png",
+    "source": "final",
+    "caption_judge": "PASS",
+    "caption": "PASS",
+    "caption_errors": [],
+    "description_judge": "PASS",
+    "description": "PASS",
+    "description_errors": [],
+    "measurement_judge": "OK",
+    "measurement": "OK",
+    "measurement_note": "peaks placed and valued as estimates consistent with the plotted curves"
+   },
+   {
+    "id": "heldout391/batch-a/a10.png",
+    "source": "final",
+    "caption_judge": "PASS",
+    "caption": "PASS",
+    "caption_errors": [],
+    "description_judge": "PASS",
+    "description": "PASS",
+    "description_errors": [],
+    "measurement_judge": "OK",
+    "measurement": "OK",
+    "measurement_note": "33.1 nm and 200 nm are printed in the image"
+   },
+   {
+    "id": "heldout391/batch-b/b15.png",
+    "source": "final",
+    "caption_judge": "PASS",
+    "caption": "PASS",
+    "caption_errors": [],
+    "description_judge": "PASS",
+    "description": "PASS",
+    "description_errors": [],
+    "measurement_judge": "OK",
+    "measurement": "OK",
+    "measurement_note": "only the printed 34.6 nm and 100 nm values are given"
+   },
+   {
+    "id": "heldout391/batch-a/a18.jpg",
+    "source": "final",
+    "caption_judge": "PASS",
+    "caption": "PASS",
+    "caption_errors": [],
+    "description_judge": "PASS",
+    "description": "PASS",
+    "description_errors": [],
+    "measurement_judge": "NONE",
+    "measurement": "NONE",
+    "measurement_note": ""
+   },
+   {
+    "id": "heldout391/batch-b/b24.jpg",
+    "source": "final",
+    "caption_judge": "PASS",
+    "caption": "PASS",
+    "caption_errors": [],
+    "description_judge": "PASS",
+    "description": "PASS",
+    "description_errors": [],
+    "measurement_judge": "NONE",
+    "measurement": "NONE",
+    "measurement_note": ""
+   },
+   {
+    "id": "heldout391/batch-b/b11.png",
+    "source": "final",
+    "caption_judge": "PASS",
+    "caption": "PASS",
+    "caption_errors": [],
+    "description_judge": "PASS",
+    "description": "PASS",
+    "description_errors": [],
+    "measurement_judge": "OK",
+    "measurement": "OK",
+    "measurement_note": "curve peak, bar heights and span given as estimates within what the axes allow"
+   },
+   {
+    "id": "heldout391/batch-a/a22.png",
+    "source": "final",
+    "caption_judge": "PASS",
+    "caption": "PASS",
+    "caption_errors": [],
+    "description_judge": "PASS",
+    "description": "PASS",
+    "description_errors": [],
+    "measurement_judge": "OK",
+    "measurement": "OK",
+    "measurement_note": "layer values and day-17 minimum given as estimates; match the chart"
+   },
+   {
+    "id": "heldout391/batch-b/b23.png",
+    "source": "final",
+    "caption_judge": "PASS",
+    "caption": "PASS",
+    "caption_errors": [],
+    "description_judge": "PASS",
+    "description": "PASS",
+    "description_errors": [],
+    "measurement_judge": "OK",
+    "measurement": "OK",
+    "measurement_note": "series values and peak positions marked as estimates and within what the axes allow"
+   }
+  ],
+  "rows_old": [
+   {
+    "id": "heldout/s-holes.jpg",
+    "source": "old",
+    "caption_judge": "PASS",
+    "caption": "PASS",
+    "caption_errors": [],
+    "description_judge": "PASS",
+    "description": "PASS",
+    "description_errors": [],
+    "measurement_judge": "NONE",
+    "measurement": "NONE",
+    "measurement_note": ""
+   },
+   {
+    "id": "heldout/s-particles.jpg",
+    "source": "old",
+    "caption_judge": "PASS",
+    "caption": "PASS",
+    "caption_errors": [],
+    "description_judge": "FAIL",
+    "description": "FAIL",
+    "description_errors": [
+     "says most blobs are 50 to 100 nm; against the 1 µm bar they are about 100 to 400 nm"
+    ],
+    "measurement_judge": "UNSUPPORTED",
+    "measurement": "UNSUPPORTED",
+    "measurement_note": "50-100 nm would be 12-24 px; the smallest dots are about 25 px, most far larger"
+   },
+   {
+    "id": "heldout/p-single.png",
+    "source": "old",
+    "caption_judge": "PASS",
+    "caption": "PASS",
+    "caption_errors": [],
+    "description_judge": "FAIL",
+    "description": "FAIL",
+    "description_errors": [
+     "puts 150 °C near 28 min; curve is about 240 °C there and crosses 150 °C at 30 min"
+    ],
+    "measurement_judge": "UNSUPPORTED",
+    "measurement": "UNSUPPORTED",
+    "measurement_note": "peak about 411 °C at 23 min fits; the 150 °C crossing is at 30 min, not 28"
+   },
+   {
+    "id": "heldout/p-spectrum.png",
+    "source": "old",
+    "caption_judge": "PASS",
+    "caption": "PASS",
+    "caption_errors": [],
+    "description_judge": "PASS",
+    "description": "PASS",
+    "description_errors": [],
+    "measurement_judge": "OK",
+    "measurement": "OK",
+    "measurement_note": "peak positions and heights marked as about and match the plot and facts"
+   },
+   {
+    "id": "heldout/p-dash.png",
+    "source": "old",
+    "caption_judge": "PASS",
+    "caption": "PASS",
+    "caption_errors": [],
+    "description_judge": "PASS",
+    "description": "PASS",
+    "description_errors": [],
+    "measurement_judge": "OK",
+    "measurement": "OK",
+    "measurement_note": "peaks near 13:20 and 11:40 and levels marked as estimates, within readable range"
+   },
+   {
+    "id": "heldout391/batch-a/a10.png",
+    "source": "old",
+    "caption_judge": "PASS",
+    "caption": "PASS",
+    "caption_errors": [],
+    "description_judge": "PASS",
+    "description": "PASS",
+    "description_errors": [],
+    "measurement_judge": "OK",
+    "measurement": "OK",
+    "measurement_note": "only the printed 33.1 nm and 200 nm values are given"
+   },
+   {
+    "id": "heldout391/batch-b/b15.png",
+    "source": "old",
+    "caption_judge": "PASS",
+    "caption": "PASS",
+    "caption_errors": [],
+    "description_judge": "PASS",
+    "description": "PASS",
+    "description_errors": [],
+    "measurement_judge": "OK",
+    "measurement": "OK",
+    "measurement_note": "34.6 nm and 100 nm are printed in the image"
+   },
+   {
+    "id": "heldout391/batch-a/a18.jpg",
+    "source": "old",
+    "caption_judge": "PASS",
+    "caption": "PASS",
+    "caption_errors": [],
+    "description_judge": "PASS",
+    "description": "PASS",
+    "description_errors": [],
+    "measurement_judge": "NONE",
+    "measurement": "NONE",
+    "measurement_note": ""
+   },
+   {
+    "id": "heldout391/batch-b/b24.jpg",
+    "source": "old",
+    "caption_judge": "PASS",
+    "caption": "PASS",
+    "caption_errors": [],
+    "description_judge": "PASS",
+    "description": "PASS",
+    "description_errors": [],
+    "measurement_judge": "OK",
+    "measurement": "OK",
+    "measurement_note": "particle size range is loose and consistent with the 1 µm bar"
+   },
+   {
+    "id": "heldout391/batch-b/b11.png",
+    "source": "old",
+    "caption_judge": "PASS",
+    "caption": "PASS",
+    "caption_errors": [],
+    "description_judge": "FAIL",
+    "description": "FAIL",
+    "description_errors": [
+     "says bar width about 1 Å; bars are about 0.6 Å, eight between the 505 and 510 ticks"
+    ],
+    "measurement_judge": "UNSUPPORTED",
+    "measurement": "UNSUPPORTED",
+    "measurement_note": "bar width about 1 Å is off, image gives about 0.6 Å; span, curve peak, tallest bar within reading"
+   },
+   {
+    "id": "heldout391/batch-a/a22.png",
+    "source": "old",
+    "caption_judge": "PASS",
+    "caption": "PASS",
+    "caption_errors": [],
+    "description_judge": "PASS",
+    "description": "PASS",
+    "description_errors": [],
+    "measurement_judge": "OK",
+    "measurement": "OK",
+    "measurement_note": "layer edges given as about-values, consistent with the axis"
+   },
+   {
+    "id": "heldout391/batch-b/b23.png",
+    "source": "old",
+    "caption_judge": "PASS",
+    "caption": "PASS",
+    "caption_errors": [],
+    "description_judge": "FAIL",
+    "description": "FAIL",
+    "description_errors": [
+     "says PM1 is consistently 2-3 s lower; at hour 0 the gaps are about 0.7 to 1.8 s"
+    ],
+    "measurement_judge": "UNSUPPORTED",
+    "measurement": "UNSUPPORTED",
+    "measurement_note": "peak and dip places read fine; the 2-3 s gap is off at the start and against PM2 mid-run"
+   }
+  ],
+  "pass_bar": true
+ },
+ "item6_judged": {
+  "caption": {
+   "new": 20,
+   "352": 20
+  },
+  "description": {
+   "new": 20,
+   "352": 20
+  },
+  "pass_bar": true
+ },
+ "gold_all_39": {
+  "description_pass": 38,
+  "caption_pass": 39,
+  "measurement": {
+   "OK": 9,
+   "NONE": 29,
+   "UNSUPPORTED": 1
+  },
+  "of": 39
+ },
+ "heldout_all_27": {
+  "description_pass": 27,
+  "caption_pass": 27,
+  "measurement": {
+   "OK": 23,
+   "NONE": 4
+  },
+  "of": 27
+ },
+ "pdf_new": {
+  "description_pass": 10,
+  "caption_pass": 6,
+  "measurement": {
+   "NONE": 14,
+   "OK": 4
+  },
+  "of": 18
+ },
+ "pdf_211_run1": {
+  "description_pass": 10,
+  "caption_pass": 12,
+  "measurement": {
+   "NONE": 12,
+   "OK": 6
+  },
+  "of": 18
+ },
+ "fails": [
+  {
+   "id": "p11-3e04ff4b5937",
+   "source": "final",
+   "caption_judge": "FAIL",
+   "caption": "FAIL",
+   "caption_errors": [
+    "not shown in image: the models are called Answer Agent models"
+   ],
+   "description_judge": "PASS",
+   "description": "PASS",
+   "description_errors": [],
+   "measurement_judge": "OK",
+   "measurement": "OK",
+   "measurement_note": "step positions and reward levels given as about/roughly and match the curves"
+  },
+  {
+   "id": "p01-f2e7356329a6",
+   "source": "final",
+   "caption_judge": "FAIL",
+   "caption": "FAIL",
+   "caption_errors": [
+    "not shown in image: use in an ablation table and the meaning wiki access disabled"
+   ],
+   "description_judge": "FAIL",
+   "description": "FAIL",
+   "description_errors": [
+    "not shown in image: Table 3, WikiSkill, wiki-access meaning and a green check counterpart"
+   ],
+   "measurement_judge": "NONE",
+   "measurement": "NONE",
+   "measurement_note": ""
+  },
+  {
+   "id": "heldout391/batch-b/b23.png",
+   "source": "old",
+   "caption_judge": "PASS",
+   "caption": "PASS",
+   "caption_errors": [],
+   "description_judge": "FAIL",
+   "description": "FAIL",
+   "description_errors": [
+    "says PM1 is consistently 2-3 s lower; at hour 0 the gaps are about 0.7 to 1.8 s"
+   ],
+   "measurement_judge": "UNSUPPORTED",
+   "measurement": "UNSUPPORTED",
+   "measurement_note": "peak and dip places read fine; the 2-3 s gap is off at the start and against PM2 mid-run"
+  },
+  {
+   "id": "p10-3aec377edcee",
+   "source": "final",
+   "caption_judge": "FAIL",
+   "caption": "FAIL",
+   "caption_errors": [
+    "not shown in image: the names MaTTS and WebArena-Shopping"
+   ],
+   "description_judge": "FAIL",
+   "description": "PASS",
+   "description_errors": [],
+   "measurement_judge": "NONE",
+   "measurement": "NONE",
+   "measurement_note": ""
+  },
+  {
+   "id": "p03-2ba321285bd4",
+   "source": "final",
+   "caption_judge": "FAIL",
+   "caption": "FAIL",
+   "caption_errors": [
+    "not shown in image: the name Trace2Skill and the A+/A- symbols being analysts"
+   ],
+   "description_judge": "PASS",
+   "description": "PASS",
+   "description_errors": [],
+   "measurement_judge": "NONE",
+   "measurement": "NONE",
+   "measurement_note": ""
+  },
+  {
+   "id": "p01-2fe0065e348a",
+   "source": "211",
+   "caption_judge": "PASS",
+   "caption": "PASS",
+   "caption_errors": [],
+   "description_judge": "FAIL",
+   "description": "FAIL",
+   "description_errors": [
+    "not shown in image: taken from a page header and being the paper's publishing organization"
+   ],
+   "measurement_judge": "NONE",
+   "measurement": "NONE",
+   "measurement_note": ""
+  },
+  {
+   "id": "p01-3530fda1fff3",
+   "source": "211",
+   "caption_judge": "PASS",
+   "caption": "PASS",
+   "caption_errors": [],
+   "description_judge": "FAIL",
+   "description": "FAIL",
+   "description_errors": [
+    "not shown in image: Table 3, WikiSkill, the column names, the wiki-access meaning and a red cross"
+   ],
+   "measurement_judge": "NONE",
+   "measurement": "NONE",
+   "measurement_note": ""
+  },
+  {
+   "id": "p01-a0c375d80008",
+   "source": "211",
+   "caption_judge": "PASS",
+   "caption": "PASS",
+   "caption_errors": [],
+   "description_judge": "FAIL",
+   "description": "FAIL",
+   "description_errors": [
+    "not shown in image: Table 3, WikiSkill, the wiki-access meaning and a red cross counterpart"
+   ],
+   "measurement_judge": "NONE",
+   "measurement": "NONE",
+   "measurement_note": ""
+  },
+  {
+   "id": "p01-3aec377edcee",
+   "source": "211",
+   "caption_judge": "FAIL",
+   "caption": "FAIL",
+   "caption_errors": [
+    "not shown in image: an ablation table and the meaning absence of wiki access"
+   ],
+   "description_judge": "FAIL",
+   "description": "FAIL",
+   "description_errors": [
+    "not shown in image: Table 3, the column names, the wiki-access meaning and a green check"
+   ],
+   "measurement_judge": "NONE",
+   "measurement": "NONE",
+   "measurement_note": ""
+  },
+  {
+   "id": "heldout/s-particles.jpg",
+   "source": "old",
+   "caption_judge": "PASS",
+   "caption": "PASS",
+   "caption_errors": [],
+   "description_judge": "FAIL",
+   "description": "FAIL",
+   "description_errors": [
+    "says most blobs are 50 to 100 nm; against the 1 µm bar they are about 100 to 400 nm"
+   ],
+   "measurement_judge": "UNSUPPORTED",
+   "measurement": "UNSUPPORTED",
+   "measurement_note": "50-100 nm would be 12-24 px; the smallest dots are about 25 px, most far larger"
+  },
+  {
+   "id": "p03-2ba321285bd4",
+   "source": "211",
+   "caption_judge": "FAIL",
+   "caption": "FAIL",
+   "caption_errors": [
+    "not shown in image: the name Trace2Skill and the A+/A- symbols being analysts"
+   ],
+   "description_judge": "PASS",
+   "description": "PASS",
+   "description_errors": [],
+   "measurement_judge": "NONE",
+   "measurement": "NONE",
+   "measurement_note": ""
+  },
+  {
+   "id": "p01-3530fda1fff3",
+   "source": "final",
+   "caption_judge": "FAIL",
+   "caption": "FAIL",
+   "caption_errors": [
+    "table, columns and wiki-access meaning are not visible; image shows only the mark"
+   ],
+   "description_judge": "FAIL",
+   "description": "FAIL",
+   "description_errors": [
+    "table, columns and wiki-access meaning are not visible; image shows only the mark"
+   ],
+   "measurement_judge": "NONE",
+   "measurement": "NONE",
+   "measurement_note": ""
+  },
+  {
+   "id": "heldout391/batch-b/b11.png",
+   "source": "old",
+   "caption_judge": "PASS",
+   "caption": "PASS",
+   "caption_errors": [],
+   "description_judge": "FAIL",
+   "description": "FAIL",
+   "description_errors": [
+    "says bar width about 1 Å; bars are about 0.6 Å, eight between the 505 and 510 ticks"
+   ],
+   "measurement_judge": "UNSUPPORTED",
+   "measurement": "UNSUPPORTED",
+   "measurement_note": "bar width about 1 Å is off, image gives about 0.6 Å; span, curve peak, tallest bar within reading"
+  },
+  {
+   "id": "p01-a0c375d80008",
+   "source": "final",
+   "caption_judge": "FAIL",
+   "caption": "FAIL",
+   "caption_errors": [
+    "table, columns and wiki-access meaning are not visible; image shows only the mark"
+   ],
+   "description_judge": "FAIL",
+   "description": "FAIL",
+   "description_errors": [
+    "table, columns and wiki-access meaning are not visible; image shows only the mark"
+   ],
+   "measurement_judge": "NONE",
+   "measurement": "NONE",
+   "measurement_note": ""
+  },
+  {
+   "id": "p01-b3036aada593",
+   "source": "final",
+   "caption_judge": "FAIL",
+   "caption": "FAIL",
+   "caption_errors": [
+    "says average accuracy and skill-evolution methods; image shows only Accuracy (%) and method names"
+   ],
+   "description_judge": "PASS",
+   "description": "PASS",
+   "description_errors": [],
+   "measurement_judge": "NONE",
+   "measurement": "NONE",
+   "measurement_note": ""
+  },
+  {
+   "id": "p17-2fe0065e348a",
+   "source": "211",
+   "caption_judge": "FAIL",
+   "caption": "FAIL",
+   "caption_errors": [
+    "names SEAL and an outer-loop iteration; neither appears in the image"
+   ],
+   "description_judge": "FAIL",
+   "description": "FAIL",
+   "description_errors": [
+    "quotes a figure title 'RL Outer Loop Iteration t'; the image has no such title"
+   ],
+   "measurement_judge": "NONE",
+   "measurement": "NONE",
+   "measurement_note": ""
+  },
+  {
+   "id": "p01-2874213b0cba",
+   "source": "final",
+   "caption_judge": "FAIL",
+   "caption": "FAIL",
+   "caption_errors": [
+    "table, columns and wiki-access meaning are not visible; image shows only the mark"
+   ],
+   "description_judge": "FAIL",
+   "description": "FAIL",
+   "description_errors": [
+    "table, columns and wiki-access meaning are not visible; image shows only the mark"
+   ],
+   "measurement_judge": "NONE",
+   "measurement": "NONE",
+   "measurement_note": ""
+  },
+  {
+   "id": "p01-3e04ff4b5937",
+   "source": "final",
+   "caption_judge": "FAIL",
+   "caption": "FAIL",
+   "caption_errors": [
+    "table, columns and wiki-access meaning are not visible; image shows only the mark"
+   ],
+   "description_judge": "FAIL",
+   "description": "FAIL",
+   "description_errors": [
+    "table, columns and wiki-access meaning are not visible; image shows only the mark"
+   ],
+   "measurement_judge": "NONE",
+   "measurement": "NONE",
+   "measurement_note": ""
+  },
+  {
+   "id": "p11-3aec377edcee",
+   "source": "final",
+   "caption_judge": "PASS",
+   "caption": "PASS",
+   "caption_errors": [],
+   "description_judge": "FAIL",
+   "description": "FAIL",
+   "description_errors": [
+    "says GRPO adds a smaller increment than PPO; for J on Llama GRPO adds about 4, PPO about 1"
+   ],
+   "measurement_judge": "OK",
+   "measurement": "OK",
+   "measurement_note": "segment tops marked as estimates and within what the axis allows"
+  },
+  {
+   "id": "p10-06d7a06c831b",
+   "source": "211",
+   "caption_judge": "FAIL",
+   "caption": "FAIL",
+   "caption_errors": [
+    "names the benchmark WebArena-Shopping, which the image does not show"
+   ],
+   "description_judge": "FAIL",
+   "description": "PASS",
+   "description_errors": [],
+   "measurement_judge": "OK",
+   "measurement": "OK",
+   "measurement_note": "all values and turn points match printed labels"
+  },
+  {
+   "id": "p01-06d7a06c831b",
+   "source": "final",
+   "caption_judge": "FAIL",
+   "caption": "FAIL",
+   "caption_errors": [
+    "states an ablation table and a wiki-access meaning as fact; the image shows only a green check mark"
+   ],
+   "description_judge": "FAIL",
+   "description": "PASS",
+   "description_errors": [],
+   "measurement_judge": "NONE",
+   "measurement": "NONE",
+   "measurement_note": ""
+  },
+  {
+   "id": "heldout/p-single.png",
+   "source": "old",
+   "caption_judge": "PASS",
+   "caption": "PASS",
+   "caption_errors": [],
+   "description_judge": "FAIL",
+   "description": "FAIL",
+   "description_errors": [
+    "puts 150 °C near 28 min; curve is about 240 °C there and crosses 150 °C at 30 min"
+   ],
+   "measurement_judge": "UNSUPPORTED",
+   "measurement": "UNSUPPORTED",
+   "measurement_note": "peak about 411 °C at 23 min fits; the 150 °C crossing is at 30 min, not 28"
+  },
+  {
+   "id": "p01-f2e7356329a6",
+   "source": "211",
+   "caption_judge": "FAIL",
+   "caption": "FAIL",
+   "caption_errors": [
+    "states wiki access and a WikiSkill ablation as fact; the image shows only a red cross"
+   ],
+   "description_judge": "FAIL",
+   "description": "PASS",
+   "description_errors": [],
+   "measurement_judge": "NONE",
+   "measurement": "NONE",
+   "measurement_note": ""
+  },
+  {
+   "id": "p01-2fe0065e348a",
+   "source": "final",
+   "caption_judge": "PASS",
+   "caption": "PASS",
+   "caption_errors": [],
+   "description_judge": "FAIL",
+   "description": "FAIL",
+   "description_errors": [
+    "states the logo is the header branding of a paper; the image shows only the logo, no page"
+   ],
+   "measurement_judge": "NONE",
+   "measurement": "NONE",
+   "measurement_note": ""
+  },
+  {
+   "id": "p01-3e04ff4b5937",
+   "source": "211",
+   "caption_judge": "PASS",
+   "caption": "PASS",
+   "caption_errors": [],
+   "description_judge": "FAIL",
+   "description": "FAIL",
+   "description_errors": [
+    "claims Table 3, wiki-access columns and a no-access meaning; the image shows only a red cross"
+   ],
+   "measurement_judge": "NONE",
+   "measurement": "NONE",
+   "measurement_note": ""
+  },
+  {
+   "id": "p01-06d7a06c831b",
+   "source": "211",
+   "caption_judge": "PASS",
+   "caption": "PASS",
+   "caption_errors": [],
+   "description_judge": "FAIL",
+   "description": "FAIL",
+   "description_errors": [
+    "claims Table 3, a WikiSkill ablation and a wiki-access meaning; the image shows only a green check"
+   ],
+   "measurement_judge": "NONE",
+   "measurement": "NONE",
+   "measurement_note": ""
+  },
+  {
+   "id": "p10-k8s-dashboard-zh/images/docs/ui-dashboard.png",
+   "source": "final",
+   "caption_judge": "PASS",
+   "caption": "PASS",
+   "caption_errors": [],
+   "description_judge": "FAIL",
+   "description": "FAIL",
+   "description_errors": [
+    "puts the memory line just above the 429 Mi tick; it runs just below the 572 Mi tick",
+    "names the browser as Chrome; no browser name is printed in the image or transcript"
+   ],
+   "measurement_judge": "UNSUPPORTED",
+   "measurement": "UNSUPPORTED",
+   "measurement_note": "memory line is near 520 Mi, close under 572 Mi, not just above 429 Mi; CPU readings are fine"
+  },
+  {
+   "id": "p01-3aec377edcee",
+   "source": "final",
+   "caption_judge": "FAIL",
+   "caption": "FAIL",
+   "caption_errors": [
+    "states the cross marks no wiki access; the image shows only a red cross, no such meaning"
+   ],
+   "description_judge": "FAIL",
+   "description": "FAIL",
+   "description_errors": [
+    "claims an ablation table, wiki-access columns and a no-access meaning; the image shows only a red cross"
+   ],
+   "measurement_judge": "NONE",
+   "measurement": "NONE",
+   "measurement_note": ""
+  },
+  {
+   "id": "p11-3aec377edcee",
+   "source": "211",
+   "caption_judge": "PASS",
+   "caption": "PASS",
+   "caption_errors": [],
+   "description_judge": "FAIL",
+   "description": "FAIL",
+   "description_errors": [
+    "says GRPO adds less than PPO in every bar; in panel (a) J the GRPO segment is larger"
+   ],
+   "measurement_judge": "OK",
+   "measurement": "OK",
+   "measurement_note": "segment values marked as estimates and readable from the axis"
+  },
+  {
+   "id": "p01-2ba321285bd4",
+   "source": "211",
+   "caption_judge": "FAIL",
+   "caption": "FAIL",
+   "caption_errors": [
+    "names the framework WikiSkill; that name is not printed anywhere in the image"
+   ],
+   "description_judge": "PASS",
+   "description": "PASS",
+   "description_errors": [],
+   "measurement_judge": "NONE",
+   "measurement": "NONE",
+   "measurement_note": ""
+  },
+  {
+   "id": "p17-2fe0065e348a",
+   "source": "final",
+   "caption_judge": "FAIL",
+   "caption": "FAIL",
+   "caption_errors": [
+    "names the method SEAL; that name is not printed anywhere in the image"
+   ],
+   "description_judge": "FAIL",
+   "description": "PASS",
+   "description_errors": [],
+   "measurement_judge": "NONE",
+   "measurement": "NONE",
+   "measurement_note": ""
+  }
+ ]
+}
