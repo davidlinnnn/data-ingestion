@@ -95,8 +95,7 @@ The specification's §7.4 and the owner guide describe the protocol as built.
   projection. The platform offers every Document again, as bulk work. While it
   runs a Source sees no change and deletions are judged as usual. It serves a
   compatible change redone in place and the fill of a new copy of its data. It
-  is not the
-  restore declaration, which treats acknowledgements as lost.
+  is not the restore declaration, which treats acknowledgements as lost.
 - **The platform records no approval and no validation evidence** of a method
   change (C4). Those stay the team's own process.
 - **Order of offers** (C5): removals, then day-to-day changes, then bulk work.
@@ -260,8 +259,8 @@ the owner's own term for one copy of its data
   to clear of a removed Document, nor a changeover made before the new copy of
   its data was filled. In the first case a Source is shown `deleted` while the
   kept copy of its data still holds the content, and going back to it makes
-  the content findable again. The
-  user was shown this cost of C0 and accepted it. Both cases are treated as
+  the content findable again. The user was shown this cost of C0 and accepted
+  it. Both cases are treated as
   B1′ treats any wrong acknowledgement: the program is fixed and everything is
   offered again. Making each copy of its data visible to the platform later is
   an added field on the protocol.
@@ -291,6 +290,9 @@ confirm or change.
 3. With C6 and E4, the projection-side bootstrap and the pass over each Source
    have no use left.
 4. An offer can serve as the registration before a write that A4 keeps.
+   #406's rules draft of 2026-12-06 proposes the opposite, a confirmation
+   before each store write, because a worker whose offer ran out can still
+   write late; that proposal is before the user and is not a ruling.
 5. ADR-0017 point 7 loses two of its cases: a Build switch no longer takes a
    row's answer away, because the platform sees no switch (C0), and a repair
    view no longer does where the rulings remove its use (above). The user
