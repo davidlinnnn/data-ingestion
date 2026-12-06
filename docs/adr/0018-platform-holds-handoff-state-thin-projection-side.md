@@ -156,7 +156,7 @@ and one Document may feed several pages.
 **The mechanics, ruled after the simulation** (2026-12-06)
 
 #406 proposed the mechanics, marked each rule the user had not ruled on, and
-simulated them. The user ruled on those rules one by one, as F1 to F7.
+simulated them. The user ruled on those rules one by one, as F1 to F7a.
 
 - **A confirmation before every store write** (F1). After its own work and
   before it writes to its own store, the owner asks the platform once whether
@@ -210,8 +210,19 @@ simulated them. The user ruled on those rules one by one, as F1 to F7.
   its own projection. Platform operations declare a restore of the platform's
   database and the retirement of a projection. Each has a declarative form;
   none is a command run inside a production pod
-  ([ADR-0016](0016-declared-adoption-and-rollback-by-withdrawal.md)). The
-  form of a declaration is not ruled.
+  ([ADR-0016](0016-declared-adoption-and-rollback-by-withdrawal.md)).
+- **The form of a declaration** (F7a). Platform operations declare through a
+  value in the platform's deployment repository, changed by pull request and
+  applied by a scheduled job of the platform. A team declares for its own
+  projection through a call to the platform's API, which the SDK provides;
+  before "redo everything" it can ask for the count the declaration would
+  affect (F6). Both carry an integer that the author raises and are applied
+  only when it is above the last one applied, as ADR-0016 has it, so a
+  repeated run applies nothing twice. A team's declaration is an API call
+  because the team cannot change the platform's deployment repository and
+  because #301's ruling keeps every owner obligation doable over the HTTP
+  contract alone; how the team triggers the call is its own. Field names and
+  endpoints are #408's.
 
 Decided by the user on 2026-12-05 and 2026-12-06, in a review of the handoff
 recorded on #325
@@ -221,14 +232,15 @@ recorded on #325
 [composite products](https://github.com/davidlinnnn/data-ingestion/issues/325#issuecomment-7453227368),
 [the owner's side](https://github.com/davidlinnnn/data-ingestion/issues/325#issuecomment-7453300075),
 [closing rulings](https://github.com/davidlinnnn/data-ingestion/issues/325#issuecomment-7455489338)),
-and, for F1 to F7, on #406
+and, for F1 to F7a, on #406
 ([F1](https://github.com/davidlinnnn/data-ingestion/issues/406#issuecomment-7456900621))
 and #408
 ([F1 and F3](https://github.com/davidlinnnn/data-ingestion/issues/408#issuecomment-7457141704),
-[F2 and F4 to F7](https://github.com/davidlinnnn/data-ingestion/issues/408#issuecomment-7457186135)).
+[F2 and F4 to F7](https://github.com/davidlinnnn/data-ingestion/issues/408#issuecomment-7457186135),
+[F7a](https://github.com/davidlinnnn/data-ingestion/issues/408#issuecomment-7457281161)).
 The user's reasons, in the user's words, as said in the review sessions of
-2026-12-05 and 2026-12-06; the rulings they led to are the ones recorded on
-#325:
+2026-12-05 and 2026-12-06; the rulings they led to are the ones recorded in
+those comments:
 
 - On where the state lives: "我原本想像是平台要記這些狀態 … 如果跟 nats
   jetstream 貼近，應該是這個 message broker (or queue) 應該要有機制去防止多個
@@ -435,9 +447,8 @@ the sixth is a consequence it did not test.
   becomes an owed Document (#408). #406's condition: a Document's change and
   the change of each record's target are one transaction, or the deletion
   judgment waits until the platform's own reader of the feed has caught up.
-- The form of a declaration (F7).
-  [ADR-0016](0016-declared-adoption-and-rollback-by-withdrawal.md) records
-  that every operation in this design has a declared, scheduled form.
+- The field names and endpoints of the declarations (F7a), and how a
+  declaration's result becomes a metric (#408).
 - The values of F6, until the cluster measurements (#99).
 - How long the platform keeps its records (#408, with
   [#264](https://github.com/davidlinnnn/data-ingestion/issues/264)).
