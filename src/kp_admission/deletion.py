@@ -116,9 +116,6 @@ def _view(request_id: str, state: str) -> dict[str, Any]:
     return {"request_id": request_id, "kind": "delete", "state": state}
 
 
-# Every record of the Document, for any projection, that is possibly held (§7.4): flagged, or
-# written under an earlier generation of its projection, which counts as reset. A record whose
-# projection has no row holds as well, as a projection that never pulled.
 async def enforce(conn: AsyncConnection, now: datetime, restore: int) -> Counter[str]:
     """One run of the enforcement judgment (§8) on an autocommit connection: each applied
     deletion becomes `enforced` once no handoff record of its Document, for any projection, is
@@ -147,7 +144,7 @@ async def enforce(conn: AsyncConnection, now: datetime, restore: int) -> Counter
         async with conn.transaction():
             # A statement of its own: one that waits for the lock reads rows as of its start.
             await conn.execute("SELECT 1 FROM document WHERE document_uid = %s FOR UPDATE", (uid,))
-            holders = await handoff.holders(conn, uid, now - handoff.SILENT)
+            holders = await handoff.holders(conn, uid, now)
             if not holders:
                 await conn.execute(
                     "UPDATE request SET state = 'enforced', terminal_at = now(),"

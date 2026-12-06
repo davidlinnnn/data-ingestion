@@ -835,7 +835,7 @@ def app(
         name = calling_projection()
         async with pool.connection() as conn:
             interval = by_track[name].update_interval_s
-            answer, _ = await serving.report_build(conn, name, build_id, body, interval)
+            answer = await serving.report_build(conn, name, build_id, body, interval)
         return JSONResponse(answer.model_dump(mode="json"))
 
     @report.put("/sources/{source_id}/backfill", status_code=204, response_class=Response)
@@ -877,7 +877,7 @@ def app(
         mirror. 409 VIEW_DISCARDED: capture a fresh view, unless `superseded`."""
         name = calling_projection()
         async with pool.connection() as conn:
-            answer, _ = await serving.repair_view(conn, name, build_id, view_id, page, body)
+            answer = await serving.repair_view(conn, name, build_id, view_id, page, body)
         return JSONResponse(answer.model_dump(mode="json"))
 
     @report.post("/builds/{build_id}/status-reports", status_code=202)

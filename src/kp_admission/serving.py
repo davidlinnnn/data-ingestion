@@ -1,9 +1,7 @@
-"""Projection report intake of the old protocol (#252, admission spec §7.4 before #414,
-canonical consumption DR §4–§5): the platform's mirror of the serving facts each projection
-reports per Build, its repair from the projection's repair views (#260), the Builds' states, the
-projections' attempts and their backfill reports. Its routes stay until #415 removes them;
-readiness and Source Deletion's judgment read the handoff records (kp_admission.handoff), not
-this mirror.
+"""Projection report intake of the old protocol (#252, canonical consumption DR §4–§5): the
+platform's mirror of the serving facts each projection reports per Build, its repair from the
+projection's repair views (#260), the Builds' states, the projections' attempts and their
+backfill reports. Its routes are kept until #415.
 
 Metrics:
 
@@ -248,17 +246,16 @@ async def report_build(
     build_id: str,
     report: BuildReport,
     update_interval_s: int,
-) -> tuple[BuildAnswer, list[str]]:
-    """Takes a Build's state report (DR §4, D2), in one transaction, and returns the Builds whose
-    Documents' readiness it may have changed. A Build starts `building`. `serving` is a switch:
-    the platform re-runs the gates and, in the same step, retains the Build it replaces; a switch
-    numbered at or below the projection's last one came late and changes nothing. `retired` is
-    final. A report of the state the Build is in is a repeat, and returns the Builds again so
-    the caller finishes a refresh the first call did not. Refused: 409 GATE_FAILED naming the
-    gate (replaces, caught_up, coverage, removed_documents), 409 BUILD_STATE for a state the
-    Build cannot take from where it is, 400 for a feed_position that is not one or is ahead of
-    the feed. A Build first reported within `update_interval_s`, its pipeline's, of a lost-writes
-    declaration may be one the loss erased: it starts asked for a view captured after it."""
+) -> BuildAnswer:
+    """Takes a Build's state report (DR §4, D2), in one transaction. A Build starts `building`.
+    `serving` is a switch: the platform re-runs the gates and, in the same step, retains the Build
+    it replaces; a switch numbered at or below the projection's last one came late and changes
+    nothing. `retired` is final. A report of the state the Build is in is a repeat. Refused: 409
+    GATE_FAILED naming the gate (replaces, caught_up, coverage, removed_documents), 409 BUILD_STATE
+    for a state the Build cannot take from where it is, 400 for a feed_position that is not one or
+    is ahead of the feed. A Build first reported within `update_interval_s`, its pipeline's, of a
+    lost-writes declaration may be one the loss erased: it starts asked for a view captured after
+    it."""
     async with conn.transaction():
         cursor = await conn.execute(
             "INSERT INTO build (projection, build_id, state) VALUES (%s, %s, 'building')"
@@ -278,11 +275,8 @@ async def report_build(
         )
         builds = {row[0]: row for row in await cursor.fetchall()}
         _, state, _, reason, requested_at = builds[build_id]
-        changed: list[str] = []
         if report.state == state:
-            # A resend finishes the refresh that a crash after the first one cut short.
-            finishing = state in ("serving", "retired")
-            changed = [b for b in (build_id, report.replaces) if b] if finishing else []
+            pass  # a repeat changes nothing
         elif state == "retired" or report.state in ("building", "retained"):
             # The platform retains a Build when another replaces it; its owner only repeats it.
             raise Refused(
@@ -293,7 +287,6 @@ async def report_build(
                 metadata={"state": state},
             )
         elif report.state == "retired":
-            changed = [build_id] if state == "serving" else []
             state = "retired"
             await conn.execute(
                 "UPDATE build SET state = 'retired' WHERE projection = %s AND build_id = %s",
@@ -322,14 +315,14 @@ async def report_build(
                     f"The switch failed the gate {gate}.",
                     metadata={"gate": gate},
                 )
-            state, changed = "serving", [b for b in (build_id, replaced) if b]
+            state = "serving"
         await conn.execute(
             "UPDATE build SET reported_at = now() WHERE projection = %s AND build_id = %s",
             (projection, build_id),
         )
     _log(logging.INFO, "build state", projection, build_id, state=state, reported=report.state)
     repair = Repair(reason=reason, requested_at=requested_at) if reason else None
-    return BuildAnswer(state=state, repair_requested=repair), changed
+    return BuildAnswer(state=state, repair_requested=repair)
 
 
 async def builds(conn: AsyncConnection, projection: str) -> BuildList:
@@ -577,19 +570,16 @@ def digest(entries: Iterable[tuple[str, str, str]]) -> str:
 
 async def repair_view(
     conn: AsyncConnection, projection: str, build_id: str, view_id: str, number: int, page: ViewPage
-) -> tuple[ViewAnswer, bool]:
-    """Takes page `number` of a repair view of the Build (DR §5.4), in one transaction, and
-    returns whether the caller refreshes the readiness of the Build's Documents: the page
-    completed the view, or is a resend of the view installed. A view captured after the Build's
-    last one starts and ends any other in transfer. Pages arrive in any order, a duplicate
-    changes nothing, and when every page is in, the Build's mirror is replaced in one step and
-    the repair request ends. Refused: 409 VIEW_DISCARDED naming why (`expired`, past
-    VIEW_LIFETIME from capture; `fenced`, an entry the expiry fence stops; `writes_lost`, the
-    view was in transfer or done when committed writes were lost; `superseded`, a later view
-    started), which except for `superseded` asks for a fresh view; 400 for a page beyond
-    `pages`, a header unlike the view's first page or a captured_at more than CLOCK_SKEW ahead
-    of the platform's clock; 404 for a Build the projection did not
-    report."""
+) -> ViewAnswer:
+    """Takes page `number` of a repair view of the Build (DR §5.4), in one transaction. A view
+    captured after the Build's last one starts and ends any other in transfer. Pages arrive in any
+    order, a duplicate changes nothing, and when every page is in, the Build's mirror is replaced in
+    one step and the repair request ends. Refused: 409 VIEW_DISCARDED naming why (`expired`, past
+    VIEW_LIFETIME from capture; `fenced`, an entry the expiry fence stops; `writes_lost`, the view
+    was in transfer or done when committed writes were lost; `superseded`, a later view started),
+    which except for `superseded` asks for a fresh view; 400 for a page beyond `pages`, a header
+    unlike the view's first page or a captured_at more than CLOCK_SKEW ahead of the platform's
+    clock; 404 for a Build the projection did not report."""
     if number > page.pages:
         raise Refused(400, "INVALID_ARGUMENT", "INVALID_ARGUMENT", "page: beyond pages")
     now = datetime.now(UTC)
@@ -656,8 +646,7 @@ async def repair_view(
             "The repair view was discarded.",
             metadata={"reason": refused},
         )
-    answer = ViewAnswer(view="installed" if installed else "incomplete", repair_requested=repair)
-    return answer, installed
+    return ViewAnswer(view="installed" if installed else "incomplete", repair_requested=repair)
 
 
 async def _start_view(

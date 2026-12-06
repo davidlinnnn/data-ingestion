@@ -234,15 +234,18 @@ async def refresh_live(conn: AsyncConnection) -> int:
     what the handoff records give now. Returns how many it corrected."""
     corrected, after = 0, ""
     required: dict[tuple[str, str], list[str]] = {}
-    while rows := await (await conn.execute(_LIVE, (after, PAGE))).fetchall():
-        after = rows[-1][0]
-        served = await handoff.served(conn, [row[0] for row in rows])
+    cursor = conn.cursor(row_factory=dict_row)
+    while rows := await (await cursor.execute(_LIVE, (after, PAGE))).fetchall():
+        after = rows[-1]["document_uid"]
+        served = await handoff.served(conn, [row["document_uid"] for row in rows])
         differ = []
-        for uid, tenant_id, source_id, latest, stored in rows:
-            if (key := (tenant_id, source_id)) not in required:
-                required[key] = await _required(conn, tenant_id, source_id)
-            if _readiness(False, required[key], served.get(uid, {}), latest) != stored:
-                differ.append(uid)
+        for row in rows:
+            if (key := (row["tenant_id"], row["source_id"])) not in required:
+                required[key] = await _required(conn, *key)
+            serving = served.get(row["document_uid"], {})
+            given = _readiness(False, required[key], serving, row["latest_source_revision_id"])
+            if given != row["readiness"]:
+                differ.append(row["document_uid"])
         corrected += await refresh(conn, differ)
     return corrected
 

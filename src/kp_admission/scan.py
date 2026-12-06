@@ -127,8 +127,9 @@ async def run(conn: AsyncConnection, now: datetime, pace: int = PACE) -> Counter
     """One run of the scan on an autocommit connection, each Document read on its own and each
     request opened in a transaction that locks its Document first. It opens reruns, then redos,
     then refreshes, while fewer than `pace` requests it made wait for dispatch; no refresh while
-    a redo of a withdrawn version is planned or in flight. Corrects each live Document's
-    readiness the records no longer give (status.refresh_live), logging how many, then records
+    a redo of a withdrawn version is planned or in flight. Then reads every live Document's
+    readiness a page at a time, unlocked, and refreshes each one the handoff records no longer
+    give (status.refresh_live), logging how many, then records
     its gauges, and returns how many requests it opened of each kind: rerun, redo, refresh."""
     plans: list[tuple[int, str]] = []
     stopped: Counter[str] = Counter()

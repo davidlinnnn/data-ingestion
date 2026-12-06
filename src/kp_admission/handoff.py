@@ -812,15 +812,13 @@ ORDER BY r.projection, r.resource_id
 """
 
 
-async def holders(
-    conn: AsyncConnection, document_uid: str, silent_before: datetime
-) -> list[dict[str, Any]]:
+async def holders(conn: AsyncConnection, document_uid: str, now: datetime) -> list[dict[str, Any]]:
     """The Document's records that are possibly held (§8 How the pilot does it), one per
-    record: `projection`, `silent` (its projection's last take, or its creation, before
-    `silent_before`; a record whose projection has no row counts as silent) and `reset` (it
+    record: `projection`, `silent` (its projection's last take, or its creation, more than
+    SILENT before `now`; a record whose projection has no row counts as silent) and `reset` (it
     counts as reset). A record whose projection has no row holds."""
     cursor = conn.cursor(row_factory=dict_row)
-    params = {"uid": document_uid, "silent_before": silent_before}
+    params = {"uid": document_uid, "silent_before": now - SILENT}
     return await (await cursor.execute(_HOLDERS, params)).fetchall()
 
 
