@@ -12,7 +12,7 @@ from prometheus_client import REGISTRY
 
 from kp_admission import feed, gauges, handoff, handoff_declare
 from kp_admission.errors import Refused
-from kp_admission.handoff_declare import STALE, Applied, Declared, Ran
+from kp_admission.handoff_declare import STALE, Applied, Declared, Owed, Ran
 from tests.admission.support import newer
 from tests.admission.test_handoff import (
     DISCARD,
@@ -187,6 +187,25 @@ async def test_redo_reoffers_revision_targets_as_redo_after_updates_and_counts_f
         (updated, "update"),
         (held, "redo"),
     ]
+
+
+async def test_a_reset_during_a_redo_leaves_the_owed_redo_a_redo(conn):
+    """A record raised by a Redo and not yet acknowledged is still owed as `redo` after a Reset,
+    in the summary before its rewrite and in the offer after: as `bulk` the owner could
+    acknowledge the revision it holds without redoing it."""
+    uid, srv = await document(conn)
+    await accept(conn, uid, srv)
+    now = datetime.now(UTC)
+    [offer] = await take(conn, now)
+    await acknowledged(conn, offer, now)
+    await handoff_declare.redo(conn, "retrieval", 1, now)
+    assert (await handoff_declare.run(conn, handoff_declare.Declarations(), now)).ok
+    assert (await summary(conn, now)).owed == Owed(redo=1)
+
+    await handoff_declare.reset(conn, "retrieval", 1, now)
+    assert (await summary(conn, now)).owed == Owed(redo=1)
+    [again] = await take(conn, max(datetime.now(UTC), now + seconds(1)))
+    assert (again.document_uid, again.kind) == (uid, "redo")
 
 
 async def test_a_redo_raises_once_a_record_an_acceptance_raised_after_the_declaration(conn):
