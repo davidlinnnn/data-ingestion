@@ -93,11 +93,24 @@ only `due_at` was exercised.
 
 - 23 sentences against a target of 23; 3 rewritten by their check (the opening and two others),
   none dropped; no second opening.
-- **The opening was rewritten because it named the guide's kind.** The guide named the kind `API参考文档`; the
-  reduce wrote it into the opening as "is an API reference document" although the reduce prompt says the guide's
-  kind "is not to be written into a sentence"; the check found no statement calling it that and removed the
-  clause, leaving a subject-only opening. This is the case #401 set out to remove (an opening
-  rewritten because the model named the document's kind), seen again on an unseen document.
+- **The opening was rewritten because it called the document an "API reference document"
+  (`API参考文档`). The phrase came from the condensing level, not from the guide.** Corrected
+  2026-12-07 from the run's saved requests: this README first said the reduce wrote the guide's
+  kind into the opening. The order in the records:
+  1. The condensing reduce wrote "… is an API reference document" into condensed statement 1.
+     That level keeps #383's prompt ("First judge from the statements what kind of document it
+     is") and gets no guide.
+  2. The condensing check kept the sentence ("a mild characterization consistent with the title
+     and content").
+  3. The guide request read the condensed statements and named the same kind.
+  4. The last reduce took statement 1 as the opening. Its prompt allows that: it names a kind
+     "only where the title or a statement names it", and a statement did.
+  5. The opening's check judges against the section's text, found no such description there, and
+     the repair removed the clause, leaving a subject-only opening.
+
+  This is the case #401 set out to remove (an opening rewritten because the model named the
+  document's kind), seen again on an unseen document. Its cause is the condensing level's prompt,
+  the level #401 also traced the manual's opening to. One document, and no run without the guide.
   The other two rewrites narrowed an over-general claim (a null result stated for every
   formatting interface, a permission stated for every observer interface) to what the text says.
 - Section sentences: 318, of them 14 rewritten (4.4 %) and 3 dropped (0.9 %).
@@ -130,7 +143,10 @@ the judge reads the evidence, not that it would catch a subtle error.
 
 No overview sentence was unsupported, so no layer attribution was needed. The #401 finding (the
 condensing layer carrying an error into the overview) did not recur in this run's 30 condensed
-statements as sampled, nor in the overview.
+statements as sampled, nor in the published overview. The sample did include condensed statement 1,
+the sentence that calls the document an API reference document (added 2026-12-07): the blind
+judge marked it supported, as the condensing check had, while the opening's check objected to
+the same sentence. The checks disagree on whether naming that kind is a fair paraphrase here.
 
 Standalone (#401's reader and matcher instructions): the reader, from the overview alone,
 described a Telephony Kit API reference with its modules, permissions, versions and error codes;
@@ -140,9 +156,11 @@ reader account of the Pandoc manual) `no match`.
 
 ## Findings for the main line
 
-1. **The opening named the guide's kind** and was rewritten by its check (above): the case #401
-   set out to remove, on an unseen document. The published opening is subject-only, but the
-   "no kind in the opening" instruction is not reliable; the check is what holds.
+1. **The opening named a kind of document** and was rewritten by its check (above): the case #401
+   set out to remove, on an unseen document. The kind entered through a condensed statement, so
+   #401's opening rule does not cover a document long enough to have a condensing level; the
+   guide is not the cause (corrected 2026-12-07). The published opening is subject-only because
+   the check holds.
 2. **What "1 MB" means for the summary depends on the prose share.** This file's summarized text
    is about a third of its bytes (tables and code are not summarized), so its load is close to
    twice #375's 277 KB manual (158 requests, 460k tokens), not four times. A 1 MB Chinese prose
