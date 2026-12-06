@@ -1538,9 +1538,9 @@ does its work, asks once before each write to its own store whether that write
 may still land, writes, and reports. The report is the acknowledgement. A
 Document that is not acknowledged is offered again. The projection keeps no read
 position, no ledger and no counter for the handoff (A1, F3). Projection owners
-start from the [SDK start guide](knowledge-platform-projection-sdk-start.md)
-and the SDK's `kp_sdk.handoff` (#407), which wraps these calls; where they
-differ, this section wins.
+start from the [projection owner guide](knowledge-platform-projection-owner-guide.md),
+whose third part is the guide to the SDK's `kp_sdk.handoff` (#407), which wraps
+these calls; where they differ, this section wins.
 
 Each rule says where it comes from: a ruling by its letter, #406 where the
 simulation tested it, or *decided here* for a rule #408 set where neither did.
@@ -1599,12 +1599,15 @@ provisional until #99):
 
 `start_deadline_s`, `update_interval_s` and `stages` do not apply to a
 projection: the wait covers a batch window (D3), and silence is judged per
-record (Silence, below). *Decided here.* The `api` refuses to start on a
-projection's registration without the three values or with `write_window_s`
-above 300. A team changes its values by a pull request to the platform's
+record (Silence, below). *Decided here.* The `api`, `enforce` and
+`declare` refuse to start on a projection's registration without the three
+values or with `write_window_s` above 300; the other roles start, since they do
+not serve the handoff. A team changes its values by a pull request to the platform's
 deployment repository, as for the rest of `KP_PIPELINES`. A call without a
 registered projection credential is `401`; canonical processing's is `403`. A
-body that breaks the shapes below is `400` and changes nothing.
+body that breaks the shapes below is `400` and changes nothing. The caller is
+judged before the body's shape; a body that is not JSON at all is `400` for any
+caller.
 
 **The record.** The platform keeps one record for each projection, Document and
 Resource (#406). Keying by Resource makes a rebind two records: the old
@@ -1621,7 +1624,8 @@ own (#406 REBIND).
   the target changes and at each declared redo, and stores the target with it
   (#406). A token carries the `seq`, and an acknowledgement is ordered by it,
   not by the revision: a target that goes from A to B and back to A gives three
-  numbers, and the late acknowledgement of the first A is refused (#406 ABA;
+  numbers, and the late acknowledgement of the first A is not taken (`ignored`,
+  Reports below; #406 ABA;
   comparing revisions fails 331 of 1,000 seeds).
 - **Generation**: the generation under which the record was last written. The
   projection's current generation is a fresh random value minted by each
@@ -1700,7 +1704,7 @@ update per record, so two workers that pull at once never get the same record
 | `token` | Opaque, at most 512 characters, signed by the platform and naming the projection that took it; the owner sends it back unchanged. A token whose signature fails, or of another projection, is `400` for the whole call; a signed token of an earlier generation, one from before a rewind included, gets `discard` per item (*decided here*) |
 | `document_uid`, `resource_id` | The record's Document and Resource |
 | `action` | `write` or `remove` |
-| `kind` | `removal`; `update`, a day-to-day change; `redo`, from a declared redo, which the owner does not skip because its store already holds that revision; `bulk`, the fill of a newly added projection, which the platform follows from the acknowledgements with no report from the team that a Source was read (E4), or a write offered again after a reset |
+| `kind` | `removal`; `update`, a day-to-day change; `redo`, from a declared redo, which the owner does not skip because its store already holds that revision; `bulk`, the fill of a newly added projection, which the platform follows from the acknowledgements with no report from the team that a Source was read (E4), a write offered again after a reset, or the new revision of a request the platform started (a platform refresh, §5.5): bulk work never goes ahead of a day-to-day change (C5, which keeps the order ADR-0018 says stands; *decided here*) |
 | `source_revision_id`, `canonical_revision_id` | The target revision; `null` for a removal |
 
 A record with a pending redo that becomes owed for a day-to-day change is
@@ -1715,7 +1719,8 @@ wait still converges).
 **Still working.** `POST /handoff/v1/progress` (`working`) with
 `{"items": [{"token", "stage", "progress"}]}`, 1 to 1000 items, `stage` and
 `progress` optional (`progress` is `{"done", "total", "unit"}`), answers `200`
-`{"results": [...]}`, one per item in order: `taken` or `ignored`. For the
+`{"results": [...]}`, one per item in order, each `{"result"}`: `taken` or
+`ignored`. For the
 current offer of the token's record, not in a write window, it moves the due
 time to now plus `wait_s` (`removal_wait_s` for a removal) and keeps `stage` and
 `progress` for the row's `details` (§5.5). Anything else is `ignored` and
@@ -1727,9 +1732,10 @@ extension (B5); the platform alerts once one offer passes 24 hours (F6).
 the owner calls `POST /handoff/v1/confirmations` (`confirm`) with
 `{"tokens": [...]}`, 1 to 1000, and gets `200` `{"answers": [...]}`, one per
 token in order, each `{"answer"}`, and for `write` also `write_within_s`: the
-seconds left in the record's write window when the platform answered (F1). The
-owner's deadline is the moment it sent the confirmation plus
-`write_within_s`, so a slow answer only shortens it. *Decided here.*
+whole seconds left in the record's write window when the platform answered,
+rounded down (F1). The owner's deadline is the moment it sent the confirmation
+plus `write_within_s`, so a slow answer only shortens it; `0` means less than a
+second is left, and the owner abandons the write. *Decided here.*
 
 | Answer | When | The owner |
 |---|---|---|
@@ -1742,7 +1748,12 @@ answered "busy", and its owner dropped the work on any answer other than
 `write`. If that write is never reported, the record is offered again.
 *Decided here* (ADR-0018, Open). A token already let through answers `write`
 again while its window is open, with the time left and without extending the
-window, so an owner whose answer was lost may ask again.
+window, so an owner whose answer was lost may ask again. This holds for a token
+of the projection's current generation only: after a Reset the token gets
+`discard` even inside the window of its own write, and the window still holds
+the record back (Declarations, below). A token that asks again after its window
+has ended is judged as any token is: `write`, with a new window, when the
+conditions of the table hold. *Decided here.*
 
 A `write` answer records the write as confirmed, opens the record's write
 window, and makes the record possibly held. The calls lock the Documents in
@@ -1758,12 +1769,15 @@ removal included, so a removal waits at most one window behind a write in
 progress (F1). An offer not yet confirmed holds nothing back: a raise of the
 record's `seq` ends it, its token gets `discard`, and the record is offered
 again at once, a removal included (D3; #406's model ends such an offer the
-same way).
+same way). A raise also ends an offer whose write was let through; its window
+stays open, so the record is offered again when the window ends, also when
+the writer never reports. *Decided here.*
 
 **Reports.** `POST /handoff/v1/reports` (`report`) with
 `{"items": [{"token", "outcome", "error"}]}`, 1 to 1000 items, answers `200`
-`{"results": [...]}`, one per item in order. `outcome` is `done`, `skipped` or
-`failed`; `error` is the error block of §7.3, present exactly for `skipped` and
+`{"results": [...]}`, one per item in order, each `{"result"}` (`taken`,
+`ignored` or `refused`) with a `reason` when it is `refused`. `outcome` is
+`done`, `skipped` or `failed`; `error` is the error block of §7.3, present exactly for `skipped` and
 `failed`. A run of a Resource reports its Documents together, each one true for
 its own Document (D1, D1′).
 
@@ -1779,7 +1793,9 @@ its own Document (D1, D1′).
   still asks first, then reports, as #406's owner did (SC22, B4); its model
   never refused a report. *Decided here.*
   An acknowledgement of a `seq` below the record's leaves the record owed: it
-  records a true, older state.
+  records a true, older state. A `done` taken from the write the window was
+  opened for ends that window, so a removal owed behind it is offered at once
+  (#406's model closes the window the same way). *Decided here.*
 - **`skipped`**: the owner decides not to write this target. Taken by the same
   `seq` rule as `done`, with no confirmation: it is no store write, so it leaves
   possibly held as it was, and a store that held an earlier revision still
@@ -1979,7 +1995,9 @@ kind, integer, `applied` and `records`. Metrics: `kp_api_calls_total` by
 operation and status (§7.3); `kp_handoff_offers_total` by `projection` and
 `kind`; `kp_handoff_answers_total` by `projection` and `answer`;
 `kp_handoff_reports_total` by `projection`, `outcome` and `result`;
-`kp_handoff_offers_expired_total` by `projection`; and gauges by `projection`
+`kp_handoff_offers_expired_total` by `projection`, counted when a handoff call
+first sees the expiry (an expiry that only a raise sees ends the offer and is
+not counted); and gauges by `projection`
 that the `declare` CronJob computes every minute, writes to the database, and
 the `api` exports, as the adoption gauges (§3), read with `max` across the api
 pods: `kp_handoff_owed` (also by `kind`), `kp_handoff_oldest_owed_seconds`,

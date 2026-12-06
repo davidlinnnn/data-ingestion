@@ -2,6 +2,33 @@
 
 [Documentation guide](../README.md)
 
+## Reading order: the projection handoff
+
+The handoff between the platform and its projections is the design of
+[ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md)
+(ruled 2026-12-05 and 2026-12-06). Read in this order:
+
+1. [Projection owner guide](knowledge-platform-projection-owner-guide.md)
+   (zh-TW): part 1, the design in prose; part 2, the state machines of a
+   handoff record, an offer, the declarations and what a Source sees; part 3,
+   the SDK guide and the two example owners.
+2. [Admission specification](knowledge-platform-admission-spec.md) §7.4, the
+   contract: the record, the four calls, the declarations. Then the sections
+   that read the records: §5.5 (a request's rows), §7.1 (readiness), §8
+   (Source Deletion), and §5.9 (content reads).
+3. [ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md):
+   the rulings A to G, what they reverse and why, and what is open.
+   [ADR-0017](../adr/0017-source-visible-status-states-confirmed-facts.md)
+   for what a Source is shown.
+4. [`CONTEXT.md`](../../CONTEXT.md): Handoff Record, Offer, Confirmation,
+   Acknowledgement, Reset, Redo.
+
+Being built: #412 (the platform's records, calls and declarations), #413 (the
+SDK's client), #414 (readiness, the deletion judgment and the reference
+projection on the records), #415 (removal of the protocol built before
+ADR-0018). Until #415, a few passages say what the code still does; each is
+labelled "as built" and names #415. They are not the design.
+
 ## Index
 
 Which document to read. Decisions are made on the
