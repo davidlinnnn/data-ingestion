@@ -1,0 +1,226 @@
+{
+ "development_subset": [
+  "p01-ds-workflow-instance",
+  "p04-apisix-zipkin",
+  "p07-harbor-gc",
+  "p10-k8s-dashboard-zh",
+  "p09-k8s-logging-zh",
+  "s01-etch-daily-check",
+  "s05-tool-alarm-runbook",
+  "paper-2"
+ ],
+ "samples_per_dev_doc": 2,
+ "markdown": [
+  "p01-ds-workflow-instance",
+  "p02-ds-monitor",
+  "p03-apisix-dashboard",
+  "p04-apisix-zipkin",
+  "p05-argocd-getting-started",
+  "p06-argocd-sync-waves",
+  "p07-harbor-gc",
+  "p08-harbor-log-rotation",
+  "p09-k8s-logging-zh",
+  "p10-k8s-dashboard-zh",
+  "s01-etch-daily-check",
+  "s02-cvd-recipe-change",
+  "s03-wafer-defect-review",
+  "s04-litho-cd-spc",
+  "s05-tool-alarm-runbook",
+  "s06-lot-hold-release",
+  "s07-fab-it-oncall"
+ ],
+ "papers": [
+  "1",
+  "3",
+  "20",
+  "2",
+  "4",
+  "6"
+ ],
+ "unseen": {
+  "rule": "public Markdown pages of projects outside #351's corpus, in the listed order; a page is taken when its parsed title, headings and section text contain none of the self-kind words (\\b(guide|tutorial|manual|handbook|walkthrough|this (page|document|article|section|doc))\\b for English, (本文|本篇|本页|指南|教程|手册|文档) for Chinese) and it has at least one section sentence to write; the first 4 per language",
+  "candidates": [
+   {
+    "id": "e1-distribution-gc",
+    "language": "en",
+    "licence": "Apache-2.0",
+    "source": "https://github.com/distribution/distribution/blob/d69a59d7fcc8f587da7d8a6500c9d0d68d684f07/docs/content/about/garbage-collection.md",
+    "self_kind_words": [
+     "this document"
+    ],
+    "statements": 4,
+    "chars": 3499,
+    "sha256": "568db10c3cfc7bdd95dbf8f7b31a2e19184d54ff4db0ff5ddd95e27d44233361",
+    "chosen": false
+   },
+   {
+    "id": "e2-distribution-mirror",
+    "language": "en",
+    "licence": "Apache-2.0",
+    "source": "https://github.com/distribution/distribution/blob/d69a59d7fcc8f587da7d8a6500c9d0d68d684f07/docs/content/recipes/mirror.md",
+    "self_kind_words": [],
+    "statements": 5,
+    "chars": 4396,
+    "sha256": "4b9ea4a7333f49b2725f0bf34eed983c6d2d070c297804f72ecb5e15bb2fc49f",
+    "chosen": true
+   },
+   {
+    "id": "e3-prometheus-federation",
+    "language": "en",
+    "licence": "Apache-2.0",
+    "source": "https://github.com/prometheus/prometheus/blob/683552c05eb17c9838b1bdd7b2cd9adfe31ee9d3/docs/federation.md",
+    "self_kind_words": [],
+    "statements": 4,
+    "chars": 3556,
+    "sha256": "b699d8d7252b54b992701003e54cc43215723a788887b7ad5675eb302fe7fda5",
+    "chosen": true
+   },
+   {
+    "id": "e4-prometheus-installation",
+    "language": "en",
+    "licence": "Apache-2.0",
+    "source": "https://github.com/prometheus/prometheus/blob/683552c05eb17c9838b1bdd7b2cd9adfe31ee9d3/docs/installation.md",
+    "self_kind_words": [],
+    "statements": 2,
+    "chars": 2634,
+    "sha256": "4eedb13f2285ba3ae4690f15ec3ee5a42e66ada856be848f59bfdeaae05ea703",
+    "chosen": true
+   },
+   {
+    "id": "e5-prometheus-http-sd",
+    "language": "en",
+    "licence": "Apache-2.0",
+    "source": "https://github.com/prometheus/prometheus/blob/683552c05eb17c9838b1bdd7b2cd9adfe31ee9d3/docs/http_sd.md",
+    "self_kind_words": [],
+    "statements": 2,
+    "chars": 2283,
+    "sha256": "9255979c36d0e4ea246adfe0f3108fae19e91099b407ea55ef398d2b140d541a",
+    "chosen": true
+   },
+   {
+    "id": "e6-distribution-systemd",
+    "language": "en",
+    "licence": "Apache-2.0",
+    "source": "https://github.com/distribution/distribution/blob/d69a59d7fcc8f587da7d8a6500c9d0d68d684f07/docs/content/recipes/systemd.md",
+    "self_kind_words": [],
+    "statements": 3,
+    "chars": 2244,
+    "sha256": "1f0a3971cf259085ec4b10b9018007670a27ba9030c1c2191660ad210519e40c",
+    "chosen": false
+   },
+   {
+    "id": "z1-seatunnel-edge-ops",
+    "language": "zh-Hans",
+    "licence": "Apache-2.0",
+    "source": "https://github.com/apache/seatunnel/blob/236864e20143f274fadde38d3a5b3f4d0ba3525f/docs/zh/edge-agent/operations.md",
+    "self_kind_words": [],
+    "statements": 3,
+    "chars": 1813,
+    "sha256": "f4c0c4052149ef3b1d89d8caddc7e2a74309a748975071f7752d66c00e6998b6",
+    "chosen": true
+   },
+   {
+    "id": "z2-seatunnel-local-mode",
+    "language": "zh-Hans",
+    "licence": "Apache-2.0",
+    "source": "https://github.com/apache/seatunnel/blob/236864e20143f274fadde38d3a5b3f4d0ba3525f/docs/zh/engines/zeta/local-mode-deployment.md",
+    "self_kind_words": [],
+    "statements": 3,
+    "chars": 882,
+    "sha256": "a42872581da6a2b7e281af455fdede5345685949b23439e70ee8d03a0dc4b4c7",
+    "chosen": true
+   },
+   {
+    "id": "z3-shardingsphere-proxy-bin",
+    "language": "zh-Hans",
+    "licence": "Apache-2.0",
+    "source": "https://github.com/apache/shardingsphere/blob/d4c6b79c090ca700ad9e9945a82bef43760178f0/docs/document/content/user-manual/shardingsphere-proxy/startup/bin.cn.md",
+    "self_kind_words": [
+     "手册"
+    ],
+    "statements": 3,
+    "chars": 1529,
+    "sha256": "248ae2c231cec9e9de950121727844e8d15bd63cc337b790a517885cdc35e4c9",
+    "chosen": false
+   },
+   {
+    "id": "z4-shardingsphere-proxy-docker",
+    "language": "zh-Hans",
+    "licence": "Apache-2.0",
+    "source": "https://github.com/apache/shardingsphere/blob/d4c6b79c090ca700ad9e9945a82bef43760178f0/docs/document/content/user-manual/shardingsphere-proxy/startup/docker.cn.md",
+    "self_kind_words": [
+     "手册"
+    ],
+    "statements": 2,
+    "chars": 1026,
+    "sha256": "45dfbb3c4b3b06497e30dca319a6c2b7ff75be80ee5f9d5c97b21c2ed92278fa",
+    "chosen": false
+   },
+   {
+    "id": "z5-shardingsphere-agent-docker",
+    "language": "zh-Hans",
+    "licence": "Apache-2.0",
+    "source": "https://github.com/apache/shardingsphere/blob/d4c6b79c090ca700ad9e9945a82bef43760178f0/docs/document/content/user-manual/shardingsphere-agent/usage/docker/_index.cn.md",
+    "self_kind_words": [],
+    "statements": 2,
+    "chars": 1553,
+    "sha256": "383bc5408eb94f159ae153c0c1c94657351f2277661bac2ca5d811ba1c05a9a0",
+    "chosen": true
+   },
+   {
+    "id": "z6-seatunnel-zeta-deployment",
+    "language": "zh-Hans",
+    "licence": "Apache-2.0",
+    "source": "https://github.com/apache/seatunnel/blob/236864e20143f274fadde38d3a5b3f4d0ba3525f/docs/zh/engines/zeta/deployment.md",
+    "self_kind_words": [],
+    "statements": 2,
+    "chars": 701,
+    "sha256": "10ec4ac5a02550978aa5f58892f0cb899a244fe5c759cac9b94f03f0311bbee2",
+    "chosen": true
+   }
+  ],
+  "chosen": [
+   "e2-distribution-mirror",
+   "e3-prometheus-federation",
+   "e4-prometheus-installation",
+   "e5-prometheus-http-sd",
+   "z1-seatunnel-edge-ops",
+   "z2-seatunnel-local-mode",
+   "z5-shardingsphere-agent-docker",
+   "z6-seatunnel-zeta-deployment"
+  ]
+ },
+ "controls": {
+  "p01-ds-workflow-instance": "p02-ds-monitor",
+  "p02-ds-monitor": "p01-ds-workflow-instance",
+  "p03-apisix-dashboard": "p04-apisix-zipkin",
+  "p04-apisix-zipkin": "p03-apisix-dashboard",
+  "p05-argocd-getting-started": "p06-argocd-sync-waves",
+  "p06-argocd-sync-waves": "p05-argocd-getting-started",
+  "p07-harbor-gc": "p08-harbor-log-rotation",
+  "p08-harbor-log-rotation": "p07-harbor-gc",
+  "p09-k8s-logging-zh": "p10-k8s-dashboard-zh",
+  "p10-k8s-dashboard-zh": "p09-k8s-logging-zh",
+  "s01": "s02",
+  "s02": "s03",
+  "s03": "s04",
+  "s04": "s05",
+  "s05": "s06",
+  "s06": "s07",
+  "s07": "s01",
+  "paper-1": "paper-3",
+  "paper-3": "paper-20",
+  "paper-20": "paper-2",
+  "paper-2": "paper-4",
+  "paper-4": "paper-6",
+  "paper-6": "paper-1",
+  "e2-distribution-mirror": "e4-prometheus-installation",
+  "e4-prometheus-installation": "e2-distribution-mirror",
+  "e3-prometheus-federation": "e5-prometheus-http-sd",
+  "e5-prometheus-http-sd": "e3-prometheus-federation",
+  "z1-seatunnel-edge-ops": "z6-seatunnel-zeta-deployment",
+  "z6-seatunnel-zeta-deployment": "z1-seatunnel-edge-ops",
+  "z2-seatunnel-local-mode": "z5-shardingsphere-agent-docker",
+  "z5-shardingsphere-agent-docker": "z2-seatunnel-local-mode"
+ }
+}
