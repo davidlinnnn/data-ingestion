@@ -11,6 +11,7 @@ import signal
 import socket
 import subprocess
 import sys
+import uuid
 from pathlib import Path
 
 import httpx
@@ -84,8 +85,20 @@ async def test_two_dispatcher_processes_start_each_request_once_and_stop_on_sigt
     conn, dsn, temporal, temporal_address
 ):
     env = os.environ | {"KP_ADMISSION_DATABASE_URL": dsn, "TEMPORAL_ADDRESS": temporal_address}
-    dispatchers = [role("dispatcher", env) for _ in range(2)]
+    names = [f"dispatcher-{uuid.uuid4().hex[:8]}" for _ in range(2)]
+    dispatchers = [role("dispatcher", env | {"PGAPPNAME": name}) for name in names]
     try:
+        # Ready: its database session is open, which it opens after installing its SIGTERM
+        # handler; a SIGTERM before then ends it by the signal.
+        for _ in range(300):
+            cursor = await conn.execute(
+                "SELECT count(DISTINCT application_name) FROM pg_stat_activity"
+                " WHERE application_name = ANY(%s)",
+                (names,),
+            )
+            if await cursor.fetchone() == (2,):
+                break
+            await asyncio.sleep(0.1)
         request_ids = [(await request(conn, *await revision(conn)))[0] for _ in range(6)]
         for _ in range(100):
             cursor = await conn.execute("SELECT count(*) FROM outbox WHERE dispatched_at IS NULL")
