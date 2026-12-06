@@ -928,20 +928,26 @@ owner abandons the write」。`Confirmation.time_left()` 在呼叫的當下算�
 不能傳到別的 activity 再用：pickle 或序列化它會丟 `TypeError`。
 
 - **昂貴的工作都在 `confirm` 之前做完**；window 裡只做儲存的寫入，而且這次寫入要放得進登記的
-  `write_window_s`。
+  `write_window_s`。例外是 `per_resource.py` 裡變了的 run 的第二次生成（下面〈以 Resource 為單位、湊批後
+  生成多頁〉）。
 - **在儲存開啟寫入交易的那一刻讀 `time_left()`**，在排隊等執行緒之後，不是在排隊之前：把它當作交易的
   逾時，寫入要嘛在期限內落地，要嘛不落地。範例把 `Confirmation` 交給儲存的寫入，由它在交易開始時讀。
 - **期限由儲存自己執行，commit 也算在內。** 範例裡的記憶體儲存讀到不足 1 秒就不寫，否則立刻寫完；真的儲存要
-  把剩下的時間當作它自己執行的上限，期限過後沒有東西落地。PostgreSQL 用交易範圍的 `statement_timeout`
-  （`SET LOCAL`）限制每個 statement，每次設成那時還剩的時間；不能設 0，PostgreSQL 把 0 當作不限時。
-  儲存的 client 端逾時不會中止伺服器上的寫入時，門檻不能是 1 秒：剩下的時間小於一個比最慢的寫入還長的餘裕，
-  就不寫。
-- **儲存的寫入要在它的 Temporal activity attempt 裡結束。** attempt 逾時時，執行緒裡的寫入不會停下（沒有
-  heartbeat 的 worker 不知道逾時），Temporal 的重試和它同時跑。所以 activity 的 `start_to_close_timeout`
-  要長過 `confirm` 之前的工作加上登記的 `write_window_s`。範例設的是 `IndexRun.step` 300 秒、`WikiRun.step`
-  1800 秒；`write_window_s` 預設 60 秒、最多 300 秒，登記 300 秒時 `per_document.py` 的 `step` 要加大。
+  把剩下的時間當作它自己執行的上限，期限過後沒有東西落地。PostgreSQL 的 `statement_timeout` 限制的是每個
+  statement，不是整個交易：**每個** statement 之前把交易範圍的 `statement_timeout`（`SET LOCAL`，或
+  `set_config('statement_timeout', …, true)`）設成那時還剩的時間減掉網路的餘裕，結果不大於 0 時改成
+  rollback（PostgreSQL 把 0 當作不限時）；COMMIT 之前再讀一次剩下的時間，小於一個比最慢的 commit 還長的
+  餘裕就 rollback，因為文件沒說這個設定限制 COMMIT。儲存的 client 端逾時不會中止伺服器上的寫入時，門檻
+  不能是 1 秒：剩下的時間小於一個比最慢的寫入還長的餘裕，就不寫。
+- **儲存的寫入要在它的 Temporal activity attempt 裡結束。** attempt 逾時時，執行緒裡的寫入不會停下，
+  Temporal 的重試和它同時跑。window 已經結束的 token 在第二次 `confirm` 會得到 `write` 與新的 window，所以
+  activity 的 `start_to_close_timeout` 要長過**最後一次** `confirm` 之前的工作（`per_resource.py` 是兩次生成）
+  加上登記的 `write_window_s`：否則逾時的 attempt 的寫入還在跑時，重試可以 `confirm`、寫入、回報 `done`，
+  `done` 結束 window，移除就能在第一個 attempt 的寫入落地之前進來。範例設的是 `IndexRun.step` 300 秒、
+  `WikiRun.step` 1800 秒；`write_window_s` 預設 60 秒、最多 300 秒，登記 300 秒時 `per_document.py` 的
+  `step` 不夠，要加大。
 - 讀到不足 1 秒：什麼都不寫，回報 `failed`，原因 `WRITE_WINDOW_PASSED`。回報到達時 window 還開著，
-  Source 的列看得到這個原因，平台照失敗的間隔再交，一次比一次長（B6）；window 已經結束時，那份交付已經
+  Source 的列看得到這個原因（規格已定，尚未實作），平台照失敗的間隔再交，一次比一次長（B6）；window 已經結束時，那份交付已經
   以逾期結束，這個 `failed` 被 `ignored`、原因不留下，紀錄照樣再交。
 - 平台回答時 `write_within_s` 就是 0 的 `write`，兩個實作都回成 `Answer.DISCARD`：那段時間裡什麼都寫
   不進去。`WRITE` 到寫入時仍可能沒有時間（重送、答案來得慢），所以時間一律在寫入時讀。`discard` 與
@@ -975,8 +981,8 @@ owner abandons the write」。`Confirmation.time_left()` 在呼叫的當下算�
    那一版：範例的 entries 與頁在同一個交易提交（下面〈以 Resource 為單位、湊批後生成多頁〉）。
 6. **已刪除的文件不能被晚到的發布寫回去**（F2）。頁可能沿用其他文件的舊內容，平台不知道頁，不收也
    不檢查頁上有哪些文件；做法由你決定。範例的做法：同一個 Resource 的變更一次只跑一個，移除排在正在
-   跑的那次生成之後，生成用的是開始時的內容。複製時要守住：同一個 Resource 同一時間最多一個 run 生成
-   它的頁（下面〈以 Resource 為單位、湊批後生成多頁〉）。
+   跑的那次生成之後，生成用的是開始時的內容。複製時要守住：同一個 Resource 同一時間最多一個變更（一次
+   生成或一個移除）（下面〈以 Resource 為單位、湊批後生成多頁〉）。
 7. **讀內容時遇到 `410` 或 `503` `CONTENT_MISSING`，回報 `failed`**（G2）。
 8. **儲存從備份還原之後宣告 Reset；程式錯誤讓 ack 不實時，修好程式再宣告 Reset**（B3′、F8）。
 9. **看被拒的回報。** 回報的回傳值不是空的，就是程式有錯或回報被較新的寫入超過。SDK 把每一項記成
@@ -1073,27 +1079,31 @@ owner abandons the write」。`Confirmation.time_left()` 在呼叫的當下算�
 
 第二次生成在第一次 `confirm` 開的 write window 裡跑：window 開著時平台不交那幾份文件的移除，它們的移除
 這段時間在等。第二次生成結束時只剩不到 1 秒的話，第二次 `confirm` 沒有一份回 `write`（剩 0 秒的 `write`
-回成 `DISCARD`），什麼都不發布、不回報，window 就無聲結束；平台把它算成一次失敗，之後再交。
+回成 `DISCARD`），什麼都不發布、不回報，window 就無聲結束；平台把它算成一次失敗，之後再交。所以一次
+生成要遠短於 `write_window_s`：生成的時間接近或超過 window 時，每個生成途中有變更的 run 都會這樣無聲
+結束、算成失敗。
 
 回報 `RUN_CHANGED` 的文件已經得到過 `write`，它的 window 還開著：「a write window opened for it stays
 open until it ends, since a write the owner gave up on may still land」（§7.4 Reports）。所以它要等
-window 結束、而且失敗的間隔也過了才再交；這段時間 Source 的列是 `failed`、原因 `RUN_CHANGED`；Source 刪除它時，
+window 結束、而且失敗的間隔也過了才再交；這段時間 Source 的列是 `failed`、原因 `RUN_CHANGED`（規格已定，尚未實作）；Source 刪除它時，
 移除也要等 window 結束才交。回報 `RUN_CHANGED` 的是沒有變的那幾份，它們的 `seq` 沒變，連續失敗的次數
 不歸零，變更頻繁的 Resource 可能一連好幾次生成都這樣。同一個 `seq` 連續失敗五次起，gauge
 `kp_handoff_records_failing` 就算它，平台告警（§7.4 Reports、Logs and metrics）。團隊要預期這個告警：它不是程式的
 錯誤，表示這個 Resource 在一次生成的時間裡一再變更，生成跟不上它的變更。
 
-**同一個 Resource 一次只有一個 run 生成頁。** 範例在一個 workflow execution 裡把同一個 Resource 的 run
-串起來（`latest[resource_id]`），晚到的發布才不會把已移除的文件寫回去（F2）。兩個 execution 同時為同一個
-Resource 生成頁就破了：一個從還有某份文件的內容生成頁，另一個拿到那份文件的移除並 ack，前一個接著發布
-舊的頁。複製時要守住：一個 Resource 同一時間最多一個 run 生成它的頁，做法是只跑一個 execution，或把
-Resource 分給幾個 execution（例如依 `resource_id` 的 hash）；要擴充就加跑 activity 的 Temporal worker，
-不是讓更多 execution 處理同一批 Resource。`per_document.py` 沒有這個限制：它的每次寫入都是一份文件自己
-經過 `confirm` 的寫入。
+**同一個 Resource 一次只有一個變更。** 這個範例的安全靠它：一次生成或一個移除，同一個 Resource 同一時間
+最多一個。範例只有一個 execution 拉文件，在它的 workflow 裡把同一個 Resource 的變更串成一列
+（`latest[resource_id]`），晚到的發布才不會把已移除的文件寫回去（F2）。兩個變更同時跑就破了：一次生成從
+還有某份文件的內容生成頁，同時那份文件的移除被拿去做完並 ack，生成接著發布舊的頁。要擴充就加跑 activity
+的 Temporal worker。要不只一列時，由拉文件的那個 execution 把每個 Resource 的工作只送進那個 Resource 的
+一列（例如每個 Resource 一個 child workflow）；各自拉文件的幾個 execution 做不到，因為 `take` 不能選
+Resource。舊的 execution 被 terminate 之後才啟動的新 execution，要等舊的那些還在跑的 activity 結束
+（最多 `step`）才拉。`per_document.py` 沒有這個限制：它的每次寫入都是一份文件自己經過 `confirm` 的寫入。
 
 **entries 與頁在同一個交易提交。** 範例從 entries 判斷儲存已經有那一版，對那幾份只 `confirm` 再回報
-`done`；這只在 entries 與頁一起寫入時為真。用兩個儲存時，先寫頁、最後寫 entries：entries 是頁已經有那一版
-的標記。
+`done`；這只在 entries 與頁一起寫入時為真。stand-in 在 `publish` 裡先寫哪一個沒有意義，它代表一個交易。
+用兩個儲存時，發布先寫頁、最後寫 entries：entries 是頁已經有那一版的標記；移除先刪 entry、最後寫頁：
+先寫頁之後當掉的話，串在後面的生成會從 entries 把已移除的文件的內容又生成回頁上。
 
 ### 先 `confirm` 再 `done`
 

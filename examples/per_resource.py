@@ -10,14 +10,18 @@ configured for the projection must cover `window` plus the generation time, or t
 reports `working`.
 
 A copy relies on three things the code does not check:
-- At most one run generates the pages of a given Resource at a time. The workflow chains each
-  Resource's runs (`latest`); a second execution over the same Resource could publish pages
-  rendered before a removal it did not wait for (F2). Run one execution, or split the
-  Resources between executions (by a hash of `resource_id`, say), and scale with more
-  workers for the activities, not with more executions over the same Resources.
+- One change (a generation or a removal) per Resource at a time. One execution pulls, and its
+  workflow chains each Resource's changes (`latest`), so pages rendered before a removal are
+  not published after it (F2). Scale with more Temporal workers for the activities. For more
+  than one chain, the pulling execution routes each Resource's work to exactly one chain (a
+  child workflow per Resource, say); executions that each pull cannot, since `take` cannot
+  choose Resources. An execution started after an old one is terminated waits out the old
+  one's running activities (`step`) before it pulls.
 - The store enforces the deadline itself (see `Wiki`), and `WikiRun.step` (1800 s) must
-  exceed the work before `confirm` plus the registered write window: a store write in a thread runs
-  on after its activity attempt times out.
+  exceed the work before the last `confirm` (both renders) plus the registered write window.
+  A store write in a thread runs on after its attempt times out, and a token whose window
+  ended gets `write` with a new window: the retry could confirm, write and report `done`,
+  which ends the window and lets a removal in before the first attempt's write lands.
 - The entries and the pages commit in one transaction: a Document whose entry holds the
   revision is reported `done` with no new write, so its entry must mean the pages hold it.
 """
@@ -72,15 +76,22 @@ class Entry:
 class Wiki:
     """Stand-in for your own store: what each Document gave, and the pages made from it, called
     off the event loop. A write reads the shortest `time_left()` of its confirmations as its
-    transaction opens and takes it as the transaction's timeout, so it lands by then or not at
-    all; below a second it writes nothing and returns False. The store enforces that timeout,
-    so nothing lands after it, the commit included (PostgreSQL bounds each statement with a
-    transaction-scoped `statement_timeout` set to the time still left, never 0, which means no
-    limit); a store whose
-    client-side timeout does not stop the write on the server refuses below a margin longer
-    than its worst write latency instead of one second. The entries and the pages are one
-    transaction; with two stores, write the pages first and the entries last. The pages come
-    rendered: nothing costly runs inside the window. This stand-in writes at once."""
+    transaction opens; below a second it writes nothing and returns False. A real store
+    enforces the time left itself, so nothing lands after it. PostgreSQL's `statement_timeout`
+    bounds each statement, not the transaction: before each statement set it transaction-scoped
+    (`SET LOCAL`, or `set_config('statement_timeout', ..., true)`) to the time still left minus
+    a margin for the network, and roll back instead when that is not above 0 (0 means no
+    limit); before COMMIT read the time left again and roll back when it is below a margin
+    longer than the slowest commit, since the setting is not documented to bound COMMIT. A
+    store whose client-side timeout does not stop the write on the server refuses below a
+    margin longer than its worst write latency instead of one second.
+
+    The entries and the pages are one transaction, so the order inside `publish` means
+    nothing. With two stores, `publish` writes the pages first and the entries last (an entry
+    marks that the pages hold its revision), and `remove` the entry first and the pages last
+    (a run after a crash renders from the entries, so a removed Document's entry would bring
+    its text back). The pages come rendered: nothing costly runs inside the window except the
+    second render of a run that changed (`generate`). This stand-in writes at once."""
 
     def __init__(self) -> None:
         self.entries: dict[tuple[str, str], Entry] = {}  # (resource_id, uid)
