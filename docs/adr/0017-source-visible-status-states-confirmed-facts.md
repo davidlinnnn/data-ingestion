@@ -123,9 +123,9 @@ answers them as follows; each can be changed without touching the model. Points
    stalled projection shows on its row.
 5. A batch item follows the state its request shows, so a batch stays visible
    while one of its requests waits for a projection.
-6. Reversed by
-   [ADR-0018](0018-platform-holds-handoff-state-thin-projection-side.md) (E4):
-   the backfill report route goes with the protocol as built (#415).
+6. The backfill report route stays and is accepted, and changes nothing.
+   Reversed by #408 (specification §14 I7c), after
+   [ADR-0018](0018-platform-holds-handoff-state-thin-projection-side.md) E4.
 7. A row is computed from the reports until the request is final, so an answer
    can be lost again before settling: after a rebind, or when a new target
    follows a `skipped` (specification §5.5; wording updated 2026-12-07:
@@ -148,6 +148,14 @@ answers them as follows; each can be changed without touching the model. Points
 - The length of the time limit for the `projections` phase. Until it is set,
   a required projection that reports nothing for a Document
   keeps the request `processing` with no error.
+- Answered on 2026-12-07: the limit for a newly added projection to read a
+  Source's existing Documents. ADR-0018 C5: bulk work "carries no promise of
+  when it ends", and the specification's §7.4 offers the fill as `bulk`.
+- Answered on 2026-12-07: whether the platform refuses a fact a projection
+  reports for a Document after its deletion was judged complete. Under §7.4
+  such a report is not taken: an unconfirmed `done` is `refused`
+  `UNCONFIRMED`, a lower or equal `seq` is `ignored`, and a removal cannot be
+  `skipped`.
 - Whether a Document's status points to an earlier generation of the same
   `document_id` that is still `deleting`.
 - Field names and error reasons introduced here may still change; each is
