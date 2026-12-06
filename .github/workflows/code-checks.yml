@@ -1,6 +1,7 @@
 # Runs ruff, pyright and the whole pytest suite on every pull request that changes more than
-# Markdown (docs-checks covers Markdown), including the tests
-# that need Docker or a local socket: the S3 contract against tests/s3/compose.yaml (marker `s3`)
+# Markdown (docs-checks covers Markdown; two tests read it, tests/test_handoff_examples.py and
+# tests/test_figure_types.py, which a Markdown-only change skips until the next code change
+# runs them), including the tests that need Docker or a local socket: the S3 contract against tests/s3/compose.yaml (marker `s3`)
 # and the local-socket tests (marker `network`, which download the Temporal dev server).
 # The docling tests need the pinned weights, fetched once per manifest and verified against it.
 # pytest runs in four shards balanced by measured duration (scripts/test-shard): docling on the

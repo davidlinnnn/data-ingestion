@@ -12,6 +12,10 @@ Retry-After when it has one; what is still refused raises kp_sdk.PlatformError. 
 exceptions: `503 CONTENT_MISSING` raises at once, since no wait repairs lost data (spec §5.9),
 and `readable` gets one more listing from the first page, as the guide allows. It depends on
 httpx and the standard library only.
+
+ADR-0018 (2026-12-06) replaces the handoff these calls serve; a new projection is written on
+`kp_sdk.handoff`. `content`, `artifact` and `readable` stay in use; the other calls stay built
+and tested until the new protocol replaces them.
 """
 
 import asyncio

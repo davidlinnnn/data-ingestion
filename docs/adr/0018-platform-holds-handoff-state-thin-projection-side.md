@@ -530,8 +530,9 @@ the sixth is a consequence it did not test.
   only; the alerts; the closing of the query side during a restore; a restore
   of the whole platform database, in which Documents and their bindings are
   lost too; and a Wiki page made of more than two Documents.
-- The owner's interface in the SDK
-  ([#407](https://github.com/davidlinnnn/data-ingestion/issues/407)).
+- The calls for a team's declarations (F7a) in the SDK. The owner's interface
+  itself is delivered (`kp_sdk.handoff`,
+  [#407](https://github.com/davidlinnnn/data-ingestion/issues/407)).
 
 Conditions from #406 that #408 writes into the specification:
 
