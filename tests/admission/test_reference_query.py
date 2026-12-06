@@ -23,6 +23,7 @@ from tests.admission.test_reference_projection import (  # noqa: F401 (fixtures)
     authorizer,
     content,
     delete,
+    enforce,
     handoff,
     platform,
     pool,
@@ -30,6 +31,7 @@ from tests.admission.test_reference_projection import (  # noqa: F401 (fixtures)
     reader,
     settle,
     store,
+    view,
 )
 from tests.admission.test_serving import revised
 from tests.admission.test_status import digest, document
@@ -432,3 +434,29 @@ async def test_an_unreadable_store_gives_no_content_and_is_counted(platform, rea
         "kp_projection_queries_total", {"outcome": "store_unavailable"}
     )
     assert after == before + 1
+
+
+async def test_end_to_end_a_document_is_written_queried_updated_deleted_and_judged(
+    conn, platform, reader, client
+):
+    """The flow CI runs on the handoff (#414): Canonical Acceptance, the reference projection's
+    write, a query, a new revision, the deletion, its removal and the judgment."""
+    uid, _, _ = await published(conn, platform, blocks=["Rules for trips."])
+    await settle(reader)
+    first = (await search(client, "trips")).json()["results"]
+    ready = await view(platform)
+    await revised(conn, uid, "srv_2")
+    body = content("srv_2", "crv_a2", ["Rules for trips, revised."])
+    await accepted(conn, platform, uid, "srv_2", "crv_a2", body)
+    await settle(reader)
+    updated = (await search(client, "revised")).json()["results"]
+    await delete(conn)
+    held = await enforce(conn)
+    await settle(reader)
+
+    assert [(h["document_uid"], h["canonical_revision_id"]) for h in first] == [(uid, "crv_a1")]
+    assert ready["readiness"] == "ready"
+    assert [(h["canonical_revision_id"], h["stale"]) for h in updated] == [("crv_a2", False)]
+    assert (held, await found(client, "trips")) == ({"held": 1}, [])
+    assert await enforce(conn) == {"enforced": 1}
+    assert (await view(platform))["readiness"] == "deleted"
