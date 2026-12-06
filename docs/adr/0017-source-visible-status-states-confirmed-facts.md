@@ -123,10 +123,10 @@ answers them as follows; each can be changed without touching the model. Points
    stalled projection shows on its row.
 5. A batch item follows the state its request shows, so a batch stays visible
    while one of its requests waits for a projection.
-6. The backfill report route stays and is accepted, and changes nothing.
-   Reversed by #408, after
-   [ADR-0018](0018-platform-holds-handoff-state-thin-projection-side.md) E4;
-   #415 removed the route.
+6. A projection makes no backfill report: the platform knows the fill from
+   the acknowledgements
+   ([ADR-0018](0018-platform-holds-handoff-state-thin-projection-side.md) E4;
+   wording updated 2026-12-07).
 7. A row is computed from the reports until the request is final, so an answer
    can be lost again before settling: after a rebind, or when a new target
    follows a `skipped` (specification §5.5; wording updated 2026-12-07:

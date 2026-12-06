@@ -23,7 +23,9 @@ so on 1,000 seeds each, and a restore that is not declared does not converge
 **It is written into the specification and built (#412 to #415, 2026-12-07).**
 [#408](https://github.com/davidlinnnn/data-ingestion/issues/408) wrote it into
 the specification on 2026-12-06 and opened the tickets that built it; #415
-removed the protocol as built from the code and the documents:
+removed the protocol as built from the code and the documents.
+
+The documents of the replaced protocol:
 
 - the canonical consumption design record was deleted on 2026-12-06, on the
   user's ruling that the documents of a replaced decision are deleted and not
@@ -405,7 +407,7 @@ The canonical consumption design record
   building and retained Builds" (DR §6) becomes the team's obligation.
 - **DR B1 and review M7**, the owner's report that a Source's backfill is
   complete: the platform knows the fill from the acknowledgements (E4).
-  Whether the backfill route that ADR-0017 point 6 kept is removed is #408's.
+  The backfill route is removed (#415).
 - **The owner reading the Source's Knowledge Profile** (DR A9) to learn
   whether its projection should hold a Document: the platform decides and
   offers (E5). DR D1's rule stands: a projection turned off for a Source

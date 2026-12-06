@@ -1368,8 +1368,10 @@ track. Several digests may name one
 same registration; the `api` refuses to start otherwise. Without
 `KP_PIPELINES` the `api` starts, every report is `401` and nothing is
 judged stalled. `stages` is the ordered stage list;
-the two deadlines decide when a request is stalled (§7.2). A projection's
-registration carries other fields (§7.4). Canonical processing
+the two deadlines decide when a request is stalled (§7.2). The `api` refuses
+to start on a `canonical` registration without all three. A projection's
+registration carries other fields (§7.4), and does not need these three.
+*Decided here* (#415). Canonical processing
 registers as `kp-canonicalization` with `prepare`, `parse`, `enrich`,
 `finalize` and, provisionally until the cluster-tier runs (§13), 1800 seconds
 for both: the PROD burst may wait 25 minutes before the first report. Its
