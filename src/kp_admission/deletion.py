@@ -1,6 +1,5 @@
 """Source Deletion (admission spec §5.8, §8): the DELETE call applies the deletion in the
-transaction that records it, and the enforce CronJob judges it enforced (C3 of the canonical
-consumption DR)."""
+transaction that records it, and the enforce CronJob judges it enforced."""
 
 import logging
 import uuid

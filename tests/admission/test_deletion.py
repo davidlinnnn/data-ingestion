@@ -31,7 +31,7 @@ from kp_admission.batches import Intake
 from kp_admission.dispatcher import dispatch_due
 from kp_admission.requests import record_outcome
 from kp_admission.storage import FakeObjectStore
-from tests.admission.support import candidate
+from tests.admission.support import PIPELINES, candidate
 from tests.admission.test_batches import (
     C1,
     CREDENTIALS,
@@ -47,7 +47,6 @@ from tests.admission.test_batches import (
 from tests.admission.test_handoff import accept, acknowledged, take, waiting
 from tests.admission.test_handoff import delete as handoff_delete
 from tests.admission.test_handoff import document as handoff_document
-from tests.admission.test_handoff_api import PIPELINES
 from tests.admission.test_status import credential, digest
 
 pytestmark = pytest.mark.docker

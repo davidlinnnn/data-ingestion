@@ -1,7 +1,6 @@
 """The reference projection's query side (#279, #414): keyword search over its store, limited
-to the Resources the user may read (#87 C2) and answering with the result contract of canonical
-consumption DR E4. A second role: it never runs in the puller's process (DR A7), and it only
-reads the store.
+to the Resources the user may read (#87 C2). A second role, in a process of its own, so that
+queries scale apart from the puller and never wait on its writes; it only reads the store.
 
 - **The user** comes from the bearer token, by its SHA-256 in `users`; a user id the caller
   names is never taken (authorization guide §5.1). An agent application that asks for the user
@@ -69,9 +68,9 @@ class Hit(BaseModel):
     document_uid: str
     resource_id: str
     source_revision_id: str
-    source_revision_created_at: datetime | None  # null until the platform's state gives it (#268)
+    source_revision_created_at: datetime | None  # the content read's header (spec §5.9)
     canonical_revision_id: str
-    # E4 leaves the name to #76; this projection's meaning is in the module docstring.
+    # The name is #76's to settle; this projection's meaning is in the module docstring.
     stale: bool
     snippet: str
     tables: list[TableStatus]

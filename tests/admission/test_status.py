@@ -444,7 +444,7 @@ async def test_the_list_filters_and_pages_and_a_first_page_alone_misses_matches(
     assert in_hr == ["A", "B", "D"]
     assert [d["document_id"] for d in not_ready_first["documents"]] == ["A"]  # B is deleted
     assert not_ready == ["A", "D"]  # D is only on the second page
-    assert served == []  # no serving facts before #252
+    assert served == []  # no projection has acknowledged a write
     assert bad.status_code == 400
 
 

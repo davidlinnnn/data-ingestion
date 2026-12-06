@@ -29,7 +29,7 @@ reports each, through `kp_sdk.handoff` (admission spec §7.4). The owner pattern
 - **A Reset**, the one-time step of a switch or of a store restored from a backup, is declared by
   `start` before the first pull; the same number again is not applied (§7.4 Declarations).
 
-It keeps no read position, no Build and no heartbeat: the platform keeps the handoff state.
+It keeps its store and, per entry, the revision last offered; the platform keeps the handoff state.
 """
 
 import asyncio

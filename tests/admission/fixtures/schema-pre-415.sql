@@ -1,3 +1,4 @@
+-- The schema of the build before #415 (commit bf0999dc), the input of test_migrations.py; never edited.
 -- Admission records (admission spec §3). Every record carries tenant_id.
 -- shortcut: applied whole to an empty database; adopt a migration tool before a deployed
 -- database holds data (#78).

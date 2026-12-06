@@ -245,7 +245,7 @@ async def _accept(
     ):
         return  # an older or equal candidate: recorded, the current one stays
     await conn.execute(_CURRENT, params)
-    # Replacing a withdrawn version's revision is a canonical rollback (DR §3), not a refresh.
+    # Replacing a withdrawn version's revision is an `update`, not a refresh (spec §7.4, `kind`).
     rollback = current_version in withdrawn
     background = initiator == "platform" and not rollback
     await handoff.raise_document(conn, uid, datetime.now(UTC), "bulk" if background else "update")

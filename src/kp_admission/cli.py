@@ -1,5 +1,5 @@
 """kp-admission command line: the api, dispatcher and reconciler roles (#95, #113, admission
-spec §13), the Knowledge Profile write point (#126), batch expiry and
+spec §13), the Knowledge Profile write point (admission spec §2), batch expiry and
 the two adoption commands (#96, admission spec §3), the upload cleanup (#194), declarative
 adoption (#261), the enforcement judgment and the scan (#98).
 
@@ -331,7 +331,6 @@ def _pipelines() -> dict[str, reports.Pipeline] | None:
         pipelines is None
         or any(by_id[p.pipeline_id] != p for p in pipelines.values())
         or len(set(tracks)) < len(tracks)
-        or any(_lacks_handoff(p) for p in by_id.values())
     ):
         print("KP_PIPELINES is not valid", file=sys.stderr)
         return None
@@ -352,13 +351,6 @@ def _declarations() -> handoff_declare.Declarations | None:
         ]
         print(f"KP_HANDOFF_DECLARATIONS is not valid at {', '.join(where)}", file=sys.stderr)
         return None
-
-
-def _lacks_handoff(pipeline: reports.Pipeline) -> bool:
-    """A projection's registration without its three handoff values (§7.4); the api, which
-    serves the handoff, refuses it, and no other role reads KP_PIPELINES."""
-    values = (pipeline.wait_s, pipeline.removal_wait_s, pipeline.write_window_s)
-    return pipeline.track != "canonical" and None in values
 
 
 def _storage_set() -> bool:

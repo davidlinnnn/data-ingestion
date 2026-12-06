@@ -130,8 +130,8 @@ async def run(
 
 def query_main() -> int:
     """`kp-reference-projection-query`: the query API (#279), the second role, in its own
-    process (DR A7); any number of replicas. It reads the store the puller's process writes and
-    never applies the schema.
+    process, so that queries scale apart from the puller; any number of replicas. It reads the
+    store the puller's process writes and never applies the schema.
 
     Environment: KP_PLATFORM_URL; KP_PROJECTION_CREDENTIAL, registered in
     KP_AUTHZ_PEP_CREDENTIALS for the authz API;

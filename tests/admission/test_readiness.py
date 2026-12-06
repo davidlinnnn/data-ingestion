@@ -16,10 +16,10 @@ from kp_admission.batches import Intake
 from kp_admission.requests import record_outcome
 from kp_admission.storage import FakeObjectStore
 from tests.admission.authz_fake import FakeAuthorizer
-from tests.admission.support import INTAKE, candidate, newer, resource
+from tests.admission.support import INTAKE, PIPELINES, candidate, newer, resource, revision
 from tests.admission.test_batches import PDF, file, item, submit
 from tests.admission.test_handoff import accept
-from tests.admission.test_handoff_api import ERROR, PIPELINES
+from tests.admission.test_handoff_api import ERROR
 from tests.admission.test_status import credential, digest, document
 
 pytestmark = pytest.mark.docker
@@ -258,12 +258,12 @@ async def test_a_resent_report_finishes_the_recompute_its_first_send_missed(api,
 
 async def test_the_scan_records_readiness_a_recompute_left_behind(api, conn):
     """The scan is the backstop of a recompute that did not run, and corrects a stored readiness
-    the records do not give, such as one left by the serving facts at the switch."""
+    the records do not give, such as a readiness stored before the migration."""
     await profile(conn, "retrieval")
     uid, srv = await document(conn)
     await accept(conn, uid, srv)
     await document(conn, "B")
-    await conn.execute(  # B as the serving facts left it: ready, a day ago
+    await conn.execute(  # B as a readiness stored before the migration: ready, a day ago
         "UPDATE document SET readiness = 'ready', readiness_since = now() - interval '1 day'"
         " WHERE document_id = 'B'"
     )
@@ -373,3 +373,30 @@ async def test_a_finalized_revision_makes_a_ready_document_stale_from_that_momen
     assert (ready["readiness"], stale["readiness"]) == ("ready", "ready_stale")
     assert stale["since"] > ready["since"]
     assert states(stale) == [("retrieval", "stale", "1")]
+
+
+async def test_a_profile_change_refreshes_every_page_of_the_source_and_skips_a_deleted_one(
+    conn, monkeypatch
+):
+    uids = sorted([(await revision(conn))[0] for _ in range(5)])
+    await conn.execute("UPDATE document SET readiness = 'ready'")  # stale: nothing serves them
+    await conn.execute(
+        "UPDATE document SET deleted_at = now(), readiness = 'deleted' WHERE document_uid = %s",
+        (uids[1],),
+    )
+    await profile(conn, "retrieval")
+    pages, refresh = [], status.refresh
+
+    async def spied(conn, page):
+        pages.append(list(page))
+        return await refresh(conn, page)
+
+    monkeypatch.setattr(status, "PAGE", 2)
+    monkeypatch.setattr(status, "refresh", spied)
+    await status.refresh_source(conn, "s1")
+    readiness = dict(
+        await (await conn.execute("SELECT document_uid, readiness FROM document")).fetchall()
+    )
+
+    assert pages == [[uids[0], uids[2]], [uids[3], uids[4]]]
+    assert readiness == {u: "deleted" if u == uids[1] else "not_ready" for u in uids}

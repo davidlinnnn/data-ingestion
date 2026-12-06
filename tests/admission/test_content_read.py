@@ -149,6 +149,27 @@ async def test_an_artifact_the_manifest_lists_is_served_with_its_media_type(conn
     assert (crop.status_code, crop.headers["content-type"]) == (200, "application/json")
 
 
+async def test_a_caller_without_a_registered_pep_identity_gets_401_and_no_content(
+    conn, pool, store
+):
+    uid, srv = await revision(conn)
+    crv = await accept(conn, store, uid, srv)
+    content = f"/v1/documents/{uid}/revisions/{crv}"
+    paths = [content, f"{content}/artifacts/{PAGE[0]}"]
+    refused = []
+    for token in ("not-registered", None):
+        async with client(pool, store, token or "") as api:
+            if token is None:
+                del api.headers["authorization"]
+            refused += [await api.get(path) for path in paths]
+    async with client(pool, store) as api:
+        served = [await api.get(path) for path in paths]
+
+    assert [r.status_code for r in refused] == [401] * 4
+    assert all(CANARY.encode() not in r.content and PNG not in r.content for r in refused)
+    assert [r.status_code for r in served] == [200, 200]  # control: the registered PEP is served
+
+
 async def test_a_reference_sent_as_one_encoded_segment_is_the_same_artifact(conn, pool, store):
     """The SDK sends a reference's `/` as `%2F` (#127)."""
     uid, srv = await revision(conn)
