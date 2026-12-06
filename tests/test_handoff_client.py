@@ -9,7 +9,7 @@ import httpx
 import pytest
 
 from kp_sdk import PlatformError
-from kp_sdk.handoff import Answer, Declared, Kind, Summary, Work
+from kp_sdk.handoff import Answer, Declared, Handoff, Kind, Summary, Work
 from kp_sdk.handoff_client import HandoffClient
 
 
@@ -29,7 +29,7 @@ class Recording:
         return self.answers[request.url.path]
 
 
-def client(recording: Recording) -> HandoffClient:
+def client(recording: Recording) -> Handoff:  # the client is one
     return HandoffClient(
         "http://api", "credential", "wiki", transport=httpx.MockTransport(recording)
     )

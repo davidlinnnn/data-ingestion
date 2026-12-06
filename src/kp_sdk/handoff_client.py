@@ -15,9 +15,8 @@ is the projection's name, `message` the reason again, `retryable` true for `fail
 for `skipped`, whose `cause` goes in `metadata.cause`.
 """
 
-import asyncio
 import time
-from collections.abc import Awaitable, Callable, Sequence
+from collections.abc import Sequence
 from typing import Any
 
 import httpx
@@ -48,20 +47,10 @@ class HandoffClient:
         credential: str,
         projection: str,
         *,
-        attempts: int = 5,
-        timeout: float = 60,
         transport: httpx.AsyncBaseTransport | None = None,
-        sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
     ) -> None:
-        self._api = ProjectionClient(
-            base_url,
-            credential,
-            projection,
-            attempts=attempts,
-            timeout=timeout,
-            transport=transport,
-            sleep=sleep,
-        )
+        # Repeats, waits and timeouts are ProjectionClient's defaults: the client's own business.
+        self._api = ProjectionClient(base_url, credential, projection, transport=transport)
         self._projection = projection
 
     async def aclose(self) -> None:
@@ -121,10 +110,10 @@ class HandoffClient:
             await self._post("/handoff/v1/progress", {"items": items})
 
     async def declare_reset(self, n: int) -> Declared:
-        return Declared(**await self._post("/handoff/v1/resets", {"number": n}))
+        return _declared(await self._post("/handoff/v1/resets", {"number": n}))
 
     async def declare_redo(self, n: int) -> Declared:
-        return Declared(**await self._post("/handoff/v1/redos", {"number": n}))
+        return _declared(await self._post("/handoff/v1/redos", {"number": n}))
 
     async def get_summary(self) -> Summary:
         body = (await self._api._call("GET", "/handoff/v1/summary")).json()
@@ -160,3 +149,8 @@ class HandoffClient:
 
 def _parts(works: Sequence[Work]) -> list[Sequence[Work]]:
     return [works[i : i + _MOST] for i in range(0, len(works), _MOST)]
+
+
+def _declared(body: dict[str, Any]) -> Declared:
+    # What `records` is when nothing was applied the spec leaves open; 0 when it is absent.
+    return Declared(applied=body["applied"], records=body.get("records") or 0)
