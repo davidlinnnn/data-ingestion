@@ -933,7 +933,7 @@ owner abandons the write」。`Confirmation.time_left()` 在呼叫的當下算�
   逾時，寫入要嘛在期限內落地，要嘛不落地。範例把 `Confirmation` 交給儲存的寫入，由它在交易開始時讀。
 - **期限由儲存自己執行，commit 也算在內。** 範例裡的記憶體儲存讀到不足 1 秒就不寫，否則立刻寫完；真的儲存要
   把剩下的時間當作它自己執行的上限，期限過後沒有東西落地。PostgreSQL 用交易範圍的 `statement_timeout`
-  （`SET LOCAL`），每個 statement 之前設成那時還剩的時間，commit 也一樣；不能設 0，PostgreSQL 把 0 當作不限時。
+  （`SET LOCAL`）限制每個 statement，每次設成那時還剩的時間；不能設 0，PostgreSQL 把 0 當作不限時。
   儲存的 client 端逾時不會中止伺服器上的寫入時，門檻不能是 1 秒：剩下的時間小於一個比最慢的寫入還長的餘裕，
   就不寫。
 - **儲存的寫入要在它的 Temporal activity attempt 裡結束。** attempt 逾時時，執行緒裡的寫入不會停下（沒有
@@ -1077,7 +1077,7 @@ owner abandons the write」。`Confirmation.time_left()` 在呼叫的當下算�
 
 回報 `RUN_CHANGED` 的文件已經得到過 `write`，它的 window 還開著：「a write window opened for it stays
 open until it ends, since a write the owner gave up on may still land」（§7.4 Reports）。所以它要等
-window 結束、再過失敗的間隔才再交；這段時間 Source 的列是 `failed`、原因 `RUN_CHANGED`；Source 刪除它時，
+window 結束、而且失敗的間隔也過了才再交；這段時間 Source 的列是 `failed`、原因 `RUN_CHANGED`；Source 刪除它時，
 移除也要等 window 結束才交。回報 `RUN_CHANGED` 的是沒有變的那幾份，它們的 `seq` 沒變，連續失敗的次數
 不歸零，變更頻繁的 Resource 可能一連好幾次生成都這樣。同一個 `seq` 連續失敗五次起，gauge
 `kp_handoff_records_failing` 就算它，平台告警（§7.4 Reports、Logs and metrics）。團隊要預期這個告警：它不是程式的

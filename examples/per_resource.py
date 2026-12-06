@@ -15,8 +15,8 @@ A copy relies on three things the code does not check:
   rendered before a removal it did not wait for (F2). Run one execution, or split the
   Resources between executions (by a hash of `resource_id`, say), and scale with more
   workers for the activities, not with more executions over the same Resources.
-- The store enforces the deadline itself (see `Wiki`), and `WikiRun.step` (1800 s) exceeds
-  the work before `confirm` plus the registered write window: a store write in a thread runs
+- The store enforces the deadline itself (see `Wiki`), and `WikiRun.step` (1800 s) must
+  exceed the work before `confirm` plus the registered write window: a store write in a thread runs
   on after its activity attempt times out.
 - The entries and the pages commit in one transaction: a Document whose entry holds the
   revision is reported `done` with no new write, so its entry must mean the pages hold it.
@@ -74,8 +74,9 @@ class Wiki:
     off the event loop. A write reads the shortest `time_left()` of its confirmations as its
     transaction opens and takes it as the transaction's timeout, so it lands by then or not at
     all; below a second it writes nothing and returns False. The store enforces that timeout,
-    the commit included (PostgreSQL: a transaction-scoped `statement_timeout` set to the time
-    still left before each statement, never 0, which means no limit); a store whose
+    so nothing lands after it, the commit included (PostgreSQL bounds each statement with a
+    transaction-scoped `statement_timeout` set to the time still left, never 0, which means no
+    limit); a store whose
     client-side timeout does not stop the write on the server refuses below a margin longer
     than its worst write latency instead of one second. The entries and the pages are one
     transaction; with two stores, write the pages first and the entries last. The pages come

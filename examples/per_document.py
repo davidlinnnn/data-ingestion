@@ -6,10 +6,10 @@ workers may run it at once (#325 E3). Temporal's retry is the fast path; a new o
 platform is the backstop (B4).
 
 Each write is its own confirmed write of one Document: a removal waits for a write's window,
-and a write confirmed after the removal is turned away, so the activities need no order. The
-store enforces the deadline itself (see `Index`), and `IndexRun.step` (300 s) exceeds the work
-before `confirm` plus the registered write window: a store write in a thread runs on after its
-activity attempt times out. With the largest window (300 s), raise `step`.
+and a write that asks after the removal is turned away, so the activities need no order. The
+store enforces the deadline itself (see `Index`), and `IndexRun.step` (300 s) must exceed the
+work before `confirm` plus the registered write window: a store write in a thread runs on
+after its activity attempt times out. With the largest window (300 s), raise `step`.
 """
 
 import asyncio
@@ -48,11 +48,11 @@ class Index:
     """Stand-in for your own store, called off the event loop as `embed` is. A write reads the
     confirmation's `time_left()` as its transaction opens and takes it as the transaction's
     timeout, so it lands by then or not at all; below a second it writes nothing and returns
-    False. The store enforces that timeout, the commit included (PostgreSQL: a
-    transaction-scoped `statement_timeout` set to the time still left before each statement,
-    never 0, which means no limit); a store whose client-side timeout does not stop the write
-    on the server refuses below a margin longer than its worst write latency instead of one
-    second. This stand-in writes at once."""
+    False. The store enforces that timeout, so nothing lands after it, the commit included
+    (PostgreSQL bounds each statement with a transaction-scoped `statement_timeout` set to the
+    time still left, never 0, which means no limit); a store whose client-side timeout does
+    not stop the write on the server refuses below a margin longer than its worst write
+    latency instead of one second. This stand-in writes at once."""
 
     def __init__(self) -> None:
         self.entries: dict[str, Entry] = {}
