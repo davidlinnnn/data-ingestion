@@ -1,0 +1,20 @@
+{
+ "runs": [
+  {
+   "run": "89b970",
+   "sent": 444,
+   "sent_ok": 150,
+   "served_from_cache": 0
+  },
+  {
+   "run": "5b3ed9",
+   "sent": 247,
+   "sent_ok": 247,
+   "served_from_cache": 150
+  }
+ ],
+ "resent_with_an_answer": [],
+ "last_run_complete": true,
+ "summary_equals_gate": true,
+ "pass": true
+}
