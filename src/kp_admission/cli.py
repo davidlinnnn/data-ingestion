@@ -119,14 +119,14 @@ def main(argv: list[str] | None = None) -> int:
     to `{"ordering": "source_version" | "arrival", "default_resource_id": <its own key>}`; a
     Source not in it orders by source_version and has no default. KP_PIPELINES registers the
     status reporters (#97, admission spec §7.3), as a JSON object from the SHA-256 hex digest of
-    each reporter's credential to `{"pipeline_id", "track", "stages", "start_deadline_s",
-    "update_interval_s"}`; the credentials of one pipeline_id, several while one is rotated, carry
-    the same registration, and no two pipelines share a track: `canonical` is canonical
-    processing's, any other a projection's (§7.4), whose registration also carries its handoff
-    values `wait_s`, `removal_wait_s` and `write_window_s`, the last at most 300. Without it every
-    status report is 401 and no attempt is progress_stalled. The custody bucket is
-    KP_S3_ENDPOINT and KP_S3_BUCKET with the AWS_* credentials, as for the processing workers; the
-    credentials need s3:ListBucket, without which S3 answers a missing object with 403.
+    each reporter's credential to `{"pipeline_id", "track", ...}`; the credentials of one
+    pipeline_id, several while one is rotated, carry the same registration, and no two pipelines
+    share a track: `canonical` is canonical processing's, which also carries `stages`,
+    `start_deadline_s` and `update_interval_s`, any other a projection's (§7.4), which also carries
+    its handoff values `wait_s`, `removal_wait_s` and `write_window_s`, the last at most 300.
+    Without it every status report is 401 and no attempt is progress_stalled. The custody bucket
+    is KP_S3_ENDPOINT and KP_S3_BUCKET with the AWS_* credentials, as for the processing workers;
+    the credentials need s3:ListBucket, without which S3 answers a missing object with 403.
     KP_MAX_FILE_SIZE is the maximum file size in bytes (default 50 MB); with KP_PAUSE_BACKLOG,
     declarations are refused while that many process requests that Sources made are queued.
     KP_ADMISSION_PUBLIC_URL is the https origin Sources call through the ingress, such as

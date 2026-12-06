@@ -295,10 +295,12 @@ def attention(row: Mapping[str, Any], canonical: Pipeline | None, now: datetime)
              "since": _json(row["terminal_at"])}
         )  # fmt: skip
     if active and canonical:
+        update_s, start_s = canonical.update_interval_s, canonical.start_deadline_s
+        assert update_s and start_s  # canonical processing registers them
         if row["reported_at"]:
-            deadline = row["reported_at"] + timedelta(seconds=canonical.update_interval_s)
+            deadline = row["reported_at"] + timedelta(seconds=update_s)
         elif row["dispatched_at"]:
-            deadline = row["dispatched_at"] + timedelta(seconds=canonical.start_deadline_s)
+            deadline = row["dispatched_at"] + timedelta(seconds=start_s)
         else:
             deadline = None  # not dispatched yet: admission's own backlog
         if deadline and deadline < now:

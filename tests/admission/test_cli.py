@@ -212,7 +212,6 @@ PIPELINE = {
 WIKI = {  # a projection's registration (§7.4)
     "pipeline_id": "kp-wiki",
     "track": "wiki",
-    "update_interval_s": 600,
     "wait_s": 1800,
     "removal_wait_s": 120,
     "write_window_s": 60,
@@ -239,6 +238,10 @@ WIKI = {  # a projection's registration (§7.4)
         ),
         ("KP_PIPELINES", "not json"),
         ("KP_PIPELINES", '{"d1": {"pipeline_id": "kp-canonicalization", "track": "canonical"}}'),
+        # Canonical processing's stages and deadlines (§7.3), each required of it.
+        ("KP_PIPELINES", json.dumps({"d1": PIPELINE | {"stages": None}})),
+        ("KP_PIPELINES", json.dumps({"d1": PIPELINE | {"start_deadline_s": None}})),
+        ("KP_PIPELINES", json.dumps({"d1": PIPELINE | {"update_interval_s": None}})),
         # Two credentials of one pipeline rotate; they must not disagree on its registration.
         ("KP_PIPELINES", json.dumps({"d1": PIPELINE, "d2": PIPELINE | {"stages": ["prepare"]}})),
         ("KP_PIPELINES", json.dumps({"d1": PIPELINE, "d2": PIPELINE | {"pipeline_id": "other"}})),
@@ -283,6 +286,29 @@ def test_the_api_refuses_a_malformed_setting(monkeypatch, capsys, variable, valu
 
     assert main(["api"]) == 2
     assert variable in capsys.readouterr().err
+
+
+@pytest.mark.network
+async def test_the_api_starts_with_a_projection_registered_by_its_handoff_values_only():
+    """A projection registers its id, track and the three values of §7.4; the stages and
+    deadlines of §7.3 are canonical processing's."""
+    port = free_port()
+    pipelines = {"d1": PIPELINE, "d2": WIKI}
+    api = role(
+        "api", api_env("host=127.0.0.1 port=9", port) | {"KP_PIPELINES": json.dumps(pipelines)}
+    )
+    try:
+        async with httpx.AsyncClient(base_url=f"http://127.0.0.1:{port}") as http:
+            for _ in range(100):
+                with contextlib.suppress(httpx.ConnectError):
+                    health = await http.get("/healthz")
+                    break
+                await asyncio.sleep(0.1)
+    finally:
+        api.send_signal(signal.SIGTERM)
+        api.wait(timeout=10)
+
+    assert health.status_code == 200
 
 
 @pytest.mark.network
