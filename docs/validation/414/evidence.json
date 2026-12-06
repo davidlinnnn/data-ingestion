@@ -3,26 +3,26 @@
   "readings": {
     "delete_to_not_found": {
       "n": 20,
-      "p50_s": 0.488,
+      "p50_s": 0.496,
       "max_s": 0.745,
-      "min_s": 0.219
+      "min_s": 0.279
     },
     "delete_to_removal_acknowledged": {
       "n": 20,
-      "p50_s": 0.488,
+      "p50_s": 0.496,
       "max_s": 0.745,
-      "min_s": 0.22
+      "min_s": 0.279
     },
     "delete_to_enforced_runs_back_to_back": {
       "n": 20,
-      "p50_s": 0.493,
-      "max_s": 0.755,
-      "min_s": 0.228
+      "p50_s": 0.5,
+      "max_s": 0.75,
+      "min_s": 0.283
     },
     "control": {
       "retrieval_removed": true,
       "state": "applied",
-      "gauge_after_11_minutes": {
+      "gauge_11_minutes_later": {
         "held": 1.0,
         "silent": 0.0,
         "reset": 0.0

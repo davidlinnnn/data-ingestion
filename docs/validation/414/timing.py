@@ -15,8 +15,8 @@ interval to the last in a deployment.
 The negative control is a Document of Source s2, whose Knowledge Profile names `retrieval` and
 `wiki`: `wiki` takes and confirms its write and then never reports. After its deletion the
 reference projection removes it, so the query stops finding it, but `wiki`'s record stays possibly
-held: it must stay `applied`, and once its deletion is 11 minutes old the gauge must read `held` 1
-and `silent` 0 and `reset` 0. Writes evidence.json next to this file and exits 1 when a check
+held: it must stay `applied`, and an `enforce` run dated 11 minutes later must leave the gauge at
+`held` 1, `silent` 0 and `reset` 0. Writes evidence.json next to this file and exits 1 when a check
 fails.
 
     .venv/bin/python docs/validation/414/timing.py
@@ -28,7 +28,8 @@ import socket
 import statistics
 import sys
 import time
-from datetime import UTC, datetime
+from collections.abc import Awaitable, Callable
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import httpx
@@ -103,6 +104,15 @@ async def enforced(conn, uid: str) -> bool:
     return bool(row and row[0] == "enforced")
 
 
+async def until(check: Callable[[], Awaitable[bool]], what: str) -> None:
+    """Polls `check` every 10 ms until it is true; fails past the target time."""
+    deadline = time.monotonic() + TARGET_S
+    while not await check():
+        if time.monotonic() > deadline:
+            raise TimeoutError(f"waited {TARGET_S} s for {what}")
+        await asyncio.sleep(0.01)
+
+
 def summary(samples: list[float]) -> dict:
     ordered = sorted(samples)
     return {
@@ -134,8 +144,11 @@ async def measure(admission: str, store_url: str) -> dict:
             uvicorn.Config(application, host="127.0.0.1", port=PORT, log_level="warning")
         )
         serving = asyncio.create_task(server.serve())
-        while not server.started:
-            await asyncio.sleep(0.05)
+
+        async def listening() -> bool:
+            return server.started
+
+        await until(listening, "the api to start")
         base = f"http://127.0.0.1:{PORT}"
         await feed.set_profile(conn, tenant_id="t1", source_id="s1", projections=["retrieval"])
         await feed.set_profile(
@@ -165,8 +178,7 @@ async def measure(admission: str, store_url: str) -> dict:
                 confirmed = await wiki.post("/handoff/v1/confirmations", json={"tokens": [token]})
                 assert confirmed.json()["answers"][0]["answer"] == "write"
                 for word in [f"w{d}" for d in ids] + ["wcontrol"]:
-                    while not await found(client, word):
-                        await asyncio.sleep(0.05)
+                    await until(lambda w=word: found(client, w), f"{word} to be found")
 
                 gone, acknowledged, judged = [], [], []
                 for document_id in ids:
@@ -191,15 +203,10 @@ async def measure(admission: str, store_url: str) -> dict:
 
                 await deletion.delete(conn, tenant_id="t1", source_id="s2", document_id="C",
                                       trace_id="control")  # fmt: skip
-                while await found(client, "wcontrol"):
-                    await asyncio.sleep(0.01)
-                retrieval_removed = await removed(conn, control)
-                await conn.execute(
-                    "UPDATE document SET deleted_at = deleted_at - interval '11 minutes'"
-                    " WHERE document_uid = %s",
-                    (control,),
-                )
-                await deletion.enforce(conn, datetime.now(UTC), restore=0)
+                await until(lambda: removed(conn, control), "retrieval to remove the control")
+                retrieval_removed = not await found(client, "wcontrol")
+                # judged as an `enforce` run 11 minutes later would: past the 10-minute target
+                await deletion.enforce(conn, datetime.now(UTC) + timedelta(minutes=11), restore=0)
                 await gauges.observe(conn)
                 gauge = {
                     r: REGISTRY.get_sample_value("kp_admission_deletions_unenforced", {"reason": r})
@@ -223,7 +230,7 @@ async def measure(admission: str, store_url: str) -> dict:
         "control": {
             "retrieval_removed": retrieval_removed,
             "state": control_state,
-            "gauge_after_11_minutes": gauge,
+            "gauge_11_minutes_later": gauge,
         },
     }
 
@@ -257,7 +264,7 @@ def main() -> int:
         "enforced within the target": within(readings["delete_to_enforced_runs_back_to_back"]),
         "the control is removed by retrieval": control["retrieval_removed"],
         "the control stays applied": control["state"] == "applied",
-        "the control counts held, not silent or reset": control["gauge_after_11_minutes"]
+        "the control counts held, not silent or reset": control["gauge_11_minutes_later"]
         == {"held": 1.0, "silent": 0.0, "reset": 0.0},
     }
     date = datetime.now(UTC).date().isoformat()
