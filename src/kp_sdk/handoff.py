@@ -7,11 +7,12 @@ The owner decides the unit and the parallelism (#325, 2026-12-05): `take` offers
 by one with their Resource; a report takes any number of them, so a Resource run reports its
 Documents together at its end (D1, D1′).
 
+Every store write, an update or a removal, follows a `confirm` that answers `write` (#406, the
+user's F1 ruling of 2026-12-06), and lands within the confirmed time or is abandoned.
+
 Obligations that stay with the owner: a Document offered again costs one read of the owner's
-store (A2: compare `canonical_revision_id` and the owner's own program version, so a declared
-redo is not skipped); an acknowledged removal means every copy the team holds is cleared (C0);
-a late write never puts a removed Document back (D2); the wait configured for the projection
-covers the owner's batching (D3).
+store (A2), unless the offer is a REDO; an acknowledged removal means every copy the team holds
+is cleared (C0); the wait configured for the projection covers the owner's batching (D3).
 
 The wire is #406's and #408's: everything below the method signatures may change, the
 signatures not. This module depends on the standard library only, so a Temporal workflow can
@@ -35,7 +36,16 @@ class Kind(StrEnum):
 
     REMOVAL = "removal"  # clear it from every copy the team holds (C0, E5)
     UPDATE = "update"  # a new revision, or the Document is new to this projection
-    BULK = "bulk"  # a declared redo or restore, or this projection's first fill (C6, B3′, E4)
+    REDO = "redo"  # a declared redo, bulk work: do it even if the store holds this revision (C6)
+    BULK = "bulk"  # a declared restore, or this projection's first fill (B3′, E4)
+
+
+class Answer(StrEnum):
+    """`confirm`'s answer for one Document."""
+
+    WRITE = "write"  # write it now, within the confirmed time, then report it
+    DISCARD = "discard"  # this offer expired or was superseded: drop the work, report nothing
+    DONE = "done"  # already written and acknowledged: report nothing
 
 
 @dataclass(frozen=True)
@@ -77,8 +87,14 @@ class Handoff(Protocol):
         """An artifact the revision's content lists, as `ProjectionClient.artifact`."""
         ...
 
+    async def confirm(self, works: Sequence[Work]) -> list[Answer]:
+        """One answer per Work, in order; ask right before the store write, removal included.
+        After `write` the write lands within the confirmed time, a value the projection is
+        configured with, or is abandoned; `working` does not extend that time."""
+        ...
+
     async def done(self, works: Sequence[Work]) -> None:
-        """Each written as offered (what is published reflects it, D1′), or each removal
+        """Each written after `confirm` (what is published reflects it, D1′), or each removal
         cleared from every copy (C0). This is the acknowledgement (B4)."""
         ...
 

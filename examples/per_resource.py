@@ -9,8 +9,6 @@ handled at once, never behind a batch (D3). The wait configured for the projecti
 """
 
 import asyncio
-import time
-from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import timedelta
 
@@ -20,9 +18,8 @@ from temporalio.exceptions import ActivityError
 
 with workflow.unsafe.imports_passed_through():
     from kp_sdk import PlatformError
-    from kp_sdk.handoff import Handoff, Kind, Progress, Work
+    from kp_sdk.handoff import Answer, Handoff, Kind, Progress, Work
 
-PIPELINE = "wiki-v1"  # bump it with a change to your generation, deploy, then declare redo_all
 TAKE = 50
 
 
@@ -34,15 +31,8 @@ class Batching:
 
 
 @dataclass(frozen=True)
-class Pulled:
-    works: list[Work]
-    at: float  # by the store's clock, read before the pull, so a later removal is later
-
-
-@dataclass(frozen=True)
 class Taken:
     work: Work
-    at: float  # Pulled.at
     queued: float  # by the workflow's clock, for the batching window
 
 
@@ -60,34 +50,26 @@ class WikiRun:
 @dataclass(frozen=True)
 class Entry:
     canonical_revision_id: str
-    pipeline: str
     text: str
 
 
 class Wiki:
-    """Stand-in for your own store: what each Document gave, and the pages made from it."""
+    """Stand-in for your own store: what each Document gave, and the pages made from it. Give
+    its write transaction a timeout shorter than the time `confirm` lets a write through."""
 
-    def __init__(self, now: Callable[[], float] = time.time) -> None:
-        self.now = now  # your database's clock: the one both times below are read from
+    def __init__(self) -> None:
         self.entries: dict[tuple[str, str], Entry] = {}  # (resource_id, uid)
         self.pages: dict[tuple[str, str], str] = {}  # (resource_id, page name)
-        self.removed_at: dict[tuple[str, str], float] = {}
 
-    def publish(self, resource_id: str, new: dict[str, tuple[Entry, float]]) -> set[str]:
-        """Writes the entries and regenerates the Resource's pages; returns the uids written. A
-        Document removed after it was offered is left out (D2). Entries not in `new`, a
-        failed new revision's among them, keep their old content."""
-        written = set()
-        for uid, (entry, taken_at) in new.items():
-            if self.removed_at.get((resource_id, uid), 0.0) <= taken_at:
-                self.entries[(resource_id, uid)] = entry
-                written.add(uid)
+    def publish(self, resource_id: str, new: dict[str, Entry]) -> None:
+        """Writes the entries and regenerates the Resource's pages. Entries not in `new`, a
+        failed new revision's among them, keep their old content (D2)."""
+        for uid, entry in new.items():
+            self.entries[(resource_id, uid)] = entry
         self._pages(resource_id)
-        return written
 
     def remove(self, resource_id: str, uid: str) -> None:
         self.entries.pop((resource_id, uid), None)
-        self.removed_at[(resource_id, uid)] = self.now()
         self._pages(resource_id)
 
     def _pages(self, resource_id: str) -> None:
@@ -102,31 +84,31 @@ def summarize(body: bytes) -> str:
 
 
 class WikiActivities:
-    def __init__(self, handoff: Handoff, wiki: Wiki, pipeline: str = PIPELINE) -> None:
-        self.handoff, self.wiki, self.pipeline = handoff, wiki, pipeline
+    def __init__(self, handoff: Handoff, wiki: Wiki) -> None:
+        self.handoff, self.wiki = handoff, wiki
 
     @activity.defn
-    async def take(self) -> Pulled:
-        at = self.wiki.now()
-        return Pulled(await self.handoff.take(TAKE), at)
+    async def take(self) -> list[Work]:
+        return await self.handoff.take(TAKE)
 
     @activity.defn
     async def remove(self, work: Work) -> None:
-        self.wiki.remove(work.resource_id, work.uid)
-        await self.handoff.done([work])  # every copy you hold is cleared (C0)
+        if await self.handoff.confirm([work]) == [Answer.WRITE]:
+            self.wiki.remove(work.resource_id, work.uid)
+            await self.handoff.done([work])  # every copy you hold is cleared (C0)
 
     @activity.defn
     async def generate(self, resource_id: str, batch: list[Taken]) -> None:
         works = [t.work for t in batch]
-        new: dict[str, tuple[Entry, float]] = {}
-        unreadable, missing = [], []
+        new: dict[str, Entry] = {}
+        held_already, unreadable, missing = [], [], []
         for count, t in enumerate(batch):
             await self.handoff.working(works, "generate", Progress(count, len(batch), "documents"))
             revision = t.work.canonical_revision_id
             assert revision is not None
             held = self.wiki.entries.get((resource_id, t.work.uid))
-            if held and (held.canonical_revision_id, held.pipeline) == (revision, self.pipeline):
-                new[t.work.uid] = (held, t.at)  # offered again: no costly work (A2)
+            if t.work.kind != Kind.REDO and held and held.canonical_revision_id == revision:
+                held_already.append(t.work)  # offered again: no costly work (A2)
                 continue
             try:
                 body = (await self.handoff.content(t.work.uid, revision)).body
@@ -137,10 +119,13 @@ class WikiActivities:
             except PlatformError:  # lost, or removed meanwhile (that report is then ignored)
                 missing.append(t.work)
                 continue
-            new[t.work.uid] = (Entry(revision, self.pipeline, text), t.at)
-        written = self.wiki.publish(resource_id, new)
+            new[t.work.uid] = Entry(revision, text)
+        writing = [w for w in works if w.uid in new]
+        answers = await self.handoff.confirm(writing)
+        confirmed = [w for w, a in zip(writing, answers, strict=True) if a == Answer.WRITE]
+        self.wiki.publish(resource_id, {w.uid: new[w.uid] for w in confirmed})
         # Only what the published pages reflect is acknowledged (D1′).
-        await self.handoff.done([w for w in works if w.uid in written])
+        await self.handoff.done(held_already + confirmed)
         await self.handoff.failed(unreadable, "UNREADABLE")
         await self.handoff.failed(missing, "CONTENT_MISSING")
 
@@ -162,18 +147,18 @@ class GenerateWiki:
             queues.setdefault(t.work.resource_id, []).append(t)
         running: set[asyncio.Task] = set()
         for _ in range(run.rounds):
-            pulled = await workflow.execute_activity_method(
+            works = await workflow.execute_activity_method(
                 WikiActivities.take, start_to_close_timeout=self.step
             )
             now = workflow.now().timestamp()
-            for work in pulled.works:
+            for work in works:
                 queue = queues.setdefault(work.resource_id, [])
                 queue[:] = [t for t in queue if t.work.uid != work.uid]
                 if work.kind == Kind.REMOVAL:  # at once, never behind a batch (D3)
                     step = self._step(WikiActivities.remove, [work], [work])
                     running.add(asyncio.create_task(step))
                 else:
-                    queue.append(Taken(work, pulled.at, now))
+                    queue.append(Taken(work, now))
                 if not queue:
                     del queues[work.resource_id]
             for resource_id, queue in list(queues.items()):
@@ -184,7 +169,7 @@ class GenerateWiki:
                     )
                     running.add(asyncio.create_task(step))
             running = {task for task in running if not task.done()}
-            if not pulled.works:
+            if not works:
                 if run.until_idle and not queues and not running:
                     return
                 await workflow.sleep(batching.poll)

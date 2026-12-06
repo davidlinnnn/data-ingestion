@@ -1,65 +1,66 @@
 # Projection SDK 上手（方向）
 
-> **類型：Notes。** 這是方向，不是契約。wire（#406、#408）與平台這一側都還沒完成；owner 看到的介面（`kp_sdk.handoff`）定在 #407，wire 定案時只改 SDK 的內部。生效中的裁決在 #325 的留言，優先於本頁。
+> **類型：Notes。** 這是方向，不是契約。wire（#406、#408）與平台這一側都還沒完成；owner 看到的介面（`kp_sdk.handoff`）定在 #407，wire 定案時只改 SDK 的內部。生效中的裁決在 #325 與 #406 的留言與 ADR-0018，優先於本頁。
 
-你寫一個 Temporal worker：一個 activity 向平台拿文件，其他 activity 處理並回報。SDK 是一個 Python 函式庫，在你自己的 activity 裡呼叫，沒有要另外部署的程序（E2）。
+你寫一個 Temporal worker：一個 activity 向平台拿文件，其他 activity 處理、寫入並回報。SDK 是一個 Python 函式庫，在你自己的 activity 裡呼叫，沒有要另外部署的程序（E2）。
 
 ## 你寫的
 
 | 呼叫 | 用途 |
 |---|---|
-| `take(limit)` | 拿現在欠著的文件，最多 `limit` 份；移除先、日常更新次、大量工作最後（C5）。每份是一個 `Work`：`uid`、`resource_id`、`kind`（`removal`、`update`、`bulk`）、要寫的 `canonical_revision_id`（移除時是 `None`） |
+| `take(limit)` | 拿現在欠著的文件，最多 `limit` 份；移除先、日常更新次、大量工作最後（C5）。每份是一個 `Work`：`uid`、`resource_id`、`kind`、要寫的 `canonical_revision_id`（移除時是 `None`）。`kind` 是 `removal`、`update`、`redo`（宣告的重做）或 `bulk`（還原、新 projection 的補齊） |
 | `content()`、`artifact()` | 讀那一版的 Canonical content，和 `ProjectionClient` 的同名呼叫一樣 |
+| `confirm(works)` | 寫入儲存之前問平台，移除也一樣。逐份回 `write`（現在寫）、`discard`（這次交付過期或被取代，丟掉，不回報）、`done`（已經做完，不回報） |
 | `done(works)` | 寫好了（發布出去的內容已經反映它），或移除完成。這就是 ack（B4） |
 | `skipped(works, reason, cause)` | 刻意不寫；也是 ack |
 | `failed(works, reason)` | 失敗；平台之後再交，間隔一次比一次長（B6） |
-| `working(works, stage, progress)` | 還在做；平台多等一個等待時限（B5），Source 看得到 `stage` 與 `progress` |
+| `working(works, stage, progress)` | 還在做；平台多等一個等待時限（B5），Source 看得到 `stage` 與 `progress`。`confirm` 回 `write` 之後的寫入時間不能延長 |
 | `redo_all()`、`restored()` | 宣告「全部重做一次」（C6）與「儲存從備份還原」（B3′）。從發布步驟呼叫，或用命令列 `kp-projection redo-all`、`kp-projection restored`；不放在處理程式裡 |
 
-回報時把拿到的 `Work` 原樣交回。一次回報可以帶多份：以 Resource 為單位的 owner 在一次生成結束時一起回報（D1、D1′）。處理的單位、平行度、湊批的大小與時機都由你的 workflow 決定，換掉它們不用改 SDK。
+回報與 `confirm` 都把拿到的 `Work` 原樣交回。一次可以帶多份，逐份得到結果：以 Resource 為單位的 owner 在一次生成結束時一起確認、一起回報（D1、D1′）。處理的單位、平行度、湊批的大小與時機都由你的 workflow 決定，換掉它們不用改 SDK。
 
 ## 平台做的
 
 - 沒回報的文件，等待時限過後再交一次（B4、B5）。你不保存讀取位置。
-- 同一份文件同一時間只在一個 worker 手上；多個 worker 可以同時拉（E3）。例外是移除：它不等還在你手上的更新（D3），所以會同時交出去（見義務 3）。
+- 多個 worker 可以同時拉，同一份文件同一時間只交給其中一個（E3）。例外是移除：它不等還在你手上、還沒確認的更新（D3），那份更新之後的 `confirm` 會回 `discard`。
 - 只交這個 projection 該有的文件；Source 不再要它時交付移除（E5）。新加入的 projection 補齊多少，平台從 ack 得知（E4）。
 
 ## 你的義務
 
-1. **重複交付時略過。** 同一版再交給你時，讀一次自己的儲存就回報 `done`。比的是 `canonical_revision_id` 加上你自己的程式版本：改了處理方式就換版本、部署，再宣告 `redo_all`，否則重做會被略過。
-2. **移除要清掉手上每一份資料**，包括你為了切換或退回保留的那幾份（C0）。
-3. **已刪除的文件不能被晚到的寫入寫回去。** 移除不等你的湊批（D3），所以一批裡的文件可能先被移除；寫入時檢查它在交給你之後有沒有被移除，被移除的不寫也不回報。兩個時間用同一個時鐘（你資料庫的），交付的時間在拉取之前讀，檢查與寫入在同一個操作裡。
+1. **每次寫入儲存之前先 `confirm`**，只有 `write` 的才寫（F1）。得到 `write` 之後要在登記的時間內寫完，否則放棄：資料庫交易的逾時設得比它短。時間的數值還是暫定的。
+2. **重複交付時略過。** 同一版再交給你、而且 `kind` 不是 `redo` 時，讀一次自己的儲存就回報 `done`。
+3. **移除要清掉手上每一份資料**，包括你為了切換或退回保留的那幾份（C0）。
 4. **等待時限要涵蓋湊批的時間**，加上生成的時間；涵蓋不了就定期回報 `working`（D3、B5）。
-5. **只 ack 真的做進去的。** 一次生成裡失敗的那篇回報 `failed`，頁上保留它的舊內容（D2）；已刪除的文件不能留在頁上。
+5. **只 ack 真的做進去的。** 一次生成裡失敗的那篇回報 `failed`，頁上保留它的舊內容（D2）；`confirm` 沒放行的不能出現在發布的頁上；已刪除的文件不能留在頁上。
+
+**待確認，還不是義務：** 一次發布重寫了含有其他文件舊內容的頁時，`confirm` 是否也要列出那些文件（#406 草稿第 4 點）。範例沒有做。
 
 ## 一份文件一筆
 
 [`examples/per_document.py`](../../examples/per_document.py)：
 
 ```python
-    @activity.defn
-    async def write(self, work: Work, taken_at: float) -> None:
-        assert work.canonical_revision_id is not None
-        held = self.index.get(work.uid)
-        mine = (work.resource_id, work.canonical_revision_id, self.pipeline)
-        if held and (held.resource_id, held.canonical_revision_id, held.pipeline) == mine:
+        if same and work.kind != Kind.REDO:
             await self.handoff.done([work])  # offered again: one read, no costly work (A2)
             return
         served = await self.handoff.content(work.uid, work.canonical_revision_id)
         vector = await asyncio.to_thread(embed, served.body.decode())  # off the event loop
-        entry = Entry(work.resource_id, work.canonical_revision_id, self.pipeline, vector)
-        if self.index.put(work.uid, entry, taken_at):
+        if await self.handoff.confirm([work]) == [Answer.WRITE]:  # else expired, or done
+            self.index.put(work.uid, Entry(work.resource_id, work.canonical_revision_id, vector))
             await self.handoff.done([work])
 ```
 
 ## 以 Resource 為單位、湊批後生成多頁
 
-[`examples/per_resource.py`](../../examples/per_resource.py)：workflow 把同一個 Resource 的文件留著，滿 `Batching.size` 份或第一份等滿 `Batching.window` 秒就生成；移除立刻做。
+[`examples/per_resource.py`](../../examples/per_resource.py)：workflow 把同一個 Resource 的文件留著，滿 `Batching.size` 份或第一份等滿 `Batching.window` 秒就生成；移除立刻做，也把排隊中的同一份拿掉。
 
 ```python
-        written = self.wiki.publish(resource_id, new)
+        writing = [w for w in works if w.uid in new]
+        answers = await self.handoff.confirm(writing)
+        confirmed = [w for w, a in zip(writing, answers, strict=True) if a == Answer.WRITE]
+        self.wiki.publish(resource_id, {w.uid: new[w.uid] for w in confirmed})
         # Only what the published pages reflect is acknowledged (D1′).
-        await self.handoff.done([w for w in works if w.uid in written])
+        await self.handoff.done(held_already + confirmed)
         await self.handoff.failed(unreadable, "UNREADABLE")
 ```
 

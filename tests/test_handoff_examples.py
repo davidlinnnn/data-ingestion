@@ -97,38 +97,39 @@ async def test_a_document_offered_again_costs_one_read_of_the_owners_store():
     fake.publish("d1", "r1", "crv-1", b"one")
     [work] = await fake.take()
     with pytest.raises(ConnectionError):
-        await owner.write(work, 0.0)
+        await owner.write(work)
     clock.now += WAIT
     [again] = await fake.take()
     assert again == work
     reads = index.reads
-    await owner.write(again, 0.0)
+    await owner.write(again)
     assert (index.reads - reads, fake.content_reads) == (1, 1)
     assert fake.status("d1", "r1").state == "done"
 
 
-async def test_a_declared_redo_is_not_skipped_by_the_owner_whose_program_changed():
-    fake, index = platform(Clock()), Index()
+async def test_a_redo_is_not_skipped_though_the_store_holds_that_revision():
+    fake, index = Reads(Clock()), Index()
+    fake.lose = 0
+    owner = IndexActivities(fake, index)
     fake.publish("d1", "r1", "crv-1", b"one")
-    await IndexActivities(fake, index).write((await fake.take())[0], 0.0)
+    await owner.write((await fake.take())[0])
     await fake.redo_all()
     [work] = await fake.take()
-    assert work.kind == Kind.BULK
-    await IndexActivities(fake, index, pipeline="embed-v2").write(work, 0.0)
-    assert index.entries["d1"].pipeline == "embed-v2"
+    assert work.kind == Kind.REDO
+    await owner.write(work)
+    assert fake.content_reads == 2 and await fake.take() == []
 
 
 async def test_a_write_that_arrives_after_the_removal_does_not_bring_the_document_back():
     clock = Clock()
-    fake, index = platform(clock), Index(now=clock)
+    fake, index = platform(clock), Index()
     owner = IndexActivities(fake, index)
     fake.publish("d1", "r1", "crv-1", b"one")
-    pulled = await owner.take()
-    clock.now += 1
+    [update] = await owner.take()
     fake.delete("d1")
-    removal = await owner.take()
-    await owner.remove(removal.works[0])
-    await owner.write(pulled.works[0], pulled.at)  # the slow write lands last
+    [removal] = await owner.take()  # not behind the update in hand (D3)
+    await owner.remove(removal)
+    await owner.write(update)  # the slow write comes last: confirm turns it away
     assert index.entries == {} and fake.status("d1", "r1").state == "removed"
 
 
@@ -204,14 +205,13 @@ async def test_a_removal_during_batching_is_handled_at_once_and_stays_off_the_pa
 
 async def test_a_batch_that_finishes_after_a_removal_does_not_put_the_document_back():
     clock = Clock()
-    fake, wiki = platform(clock), Wiki(now=clock)
+    fake, wiki = platform(clock), Wiki()
     owner = WikiActivities(fake, wiki)
     fake.publish("d1", "r1", "crv-1", b"d1 first")
-    pulled = await owner.take()
-    clock.now += 1
+    taken = await owner.take()
     fake.delete("d1")
-    await owner.remove((await owner.take()).works[0])
-    await owner.generate("r1", [Taken(w, pulled.at, 0.0) for w in pulled.works])
+    await owner.remove((await owner.take())[0])
+    await owner.generate("r1", [Taken(w, 0.0) for w in taken])
     assert wiki.entries == {} and wiki.pages[("r1", "overview")] == ""
     assert fake.status("d1", "r1").state == "removed"
 

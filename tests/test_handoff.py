@@ -10,7 +10,7 @@ import threading
 import pytest
 
 from kp_sdk.fake_platform import FakePlatform, Row
-from kp_sdk.handoff import Handoff, Kind, Progress, Work, main
+from kp_sdk.handoff import Answer, Handoff, Kind, Progress, Work, main
 from kp_sdk.projection import ProjectionClient
 
 WAIT = 600.0  # the projection's configured wait, seconds
@@ -92,6 +92,43 @@ async def test_a_failed_document_comes_back_after_growing_intervals_and_others_g
     assert intervals == [RETRY, 2 * RETRY, 4 * RETRY]
 
 
+async def test_confirm_lets_the_current_offer_write_and_tells_the_others_why_not(platform, clock):
+    platform.publish("d1", "r1", "crv-1", b"x")
+    [late] = await platform.take()
+    clock.now += WAIT
+    [current] = await platform.take()
+    assert await platform.confirm([late, current]) == [Answer.DISCARD, Answer.WRITE]
+    await platform.done([current])
+    assert await platform.confirm([late]) == [Answer.DONE]
+    platform.publish("d1", "r1", "crv-2", b"y")
+    assert await platform.confirm([current]) == [Answer.DISCARD]  # superseded
+
+
+async def test_a_confirmed_write_has_its_own_time_which_working_does_not_extend(clock):
+    platform = FakePlatform(wait=WAIT, retry=RETRY, write_within=60, now=clock)
+    platform.publish("d1", "r1", "crv-1", b"x")
+    [work] = await platform.take()
+    assert await platform.confirm([work]) == [Answer.WRITE]
+    clock.now += 59
+    await platform.working([work])
+    assert await platform.take() == []
+    clock.now += 1  # the write did not land in time: abandoned, offered again
+    assert owed(await platform.take()) == [("d1", Kind.UPDATE, "crv-1")]
+
+
+async def test_a_removal_waits_for_a_confirmed_write_only(platform, clock):
+    platform.publish("d1", "r1", "crv-1", b"x")
+    platform.publish("d2", "r1", "crv-1", b"x")
+    writing, waiting = await platform.take(2)
+    assert await platform.confirm([writing]) == [Answer.WRITE]
+    platform.delete("d1")
+    platform.delete("d2")
+    assert owed(await platform.take(2)) == [("d2", Kind.REMOVAL, None)]  # not d1 yet
+    assert await platform.confirm([waiting]) == [Answer.DISCARD]
+    await platform.done([writing])  # landed; its removal is owed now
+    assert owed(await platform.take()) == [("d1", Kind.REMOVAL, None)]
+
+
 async def test_removals_come_first_then_updates_then_bulk_work(platform):
     for uid in ("d1", "d2", "d3"):
         platform.publish(uid, "r1", "crv-1", b"x")
@@ -171,8 +208,8 @@ async def test_redo_all_offers_every_document_again_after_removals_and_updates(p
     assert owed(await platform.take(10)) == [
         ("d2", Kind.REMOVAL, None),
         ("d3", Kind.UPDATE, "crv-2"),
-        ("d1", Kind.BULK, "crv-1"),
-        ("d4", Kind.BULK, "crv-1"),
+        ("d1", Kind.REDO, "crv-1"),
+        ("d4", Kind.REDO, "crv-1"),
     ]
     assert platform.status("d1", "r1").state == "done"  # a Source sees no change (C6)
 
@@ -237,8 +274,9 @@ BANNED += ("expir", "timer", "attempt", "epoch")
 
 def owner_facing_names() -> set[str]:
     """Every public name an owner meets: types, their fields and members, calls and parameters."""
-    names = {"Handoff", "Work", "Kind", "Progress", "FakePlatform", "Row"}
-    names |= {m.value for m in Kind} | {m.name.lower() for m in Kind}
+    names = {"Handoff", "Work", "Kind", "Answer", "Progress", "FakePlatform", "Row"}
+    for enum in (Kind, Answer):
+        names |= {m.value for m in enum} | {m.name.lower() for m in enum}
     for kind in (Work, Progress, Row):
         names |= {f.name for f in dataclasses.fields(kind) if not f.name.startswith("_")}
     for kind in (Handoff, FakePlatform):
@@ -265,7 +303,7 @@ def test_the_declarations_go_out_from_the_command_line(platform):
     platform.publish("d1", "r1", "crv-1", b"x")
     asyncio.run(platform.done(asyncio.run(platform.take())))
     main(["redo-all"], connect=lambda: platform)
-    assert owed(asyncio.run(platform.take())) == [("d1", Kind.BULK, "crv-1")]
+    assert owed(asyncio.run(platform.take())) == [("d1", Kind.REDO, "crv-1")]
     with pytest.raises(SystemExit, match="#408"):
         main(["restored"])
 

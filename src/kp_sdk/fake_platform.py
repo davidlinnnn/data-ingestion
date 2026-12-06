@@ -3,7 +3,8 @@ for owners' unit tests and the examples. It is not the contract: tests written a
 are meant to run against the real api once #408's implementation exists.
 
 It keeps one entry per (Document, Resource), so a Document moved to another Resource owes a
-removal from the old one and a write to the new one at once. Safe to share between threads.
+removal from the old one and a write to the new one at once. A removal does not wait for an offer
+in an owner's hand (D3), only for a write `confirm` let through. Safe to share between threads.
 """
 
 import hashlib
@@ -14,11 +15,11 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 
 from kp_sdk import PlatformError
-from kp_sdk.handoff import Kind, Progress, Work
+from kp_sdk.handoff import Answer, Kind, Progress, Work
 from kp_sdk.projection import Served
 
 RETRY_CAP = 3600.0  # seconds; B6 sets no count limit, only a growing interval
-_PRIORITY = {Kind.REMOVAL: 0, Kind.UPDATE: 1, Kind.BULK: 2}
+_PRIORITY = {Kind.REMOVAL: 0, Kind.UPDATE: 1, Kind.REDO: 2, Kind.BULK: 2}
 _NEVER = object()  # nothing acknowledged yet
 
 
@@ -35,21 +36,22 @@ class Row:
 @dataclass
 class _Entry:
     target: str | None  # the revision owed; None owes a removal
-    bulk: bool = False
+    bulk: Kind | None = None  # REDO or BULK while that is owed
     acked: object = _NEVER
     due: float = 0.0  # not offered before this time
     handle: str | None = None  # the current offer
     offered: bool = False  # ever: the owner's store may hold it
+    confirmed: bool = False  # the current offer's write was let through
     held_until: float = 0.0
     failures: int = 0
     row: Row = Row("waiting")
 
     @property
     def kind(self) -> Kind:
-        return Kind.REMOVAL if self.target is None else Kind.BULK if self.bulk else Kind.UPDATE
+        return Kind.REMOVAL if self.target is None else self.bulk or Kind.UPDATE
 
     def owed(self) -> bool:
-        return self.bulk or self.acked != self.target
+        return self.bulk is not None or self.acked != self.target
 
     def show(self, row: Row) -> None:
         if self.acked != self.target:  # a redo of what is acknowledged shows nothing (C6)
@@ -57,13 +59,18 @@ class _Entry:
 
 
 class FakePlatform:
-    """The platform as one projection sees it. `wait` is the projection's configured wait and
-    `retry` the first interval after a failure, both in seconds of `now`."""
+    """The platform as one projection sees it. `wait` is the projection's configured wait,
+    `retry` the first interval after a failure and `write_within` the time a write `confirm` lets
+    through has to land, all in seconds of `now`."""
 
     def __init__(
-        self, wait: float, retry: float, now: Callable[[], float] = time.monotonic
+        self,
+        wait: float,
+        retry: float,
+        write_within: float = 60.0,
+        now: Callable[[], float] = time.monotonic,
     ) -> None:
-        self._wait, self._retry, self._now = wait, retry, now
+        self._wait, self._retry, self._write_within, self._now = wait, retry, write_within, now
         self._entries: dict[tuple[str, str], _Entry] = {}
         self._bodies: dict[tuple[str, str], bytes] = {}
         self._artifacts: dict[tuple[str, str, str], bytes] = {}
@@ -90,7 +97,8 @@ class FakePlatform:
                 if other_uid == uid and other_resource != resource_id:
                     self._remove(other)  # moved to another Resource (#205, E5)
             entry = self._entries.setdefault((uid, resource_id), _Entry(target=None))
-            entry.target, entry.bulk, entry.failures = canonical_revision_id, first_fill, 0
+            entry.target, entry.failures = canonical_revision_id, 0
+            entry.bulk = Kind.BULK if first_fill else None
             entry.due, entry.row = self._now(), Row("waiting")
 
     def delete(self, uid: str) -> None:
@@ -118,7 +126,7 @@ class FakePlatform:
             works = []
             for (uid, resource_id), entry in ready[:limit]:
                 entry.handle, entry.held_until = uuid.uuid4().hex, now + self._wait
-                entry.offered = True
+                entry.offered, entry.confirmed = True, False
                 entry.show(Row("processing"))
                 works.append(Work(uid, resource_id, entry.kind, entry.target, entry.handle))
             return works
@@ -130,6 +138,23 @@ class FakePlatform:
     async def artifact(self, uid: str, canonical_revision_id: str, reference: str) -> Served:
         with self._lock:
             return self._served(self._artifacts.get((uid, canonical_revision_id, reference)))
+
+    async def confirm(self, works: Sequence[Work]) -> list[Answer]:
+        _check(works)
+        with self._lock:
+            now, answers = self._now(), []
+            for work in works:
+                entry = self._entries.get((work.uid, work.resource_id))
+                if entry is None or work.canonical_revision_id != entry.target:
+                    answers.append(Answer.DISCARD)  # superseded, or removed
+                elif not entry.owed():
+                    answers.append(Answer.DONE)
+                elif entry.handle == work._handle and now < entry.held_until:
+                    entry.confirmed, entry.held_until = True, now + self._write_within
+                    answers.append(Answer.WRITE)
+                else:
+                    answers.append(Answer.DISCARD)  # expired: offered again, maybe elsewhere
+            return answers
 
     async def done(self, works: Sequence[Work]) -> None:
         self._settle(works, Row("done"))
@@ -153,6 +178,8 @@ class FakePlatform:
     ) -> None:
         with self._lock:
             for _, entry in self._held(works):
+                if entry.confirmed:
+                    continue  # the confirmed time is not extended (F1)
                 entry.held_until = self._now() + self._wait
                 entry.show(Row("processing", stage, progress))
 
@@ -160,7 +187,7 @@ class FakePlatform:
         with self._lock:
             for entry in self._entries.values():
                 if entry.target is not None and not entry.owed():
-                    entry.bulk, entry.due = True, self._now()  # acknowledged still: no change shown
+                    entry.bulk, entry.due = Kind.REDO, self._now()  # acknowledged: no change shown
 
     async def restored(self) -> None:
         with self._lock:
@@ -168,7 +195,8 @@ class FakePlatform:
                 was_owed = entry.owed()
                 entry.acked = _NEVER
                 if not was_owed:
-                    entry.bulk, entry.due = entry.target is not None, self._now()
+                    entry.bulk = Kind.BULK if entry.target is not None else None
+                    entry.due = self._now()
                     entry.row = Row("waiting")
 
     def _settle(self, works: Sequence[Work], row: Row) -> None:
@@ -184,7 +212,7 @@ class FakePlatform:
                         entry.target,
                         None,
                         0,
-                        False,
+                        None,
                     )
                     entry.row = row if entry.target is not None else Row("removed")
                 elif work._handle == entry.handle:
@@ -193,11 +221,14 @@ class FakePlatform:
     def _remove(self, entry: _Entry) -> None:
         if entry.target is None:
             return
-        entry.target, entry.bulk, entry.failures, entry.due = None, False, 0, self._now()
+        now = self._now()
+        entry.target, entry.bulk, entry.failures, entry.due = None, None, 0, now
         if not entry.offered:
             entry.acked, entry.row = None, Row("removed")  # never written: nothing to clear
             return
-        entry.handle, entry.row = None, Row("waiting")  # a removal does not wait (D3)
+        entry.row = Row("waiting")
+        if not (entry.confirmed and now < entry.held_until):
+            entry.handle = None  # a removal does not wait for an offer in hand (D3)
 
     def _held(self, works: Sequence[Work]) -> list[tuple[Work, _Entry]]:
         """The entries these offers still hold: a report of an expired one is not news."""
