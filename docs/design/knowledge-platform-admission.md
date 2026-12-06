@@ -372,7 +372,7 @@ platform-verified digest as the artifact's integrity information.
   overrides are configuration. Processing throughput and latency belong to a
   separate specification.
 - The canonical-to-projection handoff (events, change log or polling) belongs to
-  #55; #31 owns only the correlation from requests to downstream processing and
+  #55 (now [specification §7.4](knowledge-platform-admission-spec.md#74-projection-reports), [ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md)); #31 owns only the correlation from requests to downstream processing and
   publication outcomes. NATS is not part of #31.
 
 Round 3 below covers status, readiness, knowledge profiles and platform-driven refresh.
@@ -413,7 +413,8 @@ projections: [retrieval, llm-wiki]   # Projection Types whose products the Sourc
 - Projection selection is live: required projections follow the current
   setting. An added projection backfills the Source's existing documents; a
   removed projection stops counting for readiness. What happens to its existing
-  products belongs to #55.
+  products belongs to #55 (now specification §7.4: the platform offers their
+  removal, ADR-0018 E5).
 - The pilot has one canonical processing profile per file format, selected by
   format. Features such as figure handling are decided by the pipeline per
   document. The profile catalog belongs to #72, with implementation in #80. If several selectable profiles
@@ -512,7 +513,8 @@ projections: [retrieval, llm-wiki]   # Projection Types whose products the Sourc
   5. Queued and running requests keep compatible workers (constraint 8).
   6. Exact-revision references stay resolvable within retention (ADR-0003).
 - How each projection switches, per document or as a whole index (for example
-  after an embedding-model change), belongs to #55 and the projection owners.
+  after an embedding-model change), belongs to #55 and the projection owners
+  (now the owners' own: ADR-0018 C0).
 
 ### Readiness and attention (Q8.2, Q8.2b, Q8.2c, R7a, R7c, R9, R11)
 
@@ -624,13 +626,8 @@ Source Revision or the current serving state and clear when superseded.
 | Authority | Owners are authoritative. The platform keeps the latest state and bounded history, and can request a full resynchronization of serving facts |
 | Interpretation | The platform interprets `state`, `retryable`, timing and serving facts. It does not interpret stages, error reasons or manifests |
 
-Superseded on 2026-10-26 by
-[#55](https://github.com/davidlinnnn/data-ingestion/issues/55): serving facts are
-no longer a full inclusion list once per product version. Projections report
-per-commit deltas of inclusion facts keyed by (projection, Build, `document_uid`,
-`resource_id`) with a Build-wide monotonic `fact_version`, plus repair snapshots
-on request. See the
-[#55 design record](https://github.com/davidlinnnn/data-ingestion/blob/3c264f06c0ee40b0e96de4be2de38cdef91a8a2f/docs/design/knowledge-platform-canonical-consumption.md).
+Superseded on 2026-10-26 by #55 and again on 2026-12-06 by [ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md): a projection
+reports through [specification §7.4](knowledge-platform-admission-spec.md#74-projection-reports) ([this note's last text](https://github.com/davidlinnnn/data-ingestion/blob/fbbd2f5289414c7d38e86ff7a867902c87f1ced2/docs/design/knowledge-platform-admission.md#status-reporting-contract-q83-r7b-r7d-r7e)).
 
 Superseded on 2026-11-19 by
 [#97](https://github.com/davidlinnnn/data-ingestion/issues/97): run IDs cannot
@@ -659,7 +656,10 @@ The chain is `request_id` (equal to the workflow ID) → `asset_key` /
 that includes it, plus `batch_id`, a per-call `trace_id`, the reporter's
 `attempt_id`, and the initiator and adoption sequence for refreshes. Every
 status response carries these IDs. #31 is the single definition of these
-fields, and #78 MVP observability uses them.
+fields, and #78 MVP observability uses them. Superseded in part on 2026-12-06
+by ADR-0018: the platform knows no product version of a projection (C0); the
+last link is the projection's acknowledgement of the revision (specification
+§7.4).
 
 ### Phasing (Q8.8)
 
@@ -799,7 +799,7 @@ records the decisions and their reasons. Rounds 1–3 call the logical object
   `enforced` (the required projections' serving facts no longer include the
   document; #31 judges this). Custody Purge is separate (#56, #57). Targets and
   the purge timing are in Q10.4–Q10.8. The meaning of `enforced` is refined by
-  #55; see Q10.6.
+  #55 and ADR-0018; see Q10.6.
 - Readiness becomes `deleted` once deletion is applied. It is distinct from
   governance `withdrawn`, stays visible for 30 days and then returns `404`.
 - Late processing results never restore a deleted document. Items declared
@@ -808,13 +808,14 @@ records the decisions and their reasons. Rounds 1–3 call the logical object
 - Submit permission is enough to delete. A repeated `DELETE` returns the same
   delete request.
 - Ownership: #31 owns intake, the durable fact, status and the enforcement
-  judgement; propagation uses the #55 handoff channel and product removal
-  belongs to #55; stopping disclosure belongs to #56; purge to #56 and #57.
+  judgement; propagation uses the #55 handoff channel (now specification §7.4,
+  ADR-0018) and product removal belongs to #55; stopping disclosure belongs to #56; purge to #56 and #57.
 
 ### Corpus and Resource (Q9.5)
 
 - In v1 a Resource is the Corpus. A rebind through the Resource API creates no
-  processing request; #55 schedules any missing projection work.
+  processing request; #55 schedules any missing projection work (now the
+  platform offers it: specification §7.4, ADR-0018 E5).
 - Deleting a non-empty Resource returns `409 RESOURCE_NOT_EMPTY`; there is no
   force option. Revisit if #55 separates Corpus from Resource. On 2026-10-26
   [#55](https://github.com/davidlinnnn/data-ingestion/issues/55) kept them one
@@ -944,12 +945,9 @@ It first found one more gap (Q10.1h); after the fix every step passes.
 | 21 | Agent result | `source_id`, `document_id`, `document_uid`, `title`, `source_url` | 18 |
 | 22 | After 30 days | Request and batch `404`; the document remains; a deleted document `404` | 19 |
 
-Scenario 20 is superseded on 2026-10-26 by
-[#55](https://github.com/davidlinnnn/data-ingestion/issues/55): an added
-projection does not count for readiness until its owner reports the Source's
-backfill complete, and the document keeps its previous readiness meanwhile;
-`serving[]` shows the projection as `building`. See the
-[#55 design record](https://github.com/davidlinnnn/data-ingestion/blob/3c264f06c0ee40b0e96de4be2de38cdef91a8a2f/docs/design/knowledge-platform-canonical-consumption.md).
+Scenario 20 is superseded on 2026-10-26 by #55, and again by ADR-0017 and
+[ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md) (E4): the platform knows the fill from the acknowledgements
+(specification §7.1, §7.4; [this note's last text](https://github.com/davidlinnnn/data-ingestion/blob/fbbd2f5289414c7d38e86ff7a867902c87f1ced2/docs/design/knowledge-platform-admission.md#scenario-check-and-logic-prototype-q101)).
 
 ### Deletion follow-up (Q10.3–Q10.8)
 
@@ -984,11 +982,9 @@ backfill complete, and the document keeps its previous readiness meanwhile;
   handoff channel with its `document_uid`, and each projection reports when it
   has finished; #31 judges `enforced` from those reports and the serving facts.
   The one-minute target covers the document's own content; derived products are
-  covered by the ten-minute target. Superseded on 2026-10-26 by
-  [#55](https://github.com/davidlinnnn/data-ingestion/issues/55): a document is
-  `enforced` when no non-retired Build of any projection holds an included or
-  pending serving fact for it; there is no per-projection completion report and
-  no `delete_request_id` sent to projections.
+  covered by the ten-minute target. Superseded on 2026-10-26 by #55 and again
+  on 2026-12-06 by ADR-0018: the judgment reads the handoff records
+  (specification §8, §7.4; [this note's last text](https://github.com/davidlinnnn/data-ingestion/blob/fbbd2f5289414c7d38e86ff7a867902c87f1ced2/docs/design/knowledge-platform-admission.md#deletion-follow-up-q103q108)).
 - **Q10.7:** when deletion is applied, `title`, `source_url` and `metadata` are
   cleared, because a title can itself be sensitive. The `deleted` record keeps
   only identifiers, times and request IDs.
@@ -1111,7 +1107,7 @@ that a title edit bumps, for example) had its document processed again.
   ([#258](https://github.com/davidlinnnn/data-ingestion/issues/258#issuecomment-7041093504)); `CONTEXT.md`'s Source Revision entry follows.
 - Arrival ordering, cancelling or merging older versions still in processing,
   and `source_version` in canonical processing's start input or the Change Feed
-  are out of scope: only admission changes.
+  (no longer the projections' path: specification §7.4) are out of scope: only admission changes.
 
 The contract is specification §3, §6.3 and §6.4; #258 builds it.
 
