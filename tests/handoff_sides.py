@@ -36,10 +36,10 @@ from kp_sdk.fake_platform import FakePlatform, Row
 from kp_sdk.handoff import Kind, Work
 from kp_sdk.handoff_client import HandoffClient
 from tests.admission.authz_fake import FakeAuthorizer
+from tests.admission.database import fresh_database
 from tests.admission.support import FILES, newer, request
 from tests.admission.test_handoff import RETRIEVAL, delete
 from tests.admission.test_status import digest
-from tests.conftest import fresh_database
 
 WAIT, REMOVAL_WAIT, WINDOW = 1800, 120, 60  # the projection's registered values, seconds
 assert (RETRIEVAL.wait_s, RETRIEVAL.removal_wait_s, RETRIEVAL.write_window_s) == (

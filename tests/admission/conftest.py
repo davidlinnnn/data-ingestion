@@ -1,6 +1,6 @@
 """Testcontainers PostgreSQL and Temporal for the admission core (#95). Each test gets a fresh
-database made from the template that tests/conftest.py's `postgres` holds the schema in; the
-Temporal server is shared, so tests use their own request IDs."""
+database made from the template that `postgres` (tests/admission/database.py) holds the schema
+in; the Temporal server is shared, so tests use their own request IDs."""
 
 import asyncio
 
@@ -10,7 +10,7 @@ from temporalio.client import Client
 from testcontainers.core.container import DockerContainer
 
 from kp_admission.dispatcher import SEARCH_ATTRIBUTES
-from tests.conftest import fresh_database
+from tests.admission.database import fresh_database
 
 
 @pytest.fixture
