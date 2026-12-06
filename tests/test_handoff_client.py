@@ -4,6 +4,7 @@ tests/test_handoff.py's."""
 
 import asyncio
 import json
+import time
 
 import httpx
 import pytest
@@ -49,9 +50,13 @@ async def test_failed_and_skipped_send_the_error_block_filled_from_the_owners_re
     assert failed == {
         "token": "token-0",
         "outcome": "failed",
-        "error": {"domain": "wiki", "reason": "UNREADABLE", "message": "UNREADABLE",
-                  "retryable": True},
-    }  # fmt: skip
+        "error": {
+            "domain": "wiki",
+            "reason": "UNREADABLE",
+            "message": "UNREADABLE",
+            "retryable": True,
+        },
+    }
     assert skipped["error"] == {
         "domain": "wiki",
         "reason": "EMPTY",
@@ -87,19 +92,61 @@ async def test_a_refused_item_is_returned_with_its_work_and_reason():
     assert (refused.work, refused.reason) == (two[1], "UNCONFIRMED")
 
 
-async def test_write_within_counts_from_the_sending_of_the_confirmation():
-    answers = [{"answer": "write", "write_within_s": 2}, {"answer": "discard"}]
-    confirmations = httpx.Response(200, json={"answers": answers})
-    recording = Recording({"/handoff/v1/confirmations": confirmations}, delay=0.5)
-    write, discard = await client(recording).confirm(works(2))
-    assert (write, discard) == (Answer.WRITE, Answer.DISCARD)
-    assert 1.0 <= write.write_within <= 1.5 and discard.write_within == 0
-    assert recording.sent == [("/handoff/v1/confirmations", {"tokens": ["token-0", "token-1"]})]
+def answering(*answers: dict, delay: float = 0) -> httpx.MockTransport:
+    """Answers each confirmation call with `answers` in turn, one per token, after `delay`."""
+
+    async def confirm(request: httpx.Request) -> httpx.Response:
+        tokens = json.loads(request.content)["tokens"]
+        await asyncio.sleep(delay)
+        listed = [answers[i % len(answers)] for i in range(len(tokens))]
+        return httpx.Response(200, json={"answers": listed})
+
+    return httpx.MockTransport(confirm)
+
+
+async def test_time_left_counts_from_the_first_sending_of_each_part():
+    write = {"answer": "write", "write_within_s": 2}
+    sdk = HandoffClient("http://api", "c", "wiki", transport=answering(write, delay=0.5))
+    confirmations = await sdk.confirm(works(1001))  # two calls of half a second each
+    first, second = confirmations[0].time_left(), confirmations[1000].time_left()
+    assert 0.8 <= first <= 1.0 and 1.3 <= second <= 1.5
+    time.sleep(0.2)
+    assert confirmations[0].time_left() <= first - 0.2
+
+
+async def test_a_write_with_no_time_left_reaches_the_owner_as_discard():
+    answers = [{"answer": "write", "write_within_s": 0}, {"answer": "done"}, {"answer": "discard"}]
+    sdk = HandoffClient("http://api", "c", "wiki", transport=answering(*answers))
+    confirmations = await sdk.confirm(works(3))
+    assert [c.answer for c in confirmations] == [Answer.DISCARD, Answer.DONE, Answer.DISCARD]
+    assert [c.time_left() for c in confirmations] == [0, 0, 0]
+
+
+async def test_an_answer_the_interface_does_not_know_raises():
+    sdk = HandoffClient("http://api", "c", "wiki", transport=answering({"answer": "maybe"}))
+    with pytest.raises(ValueError, match="maybe"):
+        await sdk.confirm(works(1))
+
+
+async def test_a_bare_409_on_a_handoff_call_is_an_error_not_a_position():
+    async def bare(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(409, json={"position": 7})
+
+    sdk = HandoffClient("http://api", "c", "wiki", transport=httpx.MockTransport(bare))
+    with pytest.raises(PlatformError) as refused:
+        await sdk.done(works(1))
+    assert (refused.value.status, refused.value.reason) == (409, "UNKNOWN")
 
 
 async def test_the_declarations_and_the_summary_speak_the_spec_shapes():
-    stale = {"error": {"code": 409, "status": "ABORTED", "message": "reset 3 is applied already",
-                       "details": [{"reason": "DECLARATION_STALE"}]}}  # fmt: skip
+    stale = {
+        "error": {
+            "code": 409,
+            "status": "ABORTED",
+            "message": "reset 3 is applied already",
+            "details": [{"reason": "DECLARATION_STALE"}],
+        }
+    }
     summary = {
         "owed": {"removal": 1, "update": 2, "redo": 0, "bulk": 3},
         "raising": 4,
@@ -126,7 +173,7 @@ async def test_the_declarations_and_the_summary_speak_the_spec_shapes():
         reset_pending=5,
         redo_count=6,
         declarations={"reset": 3, "redo": 1},
-        configured={"wait_s": 1800, "removal_wait_s": 120, "write_window_s": 60},
+        registration={"wait_s": 1800, "removal_wait_s": 120, "write_window_s": 60},
     )
     assert recording.sent == [
         ("/handoff/v1/redos", {"number": 2}),

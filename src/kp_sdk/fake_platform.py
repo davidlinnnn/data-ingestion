@@ -19,6 +19,7 @@ from dataclasses import dataclass
 from kp_sdk import PlatformError
 from kp_sdk.handoff import (
     Answer,
+    Confirmation,
     Declared,
     Kind,
     Progress,
@@ -26,7 +27,8 @@ from kp_sdk.handoff import (
     Summary,
     Work,
     _check,
-    _refused,
+    _confirmation,
+    _log_refused,
 )
 from kp_sdk.projection import Served
 
@@ -190,7 +192,7 @@ class FakePlatform:
                         ready.append((key, r))
             ready.sort(key=lambda kr: (kr[1].rank(), kr[1].owed_since, kr[0]))
             works = []
-            for (uid, resource_id), r in ready[:limit]:
+            for (uid, resource_id), r in ready[: max(0, min(limit, 1000))]:  # as the API's
                 r.offers_made += 1
                 r.offer_no, r.offer_state, r.stage, r.progress = (
                     r.offers_made,
@@ -215,16 +217,16 @@ class FakePlatform:
         with self._lock:
             return self._served(self._artifacts.get((uid, canonical_revision_id, reference)))
 
-    async def confirm(self, works: Sequence[Work]) -> list[Answer]:
+    async def confirm(self, works: Sequence[Work]) -> list[Confirmation]:
         with self._lock:
             now, answers = self._now(), []
             for t, r in self._held(works, now):
                 if t.generation != self._generation or t.seq != r.seq:
-                    answers.append(Answer.DISCARD)  # superseded, removed, or reset
+                    answers.append(Confirmation(Answer.DISCARD))  # superseded, removed, reset
                 elif r.acked == (self._generation, t.seq):
-                    answers.append(Answer.DONE)
+                    answers.append(Confirmation(Answer.DONE))
                 elif r.window_open(now) and not self._mine(r, t, now):
-                    answers.append(Answer.DISCARD)  # another worker's write is in its window
+                    answers.append(Confirmation(Answer.DISCARD))  # another worker's window
                 else:
                     if not self._mine(r, t, now):
                         r.confirmed = (t.generation, t.seq, t.offer)
@@ -234,18 +236,18 @@ class FakePlatform:
                         r.retry_after(r.window_end, r.failures + 1)
                         r.possibly_held = True
                     left = int((r.window_end or now) - now)  # whole seconds, as on the platform
-                    answers.append(Answer("write", float(left)))
+                    answers.append(_confirmation(Answer.WRITE, left, now, self._now))
                 r.derive(now)
             return answers
 
     async def done(self, works: Sequence[Work]) -> list[Refused]:
-        return _refused(works, self._report(works, "done", None))
+        return _log_refused(works, self._report(works, "done", None))
 
     async def skipped(self, works: Sequence[Work], reason: str, cause: str) -> list[Refused]:
-        return _refused(works, self._report(works, "skipped", f"{reason} ({cause})"))
+        return _log_refused(works, self._report(works, "skipped", f"{reason} ({cause})"))
 
     async def failed(self, works: Sequence[Work], reason: str) -> list[Refused]:
-        return _refused(works, self._report(works, "failed", reason))
+        return _log_refused(works, self._report(works, "failed", reason))
 
     async def working(
         self, works: Sequence[Work], stage: str | None = None, progress: Progress | None = None
@@ -259,17 +261,17 @@ class FakePlatform:
                     r.retry_after(r.offer_due, r.failures + 1)
                     r.stage, r.progress = stage, progress
 
-    async def declare_reset(self, n: int) -> Declared:
+    async def declare_reset(self, number: int) -> Declared:
         """A new generation: every record counts as reset when it is next touched (F8)."""
         with self._lock:
-            if not self._declare("reset", n):
+            if not self._declare("reset", number):
                 return Declared(False, 0)
             self._generation = uuid.uuid4().hex
             return Declared(True, len(self._records))
 
-    async def declare_redo(self, n: int) -> Declared:
+    async def declare_redo(self, number: int) -> Declared:
         with self._lock:
-            if not self._declare("redo", n):
+            if not self._declare("redo", number):
                 return Declared(False, 0)
             now, redone = self._now(), 0
             for r in self._records.values():
@@ -291,7 +293,7 @@ class FakePlatform:
                 reset_pending=sum(r.reset_unacked for r in self._records.values()),
                 redo_count=sum(r.target is not None for r in self._records.values()),
                 declarations=dict(self._declared),
-                configured={
+                registration={
                     "wait_s": int(self._wait),
                     "removal_wait_s": int(self._removal_wait),
                     "write_window_s": int(self._write_within),
@@ -299,7 +301,10 @@ class FakePlatform:
             )
 
     def _declare(self, declaration: str, n: int) -> bool:
-        """Whether `n` is applied: above the last one; the same again is not; lower is a 409."""
+        """Whether `n` is applied: above the last one; the same again is not; lower is a 409
+        and below 1 a 400, as the API answers."""
+        if n < 1:
+            raise PlatformError(400, "INVALID_ARGUMENT", "number: an integer from 1", None)
         if n < self._declared[declaration]:
             message = f"{declaration} {self._declared[declaration]} is applied already."
             raise PlatformError(409, "DECLARATION_STALE", message, None)

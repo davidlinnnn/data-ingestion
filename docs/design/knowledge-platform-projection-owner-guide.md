@@ -852,14 +852,15 @@ stateDiagram-v2
 SDK 是這個 repo 的 `src/kp_sdk/`。owner 寫的程式只依賴 `kp_sdk.handoff` 這個介面，它有兩個實作：
 `kp_sdk.handoff_client.HandoffClient` 對真的 api 呼叫規格 §7.4 的路由，`kp_sdk.fake_platform.FakePlatform`
 是記憶體裡的平台，給單元測試與範例用。換掉實作時 owner 的程式與測試不用改：
-`tests/test_handoff.py` 的每個測試用同一個 fixture 對兩者各跑一次。兩個範例 owner 在 `examples/`。SDK 是
+`tests/test_handoff.py` 的測試用同一個 fixture 對兩者各跑一次（只對 fake 跑的，見下面〈測試〉）。兩個範例
+owner 在 `examples/`。SDK 是
 一個 Python 函式庫，在團隊自己的 Temporal activity 裡呼叫，沒有要另外部署的程序（E2）。
 
 `HandoffClient(base_url, credential, projection)`：`credential` 是 projection 的服務憑證，登記在
 `KP_PIPELINES`（`track` 是 projection 的名稱），也登記在 `KP_AUTHZ_PEP_CREDENTIALS` 給內容讀取用
 （§7.4 Identity and registration）。每個呼叫都可以重送（§7.4 When the platform is down or a call is
-lost），所以連線中斷、`429` 與 `5xx` 由 client 重送；仍被拒的丟 `kp_sdk.PlatformError`。超過 1000 項的
-清單分成幾次呼叫送出。
+lost），所以連線中斷、`429` 與 `5xx` 由 client 重送；仍被拒的丟 `kp_sdk.PlatformError`，`409` 也一樣。
+超過 1000 項的清單分成幾次呼叫送出。
 
 ### 你寫的：每個呼叫
 
@@ -867,12 +868,12 @@ lost），所以連線中斷、`429` 與 `5xx` 由 client 重送；仍被拒的�
 |---|---|---|
 | `take(limit)` | 拿現在欠著的文件，最多 `limit` 份；移除先、日常更新次、大量工作最後（C5）。每份是一個 `Work`：`uid`、`resource_id`、`kind`、要寫的 `canonical_revision_id`（移除時是 `None`）。`kind` 是 `removal`、`update`、`redo`（宣告的 Redo）或 `bulk`（Reset 之後重交的寫入、新加入的 projection 的補齊）。空的答案表示現在沒有欠的 | `take`：`POST /handoff/v1/offers` |
 | `content()`、`artifact()` | 讀那一版的 Canonical content 與產物，用的是規格 §5.9 的兩個讀取 | `GET /read/v1/documents/...` |
-| `confirm(works)` | **每次**寫入自己的儲存之前問平台，移除也一樣，儲存已經有那一版時也一樣。逐份回一個 `Answer`：`Answer.WRITE`（現在寫）、`Answer.DONE`（已經 ack，丟掉工作，不回報）、`Answer.DISCARD`（丟掉工作，不回報；還欠著的話平台會再交）。`write` 的 `write_within` 是從 `confirm` 回來的那一刻算起還剩幾秒，見下面〈寫入的期限〉 | `confirm`：`POST /handoff/v1/confirmations` |
+| `confirm(works)` | **每次**寫入自己的儲存之前問平台，移除也一樣，儲存已經有那一版時也一樣。逐份回一個 `Confirmation`：`answer` 是 `Answer.WRITE`（現在寫）、`Answer.DONE`（已經 ack，丟掉工作，不回報）或 `Answer.DISCARD`（丟掉工作，不回報；還欠著的話平台會再交）；`time_left()` 是寫入還剩幾秒，見下面〈寫入的期限〉。沒有時間的 `write` 回成 `DISCARD` | `confirm`：`POST /handoff/v1/confirmations` |
 | `done(works)` | 寫好了（發布出去的內容已經反映它），或移除完成。這就是 ack（B4）。只在同一份 `Work` 的 `confirm` 回 `write` 之後送 | `report`，`outcome` 為 `done` |
 | `skipped(works, reason, cause)` | 刻意不寫這一版；也是 ack。移除不能 `skipped` | `report`，`outcome` 為 `skipped` |
 | `failed(works, reason)` | 失敗；平台之後再交，間隔一次比一次長（B6） | `report`，`outcome` 為 `failed` |
 | `working(works, stage, progress)` | 還在做；平台多等一個等待時限（B5）。Source 看得到 `stage` 與 `progress`，所以不要放別份文件的資訊；`failed` 的原因也一樣。`confirm` 回 `write` 之後的 write window 不能延長 | `working`：`POST /handoff/v1/progress` |
-| `declare_reset(n)`、`declare_redo(n)`、`get_summary()` | 團隊的兩個宣告與 summary，見下面〈團隊的兩個宣告〉 | `POST /handoff/v1/resets`、`POST /handoff/v1/redos`、`GET /handoff/v1/summary` |
+| `declare_reset(number)`、`declare_redo(number)`、`get_summary()` | 團隊的兩個宣告與 summary，見下面〈團隊的兩個宣告〉 | `POST /handoff/v1/resets`、`POST /handoff/v1/redos`、`GET /handoff/v1/summary` |
 
 回報與 `confirm` 都把拿到的 `Work` 原樣交回（owner 自己組出來的 `Work` 沒有 token，兩個實作都丟
 `ValueError`）。一次可以帶多份，逐份得到結果：以 Resource 為單位的 owner 在一次生成結束時一起確認、
@@ -885,7 +886,7 @@ WARNING log，帶 `reason`、`document_uid`、`resource_id`、`canonical_revisio
 會再交（§7.4 Reports）。`taken` 與 `ignored` 不回傳，因為回報都可以重送。
 
 **空的清單。** 用空的清單呼叫 `confirm`、回報或 `working`，SDK 不送請求，直接回空的結果；兩個實作相同。
-規格的每個呼叫要 1 到 1000 項（§7.4）。兩個範例在知道清單是空的時候不呼叫。
+規格的每個呼叫要 1 到 1000 項（§7.4）。所以兩個範例直接用可能是空的清單呼叫，不先檢查。
 
 **`failed` 與 `skipped` 的錯誤區塊。** 規格的回報要帶 §7.3 的錯誤區塊，`domain`、`reason`、`message`、
 `retryable` 必填。SDK 只收 owner 的 `reason`（`skipped` 另收 `cause`），`HandoffClient` 這樣填：`domain`
@@ -899,15 +900,15 @@ WARNING log，帶 `reason`、`document_uid`、`resource_id`、`canonical_revisio
 
 規格：「The owner's deadline is the moment it sent the confirmation plus `write_within_s`」（§7.4
 Confirmations）。#412 的實作給的 `write_within_s` 是整數秒、無條件捨去，可能是 0（整數或小數規格沒有
-定，第一部分〈規格未定的地方〉第 3 項）。`HandoffClient` 把它換成
-`Answer.write_within`：`write_within_s` 減掉從送出 `confirm` 到收到答案的時間，最小是 0，也就是從
-`confirm` 回來的那一刻算起還剩幾秒。`FakePlatform` 給的是 write window 剩下的整數秒。
+定，第一部分〈規格未定的地方〉第 3 項）。`Confirmation.time_left()` 在呼叫的當下算：第一次送出這個
+`confirm` 的時刻加上 `write_within_s`，減掉現在，最小是 0；超過 1000 份分成幾次送時，每一次各從自己送出的
+時刻算。時刻取自這個程序的單調時鐘，所以 `Confirmation` 不要傳到別的 activity 再用。
 
-- `write_within` 大於 0：在這麼多秒內寫完，否則放棄。把它當作儲存寫入交易的逾時，寫入要嘛在期限內
-  落地，要嘛不落地。
-- `write_within` 是 0：沒有時間了，放棄這次寫入，不回報；紀錄會再交。`discard` 與 `done` 的
-  `write_within` 永遠是 0。
-- `Answer` 只以答案比較：`answer == Answer.WRITE` 不看 `write_within`。
+- **在寫入的那一刻讀 `time_left()`**，把它當作儲存寫入交易的逾時，寫入要嘛在期限內落地，要嘛不落地。
+- 讀到 0：沒有時間了，放棄這次寫入，不回報；紀錄會再交。
+- `write_within_s` 是 0 的 `write`，兩個實作都回成 `Answer.DISCARD`：那段時間裡什麼都寫不進去。`discard`
+  與 `done` 的 `time_left()` 永遠是 0。
+- 儲存已經有那一版時沒有東西要寫：得到 `write` 就送 `done`，不看 `time_left()`。
 
 ### 平台做的
 
@@ -924,7 +925,7 @@ Confirmations）。#412 的實作給的 `write_within_s` 是整數秒、無條�
 
 完整的義務清單與規格出處在第一部分〈團隊自己要做的〉。用 SDK 寫時是這幾條：
 
-1. **每次寫入儲存之前先 `confirm`**，只有 `write` 的才寫（F1），而且在 `write_within` 秒內寫完，否則
+1. **每次寫入儲存之前先 `confirm`**，只有 `write` 的才寫（F1），而且在 `time_left()` 秒內寫完，否則
    放棄（上面〈寫入的期限〉）。
 2. **重複交付時不做昂貴的工作。** 同一版再交給你、而且 `kind` 不是 `redo` 時，讀一次自己的儲存，確認
    已經有那一版，然後**照樣先 `confirm`、得到 `write` 再 `done`**（下面〈先 `confirm` 再 `done`〉）。
@@ -942,7 +943,7 @@ Confirmations）。#412 的實作給的 `write_within_s` 是整數秒、無條�
 
 ### 團隊的兩個宣告
 
-團隊對自己的 projection 有兩個宣告，不放在處理程式裡（F8）。什麼時候用哪一個，在第一部分〈兩個宣告〉；
+團隊對自己的 projection 有兩個宣告（F8）。什麼時候用哪一個，在第一部分〈兩個宣告〉；
 它們對紀錄、token 與交付做什麼，在第二部分的 d 節。
 
 - **Redo**（C6）：ack 仍然為真，target 是一個版本的文件以 `redo` 再做一次；**不會**把移除再交一次。
@@ -950,13 +951,14 @@ Confirmations）。#412 的實作給的 `write_within_s` 是整數秒、無條�
 
 宣告的形式（F7a）是帶一個團隊自己往上加的整數，Reset 與 Redo 各算各的：
 
-- `declare_reset(n)`、`declare_redo(n)` 回傳 `Declared`：`applied` 為真時 `records` 是受影響的紀錄數；
-  `n` 等於上次套用的整數時 `applied` 為假（重送不會套用兩次）；`n` 比上次小時丟 `PlatformError`，
-  `status` 409、`reason` `DECLARATION_STALE`（§7.4 Declarations）。
+- `declare_reset(number)`、`declare_redo(number)` 回傳 `Declared`：`applied` 為真時 `records` 是受影響的
+  紀錄數；`number` 等於上次套用的整數時 `applied` 為假（重送不會套用兩次）；`number` 比上次小時丟
+  `PlatformError`，`status` 409、`reason` `DECLARATION_STALE`（§7.4 Declarations）；小於 1 時是 `400`
+  `INVALID_ARGUMENT`。逾時之後重送得到 `applied` 為假，可能是第一次送出已經套用：看
+  `get_summary().declarations`。
 - `get_summary()` 不改任何東西，回傳 `Summary`：`owed`（各 `kind` 欠著的紀錄數）、`raising`、
   `reset_pending`、`redo_count`（現在宣告 Redo 會影響的筆數）、`declarations`（`reset` 與 `redo` 上次
-  套用的整數）與 `configured`（登記的 `wait_s`、`removal_wait_s`、`write_window_s`；規格的欄位名是
-  `registration`）。Redo 之前先看 `redo_count`；從備份還原後，確認 `declarations.reset` 是你的整數，
+  套用的整數）與 `registration`（登記的 `wait_s`、`removal_wait_s`、`write_window_s`）。Redo 之前先看 `redo_count`；從備份還原後，確認 `declarations.reset` 是你的整數，
   等 `reset_pending` 歸零再開放查詢端（第一部分〈兩個宣告〉）。
 
 ### 一份文件一筆
@@ -967,19 +969,13 @@ Confirmations）。#412 的實作給的 `write_within_s` 是整數秒、無條�
 
 ```python
         if same and work.kind != Kind.REDO:  # offered again: one read, no costly work (A2)
-            if await self.handoff.confirm([work]) == [Answer.WRITE]:  # held already: ask first
+            [held_already] = await self.handoff.confirm([work])  # ask first; nothing to write
+            if held_already.answer is Answer.WRITE:
                 await self.handoff.done([work])
-            return
-        served = await self.handoff.content(work.uid, work.canonical_revision_id)
-        vector = await asyncio.to_thread(embed, served.body.decode())  # off the event loop
-        [answer] = await self.handoff.confirm([work])
-        if answer == Answer.WRITE and answer.write_within > 0:  # else drop it, report nothing
-            entry = Entry(work.resource_id, work.canonical_revision_id, vector)
-            self.index.put(work.uid, entry, timeout=answer.write_within)
-            await self.handoff.done([work])
 ```
 
-`Index.put` 的 `timeout` 代表你的儲存的寫入交易逾時；範例裡的記憶體儲存立刻寫完。
+`Index.put` 的 `timeout` 代表你的儲存的寫入交易逾時，在 `asyncio.to_thread` 裡呼叫，和 `embed` 一樣不
+擋住 event loop；範例裡的記憶體儲存立刻寫完。
 
 ### 以 Resource 為單位、湊批後生成多頁
 
@@ -989,22 +985,24 @@ Confirmations）。#412 的實作給的 `write_within_s` 是整數秒、無條�
 
 ```python
         writing = [w for w in works if w.uid in new] + held_already  # held ones ask first too
-        answers = await self.handoff.confirm(writing) if writing else []
-        let_through = [(w, a) for w, a in zip(writing, answers, strict=True) if a == Answer.WRITE]
-        let_through = [(w, a) for w, a in let_through if a.write_within > 0]  # 0: no time left
-        if let_through:  # a failed one keeps its old content on the pages (D2)
-            confirmed = [w for w, _ in let_through]
-            written = {w.uid: new[w.uid] for w in confirmed if w.uid in new}
-            within = min(a.write_within for _, a in let_through)
-            self.wiki.publish(resource_id, written, render(before | written), timeout=within)
-            await self.handoff.done(confirmed)  # only what the published pages reflect (D1′)
-        if unreadable:
-            await self.handoff.failed(unreadable, "UNREADABLE")
-        if missing:
-            await self.handoff.failed(missing, "CONTENT_MISSING")
+        asked = zip(writing, await self.handoff.confirm(writing), strict=True)
+        let_through = [(w, c) for w, c in asked if c.answer is Answer.WRITE]
+        reported = [w for w, _ in let_through if w.uid not in new]  # held: nothing to write
+        fresh = [(w, c) for w, c in let_through if w.uid in new]
+        if fresh:  # a failed one keeps its old content on the pages (D2)
+            written = {w.uid: new[w.uid] for w, _ in fresh}
+            pages = render(before | written)
+            left = min(c.time_left() for _, c in fresh)  # read at the write
+            if left > 0:  # else abandon the write and report none of them
+                await asyncio.to_thread(self.wiki.publish, resource_id, written, pages, left)
+                reported += [w for w, _ in fresh]
+        await self.handoff.done(reported)  # only what the published pages reflect (D1′)
+        await self.handoff.failed(unreadable, "UNREADABLE")
+        await self.handoff.failed(missing, "CONTENT_MISSING")
 ```
 
-一次發布寫進好幾份文件，期限取被放行的那幾份裡最短的。範例對讀內容失敗（`PlatformError`）回報
+一次發布寫進好幾份文件，期限取被放行的那幾份裡最短的 `time_left()`，在發布的那一刻讀（頁先生成，再讀期限）；
+讀到 0 就整次不發布，那幾份都不回報。範例對讀內容失敗（`PlatformError`）回報
 `failed`，符合 G2；內容讀取回 `410` 時 target 已經變了，那個 `failed` 會被 `ignored`（規格 §5.9 的表）。
 
 ### 先 `confirm` 再 `done`
@@ -1023,8 +1021,10 @@ target 從 A 變 B 再變回 A、任何新的 `seq`。被拒的項目出現在 `
 `declare_reset`、`declare_redo`、`get_summary`。`publish()`、`delete()` 扮演 Source 與平台的變更，
 `status()` 近似 Source 看到的一列。它不是契約：`tests/test_handoff.py` 用同一組測試對它與對真的 api
 （`HandoffClient`，api 在測試的程序裡、PostgreSQL 由 Testcontainers 啟動）各跑一次，切換只靠
-`tests/handoff_sides.py` 的一個 fixture。範例在 CI 裡對它跑，兩個範例的主要測試也對真的 api 跑：
-[`tests/test_handoff_examples.py`](../../tests/test_handoff_examples.py)。
+`tests/handoff_sides.py` 的一個 fixture。只對 fake 跑的有：兩個執行緒同時拉、讀 fake 的時鐘或上限、檢查
+介面的名稱，因為它們測的是 fake 本身；Source 看到的列（`source.expect_view`）也只在 fake 檢查，因為這個
+分支上 api 的狀態查詢還不讀紀錄。範例在 CI 裡對它跑，兩個範例的主要測試也對真的 api 跑，要 fake 的時鐘
+或故意出錯的 fake 的只對 fake 跑：[`tests/test_handoff_examples.py`](../../tests/test_handoff_examples.py)。
 
 ```python
 def platform(clock: Clock) -> FakePlatform:
@@ -1049,13 +1049,13 @@ def platform(clock: Clock) -> FakePlatform:
 | `Work._handle`（私有） | `token`：不透明、最多 512 字元、平台簽章、帶拿走它的 projection | 名稱不同；`HandoffClient` 帶的就是規格的 token，`FakePlatform` 給自己的不透明字串 |
 | `Handoff.working(works, stage, progress)`，回傳 `None` | `working`，`POST /handoff/v1/progress`，逐項回 `taken` 或 `ignored` | SDK 不回結果 |
 | `Progress(done, total, unit)` | `progress`：`{"done", "total", "unit"}` | 無 |
-| `Handoff.confirm(works)`，回傳 `list[Answer]` | `confirm`，`POST /handoff/v1/confirmations`，逐項 `{"answer"}`，`write` 另帶 `write_within_s` | 無 |
-| `Answer.WRITE`、`DISCARD`、`DONE`；`Answer.write_within` | `write`、`discard`、`done`；`write_within_s` | `write_within` 從 `confirm` 回來時算起（client 扣掉往返時間），最小是 0；`discard` 與 `done` 也有，值是 0 |
+| `Handoff.confirm(works)`，回傳 `list[Confirmation]` | `confirm`，`POST /handoff/v1/confirmations`，逐項 `{"answer"}`，`write` 另帶 `write_within_s` | 無 |
+| `Confirmation.answer`：`Answer.WRITE`、`DISCARD`、`DONE`；`Confirmation.time_left()` | `write`、`discard`、`done`；`write_within_s` | `time_left()` 是第一次送出的時刻加上 `write_within_s` 減掉現在，最小是 0；`write_within_s` 是 0 的 `write` 回成 `DISCARD` |
 | `Handoff.done(works)`、`skipped(...)`、`failed(...)`，回傳 `list[Refused]` | 一個 `report`，`POST /handoff/v1/reports`，`outcome` 為 `done`、`skipped`、`failed`；逐項回 `taken`、`ignored` 或 `refused`（帶 `reason`） | SDK 分成三個方法；只回傳 `refused` 的項目，`taken` 與 `ignored` 不分 |
 | `skipped(works, reason, cause)`、`failed(works, reason)` | `error`：§7.3 的錯誤區塊，`domain`、`reason`、`message`、`retryable` 必填，`skipped` 與 `failed` 都要帶 | SDK 只收 `reason`（`skipped` 另收 `cause`），其餘由 client 填（上面〈`failed` 與 `skipped` 的錯誤區塊〉） |
 | `Handoff.content()`、`artifact()` | §5.9 的兩個 `/read/v1/` 讀取 | 無 |
-| `Handoff.declare_reset(n)`、`declare_redo(n)`，回傳 `Declared(applied, records)` | `POST /handoff/v1/resets`、`POST /handoff/v1/redos`，body `{"number"}`，回 `{"applied", "records"}`；較小的整數是 `409` `DECLARATION_STALE` | 參數名不同 |
-| `Handoff.get_summary()`，回傳 `Summary` | `GET /handoff/v1/summary` | `Summary.configured` 是規格的 `registration` |
+| `Handoff.declare_reset(number)`、`declare_redo(number)`，回傳 `Declared(applied, records)` | `POST /handoff/v1/resets`、`POST /handoff/v1/redos`，body `{"number"}`，回 `{"applied", "records"}`；較小的整數是 `409` `DECLARATION_STALE` | 無 |
+| `Handoff.get_summary()`，回傳 `Summary` | `GET /handoff/v1/summary` | 無 |
 | `HandoffClient(base_url, credential, projection)` | projection 的服務憑證與登記（§7.4 Identity and registration） | 無 |
 | `FakePlatform(wait=..., removal_wait=..., write_within=...)` | 登記值 `wait_s`、`removal_wait_s`、`write_window_s` | 名稱不同；fake 的 `removal_wait` 預設等於 `wait`，`write_within` 預設 60 且沒有 300 的上限 |
 | `FakePlatform.publish(uid, resource_id, canonical_revision_id, body, artifacts, first_fill)` | 一次 raise：Canonical Acceptance 或 rebind；`first_fill=True` 對應新加入的 projection 的 `bulk` | 只是測試的驅動 |
@@ -1074,9 +1074,9 @@ def platform(clock: Clock) -> FakePlatform:
 |---|---|---|
 | 1 | `status()` 的列：交付中是 `processing`，ack 後是 `done` | 交付中是 `waiting`（帶 `details`），寫入 ack 後是 `served`（§5.5）；真的 api 的列由 #414 改讀紀錄 |
 | 2 | Reset 之後，已經移除的文件的列在移除再被 ack 之前顯示 `waiting` | G1：「so a Reset changes no row」；已顯示 `deleted` 的文件仍是 `deleted`（F5） |
-| 3 | 每次變更立刻 raise 紀錄，`get_summary()` 的 `raising` 永遠是 0 | Knowledge Profile 的變更與 Redo 由 CronJob `kp-admission declare` 逐份文件 raise（§7.4 The record） |
-| 4 | `declare_reset` 的 `records` 是這個 projection 的紀錄總數；沒套用時 `records` 是 0 | 沒套用時的 `records` **規格未定** |
-| 5 | 不是它交出的 token 丟 `PlatformError(400, "INVALID_ARGUMENT")` | 簽章不符或別的 projection 的 token，整個呼叫 `400`（§7.4 Offers） |
+| 3 | `declare_redo` 之後 `redo` 交付立刻出現，`get_summary()` 的 `raising` 永遠是 0 | Redo 之後，`redo` 交付要等 CronJob `kp-admission declare` 逐份文件 raise 過才出現（§7.4 The record）：等 `get_summary()` 的 `raising` 歸零 |
+| 4 | 不是它交出的 token 丟 `PlatformError(400, "INVALID_ARGUMENT")` | 簽章不符或別的 projection 的 token，整個呼叫 `400`（§7.4 Offers） |
+| 5 | 已刪除的版本照樣讀得到內容；不存在的版本丟 `PlatformError(503, "CONTENT_MISSING")` | 已刪除的版本 `410`，不存在的 `404`（§5.9）：owner 讀內容失敗的那條路在 fake 上跑不到 |
 
 ### 現況：今天能跑什麼，什麼在等哪張票
 

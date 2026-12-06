@@ -7,8 +7,8 @@ from psycopg_pool import AsyncConnectionPool
 from kp_admission import authz
 from kp_admission.authz import AllowAll, Ref
 from tests.admission.authz_fake import FakeAuthorizer
-from tests.admission.conftest import fresh_database
 from tests.admission.support import resource
+from tests.conftest import fresh_database
 
 ALICE = Ref(type="user", id="alice")
 AGENT = Ref(type="client", id="research-agent")

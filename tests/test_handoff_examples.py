@@ -1,8 +1,7 @@
 """The two example owners of #407 as Temporal workflows, against the in-memory platform and, for
 their main runs, against the real api (#413). Both use the SDK unchanged: changing the unit (a
-Document, a Resource) or the batch's size and timing is a change to the owner's workflow only."""
-
-# ruff: noqa: F811 (the fixtures of tests/handoff_sides.py are imported by name)
+Document, a Resource) or the batch's size and timing is a change to the owner's workflow only.
+The runs that need the fake's clock or a fake that misbehaves run on the fake alone."""
 
 import asyncio
 import re
@@ -14,7 +13,7 @@ import pytest
 from temporalio.client import Client
 from temporalio.worker import Worker
 
-from examples.per_document import Index, IndexActivities, IndexDocuments, IndexRun
+from examples.per_document import Entry, Index, IndexActivities, IndexDocuments, IndexRun
 from examples.per_resource import (
     Batching,
     GenerateWiki,
@@ -24,17 +23,8 @@ from examples.per_resource import (
     WikiRun,
 )
 from kp_sdk.fake_platform import FakePlatform
-from kp_sdk.handoff import Answer, Kind, Refused, Work
-from tests.handoff_sides import (  # noqa: F401 (fixtures)
-    RETRY,
-    WAIT,
-    Clock,
-    clock,
-    handoff,
-    postgres,
-    side,
-    source,
-)
+from kp_sdk.handoff import Confirmation, Kind, Refused, Work
+from tests.handoff_sides import RETRY, WAIT, WINDOW, Clock
 
 pytestmark = pytest.mark.network
 LIMIT = 60  # seconds for any workflow to finish: a stuck workflow task hangs, not fails
@@ -75,14 +65,16 @@ async def test_the_per_document_owner_writes_reports_and_writes_the_next_revisio
         "d1": "crv-1",
         "d2": "crv-1",
     }
-    assert source.shows("d1", "r1", "done") and source.shows("d2", "r1", "done")
+    source.expect_view("d1", "r1", "done")
+    source.expect_view("d2", "r1", "done")
     assert await handoff.take() == []
 
     await source.publish("d1", "r1", "crv-2", b"four")
     await source.delete("d2")
     await index_documents(client, IndexActivities(handoff, index))
     assert {uid: e.vector for uid, e in index.entries.items()} == {"d1": [4.0]}
-    assert source.shows("d2", "r1", "removed") and await handoff.take() == []
+    source.expect_view("d2", "r1", "removed")
+    assert await handoff.take() == []
 
 
 async def test_after_a_reset_the_per_document_owner_asks_before_acknowledging_what_it_holds(
@@ -202,36 +194,17 @@ async def test_a_resource_run_reports_together_and_a_failed_revision_keeps_its_o
     await source.publish("d4", "r1", "crv-1", b"d4 first")
     await generate_wiki(client, WikiActivities(handoff, wiki), batching)
     assert wiki.pages[("r1", "overview")] == "d1 second\nd2 first\nd3 first\nd4 first"
-    assert source.shows("d2", "r1", "failed")
-    assert all(source.shows(uid, "r1", "done") for uid in ("d1", "d3", "d4"))
+    source.expect_view("d2", "r1", "failed")
+    for uid in ("d1", "d3", "d4"):
+        source.expect_view(uid, "r1", "done")
     assert await handoff.take() == []
     clock.now += RETRY
     assert source.owed(await handoff.take()) == [("d2", Kind.UPDATE, "crv-2")]
 
 
-class Strict(FakePlatform):
-    """Records every call made with an empty list, which the platform refuses (§7.4)."""
-
-    def __init__(self, clock: Clock) -> None:
-        super().__init__(wait=WAIT, now=clock)
-        self.empty: list[str] = []
-
-    async def confirm(self, works: Sequence[Work]) -> list[Answer]:
-        self.empty += [] if works else ["confirm"]
-        return await super().confirm(works)
-
-    async def done(self, works: Sequence[Work]) -> list[Refused]:
-        self.empty += [] if works else ["done"]
-        return await super().done(works)
-
-    async def failed(self, works: Sequence[Work], reason: str) -> list[Refused]:
-        self.empty += [] if works else ["failed"]
-        return await super().failed(works, reason)
-
-
-async def test_a_resource_run_asks_first_for_what_it_holds_and_calls_with_no_empty_list():
+async def test_a_resource_run_asks_first_for_what_it_holds():
     """A Reset offers again what the store holds; the run confirms it before `done`."""
-    fake, wiki = Strict(Clock()), Wiki()
+    fake, wiki = platform(Clock()), Wiki()
     owner = WikiActivities(fake, wiki)
     fake.publish("d1", "r1", "crv-1", b"d1 first")
     await owner.generate("r1", [Taken(w, 0.0) for w in await fake.take()])
@@ -240,7 +213,37 @@ async def test_a_resource_run_asks_first_for_what_it_holds_and_calls_with_no_emp
     assert [w.kind for w in held] == [Kind.BULK]
     await owner.generate("r1", [Taken(w, 0.0) for w in held])
     assert (await fake.get_summary()).reset_pending == 0 and await fake.take() == []
-    assert fake.empty == []
+
+
+class Late(FakePlatform):
+    """The write's whole time passes between `confirm` and the store write."""
+
+    def __init__(self, clock: Clock) -> None:
+        super().__init__(wait=WAIT, write_within=WINDOW, now=clock)
+        self.clock = clock
+
+    async def confirm(self, works: Sequence[Work]) -> list[Confirmation]:
+        confirmations = await super().confirm(works)
+        self.clock.now += WINDOW
+        return confirmations
+
+
+async def test_a_write_whose_time_ran_out_after_confirm_is_abandoned_by_both_owners():
+    fake, index, wiki = Late(Clock()), Index(), Wiki()
+    fake.publish("d1", "r1", "crv-1", b"one")
+    await IndexActivities(fake, index).write((await fake.take())[0])
+    assert index.entries == {} and fake.status("d1", "r1").state == "waiting"  # no done
+    fake.clock.now += WAIT
+    await WikiActivities(fake, wiki).generate("r1", [Taken(w, 0.0) for w in await fake.take()])
+    assert wiki.entries == wiki.pages == {} and fake.status("d1", "r1").state == "waiting"
+
+
+async def test_a_document_the_store_holds_is_acknowledged_after_confirm_with_no_time_check():
+    fake, index = Late(Clock()), Index()
+    fake.publish("d1", "r1", "crv-1", b"one")
+    index.entries["d1"] = Entry("r1", "crv-1", [3.0])
+    await IndexActivities(fake, index).write((await fake.take())[0])
+    assert fake.status("d1", "r1").state == "done"
 
 
 async def test_a_removal_during_batching_is_handled_at_once_and_stays_off_the_page(client):

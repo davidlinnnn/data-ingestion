@@ -1,44 +1,16 @@
 """Testcontainers PostgreSQL and Temporal for the admission core (#95). Each test gets a fresh
-database made from a template that holds the schema; the Temporal server is shared, so tests
-use their own request IDs."""
+database made from the template that tests/conftest.py's `postgres` holds the schema in; the
+Temporal server is shared, so tests use their own request IDs."""
 
 import asyncio
-import uuid
 
 import psycopg
 import pytest
-from psycopg import sql
-from psycopg.conninfo import make_conninfo
 from temporalio.client import Client
-from testcontainers.community.postgres import PostgresContainer
 from testcontainers.core.container import DockerContainer
 
-from kp_admission import SCHEMA
 from kp_admission.dispatcher import SEARCH_ATTRIBUTES
-
-TEMPLATE = "admission_template"
-
-
-@pytest.fixture(scope="session")
-def postgres():
-    with PostgresContainer("postgres:17.10-alpine", driver=None) as container:
-        url = container.get_connection_url()
-        with psycopg.connect(url, autocommit=True) as conn:
-            conn.execute(f"CREATE DATABASE {TEMPLATE}")
-        with psycopg.connect(make_conninfo(url, dbname=TEMPLATE), autocommit=True) as conn:
-            conn.execute(SCHEMA)
-        yield url
-
-
-async def fresh_database(postgres: str) -> str:
-    name = f"test_{uuid.uuid4().hex[:12]}"
-    async with await psycopg.AsyncConnection.connect(postgres, autocommit=True) as conn:
-        await conn.execute(
-            sql.SQL("CREATE DATABASE {} TEMPLATE {}").format(
-                sql.Identifier(name), sql.Identifier(TEMPLATE)
-            )
-        )
-    return make_conninfo(postgres, dbname=name)
+from tests.conftest import fresh_database
 
 
 @pytest.fixture

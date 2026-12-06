@@ -56,9 +56,9 @@ class Entry:
 
 
 class Wiki:
-    """Stand-in for your own store: what each Document gave, and the pages made from it. A write
-    takes the time `confirm` left it as its transaction timeout, so it lands by then or not at
-    all; this stand-in writes at once."""
+    """Stand-in for your own store: what each Document gave, and the pages made from it. Called
+    off the event loop, a write takes the confirmation's `time_left()` as its transaction
+    timeout, so it lands by then or not at all; this stand-in writes at once."""
 
     def __init__(self) -> None:
         self.entries: dict[tuple[str, str], Entry] = {}  # (resource_id, uid)
@@ -104,9 +104,10 @@ class WikiActivities:
 
     @activity.defn
     async def remove(self, work: Work) -> None:
-        [answer] = await self.handoff.confirm([work])
-        if answer == Answer.WRITE and answer.write_within > 0:  # else drop it, report nothing
-            self.wiki.remove(work.resource_id, work.uid, timeout=answer.write_within)
+        [c] = await self.handoff.confirm([work])
+        left = c.time_left()  # read at the write
+        if c.answer is Answer.WRITE and left > 0:  # else drop it, report nothing
+            await asyncio.to_thread(self.wiki.remove, work.resource_id, work.uid, timeout=left)
             await self.handoff.done([work])  # every copy you hold is cleared (C0)
 
     @activity.defn
@@ -134,19 +135,20 @@ class WikiActivities:
                 continue
             new[t.work.uid] = Entry(revision, text)
         writing = [w for w in works if w.uid in new] + held_already  # held ones ask first too
-        answers = await self.handoff.confirm(writing) if writing else []
-        let_through = [(w, a) for w, a in zip(writing, answers, strict=True) if a == Answer.WRITE]
-        let_through = [(w, a) for w, a in let_through if a.write_within > 0]  # 0: no time left
-        if let_through:  # a failed one keeps its old content on the pages (D2)
-            confirmed = [w for w, _ in let_through]
-            written = {w.uid: new[w.uid] for w in confirmed if w.uid in new}
-            within = min(a.write_within for _, a in let_through)
-            self.wiki.publish(resource_id, written, render(before | written), timeout=within)
-            await self.handoff.done(confirmed)  # only what the published pages reflect (D1′)
-        if unreadable:
-            await self.handoff.failed(unreadable, "UNREADABLE")
-        if missing:
-            await self.handoff.failed(missing, "CONTENT_MISSING")
+        asked = zip(writing, await self.handoff.confirm(writing), strict=True)
+        let_through = [(w, c) for w, c in asked if c.answer is Answer.WRITE]
+        reported = [w for w, _ in let_through if w.uid not in new]  # held: nothing to write
+        fresh = [(w, c) for w, c in let_through if w.uid in new]
+        if fresh:  # a failed one keeps its old content on the pages (D2)
+            written = {w.uid: new[w.uid] for w, _ in fresh}
+            pages = render(before | written)
+            left = min(c.time_left() for _, c in fresh)  # read at the write
+            if left > 0:  # else abandon the write and report none of them
+                await asyncio.to_thread(self.wiki.publish, resource_id, written, pages, left)
+                reported += [w for w, _ in fresh]
+        await self.handoff.done(reported)  # only what the published pages reflect (D1′)
+        await self.handoff.failed(unreadable, "UNREADABLE")
+        await self.handoff.failed(missing, "CONTENT_MISSING")
 
     @activity.defn
     async def give_up(self, works: list[Work], reason: str) -> None:

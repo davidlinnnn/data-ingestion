@@ -1,17 +1,19 @@
-"""One fixture, two platforms (#413): a test of `Handoff` gets `handoff`, either the in-memory
-`FakePlatform` or `HandoffClient` against the real api (in-process, over ASGI, on a fresh
-PostgreSQL database), and `source`, a driver that plays the Source's and the platform's changes
-on that side. `clock` moves the time of both: the fake reads it, and on the api side it stands in
-for `datetime.now` in the api's routes and in the raises of Canonical Acceptance and Source
-Deletion, from the real time at the test's start.
+"""One fixture, two platforms (#413), registered for every test by tests/conftest.py: a test of
+`Handoff` gets `handoff`, either the in-memory `FakePlatform` or `HandoffClient` against the real
+api (in-process, over ASGI, on a fresh PostgreSQL database), and `source`, a driver that plays the
+Source's and the platform's changes on that side. `clock` moves the time of both: the fake reads it,
+and on the api side it stands in for `datetime.now` in the api's routes and in the raises of
+Canonical Acceptance and Source Deletion, from the real time at the test's start.
 
 The api side mints its own revision IDs, so the driver names each revision by the test's label
 (`crv-1`) and `owed` maps them back. Its rebind and its return to an earlier revision (A→B→A)
 change the Document by hand in a transaction that locks it, as the raise sites do: #205 builds
-the rebind, and no code path makes an older revision current again. What a Source sees is #414's
-on the api side: `shows` checks the fake's row only."""
+the rebind, and no code path makes an older revision current again. What a Source sees is read
+on the fake only: the api's status query does not read the handoff records on this branch, so
+`ApiSource.expect_view` checks nothing."""
 
 import hashlib
+import importlib
 import uuid
 from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
@@ -25,23 +27,29 @@ from psycopg_pool import AsyncConnectionPool
 import kp_admission.api
 import kp_admission.deletion
 import kp_admission.requests
-from kp_admission import deletion, feed
+from kp_admission import feed
 from kp_admission.api import app
 from kp_admission.batches import Intake
 from kp_admission.handoff import raise_document
-from kp_admission.registration import Pipeline
 from kp_admission.requests import Candidate, record_outcome
 from kp_admission.storage import FakeObjectStore
 from kp_sdk.fake_platform import FakePlatform, Row
 from kp_sdk.handoff import Kind, Work
 from kp_sdk.handoff_client import HandoffClient
 from tests.admission.authz_fake import FakeAuthorizer
-from tests.admission.conftest import fresh_database, postgres  # noqa: F401 (a fixture)
 from tests.admission.support import FILES, newer, request
+from tests.admission.test_handoff import RETRIEVAL, delete
+from tests.admission.test_status import digest
+from tests.conftest import fresh_database
 
-WAIT, REMOVAL_WAIT, WINDOW = 600, 120, 60  # the projection's registered values, seconds
+WAIT, REMOVAL_WAIT, WINDOW = 1800, 120, 60  # the projection's registered values, seconds
+assert (RETRIEVAL.wait_s, RETRIEVAL.removal_wait_s, RETRIEVAL.write_window_s) == (
+    WAIT,
+    REMOVAL_WAIT,
+    WINDOW,
+)
 RETRY = 30  # the first interval after a failure, the platform's (§7.4 Reports)
-PROJECTION, CREDENTIAL = "retrieval", "retrieval-credential-413"
+PROJECTION, CREDENTIAL = RETRIEVAL.track, "retrieval-credential-413"
 
 
 class Clock:
@@ -80,13 +88,16 @@ class FakeSource:
     def needs_declarations(self) -> None:
         """Reset, Redo and the summary: the fake has them."""
 
+    async def walk(self) -> None:
+        """The platform's walk after a declaration: the fake raises each record at once."""
+
     def owed(self, works: Sequence[Work]) -> list[Owed]:
         return [(w.uid, w.kind, self.label(w.canonical_revision_id)) for w in works]
 
-    def shows(self, uid: str, resource_id: str, row: Row | str) -> bool:
+    def expect_view(self, uid: str, resource_id: str, row: Row | str) -> None:
         """The row the Source sees, or its state."""
         seen = self.fake.status(uid, resource_id)
-        return (seen.state if isinstance(row, str) else seen) == row
+        assert (seen.state if isinstance(row, str) else seen) == row
 
 
 class ApiSource(FakeSource):
@@ -125,9 +136,7 @@ class ApiSource(FakeSource):
         self.accepted[uid][revision] = crv
 
     async def delete(self, uid: str) -> None:
-        assert await deletion.delete(
-            self.conn, tenant_id="t1", source_id="s1", document_id=f"papers/{uid}", trace_id="t"
-        )
+        await delete(self.conn, uid)
 
     def label(self, canonical_revision_id: str | None) -> str | None:
         return canonical_revision_id and self.labels[canonical_revision_id]
@@ -135,8 +144,14 @@ class ApiSource(FakeSource):
     def needs_declarations(self) -> None:
         pytest.skip("#412 declarations not merged")  # remove once their routes are on dev
 
-    def shows(self, uid: str, resource_id: str, row: Row | str) -> bool:
-        return True  # the rows read from the records are #414's
+    async def walk(self) -> None:
+        # Imported when called: the module comes with #412's second piece.
+        declare = importlib.import_module("kp_admission.handoff_declare")
+        await declare.run(self.conn, declare.Declarations(), self.now())
+
+    def expect_view(self, uid: str, resource_id: str, row: Row | str) -> None:
+        """Not checked on the api side: its status query does not read the handoff records on
+        this branch."""
 
     async def _create(self, uid: str, resource_id: str) -> str:
         srv = f"srv_{uuid.uuid4().hex[:12]}"
@@ -165,23 +180,6 @@ class ApiSource(FakeSource):
             self.resources[uid] = value
 
 
-def registration(name: str = PROJECTION) -> Pipeline:
-    return Pipeline(
-        pipeline_id=f"kp-{name}",
-        track=name,
-        stages=["index"],
-        start_deadline_s=600,
-        update_interval_s=600,
-        wait_s=WAIT,
-        removal_wait_s=REMOVAL_WAIT,
-        write_window_s=WINDOW,
-    )
-
-
-def digest(credential: str) -> str:
-    return hashlib.sha256(credential.encode()).hexdigest()
-
-
 @pytest.fixture(params=["fake", pytest.param("api", marks=pytest.mark.docker)])
 async def side(request, clock, monkeypatch):
     if request.param == "fake":
@@ -193,6 +191,8 @@ async def side(request, clock, monkeypatch):
     def now() -> datetime:
         return start + timedelta(seconds=clock.now)
 
+    # shortcut: patching `datetime` in three modules moves only the times they read; a raise
+    # site in another module would see the real time. Upgrade: a `now` seam on `app()`.
     class Moved(datetime):
         @classmethod
         def now(cls, tz=None):  # type: ignore[override]
@@ -213,7 +213,7 @@ async def side(request, clock, monkeypatch):
             {},
             pool,
             Intake(store),
-            pipelines={digest(CREDENTIAL): registration()},
+            pipelines={digest(CREDENTIAL): RETRIEVAL},
         )
         client = HandoffClient(
             "http://api", CREDENTIAL, PROJECTION, transport=httpx.ASGITransport(application)

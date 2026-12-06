@@ -38,8 +38,9 @@ class Entry:
 
 
 class Index:
-    """Stand-in for your own store. A write takes the time `confirm` left it as its transaction
-    timeout, so it lands by then or not at all; this stand-in writes at once."""
+    """Stand-in for your own store, called off the event loop as `embed` is. A write takes the
+    confirmation's `time_left()` as its transaction timeout, so it lands by then or not at all;
+    this stand-in writes at once."""
 
     def __init__(self) -> None:
         self.entries: dict[str, Entry] = {}
@@ -80,22 +81,25 @@ class IndexActivities:
             work.canonical_revision_id,
         )
         if same and work.kind != Kind.REDO:  # offered again: one read, no costly work (A2)
-            if await self.handoff.confirm([work]) == [Answer.WRITE]:  # held already: ask first
+            [held_already] = await self.handoff.confirm([work])  # ask first; nothing to write
+            if held_already.answer is Answer.WRITE:
                 await self.handoff.done([work])
             return
         served = await self.handoff.content(work.uid, work.canonical_revision_id)
         vector = await asyncio.to_thread(embed, served.body.decode())  # off the event loop
-        [answer] = await self.handoff.confirm([work])
-        if answer == Answer.WRITE and answer.write_within > 0:  # else drop it, report nothing
-            entry = Entry(work.resource_id, work.canonical_revision_id, vector)
-            self.index.put(work.uid, entry, timeout=answer.write_within)
+        entry = Entry(work.resource_id, work.canonical_revision_id, vector)
+        [c] = await self.handoff.confirm([work])
+        left = c.time_left()  # read at the write
+        if c.answer is Answer.WRITE and left > 0:  # else drop it, report nothing
+            await asyncio.to_thread(self.index.put, work.uid, entry, timeout=left)
             await self.handoff.done([work])
 
     @activity.defn
     async def remove(self, work: Work) -> None:
-        [answer] = await self.handoff.confirm([work])
-        if answer == Answer.WRITE and answer.write_within > 0:
-            self.index.delete(work.uid, work.resource_id, timeout=answer.write_within)
+        [c] = await self.handoff.confirm([work])
+        left = c.time_left()
+        if c.answer is Answer.WRITE and left > 0:
+            await asyncio.to_thread(self.index.delete, work.uid, work.resource_id, timeout=left)
             await self.handoff.done([work])  # every copy you hold is cleared (C0)
 
     @activity.defn

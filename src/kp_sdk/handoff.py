@@ -8,15 +8,16 @@ by one with their Resource; a report takes any number of them, so a Resource run
 Documents together at its end (D1, D1′).
 
 Every store write, an update or a removal, follows a `confirm` that answers `write` (#406, the
-user's F1 ruling of 2026-12-06), and lands within the answer's `write_within` seconds or is
+user's F1 ruling of 2026-12-06), and lands within the confirmation's `time_left()` or is
 abandoned. A store that already holds the revision still asks first, then reports `done`
-(admission spec §7.4 Reports): a `done` with no write let through for that offer is refused.
+(admission spec §7.4 Reports): a `done` is refused unless the last write let through for the
+Document is at the projection's generation and at that `seq`.
 
 Obligations that stay with the owner: a Document offered again costs one read of the owner's
 store (A2), unless the offer is a REDO; an acknowledged removal means every copy the team holds
 is cleared (C0); the wait configured for the projection covers the owner's batching (D3); a
 late publish never puts a removed Document back on a page (F2). A team declares a Redo or a
-Reset with an integer it raises each time (F7a), not from its processing code.
+Reset with an integer it raises each time (F7a).
 
 The wire is admission spec §7.4's; `kp_sdk.handoff_client.HandoffClient` speaks it and
 `kp_sdk.fake_platform.FakePlatform` keeps the same rules in memory. This module depends on the
@@ -24,10 +25,11 @@ standard library only, so a Temporal workflow can load `Work`.
 """
 
 import logging
-from collections.abc import Sequence
+import time
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from enum import StrEnum
-from typing import TYPE_CHECKING, ClassVar, Protocol
+from typing import TYPE_CHECKING, Protocol
 
 if TYPE_CHECKING:
     from kp_sdk.projection import Served
@@ -45,23 +47,29 @@ class Kind(StrEnum):
     BULK = "bulk"  # acknowledgements declared void, or this projection's first fill (B3′, E4)
 
 
+class Answer(StrEnum):
+    """`confirm`'s answer for one Document: WRITE, write it now and report it; DISCARD, the
+    target changed, the projection was reset, another worker writes it or no time is left: drop
+    the work, report nothing; DONE, already acknowledged: report nothing."""
+
+    WRITE = "write"
+    DISCARD = "discard"
+    DONE = "done"
+
+
 @dataclass(frozen=True)
-class Answer:
-    """`confirm`'s answer for one Document, compared by `value` alone: `Answer.WRITE`, write it
-    now and report it; `Answer.DISCARD`, the target changed, the projection was reset or another
-    worker writes it: drop the work, report nothing; `Answer.DONE`, already acknowledged: report
-    nothing. `write_within` is the seconds left from the moment `confirm` returned: the write
-    lands by then or is abandoned, and 0 (always so for `discard` and `done`) leaves no time."""
+class Confirmation:
+    """`confirm`'s answer for one Work, and for a WRITE the time its store write has."""
 
-    value: str  # write, discard, done
-    write_within: float = field(default=0.0, compare=False)
+    answer: Answer
+    _ends: float = field(default=0.0, repr=False)  # on `_clock`
+    _clock: Callable[[], float] = field(default=time.monotonic, repr=False, compare=False)
 
-    WRITE: ClassVar["Answer"]
-    DISCARD: ClassVar["Answer"]
-    DONE: ClassVar["Answer"]
-
-
-Answer.WRITE, Answer.DISCARD, Answer.DONE = Answer("write"), Answer("discard"), Answer("done")
+    def time_left(self) -> float:
+        """Seconds left for the store write, counted from when this confirmation was first
+        sent, at least 0: read it at the moment of the write and abandon the write at 0. It is
+        a reading of this process's clock, not for passing between activities."""
+        return max(0.0, self._ends - self._clock())
 
 
 @dataclass(frozen=True)
@@ -79,9 +87,10 @@ class Work:
 
 @dataclass(frozen=True)
 class Refused:
-    """A report the platform refused: `UNCONFIRMED`, a `done` with no write let through for that
-    offer, or `REMOVAL_NOT_SKIPPABLE`. A defect in the owner's program, or a report overtaken by
-    a newer write: it changes nothing, and the Document is offered again (§7.4 Reports)."""
+    """A report the platform refused: `UNCONFIRMED`, a `done` when the last write let through is not
+    at the projection's generation and at that `seq`, or `REMOVAL_NOT_SKIPPABLE`. A defect in
+    the owner's program, or a report overtaken by a newer write: it changes nothing, and the
+    Document is offered again (§7.4 Reports)."""
 
     work: Work
     reason: str
@@ -102,7 +111,7 @@ class Summary:
     by kind (`removal`, `update`, `redo`, `bulk`); `raising`, Documents a recorded Knowledge
     Profile change or Redo has not reached yet; `reset_pending`, records not acknowledged since
     the last Reset; `redo_count`, what a Redo declared now would affect; the integer last applied
-    of each declaration (`reset`, `redo`); and the projection's `configured` values (`wait_s`,
+    of each declaration (`reset`, `redo`); and the projection's `registration` (`wait_s`,
     `removal_wait_s`, `write_window_s`)."""
 
     owed: dict[str, int]
@@ -110,7 +119,7 @@ class Summary:
     reset_pending: int
     redo_count: int
     declarations: dict[str, int]
-    configured: dict[str, int]
+    registration: dict[str, int]
 
 
 @dataclass(frozen=True)
@@ -139,10 +148,11 @@ class Handoff(Protocol):
         """An artifact the revision's content lists, as `ProjectionClient.artifact`."""
         ...
 
-    async def confirm(self, works: Sequence[Work]) -> list[Answer]:
-        """One answer per Work, in order; ask right before the store write, removal included,
-        and also when the store already holds the revision. After `write` the write lands
-        within the answer's `write_within` or is abandoned; `working` does not extend it."""
+    async def confirm(self, works: Sequence[Work]) -> list[Confirmation]:
+        """One confirmation per Work, in order; ask right before the store write, removal
+        included, and also when the store already holds the revision. After WRITE the write
+        lands within `time_left()` or is abandoned; `working` does not extend it. A write with
+        no time left comes back as DISCARD."""
         ...
 
     async def done(self, works: Sequence[Work]) -> list[Refused]:
@@ -169,18 +179,20 @@ class Handoff(Protocol):
         sees `stage` and `progress`."""
         ...
 
-    async def declare_reset(self, n: int) -> Declared:
+    async def declare_reset(self, number: int) -> Declared:
         """Reset (B3′, F8): every acknowledgement of the projection is void, and every
         Document, removals included, is offered again. For a store restored from a backup, and
-        for acknowledgements a program error made untrue, once it is fixed. `n` is the team's
+        for acknowledgements a program error made untrue, once it is fixed. `number` is the team's
         integer for its Resets, from 1, raised each time: the same again is not applied, a lower
-        one raises PlatformError `DECLARATION_STALE` (409)."""
+        one raises PlatformError `DECLARATION_STALE` (409), below 1 `INVALID_ARGUMENT` (400).
+        Not applied after a timeout may mean the first sending applied it: check
+        `get_summary().declarations`."""
         ...
 
-    async def declare_redo(self, n: int) -> Declared:
+    async def declare_redo(self, number: int) -> Declared:
         """Redo (C6): every Document whose target is a revision is offered again as REDO; the
         acknowledgements stay true and no removal is offered again. Deploy the new program
-        first. `n` as for `declare_reset`, counted apart."""
+        first. `number` as for `declare_reset`, counted apart."""
         ...
 
     async def get_summary(self) -> Summary:
@@ -193,12 +205,26 @@ def _check(works: Sequence[Work]) -> None:
         raise ValueError("Report each Work as take gave it, not one built by the owner.")
 
 
-def _refused(works: Sequence[Work], reasons: Sequence[str | None]) -> list[Refused]:
+def _confirmation(
+    answer: str, write_within_s: float, sent: float, clock: Callable[[], float] = time.monotonic
+) -> Confirmation:
+    """The wire's answer to a confirmation first sent at `sent` on `clock`; an unknown answer
+    raises ValueError. A write with no time left is a discard: nothing could land in it."""
+    if answer == Answer.WRITE and write_within_s <= 0:
+        return Confirmation(Answer.DISCARD)
+    return Confirmation(Answer(answer), sent + write_within_s, clock)
+
+
+def _log_refused(works: Sequence[Work], reasons: Sequence[str | None]) -> list[Refused]:
     """The refused reports, each logged with the record's identifiers, never its token."""
     refused = [Refused(w, r) for w, r in zip(works, reasons, strict=True) if r is not None]
     for r in refused:
         log.warning(
             "report refused: %s document_uid=%s resource_id=%s canonical_revision_id=%s kind=%s",
-            r.reason, r.work.uid, r.work.resource_id, r.work.canonical_revision_id, r.work.kind,
-        )  # fmt: skip
+            r.reason,
+            r.work.uid,
+            r.work.resource_id,
+            r.work.canonical_revision_id,
+            r.work.kind,
+        )
     return refused
