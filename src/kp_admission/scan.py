@@ -22,8 +22,10 @@ has passed; a withdrawn version, at once; a failure that is not retryable, a rej
 success without a candidate, not before the next adoption. No request the scan makes counts
 against a quota.
 
-Each run also records the readiness of every live Document (§7.4 Readiness changes): the backstop
-of a recompute a report's call did not finish."""
+Each run also corrects the stored readiness of every live Document the handoff records no longer
+give (§7.4 Readiness changes), found by one read per page with no lock: the backstop of a
+recompute a report's call did not finish. Its run log line counts them (`readiness_corrected`).
+"""
 
 import logging
 import uuid
@@ -125,9 +127,9 @@ async def run(conn: AsyncConnection, now: datetime, pace: int = PACE) -> Counter
     """One run of the scan on an autocommit connection, each Document read on its own and each
     request opened in a transaction that locks its Document first. It opens reruns, then redos,
     then refreshes, while fewer than `pace` requests it made wait for dispatch; no refresh while
-    a redo of a withdrawn version is planned or in flight. Records each live Document's
-    readiness (status.refresh_live), then its gauges, and returns how many requests it opened of
-    each kind: rerun, redo, refresh."""
+    a redo of a withdrawn version is planned or in flight. Corrects each live Document's
+    readiness the records no longer give (status.refresh_live), logging how many, then records
+    its gauges, and returns how many requests it opened of each kind: rerun, redo, refresh."""
     plans: list[tuple[int, str]] = []
     stopped: Counter[str] = Counter()
     retrying: Counter[str] = Counter()
@@ -156,13 +158,14 @@ async def run(conn: AsyncConnection, now: datetime, pace: int = PACE) -> Counter
         if kind := await _open(conn, uid, now, trace_id):
             opened[kind] += 1
             waiting += 1
-    await status.refresh_live(conn)
+    corrected = await status.refresh_live(conn)  # many: the recompute after a report misses
     await _record(conn, stopped, retrying)
     log.info(
         "scan run",
         extra={"correlation": {"trace_id": trace_id, "planned": len(plans), **opened,
                                "stopped": sum(stopped.values()),
-                               "retrying": sum(retrying.values())}},
+                               "retrying": sum(retrying.values()),
+                               "readiness_corrected": corrected}},
     )  # fmt: skip
     return opened
 

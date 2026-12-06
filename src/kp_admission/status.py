@@ -178,11 +178,13 @@ FROM document d WHERE d.document_uid = %s FOR UPDATE
 """
 
 
-async def refresh(conn: AsyncConnection, uids: Sequence[str]) -> None:
+async def refresh(conn: AsyncConnection, uids: Sequence[str]) -> int:
     """Records each Document's readiness and, when it changed, the moment: `since` (§5.6). Each
     in a transaction of its own, so a large fan-out holds no long transaction, and with the
     Document locked, so two refreshes of it record in the order they read. A report or state
-    change that can move a Document's readiness calls it after its own transaction."""
+    change that can move a Document's readiness calls it after its own transaction. Returns how
+    many it changed."""
+    changed = 0
     for uid in uids:
         async with conn.transaction():
             row = await (await conn.execute(_STORED, (uid,))).fetchone()
@@ -193,11 +195,13 @@ async def refresh(conn: AsyncConnection, uids: Sequence[str]) -> None:
             served = (await _served(conn, [uid])).get(uid, {})
             state = _readiness(deleted, required, served, latest)
             if state != stored:
+                changed += 1
                 await conn.execute(
                     "UPDATE document SET readiness = %s, readiness_since = now()"
                     " WHERE document_uid = %s",
                     (state, uid),
                 )
+    return changed
 
 
 @dataclass(frozen=True)
@@ -254,19 +258,28 @@ async def refresh_source(conn: AsyncConnection, source_id: str) -> None:
 
 
 _LIVE = (
-    "SELECT document_uid FROM document WHERE deleted_at IS NULL AND document_uid > %s"
-    " ORDER BY document_uid LIMIT %s"
+    "SELECT document_uid, tenant_id, source_id, latest_source_revision_id, readiness"
+    " FROM document WHERE deleted_at IS NULL AND document_uid > %s ORDER BY document_uid LIMIT %s"
 )
 
 
-async def refresh_live(conn: AsyncConnection) -> None:
-    """refresh, in pages, for every Document not deleted: the scan's backstop for a recompute
-    that did not run, which also records the readiness stored before it was read from the
-    handoff records (#414)."""
-    after = ""
-    while page := [u for (u,) in await (await conn.execute(_LIVE, (after, PAGE))).fetchall()]:
-        await refresh(conn, page)
-        after = page[-1]
+async def refresh_live(conn: AsyncConnection) -> int:
+    """The scan's backstop for a recompute that did not run: reads the Documents not deleted a
+    page at a time, with no lock, and refreshes only those whose stored readiness differs from
+    what the handoff records give now. Returns how many it corrected."""
+    corrected, after = 0, ""
+    required: dict[tuple[str, str], list[str]] = {}
+    while rows := await (await conn.execute(_LIVE, (after, PAGE))).fetchall():
+        after = rows[-1][0]
+        served = await _served(conn, [row[0] for row in rows])
+        differ = []
+        for uid, tenant_id, source_id, latest, stored in rows:
+            if (key := (tenant_id, source_id)) not in required:
+                required[key] = await _required(conn, tenant_id, source_id)
+            if _readiness(False, required[key], served.get(uid, {}), latest) != stored:
+                differ.append(uid)
+        corrected += await refresh(conn, differ)
+    return corrected
 
 
 def readiness(

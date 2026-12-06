@@ -278,6 +278,32 @@ async def test_the_scan_records_readiness_a_recompute_left_behind(api, conn):
     assert await cursor.fetchall() == [("ready",), ("not_ready",)]
 
 
+async def test_the_scan_refreshes_only_a_readiness_the_records_no_longer_give(conn, monkeypatch):
+    """A set-based read finds what differs: a run over correct Documents refreshes none, so it
+    locks none; one left behind is corrected and counted."""
+    await profile(conn, "retrieval")
+    for document_id in "ABC":
+        await document(conn, document_id)
+    await status.refresh_live(conn)  # each one's readiness as the records give it
+    refreshed: list[list[str]] = []
+    refresh = status.refresh
+
+    async def spy(conn, uids):
+        refreshed.append(list(uids))
+        return await refresh(conn, uids)
+
+    monkeypatch.setattr(status, "refresh", spy)
+    correct = await status.refresh_live(conn)
+    await conn.execute("UPDATE document SET readiness = 'ready' WHERE document_id = 'B'")
+    left = await status.refresh_live(conn)
+
+    [(b,)] = await (
+        await conn.execute("SELECT document_uid FROM document WHERE document_id = 'B'")
+    ).fetchall()
+    assert (correct, left) == (0, 1)
+    assert refreshed == [[], [b]]
+
+
 async def test_attention_carries_no_projection_item(api, conn):
     """ADR-0017 removes `attention[]`; until #332 builds a request's rows from the records, it
     carries canonical processing's items only: a projection's failure, skip or stall and a Build
