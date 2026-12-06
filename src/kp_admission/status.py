@@ -11,7 +11,6 @@ from psycopg import AsyncConnection
 from psycopg.rows import dict_row
 
 from kp_admission import adoption, feed
-from kp_admission import serving as mirror
 from kp_admission.reports import Pipeline, details
 from kp_admission.resources import source_and_key
 
@@ -240,17 +239,9 @@ async def _served(conn: AsyncConnection, uids: Sequence[str]) -> dict[str, dict[
     return found
 
 
-async def refresh_builds(conn: AsyncConnection, projection: str, builds: Sequence[str]) -> None:
-    """refresh, in pages, for every Document the projection's Builds hold a fact of."""
-    after = ""
-    while page := await mirror.documents(conn, projection, builds, after, PAGE):
-        await refresh(conn, page)
-        after = page[-1]
-
-
 async def refresh_source(conn: AsyncConnection, source_id: str) -> None:
     """refresh, in pages, for every Document of the Source not deleted: after its Knowledge
-    Profile changed or a projection reported its backfill."""
+    Profile changed."""
     after = None
     while page := await feed.list_documents(conn, source_id, after, PAGE):
         await refresh(conn, page)

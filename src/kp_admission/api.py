@@ -835,10 +835,7 @@ def app(
         name = calling_projection()
         async with pool.connection() as conn:
             interval = by_track[name].update_interval_s
-            answer, changed = await serving.report_build(conn, name, build_id, body, interval)
-            # shortcut: a switch, or a resent one, refreshes every Document of both Builds inside
-            # the request, move the fan-out to a worker when #99 measures it near a call's timeout.
-            await status.refresh_builds(conn, name, changed)
+            answer, _ = await serving.report_build(conn, name, build_id, body, interval)
         return JSONResponse(answer.model_dump(mode="json"))
 
     @report.put("/sources/{source_id}/backfill", status_code=204, response_class=Response)
@@ -849,9 +846,6 @@ def app(
         name = calling_projection()
         async with pool.connection() as conn:
             await serving.report_backfill(conn, name, source_id, body.profile_seq)
-            # shortcut: refreshes every Document of the Source inside the request, move the
-            # fan-out to a worker when #99 measures it near a call's timeout.
-            await status.refresh_source(conn, source_id)
 
     @report.post("/builds/{build_id}/registrations", response_model=serving.Answer)
     async def register_facts(build_id: _BuildId, body: serving.Registrations) -> JSONResponse:
@@ -883,11 +877,7 @@ def app(
         mirror. 409 VIEW_DISCARDED: capture a fresh view, unless `superseded`."""
         name = calling_projection()
         async with pool.connection() as conn:
-            answer, installed = await serving.repair_view(conn, name, build_id, view_id, page, body)
-            if installed:
-                # shortcut: refreshes every Document of the Build inside the request, move the
-                # fan-out to a worker when #99 measures it near a call's timeout.
-                await status.refresh_builds(conn, name, [build_id])
+            answer, _ = await serving.repair_view(conn, name, build_id, view_id, page, body)
         return JSONResponse(answer.model_dump(mode="json"))
 
     @report.post("/builds/{build_id}/status-reports", status_code=202)
@@ -907,7 +897,6 @@ def app(
         name = calling_projection()
         async with pool.connection() as conn:
             answer = await serving.report_facts(conn, name, build_id, body.facts)
-            await status.refresh(conn, sorted({f.document_uid for f in body.facts}))
         return JSONResponse(answer.model_dump(mode="json"))
 
     def calling_pipeline() -> reports.Pipeline:

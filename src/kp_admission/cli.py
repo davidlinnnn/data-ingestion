@@ -198,8 +198,8 @@ def main(argv: list[str] | None = None) -> int:
     committed writes (a restore, a point-in-time restore, a failover that lost commits; DR §5.6),
     run by a Job of the deployment repo with the event's number, which each such declaration
     raises (#78's runbook). Every Build not retired is asked for a repair view
-    (kp_admission.serving.writes_unrepaired); Source Deletion's judgment does not wait for it
-    (#414). EVENT is a number from 1, above every earlier
+    (kp_admission.serving.writes_unrepaired lists those not repaired yet); no judgment waits for
+    it. EVENT is a number from 1, above every earlier
     declaration's, kept in the deployment repo. The event applied last, run again, changes
     nothing, so the Job can run again; an event below it fails (exit 1) and changes nothing. It
     prints whether it applied the event and how many Builds it asked, as JSON.

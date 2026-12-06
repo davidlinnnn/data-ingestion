@@ -470,7 +470,8 @@ async def test_the_api_exports_the_feed_and_job_gauges_on_its_metrics_port(conn,
 
     assert 'kp_feed_consumer_lag_seconds{projection="wiki"} 0.0' in page
     assert "kp_feed_oldest_xmin_age_seconds " in page
-    assert "kp_serving_builds_without_liveness{" not in page  # #414: no Build is judged
+    assert "kp_serving_builds_without_liveness" not in page  # not exported
+    assert "kp_serving_builds_writes_lost" not in page
     assert (
         'kp_admission_adoption_status{media_type="application/pdf",reason="version_withdrawn",'
         'result="refused"} 1.0'

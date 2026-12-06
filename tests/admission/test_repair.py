@@ -277,7 +277,10 @@ async def test_a_query_during_the_replacement_sees_it_whole(api, conn, pool):
     async def watch() -> None:
         async with pool.connection() as reader:
             while not done.is_set():
-                seen_counts.add(len(await serving.served(reader, uids)))  # one statement
+                included = await reader.execute(  # one statement
+                    "SELECT count(*) FROM serving_fact WHERE state = 'included'"
+                )
+                seen_counts.add((await included.fetchone() or (0,))[0])
 
     watcher = asyncio.create_task(watch())
     await asyncio.sleep(0.05)
@@ -418,23 +421,19 @@ async def test_an_owner_puts_erased_builds_back_in_order(api, conn):
     await build(api, "retrieval")
     await included(api, "retrieval", fact(uid, srv, 1))
     await serving.lose_writes(conn, 1)
-    pipelines = {p.track: p for p in test_serving.PIPELINES.values()}
-    await serving.silent(conn, pipelines, datetime.now(UTC))
-    counted = REGISTRY.get_sample_value("kp_serving_builds_writes_lost", LABELS)
+    asked = await serving.writes_unrepaired(conn)
 
     unknown = await beat(api, "retrieval", (uid, RESOURCE, "crv_1"), build_id="b2")
     created = await build(api, "retrieval", "b2", state="building")
     viewed = await page(api, "retrieval", 1, 1, 1, entry(uid, srv, 1), build_id="b2")
     switched = await build(api, "retrieval", "b2", switch_seq=2, replaces="b1")
     retired = await build(api, "retrieval", "b1", state="retired")
-    await serving.silent(conn, pipelines, datetime.now(UTC))
 
     assert unknown.status_code == 404
-    assert counted == 1  # b1
+    assert asked == [("retrieval", "b1")]
     assert created.json()["repair_requested"]["reason"] == "writes_lost"
     assert viewed.json() == {"view": "installed", "repair_requested": None}
     assert switched.json() == {"state": "serving", "repair_requested": None}
     assert retired.status_code == 200
     assert await serving.held(conn, uid) == [("retrieval", "b2", RESOURCE, "included")]
     assert await serving.writes_unrepaired(conn) == []
-    assert REGISTRY.get_sample_value("kp_serving_builds_writes_lost", LABELS) == 0
