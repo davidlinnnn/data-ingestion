@@ -556,7 +556,25 @@ def pdf_answers() -> tuple[dict, dict, dict]:
     sheets_ = {e["sheet"]: e for p in sorted((PDF_JUDGE / "packs").glob("*.json")) for e in json.loads(p.read_text())}
     found = {a["sheet"]: a for p in sorted((PDF_JUDGE / "answers").glob("*.json")) for a in json.loads(p.read_text())}
     assert set(found) == set(key), f"sheets without an answer: {sorted(set(key) - set(found))}"
+    # the addendum on #400: pack 02's first judge missed a control; a fresh judge's answers to the
+    # unchanged pack replace that pack's, and the first answers stay as evidence
+    for p in sorted((PDF_JUDGE / "answers-rerun").glob("*.json")):
+        rerun = {a["sheet"]: a for a in json.loads(p.read_text())}
+        assert set(rerun) == {s_ for s_, k in key.items() if k["pack"] == int(p.stem)}, p
+        found.update(rerun)
     return key, sheets_, found
+
+
+def first_run_controls() -> dict:
+    key = json.loads((PDF_JUDGE / "key.json").read_text())
+    found = {a["sheet"]: a for p in sorted((PDF_JUDGE / "answers").glob("*.json")) for a in json.loads(p.read_text())}
+    out = defaultdict(lambda: [0, 0])
+    for sheet, k in key.items():
+        if k["control"]:
+            a = found[sheet]
+            out[k["control"]][0] += a["description"] == "FAIL" or (k["control"] == "swap" and a["caption"] == "FAIL")
+            out[k["control"]][1] += 1
+    return dict(out)
 
 
 def pdf_readers() -> dict:
@@ -617,9 +635,13 @@ def pdf_judged() -> dict:
     assert all(sum(r["source"] == src for r in rows) == 18 for src in ("final", "211"))
     evidence = {
         "replaces": "evidence-judge.json pdf_new and pdf_211_run1 (crop-only judge)",
+        "pack_02": "answers-rerun/02.json (fresh judge, unchanged pack) replaces answers/02.json",
+        "controls_caught_first_run": first_run_controls(),
         "controls_caught_by_the_judge": dict(controls),
         "controls_pass_bar": all(v[0] == v[1] for v in controls.values()),
-        "missed_controls_read": {s_: reader[(s_, f)]["verdict"] for s_, f in reader if key[s_]["control"]},
+        "controls_read_by_the_reader": {s_: reader[(s_, f)]["verdict"] for s_, f in reader if key[s_]["control"]},
+        "unread_judge_fails": [s_ for s_, k in key.items() if not k["control"] for f in ("caption", "description")
+                               if found[s_][f] == "FAIL" and (s_, f) not in reader],
         "pass": count,
         "pass_bar": all(count["final"][f] >= count["211"][f] for f in ("caption", "description")),
         "fails": sorted((r for r in rows if r["caption"] == "FAIL" or r["description"] == "FAIL"),

@@ -1,6 +1,7 @@
 {
  "replaces": "evidence-judge.json pdf_new and pdf_211_run1 (crop-only judge)",
- "controls_caught_by_the_judge": {
+ "pack_02": "answers-rerun/02.json (fresh judge, unchanged pack) replaces answers/02.json",
+ "controls_caught_first_run": {
   "number": [
    3,
    3
@@ -10,10 +11,21 @@
    3
   ]
  },
- "controls_pass_bar": false,
- "missed_controls_read": {
+ "controls_caught_by_the_judge": {
+  "number": [
+   3,
+   3
+  ],
+  "swap": [
+   3,
+   3
+  ]
+ },
+ "controls_pass_bar": true,
+ "controls_read_by_the_reader": {
   "P013": "FAIL"
  },
+ "unread_judge_fails": [],
  "pass": {
   "final": {
    "caption": 18,

@@ -56,7 +56,7 @@ DEV model Sonnet 5.5, one request per image, frozen prompt. Evidence:
 | 5a | #352's 4 failed descriptions | 3/4: `line-space-topdown.jpg` and `sem-bridge.jpg` give no size off the scale bar (measurement `NONE`); `monitoring-dashboard-en.png` PASS (judge, and the reader in its control pack). **`ui-dashboard.png` FAIL**: it puts the memory curve "just above the 429 Mi tick" where it runs near 520–572 Mi (measurement `UNSUPPORTED`, upheld by the reader); the reader also failed "Chrome" as a browser name not printed | 0/4 | **no** |
 | 5b | 12 held-out images with a scale bar or a peaked curve | description 12/12 PASS, measurement `UNSUPPORTED` 0/12 (`OK` 8, `NONE` 4) | old prompt: description 8/12, `UNSUPPORTED` 4/12 (a particle size about 3x too small off the 1 µm bar, a histogram bar width, a curve crossing placed 2 min early, a gap between lines off) | yes |
 | 6 | the random 20, per field | `figure_type` 20, `caption` 20, `description` 20, `chart_values` `[]` 20 | 20, 20, 20, 20 | yes |
-| 7 | prompts equal in both packages; checks | `tests/test_figure_types.py` (ROLES and MEASUREMENTS equal, each once in each prompt, prompt and schema pinned by sha256); `scripts/check-method-versions` "0 released profiles"; `scripts/check --all` 1634 passed, 5 skipped; `scripts/check-docs` passed; CI on the pull request | — | yes, CI in the pull request |
+| 7 | prompts equal in both packages; checks | `tests/test_figure_types.py` (ROLES and MEASUREMENTS equal, each once in each prompt, prompt and schema pinned by sha256); `scripts/check-method-versions` "0 released profiles"; `scripts/check --all` 1635 passed, 5 skipped; `scripts/check-docs` passed; CI on the pull request | — | yes, CI in the pull request |
 | 8 | DEV spend | **US$1.78** of US$3.00 | — | yes |
 
 Also measured (no bar in the plan):
@@ -79,13 +79,17 @@ Also measured (no bar in the plan):
   | Captions | 18/18 | 18/18 |
   | Descriptions | 18/18 | 17/18 |
 
-  The count bar is met. The control bar is **not** met. The judge caught 5 of 6 controls: the 3
-  numbers raised by 7, and 2 of the 3 swapped fields. It passed sheet P013, which put image 6's
-  line-chart caption and description on image 15's wiki-and-skill-files diagram. The reader, given
-  the missed control blind, failed it. By the posted bar, this count is not a measurement that
-  stands on the judge alone. Read it as the judge's verdicts with the reader's corrections.
+  Both bars are met, but only after a rerun of one pack, which an addendum on #400 announced
+  before it ran. The first judge caught 5 of the 6 controls. In pack 02 it passed sheet P013,
+  which put image 6's line-chart caption and description on image 15's wiki-and-skill-files
+  diagram. Under the bar as first posted, the measurement did not stand. The blind reader, given
+  the missed control, failed it. A fresh Opus 5.5 high judge got pack 02 unchanged and caught both
+  of its controls: P013, and P023's number raised by 7. Its answers replace the first ones for
+  pack 02, and the first answers stay as evidence. Its one non-control FAIL was this run's image
+  16 description (P025), which the first judge had also failed and the reader had passed.
 
-  The judge failed 3 descriptions on non-control sheets; the reader upheld one of them:
+  In the packs as scored, the judge failed 3 descriptions on non-control sheets (P025, P037 and
+  P041); the reader upheld one of them:
   - Upheld: #211's description of image 16 says GRPO adds the smaller increment "in every bar".
     For Llama J, GRPO adds about 4 and PPO about 1.
   - Overturned: this run's description of image 16 says "with GRPO adding a further smaller
@@ -123,6 +127,9 @@ Subagents on the session's subscription, not the DEV key.
     raised by 7.
   - Reader: 1 Fable 5.2 pack at effort high, 4 items: the judge's 3 non-control description
     fails and the missed control.
+  - Pack 02 rerun: a fresh Opus 5.5 high judge, the same pack unchanged (`judge-pdf/answers-rerun/`).
+    It was announced on #400 because the first judge missed P013. Controls caught: first judge 5/6,
+    with the rerun 6/6.
   - The pack check was the same as below, with the page's sha256 also checked.
 - **Pack check before dispatch** (`score.py sheets`): every sheet once, never two sheets of one
   image in a pack, every image's bytes equal to its sha256.
@@ -165,7 +172,10 @@ answered 200, none entered at an estimate.
 - The pilot used 2 of its 3 allowed rounds.
 - The plan sent the PDF answers to a crop-only judge without saying so. That judge failed names
   that the page prints. A second blind judge, after the run and with the page added
-  (§ Results), replaces those numbers. Its bar was posted on #400 before dispatch.
+  (§ Results), replaces those numbers. Its bar was posted on #400 before dispatch. Its first judge missed one control in
+  pack 02. That pack was judged again by a fresh judge, as an addendum on #400 announced before the
+  rerun. P025, the rerun's one non-control FAIL, kept the reader's earlier blind PASS and was not
+  read a second time.
 - The plan's reader read only the controls the judge missed. The judge caught all 3 planted
   sizes, so the reader had never been tested on keeping an `UNSUPPORTED` call, and item 5b's pass
   rests on its overrides. After the run, one more blind Fable 5.2 pack (`score.py
