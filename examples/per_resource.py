@@ -24,7 +24,6 @@ with workflow.unsafe.imports_passed_through():
 
 PIPELINE = "wiki-v1"  # bump it with a change to your generation, deploy, then declare redo_all
 TAKE = 50
-STEP = timedelta(minutes=30)
 
 
 @dataclass(frozen=True)
@@ -54,6 +53,7 @@ class WikiRun:
     batching: Batching
     until_idle: bool = False  # return once nothing is owed, waiting or running
     rounds: int = 500  # pulls before continue-as-new, to keep the history short
+    step: float = 1800.0  # seconds an activity may run
     waiting: list[Taken] = field(default_factory=list)  # carried across continue-as-new
 
 
@@ -119,7 +119,7 @@ class WikiActivities:
     async def generate(self, resource_id: str, batch: list[Taken]) -> None:
         works = [t.work for t in batch]
         new: dict[str, tuple[Entry, float]] = {}
-        unreadable = []
+        unreadable, missing = [], []
         for count, t in enumerate(batch):
             await self.handoff.working(works, "generate", Progress(count, len(batch), "documents"))
             revision = t.work.canonical_revision_id
@@ -134,13 +134,15 @@ class WikiActivities:
             except UnicodeDecodeError:
                 unreadable.append(t.work)
                 continue
-            except PlatformError:  # removed meanwhile, or lost: offered again if still owed
+            except PlatformError:  # lost, or removed meanwhile (that report is then ignored)
+                missing.append(t.work)
                 continue
             new[t.work.uid] = (Entry(revision, self.pipeline, text), t.at)
         written = self.wiki.publish(resource_id, new)
         # Only what the published pages reflect is acknowledged (D1′).
         await self.handoff.done([w for w in works if w.uid in written])
         await self.handoff.failed(unreadable, "UNREADABLE")
+        await self.handoff.failed(missing, "CONTENT_MISSING")
 
     @activity.defn
     async def give_up(self, works: list[Work], reason: str) -> None:
@@ -154,14 +156,14 @@ class WikiActivities:
 class GenerateWiki:
     @workflow.run
     async def run(self, run: WikiRun) -> None:
-        batching = run.batching
+        batching, self.step = run.batching, timedelta(seconds=run.step)
         queues: dict[str, list[Taken]] = {}
         for t in run.waiting:
             queues.setdefault(t.work.resource_id, []).append(t)
         running: set[asyncio.Task] = set()
         for _ in range(run.rounds):
             pulled = await workflow.execute_activity_method(
-                WikiActivities.take, start_to_close_timeout=STEP
+                WikiActivities.take, start_to_close_timeout=self.step
             )
             now = workflow.now().timestamp()
             for work in pulled.works:
@@ -188,17 +190,19 @@ class GenerateWiki:
                 await workflow.sleep(batching.poll)
         await asyncio.gather(*running)
         waiting = [t for q in queues.values() for t in q]
-        workflow.continue_as_new(WikiRun(batching, run.until_idle, run.rounds, waiting))
+        workflow.continue_as_new(WikiRun(batching, run.until_idle, run.rounds, run.step, waiting))
 
     async def _step(self, step, args: list, works: list[Work]) -> None:
         try:
             await workflow.execute_activity_method(
                 step,
                 args=args,
-                start_to_close_timeout=STEP,
+                start_to_close_timeout=self.step,
                 retry_policy=RetryPolicy(maximum_attempts=3),
             )
         except ActivityError:  # Temporal's retries are spent; the platform takes over
             await workflow.execute_activity_method(
-                WikiActivities.give_up, args=[works, "STEP_FAILED"], start_to_close_timeout=STEP
+                WikiActivities.give_up,
+                args=[works, "STEP_FAILED"],
+                start_to_close_timeout=self.step,
             )

@@ -21,7 +21,6 @@ with workflow.unsafe.imports_passed_through():
 
 PIPELINE = "embed-v1"  # bump it with a change to your processing, deploy, then declare redo_all
 TAKE = 20  # Documents per pull
-STEP = timedelta(minutes=5)
 
 
 @dataclass(frozen=True)
@@ -31,6 +30,7 @@ class IndexRun:
     until_idle: bool = False  # return once nothing is owed (a scheduled drain)
     rounds: int = 500  # pulls before continue-as-new, to keep the history short
     idle: float = 5.0  # seconds between pulls when nothing came
+    step: float = 300.0  # seconds an activity may run
 
 
 @dataclass(frozen=True)
@@ -120,9 +120,10 @@ class IndexActivities:
 class IndexDocuments:
     @workflow.run
     async def run(self, run: IndexRun) -> None:
+        self.step = timedelta(seconds=run.step)
         for _ in range(run.rounds):
             pulled = await workflow.execute_activity_method(
-                IndexActivities.take, start_to_close_timeout=STEP
+                IndexActivities.take, start_to_close_timeout=self.step
             )
             if not pulled.works:
                 if run.until_idle:
@@ -140,10 +141,12 @@ class IndexDocuments:
             await workflow.execute_activity_method(
                 step,
                 args=[work, *args],
-                start_to_close_timeout=STEP,
+                start_to_close_timeout=self.step,
                 retry_policy=RetryPolicy(maximum_attempts=3),
             )
         except ActivityError:  # Temporal's retries are spent; the platform takes over
             await workflow.execute_activity_method(
-                IndexActivities.give_up, args=[work, "STEP_FAILED"], start_to_close_timeout=STEP
+                IndexActivities.give_up,
+                args=[work, "STEP_FAILED"],
+                start_to_close_timeout=self.step,
             )

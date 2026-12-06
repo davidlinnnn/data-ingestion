@@ -39,6 +39,7 @@ class _Entry:
     acked: object = _NEVER
     due: float = 0.0  # not offered before this time
     handle: str | None = None  # the current offer
+    offered: bool = False  # ever: the owner's store may hold it
     held_until: float = 0.0
     failures: int = 0
     row: Row = Row("waiting")
@@ -117,6 +118,7 @@ class FakePlatform:
             works = []
             for (uid, resource_id), entry in ready[:limit]:
                 entry.handle, entry.held_until = uuid.uuid4().hex, now + self._wait
+                entry.offered = True
                 entry.show(Row("processing"))
                 works.append(Work(uid, resource_id, entry.kind, entry.target, entry.handle))
             return works
@@ -170,6 +172,7 @@ class FakePlatform:
                     entry.row = Row("waiting")
 
     def _settle(self, works: Sequence[Work], row: Row) -> None:
+        _check(works)
         with self._lock:
             for work in works:
                 entry = self._entries.get((work.uid, work.resource_id))
@@ -191,13 +194,14 @@ class FakePlatform:
         if entry.target is None:
             return
         entry.target, entry.bulk, entry.failures, entry.due = None, False, 0, self._now()
-        if entry.acked is _NEVER and entry.handle is None:
+        if not entry.offered:
             entry.acked, entry.row = None, Row("removed")  # never written: nothing to clear
             return
         entry.handle, entry.row = None, Row("waiting")  # a removal does not wait (D3)
 
     def _held(self, works: Sequence[Work]) -> list[tuple[Work, _Entry]]:
         """The entries these offers still hold: a report of an expired one is not news."""
+        _check(works)
         pairs = ((w, self._entries.get((w.uid, w.resource_id))) for w in works)
         return [(w, e) for w, e in pairs if e is not None and e.handle == w._handle]
 
@@ -205,3 +209,8 @@ class FakePlatform:
         if body is None:
             raise PlatformError(503, "CONTENT_MISSING", "No such revision or artifact.", None)
         return Served(body, hashlib.sha256(body).hexdigest(), "2026-12-06T00:00:00Z")
+
+
+def _check(works: Sequence[Work]) -> None:
+    if any(not work._handle for work in works):
+        raise ValueError("Report each Work as take gave it, not one built by the owner.")

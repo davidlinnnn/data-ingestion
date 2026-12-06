@@ -13,7 +13,14 @@ from temporalio.client import Client
 from temporalio.worker import Worker
 
 from examples.per_document import Index, IndexActivities, IndexDocuments, IndexRun
-from examples.per_resource import Batching, GenerateWiki, Wiki, WikiActivities, WikiRun
+from examples.per_resource import (
+    Batching,
+    GenerateWiki,
+    Taken,
+    Wiki,
+    WikiActivities,
+    WikiRun,
+)
 from kp_sdk.fake_platform import FakePlatform
 from kp_sdk.handoff import Kind, Work
 from tests.test_handoff import RETRY, WAIT, Clock
@@ -192,6 +199,20 @@ async def test_a_removal_during_batching_is_handled_at_once_and_stays_off_the_pa
     )
     assert wiki.pages[("r1", "overview")] == "d2 first"
     assert fake.status("d2", "r1").state == "done"
+    assert fake.status("d1", "r1").state == "removed"
+
+
+async def test_a_batch_that_finishes_after_a_removal_does_not_put_the_document_back():
+    clock = Clock()
+    fake, wiki = platform(clock), Wiki(now=clock)
+    owner = WikiActivities(fake, wiki)
+    fake.publish("d1", "r1", "crv-1", b"d1 first")
+    pulled = await owner.take()
+    clock.now += 1
+    fake.delete("d1")
+    await owner.remove((await owner.take()).works[0])
+    await owner.generate("r1", [Taken(w, pulled.at, 0.0) for w in pulled.works])
+    assert wiki.entries == {} and wiki.pages[("r1", "overview")] == ""
     assert fake.status("d1", "r1").state == "removed"
 
 

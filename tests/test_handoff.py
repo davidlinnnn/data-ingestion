@@ -268,3 +268,19 @@ def test_the_declarations_go_out_from_the_command_line(platform):
     assert owed(asyncio.run(platform.take())) == [("d1", Kind.BULK, "crv-1")]
     with pytest.raises(SystemExit, match="#408"):
         main(["restored"])
+
+
+async def test_a_document_offered_once_owes_its_removal_even_with_nothing_acknowledged(platform):
+    platform.publish("d1", "r1", "crv-1", b"x")
+    [old] = await platform.take()
+    platform.publish("d1", "r1", "crv-2", b"y")
+    await platform.done([old])  # the store holds crv-1; crv-2 is still owed
+    platform.delete("d1")
+    assert owed(await platform.take()) == [("d1", Kind.REMOVAL, None)]
+
+
+async def test_a_report_of_a_work_rebuilt_by_the_owner_is_refused(platform):
+    platform.publish("d1", "r1", "crv-1", b"x")
+    [work] = await platform.take()
+    with pytest.raises(ValueError, match="as take gave it"):
+        await platform.failed([Work(work.uid, work.resource_id, work.kind, "crv-1")], "BOOM")
