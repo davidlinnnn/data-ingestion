@@ -267,7 +267,7 @@ async def state(conn, uid: str) -> str:
 
 async def test_a_held_record_holds_only_its_own_deletion_whatever_old_builds_say(conn):
     """§8: a Document is judged when none of its records is possibly held. A silent `serving`
-    Build and a lost-writes declaration, which the judgment read before #414, pause nothing."""
+    Build, a lost-writes declaration and a projection silent for a day pause nothing."""
     held = await written(conn)
     free, srv = await handoff_document(conn)  # accepted and offered, never confirmed
     await accept(conn, free, srv)
@@ -278,9 +278,8 @@ async def test_a_held_record_holds_only_its_own_deletion_whatever_old_builds_say
         " VALUES ('retrieval', 'b1', 'serving', now() - interval '1 day')"
     )
     await serving.lose_writes(conn, 1)
-    await conn.execute("UPDATE handoff_projection SET last_take_at = now() - interval '1 day'")
 
-    first = await enforce(conn)
+    first = await enforce(conn, datetime.now(UTC) + timedelta(days=1))  # no take for a day
     states = await state(conn, held), await state(conn, free)
     await removed(conn, held)
     second = await enforce(conn)

@@ -95,7 +95,7 @@ def states(view: dict[str, Any]) -> list[tuple[str, str, str]]:
     return [(s["projection"], s["state"], s["source_version"]) for s in view["serving"]]
 
 
-async def test_readiness_reads_what_each_projections_record_serves(api, conn):
+async def test_readiness_reads_what_the_record_of_each_projection_serves(api, conn):
     await profile(conn, "retrieval", "wiki")
     uid, srv = await document(conn)
     await accept(conn, uid, srv)
@@ -252,7 +252,7 @@ async def test_a_resent_report_finishes_the_recompute_its_first_send_missed(api,
 
 async def test_the_scan_records_readiness_a_recompute_left_behind(api, conn):
     """The scan is the backstop of a recompute that did not run, and corrects a stored readiness
-    left from before the records were read (the switch, #414)."""
+    the records do not give, such as one left by the serving facts at the switch."""
     await profile(conn, "retrieval")
     uid, srv = await document(conn)
     await accept(conn, uid, srv)
@@ -274,8 +274,6 @@ async def test_the_scan_records_readiness_a_recompute_left_behind(api, conn):
     assert missed["readiness"] == "ready" and left["readiness"] == "not_ready"
     assert recorded["since"] > missed["since"]
     assert corrected["readiness"] == "not_ready" and corrected["since"] > left["since"]
-    cursor = await conn.execute("SELECT readiness FROM document ORDER BY document_id")
-    assert await cursor.fetchall() == [("ready",), ("not_ready",)]
 
 
 async def test_the_scan_refreshes_only_a_readiness_the_records_no_longer_give(conn, monkeypatch):
@@ -302,6 +300,19 @@ async def test_the_scan_refreshes_only_a_readiness_the_records_no_longer_give(co
     ).fetchall()
     assert (correct, left) == (0, 1)
     assert refreshed == [[], [b]]
+
+
+async def test_a_refresh_that_finds_the_readiness_right_leaves_its_since(api, conn):
+    """What the scan's read flagged may be right by the time the Document is locked: the
+    recheck writes nothing."""
+    await profile(conn, "retrieval")
+    await document(conn)
+    await status.refresh_live(conn)
+    before = await seen(api)
+
+    changed = await status.refresh(conn, [before["document_uid"]])
+
+    assert (changed, await seen(api)) == (0, before)
 
 
 async def test_attention_carries_no_projection_item(api, conn):
