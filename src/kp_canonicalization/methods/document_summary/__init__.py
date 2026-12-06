@@ -31,7 +31,7 @@ from docling_core.types.doc.items.text import TextItem
 from pydantic import BaseModel, ConfigDict, ValidationError
 
 from kp_canonicalization.methods import DocumentItem, InvalidOutput, MethodOutput
-from kp_canonicalization.stages import ProcessingFailure
+from kp_canonicalization.stages import NoAnswer
 
 ID = "document-summary"
 VERSION = 3
@@ -1021,10 +1021,8 @@ async def _optional(
     Activity."""
     try:
         return await ask(step, request, parse)
-    except ProcessingFailure:
-        raise
-    except Exception as exc:  # the stage's NoAnswer: no answer, or none that parsed
-        return {"failed": getattr(exc, "reason", None) or type(exc).__name__}
+    except NoAnswer as exc:
+        return {"failed": exc.reason}
 
 
 async def overview(

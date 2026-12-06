@@ -72,6 +72,15 @@ class Runtime:
     build_id: str  # the worker build, e.g. "1-r1"; recorded in runtime_identity
 
 
+class NoAnswer(Exception):
+    """A request's retry chain ended without a usable answer; reason is Sent.reason. Defined here,
+    beside ProcessingFailure, so that a method can tell it from a bug (#401)."""
+
+    def __init__(self, reason: str) -> None:
+        super().__init__(reason)
+        self.reason = reason
+
+
 class ProcessingFailure(Exception):
     """A failure that ends the request with a failure report. `reason` is UPPER_SNAKE_CASE;
     `metadata` holds extra string facts (limit and actual values) for the AIP-193 block.

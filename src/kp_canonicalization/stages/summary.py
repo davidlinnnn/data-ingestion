@@ -23,6 +23,7 @@ from kp_canonicalization.profile import Method
 from kp_canonicalization.stages import (
     ChunkInput,
     EnrichInput,
+    NoAnswer,
     OutcomeRef,
     OverviewInput,
     Ports,
@@ -51,14 +52,6 @@ CHUNKS_PER_CHILD = 1000
 # #389: a progress report at most every 10 minutes while chunks complete, so that a running
 # summary reports within canonical processing's update_interval_s (1800 s, admission spec §7.3).
 REPORT_EVERY_S = 600.0
-
-
-class NoAnswer(Exception):
-    """A request's retry chain ended without a usable answer; reason is Sent.reason."""
-
-    def __init__(self, reason: str) -> None:
-        super().__init__(reason)
-        self.reason = reason
 
 
 CHUNK_ROUNDS = 4  # a chunk's map, its verifies, the repairs and their verifies, one after another

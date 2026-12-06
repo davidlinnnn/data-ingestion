@@ -7,6 +7,7 @@ import dataclasses
 import hashlib
 import json
 import math
+from collections import Counter
 from pathlib import Path
 
 import pytest
@@ -725,8 +726,14 @@ async def test_the_generated_kind_reaches_the_reduce_but_not_the_content(ports, 
     assert "zz-" not in json.dumps(record["content"])  # no field, no text of it
 
 
-async def test_a_platform_failure_in_the_guide_still_ends_the_overview():
-    failure = ProcessingFailure("platform", "configuration", "REQUEST_CAP_EXCEEDED", "cap")
+@pytest.mark.parametrize(
+    "failure",
+    [
+        ProcessingFailure("platform", "configuration", "REQUEST_CAP_EXCEEDED", "cap"),
+        KeyError("a bug, not a missing answer"),
+    ],
+)
+async def test_a_platform_failure_or_a_bug_in_the_guide_still_ends_the_overview(failure):
 
     async def ask(step: str, request: dict, parse):
         if step == "guide":
@@ -738,7 +745,7 @@ async def test_a_platform_failure_in_the_guide_still_ends_the_overview():
     )
     chunks = [await document_summary.chunk(document_summary.excerpt(document, i), ask)
               for i in range(len(document["chunks"]))]  # fmt: skip
-    with pytest.raises(ProcessingFailure) as caught:
+    with pytest.raises(type(failure)) as caught:
         await document_summary.overview(document, chunks, ask)
     assert caught.value is failure
 
@@ -1302,6 +1309,28 @@ async def test_a_1_mb_file_without_headings_is_one_summarized_section():
     assert max(map(estimated_tokens, sent)) <= MAX_TOKENS
 
 
+def dropping_the_first_opening(answers):
+    """repairing_every(answers), except that the overview's first sentence fails its verify and
+    its rewrite's, so it is dropped and the second opening runs, which is repaired once: the
+    overview's worst case that planned() counts (#401)."""
+    verdicts: Counter[str] = Counter()
+    first: list[str] = []
+
+    def judge(sentence: str) -> bool:
+        verdicts[sentence] += 1
+        if first and sentence == first[0]:
+            return verdicts[sentence] == 4  # dropped after repair; then the opening, repaired
+        return verdicts[sentence] % 2 == 0
+
+    def reply_to(request: dict) -> dict:
+        if kind(request) == "reduce":  # the last one is the overview's: its first sentence
+            first[:] = tests.summary.statements(prompt(request))[:1]
+            verdicts[first[0]] = 0
+        return answer(request, judge) if step(request) == "verify" else answers(request)
+
+    return reply_to
+
+
 SHAPES = [1200, 5000, 20_000, 100_000, None]
 
 
@@ -1398,17 +1427,18 @@ async def test_every_shape_of_1_mb_with_35_word_sentences_stays_within_the_bound
     assert 0 < max(map(estimated_tokens, sent)) <= MAX_TOKENS
 
 
+@pytest.mark.parametrize("worst", [repairing_every, dropping_the_first_opening])
 @pytest.mark.parametrize("answers", [answer, citing_every_statement], ids=["one", "every"])
 @pytest.mark.parametrize("lang", ["en", "zh"])
 @pytest.mark.parametrize("section_chars", SHAPES)
 async def test_the_overview_activity_sends_at_most_its_planned_requests_each_sentence_repaired(
-    lang, section_chars, answers, monkeypatch
+    lang, section_chars, answers, worst, monkeypatch
 ):
     monkeypatch.setattr(tests.summary, "WORDS_PER_SENTENCE", 35)  # what the map prompt asks for
     sent: list[dict] = []
     document = json.loads(json.dumps(document_summary.sections(
         tests.summary.ITEM, [shaped(1_000_000, section_chars, lang)])))  # fmt: skip
-    ask = asking(sent, repairing_every(largest_guide(answers)))
+    ask = asking(sent, worst(largest_guide(answers)))
     chunks = [await document_summary.chunk(document_summary.excerpt(document, i), ask)
               for i in range(len(document["chunks"]))]  # fmt: skip
     by_chunks = len(sent)
@@ -1416,6 +1446,7 @@ async def test_the_overview_activity_sends_at_most_its_planned_requests_each_sen
     output, _ = await document_summary.overview(document, chunks, ask)
 
     assert output.outcome == "success" and "repair" in {step(r) for r in sent[by_chunks:]}
+    assert ("opening" in {step(r) for r in sent}) == (worst is dropping_the_first_opening)
     planned_chunks, planned_overview = document_summary.planned(document)
     assert by_chunks == planned_chunks  # the fake does what planned() assumes
     assert 0 < len(sent) - by_chunks <= planned_overview

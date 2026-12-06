@@ -72,6 +72,7 @@ r375 = _load("run375", REPO / "docs/validation/375/run.py")
 
 from kp_canonicalization.methods import document_summary as ds  # noqa: E402
 from kp_canonicalization.methods.document_summary import InvalidOutput  # noqa: E402
+from kp_canonicalization.stages import NoAnswer  # noqa: E402
 
 CAP_USD = 10.0  # the main line's cap for round 2, a ledger of its own (round 1: US$2.1628)
 LEDGER = DATA / "ledger.jsonl"
@@ -271,18 +272,18 @@ def chunks_of(record: dict) -> list[dict]:
 # --- the arms -------------------------------------------------------------------------------
 
 
-class NotSent(Exception):
+class NotSent(NoAnswer):
     """A request the arm does not send (the guide in arms A and old, the opening in old)."""
 
     def __init__(self, reason: str):
-        self.reason = reason
+        super().__init__(reason)
 
 
-class Failed(Exception):
+class Failed(NoAnswer):
     """#375's NoAnswer with its reason kept, as the stage's NoAnswer has it."""
 
     def __init__(self, reason: str):
-        self.reason = reason
+        super().__init__(reason)
 
 
 # an arm-B guide or second opening that failed for one of these is the method's behaviour,
