@@ -49,6 +49,7 @@ import sys
 import threading
 import time
 from http.server import ThreadingHTTPServer
+from threading import local as thread_local
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -318,7 +319,7 @@ class CachedMeter(r352.Meter):
 _base_refusal = r352.Meter.refusal
 _base_estimate = r352.estimate
 _base_forward = r352.forward
-_local = threading.local()
+_local = thread_local()
 
 
 def _estimate(request: dict) -> tuple[float, float]:
