@@ -510,14 +510,13 @@ async def take(conn: AsyncConnection, pipeline: Pipeline, limit: int, now: datet
     cursor = await conn.execute("SELECT token_key, restore_applied_at FROM handoff_platform")
     [(key, restored)] = await cursor.fetchall()
     key = bytes(key)
-    if restored is not None and now < restored + RESTORE_HOLD:
-        _log(projection, "take", [])
-        return []
+    held = restored is not None and now < restored + RESTORE_HOLD
     offers: list[Offer] = []
     offered: list[Record] = []
     expired = 0
     async with conn.transaction():
-        rows = await _candidates(conn, await projection_row(conn, projection, now), limit, now)
+        row = await projection_row(conn, projection, now)
+        rows = [] if held else await _candidates(conn, row, limit, now)
         current = await projection_row(conn, projection, now)  # after the locks: generation rule
         for r in rows:
             _rewrite(r, current, now)

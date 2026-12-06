@@ -315,6 +315,8 @@ async def test_a_restore_mints_new_generations_again_after_each_rewind(conn):
     assert not await handoff_declare.restore_pending(conn, 1)
     assert (await run(conn, now, restore=1)).applied == []  # applied once
     assert await take(conn, now + seconds(299)) == []  # a lost window may still be open
+    pulled = await conn.execute("SELECT last_take_at FROM handoff_projection")
+    assert await pulled.fetchall() == [(now + seconds(299),)]  # a pull, though nothing offered
     [after] = await take(conn, now + seconds(300))
     assert await confirm(conn, now + seconds(300), lost.token) == [DISCARD]  # per item, not 400
     assert await report(conn, now + seconds(300), lost.token) == IGNORED
@@ -365,3 +367,17 @@ async def test_a_knowledge_profile_that_drops_the_projection_is_walked_to_remova
     assert (await run(conn, now)).ok
     [removal] = await take(conn, now + seconds(1))
     assert (removal.document_uid, removal.action, removal.kind) == (uid, "remove", "removal")
+
+
+async def test_raising_falls_to_zero_once_a_walk_finishes_and_stays_there(conn):
+    """A Document accepted after a walk finished gets its records at acceptance: nothing is left
+    for a walk to reach."""
+    await accept(conn, *await document(conn))
+    now = datetime.now(UTC)
+    assert (await summary(conn, now)).raising == 1  # no run has walked the Source yet
+    assert (await run(conn, now)).ok
+    assert (await summary(conn, now)).raising == 0
+    await accept(conn, *await document(conn))
+    assert (await summary(conn, now)).raising == 0
+    assert (await run(conn, now)).ok
+    assert (await summary(conn, now)).raising == 0
