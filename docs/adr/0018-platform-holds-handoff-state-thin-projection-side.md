@@ -85,9 +85,9 @@ The specification's §7.4 and the owner guide describe the protocol as built.
   offered again. (The ruling of 2026-12-05 said operations declare it; F7
   below says who declares: the team, for its own projection. The rulings
   named "redo everything" as that declaration. Under #406's mechanics a
-  declared redo offers no removal again; only a declared restore does. Which
-  declaration repairs a removal that was wrongly acknowledged is before the
-  user: see Open.)
+  declared redo offers no removal again, so F8 below names the declaration
+  that repairs an acknowledgement that was untrue: the one that treats
+  acknowledgements as lost.)
 - **The wait is registered by each projection** (B5). A projection registers
   how long the platform waits for an offered Document before it offers it
   again. A "still working" report keeps the wait from running out; only
@@ -125,7 +125,8 @@ The specification's §7.4 and the owner guide describe the protocol as built.
   projection. The platform offers every Document again, as bulk work. While it
   runs a Source sees no change and deletions are judged as usual. It serves a
   compatible change redone in place and the fill of a new copy of its data. It
-  is not the restore declaration, which treats acknowledgements as lost.
+  is not the declaration that treats acknowledgements as lost (B3′, F8), and
+  it offers no removal again.
 - **The platform records no approval and no validation evidence** of a method
   change (C4). Those stay the team's own process.
 - **Order of offers** (C5): removals, then day-to-day changes, then bulk work.
@@ -173,13 +174,15 @@ and one Document may feed several pages.
   the Source no longer wants the projection. The team does not read the
   Source's Knowledge Profile.
 
-**The mechanics** (ruled 2026-12-06, F1 to F7a)
+**The mechanics** (ruled 2026-12-06, F1 to F8)
 
 #406 proposed the mechanics, marked each rule the user had not ruled on, and
 simulated them, except three: who declares and the form of a declaration (F7,
 F7a), the separate wait for removals (F6), and the count before a redo (F6).
 The user ruled on those rules one by one, as F1 to F7a; F1 was ruled shortly
-before the simulation's conclusion, the others after it.
+before the simulation's conclusion, the others after it. F8 came from the
+independent review of this record, which found that the remedy named for a
+wrong acknowledgement did not fit the mechanics.
 
 - **A confirmation before every store write** (F1). After its own work and
   before it writes to its own store, the owner asks the platform once whether
@@ -247,6 +250,24 @@ before the simulation's conclusion, the others after it.
   because #301's ruling keeps every owner obligation doable over the HTTP
   contract alone; how the team triggers the call is its own. Field names and
   endpoints are #408's.
+- **Two declarations, told apart by what they do to the acknowledgements**
+  (F8). The declaration B3′ ruled for a restore treats every acknowledgement
+  of that projection as lost: everything is offered again, removals included,
+  and a store that already matches only acknowledges again. It has two uses:
+  a store restored from a backup, and a program error that made an
+  acknowledgement untrue, such as a removed Document left in a kept copy of
+  its data or written back by a late publish; the team fixes the program and
+  then declares it. "Redo everything" (C6) keeps its meaning: the
+  acknowledgements are true and the work is done again, and no removal is
+  offered again. The rulings before F8 named "redo everything" as the remedy
+  for a wrong acknowledgement (B1′, C0, F2); for an acknowledgement that was
+  untrue F8 replaces that. The declaration is named by its effect and no
+  longer only "restore"; its term is #408's to write into the specification
+  and CONTEXT.md. B3′'s closed query side applies to a store restored from a
+  backup; after a program error the content was already exposed, and whether
+  to close the query side is the team's own call. Not taken: a redo that
+  offers removals again too, which would add a pass over every removed
+  Document's record to every redo, and those records only grow.
 
 Decided by the user on 2026-12-05 and 2026-12-06, in a review of the handoff
 recorded on #325
@@ -256,12 +277,13 @@ recorded on #325
 [composite products](https://github.com/davidlinnnn/data-ingestion/issues/325#issuecomment-7453227368),
 [the owner's side](https://github.com/davidlinnnn/data-ingestion/issues/325#issuecomment-7453300075),
 [closing rulings](https://github.com/davidlinnnn/data-ingestion/issues/325#issuecomment-7455489338)),
-and, for F1 to F7a, on #406
+and, for F1 to F8, on #406
 ([F1](https://github.com/davidlinnnn/data-ingestion/issues/406#issuecomment-7456900621))
 and #408
 ([F1 and F3](https://github.com/davidlinnnn/data-ingestion/issues/408#issuecomment-7457141704),
 [F2 and F4 to F7](https://github.com/davidlinnnn/data-ingestion/issues/408#issuecomment-7457186135),
-[F7a](https://github.com/davidlinnnn/data-ingestion/issues/408#issuecomment-7457281161)).
+[F7a](https://github.com/davidlinnnn/data-ingestion/issues/408#issuecomment-7457281161),
+[F8](https://github.com/davidlinnnn/data-ingestion/issues/408#issuecomment-7457578470)).
 The user's reasons, in the user's words, as said in the review sessions of
 2026-12-05 and 2026-12-06; the rulings they led to are the ones recorded in
 those comments:
@@ -395,19 +417,18 @@ the owner's own term for one copy of its data
   its data was filled. In the first case a Source is shown `deleted` while the
   kept copy of its data still holds the content, and going back to it makes
   the content findable again. The user was shown this cost of C0 and accepted
-  it, with B1′'s remedy for both cases: the program is fixed and a redo is
-  declared. For the first case that remedy does not clear the content as the
-  mechanics stand: under #406's mechanics a declared redo offers no removal
-  again, only a declared restore does. Which declaration repairs it is before
-  the user (Open). Making each copy of its data visible to the platform later
-  is an added field on the protocol.
+  it, with B1′'s remedy named for both cases: the program is fixed and a redo
+  is declared. For the first case a redo does not clear the content, because
+  it offers no removal again; the remedy there is the declaration that treats
+  acknowledgements as lost (F8). Making each copy of its data visible to the
+  platform later is an added field on the protocol.
 - A wrong acknowledgement is found by people, not by the platform.
 - Three obligations of an owner cannot be seen by the platform when they are
   broken. A late publish that writes a removed Document back (F2) leaves a
   Source shown `deleted` while a page still holds the content; the user was
-  shown this cost, with the same remedy named (fix the program, then declare
-  a redo), and the same gap: a declared redo offers no removal again, so
-  which declaration repairs it is before the user (Open). In #406's
+  shown this cost; the remedy is to fix the program and then declare that
+  acknowledgements are void, so that the removal is offered again (F8; the
+  ruling on F2 named a redo, which offers no removal again). In #406's
   simulation the three required groups pass on 3,000 seeds with that
   obligation kept, and 163 of 1,000 seeds write a judged Document back
   without it. A write that lands after its write window (F1) is the second;
@@ -475,12 +496,6 @@ the sixth is a consequence it did not test.
 
 ## Open
 
-- **Before the user, 2026-12-06:** which declaration repairs a removal that
-  was acknowledged while content remained (a kept copy of its data not
-  cleared, C0; a removed Document written back by a late publish, F2). The
-  rulings named "fix the program, then declare a redo" (B1′, C0, F2). Under
-  #406's mechanics a declared redo offers again only the records whose target
-  is a revision; a removal is offered again only by a declared restore.
 - Writing the protocol into the specification and opening the implementation
   tickets ([#408](https://github.com/davidlinnnn/data-ingestion/issues/408)).
 - When a restored projection may reopen its query side (#408). The main
