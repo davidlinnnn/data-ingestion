@@ -31,8 +31,8 @@ validation (§13) measures them.
 
 In scope: document submission through batches, file upload through the
 platform, durable admission, dispatch to Temporal, request and document status, Source Deletion,
-application retry and the platform scan, the exact-revision content reads, retention, and the
-validation plan.
+the projection handoff (§7.4), application retry and the platform scan, the exact-revision content
+reads, retention, and the validation plan.
 
 Out of scope here, with owners:
 
@@ -42,7 +42,6 @@ Out of scope here, with owners:
 | Stopping disclosure, governance withdrawal, protected status | #56 |
 | Custody, retained bytes, Custody Purge | #57 (purge with #56) |
 | Canonical processing and the workflow implementation | #80, with the #91 manifest v2 |
-| Projection consumption, the handoff channel, product removal | #55 |
 | Serving results and filtering | #76 |
 | Database deployment and backup, Temporal, configuration loading, topology, observability | #78 |
 
@@ -278,8 +277,8 @@ candidate (§7.3) into the same function. In that transaction, in order:
    the request's `adopted_version` is among the withdrawn versions of its main
    file's media type at that moment. The Source Revision is not made
    `accepted`: it keeps the outcome the table above gives it, no
-   Canonical Revision is recorded, the current one stays and no event is
-   appended. Each reason is counted (`kp_admission_not_accepted_total`,
+   Canonical Revision is recorded, the current one stays and no handoff record
+   is raised (§7.4). Each reason is counted (`kp_admission_not_accepted_total`,
    `reason` `document_deleted`, `no_candidate`, `ref_mismatch` or
    `version_withdrawn`) and logged. The `ref` check exists because reads
    follow a revision's `ref`: a wrong or forged report must not point one
@@ -291,10 +290,10 @@ candidate (§7.3) into the same function. In that transaction, in order:
    same one under a higher `adoption_sequence`. A lower or equal candidate
    leaves the current one. Completion time does not count, so results that
    arrive in any order leave the same current revision. A new current revision
-   is written with a `current_revision_changed` event (ADR-0009): `normal` when
-   the revision it replaces was made by a withdrawn version (a canonical
-   rollback), otherwise `background` for a platform refresh and `normal` for
-   any other request (canonical consumption DR §3).
+   raises the Document's handoff records in the same transaction (§7.4; not
+   built, #412). As built, until #415 removes the protocol as built, it is
+   written with a `current_revision_changed` event of the Change Feed
+   (ADR-0009) instead.
 
 - A success writes the Document on every path, `acceptance_version` when it
   forms no acceptance or loses, so that on MongoDB a concurrent deletion
@@ -920,16 +919,11 @@ declares the Document again. The delete request is `404` 30 days after it is
   call returns. A client follows the request to `succeeded` with
   `GET /v1/requests/{request_id}` (§5.5), or reads the Document's `deletion`
   (§5.6), and treats any state it does not know as not yet `succeeded`.
-- Changed on 2026-12-03 (ADR-0017): the response showed `applied`, and the
-  request ended `enforced`. Changed on 2026-11-24 (#98): the response showed
-  `received`. ADR-0014 left nothing between recording the deletion and applying
-  it.
 
 ### 5.9 Content reads: `GET /read/v1/documents/{document_uid}/revisions/{canonical_revision_id}`
 
 Two exact-revision reads (#268, canonical persistence §4.1 and §8.1). They are
-not Source-facing: like the other governed reads under `/read/v1/` (canonical
-consumption DR §3) they answer only the registered service identities, and a
+not Source-facing: they answer only the registered service identities, and a
 call without one gets `401`. Such an identity reads any Document's revisions;
 deciding whether a user may see the result is the reader's own job (authorization
 guide §5).
@@ -1000,9 +994,7 @@ platform does not compute a digest on a read:
 
 The Source Revision time is the one a reader's results carry (consumption DR
 B6, E4). It is not when the revision was accepted, and a version recorded on
-the latest Source Revision (§6.4) does not change it. The Document state read
-(`GET /read/v1/documents/{document_uid}/state`) gives the same value as
-`current.source_revision_created_at`, present whenever `current` is.
+the latest Source Revision (§6.4) does not change it.
 
 A revision is read by its exact identifier (ADR-0003), current or not: one
 replaced by a later revision, one recorded without becoming current (a lower
@@ -1025,31 +1017,21 @@ is #375's). The reads need `GetObject` on
 `documents/*/revisions/*` and `documents/*/items/*` (#78); storage that refuses
 it answers `403`, which counts as `STORAGE_UNAVAILABLE`, not as lost data.
 
-Dated note, 2026-12-06 (#408): the Reader column says what a reader does under
-the protocol as built, such as reading the Document state again or waiting for
-the next event. The handoff of §7.4 removes those reads and events (#415), and
-an owner whose content read of an offer answers `410` or `503`
-`CONTENT_MISSING` reports `failed` for that offer
-([ruled 2026-12-06, G2](https://github.com/davidlinnnn/data-ingestion/issues/414#issuecomment-7458988377)). For
-`CONTENT_MISSING` the record is offered again at growing intervals and, from
-five failures in a row, counts in `kp_handoff_records_failing` (§7.4). After a
-`410` the target has changed: that `failed` is `ignored`, and the record,
-while owed, is offered with the target as it then is. For the protocol as
-built the column stands as written.
+The Reader column is what an owner does when it reads an offer's content under
+the handoff of §7.4, which is not built (#412 to #414). Until then a reader
+follows the column of
+[this section read before](https://github.com/davidlinnnn/data-ingestion/blob/fbbd2f5289414c7d38e86ff7a867902c87f1ced2/docs/design/knowledge-platform-admission-spec.md#59-content-reads-get-readv1documentsdocument_uidrevisionscanonical_revision_id).
 
 | Situation | Response | Reader |
 |---|---|---|
 | The Document has the revision and storage holds the object | `200` with the bytes | Checks the size and SHA-256 against the headers: a short body is read again; a full-length body whose SHA-256 differs is handled as `CONTENT_MISSING` |
 | No such Document or revision, or the revision is another Document's | `404 REVISION_NOT_FOUND` | — |
 | `{reference}` is not of the §4 form (a `..` segment, a full key, a URL), or the manifest does not list it | `404 ARTIFACT_NOT_FOUND`. A reference of the wrong form reaches neither the database nor storage, so it answers this before any other row | — |
-| Source Deletion recorded (§8), not purged | `410 DOCUMENT_DELETED` | Stops reading the Document, as after `document_deleted` |
-| The revision is purged: `canonical_revision.purged_at` is set (§3), by the Document's Custody Purge (#267) or for a replaced revision past retention (#269) | `410 CONTENT_NOT_RETAINED`, also for a deleted Document | Reads the Document state again and follows `current` |
-| The record names an object that storage answers does not exist | `503 CONTENT_MISSING` with `Retry-After: 3600`. Storage lost data (#57 scope 7). In the pilot nothing repairs it: it lasts until the Source deletes the Document and sends it again | Records the Document as not served and reads it again on its next `current_revision_changed`, not in a retry loop |
+| Source Deletion recorded (§8), not purged | `410 DOCUMENT_DELETED` | Reports `failed` for the offer; the target has already changed, so that report is `ignored` and the record, while owed, is offered with its new target (§7.4, G2) |
+| The revision is purged: `canonical_revision.purged_at` is set (§3), by the Document's Custody Purge (#267) or for a replaced revision past retention (#269) | `410 CONTENT_NOT_RETAINED`, also for a deleted Document | As for `410 DOCUMENT_DELETED` |
+| The record names an object that storage answers does not exist | `503 CONTENT_MISSING` with `Retry-After: 3600`. Storage lost data (#57 scope 7). In the pilot nothing repairs it: it lasts until the Source deletes the Document and sends it again | Reports `failed` for the offer: the record is offered again at growing intervals and, from five failures in a row, counts in `kp_handoff_records_failing` (§7.4, G2) |
 | Storage does not answer | `503 STORAGE_UNAVAILABLE` with `Retry-After` | Retries |
 | The database does not answer | `503 UNAVAILABLE` with `Retry-After` | Retries |
-
-After a database restore the whole of `/read/v1/`, these reads included, stays
-closed until the release (canonical persistence §7.2).
 
 The bytes stream from storage as they are read, with no `Range` support. When
 storage fails part way, the response ends short of `Content-Length`.
@@ -1260,13 +1242,7 @@ acknowledged, counts for nothing.
 Every required projection counts from the Knowledge Profile change that adds
 it. When a Source adds a projection, its Documents that were `ready` or
 `ready_stale` become `partially_ready` together, with a new `since`, until that
-projection writes each one. Changed on 2026-12-03 (ADR-0017): under
-[#55](https://github.com/davidlinnnn/data-ingestion/issues/55) B1 a projection
-added later did not count until its owner reported the Source's backfill
-complete, the Documents kept their previous readiness meanwhile, and its
-`serving[]` row read `building`. The report no longer changes readiness, and
-on 2026-12-06 it was removed: the platform knows the fill from the
-acknowledgements (§7.4, E4).
+projection writes each one.
 
 Not in the pilot (user ruling, 2026-11-18,
 [#56](https://github.com/davidlinnnn/data-ingestion/issues/56#issuecomment-6982506436)): the pilot (MVP) supports Source Deletion only and builds no
@@ -1535,14 +1511,6 @@ reports are `409` and the request is judged stalled (§7.2), while the
 reconciler, which follows the workflow ID, still records its outcome when it
 ends. No command records such a run; one is added when a reset becomes an
 operator procedure.
-
-Superseded on 2026-10-26 by
-[#55](https://github.com/davidlinnnn/data-ingestion/issues/55): instead of a full
-inclusion list per product version, projections report per-commit deltas of
-inclusion facts keyed by (projection, Build, `document_uid`, `resource_id`) with a
-Build-wide monotonic `fact_version`, plus repair snapshots on request. See the
-[#55 design record](https://github.com/davidlinnnn/data-ingestion/blob/3c264f06c0ee40b0e96de4be2de38cdef91a8a2f/docs/design/knowledge-platform-canonical-consumption.md). Superseded
-again on 2026-12-06 by ADR-0018: the handoff of §7.4.
 
 ### 7.4 Projection reports
 
@@ -2076,7 +2044,7 @@ yet applied suspends it platform-wide (§7.4). Until then
 
 How the pilot does it (#98), with the stored names. Built, except the input of
 the judgment and the alert's reasons, which the note at the head of this
-section dates (#414):
+section dates (#414), and the raise of the handoff records (#412):
 `applied` is the state a Source will see as `processing`, `enforced` the one
 it will see as `succeeded`; the CronJob `kp-admission enforce` and its metrics
 keep their names.
@@ -2084,7 +2052,9 @@ keep their names.
 - **`applied`, in the call.** One transaction locks the live Document, records
   the delete request `applied`, sets `deleted_at` (the time a Custody Purge,
   #267, counts from) and `delete_request_id`, clears `title`, `source_url` and
-  `metadata`, and appends a `document_deleted` event of priority `narrowing`.
+  `metadata`, and raises each of the Document's handoff records (§7.4). As
+  built, until #415 removes the protocol as built, it appends a
+  `document_deleted` event of priority `narrowing` to the Change Feed instead.
   It also ends each `process` request of the Document that no dispatcher has
   started: `failed`, `DOCUMENT_DELETED`, whose `cause` is `source`, so its
   message is shown. A request already started runs on and forms no acceptance
@@ -2112,14 +2082,8 @@ keep their names.
   CronJob does not run, the value is stale; a rule on
   `kp_admission_job_last_run_timestamp_seconds{job="enforce"}` (§9) shows it.
 - **Measured** on 2026-11-24 (`docs/validation/98`): `applied` within 35 ms of
-  1000 calls; one `enforce` run judged 1001 deletions in 0.8 s. The projections'
-  share, measured with the reference projection on 2026-11-24
-  (`docs/validation/279`): from the commit of the deletion to the first query
-  that no longer finds the Document, p50 1.02 s and max 1.03 s over 20 deletions
-  (20 rebinds, their event appended as #205 will record it: max 1.04 s). The reader's 1-second feed poll is most of it, and
-  the removal is reported in the same run. Measured under the protocol as
-  built; the handoff of §7.4 replaces the feed poll with the projection's pull. Not cluster numbers: #99 measures
-  them, and another projection's share is its owner's.
+  1000 calls; one `enforce` run judged 1001 deletions in 0.8 s. Not cluster
+  numbers: #99 measures them, and a projection's share is its owner's.
 - **Rebind.** No move between Resources exists in the pilot, so there is no
   move-out to judge. The rule for it: complete when no record of the old
   Resource is possibly held (§7.4).
