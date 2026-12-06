@@ -189,7 +189,8 @@ when the projections have cleaned up, within a cleanup time limit; v1 has no
 serving-time block. E2's disclosure stop becomes that cleanup, and its rule
 that an index's copy of a Resource is never authority for a read decision is
 withdrawn: a read PEP filters and checks on the Resource its own store records
-for a Document, which the Change Feed keeps current. The evaluation order of
+for a Document, which the removals and writes the platform offers keep current
+(wording updated 2026-12-07: ADR-0018). The evaluation order of
 §3.2 no longer resolves the binding from the platform at query time. #56 keeps
 the time limit and no longer designs a block. E2, §3.2 and §11 are marked.
 
@@ -289,7 +290,8 @@ enterprise restrictions are applied by the PEP in addition to the decision
 the E1 rule.
 
 Changed on 2026-11-15 (ADR-0014): the PEP takes the Document's Resource from
-its own store, which it keeps current from the Change Feed, and does not ask
+its own store, which it keeps current from the removals and writes the
+platform offers (wording updated 2026-12-07: ADR-0018), and does not ask
 the platform at query time. A Document its store no longer holds is not
 disclosed; one whose removal has not reached the store yet still is, for at
 most the cleanup time limit.
