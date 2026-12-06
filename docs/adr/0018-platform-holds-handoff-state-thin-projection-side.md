@@ -297,8 +297,8 @@ it left unset (G2). The user ruled on both
   `CONTENT_MISSING` reports `failed`** (G2). For `CONTENT_MISSING` the
   platform offers the Document again at growing intervals (B6) and alerts
   after five failures in a row (F6). After a `410` the target has already
-  changed, and the next offer carries the new target. No new answer and no
-  new rule.
+  changed: that report is ignored, and the Document, while still owed, is
+  offered with the new target. No new answer and no new rule.
 
 Decided by the user on 2026-12-05 and 2026-12-06, in a review of the handoff
 recorded on #325
