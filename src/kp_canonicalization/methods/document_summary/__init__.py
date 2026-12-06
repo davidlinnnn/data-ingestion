@@ -1011,12 +1011,14 @@ async def section_fates(
     return [task.result() for task in tasks], levels
 
 
-async def _guide(document: dict[str, Any], pairs: list[tuple[int, str]], ask: Ask) -> dict:
-    """guide_request()'s answer, or {"failed": the reason} when none came back usable: the summary
-    goes on without a guide (#401). A platform failure (the request cap, the deadline) still
-    ends the Activity."""
+async def _optional(
+    ask: Ask, step: str, request: dict[str, Any], parse: Callable[[str], Any]
+) -> Any:
+    """ask()'s answer, or {"failed": the reason} when none came back usable: a request the summary
+    goes on without (#401). A platform failure (the request cap, the deadline) still ends the
+    Activity."""
     try:
-        return await ask("guide", guide_request(document, pairs), _guided)
+        return await ask(step, request, parse)
     except ProcessingFailure:
         raise
     except Exception as exc:  # the stage's NoAnswer: no answer, or none that parsed
@@ -1067,8 +1069,8 @@ async def overview(
     sections-document parts), and, when its parts wrote statements, "statements": [{"part",
     "fates"}] and "condensed"; the overview has "condensed" when its statements were condensed,
     "guide": {"kind", "points"} or {"failed": the reason} once a reduce was sent, and "opening":
-    {"fate": the second opening's fate} when the first was dropped. The guide is in the record
-    only, never in the content. The caller adds what it measured.
+    {"fate": the second opening's fate} or {"failed": the reason} when the first was dropped.
+    The guide is in the record only, never in the content. The caller adds what it measured.
     """
     sections = document["sections"]
     fates: dict[int, list[dict[str, Any]]] = {}
@@ -1148,7 +1150,7 @@ async def overview(
     sentences: list[tuple[str, list[Statement]]] = []
     pairs = [(s, t) for s, t, _ in statements]
     if statements:
-        guide = await _guide(document, pairs, ask)
+        guide = await _optional(ask, "guide", guide_request(document, pairs), _guided)
         record["overview"]["guide"] = guide
         request = reduce_request(document, pairs, target, None if "failed" in guide else guide)
         answer = await ask("reduce", request, _reduced)
@@ -1170,11 +1172,14 @@ async def overview(
     record["overview"]["fates"] = [task.result() for task in overview_tasks]
     published = record["overview"]["fates"]
     if published and not published[0]["text"]:  # the opening was dropped: one more (#401)
-        answer = await ask("opening", opening_request(document, pairs), _reduced)
-        first = answer.sentences[0]
-        second = await fate(first.text, _cited(first.sources, statements))
-        record["overview"]["opening"] = {"fate": second}
-        published = [second, *published]
+        answer = await _optional(ask, "opening", opening_request(document, pairs), _reduced)
+        if isinstance(answer, dict):
+            record["overview"]["opening"] = answer
+        else:
+            first = answer.sentences[0]
+            second = await fate(first.text, _cited(first.sources, statements))
+            record["overview"]["opening"] = {"fate": second}
+            published = [second, *published]
     kept = [f for f in published if f["text"]]
     every = [f for s in record["sections"] for f in s["fates"]] + published
     after: dict[int, list[dict[str, Any]]] = {}

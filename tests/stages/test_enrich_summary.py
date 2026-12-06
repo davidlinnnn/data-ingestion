@@ -764,6 +764,25 @@ async def test_a_second_opening_that_fails_too_leaves_the_overview_to_the_next_s
     assert record["signals"]["dropped"] == 2
 
 
+async def test_a_second_opening_without_an_answer_leaves_the_overview_to_the_next_sentence(
+    ports, runtime
+):
+    def reply_to(request: dict):
+        if step(request) == "reduce":
+            return reply({"sentences": [{"text": "Unsourced.", "sources": [9]},
+                                        {"text": METHOD, "sources": [2]}]})  # fmt: skip
+        if step(request) == "opening":
+            return ServiceUnavailable("HTTP_5XX")
+        return reply(answer(request))
+
+    _, record, outcome = await summarized(ports, runtime, FakeInference(reply_to))
+
+    assert record["outcome"] == "success"
+    assert [s["text"] for s in record["content"]["overview"]] == [METHOD]
+    detail = json.loads(await ports.store.get(outcome.ref.replace("outcome.json", "record.json")))
+    assert detail["overview"]["opening"] == {"failed": "SERVICE_UNAVAILABLE"}
+
+
 async def test_a_reduce_without_a_sentence_is_empty_output(ports, runtime):
     transport = failing("reduce", json.dumps({"sentences": [{"text": " ", "sources": [1]}]}))
 
