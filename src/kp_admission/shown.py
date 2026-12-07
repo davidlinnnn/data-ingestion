@@ -78,7 +78,7 @@ async def rows(
 def _row(f: handoff.RowFacts) -> dict[str, Any]:
     error = None
     if f.state in ("skipped", "failed"):
-        error = _error(f.error or {}, f.reported_at)
+        error = f.error and _error(f.error, f.reported_at)  # an old image's skip stored none
     elif f.stalled_at:
         error = stalled(f.stalled_at)
     return {"projection": f.projection, "state": f.state, "error": error, "details": f.details}

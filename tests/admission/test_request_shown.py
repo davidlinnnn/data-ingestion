@@ -466,3 +466,17 @@ async def test_a_projection_the_source_drops_leaves_the_rows_and_does_not_come_b
 
     assert readded["projections"] == [waiting("retrieval")]
     assert (retired["state"], retired["projections"]) == ("succeeded", [served("retrieval")])
+
+
+async def test_a_skip_with_no_stored_error_shows_no_error(api, conn):
+    """A skip acknowledged before its error was stored on its own (0003 found none to copy)
+    shows `error: null`, not a block of empty fields."""
+    await profile(conn, "retrieval", "wiki")
+    request_id = await succeeded(conn, *await document(conn))
+    await worked(api, "wiki", "skipped")
+    stored_none = "UPDATE handoff_record SET acknowledged_error = NULL WHERE projection = 'wiki'"
+    await conn.execute(stored_none)
+
+    body = await shown(api, request_id)
+
+    assert body["projections"][1] == skipped("wiki", "") | {"error": None}
