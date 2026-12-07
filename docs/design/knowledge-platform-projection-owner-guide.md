@@ -793,7 +793,7 @@ R 是這個 request 的 Source Revision。列的狀態取第一個成立的：`s
 | e6 | `waiting, stalled` | 下一個 `working` 或回報被接受 | `waiting`（或 e2 到 e4 的狀態） | §7.2「the next one clears it」 |
 | e7 | `served` | rebind 把文件移到一個還沒 ack 任何東西的 Resource（pilot 沒有 rebind） | `waiting` | §5.5「a rebind moves the Document to a Resource whose record has acknowledged nothing yet」 |
 | e8 | `skipped` | target 變了 | `waiting` | §5.5「a `skipped` report belongs to one target, so a new target makes the row `waiting` again」 |
-| e9 | 任何 | Reset（或平台資料庫的 restore） | 不變 | §5.5「A reset does not: a Source is shown the last acknowledged revision across it (§7.4).」 |
+| e9 | 任何 | Reset（或平台資料庫的 restore） | 不變 | §5.5「A Reset does not: a Source is shown the last acknowledged revision across it (§7.4).」 |
 | e10 | 任何 | Redo | 不變 | §7.4 Declarations「A Source sees no change while it runs, because rows read revisions, not `seq`」 |
 | e11 | 任何 | 每一列都 final（`served` 或 `skipped`），request 結清為 `succeeded` | `recorded` | §5.5「On settling it records the rows as they are, and they change no more」 |
 | e12 | 任何 | request 顯示 `succeeded` 或 `failed` 之前，文件的刪除被記下；request 顯示 `cancelled` | `recorded` | §5.5「A `cancelled` request shows the rows as they stood when the deletion was recorded.」 |
@@ -854,7 +854,7 @@ serve；一個已 `confirm`、還沒 ack 的寫入不算。readiness 不擋任�
 | # | 從 | 事件 | 到 | 規格 | 今天 |
 |---|---|---|---|---|---|
 | x1 | `not_ready` | 文件有了目前的 Canonical Revision | `canonical_ready` | §7.1「It has one, and no required projection serves a revision of it, or the Source requires none」 | 沒有（#333）；今天是 `not_ready` |
-| x2 | `canonical_ready`、`partially_ready`、`ready_stale` 或 `ready` | 會改變 readiness 的事件之後照 §7.1 的表重算：一個被要求的 projection 的回報被接受、finalization（最新的 Source Revision 變了）、Knowledge Profile 變更（包括拿掉一個 projection）、projection 退役、rebind（pilot 沒有） | 表中第一個成立的 | §7.4 Readiness changes「a report taken, a reset or a retirement (for the projection's Documents), a Knowledge Profile change (for the Source's Documents), finalization (for its Documents), and a rebind」 | 有，用今天的值：report 呼叫重算它 `done` 的文件，`set-profile` 重算 Source 的文件，刪除在自己的交易裡設定，`scan` 補上其他的（#414） |
+| x2 | `canonical_ready`、`partially_ready`、`ready_stale` 或 `ready` | 會改變 readiness 的事件之後照 §7.1 的表重算：canonical processing 結束、Source Deletion 的判定、一個被要求的 projection 的回報被接受、finalization（最新的 Source Revision 變了）、Knowledge Profile 變更（包括拿掉一個 projection）、rebind（pilot 沒有） | 表中第一個成立的 | §7.4 Readiness changes「the end of a `process` request's canonical processing and Source Deletion's judgment (each in its own transaction, §5.5, §8), a report taken, a Knowledge Profile change (for the Source's Documents), finalization (for its Documents), and a rebind」 | 有，用今天的值：report 呼叫重算它 `done` 的文件，`set-profile` 重算 Source 的文件，刪除在自己的交易裡設定，`scan` 補上其他的（#414） |
 | x3 | `ready` 或 `ready_stale` | Source 在 Knowledge Profile 加入一個 projection | `partially_ready` | §7.1「its Documents that were `ready` or `ready_stale` become `partially_ready` together, with a new `since`」 | 沒有（#333）；今天變成 `not_ready`，直到這個 projection 寫入 |
 | x4 | 任何 | Reset（或平台資料庫的 restore）或 Redo | 不變 | §7.4 What a Source sees「A reset voids acknowledgements for the handoff and the deletion judgment, not what a Source is shown」 | 有（Served 跨 Reset 保留，#414） |
 | x5 | 任何（未刪除） | Source 刪除文件，刪除被記下 | `deleting` | §7.1「A Source Deletion is recorded and not yet judged complete」 | 沒有（#333、#334）；今天刪除一記下就顯示 `deleted` |
@@ -1134,7 +1134,8 @@ owner abandons the write」。`Confirmation.time_left()` 在呼叫的當下算�
 10. **`document_fields()` 讀到的 `title`、`source_url` 與 Source Metadata 只給可以讀那份文件內容的讀者看**，
     移除時和那份文件的資料一起清掉，不進 workflow history、log、metric 與 trace（§7.4 The owner's
     obligations）。本文另外建議：回報的 `reason` 用代碼，錯誤訊息也不引用這三個值，因為平台把回報的錯誤
-    區塊存在那筆 handoff 紀錄上（`last_error`），Source 看得到它（#332 之後），平台的 log 也記下 `reason`。
+    區塊存在那筆 handoff 紀錄上（`last_error`），Source 在它的 request 的列上看得到 `reason`，`cause` 是
+    `source` 時也看得到訊息（§5.5），平台的 log 也記下 `reason`。
     `HandoffClient` 送出的 `message` 就是 `reason`。
 
 ### 團隊的兩個宣告
