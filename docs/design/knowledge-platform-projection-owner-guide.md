@@ -307,8 +307,8 @@ Offers）。兩個宣告都帶一個團隊自己往上加的整數，重複送�
 - `confirm` 的答案遺失：用同一個 token 再問。
 - 回報遺失：再送一次；每種回報都可以安全重送。
 - 重送用完仍然失敗時，放棄也安全：沒有回報的交付在 due time 結束，紀錄照常再交（§7.4 Silence「An offer
-  whose due time passes with no report ends and counts as a failure in a row for the interval above」）。
-  重送幾次由你決定。
+  whose due time passes with no report ends and counts as a failure in a row for the interval above」）；已經
+  放行的寫入也一樣，window 結束而沒有回報時「ends the offer the same way」。重送幾次由你決定。
 - worker 當掉：回來時沒有狀態，拿新的交付就好；寫入儲存之前遺失的昂貴結果會再做一次。
 
 ### Source 看到什麼
@@ -909,7 +909,7 @@ lost），所以連線中斷、`429` 與 `5xx` 由 client 重送；仍被拒的�
 
 | 呼叫 | 用途 | 對應的規格呼叫 |
 |---|---|---|
-| `take(limit)` | 拿現在欠著的文件，最多 `limit` 份；移除先、日常更新次、大量工作最後（C5）。每份是一個 `Work`：`uid`、`resource_id`、`kind`、要寫的 `canonical_revision_id`（移除時是 `None`）。`kind` 是 `removal`、`update`、`redo`（宣告的 Redo）或 `bulk`（Reset 之後重交的寫入、新加入的 projection 的補齊、平台自己開的 request 產生的新版本；取代撤回版本的修訂是 `update`）。一次拿多少由你決定，1 到 1000（§7.4 Offers）；範例的做法是 `per_document.py` 一次 20 份、`per_resource.py` 50 份。拿到的每一份都在等：`wait_s` 是「How long an offer of a revision waits for a report before the record is offered again」（§7.4 Identity and registration），所以一次拿的份數要在這段時間裡回報得完，或送 `working`。空的答案表示現在沒有欠的；多久再拉由你決定（§7.4 Offers「The owner pulls again when it wants more」），reference projection 空的答案之後停 1 秒；有欠的工作而 15 分鐘沒有 `take` 時，平台發警示 | `take`：`POST /handoff/v1/offers` |
+| `take(limit)` | 拿現在欠著的文件，最多 `limit` 份；移除先、日常更新次、大量工作最後（C5）。每份是一個 `Work`：`uid`、`resource_id`、`kind`、要寫的 `canonical_revision_id`（移除時是 `None`）。`kind` 是 `removal`、`update`、`redo`（宣告的 Redo）或 `bulk`（Reset 之後重交的寫入、新加入的 projection 的補齊、平台自己開的 request 產生的新版本；取代撤回版本的修訂是 `update`）。一次拿多少由你決定，1 到 1000（§7.4 Offers）；範例的做法是 `per_document.py` 一次 20 份、`per_resource.py` 50 份。拿到的每一份都在等：`wait_s` 是「How long an offer of a revision waits for a report before the record is offered again」（§7.4 Identity and registration），移除是 `removal_wait_s`，比較短，而且排在最前面。所以一次拿的份數要在這段時間裡回報得完，或送 `working`。空的答案表示現在沒有欠的；多久再拉由你決定（§7.4 Offers「The owner pulls again when it wants more」），reference projection 空的答案之後停 1 秒；有欠的工作而 15 分鐘沒有 `take` 時，平台發警示 | `take`：`POST /handoff/v1/offers` |
 | `content()`、`artifact()` | 讀那一版的 Canonical content 與產物，用的是規格 §5.9 的兩個讀取 | `GET /read/v1/documents/...` |
 | `confirm(works)` | **每次**寫入自己的儲存之前問平台，移除也一樣，儲存已經有那一版時也一樣。逐份回一個 `Confirmation`：`answer` 是 `Answer.WRITE`（現在寫）、`Answer.DONE`（已經 ack，丟掉工作，不回報）或 `Answer.DISCARD`（丟掉工作，不回報；還欠著的話平台會再交）；`time_left()` 是寫入還剩幾秒，一律在寫入時讀，見下面〈寫入的期限〉。平台回答時已經沒有時間的 `write` 回成 `DISCARD`；`WRITE` 到寫入時仍可能沒有時間 | `confirm`：`POST /handoff/v1/confirmations` |
 | `done(works)` | 寫好了（發布出去的內容已經反映它），或移除完成。這就是 ack（B4）。只在同一份 `Work` 的 `confirm` 回 `write` 之後送 | `report`，`outcome` 為 `done` |
@@ -945,7 +945,7 @@ WARNING log，帶 `reason`、`document_uid`、`resource_id`、`canonical_revisio
 [Canonical content 規格](knowledge-platform-canonical-content-spec.md)（下面寫成「內容規格」），本文不重寫，只列
 owner 讀的時候要注意的地方。標 *Markdown* 的是內容規格裡 Markdown Processing Profile `markdown@1` 的 mapper
 要做到的規則。`paper-pdf@1` 與 `markdown@1` 都還沒發布：內容規格 §8 寫 `paper-pdf@1` 在 #186 合併時發布，
-「until then `@1` changes in place」；`scripts/check-method-versions` 今天數到 0 個已發布的 Processing Profile。
+「until then `@1` changes in place」。
 
 每種格式都一樣的：
 
@@ -994,7 +994,6 @@ owner 讀的時候要注意的地方。標 *Markdown* 的是內容規格裡 Mark
 Interpretation 的 prompt（[#400 的驗證](../validation/400/README.md)第 7 項：兩個 package 的 prompt 相同），它的
 摘要查核量到相近的數字（46 個裡抓到 25 個，[#352 的驗證](../validation/352/README.md)）。
 
-
 - 圖片描述裡讀自座標軸的高度或位置可能讀錯，當成估計，不是資料：#352 描述失敗的 4 張圖，改過 prompt
   之後仍有 1 張把一條曲線的高度讀錯（[#400 的驗證](../validation/400/README.md)）。
 - 摘要句子裡程度上的錯誤（例如把 should 寫成 must、拿掉保留的語氣）約一半通過摘要自己的查核（46 個裡
@@ -1034,8 +1033,8 @@ owner abandons the write」。`Confirmation.time_left()` 在呼叫的當下算�
   已經送進儲存的寫入，「a write the owner gave up on may still land」（§7.4 Reports），所以期限由儲存自己
   執行（上一點），不靠呼叫端的逾時。
 - 讀到不足 1 秒：什麼都不寫，回報 `failed`，原因 `WRITE_WINDOW_PASSED`。這一條來自 SDK 的介面，不是規格：
-  `time_left()` 的說明寫「read it when the store's transaction opens and write nothing below a second」；規格只說
-  `write_within_s` 為 `0` 時放棄。儲存自己在期限中止寫入時，SDK 的介面仍然要這一條。回報到達時 window 還開著，
+  `time_left()` 的說明寫「read it when the store's transaction opens and write nothing below a second」；規格要求寫入
+  在期限前落地否則放棄（「lands before its deadline or is abandoned」），只在 `write_within_s` 為 `0` 時明說放棄，不足 1 秒這個門檻是 SDK 的。儲存自己在期限中止寫入時，SDK 的介面仍然要這一條。回報到達時 window 還開著，
   Source 的列看得到這個原因（規格已定，尚未實作），平台照失敗的間隔再交，一次比一次長（B6）；window 已經結束時，那份交付已經
   以逾期結束，這個 `failed` 被 `ignored`、原因不留下，紀錄照樣再交。
 - 平台回答時 `write_within_s` 就是 0 的 `write`，兩個實作都回成 `Answer.DISCARD`：那段時間裡什麼都寫
@@ -1232,7 +1231,7 @@ target 從 A 變 B 再變回 A、任何新的 `seq`。被拒的項目出現在 `
 會一直再交，Reset 之後 `reset_pending` 也不會歸零。
 
 移除也一樣：儲存裡沒有這份文件在那個 Resource 底下的任何東西時，照樣先 `confirm`、得到 `write` 再 `done`，
-不改儲存，也不用看 `time_left()`。移除的 target 是 nothing，儲存已經是那樣：「A store that already holds the
+不改儲存，也不用看 `time_left()`（範例的做法是照樣看，也可以）。移除的 target 是 nothing，儲存已經是那樣：「A store that already holds the
 target still asks first, then reports」；移除也不能回報 `skipped`：「A removal cannot be skipped」（§7.4 Reports）。
 
 ### 測試
