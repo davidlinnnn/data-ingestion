@@ -6,7 +6,8 @@
 `kp_sdk.handoff` 怎麼用。本文不另立契約：**本文與規格不同的地方，以規格為準。** 實作分在幾張票：
 #412 建平台的紀錄、四個呼叫與宣告，#413 建 SDK 對真的 api 的 client，#414 讓 readiness（每個 projection serve 哪一版）
 與刪除判定讀紀錄、reference projection 用 SDK，#415 讓 projection 的呼叫只有這套協定（四張都在 2026-12-07
-完成）；Source 看到的新狀態是 #332、#333、#334，還沒實作；rebind 的兩筆紀錄是 #205 的事；規格 §7.4 原本未定的
+完成）；Source 看到的新狀態裡，`process` request 的列與結清由 #332 在 2026-12-07 建好，文件的 readiness 新值
+與路由（#333）、`delete` request 的狀態與列（#334）還沒實作；rebind 的兩筆紀錄是 #205 的事；規格 §7.4 原本未定的
 四點由 #433 在 2026-12-07 定下，它也放寬了 G2 的規則（讀內容失敗回報的原因）；本文把每一點寫在它所屬的地方。
 
 本文講 handoff。handoff 以外 owner 還要讀的：讀到的內容怎麼解讀，在
@@ -134,12 +135,12 @@ flowchart LR
    紀錄再被 raise，並不是「變成欠著」，所以仍從它第一次變成欠著的時刻算（§7.4 The record 的 Marks
    「when it became owed」）。從這時開始算 `wait_s`。
 4. worker 用 §5.9 的路由讀那一版的內容，做自己的工作。工作比 `wait_s` 久時送 `working`，平台多等一個
-   `wait_s`；`stage` 與 `progress` 會出現在 Source 看到的列的 `details`（規格已定，尚未實作；今天見 e 節的「今天」欄），`working` 沒帶的那一個清掉
+   `wait_s`；`stage` 與 `progress` 會出現在 Source 看到的列的 `details`（§5.5），`working` 沒帶的那一個清掉
    上一次的值（§7.4 Still working）。
 5. 寫入之前，worker 呼叫 `confirm`。答 `write` 時帶 `write_within_s`：寫入的期限是**送出** `confirm` 的
    時刻加上它，所以回答慢只會讓期限變短；`0` 表示不到 1 秒，放棄寫入。
 6. worker 在期限內寫入自己的儲存，或放棄寫入。
-7. worker 回報 `done`。這是 ack：紀錄不再欠；Served 變成這一版；Source 看到的列變成 `served`（#332）（規格已定，尚未實作；今天見 e 節的「今天」欄）；文件的
+7. worker 回報 `done`。這是 ack：紀錄不再欠；Served 變成這一版；Source 看到的 `process` request 的列變成 `served`（#332，§5.5）；文件的
    readiness 重算。
 
 刪除走同一條路：刪除被記下時，每筆紀錄的 `seq` 被 raise，target 變成 nothing；移除排在最前面交出；
@@ -185,8 +186,7 @@ registration）。登記另外帶三個 projection 自己的值：`wait_s`、`re
 （數值表）。少了它們，或 `write_window_s` 超過 300，`api` 拒絕啟動；其他角色不讀它們。改值是對平台的部署 repo 發 pull
 request。canonical processing 登記的 `stages`、`start_deadline_s`、`update_interval_s`，projection 不需要（§7.4「`start_deadline_s`, `update_interval_s` and `stages` do not apply to a projection」）。先登記並開始 `take`，再把 projection 加進
 Knowledge Profile：沒登記或沒部署的 projection 會讓要求它的每個 request 一直 `processing`，而且什麼都
-不顯示（§7.2）（規格已定，尚未實作；今天見 e 節的「今天」欄）；今天 request 在 canonical processing 結束時就是 `succeeded`，文件的 readiness 停在
-`not_ready`。Knowledge Profile 開始指名它之後，CronJob `kp-admission declare` 一份文件一個交易地走過
+不顯示（§7.2，#332）；文件的 readiness 停在 `not_ready`（#333 之前的值）。Knowledge Profile 開始指名它之後，CronJob `kp-admission declare` 一份文件一個交易地走過
 Source 的文件，為每份有目前 Canonical Revision 的文件建立紀錄（§7.4 The record「A record is created at
 its first raise.」）；這些紀錄從沒持有，寫入以 `bulk` 交出（新加入的 projection 的補齊）。所以第一批交付
 是 Source 現有的每份這種文件。在 #333 之前，把 projection 加進一個已經在用的 Source 的 Knowledge Profile，
@@ -223,8 +223,8 @@ its first raise.」）；這些紀錄從沒持有，寫入以 `bulk` 交出（�
   window, or the team reports "still working".」）。
 - 刻意不寫一份文件時回報 `skipped`；會由 owner 解決的失敗回報 `failed`。`skipped` 只對那一個 target：
   target 變了，新的交付要再回答一次（第二部分 e8）。一個永遠不寫某份文件、又不回報
-  `skipped` 的 projection，讓那個 request 一直 `processing`（§5.5）（規格已定，尚未實作；今天見 e 節的「今天」欄）；今天 request 在 canonical
-  processing 結束時就是 `succeeded`，文件的 readiness 停在 `not_ready`。
+  `skipped` 的 projection，讓那個 request 一直 `processing`（§5.5，#332）；文件的 readiness 停在 `not_ready`
+  （#333 之前的值）。
 - `discard` 之後不回報 `failed`：紀錄反正會再交（§7.4 Reports）。
 - 宣告 Redo 之前先部署新程式（§7.4 Declarations）。
 - 從備份還原時，關閉查詢端、還原儲存、宣告 Reset、確認 summary 的 `declarations.reset` 顯示這個編號，
@@ -367,10 +367,11 @@ created, and is backed up and restored with it; v1 does not rotate it」（§7.4
 ### Source 看到什麼
 
 Source 看到的狀態由紀錄算出，owner 不用自己算；完整的表在第二部分 e 節。readiness 讀的「每個 projection serve 哪一版」與
-刪除判定已經讀紀錄（#414）；下面這些 Source 看到的新值**還沒實作**（#332、#333、#334）。在那之前文件的
-readiness 只有 `not_ready`、`ready_stale`、`ready` 與 `deleted`（§5.6「until #333 the values of the section
-read before, linked at this section's head, apply (`not_ready`)」），Source 也看不到 projection 的失敗、
-`skipped` 或 stall（§7.2「Until #332 a Source sees no projection's failure, skip or stall.」）。要點：
+刪除判定已經讀紀錄（#414）。Source 在 `process` request 上看得到每個被要求的 projection 一列，包括它的失敗、
+`skipped` 與 stall（#332，2026-12-07；§5.5「Built on 2026-12-07 for a `process` request (#332).」）。文件的
+readiness 新值（#333）與 `delete` request 的狀態與列（#334）**還沒實作**：在那之前文件的 readiness 只有
+`not_ready`、`ready_stale`、`ready` 與 `deleted`（§5.6「until #333 the values of the section read before,
+linked at this section's head, apply (`not_ready`)」）。要點：
 
 - `process` request 的每個 projection 一列：`served`、`skipped`、`failed`、`waiting`；`waiting` 被判定
   stalled 時帶 `PROGRESS_STALLED`。每一列都 final 時 request 結清為 `succeeded`；`failed` 不是 final。
@@ -409,8 +410,8 @@ read before, linked at this section's head, apply (`not_ready`)」），Source �
 每個機器先有表格，再有圖。表格每一列有編號（a1、b3……），圖上每一條邊只標列號，圖不帶表格以外的
 內容。狀態名是規格用的詞時照寫；規格沒有用的詞標「本文的標籤」。「規格」欄寫規格的段落與一句原文，
 引自 ADR 的寫明 ADR。a 到 d 節裡說到 Source 看到的列的地方（列顯示 `PROGRESS_STALLED` 或 `skipped`、
-`stage` 與 `progress` 進列的 `details`、紀錄留下錯誤給列看）都是規格已定，尚未實作（#332、#334）；紀錄本身
-已經保存這些值，今天 Source 看不到。
+`stage` 與 `progress` 進列的 `details`、紀錄留下錯誤給列看），`process` request 的列已經建好（#332）；
+`delete` request 的列還沒實作（#334）。
 
 ### a. 一筆 handoff 紀錄
 
@@ -756,12 +757,12 @@ stateDiagram-v2
 圖省略的邊：d7 與 d11 是每個狀態上的自迴圈，只畫在 `steady`；d8 與 d10 可以從 `retired` 以外的每個
 狀態出發，只畫從 `steady` 與 `reset pending` 出發的。
 
-### e. Source 看到的（判定已實作，Source 看到的值大多尚未實作）
+### e. Source 看到的（判定與 `process` request 的列已實作，readiness 的新值與 `delete` request 尚未）
 
 **實作狀態。** readiness 讀的「每個 projection serve 哪一版」與刪除判定讀 handoff 紀錄（#414，2026-12-07），y10 的停止也已建好
-（#412）。Source 看到的新值還沒實作：`process` request 的列是 #332（§5.5「No request row is built yet.」），
-readiness 的新值是 #333，`delete` request 的狀態與列是 #334。在那之前 api 照規格 §5.5、§5.6、§7.1、§8 開頭
-連結的舊版回答：readiness 只有 `not_ready`、`ready_stale`、`ready`、`deleted`，`delete` request 顯示
+（#412），`process` request 的列與結清也已建好（#332，2026-12-07；§5.5「Built on 2026-12-07 for a `process`
+request (#332).」）。還沒實作的：readiness 的新值是 #333，`delete` request 的狀態與列是 #334。在那之前 api
+照規格 §5.5（`delete` request）、§5.6、§7.1、§8 開頭連結的舊版回答：readiness 只有 `not_ready`、`ready_stale`、`ready`、`deleted`，`delete` request 顯示
 `applied` 再 `enforced`，文件從刪除被記下就顯示 `deleted`（§8「the delete request shows `applied` then
 `enforced`, and the Document shows `deleted` from the moment the deletion is recorded」）。e2 與 e3 的「今天」
 欄逐列標明。owner 的回報透過下面這些規則變成 Source 看到的狀態；owner 不需要自己算。
@@ -770,10 +771,11 @@ readiness 的新值是 #333，`delete` request 的狀態與列是 #334。在那�
 寫入 `done` 的版本，寫新版期間、`skipped` 之後、Reset 之後都保留，直到一個移除的 `done` 清掉它
 （§7.1、§7.4 What a Source sees）。
 
-**e1. 一個 `process` request 的一列（一個 projection）**（規格已定，尚未實作：#332）
+**e1. 一個 `process` request 的一列（一個 projection）**（#332，2026-12-07 建好）
 
 R 是這個 request 的 Source Revision。列的狀態取第一個成立的：`served`（serve R 或更新的）、`skipped`
-（紀錄以 `skipped` ack 了 R 或更新的 target）、`failed`（最後一份這樣的交付以 `failed` 結束）、
+（紀錄以 `skipped` ack 了 R 或更新的 target）、`failed`（紀錄最後一份以回報或沉默結束的交付，target 是 R 或更新的，
+而且以 `failed` 回報結束；所以之後一份沉默結束的交付讓它不再是 `failed`）、
 `waiting`（其他）。`waiting` 在 projection 被判定 stalled 時帶 `PROGRESS_STALLED` 錯誤（§7.2）。
 
 | 狀態 | 名稱 |
@@ -788,7 +790,7 @@ R 是這個 request 的 Source Revision。列的狀態取第一個成立的：`s
 | e1 | 開始 | canonical processing 成功；Knowledge Profile 當時要求的每個 projection 各一列 | `waiting` | §5.5「From then on it has one row for each projection the Source's Knowledge Profile required at that moment.」 |
 | e2 | `waiting`、`waiting, stalled` 或 `failed` | 一個 R 或更新版本的寫入 `done` 被接受（在文件目前的 Resource） | `served` | §5.5「The projection serves R, or a later Source Revision of the Document」 |
 | e3 | `waiting` 或 `waiting, stalled` | `skipped` 被接受，target 是 R 或更新的 | `skipped` | §5.5「Its record in the Document's current Resource (§7.4) is acknowledged with `skipped`」 |
-| e4 | `waiting` 或 `waiting, stalled` | 最後一份交付以 `failed` 結束 | `failed` | §5.5「The record's last offer, for such a target, ended with a `failed` report」 |
+| e4 | `waiting` 或 `waiting, stalled` | 紀錄最後一份以回報或沉默結束的交付是這樣的 target，而且以 `failed` 回報結束 | `failed` | §5.5「The last offer of the record that ended by a report or by silence was for such a target and ended with a `failed` report」 |
 | e5 | `waiting` 或 `failed` | 最後一份交付在等待時限內沒有回報就結束 | `waiting, stalled` | §7.2「The record's last offer ended with no report within its wait (Silence, §7.4), and no "still working" or report has come since」 |
 | e6 | `waiting, stalled` | 下一個 `working` 或回報被接受 | `waiting`（或 e2 到 e4 的狀態） | §7.2「the next one clears it」 |
 | e7 | `served` | rebind 把文件移到一個還沒 ack 任何東西的 Resource（pilot 沒有 rebind） | `waiting` | §5.5「a rebind moves the Document to a Resource whose record has acknowledged nothing yet」 |
@@ -796,7 +798,7 @@ R 是這個 request 的 Source Revision。列的狀態取第一個成立的：`s
 | e9 | 任何 | Reset（或平台資料庫的 restore） | 不變 | §5.5「A Reset does not: a Source is shown the last acknowledged revision across it (§7.4).」 |
 | e10 | 任何 | Redo | 不變 | §7.4 Declarations「A Source sees no change while it runs, because rows read revisions, not `seq`」 |
 | e11 | 任何 | 每一列都 final（`served` 或 `skipped`），request 結清為 `succeeded` | `recorded` | §5.5「On settling it records the rows as they are, and they change no more」 |
-| e12 | 任何 | request 顯示 `succeeded` 或 `failed` 之前，文件的刪除被記下；request 顯示 `cancelled` | `recorded` | §5.5「A `cancelled` request shows the rows as they stood when the deletion was recorded.」 |
+| e12 | 任何 | request 顯示 `succeeded` 或 `failed` 之前，文件的刪除被記下；request 顯示 `cancelled` | `recorded` | §5.5「A `cancelled` request shows the rows as they stood when the deletion was recorded (one an earlier image deleted shows none, §13).」 |
 | e13 | 任何 | Source 從 Knowledge Profile 拿掉這個 projection | 這一列離開 | §5.5「A projection the Source removes later leaves the set」 |
 | e14 | `failed` | `skipped` 被接受，target 是 R 或更新的 | `skipped`（`skipped` 排在 `failed` 前面） | §5.5「With R the request's Source Revision, the first row that holds gives the projection's `state`」 |
 | e15 | 開始 | 平台重新處理（`initiator: platform`）一個 projection 已經 serve 的 Source Revision | `served` | §5.5「so those of the projections that serve it are `served` from the start」 |
@@ -898,7 +900,7 @@ stateDiagram-v2
 
 | # | 從 | 事件 | 到 | 規格 | 今天 |
 |---|---|---|---|---|---|
-| y1 | 開始 | `DELETE /v1/documents/{document_id}` | request `processing`，文件 `deleting`；每筆紀錄的 `seq` 被 raise；記下刪除時 Source 要求的每個 projection 各一列，依 y2 的規則是 `waiting` 或 `removed`；還沒顯示 `succeeded` 或 `failed` 的 `process` request 顯示 `cancelled` | §8「The deletion is recorded: the catalog fields are cleared, the content reads refuse (§5.9), and each record's `seq` is raised (§7.4)」 | raise 有（#412）；request 的 `processing`、列與 `cancelled` 沒有（#334、#332）；今天 request 顯示 `applied` |
+| y1 | 開始 | `DELETE /v1/documents/{document_id}` | request `processing`，文件 `deleting`；每筆紀錄的 `seq` 被 raise；記下刪除時 Source 要求的每個 projection 各一列，依 y2 的規則是 `waiting` 或 `removed`；還沒顯示 `succeeded` 或 `failed` 的 `process` request 顯示 `cancelled` | §8「The deletion is recorded: the catalog fields are cleared, the content reads refuse (§5.9), and each record's `seq` is raised (§7.4)」 | raise 有（#412）；`process` request 的 `cancelled` 有（#332）；`delete` request 的 `processing` 與列沒有（#334），今天它顯示 `applied` |
 | y2 | 列 `waiting` | 這個 projection 對這份文件的每筆紀錄都不再 possibly held（移除 `confirm` 並 ack；或從沒放行寫入） | 列 `removed` | §5.5「A row is `waiting` while any record of the projection for the Document is possibly held (§7.4), else `removed`.」 | 沒有（#334） |
 | y3 | 列 `removed` | 判定之前，Reset 讓紀錄又 possibly held | 列 `waiting` | §5.5「A row is `waiting` while any record of the projection for the Document is possibly held (§7.4), else `removed`.」 | 沒有（#334） |
 | y4 | 沒有列 | 判定之前，一個原本不在列裡的 projection 有紀錄 possibly held | 新增一列 `waiting` | §5.5「and any other projection with a record possibly held then or later, until the judgment (after a reset, for example)」 | 沒有（#334） |
@@ -960,7 +962,7 @@ lost），所以連線中斷、`429` 與 `5xx` 由 client 重送；仍被拒的�
 | `done(works)` | 寫好了（發布出去的內容已經反映它），或移除完成。這就是 ack（B4）。只在同一份 `Work` 的 `confirm` 回 `write` 之後送 | `report`，`outcome` 為 `done` |
 | `skipped(works, reason, cause)` | 刻意不寫這一版；也是 ack。移除不能 `skipped` | `report`，`outcome` 為 `skipped` |
 | `failed(works, reason)` | 失敗；平台之後再交，間隔一次比一次長（B6） | `report`，`outcome` 為 `failed` |
-| `working(works, stage, progress)` | 還在做；平台多等一個等待時限（B5）。Source 看得到 `stage` 與 `progress`（#332 之後；今天 Source 看不到），所以不要放別份文件的資訊；`failed` 的原因也一樣。`confirm` 回 `write` 之後的 write window 不能延長。沒帶 `stage` 或 `progress` 的呼叫會清掉 Source 看到的值（client 把兩者都送成 null），所以只為延長等待的呼叫要再帶一次 | `working`：`POST /handoff/v1/progress` |
+| `working(works, stage, progress)` | 還在做；平台多等一個等待時限（B5）。Source 在等著的列的 `details` 看得到 `stage` 與 `progress`（§5.5），所以不要放別份文件的資訊；`failed` 的原因也一樣。`confirm` 回 `write` 之後的 write window 不能延長。沒帶 `stage` 或 `progress` 的呼叫會清掉 Source 看到的值（client 把兩者都送成 null），所以只為延長等待的呼叫要再帶一次 | `working`：`POST /handoff/v1/progress` |
 | `declare_reset(number)`、`declare_redo(number)`、`get_summary()` | 團隊的兩個宣告與 summary，見下面〈團隊的兩個宣告〉 | `POST /handoff/v1/resets`、`POST /handoff/v1/redos`、`GET /handoff/v1/summary` |
 
 回報與 `confirm` 都把拿到的 `Work` 原樣交回（owner 自己組出來的 `Work` 沒有 token，兩個實作都丟
@@ -979,8 +981,8 @@ WARNING log，帶 `reason`、`document_uid`、`resource_id`、`canonical_revisio
 **`failed` 與 `skipped` 的錯誤區塊。** 規格的回報要帶 §7.3 的錯誤區塊，`domain`、`reason`、`message`、
 `retryable` 必填。SDK 只收 owner 的 `reason`（`skipped` 另收 `cause`），`HandoffClient` 這樣填：`domain`
 是 projection 的名稱，`reason` 是 owner 給的，`message` 也是同一個 `reason`，`retryable` 在 `failed` 為
-真、在 `skipped` 為假；`skipped` 的 `cause` 放在 `metadata.cause`。Source 看得到這個區塊（#332 之後），所以 `reason`
-裡不要放別份文件的資訊。
+真、在 `skipped` 為假；`skipped` 的 `cause` 放在 `metadata.cause`。Source 在列上看得到這個區塊的 `reason`，`cause` 是 `source` 時
+也看得到 `message`（§5.5），所以 `reason` 裡不要放別份文件的資訊。
 
 每個答案、每種回報結果下 owner 該做什麼，在第二部分的 c 節。
 
@@ -1080,7 +1082,7 @@ owner abandons the write」。`Confirmation.time_left()` 在呼叫的當下算�
 - 讀到不足 1 秒：什麼都不寫，回報 `failed`，原因 `WRITE_WINDOW_PASSED`。這一條來自 SDK 的介面，不是規格：
   `time_left()` 的說明寫「read it when the store's transaction opens and write nothing below a second」；規格要求寫入
   在期限前落地否則放棄（「lands before its deadline or is abandoned」），只在 `write_within_s` 為 `0` 時明說放棄，不足 1 秒這個門檻是 SDK 的。儲存自己在期限中止寫入時，SDK 的介面仍然要這一條。回報到達時 window 還開著，
-  Source 的列看得到這個原因（規格已定，尚未實作），平台照失敗的間隔再交，一次比一次長（B6）；window 已經結束時，那份交付已經
+  Source 的列看得到這個原因（§5.5），平台照失敗的間隔再交，一次比一次長（B6）；window 已經結束時，那份交付已經
   以逾期結束，這個 `failed` 被 `ignored`、原因不留下，紀錄照樣再交。
 - 平台回答時 `write_within_s` 就是 0 的 `write`，兩個實作都回成 `Answer.DISCARD`：那段時間裡什麼都寫
   不進去。`WRITE` 到寫入時仍可能沒有時間（重送、答案來得慢），所以時間一律在寫入時讀。`discard` 與
@@ -1199,12 +1201,13 @@ activity 的失敗也記在 history 裡，連同例外的訊息與 stack trace�
 `embed`、讀取的其他失敗）經過 `without_message` 只留類別名稱，出錯的位置只記在自己的 log 裡（下面〈一份文件
 一筆〉）。`per_resource.py` 還沒照這個建議做：`render`、`summarize`、`wiki.held`、`wiki.publish` 與
 `wiki.remove` 的例外照原樣帶著訊息出去，#459（「`per_resource` 範例：例外不把內容帶進 workflow 歷史」）會修正。
-不用 Temporal 也一樣：跑 owner 這一步的東西（Temporal，或一個單純的 asyncio 迴圈）都會把漏出去的例外的訊息記在
+不用 Temporal 也一樣：跑 owner 這一步的東西（Temporal，或一個單純的 asyncio 迴圈）通常會把漏出去的例外的訊息記在
 某處（history、那個迴圈的 log），所以例外同樣只帶類別名稱，位置記在自己的 log。
 
 SDK 的其他呼叫（`take`、`confirm`、`done`、`failed`、`skipped`）丟的 `PlatformError` 帶的是平台固定的訊息與
 `trace_id`，不帶文件的任何值；範例只包住讀取，因為會引用值的是 owner 自己的程式與儲存的 driver。trace：
-`temporalio` 1.34.0 的 OpenTelemetry interceptor（`temporalio.contrib.opentelemetry`）給每次 activity 執行一個
+`temporalio` 1.34.0 的 `temporalio.contrib.opentelemetry` 有兩個 interceptor，`TracingInterceptor` 與
+`OpenTelemetryInterceptor`（後者在 `add_temporal_spans=True` 時才開這個 span），對 activity 的做法相同：每次 activity 執行一個
 span，名稱是 `RunActivity:` 加上 activity 的型別，屬性只有 workflow ID、run ID 與 activity ID，不記參數也不記
 回傳值；activity 丟出例外時，它把 span 的狀態描述設成例外的類別名稱加訊息，所以上面的例外規則也讓 trace 不帶
 這些值。你自己加在 span 上的屬性在義務之內。
@@ -1315,7 +1318,7 @@ r1 移到 r2，r1 已放行的寫入晚於 r2 的寫入落地，就蓋掉 r2 的
 
 回報 `RUN_CHANGED` 的文件已經得到過 `write`，它的 window 還開著：「a write window opened for it stays
 open until it ends, since a write the owner gave up on may still land」（§7.4 Reports）。所以它要等
-window 結束、而且失敗的間隔也過了才再交；這段時間 Source 的列是 `failed`、原因 `RUN_CHANGED`（規格已定，尚未實作）；Source 刪除它時，
+window 結束、而且失敗的間隔也過了才再交；這段時間 Source 的列是 `failed`、原因 `RUN_CHANGED`（§5.5）；Source 刪除它時，
 移除也要等 window 結束才交。回報 `RUN_CHANGED` 的是沒有變的那幾份，它們的 `seq` 沒變，連續失敗的次數
 不歸零，變更頻繁的 Resource 可能一連好幾次生成都這樣。同一個 `seq` 連續失敗五次起，gauge
 `kp_handoff_records_failing` 就算它，平台告警（§7.4 Reports、Logs and metrics）。團隊要預期這個告警：它不是程式的
@@ -1380,8 +1383,9 @@ target still asks first, then reports」；移除也不能回報 `skipped`：「
 `status()` 近似 Source 看到的一列。它不是契約：`tests/test_handoff.py` 用同一組測試對它與對真的 api
 （`HandoffClient`，api 在測試的程序裡、PostgreSQL 由 Testcontainers 啟動）各跑一次，切換只靠
 `tests/handoff_sides.py` 的一個 fixture。只對 fake 跑的有：兩個執行緒同時拉、讀 fake 的時鐘或上限、檢查
-介面的名稱，因為它們測的是 fake 本身；Source 看到的列（`source.expect_fake_view`）也只在 fake 檢查，因為 api 的
-狀態查詢還沒有每筆紀錄的列（`process` request 是 #332，`delete` request 是 #334）。範例在 CI 裡對它跑，兩個範例的主要測試也對真的 api 跑，要 fake 的時鐘
+介面的名稱，因為它們測的是 fake 本身；Source 看到的列（`source.expect_fake_view`）也只在 fake 檢查：fake 的列
+是一筆紀錄的列，api 的列是一個 `process` request 每個 projection 一列（#332，§5.5），形狀不同（下面差異表
+第 1 列）；`delete` request 的列是 #334。範例在 CI 裡對它跑，兩個範例的主要測試也對真的 api 跑，要 fake 的時鐘
 或故意出錯的 fake 的只對 fake 跑：[`tests/test_handoff_examples.py`](../../tests/test_handoff_examples.py)。
 
 ```python
@@ -1433,7 +1437,7 @@ def platform(clock: Clock) -> FakePlatform:
 
 | # | `FakePlatform` | 規格或真的 api |
 |---|---|---|
-| 1 | `status()` 的列：交付中是 `processing`，ack 後是 `done` | 交付中是 `waiting`（帶 `details`），寫入 ack 後是 `served`（§5.5）；真的 api 的列由 #332 建 |
+| 1 | `status(uid, resource_id)` 是一筆紀錄的列，不分 request：交付中是 `processing`（帶 `stage` 與 `progress`），寫入的 ack 之後是 `done`，有新 target 時不再是 `done`；`failed` 與 `skipped` 只帶一個原因字串；沒有 stall，也不結清 | 真的 api 在 `GET /v1/requests/{request_id}` 給 `process` request 每個被要求的 projection 一列（#332）：`waiting`（交付中帶 `details`，stalled 時帶 `PROGRESS_STALLED`）、`served`（serve 這個 request 的 Source Revision 或更新的，寫新版期間也是）、`skipped`、`failed`，錯誤是錯誤區塊；每一列都 final 時 request 結清（§5.5）。`removed` 是 `delete` request 的列，#334 |
 | 2 | Reset 之後，已經移除的文件的列在移除再被 ack 之前顯示 `waiting` | G1：「so a Reset changes no row」；已顯示 `deleted` 的文件仍是 `deleted`（F5） |
 | 3 | `declare_redo` 之後 `redo` 交付立刻出現，`get_summary()` 的 `raising` 永遠是 0 | Redo 之後，`redo` 交付要等 CronJob `kp-admission declare` 逐份文件 raise 過才出現（§7.4 The record）：等 `get_summary()` 的 `raising` 歸零。`raising` 也算 Knowledge Profile 的變更還沒走到的文件，包括 Knowledge Profile 指名這個 projection 之後、第一次 `declare` 之前 Source 的每份文件 |
 | 4 | 不是它交出的 token 丟 `PlatformError(400, "INVALID_ARGUMENT")` | 簽章不符或別的 projection 的 token，整個呼叫 `400`（§7.4 Offers） |
@@ -1459,7 +1463,8 @@ def platform(clock: Clock) -> FakePlatform:
   之後還沒重新 ack 移除）、`held`（其他：一筆紀錄 possibly held，例如移除還在等交付、重試或 write window）
   （§8「A deletion counts once, under the first that holds: `silent`, then `reset`, then `held`.」）。
 
-還不能依賴的：Source 看到的每個 request、文件與刪除的新狀態（#332、#333、#334）。
+還不能依賴的：文件的 readiness 新值與路由（#333）、`delete` request 的狀態與列（#334）。`process` request 的列
+與結清已經建好（#332）。
 
 | 項目 | 今天（`dev`） | 等 |
 |---|---|---|
@@ -1473,6 +1478,7 @@ def platform(clock: Clock) -> FakePlatform:
 | readiness 讀的「每個 projection serve 哪一版」與刪除判定讀紀錄；reference projection 用 SDK 拿交付 | 有（#414，2026-12-07） | 無 |
 | 文件的 `title`、`source_url` 與 Source Metadata 的讀取（`document_fields`，§5.9）；`per_document.py` 與 reference projection 寫入時讀 | 有（#443）。已知的限制：只改它們的變更要等那份文件下次寫入的交付才進 projection 的儲存，那次交付可能永遠不來 | 無 |
 | rebind 的兩筆紀錄 | 沒有；pilot 沒有 rebind | #205 |
-| Source 看到的狀態（ADR-0017：`process` request 的列、readiness 的新值、`deleting` 與 `deleted`） | 沒有 | #332、#333、#334 |
+| `process` request 的列與結清、刪除時顯示 `cancelled`（ADR-0017，§5.5） | 有（#332，2026-12-07） | 無 |
+| Source 看到的其他狀態（ADR-0017：readiness 的新值、`deleting` 與 `deleted`、`delete` request 的列） | 沒有 | #333、#334 |
 
-依據：規格 §14 的票表（I7 到 I7d、I6 到 I6b）與各節開頭的實作註記，以及已合併的 #412、#413、#414、#415（2026-12-07）。
+依據：規格 §14 的票表（I7 到 I7d、I6 到 I6b）與各節開頭的實作註記，以及已合併的 #412、#413、#414、#415、#332（2026-12-07）。
