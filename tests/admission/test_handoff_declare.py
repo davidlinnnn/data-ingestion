@@ -692,3 +692,155 @@ async def test_a_settled_record_not_yet_rewritten_is_owed_since_the_reset(conn):
     await exported(conn, t + seconds(70))
     assert gauge("kp_handoff_oldest_owed_seconds") == 60
     assert gauge("kp_handoff_owed", kind="bulk") == 1
+
+
+# ---- redo_pending (#433): when a team changes over after a Redo --------------------------------
+
+
+async def redone(conn, now: datetime, number: int = 1) -> None:
+    """A Redo declared and walked to its end."""
+    await handoff_declare.redo(conn, "retrieval", number, now)
+    assert (await run(conn, now)).ok
+    assert (await summary(conn, now)).raising == 0
+
+
+async def test_a_done_of_a_seq_before_the_redo_raise_leaves_redo_pending(conn):
+    """A write the old program had let through lands after the Redo reached its record: that
+    `done` is taken but settles the earlier `seq` only, so the record still counts."""
+    uid, srv = await document(conn)
+    await accept(conn, uid, srv)
+    now = datetime.now(UTC)
+    [offer] = await take(conn, now)
+    await acknowledged(conn, offer, now)
+    await accept(conn, uid, await newer(conn, uid))
+    [old] = await take(conn, now + seconds(1))
+    assert await confirm(conn, now + seconds(1), old.token) == [WRITE]
+    await redone(conn, now + seconds(2))
+    assert (await summary(conn, now + seconds(2))).owed == Owed(redo=1)  # not `update` (#433)
+    assert await report(conn, now + seconds(3), old.token) == TAKEN
+    assert (await summary(conn, now + seconds(3))).redo_pending == 1
+
+    [new] = await take(conn, now + seconds(3))
+    await acknowledged(conn, new, now + seconds(3))
+    assert (await summary(conn, now + seconds(3))).redo_pending == 0
+
+
+async def test_an_acceptance_before_the_walk_reaches_the_record_counts_in_redo_pending(conn):
+    """The acceptance's raise brings the record to the Redo first, so the walk passes it by:
+    neither `raising` nor `owed.redo` counts it, `redo_pending` does."""
+    uid, srv = await document(conn)
+    await accept(conn, uid, srv)
+    now = datetime.now(UTC)
+    [offer] = await take(conn, now)
+    await acknowledged(conn, offer, now)
+    await handoff_declare.redo(conn, "retrieval", 1, now)
+    await accept(conn, uid, await newer(conn, uid))
+    assert (await run(conn, now)).ok
+    counted = await summary(conn, now)
+    assert (counted.raising, counted.owed, counted.redo_pending) == (0, Owed(update=1), 1)
+
+    [update] = await take(conn, now + seconds(1))
+    await acknowledged(conn, update, now + seconds(1))
+    assert (await summary(conn, now + seconds(1))).redo_pending == 0
+
+
+async def test_a_deletion_ends_redo_pending_and_a_new_document_never_counts(conn):
+    held, srv = await document(conn)
+    await accept(conn, held, srv)
+    now = datetime.now(UTC)
+    [offer] = await take(conn, now)
+    await acknowledged(conn, offer, now)
+    await redone(conn, now)
+    assert (await summary(conn, now)).redo_pending == 1
+
+    fresh, srv = await document(conn)
+    await accept(conn, fresh, srv)  # new to the projection after the Redo: a new write
+    assert (await summary(conn, now)).redo_pending == 1
+    await delete(conn, held)
+    counted = await summary(conn, now)
+    assert (counted.redo_pending, counted.owed) == (0, Owed(removal=1, update=1))
+
+
+async def test_a_record_dropped_and_added_back_during_a_redo_is_a_new_write(conn):
+    """A target of nothing ends the mark; the target that comes back is not the Redo's (#433)."""
+    uid, srv = await document(conn)
+    await accept(conn, uid, srv)
+    now = datetime.now(UTC)
+    [offer] = await take(conn, now)
+    await acknowledged(conn, offer, now)
+    await redone(conn, now)
+    for projections in ([], ["retrieval"]):
+        await knowledge_profile.set_profile(
+            conn, tenant_id="t1", source_id="s1", projections=projections
+        )
+        assert (await run(conn, now)).ok
+    counted = await summary(conn, now)
+    assert (counted.redo_pending, counted.owed) == (0, Owed(bulk=1))
+
+
+async def test_a_mark_left_on_a_record_whose_target_is_nothing_is_not_counted(conn):
+    """An earlier image neither sets nor clears the mark: one it left on a record it raised to
+    nothing (before a rollback, or while both images ran) never counts (#433)."""
+    uid, srv = await document(conn)
+    await accept(conn, uid, srv)
+    now = datetime.now(UTC)
+    [offer] = await take(conn, now)
+    await acknowledged(conn, offer, now)
+    await delete(conn, uid)
+    await conn.execute("UPDATE handoff_record SET redo_seq = seq")  # as the earlier image left it
+    assert (await summary(conn, now)).redo_pending == 0
+    await exported(conn, now)
+    assert gauge("kp_handoff_redo_pending") == 0
+
+
+async def test_a_second_redo_needs_the_acknowledgement_of_its_own_raise(conn):
+    uid, srv = await document(conn)
+    await accept(conn, uid, srv)
+    now = datetime.now(UTC)
+    [offer] = await take(conn, now)
+    await acknowledged(conn, offer, now)
+    await redone(conn, now)
+    [first] = await take(conn, now + seconds(1))
+    assert await confirm(conn, now + seconds(1), first.token) == [WRITE]
+    await redone(conn, now + seconds(1), number=2)
+    assert await report(conn, now + seconds(2), first.token) == TAKEN
+    assert (await summary(conn, now + seconds(2))).redo_pending == 1
+    [second] = await take(conn, now + seconds(2))
+    await acknowledged(conn, second, now + seconds(2))
+    assert (await summary(conn, now + seconds(2))).redo_pending == 0
+
+
+async def test_redo_pending_is_a_gauge(conn):
+    uid, srv = await document(conn)
+    await accept(conn, uid, srv)
+    now = datetime.now(UTC)
+    [offer] = await take(conn, now)
+    await acknowledged(conn, offer, now)
+    await redone(conn, now)
+    await exported(conn, now)  # measured before the run's walks: the walk above has run
+    assert gauge("kp_handoff_redo_pending") == 1
+
+
+async def round_of_calls(conn, i: int, now: datetime) -> None:
+    """Every read of a record once: an acceptance, a take and its reports after a reset, a Redo's
+    walk, its offer taken and acknowledged, the summary."""
+    uid, srv = await document(conn)
+    await accept(conn, uid, srv)
+    await reset(conn, i, now)
+    for offer in await take(conn, now, 1000):
+        await acknowledged(conn, offer, now)
+    await redone(conn, now, i)
+    for offer in await take(conn, now, 1000):
+        await acknowledged(conn, offer, now)
+    assert (await summary(conn, now)).redo_pending == 0
+
+
+async def test_a_column_added_while_statements_are_prepared_fails_no_call(conn, dsn):
+    """psycopg prepares a statement after its fifth run; a migration that adds a column to
+    `handoff_record` must not break a prepared read of it on a connection already open (#433)."""
+    now = datetime.now(UTC)
+    for i in range(1, 8):
+        await round_of_calls(conn, i, now + seconds(i))
+    async with await psycopg.AsyncConnection.connect(dsn, autocommit=True) as other:
+        await other.execute("ALTER TABLE handoff_record ADD COLUMN added_later bigint")
+    await round_of_calls(conn, 8, now + seconds(8))

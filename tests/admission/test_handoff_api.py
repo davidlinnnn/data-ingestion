@@ -220,6 +220,7 @@ async def test_a_team_declares_a_reset_and_a_redo_and_reads_its_summary(api, con
         "owed": {"removal": 0, "update": 1, "redo": 0, "bulk": 0},
         "raising": 1,  # no declare run has walked the Source's profile yet
         "reset_pending": 0,
+        "redo_pending": 0,
         "redo_count": 1,
         "declarations": {"reset": 0, "redo": 0},
         "registration": {"wait_s": 1800, "removal_wait_s": 120, "write_window_s": 60},
