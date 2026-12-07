@@ -23,6 +23,7 @@ from kp_admission import (
     scan,
     status,
 )
+from kp_admission import shown as kp_shown
 from kp_admission.dispatcher import dispatch_due
 from kp_admission.requests import record_outcome
 from kp_admission.shown import PLATFORM_FAILURE
@@ -588,3 +589,54 @@ async def test_a_profile_change_and_a_declaration_naming_waiting_requests_do_not
 
     cursor = await conn.execute("SELECT projections FROM request ORDER BY request_id")
     assert [[p["projection"] for p in r[0]] for r in await cursor.fetchall()] == [["retrieval"]] * 2
+
+
+@pytest.mark.parametrize(
+    "after",
+    [[], [["retrieval", "wiki"]], [["retrieval", "wiki", "rag"]]],
+    ids=["drop", "readd", "more"],
+)
+async def test_a_profile_change_during_a_canonical_end_leaves_the_dropped_name_out(
+    conn, dsn, monkeypatch, after: list[list[str]]
+):
+    """A canonical end records the projections the profile requires; a profile change that
+    drops `wiki` meanwhile, then perhaps names it again, leaves it out of that request either
+    way, as in either serial order (§5.5). The end is held open after its settle while the
+    change runs, until the change waits for it or ends."""
+    await profile(conn, "retrieval", "wiki")
+    uid, srv = await document(conn)
+    request_id, _ = await request(conn, uid, srv)
+    reached, release = asyncio.Event(), asyncio.Event()
+    settle = kp_shown.settle
+
+    async def held(c, document_uid, now, point):
+        settled = await settle(c, document_uid, now, point)
+        reached.set()
+        await release.wait()
+        return settled
+
+    monkeypatch.setattr(kp_shown, "settle", held)
+    async with await psycopg.AsyncConnection.connect(dsn, autocommit=True) as ending:
+        end = asyncio.create_task(
+            record_outcome(ending, request_id, "succeeded", None, ENDED, candidate(uid, request_id))
+        )
+        await reached.wait()
+
+        async def change() -> None:
+            await profile(conn, "retrieval")
+            for names in after:
+                await profile(conn, *names)
+
+        changing = asyncio.create_task(change())
+        await waits_or_ends(dsn, conn.info.backend_pid, changing)
+        release.set()
+        await end
+        await changing
+    monkeypatch.setattr(kp_shown, "settle", settle)
+    await status.refresh_source(conn, "s1")  # the walk after set-profile
+
+    cursor = await conn.execute(
+        "SELECT projections FROM request WHERE request_id = %s", (request_id,)
+    )
+    [(projections,)] = await cursor.fetchall()
+    assert [p["projection"] for p in projections] == ["retrieval"]

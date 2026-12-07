@@ -110,6 +110,11 @@ UPDATE document SET current_source_revision_id = %(srv)s, current_canonical_revi
 WHERE document_uid = %(uid)s
 """
 
+_SOURCE = """
+SELECT 1 FROM source s JOIN document d USING (tenant_id, source_id)
+WHERE d.document_uid = %s FOR KEY SHARE OF s
+"""
+
 # The projections the Source's Knowledge Profile requires at canonical success: a request's rows
 # (§5.5). [] when it requires none.
 _REQUIRED = """
@@ -194,6 +199,11 @@ async def record_outcome(
             await _accept(
                 conn, request_id, initiator, srv, uid, adopted_version, adoption_sequence, candidate
             )
+            # The Source's KEY SHARE, held to commit: a profile change waits for this end, then
+            # sees the request waiting and narrows it (knowledge_profile's lock rule). Taken
+            # here, not with the Document's lock: holding a waiting request (a late report's),
+            # it would wait for a profile change that waits for that request.
+            await conn.execute(_SOURCE, (uid,))
             await conn.execute(_REQUIRED, {"uid": uid, "request_id": request_id})
             await shown.settle(conn, uid, datetime.now(UTC), "canonical_end")
     return True

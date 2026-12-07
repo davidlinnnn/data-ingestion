@@ -15,7 +15,10 @@ from psycopg import AsyncConnection
 # request_id order, with a lock that does not conflict with KEY SHARE. Writing a foreign key to
 # a request (a batch item naming it) takes KEY SHARE on it, in an order of its own, without the
 # requests' order: FOR UPDATE here deadlocked with a declaration. NO KEY UPDATE still waits for
-# settle's and cancel's FOR UPDATE, so the two still take turns on a request.
+# settle's and cancel's FOR UPDATE, so the two still take turns on a request. And a
+# transaction that reads the profile to record it on a request (requests.record_outcome) holds
+# the Source's KEY SHARE to its commit, which this transaction's FOR UPDATE of the Source waits
+# for: else a request it cannot see yet keeps a name it removes, for good if it is added back.
 _WAITING = """
 SELECT u.request_id FROM request u JOIN document d ON d.document_uid = u.document_uid
 WHERE d.tenant_id = %s AND d.source_id = %s AND u.kind = 'process' AND u.state = 'succeeded'
@@ -37,7 +40,9 @@ async def set_profile(
     """Sets the Source's Knowledge Profile and returns its profile_seq: a new one at each change,
     the same one for an unchanged profile. In the same transaction a name the change removes
     leaves the recorded projections of the Source's requests waiting for projections (§5.5), so
-    adding it back, before or after the recompute walk, does not bring it back."""
+    adding it back, before or after the recompute walk, does not bring it back. A canonical end
+    in flight, which records the profile on its request, finishes first: this waits for its
+    hold on the Source, then sees its request waiting (the lock rule above)."""
     async with conn.transaction():
         cursor = await conn.execute(
             "SELECT projections FROM source WHERE tenant_id = %s AND source_id = %s FOR UPDATE",
