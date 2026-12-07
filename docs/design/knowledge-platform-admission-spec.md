@@ -518,7 +518,7 @@ and the options compared are in the
 
 No body. Response `202` with the batch and every item, admitted items carrying
 `request_id` and `source_revision_id` (an `unchanged` item carries both too,
-the request and revision it follows, §6.4). Repeating it returns the same batch with
+the request when there is one, §6.4). Repeating it returns the same batch with
 the same requests; item statuses follow their requests (§5.4).
 `409 BATCH_EXPIRED` for an expired batch; `422 ALL_ITEMS_REJECTED` when every
 item of the batch ends rejected (the batch is still finalized and no request is
