@@ -670,6 +670,10 @@ records the decisions and their reasons. Rounds 1–3 call the logical object
   Whether content is `unchanged` is decided at declaration, so an unchanged item
   needs no upload; its `title`, `source_url` and `metadata` still apply without
   reprocessing. A rejected item, for example a stale version, applies nothing.
+- `title` is at most 1024 characters and `source_url` at most 2048, counted in
+  Unicode code points; a longer value rejects the item with `INVALID_ARGUMENT`
+  at declaration ([#450](https://github.com/davidlinnnn/data-ingestion/issues/450),
+  the user's ruling of 2026-12-07).
 
 ### Source Metadata (Q9.2d, Q9.2e)
 

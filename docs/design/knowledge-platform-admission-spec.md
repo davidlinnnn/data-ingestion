@@ -382,10 +382,12 @@ until then it may get a `429` or `503` to retry. Body:
 An item requires `document_id` and `files`, and a file all five of its fields.
 `source_version` is required under `ordering: source_version` (§6.1 rule 3), and
 `resources` for a new document of a Source without a default Resource (rule 5).
-`title`, `source_url` and `metadata` are optional (§6.5). `uploaded_by` is
-optional: the identity of the person who submitted the document, as the Source
-asserts it. It is recorded with the item and is neither used for authorization
-nor proof that the person acted (Q3.8).
+`title`, `source_url` and `metadata` are optional (§6.5): invalid `metadata`,
+or a `title` or `source_url` over its limit (§11), rejects the item with
+`INVALID_ARGUMENT` (§6.1 rule 1).
+`uploaded_by` is optional: the identity of the person who submitted the
+document, as the Source asserts it. It is recorded with the item and is neither
+used for authorization nor proof that the person acted (Q3.8).
 
 Response `201`:
 
@@ -1057,10 +1059,11 @@ content.
    or `..` segment), a 64-character hexadecimal `sha256` per file (stored in
    lowercase, as the key of §10 uses it), when present exactly one `resources`
    value, a `source_version` string holding a non-negative integer of at most 18
-   digits or an RFC 3339 date-time with an offset, valid `metadata` (§11) →
-   `INVALID_ARGUMENT`; at most the maximum number of files, `main` and
-   attachments together (§11) → `TOO_MANY_FILES`; every file's `size` within
-   the maximum file size (§11) → `FILE_TOO_LARGE`.
+   digits or an RFC 3339 date-time with an offset, valid `metadata`, `title` and
+   `source_url` within their lengths (§11) → `INVALID_ARGUMENT`; at most the
+   maximum number of files, `main` and attachments together (§11) →
+   `TOO_MANY_FILES`; every file's `size` within the maximum file size (§11) →
+   `FILE_TOO_LARGE`.
 2. Main-file format supported: its media type has an adopted Processing Profile
    version (§3; pilot: PDF) → `UNSUPPORTED_FORMAT`.
 3. Under `ordering: source_version`, `source_version` present →
@@ -1177,7 +1180,10 @@ content the design record's ruling of 2026-11-20 takes precedence over Q6b.
 
 Submitted `title` and `source_url` replace the current values. `metadata` replaces
 the whole map; omitted keeps it; `{}` clears it. None of them creates a Source
-Revision. A rejected item applies nothing.
+Revision. A rejected item applies nothing. Their limits are in §11 and are
+checked at declaration: a value stored before the limit took effect stays as it
+is, and one declared in a batch that was open when the limit took effect is
+applied as it is (*decided here*, #450).
 
 Ruled on 2026-10-31 by
 [#76](https://github.com/davidlinnnn/data-ingestion/issues/96#issuecomment-6542094987):
@@ -2330,6 +2336,8 @@ Processing side effects must be safe to repeat (the reconciler may re-dispatch).
 | Intake quota per Source | Token bucket of 50 declared items, refilled at 50 per minute (provisional). A declaration takes one token per item when it commits, and returns those of the items §6.4 answers `unchanged` after a rejection or a failure that is not retryable; with too few it is `429` and `Retry-After` is when there will be enough |
 | `document_id` | 1–256 characters, `[A-Za-z0-9-_.~:]`, case-sensitive |
 | `metadata` | ≤ 50 keys; key 1–64 of `[A-Za-z0-9_.-]`; value ≤ 512 characters; ≤ 8 KB total |
+| `title` | ≤ 1024 characters (#450, the user's ruling of 2026-12-07) |
+| `source_url` | ≤ 2048 characters, not checked to be a URL (#450, the user's ruling of 2026-12-07) |
 | Files per item | 1,000, `main` and attachments together (provisional; ruled 2026-12-07, #451) |
 | Open batches per Source | Set in I2 configuration, *unmeasured* |
 | Maximum file size | 50 MB, the PROD requirement ([#88](https://github.com/davidlinnnn/data-ingestion/issues/88#issuecomment-6633160435)); configurable per deployment |
@@ -2344,6 +2352,9 @@ Processing side effects must be safe to repeat (the reconciler may re-dispatch).
 | Calls of the handoff | 1 to 1000 offers, tokens or items per call (§7.4); a token at most 512 characters |
 | Handoff records | Kept until the projection's retirement, a removed Document's included (§7.4); purging them is #264's, after the pilot |
 | Deletion targets | Recorded in the call; judged complete within 10 minutes (*unmeasured*); custody purge 30 days after it is recorded (`purge_at`, §5.6). Since 2026-11-15 (ADR-0014) content stops being served when the projections have removed it, not when the deletion is recorded |
+
+A character here is a Unicode code point: the platform counts `title`,
+`source_url` and a `metadata` value in code points, not in bytes or UTF-16 units.
 
 ## 12. Error reasons
 
@@ -2363,6 +2374,10 @@ Processing side effects must be safe to repeat (the reconciler may re-dispatch).
 
 `SIZE_MISMATCH`, `LENGTH_REQUIRED`, `DIGEST_MISMATCH`, `MEDIA_TYPE_MISMATCH` and
 `BATCH_FINALIZED` are returned by the upload endpoint (§5.2).
+
+An item's `INVALID_ARGUMENT` at declaration is §6.1 rule 1, which includes
+invalid `metadata` and a `title` or `source_url` over its limit (§11), or rule 6
+(a `source_version` of the other kind than the latest Source Revision's, §6.3).
 
 The content reads (§5.9) answer `REVISION_NOT_FOUND` and `ARTIFACT_NOT_FOUND`
 (`404`), `DOCUMENT_DELETED` and `CONTENT_NOT_RETAINED` (`410`), and
