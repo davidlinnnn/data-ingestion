@@ -5,13 +5,16 @@ the API 30 days after the judgment. The projections' workers call /handoff/v1/, 
 
 # ruff: noqa: F811 (the fixture api of test_readiness, imported, is a test parameter)
 
+import asyncio
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+import psycopg
 import pytest
 
-from kp_admission import deletion, handoff_declare
+from kp_admission import deletion, handoff, handoff_declare
 from kp_admission.requests import record_outcome
+from kp_admission.status import refresh
 from tests.admission.support import candidate, request
 from tests.admission.test_handoff import accept, acknowledged, take
 from tests.admission.test_readiness import api, listed, offers, profile, seen, worked  # noqa: F401
@@ -569,3 +572,68 @@ async def test_the_openapi_document_names_the_deletion_and_the_delete_answer(api
     assert schemas["Deletion"]["properties"]["state"]["enum"] == ["processing", "succeeded"]
     assert set(answer["properties"]) == {"request_id", "kind", "state"}
     assert answer["properties"]["state"]["enum"] == ["processing", "succeeded"]
+
+
+# ---- the judgment beside a refresh and beside another run ------------------------------------
+
+
+def paused(monkeypatch) -> tuple[asyncio.Event, asyncio.Event]:
+    """Pauses the first `enforce` to read the records, holding the Document's lock: `inside` is
+    set once it waits, and it goes on when `gate` is set."""
+    gate, inside = asyncio.Event(), asyncio.Event()
+    real = handoff.deletion_records
+
+    async def reading(*args, **kwargs):
+        found = await real(*args, **kwargs)
+        if not inside.is_set():
+            inside.set()
+            await gate.wait()
+        return found
+
+    monkeypatch.setattr(handoff, "deletion_records", reading)
+    return gate, inside
+
+
+async def waiting_for_a_lock(conn) -> None:
+    """Returns once another session waits for a row lock."""
+    while not (await (await conn.execute(
+        "SELECT 1 FROM pg_stat_activity WHERE wait_event_type = 'Lock'"
+    )).fetchall()):  # fmt: skip
+        await asyncio.sleep(0.01)
+
+
+async def stored(conn, uid: str) -> tuple[str, datetime, datetime]:
+    """The Document's stored readiness and since, and its delete request's terminal_at."""
+    cursor = await conn.execute(
+        "SELECT d.readiness, d.readiness_since, r.terminal_at FROM document d"
+        " JOIN request r ON r.request_id = d.delete_request_id WHERE d.document_uid = %s",
+        (uid,),
+    )
+    [found] = await cursor.fetchall()
+    return found
+
+
+async def test_a_refresh_that_waits_behind_the_judgment_keeps_deleted_and_its_since(
+    api, conn, dsn, monkeypatch
+):
+    """§7.4 Readiness changes: a recompute that waits for the Document's lock while the judgment
+    holds it reads the judgment once it has the lock: the stored readiness stays `deleted`, since
+    the judgment's terminal_at."""
+    uid = await held(api, conn)
+    await delete(api)
+    await worked(api, "retrieval")
+    gate, inside = paused(monkeypatch)
+    async with (
+        await psycopg.AsyncConnection.connect(dsn, autocommit=True) as judge,
+        await psycopg.AsyncConnection.connect(dsn, autocommit=True) as recompute,
+    ):
+        judging = asyncio.create_task(deletion.enforce(judge, datetime.now(UTC), restore=0))
+        await inside.wait()
+        refreshing = asyncio.create_task(refresh(recompute, [uid]))
+        await waiting_for_a_lock(conn)
+        gate.set()
+        assert await judging == {"enforced": 1}
+        await refreshing
+    readiness, since, judged = await stored(conn, uid)
+
+    assert (readiness, since) == ("deleted", judged)

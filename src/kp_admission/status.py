@@ -282,7 +282,7 @@ _STORED = """
 SELECT d.tenant_id, d.source_id, d.deleted_at, x.state,
        d.current_canonical_revision_id IS NOT NULL, d.latest_source_revision_id, d.readiness
 FROM document d LEFT JOIN request x ON x.request_id = d.delete_request_id
-WHERE d.document_uid = %s FOR UPDATE OF d
+WHERE d.document_uid = %s
 """
 
 
@@ -298,6 +298,8 @@ async def refresh(
     changed = settled = 0
     for uid in uids:
         async with conn.transaction():
+            # A statement of its own: one that waits for the lock reads rows as of its start.
+            await conn.execute("SELECT 1 FROM document WHERE document_uid = %s FOR UPDATE", (uid,))
             row = await (await conn.execute(_STORED, (uid,))).fetchone()
             if row is None:
                 continue
