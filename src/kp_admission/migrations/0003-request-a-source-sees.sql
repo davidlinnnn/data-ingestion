@@ -1,8 +1,14 @@
 -- What a request a Source sees reads (#332, admission spec §3, §5.5, §7.4): on a request, the
 -- state it is shown once final, when, and its projections; on a handoff record, when its last
 -- offer ended and when its last acknowledgement was taken, and a skip's own error. Apply it before
--- any pod runs the image that brings it; the image before it runs on it unchanged. It can run
--- again and changes nothing then. A request that ended before it keeps all three NULL: it shows
+-- any pod runs the image that brings it. The image before it runs on it after at most one failure
+-- per connection and statement (measured with psycopg 3.3.6): it reads handoff_record with SELECT * in five statements (raise_document,
+-- redo_document, _lock, take's _OWED and _RESET), which psycopg prepares after five runs; once
+-- the columns are added, each such prepared statement fails once with "cached plan must not
+-- change result type" and its transaction rolls back (an acceptance, a deletion, a declare walk
+-- step, or a take, working, confirm or report call), then runs again prepared anew. Roll the new
+-- image out right after. It reads no request with SELECT *. It can run again and changes
+-- nothing then. A request that ended before it keeps all three NULL: it shows
 -- its stored state and terminal_at.
 --
 -- Locks, measured on 200,000 requests (51 MB) and 100,000 handoff records (PostgreSQL 17):
