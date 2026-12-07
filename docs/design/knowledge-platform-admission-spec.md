@@ -2599,10 +2599,11 @@ declaration with a lower integer than the last applied is `409`
      most one call, a `500` its caller repeats, as after 0002 (below): every
      earlier image reads `handoff_projection` with `SELECT *`, and one from
      before #433 reads `handoff_record` that way too; the new image is rolled
-     out straight after 0003. The image can be rolled back to the one before
-     after 0003: that image's tests of the handoff, the requests, batches,
-     status, deletion, the scan and the examples (`origin/dev` at c98ef6e5:
-     406 passed, 2 skipped, none failed) pass on the schema after it; what this image
+     out straight after 0003. After 0003 the image can be rolled back to that
+     of #433 or to one before #433 (not after 0001): each one's tests of the
+     handoff, the requests, batches, status, deletion, the scan and the
+     examples pass on the schema after 0003 (c98ef6e5, #433: 406 passed, 2
+     skipped; e47ed298, before #433: 349 passed; none failed); what this image
      recorded only in the new columns, such as a request's final state or a
      skip's own error, the earlier image does not show. A request still active
      for a Document deleted before this image runs is never recorded
