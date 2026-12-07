@@ -792,6 +792,29 @@ async def test_an_item_rejected_for_its_metadata_is_recorded_without_it(platform
     ]
 
 
+async def test_an_item_over_1000_files_with_an_unstorable_string_is_rejected_once(
+    platform, api, conn
+):
+    """#455 with #451: the storage rule comes first, one INVALID_ARGUMENT, and the record
+    leaves out the field it cannot hold; the other item is declared."""
+    in_title = item_of("title", 1001) | {"title": "a\x00b"}
+    in_path = item_of("path", 1001)
+    in_path["files"][1]["path"] = "a\x00b.bin"
+    async with api() as hr:
+        declared = await hr.post("/v1/batches", json={"items": [in_title, in_path, fresh("fine")]})
+    kept = await (
+        await conn.execute(
+            "SELECT document_id, declared ? 'title', declared ? 'files' FROM batch_item"
+            " WHERE batch_id = %s ORDER BY index",
+            (declared.json()["batch_id"],),
+        )
+    ).fetchall()
+
+    assert declared.status_code == 201
+    assert reasons_of(declared.json()) == ["INVALID_ARGUMENT", "INVALID_ARGUMENT", None]
+    assert kept == [("title", False, True), ("path", True, False), ("fine", True, True)]
+
+
 async def test_a_title_over_1024_or_a_source_url_over_2048_characters_rejects_the_item(
     platform, api
 ):
