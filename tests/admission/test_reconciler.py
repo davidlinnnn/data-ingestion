@@ -11,7 +11,7 @@ from temporalio.client import Client, WorkflowExecutionStatus
 from temporalio.service import RPCError, RPCStatusCode
 from temporalio.worker import UnsandboxedWorkflowRunner, Worker
 
-from kp_admission import knowledge_profile, reports
+from kp_admission import knowledge_profile, reports, status
 from kp_admission.dispatcher import dispatch_due, temporal_start
 from kp_admission.reconciler import reconcile
 from kp_admission.requests import record_outcome
@@ -221,3 +221,24 @@ async def test_the_reconciler_terminates_a_running_workflow_of_a_withdrawn_versi
     assert described.status == WorkflowExecutionStatus.TERMINATED
     assert by_id[withdrawn] == ("failed", "VERSION_WITHDRAWN", "pending")
     assert by_id[running] == ("queued", None, "pending")
+
+
+async def test_a_success_the_reconciler_records_settles_a_request_with_no_projection(
+    conn, temporal
+):
+    """#332 (spec §5.5 Settling): the reconciler records canonical success in the transaction a
+    report would, so a request whose Source requires no projection is succeeded at once."""
+    uid, srv = await revision(conn)
+    request_id = (await request(conn, uid, srv, trace_id="accepted"))[0]
+    assert await dispatch_due(conn, temporal_start(temporal, queue)) == 1
+    async with Worker(
+        temporal, task_queue=queue("paper-pdf@1"), workflows=[CannedWorkflow],
+        workflow_runner=UnsandboxedWorkflowRunner(),
+    ):  # fmt: skip
+        await temporal.get_workflow_handle(request_id).result()
+
+    assert await reconcile(conn, temporal) == Counter(recorded=1)
+
+    shown = await status.request(conn, "t1", "s1", request_id)
+    assert shown is not None
+    assert (shown["state"], shown["phase"], shown["projections"]) == ("succeeded", None, [])

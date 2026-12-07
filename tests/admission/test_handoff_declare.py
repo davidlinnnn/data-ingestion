@@ -844,3 +844,16 @@ async def test_a_column_added_while_statements_are_prepared_fails_no_call(conn, 
     async with await psycopg.AsyncConnection.connect(dsn, autocommit=True) as other:
         await other.execute("ALTER TABLE handoff_record ADD COLUMN added_later bigint")
     await round_of_calls(conn, 8, now + seconds(8))
+
+
+async def test_a_column_added_to_the_projection_row_while_statements_are_prepared_fails_no_call(
+    conn, dsn
+):
+    """The same for `handoff_projection`, which every call reads (projection_row) and a
+    request's rows read (#332)."""
+    now = datetime.now(UTC)
+    for i in range(1, 8):
+        await round_of_calls(conn, i, now + seconds(i))
+    async with await psycopg.AsyncConnection.connect(dsn, autocommit=True) as other:
+        await other.execute("ALTER TABLE handoff_projection ADD COLUMN added_later bigint")
+    await round_of_calls(conn, 8, now + seconds(8))

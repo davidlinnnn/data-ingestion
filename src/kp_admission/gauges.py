@@ -1,7 +1,8 @@
 """Gauges the admission CronJobs measure and the api exports (#98). A job's pod ends with its run,
 so each run writes its values to job_gauge and the api's observe loop sets them, the pattern of
 #261's adoption gauges. A gauge with one label stores its value in job_gauge.label; one with two
-stores them as a JSON array (the handoff gauges by projection and kind, #412)."""
+stores them as a JSON array (the handoff gauges by projection and kind, #412); one with none
+stores ''."""
 
 import json
 from typing import Any
@@ -44,6 +45,12 @@ _SPECS = (
         "latest Source Revisions the scan does not reopen until the next adoption, by the"
         " last request's reason: a non-retryable failure, a rejection or NO_CANDIDATE",
         ("reason",),
+    ),
+    (
+        "kp_admission_requests_settled_by_scan",
+        "process requests the scan's last run settled, each one a recompute after a report or"
+        " a Knowledge Profile change did not settle (#332)",
+        (),
     ),
     (
         "kp_admission_job_last_run_timestamp_seconds",
@@ -103,10 +110,13 @@ async def observe(conn: AsyncConnection) -> None:
     found: dict[str, dict[tuple[str, ...], float]] = {name: {} for name in GAUGES}
     for name, label, value in rows:
         if name in found:
-            found[name][tuple(json.loads(label)) if len(_LABELS[name]) > 1 else (label,)] = value
+            count = len(_LABELS[name])
+            key = tuple(json.loads(label)) if count > 1 else () if count == 0 else (label,)
+            found[name][key] = value
     for name, gauge in GAUGES.items():
         for labels, value in found[name].items():
-            gauge.labels(*labels).set(value)
+            (gauge.labels(*labels) if labels else gauge).set(value)
         for labels in _shown[name] - found[name].keys():
-            gauge.remove(*labels)
+            if labels:  # a gauge with no label cannot be removed: it keeps its last value
+                gauge.remove(*labels)
         _shown[name] = set(found[name])

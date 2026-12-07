@@ -670,11 +670,13 @@ def app(
 
     @v1.get("/requests/{request_id}")
     async def get_request(request_id: Annotated[str, Path(max_length=64)]) -> JSONResponse:
-        """The request (admission spec §5.5); 404 for another Source's, or 30 days after its
-        terminal outcome."""
+        """The request (admission spec §5.5); 404 for another Source's, or 30 days after it is
+        shown final."""
         source = _source("submit")
         async with pool.connection() as conn:
-            found = await status.request(conn, source.tenant_id, source.source_id, request_id)
+            found = await status.request(
+                conn, source.tenant_id, source.source_id, request_id, by_track.get("canonical")
+            )
         if found is None:
             raise Refused(404, "NOT_FOUND", "NOT_FOUND", "The Source has no such request.")
         return JSONResponse(found)

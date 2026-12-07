@@ -21,7 +21,7 @@ from psycopg.types.json import Jsonb
 from psycopg_pool import AsyncConnectionPool
 from temporalio.converter import DataConverter
 
-from kp_admission import adoption, scan
+from kp_admission import adoption, knowledge_profile, scan
 from kp_admission.api import SourceCredential, app
 from kp_admission.authz import AllowAll
 from kp_admission.batches import (
@@ -1351,7 +1351,8 @@ async def test_a_revision_failed_for_good_declared_again_is_unchanged(platform, 
     requests = await (await conn.execute("SELECT count(*) FROM request")).fetchone()
 
     assert [of(resent, d)["status"] for d in "AC"] == ["unchanged", "unchanged"]
-    assert "request_id" not in of(resent, "A")
+    # The newest request of the revision, to follow (#332, §6.4).
+    assert of(resent, "A")["request_id"] == of(finalized.json(), "A")["request_id"]
     assert requests == (2,)
     assert before and after and after[0] >= before[0]  # neither item took a token (refill aside)
 
@@ -1406,6 +1407,10 @@ C2 = C1 | {"source_version": "2", "title": "Renamed", "metadata": {"km_folder": 
 
 async def test_a_higher_version_of_processed_content_is_unchanged_and_recorded(seeded, api, conn):
     async with api() as hr:
+        seen = (await hr.get("/v1/documents/C")).json()
+        srv = seen["latest"]["source_revision_id"]
+        refresh, _ = await request(conn, seen["document_uid"], srv, initiator="platform")
+        await record_outcome(conn, refresh, "failed", {"reason": "X"}, datetime.now(UTC))
         before = (await hr.get("/v1/documents/C")).json()
         current = await current_revision(conn, before["document_uid"])
         declared = await hr.post("/v1/batches", json={"items": [C2]})
@@ -1413,7 +1418,10 @@ async def test_a_higher_version_of_processed_content_is_unchanged_and_recorded(s
         current_after = await current_revision(conn, before["document_uid"])
 
     entry = of(declared.json(), "C")
-    assert entry["status"] == "unchanged" and "uploads" not in entry and "request_id" not in entry
+    assert entry["status"] == "unchanged" and "uploads" not in entry
+    # #332, §6.4: the newest request a Document shows, which a platform refresh never is (§7.2)
+    assert entry["request_id"] == before["latest"]["request_id"] == seen["latest"]["request_id"]
+    assert refresh != seen["latest"]["request_id"]
     assert declared.json()["state"] == "finalized"
     assert after["latest"] == before["latest"] | {"source_version": "2"}
     assert (after["title"], after["metadata"]) == ("Renamed", {"km_folder": "HR"})
@@ -1604,3 +1612,20 @@ async def test_a_resend_and_the_scan_at_once_leave_one_active_request(
                 (srv,),
             )
             assert await cursor.fetchone() == (1,)
+
+
+async def test_an_item_follows_the_state_its_request_shows(platform, api, store, conn):
+    """#332 (§5.4): processing while the request waits for its projections, cancelled once the
+    Document is deleted."""
+    await knowledge_profile.set_profile(
+        conn, tenant_id="t1", source_id="hr-km", projections=["retrieval"]
+    )
+    async with api() as hr:
+        declared, finalized = await submit(hr, store, [A])
+        await processed(conn, of(finalized.json(), "A")["request_id"], "accepted")
+        waits = (await hr.get(f"/v1/batches/{declared['batch_id']}")).json()
+        await hr.delete("/v1/documents/A")
+        deleted = (await hr.get(f"/v1/batches/{declared['batch_id']}")).json()
+
+    assert (of(waits, "A")["status"], waits["counts"]) == ("processing", {"processing": 1})
+    assert (of(deleted, "A")["status"], deleted["counts"]) == ("cancelled", {"cancelled": 1})
