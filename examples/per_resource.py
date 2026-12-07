@@ -8,6 +8,24 @@ handled at once, never behind a batch (D3), but after a generation of its Resour
 running: pages computed before the removal must not be published after it (F2). The wait
 configured for the projection must cover `window` plus the generation time, or the batch
 reports `working`.
+
+A copy relies on three things the code does not check:
+- One change (a generation or a removal) per Resource at a time. One execution pulls, and its
+  workflow chains each Resource's changes (`latest`), so pages rendered before a removal are
+  not published after it (F2). Scale with more Temporal workers for the activities. For more
+  than one chain, the pulling execution routes each Resource's work to exactly one chain;
+  executions that each pull cannot, since `take` cannot choose Resources. Whatever runs a
+  chain is not ended while its activities run, and an execution started after an old one is
+  terminated waits out the old one's running activities (`step`) before it pulls.
+- The store enforces the deadline itself (see `Wiki`), and `WikiRun.step` (1800 s) must
+  exceed the work before the last `confirm` (both renders) plus the registered write window.
+  A store write in a thread runs on after its attempt times out, and a token whose window is
+  still open gets `write` again with the time left: the retry could write and report `done`,
+  which ends the window and lets a removal in, while the first attempt's write, still inside
+  its own deadline, lands afterwards. The bound counts from the last `confirm` because a
+  second `confirm` after the window ended opens a new window.
+- The entries and the pages commit in one transaction: a Document whose entry holds the
+  revision is reported `done` with no new write, so its entry must mean the pages hold it.
 """
 
 import asyncio
@@ -20,9 +38,11 @@ from temporalio.exceptions import ActivityError
 
 with workflow.unsafe.imports_passed_through():
     from kp_sdk import PlatformError
-    from kp_sdk.handoff import Answer, Handoff, Kind, Progress, Work
+    from kp_sdk.handoff import Answer, Confirmation, Handoff, Kind, Progress, Work
 
 TAKE = 50
+WINDOW_PASSED = "WRITE_WINDOW_PASSED"  # the write could not start in time: offered again (B6)
+RUN_CHANGED = "RUN_CHANGED"  # the run changed twice while it rendered: the next run takes it
 
 
 @dataclass(frozen=True)
@@ -56,8 +76,26 @@ class Entry:
 
 
 class Wiki:
-    """Stand-in for your own store: what each Document gave, and the pages made from it. Give
-    its write transaction a timeout shorter than the time `confirm` lets a write through."""
+    """Stand-in for your own store: what each Document gave, and the pages made from it, called
+    off the event loop. A write reads the shortest `time_left()` of its confirmations as its
+    transaction opens; below a second it writes nothing and returns False. A real store
+    enforces the time left itself, so nothing lands after it. PostgreSQL's `statement_timeout`
+    bounds each statement, not the transaction: before each statement set it transaction-scoped
+    (`SET LOCAL`, or `set_config('statement_timeout', ..., true)`) to the time still left minus
+    a margin for the network, in whole milliseconds, and roll back instead when that is below
+    1 ms (0 means no limit); before COMMIT read the time left again and roll back when it is
+    below a margin longer than the slowest commit, since the setting is not documented to
+    bound COMMIT. A store whose client-side timeout does not stop the write on the server
+    refuses below a margin longer than its worst write latency instead of one second.
+
+    The entries and the pages are one transaction, so the order inside `publish` means
+    nothing. With two stores, `publish` writes the pages first and the entries last (an entry
+    marks that the pages hold its revision), and `remove` the entry first and the pages last
+    (a run after a crash renders from the entries, so a removed Document's entry would bring
+    its text back); after a crash between the two writes the pages still show the removed
+    text until the retry, and no `done` was sent. The pages come rendered: nothing costly runs
+    inside the window except the second render of a run that changed (`generate`). This
+    stand-in writes at once."""
 
     def __init__(self) -> None:
         self.entries: dict[tuple[str, str], Entry] = {}  # (resource_id, uid)
@@ -66,15 +104,28 @@ class Wiki:
     def held(self, resource_id: str) -> dict[str, Entry]:
         return {uid: e for (r, uid), e in self.entries.items() if r == resource_id}
 
-    def publish(self, resource_id: str, new: dict[str, Entry], pages: dict[str, str]) -> None:
+    def publish(
+        self,
+        resource_id: str,
+        new: dict[str, Entry],
+        pages: dict[str, str],
+        confirmed: list[Confirmation],
+    ) -> bool:
+        if min(c.time_left() for c in confirmed) < 1:  # read as the transaction opens
+            return False
         for uid, entry in new.items():
             self.entries[(resource_id, uid)] = entry
         self.pages.update({(resource_id, name): text for name, text in pages.items()})
+        return True
 
-    def remove(self, resource_id: str, uid: str) -> None:
+    def remove(
+        self, resource_id: str, uid: str, pages: dict[str, str], confirmed: Confirmation
+    ) -> bool:
+        if confirmed.time_left() < 1:
+            return False
         self.entries.pop((resource_id, uid), None)
-        pages = render(self.held(resource_id))
         self.pages.update({(resource_id, name): text for name, text in pages.items()})
+        return True
 
 
 def render(entries: dict[str, Entry]) -> dict[str, str]:
@@ -101,14 +152,18 @@ class WikiActivities:
 
     @activity.defn
     async def remove(self, work: Work) -> None:
-        if await self.handoff.confirm([work]) == [Answer.WRITE]:
-            self.wiki.remove(work.resource_id, work.uid)
-            await self.handoff.done([work])  # every copy you hold is cleared (C0)
+        held = await asyncio.to_thread(self.wiki.held, work.resource_id)
+        held.pop(work.uid, None)
+        pages = await asyncio.to_thread(render, held)  # before confirm: the window is the write's
+        [c] = await self.handoff.confirm([work])
+        if c.answer is Answer.WRITE:  # else drop it, report nothing
+            args = (work.resource_id, work.uid, pages, c)
+            await self.report([work], await asyncio.to_thread(self.wiki.remove, *args))  # C0
 
     @activity.defn
     async def generate(self, resource_id: str, batch: list[Taken]) -> None:
         works = [t.work for t in batch]
-        before = self.wiki.held(resource_id)  # what the pages are generated from
+        before = await asyncio.to_thread(self.wiki.held, resource_id)  # the pages' sources
         new: dict[str, Entry] = {}
         held_already, unreadable, missing = [], [], []
         for count, t in enumerate(batch):
@@ -129,15 +184,34 @@ class WikiActivities:
                 missing.append(t.work)
                 continue
             new[t.work.uid] = Entry(revision, text)
-        writing = [w for w in works if w.uid in new]
-        answers = await self.handoff.confirm(writing)
-        confirmed = [w for w, a in zip(writing, answers, strict=True) if a == Answer.WRITE]
-        written = {w.uid: new[w.uid] for w in confirmed}  # failed ones keep old content (D2)
-        self.wiki.publish(resource_id, written, render(before | written))
-        # Only what the published pages reflect is acknowledged (D1′).
-        await self.handoff.done(held_already + confirmed)
+        pages = await asyncio.to_thread(render, before | new)  # everything costly before confirm
+        writing = [w for w in works if w.uid in new] + held_already  # held ones ask first too
+        asked = zip(writing, await self.handoff.confirm(writing), strict=True)
+        let_through = [(w, c) for w, c in asked if c.answer is Answer.WRITE]
+        await self.handoff.done([w for w, _ in let_through if w.uid not in new])  # held
+        fresh = [(w, c) for w, c in let_through if w.uid in new]
+        if fresh and len(fresh) < len(new):  # some not let through: pages without them, ask again
+            pages = await asyncio.to_thread(render, before | {w.uid: new[w.uid] for w, _ in fresh})
+            again = zip(fresh, await self.handoff.confirm([w for w, _ in fresh]), strict=True)
+            kept = [(w, c) for (w, _), c in again if c.answer is Answer.WRITE]
+            if len(kept) < len(fresh):  # changed again: no third render
+                await self.handoff.failed([w for w, _ in kept], RUN_CHANGED)
+                kept = []
+            fresh = kept
+        if fresh:  # a failed one keeps its old content on the pages (D2)
+            written = {w.uid: new[w.uid] for w, _ in fresh}
+            args = (resource_id, written, pages, [c for _, c in fresh])
+            published = await asyncio.to_thread(self.wiki.publish, *args)
+            await self.report([w for w, _ in fresh], published)  # what the pages reflect (D1′)
         await self.handoff.failed(unreadable, "UNREADABLE")
         await self.handoff.failed(missing, "CONTENT_MISSING")
+
+    async def report(self, works: list[Work], written: bool) -> None:
+        # the refused items returned are not read: the SDK logs each, and the record stays owed
+        if written:
+            await self.handoff.done(works)
+        else:  # the window passed before the store's transaction opened
+            await self.handoff.failed(works, WINDOW_PASSED)
 
     @activity.defn
     async def give_up(self, works: list[Work], reason: str) -> None:

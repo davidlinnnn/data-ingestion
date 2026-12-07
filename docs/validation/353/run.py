@@ -54,7 +54,7 @@ from kp_canonicalization.methods import standalone_picture_interpretation as int
 from kp_canonicalization.ports.inference import OpenAIChat, ServiceUnavailable
 from kp_canonicalization.profile import load_profile
 from kp_canonicalization.stages.enrich_vlm import model
-from kp_canonicalization.stages.markdown import summary_document
+from kp_canonicalization.methods.markdown_parse import summary_document
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[2]

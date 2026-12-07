@@ -6,8 +6,7 @@ reconciler runs the same function when the report is lost). That transaction
 ends the request, records the Canonical Revision, marks its Source Revision
 `accepted`, moves the Document's current revision when the candidate wins, and
 raises the handoff records whose target it moves (admission specification
-§7.4; not built, #412: as built, until #415 removes the protocol as built, it
-writes the change event instead; wording updated 2026-12-07: ADR-0018). The revision's content is not in the database: the
+§7.4; wording updated 2026-12-07: ADR-0018). The revision's content is not in the database: the
 processing workflow's last step writes it as one object, written once, at
 `documents/{document_uid}/revisions/{canonical_revision_id}.json`, and hands
 its key, digest and size to the platform as the candidate. The revision record

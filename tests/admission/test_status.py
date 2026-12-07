@@ -3,22 +3,20 @@ request and Document queries, readiness and attention, over the platform API wit
 database. A fake start stands in for Temporal: it gives each dispatched request the run ID
 `run-a`, and the tests send the reports that run would."""
 
-import hashlib
 from typing import Any
 
 import httpx
 import pytest
-from psycopg.types.json import Jsonb
 from psycopg_pool import AsyncConnectionPool
 
-from kp_admission import feed, status
+from kp_admission import knowledge_profile, status
 from kp_admission.adoption import CHECK_PREFIX
-from kp_admission.api import SourceCredential, app
+from kp_admission.api import app
 from kp_admission.dispatcher import dispatch_due
 from kp_admission.reports import Pipeline
 from kp_canonicalization.ports.status_reporter import HttpStatusReporter, Position
 from tests.admission.authz_fake import FakeAuthorizer
-from tests.admission.support import FILES, INTAKE, candidate, request
+from tests.admission.support import INTAKE, candidate, credential, digest, document, request
 from tests.ports.test_status_reporter import report as sender_report
 
 pytestmark = pytest.mark.docker
@@ -49,17 +47,6 @@ PLATFORM = REJECTED | {
 }
 
 
-def digest(token: str) -> str:
-    return hashlib.sha256(token.encode()).hexdigest()
-
-
-def credential(source_id: str) -> SourceCredential:
-    return SourceCredential.model_validate(
-        {"credential_id": f"{source_id}-1", "tenant_id": "t1", "source_id": source_id,
-         "scopes": ["submit"]}
-    )  # fmt: skip
-
-
 @pytest.fixture
 async def pool(dsn):
     async with AsyncConnectionPool(dsn, kwargs={"autocommit": True}) as connections:
@@ -85,28 +72,6 @@ def api(pool):
         )
 
     return connect
-
-
-async def document(
-    conn, document_id: str = "A", source_id: str = "s1", key: str = "hr-all", generation: int = 1
-):
-    """A Document of `source_id` with one Source Revision, its latest: (uid, srv)."""
-    uid = f"doc_{source_id}_{document_id}" + (f"_{generation}" if generation > 1 else "")
-    srv = uid.replace("doc_", "srv_", 1)
-    await conn.execute(
-        "INSERT INTO document (document_uid, tenant_id, source_id, document_id, resource_id,"
-        " title, metadata) VALUES (%s, 't1', %s, %s, %s, 'Travel', '{\"km\": \"HR\"}')",
-        (uid, source_id, document_id, f"{source_id}/{key}"),
-    )
-    await conn.execute(
-        "INSERT INTO source_revision (source_revision_id, tenant_id, document_uid,"
-        " source_version, files, sequence) VALUES (%s, 't1', %s, '1', %s, 1)",
-        (srv, uid, Jsonb(FILES)),
-    )
-    await conn.execute(
-        "UPDATE document SET latest_source_revision_id = %s WHERE document_uid = %s", (srv, uid)
-    )
-    return uid, srv
 
 
 async def run_a(start_input: dict[str, Any]) -> str:
@@ -451,7 +416,9 @@ async def listing(source, **params: Any) -> list[str]:
 
 
 async def test_the_list_filters_and_pages_and_a_first_page_alone_misses_matches(api, conn):
-    await feed.set_profile(conn, tenant_id="t1", source_id="s1", projections=["retrieval"])
+    await knowledge_profile.set_profile(
+        conn, tenant_id="t1", source_id="s1", projections=["retrieval"]
+    )
     for document_id, key in [("A", "hr-all"), ("B", "hr-all"), ("C", "fin"), ("D", "hr-all")]:
         await document(conn, document_id, key=key)
     await conn.execute("UPDATE document SET deleted_at = now() WHERE document_id = 'B'")
@@ -477,7 +444,7 @@ async def test_the_list_filters_and_pages_and_a_first_page_alone_misses_matches(
     assert in_hr == ["A", "B", "D"]
     assert [d["document_id"] for d in not_ready_first["documents"]] == ["A"]  # B is deleted
     assert not_ready == ["A", "D"]  # D is only on the second page
-    assert served == []  # no serving facts before #252
+    assert served == []  # no projection has acknowledged a write
     assert bad.status_code == 400
 
 

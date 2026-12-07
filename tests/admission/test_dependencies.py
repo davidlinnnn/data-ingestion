@@ -25,7 +25,15 @@ def test_the_admission_roles_load_no_parsing_dependency(module):
     assert loaded(module) == set()
 
 
-@pytest.mark.parametrize("module", ["kp_sdk.projection", "kp_reference_projection.cli"])
+@pytest.mark.parametrize(
+    "module",
+    [
+        "kp_sdk.projection",
+        "kp_sdk.handoff_client",
+        "kp_sdk.fake_platform",
+        "kp_reference_projection.cli",
+    ],
+)
 def test_the_consumer_sdk_and_the_reference_projection_load_nothing_of_the_platform(module):
     assert loaded(module, PARSING | PLATFORM) == set()
 
@@ -66,4 +74,4 @@ def test_control_a_parsing_module_is_seen():
 
 
 def test_control_a_platform_module_is_seen():
-    assert loaded("kp_admission.feed", PLATFORM) == {"kp_admission"}
+    assert loaded("kp_admission.knowledge_profile", PLATFORM) == {"kp_admission"}

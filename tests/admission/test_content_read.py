@@ -119,12 +119,11 @@ async def test_the_content_read_returns_the_recorded_bytes_with_sha256_size_and_
     crv = await accept(conn, store, uid, srv)
     async with client(pool, store) as api:
         read = await api.get(f"/v1/documents/{uid}/revisions/{crv}")
-        state = await api.get(f"/v1/documents/{uid}/state")
 
-    [(recorded_sha, recorded_size)] = await (
+    [(recorded_sha, recorded_size, created_at)] = await (
         await conn.execute(
-            "SELECT content_sha256, content_size FROM canonical_revision"
-            " WHERE canonical_revision_id = %s",
+            "SELECT c.content_sha256, c.content_size, s.created_at FROM canonical_revision c"
+            " JOIN source_revision s USING (source_revision_id) WHERE canonical_revision_id = %s",
             (crv,),
         )
     ).fetchall()
@@ -133,7 +132,7 @@ async def test_the_content_read_returns_the_recorded_bytes_with_sha256_size_and_
     assert sha(read.content) == recorded_sha == read.headers["x-content-sha256"]
     assert len(read.content) == recorded_size == int(read.headers["content-length"])
     created = read.headers["x-source-revision-created-at"]
-    assert created == state.json()["current"]["source_revision_created_at"]
+    assert datetime.fromisoformat(created) == created_at  # finalization's, not acceptance's
     assert created.endswith("Z")  # RFC 3339 UTC (spec §4)
     assert start - timedelta(seconds=1) <= datetime.fromisoformat(created) <= datetime.now(UTC)
 
@@ -148,6 +147,27 @@ async def test_an_artifact_the_manifest_lists_is_served_with_its_media_type(conn
     assert (page.status_code, page.content, page.headers["content-type"]) == (200, PNG, "image/png")
     assert page.headers["x-content-sha256"] == sha(PNG)
     assert (crop.status_code, crop.headers["content-type"]) == (200, "application/json")
+
+
+async def test_a_caller_without_a_registered_pep_identity_gets_401_and_no_content(
+    conn, pool, store
+):
+    uid, srv = await revision(conn)
+    crv = await accept(conn, store, uid, srv)
+    content = f"/v1/documents/{uid}/revisions/{crv}"
+    paths = [content, f"{content}/artifacts/{PAGE[0]}"]
+    refused = []
+    for token in ("not-registered", None):
+        async with client(pool, store, token or "") as api:
+            if token is None:
+                del api.headers["authorization"]
+            refused += [await api.get(path) for path in paths]
+    async with client(pool, store) as api:
+        served = [await api.get(path) for path in paths]
+
+    assert [r.status_code for r in refused] == [401] * 4
+    assert all(CANARY.encode() not in r.content and PNG not in r.content for r in refused)
+    assert [r.status_code for r in served] == [200, 200]  # control: the registered PEP is served
 
 
 async def test_a_reference_sent_as_one_encoded_segment_is_the_same_artifact(conn, pool, store):
@@ -165,7 +185,7 @@ async def test_the_sdk_reads_both_through_the_real_routes(conn, pool, store):
     uid, srv = await revision(conn)
     crv = await accept(conn, store, uid, srv)
     transport = httpx.ASGITransport(app(FakeAuthorizer(), PEPS, {}, pool, Intake(store)))
-    sdk = ProjectionClient("http://api", TOKEN, "retrieval", transport=transport)
+    sdk = ProjectionClient("http://api", TOKEN, transport=transport)
     try:
         read = await sdk.content(uid, crv)
         page = await sdk.artifact(uid, crv, PAGE[0])
@@ -254,14 +274,16 @@ async def test_a_replaced_revision_and_a_losing_candidate_stay_readable(conn, po
     replaced = await accept(conn, store, uid, srv, adoption_sequence=7)
     current = await accept(conn, store, uid, await newer(conn, uid), adoption_sequence=7)
     losing = await accept(conn, store, uid, srv, adoption_sequence=5)  # older: recorded only
+    cursor = await conn.execute(
+        "SELECT current_canonical_revision_id FROM document WHERE document_uid = %s", (uid,)
+    )
     async with client(pool, store) as api:
-        state = (await api.get(f"/v1/documents/{uid}/state")).json()
         answers = [
             await api.get(f"/v1/documents/{uid}/revisions/{crv}") for crv in (replaced, losing)
         ]
         picture = await api.get(f"/v1/documents/{uid}/revisions/{replaced}/artifacts/{PAGE[0]}")
 
-    assert state["current"]["canonical_revision_id"] == current
+    assert await cursor.fetchall() == [(current,)]
     assert [a.status_code for a in answers] == [200, 200]
     assert picture.status_code == 200
 

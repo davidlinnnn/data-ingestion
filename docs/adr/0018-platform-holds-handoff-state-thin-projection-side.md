@@ -7,10 +7,11 @@ projection, Document and Resource, so that a Document moved between two
 Resources is removed from one and written to the other; "record" below means
 that.) A Document whose current revision is not acknowledged is owed to that
 projection and is offered to it again.
-The protocol as built puts the bookkeeping that keeps that state correct on
-the projection's side: a registration and a numbered fact for every write, a
-count and digest heartbeat, repair views, Builds with switch gates, and
-recovery orders after a lost write. The user judged that side too thick.
+The protocol built before this record (the protocol as built, below) put the
+bookkeeping that keeps that state correct on the projection's side: a
+registration and a numbered fact for every write, a count and digest
+heartbeat, repair views, Builds with switch gates, and recovery orders after a
+lost write. The user judged that side too thick.
 
 This record states what was ruled. The protocol that carries it out was
 designed and simulated in
@@ -19,42 +20,32 @@ designed and simulated in
 so on 1,000 seeds each, and a restore that is not declared does not converge
 ([conclusion](https://github.com/davidlinnnn/data-ingestion/issues/406#issuecomment-7456996192),
 [report](https://github.com/davidlinnnn/data-ingestion/blob/prototype/406-handoff-ack-simulation/docs/research/canonical-consumption-validation-2026-10-26/round3-platform-ack/REPORT.md)).
-**It is written into the specification and not built.**
+**It is written into the specification and built (#412 to #415, 2026-12-07).**
 [#408](https://github.com/davidlinnnn/data-ingestion/issues/408) wrote it into
-the specification on 2026-12-06 and opened the tickets that build it (#412 to
-#415). Until they are built, the documents below describe what the platform
-does, each with a dated note at the place:
+the specification on 2026-12-06 and opened the tickets that built it; #415
+removed the protocol as built from the code and the documents.
 
-- the [admission specification](../design/knowledge-platform-admission-spec.md):
-  its head, §3 (step 5 of Canonical Acceptance), §5.5, §5.9, §7.1, §7.2, §7.4
-  and §8 state the new protocol, each with a
-  note that links what the api answers until it is built;
-- the canonical consumption design record carried such notes too. It was
-  deleted on 2026-12-06, on the user's ruling that the documents of a replaced
-  decision are deleted and not kept beside the new one; the "DR" references
-  in this record point to [its last text](https://github.com/davidlinnnn/data-ingestion/blob/3c264f06c0ee40b0e96de4be2de38cdef91a8a2f/docs/design/knowledge-platform-canonical-consumption.md);
-- the [projection owner guide](../design/knowledge-platform-projection-owner-guide.md)
-  carried such notes too. It was withdrawn on 2026-12-06, so that no owner
-  builds from the replaced protocol: the page now says what to read instead
-  and links [its last full text](https://github.com/davidlinnnn/data-ingestion/blob/15cbfb73df25484e26f1f03273a03db898c6726e/docs/design/knowledge-platform-projection-owner-guide.md), to which the "owner guide §" references
-  in this record point;
-- [ADR-0009](0009-cursor-feed-change-discovery.md).
+The documents of the replaced protocol:
 
-[ADR-0014](0014-removal-by-projection-cleanup.md), the
-[authorization guide](../design/knowledge-platform-authorization-guide.md),
-[ADR-0017](0017-source-visible-status-states-confirmed-facts.md) points 6
-and 7 and the
-[canonical persistence record](../design/knowledge-platform-canonical-persistence.md)
-§7.2 carried such notes too; on 2026-12-07 (#415) they were rewritten to the
-new design. ADR-0014's amendment and the guide's §3.3 keep a short note on
-what runs until #415.
+- the canonical consumption design record was deleted on 2026-12-06, on the
+  user's ruling that the documents of a replaced decision are deleted and not
+  kept beside the new one; the "DR" references in this record point to
+  [its last text](https://github.com/davidlinnnn/data-ingestion/blob/3c264f06c0ee40b0e96de4be2de38cdef91a8a2f/docs/design/knowledge-platform-canonical-consumption.md);
+- the projection owner guide was withdrawn on 2026-12-06, so that no owner
+  builds from the replaced protocol, and rewritten for this record's protocol
+  on 2026-12-07 (#416): the
+  [new guide](../design/knowledge-platform-projection-owner-guide.md) is the
+  owners' entry document. The "owner guide §" references in this record point
+  to [the old guide's last full text](https://github.com/davidlinnnn/data-ingestion/blob/15cbfb73df25484e26f1f03273a03db898c6726e/docs/design/knowledge-platform-projection-owner-guide.md);
+- [ADR-0009](0009-no-broker-between-platform-and-projections.md) keeps only its decision
+  against a broker and its revisit triggers (#415).
 
 [CONTEXT.md](../../CONTEXT.md) carries the new terms, and the persistence
 record's scenarios carry a dated note (#408), and the
 [design index](../design/README.md) points from the deleted design record's
 entry to this record.
 
-The specification's §7.4 states the new protocol; the protocol as built is
+The specification's §7.4 states the new protocol; the protocol as built was
 [§7.4 as it read before](https://github.com/davidlinnnn/data-ingestion/blob/15cbfb73df25484e26f1f03273a03db898c6726e/docs/design/knowledge-platform-admission-spec.md#74-projection-reports), and the owner guide's last full text.
 
 **The goal**
@@ -68,7 +59,7 @@ The specification's §7.4 states the new protocol; the protocol as built is
   its range: it holds for writes, not for computation (Consequences). That is
   the simulation's result; the user was not asked to rule on it.
 - **No broker** (A3). The platform keeps the state in its own database.
-  [ADR-0009](0009-cursor-feed-change-discovery.md)'s decision against a
+  [ADR-0009](0009-no-broker-between-platform-and-projections.md)'s decision against a
   broker stands; E3 below replaces its one-reader rule.
 - **What a Source sees does not change** (A4).
   [ADR-0017](0017-source-visible-status-states-confirmed-facts.md) is not
@@ -224,7 +215,8 @@ wrong acknowledgement did not fit the mechanics.
   work owed and no pull for a time (15 minutes, provisional), the platform
   alerts. Retirement is declared by a person, on the condition that the team
   has destroyed that projection's store; its records are then removed and the
-  deletions it held back are judged at once.
+  deletions it held back are judged at once (in the specification: at the
+  judgment's next run).
 - **After a declared restore, deletion judgments wait per Document** (F5).
   Each record of that projection counts as possibly held until it is
   acknowledged again; nothing pauses platform-wide. A Document already shown
@@ -367,8 +359,8 @@ The canonical consumption design record
   it reports, the expired cursor and its bootstrap, paging, read-your-feed,
   the cursor held for each projection): a projection asks the platform for
   the Documents it is owed and holds no read position (F3). The decision
-  against a broker and ADR-0009's revisit triggers stand. Whether the feed is
-  still used inside the platform is #408's.
+  against a broker and ADR-0009's revisit triggers stand. The platform no
+  longer writes the feed (#415).
 - **DR G2** (the count and digest heartbeat), the heartbeat comparison, and
   the specification's sentence that a heartbeat is computed with no report of
   the Build in flight (B1′).
@@ -392,9 +384,9 @@ The canonical consumption design record
   longer needed.
 - **`PENDING_MAX`** as one platform-wide 30 minutes from a registration to its
   confirmation, followed by the repair of a whole Build (B5), and as a limit
-  on batching (D3). As built, two values bound a batch: `PENDING_MAX` bounds
+  on batching (D3). As built, two values bounded a batch: `PENDING_MAX` bounded
   the time from registration to confirmation, and the pipeline's
-  `start_deadline_s` bounds the wait before a batch starts. D3 names only the
+  `start_deadline_s` the wait before a batch starts. D3 names only the
   first; the specification's §7.4 says the second does not apply to a
   projection.
 - **The owner's 24-hour limit** on resending a report, after which the owner
@@ -415,7 +407,7 @@ The canonical consumption design record
   building and retained Builds" (DR §6) becomes the team's obligation.
 - **DR B1 and review M7**, the owner's report that a Source's backfill is
   complete: the platform knows the fill from the acknowledgements (E4).
-  Whether the backfill route that ADR-0017 point 6 kept is removed is #408's.
+  The backfill route is removed (#415).
 - **The owner reading the Source's Knowledge Profile** (DR A9) to learn
   whether its projection should hold a Document: the platform decides and
   offers (E5). DR D1's rule stands: a projection turned off for a Source
@@ -430,9 +422,8 @@ The canonical consumption design record
   keeps its old content) are answered by D1, D1′, D2 and D4.
 
 What stands: ADR-0009's decision against a broker, its revisit triggers and
-its "Parallelism belongs to that execution layer" (F3 takes the feed and the
-cursor away from the projection; whether the platform still uses the feed
-inside is #408's);
+its "A projection's parallelism belongs to its own execution layer" (F3 takes the feed and the
+cursor away from the projection, and #415 removed the feed);
 [ADR-0014](0014-removal-by-projection-cleanup.md); ADR-0017 apart from the
 Build-switch and repair-view cases of point 7; DR G1 (register before write,
 which A4 keeps and F1 gives its form; in #406's model the check that the
@@ -470,7 +461,8 @@ the owner's own term for one copy of its data
   without it. A write that lands after its write window (F1) is the second;
   one fixed scenario of the simulation tests it. A retirement declared while
   the projection's store still exists (F4) is the third: the deletions it
-  held back are judged at once, and nothing checks the condition.
+  held back are judged at once (in the specification: at the judgment's next
+  run), and nothing checks the condition.
 - "One at a time" (A2) holds for writes, not for computation. When a wait
   runs out while the first worker still works, two workers compute the same
   Document and one of them is let write. In the simulation's main workload
@@ -562,20 +554,22 @@ provisional.
   platform's database (#408): ADR-0016 keeps the applied record in the
   platform's database, the one being restored, so after a rewind the
   scheduled job could apply the previous declaration again.
-- Whether the Change Feed is still used inside the platform, and how a change
-  becomes an owed Document (#408). #406's condition: a Document's change and
-  the change of each record's target are one transaction, or the deletion
-  judgment waits until the platform's own reader of the feed has caught up.
+- Answered on 2026-12-07: whether the Change Feed is still used inside the
+  platform, and how a change becomes an owed Document. A Document's change
+  raises its records in its own transaction (#408), and the platform no
+  longer writes the feed (#415).
 - The field names and endpoints of the declarations (F7a), and how a
   declaration's result becomes a metric (#408).
 - The values of F6, until the cluster measurements (#99).
-- Answered on 2026-12-07: whether `start_deadline_s`, which as built bounds
+- Answered on 2026-12-07: whether `start_deadline_s`, which as built bounded
   the wait before a batch starts, stays beside the registered wait. The
   specification's §7.4 waits replace it, as the dated note above says.
-- Added on 2026-12-07: whether the read closure after a restore of the
-  platform's database (canonical persistence §7.2: `/read/v1/` stays closed
-  until the lost interval's deletions are resent and applied) stays as it is
-  under the declared restore, or is replaced.
+- Answered on 2026-12-07: whether the read closure after a restore of the
+  platform's database stays under the declared restore. It does not:
+  `/read/v1/` keeps answering. The Sources are asked to resend the lost
+  interval's deletions; until one does, a Document deleted in that interval
+  exists again and, once the declared restore is applied, is offered and
+  served like any other (canonical persistence §7.2, specification §5.9).
 - How long the platform keeps its records (#408, with
   [#264](https://github.com/davidlinnnn/data-ingestion/issues/264)).
 - What #406's model does not cover: the database statements that make each
@@ -600,10 +594,11 @@ Conditions from #406 that #408 writes into the specification:
   later one. (In #406 the token is the opaque value an offer carries and the
   owner sends back; the restore generation is a value in it that changes at
   each declared restore, so that a report from before the restore is
-  refused.)
+  not taken; the specification's result for it is `ignored`, since `refused`
+  there names a defect in the owner's program.)
 - A write given the go-ahead before a restore was declared keeps its write
   window. That record is not offered until the window ends, and that write's
-  report is refused.
+  report is not taken (`ignored` in the specification).
 - A declared restore offers again the removals of Documents already removed;
   a declared redo does not.
 - Records are not removed, a removed Document's included, except at a

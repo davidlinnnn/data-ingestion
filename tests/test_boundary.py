@@ -31,9 +31,19 @@ def test_control_an_import_inside_a_function_is_seen():
 
 
 def used(source: str) -> set[str]:
-    """The packages `source` imports or reads a resource of with importlib.resources.files."""
+    """The packages `source` imports, reads a resource of with importlib.resources.files, or
+    loads through a module its `pytest_plugins` names (what that module imports)."""
     names = imported(source)
     for node in ast.walk(ast.parse(source)):
+        if (
+            isinstance(node, ast.Assign)
+            and any(isinstance(t, ast.Name) and t.id == "pytest_plugins" for t in node.targets)
+            and isinstance(node.value, ast.List | ast.Tuple)
+        ):
+            for plugin in node.value.elts:
+                if isinstance(plugin, ast.Constant):
+                    path = REPO / (str(plugin.value).replace(".", "/") + ".py")
+                    names |= imported(path.read_text())
         if (
             isinstance(node, ast.Call)
             and isinstance(node.func, ast.Name)
@@ -65,6 +75,9 @@ CROSSING = {
     "tests/admission/test_status.py": "kp-admission",  # posts with the workers' reporter
     "tests/admission/test_adoption_gate.py": "kp-admission",  # the workers' promoter sets builds
     "tests/test_workflow.py": "kp-canonicalization",  # runs the gate's check.pdf
+    # its own fixtures go with kp-canonicalization; the `pytest_plugins` line and the two modules
+    # it names (tests/admission/database.py, tests/handoff_sides.py) go to kp-admission
+    "tests/conftest.py": "both",
 }
 
 
@@ -74,3 +87,7 @@ def test_the_crossing_tests_are_the_listed_ones():
 
 def test_control_a_resource_read_is_seen():
     assert used('files("kp_admission") / "check.pdf"\n') == {"kp_admission"}
+
+
+def test_control_a_plugin_named_in_pytest_plugins_is_seen():
+    assert "kp_admission" in used('pytest_plugins = ["tests.admission.database"]\n')

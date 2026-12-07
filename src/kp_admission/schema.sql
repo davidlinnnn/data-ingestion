@@ -1,6 +1,6 @@
 -- Admission records (admission spec §3). Every record carries tenant_id.
--- shortcut: applied whole to an empty database; adopt a migration tool before a deployed
--- database holds data (#78).
+-- shortcut: applied whole to an empty database; a deployed one is changed by the SQL files of
+-- kp_admission/migrations until #78 chooses a migration tool.
 
 CREATE TABLE batch (
     batch_id     text PRIMARY KEY,
@@ -47,7 +47,7 @@ CREATE TABLE document (
 CREATE UNIQUE INDEX document_live_id ON document (tenant_id, source_id, document_id)
     WHERE deleted_at IS NULL;
 
--- Bootstrap pages a Source's live Documents by key (canonical consumption DR §3).
+-- A Knowledge Profile change refreshes a Source's live Documents in pages by uid (status).
 CREATE INDEX document_by_source ON document (source_id, document_uid) WHERE deleted_at IS NULL;
 
 CREATE TABLE source_revision (
@@ -176,157 +176,24 @@ CREATE TABLE idempotency_key (
     PRIMARY KEY (tenant_id, source_id, key)
 );
 
--- A Source and its Knowledge Profile (admission spec §2). profile_seq is the feed position of
--- the source_profile_changed event that set the projections (DR §2 A2).
+-- A Source and its Knowledge Profile (admission spec §2). profile_seq is an opaque mark, new at
+-- each change of the projections and compared for equality only (§7.4 profile walk).
 CREATE TABLE source (
     tenant_id   text NOT NULL,
     source_id   text NOT NULL,
     projections text[] NOT NULL,
     profile_seq text NOT NULL,
-    -- Per projection: the profile_seq it was added at ('' in the Source's first profile), and the
-    -- profile_seq its owner reported the backfill complete at. It counts toward readiness once
-    -- the second is not below the first (DR B1).
-    added       jsonb NOT NULL DEFAULT '{}',
-    backfilled  jsonb NOT NULL DEFAULT '{}',
     PRIMARY KEY (tenant_id, source_id)
 );
 
--- The Change Feed (ADR-0009, DR §2 A1–A5): each entry is written in the transaction of the fact
--- it records, read in (xid, seq) order below the snapshot xmin, partitioned by month.
-CREATE SEQUENCE change_feed_seq;
-
-CREATE TABLE change_feed (
-    xid          xid8 NOT NULL DEFAULT pg_current_xact_id(),
-    seq          bigint NOT NULL DEFAULT nextval('change_feed_seq'),
-    tenant_id    text NOT NULL,
-    kind         text NOT NULL CHECK (kind IN ('current_revision_changed', 'document_deleted',
-                                               'inclusion_changed', 'source_profile_changed')),
-    source_id    text NOT NULL,
-    document_uid text,
-    priority     text NOT NULL CHECK (priority IN ('narrowing', 'normal', 'background')),
-    occurred_at  timestamptz NOT NULL DEFAULT now(),
-    CHECK ((kind = 'source_profile_changed') = (document_uid IS NULL))
-) PARTITION BY RANGE (occurred_at);
-
-CREATE INDEX change_feed_position ON change_feed (xid, seq);
-
--- This month's partition and the two after it; `kp-admission feed-retention` adds later ones.
-DO $$
-DECLARE month timestamptz := date_trunc('month', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC';
-BEGIN
-    FOR i IN 0..2 LOOP
-        EXECUTE format('CREATE TABLE %I PARTITION OF change_feed FOR VALUES FROM (%L) TO (%L)',
-                       'change_feed_' || to_char(month AT TIME ZONE 'UTC', 'YYYYMM'),
-                       month, month + interval '1 month');
-        month := month + interval '1 month';
-    END LOOP;
-END $$;
-
--- An open transaction holds back the whole feed (A5, G8), so the database ends long ones, for
--- every session, an operator's too. The values are provisional until #78 sets them.
+-- An open transaction holds its row locks and holds back vacuum, so the database ends long ones,
+-- for every session, an operator's too. The values are provisional until #78 sets them.
 DO $$
 BEGIN
     EXECUTE format('ALTER DATABASE %I SET transaction_timeout = %L', current_database(), '60s');
     EXECUTE format('ALTER DATABASE %I SET idle_in_transaction_session_timeout = %L',
                    current_database(), '30s');
 END $$;
-
--- The highest position in a dropped partition: a cursor below it may have missed entries (A4).
-CREATE TABLE change_feed_horizon (
-    one      boolean PRIMARY KEY DEFAULT true CHECK (one),
-    position text NOT NULL
-);
-
-INSERT INTO change_feed_horizon (position) VALUES ('');
-
--- One cursor per projection (A3, A7), keyed by its registered service identity (#113).
-CREATE TABLE consumer_cursor (
-    projection text PRIMARY KEY,
-    position   text NOT NULL,
-    updated_at timestamptz NOT NULL DEFAULT now()
-);
-
--- A Build as its owner reported it (DR §4, spec §7.4), keyed by projection: the pilot holds one
--- tenant (the shortcut of kp_admission.feed).
-CREATE TABLE build (
-    projection   text NOT NULL,
-    build_id     text NOT NULL,
-    state        text NOT NULL CHECK (state IN ('building', 'serving', 'retained', 'retired')),
-    switch_seq   bigint NOT NULL DEFAULT 0,  -- of the last `serving` report taken
-    feed_position text,
-    approval_ref text,
-    evidence_ref text,
-    reported_at  timestamptz NOT NULL DEFAULT now(),  -- the last report of any kind: liveness
-    repair_reason       text,  -- set while the platform asks the owner for a repair view
-    repair_requested_at timestamptz,
-    -- The last repair view taken (DR §5.4): only a view captured after view_captured_at starts.
-    view_id          text,
-    view_state       text CHECK (view_state IN ('incomplete', 'installed', 'expired', 'fenced',
-                                                'writes_lost')),
-    view_captured_at timestamptz,
-    view_watermark   bigint,
-    view_pages       integer,
-    created_at   timestamptz NOT NULL DEFAULT now(),
-    PRIMARY KEY (projection, build_id)
-);
-
--- Of a projection one Build serves: the later of two switches that did not see each other
--- fails here.
-CREATE UNIQUE INDEX build_one_serving ON build (projection) WHERE state = 'serving';
-
--- The mirror of the serving facts a projection reported (DR §5). A row is never deleted: a
--- `removed` one is the tombstone, and after 30 days still fences older reports (DR §5.3).
-CREATE TABLE serving_fact (
-    projection   text NOT NULL,
-    build_id     text NOT NULL,
-    document_uid text NOT NULL,
-    resource_id  text NOT NULL,
-    state        text NOT NULL CHECK (state IN ('pending', 'included', 'removed')),
-    source_revision_id    text NOT NULL,
-    canonical_revision_id text NOT NULL,
-    fact_version bigint NOT NULL,
-    -- Of a `pending` fact registered over an `included` one: the Source Revision the store
-    -- serves until the write is confirmed, which readiness still counts (spec §7.4).
-    served_source_revision_id text,
-    recorded_at  timestamptz NOT NULL DEFAULT now(),
-    PRIMARY KEY (projection, build_id, document_uid, resource_id),
-    FOREIGN KEY (projection, build_id) REFERENCES build
-);
-
-CREATE INDEX serving_fact_by_document ON serving_fact (document_uid);
-
--- The pages received of a Build's repair view while it is incomplete (DR §5.4).
-CREATE TABLE repair_page (
-    projection text NOT NULL,
-    build_id   text NOT NULL,
-    page       integer NOT NULL,
-    entries    jsonb NOT NULL,
-    PRIMARY KEY (projection, build_id, page),
-    FOREIGN KEY (projection, build_id) REFERENCES build
-);
-
--- Each loss of committed writes operations declared (DR §5.6, K2): a declaration is applied once.
-CREATE TABLE writes_lost (
-    event      bigint PRIMARY KEY,
-    applied_at timestamptz NOT NULL DEFAULT now()
-);
-
--- A projection's current attempt per (Build, Document, Canonical Revision) and its last report
--- taken (spec §7.4): the highest attempt_no is the current attempt.
-CREATE TABLE projection_attempt (
-    projection   text NOT NULL,
-    build_id     text NOT NULL,
-    document_uid text NOT NULL,
-    canonical_revision_id text NOT NULL,
-    source_revision_id    text NOT NULL,
-    attempt_no   bigint NOT NULL,
-    last_report  jsonb NOT NULL,
-    reported_at  timestamptz NOT NULL DEFAULT now(),
-    PRIMARY KEY (projection, build_id, document_uid, canonical_revision_id),
-    FOREIGN KEY (projection, build_id) REFERENCES build
-);
-
-CREATE INDEX projection_attempt_by_document ON projection_attempt (document_uid);
 
 -- Each Source's intake quota, a token bucket (§11).
 CREATE TABLE intake_quota (

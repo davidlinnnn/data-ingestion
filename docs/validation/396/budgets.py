@@ -26,7 +26,7 @@ import yaml
 
 from kp_canonicalization.methods import document_summary as ds
 from kp_canonicalization.methods import markdown_parse
-from kp_canonicalization.stages.markdown import summary_document
+from kp_canonicalization.methods.markdown_parse import summary_document
 from kp_canonicalization.stages.summary import budgets
 from tests.summary import ITEM, shaped
 

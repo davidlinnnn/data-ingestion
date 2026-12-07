@@ -1,153 +1,168 @@
-"""The owner interface against the in-memory platform (#407): what a projection observes through
-`Handoff` when it reports, stays silent, fails or shares the work with another worker. Written
-against the interface plus a small driver, so the same tests can run against the real api."""
+"""The owner interface (#407, #413): what a projection observes through `Handoff` when it
+reports, stays silent, fails or shares the work with another worker. Each test runs against the
+in-memory platform and against the real api, through `HandoffClient`; `source` drives the
+changes on either side (tests/handoff_sides.py). Those that drive the fake from two threads, read
+its clock or its limits, or read the names of the interface run on the fake alone; a Source's
+view (`source.expect_fake_view`) is checked on the fake alone (tests/handoff_sides.py)."""
 
 import asyncio
 import dataclasses
 import inspect
+import itertools
+import logging
 import threading
+import time
 
 import pytest
 
+from kp_sdk import PlatformError
 from kp_sdk.fake_platform import FakePlatform, Row
-from kp_sdk.handoff import Answer, Handoff, Kind, Progress, Work
-from kp_sdk.projection import ProjectionClient
-
-WAIT = 600.0  # the projection's configured wait, seconds
-RETRY = 60.0
-
-
-class Clock:
-    def __init__(self) -> None:
-        self.now = 0.0
-
-    def __call__(self) -> float:
-        return self.now
-
-
-@pytest.fixture
-def clock() -> Clock:
-    return Clock()
+from kp_sdk.handoff import (
+    Answer,
+    Confirmation,
+    Declared,
+    Handoff,
+    Kind,
+    Progress,
+    Refused,
+    Summary,
+    Work,
+)
+from kp_sdk.handoff_client import HandoffClient
+from tests.handoff_sides import REMOVAL_WAIT, RETRY, WAIT, WINDOW, Clock
 
 
-@pytest.fixture
-def platform(clock: Clock) -> FakePlatform:
-    return FakePlatform(wait=WAIT, retry=RETRY, now=clock)
+async def asked(handoff: Handoff, works: list[Work]) -> list[Answer]:
+    return [c.answer for c in await handoff.confirm(works)]
 
 
-def owed(works: list[Work]) -> list[tuple[str, Kind, str | None]]:
-    return [(w.uid, w.kind, w.canonical_revision_id) for w in works]
+async def written(handoff: Handoff, works: list[Work]) -> None:
+    """The owner's whole run of these offers: confirm, write, report done."""
+    assert await asked(handoff, works) == [Answer.WRITE] * len(works)
+    await handoff.done(works)
 
 
-async def test_a_reported_document_is_not_offered_again_until_it_changes(platform, clock):
-    platform.publish("d1", "r1", "crv-1", b"one")
-    [work] = await platform.take(10)
-    assert owed([work]) == [("d1", Kind.UPDATE, "crv-1")] and work.resource_id == "r1"
-    await platform.done([work])
+async def test_a_reported_document_is_not_offered_again_until_it_changes(handoff, source, clock):
+    await source.publish("d1", "r1", "crv-1", b"one")
+    [work] = await handoff.take(10)
+    assert source.owed([work]) == [("d1", Kind.UPDATE, "crv-1")] and work.resource_id == "r1"
+    await written(handoff, [work])
     clock.now += 10 * WAIT
-    assert await platform.take(10) == []
+    assert await handoff.take(10) == []
 
-    platform.publish("d1", "r1", "crv-2", b"two")
-    assert owed(await platform.take(10)) == [("d1", Kind.UPDATE, "crv-2")]
+    await source.publish("d1", "r1", "crv-2", b"two")
+    assert source.owed(await handoff.take(10)) == [("d1", Kind.UPDATE, "crv-2")]
 
 
-async def test_a_silent_document_is_offered_again_after_the_wait(platform, clock):
-    platform.publish("d1", "r1", "crv-1", b"one")
-    await platform.take()
-    clock.now += WAIT - 1
-    assert await platform.take() == []
+async def test_a_silent_document_is_offered_again_after_the_wait_and_a_retry_interval(
+    handoff, source, clock
+):
+    await source.publish("d1", "r1", "crv-1", b"one")
+    await handoff.take()
+    clock.now += WAIT + RETRY - 1  # silence counts as a failure (§7.4 Silence)
+    assert await handoff.take() == []
     clock.now += 1
-    assert owed(await platform.take()) == [("d1", Kind.UPDATE, "crv-1")]
+    assert source.owed(await handoff.take()) == [("d1", Kind.UPDATE, "crv-1")]
 
 
-async def test_a_removal_has_its_own_shorter_wait(clock):
-    platform = FakePlatform(wait=WAIT, retry=RETRY, removal_wait=120, now=clock)
-    platform.publish("d1", "r1", "crv-1", b"x")
-    await platform.done(await platform.take())
-    platform.delete("d1")
-    await platform.take()
-    clock.now += 120
-    assert owed(await platform.take()) == [("d1", Kind.REMOVAL, None)]
+async def test_a_removal_has_its_own_shorter_wait(handoff, source, clock):
+    await source.publish("d1", "r1", "crv-1", b"x")
+    await written(handoff, await handoff.take())
+    await source.delete("d1")
+    await handoff.take()
+    clock.now += REMOVAL_WAIT + RETRY - 1
+    assert await handoff.take() == []
+    clock.now += 1
+    assert source.owed(await handoff.take()) == [("d1", Kind.REMOVAL, None)]
 
 
-async def test_still_working_reports_keep_a_long_job_past_the_wait_until_they_stop(platform, clock):
-    platform.publish("d1", "r1", "crv-1", b"one")
-    [work] = await platform.take()
+async def test_still_working_reports_keep_a_long_job_past_the_wait_until_they_stop(
+    handoff, source, clock
+):
+    await source.publish("d1", "r1", "crv-1", b"one")
+    [work] = await handoff.take()
     for step in range(1, 4):  # three waits long in all
         clock.now += WAIT * 0.9
-        await platform.working([work], stage="generate", progress=Progress(step, 4, "pages"))
-        assert await platform.take() == []
-    assert platform.status("d1", "r1") == Row("processing", "generate", Progress(3, 4, "pages"))
-    clock.now += WAIT
-    assert owed(await platform.take()) == [("d1", Kind.UPDATE, "crv-1")]
+        await handoff.working([work], stage="generate", progress=Progress(step, 4, "pages"))
+        assert await handoff.take() == []
+    source.expect_fake_view("d1", "r1", Row("processing", "generate", Progress(3, 4, "pages")))
+    clock.now += WAIT + RETRY
+    assert source.owed(await handoff.take()) == [("d1", Kind.UPDATE, "crv-1")]
 
 
 async def test_a_failed_document_comes_back_after_growing_intervals_and_others_go_on(
-    platform, clock
+    handoff, source, clock
 ):
-    platform.publish("bad", "r1", "crv-1", b"x")
-    [work] = await platform.take()
+    await source.publish("bad", "r1", "crv-1", b"x")
+    [work] = await handoff.take()
     intervals = []
     for round in range(3):
-        await platform.failed([work], "UNREADABLE")
-        assert platform.status("bad", "r1") == Row("failed", reason="UNREADABLE")
-        platform.publish(f"ok-{round}", "r1", "crv-1", b"y")
-        assert owed(await platform.take()) == [(f"ok-{round}", Kind.UPDATE, "crv-1")]
+        await handoff.failed([work], "UNREADABLE")
+        source.expect_fake_view("bad", "r1", Row("failed", reason="UNREADABLE"))
+        await source.publish(f"ok-{round}", "r1", "crv-1", b"y")
+        assert source.owed(await handoff.take()) == [(f"ok-{round}", Kind.UPDATE, "crv-1")]
         start = clock.now
-        while not (works := await platform.take()):
+        while not (works := await handoff.take()):
             clock.now += 1
         intervals.append(clock.now - start)
         [work] = works
-        assert owed(works) == [("bad", Kind.UPDATE, "crv-1")]
+        assert source.owed(works) == [("bad", Kind.UPDATE, "crv-1")]
     assert intervals == [RETRY, 2 * RETRY, 4 * RETRY]
 
 
-async def test_confirm_lets_the_current_offer_write_and_tells_the_others_why_not(platform, clock):
-    platform.publish("d1", "r1", "crv-1", b"x")
-    [late] = await platform.take()
-    clock.now += WAIT
-    [current] = await platform.take()
-    assert await platform.confirm([late, current]) == [Answer.DISCARD, Answer.WRITE]
-    await platform.done([current])
-    assert await platform.confirm([late]) == [Answer.DONE]
-    platform.publish("d1", "r1", "crv-2", b"y")
-    assert await platform.confirm([current]) == [Answer.DISCARD]  # superseded
+async def test_an_offer_past_its_wait_still_writes_while_its_target_stands_one_at_a_time(
+    handoff, source, clock
+):
+    """#406 D3-batch: a batch longer than the wait still converges."""
+    await source.publish("d1", "r1", "crv-1", b"x")
+    [late] = await handoff.take()
+    clock.now += WAIT + RETRY
+    [current] = await handoff.take()
+    assert await asked(handoff, [late, current]) == [Answer.WRITE, Answer.DISCARD]
+    await handoff.done([late])
+    assert await asked(handoff, [current]) == [Answer.DONE]
+    await source.publish("d1", "r1", "crv-2", b"y")
+    assert await asked(handoff, [late]) == [Answer.DISCARD]  # superseded
 
 
-async def test_a_confirmed_write_has_its_own_time_which_working_does_not_extend(clock):
-    platform = FakePlatform(wait=WAIT, retry=RETRY, write_within=60, now=clock)
-    platform.publish("d1", "r1", "crv-1", b"x")
-    [work] = await platform.take()
-    assert await platform.confirm([work]) == [Answer.WRITE]
-    clock.now += 59
-    await platform.working([work])
-    assert await platform.take() == []
-    clock.now += 1  # the write did not land in time: abandoned, offered again
-    assert owed(await platform.take()) == [("d1", Kind.UPDATE, "crv-1")]
+async def test_a_confirmed_write_has_its_own_time_which_working_does_not_extend(
+    handoff, source, clock
+):
+    await source.publish("d1", "r1", "crv-1", b"x")
+    [work] = await handoff.take()
+    assert await asked(handoff, [work]) == [Answer.WRITE]
+    clock.now += 30
+    assert await asked(handoff, [work]) == [Answer.WRITE]  # asked again: the window stands
+    clock.now += 29
+    await handoff.working([work])
+    assert await handoff.take() == []
+    clock.now += 1 + RETRY  # the write did not land in time: abandoned, offered again
+    assert source.owed(await handoff.take()) == [("d1", Kind.UPDATE, "crv-1")]
 
 
-async def test_a_removal_waits_for_a_confirmed_write_only(platform, clock):
-    platform.publish("d1", "r1", "crv-1", b"x")
-    platform.publish("d2", "r1", "crv-1", b"x")
-    writing, waiting = await platform.take(2)
-    assert await platform.confirm([writing]) == [Answer.WRITE]
-    platform.delete("d1")
-    platform.delete("d2")
-    assert owed(await platform.take(2)) == [("d2", Kind.REMOVAL, None)]  # not d1 yet
-    assert await platform.confirm([waiting]) == [Answer.DISCARD]
-    await platform.done([writing])  # landed; its removal is owed now
-    assert owed(await platform.take()) == [("d1", Kind.REMOVAL, None)]
+async def test_a_removal_waits_for_a_confirmed_write_only(handoff, source, clock):
+    await source.publish("d1", "r1", "crv-1", b"x")
+    await source.publish("d2", "r1", "crv-1", b"x")
+    writing, waiting = await handoff.take(2)
+    assert await asked(handoff, [writing]) == [Answer.WRITE]
+    await source.delete("d1")
+    await source.delete("d2")
+    assert await handoff.take(2) == []  # d1 not while its write may land; d2 was never written
+    assert await asked(handoff, [waiting]) == [Answer.DISCARD]
+    source.expect_fake_view("d2", "r1", "removed")
+    await handoff.done([writing])  # landed; its removal is owed now
+    assert source.owed(await handoff.take()) == [("d1", Kind.REMOVAL, None)]
 
 
-async def test_removals_come_first_then_updates_then_bulk_work(platform):
+async def test_removals_come_first_then_updates_then_bulk_work(handoff, source):
     for uid in ("d1", "d2", "d3"):
-        platform.publish(uid, "r1", "crv-1", b"x")
-    await platform.done(await platform.take(3))
-    platform.publish("d1", "r1", "crv-2", b"x")
-    platform.delete("d2")
-    platform.publish("d5", "r1", "crv-1", b"x", first_fill=True)
-    platform.publish("d4", "r1", "crv-1", b"x")
-    assert owed(await platform.take(4)) == [
+        await source.publish(uid, "r1", "crv-1", b"x")
+    await written(handoff, await handoff.take(3))
+    await source.publish("d1", "r1", "crv-2", b"x")
+    await source.delete("d2")
+    await source.publish("d5", "r1", "crv-1", b"x", first_fill=True)
+    await source.publish("d4", "r1", "crv-1", b"x")
+    assert source.owed(await handoff.take(4)) == [
         ("d2", Kind.REMOVAL, None),
         ("d1", Kind.UPDATE, "crv-2"),
         ("d4", Kind.UPDATE, "crv-1"),
@@ -156,95 +171,146 @@ async def test_removals_come_first_then_updates_then_bulk_work(platform):
 
 
 async def test_a_removal_does_not_wait_for_a_document_in_hand_and_the_late_write_is_refused(
-    platform,
+    handoff, source
 ):
-    platform.publish("d1", "r1", "crv-1", b"x")
-    [update] = await platform.take()  # sits in the owner's batch
-    platform.delete("d1")
-    [removal] = await platform.take()
-    assert owed([removal]) == [("d1", Kind.REMOVAL, None)]
-    await platform.done([removal])
-    await platform.done([update])  # the batch finishes late
-    assert platform.status("d1", "r1").state == "removed"
-    assert await platform.take() == []
+    await source.publish("d1", "r1", "crv-1", b"x")
+    await written(handoff, await handoff.take())
+    await source.publish("d1", "r1", "crv-2", b"y")
+    [update] = await handoff.take()  # sits in the owner's batch
+    await source.delete("d1")
+    [removal] = await handoff.take()
+    assert source.owed([removal]) == [("d1", Kind.REMOVAL, None)]
+    await written(handoff, [removal])
+    assert await asked(handoff, [update]) == [Answer.DISCARD]  # the batch finishes late
+    source.expect_fake_view("d1", "r1", "removed")
+    assert await handoff.take() == []
 
 
-async def test_reports_of_an_expired_offer_leave_the_current_holder_alone(platform, clock):
-    platform.publish("d1", "r1", "crv-1", b"x")
-    [late] = await platform.take()
-    clock.now += WAIT
-    [current] = await platform.take()
-    await platform.failed([late], "BOOM")
-    await platform.working([late])
-    assert await platform.take() == [] and platform.status("d1", "r1").state == "processing"
-    clock.now += WAIT  # the late `working` did not extend the current offer
-    assert owed(await platform.take()) == [("d1", Kind.UPDATE, "crv-1")]
-    await platform.done([current])  # still true of the store: acknowledged
-    assert platform.status("d1", "r1").state == "done"
+async def test_reports_of_an_expired_offer_leave_the_current_holder_alone(handoff, source, clock):
+    await source.publish("d1", "r1", "crv-1", b"x")
+    [late] = await handoff.take()
+    clock.now += WAIT + RETRY
+    [current] = await handoff.take()
+    await handoff.failed([late], "BOOM")
+    await handoff.working([late])
+    assert await handoff.take() == []
+    source.expect_fake_view("d1", "r1", "processing")
+    clock.now += WAIT + 2 * RETRY  # the late `working` did not extend the current offer
+    assert source.owed(await handoff.take()) == [("d1", Kind.UPDATE, "crv-1")]
+    await written(handoff, [current])  # its target stands: let through and acknowledged
+    source.expect_fake_view("d1", "r1", "done")
 
 
-async def test_done_for_a_superseded_revision_leaves_the_new_one_owed(platform):
-    platform.publish("d1", "r1", "crv-1", b"x")
-    [old] = await platform.take()
-    platform.publish("d1", "r1", "crv-2", b"y")
-    assert await platform.take() == []  # one processing of a Document at a time
-    await platform.done([old])
-    assert owed(await platform.take()) == [("d1", Kind.UPDATE, "crv-2")]
+async def test_a_new_revision_ends_an_unconfirmed_offer_and_is_offered_at_once(handoff, source):
+    await source.publish("d1", "r1", "crv-1", b"x")
+    [old] = await handoff.take()
+    await source.publish("d1", "r1", "crv-2", b"y")
+    assert source.owed(await handoff.take()) == [("d1", Kind.UPDATE, "crv-2")]
+    assert await asked(handoff, [old]) == [Answer.DISCARD]
 
 
-async def test_a_failure_of_a_superseded_revision_does_not_delay_the_new_one(platform):
-    platform.publish("d1", "r1", "crv-1", b"x")
-    [old] = await platform.take()
-    platform.publish("d1", "r1", "crv-2", b"y")
-    await platform.failed([old], "BOOM")
-    assert owed(await platform.take()) == [("d1", Kind.UPDATE, "crv-2")]
+async def test_a_late_acknowledgement_of_the_first_target_in_a_b_a_leaves_the_record_owed(
+    handoff, source, clock
+):
+    """#406 ABA: acknowledgements are ordered by the platform's raises, not by revisions."""
+    await source.publish("d1", "r1", "crv-1", b"a")
+    [first] = await handoff.take()
+    assert await asked(handoff, [first]) == [Answer.WRITE]  # its done is delayed
+    await source.publish("d1", "r1", "crv-2", b"b")
+    clock.now += WINDOW  # the first write's window
+    [second] = await handoff.take()
+    await written(handoff, [second])
+    await source.publish("d1", "r1", "crv-1", b"a")
+    await handoff.done([first])
+    assert source.owed(await handoff.take()) == [("d1", Kind.UPDATE, "crv-1")]
 
 
-async def test_a_document_moved_to_another_resource_owes_a_removal_and_a_write(platform):
-    platform.publish("d1", "r1", "crv-1", b"x")
-    await platform.done(await platform.take())
-    platform.publish("d1", "r2", "crv-2", b"x")
-    works = await platform.take(2)
+async def test_a_failure_of_a_superseded_revision_does_not_delay_the_new_one(handoff, source):
+    await source.publish("d1", "r1", "crv-1", b"x")
+    [old] = await handoff.take()
+    await source.publish("d1", "r1", "crv-2", b"y")
+    await handoff.failed([old], "BOOM")
+    assert source.owed(await handoff.take()) == [("d1", Kind.UPDATE, "crv-2")]
+
+
+async def test_a_document_moved_to_another_resource_owes_a_removal_and_a_write(handoff, source):
+    await source.publish("d1", "r1", "crv-1", b"x")
+    await written(handoff, await handoff.take())
+    await source.publish("d1", "r2", "crv-2", b"x")
+    works = await handoff.take(2)
     assert [(w.resource_id, w.kind) for w in works] == [("r1", Kind.REMOVAL), ("r2", Kind.UPDATE)]
 
 
-async def test_redo_all_offers_every_document_again_after_removals_and_updates(platform):
+async def test_a_redo_offers_every_document_again_after_removals_and_updates(handoff, source):
     for uid in ("d1", "d2", "d3", "d4"):
-        platform.publish(uid, "r1", "crv-1", b"x")
-    await platform.done(await platform.take(4))
-    platform.redo_all()
-    platform.delete("d2")
-    platform.publish("d3", "r1", "crv-2", b"y")
-    assert owed(await platform.take(10)) == [
+        await source.publish(uid, "r1", "crv-1", b"x")
+    await written(handoff, await handoff.take(4))
+    assert await handoff.declare_redo(1) == Declared(applied=True, records=4)
+    await source.walk()
+    await source.delete("d2")
+    await source.publish("d3", "r1", "crv-2", b"y")
+    assert source.owed(await handoff.take(10)) == [
         ("d2", Kind.REMOVAL, None),
         ("d3", Kind.UPDATE, "crv-2"),
         ("d1", Kind.REDO, "crv-1"),
         ("d4", Kind.REDO, "crv-1"),
     ]
-    assert platform.status("d1", "r1").state == "done"  # a Source sees no change (C6)
+    source.expect_fake_view("d1", "r1", "done")  # a Source sees no change (C6)
 
 
-async def test_a_declared_restore_offers_every_document_and_every_removal_again(platform):
-    platform.publish("d1", "r1", "crv-1", b"x")
-    platform.publish("d2", "r1", "crv-1", b"x")
-    await platform.done(await platform.take(2))
-    platform.delete("d2")
-    await platform.done(await platform.take())
-    platform.restored()
-    assert owed(await platform.take(10)) == [("d2", Kind.REMOVAL, None), ("d1", Kind.BULK, "crv-1")]
+async def test_a_reset_offers_every_document_and_every_removal_again(handoff, source):
+    await source.publish("d1", "r1", "crv-1", b"x")
+    await source.publish("d2", "r1", "crv-1", b"x")
+    await written(handoff, await handoff.take(2))
+    await source.delete("d2")
+    await written(handoff, await handoff.take())
+    assert (await handoff.declare_reset(1)).applied
+    assert (await handoff.get_summary()).reset_pending == 2
+    works = await handoff.take(10)
+    assert source.owed(works) == [("d2", Kind.REMOVAL, None), ("d1", Kind.BULK, "crv-1")]
+    await written(handoff, works)  # the store matches: it confirms and acknowledges again
+    assert (await handoff.get_summary()).reset_pending == 0
 
 
-async def test_a_skipped_document_is_acknowledged(platform):
-    platform.publish("d1", "r1", "crv-1", b"x")
-    await platform.skipped(await platform.take(), "EMPTY", "source")
-    assert await platform.take() == []
-    assert platform.status("d1", "r1") == Row("skipped", reason="EMPTY (source)")
+async def test_a_skipped_document_is_acknowledged(handoff, source):
+    await source.publish("d1", "r1", "crv-1", b"x")
+    await handoff.skipped(await handoff.take(), "EMPTY", "source")
+    assert await handoff.take() == []
+    source.expect_fake_view("d1", "r1", Row("skipped", reason="EMPTY (source)"))
 
 
-@pytest.mark.parametrize("wait, control", [(WAIT, False), (0.0, True)])
-def test_two_workers_pulling_at_once_never_hold_the_same_document(wait, control):
-    """The control expires every offer at once, so the workers must collide."""
-    platform = FakePlatform(wait=wait, retry=RETRY)
+async def test_two_workers_pulling_at_once_never_hold_the_same_document(handoff, source):
+    for n in range(100):
+        await source.publish(f"d{n:03}", "r1", "crv-1", b"x")
+    holding: dict[str, str] = {}
+    overlaps: list[str] = []
+    seen: list[str] = []
+
+    async def worker(name: str) -> None:
+        while works := await handoff.take(3):
+            for w in works:
+                if w.uid in holding:
+                    overlaps.append(w.uid)
+                holding[w.uid] = name
+                seen.append(w.uid)
+            await asyncio.sleep(0.001)
+            for w in works:
+                if holding.get(w.uid) == name:
+                    del holding[w.uid]
+            await handoff.confirm(works)
+            await handoff.done(works)
+
+    await asyncio.gather(worker("a"), worker("b"))
+    assert overlaps == [] and sorted(seen) == [f"d{n:03}" for n in range(100)]
+
+
+@pytest.mark.parametrize("control", [False, True])
+def test_two_threads_pulling_from_the_fake_never_hold_the_same_document(control):
+    """The fake is shared between threads. The control's time moves past every wait and retry
+    interval at each reading, so every offer is offered again at once and the workers collide."""
+    platform = FakePlatform(
+        wait=WAIT, now=itertools.count(step=10_000).__next__ if control else time.monotonic
+    )
     for n in range(200):
         platform.publish(f"d{n}", "r1", "crv-1", b"x")
     holding: dict[str, str] = {}
@@ -265,6 +331,7 @@ def test_two_workers_pulling_at_once_never_hold_the_same_document(wait, control)
                 for w in works:
                     if holding.get(w.uid) == name:
                         del holding[w.uid]
+            await platform.confirm(works)
             await platform.done(works)
 
     threads = [threading.Thread(target=asyncio.run, args=(worker(n),)) for n in ("a", "b")]
@@ -282,17 +349,29 @@ BANNED = ("cursor", "position", "seq", "offset", "number", "regist", "build", "l
 BANNED += ("expir", "timer", "attempt", "epoch")
 
 
+# The spec's own words where an owner meets them (§7.4 Declarations), and nowhere else.
+SPEC_WORDS = {("declare_reset", "number"), ("declare_redo", "number")}
+SPEC_WORDS |= {("Summary", "registration")}
+
+
 def owner_facing_names() -> set[str]:
-    """Every public name an owner meets: types, their fields and members, calls and parameters."""
-    names = {"Handoff", "Work", "Kind", "Answer", "Progress", "FakePlatform", "Row"}
-    for enum in (Kind, Answer):
-        names |= {m.value for m in enum} | {m.name.lower() for m in enum}
-    for kind in (Work, Progress, Row):
-        names |= {f.name for f in dataclasses.fields(kind) if not f.name.startswith("_")}
-    for kind in (Handoff, FakePlatform):
+    """Every public name an owner meets: types, their fields and members, calls and parameters,
+    but for SPEC_WORDS."""
+    names = {"Handoff", "Work", "Kind", "Answer", "Confirmation", "Progress", "Refused"}
+    names |= {"Declared", "Summary", "FakePlatform", "Row", "HandoffClient"}
+    names |= {m.value for m in Kind} | {m.name.lower() for m in Kind}
+    names |= {m.value for m in Answer} | {m.name.lower() for m in Answer}
+    owned: set[tuple[str, str]] = set()
+    for kind in (Work, Confirmation, Progress, Refused, Declared, Summary, Row):
+        owned |= {(kind.__name__, f.name) for f in dataclasses.fields(kind)}
+    for kind in (Handoff, FakePlatform, HandoffClient, Confirmation):
         for name, member in vars(kind).items():
-            if not name.startswith("_") and inspect.isfunction(member):
-                names |= {name, *inspect.signature(member).parameters}
+            if inspect.isfunction(member):
+                owned |= {(kind.__name__, name)}
+                owned |= {(name, p) for p in inspect.signature(member).parameters}
+    for kind in (FakePlatform, HandoffClient):
+        owned |= {(kind.__name__, p) for p in inspect.signature(kind).parameters}
+    names |= {name for where, name in owned - SPEC_WORDS if not name.startswith("_")}
     return names
 
 
@@ -305,32 +384,157 @@ def test_no_owner_facing_name_carries_a_protocol_internal():
 
 
 def test_control_the_name_check_sees_the_old_protocols_names():
-    old = {name for name in vars(ProjectionClient) if not name.startswith("_")}
-    assert {"report_build", "report_cursor", "register"} <= set(banned(old))
+    assert banned({"report_build", "register", "lease", "take"}) == [
+        "lease",
+        "register",
+        "report_build",
+    ]
 
 
-async def test_a_document_offered_once_owes_its_removal_even_with_nothing_acknowledged(platform):
-    platform.publish("d1", "r1", "crv-1", b"x")
-    [old] = await platform.take()
-    platform.publish("d1", "r1", "crv-2", b"y")
-    await platform.done([old])  # the store holds crv-1; crv-2 is still owed
-    platform.delete("d1")
-    assert owed(await platform.take()) == [("d1", Kind.REMOVAL, None)]
+async def test_a_document_let_through_owes_its_removal_one_only_offered_owes_none(
+    handoff, source, clock
+):
+    """Possibly held (§7.4 The record): a write let through, acknowledged or not."""
+    await source.publish("d1", "r1", "crv-1", b"x")
+    await source.publish("d2", "r1", "crv-1", b"x")
+    let_through, offered = await handoff.take(2)
+    assert await asked(handoff, [let_through]) == [Answer.WRITE]  # never acknowledged
+    await source.delete("d1")
+    await source.delete("d2")
+    clock.now += WINDOW
+    assert source.owed(await handoff.take(2)) == [("d1", Kind.REMOVAL, None)]
 
 
-async def test_a_report_of_a_work_rebuilt_by_the_owner_is_refused(platform):
-    platform.publish("d1", "r1", "crv-1", b"x")
-    [work] = await platform.take()
+async def test_a_report_of_a_work_rebuilt_by_the_owner_is_refused(handoff, source):
+    await source.publish("d1", "r1", "crv-1", b"x")
+    [work] = await handoff.take()
     with pytest.raises(ValueError, match="as take gave it"):
-        await platform.failed([Work(work.uid, work.resource_id, work.kind, "crv-1")], "BOOM")
+        await handoff.failed([Work(work.uid, work.resource_id, work.kind, "crv-1")], "BOOM")
 
 
-async def test_redo_all_offers_no_removal_again_but_voiding_the_acknowledgements_does(platform):
-    platform.publish("d1", "r1", "crv-1", b"x")
-    await platform.done(await platform.take())
-    platform.delete("d1")
-    await platform.done(await platform.take())
-    platform.redo_all()
-    assert await platform.take() == []  # a removal a program error undid is not repaired (F8)
-    platform.restored()
-    assert owed(await platform.take()) == [("d1", Kind.REMOVAL, None)]
+async def test_a_redo_offers_no_removal_again_but_a_reset_does(handoff, source):
+    await source.publish("d1", "r1", "crv-1", b"x")
+    await written(handoff, await handoff.take())
+    await source.delete("d1")
+    await written(handoff, await handoff.take())
+    await handoff.declare_redo(1)
+    await source.walk()
+    assert await handoff.take() == []  # a removal a program error undid is not repaired (F8)
+    await handoff.declare_reset(1)
+    assert source.owed(await handoff.take()) == [("d1", Kind.REMOVAL, None)]
+
+
+async def test_a_redo_not_yet_acknowledged_stays_redo_through_a_reset(handoff, source):
+    await source.publish("d1", "r1", "crv-1", b"x")
+    await written(handoff, await handoff.take())
+    await handoff.declare_redo(1)
+    await source.walk()
+    await handoff.declare_reset(1)
+    assert source.owed(await handoff.take()) == [("d1", Kind.REDO, "crv-1")]
+    assert (await handoff.get_summary()).owed["redo"] == 1
+
+
+async def test_a_declaration_sent_again_is_not_applied_and_a_lower_one_is_an_error(handoff, source):
+    await source.publish("d1", "r1", "crv-1", b"x")
+    await source.publish("d2", "r1", "crv-1", b"x")
+    await written(handoff, await handoff.take(2))
+    summary = await handoff.get_summary()
+    assert (summary.redo_count, summary.declarations) == (2, {"reset": 0, "redo": 0})
+    assert summary.registration == {
+        "wait_s": WAIT,
+        "removal_wait_s": REMOVAL_WAIT,
+        "write_window_s": WINDOW,
+    }
+    assert await handoff.declare_redo(2) == Declared(applied=True, records=2)
+    assert (await handoff.declare_redo(2)).applied is False
+    await source.walk()  # the Redo reaches every record before the Reset
+    assert (await handoff.get_summary()).owed["redo"] == 2
+    with pytest.raises(PlatformError) as stale:
+        await handoff.declare_redo(1)
+    assert (stale.value.status, stale.value.reason) == (409, "DECLARATION_STALE")
+    assert (await handoff.declare_reset(1)).applied
+    assert (await handoff.declare_reset(1)).applied is False
+    with pytest.raises(PlatformError) as invalid:
+        await handoff.declare_redo(0)
+    assert (invalid.value.status, invalid.value.reason) == (400, "INVALID_ARGUMENT")
+    await source.walk()
+    summary = await handoff.get_summary()
+    assert summary.declarations == {"reset": 1, "redo": 2}
+    assert summary.owed == {"removal": 0, "update": 0, "redo": 2, "bulk": 0}  # owed redo stays
+    assert summary.raising == 0
+
+
+async def test_an_unconfirmed_done_is_refused_visibly_and_changes_nothing(handoff, source, caplog):
+    await source.publish("d1", "r1", "crv-1", b"x")
+    [work] = await handoff.take()
+    caplog.set_level(logging.WARNING, "kp_sdk.handoff")
+    assert await handoff.done([work]) == [Refused(work, "UNCONFIRMED")]
+    [line] = [r for r in caplog.records if r.name == "kp_sdk.handoff"]
+    assert line.levelno == logging.WARNING
+    logged = line.getMessage()
+    assert "d1" in logged and "r1" in logged and "UNCONFIRMED" in logged
+    assert work._handle not in logged + str(line.__dict__)
+    assert await handoff.take() == []  # still this offer's
+    await written(handoff, [work])
+    assert await handoff.done([work]) == []  # a resend
+
+
+async def test_a_removal_cannot_be_skipped(handoff, source):
+    await source.publish("d1", "r1", "crv-1", b"x")
+    await written(handoff, await handoff.take())
+    await source.delete("d1")
+    [removal] = await handoff.take()
+    assert await handoff.skipped([removal], "EMPTY", "source") == [
+        Refused(removal, "REMOVAL_NOT_SKIPPABLE")
+    ]
+    await written(handoff, [removal])
+
+
+async def test_confirm_gives_the_time_left_to_write_and_a_discard_when_none_is_left(
+    handoff, source, clock
+):
+    await source.publish("d1", "r1", "crv-1", b"x")
+    await source.publish("d2", "r1", "crv-1", b"x")
+    first, second = await handoff.take(2)
+    [write] = await handoff.confirm([first])
+    assert write.answer is Answer.WRITE and WINDOW - 1 <= write.time_left() <= WINDOW
+    clock.now += WINDOW / 2
+    [again] = await handoff.confirm([first])  # the same window: its time left
+    assert again.answer is Answer.WRITE and WINDOW / 2 - 1 <= again.time_left() <= WINDOW / 2
+    await handoff.done([first])
+    assert await handoff.confirm([first]) == [Confirmation(Answer.DONE)]  # equal on both sides
+    [done] = await handoff.confirm([first])
+    assert done.time_left() == 0
+    [late] = await handoff.confirm([second])
+    assert late.answer is Answer.WRITE and late.time_left() > 0
+    clock.now += WINDOW - 0.5  # less than a second left: nothing could land in it
+    [last] = await handoff.confirm([second])
+    assert last.answer is Answer.DISCARD and last.time_left() == 0
+
+
+def test_time_left_counts_down_on_the_fakes_clock_from_the_confirmation():
+    clock = Clock()
+    fake = FakePlatform(wait=WAIT, write_within=WINDOW, now=clock)
+    fake.publish("d1", "r1", "crv-1", b"x")
+    [work] = asyncio.run(fake.take())
+    [write] = asyncio.run(fake.confirm([work]))
+    clock.now += 10
+    assert write.time_left() == WINDOW - 10
+    clock.now += WINDOW
+    assert write.time_left() == 0
+
+
+def test_the_fake_takes_as_the_api_does_at_most_1000_and_none_below_1():
+    fake = FakePlatform(wait=WAIT)
+    for i in range(1001):
+        fake.publish(f"d{i}", "r1", "crv-1", b"x")
+    assert asyncio.run(fake.take(0)) == asyncio.run(fake.take(-1)) == []
+    assert len(asyncio.run(fake.take(1001))) == 1000
+
+
+async def test_an_empty_list_is_an_empty_answer(handoff, source):
+    assert await asked(handoff, []) == []
+    assert await handoff.done([]) == []
+    assert await handoff.skipped([], "EMPTY", "source") == []
+    assert await handoff.failed([], "BOOM") == []
+    await handoff.working([])

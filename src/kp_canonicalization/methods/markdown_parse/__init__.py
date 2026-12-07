@@ -1,7 +1,13 @@
-"""markdown-parse: the parse method of the Markdown Processing Profile (#345). A pure function
-from the request's `main` file to the parsed document; no inventory item, no I/O. Its parser is
-markdown-it-py 4.3.0 (`commonmark` preset, `table` rule) with mdit-py-plugins 0.7.0's front
-matter, as the Markdown profile design §2 fixes; the profile names both in its `components`.
+"""markdown-parse: the parse method of the Markdown Processing Profile (#345). Pure functions, no
+inventory item, no I/O: everything that decides the parse stage's record (#440). Its parser is
+markdown-it-py 4.3.0 (`commonmark` preset, `table` rule) with mdit-py-plugins 0.7.0's front matter,
+as the Markdown profile design §2 fixes; the profile names both in its `components`.
+
+    parse(main) -> parsed document          below; raises NESTING_LIMIT_EXCEEDED
+    match(document, main_path, attachments) the pictures' attachments and the document
+                                            limitations; raises ATTACHMENT_MISSING
+    record(...) -> (parse.json, summary-input.json)   the stage's record (stages.markdown)
+    summary_document(document)              the Document Summary's input
 
 The parsed document (`parse`'s return value, plain JSON data):
 
@@ -29,6 +35,9 @@ The parsed document (`parse`'s return value, plain JSON data):
 
 Every non-blank line of `main` is inside the locators of a block or an omitted range (§3.4).
 `main` must be UTF-8 (a leading BOM allowed); prepare rejects anything else before parse runs.
+A block more than NESTING_LIMIT containers (block quotes and list items) deep fails the request
+NESTING_LIMIT_EXCEEDED (source, source, not retryable, metadata limit, line): the parser would
+skip it.
 """
 
 import re
@@ -36,24 +45,42 @@ from bisect import bisect_left
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
+from urllib.parse import unquote
 
+from docling_core.types.doc.document import DoclingDocument
+from docling_core.types.doc.items.group import GroupItem
+from docling_core.types.doc.labels import DocItemLabel
 from markdown_it import MarkdownIt
+from markdown_it.common.utils import MD_TRIM_CHARS
 from markdown_it.rules_block import StateBlock, reference
 from markdown_it.rules_block.paragraph import paragraph
+from markdown_it.rules_core import StateCore
 from markdown_it.rules_inline import StateInline, html_inline, image, link
 from markdown_it.token import Token
 from mdit_py_plugins.front_matter import front_matter_plugin
+from mdit_py_plugins.front_matter.index import _front_matter_rule
+
+from kp_canonicalization.identity import canonical_json
+from kp_canonicalization.stages import ProcessingFailure, sha256
 
 ID = "markdown-parse"
 VERSION = 1
 SCHEMA = "markdown-parsed-document/v1"
+NESTING_LIMIT = 100  # block quotes and list items around a block: design §8's starting value
+INLINE_NESTING = 20  # the preset's cap, kept for inline rules: their cost grows with it
+READ_FORMATS = {"image/png": "png", "image/jpeg": "jpg", "image/gif": "gif", "image/webp": "webp"}
+URL = re.compile(r"[A-Za-z][A-Za-z0-9+.-]*:|//")  # RFC 3986 scheme, or a network path
+TARGET_MAX = 200  # characters of a target a failure hands the Source, as content spec §6's detail
 
+FRONT_MATTER_OPEN = re.compile(r"-{3,}[ \t]*")  # content spec §3.4
 LINE_END = re.compile(r"\r\n|\r|\n")  # CommonMark §2.1, not str.splitlines
 FOOTNOTE_DEFINITION = re.compile(r" {0,3}\[\^[^\]\s]+\]:")
 HTML_IMG = re.compile(r"<img[\s/>]", re.IGNORECASE)
 COMMENTS_ONLY = re.compile(r"\s*(?:<!--.*?-->\s*)*", re.DOTALL)
-QUOTE_MARKER = re.compile(r" {0,3}>")
-LIST_MARKER = re.compile(r"( {0,3})(\d{1,9}[.)]|[-+*])([ \t]*)")
+# markdown-it takes a quote's later lines at any indentation, a tab's columns included
+QUOTE_MARKER = re.compile(r" *>")
+# any indentation: markdown-it counts a tab after a third nested quote marker short of CommonMark
+LIST_MARKER = re.compile(r"( *)(\d{1,9}[.)]|[-+*])([ \t]*)")
 
 
 def parse(main: bytes) -> dict[str, Any]:
@@ -75,14 +102,167 @@ def parse(main: bytes) -> dict[str, Any]:
     }
 
 
+def match(
+    document: dict[str, Any], main_path: str, attachments: list[dict[str, Any]]
+) -> tuple[list[dict[str, Any]], list[dict[str, str]]]:
+    """Each picture block's target matched to one of the request's `attachments` ({path, sha256,
+    size, media_type}), in content order (content spec §3.2 `source_target`, Markdown profile
+    design §4): a target that is a URL (a scheme or a leading //) is not captured; a path that
+    resolves to no attachment fails ATTACHMENT_MISSING (source, source, not retryable; metadata
+    line, source_facts target cut to TARGET_MAX characters); an attachment whose media type, in
+    any letter case, the profile does not read is not captured.
+
+    Returns the attachments the pictures use in a read format, in order of first use, each
+    {path, sha256, size, media_type (lower case), ext, line (its first use's), pictures (refs in
+    content order)}, and the document limitations of §3.5 that apply, {code, detail}, in the
+    order HTML_IMAGE_NOT_CAPTURED, REMOTE_IMAGE_NOT_CAPTURED, IMAGE_FORMAT_NOT_SUPPORTED.
+    """
+    by_path = {"/".join(s for s in a["path"].split("/") if s != "."): a for a in attachments}
+    base = [s for s in main_path.split("/")[:-1] if s != "."]
+    used: dict[str, dict[str, Any]] = {}
+    remote: list[int] = []
+    unsupported: list[int] = []
+    for block in document["blocks"]:
+        if block["kind"] != "picture":
+            continue
+        target, line = block["source_target"], block["locators"][0]["line_start"]
+        if URL.match(target):
+            remote.append(line)
+            continue
+        path = _resolve(target, base)
+        attachment = by_path.get(path) if path is not None else None
+        if attachment is None:
+            raise ProcessingFailure(
+                "source", "source", "ATTACHMENT_MISSING", "Image target matches no attachment",
+                metadata={"line": str(line)}, source_facts={"target": target[:TARGET_MAX]},
+            )  # fmt: skip
+        media_type = attachment["media_type"].lower()
+        if media_type not in READ_FORMATS:
+            unsupported.append(line)
+            continue
+        entry = {key: attachment[key] for key in ("path", "sha256", "size")}
+        entry |= {"media_type": media_type, "ext": READ_FORMATS[media_type], "line": line}
+        used.setdefault(attachment["path"], entry | {"pictures": []})["pictures"].append(
+            block["ref"]
+        )
+    found = {
+        "HTML_IMAGE_NOT_CAPTURED": document["html_image_lines"],
+        "REMOTE_IMAGE_NOT_CAPTURED": remote,
+        "IMAGE_FORMAT_NOT_SUPPORTED": unsupported,
+    }
+    limitations = [
+        {"code": code, "detail": "lines " + ", ".join(str(n) for n in sorted(set(lines)))}
+        for code, lines in found.items()
+        if lines
+    ]
+    return list(used.values()), limitations
+
+
+def record(
+    document: dict[str, Any],
+    main: dict[str, str],
+    used: list[dict[str, Any]],
+    refs: dict[str, str],
+    limitations: list[dict[str, str]],
+    summary_ref: str,
+) -> tuple[bytes, bytes]:
+    """The parse stage's parse.json and summary-input.json (stages.markdown's docstring), as
+    canonical JSON: `main` is {ref, sha256}, `used` and `limitations` are match's, `refs` the
+    object key each used attachment's path is registered at, `summary_ref` the summary input's.
+    Attachments registered at one key (equal bytes) are one image."""
+    images: dict[str, dict[str, Any]] = {}
+    for attachment in used:
+        ref = refs[attachment["path"]]
+        entry = {"ref": ref} | {k: attachment[k] for k in ("sha256", "size", "media_type")}
+        images.setdefault(ref, entry | {"pictures": []})["pictures"] += attachment["pictures"]
+    for found in images.values():
+        found["pictures"].sort(key=lambda r: int(r.rsplit("/", 1)[1]))
+    summary_input = canonical_json({"document": summary_document(document)})
+    parse_json = canonical_json(
+        {
+            "schema": "markdown-parse/v1",
+            "main": main,
+            "document": document,
+            "images": list(images.values()),
+            "limitations": limitations,
+            "summary_input": {
+                "ref": summary_ref,
+                "sha256": sha256(summary_input),
+            },
+        }
+    )
+    return parse_json, summary_input
+
+
+def summary_document(document: dict[str, Any]) -> dict[str, Any]:
+    """The DoclingDocument JSON of the parsed document's text blocks, in order: each block's
+    kind is its label, so its self_ref equals its ref (refs number text blocks in order), and a
+    section_header has its heading_levels level (#373). Consecutive list items share one list
+    group, which docling-core requires."""
+    doc = DoclingDocument(name="main")
+    group: GroupItem | None = None
+    for block in document["blocks"]:
+        if not block["ref"].startswith("#/texts/"):
+            continue
+        if block["kind"] == "list_item":
+            group = group or doc.add_list_group()
+            doc.add_list_item(text=block["text"], parent=group)
+        elif block["kind"] == "section_header":
+            group = None
+            doc.add_heading(text=block["text"], level=document["heading_levels"][block["ref"]])
+        else:
+            group = None
+            doc.add_text(label=DocItemLabel(block["kind"]), text=block["text"])
+    return doc.export_to_dict()
+
+
+def _resolve(target: str, base: list[str]) -> str | None:
+    """The attachment path a path target names (content spec §3.2 `source_target`), or None
+    when it is empty, does not decode, or climbs above the root."""
+    if not target:
+        return None
+    try:
+        decoded = unquote(target, errors="strict")
+    except UnicodeDecodeError:
+        return None
+    stack = [] if decoded.startswith("/") else list(base)
+    for segment in decoded.removeprefix("/").split("/"):
+        if segment == "..":
+            if not stack:
+                return None
+            stack.pop()
+        elif segment != ".":
+            stack.append(segment)
+    return "/".join(stack)
+
+
 def _parser() -> MarkdownIt:
     md = MarkdownIt("commonmark", {"store_labels": True}).enable("table").use(front_matter_plugin)
+    md.block.ruler.at("front_matter", _document_front_matter)
+    # markdown-it drops what lies deeper silently; a list item costs two levels, a quote one
+    md.options["maxNesting"] = 2 * NESTING_LIMIT + 1
+    md.core.ruler.after("block", "inline_nesting", _inline_nesting)
     md.validateLink = lambda url: True  # CommonMark's reading of every target; nothing renders here
     md.block.ruler.before("reference", "footnote_definition", _footnote_definition)
     md.block.ruler.at("reference", _written_reference)
     for name, rule in (("link", link), ("image", image), ("html_inline", html_inline)):
         md.inline.ruler.at(name, _spanned(rule, name if name != "link" else "link_open"))
     return md
+
+
+def _inline_nesting(state: StateCore) -> None:
+    state.md.options["maxNesting"] = INLINE_NESTING
+
+
+def _document_front_matter(state: StateBlock, start: int, end: int, silent: bool) -> bool:
+    """Front matter from the file's first line only, and only when that line is dashes: the
+    plugin's rule also takes a container's first line (`- ---`) and words after them (`--- x`)."""
+    first = state.src[state.bMarks[start] : state.eMarks[start]]
+    return (
+        state.level == 0
+        and FRONT_MATTER_OPEN.fullmatch(first) is not None
+        and _front_matter_rule(state, start, end, silent)
+    )
 
 
 def _footnote_definition(state: StateBlock, start: int, end: int, silent: bool) -> bool:
@@ -95,12 +275,15 @@ def _footnote_definition(state: StateBlock, start: int, end: int, silent: bool) 
 
 def _written_reference(state: StateBlock, start: int, end: int, silent: bool) -> bool:
     """The reference rule, keeping each new label's destination and title as written."""
-    before = set(state.env.get("references", {}))
+    known = len(state.env.get("references", {}))
     if not reference(state, start, end, silent):
         return False
-    for label in set(state.env.get("references", {})) - before:
+    references = state.env.get("references", {})
+    if len(references) > known:  # one definition a call, so the label added last is its own
         written = state.getLines(start, state.line, state.blkIndent, False)
-        state.env.setdefault("written_targets", {})[label] = _after_label(written)
+        state.env.setdefault("written_targets", {})[next(reversed(references))] = _after_label(
+            written
+        )
     return True
 
 
@@ -170,7 +353,7 @@ class _Walk:
             elif t.type == "hr":
                 self.omit("THEMATIC_BREAK", t.map)
             elif t.type == "blockquote_open":
-                self.containers.append(_Container(quote=True))
+                self.enter(_Container(quote=True), (t.map or [0])[0] + 1)
             elif t.type in ("blockquote_close", "list_item_close"):
                 self.containers.pop()
             elif t.type == "list_item_open":
@@ -195,14 +378,23 @@ class _Walk:
     def list_item(self, t: Token, inline: Token | None) -> None:
         assert t.map is not None
         line = t.map[0]
-        written_line = _marker_expanded(self.strip(line))
+        written_line = _marker_expanded(*self.stripped(line))
         m = LIST_MARKER.match(written_line)
         assert m is not None, "markdown-it opened a list item without a marker"
         lead, written, spaces = m.groups()
         rest = written_line[m.end() :]
         width = len(spaces) if 1 <= len(spaces) <= 4 and rest else 1
         marker = f"{t.info}{t.markup}" if t.info else t.markup
+        item = _Container(
+            quote=False,
+            line=line,
+            drop=len(lead) + len(written) + (min(len(spaces), width) if rest else len(spaces)),
+            indent=len(lead) + len(written) + width,
+            marker=marker,
+        )
+        self.containers.append(item)  # inline() reads the paragraph's lines without the marker
         parts = _Inline("", "", set(), []) if inline is None else self.inline(inline)
+        self.containers.pop()
         first = parts.markdown.split("\n")
         own = marker + (" " + first[0] if first[0] else "")
         own += "".join("\n" + " " * (len(marker) + 1) + rest_line for rest_line in first[1:])
@@ -212,16 +404,8 @@ class _Walk:
             {line + 1} | parts.lines,
             {"text": parts.text, "markdown": _prefixed(self.prefix(), own)},
         )
-        self.containers.append(
-            _Container(
-                quote=False,
-                line=line,
-                drop=len(lead) + len(written) + (min(len(spaces), width) if rest else len(spaces)),
-                indent=len(lead) + len(written) + width,
-                marker=marker,
-                ref=ref,
-            )
-        )
+        item.ref = ref
+        self.enter(item, line + 1)
         self.add_pictures(parts.pictures, ref)
 
     def heading(self, t: Token, inline: Token) -> None:
@@ -247,6 +431,8 @@ class _Walk:
     def paragraph(self, inline: Token) -> None:
         assert inline.map is not None
         parts = self.inline(inline)
+        if not parts.lines and not parts.pictures:
+            return  # nothing but white space as str.strip reads it: blank lines (spec §3.4)
         own = _mapped(inline.map)
         self.lifted("text", parts, parts.lines, parts.markdown, own)
 
@@ -256,7 +442,7 @@ class _Walk:
         """A paragraph or heading with its lifted pictures, and its ref: no block of its own (None)
         when it has nothing but images, its lines that hold no picture then going to its last
         picture."""
-        if parts.pictures and not parts.text.strip(" \t"):
+        if parts.pictures and (not parts.text.strip(" \t") or not lines):
             covered = set().union(*(_lines_of(p) for p in parts.pictures))
             last = parts.pictures[-1]
             last["locators"] = _locators(_lines_of(last) | (own - covered))
@@ -315,7 +501,10 @@ class _Walk:
         """The inline content as written with its images cut out (with a link they leave
         empty) and reference links written inline; its text; its pictures (§3.2)."""
         assert token.map is not None
-        src, first = token.content, token.map[0] + 1
+        first = token.map[0]  # markdown-it trims its white space lines off the content's start
+        while first < token.map[1] - 1 and not self.strip(first).strip(MD_TRIM_CHARS):
+            first += 1
+        src, first = token.content, first + 1
         breaks = [m.start() for m in re.finditer("\n", src)]
 
         def line_at(offset: int) -> int:
@@ -391,21 +580,36 @@ class _Walk:
 
     # --- containers and output ----------------------------------------------------------
 
+    def enter(self, container: _Container, line: int) -> None:
+        """`container` opened on `line` (1-based)."""
+        self.containers.append(container)
+        if len(self.containers) > NESTING_LIMIT:
+            raise ProcessingFailure(
+                "source", "source", "NESTING_LIMIT_EXCEEDED", "Source exceeds the processing limit",
+                metadata={"limit": str(NESTING_LIMIT), "line": str(line)},
+            )  # fmt: skip
+
     def strip(self, line: int) -> str:
-        """Source line `line` (0-based) without its containers' markers and indentation."""
-        text = self.lines[line]
+        return self.stripped(line)[0]
+
+    def stripped(self, line: int) -> tuple[str, int]:
+        """Source line `line` (0-based) without its containers' markers and indentation, and the
+        source column it then starts at, from which its tabs count (CommonMark §2.2)."""
+        text, col = self.lines[line], 0
         for c in self.containers:
             if c.quote:
-                m = QUOTE_MARKER.match(text)
+                expanded = _lead_expanded(text, col)  # a tab may stand before the marker
+                m = QUOTE_MARKER.match(expanded)
                 if m is None:
-                    return text  # a lazy continuation line
-                text = _after_quote_marker(text, m.end())
+                    return text, col  # a lazy continuation line
+                text, col = _after_quote_marker(expanded, m.end(), col)
             elif line == c.line:
-                text = _marker_expanded(text)[c.drop :]
+                text, col = _marker_expanded(text, col)[c.drop :], col + c.drop
             else:
-                text = _lead_expanded(text)
-                text = text[min(c.indent, len(text) - len(text.lstrip(" "))) :]
-        return text
+                text = _lead_expanded(text, col)
+                cut = min(c.indent, len(text) - len(text.lstrip(" ")))
+                text, col = text[cut:], col + cut
+        return text, col
 
     def source(self, map_: list[int] | None) -> str:
         assert map_ is not None
@@ -489,30 +693,36 @@ def _prefixed(prefix: str, markdown: str) -> str:
     return "\n".join(prefix + line if line else prefix.rstrip() for line in markdown.split("\n"))
 
 
-def _after_quote_marker(text: str, end: int) -> str:
-    """`text` after a quote marker ending at `end` and its optional space; a tab there gives up
-    one column (CommonMark §5.1)."""
+def _after_quote_marker(text: str, end: int, col: int) -> tuple[str, int]:
+    """`text`, starting at source column `col`, after a quote marker ending at `end` and its
+    optional space, with the column that is then at; a tab there gives up one column (CommonMark
+    §5.1)."""
+    at = col + end
     if text[end : end + 1] == "\t":
-        # shortcut: the tab's stop is counted from this text's start, not the source line's
-        return " " * (3 - end % 4) + text[end + 1 :]
-    return text[end + 1 :] if text[end : end + 1] == " " else text[end:]
+        return " " * (3 - at % 4) + text[end + 1 :], at + 1
+    if text[end : end + 1] == " ":
+        return text[end + 1 :], at + 1
+    return text[end:], at
 
 
-def _lead_expanded(text: str) -> str:
-    # shortcut: tabs in leading white space expand to 4-column stops from the line's start
-    # after earlier markers were cut, not from the source line's start (CommonMark §2.2)
+def _expanded(text: str, col: int) -> str:
+    """`text`, starting at source column `col`, with its tabs expanded to 4-column stops."""
+    return (" " * (col % 4) + text).expandtabs(4)[col % 4 :]
+
+
+def _lead_expanded(text: str, col: int) -> str:
     body = text.lstrip(" \t")
-    return text[: len(text) - len(body)].expandtabs(4) + body
+    return _expanded(text[: len(text) - len(body)], col) + body
 
 
-def _marker_expanded(text: str) -> str:
-    """`text` with tabs expanded in its leading white space and in the white space after a list
-    marker that starts it, each to its 4-column stop (same shortcut as _lead_expanded)."""
-    text = _lead_expanded(text)
+def _marker_expanded(text: str, col: int) -> str:
+    """`text`, starting at source column `col`, with tabs expanded in its leading white space and
+    in the white space after a list marker that starts it."""
+    text = _lead_expanded(text, col)
     m = LIST_MARKER.match(text)
     if m is None:
         return text
-    return text[: m.end()].expandtabs(4) + text[m.end() :]
+    return _expanded(text[: m.end()], col) + text[m.end() :]
 
 
 def _span_lines(line_at: Callable[[int], int], s: int, e: int) -> set[int]:

@@ -273,29 +273,20 @@ _Avoid_: generation, index or collection (physical storage that implements a Bui
 The boundary through which an authorized External Consumer observes a Published
 View and its permitted evidence, version, and availability information.
 
-**Change Feed**:
-The platform's ordered, replayable record of changes to Documents: changes to
-a Document's current revision, including withdrawal, deletions, and changes to
-which products a Document, or every Document of a Source, belongs in. Its
-entries identify what changed without carrying content. Projections no longer
-read it; they take Offers (ADR-0018 F3). Its read route and cursor leave the
-contract when #415 removes the protocol as built, and whether the platform
-keeps writing it is not part of any contract (admission specification §7.4).
-_Avoid_: notification, event bus, work queue
-
 **Handoff**:
 How the platform hands Documents to a projection and learns what the
 projection holds. The platform keeps the state, one Handoff Record per
 projection, Document and Resource; the projection keeps no read position or
 ledger of its own.
-_Avoid_: Change Feed (no longer the projection's path), broker, subscription
+_Avoid_: Change Feed (the platform keeps none), broker, subscription
 
 **Handoff Record**:
 The platform's record of one projection, Document and Resource: the target
 (what the projection should hold now, a Canonical Revision or nothing), a
-number raised at each change of target, the last write confirmed and the last
-Acknowledgement. A record is owed while its Acknowledgement is behind it, and
-possibly held from a confirmed write until a removal is confirmed and
+number raised at each change of target and at each Redo, the last write
+confirmed and the last Acknowledgement. A record is owed while its
+Acknowledgement is behind that number and the target is a revision or the
+record is possibly held. It is possibly held from a confirmed write until a removal is confirmed and
 acknowledged, while a Reset counts it as held again, and until the
 projection's retirement; Source Deletion waits only for possibly held
 records.
@@ -317,7 +308,9 @@ _Avoid_: registration, pending fact, lock
 **Acknowledgement**:
 A projection's report that the write an Offer asked for has landed in its
 store, or the removal is done. It is true of the store as the projection
-reports it; the platform does not check the store.
+reports it; the platform does not check the store. A report that the
+projection decided not to write a target settles the record the same way
+without a store write.
 _Avoid_: fact report, heartbeat, delivery receipt
 
 **Reset**:

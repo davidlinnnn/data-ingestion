@@ -1,18 +1,29 @@
 """Canonical Acceptance on PostgreSQL (#251, admission spec §3): which Canonical Revision a
-successful process request records, and which one becomes the Document's current one."""
+successful process request records, and which one becomes the Document's current one, raising
+the projections' handoff records in its transaction (§3 step 5, §7.4)."""
 
 import asyncio
+from datetime import UTC, datetime
 
 import psycopg
 import pytest
 from prometheus_client import REGISTRY
 
-from kp_admission import adoption, feed, reports, status
+from kp_admission import adoption, knowledge_profile, reports, status
 from kp_admission.requests import Candidate, record_outcome
 from tests.admission.support import candidate, newer, request, revision
+from tests.admission.test_handoff import acknowledged, take
 from tests.admission.test_status import PIPELINE, dispatched, document, report
 
 pytestmark = pytest.mark.docker
+
+
+@pytest.fixture(autouse=True)
+async def profile(conn):
+    """Source s1 requires `retrieval`, so an acceptance raises its record."""
+    await knowledge_profile.set_profile(
+        conn, tenant_id="t1", source_id="s1", projections=["retrieval"]
+    )
 
 
 @pytest.fixture(autouse=True)
@@ -53,14 +64,29 @@ def crv(request_id: str) -> str:
 
 
 async def current(conn, uid: str) -> str | None:
-    state = await feed.document_state(conn, uid, None)
-    assert state
-    return state.current and state.current.canonical_revision_id
+    cursor = await conn.execute(
+        "SELECT current_canonical_revision_id FROM document WHERE document_uid = %s", (uid,)
+    )
+    [(found,)] = await cursor.fetchall()
+    return found
 
 
-async def events(conn, start: str) -> list[tuple[str, str | None, str]]:
-    found, _ = await feed.read(conn, start, limit=10)
-    return [(e.kind, e.document_uid, e.priority) for e in found]
+Records = list[tuple[str, str | None, int, str]]
+
+
+async def records(conn) -> Records:
+    """Every handoff record: (document_uid, target_canonical_revision_id, seq, kind)."""
+    cursor = await conn.execute(
+        "SELECT document_uid, target_canonical_revision_id, seq, kind FROM handoff_record"
+        " ORDER BY created_at, document_uid"
+    )
+    return [tuple(row) for row in await cursor.fetchall()]
+
+
+async def raised(conn, before: Records) -> list[tuple[str, str | None, str]]:
+    """The records raised since `before`: (document_uid, target, kind)."""
+    return [(uid, target, kind) for uid, target, seq, kind in await records(conn)
+            if (uid, target, seq, kind) not in before]  # fmt: skip
 
 
 async def recorded(conn, srv: str) -> list[str]:
@@ -96,25 +122,20 @@ async def withdraw(conn, version: str) -> None:
     )
 
 
-async def test_an_acceptance_makes_the_revision_current_with_one_event(conn):
+async def test_an_acceptance_makes_the_revision_current_and_raises_its_record(conn):
     uid, srv = await revision(conn)
-    start = await feed.head(conn)
+    before = await records(conn)
 
     request_id = await run(conn, uid, srv)
 
     assert await outcomes(conn, request_id) == ("succeeded", "accepted")
-    state = await feed.document_state(conn, uid, None)
-    assert state and state.current and state.current.source_revision_created_at
-    assert state == feed.State(
-        resource_id="res_1",
-        current=feed.Current(
-            source_revision_id=srv,
-            canonical_revision_id=crv(request_id),
-            source_revision_created_at=state.current.source_revision_created_at,
-        ),
-        status="active",
+    cursor = await conn.execute(
+        "SELECT resource_id, current_source_revision_id, current_canonical_revision_id,"
+        " deleted_at FROM document WHERE document_uid = %s",
+        (uid,),
     )
-    assert await events(conn, start) == [("current_revision_changed", uid, "normal")]
+    assert await cursor.fetchall() == [("res_1", srv, crv(request_id), None)]
+    assert await raised(conn, before) == [(uid, crv(request_id), "update")]
     cursor = await conn.execute(
         "SELECT tenant_id, document_uid, request_id, adopted_version, adoption_sequence,"
         " content_ref, content_sha256, content_size FROM canonical_revision"
@@ -133,13 +154,13 @@ async def test_an_acceptance_makes_the_revision_current_with_one_event(conn):
     ]
 
 
-async def test_when_the_event_fails_to_append_nothing_of_the_acceptance_remains(conn):
+async def test_when_the_record_fails_to_be_raised_nothing_of_the_acceptance_remains(conn):
     uid, srv = await revision(conn)
     request_id, _ = await request(conn, uid, srv)
     await conn.execute(
         "CREATE FUNCTION refuse() RETURNS trigger LANGUAGE plpgsql AS"
         " $$ BEGIN RAISE EXCEPTION 'injected'; END $$;"
-        " CREATE TRIGGER refuse BEFORE INSERT ON change_feed"
+        " CREATE TRIGGER refuse BEFORE INSERT ON handoff_record"
         " FOR EACH ROW EXECUTE FUNCTION refuse()"
     )
 
@@ -151,10 +172,9 @@ async def test_when_the_event_fails_to_append_nothing_of_the_acceptance_remains(
     assert await current(conn, uid) is None
 
 
-async def test_when_the_transaction_fails_after_the_acceptance_there_is_no_event(conn):
+async def test_when_the_transaction_fails_after_the_acceptance_no_record_is_raised(conn):
     uid, srv = await revision(conn)
     request_id, _ = await request(conn, uid, srv)
-    start = await feed.head(conn)
 
     with pytest.raises(ZeroDivisionError):
         async with conn.transaction():
@@ -164,19 +184,19 @@ async def test_when_the_transaction_fails_after_the_acceptance_there_is_no_event
     assert await outcomes(conn, request_id) == ("queued", "pending")
     assert await recorded(conn, srv) == []
     assert await current(conn, uid) is None
-    assert await events(conn, start) == []
+    assert await records(conn) == []
 
 
 async def test_a_resent_acceptance_changes_nothing(conn):
     uid, srv = await revision(conn)
     request_id = await run(conn, uid, srv)
-    start = await feed.head(conn)
+    before = await records(conn)
 
     assert not await succeed(conn, request_id)
 
     assert await recorded(conn, srv) == [crv(request_id)]
     assert await current(conn, uid) == crv(request_id)
-    assert await events(conn, start) == []
+    assert await raised(conn, before) == []
 
 
 @pytest.mark.parametrize("newer_first", [False, True])
@@ -190,9 +210,9 @@ async def test_the_newer_source_revision_is_current_whichever_result_arrives_fir
     seen = []
 
     for srv in order:
-        start = await feed.head(conn)
+        before = await records(conn)
         assert await succeed(conn, runs[srv])
-        seen.append(await events(conn, start))
+        seen.append(await raised(conn, before))
 
     assert await current(conn, uid) == crv(runs[new])
     assert await recorded(conn, old) == [crv(runs[old])]  # the late older one is still recorded
@@ -202,17 +222,17 @@ async def test_the_newer_source_revision_is_current_whichever_result_arrives_fir
 async def test_of_one_source_revision_the_higher_adoption_sequence_wins_and_a_tie_keeps(conn):
     uid, srv = await revision(conn)
     first = await run(conn, uid, srv, adoption_sequence=7)
-    start = await feed.head(conn)
+    before = await records(conn)
 
     higher = await run(conn, uid, srv, adoption_sequence=8)
-    after_higher = await events(conn, start)
-    start = await feed.head(conn)
+    after_higher = await raised(conn, before)
+    before = await records(conn)
     tie = await run(conn, uid, srv, adoption_sequence=8)
     lower = await run(conn, uid, srv, adoption_sequence=6)
 
-    assert after_higher == [("current_revision_changed", uid, "normal")]
+    assert after_higher == [(uid, crv(higher), "update")]
     assert await current(conn, uid) == crv(higher)
-    assert await events(conn, start) == []
+    assert await raised(conn, before) == []
     assert await recorded(conn, srv) == sorted(crv(r) for r in (first, higher, tie, lower))
 
 
@@ -220,30 +240,29 @@ async def test_a_late_success_of_a_deleted_document_forms_no_acceptance(conn):
     uid, srv = await revision(conn)
     request_id, _ = await request(conn, uid, srv)
     await conn.execute("UPDATE document SET deleted_at = now() WHERE document_uid = %s", (uid,))
-    start, before = await feed.head(conn), not_accepted("document_deleted")
+    before = not_accepted("document_deleted")
 
     assert await succeed(conn, request_id)
 
     assert await outcomes(conn, request_id) == ("succeeded", "pending")
     assert await recorded(conn, srv) == []
-    state = await feed.document_state(conn, uid, None)
-    assert state and state.status == "deleted"
-    assert await events(conn, start) == []
+    assert await current(conn, uid) is None
+    assert await records(conn) == []
     assert not_accepted("document_deleted") == before + 1
 
 
 async def test_a_success_without_a_candidate_forms_no_acceptance(conn):
     uid, srv = await revision(conn)
     request_id, _ = await request(conn, uid, srv)
-    start, before = await feed.head(conn), not_accepted("no_candidate")
+    before, counted = await records(conn), not_accepted("no_candidate")
 
     assert await succeed(conn, request_id, None)
 
     assert await outcomes(conn, request_id) == ("succeeded", "pending")
     assert await recorded(conn, srv) == []
     assert await current(conn, uid) is None
-    assert await events(conn, start) == []
-    assert not_accepted("no_candidate") == before + 1
+    assert await raised(conn, before) == []
+    assert not_accepted("no_candidate") == counted + 1
 
 
 @pytest.mark.parametrize("names", ["another document", "another revision"])
@@ -258,7 +277,7 @@ async def test_a_candidate_whose_ref_is_not_its_revision_s_key_forms_no_acceptan
         "another document": candidate(other, request_id),
         "another revision": candidate(uid, "req_" + "0" * 32),
     }[names]
-    start, before = await feed.head(conn), not_accepted("ref_mismatch")
+    before, counted = await records(conn), not_accepted("ref_mismatch")
 
     assert await succeed(conn, request_id, wrong)
 
@@ -266,8 +285,8 @@ async def test_a_candidate_whose_ref_is_not_its_revision_s_key_forms_no_acceptan
     assert await outcomes(conn, request_id) == ("succeeded", "pending")
     assert await recorded(conn, srv) == []
     assert await current(conn, uid) is None
-    assert await events(conn, start) == []
-    assert not_accepted("ref_mismatch") == before + 1
+    assert await raised(conn, before) == []
+    assert not_accepted("ref_mismatch") == counted + 1
 
 
 async def test_a_success_after_its_version_is_withdrawn_forms_no_acceptance(conn):
@@ -275,33 +294,38 @@ async def test_a_success_after_its_version_is_withdrawn_forms_no_acceptance(conn
     earlier = await run(conn, uid, srv, adopted_version="paper-pdf@2", adoption_sequence=8)
     late, _ = await request(conn, uid, srv, adopted_version="paper-pdf@2", adoption_sequence=9)
     await withdraw(conn, "paper-pdf@2")
-    start, before = await feed.head(conn), not_accepted("version_withdrawn")
+    before, counted = await records(conn), not_accepted("version_withdrawn")
 
     assert await succeed(conn, late)
 
     assert (await outcomes(conn, late))[0] == "succeeded"
     assert await recorded(conn, srv) == [crv(earlier)]
     assert await current(conn, uid) == crv(earlier)  # withdrawal moves no current revision
-    assert await events(conn, start) == []
-    assert not_accepted("version_withdrawn") == before + 1
+    assert await raised(conn, before) == []
+    assert not_accepted("version_withdrawn") == counted + 1
 
 
-async def test_a_platform_refresh_is_background_unless_it_replaces_a_withdrawn_version(conn):
+async def test_a_platform_refresh_is_bulk_unless_it_replaces_a_withdrawn_version(conn):
     refreshed, srv_r = await revision(conn)
     rolled_back, srv_b = await revision(conn)
     await run(conn, refreshed, srv_r, adopted_version="paper-pdf@1", adoption_sequence=7)
     await run(conn, rolled_back, srv_b, adopted_version="paper-pdf@2", adoption_sequence=8)
+    now = datetime.now(UTC)
+    for offer in await take(conn, now):  # written: a new write is offered as raised
+        await acknowledged(conn, offer, now)
     await withdraw(conn, "paper-pdf@2")
-    start = await feed.head(conn)
+    before = await records(conn)
 
-    for uid, srv in ((refreshed, srv_r), (rolled_back, srv_b)):
+    runs = [
         await run(
             conn, uid, srv, initiator="platform", adopted_version="paper-pdf@3", adoption_sequence=9
         )
+        for uid, srv in ((refreshed, srv_r), (rolled_back, srv_b))
+    ]
 
-    assert await events(conn, start) == [
-        ("current_revision_changed", refreshed, "background"),
-        ("current_revision_changed", rolled_back, "normal"),
+    assert await raised(conn, before) == [
+        (refreshed, crv(runs[0]), "bulk"),
+        (rolled_back, crv(runs[1]), "update"),
     ]
 
 

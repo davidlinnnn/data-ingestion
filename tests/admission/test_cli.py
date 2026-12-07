@@ -12,12 +12,14 @@ import socket
 import subprocess
 import sys
 import uuid
+from datetime import UTC, datetime
 from pathlib import Path
 
 import httpx
 import pytest
+from prometheus_client import REGISTRY
 
-from kp_admission import adoption, feed, serving
+from kp_admission import adoption, gauges, handoff, knowledge_profile
 from kp_admission.cli import JsonFormatter, main
 from tests.admission.support import request, resource, revision, runs
 
@@ -61,6 +63,7 @@ def api_env(dsn: str, port: int) -> dict[str, str]:
         "KP_AUTHZ_PROVIDER": "allow-all",
         "KP_DEPLOYMENT": "pilot",
         **S3,
+        "KP_HANDOFF_DECLARATIONS": "{}",
         "KP_AUTHZ_PEP_CREDENTIALS": json.dumps({hashlib.sha256(b"pep-1").hexdigest(): "wiki"}),
         "KP_CREDENTIALS": json.dumps(
             {
@@ -209,7 +212,6 @@ PIPELINE = {
 WIKI = {  # a projection's registration (§7.4)
     "pipeline_id": "kp-wiki",
     "track": "wiki",
-    "update_interval_s": 600,
     "wait_s": 1800,
     "removal_wait_s": 120,
     "write_window_s": 60,
@@ -236,6 +238,10 @@ WIKI = {  # a projection's registration (§7.4)
         ),
         ("KP_PIPELINES", "not json"),
         ("KP_PIPELINES", '{"d1": {"pipeline_id": "kp-canonicalization", "track": "canonical"}}'),
+        # Canonical processing's stages and deadlines (§7.3), each required of it.
+        ("KP_PIPELINES", json.dumps({"d1": PIPELINE | {"stages": None}})),
+        ("KP_PIPELINES", json.dumps({"d1": PIPELINE | {"start_deadline_s": None}})),
+        ("KP_PIPELINES", json.dumps({"d1": PIPELINE | {"update_interval_s": None}})),
         # Two credentials of one pipeline rotate; they must not disagree on its registration.
         ("KP_PIPELINES", json.dumps({"d1": PIPELINE, "d2": PIPELINE | {"stages": ["prepare"]}})),
         ("KP_PIPELINES", json.dumps({"d1": PIPELINE, "d2": PIPELINE | {"pipeline_id": "other"}})),
@@ -264,6 +270,10 @@ WIKI = {  # a projection's registration (§7.4)
         ("KP_ADMISSION_PUBLIC_URL", ""),
         ("KP_ADMISSION_PUBLIC_URL", "http://kp.example"),
         ("KP_ADMISSION_PUBLIC_URL", "https://kp.example/v1"),
+        ("KP_HANDOFF_DECLARATIONS", "not json"),
+        ("KP_HANDOFF_DECLARATIONS", '{"restore": -1}'),
+        ("KP_HANDOFF_DECLARATIONS", '{"retire": {"wiki": 0}}'),
+        ("KP_HANDOFF_DECLARATIONS", '{"rewind": 1}'),
     ],
 )
 def test_the_api_refuses_a_malformed_setting(monkeypatch, capsys, variable, value):
@@ -276,6 +286,29 @@ def test_the_api_refuses_a_malformed_setting(monkeypatch, capsys, variable, valu
 
     assert main(["api"]) == 2
     assert variable in capsys.readouterr().err
+
+
+@pytest.mark.network
+async def test_the_api_starts_with_a_projection_registered_by_its_handoff_values_only():
+    """A projection registers its id, track and the three values of §7.4; the stages and
+    deadlines of §7.3 are canonical processing's."""
+    port = free_port()
+    pipelines = {"d1": PIPELINE, "d2": WIKI}
+    api = role(
+        "api", api_env("host=127.0.0.1 port=9", port) | {"KP_PIPELINES": json.dumps(pipelines)}
+    )
+    try:
+        async with httpx.AsyncClient(base_url=f"http://127.0.0.1:{port}") as http:
+            for _ in range(100):
+                with contextlib.suppress(httpx.ConnectError):
+                    health = await http.get("/healthz")
+                    break
+                await asyncio.sleep(0.1)
+    finally:
+        api.send_signal(signal.SIGTERM)
+        api.wait(timeout=10)
+
+    assert health.status_code == 200
 
 
 @pytest.mark.network
@@ -397,45 +430,21 @@ async def test_the_adoption_commands_and_the_expiry_run_print_their_outcome(dsn,
 
 
 @pytest.mark.docker
-async def test_set_profile_and_feed_retention_are_one_shot_runs_that_print_json(conn, dsn):
+async def test_set_profile_is_a_one_shot_run_that_prints_json(conn, dsn):
     env = os.environ | {"KP_ADMISSION_DATABASE_URL": dsn}
-    runs_ = [
-        role(
-            "set-profile", env, "--tenant", "t1", "s1", "retrieval", "wiki", stdout=subprocess.PIPE
-        ),
-        role("feed-retention", env, stdout=subprocess.PIPE),
-    ]
-    outs = [json.loads(run.communicate(timeout=30)[0]) for run in runs_]
-
-    assert [run.returncode for run in runs_] == [0, 0]
-    assert await feed.profile(conn, "s1") == feed.Profile(
-        source_id="s1", projections=["retrieval", "wiki"], profile_seq=outs[0]["profile_seq"]
+    run = role(
+        "set-profile", env, "--tenant", "t1", "s1", "retrieval", "wiki", stdout=subprocess.PIPE
     )
-    assert outs[1] == {"created": [], "dropped": []}
+    out = json.loads(run.communicate(timeout=30)[0])
 
-
-@pytest.mark.docker
-async def test_writes_lost_applies_each_declared_event_once(conn, dsn):
-    """DR §5.6, K2: a Job of the deployment repo runs it with the event's number."""
-    await conn.execute(
-        "INSERT INTO build (projection, build_id, state) VALUES ('wiki', 'b1', 'serving')"
-    )
-    env = os.environ | {"KP_ADMISSION_DATABASE_URL": dsn}
-    outs = []
-    for event in ("2", "2", "1", "0"):
-        run = role("writes-lost", env, event, stdout=subprocess.PIPE)
-        printed = run.communicate(timeout=30)[0]
-        outs.append((json.loads(printed) if printed else None, run.returncode))
-
-    assert outs[:2] == [({"applied": True, "builds": 1}, 0), ({"applied": False, "builds": 0}, 0)]
-    assert outs[2:] == [(None, 1), (None, 2)]  # lower than applied; not a number from 1
-    assert await serving.writes_unrepaired(conn) == [("wiki", "b1")]
+    assert run.returncode == 0
+    cursor = await conn.execute("SELECT projections, profile_seq FROM source")
+    assert await cursor.fetchall() == [(["retrieval", "wiki"], out["profile_seq"])]
 
 
 @pytest.mark.docker
 @pytest.mark.network
-async def test_the_api_exports_the_feed_and_liveness_gauges_on_its_metrics_port(conn, dsn):
-    await feed.report_cursor(conn, "wiki", await feed.head(conn))
+async def test_the_api_exports_the_job_gauges_on_its_metrics_port(conn, dsn):
     await conn.execute(  # an enforce run's record (#98)
         "INSERT INTO job_gauge (name, label, value)"
         " VALUES ('kp_admission_deletions_unenforced', 'held', 2)"
@@ -443,10 +452,6 @@ async def test_the_api_exports_the_feed_and_liveness_gauges_on_its_metrics_port(
     await conn.execute(  # an apply-adoption run's record (#261)
         "INSERT INTO adoption_status (tenant_id, media_type, result, reason, since)"
         " VALUES ('t1', 'application/pdf', 'refused', 'version_withdrawn', now())"
-    )
-    await conn.execute(
-        "INSERT INTO build (projection, build_id, state, reported_at)"
-        " VALUES ('wiki', 'b1', 'serving', now() - interval '1 hour')"
     )
     port, metrics_port = free_port(), free_port()
     wiki = PIPELINE | WIKI
@@ -465,9 +470,6 @@ async def test_the_api_exports_the_feed_and_liveness_gauges_on_its_metrics_port(
         api.send_signal(signal.SIGTERM)
         api.wait(timeout=10)
 
-    assert 'kp_feed_consumer_lag_seconds{projection="wiki"} 0.0' in page
-    assert "kp_feed_oldest_xmin_age_seconds " in page
-    assert 'kp_serving_builds_without_liveness{projection="wiki"} 1.0' in page
     assert (
         'kp_admission_adoption_status{media_type="application/pdf",reason="version_withdrawn",'
         'result="refused"} 1.0'
@@ -525,14 +527,13 @@ async def test_apply_adoption_logs_one_line_per_media_type_and_fails_on_a_refusa
 
 @pytest.mark.docker
 async def test_enforce_and_scan_are_one_shot_runs_that_print_their_counts(conn, dsn):
-    """#98: the deployment repo's CronJobs; enforce reads KP_PIPELINES as the api does."""
+    """#98: the deployment repo's CronJobs; enforce needs KP_HANDOFF_DECLARATIONS only (#414)."""
     uid, srv = await revision(conn)
     await conn.execute(
         "UPDATE document SET latest_source_revision_id = %s WHERE document_uid = %s", (srv, uid)
     )
     await adoption.adopt(conn, tenant_id="t1", media_type="application/pdf", version="paper-pdf@1")
     env = os.environ | {"KP_ADMISSION_DATABASE_URL": dsn}
-    wiki = PIPELINE | WIKI
 
     def run(command: str, **more: str) -> tuple[int, object]:
         process = role(command, env | more, stdout=subprocess.PIPE)
@@ -541,11 +542,74 @@ async def test_enforce_and_scan_are_one_shot_runs_that_print_their_counts(conn, 
 
     assert run("scan") == (0, {"rerun": 1})
     assert run("scan") == (0, {})  # its request is active
-    assert run("enforce", KP_PIPELINES=json.dumps({"d1": wiki})) == (0, {})
-    assert run("enforce", KP_PIPELINES="[]") == (2, None)
-    no_handoff = PIPELINE | {"pipeline_id": "kp-wiki", "track": "wiki"}
-    assert run("enforce", KP_PIPELINES=json.dumps({"d1": no_handoff})) == (2, None)
-    assert run("enforce") == (2, None)  # unset: no liveness to suspend on
+    assert run("enforce", KP_HANDOFF_DECLARATIONS="{}") == (0, {})
+    assert run("enforce", KP_HANDOFF_DECLARATIONS='{"restore": 1}') == (0, {"suspended_restore": 0})
+    assert run("enforce") == (2, None)  # no declarations
+
+
+@pytest.mark.parametrize("command", ["api", "enforce", "declare"])
+def test_the_roles_of_the_handoff_refuse_to_start_without_its_declarations(
+    monkeypatch, capsys, command
+):
+    monkeypatch.setenv("KP_ADMISSION_DATABASE_URL", "host=127.0.0.1 port=9")
+    monkeypatch.setenv("KP_AUTHZ_PROVIDER", "allow-all")
+    monkeypatch.setenv("KP_DEPLOYMENT", "pilot")
+    monkeypatch.setenv("KP_PIPELINES", json.dumps({"d1": PIPELINE | WIKI}))
+    for name, setting in S3.items():
+        monkeypatch.setenv(name, setting)
+    monkeypatch.delenv("KP_HANDOFF_DECLARATIONS", raising=False)
+
+    assert main([command]) == 2
+    assert "KP_HANDOFF_DECLARATIONS is required" in capsys.readouterr().err
+
+
+def test_an_invalid_declaration_is_named_where_it_fails(monkeypatch, capsys):
+    monkeypatch.setenv("KP_ADMISSION_DATABASE_URL", "host=127.0.0.1 port=9")
+    monkeypatch.setenv("KP_HANDOFF_DECLARATIONS", '{"retire": {"wiki": "1"}}')
+
+    assert main(["declare"]) == 2
+    assert "KP_HANDOFF_DECLARATIONS is not valid at retire.wiki" in capsys.readouterr().err
+
+
+@pytest.mark.docker
+async def test_declare_applies_each_declaration_once_and_fails_on_what_it_refuses(conn, dsn):
+    """The CronJob of #412: one JSON line per declaration it applies or refuses; exit 1 when it
+    refuses one."""
+    env = os.environ | {"KP_ADMISSION_DATABASE_URL": dsn}
+
+    def run(declared: str) -> tuple[int, list[dict]]:
+        done = subprocess.run(
+            [sys.executable, "-m", "kp_admission.cli", "declare"],
+            env=env | {"KP_HANDOFF_DECLARATIONS": declared},
+            capture_output=True,
+            text=True,
+        )
+        return done.returncode, [json.loads(line) for line in done.stdout.splitlines()]
+
+    assert run('{"restore": 1}') == (
+        0,
+        [{"kind": "restore", "number": 1, "applied": True, "records": 0}],
+    )
+    assert run('{"restore": 1}') == (0, [])
+    stale = {"kind": "restore", "number": 0, "applied": False, "records": 0}
+    assert run('{"restore": 0}') == (1, [stale | {"reason": "DECLARATION_STALE"}])
+    wiki = {"projection": "wiki", "kind": "retire", "number": 1}
+    unknown = wiki | {"applied": False, "records": 0, "reason": "PROJECTION_UNKNOWN"}
+    assert run('{"restore": 1, "retire": {"wiki": 1}}') == (1, [unknown])
+    await knowledge_profile.set_profile(conn, tenant_id="t1", source_id="s1", projections=["wiki"])
+    named = wiki | {"applied": False, "records": 0, "reason": "PROFILE_NAMES_PROJECTION"}
+    assert run('{"restore": 1, "retire": {"wiki": 1}}') == (1, [named])
+    await handoff.projection_row(conn, "wiki", datetime.now(UTC))  # as its first call makes it
+    await knowledge_profile.set_profile(conn, tenant_id="t1", source_id="s1", projections=[])
+    started = datetime.now(UTC).timestamp()
+    applied = wiki | {"applied": True, "records": 0}
+    assert run('{"restore": 1, "retire": {"wiki": 1}}') == (0, [applied])
+    assert run("[]")[0] == 2
+    await gauges.observe(conn)
+    last = REGISTRY.get_sample_value(
+        "kp_admission_job_last_run_timestamp_seconds", {"job": "declare"}
+    )
+    assert last is not None and last >= started - 1
 
 
 def test_a_logged_exception_keeps_its_types_and_frames_and_drops_every_message():

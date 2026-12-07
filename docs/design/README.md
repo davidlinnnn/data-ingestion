@@ -2,6 +2,32 @@
 
 [Documentation guide](../README.md)
 
+## Reading order: the projection handoff
+
+The handoff between the platform and its projections is the design of
+[ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md)
+(ruled 2026-12-05 and 2026-12-06). Read in this order:
+
+1. [Projection owner guide](knowledge-platform-projection-owner-guide.md)
+   (zh-TW): part 1, the design in prose; part 2, the state machines of a
+   handoff record, an offer, the declarations and what a Source sees; part 3,
+   the SDK guide and the two example owners.
+2. [Admission specification](knowledge-platform-admission-spec.md) §7.4, the
+   contract: the record, the four calls, the declarations. Then the sections
+   that read the records: §5.5 (a request's rows), §7.1 (readiness), §8
+   (Source Deletion), and §5.9 (content reads).
+3. [ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md):
+   the rulings A to G, what they reverse and why, and what is open.
+   [ADR-0017](../adr/0017-source-visible-status-states-confirmed-facts.md)
+   for what a Source is shown.
+4. [`CONTEXT.md`](../../CONTEXT.md): Handoff Record, Offer, Confirmation,
+   Acknowledgement, Reset, Redo.
+
+Built on 2026-12-07: #412 (the platform's records, calls and declarations),
+#413 (the SDK's client), #414 (readiness, the deletion judgment and the
+reference projection on the records) and #415 (removal of the protocol built
+before ADR-0018).
+
 ## Index
 
 Which document to read. Decisions are made on the
@@ -12,8 +38,8 @@ four kinds, and says which in a status line at its top:
 - **Contract**: what implementers build from. Kept up to date when a decision changes.
 - **Design result**: the outcome of a closed design ticket. Not revised for later
   decisions unless a dated note in the text says so.
-- **Design record**: round-by-round notes that keep superseded text in place. Read
-  the contract instead.
+- **Design record**: round-by-round notes of the decisions in force and their reasons;
+  a replaced decision is deleted or rewritten. Read the contract instead.
 - **Notes**: standing notes, added to over time.
 
 | Document | Kind | Ticket | Covers |
@@ -22,7 +48,7 @@ four kinds, and says which in a status line at its top:
 | [Document submission guide](knowledge-platform-file-upload.md) (zh-TW) | Contract companion | #96, #194, #184 | The one document to read on how a Source hands documents to the platform: design and decisions, why the API has these calls, architecture and sequence diagrams, failure table, quick start and field tables for Source developers, deployment needs for DevOps, implementation status, the large-file assessment |
 | [Admission design notes](knowledge-platform-admission.md) | Design record | #31 | Rounds 1–5 and their reasons |
 | [Authorization](knowledge-platform-authorization.md) | Design result | #85 | Decision interface, model and pilot provider |
-| [Projection owner guide](knowledge-platform-projection-owner-guide.md) (zh-TW) | Contract companion | #416; built by #412–#415 | The one document a projection owner reads on the handoff of [ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md) (specified in the specification's §7.4, not built): the design, its state machines with the specification's sentences, the SDK `kp_sdk.handoff` with the two example owners and the in-memory platform, the names that differ between the SDK and the specification, and what waits for which ticket. It states no contract of its own: the specification wins. First version; the guide withdrawn on 2026-12-06 is linked from its head |
+| [Projection owner guide](knowledge-platform-projection-owner-guide.md) (zh-TW) | Contract companion | #416; built by #412–#415 | The one document a projection owner reads on the handoff of [ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md) (specified in the specification's §7.4; the platform's side is built, #412, the SDK's client, #413, readiness and the deletion judgment on the records, #414, and the protocol before ADR-0018 removed, #415): the design, its state machines with the specification's sentences, the SDK `kp_sdk.handoff` with the two example owners, the reference projection and the in-memory platform, what to watch when reading the Canonical content, the names that differ between the SDK and the specification, and what waits for which ticket. It states no contract of its own: the specification wins. In line with #412 to #415 since 2026-12-07; the guide withdrawn on 2026-12-06 is linked from its head |
 | [Projection SDK start](knowledge-platform-projection-sdk-start.md) (zh-TW) | Notes | #407 | Moved into the projection owner guide's third part on 2026-12-06 (#416); the page is a pointer |
 | [Authorization guide](knowledge-platform-authorization-guide.md) (zh-TW) | Contract | #204, #114, #127 | The authz API contract; system diagram with the provider options; sequence diagrams for ingestion, Retrieval and LLM-Wiki; guide for PEP implementers and operators |
 | [Canonical content specification](knowledge-platform-canonical-content-spec.md) | Contract | #81, #316; read by #268 | The content object of a Canonical Revision, one schema for every source format (paper PDF built; Markdown specified, its mapper is #346): fields, blocks and Markdown, enrichments and tables, references and the artifact manifest, validation, schema and mapper versions |
@@ -142,7 +168,7 @@ platform capability or implementation readiness.
 
 [Knowledge Platform admission design notes](knowledge-platform-admission.md)
 record the #31 admission decisions (rounds 1–5) and their reasons, including the
-direct-upload direction and Valet Key principle. The
+upload path through the platform API. The
 [admission specification](knowledge-platform-admission-spec.md) states the
 current contract for implementers: API, admission rules, status, Source
 Deletion, dispatch, limits and validation. Its rules are modelled in the
@@ -181,10 +207,8 @@ design result above keeps the decisions and their reasons.
 The canonical consumption and publication record (#55 decisions A–E, G1–G9, J1,
 K1–K2) was deleted on 2026-12-06: its handoff rules are replaced by
 [ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md)
-and the specification's §7.4 (not built), and the documents of a replaced
-decision are not kept in the tree. [Its last text](https://github.com/davidlinnnn/data-ingestion/blob/3c264f06c0ee40b0e96de4be2de38cdef91a8a2f/docs/design/knowledge-platform-canonical-consumption.md) is what a "DR §"
-citation means in the code and tests of the protocol as built, until #415
-removes them.
+and the specification's §7.4, and the documents of a replaced decision are not
+kept in the tree.
 
 [Data-security governance](knowledge-platform-data-security.md) records the #87
 decisions (rounds A–G): the company classification mapped with no classification

@@ -1,19 +1,16 @@
 """Source Deletion (admission spec §5.8, §8): the DELETE call applies the deletion in the
-transaction that records it, and the enforce CronJob judges it enforced (C3 of the canonical
-consumption DR)."""
+transaction that records it, and the enforce CronJob judges it enforced."""
 
 import logging
 import uuid
 from collections import Counter
-from collections.abc import Mapping
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from psycopg import AsyncConnection
 from psycopg.types.json import Jsonb
 
-from kp_admission import feed, gauges, handoff, serving
-from kp_admission.reports import Pipeline
+from kp_admission import gauges, handoff, handoff_declare
 from kp_admission.requests import ERROR_DOMAIN
 
 TARGET = timedelta(minutes=10)  # spec §11's enforced target; #56 sets the cleanup time limit
@@ -91,14 +88,6 @@ async def delete(
         await handoff.raise_document(conn, uid, datetime.now(UTC))
         ended = [r for (r,) in await (await conn.execute(_UNSTARTED, (uid,))).fetchall()]
         await end_unstarted(conn, ended)
-        await feed.append(
-            conn,
-            "document_deleted",
-            tenant_id=tenant_id,
-            source_id=source_id,
-            document_uid=uid,
-            priority="narrowing",
-        )
     log.info(
         "deletion applied",
         extra={"correlation": {"request_id": request_id, "document_uid": uid,
@@ -118,83 +107,66 @@ def _view(request_id: str, state: str) -> dict[str, Any]:
     return {"request_id": request_id, "kind": "delete", "state": state}
 
 
-async def enforce(
-    conn: AsyncConnection, pipelines: Mapping[str, Pipeline], now: datetime
-) -> Counter[str]:
-    """One run of the enforcement judgment, on an autocommit connection: each applied deletion
-    becomes `enforced` once no Build that is not retired holds an included or pending fact of its
-    Document (C3). It judges none while a Build lacks liveness (R-c), while a Build has not
-    repaired the last loss of committed writes, or within the longest projection update interval
-    after its declaration (K2). `pipelines` are the registered ones by track. Records the
+async def enforce(conn: AsyncConnection, now: datetime, restore: int) -> Counter[str]:
+    """One run of the enforcement judgment (§8) on an autocommit connection: each applied
+    deletion becomes `enforced` once no handoff record of its Document, for any projection, is
+    possibly held (§7.4), read with the Document locked as a confirmation locks it. Records the
     kp_admission_deletions_unenforced gauge and returns how many deletions went each way:
-    enforced, held, or suspended with its reason."""
-    judged: Counter[str] = Counter()
-    suspended = await _suspended(conn, pipelines, now)
+    enforced or held. While `restore`, KP_HANDOFF_DECLARATIONS's, is above the restore the
+    database applied, it judges none, clears the gauge's series, marks the run, and returns how
+    many it left as suspended_restore, 0 included."""
     cursor = await conn.execute(
         "SELECT r.request_id, r.document_uid, d.deleted_at FROM request r"
         " JOIN document d ON d.document_uid = r.document_uid"
         " WHERE r.kind = 'delete' AND r.state = 'applied' ORDER BY d.deleted_at"
     )
+    applied = await cursor.fetchall()
+    if await handoff_declare.restore_pending(conn, restore):
+        log.warning(
+            "enforcement judgment stopped: a declared restore is not applied",
+            extra={"correlation": {"restore": restore, "deletions": len(applied)}},
+        )
+        # A finished run: its timestamp moves, and no reason is shown for what it did not judge.
+        await gauges.record(conn, "enforce", {"kp_admission_deletions_unenforced": {}})
+        return Counter({"suspended_restore": len(applied)})
+    judged: Counter[str] = Counter()
     overdue: Counter[str] = Counter()
-    for request_id, uid, applied_at in await cursor.fetchall():
-        holders: list[tuple[str, str, str, str]] = []
-        if suspended:
-            judged[f"suspended_{suspended}"] += 1
-            reason = suspended
-        else:
-            # The Document lock first, as registration takes it (#252): a registration either
-            # committed its pending fact before this read, or it meets the deletion and is refused.
-            async with conn.transaction():
+    for request_id, uid, applied_at in applied:
+        async with conn.transaction():
+            # A statement of its own: one that waits for the lock reads rows as of its start.
+            await conn.execute("SELECT 1 FROM document WHERE document_uid = %s FOR UPDATE", (uid,))
+            holders = await handoff.holders(conn, uid, now)
+            if not holders:
                 await conn.execute(
-                    "SELECT 1 FROM document WHERE document_uid = %s FOR UPDATE", (uid,)
+                    "UPDATE request SET state = 'enforced', terminal_at = now(),"
+                    " updated_at = now() WHERE request_id = %s AND state = 'applied'",
+                    (request_id,),
                 )
-                if holders := await serving.held(conn, uid):
-                    reason = "held"
-                else:
-                    await conn.execute(
-                        "UPDATE request SET state = 'enforced', terminal_at = now(),"
-                        " updated_at = now() WHERE request_id = %s AND state = 'applied'",
-                        (request_id,),
-                    )
-                    reason = "enforced"
-            judged[reason] += 1
-            if reason == "enforced":
-                log.info(
-                    "deletion enforced",
-                    extra={"correlation": {"request_id": request_id, "document_uid": uid}},
-                )
-                continue
+        if not holders:
+            judged["enforced"] += 1
+            log.info(
+                "deletion enforced",
+                extra={"correlation": {"request_id": request_id, "document_uid": uid}},
+            )
+            continue
+        judged["held"] += 1
         if now - applied_at > TARGET:
+            # Counted once, by the first reason that holds: a silent projection, a reset, held.
+            silent, reset = (any(h[k] for h in holders) for k in ("silent", "reset"))
+            reason = "silent" if silent else "reset" if reset else "held"
             overdue[reason] += 1
-            if reason == "held":  # the alert's cause: which projection still serves it
-                log.warning(
-                    "deletion past its target, still held",
-                    extra={"correlation": {"request_id": request_id, "document_uid": uid,
-                                           "held_by": sorted({(p, b) for p, b, *_ in holders})}},
-                )  # fmt: skip
+            log.warning(  # the alert's cause: which projections still hold it
+                "deletion past its target, still held",
+                extra={"correlation": {"request_id": request_id, "document_uid": uid,
+                                       "reason": reason,
+                                       "held_by": sorted({h["projection"] for h in holders})}},
+            )  # fmt: skip
     await gauges.record(
         conn,
         "enforce",
         {"kp_admission_deletions_unenforced": {r: float(overdue[r]) for r in REASONS}},
     )
-    if suspended:
-        log.warning("enforcement judgment suspended: %s", suspended)
     return judged
 
 
-REASONS = ("held", "liveness", "writes_lost")
-
-
-async def _suspended(
-    conn: AsyncConnection, pipelines: Mapping[str, Pipeline], now: datetime
-) -> str | None:
-    if await serving.silent(conn, pipelines, now):
-        return "liveness"
-    if await serving.writes_unrepaired(conn):
-        return "writes_lost"
-    declared = await serving.writes_lost_at(conn)
-    intervals = [p.update_interval_s for track, p in pipelines.items() if track != "canonical"]
-    # A Build the restore erased reports again within its own interval, starting unrepaired.
-    if declared and now < declared + timedelta(seconds=max(intervals, default=0)):
-        return "writes_lost"
-    return None
+REASONS = ("held", "silent", "reset")

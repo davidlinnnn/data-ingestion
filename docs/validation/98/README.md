@@ -1,5 +1,8 @@
 # #98: time to `applied` and `enforced` for Source Deletion
 
+The script reruns only on a checkout before #414, which replaced the code it imports; this record
+stays as evidence.
+
 [timing.py](timing.py) ran on 2026-11-24 on a Mac, with PostgreSQL 17.10 in Docker Desktop and the
 platform API in process. The pool had 5 connections, as the `api` role's does. 1001 accepted
 Documents were each included by one serving Build of `retrieval`. The script deleted 500 of

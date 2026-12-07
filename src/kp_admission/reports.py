@@ -82,11 +82,11 @@ async def take(conn: AsyncConnection, pipeline: Pipeline, report: Report) -> Tak
     from another attempt, with the current position. `no_attempt` while the dispatcher has not
     recorded the attempt: the sender retries. `bad_stage` for a stage the pipeline did not
     register."""
-    if report.stage not in pipeline.stages:
+    stages = pipeline.stages
+    assert stages  # canonical processing's, which registers them
+    if report.stage not in stages:
         return _logged(pipeline, report, Taken("bad_stage"))
-    ends = report.state == "failed" or (
-        report.state == "succeeded" and report.stage == pipeline.stages[-1]
-    )
+    ends = report.state == "failed" or (report.state == "succeeded" and report.stage == stages[-1])
     async with conn.transaction():
         if ends:
             await lock_document(conn, report.request_id)

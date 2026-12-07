@@ -153,8 +153,9 @@ async def run_chunk(input: ChunkInput, ports: Ports, runtime: Runtime) -> None:
     limit request_cap.per_planned_request x (the plan's chunk and overview requests) +
     request_cap.extra.
 
-    A chain that ended with MODEL_REFUSAL, EMPTY_OUTPUT or SCHEMA_INVALID writes {"failed":
-    reason} with the steps and responses instead; one that ended with SERVICE_UNAVAILABLE raises
+    A chain that ended with MODEL_REFUSAL, EMPTY_OUTPUT or SCHEMA_INVALID, or a request the
+    package would not send (REQUEST_SIZE_EXCEEDED, #441), writes {"failed": reason} with the steps
+    and responses instead; one that ended with SERVICE_UNAVAILABLE raises
     NoAnswer, so that Temporal retries the Activity, and writes nothing.
 
     Errors: Sends.send's; the excerpt missing, integrity SECTIONS_MISSING; any other exception

@@ -42,7 +42,7 @@ class PlatformError(Exception):
         super().__init__(f"{status} {reason}: {message} (trace_id {trace_id})")
         self.status, self.reason, self.message, self.trace_id = status, reason, message, trace_id
         self.items = items
-        self.metadata = metadata or {}  # the ErrorInfo's, such as the failed `gate` (§7.4)
+        self.metadata = metadata or {}  # the ErrorInfo's
 
 
 class Client:

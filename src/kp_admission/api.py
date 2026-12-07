@@ -4,15 +4,13 @@ the PEPs outside this process, open only to registered PEP service identities; u
 only to registered credentials (§7), the Resource registration of a Source (#114, authorization
 design §6.1) and its batches: declare, finalize and get_batch (#96, admission spec §5.1, §5.3,
 §5.4), and its requests and Documents with their status (#97, admission spec §5.5–§5.7); under
-/read/v1/ the governed read API (#126, canonical consumption DR §3): the Change Feed, cursors,
-Document state and bootstrap listings that kp_admission.feed describes, open only to the same
-registered service identities as the authz API; and under /report/v1/ the status report intake
-(#97, admission spec §7.3) and the projections' reports (#252, §7.4) with their repair views
-(#260), open only to the registered
-pipelines; under /handoff/v1/ the projections' handoff calls take, working, confirm and report
-(#412, admission spec §7.4), open only to the registered projection pipelines. Each has its own
-prefix
-because /v1/ is the Source-facing surface that an ingress exposes.
+/read/v1/ the Canonical content and artifact reads (#268, admission spec §5.9), open only to the
+same registered service identities as the authz API; and under /report/v1/ the status report intake
+(#97, admission spec §7.3), open only to the registered pipelines; under /handoff/v1/ the
+projections' handoff calls take, working, confirm and report, their teams' Reset and Redo
+declarations and their summary (#412, admission spec §7.4), open only to the registered
+projection pipelines and 503 while a declared restore is not applied.
+Each has its own prefix because /v1/ is the Source-facing surface that an ingress exposes.
 
 Every request has a trace id (admission spec §4): the trace id of its `traceparent` header, or a
 generated one when the header is absent or invalid. Every response returns it in X-Trace-Id and
@@ -32,8 +30,7 @@ conventions:
 - `kp_admission_items_total` (count) of the batch items decided, by `operation` (declare,
   finalize), `status` (declared, unchanged, queued, rejected) and `reason`, a rejection's reason
   code (admission spec §12), empty otherwise.
-- kp_admission.feed's gauges, kp_admission.serving's counters, histogram and gauge (#252,
-  #260), and kp_admission.handoff's counters (#412).
+- kp_admission.handoff's counters (#412).
 """
 
 import hashlib
@@ -67,11 +64,10 @@ from kp_admission import (
     batches,
     content,
     deletion,
-    feed,
     handoff,
+    handoff_declare,
     reports,
     resources,
-    serving,
     status,
     uploads,
 )
@@ -269,15 +265,6 @@ class DocumentList(BaseModel):
     next_page_token: str = ""  # empty on the last page (AIP-158)
 
 
-class CursorReport(BaseModel):
-    cursor: str
-
-
-class FeedPage(BaseModel):
-    events: list[feed.Event]
-    next_cursor: str
-
-
 class TakeBody(BaseModel, extra="forbid"):
     limit: int = Field(ge=1, le=1000, strict=True)
 
@@ -288,6 +275,10 @@ class WorkingBody(BaseModel, extra="forbid"):
 
 class ConfirmBody(BaseModel, extra="forbid"):
     tokens: list[handoff.Token] = Field(min_length=1, max_length=1000)
+
+
+class DeclarationBody(BaseModel, extra="forbid"):
+    number: int = Field(ge=1, strict=True)
 
 
 class ReportBody(BaseModel, extra="forbid"):
@@ -305,18 +296,6 @@ class Answers(BaseModel):
 class Results(BaseModel):
     results: list[handoff.Result]
 
-
-class SourceList(BaseModel):
-    source_ids: list[str]
-
-
-class DocumentPage(BaseModel):
-    document_uids: list[str]
-    next_after: str | None  # null on the last page
-
-
-_Limit = Annotated[int, Query(ge=1, le=1000)]
-_BuildId = Annotated[str, Path(min_length=1, max_length=128)]  # the owner's choice
 
 Key = Annotated[
     str, Path(min_length=1, max_length=200, description="The Source's own key, URL-encoded")
@@ -477,6 +456,7 @@ def app(
     pool: AsyncConnectionPool[Any],
     intake: batches.Intake,
     pipelines: Mapping[str, reports.Pipeline] = MappingProxyType({}),
+    restore: int = 0,
 ) -> FastAPI:
     """`peps` maps the SHA-256 hex digest of each registered PEP credential to the PEP's service
     identity, `credentials` that of each Source and client credential to it. A call under /authz/
@@ -489,14 +469,16 @@ def app(
     register is 404, a credential without the scope an operation needs 403, and a client
     credential holds none. A batch is the Source's own too: another Source's is 404.
 
-    Under /read/v1/ a registered PEP reads the Change Feed and reports only its own cursor.
+    Under /read/v1/ a registered PEP reads Canonical content and artifacts.
 
     `pipelines` maps that of each reporter's service credential to its registration (#97); under
-    /report/v1/ only those reach a route. The `canonical` one reports a request's status, and
-    every other one, a projection named by its track, its Builds (#252, admission spec §7.4).
+    /report/v1/ only those reach a route, and only the `canonical` one reports a request's
+    status; every other one is a projection, named by its track (admission spec §7.4).
     Under /handoff/v1/ a projection's pipeline takes, confirms and reports its offers (#412,
     §7.4); canonical processing's is 403, and a token the platform did not sign for the calling
-    projection fails the whole call with 400."""
+    projection fails the whole call with 400. Its team declares a Reset or a Redo and reads its
+    summary there. While `restore`, KP_HANDOFF_DECLARATIONS's, is above the restore the database
+    applied, every /handoff/v1/ call is 503."""
     traced = {"headers": {"X-Trace-Id": {"description": "trace_id", "schema": {"type": "string"}}}}
     error = traced | {"model": ErrorResponse}
     errors = error | {"description": "400 INVALID_ARGUMENT or 401 UNAUTHENTICATED"}
@@ -804,104 +786,6 @@ def app(
         assert taken.position
         return JSONResponse(taken.position.model_dump(), 409)
 
-    def calling_projection() -> str:
-        """The calling projection: its pipeline's track (admission spec §7.4)."""
-        track = pipeline_of[_request.get()["pipeline"]].track
-        if track == "canonical":
-            raise Refused(
-                403, "PERMISSION_DENIED", "PERMISSION_DENIED", "Only projections report Builds."
-            )
-        return track
-
-    @report.get("/builds", response_model=serving.BuildList)
-    async def list_builds() -> JSONResponse:
-        """The projection's Builds read back, after its own database was lost or restored."""
-        name = calling_projection()
-        async with pool.connection() as conn:
-            listed = await serving.builds(conn, name)
-        return JSONResponse(listed.model_dump(mode="json"))
-
-    @report.put("/builds/{build_id}", response_model=serving.BuildAnswer)
-    async def report_build_state(build_id: _BuildId, body: serving.BuildReport) -> JSONResponse:
-        """A Build's state (DR §4, D2); a switch failing a gate is 409 GATE_FAILED."""
-        name = calling_projection()
-        async with pool.connection() as conn:
-            interval = by_track[name].update_interval_s
-            answer, changed = await serving.report_build(conn, name, build_id, body, interval)
-            # shortcut: a switch, or a resent one, refreshes every Document of both Builds inside
-            # the request, move the fan-out to a worker when #99 measures it near a call's timeout.
-            await status.refresh_builds(conn, name, changed)
-        return JSONResponse(answer.model_dump(mode="json"))
-
-    @report.put("/sources/{source_id}/backfill", status_code=204, response_class=Response)
-    async def report_backfill(
-        source_id: Annotated[str, Path(max_length=64)], body: serving.Backfill
-    ) -> None:
-        """The projection's backfill of the Source is complete at profile_seq (DR B1)."""
-        name = calling_projection()
-        async with pool.connection() as conn:
-            await serving.report_backfill(conn, name, source_id, body.profile_seq)
-            # shortcut: refreshes every Document of the Source inside the request, move the
-            # fan-out to a worker when #99 measures it near a call's timeout.
-            await status.refresh_source(conn, source_id)
-
-    @report.post("/builds/{build_id}/registrations", response_model=serving.Answer)
-    async def register_facts(build_id: _BuildId, body: serving.Registrations) -> JSONResponse:
-        """`pending` facts before a store write, all or none, after the B5 check (DR §5.2);
-        409 SUPERSEDED: drop the result, do not write."""
-        name = calling_projection()
-        async with pool.connection() as conn:
-            answer = await serving.register(conn, name, build_id, body.facts)
-        return JSONResponse(answer.model_dump(mode="json"))
-
-    @report.post("/builds/{build_id}/heartbeats", response_model=serving.Answer)
-    async def report_heartbeat(build_id: _BuildId, body: serving.Heartbeat) -> JSONResponse:
-        """The Build's count and digest (DR §5.5); a mismatch asks for a repair view."""
-        name = calling_projection()
-        async with pool.connection() as conn:
-            answer = await serving.heartbeat(conn, name, build_id, body)
-        return JSONResponse(answer.model_dump(mode="json"))
-
-    @report.put(
-        "/builds/{build_id}/repair-views/{view_id}/pages/{page}", response_model=serving.ViewAnswer
-    )
-    async def report_repair_view(
-        build_id: _BuildId,
-        view_id: Annotated[str, Path(min_length=1, max_length=64)],
-        page: Annotated[int, Path(ge=1)],
-        body: serving.ViewPage,
-    ) -> JSONResponse:
-        """A page of the Build's repair view (DR §5.4); the last one to arrive replaces the
-        mirror. 409 VIEW_DISCARDED: capture a fresh view, unless `superseded`."""
-        name = calling_projection()
-        async with pool.connection() as conn:
-            answer, installed = await serving.repair_view(conn, name, build_id, view_id, page, body)
-            if installed:
-                # shortcut: refreshes every Document of the Build inside the request, move the
-                # fan-out to a worker when #99 measures it near a call's timeout.
-                await status.refresh_builds(conn, name, [build_id])
-        return JSONResponse(answer.model_dump(mode="json"))
-
-    @report.post("/builds/{build_id}/status-reports", status_code=202)
-    async def report_projection_status(build_id: _BuildId, body: serving.AttemptReport) -> Response:
-        """A status report of the projection's attempt for a Document's Canonical Revision in
-        the Build (admission spec §7.4): 409 with the current position when out of order."""
-        name = calling_projection()
-        async with pool.connection() as conn:
-            taken = await serving.take_attempt(conn, by_track[name], build_id, body)
-        if isinstance(taken, serving.AttemptPosition):
-            return JSONResponse(taken.model_dump(), 409)
-        return Response(status_code=202 if taken == "recorded" else 200)
-
-    @report.post("/builds/{build_id}/facts", response_model=serving.FactsAnswer)
-    async def report_serving_facts(build_id: _BuildId, body: serving.ServingFacts) -> JSONResponse:
-        """`included` and `removed` facts (DR §5.1); a fenced one is listed and not taken."""
-        name = calling_projection()
-        async with pool.connection() as conn:
-            answer = await serving.report_facts(conn, name, build_id, body.facts)
-            await status.refresh(conn, sorted({f.document_uid for f in body.facts}))
-        return JSONResponse(answer.model_dump(mode="json"))
-
     def calling_pipeline() -> reports.Pipeline:
         """The calling projection's registration (admission spec §7.4)."""
         pipeline = pipeline_of[_request.get()["pipeline"]]
@@ -911,10 +795,18 @@ def app(
             )
         return pipeline
 
+    async def restored() -> None:
+        """503 while the declared restore of the platform's database is not applied (§7.4)."""
+        async with pool.connection() as conn:
+            if await handoff_declare.restore_pending(conn, restore):
+                raise Refused(
+                    503, "UNAVAILABLE", "UNAVAILABLE", "A declared restore is not applied yet."
+                )
+
     handing_off = APIRouter(
         prefix="/handoff/v1",
-        # A dependency: the caller is judged before its body, so canonical processing gets 403.
-        dependencies=[*declared, Depends(calling_pipeline)],
+        # Dependencies: the caller is judged before its body, so canonical processing gets 403.
+        dependencies=[*declared, Depends(calling_pipeline), Depends(restored)],
         responses={
             "4XX": error | {"description": "400, 401 or 403"},
             "503": error | {"description": "UNAVAILABLE: retry"},
@@ -958,87 +850,49 @@ def app(
     ) -> JSONResponse:
         """done, skipped or failed per token (§7.4 Reports)."""
         async with pool.connection() as conn:
-            results = await handoff.report(conn, pipeline, body.items, datetime.now(UTC))
+            results, recompute = await handoff.report(conn, pipeline, body.items, datetime.now(UTC))
+            # shortcut: up to 1000 Documents recomputed inside the call, one transaction each
+            # (about 1-3 s); move them to a queue when #99 measures a report near its timeout.
+            await status.refresh(conn, recompute)
         return JSONResponse({"results": [r.model_dump(exclude_none=True) for r in results]})
+
+    @handing_off.post("/resets", name="declare_reset", response_model=handoff_declare.Applied)
+    async def declare_reset(
+        body: DeclarationBody, pipeline: Annotated[reports.Pipeline, Depends(calling_pipeline)]
+    ) -> handoff_declare.Applied:
+        """A Reset of the projection (§7.4 Declarations); a lower number is 409."""
+        async with pool.connection() as conn:
+            return await handoff_declare.reset(conn, pipeline.track, body.number, datetime.now(UTC))
+
+    @handing_off.post("/redos", name="declare_redo", response_model=handoff_declare.Applied)
+    async def declare_redo(
+        body: DeclarationBody, pipeline: Annotated[reports.Pipeline, Depends(calling_pipeline)]
+    ) -> handoff_declare.Applied:
+        """A Redo of the projection (§7.4 Declarations); a lower number is 409."""
+        async with pool.connection() as conn:
+            return await handoff_declare.redo(conn, pipeline.track, body.number, datetime.now(UTC))
+
+    @handing_off.get("/summary", name="get_summary", response_model=handoff_declare.Summary)
+    async def get_summary(
+        pipeline: Annotated[reports.Pipeline, Depends(calling_pipeline)],
+    ) -> handoff_declare.Summary:
+        """What the projection is owed, raising, pending and declared (§7.4); changes nothing."""
+        async with pool.connection() as conn:
+            return await handoff_declare.summary(conn, pipeline, datetime.now(UTC))
 
     read = APIRouter(
         prefix="/read/v1",
         dependencies=declared,
         responses={
             "200": traced,
-            "4XX": error | {"description": "400, 401, 403, 404, 409 or 410"},
+            "4XX": error | {"description": "400, 401, 404 or 410"},
             "503": error
             | {
-                "description": "STATE_BEHIND, STORAGE_UNAVAILABLE or UNAVAILABLE: retry;"
+                "description": "STORAGE_UNAVAILABLE or UNAVAILABLE: retry;"
                 " CONTENT_MISSING: storage lost the object, no retry repairs it"
             },
         },
     )
-
-    @read.get("/feed", response_model=FeedPage, response_model_exclude_none=True)
-    async def read_feed(cursor: str | None = None, limit: _Limit = 100) -> FeedPage:
-        """Without a cursor: no events and the position to start from before enumerating
-        Documents (A4). An expired cursor is 410 CURSOR_EXPIRED: bootstrap again."""
-        async with pool.connection() as conn:
-            if cursor is None:
-                return FeedPage(events=[], next_cursor=await feed.head(conn))
-            try:
-                events, next_cursor = await feed.read(conn, cursor, limit)
-            except ValueError:
-                raise _invalid("cursor: not a feed position") from None
-            except feed.CursorExpired:
-                raise Refused(
-                    410,
-                    "FAILED_PRECONDITION",
-                    "CURSOR_EXPIRED",
-                    "Retention dropped entries after this cursor.",
-                ) from None
-        return FeedPage(events=events, next_cursor=next_cursor)
-
-    @read.put("/consumers/{projection}/cursor", status_code=204, response_class=Response)
-    async def report_cursor(projection: str, body: CursorReport) -> None:
-        """Only forward: a step back is 409 CURSOR_BACKWARDS with the platform's cursor, which
-        wins (A3)."""
-        if projection != _request.get()["pep"]:
-            raise Refused(
-                403,
-                "PERMISSION_DENIED",
-                "PERMISSION_DENIED",
-                "A projection reports only its own cursor.",
-            )
-        async with pool.connection() as conn:
-            try:
-                await feed.report_cursor(conn, projection, body.cursor)
-            except ValueError:
-                raise _invalid("cursor: not a position of the feed") from None
-            except feed.Backwards as backwards:
-                raise Refused(
-                    409,
-                    "FAILED_PRECONDITION",
-                    "CURSOR_BACKWARDS",
-                    "The cursor only moves forward.",
-                    {"cursor": backwards.position},
-                ) from None
-
-    @read.get("/documents/{document_uid}/state", response_model=feed.State)
-    async def document_state(document_uid: str, at_least: str | None = None) -> feed.State:
-        """At least as new as at_least, else 503 STATE_BEHIND to retry (A6); a deleted Document
-        answers `deleted` (A4 R-a), a uid the platform never had 404."""
-        async with pool.connection() as conn:
-            try:
-                state = await feed.document_state(conn, document_uid, at_least)
-            except ValueError:
-                raise _invalid("at_least: not a feed position") from None
-            except feed.Behind:
-                raise Refused(
-                    503,
-                    "UNAVAILABLE",
-                    "STATE_BEHIND",
-                    "The state does not include at_least yet; retry.",
-                ) from None
-        if state is None:
-            raise Refused(404, "NOT_FOUND", "DOCUMENT_NOT_FOUND", "No such Document.")
-        return state
 
     gone = error | {"description": "DOCUMENT_DELETED, or CONTENT_NOT_RETAINED once purged"}
 
@@ -1075,27 +929,6 @@ def app(
                 pool, intake.store, document_uid, canonical_revision_id, reference
             )
         )
-
-    @read.get("/sources", response_model=SourceList)
-    async def list_sources() -> SourceList:
-        async with pool.connection() as conn:
-            return SourceList(source_ids=await feed.list_sources(conn))
-
-    @read.get("/sources/{source_id}/profile", response_model=feed.Profile)
-    async def source_profile(source_id: str) -> feed.Profile:
-        async with pool.connection() as conn:
-            if found := await feed.profile(conn, source_id):
-                return found
-        raise Refused(404, "NOT_FOUND", "SOURCE_NOT_FOUND", "No such Source.")
-
-    @read.get("/sources/{source_id}/documents", response_model=DocumentPage)
-    async def list_documents(
-        source_id: str, after: str | None = None, limit: _Limit = 100
-    ) -> DocumentPage:
-        """The Source's Documents that are not deleted, by uid after `after`."""
-        async with pool.connection() as conn:
-            uids = await feed.list_documents(conn, source_id, after, limit)
-        return DocumentPage(document_uids=uids, next_after=uids[-1] if len(uids) == limit else None)
 
     # No /docs or /redoc: those pages load their scripts from another site.
     api = FastAPI(title="Knowledge Platform API", version="1", docs_url=None, redoc_url=None)
