@@ -4,6 +4,7 @@ the route's own answer; a query parameter is 400 INVALID_ARGUMENT."""
 
 import httpx
 import pytest
+from fastapi.routing import iter_route_contexts
 from psycopg_pool import AsyncConnectionPool
 
 from kp_admission.api import SourceCredential, app
@@ -158,3 +159,37 @@ async def test_a_status_report_of_a_request_id_holding_nul_is_no_such_request(ap
 
     assert held.status_code == 404, held.text
     assert answer(held) == answer(await send("req_absent"))
+
+
+def parameters() -> list[tuple[str, str, str, str]]:
+    """(method, path, the parameter that holds U+0000, where) for every path and query parameter
+    of every route the app serves, from its route table: a route added later is walked too."""
+    unopened = AsyncConnectionPool("host=127.0.0.1 port=9", open=False)
+    application = app(AllowAll(unopened), {}, {}, unopened, INTAKE)
+    walked = []
+    for route in iter_route_contexts(application.routes):
+        dependant, template = getattr(route.original_route, "dependant", None), route.path_format
+        if dependant is None or template is None:  # /openapi.json
+            continue
+        plain = {
+            p.alias: "0" if p.field_info.annotation is int else "x" for p in dependant.path_params
+        }
+        for method in route.methods or ():
+            for p in dependant.path_params:
+                path = template.format_map(plain | {p.alias: NUL})
+                walked.append((method, path, p.alias, "path"))
+            for p in dependant.query_params:
+                path = template.format_map(plain) + f"?{p.alias}={NUL}"
+                walked.append((method, path, p.alias, "query"))
+    return walked
+
+
+@pytest.mark.parametrize(("method", "path", "name", "where"), parameters(), ids=str)
+async def test_every_parameter_of_every_route_holding_nul_is_answered_before_its_body(
+    api, method, path, name, where
+):
+    """Not 500, and judged before the body: an empty one would be 400 at the body otherwise."""
+    response = await call(api, method, path, **({} if method == "GET" else {"json": {}}))
+
+    assert response.status_code in (400, 404), response.text
+    assert not response.json()["error"]["message"].startswith("body.")
