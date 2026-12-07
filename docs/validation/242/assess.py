@@ -4,7 +4,9 @@
     scripts/heavy-lock 242-d3 -- .venv/bin/python docs/validation/242/assess.py d3 ARCHIVE R D3_PACKAGE D3_PYTHON
     .venv/bin/python docs/validation/242/assess.py results ARCHIVE R
     .venv/bin/python docs/validation/242/assess.py packs ARCHIVE R OUT
-    .venv/bin/python docs/validation/242/assess.py second OUT
+    .venv/bin/python docs/validation/242/assess.py second OUT   # the ids of the second round
+    .venv/bin/python docs/validation/242/assess.py pack OUT second ID...
+    .venv/bin/python docs/validation/242/assess.py pack OUT settled ID...   # where the rounds disagree
     .venv/bin/python docs/validation/242/assess.py score OUT
 
 ARCHIVE and R are reparse.py's. OUT is the judges' directory, a neutral name (a link to R/judge)
@@ -36,6 +38,7 @@ import hashlib
 import importlib.util
 import json
 import os
+import re
 import secrets
 import shutil
 import socket
@@ -95,6 +98,9 @@ def answers(r: Path) -> dict[str, dict]:
         if row["event"] == "result":
             stem = r / "responses" / f"{row['id']}-a{row['attempt']}"
             sse = stem.with_suffix(".sse").read_text() if stem.with_suffix(".sse").exists() else ""
+            if row.get("thinking_tokens") is None:  # the pilot's ledger lines predate the field
+                found = re.findall(r'"thinking_tokens":(\d+)', sse)
+                row["thinking_tokens"] = int(found[-1]) if found else None
             out[row["id"]] = {**row, "answer_file": str(stem.with_suffix(".txt")),
                               "thinking_blocks": sse.count('"content_block":{"type":"thinking"')
                               + sse.count('"content_block":{"type":"redacted_thinking"')}  # fmt: skip
@@ -394,6 +400,7 @@ def results(archive: Path, r: Path) -> None:
                                     "diff": round(abs(control["p"] - t["d3_p"]), 6)},
         })  # fmt: skip
     twins = {t["id"]: t["same_table_298"] for t in tables if t["group"] == "B" and t.get("same_table_298")}
+    inv298 = {t["id"]: t for t in json.loads((reparse.V298 / "inventory.json").read_text())["tables"]}
     controls = [x["control"] for x in out if x["control"]]
 
     def group_summary(rows: list[dict]) -> dict:
@@ -421,8 +428,7 @@ def results(archive: Path, r: Path) -> None:
                                          for c in controls)},
         "html_in_298": sum(t.get("form") == "html" for t in tables if t["group"] != "B"),
         "retest": retest(records, twins),
-        "unverified_in_298": [b for b, t in twins.items()
-                              if next(x for x in tables if x["id"] == t)["status"] != "disputed"],
+        "twin_status_in_298": {b: inv298[t]["status"] for b, t in twins.items()},
     }  # fmt: skip
     RESULTS.write_text(json.dumps({"summary": summary, "tables": out}, indent=1) + "\n")
     print(json.dumps(summary, indent=1))
@@ -659,9 +665,12 @@ if __name__ == "__main__":
         results(*args[:2])
     elif command == "packs":
         packs(*args[:3])
+    elif command == "pack":  # the later rounds: second, then settled
+        p82.INVENTORY = JUDGE_INVENTORY
+        p82.pack(args[0], sys.argv[3], sys.argv[4:])
     elif command == "second":
         second(args[0])
     elif command == "score":
         score(args[0])
     else:
-        sys.exit(f"unknown command {command!r}: writeback, d3, results, packs, second or score")
+        sys.exit(f"unknown command {command!r}: writeback, d3, results, packs, pack, second or score")
