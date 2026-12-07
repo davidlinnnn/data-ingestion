@@ -618,6 +618,78 @@ async def test_malformed_items_are_rejected_one_by_one(platform, api, conn):
     assert stored and stored[0]["files"][0]["sha256"] == digest("ok")  # lowercase in the key
 
 
+def reasons_of(body: dict) -> list[str | None]:
+    return [i.get("error", {}).get("reason") for i in body["items"]]
+
+
+async def test_a_title_over_1024_or_a_source_url_over_2048_characters_rejects_the_item(
+    platform, api
+):
+    """§11 (#450): the limits are inclusive."""
+    items = [
+        fresh("t1024") | {"title": "t" * 1024},
+        fresh("t1025") | {"title": "t" * 1025},
+        fresh("u2048") | {"source_url": "https://km.example/" + "u" * (2048 - 19)},
+        fresh("u2049") | {"source_url": "https://km.example/" + "u" * (2049 - 19)},
+    ]
+    async with api() as hr:
+        declared = await hr.post("/v1/batches", json={"items": items})
+
+    assert declared.status_code == 201
+    assert reasons_of(declared.json()) == [None, "INVALID_ARGUMENT", None, "INVALID_ARGUMENT"]
+
+
+async def test_the_title_limit_counts_characters_not_bytes(platform, api):
+    """1024 CJK characters are 3072 bytes in UTF-8 and still within the limit (#450)."""
+    items = [fresh("zh1024") | {"title": "請" * 1024}, fresh("zh1025") | {"title": "請" * 1025}]
+    async with api() as hr:
+        declared = await hr.post("/v1/batches", json={"items": items})
+
+    assert reasons_of(declared.json()) == [None, "INVALID_ARGUMENT"]
+
+
+async def test_an_over_long_item_is_rejected_alone_and_the_others_are_declared(platform, api):
+    items = [fresh("long") | {"title": "t" * 1025}, fresh("fine") | {"title": "Fine"}]
+    async with api() as hr:
+        declared = await hr.post("/v1/batches", json={"items": items})
+
+    body = declared.json()
+    assert declared.status_code == 201 and body["state"] == "open"
+    assert of(body, "long")["status"] == "rejected"
+    assert of(body, "long")["error"]["reason"] == "INVALID_ARGUMENT"
+    assert of(body, "fine")["status"] == "declared"
+    assert [u["path"] for u in of(body, "fine")["uploads"]] == ["fine.pdf"]
+
+
+async def test_a_same_content_resend_with_an_over_long_title_changes_nothing(platform, api, store):
+    """§6.4 applies the catalog fields of a same-content resend; a rejected one applies none of
+    them (§6.5, #450)."""
+    first = A | {"source_url": "https://km.example/a", "metadata": {"km_folder": "HR"}}
+    resend = first | {
+        "title": "t" * 1025,
+        "source_url": "https://km.example/moved",
+        "metadata": {"km_folder": "Finance"},
+    }
+    async with api() as hr:
+        await submit(hr, store, [first])
+        before = (await hr.get("/v1/documents/A")).json()
+        declared = await hr.post("/v1/batches", json={"items": [resend]})
+        after = (await hr.get("/v1/documents/A")).json()
+
+    assert (before["title"], before["source_url"], before["metadata"]) == (
+        "Travel",
+        "https://km.example/a",
+        {"km_folder": "HR"},
+    )
+    assert (after["title"], after["source_url"], after["metadata"]) == (
+        before["title"],
+        before["source_url"],
+        before["metadata"],
+    )
+    assert declared.status_code == 422
+    assert reasons_of(declared.json()) == ["INVALID_ARGUMENT"]
+
+
 async def test_a_platform_failed_revision_declared_again_is_retried_without_upload(
     platform, api, store, conn
 ):
