@@ -2576,9 +2576,43 @@ declaration with a lower integer than the last applied is `409`
      the earlier `api` refuses to start without them.
   2. `migrations/0002-handoff-redo-seq.sql` (#433), **before** the new image,
      which writes the column it adds.
+  3. `migrations/0003-request-a-source-sees.sql` (#332), **before** the new
+     image, which reads and writes what it adds: on `request`, `final_state`,
+     `final_at` and `projections`, and the indexes `request_unsettled` and
+     `request_by_revision`; on `canonical_revision`, the index
+     `canonical_revision_by_request`; on `handoff_record`, `last_end_at`,
+     `acknowledged_at` and `acknowledged_error`, into which it copies a skip's
+     error from `last_error` where that error is the skip's for certain; on
+     `handoff_projection`, `ended_generations`. Measured on 200,000 requests,
+     156,036 Canonical Revisions and 100,000 records (PostgreSQL 17), each
+     statement holds its lock: `ALTER TABLE request` ACCESS EXCLUSIVE for
+     19 ms (its CHECK reads the table); the two indexes on `request` SHARE
+     (writes wait) for 16 and 124 ms; the index on `canonical_revision` SHARE
+     for 86 ms; `ALTER TABLE handoff_record`, catalog only, 1 ms, and that of
+     `handoff_projection`, catalog only too (not timed);
+     the copy row locks for 65 ms (5,000 records). Sent as one string the file
+     is one transaction that holds every lock to its end, about 0.32 s there,
+     and the times grow with the tables. Each `ALTER TABLE` first waits for
+     the open transactions on its table while every later statement on it
+     waits behind, so the Job sets a `lock_timeout` and is retried when it
+     runs out. After 0003 an open connection of any earlier image can fail at
+     most one call, a `500` its caller repeats, as after 0002 (below): every
+     earlier image reads `handoff_projection` with `SELECT *`, and one from
+     before #433 reads `handoff_record` that way too; the new image is rolled
+     out straight after 0003. The image can be rolled back to the one before
+     after 0003: that image's tests of the handoff, the requests, batches,
+     status, deletion, the scan and the examples (`origin/dev` at c98ef6e5:
+     406 passed, 2 skipped, none failed) pass on the schema after it; what this image
+     recorded only in the new columns, such as a request's final state or a
+     skip's own error, the earlier image does not show. A request still active
+     for a Document deleted before this image runs is never recorded
+     `cancelled`, which only the deletion's transaction records: it shows
+     `failed`, with `NO_CANONICAL_REVISION` when canonical processing
+     succeeds.
 
-  So a database at the build of #415 or later takes 0002, then the image; one
-  before #415 takes 0002, the image, then 0001. The image before #433 writes
+  So a database at the build of #433 or later takes 0003, then the image; one
+  at the build of #415 or later takes 0002, 0003, then the image; one before
+  #415 takes 0002, 0003, the image, then 0001. The image before #433 writes
   only the columns it names, so it runs on the schema after 0002, and the image
   can be rolled back to it after 0002 (not after 0001). It reads
   `handoff_record` with `SELECT *`, though, and psycopg prepares a statement
@@ -2587,9 +2621,10 @@ declaration with a lower integer than the last applied is `409`
   result type"), since the read runs in a transaction whose failure rolls it
   back and clears the connection's prepared statements. The call answers
   `500`, which the SDK's transport repeats, and a failed `declare` run is
-  resumed by the next; the new image is rolled out straight after 0002. This
-  image names the columns it reads, so a later migration does not do this to
-  it.
+  resumed by the next; the new image is rolled out straight after 0002. The
+  image of #433 names the columns it reads of `handoff_record` but not of
+  `handoff_projection` (3. above); the current image names both, so a later
+  migration that adds a column to either does not do this to it.
 
   A redo is under way from its declaration until its team has changed over.
   The image before #433 neither sets nor clears the new column, and a redo
@@ -2601,7 +2636,7 @@ declaration with a lower integer than the last applied is `409`
   `get_summary` raises `RuntimeError`, since the answer has no `redo_pending`.
   The team then waits on `raising`, `redo_pending` and `reset_pending` (§7.4
   Declarations). The `api` is upgraded before owners move to an SDK that reads
-  `redo_pending`. *Decided here* (0001: #415; 0002: #433).
+  `redo_pending`. *Decided here* (0001: #415; 0002: #433; 0003: #332).
 - Uploads are written to the custody bucket (§5.2, §10). Admission writes source
   files there and deletes those of the items that created no Source Revision,
   with the incomplete uploads under their keys (§6.2); it changes nothing else
