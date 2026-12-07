@@ -2726,8 +2726,8 @@ declaration with a lower integer than the last applied is `409`
      rolled back to the earlier image: its tests of the handoff, the
      requests, batches, status, deletion, the scan and the examples pass on
      an empty database built from this image's schema, which equals the
-     schema after 0004 (`test_migrations`); measured with the build before
-     #333 (4a31d7da, #458): 976 passed, 15 skipped (its `test_migrations`, which
+     schema after 0004 (`test_migrations`); measured against `dev` at
+     4a31d7da (#458) on 2026-12-08: 976 passed, 15 skipped (its `test_migrations`, which
      compares with its own schema, left out); none failed. Rows this image
      wrote are covered by the measurement below.
 
