@@ -752,7 +752,10 @@ scan's rerun (§9). It is `null` while there is none.
   possibly held (§7.4), else `removed`. The rows are the projections the Source
   required when the deletion was recorded, and any other projection with a
   record possibly held then or later, until the judgment (after a reset, for
-  example); a row has no `error` and no `details`. Every row
+  example); a row has no `error` and no `details`. A required projection that
+  never held the Document shows `removed` from the start. A projection retired
+  before the judgment keeps its row only when it was named at the deletion (it
+  is then `removed`). Every row
   can be `removed` while the request is still `processing`: the judgment runs
   every minute (§8).
 - The rows, and the Document's `held_by`, are recorded at the judgment and
@@ -936,15 +939,18 @@ its state then, while no later generation of the `document_id` exists and the
 deleted one is visible (§11); after that, and for a `document_id` the Source
 never had, `404`. Once the `document_id` is declared again, a call deletes that
 new generation: a client that retries a timed-out deletion does so before it
-declares the Document again. A later generation deleted and no longer visible
-still counts: a call is then `404`, even while the routes show an earlier
-generation whose deletion is not yet judged (§5.6). The delete request is `404` 30 days after it is
+declares the Document again. When the generation deleted last is no longer
+visible, a call is `404`, even while the routes still show an earlier
+generation whose deletion is not yet judged (§5.6); that deletion goes on, and
+its delete request stays readable on its own route. The delete request is `404` 30 days after it is
 `succeeded`, and does not expire before. §8 describes the stages.
 
 - The deletion is recorded in the call, so the Document is `deleting` when the
   call returns. A client follows the request to `succeeded` with
   `GET /v1/requests/{request_id}` (§5.5), or reads the Document's `deletion`
   (§5.6), and treats any state it does not know as not yet `succeeded`.
+  `DELETION_STALLED` (§7.2) is the platform's to resolve: the Source does
+  nothing, and a repeated call returns the same request.
 
 ### 5.9 Content reads: `GET /read/v1/documents/{document_uid}/revisions/{canonical_revision_id}`
 
@@ -2146,10 +2152,12 @@ one; a later acceptance changes neither. The
 transaction that records a deletion settles nothing: it records `cancelled`
 for the Document's `process` requests not final (§5.5) and the readiness
 `deleting` with its `since`. The judgment's transaction records the delete
-request `succeeded` with its rows and the readiness `deleted` with its `since`
-(#334, 2026-12-08). A Reset and a retirement change no readiness and no request's row (G1; a
-retirement is refused while a Knowledge Profile names the projection), so no
-recompute follows them (ruled 2026-12-07, #332).
+request `enforced` (shown `succeeded`) with its rows and the readiness
+`deleted` with its `since` (#334, 2026-12-08). A Reset and a retirement change
+no readiness and no `process` request's row (G1; a retirement is refused while
+a Knowledge Profile names the projection), so no recompute follows them (ruled
+2026-12-07, #332); a delete request's rows, read from the records until the
+judgment (§5.5), follow them.
 
 **When the platform is down or a call is lost.** While the api is down a
 projection gets no offer and no `write` answer: nothing is written wrongly, and
@@ -2295,7 +2303,9 @@ image recorded or judged shows by the same rules (§13).
   deletion counts once, under the first that holds: `silent`, then `reset`,
   then `held`. Each held deletion past that time is logged with its reason and
   the projections that hold it. `DELETION_STALLED` (§5.5) is the same
-  condition, computed when a response is built. The CronJob writes the value to the
+  condition (recorded more than 10 minutes ago and not judged), computed when
+  a response is built; the gauge is its count at the last `enforce` run and has
+  no series while a declared restore suspends the judgment. The CronJob writes the value to the
   database, and the `api` exports it, as with the adoption gauges (§3). While the
   CronJob does not run, the value is stale; a rule on
   `kp_admission_job_last_run_timestamp_seconds{job="enforce"}` (§9) shows it.
@@ -2788,10 +2798,16 @@ declaration with a lower integer than the last applied is `409`
   `SELECT count(*) FROM document d JOIN request r ON r.request_id = d.delete_request_id WHERE r.state = 'applied' AND d.deleted_at < now() - interval '30 days'`
   counts them. And a deletion recorded more than 30 days ago and judged less
   than 30 days ago is `404` on the earlier image and visible on this one until
-  30 days after the judgment. The stored readiness differs and is not read for
-  a deleted generation (the scan's backstop reads only live Documents): this
-  image records `deleting` at the deletion and `deleted` at the judgment, the
-  earlier image `deleted` at the deletion.
+  30 days after the judgment:
+  `SELECT count(*) FROM document d JOIN request r ON r.request_id = d.delete_request_id WHERE r.state = 'enforced' AND d.deleted_at < now() - interval '30 days' AND r.terminal_at > now() - interval '30 days'`
+  counts them. The stored readiness differs and is not read for a deleted
+  generation (the scan's backstop reads only live Documents): this image
+  records `deleting` at the deletion and `deleted` at the judgment, the earlier
+  image `deleted` at the deletion. While both run, the recompute after a
+  removal report rewrites the other image's stored readiness of a deleted
+  Document (an earlier pod stores `deleted` at once, this image `deleting`
+  until the judgment); no route reads the stored value for a deleted
+  generation, so nothing a Source sees changes.
 
   While both run, an earlier pod answers as before: `deleted` from the
   deletion, the delete request `applied` then `enforced` with no rows,
@@ -2812,13 +2828,15 @@ declaration with a lower integer than the last applied is `409`
   join the delete request by its key: on 105,000 Documents (5,000 deleted
   generations of one Source, each with its delete request, a quarter not
   judged and 1,000 judged more than 30 days ago; PostgreSQL 17, with 0004),
-  the median of five runs, before and after, was 0.07–0.09 ms and 0.08–0.10 ms
-  for one Document, 5.3 ms and 6.3 ms for a first page of 1,001, 5.0 ms and
+  the median of five runs, before and after, was 0.07–0.09 ms and 0.08–0.09 ms
+  for one Document (0.08–0.10 ms after with parallel workers off), 5.3 ms and
+  6.3 ms for a first page of 1,001, 5.0 ms and
   6.5 ms for a middle page. Each stays an index scan in order with one
   primary-key lookup more per row, except that the planner runs the middle
   page after it in parallel (Gather Merge over a parallel index scan); with
   parallel workers off it is 5.0 ms and 5.2 ms. The status of a `deleting`
-  generation reads its records once more (0.07 ms).
+  generation reads its records once more (0.07 ms warm, 0.27 ms cold, one run
+  each).
 
   So a database at the build of #433 or later takes 0003, then the image; one
   from the build of #415 to before #433 takes 0002, 0003, then the image; one
