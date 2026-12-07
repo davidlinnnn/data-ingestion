@@ -16,6 +16,7 @@ import uuid
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
+from decimal import Decimal
 from typing import Any, Literal
 from urllib.parse import quote
 
@@ -613,8 +614,22 @@ def _valid_metadata(metadata: dict[str, Any] | None) -> bool:
     return (
         len(metadata) <= 50
         and all(_METADATA_KEY.fullmatch(k) for k in metadata)
-        and len(json.dumps(metadata, ensure_ascii=False).encode()) <= 8192
+        and _stored_size(metadata) <= 8192
     )
+
+
+def _stored_size(value: Any) -> int:
+    """Bytes of `value` as jsonb writes it: ", " and ": " between members, a number with all its
+    digits (1e308 is 309 of them)."""
+    if isinstance(value, float):
+        return len(format(Decimal(repr(value)), "f"))
+    if isinstance(value, dict):
+        members = [_stored_size(k) + 2 + _stored_size(v) for k, v in value.items()]
+    elif isinstance(value, list):
+        members = [_stored_size(v) for v in value]
+    else:
+        return len(json.dumps(value, ensure_ascii=False).encode())
+    return 2 + sum(members) + 2 * max(len(members) - 1, 0)
 
 
 def _main(item: dict[str, Any]) -> dict[str, Any]:

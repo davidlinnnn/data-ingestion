@@ -742,6 +742,25 @@ async def test_metadata_is_at_most_8_kb_whatever_one_value_holds(platform, api):
     assert reasons_of(declared.json()) == [None, "INVALID_ARGUMENT"]
 
 
+async def test_metadata_size_counts_a_number_as_stored_with_all_its_digits(platform, api, store):
+    """#455: the 8 KB bound what is stored and read back. jsonb writes 1e308 as 309 digits, so
+    '{"n": [' + 20 such numbers and their ', ' + '], "s": "' + 1956 x + '"}' is 8192 bytes,
+    and the read gives back exactly that text."""
+    at = {"n": [1e308] * 20, "s": "x" * 1956}
+    items = [
+        A | {"metadata": at},
+        fresh("over") | {"metadata": at | {"s": "x" * 1957}},
+        fresh("many") | {"metadata": {"k": [1e308] * 1000}},  # 7 KB sent, 311 KB stored
+    ]
+    async with api() as hr:
+        declared, _ = await submit(hr, store, items)
+        one = (await hr.get("/v1/documents/A")).json()
+
+    assert reasons_of(declared) == [None, "INVALID_ARGUMENT", "INVALID_ARGUMENT"]
+    assert len(json.dumps(one["metadata"], ensure_ascii=False).encode()) == 8192
+    assert one["metadata"]["n"][0] == 10**308
+
+
 async def test_metadata_top_level_keys_keep_their_count_and_format(platform, api):
     """#455: at most 50 top-level keys of [A-Za-z0-9_.-]{1,64}; a nested key is any string."""
     items = [
