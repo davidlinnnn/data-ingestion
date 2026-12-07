@@ -40,6 +40,7 @@ OPEN_FOR = timedelta(hours=24)
 IDEMPOTENCY_FOR = timedelta(hours=24)
 MAX_FILE_SIZE = 50 * 2**20
 MAX_TITLE, MAX_SOURCE_URL = 1024, 2048  # characters (§11)
+MAX_METADATA_DEPTH = 32  # levels of arrays and objects, the metadata object being level 1 (§11)
 
 items_decided = Counter(
     "kp_admission_items", "batch items decided", ["operation", "status", "reason"]
@@ -48,6 +49,7 @@ items_decided = Counter(
 _DOCUMENT_ID = re.compile(r"[A-Za-z0-9\-_.~:]{1,256}")
 _METADATA_KEY = re.compile(r"[A-Za-z0-9_.\-]{1,64}")
 _SHA256 = re.compile(r"[0-9a-fA-F]{64}")
+_UNSTORABLE = re.compile("[\x00\ud800-\udfff]")  # text holds no NUL, UTF-8 no lone surrogate
 _RFC3339 = re.compile(r"\d{4}-\d{2}-\d{2}[Tt]\d{2}:\d{2}:\d{2}(\.\d+)?([Zz]|[+-]\d{2}:\d{2})")
 
 _MESSAGES = {
@@ -119,6 +121,28 @@ class DeclaredItem(BaseModel):
     )
     files: list[DeclaredFile]
 
+    def unstorable(self) -> list[str]:
+        """The fields a jsonb or text column cannot hold as sent (§6.1 rule 1, #455)."""
+        return [
+            name
+            for name, value in self.model_dump().items()
+            # Only metadata nests freely; files, the deepest other field, is two levels.
+            if not _storable(value, MAX_METADATA_DEPTH if name == "metadata" else 2)
+        ]
+
+
+def _storable(value: Any, levels: int) -> bool:
+    """No NUL or lone surrogate in a string or key, every number finite, at most `levels` levels
+    of arrays and objects."""
+    if isinstance(value, str):
+        return not _UNSTORABLE.search(value)
+    if isinstance(value, float):
+        return math.isfinite(value)
+    if isinstance(value, dict | list):
+        members = [*value, *value.values()] if isinstance(value, dict) else value
+        return levels > 0 and all(_storable(m, levels - 1) for m in members)
+    return True
+
 
 @dataclass
 class Caller:
@@ -152,7 +176,8 @@ class _Again(Exception):
 
 
 def body_sha256(items: list[DeclaredItem]) -> str:
-    canonical = json.dumps([i.model_dump(mode="json") for i in items], sort_keys=True)
+    # Python mode: the JSON mode's serializer fails on a value the item rules reject (#455).
+    canonical = json.dumps([i.model_dump() for i in items], sort_keys=True)
     return hashlib.sha256(canonical.encode()).hexdigest()
 
 
@@ -746,12 +771,15 @@ async def _declare_once(
         if intake.pause_backlog is not None and await _backlog(conn) >= intake.pause_backlog:
             raise Refused(503, "UNAVAILABLE", "ADMISSION_PAUSED", "Admission is paused.")
         known = {
-            i.document_id: await _live_document(conn, caller, i.document_id, False) for i in items
+            i.document_id: await _live_document(conn, caller, i.document_id, False)
+            for i in items
+            if not i.unstorable()
         }
     resources = {
         rid
         for i in items
-        if (rid := _resource(i, known[i.document_id], settings, caller.source_id))
+        if not i.unstorable()
+        and (rid := _resource(i, known[i.document_id], settings, caller.source_id))
     }
     decisions = await _place(authorizer, caller, resources)
 
@@ -772,14 +800,22 @@ async def _declare_once(
         # Locks follow document_id order, so concurrent declarations cannot deadlock.
         for index in sorted(range(len(items)), key=lambda k: items[k].document_id):
             item = items[index]
-            stored: dict[str, Any] = item.model_dump(mode="json") | {"index": index}
+            stored: dict[str, Any] = item.model_dump() | {"index": index}
             for f in stored["files"]:
                 f["sha256"] = f["sha256"].lower()
-            response: dict[str, Any] = {"index": index, "document_id": item.document_id}
+            unstorable = item.unstorable()
+            for name in unstorable:  # the record and the answer leave out what they cannot hold
+                del stored[name]
+            response: dict[str, Any] = {"index": index}
+            response["document_id"] = stored.get("document_id", "")
             uid, placement = None, None
             # One item per document in a declaration.
             duplicate = item.document_id in seen
-            reason = "INVALID_ARGUMENT" if duplicate else _structure(item, intake.max_file_size)
+            reason = (
+                "INVALID_ARGUMENT"
+                if duplicate or unstorable
+                else _structure(item, intake.max_file_size)
+            )
             seen.add(item.document_id)
             adopted = None
             if not reason:

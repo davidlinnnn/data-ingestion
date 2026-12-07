@@ -22,7 +22,14 @@ from psycopg_pool import AsyncConnectionPool
 from kp_admission import adoption, scan
 from kp_admission.api import SourceCredential, app
 from kp_admission.authz import AllowAll
-from kp_admission.batches import Intake, SourceSettings, expire
+from kp_admission.batches import (
+    MAX_METADATA_DEPTH,
+    DeclaredItem,
+    Intake,
+    SourceSettings,
+    body_sha256,
+    expire,
+)
 from kp_admission.requests import record_outcome
 from kp_admission.storage import FakeObjectStore, source_key
 from tests.admission.authz_fake import FakeAuthorizer
@@ -747,6 +754,203 @@ async def test_metadata_top_level_keys_keep_their_count_and_format(platform, api
         declared = await hr.post("/v1/batches", json={"items": items})
 
     assert reasons_of(declared.json()) == [None, "INVALID_ARGUMENT", "INVALID_ARGUMENT", None]
+
+
+async def declare_raw(client: httpx.AsyncClient, items: list[dict], raw: str, **headers: str):
+    """Declares `items` with each string "@raw" written as the JSON text `raw`: text a client's
+    encoder refuses to write (NaN, a lone surrogate's escape)."""
+    body = json.dumps({"items": items}).replace('"@raw"', raw)
+    headers = {"content-type": "application/json"} | headers
+    return await client.post("/v1/batches", content=body, headers=headers)
+
+
+def nested(depth: int) -> str:
+    """A metadata object `depth` levels deep, itself level 1."""
+    return '{"k": %s}' % ("[" * (depth - 1) + "]" * (depth - 1))
+
+
+UNSTORABLE_METADATA = {
+    "a level past the limit": nested(MAX_METADATA_DEPTH + 1),
+    "4000 levels of arrays": nested(4000),
+    "1300 levels of objects": '{"k": %s}' % ('{"a":' * 1300 + "1" + "}" * 1300),
+    "NaN": '{"k": NaN}',
+    "Infinity": '{"k": [Infinity]}',
+    "-Infinity": '{"k": {"x": -Infinity}}',
+    "beyond a double": '{"k": 1e400}',
+    "NUL in a value": '{"k": "a\\u0000b"}',
+    "NUL in a nested key": '{"k": {"a\\u0000b": 1}}',
+    "NUL in a top-level key": '{"a\\u0000b": 1}',
+    "lone high surrogate": '{"k": "a\\ud800b"}',
+    "lone low surrogate in a nested key": '{"k": {"\\udc00": 1}}',
+    "surrogates in the wrong order": '{"k": "\\ude00\\ud83d"}',
+}
+
+
+@pytest.mark.parametrize("raw", UNSTORABLE_METADATA.values(), ids=UNSTORABLE_METADATA.keys())
+async def test_metadata_jsonb_cannot_hold_as_sent_rejects_its_item_alone(raw, platform, api):
+    """#455: deeper than MAX_METADATA_DEPTH, a number that is not finite, or a NUL or a lone
+    surrogate in a string or key at any depth."""
+    async with api() as hr:
+        items = [fresh("bad") | {"metadata": "@raw"}, fresh("good")]
+        declared = await declare_raw(hr, items, raw)
+
+    assert declared.status_code == 201
+    assert reasons_of(declared.json()) == ["INVALID_ARGUMENT", None]
+
+
+async def test_metadata_at_the_depth_limit_reads_back_as_sent_from_both_reads(platform, api, store):
+    """#455: the deepest metadata stored is one both reads serialize; an escaped surrogate pair
+    is one character and is kept."""
+    raw = '{"deep": %s, "pair": {"\\ud83d\\ude00": "\\ud83d\\ude00"}}' % (
+        "[" * (MAX_METADATA_DEPTH - 1) + "]" * (MAX_METADATA_DEPTH - 1)
+    )
+    async with api() as hr:
+        declared = await declare_raw(hr, [A | {"metadata": "@raw"}], raw)
+        upload(store, declared.json(), [A])
+        await hr.post(f"/v1/batches/{declared.json()['batch_id']}/finalize")
+        titled = await declare_raw(hr, [A | {"title": "@raw"}], '"\\ud83d\\ude00"')
+        one = (await hr.get("/v1/documents/A")).json()
+        listed = (await hr.get("/v1/documents")).json()["documents"]
+
+    assert reasons_of(declared.json()) == [None]
+    assert reasons_of(titled.json()) == [None]
+    assert as_sent(one["metadata"]) == as_sent(json.loads(raw))
+    [entry] = [d for d in listed if d["document_id"] == "A"]
+    assert as_sent(entry["metadata"]) == as_sent(json.loads(raw))
+    assert one["title"] == "😀"
+
+
+def in_field(field: str) -> dict[str, Any]:
+    """An item whose `field` holds the string "@raw"."""
+    item = fresh("bad")
+    if field in ("path", "role", "sha256", "media_type"):
+        return item | {"files": [item["files"][0] | {field: "@raw"}]}
+    return item | {field: ["@raw"] if field == "resources" else "@raw"}
+
+
+NUL, SURROGATE = '"a\\u0000b"', '"a\\ud800b"'
+UNSTORABLE_STRINGS = [
+    pytest.param(field, raw, id=f"{field}-{name}")
+    for field in (
+        "document_id",
+        "source_version",
+        "title",
+        "source_url",
+        "resources",
+        "uploaded_by",
+        "path",
+        "role",
+        "sha256",
+        "media_type",
+    )
+    for name, raw in (("NUL", NUL), ("surrogate", SURROGATE))
+    if (field, name) not in (("path", "surrogate"), ("media_type", "surrogate"))
+]
+
+
+@pytest.mark.parametrize(("field", "raw"), UNSTORABLE_STRINGS)
+async def test_a_string_jsonb_or_text_cannot_hold_rejects_its_item_alone(field, raw, platform, api):
+    """#455: a NUL or a lone surrogate in any string of an item, whether or not the field's
+    format already excludes it."""
+    async with api() as hr:
+        declared = await declare_raw(hr, [in_field(field), fresh("good")], raw)
+
+    assert declared.status_code == 201
+    assert reasons_of(declared.json()) == ["INVALID_ARGUMENT", None]
+
+
+@pytest.mark.parametrize("field", ["path", "media_type"])
+async def test_a_lone_surrogate_in_a_length_checked_file_field_fails_the_request(
+    field, platform, api
+):
+    """The model's own length check cannot read a lone surrogate, so the whole request is 400
+    before any item rule (#455 leaves it so: moving the check is a change nobody ruled)."""
+    async with api() as hr:
+        declared = await declare_raw(hr, [in_field(field), fresh("good")], SURROGATE)
+
+    assert declared.status_code == 400
+
+
+async def test_an_unstorable_document_id_is_answered_and_recorded_as_empty(platform, api):
+    """#455: the Source tells the item by its index; the batch records the item without the
+    fields jsonb cannot hold, and a replay and the batch's view answer the same."""
+    items = [fresh("bad") | {"document_id": "@raw"}, fresh("good")]
+    async with api() as hr:
+        declared = await declare_raw(hr, items, SURROGATE, **{"idempotency-key": "k-455"})
+        replayed = await declare_raw(hr, items, SURROGATE, **{"idempotency-key": "k-455"})
+        batch = await hr.get(f"/v1/batches/{declared.json()['batch_id']}")
+        alone = await declare_raw(hr, items[:1], NUL)
+
+    assert declared.json()["items"][0] == {
+        "index": 0,
+        "document_id": "",
+        "status": "rejected",
+        "error": {"reason": "INVALID_ARGUMENT", "message": "The item is malformed."},
+    }
+    assert replayed.json() == declared.json()
+    assert [(i["document_id"], i["status"]) for i in batch.json()["items"]] == [
+        ("", "rejected"),
+        ("good", "declared"),
+    ]
+    assert alone.status_code == 422
+    assert reasons_of(alone.json()) == ["INVALID_ARGUMENT"]
+
+
+PINNED = {"path": "a.pdf", "role": "main", "sha256": "AB" * 32, "size": 1000, "media_type": PDF}
+ATTACHED = file("assets/flow.png", "x", PNG, "attachment") | {"sha256": "cd" * 32, "size": 0}
+
+
+@pytest.mark.parametrize(
+    ("items", "made_before_455"),
+    [
+        (
+            [{"document_id": "A", "files": [PINNED]}],
+            "5627fd27ddfe1b848d6238e705f8360c2db6e5529845eabbdca96f67a4c62789",
+        ),
+        (
+            [
+                {
+                    "document_id": "km:Ä-1",
+                    "source_version": "2026-12-07T10:00:00+08:00",
+                    "title": "差旅規定 😀",
+                    "source_url": 'https://km.example/a?x=1&y="q"',
+                    "resources": ["hr-all"],
+                    "uploaded_by": "u@example",
+                    "metadata": {"km_folder": "人事/規章", "a.b-c_d": "", "z": "line\nbreak\t\\"},
+                    "files": [PINNED, ATTACHED],
+                }
+            ],
+            "62887794887fc76b0591815f04a279e8b8b78717567643d4ea4cdc3ac61c1fdf",
+        ),
+        (
+            [
+                {
+                    "document_id": "A",
+                    "source_version": None,
+                    "title": None,
+                    "source_url": None,
+                    "resources": None,
+                    "uploaded_by": None,
+                    "metadata": None,
+                    "files": [PINNED],
+                }
+            ],
+            "5627fd27ddfe1b848d6238e705f8360c2db6e5529845eabbdca96f67a4c62789",
+        ),  # fmt: skip
+        (
+            [
+                {"document_id": "B", "source_version": "3", "metadata": {}, "files": [PINNED]},
+                {"document_id": "bad id!", "files": [PINNED | {"role": "x"}]},
+            ],
+            "18602845346999da9876d28061847c9a644a4a6b9cc349b90bc31f67ced10dcd",
+        ),
+    ],
+    ids=["minimal", "every field", "explicit nulls", "two items"],
+)
+def test_a_declaration_digest_is_the_one_made_before_455(items, made_before_455):
+    """A deploy keeps the replay of a declaration made before it (§5.1 Idempotency-Key): the
+    digests were computed at e6f01b17."""
+    assert body_sha256([DeclaredItem.model_validate(i) for i in items]) == made_before_455
 
 
 async def test_a_platform_failed_revision_declared_again_is_retried_without_upload(
