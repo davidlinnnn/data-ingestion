@@ -295,6 +295,26 @@ async def test_confirm_discards_once_the_knowledge_profile_drops_the_projection(
     assert await confirm(conn, now, offer.token) == [DISCARD]
 
 
+async def test_a_discard_for_a_target_not_yet_raised_leaves_the_offer_until_its_due_time(conn):
+    """§7.4 Confirmations (#433): the discard ends nothing; the offer runs out its due time,
+    which counts as a failure in a row, and the record is offered again, to `discard` again
+    while `declare` has not reached it."""
+    uid, srv = await document(conn)
+    crv = await accept(conn, uid, srv)
+    now = datetime.now(UTC)
+    [offer] = await take(conn, now)
+    await knowledge_profile.set_profile(conn, tenant_id="t1", source_id="s1", projections=["wiki"])
+    assert await confirm(conn, now, offer.token) == [DISCARD]
+    assert await take(conn, now + seconds(1)) == []  # still the current offer
+    assert await take(conn, now + WAIT + seconds(29)) == []
+    [again] = await take(conn, now + WAIT + seconds(30))
+    assert (again.document_uid, again.canonical_revision_id) == (uid, crv)
+    due = now + WAIT + seconds(30) + WAIT
+    assert await confirm(conn, due - WAIT, again.token) == [DISCARD]
+    assert await take(conn, due + seconds(59)) == []  # the second failure in a row: 60 s
+    assert [o.document_uid for o in await take(conn, due + seconds(60))] == [uid]
+
+
 async def test_an_acknowledged_removal_leaves_the_record_not_possibly_held(conn):
     uid, srv = await document(conn)
     await accept(conn, uid, srv)
