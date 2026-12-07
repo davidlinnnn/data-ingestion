@@ -7,6 +7,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 import httpx
+import psycopg
 import pytest
 from psycopg_pool import AsyncConnectionPool
 
@@ -702,3 +703,41 @@ async def test_the_list_takes_several_readiness_values_and_refuses_an_unknown_on
     assert await listed(api, readiness="canonical_ready,deleted") == ["A", "D"]
     assert await listed(api, readiness="deleting,withdrawn") == []
     assert refused == [400] * 4
+
+
+@pytest.mark.parametrize("path", ["/v1/documents/A", "/v1/documents/A/status", "/v1/documents"])
+async def test_a_response_reads_one_snapshot(api, conn, monkeypatch, path):
+    """A `done` committed between two of a response's statements does not show half: the
+    response is the Document as it stood before the commit (one REPEATABLE READ transaction),
+    never readiness from after it beside a `latest` from before."""
+    await profile(conn, "retrieval")
+    uid, srv = await document(conn)
+    await accept(conn, uid, srv)
+    async with api("retrieval") as http:
+        [offer] = await offers(http)
+        await http.post("/handoff/v1/confirmations", json={"tokens": [offer["token"]]})
+    async with api("s1") as source:
+        before = (await source.get(path)).json()
+    fired = []
+    real = psycopg.AsyncCursor.execute
+
+    async def between(self, query, *args, **kwargs):
+        result = await real(self, query, *args, **kwargs)
+        if not fired and "LEFT JOIN source_revision s" in str(query):
+            fired.append(True)  # the page read ran: commit the write's done before the rest
+            async with api("retrieval") as http:
+                done = [{"token": offer["token"], "outcome": "done"}]
+                assert (
+                    await http.post("/handoff/v1/reports", json={"items": done})
+                ).status_code == 200
+        return result
+
+    monkeypatch.setattr(psycopg.AsyncCursor, "execute", between)
+    async with api("s1") as source:
+        during = (await source.get(path)).json()
+    monkeypatch.undo()
+    async with api("s1") as source:
+        after = (await source.get(path)).json()
+
+    assert fired and before != after
+    assert during == before

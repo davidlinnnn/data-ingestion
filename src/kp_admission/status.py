@@ -2,11 +2,12 @@
 Document's record and status (#333), its readiness and serving from the projections' handoff
 records (§7.4, #414), and its latest request as the request route shows it (#332)."""
 
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import AsyncIterator, Collection, Mapping, Sequence
+from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 from typing import Any, Literal
 
-from psycopg import AsyncConnection
+from psycopg import AsyncConnection, IsolationLevel
 from psycopg.rows import dict_row
 
 from kp_admission import adoption, handoff, shown
@@ -125,7 +126,8 @@ async def record(
 ) -> dict[str, Any] | None:
     """The Source's Document as it submitted it, with its readiness (§5.6 The record): its
     current generation, else the one deleted last, for 30 days after its deletion (§11)."""
-    found = await _one(conn, tenant_id, source_id, document_id)
+    async with _snapshot(conn):
+        found = await _one(conn, tenant_id, source_id, document_id)
     return found and {k: found[1][k] for k in _RECORD}
 
 
@@ -138,13 +140,31 @@ async def document_status(
 ) -> dict[str, Any] | None:
     """The status of the generation `record` answers for (§5.6 The status). `canonical` is the
     registered canonical pipeline: a request past its deadline shows PROGRESS_STALLED (§7.2)."""
-    found = await _one(conn, tenant_id, source_id, document_id)
-    if found is None:
-        return None
-    row, view, required = found
-    await _latest(conn, [row], [view], required, canonical)
-    deleted = view["readiness"] == "deleted"
-    return {k: view[k] for k in _STATUS} | {"details": None if deleted else await _lag(conn, row)}
+    async with _snapshot(conn):
+        found = await _one(conn, tenant_id, source_id, document_id)
+        if found is None:
+            return None
+        row, view, required = found
+        await _latest(conn, [row], [view], required, canonical)
+        deleted = view["readiness"] == "deleted"
+        details = None if deleted else await _lag(conn, row)
+    return {k: view[k] for k in _STATUS} | {"details": details}
+
+
+@asynccontextmanager
+async def _snapshot(conn: AsyncConnection) -> AsyncIterator[None]:
+    """One REPEATABLE READ, READ ONLY transaction, so a response's statements read one state: a
+    commit between two of them shows in neither or both. `conn` is in autocommit, as the api's
+    pool gives it; the transaction's settings are restored after it, so the pool's next user
+    gets the defaults."""
+    await conn.set_isolation_level(IsolationLevel.REPEATABLE_READ)
+    await conn.set_read_only(True)
+    try:
+        async with conn.transaction():
+            yield
+    finally:
+        await conn.set_isolation_level(None)
+        await conn.set_read_only(None)
 
 
 async def _one(
@@ -214,13 +234,14 @@ async def documents(
         tail += " AND (d.document_id, d.document_uid) > (%(after_id)s, %(after_uid)s)"
         params["after_id"], params["after_uid"] = document_id, uid
     params["limit"] = page_size + 1
-    rows = await _rows(
-        conn, tail + " ORDER BY d.document_id, d.document_uid LIMIT %(limit)s", params
-    )
-    more, rows = len(rows) > page_size, rows[:page_size]
-    required = await _required(conn, tenant_id, source_id)
-    views = await _views(conn, rows, required)
-    await _latest(conn, rows, views, required, canonical)
+    async with _snapshot(conn):
+        rows = await _rows(
+            conn, tail + " ORDER BY d.document_id, d.document_uid LIMIT %(limit)s", params
+        )
+        more, rows = len(rows) > page_size, rows[:page_size]
+        required = await _required(conn, tenant_id, source_id)
+        views = await _views(conn, rows, required)
+        await _latest(conn, rows, views, required, canonical)
     entries = [
         {k: view[k] for k in _ENTRY}
         for view in views
