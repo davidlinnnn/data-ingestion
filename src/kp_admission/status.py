@@ -158,8 +158,8 @@ async def _snapshot(conn: AsyncConnection) -> AsyncIterator[None]:
     pool gives it; the transaction's settings are restored after it, so the pool's next user
     gets the defaults."""
     await conn.set_isolation_level(IsolationLevel.REPEATABLE_READ)
-    await conn.set_read_only(True)
     try:
+        await conn.set_read_only(True)
         async with conn.transaction():
             yield
     finally:
