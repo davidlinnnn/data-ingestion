@@ -215,7 +215,8 @@ async def run_parse(input: ParseInput, ports: Ports, runtime: Runtime) -> Regist
 
     Failures, in this order: markdown-parse's NESTING_LIMIT_EXCEEDED and ATTACHMENT_MISSING;
     more distinct images (by sha256) than preflight.max_images, IMAGE_LIMIT_EXCEEDED. Then each
-    attachment a picture uses in a read format, one at a time in order of first use: read and
+    attachment a picture uses in a read format, one at a time in order of first use, once for
+    equal bytes: read and
     verified like the main file (platform, integrity), ATTACHMENT_UNREADABLE when its bytes are
     not its media type's format or raise anything while decoding, PIXEL_LIMIT_EXCEEDED over
     preflight.max_image_pixels (metadata limit, actual when Pillow reads the size, line), both
@@ -240,8 +241,12 @@ async def run_parse(input: ParseInput, ports: Ports, runtime: Runtime) -> Regist
 
     attachments = {a.path: a for a in plan.attachments}
     refs: dict[str, str] = {}
+    registered_at: dict[tuple[str, str], str] = {}
     for entry in used:  # one attachment in memory at a time
         attachment = attachments[entry["path"]]
+        if ref := registered_at.get((attachment.sha256, entry["ext"])):
+            refs[attachment.path] = ref  # equal bytes: read, checked and registered already
+            continue
         data = await read_source(ports.store, attachment)
         await in_thread(
             _check_image, data, entry["media_type"], limits["max_image_pixels"],
@@ -250,6 +255,7 @@ async def run_parse(input: ParseInput, ports: Ports, runtime: Runtime) -> Regist
         attachment_key = method.reuse_key(input.document_uid, [attachment.sha256, entry["ext"]])
         name = f"attachments/{attachment.sha256}.{entry['ext']}"
         refs[attachment.path] = f"{item_prefix(input.document_uid, attachment_key)}/{name}"
+        registered_at[(attachment.sha256, entry["ext"])] = refs[attachment.path]
         await ports.store.put_if_absent(refs[attachment.path], data)
 
     main = {"ref": plan.main.key, "sha256": plan.main.sha256}

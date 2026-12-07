@@ -429,6 +429,12 @@ REVIEW_INPUTS = {
     "3: front matter ended by ...": ("---\ntitle: X\n...\n# H\n", "H"),
     "3: dashes in a list item": ("- ---|\n-\n", "---|"),
     "4: a tab after a quote marker's space": ("> \t+\n", "+"),
+    # found by tests/test_markdown_fuzz.py, of the same classes
+    "2: a white space line before a paragraph's text": ("\u3000\n`x\n", "`x"),
+    "2: a white space line after a list marker": ("- \u3000\nx\n", "x"),
+    "2: a line the parser keeps but str.strip blanks": ("\x85\n)\n", ")"),
+    "4: a tab before a quote marker": (">\n\t>+\n", "+"),
+    "4: a tab after a third quote marker": (">\t> > \t-\n", "-"),
 }
 
 

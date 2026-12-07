@@ -52,6 +52,7 @@ from docling_core.types.doc.document import DoclingDocument
 from docling_core.types.doc.items.group import GroupItem
 from docling_core.types.doc.labels import DocItemLabel
 from markdown_it import MarkdownIt
+from markdown_it.common.utils import MD_TRIM_CHARS
 from markdown_it.rules_block import StateBlock, reference
 from markdown_it.rules_block.paragraph import paragraph
 from markdown_it.rules_core import StateCore
@@ -78,8 +79,11 @@ LINE_END = re.compile(r"\r\n|\r|\n")  # CommonMark §2.1, not str.splitlines
 FOOTNOTE_DEFINITION = re.compile(r" {0,3}\[\^[^\]\s]+\]:")
 HTML_IMG = re.compile(r"<img[\s/>]", re.IGNORECASE)
 COMMENTS_ONLY = re.compile(r"\s*(?:<!--.*?-->\s*)*", re.DOTALL)
-QUOTE_MARKER = re.compile(r" {0,3}>")
-LIST_MARKER = re.compile(r"( {0,3})(\d{1,9}[.)]|[-+*])([ \t]*)")
+# markdown-it takes a quote's later lines at any indentation, a tab's columns included
+QUOTE_MARKER = re.compile(r" *>")
+# Any indentation: markdown-it counts a tab after the third nested quote marker from the second
+# quote's start, so its marker can stand more columns in than CommonMark allows
+LIST_MARKER = re.compile(r"( *)(\d{1,9}[.)]|[-+*])([ \t]*)")
 
 
 def parse(main: bytes) -> dict[str, Any]:
@@ -173,10 +177,9 @@ def record(
     for attachment in used:
         ref = refs[attachment["path"]]
         entry = {"ref": ref} | {k: attachment[k] for k in ("sha256", "size", "media_type")}
-        image = images.setdefault(ref, entry | {"pictures": []})
-        image["pictures"] = sorted(
-            image["pictures"] + attachment["pictures"], key=lambda r: int(r.rsplit("/", 1)[1])
-        )
+        images.setdefault(ref, entry | {"pictures": []})["pictures"] += attachment["pictures"]
+    for found in images.values():
+        found["pictures"].sort(key=lambda r: int(r.rsplit("/", 1)[1]))
     summary_input = canonical_json({"document": summary_document(document)})
     parse_json = canonical_json(
         {
@@ -382,7 +385,16 @@ class _Walk:
         rest = written_line[m.end() :]
         width = len(spaces) if 1 <= len(spaces) <= 4 and rest else 1
         marker = f"{t.info}{t.markup}" if t.info else t.markup
+        item = _Container(
+            quote=False,
+            line=line,
+            drop=len(lead) + len(written) + (min(len(spaces), width) if rest else len(spaces)),
+            indent=len(lead) + len(written) + width,
+            marker=marker,
+        )
+        self.containers.append(item)  # inline() reads the paragraph's lines without the marker
         parts = _Inline("", "", set(), []) if inline is None else self.inline(inline)
+        self.containers.pop()
         first = parts.markdown.split("\n")
         own = marker + (" " + first[0] if first[0] else "")
         own += "".join("\n" + " " * (len(marker) + 1) + rest_line for rest_line in first[1:])
@@ -392,16 +404,8 @@ class _Walk:
             {line + 1} | parts.lines,
             {"text": parts.text, "markdown": _prefixed(self.prefix(), own)},
         )
-        self.enter(
-            _Container(
-                quote=False,
-                line=line,
-                drop=len(lead) + len(written) + (min(len(spaces), width) if rest else len(spaces)),
-                indent=len(lead) + len(written) + width,
-                marker=marker,
-                ref=ref,
-            )
-        )
+        item.ref = ref
+        self.enter(item)
         self.add_pictures(parts.pictures, ref)
 
     def heading(self, t: Token, inline: Token) -> None:
@@ -497,7 +501,10 @@ class _Walk:
         """The inline content as written with its images cut out (with a link they leave
         empty) and reference links written inline; its text; its pictures (§3.2)."""
         assert token.map is not None
-        src, first = token.content, token.map[0] + 1
+        first = token.map[0]  # markdown-it trims its white space lines off the content's start
+        while first < token.map[1] - 1 and not self.strip(first).strip(MD_TRIM_CHARS):
+            first += 1
+        src, first = token.content, first + 1
         breaks = [m.start() for m in re.finditer("\n", src)]
 
         def line_at(offset: int) -> int:
@@ -590,10 +597,11 @@ class _Walk:
         text, col = self.lines[line], 0
         for c in self.containers:
             if c.quote:
-                m = QUOTE_MARKER.match(text)
+                expanded = _lead_expanded(text, col)  # a tab may stand before the marker
+                m = QUOTE_MARKER.match(expanded)
                 if m is None:
                     return text, col  # a lazy continuation line
-                text, col = _after_quote_marker(text, m.end(), col)
+                text, col = _after_quote_marker(expanded, m.end(), col)
             elif line == c.line:
                 text, col = _marker_expanded(text, col)[c.drop :], col + c.drop
             else:
