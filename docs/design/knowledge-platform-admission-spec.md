@@ -2522,7 +2522,7 @@ declaration with a lower integer than the last applied is `409`
   build before #415; its `ALTER TABLE source` takes a brief ACCESS EXCLUSIVE
   lock; running it again changes nothing. *Decided here.*
 - **Upgrading a database to the build of #433.** First
-  `migrations/0002-handoff-redo-marker.sql` is applied once, as a one-off Job,
+  `migrations/0002-handoff-redo-seq.sql` is applied once, as a one-off Job,
   by the database role that owns `handoff_record`; it adds a nullable column,
   takes a brief ACCESS EXCLUSIVE lock, and running it again changes nothing.
   Then the new image on every `api` and `dispatcher` pod and every CronJob: it

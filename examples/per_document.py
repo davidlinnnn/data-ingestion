@@ -114,7 +114,8 @@ class IndexActivities:
         try:
             served = await self.handoff.content(work.uid, work.canonical_revision_id)
         except PlatformError as error:  # Temporal retries it; give_up reports its own reason
-            raise ApplicationError(str(error), error.reason) from error
+            # codes only: workflow history holds no message and no cause the platform wrote
+            raise ApplicationError(f"{error.status} {error.reason}", error.reason) from None
         vector = await asyncio.to_thread(embed, served.body.decode())  # off the event loop
         entry = Entry(work.resource_id, work.canonical_revision_id, vector)
         [c] = await self.handoff.confirm([work])  # everything costly is done: only the write left
@@ -173,9 +174,9 @@ class IndexDocuments:
                 retry_policy=RetryPolicy(maximum_attempts=3),
             )
         except ActivityError as error:  # Temporal's retries are spent; the platform takes over
-            read = error.cause.details if isinstance(error.cause, ApplicationError) else ()
+            details = error.cause.details if isinstance(error.cause, ApplicationError) else ()
             await workflow.execute_activity_method(
                 IndexActivities.give_up,
-                args=[work, read[0] if read else "STEP_FAILED"],  # a failed read's own reason
+                args=[work, details[0] if details else "STEP_FAILED"],  # a failed read's reason
                 start_to_close_timeout=self.step,
             )

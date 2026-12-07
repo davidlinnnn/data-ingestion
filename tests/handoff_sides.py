@@ -140,6 +140,7 @@ class ApiSource(FakeSource):
         await delete(self.conn, uid)
 
     async def lose(self, uid: str, revision: str) -> None:
+        """Storage lost the revision's content (§5.9 `CONTENT_MISSING`)."""
         crv = self.accepted[uid][revision]
         self.store.keys.discard(f"documents/{uid}/revisions/{crv}.json")
 

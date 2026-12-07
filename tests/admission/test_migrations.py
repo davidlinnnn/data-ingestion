@@ -24,7 +24,7 @@ pytestmark = pytest.mark.docker
 BEFORE = Path(__file__).parent / "fixtures/schema-pre-415.sql"
 MIGRATIONS = sorted((Path(kp_admission.__file__).parent / "migrations").glob("*.sql"))
 # Applied before today's code writes a record, as the upgrade does (spec §13): that code writes it.
-REDO_MARKER = Path(kp_admission.__file__).parent / "migrations/0002-handoff-redo-marker.sql"
+REDO_SEQ = Path(kp_admission.__file__).parent / "migrations/0002-handoff-redo-seq.sql"
 DROPPED = [
     "build", "serving_fact", "repair_page", "writes_lost", "projection_attempt", "change_feed",
     "change_feed_horizon", "consumer_cursor",
@@ -53,7 +53,7 @@ CATALOG = {
 KEPT = {
     "source": "SELECT tenant_id, source_id, projections, profile_seq FROM source",
     "document": "SELECT * FROM document",
-    "handoff_record": "SELECT to_jsonb(r) - 'redo_seq' FROM handoff_record r",  # 0002's column
+    "handoff_record": "SELECT to_jsonb(r) FROM handoff_record r",
     "handoff_profile_walk": "SELECT * FROM handoff_profile_walk",
 }
 
@@ -143,7 +143,7 @@ async def test_the_migrations_each_twice_leave_todays_schema_and_the_kept_rows(p
         await psycopg.AsyncConnection.connect(old_url, autocommit=True) as old,
         await psycopg.AsyncConnection.connect(new_url, autocommit=True) as new,
     ):
-        await old.execute(REDO_MARKER.read_text())  # type: ignore[arg-type]
+        await old.execute(REDO_SEQ.read_text())  # type: ignore[arg-type]
         uid = await fill(old)
         partitions = await old.execute(
             "SELECT count(*) FROM change_feed WHERE tableoid <> 'change_feed'::regclass"
@@ -155,8 +155,6 @@ async def test_the_migrations_each_twice_leave_todays_schema_and_the_kept_rows(p
         for migration in MIGRATIONS:
             for _ in range(2):
                 await old.execute(migration.read_text())  # type: ignore[arg-type]
-        marks = await old.execute("SELECT count(*) FROM handoff_record WHERE redo_seq IS NULL")
-        assert await marks.fetchone() == (len(rows["handoff_record"]),)  # none reached by a Redo
 
         migrated, fresh = await catalog(old), await catalog(new)
         after = await kept(old)
@@ -175,7 +173,7 @@ async def test_the_migrations_each_twice_leave_todays_schema_and_the_kept_rows(p
 async def test_after_the_migrations_a_profile_change_gives_a_new_mark_and_walks_again(postgres):
     url = await built(postgres, BEFORE.read_text())
     async with await psycopg.AsyncConnection.connect(url, autocommit=True) as conn:
-        await conn.execute(REDO_MARKER.read_text())  # type: ignore[arg-type]
+        await conn.execute(REDO_SEQ.read_text())  # type: ignore[arg-type]
         await fill(conn)
         for migration in MIGRATIONS:
             await conn.execute(migration.read_text())  # type: ignore[arg-type]

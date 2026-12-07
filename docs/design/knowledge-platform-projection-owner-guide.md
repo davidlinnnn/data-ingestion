@@ -1131,7 +1131,8 @@ owner abandons the write」。`Confirmation.time_left()` 在呼叫的當下算�
         try:
             served = await self.handoff.content(work.uid, work.canonical_revision_id)
         except PlatformError as error:  # Temporal retries it; give_up reports its own reason
-            raise ApplicationError(str(error), error.reason) from error
+            # codes only: workflow history holds no message and no cause the platform wrote
+            raise ApplicationError(f"{error.status} {error.reason}", error.reason) from None
         vector = await asyncio.to_thread(embed, served.body.decode())  # off the event loop
         entry = Entry(work.resource_id, work.canonical_revision_id, vector)
         [c] = await self.handoff.confirm([work])  # everything costly is done: only the write left
@@ -1179,8 +1180,8 @@ r1 移到 r2，r1 已放行的寫入晚於 r2 的寫入落地，就蓋掉 r2 的
             published = await asyncio.to_thread(self.wiki.publish, *args)
             await self.report([w for w, _ in fresh], published)  # what the pages reflect (D1′)
         await self.handoff.failed(unreadable, "UNREADABLE")
-        for work, reason in missing:  # each read's own reason
-            await self.handoff.failed([work], reason)
+        for reason, failed in failed_reads.items():
+            await self.handoff.failed(failed, reason)
 ```
 
 頁在 `confirm` 之前就生成好：昂貴的工作都在 `confirm` 之前，window 裡只有儲存的寫入，而且這次寫入要放得進

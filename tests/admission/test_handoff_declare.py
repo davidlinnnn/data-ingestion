@@ -805,6 +805,9 @@ async def test_a_second_redo_needs_the_acknowledgement_of_its_own_raise(conn):
     await redone(conn, now + seconds(1), number=2)
     assert await report(conn, now + seconds(2), first.token) == TAKEN
     assert (await summary(conn, now + seconds(2))).redo_pending == 1
+    [second] = await take(conn, now + seconds(2))
+    await acknowledged(conn, second, now + seconds(2))
+    assert (await summary(conn, now + seconds(2))).redo_pending == 0
 
 
 async def test_redo_pending_is_a_gauge(conn):

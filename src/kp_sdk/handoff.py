@@ -209,7 +209,10 @@ class Handoff(Protocol):
         ...
 
     async def get_summary(self) -> Summary:
-        """The projection's handoff as the platform holds it; changes nothing."""
+        """The projection's handoff as the platform holds it; changes nothing. Raises
+        RuntimeError when the api's summary has no `redo_pending` (an api older than this SDK):
+        a deployment error to fix, not an answer of the platform to retry, and never a 0 a
+        changeover could go ahead on."""
         ...
 
 

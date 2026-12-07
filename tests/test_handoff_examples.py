@@ -93,7 +93,8 @@ async def test_the_per_document_owner_reports_a_failed_read_with_its_own_reason(
     client, handoff, source, clock
 ):
     """§7.4 Reports (#433): once Temporal's retries are spent, `give_up` reports the read's own
-    reason, not STEP_FAILED."""
+    reason, not STEP_FAILED. The api side reads no Source row: the reason it takes is pinned by
+    tests/admission/test_handoff.py::test_a_failed_report_keeps_a_content_reads_own_reason."""
     await source.publish("d1", "r1", "crv-1", b"one")
     await source.lose("d1", "crv-1")
     await index_documents(client, IndexActivities(handoff, Index()))
