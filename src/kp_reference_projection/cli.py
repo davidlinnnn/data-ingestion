@@ -6,7 +6,7 @@ Environment:
 
 - KP_PLATFORM_URL: the platform API's origin.
 - KP_PROJECTION_CREDENTIAL: the service credential, registered under KP_PROJECTION_NAME both in
-  KP_AUTHZ_PEP_CREDENTIALS, for the content reads, and in KP_PIPELINES, with the projection's
+  KP_AUTHZ_PEP_CREDENTIALS, for the /read/v1/ reads, and in KP_PIPELINES, with the projection's
   `wait_s`, `removal_wait_s` and `write_window_s` (spec §7.4 Identity and registration).
 - KP_PROJECTION_NAME: the projection, as the Knowledge Profiles name it (default `retrieval`).
 - KP_PROJECTION_DATABASE_URL: its own PostgreSQL database; the schema is applied at start.
@@ -24,11 +24,17 @@ pod's termination grace period); 1 when the Reset is refused or the platform is 
 missing or malformed setting, or a store that still holds the old protocol's tables (`build`,
 `reader`): drop that database and start on an empty one. Its Deployment may use `RollingUpdate`.
 
+Rolling out #443 (the entry's `title`, `source_url` and `metadata`): this process adds the columns
+at its start. Entries written before keep the three NULL until that Document's next write or a
+Reset; a puller of the earlier build still running writes rows without them; a query pod that
+starts before its puller on a store without the columns answers `503` until the puller has run.
+
 Metrics, for alerts (CODING_STANDARDS § Logs and metrics): `kp_projection_failures_total{step,
-reason}`, steps `take`, `mark`, `store`, `content`, `confirm`, `write` (`WRITE_WINDOW_PASSED` when
-the store write could not land in time) and `report` (a refused report under its reason); and the
-query's `kp_projection_queries_total{outcome}`. What is owed and how late is the platform's
-`kp_handoff_*` gauges. Log lines carry `document_uid`, `resource_id`, `kind`, `answer`, `step`,
+reason}`, steps `take`, `mark`, `store`, `content`, `fields` (the title, source_url and metadata
+read), `confirm`, `write` (`WRITE_WINDOW_PASSED` when the store write could not land in time)
+and `report` (a refused report under its reason); and the query's
+`kp_projection_queries_total{outcome}`. What is owed and how late is the platform's `kp_handoff_*`
+gauges. Log lines carry `document_uid`, `resource_id`, `kind`, `answer`, `step`,
 `reason`, `reset`, `applied`, `count` and the old tables as they apply, never content, a token or an
 error's message.
 """
@@ -131,7 +137,8 @@ async def run(
 def query_main() -> int:
     """`kp-reference-projection-query`: the query API (#279), the second role, in its own
     process, so that queries scale apart from the puller; any number of replicas. It reads the
-    store the puller's process writes and never applies the schema.
+    store the puller's process writes and never applies the schema, so it starts after the
+    puller of its build has (#443 added columns it reads).
 
     Environment: KP_PLATFORM_URL; KP_PROJECTION_CREDENTIAL, registered in
     KP_AUTHZ_PEP_CREDENTIALS for the authz API;
