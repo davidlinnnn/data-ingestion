@@ -4,6 +4,18 @@
 -- any pod runs the image that brings it; the image before it runs on it unchanged. It can run
 -- again and changes nothing then. A request that ended before it keeps all three NULL: it shows
 -- its stored state and terminal_at.
+--
+-- Locks, measured on 200,000 requests (51 MB) and 100,000 handoff records (PostgreSQL 17):
+--   ALTER TABLE request        ACCESS EXCLUSIVE (reads and writes wait); its CHECK scans the
+--                              table: 19 ms
+--   CREATE INDEX x2            SHARE on request (reads go on, writes wait): request_unsettled
+--                              16 ms, request_by_revision 124 ms
+--   ALTER TABLE handoff_record ACCESS EXCLUSIVE, catalog only: 1 ms
+--   UPDATE handoff_record      row locks on the skips it copies: 65 ms for 5,000
+-- The times grow with the table. Sent as one string the file is one transaction and holds every
+-- lock to its end (about 0.23 s here). Each ALTER first waits for every open transaction on its
+-- table, and everything behind it waits too: apply it with a lock_timeout and retry. CREATE INDEX
+-- CONCURRENTLY is not used: it cannot run inside a transaction, which one string is.
 
 ALTER TABLE request
     ADD COLUMN IF NOT EXISTS final_state text
