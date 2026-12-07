@@ -685,7 +685,7 @@ happens to the Document afterwards shows on the Document (§5.6).
   the projections that serve it are `served` from the start, and it usually
   settles when canonical processing succeeds.
 - A `cancelled` request shows the rows as they stood when the deletion was
-  recorded.
+  recorded (one an earlier image deleted: at the settle that records it, §13).
 - All rows `skipped` is `succeeded`: canonical processing produced the
   Canonical content, and each row says why its projection holds nothing.
 

@@ -707,3 +707,23 @@ async def test_a_request_active_when_an_earlier_image_deleted_its_document_ends_
         conn, request_id, "succeeded", None, ENDED, candidate(uid, request_id)
     )
     assert await final(conn, request_id) == ("cancelled", DELETED)
+
+
+async def test_a_name_an_earlier_images_profile_change_dropped_leaves_the_request_at_its_settle(
+    conn,
+):
+    """An earlier image's set-profile narrows no request (rollout or rollback): the next settle
+    drops the name, and a re-add after it does not bring it back."""
+    await profile(conn, "retrieval", "wiki")
+    uid, srv = await document(conn)
+    request_id = await succeeded(conn, uid, srv)
+    earlier = "UPDATE source SET projections = %s, profile_seq = gen_random_uuid()::text"
+    await conn.execute(earlier, (["retrieval"],))
+    await status.refresh(conn, [uid])
+    await conn.execute(earlier, (["retrieval", "wiki"],))
+    await status.refresh(conn, [uid])
+
+    cursor = await conn.execute(
+        "SELECT projections FROM request WHERE request_id = %s", (request_id,)
+    )
+    assert await cursor.fetchone() == ([{"projection": "retrieval"}],)

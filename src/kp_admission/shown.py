@@ -180,7 +180,8 @@ async def settle(conn: AsyncConnection, document_uid: str, now: datetime, point:
     Then it drops from the recorded projections each one the Source's profile no longer names:
     a profile change of this image drops them itself (knowledge_profile.set_profile, which waits
     for a canonical end in flight), one an earlier image made drops none (during the rollout or
-    a rollback): this is for that. The caller holds the Document's lock, in its transaction.
+    a rollback): this is for that, and catches it only if a settle runs before the name is
+    added back. The caller holds the Document's lock, in its transaction.
     `point` names the caller, for the count and the log. Returns how many it recorded."""
     cursor = conn.cursor(row_factory=dict_row)
     settled = 0
