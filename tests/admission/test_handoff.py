@@ -584,3 +584,18 @@ async def test_a_record_of_an_earlier_generation_counts_as_reset(conn):
     await acknowledged(conn, again, now + seconds(62))
     assert await report(conn, now + seconds(62), bulk.token) == TAKEN
     assert await take(conn, now + LATER) == []
+
+
+async def test_an_offer_silent_past_its_due_time_before_a_reset_is_counted_expired(conn):
+    """The call that stores a Reset's rewrite counts the offer that had ended in silence before
+    the Reset, as it counts any expiry it observes."""
+    await accept(conn, *await document(conn))
+    now = datetime.now(UTC)
+    [offer] = await take(conn, now)
+    await handoff_declare.reset(conn, "retrieval", 1, now + LATER)
+    before = expired()
+
+    [again] = await take(conn, now + LATER + seconds(1))
+
+    assert again.token != offer.token
+    assert expired() == before + 1

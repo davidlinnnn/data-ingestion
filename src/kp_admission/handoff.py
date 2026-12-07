@@ -183,17 +183,18 @@ def _expire(r: Record, now: datetime) -> bool:
     return True
 
 
-def _rewrite(r: Record, projection: Record, now: datetime) -> None:
+def _rewrite(r: Record, projection: Record, now: datetime) -> bool:
     """A record of an earlier generation counts as reset (F8): possibly held, nothing
     acknowledged, owed. Its open offer ends; a write window in progress runs on. The gauges and
     the summary (handoff_declare._RECORDS) and the deletion judgment (`holders`) read a record
     not yet rewritten by the same rule: a change to one is a change to all three. An offer
     already past its due time at the Reset ended in silence first (`_expire` as of `reset_at`),
     so a stall shows the same whether or not a call stored the expiry before the rewrite (G1);
-    those readers count no failure or offer of a record of an earlier generation."""
+    those readers count no failure or offer of a record of an earlier generation. Returns
+    whether that offer expired."""
     if r["generation"] == projection["generation"]:
-        return
-    _expire(r, projection["reset_at"])
+        return False
+    expired = _expire(r, projection["reset_at"])
     # An owed update or redo is still owed as that: a redo must not become a fill the owner
     # may acknowledge because its store already holds the revision.
     kept = r["kind"] if r["owed_since"] is not None and r["kind"] in ("update", "redo") else None
@@ -208,6 +209,7 @@ def _rewrite(r: Record, projection: Record, now: datetime) -> None:
         r["kind"] = kept or "bulk"
     r["owed_since"] = r["owed_since"] or projection["reset_at"]
     r["next_offer_at"] = now
+    return expired
 
 
 def _raise(r: Record, target: str | None, kind: str, projection: Record, mark: str | None,
@@ -451,8 +453,7 @@ async def _lock(
     records, before, expired = {}, {}, 0
     for r in rows:
         before[r["record_id"]] = dict(r)
-        _rewrite(r, current, now)
-        expired += _expire(r, now)
+        expired += _rewrite(r, current, now) + _expire(r, now)
         records[r["record_id"]] = r
     return current, records, before, expired
 
@@ -537,8 +538,7 @@ async def take(conn: AsyncConnection, pipeline: Pipeline, limit: int, now: datet
         rows = [] if held else await _candidates(conn, row, limit, now)
         current = await projection_row(conn, projection, now)  # after the locks: generation rule
         for r in rows:
-            _rewrite(r, current, now)
-            expired += _expire(r, now)
+            expired += _rewrite(r, current, now) + _expire(r, now)
             _derive(r, now)
             if r["owed_since"] is not None and not r["offer_state"] and r["next_offer_at"] <= now:
                 removal = r["target_canonical_revision_id"] is None
