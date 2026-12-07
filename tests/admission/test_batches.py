@@ -754,10 +754,43 @@ async def test_metadata_size_counts_a_number_as_stored_with_all_its_digits(platf
     async with api() as hr:
         declared, _ = await submit(hr, store, items)
         one = (await hr.get("/v1/documents/A")).json()
+        listed = await hr.get("/v1/documents")
 
     assert reasons_of(declared) == [None, "INVALID_ARGUMENT", "INVALID_ARGUMENT"]
     assert len(json.dumps(one["metadata"], ensure_ascii=False).encode()) == 8192
     assert one["metadata"]["n"][0] == 10**308
+    [entry] = [d for d in listed.json()["documents"] if d["document_id"] == "A"]
+    assert entry["metadata"] == one["metadata"]
+
+
+async def test_metadata_numbers_read_back_as_the_specification_says(platform, api, store):
+    """§6.5 (#455): an integer comes back exact, however long; a decimal as the nearest double;
+    a large exponent written out in full; the last of a repeated key wins. Both reads."""
+    raw = '{"i": %s, "d": 3.14159265358979323846, "e": 1E2, "z": -0.0, "x": 1e22, "k": 1, "k": 2}'
+    raw %= "9" * 4300
+    async with api() as hr:
+        declared = await declare_raw(hr, [A | {"metadata": "@raw"}], raw)
+        assert declared.status_code == 201, declared.text
+        upload(store, declared.json(), [A])
+        await hr.post(f"/v1/batches/{declared.json()['batch_id']}/finalize")
+        one = (await hr.get("/v1/documents/A")).json()
+        listed = (await hr.get("/v1/documents")).json()["documents"]
+        longer = await declare_raw(
+            hr, [fresh("long") | {"metadata": "@raw"}, fresh("good")], '{"k": %s}' % ("9" * 4301)
+        )
+
+    read_back = {
+        "i": int("9" * 4300),
+        "d": 3.141592653589793,
+        "e": 100.0,
+        "z": 0.0,
+        "x": 10**22,
+        "k": 2,
+    }
+    assert as_sent(one["metadata"]) == as_sent(read_back)
+    [entry] = [d for d in listed if d["document_id"] == "A"]
+    assert as_sent(entry["metadata"]) == as_sent(read_back)
+    assert longer.status_code == 400  # Python's parser stops at 4300 digits: the whole request
 
 
 async def test_metadata_top_level_keys_keep_their_count_and_format(platform, api):
@@ -789,6 +822,7 @@ def nested(depth: int) -> str:
 
 UNSTORABLE_METADATA = {
     "9 levels": nested(9),
+    "9 levels of objects": '{"a":' * 9 + "1" + "}" * 9,
     "4000 levels of arrays": nested(4000),
     "1300 levels of objects": '{"k": %s}' % ('{"a":' * 1300 + "1" + "}" * 1300),
     "NaN": '{"k": NaN}',
@@ -819,9 +853,12 @@ async def test_metadata_jsonb_cannot_hold_as_sent_rejects_its_item_alone(raw, pl
 async def test_metadata_at_the_depth_limit_reads_back_as_sent_from_both_reads(platform, api, store):
     """#455: 8 levels, the deepest metadata stored (ruled 2026-12-07), and both reads serialize
     it; an escaped surrogate pair is one character and is kept."""
-    raw = '{"deep": %s, "pair": {"\\ud83d\\ude00": "\\ud83d\\ude00"}}' % ("[" * 7 + "]" * 7)
+    arrays, objects = "[" * 7 + "]" * 7, '{"a":' * 7 + "1" + "}" * 7
+    pair = '"\\ud83d\\ude00"'
+    raw = f'{{"deep": {arrays}, "objects": {objects}, "pair": {{{pair}: {pair}}}}}'
     async with api() as hr:
         declared = await declare_raw(hr, [A | {"metadata": "@raw"}], raw)
+        assert declared.status_code == 201, declared.text
         upload(store, declared.json(), [A])
         await hr.post(f"/v1/batches/{declared.json()['batch_id']}/finalize")
         titled = await declare_raw(hr, [A | {"title": "@raw"}], '"\\ud83d\\ude00"')
