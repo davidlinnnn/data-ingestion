@@ -423,6 +423,28 @@ async def test_a_delete_after_a_new_declaration_deletes_the_new_generation(api, 
     ]
 
 
+async def test_a_delete_once_a_later_generation_expired_is_404_while_the_routes_show_the_earlier(
+    api, conn
+):
+    """§5.8 as written (O2): an earlier generation still `deleting` stays on the routes (§5.6)
+    after a later one, judged, has expired; DELETE is 404, since a later generation exists."""
+    old = await held(api, conn)
+    await delete(api)
+    await document(conn, "A", generation=2)
+    await delete(api)
+    assert await enforce(conn) == {"enforced": 1, "held": 1}
+    await conn.execute(
+        "UPDATE request SET terminal_at = now() - interval '31 days'"
+        " WHERE kind = 'delete' AND state = 'enforced'"
+    )
+    status = await seen(api)
+    async with api("s1") as source:
+        again = await source.delete("/v1/documents/A")
+
+    assert (status["document_uid"], status["readiness"]) == (old, "deleting")
+    assert again.status_code == 404, again.text
+
+
 async def test_the_cancelled_request_and_the_delete_request_agree(api, conn):
     """§5.5, §8: a process request waiting for its projection at the deletion is `cancelled`
     with its row as it stood; the delete request lists the same projection, `waiting`."""
