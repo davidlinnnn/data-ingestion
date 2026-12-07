@@ -28,7 +28,7 @@ from kp_admission.batches import (
     DeclaredItem,
     Intake,
     SourceSettings,
-    _valid_metadata,
+    _invalid_metadata,
     body_sha256,
     expire,
 )
@@ -1272,7 +1272,7 @@ def deep(levels: int, kind: str, leaf: Any = 1) -> Any:
 )
 def test_the_metadata_rule_answers_any_value_without_raising(metadata):
     """#455: the rule is safe by itself, not by the order its callers ask in."""
-    assert _valid_metadata(metadata) is False
+    assert _invalid_metadata(metadata) is not None
 
 
 def test_metadata_past_the_depth_limit_is_never_walked_in_full():

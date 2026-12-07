@@ -17,6 +17,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
+from functools import cached_property
 from typing import Any, Literal
 from urllib.parse import quote
 
@@ -168,6 +169,12 @@ class DeclaredItem(BaseModel):
     )
     files: list[DeclaredFile]
 
+    @cached_property
+    def metadata_violation(self) -> "Violation | None":
+        """The first rule of §11 `metadata` breaks, an unstorable string or key last; asked once
+        per item, by the digest, faults() and the item rule alike."""
+        return _invalid_metadata(self.metadata)
+
     def faults(self) -> list[str]:
         """The fields that reject the item with INVALID_ARGUMENT and that its record leaves out
         (§6.1 rule 1, #455): a string or key holding U+0000 or a lone surrogate, which text and
@@ -175,7 +182,7 @@ class DeclaredItem(BaseModel):
         hold more). Asked once per item."""
         fields = self.model_dump(exclude={"metadata"})  # their shape is the model's, not deep
         faults = [name for name, value in fields.items() if not storable(value)]
-        return faults if _valid_metadata(self.metadata) else [*faults, "metadata"]
+        return faults if self.metadata_violation is None else [*faults, "metadata"]
 
 
 def storable(value: Any) -> bool:
@@ -235,7 +242,7 @@ def _hashed(item: DeclaredItem) -> dict[str, Any]:
     """The item as its digest reads it. Metadata past the ruled depth is never walked in full,
     so it is one placeholder: such a body was never valid, and how deep the request parser
     goes depends on the process's stack."""
-    deeper = _deeper(item.metadata, MAX_METADATA_DEPTH)
+    deeper = (broken := item.metadata_violation) is not None and broken.rule == "METADATA_DEPTH"
     return item.model_dump(exclude={"metadata"}) | {
         "metadata": "#455 too deep" if deeper else item.metadata
     }
@@ -693,14 +700,13 @@ def _invalid(item: DeclaredItem, repeated: bool) -> Violation | None:
         return Violation("resources", "RESOURCES_COUNT")
     if item.source_version is not None and _version(item.source_version) is None:
         return Violation("source_version", "SOURCE_VERSION_FORMAT")
-    if broken := _invalid_metadata(item.metadata):
+    if (broken := item.metadata_violation) and broken.rule != "UNSTORABLE_CHARACTER":
         return broken
     if len(item.title or "") > MAX_TITLE:
         return Violation("title", "TITLE_LENGTH")
     if len(item.source_url or "") > MAX_SOURCE_URL:
         return Violation("source_url", "SOURCE_URL_LENGTH")
-    # Every string faults() looks at, in its order; the metadata is within its depth and size.
-    metadata = item.metadata or {}
+    # Every string faults() looks at, in its order, then metadata's.
     strings = [
         ("document_id", item.document_id),
         ("source_version", item.source_version),
@@ -713,12 +719,11 @@ def _invalid(item: DeclaredItem, repeated: bool) -> Violation | None:
             for i, f in enumerate(files)
             for name in ("path", "role", "sha256", "media_type")
         ),
-        *((f"metadata.{key}", metadata[key]) for key in sorted(metadata)),
     ]
     for name, value in strings:
         if not storable(value):
             return Violation(name, "UNSTORABLE_CHARACTER")
-    return None
+    return item.metadata_violation
 
 
 def _odd_path(path: str) -> bool:
@@ -743,6 +748,7 @@ def _invalid_metadata(metadata: dict[str, Any] | None) -> Violation | None:
     for rule, holds in (
         ("METADATA_NUMBER_NOT_FINITE", _finite),
         ("METADATA_INTEGER_RANGE", _within_64_bits),
+        ("UNSTORABLE_CHARACTER", storable),
     ):
         if key := next((k for k in sorted(metadata) if not holds(metadata[k])), None):
             return Violation(f"metadata.{key}", rule)
@@ -759,11 +765,6 @@ def _structure(item: DeclaredItem, max_file_size: int) -> str | None:
     if any(f.size > max_file_size for f in item.files):
         return "FILE_TOO_LARGE"
     return None
-
-
-def _valid_metadata(metadata: dict[str, Any] | None) -> bool:
-    """§11, safe on any parsed value."""
-    return _invalid_metadata(metadata) is None and storable(metadata)
 
 
 def _within_64_bits(value: Any) -> bool:
@@ -930,6 +931,12 @@ async def declare(
         raise Refused(400, "INVALID_ARGUMENT", "TOO_MANY_ITEMS", f"At most {MAX_ITEMS} items.")
     digest = body_sha256(items)
     faults = [i.faults() for i in items]
+    first: dict[str, int] = {}  # each document_id's first index: one item per document
+    for index, item in enumerate(items):
+        first.setdefault(item.document_id, index)
+    # Decided once, before any lock or retry; the record leaves out only a refused item's fields.
+    invalid = [_invalid(item, first[item.document_id] != k) for k, item in enumerate(items)]
+    assert all(bad or not fault for bad, fault in zip(invalid, faults, strict=True))
     settings = intake.sources.get(caller.source_id, SourceSettings())
     while True:
         try:
@@ -941,6 +948,7 @@ async def declare(
                 caller,
                 items,
                 faults,
+                invalid,
                 idempotency_key,
                 digest,
                 base_url,
@@ -964,6 +972,7 @@ async def _declare_once(
     caller: Caller,
     items: list[DeclaredItem],
     faults: list[list[str]],
+    invalid: list[Violation | None],
     key: str | None,
     digest: str,
     base_url: str,
@@ -997,7 +1006,6 @@ async def _declare_once(
                 retry_after=max(1, math.ceil(wait_s)),
             )
         expires_at = await _insert_batch(conn, caller, batch_id)
-        seen: set[str] = set()
         rows: list[tuple[dict, str | None, _Outcome, dict | None, dict]] = []
         # Locks follow document_id order, so concurrent declarations cannot deadlock.
         for index in sorted(range(len(items)), key=lambda k: items[k].document_id):
@@ -1011,11 +1019,9 @@ async def _declare_once(
                 "document_id": stored.get("document_id", ""),
             }
             uid, placement = None, None
-            # One item per document in a declaration.
-            invalid = _invalid(item, item.document_id in seen)
-            assert invalid or not faults[index]  # the record leaves out only a refused item's
-            reason: str | Violation | None = invalid or _structure(item, intake.max_file_size)
-            seen.add(item.document_id)
+            reason: str | Violation | None = invalid[index] or _structure(
+                item, intake.max_file_size
+            )
             adopted = None
             if not reason:
                 adopted = await adoption.current(conn, _main(stored)["media_type"])
