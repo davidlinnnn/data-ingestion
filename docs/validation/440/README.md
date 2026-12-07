@@ -45,10 +45,10 @@ omitted range, or when it fails `NESTING_LIMIT_EXCEEDED`; any other outcome or e
 
 | Seed | Documents | Passed | `NESTING_LIMIT_EXCEEDED` | Other |
 |---|---|---|---|---|
-| 440 (the test) | 50,000 | 43,574 | 6,426 | 0 |
-| 1 | 50,000 | 43,471 | 6,529 | 0 |
-| 2 | 50,000 | 43,375 | 6,625 | 0 |
-| 3 | 50,000 | 43,390 | 6,610 | 0 |
+| 440 (the test) | 50,000 | 43,494 | 6,506 | 0 |
+| 1 | 50,000 | 43,411 | 6,589 | 0 |
+| 2 | 50,000 | 43,312 | 6,688 | 0 |
+| 3 | 50,000 | 43,318 | 6,682 | 0 |
 
 Negative control (in the test file): with markdown-it's default cap of 20 the sentinel check
 reports lost words on 2,000 documents, which a line check passes. Along the way the check found
@@ -56,6 +56,10 @@ five more inputs of the ticket's classes, now fixed and pinned in
 `tests/test_markdown_mapping.py` (`REVIEW_INPUTS`): a white space line opening a paragraph or a
 list item's first paragraph, a line markdown-it keeps but `str.strip` blanks (U+0085), and a tab
 before a quote marker or after a third nested one. The review's own fuzz now reports no failure.
+
+Front matter now opens only on a first line of dashes, as the ticket's ruling reads: `--- x` on
+line 1 opened front matter on `dev` (a test pinned it) and is now ordinary text. None of the 36
+measured documents starts so. The counts above are after that change.
 
 ## Timings (laptop)
 
