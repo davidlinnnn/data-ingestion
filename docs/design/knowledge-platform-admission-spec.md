@@ -2925,7 +2925,7 @@ declaration with a lower integer than the last applied is `409`
 | I6 The request a Source sees (#332, done) | the shown state and `phase`, the projections' rows, settling, `cancelled`, `retried_by`, the scan's settling pass, the stall errors, the batch item and the `unchanged` item's `request_id` (§3, §5.1, §5.4, §5.5, §6.4, §7.2, §9, §11, §12; ADR-0017) | I3, I4, I7, I7b |
 | I6a The Document a Source sees (#333, done) | the record and `/status` routes, the readiness values, `canonical`, `serving`, `latest`, the list's filters and `needs_source_action` (§5.6, §5.7, §7.1; ADR-0017) | I6 |
 | I6b Deletion as a Source sees it (#334, done) | `processing` and `succeeded`, `deleting` and `deleted`, the delete request's rows and `DELETION_STALLED`, `deletion`, the 30 days counted from the judgment (§5.5, §5.6, §5.8, §8, §11; ADR-0017) | I6a, I7, I7b |
-| The guides (#335) | the document submission guide restated for ADR-0017 | I6, I6a, I6b |
+| The guides (#335, done) | the document submission guide restated for ADR-0017 | I6, I6a, I6b |
 | I7 Handoff records and calls (#412, done) | the records, `take`, `working`, `confirm`, `report`, the declarations, `get_summary`, `kp-admission declare` and the handoff gauges (§7.4, §11, §12) | — |
 | I7a SDK client (#413, done) | `kp_sdk.handoff` over the real api, the declaration calls (§7.4) | I7 |
 | I7b Switch to the records (#414, done) | readiness's serving part and Source Deletion's judgment read the records, and a projection counts at once; the reference projection takes offers through the SDK; the switch order is §13's (§7.1, §7.4, §8, §13) | I7, I7a |
