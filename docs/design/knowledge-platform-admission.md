@@ -400,7 +400,6 @@ are listed at the end of this section. Industry evidence is in the
   Source is the specification's §5.5 (ADR-0017).
 - Sessions are `open`, `finalized` or `expired`. Batches report counts per
   status. Terminal states are retained for 30 days.
-- An `unchanged` item returns the document's current readiness.
 
 ### Knowledge Profile (Q8.2a, R6, R2)
 
@@ -416,7 +415,7 @@ projections: [retrieval, llm-wiki]   # Projection Types whose products the Sourc
 - Projection selection is live: required projections follow the current
   setting. A removed projection stops counting for readiness. What the platform
   offers an added or a removed projection is the specification's §7.4
-  (ADR-0018 E4, E5).
+  (ADR-0018 E5).
 - The pilot has one canonical processing profile per file format, selected by
   format. Features such as figure handling are decided by the pipeline per
   document. The profile catalog belongs to #72, with implementation in #80. If several selectable profiles
@@ -424,16 +423,16 @@ projections: [retrieval, llm-wiki]   # Projection Types whose products the Sourc
   platform refresh like a version adoption.
 - There is no per-document override. Documents that need different projections
   or restrictions use another Source.
-- Which canonical data each projection consumes, and how it groups them, belongs
-  to #55 under #58 Q9 and ADR-0007. #55 also decides the mixed case where one
-  Source submits into another Source's Resource and their profiles differ; that
-  document's readiness follows its own Source's profile. Resolved on 2026-10-26
-  by [#55](https://github.com/davidlinnnn/data-ingestion/issues/55): the mixed
-  case does not arise in v1, because a Source places documents only into
-  Resources it created.
+- The platform decides which Documents a projection should have and offers
+  them (ADR-0018 E5); how a projection groups them is its owner's own.
+  The mixed case where one Source submits into another Source's Resource and
+  their profiles differ was resolved on 2026-10-26 by
+  [#55](https://github.com/davidlinnnn/data-ingestion/issues/55): it does not
+  arise in v1, because a Source places documents only into Resources it
+  created.
 - A Source is an admission boundary, not a consumption boundary. Search and
   reading across Sources are limited only by Resource readers. The physical
-  index layout belongs to the Retrieval owner and #55; a Source is not a
+  index layout is the Retrieval owner's own; a Source is not a
   physical partition requirement, and tenant isolation only matters if tenants
   later share a deployment.
 - **Registration:** #31 defines the admission-relevant registration fields and
@@ -456,9 +455,10 @@ projections: [retrieval, llm-wiki]   # Projection Types whose products the Sourc
 - Every run records a resolved component manifest with immutable identifiers:
   component kind (parser, OCR, VLM, embedding, LLM, prompt), name, version or
   digest, and a configuration hash. Mixed use, such as fallback OCR on some
-  pages, is recorded at element level. Owners keep the manifests; their formats
-  belong to #80 and #55. Status reports carry only `method_version` and
-  `manifest_ref`.
+  pages, is recorded at element level. Owners keep the manifests; the canonical
+  manifest's format belongs to #80, and a projection's is its owner's own.
+  Canonical processing's status reports carry only
+  `method_version` and `manifest_ref` (specification §7.3).
 - Current selection compares adopted versions only, never component versions.
   Readiness measures freshness by Source Revision only.
 
@@ -525,7 +525,9 @@ The readiness states, and how a Source is shown a problem, are the
 - A method-version lag or a failed method upgrade does not change readiness
   and raises no error on the Document's `latest`; the owner is alerted.
 - Readiness does not gate publication and grants no access (Q8.2c).
-  Projections publish independently; only governance withdrawal blocks access.
+  Projections publish independently, and nothing blocks access at serving time:
+  removed content stops being served when each projection has applied the
+  removal the platform offers it (ADR-0014, specification §8).
   Consumers that need consistency filter at serving time (`min_readiness`, #76
   with #55). Coordinated cross-projection cutover is deferred.
   Superseded on 2026-10-26 by
@@ -533,9 +535,9 @@ The readiness states, and how a Source is shown a problem, are the
   is a freshness filter within a single projection, not a cross-projection
   readiness condition; its naming and presentation belong to #76.
 - **Rebind (R7c):** only serving within the document's current Resource counts.
-  Removal from the previous Resource follows the
-  #56 revocation path; ordinary update targets are not a disclosure grace period
-  (#54 Q7).
+  Removal from the previous Resource is a projection cleanup within the cleanup
+  time limit, not the ordinary update targets (#54 Q7; ADR-0014, specification
+  §8).
 
 ### Status response and queries (Q8.5, Q8.7, R5, R10)
 
@@ -566,9 +568,8 @@ The shape of the status responses is the specification's §5.4 to §5.7 (ADR-001
 | Registration | Pipeline ID, owner team, support contact, start deadline, expected update interval, ordered stage list (`id` plus English `label`) with `stages_version` |
 | Attempt reports | `attempt_id`, `seq`, `stages_version`, `stage`, `state` (`pending`, `running`, `succeeded`, `failed`), optional `progress` (`done`, `total`, `unit`), optional English `message`, `method_version`, `manifest_ref`, `observed_at`, and an error block on failure |
 | Ordering | Reports are ordered by `attempt_id` and `seq`; an out-of-order report is rejected with the current position instead of being ignored |
-| Not started | The platform shows `pending` until the upstream handoff |
 | Staleness | Only pending or running attempts past their deadline or interval are stalled |
-| Retries | `retryable` means the owner retries automatically; a failed report comes after its retries are exhausted |
+| Retries | A failed report comes after the owner's own retries are exhausted; `retryable` says whether a new request for the same Source Revision may succeed (specification §6.4, §9) |
 | Interpretation | The platform interprets `state`, `retryable` and timing. It does not interpret stages, error reasons or manifests |
 
 How a projection hands back what it serves is the
@@ -601,8 +602,9 @@ support contact, so an application routes an incident by `domain`.
 The chain is `request_id` (equal to the workflow ID) → `asset_key` /
 `source_revision_id` → `canonical_revision_id` → each projection's
 acknowledgement of that revision (specification §7.4), plus `batch_id`, a
-per-call `trace_id`, the reporter's `attempt_id`, and the initiator and adoption sequence for refreshes. Every
-status response carries these IDs. #31 is the single definition of these
+per-call `trace_id`, the reporter's `attempt_id`, and the initiator and
+adoption sequence for refreshes. Status responses carry those of these IDs that
+the specification's §5.4 to §5.7 list. #31 is the single definition of these
 fields, and #78 MVP observability uses them.
 
 ### Phasing (Q8.8)
@@ -610,7 +612,7 @@ fields, and #78 MVP observability uses them.
 | Phase | Scope |
 |---|---|
 | Now | The contract, including readiness rules and profile handling |
-| Pilot | Reporters for admission, canonical processing, LLM-wiki and Retrieval; the user coordinates the LLM-wiki and Retrieval owners |
+| Pilot | Admission and canonical processing report under this contract, LLM-wiki and Retrieval through the specification's §7.4; the user coordinates the LLM-wiki and Retrieval owners |
 | Later | Other projections join without API changes |
 
 The pilot target of 10 minutes from durable acceptance to searchable (#54 Q8 and
@@ -749,7 +751,9 @@ records the decisions and their reasons. Rounds 1–3 call the logical object
 - Ownership: #31 owns intake, the durable fact, status and the judgment that
   the deletion is complete; the deletion reaches the projections through the
   handoff of specification §7.4, and each projection owner removes the
-  document; stopping disclosure belongs to #56; purge to #56 and #57.
+  document, and content stops being served when they have removed it, with no
+  serving-time block (ADR-0014, specification §8); purge belongs to #56 and
+  #57.
 
 ### Corpus and Resource (Q9.5)
 
@@ -882,8 +886,8 @@ It first found one more gap (Q10.1h); after the fix every step passes.
 | 17 | Source deletes C, then recreates it | `202`; earlier-declared item `DOCUMENT_DELETED`; repeat returns the same request; new `document_uid` | 14 |
 | 18 | Deletion while processing | The late result is recorded but never restores the document | 15 |
 | 19 | Rebind | No processing request | 16 |
-| 21 | Agent result | `source_id`, `document_id`, `document_uid`, `title`, `source_url` | 18 |
-| 22 | After 30 days | Request and batch `404`; the document remains; a deleted document `404` | 19 |
+| 20 | Agent result | `source_id`, `document_id`, `document_uid`, `title`, `source_url` | 18 |
+| 21 | After 30 days | Request and batch `404`; the document remains; a deleted document `404` | 19 |
 
 ### Deletion follow-up (Q10.3–Q10.8)
 
@@ -920,11 +924,11 @@ It first found one more gap (Q10.1h); after the fix every step passes.
 | Attachment-only update | Content identity is the set of (path, digest) pairs; a changed attachment is a new Source Revision and only that file is uploaded | 5 |
 | V08 old capture with a refreshed precondition | Ordering is checked at declaration and again at finalization; the API has no precondition field, so nothing but a newer `source_version` (or later arrival) can make a capture current | 9, 15 |
 | V09 withdrawal, invalidation and cleanup | Late results never restore a deleted document; governance withdrawal stays with #56; carried-over files are protected by #57 | 18 |
-| V10 redelivery and competing candidates | The workflow ID is the request ID; repeated finalization and re-declaration return the same request; a retry is a new request for the same Source Revision; candidate selection stays with canonical processing (R1a); superseded on 2026-11-22: admission selects (#251, admission spec §3) | 3, 7, 15 |
+| V10 redelivery and competing candidates | The workflow ID is the request ID; repeated finalization and re-declaration return the same request; a retry is a new request for the same Source Revision; admission's Canonical Acceptance selects the current revision (R1a; #251, specification §3) | 3, 7, 15 |
 | P01 fixed source and candidate identity | The start input fixes the Source Revision, file digests and adopted version; equal bytes in different documents are not merged | 1 |
 | P07 processing completion versus acceptance | What a request's `succeeded` means to a Source, and how a rejection reaches it, are the specification's §5.5 and §7.2 (ADR-0017) | 8 |
 | P08 method update | A refresh is a new request with fixed versions and the previous result keeps serving | 16 |
-| P10 current eligibility and status | Status exposes layer-owned facts; a result arriving after deletion is recorded without restoring eligibility | 18 |
+| P10 current eligibility and status | Status reads the platform's records (specification §3, §7.4); a result arriving after deletion is recorded without restoring eligibility | 18 |
 
 ### Implementation tickets (Q10.2)
 
@@ -932,7 +936,7 @@ It first found one more gap (Q10.1h); after the fix every step passes.
 |---|---|---|
 | I1 Admission core | PostgreSQL schema, outbox, dispatcher, reconciler, the one-active-request constraint, Temporal start | #78, #80, #91 |
 | I2 Batch API | Declaration, upload grants, finalization, staging to custody, idempotency, quota, `unchanged`, catalog fields and metadata, a minimal SDK | I1, #85, #57 |
-| I3 Status | Report intake, readiness and attention, document, request and batch queries | I1, #55, #80 |
+| I3 Status | Report intake, readiness, document, request and batch queries | I1, #55, #80 |
 | I4 Deletion and retry | `DELETE`, the `deleted` state and enforcement judgement, application retry, redrive | I1, I3, #55, #56 |
 | I5 Validation harness | The CI and cluster tiers | I1–I4, #78 |
 
