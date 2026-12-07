@@ -238,14 +238,23 @@ def normal(text: str) -> str:
 def misdelivered(content: dict, source: str) -> list[str]:
     """Blocks whose markdown does not say what their source lines say: a text that differs from
     the source, a line delivered only in part, a range wider than its block. A list item with no
-    first paragraph shares its marker's line, so only its marker is compared."""
+    first paragraph shares its marker's line, so only its marker is compared; the item after it
+    on that line follows its markers (`- - a`), so only the line's end is compared."""
     lines, found = lines_of(source), []
+    by_ref = {b["ref"]: b for b in content["blocks"]}
     for b in content["blocks"]:
         if b["kind"] == "picture":
             continue
         written = normal("\n".join(lines[n - 1] for n in held(b)))
+        parent = by_ref.get(b.get("parent"), {})
         if b["kind"] == "list_item" and b["text"] == "":
             ok = written.startswith(normal(b["markdown"]))
+        elif (
+            parent.get("kind") == "list_item"
+            and parent["text"] == ""
+            and min(held(parent)) == min(held(b))
+        ):
+            ok = written.endswith(normal(b["markdown"]))
         else:
             ok = written == normal(b["markdown"])
         if not ok:
@@ -445,6 +454,7 @@ async def test_each_review_input_maps_and_validates_with_its_text_delivered(row)
     content = await mapping.build(result, parse, store)
     await mapping.validate(content, source.encode(), store)
     assert any(text in b.get("text", "") or text in b["markdown"] for b in content["blocks"])
+    assert misdelivered(content, source) == []
 
 
 async def test_one_image_used_5000_times_maps_and_validates_within_two_seconds():
