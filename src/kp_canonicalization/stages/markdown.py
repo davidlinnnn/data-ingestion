@@ -213,13 +213,12 @@ async def run_parse(input: ParseInput, ports: Ports, runtime: Runtime) -> Regist
     file's [path, sha256, media_type]]). When parse.json exists, returns it with reused=True
     and reads nothing.
 
-    Failures, in this order: markdown-parse's NESTING_LIMIT_EXCEEDED and ATTACHMENT_MISSING;
-    more distinct images (by sha256) than preflight.max_images, IMAGE_LIMIT_EXCEEDED. Then each
-    attachment a picture uses in a read format, one at a time in order of first use, once for
-    equal bytes: read and
-    verified like the main file (platform, integrity), ATTACHMENT_UNREADABLE when its bytes are
-    not its media type's format or raise anything while decoding, PIXEL_LIMIT_EXCEEDED over
-    preflight.max_image_pixels (metadata limit, actual when Pillow reads the size, line), both
+    Failures, in this order: markdown-parse's NESTING_LIMIT_EXCEEDED and ATTACHMENT_MISSING; more
+    distinct images (by sha256) than preflight.max_images, IMAGE_LIMIT_EXCEEDED. Then each
+    attachment a picture uses in a read format, one at a time in order of first use, once for equal
+    bytes: read and verified like the main file (platform, integrity), ATTACHMENT_UNREADABLE when
+    its bytes are not its media type's format or raise anything while decoding, PIXEL_LIMIT_EXCEEDED
+    over preflight.max_image_pixels (metadata limit, actual when Pillow reads the size, line), both
     with source_facts path; then registered. Source failures are source, source, not retryable.
     Logs one line: document_uid, counts, limitation codes.
     """

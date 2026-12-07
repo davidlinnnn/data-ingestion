@@ -1,8 +1,7 @@
-"""markdown-parse: the parse method of the Markdown Processing Profile (#345). Pure functions,
-no inventory item, no I/O: everything that decides the parse stage's record (#440), so that the
-record's reuse key and scripts/check-method-versions cover it. Its parser is markdown-it-py 4.3.0
-(`commonmark` preset, `table` rule) with mdit-py-plugins 0.7.0's front matter, as the Markdown
-profile design §2 fixes; the profile names both in its `components`.
+"""markdown-parse: the parse method of the Markdown Processing Profile (#345). Pure functions, no
+inventory item, no I/O: everything that decides the parse stage's record (#440). Its parser is
+markdown-it-py 4.3.0 (`commonmark` preset, `table` rule) with mdit-py-plugins 0.7.0's front matter,
+as the Markdown profile design §2 fixes; the profile names both in its `components`.
 
     parse(main) -> parsed document          below; raises NESTING_LIMIT_EXCEEDED
     match(document, main_path, attachments) the pictures' attachments and the document
@@ -40,7 +39,6 @@ A block more than NESTING_LIMIT containers (block quotes and list items) deep fa
 NESTING_LIMIT_EXCEEDED (source, source, not retryable, metadata limit): the parser would skip it.
 """
 
-import hashlib
 import re
 from bisect import bisect_left
 from collections.abc import Callable
@@ -62,14 +60,12 @@ from mdit_py_plugins.front_matter import front_matter_plugin
 from mdit_py_plugins.front_matter.index import _front_matter_rule
 
 from kp_canonicalization.identity import canonical_json
-from kp_canonicalization.stages import ProcessingFailure
+from kp_canonicalization.stages import ProcessingFailure, sha256
 
 ID = "markdown-parse"
 VERSION = 1
 SCHEMA = "markdown-parsed-document/v1"
-# Containers (block quotes and list items) a block may sit in; deeper fails NESTING_LIMIT_EXCEEDED.
-# The main line's starting value (#440), Markdown profile design §8.
-NESTING_LIMIT = 100
+NESTING_LIMIT = 100  # block quotes and list items around a block: design §8's starting value
 INLINE_NESTING = 20  # the preset's cap, kept for inline rules: their cost grows with it
 READ_FORMATS = {"image/png": "png", "image/jpeg": "jpg", "image/gif": "gif", "image/webp": "webp"}
 URL = re.compile(r"[A-Za-z][A-Za-z0-9+.-]*:|//")  # RFC 3986 scheme, or a network path
@@ -81,8 +77,7 @@ HTML_IMG = re.compile(r"<img[\s/>]", re.IGNORECASE)
 COMMENTS_ONLY = re.compile(r"\s*(?:<!--.*?-->\s*)*", re.DOTALL)
 # markdown-it takes a quote's later lines at any indentation, a tab's columns included
 QUOTE_MARKER = re.compile(r" *>")
-# Any indentation: markdown-it counts a tab after the third nested quote marker from the second
-# quote's start, so its marker can stand more columns in than CommonMark allows
+# any indentation: markdown-it counts a tab after a third nested quote marker short of CommonMark
 LIST_MARKER = re.compile(r"( *)(\d{1,9}[.)]|[-+*])([ \t]*)")
 
 
@@ -190,7 +185,7 @@ def record(
             "limitations": limitations,
             "summary_input": {
                 "ref": summary_ref,
-                "sha256": hashlib.sha256(summary_input).hexdigest(),
+                "sha256": sha256(summary_input),
             },
         }
     )
@@ -242,9 +237,7 @@ def _resolve(target: str, base: list[str]) -> str | None:
 def _parser() -> MarkdownIt:
     md = MarkdownIt("commonmark", {"store_labels": True}).enable("table").use(front_matter_plugin)
     md.block.ruler.at("front_matter", _document_front_matter)
-    # markdown-it skips, without a trace, what lies deeper than maxNesting levels; a list item
-    # costs two (its list's and its own), so no block within NESTING_LIMIT containers is skipped,
-    # and _Walk fails the request on a deeper container before anything could be lost.
+    # markdown-it drops what lies deeper silently; a list item costs two levels, a quote one
     md.options["maxNesting"] = 2 * NESTING_LIMIT + 1
     md.core.ruler.after("block", "inline_nesting", _inline_nesting)
     md.validateLink = lambda url: True  # CommonMark's reading of every target; nothing renders here

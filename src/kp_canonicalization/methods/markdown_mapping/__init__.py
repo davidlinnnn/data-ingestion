@@ -139,7 +139,7 @@ def _targets(
     enrichments: list[dict[str, Any]], image_of: dict[str, str], uses: dict[str, list[str]]
 ) -> list[list[str]]:
     """Each enrichment's target_refs with every picture block of each image it targets, in order
-    of first appearance; each image's blocks are added once, so the time is linear."""
+    of first appearance, in time linear in the refs."""
     found = []
     for e in enrichments:
         targets: dict[str, None] = {}
