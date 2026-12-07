@@ -2511,7 +2511,10 @@ declaration with a lower integer than the last applied is `409`
   `migrations/0002-handoff-redo-marker.sql` is applied once, as a one-off Job,
   by the database role that owns `handoff_record`; it adds a nullable column,
   takes a brief ACCESS EXCLUSIVE lock, and running it again changes nothing.
-  Then the new image on every `api` and `dispatcher` pod and every CronJob. The
+  Then the new image on every `api` and `dispatcher` pod and every CronJob: it
+  writes the column, so it does not run before the migration. A database still
+  at the build before #415 takes this migration first too, then the image, then
+  0001 as in the item above. The
   earlier image names the columns it reads and writes, so it runs on the
   migrated schema and can be deployed again after it; it neither sets nor
   clears the new column. Records raised by a redo under an image without the
