@@ -15,7 +15,7 @@ import pytest
 from kp_admission import deletion, handoff, handoff_declare
 from kp_admission.requests import record_outcome
 from kp_admission.status import refresh
-from tests.admission.support import candidate, request
+from tests.admission.support import candidate, newer, request
 from tests.admission.test_handoff import accept, acknowledged, take
 from tests.admission.test_readiness import api, listed, offers, profile, seen, worked  # noqa: F401
 from tests.admission.test_status import counting, document
@@ -248,6 +248,10 @@ async def test_the_judgment_makes_the_request_succeeded_and_the_document_deleted
     assert judged["terminal_at"] == status["since"]
     assert (status["readiness"], status["deletion"]["state"]) == ("deleted", "succeeded")
     assert (status["deletion"]["held_by"], status["deletion"]["error"]) == ([], None)
+    assert status["deletion"]["requested_at"] == pending_status["deletion"]["requested_at"]
+    assert at(status["deletion"]["purge_at"]) == at(status["deletion"]["requested_at"]) + timedelta(
+        days=30
+    )  # counted from the deletion, not the judgment
     assert again == {"request_id": request_id, "kind": "delete", "state": "succeeded"}
 
 
@@ -342,6 +346,11 @@ async def test_a_projection_not_required_that_held_the_document_keeps_its_row_af
     holding = await shown_request(api, request_id)
     for projection in ("retrieval", "wiki"):
         await worked(api, projection)
+    # An acknowledgement clock behind the database's: the name recorded at the deletion keeps it.
+    await conn.execute(
+        "UPDATE handoff_record SET acknowledged_at = acknowledged_at - interval '1 hour'"
+        " WHERE projection = 'wiki'"
+    )
     assert await enforce(conn) == {"enforced": 1}
 
     assert rows(holding) == [("retrieval", "waiting"), ("wiki", "waiting")]
@@ -370,10 +379,49 @@ async def test_a_reset_before_the_judgment_adds_a_row_that_stays_after_the_ack(a
     for projection in ("retrieval", "wiki"):
         await worked(api, projection)
     acknowledged_again = await shown_request(api, request_id)
+    assert await enforce(conn) == {"enforced": 1}
+    judged = await shown_request(api, request_id)
 
     assert rows(before_reset) == [("retrieval", "waiting")]
     assert rows(reset) == [("retrieval", "waiting"), ("wiki", "waiting")]
     assert rows(acknowledged_again) == [("retrieval", "removed"), ("wiki", "removed")]
+    assert (judged["state"], rows(judged)) == (
+        "succeeded",
+        [("retrieval", "removed"), ("wiki", "removed")],
+    )
+
+
+async def test_one_record_still_held_keeps_its_projections_row_waiting(api, conn):
+    """§5.5: a row is `waiting` while ANY record of the projection for the Document is possibly
+    held. Written in hr-all, moved to hr-mgr and written there, the Document has two records of
+    `retrieval`; with only hr-mgr's removal acknowledged the row is `waiting`, held_by names it,
+    and the judgment holds it."""
+    await profile(conn, "retrieval")
+    uid, srv = await document(conn)
+    await accept(conn, uid, srv)
+    await worked(api, "retrieval")
+    await conn.execute(
+        "UPDATE document SET resource_id = 's1/hr-mgr' WHERE document_uid = %s", (uid,)
+    )
+    later = await newer(conn, uid)
+    await conn.execute(
+        "UPDATE document SET latest_source_revision_id = %s WHERE document_uid = %s", (later, uid)
+    )
+    await accept(conn, uid, later)
+    now = datetime.now(UTC)
+    for offer in await take(conn, now, 100):
+        if offer.action == "write" and offer.resource_id == "s1/hr-mgr":
+            await acknowledged(conn, offer, now)
+    request_id = (await delete(api))["request_id"]
+    now = datetime.now(UTC)
+    # hr-all's removal, offered at the move, stays unacknowledged.
+    [removal] = [o for o in await take(conn, now, 100) if o.resource_id == "s1/hr-mgr"]
+    await acknowledged(conn, removal, now)
+    request, status = await shown_request(api, request_id), await seen(api)
+
+    assert rows(request) == [("retrieval", "waiting")]
+    assert status["deletion"]["held_by"] == ["retrieval"]
+    assert await enforce(conn) == {"held": 1}
 
 
 async def test_a_delete_request_leaves_30_days_after_it_succeeded_and_never_before(api, conn):
