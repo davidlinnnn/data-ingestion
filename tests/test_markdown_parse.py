@@ -6,11 +6,13 @@ import json
 import re
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
 
 from kp_canonicalization.methods import markdown_parse
+from kp_canonicalization.stages import ProcessingFailure
 
 FIXTURES = Path(__file__).parent / "fixtures" / "markdown-content"
 # The three documents of #311's prototype (tag prototype/311-markdown-canonical-content), self-made
@@ -478,6 +480,154 @@ def test_an_emphasis_marker_in_a_formula_is_read_as_syntax_in_text_only():
     assert (b["text"], b["markdown"]) == ("$$abc$$", "$$a*b*c$$")
 
 
+# --- the cases the review of 2026-12-07 found (#440) ------------------------------------------
+
+
+def nested(depth: int, opener) -> str:
+    """`depth` containers, one line each, `opener(i)` writing the i-th from 0, then a text."""
+    return "".join(opener(i) for i in range(depth)) + "  " * depth + "secret words\n"
+
+
+def bullets(i: int) -> str:
+    return "  " * i + "- level\n"
+
+
+def ordered(i: int) -> str:
+    return "   " * i + "1. level\n"
+
+
+DEPTHS = {
+    "lists on one line": lambda n: "- " * n + "secret words\n",
+    "lists, one a line": lambda n: nested(n, bullets),
+    "ordered lists, one a line": lambda n: (
+        "".join(ordered(i) for i in range(n)) + "   " * n + "secret words\n"
+    ),
+    "quotes on one line": lambda n: "> " * n + "secret words\n",
+    "quote and list in turn": lambda n: (
+        "".join("> " if i % 2 else "- " for i in range(n)) + "secret words\n"
+    ),
+}
+
+
+@pytest.mark.parametrize("shape", DEPTHS)
+def test_text_a_hundred_containers_deep_is_delivered(shape):
+    source = DEPTHS[shape](markdown_parse.NESTING_LIMIT)
+    parsed = markdown_parse.parse(source.encode())
+    assert any("secret words" in b["text"] for b in parsed["blocks"])
+    assert uncovered(source, parsed) == []
+
+
+@pytest.mark.parametrize("shape", DEPTHS)
+def test_one_container_more_fails_the_source_and_names_the_limit(shape):
+    with pytest.raises(ProcessingFailure) as caught:
+        markdown_parse.parse(DEPTHS[shape](markdown_parse.NESTING_LIMIT + 1).encode())
+    err = caught.value
+    assert (err.cause, err.category, err.reason, err.retryable) == (
+        "source", "source", "NESTING_LIMIT_EXCEEDED", False,
+    )  # fmt: skip
+    assert err.metadata == {"limit": "100"}
+
+
+def test_row_1_ten_lists_on_one_line_keep_their_text():
+    assert block("- " * 10 + "secret words\n", 9)["text"] == "secret words"
+
+
+def test_row_1_twelve_lists_indented_keep_their_text():
+    assert block(nested(12, bullets), 11)["text"] == "level secret words"
+
+
+def test_control_markdown_it_s_default_cap_drops_the_text_with_every_line_covered(monkeypatch):
+    """What row 1 was: at markdown-it's default cap the text goes and COVERAGE sees nothing."""
+    parser = markdown_parse._parser
+
+    def capped():
+        md = parser()
+        md.options["maxNesting"] = 20
+        return md
+
+    monkeypatch.setattr(markdown_parse, "_parser", capped)
+    source = "- " * 10 + "secret words\n"
+    parsed = markdown_parse.parse(source.encode())
+    assert uncovered(source, parsed) == []
+    assert not any("secret" in b["text"] for b in parsed["blocks"])
+
+
+def test_row_2_a_line_of_only_unicode_white_space_is_no_block():
+    for space in ("　", " ", " ", "\u0085", "\x0b", "\x0c", "  \t"):
+        source = f"第一段\n\n{space}\n\n第二段\n"
+        assert blocks(source) == [
+            ("#/texts/0", "text", [(1, 1)], None),
+            ("#/texts/1", "text", [(5, 5)], None),
+        ], repr(space)
+
+
+def test_row_2_a_white_space_line_in_a_paragraph_keeps_the_paragraphs_text():
+    source = "a\n \nb\n"
+    assert blocks(source) == [("#/texts/0", "text", [(1, 1), (3, 3)], None)]
+    assert block(source)["text"] == "a   b"
+
+
+def test_every_block_but_a_picture_has_a_locator_when_white_space_surrounds_images():
+    for source in ("![a](x.png) ![b](y.png)\n", "> 　\n", "-  \n", "# \n"):
+        parsed = markdown_parse.parse(source.encode())
+        assert all(b["locators"] for b in parsed["blocks"]), repr(source)
+        assert uncovered(source, parsed) == []
+
+
+def test_row_3_front_matter_may_end_with_the_yaml_document_end_marker():
+    parsed = markdown_parse.parse(b"---\ntitle: X\n...\n# H\n")
+    assert [(o["reason"], o["locators"]) for o in parsed["omitted"]] == [
+        ("FRONT_MATTER", [{"kind": "markdown", "line_start": 1, "line_end": 3}])
+    ]
+    assert [(b["kind"], b["text"]) for b in parsed["blocks"]] == [("title", "H")]
+
+
+def test_row_3_dashes_in_a_list_item_or_a_quote_are_no_front_matter():
+    for source, text in (("- ---|\n-\n", "---|"), ("> ---\n> a\n> ---\n", "a")):
+        parsed = markdown_parse.parse(source.encode())
+        assert parsed["omitted"] == [] or all(
+            o["reason"] != "FRONT_MATTER" for o in parsed["omitted"]
+        )
+        assert any(text in b["text"] for b in parsed["blocks"]), source
+
+
+def test_row_4_a_tab_after_a_quote_marker_and_its_space_reaches_the_next_tab_stop():
+    assert blocks("> \t+\n") == [("#/texts/0", "list_item", [(1, 1)], None)]
+    assert block("> \t+\n")["markdown"] == "> +"
+
+
+def test_a_tab_in_a_nested_container_counts_from_the_source_lines_column():
+    # ">" sits at column 2, so the tab after it reaches column 4 and is all the marker's space:
+    # the code's line is its four columns, which the old count from the cut text made six.
+    code = block("- >\t    code\n", 1)
+    assert (code["kind"], code["text"], code["markdown"]) == ("code", "code", "  >     code")
+
+
+def test_row_6_link_definitions_parse_in_linear_time():
+    source = "".join(f"[l{i}]: http://e/{i}\n" for i in range(50_000)).encode()
+    started = time.perf_counter()
+    parsed = markdown_parse.parse(source)
+    assert 0 <= time.perf_counter() - started <= 5
+    assert len(parsed["omitted"]) == 50_000
+
+
+def test_the_title_is_the_files_first_heading_only_when_it_is_level_1():
+    assert [b["kind"] for b in markdown_parse.parse(b"## Overview\n\n# Guide\n")["blocks"]] == [
+        "section_header",
+        "section_header",
+    ]
+
+
+def test_a_tables_grid_splits_cells_as_gfm_and_its_markdown_stays_as_written():
+    source = "| Command | Purpose |\n|---|---|\n| `ps aux | grep kp` | find |\n| 1 | 2 | 3 |\n"
+    table = block(source)
+    assert table["markdown"] == source.rstrip("\n")
+    rows = [[c["text"] for c in table["grid"]["cells"] if c["row"] == r] for r in range(3)]
+    # an unescaped | in a code span splits the cell; cells past the header's columns are dropped
+    assert rows == [["Command", "Purpose"], ["`ps aux", "grep kp`"], ["1", "2"]]
+    assert (table["grid"]["num_rows"], table["grid"]["num_cols"]) == (3, 2)
+
+
 # --- pictures (§3.2 alt, title, source_target) ------------------------------------------------
 
 
@@ -548,7 +698,6 @@ def test_control_the_pdf_parse_stage_is_seen_importing_them():
 # it to this path with `curl -o docs/fixtures/commonmark/spec-0.31.2.json <url>`.
 COMMONMARK = Path(__file__).parents[1] / "docs" / "fixtures" / "commonmark" / "spec-0.31.2.json"
 COMMONMARK_SHA256 = "d431b29d97b6f73e69d547109cf5081578fac931e72afe95639ebe766c1b2a20"
-BLANK = re.compile(r"[ \t>]*")  # §3.4: a line of nothing but quote markers and white space
 
 
 def uncovered(source: str, parsed: dict) -> list[int]:
@@ -560,7 +709,8 @@ def uncovered(source: str, parsed: dict) -> list[int]:
         for n in range(loc["line_start"], loc["line_end"] + 1)
     }
     lines = re.split(r"\r\n|\r|\n", source)
-    return [n for n, line in enumerate(lines, 1) if not BLANK.fullmatch(line) and n not in held]
+    # §3.4: a line of nothing but quote markers and white space (what str.strip removes) is blank
+    return [n for n, line in enumerate(lines, 1) if line.replace(">", "").strip() and n not in held]
 
 
 def test_every_commonmark_example_parses_with_every_non_blank_line_covered():

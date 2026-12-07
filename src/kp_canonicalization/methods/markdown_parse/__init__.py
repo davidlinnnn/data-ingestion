@@ -40,13 +40,21 @@ from typing import Any
 from markdown_it import MarkdownIt
 from markdown_it.rules_block import StateBlock, reference
 from markdown_it.rules_block.paragraph import paragraph
+from markdown_it.rules_core import StateCore
 from markdown_it.rules_inline import StateInline, html_inline, image, link
 from markdown_it.token import Token
 from mdit_py_plugins.front_matter import front_matter_plugin
+from mdit_py_plugins.front_matter.index import _front_matter_rule
+
+from kp_canonicalization.stages import ProcessingFailure
 
 ID = "markdown-parse"
 VERSION = 1
 SCHEMA = "markdown-parsed-document/v1"
+# Containers (block quotes and list items) a block may sit in; deeper fails NESTING_LIMIT_EXCEEDED.
+# The main line's starting value (#440), Markdown profile design §8.
+NESTING_LIMIT = 100
+INLINE_NESTING = 20  # the preset's cap, kept for inline rules: their cost grows with it
 
 LINE_END = re.compile(r"\r\n|\r|\n")  # CommonMark §2.1, not str.splitlines
 FOOTNOTE_DEFINITION = re.compile(r" {0,3}\[\^[^\]\s]+\]:")
@@ -77,12 +85,28 @@ def parse(main: bytes) -> dict[str, Any]:
 
 def _parser() -> MarkdownIt:
     md = MarkdownIt("commonmark", {"store_labels": True}).enable("table").use(front_matter_plugin)
+    md.block.ruler.at("front_matter", _document_front_matter)
+    # markdown-it skips, without a trace, what lies deeper than maxNesting levels; a list item
+    # costs two (its list's and its own), so no block within NESTING_LIMIT containers is skipped,
+    # and _Walk fails the request on a deeper container before anything could be lost.
+    md.options["maxNesting"] = 2 * NESTING_LIMIT + 1
+    md.core.ruler.after("block", "inline_nesting", _inline_nesting)
     md.validateLink = lambda url: True  # CommonMark's reading of every target; nothing renders here
     md.block.ruler.before("reference", "footnote_definition", _footnote_definition)
     md.block.ruler.at("reference", _written_reference)
     for name, rule in (("link", link), ("image", image), ("html_inline", html_inline)):
         md.inline.ruler.at(name, _spanned(rule, name if name != "link" else "link_open"))
     return md
+
+
+def _inline_nesting(state: StateCore) -> None:
+    state.md.options["maxNesting"] = INLINE_NESTING
+
+
+def _document_front_matter(state: StateBlock, start: int, end: int, silent: bool) -> bool:
+    """Front matter from the file's first line only: the plugin's rule also takes the first line
+    of a container's content that starts on it (`- ---`)."""
+    return state.level == 0 and _front_matter_rule(state, start, end, silent)
 
 
 def _footnote_definition(state: StateBlock, start: int, end: int, silent: bool) -> bool:
@@ -95,12 +119,15 @@ def _footnote_definition(state: StateBlock, start: int, end: int, silent: bool) 
 
 def _written_reference(state: StateBlock, start: int, end: int, silent: bool) -> bool:
     """The reference rule, keeping each new label's destination and title as written."""
-    before = set(state.env.get("references", {}))
+    known = len(state.env.get("references", {}))
     if not reference(state, start, end, silent):
         return False
-    for label in set(state.env.get("references", {})) - before:
+    references = state.env.get("references", {})
+    if len(references) > known:  # one definition a call, so the label added last is its own
         written = state.getLines(start, state.line, state.blkIndent, False)
-        state.env.setdefault("written_targets", {})[label] = _after_label(written)
+        state.env.setdefault("written_targets", {})[next(reversed(references))] = _after_label(
+            written
+        )
     return True
 
 
@@ -170,7 +197,7 @@ class _Walk:
             elif t.type == "hr":
                 self.omit("THEMATIC_BREAK", t.map)
             elif t.type == "blockquote_open":
-                self.containers.append(_Container(quote=True))
+                self.enter(_Container(quote=True))
             elif t.type in ("blockquote_close", "list_item_close"):
                 self.containers.pop()
             elif t.type == "list_item_open":
@@ -195,7 +222,7 @@ class _Walk:
     def list_item(self, t: Token, inline: Token | None) -> None:
         assert t.map is not None
         line = t.map[0]
-        written_line = _marker_expanded(self.strip(line))
+        written_line = _marker_expanded(*self.stripped(line))
         m = LIST_MARKER.match(written_line)
         assert m is not None, "markdown-it opened a list item without a marker"
         lead, written, spaces = m.groups()
@@ -212,7 +239,7 @@ class _Walk:
             {line + 1} | parts.lines,
             {"text": parts.text, "markdown": _prefixed(self.prefix(), own)},
         )
-        self.containers.append(
+        self.enter(
             _Container(
                 quote=False,
                 line=line,
@@ -247,6 +274,8 @@ class _Walk:
     def paragraph(self, inline: Token) -> None:
         assert inline.map is not None
         parts = self.inline(inline)
+        if not parts.lines and not parts.pictures:
+            return  # nothing but white space as str.strip reads it: blank lines (spec §3.4)
         own = _mapped(inline.map)
         self.lifted("text", parts, parts.lines, parts.markdown, own)
 
@@ -256,7 +285,7 @@ class _Walk:
         """A paragraph or heading with its lifted pictures, and its ref: no block of its own (None)
         when it has nothing but images, its lines that hold no picture then going to its last
         picture."""
-        if parts.pictures and not parts.text.strip(" \t"):
+        if parts.pictures and (not parts.text.strip(" \t") or not lines):
             covered = set().union(*(_lines_of(p) for p in parts.pictures))
             last = parts.pictures[-1]
             last["locators"] = _locators(_lines_of(last) | (own - covered))
@@ -391,21 +420,34 @@ class _Walk:
 
     # --- containers and output ----------------------------------------------------------
 
+    def enter(self, container: _Container) -> None:
+        self.containers.append(container)
+        if len(self.containers) > NESTING_LIMIT:
+            raise ProcessingFailure(
+                "source", "source", "NESTING_LIMIT_EXCEEDED", "Source exceeds the processing limit",
+                metadata={"limit": str(NESTING_LIMIT)},
+            )  # fmt: skip
+
     def strip(self, line: int) -> str:
-        """Source line `line` (0-based) without its containers' markers and indentation."""
-        text = self.lines[line]
+        return self.stripped(line)[0]
+
+    def stripped(self, line: int) -> tuple[str, int]:
+        """Source line `line` (0-based) without its containers' markers and indentation, and the
+        source column it then starts at, from which its tabs count (CommonMark §2.2)."""
+        text, col = self.lines[line], 0
         for c in self.containers:
             if c.quote:
                 m = QUOTE_MARKER.match(text)
                 if m is None:
-                    return text  # a lazy continuation line
-                text = _after_quote_marker(text, m.end())
+                    return text, col  # a lazy continuation line
+                text, col = _after_quote_marker(text, m.end(), col)
             elif line == c.line:
-                text = _marker_expanded(text)[c.drop :]
+                text, col = _marker_expanded(text, col)[c.drop :], col + c.drop
             else:
-                text = _lead_expanded(text)
-                text = text[min(c.indent, len(text) - len(text.lstrip(" "))) :]
-        return text
+                text = _lead_expanded(text, col)
+                cut = min(c.indent, len(text) - len(text.lstrip(" ")))
+                text, col = text[cut:], col + cut
+        return text, col
 
     def source(self, map_: list[int] | None) -> str:
         assert map_ is not None
@@ -489,30 +531,36 @@ def _prefixed(prefix: str, markdown: str) -> str:
     return "\n".join(prefix + line if line else prefix.rstrip() for line in markdown.split("\n"))
 
 
-def _after_quote_marker(text: str, end: int) -> str:
-    """`text` after a quote marker ending at `end` and its optional space; a tab there gives up
-    one column (CommonMark §5.1)."""
+def _after_quote_marker(text: str, end: int, col: int) -> tuple[str, int]:
+    """`text`, starting at source column `col`, after a quote marker ending at `end` and its
+    optional space, with the column that is then at; a tab there gives up one column (CommonMark
+    §5.1)."""
+    at = col + end
     if text[end : end + 1] == "\t":
-        # shortcut: the tab's stop is counted from this text's start, not the source line's
-        return " " * (3 - end % 4) + text[end + 1 :]
-    return text[end + 1 :] if text[end : end + 1] == " " else text[end:]
+        return " " * (3 - at % 4) + text[end + 1 :], at + 1
+    if text[end : end + 1] == " ":
+        return text[end + 1 :], at + 1
+    return text[end:], at
 
 
-def _lead_expanded(text: str) -> str:
-    # shortcut: tabs in leading white space expand to 4-column stops from the line's start
-    # after earlier markers were cut, not from the source line's start (CommonMark §2.2)
+def _expanded(text: str, col: int) -> str:
+    """`text`, starting at source column `col`, with its tabs expanded to 4-column stops."""
+    return (" " * (col % 4) + text).expandtabs(4)[col % 4 :]
+
+
+def _lead_expanded(text: str, col: int) -> str:
     body = text.lstrip(" \t")
-    return text[: len(text) - len(body)].expandtabs(4) + body
+    return _expanded(text[: len(text) - len(body)], col) + body
 
 
-def _marker_expanded(text: str) -> str:
-    """`text` with tabs expanded in its leading white space and in the white space after a list
-    marker that starts it, each to its 4-column stop (same shortcut as _lead_expanded)."""
-    text = _lead_expanded(text)
+def _marker_expanded(text: str, col: int) -> str:
+    """`text`, starting at source column `col`, with tabs expanded in its leading white space and
+    in the white space after a list marker that starts it."""
+    text = _lead_expanded(text, col)
     m = LIST_MARKER.match(text)
     if m is None:
         return text
-    return text[: m.end()].expandtabs(4) + text[m.end() :]
+    return _expanded(text[: m.end()], col) + text[m.end() :]
 
 
 def _span_lines(line_at: Callable[[int], int], s: int, e: int) -> set[int]:

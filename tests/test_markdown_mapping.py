@@ -6,6 +6,7 @@ import copy
 import hashlib
 import json
 import re
+import time
 from pathlib import Path
 from urllib.parse import unquote
 
@@ -395,12 +396,65 @@ def test_a_range_without_its_reasons_form_fails_coverage(reason, lines, source):
 
 @pytest.mark.parametrize(
     "source",
-    ["---\na: 1\n---\n", "----\na: 1\n-----  \n", "--- x\na: 1\n   ---\n", "---\r\na\r\n---\r\n"],
+    [
+        "---\na: 1\n---\n",
+        "----\na: 1\n-----  \n",
+        "--- x\na: 1\n   ---\n",
+        "---\r\na\r\n---\r\n",
+        "---\ntitle: X\n...\n# H\n",
+        "---\na: 1\n...  \n",
+    ],
 )
 def test_every_front_matter_the_parser_omits_has_its_form(source):
     parsed = markdown_parse.parse(source.encode())
     assert [o["reason"] for o in parsed["omitted"]] == ["FRONT_MATTER"]
     mapping._coverage(parsed, source.encode())
+
+
+def test_a_line_of_quote_markers_and_any_white_space_str_strip_removes_is_blank():
+    source = "\u00a0\n> \u3000\n\u2028\u0085\x0b\x0c\n>\t\u00a0>\n"
+    mapping._coverage({"blocks": [], "omitted": []}, source.encode())
+    with pytest.raises(ProcessingFailure):
+        mapping._coverage({"blocks": [], "omitted": []}, "\u00a0x\n".encode())
+
+
+# The minimal inputs of #440's table, rows 1 to 4: each completes, its text delivered.
+REVIEW_INPUTS = {
+    "1: ten lists on one line": ("- " * 10 + "secret words\n", "secret words"),
+    "1: twelve lists indented": (
+        "".join("  " * i + "- level\n" for i in range(12)) + "  " * 12 + "secret words\n",
+        "secret words",
+    ),
+    "2: an ideographic space line": ("第一段\n\n\u3000\n\n第二段\n", "第二段"),
+    "2: a no-break space line in a paragraph": ("a\n\u00a0\nb\n", "b"),
+    "3: front matter ended by ...": ("---\ntitle: X\n...\n# H\n", "H"),
+    "3: dashes in a list item": ("- ---|\n-\n", "---|"),
+    "4: a tab after a quote marker's space": ("> \t+\n", "+"),
+}
+
+
+@pytest.mark.parametrize("row", REVIEW_INPUTS)
+async def test_each_review_input_maps_and_validates_with_its_text_delivered(row):
+    source, text = REVIEW_INPUTS[row]
+    parse, result, store = processed(source.encode(), {})
+    content = await mapping.build(result, parse, store)
+    await mapping.validate(content, source.encode(), store)
+    assert any(text in b.get("text", "") or text in b["markdown"] for b in content["blocks"])
+
+
+async def test_one_image_used_5000_times_maps_and_validates_within_two_seconds():
+    main = "\n\n".join(f"Step {i} ![a](a.png)" for i in range(5000)).encode()
+    parse, result, store = processed(main, {"a.png": b"png"})
+    (image,) = parse["images"]
+    result["enrichments"] = [
+        ocr(image["pictures"][0]) | {"item_id": f"x:{n}", "target_refs": image["pictures"]}
+        for n in range(5)
+    ]
+    started = time.perf_counter()
+    content = await mapping.build(result, parse, store)
+    await mapping.validate(content, main, store)
+    assert 0 <= time.perf_counter() - started <= 2
+    assert [e["target_refs"] for e in content["enrichments"]] == [image["pictures"]] * 5
 
 
 def test_ranges_in_containers_have_their_form_once_the_markers_are_removed():

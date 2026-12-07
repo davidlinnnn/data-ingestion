@@ -47,13 +47,14 @@ from kp_canonicalization.stages import in_thread, sha256
 ID = "markdown-mapping"
 VERSION = 1
 LINE_END = re.compile(r"\r\n|\r|\n")  # CommonMark §2.1
-# Indentation and block quote markers: a line of nothing else is blank (spec §3.4), and before
-# other text they are its containers' (or its own indentation, which no form here depends on).
+# Indentation and block quote markers: before other text they are its containers' (or its own
+# indentation, which no form here depends on).
 MARKS = re.compile(r"[ \t>]*")
 LIST_MARKER = re.compile(r"(?:\d{1,9}[.)]|[-+*])(?:[ \t]+|$)")
 THEMATIC_BREAK = re.compile(r"(?:\*[ \t]*){3,}|(?:-[ \t]*){3,}|(?:_[ \t]*){3,}")  # §4.1
 COMMENTS = re.compile(r"\s*<!--.*?-->(?:\s*<!--.*?-->)*\s*", re.DOTALL)
-FRONT_MATTER_OPEN, FRONT_MATTER_CLOSE = re.compile(r"---.*"), re.compile(r"[ \t]*-{3,}[ \t]*")
+FRONT_MATTER_OPEN = re.compile(r"---.*")
+FRONT_MATTER_CLOSE = re.compile(r"[ \t]*-{3,}[ \t]*|\.\.\.[ \t]*")  # dashes, or YAML's document end
 
 
 async def build(result: dict[str, Any], parse: dict[str, Any], store: ObjectStore) -> dict:
@@ -96,16 +97,12 @@ async def build(result: dict[str, Any], parse: dict[str, Any], store: ObjectStor
         blocks.append(block)
 
     enrichments = []
-    for e in result["enrichments"]:
-        targets: list[str] = []
-        for target in e["target_refs"]:
-            for ref in uses.get(image_of.get(target, ""), [target]):
-                if ref not in targets:
-                    targets.append(ref)
+    targets = await in_thread(_targets, result["enrichments"], image_of, uses)
+    for e, refs in zip(result["enrichments"], targets, strict=True):
         enrichments.append(
             {key: e[key] for key in KEPT}
             | {
-                "target_refs": targets,
+                "target_refs": refs,
                 "status_reason": e["status_reason"] or "",
                 "evidence_refs": [await evidence(key) for key in e["evidence_refs"]],
             }
@@ -136,6 +133,26 @@ async def build(result: dict[str, Any], parse: dict[str, Any], store: ObjectStor
         "omitted": parse["document"]["omitted"],
         "artifacts": sorted(artifacts.values(), key=lambda a: a["ref"]),
     }
+
+
+def _targets(
+    enrichments: list[dict[str, Any]], image_of: dict[str, str], uses: dict[str, list[str]]
+) -> list[list[str]]:
+    """Each enrichment's target_refs with every picture block of each image it targets, in order
+    of first appearance; each image's blocks are added once, so the time is linear."""
+    found = []
+    for e in enrichments:
+        targets: dict[str, None] = {}
+        expanded: set[str] = set()
+        for target in e["target_refs"]:
+            image = image_of.get(target)
+            if image is None:
+                targets.setdefault(target)
+            elif image not in expanded:
+                expanded.add(image)
+                targets |= dict.fromkeys(uses[image])
+        found.append(list(targets))
+    return found
 
 
 async def validate(content: dict[str, Any], main: bytes, store: ObjectStore) -> None:
@@ -169,7 +186,8 @@ def _coverage(content: dict[str, Any], main: bytes) -> None:
         for n in range(loc["line_start"], loc["line_end"] + 1)
     }
     for n, line in enumerate(source, 1):
-        if n not in held and not MARKS.fullmatch(line):
+        # blank: nothing but quote markers and white space as str.strip reads it, the parser's own
+        if n not in held and line.replace(">", "").strip():
             raise _invalid("COVERAGE", f"line {n}")
     for entry in content["omitted"]:
         for loc in entry["locators"]:
