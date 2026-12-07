@@ -1196,7 +1196,7 @@ applied as it is (*decided here*, #450).
 
 A read returns `metadata` as stored. Strings, booleans, `null`, arrays and
 objects come back as sent, but the order of an object's keys is not kept. An
-integer comes back exact; it fits a signed 64-bit integer (§11). A decimal comes
+integer, which fits a signed 64-bit integer (§11), comes back exact. A decimal comes
 back as the nearest double: `3.14159265358979323846` as `3.141592653589793`,
 `1E2` as `100.0`, `-0.0` as `0.0`. A decimal whose nearest double is `1e16` or
 more in size comes back written out in full with no fraction: `1e22` as
@@ -2358,7 +2358,7 @@ Processing side effects must be safe to repeat (the reconciler may re-dispatch).
 | Items per declaration | 50 (provisional) |
 | Intake quota per Source | Token bucket of 50 declared items, refilled at 50 per minute (provisional). A declaration takes one token per item when it commits, and returns those of the items §6.4 answers `unchanged` after a rejection or a failure that is not retryable; with too few it is `429` and `Retry-After` is when there will be enough |
 | `document_id` | 1–256 characters, `[A-Za-z0-9-_.~:]`, case-sensitive |
-| `metadata` | ≤ 50 top-level keys, each 1–64 of `[A-Za-z0-9_.-]`; a nested key is any string. A value is any JSON value (#455, the user's ruling of 2026-12-07); at most 8 levels of arrays and objects, the `metadata` object being level 1 (ruled 2026-12-07): `{"a": [[1]]}` is 3 levels, and an empty array or object is a level; every integer within a signed 64-bit integer, −2⁶³ to 2⁶³−1 (ruled 2026-12-07); every number finite (no `NaN`, `Infinity` or a number beyond a double such as `1e400`). ≤ 8 KB as stored: the UTF-8 JSON text with `", "` and `": "` between members and every number written out in full, as PostgreSQL's `jsonb` writes it (`1e308` counts 309 bytes); the count is never less than the stored text. An integer of more than 4300 digits fails the whole request with `400`: the request parser's own limit, before any item rule |
+| `metadata` | ≤ 50 top-level keys, each 1–64 of `[A-Za-z0-9_.-]`; a nested key is any string. A value is any JSON value (#455, the user's ruling of 2026-12-07); at most 8 levels of arrays and objects, the `metadata` object being level 1 (ruled 2026-12-07): `{"a": [[1]]}` is 3 levels, and an empty array or object is a level; every integer (a number written with no fraction and no exponent) within a signed 64-bit integer, −2⁶³ to 2⁶³−1 (ruled 2026-12-07); a number written with a fraction or an exponent is a decimal, held as a double and not bound by this range (`9223372036854775808.0` and `1e19` are accepted, `9223372036854775808` is rejected); every number finite (no `NaN`, `Infinity` or a number beyond a double such as `1e400`). ≤ 8 KB as stored: the UTF-8 JSON text with `", "` and `": "` between members and every number written out in full, as PostgreSQL's `jsonb` writes it (`1e308` counts 309 bytes); the count is never less than the stored text. An integer of more than 4300 digits fails the whole request with `400`: the request parser's own limit, before any item rule |
 | `title` | ≤ 1024 characters (#450, the user's ruling of 2026-12-07) |
 | `source_url` | ≤ 2048 characters, not checked to be a URL (#450, the user's ruling of 2026-12-07) |
 | Files per item, open batches per Source | Set in I2 configuration, *unmeasured* |
