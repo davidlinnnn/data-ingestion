@@ -16,7 +16,8 @@ afterwards. With the largest window (300 s), raise `step`.
 """
 
 import asyncio
-from dataclasses import dataclass
+from collections.abc import Callable
+from dataclasses import dataclass, field, replace
 from datetime import timedelta
 
 from temporalio import activity, workflow
@@ -46,6 +47,9 @@ class Entry:
     resource_id: str
     canonical_revision_id: str
     vector: list[float]
+    # the Source's, read in `write`: shown with a hit to a reader who may read the Document
+    title: str | None = field(default=None, repr=False)
+    source_url: str | None = field(default=None, repr=False)
 
 
 class Index:
@@ -85,6 +89,16 @@ class Index:
         return True
 
 
+async def quiet[T](call: Callable[[], T]) -> T:
+    """`call` in a thread, off the event loop. Temporal records a failure in the workflow's
+    history with its message, and a store's or a model's message may quote its input: an
+    exception leaves by its class name only."""
+    try:
+        return await asyncio.to_thread(call)
+    except Exception as error:
+        raise ApplicationError(type(error).__name__) from None
+
+
 def embed(text: str) -> list[float]:
     """Stand-in for the costly step."""
     return [float(len(text))]
@@ -106,22 +120,36 @@ class IndexActivities:
             work.resource_id,
             work.canonical_revision_id,
         )
-        if same and work.kind != Kind.REDO:  # offered again: one read, no costly work (A2)
-            [held_already] = await self.handoff.confirm([work])  # ask first; nothing to write
-            if held_already.answer is Answer.WRITE:
-                await self.handoff.done([work])
+        if held and same and work.kind != Kind.REDO:  # offered again: no costly work (A2)
+            await self.refresh(work, held)
             return
         try:
             served = await self.handoff.content(work.uid, work.canonical_revision_id)
+            fields = await self.handoff.document_fields(work.uid)  # here, never in a workflow
         except PlatformError as error:  # Temporal retries it; give_up reports its own reason
             # codes only: workflow history holds no message and no cause the platform wrote
             raise ApplicationError(f"{error.status} {error.reason}", error.reason) from None
-        vector = await asyncio.to_thread(embed, served.body.decode())  # off the event loop
-        entry = Entry(work.resource_id, work.canonical_revision_id, vector)
+        vector = await quiet(lambda: embed(served.body.decode()))  # off the event loop
+        revision = work.canonical_revision_id
+        entry = Entry(work.resource_id, revision, vector, fields.title, fields.source_url)
         [c] = await self.handoff.confirm([work])  # everything costly is done: only the write left
         if c.answer is Answer.WRITE:  # else drop it, report nothing
-            written = await asyncio.to_thread(self.index.put, work.uid, entry, c)
+            written = await quiet(lambda: self.index.put(work.uid, entry, c))
             await self.report([work], written)
+
+    async def refresh(self, work: Work, held: Entry) -> None:
+        """The store holds the revision; the Source may have changed only its title or source_url,
+        which raises no offer: one read of those, none of the content."""
+        try:
+            fields = await self.handoff.document_fields(work.uid)
+        except PlatformError as error:  # as in `write`
+            raise ApplicationError(f"{error.status} {error.reason}", error.reason) from None
+        fresh = replace(held, title=fields.title, source_url=fields.source_url)
+        [c] = await self.handoff.confirm([work])  # ask first, even with nothing to write
+        if c.answer is Answer.WRITE and fresh == held:
+            await self.handoff.done([work])
+        elif c.answer is Answer.WRITE:  # only those two changed: write them
+            await self.report([work], await quiet(lambda: self.index.put(work.uid, fresh, c)))
 
     @activity.defn
     async def remove(self, work: Work) -> None:

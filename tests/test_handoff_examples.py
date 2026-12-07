@@ -13,7 +13,8 @@ from pathlib import Path
 
 import pytest
 from temporalio import activity
-from temporalio.client import Client
+from temporalio.client import Client, WorkflowHandle
+from temporalio.exceptions import ApplicationError
 from temporalio.worker import Worker
 
 import examples.per_resource
@@ -56,7 +57,7 @@ async def until(condition: Callable[[], bool]) -> None:
 # One entry per Document
 
 
-async def index_documents(client: Client, activities: IndexActivities) -> None:
+async def index_documents(client: Client, activities: IndexActivities) -> WorkflowHandle:
     queue = uuid.uuid4().hex
     async with Worker(
         client, task_queue=queue, workflows=[IndexDocuments], activities=activities.activities()
@@ -65,6 +66,74 @@ async def index_documents(client: Client, activities: IndexActivities) -> None:
             IndexDocuments.run, IndexRun(until_idle=True), id=queue, task_queue=queue
         )
         await asyncio.wait_for(handle.result(), LIMIT)
+    return handle
+
+
+CANARY = "CANARY4e1b"  # ASCII: the history's payloads are JSON bytes, which a search reads as is
+MARK = "doc-UIDMARK"  # the positive control: an identifier the history must hold
+MARKED = {
+    "title": f"T-{CANARY}",
+    "source_url": f"https://km/{CANARY}",
+    "metadata": {"km": {"folder": CANARY}},
+}
+
+
+async def recorded(handle: WorkflowHandle) -> tuple[bytes, list]:
+    """The workflow's history as its events' bytes (payloads included as they are), and the
+    events."""
+    events = (await handle.fetch_history()).events
+    return b"".join(e.SerializeToString() for e in events), list(events)
+
+
+async def test_the_per_document_owner_keeps_title_and_source_url_and_its_history_none_of_them(
+    client, handoff, source
+):
+    """#443: the fields are read in the `write` activity and stored; no workflow input, activity
+    input or result carries them, and a removal clears them."""
+    index = Index()
+    await source.publish(MARK, "r1", "crv-1", b"one", **MARKED)
+    seen, _ = await recorded(await index_documents(client, IndexActivities(handoff, index)))
+    entry = index.entries[MARK]
+    assert (entry.title, entry.source_url) == (MARKED["title"], MARKED["source_url"])
+    assert CANARY not in repr(entry)
+    assert MARK.encode() in seen and CANARY.encode() not in seen
+
+    await source.delete(MARK)
+    await index_documents(client, IndexActivities(handoff, index))
+    assert index.entries == {}
+
+
+class Refusing(Index):
+    """A store whose error quotes the row it was given, as a database's may."""
+
+    def put(self, uid: str, entry: Entry, confirmed: Confirmation) -> bool:
+        raise RuntimeError(f"duplicate key (title)=({entry.title}) for {uid}")
+
+
+class Failures(FakePlatform):
+    """Records each `failed` report's reason."""
+
+    def __init__(self) -> None:
+        super().__init__(wait=WAIT, now=Clock())
+        self.reasons: list[str] = []
+
+    async def failed(self, works: Sequence[Work], reason: str) -> list[Refused]:
+        self.reasons.append(reason)
+        return await super().failed(works, reason)
+
+
+async def test_a_store_write_that_fails_puts_none_of_the_three_in_the_history_or_the_report(
+    client,
+):
+    """#443: an activity's failure is recorded in the history with its message; the store's
+    error, which quotes the title, reaches it by its class name only."""
+    fake = Failures()
+    fake.publish(MARK, "r1", "crv-1", b"one", **MARKED)
+    seen, events = await recorded(await index_documents(client, IndexActivities(fake, Refusing())))
+    failures = [e for e in events if e.HasField("activity_task_failed_event_attributes")]
+    assert failures and b"RuntimeError" in seen  # the failure is recorded: the search can see it
+    assert MARK.encode() in seen and CANARY.encode() not in seen
+    assert fake.reasons == ["STEP_FAILED"]
 
 
 async def test_the_per_document_owner_writes_reports_and_writes_the_next_revision(
@@ -143,11 +212,15 @@ class Reads(FakePlatform):
 
     def __init__(self, clock: Clock) -> None:
         super().__init__(wait=WAIT, now=clock)
-        self.content_reads, self.dones_lost = 0, 1
+        self.content_reads, self.fields_reads, self.dones_lost = 0, 0, 1
 
     async def content(self, uid: str, canonical_revision_id: str):
         self.content_reads += 1
         return await super().content(uid, canonical_revision_id)
+
+    async def document_fields(self, uid: str):
+        self.fields_reads += 1
+        return await super().document_fields(uid)
 
     async def done(self, works: Sequence[Work]) -> list[Refused]:
         if self.dones_lost and works:
@@ -186,6 +259,46 @@ async def test_a_redo_is_not_skipped_though_the_store_holds_that_revision():
     assert fake.content_reads == 2 and await fake.take() == []
 
 
+class Puts(Index):
+    def __init__(self) -> None:
+        super().__init__()
+        self.puts = 0
+
+    def put(self, uid: str, entry: Entry, confirmed: Confirmation) -> bool:
+        self.puts += 1
+        return super().put(uid, entry, confirmed)
+
+
+async def held_after_a_reset(change: dict) -> tuple[Reads, Puts]:
+    """d1 written with a title, then `change` declared alone, then a Reset: the `bulk` offer of
+    the revision the store holds, written by the per-document owner."""
+    fake, index = Reads(Clock()), Puts()
+    fake.dones_lost = 0
+    owner = IndexActivities(fake, index)
+    fake.publish("d1", "r1", "crv-1", b"one", title="Travel")
+    await owner.write((await fake.take())[0])
+    if change:
+        fake.redeclare("d1", **change)
+    await fake.declare_reset(1)
+    [work] = await fake.take()
+    assert work.kind == Kind.BULK
+    await owner.write(work)
+    assert fake.status("d1", "r1").state == "done" and await fake.take() == []
+    return fake, index
+
+
+async def test_a_held_revision_with_the_same_title_and_source_url_is_acknowledged_unwritten():
+    fake, index = await held_after_a_reset({})
+    assert (fake.content_reads, fake.fields_reads, index.puts) == (1, 2, 1)
+
+
+async def test_a_held_revision_whose_title_or_source_url_changed_writes_them_without_content():
+    fake, index = await held_after_a_reset({"title": "Trips", "source_url": "https://km/1"})
+    entry = index.entries["d1"]
+    assert (entry.title, entry.source_url, entry.vector) == ("Trips", "https://km/1", embed("one"))
+    assert (fake.content_reads, fake.fields_reads, index.puts) == (1, 2, 2)
+
+
 async def test_a_write_that_arrives_after_the_removal_does_not_bring_the_document_back():
     clock = Clock()
     fake, index = platform(clock), Index()
@@ -197,7 +310,11 @@ async def test_a_write_that_arrives_after_the_removal_does_not_bring_the_documen
     fake.delete("d1")
     [removal] = await owner.take()  # not behind the update in hand (D3)
     await owner.remove(removal)
-    await owner.write(update)  # the slow write comes last: confirm turns it away
+    # The slow write comes last. Its read of the deleted Document refuses, as the platform's
+    # content read does too (§5.9); a write that read before the deletion is turned away by
+    # confirm (tests/test_handoff.py: a removal does not wait for a document in hand).
+    with pytest.raises(ApplicationError, match="410 DOCUMENT_DELETED"):
+        await owner.write(update)
     assert index.entries == {} and fake.status("d1", "r1").state == "removed"
 
 
