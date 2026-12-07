@@ -332,13 +332,15 @@ async def raise_document(
             r = _new(rows[key[0]], key, document["tenant_id"], now)
         else:
             before = dict(r)
+            # Neither the rewrite's expiry nor this raise's is counted: the caller commits, or
+            # rolls back, after we return, so no count here can follow it. An offer of the current
+            # generation not expired here is left to the next handoff call, which counts it.
             _rewrite(r, rows[key[0]], now)
             if r["target_canonical_revision_id"] == target:
                 if r != before:
                     await _save(conn, r)
-                continue  # an expired offer is left to the next handoff call, which counts it
-            # Expired at its due time, before this raise; not counted: no commit is ours to follow.
-            _expire(r, now)
+                continue
+            _expire(r, now)  # at its due time, before this raise
         _raise(r, target, kind, rows[key[0]], document["profile_seq"], now)
         await _save(conn, r)
 
@@ -361,7 +363,7 @@ async def redo_document(
     current = await projection_row(conn, projection, now)  # after the locks: generation rule
     for r in records:
         before = dict(r)
-        _rewrite(r, current, now)
+        _rewrite(r, current, now)  # its expiry not counted, as in raise_document
         target = r["target_canonical_revision_id"]
         if target is not None and r["redo_mark"] < current["redo_number"]:
             _expire(r, now)  # not counted, as in raise_document
