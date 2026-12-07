@@ -109,7 +109,8 @@ async def observe(conn: AsyncConnection) -> None:
     for name, label, value in rows:
         if name in found:
             count = len(_LABELS[name])
-            found[name][tuple(json.loads(label)) if count > 1 else (label,)[:count]] = value
+            key = tuple(json.loads(label)) if count > 1 else () if count == 0 else (label,)
+            found[name][key] = value
     for name, gauge in GAUGES.items():
         for labels, value in found[name].items():
             (gauge.labels(*labels) if labels else gauge).set(value)

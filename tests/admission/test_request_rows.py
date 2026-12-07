@@ -4,6 +4,7 @@ the raises leave. Each test passes its own `now`, starting at the real time, as 
 tests do."""
 
 from datetime import UTC, datetime
+from typing import Literal
 
 import pytest
 
@@ -35,10 +36,14 @@ async def take(conn, now: datetime, pipeline: Pipeline = RETRIEVAL) -> handoff.O
 
 
 async def report(
-    conn, now: datetime, offer: handoff.Offer, outcome: str, pipeline: Pipeline = RETRIEVAL
+    conn,
+    now: datetime,
+    offer: handoff.Offer,
+    outcome: Literal["done", "skipped", "failed"],
+    pipeline: Pipeline = RETRIEVAL,
 ) -> None:
     error = {"skipped": ERROR, "failed": FAILED}.get(outcome)
-    item = handoff.ReportItem(token=offer.token, outcome=outcome, error=error)  # type: ignore[arg-type]
+    item = handoff.ReportItem(token=offer.token, outcome=outcome, error=error)
     assert (await handoff.report(conn, pipeline, [item], now))[0] == [TAKEN]
 
 

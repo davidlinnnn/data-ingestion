@@ -8,7 +8,7 @@ import logging
 from collections import Counter as Counts
 from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, Literal
 
 from prometheus_client import Counter
 from psycopg import AsyncConnection
@@ -29,6 +29,8 @@ final_total = Counter(
     ["state", "point"],
 )
 log = logging.getLogger(__name__)
+# Where a request is recorded final, as the count and the log name it.
+Point = Literal["canonical_end", "recompute", "scan", "deletion"]
 
 
 async def request(
@@ -171,7 +173,7 @@ _CANCEL = _OPEN.replace(
 )
 
 
-async def settle(conn: AsyncConnection, document_uid: str, now: datetime, point: str) -> int:
+async def settle(conn: AsyncConnection, document_uid: str, now: datetime, point: Point) -> int:
     """Settles each of the Document's requests waiting for projections whose rows are all final
     (§5.5 Settling): records `succeeded`, `now` and the rows as shown, which change no more.
     First it drops from the recorded projections each one the Source's profile no longer names,
@@ -224,7 +226,7 @@ async def _final(
     state: str,
     at: datetime,
     shown: list[dict[str, Any]] | None,
-    point: str,
+    point: Point,
 ) -> None:
     await conn.execute(
         "UPDATE request SET final_state = %s, final_at = %s, projections = %s,"
