@@ -120,9 +120,9 @@ class Summary:
     Profile change or Redo has not reached yet; `reset_pending`, records not acknowledged since
     the last Reset; `redo_pending`, records the last Redo reached and not acknowledged since,
     whatever kind they are offered as: a team that changes over to a copy a Redo fills waits for
-    `raising` and `redo_pending` to be 0; `redo_count`, what a Redo declared now would affect;
-    the integer last applied of each declaration (`reset`, `redo`); and the projection's
-    `registration` (`wait_s`, `removal_wait_s`, `write_window_s`)."""
+    `raising`, `redo_pending` and `reset_pending` to be 0; `redo_count`, what a Redo declared
+    now would affect; the integer last applied of each declaration (`reset`, `redo`); and the
+    projection's `registration` (`wait_s`, `removal_wait_s`, `write_window_s`)."""
 
     owed: dict[str, int]
     raising: int

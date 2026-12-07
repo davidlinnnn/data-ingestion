@@ -344,8 +344,8 @@ async def redo_document(
 ) -> None:
     """Raises, for a declared Redo, the `seq` of each record of the projection and Document whose
     target is a revision and that does not reflect the projection's redo number yet, inside the
-    caller's transaction, which has locked the Document: offered as `redo`, unless owed as
-    `update` already (C6)."""
+    caller's transaction, which has locked the Document: offered as `redo`, a record owed as
+    `update` included, since its store may hold that revision from the old program (C6, #433)."""
     cursor = conn.cursor(row_factory=dict_row)
     records = await (
         await cursor.execute(
