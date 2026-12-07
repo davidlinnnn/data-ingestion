@@ -517,21 +517,33 @@ async def test_the_cancelled_request_and_the_delete_request_agree(api, conn):
 
 
 async def test_the_status_of_a_deleting_document_costs_one_statement_more(api, conn, monkeypatch):
-    """The record and a list page read nothing more for a deletion; the status of a `deleting`
-    generation reads its records once, and a `deleted` one nothing more."""
+    """The record and a list page read nothing more for a deletion than for a live Document (B
+    stays live beside A); the status of a `deleting` generation reads its records once more, and
+    a `deleted` one nothing more."""
     await held(api, conn)
-    await delete(api)
+    uid, srv = await document(conn, "B")
+    await accept(conn, uid, srv)
+    await worked(api, "retrieval")
     executed = counting(monkeypatch)
-    counts = {}
-    async with api("s1") as source:
-        for name, path in (("record", "/v1/documents/A"), ("status", "/v1/documents/A/status"),
-                           ("list", "/v1/documents")):  # fmt: skip
-            executed.clear()
-            assert (await source.get(path)).status_code == 200
-            counts[name] = len(executed)
 
-    assert counts == {"record": 3, "status": 4, "list": counts["list"]}
-    assert 0 < counts["list"] <= 7
+    async def measured(*paths: str) -> list[int]:
+        counts = []
+        async with api("s1") as source:
+            for path in paths:
+                executed.clear()
+                assert (await source.get(path)).status_code == 200
+                counts.append(len(executed))
+        return counts
+
+    live = await measured("/v1/documents/A", "/v1/documents/A/status", "/v1/documents")
+    await delete(api)
+    deleting = await measured("/v1/documents/A", "/v1/documents/A/status", "/v1/documents")
+    await worked(api, "retrieval")
+    assert await enforce(conn) == {"enforced": 1}
+    deleted = await measured("/v1/documents/A/status")
+
+    assert deleting == [live[0], deleting[1], live[2]]
+    assert (live[0], deleting[1], deleted[0]) == (3, 4, 3)
 
 
 async def test_a_deletion_not_judged_10_minutes_after_is_deletion_stalled_until_the_judgment(
