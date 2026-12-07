@@ -279,6 +279,9 @@ Offers）。兩個宣告都帶一個團隊自己往上加的整數，重複送�
 - 套用之後，每個團隊比對 summary 的 `declarations` 與自己最後的編號，把 rewind 弄丟的 Redo 再宣告一次。
 - 一次 failover 遺失了已回答的寫入，就是一次 rewind，要宣告為 restore（§7.4 When the platform is down
   or a call is lost）。
+- 備份時間點之後被刪除的文件，在還原的資料庫裡又存在：restore 套用之後它像其他文件一樣交給你寫入，
+  內容也讀得到（規格 §5.9「A Document whose deletion fell in the lost interval exists again in the
+  restored database」）。照常寫入；它的移除在 Source 重送刪除之後交給你。
 - 已知的限制：在備份時間點之後建立的文件或 rebind，還原的資料庫不知道，它們的紀錄跟著遺失，沒有東西會
   交出它們的移除，projection 可能留著一份副本。restore 怎麼找出這種副本還沒決定，交給 restore 演練
   （#78）。

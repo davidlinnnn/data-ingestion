@@ -564,10 +564,11 @@ provisional.
 - Answered on 2026-12-07: whether `start_deadline_s`, which as built bounded
   the wait before a batch starts, stays beside the registered wait. The
   specification's §7.4 waits replace it, as the dated note above says.
-- Added on 2026-12-07: whether the read closure after a restore of the
-  platform's database (canonical persistence §7.2: `/read/v1/` stays closed
-  until the lost interval's deletions are resent and applied) stays as it is
-  under the declared restore, or is replaced.
+- Answered on 2026-12-07: after a restore of the platform's database
+  `/read/v1/` keeps answering. The Sources are asked to resend the lost
+  interval's deletions; until one does, a Document deleted in that interval
+  exists again and, once the declared restore is applied, is offered and
+  served like any other (canonical persistence §7.2, specification §5.9).
 - How long the platform keeps its records (#408, with
   [#264](https://github.com/davidlinnnn/data-ingestion/issues/264)).
 - What #406's model does not cover: the database statements that make each

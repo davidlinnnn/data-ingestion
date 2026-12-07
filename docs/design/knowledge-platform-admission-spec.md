@@ -1029,8 +1029,11 @@ the handoff of §7.4: the SDK's client (#413) and the reference projection
 | Storage does not answer | `503 STORAGE_UNAVAILABLE` with `Retry-After` | Retries |
 | The database does not answer | `503 UNAVAILABLE` with `Retry-After` | Retries |
 
-After a database restore the whole of `/read/v1/`, these reads included, stays
-closed until the release (canonical persistence §7.2).
+After a database restore `/read/v1/` keeps answering, these reads included
+(ruled on 2026-12-07; canonical persistence §7.2). A Document whose deletion
+fell in the lost interval exists again in the restored database and is read
+like any other until its Source sends the deletion again: the restore
+runbook asks every Source to resend the lost interval's deletions (§9, #78).
 
 The bytes stream from storage as they are read, with no `Range` support. When
 storage fails part way, the response ends short of `Content-Length`.
