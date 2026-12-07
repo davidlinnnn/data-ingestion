@@ -318,6 +318,20 @@ async def test_redo_pending_holds_a_pending_redo_that_gets_a_new_revision(handof
     assert (await handoff.get_summary()).redo_pending == 0
 
 
+async def test_a_done_the_old_program_finishes_after_the_redo_leaves_redo_pending(handoff, source):
+    """§7.4 Redo: it "settles that record's earlier `seq` only", so the record stays counted."""
+    await source.publish("d1", "r1", "crv-1", b"x")
+    [old] = await handoff.take()
+    [c] = await handoff.confirm([old])
+    assert c.answer is Answer.WRITE
+    await handoff.declare_redo(1)
+    await source.walk()
+    assert await handoff.done([old]) == []
+    assert (await handoff.get_summary()).redo_pending == 1
+    await written(handoff, await handoff.take())
+    assert (await handoff.get_summary()).redo_pending == 0
+
+
 async def test_an_update_after_the_redo_is_acknowledged_is_not_redo_pending(handoff, source):
     await source.publish("d1", "r1", "crv-1", b"x")
     await written(handoff, await handoff.take())
