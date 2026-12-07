@@ -2,9 +2,13 @@
 spec §4): no route answers 500. A path parameter answers as an identifier that does not exist,
 the route's own answer; a query parameter is 400 INVALID_ARGUMENT."""
 
+import logging
+import uuid
+
 import httpx
 import pytest
 from fastapi.routing import iter_route_contexts
+from prometheus_client import REGISTRY
 from psycopg_pool import AsyncConnectionPool
 
 from kp_admission.api import SourceCredential, app
@@ -193,3 +197,34 @@ async def test_every_parameter_of_every_route_holding_nul_is_answered_before_its
 
     assert response.status_code in (400, 404), response.text
     assert not response.json()["error"]["message"].startswith("body.")
+
+
+CONTENT = "/read/v1/documents/{}/revisions/{}"
+READS = {
+    "content, document_uid": ("content", CONTENT, "uid"),
+    "content, canonical_revision_id": ("content", CONTENT, "crv"),
+    "artifact, document_uid": ("artifact", f"{CONTENT}/{ARTIFACT}", "uid"),
+    "artifact, canonical_revision_id": ("artifact", f"{CONTENT}/{ARTIFACT}", "crv"),
+}
+
+
+@pytest.mark.parametrize(("kind", "template", "held"), READS.values(), ids=list(READS))
+async def test_a_read_of_an_identifier_holding_nul_is_counted_and_logged_as_a_miss(
+    api, caplog, kind, template, held
+):
+    """§5.9's reads keep their contract: the miss's answer, count and log line."""
+    other = uuid.uuid4().hex  # the identifier that does not hold U+0000 selects the log line
+    uid, crv = (NUL, f"crv_{other}") if held == "uid" else (f"doc_{other}", NUL)
+    labels = {"kind": kind, "result": "not_found"}
+    before = REGISTRY.get_sample_value("kp_canonical_reads_total", labels) or 0.0
+
+    with caplog.at_level(logging.INFO, logger="kp_admission.content"):
+        response = await call(api, "GET", template.format(uid, crv))
+
+    assert response.status_code == 404, response.text
+    assert REGISTRY.get_sample_value("kp_canonical_reads_total", labels) == before + 1
+    [line] = [
+        r for r in caplog.records
+        if other in str(r.__dict__.get("correlation", {}).values())
+    ]  # fmt: skip
+    assert line.getMessage() == "canonical read not_found"
