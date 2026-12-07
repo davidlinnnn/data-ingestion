@@ -118,7 +118,7 @@ UPDATE request SET projections = coalesce((
     FROM document d JOIN source s USING (tenant_id, source_id),
          unnest(s.projections) WITH ORDINALITY AS u(p, n)
     WHERE d.document_uid = %(uid)s), '[]')
-WHERE request_id = %(request_id)s
+WHERE request_id = %(request_id)s AND final_state IS NULL
 """
 
 ERROR_DOMAIN = "admission.knowledge-platform"

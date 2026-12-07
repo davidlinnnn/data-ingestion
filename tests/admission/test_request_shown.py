@@ -11,7 +11,8 @@ from typing import Any
 import pytest
 from prometheus_client import REGISTRY
 
-from kp_admission import handoff, handoff_declare, scan, status
+from kp_admission import deletion, handoff, handoff_declare, reports, scan, status
+from kp_admission.dispatcher import dispatch_due
 from kp_admission.requests import record_outcome
 from kp_admission.shown import PLATFORM_FAILURE
 from tests.admission import test_readiness
@@ -19,7 +20,7 @@ from tests.admission.support import PIPELINES, candidate, request
 from tests.admission.test_handoff import ERROR as SKIP
 from tests.admission.test_handoff import accept
 from tests.admission.test_readiness import finalized, profile, worked
-from tests.admission.test_status import document
+from tests.admission.test_status import PIPELINE, document, report, run_a
 
 pytestmark = pytest.mark.docker
 
@@ -340,4 +341,61 @@ async def test_settling_is_counted_and_logged_by_where_it_ran(api, conn, caplog)
     assert line.correlation == {  # type: ignore[attr-defined]
         "request_id": request_id, "document_uid": "doc_s1_B", "state": "succeeded",
         "point": "recompute", "rows": {"served": 1},
+    }  # fmt: skip
+
+
+async def test_a_deletion_cancels_the_requests_not_shown_final_and_keeps_their_rows(api, conn):
+    """A16: queued, canonical phase and projections phase all show cancelled with no error, the
+    last with its rows as they stood when the deletion was recorded; a request already shown
+    succeeded or failed stays so. A result that comes after changes nothing (§8)."""
+    await profile(conn, "retrieval", "wiki")
+    uid, srv = await document(conn)
+    settled = await succeeded(conn, uid, srv)
+    await worked(api, "retrieval")
+    await worked(api, "wiki")
+    failed, _ = await request(conn, uid, srv)
+    await record_outcome(conn, failed, "failed", {"reason": "X"}, ENDED)
+    waits = await succeeded(conn, uid, await finalized(conn, uid))
+    await worked(api, "retrieval")
+    running, _ = await request(conn, uid, await finalized(conn, uid))
+    await dispatch_due(conn, run_a)  # and the ended requests' outbox rows
+    parse = reports.Report(**report(running, 1, "parse", "running"))
+    assert (await reports.take(conn, PIPELINE, parse)).result == "recorded"
+    queued, _ = await request(conn, uid, await finalized(conn, uid))
+    before = await shown(api, waits)
+
+    deleted_at = datetime.now(UTC)
+    assert await deletion.delete(
+        conn, tenant_id="t1", source_id="s1", document_id="A", trace_id="t"
+    )
+    await record_outcome(conn, running, "succeeded", None, ENDED, candidate(uid, running))
+    bodies = {r: await shown(api, r) for r in (settled, failed, waits, running, queued)}
+
+    assert (bodies[settled]["state"], bodies[failed]["state"]) == ("succeeded", "failed")
+    for request_id in (waits, running, queued):
+        body = bodies[request_id]
+        assert (body["state"], body["phase"], body["error"]) == ("cancelled", None, None)
+        assert deleted_at <= datetime.fromisoformat(body["terminal_at"]) <= datetime.now(UTC)
+    assert bodies[waits]["projections"] == before["projections"] == [
+        served("retrieval"), waiting("wiki")
+    ]  # fmt: skip
+    assert bodies[running]["projections"] == bodies[queued]["projections"] == []
+
+
+async def test_a_success_that_formed_no_canonical_revision_shows_failed(api, conn):
+    """A15: NO_CANONICAL_REVISION, the platform's message, at the end of canonical processing;
+    no rows, whatever the Source requires."""
+    await profile(conn, "retrieval")
+    uid, srv = await document(conn)
+    request_id, _ = await request(conn, uid, srv)
+    assert await record_outcome(conn, request_id, "succeeded", None, ENDED, None)
+
+    body = await shown(api, request_id)
+
+    assert (body["state"], body["phase"], body["projections"]) == ("failed", None, [])
+    assert body["terminal_at"] == "2026-11-19T08:03:00Z"
+    assert body["error"] == {
+        "domain": "admission.knowledge-platform", "reason": "NO_CANONICAL_REVISION",
+        "message": PLATFORM_FAILURE, "retryable": False, "metadata": {"cause": "platform"},
+        "occurred_at": "2026-11-19T08:03:00Z",
     }  # fmt: skip

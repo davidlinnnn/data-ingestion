@@ -40,6 +40,25 @@ def state(stored: str, final_state: str | None, recorded: bool) -> tuple[str, st
     return stored, None
 
 
+def request_error(
+    stored: str, state: str, error: dict[str, Any] | None, final_at: datetime | None
+) -> dict[str, Any] | None:
+    """The request's own `error` (§5.5 Errors): a failure of canonical processing as reported,
+    with PLATFORM_FAILURE as the message unless its cause is the source; NO_CANONICAL_REVISION
+    for a success that formed none; none for a cancelled or succeeded request."""
+    if state != "failed":
+        return None
+    if stored == "succeeded":
+        return {
+            "domain": ERROR_DOMAIN, "reason": "NO_CANONICAL_REVISION",
+            "message": PLATFORM_FAILURE, "retryable": False, "metadata": {"cause": "platform"},
+            "occurred_at": _iso(final_at),
+        }  # fmt: skip
+    if error is None or (error.get("metadata") or {}).get("cause") == "source":
+        return error
+    return error | {"message": PLATFORM_FAILURE}
+
+
 async def rows(
     conn: AsyncConnection,
     document_uid: str,
@@ -60,12 +79,16 @@ def _row(f: handoff.RowFacts) -> dict[str, Any]:
     if f.state in ("skipped", "failed"):
         error = _error(f.error or {}, f.reported_at)
     elif f.stalled_at:
-        error = {
-            "domain": ERROR_DOMAIN, "reason": "PROGRESS_STALLED", "message": STALLED,
-            "retryable": False, "metadata": {"cause": "platform"},
-            "occurred_at": _iso(f.stalled_at),
-        }  # fmt: skip
+        error = stalled(f.stalled_at)
     return {"projection": f.projection, "state": f.state, "error": error, "details": f.details}
+
+
+def stalled(deadline: datetime) -> dict[str, Any]:
+    """PROGRESS_STALLED (§7.2, §12), at the deadline that passed."""
+    return {
+        "domain": ERROR_DOMAIN, "reason": "PROGRESS_STALLED", "message": STALLED,
+        "retryable": False, "metadata": {"cause": "platform"}, "occurred_at": _iso(deadline),
+    }  # fmt: skip
 
 
 def _error(block: dict[str, Any], occurred_at: datetime | None) -> dict[str, Any]:
@@ -86,14 +109,16 @@ def _iso(at: datetime | None) -> str | None:
     return at and at.astimezone(UTC).isoformat().replace("+00:00", "Z")
 
 
-# A request of the Document waiting for its projections; locked, after the Document (§3's order).
-_UNSETTLED = """
-SELECT r.request_id, r.source_revision_id, r.projections,
-       coalesce(s.projections, '{}') AS required
+# The Document's requests not shown final, those `states` of them; locked, after the Document
+# (§3's order). `formed`: its success formed a Canonical Revision.
+_OPEN = """
+SELECT r.request_id, r.state, r.source_revision_id, r.projections, r.terminal_at,
+       coalesce(s.projections, '{}') AS required,
+       EXISTS (SELECT 1 FROM canonical_revision c WHERE c.request_id = r.request_id) AS formed
 FROM request r JOIN document d ON d.document_uid = r.document_uid
 LEFT JOIN source s ON s.tenant_id = d.tenant_id AND s.source_id = d.source_id
-WHERE r.document_uid = %s AND r.kind = 'process' AND r.state = 'succeeded'
-  AND r.final_state IS NULL AND r.projections IS NOT NULL
+WHERE r.document_uid = %s AND r.kind = 'process' AND r.final_state IS NULL
+  AND (r.state = ANY(%s) OR (r.state = 'succeeded' AND r.projections IS NOT NULL))
 ORDER BY r.request_id
 FOR UPDATE OF r
 """
@@ -101,31 +126,66 @@ FOR UPDATE OF r
 
 async def settle(conn: AsyncConnection, document_uid: str, now: datetime, point: str) -> int:
     """Settles each of the Document's requests waiting for projections whose rows are all final
-    (§5.5 Settling): records `succeeded`, `now` and the rows as shown, which change no more. The
-    caller holds the Document's lock, in its transaction. `point` names the caller, for the count
-    and the log. Returns how many it settled."""
+    (§5.5 Settling): records `succeeded`, `now` and the rows as shown, which change no more. A
+    success that formed no Canonical Revision is recorded `failed` at its end instead, with no
+    rows. The caller holds the Document's lock, in its transaction. `point` names the caller,
+    for the count and the log. Returns how many it recorded."""
     cursor = conn.cursor(row_factory=dict_row)
     settled = 0
-    for r in await (await cursor.execute(_UNSETTLED, (document_uid,))).fetchall():
+    for r in await (await cursor.execute(_OPEN, (document_uid, []))).fetchall():
+        if not r["formed"]:
+            await _final(conn, r["request_id"], document_uid, "failed",
+                         r["terminal_at"] or now, [], point)  # fmt: skip
+            settled += 1
+            continue
         shown = await rows(
             conn, document_uid, r["source_revision_id"], r["projections"], r["required"], now
         )
         if any(row["state"] not in ("served", "skipped") for row in shown):
             continue
-        await conn.execute(
-            "UPDATE request SET final_state = 'succeeded', final_at = %s, projections = %s,"
-            " updated_at = now() WHERE request_id = %s",
-            (now, Jsonb(shown), r["request_id"]),
-        )
+        await _final(conn, r["request_id"], document_uid, "succeeded", now, shown, point)
         settled += 1
-        final_total.labels("succeeded", point).inc()
-        log.info(
-            "request final",
-            extra={"correlation": {"request_id": r["request_id"], "document_uid": document_uid,
-                                   "state": "succeeded", "point": point,
-                                   "rows": dict(Counts(row["state"] for row in shown))}},
-        )  # fmt: skip
     return settled
+
+
+async def cancel(conn: AsyncConnection, document_uid: str, now: datetime) -> int:
+    """Records `cancelled` at `now` for each of the Document's requests not shown final, in the
+    transaction that records its deletion (§5.5, §8), before its records are raised: one waiting
+    for projections keeps its rows as they stand. Returns how many."""
+    cursor = conn.cursor(row_factory=dict_row)
+    open_states = ["queued", "processing"]
+    found = await (await cursor.execute(_OPEN, (document_uid, open_states))).fetchall()
+    for r in found:
+        shown = r["projections"]
+        if shown is not None:
+            shown = await rows(
+                conn, document_uid, r["source_revision_id"], shown, r["required"], now
+            )
+        await _final(conn, r["request_id"], document_uid, "cancelled", now, shown, "deletion")
+    return len(found)
+
+
+async def _final(
+    conn: AsyncConnection,
+    request_id: str,
+    document_uid: str,
+    state: str,
+    at: datetime,
+    shown: list[dict[str, Any]] | None,
+    point: str,
+) -> None:
+    await conn.execute(
+        "UPDATE request SET final_state = %s, final_at = %s, projections = %s,"
+        " updated_at = now() WHERE request_id = %s",
+        (state, at, None if shown is None else Jsonb(shown), request_id),
+    )
+    final_total.labels(state, point).inc()
+    log.info(
+        "request final",
+        extra={"correlation": {"request_id": request_id, "document_uid": document_uid,
+                               "state": state, "point": point,
+                               "rows": dict(Counts(row["state"] for row in shown or []))}},
+    )  # fmt: skip
 
 
 PAGE = 500  # Documents per page of the scan's pass

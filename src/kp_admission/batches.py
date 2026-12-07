@@ -26,7 +26,7 @@ from psycopg.types.json import Jsonb
 from psycopg_pool import AsyncConnectionPool
 from pydantic import BaseModel, Field
 
-from kp_admission import adoption
+from kp_admission import adoption, shown
 from kp_admission.authz import Authorizer, Decision, Ref
 from kp_admission.errors import Refused
 from kp_admission.requests import create_process_request
@@ -490,7 +490,8 @@ async def _items(conn: AsyncConnection, batch_id: str) -> list[tuple]:
     return await (
         await conn.execute(
             "SELECT i.index, i.document_id, i.document_uid, i.status, i.request_id,"
-            " i.source_revision_id, i.error, r.state FROM batch_item i"
+            " i.source_revision_id, i.error, r.state, r.final_state, r.projections IS NOT NULL"
+            " FROM batch_item i"
             " LEFT JOIN request r ON r.request_id = i.request_id"
             " WHERE i.batch_id = %s ORDER BY i.index",
             (batch_id,),
@@ -648,7 +649,17 @@ async def _same_content(
         return _Outcome("queued", request_id=request_id, source_revision_id=srv)
     # Rerunning it could only end as before: the resend costs no token (#98).
     settled = latest["outcome"] == "rejected" or (latest["outcome"] == "failed" and bool(failed))
-    return _Outcome("unchanged", source_revision_id=srv, free=settled)
+    newest = await (
+        await conn.execute(
+            "SELECT request_id FROM request WHERE document_uid = %s AND source_revision_id = %s"
+            " AND kind = 'process' AND initiator <> 'platform'"
+            " ORDER BY created_at DESC, request_id DESC LIMIT 1",
+            (document.uid, srv),
+        )
+    ).fetchone()
+    return _Outcome(
+        "unchanged", request_id=newest[0] if newest else None, source_revision_id=srv, free=settled
+    )
 
 
 def _record(decision: Decision) -> dict[str, Any]:
@@ -1020,11 +1031,11 @@ async def _view(conn: AsyncConnection, caller: Caller, batch_id: str) -> dict[st
         raise _not_found()
     expired = found.overdue
     items, counts = [], {}
-    for index, document_id, uid, status, request_id, srv, error, request_state in await _items(
+    for index, document_id, uid, status, request_id, srv, error, *request in await _items(
         conn, batch_id
     ):
-        if request_state and status == "queued":
-            status = request_state
+        if request[0] and status == "queued":  # the state its request shows (§5.4, §5.5)
+            status = shown.state(*request)[0]
         if status == "declared" and (expired or found.state == "expired"):
             status = "expired"
         counts[status] = counts.get(status, 0) + 1

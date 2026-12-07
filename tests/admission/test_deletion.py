@@ -175,8 +175,9 @@ async def test_a_deletion_ends_its_requests_not_dispatched_and_leaves_a_dispatch
         ended = (await hr.get(f"/v1/requests/{of(waiting.json(), 'A')['request_id']}")).json()
     starts = await dispatch_due(conn, started)
 
-    assert (ended["state"], ended["error"]["reason"]) == ("failed", "DOCUMENT_DELETED")
-    assert ended["error"]["message"] == deletion.DOCUMENT_DELETED["message"]
+    # Stored failed with DOCUMENT_DELETED (§12); a Source sees it cancelled (#332, §5.5).
+    assert (ended["state"], ended["error"]) == ("cancelled", None)
+    assert await stored(conn, ended["request_id"]) == ("failed", "DOCUMENT_DELETED")
     assert starts == 0  # nothing of the deleted Document is started
 
 
@@ -196,13 +197,24 @@ async def test_a_deletion_does_not_wait_for_a_request_a_dispatcher_holds(
         held = (await hr.get(f"/v1/requests/{request_id}")).json()
 
     assert deleted.json()["state"] == "applied"
-    assert held["state"] == "queued"
+    assert held["state"] == "cancelled"  # shown from the deletion on, though still queued
+    assert await stored(conn, request_id) == ("queued", None)
     # Had that start failed, the row is due again: it ends instead of starting.
     assert await dispatch_due(conn, started) == 0
     async with api() as hr:
         ended = (await hr.get(f"/v1/requests/{request_id}")).json()
-    assert (ended["state"], ended["error"]["reason"]) == ("failed", "DOCUMENT_DELETED")
+    assert (ended["state"], ended["error"]) == ("cancelled", None)
+    assert await stored(conn, request_id) == ("failed", "DOCUMENT_DELETED")
     assert not await (await conn.execute("SELECT 1 FROM outbox")).fetchall()
+
+
+async def stored(conn, request_id: str) -> tuple[str, str | None]:
+    """The request's stored state and error reason, which admission's own rules read."""
+    cursor = await conn.execute(
+        "SELECT state, error->>'reason' FROM request WHERE request_id = %s", (request_id,)
+    )
+    [found] = await cursor.fetchall()
+    return found
 
 
 async def test_15_a_late_success_of_a_deleted_document_does_not_restore_it(
@@ -226,7 +238,7 @@ async def test_15_a_late_success_of_a_deleted_document_does_not_restore_it(
         "SELECT current_canonical_revision_id FROM document WHERE document_uid = %s", (uid,)
     )
 
-    assert running["state"] == "queued"  # dispatched before the deletion: it runs on
+    assert running["state"] == "cancelled"  # dispatched before the deletion: it runs on
     assert late  # the result is recorded
     assert seen["readiness"] == "deleted"
     assert await cursor.fetchall() == [(None,)]

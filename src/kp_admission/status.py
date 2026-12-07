@@ -21,7 +21,8 @@ __all__ = ["PLATFORM_FAILURE"]
 _REQUEST = """
 SELECT r.request_id, r.kind, r.state, d.document_id, r.document_uid, r.source_revision_id,
        r.initiator, r.retry_of, r.batch_id, r.created_at, r.updated_at, r.terminal_at, r.error,
-       r.trace_id, r.last_report, r.final_state, r.final_at, r.projections,
+       r.trace_id, r.last_report, r.reported_at, o.dispatched_at, r.final_state, r.final_at,
+       r.projections,
        coalesce(s.projections, '{}') AS required, v.source_version,
        (SELECT n.request_id FROM request n
         WHERE n.document_uid = r.document_uid AND n.source_revision_id = r.source_revision_id
@@ -31,6 +32,7 @@ SELECT r.request_id, r.kind, r.state, d.document_id, r.document_uid, r.source_re
 FROM request r JOIN document d ON d.document_uid = r.document_uid
 LEFT JOIN source s ON s.tenant_id = d.tenant_id AND s.source_id = d.source_id
 LEFT JOIN source_revision v ON v.source_revision_id = r.source_revision_id
+LEFT JOIN outbox o ON o.request_id = r.request_id
 WHERE r.request_id = %s AND d.tenant_id = %s AND d.source_id = %s
   AND CASE WHEN r.kind = 'delete' THEN d.deleted_at > now() - interval '30 days'
            WHEN r.final_at IS NOT NULL THEN r.final_at > now() - interval '30 days'
@@ -40,39 +42,41 @@ WHERE r.request_id = %s AND d.tenant_id = %s AND d.source_id = %s
 
 
 async def request(
-    conn: AsyncConnection, tenant_id: str, source_id: str, request_id: str
+    conn: AsyncConnection,
+    tenant_id: str,
+    source_id: str,
+    request_id: str,
+    canonical: Pipeline | None = None,
 ) -> dict[str, Any] | None:
     """The request (§5.5) when it is of one of the Source's Documents, until 30 days after it is
     shown final (§11; one that ended before #332, after its stored terminal_at), a delete request
     until 30 days after the deletion was applied (§8); a process request not final never
     expires. Reads only: a request whose rows are all final shows `processing` until a recompute
-    or the scan settles it."""
+    or the scan settles it. `canonical` is the registered pipeline: an active request past its
+    deadline (§7.2) shows PROGRESS_STALLED."""
     cursor = conn.cursor(row_factory=dict_row)
     row = await (await cursor.execute(_REQUEST, (request_id, tenant_id, source_id))).fetchone()
     if row is None:
         return None
     recorded, required = row.pop("projections"), row.pop("required")
     final_state, final_at = row.pop("final_state"), row.pop("final_at")
-    row["state"], row["phase"] = shown.state(row["state"], final_state, recorded is not None)
+    stored = row["state"]
+    row["state"], row["phase"] = shown.state(stored, final_state, recorded is not None)
     if final_state or recorded is not None:  # else it ended before #332, or has not ended
         row["terminal_at"] = final_at
-    row["projections"] = recorded if final_state else []
+    row["projections"] = (recorded or []) if final_state else []
     if row["phase"] == "projections":
         row["projections"] = await shown.rows(
             conn, row["document_uid"], row["source_revision_id"], recorded or [], required,
             datetime.now(UTC),
         )  # fmt: skip
     row["details"] = details(row.pop("last_report"))
-    row["error"] = _shown(row["error"])
+    row["error"] = shown.request_error(stored, row["state"], row["error"], final_at)
+    deadline = _deadline(row.pop("reported_at"), row.pop("dispatched_at"), canonical)
+    canonical_phase = row["state"] == "queued" or row["phase"] == "canonical"
+    if canonical_phase and deadline and deadline < datetime.now(UTC):
+        row["error"] = shown.stalled(deadline)
     return {k: _json(v) for k, v in row.items()}
-
-
-def _shown(error: dict[str, Any] | None) -> dict[str, Any] | None:
-    """The error block as a Source sees it: a failure whose cause is not the source carries
-    PLATFORM_FAILURE as its message."""
-    if error is None or (error.get("metadata") or {}).get("cause") == "source":
-        return error
-    return error | {"message": PLATFORM_FAILURE}
 
 
 # The latest Source Revision and its newest request that is not a platform refresh, which never
@@ -319,15 +323,8 @@ def attention(row: Mapping[str, Any], canonical: Pipeline | None, now: datetime)
              "source_version": version, "message": PLATFORM_FAILURE,
              "since": _json(row["terminal_at"])}
         )  # fmt: skip
-    if active and canonical:
-        update_s, start_s = canonical.update_interval_s, canonical.start_deadline_s
-        assert update_s and start_s  # canonical processing registers them
-        if row["reported_at"]:
-            deadline = row["reported_at"] + timedelta(seconds=update_s)
-        elif row["dispatched_at"]:
-            deadline = row["dispatched_at"] + timedelta(seconds=start_s)
-        else:
-            deadline = None  # not dispatched yet: admission's own backlog
+    if active:
+        deadline = _deadline(row["reported_at"], row["dispatched_at"], canonical)
         if deadline and deadline < now:
             found.append(
                 {"kind": "progress_stalled", "action_owner": "platform", "track": "canonical",
@@ -336,6 +333,21 @@ def attention(row: Mapping[str, Any], canonical: Pipeline | None, now: datetime)
                  "since": _json(deadline)}
             )  # fmt: skip
     return found
+
+
+def _deadline(
+    reported_at: datetime | None, dispatched_at: datetime | None, canonical: Pipeline | None
+) -> datetime | None:
+    """When an active request's canonical processing is judged stalled (§7.2): no report within
+    update_interval_s of its last one, or none within start_deadline_s of its dispatch. None
+    without the pipeline, and before dispatch: admission's own backlog."""
+    if canonical is None:
+        return None
+    update_s, start_s = canonical.update_interval_s, canonical.start_deadline_s
+    assert update_s and start_s  # canonical processing registers them
+    if reported_at:
+        return reported_at + timedelta(seconds=update_s)
+    return dispatched_at and dispatched_at + timedelta(seconds=start_s)
 
 
 def _readiness(
