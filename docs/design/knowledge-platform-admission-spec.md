@@ -1709,7 +1709,8 @@ own (#406 REBIND).
   taken under, its `seq`, its outcome (`done` or `skipped`), its action, its
   revision, when it was taken, and a `skipped`'s error. Only an acknowledgement of the projection's current generation
   counts for owed and possibly held; what a Source is shown reads it whatever
-  its generation (below), so a Reset changes no row.
+  its generation (below), so a Reset changes no `process` request's row (a
+  deletion not yet judged waits again, §5.5).
 - **Served**: the revision of the last `done` of a write. A `done` of a
   removal clears it; a `skipped` and a Reset leave it (the Reset: ruled, G1).
   What a Source is shown reads it (below). *Decided here.*
@@ -2806,8 +2807,10 @@ declaration with a lower integer than the last applied is `409`
   image `deleted` at the deletion. While both run, the recompute after a
   removal report rewrites the other image's stored readiness of a deleted
   Document (an earlier pod stores `deleted` at once, this image `deleting`
-  until the judgment); no route reads the stored value for a deleted
-  generation, so nothing a Source sees changes.
+  until the judgment). No route of this image reads the stored value for a
+  deleted generation; an earlier pod shows its `readiness_since` as `since`,
+  so there a deleted Document's `since` can move to the time of either image's
+  recompute after a removal report, or of this image's judgment.
 
   While both run, an earlier pod answers as before: `deleted` from the
   deletion, the delete request `applied` then `enforced` with no rows,

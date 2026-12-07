@@ -1491,7 +1491,7 @@ def platform(clock: Clock) -> FakePlatform:
 | # | `FakePlatform` | 規格或真的 api |
 |---|---|---|
 | 1 | `status(uid, resource_id)` 是一筆紀錄的列，不分 request：交付中是 `processing`（帶 `stage` 與 `progress`），寫入的 ack 之後是 `done`，有新 target 時不再是 `done`；`failed` 與 `skipped` 只帶一個原因字串；沒有 stall，也不結清 | 真的 api 在 `GET /v1/requests/{request_id}` 給 `process` request 每個被要求的 projection 一列（#332）：`waiting`（stalled 時帶 `PROGRESS_STALLED`）、`served`（serve 這個 request 的 Source Revision 或更新的，寫新版期間也是）、`skipped`、`failed`，錯誤是錯誤區塊；`waiting`、`skipped`、`failed` 的列帶最後一次 `working` 的 `details`；每一列都 final 時 request 結清（§5.5）。`removed` 是 `delete` request 的列，#334 |
-| 2 | Reset 之後，已經移除的文件的列在移除再被 ack 之前顯示 `waiting` | G1：「so a Reset changes no row」；已顯示 `deleted` 的文件仍是 `deleted`（F5） |
+| 2 | Reset 之後，已經移除的文件的列在移除再被 ack 之前顯示 `waiting` | G1：「so a Reset changes no `process` request's row」；還沒判定的刪除，`delete` request 的列在移除再被 ack 之前也是 `waiting`（§5.5），和 fake 相同；已顯示 `deleted` 的文件仍是 `deleted`（F5） |
 | 3 | `declare_redo` 之後 `redo` 交付立刻出現，`get_summary()` 的 `raising` 永遠是 0 | Redo 之後，`redo` 交付要等 CronJob `kp-admission declare` 逐份文件 raise 過才出現（§7.4 The record）：等 `get_summary()` 的 `raising` 歸零。`raising` 也算 Knowledge Profile 的變更還沒走到的文件，包括 Knowledge Profile 指名這個 projection 之後、第一次 `declare` 之前 Source 的每份文件 |
 | 4 | 不是它交出的 token 丟 `PlatformError(400, "INVALID_ARGUMENT")` | 簽章不符或別的 projection 的 token，整個呼叫 `400`（§7.4 Offers） |
 | 5 | 已刪除的版本照樣讀得到內容；不存在的版本丟 `PlatformError(503, "CONTENT_MISSING")` | 已刪除的版本 `410`，不存在的 `404`（§5.9）。內容遺失（`503` `CONTENT_MISSING`）的那條路用 `lose()` 在 fake 上跑得到；`410` 與 `404` 的跑不到 |

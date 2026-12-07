@@ -659,11 +659,12 @@ def paused(monkeypatch) -> tuple[asyncio.Event, asyncio.Event]:
 
 
 async def waiting_for_a_lock(conn) -> None:
-    """Returns once another session waits for a row lock."""
-    while not (await (await conn.execute(
-        "SELECT 1 FROM pg_stat_activity WHERE wait_event_type = 'Lock'"
-    )).fetchall()):  # fmt: skip
-        await asyncio.sleep(0.01)
+    """Returns once another session waits for a row lock; fails when none does in 10 s."""
+    async with asyncio.timeout(10):
+        while not (await (await conn.execute(
+            "SELECT 1 FROM pg_stat_activity WHERE wait_event_type = 'Lock'"
+        )).fetchall()):  # fmt: skip
+            await asyncio.sleep(0.01)
 
 
 async def stored(conn, uid: str) -> tuple[str, datetime, datetime]:
