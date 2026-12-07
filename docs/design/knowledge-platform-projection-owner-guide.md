@@ -359,9 +359,16 @@ created, and is backed up and restored with it; v1 does not rotate it」（§7.4
 - `take` 的答案遺失：那些交付等滿等待時限後再交。
 - `confirm` 的答案遺失：用同一個 token 再問。
 - 回報遺失：再送一次；每種回報都可以安全重送。
-- 重送用完仍然失敗時，放棄也安全：沒有回報的交付在 due time 結束，紀錄照常再交（§7.4 Silence「An offer
-  whose due time passes with no report ends and counts as a failure in a row for the interval above」）；已經
-  放行的寫入也一樣，window 結束而沒有回報時「ends the offer the same way」。重送幾次由你決定。
+- 重送幾次由你決定。`confirm` 或回報重送用完仍然失敗時，有兩種放棄，兩種都安全：紀錄仍欠，平台照常再交。
+  差別在 Source 看到什麼，以及什麼時候再交：
+
+  | 放棄的方式 | Source 在那一列看到 | 什麼時候再交 |
+  |---|---|---|
+  | 回報 `failed` | `failed`，`reason` 是你回報的，`message` 是平台固定的 "Processing failed for a platform reason; the platform owner is alerted."（§5.5、§7.2） | 回報之後，過了失敗的重試間隔：30 秒起，每次加倍，最多 1 小時（§11） |
+  | 什麼都不送 | `waiting`；交付結束之後帶 `PROGRESS_STALLED`，直到你下一次 `working` 或回報（§7.2 Stalled） | 交付結束之後，過了同樣的重試間隔。沒有回報的交付在 due time 結束（§7.4 Silence「An offer whose due time passes with no report ends and counts as a failure in a row for the interval above」）；已經放行的寫入在 window 結束時「ends the offer the same way」 |
+
+  兩個範例先回報 `failed`：步驟失敗時 Temporal 最多試三次，之後 `give_up` 回報 `failed`；`give_up` 也最多試
+  三次，還是失敗時什麼都不送，交付以沉默結束。
 - worker 當掉：回來時沒有狀態，拿新的交付就好；寫入儲存之前遺失的昂貴結果會再做一次。
 
 ### Source 看到什麼
@@ -1408,8 +1415,8 @@ window 結束、而且失敗的間隔也過了才再交；這段時間 Source �
 entry 三個值是 NULL，直到那份文件下次寫入或 Reset；還在跑的舊版 puller 寫的列沒有它們。它是平台自己的參考實作，不是給團隊部署的產品；規格
 §13 寫了它在 TEST 的切換。
 
-下面是它自己的簡化，團隊不要照抄，照第一部分與〈寫入的期限〉做：`confirm` 呼叫失敗時它回報 `failed`，本文說
-用同一個 token 再問；`done` 呼叫失敗時它留給平台再交，本文說再送一次；它在 `confirm` 之前把交出的版本記在
+下面是它自己的簡化，團隊不要照抄，照第一部分與〈寫入的期限〉做：`confirm` 呼叫失敗時它回報 `failed`，
+不用同一個 token 再問；`done` 呼叫失敗時它不再送，交付以沉默結束（兩者的差別見〈平台停機或呼叫遺失時〉）；它在 `confirm` 之前把交出的版本記在
 儲存裡（給查詢的 `stale` 用的記帳，不是內容）；0.5 秒的餘裕與單一一張表是它自己的。它的 `KP_PROJECTION_RESET`
 設定留著不拿掉時，平台資料庫 rewind 到套用之前，會再套用一次。
 
