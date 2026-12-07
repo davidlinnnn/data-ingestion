@@ -4,6 +4,7 @@ Document, a Resource) or the batch's size and timing is a change to the owner's 
 The runs that need the fake's clock or a fake that misbehaves run on the fake alone."""
 
 import asyncio
+import logging
 import re
 import threading
 import uuid
@@ -25,6 +26,7 @@ from examples.per_document import (
     IndexDocuments,
     IndexRun,
     embed,
+    run_in_thread,
 )
 from examples.per_resource import (
     Batching,
@@ -85,11 +87,16 @@ async def recorded(handle: WorkflowHandle) -> tuple[bytes, list]:
     return b"".join(e.SerializeToString() for e in events), list(events)
 
 
+def logged(caplog) -> str:
+    return "\n".join(f"{r.getMessage()} {r.exc_text or ''}" for r in caplog.records)
+
+
 async def test_the_per_document_owner_keeps_title_and_source_url_and_its_history_none_of_them(
-    client, handoff, source
+    client, handoff, source, caplog
 ):
     """#443: the fields are read in the `write` activity and stored; no workflow input, activity
-    input or result carries them, and a removal clears them."""
+    input or result carries them, no log line either, and a removal clears them."""
+    caplog.set_level(logging.DEBUG)
     index = Index()
     await source.publish(MARK, "r1", "crv-1", b"one", **MARKED)
     seen, _ = await recorded(await index_documents(client, IndexActivities(handoff, index)))
@@ -97,43 +104,94 @@ async def test_the_per_document_owner_keeps_title_and_source_url_and_its_history
     assert (entry.title, entry.source_url) == (MARKED["title"], MARKED["source_url"])
     assert CANARY not in repr(entry)
     assert MARK.encode() in seen and CANARY.encode() not in seen
+    assert caplog.records and CANARY not in logged(caplog)
+    logging.getLogger("examples.per_document").info("leak %s", entry.title)  # the control
+    assert CANARY in logged(caplog)
 
     await source.delete(MARK)
     await index_documents(client, IndexActivities(handoff, index))
     assert index.entries == {}
 
 
-class Refusing(Index):
-    """A store whose error quotes the row it was given, as a database's may."""
+class Breaking(Index):
+    """A store whose call `at` fails with an error that quotes a title, as a database's may."""
+
+    def __init__(self, at: str) -> None:
+        super().__init__()
+        self.at = at
+
+    def broken(self, name: str) -> None:
+        if name == self.at:
+            raise RuntimeError(f"duplicate key (title)=(T-{CANARY})")
+
+    def get(self, uid: str) -> Entry | None:
+        self.broken("get")
+        return super().get(uid)
 
     def put(self, uid: str, entry: Entry, confirmed: Confirmation) -> bool:
-        raise RuntimeError(f"duplicate key (title)=({entry.title}) for {uid}")
+        self.broken("put")
+        return super().put(uid, entry, confirmed)
+
+    def delete(self, uid: str, resource_id: str, confirmed: Confirmation) -> bool:
+        self.broken("delete")
+        return super().delete(uid, resource_id, confirmed)
 
 
 class Failures(FakePlatform):
-    """Records each `failed` report's reason."""
+    """Records each `failed` report's reason; with `at` "read", its fields read fails with an
+    error that quotes a title (no client of ours does; another one may)."""
 
-    def __init__(self) -> None:
+    def __init__(self, at: str) -> None:
         super().__init__(wait=WAIT, now=Clock())
         self.reasons: list[str] = []
+        self.at = at
+
+    async def document_fields(self, uid: str):
+        if self.at == "read":
+            raise ValueError(f"unexpected title T-{CANARY}")
+        return await super().document_fields(uid)
 
     async def failed(self, works: Sequence[Work], reason: str) -> list[Refused]:
         self.reasons.append(reason)
         return await super().failed(works, reason)
 
 
-async def test_a_store_write_that_fails_puts_none_of_the_three_in_the_history_or_the_report(
-    client,
+@pytest.mark.parametrize("at", ["get", "put", "delete", "read"])
+async def test_a_step_that_fails_puts_none_of_the_three_in_the_history_the_logs_or_the_report(
+    client, caplog, at
 ):
-    """#443: an activity's failure is recorded in the history with its message; the store's
-    error, which quotes the title, reaches it by its class name only."""
-    fake = Failures()
+    """#443: an activity's failure is recorded in the history with its message, and temporalio
+    logs it; a store's or a read's error, which quotes a title, reaches neither but by its class
+    name. The owner's own log line says where it failed: function and line, no message."""
+    caplog.set_level(logging.DEBUG)
+    fake, index = Failures(at), Breaking(at)
     fake.publish(MARK, "r1", "crv-1", b"one", **MARKED)
-    seen, events = await recorded(await index_documents(client, IndexActivities(fake, Refusing())))
+    if at == "delete":  # written first, then removed
+        index.at = ""
+        await index_documents(client, IndexActivities(fake, index))
+        index.at = at
+        fake.delete(MARK)
+    seen, events = await recorded(await index_documents(client, IndexActivities(fake, index)))
     failures = [e for e in events if e.HasField("activity_task_failed_event_attributes")]
-    assert failures and b"RuntimeError" in seen  # the failure is recorded: the search can see it
+    error = "ValueError" if at == "read" else "RuntimeError"
+    assert failures and error.encode() in seen  # the failure is recorded: the search can see it
     assert MARK.encode() in seen and CANARY.encode() not in seen
     assert fake.reasons == ["STEP_FAILED"]
+    text = logged(caplog)
+    assert "Completing activity as failed" in text  # temporalio's own line is among them
+    assert CANARY not in text
+    where = "document_fields" if at == "read" else "broken"
+    assert re.search(rf"line \d+, in {where}\b", text), text
+
+
+async def test_a_cancelled_thread_call_is_cancelled_not_wrapped():
+    release = threading.Event()
+    call = asyncio.create_task(run_in_thread(lambda: release.wait(5)))
+    await asyncio.sleep(0.05)
+    call.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await call
+    release.set()
 
 
 async def test_the_per_document_owner_writes_reports_and_writes_the_next_revision(

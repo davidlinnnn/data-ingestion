@@ -16,7 +16,9 @@ afterwards. With the largest window (300 s), raise `step`.
 """
 
 import asyncio
-from collections.abc import Callable
+import logging
+import traceback
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field, replace
 from datetime import timedelta
 
@@ -28,6 +30,7 @@ with workflow.unsafe.imports_passed_through():
     from kp_sdk import PlatformError
     from kp_sdk.handoff import Answer, Confirmation, Handoff, Kind, Work
 
+log = logging.getLogger(__name__)
 TAKE = 20  # Documents per pull
 WINDOW_PASSED = "WRITE_WINDOW_PASSED"  # the write could not start in time: offered again (B6)
 
@@ -89,14 +92,33 @@ class Index:
         return True
 
 
-async def quiet[T](call: Callable[[], T]) -> T:
-    """`call` in a thread, off the event loop. Temporal records a failure in the workflow's
-    history with its message, and a store's or a model's message may quote its input: an
-    exception leaves by its class name only."""
+def without_message(error: Exception) -> ApplicationError:
+    """Temporal records an activity's failure in the workflow's history with its message, and
+    temporalio logs it; a store's, a model's or a client's message may quote what it was given.
+    So the failure leaves by its class name, and the log gets where it happened: the frames'
+    files, lines, functions and source lines, no message and no locals. Raise it `from None`."""
+    name = type(error).__name__
+    log.error("step failed: %s\n%s", name, "".join(traceback.format_tb(error.__traceback__)))
+    return ApplicationError(name, type=name)
+
+
+async def run_in_thread[T](call: Callable[[], T]) -> T:
+    """`call` in a thread, off the event loop; its failure without its message."""
     try:
         return await asyncio.to_thread(call)
     except Exception as error:
-        raise ApplicationError(type(error).__name__) from None
+        raise without_message(error) from None
+
+
+async def read_platform[T](call: Callable[[], Awaitable[T]]) -> T:
+    """A read from the platform. Temporal retries a failure; give_up then reports a
+    PlatformError's own reason (§7.4 Reports), anything else as STEP_FAILED."""
+    try:
+        return await call()
+    except PlatformError as error:  # codes only: no message and no cause the platform wrote
+        raise ApplicationError(f"{error.status} {error.reason}", error.reason) from None
+    except Exception as error:
+        raise without_message(error) from None
 
 
 def embed(text: str) -> list[float]:
@@ -114,48 +136,43 @@ class IndexActivities:
 
     @activity.defn
     async def write(self, work: Work) -> None:
-        assert work.canonical_revision_id is not None
-        held = await quiet(lambda: self.index.get(work.uid))
+        revision = work.canonical_revision_id
+        assert revision is not None
+        held = await run_in_thread(lambda: self.index.get(work.uid))
         same = held and (held.resource_id, held.canonical_revision_id) == (
             work.resource_id,
-            work.canonical_revision_id,
+            revision,
         )
         if held and same and work.kind != Kind.REDO:  # offered again: no costly work (A2)
             await self.refresh(work, held)
             return
-        try:
-            served = await self.handoff.content(work.uid, work.canonical_revision_id)
-            fields = await self.handoff.document_fields(work.uid)  # here, never in a workflow
-        except PlatformError as error:  # Temporal retries it; give_up reports its own reason
-            # codes only: workflow history holds no message and no cause the platform wrote
-            raise ApplicationError(f"{error.status} {error.reason}", error.reason) from None
-        vector = await quiet(lambda: embed(served.body.decode()))  # off the event loop
-        revision = work.canonical_revision_id
+        # both read here, in the activity: never in a workflow
+        served = await read_platform(lambda: self.handoff.content(work.uid, revision))
+        fields = await read_platform(lambda: self.handoff.document_fields(work.uid))
+        vector = await run_in_thread(lambda: embed(served.body.decode()))  # off the event loop
         entry = Entry(work.resource_id, revision, vector, fields.title, fields.source_url)
         [c] = await self.handoff.confirm([work])  # everything costly is done: only the write left
         if c.answer is Answer.WRITE:  # else drop it, report nothing
-            written = await quiet(lambda: self.index.put(work.uid, entry, c))
+            written = await run_in_thread(lambda: self.index.put(work.uid, entry, c))
             await self.report([work], written)
 
     async def refresh(self, work: Work, held: Entry) -> None:
         """The store holds the revision; the Source may have changed only its title or source_url,
         which raises no offer: one read of those, none of the content."""
-        try:
-            fields = await self.handoff.document_fields(work.uid)
-        except PlatformError as error:  # as in `write`
-            raise ApplicationError(f"{error.status} {error.reason}", error.reason) from None
+        fields = await read_platform(lambda: self.handoff.document_fields(work.uid))
         fresh = replace(held, title=fields.title, source_url=fields.source_url)
         [c] = await self.handoff.confirm([work])  # ask first, even with nothing to write
         if c.answer is Answer.WRITE and fresh == held:
             await self.handoff.done([work])
         elif c.answer is Answer.WRITE:  # only those two changed: write them
-            await self.report([work], await quiet(lambda: self.index.put(work.uid, fresh, c)))
+            written = await run_in_thread(lambda: self.index.put(work.uid, fresh, c))
+            await self.report([work], written)
 
     @activity.defn
     async def remove(self, work: Work) -> None:
         [c] = await self.handoff.confirm([work])
         if c.answer is Answer.WRITE:
-            cleared = await quiet(lambda: self.index.delete(work.uid, work.resource_id, c))
+            cleared = await run_in_thread(lambda: self.index.delete(work.uid, work.resource_id, c))
             await self.report([work], cleared)  # every copy you hold is cleared (C0)
 
     async def report(self, works: list[Work], written: bool) -> None:

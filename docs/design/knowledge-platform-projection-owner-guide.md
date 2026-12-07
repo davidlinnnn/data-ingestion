@@ -1167,8 +1167,8 @@ obligations）。從平台讀來的其他資料（內容）也照這樣處理，
 
 activity 的失敗也記在 workflow history 裡，連同例外的訊息，所以 activity 丟出的例外不能帶從平台讀來的值
 （標題、網址、metadata、內容）。`per_document.py` 的做法：`PlatformError` 換成只帶狀態碼與原因碼的
-`ApplicationError`，儲存與 `embed` 的例外經過 `quiet` 只留類別名稱，兩者都用 `from None`，不留原來的例外當
-cause。
+`ApplicationError`，其他例外（儲存、`embed`、讀取的其他失敗）經過 `without_message` 只留類別名稱，兩者都用
+`from None`，不留原來的例外當 cause。
 
 ### 一份文件一筆
 
@@ -1180,51 +1180,49 @@ cause。
 之後的 `bulk` 這類再交是讓它們跟上的一個時機。
 
 ```python
-        held = await quiet(lambda: self.index.get(work.uid))
+        revision = work.canonical_revision_id
+        assert revision is not None
+        held = await run_in_thread(lambda: self.index.get(work.uid))
         same = held and (held.resource_id, held.canonical_revision_id) == (
             work.resource_id,
-            work.canonical_revision_id,
+            revision,
         )
         if held and same and work.kind != Kind.REDO:  # offered again: no costly work (A2)
             await self.refresh(work, held)
             return
-        try:
-            served = await self.handoff.content(work.uid, work.canonical_revision_id)
-            fields = await self.handoff.document_fields(work.uid)  # here, never in a workflow
-        except PlatformError as error:  # Temporal retries it; give_up reports its own reason
-            # codes only: workflow history holds no message and no cause the platform wrote
-            raise ApplicationError(f"{error.status} {error.reason}", error.reason) from None
-        vector = await quiet(lambda: embed(served.body.decode()))  # off the event loop
-        revision = work.canonical_revision_id
+        # both read here, in the activity: never in a workflow
+        served = await read_platform(lambda: self.handoff.content(work.uid, revision))
+        fields = await read_platform(lambda: self.handoff.document_fields(work.uid))
+        vector = await run_in_thread(lambda: embed(served.body.decode()))  # off the event loop
         entry = Entry(work.resource_id, revision, vector, fields.title, fields.source_url)
         [c] = await self.handoff.confirm([work])  # everything costly is done: only the write left
         if c.answer is Answer.WRITE:  # else drop it, report nothing
-            written = await quiet(lambda: self.index.put(work.uid, entry, c))
+            written = await run_in_thread(lambda: self.index.put(work.uid, entry, c))
             await self.report([work], written)
 
     async def refresh(self, work: Work, held: Entry) -> None:
         """The store holds the revision; the Source may have changed only its title or source_url,
         which raises no offer: one read of those, none of the content."""
-        try:
-            fields = await self.handoff.document_fields(work.uid)
-        except PlatformError as error:  # as in `write`
-            raise ApplicationError(f"{error.status} {error.reason}", error.reason) from None
+        fields = await read_platform(lambda: self.handoff.document_fields(work.uid))
         fresh = replace(held, title=fields.title, source_url=fields.source_url)
         [c] = await self.handoff.confirm([work])  # ask first, even with nothing to write
         if c.answer is Answer.WRITE and fresh == held:
             await self.handoff.done([work])
         elif c.answer is Answer.WRITE:  # only those two changed: write them
-            await self.report([work], await quiet(lambda: self.index.put(work.uid, fresh, c)))
+            written = await run_in_thread(lambda: self.index.put(work.uid, fresh, c))
+            await self.report([work], written)
 ```
 
-`content()` 或 `document_fields()` 丟出的 `PlatformError` 換成帶著它的 `reason` 的 `ApplicationError` 再丟：Temporal 照樣重試，
-重試用完時 workflow 呼叫 `give_up`，回報 `failed`，原因是那個 `reason`；其他失敗的原因是 `STEP_FAILED`
-（§7.4 Reports）。
+`read_platform` 包住兩個讀取：`content()` 或 `document_fields()` 丟出的 `PlatformError` 換成帶著它的狀態碼與
+`reason` 的 `ApplicationError` 再丟，Temporal 照樣重試，重試用完時 workflow 呼叫 `give_up`，回報 `failed`，原因是
+那個 `reason`；其他例外經過 `without_message`，原因是 `STEP_FAILED`（§7.4 Reports）。
 
 `Index.put` 代表你的儲存的寫入：它收下 `Confirmation`，在交易開始時讀 `time_left()` 當作這次寫入的時間上限（〈寫入的期限〉），
 不足 1 秒就什麼都不寫、回傳 `False`，owner 這時回報 `failed`（`WRITE_WINDOW_PASSED`）。儲存的讀與寫和
-`embed` 一樣經過 `quiet`：在 `asyncio.to_thread` 裡呼叫，不擋住 event loop，例外只留類別名稱（上面〈workflow
-只傳識別，資料在 activity 裡讀〉）。範例裡的記憶體儲存立刻寫完。
+`embed` 一樣經過 `run_in_thread`：在 `asyncio.to_thread` 裡呼叫，不擋住 event loop。失敗時 `without_message`
+記一行 ERROR log，帶例外的類別名稱與出錯的位置（每一層的檔案、行號、函式與那一行的程式，不帶訊息與區域
+變數），再丟只帶類別名稱的 `ApplicationError`（上面〈workflow 只傳識別，資料在 activity 裡讀〉）；
+`asyncio.CancelledError` 照原樣傳出。範例裡的記憶體儲存立刻寫完。
 
 範例的 `Index` 一份文件一筆，以 `uid` 為 key，不分 Resource；pilot 沒有 rebind。有 rebind（#205）時，文件從
 r1 移到 r2，r1 已放行的寫入晚於 r2 的寫入落地，就蓋掉 r2 的 entry，之後 r1 的移除把它清掉，r2 已經 ack 卻沒有
