@@ -26,6 +26,7 @@ from examples.per_resource import (
     WikiRun,
 )
 from examples.per_resource import Entry as WikiEntry
+from kp_sdk import PlatformError
 from kp_sdk.fake_platform import FakePlatform, Row
 from kp_sdk.handoff import Confirmation, Kind, Refused, Work
 from tests.handoff_sides import RETRY, WAIT, WINDOW, Clock
@@ -79,6 +80,19 @@ async def test_the_per_document_owner_writes_reports_and_writes_the_next_revisio
     assert {uid: e.vector for uid, e in index.entries.items()} == {"d1": [4.0]}
     source.expect_fake_view("d2", "r1", "removed")
     assert await handoff.take() == []
+
+
+async def test_the_per_document_owner_reports_a_failed_read_with_its_own_reason(
+    client, handoff, source, clock
+):
+    """§7.4 Reports (#433): once Temporal's retries are spent, `give_up` reports the read's own
+    reason, not STEP_FAILED."""
+    await source.publish("d1", "r1", "crv-1", b"one")
+    await source.lose("d1", "crv-1")
+    await index_documents(client, IndexActivities(handoff, Index()))
+    source.expect_fake_view("d1", "r1", Row("failed", reason="CONTENT_MISSING"))
+    clock.now += RETRY
+    assert source.owed(await handoff.take()) == [("d1", Kind.UPDATE, "crv-1")]
 
 
 async def test_after_a_reset_the_per_document_owner_asks_before_acknowledging_what_it_holds(
@@ -203,6 +217,25 @@ async def test_a_resource_run_reports_together_and_a_failed_revision_keeps_its_o
     assert await handoff.take() == []
     clock.now += RETRY
     assert source.owed(await handoff.take()) == [("d2", Kind.UPDATE, "crv-2")]
+
+
+class Unavailable(FakePlatform):
+    """Storage does not answer for d2's content, past the reader's retries."""
+
+    async def content(self, uid: str, canonical_revision_id: str):
+        if uid == "d2":
+            raise PlatformError(503, "STORAGE_UNAVAILABLE", "Storage did not answer.", None)
+        return await super().content(uid, canonical_revision_id)
+
+
+async def test_a_resource_run_reports_a_failed_read_with_its_own_reason():
+    """§7.4 Reports (#433): the read's own reason, whichever error it is."""
+    fake, wiki = Unavailable(wait=WAIT, now=Clock()), Wiki()
+    for uid in ("d1", "d2"):
+        fake.publish(uid, "r1", "crv-1", uid.encode())
+    await WikiActivities(fake, wiki).generate("r1", [Taken(w, 0.0) for w in await fake.take(2)])
+    assert fake.status("d1", "r1") == Row("done")
+    assert fake.status("d2", "r1") == Row("failed", reason="STORAGE_UNAVAILABLE")
 
 
 async def test_a_resource_run_asks_first_for_what_it_holds():

@@ -21,9 +21,10 @@ from datetime import timedelta
 
 from temporalio import activity, workflow
 from temporalio.common import RetryPolicy
-from temporalio.exceptions import ActivityError
+from temporalio.exceptions import ActivityError, ApplicationError
 
 with workflow.unsafe.imports_passed_through():
+    from kp_sdk import PlatformError
     from kp_sdk.handoff import Answer, Confirmation, Handoff, Kind, Work
 
 TAKE = 20  # Documents per pull
@@ -110,7 +111,10 @@ class IndexActivities:
             if held_already.answer is Answer.WRITE:
                 await self.handoff.done([work])
             return
-        served = await self.handoff.content(work.uid, work.canonical_revision_id)
+        try:
+            served = await self.handoff.content(work.uid, work.canonical_revision_id)
+        except PlatformError as error:  # Temporal retries it; give_up reports its own reason
+            raise ApplicationError(str(error), error.reason) from error
         vector = await asyncio.to_thread(embed, served.body.decode())  # off the event loop
         entry = Entry(work.resource_id, work.canonical_revision_id, vector)
         [c] = await self.handoff.confirm([work])  # everything costly is done: only the write left
@@ -168,9 +172,10 @@ class IndexDocuments:
                 start_to_close_timeout=self.step,
                 retry_policy=RetryPolicy(maximum_attempts=3),
             )
-        except ActivityError:  # Temporal's retries are spent; the platform takes over
+        except ActivityError as error:  # Temporal's retries are spent; the platform takes over
+            read = error.cause.details if isinstance(error.cause, ApplicationError) else ()
             await workflow.execute_activity_method(
                 IndexActivities.give_up,
-                args=[work, "STEP_FAILED"],
+                args=[work, read[0] if read else "STEP_FAILED"],  # a failed read's own reason
                 start_to_close_timeout=self.step,
             )

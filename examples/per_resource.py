@@ -180,8 +180,8 @@ class WikiActivities:
             except UnicodeDecodeError:
                 unreadable.append(t.work)
                 continue
-            except PlatformError:  # lost, or removed meanwhile (that report is then ignored)
-                missing.append(t.work)
+            except PlatformError as error:  # lost, or removed meanwhile (that report is ignored)
+                missing.append((t.work, error.reason))
                 continue
             new[t.work.uid] = Entry(revision, text)
         pages = await asyncio.to_thread(render, before | new)  # everything costly before confirm
@@ -204,7 +204,8 @@ class WikiActivities:
             published = await asyncio.to_thread(self.wiki.publish, *args)
             await self.report([w for w, _ in fresh], published)  # what the pages reflect (D1′)
         await self.handoff.failed(unreadable, "UNREADABLE")
-        await self.handoff.failed(missing, "CONTENT_MISSING")
+        for work, reason in missing:  # each read's own reason
+            await self.handoff.failed([work], reason)
 
     async def report(self, works: list[Work], written: bool) -> None:
         # the refused items returned are not read: the SDK logs each, and the record stays owed
