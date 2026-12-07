@@ -797,7 +797,7 @@ async def test_metadata_numbers_read_back_as_the_specification_says(platform, ap
     """§6.5 (#455): an integer comes back exact; a decimal as the nearest double; a large
     exponent written out in full; the last of a repeated key wins. Both reads."""
     raw = '{"i": %s, "n": %s, "d": 3.14159265358979323846, "e": 1E2, "z": -0.0, "x": 1e22,'
-    raw = raw % (2**63 - 1, -(2**63)) + ' "k": 1, "k": 2}'
+    raw = raw % (2**63 - 1, -(2**63)) + ' "f": 12345678901234567890.5, "k": 1, "k": 2}'
     async with api() as hr:
         declared = await declare_raw(hr, [A | {"metadata": "@raw"}], raw)
         assert declared.status_code == 201, declared.text
@@ -813,6 +813,7 @@ async def test_metadata_numbers_read_back_as_the_specification_says(platform, ap
         "e": 100.0,
         "z": 0.0,
         "x": 10**22,
+        "f": 12345678901234567000,
         "k": 2,
     }
     assert as_sent(one["metadata"]) == as_sent(read_back)
@@ -873,6 +874,7 @@ def nested(depth: int) -> str:
 UNSTORABLE_METADATA = {
     "9 levels": nested(9),
     "9 levels of objects": '{"a":' * 9 + "1" + "}" * 9,
+    "9 levels, the last an empty object": '{"a":' * 8 + "{}" + "}" * 8,
     "4000 levels of arrays": nested(4000),
     "1300 levels of objects": '{"k": %s}' % ('{"a":' * 1300 + "1" + "}" * 1300),
     "NaN": '{"k": NaN}',
@@ -1056,9 +1058,9 @@ def test_a_declaration_digest_is_the_one_made_before_455(items, made_before_455)
     assert body_sha256([DeclaredItem.model_validate(i) for i in items]) == made_before_455
 
 
-def deep(levels: int, kind: str) -> Any:
+def deep(levels: int, kind: str, leaf: Any = 1) -> Any:
     """A value `levels` levels of arrays or of objects deep, built without recursion."""
-    value: Any = 1
+    value: Any = leaf
     for _ in range(levels):
         value = [value] if kind == "arrays" else {"a": value}
     return value
@@ -1093,6 +1095,23 @@ def test_metadata_past_the_depth_limit_is_never_walked_in_full():
 
     assert body_sha256([arrays]) == body_sha256([objects])
     assert (arrays.faults(), objects.faults()) == (["metadata"], ["metadata"])
+
+
+@pytest.mark.parametrize("kind", ["arrays", "objects"])
+def test_the_digest_tells_bodies_apart_up_to_the_depth_limit(kind):
+    """#455: only metadata past the limit is hashed as the placeholder; a valid body at the
+    limit keeps its own digest, or a different body would replay another's answer."""
+
+    def digest(levels: int, leaf: int) -> str:
+        item = {
+            "document_id": "A",
+            "files": [PINNED],
+            "metadata": {"k": deep(levels - 1, kind, leaf)},
+        }
+        return body_sha256([DeclaredItem.model_validate(item)])
+
+    assert digest(8, leaf=1) != digest(8, leaf=2)
+    assert digest(9, leaf=1) == digest(9, leaf=2)
 
 
 @pytest.mark.parametrize("kind", ["arrays", "objects"])
