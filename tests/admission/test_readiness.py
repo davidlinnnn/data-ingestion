@@ -476,6 +476,7 @@ async def test_a_later_projection_that_skips_leaves_the_document_partially_ready
 
     assert offer["action"] == "write"
     assert (skipped["readiness"], skipped["since"]) == ("partially_ready", partial["since"])
+    assert skipped["latest"]["error"] is None  # the skip is of no request: nothing shows
 
 
 async def test_documents_stored_with_the_earlier_values_show_the_new_ones_and_the_scan_records_them(
@@ -741,3 +742,34 @@ async def test_a_response_reads_one_snapshot(api, conn, monkeypatch, path):
 
     assert fired and before != after
     assert during == before
+
+
+async def test_a_skip_for_a_source_reason_flags_the_document_until_the_sources_next_request(
+    api, conn
+):
+    """§5.7: a settled request's rows no longer change, so the flag stays after the projection
+    serves the Document (a Redo, the walk, a `done`), and clears at the Source's next request."""
+    await profile(conn, "retrieval")
+    uid, srv = await document(conn)
+    await accept(conn, uid, srv)
+    async with api("retrieval") as http:
+        [offer] = await offers(http)
+        skipped = [{"token": offer["token"], "outcome": "skipped", "error": SOURCE_ERROR}]
+        assert (await http.post("/handoff/v1/reports", json={"items": skipped})).status_code == 200
+    settled = (await seen(api))["latest"]
+    flagged = await listed(api, needs_source_action="true")
+
+    now = datetime.now(UTC)
+    assert (await handoff_declare.redo(conn, "retrieval", 1, now)).applied
+    assert (await handoff_declare.run(conn, handoff_declare.Declarations(), now)).ok
+    [again] = await worked(api, "retrieval")
+    served = await seen(api)
+    still = await listed(api, needs_source_action="true")
+    await request(conn, uid, await finalized(conn, uid))
+    cleared = await listed(api, needs_source_action="true")
+
+    assert (settled["state"], settled["error"]) == ("succeeded", None)
+    assert again["action"] == "write"
+    assert (served["readiness"], served["latest"]) == ("ready", settled)
+    assert flagged == still == ["A"]
+    assert cleared == []
