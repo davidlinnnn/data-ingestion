@@ -308,7 +308,7 @@ sequenceDiagram
 |---|---|---|---|
 | batch 裡 item 的 `status` | 這個 item 有沒有被受理 | 宣告時是 `declared`、`unchanged`、`queued` 或 `rejected`。之後 `declared` 變成 `queued`（受理）、`unchanged`、`rejected` 或 `expired` | 宣告與 finalize 時的規則（規格 §6） |
 | request 的 `state` | 這一次處理做完了沒 | `queued` → `processing` → `succeeded` 或 `failed` | 處理端的回報；回報沒送到時由 reconciler 補記 |
-| document 的 `readiness` | 這份文件現在讀不讀得到 | `not_ready`、`canonical_ready`、`partially_ready`、`ready_stale`、`ready`、`deleted` | 各讀取端的 handoff 紀錄記下的、它寫入並回報完成的版本（規格 §7.4） |
+| document 的 `readiness` | 這份文件現在讀不讀得到 | `not_ready`、`canonical_ready`、`partially_ready`、`ready_stale`、`ready`、`deleting`、`deleted` | 各讀取端的 handoff 紀錄記下的、它寫入並回報完成的版本（規格 §7.4） |
 
 受理（`202`）之後，平台在背景依序做這些事：
 
@@ -589,7 +589,8 @@ request 的 `succeeded` 只代表處理完成；文件是否可被讀到，看 `
 | `partially_ready` | 有些讀取端有這份文件，有些還沒有 |
 | `ready_stale` | 每個讀取端都有這份文件，但至少一個還是舊版 |
 | `ready` | 每個讀取端都是最新版 |
-| `deleted` | 已刪除 |
+| `deleting` | 刪除已記下，還有讀取端可能持有這份文件（#334） |
+| `deleted` | 刪除已判定完成：沒有任何讀取端持有它（#334） |
 
 **readiness 從哪裡來：** 每個讀取端在文件現行 Resource 的 handoff 紀錄記下它最後一次寫入並回報完成（`done`）的版本，`readiness` 與 `serving` 由這個版本算出（規格 §7.1、§7.4）。讀取端都還沒寫入並回報之前，有 Canonical 內容的文件是 `canonical_ready`，狀態的 `serving` 裡每個讀取端都是 `not_ready`（#333）；一次提交成功與否只看 request 的 `state`。Knowledge Profile 列出的讀取端從列入的那一刻就計入 `readiness`，之後才加入的也一樣，不等它補建。替已在使用的 Source 加上讀取端，它每份 `ready` 或 `ready_stale` 的文件一起變成 `partially_ready`，直到新的讀取端寫入它為止（規格 §7.1）。讀取端寫入新的一版時，在回報完成之前仍算提供著原本那一版：文件是 `ready_stale`，不會變回 `not_ready`。規格還有 `withdrawn` 這個值，pilot 不會出現。
 
@@ -887,7 +888,7 @@ item 被拒的原因（`error.reason`）。「階段」是它出現在宣告還�
 | `deleted_at` | 時間或 `null` | 刪除的時間 |
 | `details` | 物件或 `null` | 給平台用，不要拿來判斷狀態。目前的 Canonical Revision 是較舊的處理方法版本做的時候是 `{"method_version_lag": {"canonical_revision_id", "processing_profile_version", "adopted_version"}}`，其他時候是 `null`。不影響 `readiness` 與 `attention` |
 
-文件刪除後又提交同一個 `document_id` 時，回的是現存的那一份；全部都刪除時，回最後刪除的那一份，`readiness` 是 `deleted`。`404`：這個 Source 沒有這份文件。
+文件刪除後又提交同一個 `document_id` 時，回的是現存的那一份；全部都刪除時，回最後刪除、還查得到的那一份，`readiness` 是 `deleting` 或 `deleted`。`404`：這個 Source 沒有這份文件。
 
 **列出文件：`GET /v1/documents`**
 
@@ -1231,7 +1232,7 @@ pilot 的 PostgreSQL 與物件儲存由平台團隊自己部署在公司的叢�
 | 2026-12-07 | #451：使用者裁決一個 item 最多 1,000 個檔案（`main` 與附件合計）；超過的 item 在宣告時以新的原因 `TOO_MANY_FILES` 被拒；使用者另裁決一個 item 的檔案清單（`files`）有大小上限（1,000,000 bytes，量法見第 5.4 節），超過的以新的原因 `FILE_LIST_TOO_LARGE` 被拒。兩者都只拒那一個 item，同一個宣告的其他 item 不受影響，相同內容的重送也檢查。第 5.2 節的 `files`、`path`、`media_type`，第 5.3 節的原因表與第 5.4 節更新（規格 §5.1、§6.1、§11、§12） |
 | 2026-12-07 | #455：使用者裁決 `metadata` 的值可以是任何 JSON 值，巢狀的 object 也可以，取代「字串 map」與每個值 512 個字元的上限；最多 8 層陣列與 object；整數在 64 位元有號整數的範圍內，更長的數字以字串送。主線另外定下：數字必須是有限值；字串與 key 不能含 U+0000 或單獨的 surrogate；8 KB 以存下的形式計算（數字寫成完整的位數）。之前送得過的 `metadata` 都還送得過，Source 不用改。item 任何一個欄位裡的字串或 key 含 U+0000 或單獨的 surrogate，item 以 `INVALID_ARGUMENT` 被拒，不再讓整個 request 得到 `500`；檔案的 `path` 或 `media_type` 含單獨的 surrogate 仍是整個 request 得到 `400`；`document_id` 含它們的 item 回空字串的 `document_id`。部署前送過、`metadata` 含非有限數字（`NaN`、`Infinity`、`-Infinity`、`1e400`）或超過 8 層的 body，部署後以同一個 `Idempotency-Key` 重送，算作另一個 body，得到 `422 IDEMPOTENCY_KEY_REUSED`。改動在第 5.2 節的欄位表、第 5.3 節 item 被拒的原因表、第 5.4 節、第 5.6 節；規格 §3、§5.1、§6.1、§6.5、§11、§12 |
 | 2026-12-08 | #333：文件的兩個路由已實作：`GET /v1/documents/{document_id}` 回紀錄，`GET /v1/documents/{document_id}/status` 回狀態（`canonical`、`serving`、`latest`）；`readiness` 的新值 `canonical_ready` 與 `partially_ready`；紀錄路由不再回 `since`、`latest`、`serving`、`details`（移到 `/status`），`attention`、`deleted_at`、`latest.source_revision_id`、`serving[].source_revision_id` 拿掉；清單的 `readiness` 可帶多個值，多了 `needs_source_action`。migration 0004 加一個索引，在 image 之前或之後套用（第 4.3 節開頭、第 5 節開頭與快速開始、第 5.2 節的例子與 readiness 表、第 5.6 節查文件的註記、第 6.9 節第 1 與第 8 步與它在第 6 節、第 6.10 節的副本、第 6.9 節驗收與排錯的表、第 7.3 節；規格 §5.6、§5.7、§7.1、§13） |
-| 2026-12-08 | #334：刪除的狀態已實作：`DELETE` 回 `processing`，刪除的 request 是 `processing` → `succeeded`（取代 `applied` 與 `enforced`），每個讀取端一列（`waiting` 或 `removed`），記下刪除 10 分鐘後還沒 `succeeded` 時帶 `DELETION_STALLED`；文件是 `deleting` 直到判定完成，之後是 `deleted`，`since` 是判定的時刻；文件狀態的 `deletion` 摘要 delete request；刪除的文件與它的 request 都是判定完成滿 30 天後才回 `404`，還沒判定的不會過期。沒有 migration（第 4.3、5.2、5.6、6、6.9、7.3 節；規格 §5.5、§5.6、§5.8、§8、§11、§13） |
+| 2026-12-08 | #334：刪除的狀態已實作：`DELETE` 回 `processing`，刪除的 request 是 `processing` → `succeeded`（取代 `applied` 與 `enforced`），每個讀取端一列（`waiting` 或 `removed`），記下刪除 10 分鐘後還沒 `succeeded` 時帶 `DELETION_STALLED`；文件是 `deleting` 直到判定完成，之後是 `deleted`，`since` 是判定的時刻；文件狀態的 `deletion` 摘要 delete request；刪除的文件與它的 request 都是判定完成滿 30 天後才回 `404`，還沒判定的不會過期。沒有 migration（第 4.3、5.2、5.6、6、6.9、7.3 節，第 4.3 與 5.2 節的 readiness 表加上 `deleting`；規格 §5.5、§5.6、§5.8、§8、§11、§13） |
 
 ### 7.3 實作狀態（2026-12-08）
 

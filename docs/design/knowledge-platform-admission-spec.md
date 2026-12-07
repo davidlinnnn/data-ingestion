@@ -2803,17 +2803,22 @@ declaration with a lower integer than the last applied is `409`
   ways on 2026-12-08, each image writing three deletions (held; its removal
   acknowledged and not judged; judged) and the other reading them: every route
   answered `200` or `202`, none `500`; the other image's scan and a profile
-  drop (`set-profile`, then a `declare` run) changed none of the stored
-  `state`, `final_state`, `final_at`, `projections`, `terminal_at`, readiness
-  or `since`; its `enforce` judged the acknowledged deletion and held the
-  other. The page reads join the delete request by its key: on 105,000
-  Documents (5,000 deleted generations of one Source, each with its delete
-  request, a quarter not judged and 1,000 judged more than 30 days ago;
-  PostgreSQL 17, with 0004) one Document read 0.27 ms before and 0.24 ms
-  after, a first page of 1,001 10.8 ms and 7.9 ms, a middle page 8.7 ms and
-  9.5 ms, each an index scan in order with one primary-key lookup more per
-  row; the status of a `deleting` generation reads its records once more
-  (0.09 ms).
+  drop (`set-profile` as its command runs it, then a `declare` run) changed
+  none of the stored `state`, `final_state`, `final_at`, `projections`,
+  `terminal_at`, readiness or `since`; its `enforce` judged the acknowledged
+  deletion and held the other; and this image, reading again the deletion the
+  earlier `enforce` judged, showed it `succeeded` and `deleted`, `since` that
+  judgment's `terminal_at`, its recorded name a `removed` row. The page reads
+  join the delete request by its key: on 105,000 Documents (5,000 deleted
+  generations of one Source, each with its delete request, a quarter not
+  judged and 1,000 judged more than 30 days ago; PostgreSQL 17, with 0004),
+  the median of five runs, before and after, was 0.07–0.09 ms and 0.08–0.10 ms
+  for one Document, 5.3 ms and 6.3 ms for a first page of 1,001, 5.0 ms and
+  6.5 ms for a middle page. Each stays an index scan in order with one
+  primary-key lookup more per row, except that the planner runs the middle
+  page after it in parallel (Gather Merge over a parallel index scan); with
+  parallel workers off it is 5.0 ms and 5.2 ms. The status of a `deleting`
+  generation reads its records once more (0.07 ms).
 
   So a database at the build of #433 or later takes 0003, then the image; one
   from the build of #415 to before #433 takes 0002, 0003, then the image; one
