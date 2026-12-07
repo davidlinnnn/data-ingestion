@@ -8,7 +8,6 @@ import uuid
 
 import httpx
 import pytest
-from fastapi.routing import iter_route_contexts
 from prometheus_client import REGISTRY
 from psycopg_pool import AsyncConnectionPool
 
@@ -25,7 +24,10 @@ SOURCE = SourceCredential.model_validate(
      "scopes": ["submit", "manage_relations"]}
 )  # fmt: skip
 # The registered caller of each prefix: the Source, a PEP, canonical processing, a projection.
-TOKENS = {"/v1/": "s1", "/read/": "pep", "/report/": "canonical", "/handoff/": "retrieval"}
+TOKENS = {
+    "/v1/": "s1", "/read/": "pep", "/report/": "canonical", "/handoff/": "retrieval",
+    "/authz/": "pep",
+}  # fmt: skip
 
 
 @pytest.fixture
@@ -45,7 +47,8 @@ async def api(dsn):
 
 
 async def call(api: httpx.AsyncClient, method: str, path: str, **kwargs) -> httpx.Response:
-    token = next(t for prefix, t in TOKENS.items() if path.startswith(prefix))
+    token = next((t for prefix, t in TOKENS.items() if path.startswith(prefix)), None)
+    assert token, f"add the registered caller of the prefix of {path} to TOKENS"
     return await api.request(
         method, path, headers={"authorization": f"Bearer {token}"} | kwargs.pop("headers", {}),
         **kwargs,
@@ -176,38 +179,63 @@ async def test_a_reference_holding_nul_is_no_artifact_before_anything_else(api):
     assert malformed.json()["error"]["details"][0]["reason"] == "ARTIFACT_NOT_FOUND"
 
 
-def parameters() -> list[tuple[str, str, str, str]]:
-    """(method, path, the parameter that holds U+0000, where) for every path and query parameter
-    of every route the app serves, from its route table: a route added later is walked too."""
+def walk() -> list[tuple[str, str, str, str]]:
+    """(method, path, where, the parameter holding U+0000) for every path and query parameter of
+    every operation in the app's OpenAPI document, dependencies' parameters included: a route
+    added later is walked too."""
     unopened = AsyncConnectionPool("host=127.0.0.1 port=9", open=False)
-    application = app(AllowAll(unopened), {}, {}, unopened, INTAKE)
+    paths = app(AllowAll(unopened), {}, {}, unopened, INTAKE).openapi()["paths"]
     walked = []
-    for route in iter_route_contexts(application.routes):
-        dependant, template = getattr(route.original_route, "dependant", None), route.path_format
-        if dependant is None or template is None:  # /openapi.json
-            continue
-        plain = {
-            p.alias: "0" if p.field_info.annotation is int else "x" for p in dependant.path_params
-        }
-        for method in route.methods or ():
-            for p in dependant.path_params:
-                path = template.format_map(plain | {p.alias: NUL})
-                walked.append((method, path, p.alias, "path"))
-            for p in dependant.query_params:
-                path = template.format_map(plain) + f"?{p.alias}={NUL}"
-                walked.append((method, path, p.alias, "query"))
+    for template, operations in paths.items():
+        for method, operation in operations.items():
+            parameters = [p for p in operation.get("parameters", []) if p["in"] != "header"]
+            plain = {
+                p["name"]: "0" if p["schema"].get("type") == "integer" else "x"
+                for p in parameters
+                if p["in"] == "path"
+            }
+            for p in parameters:
+                path = template.format_map(plain | ({p["name"]: NUL} if p["in"] == "path" else {}))
+                query = f"?{p['name']}={NUL}" if p["in"] == "query" else ""
+                walked.append((method.upper(), path + query, p["in"], p["name"]))
     return walked
 
 
-@pytest.mark.parametrize(("method", "path", "name", "where"), parameters(), ids=str)
-async def test_every_parameter_of_every_route_holding_nul_is_answered_before_its_body(
-    api, method, path, name, where
+WALKED = walk()
+# Operations the walk must find, so that it cannot pass by finding nothing.
+FLOOR = {
+    ("GET", "/v1/documents/{}"),
+    ("DELETE", "/v1/documents/{}"),
+    ("GET", "/v1/documents"),
+    ("PUT", "/v1/resources/{}"),
+    ("PUT", "/v1/batches/{}/items/0/files/x"),
+    ("POST", "/report/v1/requests/{}/status-reports"),
+    ("GET", "/read/v1/documents/{}"),
+    ("GET", "/read/v1/documents/x/revisions/{}/artifacts/x"),
+}
+
+
+def test_the_walk_finds_the_route_table():
+    found = {(method, path.replace(NUL, "{}").split("?")[0]) for method, path, *_ in WALKED}
+
+    assert FLOOR <= found
+    assert len(WALKED) >= 25
+
+
+@pytest.mark.parametrize(("method", "path", "where", "name"), WALKED, ids=str)
+async def test_every_parameter_of_every_route_holding_nul_is_refused_or_a_read_miss(
+    api, method, path, where, name
 ):
-    """Not 500, and judged before the body: an empty one would be 400 at the body otherwise."""
+    """400 naming the parameter outside /read/v1/, judged before the body (an empty one would be
+    400 at the body otherwise); a read answers as for an identifier that does not exist."""
     response = await call(api, method, path, **({} if method == "GET" else {"json": {}}))
 
-    assert response.status_code in (400, 404), response.text
-    assert not response.json()["error"]["message"].startswith("body.")
+    if not path.startswith("/read/v1/"):
+        assert invalid(response) == f"{where}.{name}: holds U+0000"
+        return
+    absent = await call(api, method, path.replace(NUL, "absent"))
+    assert response.status_code == 404, response.text
+    assert answer(response) == answer(absent)
 
 
 CONTENT = "/read/v1/documents/{}/revisions/{}"
