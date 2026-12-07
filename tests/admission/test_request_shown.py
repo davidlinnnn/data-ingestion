@@ -399,3 +399,27 @@ async def test_a_success_that_formed_no_canonical_revision_shows_failed(api, con
         "message": PLATFORM_FAILURE, "retryable": False, "metadata": {"cause": "platform"},
         "occurred_at": "2026-11-19T08:03:00Z",
     }  # fmt: skip
+
+
+async def test_a_reset_keeps_a_stall_whether_or_not_a_call_stored_the_expiry(api, conn):
+    """G1: an offer silent past its due time before a Reset is a stall, read before any call
+    touches the record and after a locking call stores the Reset's rewrite."""
+    await profile(conn, "retrieval")
+    request_id = await succeeded(conn, *await document(conn))
+    brief = PIPELINES["retrieval"].model_copy(update={"wait_s": 1})
+    [offer] = await handoff.take(conn, brief, 10, datetime.now(UTC))
+    item = handoff.WorkingItem(token=offer.token, stage="embed", progress=None)
+    assert await handoff.working(conn, brief, [item], datetime.now(UTC))
+    await asyncio.sleep(1.2)
+    stalled = (await shown(api, request_id))["projections"]
+
+    await handoff_declare.reset(conn, "retrieval", 1, datetime.now(UTC))
+    read = (await shown(api, request_id))["projections"]
+    late = handoff.ReportItem(token=offer.token, outcome="failed", error=SKIP)
+    await handoff.report(conn, brief, [late], datetime.now(UTC))  # ignored; stores the rewrite
+    stored = (await shown(api, request_id))["projections"]
+
+    assert stalled[0]["error"]["reason"] == "PROGRESS_STALLED"
+    assert stalled[0]["details"] == {"stage": "embed", "progress": None}
+    assert read == stalled
+    assert stored == stalled
