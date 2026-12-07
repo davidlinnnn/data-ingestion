@@ -1,5 +1,6 @@
 """Example owner (#407): one entry per Document, such as a search index, built as a Temporal
-workflow that pulls from the platform. Copy it and replace `Index` and `embed` with your own.
+workflow that pulls from the platform. Copy it with `failures.py` beside it, imported from the
+copy's own package, and replace `Index` and `embed` with your own.
 
 The workflow pulls, runs each removal and write as its own activity and pulls again; several
 workers may run it at once (#325 E3). Temporal's retry is the fast path; a new offer from the
@@ -16,8 +17,6 @@ afterwards. With the largest window (300 s), raise `step`.
 """
 
 import asyncio
-import logging
-import traceback
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field, replace
 from datetime import timedelta
@@ -27,10 +26,10 @@ from temporalio.common import RetryPolicy
 from temporalio.exceptions import ActivityError, ApplicationError
 
 with workflow.unsafe.imports_passed_through():
+    from examples.failures import run_in_thread, without_message
     from kp_sdk import PlatformError
     from kp_sdk.handoff import Answer, Confirmation, Handoff, Kind, Work
 
-log = logging.getLogger(__name__)
 TAKE = 20  # Documents per pull
 WINDOW_PASSED = "WRITE_WINDOW_PASSED"  # the write could not start in time: offered again (B6)
 
@@ -92,35 +91,16 @@ class Index:
         return True
 
 
-def without_message(error: Exception) -> ApplicationError:
-    """Temporal records an activity's failure in the workflow's history with its message, and
-    temporalio logs it; a store's, a model's or a client's message may quote what it was given.
-    So the failure leaves by its class name, and the log gets where it happened: the frames'
-    files, lines, functions and source lines, no message and no locals, at WARNING as
-    temporalio's own line: it fires once per attempt, and a retry may then succeed. Raise the
-    result `from None`."""
-    name = type(error).__name__
-    log.warning("step failed: %s\n%s", name, "".join(traceback.format_tb(error.__traceback__)))
-    return ApplicationError(name, type=name)
-
-
-async def run_in_thread[T](call: Callable[[], T]) -> T:
-    """`call` in a thread, off the event loop; its failure without its message."""
-    try:
-        return await asyncio.to_thread(call)
-    except Exception as error:
-        raise without_message(error) from None
-
-
 async def read_platform[T](call: Callable[[], Awaitable[T]]) -> T:
     """A read from the platform. Temporal retries a failure; give_up then reports a
     PlatformError's own reason (§7.4 Reports), anything else as STEP_FAILED."""
     try:
         return await call()
-    except PlatformError as error:  # codes only: no message and no cause the platform wrote
-        raise ApplicationError(f"{error.status} {error.reason}", error.reason) from None
     except Exception as error:
-        raise without_message(error) from None
+        failed = error  # raised after the block (failures.py)
+    if isinstance(failed, PlatformError):  # codes only: no message and no cause the platform wrote
+        raise ApplicationError(f"{failed.status} {failed.reason}", failed.reason) from None
+    raise without_message(failed) from None
 
 
 def embed(text: str) -> list[float]:
