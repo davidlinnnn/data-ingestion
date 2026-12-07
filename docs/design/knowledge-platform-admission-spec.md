@@ -423,7 +423,7 @@ Item `status` after declaration:
 | Status | Meaning |
 |---|---|
 | `declared` | Waiting for upload and finalization; `uploads` lists only changed files |
-| `unchanged` | Content equals the latest Source Revision; catalog fields and metadata applied; final |
+| `unchanged` | Content equals the latest Source Revision; catalog fields and metadata applied; carries the `request_id` of that revision's newest request that is not a platform refresh, when there is one (§6.4); final |
 | `queued` | Same content with a request already active, or a retry after a platform failure; carries `request_id`; final for this batch |
 | `rejected` | Carries `error`; final |
 
@@ -512,8 +512,8 @@ does not block finalization (Q10.1e).
 ```
 
 Item statuses follow the item's own request, in the state §5.5 shows: an item
-is `processing` until its request ends, the projections' part included. A
-batch is history, not the document's current state. (Ruled on 2026-12-03,
+is `processing` until its request is final. An `unchanged` item stays
+`unchanged`; the request it names is for following (§6.4). A batch is history, not the document's current state. (Ruled on 2026-12-03,
 ADR-0017; built on 2026-12-07, #332.)
 
 ### 5.5 Request: `GET /v1/requests/{request_id}`
@@ -560,7 +560,7 @@ active. In the same way a request *ends* when its stored state becomes
 `succeeded` or `failed` (§3, §7.3, §9 use the word so), and is *final* when
 the state a Source is shown stops changing; §5.4 and §11 count from the final
 state. The response derives `state` and `phase` from the stored state. The
-first row that holds decides:
+first row that holds decides (a request that ended before #332: below):
 
 | Stored state | And | `state` | `phase` |
 |---|---|---|---|
@@ -610,7 +610,7 @@ holds gives the projection's `state`:
 |---|---|---|
 | `served` | The projection serves R, or a later Source Revision of the Document (§7.1 says what serving is) | Yes |
 | `skipped` | Its record in the Document's current Resource (§7.4) is acknowledged with `skipped`, for a target of R or a later Source Revision | Yes |
-| `failed` | The record's last offer, for such a target, ended with a `failed` report | No: its owner acts on the failure, and the platform offers the Document again (§7.4) |
+| `failed` | The last offer of the record that ended by a report or by silence was for such a target and ended with a `failed` report | No: its owner acts on the failure, and the platform offers the Document again (§7.4) |
 | `waiting` | Otherwise | No |
 
 A row is computed from the projections' reports each time: at every recompute
@@ -619,7 +619,7 @@ counts toward settling while its condition holds. It can stop holding before
 the request settles: a rebind moves the Document to a Resource whose record
 has acknowledged nothing yet, and a `skipped` report belongs to one target, so
 a new target makes the row `waiting` again until the projection answers for
-it. A reset does not: a Source is shown the last acknowledged revision across
+it. A Reset does not: a Source is shown the last acknowledged revision across
 it (§7.4).
 
 A projection reports `failed` for a failure its owner will resolve, retryable
@@ -627,17 +627,18 @@ or not, and `skipped` when it decides not to write the Document. A projection
 that will never write a Document and does not report `skipped` keeps the
 request `processing`.
 
-A `skipped` or `failed` row carries the error of that report, and a `waiting`
-row carries `PROGRESS_STALLED` once the projection is judged stalled; §7.2 has
+A `skipped` or `failed` row carries the error of that report (except a skip
+acknowledged before migration 0003 whose error could not be copied, which
+shows `error: null`), and a `waiting` row carries `PROGRESS_STALLED` once the projection is judged stalled; §7.2 has
 the rules for both. A `served` row has no error. Of a projection's error block
 a Source is shown `domain`, `reason`, `message`, `retryable`, `metadata.cause`
 and `occurred_at`, and nothing else: `support_ref` and the other `metadata`
 values stay with the platform owner, and the `message` is the reporter's only
 when the cause is `source` (§7.2).
 
-A row's `details` is where the record's current offer last reported: the
-`stage` and `progress` of its last "still working" (§7.4), as the projection
-sent them. It is `null` for a `served` row, and while no offer of a target of R
+A row's `details` is where the record last reported: the `stage` and
+`progress` of the record's last "still working" for its current target, kept
+after that offer ends (§7.4), as the projection sent them. It is `null` for a `served` row, and while no offer of a target of R
 or a later Source Revision carries one; a projection need not report progress
 at all. The stage names are the
 projection's own, and the platform does not interpret them. Like the request's
@@ -651,16 +652,16 @@ succeeds. The platform checks at three points:
 - In the transaction that records the end of canonical processing, whether a
   report or the reconciler records it: this settles a request with no row, or
   one whose rows are final already.
-- In the recompute that stores readiness (§7.4), which runs after every report
-  that can change a row, a projection's report included, and after a Knowledge
-  Profile change.
+- In the recompute that stores readiness (§7.4), which runs after a
+  projection's `done` or `skipped` report (the reports that can make a row
+  final), after finalization and after a Knowledge Profile change.
 - In the scan (§9), every 5 minutes, for each request whose stored state is
   `succeeded` and that is not final: the backstop for a recompute that did not
   run.
 
 A response never records a final state. A request whose rows are all final
 while the recompute that would settle it was lost shows `processing` until the
-scan settles it, for at most one scan period. (Ruled 2026-12-07, #332.)
+scan's next run settles it (every 5 minutes). (Ruled 2026-12-07, #332.)
 
 On settling it records the rows as they are, and they change no more: what
 happens to the Document afterwards shows on the Document (§5.6).
@@ -738,9 +739,15 @@ Other fields:
 
 - `details` is where the current attempt last reported, `null` before any
   report; it is internal: do not use it for status decisions.
+- `source_version` is the `source_version` the request's Source Revision
+  carries when the response is built: the one the item that made the revision
+  declared, raised when a higher version of the same content is declared later
+  (§6.4, `ordering: source_version` only); `null` when that item declared none,
+  which only `ordering: arrival` allows.
 - A Source sees the requests of its own Documents, platform refreshes included;
   another Source's request is `404`. A request is `404` 30 days after its
-  `terminal_at` (§11); one that has not ended never expires. The record stays:
+  `terminal_at` (§11): one that is not final never expires; one that ended
+  before #332 counts from its stored `terminal_at`. The record stays:
   removal is not built. Requires the submit permission, as §5.6 and §5.7 do.
 
 ### 5.6 Document: `GET /v1/documents/{document_id}`
@@ -1317,8 +1324,9 @@ A required projection's judgments read its record in the Document's current
 Resource (§7.4). For a row of a request whose Source Revision is R (§5.5), a
 report counts when its target's Source Revision is R or a later one:
 
-- **Failed**: the record's last offer for such a target ended with a `failed`
-  report, and the projection does not serve R or a later Source Revision.
+- **Failed**: the last offer of the record that ended by a report or by
+  silence was for such a target and ended with a `failed` report, and the
+  projection does not serve R or a later Source Revision.
 - **Skipped**: the record is acknowledged with `skipped` for such a target,
   and the projection does not serve R or a later Source Revision.
 - **Stalled**: the projection does not serve R or a later Source Revision, and
@@ -1630,16 +1638,20 @@ own (#406 REBIND).
 - **Confirmed**: the generation, `seq` and action of the last write the
   confirmation let through, and when its write window ends.
 - **Acknowledged**: the last acknowledgement taken: the generation it was
-  taken under, its `seq`, its outcome (`done` or `skipped`), its action and
-  its revision. Only an acknowledgement of the projection's current generation
+  taken under, its `seq`, its outcome (`done` or `skipped`), its action, its
+  revision, when it was taken, and a `skipped`'s error. Only an acknowledgement of the projection's current generation
   counts for owed and possibly held; what a Source is shown reads it whatever
   its generation (below), so a Reset changes no row.
 - **Served**: the revision of the last `done` of a write. A `done` of a
   removal clears it; a `skipped` and a Reset leave it (the Reset: ruled, G1).
   What a Source is shown reads it (below). *Decided here.*
 - **Offer**: the current offer, if any: its kind, its due time, the failures
-  in a row of this `seq`, how the last offer ended and its error, and the
-  `stage` and `progress` of its last "still working".
+  in a row of this `seq`; how the last offer ended other than by a raise or a
+  Reset (a `done`, `skipped`, `failed` or silence), for which target, when, and
+  a `failed`'s error; and the `stage` and `progress` of its last "still
+  working" for its current target. An offer of an earlier generation ended in
+  silence only if its due time passed before the Reset or restore that ended
+  that generation, whose moment the projection keeps.
 - **Marks**: the Knowledge Profile change and the redo the record reflects
   (below), and when it became owed.
 
@@ -1995,9 +2007,11 @@ finishes it; `set-profile` recomputes the Source's Documents; a deletion sets
 its Document's readiness in its own transaction. The scan (§9) corrects any
 other within one run's period. Built on 2026-12-07 (#332) for settling: the
 recompute settles the Document's requests that wait for projections, the
-reports call also recomputes the Documents of its `skipped` items, and the end
-of canonical processing and the deletion settle in their own transactions. A
-reset and a retirement change no readiness and no request's row (G1; a
+reports call also recomputes the Documents of its `skipped` items, and the
+transaction that records the end of canonical processing settles too. The
+transaction that records a deletion settles nothing: it records `cancelled`
+for the Document's `process` requests not final (§5.5); settling the delete
+request is the judgment's, #334's. A Reset and a retirement change no readiness and no request's row (G1; a
 retirement is refused while a Knowledge Profile names the projection), so no
 recompute follows them (ruled 2026-12-07, #332).
 
@@ -2053,8 +2067,9 @@ reads `kp_handoff_reset_pending` (F7a).
 ## 8. Source Deletion
 
 Ruled on 2026-12-03 ([ADR-0017](../adr/0017-source-visible-status-states-confirmed-facts.md))
-and not built as of 2026-12-07: #334 builds the states a Source sees. Until
-then they are as
+and not built as of 2026-12-07, except the `cancelled` its `process` requests
+show (§5.5, built on 2026-12-07, #332): #334 builds the states a Source sees.
+Until then they are as
 [this section read before](https://github.com/davidlinnnn/data-ingestion/blob/a1492c8208bd66d435d33cb8a2a80938201a4007/docs/design/knowledge-platform-admission-spec.md#8-source-deletion):
 the delete request shows `applied` then `enforced`, and the Document shows
 `deleted` from the moment the deletion is recorded.
@@ -2113,10 +2128,12 @@ keep their names.
 - **`applied`, in the call.** One transaction locks the live Document, records
   the delete request `applied`, sets `deleted_at` (the time a Custody Purge,
   #267, counts from) and `delete_request_id`, clears `title`, `source_url` and
-  `metadata`, and raises each of the Document's handoff records (§7.4).
-  It also ends each `process` request of the Document that no dispatcher has
-  started: `failed`, `DOCUMENT_DELETED`, whose `cause` is `source`, so its
-  message is shown. A request already started runs on and forms no acceptance
+  `metadata`, records `cancelled` for each `process` request of the Document
+  not shown final (§5.5), keeping a waiting request's rows as they stand, and
+  then raises each of the Document's handoff records (§7.4). It also ends each
+  one no dispatcher has started with the stored state `failed`,
+  `DOCUMENT_DELETED`; a Source sees it `cancelled`, with no error. A request
+  already started runs on and forms no acceptance
   (§3). A request whose outbox row a dispatcher holds at that moment counts as
   started; when that start fails, the dispatcher ends it the same way when it is
   next due.
@@ -2243,15 +2260,18 @@ keep their names.
     (one number: every request the last run settled, in its settling pass or
     its readiness pass, each one a recompute did not settle, §5.5; #332), and
     `kp_admission_job_last_run_timestamp_seconds{job}`. Alert rules are #78's.
-  - Settling is also counted by `kp_admission_requests_final_total{state, point}`
-    (#332), but only in the process that records the final state, and only the
-    `api`'s are scraped: `canonical_end` through report intake, `recompute`
-    after the reports and handoff calls, and `deletion`. A final state the
-    reconciler records (`canonical_end`), or the scan's readiness pass and
-    `set-profile` (`recompute`), is counted in a pod that ends before any scrape;
-    the scan's settling is not counted there at all (its gauge counts it). Each final state is also the log
-    line `request final` (`request_id`, `document_uid`, `state`, `point`, and
-    `rows` counted by row state), and the scan's run line carries `settled`.
+  - Every final state the platform records (`succeeded`, `cancelled`, and the
+    `failed` of a success that formed no Canonical Revision) is counted by
+    `kp_admission_requests_final_total{state, point}` (#332) in the process
+    that records it, and only the `api`'s series are scraped. In the `api`:
+    `canonical_end` through report intake, `recompute` after the handoff
+    reports call and after finalization, and `deletion`. The reconciler's
+    `canonical_end` and `set-profile`'s `recompute` are counted in a pod that
+    ends before any scrape. The scan counts none: its settling pass and its
+    readiness pass are both its gauge's. Each final state is also the log line
+    `request final` (`request_id`, `document_uid`, `state`, `point` one of
+    `canonical_end`, `recompute`, `scan`, `deletion`, and `rows` counted by row
+    state), and the scan's run line carries `settled`.
     A request whose reports stopped counts in them only after its `due_at`, for
     the ten Markdown shapes at the 5 MB `main` limit of
     [#402](../validation/402/README.md) 1.4 to 4.0 hours after its summary

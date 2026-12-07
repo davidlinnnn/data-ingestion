@@ -15,7 +15,7 @@ from kp_admission.requests import ERROR_DOMAIN
 
 TARGET = timedelta(minutes=10)  # spec §11's enforced target; #56 sets the cleanup time limit
 
-# A queued request ended by the deletion: the Source's own act, so its message is shown.
+# A queued request ended by the deletion: its stored state; a Source sees it `cancelled` (§5.5).
 DOCUMENT_DELETED = {
     "domain": ERROR_DOMAIN,
     "reason": "DOCUMENT_DELETED",
