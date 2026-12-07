@@ -96,9 +96,11 @@ def without_message(error: Exception) -> ApplicationError:
     """Temporal records an activity's failure in the workflow's history with its message, and
     temporalio logs it; a store's, a model's or a client's message may quote what it was given.
     So the failure leaves by its class name, and the log gets where it happened: the frames'
-    files, lines, functions and source lines, no message and no locals. Raise it `from None`."""
+    files, lines, functions and source lines, no message and no locals, at WARNING as
+    temporalio's own line: it fires once per attempt, and a retry may then succeed. Raise the
+    result `from None`."""
     name = type(error).__name__
-    log.error("step failed: %s\n%s", name, "".join(traceback.format_tb(error.__traceback__)))
+    log.warning("step failed: %s\n%s", name, "".join(traceback.format_tb(error.__traceback__)))
     return ApplicationError(name, type=name)
 
 

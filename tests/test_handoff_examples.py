@@ -182,6 +182,8 @@ async def test_a_step_that_fails_puts_none_of_the_three_in_the_history_the_logs_
     assert CANARY not in text
     where = "document_fields" if at == "read" else "broken"
     assert re.search(rf"line \d+, in {where}\b", text), text
+    [own] = {r.levelname for r in caplog.records if r.name == "examples.per_document"}
+    assert own == "WARNING"  # once per attempt: a retry that then succeeds leaves no ERROR
 
 
 async def test_a_cancelled_thread_call_is_cancelled_not_wrapped():

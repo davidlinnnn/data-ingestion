@@ -1245,7 +1245,7 @@ activity 的失敗也記在 history 裡，連同例外的訊息與 stack trace�
 `Index.put` 代表你的儲存的寫入：它收下 `Confirmation`，在交易開始時讀 `time_left()` 當作這次寫入的時間上限（〈寫入的期限〉），
 不足 1 秒就什麼都不寫、回傳 `False`，owner 這時回報 `failed`（`WRITE_WINDOW_PASSED`）。儲存的讀與寫和
 `embed` 一樣經過 `run_in_thread`：在 `asyncio.to_thread` 裡呼叫，不擋住 event loop。失敗時 `without_message`
-記一行 ERROR log，帶例外的類別名稱與出錯的位置（每一層的檔案、行號、函式與那一行的程式，不帶訊息與區域
+每個 attempt 記一行 WARNING log（和 temporalio 自己那行同級：重試可能接著成功），帶例外的類別名稱與出錯的位置（每一層的檔案、行號、函式與那一行的程式，不帶訊息與區域
 變數），再丟只帶類別名稱的 `ApplicationError`（上面〈workflow 只傳識別，資料在 activity 裡讀〉）；
 `asyncio.CancelledError` 照原樣傳出。範例裡的記憶體儲存立刻寫完。
 
