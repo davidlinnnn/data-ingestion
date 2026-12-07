@@ -11,7 +11,7 @@ from typing import Any
 import pytest
 from prometheus_client import REGISTRY
 
-from kp_admission import deletion, handoff, handoff_declare, reports, scan, status
+from kp_admission import deletion, gauges, handoff, handoff_declare, reports, scan, status
 from kp_admission.dispatcher import dispatch_due
 from kp_admission.requests import record_outcome
 from kp_admission.shown import PLATFORM_FAILURE
@@ -163,10 +163,10 @@ async def test_the_scan_settles_a_request_its_recompute_missed(api, conn):
     assert missed["state"] == "processing"
     assert [r["state"] for r in missed["projections"]] == ["skipped"]
     assert (await shown(api, request_id))["state"] == "succeeded"
-    cursor = await conn.execute(
-        "SELECT label, value FROM job_gauge WHERE name = 'kp_admission_requests_settled_by_scan'"
-    )
-    assert await cursor.fetchall() == [("s1", 1.0)]
+    # One number, exported by the api; the counter has no `scan` series (its pod is not scraped).
+    await gauges.observe(conn)
+    assert REGISTRY.get_sample_value("kp_admission_requests_settled_by_scan") == 1.0
+    assert finals("scan") == 0.0
 
 
 async def test_a_failed_row_shows_only_what_a_source_may_read_and_the_request_waits(api, conn):

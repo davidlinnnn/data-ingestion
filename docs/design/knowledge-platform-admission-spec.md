@@ -2237,8 +2237,19 @@ keep their names.
     hour ago, with no current Canonical Revision, and no active request whose
     last report's `due_at` is still ahead), `kp_admission_requests_overdue{adopted_version}`
     (dispatched more than an hour ago, not ended, and past the `due_at` of its
-    last report when it has one, §7.3), and
+    last report when it has one, §7.3), `kp_admission_requests_settled_by_scan`
+    (the requests the last run settled, one number: a recompute did not run,
+    §5.5; #332), and
     `kp_admission_job_last_run_timestamp_seconds{job}`. Alert rules are #78's.
+  - Settling is also counted by `kp_admission_requests_final_total{state, point}`
+    (#332), but only in the process that records the final state, and only the
+    `api`'s are scraped: `canonical_end` through report intake, `recompute`
+    after the reports and handoff calls, and `deletion`. A final state the
+    reconciler records (`canonical_end`), or the scan's readiness pass and
+    `set-profile` (`recompute`), is counted in a pod that ends before any scrape;
+    the scan's own pass is not counted at all. Each final state is also the log
+    line `request final` (`request_id`, `document_uid`, `state`, `point`, and
+    `rows` counted by row state), and the scan's run line carries `settled`.
     A request whose reports stopped counts in them only after its `due_at`, for
     the ten Markdown shapes at the 5 MB `main` limit of
     [#402](../validation/402/README.md) 1.4 to 4.0 hours after its summary

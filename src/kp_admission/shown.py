@@ -22,7 +22,8 @@ ERROR_DOMAIN = "admission.knowledge-platform"  # requests.ERROR_DOMAIN; requests
 
 final_total = Counter(
     "kp_admission_requests_final_total",
-    "process requests whose shown state became final, by that state and where it was recorded",
+    "process requests whose shown state was recorded final, by that state and where; counted"
+    " only by the process that records it (#332, spec §9)",
     ["state", "point"],
 )
 log = logging.getLogger(__name__)
@@ -179,7 +180,8 @@ async def _final(
         " updated_at = now() WHERE request_id = %s",
         (state, at, None if shown is None else Jsonb(shown), request_id),
     )
-    final_total.labels(state, point).inc()
+    if point != "scan":  # the scan's pod ends before any scrape: its gauge counts these
+        final_total.labels(state, point).inc()
     log.info(
         "request final",
         extra={"correlation": {"request_id": request_id, "document_uid": document_uid,
@@ -191,25 +193,24 @@ async def _final(
 PAGE = 500  # Documents per page of the scan's pass
 # The Documents with a request waiting for its projections (index request_unsettled).
 _MISSED = """
-SELECT DISTINCT r.document_uid, d.source_id
-FROM request r JOIN document d ON d.document_uid = r.document_uid
+SELECT DISTINCT r.document_uid FROM request r
 WHERE r.kind = 'process' AND r.state = 'succeeded' AND r.final_state IS NULL
   AND r.projections IS NOT NULL AND r.document_uid > %s
 ORDER BY r.document_uid LIMIT %s
 """
 
 
-async def settle_missed(conn: AsyncConnection, now: datetime) -> Counts[str]:
+async def settle_missed(conn: AsyncConnection, now: datetime) -> int:
     """The scan's backstop for a recompute that did not run (§5.5, §9): settle for each Document
     with a request waiting for projections, in a transaction of its own that locks the Document
-    first. Returns how many it settled, by Source."""
-    settled: Counts[str] = Counts()
+    first. Returns how many it settled."""
+    settled = 0
     after = ""
     while page := await (await conn.execute(_MISSED, (after, PAGE))).fetchall():
         after = page[-1][0]
-        for uid, source_id in page:
+        for (uid,) in page:
             async with conn.transaction():
                 lock = "SELECT 1 FROM document WHERE document_uid = %s FOR UPDATE"
                 await conn.execute(lock, (uid,))
-                settled[source_id] += await settle(conn, uid, now, "scan")
-    return +settled
+                settled += await settle(conn, uid, now, "scan")
+    return settled

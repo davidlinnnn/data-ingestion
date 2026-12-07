@@ -168,7 +168,7 @@ async def run(conn: AsyncConnection, now: datetime, pace: int = PACE) -> Counter
                                "stopped": sum(stopped.values()),
                                "retrying": sum(retrying.values()),
                                "readiness_corrected": corrected,
-                               "settled": sum(settled.values())}},
+                               "settled": settled}},
     )  # fmt: skip
     return opened
 
@@ -304,7 +304,7 @@ GROUP BY 1
 
 
 async def _record(
-    conn: AsyncConnection, stopped: Counter[str], retrying: Counter[str], settled: Counter[str]
+    conn: AsyncConnection, stopped: Counter[str], retrying: Counter[str], settled: int
 ) -> None:
     async def by_label(query: str, *params: Any) -> dict[str, float]:
         rows = await (await conn.execute(query, params)).fetchall()  # type: ignore[arg-type]
@@ -319,6 +319,6 @@ async def _record(
             "kp_admission_requests_overdue": await by_label(_OVERDUE, OVERDUE),
             "kp_admission_reruns_retrying": {r: float(n) for r, n in retrying.items()},
             "kp_admission_reruns_stopped": {r: float(n) for r, n in stopped.items()},
-            "kp_admission_requests_settled_by_scan": {s: float(n) for s, n in settled.items()},
+            "kp_admission_requests_settled_by_scan": {"": float(settled)},
         },
     )
