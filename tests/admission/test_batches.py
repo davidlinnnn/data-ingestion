@@ -794,8 +794,8 @@ async def test_metadata_size_counts_a_number_as_stored_with_all_its_digits(platf
 
 
 async def test_metadata_numbers_read_back_as_the_specification_says(platform, api, store):
-    """§6.5 (#455): an integer comes back exact, however long; a decimal as the nearest double;
-    a large exponent written out in full; the last of a repeated key wins. Both reads."""
+    """§6.5 (#455): an integer comes back exact; a decimal as the nearest double; a large
+    exponent written out in full; the last of a repeated key wins. Both reads."""
     raw = '{"i": %s, "d": 3.14159265358979323846, "e": 1E2, "z": -0.0, "x": 1e22, "k": 1, "k": 2}'
     raw %= "9" * 4300
     async with api() as hr:
@@ -805,9 +805,6 @@ async def test_metadata_numbers_read_back_as_the_specification_says(platform, ap
         await hr.post(f"/v1/batches/{declared.json()['batch_id']}/finalize")
         one = (await hr.get("/v1/documents/A")).json()
         listed = (await hr.get("/v1/documents")).json()["documents"]
-        longer = await declare_raw(
-            hr, [fresh("long") | {"metadata": "@raw"}, fresh("good")], '{"k": %s}' % ("9" * 4301)
-        )
 
     read_back = {
         "i": int("9" * 4300),
@@ -820,7 +817,15 @@ async def test_metadata_numbers_read_back_as_the_specification_says(platform, ap
     assert as_sent(one["metadata"]) == as_sent(read_back)
     [entry] = [d for d in listed if d["document_id"] == "A"]
     assert as_sent(entry["metadata"]) == as_sent(read_back)
-    assert longer.status_code == 400  # Python's parser stops at 4300 digits: the whole request
+
+
+async def test_an_integer_over_4300_digits_fails_the_whole_request_with_400(platform, api):
+    """§11: Python's parser stops at 4300 digits, before any item rule."""
+    items = [fresh("long") | {"metadata": "@raw"}, fresh("good")]
+    async with api() as hr:
+        longer = await declare_raw(hr, items, '{"k": %s}' % ("9" * 4301))
+
+    assert longer.status_code == 400
 
 
 async def test_metadata_top_level_keys_keep_their_count_and_format(platform, api):
@@ -1019,7 +1024,7 @@ ATTACHED = file("assets/flow.png", "x", PNG, "attachment") | {"sha256": "cd" * 3
                 }
             ],
             "5627fd27ddfe1b848d6238e705f8360c2db6e5529845eabbdca96f67a4c62789",
-        ),  # fmt: skip
+        ),
         (
             [
                 {"document_id": "B", "source_version": "3", "metadata": {}, "files": [PINNED]},
