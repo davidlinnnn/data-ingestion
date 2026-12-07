@@ -34,7 +34,7 @@ VALUES (%s, %s, 'delete', %s, 'applied', 'source', 'normal', %s)
 
 _APPLY = """
 UPDATE document SET deleted_at = now(), delete_request_id = %s, title = NULL, source_url = NULL,
-                    metadata = NULL, readiness = 'deleted', readiness_since = now()
+                    metadata = NULL, readiness = 'deleting', readiness_since = now()
 WHERE document_uid = %s
 RETURNING tenant_id, source_id
 """
@@ -69,7 +69,7 @@ async def delete(
     conn: AsyncConnection, *, tenant_id: str, source_id: str, document_id: str, trace_id: str
 ) -> dict[str, Any] | None:
     """Source Deletion of the Source's Document `document_id` (§5.8): in one transaction a delete
-    request is recorded `applied`, the Document reads `deleted` with its catalog fields cleared,
+    request is recorded `applied`, the Document reads `deleting` with its catalog fields cleared,
     a document_deleted event is appended, its process requests not shown final are recorded
     `cancelled` (§5.5), its handoff records are raised (§7.4), and its process requests not yet
     dispatched end `failed` with DOCUMENT_DELETED (the stored state; a Source sees `cancelled`).
@@ -144,6 +144,12 @@ async def enforce(conn: AsyncConnection, now: datetime, restore: int) -> Counter
                     "UPDATE request SET state = 'enforced', terminal_at = now(),"
                     " updated_at = now() WHERE request_id = %s AND state = 'applied'",
                     (request_id,),
+                )
+                # The readiness the judgment makes (§7.4 Readiness changes), at its own time.
+                await conn.execute(
+                    "UPDATE document SET readiness = 'deleted', readiness_since = now()"
+                    " WHERE document_uid = %s",
+                    (uid,),
                 )
         if not holders:
             judged["enforced"] += 1

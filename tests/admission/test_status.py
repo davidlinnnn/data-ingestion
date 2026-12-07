@@ -502,18 +502,14 @@ async def test_another_sources_document_and_request_are_404(api, conn):
 
 async def test_a_deleted_document_shows_no_content_until_a_new_generation_exists(api, conn):
     """§5.6: both routes answer for the same generation; once a deletion is recorded the status
-    has no `canonical`, `serving` or `latest`, and the record no catalog fields (§8). Deleting
-    against deleted, since and `deletion` are #334's."""
+    has no `canonical`, `serving` or `latest`, and the record no catalog fields (§8)."""
     await knowledge_profile.set_profile(
         conn, tenant_id="t1", source_id="s1", projections=["retrieval"]
     )
     uid, srv = await document(conn, "A")
     await accept(conn, uid, srv)
-    await conn.execute(  # as deletion._APPLY records it
-        "UPDATE document SET deleted_at = now(), title = NULL, source_url = NULL,"
-        " metadata = NULL, readiness = 'deleted', readiness_since = now()"
-    )
     async with api() as source:
+        assert (await source.delete("/v1/documents/A")).status_code == 202
         record = (await source.get("/v1/documents/A")).json()
         deleted = await status_of(api)
         await document(conn, "A", key="hr-mgr", generation=2)  # declared again: a new generation
@@ -523,15 +519,15 @@ async def test_a_deleted_document_shows_no_content_until_a_new_generation_exists
 
     assert record == {
         "document_id": "A", "document_uid": uid, "resource_id": "hr-all", "title": None,
-        "source_url": None, "metadata": None, "readiness": "deleted",
+        "source_url": None, "metadata": None, "readiness": "deleting",
     }  # fmt: skip
     assert set(deleted) == STATUS
-    assert (deleted["document_uid"], deleted["readiness"]) == (uid, "deleted")
+    assert (deleted["document_uid"], deleted["readiness"]) == (uid, "deleting")
     assert (deleted["canonical"], deleted["serving"], deleted["latest"]) == (None, [], None)
     assert (deleted["deletion"], deleted["details"]) == (None, None)
     assert (current["document_uid"], current_status["document_uid"]) == ("doc_s1_A_2",) * 2
     assert (current["readiness"], current["resource_id"]) == ("not_ready", "hr-mgr")
-    assert sorted(d["readiness"] for d in listed) == ["deleted", "not_ready"]
+    assert sorted(d["readiness"] for d in listed) == ["deleting", "not_ready"]
 
 
 async def listing(source, **params: Any) -> list[str]:
@@ -550,9 +546,12 @@ async def test_the_list_filters_and_pages_and_a_first_page_alone_misses_matches(
     )
     for document_id, key in [("A", "hr-all"), ("B", "hr-all"), ("C", "fin"), ("D", "hr-all")]:
         await document(conn, document_id, key=key)
-    await conn.execute("UPDATE document SET deleted_at = now() WHERE document_id = 'B'")
-    await conn.execute(
-        "UPDATE document SET deleted_at = now() - interval '31 days' WHERE document_id = 'C'"
+    async with api() as source:
+        for document_id in "BC":
+            assert (await source.delete(f"/v1/documents/{document_id}")).status_code == 202
+    await conn.execute(  # C's deletion was judged 31 days ago (§11)
+        "UPDATE request SET state = 'enforced', terminal_at = now() - interval '31 days'"
+        " WHERE kind = 'delete' AND document_uid = 'doc_s1_C'"
     )
     async with api() as source:
         first = (await source.get("/v1/documents", params={"page_size": 1})).json()
@@ -582,24 +581,25 @@ BOTH = ["retrieval", "llm-wiki"]
 
 
 @pytest.mark.parametrize(
-    ("deleted", "canonical", "required", "serving", "expected"),
+    ("deletion", "canonical", "required", "serving", "expected"),
     [
-        (True, True, ["retrieval"], {"retrieval": "srv_2"}, "deleted"),
-        (False, False, ["retrieval"], {}, "not_ready"),
-        (False, False, [], {}, "not_ready"),
-        (False, True, [], {}, "canonical_ready"),
-        (False, True, BOTH, {}, "canonical_ready"),
-        (False, True, BOTH, {"graph": "srv_2"}, "canonical_ready"),  # not required
-        (False, True, BOTH, {"retrieval": "srv_2"}, "partially_ready"),
-        (False, True, BOTH, {"llm-wiki": "srv_1"}, "partially_ready"),  # how many, not how new
-        (False, True, BOTH, {"retrieval": "srv_2", "llm-wiki": "srv_1"}, "ready_stale"),
-        (False, True, ["retrieval"], {"retrieval": "srv_2", "graph": "srv_1"}, "ready"),
+        ("deleted", True, ["retrieval"], {"retrieval": "srv_2"}, "deleted"),
+        ("deleting", True, ["retrieval"], {"retrieval": "srv_2"}, "deleting"),
+        (None, False, ["retrieval"], {}, "not_ready"),
+        (None, False, [], {}, "not_ready"),
+        (None, True, [], {}, "canonical_ready"),
+        (None, True, BOTH, {}, "canonical_ready"),
+        (None, True, BOTH, {"graph": "srv_2"}, "canonical_ready"),  # not required
+        (None, True, BOTH, {"retrieval": "srv_2"}, "partially_ready"),
+        (None, True, BOTH, {"llm-wiki": "srv_1"}, "partially_ready"),  # how many, not how new
+        (None, True, BOTH, {"retrieval": "srv_2", "llm-wiki": "srv_1"}, "ready_stale"),
+        (None, True, ["retrieval"], {"retrieval": "srv_2", "graph": "srv_1"}, "ready"),
     ],
 )
 def test_readiness_is_the_first_match_of_section_7_1(
-    deleted, canonical, required, serving, expected
+    deletion, canonical, required, serving, expected
 ):
-    assert status.readiness(deleted, canonical, required, serving, latest="srv_2") == expected
+    assert status.readiness(deletion, canonical, required, serving, latest="srv_2") == expected
 
 
 async def test_the_sender_and_the_receiver_agree_on_delivery_and_position(api, conn):

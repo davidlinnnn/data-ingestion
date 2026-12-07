@@ -133,7 +133,7 @@ async def test_14_a_deletion_applies_at_once_repeats_and_a_new_c_is_a_new_genera
     assert deleted.json() == {
         "request_id": deleted.json()["request_id"], "kind": "delete", "state": "applied"
     }  # fmt: skip
-    assert (seen["readiness"], seen["title"], seen["metadata"]) == ("deleted", None, None)
+    assert (seen["readiness"], seen["title"], seen["metadata"]) == ("deleting", None, None)
     assert again.status_code == 202 and again.json() == deleted.json()
     assert rejected.json()["items"][0]["error"]["reason"] == "DOCUMENT_DELETED"
     assert judged == {"enforced": 1}
@@ -252,7 +252,7 @@ async def test_15_a_late_success_of_a_deleted_document_does_not_restore_it(
     assert running["state"] == "cancelled"
     assert running_stored == ("queued", None)
     assert late and await stored(conn, request_id) == ("succeeded", None)
-    assert seen["readiness"] == "deleted"
+    assert seen["readiness"] == "deleting"  # recorded, not judged
     assert await cursor.fetchall() == [(None,)]
     assert offered == []  # no projection is offered the late revision
 
@@ -263,7 +263,12 @@ async def test_19_a_deleted_document_and_its_delete_request_are_404_after_30_day
     async with api() as hr:
         await submit(hr, store, [A])
         deleted = (await hr.delete("/v1/documents/A")).json()
+        assert await enforce(conn) == {"enforced": 1}  # no projection holds it
         await conn.execute("UPDATE document SET deleted_at = deleted_at - interval '31 days'")
+        await conn.execute(
+            "UPDATE request SET terminal_at = terminal_at - interval '31 days'"
+            " WHERE kind = 'delete'"
+        )
         document = await hr.get("/v1/documents/A")
         request = await hr.get(f"/v1/requests/{deleted['request_id']}")
         again = await hr.delete("/v1/documents/A")
