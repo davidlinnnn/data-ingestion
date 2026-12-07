@@ -2,15 +2,11 @@
 #459). Copy it with either example."""
 
 import asyncio
-import logging
 import traceback
-from collections.abc import Awaitable, Callable
+from collections.abc import Callable
 
+from temporalio import activity
 from temporalio.exceptions import ApplicationError
-
-from kp_sdk import PlatformError
-
-log = logging.getLogger(__name__)
 
 
 def without_message(error: Exception) -> ApplicationError:
@@ -18,27 +14,23 @@ def without_message(error: Exception) -> ApplicationError:
     temporalio logs it; a store's, a model's or a client's message may quote what it was given.
     So the failure leaves by its class name, and the log gets where it happened: the frames'
     files, lines, functions and source lines, no message and no locals, at WARNING as
-    temporalio's own line: it fires once per attempt, and a retry may then succeed. Raise the
-    result `from None`."""
+    temporalio's own line: it fires once per attempt, and a retry may then succeed. temporalio's
+    activity logger adds the activity's identifiers in an activity, nothing outside one. Call it
+    after the `except` block, not in it: an exception raised while `error` is handled, a failing
+    log's too, carries `error` along as its context, message and all."""
     name = type(error).__name__
-    log.warning("step failed: %s\n%s", name, "".join(traceback.format_tb(error.__traceback__)))
+    trace = "".join(traceback.format_tb(error.__traceback__))
+    activity.logger.warning("step failed: %s\n%s", name, trace)
     return ApplicationError(name, type=name)
 
 
 async def run_in_thread[T](call: Callable[[], T]) -> T:
-    """`call` in a thread, off the event loop; its failure without its message."""
+    """`call` in a thread, off the event loop; its failure without its message. Only an
+    `Exception` is wrapped: a `BaseException` such as `asyncio.CancelledError`, which is how
+    Temporal cancels the activity, passes through unchanged, so a cancelled activity ends as
+    cancelled, not failed."""
     try:
         return await asyncio.to_thread(call)
     except Exception as error:
-        raise without_message(error) from None
-
-
-async def read_platform[T](call: Callable[[], Awaitable[T]]) -> T:
-    """A read from the platform. Temporal retries a failure; give_up then reports a
-    PlatformError's own reason (§7.4 Reports), anything else as STEP_FAILED."""
-    try:
-        return await call()
-    except PlatformError as error:  # codes only: no message and no cause the platform wrote
-        raise ApplicationError(f"{error.status} {error.reason}", error.reason) from None
-    except Exception as error:
-        raise without_message(error) from None
+        failed = error
+    raise without_message(failed)

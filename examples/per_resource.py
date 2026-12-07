@@ -181,13 +181,15 @@ class WikiActivities:
                 held_already.append(t.work)  # offered again: no costly work (A2)
                 continue
             try:
-                body = (await self.handoff.content(t.work.uid, revision)).body
-            except PlatformError as error:  # any reason: lost, removed meanwhile, no answer
-                failed_reads.setdefault(error.reason, []).append(t.work)
-                continue
+                read = (await self.handoff.content(t.work.uid, revision)).body
             except Exception as error:
-                raise without_message(error) from None
-            text = await run_in_thread(lambda body=body: summarize(body))  # off the event loop
+                read = error  # raised after the block (failures.py)
+            if isinstance(read, PlatformError):  # any reason: lost, removed meanwhile, no answer
+                failed_reads.setdefault(read.reason, []).append(t.work)
+                continue
+            if isinstance(read, Exception):
+                raise without_message(read)
+            text = await run_in_thread(lambda body=read: summarize(body))  # off the event loop
             if text is None:
                 unreadable.append(t.work)
                 continue

@@ -16,6 +16,7 @@ afterwards. With the largest window (300 s), raise `step`.
 """
 
 import asyncio
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field, replace
 from datetime import timedelta
 
@@ -24,7 +25,8 @@ from temporalio.common import RetryPolicy
 from temporalio.exceptions import ActivityError, ApplicationError
 
 with workflow.unsafe.imports_passed_through():
-    from examples.failures import read_platform, run_in_thread
+    from examples.failures import run_in_thread, without_message
+    from kp_sdk import PlatformError
     from kp_sdk.handoff import Answer, Confirmation, Handoff, Kind, Work
 
 TAKE = 20  # Documents per pull
@@ -86,6 +88,18 @@ class Index:
         if held and held.resource_id == resource_id:  # a move leaves the new Resource's entry
             del self.entries[uid]
         return True
+
+
+async def read_platform[T](call: Callable[[], Awaitable[T]]) -> T:
+    """A read from the platform. Temporal retries a failure; give_up then reports a
+    PlatformError's own reason (§7.4 Reports), anything else as STEP_FAILED."""
+    try:
+        return await call()
+    except Exception as error:
+        failed = error  # raised after the block (failures.py)
+    if isinstance(failed, PlatformError):  # codes only: no message and no cause the platform wrote
+        raise ApplicationError(f"{failed.status} {failed.reason}", failed.reason)
+    raise without_message(failed)
 
 
 def embed(text: str) -> list[float]:

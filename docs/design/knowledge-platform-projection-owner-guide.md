@@ -1196,14 +1196,17 @@ heartbeat 的 details 會跟著逾時的失敗回到 workflow：這是 SDK 的�
 訊息與 stack trace 預設不經過 codec；search attribute 連加密都沒有。
 
 activity 的失敗也記在 history 裡，連同例外的訊息與 stack trace，temporalio 也把它寫進 log。所以 activity
-丟出的例外不能帶這三個值（規格的義務），也不該帶內容（本文的建議）；在 `except` 裡丟出的例外一律加
-`from None`，因為 temporalio 的 failure converter 把沒有明寫的 context 也當作 cause 記下。兩個範例共用
-[`examples/failures.py`](../../examples/failures.py)，複製哪一個範例都連它一起複製：`read_platform` 把
-`PlatformError` 換成只帶狀態碼與原因碼的 `ApplicationError`，其他例外經過 `without_message` 只留類別名稱，
-出錯的位置只記在自己的 log 裡（下面〈一份文件一筆〉）。`per_document.py` 的儲存、`embed` 與兩個讀取經過它；
-`per_resource.py` 的 `wiki.held`、`render`、`summarize`、`wiki.publish` 與 `wiki.remove` 經過 `run_in_thread`，
-讀內容時它自己接住 `PlatformError`、照原因回報（下面〈以 Resource 為單位、湊批後生成多頁〉），其他例外經過
-`without_message`。
+丟出的例外不能帶這三個值（規格的義務），也不該帶內容（本文的建議）。在 `except` 裡丟出的例外會把正在處理的
+例外當作 context 帶著：丟的是 `ApplicationError` 時，temporalio 的 failure converter 把沒有明寫的 context 當作
+cause 記進 history；丟的是別的例外時（例如記 log 失敗），temporalio 那行 log 的 stack trace 印出它，連同訊息。
+所以範例在 `except` 裡只留下例外，離開 `except` 之後才丟。兩個範例共用
+[`examples/failures.py`](../../examples/failures.py)，複製哪一個範例都把它放在旁邊一起複製，從複製後自己的
+package import：`without_message` 只留類別名稱，出錯的位置只記在自己的 log 裡（經過 temporalio 的
+`activity.logger`，在 activity 裡它在行尾加上 activity 的識別），`run_in_thread` 在 thread 裡呼叫，失敗時經過
+`without_message`。`per_document.py` 的儲存與 `embed` 經過 `run_in_thread`，兩個讀取經過它自己的
+`read_platform`（下面〈一份文件一筆〉）；`per_resource.py` 的 `wiki.held`、`render`（生成的兩次與移除的那次）、
+`summarize`、`wiki.publish` 與 `wiki.remove` 經過 `run_in_thread`，讀內容時它自己接住 `PlatformError`、照原因
+回報（下面〈以 Resource 為單位、湊批後生成多頁〉），其他例外經過 `without_message`。
 
 ```python
 def without_message(error: Exception) -> ApplicationError:
@@ -1211,30 +1214,26 @@ def without_message(error: Exception) -> ApplicationError:
     temporalio logs it; a store's, a model's or a client's message may quote what it was given.
     So the failure leaves by its class name, and the log gets where it happened: the frames'
     files, lines, functions and source lines, no message and no locals, at WARNING as
-    temporalio's own line: it fires once per attempt, and a retry may then succeed. Raise the
-    result `from None`."""
+    temporalio's own line: it fires once per attempt, and a retry may then succeed. temporalio's
+    activity logger adds the activity's identifiers in an activity, nothing outside one. Call it
+    after the `except` block, not in it: an exception raised while `error` is handled, a failing
+    log's too, carries `error` along as its context, message and all."""
     name = type(error).__name__
-    log.warning("step failed: %s\n%s", name, "".join(traceback.format_tb(error.__traceback__)))
+    trace = "".join(traceback.format_tb(error.__traceback__))
+    activity.logger.warning("step failed: %s\n%s", name, trace)
     return ApplicationError(name, type=name)
 
 
 async def run_in_thread[T](call: Callable[[], T]) -> T:
-    """`call` in a thread, off the event loop; its failure without its message."""
+    """`call` in a thread, off the event loop; its failure without its message. Only an
+    `Exception` is wrapped: a `BaseException` such as `asyncio.CancelledError`, which is how
+    Temporal cancels the activity, passes through unchanged, so a cancelled activity ends as
+    cancelled, not failed."""
     try:
         return await asyncio.to_thread(call)
     except Exception as error:
-        raise without_message(error) from None
-
-
-async def read_platform[T](call: Callable[[], Awaitable[T]]) -> T:
-    """A read from the platform. Temporal retries a failure; give_up then reports a
-    PlatformError's own reason (§7.4 Reports), anything else as STEP_FAILED."""
-    try:
-        return await call()
-    except PlatformError as error:  # codes only: no message and no cause the platform wrote
-        raise ApplicationError(f"{error.status} {error.reason}", error.reason) from None
-    except Exception as error:
-        raise without_message(error) from None
+        failed = error
+    raise without_message(failed)
 ```
 
 不用 Temporal 也一樣：跑 owner 這一步的東西（Temporal，或一個單純的 asyncio 迴圈）通常會把漏出去的例外的訊息記在
