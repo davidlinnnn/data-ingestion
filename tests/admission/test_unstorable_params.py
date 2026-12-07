@@ -1,6 +1,7 @@
 """Path and query parameters holding U+0000, which PostgreSQL's text cannot hold (#458, admission
-spec §4): no route answers 500. A path parameter answers as an identifier that does not exist,
-the route's own answer; a query parameter is 400 INVALID_ARGUMENT."""
+spec §4): no route answers 500. Outside /read/v1/ such a parameter is 400 INVALID_ARGUMENT,
+judged after the credential and before the route's other checks; the reads answer it as an
+identifier that does not exist."""
 
 import logging
 import uuid
@@ -40,7 +41,6 @@ async def api(dsn):
         )
         transport = httpx.ASGITransport(application)
         async with httpx.AsyncClient(transport=transport, base_url="http://api") as client:
-            client.app = application  # type: ignore[attr-defined]
             yield client
 
 
@@ -56,87 +56,112 @@ def answer(response: httpx.Response) -> tuple[int, dict]:
     return response.status_code, response.json()["error"]
 
 
-ARTIFACT = f"artifacts/{'0' * 64}/figure.png"
-# (method, path with %00, the same path with a well-formed identifier that does not exist)
-UNKNOWN_IDENTIFIER = {
-    "get_document": ("GET", "/v1/documents/{}", "absent"),
-    "delete_document": ("DELETE", "/v1/documents/{}", "absent"),
-    "get_batch": ("GET", "/v1/batches/{}", "bat_absent"),
-    "finalize": ("POST", "/v1/batches/{}/finalize", "bat_absent"),
-    "upload_file": ("PUT", "/v1/batches/{}/items/0/files/paper.pdf", "bat_absent"),
-    "get_request": ("GET", "/v1/requests/{}", "req_absent"),
-    "get_resource": ("GET", "/v1/resources/{}", "absent"),
-    "delete_resource": ("DELETE", "/v1/resources/{}", "absent"),
-    "read_document": ("GET", "/read/v1/documents/{}", "doc_absent"),
-    "read_content document_uid": ("GET", "/read/v1/documents/{}/revisions/crv_1", "doc_absent"),
-    "read_content canonical_revision_id": (
-        "GET", "/read/v1/documents/doc_1/revisions/{}", "crv_absent"
-    ),
-    "read_artifact document_uid": ("GET", f"/read/v1/documents/{{}}/revisions/crv_1/{ARTIFACT}",
-                                    "doc_absent"),
-    "read_artifact canonical_revision_id": (
-        "GET", f"/read/v1/documents/doc_1/revisions/{{}}/{ARTIFACT}", "crv_absent"
-    ),
-}  # fmt: skip
-
-
-@pytest.mark.parametrize(
-    ("method", "template", "absent"), UNKNOWN_IDENTIFIER.values(), ids=list(UNKNOWN_IDENTIFIER)
-)
-async def test_a_path_identifier_holding_nul_answers_as_one_that_does_not_exist(
-    api, method, template, absent
-):
-    body = {"content": b"x"} if method == "PUT" else {}
-
-    held = await call(api, method, template.format(NUL), **body)
-    unknown = await call(api, method, template.format(absent), **body)
-
-    assert held.status_code == 404, held.text
-    assert answer(held) == answer(unknown)
-
-
-async def test_a_resource_key_holding_nul_is_not_registered_but_malformed(api):
-    """A key PUT cannot take is 400, as one over 200 characters (authorization guide §4.7)."""
-    held = await call(api, "PUT", f"/v1/resources/{NUL}")
-    too_long = await call(api, "PUT", f"/v1/resources/{'k' * 201}")
-
-    assert held.status_code == too_long.status_code == 400
-    error = held.json()["error"]
+def invalid(response: httpx.Response) -> str:
+    """The message of a 400 INVALID_ARGUMENT, which never repeats the value."""
+    assert response.status_code == 400, response.text
+    error = response.json()["error"]
     assert (error["status"], error["details"][0]["reason"]) == ("INVALID_ARGUMENT",) * 2
-    assert error["message"].startswith("key: ") and "a\x00b" not in error["message"]
-    assert (await call(api, "GET", "/v1/resources")).json()["resources"] == []
+    assert "a\x00b" not in response.text and "a\\u0000b" not in response.text
+    return error["message"]
 
 
-async def test_a_lone_surrogate_cannot_arrive_the_url_decoding_replaces_it(api):
-    """Invalid UTF-8 in a URL decodes to U+FFFD, which PostgreSQL stores: an ordinary unknown id."""
+ARTIFACT = f"artifacts/{'0' * 64}/figure.png"
+# (method, path with %00, the parameter that holds it), outside /read/v1/
+REFUSED = {
+    "get_document": ("GET", "/v1/documents/{}", "document_id"),
+    "delete_document": ("DELETE", "/v1/documents/{}", "document_id"),
+    "get_batch": ("GET", "/v1/batches/{}", "batch_id"),
+    "finalize": ("POST", "/v1/batches/{}/finalize", "batch_id"),
+    "upload_file batch_id": ("PUT", "/v1/batches/{}/items/0/files/paper.pdf", "batch_id"),
+    "upload_file path": ("PUT", "/v1/batches/bat_1/items/0/files/{}", "path"),
+    "get_request": ("GET", "/v1/requests/{}", "request_id"),
+    "register_resource": ("PUT", "/v1/resources/{}", "key"),
+    "get_resource": ("GET", "/v1/resources/{}", "key"),
+    "delete_resource": ("DELETE", "/v1/resources/{}", "key"),
+    "report_status": ("POST", "/report/v1/requests/{}/status-reports", "request_id"),
+}
+
+
+@pytest.mark.parametrize(("method", "template", "name"), REFUSED.values(), ids=list(REFUSED))
+async def test_a_path_parameter_holding_nul_is_invalid(api, method, template, name):
+    """As a parameter over its length limit is, whatever the body or Content-Length."""
+    if template.startswith("/report/"):  # a full report naming the same request
+        body = {"json": report("a\x00b", 1, "index", "running")}
+    else:
+        body = {"content": b"x"} if method == "PUT" else {}
+
+    response = await call(api, method, template.format(NUL), **body)
+
+    assert invalid(response) == f"path.{name}: holds U+0000"
+
+
+async def test_nul_is_judged_after_the_credential_and_before_the_rest_as_a_length_limit_is(dsn):
+    """401 first; then a credential without the scope gets 400, as for an id over its limit."""
+    no_submit = SOURCE.model_copy(update={"scopes": frozenset({"manage_relations"})})
+    async with AsyncConnectionPool(dsn, kwargs={"autocommit": True}) as pool:
+        application = app(AllowAll(pool), {}, {digest("s1"): no_submit}, pool, INTAKE)
+        transport = httpx.ASGITransport(application)
+        async with httpx.AsyncClient(transport=transport, base_url="http://api") as api:
+            unknown = await call(api, "GET", "/v1/documents/absent")
+            too_long = await call(api, "GET", f"/v1/documents/{'d' * 257}")
+            held = await call(api, "GET", f"/v1/documents/{NUL}")
+            both = await call(api, "GET", f"/v1/documents/{'d' * 257}{NUL}")
+            anonymous = await api.get(f"/v1/documents/{NUL}")
+
+    assert unknown.status_code == 403
+    assert too_long.status_code == held.status_code == both.status_code == 400
+    assert invalid(held) == invalid(both) == "path.document_id: holds U+0000"
+    assert anonymous.status_code == 401
+
+
+async def test_invalid_utf8_in_a_url_arrives_as_u_fffd_an_ordinary_identifier(api):
+    """A lone surrogate cannot arrive: decoding a URL replaces invalid UTF-8 with U+FFFD."""
     held = await call(api, "GET", "/v1/documents/a%ED%A0%80b")
 
     assert answer(held) == answer(await call(api, "GET", "/v1/documents/absent"))
 
 
 QUERIES = {
-    "resource_id": "/v1/documents?resource_id={}",
-    "page_token": "/v1/documents?page_token={}/doc_1",
-    "projection": "/v1/documents?projection={}",
-    "page_token of resources": "/v1/resources?page_token={}",
+    "resource_id": ("/v1/documents?resource_id={}", "query.resource_id"),
+    "page_token": ("/v1/documents?page_token={}/doc_1", "query.page_token"),
+    "projection": ("/v1/documents?projection={}", "query.projection"),
+    "page_token of resources": ("/v1/resources?page_token={}", "query.page_token"),
+    "undeclared": ("/v1/documents?unused={}", "query.unused"),
+    "a name not repeated": ("/v1/documents?a%20b%22={}", "query: a parameter"),
 }
 
 
-@pytest.mark.parametrize("template", QUERIES.values(), ids=list(QUERIES))
-async def test_a_query_parameter_holding_nul_is_invalid(api, template):
+@pytest.mark.parametrize(("template", "where"), QUERIES.values(), ids=list(QUERIES))
+async def test_a_query_parameter_holding_nul_is_invalid(api, template, where):
+    """Declared or not; its name is repeated only when it is a short identifier."""
     response = await call(api, "GET", template.format(NUL))
 
-    assert response.status_code == 400, response.text
-    error = response.json()["error"]
-    assert (error["status"], error["details"][0]["reason"]) == ("INVALID_ARGUMENT",) * 2
-    name = template.split("?")[1].split("=")[0]
-    assert error["message"].startswith(f"{name}: ") and "a\x00b" not in error["message"]
+    assert invalid(response) == f"{where}: holds U+0000"
 
 
-async def test_a_query_parameter_the_route_does_not_declare_is_ignored(api):
-    response = await call(api, "GET", f"/v1/documents?unused={NUL}")
+# (path with %00, the same path with a well-formed identifier that does not exist)
+UNKNOWN_IDENTIFIER = {
+    "read_document": ("/read/v1/documents/{}", "doc_absent"),
+    "read_content document_uid": ("/read/v1/documents/{}/revisions/crv_1", "doc_absent"),
+    "read_content canonical_revision_id": ("/read/v1/documents/doc_1/revisions/{}", "crv_absent"),
+    "read_artifact document_uid": (f"/read/v1/documents/{{}}/revisions/crv_1/{ARTIFACT}",
+                                    "doc_absent"),
+    "read_artifact canonical_revision_id": (
+        f"/read/v1/documents/doc_1/revisions/{{}}/{ARTIFACT}", "crv_absent"
+    ),
+}  # fmt: skip
 
-    assert response.status_code == 200, response.text
+
+@pytest.mark.parametrize(
+    ("template", "absent"), UNKNOWN_IDENTIFIER.values(), ids=list(UNKNOWN_IDENTIFIER)
+)
+async def test_a_read_of_an_identifier_holding_nul_answers_as_one_that_does_not_exist(
+    api, template, absent
+):
+    held = await call(api, "GET", template.format(NUL))
+
+    assert held.status_code == 404, held.text
+    assert answer(held) == answer(await call(api, "GET", template.format(absent)))
 
 
 async def test_a_reference_holding_nul_is_no_artifact_before_anything_else(api):
@@ -149,20 +174,6 @@ async def test_a_reference_holding_nul_is_no_artifact_before_anything_else(api):
     assert held.status_code == 404, held.text
     assert answer(held) == answer(malformed)
     assert malformed.json()["error"]["details"][0]["reason"] == "ARTIFACT_NOT_FOUND"
-
-
-async def test_a_status_report_of_a_request_id_holding_nul_is_no_such_request(api):
-    """§7.3: a request that does not exist is 404; the body names the same request."""
-
-    async def send(request_id: str) -> httpx.Response:
-        path = f"/report/v1/requests/{request_id}/status-reports"
-        body = report(httpx.URL(f"http://api/{request_id}").path[1:], 1, "index", "running")
-        return await call(api, "POST", path, json=body)
-
-    held = await send(NUL)
-
-    assert held.status_code == 404, held.text
-    assert answer(held) == answer(await send("req_absent"))
 
 
 def parameters() -> list[tuple[str, str, str, str]]:

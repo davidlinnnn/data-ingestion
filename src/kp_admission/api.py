@@ -95,6 +95,7 @@ RETRY_AFTER_S = 1
 # Keyed by log field (trace_id, x_request_id, pep, source_id or client_id, credential_id):
 # RequestLog writes it onto each line as it is.
 _request: ContextVar[dict[str, str]] = ContextVar("request")
+_QUERY_NAME = re.compile(r"[A-Za-z0-9_]{1,64}")  # a client's parameter name a message may repeat
 # W3C Trace Context §3.2: version 00 has exactly these fields; a later one may append more (§3.2.4).
 _FILE_PATH = re.compile(r"^(/v1/batches/[^/]+/items/[^/]+/files/).+")
 _TRACEPARENT = re.compile(
@@ -496,9 +497,11 @@ def app(
     unavailable = error | {"description": "UNAVAILABLE: no decision could be made"}
     # Both only name what a caller sends in the OpenAPI document; the middleware reads them.
     declared = [Depends(HTTPBearer(auto_error=False)), Depends(_traceparent)]
+    # Every router but /read/v1/'s, whose reads answer such an identifier as a miss (§5.9).
+    checked = [*declared, Depends(_refuse_unstorable)]
     authz = APIRouter(
         prefix="/authz/v1",
-        dependencies=declared,
+        dependencies=checked,
         responses={"200": traced, "4XX": errors, "503": unavailable},
     )
 
@@ -522,7 +525,7 @@ def app(
 
     v1 = APIRouter(
         prefix="/v1",
-        dependencies=declared,
+        dependencies=checked,
         responses={
             "200": traced,
             "4XX": error | {"description": "400, 401, 403, 404, 409, 422 or 429"},
@@ -756,7 +759,7 @@ def app(
 
     report = APIRouter(
         prefix="/report/v1",
-        dependencies=declared,
+        dependencies=checked,
         responses={
             "200": traced | {"description": "A repeat of the last report: nothing changed"},
             "4XX": error | {"description": "400, 401, 403 or 404"},
@@ -819,7 +822,7 @@ def app(
     handing_off = APIRouter(
         prefix="/handoff/v1",
         # Dependencies: the caller is judged before its body, so canonical processing gets 403.
-        dependencies=[*declared, Depends(calling_pipeline), Depends(restored)],
+        dependencies=[*checked, Depends(calling_pipeline), Depends(restored)],
         responses={
             "4XX": error | {"description": "400, 401 or 403"},
             "503": error | {"description": "UNAVAILABLE: retry"},
@@ -955,46 +958,8 @@ def app(
         """The Document's catalog fields and Source Metadata as they are now (§5.9, #443)."""
         return await content.read_document(pool, document_uid)
 
-    no_document = Refused(404, "NOT_FOUND", "NOT_FOUND", "The Source has no such document.")
-    no_batch = Refused(404, "NOT_FOUND", "NOT_FOUND", "The Source has no such batch.")
-    # By route: its own answer to an identifier that does not exist, which a str path parameter
-    # holding what PostgreSQL cannot store gets before any query (#458, admission spec §4).
-    unknown = {
-        "register_resource": _invalid("key: holds U+0000"),  # malformed, as one too long
-        "get_resource": not_found,
-        "delete_resource": not_found,
-        "finalize": no_batch,
-        "upload_file": Refused(404, "NOT_FOUND", "NOT_FOUND", "The batch item has no such upload."),
-        "get_batch": no_batch,
-        "get_request": Refused(404, "NOT_FOUND", "NOT_FOUND", "The Source has no such request."),
-        "get_document": no_document,
-        "delete_document": no_document,
-        "report_status": Refused(404, "NOT_FOUND", "NOT_FOUND", "No such process request."),
-    }
-
-    async def storable(request: Request) -> None:
-        """Answers a parameter PostgreSQL cannot store before the route reads it (#458)."""
-        route = request.scope["route"]
-        for name in (p.alias for p in route.dependant.query_params):
-            if not all(map(batches.storable, request.query_params.getlist(name))):
-                raise _invalid(f"{name}: holds U+0000")
-        held = {
-            p.alias
-            for p in route.dependant.path_params
-            if p.field_info.annotation is str  # an int is FastAPI's to refuse
-            and not batches.storable(request.path_params[p.alias])
-        }
-        if held and route.name in unknown:
-            raise unknown[route.name]
-
     # No /docs or /redoc: those pages load their scripts from another site.
-    api = FastAPI(
-        title="Knowledge Platform API",
-        version="1",
-        docs_url=None,
-        redoc_url=None,
-        dependencies=[Depends(storable)],
-    )
+    api = FastAPI(title="Knowledge Platform API", version="1", docs_url=None, redoc_url=None)
     api.include_router(authz)
     api.include_router(v1)
     api.include_router(read)
@@ -1052,6 +1017,19 @@ def app(
 
 async def _traceparent(traceparent: Annotated[str | None, Header()] = None) -> None:
     pass
+
+
+async def _refuse_unstorable(request: Request) -> None:
+    """400 for a path or query parameter, declared or not, whose value PostgreSQL cannot store,
+    before the route's other checks, as for a parameter over its length limit (#458, admission
+    spec §4); a query parameter's name is repeated only when it is a short identifier."""
+    for name, value in request.path_params.items():
+        if isinstance(value, str) and not batches.storable(value):
+            raise _invalid(f"path.{name}: holds U+0000")
+    for name, value in request.query_params.multi_items():
+        if not batches.storable(value):
+            where = f"query.{name}" if _QUERY_NAME.fullmatch(name) else "query: a parameter"
+            raise _invalid(f"{where}: holds U+0000")
 
 
 async def _decide(operation: Operation, decision: Awaitable[Decision]) -> Decision | JSONResponse:
