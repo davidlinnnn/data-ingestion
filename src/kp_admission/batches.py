@@ -59,7 +59,6 @@ _UNSTORABLE = re.compile("[\x00\ud800-\udfff]")  # text holds no NUL, UTF-8 no l
 _RFC3339 = re.compile(r"\d{4}-\d{2}-\d{2}[Tt]\d{2}:\d{2}:\d{2}(\.\d+)?([Zz]|[+-]\d{2}:\d{2})")
 
 _MESSAGES = {
-    "INVALID_ARGUMENT": "The item is malformed.",
     "TOO_MANY_FILES": f"The item has more than {MAX_FILES} files.",
     "FILE_LIST_TOO_LARGE": "The item's file list is too large; shorten its paths or media types.",
     "FILE_TOO_LARGE": "A file is larger than the maximum file size.",
@@ -95,6 +94,8 @@ _RULES = {
     "TITLE_LENGTH": f"{{}} is longer than {MAX_TITLE} characters.",
     "SOURCE_URL_LENGTH": f"{{}} is longer than {MAX_SOURCE_URL} characters.",
     "UNSTORABLE_CHARACTER": "{} holds U+0000 or a lone surrogate.",
+    "SOURCE_VERSION_KIND": "{} is not of the kind, integer or date-time, of the document's latest"
+    " Source Revision.",
 }
 
 
@@ -813,7 +814,7 @@ def _content(files: list[dict]) -> set[tuple[str, str]]:
     return {(f["path"], f["sha256"]) for f in files}
 
 
-def _order(item: dict[str, Any], latest: dict | None, ordering: str) -> str | None:
+def _order(item: dict[str, Any], latest: dict | None, ordering: str) -> str | Violation | None:
     """§6.3 against the latest Source Revision: a rejection reason, "same" or "newer" (a higher
     source_version) for §6.4, or None when the item makes a new Source Revision."""
     if latest is None:
@@ -823,7 +824,7 @@ def _order(item: dict[str, Any], latest: dict | None, ordering: str) -> str | No
         return "same" if same else None
     new, old = _version(item["source_version"]), _version(latest["source_version"])
     if type(new) is not type(old):
-        return "INVALID_ARGUMENT"  # one kind of source_version per Source
+        return Violation("source_version", "SOURCE_VERSION_KIND")  # one kind per document
     assert new is not None and old is not None
     if new < old:  # type: ignore[operator]
         return "STALE_SOURCE_VERSION"
@@ -1043,7 +1044,7 @@ async def _declare_once(
                 assert adopted
                 latest = document.latest if document else None
                 order = _order(stored, latest, settings.ordering)
-                if order in ("same", "newer"):
+                if isinstance(order, str) and order in ("same", "newer"):
                     assert document
                     outcome = await _same_content(
                         conn, caller, document, stored, batch_id, adopted, order
@@ -1219,7 +1220,7 @@ async def _finalize_item(
         return _Outcome.rejected("UNSUPPORTED_FORMAT")
     document = found[0] if found else None
     order = _order(item, document.latest if document else None, settings.ordering)
-    if order in ("same", "newer"):
+    if isinstance(order, str) and order in ("same", "newer"):
         assert document
         return await _same_content(conn, caller, document, item, batch_id, adopted, order)
     if order:

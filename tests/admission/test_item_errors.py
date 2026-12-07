@@ -10,6 +10,8 @@ from typing import Any
 import pytest
 
 from tests.admission.test_batches import (  # noqa: F401 (fixtures)
+    B2,
+    C1,
     NUL,
     OVER_LIMIT,
     OVER_SIZE,
@@ -24,7 +26,10 @@ from tests.admission.test_batches import (  # noqa: F401 (fixtures)
     item_of,
     platform,
     pool,
+    seeded,
     store,
+    submit,
+    upload,
 )
 
 pytestmark = pytest.mark.docker
@@ -582,3 +587,32 @@ async def test_no_refused_value_reaches_the_answer_the_record_or_the_log(
         assert CANARY not in without_document_ids(body)
     assert logged[-1] == f"control {CANARY}"  # a logged canary is seen
     assert not [line for line in logged[:-1] if CANARY in line]
+
+
+async def test_a_source_version_of_the_other_kind_names_its_field_at_declaration_and_finalization(
+    seeded, api, store, conn
+):
+    """§6.1 rule 6 and §6.2 rule 4. C's latest Source Revision has no source_version, as one
+    made while the Source ordered by arrival, so a date-time is declared for it, then meets the
+    integer another batch admitted first."""
+    kind = refused("source_version", "SOURCE_VERSION_KIND", "source_version is not of the kind,"
+                   " integer or date-time, of the document's latest Source Revision.")  # fmt: skip
+    await conn.execute(
+        "UPDATE source_revision SET source_version = NULL WHERE document_uid ="
+        " (SELECT document_uid FROM document WHERE document_id = 'C')"
+    )
+    timed = C1 | {"source_version": "2026-12-07T10:00:00Z", "files": [file("c.pdf", "t", PDF)]}
+    numbered = C1 | {"source_version": "5", "files": [file("c.pdf", "5", PDF)]}
+    async with api() as hr:
+        b = B2 | {"source_version": "2026-12-07T10:00:00Z"}
+        declared = (await hr.post("/v1/batches", json={"items": [b, fresh("good")]})).json()
+        first = (await hr.post("/v1/batches", json={"items": [timed]})).json()
+        upload(store, first, [timed])
+        await submit(hr, store, [numbered])
+        finalized = await hr.post(f"/v1/batches/{first['batch_id']}/finalize")
+        batch = (await hr.get(f"/v1/batches/{first['batch_id']}")).json()
+
+    assert declared["items"][0]["error"] == kind
+    assert first["items"][0]["status"] == "declared"
+    assert finalized.status_code == 422 and finalized.json()["items"][0]["error"] == kind
+    assert batch["items"][0]["error"] == kind
