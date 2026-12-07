@@ -1199,10 +1199,12 @@ activity 的失敗也記在 history 裡，連同例外的訊息與 stack trace�
 丟出的例外不能帶這三個值（規格的義務），也不該帶內容（本文的建議）。在 `except` 裡丟出的例外會把正在處理的
 例外當作 context 帶著：丟的是 `ApplicationError` 時，temporalio 的 failure converter 把沒有明寫的 context 當作
 cause 記進 history；丟的是別的例外時（例如記 log 失敗），temporalio 那行 log 的 stack trace 印出它，連同訊息。
-所以範例在 `except` 裡只留下例外，離開 `except` 之後才丟。兩個範例共用
+所以範例在 `except` 裡只留下例外，離開 `except` 之後才丟，而且丟的時候加 `from None`，因為呼叫的人自己可能正在
+一個 `except` 裡。兩個範例共用
 [`examples/failures.py`](../../examples/failures.py)，複製哪一個範例都把它放在旁邊一起複製，從複製後自己的
 package import：`without_message` 只留類別名稱，出錯的位置只記在自己的 log 裡（經過 temporalio 的
-`activity.logger`，在 activity 裡它在行尾加上 activity 的識別），`run_in_thread` 在 thread 裡呼叫，失敗時經過
+`activity.logger`，在 activity 裡它在行尾加上 activity 的識別；這行記在 `temporalio.activity` 這個 logger，把它的
+level 調到 WARNING 以上就看不到這行），`run_in_thread` 在 thread 裡呼叫，失敗時經過
 `without_message`。`per_document.py` 的儲存與 `embed` 經過 `run_in_thread`，兩個讀取經過它自己的
 `read_platform`（下面〈一份文件一筆〉）；`per_resource.py` 的 `wiki.held`、`render`（生成的兩次與移除的那次）、
 `summarize`、`wiki.publish` 與 `wiki.remove` 經過 `run_in_thread`，讀內容時它自己接住 `PlatformError`、照原因
@@ -1217,7 +1219,8 @@ def without_message(error: Exception) -> ApplicationError:
     temporalio's own line: it fires once per attempt, and a retry may then succeed. temporalio's
     activity logger adds the activity's identifiers in an activity, nothing outside one. Call it
     after the `except` block, not in it: an exception raised while `error` is handled, a failing
-    log's too, carries `error` along as its context, message and all."""
+    log's too, carries `error` along as its context, message and all; and raise the result
+    `from None`, since the caller may itself be in an `except` block."""
     name = type(error).__name__
     trace = "".join(traceback.format_tb(error.__traceback__))
     activity.logger.warning("step failed: %s\n%s", name, trace)
@@ -1233,7 +1236,7 @@ async def run_in_thread[T](call: Callable[[], T]) -> T:
         return await asyncio.to_thread(call)
     except Exception as error:
         failed = error
-    raise without_message(failed)
+    raise without_message(failed) from None
 ```
 
 不用 Temporal 也一樣：跑 owner 這一步的東西（Temporal，或一個單純的 asyncio 迴圈）通常會把漏出去的例外的訊息記在
@@ -1260,8 +1263,8 @@ continue-as-new；`per_resource.py` 每次 continue-as-new 之前等正在跑的
 這個做法。`per_resource.py` 也不限制同時在跑的變更，而每個 Workflow Execution 的 pending Activity 有上限
 （「Default limit: 2,000 pending Activities」）：「When a Command would exceed a limit, the Workflow Task fails and
 is retried.」（[Temporal：Workflow Task errors](https://docs.temporal.io/references/workflow-task-errors)）。#465
-之前照抄 `per_resource.py` 的團隊，要自己限制同時在跑的變更，並用 `fetch_history` 量自己的 run 一輪有幾個
-事件，再定 `rounds`。
+之前照抄任一個範例的團隊，用 `fetch_history` 量自己的 run 一輪有幾個事件，再定 `rounds`；照抄 `per_resource.py`
+的團隊，還要自己限制同時在跑的變更。
 
 ### 一份文件一筆
 

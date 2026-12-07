@@ -191,7 +191,7 @@ class WikiActivities:
                 failed_reads.setdefault(read.reason, []).append(t.work)
                 continue
             if isinstance(read, Exception):
-                raise without_message(read)
+                raise without_message(read) from None
             text = await run_in_thread(lambda body=read: summarize(body))  # off the event loop
             if text is None:
                 unreadable.append(t.work)

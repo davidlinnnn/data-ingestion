@@ -99,8 +99,8 @@ async def read_platform[T](call: Callable[[], Awaitable[T]]) -> T:
     except Exception as error:
         failed = error  # raised after the block (failures.py)
     if isinstance(failed, PlatformError):  # codes only: no message and no cause the platform wrote
-        raise ApplicationError(f"{failed.status} {failed.reason}", failed.reason)
-    raise without_message(failed)
+        raise ApplicationError(f"{failed.status} {failed.reason}", failed.reason) from None
+    raise without_message(failed) from None
 
 
 def embed(text: str) -> list[float]:

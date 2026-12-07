@@ -7,6 +7,7 @@ import asyncio
 import logging
 import re
 import threading
+import traceback
 import uuid
 from collections.abc import Awaitable, Callable, Sequence
 from concurrent.futures import ThreadPoolExecutor
@@ -14,7 +15,9 @@ from pathlib import Path
 
 import pytest
 from temporalio import activity
+from temporalio.api.failure.v1 import Failure
 from temporalio.client import Client, WorkflowHandle
+from temporalio.converter import DefaultFailureConverter, default
 from temporalio.exceptions import ApplicationError
 from temporalio.worker import Worker
 
@@ -27,6 +30,7 @@ from examples.per_document import (
     IndexDocuments,
     IndexRun,
     embed,
+    read_platform,
 )
 from examples.per_resource import (
     Batching,
@@ -245,6 +249,44 @@ async def test_a_failure_while_logging_one_chains_nothing_of_it(client, caplog, 
     assert b"the log is down" in seen and CANARY.encode() not in seen
     assert fake.reasons == ["STEP_FAILED"]
     assert lines(caplog, "Completing activity as failed") and CANARY not in logged(caplog)
+
+
+async def unavailable():
+    raise PlatformError(503, "STORAGE_UNAVAILABLE", "Storage did not answer.", None)
+
+
+async def unparsable():
+    raise ValueError("unparsable")
+
+
+async def content_fails():
+    fake = Failures("content")
+    fake.publish("d1", "r1", "crv-1", b"one")
+    await WikiActivities(fake, Wiki()).generate("r1", [Taken(w, 0.0) for w in await fake.take()])
+
+
+STEPS_AFTER_A_BLOCK = {
+    "run_in_thread": lambda: run_in_thread(lambda: 1 / 0),
+    "read_platform-PlatformError": lambda: read_platform(unavailable),
+    "read_platform-other": lambda: read_platform(unparsable),
+    "per_resource-content": content_fails,
+}
+
+
+@pytest.mark.parametrize("step", STEPS_AFTER_A_BLOCK)
+async def test_a_failure_raised_in_the_callers_own_except_block_chains_nothing_of_it(caplog, step):
+    """A copy may call the helper while its own `except` handles an error that quotes content:
+    the failure temporalio records has no cause, and what its log line prints holds none of it."""
+    caplog.set_level(logging.DEBUG)
+    try:
+        raise ValueError(f"cannot parse {CANARY}")
+    except ValueError:
+        with pytest.raises(ApplicationError) as raised:
+            await STEPS_AFTER_A_BLOCK[step]()
+    failure = Failure()
+    DefaultFailureConverter().to_failure(raised.value, default().payload_converter, failure)
+    assert not failure.HasField("cause")
+    assert CANARY not in "".join(traceback.format_exception(raised.value)) + logged(caplog)
 
 
 def test_a_failure_outside_an_activity_is_logged_without_an_activitys_identifiers(caplog):

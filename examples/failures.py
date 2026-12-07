@@ -17,7 +17,8 @@ def without_message(error: Exception) -> ApplicationError:
     temporalio's own line: it fires once per attempt, and a retry may then succeed. temporalio's
     activity logger adds the activity's identifiers in an activity, nothing outside one. Call it
     after the `except` block, not in it: an exception raised while `error` is handled, a failing
-    log's too, carries `error` along as its context, message and all."""
+    log's too, carries `error` along as its context, message and all; and raise the result
+    `from None`, since the caller may itself be in an `except` block."""
     name = type(error).__name__
     trace = "".join(traceback.format_tb(error.__traceback__))
     activity.logger.warning("step failed: %s\n%s", name, trace)
@@ -33,4 +34,4 @@ async def run_in_thread[T](call: Callable[[], T]) -> T:
         return await asyncio.to_thread(call)
     except Exception as error:
         failed = error
-    raise without_message(failed)
+    raise without_message(failed) from None
