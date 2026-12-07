@@ -685,7 +685,7 @@ happens to the Document afterwards shows on the Document (§5.6).
   the projections that serve it are `served` from the start, and it usually
   settles when canonical processing succeeds.
 - A `cancelled` request shows the rows as they stood when the deletion was
-  recorded (one an earlier image deleted: at the settle that records it, §13).
+  recorded (one an earlier image deleted shows none, §13).
 - All rows `skipped` is `succeeded`: canonical processing produced the
   Canonical content, and each row says why its projection holds nothing.
 
@@ -2652,6 +2652,9 @@ declaration with a lower integer than the last applied is `409`
      when its canonical processing succeeds, except one that fails after the
      deletion, which shows `failed` with its stored error (a queued one the
      deletion ended shows `failed` with `DOCUMENT_DELETED`, as before #332).
+     A request recorded `cancelled` so shows no rows: those of the deletion's
+     moment cannot be read back, since a removal acknowledged after it clears
+     what was served.
 
   So a database at the build of #433 or later takes 0003, then the image; one
   from the build of #415 to before #433 takes 0002, 0003, then the image; one

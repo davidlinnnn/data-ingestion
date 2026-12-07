@@ -729,3 +729,34 @@ async def test_a_name_an_earlier_images_profile_change_dropped_leaves_the_reques
         "SELECT projections FROM request WHERE request_id = %s", (request_id,)
     )
     assert await cursor.fetchone() == ([{"projection": "retrieval"}],)
+
+
+async def test_a_request_an_earlier_image_deleted_settles_cancelled_with_no_rows(
+    api, conn, monkeypatch
+):
+    """The rows as they stood at such a deletion cannot be read back: the removal may already be
+    acknowledged, which clears what was served. The request is recorded `cancelled` at the
+    deletion with no rows (§13), not with rows read after it."""
+    await profile(conn, "retrieval", "wiki")
+    uid, srv = await document(conn)
+    request_id = await succeeded(conn, uid, srv)
+    await worked(api, "retrieval")
+
+    async def without_cancel(*_: object) -> int:  # the image before #332's deletion
+        return 0
+
+    cancel = kp_shown.cancel
+    monkeypatch.setattr(kp_shown, "cancel", without_cancel)
+    assert await deletion.delete(
+        conn, tenant_id="t1", source_id="s1", document_id="A", trace_id="t"
+    )
+    monkeypatch.setattr(kp_shown, "cancel", cancel)
+    await worked(api, "retrieval")  # the removal acknowledged
+    await status.refresh(conn, [uid])
+
+    cursor = await conn.execute(
+        "SELECT r.final_state, r.final_at = d.deleted_at, r.projections"
+        " FROM request r JOIN document d USING (document_uid) WHERE r.request_id = %s",
+        (request_id,),
+    )
+    assert await cursor.fetchone() == ("cancelled", True, [])

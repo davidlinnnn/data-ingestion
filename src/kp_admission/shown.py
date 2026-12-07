@@ -175,7 +175,7 @@ async def settle(conn: AsyncConnection, document_uid: str, now: datetime, point:
     """Settles each of the Document's requests waiting for projections whose rows are all final
     (§5.5 Settling): records `succeeded`, `now` and the rows as shown, which change no more.
     Two cases come first. A request of a Document whose deletion is recorded (by an image
-    without `cancel`, §13) is recorded `cancelled` at the deletion, with its rows as read now. A
+    without `cancel`, §13) is recorded `cancelled` at the deletion, with no rows. A
     success that formed no Canonical Revision is recorded `failed` at its end, with no rows.
     Then it drops from the recorded projections each one the Source's profile no longer names:
     a profile change of this image drops them itself (knowledge_profile.set_profile, which waits
@@ -186,12 +186,11 @@ async def settle(conn: AsyncConnection, document_uid: str, now: datetime, point:
     cursor = conn.cursor(row_factory=dict_row)
     settled = 0
     for r in await (await cursor.execute(_SETTLE, (document_uid,))).fetchall():
-        if r["deleted_at"]:  # deleted by an image without cancel (§13): as cancel would have
-            shown = await _rows(
-                conn, document_uid, r["source_revision_id"], r["projections"], r["required"], now
-            )
+        # Deleted by an image without cancel (§13). No rows: those of the deletion's moment
+        # cannot be read back, as an acknowledged removal clears what was served.
+        if r["deleted_at"]:
             await _final(conn, r["request_id"], document_uid, "cancelled", r["deleted_at"],
-                         shown, point)  # fmt: skip
+                         [], point)  # fmt: skip
             settled += 1
             continue
         if not r["formed"]:
