@@ -236,6 +236,26 @@ async def test_a_late_done_of_an_earlier_seq_never_let_through_is_ignored_not_re
     assert await handoff.done([old]) == []
 
 
+async def test_a_content_read_that_fails_is_reported_failed_with_its_own_reason(
+    handoff, source, clock
+):
+    """§7.4 Reports (#433): the owner reports a failed read `failed` with the read's own
+    reason; the record comes back after the retry interval."""
+    await source.publish("d1", "r1", "crv-1", b"x")
+    [work] = await handoff.take()
+    await source.lose("d1", "crv-1")
+    assert work.canonical_revision_id
+    with pytest.raises(PlatformError) as lost:
+        await handoff.content(work.uid, work.canonical_revision_id)
+    assert (lost.value.status, lost.value.reason) == (503, "CONTENT_MISSING")
+    assert await handoff.failed([work], lost.value.reason) == []
+    source.expect_fake_view("d1", "r1", Row("failed", reason="CONTENT_MISSING"))
+    clock.now += RETRY - 1
+    assert await handoff.take() == []
+    clock.now += 1
+    assert source.owed(await handoff.take()) == [("d1", Kind.UPDATE, "crv-1")]
+
+
 async def test_a_failure_of_a_superseded_revision_does_not_delay_the_new_one(handoff, source):
     await source.publish("d1", "r1", "crv-1", b"x")
     [old] = await handoff.take()

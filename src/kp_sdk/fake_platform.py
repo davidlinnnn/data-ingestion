@@ -162,6 +162,14 @@ class FakePlatform:
                 if entry_uid == uid:
                     self._raise(r, None, Kind.UPDATE, now)
 
+    def lose(self, uid: str, canonical_revision_id: str) -> None:
+        """Storage lost the revision's content (§5.9): its content and artifact reads raise
+        PlatformError(503, "CONTENT_MISSING"), as the platform's do."""
+        with self._lock:
+            self._bodies.pop((uid, canonical_revision_id), None)
+            for key in [k for k in self._artifacts if k[:2] == (uid, canonical_revision_id)]:
+                del self._artifacts[key]
+
     def status(self, uid: str, resource_id: str) -> Row:
         """The record as a Source sees it: its last acknowledgement whatever its generation,
         then its offer and its last failure."""

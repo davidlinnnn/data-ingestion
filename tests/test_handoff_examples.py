@@ -100,15 +100,15 @@ class Reads(FakePlatform):
 
     def __init__(self, clock: Clock) -> None:
         super().__init__(wait=WAIT, now=clock)
-        self.content_reads, self.lose = 0, 1
+        self.content_reads, self.dones_lost = 0, 1
 
     async def content(self, uid: str, canonical_revision_id: str):
         self.content_reads += 1
         return await super().content(uid, canonical_revision_id)
 
     async def done(self, works: Sequence[Work]) -> list[Refused]:
-        if self.lose and works:
-            self.lose -= 1
+        if self.dones_lost and works:
+            self.dones_lost -= 1
             raise ConnectionError("the worker died before the report")
         return await super().done(works)
 
@@ -132,7 +132,7 @@ async def test_a_document_offered_again_costs_one_read_of_the_owners_store():
 
 async def test_a_redo_is_not_skipped_though_the_store_holds_that_revision():
     fake, index = Reads(Clock()), Index()
-    fake.lose = 0
+    fake.dones_lost = 0
     owner = IndexActivities(fake, index)
     fake.publish("d1", "r1", "crv-1", b"one")
     await owner.write((await fake.take())[0])
