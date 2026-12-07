@@ -851,7 +851,7 @@ item 被拒的原因（`error.reason`）。「階段」是它出現在宣告還�
 
 ### 5.6 API 參考：每個呼叫的欄位
 
-第 5.2 節照順序說明怎麼用，這一節用來查表。內容依規格 §4、§5；回應的欄位另外對 `dev` 上的 `api` 實際跑過一次核對（2026-11-20，真的資料庫與物件儲存）。規格是契約，兩者不一致時以規格為準。
+第 5.2 節照順序說明怎麼用，這一節用來查表。內容依規格 §4、§5；第 5 節的 JSON 範例由測試對真正的路由核對（[驗證紀錄](../validation/335/README.md)）。規格是契約，兩者不一致時以規格為準。
 
 **通則**
 
@@ -861,7 +861,7 @@ item 被拒的原因（`error.reason`）。「階段」是它出現在宣告還�
 | 格式 | request 與回應的 body 是 JSON（上傳除外），欄位用 snake_case |
 | 時間 | UTC 的 RFC 3339 字串，例如 `2026-11-20T08:02:00Z`；小數秒的位數不固定 |
 | ID | `bat_…`、`req_…`、`doc_…`、`srv_…` 是不透明的字串，不要解析 |
-| 沒有值的欄位 | 宣告、finalize 與 batch 的回應裡，沒有值的欄位不出現；request 與 document 的回應裡是 `null` |
+| 沒有值的欄位 | 宣告、finalize 與 batch 的回應裡，沒有值的欄位不出現；request、文件與清單的回應裡是 `null`（刪除的 request 的列除外：只有 `projection` 與 `state`） |
 | 不認得的欄位 | 略過。之後的版本可能新增欄位 |
 | 追蹤 | 每個回應帶 `X-Trace-Id` header。可以自己送 `traceparent` header（W3C Trace Context），平台沿用它的 trace id |
 | 分頁 | `page_size`、`page_token`、`next_page_token`（AIP-158）。`next_page_token` 是空字串，表示這是最後一頁 |
@@ -915,7 +915,7 @@ item 被拒的原因（`error.reason`）。「階段」是它出現在宣告還�
 | `status` | 字串 | 一定有 | `declared`、`unchanged`、`queued`、`rejected`（第 5.2 節） |
 | `uploads` | 陣列 | `declared` | 要上傳的檔案，每筆有 `path`、`method`（固定是 `PUT`）與 `url`。只列和上一版不同的檔案 |
 | `carried_over` | 字串的陣列 | `declared` | 和上一版相同、不用上傳的檔案的 `path` |
-| `request_id` | 字串 | `queued` | 已經在處理同樣內容的 request，或平台失敗後重新排入的 request |
+| `request_id` | 字串 | `queued`、`unchanged` | `queued`：已經在處理同樣內容的 request，或平台失敗後重新排入的 request。`unchanged`：那一版最新的 request（不算平台的重刷與重做），用來追蹤它；那一版沒有這種 request 時不出現。宣告的回應不帶 `source_revision_id` |
 | `error` | 物件 | `rejected` | `reason` 與 `message`；原因見第 5.3 節 |
 
 整個 request 的失敗：`400 INVALID_ARGUMENT`、`400 TOO_MANY_ITEMS`、`401`、`403`、`422 ALL_ITEMS_REJECTED`（不建立 batch；body 的 `items` 列出每個 item 的結果）、`422 IDEMPOTENCY_KEY_REUSED`、`429 RATE_LIMITED`、`503`（`ADMISSION_PAUSED`、`AUTHZ_UNAVAILABLE`、`UNAVAILABLE`）。`429` 與 `503` 不會記在 `Idempotency-Key` 底下，用同一個 key 重試即可；`422 ALL_ITEMS_REJECTED` 會，同一個 key 與 body 再送一次拿到同樣的 `422`。
@@ -948,7 +948,7 @@ item 被拒的原因（`error.reason`）。「階段」是它出現在宣告還�
 
 | 結果 | 回應 |
 |---|---|
-| 至少一個 item 沒有被拒 | `202`；受理的 item 帶 `request_id`，內容已是最新版的是 `unchanged`，被拒的帶 `error` |
+| 至少一個 item 沒有被拒 | `202`；受理的 item 帶 `request_id` 與 `source_revision_id`；內容已是最新版的是 `unchanged`，也帶這兩個；被拒的帶 `error` |
 | 每個 item 都被拒（例如唯一的 item 少了檔案） | `422 ALL_ITEMS_REJECTED`，body 的 `items` 列出每個 item 的 `error`。batch 已經結束，修正後要重新宣告 |
 | batch 已過期 | `409 BATCH_EXPIRED` |
 | storage 無法確認檔案是否就位，或授權服務、資料庫沒有回應 | `503`；batch 維持 `open`，稍後重試 |
@@ -967,9 +967,9 @@ item 被拒的原因（`error.reason`）。「階段」是它出現在宣告還�
 | `items` | 陣列 | 每個 item 一筆，見下表。一個 batch 最多 50 個 item，一次回完 |
 | `next_page_token` | 字串 | 空字串 |
 
-`items` 的每一筆：`index`、`document_id`（和宣告的回應相同：含 U+0000 或單獨的 surrogate 而被拒的 item 是空字串）、`document_uid`（被拒的 item 可能沒有）、`status`、`request_id` 與 `source_revision_id`（受理的 item 才有）、`error`（被拒的 item 才有）。
+`items` 的每一筆：`index`、`document_id`（和宣告的回應相同：含 U+0000 或單獨的 surrogate 而被拒的 item 是空字串）、`document_uid`（被拒的 item 可能沒有）、`status`、`request_id` 與 `source_revision_id`（受理的 item 與 `unchanged` 的 item 才有；`unchanged` 的是它跟著的那一版與 request）、`error`（被拒的 item 才有）。
 
-`status` 的值：還沒 finalize 是 `declared`；沒 finalize 就過期是 `expired`；宣告或 finalize 時定案的是 `unchanged`、`rejected`；受理之後跟著 request 走，依序是 `queued`、`processing`、`succeeded` 或 `failed`。
+`status` 的值：還沒 finalize 是 `declared`；沒 finalize 就過期是 `expired`；宣告或 finalize 時定案的是 `unchanged`、`rejected`；受理之後跟著 request 顯示的 `state`：`queued`、`processing`（request 結束之前，包括在等讀取端的時候），最後是 `succeeded`、`failed` 或 `cancelled`。
 
 **查 request：`GET /v1/requests/{request_id}`**
 
@@ -979,17 +979,20 @@ item 被拒的原因（`error.reason`）。「階段」是它出現在宣告還�
 |---|---|---|
 | `request_id` | 字串 | |
 | `kind` | 字串 | `process`（處理一個版本）或 `delete`（刪除） |
-| `state` | 字串 | `process`：`queued`、`processing`、`succeeded`、`failed`。`delete`（#334 起）：`processing`（已刪除，讀取端可能還查得到）、`succeeded`（各讀取端已清除）。不認得的值當成還沒 `succeeded` |
+| `state` | 字串 | `process`：`queued`、`processing`、`succeeded`、`failed`、`cancelled`。`delete`：`processing`（刪除已記下，讀取端可能還查得到）、`succeeded`（刪除判定完成）。`succeeded`、`failed`、`cancelled` 顯示之後不再改變。不認得的值當成還沒結束 |
+| `phase` | 字串或 `null` | `processing` 的 `process` request 才有：`canonical`（canonical processing 進行中）或 `projections`（Canonical 內容已形成，在等讀取端）。其他時候是 `null` |
 | `document_id`、`document_uid` | 字串 | 這個 request 屬於哪份文件 |
-| `source_revision_id` | 字串 | 處理的是哪個版本 |
+| `source_revision_id`、`source_version` | 字串或 `null` | 處理的是哪個版本；`source_version` 是那一版目前記下的版本（第 5.2 節）。刪除的 request 是 `null` |
 | `initiator` | 字串 | `source`：Source 的提交。`operator`：平台的掃描重跑還沒有結果的內容。`platform`：平台因為處理方法更新或作廢而重做（規格 §9） |
 | `retry_of` | 字串或 `null` | 平台失敗後重新排入時，前一個失敗的 `request_id` |
-| `batch_id` | 字串或 `null` | 建立這個 request 的 batch |
+| `retried_by` | 字串或 `null` | 同一個版本的下一個 `process` request：Source 的重送或平台掃描的重跑，不算平台的重做。沒有時是 `null` |
+| `batch_id` | 字串或 `null` | 建立這個 request 的 batch；刪除的 request 是 `null` |
 | `created_at`、`updated_at` | 時間 | |
-| `terminal_at` | 時間或 `null` | 結束的時間；還沒結束是 `null` |
-| `error` | 物件或 `null` | 失敗時才有，見下表 |
+| `terminal_at` | 時間或 `null` | 顯示最後的狀態的時刻：`failed` 是 canonical processing 結束的時間，`succeeded` 是平台判定它完成的時間，`cancelled` 是刪除記下的時間。之前是 `null` |
+| `error` | 物件或 `null` | request 自己的錯誤：為什麼 `failed`，或是什麼卡住了它（`PROGRESS_STALLED`、`DELETION_STALLED`）。`succeeded` 與 `cancelled` 沒有。見下表 |
+| `projections` | 陣列 | 每個讀取端一列（第 5.2 節）。`process` 的列有 `projection`、`state`（`served`、`skipped`、`failed`、`waiting`）、`error` 與 `details`（讀取端最後回報的階段與進度，只給顯示用）；canonical processing 成功之前與 `failed` 的 request 是空的。`delete` 的列只有 `projection` 與 `state`（`waiting`、`removed`） |
 | `trace_id` | 字串 | 建立這個 request 的那次呼叫的 trace id |
-| `details` | 物件或 `null` | 處理端最後回報的位置（`attempt_id`、`seq`、`stage`、`progress`）。給平台除錯用，不要拿來判斷狀態 |
+| `details` | 物件或 `null` | canonical processing 最後回報的位置（`attempt_id`、`seq`、`stage`、`progress`）。給平台除錯用，不要拿來判斷狀態 |
 
 `error` 的欄位：
 
@@ -997,17 +1000,17 @@ item 被拒的原因（`error.reason`）。「階段」是它出現在宣告還�
 |---|---|---|
 | `domain` | 字串 | 哪個元件回報的，例如 `kp-canonicalization` |
 | `reason` | 字串 | 原因代碼，例如 `PASSWORD_REQUIRED`。由處理端定義，之後會增加，本文不列清單；程式決定下一步只看 `metadata.cause` |
-| `message` | 字串 | 英文說明。平台原因的失敗是固定的一句話 |
+| `message` | 字串 | 英文說明。`metadata.cause` 不是 `source` 時是平台固定的一句話 |
 | `retryable` | 布林 | 同一個處理方法版本重試有沒有可能成功。`false` 的平台原因失敗，平台在下一次採用新版本後才重跑，相同內容的重送回 `unchanged`；Source 要不要修正內容看 `metadata.cause` |
 | `metadata` | 物件 | `cause` 是 `source` 表示要 Source 修正內容。其他值、沒有 `cause` 或沒有 `metadata`，都當成平台這一側的原因。其他的 key 給平台用 |
 | `support_ref` | 字串 | 回報問題時附上，平台用它找到那一次執行。不一定有 |
 | `occurred_at` | 時間 | 不一定有 |
 
-`404`：request 不存在、屬於別的 Source，或結束已滿 30 天。
+讀取端那一列的 `error` 只有 `domain`、`reason`、`message`、`retryable`、`metadata.cause` 與 `occurred_at`。
 
-**查文件：`GET /v1/documents/{document_id}`**
+`404`：request 不存在、屬於別的 Source，或顯示 `succeeded`、`failed`、`cancelled` 已滿 30 天（刪除的 request 從刪除判定完成算起）。
 
-**2026-12-08（#333）起**，`GET /v1/documents/{document_id}` 只回紀錄，狀態在 `GET /v1/documents/{document_id}/status`（規格 §5.6）；下面查文件與列出文件的表是改之前的，由 #335 改寫。
+**查文件的紀錄：`GET /v1/documents/{document_id}`**
 
 需要 `submit`。回應 `200`：
 
@@ -1016,17 +1019,28 @@ item 被拒的原因（`error.reason`）。「階段」是它出現在宣告還�
 | `document_id` | 字串 | Source 自己的文件代號 |
 | `document_uid` | 字串 | 平台給這份文件的 ID |
 | `resource_id` | 字串 | 文件所在的 Resource，值是 Source 登記的 key |
-| `title`、`source_url` | 字串或 `null` | 宣告時給的目錄資訊 |
-| `metadata` | 物件或 `null` | 宣告時給的 `metadata`，以存下的形式讀回：數字與 key 的順序見第 5.2 節 |
-| `readiness` | 字串 | `not_ready`、`ready_stale`、`ready`、`deleted`（第 5.2 節） |
-| `since` | 時間 | `readiness` 從什麼時候開始是現在這個值。刪除的文件是刪除的時間；還沒變過的是文件建立的時間 |
-| `latest` | 物件 | 最後受理的版本：`source_revision_id`、`source_version`，以及它最新的 `request_id`（不算平台的重刷與重做，`initiator: platform`）。同樣的檔案用較大的 `source_version` 再送，`source_version` 會變成新的版本，`source_revision_id` 不變 |
-| `serving` | 陣列 | 每個讀取端在提供哪一版，每筆有 `projection`、`state`（`ready`、`stale`）、`source_revision_id`、`source_version`。`source_version` 是那一版目前記下的版本，所以 `source_revision_id` 和 `latest` 的相同時，讀取端提供的就是最新的內容。沒有在提供這份文件的讀取端不列出 |
-| `attention` | 陣列 | 需要有人處理的事，每筆有 `kind`、`action_owner`、`source_version`（最新版記下的版本）、`message`、`since`；`processing_failed`、`progress_stalled` 另外帶 `track`，一律是 `canonical`。沒有就是空陣列 |
-| `deleted_at` | 時間或 `null` | 刪除的時間 |
-| `details` | 物件或 `null` | 給平台用，不要拿來判斷狀態。目前的 Canonical Revision 是較舊的處理方法版本做的時候是 `{"method_version_lag": {"canonical_revision_id", "processing_profile_version", "adopted_version"}}`，其他時候是 `null`。不影響 `readiness` 與 `attention` |
+| `title`、`source_url` | 字串或 `null` | 目前的目錄資訊；刪除記下之後是 `null` |
+| `metadata` | 物件或 `null` | 宣告時給的 `metadata`，以存下的形式讀回：數字與 key 的順序見第 5.2 節。刪除記下之後是 `null` |
+| `readiness` | 字串 | 第 5.2 節的七個值之一 |
 
-文件刪除後又提交同一個 `document_id` 時，回的是現存的那一份；全部都刪除時，回最後刪除、還查得到的那一份，`readiness` 是 `deleting` 或 `deleted`。`404`：這個 Source 沒有這份文件。
+**查文件的狀態：`GET /v1/documents/{document_id}/status`**
+
+需要 `submit`。回應 `200`：
+
+| 欄位 | 型別 | 說明 |
+|---|---|---|
+| `document_id`、`document_uid` | 字串 | |
+| `readiness` | 字串 | 和紀錄的相同 |
+| `since` | 時間 | 平台最後一次記下 `readiness` 改變的時刻；沒變過是文件建立的時間。`deleted` 是刪除判定完成的時間 |
+| `canonical` | 物件或 `null` | 目前的 Canonical Revision：`state`（`not_ready`：還沒有；`ready`：是最新版的；`stale`：是較舊的版本的）、`source_version`、`canonical_revision_id`（`not_ready` 時這兩個是 `null`）。刪除記下之後整個是 `null`，內容不再讀得到 |
+| `serving` | 陣列 | Source 現在要求的每個讀取端一列：`projection`、`state`（`not_ready`：沒有提供任何版本；`ready`：提供最新版；`stale`：提供較舊的版本）、`source_version`（它提供的那一版目前記下的版本；`not_ready` 時是 `null`）。刪除記下之後是空的 |
+| `latest` | 物件或 `null` | 最後受理的版本與它最新的 request（不算平台的重刷與重做，`initiator: platform`）：`source_version`、`request_id`，以及那個 request 的 `state`、`phase`、`error`，和查 request 看到的相同。它不是目前的 Canonical Revision。刪除記下之後是 `null` |
+| `deletion` | 物件或 `null` | 刪除記下之前是 `null`。之後是刪除的 request 的摘要：`request_id`、`state`（`processing`、`succeeded`）、`requested_at`（刪除記下的時間）、`held_by`（還可能持有這份文件的讀取端）、`purge_at`（`requested_at` 後 30 天，平台清除自己保存的這份文件）、`error`（刪除的 request 的錯誤） |
+| `details` | 物件或 `null` | 給平台用，不要拿來判斷狀態。目前的 Canonical Revision 是較舊的處理方法版本做的時候是 `{"method_version_lag": {"canonical_revision_id", "processing_profile_version", "adopted_version"}}`，其他時候是 `null`。不影響 `readiness` 與任何錯誤 |
+
+狀態沒有自己的錯誤：`latest.error` 與 `deletion.error` 是 request 的錯誤，讀取端的問題在那個 request 的列上。
+
+兩個路由回同一份文件：文件刪除後又提交同一個 `document_id` 時，回的是現存的那一份；全部都刪除時，回最後刪除、還查得到的那一份，`readiness` 是 `deleting` 或 `deleted`。刪除判定完成滿 30 天的那一份不再查得到。`404`：這個 Source 沒有這份文件。
 
 **列出文件：`GET /v1/documents`**
 
@@ -1035,8 +1049,9 @@ item 被拒的原因（`error.reason`）。「階段」是它出現在宣告還�
 | query 參數 | 必填 | 說明 |
 |---|---|---|
 | `resource_id` | 否 | 只列這個 Resource（key）裡的文件 |
-| `readiness` | 否 | 只列這個 `readiness` 的文件；值不合法回 `400` |
+| `readiness` | 否 | 只列這些 `readiness` 的文件：一個值，或用逗號分隔的幾個，例如 `not_ready,canonical_ready`；值不合法回 `400` |
 | `projection` | 否 | 只列這個讀取端正在提供的文件 |
+| `needs_source_action` | 否 | `true` 只列要 Source 處理的文件，`false` 只列其他的 |
 | `page_size` | 否 | 省略、`0` 或超過 1000 時是 1000 |
 | `page_token` | 否 | 上一頁的 `next_page_token`；不是這個列表給的值回 `400` |
 
@@ -1044,15 +1059,16 @@ item 被拒的原因（`error.reason`）。「階段」是它出現在宣告還�
 
 | 欄位 | 型別 | 說明 |
 |---|---|---|
-| `documents` | 陣列 | 每筆有 `document_id`、`document_uid`、`latest.source_version`、`readiness`、`metadata`（和查文件的 `metadata` 相同）。依 `document_id` 排序 |
+| `documents` | 陣列 | 每筆有 `document_id`、`document_uid`、`readiness`、`since`、`latest`（和文件狀態的相同；刪除記下之後是 `null`）、`needs_source_action`、`metadata`（和紀錄的相同）。依 `document_id` 排序，同一個 `document_id` 再依 `document_uid` |
 | `next_page_token` | 字串 | 空字串表示最後一頁 |
 
+- `needs_source_action` 是 `true`：`latest` 的 request 帶 `metadata.cause` 是 `source` 的錯誤，在它自己的 `error` 或它某一列的 `error`（被拒的檔案，或讀取端因為 Source 改得了的原因不寫這份文件）。它一直是 `true`，直到 Source 下一次提交這份文件；刪除記下之後是 `false`。要提醒 Source 時用它，不要用「不是 `ready`」：Source 加一個讀取端，每份文件都會變成 `partially_ready`。
 - 刪除還在清理中的文件（`deleting`）與清理完成未滿 30 天的文件（`deleted`）也會列出；用它和自己的清單對帳。
-- `readiness` 與 `projection` 是讀完一頁之後才篩選的，所以一頁可能少於 `page_size` 筆，甚至是空的，後面卻還有。要一直讀到 `next_page_token` 是空字串，只讀第一頁會漏資料。
+- `readiness`、`projection` 與 `needs_source_action` 是讀完一頁之後才篩選的，所以一頁可能少於 `page_size` 筆，甚至是空的，後面卻還有。要一直讀到 `next_page_token` 是空字串，只讀第一頁會漏資料。
 
 **刪除文件：`DELETE /v1/documents/{document_id}`**
 
-回 `202` 與 `{ "request_id": "req_…", "kind": "delete", "state": "processing" }`，要 `submit` 權限。刪除在這次呼叫的 transaction 裡記下；重複呼叫回同一個 request 與它當下的 `state`，直到刪除判定完成滿 30 天（還沒判定的一直回）；之後，以及這個 Source 沒有這份文件時，回 `404`（規格 §5.8、§8）。之後再提交同一個 `document_id` 是新的一份文件，這時再呼叫 `DELETE` 會刪除這份新的：逾時後重試刪除，要在重新宣告之前。
+回 `202` 與 `{ "request_id": "req_…", "kind": "delete", "state": "processing" }`，要 `submit` 權限。刪除在這次呼叫的 transaction 裡記下；重複呼叫回同一個 request 與它當下的 `state`，直到刪除判定完成滿 30 天（還沒判定的一直回）；之後，以及這個 Source 沒有這份文件時，回 `404`（規格 §5.8、§8）。之後再提交同一個 `document_id` 是新的一份文件，這時再呼叫 `DELETE` 會刪除這份新的：逾時後重試刪除，要在重新宣告之前。`DELETION_STALLED` 由平台處理，Source 不用做事（第 5.2 節「刪除」）。
 
 ## 6. 部署與維運需求
 
