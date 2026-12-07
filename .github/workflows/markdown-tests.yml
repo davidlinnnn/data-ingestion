@@ -1,0 +1,35 @@
+# Runs the tests that read Markdown on every pull request that changes Markdown. code-checks
+# skips a Markdown-only change, so without this a guide or specification edit that breaks one of
+# them (tests/test_handoff_examples.py compares the owner guide's code with examples/;
+# tests/test_figure_types.py compares the canonical content specification with the prompts)
+# stayed unseen until the next code change. A test that starts to read Markdown is added below.
+name: markdown-tests
+
+on:
+  pull_request:
+    paths:
+      - "**/*.md"
+
+permissions:
+  contents: read
+
+jobs:
+  markdown-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.11.14"
+          enable-cache: true
+
+      - name: Install
+        run: uv sync --frozen
+
+      - name: Tests that read Markdown
+        run: >
+          uv run pytest -q
+          tests/test_handoff_examples.py::test_the_owner_guides_code_is_the_code_ci_runs
+          tests/test_figure_types.py
