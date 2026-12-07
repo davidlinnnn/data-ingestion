@@ -139,7 +139,8 @@ class Breaking(Index):
 
 class Failures(FakePlatform):
     """Records each `failed` report's reason; with `at` "read", its fields read fails with an
-    error that quotes a title (no client of ours does; another one may)."""
+    error that quotes a title, with "content" its content read with one that quotes the text (no
+    client of ours does; another one may)."""
 
     def __init__(self, at: str) -> None:
         super().__init__(wait=WAIT, now=Clock())
@@ -150,6 +151,11 @@ class Failures(FakePlatform):
         if self.at == "read":
             raise ValueError(f"unexpected title T-{CANARY}")
         return await super().document_fields(uid)
+
+    async def content(self, uid: str, canonical_revision_id: str):
+        if self.at == "content":
+            raise ValueError(f"unexpected text d1 {CANARY}")
+        return await super().content(uid, canonical_revision_id)
 
     async def failed(self, works: Sequence[Work], reason: str) -> list[Refused]:
         self.reasons.append(reason)
@@ -483,19 +489,27 @@ class BreakingWiki(Wiki):
         if name == self.at:
             raise RuntimeError(f"cannot use the text 'd1 {CANARY}'")
 
+    def held(self, resource_id: str) -> dict[str, WikiEntry]:
+        self.broken("held")
+        return super().held(resource_id)
+
     def publish(self, *args) -> bool:
         self.broken("publish")
         return super().publish(*args)
 
+    def remove(self, *args) -> bool:
+        self.broken("remove")
+        return super().remove(*args)
 
-@pytest.mark.parametrize("at", ["render", "summarize", "publish"])
+
+@pytest.mark.parametrize("at", ["render", "summarize", "publish", "held", "remove", "content"])
 async def test_a_resource_step_that_fails_puts_no_content_in_the_history_the_logs_or_the_report(
     client, caplog, monkeypatch, at
 ):
     """#459: as #443's test for the per-Document owner. The failure leaves the activity by its
     class name; the owner's own log line says where, with no message."""
     caplog.set_level(logging.DEBUG)
-    fake, wiki = Failures(""), BreakingWiki(at)
+    fake, wiki = Failures("content" if at == "content" else ""), BreakingWiki(at)
     for name in ("render", "summarize"):
         call = getattr(examples.per_resource, name)
 
@@ -505,16 +519,24 @@ async def test_a_resource_step_that_fails_puts_no_content_in_the_history_the_log
 
         monkeypatch.setattr(examples.per_resource, name, breaking)
     fake.publish(MARK, "r1", "crv-1", f"d1 {CANARY}".encode())
+    if at == "remove":  # written first, then removed
+        wiki.at = ""
+        await generate_wiki(client, WikiActivities(fake, wiki), BATCHINGS[1])
+        wiki.at = at
+        fake.delete(MARK)
+        fake.reasons.clear()  # the run's empty UNREADABLE report
     handle = await generate_wiki(client, WikiActivities(fake, wiki), BATCHINGS[1])
     seen, events = await every_run(client, handle)
     failures = [e for e in events if e.HasField("activity_task_failed_event_attributes")]
-    assert failures and b"RuntimeError" in seen  # the failure is recorded: the search can see it
+    error = "ValueError" if at == "content" else "RuntimeError"
+    assert failures and error.encode() in seen  # the failure is recorded: the search can see it
     assert MARK.encode() in seen and CANARY.encode() not in seen
     assert fake.reasons == ["STEP_FAILED"]
     text = logged(caplog)
     assert "Completing activity as failed" in text  # temporalio's own line is among them
     assert CANARY not in text
-    assert re.search(r"line \d+, in broken\b", text), text
+    where = "content" if at == "content" else "broken"
+    assert re.search(rf"line \d+, in {where}\b", text), text
     owner = logging.getLogger("examples.failures")
     assert {r.levelname for r in caplog.records if r.name == owner.name} == {"WARNING"}
     owner.info("leak %s", CANARY)  # the control: the same search finds a planted canary
