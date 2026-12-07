@@ -487,3 +487,63 @@ async def test_a_deletion_not_judged_10_minutes_after_is_deletion_stalled_until_
     }  # fmt: skip
     assert target <= await clock(conn)
     assert (judged["state"], judged["error"], judged_summary["error"]) == ("succeeded", None, None)
+
+
+# ---- deletions an earlier image recorded, and the OpenAPI document (S4) -----------------------
+
+
+async def test_deletions_an_earlier_image_recorded_show_as_section_8_says(api, conn):
+    """§8, §13: an earlier image recorded no rows' names, stored readiness `deleted` at the
+    deletion, and judged with `enforced` and terminal_at only. Its `applied` shows `processing`
+    and `deleting`, rows from the records alone; its `enforced` shows `succeeded` and `deleted`
+    at its terminal_at, with no rows (ADR-0017 point 8)."""
+    await profile(conn, "retrieval")
+    for document_id in "AB":
+        uid, srv = await document(conn, document_id)
+        await accept(conn, uid, srv)
+    await worked(api, "retrieval")
+    applied, enforced = (
+        (await delete(api, "A"))["request_id"],
+        (await delete(api, "B"))["request_id"],
+    )
+    await removed(conn, "doc_s1_B")
+    # As the earlier image wrote them.
+    await conn.execute("UPDATE request SET projections = NULL WHERE kind = 'delete'")
+    await conn.execute("UPDATE document SET readiness = 'deleted' WHERE deleted_at IS NOT NULL")
+    await conn.execute(
+        "UPDATE request SET state = 'enforced', terminal_at = now() + interval '1 minute'"
+        " WHERE request_id = %s",
+        (enforced,),
+    )
+    a, a_status = await shown_request(api, applied), await seen(api, "A")
+    b, b_status = await shown_request(api, enforced), await seen(api, "B")
+
+    assert (a["state"], rows(a), a["terminal_at"]) == (
+        "processing",
+        [("retrieval", "waiting")],
+        None,
+    )
+    assert (a_status["readiness"], a_status["since"]) == (
+        "deleting",
+        a_status["deletion"]["requested_at"],
+    )
+    assert (b["state"], b["projections"]) == ("succeeded", [])
+    assert (b_status["readiness"], b_status["since"]) == ("deleted", b["terminal_at"])
+    assert at(b["terminal_at"]) > at(b_status["deletion"]["requested_at"])
+
+
+async def test_the_openapi_document_names_the_deletion_and_the_delete_answer(api):
+    async with api("s1") as source:
+        document = (await source.get("/openapi.json")).json()
+    schemas = document["components"]["schemas"]
+    status = schemas["DocumentStatus"]["properties"]["deletion"]
+    accepted = document["paths"]["/v1/documents/{document_id}"]["delete"]["responses"]["202"]
+    answer = schemas[accepted["content"]["application/json"]["schema"]["$ref"].rsplit("/", 1)[1]]
+
+    assert status["anyOf"][0]["$ref"].endswith("/Deletion")
+    assert set(schemas["Deletion"]["properties"]) == {
+        "request_id", "state", "requested_at", "held_by", "purge_at", "error",
+    }  # fmt: skip
+    assert schemas["Deletion"]["properties"]["state"]["enum"] == ["processing", "succeeded"]
+    assert set(answer["properties"]) == {"request_id", "kind", "state"}
+    assert answer["properties"]["state"]["enum"] == ["processing", "succeeded"]
