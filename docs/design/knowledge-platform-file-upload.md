@@ -765,7 +765,7 @@ item 被拒的原因（`error.reason`）。「階段」是它出現在宣告還�
 | 欄位 | 型別 | 什麼時候出現 | 說明 |
 |---|---|---|---|
 | `index` | 整數 | 一定有 | 這個 item 在 request 裡的位置，從 0 開始；上傳網址裡的 `{index}` |
-| `document_id` | 字串 | 一定有 | 宣告時給的值；含 U+0000 或單獨的 surrogate 而被拒的 item 是空字串，以 `index` 對應 |
+| `document_id` | 字串 | 一定有 | 宣告時給的值；含 U+0000 或單獨的 surrogate 而被拒的 item 是空字串，Source 以 `index` 對應到自己送的那個 item |
 | `document_uid` | 字串 | 被拒的 item 沒有 | 平台給這份文件的 ID。文件刪除後再提交同一個 `document_id`，會是新的 `document_uid` |
 | `status` | 字串 | 一定有 | `declared`、`unchanged`、`queued`、`rejected`（第 5.2 節） |
 | `uploads` | 陣列 | `declared` | 要上傳的檔案，每筆有 `path`、`method`（固定是 `PUT`）與 `url`。只列和上一版不同的檔案 |
