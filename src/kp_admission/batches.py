@@ -588,7 +588,6 @@ def _valid_metadata(metadata: dict[str, Any] | None) -> bool:
     return (
         len(metadata) <= 50
         and all(_METADATA_KEY.fullmatch(k) for k in metadata)
-        and all(isinstance(v, str) and len(v) <= 512 for v in metadata.values())
         and len(json.dumps(metadata, ensure_ascii=False).encode()) <= 8192
     )
 

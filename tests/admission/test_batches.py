@@ -10,6 +10,7 @@ belong to other tickets (processing outcomes, Source Deletion) are written to th
 
 import asyncio
 import hashlib
+import json
 from datetime import UTC, datetime
 from typing import Any
 
@@ -597,7 +598,7 @@ async def test_malformed_items_are_rejected_one_by_one(platform, api, conn):
         fresh("bad id!"),
         item("two-mains", "1", file("a.pdf", "1", PDF), file("b.pdf", "2", PDF)),
         fresh("big") | {"files": [file("big.pdf", "x", PDF) | {"size": 50 * 2**20 + 1}]},
-        fresh("meta") | {"metadata": {"k": "v" * 513}},
+        fresh("meta") | {"metadata": {"bad key": "v"}},
         fresh("no-resource") | {"resources": None},
         fresh("ok") | {"files": [file("ok.pdf", "ok", PDF) | {"sha256": digest("ok").upper()}]},
         fresh("ok") | {"files": [file("ok.pdf", "x", PDF) | {"size": 50 * 2**20 + 1}]},
@@ -694,6 +695,58 @@ async def test_a_same_content_resend_with_an_over_long_title_changes_nothing(pla
     )
     assert declared.status_code == 422
     assert reasons_of(declared.json()) == ["INVALID_ARGUMENT"]
+
+
+def as_sent(value: Any) -> str:
+    """JSON text that tells 1 from 1.0 and from true, so a comparison checks the types too."""
+    return json.dumps(value, sort_keys=True)
+
+
+async def test_metadata_holds_any_json_value_and_reads_back_as_sent(platform, api, store):
+    """#455: a value is any JSON value, nested objects included, and a nested key any string."""
+    metadata = {
+        "s": "x" * 600,
+        "n": 42,
+        "f": 1.5,
+        "b": True,
+        "z": None,
+        "l": [1, "a", None, [False]],
+        "o": {"": 1, "any key, 中文 😀": {"p": [{"q": None}]}},
+    }
+    async with api() as hr:
+        await submit(hr, store, [A | {"metadata": metadata}])
+        one = (await hr.get("/v1/documents/A")).json()
+        listed = (await hr.get("/v1/documents")).json()["documents"]
+
+    assert as_sent(one["metadata"]) == as_sent(metadata)
+    [entry] = [d for d in listed if d["document_id"] == "A"]
+    assert as_sent(entry["metadata"]) == as_sent(metadata)
+
+
+async def test_metadata_is_at_most_8_kb_whatever_one_value_holds(platform, api):
+    """#455: no limit per value; 8192 bytes in all ('{"k": "' and '"}' are 9 of them)."""
+    items = [
+        fresh("at") | {"metadata": {"k": "x" * 8183}},
+        fresh("over") | {"metadata": {"k": "x" * 8184}},
+    ]
+    async with api() as hr:
+        declared = await hr.post("/v1/batches", json={"items": items})
+
+    assert reasons_of(declared.json()) == [None, "INVALID_ARGUMENT"]
+
+
+async def test_metadata_top_level_keys_keep_their_count_and_format(platform, api):
+    """#455: at most 50 top-level keys of [A-Za-z0-9_.-]{1,64}; a nested key is any string."""
+    items = [
+        fresh("k50") | {"metadata": {f"k{n}": n for n in range(50)}},
+        fresh("k51") | {"metadata": {f"k{n}": n for n in range(51)}},
+        fresh("top") | {"metadata": {"bad key": {"x": 1}}},
+        fresh("nested") | {"metadata": {"ok": {"bad key!": 1}}},
+    ]
+    async with api() as hr:
+        declared = await hr.post("/v1/batches", json={"items": items})
+
+    assert reasons_of(declared.json()) == [None, "INVALID_ARGUMENT", "INVALID_ARGUMENT", None]
 
 
 async def test_a_platform_failed_revision_declared_again_is_retried_without_upload(
