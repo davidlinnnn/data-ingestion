@@ -129,11 +129,12 @@ async def main(fake: str) -> int:
         print(f"| {r[0]} | {r[11]:,.0f} ({r[12]:,.0f}) | {r[11] / 3600:.2f} | "
               f"{r[13]:,.0f} | {r[13] / 3600:.2f} | {r[14]:,} / {r[3]:,} | {r[15]:,.0f} |")  # fmt: skip
     # negative control: without the statements path a sentence citing everything is unbounded
-    full_text = ds.FULL_TEXT_CHUNKS
+    full_text, request_size = ds.FULL_TEXT_CHUNKS, ds.REQUEST_SIZE
     ds.FULL_TEXT_CHUNKS = 10**6  # type: ignore[misc]
+    ds.REQUEST_SIZE = 10**9  # type: ignore[misc]  # #441's check would not send it
     control = document_of(shaped(10**6, None, "en"))
     *_, largest = await measure(control, "every")
-    ds.FULL_TEXT_CHUNKS = full_text  # type: ignore[misc]
+    ds.FULL_TEXT_CHUNKS, ds.REQUEST_SIZE = full_text, request_size  # type: ignore[misc]
     print(f"\nrows past a bound: {failed}; control (1 MB, no headings, every, full text unbounded): "
           f"largest request {largest:,.0f} tokens, past {MAX_TOKENS:,}: {largest > MAX_TOKENS} "
           "(expected True)")  # fmt: skip

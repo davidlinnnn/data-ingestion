@@ -446,7 +446,20 @@ rewritten to cut or fix a clause the text does not support, a known case: on #40
 documents with the DEV model, 3 first sentences were rewritten, all in the 24 documents seen before
 the wording was frozen and none in the 16 held out, and none dropped ([#401's validation](../validation/401/README.md)). Whether a
 large document's overview is split into paragraphs waits for #375's measurement of large
-overviews; today it is one.
+overviews; today it is one. The method never sends a model request larger than its per-request
+bound (an estimate of 20,000 tokens, #441), and each condensing (the overview's, a split section's)
+runs at most one level (one pass over all the statements of the level before) more than the plan
+counts for it; the plan counts each statement at an average sentence's size, and the extra level
+allows for statements longer than that. A document that would need a larger model request (a very
+long heading or title, or many headings in one chunk), or more levels, gets no summary and so no
+Canonical content: the summary fails with reason `REQUEST_SIZE_EXCEEDED` (or with the reason of
+another of its requests that failed first), for any of its requests, the guide and the second
+opening included (they do not fall back for it). Unlike `SERVICE_UNAVAILABLE` the outcome is
+registered, so once every chunk has been answered the request fails `ENRICHMENT_INCOMPLETE`,
+category `method`, not retryable, and a rerun of the profile version fails the same way. The
+Source sees only that: `ENRICHMENT_INCOMPLETE` with the fixed platform message; the platform owner
+reads `REQUEST_SIZE_EXCEEDED` in the item's outcome record and in its `item_outcomes` count. The way out is a document within the bound or a new
+method version.
 `overview_text` is that text as one string, for a reader that does not join the sentences
 itself; the method builds it from the delivered sentences, and no model writes it. It is the
 `text` of each `overview` entry, in order, each but the last followed by:
