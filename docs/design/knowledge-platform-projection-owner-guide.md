@@ -1259,7 +1259,9 @@ is terminated when the Event History: exceeds 51,200 Events.」
 continue-as-new；`per_resource.py` 每次 continue-as-new 之前等正在跑的生成結束，這段時間不拉文件。#465 會換掉
 這個做法。`per_resource.py` 也不限制同時在跑的變更，而每個 Workflow Execution 的 pending Activity 有上限
 （「Default limit: 2,000 pending Activities」）：「When a Command would exceed a limit, the Workflow Task fails and
-is retried.」（[Temporal：Workflow Task errors](https://docs.temporal.io/references/workflow-task-errors)）。
+is retried.」（[Temporal：Workflow Task errors](https://docs.temporal.io/references/workflow-task-errors)）。#465
+之前照抄 `per_resource.py` 的團隊，要自己限制同時在跑的變更，並用 `fetch_history` 量自己的 run 一輪有幾個
+事件，再定 `rounds`。
 
 ### 一份文件一筆
 
