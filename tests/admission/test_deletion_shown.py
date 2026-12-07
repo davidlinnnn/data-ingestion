@@ -637,3 +637,33 @@ async def test_a_refresh_that_waits_behind_the_judgment_keeps_deleted_and_its_si
     readiness, since, judged = await stored(conn, uid)
 
     assert (readiness, since) == ("deleted", judged)
+
+
+async def test_two_overlapping_runs_judge_a_deletion_once(api, conn, dsn, monkeypatch, caplog):
+    """§8: of two `enforce` runs that overlap, the one that records the judgment counts and logs
+    it; the other changes nothing, so since stays the judgment's terminal_at."""
+    uid = await held(api, conn)
+    request_id = (await delete(api))["request_id"]
+    await worked(api, "retrieval")
+    gate, inside = paused(monkeypatch)
+    caplog.set_level("INFO", logger="kp_admission.deletion")
+    async with (
+        await psycopg.AsyncConnection.connect(dsn, autocommit=True) as one,
+        await psycopg.AsyncConnection.connect(dsn, autocommit=True) as other,
+    ):
+        first = asyncio.create_task(deletion.enforce(one, datetime.now(UTC), restore=0))
+        await inside.wait()
+        second = asyncio.create_task(deletion.enforce(other, datetime.now(UTC), restore=0))
+        await waiting_for_a_lock(conn)
+        gate.set()
+        runs = [await first, await second]
+    readiness, since, judged = await stored(conn, uid)
+    logged = [
+        r for r in caplog.records
+        if r.getMessage() == "deletion enforced"
+        and getattr(r, "correlation", {}).get("request_id") == request_id
+    ]  # fmt: skip
+
+    assert runs == [{"enforced": 1}, {}]
+    assert (readiness, since) == ("deleted", judged)
+    assert len(logged) == 1

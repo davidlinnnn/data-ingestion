@@ -151,18 +151,22 @@ async def enforce(conn: AsyncConnection, now: datetime, restore: int) -> Counter
             if not holders:
                 names = [p["projection"] for p in recorded or []]
                 rows = shown.deletion_rows(names, records)
-                await conn.execute(
+                cursor = await conn.execute(
                     "UPDATE request SET state = 'enforced', terminal_at = now(),"
                     " updated_at = now(), projections = %s"
                     " WHERE request_id = %s AND state = 'applied'",
                     (Jsonb(rows), request_id),
                 )
-                await conn.execute(
-                    "UPDATE document SET readiness = 'deleted', readiness_since = now()"
-                    " WHERE document_uid = %s",
-                    (uid,),
-                )
+                judged_here = cursor.rowcount == 1  # 0: an overlapping run judged it first
+                if judged_here:
+                    await conn.execute(
+                        "UPDATE document SET readiness = 'deleted', readiness_since = now()"
+                        " WHERE document_uid = %s",
+                        (uid,),
+                    )
         if not holders:
+            if not judged_here:
+                continue
             judged["enforced"] += 1
             log.info(
                 "deletion enforced",
