@@ -130,7 +130,8 @@ async def run(conn: AsyncConnection, now: datetime, pace: int = PACE) -> Counter
     a redo of a withdrawn version is planned or in flight. Then settles the requests waiting
     for projections whose rows are all final (shown.settle_missed), then reads every live
     Document's readiness a page at a time, unlocked, and refreshes each one the handoff records
-    no longer give (status.refresh_live), logging how many of each, then records
+    no longer give (status.refresh_live), which settles as the scan too, logging how many
+    readiness values it corrected and requests it settled, then records
     its gauges, and returns how many requests it opened of each kind: rerun, redo, refresh."""
     plans: list[tuple[int, str]] = []
     stopped: Counter[str] = Counter()
@@ -160,9 +161,9 @@ async def run(conn: AsyncConnection, now: datetime, pace: int = PACE) -> Counter
         if kind := await _open(conn, uid, now, trace_id):
             opened[kind] += 1
             waiting += 1
-    # Settling first, so it counts every request a recompute left behind; then readiness.
     settled = await shown.settle_missed(conn, now)
-    corrected = await status.refresh_live(conn)  # many: the recompute after a report misses
+    corrected, also = await status.refresh_live(conn)  # many: the recompute after a report misses
+    settled += also
     await _record(conn, stopped, retrying, settled)
     log.info(
         "scan run",

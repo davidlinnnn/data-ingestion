@@ -480,3 +480,28 @@ async def test_a_skip_with_no_stored_error_shows_no_error(api, conn):
     body = await shown(api, request_id)
 
     assert body["projections"][1] == skipped("wiki", "") | {"error": None}
+
+
+async def test_the_scan_counts_what_its_readiness_pass_settles(api, conn, monkeypatch):
+    """A `done` landing after the scan's settling pass, its recompute lost, is settled by the
+    readiness pass of the same run: the gauge counts it, as the scan's, and the counter does
+    not (no scrape sees the scan's pod)."""
+    await profile(conn, "retrieval")
+    request_id = await succeeded(conn, *await document(conn))
+    now = datetime.now(UTC)
+    [offer] = await handoff.take(conn, PIPELINES["retrieval"], 10, now)
+    await handoff.confirm(conn, PIPELINES["retrieval"], [offer.token], now)
+
+    async def settling_pass_then_done(conn, now):
+        item = handoff.ReportItem(token=offer.token, outcome="done")
+        await handoff.report(conn, PIPELINES["retrieval"], [item], now)  # and no recompute
+        return 0
+
+    monkeypatch.setattr("kp_admission.shown.settle_missed", settling_pass_then_done)
+    before = finals("recompute")
+    await scan.run(conn, datetime.now(UTC))
+    await gauges.observe(conn)
+
+    assert (await shown(api, request_id))["state"] == "succeeded"
+    assert REGISTRY.get_sample_value("kp_admission_requests_settled_by_scan") == 1.0
+    assert finals("recompute") == before

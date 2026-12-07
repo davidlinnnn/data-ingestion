@@ -2240,9 +2240,8 @@ keep their names.
     last report's `due_at` is still ahead), `kp_admission_requests_overdue{adopted_version}`
     (dispatched more than an hour ago, not ended, and past the `due_at` of its
     last report when it has one, §7.3), `kp_admission_requests_settled_by_scan`
-    (one number: every request the last run settled, each one a recompute did
-    not settle, §5.5; the run settles before it records readiness, so its
-    readiness pass finds none left; #332), and
+    (one number: every request the last run settled, in its settling pass or
+    its readiness pass, each one a recompute did not settle, §5.5; #332), and
     `kp_admission_job_last_run_timestamp_seconds{job}`. Alert rules are #78's.
   - Settling is also counted by `kp_admission_requests_final_total{state, point}`
     (#332), but only in the process that records the final state, and only the
