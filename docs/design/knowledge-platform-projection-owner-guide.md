@@ -1,6 +1,6 @@
 # Knowledge Platform projection owner 指南
 
-**類型：Contract companion。日期：2026-12-07。狀態：協定已寫進規格；平台的紀錄、呼叫與宣告、SDK 的 client、讀紀錄的 readiness 與刪除判定都已實作，projection 的呼叫只有這套協定；Source 看到的每個 request、文件與刪除的新狀態還沒實作（第三部分〈現況〉）。**
+**類型：Contract companion。日期：2026-12-07。狀態：協定已寫進規格；平台的紀錄、呼叫與宣告、SDK 的 client、讀紀錄的 readiness 與刪除判定都已實作，projection 的呼叫只有這套協定；Source 看到的 `process` request 的列與結清已實作（#332）；文件的 readiness 新值與 `delete` request 的狀態還沒實作（第三部分〈現況〉）。**
 本文是新的 projection owner 指南（#416）。它解釋
 [admission 規格](knowledge-platform-admission-spec.md) §7.4 的 handoff 協定，以及 SDK
 `kp_sdk.handoff` 怎麼用。本文不另立契約：**本文與規格不同的地方，以規格為準。** 實作分在幾張票：
@@ -962,7 +962,7 @@ lost），所以連線中斷、`429` 與 `5xx` 由 client 重送；仍被拒的�
 | `done(works)` | 寫好了（發布出去的內容已經反映它），或移除完成。這就是 ack（B4）。只在同一份 `Work` 的 `confirm` 回 `write` 之後送 | `report`，`outcome` 為 `done` |
 | `skipped(works, reason, cause)` | 刻意不寫這一版；也是 ack。移除不能 `skipped` | `report`，`outcome` 為 `skipped` |
 | `failed(works, reason)` | 失敗；平台之後再交，間隔一次比一次長（B6） | `report`，`outcome` 為 `failed` |
-| `working(works, stage, progress)` | 還在做；平台多等一個等待時限（B5）。Source 在等著的列的 `details` 看得到 `stage` 與 `progress`（§5.5），所以不要放別份文件的資訊；`failed` 的原因也一樣。`confirm` 回 `write` 之後的 write window 不能延長。沒帶 `stage` 或 `progress` 的呼叫會清掉 Source 看到的值（client 把兩者都送成 null），所以只為延長等待的呼叫要再帶一次 | `working`：`POST /handoff/v1/progress` |
+| `working(works, stage, progress)` | 還在做；平台多等一個等待時限（B5）。Source 在列的 `details` 看得到 `stage` 與 `progress`（`served` 的列除外；交付結束後仍留著，§5.5），所以不要放別份文件的資訊；`failed` 的原因也一樣。`confirm` 回 `write` 之後的 write window 不能延長。沒帶 `stage` 或 `progress` 的呼叫會清掉 Source 看到的值（client 把兩者都送成 null），所以只為延長等待的呼叫要再帶一次 | `working`：`POST /handoff/v1/progress` |
 | `declare_reset(number)`、`declare_redo(number)`、`get_summary()` | 團隊的兩個宣告與 summary，見下面〈團隊的兩個宣告〉 | `POST /handoff/v1/resets`、`POST /handoff/v1/redos`、`GET /handoff/v1/summary` |
 
 回報與 `confirm` 都把拿到的 `Work` 原樣交回（owner 自己組出來的 `Work` 沒有 token，兩個實作都丟
@@ -1437,7 +1437,7 @@ def platform(clock: Clock) -> FakePlatform:
 
 | # | `FakePlatform` | 規格或真的 api |
 |---|---|---|
-| 1 | `status(uid, resource_id)` 是一筆紀錄的列，不分 request：交付中是 `processing`（帶 `stage` 與 `progress`），寫入的 ack 之後是 `done`，有新 target 時不再是 `done`；`failed` 與 `skipped` 只帶一個原因字串；沒有 stall，也不結清 | 真的 api 在 `GET /v1/requests/{request_id}` 給 `process` request 每個被要求的 projection 一列（#332）：`waiting`（交付中帶 `details`，stalled 時帶 `PROGRESS_STALLED`）、`served`（serve 這個 request 的 Source Revision 或更新的，寫新版期間也是）、`skipped`、`failed`，錯誤是錯誤區塊；每一列都 final 時 request 結清（§5.5）。`removed` 是 `delete` request 的列，#334 |
+| 1 | `status(uid, resource_id)` 是一筆紀錄的列，不分 request：交付中是 `processing`（帶 `stage` 與 `progress`），寫入的 ack 之後是 `done`，有新 target 時不再是 `done`；`failed` 與 `skipped` 只帶一個原因字串；沒有 stall，也不結清 | 真的 api 在 `GET /v1/requests/{request_id}` 給 `process` request 每個被要求的 projection 一列（#332）：`waiting`（stalled 時帶 `PROGRESS_STALLED`）、`served`（serve 這個 request 的 Source Revision 或更新的，寫新版期間也是）、`skipped`、`failed`，錯誤是錯誤區塊；`waiting`、`skipped`、`failed` 的列帶最後一次 `working` 的 `details`；每一列都 final 時 request 結清（§5.5）。`removed` 是 `delete` request 的列，#334 |
 | 2 | Reset 之後，已經移除的文件的列在移除再被 ack 之前顯示 `waiting` | G1：「so a Reset changes no row」；已顯示 `deleted` 的文件仍是 `deleted`（F5） |
 | 3 | `declare_redo` 之後 `redo` 交付立刻出現，`get_summary()` 的 `raising` 永遠是 0 | Redo 之後，`redo` 交付要等 CronJob `kp-admission declare` 逐份文件 raise 過才出現（§7.4 The record）：等 `get_summary()` 的 `raising` 歸零。`raising` 也算 Knowledge Profile 的變更還沒走到的文件，包括 Knowledge Profile 指名這個 projection 之後、第一次 `declare` 之前 Source 的每份文件 |
 | 4 | 不是它交出的 token 丟 `PlatformError(400, "INVALID_ARGUMENT")` | 簽章不符或別的 projection 的 token，整個呼叫 `400`（§7.4 Offers） |
