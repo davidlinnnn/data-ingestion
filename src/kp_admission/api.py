@@ -96,6 +96,7 @@ RETRY_AFTER_S = 1
 # Keyed by log field (trace_id, x_request_id, pep, source_id or client_id, credential_id):
 # RequestLog writes it onto each line as it is.
 _request: ContextVar[dict[str, str]] = ContextVar("request")
+_QUERY_NAME = re.compile(r"[A-Za-z0-9_]{1,64}")  # a client's parameter name a message may repeat
 # W3C Trace Context §3.2: version 00 has exactly these fields; a later one may append more (§3.2.4).
 _FILE_PATH = re.compile(r"^(/v1/batches/[^/]+/items/[^/]+/files/).+")
 _TRACEPARENT = re.compile(
@@ -554,9 +555,11 @@ def app(
     unavailable = error | {"description": "UNAVAILABLE: no decision could be made"}
     # Both only name what a caller sends in the OpenAPI document; the middleware reads them.
     declared = [Depends(HTTPBearer(auto_error=False)), Depends(_traceparent)]
+    # On every router but /read/v1/'s, whose reads answer it as a miss (§5.9), and on /healthz.
+    guarded = [*declared, Depends(_refuse_unstorable)]
     authz = APIRouter(
         prefix="/authz/v1",
-        dependencies=declared,
+        dependencies=guarded,
         responses={"200": traced, "4XX": errors, "503": unavailable},
     )
 
@@ -580,7 +583,7 @@ def app(
 
     v1 = APIRouter(
         prefix="/v1",
-        dependencies=declared,
+        dependencies=guarded,
         responses={
             "200": traced,
             "4XX": error | {"description": "400, 401, 403, 404, 409, 422 or 429"},
@@ -836,7 +839,7 @@ def app(
 
     report = APIRouter(
         prefix="/report/v1",
-        dependencies=declared,
+        dependencies=guarded,
         responses={
             "200": traced | {"description": "A repeat of the last report: nothing changed"},
             "4XX": error | {"description": "400, 401, 403 or 404"},
@@ -898,8 +901,8 @@ def app(
 
     handing_off = APIRouter(
         prefix="/handoff/v1",
-        # Dependencies: the caller is judged before its body, so canonical processing gets 403.
-        dependencies=[*declared, Depends(calling_pipeline), Depends(restored)],
+        # After the U+0000 check (§4): the caller before its body, so canonical processing gets 403.
+        dependencies=[*guarded, Depends(calling_pipeline), Depends(restored)],
         responses={
             "4XX": error | {"description": "400, 401 or 403"},
             "503": error | {"description": "UNAVAILABLE: retry"},
@@ -1051,7 +1054,7 @@ def app(
     )
     api.add_middleware(Traced)  # added last, so it runs first: a 401 carries the trace id too
 
-    @api.get("/healthz")
+    @api.get("/healthz", dependencies=[Depends(_refuse_unstorable)])
     async def healthz() -> Response:
         return Response()
 
@@ -1094,6 +1097,21 @@ def app(
 
 async def _traceparent(traceparent: Annotated[str | None, Header()] = None) -> None:
     pass
+
+
+async def _refuse_unstorable(request: Request) -> None:
+    """400 for a path or query parameter, declared or not, whose value PostgreSQL cannot store,
+    before the route's other checks, as for a parameter over its length limit (#458, admission
+    spec §4); a query parameter's name is repeated only when it is a short identifier."""
+    # Raised as FastAPI's own 400 is, so each prefix answers it with its own domain.
+    for name, value in request.path_params.items():
+        if isinstance(value, str) and not batches.storable(value):
+            raise RequestValidationError([{"loc": ("path", name), "msg": "holds U+0000"}])
+    for name, value in request.query_params.multi_items():
+        if not batches.storable(value):
+            shown = _QUERY_NAME.fullmatch(name)
+            loc, msg = (("query", name), "holds") if shown else (("query",), "a parameter holds")
+            raise RequestValidationError([{"loc": loc, "msg": f"{msg} U+0000"}])
 
 
 async def _decide(operation: Operation, decision: Awaitable[Decision]) -> Decision | JSONResponse:

@@ -348,6 +348,22 @@ candidate (§7.3) into the same function. In that transaction, in order:
 - Item errors inside results use `{ "reason": "…", "message": "…" }`.
 - Protected things the caller cannot see return `404`; a missing permission of
   the caller's own credential returns `403` (Q3.7).
+- A path or query parameter whose value holds U+0000, which PostgreSQL's text
+  cannot store, never reaches the database
+  ([#458](https://github.com/davidlinnnn/data-ingestion/issues/458)). Under
+  `/v1/`, `/report/v1/`, `/handoff/v1/` and `/authz/v1/`, and on `/healthz`, it is
+  `400 INVALID_ARGUMENT`, whether or not the route declares the parameter, as a
+  parameter over its length limit is: judged after
+  authentication (`401` stays first) and before the route's other checks, so a
+  credential's permission, the body, `Content-Length` and a `chk_` request id
+  (§7.3) do not change the answer (a body that is not JSON keeps its own `400`
+  message). The message names the parameter, `path.<name>` or `query.<name>`
+  (a query name of letters, digits and `_`, at most 64 characters; any other is
+  `query`), never the value. The reads of §5.9 answer such a `document_uid` or
+  `canonical_revision_id` as one that does not exist (a `{reference}` of the
+  wrong form is still judged first) and ignore a query parameter. A lone
+  surrogate cannot arrive: decoding a
+  URL replaces invalid UTF-8 with U+FFFD.
 
 ## 5. Endpoints
 

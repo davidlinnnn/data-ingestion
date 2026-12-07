@@ -142,11 +142,11 @@ class DeclaredItem(BaseModel):
         jsonb cannot hold, and metadata outside §11 (its depth is the ruled one: jsonb would
         hold more). Asked once per item."""
         fields = self.model_dump(exclude={"metadata"})  # their shape is the model's, not deep
-        faults = [name for name, value in fields.items() if not _storable(value)]
+        faults = [name for name, value in fields.items() if not storable(value)]
         return faults if _valid_metadata(self.metadata) else [*faults, "metadata"]
 
 
-def _storable(value: Any) -> bool:
+def storable(value: Any) -> bool:
     """No U+0000 or lone surrogate in a string or key, every number finite; `value` is no
     deeper than metadata's limit."""
     if isinstance(value, str):
@@ -155,7 +155,7 @@ def _storable(value: Any) -> bool:
         return math.isfinite(value)
     if isinstance(value, dict | list):
         members = [*value, *value.values()] if isinstance(value, dict) else value
-        return all(_storable(m) for m in members)
+        return all(storable(m) for m in members)
     return True
 
 
@@ -657,7 +657,7 @@ def _valid_metadata(metadata: dict[str, Any] | None) -> bool:
         len(metadata) <= 50
         and all(_METADATA_KEY.fullmatch(k) for k in metadata)
         and _left(metadata, 8192, MAX_METADATA_DEPTH) >= 0
-        and _storable(metadata)
+        and storable(metadata)
         and _within_64_bits(metadata)
     )
 
@@ -691,7 +691,7 @@ def _left(value: Any, budget: int, levels: int) -> int:
 def _stored_bytes(scalar: Any) -> int:
     if isinstance(scalar, float):
         return len(format(Decimal(repr(scalar)), "f"))
-    # A lone surrogate counts here as 3 bytes; _storable rejects it.
+    # A lone surrogate counts here as 3 bytes; storable rejects it.
     return len(json.dumps(scalar, ensure_ascii=False).encode(errors="surrogatepass"))
 
 

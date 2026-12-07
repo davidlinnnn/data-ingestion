@@ -30,6 +30,7 @@ from prometheus_client import Counter
 from psycopg.rows import dict_row
 from psycopg_pool import AsyncConnectionPool
 
+from kp_admission.batches import storable
 from kp_admission.errors import Refused
 from kp_admission.storage import ObjectMissing, ObjectStore, StorageUnavailable, item_key
 
@@ -132,12 +133,15 @@ async def read_artifact(
 async def read_document(pool: AsyncConnectionPool[Any], document_uid: str) -> dict[str, Any]:
     """The Document's current `title`, `source_url` and `metadata` (§6.5), each None when the
     Source sent none (#443)."""
-    async with pool.connection() as conn, conn.cursor(row_factory=dict_row) as cursor:
-        await cursor.execute(
-            "SELECT title, source_url, metadata, deleted_at FROM document WHERE document_uid = %s",
-            (document_uid,),
-        )
-        row = await cursor.fetchone()
+    row = None
+    if storable(document_uid):  # else no Document has it (#458)
+        async with pool.connection() as conn, conn.cursor(row_factory=dict_row) as cursor:
+            await cursor.execute(
+                "SELECT title, source_url, metadata, deleted_at FROM document"
+                " WHERE document_uid = %s",
+                (document_uid,),
+            )
+            row = await cursor.fetchone()
     if row is None:
         raise Refused(404, "NOT_FOUND", "DOCUMENT_NOT_FOUND", "No such Document.")
     if row.pop("deleted_at") is not None:
@@ -146,9 +150,11 @@ async def read_document(pool: AsyncConnectionPool[Any], document_uid: str) -> di
 
 
 async def _record(pool: AsyncConnectionPool[Any], read: _Read) -> dict[str, Any]:
-    async with pool.connection() as conn, conn.cursor(row_factory=dict_row) as cursor:
-        await cursor.execute(_REVISION, (read.canonical_revision_id, read.document_uid))
-        record = await cursor.fetchone()
+    record = None
+    if storable(read.document_uid) and storable(read.canonical_revision_id):  # else none (#458)
+        async with pool.connection() as conn, conn.cursor(row_factory=dict_row) as cursor:
+            await cursor.execute(_REVISION, (read.canonical_revision_id, read.document_uid))
+            record = await cursor.fetchone()
     if record is None:
         raise read.refuse(
             "not_found",
