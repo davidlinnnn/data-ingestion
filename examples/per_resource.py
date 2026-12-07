@@ -1,5 +1,6 @@
 """Example owner (#407): Wiki pages per Resource, generated from a batch of its Documents, as a
-Temporal workflow. Copy it and replace `Wiki` and `summarize` with your own.
+Temporal workflow. Copy it with `failures.py` beside it, imported from the copy's own package,
+and replace `Wiki` and `summarize` with your own.
 
 The workflow keeps each Resource's Documents waiting until `Batching.size` of them have come or
 the first has waited `Batching.window` seconds, then generates that Resource's pages in one
@@ -37,6 +38,7 @@ from temporalio.common import RetryPolicy
 from temporalio.exceptions import ActivityError
 
 with workflow.unsafe.imports_passed_through():
+    from examples.failures import run_in_thread, without_message
     from kp_sdk import PlatformError
     from kp_sdk.handoff import Answer, Confirmation, Handoff, Kind, Progress, Work
 
@@ -137,9 +139,14 @@ def render(entries: dict[str, Entry]) -> dict[str, str]:
     }
 
 
-def summarize(body: bytes) -> str:
-    """Stand-in for the costly step. Raises UnicodeDecodeError on a body it cannot read."""
-    return body.decode()
+def summarize(body: bytes) -> str | None:
+    """Stand-in for the costly step. None for a body it cannot read: `run_in_thread` hides the
+    class of what it raises, so the call site could not tell an unreadable body from a failed
+    step."""
+    try:
+        return body.decode()
+    except UnicodeDecodeError:
+        return None
 
 
 class WikiActivities:
@@ -152,18 +159,19 @@ class WikiActivities:
 
     @activity.defn
     async def remove(self, work: Work) -> None:
-        held = await asyncio.to_thread(self.wiki.held, work.resource_id)
+        held = await run_in_thread(lambda: self.wiki.held(work.resource_id))
         held.pop(work.uid, None)
-        pages = await asyncio.to_thread(render, held)  # before confirm: the window is the write's
+        # before confirm: the window is the write's
+        pages = await run_in_thread(lambda: render(held))
         [c] = await self.handoff.confirm([work])
         if c.answer is Answer.WRITE:  # else drop it, report nothing
             args = (work.resource_id, work.uid, pages, c)
-            await self.report([work], await asyncio.to_thread(self.wiki.remove, *args))  # C0
+            await self.report([work], await run_in_thread(lambda: self.wiki.remove(*args)))  # C0
 
     @activity.defn
     async def generate(self, resource_id: str, batch: list[Taken]) -> None:
         works = [t.work for t in batch]
-        before = await asyncio.to_thread(self.wiki.held, resource_id)  # the pages' sources
+        before = await run_in_thread(lambda: self.wiki.held(resource_id))  # the pages' sources
         new: dict[str, Entry] = {}
         held_already, unreadable = [], []
         failed_reads: dict[str, list[Work]] = {}  # by the read's own reason
@@ -176,23 +184,28 @@ class WikiActivities:
                 held_already.append(t.work)  # offered again: no costly work (A2)
                 continue
             try:
-                body = (await self.handoff.content(t.work.uid, revision)).body
-                text = await asyncio.to_thread(summarize, body)  # off the event loop
-            except UnicodeDecodeError:
+                read = (await self.handoff.content(t.work.uid, revision)).body
+            except Exception as error:
+                read = error  # raised after the block (failures.py)
+            if isinstance(read, PlatformError):  # any reason: lost, removed meanwhile, no answer
+                failed_reads.setdefault(read.reason, []).append(t.work)
+                continue
+            if isinstance(read, Exception):
+                raise without_message(read) from None
+            text = await run_in_thread(lambda body=read: summarize(body))  # off the event loop
+            if text is None:
                 unreadable.append(t.work)
                 continue
-            except PlatformError as error:  # any reason: lost, removed meanwhile, no answer
-                failed_reads.setdefault(error.reason, []).append(t.work)
-                continue
             new[t.work.uid] = Entry(revision, text)
-        pages = await asyncio.to_thread(render, before | new)  # everything costly before confirm
+        pages = await run_in_thread(lambda: render(before | new))  # all costly before confirm
         writing = [w for w in works if w.uid in new] + held_already  # held ones ask first too
         asked = zip(writing, await self.handoff.confirm(writing), strict=True)
         let_through = [(w, c) for w, c in asked if c.answer is Answer.WRITE]
         await self.handoff.done([w for w, _ in let_through if w.uid not in new])  # held
         fresh = [(w, c) for w, c in let_through if w.uid in new]
         if fresh and len(fresh) < len(new):  # some not let through: pages without them, ask again
-            pages = await asyncio.to_thread(render, before | {w.uid: new[w.uid] for w, _ in fresh})
+            through = {w.uid: new[w.uid] for w, _ in fresh}
+            pages = await run_in_thread(lambda: render(before | through))
             again = zip(fresh, await self.handoff.confirm([w for w, _ in fresh]), strict=True)
             kept = [(w, c) for (w, _), c in again if c.answer is Answer.WRITE]
             if len(kept) < len(fresh):  # changed again: no third render
@@ -202,7 +215,7 @@ class WikiActivities:
         if fresh:  # a failed one keeps its old content on the pages (D2)
             written = {w.uid: new[w.uid] for w, _ in fresh}
             args = (resource_id, written, pages, [c for _, c in fresh])
-            published = await asyncio.to_thread(self.wiki.publish, *args)
+            published = await run_in_thread(lambda: self.wiki.publish(*args))
             await self.report([w for w, _ in fresh], published)  # what the pages reflect (D1′)
         await self.handoff.failed(unreadable, "UNREADABLE")
         for reason, failed in failed_reads.items():

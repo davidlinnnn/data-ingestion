@@ -1193,12 +1193,49 @@ heartbeat 的 details 會跟著逾時的失敗回到 workflow：這是 SDK 的�
 訊息與 stack trace 預設不經過 codec；search attribute 連加密都沒有。
 
 activity 的失敗也記在 history 裡，連同例外的訊息與 stack trace，temporalio 也把它寫進 log。所以 activity
-丟出的例外不能帶這三個值（規格的義務），也不該帶內容（本文的建議）；在 `except` 裡丟出的例外一律加
-`from None`，因為 temporalio 的 failure converter 把沒有明寫的 context 也當作 cause 記下。`per_document.py`
-的做法：`read_platform` 把 `PlatformError` 換成只帶狀態碼與原因碼的 `ApplicationError`，其他例外（儲存、
-`embed`、讀取的其他失敗）經過 `without_message` 只留類別名稱，出錯的位置只記在自己的 log 裡（下面〈一份文件
-一筆〉）。`per_resource.py` 還沒照這個建議做：`render`、`summarize`、`wiki.held`、`wiki.publish` 與
-`wiki.remove` 的例外照原樣帶著訊息出去，#459（「`per_resource` 範例：例外不把內容帶進 workflow 歷史」）會修正。
+丟出的例外不能帶這三個值（規格的義務），也不該帶內容（本文的建議）。在 `except` 裡丟出的例外會把正在處理的
+例外當作 context 帶著：丟的是 `ApplicationError` 時，temporalio 的 failure converter 把沒有明寫的 context 當作
+cause 記進 history；丟的是別的例外時（例如記 log 失敗），temporalio 那行 log 的 stack trace 印出它，連同訊息。
+所以範例在 `except` 裡只留下例外，離開 `except` 之後才丟，而且丟的時候加 `from None`，因為呼叫的人自己可能正在
+一個 `except` 裡。兩個範例共用
+[`examples/failures.py`](../../examples/failures.py)，複製哪一個範例都把它放在旁邊一起複製，從複製後自己的
+package import：`without_message` 只留類別名稱，出錯的位置只記在自己的 log 裡（經過 temporalio 的
+`activity.logger`，在 activity 裡它在行尾加上 activity 的識別；這行記在 `temporalio.activity` 這個 logger，把它的
+level 調到 WARNING 以上就看不到這行），`run_in_thread` 在 thread 裡呼叫，失敗時經過
+`without_message`。`per_document.py` 的儲存與 `embed` 經過 `run_in_thread`，兩個讀取經過它自己的
+`read_platform`（下面〈一份文件一筆〉）；`per_resource.py` 的 `wiki.held`、`render`（生成的兩次與移除的那次）、
+`summarize`、`wiki.publish` 與 `wiki.remove` 經過 `run_in_thread`，讀內容時它自己接住 `PlatformError`、照原因
+回報（下面〈以 Resource 為單位、湊批後生成多頁〉），其他例外經過 `without_message`。
+
+```python
+def without_message(error: Exception) -> ApplicationError:
+    """Temporal records an activity's failure in the workflow's history with its message, and
+    temporalio logs it; a store's, a model's or a client's message may quote what it was given.
+    So the failure leaves by its class name, and the log gets where it happened: the frames'
+    files, lines, functions and source lines, no message and no locals, at WARNING as
+    temporalio's own line: it fires once per attempt, and a retry may then succeed. temporalio's
+    activity logger adds the activity's identifiers in an activity, nothing outside one. Call it
+    after the `except` block, not in it: an exception raised while `error` is handled, a failing
+    log's too, carries `error` along as its context, message and all; and raise the result
+    `from None`, since the caller may itself be in an `except` block."""
+    name = type(error).__name__
+    trace = "".join(traceback.format_tb(error.__traceback__))
+    activity.logger.warning("step failed: %s\n%s", name, trace)
+    return ApplicationError(name, type=name)
+
+
+async def run_in_thread[T](call: Callable[[], T]) -> T:
+    """`call` in a thread, off the event loop; its failure without its message. Only an
+    `Exception` is wrapped: a `BaseException` such as `asyncio.CancelledError`, which is how
+    Temporal cancels the activity, passes through unchanged, so a cancelled activity ends as
+    cancelled, not failed."""
+    try:
+        return await asyncio.to_thread(call)
+    except Exception as error:
+        failed = error
+    raise without_message(failed) from None
+```
+
 不用 Temporal 也一樣：跑 owner 這一步的東西（Temporal，或一個單純的 asyncio 迴圈）通常會把漏出去的例外的訊息記在
 某處（history、那個迴圈的 log），所以例外同樣只帶類別名稱，位置記在自己的 log。
 
@@ -1209,6 +1246,22 @@ SDK 的其他呼叫（`take`、`confirm`、`done`、`failed`、`skipped`）丟�
 span，名稱是 `RunActivity:` 加上 activity 的型別，屬性只有 workflow ID、run ID 與 activity ID，不記參數也不記
 回傳值；activity 丟出例外時，它把 span 的狀態描述設成例外的類別名稱加訊息，所以上面的例外規則也讓 trace 不帶
 這些值。你自己加在 span 上的屬性在義務之內。
+
+已知的限制（2026-12-08，#465 處理）：Temporal 的 Event History 有上限：「The Temporal Service logs a warning
+after 10,240 Events and periodically logs additional warnings as new Events are added.」「The Workflow Execution
+is terminated when the Event History: exceeds 51,200 Events.」
+（[Temporal：Event History limits](https://docs.temporal.io/workflow-execution/event)）。量到的（Temporal CLI
+1.9.1 的 dev server，Server 1.32.0）：`per_resource.py` 一次拉 50 份、每份各在一個 Resource、都成功時，每輪約
+184 個事件；`per_document.py` 一次拉 20 份、每份都失敗到 `give_up` 時，每輪約 165 個。算出來的，不是量的：照
+預設的 `rounds`（500）跑滿，分別約 92,000 與 82,500 個事件；51,200 除以每輪的事件數，這樣的 run 大約在第 280
+輪與第 310 輪被 terminate。今天能調的是 `rounds`：在這兩種負載下，`per_resource.py` 不到約 55 輪、
+`per_document.py` 不到約 62 輪，一個 run 的事件數低於 10,240 的警告線。`rounds` 越小，run 越常
+continue-as-new；`per_resource.py` 每次 continue-as-new 之前等正在跑的生成結束，這段時間不拉文件。#465 會換掉
+這個做法。`per_resource.py` 也不限制同時在跑的變更，而每個 Workflow Execution 的 pending Activity 有上限
+（「Default limit: 2,000 pending Activities」）：「When a Command would exceed a limit, the Workflow Task fails and
+is retried.」（[Temporal：Workflow Task errors](https://docs.temporal.io/references/workflow-task-errors)）。#465
+之前照抄任一個範例的團隊，用 `fetch_history` 量自己的 run 一輪有幾個事件，再定 `rounds`；照抄 `per_resource.py`
+的團隊，還要自己限制同時在跑的變更。
 
 ### 一份文件一筆
 
@@ -1275,14 +1328,15 @@ r1 移到 r2，r1 已放行的寫入晚於 r2 的寫入落地，就蓋掉 r2 的
 但排在那個 Resource 正在跑的生成之後。
 
 ```python
-        pages = await asyncio.to_thread(render, before | new)  # everything costly before confirm
+        pages = await run_in_thread(lambda: render(before | new))  # all costly before confirm
         writing = [w for w in works if w.uid in new] + held_already  # held ones ask first too
         asked = zip(writing, await self.handoff.confirm(writing), strict=True)
         let_through = [(w, c) for w, c in asked if c.answer is Answer.WRITE]
         await self.handoff.done([w for w, _ in let_through if w.uid not in new])  # held
         fresh = [(w, c) for w, c in let_through if w.uid in new]
         if fresh and len(fresh) < len(new):  # some not let through: pages without them, ask again
-            pages = await asyncio.to_thread(render, before | {w.uid: new[w.uid] for w, _ in fresh})
+            through = {w.uid: new[w.uid] for w, _ in fresh}
+            pages = await run_in_thread(lambda: render(before | through))
             again = zip(fresh, await self.handoff.confirm([w for w, _ in fresh]), strict=True)
             kept = [(w, c) for (w, _), c in again if c.answer is Answer.WRITE]
             if len(kept) < len(fresh):  # changed again: no third render
@@ -1292,7 +1346,7 @@ r1 移到 r2，r1 已放行的寫入晚於 r2 的寫入落地，就蓋掉 r2 的
         if fresh:  # a failed one keeps its old content on the pages (D2)
             written = {w.uid: new[w.uid] for w, _ in fresh}
             args = (resource_id, written, pages, [c for _, c in fresh])
-            published = await asyncio.to_thread(self.wiki.publish, *args)
+            published = await run_in_thread(lambda: self.wiki.publish(*args))
             await self.report([w for w, _ in fresh], published)  # what the pages reflect (D1′)
         await self.handoff.failed(unreadable, "UNREADABLE")
         for reason, failed in failed_reads.items():
@@ -1305,7 +1359,8 @@ r1 移到 r2，r1 已放行的寫入晚於 r2 的寫入落地，就蓋掉 r2 的
 新的 window（§7.4 Confirmations）。第二次沒得到 `write` 的丟掉；只要有丟掉的，就不再生成第三次，其餘的
 這次回報 `failed`，原因 `RUN_CHANGED`，留給下一次生成。一次發布寫進好幾份文件，期限取它們最短的 `time_left()`，由儲存在交易開始時讀；不足
 1 秒就整次不發布，那幾份回報 `failed`（`WRITE_WINDOW_PASSED`）。移除也一樣：頁先從去掉那份文件的內容
-生成，再 `confirm`、再寫。範例對讀內容失敗（`PlatformError`）回報
+生成，再 `confirm`、再寫。`summarize` 讀不出的內容回傳 `None`，那一份回報 `failed`，原因 `UNREADABLE`；換成讀不出時丟例外的實作，整批就成為失敗的
+步驟（`STEP_FAILED`）。範例對讀內容失敗（`PlatformError`）回報
 `failed`，原因是那個錯誤的 `reason`（§7.4 Reports，G2）；內容讀取回 `410` 時 target 已經變了，那個 `failed` 會被 `ignored`（規格 §5.9 的表）。
 
 第二次生成在第一次 `confirm` 開的 write window 裡跑：window 開著時平台不交那幾份文件的移除，它們的移除
