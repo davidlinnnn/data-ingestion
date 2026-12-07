@@ -179,8 +179,26 @@ class _Again(Exception):
 
 def body_sha256(items: list[DeclaredItem]) -> str:
     # Python mode: the JSON mode's serializer fails on a value the item rules reject (#455).
-    canonical = json.dumps([i.model_dump() for i in items], sort_keys=True)
+    canonical = json.dumps([_hashed(i) for i in items], sort_keys=True)
     return hashlib.sha256(canonical.encode()).hexdigest()
+
+
+def _hashed(item: DeclaredItem) -> dict[str, Any]:
+    """The item as its digest reads it. Metadata past the ruled depth is never walked in full,
+    so it is one placeholder: such a body was never valid, and how deep the request parser
+    goes depends on the process's stack."""
+    deeper = _deeper(item.metadata, MAX_METADATA_DEPTH)
+    return item.model_dump(exclude={"metadata"}) | {
+        "metadata": "#455 too deep" if deeper else item.metadata
+    }
+
+
+def _deeper(value: Any, levels: int) -> bool:
+    """Whether `value` has more than `levels` levels of arrays and objects; it looks no deeper."""
+    if not isinstance(value, dict | list):
+        return False
+    members = value.values() if isinstance(value, dict) else value
+    return levels == 0 or any(_deeper(m, levels - 1) for m in members)
 
 
 # --- Data access: one operation, one function. ---

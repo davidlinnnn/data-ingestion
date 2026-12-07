@@ -1060,6 +1060,35 @@ def test_the_metadata_rule_answers_any_value_without_raising(metadata):
     assert _valid_metadata(metadata) is False
 
 
+def test_metadata_past_the_depth_limit_is_never_walked_in_full():
+    """#455: the digest and the item rule look no deeper than the limit. 100,000 levels, which
+    no full walk survives (the request parser stops near 10,000), make the item rejected and
+    are hashed as one placeholder whatever they hold."""
+    arrays, objects = (
+        DeclaredItem.model_validate(
+            {"document_id": "A", "files": [PINNED], "metadata": {"k": deep(100_000, kind)}}
+        )
+        for kind in ("arrays", "objects")
+    )
+
+    assert body_sha256([arrays]) == body_sha256([objects])
+    assert (arrays.faults(), objects.faults()) == (["metadata"], ["metadata"])
+
+
+@pytest.mark.parametrize("kind", ["arrays", "objects"])
+async def test_metadata_5000_levels_deep_rejects_its_item_and_replays(kind, platform, api):
+    """#455: within what the request parser takes, through the route, with a replay."""
+    raw = json.dumps({"k": deep(5000, kind)}) if kind == "objects" else nested(5000)
+    items = [fresh("deep") | {"metadata": "@raw"}, fresh("good")]
+    async with api() as hr:
+        declared = await declare_raw(hr, items, raw, **{"idempotency-key": "k-deep"})
+        replayed = await declare_raw(hr, items, raw, **{"idempotency-key": "k-deep"})
+
+    assert declared.status_code == 201
+    assert reasons_of(declared.json()) == ["INVALID_ARGUMENT", None]
+    assert replayed.json() == declared.json()
+
+
 async def test_a_platform_failed_revision_declared_again_is_retried_without_upload(
     platform, api, store, conn
 ):
