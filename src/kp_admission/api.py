@@ -957,6 +957,9 @@ def app(
 
     no_document = Refused(404, "NOT_FOUND", "NOT_FOUND", "The Source has no such document.")
     no_batch = Refused(404, "NOT_FOUND", "NOT_FOUND", "The Source has no such batch.")
+    no_revision = Refused(
+        404, "NOT_FOUND", "REVISION_NOT_FOUND", "The Document has no such revision."
+    )
     # By route: its own answer to an identifier that does not exist, which a str path parameter
     # holding what PostgreSQL cannot store gets before any query (#458, admission spec §4).
     unknown = {
@@ -969,6 +972,10 @@ def app(
         "get_request": Refused(404, "NOT_FOUND", "NOT_FOUND", "The Source has no such request."),
         "get_document": no_document,
         "delete_document": no_document,
+        "report_status": Refused(404, "NOT_FOUND", "NOT_FOUND", "No such process request."),
+        "read_content": no_revision,
+        "read_artifact": no_revision,
+        "read_document": Refused(404, "NOT_FOUND", "DOCUMENT_NOT_FOUND", "No such Document."),
     }
 
     async def storable(request: Request) -> None:
@@ -983,7 +990,8 @@ def app(
             if p.field_info.annotation is str  # an int is FastAPI's to refuse
             and not batches.storable(request.path_params[p.alias])
         }
-        if held and route.name in unknown:
+        # A reference's form is judged first, before any query (admission spec §5.9).
+        if held and "reference" not in held and route.name in unknown:
             raise unknown[route.name]
 
     # No /docs or /redoc: those pages load their scripts from another site.

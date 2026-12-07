@@ -9,6 +9,7 @@ from psycopg_pool import AsyncConnectionPool
 from kp_admission.api import SourceCredential, app
 from kp_admission.authz import AllowAll
 from tests.admission.support import INTAKE, PIPELINES, digest
+from tests.admission.test_status import report
 
 pytestmark = pytest.mark.docker
 
@@ -50,6 +51,7 @@ def answer(response: httpx.Response) -> tuple[int, dict]:
     return response.status_code, response.json()["error"]
 
 
+ARTIFACT = f"artifacts/{'0' * 64}/figure.png"
 # (method, path with %00, the same path with a well-formed identifier that does not exist)
 UNKNOWN_IDENTIFIER = {
     "get_document": ("GET", "/v1/documents/{}", "absent"),
@@ -60,7 +62,17 @@ UNKNOWN_IDENTIFIER = {
     "get_request": ("GET", "/v1/requests/{}", "req_absent"),
     "get_resource": ("GET", "/v1/resources/{}", "absent"),
     "delete_resource": ("DELETE", "/v1/resources/{}", "absent"),
-}
+    "read_document": ("GET", "/read/v1/documents/{}", "doc_absent"),
+    "read_content document_uid": ("GET", "/read/v1/documents/{}/revisions/crv_1", "doc_absent"),
+    "read_content canonical_revision_id": (
+        "GET", "/read/v1/documents/doc_1/revisions/{}", "crv_absent"
+    ),
+    "read_artifact document_uid": ("GET", f"/read/v1/documents/{{}}/revisions/crv_1/{ARTIFACT}",
+                                    "doc_absent"),
+    "read_artifact canonical_revision_id": (
+        "GET", f"/read/v1/documents/doc_1/revisions/{{}}/{ARTIFACT}", "crv_absent"
+    ),
+}  # fmt: skip
 
 
 @pytest.mark.parametrize(
@@ -120,3 +132,29 @@ async def test_a_query_parameter_the_route_does_not_declare_is_ignored(api):
     response = await call(api, "GET", f"/v1/documents?unused={NUL}")
 
     assert response.status_code == 200, response.text
+
+
+async def test_a_reference_holding_nul_is_no_artifact_before_anything_else(api):
+    """§5.9: a reference of the wrong form answers ARTIFACT_NOT_FOUND before any other row."""
+    held = await call(api, "GET", f"/read/v1/documents/{NUL}/revisions/{NUL}/artifacts/{NUL}")
+    malformed = await call(
+        api, "GET", "/read/v1/documents/doc_1/revisions/crv_1/artifacts/figure.png"
+    )
+
+    assert held.status_code == 404, held.text
+    assert answer(held) == answer(malformed)
+    assert malformed.json()["error"]["details"][0]["reason"] == "ARTIFACT_NOT_FOUND"
+
+
+async def test_a_status_report_of_a_request_id_holding_nul_is_no_such_request(api):
+    """§7.3: a request that does not exist is 404; the body names the same request."""
+
+    async def send(request_id: str) -> httpx.Response:
+        path = f"/report/v1/requests/{request_id}/status-reports"
+        body = report(httpx.URL(f"http://api/{request_id}").path[1:], 1, "index", "running")
+        return await call(api, "POST", path, json=body)
+
+    held = await send(NUL)
+
+    assert held.status_code == 404, held.text
+    assert answer(held) == answer(await send("req_absent"))
