@@ -360,6 +360,7 @@ def send(raw: bytes, out: Path) -> dict:
                     elif event["type"] == "message_delta":
                         fields["stop_reason"] = event["delta"]["stop_reason"]
                         fields["output_tokens"] = event["usage"]["output_tokens"]
+                        fields["thinking_tokens"] = event["usage"].get("output_tokens_details", {}).get("thinking_tokens")
                     elif event["type"] == "error":
                         error = event["error"]["type"]
     except httpx.TransportError as exc:
@@ -437,7 +438,8 @@ def run(archive: Path, r: Path, cap_usd: float, limit: int | None, dry: bool) ->
         line = {"event": "result", "id": tid, "attempt": attempt, **result}
         append(r, line)
         ledger += [intent, line]
-        keys = ("id", "outcome", "parse", "stop_reason", "input_tokens", "output_tokens", "latency_s", "http_status")
+        keys = ("id", "outcome", "parse", "stop_reason", "input_tokens", "output_tokens", "thinking_tokens", "latency_s",
+                "http_status")
         print(json.dumps({k: line.get(k) for k in keys}), flush=True)
 
 
