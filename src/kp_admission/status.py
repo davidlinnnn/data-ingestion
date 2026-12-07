@@ -178,6 +178,10 @@ async def _lag(conn: AsyncConnection, row: Mapping[str, Any]) -> dict[str, Any] 
     }
 
 
+class PageTokenError(ValueError):
+    """A page_token the list did not return (§5.7): the caller's 400."""
+
+
 async def documents(
     conn: AsyncConnection,
     tenant_id: str,
@@ -197,7 +201,7 @@ async def documents(
     when given, then keeps those whose readiness is one of `readiness`, whose serving lists
     `projection` and whose needs_source_action is the one given, so a page may hold fewer. A
     page costs the same number of queries whatever its size. `canonical` as document_status.
-    ValueError for a page_token this list did not return."""
+    PageTokenError for a page_token this list did not return."""
     tail = "(d.deleted_at IS NULL OR d.deleted_at > now() - interval '30 days')"
     params: dict[str, Any] = {"tenant_id": tenant_id, "source_id": source_id}
     if resource_id is not None:
@@ -206,7 +210,7 @@ async def documents(
     if page_token:
         document_id, _, uid = page_token.partition("/")  # a document_id holds no "/"
         if not (document_id and uid):
-            raise ValueError(f"not a page token: {page_token!r}")
+            raise PageTokenError(f"not a page token: {page_token!r}")
         tail += " AND (d.document_id, d.document_uid) > (%(after_id)s, %(after_uid)s)"
         params["after_id"], params["after_uid"] = document_id, uid
     params["limit"] = page_size + 1

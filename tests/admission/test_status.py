@@ -9,9 +9,10 @@ from typing import Any
 import httpx
 import psycopg
 import pytest
+from prometheus_client import REGISTRY
 from psycopg_pool import AsyncConnectionPool
 
-from kp_admission import knowledge_profile, status
+from kp_admission import knowledge_profile, shown, status
 from kp_admission.adoption import CHECK_PREFIX
 from kp_admission.api import app
 from kp_admission.dispatcher import dispatch_due
@@ -671,3 +672,24 @@ async def test_a_list_page_costs_the_same_queries_whatever_its_size(api, conn, m
             counts[size] = len(executed)
 
     assert counts[1] == counts[5]
+
+
+async def test_an_error_in_a_page_read_is_a_500_not_a_bad_page_token(api, conn, monkeypatch):
+    """Only a page_token the list did not return is 400 (§5.7); any other ValueError while a
+    page is read is the platform's: 500, counted as one."""
+    uid, srv = await document(conn)
+    await accept(conn, uid, srv)
+
+    async def mismatched(conn, stored, *args):
+        return []  # fewer requests shown than asked for
+
+    monkeypatch.setattr(shown, "requests", mismatched)
+    counted = {"operation": "list_documents_of_source", "status": "500"}
+    before = REGISTRY.get_sample_value("kp_api_calls_total", counted) or 0.0
+    async with api() as source:
+        response = await source.get("/v1/documents")
+        bad = await source.get("/v1/documents", params={"page_token": "no-separator"})
+
+    assert response.status_code == 500
+    assert REGISTRY.get_sample_value("kp_api_calls_total", counted) == before + 1
+    assert bad.status_code == 400

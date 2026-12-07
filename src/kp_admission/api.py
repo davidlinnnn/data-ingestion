@@ -823,7 +823,7 @@ def app(
                     needs_source_action=needs_source_action,
                     canonical=by_track.get("canonical"),
                 )
-            except ValueError:
+            except status.PageTokenError:
                 raise _invalid("page_token: not a token this list returned") from None
         return DocumentList.model_validate({"documents": entries, "next_page_token": token})
 
