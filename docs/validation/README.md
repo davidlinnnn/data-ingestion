@@ -45,6 +45,7 @@ Under [80/](80/), one folder per build ticket. "Seam B" runs this repo's code on
 | [81](81/README.md) | Canonical content: all 21 #233 papers map and validate; papers submitted through the real platform API reach a current revision |
 | [178](178/README.md) | The Temporal side of Worker Deployments per Processing Profile version |
 | [184](184/storage_probe.py) | The storage behaviour the upload design relies on (a probe; results in the file upload design, section 6.7) |
+| [440](440/README.md) | `markdown@1`'s input-handling fixes (#440): the measured Markdown documents' parse records and summary inputs byte-identical before and after, 50,000 random documents with a sentinel-word check, the two former slow paths timed |
 | [351](351/README.md) | The Markdown corpus for `markdown@1`'s validation (#352): 20 document packages, 92 distinct images, the edge constructs, statistics and the gold plan |
 | [350](350/README.md) | `markdown@1`'s draft end to end on a local Temporal: the runbook, the M1 SOP and s01 against the DEV model, 100 images with a killed inference worker, 20 x 1 MB at once against the orchestration cap; OCR seconds, start-up and memory |
 

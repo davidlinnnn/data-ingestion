@@ -66,6 +66,12 @@ is not retryable, so it is left for a defect in the mapper.
   in `env["duplicate_refs"]`). The mapper's tests assert it for every block token type, and the
   `COVERAGE` check reads the source file, so a block the parser dropped fails the request
   rather than pass unseen.
+- **Nesting** (dated note, 2026-12-07, #440). markdown-it skips, without a trace, the content of
+  a container nested deeper than its `maxNesting` (20 by default, a list costing two), and
+  `COVERAGE` cannot see words lost from a line it holds. The parse method raises the cap so that
+  nothing within 100 containers (block quotes and list items) is skipped, and fails a deeper
+  file `NESTING_LIMIT_EXCEEDED` (§8). Inline rules keep the default cap: their cost grows with it
+  (2 MB of `[` took 9 s at 20 and 62 s at 201).
 - **Not enabled, on purpose.** Strikethrough: stripping the syntax would make a struck step
   read as valid, so the tildes stay in `text`. The footnote plugin: it moves definitions to the
   end and drops one that nothing references.
@@ -123,8 +129,8 @@ it.
 - **No match** fails the request `ATTACHMENT_MISSING` before any enrichment runs (source
   handoff: an image used as content is a required dependency). So do an empty target and one
   that climbs above the root.
-- **A format the profile reads** is told by the attachment's declared media type: `image/png`,
-  `image/jpeg`, `image/gif` (first frame) or `image/webp`. Any other is B4.
+- **A format the profile reads** is told by the attachment's declared media type, in any letter
+  case: `image/png`, `image/jpeg`, `image/gif` (first frame) or `image/webp`. Any other is B4.
 - **Registration.** Each distinct attachment an image uses is registered once, as
   `attachments/{sha256}.{ext}` in an item. A picture block per use; all uses share the one
   artifact (Canonical contract Q20).
@@ -226,16 +232,21 @@ What the check added:
 ## 8. Limits and source failures
 
 All reject the request with an error block whose `metadata.cause` is `source`, not retryable.
-The `main` size is the user's ruling; the image values are starting values (C2).
+The `main` size is the user's ruling; the image values are starting values (C2), and so is the
+nesting depth (set by the main line on 2026-12-07, #440, for the user to change).
 
 | Check | Limit | Reason |
 |---|---|---|
 | `main` encoding | UTF-8, a leading BOM allowed | `ENCODING_UNSUPPORTED` |
 | `main` size | 5 MB (5 × 2²⁰ bytes, as the platform API counts its 50 MB; #402) | `SIZE_LIMIT_EXCEEDED` |
-| Distinct attachment images used | 100 | `IMAGE_LIMIT_EXCEEDED` |
+| Distinct attachment images used (attachments with equal sha256 are one image) | 100 | `IMAGE_LIMIT_EXCEEDED` |
 | Pixels of one image | 20 million, a PDF page's limit | `PIXEL_LIMIT_EXCEEDED` |
 | An image's target matches no attachment | — | `ATTACHMENT_MISSING` |
-| A read format whose bytes do not decode | — | `ATTACHMENT_UNREADABLE` |
+| A read format whose bytes do not decode (any error while decoding) | — | `ATTACHMENT_UNREADABLE` |
+| Containers (block quotes and list items) a block sits in | 100, `metadata.limit` | `NESTING_LIMIT_EXCEEDED` |
+
+The error block of `ATTACHMENT_MISSING` names the image's target in `metadata.target`, cut to
+its first 200 characters (#440).
 
 An empty `main` file is accepted: no blocks, and a summary with no text. Upload detection is
 unchanged (#194's rule): `text/markdown` has no signature, so the declaration stands unless
