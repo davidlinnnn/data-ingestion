@@ -422,7 +422,7 @@ curl -X POST https://kp.example/v1/batches \
 | `files` | 陣列 | 是 | 這個版本的全部檔案，見下表 |
 | `source_version` | 字串 | Source 依版本排序時要（預設） | 內容是整數（最多 18 位），或帶時區的 RFC 3339 時間，例如 `"3"`；一份文件只能用其中一種。寫成 JSON 數字，整個 request 會得到 `400`。比上一版小的會被拒（`STALE_SOURCE_VERSION`）；和上一版相同但內容不同的也會被拒（`VERSION_CONFLICT`），除非上一版被判定無法處理。比上一版大、檔案卻都相同的不會再處理一次：item 是 `unchanged` 或 `queued`，平台把這個版本記成最新版的 `source_version`，之後的排序以它為準。Source 沒有版本號時，請平台把它設成依到達順序，就不用填 |
 | `resources` | 字串的陣列 | 新文件，且 Source 沒有預設 Resource 時要 | 一個已登記的 key，放在陣列裡，只能一個。既有的文件不用填，平台沿用原本的綁定 |
-| `title`、`source_url` | 字串 | 否 | 目錄資訊；送了就取代現值。`title` 最多 1024 個字元、`source_url` 最多 2048 個字元（以字元計，不是 bytes），超過的 item 以 `INVALID_ARGUMENT` 被拒；上限生效之前存下的較長的值維持原樣，不截斷。見第 5.4 節 |
+| `title`、`source_url` | 字串 | 否 | 目錄資訊；送了就取代現值。`title` 最多 1024 個字元、`source_url` 最多 2048 個字元（以字元計，不是 bytes），超過的 item 以 `INVALID_ARGUMENT` 被拒；上限在宣告時檢查：上限生效之前存下的較長的值維持原樣，不截斷；上限生效時還開著的 batch 裡宣告的值照樣寫入。見第 5.4 節 |
 | `metadata` | 物件，key 與值都是字串 | 否 | Source 自己的註記；送了就取代整份，`{}` 清空。讀得到這份文件的人都看得到它，所以只放可以給讀者看的內容（[2026-10-31 的裁決](https://github.com/davidlinnnn/data-ingestion/issues/96#issuecomment-6542094987)，規格 §6.5）。大小限制見第 5.4 節 |
 | `uploaded_by` | 字串 | 否 | Source 聲明的提交者身分；只做紀錄，不用於授權 |
 

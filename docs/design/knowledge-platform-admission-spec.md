@@ -1177,8 +1177,9 @@ content the design record's ruling of 2026-11-20 takes precedence over Q6b.
 
 Submitted `title` and `source_url` replace the current values. `metadata` replaces
 the whole map; omitted keeps it; `{}` clears it. None of them creates a Source
-Revision. A rejected item applies nothing. Their limits are in §11; a value
-stored before a limit was set stays as it is.
+Revision. A rejected item applies nothing. Their limits are in §11 and are
+checked at declaration: a value stored before a limit was set stays as it is,
+and one declared in a batch that was open when it was set is applied as it is.
 
 Ruled on 2026-10-31 by
 [#76](https://github.com/davidlinnnn/data-ingestion/issues/96#issuecomment-6542094987):
@@ -2367,7 +2368,8 @@ Processing side effects must be safe to repeat (the reconciler may re-dispatch).
 `BATCH_FINALIZED` are returned by the upload endpoint (§5.2).
 
 An item's `INVALID_ARGUMENT` at declaration is §6.1 rule 1 (a `title`,
-`source_url` or `metadata` over its limit of §11 included) or rule 6.
+`source_url` or `metadata` over its limit of §11 included) or rule 6 (a
+`source_version` of the other kind than the latest Source Revision's, §6.3).
 
 The content reads (§5.9) answer `REVISION_NOT_FOUND` and `ARTIFACT_NOT_FOUND`
 (`404`), `DOCUMENT_DELETED` and `CONTENT_NOT_RETAINED` (`410`), and
