@@ -1702,16 +1702,17 @@ update per record, so two workers that pull at once never get the same record
 | `source_revision_id`, `canonical_revision_id` | The target revision; `null` for a removal |
 
 A record with a pending redo that then gets a new revision is offered once,
-as that raise makes it (`update` for a Canonical Acceptance, `bulk` for a
+as that raise makes it (`update` for a Source's new revision, `bulk` for a
 platform refresh), and one processing settles both (#406); a record whose
-target is a revision and that a Canonical Acceptance raises after a redo is
-declared, before the redo's walk reaches it, is offered as `update` and the
+target is a revision and that a new revision raises after a redo is declared,
+before the redo's walk reaches it, is offered as that raise makes it, and the
 walk passes it. Each of these two is a new target, which no store holds yet.
 The redo's own raise is offered as `redo`, also for a record owed as `update`,
 since the store may hold that revision already from the program before the
-redo; the record keeps the time it became owed, so it comes first among the
-redos. All of them count in `redo_pending` (Declarations, below) until they are
-acknowledged. *Decided here* (#433). Several changes while a worker was down are offered once, with the latest target (F3).
+redo; the record keeps the time it became owed, so it comes ahead of the redos
+and bulk work owed after it. All of them count in `redo_pending` (Declarations,
+below) until they are acknowledged. *Decided here* (#433). Several changes
+while a worker was down are offered once, with the latest target (F3).
 The owner pulls again when it wants more; an empty answer means nothing is owed
 now. An offer whose due time has passed is offered again, maybe to another
 worker; the earlier holder's token stays valid for a confirmation while the
@@ -1726,8 +1727,9 @@ platform operations replace it: a one-off Job, run by the role that owns
 no pod is restarted, since the key is read at each call. Every token handed out before
 is then `400` for the whole call, as a token whose signature fails. The owner
 drops that work and takes again: each record whose offer it held is offered
-again once that offer's due time, or its write window, has passed, and that
-expiry counts as a failure in a row (Silence, below). A restore of a backup
+again once that offer's due time, or its write window, and then the retry
+interval of that failure have passed, since that expiry counts as a failure in
+a row (Silence and Reports, below). A restore of a backup
 taken before the change brings the old key back, and it is replaced again.
 *Decided here* (#433).
 
@@ -1767,7 +1769,8 @@ A `discard` for a target that changed and is not raised yet does not end the
 offer. The offer runs out at its due time and counts as a failure in a row, as
 any silent offer does (Silence, below), so the record is offered again once the
 retry interval of that failure has passed too (Reports, below), unless
-`declare` raises it first, which ends the offer and offers the record at once.
+`declare` raises it first, which ends the offer and offers the record at once
+if it is still owed.
 It may get `discard` again until `declare` reaches the Document. That needs the
 walk to lag behind the change by more than the wait. *Decided here* (#433).
 
@@ -1947,8 +1950,9 @@ from the first. *Decided here.*
   `raising`, the Documents a recorded Knowledge Profile change or redo has
   not reached yet (a team that changes over to the copy a redo fills first
   checks that `declarations.redo` shows its number, since a rewind may have
-  lost the redo, then waits for `raising` and `redo_pending` to be 0, not for
-  `owed.redo`, which leaves out a redo folded into an `update` or a `bulk`
+  lost the redo, then waits for `raising`, `redo_pending` and `reset_pending` to
+  be 0, since a reset voids the acknowledgements the redo was waiting for; not
+  for `owed.redo`, which leaves out a redo folded into an `update` or a `bulk`
   (Offers, above); until a walk has passed them
   `raising` also counts Documents whose records
   will not change, such as those of a Source whose profile changed for another
@@ -1957,10 +1961,10 @@ from the first. *Decided here.*
   that are not acknowledged since, whatever kind they are offered as: a record
   is reached by the first raise that brings it to the projection's last redo
   while its target is a revision before and after the raise (the walk's, or an
-  earlier raise of a Canonical Acceptance), and leaves the count once a `done`
-  or `skipped` of that raise's `seq` or a later one is taken, or once its
-  target becomes nothing. A record whose target was nothing when the redo
-  reached it (a projection dropped from the Knowledge Profile and added back,
+  earlier raise of a new revision), and leaves the count once a `done` or
+  `skipped` of that raise's `seq` or a later one is taken, or once its target
+  becomes nothing. A record whose target was nothing when the redo's raise came
+  to it (a projection dropped from the Knowledge Profile and added back,
   whenever the drop happened) is not counted: its next target is a new write,
   not the redo's. `owed.redo` keeps its meaning, the records offered as `redo`
   (#433);
@@ -2513,44 +2517,51 @@ declaration with a lower integer than the last applied is `409`
   applied again, except after the platform's database is rewound to before it
   was applied, when it is applied again. Last, the migration of the next item
   is applied. *Decided here.*
-- **Upgrading a database from the build before #415.** First the new image on
-  every `api` and `dispatcher` pod and every CronJob: the new code runs on the
-  schema as it is, and neither reads nor writes the objects the migration
-  drops. Then the
-  `feed-retention` CronJob and the `writes-lost` Job are deleted: their
-  commands do not exist. Then, once no pod of the earlier build remains,
-  `migrations/0001-remove-protocol-as-built.sql` is applied once, as a one-off
-  Job (no command in a PROD pod), by a database role that owns the dropped
-  tables. **After the migration the earlier image cannot be deployed again**:
-  it writes `change_feed` inside the acceptance and deletion transactions and
-  `source.added` in `set-profile`, so every acceptance and deletion on it
-  fails; the image can be rolled back only before the migration. A
-  projection's `KP_PIPELINES` entry loses `stages`, `start_deadline_s` and
-  `update_interval_s` only after the rollout, since the earlier `api` refuses
-  to start without them. The migration is for a database at the schema of the
-  build before #415; its `ALTER TABLE source` takes a brief ACCESS EXCLUSIVE
-  lock; running it again changes nothing. *Decided here.*
-- **Upgrading a database to the build of #433.**
-  `migrations/0002-handoff-redo-seq.sql` is applied once, as a one-off Job, by
-  the database role that owns `handoff_record`, before the new image, which
-  writes the column it adds; a database still at the build before #415 takes
-  it first too, then the image, then 0001 as in the item above. It adds a
-  nullable column, takes a brief ACCESS EXCLUSIVE lock, and running it again
-  changes nothing. The earlier image writes only the columns it names, so it
-  runs on the migrated schema and the image can be rolled back to it after
-  0002 (not after 0001, above). It reads `handoff_record` with `SELECT *`,
-  though, and psycopg prepares a statement after its fifth run: between the
-  migration and the new image each open connection of the earlier image fails
-  one call per such prepared statement ("cached plan must not change result
-  type") and then runs on. So the new image is rolled out straight after the
-  migration, and the failed calls are retried by their callers, as any `5xx`
-  answer is, and a failed `declare` run by the next. This image names the columns it reads, so
-  a later migration does not do this to it. The earlier image neither sets nor
-  clears the new column: a team with a redo under way at the upgrade, at a
-  rollback, or while both images ran declares a new redo once the rollout is
-  complete, then waits on `raising` and `redo_pending` (§7.4 Declarations). An
-  SDK that reads `redo_pending` fails against an `api` without it, so the `api`
-  is upgraded first. *Decided here* (#433).
+- **Upgrading a database.** The migrations it has not had are applied in the
+  order of their numbers, each once, as a one-off Job (no command in a PROD
+  pod), by a database role that owns the tables it changes; each takes a brief
+  ACCESS EXCLUSIVE lock, and running one again changes nothing. Each has its
+  place relative to the new image on every `api` and `dispatcher` pod and every
+  CronJob:
+  1. `migrations/0001-remove-protocol-as-built.sql`, only for a database at the
+     schema of the build before #415, **after** the new image: the new code
+     runs on that schema and neither reads nor writes the objects the migration
+     drops. Before it the `feed-retention` CronJob and the `writes-lost` Job are
+     deleted, since their commands do not exist, and no pod of the earlier build
+     remains. **After 0001 the earlier image cannot be deployed again**: it
+     writes `change_feed` inside the acceptance and deletion transactions and
+     `source.added` in `set-profile`, so every acceptance and deletion on it
+     fails. A projection's `KP_PIPELINES` entry loses `stages`,
+     `start_deadline_s` and `update_interval_s` only after the rollout, since
+     the earlier `api` refuses to start without them.
+  2. `migrations/0002-handoff-redo-seq.sql` (#433), **before** the new image,
+     which writes the column it adds.
+
+  So a database at the build of #415 or later takes 0002, then the image; one
+  before #415 takes 0002, the image, then 0001. The image before #433 writes
+  only the columns it names, so it runs on the schema after 0002, and the image
+  can be rolled back to it after 0002 (not after 0001). It reads
+  `handoff_record` with `SELECT *`, though, and psycopg prepares a statement
+  after its fifth run: between 0002 and the new image each open connection of
+  the earlier image fails at most one call ("cached plan must not change
+  result type"), since the read runs in a transaction whose failure rolls it
+  back and clears the connection's prepared statements. The call answers
+  `500`, which the SDK's transport repeats, and a failed `declare` run is
+  resumed by the next; the new image is rolled out straight after 0002. This
+  image names the columns it reads, so a later migration does not do this to
+  it.
+
+  A redo is under way from its declaration until its team has changed over.
+  The image before #433 neither sets nor clears the new column, and a redo
+  declared on it is never counted, so a team with a redo under way at the
+  upgrade, at a rollback, or while both images ran declares a new redo once
+  the `api` runs this build: after the upgrade's rollout, and after a rollback
+  only when the `api` is on this build again. The platform team announces each
+  upgrade and rollback of the `api`; against the earlier image the SDK's
+  `get_summary` raises `RuntimeError`, since the answer has no `redo_pending`.
+  The team then waits on `raising`, `redo_pending` and `reset_pending` (§7.4
+  Declarations). The `api` is upgraded before owners move to an SDK that reads
+  `redo_pending`. *Decided here* (0001: #415; 0002: #433).
 - Uploads are written to the custody bucket (§5.2, §10). Admission writes source
   files there and deletes those of the items that created no Source Revision,
   with the incomplete uploads under their keys (§6.2); it changes nothing else
