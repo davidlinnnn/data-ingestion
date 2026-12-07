@@ -1,5 +1,6 @@
 """Example owner (#407): one entry per Document, such as a search index, built as a Temporal
-workflow that pulls from the platform. Copy it and replace `Index` and `embed` with your own.
+workflow that pulls from the platform. Copy it with `failures.py` beside it, imported from the
+copy's own package, and replace `Index` and `embed` with your own.
 
 The workflow pulls, runs each removal and write as its own activity and pulls again; several
 workers may run it at once (#325 E3). Temporal's retry is the fast path; a new offer from the

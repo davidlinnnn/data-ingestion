@@ -524,7 +524,7 @@ async def test_a_resource_run_reports_together_and_a_failed_revision_keeps_its_o
     await source.publish("d4", "r1", "crv-1", b"d4 first")
     await generate_wiki(client, WikiActivities(handoff, wiki), batching)
     assert wiki.pages[("r1", "overview")] == "d1 second\nd2 first\nd3 first\nd4 first"
-    source.expect_fake_view("d2", "r1", "failed")
+    source.expect_fake_view("d2", "r1", Row("failed", reason="UNREADABLE"))
     for uid in ("d1", "d3", "d4"):
         source.expect_fake_view(uid, "r1", "done")
     assert await handoff.take() == []

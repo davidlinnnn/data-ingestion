@@ -1247,16 +1247,19 @@ span，名稱是 `RunActivity:` 加上 activity 的型別，屬性只有 workflo
 回傳值；activity 丟出例外時，它把 span 的狀態描述設成例外的類別名稱加訊息，所以上面的例外規則也讓 trace 不帶
 這些值。你自己加在 span 上的屬性在義務之內。
 
-已知的限制（2026-12-08 量到，#465 處理）：預設的 `rounds`（500）下，有負載的 run 會超過 Temporal 的 Event History
-上限：「The Temporal Service logs a warning after 10,240 Events and periodically logs additional warnings as new
-Events are added.」「The Workflow Execution is terminated when the Event History: exceeds 51,200 Events.」
-（[Temporal：Event History limits](https://docs.temporal.io/workflow-execution/event)）。在 Temporal CLI 1.9.1 的
-dev server（Server 1.32.0）上，`per_resource.py` 一次拉 50 份、每份各在一個 Resource 時每輪約 184 個事件，500 輪
-約 92,000 個；`per_document.py` 一次 20 份、每份都失敗到 `give_up` 時每輪約 165 個，500 輪約 82,500 個。
-`per_resource.py` 也不限制同時在跑的變更，而每個 Workflow Execution 的 pending Activity 有上限（「Default limit:
-2,000 pending Activities」）：「When a Command would exceed a limit, the Workflow Task fails and is retried.」
-（[Temporal：Workflow Task errors](https://docs.temporal.io/references/workflow-task-errors)）。#465 之前照抄範例的
-團隊，要自己限制同時在跑的工作，並量一個 run 的事件數（`fetch_history`）來定一個 run 跑多久。
+已知的限制（2026-12-08，#465 處理）：Temporal 的 Event History 有上限：「The Temporal Service logs a warning
+after 10,240 Events and periodically logs additional warnings as new Events are added.」「The Workflow Execution
+is terminated when the Event History: exceeds 51,200 Events.」
+（[Temporal：Event History limits](https://docs.temporal.io/workflow-execution/event)）。量到的（Temporal CLI
+1.9.1 的 dev server，Server 1.32.0）：`per_resource.py` 一次拉 50 份、每份各在一個 Resource、都成功時，每輪約
+184 個事件；`per_document.py` 一次拉 20 份、每份都失敗到 `give_up` 時，每輪約 165 個。算出來的，不是量的：照
+預設的 `rounds`（500）跑滿，分別約 92,000 與 82,500 個事件；51,200 除以每輪的事件數，這樣的 run 大約在第 280
+輪與第 310 輪被 terminate。今天能調的是 `rounds`：在這兩種負載下，`per_resource.py` 不到約 55 輪、
+`per_document.py` 不到約 62 輪，一個 run 的事件數低於 10,240 的警告線。`rounds` 越小，run 越常
+continue-as-new；`per_resource.py` 每次 continue-as-new 之前等正在跑的生成結束，這段時間不拉文件。#465 會換掉
+這個做法。`per_resource.py` 也不限制同時在跑的變更，而每個 Workflow Execution 的 pending Activity 有上限
+（「Default limit: 2,000 pending Activities」）：「When a Command would exceed a limit, the Workflow Task fails and
+is retried.」（[Temporal：Workflow Task errors](https://docs.temporal.io/references/workflow-task-errors)）。
 
 ### 一份文件一筆
 
@@ -1354,7 +1357,8 @@ r1 移到 r2，r1 已放行的寫入晚於 r2 的寫入落地，就蓋掉 r2 的
 新的 window（§7.4 Confirmations）。第二次沒得到 `write` 的丟掉；只要有丟掉的，就不再生成第三次，其餘的
 這次回報 `failed`，原因 `RUN_CHANGED`，留給下一次生成。一次發布寫進好幾份文件，期限取它們最短的 `time_left()`，由儲存在交易開始時讀；不足
 1 秒就整次不發布，那幾份回報 `failed`（`WRITE_WINDOW_PASSED`）。移除也一樣：頁先從去掉那份文件的內容
-生成，再 `confirm`、再寫。範例對讀內容失敗（`PlatformError`）回報
+生成，再 `confirm`、再寫。`summarize` 讀不出的內容回傳 `None`，那一份回報 `failed`，原因 `UNREADABLE`；換成讀不出時丟例外的實作，整批就成為失敗的
+步驟（`STEP_FAILED`）。範例對讀內容失敗（`PlatformError`）回報
 `failed`，原因是那個錯誤的 `reason`（§7.4 Reports，G2）；內容讀取回 `410` 時 target 已經變了，那個 `failed` 會被 `ignored`（規格 §5.9 的表）。
 
 第二次生成在第一次 `confirm` 開的 write window 裡跑：window 開著時平台不交那幾份文件的移除，它們的移除

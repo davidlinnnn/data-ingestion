@@ -1,5 +1,6 @@
 """Example owner (#407): Wiki pages per Resource, generated from a batch of its Documents, as a
-Temporal workflow. Copy it and replace `Wiki` and `summarize` with your own.
+Temporal workflow. Copy it with `failures.py` beside it, imported from the copy's own package,
+and replace `Wiki` and `summarize` with your own.
 
 The workflow keeps each Resource's Documents waiting until `Batching.size` of them have come or
 the first has waited `Batching.window` seconds, then generates that Resource's pages in one
@@ -139,10 +140,12 @@ def render(entries: dict[str, Entry]) -> dict[str, str]:
 
 
 def summarize(body: bytes) -> str | None:
-    """Stand-in for the costly step. None for a body it cannot read."""
+    """Stand-in for the costly step. None for a body it cannot read: `run_in_thread` hides the
+    class of what it raises, so the call site could not tell an unreadable body from a failed
+    step."""
     try:
         return body.decode()
-    except UnicodeDecodeError:  # its message and its `object` hold the body's bytes
+    except UnicodeDecodeError:
         return None
 
 
