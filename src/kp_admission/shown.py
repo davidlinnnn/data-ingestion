@@ -1,14 +1,14 @@
-"""What a Source is shown of a `process` request (#332, admission spec §5.5, §7.2), and when it is
-recorded final. `requests` projects stored request rows to what a Source sees: its state and
-phase, derived from the stored state, the projections' rows, read from the handoff records
-(handoff.rows), and its error; `state` alone gives a batch item's. It imports only handoff, so
-requests can use it."""
+"""What a Source is shown of a request (#332, #334, admission spec §5.5, §7.2), and when a `process`
+request is recorded final. `requests` projects stored process request rows to what a Source
+sees: its state and phase, derived from the stored state, the projections' rows, read from the
+handoff records (handoff.rows), and its error; `state` alone gives a batch item's. `deletions`
+does the same for delete requests. It imports only handoff, so requests can use it."""
 
 import logging
 from collections import Counter as Counts
-from collections.abc import Mapping, Sequence
-from datetime import UTC, datetime
-from typing import Any, Literal
+from collections.abc import Iterable, Mapping, Sequence
+from datetime import UTC, datetime, timedelta
+from typing import Any, Literal, LiteralString
 
 from prometheus_client import Counter
 from psycopg import AsyncConnection
@@ -21,6 +21,8 @@ from kp_admission import handoff
 PLATFORM_FAILURE = "Processing failed for a platform reason; the platform owner is alerted."
 STALLED = "Not finished within the time limit; the platform owner is alerted."
 ERROR_DOMAIN = "admission.knowledge-platform"
+# The cleanup target of §8 and §11, provisional until #99.
+DELETION_TARGET = timedelta(minutes=10)
 
 final_total = Counter(
     "kp_admission_requests_final_total",
@@ -78,6 +80,79 @@ async def requests(
             "projections": projections, "error": error,
         })  # fmt: skip
     return shown
+
+
+def retained(terminal_at: LiteralString) -> LiteralString:
+    """SQL: a request or deleted generation still visible (§11) by the column `terminal_at`: not
+    ended, or ended within 30 days. A delete request's terminal_at is its judgment (§8)."""
+    return f"({terminal_at} IS NULL OR {terminal_at} > now() - interval '30 days')"
+
+
+async def required(conn: AsyncConnection, tenant_id: str, source_id: str) -> list[str]:
+    """The Source's required projections, in its Knowledge Profile's order: each counts from the
+    profile change that adds it (§7.1)."""
+    cursor = await conn.execute(
+        "SELECT projections FROM source WHERE tenant_id = %s AND source_id = %s",
+        (tenant_id, source_id),
+    )
+    row = await cursor.fetchone()
+    return list(row[0]) if row else []
+
+
+def deletion_state(stored: str | None) -> Literal["processing", "succeeded"]:
+    """The state a Source is shown of a delete request's stored one: `succeeded` once judged
+    (`enforced`, as every image records it), else `processing` (§8)."""
+    return "succeeded" if stored == "enforced" else "processing"
+
+
+def row_names(first: Sequence[str], others: Iterable[str]) -> list[str]:
+    """A delete request's row names (§5.5): `first` in its order, then the others in name order."""
+    return [*first, *sorted(set(others) - set(first))]
+
+
+async def deletions(
+    conn: AsyncConnection, stored: Sequence[Mapping[str, Any]], now: datetime
+) -> list[dict[str, Any]]:
+    """What a Source is shown of each stored delete request (§5.5): `state`, `processing` until
+    the judgment (the stored `enforced`, §8) and `succeeded` from it, `phase` (none),
+    `terminal_at`, `projections` and `error`: DELETION_STALLED from DELETION_TARGET after the
+    deletion until the judgment, the condition of the kp_admission_deletions_unenforced gauge
+    (§8 Alerting). Each of `stored` holds `document_uid`, `state`,
+    `terminal_at`, `projections` (the names recorded at the deletion, the rows recorded at the
+    judgment) and `deleted_at`. The rows of those not judged are read from the handoff records
+    of all of them at once; a judged one shows its recorded rows, which change no more."""
+    open_ = [s["document_uid"] for s in stored if deletion_state(s["state"]) == "processing"]
+    records = await handoff.deletion_records(conn, open_, now) if open_ else {}
+    shown = []
+    for s in stored:
+        names = [p["projection"] for p in s["projections"] or []]
+        state = deletion_state(s["state"])
+        if state == "succeeded":  # one an earlier image judged recorded only the names
+            rows = [{"projection": p, "state": "removed"} for p in names]
+            ended = s["terminal_at"]
+        else:
+            rows = deletion_rows(names, records.get(s["document_uid"], []))
+            ended = None
+        deadline = s["deleted_at"] + DELETION_TARGET
+        error = _stalled(deadline, "DELETION_STALLED") if not ended and deadline < now else None
+        shown.append({"state": state, "phase": None, "terminal_at": ended, "projections": rows,
+                      "error": error})  # fmt: skip
+    return shown
+
+
+def deletion_rows(
+    recorded: Sequence[str], records: Sequence[Mapping[str, Any]]
+) -> list[dict[str, Any]]:
+    """A delete request's rows (§5.5): the projections recorded at the deletion, then any other
+    with a record in `records` (handoff.deletion_records) in name order; `waiting` while any of
+    its records is possibly held, else `removed`."""
+    holding: dict[str, bool] = {}
+    for r in records:
+        holding[r["projection"]] = holding.get(r["projection"], False) or r["held"]
+    return [
+        {"projection": p, "state": "waiting" if holding.get(p) else "removed"}
+        for p in row_names(recorded, holding)
+    ]
 
 
 def needs_action(shown: Mapping[str, Any]) -> bool:
@@ -148,10 +223,10 @@ def _row(f: handoff.RowFacts) -> dict[str, Any]:
     return {"projection": f.projection, "state": f.state, "error": error, "details": f.details}
 
 
-def _stalled(deadline: datetime) -> dict[str, Any]:
-    """PROGRESS_STALLED (§7.2, §12), at the deadline that passed."""
+def _stalled(deadline: datetime, reason: str = "PROGRESS_STALLED") -> dict[str, Any]:
+    """A stall (§7.2, §12): PROGRESS_STALLED or DELETION_STALLED, at the deadline that passed."""
     return {
-        "domain": ERROR_DOMAIN, "reason": "PROGRESS_STALLED", "message": STALLED,
+        "domain": ERROR_DOMAIN, "reason": reason, "message": STALLED,
         "retryable": False, "metadata": {"cause": "platform"}, "occurred_at": _iso(deadline),
     }  # fmt: skip
 

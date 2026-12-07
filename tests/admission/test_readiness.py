@@ -681,8 +681,7 @@ async def test_needs_source_action_stays_until_the_sources_next_request(api, con
 
 
 async def test_the_list_takes_several_readiness_values_and_refuses_an_unknown_one(api, conn):
-    """§5.7: every §7.1 value is accepted; `deleting` (until #334) and `withdrawn` match
-    nothing."""
+    """§5.7: every §7.1 value is accepted; `withdrawn` matches nothing (#56)."""
     await profile(conn, "retrieval")
     await document(conn, "B")
     uid, srv = await document(conn, "C")
@@ -691,18 +690,16 @@ async def test_the_list_takes_several_readiness_values_and_refuses_an_unknown_on
     uid, srv = await document(conn, "A")
     await accept(conn, uid, srv)
     await document(conn, "D")
-    await conn.execute(
-        "UPDATE document SET deleted_at = now(), readiness = 'deleted' WHERE document_id = 'D'"
-    )
     async with api("s1") as source:
+        assert (await source.delete("/v1/documents/D")).status_code == 202
         refused = [
             (await source.get("/v1/documents", params={"readiness": value})).status_code
             for value in ("ready,bogus", "", "ready,", "READY")
         ]
 
     assert await listed(api, readiness="not_ready,ready") == ["B", "C"]
-    assert await listed(api, readiness="canonical_ready,deleted") == ["A", "D"]
-    assert await listed(api, readiness="deleting,withdrawn") == []
+    assert await listed(api, readiness="canonical_ready,deleted") == ["A"]
+    assert await listed(api, readiness="deleting,withdrawn") == ["D"]
     assert refused == [400] * 4
 
 

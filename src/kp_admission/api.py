@@ -308,9 +308,27 @@ class Latest(BaseModel):
     error: ShownError | None
 
 
+class Deletion(BaseModel):
+    """The Document's delete request, summarized (§5.6): null until a deletion is recorded."""
+
+    request_id: str
+    state: Literal["processing", "succeeded"]
+    requested_at: str
+    held_by: list[str]  # the projections whose row is `waiting` (§5.5)
+    purge_at: str
+    error: ShownError | None
+
+
+class DeleteAccepted(BaseModel):
+    """The delete request (§5.8), in its state then; GET /v1/requests/{request_id} follows it."""
+
+    request_id: str
+    kind: Literal["delete"]
+    state: Literal["processing", "succeeded"]
+
+
 class DocumentStatus(BaseModel):
-    """What is confirmed of the Document (§5.6). `deletion` is null until #334 builds it;
-    `details` is internal."""
+    """What is confirmed of the Document (§5.6); `details` is internal."""
 
     document_id: str
     document_uid: str
@@ -319,7 +337,7 @@ class DocumentStatus(BaseModel):
     canonical: Canonical | None
     serving: list[Serving]
     latest: Latest | None
-    deletion: dict[str, Any] | None
+    deletion: Deletion | None
     details: dict[str, Any] | None
 
 
@@ -788,10 +806,11 @@ def app(
             raise Refused(404, "NOT_FOUND", "NOT_FOUND", "The Source has no such document.")
         return JSONResponse(found)
 
-    @v1.delete("/documents/{document_id}", status_code=202)
+    @v1.delete("/documents/{document_id}", status_code=202, response_model=DeleteAccepted)
     async def delete_document(document_id: Annotated[str, Path(max_length=256)]) -> JSONResponse:
-        """Source Deletion (admission spec §5.8, §8), applied when it returns; a repeated call
-        returns the same request while the deleted generation is visible."""
+        """Source Deletion (admission spec §5.8, §8), recorded when it returns: the Document is
+        `deleting`. A repeated call returns the same request, in its state then, while no later
+        generation exists and the deleted one is visible."""
         source = _source("submit")
         async with pool.connection() as conn:
             found = await deletion.delete(

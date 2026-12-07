@@ -20,13 +20,14 @@ Readiness = Literal[
     "ready_stale", "ready",
 ]  # fmt: skip
 PAGE = 500  # Documents per page of a refresh fan-out
+PURGE_AFTER = timedelta(days=30)  # a deleted Document's custody purge, from its deletion (§11)
 
-_REQUEST = """
+_REQUEST = f"""
 SELECT r.request_id, r.kind, r.state, d.document_id, r.document_uid, r.source_revision_id,
        r.initiator, r.retry_of, r.batch_id, r.created_at, r.updated_at, r.terminal_at, r.error,
        r.trace_id, r.last_report, r.reported_at, o.dispatched_at, r.final_state, r.final_at,
-       r.projections,
-       coalesce(s.projections, '{}') AS required, v.source_version,
+       r.projections, d.deleted_at,
+       coalesce(s.projections, '{{}}') AS required, v.source_version,
        (SELECT n.request_id FROM request n
         WHERE n.document_uid = r.document_uid AND n.source_revision_id = r.source_revision_id
           AND n.kind = 'process' AND n.initiator <> 'platform'
@@ -37,15 +38,11 @@ LEFT JOIN source s ON s.tenant_id = d.tenant_id AND s.source_id = d.source_id
 LEFT JOIN source_revision v ON v.source_revision_id = r.source_revision_id
 LEFT JOIN outbox o ON o.request_id = r.request_id
 WHERE r.request_id = %s AND d.tenant_id = %s AND d.source_id = %s
-  AND CASE WHEN r.kind = 'delete' THEN d.deleted_at > now() - interval '30 days'
+  AND CASE WHEN r.kind = 'delete' THEN {shown.retained("r.terminal_at")}
            WHEN r.final_at IS NOT NULL THEN r.final_at > now() - interval '30 days'
            WHEN r.projections IS NOT NULL THEN true  -- waiting for projections
-           ELSE r.terminal_at IS NULL OR r.terminal_at > now() - interval '30 days' END
+           ELSE {shown.retained("r.terminal_at")} END
 """
-_DELETE = (
-    "request_id kind state document_id document_uid source_revision_id initiator retry_of"
-    " batch_id created_at updated_at terminal_at error trace_id"
-).split()
 
 
 async def request(
@@ -56,24 +53,20 @@ async def request(
     canonical: Pipeline | None = None,
 ) -> dict[str, Any] | None:
     """The request (§5.5) when it is of one of the Source's Documents, until 30 days after it is
-    shown final (§11; one that ended before #332, after its stored terminal_at), a delete request
-    until 30 days after the deletion was applied (§8); a process request not final never
-    expires. Reads only: a request whose rows are all final shows `processing` until a recompute
-    or the scan settles it. `canonical` is the registered pipeline: an active request past its
-    deadline (§7.2) shows PROGRESS_STALLED. A delete request shows the fields it had before."""
+    shown final (§11; one that ended before #332, after its stored terminal_at; a delete request,
+    after its judgment); one not final never expires. Reads only: a request whose rows are all
+    final shows `processing` until a recompute or the scan settles it, a delete request whose
+    rows are all `removed` until the judgment. `canonical` is the registered pipeline: an active
+    request past its deadline (§7.2) shows PROGRESS_STALLED."""
     cursor = conn.cursor(row_factory=dict_row)
     row = await (await cursor.execute(_REQUEST, (request_id, tenant_id, source_id))).fetchone()
     if row is None:
         return None
-    if row["kind"] == "delete":  # its shape is #334's: until then, as before #332
-        before = {k: row[k] for k in _DELETE} | {"details": details(row["last_report"])}
-        return {k: _json(v) for k, v in before.items()} | {
-            "error": shown.platform_message(row["error"])
-        }
     row["deadline"] = _deadline(row.pop("reported_at"), row.pop("dispatched_at"), canonical)
-    [shown_] = await shown.requests(conn, [row], datetime.now(UTC))
+    kind = shown.deletions if row["kind"] == "delete" else shown.requests
+    [shown_] = await kind(conn, [row], datetime.now(UTC))
     row |= shown_
-    for column in ("final_state", "final_at", "required", "deadline"):
+    for column in ("final_state", "final_at", "required", "deadline", "deleted_at"):
         del row[column]
     row["details"] = details(row.pop("last_report"))
     return {k: _json(v) for k, v in row.items()}
@@ -96,7 +89,9 @@ SELECT d.document_uid, d.document_id, d.resource_id, d.title, d.source_url, d.me
        d.deleted_at, d.readiness_since, d.current_canonical_revision_id,
        d.current_source_revision_id, d.current_adopted_version, c.source_version AS current_version,
        s.source_revision_id, s.source_version, r.request_id, r.state, r.error, r.terminal_at,
-       r.reported_at, r.final_state, r.final_at, r.projections, o.dispatched_at
+       r.reported_at, r.final_state, r.final_at, r.projections, o.dispatched_at,
+       d.delete_request_id, x.state AS deletion_state, x.terminal_at AS judged_at,
+       x.projections AS deletion_projections
 FROM document d
 LEFT JOIN source_revision s ON s.source_revision_id = d.latest_source_revision_id
 LEFT JOIN source_revision c ON c.source_revision_id = d.current_source_revision_id
@@ -104,14 +99,17 @@ LEFT JOIN LATERAL ("""
     + NEWEST.replace("%s", "s.source_revision_id")
     + """) r ON true
 LEFT JOIN outbox o ON o.request_id = r.request_id
+LEFT JOIN request x ON x.request_id = d.delete_request_id
 WHERE d.tenant_id = %(tenant_id)s AND d.source_id = %(source_id)s AND {tail}
 """
 )
-# The current generation, else the one deleted last, for 30 days after its deletion (§11).
+# Not deleted, or deleted and still visible (§11).
+_VISIBLE = f"(d.deleted_at IS NULL OR {shown.retained('x.terminal_at')})"
+# The current generation, else the one deleted last among those still visible (§5.6).
 _CURRENT_GENERATION = (
-    "d.document_id = %(document_id)s"
-    " AND (d.deleted_at IS NULL OR d.deleted_at > now() - interval '30 days')"
-    " ORDER BY d.deleted_at IS NOT NULL, d.deleted_at DESC LIMIT 1"
+    "d.document_id = %(document_id)s AND "
+    + _VISIBLE
+    + " ORDER BY d.deleted_at IS NOT NULL, d.deleted_at DESC LIMIT 1"
 )
 _RECORD = ("document_id", "document_uid", "resource_id", "title", "source_url", "metadata",
            "readiness")  # fmt: skip
@@ -125,7 +123,8 @@ async def record(
     conn: AsyncConnection, tenant_id: str, source_id: str, document_id: str
 ) -> dict[str, Any] | None:
     """The Source's Document as it submitted it, with its readiness (§5.6 The record): its
-    current generation, else the one deleted last, for 30 days after its deletion (§11)."""
+    current generation, else the one deleted last among those visible: a deletion not judged
+    never expires, a judged one 30 days after its judgment (§11)."""
     async with _snapshot(conn):
         found = await _one(conn, tenant_id, source_id, document_id)
     return found and {k: found[1][k] for k in _RECORD}
@@ -146,9 +145,27 @@ async def document_status(
             return None
         row, view, required = found
         await _latest(conn, [row], [view], required, canonical)
-        deleted = view["readiness"] == "deleted"
-        details = None if deleted else await _lag(conn, row)
+        details = None if row["deleted_at"] else await _lag(conn, row)
+        if row["deleted_at"]:
+            view["deletion"] = await _deletion_summary(conn, row)
     return {k: view[k] for k in _STATUS} | {"details": details}
+
+
+async def _deletion_summary(conn: AsyncConnection, row: Mapping[str, Any]) -> dict[str, Any]:
+    """`deletion` (§5.6): the delete request as shown (§5.5), with held_by, the projections whose
+    row is `waiting`, and purge_at, when the platform purges its own copy (#267)."""
+    stored = {"document_uid": row["document_uid"], "state": row["deletion_state"],
+              "terminal_at": row["judged_at"], "projections": row["deletion_projections"],
+              "deleted_at": row["deleted_at"]}  # fmt: skip
+    [request] = await shown.deletions(conn, [stored], datetime.now(UTC))
+    return {
+        "request_id": row["delete_request_id"],
+        "state": request["state"],
+        "requested_at": _json(row["deleted_at"]),
+        "held_by": [r["projection"] for r in request["projections"] if r["state"] == "waiting"],
+        "purge_at": _json(row["deleted_at"] + PURGE_AFTER),
+        "error": request["error"],
+    }
 
 
 @asynccontextmanager
@@ -176,7 +193,7 @@ async def _one(
     rows = await _rows(conn, _CURRENT_GENERATION, params)
     if not rows:
         return None
-    required = await _required(conn, tenant_id, source_id)
+    required = await shown.required(conn, tenant_id, source_id)
     [view] = await _views(conn, rows, required)
     return rows[0], view, required
 
@@ -222,7 +239,7 @@ async def documents(
     `projection` and whose needs_source_action is the one given, so a page may hold fewer. A
     page costs the same number of queries whatever its size. `canonical` as document_status.
     PageTokenError for a page_token this list did not return."""
-    tail = "(d.deleted_at IS NULL OR d.deleted_at > now() - interval '30 days')"
+    tail = _VISIBLE
     params: dict[str, Any] = {"tenant_id": tenant_id, "source_id": source_id}
     if resource_id is not None:
         tail += " AND d.resource_id = %(resource_id)s"
@@ -239,7 +256,7 @@ async def documents(
             conn, tail + " ORDER BY d.document_id, d.document_uid LIMIT %(limit)s", params
         )
         more, rows = len(rows) > page_size, rows[:page_size]
-        required = await _required(conn, tenant_id, source_id)
+        required = await shown.required(conn, tenant_id, source_id)
         views = await _views(conn, rows, required)
         await _latest(conn, rows, views, required, canonical)
     entries = [
@@ -262,9 +279,10 @@ async def _rows(conn: AsyncConnection, tail: str, params: dict[str, Any]) -> lis
 
 
 _STORED = """
-SELECT d.tenant_id, d.source_id, d.deleted_at IS NOT NULL,
+SELECT d.tenant_id, d.source_id, d.deleted_at, x.state,
        d.current_canonical_revision_id IS NOT NULL, d.latest_source_revision_id, d.readiness
-FROM document d WHERE d.document_uid = %s FOR UPDATE
+FROM document d LEFT JOIN request x ON x.request_id = d.delete_request_id
+WHERE d.document_uid = %s
 """
 
 
@@ -280,13 +298,15 @@ async def refresh(
     changed = settled = 0
     for uid in uids:
         async with conn.transaction():
+            # A statement of its own: one that waits for the lock reads rows as of its start.
+            await conn.execute("SELECT 1 FROM document WHERE document_uid = %s FOR UPDATE", (uid,))
             row = await (await conn.execute(_STORED, (uid,))).fetchone()
             if row is None:
                 continue
-            tenant_id, source_id, deleted, canonical, latest, stored = row
-            required = await _required(conn, tenant_id, source_id)
+            tenant_id, source_id, deleted_at, judged, canonical, latest, stored = row
+            required = await shown.required(conn, tenant_id, source_id)
             served = (await handoff.served(conn, [uid])).get(uid, {})
-            state = _readiness(deleted, canonical, required, served, latest)
+            state = _readiness(_deletion(deleted_at, judged), canonical, required, served, latest)
             if state != stored:
                 changed += 1
                 await conn.execute(
@@ -296,17 +316,6 @@ async def refresh(
                 )
             settled += await shown.settle(conn, uid, datetime.now(UTC), point)
     return changed, settled
-
-
-async def _required(conn: AsyncConnection, tenant_id: str, source_id: str) -> list[str]:
-    """The Source's required projections, in its Knowledge Profile's order: each counts from the
-    profile change that adds it (§7.1)."""
-    cursor = await conn.execute(
-        "SELECT projections FROM source WHERE tenant_id = %s AND source_id = %s",
-        (tenant_id, source_id),
-    )
-    row = await cursor.fetchone()
-    return list(row[0]) if row else []
 
 
 async def refresh_source(conn: AsyncConnection, source_id: str) -> None:
@@ -351,11 +360,11 @@ async def refresh_live(conn: AsyncConnection) -> tuple[int, int]:
         differ = []
         for row in rows:
             if (key := (row["tenant_id"], row["source_id"])) not in required:
-                required[key] = await _required(conn, *key)
+                required[key] = await shown.required(conn, *key)
             serving = served.get(row["document_uid"], {})
             canonical = row["current_canonical_revision_id"] is not None
             latest = row["latest_source_revision_id"]
-            given = _readiness(False, canonical, required[key], serving, latest)
+            given = _readiness(None, canonical, required[key], serving, latest)
             if given != row["readiness"]:
                 differ.append(row["document_uid"])
         changed, also = await refresh(conn, differ, "scan")
@@ -364,18 +373,18 @@ async def refresh_live(conn: AsyncConnection) -> tuple[int, int]:
 
 
 def readiness(
-    deleted: bool,
+    deletion: Literal["deleting", "deleted"] | None,
     canonical: bool,
     required: Sequence[str],
     serving: Mapping[str, str],
     latest: str | None,
 ) -> Readiness:
-    """§7.1, first match: `canonical` is whether the Document has a current Canonical Revision,
-    `serving` which Source Revision each projection serves. deleting is #334's, and withdrawn
-    has no source in the pilot (#56). A Document with no required projection is canonical_ready
-    once it has Canonical content."""
-    if deleted:
-        return "deleted"
+    """§7.1, first match: `deletion` is the Document's deletion, recorded or judged (§8),
+    `canonical` whether it has a current Canonical Revision, `serving` which Source Revision each
+    projection serves. withdrawn has no source in the pilot (#56). A Document with no required
+    projection is canonical_ready once it has Canonical content."""
+    if deletion:
+        return deletion
     if not canonical:
         return "not_ready"
     serving_now = [p for p in required if p in serving]
@@ -404,7 +413,7 @@ def _deadline(
 
 
 def _readiness(
-    deleted: bool,
+    deletion: Literal["deleting", "deleted"] | None,
     canonical: bool,
     required: Sequence[str],
     served: Mapping[str, handoff.Served],
@@ -412,7 +421,17 @@ def _readiness(
 ) -> Readiness:
     """§7.1 over every required projection."""
     by_revision = {p: s.source_revision_id for p, s in served.items()}
-    return readiness(deleted, canonical, required, by_revision, latest)
+    return readiness(deletion, canonical, required, by_revision, latest)
+
+
+def _deletion(
+    deleted_at: datetime | None, state: str | None
+) -> Literal["deleting", "deleted"] | None:
+    """A recorded deletion is `deleted` once its delete request is judged `enforced` (§8), as
+    every image records the judgment, else `deleting`."""
+    if deleted_at is None:
+        return None
+    return "deleted" if shown.deletion_state(state) == "succeeded" else "deleting"
 
 
 def _serving(
@@ -436,7 +455,7 @@ async def _views(
 ) -> list[dict[str, Any]]:
     """The record and status fields (§5.6) of rows of _DOCUMENTS of one Source but `latest`,
     what is served read for all of them at once. Once a deletion is recorded there is no
-    `canonical` or `serving`, and no catalog field (§8); `deletion` is #334's."""
+    `canonical` or `serving`, and no catalog field (§8); document_status adds `deletion`."""
     served = await handoff.served(conn, [row["document_uid"] for row in rows])
     return [_view(row, required, served.get(row["document_uid"], {})) for row in rows]
 
@@ -445,8 +464,11 @@ def _view(
     row: Mapping[str, Any], required: Sequence[str], served: Mapping[str, handoff.Served]
 ) -> dict[str, Any]:
     latest = row["source_revision_id"]
-    deleted = row["deleted_at"] is not None
+    deletion = _deletion(row["deleted_at"], row["deletion_state"])
     content = row["current_canonical_revision_id"] is not None
+    # Not the stored since: an earlier image's judgment stores none, its recompute another (§13).
+    since = {None: row["readiness_since"], "deleting": row["deleted_at"],
+             "deleted": row["judged_at"]}[deletion]  # fmt: skip
     view = {
         "document_id": row["document_id"],
         "document_uid": row["document_uid"],
@@ -454,11 +476,11 @@ def _view(
         "title": row["title"],
         "source_url": row["source_url"],
         "metadata": row["metadata"],
-        "readiness": _readiness(deleted, content, required, served, latest),
-        "since": _json(row["readiness_since"]),
+        "readiness": _readiness(deletion, content, required, served, latest),
+        "since": _json(since),
         "deletion": None,
     }
-    if deleted:
+    if deletion:
         return view | {"title": None, "source_url": None, "metadata": None, "canonical": None,
                        "serving": []}  # fmt: skip
     current = row["current_source_revision_id"]
