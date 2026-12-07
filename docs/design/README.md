@@ -38,8 +38,8 @@ four kinds, and says which in a status line at its top:
 - **Contract**: what implementers build from. Kept up to date when a decision changes.
 - **Design result**: the outcome of a closed design ticket. Not revised for later
   decisions unless a dated note in the text says so.
-- **Design record**: round-by-round notes that keep superseded text in place. Read
-  the contract instead.
+- **Design record**: round-by-round notes of the decisions in force and their reasons;
+  a replaced decision is deleted or rewritten. Read the contract instead.
 - **Notes**: standing notes, added to over time.
 
 | Document | Kind | Ticket | Covers |
@@ -168,7 +168,7 @@ platform capability or implementation readiness.
 
 [Knowledge Platform admission design notes](knowledge-platform-admission.md)
 record the #31 admission decisions (rounds 1–5) and their reasons, including the
-direct-upload direction and Valet Key principle. The
+upload path through the platform API. The
 [admission specification](knowledge-platform-admission-spec.md) states the
 current contract for implementers: API, admission rules, status, Source
 Deletion, dispatch, limits and validation. Its rules are modelled in the
