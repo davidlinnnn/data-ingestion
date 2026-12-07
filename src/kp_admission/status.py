@@ -66,24 +66,11 @@ async def request(
         return {k: _json(v) for k, v in before.items()} | {
             "error": shown.platform_message(row["error"])
         }
-    recorded, required = row.pop("projections"), row.pop("required")
-    final_state, final_at = row.pop("final_state"), row.pop("final_at")
-    stored = row["state"]
-    row["state"], row["phase"] = shown.state(stored, final_state, recorded is not None)
-    if final_state or recorded is not None:  # else it ended before #332, or has not ended
-        row["terminal_at"] = final_at
-    row["projections"] = (recorded or []) if final_state else []
-    if row["phase"] == "projections":
-        row["projections"] = await shown.rows(
-            conn, row["document_uid"], row["source_revision_id"], recorded or [], required,
-            datetime.now(UTC),
-        )  # fmt: skip
-    row["details"] = details(row.pop("last_report"))
-    row["error"] = shown.request_error(stored, row["state"], row["error"], final_at)
     deadline = _deadline(row.pop("reported_at"), row.pop("dispatched_at"), canonical)
-    canonical_phase = row["state"] == "queued" or row["phase"] == "canonical"
-    if canonical_phase and deadline and deadline < datetime.now(UTC):
-        row["error"] = shown.stalled(deadline)
+    row |= await shown.request(conn, row, deadline, datetime.now(UTC))
+    for column in ("final_state", "final_at", "required"):
+        del row[column]
+    row["details"] = details(row.pop("last_report"))
     return {k: _json(v) for k, v in row.items()}
 
 

@@ -1031,11 +1031,20 @@ async def _view(conn: AsyncConnection, caller: Caller, batch_id: str) -> dict[st
         raise _not_found()
     expired = found.overdue
     items, counts = [], {}
-    for index, document_id, uid, status, request_id, srv, error, *request in await _items(
-        conn, batch_id
-    ):
-        if request[0] and status == "queued":  # the state its request shows (§5.4, §5.5)
-            status = shown.state(*request)[0]
+    for (
+        index,
+        document_id,
+        uid,
+        status,
+        request_id,
+        srv,
+        error,
+        stored,
+        final_state,
+        recorded,
+    ) in await _items(conn, batch_id):
+        if stored and status == "queued":  # the state its request shows (§5.4, §5.5)
+            status = shown.state(stored, final_state, recorded)[0]
         if status == "declared" and (expired or found.state == "expired"):
             status = "expired"
         counts[status] = counts.get(status, 0) + 1

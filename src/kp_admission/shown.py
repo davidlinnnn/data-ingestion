@@ -1,10 +1,12 @@
-"""What a Source is shown of a `process` request (#332, admission spec §5.5, §7.2): its state and
-phase, derived from the stored state, and the projections' rows, read from the handoff records
-(handoff.rows). It imports only handoff, so requests can use it."""
+"""What a Source is shown of a `process` request (#332, admission spec §5.5, §7.2), and when it is
+recorded final. `request` projects a stored request row to what a Source sees: its state and
+phase, derived from the stored state, the projections' rows, read from the handoff records
+(handoff.rows), and its error; `state` alone gives a batch item's. It imports only handoff, so
+requests can use it."""
 
 import logging
 from collections import Counter as Counts
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
 from typing import Any
 
@@ -29,6 +31,35 @@ final_total = Counter(
 log = logging.getLogger(__name__)
 
 
+async def request(
+    conn: AsyncConnection, stored: Mapping[str, Any], deadline: datetime | None, now: datetime
+) -> dict[str, Any]:
+    """What a Source is shown of a stored process request (§5.5): its `state`, `phase`,
+    `terminal_at`, `projections` and `error`. `stored` holds the request's columns `state`,
+    `error`, `terminal_at`, `final_state`, `final_at`, `projections`, `document_uid` and
+    `source_revision_id`, and `required`, the projections its Source's profile names. `deadline`
+    is canonical processing's (§7.2): an active request past it shows PROGRESS_STALLED."""
+    recorded, final_at = stored["projections"], stored["final_at"]
+    final_state = stored["final_state"]
+    shown_state, phase = state(stored["state"], final_state, recorded is not None)
+    if phase == "projections":
+        projections = await _rows(
+            conn, stored["document_uid"], stored["source_revision_id"], recorded,
+            stored["required"], now,
+        )  # fmt: skip
+    else:
+        projections = (recorded or []) if final_state else []
+    error = _request_error(stored["state"], shown_state, stored["error"], final_at)
+    if (shown_state == "queued" or phase == "canonical") and deadline and deadline < now:
+        error = _stalled(deadline)
+    # One that ended before #332 has neither, and shows its stored terminal_at.
+    ended = final_at if final_state or recorded is not None else stored["terminal_at"]
+    return {
+        "state": shown_state, "phase": phase, "terminal_at": ended, "projections": projections,
+        "error": error,
+    }  # fmt: skip
+
+
 def state(stored: str, final_state: str | None, recorded: bool) -> tuple[str, str | None]:
     """§5.5's table: (state, phase). `recorded`: the request's projections were recorded at its
     canonical success; a request that ended before #332 has none and shows its stored state."""
@@ -41,7 +72,7 @@ def state(stored: str, final_state: str | None, recorded: bool) -> tuple[str, st
     return stored, None
 
 
-def request_error(
+def _request_error(
     stored: str, state: str, error: dict[str, Any] | None, final_at: datetime | None
 ) -> dict[str, Any] | None:
     """The request's own `error` (§5.5 Errors): a failure of canonical processing as reported,
@@ -66,7 +97,7 @@ def platform_message(error: dict[str, Any] | None) -> dict[str, Any] | None:
     return error | {"message": PLATFORM_FAILURE}
 
 
-async def rows(
+async def _rows(
     conn: AsyncConnection,
     document_uid: str,
     source_revision_id: str,
@@ -86,11 +117,11 @@ def _row(f: handoff.RowFacts) -> dict[str, Any]:
     if f.state in ("skipped", "failed"):
         error = f.error and _error(f.error, f.reported_at)  # an old image's skip stored none
     elif f.stalled_at:
-        error = stalled(f.stalled_at)
+        error = _stalled(f.stalled_at)
     return {"projection": f.projection, "state": f.state, "error": error, "details": f.details}
 
 
-def stalled(deadline: datetime) -> dict[str, Any]:
+def _stalled(deadline: datetime) -> dict[str, Any]:
     """PROGRESS_STALLED (§7.2, §12), at the deadline that passed."""
     return {
         "domain": ERROR_DOMAIN, "reason": "PROGRESS_STALLED", "message": STALLED,
@@ -162,7 +193,7 @@ async def settle(conn: AsyncConnection, document_uid: str, now: datetime, point:
                 "UPDATE request SET projections = %s, updated_at = now() WHERE request_id = %s",
                 (Jsonb(live), r["request_id"]),
             )
-        shown = await rows(conn, document_uid, r["source_revision_id"], live, r["required"], now)
+        shown = await _rows(conn, document_uid, r["source_revision_id"], live, r["required"], now)
         if any(row["state"] not in ("served", "skipped") for row in shown):
             continue
         await _final(conn, r["request_id"], document_uid, "succeeded", now, shown, point)
@@ -179,7 +210,7 @@ async def cancel(conn: AsyncConnection, document_uid: str, now: datetime) -> int
     for r in found:
         shown = r["projections"]
         if shown is not None:
-            shown = await rows(
+            shown = await _rows(
                 conn, document_uid, r["source_revision_id"], shown, r["required"], now
             )
         await _final(conn, r["request_id"], document_uid, "cancelled", now, shown, "deletion")
