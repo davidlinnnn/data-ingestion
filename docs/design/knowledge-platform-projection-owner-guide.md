@@ -364,12 +364,12 @@ created, and is backed up and restored with it; v1 does not rotate it」（§7.4
 
   | 放棄的方式 | Source 在那一列看到 | 什麼時候再交 |
   |---|---|---|
-  | 回報 `failed` | `failed`，`reason` 是你回報的，`message` 是平台固定的 "Processing failed for a platform reason; the platform owner is alerted."（§5.5、§7.2） | 回報之後，過了失敗的重試間隔：30 秒起，每次加倍，最多 1 小時（§11） |
+  | 回報 `failed` | `failed`，`reason` 是你回報的；你回報的錯誤 `cause` 不是 `source` 時，`message` 是平台固定的 "Processing failed for a platform reason; the platform owner is alerted."（§5.5、§7.2） | 回報之後，過了失敗的重試間隔：30 秒起，每次加倍，最多 1 小時（§7.4 Reports，§11）；這份交付已經放行的 write window 還開著時，再等它結束（§7.4 Reports「a write window opened for it stays open until it ends」） |
   | 什麼都不送 | `waiting`；交付結束之後帶 `PROGRESS_STALLED`，直到你下一次 `working` 或回報（§7.2 Stalled） | 交付結束之後，過了同樣的重試間隔。沒有回報的交付在 due time 結束（§7.4 Silence「An offer whose due time passes with no report ends and counts as a failure in a row for the interval above」）；已經放行的寫入在 window 結束時「ends the offer the same way」 |
 
   上表是寫入的交付。移除的交付不同：`delete` request 的列只有 `waiting` 與 `removed`，所以兩種放棄在 Source
-  看來一樣，那一列一直是 `waiting`，刪除記下 10 分鐘後 request 帶 `DELETION_STALLED`；重試間隔是 5 分鐘
-  （§11）。
+  看來一樣，那一列一直是 `waiting`，刪除記下 10 分鐘後 request 帶 `DELETION_STALLED`；重試間隔 30 秒起，每次
+  加倍，最多 5 分鐘（§7.4 Reports，見〈數值〉）。
 
   兩個範例先回報 `failed`：步驟失敗時 Temporal 最多試三次，之後 `give_up` 回報 `failed`；`give_up` 也最多試
   三次，還是失敗時什麼都不送，交付以沉默結束。
@@ -1419,8 +1419,8 @@ window 結束、而且失敗的間隔也過了才再交；這段時間 Source �
 entry 三個值是 NULL，直到那份文件下次寫入或 Reset；還在跑的舊版 puller 寫的列沒有它們。它是平台自己的參考實作，不是給團隊部署的產品；規格
 §13 寫了它在 TEST 的切換。
 
-下面是它自己的簡化，團隊不要照抄，照第一部分與〈寫入的期限〉做：`confirm` 呼叫失敗時它回報 `failed`，
-不用同一個 token 再問；`done` 呼叫失敗時它不再送，交付以沉默結束（兩者的差別見〈平台停機或呼叫遺失時〉）；它在 `confirm` 之前把交出的版本記在
+下面是它自己的簡化，團隊不要照抄，照第一部分與〈寫入的期限〉做：`confirm` 呼叫失敗時它不拿同一個 token 再問，
+直接回報 `failed`；`done` 呼叫失敗時它不再送，交付以沉默結束（兩者的差別見〈平台停機或呼叫遺失時〉）；它在 `confirm` 之前把交出的版本記在
 儲存裡（給查詢的 `stale` 用的記帳，不是內容）；0.5 秒的餘裕與單一一張表是它自己的。它的 `KP_PROJECTION_RESET`
 設定留著不拿掉時，平台資料庫 rewind 到套用之前，會再套用一次。
 
