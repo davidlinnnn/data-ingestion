@@ -344,7 +344,25 @@ candidate (§7.3) into the same function. In that transaction, in order:
   not part of this contract.
   [#204](https://github.com/davidlinnnn/data-ingestion/issues/204) builds the
   shared handling.
-- Item errors inside results use `{ "reason": "…", "message": "…" }`.
+- Item errors inside results use `{ "reason": "…", "message": "…" }`. An item
+  refused as `INVALID_ARGUMENT` adds `metadata` with the `field` and the `rule`
+  it breaks (§6.1, §12):
+
+  ```json
+  { "reason": "INVALID_ARGUMENT", "message": "files.1.sha256 is not 64 hexadecimal characters.",
+    "metadata": { "field": "files.1.sha256", "rule": "FILE_SHA256_FORMAT" } }
+  ```
+
+  `field` is the path of the field in the item: field names joined by `.`, an
+  array position written as its number (`files.1.path`, `resources.0`), and a
+  top-level `metadata` key (`metadata.km_folder`), below which a path never
+  goes, so everything after `metadata.` is that key, even one holding a `.`.
+  Neither `field` nor `message` holds a nested key or any value the Source sent.
+  Prefixed with `body.items.<index>.`, `field` is the form in which a
+  whole-request `400` names a field (`body.items.0.files.1.path`). `metadata` is
+  present only for `INVALID_ARGUMENT` today; other reasons may gain keys later.
+  `message` is for people and may be reworded: a client compares `reason` and
+  `rule`, never `message`.
 - Protected things the caller cannot see return `404`; a missing permission of
   the caller's own credential returns `403` (Q3.7).
 - A path or query parameter whose value holds U+0000, which PostgreSQL's text
@@ -403,7 +421,8 @@ An item requires `document_id` and `files`, and a file all five of its fields.
 `title`, `source_url` and `metadata` are optional (§6.5): invalid `metadata`,
 a `title` or `source_url` over its limit (§11), or a string or key in any of the
 item's fields holding U+0000 or a lone surrogate, rejects the item with
-`INVALID_ARGUMENT` (§6.1 rule 1). An item over the number of files or the
+`INVALID_ARGUMENT` (§6.1 rule 1), whose error names the field and the rule
+(§4, §12). An item over the number of files or the
 file list size of §11 is rejected with `TOO_MANY_FILES` or
 `FILE_LIST_TOO_LARGE` (§6.1 rule 1). A lone surrogate in a file's `path` or
 `media_type` fails the whole request with `400` instead: their length check
@@ -1110,8 +1129,8 @@ without one gets `401`. Its values are in no log line and no metric; the call co
    an earlier item of the same request, exactly one `main` file and every other
    file's `role` `attachment`, unique relative paths (no leading `/`, no empty
    or `..` segment), a 64-character hexadecimal `sha256` per file (stored in
-   lowercase, as the key of §10 uses it), when present exactly one `resources`
-   value, a `source_version` string holding a non-negative integer of at most 18
+   lowercase, as the key of §10 uses it), when present exactly one non-empty
+   `resources` value, a `source_version` string holding a non-negative integer of at most 18
    digits or an RFC 3339 date-time with an offset, valid `metadata`, `title` and
    `source_url` within their lengths (§11), and no string or key in any of the
    item's fields holding U+0000 or a lone surrogate, which PostgreSQL's `text`
@@ -1122,6 +1141,24 @@ without one gets `401`. Its values are in no log line and no metric; the call co
    `TOO_MANY_FILES`; the file list within its maximum size (§11) →
    `FILE_LIST_TOO_LARGE`; every file's `size` within the maximum file size
    (§11) → `FILE_TOO_LARGE`.
+
+   The `INVALID_ARGUMENT` clauses are checked in the order written, and the
+   first that fails is the error's `metadata.field` and `metadata.rule` (§4,
+   §12), so a resend gets the same answer. Within valid `metadata` the order is:
+   depth, the number of top-level keys, their format, size, every number
+   finite, every integer within 64 bits. Depth comes first and names only
+   `metadata`, because two bodies that differ only in metadata deeper than 8
+   levels are one body (§5.1) and get one answer; size comes next, so the walks
+   after it see at most 8 levels and 8 KB. Of several files the lowest index is
+   reported, of a repeated path the later file, and of the top-level `metadata`
+   keys the first in code point order, the order in which the body's digest
+   sorts them, so the order of a body's keys never changes the answer. The
+   last clause reports the first of `title`, `source_url`, `resources.0`,
+   `uploaded_by`, each file's `path` then `media_type` by index, and the
+   top-level `metadata` keys; an unstorable `document_id`, `source_version`,
+   `role`, `sha256` or top-level key fails an earlier clause. Added on
+   2026-12-08 (#460), with "non-empty" for `resources`, which the platform
+   already checked and the text left out.
 2. Main-file format supported: its media type has an adopted Processing Profile
    version (§3; pilot: PDF) → `UNSUPPORTED_FORMAT`.
 3. Under `ordering: source_version`, `source_version` present →
@@ -1140,8 +1177,8 @@ without one gets `401`. Its values are in no log line and no metric; the call co
    Since 2026-11-14 (ADR-0013) the Resource is named by the Source's own key,
    registered beforehand; an unregistered key is `RESOURCE_NOT_FOUND`.
 6. Order against the latest Source Revision (§6.3) → `STALE_SOURCE_VERSION`,
-   `VERSION_CONFLICT`, or `INVALID_ARGUMENT` for the other kind of
-   `source_version`.
+   `VERSION_CONFLICT`, or `INVALID_ARGUMENT` (`SOURCE_VERSION_KIND`, §12) for
+   the other kind of `source_version`.
 7. Same content (§6.4) → `queued` with the active request, a new retry request,
    or `unchanged`.
 8. Otherwise `declared`, with an upload entry (§5.2) for each file whose (path,
@@ -1165,7 +1202,7 @@ requests they create are committed with their outbox rows before `201`.
    object appeared) → `FILES_MISSING`.
 4. Format re-check: the media type still has an adopted version (§3) →
    `UNSUPPORTED_FORMAT`. Order re-check against the then-latest Source Revision → `STALE_SOURCE_VERSION`,
-   `INVALID_ARGUMENT` (§6.3)
+   `INVALID_ARGUMENT` (`SOURCE_VERSION_KIND`, §6.3)
    or `VERSION_CONFLICT`; same content → §6.4.
 5. Otherwise: create the document on first submission (with the declared `document_uid`),
    create the Source Revision, record each staged file's `custody_ref` (§10;
@@ -2557,6 +2594,34 @@ invalid `metadata`, a `title` or `source_url` over its limit (§11) and a string
 or key holding U+0000 or a lone surrogate (in a file's `path` or `media_type`, a
 lone surrogate is a whole-request `400`, §5.1), or rule 6
 (a `source_version` of the other kind than the latest Source Revision's, §6.3).
+Its `metadata` names the field and the rule (§4), one of the codes below, in
+§6.1's order (`{i}` is a file's position, `{key}` a top-level `metadata` key).
+The set may grow; a client that meets a rule it does not know shows `message`,
+which is for people and may be reworded (#460, 2026-12-08).
+
+| `metadata.rule` | `metadata.field` | `message` |
+|---|---|---|
+| `DOCUMENT_ID_FORMAT` | `document_id` | `document_id is not 1 to 256 characters of [A-Za-z0-9-_.~:].` |
+| `DOCUMENT_ID_REPEATED` | `document_id` | `document_id is declared by an earlier item of this request.` |
+| `MAIN_FILE_COUNT` | `files` | `files does not have exactly one file whose role is main.` |
+| `FILE_ROLE` | `files.{i}.role` | `files.{i}.role is neither main nor attachment.` |
+| `FILE_PATH_REPEATED` | `files.{i}.path` | `files.{i}.path repeats the path of an earlier file.` |
+| `FILE_PATH_FORM` | `files.{i}.path` | `files.{i}.path starts with /, or has an empty or .. segment.` |
+| `FILE_SHA256_FORMAT` | `files.{i}.sha256` | `files.{i}.sha256 is not 64 hexadecimal characters.` |
+| `RESOURCES_COUNT` | `resources` | `resources does not hold exactly one non-empty key.` |
+| `SOURCE_VERSION_FORMAT` | `source_version` | `source_version is neither an integer of at most 18 digits nor an RFC 3339 date-time with an offset.` |
+| `METADATA_DEPTH` | `metadata` | `metadata is deeper than 8 levels of arrays and objects.` |
+| `METADATA_KEY_COUNT` | `metadata` | `metadata has more than 50 top-level keys.` |
+| `METADATA_KEY_FORMAT` | `metadata` | `A top-level key of metadata is not 1 to 64 characters of [A-Za-z0-9_.-].` |
+| `METADATA_SIZE` | `metadata` | `metadata is larger than 8192 bytes as stored.` |
+| `METADATA_NUMBER_NOT_FINITE` | `metadata.{key}` | `metadata.{key} holds a number that is not finite.` |
+| `METADATA_INTEGER_RANGE` | `metadata.{key}` | `metadata.{key} holds an integer outside the signed 64-bit range.` |
+| `TITLE_LENGTH` | `title` | `title is longer than 1024 characters.` |
+| `SOURCE_URL_LENGTH` | `source_url` | `source_url is longer than 2048 characters.` |
+| `UNSTORABLE_CHARACTER` | `title`, `source_url`, `resources.0`, `uploaded_by`, `files.{i}.path`, `files.{i}.media_type` or `metadata.{key}` | `{field} holds U+0000 or a lone surrogate.` |
+| `SOURCE_VERSION_KIND` (rule 6; §6.2 rule 4) | `source_version` | `source_version is not of the kind, integer or date-time, of the document's latest Source Revision.` |
+
+The other reasons of an item carry `{reason, message}` only.
 
 The content reads (§5.9) answer `REVISION_NOT_FOUND` and `ARTIFACT_NOT_FOUND`
 (`404`), `DOCUMENT_DELETED` and `CONTENT_NOT_RETAINED` (`410`), and
@@ -2839,6 +2904,15 @@ declaration with a lower integer than the last applied is `409`
   parallel workers off it is 5.0 ms and 5.2 ms. The status of a `deleting`
   generation reads its records once more (0.07 ms warm, 0.27 ms cold, one run
   each).
+
+  **An item's field and rule at the rollout of #460.** No migration and no
+  schema change come with it, and the image can be rolled back with no step. A
+  refused item's `error` is stored whole in its batch's record and read back as
+  stored: an item refused before the rollout reads back the earlier body
+  (`message` "The item is malformed.", no `metadata`), and while both images
+  run, either answers what was stored, whichever image stored it. A
+  declaration replayed under its `Idempotency-Key` returns the body stored
+  then.
 
   So a database at the build of #433 or later takes 0003, then the image; one
   from the build of #415 to before #433 takes 0002, 0003, then the image; one
