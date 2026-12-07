@@ -292,9 +292,9 @@ async def test_the_scan_refreshes_only_a_readiness_the_records_no_longer_give(co
     await status.refresh_live(conn)  # each one's readiness as the records give it
     given = await readinesses(conn)
 
-    correct = await status.refresh_live(conn)
+    correct, _ = await status.refresh_live(conn)
     await conn.execute("UPDATE document SET readiness = 'ready' WHERE document_id = 'B'")
-    left = await status.refresh_live(conn)
+    left, _ = await status.refresh_live(conn)
 
     assert (correct, left) == (0, 1)
     assert await readinesses(conn) == given
@@ -313,7 +313,7 @@ async def test_a_refresh_that_finds_the_readiness_right_leaves_its_since(api, co
     await status.refresh_live(conn)
     before = await seen(api)
 
-    changed = await status.refresh(conn, [before["document_uid"]])
+    changed, _ = await status.refresh(conn, [before["document_uid"]])
 
     assert (changed, await seen(api)) == (0, before)
 

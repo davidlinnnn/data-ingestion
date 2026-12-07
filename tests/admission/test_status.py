@@ -3,6 +3,7 @@ request and Document queries, readiness and attention, over the platform API wit
 database. A fake start stands in for Temporal: it gives each dispatched request the run ID
 `run-a`, and the tests send the reports that run would."""
 
+from datetime import UTC, datetime
 from typing import Any
 
 import httpx
@@ -110,7 +111,10 @@ async def send(api, body: dict[str, Any]) -> httpx.Response:
 
 
 async def test_reports_move_a_request_to_processing_then_succeeded(api, conn):
-    request_id = await dispatched(conn, *await document(conn))
+    """With no projection required, the success settles the request at once (#332, §5.5): its
+    terminal_at is that moment, not the report's observed_at."""
+    uid, srv = await document(conn)
+    request_id = await dispatched(conn, uid, srv)
     async with api() as source:
         assert (await source.get(f"/v1/requests/{request_id}")).json()["state"] == "queued"
 
@@ -119,8 +123,11 @@ async def test_reports_move_a_request_to_processing_then_succeeded(api, conn):
         progress = {"done": 5, "total": 28, "unit": "pages"}
         parse = report(request_id, 2, "parse", "running", progress=progress)
         assert (await send(api, parse)).status_code == 202
-        finalize = report(request_id, 3, "finalize", "succeeded", manifest_ref="requests/r.json")
+        finalize = report(request_id, 3, "finalize", "succeeded", manifest_ref="requests/r.json",
+                          candidate=candidate(uid, request_id).model_dump())  # fmt: skip
+        before = datetime.now(UTC)
         assert (await send(api, finalize)).status_code == 202
+        after = datetime.now(UTC)
         succeeded = await source.get(f"/v1/requests/{request_id}")
 
     assert processing["state"] == "processing"
@@ -134,7 +141,7 @@ async def test_reports_move_a_request_to_processing_then_succeeded(api, conn):
         "document_id": "A",
         "initiator": "source",
     }
-    assert body["terminal_at"] == "2026-11-19T08:03:00Z"
+    assert before <= datetime.fromisoformat(body["terminal_at"]) <= after
     assert body["error"] is None
     assert body["details"] == {"attempt_id": "run-a", "seq": 3, "stage": "finalize",
                                "progress": None}  # fmt: skip
@@ -303,22 +310,38 @@ async def test_a_failed_platform_refresh_changes_neither_outcome_nor_attention(a
 
 
 async def test_an_attempt_past_its_deadline_is_progress_stalled(api, conn):
+    """On the Document's attention, and as the request's error (#332, §5.5, §7.2), timed by the
+    deadline that passed."""
     uid, srv = await document(conn)
     request_id = await dispatched(conn, uid, srv)
+    errors = []
     async with api() as source:
-        fresh = (await source.get("/v1/documents/A")).json()
+
+        async def seen() -> dict[str, Any]:
+            errors.append((await source.get(f"/v1/requests/{request_id}")).json()["error"])
+            return (await source.get("/v1/documents/A")).json()
+
+        fresh = await seen()
         await conn.execute("UPDATE outbox SET dispatched_at = now() - interval '31 minutes'")
-        not_started = (await source.get("/v1/documents/A")).json()
+        not_started = await seen()
         assert (await send(api, report(request_id, 1, "prepare", "running"))).status_code == 202
-        reporting = (await source.get("/v1/documents/A")).json()
+        reporting = await seen()
         await conn.execute("UPDATE request SET reported_at = now() - interval '31 minutes'")
-        silent = (await source.get("/v1/documents/A")).json()
+        silent = await seen()
 
     assert fresh["attention"] == reporting["attention"] == []
     for stalled in (not_started, silent):
         assert [(a["kind"], a["action_owner"]) for a in stalled["attention"]] == [
             ("progress_stalled", "platform")
         ]
+    assert errors[0] is None and errors[2] is None
+    for error, stalled in ((errors[1], not_started), (errors[3], silent)):
+        assert error == {
+            "domain": "admission.knowledge-platform", "reason": "PROGRESS_STALLED",
+            "message": "Not finished within the time limit; the platform owner is alerted.",
+            "retryable": False, "metadata": {"cause": "platform"},
+            "occurred_at": stalled["attention"][0]["since"],
+        }  # fmt: skip
 
 
 async def test_progress_while_enrich_runs_keeps_the_attempt_from_stalling(api, conn):

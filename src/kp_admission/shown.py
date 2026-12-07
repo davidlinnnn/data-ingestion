@@ -1,0 +1,278 @@
+"""What a Source is shown of a `process` request (#332, admission spec §5.5, §7.2), and when it is
+recorded final. `request` projects a stored request row to what a Source sees: its state and
+phase, derived from the stored state, the projections' rows, read from the handoff records
+(handoff.rows), and its error; `state` alone gives a batch item's. It imports only handoff, so
+requests can use it."""
+
+import logging
+from collections import Counter as Counts
+from collections.abc import Mapping, Sequence
+from datetime import UTC, datetime
+from typing import Any, Literal
+
+from prometheus_client import Counter
+from psycopg import AsyncConnection
+from psycopg.rows import dict_row
+from psycopg.types.json import Jsonb
+
+from kp_admission import handoff
+
+# A platform failure's message can be an exception's text, which a Source does not see.
+PLATFORM_FAILURE = "Processing failed for a platform reason; the platform owner is alerted."
+STALLED = "Not finished within the time limit; the platform owner is alerted."
+ERROR_DOMAIN = "admission.knowledge-platform"
+
+final_total = Counter(
+    "kp_admission_requests_final_total",
+    "process requests whose shown state was recorded final, by that state and where; counted"
+    " only by the process that records it (#332, spec §9)",
+    ["state", "point"],
+)
+log = logging.getLogger(__name__)
+# Where a request is recorded final, as the count and the log name it.
+Point = Literal["canonical_end", "recompute", "scan", "deletion"]
+
+
+async def request(
+    conn: AsyncConnection, stored: Mapping[str, Any], deadline: datetime | None, now: datetime
+) -> dict[str, Any]:
+    """What a Source is shown of a stored process request (§5.5): its `state`, `phase`,
+    `terminal_at`, `projections` and `error`. `stored` holds the request's columns `state`,
+    `error`, `terminal_at`, `final_state`, `final_at`, `projections`, `document_uid` and
+    `source_revision_id`, and `required`, the projections its Source's profile names. `deadline`
+    is canonical processing's (§7.2): an active request past it shows PROGRESS_STALLED."""
+    recorded, final_at = stored["projections"], stored["final_at"]
+    final_state = stored["final_state"]
+    shown_state, phase = state(stored["state"], final_state, recorded is not None)
+    if phase == "projections":
+        projections = await _rows(
+            conn, stored["document_uid"], stored["source_revision_id"], recorded,
+            stored["required"], now,
+        )  # fmt: skip
+    else:
+        projections = (recorded or []) if final_state else []
+    error = _request_error(stored["state"], shown_state, stored["error"], final_at)
+    if (shown_state == "queued" or phase == "canonical") and deadline and deadline < now:
+        error = _stalled(deadline)
+    # One that ended before #332 has neither, and shows its stored terminal_at.
+    ended = final_at if final_state or recorded is not None else stored["terminal_at"]
+    return {
+        "state": shown_state, "phase": phase, "terminal_at": ended, "projections": projections,
+        "error": error,
+    }  # fmt: skip
+
+
+def state(stored: str, final_state: str | None, recorded: bool) -> tuple[str, str | None]:
+    """§5.5's table: (state, phase). `recorded`: the request's projections were recorded at its
+    canonical success; a request that ended before #332 has none and shows its stored state."""
+    if final_state:
+        return final_state, None
+    if stored == "processing":
+        return "processing", "canonical"
+    if stored == "succeeded" and recorded:
+        return "processing", "projections"
+    return stored, None
+
+
+def _request_error(
+    stored: str, state: str, error: dict[str, Any] | None, final_at: datetime | None
+) -> dict[str, Any] | None:
+    """The request's own `error` (§5.5 Errors): a failure of canonical processing as reported,
+    with PLATFORM_FAILURE as the message unless its cause is the source; NO_CANONICAL_REVISION
+    for a success that formed none; none for a cancelled or succeeded request."""
+    if state != "failed":
+        return None
+    if stored == "succeeded":
+        return {
+            "domain": ERROR_DOMAIN, "reason": "NO_CANONICAL_REVISION",
+            "message": PLATFORM_FAILURE, "retryable": False, "metadata": {"cause": "platform"},
+            "occurred_at": _iso(final_at),
+        }  # fmt: skip
+    return platform_message(error)
+
+
+def platform_message(error: dict[str, Any] | None) -> dict[str, Any] | None:
+    """An error block as a Source sees it: PLATFORM_FAILURE as the message unless its cause is
+    the source."""
+    if error is None or (error.get("metadata") or {}).get("cause") == "source":
+        return error
+    return error | {"message": PLATFORM_FAILURE}
+
+
+async def _rows(
+    conn: AsyncConnection,
+    document_uid: str,
+    source_revision_id: str,
+    recorded: Sequence[dict[str, Any]],
+    required: Sequence[str],
+    now: datetime,
+) -> list[dict[str, Any]]:
+    """The rows of a request not final yet: one per recorded projection the Source's Knowledge
+    Profile still requires, as a Source is shown them."""
+    names = [p["projection"] for p in recorded if p["projection"] in required]
+    facts = await handoff.rows(conn, document_uid, source_revision_id, names, now)
+    return [_row(f) for f in facts]
+
+
+def _row(f: handoff.RowFacts) -> dict[str, Any]:
+    error = None
+    if f.state in ("skipped", "failed"):
+        error = f.error and _error(f.error, f.reported_at)  # an old image's skip stored none
+    elif f.stalled_at:
+        error = _stalled(f.stalled_at)
+    return {"projection": f.projection, "state": f.state, "error": error, "details": f.details}
+
+
+def _stalled(deadline: datetime) -> dict[str, Any]:
+    """PROGRESS_STALLED (§7.2, §12), at the deadline that passed."""
+    return {
+        "domain": ERROR_DOMAIN, "reason": "PROGRESS_STALLED", "message": STALLED,
+        "retryable": False, "metadata": {"cause": "platform"}, "occurred_at": _iso(deadline),
+    }  # fmt: skip
+
+
+def _error(block: dict[str, Any], occurred_at: datetime | None) -> dict[str, Any]:
+    """The six fields of a projection's error block a Source may read (§5.5): the reporter's
+    message only when the cause is the source, and as `occurred_at` the platform's time."""
+    cause = (block.get("metadata") or {}).get("cause")
+    return {
+        "domain": block.get("domain"),
+        "reason": block.get("reason"),
+        "message": block.get("message") if cause == "source" else PLATFORM_FAILURE,
+        "retryable": block.get("retryable"),
+        "metadata": {"cause": cause} if cause else {},
+        "occurred_at": _iso(occurred_at),
+    }
+
+
+def _iso(at: datetime | None) -> str | None:
+    return at and at.astimezone(UTC).isoformat().replace("+00:00", "Z")
+
+
+# The Document's requests not shown final, locked after the Document (§3's order): `_SETTLE`
+# those waiting for projections (its predicate is index request_unsettled's), `_CANCEL` those
+# and the active ones. `formed`: its success formed a Canonical Revision (index
+# canonical_revision_by_request).
+_OPEN = """
+SELECT r.request_id, r.state, r.source_revision_id, r.projections, r.terminal_at,
+       coalesce(s.projections, '{}') AS required, d.deleted_at,
+       EXISTS (SELECT 1 FROM canonical_revision c WHERE c.request_id = r.request_id) AS formed
+FROM request r JOIN document d ON d.document_uid = r.document_uid
+LEFT JOIN source s ON s.tenant_id = d.tenant_id AND s.source_id = d.source_id
+WHERE r.document_uid = %s AND r.kind = 'process' AND r.final_state IS NULL AND {states}
+ORDER BY r.request_id
+FOR UPDATE OF r
+"""
+_SETTLE = _OPEN.replace("{states}", "r.state = 'succeeded' AND r.projections IS NOT NULL")
+_CANCEL = _OPEN.replace(
+    "{states}",
+    "(r.state IN ('queued', 'processing')"
+    " OR (r.state = 'succeeded' AND r.projections IS NOT NULL))",
+)
+
+
+async def settle(conn: AsyncConnection, document_uid: str, now: datetime, point: Point) -> int:
+    """Settles each of the Document's requests waiting for projections whose rows are all final
+    (§5.5 Settling): records `succeeded`, `now` and the rows as shown, which change no more.
+    Two cases come first. A request of a Document whose deletion is recorded (by an image
+    without `cancel`, §13) is recorded `cancelled` at the deletion, with no rows. A
+    success that formed no Canonical Revision is recorded `failed` at its end, with no rows.
+    Then it drops from the recorded projections each one the Source's profile no longer names:
+    a profile change of this image drops them itself (knowledge_profile.set_profile, which waits
+    for a canonical end in flight), one an earlier image made drops none (during the rollout or
+    a rollback): this is for that, and catches it only if a settle runs before the name is
+    added back. The caller holds the Document's lock, in its transaction.
+    `point` names the caller, for the count and the log. Returns how many it recorded."""
+    cursor = conn.cursor(row_factory=dict_row)
+    settled = 0
+    for r in await (await cursor.execute(_SETTLE, (document_uid,))).fetchall():
+        # Deleted by an image without cancel (§13). No rows: those of the deletion's moment
+        # cannot be read back, as an acknowledged removal clears what was served.
+        if r["deleted_at"]:
+            await _final(conn, r["request_id"], document_uid, "cancelled", r["deleted_at"],
+                         [], point)  # fmt: skip
+            settled += 1
+            continue
+        if not r["formed"]:
+            await _final(conn, r["request_id"], document_uid, "failed",
+                         r["terminal_at"] or now, [], point)  # fmt: skip
+            settled += 1
+            continue
+        live = [p for p in r["projections"] if p["projection"] in r["required"]]
+        if live != r["projections"]:  # dropped by an earlier image's profile change
+            await conn.execute(
+                "UPDATE request SET projections = %s, updated_at = now() WHERE request_id = %s",
+                (Jsonb(live), r["request_id"]),
+            )
+        shown = await _rows(conn, document_uid, r["source_revision_id"], live, r["required"], now)
+        if any(row["state"] not in ("served", "skipped") for row in shown):
+            continue
+        await _final(conn, r["request_id"], document_uid, "succeeded", now, shown, point)
+        settled += 1
+    return settled
+
+
+async def cancel(conn: AsyncConnection, document_uid: str, now: datetime) -> int:
+    """Records `cancelled` at `now` for each of the Document's requests not shown final, in the
+    transaction that records its deletion (§5.5, §8), before its records are raised: one waiting
+    for projections keeps its rows as they stand. Returns how many."""
+    cursor = conn.cursor(row_factory=dict_row)
+    found = await (await cursor.execute(_CANCEL, (document_uid,))).fetchall()
+    for r in found:
+        shown = r["projections"]
+        if shown is not None:
+            shown = await _rows(
+                conn, document_uid, r["source_revision_id"], shown, r["required"], now
+            )
+        await _final(conn, r["request_id"], document_uid, "cancelled", now, shown, "deletion")
+    return len(found)
+
+
+async def _final(
+    conn: AsyncConnection,
+    request_id: str,
+    document_uid: str,
+    state: str,
+    at: datetime,
+    shown: list[dict[str, Any]] | None,
+    point: Point,
+) -> None:
+    await conn.execute(
+        "UPDATE request SET final_state = %s, final_at = %s, projections = %s,"
+        " updated_at = now() WHERE request_id = %s",
+        (state, at, None if shown is None else Jsonb(shown), request_id),
+    )
+    if point != "scan":  # the scan's pod ends before any scrape: its gauge counts these
+        final_total.labels(state, point).inc()
+    log.info(
+        "request final",
+        extra={"correlation": {"request_id": request_id, "document_uid": document_uid,
+                               "state": state, "point": point,
+                               "rows": dict(Counts(row["state"] for row in shown or []))}},
+    )  # fmt: skip
+
+
+PAGE = 500  # Documents per page of the scan's pass
+# The Documents with a request waiting for its projections (index request_unsettled).
+_MISSED = """
+SELECT DISTINCT r.document_uid FROM request r
+WHERE r.kind = 'process' AND r.state = 'succeeded' AND r.final_state IS NULL
+  AND r.projections IS NOT NULL AND r.document_uid > %s
+ORDER BY r.document_uid LIMIT %s
+"""
+
+
+async def settle_missed(conn: AsyncConnection, now: datetime) -> int:
+    """The scan's backstop for a recompute that did not run (§5.5, §9): settle for each Document
+    with a request waiting for projections, in a transaction of its own that locks the Document
+    first. Returns how many it settled."""
+    settled = 0
+    after = ""
+    while page := await (await conn.execute(_MISSED, (after, PAGE))).fetchall():
+        after = page[-1][0]
+        for (uid,) in page:
+            async with conn.transaction():
+                lock = "SELECT 1 FROM document WHERE document_uid = %s FOR UPDATE"
+                await conn.execute(lock, (uid,))
+                settled += await settle(conn, uid, now, "scan")
+    return settled

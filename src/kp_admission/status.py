@@ -9,67 +9,95 @@ from typing import Any, Literal
 from psycopg import AsyncConnection
 from psycopg.rows import dict_row
 
-from kp_admission import adoption, handoff
+from kp_admission import adoption, handoff, shown
 from kp_admission.reports import Pipeline, details
 from kp_admission.resources import source_and_key
+from kp_admission.shown import PLATFORM_FAILURE as PLATFORM_FAILURE
 
 Readiness = Literal["deleted", "withdrawn", "not_ready", "ready_stale", "ready"]
-# A platform failure's message can be an exception's text, which a Source does not see.
-PLATFORM_FAILURE = "Processing failed for a platform reason; the platform owner is alerted."
 PAGE = 500  # Documents per page of a refresh fan-out
 
 _REQUEST = """
 SELECT r.request_id, r.kind, r.state, d.document_id, r.document_uid, r.source_revision_id,
        r.initiator, r.retry_of, r.batch_id, r.created_at, r.updated_at, r.terminal_at, r.error,
-       r.trace_id, r.last_report
+       r.trace_id, r.last_report, r.reported_at, o.dispatched_at, r.final_state, r.final_at,
+       r.projections,
+       coalesce(s.projections, '{}') AS required, v.source_version,
+       (SELECT n.request_id FROM request n
+        WHERE n.document_uid = r.document_uid AND n.source_revision_id = r.source_revision_id
+          AND n.kind = 'process' AND n.initiator <> 'platform'
+          AND (n.created_at, n.request_id) > (r.created_at, r.request_id)
+        ORDER BY n.created_at, n.request_id LIMIT 1) AS retried_by
 FROM request r JOIN document d ON d.document_uid = r.document_uid
+LEFT JOIN source s ON s.tenant_id = d.tenant_id AND s.source_id = d.source_id
+LEFT JOIN source_revision v ON v.source_revision_id = r.source_revision_id
+LEFT JOIN outbox o ON o.request_id = r.request_id
 WHERE r.request_id = %s AND d.tenant_id = %s AND d.source_id = %s
   AND CASE WHEN r.kind = 'delete' THEN d.deleted_at > now() - interval '30 days'
+           WHEN r.final_at IS NOT NULL THEN r.final_at > now() - interval '30 days'
+           WHEN r.projections IS NOT NULL THEN true  -- waiting for projections
            ELSE r.terminal_at IS NULL OR r.terminal_at > now() - interval '30 days' END
 """
+_DELETE = (
+    "request_id kind state document_id document_uid source_revision_id initiator retry_of"
+    " batch_id created_at updated_at terminal_at error trace_id"
+).split()
 
 
 async def request(
-    conn: AsyncConnection, tenant_id: str, source_id: str, request_id: str
+    conn: AsyncConnection,
+    tenant_id: str,
+    source_id: str,
+    request_id: str,
+    canonical: Pipeline | None = None,
 ) -> dict[str, Any] | None:
-    """The request (§5.5) when it is of one of the Source's Documents, until 30 days after its
-    terminal outcome (§11), a delete request until 30 days after the deletion was applied (§8);
-    an active process request never expires."""
+    """The request (§5.5) when it is of one of the Source's Documents, until 30 days after it is
+    shown final (§11; one that ended before #332, after its stored terminal_at), a delete request
+    until 30 days after the deletion was applied (§8); a process request not final never
+    expires. Reads only: a request whose rows are all final shows `processing` until a recompute
+    or the scan settles it. `canonical` is the registered pipeline: an active request past its
+    deadline (§7.2) shows PROGRESS_STALLED. A delete request shows the fields it had before."""
     cursor = conn.cursor(row_factory=dict_row)
     row = await (await cursor.execute(_REQUEST, (request_id, tenant_id, source_id))).fetchone()
     if row is None:
         return None
+    if row["kind"] == "delete":  # its shape is #334's: until then, as before #332
+        before = {k: row[k] for k in _DELETE} | {"details": details(row["last_report"])}
+        return {k: _json(v) for k, v in before.items()} | {
+            "error": shown.platform_message(row["error"])
+        }
+    deadline = _deadline(row.pop("reported_at"), row.pop("dispatched_at"), canonical)
+    row |= await shown.request(conn, row, deadline, datetime.now(UTC))
+    for column in ("final_state", "final_at", "required"):
+        del row[column]
     row["details"] = details(row.pop("last_report"))
-    row["error"] = _shown(row["error"])
     return {k: _json(v) for k, v in row.items()}
 
 
-def _shown(error: dict[str, Any] | None) -> dict[str, Any] | None:
-    """The error block as a Source sees it: a failure whose cause is not the source carries
-    PLATFORM_FAILURE as its message."""
-    if error is None or (error.get("metadata") or {}).get("cause") == "source":
-        return error
-    return error | {"message": PLATFORM_FAILURE}
+# A Source Revision's newest process request that is not a platform refresh, which never affects
+# readiness or attention (§7.2): the one a Document and an unchanged batch item show.
+NEWEST = """
+SELECT request_id, state, error, terminal_at, reported_at FROM request
+WHERE source_revision_id = %s AND kind = 'process' AND initiator <> 'platform'
+ORDER BY created_at DESC, request_id DESC LIMIT 1
+"""
 
-
-# The latest Source Revision and its newest request that is not a platform refresh, which never
-# affects readiness or attention (§7.2).
-_DOCUMENTS = """
+# The latest Source Revision and its newest request (NEWEST).
+_DOCUMENTS = (
+    """
 SELECT d.document_uid, d.document_id, d.resource_id, d.title, d.source_url, d.metadata,
        d.deleted_at, d.readiness_since, d.current_canonical_revision_id,
        d.current_adopted_version, s.source_revision_id, s.source_version, s.outcome,
        r.request_id, r.state, r.error, r.terminal_at, r.reported_at, o.dispatched_at
 FROM document d
 LEFT JOIN source_revision s ON s.source_revision_id = d.latest_source_revision_id
-LEFT JOIN LATERAL (
-    SELECT request_id, state, error, terminal_at, reported_at FROM request
-    WHERE document_uid = d.document_uid AND source_revision_id = s.source_revision_id
-      AND kind = 'process' AND initiator <> 'platform'
-    ORDER BY created_at DESC, request_id DESC LIMIT 1
-) r ON true
+LEFT JOIN LATERAL ("""
+    + NEWEST.replace("%s", "s.source_revision_id")
+    + """) r ON true
 LEFT JOIN outbox o ON o.request_id = r.request_id
 WHERE d.tenant_id = %(tenant_id)s AND d.source_id = %(source_id)s AND {tail}
 """
+)
 
 
 async def document(
@@ -176,13 +204,16 @@ FROM document d WHERE d.document_uid = %s FOR UPDATE
 """
 
 
-async def refresh(conn: AsyncConnection, uids: Sequence[str]) -> int:
+async def refresh(
+    conn: AsyncConnection, uids: Sequence[str], point: shown.Point = "recompute"
+) -> tuple[int, int]:
     """Records each Document's readiness and, when it changed, the moment: `since` (§5.6). Each
     in a transaction of its own, so a large fan-out holds no long transaction, and with the
     Document locked, so two refreshes of it record in the order they read. A report or state
-    change that can move a Document's readiness calls it after its own transaction. Returns how
-    many it changed."""
-    changed = 0
+    change that can move a Document's readiness calls it after its own transaction. It also
+    settles the Document's requests whose rows are all final (§5.5), as `point`. Returns how
+    many readiness values it changed and how many requests it settled."""
+    changed = settled = 0
     for uid in uids:
         async with conn.transaction():
             row = await (await conn.execute(_STORED, (uid,))).fetchone()
@@ -199,7 +230,8 @@ async def refresh(conn: AsyncConnection, uids: Sequence[str]) -> int:
                     " WHERE document_uid = %s",
                     (state, uid),
                 )
-    return changed
+            settled += await shown.settle(conn, uid, datetime.now(UTC), point)
+    return changed, settled
 
 
 async def _required(conn: AsyncConnection, tenant_id: str, source_id: str) -> list[str]:
@@ -239,11 +271,13 @@ _LIVE = (
 )
 
 
-async def refresh_live(conn: AsyncConnection) -> int:
+async def refresh_live(conn: AsyncConnection) -> tuple[int, int]:
     """The scan's backstop for a recompute that did not run: reads the Documents not deleted a
     page at a time, with no lock, and refreshes only those whose stored readiness differs from
-    what the handoff records give now. Returns how many it corrected."""
-    corrected, after = 0, ""
+    what the handoff records give now, settling as the scan. Returns how many it corrected and
+    how many requests it settled."""
+    corrected = settled = 0
+    after = ""
     required: dict[tuple[str, str], list[str]] = {}
     cursor = conn.cursor(row_factory=dict_row)
     while rows := await (await cursor.execute(_LIVE, (after, PAGE))).fetchall():
@@ -257,8 +291,9 @@ async def refresh_live(conn: AsyncConnection) -> int:
             given = _readiness(False, required[key], serving, row["latest_source_revision_id"])
             if given != row["readiness"]:
                 differ.append(row["document_uid"])
-        corrected += await refresh(conn, differ)
-    return corrected
+        changed, also = await refresh(conn, differ, "scan")
+        corrected, settled = corrected + changed, settled + also
+    return corrected, settled
 
 
 def readiness(
@@ -294,15 +329,8 @@ def attention(row: Mapping[str, Any], canonical: Pipeline | None, now: datetime)
              "source_version": version, "message": PLATFORM_FAILURE,
              "since": _json(row["terminal_at"])}
         )  # fmt: skip
-    if active and canonical:
-        update_s, start_s = canonical.update_interval_s, canonical.start_deadline_s
-        assert update_s and start_s  # canonical processing registers them
-        if row["reported_at"]:
-            deadline = row["reported_at"] + timedelta(seconds=update_s)
-        elif row["dispatched_at"]:
-            deadline = row["dispatched_at"] + timedelta(seconds=start_s)
-        else:
-            deadline = None  # not dispatched yet: admission's own backlog
+    if active:
+        deadline = _deadline(row["reported_at"], row["dispatched_at"], canonical)
         if deadline and deadline < now:
             found.append(
                 {"kind": "progress_stalled", "action_owner": "platform", "track": "canonical",
@@ -311,6 +339,21 @@ def attention(row: Mapping[str, Any], canonical: Pipeline | None, now: datetime)
                  "since": _json(deadline)}
             )  # fmt: skip
     return found
+
+
+def _deadline(
+    reported_at: datetime | None, dispatched_at: datetime | None, canonical: Pipeline | None
+) -> datetime | None:
+    """When an active request's canonical processing is judged stalled (§7.2): no report within
+    update_interval_s of its last one, or none within start_deadline_s of its dispatch. None
+    without the pipeline, and before dispatch: admission's own backlog."""
+    if canonical is None:
+        return None
+    update_s, start_s = canonical.update_interval_s, canonical.start_deadline_s
+    assert update_s and start_s  # canonical processing registers them
+    if reported_at:
+        return reported_at + timedelta(seconds=update_s)
+    return dispatched_at and dispatched_at + timedelta(seconds=start_s)
 
 
 def _readiness(
