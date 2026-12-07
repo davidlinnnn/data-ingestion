@@ -842,26 +842,50 @@ def _log(
 
 # A record of an earlier generation, or one rewritten by a Reset and not acknowledged since,
 # counts as reset and is possibly held: the rule of `_rewrite`, a change to one is a change to
-# all three. `silent` reads the take clock as handoff_declare._gauges does.
+# all three. `silent` reads the take clock as handoff_declare._gauges does. Beside the records
+# possibly held (`held`), those whose removal was acknowledged since the Document's deletion: a
+# removal is offered only to a record possibly held (Owed, §7.4), so each was held then or later.
 _HOLDERS = """
-SELECT r.projection,
-       p.projection IS NULL OR coalesce(p.last_take_at, p.created_at) < %(silent_before)s
-           AS silent,
-       r.generation IS DISTINCT FROM p.generation OR r.reset_unacked AS reset
-FROM handoff_record r LEFT JOIN handoff_projection p USING (projection)
-WHERE r.document_uid = %(uid)s AND (r.possibly_held OR r.generation IS DISTINCT FROM p.generation)
-ORDER BY r.projection, r.resource_id
+SELECT document_uid, projection, silent, reset, held FROM (
+    SELECT r.document_uid, r.projection, r.resource_id,
+           p.projection IS NULL OR coalesce(p.last_take_at, p.created_at) < %(silent_before)s
+               AS silent,
+           r.generation IS DISTINCT FROM p.generation OR r.reset_unacked AS reset,
+           r.possibly_held OR r.generation IS DISTINCT FROM p.generation AS held,
+           r.acknowledged_action = 'remove' AND r.acknowledged_at >= d.deleted_at AS removed
+    FROM handoff_record r JOIN document d USING (document_uid)
+    LEFT JOIN handoff_projection p USING (projection)
+    WHERE r.document_uid = ANY(%(uids)s)) records
+WHERE held OR removed
+ORDER BY document_uid, projection, resource_id
 """
+
+
+async def deletion_records(
+    conn: AsyncConnection, uids: Collection[str], now: datetime
+) -> dict[str, list[dict[str, Any]]]:
+    """Per Document, the records a deletion judgment and a delete request's rows read (§5.5, §8),
+    one query however many: each record possibly held, and each whose removal was acknowledged
+    since the deletion, with `projection`, `held` (possibly held), `silent` (its projection's
+    last take, or its creation, more than SILENT before `now`; a record whose projection has no
+    row counts as silent and holds) and `reset` (it counts as reset). Reads without locks."""
+    cursor = conn.cursor(row_factory=dict_row)
+    params = {"uids": list(uids), "silent_before": now - SILENT}
+    found: dict[str, list[dict[str, Any]]] = {}
+    for r in await (await cursor.execute(_HOLDERS, params)).fetchall():
+        found.setdefault(r.pop("document_uid"), []).append(r)
+    return found
+
+
+def held(records: Sequence[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The records of `deletion_records` that are possibly held: each holds its deletion back."""
+    return [r for r in records if r["held"]]
 
 
 async def holders(conn: AsyncConnection, document_uid: str, now: datetime) -> list[dict[str, Any]]:
     """The Document's records that are possibly held (§8 How the pilot does it), one per
-    record: `projection`, `silent` (its projection's last take, or its creation, more than
-    SILENT before `now`; a record whose projection has no row counts as silent) and `reset` (it
-    counts as reset). A record whose projection has no row holds."""
-    cursor = conn.cursor(row_factory=dict_row)
-    params = {"uid": document_uid, "silent_before": now - SILENT}
-    return await (await cursor.execute(_HOLDERS, params)).fetchall()
+    record, as deletion_records gives them."""
+    return held((await deletion_records(conn, [document_uid], now)).get(document_uid, []))
 
 
 @dataclass(frozen=True)

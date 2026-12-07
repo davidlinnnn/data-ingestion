@@ -20,12 +20,13 @@ Readiness = Literal[
     "ready_stale", "ready",
 ]  # fmt: skip
 PAGE = 500  # Documents per page of a refresh fan-out
+PURGE_AFTER = timedelta(days=30)  # a deleted Document's custody purge, from its deletion (§11)
 
 _REQUEST = """
 SELECT r.request_id, r.kind, r.state, d.document_id, r.document_uid, r.source_revision_id,
        r.initiator, r.retry_of, r.batch_id, r.created_at, r.updated_at, r.terminal_at, r.error,
        r.trace_id, r.last_report, r.reported_at, o.dispatched_at, r.final_state, r.final_at,
-       r.projections,
+       r.projections, d.deleted_at,
        coalesce(s.projections, '{}') AS required, v.source_version,
        (SELECT n.request_id FROM request n
         WHERE n.document_uid = r.document_uid AND n.source_revision_id = r.source_revision_id
@@ -37,15 +38,12 @@ LEFT JOIN source s ON s.tenant_id = d.tenant_id AND s.source_id = d.source_id
 LEFT JOIN source_revision v ON v.source_revision_id = r.source_revision_id
 LEFT JOIN outbox o ON o.request_id = r.request_id
 WHERE r.request_id = %s AND d.tenant_id = %s AND d.source_id = %s
-  AND CASE WHEN r.kind = 'delete' THEN d.deleted_at > now() - interval '30 days'
+  AND CASE WHEN r.kind = 'delete'  -- terminal_at: the judgment, as every image records it
+                THEN r.terminal_at IS NULL OR r.terminal_at > now() - interval '30 days'
            WHEN r.final_at IS NOT NULL THEN r.final_at > now() - interval '30 days'
            WHEN r.projections IS NOT NULL THEN true  -- waiting for projections
            ELSE r.terminal_at IS NULL OR r.terminal_at > now() - interval '30 days' END
 """
-_DELETE = (
-    "request_id kind state document_id document_uid source_revision_id initiator retry_of"
-    " batch_id created_at updated_at terminal_at error trace_id"
-).split()
 
 
 async def request(
@@ -56,24 +54,20 @@ async def request(
     canonical: Pipeline | None = None,
 ) -> dict[str, Any] | None:
     """The request (§5.5) when it is of one of the Source's Documents, until 30 days after it is
-    shown final (§11; one that ended before #332, after its stored terminal_at), a delete request
-    until 30 days after the deletion was applied (§8); a process request not final never
-    expires. Reads only: a request whose rows are all final shows `processing` until a recompute
-    or the scan settles it. `canonical` is the registered pipeline: an active request past its
-    deadline (§7.2) shows PROGRESS_STALLED. A delete request shows the fields it had before."""
+    shown final (§11; one that ended before #332, after its stored terminal_at; a delete request,
+    after its judgment); one not final never expires. Reads only: a request whose rows are all
+    final shows `processing` until a recompute or the scan settles it, a delete request whose
+    rows are all `removed` until the judgment. `canonical` is the registered pipeline: an active
+    request past its deadline (§7.2) shows PROGRESS_STALLED."""
     cursor = conn.cursor(row_factory=dict_row)
     row = await (await cursor.execute(_REQUEST, (request_id, tenant_id, source_id))).fetchone()
     if row is None:
         return None
-    if row["kind"] == "delete":  # its shape is #334's: until then, as before #332
-        before = {k: row[k] for k in _DELETE} | {"details": details(row["last_report"])}
-        return {k: _json(v) for k, v in before.items()} | {
-            "error": shown.platform_message(row["error"])
-        }
     row["deadline"] = _deadline(row.pop("reported_at"), row.pop("dispatched_at"), canonical)
-    [shown_] = await shown.requests(conn, [row], datetime.now(UTC))
+    kind = shown.deletions if row["kind"] == "delete" else shown.requests
+    [shown_] = await kind(conn, [row], datetime.now(UTC))
     row |= shown_
-    for column in ("final_state", "final_at", "required", "deadline"):
+    for column in ("final_state", "final_at", "required", "deadline", "deleted_at"):
         del row[column]
     row["details"] = details(row.pop("last_report"))
     return {k: _json(v) for k, v in row.items()}
@@ -97,7 +91,8 @@ SELECT d.document_uid, d.document_id, d.resource_id, d.title, d.source_url, d.me
        d.current_source_revision_id, d.current_adopted_version, c.source_version AS current_version,
        s.source_revision_id, s.source_version, r.request_id, r.state, r.error, r.terminal_at,
        r.reported_at, r.final_state, r.final_at, r.projections, o.dispatched_at,
-       x.state AS deletion_state, x.terminal_at AS judged_at
+       d.delete_request_id, x.state AS deletion_state, x.terminal_at AS judged_at,
+       x.projections AS deletion_projections
 FROM document d
 LEFT JOIN source_revision s ON s.source_revision_id = d.latest_source_revision_id
 LEFT JOIN source_revision c ON c.source_revision_id = d.current_source_revision_id
@@ -155,7 +150,26 @@ async def document_status(
         row, view, required = found
         await _latest(conn, [row], [view], required, canonical)
         details = None if row["deleted_at"] else await _lag(conn, row)
+        if row["deleted_at"]:
+            view["deletion"] = await _deletion_summary(conn, row)
     return {k: view[k] for k in _STATUS} | {"details": details}
+
+
+async def _deletion_summary(conn: AsyncConnection, row: Mapping[str, Any]) -> dict[str, Any]:
+    """`deletion` (§5.6): the delete request as shown (§5.5), with held_by, the projections whose
+    row is `waiting`, and purge_at, when the platform purges its own copy (#267)."""
+    stored = {"document_uid": row["document_uid"], "state": row["deletion_state"],
+              "terminal_at": row["judged_at"], "projections": row["deletion_projections"],
+              "deleted_at": row["deleted_at"]}  # fmt: skip
+    [request] = await shown.deletions(conn, [stored], datetime.now(UTC))
+    return {
+        "request_id": row["delete_request_id"],
+        "state": request["state"],
+        "requested_at": _json(row["deleted_at"]),
+        "held_by": [r["projection"] for r in request["projections"] if r["state"] == "waiting"],
+        "purge_at": _json(row["deleted_at"] + PURGE_AFTER),
+        "error": request["error"],
+    }
 
 
 @asynccontextmanager
@@ -454,7 +468,7 @@ async def _views(
 ) -> list[dict[str, Any]]:
     """The record and status fields (§5.6) of rows of _DOCUMENTS of one Source but `latest`,
     what is served read for all of them at once. Once a deletion is recorded there is no
-    `canonical` or `serving`, and no catalog field (§8); `deletion` is #334's."""
+    `canonical` or `serving`, and no catalog field (§8); document_status adds `deletion`."""
     served = await handoff.served(conn, [row["document_uid"] for row in rows])
     return [_view(row, required, served.get(row["document_uid"], {})) for row in rows]
 

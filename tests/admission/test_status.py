@@ -524,7 +524,7 @@ async def test_a_deleted_document_shows_no_content_until_a_new_generation_exists
     assert set(deleted) == STATUS
     assert (deleted["document_uid"], deleted["readiness"]) == (uid, "deleting")
     assert (deleted["canonical"], deleted["serving"], deleted["latest"]) == (None, [], None)
-    assert (deleted["deletion"], deleted["details"]) == (None, None)
+    assert (deleted["deletion"]["state"], deleted["details"]) == ("processing", None)
     assert (current["document_uid"], current_status["document_uid"]) == ("doc_s1_A_2",) * 2
     assert (current["readiness"], current["resource_id"]) == ("not_ready", "hr-mgr")
     assert sorted(d["readiness"] for d in listed) == ["deleting", "not_ready"]

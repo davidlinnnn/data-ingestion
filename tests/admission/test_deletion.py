@@ -3,9 +3,10 @@ and 19 as acceptance tests over the platform API, the enforcement judgment on th
 (§7.4, #414) and its gauge, and scenario 4, a resend beside the scan.
 
 Where the prototype differs from the current spec, the spec wins: since ADR-0014 there is no
-serving-time block, so the call applies the deletion and the Document reads `deleted` at once
-(scenario 14's "still ready after received" step has no counterpart), and the delete request's
-last stage is `enforced`, not `succeeded`. Scenario 19's batch 404 is #250's retention."""
+serving-time block, so the call records the deletion and the Document reads `deleting` at once
+(scenario 14's "still ready after received" step has no counterpart), and `deleted` from the
+judgment (ADR-0017; the rest of what a Source sees is test_deletion_shown's). Scenario 19's
+batch 404 is #250's retention."""
 
 import asyncio
 from datetime import UTC, datetime, timedelta
@@ -100,10 +101,11 @@ async def started(start_input: dict) -> str:
     return f"run-{start_input['request_id']}"
 
 
-# A delete request's fields (§5.5): #332 adds none to it; #334 decides its shape.
+# A delete request's fields (§5.5): a process request's.
 DELETE_REQUEST = (
-    "request_id kind state document_id document_uid source_revision_id initiator retry_of"
-    " batch_id created_at updated_at terminal_at error trace_id details"
+    "request_id kind state phase document_id document_uid source_revision_id source_version"
+    " initiator retry_of retried_by batch_id created_at updated_at terminal_at projections error"
+    " trace_id details"
 ).split()
 
 
@@ -131,16 +133,16 @@ async def test_14_a_deletion_applies_at_once_repeats_and_a_new_c_is_a_new_genera
 
     assert deleted.status_code == 202
     assert deleted.json() == {
-        "request_id": deleted.json()["request_id"], "kind": "delete", "state": "applied"
+        "request_id": deleted.json()["request_id"], "kind": "delete", "state": "processing"
     }  # fmt: skip
     assert (seen["readiness"], seen["title"], seen["metadata"]) == ("deleting", None, None)
     assert again.status_code == 202 and again.json() == deleted.json()
     assert rejected.json()["items"][0]["error"]["reason"] == "DOCUMENT_DELETED"
     assert judged == {"enforced": 1}
     assert (request["kind"], request["state"], request["document_uid"]) == (
-        "delete", "enforced", old_uid
+        "delete", "succeeded", old_uid
     )  # fmt: skip
-    assert sorted(request) == sorted(DELETE_REQUEST)  # as before #332, until #334
+    assert sorted(request) == sorted(DELETE_REQUEST)
     new_uid = of(declared, "C")["document_uid"]
     assert new_uid != old_uid and of(finalized.json(), "C")["status"] == "queued"
     assert current["document_uid"] == new_uid
@@ -204,7 +206,7 @@ async def test_a_deletion_does_not_wait_for_a_request_a_dispatcher_holds(
             deleted = await asyncio.wait_for(hr.delete("/v1/documents/A"), timeout=5)
         held = (await hr.get(f"/v1/requests/{request_id}")).json()
 
-    assert deleted.json()["state"] == "applied"
+    assert deleted.json()["state"] == "processing"
     assert held["state"] == "cancelled"  # shown from the deletion on, though still queued
     assert await stored(conn, request_id) == ("queued", None)
     # Had that start failed, the row is due again: it ends instead of starting.
