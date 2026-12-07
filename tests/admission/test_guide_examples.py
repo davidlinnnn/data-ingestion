@@ -27,8 +27,8 @@ COMPARED = {"state", "phase", "readiness", "kind", "status", "reason", "cause", 
 # The examples the guide shows, in its order.
 SHOWN = (
     "declare", "finalize", "request-row-failed", "record", "status", "list", "delete",
-    "delete-request-stalled", "status-deleting", "status-deleted", "request-failed",
-    "batch-expired", "all-rejected",
+    "status-deleting", "status-deleted", "delete-request-stalled", "batch-expired",
+    "all-rejected",
 )  # fmt: skip
 
 

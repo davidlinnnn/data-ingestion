@@ -1,6 +1,6 @@
 # Knowledge Platform 文件交付指南：設計、決策與 Source API
 
-**狀態：** Contract companion：說明契約，不另立契約；和規格不一致時以規格為準。2026-11-07 定案方向與契約；最近一次對齊在 2026-11-20（第 7.2 節）。實作票與進度在第 7.3 節。
+**狀態：** Contract companion：說明契約，不另立契約；和規格不一致時以規格為準。2026-11-07 定案方向與契約；最近一次對齊在 2026-12-08（第 7.2 節）。實作票與進度在第 7.3 節。
 
 本文是「Source 如何把文件交給平台」的單一入口。讀完這一份，就知道設計的想法、做過的決定與理由、API 怎麼用、部署要準備什麼，一般不必再開另外兩份文件；每條規則的完整條文仍在規格。三份的用途不同：
 
@@ -29,7 +29,7 @@ Source 是把文件交給平台的系統，例如 KM。它用平台核發的 cre
 | 1. 宣告 | `POST /v1/batches` | 還沒收檔就檢查規則，回覆哪些檔案要上傳 |
 | 2. 上傳 | 每個檔案一個 `PUT` | 邊收邊驗大小與 SHA-256，通過才存下來 |
 | 3. finalize | `POST /v1/batches/{batch_id}/finalize` | 一次受理整批，回 `202` 與每份文件的 `request_id` |
-| 之後 | `GET /v1/requests/{request_id}`、`GET /v1/documents/{document_id}` | 回報這一次處理的結果，以及文件是否已經可以被讀到 |
+| 之後 | `GET /v1/requests/{request_id}`、`GET /v1/documents/{document_id}/status` | 回報這一次提交做完了沒，以及文件現在查不查得到 |
 
 三個主要的決定：
 
@@ -261,7 +261,7 @@ sequenceDiagram
   A-->>C: 202：每個 item 的 request_id
   D->>DB: 取 outbox
   D->>T: start workflow，workflow ID = request_id，REJECT_DUPLICATE
-  C->>A: GET /v1/requests/{request_id} 或 GET /v1/documents/{document_id}
+  C->>A: GET /v1/requests/{request_id} 或 GET /v1/documents/{document_id}/status
   A-->>C: 狀態
 ```
 
@@ -292,37 +292,33 @@ sequenceDiagram
 
 ### 4.3 一份文件經過的狀態
 
-**2026-12-03（[ADR-0017](../adr/0017-source-visible-status-states-confirmed-facts.md)）：** Source 看到的狀態重新定義了，契約在[規格](knowledge-platform-admission-spec.md) §5.5 到 §5.8、§7.1、§7.2、§8。每一項後面寫它實作了沒有：
-
-- request 涵蓋到讀取端：`queued` → `processing`（`phase` 是 `canonical` 或 `projections`）→ `succeeded`、`failed` 或 `cancelled`。已實作（#332，2026-12-07）。
-- 文件的 `readiness` 多了 `canonical_ready`、`partially_ready`、`deleting`；`deleted` 代表各讀取端都清除了。`not_ready` 的名稱不變、意思變窄：以前是「有必要的讀取端還沒提供」，之後是「還沒有 Canonical 內容」，所以用 `readiness=not_ready` 篩選會得到不同的文件。`canonical_ready` 與 `partially_ready` 已實作（#333，2026-12-08）；`deleting` 與新意思的 `deleted` 也已實作（#334，2026-12-08）。
-- request 在 `phase: projections` 時，Canonical 內容已經可以讀。這個階段沒有上限，只需要 Canonical 內容的呼叫方不必等到 `succeeded`。已實作（#332，2026-12-07）。
-- `attention` 拿掉，錯誤都在 request 上；文件的狀態改由 `GET /v1/documents/{document_id}/status` 回。已實作（#333，2026-12-08）。
-- 刪除的 request 是 `processing` → `succeeded`，每個讀取端一列（`waiting` 或 `removed`），記下刪除 10 分鐘後還沒 `succeeded` 時帶 `DELETION_STALLED`；文件狀態的 `deletion` 摘要它。已實作（#334，2026-12-08）。
-
-本文其餘的部分仍寫改之前的回應，直到 #335 改寫；兩者不同時以規格為準。
-
-一次提交在三個地方留下狀態。三者回答不同的問題，不要混用：
+一次提交在三個地方留下狀態。三者回答不同的問題，不要混用（規格 §5.4 到 §5.8、§7.1、§8）：
 
 | 看哪裡 | 回答什麼 | 值 | 誰讓它改變 |
 |---|---|---|---|
-| batch 裡 item 的 `status` | 這個 item 有沒有被受理 | 宣告時是 `declared`、`unchanged`、`queued` 或 `rejected`。之後 `declared` 變成 `queued`（受理）、`unchanged`、`rejected` 或 `expired` | 宣告與 finalize 時的規則（規格 §6） |
-| request 的 `state` | 這一次處理做完了沒 | `queued` → `processing` → `succeeded` 或 `failed` | 處理端的回報；回報沒送到時由 reconciler 補記 |
-| document 的 `readiness` | 這份文件現在讀不讀得到 | `not_ready`、`canonical_ready`、`partially_ready`、`ready_stale`、`ready`、`deleting`、`deleted` | 各讀取端的 handoff 紀錄記下的、它寫入並回報完成的版本（規格 §7.4） |
+| batch 裡 item 的 `status` | 這個 item 有沒有被受理 | 宣告時是 `declared`、`unchanged`、`queued` 或 `rejected`；沒 finalize 就過期的 `declared` 變成 `expired`。受理的 item 之後跟著它的 request 顯示 `queued`、`processing`、`succeeded`、`failed` 或 `cancelled` | 宣告與 finalize 時的規則（規格 §6）；受理之後是它的 request |
+| request 的 `state` | 這一次提交，平台做完了沒 | `queued` → `processing`（`phase` 先是 `canonical`，再是 `projections`）→ `succeeded`、`failed` 或 `cancelled` | canonical processing 的回報，以及每個讀取端對這一版的回答 |
+| 文件的 `readiness` | 這份文件現在查不查得到 | `not_ready`、`canonical_ready`、`partially_ready`、`ready_stale`、`ready`、`deleting`、`deleted` | 文件有沒有 Canonical 內容，以及每個讀取端在 handoff 紀錄上 ack 的版本（規格 §7.4）；刪除與刪除的判定 |
 
 受理（`202`）之後，平台在背景依序做這些事：
 
 1. finalize 的 transaction 寫入 request 與一筆 outbox。這時 request 是 `queued`。
 2. dispatcher 每秒取一次 outbox，用 `request_id` 當 workflow ID 啟動 Temporal workflow。Temporal 停機時 outbox 留著，dispatcher 不會結束，恢復後繼續。同時在處理中的 request 有上限（全部 1000、每個 Source 500，暫定值）；超過的留在 outbox 等，這時 request 也是 `queued`。
-3. processing worker 依序跑四個階段：`prepare`、`parse`、`enrich`、`finalize`，並向 `api` 回報進度。第一筆回報讓 request 變成 `processing`。
-4. 最後一個階段回報成功，request 變成 `succeeded`。任何階段回報失敗，request 變成 `failed`，帶一個 error block。
-5. 回報沒送到時，reconciler（每 5 分鐘）向 Temporal 查 workflow 的結果，補記 request 的結束。所以 request 可能不經過 `processing`，直接從 `queued` 變成結束。
+3. processing worker 依序跑四個階段：`prepare`、`parse`、`enrich`、`finalize`，並向 `api` 回報進度。第一筆回報讓 request 變成 `processing`，`phase` 是 `canonical`。
+4. 最後一個階段回報成功、交出 Canonical 內容時，request 仍是 `processing`，`phase` 變成 `projections`：Canonical 內容從這時起讀得到，文件是 `canonical_ready`。任何階段回報失敗，request 是 `failed`，帶一個 error block；處理成功卻沒有形成 Canonical Revision 時也是 `failed`（`NO_CANONICAL_REVISION`）。
+5. 平台把這一版交給 Source 要求的每個讀取端（projection，例如 Retrieval、LLM-Wiki），每個讀取端在 request 上有一列。讀取端寫入並 ack 之後，那一列是 `served`；它決定不寫這份文件時是 `skipped`。每一列都是這兩者之一時，request 結清，顯示 `succeeded`。讀取端回報 `failed` 時那一列是 `failed`，不算最後的答案：讀取端的團隊處理，平台之後再交。這個階段沒有時限。Source 沒有要求任何讀取端時，canonical processing 一成功，request 就是 `succeeded`。
+6. 回報沒送到時，reconciler（每 5 分鐘）向 Temporal 查 workflow 的結果，補記 canonical processing 的結束。所以 request 可能不經過 `phase: canonical`，直接從 `queued` 進入 `projections` 或結束。
+7. 文件在 request 顯示 `succeeded` 或 `failed` 之前被刪除時，request 顯示 `cancelled`，沒有錯誤。已經開始的處理照樣跑完，結果丟掉。
 
-受理後的 item，在 batch 裡的 `status` 跟著它的 request 走（`queued`、`processing`、`succeeded`、`failed`）。batch 是那一次提交的紀錄；文件的現況看 document。
+`succeeded`、`failed` 與 `cancelled` 一旦顯示就不再改變。batch 是那一次提交的紀錄；文件的現況看文件的狀態。
+
+刪除另外經過兩個狀態：`DELETE` 返回時，文件已經是 `deleting`，刪除的 request 是 `processing`；平台判定沒有任何讀取端還持有這份文件時，兩者一起變成 `deleted` 與 `succeeded`（規格 §8）。
 
 ## 5. 使用指南：給 Source 開發者
 
-本節依契約寫，不是現況。`dev` 上能呼叫的是 Resource 登記、宣告、上傳、finalize、`GET /v1/batches/{batch_id}`、狀態查詢與刪除，進度見第 7.3 節。處理端從 #81 起交出 Canonical 內容與 candidate，成功的 request 形成 Canonical Acceptance、文件有目前版本（#251）。讀取端從平台的 handoff 拿文件、寫入、回報（規格 §7.4）；`readiness` 讀它們的 handoff 紀錄。reference projection 用這個協定，部署單位由 #78 定（C58）；它部署並寫入之前，有 Canonical 內容的文件的 `readiness` 是 `canonical_ready`，一次提交用它的 request 的 `state` 追蹤（規格 §5.5、§5.6）。
+本節寫現行的契約（規格 §4 到 §8），都已實作（第 7.3 節）。讀取端從平台的 handoff 拿文件、寫入、回報（規格 §7.4），文件的 `readiness` 讀它們的 handoff 紀錄。Source 要求的讀取端還沒部署或還沒寫入時，有 Canonical 內容的文件是 `canonical_ready`，request 停在 `processing`、`phase` 是 `projections`；只需要 Canonical 內容的呼叫方不必等它（第 5.2 節「之後：查詢」）。
+
+JSON 範例是真正的路由回的（[驗證紀錄](../validation/335/README.md)），ID、時間與 `trace_id` 縮短或換過，省略的欄位在範例前寫明。範例裡的停滯（`PROGRESS_STALLED`、`DELETION_STALLED`）與 batch 過期，是把平台記下的時間往回調做出來的：Source 的呼叫造不出這些情況。
 
 ### Quick start：一份文件、一個 PDF
 
@@ -348,7 +344,7 @@ curl -X PUT "https://kp.example/v1/batches/bat_01J…/items/0/files/policy.pdf" 
 # 3. finalize。回應 202，帶 request_id
 curl -X POST https://kp.example/v1/batches/bat_01J…/finalize -H "Authorization: Bearer $KP_TOKEN"
 
-# 之後：用 finalize 回應的 request_id 查詢，直到 state 是 succeeded 或 failed
+# 之後：用 finalize 回應的 request_id 查詢，直到 state 是 succeeded、failed 或 cancelled
 curl https://kp.example/v1/requests/req_01J… -H "Authorization: Bearer $KP_TOKEN"
 ```
 
@@ -359,7 +355,7 @@ curl https://kp.example/v1/requests/req_01J… -H "Authorization: Bearer $KP_TOK
 | `Idempotency-Key` | 選填。沒帶而重送宣告，會多一個 batch、多扣一次配額，但同樣的內容不會被受理兩次（規格 §6.2、§6.4） |
 | `title`、`source_url`、`metadata`、`uploaded_by` | 選填，不影響處理 |
 | `carried_over` | 只有重送多檔文件時才不是空的 |
-| `GET /v1/documents/{document_id}` | 讀取端寫入並回報之前（reference projection 部署之前，#78），有 Canonical 內容的文件是 `canonical_ready`；一次提交看它的 request 的 `state`（第 5.2 節「之後：查詢」） |
+| `GET /v1/documents/{document_id}/status` | 一次提交看它的 request 就夠；文件現在查不查得到、讀取端提供哪一版，才要看文件的狀態（第 5.2 節「之後：查詢」） |
 | `GET /v1/batches/{batch_id}` | 整批的進度；交單份文件用不到 |
 
 以下各小節是完整的說明。
@@ -440,6 +436,7 @@ curl -X POST https://kp.example/v1/batches \
 
 回應 `201`：
 
+<!-- capture: declare -->
 ```json
 {
   "batch_id": "bat_01J…",
@@ -458,7 +455,7 @@ curl -X POST https://kp.example/v1/batches \
 | `status` | 意思 | 接下來 |
 |---|---|---|
 | `declared` | 等上傳與 finalize | 上傳 `uploads[]` 的檔案，再 finalize。`uploads[]` 可能是空的（只拿掉了附件，留下的檔案都和上一版相同）：不用上傳，但仍然要 finalize |
-| `unchanged` | 內容和最新版相同；`title`、`source_url`、`metadata` 已更新，`source_version` 較大時記下新的版本。平台不會再處理一次 | 結束。它不代表那一版處理成功：上一版被判定無法處理時，再送同樣的內容仍然是 `unchanged`。那一版的結果看文件狀態（`GET /v1/documents/{document_id}/status`）的 `latest` 與清單的 `needs_source_action` |
+| `unchanged` | 內容和最新版相同；`title`、`source_url`、`metadata` 已更新，`source_version` 較大時記下新的版本。平台不會再處理一次。帶 `request_id`：那一版最新的 request（不算平台的重刷與重做） | 不用上傳也不用 finalize。它不代表那一版處理成功：上一版被判定無法處理時，再送同樣的內容仍然是 `unchanged`。那一版的結果用 `request_id` 查，或看文件狀態（`GET /v1/documents/{document_id}/status`）的 `latest` 與清單的 `needs_source_action` |
 | `queued` | 同樣的內容已經有 request 在處理，或上一次是平台這一側失敗、現在重新排入；帶 `request_id` | 不用上傳也不用 finalize；用 `request_id` 查結果 |
 | `rejected` | 被拒，帶 `error`（`reason` 與 `message`） | 修正後重新宣告 |
 
@@ -489,8 +486,9 @@ curl -X POST https://kp.example/v1/batches/bat_01J…/finalize \
   -H "Authorization: Bearer $KP_TOKEN"
 ```
 
-回應 `202`，內容是這個 batch 與它的每個 item，和 `GET /v1/batches/{batch_id}` 同一個形狀；受理的 item 帶 `request_id` 與 `source_revision_id`，被拒的帶 `error`。節錄：
+回應 `202`，內容是這個 batch 與它的每個 item，和 `GET /v1/batches/{batch_id}` 同一個形狀；受理的 item 與 `unchanged` 的 item 帶 `request_id` 與 `source_revision_id`，被拒的帶 `error`。下例省略了 `created_at`、`expires_at`、`finalized_at`、`counts` 與 `next_page_token`：
 
+<!-- capture: finalize; omitted: created_at, expires_at, finalized_at, counts, next_page_token -->
 ```json
 {
   "batch_id": "bat_01J…", "state": "finalized",
@@ -501,15 +499,15 @@ curl -X POST https://kp.example/v1/batches/bat_01J…/finalize \
 }
 ```
 
-finalize 之後，每個 item 是三種結果之一：
+finalize 之後，每個 item 是三種結果之一，看 `status` 判斷：
 
-| 結果 | 怎麼認 | 接下來 |
+| 結果 | `status` | 接下來 |
 |---|---|---|
-| 受理 | 帶 `request_id` | 記下 `request_id`，用它查結果。它可能是另一個 batch 已經為同樣內容建立的 request |
-| 內容已是最新版 | `status` 是 `unchanged`，沒有 `request_id` | 結束。例如另一個 batch 先交了同樣的內容，而且已經處理完 |
-| 被拒 | `status` 是 `rejected`，帶 `error` | 依第 5.3 節的原因表處理 |
+| 受理 | `queued`。重複呼叫 finalize 或之後查 batch 時，跟著它的 request 是 `processing`、`succeeded`、`failed` 或 `cancelled`。帶 `request_id` 與 `source_revision_id` | 記下 `request_id`，用它查結果。它可能是另一個 batch 已經為同樣內容建立的 request |
+| 內容已是最新版 | `unchanged`。也帶 `request_id` 與 `source_revision_id`：它跟著的那一版與那一版最新的 request（規格 §6.4） | 不用再做事。例如另一個 batch 先交了同樣的內容；那一版的結果用 `request_id` 查 |
+| 被拒 | `rejected`，帶 `error` | 依第 5.3 節的原因表處理 |
 
-判斷有沒有受理，看有沒有 `request_id`，不要比對 `status` 是不是 `queued`：重複呼叫 finalize 或之後查 batch 時，受理的 item 的 `status` 會跟著 request 變成 `processing`、`succeeded` 或 `failed`。
+`unchanged` 也帶 `request_id`，所以不要用有沒有 `request_id` 判斷有沒有受理。
 
 每個 item 都被拒時（例如唯一的 item 少了檔案），finalize 回的是 `422 ALL_ITEMS_REJECTED`，body 的 `items` 列出每個 item 的 `error`；這個 batch 已經結束，修正後要重新宣告。
 
@@ -521,66 +519,116 @@ finalize 之後，每個 item 是三種結果之一：
 curl https://kp.example/v1/requests/req_01J… -H "Authorization: Bearer $KP_TOKEN"
 ```
 
-回應（這個例子是內容被拒；每個欄位見第 5.6 節）：
+回應（這個例子是 Canonical 內容已經形成，一個讀取端已提供這一版、另一個回報失敗；每個欄位見第 5.6 節）：
 
+<!-- capture: request-row-failed -->
 ```json
 {
-  "request_id": "req_01J…", "kind": "process", "state": "failed",
-  "document_id": "hr:leave-policy", "document_uid": "doc_7f3…", "source_revision_id": "srv_3",
-  "initiator": "source", "retry_of": null, "batch_id": "bat_01J…",
-  "created_at": "2026-10-15T09:10:00Z", "updated_at": "2026-10-15T09:12:00Z",
-  "terminal_at": "2026-10-15T09:12:00Z",
-  "error": { "domain": "kp-canonicalization", "reason": "PASSWORD_REQUIRED",
-             "message": "The PDF needs a password.", "retryable": false,
-             "metadata": { "cause": "source", "category": "source" },
-             "support_ref": "temporal:req_01J…/…", "occurred_at": "2026-10-15T09:12:00Z" },
+  "request_id": "req_01J…", "kind": "process", "state": "processing", "phase": "projections",
+  "document_id": "hr:leave-policy", "document_uid": "doc_7f3…",
+  "source_revision_id": "srv_2…", "source_version": "2",
+  "initiator": "source", "retry_of": null, "retried_by": null, "batch_id": "bat_01J…",
+  "created_at": "2026-10-15T09:10:00Z", "updated_at": "2026-10-15T09:13:00Z", "terminal_at": null,
+  "error": null,
+  "projections": [
+    { "projection": "retrieval", "state": "served", "error": null, "details": null },
+    { "projection": "llm-wiki", "state": "failed",
+      "error": { "domain": "llm-wiki", "reason": "SYNTHESIS_FAILED",
+                 "message": "Processing failed for a platform reason; the platform owner is alerted.",
+                 "retryable": true, "metadata": { "cause": "platform" },
+                 "occurred_at": "2026-10-15T09:14:00Z" },
+      "details": null }
+  ],
   "trace_id": "4bf92f3577b34da6a3ce929d0e0e4736",
-  "details": { "attempt_id": "…", "seq": 1, "stage": "prepare", "progress": null }
+  "details": { "attempt_id": "run-a", "seq": 2, "stage": "finalize", "progress": null }
 }
 ```
 
-持續查詢，直到 `state` 是 `succeeded` 或 `failed`：
+持續查詢，直到 `state` 是 `succeeded`、`failed` 或 `cancelled`。這三個是最後的狀態，顯示之後不再改變：
 
-| `state` | 意思 | 接下來 |
+| `state` | `phase` | 意思 | 接下來 |
+|---|---|---|---|
+| `queued` | `null` | 已受理，還沒開始處理。`202` 之後立刻查就是這個值 | 繼續查 |
+| `processing` | `canonical` | canonical processing 進行中 | 繼續查 |
+| `processing` | `projections` | Canonical 內容已經形成、讀得到，平台在等 Source 要求的讀取端提供這一版。這個階段沒有時限 | 只需要 Canonical 內容的不必再等；要等讀取端的繼續查 |
+| `succeeded` | `null` | Canonical 內容已形成，每個讀取端都提供了這一版（或更新的一版），或決定不寫這份文件 | 結束 |
+| `failed` | `null` | 這一版沒有形成 Canonical 內容，原因在 `error` | 依下表 |
+| `cancelled` | `null` | 文件在這個 request 結束之前被刪除了。沒有 `error` | 結束，不要重新宣告：重新宣告會建立一份新的文件 |
+
+`failed` 的 request 不改變文件：文件維持原本的 Canonical 內容與讀取端提供的版本。依 `error` 處理：
+
+| `error` | 意思 | 接下來 |
 |---|---|---|
-| `queued` | 已受理，還沒開始處理。`202` 之後立刻查就是這個值 | 繼續查 |
-| `processing` | 處理中 | 繼續查 |
-| `succeeded` | 處理完成 | 結束。文件讀不讀得到，看 document 的 `readiness` |
-| `failed`，`error.reason` 是 `DOCUMENT_DELETED` | 文件在處理開始前被刪除了 | 結束，不要重新宣告：重新宣告會建立一份新的文件 |
-| `failed`，`error.reason` 是 `VERSION_WITHDRAWN` | 平台作廢了處理它的方法版本 | 不用做事，也不用重送。平台下一次掃描（5 分鐘內）用採用中的版本重跑 |
-| `failed`，其他原因，且 `error.metadata.cause` 是 `source` | 這一版的內容無法處理，例如 PDF 有密碼 | 看 `error.reason` 與 `error.message`，修正檔案後重新宣告。`source_version` 可以沿用被拒的那一版，也可以用更大的 |
-| `failed`，其他情況 | 平台這一側的失敗，平台的負責人會收到告警。`error.message` 是一句固定的英文，不帶原始的錯誤內容 | 檔案不用改，平台會自己重跑：`error.retryable` 是 `true` 時，間隔從 10 分鐘逐次拉長到 1 小時，直到成功；是 `false` 時，平台採用下一個處理方法版本之後重跑一次（規格 §9）。要提早重試，就重新宣告相同的內容：可重試的失敗，那個 item 的 `status` 是 `queued`，帶一個新的 `request_id`；不可重試的失敗回 `unchanged`，不扣配額，因為同一個版本重跑還是會失敗。平台重跑時開的是新的 request：看 document 的 `latest.request_id` 追蹤它。回報問題時附上 `error.support_ref` |
+| `metadata.cause` 是 `source` | 這一版的內容無法處理，例如 PDF 有密碼 | 看 `error.reason` 與 `error.message`，修正檔案後重新宣告。`source_version` 可以沿用被拒的那一版，也可以用更大的 |
+| `reason` 是 `VERSION_WITHDRAWN` | 平台作廢了處理它的方法版本 | 不用做事，也不用重送。平台下一次掃描（5 分鐘內）用採用中的版本重跑 |
+| `reason` 是 `NO_CANONICAL_REVISION` | canonical processing 回報成功，卻沒有形成 Canonical Revision | 不用做事，也不用重送。平台的掃描會重跑：方法版本作廢的立刻重跑，其他的在平台每次採用新的方法版本時重跑一次（規格 §5.5） |
+| 其他 | 平台這一側的失敗，平台的負責人會收到告警。`error.message` 是一句固定的英文，不帶原始的錯誤內容 | 檔案不用改，平台會自己重跑：`error.retryable` 是 `true` 時，間隔從 10 分鐘逐次拉長到 1 小時，直到成功；是 `false` 時，平台採用下一個處理方法版本之後重跑一次（規格 §9）。要提早重試，就重新宣告相同的內容：可重試的失敗，那個 item 的 `status` 是 `queued`，帶一個新的 `request_id`；不可重試的失敗回 `unchanged`，不扣配額，因為同一個版本重跑還是會失敗。平台重跑時開的是新的 request：用 request 的 `retried_by` 或文件狀態的 `latest.request_id` 追蹤它。回報問題時附上 `error.support_ref` |
 
-- `succeeded` 不保證內容會被讀到。文件在處理完成前已刪除、處理端沒有交出內容，或做它的處理方法版本已作廢時，平台不接受這次結果：document 維持原本的 `readiness` 與 `serving`，文件狀態的 `latest` 與清單的 `needs_source_action` 也不顯示要 Source 處理。這不需要 Source 處理，平台會自己重跑（已刪除的不重跑；規格 §5.5）。
+canonical processing 成功之後，`projections` 有 Source 要求的每個讀取端一列（canonical processing 成功之前與 `failed` 的 request 是空的）：
+
+| 列的 `state` | 意思 | 最後的答案 |
+|---|---|---|
+| `served` | 這個讀取端提供這一版，或更新的一版 | 是 |
+| `skipped` | 讀取端決定不寫這份文件，`error` 說明原因 | 是 |
+| `failed` | 讀取端回報失敗，帶 `error`。讀取端的團隊處理，平台之後再把這份文件交給它 | 否 |
+| `waiting` | 讀取端還沒有答案。超過時限時帶 `PROGRESS_STALLED` | 否 |
+
+每一列都是最後的答案時，request 是 `succeeded`，全部 `skipped` 也是；Source 沒有要求任何讀取端時，canonical processing 一成功就是 `succeeded`。平台在讀取端回報時、以及每 5 分鐘的掃描檢查這件事，所以最後一列變成最後的答案之後，request 最晚在下一次掃描變成 `succeeded`。之後列不再改變，文件後來的變化看文件的狀態。
+
+列的 `error` 只有 `domain`、`reason`、`message`、`retryable`、`metadata.cause` 與 `occurred_at`；`metadata.cause` 不是 `source` 時，`message` 是平台固定的一句英文。`cause` 是 `source` 的列輪到 Source 處理，例如讀取端因為 Source 改得了的原因不寫這份文件；其他的 Source 不用做事。列的 `details` 是讀取端最後回報的階段與進度，只給顯示用。
+
 - 查詢的間隔契約沒有規定。建議從幾秒開始，逐次拉長到 30 秒左右；這是建議，不是量測出來的值。
-- 處理要多久沒有承諾值，處理時間隨文件的文字量成長（摘要的工作量跟著文字量，不是檔案的位元組數）。PROD 尖峰（每分鐘 50 份、持續 10 分鐘）的設計目標是上傳後 25 分鐘內有結果，這是規劃容量用的目標，不涵蓋文字量很大的文件。以上限 5 MB 的純文字 Markdown 為例（#402，#401 之後重算）：摘要的預算依段落長短與語言不同，十種常見的形狀是 1.1 到 3.0 小時；段落都只比會寫摘要句的最小長度長一點時最多，找到的最壞是 6.5 小時（中文、每段剛好約 110 字），這是找到的最壞值，不是上限。預算用完時 chunk 會停下，最後的 overview 仍有它的份額；預算以每個請求 4.3 秒計算（DEV 模型實測延遲的 p90，公司的模型會不同），不是量測也不是承諾。預期結束的時間（`due_at`）在摘要開始後 1.4 到 4.0 小時，最壞的那種形狀是 8.6 小時；摘要前後的階段在 5 MB 時量到合計不到一分鐘（圖片的處理與摘要同時進行）。開始處理前還要排隊，通常在 30 分鐘內開始，超過時文件的 `attention` 會出現 `progress_stalled`。所以輪詢的總時限要依文字量留得夠長，5 MB 的文件留 10 小時；超過時看文件的 `attention`，沒有 `progress_stalled` 就是仍在正常處理。進行中的 request 不會過期。
+- 處理要多久沒有承諾值，處理時間隨文件的文字量成長（摘要的工作量跟著文字量，不是檔案的位元組數）。PROD 尖峰（每分鐘 50 份、持續 10 分鐘）的設計目標是上傳後 25 分鐘內有結果，這是規劃容量用的目標，不涵蓋文字量很大的文件。以上限 5 MB 的純文字 Markdown 為例（#402，#401 之後重算）：摘要的預算依段落長短與語言不同，十種常見的形狀是 1.1 到 3.0 小時；段落都只比會寫摘要句的最小長度長一點時最多，找到的最壞是 6.5 小時（中文、每段剛好約 110 字），這是找到的最壞值，不是上限。預算用完時 chunk 會停下，最後的 overview 仍有它的份額；預算以每個請求 4.3 秒計算（DEV 模型實測延遲的 p90，公司的模型會不同），不是量測也不是承諾。預期結束的時間（`due_at`）在摘要開始後 1.4 到 4.0 小時，最壞的那種形狀是 8.6 小時；摘要前後的階段在 5 MB 時量到合計不到一分鐘（圖片的處理與摘要同時進行）。開始處理前還要排隊，通常在 30 分鐘內開始，超過時 request 的 `error` 是 `PROGRESS_STALLED`，平台的負責人會收到告警，下一筆進度回報清掉它。所以輪詢的總時限要依文字量留得夠長，5 MB 的文件留 10 小時；超過時看 request 的 `error`，不是 `PROGRESS_STALLED` 就是仍在正常處理。進行中的 request 不會過期。
 - Markdown 用真模型驗證到的大小是 1.0 MB（pilot 目前只收 PDF；Markdown 要等 `markdown@1` 發布並採用之後才收）：一份 1,017,317 bytes 的真實文件（中文 API 參考，摘要要讀的文字約佔檔案的三分之一），摘要花了 3.2 分鐘、427 個請求、905k tokens，以 DEV 模型的價格計是 US$2.64，盲測抽查的摘要句都有原文支持（[驗證紀錄](../validation/421/README.md)）。更大的檔案，到上限 5 MB 為止，只用合成的檔案與替身的摘要服務跑過（#402）：流程走得完，摘要的品質、時間與成本沒有實測值。成本與時間跟著摘要要讀的文字量走，不是檔案的位元組數：同樣約 1 MB 的中文散文書，規劃是 3,608 個請求、估計 US$10.5。
 - 查詢不扣進件配額；配額只算宣告的 item（第 5.4 節），被拒絕或不可重試地失敗之後、內容相同而回 `unchanged` 的 item 除外。
-- request 結束滿 30 天後回 `404`；刪除的 request 是 `succeeded` 滿 30 天後，還沒 `succeeded` 的不會過期。
+- request 顯示 `succeeded`、`failed` 或 `cancelled` 滿 30 天後回 `404`；還在等讀取端的 request 不會過期。刪除的 request 在刪除判定完成（`succeeded`）滿 30 天後回 `404`。
 
-文件的現況用 `document_id` 查。**2026-12-08（#333）起**，`GET /v1/documents/{document_id}` 只回紀錄，狀態在 `GET /v1/documents/{document_id}/status`（規格 §5.6）；下面的例子與 `attention` 的說明是改之前的（readiness 表已經是新的值），由 #335 改寫。
+文件的現況用 `document_id` 查，有兩個路由（規格 §5.6）。紀錄回 Source 交的目錄資訊與一個字的 `readiness`：
 
 ```sh
 curl https://kp.example/v1/documents/hr:leave-policy -H "Authorization: Bearer $KP_TOKEN"
 ```
 
+<!-- capture: record -->
 ```json
 {
   "document_id": "hr:leave-policy", "document_uid": "doc_7f3…", "resource_id": "hr-all",
   "title": "Leave policy", "source_url": "https://km.example/hr/leave-policy",
   "metadata": { "km_folder": "HR/Policies" },
-  "readiness": "not_ready", "since": "2026-10-15T09:10:00Z",
-  "latest": { "source_revision_id": "srv_3", "source_version": "3", "request_id": "req_01J…" },
-  "serving": [],
-  "attention": [
-    { "kind": "source_revision_rejected", "action_owner": "source", "source_version": "3",
-      "message": "The PDF needs a password.", "since": "2026-10-15T09:12:00Z" }
-  ],
-  "deleted_at": null
+  "readiness": "ready_stale"
 }
 ```
 
-request 的 `succeeded` 只代表處理完成；文件是否可被讀到，看 `readiness`（規格 §7.1）：
+狀態回現在能用什麼（`canonical`、`serving`）、最新一次提交到哪裡（`latest`），以及刪除（`deletion`）：
+
+```sh
+curl https://kp.example/v1/documents/hr:leave-policy/status -H "Authorization: Bearer $KP_TOKEN"
+```
+
+<!-- capture: status -->
+```json
+{
+  "document_id": "hr:leave-policy", "document_uid": "doc_7f3…",
+  "readiness": "ready_stale", "since": "2026-10-15T09:31:00Z",
+  "canonical": { "state": "stale", "source_version": "2", "canonical_revision_id": "crv_…" },
+  "serving": [
+    { "projection": "retrieval", "state": "stale", "source_version": "2" },
+    { "projection": "llm-wiki", "state": "stale", "source_version": "2" }
+  ],
+  "latest": { "source_version": "3", "request_id": "req_01K…", "state": "failed", "phase": null,
+              "error": { "domain": "kp-canonicalization", "reason": "PASSWORD_REQUIRED",
+                         "message": "PDF needs a password",
+                         "metadata": { "cause": "source", "category": "source" },
+                         "retryable": false, "occurred_at": "2026-10-15T09:31:00Z",
+                         "support_ref": "temporal:req_01K…/…" } },
+  "deletion": null,
+  "details": null
+}
+```
+
+這兩個例子在版本 3 被拒之後：最新的版本是 3，Canonical 內容與兩個讀取端都還是版本 2，所以 `canonical` 與 `serving` 是 `stale`，`readiness` 是 `ready_stale`；`latest` 是版本 3 的 request，帶它的 `error`。每個欄位見第 5.6 節。
+
+文件現在查不查得到，看 `readiness`（規格 §7.1）：
 
 | `readiness` | 意思 |
 |---|---|
@@ -589,20 +637,49 @@ request 的 `succeeded` 只代表處理完成；文件是否可被讀到，看 `
 | `partially_ready` | 有些讀取端有這份文件，有些還沒有 |
 | `ready_stale` | 每個讀取端都有這份文件，但至少一個還是舊版 |
 | `ready` | 每個讀取端都是最新版 |
-| `deleting` | 刪除已記下，還有讀取端可能持有這份文件（#334） |
-| `deleted` | 刪除已判定完成：沒有任何讀取端持有它（#334） |
+| `deleting` | 刪除已記下，還有讀取端可能持有這份文件 |
+| `deleted` | 刪除已判定完成：沒有任何讀取端持有它 |
 
-**readiness 從哪裡來：** 每個讀取端在文件現行 Resource 的 handoff 紀錄記下它最後一次寫入並回報完成（`done`）的版本，`readiness` 與 `serving` 由這個版本算出（規格 §7.1、§7.4）。讀取端都還沒寫入並回報之前，有 Canonical 內容的文件是 `canonical_ready`，狀態的 `serving` 裡每個讀取端都是 `not_ready`（#333）；一次提交成功與否只看 request 的 `state`。Knowledge Profile 列出的讀取端從列入的那一刻就計入 `readiness`，之後才加入的也一樣，不等它補建。替已在使用的 Source 加上讀取端，它每份 `ready` 或 `ready_stale` 的文件一起變成 `partially_ready`，直到新的讀取端寫入它為止（規格 §7.1）。讀取端寫入新的一版時，在回報完成之前仍算提供著原本那一版：文件是 `ready_stale`，不會變回 `not_ready`。規格還有 `withdrawn` 這個值，pilot 不會出現。
+**readiness 從哪裡來：** 每個讀取端在文件現行 Resource 的 handoff 紀錄記下它最後一次寫入並回報完成（`done`）的版本，`readiness` 與 `serving` 由這個版本算出（規格 §7.1、§7.4）。讀取端都還沒寫入並回報之前，有 Canonical 內容的文件是 `canonical_ready`，狀態的 `serving` 裡每個讀取端都是 `not_ready`。Knowledge Profile 列出的讀取端從列入的那一刻就計入 `readiness`，之後才加入的也一樣，不等它補建。替已在使用的 Source 加上讀取端，它每份 `ready` 或 `ready_stale` 的文件一起變成 `partially_ready`，直到新的讀取端寫入它為止（規格 §7.1）。讀取端寫入新的一版時，在回報完成之前仍算提供著原本那一版：文件是 `ready_stale`，不會變回 `not_ready`。規格還有 `withdrawn` 這個值，pilot 不會出現。
 
-`attention` 列出需要有人處理的事，沒有就是空陣列。`action_owner` 是 `source` 時輪到 Source 處理：
+**出問題時看哪裡：** 錯誤都在 request 上，文件的狀態本身沒有錯誤（規格 §5.6、§7.2）。
 
-| `kind` | `action_owner` | 意思 | Source 要做什麼 |
-|---|---|---|---|
-| `source_revision_rejected` | `source` | 最新的這一版內容無法處理 | 依 `message` 修正檔案，重新宣告 |
-| `processing_failed` | `platform` | 平台這一側處理失敗，而且沒有進行中的 request。帶 `track`，說明是哪一段失敗 | 不用做事；要催的話附上 request 的 `error.support_ref` |
-| `progress_stalled` | `platform` | 處理超過期限沒有回報進度 | 不用做事，平台會處理 |
+| 想知道 | 先看 |
+|---|---|
+| 最新一次提交做完了沒、為什麼失敗 | 文件狀態的 `latest`：那個 request 的 `state`、`phase` 與 `error`。完整的內容用它的 `request_id` 查 |
+| 哪個讀取端出了問題 | 那個 request 的 `projections`：`failed` 與 `skipped` 的列帶 `error`，停滯的 `waiting` 列帶 `PROGRESS_STALLED` |
+| 很多文件裡，哪些要 Source 處理 | 清單 `GET /v1/documents?needs_source_action=true` |
+| 刪除做完了沒 | 刪除的 request，或文件狀態的 `deletion`（下面「刪除」） |
 
-`processing_failed` 與 `progress_stalled` 的 `track` 都是 `canonical`：讀取端的問題不列在 `attention` 裡（規格 §7.2）。
+`error.metadata.cause` 是 `source` 的錯誤輪到 Source 處理；其他的由平台或讀取端的團隊處理，Source 不用做事。清單的每一筆帶 `latest` 與 `needs_source_action`：`latest` 的 request 帶 `cause` 是 `source` 的錯誤（它自己的，或它某一列的）時是 `true`，直到 Source 下一次提交這份文件。上面的版本 3 是 `true`；另一份文件在開始處理之前停滯，那是平台的事，所以是 `false`：
+
+<!-- capture: list -->
+```json
+{
+  "documents": [
+    { "document_id": "hr:leave-policy", "document_uid": "doc_7f3…",
+      "readiness": "ready_stale", "since": "2026-10-15T09:31:00Z",
+      "latest": { "source_version": "3", "request_id": "req_01K…", "state": "failed", "phase": null,
+                  "error": { "domain": "kp-canonicalization", "reason": "PASSWORD_REQUIRED",
+                             "message": "PDF needs a password",
+                             "metadata": { "cause": "source", "category": "source" },
+                             "retryable": false, "occurred_at": "2026-10-15T09:31:00Z",
+                             "support_ref": "temporal:req_01K…/…" } },
+      "needs_source_action": true,
+      "metadata": { "km_folder": "HR/Policies" } },
+    { "document_id": "hr:travel-policy", "document_uid": "doc_9a1…",
+      "readiness": "not_ready", "since": "2026-10-15T09:40:00Z",
+      "latest": { "source_version": "1", "request_id": "req_01M…", "state": "queued", "phase": null,
+                  "error": { "domain": "admission.knowledge-platform", "reason": "PROGRESS_STALLED",
+                             "message": "Not finished within the time limit; the platform owner is alerted.",
+                             "retryable": false, "metadata": { "cause": "platform" },
+                             "occurred_at": "2026-10-15T10:11:00Z" } },
+      "needs_source_action": false,
+      "metadata": null }
+  ],
+  "next_page_token": ""
+}
+```
 
 **刪除**
 
@@ -610,7 +687,67 @@ request 的 `succeeded` 只代表處理完成；文件是否可被讀到，看 `
 curl -X DELETE https://kp.example/v1/documents/hr:leave-policy -H "Authorization: Bearer $KP_TOKEN"
 ```
 
-回應 `202` 與一個 `delete` 的 request，`state` 是 `processing`：呼叫返回時，文件已經是 `deleting`，標題與 metadata 已清除，還沒顯示 `succeeded` 或 `failed` 的 request 顯示 `cancelled`。重複呼叫回同一個 request 與它當下的 `state`。刪除不能復原；內容在各讀取端清理完成之後才不再被提供：那時 request 是 `succeeded`、文件是 `deleted`。用 `GET /v1/requests/{request_id}` 或文件狀態的 `deletion` 追到 `succeeded`。階段與時限見規格 §8。
+回應 `202` 與一個 `delete` 的 request：
+
+<!-- capture: delete -->
+```json
+{ "request_id": "req_01P…", "kind": "delete", "state": "processing" }
+```
+
+呼叫返回時刪除已經記下：文件是 `deleting`，標題、`source_url` 與 `metadata` 已清除，Canonical 內容不再讀得到；這份文件還沒顯示 `succeeded` 或 `failed` 的 `process` request 顯示 `cancelled`。刪除不能復原。讀取端可能還查得到這份文件，直到每個讀取端都移除了它。重複呼叫回同一個 request 與它當下的 `state`。這時文件的狀態：
+
+<!-- capture: status-deleting -->
+```json
+{
+  "document_id": "hr:leave-policy", "document_uid": "doc_7f3…",
+  "readiness": "deleting", "since": "2026-10-16T08:00:00Z",
+  "canonical": null, "serving": [], "latest": null,
+  "deletion": { "request_id": "req_01P…", "state": "processing", "requested_at": "2026-10-16T08:00:00Z",
+                "held_by": ["retrieval", "llm-wiki"], "purge_at": "2026-11-15T08:00:00Z", "error": null },
+  "details": null
+}
+```
+
+`held_by` 是還可能持有這份文件的讀取端。`purge_at` 是刪除記下後 30 天，平台清除自己保存的這份文件的時間。
+
+**刪除什麼時候完成：** 平台每分鐘判定一次。沒有任何讀取端還可能持有這份文件時，刪除的 request 變成 `succeeded`，文件變成 `deleted`，兩者在同一次判定改變（規格 §8）。完成之後：
+
+<!-- capture: status-deleted -->
+```json
+{
+  "document_id": "hr:leave-policy", "document_uid": "doc_7f3…",
+  "readiness": "deleted", "since": "2026-10-16T08:13:00Z",
+  "canonical": null, "serving": [], "latest": null,
+  "deletion": { "request_id": "req_01P…", "state": "succeeded", "requested_at": "2026-10-16T08:00:00Z",
+                "held_by": [], "purge_at": "2026-11-15T08:00:00Z", "error": null },
+  "details": null
+}
+```
+
+用 `GET /v1/requests/{request_id}` 或文件狀態的 `deletion` 追到 `succeeded`；不認得的 `state` 當成還沒完成。刪除的 request 每個讀取端一列，只有 `projection` 與 `state`：`waiting` 是它還可能持有這份文件，`removed` 是已經移除。每一列都 `removed` 時，request 可能還是 `processing`，直到下一次判定。
+
+**`DELETION_STALLED`：** 刪除記下 10 分鐘後還沒完成時，刪除的 request 帶 `DELETION_STALLED`，文件狀態的 `deletion.error` 也是。Source 不用做事：這是平台要處理的，平台的負責人會收到告警；再呼叫一次 `DELETE` 只會拿回同一個 request。刪除完成時 request 變成 `succeeded`，錯誤跟著消失。下例兩個讀取端都還沒移除：
+
+<!-- capture: delete-request-stalled -->
+```json
+{
+  "request_id": "req_01P…", "kind": "delete", "state": "processing",
+  "document_id": "hr:leave-policy", "document_uid": "doc_7f3…",
+  "source_revision_id": null, "source_version": null, "phase": null,
+  "initiator": "source", "retry_of": null, "retried_by": null, "batch_id": null,
+  "created_at": "2026-10-16T08:00:00Z", "updated_at": "2026-10-16T08:00:00Z", "terminal_at": null,
+  "error": { "domain": "admission.knowledge-platform", "reason": "DELETION_STALLED",
+             "message": "Not finished within the time limit; the platform owner is alerted.",
+             "retryable": false, "metadata": { "cause": "platform" },
+             "occurred_at": "2026-10-16T08:10:00Z" },
+  "projections": [
+    { "projection": "retrieval", "state": "waiting" },
+    { "projection": "llm-wiki", "state": "waiting" }
+  ],
+  "trace_id": "0af7651916cd43dd8448eb211c80319c",
+  "details": null
+}
+```
 
 **每個回應都帶 `X-Trace-Id` header**，錯誤的 body 也帶 `trace_id`（規格 §4）。把它記進自己的 log，回報問題時附上。
 
@@ -619,7 +756,7 @@ curl -X DELETE https://kp.example/v1/documents/hr:leave-policy -H "Authorization
 | 回應 | 意思 | 處理 |
 |---|---|---|
 | `401 UNAUTHENTICATED`、`403 PERMISSION_DENIED` | credential 無效，或沒有這個操作需要的權限 | 修正 credential；不要重試 |
-| `404 NOT_FOUND` | batch、item、path、request 或 document 不存在，或不屬於這個 Source | 上傳時檢查 `uploads[]`；不要重試 |
+| `404 NOT_FOUND` | batch、item、path、request 或 document 不存在、不屬於這個 Source，或已過了保留期（第 5.2 節「之後：查詢」） | 上傳時檢查 `uploads[]`；不要重試 |
 | `400 TOO_MANY_ITEMS`、`400 INVALID_ARGUMENT` | 宣告超過 50 個 item，或 body、參數不合格式 | 修正後重送 |
 | `422 ALL_ITEMS_REJECTED` | 每個 item 都被拒。宣告時不建立 batch；finalize 時 batch 已經結束 | 看 body 的 `items` 裡每個 item 的 `error`，修正後重新宣告 |
 | `422 IDEMPOTENCY_KEY_REUSED` | 同一個 `Idempotency-Key` 配了不同的 body | 新的宣告換一個 key |
@@ -650,18 +787,18 @@ item 被拒的原因（`error.reason`）。「階段」是它出現在宣告還�
 | `STALE_DECLARATION` | finalize | 宣告之後，另一個 batch 先建立了同一個 `document_id` 的文件 | 重新宣告 |
 | `DOCUMENT_DELETED` | finalize | 宣告之後，文件被刪除了 | 還要交的話重新宣告；它會是一份新的文件 |
 
-整個 request 失敗時的 body（規格 §4）；程式判斷用 `details[].reason`，回報問題附上 `trace_id`：
+整個 request 失敗時的 body（規格 §4），例如 finalize 一個過期的 batch；程式判斷用 `details[].reason`，回報問題附上 `trace_id`：
 
+<!-- capture: batch-expired -->
 ```json
 {
   "error": {
     "code": 409,
     "status": "FAILED_PRECONDITION",
-    "message": "The batch expired at 2026-10-22T09:00:00Z.",
+    "message": "The batch expired.",
     "details": [
       { "@type": "type.googleapis.com/google.rpc.ErrorInfo",
-        "reason": "BATCH_EXPIRED", "domain": "admission.knowledge-platform",
-        "metadata": { "batch_id": "bat_01J…" } }
+        "reason": "BATCH_EXPIRED", "domain": "admission.knowledge-platform" }
     ]
   },
   "trace_id": "4bf92f3577b34da6a3ce929d0e0e4736"
@@ -671,13 +808,14 @@ item 被拒的原因（`error.reason`）。「階段」是它出現在宣告還�
 - 同一個 HTTP 狀態碼底下，`error.status` 不一定相同；判斷只用 `details[0].reason`。
 - `ALL_ITEMS_REJECTED` 的 body 在 `error` 與 `trace_id` 之外多一個 `items`，每筆有 `index`、`document_id`、`status`（`rejected`）與 `error`：
 
+  <!-- capture: all-rejected -->
   ```json
   {
     "error": { "code": 422, "status": "FAILED_PRECONDITION", "message": "Every item is rejected.",
                "details": [ { "@type": "type.googleapis.com/google.rpc.ErrorInfo",
                               "reason": "ALL_ITEMS_REJECTED", "domain": "admission.knowledge-platform" } ] },
     "trace_id": "060e919ac53a497e8272beccd846e7c1",
-    "items": [ { "index": 0, "document_id": "hr:leave-policy", "status": "rejected",
+    "items": [ { "index": 0, "document_id": "hr:new", "status": "rejected",
                  "error": { "reason": "RESOURCE_NOT_FOUND", "message": "The Source registered no Resource with this key." } } ]
   }
   ```
