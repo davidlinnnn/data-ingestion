@@ -1247,6 +1247,17 @@ span，名稱是 `RunActivity:` 加上 activity 的型別，屬性只有 workflo
 回傳值；activity 丟出例外時，它把 span 的狀態描述設成例外的類別名稱加訊息，所以上面的例外規則也讓 trace 不帶
 這些值。你自己加在 span 上的屬性在義務之內。
 
+已知的限制（2026-12-08 量到，#465 處理）：預設的 `rounds`（500）下，有負載的 run 會超過 Temporal 的 Event History
+上限：「The Temporal Service logs a warning after 10,240 Events and periodically logs additional warnings as new
+Events are added.」「The Workflow Execution is terminated when the Event History: exceeds 51,200 Events.」
+（[Temporal：Event History limits](https://docs.temporal.io/workflow-execution/event)）。在 Temporal CLI 1.9.1 的
+dev server（Server 1.32.0）上，`per_resource.py` 一次拉 50 份、每份各在一個 Resource 時每輪約 184 個事件，500 輪
+約 92,000 個；`per_document.py` 一次 20 份、每份都失敗到 `give_up` 時每輪約 165 個，500 輪約 82,500 個。
+`per_resource.py` 也不限制同時在跑的變更，而每個 Workflow Execution 的 pending Activity 有上限（「Default limit:
+2,000 pending Activities」）：「When a Command would exceed a limit, the Workflow Task fails and is retried.」
+（[Temporal：Workflow Task errors](https://docs.temporal.io/references/workflow-task-errors)）。#465 之前照抄範例的
+團隊，要自己限制同時在跑的工作，並量一個 run 的事件數（`fetch_history`）來定一個 run 跑多久。
+
 ### 一份文件一筆
 
 [`examples/per_document.py`](../../examples/per_document.py)：一個 workflow 拉文件，每個移除與寫入各是
