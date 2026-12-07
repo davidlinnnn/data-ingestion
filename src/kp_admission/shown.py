@@ -174,8 +174,9 @@ _CANCEL = _OPEN.replace(
 async def settle(conn: AsyncConnection, document_uid: str, now: datetime, point: Point) -> int:
     """Settles each of the Document's requests waiting for projections whose rows are all final
     (§5.5 Settling): records `succeeded`, `now` and the rows as shown, which change no more.
-    First it drops from the recorded projections each one the Source's profile no longer names,
-    so adding it back later does not bring it back (§5.5). A
+    First it drops from the recorded projections each one the Source's profile no longer names:
+    a profile change drops them itself (knowledge_profile.set_profile), but not from a request
+    whose acceptance read the profile before the change and committed after it. A
     success that formed no Canonical Revision is recorded `failed` at its end instead, with no
     rows. The caller holds the Document's lock, in its transaction. `point` names the caller,
     for the count and the log. Returns how many it recorded."""
@@ -188,7 +189,7 @@ async def settle(conn: AsyncConnection, document_uid: str, now: datetime, point:
             settled += 1
             continue
         live = [p for p in r["projections"] if p["projection"] in r["required"]]
-        if live != r["projections"]:  # a dropped projection leaves for good, re-added or not
+        if live != r["projections"]:  # accepted across a profile change that dropped it
             await conn.execute(
                 "UPDATE request SET projections = %s, updated_at = now() WHERE request_id = %s",
                 (Jsonb(live), r["request_id"]),

@@ -7,24 +7,53 @@ holds one tenant; add the tenant when a deployment holds two.
 
 from psycopg import AsyncConnection
 
+# A Source's process requests waiting for projections, read through request_unsettled and
+# locked in request_id order, as settle locks a Document's; then the names a profile change
+# removes leave their recorded projections (§5.5).
+_WAITING = """
+SELECT u.request_id FROM request u JOIN document d ON d.document_uid = u.document_uid
+WHERE d.tenant_id = %s AND d.source_id = %s AND u.kind = 'process' AND u.state = 'succeeded'
+  AND u.final_state IS NULL AND u.projections IS NOT NULL
+ORDER BY u.request_id FOR UPDATE OF u
+"""
+_NARROW = """
+UPDATE request r SET updated_at = now(), projections = (
+    SELECT coalesce(jsonb_agg(e ORDER BY n), '[]')
+    FROM jsonb_array_elements(r.projections) WITH ORDINALITY AS t(e, n)
+    WHERE NOT e ->> 'projection' = ANY(%s))
+WHERE r.request_id = ANY(%s)
+"""
+
 
 async def set_profile(
     conn: AsyncConnection, *, tenant_id: str, source_id: str, projections: list[str]
 ) -> str:
     """Sets the Source's Knowledge Profile and returns its profile_seq: a new one at each change,
-    the same one for an unchanged profile."""
-    cursor = await conn.execute(
-        "INSERT INTO source (tenant_id, source_id, projections, profile_seq)"
-        " VALUES (%s, %s, %s, gen_random_uuid()::text) ON CONFLICT (tenant_id, source_id)"
-        " DO UPDATE SET projections = excluded.projections, profile_seq = excluded.profile_seq"
-        " WHERE source.projections <> excluded.projections RETURNING profile_seq",
-        (tenant_id, source_id, projections),
-    )
-    if changed := await cursor.fetchone():
-        return changed[0]
-    cursor = await conn.execute(
-        "SELECT profile_seq FROM source WHERE tenant_id = %s AND source_id = %s",
-        (tenant_id, source_id),
-    )
-    [(kept,)] = await cursor.fetchall()
-    return kept
+    the same one for an unchanged profile. In the same transaction a name the change removes
+    leaves the recorded projections of the Source's requests waiting for projections (§5.5), so
+    adding it back, before or after the recompute walk, does not bring it back."""
+    async with conn.transaction():
+        cursor = await conn.execute(
+            "SELECT projections FROM source WHERE tenant_id = %s AND source_id = %s FOR UPDATE",
+            (tenant_id, source_id),
+        )
+        before = await cursor.fetchone()
+        cursor = await conn.execute(
+            "INSERT INTO source (tenant_id, source_id, projections, profile_seq)"
+            " VALUES (%s, %s, %s, gen_random_uuid()::text) ON CONFLICT (tenant_id, source_id)"
+            " DO UPDATE SET projections = excluded.projections, profile_seq = excluded.profile_seq"
+            " WHERE source.projections <> excluded.projections RETURNING profile_seq",
+            (tenant_id, source_id, projections),
+        )
+        if changed := await cursor.fetchone():
+            if removed := [p for p in (before[0] if before else []) if p not in projections]:
+                cursor = await conn.execute(_WAITING, (tenant_id, source_id))
+                waiting = [request_id for (request_id,) in await cursor.fetchall()]
+                await conn.execute(_NARROW, (removed, waiting))
+            return changed[0]
+        cursor = await conn.execute(
+            "SELECT profile_seq FROM source WHERE tenant_id = %s AND source_id = %s",
+            (tenant_id, source_id),
+        )
+        [(kept,)] = await cursor.fetchall()
+        return kept

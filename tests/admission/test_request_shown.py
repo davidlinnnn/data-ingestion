@@ -505,3 +505,19 @@ async def test_the_scan_counts_what_its_readiness_pass_settles(api, conn, monkey
     assert (await shown(api, request_id))["state"] == "succeeded"
     assert REGISTRY.get_sample_value("kp_admission_requests_settled_by_scan") == 1.0
     assert finals("recompute") == before
+
+
+async def test_a_dropped_projection_leaves_the_rows_when_the_profile_changes(api, conn):
+    """§5.5 exact at its source: set-profile takes a removed name out of the unsettled
+    requests' recorded projections in its own transaction, so a crash before its walk (no
+    recompute here) and a re-add leave the name out, and the request settles."""
+    await profile(conn, "retrieval", "wiki")
+    request_id = await succeeded(conn, *await document(conn))
+    await profile(conn, "retrieval")  # wiki dropped; the walk never runs
+    await profile(conn, "retrieval", "wiki")
+    readded = await shown(api, request_id)
+    await worked(api, "retrieval")
+    settled = await shown(api, request_id)
+
+    assert readded["projections"] == [waiting("retrieval")]
+    assert (settled["state"], settled["projections"]) == ("succeeded", [served("retrieval")])
