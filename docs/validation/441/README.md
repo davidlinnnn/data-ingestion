@@ -168,3 +168,27 @@ and five minor ones. All six were fixed in the passage:
    method version".
 6. The first attempt can still end retryable while another chunk is `SERVICE_UNAVAILABLE`. The
    passage now says "once every chunk has been answered".
+
+### Second review, after the plus-one ruling
+
+A second fresh reviewer read the passage as changed for the plus-one ruling. It found 1 major
+finding and 5 minor ones.
+
+Fixed in the passage:
+
+- (major) The passage named a way out for the Source but not what the Source sees. It now says
+  the Source sees only `ENRICHMENT_INCOMPLETE` with the fixed platform message, and that the
+  platform owner reads the reason in the outcome record and `item_outcomes`.
+- The reason can be another request's, when that one failed first.
+- Each condensing (the overview's, a split section's) has its own plan count.
+- "Request" is now "model request" where the passage means one.
+- The extra level is worded as allowing for statements longer than the average.
+
+Not taken:
+
+- "The error block names the first failed item". The passage no longer says what the error
+  block names, because whether `metadata.item_id` reaches the Source was not checked.
+- An optional row in the persistence scenarios table. That table is a Design result.
+- An optional `ENRICHMENT_INCOMPLETE` entry in §6.
+
+Whether the reason itself should reach the Source is a product question for the main line.
