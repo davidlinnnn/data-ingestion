@@ -333,6 +333,33 @@ async def test_a_done_the_old_program_finishes_after_the_redo_leaves_redo_pendin
     assert (await handoff.get_summary()).redo_pending == 0
 
 
+async def redo_offered(handoff, source) -> Work:
+    """d1 written, then a Redo declared and walked: its `redo` offer."""
+    await source.publish("d1", "r1", "crv-1", b"x")
+    await written(handoff, await handoff.take())
+    await handoff.declare_redo(1)
+    await source.walk()
+    [redo] = await handoff.take()
+    return redo
+
+
+async def test_a_failed_redo_keeps_redo_pending(handoff, source):
+    assert await handoff.failed([await redo_offered(handoff, source)], "CONTENT_MISSING") == []
+    assert (await handoff.get_summary()).redo_pending == 1
+
+
+async def test_a_skipped_redo_leaves_redo_pending(handoff, source):
+    redo = await redo_offered(handoff, source)
+    assert await handoff.skipped([redo], "UNSUPPORTED", "source") == []
+    assert (await handoff.get_summary()).redo_pending == 0
+
+
+async def test_a_deletion_during_the_redo_leaves_redo_pending(handoff, source):
+    await redo_offered(handoff, source)
+    await source.delete("d1")
+    assert (await handoff.get_summary()).redo_pending == 0
+
+
 async def test_an_update_after_the_redo_is_acknowledged_is_not_redo_pending(handoff, source):
     await source.publish("d1", "r1", "crv-1", b"x")
     await written(handoff, await handoff.take())

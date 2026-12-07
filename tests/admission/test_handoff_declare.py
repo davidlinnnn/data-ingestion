@@ -761,6 +761,23 @@ async def test_a_deletion_ends_redo_pending_and_a_new_document_never_counts(conn
     assert (counted.redo_pending, counted.owed) == (0, Owed(removal=1, update=1))
 
 
+async def test_a_record_dropped_and_added_back_during_a_redo_is_a_new_write(conn):
+    """A target of nothing ends the mark; the target that comes back is not the Redo's (#433)."""
+    uid, srv = await document(conn)
+    await accept(conn, uid, srv)
+    now = datetime.now(UTC)
+    [offer] = await take(conn, now)
+    await acknowledged(conn, offer, now)
+    await redone(conn, now)
+    for projections in ([], ["retrieval"]):
+        await knowledge_profile.set_profile(
+            conn, tenant_id="t1", source_id="s1", projections=projections
+        )
+        assert (await run(conn, now)).ok
+    counted = await summary(conn, now)
+    assert (counted.redo_pending, counted.owed) == (0, Owed(bulk=1))
+
+
 async def test_a_mark_left_on_a_record_whose_target_is_nothing_is_not_counted(conn):
     """An earlier image neither sets nor clears the mark: one it left on a record it raised to
     nothing (before a rollback, or while both images ran) never counts (#433)."""
