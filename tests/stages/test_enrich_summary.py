@@ -5,8 +5,11 @@ receipts and reuse, and the summary in the Processing Result."""
 import asyncio
 import dataclasses
 import hashlib
+import inspect
+import itertools
 import json
 import math
+import re
 from collections import Counter
 from pathlib import Path
 
@@ -46,6 +49,7 @@ from tests.stages.test_enrich_local import native, records
 from tests.summary import (
     answer,
     asking,
+    assembly,
     citing_every_statement,
     fake_llm,
     outlined,
@@ -1373,7 +1377,7 @@ async def test_condensing_repeats_until_a_reduce_takes_at_most_200_and_keeps_ori
     async def keep(text, cited):
         return {"text": text}
 
-    sentences = await ds.reduced_sentences(build, keep, statements, 15, asking(sent), levels)
+    sentences = await ds.reduced_sentences(build, keep, statements, 15, asking(sent), levels, 2)
 
     sizes = [len(listed(r)) for r in sent]
     runs = len(levels[0]) // 10
@@ -1415,7 +1419,7 @@ async def test_statements_too_large_for_one_reduce_are_condensed_though_fewer_th
     async def keep(text, cited):
         return {"text": text}
 
-    await ds.reduced_sentences(build, keep, statements, 15, asking(sent), levels)
+    await ds.reduced_sentences(build, keep, statements, 15, asking(sent), levels, 1)
 
     assert ds.size(prompt(build([(s, t) for s, t, _ in statements], 15))) > ds.GROUP_SIZE
     assert len(levels) == 1 and len(sent) >= 3  # two runs or more, then the final reduce
@@ -1488,7 +1492,10 @@ async def test_the_overview_plan_holds_when_some_headings_are_much_longer_than_o
         return {"text": text}
 
     target = min(400, ds.overview_target(50 * 1500))
-    sentences = await ds.reduced_sentences(build, check, statements, target, asking(sent), [])
+    _, limit = ds._overview_reduction(document)
+    sentences = await ds.reduced_sentences(
+        build, check, statements, target, asking(sent), [], limit
+    )
 
     reduces = [r for r in sent if r]
     assert len(reduces) > 1  # condensed first
@@ -1967,3 +1974,158 @@ async def test_an_overview_shorter_than_report_every_s_or_planned_without_it_tel
     for seconds, every_s in ((70, 600.0), (250, 0.0)):
         *_, told = await overview_told(ports, runtime, seconds, every_s)
         assert told == []
+
+
+# --- the request size bound and the condensing levels (#441) ----------------------------------
+
+GUIDE_HEADINGS = [(0, "Guide", 0)] + [(2, "Part", 1300)] * 30  # #441's "normal, 30 sections"
+
+
+async def summary_of(inputs: bytes, answers=answer) -> tuple[list[dict], BaseException | None]:
+    """The requests run_method() sent over the fake, and the first exception it raised (inside
+    task groups too), None when it returned."""
+    sent: list[dict] = []
+    try:
+        await run_method(inputs, asking(sent, answers))
+    except BaseException as exc:  # the stage reads the leaf of any exception the same way
+        return sent, summary._leaf(exc)
+    return sent, None
+
+
+async def test_a_document_inside_the_bound_sends_the_requests_hashed_before_441():
+    sent: list[dict] = []
+
+    _, output, record = await run_method(outlined(GUIDE_HEADINGS), asking(sent))
+
+    body = "\n".join(json.dumps(r, sort_keys=True, ensure_ascii=False) for r in sent)
+    assert len(sent) == 43
+    assert hashlib.sha256(body.encode()).hexdigest() == (
+        "0cec8552be970a1edbfc93f38749ed22b9660a131bc9859085af0e7078d975a0"
+    )
+    digest = hashlib.sha256(
+        json.dumps([dataclasses.asdict(output), record], sort_keys=True).encode()
+    ).hexdigest()
+    assert digest == "74632308ea3b18fc4867f6f25b83fd1ebf7643c35b31996f1612850916fb5410"
+
+
+@pytest.mark.parametrize("sections", [
+    # a 60,000-character paragraph read as a heading (a setext "---" right after it)
+    GUIDE_HEADINGS + [(2, "word " * 12000, 3 * 1300)],
+    # a 60,000-character title
+    [(0, "word " * 12000, 0)] + [(2, "Part", 1300)] * 30,
+    None,  # a section of 7,000, then 100 one-word sections under 500-character headings
+], ids=["long heading", "long title", "many long headings"])  # fmt: skip
+async def test_a_request_over_the_bound_is_never_sent_and_the_summary_fails(sections):
+    if sections is None:
+        first = tests.summary.paragraphs(7000, "en", itertools.count(1))
+        inputs = assembly([("A", first)] + [("H" * 500 + str(i), ["word"]) for i in range(100)])
+    sent, error = await summary_of(outlined(sections) if sections else inputs)
+
+    assert isinstance(error, NoAnswer) and error.reason == "REQUEST_SIZE_EXCEEDED"
+    assert all(0 < document_summary.size(prompt(r)) <= document_summary.REQUEST_SIZE for r in sent)
+
+
+async def test_a_request_over_the_bound_registers_a_failed_outcome_that_is_not_retried(
+    ports, runtime, monkeypatch
+):
+    monkeypatch.setattr(document_summary, "REQUEST_SIZE", 1000)  # under the paper's first map
+    transport = fake_llm()
+
+    input, record, outcome = await summarized(ports, runtime, transport)
+
+    assert (record["outcome"], record["reason"]) == ("failed", "REQUEST_SIZE_EXCEEDED")
+    assert transport.requests == []
+    assert (await summary_failure(ports, runtime, input, outcome)).retryable is False
+
+
+@pytest.mark.parametrize("at", ["guide", "opening"])
+async def test_a_guide_or_opening_over_the_bound_fails_the_summary_too(at, monkeypatch):
+    real = document_summary.guide_request if at == "guide" else document_summary.opening_request
+
+    def oversized(document, statements):
+        request = real(document, statements)
+        request["messages"][0]["content"] += "x" * document_summary.REQUEST_SIZE
+        return request
+
+    monkeypatch.setattr(document_summary, f"{at}_request", oversized)
+    answers = dropping_the_first_opening(answer) if at == "opening" else answer
+
+    sent, error = await summary_of(shaped(20_000, 5000, "en"), answers)
+
+    assert isinstance(error, NoAnswer) and error.reason == "REQUEST_SIZE_EXCEEDED"
+    assert at not in {step(r) for r in sent}
+
+
+def shrinking_by_a_character(request: dict) -> dict:
+    """The fake, except that a condensing reduce gives as many sentences as it may, together
+    the text of its statements less one character, each citing its own statement: a level
+    that never fits one reduce."""
+    text = prompt(request)
+    if step(request) != "reduce" or "First judge from the statements" not in text:
+        return answer(request)
+    (count,) = re.findall(r"in at most (\d+) sentences", text)
+    whole = "".join(tests.summary.statements(text))[:-1]  # joined without spaces: smaller
+    cut = math.ceil(len(whole) / int(count))
+    pieces = [whole[i : i + cut] for i in range(0, len(whole), cut)]
+    return {"sentences": [{"text": p, "sources": [n]} for n, p in enumerate(pieces, 1)]}
+
+
+async def test_condensing_stops_at_the_planned_levels_and_fails_the_summary(monkeypatch):
+    monkeypatch.setattr(tests.summary, "WORDS_PER_SENTENCE", 35)  # statements too large for one
+    inputs = shaped(300_000, 6000, "en")
+    document = json.loads(json.dumps(document_summary.sections(tests.summary.ITEM, [inputs])))
+    _, planned_levels = document_summary._overview_reduction(document)
+    real, ran = document_summary.condensed, []
+
+    async def recording(*args, **kwargs):
+        # its levels, appended as each level completes
+        ran.append(inspect.signature(real).bind(*args, **kwargs).arguments["levels"])
+        return await real(*args, **kwargs)
+
+    monkeypatch.setattr(document_summary, "condensed", recording)
+
+    sent, error = await summary_of(inputs, shrinking_by_a_character)
+
+    assert isinstance(error, NoAnswer) and error.reason == "REQUEST_SIZE_EXCEEDED"
+    (levels,) = ran
+    assert planned_levels >= 1
+    assert len(levels) == planned_levels + document_summary.EXTRA_LEVELS  # none past them
+    assert not [r for r in sent if "Open with one sentence" in prompt(r)]  # no last reduce
+    assert all(document_summary.size(prompt(r)) <= document_summary.REQUEST_SIZE for r in sent)
+
+
+def at_the_boundary() -> tuple[dict, list[dict]]:
+    """A sections document of 11 sections of 8 sentences and the chunks' results, each sentence
+    of size 470: planned at SENTENCE_SIZE (403) the 88 statements fit one reduce, at 470 they
+    need a condensing level."""
+    sections = [{"section_id": f"#/texts/{i}", "heading": f"Section {i}", "text": "x" * 12000,
+                 "target": 8} for i in range(11)]  # fmt: skip
+    document = {"title": "Manual", "sections": sections, "skipped": []}
+    text = [[(f"Pump {i}-{j} pressure changed " + "word " * 100)[:470] for j in range(8)]
+            for i in range(11)]  # fmt: skip
+    chunks = [{"sections": [{"index": i, "fates": [{"text": t} for t in text[i]]}]}
+              for i in range(11)]  # fmt: skip
+    return document, chunks
+
+
+@pytest.mark.parametrize("extra", [1, 0])
+async def test_sentences_longer_than_planned_condense_one_level_past_the_plan(extra, monkeypatch):
+    monkeypatch.setattr(document_summary, "EXTRA_LEVELS", extra)
+    document, chunks = at_the_boundary()
+    sent: list[dict] = []
+
+    if extra == 0:  # the control: a limit of the plan alone fails this document
+        with pytest.raises(NoAnswer, match="REQUEST_SIZE_EXCEEDED"):
+            await document_summary.overview(document, chunks, asking(sent))
+        return
+    output, record = await document_summary.overview(document, chunks, asking(sent))
+
+    assert document_summary._overview_reduction(document)[1] == 0
+    assert output.outcome == "success" and len(record["overview"]["condensed"]) == 1
+    body = "\n".join(json.dumps(r, sort_keys=True, ensure_ascii=False) for r in sent)
+    assert len(sent) == 40  # hashed on the code before #441
+    assert hashlib.sha256(body.encode()).hexdigest() == (
+        "192abbc8b9f623df54e427e8df17ba3ea7191f8f3a381f22f8b0b965ae190aa9"
+    )
+    digest = hashlib.sha256(json.dumps(record, sort_keys=True).encode()).hexdigest()
+    assert digest == "e41e69be03faba998a38a09717f25f167b1ba36c98d27b2dcb41a209e7eb0eb8"
