@@ -87,8 +87,11 @@ async def worked(api, projection: str, outcome: str = "done") -> list[dict[str, 
 
 
 async def seen(api, document_id: str = "A") -> dict[str, Any]:
+    """The Document's status (§5.6)."""
     async with api("s1") as source:
-        return (await source.get(f"/v1/documents/{document_id}")).json()
+        response = await source.get(f"/v1/documents/{document_id}/status")
+    assert response.status_code == 200, response.text
+    return response.json()
 
 
 async def listed(api, **params: str) -> list[str]:
@@ -97,8 +100,13 @@ async def listed(api, **params: str) -> list[str]:
     return [d["document_id"] for d in found["documents"]]
 
 
-def states(view: dict[str, Any]) -> list[tuple[str, str, str]]:
-    return [(s["projection"], s["state"], s["source_version"]) for s in view["serving"]]
+def states(view: dict[str, Any]) -> list[tuple[str, str, str | None]]:
+    """The serving rows of the projections that serve a revision."""
+    return [
+        (s["projection"], s["state"], s["source_version"])
+        for s in view["serving"]
+        if s["state"] != "not_ready"
+    ]
 
 
 async def test_readiness_reads_what_the_record_of_each_projection_serves(api, conn):
@@ -129,13 +137,12 @@ async def test_readiness_reads_what_the_record_of_each_projection_serves(api, co
     await worked(api, "wiki")
     caught_up = await seen(api)
 
-    assert (before["readiness"], before["serving"]) == ("canonical_ready", [])
+    assert (before["readiness"], states(before)) == ("canonical_ready", [])
     assert (one["readiness"], states(one)) == ("partially_ready", [("retrieval", "ready", "1")])
     assert (by_retrieval, by_wiki) == (["A"], [])
     assert both["readiness"] == "ready" and both["since"] > one["since"]
     assert both["serving"] == [
-        {"projection": p, "state": "ready", "source_revision_id": srv, "source_version": "1"}
-        for p in ("retrieval", "wiki")
+        {"projection": p, "state": "ready", "source_version": "1"} for p in ("retrieval", "wiki")
     ]
     assert stale["readiness"] == "ready_stale" and stale["since"] > both["since"]
     assert states(stale) == [("retrieval", "stale", "1"), ("wiki", "stale", "1")]
@@ -168,10 +175,10 @@ async def test_a_write_confirmed_or_in_another_resource_serves_nothing(api, conn
     )
     moved = await seen(api)
 
-    assert (confirmed["readiness"], confirmed["serving"]) == ("canonical_ready", [])
+    assert (confirmed["readiness"], states(confirmed)) == ("canonical_ready", [])
     assert acknowledged["readiness"] == "ready"
     assert states(renumbered) == [("retrieval", "ready", "9")]  # read when it answers
-    assert (moved["readiness"], moved["serving"]) == ("canonical_ready", [])
+    assert (moved["readiness"], states(moved)) == ("canonical_ready", [])
 
 
 async def test_a_reset_and_a_skip_change_no_readiness(api, conn):
@@ -189,7 +196,8 @@ async def test_a_reset_and_a_skip_change_no_readiness(api, conn):
     await status.refresh(conn, [uid])
     await scan.run(conn, datetime.now(UTC))
     recomputed = await seen(api)
-    await accept(conn, uid, await finalized(conn, uid))
+    srv2 = await finalized(conn, uid)
+    await accept(conn, uid, srv2)
     stale = await seen(api)
     [offer] = await worked(api, "retrieval", "skipped")
     skipped = await seen(api)
@@ -199,10 +207,7 @@ async def test_a_reset_and_a_skip_change_no_readiness(api, conn):
         assert (view["readiness"], view["serving"], view["since"]) == (
             "ready", ready["serving"], ready["since"]
         )  # fmt: skip
-    assert (offer["action"], offer["source_revision_id"]) == (
-        "write",
-        stale["latest"]["source_revision_id"],
-    )
+    assert (offer["action"], offer["source_revision_id"]) == ("write", srv2)
     assert (skipped["readiness"], states(skipped)) == ("ready_stale", [("retrieval", "stale", "1")])
     assert skipped["since"] == stale["since"]
 
@@ -320,10 +325,9 @@ async def test_a_refresh_that_finds_the_readiness_right_leaves_its_since(api, co
     assert (changed, await seen(api)) == (0, before)
 
 
-async def test_attention_carries_no_projection_item(api, conn):
-    """ADR-0017 removes `attention[]`; until #332 builds a request's rows from the records, it
-    carries canonical processing's items only: a projection's failure, skip or stall shows
-    nothing."""
+async def test_a_projection_failure_shows_on_no_document_field(api, conn):
+    """ADR-0017 removes `attention[]`: a projection's failure shows on its request's row (§5.5),
+    and the Document repeats only its request's own error."""
     await profile(conn, "retrieval")
     uid, srv = await document(conn)
     await accept(conn, uid, srv)
@@ -332,7 +336,9 @@ async def test_attention_carries_no_projection_item(api, conn):
         failed = [{"token": offer["token"], "outcome": "failed", "error": ERROR}]
         assert (await http.post("/handoff/v1/reports", json={"items": failed})).status_code == 200
 
-    assert (await seen(api))["attention"] == []
+    view = await seen(api)
+    assert "attention" not in view
+    assert (view["readiness"], view["latest"]["error"]) == ("canonical_ready", None)
 
 
 async def test_a_finalized_revision_makes_a_ready_document_stale_from_that_moment(dsn, conn):
@@ -413,6 +419,7 @@ async def test_a_source_requiring_no_projection_stays_canonical_ready(api, conn)
 
     assert created["readiness"] == "not_ready"
     assert (accepted["readiness"], accepted["serving"]) == ("canonical_ready", [])
+    assert accepted["canonical"]["state"] == "ready"
 
 
 async def added(conn, *projections: str) -> None:
@@ -539,3 +546,23 @@ async def test_a_later_acceptance_leaves_readiness_and_since(api, conn):
     second = await seen(api)
 
     assert (second["readiness"], second["since"]) == ("canonical_ready", first["since"])
+
+
+async def test_an_update_whose_projections_serve_the_older_revision_is_ready_stale(api, conn):
+    """§5.6: the newer Source Revision's Canonical content is ready while the projections still
+    serve the one before it."""
+    await profile(conn, "retrieval")
+    uid, srv = await document(conn)
+    await accept(conn, uid, srv)
+    await worked(api, "retrieval")
+
+    crv = await accept(conn, uid, await finalized(conn, uid))
+    updated = await seen(api)
+
+    assert updated["readiness"] == "ready_stale"
+    assert updated["canonical"] == {
+        "state": "ready", "source_version": "2", "canonical_revision_id": crv
+    }  # fmt: skip
+    assert updated["serving"] == [
+        {"projection": "retrieval", "state": "stale", "source_version": "1"}
+    ]

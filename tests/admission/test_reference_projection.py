@@ -190,7 +190,7 @@ async def view(platform: Platform, document_id: str = "A") -> dict[str, Any]:
     async with httpx.AsyncClient(
         transport=platform.asgi, base_url="http://api", headers={"authorization": "Bearer s1"}
     ) as source:
-        return (await source.get(f"/v1/documents/{document_id}")).json()
+        return (await source.get(f"/v1/documents/{document_id}/status")).json()
 
 
 async def readiness(platform: Platform, document_id: str = "A") -> str:

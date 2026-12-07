@@ -270,6 +270,56 @@ class DocumentFields(BaseModel):
     metadata: dict[str, Any] | None
 
 
+class DocumentRecord(BaseModel):
+    """What the Source submitted, as it is now, with the one-word readiness (§5.6)."""
+
+    document_id: str
+    document_uid: str
+    resource_id: str
+    title: str | None
+    source_url: str | None
+    metadata: dict[str, Any] | None
+    readiness: status.Readiness
+
+
+class Canonical(BaseModel):
+    state: Literal["not_ready", "ready", "stale"]
+    source_version: str | None
+    canonical_revision_id: str | None
+
+
+class Serving(BaseModel):
+    projection: str
+    state: Literal["not_ready", "ready", "stale"]
+    source_version: str | None
+
+
+class Latest(BaseModel):
+    """The latest Source Revision's newest request that is not a platform refresh, as
+    GET /v1/requests/{request_id} shows it (§5.5)."""
+
+    source_version: str | None
+    request_id: str
+    state: str
+    phase: str | None
+    error: dict[str, Any] | None
+
+
+class DocumentStatus(BaseModel):
+    """What is confirmed of the Document (§5.6). `deletion` is null until #334 builds it;
+    `details` is internal."""
+
+    document_id: str
+    document_uid: str
+    readiness: status.Readiness
+    since: str
+    canonical: Canonical | None
+    serving: list[Serving]
+    latest: Latest | None
+    deletion: dict[str, Any] | None
+    details: dict[str, Any] | None
+
+
 class DocumentList(BaseModel):
     documents: list[DocumentEntry]
     next_page_token: str = ""  # empty on the last page (AIP-158)
@@ -694,18 +744,30 @@ def app(
 
     by_track = {p.track: p for p in pipelines.values()}
 
-    @v1.get("/documents/{document_id}")
-    async def get_document(document_id: Annotated[str, Path(max_length=256)]) -> JSONResponse:
-        """The Document's current generation, else the one deleted last (admission spec
-        §5.6); 404 for another Source's."""
+    @v1.get("/documents/{document_id}", response_model=DocumentRecord)
+    async def get_document(document_id: Annotated[str, Path(max_length=256)]) -> dict[str, Any]:
+        """The Document as the Source submitted it, with its readiness: its current generation,
+        else the one deleted last (admission spec §5.6); 404 for another Source's."""
         source = _source("submit")
         async with pool.connection() as conn:
-            found = await status.document(
-                conn, source.tenant_id, source.source_id, document_id, by_track
+            found = await status.record(conn, source.tenant_id, source.source_id, document_id)
+        if found is None:
+            raise Refused(404, "NOT_FOUND", "NOT_FOUND", "The Source has no such document.")
+        return found
+
+    @v1.get("/documents/{document_id}/status", response_model=DocumentStatus)
+    async def get_document_status(
+        document_id: Annotated[str, Path(max_length=256)],
+    ) -> dict[str, Any]:
+        """The status of the generation get_document answers for (admission spec §5.6)."""
+        source = _source("submit")
+        async with pool.connection() as conn:
+            found = await status.document_status(
+                conn, source.tenant_id, source.source_id, document_id, by_track.get("canonical")
             )
         if found is None:
             raise Refused(404, "NOT_FOUND", "NOT_FOUND", "The Source has no such document.")
-        return JSONResponse(found)
+        return found
 
     @v1.delete("/documents/{document_id}", status_code=202)
     async def delete_document(document_id: Annotated[str, Path(max_length=256)]) -> JSONResponse:
