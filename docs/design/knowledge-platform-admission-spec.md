@@ -600,8 +600,8 @@ stored state and stored `terminal_at` become its final state, with no rows.
 **The projections' rows.** `projections` is empty until canonical processing
 succeeds, and stays empty for a request that shows `failed`. From then on it
 has one row for each projection the Source's Knowledge Profile required at that
-moment. A projection the Source removes later leaves the set; one it adds later
-does not join it. With R the request's Source Revision, the first row that
+moment. A projection the Source removes later leaves the set; one it adds later,
+even one it removed, does not join it. With R the request's Source Revision, the first row that
 holds gives the projection's `state`:
 
 | `state` | Condition | Final |

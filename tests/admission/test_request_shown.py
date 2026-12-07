@@ -441,3 +441,28 @@ async def test_the_scan_counts_a_request_whose_missed_recompute_also_left_readin
 
     assert (await shown(api, request_id))["state"] == "succeeded"
     assert REGISTRY.get_sample_value("kp_admission_requests_settled_by_scan") == 1.0
+
+
+async def test_a_projection_the_source_drops_leaves_the_rows_and_does_not_come_back(api, conn):
+    """§5.5: a projection the Source removes leaves the set, and adding it back later does not
+    bring it back; so a request whose dropped projection was retired in between still settles."""
+    await profile(conn, "retrieval", "wiki")
+    request_id = await succeeded(conn, *await document(conn))
+    await profile(conn, "retrieval")  # wiki dropped
+    await status.refresh_source(conn, "s1")  # as set-profile does
+    await profile(conn, "retrieval", "wiki")
+    await status.refresh_source(conn, "s1")
+    readded = await shown(api, request_id)
+
+    await profile(conn, "retrieval")  # dropped again, its removals done, then retired
+    await status.refresh_source(conn, "s1")
+    assert (await handoff_declare.run(conn, handoff_declare.Declarations(), datetime.now(UTC))).ok
+    await worked(api, "wiki")
+    retire = handoff_declare.Declarations(retire={"wiki": 1})
+    assert (await handoff_declare.run(conn, retire, datetime.now(UTC))).ok
+    await profile(conn, "retrieval", "wiki")
+    await worked(api, "retrieval")
+    retired = await shown(api, request_id)
+
+    assert readded["projections"] == [waiting("retrieval")]
+    assert (retired["state"], retired["projections"]) == ("succeeded", [served("retrieval")])

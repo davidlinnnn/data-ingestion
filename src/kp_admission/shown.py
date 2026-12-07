@@ -127,7 +127,9 @@ FOR UPDATE OF r
 
 async def settle(conn: AsyncConnection, document_uid: str, now: datetime, point: str) -> int:
     """Settles each of the Document's requests waiting for projections whose rows are all final
-    (§5.5 Settling): records `succeeded`, `now` and the rows as shown, which change no more. A
+    (§5.5 Settling): records `succeeded`, `now` and the rows as shown, which change no more.
+    First it drops from the recorded projections each one the Source's profile no longer names,
+    so adding it back later does not bring it back (§5.5). A
     success that formed no Canonical Revision is recorded `failed` at its end instead, with no
     rows. The caller holds the Document's lock, in its transaction. `point` names the caller,
     for the count and the log. Returns how many it recorded."""
@@ -139,9 +141,13 @@ async def settle(conn: AsyncConnection, document_uid: str, now: datetime, point:
                          r["terminal_at"] or now, [], point)  # fmt: skip
             settled += 1
             continue
-        shown = await rows(
-            conn, document_uid, r["source_revision_id"], r["projections"], r["required"], now
-        )
+        live = [p for p in r["projections"] if p["projection"] in r["required"]]
+        if live != r["projections"]:  # a dropped projection leaves for good, re-added or not
+            await conn.execute(
+                "UPDATE request SET projections = %s, updated_at = now() WHERE request_id = %s",
+                (Jsonb(live), r["request_id"]),
+            )
+        shown = await rows(conn, document_uid, r["source_revision_id"], live, r["required"], now)
         if any(row["state"] not in ("served", "skipped") for row in shown):
             continue
         await _final(conn, r["request_id"], document_uid, "succeeded", now, shown, point)
