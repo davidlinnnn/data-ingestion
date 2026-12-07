@@ -200,7 +200,7 @@ def _check_image(data: bytes, declared: str, max_pixels: int, line: str, path: s
             "PIXEL_LIMIT_EXCEEDED", "Source exceeds the processing limit",
             {"limit": str(max_pixels), "line": line}, {"path": path},
         ) from None  # fmt: skip
-    except ProcessingFailure:
+    except (ProcessingFailure, MemoryError):  # a starved worker is no fault of the document
         raise
     except Exception:  # Pillow raises more than OSError on damaged bytes (SyntaxError on a chunk)
         raise unreadable from None

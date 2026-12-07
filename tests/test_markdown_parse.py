@@ -525,7 +525,18 @@ def test_one_container_more_fails_the_source_and_names_the_limit(shape):
     assert (err.cause, err.category, err.reason, err.retryable) == (
         "source", "source", "NESTING_LIMIT_EXCEEDED", False,
     )  # fmt: skip
-    assert err.metadata == {"limit": "100"}
+    assert err.metadata["limit"] == "100"
+
+
+def test_the_nesting_failure_names_the_line_of_the_container_past_the_limit():
+    for source, line in (
+        ("Intro.\n\n" + "> " * 101 + "x\n", "3"),
+        (nested(101, bullets), "101"),
+        ("- a\n  " + "> " * 100 + "x\n", "2"),  # the item on line 1, its 100 quotes on line 2
+    ):
+        with pytest.raises(ProcessingFailure) as caught:
+            markdown_parse.parse(source.encode())
+        assert caught.value.metadata == {"limit": "100", "line": line}, repr(source[:20])
 
 
 def test_row_1_ten_lists_on_one_line_keep_their_text():

@@ -304,6 +304,19 @@ async def test_row_5_any_exception_while_decoding_an_attachment_is_unreadable(po
     assert err.details()["metadata"] == {"line": "1", "path": "a.png"}
 
 
+async def test_a_worker_out_of_memory_while_decoding_is_no_source_rejection(
+    ports, md_runtime, monkeypatch
+):
+    def starved(*args, **kwargs):
+        raise MemoryError
+
+    monkeypatch.setattr(Image, "open", starved)
+    attachments = {"a.png": (PNG, "image/png")}
+
+    with pytest.raises(MemoryError):
+        await parsed(ports, md_runtime, "![](a.png)\n", attachments)
+
+
 async def test_row_7_two_paths_with_equal_bytes_count_once_against_the_image_limit(
     ports, md_runtime
 ):
@@ -340,7 +353,7 @@ async def test_a_nesting_too_deep_fails_the_parse_stage_as_a_source_rejection(po
     err = await failure(parsed(ports, md_runtime, "> " * 101 + "x\n"))
 
     assert is_source_rejection(err, "NESTING_LIMIT_EXCEEDED")
-    assert err.metadata == {"limit": "100"}
+    assert err.metadata == {"limit": "100", "line": "1"}
 
 
 # --- parse: the stage writes what markdown-parse decides (#440) ------------------------------

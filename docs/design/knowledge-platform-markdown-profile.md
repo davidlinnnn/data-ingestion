@@ -244,7 +244,7 @@ nesting depth (set by the main line on 2026-12-07, #440, for the user to change;
 | Pixels of one image | 20 million, a PDF page's limit | `PIXEL_LIMIT_EXCEEDED` |
 | An image's target matches no attachment | — | `ATTACHMENT_MISSING` |
 | A read format whose bytes are not the declared format, or raise any error while decoding | — | `ATTACHMENT_UNREADABLE` |
-| Containers (block quotes and list items) nested in one another, empty ones included | 100, `metadata.limit` | `NESTING_LIMIT_EXCEEDED` |
+| Containers (block quotes and list items) nested in one another, empty ones included | 100, `metadata.limit`; `metadata.line`, the line of the container past it | `NESTING_LIMIT_EXCEEDED` |
 
 The error block of `ATTACHMENT_MISSING` names the image's `source_target` (percent-encoded,
 content spec §3.2) in `metadata.target`, cut to its first 200 characters (#440).

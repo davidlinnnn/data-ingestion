@@ -36,7 +36,8 @@ The parsed document (`parse`'s return value, plain JSON data):
 Every non-blank line of `main` is inside the locators of a block or an omitted range (§3.4).
 `main` must be UTF-8 (a leading BOM allowed); prepare rejects anything else before parse runs.
 A block more than NESTING_LIMIT containers (block quotes and list items) deep fails the request
-NESTING_LIMIT_EXCEEDED (source, source, not retryable, metadata limit): the parser would skip it.
+NESTING_LIMIT_EXCEEDED (source, source, not retryable, metadata limit, line): the parser would
+skip it.
 """
 
 import re
@@ -352,7 +353,7 @@ class _Walk:
             elif t.type == "hr":
                 self.omit("THEMATIC_BREAK", t.map)
             elif t.type == "blockquote_open":
-                self.enter(_Container(quote=True))
+                self.enter(_Container(quote=True), (t.map or [0])[0] + 1)
             elif t.type in ("blockquote_close", "list_item_close"):
                 self.containers.pop()
             elif t.type == "list_item_open":
@@ -404,7 +405,7 @@ class _Walk:
             {"text": parts.text, "markdown": _prefixed(self.prefix(), own)},
         )
         item.ref = ref
-        self.enter(item)
+        self.enter(item, line + 1)
         self.add_pictures(parts.pictures, ref)
 
     def heading(self, t: Token, inline: Token) -> None:
@@ -579,12 +580,13 @@ class _Walk:
 
     # --- containers and output ----------------------------------------------------------
 
-    def enter(self, container: _Container) -> None:
+    def enter(self, container: _Container, line: int) -> None:
+        """`container` opened on `line` (1-based)."""
         self.containers.append(container)
         if len(self.containers) > NESTING_LIMIT:
             raise ProcessingFailure(
                 "source", "source", "NESTING_LIMIT_EXCEEDED", "Source exceeds the processing limit",
-                metadata={"limit": str(NESTING_LIMIT)},
+                metadata={"limit": str(NESTING_LIMIT), "line": str(line)},
             )  # fmt: skip
 
     def strip(self, line: int) -> str:

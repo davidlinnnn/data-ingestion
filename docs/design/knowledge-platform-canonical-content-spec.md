@@ -541,9 +541,10 @@ a source range that is no node (`locators` as in §3.2, at least one). `reason` 
   its first and last non-blank line. A file whose first line is three dashes or more (trailing
   spaces or tabs allowed) is read as front matter from that line to the next line of as many
   dashes or more (after at most three spaces) or of `...` (at the line's start), trailing spaces
-  or tabs allowed, both included; without such a line it has none. Only the file's first line
-  opens front matter: `---` that starts a list item's or a block quote's content, or `--- x`, is
-  not front matter.
+  or tabs allowed, both included; without such a line it has none. So a file that opens with a
+  line of dashes meant as a divider omits what follows it up to that line. Only the file's first
+  line opens front matter: `---` that starts a list item's or a block quote's content, or
+  `--- x`, is not front matter.
 - *PPTX:* every text a shown slide carries is delivered, as §6's `COVERAGE` defines; a hidden
   slide is one range. Left out with no entry: text no one can see (§6), text the slide master or
   layout draws other than furniture, a chart's own texts outside its title and grid, and a
