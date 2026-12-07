@@ -18,7 +18,7 @@ from kp_admission import handoff
 # A platform failure's message can be an exception's text, which a Source does not see.
 PLATFORM_FAILURE = "Processing failed for a platform reason; the platform owner is alerted."
 STALLED = "Not finished within the time limit; the platform owner is alerted."
-ERROR_DOMAIN = "admission.knowledge-platform"  # requests.ERROR_DOMAIN; requests imports this
+ERROR_DOMAIN = "admission.knowledge-platform"
 
 final_total = Counter(
     "kp_admission_requests_final_total",

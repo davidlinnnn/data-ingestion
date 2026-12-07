@@ -121,7 +121,7 @@ UPDATE request SET projections = coalesce((
 WHERE request_id = %(request_id)s AND final_state IS NULL
 """
 
-ERROR_DOMAIN = "admission.knowledge-platform"
+ERROR_DOMAIN = shown.ERROR_DOMAIN
 
 # A request of a version withdrawn before it ended (#57 B6): no run of it is accepted, so it ends
 # and the scan reruns its revision under the adopted version at once.

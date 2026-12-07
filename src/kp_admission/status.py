@@ -12,11 +12,10 @@ from psycopg.rows import dict_row
 from kp_admission import adoption, handoff, shown
 from kp_admission.reports import Pipeline, details
 from kp_admission.resources import source_and_key
-from kp_admission.shown import PLATFORM_FAILURE
+from kp_admission.shown import PLATFORM_FAILURE as PLATFORM_FAILURE
 
 Readiness = Literal["deleted", "withdrawn", "not_ready", "ready_stale", "ready"]
 PAGE = 500  # Documents per page of a refresh fan-out
-__all__ = ["PLATFORM_FAILURE"]
 
 _REQUEST = """
 SELECT r.request_id, r.kind, r.state, d.document_id, r.document_uid, r.source_revision_id,
