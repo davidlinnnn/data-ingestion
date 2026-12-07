@@ -225,6 +225,17 @@ async def test_a_late_acknowledgement_of_the_first_target_in_a_b_a_leaves_the_re
     assert source.owed(await handoff.take()) == [("d1", Kind.UPDATE, "crv-1")]
 
 
+async def test_a_late_done_of_an_earlier_seq_never_let_through_is_ignored_not_refused(
+    handoff, source
+):
+    """§7.4 Reports (#433): the acknowledged `seq` is judged before the write let through."""
+    await source.publish("d1", "r1", "crv-1", b"x")
+    [old] = await handoff.take()  # never confirmed
+    await source.publish("d1", "r1", "crv-2", b"y")
+    await written(handoff, await handoff.take())
+    assert await handoff.done([old]) == []
+
+
 async def test_a_failure_of_a_superseded_revision_does_not_delay_the_new_one(handoff, source):
     await source.publish("d1", "r1", "crv-1", b"x")
     [old] = await handoff.take()
