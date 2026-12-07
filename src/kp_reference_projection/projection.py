@@ -22,6 +22,10 @@ reports each, through `kp_sdk.handoff` (admission spec §7.4). The owner pattern
   the log and the metric only). A `done` whose call fails is left to the platform, which offers
   the Document again and finds the store holding it; a report the platform refuses is counted and
   logged, never logged as `done`.
+- **Title, source_url and metadata.** Each write reads the Document's catalog fields and Source
+  Metadata (`document_fields`, #443) after its content and stores them with the entry; a store
+  that holds the revision reads them alone, no content, and writes them within the window only
+  when they differ. A removal deletes them with the row. They never reach a log line or a metric.
 - **Off the event loop.** The content's parse and the entry's texts run in a thread.
 - **`stale`.** Each pull records the revision offered on the entry it targets (`offered`), before
   any `confirm`: bookkeeping for the query's `stale`, not content. An entry is stale while that
@@ -56,7 +60,8 @@ OLD_TABLES = ("build", "reader")  # the old protocol's store: refused at start
 
 failures = Counter(
     "kp_projection_failures",
-    "work that failed, by step (take, mark, store, content, confirm, write, report) and reason",
+    "work that failed, by step (take, mark, store, content, fields, confirm, write, report) and"
+    " reason",
     ["step", "reason"],
 )
 
@@ -77,13 +82,19 @@ class _TooLate(Exception):
 
 UPSERT = (
     "INSERT INTO entry (document_uid, resource_id, source_revision_id, canonical_revision_id,"
-    " source_revision_created_at, markdown, cited, tables, offered)"
-    " VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s) ON CONFLICT (document_uid, resource_id) DO UPDATE"
+    " source_revision_created_at, markdown, cited, tables, offered, title, source_url, metadata)"
+    " VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)"
+    " ON CONFLICT (document_uid, resource_id) DO UPDATE"
     " SET source_revision_id = EXCLUDED.source_revision_id,"
     " canonical_revision_id = EXCLUDED.canonical_revision_id,"
     " source_revision_created_at = EXCLUDED.source_revision_created_at,"
     " markdown = EXCLUDED.markdown, cited = EXCLUDED.cited, tables = EXCLUDED.tables,"
-    " offered = EXCLUDED.offered"
+    " offered = EXCLUDED.offered, title = EXCLUDED.title, source_url = EXCLUDED.source_url,"
+    " metadata = EXCLUDED.metadata"
+)
+UPDATE_FIELDS = (
+    "UPDATE entry SET title = %s, source_url = %s, metadata = %s"
+    " WHERE document_uid = %s AND resource_id = %s"
 )
 
 
@@ -141,8 +152,8 @@ class Projection:
             async with self.store.connection() as conn:
                 held = await (
                     await conn.execute(
-                        "SELECT 1 FROM entry WHERE (document_uid, resource_id,"
-                        " canonical_revision_id) = (%s, %s, %s)",
+                        "SELECT title, source_url, metadata FROM entry WHERE (document_uid,"
+                        " resource_id, canonical_revision_id) = (%s, %s, %s)",
                         (work.uid, work.resource_id, work.canonical_revision_id),
                     )
                 ).fetchone()
@@ -152,13 +163,20 @@ class Projection:
                 served = await self.handoff.content(work.uid, work.canonical_revision_id)
                 created_at = served.source_revision_created_at
                 entry = await asyncio.to_thread(_entry, served.body, created_at)  # megabytes
+            step = "fields"
+            fields = await self.handoff.document_fields(work.uid)
+            values = (fields.title, fields.source_url, fields.metadata)
             step = "confirm"
             [confirmed] = await self.handoff.confirm([work])
             if confirmed.answer is not Answer.WRITE:
                 _log("dropped", work, answer=confirmed.answer)
                 return
             step = "write"
-            landed = entry is None or await self._put(work, entry, confirmed)
+            if entry is not None:
+                landed = await self._put(work, entry, values, confirmed)
+            else:  # it holds the revision: the fields alone, when they changed (#443)
+                row = (*values[:2], _jsonb(values[2]), work.uid, work.resource_id)
+                landed = held == values or await self._within(confirmed, UPDATE_FIELDS, row)
         except Exception as error:
             await self._failed(work, step, error)
             return
@@ -182,10 +200,11 @@ class Projection:
             return
         await self._report(work, cleared)
 
-    async def _put(self, work: Work, entry: Entry, confirmed: Confirmation) -> bool:
+    async def _put(self, work: Work, entry: Entry, values: tuple, confirmed: Confirmation) -> bool:
+        title, source_url, metadata = values
         row = (work.uid, work.resource_id, entry.source_revision_id, work.canonical_revision_id,
                entry.created_at, entry.markdown, entry.cited, Jsonb(entry.tables),
-               work.canonical_revision_id)  # fmt: skip
+               work.canonical_revision_id, title, source_url, _jsonb(metadata))  # fmt: skip
         return await self._within(confirmed, UPSERT, row)
 
     async def _within(self, confirmed: Confirmation, statement: str, params: tuple) -> bool:
@@ -247,6 +266,10 @@ class Projection:
         except Exception as error:
             failures.labels("report", _cause(error)).inc()
             _log("report failed", work, reason=_cause(error))
+
+
+def _jsonb(value: dict[str, Any] | None) -> Jsonb | None:
+    return None if value is None else Jsonb(value)
 
 
 def _refused(refused: list[Refused]) -> bool:

@@ -13,7 +13,7 @@ import pytest
 from prometheus_client import REGISTRY, generate_latest
 from psycopg_pool import AsyncConnectionPool
 
-from kp_reference_projection import cli, query
+from kp_reference_projection import cli, projection, query
 from kp_reference_projection.projection import Projection
 from kp_sdk.projection import ProjectionClient
 from tests.admission.support import digest, document, revised
@@ -235,6 +235,9 @@ async def test_a_result_names_its_served_revision_and_latest_only_leaves_out_a_s
         "stale": True,
         "snippet": "Rules for **trips**",
         "tables": [],
+        "title": "Travel",
+        "source_url": None,
+        "metadata": {"km": "HR"},
     }
     assert latest_only == []
     assert (fresh["source_revision_id"], fresh["canonical_revision_id"], fresh["stale"]) == (
@@ -243,6 +246,105 @@ async def test_a_result_names_its_served_revision_and_latest_only_leaves_out_a_s
         False,
     )
     assert datetime.fromisoformat(fresh["source_revision_created_at"]) == times["srv_2"]
+
+
+NESTED = {"km": {"folder": "HR", "tags": ["travel", 2]}, "n": 2**63 - 1}  # any JSON value (#455)
+
+
+async def test_only_a_reader_who_may_read_the_document_gets_its_title_source_url_and_metadata(
+    conn, platform, reader, client, authorizer
+):
+    uid, _, _ = await published(conn, platform, "A", ["Rules for trips."])
+    await conn.execute(
+        "UPDATE document SET source_url = 'https://km/a', metadata = %s WHERE document_uid = %s",
+        (json.dumps(NESTED), uid),
+    )
+    await settle(reader)
+    [hit] = (await search(client, "trips")).json()["results"]
+    allowed, authorizer.resource_ids = authorizer.resource_ids, ("s1/legal",)
+    other = (await search(client, "trips")).json()["results"]
+    authorizer.resource_ids = allowed
+    await delete(conn)
+    await settle(reader)
+
+    assert (hit["title"], hit["source_url"], hit["metadata"]) == ("Travel", "https://km/a", NESTED)
+    assert other == [] and await found(client, "trips") == []
+    async with reader.store.connection() as store:
+        assert await (await store.execute("SELECT count(*) FROM entry")).fetchone() == (0,)
+
+
+def fields_reads(platform: Platform, uid: str) -> int:
+    return sum(1 for r in platform.sent if r.url.path == f"/read/v1/documents/{uid}")
+
+
+async def held_after_a_reset(
+    conn, platform, reader, monkeypatch, change: str
+) -> tuple[str, list[str]]:
+    """A written, `change` applied to its row alone (§6.5, no offer), then a Reset: the `bulk`
+    offer of the revision the store holds. Its uid and the statements the puller then wrote."""
+    uid, _, _ = await published(conn, platform, "A", ["Rules for trips."])
+    await settle(reader)
+    statements: list[str] = []
+    within = reader._within
+
+    async def spied(confirmed, statement: str, params: tuple) -> bool:
+        statements.append(statement)
+        return await within(confirmed, statement, params)
+
+    monkeypatch.setattr(reader, "_within", spied)
+    if change:
+        await conn.execute(f"UPDATE document SET {change} WHERE document_uid = %s", (uid,))
+    await reader.start(1)
+    await settle(reader)
+    return uid, statements
+
+
+async def test_a_held_revision_with_the_same_fields_is_acknowledged_with_no_write(
+    conn, platform, reader, client, monkeypatch
+):
+    uid, statements = await held_after_a_reset(conn, platform, reader, monkeypatch, "")
+    [hit] = (await search(client, "trips")).json()["results"]
+    assert (hit["title"], hit["metadata"]) == ("Travel", {"km": "HR"})
+    assert (platform.reads("crv_a1"), fields_reads(platform, uid)) == (1, 2)
+    assert statements == []
+    assert len(platform.reports("done")) == 2 and platform.reports("failed") == []
+
+
+async def test_a_held_revision_whose_fields_changed_writes_them_without_its_content(
+    conn, platform, reader, client, monkeypatch
+):
+    change = "title = 'Trips', metadata = '{}'"
+    uid, statements = await held_after_a_reset(conn, platform, reader, monkeypatch, change)
+    [hit] = (await search(client, "trips")).json()["results"]
+    assert (hit["title"], hit["metadata"], hit["canonical_revision_id"]) == ("Trips", {}, "crv_a1")
+    assert (platform.reads("crv_a1"), fields_reads(platform, uid)) == (1, 2)
+    assert statements == [projection.UPDATE_FIELDS]
+
+
+async def test_a_failed_fields_read_is_reported_with_its_own_reason(conn, platform, reader):
+    async def gone(request: httpx.Request) -> httpx.Response | None:
+        path = request.url.path
+        if path.startswith("/read/v1/documents/") and "/revisions/" not in path:
+            body = {"error": {"code": 410, "status": "FAILED_PRECONDITION", "message": "gone",
+                              "details": [{"reason": "DOCUMENT_DELETED"}]}}  # fmt: skip
+            return httpx.Response(410, json=body)
+        return None
+
+    platform.hooks.append(gone)
+    before = (
+        REGISTRY.get_sample_value(
+            "kp_projection_failures_total", {"step": "fields", "reason": "DOCUMENT_DELETED"}
+        )
+        or 0.0
+    )
+    await published(conn, platform, "A", ["Rules for trips."])
+    await settle(reader)
+
+    assert [i["error"]["reason"] for i in platform.reports("failed")] == ["DOCUMENT_DELETED"]
+    after = REGISTRY.get_sample_value(
+        "kp_projection_failures_total", {"step": "fields", "reason": "DOCUMENT_DELETED"}
+    )
+    assert after == before + 1
 
 
 def item(ref: str, status: str, method: str = "table-status") -> dict:
@@ -365,17 +467,30 @@ async def test_no_canary_reaches_the_logs_or_the_metrics(conn, platform, reader,
         body["blocks"][1]["markdown"] = f"$$\n{canary} = 1\n$$"  # in the disputed block too
         return body
 
-    uid = await written_as(conn, platform, reader, canaried)
+    uid, srv = await document(conn)
+    await conn.execute(
+        "UPDATE document SET title = %s, source_url = %s, metadata = %s WHERE document_uid = %s",
+        (f"T-{canary}", f"https://km/{canary}", json.dumps({"k": {"deep": canary}}), uid),
+    )
+    await accepted(conn, platform, uid, srv, "crv_e1", canaried(srv, "crv_e1"))
+    await settle(reader)
     served = await found(client, canary)
+    [hit] = (await search(client, canary)).json()["results"]
     platform.hooks.insert(0, refuse_authz)
     unavailable = await search(client, canary)
     platform.hooks[0] = unreachable_authz
     unreachable = await search(client, canary)
 
     assert (served, unavailable.status_code, unreachable.status_code) == ([uid], 503, 503)
+    assert hit["title"] == f"T-{canary}"  # the fields reached the store: the check has a subject
     logged = "\n".join(f"{r.getMessage()} {r.exc_text or ''}" for r in caplog.records)
     assert caplog.records and canary not in logged
     assert canary not in generate_latest().decode()
+
+    # The control: a line through the puller's logger that held a field is caught the same way.
+    projection.log.info("leak %s", hit["source_url"])
+    logged = "\n".join(f"{r.getMessage()} {r.exc_text or ''}" for r in caplog.records)
+    assert canary in logged
 
 
 @pytest.mark.parametrize("users", [None, "not json", '["alice"]'])

@@ -25,10 +25,11 @@ missing or malformed setting, or a store that still holds the old protocol's tab
 `reader`): drop that database and start on an empty one. Its Deployment may use `RollingUpdate`.
 
 Metrics, for alerts (CODING_STANDARDS § Logs and metrics): `kp_projection_failures_total{step,
-reason}`, steps `take`, `mark`, `store`, `content`, `confirm`, `write` (`WRITE_WINDOW_PASSED` when
-the store write could not land in time) and `report` (a refused report under its reason); and the
-query's `kp_projection_queries_total{outcome}`. What is owed and how late is the platform's
-`kp_handoff_*` gauges. Log lines carry `document_uid`, `resource_id`, `kind`, `answer`, `step`,
+reason}`, steps `take`, `mark`, `store`, `content`, `fields` (the title, source_url and metadata
+read), `confirm`, `write` (`WRITE_WINDOW_PASSED` when the store write could not land in time)
+and `report` (a refused report under its reason); and the query's
+`kp_projection_queries_total{outcome}`. What is owed and how late is the platform's `kp_handoff_*`
+gauges. Log lines carry `document_uid`, `resource_id`, `kind`, `answer`, `step`,
 `reason`, `reset`, `applied`, `count` and the old tables as they apply, never content, a token or an
 error's message.
 """
