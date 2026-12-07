@@ -1201,6 +1201,10 @@ back as the nearest double: `3.14159265358979323846` as `3.141592653589793`,
 `1E2` as `100.0`, `-0.0` as `0.0`. A decimal whose nearest double is `1e16` or
 more in size comes back written out in full with no fraction: `1e22` as
 `10000000000000000000000`, `12345678901234567890.5` as `12345678901234567000`.
+So a decimal of 2⁶³ or more in size is read back as an integer longer than 64
+bits: a Source that sends back a value it read sends such a number as it first
+wrote it (with its exponent) or as a string; sent back as the long integer, it
+rejects the item (§11).
 Of a key repeated in one object, the last one wins. `{"k": null}` keeps the key
 `k` with the value `null` (*decided here*, #455).
 
