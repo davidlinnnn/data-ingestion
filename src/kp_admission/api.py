@@ -955,8 +955,42 @@ def app(
         """The Document's catalog fields and Source Metadata as they are now (§5.9, #443)."""
         return await content.read_document(pool, document_uid)
 
+    no_document = Refused(404, "NOT_FOUND", "NOT_FOUND", "The Source has no such document.")
+    no_batch = Refused(404, "NOT_FOUND", "NOT_FOUND", "The Source has no such batch.")
+    # By route: its own answer to an identifier that does not exist, which a str path parameter
+    # holding what PostgreSQL cannot store gets before any query (#458, admission spec §4).
+    unknown = {
+        "register_resource": _invalid("key: holds U+0000"),  # malformed, as one too long
+        "get_resource": not_found,
+        "delete_resource": not_found,
+        "finalize": no_batch,
+        "upload_file": Refused(404, "NOT_FOUND", "NOT_FOUND", "The batch item has no such upload."),
+        "get_batch": no_batch,
+        "get_request": Refused(404, "NOT_FOUND", "NOT_FOUND", "The Source has no such request."),
+        "get_document": no_document,
+        "delete_document": no_document,
+    }
+
+    async def storable(request: Request) -> None:
+        """Answers a parameter PostgreSQL cannot store before the route reads it (#458)."""
+        route = request.scope["route"]
+        held = {
+            p.alias
+            for p in route.dependant.path_params
+            if p.field_info.annotation is str  # an int is FastAPI's to refuse
+            and not batches.storable(request.path_params[p.alias])
+        }
+        if held and route.name in unknown:
+            raise unknown[route.name]
+
     # No /docs or /redoc: those pages load their scripts from another site.
-    api = FastAPI(title="Knowledge Platform API", version="1", docs_url=None, redoc_url=None)
+    api = FastAPI(
+        title="Knowledge Platform API",
+        version="1",
+        docs_url=None,
+        redoc_url=None,
+        dependencies=[Depends(storable)],
+    )
     api.include_router(authz)
     api.include_router(v1)
     api.include_router(read)
