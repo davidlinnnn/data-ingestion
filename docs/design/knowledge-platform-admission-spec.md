@@ -382,10 +382,11 @@ until then it may get a `429` or `503` to retry. Body:
 An item requires `document_id` and `files`, and a file all five of its fields.
 `source_version` is required under `ordering: source_version` (§6.1 rule 3), and
 `resources` for a new document of a Source without a default Resource (rule 5).
-`title`, `source_url` and `metadata` are optional (§6.5). `uploaded_by` is
-optional: the identity of the person who submitted the document, as the Source
-asserts it. It is recorded with the item and is neither used for authorization
-nor proof that the person acted (Q3.8).
+`title`, `source_url` and `metadata` are optional (§6.5), each within its limit
+of §11: a longer value rejects the item with `INVALID_ARGUMENT` (§6.1 rule 1).
+`uploaded_by` is optional: the identity of the person who submitted the
+document, as the Source asserts it. It is recorded with the item and is neither
+used for authorization nor proof that the person acted (Q3.8).
 
 Response `201`:
 
@@ -1057,9 +1058,9 @@ content.
    or `..` segment), a 64-character hexadecimal `sha256` per file (stored in
    lowercase, as the key of §10 uses it), when present exactly one `resources`
    value, a `source_version` string holding a non-negative integer of at most 18
-   digits or an RFC 3339 date-time with an offset, valid `metadata` (§11) →
-   `INVALID_ARGUMENT`; every file's `size` within the maximum file size (§11) →
-   `FILE_TOO_LARGE`.
+   digits or an RFC 3339 date-time with an offset, valid `metadata`, `title` and
+   `source_url` within their lengths (§11) → `INVALID_ARGUMENT`; every file's
+   `size` within the maximum file size (§11) → `FILE_TOO_LARGE`.
 2. Main-file format supported: its media type has an adopted Processing Profile
    version (§3; pilot: PDF) → `UNSUPPORTED_FORMAT`.
 3. Under `ordering: source_version`, `source_version` present →
@@ -1176,7 +1177,8 @@ content the design record's ruling of 2026-11-20 takes precedence over Q6b.
 
 Submitted `title` and `source_url` replace the current values. `metadata` replaces
 the whole map; omitted keeps it; `{}` clears it. None of them creates a Source
-Revision. A rejected item applies nothing.
+Revision. A rejected item applies nothing. Their limits are in §11; a value
+stored before a limit was set stays as it is.
 
 Ruled on 2026-10-31 by
 [#76](https://github.com/davidlinnnn/data-ingestion/issues/96#issuecomment-6542094987):
@@ -2329,6 +2331,8 @@ Processing side effects must be safe to repeat (the reconciler may re-dispatch).
 | Intake quota per Source | Token bucket of 50 declared items, refilled at 50 per minute (provisional). A declaration takes one token per item when it commits, and returns those of the items §6.4 answers `unchanged` after a rejection or a failure that is not retryable; with too few it is `429` and `Retry-After` is when there will be enough |
 | `document_id` | 1–256 characters, `[A-Za-z0-9-_.~:]`, case-sensitive |
 | `metadata` | ≤ 50 keys; key 1–64 of `[A-Za-z0-9_.-]`; value ≤ 512 characters; ≤ 8 KB total |
+| `title` | ≤ 1024 characters (#450, the user's ruling of 2026-12-07) |
+| `source_url` | ≤ 2048 characters, not checked to be a URL (#450, the user's ruling of 2026-12-07) |
 | Files per item, open batches per Source | Set in I2 configuration, *unmeasured* |
 | Maximum file size | 50 MB, the PROD requirement ([#88](https://github.com/davidlinnnn/data-ingestion/issues/88#issuecomment-6633160435)); configurable per deployment |
 | Upload | One `PUT` per file (§5.2), accepted until the batch is finalized or expires; a repeated `PUT` changes nothing |
@@ -2361,6 +2365,9 @@ Processing side effects must be safe to repeat (the reconciler may re-dispatch).
 
 `SIZE_MISMATCH`, `LENGTH_REQUIRED`, `DIGEST_MISMATCH`, `MEDIA_TYPE_MISMATCH` and
 `BATCH_FINALIZED` are returned by the upload endpoint (§5.2).
+
+An item's `INVALID_ARGUMENT` at declaration is §6.1 rule 1 (a `title`,
+`source_url` or `metadata` over its limit of §11 included) or rule 6.
 
 The content reads (§5.9) answer `REVISION_NOT_FOUND` and `ARTIFACT_NOT_FOUND`
 (`404`), `DOCUMENT_DELETED` and `CONTENT_NOT_RETAINED` (`410`), and
