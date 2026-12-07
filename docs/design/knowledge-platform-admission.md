@@ -2,7 +2,9 @@
 
 **Status:** design record, not the contract. It keeps the decisions of each round and their
 reasons, including text that later decisions superseded (marked "Superseded on"). Build from
-the [admission specification](knowledge-platform-admission-spec.md).
+the [admission specification](knowledge-platform-admission-spec.md). How a projection hands
+back what it serves, and what a Source is shown of a request and a Document, are stated only
+there (§5.4 to §5.8, §7.1, §7.2, §7.4, §8; ADR-0017, ADR-0018).
 
 Design notes for [Design ingestion admission, task status, and infrastructure integration](https://github.com/davidlinnnn/data-ingestion/issues/31),
 within the existing Knowledge Platform wayfinder map. Rounds 1–5 are
@@ -371,9 +373,10 @@ platform-verified digest as the artifact's integrity information.
   `429` and `Retry-After`; open-session limits remain unmeasured; per-Source
   overrides are configuration. Processing throughput and latency belong to a
   separate specification.
-- The canonical-to-projection handoff (events, change log or polling) belongs to
-  #55 (now [specification §7.4](knowledge-platform-admission-spec.md#74-projection-reports), [ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md)); #31 owns only the correlation from requests to downstream processing and
-  publication outcomes. NATS is not part of #31.
+- The canonical-to-projection handoff is the
+  [specification's §7.4](knowledge-platform-admission-spec.md#74-projection-reports)
+  ([ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md)).
+  NATS is not part of #31.
 
 Round 3 below covers status, readiness, knowledge profiles and platform-driven refresh.
 
@@ -393,8 +396,8 @@ are listed at the end of this section. Industry evidence is in the
 ### Item status (Q8.1)
 
 - Admission item states are `rejected`, `expired`, `unchanged`, `queued`,
-  `processing`, `succeeded` and `failed`. `succeeded` means processing completed,
-  not Canonical Acceptance.
+  `processing`, `succeeded` and `failed`. What a request's states mean to a
+  Source is the specification's §5.5 (ADR-0017).
 - Sessions are `open`, `finalized` or `expired`. Batches report counts per
   status. Terminal states are retained for 30 days.
 - An `unchanged` item returns the document's current readiness.
@@ -411,10 +414,9 @@ projections: [retrieval, llm-wiki]   # Projection Types whose products the Sourc
 - It determines which projections readiness waits for. It contains no versions,
   readers or grouping.
 - Projection selection is live: required projections follow the current
-  setting. An added projection backfills the Source's existing documents; a
-  removed projection stops counting for readiness. What happens to its existing
-  products belongs to #55 (now specification §7.4: the platform offers their
-  removal, ADR-0018 E5).
+  setting. A removed projection stops counting for readiness. What the platform
+  offers an added or a removed projection is the specification's §7.4
+  (ADR-0018 E4, E5).
 - The pilot has one canonical processing profile per file format, selected by
   format. Features such as figure handling are decided by the pipeline per
   document. The profile catalog belongs to #72, with implementation in #80. If several selectable profiles
@@ -469,11 +471,9 @@ projections: [retrieval, llm-wiki]   # Projection Types whose products the Sourc
   is counted per Source and increases when an owner adopts a new canonical
   version. Revised by #96 (2026-11-18): one deployment-wide counter serves every
   Source while no Source pins a version (admission spec §3).
-- Canonical processing owns this rule and reports the current revision as its
-  serving fact (P10). Superseded on 2026-11-22 by
-  [#251](https://github.com/davidlinnnn/data-ingestion/issues/251): admission's Canonical Acceptance applies this order and
-  records the current revision; canonical processing hands over candidates only
-  (admission spec §3).
+- Admission's Canonical Acceptance applies this order and records the current
+  revision; canonical processing hands over candidates only (admission spec §3,
+  [#251](https://github.com/davidlinnnn/data-ingestion/issues/251)).
 - When the current revision is withdrawn, selection does not fall back to an
   older Source Revision.
 - Under the push model, round 2 Q6b/Q6c supersedes the canonical Q13/V08 rule
@@ -500,7 +500,8 @@ projections: [retrieval, llm-wiki]   # Projection Types whose products the Sourc
 - **Every refresh is invisible to agents and users:**
   1. The previous result keeps serving until its replacement is accepted and
      published.
-  2. Method changes affect neither readiness nor attention.
+  2. Method changes affect neither readiness nor what a Source is shown of
+     the Document's requests in `latest`.
   3. A failed refresh leaves the previous result serving and alerts the owner
      (#78).
 
@@ -513,51 +514,16 @@ projections: [retrieval, llm-wiki]   # Projection Types whose products the Sourc
   5. Queued and running requests keep compatible workers (constraint 8).
   6. Exact-revision references stay resolvable within retention (ADR-0003).
 - How each projection switches, per document or as a whole index (for example
-  after an embedding-model change), belongs to #55 and the projection owners
-  (now the owners' own: ADR-0018 C0).
+  after an embedding-model change), is the projection owner's own (ADR-0018 C0).
 
-### Readiness and attention (Q8.2, Q8.2b, Q8.2c, R7a, R7c, R9, R11)
+### Readiness (Q8.2, Q8.2b, Q8.2c, R7a, R7c, R9, R11)
 
-Superseded on 2026-12-03 by [ADR-0017](../adr/0017-source-visible-status-states-confirmed-facts.md):
-the `attention[]` list is removed, and a Source sees a problem as an error on a
-request; readiness gains `canonical_ready`, `partially_ready` and `deleting`,
-`not_ready` narrows to "no Canonical content yet", and `deleted` now means that
-no projection holds the Document. Q8.2c (readiness gates nothing) stands. The
-same ADR supersedes, wherever this record states them: Q8.1 and P07 (what a
-request's `succeeded` means to a Source), Q8.5 and R10 (the response shapes),
-Q9.4 and Q10.5 (`applied`, `enforced`, and readiness `deleted` at `applied`),
-Q9.8 and Q10.4 (the 30 days of a deleted Document's visibility count from the
-judgment; the purge still counts from the recorded deletion). See the
-[admission specification §7.1 and §7.2](knowledge-platform-admission-spec.md#71-readiness).
+The readiness states, and how a Source is shown a problem, are the
+[specification's §7.1 and §7.2](knowledge-platform-admission-spec.md#71-readiness)
+(ADR-0017). Required projections are the Knowledge Profile's `projections`.
 
-Status separates two questions.
-
-**`readiness`: what agents can read.** Required projections are the
-Knowledge Profile's `projections`. The first matching state applies:
-
-| State | Condition | Suggested display |
-|---|---|---|
-| `withdrawn` | The Asset is withdrawn, or its latest Source Revision is withdrawn | Black |
-| `not_ready` | Some required projection serves no revision of the document | Yellow |
-| `ready_stale` | Every required projection serves a revision, but at least one serves an older Source Revision than the latest | Blue |
-| `ready` | Every required projection serves the latest Source Revision | Green |
-
-**`attention[]`: who must act.** Each item has `kind`, `action_owner`
-(`source`, `platform` or `governance`), an English `message`, `since`, and
-`source_version` or `support_ref` where applicable. Items refer to the latest
-Source Revision or the current serving state and clear when superseded.
-
-| Kind | Action owner | When |
-|---|---|---|
-| `source_revision_rejected` | `source` | Canonical processing rejected the latest Source Revision |
-| `product_failed` | `platform` | A required projection failed for the current Source Revision and its retries are exhausted |
-| `progress_stalled` | `platform` | A pending or running attempt passed its deadline |
-| `status_unverified` | `platform` | A required pipeline lost liveness; readiness uses the last known serving facts |
-| `skipped` | Set by the owner | A required projection skipped the document, for example an unsupported format |
-| `withdrawn` | `governance` | Governance withdrawal; disclosure follows #56 |
-
-- A method-version lag or a failed method upgrade affects neither readiness nor
-  attention. It is visible only in `details`, and the owner is alerted.
+- A method-version lag or a failed method upgrade does not change readiness
+  and raises no error on the Document's `latest`; the owner is alerted.
 - Readiness does not gate publication and grants no access (Q8.2c).
   Projections publish independently; only governance withdrawal blocks access.
   Consumers that need consistency filter at serving time (`min_readiness`, #76
@@ -567,35 +533,16 @@ Source Revision or the current serving state and clear when superseded.
   is a freshness filter within a single projection, not a cross-projection
   readiness condition; its naming and presentation belong to #76.
 - **Rebind (R7c):** only serving within the document's current Resource counts.
-  Until the new Resource's products include the document, readiness is
-  `not_ready` or `ready_stale`. Removal from the previous Resource follows the
+  Removal from the previous Resource follows the
   #56 revocation path; ordinary update targets are not a disclosure grace period
   (#54 Q7).
 
 ### Status response and queries (Q8.5, Q8.7, R5, R10)
 
-```json
-{
-  "asset_id": "leave-policy",
-  "asset_key": "ak_7f3…",
-  "readiness": "ready_stale",
-  "since": "2026-10-15T09:12:00Z",
-  "latest":  { "source_revision": "S3", "source_version": "3" },
-  "serving": [
-    { "projection": "retrieval", "source_revision": "S2", "source_version": "2" },
-    { "projection": "llm-wiki",  "source_revision": "S2", "source_version": "2" }
-  ],
-  "attention": [
-    { "kind": "source_revision_rejected", "action_owner": "source", "source_version": "3",
-      "message": "PDF could not be parsed; fix and re-upload", "since": "2026-10-15T09:12:00Z" }
-  ],
-  "details": { "_note": "internal; do not use for status decisions" }
-}
-```
+The shape of the status responses is the specification's §5.4 to §5.7 (ADR-0017).
 
-- `details` holds internal facts such as the current canonical revision,
-  adoption sequence, method versions, attempts and stages. Monitoring uses only
-  `readiness` and `attention`. Projection identifiers are the same everywhere.
+- `details` is internal and is not used for status decisions (specification
+  §5.5, §5.6). Projection identifiers are the same everywhere.
 - **Entry points:** `request_id`, `asset_id` (unique within the Source),
   `asset_key` (platform-generated) and `resource_id` (paginated, filterable by
   readiness and projection). Inputs never include `source_id` or the tenant.
@@ -608,26 +555,26 @@ Source Revision or the current serving state and clear when superseded.
   must not reveal other documents.
 - **Principle for any later tSSO-facing status view:** status is a Protected
   Observation, so a caller sees only readable documents and only `readiness`,
-  without attention details or error blocks; unreadable documents return 404.
+  without error blocks; unreadable documents return 404.
   Details belong to #56.
 
 ### Status reporting contract (Q8.3, R7b, R7d, R7e)
 
 | Item | Contract |
 |---|---|
-| Reporters | Admission, canonical processing and each projection pipeline, each with its own service identity and a registered pipeline ID |
-| Registration | Pipeline ID, owner team, support contact, start deadline, expected update interval, ordered stage list (`id` plus English `label`) with `stages_version`, and a resynchronization obligation |
-| Attempt reports | `attempt_id`, `seq`, `stages_version`, `stage`, `state` (`pending`, `running`, `succeeded`, `failed`, `skipped`), optional `progress` (`done`, `total`, `unit`), optional English `message`, `method_version`, `manifest_ref`, `observed_at`, and an error block on failure |
+| Reporters | Admission and canonical processing, each with its own service identity and a registered pipeline ID |
+| Registration | Pipeline ID, owner team, support contact, start deadline, expected update interval, ordered stage list (`id` plus English `label`) with `stages_version` |
+| Attempt reports | `attempt_id`, `seq`, `stages_version`, `stage`, `state` (`pending`, `running`, `succeeded`, `failed`), optional `progress` (`done`, `total`, `unit`), optional English `message`, `method_version`, `manifest_ref`, `observed_at`, and an error block on failure |
 | Ordering | Reports are ordered by `attempt_id` and `seq`; an out-of-order report is rejected with the current position instead of being ignored |
-| Serving facts | Reported once per published product version as a manifest of included Assets with their Source and Canonical Revisions, within the product's scope (Resource). The platform expands it per document. Facts remain valid until replaced |
 | Not started | The platform shows `pending` until the upstream handoff |
-| Staleness | Only pending or running attempts past their deadline or interval become `progress_stalled`. Liveness is checked per pipeline, not per document |
-| Retries | `retryable` means the owner retries automatically; exhausted retries become `product_failed` |
-| Authority | Owners are authoritative. The platform keeps the latest state and bounded history, and can request a full resynchronization of serving facts |
-| Interpretation | The platform interprets `state`, `retryable`, timing and serving facts. It does not interpret stages, error reasons or manifests |
+| Staleness | Only pending or running attempts past their deadline or interval are stalled |
+| Retries | `retryable` means the owner retries automatically; a failed report comes after its retries are exhausted |
+| Interpretation | The platform interprets `state`, `retryable` and timing. It does not interpret stages, error reasons or manifests |
 
-Superseded on 2026-10-26 by #55 and again on 2026-12-06 by [ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md): a projection
-reports through [specification §7.4](knowledge-platform-admission-spec.md#74-projection-reports) ([this note's last text](https://github.com/davidlinnnn/data-ingestion/blob/fbbd2f5289414c7d38e86ff7a867902c87f1ced2/docs/design/knowledge-platform-admission.md#status-reporting-contract-q83-r7b-r7d-r7e)).
+How a projection hands back what it serves is the
+[specification's §7.4](knowledge-platform-admission-spec.md#74-projection-reports)
+([ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md)); a
+projection shares only the registration and the error block with this contract.
 
 Superseded on 2026-11-19 by
 [#97](https://github.com/davidlinnnn/data-ingestion/issues/97): run IDs cannot
@@ -652,14 +599,11 @@ support contact, so an application routes an incident by `domain`.
 ### Correlation (Q8.6)
 
 The chain is `request_id` (equal to the workflow ID) → `asset_key` /
-`source_revision_id` → `canonical_revision_id` → the published product version
-that includes it, plus `batch_id`, a per-call `trace_id`, the reporter's
-`attempt_id`, and the initiator and adoption sequence for refreshes. Every
+`source_revision_id` → `canonical_revision_id` → each projection's
+acknowledgement of that revision (specification §7.4), plus `batch_id`, a
+per-call `trace_id`, the reporter's `attempt_id`, and the initiator and adoption sequence for refreshes. Every
 status response carries these IDs. #31 is the single definition of these
-fields, and #78 MVP observability uses them. Superseded in part on 2026-12-06
-by ADR-0018: the platform knows no product version of a projection (C0); the
-last link is the projection's acknowledgement of the revision (specification
-§7.4).
+fields, and #78 MVP observability uses them.
 
 ### Phasing (Q8.8)
 
@@ -695,11 +639,8 @@ entries onto the admission branch.
 - Q8.2a: "selected pipelines consume all accepted canonical data of that
   Source" and "existing documents adopt a profile change through reprocessing"
   (replaced by R2, R6 and #55 ownership of input scope).
-- Q8.2b: target revision defined as the latest admitted revision, and the
-  `blocked` and `unknown` states (replaced by R1a, R9 and R7a).
 - Q8.9: a Source-facing `reprocess` command whose result becomes the target
   (replaced by R1c and R12).
-- `reasons[]` (replaced by `serving[]` and `attention[]`, R11).
 
 ### Resolved in rounds 4 and 5
 
@@ -795,45 +736,44 @@ records the decisions and their reasons. Rounds 1–3 call the logical object
 ### Source Deletion (Q9.4)
 
 - `DELETE /v1/documents/{document_id}` returns `202` and a delete request. The
-  request is `received`, then `applied` (serving is blocked, by #56), then
-  `enforced` (the required projections' serving facts no longer include the
-  document; #31 judges this). Custody Purge is separate (#56, #57). Targets and
-  the purge timing are in Q10.4–Q10.8. The meaning of `enforced` is refined by
-  #55 and ADR-0018; see Q10.6.
-- Readiness becomes `deleted` once deletion is applied. It is distinct from
-  governance `withdrawn`, stays visible for 30 days and then returns `404`.
+  states the request and the Document show, and how the platform judges the
+  deletion complete, are the specification's §5.8 and §8 (ADR-0017, ADR-0018).
+  Custody Purge is separate (#56, #57). Targets and the purge timing are in
+  Q10.4–Q10.8.
+- Readiness `deleted` is distinct from governance `withdrawn`.
 - Late processing results never restore a deleted document. Items declared
   before the deletion are rejected at finalization with `DOCUMENT_DELETED`.
   Recreating the `document_id` gives a new `document_uid`.
 - Submit permission is enough to delete. A repeated `DELETE` returns the same
   delete request.
-- Ownership: #31 owns intake, the durable fact, status and the enforcement
-  judgement; propagation uses the #55 handoff channel (now specification §7.4,
-  ADR-0018) and product removal belongs to #55; stopping disclosure belongs to #56; purge to #56 and #57.
+- Ownership: #31 owns intake, the durable fact, status and the judgment that
+  the deletion is complete; the deletion reaches the projections through the
+  handoff of specification §7.4, and each projection owner removes the
+  document; stopping disclosure belongs to #56; purge to #56 and #57.
 
 ### Corpus and Resource (Q9.5)
 
 - In v1 a Resource is the Corpus. A rebind through the Resource API creates no
-  processing request; #55 schedules any missing projection work (now the
-  platform offers it: specification §7.4, ADR-0018 E5).
+  processing request; the platform offers any missing projection work
+  (specification §7.4, ADR-0018 E5).
 - Deleting a non-empty Resource returns `409 RESOURCE_NOT_EMPTY`; there is no
   force option. Revisit if #55 separates Corpus from Resource. On 2026-10-26
   [#55](https://github.com/davidlinnnn/data-ingestion/issues/55) kept them one
   in v1.
 
-### Failure attention (Q9.6)
+### Failure track and cause (Q9.6)
 
-`product_failed` is renamed `processing_failed`. It covers canonical processing
-and the required projections, carries a `track` field, and the canonical owner
-reports `cause: source | platform`. A `source` cause becomes
-`source_revision_rejected`.
+A failure shows under its reporter's registered `track`: `canonical`, or a
+projection's name (specification §7.3). The canonical owner reports
+`cause: source | platform`. How a Source is shown a failure is the
+specification's §7.2 (ADR-0017).
 
 ### Retry and platform redrive (Q9.7, Q9.7a, Q10.1h)
 
 | Situation | What happens |
 |---|---|
-| Canonical processing failed for a platform reason (`processing_failed`) | The application may re-declare the same digests. This creates a new request for the same Source Revision: no upload, counted against quota, initiator `source`, linked to the failed request. It may also wait for the platform |
-| Content was rejected (`source_revision_rejected`) | Re-declaring the same bytes returns `unchanged` with the attention unchanged. The Source must submit fixed content |
+| Canonical processing failed for a platform reason | The application may re-declare the same digests. This creates a new request for the same Source Revision: no upload, counted against quota, initiator `source`, linked to the failed request. It may also wait for the platform |
+| Canonical processing rejected the content (`cause: source`) | Re-declaring the same bytes returns `unchanged`. The Source must submit fixed content |
 | The same content is already queued or processing | Re-declaring returns that active request (`queued`); no new request (Q10.1h) |
 | The platform fixed the cause | Operators run a redrive: bulk re-runs for documents whose latest Source Revision is still platform-failed and has no active request, with no quota and at low priority. "Redrive" is an internal term |
 
@@ -847,7 +787,8 @@ retries and redrives never run the same version twice.
 - A batch returns `404` 30 days after all its items are terminal, or 30 days
   after it expired.
 - An `Idempotency-Key` is kept for 24 hours.
-- A deleted document returns `404` 30 days after deletion is applied.
+- A deleted document returns `404` 30 days after its deletion is judged
+  complete (specification §8, ADR-0017).
 
 ### Workflow start input (Q9.9)
 
@@ -892,7 +833,7 @@ It first found one more gap (Q10.1h); after the fix every step passes.
 
 - Fifty-one items in one declaration is a malformed request: `400
   TOO_MANY_ITEMS`. `429` is only for the rate limit.
-- Readiness becomes `deleted` when deletion is applied, not when `202` returns.
+- What the Document shows after a `DELETE` is the specification's §8 (ADR-0017).
 - A batch reports its own items as history; current state is read from
   `GET /v1/documents`.
 
@@ -901,7 +842,7 @@ It first found one more gap (Q10.1h); after the fix every step passes.
 - **Q10.1a:** an item is `declared` between declaration and finalization, then
   `queued`, `rejected` or `expired`.
 - **Q10.1b:** the same `source_version` with different content is accepted only
-  when that version was rejected (`source_revision_rejected`); otherwise it is a
+  when canonical processing rejected that version; otherwise it is a
   `VERSION_CONFLICT`.
 - **Q10.1c:** each Source registers `ordering: source_version | arrival`. The
   default is `source_version`, under which `source_version` is required;
@@ -938,16 +879,11 @@ It first found one more gap (Q10.1h); after the fix every step passes.
 | 14 | Binding conflict; another Source's document or Resource | `BINDING_CONFLICT`; `404`; `RESOURCE_NOT_FOUND` | 11 |
 | 15 | Two sync processes send different and equal versions | Later finalization rechecks order: the older is stale; equal content returns the active request | 12 |
 | 16 | Owner adopts a new version | Platform refresh; readiness unchanged; a failed refresh alerts only the owner | 13 |
-| 17 | Source deletes C, then recreates it | `202`; `deleted` after apply; earlier-declared item `DOCUMENT_DELETED`; repeat returns the same request; new `document_uid` | 14 |
+| 17 | Source deletes C, then recreates it | `202`; earlier-declared item `DOCUMENT_DELETED`; repeat returns the same request; new `document_uid` | 14 |
 | 18 | Deletion while processing | The late result is recorded but never restores the document | 15 |
-| 19 | Rebind | No processing request; `not_ready` until the new Resource's product includes it | 16 |
-| 20 | A projection is added | `not_ready` until backfill | 17 |
+| 19 | Rebind | No processing request | 16 |
 | 21 | Agent result | `source_id`, `document_id`, `document_uid`, `title`, `source_url` | 18 |
 | 22 | After 30 days | Request and batch `404`; the document remains; a deleted document `404` | 19 |
-
-Scenario 20 is superseded on 2026-10-26 by #55, and again by ADR-0017 and
-[ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md) (E4): the platform knows the fill from the acknowledgements
-(specification §7.1, §7.4; [this note's last text](https://github.com/davidlinnnn/data-ingestion/blob/fbbd2f5289414c7d38e86ff7a867902c87f1ced2/docs/design/knowledge-platform-admission.md#scenario-check-and-logic-prototype-q101)).
 
 ### Deletion follow-up (Q10.3–Q10.8)
 
@@ -960,38 +896,21 @@ Scenario 20 is superseded on 2026-10-26 by #55, and again by ADR-0017 and
   required #31 scope.
 - **Q10.4:** v1 has only ordinary deletion. An application cannot trigger an
   immediate Custody Purge; custody and derived data are purged 30 days after
-  deletion is applied, when the `deleted` record disappears.
-- **Q10.5:** deletion has targets, both unmeasured and validated by I5:
-
-  | Stage | What the application sees | Target |
-  |---|---|---|
-  | `received` | `202`, after the deletion fact is committed | Same call |
-  | `applied` | Agents can no longer find, read or cite the document's own content; readiness is `deleted` | 1 minute |
-  | `enforced` | Every required projection has removed the document and adjusted products derived from it, for example LLM-wiki pages | 10 minutes |
-  | Custody Purge | Retained bytes and derived data are erased | 30 days |
-
-  `applied` is reached by a serving-time block keyed by `document_uid` (#56 and
-  #76), without waiting for index removal. Superseded on 2026-11-15 by
-  [ADR-0014](../adr/0014-removal-by-projection-cleanup.md): there is no serving-time
-  block in v1; content stops being served at `enforced`, and `applied` is the
-  deletion recorded in admission. Q10.8's "unreadable within a minute" no longer
-  holds: the incident path is a deletion followed by cleanup within the limit.
+  the deletion is recorded.
+- **Q10.5:** deletion has targets, unmeasured and validated by I5. The stages,
+  what a Source sees at each and their targets are the specification's §8
+  (ADR-0014, ADR-0017, ADR-0018).
 - **Q10.6 and Q10.6a:** each projection owner adjusts products derived from a
   deleted document, such as LLM-wiki pages that combine several documents,
-  within the `enforced` target. The deletion reaches projections through the #55
-  handoff channel with its `document_uid`, and each projection reports when it
-  has finished; #31 judges `enforced` from those reports and the serving facts.
-  The one-minute target covers the document's own content; derived products are
-  covered by the ten-minute target. Superseded on 2026-10-26 by #55 and again
-  on 2026-12-06 by ADR-0018: the judgment reads the handoff records
-  (specification §8, §7.4; [this note's last text](https://github.com/davidlinnnn/data-ingestion/blob/fbbd2f5289414c7d38e86ff7a867902c87f1ced2/docs/design/knowledge-platform-admission.md#deletion-follow-up-q103q108)).
-- **Q10.7:** when deletion is applied, `title`, `source_url` and `metadata` are
-  cleared, because a title can itself be sensitive. The `deleted` record keeps
+  within the deletion's target. How the deletion reaches a projection and how
+  the platform judges it complete are the specification's §7.4 and §8
+  (ADR-0018).
+- **Q10.7:** when the deletion is recorded, `title`, `source_url` and
+  `metadata` are cleared, because a title can itself be sensitive. The `deleted` record keeps
   only identifiers, times and request IDs.
 - **Q10.8:** for a security incident, the application deletes the document
-  (unreadable within a minute) and the security team requests an immediate
-  purge through the #56 governance path, with a dedicated role, approval and
-  audit, like Microsoft Purview priority cleanup. An application-triggered purge
+  and the security team requests an immediate purge through the #56
+  governance path, with a dedicated role, approval and audit, like Microsoft Purview priority cleanup. An application-triggered purge
   is reconsidered only if needed.
 
 ### Source-handoff and canonical integration checks
@@ -1003,7 +922,7 @@ Scenario 20 is superseded on 2026-10-26 by #55, and again by ADR-0017 and
 | V09 withdrawal, invalidation and cleanup | Late results never restore a deleted document; governance withdrawal stays with #56; carried-over files are protected by #57 | 18 |
 | V10 redelivery and competing candidates | The workflow ID is the request ID; repeated finalization and re-declaration return the same request; a retry is a new request for the same Source Revision; candidate selection stays with canonical processing (R1a); superseded on 2026-11-22: admission selects (#251, admission spec §3) | 3, 7, 15 |
 | P01 fixed source and candidate identity | The start input fixes the Source Revision, file digests and adopted version; equal bytes in different documents are not merged | 1 |
-| P07 processing completion versus acceptance | `succeeded` means processing completed; rejection reaches the Source as `source_revision_rejected` from canonical facts | 8 |
+| P07 processing completion versus acceptance | What a request's `succeeded` means to a Source, and how a rejection reaches it, are the specification's §5.5 and §7.2 (ADR-0017) | 8 |
 | P08 method update | A refresh is a new request with fixed versions and the previous result keeps serving | 16 |
 | P10 current eligibility and status | Status exposes layer-owned facts; a result arriving after deletion is recorded without restoring eligibility | 18 |
 
@@ -1036,12 +955,8 @@ becomes its own ticket only once the pilot client's language is known.
   replaced by the per-Source `ordering` setting, and an equal version may replace
   a rejected one (Q10.1b, Q10.1c).
 - Q8.1 item and session states: items gain `declared`; sessions are batches.
-- Round 3 readiness and attention: readiness gains `deleted`; `product_failed`
-  becomes `processing_failed`.
 - Q8.5 and Q8.6 `asset_id` and `asset_key`: renamed `document_id` and
   `document_uid`.
-- The round-3 status reporting contract's "exhausted retries become
-  `product_failed`": they become `processing_failed`.
 
 ## Upload path: policy change on 2026-10-30 and decision on 2026-11-07
 
@@ -1106,8 +1021,8 @@ that a title edit bumps, for example) had its document processed again.
   approved recording it on the Source Revision on 2026-11-20
   ([#258](https://github.com/davidlinnnn/data-ingestion/issues/258#issuecomment-7041093504)); `CONTEXT.md`'s Source Revision entry follows.
 - Arrival ordering, cancelling or merging older versions still in processing,
-  and `source_version` in canonical processing's start input or the Change Feed
-  (no longer the projections' path: specification §7.4) are out of scope: only admission changes.
+  and `source_version` in canonical processing's start input are out of scope:
+  only admission changes.
 
 The contract is specification §3, §6.3 and §6.4; #258 builds it.
 
