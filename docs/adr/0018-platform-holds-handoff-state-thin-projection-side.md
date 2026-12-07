@@ -292,7 +292,10 @@ it left unset (G2). The user ruled on both
   platform offers the Document again at growing intervals (B6) and alerts
   after five failures in a row (F6). After a `410` the target has already
   changed: that report is ignored, and the Document, while still owed, is
-  offered with the new target. No new answer and no new rule.
+  offered with the new target. No new answer and no new rule. On 2026-12-07
+  (#433) the rule in force widened: any platform error of a content read,
+  once the owner's retries are spent, is reported `failed` with that error's
+  own reason (admission spec §7.4 Reports).
 
 Decided by the user on 2026-12-05 and 2026-12-06, in a review of the handoff
 recorded on #325

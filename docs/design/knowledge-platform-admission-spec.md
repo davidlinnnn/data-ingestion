@@ -1021,13 +1021,13 @@ the handoff of §7.4: the SDK's client (#413) and the reference projection
 | Situation | Response | Reader |
 |---|---|---|
 | The Document has the revision and storage holds the object | `200` with the bytes | Checks the size and SHA-256 against the headers: a short body is read again; a full-length body whose SHA-256 differs is handled as `CONTENT_MISSING` |
-| No such Document or revision, or the revision is another Document's | `404 REVISION_NOT_FOUND` | — |
-| `{reference}` is not of the §4 form (a `..` segment, a full key, a URL), or the manifest does not list it | `404 ARTIFACT_NOT_FOUND`. A reference of the wrong form reaches neither the database nor storage, so it answers this before any other row | — |
-| Source Deletion recorded (§8), not purged | `410 DOCUMENT_DELETED` | Reports `failed` for the offer; the target has already changed, so that report is `ignored` and the record, while owed, is offered with its new target (§7.4, G2) |
+| No such Document or revision, or the revision is another Document's | `404 REVISION_NOT_FOUND` | Reports `failed` with that reason (§7.4 Reports) |
+| `{reference}` is not of the §4 form (a `..` segment, a full key, a URL), or the manifest does not list it | `404 ARTIFACT_NOT_FOUND`. A reference of the wrong form reaches neither the database nor storage, so it answers this before any other row | Reports `failed` with that reason |
+| Source Deletion recorded (§8), not purged | `410 DOCUMENT_DELETED` | Reports `failed` for the offer with that reason; the target has already changed, so that report is `ignored` and the record, while owed, is offered with its new target (§7.4, G2) |
 | The revision is purged: `canonical_revision.purged_at` is set (§3), by the Document's Custody Purge (#267) or for a replaced revision past retention (#269) | `410 CONTENT_NOT_RETAINED`, also for a deleted Document | As for `410 DOCUMENT_DELETED` |
-| The record names an object that storage answers does not exist | `503 CONTENT_MISSING` with `Retry-After: 3600`. Storage lost data (#57 scope 7). In the pilot nothing repairs it: it lasts until the Source deletes the Document and sends it again | Reports `failed` for the offer: the record is offered again at growing intervals and, from five failures in a row, counts in `kp_handoff_records_failing` (§7.4, G2) |
-| Storage does not answer | `503 STORAGE_UNAVAILABLE` with `Retry-After` | Retries |
-| The database does not answer | `503 UNAVAILABLE` with `Retry-After` | Retries |
+| The record names an object that storage answers does not exist | `503 CONTENT_MISSING` with `Retry-After: 3600`. Storage lost data (#57 scope 7). In the pilot nothing repairs it: it lasts until the Source deletes the Document and sends it again | Reports `failed` for the offer with that reason: the record is offered again at growing intervals and, from five failures in a row, counts in `kp_handoff_records_failing` (§7.4, G2) |
+| Storage does not answer | `503 STORAGE_UNAVAILABLE` with `Retry-After` | Retries; once its retries are spent, reports `failed` with that reason |
+| The database does not answer | `503 UNAVAILABLE` with `Retry-After` | Retries; once its retries are spent, reports `failed` with that reason |
 
 After a database restore `/read/v1/` keeps answering, these reads included
 (ruled on 2026-12-07; canonical persistence §7.2). A Document whose deletion
@@ -1643,7 +1643,8 @@ own (#406 REBIND).
   in a row of this `seq`, how the last offer ended and its error, and the
   `stage` and `progress` of its last "still working".
 - **Marks**: the Knowledge Profile change and the redo the record reflects
-  (below), and when it became owed.
+  (below), the `seq` at which the last redo reached it until that is
+  acknowledged (`redo_pending`, Declarations), and when it became owed.
 
 The projection itself has its current generation, the declarations applied to
 it, and the time of its last `take`. Two values follow, and every rule below
@@ -1697,13 +1698,29 @@ update per record, so two workers that pull at once never get the same record
 
 A record with a pending redo that becomes owed for a day-to-day change is
 offered once, as `update`, and one processing settles both (#406); a record
-owed as `update` that a redo then reaches stays `update` the same way. Several
-changes while a worker was down are offered once, with the latest target (F3).
+owed as `update` that a redo then reaches stays `update` the same way; and a
+record whose target is a revision, raised by a Canonical Acceptance or a
+Knowledge Profile change after a redo is declared and before the redo's walk
+reaches it, is offered as that raise makes it and the walk passes it. Each of
+the three counts in `redo_pending` (Declarations, below) until it is
+acknowledged, as a record offered as `redo` does. *Decided here* (#433).
+Several changes while a worker was down are offered once, with the latest target (F3).
 The owner pulls again when it wants more; an empty answer means nothing is owed
 now. An offer whose due time has passed is offered again, maybe to another
 worker; the earlier holder's token stays valid for a confirmation while the
 `seq` and the generation are unchanged (#406 D3-batch: a batch longer than the
 wait still converges).
+
+The key that signs the tokens is made once, when the platform's database is
+created, and is backed up and restored with it; v1 does not rotate it (a
+rotation policy, if the company sets one, reopens this). If the key leaks,
+platform operations replace it in the database; every token handed out before
+is then `400` for the whole call, as a token whose signature fails. The owner
+drops that work and takes again: each record whose offer it held is offered
+again once that offer's due time, or its write window, has passed, and that
+expiry counts as a failure in a row (Silence, below). A restore of a backup
+taken before the change brings the old key back, and it is replaced again.
+*Decided here* (#433).
 
 **Still working.** `POST /handoff/v1/progress` (`working`) with
 `{"items": [{"token", "stage", "progress"}]}`, 1 to 1000 items, `stage` and
@@ -1736,6 +1753,14 @@ second is left, and the owner abandons the write. *Decided here.*
 The platform judges in the table's terms in this order: the token's generation
 and `seq`, then the acknowledgement, then the target, then another worker's
 window. *Decided here.*
+
+A `discard` for a target that changed and is not raised yet does not end the
+offer: the record is offered again when the offer's due time passes or when
+`declare` raises it, whichever comes first, and an offer that runs out its due
+time first counts as a failure in a row, as any silent offer does (Silence,
+below); it may get `discard` again until `declare` reaches the Document. That
+needs the walk to lag behind the change by more than the wait. *Decided here*
+(#433).
 
 The answer to another worker's write in its window is `discard`: #406's model
 answered "busy", and its owner dropped the work on any answer other than
@@ -1790,6 +1815,10 @@ its own Document (D1, D1′).
   `UNCONFIRMED`, and changes nothing. A store that already holds the target
   still asks first, then reports, as #406's owner did (SC22, B4); its model
   never refused a report. *Decided here.*
+  The platform judges a `done` in this order: the token's generation, then the
+  acknowledged `seq`, then the write let through; so a `done` of a lower `seq`
+  whose write was never let through is `ignored`, not `refused`. *Decided here*
+  (#433).
   An acknowledgement of a `seq` below the record's leaves the record owed: it
   records a true, older state. A `done` taken from the write the window was
   opened for ends that window, so a removal owed behind it is offered at once
@@ -1808,6 +1837,12 @@ its own Document (D1, D1′).
   30 seconds × 2^(k−1), at most 1 hour, or 5 minutes for a removal (B6, F6),
   with no count limit; the platform alerts at the fifth. A new `seq`, or a
   `done` or `skipped` taken, starts k again from 0.
+  A content read of §5.9 that fails with a platform error, once the reader's
+  retries are spent, is reported `failed` with that error's own reason as the
+  error block's `reason` (`DOCUMENT_DELETED`, `CONTENT_NOT_RETAINED`,
+  `CONTENT_MISSING`, `REVISION_NOT_FOUND`, `ARTIFACT_NOT_FOUND`,
+  `STORAGE_UNAVAILABLE`, `UNAVAILABLE`); the platform does not interpret it
+  (§7.3). Ruled 2026-12-07 (#433).
 
 Every report is safe to resend. A `failed` of a dropped result, for example after
 `discard`, is not sent: the record is offered again anyway. A `refused` item is
@@ -1894,16 +1929,27 @@ from the first. *Decided here.*
   while it runs, because rows read revisions, not `seq` (C6, §5.5). Deploy the
   new program before declaring: an update the old program finishes after the
   declaration settles that record's earlier `seq` only, so the record is
-  offered again.
+  offered again and stays in `redo_pending`.
 - **`GET /handoff/v1/summary`** (`get_summary`) changes nothing and answers
   `{"owed": {"removal", "update", "redo", "bulk"}, "raising", "reset_pending",
-  "redo_count", "declarations": {"reset", "redo"}, "registration"}`:
+  "redo_pending", "redo_count", "declarations": {"reset", "redo"},
+  "registration"}`:
   `raising`, the Documents a recorded Knowledge Profile change or redo has
-  not reached yet (a team that changes over waits for `raising` and `owed.redo` to
-  be 0; until a walk has passed them it also counts Documents whose records
+  not reached yet (a team that changes over to the copy a redo fills waits for
+  `raising` and `redo_pending` to be 0, not for `owed.redo`, which leaves out a
+  redo folded into an `update` (Offers, above); until a walk has passed them
+  `raising` also counts Documents whose records
   will not change, such as those of a Source whose profile changed for another
   projection); `reset_pending`, the records that existed at the last reset and are not
-  acknowledged since;
+  acknowledged since; `redo_pending`, the records the last redo reached and
+  that are not acknowledged since, whatever kind they are offered as: a record
+  is reached by the first raise that brings it to the projection's last redo
+  while its target is a revision (the walk's, or an earlier raise of a
+  Canonical Acceptance or a Knowledge Profile change), and leaves the count once
+  a `done` or `skipped` of that raise's `seq` or a later one is taken, or once
+  its target becomes nothing; a later target of such a record is a new write,
+  not the redo's. `owed.redo` keeps its meaning, the records offered as `redo`
+  (#433);
   `redo_count`, what a redo declared now would affect (the count F6 asks for
   before a redo); the last number applied of each declaration; and the
   projection's three registered values.
@@ -2038,8 +2084,9 @@ that the `declare` CronJob computes every minute, writes to the database, and
 the `api` exports, as the adoption gauges (§3), read with `max` across the api
 pods: `kp_handoff_owed` (by `projection` and `kind`), `kp_handoff_oldest_owed_seconds`,
 `kp_handoff_seconds_since_pull`, `kp_handoff_records_failing` (five failures or
-more in a row), `kp_handoff_offers_over_24h`, `kp_handoff_raising` and
-`kp_handoff_reset_pending`, and `kp_handoff_declaration_applied` by
+more in a row), `kp_handoff_offers_over_24h`, `kp_handoff_raising`,
+`kp_handoff_reset_pending` and `kp_handoff_redo_pending`, and
+`kp_handoff_declaration_applied` by
 `projection` and `kind` (`reset`, `redo`, `restore`, `retire`), the number
 last applied. A run that finishes sets
 `kp_admission_job_last_run_timestamp_seconds{job="declare"}` (§9), so a run that stops is
@@ -2460,6 +2507,20 @@ declaration with a lower integer than the last applied is `409`
   to start without them. The migration is for a database at the schema of the
   build before #415; its `ALTER TABLE source` takes a brief ACCESS EXCLUSIVE
   lock; running it again changes nothing. *Decided here.*
+- **Upgrading a database to the build of #433.** First
+  `migrations/0002-handoff-redo-marker.sql` is applied once, as a one-off Job,
+  by the database role that owns `handoff_record`; it adds a nullable column,
+  takes a brief ACCESS EXCLUSIVE lock, and running it again changes nothing.
+  Then the new image on every `api` and `dispatcher` pod and every CronJob. The
+  earlier image names the columns it reads and writes, so it runs on the
+  migrated schema and can be deployed again after it; it neither sets nor
+  clears the new column. Records raised by a redo under an image without the
+  column's code, before the upgrade or during a rollback, carry no mark or keep
+  a stale one: a team with a redo under way then declares a new redo after the
+  upgrade before it waits on `redo_pending`, or waits for `raising`,
+  `owed.redo` and `owed.update` to be 0 as before. An SDK that reads
+  `redo_pending` fails against an `api` without it, so the `api` is upgraded
+  first. *Decided here* (#433).
 - Uploads are written to the custody bucket (§5.2, §10). Admission writes source
   files there and deletes those of the items that created no Source Revision,
   with the incomplete uploads under their keys (§6.2); it changes nothing else

@@ -6,8 +6,8 @@
 `kp_sdk.handoff` 怎麼用。本文不另立契約：**本文與規格不同的地方，以規格為準。** 實作分在幾張票：
 #412 建平台的紀錄、四個呼叫與宣告，#413 建 SDK 對真的 api 的 client，#414 讓 readiness（每個 projection serve 哪一版）
 與刪除判定讀紀錄、reference projection 用 SDK，#415 讓 projection 的呼叫只有這套協定（四張都在 2026-12-07
-完成）；Source 看到的新狀態是 #332、#333、#334，還沒實作；rebind 的兩筆紀錄是 #205 的事；〈規格未定的地方〉的
-四項由 #433 決定。
+完成）；Source 看到的新狀態是 #332、#333、#334，還沒實作；rebind 的兩筆紀錄是 #205 的事；規格 §7.4 原本未定的
+五點由 #433 在 2026-12-07 定下，本文把每一點寫在它所屬的地方。
 
 本文講 handoff。handoff 以外 owner 還要讀的：讀到的內容怎麼解讀，在
 [Canonical content 規格](knowledge-platform-canonical-content-spec.md)（第三部分〈讀到的內容〉列出要注意的地方）；查詢端對讀者的授權，在[授權指南](knowledge-platform-authorization-guide.md)的 `check` 與 `list_resources`（SDK 的 `ProjectionClient.readable` 包裝後者；SDK 沒有 `check`，要用時直接呼叫授權指南的路由）；警示送給誰、restore 演練這些部署與維運的事，是 #78 的。
@@ -70,8 +70,8 @@ Temporal 也救不回來時的後備（B4）。
 - **summary**：`GET /handoff/v1/summary`，團隊查自己 projection 的狀況：各類欠著的筆數（`owed`，分
   `removal`、`update`、`redo`、`bulk`）、`raising`（一個已記下的 Knowledge Profile 變更或 Redo 還沒走到的
   文件數；走到之前，紀錄不會變的文件也算在內，例如一個 Source 為別的 projection 改了 Knowledge Profile）、
-  `reset_pending`（上次 Reset 時已經存在、之後還沒 ack 的紀錄數）、`redo_count`（現在宣告 Redo 會影響的
-  筆數）、已套用的宣告編號、登記的三個值（§7.4 Declarations）。
+  `reset_pending`（上次 Reset 時已經存在、之後還沒 ack 的紀錄數）、`redo_pending`（上次 Redo 走到、之後
+  還沒 ack 的紀錄數，不論以哪種 `kind` 交付）、`redo_count`（現在宣告 Redo 會影響的筆數）、已套用的宣告編號、登記的三個值（§7.4 Declarations）。
 - **查詢端**：projection 對讀者提供搜尋或頁面的那一側。關閉與開放查詢端是團隊自己的動作（§7.4
   Declarations）。
 
@@ -211,7 +211,10 @@ its first raise.」）；這些紀錄從沒持有，寫入以 `bulk` 交出（�
 
 規格在別處另外要求 owner 做的：
 
-- 讀交付的內容時遇到 `410` 或 `503` `CONTENT_MISSING`，回報 `failed`（§5.9 的 2026-12-06 註記，G2）。
+- 讀交付的內容失敗時，自己的重試用完之後回報 `failed`，原因是那個錯誤自己的 `reason`：「A content read
+  of §5.9 that fails with a platform error, once the reader's retries are spent, is reported `failed` with
+  that error's own reason as the error block's `reason`」（§7.4 Reports，2026-12-07 #433；G2）。用 SDK 時，
+  `content()` 或 `artifact()` 丟出的每個 `PlatformError` 都算，包括沒有得到回答的 `UNREACHABLE`。
 - 等待時限要涵蓋湊批的時間；涵蓋不了就送 `working`（ADR-0018 D3「The registered wait covers the batch
   window, or the team reports "still working".」）。
 - 刻意不寫一份文件時回報 `skipped`；會由 owner 解決的失敗回報 `failed`。`skipped` 只對那一個 target：
@@ -253,10 +256,19 @@ people, not by the platform.」）。補救是修好程式再宣告 Reset（F8�
 | 刪除判定 | 這個 projection 的紀錄全部 possibly held；只有一個移除被放行並 ack（或退役）才讓一筆紀錄變回 false，寫入的 ack 不會（§7.4 The record）。所以還沒判定的刪除要等這個 projection 重新做完移除 | 照常 |
 | 呼叫 | `POST /handoff/v1/resets` | `POST /handoff/v1/redos`；先看 summary 的 `redo_count` |
 
-不要用 Redo 修一個不實的 ack：Redo 不再交移除，留在副本裡的已移除文件不會被清掉（F8）。換到新副本
-的團隊什麼時候切換，見〈規格未定的地方〉第 4 項。一筆等著 `redo` 的紀錄遇到日常更新，會改以 `update`
-交付一次，一次處理同時結清兩者；反過來，已經欠 `update` 的紀錄被 Redo 走到，也保持 `update`（§7.4
-Offers）。兩個宣告都帶一個團隊自己往上加的整數，重複送同一個號碼不會套用兩次。
+不要用 Redo 修一個不實的 ack：Redo 不再交移除，留在副本裡的已移除文件不會被清掉（F8）。一筆等著
+`redo` 的紀錄遇到日常更新，會改以 `update` 交付一次，一次處理同時結清兩者；反過來，已經欠 `update` 的
+紀錄被 Redo 走到，也保持 `update`；target 是一個版本、在宣告 Redo 之後與 `declare` 走到之前被 Canonical
+Acceptance 或 Knowledge Profile 變更 raise 的紀錄，照那次 raise 交付，`declare` 走過它不再 raise（§7.4 Offers）。這三種都不算在
+`owed.redo`，都算在 `redo_pending`。所以換到 Redo 補齊的新副本時，等 `raising` 與 `redo_pending` 都是 0
+再切換，不是等 `owed.redo`：「a team that changes over to the copy a redo fills waits for `raising` and
+`redo_pending` to be 0, not for `owed.redo`」（§7.4 Declarations，#433）。`redo_pending` 怎麼算：「a record
+is reached by the first raise that brings it to the projection's last redo while its target is a revision
+(the walk's, or an earlier raise of a Canonical Acceptance or a Knowledge Profile change), and leaves the
+count once a `done` or `skipped` of that raise's `seq` or a later one is taken, or once its target becomes
+nothing; a later target of such a record is a new write, not the redo's」。所以舊程式在宣告之後才完成的
+`done`（較早的 `seq`）不讓紀錄離開這個數；Redo 期間被刪除的文件離開，之後再有 target 時是一般的寫入。
+`owed.redo` 的意思不變，只算以 `redo` 交付的紀錄。兩個宣告都帶一個團隊自己往上加的整數，重複送同一個號碼不會套用兩次。
 上一個 Redo 還在 raise 時宣告一個更高的 Redo，新的取代舊的：紀錄從第一份重新 raise（§7.4 Declarations）。
 
 ### 平台的 restore 與退役
@@ -285,6 +297,12 @@ Offers）。兩個宣告都帶一個團隊自己往上加的整數，重複送�
 - 已知的限制：在備份時間點之後建立的文件或 rebind，還原的資料庫不知道，它們的紀錄跟著遺失，沒有東西會
   交出它們的移除，projection 可能留著一份副本。restore 怎麼找出這種副本還沒決定，交給 restore 演練
   （#78）。
+
+**token 的簽章金鑰**：「The key that signs the tokens is made once, when the platform's database is
+created, and is backed up and restored with it; v1 does not rotate it」（§7.4 Offers，#433）。金鑰外洩時由
+平台維運在資料庫裡換掉；之前發出的每個 token 從此整個呼叫 `400`，和簽章不符的 token 一樣。owner 丟掉
+那些工作再 `take`：它持有交付的紀錄，在那份交付的 due time 或 write window 過去之後再交，「and that expiry
+counts as a failure in a row」。還原到換金鑰之前的備份會帶回舊金鑰，平台維運再換一次。
 
 **退役**（平台維運宣告：值 `KP_HANDOFF_DECLARATIONS` 的 `retire`）：
 
@@ -353,27 +371,6 @@ read before, linked at this section's head, apply (`not_ready`)」），Source �
 | 刪除判定完成的目標 | 從刪除被記下算 10 分鐘 | *unmeasured*；10 分鐘後 `delete` request 帶 `DELETION_STALLED`（尚未實作，#334） | §8，§5.5，§11 |
 | projections 階段的時間上限 | 沒有設定；在設定之前，那個 stall 條件永遠不成立 | 未設定（ADR-0017 Open） | §7.2 |
 | handoff 紀錄保留 | 到 projection 退役為止；v1 不清除 | 清除是 #264 的事，在 pilot 之後 | §7.4 Retention，§11 |
-
-### 規格未定的地方
-
-下面四點規格沒有定，本文不補規則。每一點後面寫平台今天的做法，它不是契約：owner 的程式不要依賴它。
-四點交給 #433 決定；定案後寫進規格 §7.4。
-
-1. **`confirm` 得到 `discard`（第二部分 c3）之後，那份交付是否結束。** 規格定了答案：target 變了而紀錄還沒
-   raise 時（「a Knowledge Profile change `declare` has not reached」）是 `discard`，「the record is offered
-   again when it is still owed」；那份交付是否因此結束，規格沒有說。平台今天不結束它：交付留到它的 due time，或留到 `declare` 走到這份文件
-   raise 它（`src/kp_admission/handoff.py` 的 `_answer` 不改交付）。交付之後過了 due time 就結束，算一次失敗，
-   再交時 owner 可能又得到 `discard`，直到 `declare` 走到這份文件。owner 照樣丟掉工作、不回報。
-2. **一個 `done` 同時是較低的 `seq`（r3）又從沒被放行（r4）**：回 `ignored` 還是 `refused`。平台今天回
-   `ignored`（`_report` 先比 ack 的 `seq`，再比放行的寫入）。兩者都什麼都不變；差別只在 SDK 的 `done`
-   會不會把它當作被拒的項目回傳。
-3. **token 簽章金鑰的輪替**：規格沒有談。平台今天的金鑰在資料庫建立時產生一次，跟著資料庫備份與還原，
-   沒有輪替的做法（`src/kp_admission/schema.sql` 的 `handoff_platform`）。
-4. **補齊新副本之後什麼時候切換。** 規格的切換規則只等 `raising` 與 `owed.redo`（「a team that changes over
-   waits for `raising` and `owed.redo` to be 0」）。可是 Redo 走到時已經欠 `update` 的紀錄算在
-   `owed.update`，所以 `owed.redo` 為 0 時，新副本可能還沒有那份文件（不只是還留著較舊的版本）。在規格
-   定下來之前，團隊這樣做：`owed.redo` 到 0 之後，等 `owed.update` 也讀到一次 0 再切換；或者新副本沒有的
-   文件，繼續從舊副本回答。
 
 ## 第二部分：狀態機
 
@@ -575,8 +572,11 @@ router 先檢查呼叫者與 restore，再檢查 body）；body 不是 JSON 時�
 
 - 一個 token 的 `done` 被接受後再問，在那之後 `seq` 沒被 raise 時得到 `done`（c2），被 raise 了就是 c1 的
   `discard`；它的 write window 也已經結束（a10）。
-- c3 的 `discard` 之後，「the record is offered again when it is still owed」。這份交付是否因此結束，
-  **規格未定**（第一部分〈規格未定的地方〉第 1 項）。
+- c3 的 `discard` 不結束那份交付：「A `discard` for a target that changed and is not raised yet does not
+  end the offer: the record is offered again when the offer's due time passes or when `declare` raises it,
+  whichever comes first, and an offer that runs out its due time first counts as a failure in a row, as any
+  silent offer does」（§7.4 Confirmations，#433）。再交時 owner 可能又得到 `discard`，直到 `declare` 走到
+  這份文件；這只在 `declare` 落後超過等待時限時發生。owner 照樣丟掉工作、不回報。
 
 `working` 與 `report` 的每個結果是一個物件 `{"result"}`，`refused` 另帶 `reason`（§7.4 Reports）。
 
@@ -590,8 +590,10 @@ router 先檢查呼叫者與 restore，再檢查 body）；body 不是 JSON 時�
 | r4 | 最後放行的寫入不是這個 token 的 generation 與 `seq` | `refused`，`UNCONFIRMED` | 這是程式錯誤（沒有先 `confirm`），或被更新的寫入超過；紀錄仍欠，會再交 | §7.4 Reports「A `refused` item is a defect in the owner's program, or a report overtaken by a newer write」 |
 | r5 | 其他：generation 是目前的、`seq` 高於本 generation 已記下的 ack（較早 generation 的 ack 算沒有；Reset 不 raise `seq`，所以 Reset 後的新 token 可以和舊 ack 同一個 `seq`）、最後放行的寫入就是這個 token 的 | `taken`；記下 ack；若 `seq` 低於紀錄的，紀錄仍欠 | 什麼都不做 | §7.4 Reports「It is `taken` when the token's generation is current and its `seq` is above the acknowledged one (an acknowledgement of an earlier generation counting as none)」 |
 
-表下：一個 `done` 同時符合 r3（`seq` 較低）與 r4（從沒被放行）時，**規格未定**回 `ignored` 還是
-`refused`；兩者都什麼都不變，平台今天照表的順序回 `ignored`（第一部分〈規格未定的地方〉第 2 項）。
+表下：一個 `done` 同時符合 r3（`seq` 較低）與 r4（從沒被放行）時回 `ignored`：「The platform judges a
+`done` in this order: the token's generation, then the acknowledged `seq`, then the write let through; so a
+`done` of a lower `seq` whose write was never let through is `ignored`, not `refused`.」（§7.4 Reports，
+#433）。所以 SDK 的 `done` 不把它當作被拒的項目回傳。
 
 **`report` 的結果：`skipped`**
 
@@ -656,18 +658,18 @@ router 先檢查呼叫者與 restore，再檢查 body）；body 不是 JSON 時�
 | `steady` | 沒有進行中的宣告 | 本文的標籤 |
 | `reset pending` | summary 的 `reset_pending` 大於 0：上次 Reset 時已經存在的紀錄，還有沒 ack 的 | 本文的標籤（規格：`reset_pending`） |
 | `raising` | summary 的 `raising` 大於 0：Redo 或 Knowledge Profile 變更還沒走到的文件（走到之前也算紀錄不會變的文件） | 規格的 `raising` |
-| `redo owed` | `raising` 為 0，`owed.redo` 大於 0 | 本文的標籤（規格：`owed.redo`） |
+| `redo pending` | `raising` 為 0，`redo_pending` 大於 0：上次 Redo 走到、之後還沒 ack 的紀錄，不論以哪種 `kind` 交付 | 本文的標籤（規格：`redo_pending`） |
 | `restore not applied` | `KP_HANDOFF_DECLARATIONS` 的 `restore` 高於資料庫記下已套用的編號 | 本文的標籤 |
 | `retired` | 紀錄已移除 | 本文的標籤 |
 
 | # | 從 | 事件 | 到 | 平台回答或顯示 | 規格 |
 |---|---|---|---|---|---|
-| d1 | `steady`、`raising` 或 `redo owed` | Reset 套用（`number` 較高） | `reset pending` | `200` `{"applied": true, "records"}`；summary 的 `declarations.reset` 是這個編號，`reset_pending` 大於 0 | §7.4 Declarations「so the whole projection counts as reset at once and no judgment sees it half done」 |
+| d1 | `steady`、`raising` 或 `redo pending` | Reset 套用（`number` 較高） | `reset pending` | `200` `{"applied": true, "records"}`；summary 的 `declarations.reset` 是這個編號，`reset_pending` 大於 0 | §7.4 Declarations「so the whole projection counts as reset at once and no judgment sees it half done」 |
 | d2 | `reset pending` | 再一次 Reset 套用 | `reset pending` | 同 d1 | §7.4 The record「a fresh random value minted by each Reset」 |
 | d3 | `reset pending` | Reset 時已經存在的每筆紀錄都在新 generation 下 ack 了（`reset_pending` 為 0）；從備份還原的團隊此時重新開放查詢端 | `steady` | summary 的 `reset_pending` 為 0 | §7.4 Declarations「reopens the query side when `reset_pending` (below) is 0」 |
 | d4 | `steady` | Redo 套用 | `raising` | `200` `{"applied": true, "records"}`；summary 的 `raising` 大於 0 | §7.4 The record「A change that fans out, a Knowledge Profile change or a declared redo, is recorded first」 |
-| d5 | `raising` | `declare` 走完每份文件 | `redo owed` | summary 的 `raising` 為 0，`owed.redo` 大於 0 | §7.4 Declarations「the Documents a recorded Knowledge Profile change or redo has not reached yet」 |
-| d6 | `redo owed` | 每個 `redo` 交付都有了答案（`owed.redo` 為 0） | `steady` | summary 的 `owed.redo` 為 0；切換到新副本之前見〈規格未定的地方〉第 4 項 | §7.4 Declarations「a team that changes over waits for `raising` and `owed.redo` to be 0」 |
+| d5 | `raising` | `declare` 走完每份文件 | `redo pending` | summary 的 `raising` 為 0，`redo_pending` 大於 0 | §7.4 Declarations「the Documents a recorded Knowledge Profile change or redo has not reached yet」 |
+| d6 | `redo pending` | Redo 走到的每筆紀錄都 ack 了（`redo_pending` 為 0） | `steady` | summary 的 `redo_pending` 為 0；換到新副本的團隊此時切換 | §7.4 Declarations「a team that changes over to the copy a redo fills waits for `raising` and `redo_pending` to be 0」 |
 | d7 | 任何 | 宣告的 `number` 等於上一次套用的，或較低 | 不變 | 等於：`200`，`applied` 為 false；較低：`409` `DECLARATION_STALE` | §7.4 Declarations「A lower number is `409` `DECLARATION_STALE` and changes nothing.」 |
 | d8 | 任何（除 `retired`） | 平台維運把 `restore` 提高到資料庫已套用的編號之上（資料庫還原的 runbook） | `restore not applied` | `/handoff/v1/` 回 `503` `UNAVAILABLE`；`enforce` 不判定 | §7.4 Declarations「the runbook raises the number before any `api` pod serves on the restored database」 |
 | d9 | `restore not applied` | CronJob `kp-admission declare` 套用它 | `reset pending` | CronJob 印出 `{"kind", "number", "applied", "records"}`；`restore` 不再高於已套用的編號，`503` 的條件不再成立 | §7.4 Declarations「The CronJob `kp-admission declare` applies it every minute」 |
@@ -690,18 +692,18 @@ stateDiagram-v2
   state "steady" as steady
   state "reset pending" as resetpending
   state "raising" as raising
-  state "redo owed" as redoowed
+  state "redo pending" as redopending
   state "restore not applied" as restore
   state "retired" as retired
   [*] --> steady
   steady --> resetpending : d1
   raising --> resetpending : d1
-  redoowed --> resetpending : d1
+  redopending --> resetpending : d1
   resetpending --> resetpending : d2
   resetpending --> steady : d3
   steady --> raising : d4
-  raising --> redoowed : d5
-  redoowed --> steady : d6
+  raising --> redopending : d5
+  redopending --> steady : d6
   steady --> steady : d7 d11
   steady --> restore : d8
   resetpending --> restore : d8
@@ -1081,7 +1083,8 @@ owner abandons the write」。`Confirmation.time_left()` 在呼叫的當下算�
    不檢查頁上有哪些文件；做法由你決定。範例的做法：同一個 Resource 的變更一次只跑一個，移除排在正在
    跑的那次生成之後，生成用的是開始時的內容。複製時要守住：同一個 Resource 同一時間最多一個變更（一次
    生成或一個移除）（下面〈以 Resource 為單位、湊批後生成多頁〉）。
-7. **讀內容時遇到 `410` 或 `503` `CONTENT_MISSING`，回報 `failed`**（G2）。
+7. **讀內容失敗，重試用完之後回報 `failed`，原因用那個 `PlatformError` 的 `reason`**，包括沒有得到回答
+   的 `UNREACHABLE`（§7.4 Reports，G2）。
 8. **儲存從備份還原之後宣告 Reset；程式錯誤讓 ack 不實時，修好程式再宣告 Reset**（B3′、F8）。
 9. **看被拒的回報。** 回報的回傳值不是空的，就是程式有錯或回報被較新的寫入超過。SDK 把每一項記成
    WARNING log，紀錄仍然欠著、會再交，所以兩個範例不讀這個回傳值；看 log 就夠了，它一再出現表示程式有錯。
@@ -1102,9 +1105,11 @@ owner abandons the write」。`Confirmation.time_left()` 在呼叫的當下算�
   `INVALID_ARGUMENT`。`applied` 為假表示這個整數已經套用了，可能是這次、也可能是先前送出的同一個：看
   `get_summary().declarations`。
 - `get_summary()` 不改任何東西，回傳 `Summary`：`owed`（各 `kind` 欠著的紀錄數）、`raising`、
-  `reset_pending`、`redo_count`（現在宣告 Redo 會影響的筆數）、`declarations`（`reset` 與 `redo` 上次
+  `reset_pending`、`redo_pending`（上次 Redo 走到、還沒 ack 的紀錄數）、`redo_count`（現在宣告 Redo 會影響的筆數）、`declarations`（`reset` 與 `redo` 上次
   套用的整數）與 `registration`（登記的 `wait_s`、`removal_wait_s`、`write_window_s`）。Redo 之前先看 `redo_count`；從備份還原後，確認 `declarations.reset` 是你的整數，
-  等 `reset_pending` 歸零再開放查詢端（第一部分〈兩個宣告〉）。
+  等 `reset_pending` 歸零再開放查詢端；換到 Redo 補齊的新副本時，等 `raising` 與 `redo_pending` 歸零（第一部分〈兩個宣告〉）。
+  api 的 summary 沒有 `redo_pending`（比這個 SDK 舊的 api）時，`HandoffClient.get_summary()` 丟
+  `RuntimeError`，不把它當作 0。
 
 ### 一份文件一筆
 
@@ -1134,6 +1139,10 @@ owner abandons the write」。`Confirmation.time_left()` 在呼叫的當下算�
             written = await asyncio.to_thread(self.index.put, work.uid, entry, c)
             await self.report([work], written)
 ```
+
+`content()` 丟出的 `PlatformError` 換成帶著它的 `reason` 的 `ApplicationError` 再丟：Temporal 照樣重試，
+重試用完時 workflow 呼叫 `give_up`，回報 `failed`，原因是那個 `reason`；其他失敗的原因是 `STEP_FAILED`
+（§7.4 Reports）。
 
 `Index.put` 代表你的儲存的寫入：它收下 `Confirmation`，在交易開始時讀 `time_left()` 當作這次寫入的時間上限（〈寫入的期限〉），
 不足 1 秒就什麼都不寫、回傳 `False`，owner 這時回報 `failed`（`WRITE_WINDOW_PASSED`）。儲存的讀與寫都在
@@ -1181,7 +1190,7 @@ r1 移到 r2，r1 已放行的寫入晚於 r2 的寫入落地，就蓋掉 r2 的
 這次回報 `failed`，原因 `RUN_CHANGED`，留給下一次生成。一次發布寫進好幾份文件，期限取它們最短的 `time_left()`，由儲存在交易開始時讀；不足
 1 秒就整次不發布，那幾份回報 `failed`（`WRITE_WINDOW_PASSED`）。移除也一樣：頁先從去掉那份文件的內容
 生成，再 `confirm`、再寫。範例對讀內容失敗（`PlatformError`）回報
-`failed`，符合 G2；內容讀取回 `410` 時 target 已經變了，那個 `failed` 會被 `ignored`（規格 §5.9 的表）。
+`failed`，原因是那個錯誤的 `reason`（§7.4 Reports，G2）；內容讀取回 `410` 時 target 已經變了，那個 `failed` 會被 `ignored`（規格 §5.9 的表）。
 
 第二次生成在第一次 `confirm` 開的 write window 裡跑：window 開著時平台不交那幾份文件的移除，它們的移除
 這段時間在等。第二次生成結束時只剩不到 1 秒的話，第二次 `confirm` 沒有一份回 `write`（剩 0 秒的 `write`
@@ -1293,6 +1302,7 @@ def platform(clock: Clock) -> FakePlatform:
 | `Row.stage`、`Row.progress` | 列的 `details`：`stage` 與 `progress` | 無 |
 | `Row.reason` | 列的 `error`（錯誤區塊） | fake 只存一個字串 |
 | fake 對不存在的版本丟 `PlatformError(503, "CONTENT_MISSING")` | §5.9：不存在的版本是 `404` `REVISION_NOT_FOUND` | 錯誤碼不同 |
+| `FakePlatform.lose(uid, canonical_revision_id)` | storage 遺失了那一版的內容：§5.9 的 `503` `CONTENT_MISSING` | 只是測試的驅動；之後那一版的 `content()` 與 `artifact()` 丟 `PlatformError(503, "CONTENT_MISSING")` |
 
 ### `FakePlatform` 的行為與規格的差異
 
@@ -1304,7 +1314,7 @@ def platform(clock: Clock) -> FakePlatform:
 | 2 | Reset 之後，已經移除的文件的列在移除再被 ack 之前顯示 `waiting` | G1：「so a Reset changes no row」；已顯示 `deleted` 的文件仍是 `deleted`（F5） |
 | 3 | `declare_redo` 之後 `redo` 交付立刻出現，`get_summary()` 的 `raising` 永遠是 0 | Redo 之後，`redo` 交付要等 CronJob `kp-admission declare` 逐份文件 raise 過才出現（§7.4 The record）：等 `get_summary()` 的 `raising` 歸零。`raising` 也算 Knowledge Profile 的變更還沒走到的文件，包括 Knowledge Profile 指名這個 projection 之後、第一次 `declare` 之前 Source 的每份文件 |
 | 4 | 不是它交出的 token 丟 `PlatformError(400, "INVALID_ARGUMENT")` | 簽章不符或別的 projection 的 token，整個呼叫 `400`（§7.4 Offers） |
-| 5 | 已刪除的版本照樣讀得到內容；不存在的版本丟 `PlatformError(503, "CONTENT_MISSING")` | 已刪除的版本 `410`，不存在的 `404`（§5.9）：owner 讀內容失敗的那條路在 fake 上跑不到 |
+| 5 | 已刪除的版本照樣讀得到內容；不存在的版本丟 `PlatformError(503, "CONTENT_MISSING")` | 已刪除的版本 `410`，不存在的 `404`（§5.9）。內容遺失（`503` `CONTENT_MISSING`）的那條路用 `lose()` 在 fake 上跑得到；`410` 與 `404` 的跑不到 |
 
 ### 現況：今天能跑什麼，什麼在等哪張票
 
