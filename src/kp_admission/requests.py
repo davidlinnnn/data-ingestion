@@ -11,7 +11,7 @@ from psycopg import AsyncConnection
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, Field, StrictInt
 
-from kp_admission import adoption, handoff
+from kp_admission import adoption, handoff, shown
 
 _INSERT = """
 INSERT INTO request (request_id, tenant_id, kind, document_uid, source_revision_id, state,
@@ -110,6 +110,17 @@ UPDATE document SET current_source_revision_id = %(srv)s, current_canonical_revi
 WHERE document_uid = %(uid)s
 """
 
+# The projections the Source's Knowledge Profile requires at canonical success: a request's rows
+# (§5.5). [] when it requires none.
+_REQUIRED = """
+UPDATE request SET projections = coalesce((
+    SELECT jsonb_agg(jsonb_build_object('projection', u.p) ORDER BY u.n)
+    FROM document d JOIN source s USING (tenant_id, source_id),
+         unnest(s.projections) WITH ORDINALITY AS u(p, n)
+    WHERE d.document_uid = %(uid)s), '[]')
+WHERE request_id = %(request_id)s
+"""
+
 ERROR_DOMAIN = "admission.knowledge-platform"
 
 # A request of a version withdrawn before it ended (#57 B6): no run of it is accepted, so it ends
@@ -166,7 +177,8 @@ async def record_outcome(
     Source Revision becomes accepted, and it becomes the Document's current one, with a
     current_revision_changed event and its handoff records raised (§7.4; `bulk` for a platform
     refresh), when it is of a newer Source Revision or, of the same one, under a higher adoption
-    sequence."""
+    sequence. A success also records the projections the Source requires, and settles the
+    Document's requests whose rows are all final (§5.5): at once when it requires none."""
     async with conn.transaction():
         await lock_document(conn, request_id)
         ended = await (
@@ -182,6 +194,8 @@ async def record_outcome(
             await _accept(
                 conn, request_id, initiator, srv, uid, adopted_version, adoption_sequence, candidate
             )
+            await conn.execute(_REQUIRED, {"uid": uid, "request_id": request_id})
+            await shown.settle(conn, uid, datetime.now(UTC), "canonical_end")
     return True
 
 

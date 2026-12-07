@@ -716,7 +716,8 @@ async def report(
     `REMOVAL_NOT_SKIPPABLE`. `failed` is taken from the current offer's token only and puts
     the next offer off by the retry interval. A refused or ignored item changes nothing. Also
     returns the Documents whose readiness the caller recomputes after the commit (§7.4
-    Readiness changes): those of each `done` taken or ignored."""
+    Readiness changes): those of each `done` or `skipped` taken or ignored (a skip settles a
+    request, §5.5)."""
     projection = pipeline.track
     tokens = await _tokens(conn, projection, [i.token for i in items])
     results: list[Result] = []
@@ -729,7 +730,7 @@ async def report(
             result = _report(r, t, item, current, now)
             results.append(result)
             # An ignored `done` is also a resend whose first answer was lost (§7.4).
-            if r is not None and item.outcome == "done" and result.result != "refused":
+            if r is not None and item.outcome != "failed" and result.result != "refused":
                 recompute.add(r["document_uid"])
             reason = result.reason or (item.error.reason if item.error else None)
             logged.append(_item(r, t, result.result, reason))
@@ -901,7 +902,8 @@ async def rows(
     found: dict[str, Record] = {}
     for record in records:
         r = dict(record)
-        _rewrite(r, current[r["projection"]], now)
+        if (projection := current.get(r["projection"])) is not None:  # else no Reset is known
+            _rewrite(r, projection, now)
         _expire(r, now)
         found[r["projection"]] = r
     crvs = {

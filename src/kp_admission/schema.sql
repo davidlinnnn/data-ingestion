@@ -89,6 +89,13 @@ CREATE TABLE request (
     attempt_id         text,
     last_report        jsonb,  -- the current attempt's last status report taken
     reported_at        timestamptz,  -- when it was taken
+    -- What a Source is shown once it is final (§5.5), and when: NULL before, and for a request
+    -- that ended before #332, which shows its stored state and terminal_at.
+    final_state        text CHECK (final_state IN ('succeeded', 'failed', 'cancelled')),
+    final_at           timestamptz,
+    -- The required projections, [{"projection": p}], from canonical success; the rows as shown
+    -- once final. NULL: not recorded; []: the Source required none.
+    projections        jsonb,
     CHECK (
         (kind = 'process' AND state IN ('queued', 'processing', 'succeeded', 'failed')
          AND source_revision_id IS NOT NULL AND adopted_version IS NOT NULL
@@ -96,6 +103,11 @@ CREATE TABLE request (
         OR (kind = 'delete' AND state IN ('received', 'applied', 'enforced'))
     )
 );
+
+-- The requests waiting for their projections, for the scan's settling pass (§5.5, #332).
+CREATE INDEX request_unsettled ON request (document_uid)
+    WHERE kind = 'process' AND state = 'succeeded' AND final_state IS NULL
+      AND projections IS NOT NULL;
 
 -- At most one process request in queued or processing per Source Revision (Q9.7a).
 CREATE UNIQUE INDEX request_one_active ON request (document_uid, source_revision_id)

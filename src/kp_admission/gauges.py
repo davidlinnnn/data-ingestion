@@ -46,6 +46,12 @@ _SPECS = (
         ("reason",),
     ),
     (
+        "kp_admission_requests_settled_by_scan",
+        "process requests the scan's last run settled, by Source: a recompute after a report or"
+        " a Knowledge Profile change did not run (#332)",
+        ("source_id",),
+    ),
+    (
         "kp_admission_job_last_run_timestamp_seconds",
         "when each admission CronJob (enforce, scan, declare) last finished a run, Unix time",
         ("job",),

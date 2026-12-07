@@ -1,0 +1,343 @@
+"""The request a Source sees (#332, admission spec §5.5, §7.2): the state and phase it is shown,
+derived from the stored state, the projections' rows read from the handoff records, and settling:
+the shown state recorded once every row is final. The projections' workers call the /handoff/v1/
+routes; the Source reads its request."""
+
+import asyncio
+import logging
+from datetime import UTC, datetime, timedelta
+from typing import Any
+
+import pytest
+from prometheus_client import REGISTRY
+
+from kp_admission import handoff, handoff_declare, scan, status
+from kp_admission.requests import record_outcome
+from kp_admission.shown import PLATFORM_FAILURE
+from tests.admission import test_readiness
+from tests.admission.support import PIPELINES, candidate, request
+from tests.admission.test_handoff import ERROR as SKIP
+from tests.admission.test_handoff import accept
+from tests.admission.test_readiness import finalized, profile, worked
+from tests.admission.test_status import document
+
+pytestmark = pytest.mark.docker
+
+api = test_readiness.api  # the fixture: the Source s1 and each projection, by token
+ENDED = datetime(2026, 11, 19, 8, 3, tzinfo=UTC)  # canonical processing's end, as reported
+
+
+async def succeeded(conn, uid: str, srv: str, initiator: str = "source") -> str:
+    """A request of `srv` whose canonical processing succeeded with its own candidate."""
+    request_id, _ = await request(conn, uid, srv, initiator=initiator)
+    assert await record_outcome(
+        conn, request_id, "succeeded", None, ENDED, candidate(uid, request_id)
+    )
+    return request_id
+
+
+async def shown(api, request_id: str) -> dict[str, Any]:
+    async with api("s1") as source:
+        response = await source.get(f"/v1/requests/{request_id}")
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+def waiting(projection: str) -> dict[str, Any]:
+    return {"projection": projection, "state": "waiting", "error": None, "details": None}
+
+
+async def test_after_canonical_success_the_request_waits_in_the_projections_phase(api, conn):
+    """A1: one waiting row per projection the profile requires; the stored state stays."""
+    await profile(conn, "retrieval", "wiki")
+    request_id = await succeeded(conn, *await document(conn))
+
+    body = await shown(api, request_id)
+
+    assert (body["state"], body["phase"], body["terminal_at"]) == (
+        "processing", "projections", None
+    )  # fmt: skip
+    assert body["projections"] == [waiting("retrieval"), waiting("wiki")]
+    cursor = await conn.execute("SELECT state FROM request WHERE request_id = %s", (request_id,))
+    assert await cursor.fetchone() == ("succeeded",)
+
+
+def served(projection: str) -> dict[str, Any]:
+    return {"projection": projection, "state": "served", "error": None, "details": None}
+
+
+async def test_the_request_settles_when_every_row_is_final_and_then_changes_no_more(api, conn):
+    """A2: each required projection's done for R settles the request at that moment; what the
+    projections do afterwards shows on the Document, not on the request."""
+    await profile(conn, "retrieval", "wiki")
+    uid, srv = await document(conn)
+    request_id = await succeeded(conn, uid, srv)
+    await worked(api, "retrieval")
+    one = await shown(api, request_id)
+    before = datetime.now(UTC)
+    await worked(api, "wiki")
+    after = datetime.now(UTC)
+    settled = await shown(api, request_id)
+
+    await accept(conn, uid, await finalized(conn, uid))
+    await worked(api, "retrieval", "skipped")
+
+    assert (one["state"], one["projections"]) == (
+        "processing",
+        [served("retrieval"), waiting("wiki")],
+    )
+    assert (settled["state"], settled["phase"]) == ("succeeded", None)
+    assert settled["projections"] == [served("retrieval"), served("wiki")]
+    assert before <= datetime.fromisoformat(settled["terminal_at"]) <= after
+    assert await shown(api, request_id) == settled
+
+
+def skipped(projection: str, occurred_at: str) -> dict[str, Any]:
+    """The row of a skip of test_handoff_api's ERROR: no cause, so the platform's message."""
+    error = {"domain": "wiki.example", "reason": "TOO_LONG", "message": PLATFORM_FAILURE,
+             "retryable": False, "metadata": {}, "occurred_at": occurred_at}  # fmt: skip
+    return {"projection": projection, "state": "skipped", "error": error, "details": None}
+
+
+async def test_one_skipped_and_one_served_settle_and_so_do_two_skipped(api, conn):
+    """A3: a skip is final; all rows skipped is succeeded, each row saying why."""
+    await profile(conn, "retrieval", "wiki")
+    one = await succeeded(conn, *await document(conn, "A"))
+    await worked(api, "retrieval")
+    before = datetime.now(UTC)
+    await worked(api, "wiki", "skipped")
+    one_shown = await shown(api, one)
+    both = await succeeded(conn, *await document(conn, "B"))
+    await worked(api, "retrieval", "skipped")
+    await worked(api, "wiki", "skipped")
+    both_shown = await shown(api, both)
+
+    assert one_shown["state"] == "succeeded"
+    [retrieval, wiki] = one_shown["projections"]
+    assert retrieval == served("retrieval")
+    assert wiki == skipped("wiki", wiki["error"]["occurred_at"])
+    assert datetime.fromisoformat(wiki["error"]["occurred_at"]) >= before
+    assert both_shown["state"] == "succeeded"
+    assert [r["state"] for r in both_shown["projections"]] == ["skipped", "skipped"]
+
+
+async def test_with_no_required_projection_canonical_success_settles_the_request(api, conn):
+    """A4: in the transaction that records canonical success (report intake and the reconciler
+    both record it so; test_reconciler has the reconciler's run)."""
+    before = datetime.now(UTC)
+    request_id = await succeeded(conn, *await document(conn))
+    body = await shown(api, request_id)
+
+    assert (body["state"], body["phase"], body["projections"]) == ("succeeded", None, [])
+    assert before <= datetime.fromisoformat(body["terminal_at"]) <= datetime.now(UTC)
+
+
+async def test_a_platform_refresh_of_a_served_revision_settles_at_canonical_end(api, conn):
+    """A14: its rows follow the same rules, so a projection serving R is served from the start."""
+    await profile(conn, "retrieval")
+    uid, srv = await document(conn)
+    await succeeded(conn, uid, srv)
+    await worked(api, "retrieval")
+    refresh = await succeeded(conn, uid, srv, initiator="platform")
+
+    body = await shown(api, refresh)
+    assert (body["state"], body["projections"]) == ("succeeded", [served("retrieval")])
+
+
+async def test_the_scan_settles_a_request_its_recompute_missed(api, conn):
+    """A5: a skip whose recompute did not run leaves readiness as it is, so the readiness pass
+    does not touch the Document; the scan's own pass settles the request, and counts it. A GET
+    never settles (it writes nothing)."""
+    await profile(conn, "retrieval")
+    uid, srv = await document(conn)
+    request_id = await succeeded(conn, uid, srv)
+    now = datetime.now(UTC)
+    [offer] = await handoff.take(conn, PIPELINES["retrieval"], 10, now)
+    item = handoff.ReportItem(token=offer.token, outcome="skipped", error=SKIP)
+    await handoff.report(conn, PIPELINES["retrieval"], [item], now)  # and no recompute
+    missed = await shown(api, request_id)
+
+    await scan.run(conn, datetime.now(UTC))
+
+    assert missed["state"] == "processing"
+    assert [r["state"] for r in missed["projections"]] == ["skipped"]
+    assert (await shown(api, request_id))["state"] == "succeeded"
+    cursor = await conn.execute(
+        "SELECT label, value FROM job_gauge WHERE name = 'kp_admission_requests_settled_by_scan'"
+    )
+    assert await cursor.fetchall() == [("s1", 1.0)]
+
+
+async def test_a_failed_row_shows_only_what_a_source_may_read_and_the_request_waits(api, conn):
+    """A8, A12: a failure keeps the request processing; of the report's error block a Source
+    reads domain, reason, retryable, metadata.cause and the platform's time of the report, and
+    the reporter's message only when the cause is the source."""
+    await profile(conn, "retrieval", "wiki")
+    request_id = await succeeded(conn, *await document(conn))
+    reported = datetime.now(UTC)
+    for pipeline, cause in ((PIPELINES["retrieval"], "source"), (PIPELINES["wiki"], "platform")):
+        [offer] = await handoff.take(conn, pipeline, 10, reported)
+        error = handoff.ErrorBlock(
+            domain=pipeline.track, reason="BAD_TABLE", message="row 3: s3cr3t", retryable=True,
+            metadata={"cause": cause, "category": "x"}, support_ref="run/7",
+            occurred_at="2026-01-01T00:00:00Z",
+        )  # fmt: skip
+        item = handoff.ReportItem(token=offer.token, outcome="failed", error=error)
+        [[result], _] = await handoff.report(conn, pipeline, [item], reported)
+        assert result.result == "taken"
+
+    body = await shown(api, request_id)
+
+    assert (body["state"], body["phase"]) == ("processing", "projections")
+    at = reported.isoformat().replace("+00:00", "Z")
+    assert [r["error"] for r in body["projections"]] == [
+        {"domain": "retrieval", "reason": "BAD_TABLE", "message": "row 3: s3cr3t",
+         "retryable": True, "metadata": {"cause": "source"}, "occurred_at": at},
+        {"domain": "wiki", "reason": "BAD_TABLE", "message": PLATFORM_FAILURE,
+         "retryable": True, "metadata": {"cause": "platform"}, "occurred_at": at},
+    ]  # fmt: skip
+    assert [r["state"] for r in body["projections"]] == ["failed", "failed"]
+
+
+async def test_a_silent_offer_shows_progress_stalled_on_a_waiting_row(api, conn):
+    """A6: the offer's wait passed with no report; the error's time is the deadline that passed
+    (§7.2). A projection that never takes shows no error."""
+    await profile(conn, "retrieval", "wiki")
+    request_id = await succeeded(conn, *await document(conn))
+    brief = PIPELINES["retrieval"].model_copy(update={"wait_s": 1})
+    taken = datetime.now(UTC)
+    assert len(await handoff.take(conn, brief, 10, taken)) == 1
+    await asyncio.sleep(1.2)
+
+    [retrieval, wiki] = (await shown(api, request_id))["projections"]
+
+    due = taken + timedelta(seconds=1)
+    assert retrieval["state"] == "waiting"
+    assert retrieval["error"] == {
+        "domain": "admission.knowledge-platform", "reason": "PROGRESS_STALLED",
+        "message": "Not finished within the time limit; the platform owner is alerted.",
+        "retryable": False, "metadata": {"cause": "platform"},
+        "occurred_at": due.isoformat().replace("+00:00", "Z"),
+    }  # fmt: skip
+    assert wiki == waiting("wiki")
+
+
+async def test_a_later_revision_served_settles_the_earlier_request(api, conn):
+    """A13: a projection that never wrote R settles R's request when it serves a later one."""
+    await profile(conn, "retrieval")
+    uid, first = await document(conn)
+    earlier = await succeeded(conn, uid, first)
+    later = await succeeded(conn, uid, await finalized(conn, uid))
+    await worked(api, "retrieval")  # one offer: the current target, version 2
+
+    for request_id in (earlier, later):
+        body = await shown(api, request_id)
+        assert (body["state"], body["projections"]) == ("succeeded", [served("retrieval")])
+
+
+async def test_a_request_that_ended_before_shows_what_it_showed(api, conn):
+    """A11: no projections recorded: its stored state and terminal_at, and no rows."""
+    await profile(conn, "retrieval")
+    uid, srv = await document(conn)
+    ended = {}
+    for state in ("succeeded", "failed"):
+        request_id, _ = await request(conn, uid, srv)
+        await conn.execute(  # as the image before #332 ended it
+            "UPDATE request SET state = %s, terminal_at = %s WHERE request_id = %s",
+            (state, ENDED, request_id),
+        )
+        ended[state] = await shown(api, request_id)
+
+    for state, body in ended.items():
+        assert (body["state"], body["phase"], body["projections"]) == (state, None, [])
+        assert body["terminal_at"] == "2026-11-19T08:03:00Z"
+
+
+async def test_retried_by_names_the_next_request_of_the_revision_and_source_version(api, conn):
+    """A17: the next process request of the Source Revision that is not a platform refresh."""
+    uid, srv = await document(conn)
+    first, _ = await request(conn, uid, srv)
+    await record_outcome(conn, first, "failed", {"reason": "X"}, ENDED)
+    alone = await shown(api, first)
+    refresh, _ = await request(conn, uid, srv, initiator="platform")
+    await record_outcome(conn, refresh, "failed", {"reason": "X"}, ENDED)
+    after_refresh = await shown(api, first)
+    retry, created = await request(conn, uid, srv, retry_of=first)
+    assert created
+
+    assert (alone["retried_by"], alone["source_version"]) == (None, "1")
+    assert after_refresh["retried_by"] is None
+    assert (await shown(api, first))["retried_by"] == retry
+    assert (await shown(api, retry))["retried_by"] is None
+
+
+async def test_a_request_expires_30_days_after_it_is_shown_final(api, conn):
+    """§11: from the final time; a request waiting for projections never expires."""
+    await profile(conn, "retrieval")
+    uid, srv = await document(conn)
+    waits = await succeeded(conn, uid, srv)
+    await conn.execute("UPDATE request SET terminal_at = now() - interval '31 days'")
+    async with api("s1") as source:
+        assert (await source.get(f"/v1/requests/{waits}")).status_code == 200
+        await worked(api, "retrieval")
+        assert (await source.get(f"/v1/requests/{waits}")).status_code == 200
+        await conn.execute("UPDATE request SET final_at = now() - interval '31 days'")
+        assert (await source.get(f"/v1/requests/{waits}")).status_code == 404
+
+
+async def test_a_reset_changes_no_row_and_settles_nothing(api, conn):
+    """A9 and §7.4 (O5, ruled 2026-12-07): no recompute follows a Reset, because a Reset changes
+    no row: a served row stays served and a failed one failed, and the request keeps waiting
+    when a recompute runs anyway. (A retirement is refused while a Knowledge Profile names the
+    projection: test_handoff_declare's test_retirement_waits_while_a_profile_names_it_then_
+    removes_the_records, so it removes no record a row reads.)"""
+    await profile(conn, "retrieval", "wiki")
+    uid, srv = await document(conn)
+    request_id = await succeeded(conn, uid, srv)
+    await worked(api, "retrieval")
+    await worked(api, "wiki", "failed")
+    before = await shown(api, request_id)
+
+    for projection in ("retrieval", "wiki"):
+        await handoff_declare.reset(conn, projection, 1, datetime.now(UTC))
+    await status.refresh(conn, [uid])
+    after = await shown(api, request_id)
+
+    assert [r["state"] for r in before["projections"]] == ["served", "failed"]
+    assert (after["state"], after["projections"]) == ("processing", before["projections"])
+
+
+async def test_a_request_waiting_for_projections_is_not_active(api, conn):
+    """A18: the stored state is succeeded, so a new request of the same Source Revision (a
+    resend, the scan's rerun) is made as before #332."""
+    await profile(conn, "retrieval")
+    uid, srv = await document(conn)
+    waits = await succeeded(conn, uid, srv)
+
+    again, created = await request(conn, uid, srv)
+
+    assert (await shown(api, waits))["phase"] == "projections"
+    assert created and again != waits
+
+
+def finals(point: str) -> float:
+    labels = {"state": "succeeded", "point": point}
+    return REGISTRY.get_sample_value("kp_admission_requests_final_total", labels) or 0.0
+
+
+async def test_settling_is_counted_and_logged_by_where_it_ran(api, conn, caplog):
+    """For #78: kp_admission_requests_final_total by state and point, and a `request final`
+    line with the rows counted by state."""
+    before = {p: finals(p) for p in ("canonical_end", "recompute")}
+    await succeeded(conn, *await document(conn, "A"))
+    await profile(conn, "retrieval")
+    request_id = await succeeded(conn, *await document(conn, "B"))
+    with caplog.at_level(logging.INFO, logger="kp_admission.shown"):
+        await worked(api, "retrieval")
+
+    assert {p: finals(p) - n for p, n in before.items()} == {"canonical_end": 1, "recompute": 1}
+    [line] = [r for r in caplog.records if r.getMessage() == "request final"]
+    assert line.correlation == {  # type: ignore[attr-defined]
+        "request_id": request_id, "document_uid": "doc_s1_B", "state": "succeeded",
+        "point": "recompute", "rows": {"served": 1},
+    }  # fmt: skip

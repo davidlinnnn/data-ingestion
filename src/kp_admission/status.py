@@ -9,22 +9,32 @@ from typing import Any, Literal
 from psycopg import AsyncConnection
 from psycopg.rows import dict_row
 
-from kp_admission import adoption, handoff
+from kp_admission import adoption, handoff, shown
 from kp_admission.reports import Pipeline, details
 from kp_admission.resources import source_and_key
+from kp_admission.shown import PLATFORM_FAILURE
 
 Readiness = Literal["deleted", "withdrawn", "not_ready", "ready_stale", "ready"]
-# A platform failure's message can be an exception's text, which a Source does not see.
-PLATFORM_FAILURE = "Processing failed for a platform reason; the platform owner is alerted."
 PAGE = 500  # Documents per page of a refresh fan-out
+__all__ = ["PLATFORM_FAILURE"]
 
 _REQUEST = """
 SELECT r.request_id, r.kind, r.state, d.document_id, r.document_uid, r.source_revision_id,
        r.initiator, r.retry_of, r.batch_id, r.created_at, r.updated_at, r.terminal_at, r.error,
-       r.trace_id, r.last_report
+       r.trace_id, r.last_report, r.final_state, r.final_at, r.projections,
+       coalesce(s.projections, '{}') AS required, v.source_version,
+       (SELECT n.request_id FROM request n
+        WHERE n.document_uid = r.document_uid AND n.source_revision_id = r.source_revision_id
+          AND n.kind = 'process' AND n.initiator <> 'platform'
+          AND (n.created_at, n.request_id) > (r.created_at, r.request_id)
+        ORDER BY n.created_at, n.request_id LIMIT 1) AS retried_by
 FROM request r JOIN document d ON d.document_uid = r.document_uid
+LEFT JOIN source s ON s.tenant_id = d.tenant_id AND s.source_id = d.source_id
+LEFT JOIN source_revision v ON v.source_revision_id = r.source_revision_id
 WHERE r.request_id = %s AND d.tenant_id = %s AND d.source_id = %s
   AND CASE WHEN r.kind = 'delete' THEN d.deleted_at > now() - interval '30 days'
+           WHEN r.final_at IS NOT NULL THEN r.final_at > now() - interval '30 days'
+           WHEN r.projections IS NOT NULL THEN true  -- waiting for projections
            ELSE r.terminal_at IS NULL OR r.terminal_at > now() - interval '30 days' END
 """
 
@@ -32,13 +42,26 @@ WHERE r.request_id = %s AND d.tenant_id = %s AND d.source_id = %s
 async def request(
     conn: AsyncConnection, tenant_id: str, source_id: str, request_id: str
 ) -> dict[str, Any] | None:
-    """The request (§5.5) when it is of one of the Source's Documents, until 30 days after its
-    terminal outcome (§11), a delete request until 30 days after the deletion was applied (§8);
-    an active process request never expires."""
+    """The request (§5.5) when it is of one of the Source's Documents, until 30 days after it is
+    shown final (§11; one that ended before #332, after its stored terminal_at), a delete request
+    until 30 days after the deletion was applied (§8); a process request not final never
+    expires. Reads only: a request whose rows are all final shows `processing` until a recompute
+    or the scan settles it."""
     cursor = conn.cursor(row_factory=dict_row)
     row = await (await cursor.execute(_REQUEST, (request_id, tenant_id, source_id))).fetchone()
     if row is None:
         return None
+    recorded, required = row.pop("projections"), row.pop("required")
+    final_state, final_at = row.pop("final_state"), row.pop("final_at")
+    row["state"], row["phase"] = shown.state(row["state"], final_state, recorded is not None)
+    if final_state or recorded is not None:  # else it ended before #332, or has not ended
+        row["terminal_at"] = final_at
+    row["projections"] = recorded if final_state else []
+    if row["phase"] == "projections":
+        row["projections"] = await shown.rows(
+            conn, row["document_uid"], row["source_revision_id"], recorded or [], required,
+            datetime.now(UTC),
+        )  # fmt: skip
     row["details"] = details(row.pop("last_report"))
     row["error"] = _shown(row["error"])
     return {k: _json(v) for k, v in row.items()}
@@ -180,8 +203,9 @@ async def refresh(conn: AsyncConnection, uids: Sequence[str]) -> int:
     """Records each Document's readiness and, when it changed, the moment: `since` (§5.6). Each
     in a transaction of its own, so a large fan-out holds no long transaction, and with the
     Document locked, so two refreshes of it record in the order they read. A report or state
-    change that can move a Document's readiness calls it after its own transaction. Returns how
-    many it changed."""
+    change that can move a Document's readiness calls it after its own transaction. It also
+    settles the Document's requests whose rows are all final (§5.5). Returns how many readiness
+    values it changed."""
     changed = 0
     for uid in uids:
         async with conn.transaction():
@@ -199,6 +223,7 @@ async def refresh(conn: AsyncConnection, uids: Sequence[str]) -> int:
                     " WHERE document_uid = %s",
                     (state, uid),
                 )
+            await shown.settle(conn, uid, datetime.now(UTC), "recompute")
     return changed
 
 

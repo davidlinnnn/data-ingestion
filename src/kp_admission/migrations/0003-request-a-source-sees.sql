@@ -1,7 +1,18 @@
--- What a request a Source sees reads (#332, admission spec §5.5, §7.4): on a handoff record, when
--- its last offer ended and when its last acknowledgement was taken, and a skip's own error. Apply
--- it before any pod runs the image that brings it; the image before it runs on it unchanged. It
--- can run again and changes nothing then.
+-- What a request a Source sees reads (#332, admission spec §3, §5.5, §7.4): on a request, the
+-- state it is shown once final, when, and its projections; on a handoff record, when its last
+-- offer ended and when its last acknowledgement was taken, and a skip's own error. Apply it before
+-- any pod runs the image that brings it; the image before it runs on it unchanged. It can run
+-- again and changes nothing then. A request that ended before it keeps all three NULL: it shows
+-- its stored state and terminal_at.
+
+ALTER TABLE request
+    ADD COLUMN IF NOT EXISTS final_state text
+        CHECK (final_state IN ('succeeded', 'failed', 'cancelled')),
+    ADD COLUMN IF NOT EXISTS final_at timestamptz,
+    ADD COLUMN IF NOT EXISTS projections jsonb;
+CREATE INDEX IF NOT EXISTS request_unsettled ON request (document_uid)
+    WHERE kind = 'process' AND state = 'succeeded' AND final_state IS NULL
+      AND projections IS NOT NULL;
 
 ALTER TABLE handoff_record
     ADD COLUMN IF NOT EXISTS last_end_at timestamptz,

@@ -1,0 +1,155 @@
+"""What a Source is shown of a `process` request (#332, admission spec §5.5, §7.2): its state and
+phase, derived from the stored state, and the projections' rows, read from the handoff records
+(handoff.rows). It imports only handoff, so requests can use it."""
+
+import logging
+from collections import Counter as Counts
+from collections.abc import Sequence
+from datetime import UTC, datetime
+from typing import Any
+
+from prometheus_client import Counter
+from psycopg import AsyncConnection
+from psycopg.rows import dict_row
+from psycopg.types.json import Jsonb
+
+from kp_admission import handoff
+
+# A platform failure's message can be an exception's text, which a Source does not see.
+PLATFORM_FAILURE = "Processing failed for a platform reason; the platform owner is alerted."
+STALLED = "Not finished within the time limit; the platform owner is alerted."
+ERROR_DOMAIN = "admission.knowledge-platform"  # requests.ERROR_DOMAIN; requests imports this
+
+final_total = Counter(
+    "kp_admission_requests_final_total",
+    "process requests whose shown state became final, by that state and where it was recorded",
+    ["state", "point"],
+)
+log = logging.getLogger(__name__)
+
+
+def state(stored: str, final_state: str | None, recorded: bool) -> tuple[str, str | None]:
+    """§5.5's table: (state, phase). `recorded`: the request's projections were recorded at its
+    canonical success; a request that ended before #332 has none and shows its stored state."""
+    if final_state:
+        return final_state, None
+    if stored == "processing":
+        return "processing", "canonical"
+    if stored == "succeeded" and recorded:
+        return "processing", "projections"
+    return stored, None
+
+
+async def rows(
+    conn: AsyncConnection,
+    document_uid: str,
+    source_revision_id: str,
+    recorded: Sequence[dict[str, Any]],
+    required: Sequence[str],
+    now: datetime,
+) -> list[dict[str, Any]]:
+    """The rows of a request not final yet: one per recorded projection the Source's Knowledge
+    Profile still requires, as a Source is shown them."""
+    names = [p["projection"] for p in recorded if p["projection"] in required]
+    facts = await handoff.rows(conn, document_uid, source_revision_id, names, now)
+    return [_row(f) for f in facts]
+
+
+def _row(f: handoff.RowFacts) -> dict[str, Any]:
+    error = None
+    if f.state in ("skipped", "failed"):
+        error = _error(f.error or {}, f.reported_at)
+    elif f.stalled_at:
+        error = {
+            "domain": ERROR_DOMAIN, "reason": "PROGRESS_STALLED", "message": STALLED,
+            "retryable": False, "metadata": {"cause": "platform"},
+            "occurred_at": _iso(f.stalled_at),
+        }  # fmt: skip
+    return {"projection": f.projection, "state": f.state, "error": error, "details": f.details}
+
+
+def _error(block: dict[str, Any], occurred_at: datetime | None) -> dict[str, Any]:
+    """The six fields of a projection's error block a Source may read (§5.5): the reporter's
+    message only when the cause is the source, and as `occurred_at` the platform's time."""
+    cause = (block.get("metadata") or {}).get("cause")
+    return {
+        "domain": block.get("domain"),
+        "reason": block.get("reason"),
+        "message": block.get("message") if cause == "source" else PLATFORM_FAILURE,
+        "retryable": block.get("retryable"),
+        "metadata": {"cause": cause} if cause else {},
+        "occurred_at": _iso(occurred_at),
+    }
+
+
+def _iso(at: datetime | None) -> str | None:
+    return at and at.astimezone(UTC).isoformat().replace("+00:00", "Z")
+
+
+# A request of the Document waiting for its projections; locked, after the Document (§3's order).
+_UNSETTLED = """
+SELECT r.request_id, r.source_revision_id, r.projections,
+       coalesce(s.projections, '{}') AS required
+FROM request r JOIN document d ON d.document_uid = r.document_uid
+LEFT JOIN source s ON s.tenant_id = d.tenant_id AND s.source_id = d.source_id
+WHERE r.document_uid = %s AND r.kind = 'process' AND r.state = 'succeeded'
+  AND r.final_state IS NULL AND r.projections IS NOT NULL
+ORDER BY r.request_id
+FOR UPDATE OF r
+"""
+
+
+async def settle(conn: AsyncConnection, document_uid: str, now: datetime, point: str) -> int:
+    """Settles each of the Document's requests waiting for projections whose rows are all final
+    (§5.5 Settling): records `succeeded`, `now` and the rows as shown, which change no more. The
+    caller holds the Document's lock, in its transaction. `point` names the caller, for the count
+    and the log. Returns how many it settled."""
+    cursor = conn.cursor(row_factory=dict_row)
+    settled = 0
+    for r in await (await cursor.execute(_UNSETTLED, (document_uid,))).fetchall():
+        shown = await rows(
+            conn, document_uid, r["source_revision_id"], r["projections"], r["required"], now
+        )
+        if any(row["state"] not in ("served", "skipped") for row in shown):
+            continue
+        await conn.execute(
+            "UPDATE request SET final_state = 'succeeded', final_at = %s, projections = %s,"
+            " updated_at = now() WHERE request_id = %s",
+            (now, Jsonb(shown), r["request_id"]),
+        )
+        settled += 1
+        final_total.labels("succeeded", point).inc()
+        log.info(
+            "request final",
+            extra={"correlation": {"request_id": r["request_id"], "document_uid": document_uid,
+                                   "state": "succeeded", "point": point,
+                                   "rows": dict(Counts(row["state"] for row in shown))}},
+        )  # fmt: skip
+    return settled
+
+
+PAGE = 500  # Documents per page of the scan's pass
+# The Documents with a request waiting for its projections (index request_unsettled).
+_MISSED = """
+SELECT DISTINCT r.document_uid, d.source_id
+FROM request r JOIN document d ON d.document_uid = r.document_uid
+WHERE r.kind = 'process' AND r.state = 'succeeded' AND r.final_state IS NULL
+  AND r.projections IS NOT NULL AND r.document_uid > %s
+ORDER BY r.document_uid LIMIT %s
+"""
+
+
+async def settle_missed(conn: AsyncConnection, now: datetime) -> Counts[str]:
+    """The scan's backstop for a recompute that did not run (§5.5, §9): settle for each Document
+    with a request waiting for projections, in a transaction of its own that locks the Document
+    first. Returns how many it settled, by Source."""
+    settled: Counts[str] = Counts()
+    after = ""
+    while page := await (await conn.execute(_MISSED, (after, PAGE))).fetchall():
+        after = page[-1][0]
+        for uid, source_id in page:
+            async with conn.transaction():
+                lock = "SELECT 1 FROM document WHERE document_uid = %s FOR UPDATE"
+                await conn.execute(lock, (uid,))
+                settled[source_id] += await settle(conn, uid, now, "scan")
+    return +settled

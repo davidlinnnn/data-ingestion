@@ -3,6 +3,7 @@ request and Document queries, readiness and attention, over the platform API wit
 database. A fake start stands in for Temporal: it gives each dispatched request the run ID
 `run-a`, and the tests send the reports that run would."""
 
+from datetime import UTC, datetime
 from typing import Any
 
 import httpx
@@ -110,7 +111,10 @@ async def send(api, body: dict[str, Any]) -> httpx.Response:
 
 
 async def test_reports_move_a_request_to_processing_then_succeeded(api, conn):
-    request_id = await dispatched(conn, *await document(conn))
+    """With no projection required, the success settles the request at once (#332, §5.5): its
+    terminal_at is that moment, not the report's observed_at."""
+    uid, srv = await document(conn)
+    request_id = await dispatched(conn, uid, srv)
     async with api() as source:
         assert (await source.get(f"/v1/requests/{request_id}")).json()["state"] == "queued"
 
@@ -119,8 +123,11 @@ async def test_reports_move_a_request_to_processing_then_succeeded(api, conn):
         progress = {"done": 5, "total": 28, "unit": "pages"}
         parse = report(request_id, 2, "parse", "running", progress=progress)
         assert (await send(api, parse)).status_code == 202
-        finalize = report(request_id, 3, "finalize", "succeeded", manifest_ref="requests/r.json")
+        finalize = report(request_id, 3, "finalize", "succeeded", manifest_ref="requests/r.json",
+                          candidate=candidate(uid, request_id).model_dump())  # fmt: skip
+        before = datetime.now(UTC)
         assert (await send(api, finalize)).status_code == 202
+        after = datetime.now(UTC)
         succeeded = await source.get(f"/v1/requests/{request_id}")
 
     assert processing["state"] == "processing"
@@ -134,7 +141,7 @@ async def test_reports_move_a_request_to_processing_then_succeeded(api, conn):
         "document_id": "A",
         "initiator": "source",
     }
-    assert body["terminal_at"] == "2026-11-19T08:03:00Z"
+    assert before <= datetime.fromisoformat(body["terminal_at"]) <= after
     assert body["error"] is None
     assert body["details"] == {"attempt_id": "run-a", "seq": 3, "stage": "finalize",
                                "progress": None}  # fmt: skip

@@ -36,7 +36,7 @@ from typing import Any, Literal
 
 from psycopg import AsyncConnection
 
-from kp_admission import adoption, gauges, status
+from kp_admission import adoption, gauges, shown, status
 from kp_admission.requests import create_process_request, is_withdrawn, main_media_type
 
 # The retry interval after the nth retryable failure of a Source Revision under an adoption:
@@ -160,13 +160,15 @@ async def run(conn: AsyncConnection, now: datetime, pace: int = PACE) -> Counter
             opened[kind] += 1
             waiting += 1
     corrected = await status.refresh_live(conn)  # many: the recompute after a report misses
-    await _record(conn, stopped, retrying)
+    settled = await shown.settle_missed(conn, now)  # a skip changes no readiness
+    await _record(conn, stopped, retrying, settled)
     log.info(
         "scan run",
         extra={"correlation": {"trace_id": trace_id, "planned": len(plans), **opened,
                                "stopped": sum(stopped.values()),
                                "retrying": sum(retrying.values()),
-                               "readiness_corrected": corrected}},
+                               "readiness_corrected": corrected,
+                               "settled": sum(settled.values())}},
     )  # fmt: skip
     return opened
 
@@ -301,7 +303,9 @@ GROUP BY 1
 """
 
 
-async def _record(conn: AsyncConnection, stopped: Counter[str], retrying: Counter[str]) -> None:
+async def _record(
+    conn: AsyncConnection, stopped: Counter[str], retrying: Counter[str], settled: Counter[str]
+) -> None:
     async def by_label(query: str, *params: Any) -> dict[str, float]:
         rows = await (await conn.execute(query, params)).fetchall()  # type: ignore[arg-type]
         return {label: float(n) for label, n in rows}
@@ -315,5 +319,6 @@ async def _record(conn: AsyncConnection, stopped: Counter[str], retrying: Counte
             "kp_admission_requests_overdue": await by_label(_OVERDUE, OVERDUE),
             "kp_admission_reruns_retrying": {r: float(n) for r, n in retrying.items()},
             "kp_admission_reruns_stopped": {r: float(n) for r, n in stopped.items()},
+            "kp_admission_requests_settled_by_scan": {s: float(n) for s, n in settled.items()},
         },
     )

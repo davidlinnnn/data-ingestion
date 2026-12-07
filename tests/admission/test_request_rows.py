@@ -235,3 +235,14 @@ async def test_only_the_record_of_the_current_resource_counts(conn):
     await done(conn, now, await take(conn, now))
     await conn.execute("UPDATE document SET resource_id = 'res_2' WHERE document_uid = %s", (uid,))
     assert (await states(conn, uid, srv, now))["retrieval"] == "waiting"
+
+
+async def test_a_record_whose_projection_has_no_row_reads_as_stored(conn):
+    """A record whose projection has no handoff_projection row (`holders` allows for one) reads
+    as stored: no Reset is known for it."""
+    uid, srv = await document(conn)
+    await accept(conn, uid, srv)
+    now = datetime.now(UTC)
+    await done(conn, now, await take(conn, now))
+    await conn.execute("DELETE FROM handoff_projection WHERE projection = 'retrieval'")
+    assert (await states(conn, uid, srv, now))["retrieval"] == "served"
