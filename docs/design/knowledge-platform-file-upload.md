@@ -423,7 +423,7 @@ curl -X POST https://kp.example/v1/batches \
 | `source_version` | 字串 | Source 依版本排序時要（預設） | 內容是整數（最多 18 位），或帶時區的 RFC 3339 時間，例如 `"3"`；一份文件只能用其中一種。寫成 JSON 數字，整個 request 會得到 `400`。比上一版小的會被拒（`STALE_SOURCE_VERSION`）；和上一版相同但內容不同的也會被拒（`VERSION_CONFLICT`），除非上一版被判定無法處理。比上一版大、檔案卻都相同的不會再處理一次：item 是 `unchanged` 或 `queued`，平台把這個版本記成最新版的 `source_version`，之後的排序以它為準。Source 沒有版本號時，請平台把它設成依到達順序，就不用填 |
 | `resources` | 字串的陣列 | 新文件，且 Source 沒有預設 Resource 時要 | 一個已登記的 key，放在陣列裡，只能一個。既有的文件不用填，平台沿用原本的綁定 |
 | `title`、`source_url` | 字串 | 否 | 目錄資訊；送了就取代現值。`title` 最多 1024 個字元、`source_url` 最多 2048 個字元（以字元計，一個字元是一個 Unicode code point，不是 bytes 也不是 UTF-16 單位），超過的 item 以 `INVALID_ARGUMENT` 被拒；上限在宣告時檢查：上限生效之前存下的較長的值維持原樣，不截斷；上限生效時還開著的 batch 裡宣告的值照樣寫入。見第 5.4 節 |
-| `metadata` | 物件，key 與值都是字串 | 否 | Source 自己的註記；送了就取代整份，`{}` 清空。讀得到這份文件的人都看得到它，所以只放可以給讀者看的內容（[2026-10-31 的裁決](https://github.com/davidlinnnn/data-ingestion/issues/96#issuecomment-6542094987)，規格 §6.5）。大小限制見第 5.4 節 |
+| `metadata` | 物件；值可以是任何 JSON 值：字串、數字、布林、`null`、陣列、物件，可以巢狀 | 否 | Source 自己的註記；送了就取代整個 object，`"metadata": null` 和不送一樣，保留目前的值，`{}` 清空。讀回來的值和送的相同，但 object 裡 key 的順序不保留。數字：整數（在 64 位元有號整數的範圍內，第 5.4 節）原樣讀回；小數讀回最接近的 double（`3.14159265358979323846` 讀回 `3.141592653589793`，`1E2` 讀回 `100.0`，`-0.0` 讀回 `0.0`）；最接近的 double 絕對值在 `1e16` 以上的小數，讀回時寫成完整的位數、沒有小數部分（`1e22` 讀回 `10000000000000000000000`，`12345678901234567890.5` 讀回 `12345678901234567000`）。所以絕對值在 2⁶³ 以上的小數，讀回來是超過 64 位元的整數：Source 把讀到的值再送回來時，這種數字要照第一次送的寫法（帶指數）或以字串送；照讀回的長整數送，item 會被拒（第 5.4 節）。同一個 object 裡重複的 key 以最後一個為準；`{"k": null}` 保留 `k` 這個 key（規格 §6.5）。讀得到這份文件的人都看得到它，所以只放可以給讀者看的內容（[2026-10-31 的裁決](https://github.com/davidlinnnn/data-ingestion/issues/96#issuecomment-6542094987)，規格 §6.5）。大小限制見第 5.4 節 |
 | `uploaded_by` | 字串 | 否 | Source 聲明的提交者身分；只做紀錄，不用於授權 |
 
 每個檔案的五個欄位都必填：
@@ -632,7 +632,7 @@ item 被拒的原因（`error.reason`）。「階段」是它出現在宣告還�
 
 | `reason` | 階段 | 意思 | 處理 |
 |---|---|---|---|
-| `INVALID_ARGUMENT` | 兩者 | item 的欄位不合規則：`document_id` 的字元或長度、同一個 request 裡重複的 `document_id`、不是恰好一個 `main` 檔、`path` 重複或含 `..`、`sha256` 不是 64 個十六進位字元、`resources` 不是恰好一個、`source_version` 或 `metadata` 的格式、`title` 超過 1024 個字元或 `source_url` 超過 2048 個字元；或 `source_version` 的種類（整數、時間）和上一版不同 | `message` 固定是 "The item is malformed."，不指出哪個欄位：對照第 5.2 節的欄位表與第 5.4 節的限制檢查這個 item，修正後重送 |
+| `INVALID_ARGUMENT` | 兩者 | item 的欄位不合規則：`document_id` 的字元或長度、同一個 request 裡重複的 `document_id`、不是恰好一個 `main` 檔、`path` 重複或含 `..`、`sha256` 不是 64 個十六進位字元、`resources` 不是恰好一個、`source_version` 的格式、`metadata` 的 key、層數、數字（整數範圍、有限值）或大小、`title` 超過 1024 個字元或 `source_url` 超過 2048 個字元、item 任何一個欄位裡的字串或 key 含 U+0000 或單獨的 surrogate（資料庫存不下；item 沒有定義的欄位略過、不檢查，檔案的 `path` 或 `media_type` 含單獨的 surrogate 時是整個 request 得到 `400`，不是這個原因）；或 `source_version` 的種類（整數、時間）和上一版不同 | `message` 固定是 "The item is malformed."，不指出哪個欄位：對照第 5.2 節的欄位表與第 5.4 節的限制檢查這個 item，修正後重送 |
 | `TOO_MANY_FILES` | 宣告 | `files` 超過 1,000 個（`main` 與附件合計） | 減少檔案數再宣告；上限見第 5.4 節 |
 | `FILE_LIST_TOO_LARGE` | 宣告 | 檔案清單（`files`）超過大小上限 | 縮短 `path`（主檔裡指向這些附件的連結要跟著改），或減少檔案數，再宣告；量法見第 5.4 節 |
 | `FILE_TOO_LARGE` | 宣告 | 有檔案超過單檔上限 | 這個檔案交不了；上限見第 5.4 節 |
@@ -695,7 +695,7 @@ item 被拒的原因（`error.reason`）。「階段」是它出現在宣告還�
 | `Idempotency-Key` | 最長 255 字元；24 小時內同一 key 回同一結果，前一次還在處理時等它 commit | 規格 §5.1、§11 |
 | `document_id` | 1 到 256 個字元，`[A-Za-z0-9-_.~:]`，區分大小寫；不能含 `/` | 規格 §11 |
 | Resource 的 key | 1 到 200 個字元，區分大小寫 | 授權指南 §4.7 |
-| `metadata` | 最多 50 個 key；key 是 1 到 64 個字元的 `[A-Za-z0-9_.-]`；值是最長 512 個字元的字串；總共 8 KB | 規格 §11 |
+| `metadata` | 最多 50 個最上層 key，每個是 1 到 64 個字元的 `[A-Za-z0-9_.-]`；巢狀 object 裡的 key 可以是任何字串。值可以是任何 JSON 值。最多 8 層陣列與 object，`metadata` 本身是第 1 層（2026-12-07 裁決）：`{"a": [[1]]}` 是 3 層，空的陣列或 object 也算一層。整數（沒有小數點也沒有指數的數字）必須在 64 位元有號整數的範圍內，−2⁶³ 到 2⁶³−1（2026-12-07 裁決），超出的 item 被拒；更長的數字請以字串送。寫成小數或帶指數的數字當作 double，不受這個範圍限制（`9223372036854775808.0` 與 `1e19` 都收，`9223372036854775808` 被拒）。有些 JSON 函式庫把大的 double 寫成沒有指數的整數（JavaScript 把 `1e19` 寫成 `10000000000000000000`），這種數字請以字串送。數字必須是有限值，`NaN`、`Infinity` 與超出 double 的數字（例如 `1e400`）都不行。總共 8192 bytes，以存下的 UTF-8 JSON 文字計算：成員之間是 `", "` 與 `": "`，數字寫成完整的位數（`1e308` 算 309 bytes），一個中日韓字元算 3 bytes，`"`、`\` 與控制字元以跳脫後的形式計算。超過 4300 位的整數讓整個 request 得到 `400`：這是 request 解析器本身的限制，在 item 的規則之前 | 規格 §11、#455 |
 | `title` | 最多 1024 個字元 | 規格 §11、#450 |
 | `source_url` | 最多 2048 個字元；平台不檢查它是不是合法的網址 | 規格 §11、#450 |
 
@@ -769,7 +769,7 @@ item 被拒的原因（`error.reason`）。「階段」是它出現在宣告還�
 | 欄位 | 型別 | 什麼時候出現 | 說明 |
 |---|---|---|---|
 | `index` | 整數 | 一定有 | 這個 item 在 request 裡的位置，從 0 開始；上傳網址裡的 `{index}` |
-| `document_id` | 字串 | 一定有 | 宣告時給的值 |
+| `document_id` | 字串 | 一定有 | 宣告時給的值；含 U+0000 或單獨的 surrogate 而被拒的 item 是空字串，Source 以 `index` 對應到自己送的那個 item |
 | `document_uid` | 字串 | 被拒的 item 沒有 | 平台給這份文件的 ID。文件刪除後再提交同一個 `document_id`，會是新的 `document_uid` |
 | `status` | 字串 | 一定有 | `declared`、`unchanged`、`queued`、`rejected`（第 5.2 節） |
 | `uploads` | 陣列 | `declared` | 要上傳的檔案，每筆有 `path`、`method`（固定是 `PUT`）與 `url`。只列和上一版不同的檔案 |
@@ -826,7 +826,7 @@ item 被拒的原因（`error.reason`）。「階段」是它出現在宣告還�
 | `items` | 陣列 | 每個 item 一筆，見下表。一個 batch 最多 50 個 item，一次回完 |
 | `next_page_token` | 字串 | 空字串 |
 
-`items` 的每一筆：`index`、`document_id`、`document_uid`（被拒的 item 可能沒有）、`status`、`request_id` 與 `source_revision_id`（受理的 item 才有）、`error`（被拒的 item 才有）。
+`items` 的每一筆：`index`、`document_id`（和宣告的回應相同：含 U+0000 或單獨的 surrogate 而被拒的 item 是空字串）、`document_uid`（被拒的 item 可能沒有）、`status`、`request_id` 與 `source_revision_id`（受理的 item 才有）、`error`（被拒的 item 才有）。
 
 `status` 的值：還沒 finalize 是 `declared`；沒 finalize 就過期是 `expired`；宣告或 finalize 時定案的是 `unchanged`、`rejected`；受理之後跟著 request 走，依序是 `queued`、`processing`、`succeeded` 或 `failed`。
 
@@ -874,7 +874,7 @@ item 被拒的原因（`error.reason`）。「階段」是它出現在宣告還�
 | `document_uid` | 字串 | 平台給這份文件的 ID |
 | `resource_id` | 字串 | 文件所在的 Resource，值是 Source 登記的 key |
 | `title`、`source_url` | 字串或 `null` | 宣告時給的目錄資訊 |
-| `metadata` | 物件或 `null` | 宣告時給的 `metadata` |
+| `metadata` | 物件或 `null` | 宣告時給的 `metadata`，以存下的形式讀回：數字與 key 的順序見第 5.2 節 |
 | `readiness` | 字串 | `not_ready`、`ready_stale`、`ready`、`deleted`（第 5.2 節） |
 | `since` | 時間 | `readiness` 從什麼時候開始是現在這個值。刪除的文件是刪除的時間；還沒變過的是文件建立的時間 |
 | `latest` | 物件 | 最後受理的版本：`source_revision_id`、`source_version`，以及它最新的 `request_id`（不算平台的重刷與重做，`initiator: platform`）。同樣的檔案用較大的 `source_version` 再送，`source_version` 會變成新的版本，`source_revision_id` 不變 |
@@ -901,7 +901,7 @@ item 被拒的原因（`error.reason`）。「階段」是它出現在宣告還�
 
 | 欄位 | 型別 | 說明 |
 |---|---|---|
-| `documents` | 陣列 | 每筆有 `document_id`、`document_uid`、`latest.source_version`、`readiness`、`metadata`。依 `document_id` 排序 |
+| `documents` | 陣列 | 每筆有 `document_id`、`document_uid`、`latest.source_version`、`readiness`、`metadata`（和查文件的 `metadata` 相同）。依 `document_id` 排序 |
 | `next_page_token` | 字串 | 空字串表示最後一頁 |
 
 - 刪除未滿 30 天的文件也會列出，`readiness` 是 `deleted`；用它和自己的清單對帳。
@@ -1225,6 +1225,7 @@ pilot 的 PostgreSQL 與物件儲存由平台團隊自己部署在公司的叢�
 | 2026-12-07 | #355：第 5.2 節寫明 Markdown 用真模型驗證到的大小（1.0 MB，#421）；更大到 5 MB 只用替身的摘要服務跑過 |
 | 2026-12-07 | #450：使用者裁決 `title` 最多 1024 個字元、`source_url` 最多 2048 個字元，超過的 item 在宣告時以 `INVALID_ARGUMENT` 被拒，相同內容的重送也一樣；之前存下的值維持原樣，上限生效時還開著的 batch 裡宣告的值照樣寫入（第 5.2 節的欄位表、第 5.3 節 item 被拒的原因表、第 5.4 節；規格 §5.1、§6.1、§6.5、§11、§12） |
 | 2026-12-07 | #451：使用者裁決一個 item 最多 1,000 個檔案（`main` 與附件合計）；超過的 item 在宣告時以新的原因 `TOO_MANY_FILES` 被拒；使用者另裁決一個 item 的檔案清單（`files`）有大小上限（1,000,000 bytes，量法見第 5.4 節），超過的以新的原因 `FILE_LIST_TOO_LARGE` 被拒。兩者都只拒那一個 item，同一個宣告的其他 item 不受影響，相同內容的重送也檢查。第 5.2 節的 `files`、`path`、`media_type`，第 5.3 節的原因表與第 5.4 節更新（規格 §5.1、§6.1、§11、§12） |
+| 2026-12-07 | #455：使用者裁決 `metadata` 的值可以是任何 JSON 值，巢狀的 object 也可以，取代「字串 map」與每個值 512 個字元的上限；最多 8 層陣列與 object；整數在 64 位元有號整數的範圍內，更長的數字以字串送。主線另外定下：數字必須是有限值；字串與 key 不能含 U+0000 或單獨的 surrogate；8 KB 以存下的形式計算（數字寫成完整的位數）。之前送得過的 `metadata` 都還送得過，Source 不用改。item 任何一個欄位裡的字串或 key 含 U+0000 或單獨的 surrogate，item 以 `INVALID_ARGUMENT` 被拒，不再讓整個 request 得到 `500`；檔案的 `path` 或 `media_type` 含單獨的 surrogate 仍是整個 request 得到 `400`；`document_id` 含它們的 item 回空字串的 `document_id`。部署前送過、`metadata` 含非有限數字（`NaN`、`Infinity`、`-Infinity`、`1e400`）或超過 8 層的 body，部署後以同一個 `Idempotency-Key` 重送，算作另一個 body，得到 `422 IDEMPOTENCY_KEY_REUSED`。改動在第 5.2 節的欄位表、第 5.3 節 item 被拒的原因表、第 5.4 節、第 5.6 節；規格 §3、§5.1、§6.1、§6.5、§11、§12 |
 
 ### 7.3 實作狀態（2026-12-07）
 

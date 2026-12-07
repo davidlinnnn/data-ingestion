@@ -16,6 +16,7 @@ import uuid
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
+from decimal import Decimal
 from typing import Any, Literal
 from urllib.parse import quote
 
@@ -42,6 +43,10 @@ OPEN_FOR = timedelta(hours=24)
 IDEMPOTENCY_FOR = timedelta(hours=24)
 MAX_FILE_SIZE = 50 * 2**20
 MAX_TITLE, MAX_SOURCE_URL = 1024, 2048  # characters (§11)
+# Levels of arrays and objects, the metadata object being level 1 (§11, ruled 2026-12-07).
+MAX_METADATA_DEPTH = 8
+# A metadata integer fits a signed 64-bit integer (§11, ruled 2026-12-07): MongoDB's (#239).
+MIN_METADATA_INT, MAX_METADATA_INT = -(2**63), 2**63 - 1
 
 items_decided = Counter(
     "kp_admission_items", "batch items decided", ["operation", "status", "reason"]
@@ -50,6 +55,7 @@ items_decided = Counter(
 _DOCUMENT_ID = re.compile(r"[A-Za-z0-9\-_.~:]{1,256}")
 _METADATA_KEY = re.compile(r"[A-Za-z0-9_.\-]{1,64}")
 _SHA256 = re.compile(r"[0-9a-fA-F]{64}")
+_UNSTORABLE = re.compile("[\x00\ud800-\udfff]")  # text holds no NUL, UTF-8 no lone surrogate
 _RFC3339 = re.compile(r"\d{4}-\d{2}-\d{2}[Tt]\d{2}:\d{2}:\d{2}(\.\d+)?([Zz]|[+-]\d{2}:\d{2})")
 
 _MESSAGES = {
@@ -118,10 +124,39 @@ class DeclaredItem(BaseModel):
     uploaded_by: str | None = None
     metadata: dict[str, Any] | None = Field(
         default=None,
-        description="Source Metadata: replaces the whole map, omitted keeps it, {} clears it."
-        " Everyone who can read the document can see it.",
+        description="Source Metadata (specification §6.5, §11): a JSON object whose values are"
+        f" any JSON value, at most {MAX_METADATA_DEPTH} levels of arrays and objects (the object"
+        " being level 1), at most 50 top-level keys of [A-Za-z0-9_.-]{1,64}, every integer (a"
+        " number written with no fraction and no exponent) within a signed 64-bit integer, a"
+        " number with a fraction or an exponent being a decimal held as a double and not"
+        " bound by that range, every number finite, at most 8 KB as stored; outside"
+        " these the item is rejected with INVALID_ARGUMENT. It replaces the whole object;"
+        " omitted or null keeps it; {} clears it. Everyone who can read the Document can see"
+        " it.",
     )
     files: list[DeclaredFile]
+
+    def faults(self) -> list[str]:
+        """The fields that reject the item with INVALID_ARGUMENT and that its record leaves out
+        (§6.1 rule 1, #455): a string or key holding U+0000 or a lone surrogate, which text and
+        jsonb cannot hold, and metadata outside §11 (its depth is the ruled one: jsonb would
+        hold more). Asked once per item."""
+        fields = self.model_dump(exclude={"metadata"})  # their shape is the model's, not deep
+        faults = [name for name, value in fields.items() if not _storable(value)]
+        return faults if _valid_metadata(self.metadata) else [*faults, "metadata"]
+
+
+def _storable(value: Any) -> bool:
+    """No U+0000 or lone surrogate in a string or key, every number finite; `value` is no
+    deeper than metadata's limit."""
+    if isinstance(value, str):
+        return not _UNSTORABLE.search(value)
+    if isinstance(value, float):
+        return math.isfinite(value)
+    if isinstance(value, dict | list):
+        members = [*value, *value.values()] if isinstance(value, dict) else value
+        return all(_storable(m) for m in members)
+    return True
 
 
 @dataclass
@@ -156,8 +191,30 @@ class _Again(Exception):
 
 
 def body_sha256(items: list[DeclaredItem]) -> str:
-    canonical = json.dumps([i.model_dump(mode="json") for i in items], sort_keys=True)
+    # Python mode: the JSON mode's serializer fails on a value the item rules reject (#455).
+    canonical = json.dumps([_hashed(i) for i in items], sort_keys=True)
     return hashlib.sha256(canonical.encode()).hexdigest()
+
+
+def _hashed(item: DeclaredItem) -> dict[str, Any]:
+    """The item as its digest reads it. Metadata past the ruled depth is never walked in full,
+    so it is one placeholder: such a body was never valid, and how deep the request parser
+    goes depends on the process's stack."""
+    deeper = _deeper(item.metadata, MAX_METADATA_DEPTH)
+    return item.model_dump(exclude={"metadata"}) | {
+        "metadata": "#455 too deep" if deeper else item.metadata
+    }
+
+
+def _deeper(value: Any, levels: int) -> bool:
+    """Whether `value` has more than `levels` levels of arrays and objects; it looks no deeper."""
+    if not isinstance(value, dict | list):
+        return False
+    if levels == 0:
+        return True
+    members = value.values() if isinstance(value, dict) else value
+    # A call per nested container only: a wide value of scalars is one loop.
+    return any(_deeper(m, levels - 1) for m in members if isinstance(m, dict | list))
 
 
 # --- Data access: one operation, one function. ---
@@ -323,7 +380,7 @@ async def _last_failed_request(
 
 
 async def _apply_catalog(conn: AsyncConnection, uid: str, item: dict[str, Any]) -> None:
-    """§6.5: a submitted title or source_url replaces the value; metadata replaces the map."""
+    """§6.5: a submitted title or source_url replaces the value; metadata replaces the object."""
     metadata = item.get("metadata")
     await conn.execute(
         "UPDATE document SET title = coalesce(%s, title), source_url = coalesce(%s, source_url),"
@@ -577,7 +634,6 @@ def _structure(item: DeclaredItem, max_file_size: int) -> str | None:
         or any(not _SHA256.fullmatch(f.sha256) for f in item.files)
         or (item.resources is not None and (len(item.resources) != 1 or not item.resources[0]))
         or (item.source_version is not None and _version(item.source_version) is None)
-        or not _valid_metadata(item.metadata)
         or len(item.title or "") > MAX_TITLE
         or len(item.source_url or "") > MAX_SOURCE_URL
     ):
@@ -593,14 +649,50 @@ def _structure(item: DeclaredItem, max_file_size: int) -> str | None:
 
 
 def _valid_metadata(metadata: dict[str, Any] | None) -> bool:
+    """§11, safe on any parsed value: depth and size first, in one walk that stops past the
+    ruled depth or past 8 KB, so the last walk sees at most 8 levels and 8 KB."""
     if metadata is None:
         return True
     return (
         len(metadata) <= 50
         and all(_METADATA_KEY.fullmatch(k) for k in metadata)
-        and all(isinstance(v, str) and len(v) <= 512 for v in metadata.values())
-        and len(json.dumps(metadata, ensure_ascii=False).encode()) <= 8192
+        and _left(metadata, 8192, MAX_METADATA_DEPTH) >= 0
+        and _storable(metadata)
+        and _within_64_bits(metadata)
     )
+
+
+def _within_64_bits(value: Any) -> bool:
+    if isinstance(value, dict | list):
+        members = value.values() if isinstance(value, dict) else value
+        return all(_within_64_bits(m) for m in members)
+    return not isinstance(value, int) or MIN_METADATA_INT <= value <= MAX_METADATA_INT
+
+
+def _left(value: Any, budget: int, levels: int) -> int:
+    """`budget` less the bytes of `value` as jsonb writes it: ", " and ": " between members, a
+    number with all its digits (1e308 is 309 of them). Below 0 once spent or once `value` has
+    more than `levels` levels of arrays and objects; it then stops looking."""
+    if not isinstance(value, dict | list):
+        return budget - _stored_bytes(value)
+    if levels == 0:
+        return -1
+    budget -= 2 * max(len(value), 1)  # brackets and ", " between members
+    pairs = value.items() if isinstance(value, dict) else ((None, v) for v in value)
+    for key, member in pairs:
+        if budget < 0:
+            break
+        if key is not None:
+            budget -= _stored_bytes(key) + 2  # ": "
+        budget = _left(member, budget, levels - 1)
+    return budget
+
+
+def _stored_bytes(scalar: Any) -> int:
+    if isinstance(scalar, float):
+        return len(format(Decimal(repr(scalar)), "f"))
+    # A lone surrogate counts here as 3 bytes; _storable rejects it.
+    return len(json.dumps(scalar, ensure_ascii=False).encode(errors="surrogatepass"))
 
 
 def _main(item: dict[str, Any]) -> dict[str, Any]:
@@ -726,11 +818,21 @@ async def declare(
     if len(items) > MAX_ITEMS:
         raise Refused(400, "INVALID_ARGUMENT", "TOO_MANY_ITEMS", f"At most {MAX_ITEMS} items.")
     digest = body_sha256(items)
+    faults = [i.faults() for i in items]
     settings = intake.sources.get(caller.source_id, SourceSettings())
     while True:
         try:
             return await _declare_once(
-                pool, authorizer, intake, settings, caller, items, idempotency_key, digest, base_url
+                pool,
+                authorizer,
+                intake,
+                settings,
+                caller,
+                items,
+                faults,
+                idempotency_key,
+                digest,
+                base_url,
             )
         except _Again:
             continue
@@ -750,6 +852,7 @@ async def _declare_once(
     settings: SourceSettings,
     caller: Caller,
     items: list[DeclaredItem],
+    faults: list[list[str]],
     key: str | None,
     digest: str,
     base_url: str,
@@ -760,12 +863,14 @@ async def _declare_once(
         if intake.pause_backlog is not None and await _backlog(conn) >= intake.pause_backlog:
             raise Refused(503, "UNAVAILABLE", "ADMISSION_PAUSED", "Admission is paused.")
         known = {
-            i.document_id: await _live_document(conn, caller, i.document_id, False) for i in items
+            i.document_id: await _live_document(conn, caller, i.document_id, False)
+            for i, bad in zip(items, faults, strict=True)
+            if not bad
         }
     resources = {
         rid
-        for i in items
-        if (rid := _resource(i, known[i.document_id], settings, caller.source_id))
+        for i, bad in zip(items, faults, strict=True)
+        if not bad and (rid := _resource(i, known[i.document_id], settings, caller.source_id))
     }
     decisions = await _place(authorizer, caller, resources)
 
@@ -786,14 +891,22 @@ async def _declare_once(
         # Locks follow document_id order, so concurrent declarations cannot deadlock.
         for index in sorted(range(len(items)), key=lambda k: items[k].document_id):
             item = items[index]
-            stored: dict[str, Any] = item.model_dump(mode="json") | {"index": index}
-            for f in stored["files"]:
+            # The record and the answer leave out the fields that reject the item.
+            stored: dict[str, Any] = item.model_dump(exclude=set(faults[index])) | {"index": index}
+            for f in stored.get("files", []):
                 f["sha256"] = f["sha256"].lower()
-            response: dict[str, Any] = {"index": index, "document_id": item.document_id}
+            response: dict[str, Any] = {
+                "index": index,
+                "document_id": stored.get("document_id", ""),
+            }
             uid, placement = None, None
             # One item per document in a declaration.
             duplicate = item.document_id in seen
-            reason = "INVALID_ARGUMENT" if duplicate else _structure(item, intake.max_file_size)
+            reason = (
+                "INVALID_ARGUMENT"
+                if duplicate or faults[index]
+                else _structure(item, intake.max_file_size)
+            )
             seen.add(item.document_id)
             adopted = None
             if not reason:

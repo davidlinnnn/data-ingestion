@@ -24,7 +24,14 @@ from temporalio.converter import DataConverter
 from kp_admission import adoption, knowledge_profile, scan
 from kp_admission.api import SourceCredential, app
 from kp_admission.authz import AllowAll
-from kp_admission.batches import Intake, SourceSettings, expire
+from kp_admission.batches import (
+    DeclaredItem,
+    Intake,
+    SourceSettings,
+    _valid_metadata,
+    body_sha256,
+    expire,
+)
 from kp_admission.dispatcher import dispatch_due
 from kp_admission.requests import record_outcome
 from kp_admission.storage import FakeObjectStore, source_key
@@ -732,7 +739,7 @@ async def test_malformed_items_are_rejected_one_by_one(platform, api, conn):
         fresh("bad id!"),
         item("two-mains", "1", file("a.pdf", "1", PDF), file("b.pdf", "2", PDF)),
         fresh("big") | {"files": [file("big.pdf", "x", PDF) | {"size": 50 * 2**20 + 1}]},
-        fresh("meta") | {"metadata": {"k": "v" * 513}},
+        fresh("meta") | {"metadata": {"bad key": "v"}},
         fresh("no-resource") | {"resources": None},
         fresh("ok") | {"files": [file("ok.pdf", "ok", PDF) | {"sha256": digest("ok").upper()}]},
         fresh("ok") | {"files": [file("ok.pdf", "x", PDF) | {"size": 50 * 2**20 + 1}]},
@@ -754,6 +761,58 @@ async def test_malformed_items_are_rejected_one_by_one(platform, api, conn):
         await conn.execute("SELECT declared FROM batch_item WHERE document_id = 'ok' AND index = 5")
     ).fetchone()
     assert stored and stored[0]["files"][0]["sha256"] == digest("ok")  # lowercase in the key
+
+
+async def test_an_item_rejected_for_its_metadata_is_recorded_without_it(platform, api, conn):
+    """#455: a rejected value is not kept, whatever made it invalid; 1000 x 1e308 would be
+    311 KB in the record."""
+    items = [
+        fresh("size") | {"metadata": {"k": [1e308] * 1000}},
+        fresh("count") | {"metadata": {f"k{n}": n for n in range(51)}},
+        fresh("key") | {"metadata": {"bad key": 1}},
+        fresh("title") | {"title": "t" * 1025, "metadata": {"k": 1}},
+        fresh("fine") | {"metadata": {"k": 1}},
+    ]
+    async with api() as hr:
+        declared = await hr.post("/v1/batches", json={"items": items})
+    rows = await (
+        await conn.execute(
+            "SELECT document_id, declared->'metadata' FROM batch_item WHERE batch_id = %s"
+            " ORDER BY index",
+            (declared.json()["batch_id"],),
+        )
+    ).fetchall()
+
+    assert rows == [
+        ("size", None),
+        ("count", None),
+        ("key", None),
+        ("title", {"k": 1}),
+        ("fine", {"k": 1}),
+    ]
+
+
+async def test_an_item_over_1000_files_with_an_unstorable_string_is_rejected_once(
+    platform, api, conn
+):
+    """#455 with #451: the storage rule comes first, one INVALID_ARGUMENT, and the record
+    leaves out the field it cannot hold; the other item is declared."""
+    in_title = item_of("title", 1001) | {"title": "a\x00b"}
+    in_path = item_of("path", 1001)
+    in_path["files"][1]["path"] = "a\x00b.bin"
+    async with api() as hr:
+        declared = await hr.post("/v1/batches", json={"items": [in_title, in_path, fresh("fine")]})
+    kept = await (
+        await conn.execute(
+            "SELECT document_id, declared ? 'title', declared ? 'files' FROM batch_item"
+            " WHERE batch_id = %s ORDER BY index",
+            (declared.json()["batch_id"],),
+        )
+    ).fetchall()
+
+    assert declared.status_code == 201
+    assert reasons_of(declared.json()) == ["INVALID_ARGUMENT", "INVALID_ARGUMENT", None]
+    assert kept == [("title", False, True), ("path", True, False), ("fine", True, True)]
 
 
 async def test_a_title_over_1024_or_a_source_url_over_2048_characters_rejects_the_item(
@@ -829,6 +888,433 @@ async def test_a_same_content_resend_with_an_over_long_title_changes_nothing(pla
     )
     assert declared.status_code == 422
     assert reasons_of(declared.json()) == ["INVALID_ARGUMENT"]
+
+
+def as_sent(value: Any) -> str:
+    """JSON text that tells 1 from 1.0 and from true, so a comparison checks the types too."""
+    return json.dumps(value, sort_keys=True)
+
+
+async def test_metadata_holds_any_json_value_and_reads_back_as_sent(platform, api, store):
+    """#455: a value is any JSON value, nested objects included, and a nested key any string."""
+    metadata = {
+        "s": "x" * 600,
+        "n": 42,
+        "f": 1.5,
+        "b": True,
+        "z": None,
+        "l": [1, "a", None, [False]],
+        "o": {"": 1, "any key, 中文 😀": {"p": [{"q": None}]}},
+    }
+    async with api() as hr:
+        await submit(hr, store, [A | {"metadata": metadata}])
+        one = (await hr.get("/v1/documents/A")).json()
+        listed = (await hr.get("/v1/documents")).json()["documents"]
+
+    assert as_sent(one["metadata"]) == as_sent(metadata)
+    [entry] = [d for d in listed if d["document_id"] == "A"]
+    assert as_sent(entry["metadata"]) == as_sent(metadata)
+
+
+async def test_metadata_is_at_most_8_kb_whatever_one_value_holds(platform, api):
+    """#455: no limit per value; 8192 bytes in all ('{"k": "' and '"}' are 9 of them)."""
+    items = [
+        fresh("at") | {"metadata": {"k": "x" * 8183}},
+        fresh("over") | {"metadata": {"k": "x" * 8184}},
+    ]
+    async with api() as hr:
+        declared = await hr.post("/v1/batches", json={"items": items})
+
+    assert reasons_of(declared.json()) == [None, "INVALID_ARGUMENT"]
+
+
+async def test_metadata_size_counts_a_number_as_stored_with_all_its_digits(platform, api, store):
+    """#455: the 8 KB bound what is stored and read back. jsonb writes 1e308 as 309 digits, so
+    '{"n": [' + 20 such numbers and their ', ' + '], "s": "' + 1956 x + '"}' is 8192 bytes,
+    and the read gives back exactly that text."""
+    at = {"n": [1e308] * 20, "s": "x" * 1956}
+    items = [
+        A | {"metadata": at},
+        fresh("over") | {"metadata": at | {"s": "x" * 1957}},
+        fresh("many") | {"metadata": {"k": [1e308] * 1000}},  # 7 KB sent, 311 KB stored
+    ]
+    async with api() as hr:
+        declared, _ = await submit(hr, store, items)
+        one = (await hr.get("/v1/documents/A")).json()
+        listed = await hr.get("/v1/documents")
+
+    assert reasons_of(declared) == [None, "INVALID_ARGUMENT", "INVALID_ARGUMENT"]
+    assert len(json.dumps(one["metadata"], ensure_ascii=False).encode()) == 8192
+    assert one["metadata"]["n"][0] == 10**308
+    [entry] = [d for d in listed.json()["documents"] if d["document_id"] == "A"]
+    assert entry["metadata"] == one["metadata"]
+
+
+async def test_metadata_numbers_read_back_as_the_specification_says(platform, api, store):
+    """§6.5 (#455): an integer comes back exact; a decimal as the nearest double; a large
+    exponent written out in full; the last of a repeated key wins. Both reads."""
+    raw = '{"i": %s, "n": %s, "d": 3.14159265358979323846, "e": 1E2, "z": -0.0, "x": 1e22,'
+    raw = raw % (2**63 - 1, -(2**63)) + ' "f": 12345678901234567890.5, "k": 1, "k": 2}'
+    async with api() as hr:
+        declared = await declare_raw(hr, [A | {"metadata": "@raw"}], raw)
+        assert declared.status_code == 201, declared.text
+        upload(store, declared.json(), [A])
+        await hr.post(f"/v1/batches/{declared.json()['batch_id']}/finalize")
+        one = (await hr.get("/v1/documents/A")).json()
+        listed = (await hr.get("/v1/documents")).json()["documents"]
+
+    read_back = {
+        "i": 2**63 - 1,
+        "n": -(2**63),
+        "d": 3.141592653589793,
+        "e": 100.0,
+        "z": 0.0,
+        "x": 10**22,
+        "f": 12345678901234567000,
+        "k": 2,
+    }
+    assert as_sent(one["metadata"]) == as_sent(read_back)
+    [entry] = [d for d in listed if d["document_id"] == "A"]
+    assert as_sent(entry["metadata"]) == as_sent(read_back)
+
+
+async def test_a_large_decimal_read_back_is_rejected_when_sent_back_as_read(platform, api, store):
+    """§6.5: 1e22 reads back as an integer longer than 64 bits; sent back as read, the item is
+    rejected, sent as first written (with its exponent) it is accepted."""
+    async with api() as hr:
+        declared = await declare_raw(hr, [A | {"metadata": "@raw"}], '{"x": 1e22}')
+        upload(store, declared.json(), [A])
+        await hr.post(f"/v1/batches/{declared.json()['batch_id']}/finalize")
+        read = (await hr.get("/v1/documents/A")).json()["metadata"]
+        items = [fresh("read") | {"metadata": read}, fresh("written") | {"metadata": "@raw"}]
+        sent_back = await declare_raw(hr, items, '{"x": 1e22}')
+
+    assert read == {"x": 10**22}
+    assert reasons_of(sent_back.json()) == ["INVALID_ARGUMENT", None]
+
+
+async def test_a_metadata_integer_beyond_64_bits_rejects_its_item(platform, api):
+    """§11 (ruled 2026-12-07): an integer fits a signed 64-bit integer, at any depth."""
+    items = [
+        fresh("max") | {"metadata": {"k": 2**63 - 1}},
+        fresh("over") | {"metadata": {"k": 2**63}},
+        fresh("min") | {"metadata": {"k": [-(2**63)]}},
+        fresh("under") | {"metadata": {"k": {"n": -(2**63) - 1}}},
+    ]
+    async with api() as hr:
+        declared = await hr.post("/v1/batches", json={"items": items})
+
+    assert reasons_of(declared.json()) == [None, "INVALID_ARGUMENT", None, "INVALID_ARGUMENT"]
+
+
+@pytest.mark.parametrize(
+    ("written", "reason"),
+    [
+        ("9223372036854775808", "INVALID_ARGUMENT"),
+        ("9223372036854775808.0", None),
+        ("1e19", None),
+    ],
+)
+async def test_the_64_bit_rule_goes_by_how_a_number_is_written(written, reason, platform, api):
+    """§11: an integer is a number written with no fraction and no exponent; any other is a
+    decimal, held as a double and not bound by the 64-bit range."""
+    async with api() as hr:
+        declared = await declare_raw(hr, [fresh("n") | {"metadata": "@raw"}], f'{{"k": {written}}}')
+
+    assert reasons_of(declared.json()) == [reason]
+
+
+async def test_an_integer_over_4300_digits_fails_the_whole_request_with_400(platform, api):
+    """§11: Python's parser stops at 4300 digits, before any item rule."""
+    items = [fresh("long") | {"metadata": "@raw"}, fresh("good")]
+    async with api() as hr:
+        longer = await declare_raw(hr, items, '{"k": %s}' % ("9" * 4301))
+
+    assert longer.status_code == 400
+
+
+async def test_metadata_top_level_keys_keep_their_count_and_format(platform, api):
+    """#455: at most 50 top-level keys of [A-Za-z0-9_.-]{1,64}; a nested key is any string."""
+    items = [
+        fresh("k50") | {"metadata": {f"k{n}": n for n in range(50)}},
+        fresh("k51") | {"metadata": {f"k{n}": n for n in range(51)}},
+        fresh("top") | {"metadata": {"bad key": {"x": 1}}},
+        fresh("nested") | {"metadata": {"ok": {"bad key!": 1}}},
+    ]
+    async with api() as hr:
+        declared = await hr.post("/v1/batches", json={"items": items})
+
+    assert reasons_of(declared.json()) == [None, "INVALID_ARGUMENT", "INVALID_ARGUMENT", None]
+
+
+async def declare_raw(client: httpx.AsyncClient, items: list[dict], raw: str, **headers: str):
+    """Declares `items` with each string "@raw" written as the JSON text `raw`: text a client's
+    encoder refuses to write (NaN, a lone surrogate's escape)."""
+    body = json.dumps({"items": items}).replace('"@raw"', raw)
+    headers = {"content-type": "application/json"} | headers
+    return await client.post("/v1/batches", content=body, headers=headers)
+
+
+def nested(depth: int) -> str:
+    """A metadata object `depth` levels deep, itself level 1."""
+    return '{"k": %s}' % ("[" * (depth - 1) + "]" * (depth - 1))
+
+
+UNSTORABLE_METADATA = {
+    "9 levels": nested(9),
+    "9 levels of objects": '{"a":' * 9 + "1" + "}" * 9,
+    "9 levels, the last an empty object": '{"a":' * 8 + "{}" + "}" * 8,
+    "4000 levels of arrays": nested(4000),
+    "1300 levels of objects": '{"k": %s}' % ('{"a":' * 1300 + "1" + "}" * 1300),
+    "NaN": '{"k": NaN}',
+    "Infinity": '{"k": [Infinity]}',
+    "-Infinity": '{"k": {"x": -Infinity}}',
+    "beyond a double": '{"k": 1e400}',
+    "NUL in a value": '{"k": "a\\u0000b"}',
+    "NUL in a nested key": '{"k": {"a\\u0000b": 1}}',
+    "NUL in a top-level key": '{"a\\u0000b": 1}',
+    "lone high surrogate": '{"k": "a\\ud800b"}',
+    "lone low surrogate in a nested key": '{"k": {"\\udc00": 1}}',
+    "surrogates in the wrong order": '{"k": "\\ude00\\ud83d"}',
+}
+
+
+@pytest.mark.parametrize("raw", UNSTORABLE_METADATA.values(), ids=UNSTORABLE_METADATA.keys())
+async def test_metadata_jsonb_cannot_hold_as_sent_rejects_its_item_alone(raw, platform, api):
+    """#455: deeper than 8 levels (ruled 2026-12-07), a number that is not finite, or a NUL or a
+    lone surrogate in a string or key at any depth."""
+    async with api() as hr:
+        items = [fresh("bad") | {"metadata": "@raw"}, fresh("good")]
+        declared = await declare_raw(hr, items, raw)
+
+    assert declared.status_code == 201
+    assert reasons_of(declared.json()) == ["INVALID_ARGUMENT", None]
+
+
+async def test_metadata_at_the_depth_limit_reads_back_as_sent_from_both_reads(platform, api, store):
+    """#455: 8 levels, the deepest metadata stored (ruled 2026-12-07), and both reads serialize
+    it; an escaped surrogate pair is one character and is kept."""
+    arrays, objects = "[" * 7 + "]" * 7, '{"a":' * 7 + "1" + "}" * 7
+    pair = '"\\ud83d\\ude00"'
+    raw = f'{{"deep": {arrays}, "objects": {objects}, "pair": {{{pair}: {pair}}}}}'
+    async with api() as hr:
+        declared = await declare_raw(hr, [A | {"metadata": "@raw"}], raw)
+        assert declared.status_code == 201, declared.text
+        upload(store, declared.json(), [A])
+        await hr.post(f"/v1/batches/{declared.json()['batch_id']}/finalize")
+        titled = await declare_raw(hr, [A | {"title": "@raw"}], '"\\ud83d\\ude00"')
+        one = (await hr.get("/v1/documents/A")).json()
+        listed = (await hr.get("/v1/documents")).json()["documents"]
+
+    assert reasons_of(declared.json()) == [None]
+    assert reasons_of(titled.json()) == [None]
+    assert as_sent(one["metadata"]) == as_sent(json.loads(raw))
+    [entry] = [d for d in listed if d["document_id"] == "A"]
+    assert as_sent(entry["metadata"]) == as_sent(json.loads(raw))
+    assert one["title"] == "😀"
+
+
+def in_field(field: str) -> dict[str, Any]:
+    """An item whose `field` holds the string "@raw"."""
+    item = fresh("bad")
+    if field in ("path", "role", "sha256", "media_type"):
+        return item | {"files": [item["files"][0] | {field: "@raw"}]}
+    return item | {field: ["@raw"] if field == "resources" else "@raw"}
+
+
+NUL, SURROGATE = '"a\\u0000b"', '"a\\ud800b"'
+UNSTORABLE_STRINGS = [
+    pytest.param(field, raw, id=f"{field}-{name}")
+    for field in (
+        "document_id",
+        "source_version",
+        "title",
+        "source_url",
+        "resources",
+        "uploaded_by",
+        "path",
+        "role",
+        "sha256",
+        "media_type",
+    )
+    for name, raw in (("NUL", NUL), ("surrogate", SURROGATE))
+    if (field, name) not in (("path", "surrogate"), ("media_type", "surrogate"))
+]
+
+
+@pytest.mark.parametrize(("field", "raw"), UNSTORABLE_STRINGS)
+async def test_a_string_jsonb_or_text_cannot_hold_rejects_its_item_alone(field, raw, platform, api):
+    """#455: a NUL or a lone surrogate in any string of an item, whether or not the field's
+    format already excludes it."""
+    async with api() as hr:
+        declared = await declare_raw(hr, [in_field(field), fresh("good")], raw)
+
+    assert declared.status_code == 201
+    assert reasons_of(declared.json()) == ["INVALID_ARGUMENT", None]
+
+
+@pytest.mark.parametrize("field", ["path", "media_type"])
+async def test_a_lone_surrogate_in_a_length_checked_file_field_fails_the_request(
+    field, platform, api
+):
+    """The model's own length check cannot read a lone surrogate, so the whole request is 400
+    before any item rule (#455 leaves it so: moving the check is a change nobody ruled)."""
+    async with api() as hr:
+        declared = await declare_raw(hr, [in_field(field), fresh("good")], SURROGATE)
+
+    assert declared.status_code == 400
+
+
+async def test_an_unstorable_document_id_is_answered_and_recorded_as_empty(platform, api):
+    """#455: the Source tells the item by its index; the batch records the item without the
+    fields jsonb cannot hold, and a replay and the batch's view answer the same."""
+    items = [fresh("bad") | {"document_id": "@raw"}, fresh("good")]
+    async with api() as hr:
+        declared = await declare_raw(hr, items, SURROGATE, **{"idempotency-key": "k-455"})
+        replayed = await declare_raw(hr, items, SURROGATE, **{"idempotency-key": "k-455"})
+        batch = await hr.get(f"/v1/batches/{declared.json()['batch_id']}")
+        alone = await declare_raw(hr, items[:1], NUL)
+
+    assert declared.json()["items"][0] == {
+        "index": 0,
+        "document_id": "",
+        "status": "rejected",
+        "error": {"reason": "INVALID_ARGUMENT", "message": "The item is malformed."},
+    }
+    assert replayed.json() == declared.json()
+    assert [(i["document_id"], i["status"]) for i in batch.json()["items"]] == [
+        ("", "rejected"),
+        ("good", "declared"),
+    ]
+    assert alone.status_code == 422
+    assert reasons_of(alone.json()) == ["INVALID_ARGUMENT"]
+
+
+PINNED = {"path": "a.pdf", "role": "main", "sha256": "AB" * 32, "size": 1000, "media_type": PDF}
+ATTACHED = file("assets/flow.png", "x", PNG, "attachment") | {"sha256": "cd" * 32, "size": 0}
+
+
+@pytest.mark.parametrize(
+    ("items", "made_before_455"),
+    [
+        (
+            [{"document_id": "A", "files": [PINNED]}],
+            "5627fd27ddfe1b848d6238e705f8360c2db6e5529845eabbdca96f67a4c62789",
+        ),
+        (
+            [
+                {
+                    "document_id": "km:Ä-1",
+                    "source_version": "2026-12-07T10:00:00+08:00",
+                    "title": "差旅規定 😀",
+                    "source_url": 'https://km.example/a?x=1&y="q"',
+                    "resources": ["hr-all"],
+                    "uploaded_by": "u@example",
+                    "metadata": {"km_folder": "人事/規章", "a.b-c_d": "", "z": "line\nbreak\t\\"},
+                    "files": [PINNED, ATTACHED],
+                }
+            ],
+            "62887794887fc76b0591815f04a279e8b8b78717567643d4ea4cdc3ac61c1fdf",
+        ),
+        (
+            [
+                {
+                    "document_id": "A",
+                    "source_version": None,
+                    "title": None,
+                    "source_url": None,
+                    "resources": None,
+                    "uploaded_by": None,
+                    "metadata": None,
+                    "files": [PINNED],
+                }
+            ],
+            "5627fd27ddfe1b848d6238e705f8360c2db6e5529845eabbdca96f67a4c62789",
+        ),
+        (
+            [
+                {"document_id": "B", "source_version": "3", "metadata": {}, "files": [PINNED]},
+                {"document_id": "bad id!", "files": [PINNED | {"role": "x"}]},
+            ],
+            "18602845346999da9876d28061847c9a644a4a6b9cc349b90bc31f67ced10dcd",
+        ),
+    ],
+    ids=["minimal", "every field", "explicit nulls", "two items"],
+)
+def test_a_declaration_digest_is_the_one_made_before_455(items, made_before_455):
+    """A deploy keeps the replay of a declaration made before it (§5.1 Idempotency-Key): the
+    digests were computed at e6f01b17."""
+    assert body_sha256([DeclaredItem.model_validate(i) for i in items]) == made_before_455
+
+
+def deep(levels: int, kind: str, leaf: Any = 1) -> Any:
+    """A value `levels` levels of arrays or of objects deep, built without recursion."""
+    value: Any = leaf
+    for _ in range(levels):
+        value = [value] if kind == "arrays" else {"a": value}
+    return value
+
+
+@pytest.mark.parametrize(
+    "metadata",
+    [
+        {"k": "a\ud800"},
+        {"k": {"\udc00": 1}},
+        {"k": deep(5000, "arrays")},
+        {"k": deep(5000, "objects")},
+        {"k": float("nan")},
+    ],
+    ids=["surrogate value", "surrogate key", "5000 arrays", "5000 objects", "NaN"],
+)
+def test_the_metadata_rule_answers_any_value_without_raising(metadata):
+    """#455: the rule is safe by itself, not by the order its callers ask in."""
+    assert _valid_metadata(metadata) is False
+
+
+def test_metadata_past_the_depth_limit_is_never_walked_in_full():
+    """#455: the digest and the item rule look no deeper than the limit. 100,000 levels, which
+    no full walk survives (the request parser stops near 10,000), make the item rejected and
+    are hashed as one placeholder whatever they hold."""
+    arrays, objects = (
+        DeclaredItem.model_validate(
+            {"document_id": "A", "files": [PINNED], "metadata": {"k": deep(100_000, kind)}}
+        )
+        for kind in ("arrays", "objects")
+    )
+
+    assert body_sha256([arrays]) == body_sha256([objects])
+    assert (arrays.faults(), objects.faults()) == (["metadata"], ["metadata"])
+
+
+@pytest.mark.parametrize("kind", ["arrays", "objects"])
+def test_the_digest_tells_bodies_apart_up_to_the_depth_limit(kind):
+    """#455: only metadata past the limit is hashed as the placeholder; a valid body at the
+    limit keeps its own digest, or a different body would replay another's answer."""
+
+    def digest(levels: int, leaf: int) -> str:
+        item = {
+            "document_id": "A",
+            "files": [PINNED],
+            "metadata": {"k": deep(levels - 1, kind, leaf)},
+        }
+        return body_sha256([DeclaredItem.model_validate(item)])
+
+    assert digest(8, leaf=1) != digest(8, leaf=2)
+    assert digest(9, leaf=1) == digest(9, leaf=2)
+
+
+@pytest.mark.parametrize("kind", ["arrays", "objects"])
+async def test_metadata_5000_levels_deep_rejects_its_item_and_replays(kind, platform, api):
+    """#455: within what the request parser takes, through the route, with a replay."""
+    raw = json.dumps({"k": deep(5000, kind)}) if kind == "objects" else nested(5000)
+    items = [fresh("deep") | {"metadata": "@raw"}, fresh("good")]
+    async with api() as hr:
+        declared = await declare_raw(hr, items, raw, **{"idempotency-key": "k-deep"})
+        replayed = await declare_raw(hr, items, raw, **{"idempotency-key": "k-deep"})
+
+    assert declared.status_code == 201
+    assert reasons_of(declared.json()) == ["INVALID_ARGUMENT", None]
+    assert replayed.json() == declared.json()
 
 
 async def test_a_platform_failed_revision_declared_again_is_retried_without_upload(
