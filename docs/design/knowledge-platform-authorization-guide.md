@@ -570,7 +570,7 @@ X-Trace-Id: 7d3c1e0a9b2f4c5d8e6f7a1b2c3d4e5f
 | 狀態碼 | 意思 | 呼叫方要做的 |
 |---|---|---|
 | `200` | 有判定結果 | `check` 看 `outcome`；`list_resources` 使用清單 |
-| `400 INVALID_ARGUMENT` | body 不是這個操作的 JSON，或 cursor 無法使用 | 帶著 cursor 的呼叫先從第一頁重來一次；其他情況修正 request |
+| `400 INVALID_ARGUMENT` | body 不是這個操作的 JSON、cursor 無法使用，或查詢參數含 U+0000 | 帶著 cursor 的呼叫先從第一頁重來一次；其他情況修正 request |
 | `401 UNAUTHENTICATED` | 沒帶讀取端憑證，或憑證沒登錄 | 檢查設定 |
 | `503 UNAVAILABLE` | 無法做出判定：授權來源或資料庫失敗、逾時 | 不給內容。可以重試一次 |
 
@@ -635,7 +635,7 @@ X-Trace-Id: 7d3c1e0a9b2f4c5d8e6f7a1b2c3d4e5f
 | 刪除 | `DELETE /v1/resources/{key}` | `204`；還有沒套用 Source Deletion 的文件時回 `409 RESOURCE_NOT_EMPTY`，沒有 force |
 | 交文件時指定 | 宣告的 `resources` 填 key | 見 admission 規格 §5.1 |
 
-- 登記與刪除需要憑證有 `manage_relations`；列出與取得需要 `submit` 或 `manage_relations`。權限不足回 `403 PERMISSION_DENIED`，client 憑證兩種都沒有。沒帶或沒登錄的憑證回 `401`，在讀取 body 之前就判斷。
+- 登記與刪除需要憑證有 `manage_relations`；列出與取得需要 `submit` 或 `manage_relations`。權限不足回 `403 PERMISSION_DENIED`，client 憑證兩種都沒有。沒帶或沒登錄的憑證回 `401`，在讀取 body 之前就判斷。含 U+0000 的 key 或查詢參數在權限之前判斷，回 `400`（admission 規格 §4）。
 - 刪除會向授權介面問 `manage`：被拒回 `403`，無法判定回 `503 AUTHZ_UNAVAILABLE`。路徑只寫 key、Source 由憑證決定，所以只刪得到自己登記的 key；pilot 的 `manage` 全放行。
 - 重試刪除（例如前一次的 `204` 沒收到）得到 `404 RESOURCE_NOT_FOUND`，當成已經刪除。登記可以直接重試。
 - `400 INVALID_ARGUMENT`：key 或 `name` 超過 200 字元、key 或查詢參數含 U+0000、`page_size` 是負數、body 不是 JSON。

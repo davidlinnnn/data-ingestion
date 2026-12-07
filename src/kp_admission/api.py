@@ -497,12 +497,11 @@ def app(
     unavailable = error | {"description": "UNAVAILABLE: no decision could be made"}
     # Both only name what a caller sends in the OpenAPI document; the middleware reads them.
     declared = [Depends(HTTPBearer(auto_error=False)), Depends(_traceparent)]
-    # Every router but /read/v1/'s, whose reads answer such an identifier as a miss (§5.9), and
-    # /healthz; /openapi.json, FastAPI's own, has none and reads no database.
-    checked = [*declared, Depends(_refuse_unstorable)]
+    # On every router but /read/v1/'s, whose reads answer it as a miss (§5.9), and on /healthz.
+    guarded = [*declared, Depends(_refuse_unstorable)]
     authz = APIRouter(
         prefix="/authz/v1",
-        dependencies=checked,
+        dependencies=guarded,
         responses={"200": traced, "4XX": errors, "503": unavailable},
     )
 
@@ -526,7 +525,7 @@ def app(
 
     v1 = APIRouter(
         prefix="/v1",
-        dependencies=checked,
+        dependencies=guarded,
         responses={
             "200": traced,
             "4XX": error | {"description": "400, 401, 403, 404, 409, 422 or 429"},
@@ -760,7 +759,7 @@ def app(
 
     report = APIRouter(
         prefix="/report/v1",
-        dependencies=checked,
+        dependencies=guarded,
         responses={
             "200": traced | {"description": "A repeat of the last report: nothing changed"},
             "4XX": error | {"description": "400, 401, 403 or 404"},
@@ -822,8 +821,8 @@ def app(
 
     handing_off = APIRouter(
         prefix="/handoff/v1",
-        # Dependencies: the caller is judged before its body, so canonical processing gets 403.
-        dependencies=[*checked, Depends(calling_pipeline), Depends(restored)],
+        # After the U+0000 check (§4): the caller before its body, so canonical processing gets 403.
+        dependencies=[*guarded, Depends(calling_pipeline), Depends(restored)],
         responses={
             "4XX": error | {"description": "400, 401 or 403"},
             "503": error | {"description": "UNAVAILABLE: retry"},

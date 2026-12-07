@@ -183,7 +183,11 @@ def walk() -> list[tuple[str, str, str, str]]:
     """(method, path, where, the parameter holding U+0000) for every path and query parameter of
     every operation in the app's OpenAPI document, dependencies' parameters included: a route
     added later is walked too. The one route hidden from the schema is /openapi.json, FastAPI's
-    own, which takes no parameter and reads no database."""
+    own, which takes no parameter and reads no database. The reads' lookups are proved by the
+    explicit tests above: the walk's artifact reference is of the wrong form and answers first.
+
+    shortcut: a route with include_in_schema=False, or a mounted app, is not walked; check one
+    by hand when the first is added."""
     unopened = AsyncConnectionPool("host=127.0.0.1 port=9", open=False)
     paths = app(AllowAll(unopened), {}, {}, unopened, INTAKE).openapi()["paths"]
     walked = []
