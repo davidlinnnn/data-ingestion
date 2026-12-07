@@ -98,8 +98,16 @@ class DeclaredFile(BaseModel):
 class DeclaredItem(BaseModel):
     document_id: str
     source_version: str | None = None
-    title: str | None = None
-    source_url: str | None = None
+    title: str | None = Field(
+        default=None,
+        description=f"At most {MAX_TITLE} characters; a longer one rejects the item with"
+        " INVALID_ARGUMENT.",
+    )
+    source_url: str | None = Field(
+        default=None,
+        description=f"At most {MAX_SOURCE_URL} characters; a longer one rejects the item with"
+        " INVALID_ARGUMENT.",
+    )
     resources: list[str] | None = Field(
         default=None, description="The Source's own Resource key, exactly one"
     )
