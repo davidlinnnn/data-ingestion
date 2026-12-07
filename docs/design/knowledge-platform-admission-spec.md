@@ -355,7 +355,10 @@ candidate (§7.3) into the same function. In that transaction, in order:
 
 Header `Idempotency-Key` (optional, recommended; at most 255 characters). A
 repeat with the same key and body within 24 hours returns the stored response;
-one with another body is `422 IDEMPOTENCY_KEY_REUSED`. A repeat that arrives
+one with another body is `422 IDEMPOTENCY_KEY_REUSED`. Two bodies that differ
+only in a `metadata` nested deeper than 8 levels (§11) count as the same body and
+the second gets the first's stored response: that item is rejected either way,
+so the answer is the same. A repeat that arrives
 while the first is in progress returns the first's response once it commits;
 until then it may get a `429` or `503` to retry. Body:
 
