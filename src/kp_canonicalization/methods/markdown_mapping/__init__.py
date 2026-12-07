@@ -53,7 +53,7 @@ MARKS = re.compile(r"[ \t>]*")
 LIST_MARKER = re.compile(r"(?:\d{1,9}[.)]|[-+*])(?:[ \t]+|$)")
 THEMATIC_BREAK = re.compile(r"(?:\*[ \t]*){3,}|(?:-[ \t]*){3,}|(?:_[ \t]*){3,}")  # §4.1
 COMMENTS = re.compile(r"\s*<!--.*?-->(?:\s*<!--.*?-->)*\s*", re.DOTALL)
-FRONT_MATTER_OPEN = re.compile(r"---.*")
+FRONT_MATTER_OPEN = re.compile(r"-{3,}[ \t]*")
 FRONT_MATTER_CLOSE = re.compile(r"[ \t]*-{3,}[ \t]*|\.\.\.[ \t]*")  # dashes, or YAML's document end
 
 

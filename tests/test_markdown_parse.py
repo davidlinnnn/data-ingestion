@@ -582,8 +582,9 @@ def test_row_3_front_matter_may_end_with_the_yaml_document_end_marker():
     assert [(b["kind"], b["text"]) for b in parsed["blocks"]] == [("title", "H")]
 
 
-def test_row_3_dashes_in_a_list_item_or_a_quote_are_no_front_matter():
-    for source, text in (("- ---|\n-\n", "---|"), ("> ---\n> a\n> ---\n", "a")):
+def test_row_3_dashes_in_a_list_item_or_a_quote_or_with_words_are_no_front_matter():
+    cases = (("- ---|\n-\n", "---|"), ("> ---\n> a\n> ---\n", "a"), ("--- x\na\n---\n", "a"))
+    for source, text in cases:
         parsed = markdown_parse.parse(source.encode())
         assert parsed["omitted"] == [] or all(
             o["reason"] != "FRONT_MATTER" for o in parsed["omitted"]

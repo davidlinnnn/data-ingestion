@@ -71,6 +71,7 @@ READ_FORMATS = {"image/png": "png", "image/jpeg": "jpg", "image/gif": "gif", "im
 URL = re.compile(r"[A-Za-z][A-Za-z0-9+.-]*:|//")  # RFC 3986 scheme, or a network path
 TARGET_MAX = 200  # characters of a target a failure hands the Source, as content spec §6's detail
 
+FRONT_MATTER_OPEN = re.compile(r"-{3,}[ \t]*")  # content spec §3.4
 LINE_END = re.compile(r"\r\n|\r|\n")  # CommonMark §2.1, not str.splitlines
 FOOTNOTE_DEFINITION = re.compile(r" {0,3}\[\^[^\]\s]+\]:")
 HTML_IMG = re.compile(r"<img[\s/>]", re.IGNORECASE)
@@ -253,9 +254,14 @@ def _inline_nesting(state: StateCore) -> None:
 
 
 def _document_front_matter(state: StateBlock, start: int, end: int, silent: bool) -> bool:
-    """Front matter from the file's first line only: the plugin's rule also takes the first line
-    of a container's content that starts on it (`- ---`)."""
-    return state.level == 0 and _front_matter_rule(state, start, end, silent)
+    """Front matter from the file's first line only, and only when that line is dashes: the
+    plugin's rule also takes a container's first line (`- ---`) and words after them (`--- x`)."""
+    first = state.src[state.bMarks[start] : state.eMarks[start]]
+    return (
+        state.level == 0
+        and FRONT_MATTER_OPEN.fullmatch(first) is not None
+        and _front_matter_rule(state, start, end, silent)
+    )
 
 
 def _footnote_definition(state: StateBlock, start: int, end: int, silent: bool) -> bool:

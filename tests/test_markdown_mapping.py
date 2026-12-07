@@ -398,7 +398,7 @@ def test_a_range_without_its_reasons_form_fails_coverage(reason, lines, source):
     [
         "---\na: 1\n---\n",
         "----\na: 1\n-----  \n",
-        "--- x\na: 1\n   ---\n",
+        "---\t\na: 1\n   ---\n",
         "---\r\na\r\n---\r\n",
         "---\ntitle: X\n...\n# H\n",
         "---\na: 1\n...  \n",

@@ -26,7 +26,7 @@ Branch names carry the ticket number:
 | `research/<issue>-<slug>` | research findings and evidence |
 | `prototype/<issue>-<slug>` | throwaway prototype code that answers one design question |
 | `impl/<issue>-<slug>` | implementation |
-| `patch/<family>-<N>-<issue>-<slug>` | a patch of a released Processing Profile version, such as `patch/markdown-1-…` (Release branches below) |
+| `patch/<family>-<N>-<issue>-<slug>` | a patch of a released Processing Profile version, such as `patch/markdown-1-…`; a family name is lower-case words joined by `-`, no digits (Release branches below) |
 
 Leave out `<issue>-` only when the work has no ticket.
 
@@ -42,7 +42,7 @@ Leave out `<issue>-` only when the work has no ticket.
   cd ~/work/data-ingestion-<task> && uv sync --frozen
   ```
 
-- A patch changes nothing under `src/kp_canonicalization/methods/`, in `stages/finalize.py` or `status_rules/` (they decide the Canonical content, #81), and no released profile file: `scripts/check-method-versions` refuses both. A new Processing Profile version is released on `dev`, never on a release branch.
+- A patch changes nothing under `src/kp_canonicalization/methods/`, in a file a released profile names in `feeds_mapper` (paper-pdf: `stages/finalize.py`; markdown: `stages/markdown_finalize.py`) or in `status_rules/` (they decide the Canonical content, #81), and no released profile file: `scripts/check-method-versions` refuses both. A new Processing Profile version is released on `dev`, never on a release branch.
 - Open a second pull request that carries the same fix into `dev`. Without it the next Processing Profile version ships without the fix.
 
 ## Parallel agent sessions

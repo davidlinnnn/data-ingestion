@@ -233,7 +233,8 @@ What the check added:
 
 All reject the request with an error block whose `metadata.cause` is `source`, not retryable.
 The `main` size is the user's ruling; the image values are starting values (C2), and so is the
-nesting depth (set by the main line on 2026-12-07, #440, for the user to change).
+nesting depth (set by the main line on 2026-12-07, #440, for the user to change; a constant of
+`markdown-parse`, so a change is a new method version).
 
 | Check | Limit | Reason |
 |---|---|---|
@@ -242,11 +243,11 @@ nesting depth (set by the main line on 2026-12-07, #440, for the user to change)
 | Distinct attachment images used (attachments with equal sha256 are one image) | 100 | `IMAGE_LIMIT_EXCEEDED` |
 | Pixels of one image | 20 million, a PDF page's limit | `PIXEL_LIMIT_EXCEEDED` |
 | An image's target matches no attachment | — | `ATTACHMENT_MISSING` |
-| A read format whose bytes do not decode (any error while decoding) | — | `ATTACHMENT_UNREADABLE` |
-| Containers (block quotes and list items) a block sits in | 100, `metadata.limit` | `NESTING_LIMIT_EXCEEDED` |
+| A read format whose bytes are not the declared format, or raise any error while decoding | — | `ATTACHMENT_UNREADABLE` |
+| Containers (block quotes and list items) nested in one another, empty ones included | 100, `metadata.limit` | `NESTING_LIMIT_EXCEEDED` |
 
-The error block of `ATTACHMENT_MISSING` names the image's target in `metadata.target`, cut to
-its first 200 characters (#440).
+The error block of `ATTACHMENT_MISSING` names the image's `source_target` (percent-encoded,
+content spec §3.2) in `metadata.target`, cut to its first 200 characters (#440).
 
 An empty `main` file is accepted: no blocks, and a summary with no text. Upload detection is
 unchanged (#194's rule): `text/markdown` has no signature, so the declaration stands unless
