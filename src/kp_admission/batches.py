@@ -36,6 +36,7 @@ from kp_admission.storage import ObjectStore, StorageUnavailable, source_key
 
 MAX_ITEMS = 50  # per declaration (§11, provisional)
 MAX_FILES = 1000  # per item, main and attachments (§11, provisional)
+MAX_FILE_LIST_SIZE = 1_000_000  # bytes of an item's files as §11 measures them (provisional)
 QUOTA_ITEMS, QUOTA_PER_S = 50, 50 / 60  # each Source's bucket and refill (§11, provisional)
 OPEN_FOR = timedelta(hours=24)
 IDEMPOTENCY_FOR = timedelta(hours=24)
@@ -54,6 +55,7 @@ _RFC3339 = re.compile(r"\d{4}-\d{2}-\d{2}[Tt]\d{2}:\d{2}:\d{2}(\.\d+)?([Zz]|[+-]
 _MESSAGES = {
     "INVALID_ARGUMENT": "The item is malformed.",
     "TOO_MANY_FILES": f"The item has more than {MAX_FILES} files.",
+    "FILE_LIST_TOO_LARGE": "The item's file list is too large; shorten its paths or media types.",
     "FILE_TOO_LARGE": "A file is larger than the maximum file size.",
     "UNSUPPORTED_FORMAT": "No Processing Profile version is adopted for the main file's format.",
     "SOURCE_VERSION_REQUIRED": "The Source orders by source_version; the item has none.",
@@ -581,6 +583,9 @@ def _structure(item: DeclaredItem, max_file_size: int) -> str | None:
         return "INVALID_ARGUMENT"
     if len(item.files) > MAX_FILES:
         return "TOO_MANY_FILES"
+    # json.dumps' default separators count more than a compact encoding: the safe side.
+    if len(json.dumps([f.model_dump() for f in item.files])) > MAX_FILE_LIST_SIZE:
+        return "FILE_LIST_TOO_LARGE"
     if any(f.size > max_file_size for f in item.files):
         return "FILE_TOO_LARGE"
     return None

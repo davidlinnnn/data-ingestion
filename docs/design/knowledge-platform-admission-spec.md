@@ -384,7 +384,9 @@ An item requires `document_id` and `files`, and a file all five of its fields.
 `resources` for a new document of a Source without a default Resource (rule 5).
 `title`, `source_url` and `metadata` are optional (§6.5): invalid `metadata`,
 or a `title` or `source_url` over its limit (§11), rejects the item with
-`INVALID_ARGUMENT` (§6.1 rule 1).
+`INVALID_ARGUMENT` (§6.1 rule 1). An item over the number of files or the
+file list size of §11 is rejected with `TOO_MANY_FILES` or
+`FILE_LIST_TOO_LARGE` (§6.1 rule 1).
 `uploaded_by` is optional: the identity of the person who submitted the
 document, as the Source asserts it. It is recorded with the item and is neither
 used for authorization nor proof that the person acted (Q3.8).
@@ -1062,8 +1064,9 @@ content.
    digits or an RFC 3339 date-time with an offset, valid `metadata`, `title` and
    `source_url` within their lengths (§11) → `INVALID_ARGUMENT`; at most the
    maximum number of files, `main` and attachments together (§11) →
-   `TOO_MANY_FILES`; every file's `size` within the maximum file size (§11) →
-   `FILE_TOO_LARGE`.
+   `TOO_MANY_FILES`; the file list within its maximum size (§11) →
+   `FILE_LIST_TOO_LARGE`; every file's `size` within the maximum file size
+   (§11) → `FILE_TOO_LARGE`.
 2. Main-file format supported: its media type has an adopted Processing Profile
    version (§3; pilot: PDF) → `UNSUPPORTED_FORMAT`.
 3. Under `ordering: source_version`, `source_version` present →
@@ -2339,6 +2342,7 @@ Processing side effects must be safe to repeat (the reconciler may re-dispatch).
 | `title` | ≤ 1024 characters (#450, the user's ruling of 2026-12-07) |
 | `source_url` | ≤ 2048 characters, not checked to be a URL (#450, the user's ruling of 2026-12-07) |
 | Files per item | 1,000, `main` and attachments together (provisional; ruled 2026-12-07, #451) |
+| File list per item | 1,000,000 bytes (provisional; ruled 2026-12-07, #451), measured on the item's `files` written as a JSON array of the file objects, each with exactly its five fields in the order `path`, `role`, `sha256`, `size`, `media_type`, the strings as declared and `size` as a plain decimal integer, with the separators `, ` and `: `; every character outside ASCII written as a `\uXXXX` escape (two escapes for a character above U+FFFF), `"` and `\` as `\"` and `\\`, U+0008, U+0009, U+000A, U+000C and U+000D as `\b`, `\t`, `\n`, `\f` and `\r`, and every other character below U+0020, and U+007F, as `\u00XX`. The request's own whitespace and fields it does not define do not count |
 | Open batches per Source | Set in I2 configuration, *unmeasured* |
 | Maximum file size | 50 MB, the PROD requirement ([#88](https://github.com/davidlinnnn/data-ingestion/issues/88#issuecomment-6633160435)); configurable per deployment |
 | Upload | One `PUT` per file (§5.2), accepted until the batch is finalized or expires; a repeated `PUT` changes nothing |
@@ -2369,7 +2373,7 @@ A character here is a Unicode code point: the platform counts `title`,
 | `ALL_ITEMS_REJECTED`, `IDEMPOTENCY_KEY_REUSED`, `DIGEST_MISMATCH`, `MEDIA_TYPE_MISMATCH` | request | 422 |
 | `RATE_LIMITED` | request | 429 |
 | `AUTHZ_UNAVAILABLE`, `ADMISSION_PAUSED`, `UNAVAILABLE` | request | 503 |
-| `INVALID_ARGUMENT`, `TOO_MANY_FILES`, `FILE_TOO_LARGE`, `UNSUPPORTED_FORMAT`, `SOURCE_VERSION_REQUIRED`, `BINDING_CONFLICT`, `RESOURCE_NOT_FOUND`, `RESOURCE_REQUIRED`, `STALE_SOURCE_VERSION`, `VERSION_CONFLICT` | item, declaration | — |
+| `INVALID_ARGUMENT`, `TOO_MANY_FILES`, `FILE_LIST_TOO_LARGE`, `FILE_TOO_LARGE`, `UNSUPPORTED_FORMAT`, `SOURCE_VERSION_REQUIRED`, `BINDING_CONFLICT`, `RESOURCE_NOT_FOUND`, `RESOURCE_REQUIRED`, `STALE_SOURCE_VERSION`, `VERSION_CONFLICT` | item, declaration | — |
 | `INVALID_ARGUMENT`, `DOCUMENT_DELETED`, `STALE_DECLARATION`, `RESOURCE_NOT_FOUND`, `FILES_MISSING`, `UNSUPPORTED_FORMAT`, `STALE_SOURCE_VERSION`, `VERSION_CONFLICT` | item, finalization | — |
 
 `SIZE_MISMATCH`, `LENGTH_REQUIRED`, `DIGEST_MISMATCH`, `MEDIA_TYPE_MISMATCH` and
