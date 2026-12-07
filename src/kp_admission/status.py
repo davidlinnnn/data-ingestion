@@ -1,6 +1,6 @@
-"""Status queries (#97, admission spec §5.5–§5.7, §7): a Source's requests and Documents, with
-each Document's readiness and serving, from the projections' handoff records (§7.4, #414), and
-attention."""
+"""Status queries (#97, admission spec §5.5–§5.7, §7): a Source's requests and Documents, each
+Document's record and status (#333), its readiness and serving from the projections' handoff
+records (§7.4, #414), and its latest request as the request route shows it (#332)."""
 
 from collections.abc import Collection, Mapping, Sequence
 from datetime import UTC, datetime, timedelta
@@ -79,7 +79,7 @@ async def request(
 
 
 # A Source Revision's newest process request that is not a platform refresh, which never affects
-# readiness or attention (§7.2): the one a Document and an unchanged batch item show.
+# readiness or `latest` (§7.1): the one a Document and an unchanged batch item show.
 NEWEST = """
 SELECT request_id, state, error, terminal_at, reported_at FROM request
 WHERE source_revision_id = %s AND kind = 'process' AND initiator <> 'platform'
