@@ -13,10 +13,25 @@ from psycopg_pool import AsyncConnectionPool
 
 from kp_admission import handoff, knowledge_profile
 from kp_admission.api import app
+from kp_admission.authz import AllowAll
 from kp_admission.batches import Intake
+from kp_sdk.projection import ProjectionClient
 from tests.admission.authz_fake import FakeAuthorizer
 from tests.admission.support import digest
-from tests.admission.test_batches import CREDENTIALS, PDF, A, file, item, of, processed, submit
+from tests.admission.test_batches import (
+    CREDENTIALS,
+    PDF,
+    SOURCES,
+    A,
+    as_sent,
+    declare_raw,
+    file,
+    item,
+    of,
+    processed,
+    submit,
+    upload,
+)
 from tests.admission.test_deletion import api, platform, pool, store  # noqa: F401 (fixtures)
 from tests.admission.test_handoff import acknowledged, take
 
@@ -56,6 +71,57 @@ async def test_a_projection_reads_the_declared_title_source_url_and_metadata_and
     }
     assert read_a.headers["x-trace-id"]
     assert read_b.json() == {"title": None, "source_url": None, "metadata": None}
+
+
+# Eight levels (the object, then seven arrays), both ends of a signed 64-bit integer, a decimal
+# beyond a double's precision, one past 1e16, and a key repeated (§6.5, §11, #455).
+RAW = (
+    '{"o": {"a": [1, {"b": [true, null, {"c": "x"}]}]}, "deep": [[[[[[["x"]]]]]]],'
+    ' "i": 9223372036854775807, "n": -9223372036854775808, "d": 3.14159265358979323846,'
+    ' "x": 1e22, "k": 1, "k": 2}'
+)
+READ_BACK = {
+    "o": {"a": [1, {"b": [True, None, {"c": "x"}]}]},
+    "deep": [[[[[[["x"]]]]]]],
+    "i": 2**63 - 1,
+    "n": -(2**63),
+    "d": 3.141592653589793,
+    "x": 10**22,
+    "k": 2,
+}
+
+
+@pytest.fixture
+async def sdk(pool, store):
+    """The SDK's read side as the projection, on its own copy of the api over the same database."""
+    application = app(
+        AllowAll(pool), {digest(READER): READER}, CREDENTIALS, pool, Intake(store, SOURCES)
+    )
+    client = ProjectionClient("http://api", READER, transport=httpx.ASGITransport(application))
+    yield client
+    await client.aclose()
+
+
+async def test_nested_metadata_declared_through_the_batch_reads_back_in_the_stored_form(
+    platform, api, store, conn, sdk
+):
+    """§5.9: the read returns `metadata` in §6.5's stored form, as `GET /v1/documents/{id}`
+    does: an integer exact, a decimal the nearest double, the last of a repeated key."""
+    async with api() as hr:
+        declared = await declare_raw(hr, [A | {"metadata": "@raw"}], RAW)
+        assert declared.status_code == 201, declared.text
+        upload(store, declared.json(), [A])
+        await hr.post(f"/v1/batches/{declared.json()['batch_id']}/finalize")
+        source_view = (await hr.get("/v1/documents/A")).json()["metadata"]
+    uid = of(declared.json(), "A")["document_uid"]
+    async with api(READER) as reader:
+        read = await reader.get(f"/read/v1/documents/{uid}")
+    through_sdk = await sdk.document_fields(uid)
+
+    assert read.status_code == 200, read.text
+    assert as_sent(read.json()["metadata"]) == as_sent(READ_BACK) == as_sent(source_view)
+    assert as_sent(through_sdk.metadata) == as_sent(READ_BACK)
+    assert (read.json()["title"], through_sdk.title) == ("Travel", "Travel")
 
 
 async def test_a_declaration_that_changes_only_the_fields_offers_nothing_and_the_read_sees_it(
