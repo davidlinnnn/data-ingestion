@@ -90,17 +90,20 @@ def fresh(document_id: str) -> dict[str, Any]:
     return item(document_id, "1", file(f"{document_id}.pdf", document_id, PDF))
 
 
-def many(document_id: str, count: int, length: int = 0, media_type: str = PNG) -> dict[str, Any]:
-    """An item of a PDF main and count - 1 attachments, each path padded to `length`."""
+def item_of(
+    document_id: str, count: int, path_length: int = 0, media_type: str = PNG
+) -> dict[str, Any]:
+    """An item of `count` files, a PDF main and attachments of `media_type`, each path padded
+    to `path_length` characters."""
     files = [
-        file(f"{n:04d}.bin".rjust(length, "a"), f"{document_id}-{n}", media_type, "attachment")
+        file(f"{n:04d}.bin".rjust(path_length, "a"), f"{document_id}-{n}", media_type, "attachment")
         for n in range(count)
     ]
     files[0] |= {"role": "main", "media_type": PDF}
     return item(document_id, "1", *files)
 
 
-BIG = many("big", 1001)
+OVER_LIMIT = item_of("big", 1001)
 
 
 @pytest.fixture
@@ -607,8 +610,8 @@ async def test_storage_that_cannot_answer_is_503_and_the_batch_stays_open(platfo
 async def test_an_item_of_more_than_1000_files_is_rejected_alone(platform, api):
     """#451: the limit counts main and attachments; the item's neighbours are unaffected."""
     async with api() as hr:
-        mixed = await hr.post("/v1/batches", json={"items": [BIG, many("ok", 1000)]})
-        alone = await hr.post("/v1/batches", json={"items": [BIG]})
+        mixed = await hr.post("/v1/batches", json={"items": [OVER_LIMIT, item_of("ok", 1000)]})
+        alone = await hr.post("/v1/batches", json={"items": [OVER_LIMIT]})
 
     assert mixed.status_code == 201
     assert [(i["status"], i.get("error", {}).get("reason")) for i in mixed.json()["items"]] == [
@@ -626,12 +629,15 @@ async def test_an_item_of_more_than_1000_files_is_rejected_alone(platform, api):
 async def test_a_resend_of_content_admitted_over_the_file_limit_is_rejected(
     platform, api, store, conn
 ):
-    """§6.4 checks the limit too: a Source Revision of 1,001 files, admitted before the limit,
-    declared again unchanged is rejected, not unchanged or queued."""
+    """§6.1 rule 1 comes before §6.4: a Source Revision of 1,001 files, admitted before the
+    limit, declared again with the same content is rejected, not unchanged or queued."""
     async with api() as hr:
-        await submit(hr, store, [many("big", 1000)])
-        await conn.execute("UPDATE source_revision SET files = %s", (Jsonb(BIG["files"]),))
-        resent = await hr.post("/v1/batches", json={"items": [BIG]})
+        _, finalized = await submit(hr, store, [item_of("big", 1000)])
+        await conn.execute(
+            "UPDATE source_revision SET files = %s WHERE source_revision_id = %s",
+            (Jsonb(OVER_LIMIT["files"]), of(finalized.json(), "big")["source_revision_id"]),
+        )
+        resent = await hr.post("/v1/batches", json={"items": [OVER_LIMIT]})
 
     assert resent.status_code == 422
     assert resent.json()["items"][0]["error"]["reason"] == "TOO_MANY_FILES"
@@ -644,7 +650,7 @@ async def test_the_start_of_1000_files_with_ascii_paths_at_the_length_limit_is_u
     media type, is admitted, and the start input the dispatcher hands to start_workflow, encoded
     by the client's default data converter, is under Temporal's 2 MB payload limit. The converter
     escapes non-ASCII characters to 6 bytes or more, so this bound holds for ASCII paths only."""
-    largest = many("big", 1000, 1024, "application/" + "x" * 243)
+    largest = item_of("big", 1000, 1024, "application/" + "x" * 243)
     async with api() as hr:
         _, finalized = await submit(hr, store, [largest])
     started: list[dict[str, Any]] = []
