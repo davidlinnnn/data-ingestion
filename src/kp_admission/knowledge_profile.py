@@ -10,11 +10,17 @@ from psycopg import AsyncConnection
 # A Source's process requests waiting for projections, read through request_unsettled and
 # locked in request_id order, as settle locks a Document's; then the names a profile change
 # removes leave their recorded projections (§5.5).
+#
+# Lock rule: a transaction that locks requests of more than one Document takes them in
+# request_id order, with a lock that does not conflict with KEY SHARE. Writing a foreign key to
+# a request (a batch item naming it) takes KEY SHARE on it, in an order of its own, without the
+# requests' order: FOR UPDATE here deadlocked with a declaration. NO KEY UPDATE still waits for
+# settle's and cancel's FOR UPDATE, so the two still take turns on a request.
 _WAITING = """
 SELECT u.request_id FROM request u JOIN document d ON d.document_uid = u.document_uid
 WHERE d.tenant_id = %s AND d.source_id = %s AND u.kind = 'process' AND u.state = 'succeeded'
   AND u.final_state IS NULL AND u.projections IS NOT NULL
-ORDER BY u.request_id FOR UPDATE OF u
+ORDER BY u.request_id FOR NO KEY UPDATE OF u
 """
 _NARROW = """
 UPDATE request r SET updated_at = now(), projections = (

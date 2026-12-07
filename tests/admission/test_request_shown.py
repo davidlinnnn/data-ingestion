@@ -8,10 +8,21 @@ import logging
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+import psycopg
 import pytest
 from prometheus_client import REGISTRY
+from psycopg.types.json import Jsonb
 
-from kp_admission import deletion, gauges, handoff, handoff_declare, reports, scan, status
+from kp_admission import (
+    deletion,
+    gauges,
+    handoff,
+    handoff_declare,
+    knowledge_profile,
+    reports,
+    scan,
+    status,
+)
 from kp_admission.dispatcher import dispatch_due
 from kp_admission.requests import record_outcome
 from kp_admission.shown import PLATFORM_FAILURE
@@ -521,3 +532,59 @@ async def test_a_dropped_projection_leaves_the_rows_when_the_profile_changes(api
 
     assert readded["projections"] == [waiting("retrieval")]
     assert (settled["state"], settled["projections"]) == ("succeeded", [served("retrieval")])
+
+
+async def waits_or_ends(dsn: str, pid: int, task: asyncio.Task) -> None:
+    """Returns once the backend `pid` waits for a lock or `task` has ended: the interleaving a
+    test forces, whichever way the code under test goes."""
+    async with await psycopg.AsyncConnection.connect(dsn, autocommit=True) as watch:
+        for _ in range(2000):
+            if task.done():
+                return
+            cursor = await watch.execute(
+                "SELECT wait_event_type = 'Lock' FROM pg_stat_activity WHERE pid = %s", (pid,)
+            )
+            if (await cursor.fetchone()) == (True,):
+                return
+            await asyncio.sleep(0.005)
+    raise AssertionError("neither waiting nor ended")
+
+
+async def test_a_profile_change_and_a_declaration_naming_waiting_requests_do_not_deadlock(
+    conn, dsn
+):
+    """A batch item names a request (`unchanged`: its revision's newest, which may be waiting),
+    and writing it takes KEY SHARE on that request; a declaration writes its items in index
+    order, not request_id order. A profile change locking the Source's waiting requests must
+    not conflict with that lock, or the two deadlock (found in review of caa6cf53)."""
+    await profile(conn, "retrieval", "wiki")
+    low, high = sorted([await succeeded(conn, *await document(conn, name)) for name in "AB"])
+    async with await psycopg.AsyncConnection.connect(dsn) as declaring:  # one transaction
+
+        async def item(index: int, request_id: str) -> None:  # batches._insert_item's columns
+            await declaring.execute(
+                "INSERT INTO batch_item (batch_id, index, tenant_id, document_id, document_uid,"
+                " status, request_id, source_revision_id, declared)"
+                " SELECT 'bat_x', %s, 't1', d.document_id, d.document_uid, 'unchanged',"
+                " r.request_id, r.source_revision_id, %s"
+                " FROM request r JOIN document d USING (document_uid) WHERE r.request_id = %s",
+                (index, Jsonb({}), request_id),
+            )
+
+        await declaring.execute(
+            "INSERT INTO batch (batch_id, tenant_id, source_id, state, expires_at)"
+            " VALUES ('bat_x', 't1', 's1', 'open', now() + interval '1 day')"
+        )
+        await item(0, high)
+        change = asyncio.create_task(
+            knowledge_profile.set_profile(
+                conn, tenant_id="t1", source_id="s1", projections=["retrieval"]
+            )
+        )
+        await waits_or_ends(dsn, conn.info.backend_pid, change)
+        await item(1, low)
+        await declaring.commit()
+        await change
+
+    cursor = await conn.execute("SELECT projections FROM request ORDER BY request_id")
+    assert [[p["projection"] for p in r[0]] for r in await cursor.fetchall()] == [["retrieval"]] * 2
