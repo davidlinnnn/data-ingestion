@@ -5,6 +5,7 @@ receipts and reuse, and the summary in the Processing Result."""
 import asyncio
 import dataclasses
 import hashlib
+import inspect
 import itertools
 import json
 import math
@@ -2079,7 +2080,8 @@ async def test_condensing_stops_at_the_planned_levels_and_fails_the_summary(monk
     real, ran = document_summary.condensed, []
 
     async def recording(*args, **kwargs):
-        ran.append(args[5])  # its levels, appended as each level completes
+        # its levels, appended as each level completes
+        ran.append(inspect.signature(real).bind(*args, **kwargs).arguments["levels"])
         return await real(*args, **kwargs)
 
     monkeypatch.setattr(document_summary, "condensed", recording)

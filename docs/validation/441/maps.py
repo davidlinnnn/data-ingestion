@@ -96,7 +96,7 @@ def table() -> int:
     print("|---|---|---|---|---|---|---|")
     over = 0
     for name, source in TABLE.items():
-        document, sizes = markdown(source.encode()), None
+        document = markdown(source.encode())
         sizes = maps(document)
         result, sent, largest = asyncio.run(outcome(source.encode()))
         over += largest > ds.REQUEST_SIZE

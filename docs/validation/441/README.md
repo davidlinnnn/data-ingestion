@@ -19,7 +19,8 @@ stays 3) now enforces two limits:
 
 The reason is new and shared by both causes. Summary failure reasons are listed only in code:
 the package's `overview()` docstring and the stage's `run_chunk()` docstring. Both now name it.
-The content specification's Document Summary passage states the rule (independent review below).
+The content specification's Document Summary passage states the rule (independent review at the
+end).
 
 No model was called. Every figure below is offline, over the DEV fake of the summary model
 (`tests/summary.py`).
@@ -103,6 +104,25 @@ planned-bound tests.
   is in that paper's map outlines, and its largest map is 16,954. The saved requests of #401
   (406, largest 26,814) and #421 (427, largest 37,036) were measured by the main line.
 
+## The level bound on real runs, and where it can bind
+
+`_reduction()` counts every statement as `SENTENCE_SIZE` (403) after the longest prefix, and it
+counts every planned sentence. The two real runs that condensed agree with their plans:
+
+- #421's document plans 1 overview level (318 planned sentences) and condensed 1 on the DEV
+  model. Its three condensing reduces listed 98, 111 and 106 statements, with mean statement
+  sizes 317, 280 and 292 (the largest 757) against the 403 planned.
+- #375's manual (#401's "manual") plans 1 level and condensed 1 (#375 item 4's stored record).
+  No other stored run condensed: #375's other items (one split section's statements, 0 levels),
+  #401's saved requests and the 20 papers. So no measured run needed more levels than its plan.
+
+The bound can still bind on a document that would succeed without it. If a document's real
+sentences average well above 403, its statements can fail to fit one reduce at a level its plan
+says they fit. The spec review's offline probe: 88 statements under short headings plan 0 levels
+at 403 a statement but do not fit at 470. Such a document now fails `REQUEST_SIZE_EXCEEDED` where
+before it would have condensed once more. This is the ticket's rule ("at most the levels planned()
+counts"). Whether to allow slack (one more level than planned) is left to the main line.
+
 ## Not changed (the ticket's 不在本票)
 
 - Headings are not truncated, chunks are not re-packed by request size, and `_fits` does not
@@ -121,3 +141,22 @@ PYTHONPATH=. uv run --frozen python docs/validation/402/shapes.py one    # and e
 
 `maps.py` imports `summary_document` from `kp_canonicalization.stages.markdown`, where it is at
 this commit (#440 moves it).
+
+## Independent review of the specification change
+
+One fresh-context reviewer (`docs/agents/doc-review.md`) read the content-specification hunk
+against the code, #441 and the rulings. It found no conflict with a ruling, one major finding
+and five minor ones. All six were fixed in the passage:
+
+1. Major: a Source or operator sees `ENRICHMENT_INCOMPLETE`, not the size reason. The passage
+   now says so, and says where the reason is (the item's outcome, `item_outcomes`).
+2. "Condensing steps" read like requests. It is now "levels", with what a level is.
+3. "Registered like any other failed answer" was wrong: no request was sent, and the guide and
+   second opening do not register their other failures. The passage now says the outcome is
+   registered unlike `SERVICE_UNAVAILABLE`, and that it ends the summary for the guide and the
+   second opening too.
+4. "Gets no summary" understated the effect. It is now "no summary and so no Canonical content".
+5. No way out was named. It is now "a document within the bound (a new submission), or a new
+   method version".
+6. The first attempt can still end retryable while another chunk is `SERVICE_UNAVAILABLE`. The
+   passage now says "once every chunk has been answered".

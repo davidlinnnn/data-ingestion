@@ -68,9 +68,7 @@ OVERVIEW_SENTENCES = (5, 15)
 OVERVIEW_SENTENCES_PER_DOUBLING = 6  # above OVERVIEW_SENTENCES' top
 OUTLINE_MARGIN = 20  # headings a map request lists on each side of its own sections
 GROUP = 200  # statements one reduce request takes
-# size() of a prompt, at most: 20,000 tokens x 2.6 English characters a token (#370); a larger
-# request is never sent and the summary fails with REQUEST_SIZE_EXCEEDED (#441)
-REQUEST_SIZE = 52_000
+REQUEST_SIZE = 52_000  # size() of any prompt: 20,000 tokens x 2.6 characters a token (#370, #441)
 REQUEST_SIZE_EXCEEDED = "REQUEST_SIZE_EXCEEDED"
 # REQUEST_SIZE less a verify's own share: a tag per cited section, ~200 x 50
 GROUP_SIZE = 40_000  # size() of one reduce prompt; its verifies show a subset of its statements
@@ -1044,7 +1042,7 @@ async def section_fates(
         (result,) = await checked(evidence, [index], [text], ask)
         return result
 
-    limit = _section_reduction(document, index)[1]
+    _, limit = _section_reduction(document, index)
     sentences = await reduced_sentences(
         build, against, statements, section["target"], ask, levels, limit
     )
@@ -1110,8 +1108,6 @@ async def overview(
                call
       failed   NO_SUPPORTED_SENTENCE when every section sentence was dropped, so there is no
                statement (no reduce); a reduce answer without a sentence is EMPTY_OUTPUT
-    A request over REQUEST_SIZE, or statements that the planned levels do not condense into one
-    reduce, raise NoAnswer(REQUEST_SIZE_EXCEEDED) (#441), in chunk() too.
       success  content {"overview": [{"text", "evidence": [{"section_id"}]}],
                         "overview_text": joined() of the overview's texts,
                         "sections": [{"section_id", "heading", "sentences": [{"text"}]}]}
@@ -1129,6 +1125,9 @@ async def overview(
     "guide": {"kind", "points"} or {"failed": the reason} once a reduce was sent, and "opening":
     {"fate": the second opening's fate} or {"failed": the reason} when the first was dropped.
     The guide is in the record only, never in the content. The caller adds what it measured.
+
+    A request over REQUEST_SIZE, or statements that the planned levels do not condense into one
+    reduce, raise NoAnswer(REQUEST_SIZE_EXCEEDED) (#441), in chunk() too.
     """
     ask = _bounded(ask)
     sections = document["sections"]
@@ -1202,7 +1201,7 @@ async def overview(
         return result
 
     overview_levels: list = []
-    limit = _overview_reduction(document)[1]
+    _, limit = _overview_reduction(document)
     statements = await condensed(condense, against, statements, target, ask, overview_levels,
                                  limit, largest)  # fmt: skip
     if overview_levels:
