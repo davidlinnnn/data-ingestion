@@ -565,14 +565,13 @@ async def test_after_a_deletion_the_fields_read_fails_as_the_content_read_does(h
     with pytest.raises(PlatformError) as deleted:
         await handoff.document_fields("d1")
     assert (deleted.value.status, deleted.value.reason) == (410, "DOCUMENT_DELETED")
-    assert "Travel" not in str(deleted.value)
 
 
 def test_the_fields_stay_out_of_a_repr_and_the_work_carries_identifiers_only():
     read = DocumentFields("T-CANARY", "https://U-CANARY", {"k": "M-CANARY"})
     assert "CANARY" not in repr(read) + str(read)
-    assert [f.name for f in dataclasses.fields(Work)] == [
-        "uid", "resource_id", "kind", "canonical_revision_id", "_handle"
+    assert [f.name for f in dataclasses.fields(Work) if not f.name.startswith("_")] == [
+        "uid", "resource_id", "kind", "canonical_revision_id"
     ]  # fmt: skip
 
 

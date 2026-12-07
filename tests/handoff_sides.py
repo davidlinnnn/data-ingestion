@@ -30,7 +30,7 @@ import kp_admission.deletion
 import kp_admission.requests
 from kp_admission import handoff_declare, knowledge_profile
 from kp_admission.api import app
-from kp_admission.batches import Intake, _apply_catalog
+from kp_admission.batches import Intake, apply_catalog
 from kp_admission.handoff import raise_document
 from kp_admission.requests import Candidate, record_outcome
 from kp_admission.storage import FakeObjectStore
@@ -186,7 +186,7 @@ class ApiSource(FakeSource):
             await self.conn.execute(
                 "SELECT 1 FROM document WHERE document_uid = %s FOR UPDATE", (uid,)
             )
-            await _apply_catalog(self.conn, uid, values)
+            await apply_catalog(self.conn, uid, values)
 
     async def delete(self, uid: str) -> None:
         await delete(self.conn, uid)

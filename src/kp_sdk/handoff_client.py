@@ -48,7 +48,7 @@ _MOST = 1000  # items per call (§7.4)
 
 class HandoffClient:
     """Projection `projection`'s connection to the platform API at `base_url`, with its service
-    credential, registered for the projection in `KP_PIPELINES` and for the content reads."""
+    credential, registered for the projection in `KP_PIPELINES` and for the /read/v1/ reads."""
 
     def __init__(
         self,

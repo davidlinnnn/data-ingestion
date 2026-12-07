@@ -141,7 +141,7 @@ async def read_document(pool: AsyncConnectionPool[Any], document_uid: str) -> di
     if row is None:
         raise Refused(404, "NOT_FOUND", "DOCUMENT_NOT_FOUND", "No such Document.")
     if row.pop("deleted_at") is not None:
-        raise Refused(410, "FAILED_PRECONDITION", "DOCUMENT_DELETED", "The Document is deleted.")
+        raise _DELETED
     return row
 
 
@@ -165,10 +165,7 @@ async def _record(pool: AsyncConnectionPool[Any], read: _Read) -> dict[str, Any]
             ),
         )
     if record["deleted_at"] is not None:
-        raise read.refuse(
-            "deleted",
-            Refused(410, "FAILED_PRECONDITION", "DOCUMENT_DELETED", "The Document is deleted."),
-        )
+        raise read.refuse("deleted", _DELETED)
     return record | {"created_at": record["created_at"].astimezone(UTC)}
 
 
@@ -212,6 +209,7 @@ _MISSING = Refused(
     "Storage no longer holds an object the revision records.",
     retry_after=MISSING_RETRY_S,
 )
+_DELETED = Refused(410, "FAILED_PRECONDITION", "DOCUMENT_DELETED", "The Document is deleted.")
 _NO_ARTIFACT = Refused(
     404, "NOT_FOUND", "ARTIFACT_NOT_FOUND", "The revision's manifest lists no such artifact."
 )

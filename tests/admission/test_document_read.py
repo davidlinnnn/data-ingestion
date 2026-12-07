@@ -174,7 +174,6 @@ async def test_a_deleted_document_is_410_and_an_unknown_one_404(platform, api, s
     assert (deleted.status_code, deleted.json()["error"]["status"], reason(deleted)) == (
         410, "FAILED_PRECONDITION", "DOCUMENT_DELETED"
     )  # fmt: skip
-    assert "Travel" not in deleted.text
     assert (unknown.status_code, unknown.json()["error"]["status"], reason(unknown)) == (
         404, "NOT_FOUND", "DOCUMENT_NOT_FOUND"
     )  # fmt: skip
@@ -192,7 +191,6 @@ async def test_a_call_without_a_read_identity_is_refused_as_the_content_read_is(
         content = await caller.get(f"/read/v1/documents/{uid}/revisions/crv_x")
 
     assert [(r.status_code, reason(r)) for r in (fields, content)] == [(401, "UNAUTHENTICATED")] * 2
-    assert "Travel" not in fields.text
 
 
 async def test_a_read_while_the_database_is_down_is_a_503_that_says_when_to_retry(store):

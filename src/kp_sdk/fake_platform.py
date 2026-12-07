@@ -153,7 +153,7 @@ class FakePlatform:
         `source_url` and `metadata` apply as in `redeclare`."""
         with self._lock:
             now = self._now()
-            self._apply_fields(uid, self._fields.get(uid), title, source_url, metadata)
+            self._apply_fields(uid, title, source_url, metadata)
             self._bodies[(uid, canonical_revision_id)] = body
             for reference, data in (artifacts or {}).items():
                 self._artifacts[(uid, canonical_revision_id, reference)] = data
@@ -178,9 +178,9 @@ class FakePlatform:
         raised or offered; `document_fields` answers the new values. A uid not published, or
         deleted, raises KeyError: the platform has no such Document to declare again."""
         with self._lock:
-            if (held := self._fields.get(uid)) is None:
+            if self._fields.get(uid) is None:
                 raise KeyError(uid)
-            self._apply_fields(uid, held, title, source_url, metadata)
+            self._apply_fields(uid, title, source_url, metadata)
 
     def delete(self, uid: str) -> None:
         """`uid` is deleted, or no longer this projection's (E5): nothing is its target, and
@@ -349,14 +349,14 @@ class FakePlatform:
     def _apply_fields(
         self,
         uid: str,
-        held: DocumentFields | None,
         title: str | None,
         source_url: str | None,
         metadata: dict[str, Any] | None,
     ) -> None:
-        """§6.5 on `held`, empty for a new Document or one published again after `delete`."""
+        """§6.5 on what `uid` holds, empty for a new Document or one published again after
+        `delete`."""
         given = {"title": title, "source_url": source_url, "metadata": copy.deepcopy(metadata)}
-        held = held or DocumentFields(None, None, None)
+        held = self._fields.get(uid) or DocumentFields(None, None, None)
         self._fields[uid] = dataclasses.replace(
             held, **{k: v for k, v in given.items() if v is not None}
         )
