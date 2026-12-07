@@ -2493,7 +2493,9 @@ declaration with a lower integer than the last applied is `409`
 - **Pass criteria:** every `202` maps to exactly one workflow; no loss or
   duplication; convergence within one reconciler period; deleted documents never
   return; deletion meets its two targets (§8: recorded, and judged complete). The restore drill
-  is the one exception to "no loss": it passes when the lost interval is within
+  is the one exception to "no loss" and to "deleted documents never return"
+  (a deletion in the lost interval returns until its Source sends it again,
+  §5.9): it passes when the lost interval is within
   the archive interval, the restore declaration (§7.4) has been applied, and
   every projection's `reset_pending` is 0.
 

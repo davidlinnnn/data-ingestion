@@ -564,7 +564,8 @@ provisional.
 - Answered on 2026-12-07: whether `start_deadline_s`, which as built bounded
   the wait before a batch starts, stays beside the registered wait. The
   specification's §7.4 waits replace it, as the dated note above says.
-- Answered on 2026-12-07: after a restore of the platform's database
+- Answered on 2026-12-07: whether the read closure after a restore of the
+  platform's database stays under the declared restore. It does not:
   `/read/v1/` keeps answering. The Sources are asked to resend the lost
   interval's deletions; until one does, a Document deleted in that interval
   exists again and, once the declared restore is applied, is offered and
