@@ -1701,15 +1701,17 @@ update per record, so two workers that pull at once never get the same record
 | `kind` | `removal`; `update`, a day-to-day change; `redo`, from a declared redo, which the owner does not skip because its store already holds that revision; `bulk`, the fill of a newly added projection, which the platform follows from the acknowledgements with no report from the team that a Source was read (E4), a write offered again after a reset, or the new revision of a request the platform started (a platform refresh, §5.5; one that replaces a withdrawn version's revision is an `update`): bulk work never goes ahead of a day-to-day change (C5, which keeps the order ADR-0018 says stands; *decided here*) |
 | `source_revision_id`, `canonical_revision_id` | The target revision; `null` for a removal |
 
-A record with a pending redo that becomes owed for a day-to-day change is
-offered once, as `update`, and one processing settles both (#406); a record
-owed as `update` that a redo then reaches stays `update` the same way; and a
-record whose target is a revision, raised by a Canonical Acceptance or a
-Knowledge Profile change after a redo is declared and before the redo's walk
-reaches it, is offered as that raise makes it and the walk passes it. Each of
-the three counts in `redo_pending` (Declarations, below) until it is
-acknowledged, as a record offered as `redo` does. *Decided here* (#433).
-Several changes while a worker was down are offered once, with the latest target (F3).
+A record with a pending redo that then gets a new revision is offered once,
+as that raise makes it (`update` for a Canonical Acceptance, `bulk` for a
+platform refresh), and one processing settles both (#406); a record whose
+target is a revision and that a Canonical Acceptance raises after a redo is
+declared, before the redo's walk reaches it, is offered as `update` and the
+walk passes it. Each of these two is a new target, which no store holds yet.
+The redo's own raise is offered as `redo`, also for a record owed as `update`,
+since the store may hold that revision already from the program before the
+redo; the record keeps the time it became owed, so it comes first among the
+redos. All of them count in `redo_pending` (Declarations, below) until they are
+acknowledged. *Decided here* (#433). Several changes while a worker was down are offered once, with the latest target (F3).
 The owner pulls again when it wants more; an empty answer means nothing is owed
 now. An offer whose due time has passed is offered again, maybe to another
 worker; the earlier holder's token stays valid for a confirmation while the
@@ -1719,7 +1721,9 @@ wait still converges).
 The key that signs the tokens is made once, when the platform's database is
 created, and is backed up and restored with it; v1 does not rotate it (a
 rotation policy, if the company sets one, reopens this). If the key leaks,
-platform operations replace it in the database; every token handed out before
+platform operations replace it: a one-off Job, run by the role that owns
+`handoff_platform`, updates its row with the expression `schema.sql` uses, and
+no pod is restarted, since the key is read at each call. Every token handed out before
 is then `400` for the whole call, as a token whose signature fails. The owner
 drops that work and takes again: each record whose offer it held is offered
 again once that offer's due time, or its write window, has passed, and that
@@ -1760,12 +1764,12 @@ and `seq`, then the acknowledgement, then the target, then another worker's
 window. *Decided here.*
 
 A `discard` for a target that changed and is not raised yet does not end the
-offer: the record is offered again when the offer's due time passes or when
-`declare` raises it, whichever comes first, and an offer that runs out its due
-time first counts as a failure in a row, as any silent offer does (Silence,
-below); it may get `discard` again until `declare` reaches the Document. That
-needs the walk to lag behind the change by more than the wait. *Decided here*
-(#433).
+offer. The offer runs out at its due time and counts as a failure in a row, as
+any silent offer does (Silence, below), so the record is offered again once the
+retry interval of that failure has passed too (Reports, below), unless
+`declare` raises it first, which ends the offer and offers the record at once.
+It may get `discard` again until `declare` reaches the Document. That needs the
+walk to lag behind the change by more than the wait. *Decided here* (#433).
 
 The answer to another worker's write in its window is `discard`: #406's model
 answered "busy", and its owner dropped the work on any answer other than
@@ -1842,12 +1846,12 @@ its own Document (D1, D1′).
   30 seconds × 2^(k−1), at most 1 hour, or 5 minutes for a removal (B6, F6),
   with no count limit; the platform alerts at the fifth. A new `seq`, or a
   `done` or `skipped` taken, starts k again from 0.
-  A content read of §5.9 that fails with a platform error, once the reader's
-  retries are spent, is reported `failed` with that error's own reason as the
-  error block's `reason` (`DOCUMENT_DELETED`, `CONTENT_NOT_RETAINED`,
-  `CONTENT_MISSING`, `REVISION_NOT_FOUND`, `ARTIFACT_NOT_FOUND`,
-  `STORAGE_UNAVAILABLE`, `UNAVAILABLE`); the platform does not interpret it
-  (§7.3). Ruled 2026-12-07 (#433).
+  A content read of §5.9 that fails, once the reader's retries are spent, is
+  reported `failed` with that failure's own reason as the error block's
+  `reason`: the reason of the platform's answer (§12 lists those of the
+  content reads), or the reader's own reason for a read that got no answer
+  (the SDK's `UNREACHABLE`); the platform does not interpret it (§7.3). Ruled
+  2026-12-07 (#433).
 
 Every report is safe to resend. A `failed` of a dropped result, for example after
 `discard`, is not sent: the record is offered again anyway. A `refused` item is
@@ -1897,7 +1901,7 @@ F7a):
 | Declaration | Who, and how | Effect |
 |---|---|---|
 | Reset of a projection | Its team: `POST /handoff/v1/resets` (`declare_reset`) | Every acknowledgement of that projection is void: every record is possibly held, owed and offered again, writes as `bulk` (a record already owed for a day-to-day change keeps `update`, and one owed for a redo keeps `redo`, so a Reset during a Redo skips nothing) and removals as `removal`; a store that already matches confirms and acknowledges again (F8) |
-| Redo of a projection | Its team: `POST /handoff/v1/redos` (`declare_redo`) | Each record whose target is a revision gets a new `seq` and is offered as `redo`; acknowledgements stay true and no removal is offered again (C6, F8) |
+| Redo of a projection | Its team: `POST /handoff/v1/redos` (`declare_redo`) | Each record whose target is a revision gets a new `seq` from the walk and is offered as `redo`, unless an earlier raise brought it to the redo first (Offers); acknowledgements stay true and no removal is offered again (C6, F8) |
 | Restore of the platform's database | Platform operations: `restore` in `KP_HANDOFF_DECLARATIONS` | A reset of every projection |
 | Retirement of a projection | Platform operations: `retire` in `KP_HANDOFF_DECLARATIONS` | The projection's records are removed; the deletions they held back are judged at the next run (F4) |
 
@@ -1929,7 +1933,8 @@ from the first. *Decided here.*
   program error, closing it is the team's call (B3′, F8). Closing and reopening are the team's own acts. *Decided here*
   (ADR-0018, Open).
 - **Redo** is recorded at once, and `declare` raises the `seq` of the records
-  whose target is a revision (above); they are offered as bulk work behind
+  whose target is a revision (above), passing a record an earlier raise
+  brought to the redo first (Offers); they are offered as bulk work behind
   removals and day-to-day changes (C5). A Source sees no change
   while it runs, because rows read revisions, not `seq` (C6, §5.5). Deploy the
   new program before declaring: an update the old program finishes after the
@@ -1940,19 +1945,23 @@ from the first. *Decided here.*
   "redo_pending", "redo_count", "declarations": {"reset", "redo"},
   "registration"}`:
   `raising`, the Documents a recorded Knowledge Profile change or redo has
-  not reached yet (a team that changes over to the copy a redo fills waits for
-  `raising` and `redo_pending` to be 0, not for `owed.redo`, which leaves out a
-  redo folded into an `update` (Offers, above); until a walk has passed them
+  not reached yet (a team that changes over to the copy a redo fills first
+  checks that `declarations.redo` shows its number, since a rewind may have
+  lost the redo, then waits for `raising` and `redo_pending` to be 0, not for
+  `owed.redo`, which leaves out a redo folded into an `update` or a `bulk`
+  (Offers, above); until a walk has passed them
   `raising` also counts Documents whose records
   will not change, such as those of a Source whose profile changed for another
   projection); `reset_pending`, the records that existed at the last reset and are not
   acknowledged since; `redo_pending`, the records the last redo reached and
   that are not acknowledged since, whatever kind they are offered as: a record
   is reached by the first raise that brings it to the projection's last redo
-  while its target is a revision (the walk's, or an earlier raise of a
-  Canonical Acceptance or a Knowledge Profile change), and leaves the count once
-  a `done` or `skipped` of that raise's `seq` or a later one is taken, or once
-  its target becomes nothing; a later target of such a record is a new write,
+  while its target is a revision before and after the raise (the walk's, or an
+  earlier raise of a Canonical Acceptance), and leaves the count once a `done`
+  or `skipped` of that raise's `seq` or a later one is taken, or once its
+  target becomes nothing. A record whose target was nothing when the redo
+  reached it (a projection dropped from the Knowledge Profile and added back,
+  whenever the drop happened) is not counted: its next target is a new write,
   not the redo's. `owed.redo` keeps its meaning, the records offered as `redo`
   (#433);
   `redo_count`, what a redo declared now would affect (the count F6 asks for
@@ -2425,7 +2434,7 @@ invalid `metadata` and a `title` or `source_url` over its limit (§11), or rule 
 
 The content reads (§5.9) answer `REVISION_NOT_FOUND` and `ARTIFACT_NOT_FOUND`
 (`404`), `DOCUMENT_DELETED` and `CONTENT_NOT_RETAINED` (`410`), and
-`CONTENT_MISSING` and `STORAGE_UNAVAILABLE` (`503`).
+`CONTENT_MISSING`, `STORAGE_UNAVAILABLE` and `UNAVAILABLE` (`503`).
 
 `ATTEMPT_NOT_RECORDED` (`503`) is the status report intake's answer to a report
 that arrives before the dispatcher has recorded its attempt (§7.3).
@@ -2521,23 +2530,27 @@ declaration with a lower integer than the last applied is `409`
   to start without them. The migration is for a database at the schema of the
   build before #415; its `ALTER TABLE source` takes a brief ACCESS EXCLUSIVE
   lock; running it again changes nothing. *Decided here.*
-- **Upgrading a database to the build of #433.** First
-  `migrations/0002-handoff-redo-seq.sql` is applied once, as a one-off Job,
-  by the database role that owns `handoff_record`; it adds a nullable column,
-  takes a brief ACCESS EXCLUSIVE lock, and running it again changes nothing.
-  Then the new image on every `api` and `dispatcher` pod and every CronJob: it
-  writes the column, so it does not run before the migration. A database still
-  at the build before #415 takes this migration first too, then the image, then
-  0001 as in the item above. The
-  earlier image names the columns it reads and writes, so it runs on the
-  migrated schema and can be deployed again after it; it neither sets nor
-  clears the new column. Records raised by a redo under an image without the
-  column's code, before the upgrade or during a rollback, carry no mark or keep
-  a stale one: a team with a redo under way then declares a new redo after the
-  upgrade before it waits on `redo_pending`, or waits for `raising`,
-  `owed.redo` and `owed.update` to be 0 as before. An SDK that reads
-  `redo_pending` fails against an `api` without it, so the `api` is upgraded
-  first. *Decided here* (#433).
+- **Upgrading a database to the build of #433.**
+  `migrations/0002-handoff-redo-seq.sql` is applied once, as a one-off Job, by
+  the database role that owns `handoff_record`, before the new image, which
+  writes the column it adds; a database still at the build before #415 takes
+  it first too, then the image, then 0001 as in the item above. It adds a
+  nullable column, takes a brief ACCESS EXCLUSIVE lock, and running it again
+  changes nothing. The earlier image writes only the columns it names, so it
+  runs on the migrated schema and the image can be rolled back to it after
+  0002 (not after 0001, above). It reads `handoff_record` with `SELECT *`,
+  though, and psycopg prepares a statement after its fifth run: between the
+  migration and the new image each open connection of the earlier image fails
+  one call per such prepared statement ("cached plan must not change result
+  type") and then runs on. So the new image is rolled out straight after the
+  migration, and the failed calls are retried by their callers, as any `5xx`
+  answer is, and a failed `declare` run by the next. This image names the columns it reads, so
+  a later migration does not do this to it. The earlier image neither sets nor
+  clears the new column: a team with a redo under way at the upgrade, at a
+  rollback, or while both images ran declares a new redo once the rollout is
+  complete, then waits on `raising` and `redo_pending` (§7.4 Declarations). An
+  SDK that reads `redo_pending` fails against an `api` without it, so the `api`
+  is upgraded first. *Decided here* (#433).
 - Uploads are written to the custody bucket (§5.2, §10). Admission writes source
   files there and deletes those of the items that created no Source Revision,
   with the incomplete uploads under their keys (§6.2); it changes nothing else
