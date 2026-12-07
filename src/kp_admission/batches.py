@@ -118,8 +118,12 @@ class DeclaredItem(BaseModel):
     uploaded_by: str | None = None
     metadata: dict[str, Any] | None = Field(
         default=None,
-        description="Source Metadata: replaces the whole map, omitted keeps it, {} clears it."
-        " Everyone who can read the document can see it.",
+        description="Source Metadata (specification §6.5, §11): a JSON object whose values are"
+        f" any JSON value, at most {MAX_METADATA_DEPTH} levels of arrays and objects (the object"
+        " being level 1), at most 50 top-level keys of [A-Za-z0-9_.-]{1,64}, every number"
+        " finite, at most 8 KB as stored; outside these the item is rejected with"
+        " INVALID_ARGUMENT. It replaces the whole object; omitted or null keeps it; {} clears"
+        " it. Everyone who can read the Document can see it.",
     )
     files: list[DeclaredFile]
 
@@ -364,7 +368,7 @@ async def _last_failed_request(
 
 
 async def _apply_catalog(conn: AsyncConnection, uid: str, item: dict[str, Any]) -> None:
-    """§6.5: a submitted title or source_url replaces the value; metadata replaces the map."""
+    """§6.5: a submitted title or source_url replaces the value; metadata replaces the object."""
     metadata = item.get("metadata")
     await conn.execute(
         "UPDATE document SET title = coalesce(%s, title), source_url = coalesce(%s, source_url),"
