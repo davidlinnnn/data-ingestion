@@ -638,7 +638,7 @@ X-Trace-Id: 7d3c1e0a9b2f4c5d8e6f7a1b2c3d4e5f
 - 登記與刪除需要憑證有 `manage_relations`；列出與取得需要 `submit` 或 `manage_relations`。權限不足回 `403 PERMISSION_DENIED`，client 憑證兩種都沒有。沒帶或沒登錄的憑證回 `401`，在讀取 body 之前就判斷。
 - 刪除會向授權介面問 `manage`：被拒回 `403`，無法判定回 `503 AUTHZ_UNAVAILABLE`。路徑只寫 key、Source 由憑證決定，所以只刪得到自己登記的 key；pilot 的 `manage` 全放行。
 - 重試刪除（例如前一次的 `204` 沒收到）得到 `404 RESOURCE_NOT_FOUND`，當成已經刪除。登記可以直接重試。
-- `400 INVALID_ARGUMENT`：key 或 `name` 超過 200 字元、`page_size` 是負數、body 不是 JSON。
+- `400 INVALID_ARGUMENT`：key 或 `name` 超過 200 字元、key 或查詢參數含 U+0000、`page_size` 是負數、body 不是 JSON。
 - 資料庫連不上時回 `503 UNAVAILABLE`（取得連線最多等 2 秒）。每個 `503` 都帶 `Retry-After`（秒），照它稍後重試。
 - 錯誤照 AIP-193，`ErrorInfo.domain` 是 `admission.knowledge-platform`，body 帶 `trace_id`。例外：路徑不存在的 `404`、method 不對的 `405`，以及未預期的 `500`，body 不是 AIP-193 格式，但同樣帶 `X-Trace-Id` header。
 - 時間是 UTC 的 RFC 3339。

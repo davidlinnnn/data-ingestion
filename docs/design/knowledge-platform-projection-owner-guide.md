@@ -1445,9 +1445,8 @@ def platform(clock: Clock) -> FakePlatform:
 | 6 | `delete()` 之後 `document_fields()` 一律丟 `410` `DOCUMENT_DELETED`，`delete()` 代表的是 Knowledge Profile 不再指名這個 projection 時也一樣 | Knowledge Profile 不再指名這個 projection 時文件沒有被刪除，§5.9 的讀取照樣回 `200` |
 | 7 | `title`、`source_url`、`metadata` 不做 §11 的檢查（長度、層數、整數的範圍都不看），`metadata` 照給的樣子保存：key 的順序保留，數字不改，`1e22` 與 `-0.0` 照原樣是 float | 宣告時照 §11 檢查；讀回的是 §6.5 的儲存形式：key 的順序不保留，小數讀回最接近的 double，大小在 `1e16` 以上的小數寫成整數（`1e22` 讀回 `10000000000000000000000`），`-0.0` 讀回 `0.0` |
 | 8 | 空的 `uid` 或帶 `/` 的 `uid`：`document_fields()` 丟 `PlatformError(404, "DOCUMENT_NOT_FOUND")` | 多半對不上路由，api 回 `404`、沒有 reason（`UNKNOWN`）；形如 `x/revisions/y` 的會走到內容讀取 |
-| 9 | 帶 U+0000 的 `uid`：`404` `DOCUMENT_NOT_FOUND` | 今天 api 回 `500`（#458） |
-| 10 | `delete()` 之後對同一個 `uid` 再 `publish()`，三個值從空的開始，讀取又回 `200` | Source 刪除之後再宣告同一個 `document_id`，文件得到新的 `document_uid`；舊的 `document_uid` 一直回 `410` |
-| 11 | `document_fields()` 只回 `200`、`404`、`410` | 資料庫不回答時 `503` `UNAVAILABLE`；文件已經 finalize、還沒有被接受的版本時，這個讀取回 `200`（內容讀取在這時回 `404` `REVISION_NOT_FOUND`） |
+| 9 | `delete()` 之後對同一個 `uid` 再 `publish()`，三個值從空的開始，讀取又回 `200` | Source 刪除之後再宣告同一個 `document_id`，文件得到新的 `document_uid`；舊的 `document_uid` 一直回 `410` |
+| 10 | `document_fields()` 只回 `200`、`404`、`410` | 資料庫不回答時 `503` `UNAVAILABLE`；文件已經 finalize、還沒有被接受的版本時，這個讀取回 `200`（內容讀取在這時回 `404` `REVISION_NOT_FOUND`） |
 
 ### 現況：今天能跑什麼，什麼在等哪張票
 

@@ -348,13 +348,18 @@ candidate (§7.3) into the same function. In that transaction, in order:
 - Item errors inside results use `{ "reason": "…", "message": "…" }`.
 - Protected things the caller cannot see return `404`; a missing permission of
   the caller's own credential returns `403` (Q3.7).
-- A path or query parameter holding U+0000, which no stored value holds, never
-  reaches the database
-  ([#458](https://github.com/davidlinnnn/data-ingestion/issues/458)). In the path
-  it answers as an identifier that does not exist, the route's own `404` (a
-  `{reference}` holding it is still `ARTIFACT_NOT_FOUND` first, §5.9), and a key
-  `PUT /v1/resources/{key}` cannot register is `400 INVALID_ARGUMENT`; in the
-  query it is `400 INVALID_ARGUMENT`. A lone surrogate cannot arrive: decoding a
+- A path or query parameter whose value holds U+0000, which PostgreSQL's text
+  cannot store, never reaches the database
+  ([#458](https://github.com/davidlinnnn/data-ingestion/issues/458)). Outside
+  `/read/v1/` it is `400 INVALID_ARGUMENT`, whether or not the route declares the
+  parameter, as a parameter over its length limit is: judged after
+  authentication (`401` stays first) and before the route's other checks, so a
+  credential's permission, the body, `Content-Length` and a `chk_` request id
+  (§7.3) do not change the answer. The message names a path parameter
+  (`path.<name>`) and a query parameter whose name is a short identifier, never
+  the value. The reads of §5.9 answer such a `document_uid` or
+  `canonical_revision_id` as one that does not exist (a `{reference}` of the
+  wrong form is still judged first). A lone surrogate cannot arrive: decoding a
   URL replaces invalid UTF-8 with U+FFFD.
 
 ## 5. Endpoints
