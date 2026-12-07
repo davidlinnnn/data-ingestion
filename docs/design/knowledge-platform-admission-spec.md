@@ -348,6 +348,14 @@ candidate (§7.3) into the same function. In that transaction, in order:
 - Item errors inside results use `{ "reason": "…", "message": "…" }`.
 - Protected things the caller cannot see return `404`; a missing permission of
   the caller's own credential returns `403` (Q3.7).
+- A path or query parameter holding U+0000, which no stored value holds, never
+  reaches the database
+  ([#458](https://github.com/davidlinnnn/data-ingestion/issues/458)). In the path
+  it answers as an identifier that does not exist, the route's own `404` (a
+  `{reference}` holding it is still `ARTIFACT_NOT_FOUND` first, §5.9), and a key
+  `PUT /v1/resources/{key}` cannot register is `400 INVALID_ARGUMENT`; in the
+  query it is `400 INVALID_ARGUMENT`. A lone surrogate cannot arrive: decoding a
+  URL replaces invalid UTF-8 with U+FFFD.
 
 ## 5. Endpoints
 
