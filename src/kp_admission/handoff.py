@@ -129,6 +129,10 @@ _SAVED = (
 RECORD_COLUMNS = ("record_id", "projection", "document_uid", "resource_id", "tenant_id",
                   "created_at", *_SAVED)  # fmt: skip
 _SELECT = f"SELECT {', '.join(RECORD_COLUMNS)} FROM handoff_record"
+PROJECTION_COLUMNS = ("projection", "generation", "reset_at", "ended_generations",
+                      "reset_number", "redo_number", "redo_after", "retire_number",
+                      "last_take_at", "created_at")  # fmt: skip
+_PROJECTION = f"SELECT {', '.join(PROJECTION_COLUMNS)} FROM handoff_projection"
 _UPDATE = (
     f"UPDATE handoff_record SET {', '.join(f'{c} = %({c})s' for c in _SAVED)}"
     " WHERE record_id = %(record_id)s"
@@ -273,7 +277,7 @@ def _json(value: Any) -> Any:
 async def projection_row(conn: AsyncConnection, name: str, now: datetime) -> Record:
     """The projection's row, created at its first use. Read first: an insert would wait on a
     transaction that updated the row (a declaration), and the callers hold Document locks."""
-    query = "SELECT * FROM handoff_projection WHERE projection = %s"
+    query = f"{_PROJECTION} WHERE projection = %s"
     cursor = conn.cursor(row_factory=dict_row)
     if row := await (await cursor.execute(query, (name,))).fetchone():
         return row
@@ -919,7 +923,7 @@ async def rows(
         p["projection"]: p
         for p in await (
             await cursor.execute(
-                "SELECT * FROM handoff_projection WHERE projection = ANY(%s)",
+                f"{_PROJECTION} WHERE projection = ANY(%s)",
                 ([r["projection"] for r in records],),
             )
         ).fetchall()
