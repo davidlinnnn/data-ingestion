@@ -32,7 +32,7 @@ import json
 import logging
 import uuid
 from collections import Counter as Counts
-from collections.abc import Collection
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Annotated, Any, Literal, cast
@@ -121,7 +121,8 @@ _SAVED = (
     "acknowledged_canonical_revision_id", "served_canonical_revision_id", "kind", "owed_since",
     "next_offer_at", "offers_made", "offer_no", "offer_state", "offered_at", "offer_due",
     "failures", "last_end", "last_end_canonical_revision_id", "last_error", "stalled_at", "stage",
-    "progress", "profile_mark", "redo_mark",
+    "progress", "profile_mark", "redo_mark", "last_end_at", "acknowledged_at",
+    "acknowledged_error",
 )  # fmt: skip
 _UPDATE = (
     f"UPDATE handoff_record SET {', '.join(f'{c} = %({c})s' for c in _SAVED)}"
@@ -161,10 +162,14 @@ def _window_open(r: Record, now: datetime) -> bool:
     return r["window_end"] is not None and r["window_end"] > now
 
 
-def _end_offer(r: Record, how: str) -> None:
+def _end_offer(r: Record, how: str, at: datetime | None = None) -> None:
+    """Ends the current offer. A supersession (a raise, a Reset) is no answer of the projection,
+    so it leaves the last end, which a request's row reads (§5.5), as it was."""
     if r["offer_state"]:
-        r["offer_state"], r["last_end"] = None, how
-        r["last_end_canonical_revision_id"] = r["target_canonical_revision_id"]
+        r["offer_state"] = None
+        if how != "superseded":
+            r["last_end"], r["last_end_at"] = how, at
+            r["last_end_canonical_revision_id"] = r["target_canonical_revision_id"]
 
 
 def _expire(r: Record, now: datetime) -> bool:
@@ -172,7 +177,7 @@ def _expire(r: Record, now: datetime) -> bool:
     if not (r["offer_state"] and r["offer_due"] <= now):
         return False
     r["failures"] += 1
-    _end_offer(r, "expired")
+    _end_offer(r, "expired", r["offer_due"])
     r["stalled_at"] = r["offer_due"]
     _next_offer(r, r["offer_due"], r["failures"])
     return True
@@ -207,6 +212,8 @@ def _raise(r: Record, target: str | None, kind: str, projection: Record, mark: s
     in progress runs on, and a record owed as `update` stays `update`."""
     update = r["owed_since"] is not None and r["kind"] == "update"
     r["seq"] += 1
+    if r["target_canonical_revision_id"] != target:  # a row shows only its target's details
+        r["stage"] = r["progress"] = None
     r["target_canonical_revision_id"] = target
     r["kind"] = "removal" if target is None else ("update" if update else kind)
     r["failures"] = 0
@@ -228,7 +235,11 @@ def _new(projection: Record, key: tuple[str, str, str], tenant_id: str, now: dat
 
 
 async def _save(conn: AsyncConnection, r: Record) -> None:
-    params = r | {"last_error": _json(r["last_error"]), "progress": _json(r["progress"])}
+    params = r | {
+        "last_error": _json(r["last_error"]),
+        "progress": _json(r["progress"]),
+        "acknowledged_error": _json(r["acknowledged_error"]),
+    }
     await conn.execute(_UPDATE if "record_id" in r else _INSERT, params)
 
 
@@ -741,7 +752,7 @@ def _report(
         if r["offer_no"] != t.offer or not r["offer_state"]:
             return Result(result="ignored")  # an earlier holder's
         r["failures"] += 1
-        _end_offer(r, "failed")
+        _end_offer(r, "failed", now)
         r.update(last_error=error, stalled_at=None)
         _next_offer(r, now, r["failures"])
         return Result(result="taken")
@@ -757,17 +768,15 @@ def _report(
             r["possibly_held"] = False
         if _mine(r, t, now):  # the write landed: its window is over
             r["window_end"] = now
-    else:
-        r["last_error"] = error
     r.update(
         acknowledged_generation=generation, acknowledged_seq=t.seq,
         acknowledged_outcome=item.outcome, acknowledged_action=t.action,
         acknowledged_canonical_revision_id=t.canonical_revision_id, reset_unacked=False,
-        stalled_at=None,
+        stalled_at=None, acknowledged_at=now, acknowledged_error=error,
     )  # fmt: skip
     if t.seq == r["seq"]:  # settled: no offer stays open on it
         r["failures"] = 0
-        _end_offer(r, item.outcome)
+        _end_offer(r, item.outcome, now)
     return Result(result="taken")
 
 
@@ -845,3 +854,101 @@ async def served(conn: AsyncConnection, uids: Collection[str]) -> dict[str, dict
     for uid, projection, srv, version in await cursor.fetchall():
         found.setdefault(uid, {})[projection] = Served(srv, version)
     return found
+
+
+@dataclass(frozen=True)
+class RowFacts:
+    """A required projection's row on a `process` request (§5.5), as the platform holds it."""
+
+    projection: str
+    state: Literal["served", "skipped", "failed", "waiting"]
+    error: dict[str, Any] | None  # the error block of the skip or failure, as reported
+    reported_at: datetime | None  # when the platform took that report
+    stalled_at: datetime | None  # a waiting row's: the due time its silent offer passed
+    details: dict[str, Any] | None  # the last "still working" of a target of R or later
+
+
+async def rows(
+    conn: AsyncConnection,
+    document_uid: str,
+    source_revision_id: str,
+    projections: Sequence[str],
+    now: datetime,
+) -> list[RowFacts]:
+    """The row of each of `projections`, in order, for a request of the Document's Source
+    Revision R (§5.5, §7.2): from the projection's record in the Document's current Resource,
+    whatever its generation (G1), compared by Source Revision, never by `seq`. Reads without
+    locks and writes nothing; a record is read as the next call that locks it would leave it
+    (`_lock`: rewritten under a Reset, then its silent offer expired)."""
+    cursor = conn.cursor(row_factory=dict_row)
+    records = await (
+        await cursor.execute(
+            "SELECT r.* FROM handoff_record r"
+            " JOIN document d ON d.document_uid = r.document_uid AND d.resource_id = r.resource_id"
+            " WHERE r.document_uid = %s AND r.projection = ANY(%s)",
+            (document_uid, list(projections)),
+        )
+    ).fetchall()
+    current = {
+        p["projection"]: p
+        for p in await (
+            await cursor.execute(
+                "SELECT * FROM handoff_projection WHERE projection = ANY(%s)",
+                ([r["projection"] for r in records],),
+            )
+        ).fetchall()
+    }
+    found: dict[str, Record] = {}
+    for record in records:
+        r = dict(record)
+        _rewrite(r, current[r["projection"]], now)
+        _expire(r, now)
+        found[r["projection"]] = r
+    crvs = {
+        r[column]
+        for r in found.values()
+        for column in ("served_canonical_revision_id", "acknowledged_canonical_revision_id",
+                       "last_end_canonical_revision_id", "target_canonical_revision_id")
+    }  # fmt: skip
+    cursor = await conn.execute(
+        "SELECT c.canonical_revision_id, s.sequence FROM canonical_revision c"
+        " JOIN source_revision s ON s.source_revision_id = c.source_revision_id"
+        " WHERE c.canonical_revision_id = ANY(%s)",
+        ([c for c in crvs if c],),
+    )
+    sequences: dict[str, int] = dict(await cursor.fetchall())
+    cursor = await conn.execute(
+        "SELECT sequence FROM source_revision WHERE source_revision_id = %s",
+        (source_revision_id,),
+    )
+    [(at_least,)] = await cursor.fetchall()
+    return [_row(p, found.get(p), sequences, at_least) for p in projections]
+
+
+def _row(projection: str, r: Record | None, sequences: dict[str, int], at_least: int) -> RowFacts:
+    """§5.5's first row that holds: served, skipped, failed, else waiting."""
+    if r is None:
+        return RowFacts(projection, "waiting", None, None, None, None)
+
+    def reaches(crv: str | None) -> bool:  # a revision of R or a later Source Revision
+        return crv is not None and sequences.get(crv, 0) >= at_least
+
+    if reaches(r["served_canonical_revision_id"]):
+        return RowFacts(projection, "served", None, None, None, None)
+    working = r["stage"] is not None or r["progress"] is not None
+    details = (
+        {"stage": r["stage"], "progress": r["progress"]}
+        if working and reaches(r["target_canonical_revision_id"])
+        else None
+    )
+    acknowledged = r["acknowledged_canonical_revision_id"]
+    if (
+        r["acknowledged_outcome"] == "skipped"
+        and acknowledged == r["target_canonical_revision_id"]
+        and reaches(acknowledged)
+    ):
+        error, at = r["acknowledged_error"], r["acknowledged_at"]
+        return RowFacts(projection, "skipped", error, at, None, details)
+    if r["last_end"] == "failed" and reaches(r["last_end_canonical_revision_id"]):
+        return RowFacts(projection, "failed", r["last_error"], r["last_end_at"], None, details)
+    return RowFacts(projection, "waiting", None, None, r["stalled_at"], details)

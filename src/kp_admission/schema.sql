@@ -299,6 +299,8 @@ CREATE TABLE handoff_record (
     acknowledged_outcome    text CHECK (acknowledged_outcome IN ('done', 'skipped')),
     acknowledged_action     text CHECK (acknowledged_action IN ('write', 'remove')),
     acknowledged_canonical_revision_id text,
+    acknowledged_at         timestamptz,  -- when the last acknowledgement was taken
+    acknowledged_error      jsonb,  -- the §7.3 error block of a skipped acknowledgement
     served_canonical_revision_id text,
     kind          text NOT NULL CHECK (kind IN ('removal', 'update', 'redo', 'bulk')),
     owed_since    timestamptz,  -- NULL: not owed
@@ -309,9 +311,12 @@ CREATE TABLE handoff_record (
     offered_at    timestamptz,
     offer_due     timestamptz,  -- the wait's end, or the write window's when writing
     failures      integer NOT NULL DEFAULT 0,  -- in a row, of this seq
+    -- How the last offer ended other than by a raise or a Reset, for which target, and when.
+    -- 'superseded' is written by images before #332 only.
     last_end      text CHECK (last_end IN ('done', 'skipped', 'failed', 'expired', 'superseded')),
     last_end_canonical_revision_id text,
-    last_error    jsonb,  -- the §7.3 error block of the last failed or skipped
+    last_end_at   timestamptz,
+    last_error    jsonb,  -- the §7.3 error block of the last failed
     stalled_at    timestamptz,  -- an offer ended by silence; cleared by working or a report
     stage         text,
     progress      jsonb,
