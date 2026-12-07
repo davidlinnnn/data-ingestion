@@ -182,7 +182,8 @@ async def test_a_reference_holding_nul_is_no_artifact_before_anything_else(api):
 def walk() -> list[tuple[str, str, str, str]]:
     """(method, path, where, the parameter holding U+0000) for every path and query parameter of
     every operation in the app's OpenAPI document, dependencies' parameters included: a route
-    added later is walked too."""
+    added later is walked too. The one route hidden from the schema is /openapi.json, FastAPI's
+    own, which takes no parameter and reads no database."""
     unopened = AsyncConnectionPool("host=127.0.0.1 port=9", open=False)
     paths = app(AllowAll(unopened), {}, {}, unopened, INTAKE).openapi()["paths"]
     walked = []
@@ -239,6 +240,8 @@ async def test_every_parameter_of_every_route_holding_nul_is_refused_or_a_read_m
 
     if not path.startswith("/read/v1/"):
         assert invalid(response) == f"{where}.{name}: holds U+0000"
+        domain = "authz" if path.startswith("/authz/") else "admission"
+        assert response.json()["error"]["details"][0]["domain"] == f"{domain}.knowledge-platform"
         return
     absent = await call(api, method, path.replace(NUL, "absent"))
     assert response.status_code == 404, response.text
@@ -274,3 +277,15 @@ async def test_a_read_of_an_identifier_holding_nul_is_counted_and_logged_as_a_mi
         if other in str(r.__dict__.get("correlation", {}).values())
     ]  # fmt: skip
     assert line.getMessage() == "canonical read not_found"
+
+
+async def test_the_authz_api_refuses_nul_with_the_error_its_own_400s_carry(api):
+    """Its domain is authz.knowledge-platform, as for a body that fails validation."""
+    held = await call(api, "POST", f"/authz/v1/check?unused={NUL}", json={})
+    malformed = await call(api, "POST", "/authz/v1/check", json={})
+
+    assert held.status_code == malformed.status_code == 400
+    held_error, own = held.json()["error"], malformed.json()["error"]
+    assert held_error.pop("message") == "query.unused: holds U+0000"
+    own.pop("message")
+    assert held_error == own

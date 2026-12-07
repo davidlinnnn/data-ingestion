@@ -1024,13 +1024,15 @@ async def _refuse_unstorable(request: Request) -> None:
     """400 for a path or query parameter, declared or not, whose value PostgreSQL cannot store,
     before the route's other checks, as for a parameter over its length limit (#458, admission
     spec §4); a query parameter's name is repeated only when it is a short identifier."""
+    # Raised as FastAPI's own 400 is, so each prefix answers it with its own domain.
     for name, value in request.path_params.items():
         if isinstance(value, str) and not batches.storable(value):
-            raise _invalid(f"path.{name}: holds U+0000")
+            raise RequestValidationError([{"loc": ("path", name), "msg": "holds U+0000"}])
     for name, value in request.query_params.multi_items():
         if not batches.storable(value):
-            where = f"query.{name}:" if _QUERY_NAME.fullmatch(name) else "query: a parameter"
-            raise _invalid(f"{where} holds U+0000")
+            shown = _QUERY_NAME.fullmatch(name)
+            loc, msg = (("query", name), "holds") if shown else (("query",), "a parameter holds")
+            raise RequestValidationError([{"loc": loc, "msg": f"{msg} U+0000"}])
 
 
 async def _decide(operation: Operation, decision: Awaitable[Decision]) -> Decision | JSONResponse:
