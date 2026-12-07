@@ -3,7 +3,9 @@ sentence checked against the Section text it rests on (v2 Q4b, Q6; #155). A sent
 from statements rather than text is checked against the text it cites when that fits
 FULL_TEXT_CHUNKS, otherwise against the statements it cites, each of them checked the same way
 down to the text (#371). Sentences found unsupported
-are rewritten once with the judge's reason, then dropped if still unsupported.
+are rewritten once with the judge's reason, then dropped if still unsupported. No request whose
+prompt is over REQUEST_SIZE is sent, and the condensing runs at most the levels planned() counts:
+past either the summary fails with REQUEST_SIZE_EXCEEDED (#441).
 
 The package is the whole output-shaping half of the pipeline (ADR-0010): how a document becomes
 Sections and chunks, the prompts and schemas, and the map, verify, repair and reduce steps. The
@@ -66,7 +68,11 @@ OVERVIEW_SENTENCES = (5, 15)
 OVERVIEW_SENTENCES_PER_DOUBLING = 6  # above OVERVIEW_SENTENCES' top
 OUTLINE_MARGIN = 20  # headings a map request lists on each side of its own sections
 GROUP = 200  # statements one reduce request takes
-# 52,000 (20,000 tokens x 2.6) less a verify's own share: a tag per cited section, ~200 x 50
+# size() of a prompt, at most: 20,000 tokens x 2.6 English characters a token (#370); a larger
+# request is never sent and the summary fails with REQUEST_SIZE_EXCEEDED (#441)
+REQUEST_SIZE = 52_000
+REQUEST_SIZE_EXCEEDED = "REQUEST_SIZE_EXCEEDED"
+# REQUEST_SIZE less a verify's own share: a tag per cited section, ~200 x 50
 GROUP_SIZE = 40_000  # size() of one reduce prompt; its verifies show a subset of its statements
 GROUP_SENTENCES = 10  # sentences a group of statements is condensed into
 FULL_TEXT_CHUNKS = 4  # 32,000 of text leaves ~7,700 of the 20,000-token bound for the prompt
@@ -325,42 +331,58 @@ def planned(document: dict[str, Any]) -> tuple[int, int]:
         else:
             targets = [t for i in entry if (t := sections[i]["target"])]
         chunks += 1 + len(targets) + 2 * sum(targets) if targets else 0
-    overview = 0
-    for i, s in enumerate(sections):
-        if "parts" in s and len(s["parts"]) > s["target"]:
-            parts = (k for k in range(len(s["parts"])) for _ in range(PART_STATEMENTS))
-            prefixes = [f"[{n}] (part {k + 1}) " for n, k in enumerate(parts, 1)]
-            empty = section_reduce_request(document, i, [], s["target"])
-            overview += _reduction(prefixes, s["target"], empty)
-    if statements := sum(s["target"] for s in sections):
-        target = min(statements, overview_target(sum(size(s["text"]) for s in sections)))
-        headings = (s["heading"] for s in sections for _ in range(s["target"]))
-        prefixes = [f"[{n}] ({heading}) " for n, heading in enumerate(headings, 1)]
-        empty = reduce_request(document, [], target, LARGEST_GUIDE)
-        overview += _reduction(prefixes, target, empty) + OVERVIEW_EXTRA
+    overview = sum(
+        _section_reduction(document, i)[0]
+        for i, s in enumerate(sections)
+        if "parts" in s and len(s["parts"]) > s["target"]
+    )
+    if any(s["target"] for s in sections):
+        overview += _overview_reduction(document)[0] + OVERVIEW_EXTRA
     return chunks, overview
 
 
-def _reduction(prefixes: list[str], target: int, empty: dict[str, Any]) -> int:
-    """At least the requests of reduced_sentences() into target sentences, each sentence
-    repaired once and verified again, of statements listed after prefixes (their numbers and
-    headings), each statement a sentence of SENTENCE_SIZE; empty is the reduce request without
-    statements. Every line, condensed ones too, is counted as long as the longest."""
+def _section_reduction(document: dict[str, Any], index: int) -> tuple[int, int]:
+    """_reduction() of the part statements of section index into its target."""
+    s = document["sections"][index]
+    parts = (k for k in range(len(s["parts"])) for _ in range(PART_STATEMENTS))
+    prefixes = [f"[{n}] (part {k + 1}) " for n, k in enumerate(parts, 1)]
+    empty = section_reduce_request(document, index, [], s["target"])
+    return _reduction(prefixes, s["target"], empty)
+
+
+def _overview_reduction(document: dict[str, Any]) -> tuple[int, int]:
+    """_reduction() of every section sentence into the overview, each listed under its heading
+    and sized with the largest guide; for a document with a target."""
+    sections = document["sections"]
+    statements = sum(s["target"] for s in sections)
+    target = min(statements, overview_target(sum(size(s["text"]) for s in sections)))
+    headings = (s["heading"] for s in sections for _ in range(s["target"]))
+    prefixes = [f"[{n}] ({heading}) " for n, heading in enumerate(headings, 1)]
+    return _reduction(prefixes, target, reduce_request(document, [], target, LARGEST_GUIDE))
+
+
+def _reduction(prefixes: list[str], target: int, empty: dict[str, Any]) -> tuple[int, int]:
+    """(at least the requests of reduced_sentences() into target sentences, each sentence
+    repaired once and verified again, the condensing levels counted) of statements listed after
+    prefixes (their numbers and headings), each statement a sentence of SENTENCE_SIZE; empty is
+    the reduce request without statements. Every line, condensed ones too, is counted as long as
+    the longest. condensed() runs at most those levels (#441)."""
     fixed = size(empty["messages"][0]["content"])
     line = max(SENTENCE_SIZE + size(p) + 1 for p in prefixes)  # + the line's "\n"
     # _runs() splits statements of one size into runs of about equal count, so a run of the
     # longest lines, one more than its share, still has to fit
     per_run = max(1, min(GROUP, (GROUP_SIZE - fixed) // line - 1))
-    count, requests = len(prefixes), 0
+    count, requests, levels = len(prefixes), 0, 0
     while count > GROUP or fixed + count * line > GROUP_SIZE:
         runs = math.ceil(count / per_run)
         # at most this many in all, rising with runs: the sum of max(10, ceil(target / runs))
         sentences = max(GROUP_SENTENCES * runs, target + runs - 1)
         requests += runs + 3 * sentences
+        levels += 1
         if sentences >= count:  # condensed() stops at a level that is no smaller
             break
         count = sentences
-    return requests + 1 + 3 * target
+    return requests + 1 + 3 * target, levels
 
 
 # --- prompts, schemas and parsing -------------------------------------------------------------
@@ -747,6 +769,19 @@ def part_text(section: dict[str, Any], parts: list[int]) -> str:
 # --- the steps --------------------------------------------------------------------------------
 
 
+def _bounded(ask: Ask) -> Ask:
+    """ask, except that a request whose prompt's size() is over REQUEST_SIZE is not sent:
+    NoAnswer(REQUEST_SIZE_EXCEEDED), a failed summary like any other answerless request (#441).
+    chunk() and overview() send every request through it."""
+
+    async def bounded(step: str, request: dict[str, Any], parse: Callable[[str], Any]) -> Any:
+        if size(request["messages"][0]["content"]) > REQUEST_SIZE:
+            raise NoAnswer(REQUEST_SIZE_EXCEEDED)
+        return await ask(step, request, parse)
+
+    return bounded
+
+
 async def checked(
     document: dict[str, Any], indices: list[int], sentences: list[str], ask: Ask
 ) -> list[dict[str, Any]]:
@@ -852,6 +887,7 @@ async def chunk(excerpt: dict[str, Any], ask: Ask) -> dict[str, Any]:
     its section's; its entry also carries "part", and each fate "parts": [that part]. When the
     section has more parts than sentences, these kept sentences are not published: they are the
     statements overview() reduces into the section's sentences."""
+    ask = _bounded(ask)
     entry = excerpt["chunk"]
     indices = [entry["section"]] if isinstance(entry, dict) else entry
     # the document's own indices, so the prompts label and outline sections as before
@@ -894,17 +930,23 @@ async def condensed(
     target: int,
     ask: Ask,
     levels: list[list[dict[str, Any]]],
+    limit: int,
     final: Build | None = None,
 ) -> list[Statement]:
     """statements condensed until _one_run() holds them for final(..., target) (build when none
-    is given), the request that will take them: split by _runs(),
+    is given), the request that will take them, in at most limit levels (#441: when a level past
+    them is needed, NoAnswer(REQUEST_SIZE_EXCEEDED) instead): split by _runs(),
     each run is sent as build([(shown as, text)], count), count GROUP_SENTENCES or, when the runs
     would give fewer than target in all, target shared among them (rounded up); a level that
     leaves the statements no smaller ends it. Each sentence of an answer (at most count) that cites
     statements of its run is check()ed against them; a kept one becomes a statement shown as
     its first cited statement, with the origins of every statement it cites. One citing none is
     left out. Each level's fates, with "origins", are appended to levels."""
+    ran = 0
     while not _one_run(final or build, statements, target):
+        if ran == limit:
+            raise NoAnswer(REQUEST_SIZE_EXCEEDED)
+        ran += 1
         groups = _runs(build, statements)
         count = max(GROUP_SENTENCES, math.ceil(target / len(groups)))
 
@@ -956,11 +998,17 @@ def _runs(build: Build, statements: list[Statement]) -> list[list[Statement]]:
 
 
 async def reduced_sentences(
-    build: Build, check: Check, statements: list[Statement], target: int, ask: Ask, levels: list
+    build: Build,
+    check: Check,
+    statements: list[Statement],
+    target: int,
+    ask: Ask,
+    levels: list,
+    limit: int,
 ) -> list[tuple[str, list[Statement]]]:
-    """(text, the statements it cites) of at most target sentences: the statements condensed(),
-    then one build(..., target) call."""
-    statements = await condensed(build, check, statements, target, ask, levels)
+    """(text, the statements it cites) of at most target sentences: the statements condensed()
+    in at most limit levels, then one build(..., target) call."""
+    statements = await condensed(build, check, statements, target, ask, levels, limit)
     if not statements:
         return []
     answer = await ask("reduce", build([(s, t) for s, t, _ in statements], target), _reduced)
@@ -996,7 +1044,10 @@ async def section_fates(
         (result,) = await checked(evidence, [index], [text], ask)
         return result
 
-    sentences = await reduced_sentences(build, against, statements, section["target"], ask, levels)
+    limit = _section_reduction(document, index)[1]
+    sentences = await reduced_sentences(
+        build, against, statements, section["target"], ask, levels, limit
+    )
 
     async def fate(text: str, cited: list[Statement]) -> dict[str, Any]:
         parts = _origins(cited)
@@ -1018,12 +1069,14 @@ async def _optional(
 ) -> Any:
     """ask()'s answer, or {"failed": the reason} when the answers came back unusable (invalid,
     empty, refused): a request the summary goes on without (#401). No answer from the service
-    (SERVICE_UNAVAILABLE: attempts used up, or the budget's deadline) and a platform failure (the
-    request cap) still end the Activity, as for any other request."""
+    (SERVICE_UNAVAILABLE: attempts used up, or the budget's deadline), a request over
+    REQUEST_SIZE and a platform failure (the request cap) still end the Activity, as for any
+    other request."""
     try:
         return await ask(step, request, parse)
     except NoAnswer as exc:
-        if exc.reason == "SERVICE_UNAVAILABLE":  # the service did not answer: transient
+        # the service did not answer (transient), or the request was too large to send
+        if exc.reason in ("SERVICE_UNAVAILABLE", REQUEST_SIZE_EXCEEDED):
             raise
         return {"failed": exc.reason}
 
@@ -1057,6 +1110,8 @@ async def overview(
                call
       failed   NO_SUPPORTED_SENTENCE when every section sentence was dropped, so there is no
                statement (no reduce); a reduce answer without a sentence is EMPTY_OUTPUT
+    A request over REQUEST_SIZE, or statements that the planned levels do not condense into one
+    reduce, raise NoAnswer(REQUEST_SIZE_EXCEEDED) (#441), in chunk() too.
       success  content {"overview": [{"text", "evidence": [{"section_id"}]}],
                         "overview_text": joined() of the overview's texts,
                         "sections": [{"section_id", "heading", "sentences": [{"text"}]}]}
@@ -1075,6 +1130,7 @@ async def overview(
     {"fate": the second opening's fate} or {"failed": the reason} when the first was dropped.
     The guide is in the record only, never in the content. The caller adds what it measured.
     """
+    ask = _bounded(ask)
     sections = document["sections"]
     fates: dict[int, list[dict[str, Any]]] = {}
     for result in chunks:
@@ -1146,8 +1202,9 @@ async def overview(
         return result
 
     overview_levels: list = []
+    limit = _overview_reduction(document)[1]
     statements = await condensed(condense, against, statements, target, ask, overview_levels,
-                                 largest)  # fmt: skip
+                                 limit, largest)  # fmt: skip
     if overview_levels:
         record["overview"]["condensed"] = overview_levels
     sentences: list[tuple[str, list[Statement]]] = []

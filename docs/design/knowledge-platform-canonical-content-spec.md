@@ -446,7 +446,12 @@ rewritten to cut or fix a clause the text does not support, a known case: on #40
 documents with the DEV model, 3 first sentences were rewritten, all in the 24 documents seen before
 the wording was frozen and none in the 16 held out, and none dropped ([#401's validation](../validation/401/README.md)). Whether a
 large document's overview is split into paragraphs waits for #375's measurement of large
-overviews; today it is one.
+overviews; today it is one. The method never sends a request larger than its per-request bound
+(an estimate of 20,000 tokens, #441), and it condenses statements in at most as many steps as its
+plan for the document counts. A document that would need a larger request (a very long heading
+or title, or many headings in one chunk), or more condensing steps, gets no summary: the summary
+fails with reason `REQUEST_SIZE_EXCEEDED`, registered like any other failed answer, so the
+request fails, not retryable, and a rerun of the profile version fails the same way.
 `overview_text` is that text as one string, for a reader that does not join the sentences
 itself; the method builds it from the delivered sentences, and no model writes it. It is the
 `text` of each `overview` entry, in order, each but the last followed by:
