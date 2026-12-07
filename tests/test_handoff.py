@@ -289,18 +289,19 @@ async def test_a_redo_offers_every_document_again_after_removals_and_updates(han
     source.expect_fake_view("d1", "r1", "done")  # a Source sees no change (C6)
 
 
-async def test_redo_pending_holds_a_record_owed_update_that_the_redo_reaches(handoff, source):
-    """#433 (a): the Redo finds the record owed a day-to-day update, which it stays."""
+async def test_a_record_owed_update_that_the_redo_reaches_is_offered_as_redo(handoff, source):
+    """#433: the Redo's own raise is a `redo`, so a store that holds the revision from the old
+    program still does the work again."""
     await source.publish("d1", "r1", "crv-1", b"x")
     await written(handoff, await handoff.take())
     await source.publish("d1", "r1", "crv-2", b"y")
     await handoff.declare_redo(1)
     await source.walk()
     summary = await handoff.get_summary()
-    assert (summary.owed["update"], summary.owed["redo"], summary.redo_pending) == (1, 0, 1)
-    [update] = await handoff.take()
-    assert source.owed([update]) == [("d1", Kind.UPDATE, "crv-2")]
-    await written(handoff, [update])
+    assert (summary.owed["update"], summary.owed["redo"], summary.redo_pending) == (0, 1, 1)
+    [redo] = await handoff.take()
+    assert source.owed([redo]) == [("d1", Kind.REDO, "crv-2")]
+    await written(handoff, [redo])
     assert (await handoff.get_summary()).redo_pending == 0
 
 

@@ -16,7 +16,14 @@ from temporalio.client import Client
 from temporalio.worker import Worker
 
 import examples.per_resource
-from examples.per_document import Entry, Index, IndexActivities, IndexDocuments, IndexRun
+from examples.per_document import (
+    Entry,
+    Index,
+    IndexActivities,
+    IndexDocuments,
+    IndexRun,
+    embed,
+)
 from examples.per_resource import (
     Batching,
     GenerateWiki,
@@ -28,7 +35,7 @@ from examples.per_resource import (
 from examples.per_resource import Entry as WikiEntry
 from kp_sdk import PlatformError
 from kp_sdk.fake_platform import FakePlatform, Row
-from kp_sdk.handoff import Confirmation, Kind, Refused, Work
+from kp_sdk.handoff import Answer, Confirmation, Kind, Refused, Work
 from tests.handoff_sides import RETRY, WAIT, WINDOW, Clock
 
 pytestmark = pytest.mark.network
@@ -93,6 +100,26 @@ async def test_the_per_document_owner_reports_a_failed_read_with_its_own_reason(
     source.expect_fake_view("d1", "r1", Row("failed", reason="CONTENT_MISSING"))
     clock.now += RETRY
     assert source.owed(await handoff.take()) == [("d1", Kind.UPDATE, "crv-1")]
+
+
+async def test_a_write_of_the_old_program_that_lands_after_the_redo_is_done_again(handoff, source):
+    """#433: the old program's write lands with a late `done` after the Redo reached the record;
+    the new program is offered a `redo`, not the revision its store already holds."""
+    index = Index()
+    await source.publish("d1", "r1", "crv-1", b"one")
+    [old] = await handoff.take()
+    [c] = await handoff.confirm([old])
+    assert c.answer is Answer.WRITE
+    await handoff.declare_redo(1)
+    await source.walk()
+    assert old.canonical_revision_id
+    index.entries["d1"] = Entry("r1", old.canonical_revision_id, [-1.0])  # the old program's
+    assert await handoff.done([old]) == []
+    assert (await handoff.get_summary()).redo_pending == 1
+    [new] = await handoff.take()
+    await IndexActivities(handoff, index).write(new)
+    assert index.entries["d1"].vector == embed("one")
+    assert (await handoff.get_summary()).redo_pending == 0
 
 
 async def test_after_a_reset_the_per_document_owner_asks_before_acknowledging_what_it_holds(

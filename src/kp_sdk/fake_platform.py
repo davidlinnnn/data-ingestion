@@ -398,13 +398,14 @@ class FakePlatform:
         self, r: _Record, target: str | None, kind: Kind, now: float, again: bool = False
     ) -> None:
         """A new `seq` for a new target, or for a redo (`again`): an offer of the old one ends,
-        a write window in progress runs on, and a record owed as UPDATE stays UPDATE. A redo
+        a write window in progress runs on, and a record owed as UPDATE stays UPDATE, except
+        at a redo, which the store may already hold from the old program. A redo
         marks the record reached until an acknowledgement of that `seq` or a later one; a
         target of nothing ends the mark."""
         self._touched(r, now)
         if r.target == target and not again:
             return
-        update = r.owed_since is not None and r.kind == Kind.UPDATE
+        update = r.owed_since is not None and r.kind == Kind.UPDATE and not again
         r.seq += 1
         if target is None:
             r.redo_seq = None

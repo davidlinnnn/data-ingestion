@@ -716,7 +716,7 @@ async def test_a_done_of_a_seq_before_the_redo_raise_leaves_redo_pending(conn):
     [old] = await take(conn, now + seconds(1))
     assert await confirm(conn, now + seconds(1), old.token) == [WRITE]
     await redone(conn, now + seconds(2))
-    assert (await summary(conn, now + seconds(2))).owed == Owed(update=1)
+    assert (await summary(conn, now + seconds(2))).owed == Owed(redo=1)  # not `update` (#433)
     assert await report(conn, now + seconds(3), old.token) == TAKEN
     assert (await summary(conn, now + seconds(3))).redo_pending == 1
 

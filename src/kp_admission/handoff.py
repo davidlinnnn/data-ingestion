@@ -204,11 +204,12 @@ def _rewrite(r: Record, projection: Record, now: datetime) -> None:
 def _raise(r: Record, target: str | None, kind: str, projection: Record, mark: str | None,
            now: datetime) -> None:  # fmt: skip
     """A new `seq` for a new target (#406 `bump`): an offer of the old one ends, a write window
-    in progress runs on, and a record owed as `update` stays `update`. The first raise that
+    in progress runs on, and a record owed as `update` stays `update` unless the raise is a
+    redo's, which the store may already hold from the old program (#433). The first raise that
     brings a record whose target is a revision to the projection's last Redo marks it reached
     (`redo_seq`, §7.4 `redo_pending`), whatever kind it is offered as; a target of nothing
     ends the mark, and a later target of it is a new write, not the Redo's."""
-    update = r["owed_since"] is not None and r["kind"] == "update"
+    update = r["owed_since"] is not None and r["kind"] == "update" and kind != "redo"
     held = r["target_canonical_revision_id"] is not None
     reached = held and r["redo_mark"] < projection["redo_number"]
     r["seq"] += 1
