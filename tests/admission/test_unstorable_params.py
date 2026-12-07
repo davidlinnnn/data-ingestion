@@ -95,3 +95,28 @@ async def test_a_lone_surrogate_cannot_arrive_the_url_decoding_replaces_it(api):
     held = await call(api, "GET", "/v1/documents/a%ED%A0%80b")
 
     assert answer(held) == answer(await call(api, "GET", "/v1/documents/absent"))
+
+
+QUERIES = {
+    "resource_id": "/v1/documents?resource_id={}",
+    "page_token": "/v1/documents?page_token={}/doc_1",
+    "projection": "/v1/documents?projection={}",
+    "page_token of resources": "/v1/resources?page_token={}",
+}
+
+
+@pytest.mark.parametrize("template", QUERIES.values(), ids=list(QUERIES))
+async def test_a_query_parameter_holding_nul_is_invalid(api, template):
+    response = await call(api, "GET", template.format(NUL))
+
+    assert response.status_code == 400, response.text
+    error = response.json()["error"]
+    assert (error["status"], error["details"][0]["reason"]) == ("INVALID_ARGUMENT",) * 2
+    name = template.split("?")[1].split("=")[0]
+    assert error["message"].startswith(f"{name}: ") and "a\x00b" not in error["message"]
+
+
+async def test_a_query_parameter_the_route_does_not_declare_is_ignored(api):
+    response = await call(api, "GET", f"/v1/documents?unused={NUL}")
+
+    assert response.status_code == 200, response.text

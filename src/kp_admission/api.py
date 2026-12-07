@@ -974,6 +974,9 @@ def app(
     async def storable(request: Request) -> None:
         """Answers a parameter PostgreSQL cannot store before the route reads it (#458)."""
         route = request.scope["route"]
+        for name in (p.alias for p in route.dependant.query_params):
+            if not all(map(batches.storable, request.query_params.getlist(name))):
+                raise _invalid(f"{name}: holds U+0000")
         held = {
             p.alias
             for p in route.dependant.path_params
