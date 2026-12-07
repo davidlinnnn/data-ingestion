@@ -2,7 +2,7 @@
 each Document's readiness and serving, from the projections' handoff records (§7.4, #414), and
 attention."""
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from datetime import UTC, datetime, timedelta
 from typing import Any, Literal
 
@@ -70,7 +70,8 @@ async def request(
             "error": shown.platform_message(row["error"])
         }
     deadline = _deadline(row.pop("reported_at"), row.pop("dispatched_at"), canonical)
-    row |= await shown.request(conn, row, deadline, datetime.now(UTC))
+    [shown_] = await shown.requests(conn, [row], [deadline], datetime.now(UTC))
+    row |= shown_
     for column in ("final_state", "final_at", "required"):
         del row[column]
     row["details"] = details(row.pop("last_report"))
@@ -112,6 +113,8 @@ _CURRENT_GENERATION = (
 )
 _RECORD = ("document_id", "document_uid", "resource_id", "title", "source_url", "metadata",
            "readiness")  # fmt: skip
+_ENTRY = ("document_id", "document_uid", "readiness", "since", "latest", "needs_source_action",
+          "metadata")  # fmt: skip
 _STATUS = ("document_id", "document_uid", "readiness", "since", "canonical", "serving", "latest",
            "deletion")  # fmt: skip
 
@@ -154,11 +157,8 @@ async def _one(
     rows = await _rows(conn, _CURRENT_GENERATION, params)
     if not rows:
         return None
-    required = await _required(conn, tenant_id, source_id)
-    served = (await handoff.served(conn, [rows[0]["document_uid"]])).get(
-        rows[0]["document_uid"], {}
-    )
-    return await _view(conn, rows[0], required, served, canonical)
+    [view] = await _views(conn, rows, await _required(conn, tenant_id, source_id), canonical)
+    return view
 
 
 async def _lag(conn: AsyncConnection, row: Mapping[str, Any]) -> dict[str, Any] | None:
@@ -186,14 +186,18 @@ async def documents(
     page_size: int,
     page_token: str | None = None,
     resource_id: str | None = None,
-    readiness: str | None = None,
+    readiness: Collection[str] | None = None,
     projection: str | None = None,
+    needs_source_action: bool | None = None,
+    canonical: Pipeline | None = None,
 ) -> tuple[list[dict[str, Any]], str]:
     """One page of the Source's Documents (§5.7), deleted ones within retention included, in
     (document_id, document_uid) order, and the next page's token, empty on the last page. It
     reads page_size Documents after page_token, in Resource `resource_id` (the full identifier)
-    when given, then keeps those of `readiness` and whose serving lists `projection`, so a page
-    may hold fewer. ValueError for a page_token this list did not return."""
+    when given, then keeps those whose readiness is one of `readiness`, whose serving lists
+    `projection` and whose needs_source_action is the one given, so a page may hold fewer. A
+    page costs the same number of queries whatever its size. `canonical` as document_status.
+    ValueError for a page_token this list did not return."""
     tail = "(d.deleted_at IS NULL OR d.deleted_at > now() - interval '30 days')"
     params: dict[str, Any] = {"tenant_id": tenant_id, "source_id": source_id}
     if resource_id is not None:
@@ -210,21 +214,16 @@ async def documents(
         conn, tail + " ORDER BY d.document_id, d.document_uid LIMIT %(limit)s", params
     )
     more, rows = len(rows) > page_size, rows[:page_size]
-    required = await _required(conn, tenant_id, source_id)
-    served = await handoff.served(conn, [row["document_uid"] for row in rows])
-    entries = []
-    for row in rows:
-        view = await _view(conn, row, required, served.get(row["document_uid"], {}), None)
-        if readiness not in (None, view["readiness"]) or (
-            projection is not None
-            and all(s["projection"] != projection or s["state"] == "not_ready"
-                    for s in view["serving"])
-        ):  # fmt: skip
-            continue
-        entries.append(
-            {k: view[k] for k in ("document_id", "document_uid", "readiness", "metadata")}
-            | {"latest": {"source_version": row["source_version"]}}
-        )
+    views = await _views(conn, rows, await _required(conn, tenant_id, source_id), canonical)
+    entries = [
+        {k: view[k] for k in _ENTRY}
+        for view in views
+        if (readiness is None or view["readiness"] in readiness)
+        and (needs_source_action is None or view["needs_source_action"] == needs_source_action)
+        and (projection is None
+             or any(s["projection"] == projection and s["state"] != "not_ready"
+                    for s in view["serving"]))
+    ]  # fmt: skip
     token = f"{rows[-1]['document_id']}/{rows[-1]['document_uid']}" if more else ""
     return entries, token
 
@@ -405,16 +404,39 @@ def _serving(
     return rows
 
 
-async def _view(
+async def _views(
     conn: AsyncConnection,
+    rows: Sequence[dict[str, Any]],
+    required: Sequence[str],
+    canonical: Pipeline | None,
+) -> list[dict[str, Any]]:
+    """The record and status fields (§5.6) and needs_source_action (§5.7) of rows of _DOCUMENTS
+    of one Source, what is served and the latest requests' rows read for all of them at once.
+    Once a deletion is recorded there is no `canonical`, `serving` or `latest`, and no catalog
+    field (§8); `deletion` is #334's."""
+    served = await handoff.served(conn, [row["document_uid"] for row in rows])
+    live = [row for row in rows if row["deleted_at"] is None and row["request_id"] is not None]
+    stored = [
+        {k: row[k] for k in ("state", "error", "terminal_at", "final_state", "final_at",
+                             "projections", "document_uid", "source_revision_id")}
+        | {"required": required}
+        for row in live
+    ]  # fmt: skip
+    deadlines = [_deadline(row["reported_at"], row["dispatched_at"], canonical) for row in live]
+    requests = await shown.requests(conn, stored, deadlines, datetime.now(UTC))
+    shown_by = {row["document_uid"]: r for row, r in zip(live, requests, strict=True)}
+    return [
+        _view(row, required, served.get(row["document_uid"], {}), shown_by.get(row["document_uid"]))
+        for row in rows
+    ]
+
+
+def _view(
     row: dict[str, Any],
     required: Sequence[str],
     served: Mapping[str, handoff.Served],
-    canonical: Pipeline | None,
+    request: Mapping[str, Any] | None,
 ) -> dict[str, Any]:
-    """The Document's record and status fields (§5.6) from a row of _DOCUMENTS. Once a deletion
-    is recorded there is no `canonical`, `serving` or `latest`, and no catalog field (§8);
-    `deletion` is #334's."""
     latest = row["source_revision_id"]
     deleted = row["deleted_at"] is not None
     content = row["current_canonical_revision_id"] is not None
@@ -432,14 +454,9 @@ async def _view(
     }
     if deleted:
         return view | {"title": None, "source_url": None, "metadata": None, "canonical": None,
-                       "serving": [], "latest": None}  # fmt: skip
-    state = (
-        "not_ready"
-        if not content
-        else "ready"
-        if row["current_source_revision_id"] == latest
-        else "stale"
-    )
+                       "serving": [], "latest": None, "needs_source_action": False}  # fmt: skip
+    current = row["current_source_revision_id"]
+    state = "not_ready" if not content else "ready" if current == latest else "stale"
     return view | {
         "canonical": {
             "state": state,
@@ -447,27 +464,13 @@ async def _view(
             "canonical_revision_id": row["current_canonical_revision_id"],
         },
         "serving": _serving(required, served, latest),
-        "latest": await _latest(conn, row, required, canonical),
-    }
-
-
-async def _latest(
-    conn: AsyncConnection,
-    row: Mapping[str, Any],
-    required: Sequence[str],
-    canonical: Pipeline | None,
-) -> dict[str, Any] | None:
-    """The latest Source Revision and its newest request that is not a platform refresh, as the
-    request route shows it (§5.5, §5.6)."""
-    if row["request_id"] is None:
-        return None
-    stored = {k: row[k] for k in ("state", "error", "terminal_at", "final_state", "final_at",
-                                  "projections", "document_uid", "source_revision_id")}  # fmt: skip
-    deadline = _deadline(row["reported_at"], row["dispatched_at"], canonical)
-    shown_ = await shown.request(conn, stored | {"required": required}, deadline, datetime.now(UTC))
-    return {"source_version": row["source_version"], "request_id": row["request_id"]} | {
-        k: shown_[k] for k in ("state", "phase", "error")
-    }
+        # The latest Source Revision and its newest request that is not a platform refresh, as
+        # the request route shows it (§5.5, §5.6).
+        "latest": request and {
+            "source_version": row["source_version"], "request_id": row["request_id"],
+        } | {k: request[k] for k in ("state", "phase", "error")},
+        "needs_source_action": request is not None and shown.needs_action(request),
+    }  # fmt: skip
 
 
 def _json(value: Any) -> Any:

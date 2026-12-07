@@ -16,11 +16,20 @@ from kp_admission.batches import Intake
 from kp_admission.requests import record_outcome
 from kp_admission.storage import FakeObjectStore
 from tests.admission.authz_fake import FakeAuthorizer
-from tests.admission.support import INTAKE, PIPELINES, candidate, newer, resource, revision
+from tests.admission.support import (
+    INTAKE,
+    PIPELINES,
+    RETRIEVAL,
+    candidate,
+    newer,
+    request,
+    resource,
+    revision,
+)  # fmt: skip
 from tests.admission.test_batches import PDF, file, item, submit
 from tests.admission.test_handoff import accept
 from tests.admission.test_handoff_api import ERROR
-from tests.admission.test_status import credential, digest, document
+from tests.admission.test_status import credential, digest, dispatched, document
 
 pytestmark = pytest.mark.docker
 
@@ -566,3 +575,130 @@ async def test_an_update_whose_projections_serve_the_older_revision_is_ready_sta
     assert updated["serving"] == [
         {"projection": "retrieval", "state": "stale", "source_version": "1"}
     ]
+
+
+SOURCE_ERROR = ERROR | {"metadata": {"cause": "source"}}
+
+
+async def shown_three_ways(api, document_id: str) -> tuple[dict, dict, dict | None]:
+    """The Document's `latest` as the list and the status show it, and its request as the
+    request route shows it (§5.5, §5.6, §5.7)."""
+    async with api("s1") as source:
+        [entry] = [
+            d for d in (await source.get("/v1/documents")).json()["documents"]
+            if d["document_id"] == document_id
+        ]  # fmt: skip
+        doc = (await source.get(f"/v1/documents/{document_id}/status")).json()
+        request = None
+        if doc["latest"]:
+            request = (await source.get(f"/v1/requests/{doc['latest']['request_id']}")).json()
+    return entry, doc, request
+
+
+async def test_latest_on_the_list_and_the_status_is_its_request_as_the_request_route_shows_it(
+    api, conn
+):
+    await profile(conn, "retrieval")
+    uid, srv = await document(conn, "stalled")
+    stalled = await dispatched(conn, uid, srv)
+    await conn.execute(
+        "UPDATE outbox SET dispatched_at = now() - interval '11 minutes' WHERE request_id = %s",
+        (stalled,),
+    )
+    uid, srv = await document(conn, "skipped")
+    await accept(conn, uid, srv)
+    async with api("retrieval") as http:
+        [offer] = await offers(http)
+        skipped = [{"token": offer["token"], "outcome": "skipped", "error": SOURCE_ERROR}]
+        assert (await http.post("/handoff/v1/reports", json={"items": skipped})).status_code == 200
+    uid, srv = await document(conn, "served")
+    await accept(conn, uid, srv)
+    await worked(api, "retrieval")
+    uid, srv = await document(conn, "row-stalled")
+    await accept(conn, uid, srv)
+    assert len(await handoff.take(conn, RETRIEVAL, 10, datetime.now(UTC))) == 1
+    await conn.execute(  # a silent offer, past its due time
+        "UPDATE handoff_record SET offer_due = now() - interval '1 minute' WHERE document_uid = %s",
+        (uid,),
+    )
+    uid, srv = await document(conn, "waiting")
+    await accept(conn, uid, srv)
+    uid, srv = await document(conn, "queued")
+    await request(conn, uid, srv)
+
+    found = {}
+    for document_id in ("skipped", "served", "row-stalled", "waiting", "queued", "stalled"):
+        entry, doc, request_ = await shown_three_ways(api, document_id)
+        assert request_ is not None
+        latest = {
+            k: request_[k] for k in ("source_version", "request_id", "state", "phase", "error")
+        }
+        assert entry["latest"] == doc["latest"] == latest, document_id
+        rows = [(r["state"], r["error"] and r["error"]["reason"]) for r in request_["projections"]]
+        found[document_id] = (
+            latest["state"], latest["phase"], latest["error"] and latest["error"]["reason"], rows,
+            entry["needs_source_action"],
+        )  # fmt: skip
+
+    assert found == {
+        "skipped": ("succeeded", None, None, [("skipped", "TOO_LONG")], True),
+        "served": ("succeeded", None, None, [("served", None)], False),
+        "row-stalled": (
+            "processing",
+            "projections",
+            None,
+            [("waiting", "PROGRESS_STALLED")],
+            False,
+        ),
+        "waiting": ("processing", "projections", None, [("waiting", None)], False),
+        "queued": ("queued", None, None, [], False),
+        "stalled": ("queued", None, "PROGRESS_STALLED", [], False),
+    }
+
+
+async def test_needs_source_action_stays_until_the_sources_next_request(api, conn):
+    """§5.7: a rejected file flags the Document until the Source's next request for it; the
+    filter keeps the flagged entries, and a deleted Document is never flagged."""
+    cause = {"reason": "PDF_ENCRYPTED", "metadata": {"cause": "source"}, "message": "m"}
+    for document_id in ("A", "C"):
+        uid, srv = await document(conn, document_id)
+        rejected, _ = await request(conn, uid, srv)
+        assert await record_outcome(conn, rejected, "failed", cause, datetime.now(UTC))
+    await document(conn, "B")
+
+    flagged = await listed(api, needs_source_action="true")
+    unflagged = await listed(api, needs_source_action="false")
+    await conn.execute(
+        "UPDATE document SET deleted_at = now(), readiness = 'deleted' WHERE document_id = 'C'"
+    )
+    uid = "doc_s1_A"
+    await request(conn, uid, await finalized(conn, uid))
+    after = await listed(api, needs_source_action="true")
+
+    assert (flagged, unflagged, after) == (["A", "C"], ["B"], [])
+
+
+async def test_the_list_takes_several_readiness_values_and_refuses_an_unknown_one(api, conn):
+    """§5.7: every §7.1 value is accepted; `deleting` (until #334) and `withdrawn` match
+    nothing."""
+    await profile(conn, "retrieval")
+    await document(conn, "B")
+    uid, srv = await document(conn, "C")
+    await accept(conn, uid, srv)
+    await worked(api, "retrieval")
+    uid, srv = await document(conn, "A")
+    await accept(conn, uid, srv)
+    await document(conn, "D")
+    await conn.execute(
+        "UPDATE document SET deleted_at = now(), readiness = 'deleted' WHERE document_id = 'D'"
+    )
+    async with api("s1") as source:
+        refused = [
+            (await source.get("/v1/documents", params={"readiness": value})).status_code
+            for value in ("ready,bogus", "", "ready,", "READY")
+        ]
+
+    assert await listed(api, readiness="not_ready,ready") == ["B", "C"]
+    assert await listed(api, readiness="canonical_ready,deleted") == ["A", "D"]
+    assert await listed(api, readiness="deleting,withdrawn") == []
+    assert refused == [400] * 4

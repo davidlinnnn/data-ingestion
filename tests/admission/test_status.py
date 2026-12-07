@@ -7,6 +7,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 import httpx
+import psycopg
 import pytest
 from psycopg_pool import AsyncConnectionPool
 
@@ -561,10 +562,11 @@ async def test_the_list_filters_and_pages_and_a_first_page_alone_misses_matches(
         not_ready = await listing(source, page_size=2, readiness="not_ready")
         served = await listing(source, projection="retrieval")
         bad = await source.get("/v1/documents", params={"page_token": "no-separator"})
+    since = (await status_of(api))["since"]
 
     assert first["documents"][0] == {
-        "document_id": "A", "document_uid": "doc_s1_A", "latest": {"source_version": "1"},
-        "readiness": "not_ready", "metadata": {"km": "HR"},
+        "document_id": "A", "document_uid": "doc_s1_A", "readiness": "not_ready",
+        "since": since, "latest": None, "needs_source_action": False, "metadata": {"km": "HR"},
     }  # fmt: skip
     assert all_ == ["A", "B", "D"]  # C left retention
     assert in_hr == ["A", "B", "D"]
@@ -643,3 +645,29 @@ async def test_the_openapi_document_names_the_record_and_the_status(api):
 
     assert fields("/v1/documents/{document_id}") == RECORD
     assert fields("/v1/documents/{document_id}/status") == STATUS
+
+
+async def test_a_list_page_costs_the_same_queries_whatever_its_size(api, conn, monkeypatch):
+    """§5.7: what is served and the latest requests' rows are read for the whole page."""
+    await knowledge_profile.set_profile(
+        conn, tenant_id="t1", source_id="s1", projections=["retrieval", "llm-wiki"]
+    )
+    for document_id in "ABCDE":  # each waits for both projections: rows to read
+        await accept(conn, *await document(conn, document_id))
+    executed = []
+    real = psycopg.AsyncCursor.execute
+
+    async def counted(self, query, *args, **kwargs):
+        executed.append(query)
+        return await real(self, query, *args, **kwargs)
+
+    monkeypatch.setattr(psycopg.AsyncCursor, "execute", counted)
+    counts = {}
+    async with api() as source:
+        for size in (1, 5):
+            executed.clear()
+            page = (await source.get("/v1/documents", params={"page_size": size})).json()
+            assert [d["latest"]["phase"] for d in page["documents"]] == ["projections"] * size
+            counts[size] = len(executed)
+
+    assert counts[1] == counts[5]
