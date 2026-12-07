@@ -664,7 +664,7 @@ curl https://kp.example/v1/documents/hr:leave-policy/status -H "Authorization: B
 | 很多文件裡，哪些要 Source 處理 | 清單 `GET /v1/documents?needs_source_action=true` |
 | 刪除做完了沒 | 刪除的 request，或文件狀態的 `deletion`（下面「刪除」） |
 
-誰要處理照上面「之後：查詢」的 `error` 表與它下面的規則：`error.metadata.cause` 是 `source` 的錯誤輪到 Source 處理（`DOCUMENT_DELETED` 除外）；其他的由平台或讀取端的團隊處理，Source 不用做事。清單的每一筆帶 `latest` 與 `needs_source_action`：`latest` 的 request 帶 `cause` 是 `source` 的錯誤（它自己的，或它某一列的）時是 `true`，直到這份文件有下一個 request：Source 交新的內容（被拒的版本可以沿用它的 `source_version`）。回 `unchanged` 或被拒（`rejected`）的重送不建立 request，旗標不變。上面的版本 3 是 `true`；另一份文件在開始處理之前停滯，那是平台的事，所以是 `false`：
+誰要處理照上面「之後：查詢」的 `error` 表與它下面的規則：`error.metadata.cause` 是 `source` 的錯誤輪到 Source 處理（`DOCUMENT_DELETED` 除外）；其他的由平台或讀取端的團隊處理，Source 不用做事。清單的每一筆帶 `latest` 與 `needs_source_action`：`latest` 的 request 帶 `cause` 是 `source` 的錯誤（它自己的，或它某一列的）時是 `true`，直到這份文件有下一個 request，例如 Source 交新的內容（被拒的版本可以沿用它的 `source_version`）。回 `unchanged` 或被拒（`rejected`）的重送不建立 request，旗標不變。上面的版本 3 是 `true`；另一份文件在開始處理之前停滯，那是平台的事，所以是 `false`：
 
 <!-- capture: list -->
 ```json
@@ -1077,7 +1077,7 @@ item 被拒的原因（`error.reason`）。「階段」是它出現在宣告還�
 | `documents` | 陣列 | 每筆有 `document_id`、`document_uid`、`readiness`、`since`、`latest`（和文件狀態的相同；刪除記下之後是 `null`）、`needs_source_action`、`metadata`（和紀錄的相同）。依 `document_id` 排序，同一個 `document_id` 再依 `document_uid` |
 | `next_page_token` | 字串 | 空字串表示最後一頁 |
 
-- `needs_source_action` 是 `true`：`latest` 的 request 帶 `metadata.cause` 是 `source` 的錯誤，在它自己的 `error` 或它某一列的 `error`（被拒的版本，或讀取端因為 Source 改得了的原因不寫這份文件）。它一直是 `true`，直到這份文件有下一個 request（Source 交新的內容，被拒的版本可以沿用它的 `source_version`；回 `unchanged` 或被拒的重送不建立 request）；刪除記下之後是 `false`。要提醒 Source 時用它，不要用「不是 `ready`」：Source 加一個讀取端，每份文件都會變成 `partially_ready`。
+- `needs_source_action` 是 `true`：`latest` 的 request 帶 `metadata.cause` 是 `source` 的錯誤，在它自己的 `error` 或它某一列的 `error`（被拒的版本，或讀取端因為 Source 改得了的原因不寫這份文件）。它一直是 `true`，直到這份文件有下一個 request（例如 Source 交新的內容，被拒的版本可以沿用它的 `source_version`；回 `unchanged` 或被拒的重送不建立 request）；刪除記下之後是 `false`。要提醒 Source 時用它，不要用「不是 `ready`」：Source 加一個讀取端，每份文件都會變成 `partially_ready`。
 - 刪除還在清理中的文件（`deleting`）與清理完成未滿 30 天的文件（`deleted`）也會列出；用它和自己的清單對帳。
 - `readiness`、`projection` 與 `needs_source_action` 是讀完一頁之後才篩選的，所以一頁可能少於 `page_size` 筆，甚至是空的，後面卻還有。要一直讀到 `next_page_token` 是空字串，只讀第一頁會漏資料。
 
@@ -1402,7 +1402,7 @@ pilot 的 PostgreSQL 與物件儲存由平台團隊自己部署在公司的叢�
 | 2026-12-07 | #455：使用者裁決 `metadata` 的值可以是任何 JSON 值，巢狀的 object 也可以，取代「字串 map」與每個值 512 個字元的上限；最多 8 層陣列與 object；整數在 64 位元有號整數的範圍內，更長的數字以字串送。主線另外定下：數字必須是有限值；字串與 key 不能含 U+0000 或單獨的 surrogate；8 KB 以存下的形式計算（數字寫成完整的位數）。之前送得過的 `metadata` 都還送得過，Source 不用改。item 任何一個欄位裡的字串或 key 含 U+0000 或單獨的 surrogate，item 以 `INVALID_ARGUMENT` 被拒，不再讓整個 request 得到 `500`；檔案的 `path` 或 `media_type` 含單獨的 surrogate 仍是整個 request 得到 `400`；`document_id` 含它們的 item 回空字串的 `document_id`。部署前送過、`metadata` 含非有限數字（`NaN`、`Infinity`、`-Infinity`、`1e400`）或超過 8 層的 body，部署後以同一個 `Idempotency-Key` 重送，算作另一個 body，得到 `422 IDEMPOTENCY_KEY_REUSED`。改動在第 5.2 節的欄位表、第 5.3 節 item 被拒的原因表、第 5.4 節、第 5.6 節；規格 §3、§5.1、§6.1、§6.5、§11、§12 |
 | 2026-12-08 | #333：文件的兩個路由已實作：`GET /v1/documents/{document_id}` 回紀錄，`GET /v1/documents/{document_id}/status` 回狀態（`canonical`、`serving`、`latest`）；`readiness` 的新值 `canonical_ready` 與 `partially_ready`；紀錄路由不再回 `since`、`latest`、`serving`、`details`（移到 `/status`），`attention`、`deleted_at`、`latest.source_revision_id`、`serving[].source_revision_id` 拿掉；清單的 `readiness` 可帶多個值，多了 `needs_source_action`。migration 0004 加一個索引，在 image 之前或之後套用（第 4.3 節開頭、第 5 節開頭與快速開始、第 5.2 節的例子與 readiness 表、第 5.6 節查文件的註記、第 6.9 節第 1 與第 8 步與它在第 6 節、第 6.10 節的副本、第 6.9 節驗收與排錯的表、第 7.3 節；規格 §5.6、§5.7、§7.1、§13） |
 | 2026-12-08 | #334：刪除的狀態已實作：`DELETE` 回 `processing`，刪除的 request 是 `processing` → `succeeded`（取代 `applied` 與 `enforced`），每個讀取端一列（`waiting` 或 `removed`），記下刪除 10 分鐘後還沒 `succeeded` 時帶 `DELETION_STALLED`；文件是 `deleting` 直到判定完成，之後是 `deleted`，`since` 是判定的時刻；文件狀態的 `deletion` 摘要 delete request；刪除的文件與它的 request 都是判定完成滿 30 天後才回 `404`，還沒判定的不會過期。沒有 migration（第 4.3、5.2、5.6、6、6.9、7.3 節，第 4.3 與 5.2 節的 readiness 表加上 `deleting`；規格 §5.5、§5.6、§5.8、§8、§11、§13） |
-| 2026-12-08 | #335：本文依 ADR-0017 改寫 Source 看到的狀態：第 4.3 節的三種狀態與背景流程（`phase`、讀取端的列、`cancelled`）；第 5 節開頭與快速開始；第 5.2 節 finalize 的判斷改看 `status`（`unchanged` 也帶 `request_id` 與 `source_revision_id`）、request 的狀態與錯誤表、讀取端的列、文件的紀錄與狀態、「出問題時看哪裡」、刪除與 `DELETION_STALLED`；第 5.3 節 `409 BATCH_EXPIRED` 的 body 改成路由真正回的（沒有 `metadata`）；第 5.6 節 request、文件、清單與刪除的欄位表；第 6 節的 `enforce`、退回時的說明、驗收與排錯。第 5 節的 JSON 範例改成真正的路由回的，由 `tests/admission/test_guide_examples.py` 核對（[驗證紀錄](../validation/335/README.md)）；規格 §4 的範例與 §5.3 的 `unchanged` 一句跟著改 |
+| 2026-12-08 | #335：本文依 ADR-0017 改寫 Source 看到的狀態：第 4.3 節的三種狀態與背景流程（`phase`、讀取端的列、`cancelled`）；第 5 節開頭與快速開始；第 5.2 節 finalize 的判斷改看 `status`（受理是 `status` 不是 `unchanged` 也不是 `rejected`：第一次 finalize 就可能是 `processing`；`unchanged` 帶 `source_revision_id`，有那一版最新的 request 時也帶 `request_id`）、誰要處理一個錯誤的規則（`error` 表由上往下）、request 的狀態與錯誤表、讀取端的列、文件的紀錄與狀態、「出問題時看哪裡」、刪除與 `DELETION_STALLED`；第 5.3 節 `409 BATCH_EXPIRED` 的 body 改成路由真正回的（沒有 `metadata`）；第 5.6 節 request、文件、清單與刪除的欄位表；第 6 節的 `enforce`、退回時的說明（加上第二種重新出現的刪除與它的計數查詢）、驗收與排錯；`purge_at` 與查得到的 30 天是兩個不同的時間；重複的 finalize 回 batch 當下的狀態。第 5 節的 JSON 範例改成真正的路由回的，由 `tests/admission/test_guide_examples.py` 核對（[驗證紀錄](../validation/335/README.md)）；規格 §4 的範例與 §5.3 的 `unchanged` 一句跟著改 |
 
 ### 7.3 實作狀態（2026-12-08）
 
