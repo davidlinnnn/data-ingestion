@@ -326,6 +326,10 @@ async def test_a_key_change_refuses_every_earlier_token_and_its_record_comes_bac
     await accept(conn, uid, srv)
     now = datetime.now(UTC)
     [offer] = await take(conn, now)
+    key = "SELECT token_key FROM handoff_platform"
+    before = await (await conn.execute(key)).fetchall()
+    assert (await handoff_declare.run(conn, handoff_declare.Declarations(), now)).ok
+    assert await (await conn.execute(key)).fetchall() == before  # a declare run keeps it
     await conn.execute("UPDATE handoff_platform SET token_key = decode(md5(random()::text), 'hex')")
     with pytest.raises(Refused) as refused:
         await confirm(conn, now, offer.token)
