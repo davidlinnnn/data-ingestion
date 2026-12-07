@@ -1,7 +1,8 @@
 # Knowledge Platform admission design notes
 
-**Status:** design record, not the contract. It keeps the decisions of each round and their
-reasons, including text that later decisions superseded (marked "Superseded on"). Build from
+**Status:** design record, not the contract. It keeps the decisions of each round that are in
+force and their reasons; a decision that a later one replaced is stated as the decision in
+force, or points to where that is stated. Build from
 the [admission specification](knowledge-platform-admission-spec.md). How a projection hands
 back what it serves, and what a Source is shown of a request and a Document, are stated only
 there (§5.4 to §5.8, §7.1, §7.2, §7.4, §8; ADR-0017, ADR-0018).
@@ -9,25 +10,23 @@ there (§5.4 to §5.8, §7.1, §7.2, §7.4, §8; ADR-0017, ADR-0018).
 Design notes for [Design ingestion admission, task status, and infrastructure integration](https://github.com/davidlinnnn/data-ingestion/issues/31),
 within the existing Knowledge Platform wayfinder map. Rounds 1–5 are
 confirmed; the current contract is the
-[admission specification](knowledge-platform-admission-spec.md). Later rounds
-revise earlier ones, and each round lists what it superseded.
+[admission specification](knowledge-platform-admission-spec.md).
 
 ## Confirmed delivery direction on 2026-10-18
 
-The user reaffirmed platform-issued **direct upload** and requested that future
-design-principle documentation explain the **Valet Key pattern**: the platform
-first establishes the submitter's authority, then delegates access to specific
-storage resources for limited operations and a limited period.
-
-The client transfers file bytes to platform-designated storage. The platform
-retains responsibility for the delivery authorization, capture verification,
+The platform first establishes the submitter's authority, then accepts the
+transfer of the file bytes. The client sends each file with a `PUT` to the
+platform's upload endpoint, authenticated with its Source credential; it holds
+no delegated access to storage, and there is no separate upload grant
+([Upload path](#upload-path-policy-change-on-2026-10-30-and-decision-on-2026-11-07),
+specification §5.2). The platform retains responsibility for the delivery
+authorization, capture verification,
 durable processing admission and governed use of retained data. Source Owner
 accountability and source authorization ceilings remain in force.
 
 The user emphasized enterprise Authentication and Authorization (AA) for the
 handoff of sensitive data, together with a bounded implementation that reuses
-existing capabilities. This confirmation selects neither a storage product nor
-a presigned URL, SAS, token format, endpoint, grant lifetime or revocation policy.
+existing capabilities.
 
 ## Client clarification on 2026-10-18
 
@@ -79,8 +78,8 @@ Keep the pilot's submission boundary small:
 - Retain an operator path to disable or replace a client's credential through
   configuration, with credential values protected from source control and logs.
   A credential-management UI, self-service issuer and automatic rotation service
-  are not required by this pilot decision. Configuration propagation and any
-  effect on previously issued upload grants remain admission-design details.
+  are not required by this pilot decision. Configuration propagation remains an
+  admission-design detail.
 
 Data access control retains first priority. The pilot's built-in authorization
 is designed in [#85](https://github.com/davidlinnnn/data-ingestion/issues/85),
@@ -90,11 +89,6 @@ and governance enforcement across canonical data and published views in
 consumes and enforces the applicable contract, including the trusted Resource
 binding; it does not create a second reader-authorization system or waive
 governed access for the pilot.
-
-Platform API authentication and the temporary storage grant used for direct
-upload retain distinct purposes. The confirmed direct-upload / Valet Key
-direction remains in force; this decision does not choose presigned URL versus
-another storage mechanism. The remaining admission contract is still open.
 
 ## Confirmed single and batch submission contract on 2026-10-18
 
@@ -113,8 +107,9 @@ required attachments rather than exactly one file.
 Partial admission was decided on 2026-10-19; see
 [Partial admission](#partial-admission-q2). Independent outcomes after admission
 remain required. Neither this agreement nor the batch
-research chooses inline bytes, external-location import, the finalization trigger
-or the storage-grant mechanism.
+research chooses inline bytes, external-location import or the finalization
+trigger; the upload is a `PUT` through the platform API
+([Upload path](#upload-path-policy-change-on-2026-10-30-and-decision-on-2026-11-07)).
 
 ## Confirmed admission decisions on 2026-10-19 and 2026-10-20
 
@@ -139,7 +134,9 @@ figures remain marked as unmeasured.
 - Item-level errors reject only that item; the other items are admitted. The
   response lists a result for every item: a request ID for each admitted item and
   a reason for each rejected item.
-- If every item is rejected, the request fails and no Batch is created.
+- If every item is rejected at declaration, the request fails with `422` and no
+  batch is created; if every item ends rejected at finalization, the batch is
+  finalized and no request is created (specification §5.1, §5.3).
 - v1 offers no all-or-nothing option. The client resubmits corrected items in a
   new submission.
 
@@ -168,8 +165,8 @@ Each item is checked in order:
 
 1. Structural tenant check: the Source's tenant equals the credential's tenant.
 2. The credential belongs to Source S and holds the submit permission.
-3. S may place documents into each referenced Resource R: R was created under
-   S, or R's maintainer granted S.
+3. S may place documents into each referenced Resource R only if R was created
+   under S (specification §6.1).
 
 - Items reference only existing Resources; a submission never creates a
   Resource. Sources create and manage Resources, their readers and their grants
@@ -181,28 +178,24 @@ Each item is checked in order:
   Resource is admitted, and a different Resource rejects the item as a binding
   conflict. Binding changes go only through the Resource API, with permission on
   both the current and the new Resource.
-- If S's permission is revoked between declaration and finalization, the item is
-  rejected at the finalization re-check. A revocation after `202` does not undo
-  admission: it blocks later submissions, documents already placed remain until
-  R's maintainer removes them, and reads follow current policy.
-- Superseded on 2026-10-26 by
-  [#55](https://github.com/davidlinnnn/data-ingestion/issues/55): in v1 S may
-  place documents only into Resources created under S. The maintainer's grant to
-  another Source, the revocation case above and the maintainer's removal of
-  placed documents (eviction) are deferred; a placed document would have two
-  owners, and cross-Source Document copies cover the need. See the
-  [#55 design record](https://github.com/davidlinnnn/data-ingestion/blob/3c264f06c0ee40b0e96de4be2de38cdef91a8a2f/docs/design/knowledge-platform-canonical-consumption.md).
+- Placement is checked again at finalization, and an item that fails it is
+  rejected (specification §6.2).
+- A grant of a Resource to another Source, and a maintainer's removal of
+  documents another Source placed (eviction), are deferred in v1
+  ([#55](https://github.com/davidlinnnn/data-ingestion/issues/55)): a placed
+  document would have two owners, and cross-Source Document copies cover the
+  need.
 - Multiple audiences in v1: for a union, the Source creates one Resource whose
   readers cover both audiences; for an intersection, a Resource representing the
   intersection. Appearing in several knowledge scopes is not supported in v1,
   because a projection's knowledge scope corresponds to one Resource
-  ([ADR-0007](../adr/0007-derived-product-readers-within-input-intersection.md);
-  revised on 2026-10-20 from the earlier Corpus-membership suggestion). Uploading
+  ([ADR-0007](../adr/0007-derived-product-readers-within-input-intersection.md)). Uploading
   the same document twice is discouraged; if used, the copies are distinct Assets
-  managed independently. Amended on 2026-10-26 by
-  [#55](https://github.com/davidlinnnn/data-ingestion/issues/55): the platform
-  can copy a Document into another Source without reprocessing; the copy is a new
-  Document of that Source, and its readers stay within the original's.
+  managed independently. A Document may instead be copied into another Source
+  without reprocessing: the copy is a new Document of that Source, and its
+  readers stay within the original's (ADR-0007,
+  [#55](https://github.com/davidlinnnn/data-ingestion/issues/55)); the copy's
+  design is not done yet (ADR-0014).
 
 ### Authorization availability and error visibility (Q3.6, Q3.7, Q3.7a)
 
@@ -246,13 +239,10 @@ Tenant entry to state that tenants are not part of resource authorization policy
 and would be enforced as a separate boundary if tenants later share a
 deployment. The multi-tenant isolation design is recorded as pending in #56.
 
-Round 2 below resolves the submission flow, upload grants, idempotency,
+Round 2 below resolves the submission flow, upload and batch expiry, idempotency,
 versioning and the acceptance store.
 
 ## Confirmed admission decisions on 2026-10-20 (round 2)
-
-Rounds 4 and 5 revised parts of this round; see
-[Superseded during rounds 4 and 5](#superseded-during-rounds-4-and-5).
 
 Grilling round 2 for #31. Evidence is recorded in the
 [admission authorization research](../research/admission-authorization-csp-practices-2026-10-20.md)
@@ -263,8 +253,10 @@ Grilling round 2 for #31. Evidence is recorded in the
 1. Declare: the client submits items with Asset IDs, expected files, their
    SHA-256 digests and sizes, and `resources`.
 2. The platform runs the Q3.1 checks and rejects failing items early. Passing
-   items receive upload locations and grants; nothing is admitted yet.
-3. The client uploads the files directly to platform storage.
+   items receive an upload location on the platform API for each file;
+   nothing is admitted yet.
+3. The client uploads each file with a `PUT` to its location (specification
+   §5.2).
 4. The client calls finalize explicitly.
 5. The platform verifies completeness, digests and fixed versions and re-checks
    Resource permissions.
@@ -278,29 +270,23 @@ pilot client cannot use the SDK.
 ### Integrity information (Q4b)
 
 Every declared file carries a SHA-256 digest and its size. The platform
-recomputes the digest at finalization and rejects only that item on mismatch.
-When storage supports it, the digest is signed into the upload grant, but the
-platform does not rely on storage enforcement. The admission record stores the
-platform-verified digest as the artifact's integrity information.
+computes the digest and counts the bytes while it receives the upload, and
+refuses a file that differs from its declaration, so nothing of it is staged
+(specification §5.2). The admission record stores the platform-verified digest
+as the artifact's integrity information.
 
-### Upload grants and sessions (Q5, Q5a, Q5b)
+### Upload and batch expiry (Q5, Q5a, Q5b)
 
-- One short-lived grant per declared file, limited to its staging location and
-  declared size (and digest where supported). Default lifetime is one hour;
-  grants may be reissued while the session is open. The concrete form is a
-  storage-native presigned URL or SAS, chosen with the storage product.
-  Superseded on 2026-10-30: company policy excludes this form; the upload
-  endpoint that replaced it on 2026-11-07 is in the
-  [document submission guide](knowledge-platform-file-upload.md) and specification
-  §5.2 (see [Upload path](#upload-path-policy-change-on-2026-10-30-and-decision-on-2026-11-07)).
-- An upload session not finalized within 24 hours expires: its items are not
-  admitted and staged files are deleted. Finalizing an expired session fails
-  explicitly.
-- Revocation does not chase grants already issued. It stops new grants and makes
-  finalization fail; bytes uploaded with a still-valid grant stay in staging and
-  are deleted on expiry. Staging is separate from retained custody; finalization
-  moves admitted files into custody with fixed versions. The user accepted this
-  bounded bearer delegation for the pilot.
+- Each file goes in one `PUT` to the platform's upload endpoint, authenticated
+  with the Source credential, accepted until the batch is finalized or expires;
+  a repeated `PUT` changes nothing (specification §5.2, §11).
+- A batch not finalized within 24 hours of its creation expires: its items are
+  not admitted and their uploads are removed. Finalizing an expired batch fails
+  with `409 BATCH_EXPIRED` (specification §5.3, §11).
+- A revoked credential is refused on every later call, uploads included, and a
+  placement that no longer holds rejects the item at finalization (specification
+  §6.2). Uploads of items not admitted are removed after the batch is finalized
+  or expires (specification §6.2, §11).
 
 ### Idempotency and unchanged content (Q6, Q6a)
 
@@ -308,10 +294,12 @@ platform-verified digest as the artifact's integrity information.
   hours. The same key and body replays the original result, a different body
   returns `422`, and a request still in progress returns `409`. Results of `503`
   or validation failures before commit are not stored, so retries re-execute.
-  Finalization and grant reissue are idempotent without a key.
-- If every artifact digest of an Asset's package equals the currently admitted
-  version, the item result is `unchanged`: no new Source Revision and no
-  reprocessing, counted as success in Batch aggregates. A changed attachment
+  Finalization is idempotent without a key.
+- If every artifact digest of an Asset's package equals the latest Source
+  Revision's, no Source Revision is created and nothing is uploaded: the item
+  returns the active request while one is queued or processing (Q10.1h), a new
+  retry request after a retryable platform failure (Q9.7), and otherwise
+  `unchanged`, counted as success in Batch aggregates (specification §6.4). A changed attachment
   creates a new Source Revision; equal bytes in another Asset are not merged.
   Intentional reprocessing is not a resubmission; it is a platform-driven
   refresh with a new request ID (see round 3 and accepted constraints 5 and 6
@@ -319,18 +307,20 @@ platform-verified digest as the artifact's integrity information.
 
 ### Version ordering (Q6b, Q6c)
 
-- An item may carry an optional `source_version` representing the version of the
-  whole package, as an integer or RFC 3339 time used consistently per Source.
-  Newer creates a Source Revision; equal with equal digests is `unchanged`; equal
-  with different digests is rejected as a version conflict; older is rejected as
-  stale. Without it, finalization order decides. Finalization is serialized per
-  Asset.
+- Each Source registers `ordering: source_version | arrival` (Q10.1c). Under
+  `source_version`, the default, an item carries `source_version`, the version
+  of the whole package, as an integer or RFC 3339 time used consistently per
+  document. Lower than the latest is rejected as stale, whatever the content;
+  equal or higher with equal content creates no Source Revision (the same-content
+  rule of Q6a); equal with different content is a version conflict unless that
+  version was rejected (Q10.1b); higher with different content creates a Source
+  Revision. Under `arrival`, finalization order decides. Finalization is
+  serialized per Asset (specification §6.3; the higher version with the same
+  content: [2026-11-20](#higher-version-with-the-same-content-on-2026-11-20)).
 - Platform Source Revision and Canonical Revision IDs are platform-generated
   opaque IDs, decoupled from `source_version`, which serves only as an ordering
   guard and source evidence. Results return both. Re-baselining after a Source
   renumbers its versions is deferred.
-- Refined on 2026-11-20: a newer version with equal digests creates no Source
-  Revision ([Higher version with the same content on 2026-11-20](#higher-version-with-the-same-content-on-2026-11-20)).
 
 ### Acceptance store and dispatch (Q7.1–Q7.6)
 
@@ -339,20 +329,16 @@ platform-verified digest as the artifact's integrity information.
   `202`, which would make admission unavailable during a Temporal outage and
   violate the 24-hour requirement; and a separate broker, which would create a
   dual write and is not needed for the current throughput and single consumer.
-- Durability requirement: an admission acknowledged with `202` survives a single
-  node failure (RPO 0); admission may return `503` during failover. DEV/POC may
-  run a single instance and is explicitly marked as not meeting the requirement.
-  Before pilot go-live, run CloudNativePG with three instances and quorum
-  synchronous replication; this is a pilot go-live condition. No managed
-  PostgreSQL service exists in the company today. Provisioning and operation are
-  handed to #78 and coordinated with #57.
-  Superseded on 2026-11-12: operators cannot be installed on the company's
-  clusters, and the company lets each application declare its own guarantee
-  (backup or replication inside the cluster both qualify). The database is one
-  PostgreSQL instance with continuous write-ahead-log archiving; the guarantee
-  is restated in the
-  [admission specification](knowledge-platform-admission-spec.md) §9. The same
-  applies to "CNPG" under Deployment (Q9.10) and the validation plan (Q9.11).
+- Durability: the admission database is one PostgreSQL instance on a
+  network-backed persistent volume, with its write-ahead log archived
+  continuously to storage outside that volume; this is a pilot go-live
+  condition. A failure of the instance or its node loses no `202` (admission
+  answers `503` until it runs again); a lost volume is restored from the archive,
+  and admissions acknowledged within the archive interval may be lost.
+  Operators cannot be installed on the company's clusters, and the company lets
+  each application declare its own guarantee. DEV/POC may run without the
+  archive and is marked as not meeting this. Provisioning and operation are
+  handed to #78 and coordinated with #57 (specification §9).
 - The dispatcher starts the Temporal workflow with the request ID as workflow ID
   and `REJECT_DUPLICATE`, treating `WorkflowExecutionAlreadyStarted` as success.
   During a Temporal outage outbox rows wait and are dispatched with backoff.
@@ -382,23 +368,20 @@ Round 3 below covers status, readiness, knowledge profiles and platform-driven r
 
 ## Confirmed admission decisions on 2026-10-20 (round 3)
 
-Rounds 4 and 5 revised parts of this round; see
-[Superseded during rounds 4 and 5](#superseded-during-rounds-4-and-5).
-
 Grilling round 3 for #31 covers status, readiness, knowledge profiles and
 platform-driven refresh. The first draft was revised the same day after an
 expert design review and a usability review from the application team's point
-of view; only the final decisions are recorded here, and the superseded points
-are listed at the end of this section. Industry evidence is in the
+of view; only the final decisions are recorded here. Industry evidence is in the
 [research note](../research/admission-authorization-csp-practices-2026-10-20.md)
 §13–§16.
 
 ### Item status (Q8.1)
 
-- Admission item states are `rejected`, `expired`, `unchanged`, `queued`,
+- Admission item states are `declared` (Q10.1a), `rejected`, `expired`,
+  `unchanged`, `queued`,
   `processing`, `succeeded` and `failed`. What a request's states mean to a
   Source is the specification's §5.5 (ADR-0017).
-- Sessions are `open`, `finalized` or `expired`. Batches report counts per
+- Batches are `open`, `finalized` or `expired` (Q9.1b) and report counts per
   status. Terminal states are retained for 30 days.
 
 ### Knowledge Profile (Q8.2a, R6, R2)
@@ -468,20 +451,20 @@ projections: [retrieval, llm-wiki]   # Projection Types whose products the Sourc
   adopted version. Experiment runs are never eligible.
 - **Order:** the newer Source Revision (round 2 ordering), then the higher
   adoption sequence, then the existing selection on a tie. The adoption sequence
-  is counted per Source and increases when an owner adopts a new canonical
-  version. Revised by #96 (2026-11-18): one deployment-wide counter serves every
-  Source while no Source pins a version (admission spec §3).
+  increases when an owner adopts a new canonical version; one deployment-wide
+  counter serves every Source while no Source pins a version (admission spec §3,
+  #96).
 - Admission's Canonical Acceptance applies this order and records the current
   revision; canonical processing hands over candidates only (admission spec §3,
   [#251](https://github.com/davidlinnnn/data-ingestion/issues/251)).
 - When the current revision is withdrawn, selection does not fall back to an
   older Source Revision.
-- Under the push model, round 2 Q6b/Q6c supersedes the canonical Q13/V08 rule
-  that preserves a conflict when source order is unknown: with `source_version`
-  an older capture is rejected as stale; without it, finalization order decides.
-  Canonical Q8's "no single global current pointer" is narrowed to a default
-  current revision per Asset; exact-revision references remain valid. The
-  canonical notes record this supersession.
+- Under the push model, order follows round 2 Q6b/Q6c, not the canonical
+  Q13/V08 rule that preserves a conflict when source order is unknown: with
+  `source_version` an older capture is rejected as stale; under `arrival`,
+  finalization order decides. Canonical Q8's "no single global current pointer"
+  is narrowed to a default current revision per Asset; exact-revision
+  references remain valid.
 
 ### Platform-driven refresh (R2, R4, R12, R13, R1c)
 
@@ -503,13 +486,11 @@ projections: [retrieval, llm-wiki]   # Projection Types whose products the Sourc
   2. Method changes affect neither readiness nor what a Source is shown of
      the Document's requests in `latest`.
   3. A failed refresh leaves the previous result serving and alerts the owner
-     (#78).
-
-  Note of 2026-11-22 ([#251](https://github.com/davidlinnnn/data-ingestion/issues/251)):
-  a refresh still leaves `source_revision.outcome` alone when it fails or forms
-  no acceptance, but one that forms Canonical Acceptance makes its Source
-  Revision `accepted`, so that `accepted` holds exactly when a Canonical
-  Revision of it exists (admission spec §3).
+     (#78). A refresh that fails or forms no acceptance leaves
+     `source_revision.outcome` alone; one that forms Canonical Acceptance makes
+     its Source Revision `accepted`, so that `accepted` holds exactly when a
+     Canonical Revision of it exists (admission spec §3,
+     [#251](https://github.com/davidlinnnn/data-ingestion/issues/251)).
   4. Daily submissions keep priority.
   5. Queued and running requests keep compatible workers (constraint 8).
   6. Exact-revision references stay resolvable within retention (ADR-0003).
@@ -528,12 +509,11 @@ The readiness states, and how a Source is shown a problem, are the
   Projections publish independently, and nothing blocks access at serving time:
   removed content stops being served when each projection has applied the
   removal the platform offers it (ADR-0014, specification §8).
-  Consumers that need consistency filter at serving time (`min_readiness`, #76
-  with #55). Coordinated cross-projection cutover is deferred.
-  Superseded on 2026-10-26 by
-  [#55](https://github.com/davidlinnnn/data-ingestion/issues/55): `min_readiness`
-  is a freshness filter within a single projection, not a cross-projection
-  readiness condition; its naming and presentation belong to #76.
+  Consumers that need fresher results filter at serving time with
+  `min_readiness`, a freshness filter within a single projection, not a
+  cross-projection readiness condition; its naming and presentation belong to
+  #76 ([#55](https://github.com/davidlinnnn/data-ingestion/issues/55)).
+  Coordinated cross-projection cutover is deferred.
 - **Rebind (R7c):** only serving within the document's current Resource counts.
   Removal from the previous Resource is a projection cleanup within the cleanup
   time limit, not the ordinary update targets (#54 Q7; ADR-0014, specification
@@ -545,10 +525,10 @@ The shape of the status responses is the specification's §5.4 to §5.7 (ADR-001
 
 - `details` is internal and is not used for status decisions (specification
   §5.5, §5.6). Projection identifiers are the same everywhere.
-- **Entry points:** `request_id`, `asset_id` (unique within the Source),
-  `asset_key` (platform-generated) and `resource_id` (paginated, filterable by
-  readiness and projection). Inputs never include `source_id` or the tenant.
-  Admission results return `asset_key`.
+- **Entry points:** `request_id`, `document_id` (unique within the Source) and
+  the paginated list's filters, `resource_id` among them (specification §5.5 to
+  §5.7). Inputs never include `source_id` or the tenant. Admission results
+  return `document_uid`.
 - **Visibility:** status is queried only with Source credentials, from the
   application's backend; tSSO is intended for agents consuming knowledge (#76).
   A Source sees only the Assets it submitted, including through `resource_id`;
@@ -565,41 +545,33 @@ The shape of the status responses is the specification's §5.4 to §5.7 (ADR-001
 | Item | Contract |
 |---|---|
 | Reporters | Admission and canonical processing, each with its own service identity and a registered pipeline ID |
-| Registration | Pipeline ID, owner team, support contact, start deadline, expected update interval, ordered stage list (`id` plus English `label`) with `stages_version` |
+| Registration | Keyed by the reporter's credential digest: pipeline ID, `track`, the ordered stage list and two deadlines, the start deadline and the update interval. Owner team and support contact are not registered |
 | Attempt reports | `attempt_id`, `seq`, `stages_version`, `stage`, `state` (`pending`, `running`, `succeeded`, `failed`), optional `progress` (`done`, `total`, `unit`), optional English `message`, `method_version`, `manifest_ref`, `observed_at`, and an error block on failure |
-| Ordering | Reports are ordered by `attempt_id` and `seq`; an out-of-order report is rejected with the current position instead of being ignored |
+| Ordering | Run IDs cannot be ordered, so reports are ordered by `seq` within the current attempt only, the run admission dispatched; another attempt's report, or an out-of-order one, is refused with the current position instead of being ignored |
 | Staleness | Only pending or running attempts past their deadline or interval are stalled |
 | Retries | A failed report comes after the owner's own retries are exhausted; `retryable` says whether a new request for the same Source Revision may succeed (specification §6.4, §9) |
-| Interpretation | The platform interprets `state`, `retryable` and timing. It does not interpret stages, error reasons or manifests |
+| Interpretation | The platform interprets `state`, `retryable`, timing, the last registered stage and the error block's `metadata.cause`. It does not interpret domains, other stages, error reasons or manifests |
 
 How a projection hands back what it serves is the
 [specification's §7.4](knowledge-platform-admission-spec.md#74-projection-reports)
 ([ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md)); a
 projection shares only the registration and the error block with this contract.
 
-Superseded on 2026-11-19 by
-[#97](https://github.com/davidlinnnn/data-ingestion/issues/97): run IDs cannot
-be ordered, so reports are ordered by `seq` within the current attempt only, the
-run admission dispatched; another attempt's report is refused with the current
-position. Registration holds only what the platform acts on: pipeline ID,
-track, stages and the two deadlines; the owner team and support contact of the
-Error block section below are not registered yet, so incidents route by
-`domain` through #78. The canonical owner's `cause` travels in the error block's
-`metadata`, and the platform reads it and the last registered stage, beyond the
-Interpretation row above. See the
-[admission specification §7.3](knowledge-platform-admission-spec.md#73-reports).
+The rows are stated in full in the
+[admission specification §7.3](knowledge-platform-admission-spec.md#73-reports)
+([#97](https://github.com/davidlinnnn/data-ingestion/issues/97)).
 
 ### Error block (Q8.4)
 
 Failed reports carry an error block modeled on AIP-193 `ErrorInfo`: `domain`
 (the pipeline ID), `reason` (`UPPER_SNAKE_CASE`, one code per kind of error),
 English `message`, `retryable`, `metadata`, `support_ref` (the owner's run or
-trace ID) and `occurred_at`. Pipeline registration records the owner team and
-support contact, so an application routes an incident by `domain`.
+trace ID) and `occurred_at`. The canonical owner's `cause` travels in
+`metadata`. An incident routes by `domain` through #78 (specification §7.3).
 
 ### Correlation (Q8.6)
 
-The chain is `request_id` (equal to the workflow ID) → `asset_key` /
+The chain is `request_id` (equal to the workflow ID) → `document_uid` /
 `source_revision_id` → `canonical_revision_id` → each projection's
 acknowledgement of that revision (specification §7.4), plus `batch_id`, a
 per-call `trace_id`, the reporter's `attempt_id`, and the initiator and
@@ -630,19 +602,9 @@ entries onto the admission branch.
   [ADR-0007](../adr/0007-derived-product-readers-within-input-intersection.md),
   which now also states that withdrawal timing after a narrowing rebind follows
   #56.
-- Whether the platform keeps a Corpus entity distinct from Resource belongs to
-  #55. The preliminary recommendation is that a Resource serves as the Corpus in
-  v1, while Materialization Input Snapshots remain. Confirmed on 2026-10-26 by
-  [#55](https://github.com/davidlinnnn/data-ingestion/issues/55): the Resource is
-  the Corpus in v1, with no separate Corpus entity or membership.
-
-### Superseded during round 3
-
-- Q8.2a: "selected pipelines consume all accepted canonical data of that
-  Source" and "existing documents adopt a profile change through reprocessing"
-  (replaced by R2, R6 and #55 ownership of input scope).
-- Q8.9: a Source-facing `reprocess` command whose result becomes the target
-  (replaced by R1c and R12).
+- A Resource is the Corpus in v1, with no separate Corpus entity or membership,
+  while Materialization Input Snapshots remain
+  ([#55](https://github.com/davidlinnnn/data-ingestion/issues/55)).
 
 ### Resolved in rounds 4 and 5
 
@@ -666,14 +628,15 @@ records the decisions and their reasons. Rounds 1–3 call the logical object
 - The upload session and the Batch are one `batch` resource with states
   `open`, `finalized` and `expired`. A batch is the history of one submission;
   a document's current truth is read from the document.
-- Routes: `POST /v1/batches` (declare, `201`), `POST /v1/batches/{batch_id}/grants`
-  (reissue upload grants), `POST /v1/batches/{batch_id}/finalize` (`202`),
+- Routes: `POST /v1/batches` (declare, `201`),
+  `PUT /v1/batches/{batch_id}/items/{index}/files/{path}` (upload one file),
+  `POST /v1/batches/{batch_id}/finalize` (`202`),
   `GET /v1/batches/{batch_id}`, `GET /v1/requests/{request_id}`,
   `GET /v1/documents/{document_id}`, `GET /v1/documents` and
   `DELETE /v1/documents/{document_id}`.
 - Conventions: `/v1` path versioning, snake_case JSON, RFC 3339 UTC times,
   AIP-158 pagination, AIP-193 errors, `Idempotency-Key` only on
-  `POST /v1/batches`, and plain sub-paths (`/finalize`, `/grants`) rather than
+  `POST /v1/batches`, and a plain sub-path (`/finalize`) rather than
   AIP-136 colon methods.
 - Together these give a Source create, read, update (re-declaration) and delete
   for its documents. There is no `PATCH`.
@@ -715,13 +678,13 @@ records the decisions and their reasons. Rounds 1–3 call the logical object
   characters, 8 KB in total. Each submission replaces the whole map; an omitted
   map keeps the current one and `{}` clears it. It creates no Source Revision
   and no processing.
-- It is returned only to the submitting Source, in document reads and lists. It
-  is not passed to projections or agents, is not filterable, is deleted with the
-  document, and must not hold sensitive data.
-  Superseded on 2026-10-31 by
-  [#76](https://github.com/davidlinnnn/data-ingestion/issues/96#issuecomment-6542094987):
-  the serving layer returns metadata with the document to everyone who can read
-  the document.
+- It is returned to the submitting Source in document reads and lists, and the
+  serving layer returns it with the document to everyone who can read the
+  document
+  ([#76](https://github.com/davidlinnnn/data-ingestion/issues/96#issuecomment-6542094987)),
+  so a Source puts nothing there that its readers may not see. The platform
+  does not interpret or filter on it, and it is deleted with the document
+  (specification §6.5).
 - v1 has no filterable attributes; that question belongs to #55 and #76.
   Applications that want to filter results may post-filter with their own
   metadata.
@@ -804,10 +767,11 @@ belongs to #57, staging to #31 and Temporal to #78.
 
 ### Deployment (Q9.10)
 
-One image with three roles: `api` (scaled by HPA), `dispatcher` (at least two
-replicas, claiming with `SKIP LOCKED`) and CronJobs (reconciler every 5 minutes,
-batch expiry hourly, retention daily). Superseded on 2026-11-13 for the `api`
-role: a fixed number of replicas and no HPA, the company's practice (spec §13). Admission has its own CNPG database.
+One image with three roles: `api` (two fixed replicas and no HPA, the
+company's practice), `dispatcher` (at least two replicas, claiming with
+`SKIP LOCKED`) and CronJobs, among them the reconciler every 5 minutes, batch
+expiry and retention (spec §13). Admission has its own PostgreSQL database
+(spec §9).
 Staging belongs to admission and custody to #57. The cluster topology belongs to
 #78.
 
@@ -816,7 +780,8 @@ Staging belongs to admission and custody to #57. The cluster topology belongs to
 - **CI tier:** Testcontainers PostgreSQL and Temporal, failpoints at each commit
   and start boundary, and an adjustable clock for expiry and retention.
 - **Cluster tier,** before the pilot and after infrastructure changes: kill the
-  CNPG primary, kill API and dispatcher pods, a one-hour Temporal outage
+  database pod, lose the database's node, a restore drill from the archive,
+  kill API and dispatcher pods, a one-hour Temporal outage
   extrapolated to 24 hours, a backlog pause, and capacity runs. All sizing
   figures are marked unmeasured.
 - A full 24-hour Temporal outage test runs before production, not before the
@@ -878,7 +843,7 @@ It first found one more gap (Q10.1h); after the fix every step passes.
 | 9 | Stale version, version conflict, missing version, arrival ordering | `STALE_SOURCE_VERSION`; `VERSION_CONFLICT`; `SOURCE_VERSION_REQUIRED`; accepted (source-handoff validation case 2) | 6 |
 | 10 | 51 items; too many declarations | `400 TOO_MANY_ITEMS`; `429 RATE_LIMITED` with `Retry-After` | 7 |
 | 11 | Pilot pause | New declarations `503`; open batches still finalize | 8 |
-| 12 | Authorization service down; grant revoked between declaration and finalization | `503 AUTHZ_UNAVAILABLE`, nothing admitted; the item is rejected at finalization | 9 |
+| 12 | Authorization service down; placement revoked between declaration and finalization | `503 AUTHZ_UNAVAILABLE`, nothing admitted; the item is rejected at finalization | 9 |
 | 13 | Missing upload, digest mismatch, all items rejected, batch expiry | Only that item is rejected; `422 ALL_ITEMS_REJECTED` with no batch; `409 BATCH_EXPIRED` | 10 |
 | 14 | Binding conflict; another Source's document or Resource | `BINDING_CONFLICT`; `404`; `RESOURCE_NOT_FOUND` | 11 |
 | 15 | Two sync processes send different and equal versions | Later finalization rechecks order: the older is stale; equal content returns the active request | 12 |
@@ -943,37 +908,15 @@ It first found one more gap (Q10.1h); after the fix every step passes.
 The prototype's model is the starting point for the rules in I2 and I4. The SDK
 becomes its own ticket only once the pilot client's language is known.
 
-### Superseded during rounds 4 and 5
-
-- Accepted constraint 6 of #31 is clarified, not replaced: it defers task
-  cancellation, modification and deletion, which remain deferred; document
-  deletion is required scope (Q10.3).
-- The inherited "Assets without Corpus membership": replaced by Q9.5.
-- Q2 "no Batch is created" when every item is rejected: true at declaration
-  (`422`, no batch); at finalization the batch is finalized and no request is
-  created.
-- Q5 upload sessions: merged into the batch (Q9.1b).
-- Q6a `unchanged`: now also requires that the latest Source Revision is not
-  platform-failed and has no active request (Q9.7, Q10.1h).
-- Q6b optional `source_version` with finalization order as the fallback:
-  replaced by the per-Source `ordering` setting, and an equal version may replace
-  a rejected one (Q10.1b, Q10.1c).
-- Q8.1 item and session states: items gain `declared`; sessions are batches.
-- Q8.5 and Q8.6 `asset_id` and `asset_key`: renamed `document_id` and
-  `document_uid`.
-
 ## Upload path: policy change on 2026-10-30 and decision on 2026-11-07
 
 Company policy, confirmed by the user's manager on 2026-10-30, forbids clients
-from uploading files through presigned URLs (SAS with them); this superseded the
-concrete grant form in Q5. On 2026-11-07 the user chose push through a platform
+from uploading files through presigned URLs or SAS. On 2026-11-07 the user chose push through a platform
 upload endpoint, authenticated with the Source credential and without a
 separate grant; specification §5.2 holds the contract. The account of this
 topic, with the options compared, the architecture, the sequence diagrams and
 the Source-facing guide, is the
-[document submission guide](knowledge-platform-file-upload.md). Passages above written
-before the policy (Q4b "signed into the upload grant", Q5, and the principle
-below) stand as history.
+[document submission guide](knowledge-platform-file-upload.md).
 
 ## API review on 2026-11-19
 
@@ -1010,9 +953,8 @@ that a title edit bumps, for example) had its document processed again.
 - Under `ordering: source_version`, a higher version with the same content is
   §6.4: `queued` with the active request, a new retry request after a platform
   failure, or `unchanged`. No Source Revision is created, catalog fields and
-  metadata apply, and Q10.1b and Q10.1h are unchanged. For equal content this
-  takes precedence over Q6b's "Newer creates a Source Revision". A lower version
-  stays stale whatever its content, as Q6b has it.
+  metadata apply, and Q10.1b and Q10.1h are unchanged; Q6b states the result.
+  A lower version stays stale whatever its content.
 - The version is recorded on the latest Source Revision, whose `source_version`
   becomes the highest submitted while it is the latest; it only grows, and §6.3
   orders later items against it. Content that returns after a change (A, B, A)
@@ -1032,15 +974,12 @@ The contract is specification §3, §6.3 and §6.4; #258 builds it.
 
 ## Principle for later architecture documentation
 
-Authorize delivery before delegating data transfer. Use the Valet Key pattern
-to grant the client narrowly scoped, time-limited access to the required storage
-resources. Establish complete, fixed and governed captured inputs before durable
+Authorize delivery before accepting the data transfer: the platform establishes
+the submitter's authority first, and the client holds no delegated access to
+storage ([document submission guide](knowledge-platform-file-upload.md) §2.4).
+Establish complete, fixed and governed captured inputs before durable
 processing admission. Delivery permission, processing authority and permission
 to read published knowledge remain distinct.
-
-Direct upload describes the path of file bytes. Presigned URLs, SAS and other
-supported capabilities describe how storage authorizes that transfer; they are
-mechanism choices within the delivery direction.
 
 ## AA mechanism under discussion
 
@@ -1052,29 +991,17 @@ behavior to the owning design decisions. For the pilot, the service-account
 credential issuer is Knowledge Platform as confirmed above; the company PAT
 integration and protocol remain deferred.
 
-A candidate minimal implementation authorizes a grant through the platform,
-issues a temporary capability for a designated upload target, and checks current
-submission authority and capture readiness at finalization/admission. It would
-correlate the grant recipient, Source/Asset context, target and admission outcome
-for audit. The Resource-binding re-check at finalization is confirmed below
-(Q3.5); the remaining check schedule and mechanism are proposals awaiting
-discussion.
-
-Presigned URLs are bearer capabilities: possession can permit use within their
-scope and validity. Grant-issuance attribution alone does not prove who actually
-sent every byte. Round 2 (Q5, Q5b) accepts this bounded delegation with
-one-hour grants, a finalization re-check and separate staging; withdrawal stops
-admission rather than bytes already in transit. Expired sessions and staged data
-are handled by Q5a.
+Every upload is authenticated with the Source credential, and finalization
+checks the Resource binding again (Q3.5) and that every file is in place
+(specification §5.2, §6.2). Expired batches and their uploads are handled by
+Q5a.
 
 ## References
 
 - [Inline content and storage-reference ingestion](../research/document-inline-reference-ingestion-2026-10-18.md) — delivery trade-offs and Bedrock evidence; no additional input mode selected.
 - [Single and multiple-document admission: CSP API investigation](../research/document-batch-admission-csp-practices-2026-10-18.md) — evidence for the confirmed shared `items[1..N]` contract; detailed routes and scope remain open; partial admission is decided above.
 - [Admission authorization, visibility and credential scope: industry practices](../research/admission-authorization-csp-practices-2026-10-20.md) — evidence for the round 1–5 decisions (Q3–Q10).
-- [Valet Key pattern, Azure Architecture Center](https://learn.microsoft.com/en-us/azure/architecture/patterns/valet-key)
 - [Confirmed source delivery and finalization direction](https://github.com/davidlinnnn/data-ingestion/blob/9be8021a25a39545c28af8f420c3750a7ce21859/docs/design/knowledge-platform-source-handoff.md#L157)
 - [Original cloud-practice investigation and decision history](https://github.com/davidlinnnn/data-ingestion/blob/9be8021a25a39545c28af8f420c3750a7ce21859/docs/research/attachment-handoff-cloud-practices-2026-10-02.md)
 - [Confirmed company AA requirements](https://github.com/davidlinnnn/data-ingestion/issues/56#issuecomment-6230755901)
 - [Source authorization and enforcement-boundary handoff](https://github.com/davidlinnnn/data-ingestion/issues/53#issuecomment-5991845520)
-- [S3 presigned URL scope, bearer semantics and reuse](https://docs.aws.amazon.com/AmazonS3/latest/userguide/using-presigned-url.html)
