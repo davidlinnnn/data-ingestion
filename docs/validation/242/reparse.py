@@ -25,7 +25,7 @@ no system prompt, no fallbacks, no caching, streamed. One request per table; a t
 or unparseable answer is that table's result.
 
 `run` sends the next table of the fixed order only while the cost of the usage returned so far
-plus that request's worst case (its counted input tokens and max_tokens) stays within CAP_USD.
+plus that request's worst case (its counted input tokens and max_tokens) stays within CAP_USD and USD 10, whichever is lower.
 An attempt with no returned usage is charged its worst case. R/ledger.jsonl holds an intent line
 before each send and a result line after; the raw stream goes to R/responses/. LIMIT caps the
 number of tables attempted, across runs. --dry-run prints the plan and sends nothing.
@@ -58,6 +58,7 @@ API = "https://api.anthropic.com/v1"
 MODEL, EFFORT, MAX_TOKENS = "claude-sonnet-5-5", "high", 32768
 TIMEOUT_S = 600  # wall clock per request
 PRICE_MICRO = (2, 10)  # USD per million tokens = micro-USD per token, input and output (pricing page 2026-12-08)
+HARD_CAP = 10_000_000  # micro-USD: the owner's USD 10 (2026-12-08); a CAP_USD argument can only lower it
 SEED = "242-order"
 RETRYABLE = {429, 500, 502, 503, 504, 529}
 
@@ -123,7 +124,7 @@ def plan(order: list[str], counts: dict[str, int], ledger: list[dict], cap: int,
             pending.append((tid, 2))
     for n, (tid, attempt) in enumerate(pending):
         over_limit = attempt == 1 and limit is not None and len(attempts) >= limit
-        if over_limit or spent + cost(counts[tid], MAX_TOKENS) > cap:
+        if over_limit or spent + cost(counts[tid], MAX_TOKENS) > min(cap, HARD_CAP):
             return Plan(None, spent, [t for t, _ in pending[n:]])
         return Plan((tid, attempt), spent, [])
     return Plan(None, spent, [])

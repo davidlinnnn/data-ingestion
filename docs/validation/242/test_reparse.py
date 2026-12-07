@@ -29,6 +29,15 @@ def test_the_next_request_goes_only_while_its_worst_case_fits_under_the_cap():
     assert stopped.next is None and stopped.unsent == ["a", "b"]
 
 
+def test_no_cap_argument_lifts_the_owners_usd_10():
+    assert r.HARD_CAP == 10_000_000
+    fits = result("a", "answer", usage=(0, (r.HARD_CAP - WORST["b"]) // 10))  # b's worst case lands on USD 10
+    assert r.plan(["a", "b"], COUNTS, fits, 10**12).next == ("b", 1)
+    over = result("a", "answer", usage=(1, (r.HARD_CAP - WORST["b"]) // 10))  # 2 micro-dollars more
+    stopped = r.plan(["a", "b"], COUNTS, over, 10**12)
+    assert stopped.next is None and stopped.unsent == ["b"]
+
+
 def test_returned_usage_counts_at_its_real_cost_and_the_order_never_skips_ahead():
     ledger = result("a", "answer", usage=(2000, 5000))
     spent = r.cost(2000, 5000)
