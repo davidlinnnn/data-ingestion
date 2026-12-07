@@ -204,8 +204,11 @@ def _deeper(value: Any, levels: int) -> bool:
     """Whether `value` has more than `levels` levels of arrays and objects; it looks no deeper."""
     if not isinstance(value, dict | list):
         return False
+    if levels == 0:
+        return True
     members = value.values() if isinstance(value, dict) else value
-    return levels == 0 or any(_deeper(m, levels - 1) for m in members)
+    # A call per nested container only: a wide value of scalars is one loop.
+    return any(_deeper(m, levels - 1) for m in members if isinstance(m, dict | list))
 
 
 # --- Data access: one operation, one function. ---
