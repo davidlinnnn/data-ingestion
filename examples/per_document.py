@@ -50,7 +50,7 @@ class Entry:
     resource_id: str
     canonical_revision_id: str
     vector: list[float]
-    # read in `write` beside the content: shown with a hit to a reader who may read the Document
+    # read in `write` beside the content: shown only to a reader who may read the Document's content
     title: str | None = field(default=None, repr=False)
     source_url: str | None = field(default=None, repr=False)
 

@@ -762,7 +762,8 @@ then one route returns the record and the status together, as
 [this section read before](https://github.com/davidlinnnn/data-ingestion/blob/a1492c8208bd66d435d33cb8a2a80938201a4007/docs/design/knowledge-platform-admission-spec.md#56-document-get-v1documentsdocument_id).
 
 A Document has two routes. Neither returns its content: the content reads are
-§5.9, and a Source's own read of it is #76's to design.
+§5.9, and a Source's own read of it is #76's to design; a projection reads its
+catalog fields and Source Metadata through §5.9.
 
 **The record**, `GET /v1/documents/{document_id}`: what the Source submitted,
 with the one-word readiness.
@@ -934,7 +935,7 @@ declares the Document again. The delete request is `404` 30 days after it is
 Two exact-revision reads (#268, canonical persistence §4.1 and §8.1), and the
 read of a Document's catalog fields and Source Metadata at the end of this
 section (#443). They are not Source-facing: they answer only the registered service identities, and a
-call without one gets `401`. Such an identity reads any Document's revisions;
+call without one gets `401`. Such an identity reads any Document's revisions and catalog fields;
 deciding whether a user may see the result is the reader's own job (authorization
 guide §5).
 
@@ -1062,20 +1063,21 @@ content.
 
 **A Document's catalog fields and Source Metadata:** `GET /read/v1/documents/{document_uid}`
 returns `{"title", "source_url", "metadata"}` as they are now, each `null`
-where the Source set none, `Content-Type: application/json`. `metadata` is in
-the stored form that `GET /v1/documents/{document_id}` returns (§6.5). An offer
-and the handoff's work carry identifiers only (§7.4), so an owner that shows
-these with its results reads them here when it writes. A change of only these
-raises no offer (§6.5, §7.4 The record): a projection's store has the new values
-only when it next writes the Document (#443, a known limit). The registered
-service identities read it as they read content, and a call without one gets
-`401`. Its values are in no log line and no metric; the call counts in
+where the Source set none, `Content-Type: application/json`; `metadata` is `{}`
+once the Source cleared it (§6.5). `metadata` is in the stored form that
+`GET /v1/documents/{document_id}` returns (§6.5). An offer carries identifiers
+only (§7.4 Offers). An owner that keeps them reads them through
+`GET /read/v1/documents/{document_uid}` (§5.9) when it writes the Document.
+Nothing offers a change of only these, so its store has the new values at its
+next write offer of that Document, which may never come (#443, a known limit).
+The registered service identities read it as they read content, and a call
+without one gets `401`. Its values are in no log line and no metric; the call counts in
 `kp_api_calls_total` as every operation does.
 
 | Situation | Response | Reader |
 |---|---|---|
 | The Document exists and is not deleted | `200` with the three | Keeps them as §7.4 The owner's obligations say |
-| No such Document | `404 DOCUMENT_NOT_FOUND` | Reports `failed` with that reason |
+| No such Document | `404 DOCUMENT_NOT_FOUND` | Reports `failed` with that reason (§7.4 Reports) |
 | Source Deletion recorded (§8) | `410 DOCUMENT_DELETED` | As for the content read's `410 DOCUMENT_DELETED` |
 | The database does not answer | `503 UNAVAILABLE` with `Retry-After` | Retries; once its retries are spent, reports `failed` with that reason |
 
@@ -1737,10 +1739,10 @@ confirmation computes the target from the current state in its own
 transaction (Confirmations, below). That meets #406's sixth condition from the
 records alone. *Decided here.* A change that leaves
 every target as it is, such as a change of `title`, `source_url` or Source
-Metadata, raises nothing and is offered to no projection. An owner reads a
-Document's catalog fields and Source Metadata through
-`GET /read/v1/documents/{document_uid}` (§5.9) when it writes the Document, so
-a change of only these reaches its store at its next write of that Document
+Metadata, raises nothing and is offered to no projection. An owner that keeps
+them reads them through `GET /read/v1/documents/{document_uid}` (§5.9) when it
+writes the Document. Nothing offers a change of only these, so its store has
+the new values at its next write offer of that Document, which may never come
 (#443, a known limit).
 
 **Offers.** `POST /handoff/v1/offers` (`take`) with `{"limit"}`, 1 to 1000,
@@ -1907,12 +1909,13 @@ its own Document (D1, D1′).
   30 seconds × 2^(k−1), at most 1 hour, or 5 minutes for a removal (B6, F6),
   with no count limit; the platform alerts at the fifth. A new `seq`, or a
   `done` or `skipped` taken, starts k again from 0.
-  A content read of §5.9 that fails, once the reader's retries are spent, is
+  A read of §5.9 (content, an artifact, or a Document's catalog fields and
+  Source Metadata) that fails, once the reader's retries are spent, is
   reported `failed` with that failure's own reason as the error block's
-  `reason`: the reason of the platform's answer (§12 lists those of the
-  content reads), or the reader's own reason for a read that got no answer
-  (the SDK's `UNREACHABLE`); the platform does not interpret it (§7.3). Ruled
-  2026-12-07 (#433).
+  `reason`: the reason of the platform's answer (§12 lists those of the §5.9
+  reads), or the reader's own reason for a read that got no answer (the SDK's
+  `UNREACHABLE`); the platform does not interpret it (§7.3). Ruled 2026-12-07
+  (#433; the catalog fields read, #443).
 
 Every report is safe to resend. A `failed` of a dropped result, for example after
 `discard`, is not sent: the record is offered again anyway. A `refused` item is
@@ -1945,7 +1948,8 @@ team's (ADR-0018, Consequences):
   result is the owner's.
 - A Document's catalog fields and Source Metadata, read through §5.9, are
   shown only to a reader who may read the Document's content, are cleared with
-  it on a removal, and stay out of workflow history and out of logs (#443).
+  it on a removal, and stay out of workflow history, logs, metrics and traces
+  (#443, ruled 2026-12-07).
 
 **Silence.** An offer whose due time passes with no report ends and counts as a
 failure in a row for the interval above (#406). Its row shows
