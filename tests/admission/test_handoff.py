@@ -599,3 +599,35 @@ async def test_an_offer_silent_past_its_due_time_before_a_reset_is_counted_expir
 
     assert again.token != offer.token
     assert expired() == before + 1
+
+
+@pytest.mark.parametrize(
+    ("resets", "stalled"),
+    [
+        ([10], None),  # A: the Reset came before the offer's due time (T + 1800)
+        ([10, 3600], None),  # C: Reset 1 ended the offer before its due time; Reset 2 finds none
+        ([3600, 7200], 1800),  # C3: silent past its due time before Reset 1, then Reset 2
+    ],
+)
+async def test_an_offer_ended_by_a_reset_is_judged_at_the_reset_that_ended_it(
+    conn, resets: list[int], stalled: int | None
+):
+    """G1 with several Resets: an offer is silent only if its due time passed before the Reset
+    that first followed its generation; read before any call and as a take stores it."""
+    uid, srv = await document(conn)
+    await accept(conn, uid, srv)
+    now = datetime.now(UTC)
+    await take(conn, now)
+    for number, after in enumerate(resets, 1):
+        await handoff_declare.reset(conn, "retrieval", number, now + seconds(after))
+    at = now + seconds(resets[-1] + 1000)
+    want = None if stalled is None else now + seconds(stalled)
+    before = expired()
+
+    [read] = await handoff.rows(conn, uid, srv, ["retrieval"], at)
+    await take(conn, at)
+    [stored] = await handoff.rows(conn, uid, srv, ["retrieval"], at)
+
+    assert (read.state, read.stalled_at) == ("waiting", want)
+    assert (stored.state, stored.stalled_at) == ("waiting", want)
+    assert expired() == before + (stalled is not None)

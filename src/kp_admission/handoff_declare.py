@@ -46,6 +46,11 @@ log = logging.getLogger(__name__)
 WALK_BUDGET_S = 50.0  # each run walks this long, then stops for the next run to resume
 STALE = "DECLARATION_STALE"  # a number below the one applied: nothing is applied
 
+# A Reset or restore keeps when it ended the generation it replaces (handoff._rewrite).
+ENDED = (
+    "ended_generations = ended_generations || jsonb_build_object(generation::text, %s::timestamptz)"
+)
+
 
 class Declarations(BaseModel, frozen=True, extra="forbid"):
     """`KP_HANDOFF_DECLARATIONS`: the restore integer of the platform's database, and the
@@ -156,8 +161,8 @@ async def _declare(
             if kind == "reset":
                 await conn.execute(
                     "UPDATE handoff_projection SET generation = gen_random_uuid(), reset_at = %s,"
-                    " reset_number = %s WHERE projection = %s",
-                    (now, number, projection),
+                    f" {ENDED}, reset_number = %s WHERE projection = %s",
+                    (now, now, number, projection),
                 )
             else:
                 await conn.execute(
@@ -328,7 +333,8 @@ async def _restore(conn: AsyncConnection, number: int, now: datetime, ran: Ran) 
             return
         await conn.execute("SELECT 1 FROM handoff_projection ORDER BY projection FOR UPDATE")
         await conn.execute(
-            "UPDATE handoff_projection SET generation = gen_random_uuid(), reset_at = %s", (now,)
+            f"UPDATE handoff_projection SET generation = gen_random_uuid(), reset_at = %s, {ENDED}",
+            (now, now),
         )
         await conn.execute(
             "UPDATE handoff_platform SET restore_applied = %s, restore_applied_at = %s",

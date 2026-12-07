@@ -222,7 +222,8 @@ async def test_0003_twice_leaves_todays_schema_and_gives_a_skip_its_own_error(po
             " DROP COLUMN acknowledged_error;"
             " DROP INDEX request_unsettled, request_by_revision, canonical_revision_by_request;"
             " ALTER TABLE request DROP COLUMN final_state, DROP COLUMN final_at,"
-            " DROP COLUMN projections"
+            " DROP COLUMN projections;"
+            " ALTER TABLE handoff_projection DROP COLUMN ended_generations"
         )
 
         for _ in range(2):

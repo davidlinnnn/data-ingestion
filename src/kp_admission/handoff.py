@@ -188,13 +188,15 @@ def _rewrite(r: Record, projection: Record, now: datetime) -> bool:
     acknowledged, owed. Its open offer ends; a write window in progress runs on. The gauges and
     the summary (handoff_declare._RECORDS) and the deletion judgment (`holders`) read a record
     not yet rewritten by the same rule: a change to one is a change to all three. An offer
-    already past its due time at the Reset ended in silence first (`_expire` as of `reset_at`),
+    already past its due time at the Reset that ended its generation ended in silence first,
     so a stall shows the same whether or not a call stored the expiry before the rewrite (G1);
     those readers count no failure or offer of a record of an earlier generation. Returns
     whether that offer expired."""
     if r["generation"] == projection["generation"]:
         return False
-    expired = _expire(r, projection["reset_at"])
+    # The Reset that first followed the record's generation; one older than 0003: the last.
+    ended = projection["ended_generations"].get(str(r["generation"]))
+    expired = _expire(r, datetime.fromisoformat(ended) if ended else projection["reset_at"])
     # An owed update or redo is still owed as that: a redo must not become a fill the owner
     # may acknowledge because its store already holds the revision.
     kept = r["kind"] if r["owed_since"] is not None and r["kind"] in ("update", "redo") else None

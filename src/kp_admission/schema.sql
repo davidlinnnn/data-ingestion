@@ -282,6 +282,8 @@ CREATE TABLE handoff_projection (
     projection    text PRIMARY KEY,
     generation    uuid NOT NULL,  -- random, minted again by each Reset and restore (F8)
     reset_at      timestamptz NOT NULL,  -- when `generation` was minted
+    -- Each earlier generation, by its text, and when the Reset or restore that ended it ran.
+    ended_generations jsonb NOT NULL DEFAULT '{}',
     reset_number  bigint NOT NULL DEFAULT 0,
     redo_number   bigint NOT NULL DEFAULT 0,
     redo_after    text,  -- the redo walk's last document_uid; NULL: no walk
