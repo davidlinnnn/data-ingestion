@@ -29,7 +29,7 @@ import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from enum import StrEnum
-from typing import TYPE_CHECKING, Protocol
+from typing import TYPE_CHECKING, Any, Protocol
 
 if TYPE_CHECKING:
     from kp_sdk.projection import Served
@@ -91,6 +91,19 @@ class Work:
     kind: Kind
     canonical_revision_id: str | None
     _handle: str = field(default="", repr=False, compare=False)  # opaque; the wire's (#406)
+
+
+@dataclass(frozen=True)
+class DocumentFields:
+    """A Document's `title`, `source_url` and Source Metadata as the Source last set them, each
+    None where it set none (admission spec §6.5). Show them only to a reader who may read the
+    Document's content, clear them with it on a removal, and keep them out of a workflow's
+    history, logs, metrics and traces: read them in the activity that writes. Their values stay
+    out of the repr."""
+
+    title: str | None = field(repr=False)
+    source_url: str | None = field(repr=False)
+    metadata: dict[str, Any] | None = field(repr=False)  # any JSON value under a key
 
 
 @dataclass(frozen=True)
@@ -158,6 +171,13 @@ class Handoff(Protocol):
 
     async def artifact(self, uid: str, canonical_revision_id: str, reference: str) -> "Served":
         """An artifact the revision's content lists, as `ProjectionClient.artifact`."""
+        ...
+
+    async def document_fields(self, uid: str) -> DocumentFields:
+        """The Document's `title`, `source_url` and Source Metadata as they are now, not as of
+        a revision. A change of only these is offered to no projection: the next read sees it.
+        A deleted Document raises PlatformError `DOCUMENT_DELETED` (410), an unknown one
+        `DOCUMENT_NOT_FOUND` (404)."""
         ...
 
     async def confirm(self, works: Sequence[Work]) -> list[Confirmation]:

@@ -664,6 +664,31 @@ async def test_a_reset_lower_than_the_one_applied_exits_1(
     assert "reset not declared: reset=1 reason=DECLARATION_STALE" in caplog.text
 
 
+async def test_the_puller_adds_the_fields_columns_to_a_store_made_before_them(
+    conn, platform, store, reader, monkeypatch
+):
+    """#443: the puller applies the schema at its start, the query role never does; a store made
+    before the columns gets them, empty, before any pull."""
+    async with store.connection() as own:
+        await own.execute(  # the store as #414 made it
+            "ALTER TABLE entry DROP COLUMN title, DROP COLUMN source_url, DROP COLUMN metadata"
+        )
+    await reader.start(2)
+    monkeypatch.setattr(cli, "HandoffClient", lambda url, credential, name: HandoffClient(
+        url, credential, name, transport=platform))  # fmt: skip
+
+    async with asyncio.timeout(10):  # the lower reset stops it after the schema, before a pull
+        code = await cli.run("http://api", CREDENTIAL, store.conninfo, "retrieval", 1, 0, reset=1)
+    async with store.connection() as own:
+        rows = await own.execute(
+            "SELECT column_name FROM information_schema.columns WHERE table_name = 'entry'"
+            " AND column_name IN ('title', 'source_url', 'metadata') ORDER BY 1"
+        )
+        added = [name for (name,) in await rows.fetchall()]
+
+    assert (code, added) == (1, ["metadata", "source_url", "title"])
+
+
 @pytest.mark.parametrize("table", ["build", "reader"])
 async def test_a_store_of_the_old_protocol_is_refused_with_exit_2(postgres, table, caplog):
     url = await new_database(postgres)

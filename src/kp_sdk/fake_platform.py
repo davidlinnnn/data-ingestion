@@ -9,18 +9,22 @@ time ends as a failure, observed by the next call that touches the record, as on
 Safe to share between threads.
 """
 
+import copy
+import dataclasses
 import hashlib
 import threading
 import time
 import uuid
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
+from typing import Any
 
 from kp_sdk import PlatformError
 from kp_sdk.handoff import (
     Answer,
     Confirmation,
     Declared,
+    DocumentFields,
     Kind,
     Progress,
     Refused,
@@ -126,6 +130,7 @@ class FakePlatform:
         self._tokens: dict[str, _Token] = {}
         self._bodies: dict[tuple[str, str], bytes] = {}
         self._artifacts: dict[tuple[str, str, str], bytes] = {}
+        self._fields: dict[str, DocumentFields | None] = {}  # by uid; None once deleted
         self._lock = threading.Lock()
 
     # What a Source and the platform do: the test's driver
@@ -138,11 +143,17 @@ class FakePlatform:
         body: bytes,
         artifacts: dict[str, bytes] | None = None,
         first_fill: bool = False,
+        *,
+        title: str | None = None,
+        source_url: str | None = None,
+        metadata: dict[str, Any] | None = None,
     ) -> None:
         """A new current revision of `uid` in `resource_id`, offered as an UPDATE; as BULK with
-        `first_fill`, a Document that was there before this projection was added (E4)."""
+        `first_fill`, a Document that was there before this projection was added (E4). `title`,
+        `source_url` and `metadata` apply as in `redeclare`."""
         with self._lock:
             now = self._now()
+            self._apply_fields(uid, title, source_url, metadata)
             self._bodies[(uid, canonical_revision_id)] = body
             for reference, data in (artifacts or {}).items():
                 self._artifacts[(uid, canonical_revision_id, reference)] = data
@@ -154,10 +165,29 @@ class FakePlatform:
             )
             self._raise(r, canonical_revision_id, Kind.BULK if first_fill else Kind.UPDATE, now)
 
+    def redeclare(
+        self,
+        uid: str,
+        *,
+        title: str | None = None,
+        source_url: str | None = None,
+        metadata: dict[str, Any] | None = None,
+    ) -> None:
+        """The Source declares `uid`'s content again, unchanged, with these values (admission
+        spec §6.4, §6.5): a value replaces, None keeps, `{}` clears the metadata. Nothing is
+        raised or offered; `document_fields` answers the new values. A uid not published, or
+        deleted, raises KeyError: the platform has no such Document to declare again."""
+        with self._lock:
+            if self._fields.get(uid) is None:
+                raise KeyError(uid)
+            self._apply_fields(uid, title, source_url, metadata)
+
     def delete(self, uid: str) -> None:
-        """`uid` is deleted, or no longer this projection's (E5): nothing is its target."""
+        """`uid` is deleted, or no longer this projection's (E5): nothing is its target, and
+        `document_fields` answers DOCUMENT_DELETED, as after a Source Deletion (§8)."""
         with self._lock:
             now = self._now()
+            self._fields[uid] = None
             for (entry_uid, _), r in self._records.items():
                 if entry_uid == uid:
                     self._raise(r, None, Kind.UPDATE, now)
@@ -223,6 +253,14 @@ class FakePlatform:
     async def artifact(self, uid: str, canonical_revision_id: str, reference: str) -> Served:
         with self._lock:
             return self._served(self._artifacts.get((uid, canonical_revision_id, reference)))
+
+    async def document_fields(self, uid: str) -> DocumentFields:
+        with self._lock:
+            if uid not in self._fields:
+                raise PlatformError(404, "DOCUMENT_NOT_FOUND", "No such Document.", None)
+            if (held := self._fields[uid]) is None:
+                raise PlatformError(410, "DOCUMENT_DELETED", "The Document is deleted.", None)
+            return copy.deepcopy(held)
 
     async def confirm(self, works: Sequence[Work]) -> list[Confirmation]:
         with self._lock:
@@ -307,6 +345,21 @@ class FakePlatform:
                     "write_window_s": int(self._write_within),
                 },
             )
+
+    def _apply_fields(
+        self,
+        uid: str,
+        title: str | None,
+        source_url: str | None,
+        metadata: dict[str, Any] | None,
+    ) -> None:
+        """§6.5 on what `uid` holds, empty for a new Document or one published again after
+        `delete`."""
+        given = {"title": title, "source_url": source_url, "metadata": copy.deepcopy(metadata)}
+        held = self._fields.get(uid) or DocumentFields(None, None, None)
+        self._fields[uid] = dataclasses.replace(
+            held, **{k: v for k, v in given.items() if v is not None}
+        )
 
     def _declare(self, declaration: str, n: int) -> bool:
         """Whether `n` is applied: above the last one; the same again is not; lower is a 409

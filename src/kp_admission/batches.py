@@ -379,7 +379,7 @@ async def _last_failed_request(
     return (row[0], row[1]) if row else None
 
 
-async def _apply_catalog(conn: AsyncConnection, uid: str, item: dict[str, Any]) -> None:
+async def apply_catalog(conn: AsyncConnection, uid: str, item: dict[str, Any]) -> None:
     """§6.5: a submitted title or source_url replaces the value; metadata replaces the object."""
     metadata = item.get("metadata")
     await conn.execute(
@@ -737,7 +737,7 @@ async def _same_content(
     latest = document.latest
     assert latest
     srv = latest["source_revision_id"]
-    await _apply_catalog(conn, document.uid, item)
+    await apply_catalog(conn, document.uid, item)
     if order == "newer":
         await _record_version(conn, srv, item["source_version"])
     if active := await _active_request(conn, document.uid, srv):
@@ -1128,7 +1128,7 @@ async def _finalize_item(
         for f in item["files"]
     ]
     srv = await _create_revision(conn, caller, uid, item, files)
-    await _apply_catalog(conn, uid, item)
+    await apply_catalog(conn, uid, item)
     request_id, _ = await create_process_request(
         conn,
         tenant_id=caller.tenant_id,

@@ -1,5 +1,6 @@
 """The reads a projection makes besides the handoff: the two Canonical content reads (#268,
-admission spec §5.9) and, for a projection's query side, the Resources a user may read
+admission spec §5.9), a Document's catalog fields and Source Metadata (#443, §5.9) and, for a
+projection's query side, the Resources a user may read
 (`readable`, authorization guide §5).
 
 `crv_` revision IDs, `resource_id` and the image references inside content are opaque strings:
@@ -23,10 +24,12 @@ from urllib.parse import quote
 import httpx
 
 from kp_sdk import PlatformError, _refused
+from kp_sdk.handoff import DocumentFields
 from kp_sdk.transport import Transport, repeatable
 
 log = logging.getLogger(__name__)
 
+DOCUMENT = "/read/v1/documents/{uid}"
 CONTENT = "/read/v1/documents/{uid}/revisions/{crv}"
 ARTIFACT = "/read/v1/documents/{uid}/revisions/{crv}/artifacts/{reference}"
 AUTHZ_TIMEOUT_S = 1.0  # above the platform's 500 ms, so its 503 comes first (guide §5.12)
@@ -80,6 +83,12 @@ class ProjectionClient:
         """An artifact the revision's content lists, by its opaque reference; as `content`."""
         path = ARTIFACT.format(uid=_q(uid), crv=_q(canonical_revision_id), reference=_q(reference))
         return await self._read(path)
+
+    async def document_fields(self, uid: str) -> DocumentFields:
+        """The Document's `title`, `source_url` and Source Metadata as they are now (spec §5.9,
+        §6.5); a refusal raises PlatformError with the read's reason."""
+        body = (await self._call("GET", DOCUMENT.format(uid=_q(uid)))).json()
+        return DocumentFields(body["title"], body["source_url"], body["metadata"])
 
     async def _read(self, path: str) -> Served:
         response = await self._call("GET", path, check_length=True)
