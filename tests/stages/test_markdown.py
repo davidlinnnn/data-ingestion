@@ -287,6 +287,112 @@ async def test_an_image_over_the_pixel_limit_is_rejected(ports, md_runtime):
     assert err.details()["metadata"]["path"] == "a.png"
 
 
+def png_with_a_zero_chunk_length() -> bytes:
+    """#440 row 5: a PNG whose IDAT chunk's length reads 0, on which Pillow raises SyntaxError."""
+    data = bytearray(PNG)
+    assert data[33:41] == b"\0\0\0\x12IDAT"
+    data[36] = 0
+    return bytes(data)
+
+
+async def test_row_5_any_exception_while_decoding_an_attachment_is_unreadable(ports, md_runtime):
+    attachments = {"a.png": (png_with_a_zero_chunk_length(), "image/png")}
+
+    err = await failure(parsed(ports, md_runtime, "![](a.png)\n", attachments))
+
+    assert is_source_rejection(err, "ATTACHMENT_UNREADABLE")
+    assert err.details()["metadata"] == {"line": "1", "path": "a.png"}
+
+
+async def test_a_worker_out_of_memory_while_decoding_is_no_source_rejection(
+    ports, md_runtime, monkeypatch
+):
+    def starved(*args, **kwargs):
+        raise MemoryError
+
+    monkeypatch.setattr(Image, "open", starved)
+    attachments = {"a.png": (PNG, "image/png")}
+
+    with pytest.raises(MemoryError):
+        await parsed(ports, md_runtime, "![](a.png)\n", attachments)
+
+
+async def test_row_7_two_paths_with_equal_bytes_count_once_against_the_image_limit(
+    ports, md_runtime
+):
+    attachments = {"a.png": (PNG, "image/png"), "b/a.png": (PNG, "image/png")}
+
+    runtime = limited(md_runtime, max_images=1)
+    _, document = await parsed(ports, runtime, "![](a.png)\n![](b/a.png)\n", attachments)
+
+    assert len(document["images"]) == 1
+
+
+async def test_row_8_a_long_target_reaches_the_source_cut_to_200_characters(ports, md_runtime):
+    target = "a" * 3_000_000
+
+    runtime = limited(md_runtime, max_bytes=4_000_000)
+    err = await failure(parsed(ports, runtime, f"![]({target})\n"))
+
+    assert is_source_rejection(err, "ATTACHMENT_MISSING")
+    assert err.details()["metadata"] == {"line": "1", "target": "a" * 200}
+
+
+async def test_row_9_media_types_are_matched_in_any_letter_case(ports, md_runtime):
+    start = await start_input(ports, "![](a.png)\n", {"a.png": (PNG, "Image/PNG")})
+    start["files"][0]["media_type"] = "Text/Markdown"
+    plan = await markdown.run_prepare(PrepareInput(start, "run_1"), ports, md_runtime)
+    result = await markdown.run_parse(markdown.ParseInput("doc_1", plan), ports, md_runtime)
+
+    (registered,) = json.loads(await ports.store.get(result.ref))["images"]
+    assert registered["media_type"] == "image/png"
+    assert registered["ref"].endswith(".png")
+
+
+async def test_a_nesting_too_deep_fails_the_parse_stage_as_a_source_rejection(ports, md_runtime):
+    err = await failure(parsed(ports, md_runtime, "> " * 101 + "x\n"))
+
+    assert is_source_rejection(err, "NESTING_LIMIT_EXCEEDED")
+    assert err.metadata == {"limit": "100", "line": "1"}
+
+
+# --- parse: the stage writes what markdown-parse decides (#440) ------------------------------
+
+
+async def test_the_parse_record_and_the_summary_input_are_markdown_parses_output(ports, md_runtime):
+    main = "# T\n\n![a](img/a.png) and ![r](https://x/r.png)\n\n![d](d.svg)\n"
+    attachments = {"img/a.png": (PNG, "image/png"), "d.svg": (b"<svg/>", "image/svg+xml")}
+    result, stored = await parsed(ports, md_runtime, main, attachments)
+
+    document = markdown_parse.parse(main.encode())
+    declared = (await start_input(ports, main, attachments))["files"][1:]
+    keys = ("path", "sha256", "size", "media_type")
+    files = [{key: f[key] for key in keys} for f in declared]
+    used, limitations = markdown_parse.match(document, "doc.md", files)
+    refs = {image["path"]: stored["images"][0]["ref"] for image in used}
+    record, summary_input = markdown_parse.record(
+        document, stored["main"], used, refs, limitations, stored["summary_input"]["ref"]
+    )
+
+    assert await ports.store.get(result.ref) == record
+    assert await ports.store.get(stored["summary_input"]["ref"]) == summary_input
+
+
+def test_a_change_to_markdown_parse_changes_its_reuse_key(tmp_path):
+    package = Path(markdown_parse.__file__).parent
+    copy = tmp_path / "markdown_parse"
+    copy.mkdir()
+    source = (package / "__init__.py").read_text()
+    (copy / "__init__.py").write_text(source.replace("TARGET_MAX = 200", "TARGET_MAX = 201"))
+
+    def key(digest: str) -> str:
+        return dataclasses.replace(method(markdown_parse), module_digest=digest).reuse_key(
+            "doc_1", ["0" * 64]
+        )
+
+    assert key(module_digest(copy)) != key(module_digest(package))
+
+
 # --- parse: matching a target to an attachment ----------------------------------------------
 
 MATCHING = [

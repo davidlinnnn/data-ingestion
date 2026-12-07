@@ -40,7 +40,6 @@ from kp_canonicalization.stages import (
     enrich_local,
     enrich_vlm,
     finalize,
-    markdown,
     summary,
 )
 from kp_canonicalization.stages.summary import NoAnswer, budgets
@@ -444,7 +443,7 @@ def test_a_chunk_of_a_large_group_reads_no_list_of_its_merged_sections():
 def markdown_sections(source: bytes) -> dict:
     """sections() of a Markdown file as the Markdown stage gives it to the summary."""
     parsed = markdown_parse.parse(source)
-    inputs = json.dumps({"document": markdown.summary_document(parsed)}).encode()
+    inputs = json.dumps({"document": markdown_parse.summary_document(parsed)}).encode()
     return document_summary.sections(tests.summary.ITEM, [inputs])
 
 
@@ -463,7 +462,7 @@ def test_a_markdown_file_without_h1_or_with_a_skipped_level_merges_under_its_nea
 async def test_the_procedure_in_the_corpus_keeps_its_large_sections_and_merges_the_rest():
     path = CORPUS / "s02-cvd-recipe-change/s02-cvd-recipe-change.md"
     parsed = markdown_parse.parse(path.read_bytes())
-    inputs = json.dumps({"document": markdown.summary_document(parsed)}).encode()
+    inputs = json.dumps({"document": markdown_parse.summary_document(parsed)}).encode()
 
     document, output, _ = await run_method(inputs, asking([]))
 
