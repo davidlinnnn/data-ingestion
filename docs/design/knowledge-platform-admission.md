@@ -681,13 +681,17 @@ records the decisions and their reasons. Rounds 1–3 call the logical object
   JSON value, nested arrays and objects included
   ([#455](https://github.com/davidlinnnn/data-ingestion/issues/455), the user's
   ruling of 2026-12-07). At most 50 top-level keys of 1–64 characters from
-  `[A-Za-z0-9_.-]`, a nested key any string; at most 8 levels deep, the object
-  itself being level 1 (ruled 2026-12-07); every number finite; no string or key
-  holding U+0000 or a lone surrogate; 8 KB in total as stored, with every number
-  written out in full (specification §11). Each submission replaces the whole
-  object; an omitted object keeps the current one and `{}` clears it. It creates
-  no Source Revision and no processing. A read returns it as stored: an integer
-  exactly, a decimal as the nearest double (specification §6.5).
+  `[A-Za-z0-9_.-]`, a nested key any string; at most 8 levels of arrays and
+  objects, the `metadata` object being level 1 (ruled 2026-12-07); every integer
+  within a signed 64-bit integer (ruled 2026-12-07); every number finite; no
+  string or key holding U+0000 or a lone surrogate; 8 KB in total as stored,
+  with every number written out in full (specification §11). Each submission
+  replaces the whole object; an omitted or `null` object keeps the current one
+  and `{}` clears it. It creates no Source Revision and no processing. A read
+  returns it as stored, the order of an object's keys not kept: an integer comes
+  back exact, a decimal as the nearest double, and a decimal whose nearest double
+  is `1e16` or more in size written out in full with no fraction (specification
+  §6.5).
 - It is returned to the submitting Source in document reads and lists, and the
   serving layer returns it with the document to everyone who can read the
   document

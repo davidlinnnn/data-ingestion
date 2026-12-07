@@ -357,9 +357,7 @@ Header `Idempotency-Key` (optional, recommended; at most 255 characters). A
 repeat with the same key and body within 24 hours returns the stored response;
 one with another body is `422 IDEMPOTENCY_KEY_REUSED`. A repeat that arrives
 while the first is in progress returns the first's response once it commits;
-until then it may get a `429` or `503` to retry. Since #455 a body whose
-`metadata` holds `NaN` or `Infinity`, never valid, counts as another body than
-the same text sent before #455 was deployed. Body:
+until then it may get a `429` or `503` to retry. Body:
 
 ```json
 {
@@ -385,13 +383,13 @@ An item requires `document_id` and `files`, and a file all five of its fields.
 `source_version` is required under `ordering: source_version` (§6.1 rule 3), and
 `resources` for a new document of a Source without a default Resource (rule 5).
 `title`, `source_url` and `metadata` are optional (§6.5): invalid `metadata`,
-a `title` or `source_url` over its limit (§11), or a string or key anywhere in
-the item holding U+0000 or a lone surrogate, rejects the item with
+a `title` or `source_url` over its limit (§11), or a string or key in any of the
+item's fields holding U+0000 or a lone surrogate, rejects the item with
 `INVALID_ARGUMENT` (§6.1 rule 1). A lone surrogate in a file's `path` or
 `media_type` fails the whole request with `400` instead: their length check
 comes before the item rules. An item rejected for a `document_id` holding either
 is answered and recorded with `document_id` `""`; the Source matches it to its
-item by `index`.
+item by `index`. A field the item does not define is ignored and not checked.
 `uploaded_by` is optional: the identity of the person who submitted the
 document, as the Source asserts it. It is recorded with the item and is neither
 used for authorization nor proof that the person acted (Q3.8).
@@ -1067,9 +1065,11 @@ content.
    lowercase, as the key of §10 uses it), when present exactly one `resources`
    value, a `source_version` string holding a non-negative integer of at most 18
    digits or an RFC 3339 date-time with an offset, valid `metadata`, `title` and
-   `source_url` within their lengths (§11), and no string or key anywhere in the
-   item holding U+0000 or a lone surrogate, which PostgreSQL's `text` and `jsonb`
-   cannot hold (#455) → `INVALID_ARGUMENT`; every file's
+   `source_url` within their lengths (§11), and no string or key in any of the
+   item's fields holding U+0000 or a lone surrogate, which PostgreSQL's `text`
+   and `jsonb` cannot hold (#455; a lone surrogate in a file's `path` or
+   `media_type` fails the whole request with `400` instead, §5.1) →
+   `INVALID_ARGUMENT`; every file's
    `size` within the maximum file size (§11) → `FILE_TOO_LARGE`.
 2. Main-file format supported: its media type has an adopted Processing Profile
    version (§3; pilot: PDF) → `UNSUPPORTED_FORMAT`.
@@ -1188,19 +1188,21 @@ content the design record's ruling of 2026-11-20 takes precedence over Q6b.
 Submitted `title` and `source_url` replace the current values. `metadata` is a
 JSON object whose values are any JSON value, nested arrays and objects included
 (the user's ruling of 2026-12-07, #455). It replaces the whole object; omitted
-keeps it; `{}` clears it. None of them creates a Source
+or `null` keeps it; `{}` clears it. None of them creates a Source
 Revision. A rejected item applies nothing. Their limits are in §11 and are
 checked at declaration: a value stored before the limit took effect stays as it
 is, and one declared in a batch that was open when the limit took effect is
 applied as it is (*decided here*, #450).
 
-A read returns `metadata` as stored. Strings, booleans, `null`, arrays and objects
-come back as sent, and so does an integer, however long. A decimal comes back as
-the nearest double: `3.14159265358979323846` as `3.141592653589793`, `1E2` as
-`100.0`, `-0.0` as `0.0`. A number with a large exponent comes back written out
-in full: `1e22` as `10000000000000000000000`. Of a key repeated in one object,
-the last one wins. `{"k": null}` keeps the key `k` with the value `null`
-(*decided here*, #455).
+A read returns `metadata` as stored. Strings, booleans, `null`, arrays and
+objects come back as sent, but the order of an object's keys is not kept. An
+integer comes back exact; it fits a signed 64-bit integer (§11). A decimal comes
+back as the nearest double: `3.14159265358979323846` as `3.141592653589793`,
+`1E2` as `100.0`, `-0.0` as `0.0`. A decimal whose nearest double is `1e16` or
+more in size comes back written out in full with no fraction: `1e22` as
+`10000000000000000000000`, `12345678901234567890.5` as `12345678901234567000`.
+Of a key repeated in one object, the last one wins. `{"k": null}` keeps the key
+`k` with the value `null` (*decided here*, #455).
 
 Ruled on 2026-10-31 by
 [#76](https://github.com/davidlinnnn/data-ingestion/issues/96#issuecomment-6542094987):
@@ -2352,7 +2354,7 @@ Processing side effects must be safe to repeat (the reconciler may re-dispatch).
 | Items per declaration | 50 (provisional) |
 | Intake quota per Source | Token bucket of 50 declared items, refilled at 50 per minute (provisional). A declaration takes one token per item when it commits, and returns those of the items §6.4 answers `unchanged` after a rejection or a failure that is not retryable; with too few it is `429` and `Retry-After` is when there will be enough |
 | `document_id` | 1–256 characters, `[A-Za-z0-9-_.~:]`, case-sensitive |
-| `metadata` | ≤ 50 top-level keys, each 1–64 of `[A-Za-z0-9_.-]`; a nested key is any string. A value is any JSON value (#455, the user's ruling of 2026-12-07); at most 8 levels of arrays and objects, the `metadata` object being level 1 (ruled 2026-12-07); every number finite (no `NaN`, `Infinity` or a number beyond a double such as `1e400`). ≤ 8 KB as stored: the JSON text with `", "` and `": "` between members and every number written out in full, as PostgreSQL's `jsonb` writes it (`1e308` counts 309 bytes). An integer of more than 4300 digits fails the whole request with `400` |
+| `metadata` | ≤ 50 top-level keys, each 1–64 of `[A-Za-z0-9_.-]`; a nested key is any string. A value is any JSON value (#455, the user's ruling of 2026-12-07); at most 8 levels of arrays and objects, the `metadata` object being level 1 (ruled 2026-12-07): `{"a": [[1]]}` is 3 levels, and an empty array or object is a level; every integer within a signed 64-bit integer, −2⁶³ to 2⁶³−1 (ruled 2026-12-07); every number finite (no `NaN`, `Infinity` or a number beyond a double such as `1e400`). ≤ 8 KB as stored: the UTF-8 JSON text with `", "` and `": "` between members and every number written out in full, as PostgreSQL's `jsonb` writes it (`1e308` counts 309 bytes); the count is never less than the stored text. An integer of more than 4300 digits fails the whole request with `400`: the request parser's own limit, before any item rule |
 | `title` | ≤ 1024 characters (#450, the user's ruling of 2026-12-07) |
 | `source_url` | ≤ 2048 characters, not checked to be a URL (#450, the user's ruling of 2026-12-07) |
 | Files per item, open batches per Source | Set in I2 configuration, *unmeasured* |
@@ -2393,7 +2395,8 @@ A character here is a Unicode code point: the platform counts `title` and
 
 An item's `INVALID_ARGUMENT` at declaration is §6.1 rule 1, which includes
 invalid `metadata`, a `title` or `source_url` over its limit (§11) and a string
-or key holding U+0000 or a lone surrogate, or rule 6
+or key holding U+0000 or a lone surrogate (in a file's `path` or `media_type`, a
+lone surrogate is a whole-request `400`, §5.1), or rule 6
 (a `source_version` of the other kind than the latest Source Revision's, §6.3).
 
 The content reads (§5.9) answer `REVISION_NOT_FOUND` and `ARTIFACT_NOT_FOUND`
