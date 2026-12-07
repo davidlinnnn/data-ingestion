@@ -4,6 +4,7 @@ rule 1, §12), and no value the Source sent reaches the answer, the record or th
 # ruff: noqa: F811 (the fixtures of test_batches, imported, are test parameters)
 
 import json
+import logging
 from typing import Any
 
 import pytest
@@ -503,3 +504,81 @@ async def test_the_openapi_document_describes_the_item_error(api):
     assert error["required"] == ["reason", "message"]
     assert error["properties"]["metadata"]["additionalProperties"] == {"type": "string"}
     assert "null" not in json.dumps(error["properties"]["metadata"])
+
+
+CANARY = "CANARY460"
+# Each kind of refused item, with CANARY in the value, key or string that breaks the rule, or in
+# a string inside the structure that does; the item before a repeated one is declared.
+CANARIES = {
+    "document_id": fresh("x") | {"document_id": f"{CANARY}!"},
+    "repeated": [fresh("x") | {"document_id": CANARY}] * 2,
+    "main-file-count": changed(two_files("m", path=f"{CANARY}.pdf"), 1, role="main"),
+    "role": two_files("r", role=CANARY),
+    "repeated-path": fresh("p")
+    | {
+        "files": [
+            *two_files("p", path=f"{CANARY}.png")["files"],
+            two_files("p", path=f"{CANARY}.png")["files"][1],
+        ]
+    },  # fmt: skip
+    "path-form": two_files("f", path=f"{CANARY}/../b.png"),
+    "sha256": two_files("s", sha256=CANARY),
+    "resources": fresh("r") | {"resources": [CANARY, CANARY]},
+    "source_version": fresh("v") | {"source_version": CANARY},
+    "depth": fresh("d") | {"metadata": {"k": [deep(7), CANARY]}},
+    "key-count": fresh("c") | {"metadata": {f"k{n}": CANARY for n in range(51)}},
+    "key-format": fresh("k") | {"metadata": {f"{CANARY} key": 1}},
+    "size": fresh("z") | {"metadata": {"k": CANARY * 1000}},
+    "not-finite": fresh("n") | {"metadata": {"k": {CANARY: float("inf")}}},
+    "integer-range": fresh("i") | {"metadata": {"k": {CANARY: 2**63}}},
+    "title": fresh("t") | {"title": CANARY * 200},
+    "source_url": fresh("u") | {"source_url": CANARY * 300},
+    **{
+        f"unstorable-{name}": bad
+        for name, bad in (
+            ("document_id", fresh("x") | {"document_id": f"\x00{CANARY}"}),
+            ("title", fresh("t") | {"title": f"\x00{CANARY}"}),
+            ("source_url", fresh("u") | {"source_url": f"\ud800{CANARY}"}),
+            ("resources", fresh("r") | {"resources": [f"\x00{CANARY}"]}),
+            ("uploaded_by", fresh("b") | {"uploaded_by": f"\x00{CANARY}"}),
+            ("path", two_files("p", path=f"\x00{CANARY}.png")),
+            ("media_type", two_files("m", media_type=f"\x00{CANARY}")),
+            ("nested-key", fresh("k") | {"metadata": {"k": {f"\x00{CANARY}": 1}}}),
+            ("value", fresh("k") | {"metadata": {"k": [f"\ud800{CANARY}"]}}),
+        )
+    },
+}
+
+
+def without_document_ids(body: dict) -> str:
+    """The body as text, less each item's document_id: a document_id of the wrong format is
+    answered as sent (the item's own field, which #460 leaves as it is)."""
+    items = [{k: v for k, v in i.items() if k != "document_id"} for i in body.get("items", [])]
+    return json.dumps(body | {"items": items})
+
+
+@pytest.mark.parametrize("kind", CANARIES.values(), ids=CANARIES.keys())
+async def test_no_refused_value_reaches_the_answer_the_record_or_the_log(
+    kind, platform, api, caplog
+):
+    """The answer, its replay, the batch read back, a declaration of the item alone (422) and
+    every log line hold no part of the value that refused the item."""
+    alone = kind if isinstance(kind, list) else [kind]
+    items = [*alone, fresh("good")]
+    with caplog.at_level(logging.DEBUG):
+        async with api() as hr:
+            sent = await declare_raw(hr, items, "", **{"idempotency-key": "k"})
+            replayed = await declare_raw(hr, items, "", **{"idempotency-key": "k"})
+            batch = await hr.get(f"/v1/batches/{sent.json()['batch_id']}")
+            by_itself = await declare_raw(hr, alone, "")
+        logging.getLogger("kp_admission").warning("control %s", CANARY)
+    logged = [r.getMessage() for r in caplog.records]
+
+    assert CANARY in json.dumps(items)  # the scan can see the canary where it is
+    assert [i["status"] for i in sent.json()["items"]].count("rejected") == 1
+    assert by_itself.json()["items"][-1]["status"] == "rejected"
+    assert (by_itself.status_code == 422) is (len(alone) == 1)
+    for body in (sent.json(), replayed.json(), batch.json(), by_itself.json()):
+        assert CANARY not in without_document_ids(body)
+    assert logged[-1] == f"control {CANARY}"  # a logged canary is seen
+    assert not [line for line in logged[:-1] if CANARY in line]
