@@ -2648,8 +2648,8 @@ declaration with a lower integer than the last applied is `409`
      earlier image deleted is recorded `cancelled`, as of the deletion, by the
      first settle after the roll-forward (the next recompute or scan run), not
      by the deletion itself. The same holds for a Document deleted before
-     this image ran: its request, waiting or still active, is recorded
-     `cancelled` when it next settles, except one that fails after the
+     this image ran: its request still active then is recorded `cancelled`
+     when its canonical processing succeeds, except one that fails after the
      deletion, which shows `failed` with its stored error (a queued one the
      deletion ended shows `failed` with `DOCUMENT_DELETED`, as before #332).
 
