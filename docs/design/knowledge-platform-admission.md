@@ -156,7 +156,7 @@ figures remain marked as unmeasured.
   credential. Admission records, Sources, Assets and Resources store the tenant
   ID from the start. A future credential acting for several Sources would add an
   optional Source selector that defaults to the credential's Source.
-- This refines the 2026-10-18 pilot wording: holding a credential grants nothing
+- Holding a credential grants nothing
   by itself; authority comes from the relations held by its Source.
 
 ### Resource binding at admission (Q3.1, Q3.4, Q3.5, Q3.10a)
@@ -258,8 +258,8 @@ Grilling round 2 for #31. Evidence is recorded in the
 3. The client uploads each file with a `PUT` to its location (specification
    §5.2).
 4. The client calls finalize explicitly.
-5. The platform verifies completeness, digests and fixed versions and re-checks
-   Resource permissions.
+5. The platform checks that every declared file is in place (its digest was
+   verified at upload) and re-checks Resource permissions (specification §6.2).
 6. Durable admission, then `202` with per-item request IDs.
 
 An SDK wraps the three client calls into one operation. Automatic finalization
@@ -567,7 +567,7 @@ Failed reports carry an error block modeled on AIP-193 `ErrorInfo`: `domain`
 (the pipeline ID), `reason` (`UPPER_SNAKE_CASE`, one code per kind of error),
 English `message`, `retryable`, `metadata`, `support_ref` (the owner's run or
 trace ID) and `occurred_at`. The canonical owner's `cause` travels in
-`metadata`. An incident routes by `domain` through #78 (specification §7.3).
+`metadata`. An incident routes by `domain` through #78 (specification §7.2).
 
 ### Correlation (Q8.6)
 
@@ -602,9 +602,9 @@ entries onto the admission branch.
   [ADR-0007](../adr/0007-derived-product-readers-within-input-intersection.md),
   which now also states that withdrawal timing after a narrowing rebind follows
   #56.
-- A Resource is the Corpus in v1, with no separate Corpus entity or membership,
-  while Materialization Input Snapshots remain
-  ([#55](https://github.com/davidlinnnn/data-ingestion/issues/55)).
+- A Resource is the Corpus in v1, with no separate Corpus entity or membership
+  ([#55](https://github.com/davidlinnnn/data-ingestion/issues/55));
+  Materialization Input Snapshots remain.
 
 ### Resolved in rounds 4 and 5
 
@@ -684,7 +684,7 @@ records the decisions and their reasons. Rounds 1–3 call the logical object
   ([#76](https://github.com/davidlinnnn/data-ingestion/issues/96#issuecomment-6542094987)),
   so a Source puts nothing there that its readers may not see. The platform
   does not interpret or filter on it, and it is deleted with the document
-  (specification §6.5).
+  (specification §6.5, §8).
 - v1 has no filterable attributes; that question belongs to #55 and #76.
   Applications that want to filter results may post-filter with their own
   metadata.
@@ -769,8 +769,8 @@ belongs to #57, staging to #31 and Temporal to #78.
 
 One image with three roles: `api` (two fixed replicas and no HPA, the
 company's practice), `dispatcher` (at least two replicas, claiming with
-`SKIP LOCKED`) and CronJobs, among them the reconciler every 5 minutes, batch
-expiry and retention (spec §13). Admission has its own PostgreSQL database
+`SKIP LOCKED`) and CronJobs, among them the reconciler every 5 minutes, and batch
+expiry and upload cleanup hourly (spec §13). Admission has its own PostgreSQL database
 (spec §9).
 Staging belongs to admission and custody to #57. The cluster topology belongs to
 #78.
@@ -900,7 +900,7 @@ It first found one more gap (Q10.1h); after the fix every step passes.
 | Ticket | Scope | Depends on |
 |---|---|---|
 | I1 Admission core | PostgreSQL schema, outbox, dispatcher, reconciler, the one-active-request constraint, Temporal start | #78, #80, #91 |
-| I2 Batch API | Declaration, upload grants, finalization, staging to custody, idempotency, quota, `unchanged`, catalog fields and metadata, a minimal SDK | I1, #85, #57 |
+| I2 Batch API | Declaration, uploads, finalization, idempotency, quota, `unchanged`, catalog fields and metadata, a minimal SDK | I1, #85, #57 |
 | I3 Status | Report intake, readiness, document, request and batch queries | I1, #55, #80 |
 | I4 Deletion and retry | `DELETE`, the `deleted` state and enforcement judgement, application retry, redrive | I1, I3, #55, #56 |
 | I5 Validation harness | The CI and cluster tiers | I1–I4, #78 |
@@ -943,9 +943,8 @@ On 2026-11-19 the user asked for its recommendations to be applied.
 
 ## Higher version with the same content on 2026-11-20
 
-A gap, not an earlier decision: Q6a makes content whose every digest equals the
-admitted version's `unchanged`, Q6b makes a newer `source_version` a new Source
-Revision, and neither ruled on which wins when both hold. Specification §6.3 wrote
+A gap, not an earlier decision: round 2's equal-content rule (Q6a) and its
+newer-version rule (Q6b), as first ruled, did not say which wins when both hold. Specification §6.3 wrote
 "Higher → new Source Revision" with no condition on content, and #96 built it,
 so a Source whose version moves without its files changing (a modification time
 that a title edit bumps, for example) had its document processed again.
