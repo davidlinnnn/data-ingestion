@@ -21,6 +21,7 @@ GAUGES = {
     "kp_handoff_offers_over_24h": ("projection",),
     "kp_handoff_raising": ("projection",),
     "kp_handoff_reset_pending": ("projection",),
+    "kp_handoff_redo_pending": ("projection",),
     "kp_handoff_declaration_applied": ("projection", "kind"),
 }
 COUNTERS = {

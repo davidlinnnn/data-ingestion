@@ -341,6 +341,7 @@ CREATE TABLE handoff_record (
     progress      jsonb,
     profile_mark  text,  -- the Source's profile_seq the record reflects
     redo_mark     bigint NOT NULL DEFAULT 0,  -- the projection's redo number it reflects
+    redo_seq      bigint,  -- the seq at which the last Redo reached it; NULL: none pending
     created_at    timestamptz NOT NULL,
     PRIMARY KEY (projection, document_uid, resource_id)
 );

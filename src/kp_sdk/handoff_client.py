@@ -131,10 +131,13 @@ class HandoffClient:
 
     async def get_summary(self) -> Summary:
         body = await self._send("GET", "/handoff/v1/summary")
+        if "redo_pending" not in body:  # a changeover must not go ahead on a count never made
+            raise RuntimeError("summary: no redo_pending: the api is older than this client")
         return Summary(
             owed=body["owed"],
             raising=body["raising"],
             reset_pending=body["reset_pending"],
+            redo_pending=body["redo_pending"],
             redo_count=body["redo_count"],
             declarations=body["declarations"],
             registration=body["registration"],

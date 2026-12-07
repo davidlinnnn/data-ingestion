@@ -165,7 +165,8 @@ class WikiActivities:
         works = [t.work for t in batch]
         before = await asyncio.to_thread(self.wiki.held, resource_id)  # the pages' sources
         new: dict[str, Entry] = {}
-        held_already, unreadable, missing = [], [], []
+        held_already, unreadable = [], []
+        failed_reads: dict[str, list[Work]] = {}  # by the read's own reason
         for count, t in enumerate(batch):
             await self.handoff.working(works, "generate", Progress(count, len(batch), "documents"))
             revision = t.work.canonical_revision_id
@@ -180,8 +181,8 @@ class WikiActivities:
             except UnicodeDecodeError:
                 unreadable.append(t.work)
                 continue
-            except PlatformError:  # lost, or removed meanwhile (that report is then ignored)
-                missing.append(t.work)
+            except PlatformError as error:  # any reason: lost, removed meanwhile, no answer
+                failed_reads.setdefault(error.reason, []).append(t.work)
                 continue
             new[t.work.uid] = Entry(revision, text)
         pages = await asyncio.to_thread(render, before | new)  # everything costly before confirm
@@ -204,7 +205,8 @@ class WikiActivities:
             published = await asyncio.to_thread(self.wiki.publish, *args)
             await self.report([w for w, _ in fresh], published)  # what the pages reflect (D1′)
         await self.handoff.failed(unreadable, "UNREADABLE")
-        await self.handoff.failed(missing, "CONTENT_MISSING")
+        for reason, failed in failed_reads.items():
+            await self.handoff.failed(failed, reason)
 
     async def report(self, works: list[Work], written: bool) -> None:
         # the refused items returned are not read: the SDK logs each, and the record stays owed
@@ -280,8 +282,12 @@ class GenerateWiki:
                 retry_policy=RetryPolicy(maximum_attempts=3),
             )
         except ActivityError:  # Temporal's retries are spent; the platform takes over
-            await workflow.execute_activity_method(
-                WikiActivities.give_up,
-                args=[works, "STEP_FAILED"],
-                start_to_close_timeout=self.step,
-            )
+            try:
+                await workflow.execute_activity_method(
+                    WikiActivities.give_up,
+                    args=[works, "STEP_FAILED"],
+                    start_to_close_timeout=self.step,
+                    retry_policy=RetryPolicy(maximum_attempts=3),
+                )
+            except ActivityError:  # no report: the offers end as silence and are offered again
+                pass

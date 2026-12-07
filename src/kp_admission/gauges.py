@@ -72,6 +72,8 @@ _HANDOFF_SPECS = (
      ("projection",)),
     ("kp_handoff_reset_pending", "records not acknowledged since the last reset",
      ("projection",)),
+    ("kp_handoff_redo_pending", "records the last Redo reached, not acknowledged since",
+     ("projection",)),
     ("kp_handoff_declaration_applied", "the number of each declaration last applied",
      ("projection", "kind")),
 )  # fmt: skip

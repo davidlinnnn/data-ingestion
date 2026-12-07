@@ -225,6 +225,37 @@ async def test_a_late_acknowledgement_of_the_first_target_in_a_b_a_leaves_the_re
     assert source.owed(await handoff.take()) == [("d1", Kind.UPDATE, "crv-1")]
 
 
+async def test_a_late_done_of_an_earlier_seq_never_let_through_is_ignored_not_refused(
+    handoff, source
+):
+    """§7.4 Reports (#433): the acknowledged `seq` is judged before the write let through."""
+    await source.publish("d1", "r1", "crv-1", b"x")
+    [old] = await handoff.take()  # never confirmed
+    await source.publish("d1", "r1", "crv-2", b"y")
+    await written(handoff, await handoff.take())
+    assert await handoff.done([old]) == []
+
+
+async def test_a_content_read_that_fails_is_reported_failed_with_its_own_reason(
+    handoff, source, clock
+):
+    """§7.4 Reports (#433): the owner reports a failed read `failed` with the read's own
+    reason; the record comes back after the retry interval."""
+    await source.publish("d1", "r1", "crv-1", b"x")
+    [work] = await handoff.take()
+    await source.lose("d1", "crv-1")
+    assert work.canonical_revision_id
+    with pytest.raises(PlatformError) as lost:
+        await handoff.content(work.uid, work.canonical_revision_id)
+    assert (lost.value.status, lost.value.reason) == (503, "CONTENT_MISSING")
+    assert await handoff.failed([work], lost.value.reason) == []
+    source.expect_fake_view("d1", "r1", Row("failed", reason="CONTENT_MISSING"))
+    clock.now += RETRY - 1
+    assert await handoff.take() == []
+    clock.now += 1
+    assert source.owed(await handoff.take()) == [("d1", Kind.UPDATE, "crv-1")]
+
+
 async def test_a_failure_of_a_superseded_revision_does_not_delay_the_new_one(handoff, source):
     await source.publish("d1", "r1", "crv-1", b"x")
     [old] = await handoff.take()
@@ -256,6 +287,90 @@ async def test_a_redo_offers_every_document_again_after_removals_and_updates(han
         ("d4", Kind.REDO, "crv-1"),
     ]
     source.expect_fake_view("d1", "r1", "done")  # a Source sees no change (C6)
+
+
+async def test_a_record_owed_update_that_the_redo_reaches_is_offered_as_redo(handoff, source):
+    """#433: the Redo's own raise is a `redo`, so a store that holds the revision from the old
+    program still does the work again."""
+    await source.publish("d1", "r1", "crv-1", b"x")
+    await written(handoff, await handoff.take())
+    await source.publish("d1", "r1", "crv-2", b"y")
+    await handoff.declare_redo(1)
+    await source.walk()
+    summary = await handoff.get_summary()
+    assert (summary.owed["update"], summary.owed["redo"], summary.redo_pending) == (0, 1, 1)
+    [redo] = await handoff.take()
+    assert source.owed([redo]) == [("d1", Kind.REDO, "crv-2")]
+    await written(handoff, [redo])
+    assert (await handoff.get_summary()).redo_pending == 0
+
+
+async def test_redo_pending_holds_a_pending_redo_that_gets_a_new_revision(handoff, source):
+    """#433 (b): a new revision turns the owed redo into one update, which settles both."""
+    await source.publish("d1", "r1", "crv-1", b"x")
+    await written(handoff, await handoff.take())
+    await handoff.declare_redo(1)
+    await source.walk()
+    assert (await handoff.get_summary()).redo_pending == 1
+    await source.publish("d1", "r1", "crv-2", b"y")
+    summary = await handoff.get_summary()
+    assert (summary.owed["update"], summary.owed["redo"], summary.redo_pending) == (1, 0, 1)
+    await written(handoff, await handoff.take())
+    assert (await handoff.get_summary()).redo_pending == 0
+
+
+async def test_a_done_the_old_program_finishes_after_the_redo_leaves_redo_pending(handoff, source):
+    """§7.4 Redo: it "settles that record's earlier `seq` only", so the record stays counted."""
+    await source.publish("d1", "r1", "crv-1", b"x")
+    [old] = await handoff.take()
+    [c] = await handoff.confirm([old])
+    assert c.answer is Answer.WRITE
+    await handoff.declare_redo(1)
+    await source.walk()
+    assert await handoff.done([old]) == []
+    assert (await handoff.get_summary()).redo_pending == 1
+    await written(handoff, await handoff.take())
+    assert (await handoff.get_summary()).redo_pending == 0
+
+
+async def redo_offered(handoff, source) -> Work:
+    """d1 written, then a Redo declared and walked: its `redo` offer."""
+    await source.publish("d1", "r1", "crv-1", b"x")
+    await written(handoff, await handoff.take())
+    await handoff.declare_redo(1)
+    await source.walk()
+    [redo] = await handoff.take()
+    return redo
+
+
+async def test_a_failed_redo_keeps_redo_pending(handoff, source):
+    assert await handoff.failed([await redo_offered(handoff, source)], "CONTENT_MISSING") == []
+    assert (await handoff.get_summary()).redo_pending == 1
+
+
+async def test_a_skipped_redo_leaves_redo_pending(handoff, source):
+    redo = await redo_offered(handoff, source)
+    assert await handoff.skipped([redo], "UNSUPPORTED", "source") == []
+    assert (await handoff.get_summary()).redo_pending == 0
+
+
+async def test_a_deletion_during_the_redo_leaves_redo_pending(handoff, source):
+    await redo_offered(handoff, source)
+    await source.delete("d1")
+    assert (await handoff.get_summary()).redo_pending == 0
+
+
+async def test_an_update_after_the_redo_is_acknowledged_is_not_redo_pending(handoff, source):
+    await source.publish("d1", "r1", "crv-1", b"x")
+    await written(handoff, await handoff.take())
+    await handoff.declare_redo(1)
+    await source.walk()
+    [redo] = await handoff.take()
+    assert source.owed([redo]) == [("d1", Kind.REDO, "crv-1")]
+    await written(handoff, [redo])
+    await source.publish("d1", "r1", "crv-2", b"y")
+    summary = await handoff.get_summary()
+    assert (summary.owed["update"], summary.redo_pending) == (1, 0)
 
 
 async def test_a_reset_offers_every_document_and_every_removal_again(handoff, source):

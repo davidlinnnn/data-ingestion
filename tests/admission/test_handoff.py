@@ -11,6 +11,7 @@ import pytest
 from prometheus_client import REGISTRY
 
 from kp_admission import deletion, handoff, handoff_declare, knowledge_profile
+from kp_admission.errors import Refused
 from kp_admission.registration import ErrorBlock
 from kp_admission.requests import record_outcome
 from tests.admission.support import RETRIEVAL, candidate, newer, request, revision
@@ -293,6 +294,75 @@ async def test_confirm_discards_once_the_knowledge_profile_drops_the_projection(
     [offer] = await take(conn, now)
     await knowledge_profile.set_profile(conn, tenant_id="t1", source_id="s1", projections=["wiki"])
     assert await confirm(conn, now, offer.token) == [DISCARD]
+
+
+async def test_a_discard_for_a_target_not_yet_raised_leaves_the_offer_until_its_due_time(conn):
+    """§7.4 Confirmations (#433): the discard ends nothing; the offer runs out its due time,
+    which counts as a failure in a row, and the record is offered again, to `discard` again
+    while `declare` has not reached it."""
+    uid, srv = await document(conn)
+    crv = await accept(conn, uid, srv)
+    now = datetime.now(UTC)
+    [offer] = await take(conn, now)
+    await knowledge_profile.set_profile(conn, tenant_id="t1", source_id="s1", projections=["wiki"])
+    assert await confirm(conn, now, offer.token) == [DISCARD]
+    assert await take(conn, now + seconds(1)) == []  # still the current offer
+    assert await take(conn, now + WAIT + seconds(29)) == []
+    [again] = await take(conn, now + WAIT + seconds(30))
+    assert (again.document_uid, again.canonical_revision_id) == (uid, crv)
+    due = now + WAIT + seconds(30) + WAIT
+    assert await confirm(conn, due - WAIT, again.token) == [DISCARD]
+    assert await take(conn, due + seconds(59)) == []  # the second failure in a row: 60 s
+    assert [o.document_uid for o in await take(conn, due + seconds(60))] == [uid]
+
+
+async def test_a_key_change_refuses_every_earlier_token_and_its_record_comes_back_after_the_wait(
+    conn,
+):
+    """§7.4 Offers (#433): v1 does not rotate the signing key; a change of it, made in the
+    database, fails each call that carries a token signed before it, and the record held by
+    that offer is offered again once the offer runs out, as a failure in a row."""
+    uid, srv = await document(conn)
+    await accept(conn, uid, srv)
+    now = datetime.now(UTC)
+    [offer] = await take(conn, now)
+    key = "SELECT token_key FROM handoff_platform"
+    before = await (await conn.execute(key)).fetchall()
+    assert (await handoff_declare.run(conn, handoff_declare.Declarations(), now)).ok
+    assert await (await conn.execute(key)).fetchall() == before  # a declare run keeps it
+    await conn.execute("UPDATE handoff_platform SET token_key = decode(md5(random()::text), 'hex')")
+    with pytest.raises(Refused) as refused:
+        await confirm(conn, now, offer.token)
+    assert (refused.value.code, refused.value.reason) == (400, "INVALID_ARGUMENT")
+    with pytest.raises(Refused):
+        await report(conn, now, offer.token, "failed")
+    assert await take(conn, now + WAIT + seconds(29)) == []
+    [again] = await take(conn, now + WAIT + seconds(30))
+    await acknowledged(conn, again, now + WAIT + seconds(30))
+
+
+@pytest.mark.parametrize(
+    "reason",
+    [
+        "REVISION_NOT_FOUND", "ARTIFACT_NOT_FOUND", "DOCUMENT_DELETED", "CONTENT_NOT_RETAINED",
+        "CONTENT_MISSING", "STORAGE_UNAVAILABLE", "UNAVAILABLE", "UNREACHABLE",
+    ],
+)  # fmt: skip
+async def test_a_failed_report_keeps_a_content_reads_own_reason(conn, reason):
+    """§7.4 Reports (#433): a failed content read is reported `failed` with the read's own
+    reason, and the platform takes it as it is for the record's row."""
+    uid, srv = await document(conn)
+    await accept(conn, uid, srv)
+    now = datetime.now(UTC)
+    [offer] = await take(conn, now)
+    error = ErrorBlock(domain="retrieval", reason=reason, message=reason, retryable=True)
+    item = handoff.ReportItem(token=offer.token, outcome="failed", error=error)
+    assert (await handoff.report(conn, RETRIEVAL, [item], now))[0] == [TAKEN]
+    cursor = await conn.execute(
+        "SELECT last_end, last_error->>'reason' FROM handoff_record WHERE document_uid = %s",
+        (uid,),
+    )
+    assert await cursor.fetchall() == [("failed", reason)]
 
 
 async def test_an_acknowledged_removal_leaves_the_record_not_possibly_held(conn):

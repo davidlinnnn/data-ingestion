@@ -24,8 +24,9 @@ once the walks have run (so the timestamp marks a finished run), and exported by
 (kp_admission.gauges): `kp_handoff_owed` (by `projection` and `kind`: removal, update, redo,
 bulk), `kp_handoff_oldest_owed_seconds`, `kp_handoff_seconds_since_pull`,
 `kp_handoff_records_failing` (five failures or more in a row, an offer silent past its due time
-counted), `kp_handoff_offers_over_24h`, `kp_handoff_raising`, `kp_handoff_reset_pending`, and
-`kp_handoff_declaration_applied` (by `projection` and `kind`: reset, redo, restore, retire)."""
+counted), `kp_handoff_offers_over_24h`, `kp_handoff_raising`, `kp_handoff_reset_pending`,
+`kp_handoff_redo_pending`, and `kp_handoff_declaration_applied` (by `projection` and `kind`:
+reset, redo, restore, retire)."""
 
 import logging
 import time
@@ -106,6 +107,7 @@ class Summary(BaseModel):
     owed: Owed
     raising: int
     reset_pending: int
+    redo_pending: int
     redo_count: int
     declarations: Numbers
     registration: Registration
@@ -195,9 +197,10 @@ def _log(declared: Declared) -> None:
 # as reset, possibly held and owed, with the kind and owed-since its rewrite will give it. The
 # same rule as kp_admission.handoff._rewrite and handoff.holders: a change to one is a change to
 # all three.
-_RECORDS = """
+_COLUMNS = ", ".join(f"r.{c}" for c in handoff.RECORD_COLUMNS)
+_RECORDS = f"""
 WITH r AS (
-    SELECT r.*, r.generation <> p.generation AS stale,
+    SELECT {_COLUMNS}, r.generation <> p.generation AS stale,
            CASE WHEN r.generation = p.generation THEN r.kind
                 WHEN r.target_canonical_revision_id IS NULL THEN 'removal'
                 WHEN r.owed_since IS NOT NULL AND r.kind IN ('update', 'redo') THEN r.kind
@@ -218,6 +221,9 @@ SELECT
     count(*) FILTER (WHERE NOT stale AND offer_state IS NOT NULL AND offer_due > %(now)s
         AND offered_at < %(now)s - interval '24 hours') AS offers_over_24h,
     count(*) FILTER (WHERE stale OR reset_unacked) AS reset_pending,
+    -- an earlier image neither sets nor clears redo_seq: a mark counts only while a revision
+    count(*) FILTER (WHERE redo_seq IS NOT NULL
+                     AND target_canonical_revision_id IS NOT NULL) AS redo_pending,
     count(*) FILTER (WHERE target_canonical_revision_id IS NOT NULL) AS redo_count
 FROM r
 """
@@ -269,6 +275,7 @@ async def summary(conn: AsyncConnection, pipeline: Pipeline, now: datetime) -> S
         owed=Owed(**{k: values[k] for k in ("removal", "update", "redo", "bulk")}),
         raising=values["raising"],
         reset_pending=values["reset_pending"],
+        redo_pending=values["redo_pending"],
         redo_count=values["redo_count"],
         declarations=Numbers(reset=reset_number, redo=redo_number),
         registration=Registration(
@@ -535,7 +542,7 @@ async def _gauges(conn: AsyncConnection, now: datetime) -> dict[str, dict[Any, f
         for kind in ("removal", "update", "redo", "bulk"):
             values["kp_handoff_owed"][(projection, kind)] = measured[kind]
         for name in ("oldest_owed_seconds", "records_failing", "offers_over_24h", "raising",
-                     "reset_pending"):  # fmt: skip
+                     "reset_pending", "redo_pending"):  # fmt: skip
             values[f"kp_handoff_{name}"][projection] = float(measured[name])
         if since is not None:  # none for a projection a profile names and nothing raised yet
             values["kp_handoff_seconds_since_pull"][projection] = float(since)

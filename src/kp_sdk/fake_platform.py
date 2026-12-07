@@ -63,6 +63,7 @@ class _Record:
     kind: Kind = Kind.UPDATE
     possibly_held: bool = False
     reset_unacked: bool = False
+    redo_seq: int | None = None  # the seq at which the last Redo reached it, not acknowledged
     confirmed: tuple[str, int, int] | None = None  # generation, seq and offer let through
     confirmed_removal: bool = False
     window_end: float | None = None
@@ -160,6 +161,12 @@ class FakePlatform:
             for (entry_uid, _), r in self._records.items():
                 if entry_uid == uid:
                     self._raise(r, None, Kind.UPDATE, now)
+
+    def lose(self, uid: str, canonical_revision_id: str) -> None:
+        """Storage lost the revision's content (§5.9): its content read raises
+        PlatformError(503, "CONTENT_MISSING"), as the platform's does."""
+        with self._lock:
+            self._bodies.pop((uid, canonical_revision_id), None)
 
     def status(self, uid: str, resource_id: str) -> Row:
         """The record as a Source sees it: its last acknowledgement whatever its generation,
@@ -291,6 +298,7 @@ class FakePlatform:
                 owed=owed,
                 raising=0,  # the fake raises each record at once
                 reset_pending=sum(r.reset_unacked for r in self._records.values()),
+                redo_pending=sum(r.redo_seq is not None for r in self._records.values()),
                 redo_count=sum(r.target is not None for r in self._records.values()),
                 declarations=dict(self._declared),
                 registration={
@@ -350,6 +358,8 @@ class FakePlatform:
             r.last_error = error
         r.acked, r.acked_outcome, r.acked_target = (self._generation, t.seq), outcome, t.target
         r.reset_unacked = False
+        if r.redo_seq is not None and t.seq >= r.redo_seq:  # not an earlier seq's
+            r.redo_seq = None
         if t.seq == r.seq:  # settled: no offer stays open on it
             r.failures = 0
             r.end_offer(outcome)
@@ -386,12 +396,19 @@ class FakePlatform:
         self, r: _Record, target: str | None, kind: Kind, now: float, again: bool = False
     ) -> None:
         """A new `seq` for a new target, or for a redo (`again`): an offer of the old one ends,
-        a write window in progress runs on, and a record owed as UPDATE stays UPDATE."""
+        a write window in progress runs on, and a record owed as UPDATE stays UPDATE, except
+        at a redo, which the store may already hold from the old program. A redo
+        marks the record reached until an acknowledgement of that `seq` or a later one; a
+        target of nothing ends the mark."""
         self._touched(r, now)
         if r.target == target and not again:
             return
-        update = r.owed_since is not None and r.kind == Kind.UPDATE
+        update = r.owed_since is not None and r.kind == Kind.UPDATE and not again
         r.seq += 1
+        if target is None:
+            r.redo_seq = None
+        elif again:
+            r.redo_seq = r.seq
         r.target, r.kind = target, Kind.UPDATE if update else kind
         r.failures = 0
         r.end_offer("superseded")

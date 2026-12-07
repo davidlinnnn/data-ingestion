@@ -187,6 +187,22 @@ async def test_a_bare_409_on_a_handoff_call_is_an_error_not_a_position():
         assert (refused.value.status, refused.value.reason) == (409, "UNKNOWN")
 
 
+async def test_a_summary_without_redo_pending_is_an_error_not_a_zero():
+    """An api older than the client (#433) never computed the count a changeover waits for."""
+    summary = {
+        "owed": {"removal": 0, "update": 0, "redo": 0, "bulk": 0},
+        "raising": 0,
+        "reset_pending": 0,
+        "redo_count": 0,
+        "declarations": {"reset": 0, "redo": 1},
+        "registration": {"wait_s": 1800, "removal_wait_s": 120, "write_window_s": 60},
+    }
+    recording = Recording({"/handoff/v1/summary": httpx.Response(200, json=summary)})
+    async with client(recording) as sdk:
+        with pytest.raises(RuntimeError, match="redo_pending.*older than this client"):
+            await sdk.get_summary()
+
+
 async def test_the_declarations_and_the_summary_speak_the_spec_shapes():
     stale = {
         "error": {
@@ -200,6 +216,7 @@ async def test_the_declarations_and_the_summary_speak_the_spec_shapes():
         "owed": {"removal": 1, "update": 2, "redo": 0, "bulk": 3},
         "raising": 4,
         "reset_pending": 5,
+        "redo_pending": 8,
         "redo_count": 6,
         "declarations": {"reset": 3, "redo": 1},
         "registration": {"wait_s": 1800, "removal_wait_s": 120, "write_window_s": 60},
@@ -220,6 +237,7 @@ async def test_the_declarations_and_the_summary_speak_the_spec_shapes():
             owed={"removal": 1, "update": 2, "redo": 0, "bulk": 3},
             raising=4,
             reset_pending=5,
+            redo_pending=8,
             redo_count=6,
             declarations={"reset": 3, "redo": 1},
             registration={"wait_s": 1800, "removal_wait_s": 120, "write_window_s": 60},
