@@ -761,6 +761,21 @@ async def test_a_deletion_ends_redo_pending_and_a_new_document_never_counts(conn
     assert (counted.redo_pending, counted.owed) == (0, Owed(removal=1, update=1))
 
 
+async def test_a_mark_left_on_a_record_whose_target_is_nothing_is_not_counted(conn):
+    """An earlier image neither sets nor clears the mark: one it left on a record it raised to
+    nothing (before a rollback, or while both images ran) never counts (#433)."""
+    uid, srv = await document(conn)
+    await accept(conn, uid, srv)
+    now = datetime.now(UTC)
+    [offer] = await take(conn, now)
+    await acknowledged(conn, offer, now)
+    await delete(conn, uid)
+    await conn.execute("UPDATE handoff_record SET redo_seq = seq")  # as the earlier image left it
+    assert (await summary(conn, now)).redo_pending == 0
+    await exported(conn, now)
+    assert gauge("kp_handoff_redo_pending") == 0
+
+
 async def test_a_second_redo_needs_the_acknowledgement_of_its_own_raise(conn):
     uid, srv = await document(conn)
     await accept(conn, uid, srv)

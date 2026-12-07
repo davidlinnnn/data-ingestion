@@ -215,7 +215,9 @@ SELECT
     count(*) FILTER (WHERE NOT stale AND offer_state IS NOT NULL AND offer_due > %(now)s
         AND offered_at < %(now)s - interval '24 hours') AS offers_over_24h,
     count(*) FILTER (WHERE stale OR reset_unacked) AS reset_pending,
-    count(*) FILTER (WHERE redo_seq IS NOT NULL) AS redo_pending,
+    -- an earlier image neither sets nor clears redo_seq: a mark counts only while a revision
+    count(*) FILTER (WHERE redo_seq IS NOT NULL
+                     AND target_canonical_revision_id IS NOT NULL) AS redo_pending,
     count(*) FILTER (WHERE target_canonical_revision_id IS NOT NULL) AS redo_count
 FROM r
 """
