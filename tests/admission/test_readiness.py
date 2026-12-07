@@ -129,8 +129,8 @@ async def test_readiness_reads_what_the_record_of_each_projection_serves(api, co
     await worked(api, "wiki")
     caught_up = await seen(api)
 
-    assert (before["readiness"], before["serving"]) == ("not_ready", [])
-    assert (one["readiness"], states(one)) == ("not_ready", [("retrieval", "ready", "1")])
+    assert (before["readiness"], before["serving"]) == ("canonical_ready", [])
+    assert (one["readiness"], states(one)) == ("partially_ready", [("retrieval", "ready", "1")])
     assert (by_retrieval, by_wiki) == (["A"], [])
     assert both["readiness"] == "ready" and both["since"] > one["since"]
     assert both["serving"] == [
@@ -168,10 +168,10 @@ async def test_a_write_confirmed_or_in_another_resource_serves_nothing(api, conn
     )
     moved = await seen(api)
 
-    assert (confirmed["readiness"], confirmed["serving"]) == ("not_ready", [])
+    assert (confirmed["readiness"], confirmed["serving"]) == ("canonical_ready", [])
     assert acknowledged["readiness"] == "ready"
     assert states(renumbered) == [("retrieval", "ready", "9")]  # read when it answers
-    assert (moved["readiness"], moved["serving"]) == ("not_ready", [])
+    assert (moved["readiness"], moved["serving"]) == ("canonical_ready", [])
 
 
 async def test_a_reset_and_a_skip_change_no_readiness(api, conn):
@@ -229,7 +229,9 @@ async def test_a_removal_acknowledged_clears_what_the_projection_serves(api, con
 
     assert (dropped["readiness"], states(dropped)) == ("ready", [("retrieval", "ready", "1")])
     assert removal["action"] == "remove"
-    assert (added["readiness"], states(added)) == ("not_ready", [("retrieval", "ready", "1")])
+    assert (added["readiness"], states(added)) == (
+        "partially_ready", [("retrieval", "ready", "1")]
+    )  # fmt: skip
     assert added["since"] > dropped["since"]
 
 
@@ -400,3 +402,110 @@ async def test_a_profile_change_refreshes_every_page_of_the_source_and_skips_a_d
 
     assert pages == [[uids[0], uids[2]], [uids[3], uids[4]]]
     assert readiness == {u: "deleted" if u == uids[1] else "not_ready" for u in uids}
+
+
+async def test_a_source_requiring_no_projection_stays_canonical_ready(api, conn):
+    uid, srv = await document(conn)
+    created = await seen(api)
+    await accept(conn, uid, srv)
+
+    accepted = await seen(api)
+
+    assert created["readiness"] == "not_ready"
+    assert (accepted["readiness"], accepted["serving"]) == ("canonical_ready", [])
+
+
+async def added(conn, *projections: str) -> None:
+    """A Knowledge Profile change as `set-profile` and the declare walk apply it."""
+    await profile(conn, *projections)
+    await handoff_declare.run(conn, handoff_declare.Declarations(), datetime.now(UTC))
+    await status.refresh_source(conn, "s1")
+
+
+async def test_an_added_projection_makes_ready_documents_partially_ready_then_ready_again(
+    api, conn
+):
+    """§7.1: a projection counts from the profile change that adds it, at once."""
+    await profile(conn, "retrieval")
+    uid, srv = await document(conn)
+    await accept(conn, uid, srv)
+    await worked(api, "retrieval")
+    ready = await seen(api)
+
+    await added(conn, "retrieval", "wiki")
+    partial = await seen(api)
+    await worked(api, "wiki")
+    again = await seen(api)
+
+    assert ready["readiness"] == "ready"
+    assert (partial["readiness"], states(partial)) == (
+        "partially_ready", [("retrieval", "ready", "1")]
+    )  # fmt: skip
+    assert partial["since"] > ready["since"]
+    assert again["readiness"] == "ready" and again["since"] > partial["since"]
+
+
+async def test_a_later_projection_that_skips_leaves_the_document_partially_ready(api, conn):
+    """§7.2's last row: nothing shows, and the Document stays partially_ready."""
+    await profile(conn, "retrieval")
+    uid, srv = await document(conn)
+    await accept(conn, uid, srv)
+    await worked(api, "retrieval")
+    await added(conn, "retrieval", "wiki")
+    partial = await seen(api)
+
+    [offer] = await worked(api, "wiki", "skipped")
+    skipped = await seen(api)
+
+    assert offer["action"] == "write"
+    assert (skipped["readiness"], skipped["since"]) == ("partially_ready", partial["since"])
+
+
+async def test_documents_stored_with_the_earlier_values_show_the_new_ones_and_the_scan_records_them(
+    api, conn
+):
+    """An upgrade: the image before #333 stored `not_ready` for a Document with Canonical content
+    that no required projection, or not every one, serves. A response computes readiness when it
+    answers; the scan's first run records the new value, with its own time as `since` (§13)."""
+    await profile(conn, "retrieval", "wiki")
+    states_ = {}
+    for document_id in "ABCDE":
+        uid, srv = await document(conn, document_id)
+        if document_id != "A":  # A: no Canonical Revision
+            await accept(conn, uid, srv)
+        states_[document_id] = uid
+    await worked(api, "retrieval")  # B, C, D, E: retrieval serves them
+    async with api("wiki") as http:  # D and E: wiki too
+        tokens = [
+            o["token"]
+            for o in await offers(http)
+            if o["document_uid"] in (states_["D"], states_["E"])
+        ]
+        await http.post("/handoff/v1/confirmations", json={"tokens": tokens})
+        items = [{"token": t, "outcome": "done"} for t in tokens]
+        await http.post("/handoff/v1/reports", json={"items": items})
+    await finalized(conn, states_["E"])  # E: a newer Source Revision nobody serves yet
+    await conn.execute("DELETE FROM handoff_record WHERE document_uid = %s", (states_["B"],))
+    # As the earlier image stores them, a day ago: not_ready unless every projection serves.
+    await conn.execute(
+        "UPDATE document SET readiness = CASE document_id WHEN 'D' THEN 'ready'"
+        " WHEN 'E' THEN 'ready_stale' ELSE 'not_ready' END,"
+        " readiness_since = '2026-12-01T00:00:00Z'"
+    )
+    expected = {
+        "A": "not_ready", "B": "canonical_ready", "C": "partially_ready", "D": "ready",
+        "E": "ready_stale",
+    }  # fmt: skip
+
+    shown = {d: await seen(api, d) for d in "ABCDE"}
+    corrected, _ = await status.refresh_live(conn)
+    recorded = {d: await seen(api, d) for d in "ABCDE"}
+
+    assert {d: v["readiness"] for d, v in shown.items()} == expected
+    assert {v["since"] for v in shown.values()} == {"2026-12-01T00:00:00Z"}
+    assert corrected == 2  # B and C
+    assert await readinesses(conn) == sorted(expected.items())
+    for d, view in recorded.items():
+        assert view["readiness"] == expected[d]
+        moved = view["since"] > "2026-12-01T00:00:00Z"
+        assert moved == (d in "BC"), d

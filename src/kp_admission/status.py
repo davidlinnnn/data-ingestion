@@ -14,7 +14,10 @@ from kp_admission.reports import Pipeline, details
 from kp_admission.resources import source_and_key
 from kp_admission.shown import PLATFORM_FAILURE as PLATFORM_FAILURE
 
-Readiness = Literal["deleted", "withdrawn", "not_ready", "ready_stale", "ready"]
+Readiness = Literal[
+    "deleted", "deleting", "withdrawn", "not_ready", "canonical_ready", "partially_ready",
+    "ready_stale", "ready",
+]  # fmt: skip
 PAGE = 500  # Documents per page of a refresh fan-out
 
 _REQUEST = """
@@ -198,8 +201,8 @@ async def _rows(conn: AsyncConnection, tail: str, params: dict[str, Any]) -> lis
 
 
 _STORED = """
-SELECT d.tenant_id, d.source_id, d.deleted_at IS NOT NULL, d.latest_source_revision_id,
-       d.readiness
+SELECT d.tenant_id, d.source_id, d.deleted_at IS NOT NULL,
+       d.current_canonical_revision_id IS NOT NULL, d.latest_source_revision_id, d.readiness
 FROM document d WHERE d.document_uid = %s FOR UPDATE
 """
 
@@ -219,10 +222,10 @@ async def refresh(
             row = await (await conn.execute(_STORED, (uid,))).fetchone()
             if row is None:
                 continue
-            tenant_id, source_id, deleted, latest, stored = row
+            tenant_id, source_id, deleted, canonical, latest, stored = row
             required = await _required(conn, tenant_id, source_id)
             served = (await handoff.served(conn, [uid])).get(uid, {})
-            state = _readiness(deleted, required, served, latest)
+            state = _readiness(deleted, canonical, required, served, latest)
             if state != stored:
                 changed += 1
                 await conn.execute(
@@ -266,7 +269,8 @@ async def _documents(conn: AsyncConnection, source_id: str, after: str | None) -
 
 
 _LIVE = (
-    "SELECT document_uid, tenant_id, source_id, latest_source_revision_id, readiness"
+    "SELECT document_uid, tenant_id, source_id, current_canonical_revision_id,"
+    " latest_source_revision_id, readiness"
     " FROM document WHERE deleted_at IS NULL AND document_uid > %s ORDER BY document_uid LIMIT %s"
 )
 
@@ -288,7 +292,9 @@ async def refresh_live(conn: AsyncConnection) -> tuple[int, int]:
             if (key := (row["tenant_id"], row["source_id"])) not in required:
                 required[key] = await _required(conn, *key)
             serving = served.get(row["document_uid"], {})
-            given = _readiness(False, required[key], serving, row["latest_source_revision_id"])
+            canonical = row["current_canonical_revision_id"] is not None
+            latest = row["latest_source_revision_id"]
+            given = _readiness(False, canonical, required[key], serving, latest)
             if given != row["readiness"]:
                 differ.append(row["document_uid"])
         changed, also = await refresh(conn, differ, "scan")
@@ -297,15 +303,25 @@ async def refresh_live(conn: AsyncConnection) -> tuple[int, int]:
 
 
 def readiness(
-    deleted: bool, required: Sequence[str], serving: Mapping[str, str], latest: str | None
+    deleted: bool,
+    canonical: bool,
+    required: Sequence[str],
+    serving: Mapping[str, str],
+    latest: str | None,
 ) -> Readiness:
-    """§7.1, first match, given which Source Revision each projection serves. withdrawn has no
-    source in the pilot (#56). A Document with no required projection is not_ready: nothing
-    serves it."""
+    """§7.1, first match: `canonical` is whether the Document has a current Canonical Revision,
+    `serving` which Source Revision each projection serves. deleting is #334's, and withdrawn
+    has no source in the pilot (#56). A Document with no required projection is canonical_ready
+    once it has Canonical content."""
     if deleted:
         return "deleted"
-    if not required or any(p not in serving for p in required):
+    if not canonical:
         return "not_ready"
+    serving_now = [p for p in required if p in serving]
+    if not serving_now:
+        return "canonical_ready"
+    if len(serving_now) < len(required):
+        return "partially_ready"
     if any(serving[p] != latest for p in required):
         return "ready_stale"
     return "ready"
@@ -357,11 +373,15 @@ def _deadline(
 
 
 def _readiness(
-    deleted: bool, required: Sequence[str], served: Mapping[str, handoff.Served], latest: Any
+    deleted: bool,
+    canonical: bool,
+    required: Sequence[str],
+    served: Mapping[str, handoff.Served],
+    latest: Any,
 ) -> Readiness:
     """§7.1 over every required projection."""
     by_revision = {p: s.source_revision_id for p, s in served.items()}
-    return readiness(deleted, required, by_revision, latest)
+    return readiness(deleted, canonical, required, by_revision, latest)
 
 
 def _serving(
@@ -391,7 +411,8 @@ def _view(
     Attention carries canonical processing's items only: ADR-0017 removes it, and #332 shows a
     projection's problems on a request's rows."""
     latest = row["source_revision_id"]
-    state = _readiness(row["deleted_at"] is not None, required, served, latest)
+    content = row["current_canonical_revision_id"] is not None
+    state = _readiness(row["deleted_at"] is not None, content, required, served, latest)
     since = row["deleted_at"] or row["readiness_since"]
     return {
         "document_id": row["document_id"],

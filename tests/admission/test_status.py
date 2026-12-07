@@ -471,23 +471,28 @@ async def test_the_list_filters_and_pages_and_a_first_page_alone_misses_matches(
     assert bad.status_code == 400
 
 
+BOTH = ["retrieval", "llm-wiki"]
+
+
 @pytest.mark.parametrize(
-    ("deleted", "required", "serving", "expected"),
+    ("deleted", "canonical", "required", "serving", "expected"),
     [
-        (True, ["retrieval"], {"retrieval": "srv_2"}, "deleted"),
-        (False, [], {}, "not_ready"),
-        (False, ["retrieval", "llm-wiki"], {"retrieval": "srv_2"}, "not_ready"),
-        (
-            False,
-            ["retrieval", "llm-wiki"],
-            {"retrieval": "srv_2", "llm-wiki": "srv_1"},
-            "ready_stale",
-        ),
-        (False, ["retrieval"], {"retrieval": "srv_2", "graph": "srv_1"}, "ready"),
+        (True, True, ["retrieval"], {"retrieval": "srv_2"}, "deleted"),
+        (False, False, ["retrieval"], {}, "not_ready"),
+        (False, False, [], {}, "not_ready"),
+        (False, True, [], {}, "canonical_ready"),
+        (False, True, BOTH, {}, "canonical_ready"),
+        (False, True, BOTH, {"graph": "srv_2"}, "canonical_ready"),  # not required
+        (False, True, BOTH, {"retrieval": "srv_2"}, "partially_ready"),
+        (False, True, BOTH, {"llm-wiki": "srv_1"}, "partially_ready"),  # how many, not how new
+        (False, True, BOTH, {"retrieval": "srv_2", "llm-wiki": "srv_1"}, "ready_stale"),
+        (False, True, ["retrieval"], {"retrieval": "srv_2", "graph": "srv_1"}, "ready"),
     ],
 )
-def test_readiness_is_the_first_match_of_section_7_1(deleted, required, serving, expected):
-    assert status.readiness(deleted, required, serving, latest="srv_2") == expected
+def test_readiness_is_the_first_match_of_section_7_1(
+    deleted, canonical, required, serving, expected
+):
+    assert status.readiness(deleted, canonical, required, serving, latest="srv_2") == expected
 
 
 async def test_the_sender_and_the_receiver_agree_on_delivery_and_position(api, conn):
