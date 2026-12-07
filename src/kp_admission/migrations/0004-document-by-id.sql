@@ -12,11 +12,10 @@
 -- (85 MB). The time grows with the table. It first waits for every open transaction that
 -- writes document, and every later writer waits behind it. A writer that has already locked
 -- its Document row (SELECT ... FOR UPDATE takes ROW SHARE, which SHARE does not block) then
--- waits at its UPDATE or INSERT while holding that row lock, so the build and a writer can
--- form a cycle. Apply it with a lock_timeout below deadlock_timeout (1 s by default), so the
--- build gives up first: a failed build is retried, a failed write is a Source's error. CREATE
--- INDEX CONCURRENTLY is not used: a concurrent build that fails leaves an invalid index that
--- IF NOT EXISTS would then keep.
+-- waits at its UPDATE or INSERT while holding that row lock, and other writers of that row
+-- wait on it. Apply it with a lock_timeout well under a second (below deadlock_timeout, 1 s by
+-- default) and retry. CREATE INDEX CONCURRENTLY is not used: a concurrent build that fails
+-- leaves an invalid index that IF NOT EXISTS would then keep.
 
 CREATE INDEX IF NOT EXISTS document_by_id
     ON document (tenant_id, source_id, document_id, document_uid);

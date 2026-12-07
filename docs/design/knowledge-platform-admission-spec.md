@@ -2718,9 +2718,9 @@ declaration with a lower integer than the last applied is `409`
      open transactions that write `document`, and every later writer waits
      behind it. A writer that has locked its Document row (`FOR UPDATE` takes
      ROW SHARE, which SHARE does not block) then waits at its write holding
-     that row lock, so the Job sets a `lock_timeout` below `deadlock_timeout`
-     (1 s by default), so that a cycle fails the build, which is retried, not
-     a Source's write. It is not
+     that row lock, and other writers of that row wait on it, so the Job sets
+     a `lock_timeout` well under a second (below `deadlock_timeout`, 1 s by
+     default) and is retried. It is not
      built `CONCURRENTLY`: a concurrent build that fails leaves an invalid
      index that `IF NOT EXISTS` would then keep. After 0004 the image can be
      rolled back to the earlier image: its tests of the handoff, the
@@ -2751,8 +2751,9 @@ declaration with a lower integer than the last applied is `409`
   reverse holds: the earlier image's first recompute or scan records
   `not_ready` for those Documents, again with its own time. While both
   images run, the scan is one CronJob on one image, and the other image's
-  recomputes write their own values: after a report, a `set-profile`, and an
-  acceptance, where the earlier image records `not_ready`. So the stored
+  recomputes write their own values: after a projection's report, a
+  `set-profile`, and a finalization, where the earlier image records
+  `not_ready`. So the stored
   value and `since` of such a Document can alternate between the scan's and
   those recomputes' until one image is left; what each image answers is its
   own computation either way.
