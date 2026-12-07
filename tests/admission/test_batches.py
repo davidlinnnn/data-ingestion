@@ -167,6 +167,10 @@ async def processed(conn, request_id: str, outcome: str) -> None:
     assert await record_outcome(conn, request_id, "failed", error, None)
 
 
+def reasons_of(body: dict) -> list[str | None]:
+    return [i.get("error", {}).get("reason") for i in body["items"]]
+
+
 def of(body: dict, document_id: str) -> dict:
     return next(i for i in body["items"] if i["document_id"] == document_id)
 
@@ -601,8 +605,7 @@ async def test_malformed_items_are_rejected_one_by_one(platform, api, conn):
     ]
     async with api() as hr:
         declared = await hr.post("/v1/batches", json={"items": bad})
-    reasons = [i.get("error", {}).get("reason") for i in declared.json()["items"]]
-    assert reasons == [
+    assert reasons_of(declared.json()) == [
         "INVALID_ARGUMENT",
         "INVALID_ARGUMENT",
         "FILE_TOO_LARGE",
@@ -618,19 +621,16 @@ async def test_malformed_items_are_rejected_one_by_one(platform, api, conn):
     assert stored and stored[0]["files"][0]["sha256"] == digest("ok")  # lowercase in the key
 
 
-def reasons_of(body: dict) -> list[str | None]:
-    return [i.get("error", {}).get("reason") for i in body["items"]]
-
-
 async def test_a_title_over_1024_or_a_source_url_over_2048_characters_rejects_the_item(
     platform, api
 ):
     """§11 (#450): the limits are inclusive."""
+    prefix = "https://km.example/"
     items = [
         fresh("t1024") | {"title": "t" * 1024},
         fresh("t1025") | {"title": "t" * 1025},
-        fresh("u2048") | {"source_url": "https://km.example/" + "u" * (2048 - 19)},
-        fresh("u2049") | {"source_url": "https://km.example/" + "u" * (2049 - 19)},
+        fresh("u2048") | {"source_url": prefix + "u" * (2048 - len(prefix))},
+        fresh("u2049") | {"source_url": prefix + "u" * (2049 - len(prefix))},
     ]
     async with api() as hr:
         declared = await hr.post("/v1/batches", json={"items": items})
@@ -640,12 +640,18 @@ async def test_a_title_over_1024_or_a_source_url_over_2048_characters_rejects_th
 
 
 async def test_the_title_limit_counts_characters_not_bytes(platform, api):
-    """1024 CJK characters are 3072 bytes in UTF-8 and still within the limit (#450)."""
-    items = [fresh("zh1024") | {"title": "請" * 1024}, fresh("zh1025") | {"title": "請" * 1025}]
+    """1024 CJK characters are 3072 bytes in UTF-8, 1024 emoji 4096 bytes and 2048 UTF-16
+    units, and both are within the limit (#450)."""
+    items = [
+        fresh("zh1024") | {"title": "請" * 1024},
+        fresh("zh1025") | {"title": "請" * 1025},
+        fresh("emoji1024") | {"title": "😀" * 1024},
+        fresh("emoji1025") | {"title": "😀" * 1025},
+    ]
     async with api() as hr:
         declared = await hr.post("/v1/batches", json={"items": items})
 
-    assert reasons_of(declared.json()) == [None, "INVALID_ARGUMENT"]
+    assert reasons_of(declared.json()) == [None, "INVALID_ARGUMENT", None, "INVALID_ARGUMENT"]
 
 
 async def test_an_over_long_item_is_rejected_alone_and_the_others_are_declared(platform, api):
