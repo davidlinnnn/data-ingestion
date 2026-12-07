@@ -83,7 +83,7 @@ def test_retest_counts_differing_cells():
     b = {"state": "mapped", "panels": [{"grid": [["h", "x"], ["r", "2"]]}]}
     out = assess.retest({"B-1": a, "T": b, "B-2": a, "U": {"state": "no_valid_answer"}}, {"B-1": "T", "B-2": "U"})
     assert out["B-1"] == {"twin": "T", "comparable": True, "panels": [1, 1], "same_shape": True,
-                          "cells_differing": 1, "identical": False}  # fmt: skip
+                          "cells_differing": 1, "cells_digits_differing": 1, "identical": False}  # fmt: skip
     assert out["B-2"] == {"twin": "U", "comparable": False}
 
 

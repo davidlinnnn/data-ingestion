@@ -117,6 +117,7 @@
     ],
     "same_shape": true,
     "cells_differing": 3,
+    "cells_digits_differing": 0,
     "identical": false
    },
    "B-paper09-p17-table1": {
@@ -128,6 +129,7 @@
     ],
     "same_shape": true,
     "cells_differing": 0,
+    "cells_digits_differing": 0,
     "identical": true
    },
    "B-skillopt-p8-table0": {
@@ -139,6 +141,7 @@
     ],
     "same_shape": true,
     "cells_differing": 4,
+    "cells_digits_differing": 4,
     "identical": false
    },
    "B-skillopt-p8-table1": {
@@ -150,6 +153,7 @@
     ],
     "same_shape": true,
     "cells_differing": 0,
+    "cells_digits_differing": 0,
     "identical": true
    },
    "B-wikiskill-p13-table0": {
@@ -161,6 +165,7 @@
     ],
     "same_shape": true,
     "cells_differing": 0,
+    "cells_digits_differing": 0,
     "identical": true
    },
    "B-wikiskill-p22-table7": {
@@ -172,6 +177,7 @@
     ],
     "same_shape": true,
     "cells_differing": 8,
+    "cells_digits_differing": 0,
     "identical": false
    }
   },

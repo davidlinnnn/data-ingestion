@@ -361,8 +361,11 @@ def retest(records: dict[str, dict], twins: dict[str, str]) -> dict[str, dict]:
         shapes = [[len(row) for row in g] for g in gx] == [[len(row) for row in g] for g in gy]
         differing = (sum(a != b for g1, g2 in zip(gx, gy, strict=True) for r1, r2 in zip(g1, g2, strict=True)
                          for a, b in zip(r1, r2, strict=True)) if shapes else None)  # fmt: skip
+        digits = (sum(re.findall(r"\d+", a) != re.findall(r"\d+", b) for g1, g2 in zip(gx, gy, strict=True)
+                      for r1, r2 in zip(g1, g2, strict=True) for a, b in zip(r1, r2, strict=True))
+                  if shapes else None)  # fmt: skip
         out[b] = {"twin": t, "comparable": True, "panels": [len(gx), len(gy)], "same_shape": shapes,
-                  "cells_differing": differing, "identical": gx == gy}  # fmt: skip
+                  "cells_differing": differing, "cells_digits_differing": digits, "identical": gx == gy}  # fmt: skip
     return out
 
 
@@ -441,7 +444,7 @@ def selfcheck(out: Path, inventory: dict, excluded: list[str]) -> int:
     """Every packed table once, its images and material equal the inventory's hashes, nothing
     excluded is packed, and no pack's frame (paths, titles) or task text names the parser."""
     seen = Counter()
-    for pack in sorted((out / "packs").glob("*.md")):
+    for pack in sorted((out / "packs").glob("first-*.md")):  # later rounds repeat ids
         for line in pack.read_text().splitlines():
             if line.startswith("## "):
                 seen[line.split()[1]] += 1
@@ -488,18 +491,21 @@ def packs(archive: Path, r: Path, out: Path) -> None:
         material = json.loads((j298 / "tables" / f"{t['id']}.json").read_text())
         assert sha((j298 / "tables" / f"{t['id']}.json").read_bytes()) == inv298[t["id"]]["material_sha256"]
         material["markdown"] = rec["markdown"]
+        grid = Counter(" ".join(c.split()) for p in rec["panels"] for row in p["grid"] for c in row if c.strip())
+        rendered = sum((p82.markdown_cells(p["markdown"]) for p in rec["panels"]), Counter())
         (out / "tables" / f"{t['id']}.json").write_text(json.dumps(material, ensure_ascii=False, indent=1))
         rows.append({"id": t["id"], "kind": "table", "group_298": t["group"],
                      "grid_cells": sum(p["cells"] for p in rec["panels"]), "panels": len(rec["panels"]),
                      "status": results_[t["id"]]["status"], "form": "markdown",
-                     "markdown_sha256": sha(rec["markdown"].encode()),
+                     "markdown_sha256": sha(rec["markdown"].encode()), "markdown_matches_grid": rendered == grid,
                      "material_sha256": sha((out / "tables" / f"{t['id']}.json").read_bytes()),
                      "images": inv298[t["id"]]["images"]})  # fmt: skip
     inventory = {"source": "#242: #298's 55 decidable disputed tables, each crop's answer written back by B's "
                            "write-back; #298's images, text layer and caption",
                  "tables": rows, "excluded_not_delivered": excluded,
                  "counts": {"packed": len(rows), "excluded": len(excluded),
-                            "multi_panel": sum(t["panels"] > 1 for t in rows)}}  # fmt: skip
+                            "multi_panel": sum(t["panels"] > 1 for t in rows),
+                            "markdown_matches_grid": sum(t["markdown_matches_grid"] for t in rows)}}  # fmt: skip
     JUDGE_INVENTORY.write_text(json.dumps(inventory, indent=1) + "\n")
     p82.INVENTORY = JUDGE_INVENTORY
     for old in (out / "packs").glob("first-*.md"):
@@ -519,9 +525,12 @@ they name. Do not open any other file of the repository or of the archive.
 - Worksheets (templates; never edit them): {worksheets}
 - Per page, the delivery: `document.json` (the saved Core), `bindings.json` (per target: the
   panels' table refs, `semantic_provider` and `semantic_panels`, caption ownership) and
-  `document.md` (the rendered Markdown):
+  `document.md` (the rendered Markdown), beside `baseline.json` (the page before the write-back)
+  and the source PDF page:
 {pages}
-- Source crops, one per job (the job name is the file name): `{crops}`
+- Source crops, one per job (the job name is the file name): `{crops}`. The worksheets'
+  `registered_source_crop` and `source_image` paths name these same images (same sha256) at an
+  old location that no longer exists; read the crop here instead.
 
 Fill a copy of each worksheet under `{results}`, same file name, with every observation the
 rubric asks for. Then add to the copy a top-level `result`:
@@ -551,21 +560,33 @@ def bpack(archive: Path, r: Path, out: Path) -> None:
     (out / "crops").mkdir(exist_ok=True)
     (out / "results").mkdir(exist_ok=True)
     shutil.copyfile(evaluator / "rubric.md", out / "rubric.md")
-    names = []
+    jobs = {j["name"]: j for j in json.loads((archive / reparse.SOL).read_text())["jobs"]}
+    names, covered = [], []
     for f in sorted(evaluator.glob("*.json")):
         sheet = json.loads(f.read_text())
         if sheet.get("in_seven_call_round") is False:  # G1-T03: not attempted by the seven calls
             continue
         shutil.copyfile(f, out / "worksheets" / f.name)
         names.append(f.name)
+        covered += [sheet["job"]] if sheet.get("job") else [k for k in sheet if k in jobs]
+    assert sorted(covered) == sorted(jobs), f"the worksheets do not cover each job once: {covered}"
     pages = sorted(p.name for p in (r / "writeback" / "pages").iterdir())
+    pdfs = {}
     for page in pages:
         shutil.copytree(r / "writeback" / "pages" / page, out / "pages" / page, dirs_exist_ok=True)
-    for crop in sorted((r / "crops").glob("B-*.png")):
-        shutil.copyfile(crop, out / "crops" / f"{crop.stem.removeprefix('B-')}.png")
+        (job,) = {j["baseline"]: j for j in jobs.values() if j["page_name"] == page}.values()
+        shutil.copyfile(reparse.found(archive, job["baseline"]), out / "pages" / page / "baseline.json")
+        pdf = archive / reparse.CORPUS / job["source_path"].rsplit("/", 1)[1]
+        assert sha(pdf.read_bytes()) == job["source_sha256"], page
+        pdfs[page] = (pdf, job["physical_page"])
+    for name, job in jobs.items():
+        crop = (r / "crops" / f"B-{name}.png").read_bytes()
+        assert sha(crop) == job["image_sha256"], name
+        (out / "crops" / f"{name}.png").write_bytes(crop)
     task = B_TASK.format(rubric=out / "rubric.md",
                          worksheets=", ".join(f"`{out / 'worksheets' / n}`" for n in names),
-                         pages="\n".join(f"  - `{out / 'pages' / p}/`" for p in pages),
+                         pages="\n".join(f"  - `{out / 'pages' / p}/`, source page {pdfs[p][1]} of `{pdfs[p][0]}`"
+                                         for p in pages),
                          crops=out / "crops", results=out / "results")  # fmt: skip
     (out / "task.md").write_text(task)
     assert not any(w in (task + str(out)).lower() for w in LEAKS), "B's task names the parser"
