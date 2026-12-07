@@ -7,6 +7,7 @@ the stalls, the batch expiry) and `enforce`, the deletion judgment's CronJob fun
 docs/validation/335/capture.py prints it; tests/admission/test_guide_examples.py compares."""
 
 import hashlib
+import re
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
@@ -22,7 +23,7 @@ from kp_admission.authz import AllowAll
 from kp_admission.batches import Intake
 from kp_admission.dispatcher import dispatch_due
 from kp_admission.storage import FakeObjectStore
-from tests.admission.support import RETRIEVAL, candidate
+from tests.admission.support import RETRIEVAL, candidate, digest
 from tests.admission.test_batches import credential
 from tests.admission.test_status import PIPELINE, REJECTED, report, run_a
 
@@ -32,19 +33,33 @@ PIPELINES = {"canonical": PIPELINE, "retrieval": RETRIEVAL, "llm-wiki": LLM_WIKI
 # A projection's failure as its owner reports it: the Source can do nothing about it.
 WIKI_FAILED = {"domain": "llm-wiki", "reason": "SYNTHESIS_FAILED", "message": "model timeout",
                "retryable": True, "metadata": {"cause": "platform"}}  # fmt: skip
-# Captured, in the order the guide shows them.
-NAMES = (
-    "declare", "finalize", "request-queued", "request-row-failed", "request-failed",
-    "declare-unchanged", "batch-unchanged", "record", "status", "list", "request-stalled",
-    "delete", "delete-request-stalled", "status-deleting", "status-deleted", "request-cancelled",
-    "batch-expired", "all-rejected",
-)  # fmt: skip
+# Every capture with its HTTP status, in the order taken; the guide shows some of them.
+STATUS = {
+    "request-queued": 200, "request-row-failed": 200, "declare": 201, "finalize": 202,
+    "finalize-following": 202, "request-failed": 200, "declare-unchanged": 201,
+    "batch-unchanged": 200, "record": 200, "status": 200, "request-stalled": 200, "list": 200,
+    "delete": 202, "status-deleting": 200, "delete-request-stalled": 200, "status-deleted": 200,
+    "request-cancelled": 200, "batch-expired": 409, "all-rejected": 422,
+}  # fmt: skip
+ID = re.compile(r"\b(req|doc|srv|crv|bat)_[0-9a-f]{8,}")
+TIME = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z")
+TRACE = re.compile(r'"trace_id": "[0-9a-f]{32}"')
 
 Connect = Callable[[str], httpx.AsyncClient]
 
 
-def digest(token: str) -> str:
-    return hashlib.sha256(token.encode()).hexdigest()
+def normalised(text: str) -> str:
+    """`text` with each id numbered by first appearance, times and trace ids as placeholders:
+    the same on every run (docs/validation/335/responses.json)."""
+    seen: dict[str, str] = {}
+
+    def short(match: re.Match[str]) -> str:
+        kind = match.group(1)
+        n = sum(1 for k in seen.values() if k.startswith(kind))
+        return seen.setdefault(match.group(0), f"{kind}_{n + 1}")
+
+    text = ID.sub(short, text)
+    return TRACE.sub('"trace_id": "<trace_id>"', TIME.sub("<time>", text))
 
 
 def pdf(text: str) -> bytes:
@@ -165,16 +180,29 @@ async def capture(api: Connect, conn: AsyncConnection) -> dict[str, dict[str, An
     )
     await worked(api, "llm-wiki")
 
-    # Version 3 changes only the attachment, and canonical processing rejects it.
+    # Version 3 changes only the attachment, and canonical processing rejects it. A second batch
+    # declares the same content first and finalizes while that request is processing.
     flow3 = png("flow v2")
     changed = declared("assets/flow.png", "attachment", flow3, PNG)
     item3 = item | {"source_version": "3", "files": [item["files"][0], changed]}
     async with api("km") as km:
-        declaration, finalized = await submit(km, item3, {"assets/flow.png": flow3})
+        declaration = await km.post("/v1/batches", json={"items": [item3]})
+        following = await km.post("/v1/batches", json={"items": [item3]})
+        for batch in (declaration, following):
+            [upload] = batch.json()["items"][0]["uploads"]
+            assert (await km.put(upload["url"], content=flow3)).status_code == 204
+        finalized = await km.post(f"/v1/batches/{declaration.json()['batch_id']}/finalize")
         got["declare"], got["finalize"] = shown(declaration), shown(finalized)
     rejected_id = finalized.json()["items"][0]["request_id"]
     assert await dispatch_due(conn, run_a) == 1
-    await reported(api, report(rejected_id, 1, "prepare", "failed", error=REJECTED))
+    await reported(api, report(rejected_id, 1, "prepare", "running"))
+    async with api("km") as km:
+        late = await km.post(f"/v1/batches/{following.json()['batch_id']}/finalize")
+        got["finalize-following"] = shown(late)
+    # Its first finalize already shows the request it follows as processing (A1 of #335).
+    [follows] = late.json()["items"]
+    assert (follows["status"], follows["request_id"]) == ("processing", rejected_id), follows
+    await reported(api, report(rejected_id, 2, "prepare", "failed", error=REJECTED))
     async with api("km") as km:
         got["request-failed"] = shown(await km.get(f"/v1/requests/{rejected_id}"))
         # The same content again: settled, so unchanged, naming the request it follows (§6.4).
@@ -234,5 +262,6 @@ async def capture(api: Connect, conn: AsyncConnection) -> dict[str, dict[str, An
         got["batch-expired"] = shown(await km.post(f"/v1/batches/{batch_id}/finalize"))
         unknown = other | {"document_id": "hr:new", "resources": ["hr-unknown"]}
         got["all-rejected"] = shown(await km.post("/v1/batches", json={"items": [unknown]}))
-    assert set(got) == set(NAMES), set(NAMES) ^ set(got)
+    assert {name: g["status"] for name, g in got.items()} == STATUS
+    assert list(got) == list(STATUS)
     return got

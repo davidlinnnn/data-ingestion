@@ -390,6 +390,7 @@ curl -X POST https://kp.example/v1/batches \
 
 `declare.json`：
 
+<!-- request body -->
 ```json
 {
   "items": [
@@ -494,7 +495,7 @@ curl -X POST https://kp.example/v1/batches/bat_01J…/finalize \
   "batch_id": "bat_01J…", "state": "finalized",
   "items": [
     { "index": 0, "document_id": "hr:leave-policy", "document_uid": "doc_7f3…",
-      "status": "queued", "request_id": "req_01J…", "source_revision_id": "srv_3" }
+      "status": "queued", "request_id": "req_01K…", "source_revision_id": "srv_01K…" }
   ]
 }
 ```

@@ -13,7 +13,6 @@ placeholders so a rerun changes nothing.
 
 import asyncio
 import json
-import re
 import sys
 from pathlib import Path
 
@@ -24,23 +23,7 @@ from testcontainers.community.postgres import PostgresContainer
 sys.path.insert(0, str(Path(__file__).parents[3]))  # the test helpers build the scenario
 
 from kp_admission import SCHEMA  # noqa: E402
-from tests.admission.guide_examples import capture, platform  # noqa: E402
-
-ID = re.compile(r"\b(req|doc|srv|crv|bat)_[0-9a-f]{8,}")
-TIME = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z")
-TRACE = re.compile(r'"trace_id": "[0-9a-f]{32}"')
-
-
-def normalised(text: str) -> str:
-    seen: dict[str, str] = {}
-
-    def short(match: re.Match[str]) -> str:
-        kind = match.group(1)
-        n = sum(1 for k in seen.values() if k.startswith(kind))
-        return seen.setdefault(match.group(0), f"{kind}_{n + 1}")
-
-    text = ID.sub(short, text)
-    return TRACE.sub('"trace_id": "<trace_id>"', TIME.sub("<time>", text))
+from tests.admission.guide_examples import capture, normalised, platform  # noqa: E402
 
 
 async def run(dsn: str) -> dict:
