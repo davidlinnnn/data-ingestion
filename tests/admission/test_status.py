@@ -4,7 +4,7 @@ database. A fake start stands in for Temporal: it gives each dispatched request 
 `run-a`, and the tests send the reports that run would."""
 
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, get_args
 
 import httpx
 import psycopg
@@ -17,6 +17,7 @@ from kp_admission.adoption import CHECK_PREFIX
 from kp_admission.api import app
 from kp_admission.dispatcher import dispatch_due
 from kp_admission.reports import Pipeline
+from kp_admission.requests import record_outcome
 from kp_canonicalization.ports.status_reporter import HttpStatusReporter, Position
 from tests.admission.authz_fake import FakeAuthorizer
 from tests.admission.support import (
@@ -644,8 +645,21 @@ async def test_the_openapi_document_names_the_record_and_the_status(api):
         name = ok["schema"]["$ref"].rsplit("/", 1)[1]
         return set(document["components"]["schemas"][name]["properties"])
 
+    schemas = document["components"]["schemas"]
+    listed = document["paths"]["/v1/documents"]["get"]
+    [readiness] = [p for p in listed["parameters"] if p["name"] == "readiness"]
+    latest = schemas["Latest"]["properties"]
+
     assert fields("/v1/documents/{document_id}") == RECORD
     assert fields("/v1/documents/{document_id}/status") == STATUS
+    assert set(schemas["DocumentEntry"]["properties"]) == {
+        "document_id", "document_uid", "readiness", "since", "latest", "needs_source_action",
+        "metadata",
+    }  # fmt: skip
+    assert all(value in readiness["description"] for value in get_args(status.Readiness))
+    assert latest["state"]["enum"] == ["queued", "processing", "succeeded", "failed", "cancelled"]
+    assert latest["phase"]["anyOf"][0]["enum"] == ["canonical", "projections"]
+    assert latest["error"]["anyOf"][0] == {"$ref": "#/components/schemas/ErrorBlock"}
 
 
 async def test_a_list_page_costs_the_same_queries_whatever_its_size(api, conn, monkeypatch):
@@ -715,3 +729,20 @@ async def test_an_error_in_a_page_read_is_a_500_not_a_bad_page_token(api, conn, 
     assert response.status_code == 500
     assert REGISTRY.get_sample_value("kp_api_calls_total", counted) == before + 1
     assert bad.status_code == 400
+
+
+async def test_latest_repeats_an_error_with_fields_the_error_block_does_not_name(api, conn):
+    """A workflow's error block can carry more fields; `latest.error` repeats it as the
+    request route shows it (§5.6), so neither the status nor the list refuses it."""
+    uid, srv = await document(conn)
+    request_id = await dispatched(conn, uid, srv)
+    error = REJECTED | {"details": {"page": 3}}
+    assert await record_outcome(conn, request_id, "failed", error, datetime.now(UTC))
+    async with api() as source:
+        doc = await source.get("/v1/documents/A/status")
+        listed = await source.get("/v1/documents")
+        shown_error = (await source.get(f"/v1/requests/{request_id}")).json()["error"]
+
+    assert (doc.status_code, listed.status_code) == (200, 200)
+    assert doc.json()["latest"]["error"] == shown_error == error
+    assert listed.json()["documents"][0]["latest"]["error"] == error

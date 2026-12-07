@@ -74,6 +74,7 @@ from kp_admission import (
 )
 from kp_admission.authz import PAGE_SIZE, Action, Authorizer, Decision, Operation, Outcome, Ref
 from kp_admission.errors import ErrorStatus, Refused
+from kp_admission.registration import ErrorBlock
 from kp_admission.resources import Resource
 
 log = logging.getLogger(__name__)
@@ -262,6 +263,9 @@ class DocumentFields(BaseModel):
     metadata: dict[str, Any] | None
 
 
+READINESS = "One value or several separated by commas, of: " + ", ".join(get_args(status.Readiness))
+
+
 class DocumentRecord(BaseModel):
     """What the Source submitted, as it is now, with the one-word readiness (§5.6)."""
 
@@ -292,9 +296,9 @@ class Latest(BaseModel):
 
     source_version: str | None
     request_id: str
-    state: str
-    phase: str | None
-    error: dict[str, Any] | None
+    state: Literal["queued", "processing", "succeeded", "failed", "cancelled"]
+    phase: Literal["canonical", "projections"] | None
+    error: ErrorBlock | None
 
 
 class DocumentStatus(BaseModel):
@@ -762,8 +766,10 @@ def app(
     @v1.get("/documents/{document_id}/status", response_model=DocumentStatus)
     async def get_document_status(
         document_id: Annotated[str, Path(max_length=256)],
-    ) -> dict[str, Any]:
-        """The status of the generation get_document answers for (admission spec §5.6)."""
+    ) -> JSONResponse:
+        """The status of the generation get_document answers for (admission spec §5.6). The
+        answer is not validated against DocumentStatus: `latest.error` repeats a request's
+        error as the request route shows it, which a workflow may have given more fields."""
         source = _source("submit")
         async with pool.connection() as conn:
             found = await status.document_status(
@@ -771,7 +777,7 @@ def app(
             )
         if found is None:
             raise Refused(404, "NOT_FOUND", "NOT_FOUND", "The Source has no such document.")
-        return found
+        return JSONResponse(found)
 
     @v1.delete("/documents/{document_id}", status_code=202)
     async def delete_document(document_id: Annotated[str, Path(max_length=256)]) -> JSONResponse:
@@ -793,12 +799,12 @@ def app(
     @v1.get("/documents", response_model=DocumentList)
     async def list_documents_of_source(
         resource_id: str | None = None,
-        readiness: str | None = None,
+        readiness: Annotated[str | None, Query(description=READINESS)] = None,
         projection: str | None = None,
         needs_source_action: bool | None = None,
         page_size: Annotated[int, Query(ge=0)] = 0,
         page_token: str | None = None,
-    ) -> DocumentList:
+    ) -> JSONResponse:
         """The Source's Documents, deleted ones within retention included (admission spec §5.7),
         in AIP-158 pages: a page_size of 0 or above 1000 is 1000. The filters apply after paging,
         so a page may hold fewer entries, none even, with more to follow: read until
@@ -825,7 +831,8 @@ def app(
                 )
             except status.PageTokenError:
                 raise _invalid("page_token: not a token this list returned") from None
-        return DocumentList.model_validate({"documents": entries, "next_page_token": token})
+        # Not validated against DocumentList, for get_document_status's reason.
+        return JSONResponse({"documents": entries, "next_page_token": token})
 
     report = APIRouter(
         prefix="/report/v1",
