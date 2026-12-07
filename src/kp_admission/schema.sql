@@ -134,6 +134,8 @@ CREATE TABLE canonical_revision (
     -- Set by a purge (#267, #269); the reads then answer CONTENT_NOT_RETAINED (#268).
     purged_at          timestamptz
 );
+-- Whether a request's success formed a Canonical Revision: settling and the scan (#332).
+CREATE INDEX canonical_revision_by_request ON canonical_revision (request_id);
 
 -- Processing Profile versions withdrawn per main-file media type (#251, #57 B6): a success of
 -- one of them is not accepted. Written by declarative adoption (#261).

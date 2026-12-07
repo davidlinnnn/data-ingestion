@@ -220,7 +220,7 @@ async def test_0003_twice_leaves_todays_schema_and_gives_a_skip_its_own_error(po
             "UPDATE handoff_record SET last_error = coalesce(acknowledged_error, last_error);"
             " ALTER TABLE handoff_record DROP COLUMN last_end_at, DROP COLUMN acknowledged_at,"
             " DROP COLUMN acknowledged_error;"
-            " DROP INDEX request_unsettled, request_by_revision;"
+            " DROP INDEX request_unsettled, request_by_revision, canonical_revision_by_request;"
             " ALTER TABLE request DROP COLUMN final_state, DROP COLUMN final_at,"
             " DROP COLUMN projections"
         )

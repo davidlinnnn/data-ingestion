@@ -151,14 +151,12 @@ def _iso(at: datetime | None) -> str | None:
 
 # The Document's requests not shown final, locked after the Document (§3's order): `_SETTLE`
 # those waiting for projections (its predicate is index request_unsettled's), `_CANCEL` those
-# and the active ones. `formed`: its success formed a Canonical Revision, whose id the
-# acceptance makes from the request's (requests.record_outcome).
+# and the active ones. `formed`: its success formed a Canonical Revision (index
+# canonical_revision_by_request).
 _OPEN = """
 SELECT r.request_id, r.state, r.source_revision_id, r.projections, r.terminal_at,
        coalesce(s.projections, '{}') AS required,
-       EXISTS (SELECT 1 FROM canonical_revision c
-               WHERE c.canonical_revision_id = 'crv_' || regexp_replace(r.request_id, '^req_', ''))
-           AS formed
+       EXISTS (SELECT 1 FROM canonical_revision c WHERE c.request_id = r.request_id) AS formed
 FROM request r JOIN document d ON d.document_uid = r.document_uid
 LEFT JOIN source s ON s.tenant_id = d.tenant_id AND s.source_id = d.source_id
 WHERE r.document_uid = %s AND r.kind = 'process' AND r.final_state IS NULL AND {states}
