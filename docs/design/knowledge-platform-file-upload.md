@@ -305,7 +305,7 @@ sequenceDiagram
 1. finalize 的 transaction 寫入 request 與一筆 outbox。這時 request 是 `queued`。
 2. dispatcher 每秒取一次 outbox，用 `request_id` 當 workflow ID 啟動 Temporal workflow。Temporal 停機時 outbox 留著，dispatcher 不會結束，恢復後繼續。同時在處理中的 request 有上限（全部 1000、每個 Source 500，暫定值）；超過的留在 outbox 等，這時 request 也是 `queued`。
 3. processing worker 依序跑四個階段：`prepare`、`parse`、`enrich`、`finalize`，並向 `api` 回報進度。第一筆回報讓 request 變成 `processing`，`phase` 是 `canonical`。
-4. 最後一個階段回報成功、交出 Canonical 內容時，request 仍是 `processing`，`phase` 變成 `projections`：Canonical 內容從這時起讀得到，文件是 `canonical_ready`。任何階段回報失敗，request 是 `failed`，帶一個 error block；處理成功卻沒有形成 Canonical Revision 時也是 `failed`（`NO_CANONICAL_REVISION`）。
+4. 最後一個階段回報成功、交出 Canonical 內容時，request 仍是 `processing`，`phase` 變成 `projections`：Canonical 內容從這時起讀得到；還沒有任何讀取端提供這份文件時，文件是 `canonical_ready`。任何階段回報失敗，request 是 `failed`，帶一個 error block；處理成功卻沒有形成 Canonical Revision 時也是 `failed`（`NO_CANONICAL_REVISION`）。
 5. 平台把這一版交給 Source 要求的每個讀取端（projection，例如 Retrieval、LLM-Wiki），每個讀取端在 request 上有一列。讀取端寫入並 ack 之後，那一列是 `served`；它決定不寫這份文件時是 `skipped`。每一列都是這兩者之一時，request 結清，顯示 `succeeded`。讀取端回報 `failed` 時那一列是 `failed`，不算最後的答案：讀取端的團隊處理，平台之後再交。這個階段沒有時限。Source 沒有要求任何讀取端時，canonical processing 一成功，request 就是 `succeeded`。
 6. 回報沒送到時，reconciler（每 5 分鐘）向 Temporal 查 workflow 的結果，補記 canonical processing 的結束。所以 request 可能不經過 `phase: canonical`，直接從 `queued` 進入 `projections` 或結束。
 7. 文件在 request 顯示 `succeeded` 或 `failed` 之前被刪除時，request 顯示 `cancelled`，沒有錯誤。已經開始的處理照樣跑完，結果丟掉。
@@ -316,9 +316,9 @@ sequenceDiagram
 
 ## 5. 使用指南：給 Source 開發者
 
-本節寫現行的契約（規格 §4 到 §8），都已實作（第 7.3 節）。讀取端從平台的 handoff 拿文件、寫入、回報（規格 §7.4），文件的 `readiness` 讀它們的 handoff 紀錄。Source 要求的讀取端還沒部署或還沒寫入時，有 Canonical 內容的文件是 `canonical_ready`，request 停在 `processing`、`phase` 是 `projections`；只需要 Canonical 內容的呼叫方不必等它（第 5.2 節「之後：查詢」）。
+本節寫現行的契約（規格 §4 到 §8），實作狀態見第 7.3 節。讀取端從平台的 handoff 拿文件、寫入、回報（規格 §7.4），文件的 `readiness` 讀它們的 handoff 紀錄。Source 要求的讀取端還沒部署或還沒寫入時，有 Canonical 內容的文件是 `canonical_ready`，request 停在 `processing`、`phase` 是 `projections`；只需要 Canonical 內容的呼叫方不必等它（第 5.2 節「之後：查詢」）。
 
-JSON 範例是真正的路由回的（[驗證紀錄](../validation/335/README.md)），ID、時間與 `trace_id` 縮短或換過，省略的欄位在範例前寫明。範例裡的停滯（`PROGRESS_STALLED`、`DELETION_STALLED`）與 batch 過期，是把平台記下的時間往回調做出來的：Source 的呼叫造不出這些情況。
+JSON 範例是真正的路由回的（[驗證紀錄](../validation/335/README.md)），ID、時間與 `trace_id` 縮短或換過，省略的欄位在範例前寫明。範例裡的兩種停滯（`PROGRESS_STALLED`、`DELETION_STALLED`）是把平台記下的時間往回調做出來的，Source 的呼叫造不出這兩種情況；batch 過期的範例也是往回調時間，不是等滿 24 小時。
 
 ### Quick start：一份文件、一個 PDF
 
@@ -555,10 +555,11 @@ curl https://kp.example/v1/requests/req_01J… -H "Authorization: Bearer $KP_TOK
 | `failed` | `null` | 這一版沒有形成 Canonical 內容，原因在 `error` | 依下表 |
 | `cancelled` | `null` | 文件在這個 request 結束之前被刪除了。沒有 `error` | 結束，不要重新宣告：重新宣告會建立一份新的文件 |
 
-`failed` 的 request 不改變文件：文件維持原本的 Canonical 內容與讀取端提供的版本。依 `error` 處理：
+`failed` 的 request 不改變文件：文件維持原本的 Canonical 內容與讀取端提供的版本。依 `error` 處理，由上往下第一個符合的那一列：
 
 | `error` | 意思 | 接下來 |
 |---|---|---|
+| `reason` 是 `DOCUMENT_DELETED` | 文件在處理開始前被刪除了。只出現在平台升級到現在的版本之前就這樣結束的 request（規格 §13） | 結束，不要重新宣告：重新宣告會建立一份新的文件 |
 | `metadata.cause` 是 `source` | 這一版的內容無法處理，例如 PDF 有密碼 | 看 `error.reason` 與 `error.message`，修正檔案後重新宣告。`source_version` 可以沿用被拒的那一版，也可以用更大的 |
 | `reason` 是 `VERSION_WITHDRAWN` | 平台作廢了處理它的方法版本 | 不用做事，也不用重送。平台下一次掃描（5 分鐘內）用採用中的版本重跑 |
 | `reason` 是 `NO_CANONICAL_REVISION` | canonical processing 回報成功，卻沒有形成 Canonical Revision | 不用做事，也不用重送。平台的掃描會重跑：方法版本作廢的立刻重跑，其他的在平台每次採用新的方法版本時重跑一次（規格 §5.5） |
@@ -1294,7 +1295,7 @@ credential 本身可以是任意字串，平台只保存它的 SHA-256；建議�
 | 上傳一直回 `503` | storage 連不到，或憑證少了 `s3:PutObject`、`s3:AbortMultipartUpload` |
 | finalize 一直回 `503` | storage 連不到，或憑證少了 `s3:ListBucket` |
 | request 一直是 `queued` | dispatcher 沒在跑、連不到 Temporal，或沒有 worker 在輪詢那個 task queue |
-| request 不經過 `processing`，幾分鐘後直接變成 `succeeded` 或 `failed` | 回報沒送到，結果是 reconciler 補記的。檢查 `KP_PIPELINES`、worker 的 `KP_ADMISSION_URL` 與 `KP_ADMISSION_TOKEN`；`kp_api_calls_total{operation="report_status"}` 的 `401` 會增加 |
+| request 不經過 `phase: canonical`，幾分鐘後直接進入 `phase: projections`，或變成 `succeeded`、`failed` | 回報沒送到，結果是 reconciler 補記的。檢查 `KP_PIPELINES`、worker 的 `KP_ADMISSION_URL` 與 `KP_ADMISSION_TOKEN`；`kp_api_calls_total{operation="report_status"}` 的 `401` 會增加 |
 | `readiness` 一直是 `canonical_ready`，request 停在 `phase: projections` | 讀取端還沒部署或還沒開始拿文件時是正常的結果：讀取端不呼叫 `take` 時，列一直是 `waiting`，沒有錯誤（規格 §7.2）。讀取端在跑卻還是這樣：檢查讀取端在 `KP_PIPELINES` 的 `track` 和 `set-profile` 用的名稱相同；credential 不在 `KP_PIPELINES` 時它的回報都是 `401`（`kp_api_calls_total` 看得到）（第 6.8 節） |
 
 ### 6.10 pilot 自建的 PostgreSQL 與 MinIO

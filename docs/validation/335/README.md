@@ -26,8 +26,9 @@ The Source and the projections call the routes, and canonical processing reports
   through their functions as the CronJob and the command do;
 - the dispatcher's start, with a fake Temporal starter;
 - backdated times: the failure backoff before `llm-wiki` is offered again, the dispatch time past
-  `start_deadline_s` (`PROGRESS_STALLED`), the deletion time past its 10-minute target
-  (`DELETION_STALLED`), the batch's `expires_at`. A Source cannot cause any of them;
+  `start_deadline_s` (`PROGRESS_STALLED`) and the deletion time past its 10-minute target
+  (`DELETION_STALLED`), neither of which a Source can cause; and the batch's `expires_at`,
+  backdated instead of waiting 24 hours;
 - `deletion.enforce`, the function the `kp-admission enforce` CronJob runs.
 
 [`tests/admission/test_guide_examples.py`](../../../tests/admission/test_guide_examples.py) runs
