@@ -1,5 +1,5 @@
 """Status (#97, admission spec §5.5–§5.7, §7, §7.3): canonical processing's status reports, the
-request and Document queries, readiness and attention, over the platform API with a real
+request and Document queries, readiness and a Document's `latest`, over the platform API with a real
 database. A fake start stands in for Temporal: it gives each dispatched request the run ID
 `run-a`, and the tests send the reports that run would."""
 
@@ -655,14 +655,7 @@ async def test_a_list_page_costs_the_same_queries_whatever_its_size(api, conn, m
     )
     for document_id in "ABCDE":  # each waits for both projections: rows to read
         await accept(conn, *await document(conn, document_id))
-    executed = []
-    real = psycopg.AsyncCursor.execute
-
-    async def counted(self, query, *args, **kwargs):
-        executed.append(query)
-        return await real(self, query, *args, **kwargs)
-
-    monkeypatch.setattr(psycopg.AsyncCursor, "execute", counted)
+    executed = counting(monkeypatch)
     counts = {}
     async with api() as source:
         for size in (1, 5):
@@ -671,7 +664,36 @@ async def test_a_list_page_costs_the_same_queries_whatever_its_size(api, conn, m
             assert [d["latest"]["phase"] for d in page["documents"]] == ["projections"] * size
             counts[size] = len(executed)
 
-    assert counts[1] == counts[5]
+    assert 0 < counts[1] == counts[5] <= 7
+
+
+def counting(monkeypatch) -> list[str]:
+    """The statements every cursor executes from now on, in order."""
+    executed: list[str] = []
+    real = psycopg.AsyncCursor.execute
+
+    async def counted(self, query, *args, **kwargs):
+        executed.append(query)
+        return await real(self, query, *args, **kwargs)
+
+    monkeypatch.setattr(psycopg.AsyncCursor, "execute", counted)
+    return executed
+
+
+async def test_the_record_reads_only_the_document_its_profile_and_what_is_served(
+    api, conn, monkeypatch
+):
+    """§5.6: the record has readiness and no `latest`, so it reads no request rows."""
+    await knowledge_profile.set_profile(
+        conn, tenant_id="t1", source_id="s1", projections=["retrieval"]
+    )
+    await accept(conn, *await document(conn))  # its request waits for retrieval: rows to read
+    executed = counting(monkeypatch)
+    async with api() as source:
+        record = (await source.get("/v1/documents/A")).json()
+
+    assert record["readiness"] == "canonical_ready"
+    assert 0 < len(executed) <= 3
 
 
 async def test_an_error_in_a_page_read_is_a_500_not_a_bad_page_token(api, conn, monkeypatch):

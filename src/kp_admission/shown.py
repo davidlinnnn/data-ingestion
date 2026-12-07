@@ -36,15 +36,14 @@ Point = Literal["canonical_end", "recompute", "scan", "deletion"]
 async def requests(
     conn: AsyncConnection,
     stored: Sequence[Mapping[str, Any]],
-    deadlines: Sequence[datetime | None],
     now: datetime,
 ) -> list[dict[str, Any]]:
     """What a Source is shown of each stored process request (§5.5): its `state`, `phase`,
     `terminal_at`, `projections` and `error`, the rows of all of them read at once
     (handoff.rows). Each of `stored` holds the request's columns `state`, `error`,
     `terminal_at`, `final_state`, `final_at`, `projections`, `document_uid` and
-    `source_revision_id`, and `required`, the projections its Source's profile names. Its
-    deadline is canonical processing's (§7.2): an active request past it shows
+    `source_revision_id`, `required`, the projections its Source's profile names, and
+    `deadline`, canonical processing's (§7.2): an active request past it shows
     PROGRESS_STALLED."""
     phases = [state(s["state"], s["final_state"], s["projections"] is not None) for s in stored]
     waiting = [s for s, (_, phase) in zip(stored, phases, strict=True) if phase == "projections"]
@@ -62,8 +61,9 @@ async def requests(
     )
     rows = iter(facts)
     shown = []
-    for s, (shown_state, phase), deadline in zip(stored, phases, deadlines, strict=True):
+    for s, (shown_state, phase) in zip(stored, phases, strict=True):
         recorded, final_at, final_state = s["projections"], s["final_at"], s["final_state"]
+        deadline = s["deadline"]
         if phase == "projections":
             projections = [_row(f) for f in next(rows)]
         else:
