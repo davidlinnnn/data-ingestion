@@ -12,6 +12,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
+from temporalio import activity
 from temporalio.client import Client
 from temporalio.worker import Worker
 
@@ -36,7 +37,7 @@ from examples.per_resource import Entry as WikiEntry
 from kp_sdk import PlatformError
 from kp_sdk.fake_platform import FakePlatform, Row
 from kp_sdk.handoff import Answer, Confirmation, Kind, Refused, Work
-from tests.handoff_sides import RETRY, WAIT, WINDOW, Clock
+from tests.handoff_sides import RETRY, WAIT, WINDOW, ApiSource, Clock
 
 pytestmark = pytest.mark.network
 LIMIT = 60  # seconds for any workflow to finish: a stuck workflow task hangs, not fails
@@ -601,3 +602,84 @@ async def test_a_run_that_changes_again_while_it_renders_is_left_to_the_next_run
     monkeypatch.setattr(examples.per_resource, "render", rendering)
     await WikiActivities(fake, wiki).generate("r1", batch)
     assert wiki.pages == {} and fake.status("d1", "r1") == Row("failed", reason="RUN_CHANGED")
+
+
+# The key replaced after a take (§7.4 Offers): every call with a token answers `400`.
+
+
+def counted(handoff, monkeypatch) -> list[str]:
+    """The token calls made through `handoff`, by name."""
+    calls: list[str] = []
+    for name in ("working", "confirm", "done", "skipped", "failed"):
+        call = getattr(handoff, name)
+
+        async def counting(*args, _call=call, _name=name, **kwargs):
+            calls.append(_name)
+            return await _call(*args, **kwargs)
+
+        monkeypatch.setattr(handoff, name, counting)
+    return calls
+
+
+class KeyReplacedIndex(IndexActivities):
+    def __init__(self, handoff, index: Index, replace) -> None:
+        super().__init__(handoff, index)
+        self.replace = replace
+
+    @activity.defn(name="take")
+    async def take(self) -> list[Work]:
+        works = await super().take()
+        if works and self.replace:
+            await self.replace()
+            self.replace = None
+        return works
+
+
+class KeyReplacedWiki(WikiActivities):
+    def __init__(self, handoff, wiki: Wiki, replace) -> None:
+        super().__init__(handoff, wiki)
+        self.replace = replace
+
+    @activity.defn(name="take")
+    async def take(self) -> list[Work]:
+        works = await super().take()
+        if works and self.replace:
+            await self.replace()
+            self.replace = None
+        return works
+
+
+async def test_after_a_key_change_the_per_document_run_lets_the_work_go_and_it_comes_back(
+    client, handoff, source, clock, monkeypatch
+):
+    """`give_up` is best effort: when its `failed` is refused too, the run carries on, the
+    offer ends as silence at its due time, and the work is offered again (§7.4 Silence)."""
+    if not isinstance(source, ApiSource):
+        pytest.skip("the fake signs no token: a key change is driven on the api side only")
+    await source.publish("d1", "r1", "crv-1", b"one")
+    index = Index()
+    calls = counted(handoff, monkeypatch)
+    await index_documents(client, KeyReplacedIndex(handoff, index, source.replace_key))
+    assert calls == ["confirm"] * 3 + ["failed"] * 3  # Temporal's three attempts each
+    assert index.entries == {} and await handoff.take() == []
+    clock.now += WAIT + RETRY
+    await index_documents(client, IndexActivities(handoff, index))
+    assert index.entries["d1"].vector == embed("one")
+    assert await handoff.take() == []
+
+
+async def test_after_a_key_change_the_resource_run_lets_the_work_go_and_it_comes_back(
+    client, handoff, source, clock, monkeypatch
+):
+    if not isinstance(source, ApiSource):
+        pytest.skip("the fake signs no token: a key change is driven on the api side only")
+    await source.publish("d1", "r1", "crv-1", b"d1 first")
+    wiki = Wiki()
+    calls = counted(handoff, monkeypatch)
+    await generate_wiki(client, KeyReplacedWiki(handoff, wiki, source.replace_key), BATCHINGS[1])
+    assert calls == ["working"] * 3 + ["failed"] * 3  # Temporal's three attempts each
+    assert wiki.pages == {} and await handoff.take() == []
+    clock.now += WAIT + RETRY
+    await generate_wiki(client, WikiActivities(handoff, wiki), BATCHINGS[1])
+    assert wiki.pages[("r1", "overview")] == "d1 first"
+    assert await handoff.take() == []

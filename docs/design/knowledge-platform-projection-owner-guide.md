@@ -320,9 +320,10 @@ created, and is backed up and restored with it; v1 does not rotate it」（§7.4
 平台維運用一次性的 Job 換掉，pod 不重啟，因為每次呼叫都讀金鑰；之前發出的每個 token 從此整個呼叫 `400`，和
 簽章不符的 token 一樣。owner 丟掉那些工作再 `take`：它持有交付的紀錄，在那份交付的 due time 或 write window
 過去之後再交，「and that expiry counts as a failure in a row」。還原到換金鑰之前的備份會帶回舊金鑰，平台維運
-再換一次。兩個範例不這樣做：`confirm` 得到 `400` 時 activity 失敗，Temporal 重試用完後 `give_up` 的 `failed`
-也得到 `400`，而 `give_up` 沒有設 retry policy，Temporal 預設的重試沒有次數上限，那個 workflow 就停在那裡；
-用範例的團隊在金鑰換掉之後要結束那個 workflow 再啟動一個新的。
+再換一次。兩個範例就是這樣做：token 呼叫得到 `400` 時 activity 失敗，Temporal 重試三次之後 `give_up` 回報
+`failed`；`give_up` 只是盡力而為，它也重試三次，還是失敗（`failed` 同樣得到 `400`）時 workflow 放掉那份工作、
+接著拉下一批。沒有回報送到平台，那份交付到 due time 以沉默結束，之後再交（§7.4 Silence）；不用手動結束
+任何 workflow。任何一個被拒的 `failed`（例如 `400`）都照這樣處理。
 
 **退役**（平台維運宣告：值 `KP_HANDOFF_DECLARATIONS` 的 `retire`）：
 

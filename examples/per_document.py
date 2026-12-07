@@ -175,8 +175,12 @@ class IndexDocuments:
             )
         except ActivityError as error:  # Temporal's retries are spent; the platform takes over
             details = error.cause.details if isinstance(error.cause, ApplicationError) else ()
-            await workflow.execute_activity_method(
-                IndexActivities.give_up,
-                args=[work, details[0] if details else "STEP_FAILED"],  # a failed read's reason
-                start_to_close_timeout=self.step,
-            )
+            try:
+                await workflow.execute_activity_method(
+                    IndexActivities.give_up,
+                    args=[work, details[0] if details else "STEP_FAILED"],  # a failed read's reason
+                    start_to_close_timeout=self.step,
+                    retry_policy=RetryPolicy(maximum_attempts=3),
+                )
+            except ActivityError:  # no report: the offer ends as silence and is offered again
+                pass

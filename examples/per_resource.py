@@ -282,8 +282,12 @@ class GenerateWiki:
                 retry_policy=RetryPolicy(maximum_attempts=3),
             )
         except ActivityError:  # Temporal's retries are spent; the platform takes over
-            await workflow.execute_activity_method(
-                WikiActivities.give_up,
-                args=[works, "STEP_FAILED"],
-                start_to_close_timeout=self.step,
-            )
+            try:
+                await workflow.execute_activity_method(
+                    WikiActivities.give_up,
+                    args=[works, "STEP_FAILED"],
+                    start_to_close_timeout=self.step,
+                    retry_policy=RetryPolicy(maximum_attempts=3),
+                )
+            except ActivityError:  # no report: the offers end as silence and are offered again
+                pass
