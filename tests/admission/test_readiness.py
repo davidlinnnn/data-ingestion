@@ -509,3 +509,33 @@ async def test_documents_stored_with_the_earlier_values_show_the_new_ones_and_th
         assert view["readiness"] == expected[d]
         moved = view["since"] > "2026-12-01T00:00:00Z"
         assert moved == (d in "BC"), d
+
+
+@pytest.mark.parametrize("projections", [(), ("retrieval",), ("retrieval", "wiki")])
+async def test_the_first_acceptance_records_canonical_ready_and_the_scan_corrects_nothing(
+    api, conn, projections
+):
+    """§7.4 Readiness changes: the acceptance's own transaction records it, since nothing can
+    serve a Document before its first Canonical Revision."""
+    await profile(conn, *projections)
+    uid, srv = await document(conn)
+    created = await seen(api)
+
+    await accept(conn, uid, srv)
+    accepted = await seen(api)
+    corrected, _ = await status.refresh_live(conn)
+
+    assert (accepted["readiness"], corrected) == ("canonical_ready", 0)
+    assert accepted["since"] > created["since"]
+    assert await readinesses(conn) == [("A", "canonical_ready")]
+
+
+async def test_a_later_acceptance_leaves_readiness_and_since(api, conn):
+    uid, srv = await document(conn)
+    await accept(conn, uid, srv)
+    first = await seen(api)
+
+    await accept(conn, uid, await finalized(conn, uid))
+    second = await seen(api)
+
+    assert (second["readiness"], second["since"]) == ("canonical_ready", first["since"])

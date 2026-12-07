@@ -102,11 +102,17 @@ VALUES (%(crv)s, %(tenant_id)s, %(uid)s, %(srv)s, %(request_id)s, %(adopted_vers
         %(adoption_sequence)s, %(ref)s, %(sha256)s, %(size)s)
 """
 
+# The first current Canonical Revision makes the Document canonical_ready (§7.1, §7.4): its only
+# possible readiness then, since nothing can serve a Document before it has one.
 _CURRENT = """
 UPDATE document SET current_source_revision_id = %(srv)s, current_canonical_revision_id = %(crv)s,
                     current_source_revision_sequence = %(sequence)s,
                     current_adoption_sequence = %(adoption_sequence)s,
-                    current_adopted_version = %(adopted_version)s
+                    current_adopted_version = %(adopted_version)s,
+                    readiness = CASE WHEN current_canonical_revision_id IS NULL
+                                     THEN 'canonical_ready' ELSE readiness END,
+                    readiness_since = CASE WHEN current_canonical_revision_id IS NULL
+                                           THEN now() ELSE readiness_since END
 WHERE document_uid = %(uid)s
 """
 
@@ -179,7 +185,8 @@ async def record_outcome(
     A success with `candidate` is Canonical Acceptance (§3), unless the Document is deleted, the
     candidate's ref is not the revision's own key, or the request's version is withdrawn for its
     media type: the Canonical Revision is recorded, its
-    Source Revision becomes accepted, and it becomes the Document's current one, with a
+    Source Revision becomes accepted, and it becomes the Document's current one (the first one
+    records the readiness canonical_ready and its since), with a
     current_revision_changed event and its handoff records raised (§7.4; `bulk` for a platform
     refresh), when it is of a newer Source Revision or, of the same one, under a higher adoption
     sequence. A success also records the projections the Source requires, and settles the
