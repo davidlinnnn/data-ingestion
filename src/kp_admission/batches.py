@@ -31,7 +31,7 @@ from kp_admission.authz import Authorizer, Decision, Ref
 from kp_admission.errors import Refused
 from kp_admission.requests import create_process_request
 from kp_admission.resources import resource_id
-from kp_admission.status import refresh
+from kp_admission.status import NEWEST, refresh
 from kp_admission.storage import ObjectStore, StorageUnavailable, source_key
 
 MAX_ITEMS = 50  # per declaration (§11, provisional)
@@ -649,14 +649,7 @@ async def _same_content(
         return _Outcome("queued", request_id=request_id, source_revision_id=srv)
     # Rerunning it could only end as before: the resend costs no token (#98).
     settled = latest["outcome"] == "rejected" or (latest["outcome"] == "failed" and bool(failed))
-    newest = await (
-        await conn.execute(
-            "SELECT request_id FROM request WHERE document_uid = %s AND source_revision_id = %s"
-            " AND kind = 'process' AND initiator <> 'platform'"
-            " ORDER BY created_at DESC, request_id DESC LIMIT 1",
-            (document.uid, srv),
-        )
-    ).fetchone()
+    newest = await (await conn.execute(NEWEST, (srv,))).fetchone()
     return _Outcome(
         "unchanged", request_id=newest[0] if newest else None, source_revision_id=srv, free=settled
     )

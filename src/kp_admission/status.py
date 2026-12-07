@@ -74,24 +74,30 @@ async def request(
     return {k: _json(v) for k, v in row.items()}
 
 
-# The latest Source Revision and its newest request that is not a platform refresh, which never
-# affects readiness or attention (§7.2).
-_DOCUMENTS = """
+# A Source Revision's newest process request that is not a platform refresh, which never affects
+# readiness or attention (§7.2): the one a Document and an unchanged batch item show.
+NEWEST = """
+SELECT request_id, state, error, terminal_at, reported_at FROM request
+WHERE source_revision_id = %s AND kind = 'process' AND initiator <> 'platform'
+ORDER BY created_at DESC, request_id DESC LIMIT 1
+"""
+
+# The latest Source Revision and its newest request (NEWEST).
+_DOCUMENTS = (
+    """
 SELECT d.document_uid, d.document_id, d.resource_id, d.title, d.source_url, d.metadata,
        d.deleted_at, d.readiness_since, d.current_canonical_revision_id,
        d.current_adopted_version, s.source_revision_id, s.source_version, s.outcome,
        r.request_id, r.state, r.error, r.terminal_at, r.reported_at, o.dispatched_at
 FROM document d
 LEFT JOIN source_revision s ON s.source_revision_id = d.latest_source_revision_id
-LEFT JOIN LATERAL (
-    SELECT request_id, state, error, terminal_at, reported_at FROM request
-    WHERE document_uid = d.document_uid AND source_revision_id = s.source_revision_id
-      AND kind = 'process' AND initiator <> 'platform'
-    ORDER BY created_at DESC, request_id DESC LIMIT 1
-) r ON true
+LEFT JOIN LATERAL ("""
+    + NEWEST.replace("%s", "s.source_revision_id")
+    + """) r ON true
 LEFT JOIN outbox o ON o.request_id = r.request_id
 WHERE d.tenant_id = %(tenant_id)s AND d.source_id = %(source_id)s AND {tail}
 """
+)
 
 
 async def document(

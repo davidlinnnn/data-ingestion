@@ -708,6 +708,10 @@ C2 = C1 | {"source_version": "2", "title": "Renamed", "metadata": {"km_folder": 
 
 async def test_a_higher_version_of_processed_content_is_unchanged_and_recorded(seeded, api, conn):
     async with api() as hr:
+        seen = (await hr.get("/v1/documents/C")).json()
+        srv = seen["latest"]["source_revision_id"]
+        refresh, _ = await request(conn, seen["document_uid"], srv, initiator="platform")
+        await record_outcome(conn, refresh, "failed", {"reason": "X"}, datetime.now(UTC))
         before = (await hr.get("/v1/documents/C")).json()
         current = await current_revision(conn, before["document_uid"])
         declared = await hr.post("/v1/batches", json={"items": [C2]})
@@ -716,7 +720,9 @@ async def test_a_higher_version_of_processed_content_is_unchanged_and_recorded(s
 
     entry = of(declared.json(), "C")
     assert entry["status"] == "unchanged" and "uploads" not in entry
-    assert entry["request_id"] == before["latest"]["request_id"]  # #332, §6.4
+    # #332, §6.4: the newest request a Document shows, which a platform refresh never is (§7.2)
+    assert entry["request_id"] == before["latest"]["request_id"] == seen["latest"]["request_id"]
+    assert refresh != seen["latest"]["request_id"]
     assert declared.json()["state"] == "finalized"
     assert after["latest"] == before["latest"] | {"source_version": "2"}
     assert (after["title"], after["metadata"]) == ("Renamed", {"km_folder": "HR"})
