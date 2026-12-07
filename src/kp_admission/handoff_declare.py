@@ -192,9 +192,10 @@ def _log(declared: Declared) -> None:
 # as reset, possibly held and owed, with the kind and owed-since its rewrite will give it. The
 # same rule as kp_admission.handoff._rewrite and handoff.holders: a change to one is a change to
 # all three.
-_RECORDS = """
+_COLUMNS = ", ".join(f"r.{c}" for c in handoff.RECORD_COLUMNS)
+_RECORDS = f"""
 WITH r AS (
-    SELECT r.*, r.generation <> p.generation AS stale,
+    SELECT {_COLUMNS}, r.generation <> p.generation AS stale,
            CASE WHEN r.generation = p.generation THEN r.kind
                 WHEN r.target_canonical_revision_id IS NULL THEN 'removal'
                 WHEN r.owed_since IS NOT NULL AND r.kind IN ('update', 'redo') THEN r.kind

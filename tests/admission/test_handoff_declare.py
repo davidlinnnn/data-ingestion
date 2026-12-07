@@ -799,3 +799,28 @@ async def test_redo_pending_is_a_gauge(conn):
     await redone(conn, now)
     await exported(conn, now)  # measured before the run's walks: the walk above has run
     assert gauge("kp_handoff_redo_pending") == 1
+
+
+async def round_of_calls(conn, i: int, now: datetime) -> None:
+    """Every read of a record once: an acceptance, a take and its reports after a reset, a Redo's
+    walk, its offer taken and acknowledged, the summary."""
+    uid, srv = await document(conn)
+    await accept(conn, uid, srv)
+    await reset(conn, i, now)
+    for offer in await take(conn, now, 1000):
+        await acknowledged(conn, offer, now)
+    await redone(conn, now, i)
+    for offer in await take(conn, now, 1000):
+        await acknowledged(conn, offer, now)
+    assert (await summary(conn, now)).redo_pending == 0
+
+
+async def test_a_column_added_while_statements_are_prepared_fails_no_call(conn, dsn):
+    """psycopg prepares a statement after its fifth run; a migration that adds a column to
+    `handoff_record` must not break a prepared read of it on a connection already open (#433)."""
+    now = datetime.now(UTC)
+    for i in range(1, 8):
+        await round_of_calls(conn, i, now + seconds(i))
+    async with await psycopg.AsyncConnection.connect(dsn, autocommit=True) as other:
+        await other.execute("ALTER TABLE handoff_record ADD COLUMN added_later bigint")
+    await round_of_calls(conn, 8, now + seconds(8))

@@ -123,6 +123,11 @@ _SAVED = (
     "failures", "last_end", "last_end_canonical_revision_id", "last_error", "stalled_at", "stage",
     "progress", "profile_mark", "redo_mark", "redo_seq",
 )  # fmt: skip
+# Every read names its columns: a statement psycopg has prepared (after five runs) that reads
+# `*` fails once per connection when a migration adds a column (#433).
+RECORD_COLUMNS = ("record_id", "projection", "document_uid", "resource_id", "tenant_id",
+                  "created_at", *_SAVED)  # fmt: skip
+_SELECT = f"SELECT {', '.join(RECORD_COLUMNS)} FROM handoff_record"
 _UPDATE = (
     f"UPDATE handoff_record SET {', '.join(f'{c} = %({c})s' for c in _SAVED)}"
     " WHERE record_id = %(record_id)s"
@@ -301,7 +306,7 @@ async def raise_document(
     assert document
     records = await (
         await cursor.execute(
-            "SELECT * FROM handoff_record WHERE document_uid = %s"
+            f"{_SELECT} WHERE document_uid = %s"
             " ORDER BY projection, document_uid, resource_id FOR UPDATE",
             (document_uid,),
         )
@@ -344,7 +349,7 @@ async def redo_document(
     cursor = conn.cursor(row_factory=dict_row)
     records = await (
         await cursor.execute(
-            "SELECT * FROM handoff_record WHERE projection = %s AND document_uid = %s"
+            f"{_SELECT} WHERE projection = %s AND document_uid = %s"
             " ORDER BY document_uid, resource_id FOR UPDATE",
             (projection, document_uid),
         )
@@ -437,7 +442,7 @@ async def _lock(
     cursor = conn.cursor(row_factory=dict_row)
     rows = await (
         await cursor.execute(
-            "SELECT * FROM handoff_record WHERE projection = %s AND record_id = ANY(%s)"
+            f"{_SELECT} WHERE projection = %s AND record_id = ANY(%s)"
             " ORDER BY document_uid, resource_id FOR UPDATE",
             (projection, sorted({t.record_id for t in tokens})),
         )
@@ -466,8 +471,8 @@ async def _save_changed(
 # The owed records of the current generation with no current offer whose retry time and write
 # window have passed, in offer order (C5): removals, day-to-day changes, then bulk work, each
 # owed longest first. handoff_record_owed reads only the owed records.
-_OWED = """
-SELECT * FROM handoff_record
+_OWED = f"""
+{_SELECT}
 WHERE projection = %(projection)s AND owed_since IS NOT NULL AND generation = %(generation)s
   AND next_offer_at <= %(now)s AND (offer_state IS NULL OR offer_due <= %(now)s)
   AND (window_end IS NULL OR window_end <= %(now)s)
@@ -480,8 +485,8 @@ LIMIT %(limit)s FOR UPDATE SKIP LOCKED
 # two ranges read handoff_record_generation, so no record is read when there are none.
 # shortcut: after a Reset each take reads and sorts every record not yet rewritten; add a
 # rewrite walk to `declare` when #99 measures a projection's records in the millions.
-_RESET = """
-SELECT * FROM handoff_record
+_RESET = f"""
+{_SELECT}
 WHERE projection = %(projection)s
   AND (generation < %(generation)s OR generation > %(generation)s)
   AND (window_end IS NULL OR window_end <= %(now)s)
