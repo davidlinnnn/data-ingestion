@@ -26,6 +26,7 @@ from kp_admission.batches import (
     DeclaredItem,
     Intake,
     SourceSettings,
+    _valid_metadata,
     body_sha256,
     expire,
 )
@@ -1033,6 +1034,30 @@ def test_a_declaration_digest_is_the_one_made_before_455(items, made_before_455)
     """A deploy keeps the replay of a declaration made before it (§5.1 Idempotency-Key): the
     digests were computed at e6f01b17."""
     assert body_sha256([DeclaredItem.model_validate(i) for i in items]) == made_before_455
+
+
+def deep(levels: int, kind: str) -> Any:
+    """A value `levels` levels of arrays or of objects deep, built without recursion."""
+    value: Any = 1
+    for _ in range(levels):
+        value = [value] if kind == "arrays" else {"a": value}
+    return value
+
+
+@pytest.mark.parametrize(
+    "metadata",
+    [
+        {"k": "a\ud800"},
+        {"k": {"\udc00": 1}},
+        {"k": deep(5000, "arrays")},
+        {"k": deep(5000, "objects")},
+        {"k": float("nan")},
+    ],
+    ids=["surrogate value", "surrogate key", "5000 arrays", "5000 objects", "NaN"],
+)
+def test_the_metadata_rule_answers_any_value_without_raising(metadata):
+    """#455: the rule is safe by itself, not by the order its callers ask in."""
+    assert _valid_metadata(metadata) is False
 
 
 async def test_a_platform_failed_revision_declared_again_is_retried_without_upload(

@@ -123,26 +123,26 @@ class DeclaredItem(BaseModel):
     )
     files: list[DeclaredFile]
 
-    def unstorable(self) -> list[str]:
-        """The fields a jsonb or text column cannot hold as sent (§6.1 rule 1, #455)."""
-        return [
-            name
-            for name, value in self.model_dump().items()
-            # Only metadata nests freely; files, the deepest other field, is two levels.
-            if not _storable(value, MAX_METADATA_DEPTH if name == "metadata" else 2)
-        ]
+    def faults(self) -> list[str]:
+        """The fields that reject the item with INVALID_ARGUMENT and that its record leaves out
+        (§6.1 rule 1, #455): a string or key holding U+0000 or a lone surrogate, which text and
+        jsonb cannot hold, and metadata outside §11 (its depth is the ruled one: jsonb would
+        hold more). Asked once per item."""
+        fields = self.model_dump(exclude={"metadata"})  # their shape is the model's, not deep
+        faults = [name for name, value in fields.items() if not _storable(value)]
+        return faults if _valid_metadata(self.metadata) else [*faults, "metadata"]
 
 
-def _storable(value: Any, levels: int) -> bool:
-    """No NUL or lone surrogate in a string or key, every number finite, at most `levels` levels
-    of arrays and objects."""
+def _storable(value: Any) -> bool:
+    """No U+0000 or lone surrogate in a string or key, every number finite; `value` is no
+    deeper than metadata's limit."""
     if isinstance(value, str):
         return not _UNSTORABLE.search(value)
     if isinstance(value, float):
         return math.isfinite(value)
     if isinstance(value, dict | list):
         members = [*value, *value.values()] if isinstance(value, dict) else value
-        return levels > 0 and all(_storable(m, levels - 1) for m in members)
+        return all(_storable(m) for m in members)
     return True
 
 
@@ -599,7 +599,6 @@ def _structure(item: DeclaredItem, max_file_size: int) -> str | None:
         or any(not _SHA256.fullmatch(f.sha256) for f in item.files)
         or (item.resources is not None and (len(item.resources) != 1 or not item.resources[0]))
         or (item.source_version is not None and _version(item.source_version) is None)
-        or not _valid_metadata(item.metadata)
         or len(item.title or "") > MAX_TITLE
         or len(item.source_url or "") > MAX_SOURCE_URL
     ):
@@ -610,27 +609,42 @@ def _structure(item: DeclaredItem, max_file_size: int) -> str | None:
 
 
 def _valid_metadata(metadata: dict[str, Any] | None) -> bool:
+    """§11, safe on any parsed value: depth and size first, in one walk that stops past the
+    ruled depth or past 8 KB, so the last walk sees at most 8 levels and 8 KB."""
     if metadata is None:
         return True
     return (
         len(metadata) <= 50
         and all(_METADATA_KEY.fullmatch(k) for k in metadata)
-        and _stored_size(metadata) <= 8192
+        and _left(metadata, 8192, MAX_METADATA_DEPTH) >= 0
+        and _storable(metadata)
     )
 
 
-def _stored_size(value: Any) -> int:
-    """Bytes of `value` as jsonb writes it: ", " and ": " between members, a number with all its
-    digits (1e308 is 309 of them)."""
-    if isinstance(value, float):
-        return len(format(Decimal(repr(value)), "f"))
-    if isinstance(value, dict):
-        members = [_stored_size(k) + 2 + _stored_size(v) for k, v in value.items()]
-    elif isinstance(value, list):
-        members = [_stored_size(v) for v in value]
-    else:
-        return len(json.dumps(value, ensure_ascii=False).encode())
-    return 2 + sum(members) + 2 * max(len(members) - 1, 0)
+def _left(value: Any, budget: int, levels: int) -> int:
+    """`budget` less the bytes of `value` as jsonb writes it: ", " and ": " between members, a
+    number with all its digits (1e308 is 309 of them). Below 0 once spent or once `value` has
+    more than `levels` levels of arrays and objects; it then stops looking."""
+    if not isinstance(value, dict | list):
+        return budget - _stored_bytes(value)
+    if levels == 0:
+        return -1
+    budget -= 2 * max(len(value), 1)  # brackets and ", " between members
+    pairs = value.items() if isinstance(value, dict) else ((None, v) for v in value)
+    for key, member in pairs:
+        if budget < 0:
+            break
+        if key is not None:
+            budget -= _stored_bytes(key) + 2  # ": "
+        budget = _left(member, budget, levels - 1)
+    return budget
+
+
+def _stored_bytes(scalar: Any) -> int:
+    if isinstance(scalar, float):
+        return len(format(Decimal(repr(scalar)), "f"))
+    # A lone surrogate counts here as 3 bytes; _storable rejects it.
+    return len(json.dumps(scalar, ensure_ascii=False).encode(errors="surrogatepass"))
 
 
 def _main(item: dict[str, Any]) -> dict[str, Any]:
@@ -753,11 +767,21 @@ async def declare(
     if len(items) > MAX_ITEMS:
         raise Refused(400, "INVALID_ARGUMENT", "TOO_MANY_ITEMS", f"At most {MAX_ITEMS} items.")
     digest = body_sha256(items)
+    faults = [i.faults() for i in items]
     settings = intake.sources.get(caller.source_id, SourceSettings())
     while True:
         try:
             return await _declare_once(
-                pool, authorizer, intake, settings, caller, items, idempotency_key, digest, base_url
+                pool,
+                authorizer,
+                intake,
+                settings,
+                caller,
+                items,
+                faults,
+                idempotency_key,
+                digest,
+                base_url,
             )
         except _Again:
             continue
@@ -777,6 +801,7 @@ async def _declare_once(
     settings: SourceSettings,
     caller: Caller,
     items: list[DeclaredItem],
+    faults: list[list[str]],
     key: str | None,
     digest: str,
     base_url: str,
@@ -788,14 +813,13 @@ async def _declare_once(
             raise Refused(503, "UNAVAILABLE", "ADMISSION_PAUSED", "Admission is paused.")
         known = {
             i.document_id: await _live_document(conn, caller, i.document_id, False)
-            for i in items
-            if not i.unstorable()
+            for i, bad in zip(items, faults, strict=True)
+            if not bad
         }
     resources = {
         rid
-        for i in items
-        if not i.unstorable()
-        and (rid := _resource(i, known[i.document_id], settings, caller.source_id))
+        for i, bad in zip(items, faults, strict=True)
+        if not bad and (rid := _resource(i, known[i.document_id], settings, caller.source_id))
     }
     decisions = await _place(authorizer, caller, resources)
 
@@ -816,22 +840,20 @@ async def _declare_once(
         # Locks follow document_id order, so concurrent declarations cannot deadlock.
         for index in sorted(range(len(items)), key=lambda k: items[k].document_id):
             item = items[index]
-            stored: dict[str, Any] = item.model_dump() | {"index": index}
-            for f in stored["files"]:
+            # The record and the answer leave out the fields that reject the item.
+            stored: dict[str, Any] = item.model_dump(exclude=set(faults[index])) | {"index": index}
+            for f in stored.get("files", []):
                 f["sha256"] = f["sha256"].lower()
-            unstorable = item.unstorable()
-            for name in unstorable:  # the record and the answer leave out what they cannot hold
-                del stored[name]
-            if "metadata" in stored and not _valid_metadata(item.metadata):
-                del stored["metadata"]  # nor keep a rejected value, which can grow when stored
-            response: dict[str, Any] = {"index": index}
-            response["document_id"] = stored.get("document_id", "")
+            response: dict[str, Any] = {
+                "index": index,
+                "document_id": stored.get("document_id", ""),
+            }
             uid, placement = None, None
             # One item per document in a declaration.
             duplicate = item.document_id in seen
             reason = (
                 "INVALID_ARGUMENT"
-                if duplicate or unstorable
+                if duplicate or faults[index]
                 else _structure(item, intake.max_file_size)
             )
             seen.add(item.document_id)
