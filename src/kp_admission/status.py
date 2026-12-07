@@ -39,6 +39,10 @@ WHERE r.request_id = %s AND d.tenant_id = %s AND d.source_id = %s
            WHEN r.projections IS NOT NULL THEN true  -- waiting for projections
            ELSE r.terminal_at IS NULL OR r.terminal_at > now() - interval '30 days' END
 """
+_DELETE = (
+    "request_id kind state document_id document_uid source_revision_id initiator retry_of"
+    " batch_id created_at updated_at terminal_at error trace_id"
+).split()
 
 
 async def request(
@@ -53,11 +57,16 @@ async def request(
     until 30 days after the deletion was applied (§8); a process request not final never
     expires. Reads only: a request whose rows are all final shows `processing` until a recompute
     or the scan settles it. `canonical` is the registered pipeline: an active request past its
-    deadline (§7.2) shows PROGRESS_STALLED."""
+    deadline (§7.2) shows PROGRESS_STALLED. A delete request shows the fields it had before."""
     cursor = conn.cursor(row_factory=dict_row)
     row = await (await cursor.execute(_REQUEST, (request_id, tenant_id, source_id))).fetchone()
     if row is None:
         return None
+    if row["kind"] == "delete":  # its shape is #334's: until then, as before #332
+        before = {k: row[k] for k in _DELETE} | {"details": details(row["last_report"])}
+        return {k: _json(v) for k, v in before.items()} | {
+            "error": shown.platform_message(row["error"])
+        }
     recorded, required = row.pop("projections"), row.pop("required")
     final_state, final_at = row.pop("final_state"), row.pop("final_at")
     stored = row["state"]

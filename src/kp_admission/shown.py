@@ -55,6 +55,12 @@ def request_error(
             "message": PLATFORM_FAILURE, "retryable": False, "metadata": {"cause": "platform"},
             "occurred_at": _iso(final_at),
         }  # fmt: skip
+    return platform_message(error)
+
+
+def platform_message(error: dict[str, Any] | None) -> dict[str, Any] | None:
+    """An error block as a Source sees it: PLATFORM_FAILURE as the message unless its cause is
+    the source."""
     if error is None or (error.get("metadata") or {}).get("cause") == "source":
         return error
     return error | {"message": PLATFORM_FAILURE}

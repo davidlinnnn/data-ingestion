@@ -100,6 +100,13 @@ async def started(start_input: dict) -> str:
     return f"run-{start_input['request_id']}"
 
 
+# A delete request's fields (§5.5): #332 adds none to it; #334 decides its shape.
+DELETE_REQUEST = (
+    "request_id kind state document_id document_uid source_revision_id initiator retry_of"
+    " batch_id created_at updated_at terminal_at error trace_id details"
+).split()
+
+
 async def test_14_a_deletion_applies_at_once_repeats_and_a_new_c_is_a_new_generation(
     platform, api, store, conn
 ):
@@ -133,6 +140,7 @@ async def test_14_a_deletion_applies_at_once_repeats_and_a_new_c_is_a_new_genera
     assert (request["kind"], request["state"], request["document_uid"]) == (
         "delete", "enforced", old_uid
     )  # fmt: skip
+    assert sorted(request) == sorted(DELETE_REQUEST)  # as before #332, until #334
     new_uid = of(declared, "C")["document_uid"]
     assert new_uid != old_uid and of(finalized.json(), "C")["status"] == "queued"
     assert current["document_uid"] == new_uid
