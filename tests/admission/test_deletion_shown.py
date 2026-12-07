@@ -459,3 +459,31 @@ async def test_the_status_of_a_deleting_document_costs_one_statement_more(api, c
 
     assert counts == {"record": 3, "status": 4, "list": counts["list"]}
     assert 0 < counts["list"] <= 7
+
+
+async def test_a_deletion_not_judged_10_minutes_after_is_deletion_stalled_until_the_judgment(
+    api, conn
+):
+    """§5.5, §7.2, §12: from 10 minutes after the deletion was recorded until the judgment, the
+    delete request and the Document's `deletion` carry DELETION_STALLED, at the target that
+    passed; at 9 minutes neither does."""
+    await held(api, conn)
+    request_id = (await delete(api))["request_id"]
+    await conn.execute("UPDATE document SET deleted_at = deleted_at - interval '9 minutes'")
+    early = await shown_request(api, request_id), (await seen(api))["deletion"]
+    await conn.execute("UPDATE document SET deleted_at = deleted_at - interval '2 minutes'")
+    stalled, summary = await shown_request(api, request_id), (await seen(api))["deletion"]
+    await worked(api, "retrieval")
+    assert await enforce(conn) == {"enforced": 1}
+    judged, judged_summary = await shown_request(api, request_id), (await seen(api))["deletion"]
+
+    assert (early[0]["error"], early[1]["error"]) == (None, None)
+    target = at(summary["requested_at"]) + timedelta(minutes=10)
+    assert stalled["error"] == summary["error"] == {
+        "domain": "admission.knowledge-platform", "reason": "DELETION_STALLED",
+        "message": "Not finished within the time limit; the platform owner is alerted.",
+        "retryable": False, "metadata": {"cause": "platform"},
+        "occurred_at": target.isoformat().replace("+00:00", "Z"),
+    }  # fmt: skip
+    assert target <= await clock(conn)
+    assert (judged["state"], judged["error"], judged_summary["error"]) == ("succeeded", None, None)

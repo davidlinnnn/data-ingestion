@@ -88,7 +88,9 @@ async def deletions(
 ) -> list[dict[str, Any]]:
     """What a Source is shown of each stored delete request (§5.5): `state`, `processing` until
     the judgment (the stored `enforced`, §8) and `succeeded` from it, `phase` (none),
-    `terminal_at`, `projections` and `error`. Each of `stored` holds `document_uid`, `state`,
+    `terminal_at`, `projections` and `error`: DELETION_STALLED from DELETION_TARGET after the
+    deletion until the judgment, the condition of the kp_admission_deletions_unenforced gauge
+    (§8 Alerting). Each of `stored` holds `document_uid`, `state`,
     `terminal_at`, `projections` (the names recorded at the deletion, the rows recorded at the
     judgment) and `deleted_at`. The rows of those not judged are read from the handoff records
     of all of them at once; a judged one shows its recorded rows, which change no more."""
@@ -103,8 +105,10 @@ async def deletions(
         else:
             rows = deletion_rows(names, records.get(s["document_uid"], []))
             state, ended = "processing", None
+        deadline = s["deleted_at"] + DELETION_TARGET
+        error = _stalled(deadline, "DELETION_STALLED") if not ended and deadline < now else None
         shown.append({"state": state, "phase": None, "terminal_at": ended, "projections": rows,
-                      "error": None})  # fmt: skip
+                      "error": error})  # fmt: skip
     return shown
 
 
@@ -189,10 +193,10 @@ def _row(f: handoff.RowFacts) -> dict[str, Any]:
     return {"projection": f.projection, "state": f.state, "error": error, "details": f.details}
 
 
-def _stalled(deadline: datetime) -> dict[str, Any]:
-    """PROGRESS_STALLED (§7.2, §12), at the deadline that passed."""
+def _stalled(deadline: datetime, reason: str = "PROGRESS_STALLED") -> dict[str, Any]:
+    """A stall (§7.2, §12): PROGRESS_STALLED or DELETION_STALLED, at the deadline that passed."""
     return {
-        "domain": ERROR_DOMAIN, "reason": "PROGRESS_STALLED", "message": STALLED,
+        "domain": ERROR_DOMAIN, "reason": reason, "message": STALLED,
         "retryable": False, "metadata": {"cause": "platform"}, "occurred_at": _iso(deadline),
     }  # fmt: skip
 
