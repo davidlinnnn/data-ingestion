@@ -39,6 +39,7 @@ QUOTA_ITEMS, QUOTA_PER_S = 50, 50 / 60  # each Source's bucket and refill (§11,
 OPEN_FOR = timedelta(hours=24)
 IDEMPOTENCY_FOR = timedelta(hours=24)
 MAX_FILE_SIZE = 50 * 2**20
+MAX_TITLE, MAX_SOURCE_URL = 1024, 2048  # characters (§11)
 
 items_decided = Counter(
     "kp_admission_items", "batch items decided", ["operation", "status", "reason"]
@@ -97,8 +98,16 @@ class DeclaredFile(BaseModel):
 class DeclaredItem(BaseModel):
     document_id: str
     source_version: str | None = None
-    title: str | None = None
-    source_url: str | None = None
+    title: str | None = Field(
+        default=None,
+        description=f"At most {MAX_TITLE} characters; a longer one rejects the item with"
+        " INVALID_ARGUMENT.",
+    )
+    source_url: str | None = Field(
+        default=None,
+        description=f"At most {MAX_SOURCE_URL} characters; a longer one rejects the item with"
+        " INVALID_ARGUMENT.",
+    )
     resources: list[str] | None = Field(
         default=None, description="The Source's own Resource key, exactly one"
     )
@@ -564,6 +573,8 @@ def _structure(item: DeclaredItem, max_file_size: int) -> str | None:
         or (item.resources is not None and (len(item.resources) != 1 or not item.resources[0]))
         or (item.source_version is not None and _version(item.source_version) is None)
         or not _valid_metadata(item.metadata)
+        or len(item.title or "") > MAX_TITLE
+        or len(item.source_url or "") > MAX_SOURCE_URL
     ):
         return "INVALID_ARGUMENT"
     if any(f.size > max_file_size for f in item.files):
