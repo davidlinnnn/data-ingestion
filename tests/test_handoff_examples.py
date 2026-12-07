@@ -105,7 +105,7 @@ async def test_the_per_document_owner_keeps_title_and_source_url_and_its_history
     assert CANARY not in repr(entry)
     assert MARK.encode() in seen and CANARY.encode() not in seen
     assert caplog.records and CANARY not in logged(caplog)
-    logging.getLogger("examples.per_document").info("leak %s", entry.title)  # the control
+    logging.getLogger("examples.failures").info("leak %s", entry.title)  # the control
     assert CANARY in logged(caplog)
 
     await source.delete(MARK)
@@ -182,7 +182,7 @@ async def test_a_step_that_fails_puts_none_of_the_three_in_the_history_the_logs_
     assert CANARY not in text
     where = "document_fields" if at == "read" else "broken"
     assert re.search(rf"line \d+, in {where}\b", text), text
-    [own] = {r.levelname for r in caplog.records if r.name == "examples.per_document"}
+    [own] = {r.levelname for r in caplog.records if r.name == "examples.failures"}
     assert own == "WARNING"  # once per attempt: a retry that then succeeds leaves no ERROR
 
 
@@ -416,7 +416,7 @@ async def test_a_write_whose_reads_came_before_the_removal_is_turned_away_by_con
 
 async def generate_wiki(
     client: Client, activities: WikiActivities, batching: Batching, meanwhile=None
-) -> None:
+) -> WorkflowHandle:
     queue = uuid.uuid4().hex
     async with Worker(
         client, task_queue=queue, workflows=[GenerateWiki], activities=activities.activities()
@@ -427,6 +427,7 @@ async def generate_wiki(
         if meanwhile:
             await meanwhile()
         await asyncio.wait_for(handle.result(), LIMIT)
+    return handle
 
 
 BATCHINGS = [
@@ -456,6 +457,68 @@ async def test_a_resource_run_reports_together_and_a_failed_revision_keeps_its_o
     assert await handoff.take() == []
     clock.now += RETRY
     assert source.owed(await handoff.take()) == [("d2", Kind.UPDATE, "crv-2")]
+
+
+async def every_run(client: Client, handle: WorkflowHandle) -> tuple[bytes, list]:
+    """`recorded` over the chain of runs from the first: a run that continues-as-new names the
+    next, and a failure may land in any of them."""
+    run_id, seen, events = handle.first_execution_run_id, b"", []
+    while run_id:
+        more = await recorded(client.get_workflow_handle(handle.id, run_id=run_id))
+        seen, events = seen + more[0], events + more[1]
+        last = events[-1].workflow_execution_continued_as_new_event_attributes
+        run_id = last.new_execution_run_id  # empty on the run that did not continue
+    return seen, events
+
+
+class BreakingWiki(Wiki):
+    """A store, a page generator or a summarizer that fails at `at` with an error that quotes
+    the content it was given, as a model's or a database's may."""
+
+    def __init__(self, at: str) -> None:
+        super().__init__()
+        self.at = at
+
+    def broken(self, name: str) -> None:
+        if name == self.at:
+            raise RuntimeError(f"cannot use the text 'd1 {CANARY}'")
+
+    def publish(self, *args) -> bool:
+        self.broken("publish")
+        return super().publish(*args)
+
+
+@pytest.mark.parametrize("at", ["render", "summarize", "publish"])
+async def test_a_resource_step_that_fails_puts_no_content_in_the_history_the_logs_or_the_report(
+    client, caplog, monkeypatch, at
+):
+    """#459: as #443's test for the per-Document owner. The failure leaves the activity by its
+    class name; the owner's own log line says where, with no message."""
+    caplog.set_level(logging.DEBUG)
+    fake, wiki = Failures(""), BreakingWiki(at)
+    for name in ("render", "summarize"):
+        call = getattr(examples.per_resource, name)
+
+        def breaking(*args, _call=call, _name=name):
+            wiki.broken(_name)
+            return _call(*args)
+
+        monkeypatch.setattr(examples.per_resource, name, breaking)
+    fake.publish(MARK, "r1", "crv-1", f"d1 {CANARY}".encode())
+    handle = await generate_wiki(client, WikiActivities(fake, wiki), BATCHINGS[1])
+    seen, events = await every_run(client, handle)
+    failures = [e for e in events if e.HasField("activity_task_failed_event_attributes")]
+    assert failures and b"RuntimeError" in seen  # the failure is recorded: the search can see it
+    assert MARK.encode() in seen and CANARY.encode() not in seen
+    assert fake.reasons == ["STEP_FAILED"]
+    text = logged(caplog)
+    assert "Completing activity as failed" in text  # temporalio's own line is among them
+    assert CANARY not in text
+    assert re.search(r"line \d+, in broken\b", text), text
+    owner = logging.getLogger("examples.failures")
+    assert {r.levelname for r in caplog.records if r.name == owner.name} == {"WARNING"}
+    owner.info("leak %s", CANARY)  # the control: the same search finds a planted canary
+    assert CANARY in logged(caplog)
 
 
 class Unavailable(FakePlatform):
@@ -734,14 +797,15 @@ async def test_a_batch_that_finishes_after_a_removal_does_not_put_the_document_b
 
 GUIDE = Path(__file__).parents[1] / "docs/design/knowledge-platform-projection-owner-guide.md"
 RUN = [
-    Path(__file__).parents[1] / p for p in ("examples/per_document.py", "examples/per_resource.py")
+    Path(__file__).parents[1] / "examples" / p
+    for p in ("failures.py", "per_document.py", "per_resource.py")
 ]
 
 
 def test_the_owner_guides_code_is_the_code_ci_runs():
     blocks = re.findall(r"^```python\n(.*?)^```$", GUIDE.read_text(), re.MULTILINE | re.DOTALL)
     sources = [p.read_text() for p in [*RUN, Path(__file__)]]
-    assert len(blocks) == 3
+    assert len(blocks) == 4
     assert [b for b in blocks if not any(b in s for s in sources)] == []
 
 

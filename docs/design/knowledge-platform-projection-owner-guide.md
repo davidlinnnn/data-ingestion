@@ -1196,11 +1196,46 @@ heartbeat 的 details 會跟著逾時的失敗回到 workflow：這是 SDK 的�
 
 activity 的失敗也記在 history 裡，連同例外的訊息與 stack trace，temporalio 也把它寫進 log。所以 activity
 丟出的例外不能帶這三個值（規格的義務），也不該帶內容（本文的建議）；在 `except` 裡丟出的例外一律加
-`from None`，因為 temporalio 的 failure converter 把沒有明寫的 context 也當作 cause 記下。`per_document.py`
-的做法：`read_platform` 把 `PlatformError` 換成只帶狀態碼與原因碼的 `ApplicationError`，其他例外（儲存、
-`embed`、讀取的其他失敗）經過 `without_message` 只留類別名稱，出錯的位置只記在自己的 log 裡（下面〈一份文件
-一筆〉）。`per_resource.py` 還沒照這個建議做：`render`、`summarize`、`wiki.held`、`wiki.publish` 與
-`wiki.remove` 的例外照原樣帶著訊息出去，#459（「`per_resource` 範例：例外不把內容帶進 workflow 歷史」）會修正。
+`from None`，因為 temporalio 的 failure converter 把沒有明寫的 context 也當作 cause 記下。兩個範例共用
+[`examples/failures.py`](../../examples/failures.py)，複製哪一個範例都連它一起複製：`read_platform` 把
+`PlatformError` 換成只帶狀態碼與原因碼的 `ApplicationError`，其他例外經過 `without_message` 只留類別名稱，
+出錯的位置只記在自己的 log 裡（下面〈一份文件一筆〉）。`per_document.py` 的儲存、`embed` 與兩個讀取經過它；
+`per_resource.py` 的 `wiki.held`、`render`、`summarize`、`wiki.publish` 與 `wiki.remove` 經過 `run_in_thread`，
+讀內容時它自己接住 `PlatformError`、照原因回報（下面〈以 Resource 為單位、湊批後生成多頁〉），其他例外經過
+`without_message`。
+
+```python
+def without_message(error: Exception) -> ApplicationError:
+    """Temporal records an activity's failure in the workflow's history with its message, and
+    temporalio logs it; a store's, a model's or a client's message may quote what it was given.
+    So the failure leaves by its class name, and the log gets where it happened: the frames'
+    files, lines, functions and source lines, no message and no locals, at WARNING as
+    temporalio's own line: it fires once per attempt, and a retry may then succeed. Raise the
+    result `from None`."""
+    name = type(error).__name__
+    log.warning("step failed: %s\n%s", name, "".join(traceback.format_tb(error.__traceback__)))
+    return ApplicationError(name, type=name)
+
+
+async def run_in_thread[T](call: Callable[[], T]) -> T:
+    """`call` in a thread, off the event loop; its failure without its message."""
+    try:
+        return await asyncio.to_thread(call)
+    except Exception as error:
+        raise without_message(error) from None
+
+
+async def read_platform[T](call: Callable[[], Awaitable[T]]) -> T:
+    """A read from the platform. Temporal retries a failure; give_up then reports a
+    PlatformError's own reason (§7.4 Reports), anything else as STEP_FAILED."""
+    try:
+        return await call()
+    except PlatformError as error:  # codes only: no message and no cause the platform wrote
+        raise ApplicationError(f"{error.status} {error.reason}", error.reason) from None
+    except Exception as error:
+        raise without_message(error) from None
+```
+
 不用 Temporal 也一樣：跑 owner 這一步的東西（Temporal，或一個單純的 asyncio 迴圈）通常會把漏出去的例外的訊息記在
 某處（history、那個迴圈的 log），所以例外同樣只帶類別名稱，位置記在自己的 log。
 
@@ -1277,14 +1312,15 @@ r1 移到 r2，r1 已放行的寫入晚於 r2 的寫入落地，就蓋掉 r2 的
 但排在那個 Resource 正在跑的生成之後。
 
 ```python
-        pages = await asyncio.to_thread(render, before | new)  # everything costly before confirm
+        pages = await run_in_thread(lambda: render(before | new))  # all costly before confirm
         writing = [w for w in works if w.uid in new] + held_already  # held ones ask first too
         asked = zip(writing, await self.handoff.confirm(writing), strict=True)
         let_through = [(w, c) for w, c in asked if c.answer is Answer.WRITE]
         await self.handoff.done([w for w, _ in let_through if w.uid not in new])  # held
         fresh = [(w, c) for w, c in let_through if w.uid in new]
         if fresh and len(fresh) < len(new):  # some not let through: pages without them, ask again
-            pages = await asyncio.to_thread(render, before | {w.uid: new[w.uid] for w, _ in fresh})
+            through = {w.uid: new[w.uid] for w, _ in fresh}
+            pages = await run_in_thread(lambda: render(before | through))
             again = zip(fresh, await self.handoff.confirm([w for w, _ in fresh]), strict=True)
             kept = [(w, c) for (w, _), c in again if c.answer is Answer.WRITE]
             if len(kept) < len(fresh):  # changed again: no third render
@@ -1294,7 +1330,7 @@ r1 移到 r2，r1 已放行的寫入晚於 r2 的寫入落地，就蓋掉 r2 的
         if fresh:  # a failed one keeps its old content on the pages (D2)
             written = {w.uid: new[w.uid] for w, _ in fresh}
             args = (resource_id, written, pages, [c for _, c in fresh])
-            published = await asyncio.to_thread(self.wiki.publish, *args)
+            published = await run_in_thread(lambda: self.wiki.publish(*args))
             await self.report([w for w, _ in fresh], published)  # what the pages reflect (D1′)
         await self.handoff.failed(unreadable, "UNREADABLE")
         for reason, failed in failed_reads.items():
