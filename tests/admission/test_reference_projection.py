@@ -465,12 +465,12 @@ async def test_a_write_that_cannot_land_in_its_window_is_rolled_back(conn, platf
 
 
 @pytest.mark.parametrize(
-    ("status", "reason"), [(503, "CONTENT_MISSING"), (410, "REVISION_NOT_CURRENT")]
+    ("status", "reason"), [(503, "CONTENT_MISSING"), (410, "DOCUMENT_DELETED")]
 )
-async def test_a_content_read_that_fails_is_reported_failed(
+async def test_a_content_read_that_fails_is_reported_failed_with_its_own_reason(
     conn, platform, store, reader, status, reason
 ):
-    """G2. The reason a failed read reports is open (P3): only the outcome is asserted."""
+    """G2, §7.4 Reports (#433): `failed` with the read's own reason."""
     uid, _, crv = await published(conn, platform)
     error = {"code": status, "status": "X", "message": "m", "details": [{"reason": reason}]}
 
@@ -483,7 +483,7 @@ async def test_a_content_read_that_fails_is_reported_failed(
     await settle(reader)
 
     assert await entries(store) == []
-    assert [(ack, end) for ack, end, _ in [await record(conn, uid)]] == [(None, "failed")]
+    assert await record(conn, uid) == (None, "failed", reason)
     assert [r for r in platform.sent if r.url.path == "/handoff/v1/confirmations"] == []
 
 
