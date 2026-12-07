@@ -2517,8 +2517,8 @@ declaration with a lower integer than the last applied is `409`
   applied again, except after the platform's database is rewound to before it
   was applied, when it is applied again. Last, the migration of the next item
   is applied. *Decided here.*
-- **Upgrading a database.** The migrations it has not had are applied in the
-  order of their numbers, each once, as a one-off Job (no command in a PROD
+- **Upgrading a database.** Each migration it has not had is applied once, in the
+  order given below, as a one-off Job (no command in a PROD
   pod), by a database role that owns the tables it changes; each takes a brief
   ACCESS EXCLUSIVE lock, and running one again changes nothing. Each has its
   place relative to the new image on every `api` and `dispatcher` pod and every
