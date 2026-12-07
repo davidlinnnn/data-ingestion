@@ -121,7 +121,7 @@ _SAVED = (
     "acknowledged_canonical_revision_id", "served_canonical_revision_id", "kind", "owed_since",
     "next_offer_at", "offers_made", "offer_no", "offer_state", "offered_at", "offer_due",
     "failures", "last_end", "last_end_canonical_revision_id", "last_error", "stalled_at", "stage",
-    "progress", "profile_mark", "redo_mark",
+    "progress", "profile_mark", "redo_mark", "redo_seq",
 )  # fmt: skip
 _UPDATE = (
     f"UPDATE handoff_record SET {', '.join(f'{c} = %({c})s' for c in _SAVED)}"
@@ -204,14 +204,23 @@ def _rewrite(r: Record, projection: Record, now: datetime) -> None:
 def _raise(r: Record, target: str | None, kind: str, projection: Record, mark: str | None,
            now: datetime) -> None:  # fmt: skip
     """A new `seq` for a new target (#406 `bump`): an offer of the old one ends, a write window
-    in progress runs on, and a record owed as `update` stays `update`."""
+    in progress runs on, and a record owed as `update` stays `update`. The first raise that
+    brings a record whose target is a revision to the projection's last Redo marks it reached
+    (`redo_seq`, §7.4 `redo_pending`), whatever kind it is offered as; a target of nothing
+    ends the mark, and a later target of it is a new write, not the Redo's."""
     update = r["owed_since"] is not None and r["kind"] == "update"
+    held = r["target_canonical_revision_id"] is not None
+    reached = held and r["redo_mark"] < projection["redo_number"]
     r["seq"] += 1
     r["target_canonical_revision_id"] = target
     r["kind"] = "removal" if target is None else ("update" if update else kind)
     r["failures"] = 0
     _end_offer(r, "superseded")
     r["profile_mark"], r["redo_mark"] = mark, projection["redo_number"]
+    if target is None:
+        r["redo_seq"] = None
+    elif reached:
+        r["redo_seq"] = r["seq"]
     r["next_offer_at"] = now
     _derive(r, now)
 
@@ -759,6 +768,8 @@ def _report(
             r["window_end"] = now
     else:
         r["last_error"] = error
+    if r["redo_seq"] is not None and t.seq >= r["redo_seq"]:  # not an earlier seq's (#433)
+        r["redo_seq"] = None
     r.update(
         acknowledged_generation=generation, acknowledged_seq=t.seq,
         acknowledged_outcome=item.outcome, acknowledged_action=t.action,

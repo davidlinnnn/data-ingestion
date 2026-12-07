@@ -692,3 +692,95 @@ async def test_a_settled_record_not_yet_rewritten_is_owed_since_the_reset(conn):
     await exported(conn, t + seconds(70))
     assert gauge("kp_handoff_oldest_owed_seconds") == 60
     assert gauge("kp_handoff_owed", kind="bulk") == 1
+
+
+# ---- redo_pending (#433): when a team changes over after a Redo --------------------------------
+
+
+async def redone(conn, now: datetime, number: int = 1) -> None:
+    """A Redo declared and walked to its end."""
+    await handoff_declare.redo(conn, "retrieval", number, now)
+    assert (await run(conn, now)).ok
+    assert (await summary(conn, now)).raising == 0
+
+
+async def test_a_done_of_a_seq_before_the_redo_raise_leaves_redo_pending(conn):
+    """A write the old program had let through lands after the Redo reached its record: that
+    `done` is taken but settles the earlier `seq` only, so the record still counts."""
+    uid, srv = await document(conn)
+    await accept(conn, uid, srv)
+    now = datetime.now(UTC)
+    [offer] = await take(conn, now)
+    await acknowledged(conn, offer, now)
+    await accept(conn, uid, await newer(conn, uid))
+    [old] = await take(conn, now + seconds(1))
+    assert await confirm(conn, now + seconds(1), old.token) == [WRITE]
+    await redone(conn, now + seconds(2))
+    assert (await summary(conn, now + seconds(2))).owed == Owed(update=1)
+    assert await report(conn, now + seconds(3), old.token) == TAKEN
+    assert (await summary(conn, now + seconds(3))).redo_pending == 1
+
+    [new] = await take(conn, now + seconds(3))
+    await acknowledged(conn, new, now + seconds(3))
+    assert (await summary(conn, now + seconds(3))).redo_pending == 0
+
+
+async def test_an_acceptance_before_the_walk_reaches_the_record_counts_in_redo_pending(conn):
+    """The acceptance's raise brings the record to the Redo first, so the walk passes it by:
+    neither `raising` nor `owed.redo` counts it, `redo_pending` does."""
+    uid, srv = await document(conn)
+    await accept(conn, uid, srv)
+    now = datetime.now(UTC)
+    [offer] = await take(conn, now)
+    await acknowledged(conn, offer, now)
+    await handoff_declare.redo(conn, "retrieval", 1, now)
+    await accept(conn, uid, await newer(conn, uid))
+    assert (await run(conn, now)).ok
+    counted = await summary(conn, now)
+    assert (counted.raising, counted.owed, counted.redo_pending) == (0, Owed(update=1), 1)
+
+    [update] = await take(conn, now + seconds(1))
+    await acknowledged(conn, update, now + seconds(1))
+    assert (await summary(conn, now + seconds(1))).redo_pending == 0
+
+
+async def test_a_deletion_ends_redo_pending_and_a_new_document_never_counts(conn):
+    held, srv = await document(conn)
+    await accept(conn, held, srv)
+    now = datetime.now(UTC)
+    [offer] = await take(conn, now)
+    await acknowledged(conn, offer, now)
+    await redone(conn, now)
+    assert (await summary(conn, now)).redo_pending == 1
+
+    fresh, srv = await document(conn)
+    await accept(conn, fresh, srv)  # new to the projection after the Redo: a new write
+    assert (await summary(conn, now)).redo_pending == 1
+    await delete(conn, held)
+    counted = await summary(conn, now)
+    assert (counted.redo_pending, counted.owed) == (0, Owed(removal=1, update=1))
+
+
+async def test_a_second_redo_needs_the_acknowledgement_of_its_own_raise(conn):
+    uid, srv = await document(conn)
+    await accept(conn, uid, srv)
+    now = datetime.now(UTC)
+    [offer] = await take(conn, now)
+    await acknowledged(conn, offer, now)
+    await redone(conn, now)
+    [first] = await take(conn, now + seconds(1))
+    assert await confirm(conn, now + seconds(1), first.token) == [WRITE]
+    await redone(conn, now + seconds(1), number=2)
+    assert await report(conn, now + seconds(2), first.token) == TAKEN
+    assert (await summary(conn, now + seconds(2))).redo_pending == 1
+
+
+async def test_redo_pending_is_a_gauge(conn):
+    uid, srv = await document(conn)
+    await accept(conn, uid, srv)
+    now = datetime.now(UTC)
+    [offer] = await take(conn, now)
+    await acknowledged(conn, offer, now)
+    await redone(conn, now)
+    await exported(conn, now)  # measured before the run's walks: the walk above has run
+    assert gauge("kp_handoff_redo_pending") == 1
