@@ -269,6 +269,48 @@ async def test_a_redo_offers_every_document_again_after_removals_and_updates(han
     source.expect_fake_view("d1", "r1", "done")  # a Source sees no change (C6)
 
 
+async def test_redo_pending_holds_a_record_owed_update_that_the_redo_reaches(handoff, source):
+    """#433 (a): the Redo finds the record owed a day-to-day update, which it stays."""
+    await source.publish("d1", "r1", "crv-1", b"x")
+    await written(handoff, await handoff.take())
+    await source.publish("d1", "r1", "crv-2", b"y")
+    await handoff.declare_redo(1)
+    await source.walk()
+    summary = await handoff.get_summary()
+    assert (summary.owed["update"], summary.owed["redo"], summary.redo_pending) == (1, 0, 1)
+    [update] = await handoff.take()
+    assert source.owed([update]) == [("d1", Kind.UPDATE, "crv-2")]
+    await written(handoff, [update])
+    assert (await handoff.get_summary()).redo_pending == 0
+
+
+async def test_redo_pending_holds_a_pending_redo_that_gets_a_new_revision(handoff, source):
+    """#433 (b): a new revision turns the owed redo into one update, which settles both."""
+    await source.publish("d1", "r1", "crv-1", b"x")
+    await written(handoff, await handoff.take())
+    await handoff.declare_redo(1)
+    await source.walk()
+    assert (await handoff.get_summary()).redo_pending == 1
+    await source.publish("d1", "r1", "crv-2", b"y")
+    summary = await handoff.get_summary()
+    assert (summary.owed["update"], summary.owed["redo"], summary.redo_pending) == (1, 0, 1)
+    await written(handoff, await handoff.take())
+    assert (await handoff.get_summary()).redo_pending == 0
+
+
+async def test_an_update_after_the_redo_is_acknowledged_is_not_redo_pending(handoff, source):
+    await source.publish("d1", "r1", "crv-1", b"x")
+    await written(handoff, await handoff.take())
+    await handoff.declare_redo(1)
+    await source.walk()
+    [redo] = await handoff.take()
+    assert source.owed([redo]) == [("d1", Kind.REDO, "crv-1")]
+    await written(handoff, [redo])
+    await source.publish("d1", "r1", "crv-2", b"y")
+    summary = await handoff.get_summary()
+    assert (summary.owed["update"], summary.redo_pending) == (1, 0)
+
+
 async def test_a_reset_offers_every_document_and_every_removal_again(handoff, source):
     await source.publish("d1", "r1", "crv-1", b"x")
     await source.publish("d2", "r1", "crv-1", b"x")

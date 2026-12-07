@@ -118,13 +118,16 @@ class Summary:
     """The projection's handoff as the platform holds it (§7.4 Declarations): the records owed
     by kind (`removal`, `update`, `redo`, `bulk`); `raising`, Documents a recorded Knowledge
     Profile change or Redo has not reached yet; `reset_pending`, records not acknowledged since
-    the last Reset; `redo_count`, what a Redo declared now would affect; the integer last applied
-    of each declaration (`reset`, `redo`); and the projection's `registration` (`wait_s`,
-    `removal_wait_s`, `write_window_s`)."""
+    the last Reset; `redo_pending`, records the last Redo reached and not acknowledged since,
+    whatever kind they are offered as: a team that changes over to a copy a Redo fills waits for
+    `raising` and `redo_pending` to be 0; `redo_count`, what a Redo declared now would affect;
+    the integer last applied of each declaration (`reset`, `redo`); and the projection's
+    `registration` (`wait_s`, `removal_wait_s`, `write_window_s`)."""
 
     owed: dict[str, int]
     raising: int
     reset_pending: int
+    redo_pending: int
     redo_count: int
     declarations: dict[str, int]
     registration: dict[str, int]
