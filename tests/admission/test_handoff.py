@@ -337,6 +337,30 @@ async def test_a_key_change_refuses_every_earlier_token_and_its_record_comes_bac
     await acknowledged(conn, again, now + WAIT + seconds(30))
 
 
+@pytest.mark.parametrize(
+    "reason",
+    [
+        "REVISION_NOT_FOUND", "ARTIFACT_NOT_FOUND", "DOCUMENT_DELETED", "CONTENT_NOT_RETAINED",
+        "CONTENT_MISSING", "STORAGE_UNAVAILABLE", "UNAVAILABLE", "UNREACHABLE",
+    ],
+)  # fmt: skip
+async def test_a_failed_report_keeps_a_content_reads_own_reason(conn, reason):
+    """§7.4 Reports (#433): a failed content read is reported `failed` with the read's own
+    reason, and the platform takes it as it is for the record's row."""
+    uid, srv = await document(conn)
+    await accept(conn, uid, srv)
+    now = datetime.now(UTC)
+    [offer] = await take(conn, now)
+    error = ErrorBlock(domain="retrieval", reason=reason, message=reason, retryable=True)
+    item = handoff.ReportItem(token=offer.token, outcome="failed", error=error)
+    assert (await handoff.report(conn, RETRIEVAL, [item], now))[0] == [TAKEN]
+    cursor = await conn.execute(
+        "SELECT last_end, last_error->>'reason' FROM handoff_record WHERE document_uid = %s",
+        (uid,),
+    )
+    assert await cursor.fetchall() == [("failed", reason)]
+
+
 async def test_an_acknowledged_removal_leaves_the_record_not_possibly_held(conn):
     uid, srv = await document(conn)
     await accept(conn, uid, srv)
