@@ -26,7 +26,7 @@ SOURCE = SourceCredential.model_validate(
 # The registered caller of each prefix: the Source, a PEP, canonical processing, a projection.
 TOKENS = {
     "/v1/": "s1", "/read/": "pep", "/report/": "canonical", "/handoff/": "retrieval",
-    "/authz/": "pep",
+    "/authz/": "pep", "/healthz": "anyone",
 }  # fmt: skip
 
 
@@ -198,6 +198,9 @@ def walk() -> list[tuple[str, str, str, str]]:
                 path = template.format_map(plain | ({p["name"]: NUL} if p["in"] == "path" else {}))
                 query = f"?{p['name']}={NUL}" if p["in"] == "query" else ""
                 walked.append((method.upper(), path + query, p["in"], p["name"]))
+            # A parameter the route does not declare, which every operation can be sent.
+            unused = f"?unused={NUL}"
+            walked.append((method.upper(), template.format_map(plain) + unused, "query", "unused"))
     return walked
 
 
@@ -212,6 +215,10 @@ FLOOR = {
     ("POST", "/report/v1/requests/{}/status-reports"),
     ("GET", "/read/v1/documents/{}"),
     ("GET", "/read/v1/documents/x/revisions/{}/artifacts/x"),
+    ("POST", "/v1/batches"),
+    ("POST", "/authz/v1/check"),
+    ("POST", "/handoff/v1/offers"),
+    ("GET", "/healthz"),
 }
 
 
@@ -219,7 +226,7 @@ def test_the_walk_finds_the_route_table():
     found = {(method, path.replace(NUL, "{}").split("?")[0]) for method, path, *_ in WALKED}
 
     assert FLOOR <= found
-    assert len(WALKED) >= 25
+    assert len(WALKED) >= 51
 
 
 @pytest.mark.parametrize(("method", "path", "where", "name"), WALKED, ids=str)

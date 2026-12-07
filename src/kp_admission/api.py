@@ -497,7 +497,8 @@ def app(
     unavailable = error | {"description": "UNAVAILABLE: no decision could be made"}
     # Both only name what a caller sends in the OpenAPI document; the middleware reads them.
     declared = [Depends(HTTPBearer(auto_error=False)), Depends(_traceparent)]
-    # Every router but /read/v1/'s, whose reads answer such an identifier as a miss (§5.9).
+    # Every router but /read/v1/'s, whose reads answer such an identifier as a miss (§5.9), and
+    # /healthz; /openapi.json, FastAPI's own, has none and reads no database.
     checked = [*declared, Depends(_refuse_unstorable)]
     authz = APIRouter(
         prefix="/authz/v1",
@@ -974,7 +975,7 @@ def app(
     )
     api.add_middleware(Traced)  # added last, so it runs first: a 401 carries the trace id too
 
-    @api.get("/healthz")
+    @api.get("/healthz", dependencies=[Depends(_refuse_unstorable)])
     async def healthz() -> Response:
         return Response()
 
