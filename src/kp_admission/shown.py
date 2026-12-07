@@ -1,5 +1,5 @@
 """What a Source is shown of a `process` request (#332, admission spec §5.5, §7.2), and when it is
-recorded final. `request` projects a stored request row to what a Source sees: its state and
+recorded final. `requests` projects stored request rows to what a Source sees: its state and
 phase, derived from the stored state, the projections' rows, read from the handoff records
 (handoff.rows), and its error; `state` alone gives a batch item's. It imports only handoff, so
 requests can use it."""
@@ -33,33 +33,58 @@ log = logging.getLogger(__name__)
 Point = Literal["canonical_end", "recompute", "scan", "deletion"]
 
 
-async def request(
-    conn: AsyncConnection, stored: Mapping[str, Any], deadline: datetime | None, now: datetime
-) -> dict[str, Any]:
-    """What a Source is shown of a stored process request (§5.5): its `state`, `phase`,
-    `terminal_at`, `projections` and `error`. `stored` holds the request's columns `state`,
-    `error`, `terminal_at`, `final_state`, `final_at`, `projections`, `document_uid` and
-    `source_revision_id`, and `required`, the projections its Source's profile names. `deadline`
-    is canonical processing's (§7.2): an active request past it shows PROGRESS_STALLED."""
-    recorded, final_at = stored["projections"], stored["final_at"]
-    final_state = stored["final_state"]
-    shown_state, phase = state(stored["state"], final_state, recorded is not None)
-    if phase == "projections":
-        projections = await _rows(
-            conn, stored["document_uid"], stored["source_revision_id"], recorded,
-            stored["required"], now,
-        )  # fmt: skip
-    else:
-        projections = (recorded or []) if final_state else []
-    error = _request_error(stored["state"], shown_state, stored["error"], final_at)
-    if (shown_state == "queued" or phase == "canonical") and deadline and deadline < now:
-        error = _stalled(deadline)
-    # One that ended before #332 has neither, and shows its stored terminal_at.
-    ended = final_at if final_state or recorded is not None else stored["terminal_at"]
-    return {
-        "state": shown_state, "phase": phase, "terminal_at": ended, "projections": projections,
-        "error": error,
-    }  # fmt: skip
+async def requests(
+    conn: AsyncConnection,
+    stored: Sequence[Mapping[str, Any]],
+    now: datetime,
+) -> list[dict[str, Any]]:
+    """What a Source is shown of each stored process request (§5.5): its `state`, `phase`,
+    `terminal_at`, `projections` and `error`, the rows of all of them read at once
+    (handoff.rows). Each of `stored` holds the request's columns `state`, `error`,
+    `terminal_at`, `final_state`, `final_at`, `projections`, `document_uid` and
+    `source_revision_id`, `required`, the projections its Source's profile names, and
+    `deadline`, canonical processing's (§7.2): an active request past it shows
+    PROGRESS_STALLED."""
+    phases = [state(s["state"], s["final_state"], s["projections"] is not None) for s in stored]
+    waiting = [s for s, (_, phase) in zip(stored, phases, strict=True) if phase == "projections"]
+    names = [
+        [p["projection"] for p in s["projections"] if p["projection"] in s["required"]]
+        for s in waiting
+    ]
+    facts = await handoff.rows(
+        conn,
+        [
+            (s["document_uid"], s["source_revision_id"], n)
+            for s, n in zip(waiting, names, strict=True)
+        ],
+        now,
+    )
+    rows = iter(facts)
+    shown = []
+    for s, (shown_state, phase) in zip(stored, phases, strict=True):
+        recorded, final_at, final_state = s["projections"], s["final_at"], s["final_state"]
+        deadline = s["deadline"]
+        if phase == "projections":
+            projections = [_row(f) for f in next(rows)]
+        else:
+            projections = (recorded or []) if final_state else []
+        error = _request_error(s["state"], shown_state, s["error"], final_at)
+        if (shown_state == "queued" or phase == "canonical") and deadline and deadline < now:
+            error = _stalled(deadline)
+        # One that ended before #332 has neither, and shows its stored terminal_at.
+        ended = final_at if final_state or recorded is not None else s["terminal_at"]
+        shown.append({
+            "state": shown_state, "phase": phase, "terminal_at": ended,
+            "projections": projections, "error": error,
+        })  # fmt: skip
+    return shown
+
+
+def needs_action(shown: Mapping[str, Any]) -> bool:
+    """§5.7's needs_source_action of a request as `requests` shows it: its own error, or one of
+    its rows', has the cause `source`."""
+    errors = [shown["error"], *(row["error"] for row in shown["projections"])]
+    return any((e and (e.get("metadata") or {}).get("cause")) == "source" for e in errors)
 
 
 def state(stored: str, final_state: str | None, recorded: bool) -> tuple[str, str | None]:
@@ -110,7 +135,7 @@ async def _rows(
     """The rows of a request not final yet: one per recorded projection the Source's Knowledge
     Profile still requires, as a Source is shown them."""
     names = [p["projection"] for p in recorded if p["projection"] in required]
-    facts = await handoff.rows(conn, document_uid, source_revision_id, names, now)
+    [facts] = await handoff.rows(conn, [(document_uid, source_revision_id, names)], now)
     return [_row(f) for f in facts]
 
 

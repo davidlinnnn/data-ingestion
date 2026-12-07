@@ -709,9 +709,9 @@ async def test_an_offer_ended_by_a_reset_is_judged_at_the_reset_that_ended_it(
     want = None if stalled is None else now + seconds(stalled)
     before = expired()
 
-    [read] = await handoff.rows(conn, uid, srv, ["retrieval"], at)
+    [[read]] = await handoff.rows(conn, [(uid, srv, ["retrieval"])], at)
     await take(conn, at)
-    [stored] = await handoff.rows(conn, uid, srv, ["retrieval"], at)
+    [[stored]] = await handoff.rows(conn, [(uid, srv, ["retrieval"])], at)
 
     assert (read.state, read.stalled_at) == ("waiting", want)
     assert (stored.state, stored.stalled_at) == ("waiting", want)

@@ -1,23 +1,35 @@
 """Status (#97, admission spec §5.5–§5.7, §7, §7.3): canonical processing's status reports, the
-request and Document queries, readiness and attention, over the platform API with a real
+request and Document queries, readiness and a Document's `latest`, over the platform API with a real
 database. A fake start stands in for Temporal: it gives each dispatched request the run ID
 `run-a`, and the tests send the reports that run would."""
 
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, get_args
 
 import httpx
+import psycopg
 import pytest
+from prometheus_client import REGISTRY
 from psycopg_pool import AsyncConnectionPool
 
-from kp_admission import knowledge_profile, status
+from kp_admission import knowledge_profile, shown, status
 from kp_admission.adoption import CHECK_PREFIX
 from kp_admission.api import app
 from kp_admission.dispatcher import dispatch_due
 from kp_admission.reports import Pipeline
+from kp_admission.requests import record_outcome
 from kp_canonicalization.ports.status_reporter import HttpStatusReporter, Position
 from tests.admission.authz_fake import FakeAuthorizer
-from tests.admission.support import INTAKE, candidate, credential, digest, document, request
+from tests.admission.support import (
+    INTAKE,
+    candidate,
+    credential,
+    digest,
+    document,
+    request,
+    revised,
+)  # fmt: skip
+from tests.admission.test_handoff import accept
 from tests.ports.test_status_reporter import report as sender_report
 
 pytestmark = pytest.mark.docker
@@ -252,96 +264,173 @@ async def fail(api, request_id: str, error: dict[str, Any]) -> None:
     assert response.status_code == 202
 
 
-async def test_a_source_cause_rejects_the_revision_and_the_document_says_so(api, conn):
+async def status_of(api, document_id: str = "A") -> dict[str, Any]:
+    async with api() as source:
+        response = await source.get(f"/v1/documents/{document_id}/status")
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+async def request_of(api, request_id: str) -> dict[str, Any]:
+    async with api() as source:
+        return (await source.get(f"/v1/requests/{request_id}")).json()
+
+
+def as_latest(request: dict[str, Any]) -> dict[str, Any]:
+    """What a Document's `latest` repeats of its request (§5.6)."""
+    return {k: request[k] for k in ("source_version", "request_id", "state", "phase", "error")}
+
+
+async def test_a_first_revision_rejected_is_not_ready_with_no_canonical_content(api, conn):
     request_id = await dispatched(conn, *await document(conn))
 
     await fail(api, request_id, REJECTED)
 
     assert await state_of(conn, request_id) == ("failed", "1", "rejected")
-    async with api() as source:
-        failed = (await source.get(f"/v1/requests/{request_id}")).json()
-        doc = (await source.get("/v1/documents/A")).json()
+    failed = await request_of(api, request_id)
+    doc = await status_of(api)
     assert failed["error"] == REJECTED
-    assert doc["attention"] == [
-        {"kind": "source_revision_rejected", "action_owner": "source", "source_version": "1",
-         "message": "PDF needs a password", "since": "2026-11-19T08:01:00Z"}
-    ]  # fmt: skip
+    assert doc["readiness"] == "not_ready"
+    assert doc["canonical"] == {
+        "state": "not_ready", "source_version": None, "canonical_revision_id": None
+    }  # fmt: skip
+    assert doc["latest"] == as_latest(failed) and doc["latest"]["state"] == "failed"
 
 
-async def test_a_platform_failure_without_an_active_request_is_processing_failed(api, conn):
+async def test_a_rejected_latest_revision_leaves_its_canonical_content_stale(api, conn):
+    uid, srv = await document(conn)
+    first = await dispatched(conn, uid, srv)
+    done = report(first, 1, "finalize", "succeeded", candidate=candidate(uid, first).model_dump())
+    assert (await send(api, done)).status_code == 202
+    crv = "crv_" + first.removeprefix("req_")
+    await revised(conn, uid, "srv_s1_A_2")
+    request_id = await dispatched(conn, uid, "srv_s1_A_2")
+
+    await fail(api, request_id, REJECTED)
+
+    doc = await status_of(api)
+    assert doc["readiness"] == "canonical_ready"
+    assert doc["canonical"] == {
+        "state": "stale",
+        "source_version": "1",
+        "canonical_revision_id": crv,
+    }
+    assert doc["latest"] == as_latest(await request_of(api, request_id))
+    assert (doc["latest"]["state"], doc["latest"]["error"]) == ("failed", REJECTED)
+
+
+async def test_a_platform_failure_shows_on_latest_with_the_fixed_message(api, conn):
     uid, srv = await document(conn)
     first = await dispatched(conn, uid, srv)
     await fail(api, first, PLATFORM)
-    async with api() as source:
-        failed = (await source.get("/v1/documents/A")).json()
-        shown_error = (await source.get(f"/v1/requests/{first}")).json()["error"]
+    failed = await status_of(api)
+    shown_error = (await request_of(api, first))["error"]
 
-        retry = await dispatched(conn, uid, srv, retry_of=first)
-        retrying = (await source.get("/v1/documents/A")).json()
-        done = report(
-            retry, 1, "finalize", "succeeded", candidate=candidate(uid, retry).model_dump()
-        )
-        assert (await send(api, done)).status_code == 202
+    retry = await dispatched(conn, uid, srv, retry_of=first)
+    retrying, retry_shown = await status_of(api), await request_of(api, retry)
+    done = report(retry, 1, "finalize", "succeeded", candidate=candidate(uid, retry).model_dump())
+    assert (await send(api, done)).status_code == 202
 
-    assert failed["attention"] == [
-        {"kind": "processing_failed", "action_owner": "platform", "track": "canonical",
-         "source_version": "1", "message": status.PLATFORM_FAILURE,
-         "since": "2026-11-19T08:01:00Z"}
-    ]  # fmt: skip
     # The message of a platform failure can be exception text: the Source sees a fixed one.
     assert shown_error == PLATFORM | {"message": status.PLATFORM_FAILURE}
-    assert retrying["attention"] == []
+    assert failed["latest"] == {
+        "source_version": "1", "request_id": first, "state": "failed", "phase": None,
+        "error": shown_error,
+    }  # fmt: skip
+    assert retrying["latest"] == as_latest(retry_shown)
+    assert (retrying["latest"]["request_id"], retrying["latest"]["error"]) == (retry, None)
     # The retry succeeded with its candidate: the revision is accepted, no longer failed (#251).
     assert await state_of(conn, retry) == ("succeeded", "1", "accepted")
 
 
-async def test_a_failed_platform_refresh_changes_neither_outcome_nor_attention(api, conn):
-    """Scenario 13, its status part: the refresh is made as #98's command will make it."""
+@pytest.mark.parametrize("outcome", ["failed", "succeeded"])
+async def test_a_platform_refresh_changes_neither_readiness_nor_latest(api, conn, outcome):
+    """§7.1: a platform refresh shows on neither, whether it succeeds or fails (scenario 13)."""
     uid, srv = await document(conn)
-    await conn.execute("UPDATE source_revision SET outcome = 'accepted'")  # as #251 leaves it
-    async with api() as source:
-        before = (await source.get("/v1/documents/A")).json()
-        refresh = await dispatched(conn, uid, srv, initiator="platform", priority="low")
+    source_request = await dispatched(conn, uid, srv)
+    done = report(source_request, 1, "finalize", "succeeded",
+                  candidate=candidate(uid, source_request).model_dump())  # fmt: skip
+    assert (await send(api, done)).status_code == 202
+    before = await status_of(api)
+    refresh = await dispatched(conn, uid, srv, initiator="platform", priority="low")
+    if outcome == "failed":
         await fail(api, refresh, PLATFORM)
-        after = (await source.get("/v1/documents/A")).json()
+    else:
+        done = report(refresh, 1, "finalize", "succeeded",
+                      candidate=candidate(uid, refresh).model_dump())  # fmt: skip
+        assert (await send(api, done)).status_code == 202
+    after = await status_of(api)
 
-    assert await state_of(conn, refresh) == ("failed", "1", "accepted")
-    assert (after["readiness"], after["attention"]) == (before["readiness"], [])
+    assert (await state_of(conn, refresh))[0] == outcome
+    assert before["latest"]["request_id"] == source_request
+    assert (after["readiness"], after["latest"]) == (before["readiness"], before["latest"])
 
 
 async def test_an_attempt_past_its_deadline_is_progress_stalled(api, conn):
-    """On the Document's attention, and as the request's error (#332, §5.5, §7.2), timed by the
-    deadline that passed."""
+    """As the request's error (#332, §5.5, §7.2), timed by the deadline that passed, and so on
+    the Document's `latest`."""
     uid, srv = await document(conn)
     request_id = await dispatched(conn, uid, srv)
-    errors = []
-    async with api() as source:
+    seen = []
 
-        async def seen() -> dict[str, Any]:
-            errors.append((await source.get(f"/v1/requests/{request_id}")).json()["error"])
-            return (await source.get("/v1/documents/A")).json()
+    async def look() -> None:
+        seen.append(((await request_of(api, request_id))["error"], await status_of(api)))
 
-        fresh = await seen()
-        await conn.execute("UPDATE outbox SET dispatched_at = now() - interval '31 minutes'")
-        not_started = await seen()
-        assert (await send(api, report(request_id, 1, "prepare", "running"))).status_code == 202
-        reporting = await seen()
-        await conn.execute("UPDATE request SET reported_at = now() - interval '31 minutes'")
-        silent = await seen()
+    await look()
+    await conn.execute("UPDATE outbox SET dispatched_at = now() - interval '31 minutes'")
+    await look()
+    assert (await send(api, report(request_id, 1, "prepare", "running"))).status_code == 202
+    await look()
+    await conn.execute("UPDATE request SET reported_at = now() - interval '31 minutes'")
+    await look()
 
-    assert fresh["attention"] == reporting["attention"] == []
-    for stalled in (not_started, silent):
-        assert [(a["kind"], a["action_owner"]) for a in stalled["attention"]] == [
-            ("progress_stalled", "platform")
-        ]
-    assert errors[0] is None and errors[2] is None
-    for error, stalled in ((errors[1], not_started), (errors[3], silent)):
+    for error, doc in seen:
+        assert doc["latest"]["error"] == error
+    assert seen[0][0] is None and seen[2][0] is None
+    for error, _ in (seen[1], seen[3]):
         assert error == {
             "domain": "admission.knowledge-platform", "reason": "PROGRESS_STALLED",
             "message": "Not finished within the time limit; the platform owner is alerted.",
             "retryable": False, "metadata": {"cause": "platform"},
-            "occurred_at": stalled["attention"][0]["since"],
+            "occurred_at": error["occurred_at"],
         }  # fmt: skip
+    assert seen[1][0]["occurred_at"] < seen[3][0]["occurred_at"]
+
+
+RECORD = {"document_id", "document_uid", "resource_id", "title", "source_url", "metadata",
+          "readiness"}  # fmt: skip
+STATUS = {"document_id", "document_uid", "readiness", "since", "canonical", "serving", "latest",
+          "deletion", "details"}  # fmt: skip
+
+
+async def test_the_record_and_the_status_name_their_own_fields_only(api, conn):
+    await knowledge_profile.set_profile(
+        conn, tenant_id="t1", source_id="s1", projections=["retrieval", "llm-wiki"]
+    )
+    uid, srv = await document(conn)
+    crv = await accept(conn, uid, srv)
+    async with api() as source:
+        record = (await source.get("/v1/documents/A")).json()
+    doc = await status_of(api)
+
+    assert record == {
+        "document_id": "A", "document_uid": uid, "resource_id": "hr-all", "title": "Travel",
+        "source_url": None, "metadata": {"km": "HR"}, "readiness": "canonical_ready",
+    }  # fmt: skip
+    assert set(doc) == STATUS
+    assert (doc["document_id"], doc["document_uid"], doc["readiness"]) == (
+        "A", uid, "canonical_ready"
+    )  # fmt: skip
+    assert doc["canonical"] == {
+        "state": "ready",
+        "source_version": "1",
+        "canonical_revision_id": crv,
+    }
+    assert doc["serving"] == [
+        {"projection": p, "state": "not_ready", "source_version": None}
+        for p in ("retrieval", "llm-wiki")
+    ]
+    assert (doc["deletion"], doc["details"]) == (None, None)
 
 
 async def test_progress_while_enrich_runs_keeps_the_attempt_from_stalling(api, conn):
@@ -411,20 +500,37 @@ async def test_another_sources_document_and_request_are_404(api, conn):
     assert listed == {"documents": [], "next_page_token": ""}
 
 
-async def test_a_deleted_document_is_shown_as_deleted_until_a_new_generation_exists(api, conn):
-    await document(conn, "A")
-    await conn.execute("UPDATE document SET deleted_at = now()")  # as #98 will apply it
+async def test_a_deleted_document_shows_no_content_until_a_new_generation_exists(api, conn):
+    """§5.6: both routes answer for the same generation; once a deletion is recorded the status
+    has no `canonical`, `serving` or `latest`, and the record no catalog fields (§8). Deleting
+    against deleted, since and `deletion` are #334's."""
+    await knowledge_profile.set_profile(
+        conn, tenant_id="t1", source_id="s1", projections=["retrieval"]
+    )
+    uid, srv = await document(conn, "A")
+    await accept(conn, uid, srv)
+    await conn.execute(  # as deletion._APPLY records it
+        "UPDATE document SET deleted_at = now(), title = NULL, source_url = NULL,"
+        " metadata = NULL, readiness = 'deleted', readiness_since = now()"
+    )
     async with api() as source:
-        deleted = (await source.get("/v1/documents/A")).json()
+        record = (await source.get("/v1/documents/A")).json()
+        deleted = await status_of(api)
         await document(conn, "A", key="hr-mgr", generation=2)  # declared again: a new generation
         current = (await source.get("/v1/documents/A")).json()
+        current_status = await status_of(api)
         listed = (await source.get("/v1/documents")).json()["documents"]
 
-    assert (deleted["readiness"], deleted["attention"]) == ("deleted", [])
-    assert deleted["since"] == deleted["deleted_at"]
-    assert (current["readiness"], current["resource_id"], current["deleted_at"]) == (
-        "not_ready", "hr-mgr", None,
-    )  # fmt: skip
+    assert record == {
+        "document_id": "A", "document_uid": uid, "resource_id": "hr-all", "title": None,
+        "source_url": None, "metadata": None, "readiness": "deleted",
+    }  # fmt: skip
+    assert set(deleted) == STATUS
+    assert (deleted["document_uid"], deleted["readiness"]) == (uid, "deleted")
+    assert (deleted["canonical"], deleted["serving"], deleted["latest"]) == (None, [], None)
+    assert (deleted["deletion"], deleted["details"]) == (None, None)
+    assert (current["document_uid"], current_status["document_uid"]) == ("doc_s1_A_2",) * 2
+    assert (current["readiness"], current["resource_id"]) == ("not_ready", "hr-mgr")
     assert sorted(d["readiness"] for d in listed) == ["deleted", "not_ready"]
 
 
@@ -458,10 +564,11 @@ async def test_the_list_filters_and_pages_and_a_first_page_alone_misses_matches(
         not_ready = await listing(source, page_size=2, readiness="not_ready")
         served = await listing(source, projection="retrieval")
         bad = await source.get("/v1/documents", params={"page_token": "no-separator"})
+    since = (await status_of(api))["since"]
 
     assert first["documents"][0] == {
-        "document_id": "A", "document_uid": "doc_s1_A", "latest": {"source_version": "1"},
-        "readiness": "not_ready", "metadata": {"km": "HR"},
+        "document_id": "A", "document_uid": "doc_s1_A", "readiness": "not_ready",
+        "since": since, "latest": None, "needs_source_action": False, "metadata": {"km": "HR"},
     }  # fmt: skip
     assert all_ == ["A", "B", "D"]  # C left retention
     assert in_hr == ["A", "B", "D"]
@@ -471,23 +578,28 @@ async def test_the_list_filters_and_pages_and_a_first_page_alone_misses_matches(
     assert bad.status_code == 400
 
 
+BOTH = ["retrieval", "llm-wiki"]
+
+
 @pytest.mark.parametrize(
-    ("deleted", "required", "serving", "expected"),
+    ("deleted", "canonical", "required", "serving", "expected"),
     [
-        (True, ["retrieval"], {"retrieval": "srv_2"}, "deleted"),
-        (False, [], {}, "not_ready"),
-        (False, ["retrieval", "llm-wiki"], {"retrieval": "srv_2"}, "not_ready"),
-        (
-            False,
-            ["retrieval", "llm-wiki"],
-            {"retrieval": "srv_2", "llm-wiki": "srv_1"},
-            "ready_stale",
-        ),
-        (False, ["retrieval"], {"retrieval": "srv_2", "graph": "srv_1"}, "ready"),
+        (True, True, ["retrieval"], {"retrieval": "srv_2"}, "deleted"),
+        (False, False, ["retrieval"], {}, "not_ready"),
+        (False, False, [], {}, "not_ready"),
+        (False, True, [], {}, "canonical_ready"),
+        (False, True, BOTH, {}, "canonical_ready"),
+        (False, True, BOTH, {"graph": "srv_2"}, "canonical_ready"),  # not required
+        (False, True, BOTH, {"retrieval": "srv_2"}, "partially_ready"),
+        (False, True, BOTH, {"llm-wiki": "srv_1"}, "partially_ready"),  # how many, not how new
+        (False, True, BOTH, {"retrieval": "srv_2", "llm-wiki": "srv_1"}, "ready_stale"),
+        (False, True, ["retrieval"], {"retrieval": "srv_2", "graph": "srv_1"}, "ready"),
     ],
 )
-def test_readiness_is_the_first_match_of_section_7_1(deleted, required, serving, expected):
-    assert status.readiness(deleted, required, serving, latest="srv_2") == expected
+def test_readiness_is_the_first_match_of_section_7_1(
+    deleted, canonical, required, serving, expected
+):
+    assert status.readiness(deleted, canonical, required, serving, latest="srv_2") == expected
 
 
 async def test_the_sender_and_the_receiver_agree_on_delivery_and_position(api, conn):
@@ -522,3 +634,118 @@ async def test_a_report_of_an_adoption_test_workflow_is_taken_and_records_nothin
 
     assert response.status_code == 202
     assert await (await conn.execute("SELECT count(*) FROM request")).fetchone() == before
+
+
+async def test_the_openapi_document_names_the_record_and_the_status(api):
+    async with api() as source:
+        document = (await source.get("/openapi.json")).json()
+
+    def fields(path: str) -> set[str]:
+        ok = document["paths"][path]["get"]["responses"]["200"]["content"]["application/json"]
+        name = ok["schema"]["$ref"].rsplit("/", 1)[1]
+        return set(document["components"]["schemas"][name]["properties"])
+
+    schemas = document["components"]["schemas"]
+    listed = document["paths"]["/v1/documents"]["get"]
+    [readiness] = [p for p in listed["parameters"] if p["name"] == "readiness"]
+    latest = schemas["Latest"]["properties"]
+
+    assert fields("/v1/documents/{document_id}") == RECORD
+    assert fields("/v1/documents/{document_id}/status") == STATUS
+    assert set(schemas["DocumentEntry"]["properties"]) == {
+        "document_id", "document_uid", "readiness", "since", "latest", "needs_source_action",
+        "metadata",
+    }  # fmt: skip
+    assert all(value in readiness["description"] for value in get_args(status.Readiness))
+    assert latest["state"]["enum"] == ["queued", "processing", "succeeded", "failed", "cancelled"]
+    assert latest["phase"]["anyOf"][0]["enum"] == ["canonical", "projections"]
+    error = schemas[latest["error"]["anyOf"][0]["$ref"].rsplit("/", 1)[1]]
+    assert error["additionalProperties"] is True  # a workflow's error block may carry more
+    assert set(error["required"]) == {"domain", "reason", "message", "retryable"}
+    assert error["properties"]["metadata"]["additionalProperties"] is True  # any JSON value
+
+
+async def test_a_list_page_costs_the_same_queries_whatever_its_size(api, conn, monkeypatch):
+    """§5.7: what is served and the latest requests' rows are read for the whole page."""
+    await knowledge_profile.set_profile(
+        conn, tenant_id="t1", source_id="s1", projections=["retrieval", "llm-wiki"]
+    )
+    for document_id in "ABCDE":  # each waits for both projections: rows to read
+        await accept(conn, *await document(conn, document_id))
+    executed = counting(monkeypatch)
+    counts = {}
+    async with api() as source:
+        for size in (1, 5):
+            executed.clear()
+            page = (await source.get("/v1/documents", params={"page_size": size})).json()
+            assert [d["latest"]["phase"] for d in page["documents"]] == ["projections"] * size
+            counts[size] = len(executed)
+
+    assert 0 < counts[1] == counts[5] <= 7
+
+
+def counting(monkeypatch) -> list[str]:
+    """The statements every cursor executes from now on, in order."""
+    executed: list[str] = []
+    real = psycopg.AsyncCursor.execute
+
+    async def counted(self, query, *args, **kwargs):
+        executed.append(query)
+        return await real(self, query, *args, **kwargs)
+
+    monkeypatch.setattr(psycopg.AsyncCursor, "execute", counted)
+    return executed
+
+
+async def test_the_record_reads_only_the_document_its_profile_and_what_is_served(
+    api, conn, monkeypatch
+):
+    """§5.6: the record has readiness and no `latest`, so it reads no request rows."""
+    await knowledge_profile.set_profile(
+        conn, tenant_id="t1", source_id="s1", projections=["retrieval"]
+    )
+    await accept(conn, *await document(conn))  # its request waits for retrieval: rows to read
+    executed = counting(monkeypatch)
+    async with api() as source:
+        record = (await source.get("/v1/documents/A")).json()
+
+    assert record["readiness"] == "canonical_ready"
+    assert 0 < len(executed) <= 3
+
+
+async def test_an_error_in_a_page_read_is_a_500_not_a_bad_page_token(api, conn, monkeypatch):
+    """Only a page_token the list did not return is 400 (§5.7); any other ValueError while a
+    page is read is the platform's: 500, counted as one."""
+    uid, srv = await document(conn)
+    await accept(conn, uid, srv)
+
+    async def mismatched(conn, stored, *args):
+        return []  # fewer requests shown than asked for
+
+    monkeypatch.setattr(shown, "requests", mismatched)
+    counted = {"operation": "list_documents_of_source", "status": "500"}
+    before = REGISTRY.get_sample_value("kp_api_calls_total", counted) or 0.0
+    async with api() as source:
+        response = await source.get("/v1/documents")
+        bad = await source.get("/v1/documents", params={"page_token": "no-separator"})
+
+    assert response.status_code == 500
+    assert REGISTRY.get_sample_value("kp_api_calls_total", counted) == before + 1
+    assert bad.status_code == 400
+
+
+async def test_latest_repeats_an_error_with_fields_the_error_block_does_not_name(api, conn):
+    """A workflow's error block can carry more fields; `latest.error` repeats it as the
+    request route shows it (§5.6), so neither the status nor the list refuses it."""
+    uid, srv = await document(conn)
+    request_id = await dispatched(conn, uid, srv)
+    error = REJECTED | {"details": {"page": 3}}
+    assert await record_outcome(conn, request_id, "failed", error, datetime.now(UTC))
+    async with api() as source:
+        doc = await source.get("/v1/documents/A/status")
+        listed = await source.get("/v1/documents")
+        shown_error = (await source.get(f"/v1/requests/{request_id}")).json()["error"]
+
+    assert (doc.status_code, listed.status_code) == (200, 200)
+    assert doc.json()["latest"]["error"] == shown_error == error
+    assert listed.json()["documents"][0]["latest"]["error"] == error

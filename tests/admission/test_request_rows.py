@@ -22,7 +22,7 @@ PROGRESS = Progress(done=2, total=5, unit="stages")
 
 
 async def rows(conn, uid: str, srv: str, now: datetime) -> dict[str, handoff.RowFacts]:
-    found = await handoff.rows(conn, uid, srv, ["retrieval", "wiki"], now)
+    [found] = await handoff.rows(conn, [(uid, srv, ["retrieval", "wiki"])], now)
     return {r.projection: r for r in found}
 
 

@@ -1,6 +1,7 @@
 """The migrations, in order: 0001 removes the projection protocol the handoff replaced (#415), 0002
 adds the handoff record's redo marker (#433), 0003 adds what the request a Source sees reads
-(#332). From a database built by the schema before #415, filled, each migration run twice leaves
+(#332), 0004 adds the index the Document's record and status and the list read by (#333). From a
+database built by the schema before #415, filled, each migration run twice leaves
 the catalog of a database built by today's schema, keeps the rows of what stays, and the
 Knowledge Profile then gives new marks to the walk. And 0003 on a database the image before it
 filled."""

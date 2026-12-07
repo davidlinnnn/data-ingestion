@@ -312,7 +312,7 @@ async def test_3_a_request_is_queued_right_after_202_before_any_workflow(platfor
         _, finalized = await submit(hr, store, [A])
         request_id = of(finalized.json(), "A")["request_id"]
         queued = await hr.get(f"/v1/requests/{request_id}")
-        document = await hr.get("/v1/documents/A")
+        document = await hr.get("/v1/documents/A/status")
 
     assert finalized.status_code == 202
     assert (queued.status_code, queued.json()["state"]) == (200, "queued")
@@ -1407,14 +1407,14 @@ C2 = C1 | {"source_version": "2", "title": "Renamed", "metadata": {"km_folder": 
 
 async def test_a_higher_version_of_processed_content_is_unchanged_and_recorded(seeded, api, conn):
     async with api() as hr:
-        seen = (await hr.get("/v1/documents/C")).json()
-        srv = seen["latest"]["source_revision_id"]
+        seen = await shown(hr, "C")
+        srv = await revision_of(hr, seen)
         refresh, _ = await request(conn, seen["document_uid"], srv, initiator="platform")
         await record_outcome(conn, refresh, "failed", {"reason": "X"}, datetime.now(UTC))
-        before = (await hr.get("/v1/documents/C")).json()
+        before = await shown(hr, "C")
         current = await current_revision(conn, before["document_uid"])
         declared = await hr.post("/v1/batches", json={"items": [C2]})
-        after = (await hr.get("/v1/documents/C")).json()
+        after = await shown(hr, "C")
         current_after = await current_revision(conn, before["document_uid"])
 
     entry = of(declared.json(), "C")
@@ -1427,6 +1427,18 @@ async def test_a_higher_version_of_processed_content_is_unchanged_and_recorded(s
     assert (after["title"], after["metadata"]) == ("Renamed", {"km_folder": "HR"})
     # The time is the Source Revision's creation, which a version rewrite does not move (#268).
     assert current[2] is not None and current_after == current
+
+
+async def shown(hr, document_id: str) -> dict[str, Any]:
+    """The Document's record and its status together (§5.6)."""
+    record = (await hr.get(f"/v1/documents/{document_id}")).json()
+    return record | (await hr.get(f"/v1/documents/{document_id}/status")).json()
+
+
+async def revision_of(hr, document: dict[str, Any]) -> str:
+    """The latest Source Revision of a Document's status, as its request names it (§5.5)."""
+    request_id = document["latest"]["request_id"]
+    return (await hr.get(f"/v1/requests/{request_id}")).json()["source_revision_id"]
 
 
 async def current_revision(conn, uid: str) -> tuple:
@@ -1451,11 +1463,12 @@ async def resent_higher(api, store, conn, outcome: str | None) -> tuple[dict, st
         first = of(finalized.json(), "A")["request_id"]
         if outcome:
             await processed(conn, first, outcome)
-        before = (await hr.get("/v1/documents/A")).json()
+        before = await shown(hr, "A")
         entry = of((await hr.post("/v1/batches", json={"items": [a2]})).json(), "A")
-        after = (await hr.get("/v1/documents/A")).json()
+        after = await shown(hr, "A")
+        revisions = (await revision_of(hr, before), await revision_of(hr, after))
     assert "uploads" not in entry
-    assert after["latest"]["source_revision_id"] == before["latest"]["source_revision_id"]
+    assert revisions[0] == revisions[1]
     assert after["latest"]["source_version"] == "2"
     assert (after["title"], after["metadata"]) == ("Renamed", {"km_folder": "HR"})
     return entry, first, after
@@ -1481,9 +1494,8 @@ async def test_a_higher_version_of_rejected_content_is_unchanged_and_still_rejec
 ):
     entry, _, after = await resent_higher(api, store, conn, "rejected")
     assert entry["status"] == "unchanged"
-    assert [(a["kind"], a["source_version"]) for a in after["attention"]] == [
-        ("source_revision_rejected", "2")
-    ]
+    assert (after["latest"]["state"], after["latest"]["source_version"]) == ("failed", "2")
+    assert after["latest"]["error"]["metadata"]["cause"] == "source"
 
 
 def c(version: str, content: str) -> dict[str, Any]:
@@ -1514,7 +1526,7 @@ async def test_the_recorded_version_only_grows_and_a_rejected_item_leaves_it(see
         unbound = await hr.post(
             "/v1/batches", json={"items": [C1 | {"source_version": "4", "resources": ["fin"]}]}
         )
-        latest = (await hr.get("/v1/documents/C")).json()["latest"]
+        latest = (await hr.get("/v1/documents/C/status")).json()["latest"]
 
     assert lower.json()["items"][0]["error"]["reason"] == "STALE_SOURCE_VERSION"
     assert unbound.json()["items"][0]["error"]["reason"] == "BINDING_CONFLICT"
@@ -1529,15 +1541,15 @@ async def test_finalization_rechecks_a_higher_version_against_the_then_latest_co
         upload(store, later, [c("3", "c-y")])
         _, earlier = await submit(hr, store, [c("2", "c-y")])
         finalized = await hr.post(f"/v1/batches/{later['batch_id']}/finalize")
-        document = (await hr.get("/v1/documents/C")).json()
+        document = await shown(hr, "C")
+        revision = await revision_of(hr, document)
 
     entry, admitted = of(finalized.json(), "C"), of(earlier.json(), "C")
     assert (entry["status"], entry["request_id"]) == ("queued", admitted["request_id"])
-    assert document["latest"] == {
-        "source_revision_id": admitted["source_revision_id"],
-        "source_version": "3",
-        "request_id": admitted["request_id"],
-    }
+    assert revision == admitted["source_revision_id"]
+    assert (document["latest"]["source_version"], document["latest"]["request_id"]) == (
+        "3", admitted["request_id"]
+    )  # fmt: skip
 
 
 async def test_an_item_waiting_for_the_document_is_ordered_against_the_version_recorded_meanwhile(
@@ -1566,7 +1578,7 @@ async def test_an_item_waiting_for_the_document_is_ordered_against_the_version_r
             else:
                 pytest.fail("the declaration never waited for the document")
         declared = await waiting
-        latest = (await hr.get("/v1/documents/C")).json()["latest"]
+        latest = (await hr.get("/v1/documents/C/status")).json()["latest"]
 
     assert declared.json()["items"][0]["error"]["reason"] == "STALE_SOURCE_VERSION"
     assert latest["source_version"] == "3"
@@ -1583,7 +1595,7 @@ async def test_concurrent_finalizations_of_one_document_admit_one_and_keep_the_h
         answers = await asyncio.gather(
             *(hr.post(f"/v1/batches/{body['batch_id']}/finalize") for body in declared)
         )
-        latest = (await hr.get("/v1/documents/C")).json()["latest"]
+        latest = (await hr.get("/v1/documents/C/status")).json()["latest"]
 
     entries = [of(a.json(), "C") for a in answers]
     # v2 first: v3 is §6.4 and returns v2's request. v3 first: v2 is stale.
