@@ -902,24 +902,24 @@ class RowFacts:
 
 
 async def rows(
-    conn: AsyncConnection,
-    document_uid: str,
-    source_revision_id: str,
-    projections: Sequence[str],
-    now: datetime,
-) -> list[RowFacts]:
-    """The row of each of `projections`, in order, for a request of the Document's Source
-    Revision R (§5.5, §7.2): from the projection's record in the Document's current Resource,
-    whatever its generation (G1), compared by Source Revision, never by `seq`. Reads without
-    locks and writes nothing; a record is read as the next call that locks it would leave it
-    (`_lock`: rewritten under a Reset, then its silent offer expired)."""
+    conn: AsyncConnection, wanted: Sequence[tuple[str, str, Sequence[str]]], now: datetime
+) -> list[list[RowFacts]]:
+    """For each (document_uid, source_revision_id R, projections) of `wanted`, the row of each of
+    those projections, in order, for a request of the Document's Source Revision R (§5.5,
+    §7.2): from the projection's record in the Document's current Resource, whatever its
+    generation (G1), compared by Source Revision, never by `seq`. Four queries however many
+    Documents `wanted` names, so a page of them costs what one does. Reads without locks and
+    writes nothing; a record is read as the next call that locks it would leave it (`_lock`:
+    rewritten under a Reset, then its silent offer expired)."""
+    if not wanted:
+        return []
     cursor = conn.cursor(row_factory=dict_row)
     records = await (
         await cursor.execute(
             f"SELECT {', '.join(f'r.{c}' for c in RECORD_COLUMNS)} FROM handoff_record r"
             " JOIN document d ON d.document_uid = r.document_uid AND d.resource_id = r.resource_id"
-            " WHERE r.document_uid = %s AND r.projection = ANY(%s)",
-            (document_uid, list(projections)),
+            " WHERE r.document_uid = ANY(%s) AND r.projection = ANY(%s)",
+            ([uid for uid, _, _ in wanted], list({p for _, _, names in wanted for p in names})),
         )
     ).fetchall()
     current = {
@@ -927,17 +927,17 @@ async def rows(
         for p in await (
             await cursor.execute(
                 f"{_PROJECTION} WHERE projection = ANY(%s)",
-                ([r["projection"] for r in records],),
+                (list({r["projection"] for r in records}),),
             )
         ).fetchall()
     }
-    found: dict[str, Record] = {}
+    found: dict[tuple[str, str], Record] = {}
     for record in records:
         r = dict(record)
         if (projection := current.get(r["projection"])) is not None:  # else no Reset is known
             _rewrite(r, projection, now)
         _expire(r, now)
-        found[r["projection"]] = r
+        found[r["document_uid"], r["projection"]] = r
     crvs = {
         r[column]
         for r in found.values()
@@ -952,11 +952,15 @@ async def rows(
     )
     sequences: dict[str, int] = dict(await cursor.fetchall())
     cursor = await conn.execute(
-        "SELECT sequence FROM source_revision WHERE source_revision_id = %s",
-        (source_revision_id,),
+        "SELECT source_revision_id, sequence FROM source_revision"
+        " WHERE source_revision_id = ANY(%s)",
+        ([srv for _, srv, _ in wanted],),
     )
-    [(at_least,)] = await cursor.fetchall()
-    return [_row(p, found.get(p), sequences, at_least) for p in projections]
+    at_least: dict[str, int] = dict(await cursor.fetchall())
+    return [
+        [_row(p, found.get((uid, p)), sequences, at_least[srv]) for p in names]
+        for uid, srv, names in wanted
+    ]
 
 
 def _row(projection: str, r: Record | None, sequences: dict[str, int], at_least: int) -> RowFacts:

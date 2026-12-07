@@ -43,7 +43,7 @@ from collections.abc import Awaitable, Mapping
 from contextvars import ContextVar
 from datetime import UTC, datetime
 from types import MappingProxyType
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, get_args
 
 import psycopg
 from fastapi import APIRouter, Depends, FastAPI, Header, Path, Query, Request
@@ -74,6 +74,7 @@ from kp_admission import (
 )
 from kp_admission.authz import PAGE_SIZE, Action, Authorizer, Decision, Operation, Outcome, Ref
 from kp_admission.errors import ErrorStatus, Refused
+from kp_admission.registration import ErrorBlock
 from kp_admission.resources import Resource
 
 log = logging.getLogger(__name__)
@@ -254,20 +255,83 @@ class BatchView(BaseModel):
     next_page_token: str = ""
 
 
-class DocumentEntry(BaseModel):
-    document_id: str
-    document_uid: str
-    latest: dict[str, str | None]  # source_version
-    readiness: str
-    metadata: dict[str, Any] | None
-
-
 class DocumentFields(BaseModel):
     """A Document's catalog fields and Source Metadata as they are now (§6.5); null where the
     Source sent none."""
 
     title: str | None
     source_url: str | None
+    metadata: dict[str, Any] | None
+
+
+READINESS = "One value or several separated by commas, of: " + ", ".join(get_args(status.Readiness))
+
+
+class DocumentRecord(BaseModel):
+    """What the Source submitted, as it is now, with the one-word readiness (§5.6)."""
+
+    document_id: str
+    document_uid: str
+    resource_id: str
+    title: str | None
+    source_url: str | None
+    metadata: dict[str, Any] | None
+    readiness: status.Readiness
+
+
+class Canonical(BaseModel):
+    state: Literal["not_ready", "ready", "stale"]
+    source_version: str | None
+    canonical_revision_id: str | None
+
+
+class Serving(BaseModel):
+    projection: str
+    state: Literal["not_ready", "ready", "stale"]
+    source_version: str | None
+
+
+class ShownError(ErrorBlock, extra="allow"):
+    """An error block as the request route shows it (§5.5); a workflow's may carry more fields."""
+
+    metadata: dict[str, Any] = {}
+
+
+class Latest(BaseModel):
+    """The latest Source Revision's newest request that is not a platform refresh, as
+    GET /v1/requests/{request_id} shows it (§5.5)."""
+
+    source_version: str | None
+    request_id: str
+    state: Literal["queued", "processing", "succeeded", "failed", "cancelled"]
+    phase: Literal["canonical", "projections"] | None
+    error: ShownError | None
+
+
+class DocumentStatus(BaseModel):
+    """What is confirmed of the Document (§5.6). `deletion` is null until #334 builds it;
+    `details` is internal."""
+
+    document_id: str
+    document_uid: str
+    readiness: status.Readiness
+    since: str
+    canonical: Canonical | None
+    serving: list[Serving]
+    latest: Latest | None
+    deletion: dict[str, Any] | None
+    details: dict[str, Any] | None
+
+
+class DocumentEntry(BaseModel):
+    """A Document as the list shows it (§5.7)."""
+
+    document_id: str
+    document_uid: str
+    readiness: status.Readiness
+    since: str
+    latest: Latest | None
+    needs_source_action: bool
     metadata: dict[str, Any] | None
 
 
@@ -697,14 +761,28 @@ def app(
 
     by_track = {p.track: p for p in pipelines.values()}
 
-    @v1.get("/documents/{document_id}")
-    async def get_document(document_id: Annotated[str, Path(max_length=256)]) -> JSONResponse:
-        """The Document's current generation, else the one deleted last (admission spec
-        §5.6); 404 for another Source's."""
+    @v1.get("/documents/{document_id}", response_model=DocumentRecord)
+    async def get_document(document_id: Annotated[str, Path(max_length=256)]) -> dict[str, Any]:
+        """The Document as the Source submitted it, with its readiness: its current generation,
+        else the one deleted last (admission spec §5.6); 404 for another Source's."""
         source = _source("submit")
         async with pool.connection() as conn:
-            found = await status.document(
-                conn, source.tenant_id, source.source_id, document_id, by_track
+            found = await status.record(conn, source.tenant_id, source.source_id, document_id)
+        if found is None:
+            raise Refused(404, "NOT_FOUND", "NOT_FOUND", "The Source has no such document.")
+        return found
+
+    @v1.get("/documents/{document_id}/status", response_model=DocumentStatus)
+    async def get_document_status(
+        document_id: Annotated[str, Path(max_length=256)],
+    ) -> JSONResponse:
+        """The status of the generation get_document answers for (admission spec §5.6). The
+        answer is not validated against DocumentStatus: `latest.error` repeats a request's
+        error as the request route shows it, which a workflow may have given more fields."""
+        source = _source("submit")
+        async with pool.connection() as conn:
+            found = await status.document_status(
+                conn, source.tenant_id, source.source_id, document_id, by_track.get("canonical")
             )
         if found is None:
             raise Refused(404, "NOT_FOUND", "NOT_FOUND", "The Source has no such document.")
@@ -730,15 +808,20 @@ def app(
     @v1.get("/documents", response_model=DocumentList)
     async def list_documents_of_source(
         resource_id: str | None = None,
-        readiness: status.Readiness | None = None,
+        readiness: Annotated[str | None, Query(description=READINESS)] = None,
         projection: str | None = None,
+        needs_source_action: bool | None = None,
         page_size: Annotated[int, Query(ge=0)] = 0,
         page_token: str | None = None,
-    ) -> DocumentList:
+    ) -> JSONResponse:
         """The Source's Documents, deleted ones within retention included (admission spec §5.7),
         in AIP-158 pages: a page_size of 0 or above 1000 is 1000. The filters apply after paging,
         so a page may hold fewer entries, none even, with more to follow: read until
-        next_page_token is empty. `projection` keeps the Documents whose serving lists it."""
+        next_page_token is empty. `readiness` takes one value or several separated by commas;
+        `projection` keeps the Documents whose serving lists it."""
+        wanted = None if readiness is None else readiness.split(",")
+        if wanted is not None and not set(wanted) <= set(get_args(status.Readiness)):
+            raise _invalid(f"readiness: one or more of {', '.join(get_args(status.Readiness))}")
         source = _source("submit")
         async with pool.connection() as conn:
             try:
@@ -750,12 +833,15 @@ def app(
                     page_token=page_token,
                     resource_id=resource_id
                     and resources.resource_id(source.source_id, resource_id),
-                    readiness=readiness,
+                    readiness=wanted,
                     projection=projection,
+                    needs_source_action=needs_source_action,
+                    canonical=by_track.get("canonical"),
                 )
-            except ValueError:
+            except status.PageTokenError:
                 raise _invalid("page_token: not a token this list returned") from None
-        return DocumentList.model_validate({"documents": entries, "next_page_token": token})
+        # Not validated against DocumentList, for get_document_status's reason.
+        return JSONResponse({"documents": entries, "next_page_token": token})
 
     report = APIRouter(
         prefix="/report/v1",

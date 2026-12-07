@@ -190,7 +190,7 @@ async def view(platform: Platform, document_id: str = "A") -> dict[str, Any]:
     async with httpx.AsyncClient(
         transport=platform.asgi, base_url="http://api", headers={"authorization": "Bearer s1"}
     ) as source:
-        return (await source.get(f"/v1/documents/{document_id}")).json()
+        return (await source.get(f"/v1/documents/{document_id}/status")).json()
 
 
 async def readiness(platform: Platform, document_id: str = "A") -> str:
@@ -295,7 +295,7 @@ async def test_an_accepted_document_is_written_acknowledged_and_ready(
 
     await settle(reader)
 
-    assert (before, await readiness(platform)) == ("not_ready", "ready")
+    assert (before, await readiness(platform)) == ("canonical_ready", "ready")
     assert await entries(store) == [(uid, "s1/hr-all", crv, "# Travel\n\nRules for trips.")]
     assert (await record(conn, uid))[1] == "done"
 
@@ -415,7 +415,7 @@ async def test_a_write_whose_time_ran_out_writes_nothing_and_is_not_acknowledged
     assert await entries(store) == []
     assert platform.reports("done") == []
     assert await record(conn, uid) == (None, "failed", "WRITE_WINDOW_PASSED")
-    assert await readiness(platform) == "not_ready"
+    assert await readiness(platform) == "canonical_ready"
     counted = sample("kp_projection_failures_total", step="write", reason="WRITE_WINDOW_PASSED")
     assert counted - failed == 1
 

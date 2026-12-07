@@ -50,6 +50,10 @@ CREATE UNIQUE INDEX document_live_id ON document (tenant_id, source_id, document
 -- A Knowledge Profile change refreshes a Source's live Documents in pages by uid (status).
 CREATE INDEX document_by_source ON document (source_id, document_uid) WHERE deleted_at IS NULL;
 
+-- A Document's record and status, and the list's pages, read a Source's Documents by
+-- document_id, deleted generations within retention included (spec §5.6, §5.7).
+CREATE INDEX document_by_id ON document (tenant_id, source_id, document_id, document_uid);
+
 CREATE TABLE source_revision (
     source_revision_id text PRIMARY KEY,
     tenant_id          text NOT NULL,

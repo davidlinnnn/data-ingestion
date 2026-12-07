@@ -474,7 +474,7 @@ async def test_4_a_platform_failure_resent_and_scanned_has_one_rerun_at_a_time(
         declared, finalized = await submit(hr, store, [A])
         uid, failed = of(declared, "A")["document_uid"], of(finalized.json(), "A")["request_id"]
         await processed(conn, failed, "failed")
-        seen = (await hr.get("/v1/documents/A")).json()
+        seen = (await hr.get("/v1/documents/A/status")).json()
         retry = of((await hr.post("/v1/batches", json={"items": [A]})).json(), "A")
         again = of((await hr.post("/v1/batches", json={"items": [A]})).json(), "A")
         scanned = await scan.run(conn, datetime.now(UTC) + timedelta(hours=2))
@@ -482,12 +482,12 @@ async def test_4_a_platform_failure_resent_and_scanned_has_one_rerun_at_a_time(
         now = datetime.now(UTC)
         [offer] = [o for o in await take(conn, now) if o.document_uid == uid]
         await acknowledged(conn, offer, now)
-        ready = (await hr.get("/v1/documents/A")).json()
+        ready = (await hr.get("/v1/documents/A/status")).json()
 
     assert seen["readiness"] == "not_ready"
-    assert seen["attention"][0]["kind"] == "processing_failed"
+    assert (seen["latest"]["request_id"], seen["latest"]["state"]) == (failed, "failed")
     assert retry["status"] == "queued" and retry["request_id"] != failed
     assert "uploads" not in retry
     assert again["request_id"] == retry["request_id"]
     assert scanned == {}  # the resend's request is active
-    assert (ready["readiness"], ready["attention"]) == ("ready", [])
+    assert (ready["readiness"], ready["latest"]["error"]) == ("ready", None)
