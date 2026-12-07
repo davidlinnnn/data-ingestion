@@ -125,21 +125,21 @@ async def test_invalid_utf8_in_a_url_arrives_as_u_fffd_an_ordinary_identifier(ap
 
 
 QUERIES = {
-    "resource_id": ("/v1/documents?resource_id={}", "query.resource_id"),
-    "page_token": ("/v1/documents?page_token={}/doc_1", "query.page_token"),
-    "projection": ("/v1/documents?projection={}", "query.projection"),
-    "page_token of resources": ("/v1/resources?page_token={}", "query.page_token"),
-    "undeclared": ("/v1/documents?unused={}", "query.unused"),
-    "a name not repeated": ("/v1/documents?a%20b%22={}", "query: a parameter"),
+    "resource_id": ("/v1/documents?resource_id={}", "query.resource_id: holds U+0000"),
+    "page_token": ("/v1/documents?page_token={}/doc_1", "query.page_token: holds U+0000"),
+    "projection": ("/v1/documents?projection={}", "query.projection: holds U+0000"),
+    "page_token of resources": ("/v1/resources?page_token={}", "query.page_token: holds U+0000"),
+    "undeclared": ("/v1/documents?unused={}", "query.unused: holds U+0000"),
+    "a name not repeated": ("/v1/documents?a%20b%22={}", "query: a parameter holds U+0000"),
 }
 
 
-@pytest.mark.parametrize(("template", "where"), QUERIES.values(), ids=list(QUERIES))
-async def test_a_query_parameter_holding_nul_is_invalid(api, template, where):
+@pytest.mark.parametrize(("template", "message"), QUERIES.values(), ids=list(QUERIES))
+async def test_a_query_parameter_holding_nul_is_invalid(api, template, message):
     """Declared or not; its name is repeated only when it is a short identifier."""
     response = await call(api, "GET", template.format(NUL))
 
-    assert invalid(response) == f"{where}: holds U+0000"
+    assert invalid(response) == message
 
 
 # (path with %00, the same path with a well-formed identifier that does not exist)

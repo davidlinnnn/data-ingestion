@@ -1028,8 +1028,8 @@ async def _refuse_unstorable(request: Request) -> None:
             raise _invalid(f"path.{name}: holds U+0000")
     for name, value in request.query_params.multi_items():
         if not batches.storable(value):
-            where = f"query.{name}" if _QUERY_NAME.fullmatch(name) else "query: a parameter"
-            raise _invalid(f"{where}: holds U+0000")
+            where = f"query.{name}:" if _QUERY_NAME.fullmatch(name) else "query: a parameter"
+            raise _invalid(f"{where} holds U+0000")
 
 
 async def _decide(operation: Operation, decision: Awaitable[Decision]) -> Decision | JSONResponse:
