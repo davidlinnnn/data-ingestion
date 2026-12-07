@@ -22,7 +22,10 @@ Metrics, counted after the call's commit:
 - `kp_handoff_reports_total` (count) by `projection`, `outcome` (done, skipped, failed) and
   `result` (taken, ignored, refused).
 - `kp_handoff_offers_expired_total` (count) by `projection`: offers silent past their due time,
-  counted by the call that observes the expiry, not at the due time.
+  counted by the handoff call (a take or a call on the record) that stores the expiry, not at
+  the due time. A raise or a redo that stores one counts none: it runs in its caller's
+  transaction, which may roll back; an offer of the current generation it leaves is counted by
+  the next handoff call.
 """
 
 import base64
