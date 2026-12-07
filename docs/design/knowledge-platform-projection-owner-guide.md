@@ -7,7 +7,7 @@
 #412 建平台的紀錄、四個呼叫與宣告，#413 建 SDK 對真的 api 的 client，#414 讓 readiness（每個 projection serve 哪一版）
 與刪除判定讀紀錄、reference projection 用 SDK，#415 讓 projection 的呼叫只有這套協定（四張都在 2026-12-07
 完成）；Source 看到的新狀態裡，`process` request 的列與結清由 #332 在 2026-12-07 建好，文件的 readiness 新值
-與路由（#333）、`delete` request 的狀態與列（#334）還沒實作；rebind 的兩筆紀錄是 #205 的事；規格 §7.4 原本未定的
+與路由由 #333 在 2026-12-08 建好，`delete` request 的狀態與列（#334）還沒實作；rebind 的兩筆紀錄是 #205 的事；規格 §7.4 原本未定的
 四點由 #433 在 2026-12-07 定下，它也放寬了 G2 的規則（讀內容失敗回報的原因）；本文把每一點寫在它所屬的地方。
 
 本文講 handoff。handoff 以外 owner 還要讀的：讀到的內容怎麼解讀，在
@@ -186,15 +186,16 @@ registration）。登記另外帶三個 projection 自己的值：`wait_s`、`re
 （數值表）。少了它們，或 `write_window_s` 超過 300，`api` 拒絕啟動；其他角色不讀它們。改值是對平台的部署 repo 發 pull
 request。canonical processing 登記的 `stages`、`start_deadline_s`、`update_interval_s`，projection 不需要（§7.4「`start_deadline_s`, `update_interval_s` and `stages` do not apply to a projection」）。先登記並開始 `take`，再把 projection 加進
 Knowledge Profile：沒登記或沒部署的 projection 會讓要求它的每個 request 一直 `processing`，而且什麼都
-不顯示（§7.2，#332）；文件的 readiness 停在 `not_ready`（#333 之前的值）。Knowledge Profile 開始指名它之後，CronJob `kp-admission declare` 一份文件一個交易地走過
+不顯示（§7.2，#332）；文件的 readiness 停在 `canonical_ready` 或 `partially_ready`（§7.1）。Knowledge Profile 開始指名它之後，CronJob `kp-admission declare` 一份文件一個交易地走過
 Source 的文件，為每份有目前 Canonical Revision 的文件建立紀錄（§7.4 The record「A record is created at
 its first raise.」）；這些紀錄從沒持有，寫入以 `bulk` 交出（新加入的 projection 的補齊）。所以第一批交付
-是 Source 現有的每份這種文件。在 #333 之前，把 projection 加進一個已經在用的 Source 的 Knowledge Profile，
-那個 Source `ready` 與 `ready_stale` 的文件會變成 `not_ready`，直到這個 projection 寫入它們（§7.1「since
-2026-12-07 (#414) a projection counts from the profile change that adds it, at once」）。
+是 Source 現有的每份這種文件。把 projection 加進一個已經在用的 Source 的 Knowledge Profile，
+那個 Source `ready` 與 `ready_stale` 的文件會一起變成 `partially_ready`，直到這個 projection 寫入它們（§7.1「When
+a Source adds a projection, its Documents that were `ready` or `ready_stale` become `partially_ready` together,
+with a new `since`, until that projection writes each one.」）。
 所以這樣做：在 `kp-admission set-profile` 之前和那個 Source 的 owner 說好；readiness 會隨著 `bulk` 補齊寫入
 一份一份回來；summary 的 `raising` 與 `owed.bulk` 都讀到 0 時補齊結束。新 projection 回報 `skipped` 的文件，
-在 #333 之前一直是 `not_ready`：Served 只由寫入的 `done` 設定（§7.4 The record「the revision of the last `done` of a write」）。
+一直是 `partially_ready`（沒有別的 projection serve 它時是 `canonical_ready`）：Served 只由寫入的 `done` 設定（§7.4 The record「the revision of the last `done` of a write」）。
 平台今天的做法：紀錄建立之前就已經存了文件的儲存，它的紀錄從「從沒持有」開始，所以平台不會為那些文件交出移除，刪除也不等它們；儲存裡已經有 handoff 之前的內容的 projection，在第一次拉取之前清空那個儲存（reference projection 在它的切換時這麼做，規格 §13）。
 
 **owner 的義務。** 平台看不到這些被違反；每一條都是團隊的（§7.4 The owner's obligations）：
@@ -223,8 +224,8 @@ its first raise.」）；這些紀錄從沒持有，寫入以 `bulk` 交出（�
   window, or the team reports "still working".」）。
 - 刻意不寫一份文件時回報 `skipped`；會由 owner 解決的失敗回報 `failed`。`skipped` 只對那一個 target：
   target 變了，新的交付要再回答一次（第二部分 e8）。一個永遠不寫某份文件、又不回報
-  `skipped` 的 projection，讓那個 request 一直 `processing`（§5.5，#332）；文件的 readiness 停在 `not_ready`
-  （#333 之前的值）。
+  `skipped` 的 projection，讓那個 request 一直 `processing`（§5.5，#332）；文件的 readiness 停在
+  `canonical_ready` 或 `partially_ready`（§7.1）。
 - `discard` 之後不回報 `failed`：紀錄反正會再交（§7.4 Reports）。
 - 宣告 Redo 之前先部署新程式（§7.4 Declarations）。
 - 從備份還原時，關閉查詢端、還原儲存、宣告 Reset、確認 summary 的 `declarations.reset` 顯示這個編號，
@@ -369,9 +370,9 @@ created, and is backed up and restored with it; v1 does not rotate it」（§7.4
 Source 看到的狀態由紀錄算出，owner 不用自己算；完整的表在第二部分 e 節。readiness 讀的「每個 projection serve 哪一版」與
 刪除判定已經讀紀錄（#414）。Source 在 `process` request 上看得到每個被要求的 projection 一列，包括它的失敗、
 `skipped` 與 stall（#332，2026-12-07；§5.5「Built on 2026-12-07 for a `process` request (#332).」）。文件的
-readiness 新值（#333）與 `delete` request 的狀態與列（#334）**還沒實作**：在那之前文件的 readiness 只有
-`not_ready`、`ready_stale`、`ready` 與 `deleted`（§5.6「until #333 the values of the section read before,
-linked at this section's head, apply (`not_ready`)」）。要點：
+readiness 新值與路由也已建好（#333，2026-12-08；§7.1「built on 2026-12-08 (#333), but for `deleting`」）。
+`delete` request 的狀態與列（#334）**還沒實作**：在那之前沒有 `deleting`，刪除一記下文件就顯示 `deleted`
+（§5.6「a Document shows `deleted` from the moment its deletion is recorded」）。要點：
 
 - `process` request 的每個 projection 一列：`served`、`skipped`、`failed`、`waiting`；`waiting` 被判定
   stalled 時帶 `PROGRESS_STALLED`。每一列都 final 時 request 結清為 `succeeded`；`failed` 不是 final。
@@ -757,12 +758,12 @@ stateDiagram-v2
 圖省略的邊：d7 與 d11 是每個狀態上的自迴圈，只畫在 `steady`；d8 與 d10 可以從 `retired` 以外的每個
 狀態出發，只畫從 `steady` 與 `reset pending` 出發的。
 
-### e. Source 看到的（判定與 `process` request 的列已實作，readiness 的新值與 `delete` request 尚未）
+### e. Source 看到的（判定、`process` request 的列與 readiness 的新值已實作，`delete` request 尚未）
 
 **實作狀態。** readiness 讀的「每個 projection serve 哪一版」與刪除判定讀 handoff 紀錄（#414，2026-12-07），y10 的停止也已建好
 （#412），`process` request 的列與結清也已建好（#332，2026-12-07；§5.5「Built on 2026-12-07 for a `process`
-request (#332).」）。還沒實作的：readiness 的新值是 #333，`delete` request 的狀態與列是 #334。在那之前 api
-照規格 §5.5（`delete` request）、§5.6、§7.1、§8 開頭連結的舊版回答：readiness 只有 `not_ready`、`ready_stale`、`ready`、`deleted`，`delete` request 顯示
+request (#332).」），readiness 的新值與文件的路由也是（#333，2026-12-08）。還沒實作的：`delete` request 的狀態與列是 #334。在那之前 api
+照規格 §5.5（`delete` request）與 §8 開頭連結的舊版回答：沒有 `deleting`，`delete` request 顯示
 `applied` 再 `enforced`，文件從刪除被記下就顯示 `deleted`（§8「the delete request shows `applied` then
 `enforced`, and the Document shows `deleted` from the moment the deletion is recorded」）。e2 與 e3 的「今天」
 欄逐列標明。owner 的回報透過下面這些規則變成 Source 看到的狀態；owner 不需要自己算。
@@ -855,11 +856,11 @@ serve；一個已 `confirm`、還沒 ack 的寫入不算。readiness 不擋任�
 
 | # | 從 | 事件 | 到 | 規格 | 今天 |
 |---|---|---|---|---|---|
-| x1 | `not_ready` | 文件有了目前的 Canonical Revision | `canonical_ready` | §7.1「It has one, and no required projection serves a revision of it, or the Source requires none」 | 沒有（#333）；今天是 `not_ready` |
-| x2 | `canonical_ready`、`partially_ready`、`ready_stale` 或 `ready` | 會改變 readiness 的事件之後照 §7.1 的表重算：canonical processing 結束、Source Deletion 的判定、一個被要求的 projection 的回報被接受、finalization（最新的 Source Revision 變了）、Knowledge Profile 變更（包括拿掉一個 projection）、rebind（pilot 沒有） | 表中第一個成立的 | §7.4 Readiness changes「the end of a `process` request's canonical processing and Source Deletion's judgment (each in its own transaction, §5.5, §8), a report taken, a Knowledge Profile change (for the Source's Documents), finalization (for its Documents), and a rebind」 | 有，用今天的值：report 呼叫重算它 `done` 的文件，`set-profile` 重算 Source 的文件，刪除在自己的交易裡設定，`scan` 補上其他的（#414） |
-| x3 | `ready` 或 `ready_stale` | Source 在 Knowledge Profile 加入一個 projection | `partially_ready` | §7.1「its Documents that were `ready` or `ready_stale` become `partially_ready` together, with a new `since`」 | 沒有（#333）；今天變成 `not_ready`，直到這個 projection 寫入 |
+| x1 | `not_ready` | 文件有了目前的 Canonical Revision | `canonical_ready` | §7.1「It has one, and no required projection serves a revision of it, or the Source requires none」 | 有（#333）：記下文件第一個目前 Canonical Revision 的交易同時記下 `canonical_ready` |
+| x2 | `canonical_ready`、`partially_ready`、`ready_stale` 或 `ready` | 會改變 readiness 的事件之後照 §7.1 的表重算：canonical processing 結束、Source Deletion 的判定、一個被要求的 projection 的回報被接受、finalization（最新的 Source Revision 變了）、Knowledge Profile 變更（包括拿掉一個 projection）、rebind（pilot 沒有） | 表中第一個成立的 | §7.4 Readiness changes「the end of a `process` request's canonical processing and Source Deletion's judgment (each in its own transaction, §5.5, §8), a report taken, a Knowledge Profile change (for the Source's Documents), finalization (for its Documents), and a rebind」 | 有：report 呼叫重算它 `done` 的文件，`set-profile` 重算 Source 的文件，刪除在自己的交易裡設定，`scan` 補上其他的（#414） |
+| x3 | `ready` 或 `ready_stale` | Source 在 Knowledge Profile 加入一個 projection | `partially_ready` | §7.1「its Documents that were `ready` or `ready_stale` become `partially_ready` together, with a new `since`」 | 有（#333） |
 | x4 | 任何 | Reset（或平台資料庫的 restore）或 Redo | 不變 | §7.4 What a Source sees「A reset voids acknowledgements for the handoff and the deletion judgment, not what a Source is shown」 | 有（Served 跨 Reset 保留，#414） |
-| x5 | 任何（未刪除） | Source 刪除文件，刪除被記下 | `deleting` | §7.1「A Source Deletion is recorded and not yet judged complete」 | 沒有（#333、#334）；今天刪除一記下就顯示 `deleted` |
+| x5 | 任何（未刪除） | Source 刪除文件，刪除被記下 | `deleting` | §7.1「A Source Deletion is recorded and not yet judged complete」 | 沒有（#334）；今天刪除一記下就顯示 `deleted` |
 | x6 | `deleting` | 判定：沒有任何 projection 的任何紀錄 possibly held | `deleted` | §8「no record of it, for any projection, is possibly held (§7.4)」 | 判定有（#414）；Source 看到的值是 #334 |
 | x7 | `deleting` | Reset（判定之前） | `deleting`（重新等這個 projection） | §7.4 What a Source sees「The rows of a deletion not yet judged are F5's own case: its records are possibly held again, so its rows follow §5.5.」 | 判定有：等這個 projection 重新 ack 移除（#414）；Source 看到的值是 #334 |
 | x8 | `deleted` | Reset（判定之後） | `deleted` | §7.4 Declarations「A Document already shown `deleted` stays `deleted` to its Source while its removal is offered and confirmed again」 | 有 |
@@ -1451,20 +1452,20 @@ def platform(clock: Clock) -> FakePlatform:
 
 ### 現況：今天能跑什麼，什麼在等哪張票
 
-今天（`dev`，2026-12-07）團隊能跑：兩個範例 owner 對 `FakePlatform`，也對真的 `api`（`HandoffClient`）；
+今天（`dev`，2026-12-08）團隊能跑：兩個範例 owner 對 `FakePlatform`，也對真的 `api`（`HandoffClient`）；
 兩個團隊宣告與 summary；平台的 restore 與退役宣告（CronJob `kp-admission declare`）。平台已經照紀錄判定：
 
 - **刪除判定**（`enforce`）只在沒有任何 projection 的紀錄 possibly held 時判完成：持有過那份文件的
   projection，要它的移除被放行並 ack（§8，e3 的 y5）。
-- **readiness** 跟著 ack：一個 projection serve 的是它最後一個寫入 `done` 的版本（§7.1，e2 的 x2）。值還是
-  舊的那幾個，直到 #333（第一部分〈Source 看到什麼〉）。
+- **readiness** 跟著 ack：一個 projection serve 的是它最後一個寫入 `done` 的版本（§7.1，e2 的 x2）。值是
+  §7.1 的新值（#333，2026-12-08），只差 `deleting`（#334）。
 - 刪除記下 10 分鐘還沒判完成時，`kp_admission_deletions_unenforced{reason}` 把它算在一個原因下，依序取第一個
   成立的：`silent`（擋住它的某個 projection 15 分鐘沒有呼叫 `take`，從沒拉過的也算；gauge 只有 `reason`，是哪一個看 `enforce` 的 log 裡的 `held_by`）、`reset`（擋住它的紀錄在 Reset
   之後還沒重新 ack 移除）、`held`（其他：一筆紀錄 possibly held，例如移除還在等交付、重試或 write window）
   （§8「A deletion counts once, under the first that holds: `silent`, then `reset`, then `held`.」）。
 
-還不能依賴的：文件的 readiness 新值與路由（#333）、`delete` request 的狀態與列（#334）。`process` request 的列
-與結清已經建好（#332）。
+還不能依賴的：`deleting` 與 `delete` request 的狀態與列（#334）。`process` request 的列
+與結清（#332）、文件的 readiness 新值與路由（#333）已經建好。
 
 | 項目 | 今天（`dev`） | 等 |
 |---|---|---|
@@ -1479,6 +1480,7 @@ def platform(clock: Clock) -> FakePlatform:
 | 文件的 `title`、`source_url` 與 Source Metadata 的讀取（`document_fields`，§5.9）；`per_document.py` 與 reference projection 寫入時讀 | 有（#443）。已知的限制：只改它們的變更要等那份文件下次寫入的交付才進 projection 的儲存，那次交付可能永遠不來 | 無 |
 | rebind 的兩筆紀錄 | 沒有；pilot 沒有 rebind | #205 |
 | `process` request 的列與結清、刪除時顯示 `cancelled`（ADR-0017，§5.5） | 有（#332，2026-12-07） | 無 |
-| Source 看到的其他狀態（ADR-0017：readiness 的新值、`deleting` 與 `deleted`、`delete` request 的列） | 沒有 | #333、#334 |
+| 文件的紀錄與 `/status` 路由、readiness 的新值、清單的多值 `readiness` 與 `needs_source_action`（ADR-0017，§5.6、§5.7、§7.1） | 有（#333，2026-12-08） | 無 |
+| Source 看到的其他狀態（ADR-0017：`deleting` 與 `deleted`、`delete` request 的列） | 沒有 | #334 |
 
-依據：規格 §14 的票表（I7 到 I7d、I6 到 I6b）與各節開頭的實作註記，以及已合併的 #412、#413、#414、#415、#332（2026-12-07）。
+依據：規格 §14 的票表（I7 到 I7d、I6 到 I6b）與各節開頭的實作註記，以及已合併的 #412、#413、#414、#415、#332（2026-12-07）與 #333（2026-12-08）。
