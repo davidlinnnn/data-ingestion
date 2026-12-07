@@ -677,11 +677,17 @@ records the decisions and their reasons. Rounds 1–3 call the logical object
 
 ### Source Metadata (Q9.2d, Q9.2e)
 
-- `metadata` is an opaque string map for the Source's own use: at most 50 keys,
-  keys of 1–64 characters from `[A-Za-z0-9_.-]`, values of at most 512
-  characters, 8 KB in total. Each submission replaces the whole map; an omitted
-  map keeps the current one and `{}` clears it. It creates no Source Revision
-  and no processing.
+- `metadata` is an opaque JSON object for the Source's own use: a value is any
+  JSON value, nested arrays and objects included
+  ([#455](https://github.com/davidlinnnn/data-ingestion/issues/455), the user's
+  ruling of 2026-12-07). At most 50 top-level keys of 1–64 characters from
+  `[A-Za-z0-9_.-]`, a nested key any string; at most 8 levels deep, the object
+  itself being level 1 (ruled 2026-12-07); every number finite; no string or key
+  holding U+0000 or a lone surrogate; 8 KB in total as stored, with every number
+  written out in full (specification §11). Each submission replaces the whole
+  object; an omitted object keeps the current one and `{}` clears it. It creates
+  no Source Revision and no processing. A read returns it as stored: an integer
+  exactly, a decimal as the nearest double (specification §6.5).
 - It is returned to the submitting Source in document reads and lists, and the
   serving layer returns it with the document to everyone who can read the
   document
