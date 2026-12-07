@@ -3,10 +3,10 @@
 **Status:** current contract, kept up to date when a decision changes. The implementation
 tickets #95–#99, #194, #251 and #268 build from this document. What a
 Source sees of a request and a Document (§5.4–§5.8, §7.1, §7.2, §8) was ruled
-again on 2026-12-03 ([ADR-0017](../adr/0017-source-visible-status-states-confirmed-facts.md))
-and is not built: each of those sections says so and links what the api
-answers until #332, #333 and
-#334 build it. The projection handoff of §7.4 was ruled again on
+again on 2026-12-03 ([ADR-0017](../adr/0017-source-visible-status-states-confirmed-facts.md)).
+The `process` request's part is built (#332, 2026-12-07); the rest is not
+built: each of those sections says so and links what the api answers until
+#333 and #334 build it. The projection handoff of §7.4 was ruled again on
 2026-12-05 and 2026-12-06 ([ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md)),
 simulated in #406 and written into this document on 2026-12-06 (#408). The
 handoff is built (#412 to #415, 2026-12-07), and §5.5, §7.1, §7.2 and §8 read
@@ -76,7 +76,7 @@ Logical records; the physical schema is I1's.
 | `batch_item` | `batch_id`, `index`, `document_id`, `document_uid`, `status`, `request_id`, `source_revision_id`, `error`, the item as declared (files with lowercase `sha256`, catalog fields, the Resource's full identifier, whether the document is new, and each carried-over file's `custody_ref`), the placement decisions at declaration and at finalization (`decision_id`, `evaluated_at`, a deny's `reason`) | §5.1 statuses. A file to upload is one not carried over |
 | `document` | `document_uid`, `source_id`, `document_id`, `resource_id`, `title`, `source_url`, `metadata`, `deleted_at`, `delete_request_id`, `latest_source_revision_id`, `created_at`, the current Canonical Revision (`current_source_revision_id`, `current_canonical_revision_id`; the two values selection compares, `current_source_revision_sequence` and `current_adoption_sequence`; and `current_adopted_version`, the version that made it), `acceptance_version` | Unique (`source_id`, `document_id`) among documents not deleted. The latest Source Revision of §6.3 and §6.4 is the one finalization created last. The current Canonical Revision is Canonical Acceptance's (below) |
 | `source_revision` | `source_revision_id`, `document_uid`, `source_version`, `sequence` (1, 2, … per document in finalization order, unique per document), `files` (`path` → `custody_ref` (§10), `sha256`, `size`, `media_type`, `role`), `outcome` (`pending`, `accepted`, `rejected`, `failed`), `created_at` (when finalization created it; §6.4 leaves it, §5.9) | One per change of content from the latest Source Revision (§6.3). Under `ordering: source_version`, its `source_version` is the highest submitted while it is the latest (§6.4) |
-| `request` | `request_id`, `kind` (`process`, `delete`), `document_uid`, `source_revision_id`, `state`, `initiator` (`source`, `operator`, `platform`), `retry_of`, `batch_id`, `priority`, `adopted_version`, `adoption_sequence`, `trace_id`, timestamps, `error`, `attempt_id` (the current attempt, §7.3), `last_report` and `reported_at` (the current attempt's last report taken, and when); from ADR-0017, not built: `final_state` and `final_at` (the state a Source is shown once it is final, and when: the response's `state` and `terminal_at`), and `projections` (the required projections, recorded when canonical processing succeeds, or for a `delete` request when the deletion is recorded; their rows as recorded when the request becomes final) (§5.5) | `request_id` equals the Temporal workflow ID. `state` and the stored `terminal_at` keep their meaning: the state canonical processing left and when it ended, which the scan's intervals read (§9). What a Source is shown derives from them (§5.5) |
+| `request` | `request_id`, `kind` (`process`, `delete`), `document_uid`, `source_revision_id`, `state`, `initiator` (`source`, `operator`, `platform`), `retry_of`, `batch_id`, `priority`, `adopted_version`, `adoption_sequence`, `trace_id`, timestamps, `error`, `attempt_id` (the current attempt, §7.3), `last_report` and `reported_at` (the current attempt's last report taken, and when); from ADR-0017, built for a `process` request (#332; a `delete` request's are #334's): `final_state` and `final_at` (the state a Source is shown once it is final, and when: the response's `state` and `terminal_at`), and `projections` (the required projections, recorded when canonical processing succeeds, or for a `delete` request when the deletion is recorded; their rows as recorded when the request becomes final) (§5.5) | `request_id` equals the Temporal workflow ID. `state` and the stored `terminal_at` keep their meaning: the state canonical processing left and when it ended, which the scan's intervals read (§9). What a Source is shown derives from them (§5.5) |
 | `canonical_revision` | `canonical_revision_id` (`crv_` and the request id's 32 hex digits), `document_uid`, `source_revision_id`, `request_id`, `adopted_version`, `adoption_sequence`, `content_ref`, `content_sha256`, `content_size`, `accepted_at`, `purged_at` | An accepted Canonical Revision, one per request, fixed once written (ADR-0003) except for `purged_at`. `content_ref` is the candidate's `ref`, checked to be the revision's own key (§7.3). `purged_at` is set when the revision's objects are purged (#267 sets it on every revision of the Document, #269 on a replaced revision); the reads then answer `CONTENT_NOT_RETAINED` and never read `content_ref` (§5.9) |
 | `withdrawn_version` | `media_type`, `version`, `withdrawn_at` | Processing Profile versions withdrawn per main-file media type (#57 B6); written by declarative adoption (#261) |
 | `outbox` | `request_id`, `available_at`, `attempts`, `dispatched_at` | Written in the same transaction as the request |
@@ -429,8 +429,7 @@ Item `status` after declaration:
 
 Later statuses: `expired` (never finalized), then for admitted items the
 request's `queued`, `processing`, `succeeded`, `failed` or `cancelled`, as
-§5.5 shows them (ADR-0017, not built: today the request's stored state, which
-has no `cancelled`).
+§5.5 shows them (ADR-0017; built on 2026-12-07, #332).
 
 Whole-request outcomes: `400` (malformed, `TOO_MANY_ITEMS`), `401`, `403`,
 `422 ALL_ITEMS_REJECTED` (no batch is created; the body lists every item's
@@ -515,21 +514,17 @@ does not block finalization (Q10.1e).
 Item statuses follow the item's own request, in the state §5.5 shows: an item
 is `processing` until its request ends, the projections' part included. A
 batch is history, not the document's current state. (Ruled on 2026-12-03,
-ADR-0017; not built, #332: until then an item follows the
-stored state, and is `succeeded` when canonical processing ends.)
+ADR-0017; built on 2026-12-07, #332.)
 
 ### 5.5 Request: `GET /v1/requests/{request_id}`
 
 Ruled on 2026-12-03 ([ADR-0017](../adr/0017-source-visible-status-states-confirmed-facts.md))
-and not built: #332 builds this section, and
-#334 its `delete` request. Until then the api
-answers as
+and rewritten on 2026-12-06 for [ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md)
+(#408): the projections' rows and the delete request's rows read the handoff
+records of §7.4. Built on 2026-12-07 for a `process` request (#332). The
+`delete` request is not built: #334 builds it, and until then the api answers
+for it as
 [this section read before](https://github.com/davidlinnnn/data-ingestion/blob/a1492c8208bd66d435d33cb8a2a80938201a4007/docs/design/knowledge-platform-admission-spec.md#55-request-get-v1requestsrequest_id).
-
-Rewritten on 2026-12-06 for [ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md)
-(#408) and not built: the projections' rows and the delete request's rows read
-the handoff records of §7.4. #412 builds the records, #332 and
-#334 the rows. No request row is built yet.
 
 ```json
 {
@@ -660,6 +655,10 @@ succeeds. The platform checks at three points:
 - In the scan (§9), every 5 minutes, for each request whose stored state is
   `succeeded` and that is not final: the backstop for a recompute that did not
   run.
+
+A response never records a final state. A request whose rows are all final
+while the recompute that would settle it was lost shows `processing` until the
+scan settles it, for at most one scan period. (Ruled 2026-12-07, #332.)
 
 On settling it records the rows as they are, and they change no more: what
 happens to the Document afterwards shows on the Document (§5.6).
@@ -1139,9 +1138,8 @@ another document are never merged.
 | Any other outcome, a failure that is not retryable included | `unchanged`, with the `request_id` of that Source Revision's newest request that is not a platform refresh |
 
 An `unchanged` item names the request so that a client can follow it: it may
-still be waiting for projections (§5.5). Added on 2026-12-03 (ADR-0017), not
-built (#332): today an `unchanged` item carries no
-`request_id`.
+still be waiting for projections (§5.5). Added on 2026-12-03 (ADR-0017), built
+on 2026-12-07 (#332).
 
 The last failure is the newest failed request of the Source Revision that is not
 a platform refresh; it is retryable unless its `error.retryable` is `false`.
@@ -1190,8 +1188,8 @@ unchanged, and the platform still does not interpret or filter on it.
 ### 7.1 Readiness
 
 Ruled on 2026-12-03 ([ADR-0017](../adr/0017-source-visible-status-states-confirmed-facts.md))
-and not built as of 2026-12-07: #333 builds §7.1, and
-#332 the request's side of §7.2. Until then readiness and
+and not built as of 2026-12-07: #333 builds §7.1 (#332 built the request's side
+of §7.2 on 2026-12-07). Until then readiness and
 attention are as
 [these sections read before](https://github.com/davidlinnnn/data-ingestion/blob/a1492c8208bd66d435d33cb8a2a80938201a4007/docs/design/knowledge-platform-admission-spec.md#71-readiness),
 except that since 2026-12-07 (#414) a projection counts from the profile change
@@ -1260,16 +1258,14 @@ during the pilot, its Source deletes it; a deletion cannot be undone (§8).
 
 ### 7.2 Problems, and where a Source sees them
 
-Ruled on 2026-12-03 (ADR-0017) and not built (#332,
-#334). Until then a Source sees these judgments as the
-Document's `attention[]`, as
+Ruled on 2026-12-03 (ADR-0017) and rewritten on 2026-12-06 for
+[ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md)
+(#408): a required projection's judgments read its handoff records (§7.4).
+Built on 2026-12-07 for a request and its rows (#332). The Document's side is
+not built (#333): until then the Document also carries canonical processing's
+items as `attention[]`, as
 [this section read before](https://github.com/davidlinnnn/data-ingestion/blob/a1492c8208bd66d435d33cb8a2a80938201a4007/docs/design/knowledge-platform-admission-spec.md#72-attention).
-
-Rewritten on 2026-12-06 for [ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md)
-(#408) and not built: a required projection's judgments read its handoff
-records (§7.4); #332 builds them on #412. Since 2026-12-07 (#414) the
-`attention[]` of the interim shape carries canonical processing's items only.
-Until #332 a Source sees no projection's failure, skip or stall.
+`DELETION_STALLED` is #334's.
 
 The platform judges the problems below from the reports it holds. A Source
 sees a problem as an error on a request (§5.5), and through it on the
@@ -1985,9 +1981,8 @@ moment it last changed, which is `since` (§5.6). The same recompute settles the
 Document's requests that wait for projections (§5.5). It runs after the calls
 that can change them: the end of a `process` request's canonical processing and
 Source Deletion's judgment (each in its own transaction, §5.5, §8), a report
-taken, a reset or a retirement (for the projection's Documents), a Knowledge
-Profile change (for the Source's Documents), finalization (for its Documents),
-and a rebind (#205 calls it for the Documents it moves). Each Document is
+taken, a Knowledge Profile change (for the Source's Documents), finalization
+(for its Documents), and a rebind (#205 calls it for the Documents it moves). Each Document is
 recomputed in a transaction of its own, so a large fan-out holds no long
 transaction. The recompute follows the call's own commit; a call that ends in an
 error or no answer is sent again, and the resend finishes the recompute. The
@@ -1996,9 +1991,13 @@ the stored moment. Built on 2026-12-07 (#414) for readiness: the reports call
 recomputes the Documents of its `done` items, taken or ignored, so a resend
 finishes it; `set-profile` recomputes the Source's Documents; a deletion sets
 its Document's readiness in its own transaction. The scan (§9) corrects any
-other within one run's period. A reset and a retirement change
-no readiness (G1; a retired projection is in no profile), so their recompute,
-which settles requests, is #332's.
+other within one run's period. Built on 2026-12-07 (#332) for settling: the
+recompute settles the Document's requests that wait for projections, the
+reports call also recomputes the Documents of its `skipped` items, and the end
+of canonical processing and the deletion settle in their own transactions. A
+reset and a retirement change no readiness and no request's row (G1; a
+retirement is refused while a Knowledge Profile names the projection), so no
+recompute follows them (ruled 2026-12-07, #332).
 
 **When the platform is down or a call is lost.** While the api is down a
 projection gets no offer and no `write` answer: nothing is written wrongly, and
@@ -2188,7 +2187,7 @@ keep their names.
   or a withdrawn one. A request that waits for projections is not active
   (§5.5), so a slow projection does not hold the scan off a Document. Each run
   also settles the requests whose stored state is `succeeded` and that are not
-  final (§5.5; ADR-0017, not built). Each run also records the readiness of
+  final (§5.5; ADR-0017; built on 2026-12-07, #332). Each run also records the readiness of
   every Document not deleted: the backstop of a recompute a call did not
   finish (§7.4 Readiness changes; #414).
   For the others the first rule that holds decides:
@@ -2335,7 +2334,7 @@ Processing side effects must be safe to repeat (the reconciler may re-dispatch).
 | Open batch | Expires 24 hours after creation |
 | Uploads not admitted | Removed within 2 hours after the batch is finalized or expires (*unmeasured*) |
 | `Idempotency-Key` | 24 hours |
-| Request | `404` 30 days after its `terminal_at` (§5.5); one that is not final, a request waiting for projections or an unfinished deletion included, never expires. ADR-0017, not built: today a `process` request counts from the end of canonical processing, and a `delete` request is `404` 30 days after the deletion is recorded |
+| Request | `404` 30 days after its `terminal_at` (§5.5); one that is not final, a request waiting for projections or an unfinished deletion included, never expires; one that ended before #332 counts from its stored `terminal_at`. Built for a `process` request (#332); ADR-0017, not built for a `delete` request (#334): today it is `404` 30 days after the deletion is recorded |
 | Batch | `404` 30 days after all items are final (§5.4, so a batch stays while one of its requests waits for a projection), or after expiry. The expiry itself is #250's to build |
 | Deleted document | `404` 30 days after its deletion is judged complete (§8). ADR-0017, not built: today 30 days after the deletion is recorded |
 | Handoff values | Registered per projection (§7.4), provisional until #99: wait 1800 s, removal wait 120 s, write window 60 s (at most 300); after a failure 30 s doubling to 1 hour, 5 minutes for a removal; alerts at 5 failures in a row, 15 minutes without a pull while work is owed, and one offer past 24 hours (F6, F4) |
@@ -2381,7 +2380,8 @@ its Source Revision's outcome (§3): `DOCUMENT_DELETED` (not retryable,
 error (§5.5).
 
 Three reasons of that domain are the platform's own judgments of a request
-(ADR-0017, not built; §5.5, §7.2), all with `cause` `platform` and not retryable:
+(ADR-0017; §5.5, §7.2; the first two built on 2026-12-07, #332, the third not
+built, #334), all with `cause` `platform` and not retryable:
 `NO_CANONICAL_REVISION` (canonical processing succeeded and formed no
 Canonical Revision), `PROGRESS_STALLED` (canonical processing is past its time
 limit, or a projection's offer ran out its wait, §7.2) and `DELETION_STALLED` (a deletion
@@ -2512,7 +2512,7 @@ declaration with a lower integer than the last applied is `409`
 | I3d Retention (#264, after the pilot) | the purge of handoff records of removed Documents, bounded by the oldest backup a projection may restore (§7.4, §11) | I7 |
 | I4 Deletion and retry (#98, done) | §5.8, §8, retry (§6.4), the scan and the withdrawn version's requests (§9) | I1, I2, I2c, I3, #55 |
 | I5 Validation harness (#99) | §13 tiers | I1–I4, #78 |
-| I6 The request a Source sees (#332) | the shown state and `phase`, the projections' rows, settling, `cancelled`, `retried_by`, the scan's settling pass, the stall errors, the batch item and the `unchanged` item's `request_id` (§3, §5.1, §5.4, §5.5, §6.4, §7.2, §9, §11, §12; ADR-0017) | I3, I4, I7, I7b |
+| I6 The request a Source sees (#332, done) | the shown state and `phase`, the projections' rows, settling, `cancelled`, `retried_by`, the scan's settling pass, the stall errors, the batch item and the `unchanged` item's `request_id` (§3, §5.1, §5.4, §5.5, §6.4, §7.2, §9, §11, §12; ADR-0017) | I3, I4, I7, I7b |
 | I6a The Document a Source sees (#333) | the record and `/status` routes, the readiness values, `canonical`, `serving`, `latest`, the list's filters and `needs_source_action` (§5.6, §5.7, §7.1; ADR-0017) | I6 |
 | I6b Deletion as a Source sees it (#334) | `processing` and `succeeded`, `deleting` and `deleted`, the delete request's rows and `DELETION_STALLED`, `deletion`, the 30 days counted from the judgment (§5.5, §5.6, §5.8, §8, §11; ADR-0017) | I6a, I7, I7b |
 | The guides (#335) | the document submission guide restated for ADR-0017 | I6, I6a, I6b |
