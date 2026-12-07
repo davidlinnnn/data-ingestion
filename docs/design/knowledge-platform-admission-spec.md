@@ -320,11 +320,10 @@ candidate (§7.3) into the same function. In that transaction, in order:
   "error": {
     "code": 409,
     "status": "FAILED_PRECONDITION",
-    "message": "The batch expired at 2026-10-22T09:00:00Z.",
+    "message": "The batch expired.",
     "details": [
       { "@type": "type.googleapis.com/google.rpc.ErrorInfo",
-        "reason": "BATCH_EXPIRED", "domain": "admission.knowledge-platform",
-        "metadata": { "batch_id": "bat_01J…" } }
+        "reason": "BATCH_EXPIRED", "domain": "admission.knowledge-platform" }
     ]
   },
   "trace_id": "4bf92f3577b34da6a3ce929d0e0e4736"
@@ -518,8 +517,8 @@ and the options compared are in the
 ### 5.3 Finalize: `POST /v1/batches/{batch_id}/finalize`
 
 No body. Response `202` with the batch and every item, admitted items carrying
-`request_id` and `source_revision_id` (an `unchanged` item carries a
-`request_id` too, §6.4). Repeating it returns the same batch with
+`request_id` and `source_revision_id` (an `unchanged` item carries both too,
+the request and revision it follows, §6.4). Repeating it returns the same batch with
 the same requests; item statuses follow their requests (§5.4).
 `409 BATCH_EXPIRED` for an expired batch; `422 ALL_ITEMS_REJECTED` when every
 item of the batch ends rejected (the batch is still finalized and no request is
