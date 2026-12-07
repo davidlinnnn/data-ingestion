@@ -122,8 +122,10 @@ class DeclaredItem(BaseModel):
         default=None,
         description="Source Metadata (specification §6.5, §11): a JSON object whose values are"
         f" any JSON value, at most {MAX_METADATA_DEPTH} levels of arrays and objects (the object"
-        " being level 1), at most 50 top-level keys of [A-Za-z0-9_.-]{1,64}, every integer"
-        " within a signed 64 bits and every number finite, at most 8 KB as stored; outside"
+        " being level 1), at most 50 top-level keys of [A-Za-z0-9_.-]{1,64}, every integer (a"
+        " number written with no fraction and no exponent) within a signed 64-bit integer, a"
+        " number with a fraction or an exponent being a decimal held as a double and not"
+        " bound by that range, every number finite, at most 8 KB as stored; outside"
         " these the item is rejected with INVALID_ARGUMENT. It replaces the whole object;"
         " omitted or null keeps it; {} clears it. Everyone who can read the Document can see"
         " it.",
