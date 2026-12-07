@@ -388,7 +388,9 @@ An item requires `document_id` and `files`, and a file all five of its fields.
 `title`, `source_url` and `metadata` are optional (§6.5): invalid `metadata`,
 a `title` or `source_url` over its limit (§11), or a string or key in any of the
 item's fields holding U+0000 or a lone surrogate, rejects the item with
-`INVALID_ARGUMENT` (§6.1 rule 1). A lone surrogate in a file's `path` or
+`INVALID_ARGUMENT` (§6.1 rule 1). An item over the number of files or the
+file list size of §11 is rejected with `TOO_MANY_FILES` or
+`FILE_LIST_TOO_LARGE` (§6.1 rule 1). A lone surrogate in a file's `path` or
 `media_type` fails the whole request with `400` instead: their length check
 comes before the item rules. An item rejected for a `document_id` holding either
 is answered and recorded with `document_id` `""`; the Source matches it to its
@@ -1072,8 +1074,11 @@ content.
    item's fields holding U+0000 or a lone surrogate, which PostgreSQL's `text`
    and `jsonb` cannot hold (#455; a lone surrogate in a file's `path` or
    `media_type` fails the whole request with `400` instead, §5.1) →
-   `INVALID_ARGUMENT`; every file's
-   `size` within the maximum file size (§11) → `FILE_TOO_LARGE`.
+   `INVALID_ARGUMENT`; at most the
+   maximum number of files, `main` and attachments together (§11) →
+   `TOO_MANY_FILES`; the file list within its maximum size (§11) →
+   `FILE_LIST_TOO_LARGE`; every file's `size` within the maximum file size
+   (§11) → `FILE_TOO_LARGE`.
 2. Main-file format supported: its media type has an adopted Processing Profile
    version (§3; pilot: PDF) → `UNSUPPORTED_FORMAT`.
 3. Under `ordering: source_version`, `source_version` present →
@@ -2364,7 +2369,9 @@ Processing side effects must be safe to repeat (the reconciler may re-dispatch).
 | `metadata` | ≤ 50 top-level keys, each 1–64 of `[A-Za-z0-9_.-]`; a nested key is any string. A value is any JSON value (#455, the user's ruling of 2026-12-07); at most 8 levels of arrays and objects, the `metadata` object being level 1 (ruled 2026-12-07): `{"a": [[1]]}` is 3 levels, and an empty array or object is a level; every integer (a number written with no fraction and no exponent) within a signed 64-bit integer, −2⁶³ to 2⁶³−1 (ruled 2026-12-07); a number written with a fraction or an exponent is a decimal, held as a double and not bound by this range (`9223372036854775808.0` and `1e19` are accepted, `9223372036854775808` is rejected); every number finite (no `NaN`, `Infinity` or a number beyond a double such as `1e400`). ≤ 8 KB as stored: the UTF-8 JSON text with `", "` and `": "` between members and every number written out in full, as PostgreSQL's `jsonb` writes it (`1e308` counts 309 bytes); the count is never less than the stored text. An integer of more than 4300 digits fails the whole request with `400`: the request parser's own limit, before any item rule |
 | `title` | ≤ 1024 characters (#450, the user's ruling of 2026-12-07) |
 | `source_url` | ≤ 2048 characters, not checked to be a URL (#450, the user's ruling of 2026-12-07) |
-| Files per item, open batches per Source | Set in I2 configuration, *unmeasured* |
+| Files per item | 1,000, `main` and attachments together (provisional; ruled 2026-12-07, #451) |
+| File list per item | 1,000,000 bytes (provisional; ruled 2026-12-07, #451), measured on the item's `files` written as a JSON array of the file objects, each with exactly its five fields in the order `path`, `role`, `sha256`, `size`, `media_type`, the strings as declared and `size` as a plain decimal integer, with the separators `, ` and `: `; every character outside ASCII written as a `\uXXXX` escape (two escapes for a character above U+FFFF), `"` and `\` as `\"` and `\\`, U+0008, U+0009, U+000A, U+000C and U+000D as `\b`, `\t`, `\n`, `\f` and `\r`, and every other character below U+0020, and U+007F, as `\u00XX`. The request's own whitespace and fields it does not define do not count |
+| Open batches per Source | Set in I2 configuration, *unmeasured* |
 | Maximum file size | 50 MB, the PROD requirement ([#88](https://github.com/davidlinnnn/data-ingestion/issues/88#issuecomment-6633160435)); configurable per deployment |
 | Upload | One `PUT` per file (§5.2), accepted until the batch is finalized or expires; a repeated `PUT` changes nothing |
 | Open batch | Expires 24 hours after creation |
@@ -2394,7 +2401,7 @@ A character here is a Unicode code point: the platform counts `title` and
 | `ALL_ITEMS_REJECTED`, `IDEMPOTENCY_KEY_REUSED`, `DIGEST_MISMATCH`, `MEDIA_TYPE_MISMATCH` | request | 422 |
 | `RATE_LIMITED` | request | 429 |
 | `AUTHZ_UNAVAILABLE`, `ADMISSION_PAUSED`, `UNAVAILABLE` | request | 503 |
-| `INVALID_ARGUMENT`, `FILE_TOO_LARGE`, `UNSUPPORTED_FORMAT`, `SOURCE_VERSION_REQUIRED`, `BINDING_CONFLICT`, `RESOURCE_NOT_FOUND`, `RESOURCE_REQUIRED`, `STALE_SOURCE_VERSION`, `VERSION_CONFLICT` | item, declaration | — |
+| `INVALID_ARGUMENT`, `TOO_MANY_FILES`, `FILE_LIST_TOO_LARGE`, `FILE_TOO_LARGE`, `UNSUPPORTED_FORMAT`, `SOURCE_VERSION_REQUIRED`, `BINDING_CONFLICT`, `RESOURCE_NOT_FOUND`, `RESOURCE_REQUIRED`, `STALE_SOURCE_VERSION`, `VERSION_CONFLICT` | item, declaration | — |
 | `INVALID_ARGUMENT`, `DOCUMENT_DELETED`, `STALE_DECLARATION`, `RESOURCE_NOT_FOUND`, `FILES_MISSING`, `UNSUPPORTED_FORMAT`, `STALE_SOURCE_VERSION`, `VERSION_CONFLICT` | item, finalization | — |
 
 `SIZE_MISMATCH`, `LENGTH_REQUIRED`, `DIGEST_MISMATCH`, `MEDIA_TYPE_MISMATCH` and

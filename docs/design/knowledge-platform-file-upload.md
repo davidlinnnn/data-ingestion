@@ -419,7 +419,7 @@ curl -X POST https://kp.example/v1/batches \
 | 欄位 | 型別 | 必填 | 說明 |
 |---|---|---|---|
 | `document_id` | 字串 | 是 | Source 自己的文件代號；重送、查詢、刪除都用它。字元限制見第 5.4 節 |
-| `files` | 陣列 | 是 | 這個版本的全部檔案，見下表 |
+| `files` | 陣列 | 是 | 這個版本的全部檔案，見下表；最多 1,000 個（`main` 與附件合計），檔案清單（`files`）的大小另有上限，見第 5.4 節 |
 | `source_version` | 字串 | Source 依版本排序時要（預設） | 內容是整數（最多 18 位），或帶時區的 RFC 3339 時間，例如 `"3"`；一份文件只能用其中一種。寫成 JSON 數字，整個 request 會得到 `400`。比上一版小的會被拒（`STALE_SOURCE_VERSION`）；和上一版相同但內容不同的也會被拒（`VERSION_CONFLICT`），除非上一版被判定無法處理。比上一版大、檔案卻都相同的不會再處理一次：item 是 `unchanged` 或 `queued`，平台把這個版本記成最新版的 `source_version`，之後的排序以它為準。Source 沒有版本號時，請平台把它設成依到達順序，就不用填 |
 | `resources` | 字串的陣列 | 新文件，且 Source 沒有預設 Resource 時要 | 一個已登記的 key，放在陣列裡，只能一個。既有的文件不用填，平台沿用原本的綁定 |
 | `title`、`source_url` | 字串 | 否 | 目錄資訊；送了就取代現值。`title` 最多 1024 個字元、`source_url` 最多 2048 個字元（以字元計，一個字元是一個 Unicode code point，不是 bytes 也不是 UTF-16 單位），超過的 item 以 `INVALID_ARGUMENT` 被拒；上限在宣告時檢查：上限生效之前存下的較長的值維持原樣，不截斷；上限生效時還開著的 batch 裡宣告的值照樣寫入。見第 5.4 節 |
@@ -430,11 +430,11 @@ curl -X POST https://kp.example/v1/batches \
 
 | 欄位 | 型別 | 說明 |
 |---|---|---|
-| `path` | 字串 | 文件內的相對路徑，最長 1024 個字元，不可重複。不能以 `/` 開頭，不能有空的段落或 `..`；可以有空白與非 ASCII 字元。它也是上傳網址的最後一段 |
+| `path` | 字串 | 文件內的相對路徑，最長 1024 個字元，不可重複。不能以 `/` 開頭，不能有空的段落或 `..`；可以有空白與非 ASCII 字元。它也是上傳網址的最後一段。路徑的長度計入檔案清單（`files`）的大小上限（第 5.4 節）：非 ASCII 字元在那裡一個算 6 bytes 以上 |
 | `role` | 字串 | 恰好一個 `main`，其餘是 `attachment` |
 | `sha256` | 字串 | 64 個十六進位字元。平台用它判斷檔案有沒有變，並驗證收到的內容 |
 | `size` | 整數 | bytes。超過上限的在宣告時就被拒；上傳時要和 `Content-Length` 相同 |
-| `media_type` | 字串 | 檔案實際的型別，最長 255 個字元。主檔的格式要是平台支援的（pilot 只有 `application/pdf`），否則宣告時就被拒。附件沒有限制型別，但平台會看檔案的 bytes：它認得的六種（PDF、PNG、JPEG、GIF、WebP、TIFF）必須和宣告相同，例如 JPEG 要寫 `image/jpeg`，寫 `image/jpg` 上傳時會被拒；它認不得的型別以宣告為準 |
+| `media_type` | 字串 | 檔案實際的型別，最長 255 個字元，也計入檔案清單（`files`）的大小上限（第 5.4 節）。主檔的格式要是平台支援的（pilot 只有 `application/pdf`），否則宣告時就被拒。附件沒有限制型別，但平台會看檔案的 bytes：它認得的六種（PDF、PNG、JPEG、GIF、WebP、TIFF）必須和宣告相同，例如 JPEG 要寫 `image/jpeg`，寫 `image/jpg` 上傳時會被拒；它認不得的型別以宣告為準 |
 
 排序方式與預設 Resource 是每個 Source 的設定，由平台設定（規格 §2）。規則的完整條文在規格 §6.1。
 
@@ -633,6 +633,8 @@ item 被拒的原因（`error.reason`）。「階段」是它出現在宣告還�
 | `reason` | 階段 | 意思 | 處理 |
 |---|---|---|---|
 | `INVALID_ARGUMENT` | 兩者 | item 的欄位不合規則：`document_id` 的字元或長度、同一個 request 裡重複的 `document_id`、不是恰好一個 `main` 檔、`path` 重複或含 `..`、`sha256` 不是 64 個十六進位字元、`resources` 不是恰好一個、`source_version` 的格式、`metadata` 的 key、層數、數字（整數範圍、有限值）或大小、`title` 超過 1024 個字元或 `source_url` 超過 2048 個字元、item 任何一個欄位裡的字串或 key 含 U+0000 或單獨的 surrogate（資料庫存不下；item 沒有定義的欄位略過、不檢查，檔案的 `path` 或 `media_type` 含單獨的 surrogate 時是整個 request 得到 `400`，不是這個原因）；或 `source_version` 的種類（整數、時間）和上一版不同 | `message` 固定是 "The item is malformed."，不指出哪個欄位：對照第 5.2 節的欄位表與第 5.4 節的限制檢查這個 item，修正後重送 |
+| `TOO_MANY_FILES` | 宣告 | `files` 超過 1,000 個（`main` 與附件合計） | 減少檔案數再宣告；上限見第 5.4 節 |
+| `FILE_LIST_TOO_LARGE` | 宣告 | 檔案清單（`files`）超過大小上限 | 縮短 `path`（主檔裡指向這些附件的連結要跟著改），或減少檔案數，再宣告；量法見第 5.4 節 |
 | `FILE_TOO_LARGE` | 宣告 | 有檔案超過單檔上限 | 這個檔案交不了；上限見第 5.4 節 |
 | `UNSUPPORTED_FORMAT` | 兩者 | 主檔的 `media_type` 沒有可用的處理方法；pilot 只收 `application/pdf` | 換成支援的格式 |
 | `SOURCE_VERSION_REQUIRED` | 宣告 | 這個 Source 依版本排序，item 卻沒有 `source_version` | 補上 `source_version` |
@@ -685,6 +687,8 @@ item 被拒的原因（`error.reason`）。「階段」是它出現在宣告還�
 |---|---|---|
 | 每次宣告的 item 數 | 50（暫定） | 規格 §11 |
 | 每個 Source 的進件配額 | token bucket：最多 50 個宣告 item，每分鐘補回 50（暫定） | 規格 §11 |
+| 每個 item 的檔案數 | 1,000（`main` 與附件合計，暫定）；超過的 item 以 `TOO_MANY_FILES` 被拒 | 規格 §11、#451 |
+| 每個 item 的檔案清單（`files`）大小 | 1,000,000 bytes（暫定）；超過的 item 以 `FILE_LIST_TOO_LARGE` 被拒。量法：把 `files` 寫成 JSON 陣列，每個檔案只有五個欄位，依 `path`、`role`、`sha256`、`size`、`media_type` 的順序，字串照宣告、`size` 寫成一般的十進位整數，分隔用 `, ` 與 `: `；ASCII 以外的字元寫成 `\uXXXX`（U+FFFF 以上的字元寫成兩個），`"` 與 `\` 寫成 `\"` 與 `\\`，U+0008、U+0009、U+000A、U+000C、U+000D 寫成 `\b`、`\t`、`\n`、`\f`、`\r`，其他 U+0020 以下的字元與 U+007F 寫成 `\u00XX`。request 本身的空白與平台不認得的欄位不算。不用 JSON 函式庫也能算：每個檔案 142 bytes，加上 `path` 與 `media_type` 照上面寫出來的長度，再加上 `size` 的位數；全部加總後減 6（`main` 的 `role` 比 `attachment` 短）。一個字元寫出來的長度：一般的 ASCII 字元 1，`"`、`\` 與上面五個短寫的控制字元 2，其他控制字元、U+007F 與 U+FFFF 以下的非 ASCII 字元 6，U+FFFF 以上的字元 12。估算：1,000 個檔案、`media_type` 像 `image/png`、`size` 最多 8 位數時，每個 `path` 平均約可用 840 bytes，也就是約 840 個 ASCII 字元，或約 140 個中文字 | 規格 §11、#451 |
 | 單檔大小上限 | 50 MB，部署可調 | 規格 §11、#88 |
 | 上傳方式 | 每檔一個 `PUT`，單一 request；無分段、無續傳 | 規格 §5.2 |
 | batch 有效期 | 建立後 24 小時 | 規格 §11 |
@@ -1220,6 +1224,7 @@ pilot 的 PostgreSQL 與物件儲存由平台團隊自己部署在公司的叢�
 | 2026-12-07 | 使用者裁決：資料庫還原之後 `/read/v1/` 不關，遺失區間的刪除由 Source 重送（第 7.1 節；規格 §5.9；設計結果第 7.2 節） |
 | 2026-12-07 | #355：第 5.2 節寫明 Markdown 用真模型驗證到的大小（1.0 MB，#421）；更大到 5 MB 只用替身的摘要服務跑過 |
 | 2026-12-07 | #450：使用者裁決 `title` 最多 1024 個字元、`source_url` 最多 2048 個字元，超過的 item 在宣告時以 `INVALID_ARGUMENT` 被拒，相同內容的重送也一樣；之前存下的值維持原樣，上限生效時還開著的 batch 裡宣告的值照樣寫入（第 5.2 節的欄位表、第 5.3 節 item 被拒的原因表、第 5.4 節；規格 §5.1、§6.1、§6.5、§11、§12） |
+| 2026-12-07 | #451：使用者裁決一個 item 最多 1,000 個檔案（`main` 與附件合計）；超過的 item 在宣告時以新的原因 `TOO_MANY_FILES` 被拒；使用者另裁決一個 item 的檔案清單（`files`）有大小上限（1,000,000 bytes，量法見第 5.4 節），超過的以新的原因 `FILE_LIST_TOO_LARGE` 被拒。兩者都只拒那一個 item，同一個宣告的其他 item 不受影響，相同內容的重送也檢查。第 5.2 節的 `files`、`path`、`media_type`，第 5.3 節的原因表與第 5.4 節更新（規格 §5.1、§6.1、§11、§12） |
 | 2026-12-07 | #455：使用者裁決 `metadata` 的值可以是任何 JSON 值，巢狀的 object 也可以，取代「字串 map」與每個值 512 個字元的上限；最多 8 層陣列與 object；整數在 64 位元有號整數的範圍內，更長的數字以字串送。主線另外定下：數字必須是有限值；字串與 key 不能含 U+0000 或單獨的 surrogate；8 KB 以存下的形式計算（數字寫成完整的位數）。之前送得過的 `metadata` 都還送得過，Source 不用改。item 任何一個欄位裡的字串或 key 含 U+0000 或單獨的 surrogate，item 以 `INVALID_ARGUMENT` 被拒，不再讓整個 request 得到 `500`；檔案的 `path` 或 `media_type` 含單獨的 surrogate 仍是整個 request 得到 `400`；`document_id` 含它們的 item 回空字串的 `document_id`。部署前送過、`metadata` 含非有限數字（`NaN`、`Infinity`、`-Infinity`、`1e400`）或超過 8 層的 body，部署後以同一個 `Idempotency-Key` 重送，算作另一個 body，得到 `422 IDEMPOTENCY_KEY_REUSED`。改動在第 5.2 節的欄位表、第 5.3 節 item 被拒的原因表、第 5.4 節、第 5.6 節；規格 §3、§5.1、§6.1、§6.5、§11、§12 |
 
 ### 7.3 實作狀態（2026-12-07）
