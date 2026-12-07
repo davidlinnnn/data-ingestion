@@ -1,7 +1,9 @@
 # Runs the tests that read Markdown on every pull request that changes Markdown. code-checks
 # skips a Markdown-only change, so without this a guide or specification edit that breaks one of
 # them (tests/test_handoff_examples.py compares the owner guide's code with examples/;
-# tests/test_figure_types.py compares the canonical content specification with the prompts)
+# tests/test_figure_types.py compares the canonical content specification with the prompts;
+# tests/admission/test_guide_examples.py compares the submission guide's examples with the routes'
+# answers, on a PostgreSQL container)
 # stayed unseen until the next code change. A test that starts to read Markdown is added below.
 name: markdown-tests
 
@@ -33,3 +35,4 @@ jobs:
           uv run pytest -q
           tests/test_handoff_examples.py::test_the_owner_guides_code_is_the_code_ci_runs
           tests/test_figure_types.py
+          tests/admission/test_guide_examples.py
