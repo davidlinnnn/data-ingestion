@@ -11,11 +11,11 @@ stays 3) now enforces two limits:
   `ENRICHMENT_INCOMPLETE`, category `method`, not retryable. The guide and the second opening are
   normally optional requests whose failure leaves the summary going (#401). This failure ends the
   summary for them too.
-- **Condensing runs at most the planned levels.** `_reduction()` now returns its level count with
-  its requests. `condensed()` takes that count, computed by `_overview_reduction()` /
-  `_section_reduction()` from the same prefixes and empty request that `planned()` uses. If one
-  more level is needed after that many, the summary fails with the same reason, before the
-  level's requests are sent.
+- **Condensing runs at most one level past the plan.** `_reduction()` now returns its level
+  count with its requests. `condensed()` takes that count, computed by `_overview_reduction()` /
+  `_section_reduction()` from the same prefixes and empty request that `planned()` uses, and runs
+  at most `EXTRA_LEVELS` (1) more levels (the main line's ruling, below). If a level past those is
+  needed, the summary fails with the same reason, before that level's requests are sent.
 
 The reason is new and shared by both causes. Summary failure reasons are listed only in code:
 the package's `overview()` docstring and the stage's `run_chunk()` docstring. Both now name it.
@@ -62,12 +62,19 @@ Tests (`tests/stages/test_enrich_summary.py`):
   failure is not retryable.
 - `test_a_guide_or_opening_over_the_bound_fails_the_summary_too[guide, opening]`.
 - `test_condensing_stops_at_the_planned_levels_and_fails_the_summary`: a fake whose condensing
-  reduce keeps its statements' text less one character. The run stops after exactly the levels
-  `_overview_reduction()` counts (1 for this shape) and sends no last reduce. Its overview
-  requests stay within `planned()`, and the outcome is `REQUEST_SIZE_EXCEEDED`.
-- Negative controls, run by hand: with `REQUEST_SIZE` raised to 10⁹ and the level check moved
-  to `limit + 3`, the four tests above that assert the failure fail. With `_optional()` letting
-  the reason through, the guide and opening tests fail.
+  reduce keeps its statements' text less one character (joined without spaces, so every level is
+  smaller and only the level bound stops it). The run stops after exactly the levels
+  `_overview_reduction()` counts plus `EXTRA_LEVELS` (1 + 1 for this shape), sends no last
+  reduce, and the outcome is `REQUEST_SIZE_EXCEEDED`.
+- `test_sentences_longer_than_planned_condense_one_level_past_the_plan[1]`: 11 sections of 8
+  sentences of size 470. The plan counts 0 levels (88 statements at 403 fit one reduce), and at
+  470 they need one. The summary condenses one level and succeeds. Its 40 requests and its record
+  match the hashes taken on the code before #441. `[0]`, the control: with `EXTRA_LEVELS` 0 the
+  same document fails `REQUEST_SIZE_EXCEEDED`.
+- Negative controls, run by hand:
+  - With `REQUEST_SIZE` raised to 10⁹ and the level check moved two levels later, the tests that
+    assert the failure fail. The level test then sees 4 levels instead of 2.
+  - With `_optional()` letting the reason through, the guide and opening tests fail.
 
 With the ordinary fake, levels and requests are as before. The pinned request hashes
 (`test_the_requests_are_those_hashed_before_372`, `..._hashed_at_weight_4_5`, `..._before_373`,
@@ -116,12 +123,13 @@ counts every planned sentence. The two real runs that condensed agree with their
   No other stored run condensed: #375's other items (one split section's statements, 0 levels),
   #401's saved requests and the 20 papers. So no measured run needed more levels than its plan.
 
-The bound can still bind on a document that would succeed without it. If a document's real
-sentences average well above 403, its statements can fail to fit one reduce at a level its plan
-says they fit. The spec review's offline probe: 88 statements under short headings plan 0 levels
-at 403 a statement but do not fit at 470. Such a document now fails `REQUEST_SIZE_EXCEEDED` where
-before it would have condensed once more. This is the ticket's rule ("at most the levels planned()
-counts"). Whether to allow slack (one more level than planned) is left to the main line.
+`SENTENCE_SIZE` is an average. A bound equal to the plan failed documents whose real sentences
+run longer, at a level boundary, for the life of the method version. The spec review's probe:
+88 statements plan 0 levels, fit one reduce at 403 a statement, but need a level at 470. The
+code before #441 condensed that extra level. So the main line ruled (2026-12-07, in the ticket)
+that the bound is the plan's levels plus one (`EXTRA_LEVELS`). The overview may then send the
+requests of one level more than `planned()` counts, and the request cap has room for that. The
+boundary test above keeps that document's requests byte-identical to before.
 
 ## Not changed (the ticket's 不在本票)
 

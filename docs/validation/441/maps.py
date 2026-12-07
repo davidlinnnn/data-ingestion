@@ -26,7 +26,11 @@ import tests.summary as fake
 from kp_canonicalization.methods import document_summary as ds
 from kp_canonicalization.methods import markdown_parse
 from kp_canonicalization.stages import canonical_json
-from kp_canonicalization.stages.markdown import summary_document
+
+try:  # #440 moves it into the parse package
+    from kp_canonicalization.methods.markdown_parse import summary_document  # type: ignore[attr-defined]
+except ImportError:
+    from kp_canonicalization.stages.markdown import summary_document
 from kp_canonicalization.stages.summary import _leaf
 
 REPO = Path(__file__).resolve().parents[3]

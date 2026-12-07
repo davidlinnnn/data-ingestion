@@ -2065,7 +2065,7 @@ def shrinking_by_a_character(request: dict) -> dict:
     if step(request) != "reduce" or "First judge from the statements" not in text:
         return answer(request)
     (count,) = re.findall(r"in at most (\d+) sentences", text)
-    whole = " ".join(tests.summary.statements(text))[:-1]
+    whole = "".join(tests.summary.statements(text))[:-1]  # joined without spaces: smaller
     cut = math.ceil(len(whole) / int(count))
     pieces = [whole[i : i + cut] for i in range(0, len(whole), cut)]
     return {"sentences": [{"text": p, "sources": [n]} for n, p in enumerate(pieces, 1)]}
@@ -2076,7 +2076,6 @@ async def test_condensing_stops_at_the_planned_levels_and_fails_the_summary(monk
     inputs = shaped(300_000, 6000, "en")
     document = json.loads(json.dumps(document_summary.sections(tests.summary.ITEM, [inputs])))
     _, planned_levels = document_summary._overview_reduction(document)
-    _, planned_overview = document_summary.planned(document)
     real, ran = document_summary.condensed, []
 
     async def recording(*args, **kwargs):
@@ -2090,8 +2089,44 @@ async def test_condensing_stops_at_the_planned_levels_and_fails_the_summary(monk
 
     assert isinstance(error, NoAnswer) and error.reason == "REQUEST_SIZE_EXCEEDED"
     (levels,) = ran
-    assert planned_levels >= 1 and len(levels) == planned_levels
-    first = next(i for i, r in enumerate(sent) if "First judge from the statements" in prompt(r))
-    assert 0 < len(sent) - first <= planned_overview
+    assert planned_levels >= 1
+    assert len(levels) == planned_levels + document_summary.EXTRA_LEVELS  # none past them
     assert not [r for r in sent if "Open with one sentence" in prompt(r)]  # no last reduce
     assert all(document_summary.size(prompt(r)) <= document_summary.REQUEST_SIZE for r in sent)
+
+
+def at_the_boundary() -> tuple[dict, list[dict]]:
+    """A sections document of 11 sections of 8 sentences and the chunks' results, each sentence
+    of size 470: planned at SENTENCE_SIZE (403) the 88 statements fit one reduce, at 470 they
+    need a condensing level."""
+    sections = [{"section_id": f"#/texts/{i}", "heading": f"Section {i}", "text": "x" * 12000,
+                 "target": 8} for i in range(11)]  # fmt: skip
+    document = {"title": "Manual", "sections": sections, "skipped": []}
+    text = [[(f"Pump {i}-{j} pressure changed " + "word " * 100)[:470] for j in range(8)]
+            for i in range(11)]  # fmt: skip
+    chunks = [{"sections": [{"index": i, "fates": [{"text": t} for t in text[i]]}]}
+              for i in range(11)]  # fmt: skip
+    return document, chunks
+
+
+@pytest.mark.parametrize("extra", [1, 0])
+async def test_sentences_longer_than_planned_condense_one_level_past_the_plan(extra, monkeypatch):
+    monkeypatch.setattr(document_summary, "EXTRA_LEVELS", extra)
+    document, chunks = at_the_boundary()
+    sent: list[dict] = []
+
+    if extra == 0:  # the control: a limit of the plan alone fails this document
+        with pytest.raises(NoAnswer, match="REQUEST_SIZE_EXCEEDED"):
+            await document_summary.overview(document, chunks, asking(sent))
+        return
+    output, record = await document_summary.overview(document, chunks, asking(sent))
+
+    assert document_summary._overview_reduction(document)[1] == 0
+    assert output.outcome == "success" and len(record["overview"]["condensed"]) == 1
+    body = "\n".join(json.dumps(r, sort_keys=True, ensure_ascii=False) for r in sent)
+    assert len(sent) == 40  # hashed on the code before #441
+    assert hashlib.sha256(body.encode()).hexdigest() == (
+        "192abbc8b9f623df54e427e8df17ba3ea7191f8f3a381f22f8b0b965ae190aa9"
+    )
+    digest = hashlib.sha256(json.dumps(record, sort_keys=True).encode()).hexdigest()
+    assert digest == "e41e69be03faba998a38a09717f25f167b1ba36c98d27b2dcb41a209e7eb0eb8"

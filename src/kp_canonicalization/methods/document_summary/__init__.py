@@ -4,8 +4,8 @@ from statements rather than text is checked against the text it cites when that 
 FULL_TEXT_CHUNKS, otherwise against the statements it cites, each of them checked the same way
 down to the text (#371). Sentences found unsupported
 are rewritten once with the judge's reason, then dropped if still unsupported. No request whose
-prompt is over REQUEST_SIZE is sent, and the condensing runs at most the levels planned() counts:
-past either the summary fails with REQUEST_SIZE_EXCEEDED (#441).
+prompt is over REQUEST_SIZE is sent, and the condensing runs at most EXTRA_LEVELS more levels than
+planned() counts: past either the summary fails with REQUEST_SIZE_EXCEEDED (#441).
 
 The package is the whole output-shaping half of the pipeline (ADR-0010): how a document becomes
 Sections and chunks, the prompts and schemas, and the map, verify, repair and reduce steps. The
@@ -70,6 +70,7 @@ OUTLINE_MARGIN = 20  # headings a map request lists on each side of its own sect
 GROUP = 200  # statements one reduce request takes
 REQUEST_SIZE = 52_000  # size() of any prompt: 20,000 tokens x 2.6 characters a token (#370, #441)
 REQUEST_SIZE_EXCEEDED = "REQUEST_SIZE_EXCEEDED"
+EXTRA_LEVELS = 1  # condensing levels past the plan's: statements run longer than SENTENCE_SIZE
 # REQUEST_SIZE less a verify's own share: a tag per cited section, ~200 x 50
 GROUP_SIZE = 40_000  # size() of one reduce prompt; its verifies show a subset of its statements
 GROUP_SENTENCES = 10  # sentences a group of statements is condensed into
@@ -364,7 +365,7 @@ def _reduction(prefixes: list[str], target: int, empty: dict[str, Any]) -> tuple
     repaired once and verified again, the condensing levels counted) of statements listed after
     prefixes (their numbers and headings), each statement a sentence of SENTENCE_SIZE; empty is
     the reduce request without statements. Every line, condensed ones too, is counted as long as
-    the longest. condensed() runs at most those levels (#441)."""
+    the longest. condensed() runs at most EXTRA_LEVELS more levels (#441)."""
     fixed = size(empty["messages"][0]["content"])
     line = max(SENTENCE_SIZE + size(p) + 1 for p in prefixes)  # + the line's "\n"
     # _runs() splits statements of one size into runs of about equal count, so a run of the
@@ -932,8 +933,8 @@ async def condensed(
     final: Build | None = None,
 ) -> list[Statement]:
     """statements condensed until _one_run() holds them for final(..., target) (build when none
-    is given), the request that will take them, in at most limit levels (#441: when a level past
-    them is needed, NoAnswer(REQUEST_SIZE_EXCEEDED) instead): split by _runs(),
+    is given), the request that will take them, in at most limit + EXTRA_LEVELS levels (#441:
+    when a level past them is needed, NoAnswer(REQUEST_SIZE_EXCEEDED) instead): split by _runs(),
     each run is sent as build([(shown as, text)], count), count GROUP_SENTENCES or, when the runs
     would give fewer than target in all, target shared among them (rounded up); a level that
     leaves the statements no smaller ends it. Each sentence of an answer (at most count) that cites
@@ -942,7 +943,7 @@ async def condensed(
     left out. Each level's fates, with "origins", are appended to levels."""
     ran = 0
     while not _one_run(final or build, statements, target):
-        if ran == limit:
+        if ran == limit + EXTRA_LEVELS:
             raise NoAnswer(REQUEST_SIZE_EXCEEDED)
         ran += 1
         groups = _runs(build, statements)
@@ -1005,7 +1006,7 @@ async def reduced_sentences(
     limit: int,
 ) -> list[tuple[str, list[Statement]]]:
     """(text, the statements it cites) of at most target sentences: the statements condensed()
-    in at most limit levels, then one build(..., target) call."""
+    in at most limit + EXTRA_LEVELS levels, then one build(..., target) call."""
     statements = await condensed(build, check, statements, target, ask, levels, limit)
     if not statements:
         return []
@@ -1126,8 +1127,8 @@ async def overview(
     {"fate": the second opening's fate} or {"failed": the reason} when the first was dropped.
     The guide is in the record only, never in the content. The caller adds what it measured.
 
-    A request over REQUEST_SIZE, or statements that the planned levels do not condense into one
-    reduce, raise NoAnswer(REQUEST_SIZE_EXCEEDED) (#441), in chunk() too.
+    A request over REQUEST_SIZE, or statements that EXTRA_LEVELS more levels than planned do not
+    condense into one reduce, raise NoAnswer(REQUEST_SIZE_EXCEEDED) (#441), in chunk() too.
     """
     ask = _bounded(ask)
     sections = document["sections"]

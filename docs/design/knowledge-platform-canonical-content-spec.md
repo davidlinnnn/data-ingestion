@@ -447,8 +447,10 @@ documents with the DEV model, 3 first sentences were rewritten, all in the 24 do
 the wording was frozen and none in the 16 held out, and none dropped ([#401's validation](../validation/401/README.md)). Whether a
 large document's overview is split into paragraphs waits for #375's measurement of large
 overviews; today it is one. The method never sends a request larger than its per-request bound
-(an estimate of 20,000 tokens, #441), and it condenses statements in at most as many levels (one
-pass over all the statements of the level before) as its plan for the document counts. A document
+(an estimate of 20,000 tokens, #441), and it condenses statements in at most one level (one pass
+over all the statements of the level before) more than its plan for the document counts; the
+plan counts each statement at an average sentence's size, so the extra level takes sentences
+that run longer. A document
 that would need a larger request (a very long heading or title, or many headings in one chunk),
 or more levels, gets no summary and so no Canonical content: the summary fails with reason
 `REQUEST_SIZE_EXCEEDED`, for any of its requests, the guide and the second opening included (they
