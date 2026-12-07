@@ -822,6 +822,8 @@ async def _declare_once(
             unstorable = item.unstorable()
             for name in unstorable:  # the record and the answer leave out what they cannot hold
                 del stored[name]
+            if "metadata" in stored and not _valid_metadata(item.metadata):
+                del stored["metadata"]  # nor keep a rejected value, which can grow when stored
             response: dict[str, Any] = {"index": index}
             response["document_id"] = stored.get("document_id", "")
             uid, placement = None, None

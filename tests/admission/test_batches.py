@@ -628,6 +628,35 @@ async def test_malformed_items_are_rejected_one_by_one(platform, api, conn):
     assert stored and stored[0]["files"][0]["sha256"] == digest("ok")  # lowercase in the key
 
 
+async def test_an_item_rejected_for_its_metadata_is_recorded_without_it(platform, api, conn):
+    """#455: a rejected value is not kept, whatever made it invalid; 1000 x 1e308 would be
+    311 KB in the record."""
+    items = [
+        fresh("size") | {"metadata": {"k": [1e308] * 1000}},
+        fresh("count") | {"metadata": {f"k{n}": n for n in range(51)}},
+        fresh("key") | {"metadata": {"bad key": 1}},
+        fresh("title") | {"title": "t" * 1025, "metadata": {"k": 1}},
+        fresh("fine") | {"metadata": {"k": 1}},
+    ]
+    async with api() as hr:
+        declared = await hr.post("/v1/batches", json={"items": items})
+    rows = await (
+        await conn.execute(
+            "SELECT document_id, declared->'metadata' FROM batch_item WHERE batch_id = %s"
+            " ORDER BY index",
+            (declared.json()["batch_id"],),
+        )
+    ).fetchall()
+
+    assert rows == [
+        ("size", None),
+        ("count", None),
+        ("key", None),
+        ("title", {"k": 1}),
+        ("fine", {"k": 1}),
+    ]
+
+
 async def test_a_title_over_1024_or_a_source_url_over_2048_characters_rejects_the_item(
     platform, api
 ):
