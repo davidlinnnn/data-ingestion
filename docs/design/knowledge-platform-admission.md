@@ -788,7 +788,7 @@ Staging belongs to admission and custody to #57. The cluster topology belongs to
   pilot.
 - **Pass criteria:** every `202` maps to exactly one workflow; nothing is lost or
   duplicated; status converges within one reconciler period; deleted documents
-  never return.
+  never return. The restore drill is the exception to both (specification §13).
 
 ### Scenario check and logic prototype (Q10.1)
 
