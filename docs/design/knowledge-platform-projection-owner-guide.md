@@ -306,6 +306,9 @@ Offers）。兩個宣告都帶一個團隊自己往上加的整數，重複送�
 - `take` 的答案遺失：那些交付等滿等待時限後再交。
 - `confirm` 的答案遺失：用同一個 token 再問。
 - 回報遺失：再送一次；每種回報都可以安全重送。
+- 重送用完仍然失敗時，放棄也安全：沒有回報的交付在 due time 結束，紀錄照常再交（§7.4 Silence「An offer
+  whose due time passes with no report ends and counts as a failure in a row for the interval above」）。
+  重送幾次由你決定。
 - worker 當掉：回來時沒有狀態，拿新的交付就好；寫入儲存之前遺失的昂貴結果會再做一次。
 
 ### Source 看到什麼
@@ -327,7 +330,8 @@ read before, linked at this section's head, apply (`not_ready`)」），Source �
   `source` 時才是你寫的（§5.5）。
 - 這些列、readiness 與刪除狀態走 Source 的路由 `/v1/`，要 Source 的 credential（§4），projection 的身分讀
   不到。owner 看自己的是 summary：`owed` 是各類欠著的筆數，`owed.removal` 不是 0 時，可能有刪除在等你。
-  擋住一個刪除的是哪個 projection，在 `enforce` 的 log 的 `held_by`，給平台維運看（第三部分〈現況〉的 gauge）。
+  刪除記下超過 10 分鐘還沒判完成時，`enforce` 的 log 用 `held_by` 寫出擋住它的 projection，給平台維運看（第三部分
+  〈現況〉的 gauge）。
 
 ### 數值
 
@@ -905,7 +909,7 @@ lost），所以連線中斷、`429` 與 `5xx` 由 client 重送；仍被拒的�
 
 | 呼叫 | 用途 | 對應的規格呼叫 |
 |---|---|---|
-| `take(limit)` | 拿現在欠著的文件，最多 `limit` 份；移除先、日常更新次、大量工作最後（C5）。每份是一個 `Work`：`uid`、`resource_id`、`kind`、要寫的 `canonical_revision_id`（移除時是 `None`）。`kind` 是 `removal`、`update`、`redo`（宣告的 Redo）或 `bulk`（Reset 之後重交的寫入、新加入的 projection 的補齊、平台自己開的 request 產生的新版本；取代撤回版本的修訂是 `update`）。空的答案表示現在沒有欠的；多久再拉由你決定（§7.4 Offers「The owner pulls again when it wants more」），reference projection 空的答案之後停 1 秒；有欠的工作而 15 分鐘沒有 `take` 時，平台發警示 | `take`：`POST /handoff/v1/offers` |
+| `take(limit)` | 拿現在欠著的文件，最多 `limit` 份；移除先、日常更新次、大量工作最後（C5）。每份是一個 `Work`：`uid`、`resource_id`、`kind`、要寫的 `canonical_revision_id`（移除時是 `None`）。`kind` 是 `removal`、`update`、`redo`（宣告的 Redo）或 `bulk`（Reset 之後重交的寫入、新加入的 projection 的補齊、平台自己開的 request 產生的新版本；取代撤回版本的修訂是 `update`）。一次拿多少由你決定，1 到 1000（§7.4 Offers）；範例的做法是 `per_document.py` 一次 20 份、`per_resource.py` 50 份。拿到的每一份都在等：`wait_s` 是「How long an offer of a revision waits for a report before the record is offered again」（§7.4 Identity and registration），所以一次拿的份數要在這段時間裡回報得完，或送 `working`。空的答案表示現在沒有欠的；多久再拉由你決定（§7.4 Offers「The owner pulls again when it wants more」），reference projection 空的答案之後停 1 秒；有欠的工作而 15 分鐘沒有 `take` 時，平台發警示 | `take`：`POST /handoff/v1/offers` |
 | `content()`、`artifact()` | 讀那一版的 Canonical content 與產物，用的是規格 §5.9 的兩個讀取 | `GET /read/v1/documents/...` |
 | `confirm(works)` | **每次**寫入自己的儲存之前問平台，移除也一樣，儲存已經有那一版時也一樣。逐份回一個 `Confirmation`：`answer` 是 `Answer.WRITE`（現在寫）、`Answer.DONE`（已經 ack，丟掉工作，不回報）或 `Answer.DISCARD`（丟掉工作，不回報；還欠著的話平台會再交）；`time_left()` 是寫入還剩幾秒，一律在寫入時讀，見下面〈寫入的期限〉。平台回答時已經沒有時間的 `write` 回成 `DISCARD`；`WRITE` 到寫入時仍可能沒有時間 | `confirm`：`POST /handoff/v1/confirmations` |
 | `done(works)` | 寫好了（發布出去的內容已經反映它），或移除完成。這就是 ack（B4）。只在同一份 `Work` 的 `confirm` 回 `write` 之後送 | `report`，`outcome` 為 `done` |
@@ -940,7 +944,8 @@ WARNING log，帶 `reason`、`document_uid`、`resource_id`、`canonical_revisio
 `content()` 回傳那一版的 Canonical content。欄位與規則在
 [Canonical content 規格](knowledge-platform-canonical-content-spec.md)（下面寫成「內容規格」），本文不重寫，只列
 owner 讀的時候要注意的地方。標 *Markdown* 的是內容規格裡 Markdown Processing Profile `markdown@1` 的 mapper
-要做到的規則；`markdown@1` 還沒發布。
+要做到的規則。`paper-pdf@1` 與 `markdown@1` 都還沒發布：內容規格 §8 寫 `paper-pdf@1` 在 #186 合併時發布，
+「until then `@1` changes in place」；`scripts/check-method-versions` 今天數到 0 個已發布的 Processing Profile。
 
 每種格式都一樣的：
 
@@ -955,15 +960,17 @@ owner 讀的時候要注意的地方。標 *Markdown* 的是內容規格裡 Mark
   的 `profile` 代碼：`EXTENDED_SYNTAX_NOT_INTERPRETED`（task list、刪除線、註腳、數學式、admonition 照原文
   交付，不解讀）、`HTML_NOT_INTERPRETED`（raw HTML 照原文交付，不解讀）。`document` 代碼的 `detail` 寫出行號
   （`lines 12, 40`）：`HTML_IMAGE_NOT_CAPTURED`（HTML 的 `<img>`，它不是圖片區塊）、`REMOTE_IMAGE_NOT_CAPTURED`
-  （目標是網址的圖片）、`IMAGE_FORMAT_NOT_SUPPORTED`（附件的格式 profile 不讀）。
+  （目標是網址的圖片）、`IMAGE_FORMAT_NOT_SUPPORTED`（附件的格式 Processing Profile 不讀）。
 - **表格先看狀態再用值**（內容規格 §3.3 Reading a table）：`disputed` 的表格不顯示任何值，也不顯示從值
   推出的東西，可以拿來比對與排序；`unverified` 的值只能連同狀態與表格的 `ref` 一起引用；兩種狀態都不從值
   下比較或結論。區塊帶 `grid` 的表格（*Markdown* 的表格）沒有 `table-status`、沒有狀態：儲存格是來源自己的，
   照來源的文字使用，上面的規則不約束它（內容規格 §3.3 Tables）。
 - **圖片的 supplement**（OCR、Picture Interpretation）只在 enrichment，不在任何區塊的 `markdown` 或 `text`。
   `image` 是 `null` 的圖片沒有 supplement，`source_target` 是原文寫的目標；*Markdown* 的這種圖片是網址，或
-  profile 不讀的格式（內容規格 §3.2、§3.3 Supplement）。*Markdown* 的同一個附件圖片用了幾次就有幾個圖片
+  Processing Profile 不讀的格式（內容規格 §3.2、§3.3 Supplement）。*Markdown* 的同一個附件圖片用了幾次就有幾個圖片
   區塊，`image` 都相同；它的每個 enrichment 只做一次，`target_refs` 列出每一次使用（內容規格 §3.3 Supplement）。
+  *PPTX* 有一個例外：模型讀出的區塊、`native_text` 項目與表格儲存格，文字是模型的讀法，由標記它的 enrichment
+  指出（內容規格 §3.2、§3.3 Supplement）。
 - **`figure_type`** 是開放的集合，不認得的值當作 `other`；圖表的數值只在 `figure_type` 是 `chart` 時從
   `chart_values` 取，讀法在內容規格 §3.3 Chart values：`x` 不是 null 時位置是 `x`，否則是 `category`；
   `value_status` `estimated` 是讀自座標軸的估計。
@@ -983,7 +990,10 @@ owner 讀的時候要注意的地方。標 *Markdown* 的是內容規格裡 Mark
 - **表格儲存格裡的圖片出現兩次**：表格的 `markdown` 照原文一次，後面它自己的圖片區塊一次（內容規格 §3.2）。
 - `pages` 是 `[]`：Markdown 沒有頁。
 
-`markdown@1` 的驗證在 DEV 模型上量到的兩個限制，讀的時候要知道：
+下面兩個限制是 `markdown@1` 的驗證在 DEV 模型上量到的，讀的時候要知道。`paper-pdf@1` 用同一份 Picture
+Interpretation 的 prompt（[#400 的驗證](../validation/400/README.md)第 7 項：兩個 package 的 prompt 相同），它的
+摘要查核量到相近的數字（46 個裡抓到 25 個，[#352 的驗證](../validation/352/README.md)）。
+
 
 - 圖片描述裡讀自座標軸的高度或位置可能讀錯，當成估計，不是資料：#352 描述失敗的 4 張圖，改過 prompt
   之後仍有 1 張把一條曲線的高度讀錯（[#400 的驗證](../validation/400/README.md)）。
@@ -1003,7 +1013,7 @@ owner abandons the write」。`Confirmation.time_left()` 在呼叫的當下算�
 - **昂貴的工作都在 `confirm` 之前做完**；window 裡只做儲存的寫入，而且這次寫入要放得進登記的
   `write_window_s`。例外是 `per_resource.py` 裡變了的 run 的第二次生成（下面〈以 Resource 為單位、湊批後
   生成多頁〉）。
-- **在儲存開啟寫入交易的那一刻讀 `time_left()`**，在排隊等執行緒之後，不是在排隊之前：把它當作這次
+- **在儲存的呼叫開始（開啟寫入交易）的那一刻讀 `time_left()`**，在任何等待（佇列、鎖、執行緒）之後，不是之前：把它當作這次
   寫入的時間上限（下一點說怎麼執行），寫入要嘛在期限內落地，要嘛不落地。範例把 `Confirmation` 交給儲存的寫入，由它在交易開始時讀。
 - **期限由儲存自己執行，commit 也算在內。** 範例裡的記憶體儲存讀到不足 1 秒就不寫，否則立刻寫完；真的儲存要
   把剩下的時間當作它自己執行的上限，期限過後沒有東西落地。PostgreSQL 的 `statement_timeout` 限制的是每個
@@ -1020,13 +1030,23 @@ owner abandons the write」。`Confirmation.time_left()` 在呼叫的當下算�
   會開新的 window。範例設的是 `IndexRun.step` 300 秒、
   `WikiRun.step` 1800 秒；`write_window_s` 預設 60 秒、最多 300 秒，登記 300 秒時 `per_document.py` 的
   `step` 不夠，要加大。
-- 讀到不足 1 秒：什麼都不寫，回報 `failed`，原因 `WRITE_WINDOW_PASSED`。回報到達時 window 還開著，
+  這是 Temporal 的形式。不用 Temporal 時是同一件事：呼叫端的逾時或取消（例如 asyncio 的 timeout）不會停下
+  已經送進儲存的寫入，「a write the owner gave up on may still land」（§7.4 Reports），所以期限由儲存自己
+  執行（上一點），不靠呼叫端的逾時。
+- 讀到不足 1 秒：什麼都不寫，回報 `failed`，原因 `WRITE_WINDOW_PASSED`。這一條來自 SDK 的介面，不是規格：
+  `time_left()` 的說明寫「read it when the store's transaction opens and write nothing below a second」；規格只說
+  `write_within_s` 為 `0` 時放棄。儲存自己在期限中止寫入時，SDK 的介面仍然要這一條。回報到達時 window 還開著，
   Source 的列看得到這個原因（規格已定，尚未實作），平台照失敗的間隔再交，一次比一次長（B6）；window 已經結束時，那份交付已經
   以逾期結束，這個 `failed` 被 `ignored`、原因不留下，紀錄照樣再交。
 - 平台回答時 `write_within_s` 就是 0 的 `write`，兩個實作都回成 `Answer.DISCARD`：那段時間裡什麼都寫
   不進去。`WRITE` 到寫入時仍可能沒有時間（重送、答案來得慢），所以時間一律在寫入時讀。`discard` 與
   `done` 的 `time_left()` 永遠是 0。
 - 儲存已經有那一版時沒有東西要寫：得到 `write` 就送 `done`，不看 `time_left()`。
+- 儲存的寫入丟出例外（不是逾時）時，寫入可能落地、也可能沒有。規格對 `failed` 說：「a write window opened for
+  it stays open until it ends, since a write the owner gave up on may still land」；window 結束而沒有回報時，
+  「the record stays possibly held and is offered again while it is owed」（§7.4 Reports、Silence）。所以回報
+  `failed` 或不回報，紀錄都在 window 結束之後再交，再交時照〈先 `confirm` 再 `done`〉讀一次儲存。reference
+  projection 的做法是回報 `failed`、原因 `STEP_FAILED`。
 
 ### 平台做的
 
@@ -1049,7 +1069,9 @@ owner abandons the write」。`Confirmation.time_left()` 在呼叫的當下算�
    已經有那一版，然後**照樣先 `confirm`、得到 `write` 再 `done`**（下面〈先 `confirm` 再 `done`〉）。
 3. **移除要清掉手上每一份資料**，包括你為了切換或退回保留的那幾份（C0），而且只清移除所指的
    Resource 底下那一份：同一份文件在別的 Resource 下的留著。
-4. **等待時限要涵蓋湊批的時間**，加上生成的時間；涵蓋不了就定期回報 `working`（D3、B5）。
+4. **等待時限要涵蓋湊批的時間**，加上生成的時間；涵蓋不了就定期回報 `working`（D3、B5）。涵蓋得了就不用送：
+   不湊批、工作一定在 `wait_s` 內做完的 owner 不送 `working`（ADR-0018 D3「The registered wait covers the batch
+   window, or the team reports "still working".」）。
 5. **只 ack 真的做進去的。** 一次生成裡失敗的那篇回報 `failed`，頁上保留它的舊內容（D2）；`confirm`
    沒放行的新內容不能進入儲存（F2）。以「儲存已經有那一版」為由回報 `done` 時，那個判斷要代表頁也有
    那一版：範例的 entries 與頁在同一個交易提交（下面〈以 Resource 為單位、湊批後生成多頁〉）。
@@ -1112,6 +1134,10 @@ owner abandons the write」。`Confirmation.time_left()` 在呼叫的當下算�
 不足 1 秒就什麼都不寫、回傳 `False`，owner 這時回報 `failed`（`WRITE_WINDOW_PASSED`）。儲存的讀與寫都在
 `asyncio.to_thread` 裡呼叫，和 `embed` 一樣不擋住 event loop；範例裡的記憶體儲存立刻寫完。
 
+範例的 `Index` 一份文件一筆，以 `uid` 為 key，不分 Resource；pilot 沒有 rebind。有 rebind（#205）時，文件從
+r1 移到 r2，r1 已放行的寫入晚於 r2 的寫入落地，就蓋掉 r2 的 entry，之後 r1 的移除把它清掉，r2 已經 ack 卻沒有
+內容；這樣的 owner 的儲存要以（Document、Resource）為一筆。
+
 ### 以 Resource 為單位、湊批後生成多頁
 
 [`examples/per_resource.py`](../../examples/per_resource.py)：workflow 把同一個 Resource 的文件留著，滿
@@ -1172,7 +1198,9 @@ window 結束、而且失敗的間隔也過了才再交；這段時間 Source �
 的 Temporal worker。要不只一列時，由拉文件的那個 execution 把每個 Resource 的工作只送進那個 Resource 的
 一列；各自拉文件的幾個 execution 做不到，因為 `take` 不能選 Resource。跑一列的不論是什麼，它的 activity
 還在跑時都不能被結束；舊的 execution 被 terminate 之後才啟動的新 execution，要等舊的那些還在跑的 activity
-結束（最多 `step`）才拉。`per_document.py` 沒有這個限制：它的每次寫入都是一份文件自己經過 `confirm` 的寫入。
+結束（最多 `step`）才拉。`per_document.py` 沒有這個限制：它的每次寫入都是一份文件自己經過 `confirm` 的寫入。範例的做法是
+把比對 Resource 與刪除放在 `Index.delete` 的同一步，它代表儲存的一個交易；真的儲存要讓兩者在一個交易（或
+一個鎖）裡，否則同一份文件在另一個 Resource 下的寫入可能夾在中間。
 
 **entries 與頁在同一個交易提交。** 範例從 entries 判斷儲存已經有那一版，對那幾份只 `confirm` 再回報
 `done`；這只在 entries 與頁一起寫入時為真。stand-in 在 `publish` 裡先寫哪一個沒有意義，它代表一個交易。
@@ -1202,6 +1230,10 @@ the target still asks first, then reports」（§7.4 Reports）。沒有放行�
 不是這個 token 的 generation 與 `seq`，就被拒（`refused`、`UNCONFIRMED`），例如 Reset 之後的 `bulk` 交付、
 target 從 A 變 B 再變回 A、任何新的 `seq`。被拒的項目出現在 `done` 的回傳值與 WARNING log；紀錄仍然欠著，
 會一直再交，Reset 之後 `reset_pending` 也不會歸零。
+
+移除也一樣：儲存裡沒有這份文件在那個 Resource 底下的任何東西時，照樣先 `confirm`、得到 `write` 再 `done`，
+不改儲存，也不用看 `time_left()`。移除的 target 是 nothing，儲存已經是那樣：「A store that already holds the
+target still asks first, then reports」；移除也不能回報 `skipped`：「A removal cannot be skipped」（§7.4 Reports）。
 
 ### 測試
 
