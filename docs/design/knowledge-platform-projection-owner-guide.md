@@ -208,6 +208,7 @@ its first raise.」）；這些紀錄從沒持有，寫入以 `bulk` 交出（�
 | 移除把文件從團隊持有的每一份資料副本清掉，包括為退回保留的副本，而且只清移除所指的 Resource 底下的：同一份文件在別的 Resource 下的留著 | 「A removal clears the Document from every copy of its data the team holds」 |
 | 儲存從備份還原之後宣告 Reset；程式錯誤造成不實的 ack，修好程式後宣告 Reset | 「A store restored from a backup is followed by a Reset」 |
 | 一次一個處理，結果等於處理一次：平台給一筆紀錄一次一個交付、一個 write window；結果是 owner 的 | 「One processing at a time with a result equal to one processing (A2)」 |
+| 文件的 `title`、`source_url` 與 Source Metadata 只給可以讀那份文件內容的讀者看，移除時一起清掉，不進 workflow history，也不進 log | 「A Document's catalog fields and Source Metadata, read through §5.9, are shown only to a reader who may read the Document's content, are cleared with it on a removal, and stay out of workflow history and out of logs (#443).」 |
 
 規格在別處另外要求 owner 做的：
 
@@ -456,7 +457,7 @@ Owed 與 possibly held 是兩個獨立的值：寫入 ack 之後，紀錄不欠�
 | a19 | 任何 | projection 退役 | `no record` | 不適用 | 紀錄移除；它擋住的刪除在下一次判定時判 | §7.4 Declarations「The projection's records are removed」 |
 | a20 | `owed` | 一個 due time 已過的較早持有者的 token `confirm`，回 `write`（`seq` 與 generation 不變、這個 `seq` 沒有 ack、target 沒變、沒有別的寫入在 window 裡，見 b7） | `write window open` | true | `write` 與 `write_within_s` | §7.4 Offers「the earlier holder's token stays valid for a confirmation while the `seq` and the generation are unchanged」 |
 | a21 | `write window open` | a13 的 `failed` 之後，window 結束 | `owed` | true | 交付已在 a13 結束並算過一次失敗，window 結束不再算一次；還欠就在重試間隔後再交 | §7.4 Silence「A write window that ends with no report ends the offer the same way」 |
-| a22 | 任何 | 只改 `title`、`source_url` 或 Source Metadata 的變更 | 不變 | 不變 | 不 raise，不交給任何 projection | §7.4 The record「raises nothing and is offered to no projection」 |
+| a22 | 任何 | 只改 `title`、`source_url` 或 Source Metadata 的變更 | 不變 | 不變 | 不 raise，不交給任何 projection；owner 下次寫入那份文件時讀到新的值（`document_fields`） | §7.4 The record「raises nothing and is offered to no projection」；「An owner reads a Document's catalog fields and Source Metadata through `GET /read/v1/documents/{document_uid}` (§5.9) when it writes the Document」 |
 | a23 | `owed`（等著 `redo`，或等著 `update`） | 等著 `redo` 時有了新的版本；或欠著 `update` 時被 Redo 走到 | `owed` | 不變 | 前者只交一次，`kind` 照那次 raise（Source 的新版本是 `update`，平台重刷是 `bulk`），一次處理同時結清兩者；後者以 `redo` 交 | §7.4 Offers「A record with a pending redo that then gets a new revision is offered once, as that raise makes it (`update` for a Source's new revision, `bulk` for a platform refresh), and one processing settles both (#406)」；「The redo's own raise is offered as `redo`, also for a record owed as `update`」 |
 | a24 | `write window open` | `skipped` 被接受（不需要 `confirm`） | `not owed`（token 的 `seq` 等於紀錄的時候）；window 仍開到時間到 | 不變 | `taken`；列顯示 `skipped` | §7.4 Reports「Taken by the same `seq` rule as `done`, with no confirmation」 |
 | a25 | `owed` 或 `offered` | b21 那種晚到的 `done` 被接受：最後放行的寫入就是這個 token 的 generation 與 `seq`，而且 `seq` 等於紀錄的 | `not owed` | 寫入：true；移除：false | `taken` | §7.4 Reports「A `done` is taken only when the last write let through has the token's generation and `seq`」 |
@@ -953,6 +954,7 @@ lost），所以連線中斷、`429` 與 `5xx` 由 client 重送；仍被拒的�
 |---|---|---|
 | `take(limit)` | 拿現在欠著的文件，最多 `limit` 份；移除先、日常更新次、大量工作最後（C5）。每份是一個 `Work`：`uid`、`resource_id`、`kind`、要寫的 `canonical_revision_id`（移除時是 `None`）。`kind` 是 `removal`、`update`、`redo`（宣告的 Redo）或 `bulk`（Reset 之後重交的寫入、新加入的 projection 的補齊、平台自己開的 request 產生的新版本；取代撤回版本的修訂是 `update`）。一次拿多少由你決定，1 到 1000（§7.4 Offers）；範例的做法是 `per_document.py` 一次 20 份、`per_resource.py` 50 份。拿到的每一份都在等：`wait_s` 是「How long an offer of a revision waits for a report before the record is offered again」（§7.4 Identity and registration），移除是 `removal_wait_s`，比較短，而且排在最前面。所以一次拿的份數要在這段時間裡回報得完，或送 `working`。空的答案表示現在沒有欠的；多久再拉由你決定（§7.4 Offers「The owner pulls again when it wants more」），reference projection 空的答案之後停 1 秒；有欠的工作而 15 分鐘沒有 `take` 時，平台發警示 | `take`：`POST /handoff/v1/offers` |
 | `content()`、`artifact()` | 讀那一版的 Canonical content 與產物，用的是規格 §5.9 的兩個讀取 | `GET /read/v1/documents/...` |
+| `document_fields(uid)` | 讀文件現在的 `title`、`source_url` 與 Source Metadata，回傳 `DocumentFields`，Source 沒給的是 `None`；`metadata` 是規格 §6.5 的儲存形式。`Work` 不帶它們，只改它們的變更也不交付（a22），所以在寫入那份文件的 activity 裡讀（下面〈workflow 只傳識別，資料在 activity 裡讀〉）。文件已刪除時丟 `PlatformError` `410` `DOCUMENT_DELETED`，不存在時 `404` `DOCUMENT_NOT_FOUND` | `GET /read/v1/documents/{document_uid}` |
 | `confirm(works)` | **每次**寫入自己的儲存之前問平台，移除也一樣，儲存已經有那一版時也一樣。逐份回一個 `Confirmation`：`answer` 是 `Answer.WRITE`（現在寫）、`Answer.DONE`（已經 ack，丟掉工作，不回報）或 `Answer.DISCARD`（丟掉工作，不回報；還欠著的話平台會再交）；`time_left()` 是寫入還剩幾秒，一律在寫入時讀，見下面〈寫入的期限〉。平台回答時已經沒有時間的 `write` 回成 `DISCARD`；`WRITE` 到寫入時仍可能沒有時間 | `confirm`：`POST /handoff/v1/confirmations` |
 | `done(works)` | 寫好了（發布出去的內容已經反映它），或移除完成。這就是 ack（B4）。只在同一份 `Work` 的 `confirm` 回 `write` 之後送 | `report`，`outcome` 為 `done` |
 | `skipped(works, reason, cause)` | 刻意不寫這一版；也是 ack。移除不能 `skipped` | `report`，`outcome` 為 `skipped` |
@@ -1120,11 +1122,13 @@ owner abandons the write」。`Confirmation.time_left()` 在呼叫的當下算�
    不檢查頁上有哪些文件；做法由你決定。範例的做法：同一個 Resource 的變更一次只跑一個，移除排在正在
    跑的那次生成之後，生成用的是開始時的內容。複製時要守住：同一個 Resource 同一時間最多一個變更（一次
    生成或一個移除）（下面〈以 Resource 為單位、湊批後生成多頁〉）。
-7. **讀內容失敗，重試用完之後回報 `failed`，原因用那個 `PlatformError` 的 `reason`**，包括沒有得到回答
-   的 `UNREACHABLE`（§7.4 Reports，G2）。
+7. **讀內容（或 `document_fields()`）失敗，重試用完之後回報 `failed`，原因用那個 `PlatformError` 的
+   `reason`**，包括沒有得到回答的 `UNREACHABLE`（§7.4 Reports，G2）。
 8. **儲存從備份還原之後宣告 Reset；程式錯誤讓 ack 不實時，修好程式再宣告 Reset**（B3′、F8）。
 9. **看被拒的回報。** 回報的回傳值不是空的，就是程式有錯或回報被較新的寫入超過。SDK 把每一項記成
    WARNING log，紀錄仍然欠著、會再交，所以兩個範例不讀這個回傳值；看 log 就夠了，它一再出現表示程式有錯。
+10. **`document_fields()` 讀到的 `title`、`source_url` 與 Source Metadata 只給可以讀那份文件的讀者看**，
+    移除時和那份文件的資料一起清掉，不進 workflow history、不進 log（§7.4 The owner's obligations）。
 
 ### 團隊的兩個宣告
 
@@ -1148,11 +1152,29 @@ owner abandons the write」。`Confirmation.time_left()` 在呼叫的當下算�
   api 的 summary 沒有 `redo_pending`（比這個 SDK 舊的 api）時，`HandoffClient.get_summary()` 丟
   `RuntimeError`，不把它當作 0。
 
+### workflow 只傳識別，資料在 activity 裡讀
+
+`Work` 只帶識別：`uid`、`resource_id`、`kind`、`canonical_revision_id`。Temporal 把 workflow 的輸入、
+activity 的參數與回傳值都存進 workflow history，它的建議是「Pass references to the stored payloads within
+the Workflow instead of the actual data.」（[Temporal：Blob size limit error](https://docs.temporal.io/troubleshooting/blob-size-limit-error)）。
+所以 `content()` 與 `document_fields()` 都在寫入那份文件的 activity 裡讀，讀到的只進你的儲存，不當
+activity 的回傳值，也不交給另一個 activity。規格對其中三個值有明文的義務：「A Document's catalog fields
+and Source Metadata, read through §5.9, are shown only to a reader who may read the Document's content, are
+cleared with it on a removal, and stay out of workflow history and out of logs (#443).」（§7.4 The owner's
+obligations）。從平台讀來的其他資料（內容）也照這樣處理，是本文的建議。
+
+activity 的失敗也記在 workflow history 裡，連同例外的訊息，所以 activity 丟出的例外不能帶從平台讀來的值
+（標題、網址、metadata、內容）。範例的做法：`PlatformError` 換成只帶狀態碼與原因碼的 `ApplicationError`，
+儲存與 `embed` 的例外經過 `quiet` 只留類別名稱，兩者都用 `from None`，不留原來的例外當 cause。
+
 ### 一份文件一筆
 
 [`examples/per_document.py`](../../examples/per_document.py)：一個 workflow 拉文件，每個移除與寫入各是
-一個 activity；Temporal 的重試是第一層，平台的再交是後備（B4）。儲存已經有那一版時讀一次儲存、不重做
-`embed`，但照樣先 `confirm`。
+一個 activity；Temporal 的重試是第一層，平台的再交是後備（B4）。寫入在同一個 activity 裡讀內容與
+`document_fields()`，`title` 與 `source_url` 跟著 entry 存。儲存已經有那一版時讀一次儲存與一次
+`document_fields()`、不讀內容也不重做 `embed`，照樣先 `confirm`：兩個值沒變就 `done`，變了就在 window
+裡只寫它們（`refresh`）。這一步是本文的建議，不是規格的要求：只改這兩個值的變更不交付（a22），Reset
+之後的 `bulk` 這類再交是讓它們跟上的一個時機。
 
 ```python
         held = await asyncio.to_thread(self.index.get, work.uid)
@@ -1192,13 +1214,14 @@ owner abandons the write」。`Confirmation.time_left()` 在呼叫的當下算�
             await self.report([work], await quiet(lambda: self.index.put(work.uid, fresh, c)))
 ```
 
-`content()` 丟出的 `PlatformError` 換成帶著它的 `reason` 的 `ApplicationError` 再丟：Temporal 照樣重試，
+`content()` 或 `document_fields()` 丟出的 `PlatformError` 換成帶著它的 `reason` 的 `ApplicationError` 再丟：Temporal 照樣重試，
 重試用完時 workflow 呼叫 `give_up`，回報 `failed`，原因是那個 `reason`；其他失敗的原因是 `STEP_FAILED`
 （§7.4 Reports）。
 
 `Index.put` 代表你的儲存的寫入：它收下 `Confirmation`，在交易開始時讀 `time_left()` 當作這次寫入的時間上限（〈寫入的期限〉），
 不足 1 秒就什麼都不寫、回傳 `False`，owner 這時回報 `failed`（`WRITE_WINDOW_PASSED`）。儲存的讀與寫都在
-`asyncio.to_thread` 裡呼叫，和 `embed` 一樣不擋住 event loop；範例裡的記憶體儲存立刻寫完。
+`asyncio.to_thread` 裡呼叫，和 `embed` 一樣不擋住 event loop；`embed` 與儲存的寫入經過 `quiet`，例外只留
+類別名稱（上面〈workflow 只傳識別，資料在 activity 裡讀〉）。範例裡的記憶體儲存立刻寫完。
 
 範例的 `Index` 一份文件一筆，以 `uid` 為 key，不分 Resource；pilot 沒有 rebind。有 rebind（#205）時，文件從
 r1 移到 r2，r1 已放行的寫入晚於 r2 的寫入落地，就蓋掉 r2 的 entry，之後 r1 的移除把它清掉，r2 已經 ack 卻沒有
@@ -1282,7 +1305,10 @@ window 結束、而且失敗的間隔也過了才再交；這段時間 Source �
 的規則寫：交易開啟時讀 `time_left()`，把剩下的時間減掉一個餘裕當作 statement timeout，COMMIT 之前再讀一次
 時間，不夠就 rollback 並回報 `failed`（`WRITE_WINDOW_PASSED`）。被拒的回報它計數並記 log；不是平台造成的
 失敗回報 `failed`，原因 `STEP_FAILED`，平台的失敗帶平台的原因碼；被拒的回報算在
-`kp_projection_failures_total{step="report", reason}`。它是平台自己的參考實作，不是給團隊部署的產品；規格
+`kp_projection_failures_total{step="report", reason}`。它在每次寫入時讀 `document_fields()`（失敗時
+`step="fields"`），`title`、`source_url` 與 `metadata` 和 entry 一起存，查詢結果帶著它們；儲存已經有那一版時
+只讀它們、不讀內容，沒變就 `done`，變了只寫它們（#443）。這三欄由 puller 啟動時套用 schema 加上，查詢端從不
+套用 schema，所以先部署 puller。它是平台自己的參考實作，不是給團隊部署的產品；規格
 §13 寫了它在 TEST 的切換。
 
 下面是它自己的簡化，團隊不要照抄，照第一部分與〈寫入的期限〉做：`confirm` 呼叫失敗時它回報 `failed`，本文說
@@ -1307,7 +1333,9 @@ target still asks first, then reports」；移除也不能回報 `skipped`：「
 `kp_sdk.fake_platform.FakePlatform(wait, removal_wait, write_within, now)` 是記憶體裡的平台，三個值對應
 登記的 `wait_s`、`removal_wait_s`、`write_window_s`，時間由你傳入的 `now` 控制。它照規格 §7.4 保存每筆
 紀錄（target 與它的 `seq`、generation、放行的寫入與 write window、ack、目前的交付），宣告用介面上的
-`declare_reset`、`declare_redo`、`get_summary`。`publish()`、`delete()` 扮演 Source 與平台的變更，
+`declare_reset`、`declare_redo`、`get_summary`。`publish()`、`delete()` 扮演 Source 與平台的變更；
+`publish()` 的 `title`、`source_url`、`metadata` 與 `redeclare()` 扮演 Source 宣告的這三個值，`redeclare()`
+只改它們、不交付（a22）；
 `status()` 近似 Source 看到的一列。它不是契約：`tests/test_handoff.py` 用同一組測試對它與對真的 api
 （`HandoffClient`，api 在測試的程序裡、PostgreSQL 由 Testcontainers 啟動）各跑一次，切換只靠
 `tests/handoff_sides.py` 的一個 fixture。只對 fake 跑的有：兩個執行緒同時拉、讀 fake 的時鐘或上限、檢查
@@ -1343,12 +1371,14 @@ def platform(clock: Clock) -> FakePlatform:
 | `Handoff.done(works)`、`skipped(...)`、`failed(...)`，回傳 `list[Refused]` | 一個 `report`，`POST /handoff/v1/reports`，`outcome` 為 `done`、`skipped`、`failed`；逐項回 `taken`、`ignored` 或 `refused`（帶 `reason`） | SDK 分成三個方法；只回傳 `refused` 的項目，`taken` 與 `ignored` 不分 |
 | `skipped(works, reason, cause)`、`failed(works, reason)` | `error`：§7.3 的錯誤區塊，`domain`、`reason`、`message`、`retryable` 必填，`skipped` 與 `failed` 都要帶 | SDK 只收 `reason`（`skipped` 另收 `cause`），其餘由 client 填（上面〈`failed` 與 `skipped` 的錯誤區塊〉） |
 | `Handoff.content()`、`artifact()` | §5.9 的兩個 `/read/v1/` 讀取 | 無 |
+| `Handoff.document_fields(uid)`，回傳 `DocumentFields(title, source_url, metadata)` | `GET /read/v1/documents/{document_uid}`，回 `{"title", "source_url", "metadata"}`（§5.9） | `DocumentFields` 的 repr 不顯示三個值 |
 | `Handoff.declare_reset(number)`、`declare_redo(number)`，回傳 `Declared(applied, records)` | `POST /handoff/v1/resets`、`POST /handoff/v1/redos`，body `{"number"}`，回 `{"applied", "records"}`；較小的整數是 `409` `DECLARATION_STALE` | 無 |
 | `Handoff.get_summary()`，回傳 `Summary` | `GET /handoff/v1/summary` | 無 |
 | `HandoffClient(base_url, credential, projection)` | projection 的服務憑證與登記（§7.4 Identity and registration） | 無 |
 | `FakePlatform(wait=..., removal_wait=..., write_within=...)` | 登記值 `wait_s`、`removal_wait_s`、`write_window_s` | 名稱不同；fake 的 `removal_wait` 預設等於 `wait`，`write_within` 預設 60 且沒有 300 的上限 |
-| `FakePlatform.publish(uid, resource_id, canonical_revision_id, body, artifacts, first_fill)` | 一次 raise：Canonical Acceptance 或 rebind；`first_fill=True` 對應新加入的 projection 的 `bulk` | 只是測試的驅動 |
-| `FakePlatform.delete(uid)` | target 變成「nothing」的 raise：刪除，或 Knowledge Profile 不再指名這個 projection | 只是測試的驅動 |
+| `FakePlatform.publish(uid, resource_id, canonical_revision_id, body, artifacts, first_fill, *, title, source_url, metadata)` | 一次 raise：Canonical Acceptance 或 rebind；`first_fill=True` 對應新加入的 projection 的 `bulk`；三個關鍵字是同一次宣告的 `title`、`source_url`、`metadata`（§6.5） | 只是測試的驅動 |
+| `FakePlatform.redeclare(uid, *, title, source_url, metadata)` | 只改這三個值的宣告（§6.5）：一個值取代，`None` 保留，`metadata={}` 清掉；不 raise（a22） | 只是測試的驅動；不存在或已刪除的文件丟 `KeyError` |
+| `FakePlatform.delete(uid)` | target 變成「nothing」的 raise：刪除，或 Knowledge Profile 不再指名這個 projection | 只是測試的驅動；之後 `document_fields(uid)` 丟 `PlatformError(410, "DOCUMENT_DELETED")` |
 | `FakePlatform.status(uid, resource_id)`，回傳 `Row` | §5.5 一個 request 的一列 | fake 是每筆紀錄一列，不分 request |
 | `Row.state`：`waiting`、`processing`、`done`、`skipped`、`failed`、`removed` | `process` request 的列：`served`、`skipped`、`failed`、`waiting`；`delete` request 的列：`waiting`、`removed` | `processing` 與 `done` 不是規格的狀態；規格裡交付中的文件是 `waiting` 加 `details`，寫入 ack 之後是 `served` |
 | `Row.stage`、`Row.progress` | 列的 `details`：`stage` 與 `progress` | 無 |
@@ -1367,6 +1397,8 @@ def platform(clock: Clock) -> FakePlatform:
 | 3 | `declare_redo` 之後 `redo` 交付立刻出現，`get_summary()` 的 `raising` 永遠是 0 | Redo 之後，`redo` 交付要等 CronJob `kp-admission declare` 逐份文件 raise 過才出現（§7.4 The record）：等 `get_summary()` 的 `raising` 歸零。`raising` 也算 Knowledge Profile 的變更還沒走到的文件，包括 Knowledge Profile 指名這個 projection 之後、第一次 `declare` 之前 Source 的每份文件 |
 | 4 | 不是它交出的 token 丟 `PlatformError(400, "INVALID_ARGUMENT")` | 簽章不符或別的 projection 的 token，整個呼叫 `400`（§7.4 Offers） |
 | 5 | 已刪除的版本照樣讀得到內容；不存在的版本丟 `PlatformError(503, "CONTENT_MISSING")` | 已刪除的版本 `410`，不存在的 `404`（§5.9）。內容遺失（`503` `CONTENT_MISSING`）的那條路用 `lose()` 在 fake 上跑得到；`410` 與 `404` 的跑不到 |
+| 6 | `delete()` 之後 `document_fields()` 一律丟 `410` `DOCUMENT_DELETED`，`delete()` 代表的是 Knowledge Profile 不再指名這個 projection 時也一樣 | Knowledge Profile 不再指名這個 projection 時文件沒有被刪除，§5.9 的讀取照樣回 `200` |
+| 7 | `title`、`source_url`、`metadata` 不做 §11 的檢查（長度、層數、整數的範圍都不看），`metadata` 照給的樣子保存：key 的順序保留，數字不改 | 宣告時照 §11 檢查；讀回的是 §6.5 的儲存形式：key 的順序不保留，小數讀回最接近的 double |
 
 ### 現況：今天能跑什麼，什麼在等哪張票
 
@@ -1394,6 +1426,7 @@ def platform(clock: Clock) -> FakePlatform:
 | 宣告、`get_summary`、CronJob `kp-admission declare`、handoff 的 gauge | 有（#412，2026-12-07） | 無 |
 | 平台資料庫的 restore 還沒套用時 `enforce` 不判定（y10） | 有（#412） | 無 |
 | readiness 讀的「每個 projection serve 哪一版」與刪除判定讀紀錄；reference projection 用 SDK 拿交付 | 有（#414，2026-12-07） | 無 |
+| 文件的 `title`、`source_url` 與 Source Metadata 的讀取（`document_fields`，§5.9）；`per_document.py` 與 reference projection 寫入時讀 | 有（#443）。已知的限制：只改它們的變更要等那份文件下次寫入才進 projection 的儲存 | 無 |
 | rebind 的兩筆紀錄 | 沒有；pilot 沒有 rebind | #205 |
 | Source 看到的狀態（ADR-0017：`process` request 的列、readiness 的新值、`deleting` 與 `deleted`） | 沒有 | #332、#333、#334 |
 

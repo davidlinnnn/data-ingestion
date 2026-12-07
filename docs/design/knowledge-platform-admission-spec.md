@@ -931,8 +931,9 @@ declares the Document again. The delete request is `404` 30 days after it is
 
 ### 5.9 Content reads: `GET /read/v1/documents/{document_uid}/revisions/{canonical_revision_id}`
 
-Two exact-revision reads (#268, canonical persistence §4.1 and §8.1). They are
-not Source-facing: they answer only the registered service identities, and a
+Two exact-revision reads (#268, canonical persistence §4.1 and §8.1), and the
+read of a Document's catalog fields and Source Metadata at the end of this
+section (#443). They are not Source-facing: they answer only the registered service identities, and a
 call without one gets `401`. Such an identity reads any Document's revisions;
 deciding whether a user may see the result is the reader's own job (authorization
 guide §5).
@@ -969,10 +970,10 @@ Canonical content is itself served, not only what the projections make of it.
     page, a cited passage), how a projection is kept unreachable around the
     gateway, who records the decision, and what a read gets when there is no
     decision.
-- **These two routes do not change.** They answer only the registered service
+- **These routes do not change.** They answer only the registered service
   identities; a serving-layer component that reads through them does so under
   its own service identity. "Not Source-facing" above is a statement about
-  these two routes; it does not mean that a Source cannot read Canonical
+  these routes; it does not mean that a Source cannot read Canonical
   content.
 - **What exists today.** No route answers a Source or an External Consumer yet.
   These are #76's to design: the surface and the credential (`/v1/` or
@@ -1058,6 +1059,25 @@ sent. A `missing` read is the lost-data signal; an `unavailable` one is not
 counted with it. Each answered read writes one log line with `document_uid`,
 `canonical_revision_id`, `kind`, the bytes sent and the result, and never the
 content.
+
+**A Document's catalog fields and Source Metadata:** `GET /read/v1/documents/{document_uid}`
+returns `{"title", "source_url", "metadata"}` as they are now, each `null`
+where the Source set none, `Content-Type: application/json`. `metadata` is in
+the stored form that `GET /v1/documents/{document_id}` returns (§6.5). An offer
+and the handoff's work carry identifiers only (§7.4), so an owner that shows
+these with its results reads them here when it writes. A change of only these
+raises no offer (§6.5, §7.4 The record): a projection's store has the new values
+only when it next writes the Document (#443, a known limit). The registered
+service identities read it as they read content, and a call without one gets
+`401`. Its values are in no log line and no metric; the call counts in
+`kp_api_calls_total` as every operation does.
+
+| Situation | Response | Reader |
+|---|---|---|
+| The Document exists and is not deleted | `200` with the three | Keeps them as §7.4 The owner's obligations say |
+| No such Document | `404 DOCUMENT_NOT_FOUND` | Reports `failed` with that reason (§7.4 Reports) |
+| Source Deletion recorded (§8) | `410 DOCUMENT_DELETED` | As for the content read's `410 DOCUMENT_DELETED` |
+| The database does not answer | `503 UNAVAILABLE` with `Retry-After` | Retries; once its retries are spent, reports `failed` with that reason |
 
 ## 6. Admission rules
 
@@ -1200,7 +1220,8 @@ or `null` keeps it; `{}` clears it. None of them creates a Source
 Revision. A rejected item applies nothing. Their limits are in §11 and are
 checked at declaration: a value stored before the limit took effect stays as it
 is, and one declared in a batch that was open when the limit took effect is
-applied as it is (*decided here*, #450).
+applied as it is (*decided here*, #450). A projection reads the current values
+through `GET /read/v1/documents/{document_uid}` (§5.9, #443).
 
 A read returns `metadata` as stored. Strings, booleans, `null`, arrays and
 objects come back as sent, but the order of an object's keys is not kept. An
@@ -1715,8 +1736,11 @@ confirmation computes the target from the current state in its own
 transaction (Confirmations, below). That meets #406's sixth condition from the
 records alone. *Decided here.* A change that leaves
 every target as it is, such as a change of `title`, `source_url` or Source
-Metadata, raises nothing and is offered to no projection; whether a
-projection needs it is #76's.
+Metadata, raises nothing and is offered to no projection. An owner reads a
+Document's catalog fields and Source Metadata through
+`GET /read/v1/documents/{document_uid}` (§5.9) when it writes the Document, so
+a change of only these reaches its store at its next write of that Document
+(#443, a known limit).
 
 **Offers.** `POST /handoff/v1/offers` (`take`) with `{"limit"}`, 1 to 1000,
 answers `200` `{"offers": [...]}`, possibly empty: the owed records that have no
@@ -1918,6 +1942,9 @@ team's (ADR-0018, Consequences):
 - One processing at a time with a result equal to one processing (A2): the
   platform gives a record one offer and one write window at a time; the
   result is the owner's.
+- A Document's catalog fields and Source Metadata, read through §5.9, are
+  shown only to a reader who may read the Document's content, are cleared with
+  it on a removal, and stay out of workflow history and out of logs (#443).
 
 **Silence.** An offer whose due time passes with no report ends and counts as a
 failure in a row for the interval above (#406). Its row shows
@@ -2475,7 +2502,10 @@ lone surrogate is a whole-request `400`, §5.1), or rule 6
 
 The content reads (§5.9) answer `REVISION_NOT_FOUND` and `ARTIFACT_NOT_FOUND`
 (`404`), `DOCUMENT_DELETED` and `CONTENT_NOT_RETAINED` (`410`), and
-`CONTENT_MISSING`, `STORAGE_UNAVAILABLE` and `UNAVAILABLE` (`503`).
+`CONTENT_MISSING`, `STORAGE_UNAVAILABLE` and `UNAVAILABLE` (`503`). The read of
+a Document's catalog fields and Source Metadata (§5.9) answers
+`DOCUMENT_NOT_FOUND` (`404`, status `NOT_FOUND`), `DOCUMENT_DELETED` (`410`) and
+`UNAVAILABLE` (`503`).
 
 `ATTEMPT_NOT_RECORDED` (`503`) is the status report intake's answer to a report
 that arrives before the dispatcher has recorded its attempt (§7.3).
