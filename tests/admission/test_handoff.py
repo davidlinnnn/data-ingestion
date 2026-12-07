@@ -672,25 +672,40 @@ async def test_an_offer_silent_past_its_due_time_before_a_reset_is_counted_expir
 
 
 @pytest.mark.parametrize(
-    ("resets", "stalled"),
+    ("ends", "stalled", "entries"),
     [
-        ([10], None),  # A: the Reset came before the offer's due time (T + 1800)
-        ([10, 3600], None),  # C: Reset 1 ended the offer before its due time; Reset 2 finds none
-        ([3600, 7200], 1800),  # C3: silent past its due time before Reset 1, then Reset 2
+        ([10], None, True),  # A: the Reset came before the offer's due time (T + 1800)
+        ([10, 3600], None, True),  # C: Reset 1 ended it before its due time; Reset 2 finds none
+        ([3600, 7200], 1800, True),  # C3: silent past its due time before Reset 1, then Reset 2
+        ([-10, 3600], None, True),  # a restore ends a generation as a Reset does
+        ([10], None, False),  # A, its generation ended before 0003: judged at that Reset
+        ([10, 3600], 1800, False),  # C, its generation ended before 0003: judged at the last Reset
     ],
 )
 async def test_an_offer_ended_by_a_reset_is_judged_at_the_reset_that_ended_it(
-    conn, resets: list[int], stalled: int | None
+    conn, ends: list[int], stalled: int | None, entries: bool
 ):
-    """G1 with several Resets: an offer is silent only if its due time passed before the Reset
-    that first followed its generation; read before any call and as a take stores it."""
+    """G1 with several Resets: an offer is silent only if its due time passed before the Reset or
+    restore (a negative time) that first followed its generation, or, for a generation with no
+    entry (ended before 0003), before the last; read before any call and as a take stores it."""
     uid, srv = await document(conn)
     await accept(conn, uid, srv)
     now = datetime.now(UTC)
+    # The profile walk done first, so the restore's run rewrites no record itself.
+    assert (await handoff_declare.run(conn, handoff_declare.Declarations(), now)).ok
     await take(conn, now)
-    for number, after in enumerate(resets, 1):
-        await handoff_declare.reset(conn, "retrieval", number, now + seconds(after))
-    at = now + seconds(resets[-1] + 1000)
+    resets = restores = 0
+    for after in ends:
+        if after < 0:
+            restores += 1
+            declared = handoff_declare.Declarations(restore=restores)
+            assert (await handoff_declare.run(conn, declared, now + seconds(-after))).ok
+        else:
+            resets += 1
+            await handoff_declare.reset(conn, "retrieval", resets, now + seconds(after))
+    if not entries:
+        await conn.execute("UPDATE handoff_projection SET ended_generations = '{}'")
+    at = now + seconds(abs(ends[-1]) + 3600)  # past the offer's due time in every case
     want = None if stalled is None else now + seconds(stalled)
     before = expired()
 
