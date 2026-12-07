@@ -73,7 +73,7 @@ Logical records; the physical schema is I1's.
 | Record | Key fields | Notes |
 |---|---|---|
 | `batch` | `batch_id`, `source_id`, `state` (`open`, `finalized`, `expired`), `created_at`, `expires_at`, `finalized_at`, `cleaned_at` (its upload cleanup done, §6.2) | The history of one submission |
-| `batch_item` | `batch_id`, `index`, `document_id`, `document_uid`, `status`, `request_id`, `source_revision_id`, `error`, the item as declared (files with lowercase `sha256`, catalog fields, the Resource's full identifier, whether the document is new, and each carried-over file's `custody_ref`), the placement decisions at declaration and at finalization (`decision_id`, `evaluated_at`, a deny's `reason`) | §5.1 statuses. A file to upload is one not carried over |
+| `batch_item` | `batch_id`, `index`, `document_id`, `document_uid`, `status`, `request_id`, `source_revision_id`, `error`, the item as declared (files with lowercase `sha256`, catalog fields, the Resource's full identifier, whether the document is new, and each carried-over file's `custody_ref`; an item rejected for a value `text` or `jsonb` cannot hold is recorded without the fields that hold one, and one rejected for its `metadata` for any reason without its `metadata`, #455), the placement decisions at declaration and at finalization (`decision_id`, `evaluated_at`, a deny's `reason`) | §5.1 statuses. A file to upload is one not carried over |
 | `document` | `document_uid`, `source_id`, `document_id`, `resource_id`, `title`, `source_url`, `metadata`, `deleted_at`, `delete_request_id`, `latest_source_revision_id`, `created_at`, the current Canonical Revision (`current_source_revision_id`, `current_canonical_revision_id`; the two values selection compares, `current_source_revision_sequence` and `current_adoption_sequence`; and `current_adopted_version`, the version that made it), `acceptance_version` | Unique (`source_id`, `document_id`) among documents not deleted. The latest Source Revision of §6.3 and §6.4 is the one finalization created last. The current Canonical Revision is Canonical Acceptance's (below) |
 | `source_revision` | `source_revision_id`, `document_uid`, `source_version`, `sequence` (1, 2, … per document in finalization order, unique per document), `files` (`path` → `custody_ref` (§10), `sha256`, `size`, `media_type`, `role`), `outcome` (`pending`, `accepted`, `rejected`, `failed`), `created_at` (when finalization created it; §6.4 leaves it, §5.9) | One per change of content from the latest Source Revision (§6.3). Under `ordering: source_version`, its `source_version` is the highest submitted while it is the latest (§6.4) |
 | `request` | `request_id`, `kind` (`process`, `delete`), `document_uid`, `source_revision_id`, `state`, `initiator` (`source`, `operator`, `platform`), `retry_of`, `batch_id`, `priority`, `adopted_version`, `adoption_sequence`, `trace_id`, timestamps, `error`, `attempt_id` (the current attempt, §7.3), `last_report` and `reported_at` (the current attempt's last report taken, and when); from ADR-0017, not built: `final_state` and `final_at` (the state a Source is shown once it is final, and when: the response's `state` and `terminal_at`), and `projections` (the required projections, recorded when canonical processing succeeds, or for a `delete` request when the deletion is recorded; their rows as recorded when the request becomes final) (§5.5) | `request_id` equals the Temporal workflow ID. `state` and the stored `terminal_at` keep their meaning: the state canonical processing left and when it ended, which the scan's intervals read (§9). What a Source is shown derives from them (§5.5) |
@@ -355,7 +355,10 @@ candidate (§7.3) into the same function. In that transaction, in order:
 
 Header `Idempotency-Key` (optional, recommended; at most 255 characters). A
 repeat with the same key and body within 24 hours returns the stored response;
-one with another body is `422 IDEMPOTENCY_KEY_REUSED`. A repeat that arrives
+one with another body is `422 IDEMPOTENCY_KEY_REUSED`. Two bodies that differ
+only in a `metadata` nested deeper than 8 levels (§11) count as the same body and
+the second gets the first's stored response: that item is rejected either way,
+so the answer is the same. A repeat that arrives
 while the first is in progress returns the first's response once it commits;
 until then it may get a `429` or `503` to retry. Body:
 
@@ -383,10 +386,15 @@ An item requires `document_id` and `files`, and a file all five of its fields.
 `source_version` is required under `ordering: source_version` (§6.1 rule 3), and
 `resources` for a new document of a Source without a default Resource (rule 5).
 `title`, `source_url` and `metadata` are optional (§6.5): invalid `metadata`,
-or a `title` or `source_url` over its limit (§11), rejects the item with
+a `title` or `source_url` over its limit (§11), or a string or key in any of the
+item's fields holding U+0000 or a lone surrogate, rejects the item with
 `INVALID_ARGUMENT` (§6.1 rule 1). An item over the number of files or the
 file list size of §11 is rejected with `TOO_MANY_FILES` or
-`FILE_LIST_TOO_LARGE` (§6.1 rule 1).
+`FILE_LIST_TOO_LARGE` (§6.1 rule 1). A lone surrogate in a file's `path` or
+`media_type` fails the whole request with `400` instead: their length check
+comes before the item rules. An item rejected for a `document_id` holding either
+is answered and recorded with `document_id` `""`; the Source matches it to its
+item by `index`. A field the item does not define is ignored and not checked.
 `uploaded_by` is optional: the identity of the person who submitted the
 document, as the Source asserts it. It is recorded with the item and is neither
 used for authorization nor proof that the person acted (Q3.8).
@@ -1062,7 +1070,11 @@ content.
    lowercase, as the key of §10 uses it), when present exactly one `resources`
    value, a `source_version` string holding a non-negative integer of at most 18
    digits or an RFC 3339 date-time with an offset, valid `metadata`, `title` and
-   `source_url` within their lengths (§11) → `INVALID_ARGUMENT`; at most the
+   `source_url` within their lengths (§11), and no string or key in any of the
+   item's fields holding U+0000 or a lone surrogate, which PostgreSQL's `text`
+   and `jsonb` cannot hold (#455; a lone surrogate in a file's `path` or
+   `media_type` fails the whole request with `400` instead, §5.1) →
+   `INVALID_ARGUMENT`; at most the
    maximum number of files, `main` and attachments together (§11) →
    `TOO_MANY_FILES`; the file list within its maximum size (§11) →
    `FILE_LIST_TOO_LARGE`; every file's `size` within the maximum file size
@@ -1181,12 +1193,28 @@ content the design record's ruling of 2026-11-20 takes precedence over Q6b.
 
 ### 6.5 Catalog fields and Source Metadata
 
-Submitted `title` and `source_url` replace the current values. `metadata` replaces
-the whole map; omitted keeps it; `{}` clears it. None of them creates a Source
+Submitted `title` and `source_url` replace the current values. `metadata` is a
+JSON object whose values are any JSON value, nested arrays and objects included
+(the user's ruling of 2026-12-07, #455). It replaces the whole object; omitted
+or `null` keeps it; `{}` clears it. None of them creates a Source
 Revision. A rejected item applies nothing. Their limits are in §11 and are
 checked at declaration: a value stored before the limit took effect stays as it
 is, and one declared in a batch that was open when the limit took effect is
 applied as it is (*decided here*, #450).
+
+A read returns `metadata` as stored. Strings, booleans, `null`, arrays and
+objects come back as sent, but the order of an object's keys is not kept. An
+integer, which fits a signed 64-bit integer (§11), comes back exact. A decimal comes
+back as the nearest double: `3.14159265358979323846` as `3.141592653589793`,
+`1E2` as `100.0`, `-0.0` as `0.0`. A decimal whose nearest double is `1e16` or
+more in size comes back written out in full with no fraction: `1e22` as
+`10000000000000000000000`, `12345678901234567890.5` as `12345678901234567000`.
+So a decimal of 2⁶³ or more in size is read back as an integer longer than 64
+bits: a Source that sends back a value it read sends such a number as it first
+wrote it (with its exponent) or as a string; sent back as the long integer, it
+rejects the item (§11).
+Of a key repeated in one object, the last one wins. `{"k": null}` keeps the key
+`k` with the value `null` (*decided here*, #455).
 
 Ruled on 2026-10-31 by
 [#76](https://github.com/davidlinnnn/data-ingestion/issues/96#issuecomment-6542094987):
@@ -2398,7 +2426,7 @@ Processing side effects must be safe to repeat (the reconciler may re-dispatch).
 | Items per declaration | 50 (provisional) |
 | Intake quota per Source | Token bucket of 50 declared items, refilled at 50 per minute (provisional). A declaration takes one token per item when it commits, and returns those of the items §6.4 answers `unchanged` after a rejection or a failure that is not retryable; with too few it is `429` and `Retry-After` is when there will be enough |
 | `document_id` | 1–256 characters, `[A-Za-z0-9-_.~:]`, case-sensitive |
-| `metadata` | ≤ 50 keys; key 1–64 of `[A-Za-z0-9_.-]`; value ≤ 512 characters; ≤ 8 KB total |
+| `metadata` | ≤ 50 top-level keys, each 1–64 of `[A-Za-z0-9_.-]`; a nested key is any string. A value is any JSON value (#455, the user's ruling of 2026-12-07); at most 8 levels of arrays and objects, the `metadata` object being level 1 (ruled 2026-12-07): `{"a": [[1]]}` is 3 levels, and an empty array or object is a level; every integer (a number written with no fraction and no exponent) within a signed 64-bit integer, −2⁶³ to 2⁶³−1 (ruled 2026-12-07); a number written with a fraction or an exponent is a decimal, held as a double and not bound by this range (`9223372036854775808.0` and `1e19` are accepted, `9223372036854775808` is rejected); every number finite (no `NaN`, `Infinity` or a number beyond a double such as `1e400`). ≤ 8 KB as stored: the UTF-8 JSON text with `", "` and `": "` between members and every number written out in full, as PostgreSQL's `jsonb` writes it (`1e308` counts 309 bytes); the count is never less than the stored text. An integer of more than 4300 digits fails the whole request with `400`: the request parser's own limit, before any item rule |
 | `title` | ≤ 1024 characters (#450, the user's ruling of 2026-12-07) |
 | `source_url` | ≤ 2048 characters, not checked to be a URL (#450, the user's ruling of 2026-12-07) |
 | Files per item | 1,000, `main` and attachments together (provisional; ruled 2026-12-07, #451) |
@@ -2417,8 +2445,8 @@ Processing side effects must be safe to repeat (the reconciler may re-dispatch).
 | Handoff records | Kept until the projection's retirement, a removed Document's included (§7.4); purging them is #264's, after the pilot |
 | Deletion targets | Recorded in the call; judged complete within 10 minutes (*unmeasured*); custody purge 30 days after it is recorded (`purge_at`, §5.6). Since 2026-11-15 (ADR-0014) content stops being served when the projections have removed it, not when the deletion is recorded |
 
-A character here is a Unicode code point: the platform counts `title`,
-`source_url` and a `metadata` value in code points, not in bytes or UTF-16 units.
+A character here is a Unicode code point: the platform counts `title` and
+`source_url` in code points, not in bytes or UTF-16 units.
 
 ## 12. Error reasons
 
@@ -2440,7 +2468,9 @@ A character here is a Unicode code point: the platform counts `title`,
 `BATCH_FINALIZED` are returned by the upload endpoint (§5.2).
 
 An item's `INVALID_ARGUMENT` at declaration is §6.1 rule 1, which includes
-invalid `metadata` and a `title` or `source_url` over its limit (§11), or rule 6
+invalid `metadata`, a `title` or `source_url` over its limit (§11) and a string
+or key holding U+0000 or a lone surrogate (in a file's `path` or `media_type`, a
+lone surrogate is a whole-request `400`, §5.1), or rule 6
 (a `source_version` of the other kind than the latest Source Revision's, §6.3).
 
 The content reads (§5.9) answer `REVISION_NOT_FOUND` and `ARTIFACT_NOT_FOUND`
