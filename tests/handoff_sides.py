@@ -105,6 +105,10 @@ class FakeSource:
     async def delete(self, uid: str) -> None:
         self.fake.delete(uid)
 
+    async def lose(self, uid: str, revision: str) -> None:
+        """Storage lost the revision's content (§5.9 `CONTENT_MISSING`)."""
+        self.fake.lose(uid, revision)
+
     def label(self, canonical_revision_id: str | None) -> str | None:
         return canonical_revision_id
 
@@ -186,6 +190,18 @@ class ApiSource(FakeSource):
 
     async def delete(self, uid: str) -> None:
         await delete(self.conn, uid)
+
+    async def replace_key(self) -> None:
+        """Platform operations replace the token signing key (§7.4 Offers); api side only: the
+        fake signs no token."""
+        await self.conn.execute(
+            "UPDATE handoff_platform SET token_key = decode(md5(random()::text), 'hex')"
+        )
+
+    async def lose(self, uid: str, revision: str) -> None:
+        """Storage lost the revision's content (§5.9 `CONTENT_MISSING`)."""
+        crv = self.accepted[uid][revision]
+        self.store.keys.discard(f"documents/{uid}/revisions/{crv}.json")
 
     def label(self, canonical_revision_id: str | None) -> str | None:
         return canonical_revision_id and self.labels[canonical_revision_id]

@@ -10,18 +10,22 @@ belong to other tickets (processing outcomes, Source Deletion) are written to th
 
 import asyncio
 import hashlib
+import json
 from datetime import UTC, datetime
 from typing import Any
 
 import httpx
 import psycopg
 import pytest
+from psycopg.types.json import Jsonb
 from psycopg_pool import AsyncConnectionPool
+from temporalio.converter import DataConverter
 
 from kp_admission import adoption, scan
 from kp_admission.api import SourceCredential, app
 from kp_admission.authz import AllowAll
 from kp_admission.batches import Intake, SourceSettings, expire
+from kp_admission.dispatcher import dispatch_due
 from kp_admission.requests import record_outcome
 from kp_admission.storage import FakeObjectStore, source_key
 from tests.admission.authz_fake import FakeAuthorizer
@@ -85,6 +89,35 @@ D = item("D", "1", file("d.xls", "d-1", "application/vnd.ms-excel"))
 
 def fresh(document_id: str) -> dict[str, Any]:
     return item(document_id, "1", file(f"{document_id}.pdf", document_id, PDF))
+
+
+def item_of(document_id: str, count: int, media_type: str = PNG) -> dict[str, Any]:
+    """An item of `count` files, a PDF main and attachments of `media_type`."""
+    files = [
+        file(f"{n:04d}.bin", f"{document_id}-{n}", media_type, "attachment") for n in range(count)
+    ]
+    files[0] |= {"role": "main", "media_type": PDF}
+    return item(document_id, "1", *files)
+
+
+def sized(
+    document_id: str, size: int, char: str, cost: int, count: int = 1000, media_type: str = PNG
+) -> dict[str, Any]:
+    """An item of `count` files whose `files`, written as JSON with the default separators and
+    non-ASCII escaped (§11), is `size` bytes: each path grows by `char`, which takes `cost` bytes
+    so written, then by ASCII letters."""
+    declared = item_of(document_id, count, media_type=media_type)
+    left = size - len(json.dumps(declared["files"]))  # every path ASCII so far
+    for step, fill in ((cost, char), (1, "a")):
+        for f in declared["files"]:
+            grow = min(1024 - len(f["path"]), left // step)
+            f["path"], left = fill * grow + f["path"], left - grow * step
+    assert left == 0
+    return declared
+
+
+OVER_LIMIT = item_of("big", 1001)
+OVER_SIZE = sized("big", 1_000_001, "中", 6)
 
 
 @pytest.fixture
@@ -590,6 +623,108 @@ async def test_storage_that_cannot_answer_is_503_and_the_batch_stays_open(platfo
     assert refused.json()["error"]["details"][0]["reason"] == "UNAVAILABLE"
     assert batch["state"] == "open"
     assert finalized.status_code == 202
+
+
+async def test_an_item_of_more_than_1000_files_is_rejected_alone(platform, api):
+    """#451: the limit counts main and attachments; the item's neighbours are unaffected."""
+    async with api() as hr:
+        mixed = await hr.post("/v1/batches", json={"items": [OVER_LIMIT, item_of("ok", 1000)]})
+        alone = await hr.post("/v1/batches", json={"items": [OVER_LIMIT]})
+
+    assert mixed.status_code == 201
+    assert [(i["status"], i.get("error", {}).get("reason")) for i in mixed.json()["items"]] == [
+        ("rejected", "TOO_MANY_FILES"),
+        ("declared", None),
+    ]
+    assert alone.status_code == 422
+    assert alone.json()["error"]["details"][0]["reason"] == "ALL_ITEMS_REJECTED"
+    assert alone.json()["items"][0]["error"] == {
+        "reason": "TOO_MANY_FILES",
+        "message": "The item has more than 1000 files.",
+    }
+
+
+@pytest.mark.parametrize(
+    ("char", "cost", "count", "media_type"),
+    [("中", 6, 1000, PNG), ("😀", 12, 1000, PNG), ('"', 2, 1000, PNG), ("\\", 2, 1000, PNG),
+     ("a", 1, 500, "image/" + "é" * 249)],
+    ids=["cjk", "emoji", "quote", "backslash", "non-ascii-media-type"],
+)  # fmt: skip
+async def test_a_file_list_at_its_size_limit_is_accepted_and_one_byte_more_is_rejected(
+    platform, api, char, cost, count, media_type
+):
+    """#451: the file list is measured as JSON with non-ASCII and other characters escaped;
+    only the item over the limit is rejected."""
+    at = sized("at", 1_000_000, char, cost, count, media_type)
+    over = sized("over", 1_000_001, char, cost, count, media_type)
+    async with api() as hr:
+        declared = await hr.post("/v1/batches", json={"items": [at, over]})
+
+    assert declared.status_code == 201
+    assert [(i["status"], i.get("error", {}).get("reason")) for i in declared.json()["items"]] == [
+        ("declared", None),
+        ("rejected", "FILE_LIST_TOO_LARGE"),
+    ]
+
+
+async def test_the_file_limits_are_checked_in_their_order(platform, api):
+    """§6.1 rule 1: the number of files before the list size, the list size before a file's."""
+    count_and_list = sized("count", 1_000_001, "a", 1, 1001)
+    list_and_file = sized("list", 1_000_001, "a", 1)
+    list_and_file["files"][1]["size"] = 50 * 2**20 + 1
+    async with api() as hr:
+        declared = await hr.post("/v1/batches", json={"items": [count_and_list, list_and_file]})
+
+    assert [i["error"]["reason"] for i in declared.json()["items"]] == [
+        "TOO_MANY_FILES",
+        "FILE_LIST_TOO_LARGE",
+    ]
+
+
+@pytest.mark.parametrize(
+    ("over", "reason"),
+    [(OVER_LIMIT, "TOO_MANY_FILES"), (OVER_SIZE, "FILE_LIST_TOO_LARGE")],
+    ids=["count", "size"],
+)
+async def test_a_resend_of_content_admitted_over_a_file_limit_is_rejected(
+    platform, api, store, conn, over, reason
+):
+    """§6.1 rule 1 comes before §6.4: a Source Revision admitted before the limits, declared
+    again with the same content, is rejected, not unchanged or queued."""
+    async with api() as hr:
+        _, finalized = await submit(hr, store, [item_of("big", 1)])
+        await conn.execute(
+            "UPDATE source_revision SET files = %s WHERE source_revision_id = %s",
+            (Jsonb(over["files"]), of(finalized.json(), "big")["source_revision_id"]),
+        )
+        resent = await hr.post("/v1/batches", json={"items": [over]})
+
+    assert resent.status_code == 422
+    assert resent.json()["items"][0]["error"]["reason"] == reason
+
+
+async def test_the_largest_accepted_file_list_starts_within_the_workflow_payload_limit(
+    platform, api, store, conn
+):
+    """#451: the largest accepted item (1,000 files at exactly the size limit, the longest
+    bucket name S3 allows, a two-digit item index) starts within the workflow payload limit."""
+    store.bucket = "b" * 63
+    items = [fresh(f"small-{n}") for n in range(10)] + [sized("big", 1_000_000, "a", 1)]
+    async with api() as hr:
+        _, finalized = await submit(hr, store, items)
+    started: list[dict[str, Any]] = []
+
+    async def capture(start_input: dict[str, Any]) -> str:
+        started.append(start_input)
+        return f"run_{len(started)}"
+
+    assert of(finalized.json(), "big")["request_id"]
+    assert await dispatch_due(conn, capture) == 11
+    [largest] = [s for s in started if len(s["files"]) == 1000]
+    assert largest["files"][0]["custody_ref"].startswith(f"s3://{'b' * 63}/")
+    assert largest["files"][0]["custody_ref"].split("/")[-2] == "10"
+    [payload] = await DataConverter.default.encode([largest])
+    assert 1_000_000 < payload.ByteSize() < 2_000_000
 
 
 async def test_malformed_items_are_rejected_one_by_one(platform, api, conn):

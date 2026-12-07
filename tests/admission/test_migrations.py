@@ -1,7 +1,7 @@
-"""The migration that removes the projection protocol the handoff replaced (#415): from a database
-built by the schema before it, filled, the migration run twice leaves the catalog of a database
-built by today's schema, keeps the rows of what stays, and the Knowledge Profile then gives new
-marks to the walk."""
+"""The migrations, in order: 0001 removes the projection protocol the handoff replaced (#415), 0002
+adds the handoff record's redo marker (#433). From a database built by the schema before #415,
+filled, each migration run twice leaves the catalog of a database built by today's schema, keeps
+the rows of what stays, and the Knowledge Profile then gives new marks to the walk."""
 
 import uuid
 from datetime import UTC, datetime
@@ -22,7 +22,9 @@ from tests.admission.support import candidate, request, revision
 pytestmark = pytest.mark.docker
 
 BEFORE = Path(__file__).parent / "fixtures/schema-pre-415.sql"
-MIGRATION = Path(kp_admission.__file__).parent / "migrations/0001-remove-protocol-as-built.sql"
+MIGRATIONS = sorted((Path(kp_admission.__file__).parent / "migrations").glob("*.sql"))
+# Applied before today's code writes a record, as the upgrade does (spec §13): that code writes it.
+REDO_SEQ = Path(kp_admission.__file__).parent / "migrations/0002-handoff-redo-seq.sql"
 DROPPED = [
     "build", "serving_fact", "repair_page", "writes_lost", "projection_attempt", "change_feed",
     "change_feed_horizon", "consumer_cursor",
@@ -51,7 +53,7 @@ CATALOG = {
 KEPT = {
     "source": "SELECT tenant_id, source_id, projections, profile_seq FROM source",
     "document": "SELECT * FROM document",
-    "handoff_record": "SELECT * FROM handoff_record",
+    "handoff_record": "SELECT to_jsonb(r) FROM handoff_record r",
     "handoff_profile_walk": "SELECT * FROM handoff_profile_walk",
 }
 
@@ -135,12 +137,13 @@ async def counts(conn, tables: list[str]) -> dict[str, int]:
     return found
 
 
-async def test_the_migration_twice_leaves_todays_schema_and_the_kept_rows(postgres):
+async def test_the_migrations_each_twice_leave_todays_schema_and_the_kept_rows(postgres):
     old_url, new_url = await built(postgres, BEFORE.read_text()), await built(postgres, SCHEMA)
     async with (
         await psycopg.AsyncConnection.connect(old_url, autocommit=True) as old,
         await psycopg.AsyncConnection.connect(new_url, autocommit=True) as new,
     ):
+        await old.execute(REDO_SEQ.read_text())  # type: ignore[arg-type]
         uid = await fill(old)
         partitions = await old.execute(
             "SELECT count(*) FROM change_feed WHERE tableoid <> 'change_feed'::regclass"
@@ -149,8 +152,9 @@ async def test_the_migration_twice_leaves_todays_schema_and_the_kept_rows(postgr
         filled, rows = await counts(old, DROPPED), await kept(old)
         assert rows["handoff_record"] and rows["handoff_profile_walk"]
 
-        for _ in range(2):
-            await old.execute(MIGRATION.read_text())  # type: ignore[arg-type]
+        for migration in MIGRATIONS:
+            for _ in range(2):
+                await old.execute(migration.read_text())  # type: ignore[arg-type]
 
         migrated, fresh = await catalog(old), await catalog(new)
         after = await kept(old)
@@ -166,11 +170,13 @@ async def test_the_migration_twice_leaves_todays_schema_and_the_kept_rows(postgr
     assert uid in {r[0] for r in after["document"]}
 
 
-async def test_after_the_migration_a_profile_change_gives_a_new_mark_and_walks_again(postgres):
+async def test_after_the_migrations_a_profile_change_gives_a_new_mark_and_walks_again(postgres):
     url = await built(postgres, BEFORE.read_text())
     async with await psycopg.AsyncConnection.connect(url, autocommit=True) as conn:
+        await conn.execute(REDO_SEQ.read_text())  # type: ignore[arg-type]
         await fill(conn)
-        await conn.execute(MIGRATION.read_text())  # type: ignore[arg-type]
+        for migration in MIGRATIONS:
+            await conn.execute(migration.read_text())  # type: ignore[arg-type]
 
         unchanged = await knowledge_profile.set_profile(
             conn, tenant_id="t1", source_id="s1", projections=["retrieval"]

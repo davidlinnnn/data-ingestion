@@ -12,11 +12,19 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
+from temporalio import activity
 from temporalio.client import Client
 from temporalio.worker import Worker
 
 import examples.per_resource
-from examples.per_document import Entry, Index, IndexActivities, IndexDocuments, IndexRun
+from examples.per_document import (
+    Entry,
+    Index,
+    IndexActivities,
+    IndexDocuments,
+    IndexRun,
+    embed,
+)
 from examples.per_resource import (
     Batching,
     GenerateWiki,
@@ -26,9 +34,10 @@ from examples.per_resource import (
     WikiRun,
 )
 from examples.per_resource import Entry as WikiEntry
+from kp_sdk import PlatformError
 from kp_sdk.fake_platform import FakePlatform, Row
-from kp_sdk.handoff import Confirmation, Kind, Refused, Work
-from tests.handoff_sides import RETRY, WAIT, WINDOW, Clock
+from kp_sdk.handoff import Answer, Confirmation, Kind, Refused, Work
+from tests.handoff_sides import RETRY, WAIT, WINDOW, ApiSource, Clock
 
 pytestmark = pytest.mark.network
 LIMIT = 60  # seconds for any workflow to finish: a stuck workflow task hangs, not fails
@@ -81,6 +90,40 @@ async def test_the_per_document_owner_writes_reports_and_writes_the_next_revisio
     assert await handoff.take() == []
 
 
+async def test_the_per_document_owner_reports_a_failed_read_with_its_own_reason(
+    client, handoff, source, clock
+):
+    """§7.4 Reports (#433): once Temporal's retries are spent, `give_up` reports the read's own
+    reason, not STEP_FAILED. The api side reads no Source row: the reason it takes is pinned by
+    tests/admission/test_handoff.py::test_a_failed_report_keeps_a_content_reads_own_reason."""
+    await source.publish("d1", "r1", "crv-1", b"one")
+    await source.lose("d1", "crv-1")
+    await index_documents(client, IndexActivities(handoff, Index()))
+    source.expect_fake_view("d1", "r1", Row("failed", reason="CONTENT_MISSING"))
+    clock.now += RETRY
+    assert source.owed(await handoff.take()) == [("d1", Kind.UPDATE, "crv-1")]
+
+
+async def test_a_write_of_the_old_program_that_lands_after_the_redo_is_done_again(handoff, source):
+    """#433: the old program's write lands with a late `done` after the Redo reached the record;
+    the new program is offered a `redo`, not the revision its store already holds."""
+    index = Index()
+    await source.publish("d1", "r1", "crv-1", b"one")
+    [old] = await handoff.take()
+    [c] = await handoff.confirm([old])
+    assert c.answer is Answer.WRITE
+    await handoff.declare_redo(1)
+    await source.walk()
+    assert old.canonical_revision_id
+    index.entries["d1"] = Entry("r1", old.canonical_revision_id, [-1.0])  # the old program's
+    assert await handoff.done([old]) == []
+    assert (await handoff.get_summary()).redo_pending == 1
+    [new] = await handoff.take()
+    await IndexActivities(handoff, index).write(new)
+    assert index.entries["d1"].vector == embed("one")
+    assert (await handoff.get_summary()).redo_pending == 0
+
+
 async def test_after_a_reset_the_per_document_owner_asks_before_acknowledging_what_it_holds(
     handoff, source
 ):
@@ -100,15 +143,15 @@ class Reads(FakePlatform):
 
     def __init__(self, clock: Clock) -> None:
         super().__init__(wait=WAIT, now=clock)
-        self.content_reads, self.lose = 0, 1
+        self.content_reads, self.dones_lost = 0, 1
 
     async def content(self, uid: str, canonical_revision_id: str):
         self.content_reads += 1
         return await super().content(uid, canonical_revision_id)
 
     async def done(self, works: Sequence[Work]) -> list[Refused]:
-        if self.lose and works:
-            self.lose -= 1
+        if self.dones_lost and works:
+            self.dones_lost -= 1
             raise ConnectionError("the worker died before the report")
         return await super().done(works)
 
@@ -132,7 +175,7 @@ async def test_a_document_offered_again_costs_one_read_of_the_owners_store():
 
 async def test_a_redo_is_not_skipped_though_the_store_holds_that_revision():
     fake, index = Reads(Clock()), Index()
-    fake.lose = 0
+    fake.dones_lost = 0
     owner = IndexActivities(fake, index)
     fake.publish("d1", "r1", "crv-1", b"one")
     await owner.write((await fake.take())[0])
@@ -203,6 +246,25 @@ async def test_a_resource_run_reports_together_and_a_failed_revision_keeps_its_o
     assert await handoff.take() == []
     clock.now += RETRY
     assert source.owed(await handoff.take()) == [("d2", Kind.UPDATE, "crv-2")]
+
+
+class Unavailable(FakePlatform):
+    """Storage does not answer for d2's content, past the reader's retries."""
+
+    async def content(self, uid: str, canonical_revision_id: str):
+        if uid == "d2":
+            raise PlatformError(503, "STORAGE_UNAVAILABLE", "Storage did not answer.", None)
+        return await super().content(uid, canonical_revision_id)
+
+
+async def test_a_resource_run_reports_a_failed_read_with_its_own_reason():
+    """§7.4 Reports (#433): the read's own reason, whichever error it is."""
+    fake, wiki = Unavailable(wait=WAIT, now=Clock()), Wiki()
+    for uid in ("d1", "d2"):
+        fake.publish(uid, "r1", "crv-1", uid.encode())
+    await WikiActivities(fake, wiki).generate("r1", [Taken(w, 0.0) for w in await fake.take(2)])
+    assert fake.status("d1", "r1") == Row("done")
+    assert fake.status("d2", "r1") == Row("failed", reason="STORAGE_UNAVAILABLE")
 
 
 async def test_a_resource_run_asks_first_for_what_it_holds():
@@ -540,3 +602,84 @@ async def test_a_run_that_changes_again_while_it_renders_is_left_to_the_next_run
     monkeypatch.setattr(examples.per_resource, "render", rendering)
     await WikiActivities(fake, wiki).generate("r1", batch)
     assert wiki.pages == {} and fake.status("d1", "r1") == Row("failed", reason="RUN_CHANGED")
+
+
+# The key replaced after a take (§7.4 Offers): every call with a token answers `400`.
+
+
+def counted(handoff, monkeypatch) -> list[str]:
+    """The token calls made through `handoff`, by name."""
+    calls: list[str] = []
+    for name in ("working", "confirm", "done", "skipped", "failed"):
+        call = getattr(handoff, name)
+
+        async def counting(*args, _call=call, _name=name, **kwargs):
+            calls.append(_name)
+            return await _call(*args, **kwargs)
+
+        monkeypatch.setattr(handoff, name, counting)
+    return calls
+
+
+class KeyReplacedIndex(IndexActivities):
+    def __init__(self, handoff, index: Index, replace) -> None:
+        super().__init__(handoff, index)
+        self.replace = replace
+
+    @activity.defn(name="take")
+    async def take(self) -> list[Work]:
+        works = await super().take()
+        if works and self.replace:
+            await self.replace()
+            self.replace = None
+        return works
+
+
+class KeyReplacedWiki(WikiActivities):
+    def __init__(self, handoff, wiki: Wiki, replace) -> None:
+        super().__init__(handoff, wiki)
+        self.replace = replace
+
+    @activity.defn(name="take")
+    async def take(self) -> list[Work]:
+        works = await super().take()
+        if works and self.replace:
+            await self.replace()
+            self.replace = None
+        return works
+
+
+async def test_after_a_key_change_the_per_document_run_lets_the_work_go_and_it_comes_back(
+    client, handoff, source, clock, monkeypatch
+):
+    """`give_up` is best effort: when its `failed` is refused too, the run carries on, the
+    offer ends as silence at its due time, and the work is offered again (§7.4 Silence)."""
+    if not isinstance(source, ApiSource):
+        pytest.skip("the fake signs no token: a key change is driven on the api side only")
+    await source.publish("d1", "r1", "crv-1", b"one")
+    index = Index()
+    calls = counted(handoff, monkeypatch)
+    await index_documents(client, KeyReplacedIndex(handoff, index, source.replace_key))
+    assert calls == ["confirm"] * 3 + ["failed"] * 3  # Temporal's three attempts each
+    assert index.entries == {} and await handoff.take() == []
+    clock.now += WAIT + RETRY
+    await index_documents(client, IndexActivities(handoff, index))
+    assert index.entries["d1"].vector == embed("one")
+    assert await handoff.take() == []
+
+
+async def test_after_a_key_change_the_resource_run_lets_the_work_go_and_it_comes_back(
+    client, handoff, source, clock, monkeypatch
+):
+    if not isinstance(source, ApiSource):
+        pytest.skip("the fake signs no token: a key change is driven on the api side only")
+    await source.publish("d1", "r1", "crv-1", b"d1 first")
+    wiki = Wiki()
+    calls = counted(handoff, monkeypatch)
+    await generate_wiki(client, KeyReplacedWiki(handoff, wiki, source.replace_key), BATCHINGS[1])
+    assert calls == ["working"] * 3 + ["failed"] * 3  # Temporal's three attempts each
+    assert wiki.pages == {} and await handoff.take() == []
+    clock.now += WAIT + RETRY
+    await generate_wiki(client, WikiActivities(handoff, wiki), BATCHINGS[1])
+    assert wiki.pages[("r1", "overview")] == "d1 first"
+    assert await handoff.take() == []

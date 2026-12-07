@@ -121,8 +121,13 @@ _SAVED = (
     "acknowledged_canonical_revision_id", "served_canonical_revision_id", "kind", "owed_since",
     "next_offer_at", "offers_made", "offer_no", "offer_state", "offered_at", "offer_due",
     "failures", "last_end", "last_end_canonical_revision_id", "last_error", "stalled_at", "stage",
-    "progress", "profile_mark", "redo_mark",
+    "progress", "profile_mark", "redo_mark", "redo_seq",
 )  # fmt: skip
+# Every read names its columns: a statement psycopg has prepared (after five runs) that reads
+# `*` fails once per connection when a migration adds a column (#433).
+RECORD_COLUMNS = ("record_id", "projection", "document_uid", "resource_id", "tenant_id",
+                  "created_at", *_SAVED)  # fmt: skip
+_SELECT = f"SELECT {', '.join(RECORD_COLUMNS)} FROM handoff_record"
 _UPDATE = (
     f"UPDATE handoff_record SET {', '.join(f'{c} = %({c})s' for c in _SAVED)}"
     " WHERE record_id = %(record_id)s"
@@ -204,14 +209,24 @@ def _rewrite(r: Record, projection: Record, now: datetime) -> None:
 def _raise(r: Record, target: str | None, kind: str, projection: Record, mark: str | None,
            now: datetime) -> None:  # fmt: skip
     """A new `seq` for a new target (#406 `bump`): an offer of the old one ends, a write window
-    in progress runs on, and a record owed as `update` stays `update`."""
-    update = r["owed_since"] is not None and r["kind"] == "update"
+    in progress runs on, and a record owed as `update` stays `update` unless the raise is a
+    redo's, which the store may already hold from the old program (#433). The first raise that
+    brings a record whose target is a revision to the projection's last Redo marks it reached
+    (`redo_seq`, §7.4 `redo_pending`), whatever kind it is offered as; a target of nothing
+    ends the mark, and a later target of it is a new write, not the Redo's."""
+    update = r["owed_since"] is not None and r["kind"] == "update" and kind != "redo"
+    held = r["target_canonical_revision_id"] is not None
+    reached = held and r["redo_mark"] < projection["redo_number"]
     r["seq"] += 1
     r["target_canonical_revision_id"] = target
     r["kind"] = "removal" if target is None else ("update" if update else kind)
     r["failures"] = 0
     _end_offer(r, "superseded")
     r["profile_mark"], r["redo_mark"] = mark, projection["redo_number"]
+    if target is None:
+        r["redo_seq"] = None
+    elif reached:
+        r["redo_seq"] = r["seq"]
     r["next_offer_at"] = now
     _derive(r, now)
 
@@ -291,7 +306,7 @@ async def raise_document(
     assert document
     records = await (
         await cursor.execute(
-            "SELECT * FROM handoff_record WHERE document_uid = %s"
+            f"{_SELECT} WHERE document_uid = %s"
             " ORDER BY projection, document_uid, resource_id FOR UPDATE",
             (document_uid,),
         )
@@ -329,12 +344,12 @@ async def redo_document(
 ) -> None:
     """Raises, for a declared Redo, the `seq` of each record of the projection and Document whose
     target is a revision and that does not reflect the projection's redo number yet, inside the
-    caller's transaction, which has locked the Document: offered as `redo`, unless owed as
-    `update` already (C6)."""
+    caller's transaction, which has locked the Document: offered as `redo`, a record owed as
+    `update` included, since its store may hold that revision from the old program (C6, #433)."""
     cursor = conn.cursor(row_factory=dict_row)
     records = await (
         await cursor.execute(
-            "SELECT * FROM handoff_record WHERE projection = %s AND document_uid = %s"
+            f"{_SELECT} WHERE projection = %s AND document_uid = %s"
             " ORDER BY document_uid, resource_id FOR UPDATE",
             (projection, document_uid),
         )
@@ -427,7 +442,7 @@ async def _lock(
     cursor = conn.cursor(row_factory=dict_row)
     rows = await (
         await cursor.execute(
-            "SELECT * FROM handoff_record WHERE projection = %s AND record_id = ANY(%s)"
+            f"{_SELECT} WHERE projection = %s AND record_id = ANY(%s)"
             " ORDER BY document_uid, resource_id FOR UPDATE",
             (projection, sorted({t.record_id for t in tokens})),
         )
@@ -456,8 +471,8 @@ async def _save_changed(
 # The owed records of the current generation with no current offer whose retry time and write
 # window have passed, in offer order (C5): removals, day-to-day changes, then bulk work, each
 # owed longest first. handoff_record_owed reads only the owed records.
-_OWED = """
-SELECT * FROM handoff_record
+_OWED = f"""
+{_SELECT}
 WHERE projection = %(projection)s AND owed_since IS NOT NULL AND generation = %(generation)s
   AND next_offer_at <= %(now)s AND (offer_state IS NULL OR offer_due <= %(now)s)
   AND (window_end IS NULL OR window_end <= %(now)s)
@@ -470,8 +485,8 @@ LIMIT %(limit)s FOR UPDATE SKIP LOCKED
 # two ranges read handoff_record_generation, so no record is read when there are none.
 # shortcut: after a Reset each take reads and sorts every record not yet rewritten; add a
 # rewrite walk to `declare` when #99 measures a projection's records in the millions.
-_RESET = """
-SELECT * FROM handoff_record
+_RESET = f"""
+{_SELECT}
 WHERE projection = %(projection)s
   AND (generation < %(generation)s OR generation > %(generation)s)
   AND (window_end IS NULL OR window_end <= %(now)s)
@@ -759,6 +774,8 @@ def _report(
             r["window_end"] = now
     else:
         r["last_error"] = error
+    if r["redo_seq"] is not None and t.seq >= r["redo_seq"]:  # not an earlier seq's (#433)
+        r["redo_seq"] = None
     r.update(
         acknowledged_generation=generation, acknowledged_seq=t.seq,
         acknowledged_outcome=item.outcome, acknowledged_action=t.action,
