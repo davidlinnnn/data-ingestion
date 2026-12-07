@@ -576,7 +576,7 @@ first row that holds decides (a request that ended before #332: below):
 
 | Stored state | And | `state` | `phase` |
 |---|---|---|---|
-| any | the Document's deletion was recorded (§8) before the request showed `succeeded` or `failed` | `cancelled` | `null` |
+| any | the Document's deletion was recorded (§8) before the request showed `succeeded` or `failed` (one that fails after a deletion an earlier image recorded: §13) | `cancelled` | `null` |
 | `queued` | | `queued` | `null` |
 | `processing` | | `processing` | `canonical` |
 | `failed` | | `failed` | `null` |
@@ -705,7 +705,8 @@ holds it up:
   end of canonical processing. The Document stays as it was. The scan (§9) runs
   the Source Revision again: at once for a withdrawn version, once per adoption
   for a missing or wrong candidate. (A deleted Document's request is
-  `cancelled`.)
+  `cancelled`, except one that fails after a deletion an earlier image
+  recorded, §13.)
 - While judged stalled (§7.2), which a request can be when it is `queued` and
   dispatched or in the `canonical` phase: `PROGRESS_STALLED`. The next report
   clears it.
@@ -1689,7 +1690,8 @@ own (#406 REBIND).
   a `failed`'s error; and the `stage` and `progress` of its last "still
   working" for its current target. An offer of an earlier generation ended in
   silence only if its due time passed before the Reset or restore that ended
-  that generation, whose moment the projection keeps.
+  that generation, whose moment the projection keeps (for a generation with
+  no recorded moment, at the projection's last Reset).
 - **Marks**: the Knowledge Profile change and the redo the record reflects
   (below), the `seq` at which the last redo reached it until that is
   acknowledged (`redo_pending`, Declarations), and when it became owed.
@@ -2198,7 +2200,7 @@ yet applied suspends it platform-wide (§7.4; that stop is #412's).
   cleared; the record keeps only identifiers, times and request IDs.
 - Every `process` request of the Document that does not yet show `succeeded`
   or `failed` shows `cancelled` from that moment (§5.5), whatever phase it was
-  in.
+  in (except one that fails after a deletion an earlier image recorded, §13).
 - Items of earlier batches finalized after the deletion is recorded →
   `DOCUMENT_DELETED`.
 - A result arriving later ends its request's stored state but forms no
@@ -2358,8 +2360,9 @@ keep their names.
     (one number: every request the last run settled, in its settling pass or
     its readiness pass, each one a recompute did not settle, §5.5; #332), and
     `kp_admission_job_last_run_timestamp_seconds{job}`. Alert rules are #78's.
-  - Every final state the platform records (`succeeded`, `cancelled`, and the
-    `failed` of a success that formed no Canonical Revision) is counted by
+  - Every final state the platform records outside the scan (`succeeded`,
+    `cancelled`, and the `failed` of a success that formed no Canonical
+    Revision) is counted by
     `kp_admission_requests_final_total{state, point}` (#332) in the process
     that records it, and only the `api`'s series are scraped. In the `api`:
     `canonical_end` through report intake, `recompute` after the handoff
@@ -2588,7 +2591,7 @@ declaration with a lower integer than the last applied is `409`
   was applied, when it is applied again. Last, the migration of the next item
   is applied. *Decided here.*
 - **Upgrading a database.** Each migration it has not had is applied once, in the
-  order given below, as a one-off Job (no command in a PROD
+  order the summary below gives, as a one-off Job (no command in a PROD
   pod), by a database role that owns the tables it changes; each takes a brief
   ACCESS EXCLUSIVE lock, and running one again changes nothing. Each has its
   place relative to the new image on every `api` and `dispatcher` pod and every
@@ -2614,15 +2617,15 @@ declaration with a lower integer than the last applied is `409`
      `acknowledged_at` and `acknowledged_error`, into which it copies a skip's
      error from `last_error` where that error is the skip's for certain; on
      `handoff_projection`, `ended_generations`. Measured on 200,000 requests,
-     156,036 Canonical Revisions and 100,000 records (PostgreSQL 17), each
+     156,334 Canonical Revisions and 100,000 records (PostgreSQL 17), each
      statement holds its lock: `ALTER TABLE request` ACCESS EXCLUSIVE for
-     19 ms (its CHECK reads the table); the two indexes on `request` SHARE
-     (writes wait) for 16 and 124 ms; the index on `canonical_revision` SHARE
-     for 86 ms; `ALTER TABLE handoff_record`, catalog only, 1 ms, and that of
-     `handoff_projection`, catalog only too (not timed);
-     the copy row locks for 65 ms (5,000 records). Sent as one string the file
-     is one transaction that holds every lock to its end, about 0.32 s there,
-     and the times grow with the tables. Each `ALTER TABLE` first waits for
+     14 ms (its CHECK reads the table); the two indexes on `request` SHARE
+     (writes wait) for 14 and 92 ms; the index on `canonical_revision` SHARE
+     for 77 ms; the `ALTER TABLE`s of `handoff_projection` and
+     `handoff_record`, catalog only, under 1 ms each; the copy row locks for
+     44 ms (5,000 records). Sent as one string the file is one transaction
+     that holds every lock to its end, 257 ms there, and the times grow with
+     the tables. Each `ALTER TABLE` first waits for
      the open transactions on its table while every later statement on it
      waits behind, so the Job sets a `lock_timeout` and is retried when it
      runs out. After 0003 an open connection of any earlier image can fail at
@@ -2632,18 +2635,27 @@ declaration with a lower integer than the last applied is `409`
      out straight after 0003. After 0003 the image can be rolled back to that
      of #433 or to one before #433 (not after 0001): each one's tests of the
      handoff, the requests, batches, status, deletion, the scan and the
-     examples pass on the schema after 0003 (c98ef6e5, #433: 406 passed, 2
-     skipped; e47ed298, before #433: 349 passed; none failed); what this image
-     recorded only in the new columns, such as a request's final state or a
-     skip's own error, the earlier image does not show. A request still active
-     for a Document deleted before this image runs is never recorded
-     `cancelled`, which only the deletion's transaction records: it shows
-     `failed`, with `NO_CANONICAL_REVISION` when canonical processing
-     succeeds.
+     examples pass on an empty database built from this image's schema, which
+     equals the schema after 0003 (`test_migrations`): c98ef6e5, #433, 406
+     passed, 2 skipped; e47ed298, before #433, 349 passed; none failed. They
+     do not cover rows this image wrote. Under the earlier image, what this
+     image recorded only in the new columns, such as a request's final state
+     or a skip's own error, is not shown. After a rollback and a roll-forward,
+     a request waiting for projections at the rollback shows `succeeded`
+     under the earlier image and `processing` again after the roll-forward,
+     until it settles; a request that ended under the earlier image shows
+     like one that ended before #332; and a request whose Document the
+     earlier image deleted is recorded `cancelled`, as of the deletion, by the
+     first settle after the roll-forward (the next recompute or scan run), not
+     by the deletion itself. The same holds for a Document deleted before
+     this image ran: its request, waiting or still active, is recorded
+     `cancelled` when it next settles, except one that fails after the
+     deletion, which shows `failed` with its stored error (a queued one the
+     deletion ended shows `failed` with `DOCUMENT_DELETED`, as before #332).
 
   So a database at the build of #433 or later takes 0003, then the image; one
-  at the build of #415 or later takes 0002, 0003, then the image; one before
-  #415 takes 0002, 0003, the image, then 0001. The image before #433 writes
+  from the build of #415 to before #433 takes 0002, 0003, then the image; one
+  before #415 takes 0002, 0003, the image, then 0001. The image before #433 writes
   only the columns it names, so it runs on the schema after 0002, and the image
   can be rolled back to it after 0002 (not after 0001). It reads
   `handoff_record` with `SELECT *`, though, and psycopg prepares a statement

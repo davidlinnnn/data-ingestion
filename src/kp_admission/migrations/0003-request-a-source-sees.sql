@@ -10,22 +10,23 @@
 -- take, working, confirm or report call), and the failure clears the connection's prepared
 -- statements (measured with psycopg 3.3.6). Roll the new image out right after. No image reads
 -- request with SELECT *. It can run again and changes nothing then. A request that ended before
--- it keeps all three NULL: it shows its stored state and terminal_at. A record of a generation
--- ended before it is judged at the projection's last Reset, as before it.
+-- it keeps all three NULL: it shows its stored state and terminal_at. A generation with no
+-- entry in ended_generations (one ended before it, or by a Reset or restore an earlier image
+-- applied after it, during the rollout or a rollback) is judged at the projection's last Reset.
 --
 -- Locks, measured on 200,000 requests (51 MB) and 100,000 handoff records (PostgreSQL 17):
 --   ALTER TABLE request        ACCESS EXCLUSIVE (reads and writes wait); its CHECK scans the
---                              table: 19 ms
+--                              table: 14 ms
 --   CREATE INDEX x2 on request SHARE on request (reads go on, writes wait): request_unsettled
---                              16 ms, request_by_revision 124 ms
---   CREATE INDEX canonical_revision_by_request  SHARE on canonical_revision (156,036 rows,
---                              47 MB): 86 ms
---   ALTER TABLE handoff_record ACCESS EXCLUSIVE, catalog only: 1 ms
+--                              14 ms, request_by_revision 92 ms
+--   CREATE INDEX canonical_revision_by_request  SHARE on canonical_revision (156,334 rows):
+--                              77 ms
 --   ALTER TABLE handoff_projection  ACCESS EXCLUSIVE, catalog only (a constant default; one
---                              row per projection)
---   UPDATE handoff_record      row locks on the skips it copies: 65 ms for 5,000
+--                              row per projection): 0.4 ms
+--   ALTER TABLE handoff_record ACCESS EXCLUSIVE, catalog only: 0.3 ms
+--   UPDATE handoff_record      row locks on the skips it copies: 44 ms for 5,000
 -- The times grow with the table. Sent as one string the file is one transaction and holds every
--- lock to its end (about 0.32 s here). Each ALTER first waits for every open transaction on its
+-- lock to its end (257 ms here). Each ALTER first waits for every open transaction on its
 -- table, and everything behind it waits too: apply it with a lock_timeout and retry. CREATE INDEX
 -- CONCURRENTLY is not used: it cannot run inside a transaction, which one string is.
 

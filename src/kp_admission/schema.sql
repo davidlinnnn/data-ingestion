@@ -283,7 +283,8 @@ CREATE TABLE handoff_projection (
     generation    uuid NOT NULL,  -- random, minted again by each Reset and restore (F8)
     reset_at      timestamptz NOT NULL,  -- when `generation` was minted
     -- Each earlier generation, by its text, and when the Reset or restore that ended it ran:
-    -- one entry per Reset or restore, about 80 bytes, never pruned.
+    -- one entry per Reset or restore, about 80 bytes, never pruned. A generation with none (ended
+    -- before 0003, or by a Reset or restore an earlier image applied) is judged at reset_at.
     ended_generations jsonb NOT NULL DEFAULT '{}',
     reset_number  bigint NOT NULL DEFAULT 0,
     redo_number   bigint NOT NULL DEFAULT 0,
