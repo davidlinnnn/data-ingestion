@@ -155,7 +155,7 @@ def _iso(at: datetime | None) -> str | None:
 # canonical_revision_by_request).
 _OPEN = """
 SELECT r.request_id, r.state, r.source_revision_id, r.projections, r.terminal_at,
-       coalesce(s.projections, '{}') AS required,
+       coalesce(s.projections, '{}') AS required, d.deleted_at,
        EXISTS (SELECT 1 FROM canonical_revision c WHERE c.request_id = r.request_id) AS formed
 FROM request r JOIN document d ON d.document_uid = r.document_uid
 LEFT JOIN source s ON s.tenant_id = d.tenant_id AND s.source_id = d.source_id
@@ -174,16 +174,25 @@ _CANCEL = _OPEN.replace(
 async def settle(conn: AsyncConnection, document_uid: str, now: datetime, point: Point) -> int:
     """Settles each of the Document's requests waiting for projections whose rows are all final
     (§5.5 Settling): records `succeeded`, `now` and the rows as shown, which change no more.
-    First it drops from the recorded projections each one the Source's profile no longer names:
+    Two cases come first. A request of a Document whose deletion is recorded (by an image
+    without `cancel`, §13) is recorded `cancelled` at the deletion, with its rows as read now. A
+    success that formed no Canonical Revision is recorded `failed` at its end, with no rows.
+    Then it drops from the recorded projections each one the Source's profile no longer names:
     a profile change of this image drops them itself (knowledge_profile.set_profile, which waits
     for a canonical end in flight), one an earlier image made drops none (during the rollout or
-    a rollback): this is for that. A
-    success that formed no Canonical Revision is recorded `failed` at its end instead, with no
-    rows. The caller holds the Document's lock, in its transaction. `point` names the caller,
-    for the count and the log. Returns how many it recorded."""
+    a rollback): this is for that. The caller holds the Document's lock, in its transaction.
+    `point` names the caller, for the count and the log. Returns how many it recorded."""
     cursor = conn.cursor(row_factory=dict_row)
     settled = 0
     for r in await (await cursor.execute(_SETTLE, (document_uid,))).fetchall():
+        if r["deleted_at"]:  # deleted by an image without cancel (§13): as cancel would have
+            shown = await _rows(
+                conn, document_uid, r["source_revision_id"], r["projections"], r["required"], now
+            )
+            await _final(conn, r["request_id"], document_uid, "cancelled", r["deleted_at"],
+                         shown, point)  # fmt: skip
+            settled += 1
+            continue
         if not r["formed"]:
             await _final(conn, r["request_id"], document_uid, "failed",
                          r["terminal_at"] or now, [], point)  # fmt: skip

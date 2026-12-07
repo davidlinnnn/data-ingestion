@@ -655,3 +655,55 @@ async def test_a_profile_change_leaves_a_waiting_request_that_names_no_removed_n
 
     assert after[alone] == before[alone]
     assert after[narrowed][1] == [{"projection": "retrieval"}]
+
+
+DELETED = datetime(2026, 11, 19, 9, 0, tzinfo=UTC)  # as an image without shown.cancel records it
+
+
+async def deleted_by_an_earlier_image(conn, uid: str) -> None:
+    await conn.execute(
+        "UPDATE document SET deleted_at = %s WHERE document_uid = %s", (DELETED, uid)
+    )
+
+
+async def final(conn, request_id: str) -> tuple:
+    cursor = await conn.execute(
+        "SELECT final_state, final_at FROM request WHERE request_id = %s", (request_id,)
+    )
+    return await cursor.fetchone()
+
+
+@pytest.mark.parametrize("point", ["scan", "recompute"])
+async def test_a_waiting_request_of_a_document_an_earlier_image_deleted_settles_cancelled(
+    conn, point: str
+):
+    """A deletion recorded by an image without shown.cancel leaves its request waiting: the next
+    settle records it `cancelled` at the deletion, and the scan finds it no more."""
+    await profile(conn, "retrieval")
+    uid, srv = await document(conn)
+    request_id = await succeeded(conn, uid, srv)
+    await deleted_by_an_earlier_image(conn, uid)
+    now = datetime.now(UTC)
+
+    if point == "scan":
+        settled = await kp_shown.settle_missed(conn, now)
+    else:
+        _, settled = await status.refresh(conn, [uid])
+    again = await kp_shown.settle_missed(conn, now)
+
+    assert (settled, again) == (1, 0)
+    assert await final(conn, request_id) == ("cancelled", DELETED)
+
+
+async def test_a_request_active_when_an_earlier_image_deleted_its_document_ends_cancelled(conn):
+    """The success case of a request still active at such a deletion: `cancelled`, as the
+    deletion would have recorded it (§5.5)."""
+    await profile(conn, "retrieval")
+    uid, srv = await document(conn)
+    request_id, _ = await request(conn, uid, srv)
+    await deleted_by_an_earlier_image(conn, uid)
+
+    assert await record_outcome(
+        conn, request_id, "succeeded", None, ENDED, candidate(uid, request_id)
+    )
+    assert await final(conn, request_id) == ("cancelled", DELETED)
