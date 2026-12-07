@@ -349,7 +349,9 @@ async def test_settling_is_counted_and_logged_by_where_it_ran(api, conn, caplog)
         await worked(api, "retrieval")
 
     assert {p: finals(p) - n for p, n in before.items()} == {"canonical_end": 1, "recompute": 1}
-    [line] = [r for r in caplog.records if r.getMessage() == "request final"]
+    # By request_id: what ran before may have left the root logger at INFO (test_cli).
+    logged = [r for r in caplog.records if r.getMessage() == "request final"]
+    [line] = [r for r in logged if r.__dict__["correlation"]["request_id"] == request_id]
     assert line.correlation == {  # type: ignore[attr-defined]
         "request_id": request_id, "document_uid": "doc_s1_B", "state": "succeeded",
         "point": "recompute", "rows": {"served": 1},
