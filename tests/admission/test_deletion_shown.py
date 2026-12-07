@@ -478,9 +478,10 @@ async def test_a_delete_once_a_later_generation_expired_is_404_while_the_routes_
     api, conn
 ):
     """§5.8 as written (O2): an earlier generation still `deleting` stays on the routes (§5.6)
-    after a later one, judged, has expired; DELETE is 404, since a later generation exists."""
+    after a later one, judged, has expired; DELETE is 404, since a later generation exists. The
+    earlier deletion goes on, and its delete request stays readable."""
     old = await held(api, conn)
-    await delete(api)
+    earlier = (await delete(api))["request_id"]
     await document(conn, "A", generation=2)
     await delete(api)
     assert await enforce(conn) == {"enforced": 1, "held": 1}
@@ -494,6 +495,9 @@ async def test_a_delete_once_a_later_generation_expired_is_404_while_the_routes_
 
     assert (status["document_uid"], status["readiness"]) == (old, "deleting")
     assert again.status_code == 404, again.text
+    assert (await shown_request(api, earlier))["state"] == "processing"
+    await worked(api, "retrieval")
+    assert await enforce(conn) == {"enforced": 1}
 
 
 async def test_the_cancelled_request_and_the_delete_request_agree(api, conn):
