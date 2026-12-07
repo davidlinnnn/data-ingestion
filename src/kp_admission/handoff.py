@@ -235,8 +235,8 @@ def _raise(r: Record, target: str | None, kind: str, projection: Record, mark: s
     (`redo_seq`, §7.4 `redo_pending`), whatever kind it is offered as; a target of nothing
     ends the mark, and a later target of it is a new write, not the Redo's."""
     update = r["owed_since"] is not None and r["kind"] == "update" and kind != "redo"
-    held = r["target_canonical_revision_id"] is not None
-    reached = held and r["redo_mark"] < projection["redo_number"]
+    targeted = r["target_canonical_revision_id"] is not None
+    reached = targeted and r["redo_mark"] < projection["redo_number"]
     r["seq"] += 1
     if r["target_canonical_revision_id"] != target:  # a row shows only its target's details
         r["stage"] = r["progress"] = None
@@ -337,8 +337,8 @@ async def raise_document(
             (document_uid,),
         )
     ).fetchall()
-    held = {(r["projection"], r["document_uid"], r["resource_id"]): r for r in records}
-    keys = set(held)
+    existing = {(r["projection"], r["document_uid"], r["resource_id"]): r for r in records}
+    keys = set(existing)
     for projection in document["projections"] or []:
         keys.add((projection, document_uid, document["resource_id"]))
     if projections is not None:
@@ -347,7 +347,7 @@ async def raise_document(
     keys = {k for k in keys if not rows[k[0]]["retire_number"]}  # a retired one gets no records
     for key in sorted(keys):
         target = _target(document, key[0], key[2])
-        r = held.get(key)
+        r = existing.get(key)
         if r is None:
             if target is None:
                 continue
@@ -555,13 +555,13 @@ async def take(conn: AsyncConnection, pipeline: Pipeline, limit: int, now: datet
     cursor = await conn.execute("SELECT token_key, restore_applied_at FROM handoff_platform")
     [(key, restored)] = await cursor.fetchall()
     key = bytes(key)
-    held = restored is not None and now < restored + RESTORE_HOLD
+    restoring = restored is not None and now < restored + RESTORE_HOLD
     offers: list[Offer] = []
     offered: list[Record] = []
     expired = 0
     async with conn.transaction():
         row = await projection_row(conn, projection, now)
-        rows = [] if held else await _candidates(conn, row, limit, now)
+        rows = [] if restoring else await _candidates(conn, row, limit, now)
         current = await projection_row(conn, projection, now)  # after the locks: generation rule
         for r in rows:
             expired += _rewrite(r, current, now) + _expire(r, now)
@@ -842,9 +842,8 @@ def _log(
 
 # A record of an earlier generation, or one rewritten by a Reset and not acknowledged since,
 # counts as reset and is possibly held: the rule of `_rewrite`, a change to one is a change to
-# all three. `silent` reads the take clock as handoff_declare._gauges does. Beside the records
-# possibly held (`held`), those whose removal was acknowledged since the Document's deletion: a
-# removal is offered only to a record possibly held (Owed, §7.4), so each was held then or later.
+# all three. `silent` reads the take clock as handoff_declare._gauges does.
+# `removed`: only a record possibly held is offered a removal (§7.4), so it held then or later.
 _HOLDERS = """
 SELECT document_uid, projection, silent, reset, held FROM (
     SELECT r.document_uid, r.projection, r.resource_id,

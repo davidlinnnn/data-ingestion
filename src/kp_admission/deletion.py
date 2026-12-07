@@ -52,17 +52,13 @@ UPDATE request SET state = 'failed', error = %s, terminal_at = now(), updated_at
 WHERE request_id = ANY(%s)
 """
 
-# The generation deleted last, and whether it is visible: not judged, or judged within 30 days
-# (§5.8, §11; terminal_at is the judgment).
-_DELETED = """
-SELECT r.request_id, r.state, r.terminal_at IS NULL OR r.terminal_at > now() - interval '30 days'
+# The generation deleted last, and whether it is still visible (§5.8, §11).
+_DELETED = f"""
+SELECT r.request_id, r.state, {shown.retained("r.terminal_at")}
 FROM document d JOIN request r ON r.request_id = d.delete_request_id
 WHERE d.tenant_id = %s AND d.source_id = %s AND d.document_id = %s
 ORDER BY d.deleted_at DESC LIMIT 1
 """
-# A delete request's rows to come (§5.5): the projections the Source requires, then any other
-# whose record holds the Document now, in name order.
-_RECORD = "UPDATE request SET projections = %s WHERE request_id = %s"
 
 log = logging.getLogger(__name__)
 
@@ -85,21 +81,20 @@ async def delete(
         cursor = await conn.execute(f"SELECT document_uid FROM document WHERE {_LIVE}", params)  # type: ignore[arg-type]
         if (live := await cursor.fetchone()) is None:
             row = await (await conn.execute(_DELETED, params)).fetchone()
-            return _view(row[0], _shown(row[1])) if row and row[2] else None
+            return _view(row[0], shown.deletion_state(row[1])) if row and row[2] else None
         uid, request_id = live[0], f"req_{uuid.uuid4().hex}"
         await conn.execute(_INSERT, (request_id, tenant_id, uid, trace_id))
         await conn.execute(_APPLY, (request_id, uid))
         # Before the raise: a cancelled request keeps its rows as they stand (§5.5).
         await shown.cancel(conn, uid, datetime.now(UTC))
         await handoff.raise_document(conn, uid, datetime.now(UTC))
-        cursor = await conn.execute(
-            "SELECT projections FROM source WHERE tenant_id = %s AND source_id = %s",
-            (tenant_id, source_id),
+        required = await shown.required(conn, tenant_id, source_id)
+        holding = [h["projection"] for h in await handoff.holders(conn, uid, datetime.now(UTC))]
+        names = shown.row_names(required, holding)
+        await conn.execute(  # the names of its rows to come (§5.5)
+            "UPDATE request SET projections = %s WHERE request_id = %s",
+            (Jsonb([{"projection": p} for p in names]), request_id),
         )
-        required = list((await cursor.fetchone() or [[]])[0])
-        holding = {h["projection"] for h in await handoff.holders(conn, uid, datetime.now(UTC))}
-        names = [*required, *sorted(holding - set(required))]
-        await conn.execute(_RECORD, (Jsonb([{"projection": p} for p in names]), request_id))
         ended = [r for (r,) in await (await conn.execute(_UNSTARTED, (uid,))).fetchall()]
         await end_unstarted(conn, ended)
     log.info(
@@ -119,11 +114,6 @@ async def end_unstarted(conn: AsyncConnection, request_ids: list[str]) -> None:
 
 def _view(request_id: str, state: str) -> dict[str, Any]:
     return {"request_id": request_id, "kind": "delete", "state": state}
-
-
-def _shown(stored: str) -> str:
-    """The state a Source is shown of a delete request's stored one (§8)."""
-    return "succeeded" if stored == "enforced" else "processing"
 
 
 async def enforce(conn: AsyncConnection, now: datetime, restore: int) -> Counter[str]:
@@ -167,7 +157,6 @@ async def enforce(conn: AsyncConnection, now: datetime, restore: int) -> Counter
                     " WHERE request_id = %s AND state = 'applied'",
                     (Jsonb(rows), request_id),
                 )
-                # The readiness the judgment makes (§7.4 Readiness changes), at its own time.
                 await conn.execute(
                     "UPDATE document SET readiness = 'deleted', readiness_since = now()"
                     " WHERE document_uid = %s",

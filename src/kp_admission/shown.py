@@ -6,9 +6,9 @@ does the same for delete requests. It imports only handoff, so requests can use 
 
 import logging
 from collections import Counter as Counts
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from datetime import UTC, datetime, timedelta
-from typing import Any, Literal
+from typing import Any, Literal, LiteralString
 
 from prometheus_client import Counter
 from psycopg import AsyncConnection
@@ -21,8 +21,7 @@ from kp_admission import handoff
 PLATFORM_FAILURE = "Processing failed for a platform reason; the platform owner is alerted."
 STALLED = "Not finished within the time limit; the platform owner is alerted."
 ERROR_DOMAIN = "admission.knowledge-platform"
-# A deletion's cleanup target (§8, §11; provisional until #99): DELETION_STALLED after it, and
-# the kp_admission_deletions_unenforced gauge counts from it.
+# The cleanup target of §8 and §11, provisional until #99.
 DELETION_TARGET = timedelta(minutes=10)
 
 final_total = Counter(
@@ -83,6 +82,34 @@ async def requests(
     return shown
 
 
+def retained(terminal_at: LiteralString) -> LiteralString:
+    """SQL: a request or deleted generation still visible (§11) by the column `terminal_at`: not
+    ended, or ended within 30 days. A delete request's terminal_at is its judgment (§8)."""
+    return f"({terminal_at} IS NULL OR {terminal_at} > now() - interval '30 days')"
+
+
+async def required(conn: AsyncConnection, tenant_id: str, source_id: str) -> list[str]:
+    """The Source's required projections, in its Knowledge Profile's order: each counts from the
+    profile change that adds it (§7.1)."""
+    cursor = await conn.execute(
+        "SELECT projections FROM source WHERE tenant_id = %s AND source_id = %s",
+        (tenant_id, source_id),
+    )
+    row = await cursor.fetchone()
+    return list(row[0]) if row else []
+
+
+def deletion_state(stored: str | None) -> Literal["processing", "succeeded"]:
+    """The state a Source is shown of a delete request's stored one: `succeeded` once judged
+    (`enforced`, as every image records it), else `processing` (§8)."""
+    return "succeeded" if stored == "enforced" else "processing"
+
+
+def row_names(first: Sequence[str], others: Iterable[str]) -> list[str]:
+    """A delete request's row names (§5.5): `first` in its order, then the others in name order."""
+    return [*first, *sorted(set(others) - set(first))]
+
+
 async def deletions(
     conn: AsyncConnection, stored: Sequence[Mapping[str, Any]], now: datetime
 ) -> list[dict[str, Any]]:
@@ -94,17 +121,18 @@ async def deletions(
     `terminal_at`, `projections` (the names recorded at the deletion, the rows recorded at the
     judgment) and `deleted_at`. The rows of those not judged are read from the handoff records
     of all of them at once; a judged one shows its recorded rows, which change no more."""
-    open_ = [s["document_uid"] for s in stored if s["state"] != "enforced"]
+    open_ = [s["document_uid"] for s in stored if deletion_state(s["state"]) == "processing"]
     records = await handoff.deletion_records(conn, open_, now) if open_ else {}
     shown = []
     for s in stored:
         names = [p["projection"] for p in s["projections"] or []]
-        if s["state"] == "enforced":  # one an earlier image judged recorded only the names
+        state = deletion_state(s["state"])
+        if state == "succeeded":  # one an earlier image judged recorded only the names
             rows = [{"projection": p, "state": "removed"} for p in names]
-            state, ended = "succeeded", s["terminal_at"]
+            ended = s["terminal_at"]
         else:
             rows = deletion_rows(names, records.get(s["document_uid"], []))
-            state, ended = "processing", None
+            ended = None
         deadline = s["deleted_at"] + DELETION_TARGET
         error = _stalled(deadline, "DELETION_STALLED") if not ended and deadline < now else None
         shown.append({"state": state, "phase": None, "terminal_at": ended, "projections": rows,
@@ -121,8 +149,10 @@ def deletion_rows(
     holding: dict[str, bool] = {}
     for r in records:
         holding[r["projection"]] = holding.get(r["projection"], False) or r["held"]
-    names = [*recorded, *sorted(p for p in holding if p not in recorded)]
-    return [{"projection": p, "state": "waiting" if holding.get(p) else "removed"} for p in names]
+    return [
+        {"projection": p, "state": "waiting" if holding.get(p) else "removed"}
+        for p in row_names(recorded, holding)
+    ]
 
 
 def needs_action(shown: Mapping[str, Any]) -> bool:

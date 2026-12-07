@@ -22,12 +22,12 @@ Readiness = Literal[
 PAGE = 500  # Documents per page of a refresh fan-out
 PURGE_AFTER = timedelta(days=30)  # a deleted Document's custody purge, from its deletion (§11)
 
-_REQUEST = """
+_REQUEST = f"""
 SELECT r.request_id, r.kind, r.state, d.document_id, r.document_uid, r.source_revision_id,
        r.initiator, r.retry_of, r.batch_id, r.created_at, r.updated_at, r.terminal_at, r.error,
        r.trace_id, r.last_report, r.reported_at, o.dispatched_at, r.final_state, r.final_at,
        r.projections, d.deleted_at,
-       coalesce(s.projections, '{}') AS required, v.source_version,
+       coalesce(s.projections, '{{}}') AS required, v.source_version,
        (SELECT n.request_id FROM request n
         WHERE n.document_uid = r.document_uid AND n.source_revision_id = r.source_revision_id
           AND n.kind = 'process' AND n.initiator <> 'platform'
@@ -38,11 +38,10 @@ LEFT JOIN source s ON s.tenant_id = d.tenant_id AND s.source_id = d.source_id
 LEFT JOIN source_revision v ON v.source_revision_id = r.source_revision_id
 LEFT JOIN outbox o ON o.request_id = r.request_id
 WHERE r.request_id = %s AND d.tenant_id = %s AND d.source_id = %s
-  AND CASE WHEN r.kind = 'delete'  -- terminal_at: the judgment, as every image records it
-                THEN r.terminal_at IS NULL OR r.terminal_at > now() - interval '30 days'
+  AND CASE WHEN r.kind = 'delete' THEN {shown.retained("r.terminal_at")}
            WHEN r.final_at IS NOT NULL THEN r.final_at > now() - interval '30 days'
            WHEN r.projections IS NOT NULL THEN true  -- waiting for projections
-           ELSE r.terminal_at IS NULL OR r.terminal_at > now() - interval '30 days' END
+           ELSE {shown.retained("r.terminal_at")} END
 """
 
 
@@ -104,11 +103,8 @@ LEFT JOIN request x ON x.request_id = d.delete_request_id
 WHERE d.tenant_id = %(tenant_id)s AND d.source_id = %(source_id)s AND {tail}
 """
 )
-# Not deleted, or deleted and not judged, or judged within 30 days (§11): the delete request's
-# terminal_at is the judgment, as every image records it (§8).
-_VISIBLE = (
-    "(d.deleted_at IS NULL OR x.terminal_at IS NULL OR x.terminal_at > now() - interval '30 days')"
-)
+# Not deleted, or deleted and still visible (§11).
+_VISIBLE = f"(d.deleted_at IS NULL OR {shown.retained('x.terminal_at')})"
 # The current generation, else the one deleted last among those still visible (§5.6).
 _CURRENT_GENERATION = (
     "d.document_id = %(document_id)s AND "
@@ -197,7 +193,7 @@ async def _one(
     rows = await _rows(conn, _CURRENT_GENERATION, params)
     if not rows:
         return None
-    required = await _required(conn, tenant_id, source_id)
+    required = await shown.required(conn, tenant_id, source_id)
     [view] = await _views(conn, rows, required)
     return rows[0], view, required
 
@@ -260,7 +256,7 @@ async def documents(
             conn, tail + " ORDER BY d.document_id, d.document_uid LIMIT %(limit)s", params
         )
         more, rows = len(rows) > page_size, rows[:page_size]
-        required = await _required(conn, tenant_id, source_id)
+        required = await shown.required(conn, tenant_id, source_id)
         views = await _views(conn, rows, required)
         await _latest(conn, rows, views, required, canonical)
     entries = [
@@ -306,7 +302,7 @@ async def refresh(
             if row is None:
                 continue
             tenant_id, source_id, deleted_at, judged, canonical, latest, stored = row
-            required = await _required(conn, tenant_id, source_id)
+            required = await shown.required(conn, tenant_id, source_id)
             served = (await handoff.served(conn, [uid])).get(uid, {})
             state = _readiness(_deletion(deleted_at, judged), canonical, required, served, latest)
             if state != stored:
@@ -318,17 +314,6 @@ async def refresh(
                 )
             settled += await shown.settle(conn, uid, datetime.now(UTC), point)
     return changed, settled
-
-
-async def _required(conn: AsyncConnection, tenant_id: str, source_id: str) -> list[str]:
-    """The Source's required projections, in its Knowledge Profile's order: each counts from the
-    profile change that adds it (§7.1)."""
-    cursor = await conn.execute(
-        "SELECT projections FROM source WHERE tenant_id = %s AND source_id = %s",
-        (tenant_id, source_id),
-    )
-    row = await cursor.fetchone()
-    return list(row[0]) if row else []
 
 
 async def refresh_source(conn: AsyncConnection, source_id: str) -> None:
@@ -373,7 +358,7 @@ async def refresh_live(conn: AsyncConnection) -> tuple[int, int]:
         differ = []
         for row in rows:
             if (key := (row["tenant_id"], row["source_id"])) not in required:
-                required[key] = await _required(conn, *key)
+                required[key] = await shown.required(conn, *key)
             serving = served.get(row["document_uid"], {})
             canonical = row["current_canonical_revision_id"] is not None
             latest = row["latest_source_revision_id"]
@@ -444,7 +429,7 @@ def _deletion(
     every image records the judgment, else `deleting`."""
     if deleted_at is None:
         return None
-    return "deleted" if state == "enforced" else "deleting"
+    return "deleted" if shown.deletion_state(state) == "succeeded" else "deleting"
 
 
 def _serving(
@@ -479,8 +464,7 @@ def _view(
     latest = row["source_revision_id"]
     deletion = _deletion(row["deleted_at"], row["deletion_state"])
     content = row["current_canonical_revision_id"] is not None
-    # A deletion's since is read from it, not from the stored value: a judgment an earlier image
-    # made stored none, and an earlier image's recompute rewrites the stored one (§13).
+    # Not the stored since: an earlier image's judgment stores none, its recompute another (§13).
     since = {None: row["readiness_since"], "deleting": row["deleted_at"],
              "deleted": row["judged_at"]}[deletion]  # fmt: skip
     view = {
