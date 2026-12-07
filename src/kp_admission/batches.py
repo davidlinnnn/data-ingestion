@@ -35,6 +35,7 @@ from kp_admission.status import refresh
 from kp_admission.storage import ObjectStore, StorageUnavailable, source_key
 
 MAX_ITEMS = 50  # per declaration (§11, provisional)
+MAX_FILES = 1000  # per item, main and attachments (§11, provisional)
 QUOTA_ITEMS, QUOTA_PER_S = 50, 50 / 60  # each Source's bucket and refill (§11, provisional)
 OPEN_FOR = timedelta(hours=24)
 IDEMPOTENCY_FOR = timedelta(hours=24)
@@ -51,6 +52,7 @@ _RFC3339 = re.compile(r"\d{4}-\d{2}-\d{2}[Tt]\d{2}:\d{2}:\d{2}(\.\d+)?([Zz]|[+-]
 
 _MESSAGES = {
     "INVALID_ARGUMENT": "The item is malformed.",
+    "TOO_MANY_FILES": f"The item has more than {MAX_FILES} files.",
     "FILE_TOO_LARGE": "A file is larger than the maximum file size.",
     "UNSUPPORTED_FORMAT": "No Processing Profile version is adopted for the main file's format.",
     "SOURCE_VERSION_REQUIRED": "The Source orders by source_version; the item has none.",
@@ -566,6 +568,8 @@ def _structure(item: DeclaredItem, max_file_size: int) -> str | None:
         or not _valid_metadata(item.metadata)
     ):
         return "INVALID_ARGUMENT"
+    if len(item.files) > MAX_FILES:
+        return "TOO_MANY_FILES"
     if any(f.size > max_file_size for f in item.files):
         return "FILE_TOO_LARGE"
     return None

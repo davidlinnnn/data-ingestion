@@ -16,12 +16,15 @@ from typing import Any
 import httpx
 import psycopg
 import pytest
+from psycopg.types.json import Jsonb
 from psycopg_pool import AsyncConnectionPool
+from temporalio.converter import DataConverter
 
 from kp_admission import adoption, scan
 from kp_admission.api import SourceCredential, app
 from kp_admission.authz import AllowAll
 from kp_admission.batches import Intake, SourceSettings, expire
+from kp_admission.dispatcher import dispatch_due
 from kp_admission.requests import record_outcome
 from kp_admission.storage import FakeObjectStore, source_key
 from tests.admission.authz_fake import FakeAuthorizer
@@ -85,6 +88,19 @@ D = item("D", "1", file("d.xls", "d-1", "application/vnd.ms-excel"))
 
 def fresh(document_id: str) -> dict[str, Any]:
     return item(document_id, "1", file(f"{document_id}.pdf", document_id, PDF))
+
+
+def many(document_id: str, count: int, length: int = 0, media_type: str = PNG) -> dict[str, Any]:
+    """An item of a PDF main and count - 1 attachments, each path padded to `length`."""
+    files = [
+        file(f"{n:04d}.bin".rjust(length, "a"), f"{document_id}-{n}", media_type, "attachment")
+        for n in range(count)
+    ]
+    files[0] |= {"role": "main", "media_type": PDF}
+    return item(document_id, "1", *files)
+
+
+BIG = many("big", 1001)
 
 
 @pytest.fixture
@@ -586,6 +602,62 @@ async def test_storage_that_cannot_answer_is_503_and_the_batch_stays_open(platfo
     assert refused.json()["error"]["details"][0]["reason"] == "UNAVAILABLE"
     assert batch["state"] == "open"
     assert finalized.status_code == 202
+
+
+async def test_an_item_of_more_than_1000_files_is_rejected_alone(platform, api):
+    """#451: the limit counts main and attachments; the item's neighbours are unaffected."""
+    async with api() as hr:
+        mixed = await hr.post("/v1/batches", json={"items": [BIG, many("ok", 1000)]})
+        alone = await hr.post("/v1/batches", json={"items": [BIG]})
+
+    assert mixed.status_code == 201
+    assert [(i["status"], i.get("error", {}).get("reason")) for i in mixed.json()["items"]] == [
+        ("rejected", "TOO_MANY_FILES"),
+        ("declared", None),
+    ]
+    assert alone.status_code == 422
+    assert alone.json()["error"]["details"][0]["reason"] == "ALL_ITEMS_REJECTED"
+    assert alone.json()["items"][0]["error"] == {
+        "reason": "TOO_MANY_FILES",
+        "message": "The item has more than 1000 files.",
+    }
+
+
+async def test_a_resend_of_content_admitted_over_the_file_limit_is_rejected(
+    platform, api, store, conn
+):
+    """§6.4 checks the limit too: a Source Revision of 1,001 files, admitted before the limit,
+    declared again unchanged is rejected, not unchanged or queued."""
+    async with api() as hr:
+        await submit(hr, store, [many("big", 1000)])
+        await conn.execute("UPDATE source_revision SET files = %s", (Jsonb(BIG["files"]),))
+        resent = await hr.post("/v1/batches", json={"items": [BIG]})
+
+    assert resent.status_code == 422
+    assert resent.json()["items"][0]["error"]["reason"] == "TOO_MANY_FILES"
+
+
+async def test_the_start_of_1000_files_with_ascii_paths_at_the_length_limit_is_under_2_mb(
+    platform, api, store, conn
+):
+    """#451: an item of 1,000 files, each with a 1,024-character ASCII path and a 255-character
+    media type, is admitted, and the start input the dispatcher hands to start_workflow, encoded
+    by the client's default data converter, is under Temporal's 2 MB payload limit. The converter
+    escapes non-ASCII characters to 6 bytes or more, so this bound holds for ASCII paths only."""
+    largest = many("big", 1000, 1024, "application/" + "x" * 243)
+    async with api() as hr:
+        _, finalized = await submit(hr, store, [largest])
+    started: list[dict[str, Any]] = []
+
+    async def capture(start_input: dict[str, Any]) -> str:
+        started.append(start_input)
+        return "run_1"
+
+    assert of(finalized.json(), "big")["request_id"]
+    assert await dispatch_due(conn, capture) == 1
+    assert [len(f["path"]) for f in started[0]["files"]] == [1024] * 1000
+    [payload] = await DataConverter.default.encode(started)
+    assert 0 < payload.ByteSize() < 2 * 10**6
 
 
 async def test_malformed_items_are_rejected_one_by_one(platform, api, conn):

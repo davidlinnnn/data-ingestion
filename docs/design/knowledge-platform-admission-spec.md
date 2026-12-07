@@ -1058,8 +1058,9 @@ content.
    lowercase, as the key of §10 uses it), when present exactly one `resources`
    value, a `source_version` string holding a non-negative integer of at most 18
    digits or an RFC 3339 date-time with an offset, valid `metadata` (§11) →
-   `INVALID_ARGUMENT`; every file's `size` within the maximum file size (§11) →
-   `FILE_TOO_LARGE`.
+   `INVALID_ARGUMENT`; at most the maximum number of files, `main` and
+   attachments together (§11) → `TOO_MANY_FILES`; every file's `size` within
+   the maximum file size (§11) → `FILE_TOO_LARGE`.
 2. Main-file format supported: its media type has an adopted Processing Profile
    version (§3; pilot: PDF) → `UNSUPPORTED_FORMAT`.
 3. Under `ordering: source_version`, `source_version` present →
@@ -2329,7 +2330,8 @@ Processing side effects must be safe to repeat (the reconciler may re-dispatch).
 | Intake quota per Source | Token bucket of 50 declared items, refilled at 50 per minute (provisional). A declaration takes one token per item when it commits, and returns those of the items §6.4 answers `unchanged` after a rejection or a failure that is not retryable; with too few it is `429` and `Retry-After` is when there will be enough |
 | `document_id` | 1–256 characters, `[A-Za-z0-9-_.~:]`, case-sensitive |
 | `metadata` | ≤ 50 keys; key 1–64 of `[A-Za-z0-9_.-]`; value ≤ 512 characters; ≤ 8 KB total |
-| Files per item, open batches per Source | Set in I2 configuration, *unmeasured* |
+| Files per item | 1,000, `main` and attachments together (provisional; ruled 2026-12-07, #451) |
+| Open batches per Source | Set in I2 configuration, *unmeasured* |
 | Maximum file size | 50 MB, the PROD requirement ([#88](https://github.com/davidlinnnn/data-ingestion/issues/88#issuecomment-6633160435)); configurable per deployment |
 | Upload | One `PUT` per file (§5.2), accepted until the batch is finalized or expires; a repeated `PUT` changes nothing |
 | Open batch | Expires 24 hours after creation |
@@ -2356,7 +2358,7 @@ Processing side effects must be safe to repeat (the reconciler may re-dispatch).
 | `ALL_ITEMS_REJECTED`, `IDEMPOTENCY_KEY_REUSED`, `DIGEST_MISMATCH`, `MEDIA_TYPE_MISMATCH` | request | 422 |
 | `RATE_LIMITED` | request | 429 |
 | `AUTHZ_UNAVAILABLE`, `ADMISSION_PAUSED`, `UNAVAILABLE` | request | 503 |
-| `INVALID_ARGUMENT`, `FILE_TOO_LARGE`, `UNSUPPORTED_FORMAT`, `SOURCE_VERSION_REQUIRED`, `BINDING_CONFLICT`, `RESOURCE_NOT_FOUND`, `RESOURCE_REQUIRED`, `STALE_SOURCE_VERSION`, `VERSION_CONFLICT` | item, declaration | — |
+| `INVALID_ARGUMENT`, `TOO_MANY_FILES`, `FILE_TOO_LARGE`, `UNSUPPORTED_FORMAT`, `SOURCE_VERSION_REQUIRED`, `BINDING_CONFLICT`, `RESOURCE_NOT_FOUND`, `RESOURCE_REQUIRED`, `STALE_SOURCE_VERSION`, `VERSION_CONFLICT` | item, declaration | — |
 | `INVALID_ARGUMENT`, `DOCUMENT_DELETED`, `STALE_DECLARATION`, `RESOURCE_NOT_FOUND`, `FILES_MISSING`, `UNSUPPORTED_FORMAT`, `STALE_SOURCE_VERSION`, `VERSION_CONFLICT` | item, finalization | — |
 
 `SIZE_MISMATCH`, `LENGTH_REQUIRED`, `DIGEST_MISMATCH`, `MEDIA_TYPE_MISMATCH` and

@@ -419,7 +419,7 @@ curl -X POST https://kp.example/v1/batches \
 | 欄位 | 型別 | 必填 | 說明 |
 |---|---|---|---|
 | `document_id` | 字串 | 是 | Source 自己的文件代號；重送、查詢、刪除都用它。字元限制見第 5.4 節 |
-| `files` | 陣列 | 是 | 這個版本的全部檔案，見下表 |
+| `files` | 陣列 | 是 | 這個版本的全部檔案，見下表；最多 1,000 個（`main` 與附件合計） |
 | `source_version` | 字串 | Source 依版本排序時要（預設） | 內容是整數（最多 18 位），或帶時區的 RFC 3339 時間，例如 `"3"`；一份文件只能用其中一種。寫成 JSON 數字，整個 request 會得到 `400`。比上一版小的會被拒（`STALE_SOURCE_VERSION`）；和上一版相同但內容不同的也會被拒（`VERSION_CONFLICT`），除非上一版被判定無法處理。比上一版大、檔案卻都相同的不會再處理一次：item 是 `unchanged` 或 `queued`，平台把這個版本記成最新版的 `source_version`，之後的排序以它為準。Source 沒有版本號時，請平台把它設成依到達順序，就不用填 |
 | `resources` | 字串的陣列 | 新文件，且 Source 沒有預設 Resource 時要 | 一個已登記的 key，放在陣列裡，只能一個。既有的文件不用填，平台沿用原本的綁定 |
 | `title`、`source_url` | 字串 | 否 | 目錄資訊；送了就取代現值 |
@@ -633,6 +633,7 @@ item 被拒的原因（`error.reason`）。「階段」是它出現在宣告還�
 | `reason` | 階段 | 意思 | 處理 |
 |---|---|---|---|
 | `INVALID_ARGUMENT` | 兩者 | item 的欄位不合規則：`document_id` 的字元或長度、同一個 request 裡重複的 `document_id`、不是恰好一個 `main` 檔、`path` 重複或含 `..`、`sha256` 不是 64 個十六進位字元、`resources` 不是恰好一個、`source_version` 或 `metadata` 的格式；或 `source_version` 的種類（整數、時間）和上一版不同 | 依 `message` 修正 |
+| `TOO_MANY_FILES` | 宣告 | `files` 超過 1,000 個（`main` 與附件合計） | 這一版交不了；減少檔案數再宣告，上限見第 5.4 節 |
 | `FILE_TOO_LARGE` | 宣告 | 有檔案超過單檔上限 | 這個檔案交不了；上限見第 5.4 節 |
 | `UNSUPPORTED_FORMAT` | 兩者 | 主檔的 `media_type` 沒有可用的處理方法；pilot 只收 `application/pdf` | 換成支援的格式 |
 | `SOURCE_VERSION_REQUIRED` | 宣告 | 這個 Source 依版本排序，item 卻沒有 `source_version` | 補上 `source_version` |
@@ -685,6 +686,7 @@ item 被拒的原因（`error.reason`）。「階段」是它出現在宣告還�
 |---|---|---|
 | 每次宣告的 item 數 | 50（暫定） | 規格 §11 |
 | 每個 Source 的進件配額 | token bucket：最多 50 個宣告 item，每分鐘補回 50（暫定） | 規格 §11 |
+| 每個 item 的檔案數 | 1,000（`main` 與附件合計，暫定）；超過的 item 以 `TOO_MANY_FILES` 被拒 | 規格 §11 |
 | 單檔大小上限 | 50 MB，部署可調 | 規格 §11、#88 |
 | 上傳方式 | 每檔一個 `PUT`，單一 request；無分段、無續傳 | 規格 §5.2 |
 | batch 有效期 | 建立後 24 小時 | 規格 §11 |
@@ -1217,6 +1219,7 @@ pilot 的 PostgreSQL 與物件儲存由平台團隊自己部署在公司的叢�
 | 2026-12-07 | #415：讀取端只經 `/handoff/v1/` 與平台交接，`/read/v1/` 只有 Canonical 內容的讀取；已有的資料庫照第 6.9 節第 1 步升級（第 6、6.9、7.3 節） |
 | 2026-12-07 | 使用者裁決：資料庫還原之後 `/read/v1/` 不關，遺失區間的刪除由 Source 重送（第 7.1 節；規格 §5.9；設計結果第 7.2 節） |
 | 2026-12-07 | #355：第 5.2 節寫明 Markdown 用真模型驗證到的大小（1.0 MB，#421）；更大到 5 MB 只用替身的摘要服務跑過 |
+| 2026-12-07 | #451：使用者裁決一個 item 最多 1,000 個檔案（`main` 與附件合計）；超過的 item 在宣告時以新的原因 `TOO_MANY_FILES` 被拒，同一個宣告的其他 item 不受影響，相同內容的重送也檢查。第 5.2 節的 `files`、第 5.3 節的原因表與第 5.4 節更新（規格 §6.1、§11、§12） |
 
 ### 7.3 實作狀態（2026-12-07）
 
