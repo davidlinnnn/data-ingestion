@@ -291,6 +291,12 @@ class Serving(BaseModel):
     source_version: str | None
 
 
+class ShownError(ErrorBlock, extra="allow"):
+    """An error block as the request route shows it (§5.5); a workflow's may carry more fields."""
+
+    metadata: dict[str, Any] = {}
+
+
 class Latest(BaseModel):
     """The latest Source Revision's newest request that is not a platform refresh, as
     GET /v1/requests/{request_id} shows it (§5.5)."""
@@ -299,7 +305,7 @@ class Latest(BaseModel):
     request_id: str
     state: Literal["queued", "processing", "succeeded", "failed", "cancelled"]
     phase: Literal["canonical", "projections"] | None
-    error: ErrorBlock | None
+    error: ShownError | None
 
 
 class DocumentStatus(BaseModel):
