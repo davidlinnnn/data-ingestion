@@ -24,6 +24,11 @@ pod's termination grace period); 1 when the Reset is refused or the platform is 
 missing or malformed setting, or a store that still holds the old protocol's tables (`build`,
 `reader`): drop that database and start on an empty one. Its Deployment may use `RollingUpdate`.
 
+Rolling out #443 (the entry's `title`, `source_url` and `metadata`): this process adds the columns
+at its start. Entries written before keep the three NULL until that Document's next write or a
+Reset; a puller of the earlier build still running writes rows without them; a query pod that
+starts before its puller on a store without the columns answers `503` until the puller has run.
+
 Metrics, for alerts (CODING_STANDARDS § Logs and metrics): `kp_projection_failures_total{step,
 reason}`, steps `take`, `mark`, `store`, `content`, `fields` (the title, source_url and metadata
 read), `confirm`, `write` (`WRITE_WINDOW_PASSED` when the store write could not land in time)

@@ -277,48 +277,83 @@ def fields_reads(platform: Platform, uid: str) -> int:
     return sum(1 for r in platform.sent if r.url.path == f"/read/v1/documents/{uid}")
 
 
-async def held_after_a_reset(
-    conn, platform, reader, monkeypatch, change: str
-) -> tuple[str, list[str]]:
-    """A written, `change` applied to its row alone (§6.5, no offer), then a Reset: the `bulk`
-    offer of the revision the store holds. Its uid and the statements the puller then wrote."""
+async def held_after_a_reset(conn, platform, reader, change: str, first: str = "") -> str:
+    """A, its row set by `first` before its write, `change` applied to its row alone (§6.5, no
+    offer), then a Reset: the `bulk` offer of the revision the store holds."""
     uid, _, _ = await published(conn, platform, "A", ["Rules for trips."])
+    for update in (first, "settle", change, "reset"):
+        if update == "settle":
+            await settle(reader)
+        elif update == "reset":
+            await reader.start(1)
+        elif update:
+            await conn.execute(f"UPDATE document SET {update} WHERE document_uid = %s", (uid,))
     await settle(reader)
-    statements: list[str] = []
-    within = reader._within
+    return uid
 
-    async def spied(confirmed, statement: str, params: tuple) -> bool:
-        statements.append(statement)
-        return await within(confirmed, statement, params)
 
-    monkeypatch.setattr(reader, "_within", spied)
-    if change:
-        await conn.execute(f"UPDATE document SET {change} WHERE document_uid = %s", (uid,))
-    await reader.start(1)
-    await settle(reader)
-    return uid, statements
+async def entry_version(store) -> str | None:
+    """The entry row's xmin, which any write of the row changes; None before the row."""
+    async with store.connection() as own:
+        row = await (await own.execute("SELECT xmin::text FROM entry")).fetchone()
+    return row and row[0]
 
 
 async def test_a_held_revision_with_the_same_fields_is_acknowledged_with_no_write(
-    conn, platform, reader, client, monkeypatch
+    conn, platform, reader, client
 ):
-    uid, statements = await held_after_a_reset(conn, platform, reader, monkeypatch, "")
+    at_confirm: list[str | None] = []
+
+    async def look(request: httpx.Request) -> None:  # after the offered revision is marked
+        if request.url.path == "/handoff/v1/confirmations":
+            at_confirm.append(await entry_version(reader.store))
+
+    platform.hooks.append(look)
+    uid = await held_after_a_reset(conn, platform, reader, "")
     [hit] = (await search(client, "trips")).json()["results"]
     assert (hit["title"], hit["metadata"]) == ("Travel", {"km": "HR"})
     assert (platform.reads("crv_a1"), fields_reads(platform, uid)) == (1, 2)
-    assert statements == []
+    assert await entry_version(reader.store) == at_confirm[-1]  # no write after the confirm
     assert len(platform.reports("done")) == 2 and platform.reports("failed") == []
 
 
 async def test_a_held_revision_whose_fields_changed_writes_them_without_its_content(
-    conn, platform, reader, client, monkeypatch
+    conn, platform, reader, client
 ):
-    change = "title = 'Trips', metadata = '{}'"
-    uid, statements = await held_after_a_reset(conn, platform, reader, monkeypatch, change)
+    uid = await held_after_a_reset(conn, platform, reader, "title = 'Trips', metadata = '{}'")
     [hit] = (await search(client, "trips")).json()["results"]
     assert (hit["title"], hit["metadata"], hit["canonical_revision_id"]) == ("Trips", {}, "crv_a1")
     assert (platform.reads("crv_a1"), fields_reads(platform, uid)) == (1, 2)
-    assert statements == [projection.UPDATE_FIELDS]
+
+
+@pytest.mark.parametrize(
+    ("first", "then"),
+    [("1", "true"), ("1", "1.0"), ("0", "false"), ("1", "2")],  # the last: a change any == sees
+)
+async def test_a_metadata_value_of_another_json_type_is_a_change(
+    conn, platform, reader, client, first, then
+):
+    await held_after_a_reset(
+        conn,
+        platform,
+        reader,
+        f"metadata = '{{\"n\": {then}}}'",
+        f"metadata = '{{\"n\": {first}}}'",
+    )
+    [hit] = (await search(client, "trips")).json()["results"]
+    assert json.dumps(hit["metadata"]) == f'{{"n": {then}}}'
+
+
+async def test_a_query_on_a_store_without_the_fields_columns_answers_503(
+    conn, platform, reader, client
+):
+    """The query role never applies the schema: before its puller has run, it cannot read."""
+    await written(conn, platform, reader, "A", "hr-all", ["Rules for trips."])
+    async with reader.store.connection() as own:
+        await own.execute(
+            "ALTER TABLE entry DROP COLUMN title, DROP COLUMN source_url, DROP COLUMN metadata"
+        )
+    assert (await search(client, "trips")).status_code == 503
 
 
 async def test_a_failed_fields_read_is_reported_with_its_own_reason(conn, platform, reader):

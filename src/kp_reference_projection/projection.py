@@ -48,7 +48,16 @@ from psycopg.types.json import Jsonb
 from psycopg_pool import AsyncConnectionPool
 
 from kp_sdk import PlatformError
-from kp_sdk.handoff import Answer, Confirmation, Declared, Handoff, Kind, Refused, Work
+from kp_sdk.handoff import (
+    Answer,
+    Confirmation,
+    Declared,
+    DocumentFields,
+    Handoff,
+    Kind,
+    Refused,
+    Work,
+)
 
 log = logging.getLogger(__name__)
 
@@ -165,7 +174,6 @@ class Projection:
                 entry = await asyncio.to_thread(_entry, served.body, created_at)  # megabytes
             step = "fields"
             fields = await self.handoff.document_fields(work.uid)
-            values = (fields.title, fields.source_url, fields.metadata)
             step = "confirm"
             [confirmed] = await self.handoff.confirm([work])
             if confirmed.answer is not Answer.WRITE:
@@ -173,10 +181,11 @@ class Projection:
                 return
             step = "write"
             if entry is not None:
-                landed = await self._put(work, entry, values, confirmed)
+                landed = await self._put(work, entry, fields, confirmed)
             else:  # it holds the revision: the fields alone, when they changed (#443)
-                row = (*values[:2], _jsonb(values[2]), work.uid, work.resource_id)
-                landed = held == values or await self._within(confirmed, UPDATE_FIELDS, row)
+                row = (fields.title, fields.source_url, _jsonb(fields.metadata), work.uid,
+                       work.resource_id)  # fmt: skip
+                landed = _same(held, fields) or await self._within(confirmed, UPDATE_FIELDS, row)
         except Exception as error:
             await self._failed(work, step, error)
             return
@@ -200,11 +209,13 @@ class Projection:
             return
         await self._report(work, cleared)
 
-    async def _put(self, work: Work, entry: Entry, values: tuple, confirmed: Confirmation) -> bool:
-        title, source_url, metadata = values
+    async def _put(
+        self, work: Work, entry: Entry, fields: DocumentFields, confirmed: Confirmation
+    ) -> bool:
         row = (work.uid, work.resource_id, entry.source_revision_id, work.canonical_revision_id,
                entry.created_at, entry.markdown, entry.cited, Jsonb(entry.tables),
-               work.canonical_revision_id, title, source_url, _jsonb(metadata))  # fmt: skip
+               work.canonical_revision_id, fields.title, fields.source_url,
+               _jsonb(fields.metadata))  # fmt: skip
         return await self._within(confirmed, UPSERT, row)
 
     async def _within(self, confirmed: Confirmation, statement: str, params: tuple) -> bool:
@@ -270,6 +281,12 @@ class Projection:
 
 def _jsonb(value: dict[str, Any] | None) -> Jsonb | None:
     return None if value is None else Jsonb(value)
+
+
+def _same(held: tuple, fields: DocumentFields) -> bool:
+    """As JSON text, so that 1, 1.0 and true differ as they do in the Source's metadata."""
+    now = (fields.title, fields.source_url, fields.metadata)
+    return json.dumps(held, sort_keys=True) == json.dumps(now, sort_keys=True)
 
 
 def _refused(refused: list[Refused]) -> bool:
