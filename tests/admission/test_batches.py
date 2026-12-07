@@ -821,6 +821,21 @@ async def test_metadata_numbers_read_back_as_the_specification_says(platform, ap
     assert as_sent(entry["metadata"]) == as_sent(read_back)
 
 
+async def test_a_large_decimal_read_back_is_rejected_when_sent_back_as_read(platform, api, store):
+    """§6.5: 1e22 reads back as an integer longer than 64 bits; sent back as read, the item is
+    rejected, sent as first written (with its exponent) it is accepted."""
+    async with api() as hr:
+        declared = await declare_raw(hr, [A | {"metadata": "@raw"}], '{"x": 1e22}')
+        upload(store, declared.json(), [A])
+        await hr.post(f"/v1/batches/{declared.json()['batch_id']}/finalize")
+        read = (await hr.get("/v1/documents/A")).json()["metadata"]
+        items = [fresh("read") | {"metadata": read}, fresh("written") | {"metadata": "@raw"}]
+        sent_back = await declare_raw(hr, items, '{"x": 1e22}')
+
+    assert read == {"x": 10**22}
+    assert reasons_of(sent_back.json()) == ["INVALID_ARGUMENT", None]
+
+
 async def test_a_metadata_integer_beyond_64_bits_rejects_its_item(platform, api):
     """§11 (ruled 2026-12-07): an integer fits a signed 64-bit integer, at any depth."""
     items = [
