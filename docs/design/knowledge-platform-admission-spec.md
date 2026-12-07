@@ -73,7 +73,7 @@ Logical records; the physical schema is I1's.
 | Record | Key fields | Notes |
 |---|---|---|
 | `batch` | `batch_id`, `source_id`, `state` (`open`, `finalized`, `expired`), `created_at`, `expires_at`, `finalized_at`, `cleaned_at` (its upload cleanup done, §6.2) | The history of one submission |
-| `batch_item` | `batch_id`, `index`, `document_id`, `document_uid`, `status`, `request_id`, `source_revision_id`, `error`, the item as declared (files with lowercase `sha256`, catalog fields, the Resource's full identifier, whether the document is new, and each carried-over file's `custody_ref`; an item rejected for a value `text` or `jsonb` cannot hold is recorded without the fields that hold one, #455), the placement decisions at declaration and at finalization (`decision_id`, `evaluated_at`, a deny's `reason`) | §5.1 statuses. A file to upload is one not carried over |
+| `batch_item` | `batch_id`, `index`, `document_id`, `document_uid`, `status`, `request_id`, `source_revision_id`, `error`, the item as declared (files with lowercase `sha256`, catalog fields, the Resource's full identifier, whether the document is new, and each carried-over file's `custody_ref`; an item rejected for a value `text` or `jsonb` cannot hold is recorded without the fields that hold one, and one rejected for its `metadata` for any reason without its `metadata`, #455), the placement decisions at declaration and at finalization (`decision_id`, `evaluated_at`, a deny's `reason`) | §5.1 statuses. A file to upload is one not carried over |
 | `document` | `document_uid`, `source_id`, `document_id`, `resource_id`, `title`, `source_url`, `metadata`, `deleted_at`, `delete_request_id`, `latest_source_revision_id`, `created_at`, the current Canonical Revision (`current_source_revision_id`, `current_canonical_revision_id`; the two values selection compares, `current_source_revision_sequence` and `current_adoption_sequence`; and `current_adopted_version`, the version that made it), `acceptance_version` | Unique (`source_id`, `document_id`) among documents not deleted. The latest Source Revision of §6.3 and §6.4 is the one finalization created last. The current Canonical Revision is Canonical Acceptance's (below) |
 | `source_revision` | `source_revision_id`, `document_uid`, `source_version`, `sequence` (1, 2, … per document in finalization order, unique per document), `files` (`path` → `custody_ref` (§10), `sha256`, `size`, `media_type`, `role`), `outcome` (`pending`, `accepted`, `rejected`, `failed`), `created_at` (when finalization created it; §6.4 leaves it, §5.9) | One per change of content from the latest Source Revision (§6.3). Under `ordering: source_version`, its `source_version` is the highest submitted while it is the latest (§6.4) |
 | `request` | `request_id`, `kind` (`process`, `delete`), `document_uid`, `source_revision_id`, `state`, `initiator` (`source`, `operator`, `platform`), `retry_of`, `batch_id`, `priority`, `adopted_version`, `adoption_sequence`, `trace_id`, timestamps, `error`, `attempt_id` (the current attempt, §7.3), `last_report` and `reported_at` (the current attempt's last report taken, and when); from ADR-0017, not built: `final_state` and `final_at` (the state a Source is shown once it is final, and when: the response's `state` and `terminal_at`), and `projections` (the required projections, recorded when canonical processing succeeds, or for a `delete` request when the deletion is recorded; their rows as recorded when the request becomes final) (§5.5) | `request_id` equals the Temporal workflow ID. `state` and the stored `terminal_at` keep their meaning: the state canonical processing left and when it ended, which the scan's intervals read (§9). What a Source is shown derives from them (§5.5) |
@@ -357,7 +357,9 @@ Header `Idempotency-Key` (optional, recommended; at most 255 characters). A
 repeat with the same key and body within 24 hours returns the stored response;
 one with another body is `422 IDEMPOTENCY_KEY_REUSED`. A repeat that arrives
 while the first is in progress returns the first's response once it commits;
-until then it may get a `429` or `503` to retry. Body:
+until then it may get a `429` or `503` to retry. Since #455 a body whose
+`metadata` holds `NaN` or `Infinity`, never valid, counts as another body than
+the same text sent before #455 was deployed. Body:
 
 ```json
 {
@@ -388,7 +390,8 @@ the item holding U+0000 or a lone surrogate, rejects the item with
 `INVALID_ARGUMENT` (§6.1 rule 1). A lone surrogate in a file's `path` or
 `media_type` fails the whole request with `400` instead: their length check
 comes before the item rules. An item rejected for a `document_id` holding either
-is answered and recorded with `document_id` `""`; the Source tells it by `index`.
+is answered and recorded with `document_id` `""`; the Source matches it to its
+item by `index`.
 `uploaded_by` is optional: the identity of the person who submitted the
 document, as the Source asserts it. It is recorded with the item and is neither
 used for authorization nor proof that the person acted (Q3.8).
