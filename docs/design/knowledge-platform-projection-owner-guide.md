@@ -955,7 +955,7 @@ lost），所以連線中斷、`429` 與 `5xx` 由 client 重送；仍被拒的�
 |---|---|---|
 | `take(limit)` | 拿現在欠著的文件，最多 `limit` 份；移除先、日常更新次、大量工作最後（C5）。每份是一個 `Work`：`uid`、`resource_id`、`kind`、要寫的 `canonical_revision_id`（移除時是 `None`）。`kind` 是 `removal`、`update`、`redo`（宣告的 Redo）或 `bulk`（Reset 之後重交的寫入、新加入的 projection 的補齊、平台自己開的 request 產生的新版本；取代撤回版本的修訂是 `update`）。一次拿多少由你決定，1 到 1000（§7.4 Offers）；範例的做法是 `per_document.py` 一次 20 份、`per_resource.py` 50 份。拿到的每一份都在等：`wait_s` 是「How long an offer of a revision waits for a report before the record is offered again」（§7.4 Identity and registration），移除是 `removal_wait_s`，比較短，而且排在最前面。所以一次拿的份數要在這段時間裡回報得完，或送 `working`。空的答案表示現在沒有欠的；多久再拉由你決定（§7.4 Offers「The owner pulls again when it wants more」），reference projection 空的答案之後停 1 秒；有欠的工作而 15 分鐘沒有 `take` 時，平台發警示 | `take`：`POST /handoff/v1/offers` |
 | `content()`、`artifact()` | 讀那一版的 Canonical content 與產物，用的是規格 §5.9 的兩個讀取 | `GET /read/v1/documents/...` |
-| `document_fields(uid)` | 讀文件現在的 `title`、`source_url` 與 Source Metadata，回傳 `DocumentFields`，Source 沒給的是 `None`，Source 清掉的 `metadata` 是 `{}`；`metadata` 是規格 §6.5 的儲存形式。`DocumentFields` 的 `repr`、`str` 與 f-string 不印出值，但 `dataclasses.asdict()`、`vars()` 與讀欄位都拿得到值：這個型別擋不住呼叫端把欄位寫進 log。`Work` 不帶它們，只改它們的變更也不交付（a22），所以在寫入那份文件的 activity 裡讀（下面〈workflow 只傳識別，資料在 activity 裡讀〉）。文件已刪除時丟 `PlatformError` `410` `DOCUMENT_DELETED`，不存在時 `404` `DOCUMENT_NOT_FOUND` | `GET /read/v1/documents/{document_uid}` |
+| `document_fields(uid)` | 讀文件現在的 `title`、`source_url` 與 Source Metadata，回傳 `DocumentFields`，Source 沒給的是 `None`，Source 清掉的 `metadata` 是 `{}`；`metadata` 是規格 §6.5 的儲存形式。`DocumentFields` 的 `repr`、`str` 與 f-string 不印出值，但 `dataclasses.asdict()`、`vars()` 與讀欄位都拿得到值：這個型別擋不住呼叫端把欄位寫進 log，也擋不住 Temporal 的 data converter：當作參數或回傳值傳出去，三個值照樣進 history。`Work` 不帶它們，只改它們的變更也不交付（a22），所以在寫入那份文件的 activity 裡讀（下面〈workflow 只傳識別，資料在 activity 裡讀〉）。文件已刪除時丟 `PlatformError` `410` `DOCUMENT_DELETED`，不存在時 `404` `DOCUMENT_NOT_FOUND` | `GET /read/v1/documents/{document_uid}` |
 | `confirm(works)` | **每次**寫入自己的儲存之前問平台，移除也一樣，儲存已經有那一版時也一樣。逐份回一個 `Confirmation`：`answer` 是 `Answer.WRITE`（現在寫）、`Answer.DONE`（已經 ack，丟掉工作，不回報）或 `Answer.DISCARD`（丟掉工作，不回報；還欠著的話平台會再交）；`time_left()` 是寫入還剩幾秒，一律在寫入時讀，見下面〈寫入的期限〉。平台回答時已經沒有時間的 `write` 回成 `DISCARD`；`WRITE` 到寫入時仍可能沒有時間 | `confirm`：`POST /handoff/v1/confirmations` |
 | `done(works)` | 寫好了（發布出去的內容已經反映它），或移除完成。這就是 ack（B4）。只在同一份 `Work` 的 `confirm` 回 `write` 之後送 | `report`，`outcome` 為 `done` |
 | `skipped(works, reason, cause)` | 刻意不寫這一版；也是 ack。移除不能 `skipped` | `report`，`outcome` 為 `skipped` |
@@ -1112,7 +1112,8 @@ owner abandons the write」。`Confirmation.time_left()` 在呼叫的當下算�
    放棄並回報 `failed`；這個期限由儲存自己執行（上面〈寫入的期限〉）。
 2. **重複交付時不做昂貴的工作。** 同一版再交給你、而且 `kind` 不是 `redo` 時，讀一次自己的儲存，確認
    已經有那一版，然後**照樣先 `confirm`、得到 `write` 再 `done`**（下面〈先 `confirm` 再 `done`〉）。
-   `per_document.py` 這時另外讀一次 `document_fields()`，值變了就在那次 `write` 裡只寫它們（下面〈一份文件一筆〉）。
+   `per_document.py` 這時另外讀一次 `document_fields()`，值變了就在那次 `write` 裡只寫它們（下面〈一份文件一筆〉）；
+   這一步是本文的建議，不是規格的要求。
 3. **移除要清掉手上每一份資料**，包括你為了切換或退回保留的那幾份（C0），而且只清移除所指的
    Resource 底下那一份：同一份文件在別的 Resource 下的留著。
 4. **等待時限要涵蓋湊批的時間**，加上生成的時間；涵蓋不了就定期回報 `working`（D3、B5）。涵蓋得了就不用送：
@@ -1132,7 +1133,9 @@ owner abandons the write」。`Confirmation.time_left()` 在呼叫的當下算�
    WARNING log，紀錄仍然欠著、會再交，所以兩個範例不讀這個回傳值；看 log 就夠了，它一再出現表示程式有錯。
 10. **`document_fields()` 讀到的 `title`、`source_url` 與 Source Metadata 只給可以讀那份文件內容的讀者看**，
     移除時和那份文件的資料一起清掉，不進 workflow history、log、metric 與 trace（§7.4 The owner's
-    obligations）。
+    obligations）。本文另外建議：回報的 `reason` 用代碼，錯誤訊息也不引用這三個值，因為平台把回報的錯誤
+    區塊存在那筆 handoff 紀錄上（`last_error`），Source 看得到它（#332 之後），平台的 log 也記下 `reason`。
+    `HandoffClient` 送出的 `message` 就是 `reason`。
 
 ### 團隊的兩個宣告
 
@@ -1168,7 +1171,7 @@ owner abandons the write」。`Confirmation.time_left()` 在呼叫的當下算�
 - **而且記得比 workflow 久。** 「Retention Period is the duration for which the Temporal Service stores data
   associated with closed Workflow Executions on a Namespace in the Persistence store.」
   （[Temporal：Retention Period](https://docs.temporal.io/temporal-service/temporal-server#retention-period)）。
-  所以 workflow 結束之後 history 還在，文件刪除之後也還在，移除清不到它；能讀這個 namespace 的人（Web UI、
+  所以 workflow 結束之後 history 還在，文件刪除之後也還在，你的移除流程清不到它；能讀這個 namespace 的人（Web UI、
   CLI）都讀得到它。
 - **規格的義務。** 其中三個值有明文的義務：「A Document's catalog fields and Source Metadata, read through
   §5.9, are shown only to a reader who may read the Document's content, are cleared with it on a removal, and
@@ -1185,15 +1188,25 @@ memo、search attribute 與 heartbeat 的 details 也都不放這些值。search
 Payload Codec.」「Do not include sensitive data, secrets, or personally identifiable information (PII) in
 Search Attribute names or values.」（[Temporal：Search Attribute](https://docs.temporal.io/search-attribute)）。
 heartbeat 的 details 會跟著逾時的失敗回到 workflow：這是 SDK 的行為，`temporalio` 的 `TimeoutError` 帶著
-`last_heartbeat_details`。Payload Codec 不免除這個義務：history 裡仍有這些值，只是加密了，search attribute
-連加密都沒有。
+`last_heartbeat_details`。Payload Codec 不免除這個義務：history 的 payload 裡仍有這些值，只是加密了；失敗的
+訊息與 stack trace 預設不經過 codec；search attribute 連加密都沒有。
 
 activity 的失敗也記在 history 裡，連同例外的訊息與 stack trace，temporalio 也把它寫進 log。所以 activity
 丟出的例外不能帶這三個值（規格的義務），也不該帶內容（本文的建議）；在 `except` 裡丟出的例外一律加
 `from None`，因為 temporalio 的 failure converter 把沒有明寫的 context 也當作 cause 記下。`per_document.py`
 的做法：`read_platform` 把 `PlatformError` 換成只帶狀態碼與原因碼的 `ApplicationError`，其他例外（儲存、
 `embed`、讀取的其他失敗）經過 `without_message` 只留類別名稱，出錯的位置只記在自己的 log 裡（下面〈一份文件
-一筆〉）。`per_resource.py` 還沒照這個建議做：`render`、`summarize` 與 `publish` 的例外照原樣帶著訊息出去。
+一筆〉）。`per_resource.py` 還沒照這個建議做：`render`、`summarize`、`wiki.held`、`wiki.publish` 與
+`wiki.remove` 的例外照原樣帶著訊息出去，#459（「`per_resource` 範例：例外不把內容帶進 workflow 歷史」）會修正。
+不用 Temporal 也一樣：跑 owner 這一步的東西（Temporal，或一個單純的 asyncio 迴圈）都會把漏出去的例外的訊息記在
+某處（history、那個迴圈的 log），所以例外同樣只帶類別名稱，位置記在自己的 log。
+
+SDK 的其他呼叫（`take`、`confirm`、`done`、`failed`、`skipped`）丟的 `PlatformError` 帶的是平台固定的訊息與
+`trace_id`，不帶文件的任何值；範例只包住讀取，因為會引用值的是 owner 自己的程式與儲存的 driver。trace：
+`temporalio` 1.34.0 的 OpenTelemetry interceptor（`temporalio.contrib.opentelemetry`）給每次 activity 執行一個
+span，名稱是 `RunActivity:` 加上 activity 的型別，屬性只有 workflow ID、run ID 與 activity ID，不記參數也不記
+回傳值；activity 丟出例外時，它把 span 的狀態描述設成例外的類別名稱加訊息，所以上面的例外規則也讓 trace 不帶
+這些值。你自己加在 span 上的屬性在義務之內。
 
 ### 一份文件一筆
 
@@ -1201,8 +1214,8 @@ activity 的失敗也記在 history 裡，連同例外的訊息與 stack trace�
 一個 activity；Temporal 的重試是第一層，平台的再交是後備（B4）。寫入在同一個 activity 裡讀內容與
 `document_fields()`，`title` 與 `source_url` 跟著 entry 存。儲存已經有那一版時讀一次儲存與一次
 `document_fields()`、不讀內容也不重做 `embed`，照樣先 `confirm`：兩個值沒變就 `done`，變了就在 window
-裡只寫它們（`refresh`）。這一步是本文的建議，不是規格的要求：只改這兩個值的變更不交付（a22），Reset
-之後的 `bulk` 這類再交是讓它們跟上的一個時機。
+裡只寫它們（`refresh`）。這一步是本文的建議，不是規格的要求：只改這兩個值的變更不交付（a22），再交時
+（例如 Reset 之後的 `bulk`）順便讓它們跟上；不為這件事宣告 Reset 或 Redo。
 
 ```python
         revision = work.canonical_revision_id
@@ -1426,7 +1439,7 @@ def platform(clock: Clock) -> FakePlatform:
 | 5 | 已刪除的版本照樣讀得到內容；不存在的版本丟 `PlatformError(503, "CONTENT_MISSING")` | 已刪除的版本 `410`，不存在的 `404`（§5.9）。內容遺失（`503` `CONTENT_MISSING`）的那條路用 `lose()` 在 fake 上跑得到；`410` 與 `404` 的跑不到 |
 | 6 | `delete()` 之後 `document_fields()` 一律丟 `410` `DOCUMENT_DELETED`，`delete()` 代表的是 Knowledge Profile 不再指名這個 projection 時也一樣 | Knowledge Profile 不再指名這個 projection 時文件沒有被刪除，§5.9 的讀取照樣回 `200` |
 | 7 | `title`、`source_url`、`metadata` 不做 §11 的檢查（長度、層數、整數的範圍都不看），`metadata` 照給的樣子保存：key 的順序保留，數字不改，`1e22` 與 `-0.0` 照原樣是 float | 宣告時照 §11 檢查；讀回的是 §6.5 的儲存形式：key 的順序不保留，小數讀回最接近的 double，大小在 `1e16` 以上的小數寫成整數（`1e22` 讀回 `10000000000000000000000`），`-0.0` 讀回 `0.0` |
-| 8 | 空的 `uid` 或帶 `/` 的 `uid`：`document_fields()` 丟 `PlatformError(404, "DOCUMENT_NOT_FOUND")` | 路由對不上，api 回 `404`，沒有 reason，`HandoffClient` 丟的 `PlatformError` 的 `reason` 是 `UNKNOWN` |
+| 8 | 空的 `uid` 或帶 `/` 的 `uid`：`document_fields()` 丟 `PlatformError(404, "DOCUMENT_NOT_FOUND")` | 多半對不上路由，api 回 `404`、沒有 reason（`UNKNOWN`）；形如 `x/revisions/y` 的會走到內容讀取 |
 | 9 | 帶 U+0000 的 `uid`：`404` `DOCUMENT_NOT_FOUND` | 今天 api 回 `500`（#458） |
 | 10 | `delete()` 之後對同一個 `uid` 再 `publish()`，三個值從空的開始，讀取又回 `200` | Source 刪除之後再宣告同一個 `document_id`，文件得到新的 `document_uid`；舊的 `document_uid` 一直回 `410` |
 | 11 | `document_fields()` 只回 `200`、`404`、`410` | 資料庫不回答時 `503` `UNAVAILABLE`；文件已經 finalize、還沒有被接受的版本時，這個讀取回 `200`（內容讀取在這時回 `404` `REVISION_NOT_FOUND`） |

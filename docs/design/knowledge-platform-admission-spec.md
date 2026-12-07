@@ -1066,9 +1066,9 @@ returns `{"title", "source_url", "metadata"}` as they are now, each `null`
 where the Source set none, `Content-Type: application/json`; `metadata` is `{}`
 once the Source cleared it (§6.5). `metadata` is in the stored form that
 `GET /v1/documents/{document_id}` returns (§6.5). An offer carries identifiers
-only (§7.4 Offers). An owner that keeps them reads them through
-`GET /read/v1/documents/{document_uid}` (§5.9) when it writes the Document.
-Nothing offers a change of only these, so its store has the new values at its
+only (§7.4 Offers). An owner that keeps a Document's catalog fields and Source
+Metadata reads them through `GET /read/v1/documents/{document_uid}` (§5.9)
+when it writes the Document. Nothing offers a change of only these, so its store has the new values at its
 next write offer of that Document, which may never come (#443, a known limit).
 The registered service identities read it as they read content, and a call
 without one gets `401`. Its values are in no log line and no metric; the call counts in
@@ -1739,9 +1739,9 @@ confirmation computes the target from the current state in its own
 transaction (Confirmations, below). That meets #406's sixth condition from the
 records alone. *Decided here.* A change that leaves
 every target as it is, such as a change of `title`, `source_url` or Source
-Metadata, raises nothing and is offered to no projection. An owner that keeps
-them reads them through `GET /read/v1/documents/{document_uid}` (§5.9) when it
-writes the Document. Nothing offers a change of only these, so its store has
+Metadata, raises nothing and is offered to no projection. An owner that keeps a
+Document's catalog fields and Source Metadata reads them through
+`GET /read/v1/documents/{document_uid}` (§5.9) when it writes the Document. Nothing offers a change of only these, so its store has
 the new values at its next write offer of that Document, which may never come
 (#443, a known limit).
 
