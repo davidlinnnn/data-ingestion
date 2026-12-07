@@ -16,7 +16,6 @@ from kp_canonicalization.methods import markdown_mapping as mapping
 from kp_canonicalization.methods import markdown_parse
 from kp_canonicalization.ports.object_store import DictObjectStore
 from kp_canonicalization.stages import ProcessingFailure
-from kp_canonicalization.stages.markdown import URL
 from tests.stages.test_markdown import (
     md_runtime,  # noqa: F401  a fixture
     start_input,
@@ -63,7 +62,7 @@ def processed(main: bytes, attachments: dict[str, bytes]) -> tuple[dict, dict, D
         if block["kind"] != "picture":
             continue
         line = block["locators"][0]["line_start"]
-        if URL.match(block["source_target"]):
+        if markdown_parse.URL.match(block["source_target"]):
             lines["REMOTE_IMAGE_NOT_CAPTURED"].append(line)
             continue
         path = unquote(block["source_target"])

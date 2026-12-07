@@ -16,7 +16,7 @@ from pathlib import Path
 
 from kp_canonicalization.methods import document_summary as ds
 from kp_canonicalization.methods import markdown_parse
-from kp_canonicalization.stages.markdown import summary_document
+from kp_canonicalization.methods.markdown_parse import summary_document
 from tests.summary import answer, asking
 
 REPO = Path(__file__).parents[3]

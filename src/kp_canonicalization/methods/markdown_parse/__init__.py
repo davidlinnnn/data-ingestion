@@ -1,7 +1,14 @@
-"""markdown-parse: the parse method of the Markdown Processing Profile (#345). A pure function
-from the request's `main` file to the parsed document; no inventory item, no I/O. Its parser is
-markdown-it-py 4.3.0 (`commonmark` preset, `table` rule) with mdit-py-plugins 0.7.0's front
-matter, as the Markdown profile design §2 fixes; the profile names both in its `components`.
+"""markdown-parse: the parse method of the Markdown Processing Profile (#345). Pure functions,
+no inventory item, no I/O: everything that decides the parse stage's record (#440), so that the
+record's reuse key and scripts/check-method-versions cover it. Its parser is markdown-it-py 4.3.0
+(`commonmark` preset, `table` rule) with mdit-py-plugins 0.7.0's front matter, as the Markdown
+profile design §2 fixes; the profile names both in its `components`.
+
+    parse(main) -> parsed document          below; raises NESTING_LIMIT_EXCEEDED
+    match(document, main_path, attachments) the pictures' attachments and the document
+                                            limitations; raises ATTACHMENT_MISSING
+    record(...) -> (parse.json, summary-input.json)   the stage's record (stages.markdown)
+    summary_document(document)              the Document Summary's input
 
 The parsed document (`parse`'s return value, plain JSON data):
 
@@ -29,14 +36,21 @@ The parsed document (`parse`'s return value, plain JSON data):
 
 Every non-blank line of `main` is inside the locators of a block or an omitted range (§3.4).
 `main` must be UTF-8 (a leading BOM allowed); prepare rejects anything else before parse runs.
+A block more than NESTING_LIMIT containers (block quotes and list items) deep fails the request
+NESTING_LIMIT_EXCEEDED (source, source, not retryable, metadata limit): the parser would skip it.
 """
 
+import hashlib
 import re
 from bisect import bisect_left
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
+from urllib.parse import unquote
 
+from docling_core.types.doc.document import DoclingDocument
+from docling_core.types.doc.items.group import GroupItem
+from docling_core.types.doc.labels import DocItemLabel
 from markdown_it import MarkdownIt
 from markdown_it.rules_block import StateBlock, reference
 from markdown_it.rules_block.paragraph import paragraph
@@ -46,6 +60,7 @@ from markdown_it.token import Token
 from mdit_py_plugins.front_matter import front_matter_plugin
 from mdit_py_plugins.front_matter.index import _front_matter_rule
 
+from kp_canonicalization.identity import canonical_json
 from kp_canonicalization.stages import ProcessingFailure
 
 ID = "markdown-parse"
@@ -55,6 +70,9 @@ SCHEMA = "markdown-parsed-document/v1"
 # The main line's starting value (#440), Markdown profile design §8.
 NESTING_LIMIT = 100
 INLINE_NESTING = 20  # the preset's cap, kept for inline rules: their cost grows with it
+READ_FORMATS = {"image/png": "png", "image/jpeg": "jpg", "image/gif": "gif", "image/webp": "webp"}
+URL = re.compile(r"[A-Za-z][A-Za-z0-9+.-]*:|//")  # RFC 3986 scheme, or a network path
+TARGET_MAX = 200  # characters of a target a failure hands the Source, as content spec §6's detail
 
 LINE_END = re.compile(r"\r\n|\r|\n")  # CommonMark §2.1, not str.splitlines
 FOOTNOTE_DEFINITION = re.compile(r" {0,3}\[\^[^\]\s]+\]:")
@@ -81,6 +99,141 @@ def parse(main: bytes) -> dict[str, Any]:
         "html_image_lines": sorted(walk.html_image_lines),
         "heading_levels": walk.heading_levels,
     }
+
+
+def match(
+    document: dict[str, Any], main_path: str, attachments: list[dict[str, Any]]
+) -> tuple[list[dict[str, Any]], list[dict[str, str]]]:
+    """Each picture block's target matched to one of the request's `attachments` ({path, sha256,
+    size, media_type}), in content order (content spec §3.2 `source_target`, Markdown profile
+    design §4): a target that is a URL (a scheme or a leading //) is not captured; a path that
+    resolves to no attachment fails ATTACHMENT_MISSING (source, source, not retryable; metadata
+    line, source_facts target cut to TARGET_MAX characters); an attachment whose media type, in
+    any letter case, the profile does not read is not captured.
+
+    Returns the attachments the pictures use in a read format, in order of first use, each
+    {path, sha256, size, media_type (lower case), ext, line (its first use's), pictures (refs in
+    content order)}, and the document limitations of §3.5 that apply, {code, detail}, in the
+    order HTML_IMAGE_NOT_CAPTURED, REMOTE_IMAGE_NOT_CAPTURED, IMAGE_FORMAT_NOT_SUPPORTED.
+    """
+    by_path = {"/".join(s for s in a["path"].split("/") if s != "."): a for a in attachments}
+    base = [s for s in main_path.split("/")[:-1] if s != "."]
+    used: dict[str, dict[str, Any]] = {}
+    remote: list[int] = []
+    unsupported: list[int] = []
+    for block in document["blocks"]:
+        if block["kind"] != "picture":
+            continue
+        target, line = block["source_target"], block["locators"][0]["line_start"]
+        if URL.match(target):
+            remote.append(line)
+            continue
+        path = _resolve(target, base)
+        attachment = by_path.get(path) if path is not None else None
+        if attachment is None:
+            raise ProcessingFailure(
+                "source", "source", "ATTACHMENT_MISSING", "Image target matches no attachment",
+                metadata={"line": str(line)}, source_facts={"target": target[:TARGET_MAX]},
+            )  # fmt: skip
+        media_type = attachment["media_type"].lower()
+        if media_type not in READ_FORMATS:
+            unsupported.append(line)
+            continue
+        entry = {key: attachment[key] for key in ("path", "sha256", "size")}
+        entry |= {"media_type": media_type, "ext": READ_FORMATS[media_type], "line": line}
+        used.setdefault(attachment["path"], entry | {"pictures": []})["pictures"].append(
+            block["ref"]
+        )
+    found = {
+        "HTML_IMAGE_NOT_CAPTURED": document["html_image_lines"],
+        "REMOTE_IMAGE_NOT_CAPTURED": remote,
+        "IMAGE_FORMAT_NOT_SUPPORTED": unsupported,
+    }
+    limitations = [
+        {"code": code, "detail": "lines " + ", ".join(str(n) for n in sorted(set(lines)))}
+        for code, lines in found.items()
+        if lines
+    ]
+    return list(used.values()), limitations
+
+
+def record(
+    document: dict[str, Any],
+    main: dict[str, str],
+    used: list[dict[str, Any]],
+    refs: dict[str, str],
+    limitations: list[dict[str, str]],
+    summary_ref: str,
+) -> tuple[bytes, bytes]:
+    """The parse stage's parse.json and summary-input.json (stages.markdown's docstring), as
+    canonical JSON: `main` is {ref, sha256}, `used` and `limitations` are match's, `refs` the
+    object key each used attachment's path is registered at, `summary_ref` the summary input's.
+    Attachments registered at one key (equal bytes) are one image."""
+    images: dict[str, dict[str, Any]] = {}
+    for attachment in used:
+        ref = refs[attachment["path"]]
+        entry = {"ref": ref} | {k: attachment[k] for k in ("sha256", "size", "media_type")}
+        image = images.setdefault(ref, entry | {"pictures": []})
+        image["pictures"] = sorted(
+            image["pictures"] + attachment["pictures"], key=lambda r: int(r.rsplit("/", 1)[1])
+        )
+    summary_input = canonical_json({"document": summary_document(document)})
+    parse_json = canonical_json(
+        {
+            "schema": "markdown-parse/v1",
+            "main": main,
+            "document": document,
+            "images": list(images.values()),
+            "limitations": limitations,
+            "summary_input": {
+                "ref": summary_ref,
+                "sha256": hashlib.sha256(summary_input).hexdigest(),
+            },
+        }
+    )
+    return parse_json, summary_input
+
+
+def summary_document(document: dict[str, Any]) -> dict[str, Any]:
+    """The DoclingDocument JSON of the parsed document's text blocks, in order: each block's
+    kind is its label, so its self_ref equals its ref (refs number text blocks in order), and a
+    section_header has its heading_levels level (#373). Consecutive list items share one list
+    group, which docling-core requires."""
+    doc = DoclingDocument(name="main")
+    group: GroupItem | None = None
+    for block in document["blocks"]:
+        if not block["ref"].startswith("#/texts/"):
+            continue
+        if block["kind"] == "list_item":
+            group = group or doc.add_list_group()
+            doc.add_list_item(text=block["text"], parent=group)
+        elif block["kind"] == "section_header":
+            group = None
+            doc.add_heading(text=block["text"], level=document["heading_levels"][block["ref"]])
+        else:
+            group = None
+            doc.add_text(label=DocItemLabel(block["kind"]), text=block["text"])
+    return doc.export_to_dict()
+
+
+def _resolve(target: str, base: list[str]) -> str | None:
+    """The attachment path a path target names (content spec §3.2 `source_target`), or None
+    when it is empty, does not decode, or climbs above the root."""
+    if not target:
+        return None
+    try:
+        decoded = unquote(target, errors="strict")
+    except UnicodeDecodeError:
+        return None
+    stack = [] if decoded.startswith("/") else list(base)
+    for segment in decoded.removeprefix("/").split("/"):
+        if segment == "..":
+            if not stack:
+                return None
+            stack.pop()
+        elif segment != ".":
+            stack.append(segment)
+    return "/".join(stack)
 
 
 def _parser() -> MarkdownIt:

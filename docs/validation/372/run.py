@@ -35,7 +35,7 @@ from temporalio.client import Client
 
 from kp_canonicalization.methods import document_summary, markdown_parse
 from kp_canonicalization.stages import SummaryPlan
-from kp_canonicalization.stages.markdown import summary_document
+from kp_canonicalization.methods.markdown_parse import summary_document
 from kp_canonicalization.stages.summary import budgets
 
 HERE = Path(__file__).resolve().parent

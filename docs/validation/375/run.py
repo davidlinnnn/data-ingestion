@@ -54,7 +54,7 @@ from kp_canonicalization.ports.inference import (
     ServiceUnavailable,
     chat_completion,
 )
-from kp_canonicalization.stages.markdown import summary_document
+from kp_canonicalization.methods.markdown_parse import summary_document
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[2]

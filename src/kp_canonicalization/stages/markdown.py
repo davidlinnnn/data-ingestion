@@ -1,6 +1,7 @@
 """The Markdown workflow's stages before enrichment (#348; Markdown profile design §4, §6, §8):
 prepare, parse and inventory, on the orchestration queue. Free of docling, torch and pypdfium
-(design §6.1); docling-core builds the Document Summary's input.
+(design §6.1). The parse stage is the I/O around markdown-parse, which decides what parse.json
+and summary-input.json hold (#440): the stage reads and registers, checks the limits and logs.
 
 Registered objects, write-once, under documents/{document_uid}/items/:
 
@@ -10,8 +11,9 @@ Registered objects, write-once, under documents/{document_uid}/items/:
                            "images": [{"ref", "sha256", "size", "media_type", "pictures"}],
                                one per distinct registered attachment image (attachments
                                with equal bytes are one), in order of first use; ref is the
-                               registered attachment's object key, pictures the refs of
-                               every picture block that uses it, in content order
+                               registered attachment's object key, media_type in lower case,
+                               pictures the refs of every picture block that uses it, in
+                               content order
                            "limitations": [{"code", "detail"}], the document limitations of
                                content spec §3.5 that apply, in the order HTML_IMAGE_NOT_CAPTURED,
                                REMOTE_IMAGE_NOT_CAPTURED, IMAGE_FORMAT_NOT_SUPPORTED
@@ -32,14 +34,9 @@ an attachment's path or an image's target in source_facts only, for the Source's
 import io
 import json
 import logging
-import re
 from dataclasses import dataclass
 from typing import Any
-from urllib.parse import unquote
 
-from docling_core.types.doc.document import DoclingDocument
-from docling_core.types.doc.items.group import GroupItem
-from docling_core.types.doc.labels import DocItemLabel
 from PIL import Image
 
 from kp_canonicalization.identity import canonical_json
@@ -65,7 +62,6 @@ from kp_canonicalization.stages import (
 log = logging.getLogger(__name__)
 
 MEDIA_TYPE = "text/markdown"
-READ_FORMATS = {"image/png": "png", "image/jpeg": "jpg", "image/gif": "gif", "image/webp": "webp"}
 # Pillow's format -> media type, as standalone-picture-interpretation@1 reads the bytes
 PILLOW_FORMATS = {
     "PNG": "image/png",
@@ -74,7 +70,6 @@ PILLOW_FORMATS = {
     "GIF": "image/gif",
     "WEBP": "image/webp",
 }
-URL = re.compile(r"[A-Za-z][A-Za-z0-9+.-]*:|//")  # RFC 3986 scheme, or a network path
 
 
 @dataclass(frozen=True)
@@ -136,7 +131,7 @@ async def read_source(store: ObjectStore, file: SourceFile) -> bytes:
 async def run_prepare(input: PrepareInput, ports: Ports, runtime: Runtime) -> MarkdownPlan:
     """Checks, in this order, raising ProcessingFailure on the first that fails:
 
-    1. custody_keys(start), and the main file's media_type is text/markdown
+    1. custody_keys(start), and the main file's media_type is text/markdown in any letter case
        -> platform, configuration, INVALID_START_INPUT.
     2. adopted_version equals runtime.profile.id -> platform, integrity, ADOPTED_VERSION_MISMATCH.
     3. The main file's declared size is at most runtime preflight.max_bytes
@@ -155,7 +150,7 @@ async def run_prepare(input: PrepareInput, ports: Ports, runtime: Runtime) -> Ma
         for f, key in zip(start["files"], keys, strict=True)
     ]
     (main,) = [f for f, d in zip(files, start["files"], strict=True) if d["role"] == "main"]
-    if main.media_type != MEDIA_TYPE:
+    if main.media_type.lower() != MEDIA_TYPE:
         raise ProcessingFailure(
             "platform", "configuration", "INVALID_START_INPUT", "Invalid workflow start input"
         )
@@ -179,26 +174,6 @@ async def run_prepare(input: PrepareInput, ports: Ports, runtime: Runtime) -> Ma
         attachments=[f for f in files if f is not main],
         runtime=runtime.profile.runtime,
     )
-
-
-def _resolve(target: str, base: list[str]) -> str | None:
-    """The attachment path a path target names (content spec §3.2 `source_target`), or None
-    when it is empty, does not decode, or climbs above the root."""
-    if not target:
-        return None
-    try:
-        decoded = unquote(target, errors="strict")
-    except UnicodeDecodeError:
-        return None
-    stack = [] if decoded.startswith("/") else list(base)
-    for segment in decoded.removeprefix("/").split("/"):
-        if segment == "..":
-            if not stack:
-                return None
-            stack.pop()
-        elif segment != ".":
-            stack.append(segment)
-    return "/".join(stack)
 
 
 def _check_image(data: bytes, declared: str, max_pixels: int, line: str, path: str) -> None:
@@ -225,50 +200,27 @@ def _check_image(data: bytes, declared: str, max_pixels: int, line: str, path: s
             "PIXEL_LIMIT_EXCEEDED", "Source exceeds the processing limit",
             {"limit": str(max_pixels), "line": line}, {"path": path},
         ) from None  # fmt: skip
-    except (OSError, ValueError):
+    except ProcessingFailure:
+        raise
+    except Exception:  # Pillow raises more than OSError on damaged bytes (SyntaxError on a chunk)
         raise unreadable from None
 
 
-def summary_document(document: dict[str, Any]) -> dict[str, Any]:
-    """The DoclingDocument JSON of the parsed document's text blocks, in order: each block's
-    kind is its label, so its self_ref equals its ref (refs number text blocks in order), and a
-    section_header has its heading_levels level (#373). Consecutive list items share one list
-    group, which docling-core requires."""
-    doc = DoclingDocument(name="main")
-    group: GroupItem | None = None
-    for block in document["blocks"]:
-        if not block["ref"].startswith("#/texts/"):
-            continue
-        if block["kind"] == "list_item":
-            group = group or doc.add_list_group()
-            doc.add_list_item(text=block["text"], parent=group)
-        elif block["kind"] == "section_header":
-            group = None
-            doc.add_heading(text=block["text"], level=document["heading_levels"][block["ref"]])
-        else:
-            group = None
-            doc.add_text(label=DocItemLabel(block["kind"]), text=block["text"])
-    return doc.export_to_dict()
-
-
 async def run_parse(input: ParseInput, ports: Ports, runtime: Runtime) -> Registered:
-    """Parse the main file with markdown-parse, match each picture's target to an attachment,
+    """Parse the main file and match each picture's target to an attachment with markdown-parse,
     register the attachment images and the parse record (module docstring). key =
     reuse_key(document_uid, markdown-parse, [main sha256, sha256 of the compact JSON of every
     file's [path, sha256, media_type]]). When parse.json exists, returns it with reused=True
     and reads nothing.
 
-    Each picture block, in content order: a target that is a URL (a scheme or a leading //) is
-    not captured (REMOTE_IMAGE_NOT_CAPTURED); a path that resolves to no attachment fails
-    ATTACHMENT_MISSING, metadata line, source_facts target; an attachment whose declared media
-    type the profile does not read is not captured (IMAGE_FORMAT_NOT_SUPPORTED). Then more
-    distinct attachments than preflight.max_images fail IMAGE_LIMIT_EXCEEDED. Then each
-    distinct attachment, one at a time in order of first use: read and verified like the main
-    file (platform, integrity), ATTACHMENT_UNREADABLE when its bytes are not its declared
-    format or do not decode, PIXEL_LIMIT_EXCEEDED over preflight.max_image_pixels (metadata
-    limit, actual when Pillow reads the size, line), both with source_facts path; then
-    registered. Source failures are source, source, not retryable. Logs one line:
-    document_uid, counts, limitation codes.
+    Failures, in this order: markdown-parse's NESTING_LIMIT_EXCEEDED and ATTACHMENT_MISSING;
+    more distinct images (by sha256) than preflight.max_images, IMAGE_LIMIT_EXCEEDED. Then each
+    attachment a picture uses in a read format, one at a time in order of first use: read and
+    verified like the main file (platform, integrity), ATTACHMENT_UNREADABLE when its bytes are
+    not its media type's format or raise anything while decoding, PIXEL_LIMIT_EXCEEDED over
+    preflight.max_image_pixels (metadata limit, actual when Pillow reads the size, line), both
+    with source_facts path; then registered. Source failures are source, source, not retryable.
+    Logs one line: document_uid, counts, limitation codes.
     """
     method = runtime.profile.methods[markdown_parse.ID]
     plan = input.plan
@@ -278,79 +230,40 @@ async def run_parse(input: ParseInput, ports: Ports, runtime: Runtime) -> Regist
     if existing := await registered(ports.store, f"{prefix}/parse.json"):
         return existing
     document = await in_thread(markdown_parse.parse, await read_source(ports.store, plan.main))
-
-    attachments = {"/".join(s for s in a.path.split("/") if s != "."): a for a in plan.attachments}
-    base = [s for s in plan.main.path.split("/")[:-1] if s != "."]
-    used: dict[SourceFile, tuple[str, list[str]]] = {}  # -> (first use line, picture refs)
-    remote: list[int] = []
-    unsupported: list[int] = []
-    pictures = [block for block in document["blocks"] if block["kind"] == "picture"]
-    for block in pictures:
-        target, line = block["source_target"], block["locators"][0]["line_start"]
-        if URL.match(target):
-            remote.append(line)
-            continue
-        path = _resolve(target, base)
-        attachment = attachments.get(path) if path is not None else None
-        if attachment is None:
-            raise _source_failure(
-                "ATTACHMENT_MISSING", "Image target matches no attachment", {"line": str(line)},
-                {"target": target},
-            )  # fmt: skip
-        if attachment.media_type not in READ_FORMATS:
-            unsupported.append(line)
-            continue
-        used.setdefault(attachment, (str(line), []))[1].append(block["ref"])
+    declared = [
+        {"path": a.path, "sha256": a.sha256, "size": a.size, "media_type": a.media_type}
+        for a in plan.attachments
+    ]
+    used, limitations = await in_thread(markdown_parse.match, document, plan.main.path, declared)
     limits = runtime.profile.runtime["preflight"]
-    check_limit("IMAGE_LIMIT_EXCEEDED", len(used), limits["max_images"])
+    check_limit("IMAGE_LIMIT_EXCEEDED", len({a["sha256"] for a in used}), limits["max_images"])
 
-    images: dict[str, dict[str, Any]] = {}  # by object key: equal bytes are one image
-    for attachment, (line, refs) in used.items():  # one attachment in memory at a time
+    attachments = {a.path: a for a in plan.attachments}
+    refs: dict[str, str] = {}
+    for entry in used:  # one attachment in memory at a time
+        attachment = attachments[entry["path"]]
         data = await read_source(ports.store, attachment)
         await in_thread(
-            _check_image, data, attachment.media_type, limits["max_image_pixels"], line,
-            attachment.path,
+            _check_image, data, entry["media_type"], limits["max_image_pixels"],
+            str(entry["line"]), attachment.path,
         )  # fmt: skip
-        ext = READ_FORMATS[attachment.media_type]
-        name = f"attachments/{attachment.sha256}.{ext}"
-        attachment_key = method.reuse_key(input.document_uid, [attachment.sha256, ext])
-        ref = f"{item_prefix(input.document_uid, attachment_key)}/{name}"
-        await ports.store.put_if_absent(ref, data)
-        entry = {"ref": ref, "sha256": attachment.sha256, "size": attachment.size,
-                 "media_type": attachment.media_type, "pictures": []}  # fmt: skip
-        image = images.setdefault(ref, entry)
-        image["pictures"] = sorted(image["pictures"] + refs, key=lambda r: int(r.rsplit("/", 1)[1]))
+        attachment_key = method.reuse_key(input.document_uid, [attachment.sha256, entry["ext"]])
+        name = f"attachments/{attachment.sha256}.{entry['ext']}"
+        refs[attachment.path] = f"{item_prefix(input.document_uid, attachment_key)}/{name}"
+        await ports.store.put_if_absent(refs[attachment.path], data)
 
-    limitation_lines = {
-        "HTML_IMAGE_NOT_CAPTURED": document["html_image_lines"],
-        "REMOTE_IMAGE_NOT_CAPTURED": remote,
-        "IMAGE_FORMAT_NOT_SUPPORTED": unsupported,
-    }
-    limitations = [
-        {"code": code, "detail": "lines " + ", ".join(str(n) for n in sorted(set(lines)))}
-        for code, lines in limitation_lines.items()
-        if lines
-    ]
-    summary_input = canonical_json({"document": await in_thread(summary_document, document)})
-    record = canonical_json(
-        {
-            "schema": "markdown-parse/v1",
-            "main": {"ref": plan.main.key, "sha256": plan.main.sha256},
-            "document": document,
-            "images": list(images.values()),
-            "limitations": limitations,
-            "summary_input": {
-                "ref": f"{prefix}/summary-input.json",
-                "sha256": sha256(summary_input),
-            },
-        }
-    )
+    main = {"ref": plan.main.key, "sha256": plan.main.sha256}
+    record, summary_input = await in_thread(
+        markdown_parse.record, document, main, used, refs, limitations,
+        f"{prefix}/summary-input.json",
+    )  # fmt: skip
     result = await register_item(
         ports.store, prefix, "parse.json", record, {"summary-input.json": summary_input}
     )
     log.info(
         "parsed %s: blocks %d, pictures %d, images %d, omitted %d, limitations %s",
-        input.document_uid, len(document["blocks"]), len(pictures), len(images),
+        input.document_uid, len(document["blocks"]),
+        sum(block["kind"] == "picture" for block in document["blocks"]), len(set(refs.values())),
         len(document["omitted"]), ",".join(entry["code"] for entry in limitations) or "none",
     )  # fmt: skip
     return result
