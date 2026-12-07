@@ -11,6 +11,7 @@ import pytest
 from prometheus_client import REGISTRY
 
 from kp_admission import deletion, handoff, handoff_declare, knowledge_profile
+from kp_admission.errors import Refused
 from kp_admission.registration import ErrorBlock
 from kp_admission.requests import record_outcome
 from tests.admission.support import RETRIEVAL, candidate, newer, request, revision
@@ -313,6 +314,27 @@ async def test_a_discard_for_a_target_not_yet_raised_leaves_the_offer_until_its_
     assert await confirm(conn, due - WAIT, again.token) == [DISCARD]
     assert await take(conn, due + seconds(59)) == []  # the second failure in a row: 60 s
     assert [o.document_uid for o in await take(conn, due + seconds(60))] == [uid]
+
+
+async def test_a_key_change_refuses_every_earlier_token_and_its_record_comes_back_after_the_wait(
+    conn,
+):
+    """§7.4 Offers (#433): v1 does not rotate the signing key; a change of it, made in the
+    database, fails each call that carries a token signed before it, and the record held by
+    that offer is offered again once the offer runs out, as a failure in a row."""
+    uid, srv = await document(conn)
+    await accept(conn, uid, srv)
+    now = datetime.now(UTC)
+    [offer] = await take(conn, now)
+    await conn.execute("UPDATE handoff_platform SET token_key = decode(md5(random()::text), 'hex')")
+    with pytest.raises(Refused) as refused:
+        await confirm(conn, now, offer.token)
+    assert (refused.value.code, refused.value.reason) == (400, "INVALID_ARGUMENT")
+    with pytest.raises(Refused):
+        await report(conn, now, offer.token, "failed")
+    assert await take(conn, now + WAIT + seconds(29)) == []
+    [again] = await take(conn, now + WAIT + seconds(30))
+    await acknowledged(conn, again, now + WAIT + seconds(30))
 
 
 async def test_an_acknowledged_removal_leaves_the_record_not_possibly_held(conn):
