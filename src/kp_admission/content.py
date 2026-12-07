@@ -6,6 +6,9 @@ Each read takes one revision record, with its Document's state and its Source Re
 resolves every object key from that record, never from the caller's uid. A purged revision
 answers CONTENT_NOT_RETAINED and a deleted Document DOCUMENT_DELETED, before any storage read.
 
+Beside them, a Document's catalog fields and Source Metadata as they are now (#443): one database
+read, no storage, counted only by the API's `kp_api_calls_total`.
+
 Metrics:
 - `kp_canonical_reads_total` (count) by `kind` (content, artifact) and `result`: served,
   not_found, deleted, not_retained, missing (the record names an object storage says is absent:
@@ -124,6 +127,22 @@ async def read_artifact(
         record["created_at"],
         _counted(read, body),
     )
+
+
+async def read_document(pool: AsyncConnectionPool[Any], document_uid: str) -> dict[str, Any]:
+    """The Document's current `title`, `source_url` and `metadata` (§6.5), each None when the
+    Source sent none (#443)."""
+    async with pool.connection() as conn, conn.cursor(row_factory=dict_row) as cursor:
+        await cursor.execute(
+            "SELECT title, source_url, metadata, deleted_at FROM document WHERE document_uid = %s",
+            (document_uid,),
+        )
+        row = await cursor.fetchone()
+    if row is None:
+        raise Refused(404, "NOT_FOUND", "DOCUMENT_NOT_FOUND", "No such Document.")
+    if row.pop("deleted_at") is not None:
+        raise Refused(410, "FAILED_PRECONDITION", "DOCUMENT_DELETED", "The Document is deleted.")
+    return row
 
 
 async def _record(pool: AsyncConnectionPool[Any], read: _Read) -> dict[str, Any]:

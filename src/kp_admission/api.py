@@ -4,7 +4,8 @@ the PEPs outside this process, open only to registered PEP service identities; u
 only to registered credentials (§7), the Resource registration of a Source (#114, authorization
 design §6.1) and its batches: declare, finalize and get_batch (#96, admission spec §5.1, §5.3,
 §5.4), and its requests and Documents with their status (#97, admission spec §5.5–§5.7); under
-/read/v1/ the Canonical content and artifact reads (#268, admission spec §5.9), open only to the
+/read/v1/ the Canonical content and artifact reads (#268, admission spec §5.9) and a Document's
+catalog fields and Source Metadata (#443), open only to the
 same registered service identities as the authz API; and under /report/v1/ the status report intake
 (#97, admission spec §7.3), open only to the registered pipelines; under /handoff/v1/ the
 projections' handoff calls take, working, confirm and report, their teams' Reset and Redo
@@ -260,6 +261,15 @@ class DocumentEntry(BaseModel):
     metadata: dict[str, Any] | None
 
 
+class DocumentFields(BaseModel):
+    """A Document's catalog fields and Source Metadata as they are now (§6.5); null where the
+    Source sent none."""
+
+    title: str | None
+    source_url: str | None
+    metadata: dict[str, Any] | None
+
+
 class DocumentList(BaseModel):
     documents: list[DocumentEntry]
     next_page_token: str = ""  # empty on the last page (AIP-158)
@@ -469,7 +479,8 @@ def app(
     register is 404, a credential without the scope an operation needs 403, and a client
     credential holds none. A batch is the Source's own too: another Source's is 404.
 
-    Under /read/v1/ a registered PEP reads Canonical content and artifacts.
+    Under /read/v1/ a registered PEP reads Canonical content and artifacts, and a Document's
+    catalog fields and Source Metadata as they are now (#443).
 
     `pipelines` maps that of each reporter's service credential to its registration (#97); under
     /report/v1/ only those reach a route, and only the `canonical` one reports a request's
@@ -929,6 +940,18 @@ def app(
                 pool, intake.store, document_uid, canonical_revision_id, reference
             )
         )
+
+    @read.get(
+        "/documents/{document_uid}",
+        response_model=DocumentFields,
+        responses={
+            "404": error | {"description": "DOCUMENT_NOT_FOUND"},
+            "410": error | {"description": "DOCUMENT_DELETED"},
+        },
+    )
+    async def read_document(document_uid: str) -> dict[str, Any]:
+        """The Document's catalog fields and Source Metadata as they are now (§5.9, #443)."""
+        return await content.read_document(pool, document_uid)
 
     # No /docs or /redoc: those pages load their scripts from another site.
     api = FastAPI(title="Knowledge Platform API", version="1", docs_url=None, redoc_url=None)
