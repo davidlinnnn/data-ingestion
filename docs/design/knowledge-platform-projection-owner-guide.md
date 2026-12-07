@@ -5,9 +5,12 @@
 [admission 規格](knowledge-platform-admission-spec.md) §7.4 的 handoff 協定，以及 SDK
 `kp_sdk.handoff` 怎麼用。本文不另立契約：**本文與規格不同的地方，以規格為準。** 實作分在幾張票：
 #412 建平台的紀錄、四個呼叫與宣告，#413 建 SDK 對真的 api 的 client，#414 讓 readiness（每個 projection serve 哪一版）
-與刪除判定讀紀錄、reference projection 用 SDK，#415 讓 api 只留這套協定（四張都在 2026-12-07
+與刪除判定讀紀錄、reference projection 用 SDK，#415 讓 projection 的呼叫只有這套協定（四張都在 2026-12-07
 完成）；Source 看到的新狀態是 #332、#333、#334，還沒實作；rebind 的兩筆紀錄是 #205 的事；〈規格未定的地方〉的
 四項由 #433 決定。
+
+本文講 handoff。handoff 以外 owner 還要讀的：讀到的內容怎麼解讀，在
+[Canonical content 規格](knowledge-platform-canonical-content-spec.md)（第三部分〈讀到的內容〉列出要注意的地方）；查詢端對讀者的授權，在[授權指南](knowledge-platform-authorization-guide.md)的 `check` 與 `list_resources`（SDK 的 `ProjectionClient.readable` 包裝後者；SDK 沒有 `check`，要用時直接呼叫授權指南的路由）；警示送給誰、restore 演練這些部署與維運的事，是 #78 的。
 
 舊的 owner 指南描述被 [ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md)
 取代的協定，已撤回：[2026-12-06 撤回前的最後一版](https://github.com/davidlinnnn/data-ingestion/blob/15cbfb73df25484e26f1f03273a03db898c6726e/docs/design/knowledge-platform-projection-owner-guide.md)。
@@ -53,8 +56,14 @@ Temporal 也救不回來時的後備（B4）。
 - **Source Revision**：Source 送來的一份文件內容的一次觀察（主檔與依賴）。
 - **Canonical Revision**：平台從一個 Source Revision 處理出來、被接受後不再改變的內容版本；projection
   讀的就是它（§5.9）。
+- **canonical processing**：把 Source Revision 處理成 Canonical Revision 的平台 pipeline。它用 §7.3 的路由
+  回報，和 projection 的 handoff 是兩套。
 - **Canonical Acceptance**：一個候選結果被接受、成為文件目前 Canonical Revision 的那一刻，在平台資料庫的
   一個交易裡發生。
+- **撤回的版本**：平台撤回的一個 Processing Profile 版本（Processing Profile 是處理一種格式的方法組合，
+  有版本）。用它做出的修訂，平台重新處理（§3、§9）。
+- **pilot、v1、TEST**：規格的範圍詞。pilot 是規格現在涵蓋的第一次上線，「pilot 沒有 rebind」表示規格把它
+  排在 pilot 之後；v1 是這一版契約，「v1 不清除」表示這一版沒有那個功能；TEST 是測試環境。
 - **Knowledge Profile**：Source 層級的設定，列出這個 Source 的文件要進哪些 projection。平台依它決定交給
   哪些 projection（E5），owner 不需要讀它。
 - **`enforce`**：平台每分鐘跑一次的 CronJob `kp-admission enforce`，判定刪除是否完成（§8）。
@@ -87,6 +96,8 @@ handoff 的詞（§7.4）：
 - **owed（欠著）**與 **possibly held（可能持有）**：由紀錄算出的兩個值，定義在第二部分 a 節。刪除判定
   只看 possibly held。
 - **Served**：最後一個寫入 `done` 的版本；Source 看到的「serve」讀它。
+- **儲存**：團隊自己的資料（搜尋索引、Wiki 頁與它們的資料庫）。本文單說「資料庫」或「平台資料庫」時，
+  指平台自己的資料庫。
 
 ### 總覽
 
@@ -203,7 +214,8 @@ its first raise.」）；這些紀錄從沒持有，寫入以 `bulk` 交出（�
 - 讀交付的內容時遇到 `410` 或 `503` `CONTENT_MISSING`，回報 `failed`（§5.9 的 2026-12-06 註記，G2）。
 - 等待時限要涵蓋湊批的時間；涵蓋不了就送 `working`（ADR-0018 D3「The registered wait covers the batch
   window, or the team reports "still working".」）。
-- 刻意不寫一份文件時回報 `skipped`；會由 owner 解決的失敗回報 `failed`。一個永遠不寫某份文件、又不回報
+- 刻意不寫一份文件時回報 `skipped`；會由 owner 解決的失敗回報 `failed`。`skipped` 只對那一個 target：
+  target 變了，新的交付要再回答一次（第二部分 e8）。一個永遠不寫某份文件、又不回報
   `skipped` 的 projection，讓那個 request 一直 `processing`（§5.5）（規格已定，尚未實作；今天見 e 節的「今天」欄）；今天 request 在 canonical
   processing 結束時就是 `succeeded`，文件的 readiness 停在 `not_ready`。
 - `discard` 之後不回報 `failed`：紀錄反正會再交（§7.4 Reports）。
@@ -294,6 +306,9 @@ Offers）。兩個宣告都帶一個團隊自己往上加的整數，重複送�
 - `take` 的答案遺失：那些交付等滿等待時限後再交。
 - `confirm` 的答案遺失：用同一個 token 再問。
 - 回報遺失：再送一次；每種回報都可以安全重送。
+- 重送用完仍然失敗時，放棄也安全：沒有回報的交付在 due time 結束，紀錄照常再交（§7.4 Silence「An offer
+  whose due time passes with no report ends and counts as a failure in a row for the interval above」）；已經
+  放行的寫入也一樣，window 結束而沒有回報時「ends the offer the same way」。重送幾次由你決定。
 - worker 當掉：回來時沒有狀態，拿新的交付就好；寫入儲存之前遺失的昂貴結果會再做一次。
 
 ### Source 看到什麼
@@ -313,6 +328,10 @@ read before, linked at this section's head, apply (`not_ready`)」），Source �
 - 列的 `details` 是你最後一次 `working` 送的 `stage` 與 `progress`（沒送的那一個是空的）；錯誤區塊裡 Source 看得到
   `domain`、`reason`、`message`、`retryable`、`metadata.cause`、`occurred_at`，`message` 只有在 `cause` 是
   `source` 時才是你寫的（§5.5）。
+- 這些列、readiness 與刪除狀態走 Source 的路由 `/v1/`，要 Source 的 credential（§4），projection 的身分讀
+  不到。owner 看自己的是 summary：`owed` 是各類欠著的筆數，`owed.removal` 不是 0 時，可能有刪除在等你。
+  刪除記下超過 10 分鐘還沒判完成時，`enforce` 的 log 用 `held_by` 寫出擋住它的 projection，給平台維運看（第三部分
+  〈現況〉的 gauge）。
 
 ### 數值
 
@@ -328,7 +347,7 @@ read before, linked at this section's head, apply (`not_ready`)」），Source �
 | 每次呼叫的數量 | `limit`、token、項目各 1 到 1000；token 最多 512 字元 | 沒有標為暫定 | §7.4，§11 |
 | `kp-admission declare` 與 `enforce` | 每分鐘一次 | 沒有標為暫定 | §7.4 Declarations，§8 |
 | 平台資料庫的 restore 套用後 `take` 不交的時間 | 300 秒（登記能寫的最長 write window） | 沒有標為暫定 | §7.4 Declarations |
-| 刪除判定完成的目標 | 10 分鐘 | *unmeasured*；10 分鐘後 `delete` request 帶 `DELETION_STALLED`（尚未實作，#334） | §8，§5.5，§11 |
+| 刪除判定完成的目標 | 從刪除被記下算 10 分鐘 | *unmeasured*；10 分鐘後 `delete` request 帶 `DELETION_STALLED`（尚未實作，#334） | §8，§5.5，§11 |
 | projections 階段的時間上限 | 沒有設定；在設定之前，那個 stall 條件永遠不成立 | 未設定（ADR-0017 Open） | §7.2 |
 | handoff 紀錄保留 | 到 projection 退役為止；v1 不清除 | 清除是 #264 的事，在 pilot 之後 | §7.4 Retention，§11 |
 
@@ -890,7 +909,7 @@ lost），所以連線中斷、`429` 與 `5xx` 由 client 重送；仍被拒的�
 
 | 呼叫 | 用途 | 對應的規格呼叫 |
 |---|---|---|
-| `take(limit)` | 拿現在欠著的文件，最多 `limit` 份；移除先、日常更新次、大量工作最後（C5）。每份是一個 `Work`：`uid`、`resource_id`、`kind`、要寫的 `canonical_revision_id`（移除時是 `None`）。`kind` 是 `removal`、`update`、`redo`（宣告的 Redo）或 `bulk`（Reset 之後重交的寫入、新加入的 projection 的補齊、平台自己開的 request 產生的新版本；取代撤回版本的修訂是 `update`）。空的答案表示現在沒有欠的 | `take`：`POST /handoff/v1/offers` |
+| `take(limit)` | 拿現在欠著的文件，最多 `limit` 份；移除先、日常更新次、大量工作最後（C5）。每份是一個 `Work`：`uid`、`resource_id`、`kind`、要寫的 `canonical_revision_id`（移除時是 `None`）。`kind` 是 `removal`、`update`、`redo`（宣告的 Redo）或 `bulk`（Reset 之後重交的寫入、新加入的 projection 的補齊、平台自己開的 request 產生的新版本；取代撤回版本的修訂是 `update`）。一次拿多少由你決定，1 到 1000（§7.4 Offers）；範例的做法是 `per_document.py` 一次 20 份、`per_resource.py` 50 份。拿到的每一份都在等：`wait_s` 是「How long an offer of a revision waits for a report before the record is offered again」（§7.4 Identity and registration），移除是 `removal_wait_s`，比較短，而且排在最前面。所以一次拿的份數要在這段時間裡回報得完，或送 `working`。空的答案表示現在沒有欠的；多久再拉由你決定（§7.4 Offers「The owner pulls again when it wants more」），reference projection 空的答案之後停 1 秒；有欠的工作而 15 分鐘沒有 `take` 時，平台發警示 | `take`：`POST /handoff/v1/offers` |
 | `content()`、`artifact()` | 讀那一版的 Canonical content 與產物，用的是規格 §5.9 的兩個讀取 | `GET /read/v1/documents/...` |
 | `confirm(works)` | **每次**寫入自己的儲存之前問平台，移除也一樣，儲存已經有那一版時也一樣。逐份回一個 `Confirmation`：`answer` 是 `Answer.WRITE`（現在寫）、`Answer.DONE`（已經 ack，丟掉工作，不回報）或 `Answer.DISCARD`（丟掉工作，不回報；還欠著的話平台會再交）；`time_left()` 是寫入還剩幾秒，一律在寫入時讀，見下面〈寫入的期限〉。平台回答時已經沒有時間的 `write` 回成 `DISCARD`；`WRITE` 到寫入時仍可能沒有時間 | `confirm`：`POST /handoff/v1/confirmations` |
 | `done(works)` | 寫好了（發布出去的內容已經反映它），或移除完成。這就是 ack（B4）。只在同一份 `Work` 的 `confirm` 回 `write` 之後送 | `report`，`outcome` 為 `done` |
@@ -920,6 +939,67 @@ WARNING log，帶 `reason`、`document_uid`、`resource_id`、`canonical_revisio
 
 每個答案、每種回報結果下 owner 該做什麼，在第二部分的 c 節。
 
+### 讀到的內容
+
+`content()` 回傳那一版的 Canonical content。欄位與規則在
+[Canonical content 規格](knowledge-platform-canonical-content-spec.md)（下面寫成「內容規格」），本文不重寫，只列
+owner 讀的時候要注意的地方。標 *Markdown* 的是內容規格裡 Markdown Processing Profile `markdown@1` 的 mapper
+要做到的規則。`paper-pdf@1` 與 `markdown@1` 都還沒發布：內容規格 §8 寫 `paper-pdf@1` 在 #186 合併時發布，
+「until then `@1` changes in place」。
+
+每種格式都一樣的：
+
+- **指名一個區塊**用它的 `ref` 加上 `canonical_revision_id`（內容規格 §3.2 `ref`）。
+- **位置在 `locators`**，以 `kind` 區分：PDF 是頁與 `bbox`；*Markdown* 是 `main` 檔的行號 `line_start`、
+  `line_end`，從 1 算、兩端都含。`kind` 是開放的集合：「a reader skips a locator whose kind it does not
+  know」（內容規格 §3.2）。
+- **`omitted`** 列出來源有、內容沒有交付的部分，每項帶原因；`reason` 是開放的集合（內容規格 §3.4）。
+  *Markdown* 的原因：YAML front matter、只有註解的 HTML 區塊、link reference definition、thematic break。
+- **`limitations`** 分兩種 `scope`（內容規格 §3.5）。`profile` 是 Processing Profile 版本宣告它的方法可能
+  出錯的地方，「not evidence that this document shows the defect」；`document` 是這份文件的事實。*Markdown*
+  的 `profile` 代碼：`EXTENDED_SYNTAX_NOT_INTERPRETED`（task list、刪除線、註腳、數學式、admonition 照原文
+  交付，不解讀）、`HTML_NOT_INTERPRETED`（raw HTML 照原文交付，不解讀）。`document` 代碼的 `detail` 寫出行號
+  （`lines 12, 40`）：`HTML_IMAGE_NOT_CAPTURED`（HTML 的 `<img>`，它不是圖片區塊）、`REMOTE_IMAGE_NOT_CAPTURED`
+  （目標是網址的圖片）、`IMAGE_FORMAT_NOT_SUPPORTED`（附件的格式 Processing Profile 不讀）。
+- **表格先看狀態再用值**（內容規格 §3.3 Reading a table）：`disputed` 的表格不顯示任何值，也不顯示從值
+  推出的東西，可以拿來比對與排序；`unverified` 的值只能連同狀態與表格的 `ref` 一起引用；兩種狀態都不從值
+  下比較或結論。區塊帶 `grid` 的表格（*Markdown* 的表格）沒有 `table-status`、沒有狀態：儲存格是來源自己的，
+  照來源的文字使用，上面的規則不約束它（內容規格 §3.3 Tables）。
+- **圖片的 supplement**（OCR、Picture Interpretation）只在 enrichment，不在任何區塊的 `markdown` 或 `text`。
+  `image` 是 `null` 的圖片沒有 supplement，`source_target` 是原文寫的目標；*Markdown* 的這種圖片是網址，或
+  Processing Profile 不讀的格式（內容規格 §3.2、§3.3 Supplement）。*Markdown* 的同一個附件圖片用了幾次就有幾個圖片
+  區塊，`image` 都相同；它的每個 enrichment 只做一次，`target_refs` 列出每一次使用（內容規格 §3.3 Supplement）。
+  *PPTX* 有一個例外：模型讀出的區塊、`native_text` 項目與表格儲存格，文字是模型的讀法，由標記它的 enrichment
+  指出（內容規格 §3.2、§3.3 Supplement）。
+- **`figure_type`** 是開放的集合，不認得的值當作 `other`；圖表的數值只在 `figure_type` 是 `chart` 時從
+  `chart_values` 取，讀法在內容規格 §3.3 Chart values：`x` 不是 null 時位置是 `x`，否則是 `category`；
+  `value_status` `estimated` 是讀自座標軸的估計。
+- **摘要**：要一段文字時讀 `overview_text`。不要假設第一句是講主題的句子：「So `overview[0]` is not
+  guaranteed to be a sentence on the subject.」；開頭句有時被查核改寫（內容規格 §3.3 Document Summary）。
+
+只有 *Markdown* 的：
+
+- **作者的原文是不可信的輸入。** 內文的 Markdown 與 raw HTML 區塊的 `text` 照作者寫的交付，raw HTML 與
+  連結目標也是：「a reader renders them as untrusted input (no raw HTML, no remote image loaded on its
+  own)」（內容規格 §3.2）。
+- **巢狀關係看 `parent`**，不要從內文的 Markdown 重新解析：block quote 不交付、也不是 `parent`，重新解析
+  也帶不回 block quote 裡與只有標記的清單項目底下原來的巢狀（內容規格 §3.2）。
+- **數學式取 `markdown`，不取 `text`。** `text` 是 CommonMark 的讀法，`$$…$$` 裡的 `*`、`_` 與反斜線
+  可能不在（內容規格 §3.2）。
+- **raw HTML 區塊**是一個照原文的 `text` 區塊；HTML 表格不是表格區塊，沒有 `grid`（內容規格 §3.2）。
+- **表格儲存格裡的圖片出現兩次**：表格的 `markdown` 照原文一次，後面它自己的圖片區塊一次（內容規格 §3.2）。
+- `pages` 是 `[]`：Markdown 沒有頁。
+
+下面兩個限制是 `markdown@1` 的驗證在 DEV 模型上量到的，讀的時候要知道。`paper-pdf@1` 用同一份 Picture
+Interpretation 的 prompt（[#400 的驗證](../validation/400/README.md)第 7 項：兩個 package 的 prompt 相同），它的
+摘要查核量到相近的數字（46 個裡抓到 25 個，[#352 的驗證](../validation/352/README.md)）。
+
+- 圖片描述裡讀自座標軸的高度或位置可能讀錯，當成估計，不是資料：#352 描述失敗的 4 張圖，改過 prompt
+  之後仍有 1 張把一條曲線的高度讀錯（[#400 的驗證](../validation/400/README.md)）。
+- 摘要句子裡程度上的錯誤（例如把 should 寫成 must、拿掉保留的語氣）約一半通過摘要自己的查核（46 個裡
+  抓到 26 個）；捏造的與意思相反的都抓到（47 個裡 47 個）（[#352 的驗證](../validation/352/README.md)
+  的 L3）。
+
 ### 寫入的期限
 
 規格：「The owner's deadline is the moment it sent the confirmation plus `write_within_s`」（§7.4
@@ -932,7 +1012,7 @@ owner abandons the write」。`Confirmation.time_left()` 在呼叫的當下算�
 - **昂貴的工作都在 `confirm` 之前做完**；window 裡只做儲存的寫入，而且這次寫入要放得進登記的
   `write_window_s`。例外是 `per_resource.py` 裡變了的 run 的第二次生成（下面〈以 Resource 為單位、湊批後
   生成多頁〉）。
-- **在儲存開啟寫入交易的那一刻讀 `time_left()`**，在排隊等執行緒之後，不是在排隊之前：把它當作這次
+- **在儲存的呼叫開始（開啟寫入交易）的那一刻讀 `time_left()`**，在任何等待（佇列、鎖、執行緒）之後，不是之前：把它當作這次
   寫入的時間上限（下一點說怎麼執行），寫入要嘛在期限內落地，要嘛不落地。範例把 `Confirmation` 交給儲存的寫入，由它在交易開始時讀。
 - **期限由儲存自己執行，commit 也算在內。** 範例裡的記憶體儲存讀到不足 1 秒就不寫，否則立刻寫完；真的儲存要
   把剩下的時間當作它自己執行的上限，期限過後沒有東西落地。PostgreSQL 的 `statement_timeout` 限制的是每個
@@ -949,13 +1029,23 @@ owner abandons the write」。`Confirmation.time_left()` 在呼叫的當下算�
   會開新的 window。範例設的是 `IndexRun.step` 300 秒、
   `WikiRun.step` 1800 秒；`write_window_s` 預設 60 秒、最多 300 秒，登記 300 秒時 `per_document.py` 的
   `step` 不夠，要加大。
-- 讀到不足 1 秒：什麼都不寫，回報 `failed`，原因 `WRITE_WINDOW_PASSED`。回報到達時 window 還開著，
+  這是 Temporal 的形式。不用 Temporal 時是同一件事：呼叫端的逾時或取消（例如 asyncio 的 timeout）不會停下
+  已經送進儲存的寫入，「a write the owner gave up on may still land」（§7.4 Reports），所以期限由儲存自己
+  執行（上一點），不靠呼叫端的逾時。
+- 讀到不足 1 秒：什麼都不寫，回報 `failed`，原因 `WRITE_WINDOW_PASSED`。這一條來自 SDK 的介面，不是規格：
+  `time_left()` 的說明寫「read it when the store's transaction opens and write nothing below a second」；規格要求寫入
+  在期限前落地否則放棄（「lands before its deadline or is abandoned」），只在 `write_within_s` 為 `0` 時明說放棄，不足 1 秒這個門檻是 SDK 的。儲存自己在期限中止寫入時，SDK 的介面仍然要這一條。回報到達時 window 還開著，
   Source 的列看得到這個原因（規格已定，尚未實作），平台照失敗的間隔再交，一次比一次長（B6）；window 已經結束時，那份交付已經
   以逾期結束，這個 `failed` 被 `ignored`、原因不留下，紀錄照樣再交。
 - 平台回答時 `write_within_s` 就是 0 的 `write`，兩個實作都回成 `Answer.DISCARD`：那段時間裡什麼都寫
   不進去。`WRITE` 到寫入時仍可能沒有時間（重送、答案來得慢），所以時間一律在寫入時讀。`discard` 與
   `done` 的 `time_left()` 永遠是 0。
 - 儲存已經有那一版時沒有東西要寫：得到 `write` 就送 `done`，不看 `time_left()`。
+- 儲存的寫入丟出例外（不是逾時）時，寫入可能落地、也可能沒有。規格對 `failed` 說：「a write window opened for
+  it stays open until it ends, since a write the owner gave up on may still land」；window 結束而沒有回報時，
+  「the record stays possibly held and is offered again while it is owed」（§7.4 Reports、Silence）。所以回報
+  `failed` 或不回報，紀錄都在 window 結束之後再交，再交時照〈先 `confirm` 再 `done`〉讀一次儲存。reference
+  projection 的做法是回報 `failed`、原因 `STEP_FAILED`。
 
 ### 平台做的
 
@@ -966,7 +1056,7 @@ owner abandons the write」。`Confirmation.time_left()` 在呼叫的當下算�
   新的變更：文件被刪除或有新版時，那份交付結束，紀錄立刻再交（移除也一樣），舊交付之後的 `confirm`
   回 `discard`（§7.4 Confirmations，D3）。
 - 只交這個 projection 該有的文件；Source 不再要它時交付移除（E5）。新加入的 projection 補齊多少，
-  平台從 ack 得知（E4）。
+  平台從 ack 得知，團隊不另外回報補齊完成（E4）。
 
 ### 你的義務（用 SDK 的說法）
 
@@ -978,7 +1068,9 @@ owner abandons the write」。`Confirmation.time_left()` 在呼叫的當下算�
    已經有那一版，然後**照樣先 `confirm`、得到 `write` 再 `done`**（下面〈先 `confirm` 再 `done`〉）。
 3. **移除要清掉手上每一份資料**，包括你為了切換或退回保留的那幾份（C0），而且只清移除所指的
    Resource 底下那一份：同一份文件在別的 Resource 下的留著。
-4. **等待時限要涵蓋湊批的時間**，加上生成的時間；涵蓋不了就定期回報 `working`（D3、B5）。
+4. **等待時限要涵蓋湊批的時間**，加上生成的時間；涵蓋不了就定期回報 `working`（D3、B5）。涵蓋得了就不用送：
+   不湊批、工作一定在 `wait_s` 內做完的 owner 不送 `working`（ADR-0018 D3「The registered wait covers the batch
+   window, or the team reports "still working".」）。
 5. **只 ack 真的做進去的。** 一次生成裡失敗的那篇回報 `failed`，頁上保留它的舊內容（D2）；`confirm`
    沒放行的新內容不能進入儲存（F2）。以「儲存已經有那一版」為由回報 `done` 時，那個判斷要代表頁也有
    那一版：範例的 entries 與頁在同一個交易提交（下面〈以 Resource 為單位、湊批後生成多頁〉）。
@@ -1041,6 +1133,10 @@ owner abandons the write」。`Confirmation.time_left()` 在呼叫的當下算�
 不足 1 秒就什麼都不寫、回傳 `False`，owner 這時回報 `failed`（`WRITE_WINDOW_PASSED`）。儲存的讀與寫都在
 `asyncio.to_thread` 裡呼叫，和 `embed` 一樣不擋住 event loop；範例裡的記憶體儲存立刻寫完。
 
+範例的 `Index` 一份文件一筆，以 `uid` 為 key，不分 Resource；pilot 沒有 rebind。有 rebind（#205）時，文件從
+r1 移到 r2，r1 已放行的寫入晚於 r2 的寫入落地，就蓋掉 r2 的 entry，之後 r1 的移除把它清掉，r2 已經 ack 卻沒有
+內容；這樣的 owner 的儲存要以（Document、Resource）為一筆。
+
 ### 以 Resource 為單位、湊批後生成多頁
 
 [`examples/per_resource.py`](../../examples/per_resource.py)：workflow 把同一個 Resource 的文件留著，滿
@@ -1101,7 +1197,9 @@ window 結束、而且失敗的間隔也過了才再交；這段時間 Source �
 的 Temporal worker。要不只一列時，由拉文件的那個 execution 把每個 Resource 的工作只送進那個 Resource 的
 一列；各自拉文件的幾個 execution 做不到，因為 `take` 不能選 Resource。跑一列的不論是什麼，它的 activity
 還在跑時都不能被結束；舊的 execution 被 terminate 之後才啟動的新 execution，要等舊的那些還在跑的 activity
-結束（最多 `step`）才拉。`per_document.py` 沒有這個限制：它的每次寫入都是一份文件自己經過 `confirm` 的寫入。
+結束（最多 `step`）才拉。`per_document.py` 沒有這個限制：它的每次寫入都是一份文件自己經過 `confirm` 的寫入。範例的做法是
+把比對 Resource 與刪除放在 `Index.delete` 的同一步，它代表儲存的一個交易；真的儲存要讓兩者在一個交易（或
+一個鎖）裡，否則同一份文件在另一個 Resource 下的寫入可能夾在中間。
 
 **entries 與頁在同一個交易提交。** 範例從 entries 判斷儲存已經有那一版，對那幾份只 `confirm` 再回報
 `done`；這只在 entries 與頁一起寫入時為真。stand-in 在 `publish` 裡先寫哪一個沒有意義，它代表一個交易。
@@ -1131,6 +1229,10 @@ the target still asks first, then reports」（§7.4 Reports）。沒有放行�
 不是這個 token 的 generation 與 `seq`，就被拒（`refused`、`UNCONFIRMED`），例如 Reset 之後的 `bulk` 交付、
 target 從 A 變 B 再變回 A、任何新的 `seq`。被拒的項目出現在 `done` 的回傳值與 WARNING log；紀錄仍然欠著，
 會一直再交，Reset 之後 `reset_pending` 也不會歸零。
+
+移除也一樣：儲存裡沒有這份文件在那個 Resource 底下的任何東西時，照樣先 `confirm`、得到 `write` 再 `done`，
+不改儲存，也不用看 `time_left()`（範例的做法是照樣看，也可以）。移除的 target 是 nothing，儲存已經是那樣：「A store that already holds the
+target still asks first, then reports」；移除也不能回報 `skipped`：「A removal cannot be skipped」（§7.4 Reports）。
 
 ### 測試
 
