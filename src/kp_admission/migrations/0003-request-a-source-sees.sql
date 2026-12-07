@@ -13,6 +13,8 @@ ALTER TABLE request
 CREATE INDEX IF NOT EXISTS request_unsettled ON request (document_uid)
     WHERE kind = 'process' AND state = 'succeeded' AND final_state IS NULL
       AND projections IS NOT NULL;
+CREATE INDEX IF NOT EXISTS request_by_revision
+    ON request (source_revision_id, created_at, request_id) WHERE kind = 'process';
 
 ALTER TABLE handoff_record
     ADD COLUMN IF NOT EXISTS last_end_at timestamptz,

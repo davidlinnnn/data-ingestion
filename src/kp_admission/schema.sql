@@ -104,10 +104,13 @@ CREATE TABLE request (
     )
 );
 
--- The requests waiting for their projections, for the scan's settling pass (§5.5, #332).
+-- The requests waiting for their projections, for settling and the scan's pass (§5.5, #332).
 CREATE INDEX request_unsettled ON request (document_uid)
     WHERE kind = 'process' AND state = 'succeeded' AND final_state IS NULL
       AND projections IS NOT NULL;
+-- A Source Revision's process requests in order, for its newest and a request's retry (#332).
+CREATE INDEX request_by_revision ON request (source_revision_id, created_at, request_id)
+    WHERE kind = 'process';
 
 -- At most one process request in queued or processing per Source Revision (Q9.7a).
 CREATE UNIQUE INDEX request_one_active ON request (document_uid, source_revision_id)

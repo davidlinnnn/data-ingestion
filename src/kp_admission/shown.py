@@ -116,19 +116,28 @@ def _iso(at: datetime | None) -> str | None:
     return at and at.astimezone(UTC).isoformat().replace("+00:00", "Z")
 
 
-# The Document's requests not shown final, those `states` of them; locked, after the Document
-# (§3's order). `formed`: its success formed a Canonical Revision.
+# The Document's requests not shown final, locked after the Document (§3's order): `_SETTLE`
+# those waiting for projections (its predicate is index request_unsettled's), `_CANCEL` those
+# and the active ones. `formed`: its success formed a Canonical Revision, whose id the
+# acceptance makes from the request's (requests.record_outcome).
 _OPEN = """
 SELECT r.request_id, r.state, r.source_revision_id, r.projections, r.terminal_at,
        coalesce(s.projections, '{}') AS required,
-       EXISTS (SELECT 1 FROM canonical_revision c WHERE c.request_id = r.request_id) AS formed
+       EXISTS (SELECT 1 FROM canonical_revision c
+               WHERE c.canonical_revision_id = 'crv_' || regexp_replace(r.request_id, '^req_', ''))
+           AS formed
 FROM request r JOIN document d ON d.document_uid = r.document_uid
 LEFT JOIN source s ON s.tenant_id = d.tenant_id AND s.source_id = d.source_id
-WHERE r.document_uid = %s AND r.kind = 'process' AND r.final_state IS NULL
-  AND (r.state = ANY(%s) OR (r.state = 'succeeded' AND r.projections IS NOT NULL))
+WHERE r.document_uid = %s AND r.kind = 'process' AND r.final_state IS NULL AND {states}
 ORDER BY r.request_id
 FOR UPDATE OF r
 """
+_SETTLE = _OPEN.replace("{states}", "r.state = 'succeeded' AND r.projections IS NOT NULL")
+_CANCEL = _OPEN.replace(
+    "{states}",
+    "(r.state IN ('queued', 'processing')"
+    " OR (r.state = 'succeeded' AND r.projections IS NOT NULL))",
+)
 
 
 async def settle(conn: AsyncConnection, document_uid: str, now: datetime, point: str) -> int:
@@ -141,7 +150,7 @@ async def settle(conn: AsyncConnection, document_uid: str, now: datetime, point:
     for the count and the log. Returns how many it recorded."""
     cursor = conn.cursor(row_factory=dict_row)
     settled = 0
-    for r in await (await cursor.execute(_OPEN, (document_uid, []))).fetchall():
+    for r in await (await cursor.execute(_SETTLE, (document_uid,))).fetchall():
         if not r["formed"]:
             await _final(conn, r["request_id"], document_uid, "failed",
                          r["terminal_at"] or now, [], point)  # fmt: skip
@@ -166,8 +175,7 @@ async def cancel(conn: AsyncConnection, document_uid: str, now: datetime) -> int
     transaction that records its deletion (§5.5, §8), before its records are raised: one waiting
     for projections keeps its rows as they stand. Returns how many."""
     cursor = conn.cursor(row_factory=dict_row)
-    open_states = ["queued", "processing"]
-    found = await (await cursor.execute(_OPEN, (document_uid, open_states))).fetchall()
+    found = await (await cursor.execute(_CANCEL, (document_uid,))).fetchall()
     for r in found:
         shown = r["projections"]
         if shown is not None:
