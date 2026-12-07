@@ -423,3 +423,21 @@ async def test_a_reset_keeps_a_stall_whether_or_not_a_call_stored_the_expiry(api
     assert stalled[0]["details"] == {"stage": "embed", "progress": None}
     assert read == stalled
     assert stored == stalled
+
+
+async def test_the_scan_counts_a_request_whose_missed_recompute_also_left_readiness(api, conn):
+    """A `done` whose recompute did not run leaves both readiness and the request behind; the
+    scan's gauge counts the request it settles whichever of its passes reaches it first."""
+    await profile(conn, "retrieval")
+    request_id = await succeeded(conn, *await document(conn))
+    now = datetime.now(UTC)
+    [offer] = await handoff.take(conn, PIPELINES["retrieval"], 10, now)
+    await handoff.confirm(conn, PIPELINES["retrieval"], [offer.token], now)
+    item = handoff.ReportItem(token=offer.token, outcome="done")
+    await handoff.report(conn, PIPELINES["retrieval"], [item], now)  # and no recompute
+
+    await scan.run(conn, datetime.now(UTC))
+    await gauges.observe(conn)
+
+    assert (await shown(api, request_id))["state"] == "succeeded"
+    assert REGISTRY.get_sample_value("kp_admission_requests_settled_by_scan") == 1.0

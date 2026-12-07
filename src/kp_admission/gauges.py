@@ -48,8 +48,8 @@ _SPECS = (
     ),
     (
         "kp_admission_requests_settled_by_scan",
-        "process requests the scan's last run settled: a recompute after a report or a"
-        " Knowledge Profile change did not run (#332)",
+        "process requests the scan's last run settled, each one a recompute after a report or"
+        " a Knowledge Profile change did not settle (#332)",
         (),
     ),
     (

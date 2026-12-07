@@ -2238,8 +2238,9 @@ keep their names.
     last report's `due_at` is still ahead), `kp_admission_requests_overdue{adopted_version}`
     (dispatched more than an hour ago, not ended, and past the `due_at` of its
     last report when it has one, §7.3), `kp_admission_requests_settled_by_scan`
-    (the requests the last run settled, one number: a recompute did not run,
-    §5.5; #332), and
+    (one number: every request the last run settled, each one a recompute did
+    not settle, §5.5; the run settles before it records readiness, so its
+    readiness pass finds none left; #332), and
     `kp_admission_job_last_run_timestamp_seconds{job}`. Alert rules are #78's.
   - Settling is also counted by `kp_admission_requests_final_total{state, point}`
     (#332), but only in the process that records the final state, and only the
@@ -2247,7 +2248,7 @@ keep their names.
     after the reports and handoff calls, and `deletion`. A final state the
     reconciler records (`canonical_end`), or the scan's readiness pass and
     `set-profile` (`recompute`), is counted in a pod that ends before any scrape;
-    the scan's own pass is not counted at all. Each final state is also the log
+    the scan's settling is not counted there at all (its gauge counts it). Each final state is also the log
     line `request final` (`request_id`, `document_uid`, `state`, `point`, and
     `rows` counted by row state), and the scan's run line carries `settled`.
     A request whose reports stopped counts in them only after its `due_at`, for
