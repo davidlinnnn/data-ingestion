@@ -850,6 +850,23 @@ async def test_a_metadata_integer_beyond_64_bits_rejects_its_item(platform, api)
     assert reasons_of(declared.json()) == [None, "INVALID_ARGUMENT", None, "INVALID_ARGUMENT"]
 
 
+@pytest.mark.parametrize(
+    ("written", "reason"),
+    [
+        ("9223372036854775808", "INVALID_ARGUMENT"),
+        ("9223372036854775808.0", None),
+        ("1e19", None),
+    ],
+)
+async def test_the_64_bit_rule_goes_by_how_a_number_is_written(written, reason, platform, api):
+    """§11: an integer is a number written with no fraction and no exponent; any other is a
+    decimal, held as a double and not bound by the 64-bit range."""
+    async with api() as hr:
+        declared = await declare_raw(hr, [fresh("n") | {"metadata": "@raw"}], f'{{"k": {written}}}')
+
+    assert reasons_of(declared.json()) == [reason]
+
+
 async def test_an_integer_over_4300_digits_fails_the_whole_request_with_400(platform, api):
     """§11: Python's parser stops at 4300 digits, before any item rule."""
     items = [fresh("long") | {"metadata": "@raw"}, fresh("good")]
