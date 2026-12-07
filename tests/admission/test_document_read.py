@@ -9,6 +9,7 @@ from datetime import UTC, datetime
 
 import httpx
 import pytest
+from prometheus_client import REGISTRY
 from psycopg_pool import AsyncConnectionPool
 
 from kp_admission import handoff, knowledge_profile
@@ -59,6 +60,8 @@ async def test_a_projection_reads_the_declared_title_source_url_and_metadata_and
     full = A | {"source_url": "https://km/a", "metadata": {"km_folder": "HR", "owner": "ops"}}
     bare = item("B", "1", file("b.pdf", "b-1", PDF))
     a, b = await accepted_uids(api, store, conn, full, bare)
+    counted = {"operation": "read_document", "status": "200"}
+    before = REGISTRY.get_sample_value("kp_api_calls_total", counted) or 0.0
     async with api(READER) as reader:
         read_a = await reader.get(f"/read/v1/documents/{a}")
         read_b = await reader.get(f"/read/v1/documents/{b}")
@@ -71,6 +74,7 @@ async def test_a_projection_reads_the_declared_title_source_url_and_metadata_and
     }
     assert read_a.headers["x-trace-id"]
     assert read_b.json() == {"title": None, "source_url": None, "metadata": None}
+    assert REGISTRY.get_sample_value("kp_api_calls_total", counted) == before + 2
 
 
 # Eight levels (the object, then seven arrays), both ends of a signed 64-bit integer, a decimal

@@ -180,7 +180,7 @@ worker 先 `confirm`（移除也要），清掉每一份副本裡的這份文件
 ### 團隊自己要做的
 
 **上線前登記。** projection 用自己的 service credential 呼叫，登記在 `KP_PIPELINES`（§7.3），`track` 是
-projection 的名稱；內容讀取用的身分登記在 `KP_AUTHZ_PEP_CREDENTIALS`（§7.4 Identity and
+projection 的名稱；`/read/v1/` 的讀取（內容與 `document_fields()`）用的身分登記在 `KP_AUTHZ_PEP_CREDENTIALS`（§7.4 Identity and
 registration）。登記另外帶三個 projection 自己的值：`wait_s`、`removal_wait_s`、`write_window_s`
 （數值表）。少了它們，或 `write_window_s` 超過 300，`api` 拒絕啟動；其他角色不讀它們。改值是對平台的部署 repo 發 pull
 request。canonical processing 登記的 `stages`、`start_deadline_s`、`update_interval_s`，projection 不需要（§7.4「`start_deadline_s`, `update_interval_s` and `stages` do not apply to a projection」）。先登記並開始 `take`，再把 projection 加進
@@ -942,7 +942,7 @@ owner 在 `examples/`；第三個例子是 reference projection（下面〈真�
 一個 Python 函式庫，在團隊自己的 Temporal activity 裡呼叫，沒有要另外部署的程序（E2）。
 
 `HandoffClient(base_url, credential, projection)`：`credential` 是 projection 的服務憑證，登記在
-`KP_PIPELINES`（`track` 是 projection 的名稱），也登記在 `KP_AUTHZ_PEP_CREDENTIALS` 給內容讀取用
+`KP_PIPELINES`（`track` 是 projection 的名稱），也登記在 `KP_AUTHZ_PEP_CREDENTIALS` 給 `/read/v1/` 的讀取用
 （§7.4 Identity and registration）。每個呼叫都可以重送（§7.4 When the platform is down or a call is
 lost），所以連線中斷、`429` 與 `5xx` 由 client 重送；仍被拒的丟 `kp_sdk.PlatformError`，`409` 也一樣。
 超過 1000 項的清單分成幾次呼叫送出。一個 `take` 的答案遺失時，它交出的文件要等滿等待時限才再交，owner
@@ -1084,7 +1084,8 @@ owner abandons the write」。`Confirmation.time_left()` 在呼叫的當下算�
 - 平台回答時 `write_within_s` 就是 0 的 `write`，兩個實作都回成 `Answer.DISCARD`：那段時間裡什麼都寫
   不進去。`WRITE` 到寫入時仍可能沒有時間（重送、答案來得慢），所以時間一律在寫入時讀。`discard` 與
   `done` 的 `time_left()` 永遠是 0。
-- 儲存已經有那一版時沒有東西要寫：得到 `write` 就送 `done`，不看 `time_left()`。
+- 儲存已經有那一版、也沒有別的要寫時：得到 `write` 就送 `done`，不看 `time_left()`。`per_document.py` 的
+  `refresh` 在 `title` 或 `source_url` 變了時照常寫入它們，照常在寫入時讀 `time_left()`。
 - 儲存的寫入丟出例外（不是逾時）時，寫入可能落地、也可能沒有。規格對 `failed` 說：「a write window opened for
   it stays open until it ends, since a write the owner gave up on may still land」；window 結束而沒有回報時，
   「the record stays possibly held and is offered again while it is owed」（§7.4 Reports、Silence）。所以回報
@@ -1110,6 +1111,7 @@ owner abandons the write」。`Confirmation.time_left()` 在呼叫的當下算�
    放棄並回報 `failed`；這個期限由儲存自己執行（上面〈寫入的期限〉）。
 2. **重複交付時不做昂貴的工作。** 同一版再交給你、而且 `kind` 不是 `redo` 時，讀一次自己的儲存，確認
    已經有那一版，然後**照樣先 `confirm`、得到 `write` 再 `done`**（下面〈先 `confirm` 再 `done`〉）。
+   `per_document.py` 這時另外讀一次 `document_fields()`，值變了就在那次 `write` 裡只寫它們（下面〈一份文件一筆〉）。
 3. **移除要清掉手上每一份資料**，包括你為了切換或退回保留的那幾份（C0），而且只清移除所指的
    Resource 底下那一份：同一份文件在別的 Resource 下的留著。
 4. **等待時限要涵蓋湊批的時間**，加上生成的時間；涵蓋不了就定期回報 `working`（D3、B5）。涵蓋得了就不用送：
@@ -1122,8 +1124,8 @@ owner abandons the write」。`Confirmation.time_left()` 在呼叫的當下算�
    不檢查頁上有哪些文件；做法由你決定。範例的做法：同一個 Resource 的變更一次只跑一個，移除排在正在
    跑的那次生成之後，生成用的是開始時的內容。複製時要守住：同一個 Resource 同一時間最多一個變更（一次
    生成或一個移除）（下面〈以 Resource 為單位、湊批後生成多頁〉）。
-7. **讀內容（或 `document_fields()`）失敗，重試用完之後回報 `failed`，原因用那個 `PlatformError` 的
-   `reason`**，包括沒有得到回答的 `UNREACHABLE`（§7.4 Reports，G2）。
+7. **讀內容失敗，重試用完之後回報 `failed`，原因用那個 `PlatformError` 的 `reason`**，包括沒有得到回答
+   的 `UNREACHABLE`（§7.4 Reports，G2）。`document_fields()` 失敗也一樣（§5.9 那個讀取的表）。
 8. **儲存從備份還原之後宣告 Reset；程式錯誤讓 ack 不實時，修好程式再宣告 Reset**（B3′、F8）。
 9. **看被拒的回報。** 回報的回傳值不是空的，就是程式有錯或回報被較新的寫入超過。SDK 把每一項記成
    WARNING log，紀錄仍然欠著、會再交，所以兩個範例不讀這個回傳值；看 log 就夠了，它一再出現表示程式有錯。
@@ -1164,8 +1166,9 @@ cleared with it on a removal, and stay out of workflow history and out of logs (
 obligations）。從平台讀來的其他資料（內容）也照這樣處理，是本文的建議。
 
 activity 的失敗也記在 workflow history 裡，連同例外的訊息，所以 activity 丟出的例外不能帶從平台讀來的值
-（標題、網址、metadata、內容）。範例的做法：`PlatformError` 換成只帶狀態碼與原因碼的 `ApplicationError`，
-儲存與 `embed` 的例外經過 `quiet` 只留類別名稱，兩者都用 `from None`，不留原來的例外當 cause。
+（標題、網址、metadata、內容）。`per_document.py` 的做法：`PlatformError` 換成只帶狀態碼與原因碼的
+`ApplicationError`，儲存與 `embed` 的例外經過 `quiet` 只留類別名稱，兩者都用 `from None`，不留原來的例外當
+cause。
 
 ### 一份文件一筆
 
@@ -1177,7 +1180,7 @@ activity 的失敗也記在 workflow history 裡，連同例外的訊息，所�
 之後的 `bulk` 這類再交是讓它們跟上的一個時機。
 
 ```python
-        held = await asyncio.to_thread(self.index.get, work.uid)
+        held = await quiet(lambda: self.index.get(work.uid))
         same = held and (held.resource_id, held.canonical_revision_id) == (
             work.resource_id,
             work.canonical_revision_id,
@@ -1219,9 +1222,9 @@ activity 的失敗也記在 workflow history 裡，連同例外的訊息，所�
 （§7.4 Reports）。
 
 `Index.put` 代表你的儲存的寫入：它收下 `Confirmation`，在交易開始時讀 `time_left()` 當作這次寫入的時間上限（〈寫入的期限〉），
-不足 1 秒就什麼都不寫、回傳 `False`，owner 這時回報 `failed`（`WRITE_WINDOW_PASSED`）。儲存的讀與寫都在
-`asyncio.to_thread` 裡呼叫，和 `embed` 一樣不擋住 event loop；`embed` 與儲存的寫入經過 `quiet`，例外只留
-類別名稱（上面〈workflow 只傳識別，資料在 activity 裡讀〉）。範例裡的記憶體儲存立刻寫完。
+不足 1 秒就什麼都不寫、回傳 `False`，owner 這時回報 `failed`（`WRITE_WINDOW_PASSED`）。儲存的讀與寫和
+`embed` 一樣經過 `quiet`：在 `asyncio.to_thread` 裡呼叫，不擋住 event loop，例外只留類別名稱（上面〈workflow
+只傳識別，資料在 activity 裡讀〉）。範例裡的記憶體儲存立刻寫完。
 
 範例的 `Index` 一份文件一筆，以 `uid` 為 key，不分 Resource；pilot 沒有 rebind。有 rebind（#205）時，文件從
 r1 移到 r2，r1 已放行的寫入晚於 r2 的寫入落地，就蓋掉 r2 的 entry，之後 r1 的移除把它清掉，r2 已經 ack 卻沒有

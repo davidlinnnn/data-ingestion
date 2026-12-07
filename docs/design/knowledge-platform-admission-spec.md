@@ -1075,7 +1075,7 @@ service identities read it as they read content, and a call without one gets
 | Situation | Response | Reader |
 |---|---|---|
 | The Document exists and is not deleted | `200` with the three | Keeps them as §7.4 The owner's obligations say |
-| No such Document | `404 DOCUMENT_NOT_FOUND` | Reports `failed` with that reason (§7.4 Reports) |
+| No such Document | `404 DOCUMENT_NOT_FOUND` | Reports `failed` with that reason |
 | Source Deletion recorded (§8) | `410 DOCUMENT_DELETED` | As for the content read's `410 DOCUMENT_DELETED` |
 | The database does not answer | `503 UNAVAILABLE` with `Retry-After` | Retries; once its retries are spent, reports `failed` with that reason |
 
@@ -1641,8 +1641,9 @@ sequenceDiagram
 
 **Identity and registration.** A projection calls with its service
 credential, registered in `KP_PIPELINES` (§7.3) with the projection's name as
-its `track`, and in `KP_AUTHZ_PEP_CREDENTIALS` for the content reads of §5.9's
-`/read/v1/` routes. A projection's registration carries, beside `pipeline_id`
+its `track`, and in `KP_AUTHZ_PEP_CREDENTIALS` for §5.9's `/read/v1/` routes:
+the content reads and the read of a Document's catalog fields and Source
+Metadata. A projection's registration carries, beside `pipeline_id`
 and `track`, three values that are the projection's own (B5, F1, F6; values
 provisional until #99):
 

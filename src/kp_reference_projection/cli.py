@@ -6,7 +6,7 @@ Environment:
 
 - KP_PLATFORM_URL: the platform API's origin.
 - KP_PROJECTION_CREDENTIAL: the service credential, registered under KP_PROJECTION_NAME both in
-  KP_AUTHZ_PEP_CREDENTIALS, for the content reads, and in KP_PIPELINES, with the projection's
+  KP_AUTHZ_PEP_CREDENTIALS, for the /read/v1/ reads, and in KP_PIPELINES, with the projection's
   `wait_s`, `removal_wait_s` and `write_window_s` (spec §7.4 Identity and registration).
 - KP_PROJECTION_NAME: the projection, as the Knowledge Profiles name it (default `retrieval`).
 - KP_PROJECTION_DATABASE_URL: its own PostgreSQL database; the schema is applied at start.
@@ -132,7 +132,8 @@ async def run(
 def query_main() -> int:
     """`kp-reference-projection-query`: the query API (#279), the second role, in its own
     process, so that queries scale apart from the puller; any number of replicas. It reads the
-    store the puller's process writes and never applies the schema.
+    store the puller's process writes and never applies the schema, so it starts after the
+    puller of its build has (#443 added columns it reads).
 
     Environment: KP_PLATFORM_URL; KP_PROJECTION_CREDENTIAL, registered in
     KP_AUTHZ_PEP_CREDENTIALS for the authz API;

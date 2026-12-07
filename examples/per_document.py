@@ -115,7 +115,7 @@ class IndexActivities:
     @activity.defn
     async def write(self, work: Work) -> None:
         assert work.canonical_revision_id is not None
-        held = await asyncio.to_thread(self.index.get, work.uid)
+        held = await quiet(lambda: self.index.get(work.uid))
         same = held and (held.resource_id, held.canonical_revision_id) == (
             work.resource_id,
             work.canonical_revision_id,
@@ -155,7 +155,7 @@ class IndexActivities:
     async def remove(self, work: Work) -> None:
         [c] = await self.handoff.confirm([work])
         if c.answer is Answer.WRITE:
-            cleared = await asyncio.to_thread(self.index.delete, work.uid, work.resource_id, c)
+            cleared = await quiet(lambda: self.index.delete(work.uid, work.resource_id, c))
             await self.report([work], cleared)  # every copy you hold is cleared (C0)
 
     async def report(self, works: list[Work], written: bool) -> None:

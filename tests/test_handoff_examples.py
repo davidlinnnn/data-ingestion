@@ -7,7 +7,7 @@ import asyncio
 import re
 import threading
 import uuid
-from collections.abc import Callable, Sequence
+from collections.abc import Awaitable, Callable, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -316,6 +316,39 @@ async def test_a_write_that_arrives_after_the_removal_does_not_bring_the_documen
     with pytest.raises(ApplicationError, match="410 DOCUMENT_DELETED"):
         await owner.write(update)
     assert index.entries == {} and fake.status("d1", "r1").state == "removed"
+
+
+class Midway(FakePlatform):
+    """Runs `meanwhile` once, after the next fields read has answered."""
+
+    meanwhile: Callable[[], Awaitable[None]] | None = None
+
+    async def document_fields(self, uid: str):
+        fields = await super().document_fields(uid)
+        if (run := self.meanwhile) is not None:
+            self.meanwhile = None
+            await run()
+        return fields
+
+
+async def test_a_write_whose_reads_came_before_the_removal_is_turned_away_by_confirm():
+    clock = Clock()
+    fake, index = Midway(wait=WAIT, now=clock), Puts()
+    owner = IndexActivities(fake, index)
+    fake.publish("d1", "r1", "crv-1", b"one")
+    await owner.write((await owner.take())[0])
+    fake.publish("d1", "r1", "crv-2", b"two")
+    [update] = await owner.take()
+
+    async def removed() -> None:
+        fake.delete("d1")
+        [removal] = await owner.take()
+        await owner.remove(removal)
+
+    fake.meanwhile = removed
+    await owner.write(update)  # read both before the removal; confirm answers discard (F2)
+    assert index.entries == {} and fake.status("d1", "r1").state == "removed"
+    assert index.puts == 1  # the first write only: the store was not even asked
 
 
 # Wiki pages per Resource
