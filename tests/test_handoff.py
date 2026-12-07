@@ -21,6 +21,7 @@ from kp_sdk.handoff import (
     Answer,
     Confirmation,
     Declared,
+    DocumentFields,
     Handoff,
     Kind,
     Progress,
@@ -358,11 +359,11 @@ def owner_facing_names() -> set[str]:
     """Every public name an owner meets: types, their fields and members, calls and parameters,
     but for SPEC_WORDS."""
     names = {"Handoff", "Work", "Kind", "Answer", "Confirmation", "Progress", "Refused"}
-    names |= {"Declared", "Summary", "FakePlatform", "Row", "HandoffClient"}
+    names |= {"Declared", "Summary", "FakePlatform", "Row", "HandoffClient", "DocumentFields"}
     names |= {m.value for m in Kind} | {m.name.lower() for m in Kind}
     names |= {m.value for m in Answer} | {m.name.lower() for m in Answer}
     owned: set[tuple[str, str]] = set()
-    for kind in (Work, Confirmation, Progress, Refused, Declared, Summary, Row):
+    for kind in (Work, Confirmation, Progress, Refused, Declared, Summary, Row, DocumentFields):
         owned |= {(kind.__name__, f.name) for f in dataclasses.fields(kind)}
     for kind in (Handoff, FakePlatform, HandoffClient, Confirmation):
         for name, member in vars(kind).items():
@@ -410,6 +411,54 @@ async def test_a_report_of_a_work_rebuilt_by_the_owner_is_refused(handoff, sourc
     [work] = await handoff.take()
     with pytest.raises(ValueError, match="as take gave it"):
         await handoff.failed([Work(work.uid, work.resource_id, work.kind, "crv-1")], "BOOM")
+
+
+NESTED = {"km": {"folder": "HR", "tags": ["travel", 2]}, "public": True}  # any JSON value, #455
+
+
+def fields(read: DocumentFields) -> tuple:
+    return (read.title, read.source_url, read.metadata)
+
+
+async def test_a_projection_reads_a_documents_title_source_url_and_metadata(handoff, source):
+    await source.publish("d1", "r1", "crv-1", b"x", title="Travel", source_url="https://km/1",
+                         metadata=NESTED)  # fmt: skip
+    await source.publish("d2", "r1", "crv-1", b"y")
+    assert fields(await handoff.document_fields("d1")) == ("Travel", "https://km/1", NESTED)
+    assert fields(await handoff.document_fields("d2")) == (None, None, None)
+    with pytest.raises(PlatformError) as unknown:
+        await handoff.document_fields("d9")
+    assert (unknown.value.status, unknown.value.reason) == (404, "DOCUMENT_NOT_FOUND")
+
+
+async def test_a_change_of_only_the_fields_offers_nothing_and_the_next_read_sees_it(
+    handoff, source, clock
+):
+    """a22: no raise; the new values are what the next read answers."""
+    await source.publish("d1", "r1", "crv-1", b"x", title="Travel", metadata={"k": "v"})
+    await written(handoff, await handoff.take())
+    await source.redeclare("d1", title="Trips", metadata={})  # {} clears the map (§6.5)
+    clock.now += 10 * WAIT
+    assert await handoff.take() == []
+    assert fields(await handoff.document_fields("d1")) == ("Trips", None, {})
+
+
+async def test_after_a_deletion_the_fields_read_fails_as_the_content_read_does(handoff, source):
+    await source.publish("d1", "r1", "crv-1", b"x", title="Travel", source_url="https://km/1")
+    await written(handoff, await handoff.take())
+    await source.delete("d1")
+    with pytest.raises(PlatformError) as deleted:
+        await handoff.document_fields("d1")
+    assert (deleted.value.status, deleted.value.reason) == (410, "DOCUMENT_DELETED")
+    assert "Travel" not in str(deleted.value)
+
+
+def test_the_fields_stay_out_of_a_repr_and_the_work_carries_identifiers_only():
+    read = DocumentFields("T-CANARY", "https://U-CANARY", {"k": "M-CANARY"})
+    assert "CANARY" not in repr(read) + str(read)
+    assert [f.name for f in dataclasses.fields(Work)] == [
+        "uid", "resource_id", "kind", "canonical_revision_id", "_handle"
+    ]  # fmt: skip
 
 
 async def test_a_redo_offers_no_removal_again_but_a_reset_does(handoff, source):

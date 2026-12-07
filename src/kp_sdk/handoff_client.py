@@ -1,5 +1,6 @@
 """`Handoff` against the platform API (#413): the calls of admission spec §7.4 under `/handoff/v1/`,
-and the content reads of §5.9. An owner's code and tests do not change
+and the reads of §5.9: content, artifacts, and a Document's catalog fields and Source Metadata.
+An owner's code and tests do not change
 when `FakePlatform` is swapped for this client.
 
 Each call is safe to repeat (§7.4: a lost answer is asked again, a report sent again), so a lost
@@ -29,6 +30,7 @@ from kp_sdk import _refused
 from kp_sdk.handoff import (
     Confirmation,
     Declared,
+    DocumentFields,
     Kind,
     Progress,
     Refused,
@@ -92,6 +94,9 @@ class HandoffClient:
 
     async def artifact(self, uid: str, canonical_revision_id: str, reference: str) -> Served:
         return await self._api.artifact(uid, canonical_revision_id, reference)
+
+    async def document_fields(self, uid: str) -> DocumentFields:
+        return await self._api.document_fields(uid)
 
     async def confirm(self, works: Sequence[Work]) -> list[Confirmation]:
         _check(works)
