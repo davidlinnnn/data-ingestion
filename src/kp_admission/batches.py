@@ -41,7 +41,8 @@ OPEN_FOR = timedelta(hours=24)
 IDEMPOTENCY_FOR = timedelta(hours=24)
 MAX_FILE_SIZE = 50 * 2**20
 MAX_TITLE, MAX_SOURCE_URL = 1024, 2048  # characters (§11)
-MAX_METADATA_DEPTH = 32  # levels of arrays and objects, the metadata object being level 1 (§11)
+# Levels of arrays and objects, the metadata object being level 1 (§11, ruled 2026-12-07).
+MAX_METADATA_DEPTH = 8
 
 items_decided = Counter(
     "kp_admission_items", "batch items decided", ["operation", "status", "reason"]

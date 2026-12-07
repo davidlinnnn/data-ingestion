@@ -23,7 +23,6 @@ from kp_admission import adoption, scan
 from kp_admission.api import SourceCredential, app
 from kp_admission.authz import AllowAll
 from kp_admission.batches import (
-    MAX_METADATA_DEPTH,
     DeclaredItem,
     Intake,
     SourceSettings,
@@ -789,7 +788,7 @@ def nested(depth: int) -> str:
 
 
 UNSTORABLE_METADATA = {
-    "a level past the limit": nested(MAX_METADATA_DEPTH + 1),
+    "9 levels": nested(9),
     "4000 levels of arrays": nested(4000),
     "1300 levels of objects": '{"k": %s}' % ('{"a":' * 1300 + "1" + "}" * 1300),
     "NaN": '{"k": NaN}',
@@ -807,8 +806,8 @@ UNSTORABLE_METADATA = {
 
 @pytest.mark.parametrize("raw", UNSTORABLE_METADATA.values(), ids=UNSTORABLE_METADATA.keys())
 async def test_metadata_jsonb_cannot_hold_as_sent_rejects_its_item_alone(raw, platform, api):
-    """#455: deeper than MAX_METADATA_DEPTH, a number that is not finite, or a NUL or a lone
-    surrogate in a string or key at any depth."""
+    """#455: deeper than 8 levels (ruled 2026-12-07), a number that is not finite, or a NUL or a
+    lone surrogate in a string or key at any depth."""
     async with api() as hr:
         items = [fresh("bad") | {"metadata": "@raw"}, fresh("good")]
         declared = await declare_raw(hr, items, raw)
@@ -818,11 +817,9 @@ async def test_metadata_jsonb_cannot_hold_as_sent_rejects_its_item_alone(raw, pl
 
 
 async def test_metadata_at_the_depth_limit_reads_back_as_sent_from_both_reads(platform, api, store):
-    """#455: the deepest metadata stored is one both reads serialize; an escaped surrogate pair
-    is one character and is kept."""
-    raw = '{"deep": %s, "pair": {"\\ud83d\\ude00": "\\ud83d\\ude00"}}' % (
-        "[" * (MAX_METADATA_DEPTH - 1) + "]" * (MAX_METADATA_DEPTH - 1)
-    )
+    """#455: 8 levels, the deepest metadata stored (ruled 2026-12-07), and both reads serialize
+    it; an escaped surrogate pair is one character and is kept."""
+    raw = '{"deep": %s, "pair": {"\\ud83d\\ude00": "\\ud83d\\ude00"}}' % ("[" * 7 + "]" * 7)
     async with api() as hr:
         declared = await declare_raw(hr, [A | {"metadata": "@raw"}], raw)
         upload(store, declared.json(), [A])
