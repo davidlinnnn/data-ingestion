@@ -1,13 +1,13 @@
 # Knowledge Platform projection owner 指南
 
-**類型：Contract companion。日期：2026-12-08。狀態：協定已寫進規格；平台的紀錄、呼叫與宣告、SDK 的 client、讀紀錄的 readiness 與刪除判定都已實作，projection 的呼叫只有這套協定；Source 看到的 `process` request 的列與結清（#332）、文件的 readiness 新值與路由（#333）已實作；`delete` request 的狀態還沒實作（第三部分〈現況〉）。**
+**類型：Contract companion。日期：2026-12-08。狀態：協定已寫進規格；平台的紀錄、呼叫與宣告、SDK 的 client、讀紀錄的 readiness 與刪除判定都已實作，projection 的呼叫只有這套協定；Source 看到的 `process` request 的列與結清（#332）、文件的 readiness 新值與路由（#333）、刪除的狀態與 `delete` request 的列（#334）已實作（第三部分〈現況〉）。**
 本文是新的 projection owner 指南（#416）。它解釋
 [admission 規格](knowledge-platform-admission-spec.md) §7.4 的 handoff 協定，以及 SDK
 `kp_sdk.handoff` 怎麼用。本文不另立契約：**本文與規格不同的地方，以規格為準。** 實作分在幾張票：
 #412 建平台的紀錄、四個呼叫與宣告，#413 建 SDK 對真的 api 的 client，#414 讓 readiness（每個 projection serve 哪一版）
 與刪除判定讀紀錄、reference projection 用 SDK，#415 讓 projection 的呼叫只有這套協定（四張都在 2026-12-07
 完成）；Source 看到的新狀態裡，`process` request 的列與結清由 #332 在 2026-12-07 建好，文件的 readiness 新值
-與路由由 #333 在 2026-12-08 建好，`delete` request 的狀態與列（#334）還沒實作；rebind 的兩筆紀錄是 #205 的事；規格 §7.4 原本未定的
+與路由由 #333 在 2026-12-08 建好，刪除的狀態與 `delete` request 的列由 #334 在同一天建好；rebind 的兩筆紀錄是 #205 的事；規格 §7.4 原本未定的
 四點由 #433 在 2026-12-07 定下，它也放寬了 G2 的規則（讀內容失敗回報的原因）；本文把每一點寫在它所屬的地方。
 
 本文講 handoff。handoff 以外 owner 還要讀的：讀到的內容怎麼解讀，在
@@ -145,9 +145,8 @@ flowchart LR
 
 刪除走同一條路：刪除被記下時，每筆紀錄的 `seq` 被 raise，target 變成 nothing；移除排在最前面交出；
 worker 先 `confirm`（移除也要），清掉每一份副本裡的這份文件，回報 `done`。當沒有任何 projection 的
-任何紀錄 possibly held，平台判定刪除完成，文件顯示 `deleted`（§8）（規格已定，尚未實作；今天見 e 節的「今天」欄）。今天文件從刪除被記下就顯示
-`deleted`（§8 開頭「the Document shows `deleted` from the moment the deletion is recorded」），判定把
-`delete` request 從 `applied` 改成 `enforced`。
+任何紀錄 possibly held，平台判定刪除完成，文件顯示 `deleted`（§8）。在那之前文件是 `deleting`，
+`delete` request 是 `processing`；判定把它改成 `succeeded`（§8「The two columns move together」；#334，2026-12-08）。
 
 第二部分 a 節是這條路的完整狀態表；b 節是一份交付從拿到到結束的每種結果。
 
@@ -340,8 +339,8 @@ created, and is backed up and restored with it; v1 does not rotate it」（§7.4
 **退役**（平台維運宣告：值 `KP_HANDOFF_DECLARATIONS` 的 `retire`）：
 
 - 不拉的 projection 不會自動退役（F4）。它有欠的工作而 15 分鐘沒有 `take` 時，平台發警示；它持有的
-  文件的刪除一直 `deleting`（§7.4 Silence）（規格已定，尚未實作；今天見 e 節的「今天」欄）；今天文件立刻顯示 `deleted`，`delete` request 停在
-  `applied`，判定一直等它。
+  文件的刪除一直 `deleting`（§7.4 Silence），`delete` request 停在 `processing`，記下 10 分鐘後帶
+  `DELETION_STALLED`，判定一直等它。
 - 團隊先銷毀這個 projection 的儲存，再由平台維運宣告退役；沒有東西檢查儲存是否已銷毀。
 - 還有 Knowledge Profile 指名它時，退役不套用；平台不認得的名稱（從沒呼叫、沒宣告，也從沒 raise 過
   紀錄）也不套用。兩種情況下那次執行都記 log 並以 1 結束。
@@ -369,10 +368,10 @@ created, and is backed up and restored with it; v1 does not rotate it」（§7.4
 
 Source 看到的狀態由紀錄算出，owner 不用自己算；完整的表在第二部分 e 節。readiness 讀的「每個 projection serve 哪一版」與
 刪除判定已經讀紀錄（#414）。Source 在 `process` request 上看得到每個被要求的 projection 一列，包括它的失敗、
-`skipped` 與 stall（#332，2026-12-07；§5.5「Built on 2026-12-07 for a `process` request (#332).」）。文件的
-readiness 新值與路由也已建好（#333，2026-12-08；§7.1「built on 2026-12-08 (#333), but for `deleting`」）。
-`delete` request 的狀態與列（#334）**還沒實作**：在那之前沒有 `deleting`，刪除一記下文件就顯示 `deleted`
-（§5.6「a Document shows `deleted` from the moment its deletion is recorded」）。要點：
+`skipped` 與 stall（#332，2026-12-07；§5.5「Built on 2026-12-07 for a `process` request (#332), and on
+2026-12-08 for a `delete` request (#334).」）。文件的
+readiness 新值與路由也已建好（#333，2026-12-08；§7.1「built on 2026-12-08 (#333), `deleting` and `deleted` the same day (#334).」），
+`delete` request 的狀態與列也是（#334，2026-12-08）。要點：
 
 - `process` request 的每個 projection 一列：`served`、`skipped`、`failed`、`waiting`；`waiting` 被判定
   stalled 時帶 `PROGRESS_STALLED`。每一列都 final 時 request 結清為 `succeeded`；`failed` 不是 final。
@@ -402,7 +401,7 @@ readiness 新值與路由也已建好（#333，2026-12-08；§7.1「built on 202
 | 每次呼叫的數量 | `limit`、token、項目各 1 到 1000；token 最多 512 字元 | 沒有標為暫定 | §7.4，§11 |
 | `kp-admission declare` 與 `enforce` | 每分鐘一次 | 沒有標為暫定 | §7.4 Declarations，§8 |
 | 平台資料庫的 restore 套用後 `take` 不交的時間 | 300 秒（登記能寫的最長 write window） | 沒有標為暫定 | §7.4 Declarations |
-| 刪除判定完成的目標 | 從刪除被記下算 10 分鐘 | *unmeasured*；10 分鐘後 `delete` request 帶 `DELETION_STALLED`（尚未實作，#334） | §8，§5.5，§11 |
+| 刪除判定完成的目標 | 從刪除被記下算 10 分鐘 | *unmeasured*；10 分鐘後 `delete` request 帶 `DELETION_STALLED`（#334） | §8，§5.5，§11 |
 | projections 階段的時間上限 | 沒有設定；在設定之前，那個 stall 條件永遠不成立 | 未設定（ADR-0017 Open） | §7.2 |
 | handoff 紀錄保留 | 到 projection 退役為止；v1 不清除 | 清除是 #264 的事，在 pilot 之後 | §7.4 Retention，§11 |
 
@@ -411,8 +410,8 @@ readiness 新值與路由也已建好（#333，2026-12-08；§7.1「built on 202
 每個機器先有表格，再有圖。表格每一列有編號（a1、b3……），圖上每一條邊只標列號，圖不帶表格以外的
 內容。狀態名是規格用的詞時照寫；規格沒有用的詞標「本文的標籤」。「規格」欄寫規格的段落與一句原文，
 引自 ADR 的寫明 ADR。a 到 d 節裡說到 Source 看到的列的地方（列顯示 `PROGRESS_STALLED` 或 `skipped`、
-`stage` 與 `progress` 進列的 `details`、紀錄留下錯誤給列看），`process` request 的列已經建好（#332）；
-`delete` request 的列還沒實作（#334）。
+`stage` 與 `progress` 進列的 `details`、紀錄留下錯誤給列看），`process` request 的列已經建好（#332），
+`delete` request 的列也是（#334）。
 
 ### a. 一筆 handoff 紀錄
 
@@ -676,7 +675,7 @@ router 先檢查呼叫者與 restore，再檢查 body）；body 不是 JSON 時�
 
 | 宣告 | 誰、怎麼宣告 | 紀錄 | `seq` 與 generation | token | 交付與 write window | Source 看到的 | 規格 |
 |---|---|---|---|---|---|---|---|
-| Reset | 團隊：`POST /handoff/v1/resets` | 每筆都 possibly held、owed、再交：寫入以 `bulk`（已經欠日常更新的保持 `update`，欠 Redo 的保持 `redo`），移除以 `removal`；儲存已經正確的照樣 `confirm` 再 ack | 一個交易裡產生新的隨機 generation；不 raise `seq`；紀錄在下次被碰到時改寫到新 generation | 舊 generation 的 token：`confirm` 得到 `discard`，回報與 `working` 是 `ignored` | 目前的交付結束，write window 除外；window 裡的寫入保留 window，它的回報 `ignored`，window 結束前不交 | `process` request 的列與 readiness 不變（G1）；已顯示 `deleted` 的維持 `deleted`（F5）；還沒判定的刪除重新等待，`delete` request 的列顯示 `waiting`（§5.5；列是 #334，尚未實作） | §7.4 Declarations「it mints a new generation for the projection in one transaction」 |
+| Reset | 團隊：`POST /handoff/v1/resets` | 每筆都 possibly held、owed、再交：寫入以 `bulk`（已經欠日常更新的保持 `update`，欠 Redo 的保持 `redo`），移除以 `removal`；儲存已經正確的照樣 `confirm` 再 ack | 一個交易裡產生新的隨機 generation；不 raise `seq`；紀錄在下次被碰到時改寫到新 generation | 舊 generation 的 token：`confirm` 得到 `discard`，回報與 `working` 是 `ignored` | 目前的交付結束，write window 除外；window 裡的寫入保留 window，它的回報 `ignored`，window 結束前不交 | `process` request 的列與 readiness 不變（G1）；已顯示 `deleted` 的維持 `deleted`（F5）；還沒判定的刪除重新等待，`delete` request 的列顯示 `waiting`（§5.5，#334） | §7.4 Declarations「it mints a new generation for the projection in one transaction」 |
 | Redo | 團隊：`POST /handoff/v1/redos` | target 是版本的每筆紀錄由 `declare` 得到新的 `seq`，以 `redo` 交付（已經欠日常更新的也是），排在移除與日常更新之後；宣告之後、`declare` 走到之前被新的版本 raise 的照那次 raise 交付，`declare` 走過它；ack 仍然為真；不再交移除 | `kp-admission declare` 逐份文件 raise `seq`；generation 不變；上一個 Redo 還在 raise 時宣告更高的 Redo，新的取代舊的，從第一份重新 raise | 舊 `seq` 的 token：`confirm` 得到 `discard`，那個 `seq` 已經 ack 或 window 還開著時也一樣（c1） | 照常 | 不變：「rows read revisions, not `seq`」 | §7.4 Declarations「is recorded at once, and `declare` raises the `seq` of the records whose target is a revision」 |
 | 平台資料庫的 restore | 平台維運：`KP_HANDOFF_DECLARATIONS` 的 `restore` | 每個 projection 都做一次 Reset | 每次套用都產生新的 generation，不會是 rewind 之前發出的 token 能帶的值 | rewind 之前的 token 得到 `discard` | 宣告了、還沒套用時，`/handoff/v1/` 對登記的 projection 回 `503` `UNAVAILABLE`，`enforce` 什麼都不判；套用後 300 秒內 `take` 什麼都不交 | 同 Reset | §7.4 Declarations「A reset of every projection」 |
 | 退役 | 平台維運：`KP_HANDOFF_DECLARATIONS` 的 `retire` | 這個 projection 的紀錄移除 | 不適用 | 退役後還在外面的 token：`confirm` 得到 `discard`，回報與 `working` 是 `ignored`；之後的 `take` 什麼都不交 | 不適用 | 它擋住的刪除在下一次判定時判 | §7.4 Declarations「the deletions they held back are judged at the next run (F4)」 |
@@ -758,14 +757,12 @@ stateDiagram-v2
 圖省略的邊：d7 與 d11 是每個狀態上的自迴圈，只畫在 `steady`；d8 與 d10 可以從 `retired` 以外的每個
 狀態出發，只畫從 `steady` 與 `reset pending` 出發的。
 
-### e. Source 看到的（判定、`process` request 的列與 readiness 的新值已實作，`delete` request 尚未）
+### e. Source 看到的（判定、`process` request 的列、readiness 的新值與 `delete` request 都已實作）
 
 **實作狀態。** readiness 讀的「每個 projection serve 哪一版」與刪除判定讀 handoff 紀錄（#414，2026-12-07），y10 的停止也已建好
 （#412），`process` request 的列與結清也已建好（#332，2026-12-07；§5.5「Built on 2026-12-07 for a `process`
-request (#332).」），readiness 的新值與文件的路由也是（#333，2026-12-08）。還沒實作的：`delete` request 的狀態與列是 #334。在那之前 api
-照規格 §5.5（`delete` request）與 §8 開頭連結的舊版回答：沒有 `deleting`，`delete` request 顯示
-`applied` 再 `enforced`，文件從刪除被記下就顯示 `deleted`（§8「the delete request shows `applied` then
-`enforced`, and the Document shows `deleted` from the moment the deletion is recorded」）。e2 與 e3 的「今天」
+request (#332), and on 2026-12-08 for a `delete` request (#334).」），readiness 的新值與文件的路由也是（#333，2026-12-08），
+`delete` request 的狀態與列也是（#334，2026-12-08；§8「and the states a Source sees of the deletion on 2026-12-08 (#334)」）。e2 與 e3 的「今天」
 欄逐列標明。owner 的回報透過下面這些規則變成 Source 看到的狀態；owner 不需要自己算。
 
 規則的根據：一個 projection 對一份文件「serve」的是它在文件目前 Resource 的紀錄裡的 Served：最後一個
@@ -860,9 +857,9 @@ serve；一個已 `confirm`、還沒 ack 的寫入不算。readiness 不擋任�
 | x2 | `canonical_ready`、`partially_ready`、`ready_stale` 或 `ready` | 會改變 readiness 的事件之後照 §7.1 的表重算：canonical processing 結束、Source Deletion 的判定、一個被要求的 projection 的回報被接受、finalization（最新的 Source Revision 變了）、Knowledge Profile 變更（包括拿掉一個 projection）、rebind（pilot 沒有） | 表中第一個成立的 | §7.4 Readiness changes「the end of a `process` request's canonical processing and Source Deletion's judgment (each in its own transaction, §5.5, §8), a report taken, a Knowledge Profile change (for the Source's Documents), finalization (for its Documents), and a rebind」 | 有：report 呼叫重算它 `done` 的文件，`set-profile` 重算 Source 的文件，刪除在自己的交易裡設定，`scan` 補上其他的（#414） |
 | x3 | `ready` 或 `ready_stale` | Source 在 Knowledge Profile 加入一個 projection | `partially_ready` | §7.1「its Documents that were `ready` or `ready_stale` become `partially_ready` together, with a new `since`」 | 有（#333） |
 | x4 | 任何 | Reset（或平台資料庫的 restore）或 Redo | 不變 | §7.4 What a Source sees「A reset voids acknowledgements for the handoff and the deletion judgment, not what a Source is shown」 | 有（Served 跨 Reset 保留，#414） |
-| x5 | 任何（未刪除） | Source 刪除文件，刪除被記下 | `deleting` | §7.1「A Source Deletion is recorded and not yet judged complete」 | 沒有（#334）；今天刪除一記下就顯示 `deleted` |
-| x6 | `deleting` | 判定：沒有任何 projection 的任何紀錄 possibly held | `deleted` | §8「no record of it, for any projection, is possibly held (§7.4)」 | 判定有（#414）；Source 看到的值是 #334 |
-| x7 | `deleting` | Reset（判定之前） | `deleting`（重新等這個 projection） | §7.4 What a Source sees「The rows of a deletion not yet judged are F5's own case: its records are possibly held again, so its rows follow §5.5.」 | 判定有：等這個 projection 重新 ack 移除（#414）；Source 看到的值是 #334 |
+| x5 | 任何（未刪除） | Source 刪除文件，刪除被記下 | `deleting` | §7.1「A Source Deletion is recorded and not yet judged complete」 | 有（#334） |
+| x6 | `deleting` | 判定：沒有任何 projection 的任何紀錄 possibly held | `deleted` | §8「no record of it, for any projection, is possibly held (§7.4)」 | 有（判定 #414，Source 看到的值 #334） |
+| x7 | `deleting` | Reset（判定之前） | `deleting`（重新等這個 projection） | §7.4 What a Source sees「The rows of a deletion not yet judged are F5's own case: its records are possibly held again, so its rows follow §5.5.」 | 有：等這個 projection 重新 ack 移除（判定 #414，Source 看到的值 #334） |
 | x8 | `deleted` | Reset（判定之後） | `deleted` | §7.4 Declarations「A Document already shown `deleted` stays `deleted` to its Source while its removal is offered and confirmed again」 | 有 |
 
 圖裡的 x2 只畫了幾條常見的重算結果；x4 只畫在 `ready` 上，其他狀態相同。
@@ -901,15 +898,15 @@ stateDiagram-v2
 
 | # | 從 | 事件 | 到 | 規格 | 今天 |
 |---|---|---|---|---|---|
-| y1 | 開始 | `DELETE /v1/documents/{document_id}` | request `processing`，文件 `deleting`；每筆紀錄的 `seq` 被 raise；記下刪除時 Source 要求的每個 projection 各一列，依 y2 的規則是 `waiting` 或 `removed`；還沒顯示 `succeeded` 或 `failed` 的 `process` request 顯示 `cancelled` | §8「The deletion is recorded: the catalog fields are cleared, the content reads refuse (§5.9), and each record's `seq` is raised (§7.4)」 | raise 有（#412）；`process` request 的 `cancelled` 有（#332）；`delete` request 的 `processing` 與列沒有（#334），今天它顯示 `applied` |
-| y2 | 列 `waiting` | 這個 projection 對這份文件的每筆紀錄都不再 possibly held（移除 `confirm` 並 ack；或從沒放行寫入） | 列 `removed` | §5.5「A row is `waiting` while any record of the projection for the Document is possibly held (§7.4), else `removed`.」 | 沒有（#334） |
-| y3 | 列 `removed` | 判定之前，Reset 讓紀錄又 possibly held | 列 `waiting` | §5.5「A row is `waiting` while any record of the projection for the Document is possibly held (§7.4), else `removed`.」 | 沒有（#334） |
-| y4 | 沒有列 | 判定之前，一個原本不在列裡的 projection 有紀錄 possibly held | 新增一列 `waiting` | §5.5「and any other projection with a record possibly held then or later, until the judgment (after a reset, for example)」 | 沒有（#334） |
-| y5 | request `processing` | 判定（`enforce` 每分鐘跑）：沒有任何紀錄 possibly held | request `succeeded`，文件 `deleted`；列與 `held_by` 記下，不再變 | §5.5「The rows, and the Document's `held_by`, are recorded at the judgment and change no more.」 | 判定有（#414）；今天 request 顯示 `enforced`，`succeeded`、列與 `held_by` 是 #334 |
+| y1 | 開始 | `DELETE /v1/documents/{document_id}` | request `processing`，文件 `deleting`；每筆紀錄的 `seq` 被 raise；記下刪除時 Source 要求的每個 projection 各一列，依 y2 的規則是 `waiting` 或 `removed`；還沒顯示 `succeeded` 或 `failed` 的 `process` request 顯示 `cancelled` | §8「The deletion is recorded: the catalog fields are cleared, the content reads refuse (§5.9), and each record's `seq` is raised (§7.4)」 | 有：raise（#412）；`process` request 的 `cancelled`（#332）；`delete` request 的 `processing` 與列（#334）；列也包括當時持有這份文件、Source 沒有要求的 projection |
+| y2 | 列 `waiting` | 這個 projection 對這份文件的每筆紀錄都不再 possibly held（移除 `confirm` 並 ack；或從沒放行寫入） | 列 `removed` | §5.5「A row is `waiting` while any record of the projection for the Document is possibly held (§7.4), else `removed`.」 | 有（#334） |
+| y3 | 列 `removed` | 判定之前，Reset 讓紀錄又 possibly held | 列 `waiting` | §5.5「A row is `waiting` while any record of the projection for the Document is possibly held (§7.4), else `removed`.」 | 有（#334） |
+| y4 | 沒有列 | 判定之前，一個原本不在列裡的 projection 有紀錄 possibly held | 新增一列 `waiting` | §5.5「and any other projection with a record possibly held then or later, until the judgment (after a reset, for example)」 | 有（#334） |
+| y5 | request `processing` | 判定（`enforce` 每分鐘跑）：沒有任何紀錄 possibly held | request `succeeded`，文件 `deleted`；列與 `held_by` 記下，不再變 | §5.5「The rows, and the Document's `held_by`, are recorded at the judgment and change no more.」 | 有（判定 #414，`succeeded`、列與 `held_by` #334） |
 | y6 | request `succeeded` | Reset | 不變；平台內部再交並確認移除 | §5.5「After a reset the platform offers and confirms the removal again (F5)」 | 有（移除照 handoff 再交） |
 | y7 | request `succeeded` | projection 在判定之後對這份文件回報任何東西 | 不變；Source 看不到，由平台 owner 處理 | §5.5「the Source is shown nothing」 | 有 |
-| y8 | request `processing` | 記下刪除 10 分鐘後還沒 `succeeded` | `processing`，帶錯誤 `DELETION_STALLED`，直到 `succeeded` | §5.5「`error` is `DELETION_STALLED` (§12) from 10 minutes after the deletion was recorded」 | 沒有（#334） |
-| y9 | request `processing` | 擋住它的 projection 退役 | 它的紀錄被移除，不再 possibly held，它的列變成 `removed`（y2 的規則）；刪除在下一次判定時判 | §8「A retired projection holds nothing back (F4).」 | 判定有（#414）；列是 #334 |
+| y8 | request `processing` | 記下刪除 10 分鐘後還沒 `succeeded` | `processing`，帶錯誤 `DELETION_STALLED`，直到 `succeeded` | §5.5「`error` is `DELETION_STALLED` (§12) from 10 minutes after the deletion was recorded」 | 有（#334） |
+| y9 | request `processing` | 擋住它的 projection 退役 | 它的紀錄被移除，不再 possibly held，它的列變成 `removed`（y2 的規則）；刪除在下一次判定時判 | §8「A retired projection holds nothing back (F4).」 | 有（判定 #414，列 #334）；記下刪除時不在列裡的 projection 退役後，它的列不再出現 |
 | y10 | request `processing` | 平台資料庫的 restore 已宣告、還沒套用 | 不判定 | §8「while a declared restore of the platform's database is not yet applied, this CronJob judges nothing」 | 有（#412） |
 
 擋住判定的永遠是個別紀錄：一個不拉的 projection、一個還沒重新 ack 的 Reset、一個開著的 write window，
@@ -1386,7 +1383,7 @@ target still asks first, then reports」；移除也不能回報 `skipped`：「
 `tests/handoff_sides.py` 的一個 fixture。只對 fake 跑的有：兩個執行緒同時拉、讀 fake 的時鐘或上限、檢查
 介面的名稱，因為它們測的是 fake 本身；Source 看到的列（`source.expect_fake_view`）也只在 fake 檢查：fake 的列
 是一筆紀錄的列，api 的列是一個 `process` request 每個 projection 一列（#332，§5.5），形狀不同（下面差異表
-第 1 列）；`delete` request 的列是 #334。範例在 CI 裡對它跑，兩個範例的主要測試也對真的 api 跑，要 fake 的時鐘
+第 1 列）；`delete` request 的列也只在 api 上（#334）。範例在 CI 裡對它跑，兩個範例的主要測試也對真的 api 跑，要 fake 的時鐘
 或故意出錯的 fake 的只對 fake 跑：[`tests/test_handoff_examples.py`](../../tests/test_handoff_examples.py)。
 
 ```python
@@ -1457,14 +1454,14 @@ def platform(clock: Clock) -> FakePlatform:
 - **刪除判定**（`enforce`）只在沒有任何 projection 的紀錄 possibly held 時判完成：持有過那份文件的
   projection，要它的移除被放行並 ack（§8，e3 的 y5）。
 - **readiness** 跟著 ack：一個 projection serve 的是它最後一個寫入 `done` 的版本（§7.1，e2 的 x2）。值是
-  §7.1 的新值（#333，2026-12-08），只差 `deleting`（#334）。
+  §7.1 的新值（#333、#334，2026-12-08）。
 - 刪除記下 10 分鐘還沒判完成時，`kp_admission_deletions_unenforced{reason}` 把它算在一個原因下，依序取第一個
   成立的：`silent`（擋住它的某個 projection 15 分鐘沒有呼叫 `take`，從沒拉過的也算；gauge 只有 `reason`，是哪一個看 `enforce` 的 log 裡的 `held_by`）、`reset`（擋住它的紀錄在 Reset
   之後還沒重新 ack 移除）、`held`（其他：一筆紀錄 possibly held，例如移除還在等交付、重試或 write window）
   （§8「A deletion counts once, under the first that holds: `silent`, then `reset`, then `held`.」）。
 
-還不能依賴的：`deleting` 與 `delete` request 的狀態與列（#334）。`process` request 的列
-與結清（#332）、文件的 readiness 新值與路由（#333）已經建好。
+`process` request 的列與結清（#332）、文件的 readiness 新值與路由（#333）、`deleting` 與 `delete` request 的
+狀態與列（#334）已經建好。
 
 | 項目 | 今天（`dev`） | 等 |
 |---|---|---|
@@ -1480,6 +1477,6 @@ def platform(clock: Clock) -> FakePlatform:
 | rebind 的兩筆紀錄 | 沒有；pilot 沒有 rebind | #205 |
 | `process` request 的列與結清、刪除時顯示 `cancelled`（ADR-0017，§5.5） | 有（#332，2026-12-07） | 無 |
 | 文件的紀錄與 `/status` 路由、readiness 的新值、清單的多值 `readiness` 與 `needs_source_action`（ADR-0017，§5.6、§5.7、§7.1） | 有（#333，2026-12-08） | 無 |
-| Source 看到的其他狀態（ADR-0017：`deleting` 與 `deleted`、`delete` request 的列） | 沒有 | #334 |
+| Source 看到的刪除（ADR-0017：`deleting` 與 `deleted`、`delete` request 的狀態與列、`DELETION_STALLED`） | 有（#334，2026-12-08） | 無 |
 
-依據：規格 §14 的票表（I7 到 I7d、I6 到 I6b）與各節開頭的實作註記，以及已合併的 #412、#413、#414、#415、#332（2026-12-07）與 #333（2026-12-08）。
+依據：規格 §14 的票表（I7 到 I7d、I6 到 I6b）與各節開頭的實作註記，以及已合併的 #412、#413、#414、#415、#332（2026-12-07）、#333 與 #334（2026-12-08）。

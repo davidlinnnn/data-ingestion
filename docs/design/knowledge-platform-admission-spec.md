@@ -2295,16 +2295,14 @@ image recorded or judged shows by the same rules (§13).
   deletion counts once, under the first that holds: `silent`, then `reset`,
   then `held`. Each held deletion past that time is logged with its reason and
   the projections that hold it. `DELETION_STALLED` (§5.5) is the same
-  condition, computed when a response is built, so a Source sees it whether or
-  not the CronJob runs. The CronJob writes the value to the
+  condition, computed when a response is built. The CronJob writes the value to the
   database, and the `api` exports it, as with the adoption gauges (§3). While the
   CronJob does not run, the value is stale; a rule on
   `kp_admission_job_last_run_timestamp_seconds{job="enforce"}` (§9) shows it.
   A declared restore not yet applied is not a reason: while it stops the
   judgment, each run sets that timestamp and leaves the gauge with no series,
   and the stop shows as the `503` on `/handoff/v1/` and in
-  `kp_handoff_declaration_applied`; a Source still sees `DELETION_STALLED` on
-  each deletion it holds past the target.
+  `kp_handoff_declaration_applied`.
 - **Measured** on 2026-11-24 (`docs/validation/98`): `applied` within 35 ms of
   1000 calls. On 2026-12-07 (`docs/validation/414`), on the handoff with the
   reference projection's 1-second pause after an empty pull: from the delete
