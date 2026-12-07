@@ -382,8 +382,9 @@ until then it may get a `429` or `503` to retry. Body:
 An item requires `document_id` and `files`, and a file all five of its fields.
 `source_version` is required under `ordering: source_version` (§6.1 rule 3), and
 `resources` for a new document of a Source without a default Resource (rule 5).
-`title`, `source_url` and `metadata` are optional (§6.5), each within its limit
-of §11: a longer value rejects the item with `INVALID_ARGUMENT` (§6.1 rule 1).
+`title`, `source_url` and `metadata` are optional (§6.5): invalid `metadata`,
+or a `title` or `source_url` over its limit (§11), rejects the item with
+`INVALID_ARGUMENT` (§6.1 rule 1).
 `uploaded_by` is optional: the identity of the person who submitted the
 document, as the Source asserts it. It is recorded with the item and is neither
 used for authorization nor proof that the person acted (Q3.8).
@@ -1178,8 +1179,9 @@ content the design record's ruling of 2026-11-20 takes precedence over Q6b.
 Submitted `title` and `source_url` replace the current values. `metadata` replaces
 the whole map; omitted keeps it; `{}` clears it. None of them creates a Source
 Revision. A rejected item applies nothing. Their limits are in §11 and are
-checked at declaration: a value stored before a limit was set stays as it is,
-and one declared in a batch that was open when it was set is applied as it is.
+checked at declaration: a value stored before the limit took effect stays as it
+is, and one declared in a batch that was open when the limit took effect is
+applied as it is (*decided here*, #450).
 
 Ruled on 2026-10-31 by
 [#76](https://github.com/davidlinnnn/data-ingestion/issues/96#issuecomment-6542094987):
@@ -2348,6 +2350,9 @@ Processing side effects must be safe to repeat (the reconciler may re-dispatch).
 | Handoff records | Kept until the projection's retirement, a removed Document's included (§7.4); purging them is #264's, after the pilot |
 | Deletion targets | Recorded in the call; judged complete within 10 minutes (*unmeasured*); custody purge 30 days after it is recorded (`purge_at`, §5.6). Since 2026-11-15 (ADR-0014) content stops being served when the projections have removed it, not when the deletion is recorded |
 
+A character here is a Unicode code point: the platform counts `title`,
+`source_url` and a `metadata` value in code points, not in bytes or UTF-16 units.
+
 ## 12. Error reasons
 
 | Reason | Level | HTTP |
@@ -2367,9 +2372,9 @@ Processing side effects must be safe to repeat (the reconciler may re-dispatch).
 `SIZE_MISMATCH`, `LENGTH_REQUIRED`, `DIGEST_MISMATCH`, `MEDIA_TYPE_MISMATCH` and
 `BATCH_FINALIZED` are returned by the upload endpoint (§5.2).
 
-An item's `INVALID_ARGUMENT` at declaration is §6.1 rule 1 (a `title`,
-`source_url` or `metadata` over its limit of §11 included) or rule 6 (a
-`source_version` of the other kind than the latest Source Revision's, §6.3).
+An item's `INVALID_ARGUMENT` at declaration is §6.1 rule 1, which includes
+invalid `metadata` and a `title` or `source_url` over its limit (§11), or rule 6
+(a `source_version` of the other kind than the latest Source Revision's, §6.3).
 
 The content reads (§5.9) answer `REVISION_NOT_FOUND` and `ARTIFACT_NOT_FOUND`
 (`404`), `DOCUMENT_DELETED` and `CONTENT_NOT_RETAINED` (`410`), and

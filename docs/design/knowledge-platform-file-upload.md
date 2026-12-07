@@ -422,7 +422,7 @@ curl -X POST https://kp.example/v1/batches \
 | `files` | 陣列 | 是 | 這個版本的全部檔案，見下表 |
 | `source_version` | 字串 | Source 依版本排序時要（預設） | 內容是整數（最多 18 位），或帶時區的 RFC 3339 時間，例如 `"3"`；一份文件只能用其中一種。寫成 JSON 數字，整個 request 會得到 `400`。比上一版小的會被拒（`STALE_SOURCE_VERSION`）；和上一版相同但內容不同的也會被拒（`VERSION_CONFLICT`），除非上一版被判定無法處理。比上一版大、檔案卻都相同的不會再處理一次：item 是 `unchanged` 或 `queued`，平台把這個版本記成最新版的 `source_version`，之後的排序以它為準。Source 沒有版本號時，請平台把它設成依到達順序，就不用填 |
 | `resources` | 字串的陣列 | 新文件，且 Source 沒有預設 Resource 時要 | 一個已登記的 key，放在陣列裡，只能一個。既有的文件不用填，平台沿用原本的綁定 |
-| `title`、`source_url` | 字串 | 否 | 目錄資訊；送了就取代現值。`title` 最多 1024 個字元、`source_url` 最多 2048 個字元（以字元計，不是 bytes），超過的 item 以 `INVALID_ARGUMENT` 被拒；上限在宣告時檢查：上限生效之前存下的較長的值維持原樣，不截斷；上限生效時還開著的 batch 裡宣告的值照樣寫入。見第 5.4 節 |
+| `title`、`source_url` | 字串 | 否 | 目錄資訊；送了就取代現值。`title` 最多 1024 個字元、`source_url` 最多 2048 個字元（以字元計，一個字元是一個 Unicode code point，不是 bytes 也不是 UTF-16 單位），超過的 item 以 `INVALID_ARGUMENT` 被拒；上限在宣告時檢查：上限生效之前存下的較長的值維持原樣，不截斷；上限生效時還開著的 batch 裡宣告的值照樣寫入。見第 5.4 節 |
 | `metadata` | 物件，key 與值都是字串 | 否 | Source 自己的註記；送了就取代整份，`{}` 清空。讀得到這份文件的人都看得到它，所以只放可以給讀者看的內容（[2026-10-31 的裁決](https://github.com/davidlinnnn/data-ingestion/issues/96#issuecomment-6542094987)，規格 §6.5）。大小限制見第 5.4 節 |
 | `uploaded_by` | 字串 | 否 | Source 聲明的提交者身分；只做紀錄，不用於授權 |
 
@@ -632,7 +632,7 @@ item 被拒的原因（`error.reason`）。「階段」是它出現在宣告還�
 
 | `reason` | 階段 | 意思 | 處理 |
 |---|---|---|---|
-| `INVALID_ARGUMENT` | 兩者 | item 的欄位不合規則：`document_id` 的字元或長度、同一個 request 裡重複的 `document_id`、不是恰好一個 `main` 檔、`path` 重複或含 `..`、`sha256` 不是 64 個十六進位字元、`resources` 不是恰好一個、`source_version` 或 `metadata` 的格式、`title` 超過 1024 個字元或 `source_url` 超過 2048 個字元；或 `source_version` 的種類（整數、時間）和上一版不同 | 依 `message` 修正 |
+| `INVALID_ARGUMENT` | 兩者 | item 的欄位不合規則：`document_id` 的字元或長度、同一個 request 裡重複的 `document_id`、不是恰好一個 `main` 檔、`path` 重複或含 `..`、`sha256` 不是 64 個十六進位字元、`resources` 不是恰好一個、`source_version` 或 `metadata` 的格式、`title` 超過 1024 個字元或 `source_url` 超過 2048 個字元；或 `source_version` 的種類（整數、時間）和上一版不同 | `message` 固定是 "The item is malformed."，不指出哪個欄位：對照第 5.2 節的欄位表與第 5.4 節的限制檢查這個 item，修正後重送 |
 | `FILE_TOO_LARGE` | 宣告 | 有檔案超過單檔上限 | 這個檔案交不了；上限見第 5.4 節 |
 | `UNSUPPORTED_FORMAT` | 兩者 | 主檔的 `media_type` 沒有可用的處理方法；pilot 只收 `application/pdf` | 換成支援的格式 |
 | `SOURCE_VERSION_REQUIRED` | 宣告 | 這個 Source 依版本排序，item 卻沒有 `source_version` | 補上 `source_version` |
@@ -1219,7 +1219,7 @@ pilot 的 PostgreSQL 與物件儲存由平台團隊自己部署在公司的叢�
 | 2026-12-07 | #415：讀取端只經 `/handoff/v1/` 與平台交接，`/read/v1/` 只有 Canonical 內容的讀取；已有的資料庫照第 6.9 節第 1 步升級（第 6、6.9、7.3 節） |
 | 2026-12-07 | 使用者裁決：資料庫還原之後 `/read/v1/` 不關，遺失區間的刪除由 Source 重送（第 7.1 節；規格 §5.9；設計結果第 7.2 節） |
 | 2026-12-07 | #355：第 5.2 節寫明 Markdown 用真模型驗證到的大小（1.0 MB，#421）；更大到 5 MB 只用替身的摘要服務跑過 |
-| 2026-12-07 | #450：使用者裁決 `title` 最多 1024 個字元、`source_url` 最多 2048 個字元，超過的 item 在宣告時以 `INVALID_ARGUMENT` 被拒，相同內容的重送也一樣；之前存下的值維持原樣（第 5.2 節的欄位表、第 5.3 節 item 被拒的原因表、第 5.4 節；規格 §5.1、§6.1、§6.5、§11、§12） |
+| 2026-12-07 | #450：使用者裁決 `title` 最多 1024 個字元、`source_url` 最多 2048 個字元，超過的 item 在宣告時以 `INVALID_ARGUMENT` 被拒，相同內容的重送也一樣；之前存下的值維持原樣，上限生效時還開著的 batch 裡宣告的值照樣寫入（第 5.2 節的欄位表、第 5.3 節 item 被拒的原因表、第 5.4 節；規格 §5.1、§6.1、§6.5、§11、§12） |
 
 ### 7.3 實作狀態（2026-12-07）
 
