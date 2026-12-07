@@ -237,6 +237,7 @@ async def test_15_a_late_success_of_a_deleted_document_does_not_restore_it(
         assert await dispatch_due(conn, started) == 1
         await hr.delete("/v1/documents/A")
         running = (await hr.get(f"/v1/requests/{request_id}")).json()
+        running_stored = await stored(conn, request_id)
         late = await record_outcome(
             conn, request_id, "succeeded", None, None, candidate(uid, request_id)
         )
@@ -246,8 +247,11 @@ async def test_15_a_late_success_of_a_deleted_document_does_not_restore_it(
         "SELECT current_canonical_revision_id FROM document WHERE document_uid = %s", (uid,)
     )
 
-    assert running["state"] == "cancelled"  # dispatched before the deletion: it runs on
-    assert late  # the result is recorded
+    # Shown cancelled from the deletion on; dispatched before it, it runs on and its stored
+    # state takes its result.
+    assert running["state"] == "cancelled"
+    assert running_stored == ("queued", None)
+    assert late and await stored(conn, request_id) == ("succeeded", None)
     assert seen["readiness"] == "deleted"
     assert await cursor.fetchall() == [(None,)]
     assert offered == []  # no projection is offered the late revision
