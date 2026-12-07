@@ -640,3 +640,18 @@ async def test_a_profile_change_during_a_canonical_end_leaves_the_dropped_name_o
     )
     [(projections,)] = await cursor.fetchall()
     assert [p["projection"] for p in projections] == ["retrieval"]
+
+
+async def test_a_profile_change_leaves_a_waiting_request_that_names_no_removed_name_alone(conn):
+    """set-profile rewrites, and locks, only the waiting requests naming a name it removes."""
+    await profile(conn, "retrieval")
+    alone = await succeeded(conn, *await document(conn, "A"))
+    await profile(conn, "retrieval", "wiki")
+    narrowed = await succeeded(conn, *await document(conn, "B"))
+    query = "SELECT request_id, updated_at, projections FROM request ORDER BY request_id"
+    before = {r[0]: r[1:] for r in await (await conn.execute(query)).fetchall()}
+    await profile(conn, "retrieval")
+    after = {r[0]: r[1:] for r in await (await conn.execute(query)).fetchall()}
+
+    assert after[alone] == before[alone]
+    assert after[narrowed][1] == [{"projection": "retrieval"}]

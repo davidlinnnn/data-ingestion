@@ -7,9 +7,9 @@ holds one tenant; add the tenant when a deployment holds two.
 
 from psycopg import AsyncConnection
 
-# A Source's process requests waiting for projections, read through request_unsettled and
-# locked in request_id order, as settle locks a Document's; then the names a profile change
-# removes leave their recorded projections (§5.5).
+# A Source's process requests waiting for projections that name a name the profile change
+# removes, read through request_unsettled and locked in request_id order, as settle locks a
+# Document's; then those names leave their recorded projections (§5.5).
 #
 # Lock rule: a transaction that locks requests of more than one Document takes them in
 # request_id order, with a lock that does not conflict with KEY SHARE. Writing a foreign key to
@@ -23,6 +23,8 @@ _WAITING = """
 SELECT u.request_id FROM request u JOIN document d ON d.document_uid = u.document_uid
 WHERE d.tenant_id = %s AND d.source_id = %s AND u.kind = 'process' AND u.state = 'succeeded'
   AND u.final_state IS NULL AND u.projections IS NOT NULL
+  AND EXISTS (SELECT 1 FROM jsonb_array_elements(u.projections) e
+              WHERE e ->> 'projection' = ANY(%s))
 ORDER BY u.request_id FOR NO KEY UPDATE OF u
 """
 _NARROW = """
@@ -58,7 +60,7 @@ async def set_profile(
         )
         if changed := await cursor.fetchone():
             if removed := [p for p in (before[0] if before else []) if p not in projections]:
-                cursor = await conn.execute(_WAITING, (tenant_id, source_id))
+                cursor = await conn.execute(_WAITING, (tenant_id, source_id, removed))
                 waiting = [request_id for (request_id,) in await cursor.fetchall()]
                 await conn.execute(_NARROW, (removed, waiting))
             return changed[0]
