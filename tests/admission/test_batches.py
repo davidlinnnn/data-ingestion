@@ -796,8 +796,8 @@ async def test_metadata_size_counts_a_number_as_stored_with_all_its_digits(platf
 async def test_metadata_numbers_read_back_as_the_specification_says(platform, api, store):
     """§6.5 (#455): an integer comes back exact; a decimal as the nearest double; a large
     exponent written out in full; the last of a repeated key wins. Both reads."""
-    raw = '{"i": %s, "d": 3.14159265358979323846, "e": 1E2, "z": -0.0, "x": 1e22, "k": 1, "k": 2}'
-    raw %= "9" * 4300
+    raw = '{"i": %s, "n": %s, "d": 3.14159265358979323846, "e": 1E2, "z": -0.0, "x": 1e22,'
+    raw = raw % (2**63 - 1, -(2**63)) + ' "k": 1, "k": 2}'
     async with api() as hr:
         declared = await declare_raw(hr, [A | {"metadata": "@raw"}], raw)
         assert declared.status_code == 201, declared.text
@@ -807,7 +807,8 @@ async def test_metadata_numbers_read_back_as_the_specification_says(platform, ap
         listed = (await hr.get("/v1/documents")).json()["documents"]
 
     read_back = {
-        "i": int("9" * 4300),
+        "i": 2**63 - 1,
+        "n": -(2**63),
         "d": 3.141592653589793,
         "e": 100.0,
         "z": 0.0,
@@ -817,6 +818,20 @@ async def test_metadata_numbers_read_back_as_the_specification_says(platform, ap
     assert as_sent(one["metadata"]) == as_sent(read_back)
     [entry] = [d for d in listed if d["document_id"] == "A"]
     assert as_sent(entry["metadata"]) == as_sent(read_back)
+
+
+async def test_a_metadata_integer_beyond_64_bits_rejects_its_item(platform, api):
+    """§11 (ruled 2026-12-07): an integer fits a signed 64-bit integer, at any depth."""
+    items = [
+        fresh("max") | {"metadata": {"k": 2**63 - 1}},
+        fresh("over") | {"metadata": {"k": 2**63}},
+        fresh("min") | {"metadata": {"k": [-(2**63)]}},
+        fresh("under") | {"metadata": {"k": {"n": -(2**63) - 1}}},
+    ]
+    async with api() as hr:
+        declared = await hr.post("/v1/batches", json={"items": items})
+
+    assert reasons_of(declared.json()) == [None, "INVALID_ARGUMENT", None, "INVALID_ARGUMENT"]
 
 
 async def test_an_integer_over_4300_digits_fails_the_whole_request_with_400(platform, api):

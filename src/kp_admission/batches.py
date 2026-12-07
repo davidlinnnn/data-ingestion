@@ -43,6 +43,8 @@ MAX_FILE_SIZE = 50 * 2**20
 MAX_TITLE, MAX_SOURCE_URL = 1024, 2048  # characters (§11)
 # Levels of arrays and objects, the metadata object being level 1 (§11, ruled 2026-12-07).
 MAX_METADATA_DEPTH = 8
+# A metadata integer fits a signed 64-bit integer (§11, ruled 2026-12-07): MongoDB's (#239).
+MIN_METADATA_INT, MAX_METADATA_INT = -(2**63), 2**63 - 1
 
 items_decided = Counter(
     "kp_admission_items", "batch items decided", ["operation", "status", "reason"]
@@ -120,10 +122,11 @@ class DeclaredItem(BaseModel):
         default=None,
         description="Source Metadata (specification §6.5, §11): a JSON object whose values are"
         f" any JSON value, at most {MAX_METADATA_DEPTH} levels of arrays and objects (the object"
-        " being level 1), at most 50 top-level keys of [A-Za-z0-9_.-]{1,64}, every number"
-        " finite, at most 8 KB as stored; outside these the item is rejected with"
-        " INVALID_ARGUMENT. It replaces the whole object; omitted or null keeps it; {} clears"
-        " it. Everyone who can read the Document can see it.",
+        " being level 1), at most 50 top-level keys of [A-Za-z0-9_.-]{1,64}, every integer"
+        " within a signed 64 bits and every number finite, at most 8 KB as stored; outside"
+        " these the item is rejected with INVALID_ARGUMENT. It replaces the whole object;"
+        " omitted or null keeps it; {} clears it. Everyone who can read the Document can see"
+        " it.",
     )
     files: list[DeclaredFile]
 
@@ -640,7 +643,15 @@ def _valid_metadata(metadata: dict[str, Any] | None) -> bool:
         and all(_METADATA_KEY.fullmatch(k) for k in metadata)
         and _left(metadata, 8192, MAX_METADATA_DEPTH) >= 0
         and _storable(metadata)
+        and _within_64_bits(metadata)
     )
+
+
+def _within_64_bits(value: Any) -> bool:
+    if isinstance(value, dict | list):
+        members = value.values() if isinstance(value, dict) else value
+        return all(_within_64_bits(m) for m in members)
+    return not isinstance(value, int) or MIN_METADATA_INT <= value <= MAX_METADATA_INT
 
 
 def _left(value: Any, budget: int, levels: int) -> int:
