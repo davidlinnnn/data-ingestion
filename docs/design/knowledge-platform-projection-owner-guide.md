@@ -272,7 +272,7 @@ before the redo's walk reaches it, is offered as that raise makes it, and the wa
 用同一個編號再宣告一次。再等 `raising`、`redo_pending` 與 `reset_pending` 都是 0，不是等 `owed.redo`：「a team
 that changes over to the copy a redo fills first checks that `declarations.redo` shows its number, since a
 rewind may have lost the redo, then waits for `raising`, `redo_pending` and `reset_pending` to be 0, since a
-reset voids the acknowledgements the redo was waiting for」（§7.4 Declarations，#433）。沒有 Reset 在等時
+reset voids every acknowledgement given before it, the redo's among them」（§7.4 Declarations，#433）。沒有 Reset 在等時
 `reset_pending` 本來就是 0。`redo_pending` 怎麼算：「a record is reached by the first raise that brings it to
 the projection's last redo while its target is a revision before and after the raise (the walk's, or an earlier
 raise of a new revision), and leaves the count once a `done` or `skipped` of that raise's `seq` or a later one
@@ -697,10 +697,10 @@ router 先檢查呼叫者與 restore，再檢查 body）；body 不是 JSON 時�
 |---|---|---|---|---|---|
 | d1 | `steady`、`raising` 或 `redo pending` | Reset 套用（`number` 較高） | `reset pending` | `200` `{"applied": true, "records"}`；summary 的 `declarations.reset` 是這個編號，`reset_pending` 大於 0 | §7.4 Declarations「so the whole projection counts as reset at once and no judgment sees it half done」 |
 | d2 | `reset pending` | 再一次 Reset 套用 | `reset pending` | 同 d1 | §7.4 The record「a fresh random value minted by each Reset」 |
-| d3 | `reset pending` | Reset 時已經存在的每筆紀錄都在新 generation 下 ack 了（`reset_pending` 為 0），`raising` 與 `redo_pending` 也是 0；從備份還原的團隊此時重新開放查詢端 | `steady` | summary 的 `reset_pending` 為 0 | §7.4 Declarations「reopens the query side when `reset_pending` (below) is 0」 |
+| d3 | `reset pending` | Reset 時已經存在的每筆紀錄都在新 generation 下 ack 了（`reset_pending` 為 0），`raising` 與 `redo_pending` 也是 0 | `steady` | summary 的 `reset_pending` 為 0 | §7.4 Declarations「reopens the query side when `reset_pending` (below) is 0」 |
 | d4 | `steady` | Redo 套用 | `raising` | `200` `{"applied": true, "records"}`；summary 的 `raising` 大於 0 | §7.4 The record「A change that fans out, a Knowledge Profile change or a declared redo, is recorded first」 |
 | d5 | `raising` | `declare` 走完每份文件 | `redo pending` | summary 的 `raising` 為 0，`redo_pending` 大於 0 | §7.4 Declarations「the Documents a recorded Knowledge Profile change or redo has not reached yet」 |
-| d6 | `redo pending` | Redo 走到的每筆紀錄都 ack 了（`redo_pending` 為 0，`reset_pending` 也是 0） | `steady` | summary 的 `redo_pending` 為 0；換到新副本的團隊確認 `declarations.redo` 是自己的編號後切換 | §7.4 Declarations「then waits for `raising`, `redo_pending` and `reset_pending` to be 0, since a reset voids the acknowledgements the redo was waiting for」 |
+| d6 | `redo pending` | Redo 走到的每筆紀錄都 ack 了（`redo_pending` 為 0，`reset_pending` 也是 0） | `steady` | summary 的 `redo_pending` 為 0；換到新副本的團隊確認 `declarations.redo` 是自己的編號後切換 | §7.4 Declarations「then waits for `raising`, `redo_pending` and `reset_pending` to be 0, since a reset voids every acknowledgement given before it, the redo's among them」 |
 | d7 | 任何 | 宣告的 `number` 等於上一次套用的，或較低 | 不變 | 等於：`200`，`applied` 為 false；較低：`409` `DECLARATION_STALE` | §7.4 Declarations「A lower number is `409` `DECLARATION_STALE` and changes nothing.」 |
 | d8 | 任何（除 `retired`） | 平台維運把 `restore` 提高到資料庫已套用的編號之上（資料庫還原的 runbook） | `restore not applied` | `/handoff/v1/` 回 `503` `UNAVAILABLE`；`enforce` 不判定 | §7.4 Declarations「the runbook raises the number before any `api` pod serves on the restored database」 |
 | d9 | `restore not applied` | CronJob `kp-admission declare` 套用它 | `reset pending` | CronJob 印出 `{"kind", "number", "applied", "records"}`；`restore` 不再高於已套用的編號，`503` 的條件不再成立 | §7.4 Declarations「The CronJob `kp-admission declare` applies it every minute」 |
@@ -711,8 +711,10 @@ router 先檢查呼叫者與 restore，再檢查 body）；body 不是 JSON 時�
 | d14 | `reset pending` | `reset_pending` 為 0，`raising` 仍大於 0（Reset 期間宣告了 Redo 或有 Knowledge Profile 變更） | `raising` | summary 的 `reset_pending` 為 0，`raising` 大於 0 | §7.4 Declarations「waits for `raising`, `redo_pending` and `reset_pending` to be 0」 |
 | d15 | `reset pending` | `reset_pending` 與 `raising` 為 0，`redo_pending` 仍大於 0 | `redo pending` | summary 的 `redo_pending` 大於 0 | §7.4 Declarations「waits for `raising`, `redo_pending` and `reset_pending` to be 0」 |
 
-d1 到 d6 的狀態可以同時存在（例如 Reset 期間又宣告 Redo）；圖只畫單一路徑。`reset_pending` 只算 Reset
-時已經存在的紀錄，Reset 之後才建立的不算（§7.4 Declarations「the records that existed at the last reset and
+d1 到 d6 的狀態可以同時存在（例如 Reset 期間又宣告 Redo）；圖照還沒歸零的數決定狀態，`reset_pending` 優先，
+再來 `raising`，再來 `redo_pending`（d14、d15）。從備份還原的團隊在 `reset_pending` 歸零時重新開放查詢端，
+不論接著走 d3、d14 或 d15（§7.4 Declarations「reopens the query side when `reset_pending` (below) is 0」）。
+`reset_pending` 只算 Reset 時已經存在的紀錄，Reset 之後才建立的不算（§7.4 Declarations「the records that existed at the last reset and
 are not acknowledged since」）。
 
 d8 與 d9 讀的 `KP_HANDOFF_DECLARATIONS` 一定要有（沒有宣告時是 `{}`），否則 `api`、`enforce`、`declare`

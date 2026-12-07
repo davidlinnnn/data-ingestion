@@ -1951,8 +1951,8 @@ from the first. *Decided here.*
   not reached yet (a team that changes over to the copy a redo fills first
   checks that `declarations.redo` shows its number, since a rewind may have
   lost the redo, then waits for `raising`, `redo_pending` and `reset_pending` to
-  be 0, since a reset voids the acknowledgements the redo was waiting for; not
-  for `owed.redo`, which leaves out a redo folded into an `update` or a `bulk`
+  be 0, since a reset voids every acknowledgement given before it, the redo's
+  among them; not for `owed.redo`, which leaves out a redo folded into an `update` or a `bulk`
   (Offers, above); until a walk has passed them
   `raising` also counts Documents whose records
   will not change, such as those of a Source whose profile changed for another
