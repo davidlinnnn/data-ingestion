@@ -74,6 +74,37 @@ _MESSAGES = {
     "STALE_DECLARATION": "Another batch created the document after the declaration; declare again.",
     "FILES_MISSING": "A file to upload is not in place.",
 }
+# An INVALID_ARGUMENT's rule and its message, which names the field and never a value (§12).
+_RULES = {
+    "DOCUMENT_ID_FORMAT": "{} is not 1 to 256 characters of [A-Za-z0-9-_.~:].",
+    "DOCUMENT_ID_REPEATED": "{} is declared by an earlier item of this request.",
+    "MAIN_FILE_COUNT": "{} does not have exactly one file whose role is main.",
+    "FILE_ROLE": "{} is neither main nor attachment.",
+    "FILE_PATH_REPEATED": "{} repeats the path of an earlier file.",
+    "FILE_PATH_FORM": "{} starts with /, or has an empty or .. segment.",
+    "FILE_SHA256_FORMAT": "{} is not 64 hexadecimal characters.",
+    "RESOURCES_COUNT": "{} does not hold exactly one non-empty key.",
+    "SOURCE_VERSION_FORMAT": "{} is neither an integer of at most 18 digits nor an RFC 3339"
+    " date-time with an offset.",
+    "METADATA_DEPTH": f"{{}} is deeper than {MAX_METADATA_DEPTH} levels of arrays and objects.",
+    "METADATA_KEY_COUNT": "{} has more than 50 top-level keys.",
+    "METADATA_KEY_FORMAT": "A top-level key of {} is not 1 to 64 characters of [A-Za-z0-9_.-].",
+    "METADATA_SIZE": "{} is larger than 8192 bytes as stored.",
+    "METADATA_NUMBER_NOT_FINITE": "{} holds a number that is not finite.",
+    "METADATA_INTEGER_RANGE": "{} holds an integer outside the signed 64-bit range.",
+    "TITLE_LENGTH": f"{{}} is longer than {MAX_TITLE} characters.",
+    "SOURCE_URL_LENGTH": f"{{}} is longer than {MAX_SOURCE_URL} characters.",
+    "UNSTORABLE_CHARACTER": "{} holds U+0000 or a lone surrogate.",
+}
+
+
+@dataclass(frozen=True)
+class Violation:
+    """The INVALID_ARGUMENT rule an item breaks first (§6.1, §12): `field` is its dotted path in
+    the item, made of field names, positions and a top-level metadata key of its own format."""
+
+    field: str
+    rule: str
 
 
 class SourceSettings(BaseModel, frozen=True, extra="forbid"):
@@ -180,10 +211,13 @@ class _Outcome:
     request_id: str | None = None
     source_revision_id: str | None = None
     free: bool = False  # its intake token is returned (§6.4, #98)
+    violation: Violation | None = None
 
     @classmethod
-    def rejected(cls, reason: str) -> "_Outcome":
-        return cls("rejected", reason)
+    def rejected(cls, why: str | Violation) -> "_Outcome":
+        if isinstance(why, Violation):
+            return cls("rejected", "INVALID_ARGUMENT", violation=why)
+        return cls("rejected", why)
 
 
 class _Again(Exception):
@@ -606,7 +640,13 @@ def _at(at: datetime) -> str:
 def _error(outcome: _Outcome) -> dict | None:
     if outcome.reason is None:
         return None
-    return {"reason": outcome.reason, "message": _MESSAGES[outcome.reason]}
+    if (broken := outcome.violation) is None:
+        return {"reason": outcome.reason, "message": _MESSAGES[outcome.reason]}
+    return {
+        "reason": outcome.reason,
+        "message": _RULES[broken.rule].format(broken.field),
+        "metadata": {"field": broken.field, "rule": broken.rule},
+    }
 
 
 def _version(value: str) -> int | datetime | None:
@@ -622,22 +662,94 @@ def _version(value: str) -> int | datetime | None:
     return at if at.tzinfo else None
 
 
-def _structure(item: DeclaredItem, max_file_size: int) -> str | None:
-    """§6.1 rule 1."""
-    paths = [f.path for f in item.files]
-    if (
-        not _DOCUMENT_ID.fullmatch(item.document_id)
-        or [f.role for f in item.files].count("main") != 1
-        or any(f.role not in ("main", "attachment") for f in item.files)
-        or len(set(paths)) != len(paths)
-        or any(p.startswith("/") or ".." in p.split("/") or "" in p.split("/") for p in paths)
-        or any(not _SHA256.fullmatch(f.sha256) for f in item.files)
-        or (item.resources is not None and (len(item.resources) != 1 or not item.resources[0]))
-        or (item.source_version is not None and _version(item.source_version) is None)
-        or len(item.title or "") > MAX_TITLE
-        or len(item.source_url or "") > MAX_SOURCE_URL
+def _invalid(item: DeclaredItem, repeated: bool) -> Violation | None:
+    """§6.1 rule 1's first INVALID_ARGUMENT clause the item breaks, in the specification's order;
+    of several files the lowest index, of a repeated path the later file. It breaks one whenever
+    faults() names a field."""
+    files = item.files
+    first = {}  # each path's first index
+    for i, f in enumerate(files):
+        first.setdefault(f.path, i)
+
+    def bad_file(name: str, rule: str, broken: Any) -> Violation | None:
+        i = next((i for i, f in enumerate(files) if broken(i, f)), None)
+        return None if i is None else Violation(f"files.{i}.{name}", rule)
+
+    if not _DOCUMENT_ID.fullmatch(item.document_id):
+        return Violation("document_id", "DOCUMENT_ID_FORMAT")
+    if repeated:
+        return Violation("document_id", "DOCUMENT_ID_REPEATED")
+    if [f.role for f in files].count("main") != 1:
+        return Violation("files", "MAIN_FILE_COUNT")
+    if broken := (
+        bad_file("role", "FILE_ROLE", lambda i, f: f.role not in ("main", "attachment"))
+        or bad_file("path", "FILE_PATH_REPEATED", lambda i, f: first[f.path] != i)
+        or bad_file("path", "FILE_PATH_FORM", lambda i, f: _odd_path(f.path))
+        or bad_file("sha256", "FILE_SHA256_FORMAT", lambda i, f: not _SHA256.fullmatch(f.sha256))
     ):
-        return "INVALID_ARGUMENT"
+        return broken
+    if item.resources is not None and (len(item.resources) != 1 or not item.resources[0]):
+        return Violation("resources", "RESOURCES_COUNT")
+    if item.source_version is not None and _version(item.source_version) is None:
+        return Violation("source_version", "SOURCE_VERSION_FORMAT")
+    if broken := _invalid_metadata(item.metadata):
+        return broken
+    if len(item.title or "") > MAX_TITLE:
+        return Violation("title", "TITLE_LENGTH")
+    if len(item.source_url or "") > MAX_SOURCE_URL:
+        return Violation("source_url", "SOURCE_URL_LENGTH")
+    # Every string faults() looks at, in its order; the metadata is within its depth and size.
+    metadata = item.metadata or {}
+    strings = [
+        ("document_id", item.document_id),
+        ("source_version", item.source_version),
+        ("title", item.title),
+        ("source_url", item.source_url),
+        *((f"resources.{i}", key) for i, key in enumerate(item.resources or [])),
+        ("uploaded_by", item.uploaded_by),
+        *(
+            (f"files.{i}.{name}", getattr(f, name))
+            for i, f in enumerate(files)
+            for name in ("path", "role", "sha256", "media_type")
+        ),
+        *((f"metadata.{key}", metadata[key]) for key in sorted(metadata)),
+    ]
+    for name, value in strings:
+        if not storable(value):
+            return Violation(name, "UNSTORABLE_CHARACTER")
+    return None
+
+
+def _odd_path(path: str) -> bool:
+    segments = path.split("/")
+    return path.startswith("/") or ".." in segments or "" in segments
+
+
+def _invalid_metadata(metadata: dict[str, Any] | None) -> Violation | None:
+    """§11's metadata rules, safe on any parsed value: depth first, as the digest reads past it
+    no further (§5.1), then size, so every later walk sees at most 8 levels and 8 KB; of the
+    top-level keys, the first in code point order, as the digest sorts them."""
+    if metadata is None:
+        return None
+    if _deeper(metadata, MAX_METADATA_DEPTH):
+        return Violation("metadata", "METADATA_DEPTH")
+    if len(metadata) > 50:
+        return Violation("metadata", "METADATA_KEY_COUNT")
+    if not all(_METADATA_KEY.fullmatch(k) for k in metadata):
+        return Violation("metadata", "METADATA_KEY_FORMAT")
+    if _left(metadata, 8192, MAX_METADATA_DEPTH) < 0:
+        return Violation("metadata", "METADATA_SIZE")
+    for rule, holds in (
+        ("METADATA_NUMBER_NOT_FINITE", _finite),
+        ("METADATA_INTEGER_RANGE", _within_64_bits),
+    ):
+        if key := next((k for k in sorted(metadata) if not holds(metadata[k])), None):
+            return Violation(f"metadata.{key}", rule)
+    return None
+
+
+def _structure(item: DeclaredItem, max_file_size: int) -> str | None:
+    """§6.1 rule 1 after its INVALID_ARGUMENT clauses."""
     if len(item.files) > MAX_FILES:
         return "TOO_MANY_FILES"
     # json.dumps' default separators count more than a compact encoding: the safe side.
@@ -649,17 +761,8 @@ def _structure(item: DeclaredItem, max_file_size: int) -> str | None:
 
 
 def _valid_metadata(metadata: dict[str, Any] | None) -> bool:
-    """§11, safe on any parsed value: depth and size first, in one walk that stops past the
-    ruled depth or past 8 KB, so the last walk sees at most 8 levels and 8 KB."""
-    if metadata is None:
-        return True
-    return (
-        len(metadata) <= 50
-        and all(_METADATA_KEY.fullmatch(k) for k in metadata)
-        and _left(metadata, 8192, MAX_METADATA_DEPTH) >= 0
-        and storable(metadata)
-        and _within_64_bits(metadata)
-    )
+    """§11, safe on any parsed value."""
+    return _invalid_metadata(metadata) is None and storable(metadata)
 
 
 def _within_64_bits(value: Any) -> bool:
@@ -667,6 +770,13 @@ def _within_64_bits(value: Any) -> bool:
         members = value.values() if isinstance(value, dict) else value
         return all(_within_64_bits(m) for m in members)
     return not isinstance(value, int) or MIN_METADATA_INT <= value <= MAX_METADATA_INT
+
+
+def _finite(value: Any) -> bool:
+    if isinstance(value, dict | list):
+        members = value.values() if isinstance(value, dict) else value
+        return all(_finite(m) for m in members)
+    return not isinstance(value, float) or math.isfinite(value)
 
 
 def _left(value: Any, budget: int, levels: int) -> int:
@@ -901,12 +1011,9 @@ async def _declare_once(
             }
             uid, placement = None, None
             # One item per document in a declaration.
-            duplicate = item.document_id in seen
-            reason = (
-                "INVALID_ARGUMENT"
-                if duplicate or faults[index]
-                else _structure(item, intake.max_file_size)
-            )
+            invalid = _invalid(item, item.document_id in seen)
+            assert invalid or not faults[index]  # the record leaves out only a refused item's
+            reason: str | Violation | None = invalid or _structure(item, intake.max_file_size)
             seen.add(item.document_id)
             adopted = None
             if not reason:

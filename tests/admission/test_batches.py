@@ -1179,7 +1179,11 @@ async def test_an_unstorable_document_id_is_answered_and_recorded_as_empty(platf
         "index": 0,
         "document_id": "",
         "status": "rejected",
-        "error": {"reason": "INVALID_ARGUMENT", "message": "The item is malformed."},
+        "error": {
+            "reason": "INVALID_ARGUMENT",
+            "message": "document_id is not 1 to 256 characters of [A-Za-z0-9-_.~:].",
+            "metadata": {"field": "document_id", "rule": "DOCUMENT_ID_FORMAT"},
+        },
     }
     assert replayed.json() == declared.json()
     assert [(i["document_id"], i["status"]) for i in batch.json()["items"]] == [
