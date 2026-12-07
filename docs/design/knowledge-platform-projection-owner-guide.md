@@ -1,6 +1,6 @@
 # Knowledge Platform projection owner 指南
 
-**類型：Contract companion。日期：2026-12-07。狀態：協定已寫進規格；平台的紀錄、呼叫與宣告、SDK 的 client、讀紀錄的 readiness 與刪除判定都已實作，projection 的呼叫只有這套協定；Source 看到的 `process` request 的列與結清已實作（#332）；文件的 readiness 新值與 `delete` request 的狀態還沒實作（第三部分〈現況〉）。**
+**類型：Contract companion。日期：2026-12-08。狀態：協定已寫進規格；平台的紀錄、呼叫與宣告、SDK 的 client、讀紀錄的 readiness 與刪除判定都已實作，projection 的呼叫只有這套協定；Source 看到的 `process` request 的列與結清（#332）、文件的 readiness 新值與路由（#333）已實作；`delete` request 的狀態還沒實作（第三部分〈現況〉）。**
 本文是新的 projection owner 指南（#416）。它解釋
 [admission 規格](knowledge-platform-admission-spec.md) §7.4 的 handoff 協定，以及 SDK
 `kp_sdk.handoff` 怎麼用。本文不另立契約：**本文與規格不同的地方，以規格為準。** 實作分在幾張票：

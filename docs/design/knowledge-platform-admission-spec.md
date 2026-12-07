@@ -768,8 +768,9 @@ Other fields:
 Ruled on 2026-12-03 ([ADR-0017](../adr/0017-source-visible-status-states-confirmed-facts.md))
 and built on 2026-12-08 (#333), but for the deletion. Not built (#334): a
 Document shows `deleted` from the moment its deletion is recorded, with `since`
-that moment and `deletion` `null`; the list has no `deleting`. Until then a
-generation's 30 days (§11) also count from that moment.
+that moment and `deletion` `null`; the list has no `deleting`. Until #334
+builds it, a generation's 30 days (§11) count from the moment its deletion is
+recorded, not from the judgment, on both routes and in the list (§5.7).
 
 A Document has two routes. Neither returns its content: the content reads are
 §5.9, and a Source's own read of it is #76's to design; a projection reads its
@@ -868,7 +869,7 @@ the newest submission stands (`latest`), and the deletion (`deletion`).
 ### 5.7 List: `GET /v1/documents`
 
 Ruled on 2026-12-03 ([ADR-0017](../adr/0017-source-visible-status-states-confirmed-facts.md))
-and built on 2026-12-08 (#333), but for `deleting` (#334, §5.6).
+and built on 2026-12-08 (#333), but for the deletion (#334, §5.6).
 
 Optional filters `resource_id`, `readiness`, `projection` and
 `needs_source_action`; paginated. Without filters it lists all the Source's
@@ -903,7 +904,8 @@ retention. Applications reconcile deletions with this list.
   `not_ready,canonical_ready,partially_ready`. Each must be a value of §7.1,
   else the list answers `400`; `deleting` (until #334) and `withdrawn` (§7.1)
   match no Document. `needs_source_action=true` keeps
-  the flagged entries. `resource_id` is the Source's own key. `projection` keeps
+  the flagged entries, and `needs_source_action=false` the unflagged ones.
+  `resource_id` is the Source's own key. `projection` keeps
   the Documents that projection serves.
 - Entries are in `document_id` order, then `document_uid` (a deleted
   generation and the current one share a `document_id`). A `deleted` one counts
@@ -2621,7 +2623,7 @@ declaration with a lower integer than the last applied is `409`
 - **Upgrading a database.** Each migration it has not had is applied once, in the
   order the summary below gives, as a one-off Job (no command in a PROD
   pod), by a database role that owns the tables it changes; each takes a brief
-  ACCESS EXCLUSIVE lock, and running one again changes nothing. Each has its
+  lock, named in its item, and running one again changes nothing. Each has its
   place relative to the new image on every `api` and `dispatcher` pod and every
   CronJob:
   1. `migrations/0001-remove-protocol-as-built.sql`, only for a database at the
@@ -2698,15 +2700,20 @@ declaration with a lower integer than the last applied is `409`
      40 ms at 50,000 Documents (13 MB), 79 ms at 105,000, 420 ms at 505,000
      (85 MB), PostgreSQL 17, growing with the table. It first waits for the
      open transactions that write `document`, and every later writer waits
-     behind it, so the Job sets a `lock_timeout` and is retried. It is not
+     behind it. A writer that has locked its Document row (`FOR UPDATE` takes
+     ROW SHARE, which SHARE does not block) then waits at its write holding
+     that row lock, so the Job sets a `lock_timeout` below `deadlock_timeout`
+     (1 s by default), so that a cycle fails the build, which is retried, not
+     a Source's write. It is not
      built `CONCURRENTLY`: a concurrent build that fails leaves an invalid
      index that `IF NOT EXISTS` would then keep. After 0004 the image can be
-     rolled back to that of #332 (f0980280): its tests of the handoff, the
+     rolled back to the earlier image: its tests of the handoff, the
      requests, batches, status, deletion, the scan and the examples pass on
      an empty database built from this image's schema, which equals the
-     schema after 0004 (`test_migrations`): f0980280, 857 passed, 15 skipped
-     (its `test_migrations`, which compares with its own schema, left out);
-     none failed. Rows this image wrote are covered by the measurement below.
+     schema after 0004 (`test_migrations`); measured with the build before
+     #333 (4a31d7da, #458): 976 passed, 15 skipped (its `test_migrations`, which
+     compares with its own schema, left out); none failed. Rows this image
+     wrote are covered by the measurement below.
 
   **Readiness at the rollout of #333.** No data migration comes with it. The
   readiness a query answers is computed when it answers (§7.4 Readiness
@@ -2716,21 +2723,30 @@ declaration with a lower integer than the last applied is `409`
   records the new value with its own time as `since`: a Document with a
   Canonical Revision that no required projection serves becomes
   `canonical_ready`, one that some serve `partially_ready`, each with that
-  moment as `since`, not the moment it took that state. Measured on 50,000
-  Documents (PostgreSQL 17), each in a transaction of its own: this image's
-  scan pass rewrote the 48,500 whose stored value differed in 106 s, the
-  earlier image's pass all 50,000 in 111 s, 2.2 ms each. After a
-  rollback the reverse holds: the earlier image's first recompute or scan
-  records `not_ready` for those Documents, again with its own time. While
-  both images run, each one's scan rewrites the other's values, so the stored
-  value and `since` of such a Document can alternate until one image is left;
-  what each image answers is its own computation either way.
+  moment as `since`, not the moment it took that state. Until then a route
+  shows the new readiness with the `since` of the earlier stored value; that
+  `since` then changes once, with no change of readiness. The first pass
+  rewrites only the Documents with a Canonical Revision stored `not_ready`,
+  each in a transaction of its own, at about 2.2 ms each: a forced worst case
+  on 50,000 Documents (PostgreSQL 17), every stored value made to differ
+  first, took 106 s for this image's pass (48,500 rewritten) and 111 s for
+  the earlier image's (all 50,000). A pass longer than the scan's period only
+  skips the next run (`concurrencyPolicy: Forbid`). After a rollback the
+  reverse holds: the earlier image's first recompute or scan records
+  `not_ready` for those Documents, again with its own time. While both
+  images run, the scan is one CronJob on one image, and the other image's
+  recomputes write their own values: after a report, a `set-profile`, and an
+  acceptance, where the earlier image records `not_ready`. So the stored
+  value and `since` of such a Document can alternate between the scan's and
+  those recomputes' until one image is left; what each image answers is its
+  own computation either way.
 
   What a Source sees while both run, or after a rollback, depends on the pod
   that answers. An earlier pod answers `GET /v1/documents/{document_id}` with
   the record and the status together, as before (`attention[]`, `deleted_at`,
   `latest.source_revision_id`, `serving` with only the projections that
-  serve), and `not_ready` where this image says `canonical_ready` or
+  serve, each with its `source_revision_id`), and `not_ready` where this
+  image says `canonical_ready` or
   `partially_ready`; it answers `GET /v1/documents/{document_id}/status`
   `404`; its list refuses a readiness value of #333 or a comma list with
   `400`, and ignores `needs_source_action`, returning every entry. No route
