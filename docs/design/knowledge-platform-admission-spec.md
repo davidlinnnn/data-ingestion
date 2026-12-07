@@ -350,9 +350,10 @@ candidate (§7.3) into the same function. In that transaction, in order:
   the caller's own credential returns `403` (Q3.7).
 - A path or query parameter whose value holds U+0000, which PostgreSQL's text
   cannot store, never reaches the database
-  ([#458](https://github.com/davidlinnnn/data-ingestion/issues/458)). Outside
-  `/read/v1/` it is `400 INVALID_ARGUMENT`, whether or not the route declares the
-  parameter, as a parameter over its length limit is: judged after
+  ([#458](https://github.com/davidlinnnn/data-ingestion/issues/458)). Under
+  `/v1/`, `/report/v1/`, `/handoff/v1/` and `/authz/v1/`, and on `/healthz`, it is
+  `400 INVALID_ARGUMENT`, whether or not the route declares the parameter, as a
+  parameter over its length limit is: judged after
   authentication (`401` stays first) and before the route's other checks, so a
   credential's permission, the body, `Content-Length` and a `chk_` request id
   (§7.3) do not change the answer. The message names a path parameter
