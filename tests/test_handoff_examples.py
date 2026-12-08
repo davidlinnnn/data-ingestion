@@ -919,6 +919,17 @@ async def test_documents_whose_window_passes_together_start_no_more_than_in_flig
     assert owner.peak == 2 and len(owner.started) == 6
 
 
+async def test_a_run_holding_max_held_documents_starts_its_oldest_batches_early(client):
+    fake, wiki = platform(Clock()), Wiki()
+    for i in range(4):
+        fake.publish(f"d{i}", f"r{i}", "crv-1", f"d{i}".encode())
+    owner = Counted(fake, wiki, hold=0)
+    batching = Batching(size=10, window=600, poll=0.1)  # neither size nor window is reached
+    await generate_wiki(client, owner, batching, max_held=1)
+    assert sorted(owner.started) == [("generate", f"r{i}") for i in range(4)]
+    assert len(wiki.pages) == 8
+
+
 PENDING = 10  # the dev server's pending-activities limit, lowered from Temporal's 2,000
 
 

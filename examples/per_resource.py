@@ -67,6 +67,7 @@ class WikiRun:
     batching: Batching
     until_idle: bool = False  # return once nothing is owed, waiting or running
     in_flight: int = 100  # changes started and not ended, so pending activities stay below it
+    max_held: int = 500  # taken Documents waiting in batches: at it, the oldest batches start early
     rounds: int = 500  # pulls before continue-as-new, to keep the history short
     step: float = 1800.0  # seconds an activity may run
     waiting: list[Taken] = field(default_factory=list)  # carried across continue-as-new
@@ -262,17 +263,23 @@ class GenerateWiki:
             return run.in_flight - len(running)
 
         def start(now: float) -> None:
-            """Starts what fits under `in_flight`: removals, then ready batches oldest first."""
+            """Starts what fits under `in_flight`: removals, then batches oldest first, those
+            ready and, while `max_held` Documents wait, those not ready yet (a bound on what
+            continue-as-new carries)."""
             while removals and room() > 0:  # never behind a batch (D3)
                 work = removals.pop(0)
                 change(work.resource_id, WikiActivities.remove, [work], [work])
-            ready = [
+            ready = {
                 r
                 for r, q in queues.items()
                 if len(q) >= batching.size or now - q[0].queued >= batching.window
-            ]
-            for resource_id in sorted(ready, key=lambda r: queues[r][0].queued)[: room()]:
+            }
+            held = sum(len(q) for q in queues.values())
+            for resource_id in sorted(queues, key=lambda r: (r not in ready, queues[r][0].queued)):
+                if room() == 0 or (resource_id not in ready and held < run.max_held):
+                    break
                 queue = queues.pop(resource_id)
+                held -= len(queue)
                 change(
                     resource_id,
                     WikiActivities.generate,
