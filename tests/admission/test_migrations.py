@@ -29,9 +29,10 @@ BEFORE = Path(__file__).parent / "fixtures/schema-pre-415.sql"
 MIGRATIONS = sorted((Path(kp_admission.__file__).parent / "migrations").glob("*.sql"))
 REDO_SEQ = Path(kp_admission.__file__).parent / "migrations/0002-handoff-redo-seq.sql"
 REQUEST_ROWS = Path(kp_admission.__file__).parent / "migrations/0003-request-a-source-sees.sql"
+OFFERED = Path(kp_admission.__file__).parent / "migrations/0005-handoff-offered-revision.sql"
 # Applied before today's code writes a record, as the upgrade does (spec §13): that code writes
 # their columns.
-BEFORE_CODE = [REDO_SEQ, REQUEST_ROWS]
+BEFORE_CODE = [REDO_SEQ, REQUEST_ROWS, OFFERED]
 DROPPED = [
     "build", "serving_fact", "repair_page", "writes_lost", "projection_attempt", "change_feed",
     "change_feed_horizon", "consumer_cursor",
