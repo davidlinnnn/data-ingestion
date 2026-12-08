@@ -30,6 +30,7 @@ Source 是把文件交給平台的系統，例如 KM。它用平台核發的 cre
 | 2. 上傳 | 每個檔案一個 `PUT` | 邊收邊驗大小與 SHA-256，通過才存下來 |
 | 3. finalize | `POST /v1/batches/{batch_id}/finalize` | 一次受理整批，回 `202` 與每份文件的 `request_id` |
 | 之後 | `GET /v1/requests/{request_id}`、`GET /v1/documents/{document_id}/status` | 回報這一次提交做完了沒，以及文件現在查不查得到 |
+| 讀內容 | `GET /v1/documents/{document_id}/canonical` 等六條 | 回 Canonical 內容與它列出的圖（第 5.2 節「讀 Canonical 內容」） |
 
 三個主要的決定：
 
@@ -223,7 +224,7 @@ Admission DB 在 pilot 是 PostgreSQL。PROD release 之前，admission 要移�
 
 | 誰 | 持有什麼 | 能做什麼 |
 |---|---|---|
-| client | Source credential，權限是 `submit`、`manage_relations` 其中之一或兩者 | 對自己的 Source 登記 Resource、宣告、上傳、finalize、查詢、刪除；寫不到 storage |
+| client | Source credential，權限是 `submit`、`manage_relations`、`read` 其中之一或多個 | 對自己的 Source 登記 Resource、宣告、上傳、finalize、查詢、刪除，讀自己文件的 Canonical 內容；寫不到 storage |
 | Admission（`api` 與清理的 CronJob） | custody bucket 的憑證（查物件是否存在、寫入、刪除）、DB 連線。兩個角色可以共用一組憑證，也可以照第 6 節各給最小的權限 | `api` 代 client 把檔案寫進 custody bucket；清理的 CronJob 刪除沒被受理的檔案、中止未完成的上傳 |
 | Processing worker | 同一個 bucket 的讀寫憑證 | 依 `custody_ref` 讀固定輸入，寫處理結果（規格 §10） |
 
@@ -371,7 +372,7 @@ curl https://kp.example/v1/requests/req_01H… -H "Authorization: Bearer $KP_TOK
 
 ### 5.1 前置
 
-- 向平台取得 `source_id` 與 Source credential（pilot 是平台核發的 service-account token）。credential 的權限有兩種：`submit`（交文件）與 `manage_relations`（登記與刪除 Resource）。宣告與刪除文件需要 `submit`；登記 Resource 需要 `manage_relations`，只有 `submit` 的 credential 會得到 `403`。
+- 向平台取得 `source_id` 與 Source credential（pilot 是平台核發的 service-account token）。credential 的權限有三種：`submit`（交文件）、`manage_relations`（登記與刪除 Resource）與 `read`（讀自己文件的 Canonical 內容，第 5.2 節「讀 Canonical 內容」）。宣告與刪除文件需要 `submit`；登記 Resource 需要 `manage_relations`，只有 `submit` 的 credential 會得到 `403`；只有 `read` 的 credential 只能讀。
 - `source_id` 不用放進任何呼叫，平台從 credential 知道是哪個 Source；回報問題時用得到。
 - 有四個值由平台設定，沒有 API 可以查，上線前向平台確認：這個 Source 的排序方式（預設依 `source_version`；設成依到達順序的 Source 可以不填 `source_version`）、有沒有預設 Resource（預設沒有）、單檔上限（預設 50 MB），以及這個 Source 要求的讀取端（預設沒有：有 Canonical 內容的文件一直是 `canonical_ready`）。
 - base URL 由部署提供，下面以 `https://kp.example` 代表。
@@ -784,6 +785,53 @@ curl -X DELETE https://kp.example/v1/documents/hr:leave-policy -H "Authorization
 }
 ```
 
+**讀 Canonical 內容**
+
+帶 `read` 的 credential 讀自己文件的 Canonical 內容（[content spec](knowledge-platform-canonical-content-spec.md) §2）與內容列出的產物：頁面影像、圖與佐證檔（規格 §5.9）。只讀得到自己 Source 的文件。
+
+```sh
+# 文件目前的 Canonical 內容（JSON）。回應帶 X-Canonical-Revision-Id 與 X-Document-Uid
+curl https://kp.example/v1/documents/hr:handbook/canonical -H "Authorization: Bearer $KP_TOKEN"
+# 內容裡的一張頁面影像：用內容裡的 reference 讀
+curl https://kp.example/v1/documents/hr:handbook/canonical/artifacts/3a12…52bf/pages/382c…41ea4.png \
+  -H "Authorization: Bearer $KP_TOKEN" -o page.png
+```
+
+| 路由 | 讀什麼 |
+|---|---|
+| `GET /v1/documents/{document_id}/canonical` | 這個 `document_id` 的文件，目前版本的內容 |
+| `GET /v1/documents/{document_id}/canonical/artifacts/{reference}` | 目前版本的內容列出的一個產物 |
+| `GET /v1/canonical/{document_uid}` | 目前版本的內容 |
+| `GET /v1/canonical/{document_uid}/artifacts/{reference}` | 目前版本的內容列出的一個產物 |
+| `GET /v1/canonical/{document_uid}/revisions/{canonical_revision_id}` | 確切版本的內容，不論是不是目前的版本 |
+| `GET /v1/canonical/{document_uid}/revisions/{canonical_revision_id}/artifacts/{reference}` | 確切版本的內容列出的一個產物 |
+
+- **用哪個識別：** 自己記著 `document_id` 的，用前兩條。讀取端（例如 Wiki、RAG）的結果只帶得出 `document_uid`，打開結果裡的文件用後四條。`canonical_revision_id` 從讀目前版本時的 `X-Canonical-Revision-Id`，或文件狀態的 `canonical` 拿。
+- **目前版本：** 文件狀態的 `canonical.canonical_revision_id` 那一版。文件有了新版本之後，讀目前版本的回新的那一版；舊的那一版用確切版本的路由仍讀得到。
+- **圖：** picture block 的 `image` 是圖的 reference，它的 `markdown` 是 `![alt](reference)`；Source 原本的路徑只留在 `source_target`（content spec §3）。`image` 是 `null` 時（遠端的圖、平台不讀的格式），`markdown` 的連結是 `source_target`，平台沒有這張圖。讀目前版本的圖，平台在目前版本的內容清單裡找這個 reference，沒列就回 `404 ARTIFACT_NOT_FOUND`。reference 指的是某一版裡的產物（content spec §4）：Markdown 的附件圖在位元組、格式與解析方法的版本都沒變時 reference 不變，所以舊版本段落裡的圖通常仍讀得到；PDF 的頁面影像與裁圖通常會換新的 reference。舊段落裡的圖在目前版本沒列時回 `404`，手上有 `canonical_revision_id` 的改用確切版本的路由。表格裡的圖例外：表格的 `markdown` 照原文，留著 Source 的路徑；讀取端用緊接在表格後面的 picture block，以它的 `source_target` 對到它的 reference（`image`）。
+- **回應：** 內容物件原樣回傳（`application/json`），產物的 `Content-Type` 是內容清單記的 `media_type`。每個回應帶 `Content-Length`、`X-Content-SHA256`（收到之後自己核對）與 `X-Source-Revision-Created-At`；讀目前版本的另外帶 `X-Canonical-Revision-Id`，用 `document_id` 的另外帶 `X-Document-Uid`；產物帶 `X-Content-Type-Options: nosniff`。
+- **由後端讀：** credential 是固定的 token，不能放進瀏覽器，`<img>` 也帶不了它。由 Source 或應用的後端讀了再轉給瀏覽器，轉的時候保留 `Content-Type` 與 `nosniff`；SVG 是 `application/octet-stream`，不要改成圖片的型別。
+- **Source 以外的應用：** 用它要讀的那個 Source 的 credential（帶 `read`）。沒有跨 Source 的 credential。
+- **授權：** 平台對文件所在的 Resource 判定這個 Source 能不能讀；pilot 對存在的 Resource 一律放行。所以 pilot 裡平台只檢查 Source：哪些使用者可以看哪份文件，由呼叫的後端自己決定（同一個 Source 的不同 Resource 可能是給不同讀者的，授權指南 §3.2）。判定不給時，回應和文件不存在相同；文件刪除之後 Source 又刪除了它所在的 Resource，pilot 也回 `404`。之後換上真正的授權時，呼叫的應用要開始帶使用者的身分。
+- **每讀一張圖，平台都讀一次整個內容物件**，一頁多張圖就是多個同時進行的讀取；沒有批次讀取。
+
+還沒有目前版本的文件（例如上面在開始處理之前停滯的那份）回 `404`，reason 和文件不存在的 `DOCUMENT_NOT_FOUND` 不同：
+
+<!-- capture: read-not-ready -->
+```json
+{
+  "error": {
+    "code": 404, "status": "NOT_FOUND",
+    "message": "The Document has no Canonical Revision yet.",
+    "details": [ { "@type": "type.googleapis.com/google.rpc.ErrorInfo",
+                   "reason": "CANONICAL_NOT_READY", "domain": "admission.knowledge-platform" } ]
+  },
+  "trace_id": "4bf92f3577b34da6a3ce929d0e0e4736"
+}
+```
+
+其他錯誤見第 5.3 節。
+
 **每個回應都帶 `X-Trace-Id` header**，錯誤的 body 也帶 `trace_id`（規格 §4）。把它記進自己的 log，回報問題時附上。
 
 ### 5.3 錯誤與重試
@@ -792,6 +840,11 @@ curl -X DELETE https://kp.example/v1/documents/hr:leave-policy -H "Authorization
 |---|---|---|
 | `401 UNAUTHENTICATED`、`403 PERMISSION_DENIED` | credential 無效，或沒有這個操作需要的權限 | 修正 credential；不要重試 |
 | `404 NOT_FOUND` | batch、item、path、request 或 document 不存在、不屬於這個 Source，或已過了保留期（第 5.2 節「之後：查詢」） | 上傳時檢查 `uploads[]`；不要重試 |
+| `404 DOCUMENT_NOT_FOUND`（讀 Canonical 內容） | 這個 Source 沒有這份文件、文件屬於別的 Source、刪除判定完成已滿 30 天，或授權判定不給（包括文件刪除之後它所在的 Resource 也刪除了） | 確認識別；不要重試 |
+| `404 CANONICAL_NOT_READY`（讀目前版本） | 文件還沒有 Canonical 內容 | 文件狀態的 `canonical.state` 不是 `not_ready` 之後再讀；只有 `read` 的 credential 看不到狀態，隔一段時間再讀。request `failed` 時這一版不會有內容 |
+| `404 REVISION_NOT_FOUND`、`404 ARTIFACT_NOT_FOUND`（讀 Canonical 內容） | 這份文件沒有這個 `canonical_revision_id`；或讀的那一版的內容清單沒有這個 reference，包括目前版本已經拿掉的圖 | 讀舊版本的圖改用確切版本的路由；不要重試 |
+| `410 DOCUMENT_DELETED`、`410 CONTENT_NOT_RETAINED`（讀 Canonical 內容） | 文件的刪除已記下；或這一版的內容已經清除 | 不要重試 |
+| `503 STORAGE_UNAVAILABLE`、`503 CONTENT_MISSING`（讀 Canonical 內容） | storage 沒有回應；或 storage 弄丟了這一版的物件，平台已有警示 | 依 `Retry-After` 重試；`CONTENT_MISSING` 重試不會好，要刪除文件再重送 |
 | `400 TOO_MANY_ITEMS`、`400 INVALID_ARGUMENT` | 宣告超過 50 個 item，或 body、參數不合格式 | 修正後重送 |
 | `422 ALL_ITEMS_REJECTED` | 每個 item 都被拒。宣告時不建立 batch；finalize 時 batch 已經結束 | 看 body 的 `items` 裡每個 item 的 `error`，修正後重新宣告 |
 | `422 IDEMPOTENCY_KEY_REUSED` | 同一個 `Idempotency-Key` 配了不同的 body | 新的宣告換一個 key |
@@ -914,7 +967,7 @@ item 被拒的原因（`error.reason`）。「階段」是它出現在宣告還�
 | 驗證 | 每個呼叫帶 `Authorization: Bearer <Source credential>`。沒帶，或平台不認得，回 `401`；credential 沒有這個操作需要的權限，回 `403` |
 | 格式 | request 與回應的 body 是 JSON（上傳除外），欄位用 snake_case |
 | 時間 | UTC 的 RFC 3339 字串，例如 `2026-11-20T08:02:00Z`；小數秒的位數不固定 |
-| ID | `bat_…`、`req_…`、`doc_…`、`srv_…` 是不透明的字串，不要解析 |
+| ID | `bat_…`、`req_…`、`doc_…`、`srv_…`、`crv_…` 是不透明的字串，不要解析 |
 | 沒有值的欄位 | 宣告、finalize 與 batch 的回應裡，沒有值的欄位不出現；request、文件與清單的回應裡是 `null`（刪除的 request 的列除外：只有 `projection` 與 `state`） |
 | 不認得的欄位 | 略過。之後的版本可能新增欄位 |
 | 追蹤 | 每個回應帶 `X-Trace-Id` header。可以自己送 `traceparent` header（W3C Trace Context），平台沿用它的 trace id |
@@ -1120,6 +1173,20 @@ item 被拒的原因（`error.reason`）。「階段」是它出現在宣告還�
 - 刪除還在清理中的文件（`deleting`）與清理完成未滿 30 天的文件（`deleted`）也會列出；用它和自己的清單對帳。
 - `readiness`、`projection` 與 `needs_source_action` 是讀完一頁之後才篩選的，所以一頁可能少於 `page_size` 筆，甚至是空的，後面卻還有。要一直讀到 `next_page_token` 是空字串，只讀第一頁會漏資料。
 
+**讀 Canonical 內容：`GET /v1/documents/{document_id}/canonical` 等六條**
+
+需要 `read`。六條路由與用法見第 5.2 節「讀 Canonical 內容」。回應 `200`：內容是 `application/json`，產物是內容清單記的 `media_type`；body 是位元組，沒有 JSON 包裝。
+
+| header | 出現在 | 說明 |
+|---|---|---|
+| `Content-Length`、`X-Content-SHA256` | 每個回應 | 平台記下的大小與 SHA-256（小寫十六進位）。body 比 `Content-Length` 短表示中途斷了，重讀；長度對、SHA-256 不對，當成 `CONTENT_MISSING` |
+| `X-Source-Revision-Created-At` | 每個回應 | 這一版的 Source Revision 在 finalize 時建立的時間 |
+| `X-Canonical-Revision-Id` | 讀目前版本的四條 | 讀到的那一版 |
+| `X-Document-Uid` | 用 `document_id` 的兩條 | 這個 `document_id` 現在指的文件 |
+| `X-Content-Type-Options: nosniff` | 讀產物的三條 | 轉給瀏覽器時保留 |
+
+`{reference}` 可以照原樣放進路徑（含 `/`），也可以把 `/` 寫成 `%2F`。錯誤見第 5.3 節，完整的規則在規格 §5.9。
+
 **刪除文件：`DELETE /v1/documents/{document_id}`**
 
 回 `202`，body 只有 `{ "request_id": "req_…", "kind": "delete", "state": "processing" }` 這三個欄位，要 `submit` 權限。刪除在這次呼叫的 transaction 裡記下；重複呼叫回同一個 request 與它當下的 `state`，直到刪除判定完成滿 30 天（還沒判定的一直回）；之後，以及這個 Source 沒有這份文件時，回 `404`（規格 §5.8、§8）。之後再提交同一個 `document_id` 是新的一份文件，這時再呼叫 `DELETE` 會刪除這份新的：逾時後重試刪除，要在重新宣告之前。`DELETION_STALLED` 由平台處理，Source 不用做事（第 5.2 節「刪除」）。
@@ -1221,7 +1288,7 @@ printf '%s' "$TOKEN" | sha256sum    # 64 個小寫的十六進位字元；creden
 | `KP_PIPELINES` | `api` | 哪些 credential 可以回報處理狀態 |
 | `KP_AUTHZ_PEP_CREDENTIALS` | `api` | 哪些讀取端可以呼叫授權 API 與 `/read/`；格式在授權指南 §6.2 |
 
-`KP_CREDENTIALS`：一個 Source 要交文件，至少要一筆有 `submit` 的；要登記 Resource，要一筆有 `manage_relations` 的。可以是同一筆。
+`KP_CREDENTIALS`：一個 Source 要交文件，至少要一筆有 `submit` 的；要登記 Resource，要一筆有 `manage_relations` 的；要讀自己文件的 Canonical 內容，要一筆有 `read` 的。可以是同一筆。Source 以外的應用要讀某個 Source 的文件，發給它一筆那個 Source、只有 `read` 的 credential（自己的 `credential_id`），撤銷時拿掉那一筆。`read` 只有 #472 之後的 image 認得，較早的 `api` 遇到它以 exit code 2 結束：先換 image 再加 `read`，回滾到較早的 image 之前先拿掉。
 
 ```json
 {
@@ -1395,6 +1462,7 @@ pilot 的 PostgreSQL 與物件儲存由平台團隊自己部署在公司的叢�
 | PostgreSQL 的備份工具、排程與還原程序 | 規格 §9 只定了目標：WAL 連續歸檔，磁碟區毀損時最多遺失約一分鐘內受理的 request。做法與演練還沒定。還原與遺失已回應寫入的 failover 都宣告為平台資料庫的還原：`KP_HANDOFF_DECLARATIONS` 的 `restore`（規格 §7.4，已實作），#78 的 runbook 在 `api` 於還原後的資料庫啟動之前提高這個數字。宣告的還原套用之前刪除判定不進行，這是還原之後唯一讓刪除判定停下的條件 | #78、#99 |
 | 大檔案的續傳 | 5 GB 以上才需要；可以用新增的端點加上，不破壞既有 client（第 7.4 節） | 不在第一版 |
 | 公司的 ingress 產品與設定值 | 第 6.2 節的數值 | #78 |
+| Source 讀 Canonical 內容的負載 | 每個圖的讀取在 `api` 上約 90 到 110 MiB，和受理、交接共用同樣的 pod；沒有併發上限，也不回 `429`。資料安全文件 E3 的限速依使用者計，pilot 的讀取沒有使用者身分（規格 §5.9） | #78 |
 | `KP_ADMISSION_PUBLIC_URL` 的值 | `api` 用它組 `uploads[].url`（規格 §5.1），必填，不依賴 ingress 轉送的 header；值是 ingress 的對外 origin。驗收：經 ingress 宣告，回應的 `url` 是對外網址 | #78 |
 | pilot 的物件儲存沒有冗餘 | 使用者 2026-11-23 裁決接受這個風險：MinIO 遺失已受理的內容時，平台沒有第二份，也沒有自動的修復。Source 要刪除文件後重交，`document_id` 不變，`document_uid` 會換掉，全部重新處理；同樣內容直接重交沒有用（回 `unchanged`）。PROD 用公司的託管儲存服務，不適用（[設計結果](knowledge-platform-canonical-persistence.md)第 7 節） | pilot 的 MinIO 怎麼部署：第 6.10 節，未定的部分：#78；不用 Source 動手的修復：#269，PROD 上線前 |
 | 資料庫還原之後 | 資料庫從備份還原後，遺失區間的請求（包含刪除）要請 Source 重送；`/read/v1/` 與 `/v1/` 都照常回應（使用者 2026-12-07 裁決）。在 Source 重送之前，遺失區間裡被刪除的文件又存在：宣告的還原套用之後它會再交給讀取端、又查得到，直到重送的刪除被套用。宣告的還原套用之前，交接的路由 `/handoff/v1/` 回 `503`（規格 §7.4，已實作）。通知 Source 與讀取端團隊的步驟還沒定（[設計結果](knowledge-platform-canonical-persistence.md)第 7.2 節） | #78 |
@@ -1444,6 +1512,7 @@ pilot 的 PostgreSQL 與物件儲存由平台團隊自己部署在公司的叢�
 | 2026-12-08 | #335：本文依 ADR-0017 改寫 Source 看到的狀態：第 4.3 節的三種狀態與背景流程（`phase`、讀取端的列、`cancelled`）；第 5 節開頭與快速開始；第 5.2 節 finalize 的判斷改看 `status`（受理是 `status` 不是 `unchanged` 也不是 `rejected`：第一次 finalize 就可能是 `processing`；`unchanged` 帶 `source_revision_id`，有那一版最新的 request 時也帶 `request_id`）、誰要處理一個錯誤的規則（`error` 表由上往下）、request 的狀態與錯誤表、讀取端的列、文件的紀錄與狀態、「出問題時看哪裡」、刪除與 `DELETION_STALLED`；第 5.3 節 `409 BATCH_EXPIRED` 的 body 改成路由真正回的（沒有 `metadata`）；第 5.6 節 request、文件、清單與刪除的欄位表；第 6 節的 `enforce`、退回時的說明（加上第二種重新出現的刪除與它的計數查詢）、驗收與排錯；`purge_at` 與查得到的 30 天是兩個不同的時間；重複的 finalize 回 batch 當下的狀態。第 5 節的 JSON 範例改成真正的路由回的，由 `tests/admission/test_guide_examples.py` 核對（[驗證紀錄](../validation/335/README.md)）；規格 §4 的範例與 §5.3 的 `unchanged` 一句跟著改 |
 | 2026-12-08 | #460：以 `INVALID_ARGUMENT` 被拒的 item，`error` 多一個 `metadata`：`field` 是違反規則的欄位在 item 裡的路徑，`rule` 是規格 §12 的規則代碼。`message` 改成指出欄位與規則的句子，不再是 "The item is malformed."；本文之前寫它固定不變，比對它的 client 要改成看 `reason` 與 `rule`。`field` 與 `message` 都不含 Source 送來的值。一個 item 違反好幾條時回規格 §6.1 順序上的第一條；被拒的 item 與它的 `reason` 都和之前相同。`source_version` 的種類和上一版不同（宣告與 finalize）的規則是 `SOURCE_VERSION_KIND`。規格的 `resources` 補上「非空」，平台原本就這樣檢查。在這之前被拒的 item 讀回來仍是原本的 body。第 5.3 節的原因表與新的例子、第 5.6 節的 `error` 更新（規格 §4、§5.1、§6.1、§6.2、§12、§13） |
 | 2026-12-08 | #469：`process` request 的列多一個 `taken_at`：讀取端最後一次拿走這份文件（這一版或更新的一版）的時間，平台在讀取端拿走文件時記下，只給顯示用，沒有記下時是 `null`，不改變列、request 或文件的任何狀態；request 結束時跟著列定下來（第 5.2 節的列與新的例子、第 5.6 節的欄位表；規格 §5.5、§7.4）。升級要先套用 migration 0005（第 6 節的 Admission DB；規格 §13） |
+| 2026-12-08 | #472：Source 讀自己文件的 Canonical 內容與產物：credential 的新權限 `read`，`/v1/` 之下六條路由（用 `document_id` 或 `document_uid`，讀目前或確切的版本），回應和讀取端的讀取相同，另外帶 `X-Canonical-Revision-Id`、`X-Document-Uid` 與產物的 `nosniff`；新的原因 `CANONICAL_NOT_READY`（第 3.2、5.1、5.2、5.3、5.6、6.8、7.3 節；規格 §2、§5.9、§12） |
 | 2026-12-08 | #473：第 5.5 節寫明 SDK 從 wheel `kp-sdk` 安裝（`uv build --wheel sdk`），以及它的版本與它呼叫的 API 版本 |
 
 ### 7.3 實作狀態（2026-12-08）
@@ -1470,6 +1539,7 @@ pilot 的 PostgreSQL 與物件儲存由平台團隊自己部署在公司的叢�
 | 刪除、重送、掃描 | `DELETE /v1/documents/{document_id}` 與 CronJob `enforce`；相同內容的重送；CronJob `scan`（重跑、重刷、作廢版本的重做） | #98 | 已完成，在 `dev`；改綁 Resource 不存在，所以沒有移出的判定 |
 | 保留期 | batch 與 `Idempotency-Key` 到期回 `404` 並移除紀錄 | #250 | 未實作 |
 | Canonical 內容的讀取 | 讀取端依確切的 revision 讀內容與它列出的圖（`/read/v1/`，不對外） | #268 | 已完成，在 `dev`（規格 §5.9）；`api` 的讀取權限由 #78 設定 |
+| Source 讀 Canonical 內容 | 帶 `read` 的 credential 用 `document_id` 或 `document_uid` 讀自己文件目前或確切版本的內容與產物（`/v1/` 的六條路由，對外）；讀取前對文件的 Resource 問授權（pilot 全放行） | #472 | 已完成，在 `dev`（2026-12-08，規格 §5.9）；憑證怎麼發與 sizing 交給 #78 |
 | 清除已刪除文件的物件 | 刪除記下 30 天後（`purge_at`），CronJob 清掉這份文件在物件儲存的全部物件；資安事件的立即清除寫在部署設定 | #267 | 未實作，可以開始；PROD 上線前要完成 |
 | dispatcher 與 reconciler 的 metrics | | #189 | 未實作 |
 | 驗證 | CI 層與叢集層 | #99 | 未實作；叢集層等 #78 |

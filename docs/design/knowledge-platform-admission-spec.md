@@ -6,7 +6,8 @@ Source sees of a request and a Document (§5.4–§5.8, §7.1, §7.2, §8) was r
 again on 2026-12-03 ([ADR-0017](../adr/0017-source-visible-status-states-confirmed-facts.md)).
 The `process` request's part is built (#332, 2026-12-07), the Document's
 (§5.6, §5.7, §7.1, #333, 2026-12-08) and the deletion's (§5.5, §5.8, §8,
-#334, 2026-12-08). The
+#334, 2026-12-08). A Source reads its own Documents' Canonical content under `/v1/`
+(§5.9), ruled on 2026-12-08 in #76 and built the same day (#472). The
 projection handoff of §7.4 was ruled again on 2026-12-05 and 2026-12-06 ([ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md)),
 simulated in #406 and written into this document on 2026-12-06 (#408). The
 handoff is built (#412 to #415, 2026-12-07), and §5.5, §7.1, §7.2 and §8 read
@@ -31,8 +32,8 @@ validation (§13) measures them.
 
 In scope: document submission through batches, file upload through the
 platform, durable admission, dispatch to Temporal, request and document status, Source Deletion,
-the projection handoff (§7.4), application retry and the platform scan, the exact-revision content
-reads, retention, and the validation plan.
+the projection handoff (§7.4), application retry and the platform scan, the Canonical content reads (§5.9),
+retention, and the validation plan.
 
 Out of scope here, with owners:
 
@@ -58,7 +59,7 @@ these fields:
 |---|---|
 | `source_id` | Readable fixed string, unique per tenant; given to the application with its credential |
 | `tenant_id` | Stored on every admission record |
-| credentials | Each belongs to exactly one Source and holds `submit` and/or `manage_relations` |
+| credentials | Each belongs to exactly one Source and holds one or more of `submit`, `manage_relations` and `read` (§5.9) |
 | `projections` | The Knowledge Profile: required Projection Types for readiness |
 | `ordering` | `source_version` (default) or `arrival` (§6.3) |
 | `default_resource_id` | Optional; one of the Source's own Resource keys (§5.1) |
@@ -377,7 +378,7 @@ candidate (§7.3) into the same function. In that transaction, in order:
   (§7.3) do not change the answer (a body that is not JSON keeps its own `400`
   message). The message names the parameter, `path.<name>` or `query.<name>`
   (a query name of letters, digits and `_`, at most 64 characters; any other is
-  `query`), never the value. The reads of §5.9 answer such a `document_uid` or
+  `query`), never the value. The `/read/v1/` reads of §5.9 answer such a `document_uid` or
   `canonical_revision_id` as one that does not exist (a `{reference}` of the
   wrong form is still judged first) and ignore a query parameter. A lone
   surrogate cannot arrive: decoding a
@@ -831,9 +832,9 @@ Other fields:
 Ruled on 2026-12-03 ([ADR-0017](../adr/0017-source-visible-status-states-confirmed-facts.md))
 and built on 2026-12-08 (#333), the deletion's part the same day (#334).
 
-A Document has two routes. Neither returns its content: the content reads are
-§5.9, and a Source's own read of it is #76's to design; a projection reads its
-catalog fields and Source Metadata through §5.9.
+A Document has two routes. Neither returns its content: a Source reads that
+through the Source-facing reads of §5.9 (#472); a projection reads its content,
+catalog fields and Source Metadata through §5.9's `/read/v1/` routes.
 
 **The record**, `GET /v1/documents/{document_id}`: what the Source submitted,
 with the one-word readiness.
@@ -998,14 +999,15 @@ its delete request stays readable on its own route. The delete request is `404` 
   `DELETION_STALLED` (§7.2) is the platform's to resolve: the Source does
   nothing, and a repeated call returns the same request.
 
-### 5.9 Content reads: `GET /read/v1/documents/{document_uid}/revisions/{canonical_revision_id}`
+### 5.9 Content reads: `/read/v1/` for Projections, `/v1/` for Sources
 
-Two exact-revision reads (#268, canonical persistence §4.1 and §8.1), and the
-read of a Document's catalog fields and Source Metadata at the end of this
-section (#443). They are not Source-facing: they answer only the registered service identities, and a
-call without one gets `401`. Such an identity reads any Document's revisions and catalog fields;
-deciding whether a user may see the result is the reader's own job (authorization
-guide §5).
+Two exact-revision reads under `/read/v1/` (#268, canonical persistence §4.1
+and §8.1), the read of a Document's catalog fields and Source Metadata (#443),
+and, at the end of this section, the Source-facing reads under `/v1/` (#472).
+The `/read/v1/` routes are the projections': they answer only the registered
+service identities, and a call without one gets `401`. Such an identity reads
+any Document's revisions and catalog fields; deciding whether a user may see the
+result is the reader's own job (authorization guide §5).
 
 Added on 2026-12-03 (user ruling, for
 [#76](https://github.com/davidlinnnn/data-ingestion/issues/76) scope 8):
@@ -1015,9 +1017,12 @@ Canonical content is itself served, not only what the projections make of it.
   Consumer on behalf of a user, under that user's authorization (the read
   decision is on the Document's Resource, authorization guide §5). The Source
   and the External Consumer may be different teams.
-- **Through which path.** Such a read goes through the serving layer. The
+- **Through which path.** In the pilot there is no serving gateway (user
+  ruling of 2026-12-08, #76): the Source-facing reads at the end of this section
+  are their own PEP. The direction of 2026-12-03 stays for later, and adding the
+  gateway must not break those routes' contract. The
   user's direction of 2026-12-03 is that a shared serving gateway will stand in
-  front of the future Canonical fetch route (below) and the projections' search
+  front of the Canonical reads (the Source-facing reads below) and the projections' search
   APIs, and that the caller is verified and the read authorized there. #76
   scope 1 records this direction and designs the gateway.
   - A fetch of one Document can be decided wholly at the serving gateway.
@@ -1039,16 +1044,21 @@ Canonical content is itself served, not only what the projections make of it.
     page, a cited passage), how a projection is kept unreachable around the
     gateway, who records the decision, and what a read gets when there is no
     decision.
-- **These routes do not change.** They answer only the registered service
-  identities; a serving-layer component that reads through them does so under
-  its own service identity. "Not Source-facing" above is a statement about
-  these routes; it does not mean that a Source cannot read Canonical
-  content.
-- **What exists today.** No route answers a Source or an External Consumer yet.
-  These are #76's to design: the surface and the credential (`/v1/` or
-  elsewhere), the response, which revisions it serves, how a Document is
-  matched to its Source so that a Source reads only its own Documents, what a
-  read answers after a deletion, and the rule for each read.
+- **The `/read/v1/` routes do not change.** They answer only the registered
+  service identities; a serving-layer component that reads through them does
+  so under its own service identity. A Source reads through the Source-facing
+  reads below.
+- **What exists today.** The Source-facing reads answer a Source credential
+  that holds `read`, for the Source's own Documents only, and ask the
+  Authorizer before they answer; the pilot's provider allows every read of a
+  Resource that exists (#113). So in the pilot the platform checks only the
+  Source: which of its users may see a Document is the calling back end's
+  decision. An application other than the Source reads with the credential of
+  the Source whose Documents it reads: no credential reads across Sources
+  (user, 2026-12-08). The application's own identity, a rotation scheme beyond
+  the overlapping credentials of authorization guide §6.2, and the user's access control wait
+  for the authorization release; once it replaces allow-all, each calling
+  application passes its user's identity.
 
 - **Content:** `GET /read/v1/documents/{document_uid}/revisions/{canonical_revision_id}`
   returns the revision's content object as it was accepted (content spec §2),
@@ -1148,6 +1158,113 @@ without one gets `401`. Its values are in no log line and no metric; the call co
 | No such Document | `404 DOCUMENT_NOT_FOUND` | Reports `failed` with that reason (§7.4 Reports) |
 | Source Deletion recorded (§8) | `410 DOCUMENT_DELETED` | As for the content read's `410 DOCUMENT_DELETED` |
 | The database does not answer | `503 UNAVAILABLE` with `Retry-After` | Retries; once its retries are spent, reports `failed` with that reason |
+
+**Source-facing reads** (#472): six routes under `/v1/`, which an ingress
+exposes, read a Document's Canonical content and its artifacts (page images,
+pictures, evidence files) for the Document's own Source.
+
+| Route | Reads |
+|---|---|
+| `GET /v1/documents/{document_id}/canonical` | The content of the current Canonical Revision of the Source's Document with this `document_id` |
+| `GET /v1/documents/{document_id}/canonical/artifacts/{reference}` | One artifact that revision's manifest lists |
+| `GET /v1/canonical/{document_uid}` | The content of the Document's current Canonical Revision |
+| `GET /v1/canonical/{document_uid}/artifacts/{reference}` | One artifact that revision's manifest lists |
+| `GET /v1/canonical/{document_uid}/revisions/{canonical_revision_id}` | The content of that revision, current or not |
+| `GET /v1/canonical/{document_uid}/revisions/{canonical_revision_id}/artifacts/{reference}` | One artifact that revision's manifest lists |
+
+A `document_uid` is also a valid `document_id`, so the `document_uid` routes
+are not under `/v1/documents/`. An offer carries `document_uid` and no
+`document_id` (§7.4 Offers), so a projection's result names a Document by its
+`document_uid`; a Source that keeps its own `document_id`s reads by them.
+
+- **Who reads.** A Source credential that holds `read` (§2). Any other
+  credential is `403`, a client credential included, and a credential that
+  holds only `read` is `403` on every other `/v1/` route.
+- **Which Document.** By `document_id`, the generation §5.6's routes answer
+  for: the Document with no deletion recorded, else the one whose deletion was
+  recorded last among those still visible. By `document_uid`, that Document
+  while it is visible. A Document is not visible 30 days after its deletion was
+  judged complete (§11). Another Source's Document and one no longer visible
+  are `404 DOCUMENT_NOT_FOUND`, as one that does not exist.
+- **The decision.** Once the Document is found, the platform asks the
+  Authorizer: the subject is the credential's Source (`source`, its
+  `source_id`), the action `read`, the resource the Document's Resource by its
+  full identifier (authorization guide §4.6). Only `allow` reads. A `deny` is
+  `404 DOCUMENT_NOT_FOUND`, as a Document that does not exist; no decision is
+  `503 AUTHZ_UNAVAILABLE` with `Retry-After` (authorization guide §5, rules 6
+  and 7). Every other answer that tells more than "no such Document" comes
+  after `allow`. Each decision writes one log line with the `document_uid`,
+  the `decision_id`, the `outcome` and a deny's `reason`, since the provider
+  keeps no record (rule 10). Like admission's own `place` and `manage` checks,
+  these decisions do not count in `kp_authz_decisions_total`, which counts the
+  authz API's.
+  - The pilot's provider allows every Resource that exists (#113). It denies
+    one that does not: a Source may delete a Resource once each of its
+    Documents has a deletion recorded (authorization guide §4.7), and from then
+    on those Documents read as `404 DOCUMENT_NOT_FOUND`, not `410`.
+  - The authorization model (`authz.zed`, model-1) gives a Source no `read`:
+    a Resource's readers are users and clients. So a provider that evaluates
+    model-1 denies this check, and every read would be `404`. What the release
+    that replaces allow-all asks instead is owed: the 2026-12-08 ruling says
+    only that each calling application then passes its user's identity, and
+    how is that release's decision.
+- **The current revision.** The four routes without `canonical_revision_id`
+  read the Document's current Canonical Revision (§3), the one §5.6's
+  `canonical.canonical_revision_id` names. Once a deletion is recorded they are
+  `410 DOCUMENT_DELETED`; while the Document has no current revision, `404
+  CANONICAL_NOT_READY`. A current artifact read looks the reference up in the
+  current revision's manifest; a reference it does not list is `404
+  ARTIFACT_NOT_FOUND`, as in an exact read. A reference names an artifact
+  inside one revision (content spec §4); whether a later revision reuses it
+  depends on the profile. A Markdown attachment image keeps its reference
+  while its bytes, its format and the parse method's version do not change
+  (`kp_canonicalization.stages.markdown`, ADR-0010), so its link in an earlier
+  revision's `markdown` usually still reads; a PDF's page images and crops
+  usually take new references. A link from an earlier revision that the
+  current one does not list is `404`; a caller that holds the earlier
+  `canonical_revision_id` reads it through the exact route.
+- **Then the read.** After the decision (and, for a current read, the current
+  revision) the read is the exact read above: its rows, from
+  `REVISION_NOT_FOUND` to the `503`s, its headers, its log line and its
+  `kp_canonical_reads_total`. So a reference of the wrong form is checked after
+  the Document and the decision. A parameter holding U+0000, a `document_id`
+  over 256 characters, or a `document_uid` or `canonical_revision_id` over 64,
+  is `400 INVALID_ARGUMENT`, as everywhere under `/v1/` (§4), where the
+  `/read/v1/` reads answer a miss.
+- **Headers.** The exact reads' three. The four current reads add
+  `X-Canonical-Revision-Id`, the revision read; the two `document_id` reads add
+  `X-Document-Uid`. An artifact answer adds `X-Content-Type-Options: nosniff`.
+- **The callers are back ends.** The credential is a fixed token, so it never
+  goes to a browser, and an `<img>` cannot send a bearer token: a Source's or an
+  application's back end reads and passes the bytes on. `nosniff`, and an SVG
+  kept as `application/octet-stream` (content spec §4), keep a browser from
+  running what it is handed. The projections read through `/read/v1/` as
+  before.
+- **Load.** Each artifact read reads and parses the whole content object, about
+  90 to 110 MiB on the `api` pod per concurrent read at the 5 MB `main` limit
+  (above); a page with several images is several concurrent reads. There are no
+  batch reads, rate limits or caching. These reads run on the same `api` pods
+  as admission, the authz API, `/read/v1/` and the handoff, so memory a burst
+  of them takes is memory those lose, and a pod killed for it stops them all;
+  #78 sizes the pods for a stated number of concurrent reads.
+- **Counted.** Each call counts in `kp_api_calls_total` by its route's name
+  (`get_document_canonical`, `get_document_artifact`, `get_canonical`,
+  `get_canonical_artifact`, `get_canonical_revision`,
+  `get_canonical_revision_artifact`) and its status code. An answer before the
+  read (`403`, `DOCUMENT_NOT_FOUND`, `AUTHZ_UNAVAILABLE`, and for a current
+  read `DOCUMENT_DELETED` and `CANONICAL_NOT_READY`) counts only there; the
+  read after it counts in `kp_canonical_reads_total` as well. No log line holds
+  content or a credential.
+
+| Situation | Response |
+|---|---|
+| The credential does not hold `read` | `403 PERMISSION_DENIED` |
+| The Source has no such Document, or no longer a visible one; or the Document is another Source's; or the Authorizer denies, as the pilot's provider does once the Document's Resource is deleted | `404 DOCUMENT_NOT_FOUND` |
+| No decision | `503 AUTHZ_UNAVAILABLE` with `Retry-After` |
+| Current reads: a deletion is recorded | `410 DOCUMENT_DELETED` |
+| Current reads: no current Canonical Revision yet | `404 CANONICAL_NOT_READY` |
+| Current artifact reads: the current revision's manifest does not list the reference | `404 ARTIFACT_NOT_FOUND` |
+| Otherwise | As the exact reads |
 
 ## 6. Admission rules
 
@@ -2666,7 +2783,10 @@ The content reads (§5.9) answer `REVISION_NOT_FOUND` and `ARTIFACT_NOT_FOUND`
 `CONTENT_MISSING`, `STORAGE_UNAVAILABLE` and `UNAVAILABLE` (`503`). The read of
 a Document's catalog fields and Source Metadata (§5.9) answers
 `DOCUMENT_NOT_FOUND` (`404`, status `NOT_FOUND`), `DOCUMENT_DELETED` (`410`) and
-`UNAVAILABLE` (`503`).
+`UNAVAILABLE` (`503`). The Source-facing reads (§5.9) answer the content reads'
+reasons and `PERMISSION_DENIED` (`403`), `DOCUMENT_NOT_FOUND` and
+`CANONICAL_NOT_READY` (`404`, status `NOT_FOUND`), and `AUTHZ_UNAVAILABLE`
+(`503`).
 
 `ATTEMPT_NOT_RECORDED` (`503`) is the status report intake's answer to a report
 that arrives before the dispatcher has recorded its attempt (§7.3).

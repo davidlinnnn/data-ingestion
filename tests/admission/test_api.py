@@ -381,14 +381,24 @@ async def test_an_empty_page_with_a_next_cursor_is_not_the_end_of_the_list():
     assert pages == [(["res_01"], True), ([], True), (["res_02"], False)]
 
 
-def test_an_upload_access_line_leaves_out_the_file_path(json_log):
+def test_an_access_line_leaves_out_an_upload_s_file_path_and_a_source_read_s_reference(json_log):
     access = logging.getLogger("uvicorn.access")
-    path = "/v1/batches/bat_1/items/0/files/hr/salaries-2026.pdf"
-    access.info('%s - "%s %s HTTP/%s" %d', "10.0.0.7:5100", "PUT", path, "1.1", 204)
-    access.info('%s - "%s %s HTTP/%s" %d', "10.0.0.7:5100", "GET", "/v1/batches/bat_1", "1.1", 200)
+    for method, path, status in [
+        ("PUT", "/v1/batches/bat_1/items/0/files/hr/salaries-2026.pdf", 204),
+        ("GET", "/v1/batches/bat_1", 200),
+        ("GET", "/v1/documents/hr:a/b/canonical/artifacts/hr/salaries-2026.png", 404),
+        ("GET", "/v1/canonical/doc_1/artifacts/hr/salaries-2026.png", 404),
+        ("GET", "/v1/canonical/doc_1/revisions/crv_1/artifacts/hr/salaries-2026.png", 404),
+        ("GET", "/v1/documents/hr:a/b/canonical", 200),
+    ]:
+        access.info('%s - "%s %s HTTP/%s" %d', "10.0.0.7:5100", method, path, "1.1", status)
 
-    lines = [line["message"] for line in json_log()]
+    lines = [line["message"].removeprefix('10.0.0.7:5100 - "') for line in json_log()]
     assert lines == [
-        '10.0.0.7:5100 - "PUT /v1/batches/bat_1/items/0/files/… HTTP/1.1" 204',
-        '10.0.0.7:5100 - "GET /v1/batches/bat_1 HTTP/1.1" 200',
+        'PUT /v1/batches/bat_1/items/0/files/… HTTP/1.1" 204',
+        'GET /v1/batches/bat_1 HTTP/1.1" 200',
+        'GET /v1/documents/hr:a/b/canonical/artifacts/… HTTP/1.1" 404',
+        'GET /v1/canonical/doc_1/artifacts/… HTTP/1.1" 404',
+        'GET /v1/canonical/doc_1/revisions/crv_1/artifacts/… HTTP/1.1" 404',
+        'GET /v1/documents/hr:a/b/canonical HTTP/1.1" 200',
     ]

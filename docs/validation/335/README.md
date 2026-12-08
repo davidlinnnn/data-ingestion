@@ -17,7 +17,8 @@ failure and then serves it; version 3 changes only the PNG, and a second batch d
 content before the first is finalized; the first
 batch's request starts, the second batch's first finalize already shows its item `processing`,
 following that request (`finalize-following`); canonical processing then rejects version 3
-(`PASSWORD_REQUIRED`, cause `source`); the same content sent again is `unchanged`; a second Document is dispatched and never reports; `hr:leave-policy`
+(`PASSWORD_REQUIRED`, cause `source`); the same content sent again is `unchanged`; a second Document is dispatched and never reports, and reading its content before it has any
+is `CANONICAL_NOT_READY`; `hr:leave-policy`
 is deleted, passes its cleanup target, both projections remove it and the judgment runs; the
 second Document is deleted while queued; an expired batch is finalized; a declaration names an
 unregistered Resource; a declaration's only item has a file digest cut short.
