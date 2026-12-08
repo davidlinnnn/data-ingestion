@@ -43,6 +43,7 @@ import uuid
 from collections.abc import Awaitable, Mapping
 from contextvars import ContextVar
 from datetime import UTC, datetime
+from functools import partial
 from types import MappingProxyType
 from typing import Annotated, Any, Literal, get_args
 
@@ -592,7 +593,8 @@ def app(
     register is 404, a credential without the scope an operation needs 403, and a client
     credential holds none. A batch is the Source's own too: another Source's is 404. So is a
     Document whose Canonical content a `read` credential reads (#472), and the Authorizer's deny
-    of that read.
+    of that read; a credential holding `read` but not `submit` also reads a Document's record and
+    status, asking the Authorizer the same way (#492).
 
     Under /read/v1/ a registered PEP reads Canonical content and artifacts, and a Document's
     catalog fields and Source Metadata as they are now (#443).
@@ -646,8 +648,12 @@ def app(
             "503": error | {"description": "AUTHZ_UNAVAILABLE, ADMISSION_PAUSED or UNAVAILABLE"},
         },
     )
-    not_found = Refused(
-        404, "NOT_FOUND", "RESOURCE_NOT_FOUND", "The Source registered no Resource with this key."
+    not_found = partial(  # a factory: a shared exception re-raised grows its traceback (#495)
+        Refused,
+        404,
+        "NOT_FOUND",
+        "RESOURCE_NOT_FOUND",
+        "The Source registered no Resource with this key.",
     )
 
     @v1.put(
@@ -695,7 +701,7 @@ def app(
         async with pool.connection() as conn:
             if found := await resources.get(conn, source_id=source.source_id, key=key):
                 return found
-        raise not_found
+        raise not_found()
 
     @v1.delete("/resources/{key:path}", status_code=204, response_class=Response)
     async def delete_resource(key: Key) -> None:
@@ -703,7 +709,7 @@ def app(
         source = _source("manage_relations")
         async with pool.connection() as conn:  # a key it did not register is 404, not a deny
             if not await resources.get(conn, source_id=source.source_id, key=key):
-                raise not_found
+                raise not_found()
         decision = await authorizer.check(
             Ref(type="source", id=source.source_id),
             "manage",
@@ -725,7 +731,7 @@ def app(
                 credential_id=source.credential_id,
             )
         if outcome == "not_found":
-            raise not_found
+            raise not_found()
         if outcome == "not_empty":
             raise Refused(
                 409, "FAILED_PRECONDITION", "RESOURCE_NOT_EMPTY", "Documents are bound to it."
@@ -811,16 +817,38 @@ def app(
 
     by_track = {p.track: p for p in pipelines.values()}
 
+    async def document_caller(document_id: str) -> tuple[SourceCredential, str | None]:
+        """The caller of a Document's record or status (§5.6), and the document_uid the
+        Authorizer allowed it to read. A `submit` credential is not asked about (None), since the
+        Source manages what it submitted; one holding only `read` is, as a content read is (#492).
+        """
+        source = _source("submit", "read")
+        if "submit" in source.scopes:
+            return source, None
+        try:
+            found = await content.readable(pool, authorizer, source.tenant_id, source.source_id,
+                                           trace_id(), document_id=document_id)  # fmt: skip
+        except Refused as refused:
+            if refused.reason != "DOCUMENT_NOT_FOUND":
+                raise
+            raise _no_such_document() from None  # this route's own "no such document"
+        return source, found["document_uid"]
+
+    def shown(found: dict[str, Any] | None, allowed: str | None) -> dict[str, Any]:
+        """`found`, unless it is another generation than the decision covered: one created
+        between the two reads is in a Resource nobody asked about."""
+        if found is None or allowed not in (None, found["document_uid"]):
+            raise _no_such_document()
+        return found
+
     @v1.get("/documents/{document_id}", response_model=DocumentRecord)
     async def get_document(document_id: Annotated[str, Path(max_length=256)]) -> dict[str, Any]:
         """The Document as the Source submitted it, with its readiness: its current generation,
         else the one deleted last (admission spec §5.6); 404 for another Source's."""
-        source = _source("submit")
+        source, allowed = await document_caller(document_id)
         async with pool.connection() as conn:
             found = await status.record(conn, source.tenant_id, source.source_id, document_id)
-        if found is None:
-            raise Refused(404, "NOT_FOUND", "NOT_FOUND", "The Source has no such document.")
-        return found
+        return shown(found, allowed)
 
     @v1.get("/documents/{document_id}/status", response_model=DocumentStatus)
     async def get_document_status(
@@ -829,14 +857,12 @@ def app(
         """The status of the generation get_document answers for (admission spec §5.6). The
         answer is not validated against DocumentStatus: `latest.error` repeats a request's
         error as the request route shows it, which a workflow may have given more fields."""
-        source = _source("submit")
+        source, allowed = await document_caller(document_id)
         async with pool.connection() as conn:
             found = await status.document_status(
                 conn, source.tenant_id, source.source_id, document_id, by_track.get("canonical")
             )
-        if found is None:
-            raise Refused(404, "NOT_FOUND", "NOT_FOUND", "The Source has no such document.")
-        return JSONResponse(found)
+        return JSONResponse(shown(found, allowed))
 
     @v1.delete("/documents/{document_id}", status_code=202, response_model=DeleteAccepted)
     async def delete_document(document_id: Annotated[str, Path(max_length=256)]) -> JSONResponse:
@@ -853,7 +879,7 @@ def app(
                 trace_id=trace_id(),
             )
         if found is None:
-            raise Refused(404, "NOT_FOUND", "NOT_FOUND", "The Source has no such document.")
+            raise _no_such_document()
         return JSONResponse(found, status_code=202)
 
     @v1.get("/documents", response_model=DocumentList)
@@ -1296,6 +1322,11 @@ def _source(*scopes: CredentialScope) -> SourceCredential:
         return credential
     needed = " or ".join(scopes)
     raise Refused(403, "PERMISSION_DENIED", "PERMISSION_DENIED", f"The credential needs {needed}.")
+
+
+def _no_such_document() -> Refused:
+    # A new one per call: a raised instance keeps every traceback it was raised with.
+    return Refused(404, "NOT_FOUND", "NOT_FOUND", "The Source has no such document.")
 
 
 def _digest(token: str) -> str:

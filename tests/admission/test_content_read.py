@@ -10,6 +10,7 @@ import json
 import logging
 import os
 import time
+import traceback
 import uuid
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -19,9 +20,10 @@ import pytest
 from prometheus_client import REGISTRY
 from psycopg_pool import AsyncConnectionPool
 
-from kp_admission import storage
+from kp_admission import content, storage
 from kp_admission.api import app
 from kp_admission.batches import Intake
+from kp_admission.errors import Refused
 from kp_admission.requests import Candidate, record_outcome
 from kp_admission.storage import FakeObjectStore, ObjectStore, S3ObjectStore
 from kp_sdk.projection import ProjectionClient
@@ -522,3 +524,23 @@ async def test_control_a_body_read_on_the_event_loop_delays_them(conn, pool, mon
     gaps = await health_while_reading(conn, pool)
 
     assert max(gaps) >= SlowS3.READ_S
+
+
+def test_a_repeated_refusal_does_not_grow_its_traceback():
+    """Raising one shared exception object again prepends each raise's frames to its traceback,
+    which then holds them until the process ends (#495)."""
+    deleted = {"deleted_at": datetime.now(UTC), "current_canonical_revision_id": None}
+    lengths = []
+    for _ in range(5):
+        with pytest.raises(Refused) as refused:
+            content.current(deleted)
+        lengths.append(len(traceback.extract_tb(refused.value.__traceback__)))
+
+    assert lengths == [lengths[0]] * 5
+    shared, grown = Refused(404, "NOT_FOUND", "X", "x"), []  # control: the measure sees growth
+    for _ in range(2):
+        try:
+            raise shared
+        except Refused as caught:
+            grown.append(len(traceback.extract_tb(caught.__traceback__)))
+    assert grown == [1, 2]

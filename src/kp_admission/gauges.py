@@ -87,6 +87,9 @@ async def record(conn: AsyncConnection, job: str, values: dict[str, dict[Any, fl
     """Replaces the values of each gauge in `values`, label value (a tuple of them for a gauge
     with two labels) to value, and marks the run of `job`, in one transaction."""
     async with conn.transaction():
+        # Overlapping runs write one after another: else the later DELETE misses the earlier
+        # run's rows and its INSERT collides with them (#497). observe's reads are not blocked.
+        await conn.execute("LOCK TABLE job_gauge IN SHARE ROW EXCLUSIVE MODE")
         await conn.execute("DELETE FROM job_gauge WHERE name = ANY(%s)", (list(values),))
         for name, by_label in values.items():
             for label, value in by_label.items():

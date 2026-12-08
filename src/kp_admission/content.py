@@ -8,9 +8,10 @@ answers CONTENT_NOT_RETAINED and a deleted Document DOCUMENT_DELETED, before any
 
 The Source-facing reads under /v1/ (#472) first find the Source's own Document, by `document_id`
 or `document_uid`, and ask the Authorizer whether the Source may read its Resource; then they read
-its current revision, or the exact one they name, through these reads. Each decision is logged once
-with its `decision_id`, `outcome` and a deny's `reason`; a deny is answered as a Document that does
-not exist.
+its current revision, or the exact one they name, through these reads. A Document's record and
+status ask the same for a credential that holds `read` but not `submit` (#492). Each decision is
+logged once with its `decision_id`, `outcome` and a deny's `reason`; a deny is answered as a
+Document that does not exist.
 
 Beside them, a Document's catalog fields and Source Metadata as they are now (#443): one database
 read, no storage, counted only by the API's `kp_api_calls_total`.
@@ -30,6 +31,7 @@ import re
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from functools import partial
 from typing import Any, Literal
 
 from prometheus_client import Counter
@@ -120,14 +122,14 @@ async def read_artifact(
     """One artifact the revision's manifest lists, with the manifest's media type and digest."""
     read = _Read("artifact", document_uid, crv)
     if not REFERENCE.fullmatch(reference):
-        raise read.refuse("not_found", _NO_ARTIFACT)
+        raise read.refuse("not_found", _NO_ARTIFACT())
     record = await _record(pool, read)
     # shortcut: each artifact read parses the whole content (1.1 MB in #81's corpus; up to 37 MiB,
     # 0.11 s and about 110 MiB for a 5 MB Markdown main, #402), cache it if #99 asks.
     content = await _whole(read, await _open(store, read, record["content_ref"]))
     manifest = await asyncio.to_thread(_manifest, content)
     if (entry := manifest.get(reference)) is None:
-        raise read.refuse("not_found", _NO_ARTIFACT)
+        raise read.refuse("not_found", _NO_ARTIFACT())
     body = await _open(store, read, item_key(record["document_uid"], reference))
     return Served(
         entry["media_type"],
@@ -157,7 +159,7 @@ async def readable(
             conn, tenant_id, source_id, document_id=document_id, document_uid=document_uid
         )
     if found is None:
-        raise _NO_DOCUMENT
+        raise _NO_DOCUMENT()
     subject = Ref(type="source", id=source_id)
     decision = await authorizer.check(subject, "read", found["resource_id"], trace_id=trace_id)
     if decision.outcome == "unavailable":
@@ -168,7 +170,7 @@ async def readable(
                    "outcome": decision.outcome, "reason": decision.reason}  # fmt: skip
     log.info("canonical read decision", extra={"correlation": correlation})
     if decision.outcome == "deny":
-        raise _NO_DOCUMENT
+        raise _NO_DOCUMENT()
     return found
 
 
@@ -176,7 +178,7 @@ def current(document: dict[str, Any]) -> str:
     """The canonical_revision_id of the Document's current Canonical Revision (§3):
     DOCUMENT_DELETED once a deletion is recorded, CANONICAL_NOT_READY while it has none."""
     if document["deleted_at"] is not None:
-        raise _DELETED
+        raise _DELETED()
     if (crv := document["current_canonical_revision_id"]) is None:
         raise Refused(
             404, "NOT_FOUND", "CANONICAL_NOT_READY", "The Document has no Canonical Revision yet."
@@ -197,9 +199,9 @@ async def read_document(pool: AsyncConnectionPool[Any], document_uid: str) -> di
             )
             row = await cursor.fetchone()
     if row is None:
-        raise _NO_DOCUMENT
+        raise _NO_DOCUMENT()
     if row.pop("deleted_at") is not None:
-        raise _DELETED
+        raise _DELETED()
     return row
 
 
@@ -225,7 +227,7 @@ async def _record(pool: AsyncConnectionPool[Any], read: _Read) -> dict[str, Any]
             ),
         )
     if record["deleted_at"] is not None:
-        raise read.refuse("deleted", _DELETED)
+        raise read.refuse("deleted", _DELETED())
     return record | {"created_at": record["created_at"].astimezone(UTC)}
 
 
@@ -233,16 +235,16 @@ async def _open(store: ObjectStore, read: _Read, key: str) -> AsyncIterator[byte
     try:
         return await store.open(key)
     except ObjectMissing:
-        raise read.refuse("missing", _MISSING) from None
+        raise read.refuse("missing", _MISSING()) from None
     except StorageUnavailable:
-        raise read.refuse("unavailable", _UNAVAILABLE) from None
+        raise read.refuse("unavailable", _UNAVAILABLE()) from None
 
 
 async def _whole(read: _Read, body: AsyncIterator[bytes]) -> bytes:
     try:
         return b"".join([chunk async for chunk in body])
     except StorageUnavailable:
-        raise read.refuse("unavailable", _UNAVAILABLE) from None
+        raise read.refuse("unavailable", _UNAVAILABLE()) from None
 
 
 def _manifest(content: bytes) -> dict[str, dict[str, Any]]:
@@ -262,16 +264,26 @@ async def _counted(read: _Read, body: AsyncIterator[bytes]) -> AsyncIterator[byt
         read.done(result, count)
 
 
-_MISSING = Refused(
+# Factories, not instances: re-raising one shared exception grows its traceback (#495).
+_MISSING = partial(
+    Refused,
     503,
     "UNAVAILABLE",
     "CONTENT_MISSING",
     "Storage no longer holds an object the revision records.",
     retry_after=MISSING_RETRY_S,
 )
-_DELETED = Refused(410, "FAILED_PRECONDITION", "DOCUMENT_DELETED", "The Document is deleted.")
-_NO_DOCUMENT = Refused(404, "NOT_FOUND", "DOCUMENT_NOT_FOUND", "No such Document.")
-_NO_ARTIFACT = Refused(
-    404, "NOT_FOUND", "ARTIFACT_NOT_FOUND", "The revision's manifest lists no such artifact."
+_DELETED = partial(
+    Refused, 410, "FAILED_PRECONDITION", "DOCUMENT_DELETED", "The Document is deleted."
 )
-_UNAVAILABLE = Refused(503, "UNAVAILABLE", "STORAGE_UNAVAILABLE", "Storage did not answer; retry.")
+_NO_DOCUMENT = partial(Refused, 404, "NOT_FOUND", "DOCUMENT_NOT_FOUND", "No such Document.")
+_NO_ARTIFACT = partial(
+    Refused,
+    404,
+    "NOT_FOUND",
+    "ARTIFACT_NOT_FOUND",
+    "The revision's manifest lists no such artifact.",
+)
+_UNAVAILABLE = partial(
+    Refused, 503, "UNAVAILABLE", "STORAGE_UNAVAILABLE", "Storage did not answer; retry."
+)
