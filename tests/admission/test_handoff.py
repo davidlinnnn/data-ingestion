@@ -515,15 +515,21 @@ async def test_confirm_waits_for_a_deletion_holding_the_document(conn, dsn, monk
 
 async def test_failed_doubles_the_interval_to_the_cap(conn):
     """B6: 30 s doubling to 1 hour, or to 5 minutes for a removal; other Documents are offered
-    meanwhile."""
+    meanwhile. Past the seventh failed report of a write, silence takes it to the cap: the
+    eighth report would stop the record (#479)."""
     uid, srv = await document(conn)
     await accept(conn, uid, srv)
     t = datetime.now(UTC)
-    for interval in (30, 60, 120, 240, 480, 960, 1920, 3600, 3600):
+    for interval in (30, 60, 120, 240, 480, 960, 1920):
         [offer] = await take(conn, t)
         assert await report(conn, t, offer.token, "failed") == TAKEN
         assert await take(conn, t + seconds(interval - 1)) == []
         t += seconds(interval)
+    for _ in range(2):  # the eighth and ninth failures in a row: silent offers
+        await take(conn, t)
+        t += WAIT
+        assert await take(conn, t + seconds(3600 - 1)) == []
+        t += seconds(3600)
 
     other, srv = await document(conn)
     await accept(conn, other, srv)
@@ -801,3 +807,100 @@ async def test_an_offer_ended_by_a_reset_is_judged_at_the_reset_that_ended_it(
     assert (read.state, read.stalled_at) == ("waiting", want)
     assert (stored.state, stored.stalled_at) == ("waiting", want)
     assert expired() == before + (stalled is not None)
+
+
+# ---- max_failed_reports (#479) -----------------------------------------------------------------
+
+STOP_AT = 8  # max_failed_reports when the registration leaves it out
+
+
+async def failed_rounds(conn, now: datetime, n: int) -> tuple[datetime, handoff.Offer]:
+    """`n` rounds of the owner taking the one owed write and reporting it failed, each past the
+    last round's retry interval: the time after the last round and its offer."""
+    for _ in range(n):
+        now += LATER
+        [offer] = await take(conn, now)
+        assert await report(conn, now, offer.token, "failed") == TAKEN
+    return now, offer
+
+
+async def test_a_write_reported_failed_max_times_is_offered_no_more_until_a_new_revision(conn):
+    """§7.4 Reports: the eighth failed report of one target stops the record. A take offers it
+    no more, a removals-only one neither, the summary counts it `stopped` and not owed; a new
+    revision restarts the count."""
+    uid, srv = await document(conn)
+    await accept(conn, uid, srv)
+    now, _ = await failed_rounds(conn, datetime.now(UTC), STOP_AT - 1)
+    [offer] = await take(conn, now + LATER)  # seven: offered again
+    assert await report(conn, now + LATER, offer.token, "failed") == TAKEN
+
+    assert await take(conn, now + 10 * LATER) == []
+    assert await take(conn, now + 10 * LATER, removals_only=True) == []
+    summary = await handoff_declare.summary(conn, RETRIEVAL, now + 10 * LATER)
+    assert (summary.owed, summary.stopped) == (handoff_declare.Owed(), 1)
+
+    await accept(conn, uid, await newer(conn, uid))
+    later, _ = await failed_rounds(conn, now + 10 * LATER, STOP_AT - 1)
+    [offer] = await take(conn, later + LATER)  # counted from 0 again
+    summary = await handoff_declare.summary(conn, RETRIEVAL, later + LATER)
+    assert summary.stopped == 0
+    assert await report(conn, later + LATER, offer.token, "failed") == TAKEN
+    assert await take(conn, later + 10 * LATER) == []  # and stopped again at the eighth
+
+
+async def test_silence_neither_counts_toward_the_stop_nor_restarts_it(conn):
+    """Only a taken `failed` counts; an offer that ends in silence leaves the count as it was."""
+    uid, srv = await document(conn)
+    await accept(conn, uid, srv)
+    now = datetime.now(UTC)
+    for _ in range(3):  # silent offers between the failed reports
+        now, _ = await failed_rounds(conn, now, 2)
+        now += LATER
+        await take(conn, now)
+    now, _ = await failed_rounds(conn, now, STOP_AT - 6)
+    assert await take(conn, now + 10 * LATER) == []
+
+
+async def test_a_removal_reported_failed_is_never_stopped(conn):
+    uid, srv = await document(conn)
+    await accept(conn, uid, srv)
+    now = datetime.now(UTC)
+    await acknowledged(conn, (await take(conn, now))[0], now)
+    await delete(conn, uid)
+    now, _ = await failed_rounds(conn, now, 2 * STOP_AT)
+    [offer] = await take(conn, now + LATER)
+    assert offer.action == "remove"
+
+
+async def test_a_reset_restarts_a_stopped_record(conn):
+    uid, srv = await document(conn)
+    await accept(conn, uid, srv)
+    now, _ = await failed_rounds(conn, datetime.now(UTC), STOP_AT)
+    await handoff_declare.reset(conn, "retrieval", 1, now + LATER)
+    later, _ = await failed_rounds(conn, now + LATER, STOP_AT - 1)
+    assert len(await take(conn, later + LATER)) == 1
+
+
+async def test_a_stopped_row_stays_failed_whatever_a_late_token_does_until_its_done(conn):
+    """The late token of an earlier offer of the same `seq` still gets `write` (§7.4
+    Confirmations). Its silent window leaves the row `failed` with the stop's error and time,
+    not `waiting`; its `done` makes the row `served`."""
+    uid, srv = await document(conn)
+    await accept(conn, uid, srv)
+    now = datetime.now(UTC) + LATER
+    [late] = await take(conn, now)  # its offer ends in silence
+    now, _ = await failed_rounds(conn, now, STOP_AT)
+    [[stopped]] = await handoff.rows(conn, [(uid, srv, ["retrieval"])], now)
+    stopped_at = stopped.reported_at
+
+    assert await confirm(conn, now, late.token) == [WRITE]
+    [[silent]] = await handoff.rows(conn, [(uid, srv, ["retrieval"])], now + LATER)
+    assert await confirm(conn, now + LATER, late.token) == [WRITE]  # a new window
+    assert await report(conn, now + LATER, late.token) == TAKEN
+    [[served]] = await handoff.rows(conn, [(uid, srv, ["retrieval"])], now + LATER)
+    summary = await handoff_declare.summary(conn, RETRIEVAL, now + LATER)
+
+    assert (stopped.state, stopped.stopped, stopped.error) == ("failed", True, ERROR.model_dump())
+    assert stopped_at is not None and abs(stopped_at - datetime.now(UTC)) < timedelta(minutes=1)
+    assert (silent.state, silent.stopped, silent.reported_at) == ("failed", True, stopped_at)
+    assert (served.state, served.stopped, summary.stopped) == ("served", False, 0)

@@ -68,6 +68,7 @@ RETRY_S, CAP_S, REMOVAL_CAP_S = 30, 3600, 300
 Token = Annotated[str, Field(min_length=1, max_length=512)]
 RESTORE_HOLD = timedelta(seconds=WRITE_WINDOW_MAX_S)  # a window a rewind lost may run (#412)
 SILENT = timedelta(minutes=15)  # F4: a projection with no take for this long has stopped pulling
+MAX_FAILED_REPORTS = 8  # a projection's max_failed_reports when its registration leaves it out
 
 
 class Offer(BaseModel):
@@ -128,7 +129,8 @@ _SAVED = (
     "next_offer_at", "offers_made", "offer_no", "offer_state", "offered_at", "offer_due",
     "failures", "last_end", "last_end_canonical_revision_id", "last_error", "stalled_at", "stage",
     "progress", "profile_mark", "redo_mark", "redo_seq", "last_end_at", "acknowledged_at",
-    "acknowledged_error", "offered_canonical_revision_id",
+    "acknowledged_error", "offered_canonical_revision_id", "failed_reports", "failed_generation",
+    "failed_seq", "stopped_at",
 )  # fmt: skip
 # Every read names its columns: a statement psycopg has prepared (after five runs) that reads
 # `*` fails once per connection when a migration adds a column (#433).
@@ -166,6 +168,18 @@ def _wait(pipeline: Pipeline, removal: bool) -> timedelta:
 def _owed(r: Record) -> bool:
     settled = (r["acknowledged_generation"], r["acknowledged_seq"]) == (r["generation"], r["seq"])
     return not settled and (r["target_canonical_revision_id"] is not None or r["possibly_held"])
+
+
+def stopped(r: Record) -> bool:
+    """The record is stopped (§7.4 Reports): a failed report reached max_failed_reports at its
+    generation and `seq`, which no acknowledgement has settled. Read from the record alone, so
+    a later change of the registered value leaves a stop as it is."""
+    here = (r["generation"], r["seq"])
+    return (
+        r["stopped_at"] is not None
+        and (r["failed_generation"], r["failed_seq"]) == here
+        and (r["acknowledged_generation"], r["acknowledged_seq"]) != here
+    )
 
 
 def _derive(r: Record, now: datetime) -> None:
@@ -262,7 +276,7 @@ def _new(projection: Record, key: tuple[str, str, str], tenant_id: str, now: dat
         projection=key[0], document_uid=key[1], resource_id=key[2], tenant_id=tenant_id,
         created_at=now, seq=0, generation=projection["generation"], reset_unacked=False,
         possibly_held=False, kind="update", offers_made=0, failures=0, redo_mark=0,
-        next_offer_at=now,
+        next_offer_at=now, failed_reports=0,
     )  # fmt: skip
     return r
 
@@ -501,20 +515,23 @@ async def _save_changed(
 # The owed records of the current generation with no current offer whose retry time and write
 # window have passed, in offer order (C5): removals, day-to-day changes, then bulk work, each
 # owed longest first; with `removals_only`, the removals alone (#476), told by the target as the
-# offer's action and order are. handoff_record_owed reads only the owed records.
+# offer's action and order are; none stopped (`stopped`: being owed, its seq is unacknowledged).
+# handoff_record_owed reads only the owed records.
 _OWED = f"""
 {_SELECT}
 WHERE projection = %(projection)s AND owed_since IS NOT NULL AND generation = %(generation)s
   AND next_offer_at <= %(now)s AND (offer_state IS NULL OR offer_due <= %(now)s)
   AND (window_end IS NULL OR window_end <= %(now)s)
   AND (NOT %(removals_only)s OR target_canonical_revision_id IS NULL)
+  AND (stopped_at IS NULL OR (failed_generation, failed_seq) <> (generation, seq))
 ORDER BY CASE kind WHEN 'removal' THEN 0 WHEN 'update' THEN 1 ELSE 2 END, owed_since,
          document_uid, resource_id
 LIMIT %(limit)s FOR UPDATE SKIP LOCKED
 """
 
-# The records not rewritten since a Reset, all owed, ranked as their rewrite will rank them. The
-# two ranges read handoff_record_generation, so no record is read when there are none.
+# The records not rewritten since a Reset, all owed, none stopped (the rewrite moves a record off
+# its failed reports' generation), ranked as their rewrite will rank them. The two ranges read
+# handoff_record_generation, so no record is read when there are none.
 # shortcut: after a Reset each take reads and sorts every record not yet rewritten; add a
 # rewrite walk to `declare` when #99 measures a projection's records in the millions.
 _RESET = f"""
@@ -800,6 +817,7 @@ def _report(
     current: Record,
     now: datetime,
     acknowledged_at: datetime,
+    most: int = MAX_FAILED_REPORTS,
 ) -> Result:
     generation = current["generation"]
     if r is None or t.generation != generation:
@@ -812,6 +830,8 @@ def _report(
         _end_offer(r, "failed", now)
         r.update(last_error=error, stalled_at=None)
         _next_offer(r, now, r["failures"])
+        if t.action == "write":  # a removal is never stopped
+            _count_failed(r, most, acknowledged_at)
         return Result(result="taken")
     if item.outcome == "skipped" and t.action == "remove":
         return Result(result="refused", reason="REMOVAL_NOT_SKIPPABLE")
@@ -837,6 +857,17 @@ def _report(
         r["failures"] = 0
         _end_offer(r, item.outcome, now)
     return Result(result="taken")
+
+
+def _count_failed(r: Record, most: int, at: datetime) -> None:
+    """One more failed report of the record's write at its generation and `seq`, the count read
+    as none at any other; the one that reaches `most` stops the record at `at`."""
+    if (r["failed_generation"], r["failed_seq"]) != (r["generation"], r["seq"]):
+        r.update(failed_reports=0, failed_generation=r["generation"], failed_seq=r["seq"],
+                 stopped_at=None)  # fmt: skip
+    r["failed_reports"] += 1
+    if r["failed_reports"] >= most and r["stopped_at"] is None:
+        r["stopped_at"] = at
 
 
 def _item(
@@ -953,6 +984,7 @@ class RowFacts:
     stalled_at: datetime | None  # a waiting row's: the due time its silent offer passed
     details: dict[str, Any] | None  # the last "still working" of a target of R or later
     taken_at: datetime | None  # the record's last take, when it was of a target of R or later
+    stopped: bool = False  # a failed row the platform offers no more: final (§7.4 Reports)
 
 
 async def rows(
@@ -1043,6 +1075,10 @@ def _row(projection: str, r: Record | None, sequences: dict[str, int], at_least:
     ):
         error, at = r["acknowledged_error"], r["acknowledged_at"]
         return RowFacts(projection, "skipped", error, at, None, details, taken)
+    # Before the last end: a late token's silent window ends no stop (§7.4 Confirmations).
+    if stopped(r) and reaches(r["target_canonical_revision_id"]):
+        error, at = r["last_error"], r["stopped_at"]
+        return RowFacts(projection, "failed", error, at, None, details, taken, stopped=True)
     if r["last_end"] == "failed" and reaches(r["last_end_canonical_revision_id"]):
         error, at = r["last_error"], r["last_end_at"]
         return RowFacts(projection, "failed", error, at, None, details, taken)

@@ -109,6 +109,7 @@ class Summary(BaseModel):
     reset_pending: int
     redo_pending: int
     redo_count: int
+    stopped: int
     declarations: Numbers
     registration: Registration
 
@@ -196,16 +197,22 @@ def _log(declared: Declared) -> None:
 # The projection's records as the calls read them: one of an earlier generation (`stale`) counts
 # as reset, possibly held and owed, with the kind and owed-since its rewrite will give it. The
 # same rule as kp_admission.handoff._rewrite and handoff.holders: a change to one is a change to
-# all three.
+# all three. A stopped record (handoff.stopped, the same rule) counts in no owed count and not
+# for the oldest owed, as take offers it no more; it is owed still for the pending counts.
 _COLUMNS = ", ".join(f"r.{c}" for c in handoff.RECORD_COLUMNS)
+_STOPPED = """r.generation = p.generation AND r.stopped_at IS NOT NULL
+               AND (r.failed_generation, r.failed_seq) = (r.generation, r.seq)
+               AND (r.acknowledged_generation, r.acknowledged_seq)
+                   IS DISTINCT FROM (r.generation, r.seq)"""
 _RECORDS = f"""
 WITH r AS (
-    SELECT {_COLUMNS}, r.generation <> p.generation AS stale,
+    SELECT {_COLUMNS}, r.generation <> p.generation AS stale, {_STOPPED} AS stopped,
            CASE WHEN r.generation = p.generation THEN r.kind
                 WHEN r.target_canonical_revision_id IS NULL THEN 'removal'
                 WHEN r.owed_since IS NOT NULL AND r.kind IN ('update', 'redo') THEN r.kind
                 ELSE 'bulk' END AS owed_kind,
-           CASE WHEN r.generation = p.generation THEN r.owed_since
+           CASE WHEN {_STOPPED} THEN NULL
+                WHEN r.generation = p.generation THEN r.owed_since
                 ELSE coalesce(r.owed_since, p.reset_at) END AS since
     FROM handoff_record r JOIN handoff_projection p USING (projection)
     WHERE r.projection = %(projection)s
@@ -224,7 +231,8 @@ SELECT
     -- an earlier image neither sets nor clears redo_seq: a mark counts only while a revision
     count(*) FILTER (WHERE redo_seq IS NOT NULL
                      AND target_canonical_revision_id IS NOT NULL) AS redo_pending,
-    count(*) FILTER (WHERE target_canonical_revision_id IS NOT NULL) AS redo_count
+    count(*) FILTER (WHERE target_canonical_revision_id IS NOT NULL) AS redo_count,
+    count(*) FILTER (WHERE stopped) AS stopped
 FROM r
 """
 
@@ -277,6 +285,7 @@ async def summary(conn: AsyncConnection, pipeline: Pipeline, now: datetime) -> S
         reset_pending=values["reset_pending"],
         redo_pending=values["redo_pending"],
         redo_count=values["redo_count"],
+        stopped=values["stopped"],
         declarations=Numbers(reset=reset_number, redo=redo_number),
         registration=Registration(
             wait_s=pipeline.wait_s,
