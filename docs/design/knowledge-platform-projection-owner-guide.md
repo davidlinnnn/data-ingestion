@@ -946,7 +946,8 @@ stateDiagram-v2
 
 SDK 是 Python 套件 `kp_sdk`，發行成 wheel `kp-sdk`（版本寫在 `sdk/pyproject.toml`）：只含
 `kp_sdk`，相依只有 `httpx`，支援 Python 3.12 以上（CI 驗 3.12 與 3.14）。在 repo 根目錄執行
-`uv build --wheel sdk`，再 `pip install sdk/dist/kp_sdk-*.whl`。kp-sdk 0.y 只呼叫 v1 的路由（`/handoff/v1/`、
+`uv build --wheel sdk`，再 `pip install sdk/dist/kp_sdk-*.whl`。版本在 pilot release 之前不變，所以已經裝過的環境更新時要加
+`--force-reinstall`，否則 pip 看到版本相同就不裝。kp-sdk 0.y 只呼叫 v1 的路由（`/handoff/v1/`、
 `/read/v1/`、`/authz/v1/`、`/v1/`）。原始碼在 `src/kp_sdk/`。owner 寫的程式只依賴 `kp_sdk.handoff` 這個介面，它有兩個實作：
 `kp_sdk.handoff_client.HandoffClient` 對真的 api 呼叫規格 §7.4 的路由，`kp_sdk.fake_platform.FakePlatform`
 是記憶體裡的平台，給單元測試與範例用。換掉實作時 owner 的程式與測試不用改：
@@ -1848,5 +1849,5 @@ write」）。
 | 7 | 用 `FakePlatform` 跑過自己的 workflow；上表右欄的項目在真的實例上再驗 | 上表 |
 
 **7. SDK 的安裝。** 照〈SDK 是什麼〉：在 repo 根目錄 `uv build --wheel sdk`，再 `pip install
-sdk/dist/kp_sdk-*.whl`。今天只能從這個 repo 建；不用 checkout repo 就拿到 wheel 的管道還沒有。wheel 與範例
-owner 都要 Python 3.12 以上（〈SDK 是什麼〉）。
+sdk/dist/kp_sdk-*.whl`。今天只能從這個 repo 建；不用 checkout repo 就拿到 wheel 的管道還沒有。wheel 要
+Python 3.12 以上（〈SDK 是什麼〉），`examples/` 的範例 owner 也是；更新已經裝過的 wheel 要加 `--force-reinstall`。
