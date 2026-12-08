@@ -391,7 +391,11 @@ async def test_a_reset_before_the_judgment_adds_a_row_that_stays_after_the_ack(a
     )
 
 
-SKEW = timedelta(seconds=1)  # the api pod's clock against the database's (#481)
+# The api pod's clock against the database's (#481), as large as leaves the reports unchanged.
+# Ahead: under the write window (60 s) a confirmed removal's report still lands in its window,
+# and under removal_wait_s (120 s) its offer has not expired. Behind: a report's `now` decides
+# nothing that an hour earlier changes.
+AHEAD, BEHIND = timedelta(seconds=50), timedelta(hours=1)
 
 
 def skewed(monkeypatch, by: timedelta) -> None:
@@ -423,7 +427,7 @@ async def test_a_removal_reported_before_the_deletion_gets_no_row_whatever_the_a
     """§5.5 (#481): wiki acknowledged its removal before the deletion, so it held nothing then
     or later: no row, until and at the judgment, with the reports route's clock ahead."""
     await dropped(api, conn)
-    skewed(monkeypatch, SKEW)
+    skewed(monkeypatch, AHEAD)
     assert [o["action"] for o in await worked(api, "wiki")] == ["remove"]
     request_id = (await delete(api))["request_id"]
     deleting = await shown_request(api, request_id)
@@ -445,7 +449,7 @@ async def test_a_removal_reported_after_the_deletion_stays_removed_whatever_the_
     request_id = (await delete(api))["request_id"]
     async with api("wiki") as http:
         assert (await http.post("/handoff/v1/resets", json={"number": 1})).status_code == 200
-    skewed(monkeypatch, -SKEW)
+    skewed(monkeypatch, -BEHIND)
     for projection in ("retrieval", "wiki"):
         await worked(api, projection)
     acknowledged_again = await shown_request(api, request_id)
