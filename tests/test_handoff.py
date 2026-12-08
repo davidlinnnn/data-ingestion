@@ -225,6 +225,7 @@ async def test_a_removals_only_worker_and_another_pulling_at_once_never_hold_the
 
     await asyncio.gather(worker("removals", True), worker("all", False))
     assert overlaps == [] and set(seen["removals"]) <= {Kind.REMOVAL}
+    assert seen["removals"]  # the removals-only worker took some: the race was run
     assert len(seen["removals"]) + len(seen["all"]) == 40
 
 
@@ -443,6 +444,23 @@ async def test_a_reset_offers_every_document_and_every_removal_again(handoff, so
     assert source.owed(works) == [("d2", Kind.REMOVAL, None), ("d1", Kind.BULK, "crv-1")]
     await written(handoff, works)  # the store matches: it confirms and acknowledges again
     assert (await handoff.get_summary()).reset_pending == 0
+
+
+async def test_after_a_reset_a_removals_only_take_offers_the_removal_and_leaves_the_bulk_write(
+    handoff, source
+):
+    """#476 after a Reset: the records not yet rewritten are offered through the Reset's own
+    query; removals only still means the removal alone."""
+    await source.publish("d1", "r1", "crv-1", b"x")
+    await source.publish("d2", "r1", "crv-1", b"x")
+    await written(handoff, await handoff.take(2))
+    await source.delete("d2")
+    await written(handoff, await handoff.take())
+    assert (await handoff.declare_reset(1)).applied
+    removals = await handoff.take(10, removals_only=True)
+    assert source.owed(removals) == [("d2", Kind.REMOVAL, None)]
+    await written(handoff, removals)
+    assert source.owed(await handoff.take(10)) == [("d1", Kind.BULK, "crv-1")]
 
 
 async def test_a_skipped_document_is_acknowledged(handoff, source):

@@ -14,7 +14,7 @@ from kp_admission import handoff_declare
 from kp_admission.api import app
 from tests.admission.authz_fake import FakeAuthorizer
 from tests.admission.support import INTAKE, PIPELINES
-from tests.admission.test_handoff import accept, document, removed
+from tests.admission.test_handoff import accept, document, removals_owed
 from tests.admission.test_status import digest
 
 pytestmark = pytest.mark.docker
@@ -131,7 +131,7 @@ async def test_a_projection_takes_confirms_and_reports_through_the_routes(api, c
 async def test_a_removals_only_take_through_the_route_offers_only_the_removals(api, conn):
     """#476: `removals_only` true in the body offers the removals alone; absent or false, as
     before; the OpenAPI document names it, a boolean that defaults to false."""
-    [gone] = await removed(conn)
+    [gone] = await removals_owed(conn)
     kept, srv = await document(conn)
     await accept(conn, kept, srv)
     async with api("retrieval") as http:

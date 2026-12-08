@@ -563,7 +563,7 @@ async def test_take_offers_removals_before_updates(conn):
     ]
 
 
-async def removed(conn, n: int = 1) -> list[str]:
+async def removals_owed(conn, n: int = 1) -> list[str]:
     """`n` Documents `retrieval` wrote and acknowledged, then deleted in order: their removals are
     owed, the first longest."""
     uids = []
@@ -582,7 +582,7 @@ async def removed(conn, n: int = 1) -> list[str]:
 async def test_a_removals_only_take_offers_the_removals_in_order_and_leaves_the_writes(conn):
     """#476: only the removals, owed longest first, at most `limit`; the writes owed are not
     offered, so the next take offers them at once."""
-    first, second = await removed(conn, 2)
+    first, second = await removals_owed(conn, 2)
     older, srv = await document(conn)
     await accept(conn, older, srv)
     newer_, srv = await document(conn)
@@ -605,7 +605,7 @@ async def test_a_removals_only_take_offers_the_removals_in_order_and_leaves_the_
 async def test_a_removals_only_take_after_a_reset_offers_the_removal_not_the_bulk_write(conn):
     """#476: a record not yet rewritten since a Reset is a removal by its target, not by the kind
     it was last offered as."""
-    [gone] = await removed(conn)
+    [gone] = await removals_owed(conn)
     kept, srv = await document(conn)
     await accept(conn, kept, srv)
     now = datetime.now(UTC)
@@ -624,7 +624,7 @@ async def test_a_removals_only_take_after_a_reset_offers_the_removal_not_the_bul
 async def test_a_removals_only_take_and_a_take_at_once_never_hand_out_one_record_twice(conn, dsn):
     """E3 across the two ways: the removals-only take holds its records' locks while the other
     pulls past them (held after the record locks by a lock on canonical_revision, as above)."""
-    gone = await removed(conn, 6)
+    gone = await removals_owed(conn, 6)
     for _ in range(4):
         await accept(conn, *await document(conn))
     now = datetime.now(UTC)

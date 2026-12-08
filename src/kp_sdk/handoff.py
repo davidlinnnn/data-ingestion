@@ -162,11 +162,10 @@ class Handoff(Protocol):
 
     async def take(self, limit: int = 1, *, removals_only: bool = False) -> list[Work]:
         """Up to `limit` Documents now owed, removals first; empty when none is. With
-        `removals_only`, only removals (REMOVAL), in the same order: an owner at its own limit
-        still clears what Sources deleted; it is a take as any other for the platform's alert of
-        no take. An api older than this parameter refuses it: PlatformError 400
-        `INVALID_ARGUMENT`. A take whose answer is lost leaves its offers waiting out the wait;
-        the owner does not see them."""
+        `removals_only`, only removals (REMOVAL), in the same order; it is a take as any other
+        for the platform's alert of no take. An api older than this parameter refuses it:
+        PlatformError 400 `INVALID_ARGUMENT`. A take whose answer is lost leaves its offers
+        waiting out the wait; the owner does not see them."""
         ...
 
     async def content(self, uid: str, canonical_revision_id: str) -> "Served":
