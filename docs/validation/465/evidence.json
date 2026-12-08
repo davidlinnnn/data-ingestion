@@ -1,0 +1,1623 @@
+{
+ "fail_5000": {
+  "load": {
+   "docs": 5000,
+   "store": "fail"
+  },
+  "finished": true,
+  "wall_s": 179.5,
+  "runs": 10,
+  "longest_run_events": 4826,
+  "longest_take_gap_s": 3.2,
+  "generations": 5000,
+  "batch_median": 1,
+  "batch_min": 1,
+  "batch_max": 1,
+  "removal_s": null,
+  "max_carried_bytes": 142,
+  "peak_pending": 100,
+  "failed_tasks": {},
+  "every_run_replays": true,
+  "decided": {
+   "count": 9
+  },
+  "max_bytes_at_decision": 2260029,
+  "runs_detail": [
+   {
+    "events": 4799,
+    "takes": 92,
+    "failed_tasks": {},
+    "replay_ok": true,
+    "carried_bytes": 142,
+    "decided": {
+     "by": "count",
+     "event": 4008,
+     "bytes": 2221384,
+     "reasons": []
+    }
+   },
+   {
+    "events": 4763,
+    "takes": 93,
+    "failed_tasks": {},
+    "replay_ok": true,
+    "carried_bytes": 142,
+    "decided": {
+     "by": "count",
+     "event": 4011,
+     "bytes": 2225084,
+     "reasons": []
+    }
+   },
+   {
+    "events": 4736,
+    "takes": 84,
+    "failed_tasks": {},
+    "replay_ok": true,
+    "carried_bytes": 142,
+    "decided": {
+     "by": "count",
+     "event": 4002,
+     "bytes": 2260029,
+     "reasons": []
+    }
+   },
+   {
+    "events": 4745,
+    "takes": 92,
+    "failed_tasks": {},
+    "replay_ok": true,
+    "carried_bytes": 142,
+    "decided": {
+     "by": "count",
+     "event": 4004,
+     "bytes": 2206645,
+     "reasons": []
+    }
+   },
+   {
+    "events": 4826,
+    "takes": 94,
+    "failed_tasks": {},
+    "replay_ok": true,
+    "carried_bytes": 142,
+    "decided": {
+     "by": "count",
+     "event": 4007,
+     "bytes": 2233488,
+     "reasons": []
+    }
+   },
+   {
+    "events": 4775,
+    "takes": 88,
+    "failed_tasks": {},
+    "replay_ok": true,
+    "carried_bytes": 142,
+    "decided": {
+     "by": "count",
+     "event": 4002,
+     "bytes": 2235747,
+     "reasons": []
+    }
+   },
+   {
+    "events": 4790,
+    "takes": 87,
+    "failed_tasks": {},
+    "replay_ok": true,
+    "carried_bytes": 142,
+    "decided": {
+     "by": "count",
+     "event": 4003,
+     "bytes": 2238278,
+     "reasons": []
+    }
+   },
+   {
+    "events": 4778,
+    "takes": 102,
+    "failed_tasks": {},
+    "replay_ok": true,
+    "carried_bytes": 142,
+    "decided": {
+     "by": "count",
+     "event": 4016,
+     "bytes": 2209919,
+     "reasons": []
+    }
+   },
+   {
+    "events": 4781,
+    "takes": 95,
+    "failed_tasks": {},
+    "replay_ok": true,
+    "carried_bytes": 142,
+    "decided": {
+     "by": "count",
+     "event": 4003,
+     "bytes": 2207870,
+     "reasons": []
+    }
+   },
+   {
+    "events": 3002,
+    "takes": 43,
+    "failed_tasks": {},
+    "replay_ok": true
+   }
+  ],
+  "checks_failed": []
+ },
+ "fail_10000": {
+  "load": {
+   "docs": 10000,
+   "store": "fail"
+  },
+  "finished": true,
+  "wall_s": 359.4,
+  "runs": 20,
+  "longest_run_events": 4865,
+  "longest_take_gap_s": 3.2,
+  "generations": 10000,
+  "batch_median": 1,
+  "batch_min": 1,
+  "batch_max": 1,
+  "removal_s": null,
+  "max_carried_bytes": 142,
+  "peak_pending": 100,
+  "failed_tasks": {},
+  "every_run_replays": true,
+  "decided": {
+   "count": 19
+  },
+  "max_bytes_at_decision": 2323577,
+  "runs_detail": [
+   {
+    "events": 4742,
+    "takes": 101,
+    "failed_tasks": {},
+    "replay_ok": true,
+    "carried_bytes": 142,
+    "decided": {
+     "by": "count",
+     "event": 4008,
+     "bytes": 2189977,
+     "reasons": []
+    }
+   },
+   {
+    "events": 4703,
+    "takes": 100,
+    "failed_tasks": {},
+    "replay_ok": true,
+    "carried_bytes": 142,
+    "decided": {
+     "by": "count",
+     "event": 4000,
+     "bytes": 2186401,
+     "reasons": []
+    }
+   },
+   {
+    "events": 4700,
+    "takes": 93,
+    "failed_tasks": {},
+    "replay_ok": true,
+    "carried_bytes": 142,
+    "decided": {
+     "by": "count",
+     "event": 4005,
+     "bytes": 2244727,
+     "reasons": []
+    }
+   },
+   {
+    "events": 4856,
+    "takes": 96,
+    "failed_tasks": {},
+    "replay_ok": true,
+    "carried_bytes": 142,
+    "decided": {
+     "by": "count",
+     "event": 4010,
+     "bytes": 2232783,
+     "reasons": []
+    }
+   },
+   {
+    "events": 4715,
+    "takes": 104,
+    "failed_tasks": {},
+    "replay_ok": true,
+    "carried_bytes": 142,
+    "decided": {
+     "by": "count",
+     "event": 4004,
+     "bytes": 2189185,
+     "reasons": []
+    }
+   },
+   {
+    "events": 4712,
+    "takes": 80,
+    "failed_tasks": {},
+    "replay_ok": true,
+    "carried_bytes": 142,
+    "decided": {
+     "by": "count",
+     "event": 4010,
+     "bytes": 2318621,
+     "reasons": []
+    }
+   },
+   {
+    "events": 4781,
+    "takes": 99,
+    "failed_tasks": {},
+    "replay_ok": true,
+    "carried_bytes": 142,
+    "decided": {
+     "by": "count",
+     "event": 4009,
+     "bytes": 2203786,
+     "reasons": []
+    }
+   },
+   {
+    "events": 4730,
+    "takes": 89,
+    "failed_tasks": {},
+    "replay_ok": true,
+    "carried_bytes": 142,
+    "decided": {
+     "by": "count",
+     "event": 4008,
+     "bytes": 2246809,
+     "reasons": []
+    }
+   },
+   {
+    "events": 4850,
+    "takes": 97,
+    "failed_tasks": {},
+    "replay_ok": true,
+    "carried_bytes": 142,
+    "decided": {
+     "by": "count",
+     "event": 4005,
+     "bytes": 2222331,
+     "reasons": []
+    }
+   },
+   {
+    "events": 4715,
+    "takes": 86,
+    "failed_tasks": {},
+    "replay_ok": true,
+    "carried_bytes": 142,
+    "decided": {
+     "by": "count",
+     "event": 4005,
+     "bytes": 2249994,
+     "reasons": []
+    }
+   },
+   {
+    "events": 4706,
+    "takes": 87,
+    "failed_tasks": {},
+    "replay_ok": true,
+    "carried_bytes": 142,
+    "decided": {
+     "by": "count",
+     "event": 4001,
+     "bytes": 2258409,
+     "reasons": []
+    }
+   },
+   {
+    "events": 4865,
+    "takes": 91,
+    "failed_tasks": {},
+    "replay_ok": true,
+    "carried_bytes": 142,
+    "decided": {
+     "by": "count",
+     "event": 4020,
+     "bytes": 2235166,
+     "reasons": []
+    }
+   },
+   {
+    "events": 4700,
+    "takes": 85,
+    "failed_tasks": {},
+    "replay_ok": true,
+    "carried_bytes": 142,
+    "decided": {
+     "by": "count",
+     "event": 4013,
+     "bytes": 2280265,
+     "reasons": []
+    }
+   },
+   {
+    "events": 4721,
+    "takes": 90,
+    "failed_tasks": {},
+    "replay_ok": true,
+    "carried_bytes": 142,
+    "decided": {
+     "by": "count",
+     "event": 4015,
+     "bytes": 2286668,
+     "reasons": []
+    }
+   },
+   {
+    "events": 4787,
+    "takes": 95,
+    "failed_tasks": {},
+    "replay_ok": true,
+    "carried_bytes": 142,
+    "decided": {
+     "by": "count",
+     "event": 4005,
+     "bytes": 2213343,
+     "reasons": []
+    }
+   },
+   {
+    "events": 4778,
+    "takes": 92,
+    "failed_tasks": {},
+    "replay_ok": true,
+    "carried_bytes": 142,
+    "decided": {
+     "by": "count",
+     "event": 4017,
+     "bytes": 2225738,
+     "reasons": []
+    }
+   },
+   {
+    "events": 4766,
+    "takes": 97,
+    "failed_tasks": {},
+    "replay_ok": true,
+    "carried_bytes": 142,
+    "decided": {
+     "by": "count",
+     "event": 4001,
+     "bytes": 2186782,
+     "reasons": []
+    }
+   },
+   {
+    "events": 4862,
+    "takes": 94,
+    "failed_tasks": {},
+    "replay_ok": true,
+    "carried_bytes": 142,
+    "decided": {
+     "by": "count",
+     "event": 4001,
+     "bytes": 2229242,
+     "reasons": []
+    }
+   },
+   {
+    "events": 4781,
+    "takes": 80,
+    "failed_tasks": {},
+    "replay_ok": true,
+    "carried_bytes": 142,
+    "decided": {
+     "by": "count",
+     "event": 4026,
+     "bytes": 2323577,
+     "reasons": []
+    }
+   },
+   {
+    "events": 1124,
+    "takes": 10,
+    "failed_tasks": {},
+    "replay_ok": true
+   }
+  ],
+  "checks_failed": []
+ },
+ "wait_5000": {
+  "load": {
+   "docs": 5000,
+   "size": 100,
+   "window": 2,
+   "store": "ok"
+  },
+  "finished": true,
+  "wall_s": 15.4,
+  "runs": 5,
+  "longest_run_events": 4295,
+  "longest_take_gap_s": 1.2,
+  "generations": 5000,
+  "batch_median": 1,
+  "batch_min": 1,
+  "batch_max": 1,
+  "removal_s": null,
+  "max_carried_bytes": 224192,
+  "peak_pending": 43,
+  "failed_tasks": {},
+  "every_run_replays": true,
+  "decided": {
+   "count": 4
+  },
+  "max_bytes_at_decision": 1843663,
+  "runs_detail": [
+   {
+    "events": 4229,
+    "takes": 40,
+    "failed_tasks": {},
+    "replay_ok": true,
+    "carried_bytes": 224192,
+    "decided": {
+     "by": "count",
+     "event": 4089,
+     "bytes": 1784873,
+     "reasons": []
+    }
+   },
+   {
+    "events": 4292,
+    "takes": 28,
+    "failed_tasks": {},
+    "replay_ok": true,
+    "carried_bytes": 224013,
+    "decided": {
+     "by": "count",
+     "event": 4034,
+     "bytes": 1843663,
+     "reasons": []
+    }
+   },
+   {
+    "events": 4295,
+    "takes": 27,
+    "failed_tasks": {},
+    "replay_ok": true,
+    "carried_bytes": 224174,
+    "decided": {
+     "by": "count",
+     "event": 4055,
+     "bytes": 1826416,
+     "reasons": []
+    }
+   },
+   {
+    "events": 4067,
+    "takes": 25,
+    "failed_tasks": {},
+    "replay_ok": true,
+    "carried_bytes": 141975,
+    "decided": {
+     "by": "count",
+     "event": 4005,
+     "bytes": 1699140,
+     "reasons": []
+    }
+   },
+   {
+    "events": 1207,
+    "takes": 5,
+    "failed_tasks": {},
+    "replay_ok": true
+   }
+  ],
+  "checks_failed": []
+ },
+ "in_flight_500_fail_5000": {
+  "load": {
+   "docs": 5000,
+   "store": "fail",
+   "in_flight": 500
+  },
+  "finished": true,
+  "wall_s": 48.6,
+  "runs": 7,
+  "longest_run_events": 7073,
+  "longest_take_gap_s": 3.6,
+  "generations": 5000,
+  "batch_median": 1,
+  "batch_min": 1,
+  "batch_max": 1,
+  "removal_s": null,
+  "max_carried_bytes": 142,
+  "peak_pending": 500,
+  "failed_tasks": {},
+  "every_run_replays": true,
+  "decided": {
+   "count": 6
+  },
+  "max_bytes_at_decision": 2672755,
+  "runs_detail": [
+   {
+    "events": 5963,
+    "takes": 18,
+    "failed_tasks": {},
+    "replay_ok": true,
+    "carried_bytes": 142,
+    "decided": {
+     "by": "count",
+     "event": 4031,
+     "bytes": 2672755,
+     "reasons": []
+    }
+   },
+   {
+    "events": 6218,
+    "takes": 18,
+    "failed_tasks": {},
+    "replay_ok": true,
+    "carried_bytes": 142,
+    "decided": {
+     "by": "count",
+     "event": 4007,
+     "bytes": 2635608,
+     "reasons": []
+    }
+   },
+   {
+    "events": 7073,
+    "takes": 28,
+    "failed_tasks": {},
+    "replay_ok": true,
+    "carried_bytes": 142,
+    "decided": {
+     "by": "count",
+     "event": 4003,
+     "bytes": 2629071,
+     "reasons": []
+    }
+   },
+   {
+    "events": 6719,
+    "takes": 26,
+    "failed_tasks": {},
+    "replay_ok": true,
+    "carried_bytes": 142,
+    "decided": {
+     "by": "count",
+     "event": 4010,
+     "bytes": 2668514,
+     "reasons": []
+    }
+   },
+   {
+    "events": 5762,
+    "takes": 18,
+    "failed_tasks": {},
+    "replay_ok": true,
+    "carried_bytes": 142,
+    "decided": {
+     "by": "count",
+     "event": 4003,
+     "bytes": 2601438,
+     "reasons": []
+    }
+   },
+   {
+    "events": 5975,
+    "takes": 18,
+    "failed_tasks": {},
+    "replay_ok": true,
+    "carried_bytes": 142,
+    "decided": {
+     "by": "count",
+     "event": 4016,
+     "bytes": 2629503,
+     "reasons": []
+    }
+   },
+   {
+    "events": 1510,
+    "takes": 9,
+    "failed_tasks": {},
+    "replay_ok": true
+   }
+  ],
+  "checks_failed": []
+ },
+ "index_fail_800": {
+  "load": {
+   "kind": "index",
+   "docs": 800,
+   "store": "fail"
+  },
+  "finished": true,
+  "wall_s": 122.5,
+  "runs": 2,
+  "longest_run_events": 4043,
+  "longest_take_gap_s": 3.1,
+  "generations": 0,
+  "batch_median": null,
+  "batch_min": null,
+  "batch_max": null,
+  "removal_s": null,
+  "max_carried_bytes": 57,
+  "peak_pending": 20,
+  "failed_tasks": {},
+  "every_run_replays": true,
+  "decided": {
+   "count": 1
+  },
+  "max_bytes_at_decision": 2258031,
+  "runs_detail": [
+   {
+    "events": 4043,
+    "takes": 25,
+    "failed_tasks": {},
+    "replay_ok": true,
+    "carried_bytes": 57,
+    "decided": {
+     "by": "count",
+     "event": 4013,
+     "bytes": 2258031,
+     "reasons": []
+    }
+   },
+   {
+    "events": 2393,
+    "takes": 16,
+    "failed_tasks": {},
+    "replay_ok": true
+   }
+  ],
+  "checks_failed": []
+ },
+ "waiting_fail_20000": {
+  "load": {
+   "docs": 20000,
+   "resources": 1000,
+   "size": 20,
+   "store": "fail",
+   "remove_at": 60
+  },
+  "finished": true,
+  "wall_s": 1305.4,
+  "runs": 40,
+  "longest_run_events": 4877,
+  "longest_take_gap_s": 3.3,
+  "generations": 20000,
+  "batch_median": 1,
+  "batch_min": 1,
+  "batch_max": 1,
+  "removal_s": 2.4,
+  "max_carried_bytes": 224185,
+  "peak_pending": 100,
+  "failed_tasks": {},
+  "every_run_replays": true,
+  "decided": {
+   "count": 39
+  },
+  "max_bytes_at_decision": 2588238,
+  "runs_detail": [
+   {
+    "events": 4784,
+    "takes": 100,
+    "failed_tasks": {},
+    "replay_ok": true,
+    "carried_bytes": 224143,
+    "decided": {
+     "by": "count",
+     "event": 4019,
+     "bytes": 2409169,
+     "reasons": []
+    }
+   },
+   {
+    "events": 4847,
+    "takes": 90,
+    "failed_tasks": {},
+    "replay_ok": true,
+    "carried_bytes": 224056,
+    "decided": {
+     "by": "count",
+     "event": 4011,
+     "bytes": 2478000,
+     "reasons": []
+    }
+   },
+   {
+    "events": 4805,
+    "takes": 95,
+    "failed_tasks": {},
+    "replay_ok": true,
+    "carried_bytes": 224154,
+    "decided": {
+     "by": "count",
+     "event": 4007,
+     "bytes": 2424917,
+     "reasons": []
+    }
+   },
+   {
+    "events": 4688,
+    "takes": 85,
+    "failed_tasks": {},
+    "replay_ok": true,
+    "carried_bytes": 224115,
+    "decided": {
+     "by": "count",
+     "event": 4067,
+     "bytes": 2588238,
+     "reasons": []
+    }
+   },
+   {
+    "events": 4781,
+    "takes": 87,
+    "failed_tasks": {},
+    "replay_ok": true,
+    "carried_bytes": 224170,
+    "decided": {
+     "by": "count",
+     "event": 4001,
+     "bytes": 2457948,
+     "reasons": []
+    }
+   },
+   {
+    "events": 4808,
+    "takes": 86,
+    "failed_tasks": {},
+    "replay_ok": true,
+    "carried_bytes": 224115,
+    "decided": {
+     "by": "count",
+     "event": 4008,
+     "bytes": 2459349,
+     "reasons": []
+    }
+   },
+   {
+    "events": 4754,
+    "takes": 82,
+    "failed_tasks": {},
+    "replay_ok": true,
+    "carried_bytes": 224137,
+    "decided": {
+     "by": "count",
+     "event": 4001,
+     "bytes": 2481840,
+     "reasons": []
+    }
+   },
+   {
+    "events": 4733,
+    "takes": 99,
+    "failed_tasks": {},
+    "replay_ok": true,
+    "carried_bytes": 224085,
+    "decided": {
+     "by": "count",
+     "event": 4002,
+     "bytes": 2402674,
+     "reasons": []
+    }
+   },
+   {
+    "events": 4760,
+    "takes": 91,
+    "failed_tasks": {},
+    "replay_ok": true,
+    "carried_bytes": 224131,
+    "decided": {
+     "by": "count",
+     "event": 4061,
+     "bytes": 2528735,
+     "reasons": []
+    }
+   },
+   {
+    "events": 4754,
+    "takes": 76,
+    "failed_tasks": {},
+    "replay_ok": true,
+    "carried_bytes": 224129,
+    "decided": {
+     "by": "count",
+     "event": 4004,
+     "bytes": 2526035,
+     "reasons": []
+    }
+   },
+   {
+    "events": 4739,
+    "takes": 95,
+    "failed_tasks": {},
+    "replay_ok": true,
+    "carried_bytes": 224185,
+    "decided": {
+     "by": "count",
+     "event": 4011,
+     "bytes": 2441713,
+     "reasons": []
+    }
+   },
+   {
+    "events": 4871,
+    "takes": 92,
+    "failed_tasks": {},
+    "replay_ok": true,
+    "carried_bytes": 224159,
+    "decided": {
+     "by": "count",
+     "event": 4008,
+     "bytes": 2451956,
+     "reasons": []
+    }
+   },
+   {
+    "events": 4784,
+    "takes": 87,
+    "failed_tasks": {},
+    "replay_ok": true,
+    "carried_bytes": 224180,
+    "decided": {
+     "by": "count",
+     "event": 4022,
+     "bytes": 2493804,
+     "reasons": []
+    }
+   },
+   {
+    "events": 4793,
+    "takes": 73,
+    "failed_tasks": {},
+    "replay_ok": true,
+    "carried_bytes": 224185,
+    "decided": {
+     "by": "count",
+     "event": 4004,
+     "bytes": 2532052,
+     "reasons": []
+    }
+   },
+   {
+    "events": 4724,
+    "takes": 93,
+    "failed_tasks": {},
+    "replay_ok": true,
+    "carried_bytes": 224112,
+    "decided": {
+     "by": "count",
+     "event": 4001,
+     "bytes": 2432827,
+     "reasons": []
+    }
+   },
+   {
+    "events": 4796,
+    "takes": 90,
+    "failed_tasks": {},
+    "replay_ok": true,
+    "carried_bytes": 224178,
+    "decided": {
+     "by": "count",
+     "event": 4009,
+     "bytes": 2460044,
+     "reasons": []
+    }
+   },
+   {
+    "events": 4832,
+    "takes": 91,
+    "failed_tasks": {},
+    "replay_ok": true,
+    "carried_bytes": 224094,
+    "decided": {
+     "by": "count",
+     "event": 4004,
+     "bytes": 2459857,
+     "reasons": []
+    }
+   },
+   {
+    "events": 4802,
+    "takes": 90,
+    "failed_tasks": {},
+    "replay_ok": true,
+    "carried_bytes": 224170,
+    "decided": {
+     "by": "count",
+     "event": 4023,
+     "bytes": 2463831,
+     "reasons": []
+    }
+   },
+   {
+    "events": 4760,
+    "takes": 92,
+    "failed_tasks": {},
+    "replay_ok": true,
+    "carried_bytes": 224088,
+    "decided": {
+     "by": "count",
+     "event": 4019,
+     "bytes": 2461175,
+     "reasons": []
+    }
+   },
+   {
+    "events": 4724,
+    "takes": 86,
+    "failed_tasks": {},
+    "replay_ok": true,
+    "carried_bytes": 224115,
+    "decided": {
+     "by": "count",
+     "event": 4036,
+     "bytes": 2528171,
+     "reasons": []
+    }
+   },
+   {
+    "events": 4775,
+    "takes": 91,
+    "failed_tasks": {},
+    "replay_ok": true,
+    "carried_bytes": 224153,
+    "decided": {
+     "by": "count",
+     "event": 4000,
+     "bytes": 2480483,
+     "reasons": []
+    }
+   },
+   {
+    "events": 4877,
+    "takes": 94,
+    "failed_tasks": {},
+    "replay_ok": true,
+    "carried_bytes": 224105,
+    "decided": {
+     "by": "count",
+     "event": 4002,
+     "bytes": 2466514,
+     "reasons": []
+    }
+   },
+   {
+    "events": 4787,
+    "takes": 90,
+    "failed_tasks": {},
+    "replay_ok": true,
+    "carried_bytes": 224125,
+    "decided": {
+     "by": "count",
+     "event": 4017,
+     "bytes": 2461286,
+     "reasons": []
+    }
+   },
+   {
+    "events": 4820,
+    "takes": 94,
+    "failed_tasks": {},
+    "replay_ok": true,
+    "carried_bytes": 224095,
+    "decided": {
+     "by": "count",
+     "event": 4011,
+     "bytes": 2488697,
+     "reasons": []
+    }
+   },
+   {
+    "events": 4745,
+    "takes": 92,
+    "failed_tasks": {},
+    "replay_ok": true,
+    "carried_bytes": 224142,
+    "decided": {
+     "by": "count",
+     "event": 4005,
+     "bytes": 2453631,
+     "reasons": []
+    }
+   },
+   {
+    "events": 4757,
+    "takes": 87,
+    "failed_tasks": {},
+    "replay_ok": true,
+    "carried_bytes": 224113,
+    "decided": {
+     "by": "count",
+     "event": 4035,
+     "bytes": 2494332,
+     "reasons": []
+    }
+   },
+   {
+    "events": 4715,
+    "takes": 86,
+    "failed_tasks": {},
+    "replay_ok": true,
+    "carried_bytes": 224138,
+    "decided": {
+     "by": "count",
+     "event": 4023,
+     "bytes": 2486501,
+     "reasons": []
+    }
+   },
+   {
+    "events": 4769,
+    "takes": 91,
+    "failed_tasks": {},
+    "replay_ok": true,
+    "carried_bytes": 224174,
+    "decided": {
+     "by": "count",
+     "event": 4007,
+     "bytes": 2491804,
+     "reasons": []
+    }
+   },
+   {
+    "events": 4745,
+    "takes": 87,
+    "failed_tasks": {},
+    "replay_ok": true,
+    "carried_bytes": 224078,
+    "decided": {
+     "by": "count",
+     "event": 4005,
+     "bytes": 2468268,
+     "reasons": []
+    }
+   },
+   {
+    "events": 4724,
+    "takes": 98,
+    "failed_tasks": {},
+    "replay_ok": true,
+    "carried_bytes": 224179,
+    "decided": {
+     "by": "count",
+     "event": 4002,
+     "bytes": 2428102,
+     "reasons": []
+    }
+   },
+   {
+    "events": 4736,
+    "takes": 88,
+    "failed_tasks": {},
+    "replay_ok": true,
+    "carried_bytes": 224183,
+    "decided": {
+     "by": "count",
+     "event": 4013,
+     "bytes": 2469889,
+     "reasons": []
+    }
+   },
+   {
+    "events": 4757,
+    "takes": 96,
+    "failed_tasks": {},
+    "replay_ok": true,
+    "carried_bytes": 224117,
+    "decided": {
+     "by": "count",
+     "event": 4000,
+     "bytes": 2435171,
+     "reasons": []
+    }
+   },
+   {
+    "events": 4715,
+    "takes": 90,
+    "failed_tasks": {},
+    "replay_ok": true,
+    "carried_bytes": 224079,
+    "decided": {
+     "by": "count",
+     "event": 4070,
+     "bytes": 2547173,
+     "reasons": []
+    }
+   },
+   {
+    "events": 4772,
+    "takes": 86,
+    "failed_tasks": {},
+    "replay_ok": true,
+    "carried_bytes": 224171,
+    "decided": {
+     "by": "count",
+     "event": 4002,
+     "bytes": 2469544,
+     "reasons": []
+    }
+   },
+   {
+    "events": 4742,
+    "takes": 96,
+    "failed_tasks": {},
+    "replay_ok": true,
+    "carried_bytes": 224105,
+    "decided": {
+     "by": "count",
+     "event": 4008,
+     "bytes": 2442415,
+     "reasons": []
+    }
+   },
+   {
+    "events": 4742,
+    "takes": 93,
+    "failed_tasks": {},
+    "replay_ok": true,
+    "carried_bytes": 224183,
+    "decided": {
+     "by": "count",
+     "event": 4005,
+     "bytes": 2471051,
+     "reasons": []
+    }
+   },
+   {
+    "events": 4841,
+    "takes": 92,
+    "failed_tasks": {},
+    "replay_ok": true,
+    "carried_bytes": 224159,
+    "decided": {
+     "by": "count",
+     "event": 4002,
+     "bytes": 2455827,
+     "reasons": []
+    }
+   },
+   {
+    "events": 4004,
+    "takes": 224,
+    "failed_tasks": {},
+    "replay_ok": true,
+    "carried_bytes": 224111,
+    "decided": {
+     "by": "count",
+     "event": 4002,
+     "bytes": 1479466,
+     "reasons": []
+    }
+   },
+   {
+    "events": 4588,
+    "takes": 364,
+    "failed_tasks": {},
+    "replay_ok": true,
+    "carried_bytes": 189089,
+    "decided": {
+     "by": "count",
+     "event": 4002,
+     "bytes": 670525,
+     "reasons": []
+    }
+   },
+   {
+    "events": 3416,
+    "takes": 16,
+    "failed_tasks": {},
+    "replay_ok": true
+   }
+  ],
+  "checks_failed": []
+ },
+ "waiting_ok_20000": {
+  "load": {
+   "docs": 20000,
+   "resources": 1000,
+   "size": 20,
+   "store": "ok",
+   "remove_at": 60
+  },
+  "finished": true,
+  "wall_s": 645.4,
+  "runs": 20,
+  "longest_run_events": 4394,
+  "longest_take_gap_s": 1.1,
+  "generations": 20000,
+  "batch_median": 1,
+  "batch_min": 1,
+  "batch_max": 1,
+  "removal_s": 0.4,
+  "max_carried_bytes": 224193,
+  "peak_pending": 69,
+  "failed_tasks": {},
+  "every_run_replays": true,
+  "decided": {
+   "count": 17,
+   "both": 2
+  },
+  "max_bytes_at_decision": 1833846,
+  "runs_detail": [
+   {
+    "events": 4280,
+    "takes": 41,
+    "failed_tasks": {},
+    "replay_ok": true,
+    "carried_bytes": 224119,
+    "decided": {
+     "by": "count",
+     "event": 4008,
+     "bytes": 1697415,
+     "reasons": []
+    }
+   },
+   {
+    "events": 4334,
+    "takes": 27,
+    "failed_tasks": {},
+    "replay_ok": true,
+    "carried_bytes": 224104,
+    "decided": {
+     "by": "count",
+     "event": 4062,
+     "bytes": 1788417,
+     "reasons": []
+    }
+   },
+   {
+    "events": 4379,
+    "takes": 28,
+    "failed_tasks": {},
+    "replay_ok": true,
+    "carried_bytes": 224193,
+    "decided": {
+     "by": "count",
+     "event": 4062,
+     "bytes": 1822027,
+     "reasons": []
+    }
+   },
+   {
+    "events": 4262,
+    "takes": 27,
+    "failed_tasks": {},
+    "replay_ok": true,
+    "carried_bytes": 224151,
+    "decided": {
+     "by": "count",
+     "event": 4004,
+     "bytes": 1825626,
+     "reasons": []
+    }
+   },
+   {
+    "events": 4277,
+    "takes": 27,
+    "failed_tasks": {},
+    "replay_ok": true,
+    "carried_bytes": 224045,
+    "decided": {
+     "by": "count",
+     "event": 4004,
+     "bytes": 1830693,
+     "reasons": []
+    }
+   },
+   {
+    "events": 4361,
+    "takes": 28,
+    "failed_tasks": {},
+    "replay_ok": true,
+    "carried_bytes": 224165,
+    "decided": {
+     "by": "both",
+     "event": 4155,
+     "bytes": 1833846,
+     "reasons": [
+      2
+     ]
+    }
+   },
+   {
+    "events": 4307,
+    "takes": 26,
+    "failed_tasks": {},
+    "replay_ok": true,
+    "carried_bytes": 224181,
+    "decided": {
+     "by": "count",
+     "event": 4011,
+     "bytes": 1733720,
+     "reasons": []
+    }
+   },
+   {
+    "events": 4232,
+    "takes": 27,
+    "failed_tasks": {},
+    "replay_ok": true,
+    "carried_bytes": 224193,
+    "decided": {
+     "by": "count",
+     "event": 4004,
+     "bytes": 1789014,
+     "reasons": []
+    }
+   },
+   {
+    "events": 4337,
+    "takes": 27,
+    "failed_tasks": {},
+    "replay_ok": true,
+    "carried_bytes": 224146,
+    "decided": {
+     "by": "count",
+     "event": 4040,
+     "bytes": 1805116,
+     "reasons": []
+    }
+   },
+   {
+    "events": 4292,
+    "takes": 26,
+    "failed_tasks": {},
+    "replay_ok": true,
+    "carried_bytes": 223965,
+    "decided": {
+     "by": "count",
+     "event": 4038,
+     "bytes": 1816199,
+     "reasons": []
+    }
+   },
+   {
+    "events": 4280,
+    "takes": 25,
+    "failed_tasks": {},
+    "replay_ok": true,
+    "carried_bytes": 224157,
+    "decided": {
+     "by": "count",
+     "event": 4018,
+     "bytes": 1788254,
+     "reasons": []
+    }
+   },
+   {
+    "events": 4295,
+    "takes": 27,
+    "failed_tasks": {},
+    "replay_ok": true,
+    "carried_bytes": 224193,
+    "decided": {
+     "by": "count",
+     "event": 4031,
+     "bytes": 1777239,
+     "reasons": []
+    }
+   },
+   {
+    "events": 4271,
+    "takes": 27,
+    "failed_tasks": {},
+    "replay_ok": true,
+    "carried_bytes": 224143,
+    "decided": {
+     "by": "count",
+     "event": 4008,
+     "bytes": 1783015,
+     "reasons": []
+    }
+   },
+   {
+    "events": 4262,
+    "takes": 26,
+    "failed_tasks": {},
+    "replay_ok": true,
+    "carried_bytes": 224067,
+    "decided": {
+     "by": "count",
+     "event": 4015,
+     "bytes": 1737355,
+     "reasons": []
+    }
+   },
+   {
+    "events": 4280,
+    "takes": 26,
+    "failed_tasks": {},
+    "replay_ok": true,
+    "carried_bytes": 224052,
+    "decided": {
+     "by": "count",
+     "event": 4001,
+     "bytes": 1690098,
+     "reasons": []
+    }
+   },
+   {
+    "events": 4250,
+    "takes": 26,
+    "failed_tasks": {},
+    "replay_ok": true,
+    "carried_bytes": 224093,
+    "decided": {
+     "by": "count",
+     "event": 4002,
+     "bytes": 1693554,
+     "reasons": []
+    }
+   },
+   {
+    "events": 4011,
+    "takes": 43,
+    "failed_tasks": {},
+    "replay_ok": true,
+    "carried_bytes": 224043,
+    "decided": {
+     "by": "count",
+     "event": 4004,
+     "bytes": 1625538,
+     "reasons": []
+    }
+   },
+   {
+    "events": 4009,
+    "takes": 364,
+    "failed_tasks": {},
+    "replay_ok": true,
+    "carried_bytes": 224043,
+    "decided": {
+     "by": "count",
+     "event": 4002,
+     "bytes": 670529,
+     "reasons": []
+    }
+   },
+   {
+    "events": 4394,
+    "takes": 210,
+    "failed_tasks": {},
+    "replay_ok": true,
+    "carried_bytes": 143,
+    "decided": {
+     "by": "both",
+     "event": 4104,
+     "bytes": 974600,
+     "reasons": [
+      2
+     ]
+    }
+   },
+   {
+    "events": 11,
+    "takes": 1,
+    "failed_tasks": {},
+    "replay_ok": true
+   }
+  ],
+  "checks_failed": []
+ },
+ "removal_slow_5": {
+  "load": {
+   "docs": 400,
+   "store": "slow",
+   "seconds": 5,
+   "remove_at": 8
+  },
+  "finished": true,
+  "wall_s": 21.1,
+  "runs": 1,
+  "longest_run_events": 1654,
+  "longest_take_gap_s": 5.0,
+  "generations": 400,
+  "batch_median": 1,
+  "batch_min": 1,
+  "batch_max": 1,
+  "removal_s": 2.2,
+  "max_carried_bytes": null,
+  "peak_pending": 100,
+  "failed_tasks": {},
+  "every_run_replays": true,
+  "decided": {},
+  "max_bytes_at_decision": 0,
+  "runs_detail": [
+   {
+    "events": 1654,
+    "takes": 37,
+    "failed_tasks": {},
+    "replay_ok": true
+   }
+  ],
+  "checks_failed": []
+ },
+ "removal_slow_120": {
+  "load": {
+   "docs": 300,
+   "store": "slow",
+   "seconds": 120,
+   "remove_at": 30
+  },
+  "finished": true,
+  "wall_s": 361.1,
+  "runs": 1,
+  "longest_run_events": 1186,
+  "longest_take_gap_s": 120.0,
+  "generations": 300,
+  "batch_median": 1,
+  "batch_min": 1,
+  "batch_max": 1,
+  "removal_s": 90.2,
+  "max_carried_bytes": null,
+  "peak_pending": 100,
+  "failed_tasks": {},
+  "every_run_replays": true,
+  "decided": {},
+  "max_bytes_at_decision": 0,
+  "runs_detail": [
+   {
+    "events": 1186,
+    "takes": 21,
+    "failed_tasks": {},
+    "replay_ok": true
+   }
+  ],
+  "checks_failed": []
+ },
+ "removal_staggered_120": {
+  "load": {
+   "docs": 300,
+   "store": "staggered",
+   "seconds": 120,
+   "remove_at": 150
+  },
+  "finished": true,
+  "wall_s": 334.0,
+  "runs": 2,
+  "longest_run_events": 4057,
+  "longest_take_gap_s": 60.4,
+  "generations": 300,
+  "batch_median": 1,
+  "batch_min": 1,
+  "batch_max": 1,
+  "removal_s": 0.2,
+  "max_carried_bytes": 142,
+  "peak_pending": 100,
+  "failed_tasks": {},
+  "every_run_replays": true,
+  "decided": {
+   "count": 1
+  },
+  "max_bytes_at_decision": 776776,
+  "runs_detail": [
+   {
+    "events": 4057,
+    "takes": 297,
+    "failed_tasks": {},
+    "replay_ok": true,
+    "carried_bytes": 142,
+    "decided": {
+     "by": "count",
+     "event": 4000,
+     "bytes": 776776,
+     "reasons": []
+    }
+   },
+   {
+    "events": 11,
+    "takes": 1,
+    "failed_tasks": {},
+    "replay_ok": true
+   }
+  ],
+  "checks_failed": []
+ }
+}

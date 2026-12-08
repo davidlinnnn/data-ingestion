@@ -4,7 +4,8 @@ copy's own package, and replace `Index` and `embed` with your own.
 
 The workflow pulls, runs each removal and write as its own activity and pulls again; several
 workers may run it at once (#325 E3). Temporal's retry is the fast path; a new offer from the
-platform is the backstop (B4).
+platform is the backstop (B4). A round waits for its activities, so at most `TAKE` run at once,
+and the run continues as new when Temporal suggests it or at `IndexRun.events` history events.
 
 Each write is its own confirmed write of one Document: a removal waits for a write's window,
 and a write that asks after the removal is turned away, so the activities need no order. The
@@ -39,7 +40,7 @@ class IndexRun:
     """The workflow's one input: workflow code reads no module state a later build could change."""
 
     until_idle: bool = False  # return once nothing is owed (a scheduled drain)
-    rounds: int = 500  # pulls before continue-as-new, to keep the history short
+    events: int = 4000  # history events before continue-as-new (a server setting's default: 4,096)
     idle: float = 5.0  # seconds between pulls when nothing came
     step: float = 300.0  # seconds an activity may run
 
@@ -172,12 +173,19 @@ class IndexActivities:
         return [self.take, self.write, self.remove, self.give_up]
 
 
+def continue_as_new_due(events: int) -> bool:
+    """Temporal suggests continuing as new, or the history holds `events` events: the form of
+    Temporal's own sample, both read as of the current workflow task."""
+    info = workflow.info()
+    return info.is_continue_as_new_suggested() or info.get_current_history_length() >= events
+
+
 @workflow.defn
 class IndexDocuments:
     @workflow.run
     async def run(self, run: IndexRun) -> None:
         self.step = timedelta(seconds=run.step)
-        for _ in range(run.rounds):
+        while not continue_as_new_due(run.events):
             works = await workflow.execute_activity_method(
                 IndexActivities.take, start_to_close_timeout=self.step
             )
