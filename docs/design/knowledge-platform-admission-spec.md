@@ -879,14 +879,14 @@ Both routes:
   the one this route answers for between the decision and the read, the route
   answers `404`. In the pilot a deny comes once the Document's Resource is
   deleted (§5.9), so a deleted Document can be `404` to a credential that holds
-  only `read` while a `submit` credential still sees `deleted`. A credential
-  that holds `submit` is not asked about: the Source manages what it submitted,
-  not on a user's behalf, and a deny must not hide a Document's processing from
-  its own Source. So an application that holds only `read` learns from
-  `canonical.state` when there is content to read, instead of reading until
-  `CANONICAL_NOT_READY` ends. The list (§5.7) still needs `submit`: once the
-  authorization release asks about a user, it would have to be filtered by the
-  Resources that user may read.
+  only `read` while a `submit` credential still sees it `deleting` or `deleted`.
+  A credential that holds `submit` is not asked about: the Source manages what
+  it submitted, not on a user's behalf, and a deny must not hide a Document's
+  processing from its own Source. So an application that holds only `read`
+  learns from `canonical.state` when there is content to read, instead of
+  reading until `CANONICAL_NOT_READY` ends. The list (§5.7) still needs
+  `submit`: once the authorization release asks about a user, it would have to
+  be filtered by the Resources that user may read.
 - They return the current generation (Q10.1f): the Document with no deletion
   recorded; when every generation of the `document_id` has one, the generation
   whose deletion was recorded last among those still visible. A generation is

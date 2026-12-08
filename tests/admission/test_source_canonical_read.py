@@ -386,9 +386,20 @@ async def test_with_the_pilot_provider_a_deleted_document_whose_resource_is_gone
         deleted = await hr.get("/v1/documents/A/canonical")
         assert (await hr.delete("/v1/resources/hr-all")).status_code == 204
         gone = await hr.get("/v1/documents/A/canonical")
+    answers = {}
+    for token in (HR_READ, HR_SUBMIT):  # #492: the record and status, by scope
+        async with httpx.AsyncClient(
+            transport=transport, base_url="http://api", headers={"authorization": f"Bearer {token}"}
+        ) as source:
+            answers[token] = [await source.get(path) for path in record_and_status()]
 
     assert (deleted.status_code, reason(deleted)) == (410, "DOCUMENT_DELETED")  # the control
     assert (gone.status_code, reason(gone)) == (404, "DOCUMENT_NOT_FOUND")
+    assert {(a.status_code, reason(a)) for a in answers[HR_READ]} == {(404, "NOT_FOUND")}
+    record, status = answers[HR_SUBMIT]
+    assert (record.status_code, status.status_code) == (200, 200)
+    assert record.json()["readiness"] == status.json()["readiness"] == "deleting"
+    assert status.json()["deletion"]["state"] == "processing"
 
 
 def record_and_status(document_id: str = "A") -> list[str]:

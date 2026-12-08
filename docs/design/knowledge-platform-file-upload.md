@@ -1148,7 +1148,7 @@ item 被拒的原因（`error.reason`）。「階段」是它出現在宣告還�
 
 狀態沒有自己的錯誤：`latest.error` 與 `deletion.error` 是 request 的錯誤，讀取端的問題在那個 request 的列上。
 
-兩個路由回同一份文件：文件刪除後又提交同一個 `document_id` 時，回的是現存的那一份；全部都刪除時，回最後刪除、還查得到的那一份，`readiness` 是 `deleting` 或 `deleted`。刪除判定完成滿 30 天的那一份不再查得到。`404`：這個 Source 沒有這份文件；只有 `read` 的 credential 在授權不給時也是這個 `404`。pilot 裡，已刪除的文件所在的 Resource 也刪除之後，授權就不給：這時只有 `read` 的 credential 查這份文件回 `404`，有 `submit` 的仍看到 `deleted`。平台找到文件、問完授權之後，同一個 `document_id` 若剛好換成新交的另一份，這次也回 `404`，再查一次即可。只有 `read` 的 credential 查不到 request（`GET /v1/requests/{request_id}` 回 `403`），狀態裡的 `request_id` 與 `error` 只給顯示。
+兩個路由回同一份文件：文件刪除後又提交同一個 `document_id` 時，回的是現存的那一份；全部都刪除時，回最後刪除、還查得到的那一份，`readiness` 是 `deleting` 或 `deleted`。刪除判定完成滿 30 天的那一份不再查得到。`404`：這個 Source 沒有這份文件；只有 `read` 的 credential 在授權不給時也是這個 `404`。pilot 裡，已刪除的文件所在的 Resource 也刪除之後，授權就不給：這時只有 `read` 的 credential 查這份文件回 `404`，有 `submit` 的仍看到它是 `deleting` 或 `deleted`。平台找到文件、問完授權之後，同一個 `document_id` 若剛好換成新交的另一份，這次也回 `404`，再查一次即可。只有 `read` 的 credential 查不到 request（`GET /v1/requests/{request_id}` 回 `403`），狀態裡的 `request_id` 與 `error` 只給顯示。
 
 **列出文件：`GET /v1/documents`**
 
