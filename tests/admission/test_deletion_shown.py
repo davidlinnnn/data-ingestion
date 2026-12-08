@@ -510,6 +510,28 @@ async def test_the_deletion_has_one_database_time_for_deleted_at_and_since(api, 
     assert since == deleted_at
 
 
+async def test_a_removal_counted_after_the_deletion_changes_the_rows_never_the_judgment(api, conn):
+    """§8 (#481): the judgment and held_by read only what is possibly held. wiki's removal,
+    acknowledged before the deletion, is stored as after it: the rows gain wiki, `removed`, but
+    held_by names retrieval alone, the judgment holds while retrieval holds, and judges the
+    deletion once retrieval acknowledges its removal."""
+    await dropped(api, conn)
+    await worked(api, "wiki")
+    request_id = (await delete(api))["request_id"]
+    await conn.execute(
+        "UPDATE handoff_record SET acknowledged_at = acknowledged_at + interval '1 hour'"
+        " WHERE projection = 'wiki'"
+    )
+    shown, status = await shown_request(api, request_id), await seen(api)
+    first = await enforce(conn)
+    await worked(api, "retrieval")
+
+    assert rows(shown) == [("retrieval", "waiting"), ("wiki", "removed")]
+    assert status["deletion"]["held_by"] == ["retrieval"]
+    assert first == {"held": 1}
+    assert await enforce(conn) == {"enforced": 1}
+
+
 async def test_one_record_still_held_keeps_its_projections_row_waiting(api, conn):
     """§5.5: a row is `waiting` while ANY record of the projection for the Document is possibly
     held. Written in hr-all, moved to hr-mgr and written there, the Document has two records of
