@@ -46,7 +46,10 @@ sys.path.insert(0, str(ROOT / "src"))
 
 import kp_sdk.fake_platform as fake_platform  # noqa: E402
 from temporalio import activity  # noqa: E402
-from temporalio.api.enums.v1 import WorkflowTaskFailedCause  # noqa: E402
+from temporalio.api.enums.v1 import (  # noqa: E402
+    SuggestContinueAsNewReason,
+    WorkflowTaskFailedCause,
+)
 from temporalio.testing import WorkflowEnvironment  # noqa: E402
 from temporalio.worker import Replayer, Worker  # noqa: E402
 
@@ -217,7 +220,9 @@ async def run_load(client, name: str, o: dict) -> dict:
             for e in events
             if e.HasField("activity_task_scheduled_event_attributes")
         }
-        take_times += [e.event_time.ToDatetime(UTC) for e in events if names.get(e.event_id) == "take"]
+        take_times += [
+            e.event_time.ToDatetime(UTC) for e in events if names.get(e.event_id) == "take"
+        ]
         failed = collections.Counter(
             WorkflowTaskFailedCause.Name(e.workflow_task_failed_event_attributes.cause)
             for e in events
@@ -258,6 +263,15 @@ async def run_load(client, name: str, o: dict) -> dict:
     )
 
 
+EVENTS_REASON = SuggestContinueAsNewReason.SUGGEST_CONTINUE_AS_NEW_REASON_TOO_MANY_HISTORY_EVENTS
+
+
+def by_count(d: dict) -> bool:
+    """The count decided: alone, or with Temporal's suggestion made for the event count only (a
+    size-triggered suggestion at the same task is the case "the count decides" does not cover)."""
+    return d["by"] == "count" or (d["by"] == "both" and d["reasons"] == [EVENTS_REASON])
+
+
 def checks(name: str, r: dict) -> list[str]:
     """Ranges with a lower bound; a list of what does not hold."""
     o = r["load"]
@@ -272,8 +286,8 @@ def checks(name: str, r: dict) -> list[str]:
          else 0 < r["peak_pending"] <= pd.TAKE),
         ("every continue point carried 0 < bytes < 512 KiB",
          all(0 < x["carried_bytes"] < 512 * 1024 for x in continued)),
-        ("every continue point decided, the count among it (a default server)",
-         all(x["decided"]["by"] in ("count", "both") for x in continued)),
+        ("every continue point decided by the count; a suggestion with it only for the event count",
+         all(by_count(x["decided"]) for x in continued)),
     ]
     if "remove_at" in o:
         expect.append(("0 < removal < 10 min", 0 < (r["removal_s"] or 0) < DELETION_TARGET))

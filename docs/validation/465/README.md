@@ -17,10 +17,12 @@ processes side by side, each with its own dev server (`--out`), and were merged 
 Every check of `checks()` held for every load: finished; every run replayed with `Replayer`;
 no failed workflow task; the longest run at most 10,240 events; pending activities at most
 `in_flight`, the take included (20 for `per_document`); every continue-as-new point carried a
-non-empty input under 512 KiB (524,288 bytes) and the count held at it; and for a load with
-an injected removal, its wait and the longest gap between two takes under 10 minutes. At all 98
-continue-as-new points the count (`events` 4,000) held; at 2 of them Temporal's suggestion held
-in the same workflow task, at none the suggestion alone. The history then held at most 2,588,238
+non-empty input under 512 KiB (524,288 bytes) and was decided by the count, with Temporal's
+suggestion in the same workflow task only when the suggestion was made for the event count
+(`TOO_MANY_HISTORY_EVENTS`; a size-triggered suggestion there fails the check); and for a load
+with an injected removal, its wait and the longest gap between two takes under 10 minutes. At
+all 98 continue-as-new points the count (`events` 4,000) held; at 2 of them Temporal's
+suggestion, for the event count, held in the same workflow task; at none the suggestion alone. The history then held at most 2,588,238
 bytes (2,672,755 at `in_flight` 500).
 
 | Load | Seconds | Runs | Longest run (events) | Longest take gap | Carried at most (bytes) | Pending peak | Batch min/median/max | Removal |
@@ -35,6 +37,12 @@ bytes (2,672,755 at `in_flight` 500).
 | `removal_slow_5` | 21 | 1 | 1,654 | 5.0 s | — | 100 | 1/1/1 | 2.2 s |
 | `removal_slow_120` | 361 | 1 | 1,186 | 120.0 s | — | 100 | 1/1/1 | 90.2 s |
 | `removal_staggered_120` | 334 | 2 | 4,057 | 60.4 s | 142 | 100 | 1/1/1 | 0.2 s |
+
+The ticket's acceptance case "5,000 waiting Documents triggered at once" cannot occur as
+worded: under `max_waiting` 500 a run never holds 5,000 waiting Documents. Measured in its
+place, `wait_5000` (5,000 Documents each on its own Resource, size 100, window 2 s) carried at
+most 224,192 bytes (fewer than 500 Documents), peaked at 43 pending activities and failed no
+workflow task.
 
 What the cap costs: batching holds only while the Resources with waiting Documents times `size`
 stays under `max_waiting`; past that the oldest batch starts with what it has. On both
@@ -75,6 +83,14 @@ outputs are kept outside the repository with the ticket's evidence
 | (b), cap 1,000 | succeeds | yes | 635 | 10,000 | 1/2/3 | 1.6 s | 0.6 s | 448,727 |
 | (b), cap 500 | fails | yes | 1,301 | 20,000 | 1/1/1 | 7.3 s | 2.8 s | 224,222 |
 | (b), cap 500 | succeeds | yes | 643 | 20,000 | 1/1/1 | 1.7 s | 0.6 s | 224,226 |
+
+The rows come from these files: (a) fails, the first line of `m2_d5_a_fail.log`; (a) succeeds,
+`m2_d5_a_ok.log`; (b) cap 1,000 fails, the first line of `m2_d5_b_fail.log`; (b) cap 1,000
+succeeds, `m2_d5_b_ok.log`; cap 500, both lines of `m2_d5_b500.log`. Two cases ran a second
+time, side by side with the failing load, and are not in the table: (a) succeeds, the second
+line of `m2_d5_a_fail.log` (stopped at 1,500 s, 2,000 generations, gap 599.8 s, removal 540.2 s,
+449,574 bytes); (b) cap 1,000 succeeds, the second line of `m2_d5_b_fail.log` (936 s, 10,000
+generations, gap 14.3 s, removal 0.2 s, 448,655 bytes).
 
 (a) fails the criterion (a 599.7 s gap, a 540 s removal); (b) passes and was chosen. The default is 500 because 1,000 carried 448,652 bytes (438 KiB), close to the
 512 KiB warning with longer identifiers (below). Without any cap the same load carried
