@@ -4,7 +4,9 @@ name its `<!-- capture: name -->` marker gives. The Source and the projections c
 canonical processing reports through /report/v1/. Not routes: the dispatcher's start (a fake
 Temporal starter), the adoption and the Knowledge Profile, backdated times (the failure backoff,
 the stalls, the batch expiry) and `enforce`, the deletion judgment's CronJob function.
-docs/validation/335/capture.py prints it; tests/admission/test_guide_examples.py compares."""
+docs/validation/335/capture.py prints it; tests/admission/test_guide_examples.py compares. A new
+capture also takes its step in the scenario of docs/validation/335/README.md and of capture.py's
+docstring, and responses.json a fresh capture."""
 
 import hashlib
 import re
