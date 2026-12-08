@@ -10,6 +10,7 @@ import httpx
 import pytest
 from prometheus_client import REGISTRY
 from psycopg_pool import AsyncConnectionPool
+from starlette.routing import Match
 
 from kp_admission.api import RequestLog, app
 from kp_admission.authz import AllowAll
@@ -402,3 +403,42 @@ def test_an_access_line_leaves_out_an_upload_s_file_path_and_a_source_read_s_ref
         'GET /v1/canonical/doc_1/revisions/crv_1/artifacts/… HTTP/1.1" 404',
         'GET /v1/documents/hr:a/b/canonical HTTP/1.1" 200',
     ]
+
+
+# A parameter spanning `/` the access line may show, and why: no caller sends a file path in it.
+SHOWN_SPANS = {
+    "/v1/resources/{key}": "a Resource key is the Source's own identifier, as a document_id",
+    "/read/v1/documents/{document_uid}/revisions/{canonical_revision_id}/artifacts/{reference}": (
+        "a Projection sends a reference it read from the content"
+    ),
+}
+SPAN = "hr/salaries-2026.pdf"
+
+
+def test_every_route_with_a_parameter_spanning_slashes_leaves_it_out_of_the_access_line():
+    """A parameter that matches a value holding `/` can carry a caller's file path (an upload's,
+    or a Source's link sent as a reference), and a file name stays out of every log
+    (CODING_STANDARDS § Logs and metrics): a route added with one is scrubbed by RequestLog or
+    named in SHOWN_SPANS. Every operation of the OpenAPI document is tried, as the U+0000 walk
+    does (test_unstorable_params)."""
+    unopened = AsyncConnectionPool("host=127.0.0.1 port=9", open=False)
+    application = app(FakeAuthorizer(), {}, {}, unopened, INTAKE)
+    shown = {}
+    for template, operations in application.openapi()["paths"].items():
+        names = re.findall(r"\{(\w+)\}", template)
+        for name, method in ((n, m.upper()) for n in names for m in operations):
+            path = template.format_map({n: SPAN if n == name else "0" for n in names})
+            scope = {"type": "http", "path": path, "method": method, "root_path": "", "headers": []}
+            if not any(r.matches(scope)[0] is Match.FULL for r in application.routes):
+                continue  # the parameter stops at `/`
+            record = logging.LogRecord(
+                "uvicorn.access", logging.INFO, "", 0, '%s - "%s %s HTTP/%s" %d',
+                ("10.0.0.7:5100", method, path, "1.1", 200), None,
+            )  # fmt: skip
+            RequestLog().filter(record)
+            shown[f"{method} {template}"] = "salaries" in record.getMessage()
+
+    spans = {key.split(" ", 1)[1] for key in shown}
+    assert SHOWN_SPANS.keys() <= spans  # each exception names a route that exists
+    assert len(spans - SHOWN_SPANS.keys()) >= 4  # the upload, the three Source artifact reads
+    assert [k for k, v in shown.items() if v and k.split(" ", 1)[1] not in SHOWN_SPANS] == []
