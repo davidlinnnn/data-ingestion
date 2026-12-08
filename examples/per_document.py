@@ -40,7 +40,7 @@ class IndexRun:
     """The workflow's one input: workflow code reads no module state a later build could change."""
 
     until_idle: bool = False  # return once nothing is owed (a scheduled drain)
-    events: int = 4000  # history events before continue-as-new (the server's suggestion: 4,096)
+    events: int = 4000  # history events before continue-as-new (a server setting's default: 4,096)
     idle: float = 5.0  # seconds between pulls when nothing came
     step: float = 300.0  # seconds an activity may run
 

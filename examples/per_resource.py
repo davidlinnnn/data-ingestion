@@ -76,9 +76,9 @@ class WikiRun:
 
     batching: Batching
     until_idle: bool = False  # return once nothing is owed, waiting or running
-    in_flight: int = 100  # changes started and not ended; with the take, the pending activities
+    in_flight: int = 100  # changes started, not ended: the most pending activities, take included
     max_waiting: int = 500  # taken Documents waiting in batches: at it, the oldest batches start
-    events: int = 4000  # history events before continue-as-new (the server's suggestion: 4,096)
+    events: int = 4000  # history events before continue-as-new (a server setting's default: 4,096)
     step: float = 1800.0  # seconds an activity may run
     waiting: list[Taken] = field(default_factory=list)  # carried across continue-as-new
 
