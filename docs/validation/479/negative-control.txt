@@ -1,0 +1,28 @@
+schema: --schema's schema.sql
+step write on the new image
+  FAILED psycopg.errors.UndefinedColumn: column "failed_reports" does not exist
+step read on the earlier image
+  ok GET /v1/requests/req_e388c3cbd871439fbbb197bbc72e6d2e: 200
+    A: queued, error None, rows []
+  ok GET /v1/documents/A/status: 200
+  ok POST /handoff/v1/offers: 200
+    rag offered 0
+  ok GET /handoff/v1/summary: 200
+    summary owed {'removal': 0, 'update': 0, 'redo': 0, 'bulk': 0}, stopped -
+step read on the new image
+  ok GET /v1/requests/req_e388c3cbd871439fbbb197bbc72e6d2e: 200
+    A: queued, error None, rows []
+  ok GET /v1/documents/A/status: 200
+  FAILED POST /handoff/v1/offers: 500
+    rag offered 0
+  FAILED GET /handoff/v1/summary: 500
+  FAILED psycopg.errors.UndefinedColumn: column r.failed_reports does not exist
+step read on the earlier image
+  ok GET /v1/requests/req_e388c3cbd871439fbbb197bbc72e6d2e: 200
+    A: queued, error None, rows []
+  ok GET /v1/documents/A/status: 200
+  ok POST /handoff/v1/offers: 200
+    rag offered 0
+  ok GET /handoff/v1/summary: 200
+    summary owed {'removal': 0, 'update': 0, 'redo': 0, 'bulk': 0}, stopped -
+{"steps_failed": 2}
