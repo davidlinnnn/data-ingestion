@@ -467,7 +467,7 @@ curl -X POST https://kp.example/v1/batches \
 | `declared` | 等上傳與 finalize | 上傳 `uploads[]` 的檔案，再 finalize。`uploads[]` 可能是空的（只拿掉了附件，留下的檔案都和上一版相同）：不用上傳，但仍然要 finalize |
 | `unchanged` | 內容和最新版相同；`title`、`source_url`、`metadata` 已更新，`source_version` 較大時記下新的版本。平台不會再處理一次。帶 `request_id`：那一版最新的 request（不算平台的重做；沒有這種 request 時不出現） | 不用上傳也不用 finalize。它不代表那一版處理成功：上一版是被拒的版本時，再送同樣的內容仍然是 `unchanged`。那一版的結果用 `request_id` 查（沒有 `request_id` 時看文件的狀態），或看文件狀態（`GET /v1/documents/{document_id}/status`）的 `latest` 與清單的 `needs_source_action` |
 | `queued` | 同樣的內容已經有 request 在處理，或上一次是平台這一側失敗、現在重新排入；帶 `request_id` | 不用上傳也不用 finalize；用 `request_id` 查結果 |
-| `rejected` | 被拒，帶 `error`：原因與出錯的欄位見 §5.3 | 修正後重新宣告 |
+| `rejected` | 被拒，帶 `error`：原因與出錯的欄位見第 5.3 節 | 修正後重新宣告 |
 
 兩種情況不用上傳，也不用 finalize：
 
@@ -850,7 +850,7 @@ item 被拒的原因（`error.reason`）。「階段」是它出現在宣告還�
   }
   ```
 
-  `field` 的寫法：欄位名以 `.` 相連，陣列的位置寫成數字，從 0 起算（`files.1.path`、`resources.0`），`metadata` 只到最上層的 key（`metadata.km_folder`，`metadata.` 之後整段是那個 key），巢狀的 key 不出現。規則看的是整個欄位時（`metadata` 的深度、key 的數目與格式，main 檔的數目），`field` 只寫那個欄位（`metadata`、`files`）。前面加上 `body.items.<index>.`，就是整個 request 得到 `400` 時訊息指出欄位的寫法。
+  `field` 的寫法：欄位名以 `.` 相連，陣列的位置寫成數字，從 0 起算（`files.1.path`、`resources.0`），`metadata` 只到最上層的 key（`metadata.km_folder`，`metadata.` 之後整段是那個 key），巢狀的 key 不出現。規則看的是整個欄位時（`metadata` 的深度、大小、key 的數目與格式，main 檔的數目，`resources` 的數目），`field` 只寫那個欄位（`metadata`、`files`、`resources`）。前面加上 `body.items.<index>.`，就是整個 request 得到 `400` 時訊息指出欄位的寫法。
 
 - 三種回應的 body 不是這個格式：網址打錯、沒有這個路由的 `404`，method 不對的 `405`，未預期的 `500`。它們同樣帶 `X-Trace-Id` header。
 
