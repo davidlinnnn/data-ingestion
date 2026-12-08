@@ -266,6 +266,10 @@ WIKI = {  # a projection's registration (§7.4)
         ("KP_PIPELINES", json.dumps({"d1": PIPELINE | WIKI | {"max_failed_reports": 0}})),
         ("KP_PIPELINES", json.dumps({"d1": PIPELINE | WIKI | {"max_failed_reports": 51}})),
         ("KP_PIPELINES", json.dumps({"d1": PIPELINE | WIKI | {"max_failed_reports": 8.5}})),
+        # Strictly an integer: a boolean, a string or a float of one is refused, not coerced.
+        ("KP_PIPELINES", json.dumps({"d1": PIPELINE | WIKI | {"max_failed_reports": True}})),
+        ("KP_PIPELINES", json.dumps({"d1": PIPELINE | WIKI | {"max_failed_reports": "8"}})),
+        ("KP_PIPELINES", json.dumps({"d1": PIPELINE | WIKI | {"max_failed_reports": 8.0}})),
         ("KP_ADMISSION_API_PORT", "http"),
         ("KP_SOURCES", '{"km": {"ordering": "newest"}}'),
         ("KP_MAX_FILE_SIZE", "50MB"),

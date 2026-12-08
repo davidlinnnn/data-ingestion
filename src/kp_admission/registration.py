@@ -22,7 +22,7 @@ class Pipeline(BaseModel, frozen=True, extra="forbid"):
     wait_s: int | None = Field(default=None, gt=0)
     removal_wait_s: int | None = Field(default=None, gt=0)
     write_window_s: int | None = Field(default=None, gt=0, le=WRITE_WINDOW_MAX_S)
-    max_failed_reports: int | None = Field(default=None, ge=1, le=MAX_FAILED_REPORTS_MOST)
+    max_failed_reports: StrictInt | None = Field(default=None, ge=1, le=MAX_FAILED_REPORTS_MOST)
 
     @model_validator(mode="after")
     def _registers_its_track_values(self) -> "Pipeline":
