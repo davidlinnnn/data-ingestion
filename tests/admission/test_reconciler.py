@@ -4,6 +4,7 @@ import asyncio
 from collections import Counter
 
 import pytest
+from prometheus_client import REGISTRY
 from temporalio import workflow
 from temporalio.api.common.v1 import WorkflowExecution
 from temporalio.api.workflowservice.v1 import DeleteWorkflowExecutionRequest
@@ -11,7 +12,7 @@ from temporalio.client import Client, WorkflowExecutionStatus
 from temporalio.service import RPCError, RPCStatusCode
 from temporalio.worker import UnsandboxedWorkflowRunner, Worker
 
-from kp_admission import knowledge_profile, reports, status
+from kp_admission import gauges, knowledge_profile, reports, status
 from kp_admission.dispatcher import dispatch_due, temporal_start
 from kp_admission.reconciler import reconcile
 from kp_admission.requests import record_outcome
@@ -66,6 +67,18 @@ async def test_the_reconciler_records_ended_workflows_and_leaves_running_ones(co
     await temporal.get_workflow_handle(ids["terminated"]).terminate()
 
     assert await reconcile(conn, temporal) == Counter(recorded=4, running=1)
+
+    await gauges.observe(conn)  # the api's measure of this run
+
+    def value(name: str, **labels: str) -> float | None:
+        return REGISTRY.get_sample_value(name, labels)
+
+    outcomes = ("running", "recorded", "redispatched", "withdrawn")
+    assert {o: value("kp_admission_reconciled_requests", outcome=o) for o in outcomes} == {
+        "running": 1, "recorded": 4, "redispatched": 0, "withdrawn": 0,
+    }  # fmt: skip
+    assert 0 < value("kp_admission_reconcile_duration_seconds") < 60  # type: ignore[operator]
+    assert value("kp_admission_job_last_run_timestamp_seconds", job="reconcile")
 
     cursor = await conn.execute(
         "SELECT request_id, state, terminal_at IS NOT NULL, error, outcome"

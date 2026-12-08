@@ -2569,6 +2569,22 @@ image recorded or judged shows by the same rules (§13).
   outcome: running → left alone; closed → outcome recorded (§3); missing →
   re-dispatched with the same ID, the reason recorded and the current attempt
   cleared.
+- Metrics (#189; names provisional until #78's naming rules). Each dispatcher
+  serves its own pod's `kp_admission_dispatches_total{outcome}` on its
+  `--metrics-port`: `dispatched`, `start_failed`, `document_deleted`,
+  `version_withdrawn`. The `api` measures from the database every 15 seconds
+  `kp_admission_requests_awaiting_dispatch` (due and not dispatched),
+  `kp_admission_requests_awaiting_dispatch_oldest_seconds` (how long the oldest
+  of them has been due, 0 when none; a failed start makes a request due again
+  after its backoff) and `kp_admission_requests_in_flight` (what the global
+  in-flight budget counts). Every `api` pod reports the same value, so alert
+  rules take `max`, not `sum`. Each reconciler run records
+  `kp_admission_reconciled_requests{outcome}` (`running`, `recorded`,
+  `redispatched`, `withdrawn`) and `kp_admission_reconcile_duration_seconds`,
+  each `expire` run `kp_admission_expired_batches{outcome}` (`expired`,
+  `cleaned`, `left`); the `api` exports them as it does the scan's gauges, with
+  `kp_admission_job_last_run_timestamp_seconds{job}` for `reconcile` and
+  `expire`. A run that raises records nothing.
 - A request of a withdrawn version (§3) does not wait for a result that would be
   discarded. A dispatcher that claims a queued one ends it, `failed` with
   `VERSION_WITHDRAWN`, and takes it out of the outbox. The reconciler

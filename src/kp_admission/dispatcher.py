@@ -7,6 +7,7 @@ from collections.abc import Awaitable, Callable
 from datetime import timedelta
 from typing import Any
 
+from prometheus_client import Counter
 from psycopg import AsyncConnection
 from psycopg.rows import dict_row
 from temporalio.client import Client
@@ -19,7 +20,7 @@ from temporalio.common import (
 )
 from temporalio.exceptions import WorkflowAlreadyStartedError
 
-from kp_admission import adoption, deletion
+from kp_admission import adoption, deletion, gauges
 from kp_admission.requests import end_withdrawn, main_media_type
 
 # Start contract, mirrored by the workers (#207): add optional fields only; see workflow_start.json.
@@ -66,11 +67,9 @@ BACKOFF_CAP_S = 60
 IN_FLIGHT = 1000
 PER_SOURCE = 500
 
-# Its columns are the §10 start input, in order.
-# shortcut: dispatchers that claim at once can each take a budget's last place, so a budget can
-# be exceeded by one per extra dispatcher; take an advisory lock once a budget is a hard limit.
-_CLAIM = """
-WITH in_flight AS (
+# The requests the budgets count, by Source; the claim and the api's gauge share it.
+_IN_FLIGHT = """
+in_flight AS (
     SELECT d.tenant_id, d.source_id, count(*) AS n
     FROM request r
     JOIN outbox o ON o.request_id = r.request_id
@@ -78,7 +77,13 @@ WITH in_flight AS (
     WHERE r.kind = 'process' AND r.state IN ('queued', 'processing')
       AND o.dispatched_at IS NOT NULL
     GROUP BY d.tenant_id, d.source_id
-)
+)"""
+
+# Its columns are the §10 start input, in order.
+# shortcut: dispatchers that claim at once can each take a budget's last place, so a budget can
+# be exceeded by one per extra dispatcher; take an advisory lock once a budget is a hard limit.
+_CLAIM = f"""
+WITH {_IN_FLIGHT}
 SELECT r.request_id, r.document_uid, r.source_revision_id, s.files, r.adopted_version,
        r.adoption_sequence, r.initiator, r.priority, r.trace_id, d.deleted_at IS NOT NULL AS deleted
 FROM outbox o
@@ -112,7 +117,26 @@ UPDATE outbox SET attempts = attempts + 1,
 WHERE request_id = %s
 """
 
+_BACKLOG = f"""
+WITH {_IN_FLIGHT}
+SELECT count(*), coalesce(extract(epoch FROM now() - min(available_at)), 0),
+       (SELECT coalesce(sum(n), 0) FROM in_flight)
+FROM outbox WHERE dispatched_at IS NULL AND available_at <= now()
+"""
+
 log = logging.getLogger(__name__)
+
+# Temporal's client metrics count RPCs, not these: a start that finds its run already started
+# is a dispatch here, and the two ends start nothing.
+DISPATCHES = Counter(
+    "kp_admission_dispatches",
+    "Due requests this dispatcher took, by outcome: dispatched (its workflow started, or was"
+    " running already), start_failed (it waits and retries), document_deleted or"
+    " version_withdrawn (it ended without a start)",
+    ["outcome"],
+)
+for _outcome in ("dispatched", "start_failed", "document_deleted", "version_withdrawn"):
+    DISPATCHES.labels(_outcome)  # each series exists from the start, at 0
 
 
 async def dispatch_due(
@@ -146,6 +170,7 @@ async def dispatch_due(
                 await deletion.end_unstarted(conn, [request_id])
                 await conn.execute("DELETE FROM outbox WHERE request_id = %s", (request_id,))
                 log.info("request %s of a deleted Document ended", request_id)
+                DISPATCHES.labels("document_deleted").inc()
                 continue
             media_type = main_media_type(start_input["files"])
             if start_input["adopted_version"] in await adoption.withdrawn(conn, media_type):
@@ -155,16 +180,29 @@ async def dispatch_due(
                 await end_withdrawn(conn, request_id)
                 await conn.execute("DELETE FROM outbox WHERE request_id = %s", (request_id,))
                 log.info("request %s of a withdrawn version ended", request_id)
+                DISPATCHES.labels("version_withdrawn").inc()
                 continue
             try:
                 run_id = await start(start_input)
             except Exception:
                 log.warning("starting %s failed; it waits and retries", request_id, exc_info=True)
                 await conn.execute(_RETRY, (BACKOFF_CAP_S, request_id))
+                DISPATCHES.labels("start_failed").inc()
                 return dispatched  # Temporal is likely down: the next row would fail too
             await conn.execute(_DISPATCHED, (request_id,))
             await conn.execute(_ATTEMPT, (run_id, request_id))
         dispatched += 1
+        DISPATCHES.labels("dispatched").inc()
+
+
+async def observe(conn: AsyncConnection) -> None:
+    """Sets the dispatch gauges (kp_admission.gauges) from the database, so every api pod reports
+    the same values: the requests due and not dispatched, how long the oldest of them has been
+    due, and the requests the global in-flight budget counts."""
+    awaiting, oldest, in_flight = await (await conn.execute(_BACKLOG)).fetchone()  # type: ignore[misc]
+    gauges.GAUGES["kp_admission_requests_awaiting_dispatch"].set(awaiting)
+    gauges.GAUGES["kp_admission_requests_awaiting_dispatch_oldest_seconds"].set(oldest)
+    gauges.GAUGES["kp_admission_requests_in_flight"].set(in_flight)
 
 
 def temporal_start(

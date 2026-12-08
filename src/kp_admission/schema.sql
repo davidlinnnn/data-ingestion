@@ -271,7 +271,7 @@ CREATE TABLE adoption_status (
     since      timestamptz NOT NULL  -- when the result last changed
 );
 
--- The gauges each run of the enforce and scan CronJobs measured (#98), which the api exports
+-- The gauges each run of the admission CronJobs measured (#98, #189), which the api exports
 -- (kp_admission.gauges): the CronJob's pod is gone.
 CREATE TABLE job_gauge (
     name  text NOT NULL,

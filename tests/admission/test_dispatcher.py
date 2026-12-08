@@ -12,6 +12,7 @@ from pathlib import Path
 
 import psycopg
 import pytest
+from prometheus_client import REGISTRY
 from psycopg.types.json import Jsonb
 from temporalio.common import WorkflowIDReusePolicy
 from temporalio.service import RPCError, RPCStatusCode
@@ -21,6 +22,7 @@ from kp_admission.dispatcher import (
     BACKOFF_CAP_S,
     SEARCH_ATTRIBUTES,
     dispatch_due,
+    observe,
     task_queue,
     temporal_start,
 )
@@ -295,3 +297,63 @@ async def test_a_queued_request_of_a_withdrawn_version_ends_instead_of_starting(
     assert by_id[kept[0]][:2] == ("queued", None)
     assert await runs(temporal, withdrawn[0]) == 0
     assert await dispatch_due(conn, temporal_start(temporal, queue)) == 0
+
+
+def dispatches() -> dict[str, float]:
+    return {
+        outcome: REGISTRY.get_sample_value("kp_admission_dispatches_total", {"outcome": outcome})
+        or 0.0
+        for outcome in ("dispatched", "start_failed", "document_deleted", "version_withdrawn")
+    }
+
+
+async def test_each_dispatch_outcome_is_counted(conn, temporal):
+    before = dispatches()
+    deleted_uid, deleted_srv = await revision(conn)
+    await request(conn, deleted_uid, deleted_srv)
+    await conn.execute(
+        "UPDATE document SET deleted_at = now() WHERE document_uid = %s", (deleted_uid,)
+    )
+    await request(conn, *await revision(conn), adopted_version="paper-pdf@2")
+    await conn.execute(
+        "INSERT INTO withdrawn_version (tenant_id, media_type, version)"
+        " VALUES ('t1', 'application/pdf', 'paper-pdf@2')"
+    )
+    await request(conn, *await revision(conn))
+
+    async def unreachable(start_input: dict) -> str:
+        raise RuntimeError("Temporal is down")
+
+    assert await dispatch_due(conn, unreachable) == 0
+    await conn.execute("UPDATE outbox SET available_at = now()")  # its backoff is over
+    assert await dispatch_due(conn, temporal_start(temporal, queue)) == 1
+
+    after = dispatches()
+    assert {outcome: after[outcome] - before[outcome] for outcome in after} == {
+        "dispatched": 1, "start_failed": 1, "document_deleted": 1, "version_withdrawn": 1,
+    }  # fmt: skip
+
+
+async def test_the_api_measures_requests_awaiting_dispatch_and_in_flight(conn, temporal):
+    def value(name: str) -> float | None:
+        return REGISTRY.get_sample_value(name)
+
+    await observe(conn)  # nothing awaits dispatch: no oldest one
+    assert value("kp_admission_requests_awaiting_dispatch") == 0
+    assert value("kp_admission_requests_awaiting_dispatch_oldest_seconds") == 0
+    ids = [(await request(conn, *await revision(conn)))[0] for _ in range(4)]
+    assert await dispatch_due(conn, temporal_start(temporal, queue), in_flight=1) == 1
+    await conn.execute(
+        "UPDATE outbox SET available_at = now() - interval '90 seconds' WHERE request_id = %s",
+        (ids[1],),
+    )
+    await conn.execute(  # backing off after a failed start: not due yet
+        "UPDATE outbox SET available_at = now() + interval '1 minute' WHERE request_id = %s",
+        (ids[3],),
+    )
+
+    await observe(conn)
+
+    assert value("kp_admission_requests_awaiting_dispatch") == 2
+    assert 90 <= value("kp_admission_requests_awaiting_dispatch_oldest_seconds") < 120  # type: ignore[operator]
+    assert value("kp_admission_requests_in_flight") == 1

@@ -162,8 +162,8 @@ def test_the_api_refuses_the_allow_all_provider_outside_a_pilot(monkeypatch, cap
     assert "KP_DEPLOYMENT=pilot" in capsys.readouterr().err
 
 
-@pytest.mark.parametrize("command", ["dispatcher", "reconcile"])
-def test_only_the_api_takes_a_metrics_port(monkeypatch, command):
+@pytest.mark.parametrize("command", ["reconcile", "expire"])
+def test_only_the_api_and_the_dispatcher_take_a_metrics_port(monkeypatch, command):
     monkeypatch.setenv("KP_ADMISSION_DATABASE_URL", "host=127.0.0.1 port=9")
 
     with pytest.raises(SystemExit) as refused:
@@ -427,6 +427,14 @@ async def test_the_adoption_commands_and_the_expiry_run_print_their_outcome(dsn,
         0,
         {"expired": 1, "cleaned": 0, "left": 0},
     )  # it expired under an hour ago
+    await gauges.observe(conn)  # the api's measure of the expiry run
+    outcomes = ("expired", "cleaned", "left")
+    assert {
+        o: REGISTRY.get_sample_value("kp_admission_expired_batches", {"outcome": o})
+        for o in outcomes
+    } == {"expired": 1, "cleaned": 0, "left": 0}
+    last_run = {"job": "expire"}
+    assert REGISTRY.get_sample_value("kp_admission_job_last_run_timestamp_seconds", last_run)
 
 
 @pytest.mark.docker
@@ -453,6 +461,7 @@ async def test_the_api_exports_the_job_gauges_on_its_metrics_port(conn, dsn):
         "INSERT INTO adoption_status (tenant_id, media_type, result, reason, since)"
         " VALUES ('t1', 'application/pdf', 'refused', 'version_withdrawn', now())"
     )
+    await request(conn, *await revision(conn))  # awaiting dispatch, measured from the database
     port, metrics_port = free_port(), free_port()
     wiki = PIPELINE | WIKI
     env = api_env(dsn, port) | {"KP_PIPELINES": json.dumps({"d1": wiki})}
@@ -475,6 +484,29 @@ async def test_the_api_exports_the_job_gauges_on_its_metrics_port(conn, dsn):
         'result="refused"} 1.0'
     ) in page
     assert 'kp_admission_deletions_unenforced{reason="held"} 2.0' in page
+    assert "kp_admission_requests_awaiting_dispatch 1.0" in page.splitlines()
+
+
+@pytest.mark.docker
+@pytest.mark.network
+async def test_the_dispatcher_counts_its_outcomes_on_its_metrics_port(dsn):
+    metrics_port = free_port()
+    env = os.environ | {"KP_ADMISSION_DATABASE_URL": dsn, "TEMPORAL_ADDRESS": "127.0.0.1:9"}
+    dispatcher = role("dispatcher", env, "--metrics-port", str(metrics_port))
+    page = ""
+    try:
+        async with httpx.AsyncClient(base_url=f"http://127.0.0.1:{metrics_port}") as http:
+            for _ in range(100):
+                with contextlib.suppress(httpx.ConnectError):
+                    page = (await http.get("/metrics")).text
+                    break
+                await asyncio.sleep(0.1)
+    finally:
+        dispatcher.send_signal(signal.SIGTERM)
+        dispatcher.wait(timeout=10)
+
+    for outcome in ("dispatched", "start_failed", "document_deleted", "version_withdrawn"):
+        assert f'kp_admission_dispatches_total{{outcome="{outcome}"}} 0.0' in page.splitlines()
 
 
 @pytest.mark.docker
