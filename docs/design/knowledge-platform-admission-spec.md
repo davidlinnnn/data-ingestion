@@ -2587,21 +2587,24 @@ image recorded or judged shows by the same rules (§13).
   cleared.
 - Metrics (#189; names provisional until #78's naming rules). Each dispatcher
   serves its own pod's `kp_admission_dispatches_total{outcome}` on its
-  `--metrics-port`, and nothing else there, one count per claimed row:
-  `dispatched` (started, or already started), `start_failed` (each failed start;
-  the row retries), `document_deleted`, `version_withdrawn`; alert rules `sum`
-  their rates across pods. The `api` measures from the database every 15 seconds
+  `--metrics-port`, with the library's `_created` series and none of the `api`'s
+  gauges, one count per claimed row: `dispatched` (started, or already started),
+  `start_failed` (each failed start; the row retries), `document_deleted`,
+  `version_withdrawn`; alert rules `sum` their rates across pods. The `api`
+  measures from the database every 15 seconds
   `kp_admission_requests_awaiting_dispatch` (not dispatched, rows that the
   in-flight budgets hold back or that wait out a failed start's backoff
   included), `kp_admission_requests_awaiting_dispatch_oldest_seconds` (how long
-  the oldest of them has existed, so it keeps growing through a Temporal outage;
-  a lost run the reconciler put back is included; 0 when none) and
-  `kp_admission_requests_in_flight` (what the global budget of 1000 counts; a
-  Source at its own 500 waits while this is lower). Every `api` pod reports the
-  same value, so alert rules take `max`, not `sum`; a pod that cannot reach the
-  database keeps its last values. Each reconciler run records
-  `kp_admission_reconciled_requests{outcome}` (`running`, `recorded`,
-  `redispatched`, `withdrawn`, zeros included) and
+  the oldest of them has existed, so it keeps growing through a Temporal outage
+  or while the budgets are full; a request the reconciler puts back shows its
+  whole age, usually for one sample until it is dispatched, so alert rules on it
+  hold for a minute or more; 0 when none) and `kp_admission_requests_in_flight`
+  (what the global budget of 1000 counts; a Source at its own 500 waits while
+  this is lower). Every `api` pod reports about the same value, each on its own
+  15-second phase, so alert rules take `max`, not `sum`; a pod that cannot reach
+  the database keeps its last values, and reads 0 until its first measurement.
+  Each reconciler run records `kp_admission_reconciled_requests{outcome}`
+  (`running`, `recorded`, `redispatched`, `withdrawn`, zeros included) and
   `kp_admission_reconcile_duration_seconds`, each `expire` run
   `kp_admission_expired_batches{outcome}` (`expired`, `cleaned`, `left`); the
   `api` exports them as it does the scan's gauges, with
