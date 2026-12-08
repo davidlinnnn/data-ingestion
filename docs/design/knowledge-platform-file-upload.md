@@ -1422,7 +1422,7 @@ credential 本身可以是任意字串，平台只保存它的 SHA-256；建議�
 
 pilot 的 PostgreSQL 與物件儲存由平台團隊自己部署在公司的叢集，不用公司中央託管的服務（PostgreSQL：[#78 的補充 C44](https://github.com/davidlinnnn/data-ingestion/issues/78#issuecomment-7008966592)，2026-11-19；MinIO：使用者 2026-12-05，[#78 的交接](https://github.com/davidlinnnn/data-ingestion/issues/78#issuecomment-7430815208)）。這一節是部署前要備好的清單，它補充第 6 節的表與第 6.9 節的第 1、2 步；寫「#78」的還沒定，標「暫定」的數值由 #78 定案。PROD 不適用：PROD 的平台資料在公司代管的 MongoDB（#239），物件儲存是公司的託管服務（#57）。
 
-清單照現在的實作寫：一個 database、一個 bucket，所有 Source 共用。「Source 的儲存隔離」（#323）如果決定 pilot 就隔離，database 與 bucket 的數量會跟著改。
+pilot 用一個 database、一個 bucket，所有 Source 共用。Source 的實體隔離在 pilot 之後才做（使用者 2026-12-08，[#323](https://github.com/davidlinnnn/data-ingestion/issues/323#issuecomment-7518836885)）。
 
 **PostgreSQL**
 
