@@ -537,3 +537,10 @@ def test_a_repeated_refusal_does_not_grow_its_traceback():
         lengths.append(len(traceback.extract_tb(refused.value.__traceback__)))
 
     assert lengths == [lengths[0]] * 5
+    shared, grown = Refused(404, "NOT_FOUND", "X", "x"), []  # control: the measure sees growth
+    for _ in range(2):
+        try:
+            raise shared
+        except Refused as caught:
+            grown.append(len(traceback.extract_tb(caught.__traceback__)))
+    assert grown == [1, 2]
