@@ -3,7 +3,6 @@ content and artifacts by `document_id` or `document_uid`, current or exact, for 
 that holds `read`, only of the Source's own Documents, once the Authorizer allows the read; through
 the real declaration, finalization and deletion on a real database."""
 
-import hashlib
 import logging
 
 import httpx
@@ -12,9 +11,10 @@ from psycopg_pool import AsyncConnectionPool
 
 from kp_admission import adoption
 from kp_admission.api import SourceCredential, app
-from kp_admission.authz import Action, Decision, Ref
+from kp_admission.authz import Action, AllowAll, Decision, Ref
 from kp_admission.batches import Intake
 from tests.admission.authz_fake import FakeAuthorizer
+from tests.admission.support import digest
 from tests.admission.test_batches import MD, PNG, SOURCES, file, item, of, submit
 from tests.admission.test_content_read import CANARY, Store, reason, sha, succeeded
 
@@ -32,10 +32,6 @@ def scoped(source_id: str, credential_id: str, *scopes: str) -> SourceCredential
         {"credential_id": credential_id, "tenant_id": "t1", "source_id": source_id,
          "scopes": scopes}
     )  # fmt: skip
-
-
-def digest(token: str) -> str:
-    return hashlib.sha256(token.encode()).hexdigest()
 
 
 CREDENTIALS = {
@@ -344,7 +340,7 @@ async def test_a_deleted_document_is_404_once_it_is_no_longer_visible(platform, 
     ] * 6
 
 
-async def test_no_log_line_holds_content_or_a_credential(
+async def test_each_decision_is_logged_and_no_log_line_holds_content_or_a_credential(
     platform, api, store, conn, authorizer, caplog
 ):
     uid, crv = await accepted(api, store, conn, A1, [KEPT])
@@ -361,7 +357,31 @@ async def test_no_log_line_holds_content_or_a_credential(
     text = [f"{r.getMessage()} {r.__dict__}" for r in caplog.records]
     for secret in (CANARY, HR, "tok-not-registered"):
         assert not [line for line in text if secret in line], secret
-    [line] = [r for r in caplog.records if r.getMessage() == "canonical read denied"]
-    assert line.correlation["document_uid"] == uid  # type: ignore[attr-defined]
-    assert line.correlation["decision_id"].startswith("dec_")  # type: ignore[attr-defined]
-    assert line.correlation["reason"] == "no_relation"  # type: ignore[attr-defined]
+    decided = [r.correlation for r in caplog.records if r.getMessage() == "canonical read decision"]  # type: ignore[attr-defined]
+    assert [(d["document_uid"], d["outcome"], d["reason"]) for d in decided] == [
+        *[(uid, "allow", None)] * 6,
+        (uid, "deny", "no_relation"),
+    ]
+    assert all(d["decision_id"].startswith("dec_") for d in decided)
+
+
+async def test_with_the_pilot_provider_a_deleted_document_whose_resource_is_gone_is_404(
+    platform, pool, store, conn
+):
+    """The pilot provider denies a Resource that does not exist (#113), and a deny looks like
+    absence; the Source may delete the Resource once its Documents' deletions are recorded."""
+    application = app(AllowAll(pool), {}, CREDENTIALS, pool, Intake(store, SOURCES))
+    transport = httpx.ASGITransport(application)
+    async with httpx.AsyncClient(
+        transport=transport, base_url="http://api", headers={"authorization": f"Bearer {HR}"}
+    ) as hr:
+        _, finalized = await submit(hr, store, [A1])
+        entry = of(finalized.json(), "A")
+        await succeeded(conn, store, entry["document_uid"], entry["request_id"], [KEPT])
+        assert (await hr.delete("/v1/documents/A")).status_code == 202
+        deleted = await hr.get("/v1/documents/A/canonical")
+        assert (await hr.delete("/v1/resources/hr-all")).status_code == 204
+        gone = await hr.get("/v1/documents/A/canonical")
+
+    assert (deleted.status_code, reason(deleted)) == (410, "DOCUMENT_DELETED")  # the control
+    assert (gone.status_code, reason(gone)) == (404, "DOCUMENT_NOT_FOUND")

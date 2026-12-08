@@ -8,8 +8,9 @@ answers CONTENT_NOT_RETAINED and a deleted Document DOCUMENT_DELETED, before any
 
 The Source-facing reads under /v1/ (#472) first find the Source's own Document, by `document_id`
 or `document_uid`, and ask the Authorizer whether the Source may read its Resource; then they read
-its current revision, or the exact one they name, through these reads. A deny is logged once with
-its `decision_id` and `reason`, and answered as a Document that does not exist.
+its current revision, or the exact one they name, through these reads. Each decision is logged once
+with its `decision_id`, `outcome` and a deny's `reason`; a deny is answered as a Document that does
+not exist.
 
 Beside them, a Document's catalog fields and Source Metadata as they are now (#443): one database
 read, no storage, counted only by the API's `kp_api_calls_total`.
@@ -161,10 +162,12 @@ async def readable(
     decision = await authorizer.check(subject, "read", found["resource_id"], trace_id=trace_id)
     if decision.outcome == "unavailable":
         raise Refused(503, "UNAVAILABLE", "AUTHZ_UNAVAILABLE", "No decision could be made.")
-    if decision.outcome == "deny":  # the reason is for operators only (authorization guide §5)
-        correlation = {"document_uid": found["document_uid"], "decision_id": decision.decision_id,
-                       "reason": decision.reason}  # fmt: skip
-        log.info("canonical read denied", extra={"correlation": correlation})
+    # The provider keeps no record, so the PEP does (authorization guide §5 rule 10); a deny's
+    # reason is for operators only (rule 7).
+    correlation = {"document_uid": found["document_uid"], "decision_id": decision.decision_id,
+                   "outcome": decision.outcome, "reason": decision.reason}  # fmt: skip
+    log.info("canonical read decision", extra={"correlation": correlation})
+    if decision.outcome == "deny":
         raise _NO_DOCUMENT
     return found
 

@@ -906,16 +906,16 @@ def app(
         artifact = await content.read_artifact(pool, intake.store, uid, crv, reference)
         return _stream(artifact, headers)
 
-    current = {"X-Canonical-Revision-Id": "the current Canonical Revision, the one read"}
-    by_id = current | {"X-Document-Uid": "the Document the document_id names now"}
-    nosniff = {"X-Content-Type-Options": "nosniff"}
+    current_headers = {"X-Canonical-Revision-Id": "the current Canonical Revision, the one read"}
+    by_id_headers = current_headers | {"X-Document-Uid": "the Document the document_id names now"}
+    nosniff_header = {"X-Content-Type-Options": "nosniff"}
     gone = error | {"description": "DOCUMENT_DELETED, or CONTENT_NOT_RETAINED once purged"}
-    unread = error | {
+    unavailable_read = error | {
         "description": "AUTHZ_UNAVAILABLE, STORAGE_UNAVAILABLE or UNAVAILABLE: retry;"
         " CONTENT_MISSING: storage lost the object, no retry repairs it"
     }
 
-    def reads(
+    def read_route(
         media_type: str, description: str, headers: dict[str, str], missing: str
     ) -> dict[str, Any]:
         return {
@@ -924,7 +924,7 @@ def app(
                 "200": _served(media_type, description, headers),
                 "404": error | {"description": f"DOCUMENT_NOT_FOUND, {missing}"},
                 "410": gone,
-                "503": unread,
+                "503": unavailable_read,
             },
         }
 
@@ -934,7 +934,7 @@ def app(
 
     @v1.get(
         "/documents/{document_id}/canonical",
-        **reads("application/json", as_accepted, by_id, no_current),
+        **read_route("application/json", as_accepted, by_id_headers, no_current),
     )
     async def get_document_canonical(document_id: DocumentId) -> StreamingResponse:
         """The current content of the Source's Document with this document_id (§5.9)."""
@@ -942,14 +942,17 @@ def app(
 
     @v1.get(
         "/documents/{document_id}/canonical/artifacts/{reference:path}",
-        **reads("application/octet-stream", "The artifact", by_id | nosniff, no_artifact),
+        **read_route(
+            "application/octet-stream", "The artifact", by_id_headers | nosniff_header, no_artifact
+        ),
     )
     async def get_document_artifact(document_id: DocumentId, reference: str) -> StreamingResponse:
         """One artifact the current revision's manifest lists (§5.9)."""
         return await canonical(reference=reference, document_id=document_id)
 
     @v1.get(
-        "/canonical/{document_uid}", **reads("application/json", as_accepted, current, no_current)
+        "/canonical/{document_uid}",
+        **read_route("application/json", as_accepted, current_headers, no_current),
     )
     async def get_canonical(document_uid: Uid) -> StreamingResponse:
         """The current content of the Source's Document (§5.9)."""
@@ -957,7 +960,12 @@ def app(
 
     @v1.get(
         "/canonical/{document_uid}/artifacts/{reference:path}",
-        **reads("application/octet-stream", "The artifact", current | nosniff, no_artifact),
+        **read_route(
+            "application/octet-stream",
+            "The artifact",
+            current_headers | nosniff_header,
+            no_artifact,
+        ),
     )
     async def get_canonical_artifact(document_uid: Uid, reference: str) -> StreamingResponse:
         """One artifact the current revision's manifest lists (§5.9)."""
@@ -965,7 +973,7 @@ def app(
 
     @v1.get(
         "/canonical/{document_uid}/revisions/{canonical_revision_id}",
-        **reads("application/json", as_accepted, {}, "or REVISION_NOT_FOUND"),
+        **read_route("application/json", as_accepted, {}, "or REVISION_NOT_FOUND"),
     )
     async def get_canonical_revision(
         document_uid: Uid, canonical_revision_id: Uid
@@ -975,7 +983,7 @@ def app(
 
     @v1.get(
         "/canonical/{document_uid}/revisions/{canonical_revision_id}/artifacts/{reference:path}",
-        **reads("application/octet-stream", "The artifact", nosniff,
+        **read_route("application/octet-stream", "The artifact", nosniff_header,
                 "REVISION_NOT_FOUND or ARTIFACT_NOT_FOUND"),
     )  # fmt: skip
     async def get_canonical_revision_artifact(
@@ -1346,7 +1354,8 @@ def _stream(
 def _served(
     media_type: str, description: str, extra: Mapping[str, str] = MappingProxyType({})
 ) -> dict[str, Any]:
-    """A 200 of `_stream` in the OpenAPI document; `extra` maps each further header to its value."""
+    """A 200 of `_stream` in the OpenAPI document; `extra` maps each further header to what it
+    holds."""
     text = {"schema": {"type": "string"}}
     return {
         "description": description,

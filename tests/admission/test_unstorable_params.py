@@ -85,6 +85,12 @@ REFUSED = {
     "get_canonical": ("GET", "/v1/canonical/{}", "document_uid"),
     "get_canonical_revision": ("GET", "/v1/canonical/doc_1/revisions/{}", "canonical_revision_id"),
     "get_canonical_artifact": ("GET", "/v1/canonical/doc_1/artifacts/{}", "reference"),
+    "get_document_artifact": ("GET", "/v1/documents/{}/canonical/artifacts/a", "document_id"),
+    "get_canonical_revision_artifact": (
+        "GET",
+        "/v1/canonical/doc_1/revisions/crv_1/artifacts/{}",
+        "reference",
+    ),
     "report_status": ("POST", "/report/v1/requests/{}/status-reports", "request_id"),
 }
 
