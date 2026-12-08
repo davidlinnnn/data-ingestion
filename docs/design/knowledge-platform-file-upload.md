@@ -30,6 +30,7 @@ Source 是把文件交給平台的系統，例如 KM。它用平台核發的 cre
 | 2. 上傳 | 每個檔案一個 `PUT` | 邊收邊驗大小與 SHA-256，通過才存下來 |
 | 3. finalize | `POST /v1/batches/{batch_id}/finalize` | 一次受理整批，回 `202` 與每份文件的 `request_id` |
 | 之後 | `GET /v1/requests/{request_id}`、`GET /v1/documents/{document_id}/status` | 回報這一次提交做完了沒，以及文件現在查不查得到 |
+| 讀內容 | `GET /v1/documents/{document_id}/canonical` 等六條 | 回 Canonical 內容與它列出的圖（第 5.2 節「讀 Canonical 內容」） |
 
 三個主要的決定：
 
@@ -790,10 +791,10 @@ curl -X DELETE https://kp.example/v1/documents/hr:leave-policy -H "Authorization
 
 ```sh
 # 文件目前的 Canonical 內容（JSON）。回應帶 X-Canonical-Revision-Id 與 X-Document-Uid
-curl https://kp.example/v1/documents/hr:leave-policy/canonical -H "Authorization: Bearer $KP_TOKEN"
-# 內容裡一張圖：picture block 的 markdown 是 ![alt](reference)，用這個 reference 讀
-curl https://kp.example/v1/documents/hr:leave-policy/canonical/artifacts/3a12…52bf/attachments/9c1e….png \
-  -H "Authorization: Bearer $KP_TOKEN" -o fig.png
+curl https://kp.example/v1/documents/hr:handbook/canonical -H "Authorization: Bearer $KP_TOKEN"
+# 內容裡的一張頁面影像：用內容裡的 reference 讀
+curl https://kp.example/v1/documents/hr:handbook/canonical/artifacts/3a12…52bf/pages/382c…41ea4.png \
+  -H "Authorization: Bearer $KP_TOKEN" -o page.png
 ```
 
 | 路由 | 讀什麼 |
@@ -807,11 +808,11 @@ curl https://kp.example/v1/documents/hr:leave-policy/canonical/artifacts/3a12…
 
 - **用哪個識別：** 自己記著 `document_id` 的，用前兩條。讀取端（例如 Wiki、RAG）的結果只帶得出 `document_uid`，打開結果裡的文件用後四條。`canonical_revision_id` 從讀目前版本時的 `X-Canonical-Revision-Id`，或文件狀態的 `canonical` 拿。
 - **目前版本：** 文件狀態的 `canonical.canonical_revision_id` 那一版。文件有了新版本之後，讀目前版本的回新的那一版；舊的那一版用確切版本的路由仍讀得到。
-- **圖：** picture block 的 `markdown` 是 `![alt](reference)`，連結就是平台的 reference；Source 原本的路徑只留在 picture block 的 `source_target`（content spec §3）。讀目前版本的圖，平台在目前版本的內容清單裡找這個 reference，沒列就回 `404 ARTIFACT_NOT_FOUND`。Markdown 的附件圖只要位元組與格式沒變，reference 就不變，所以舊版本段落裡的圖通常仍讀得到；PDF 的頁面影像與裁圖每一版都換新的 reference，新版本成為目前版本後，舊段落裡的圖回 `404`，手上有 `canonical_revision_id` 的改用確切版本的路由。表格裡的圖例外：表格的 `markdown` 照原文，留著 Source 的路徑；讀取端用緊接在表格後面的 picture block，以它的 `source_target` 對到它的 reference（`image`）。
+- **圖：** picture block 的 `image` 是圖的 reference，它的 `markdown` 是 `![alt](reference)`；Source 原本的路徑只留在 `source_target`（content spec §3）。`image` 是 `null` 時（遠端的圖、平台不讀的格式），`markdown` 的連結是 `source_target`，平台沒有這張圖。讀目前版本的圖，平台在目前版本的內容清單裡找這個 reference，沒列就回 `404 ARTIFACT_NOT_FOUND`。reference 指的是某一版裡的產物（content spec §4）：Markdown 的附件圖在位元組、格式與解析方法的版本都沒變時 reference 不變，所以舊版本段落裡的圖通常仍讀得到；PDF 的頁面影像與裁圖通常會換新的 reference。舊段落裡的圖在目前版本沒列時回 `404`，手上有 `canonical_revision_id` 的改用確切版本的路由。表格裡的圖例外：表格的 `markdown` 照原文，留著 Source 的路徑；讀取端用緊接在表格後面的 picture block，以它的 `source_target` 對到它的 reference（`image`）。
 - **回應：** 內容物件原樣回傳（`application/json`），產物的 `Content-Type` 是內容清單記的 `media_type`。每個回應帶 `Content-Length`、`X-Content-SHA256`（收到之後自己核對）與 `X-Source-Revision-Created-At`；讀目前版本的另外帶 `X-Canonical-Revision-Id`，用 `document_id` 的另外帶 `X-Document-Uid`；產物帶 `X-Content-Type-Options: nosniff`。
 - **由後端讀：** credential 是固定的 token，不能放進瀏覽器，`<img>` 也帶不了它。由 Source 或應用的後端讀了再轉給瀏覽器，轉的時候保留 `Content-Type` 與 `nosniff`；SVG 是 `application/octet-stream`，不要改成圖片的型別。
 - **Source 以外的應用：** 用它要讀的那個 Source 的 credential（帶 `read`）。沒有跨 Source 的 credential。
-- **授權：** 平台對文件所在的 Resource 判定這個 Source 能不能讀；pilot 一律放行。判定不給時，回應和文件不存在相同。之後換上真正的授權時，呼叫的應用要開始帶使用者的身分。
+- **授權：** 平台對文件所在的 Resource 判定這個 Source 能不能讀；pilot 對存在的 Resource 一律放行。所以 pilot 裡平台只檢查 Source：哪些使用者可以看哪份文件，由呼叫的後端自己決定（同一個 Source 的不同 Resource 可能是給不同讀者的，授權指南 §3.2）。判定不給時，回應和文件不存在相同；文件刪除之後 Source 又刪除了它所在的 Resource，pilot 也回 `404`。之後換上真正的授權時，呼叫的應用要開始帶使用者的身分。
 - **每讀一張圖，平台都讀一次整個內容物件**，一頁多張圖就是多個同時進行的讀取；沒有批次讀取。
 
 還沒有目前版本的文件（例如上面在開始處理之前停滯的那份）回 `404`，reason 和文件不存在的 `DOCUMENT_NOT_FOUND` 不同：
@@ -839,8 +840,8 @@ curl https://kp.example/v1/documents/hr:leave-policy/canonical/artifacts/3a12…
 |---|---|---|
 | `401 UNAUTHENTICATED`、`403 PERMISSION_DENIED` | credential 無效，或沒有這個操作需要的權限 | 修正 credential；不要重試 |
 | `404 NOT_FOUND` | batch、item、path、request 或 document 不存在、不屬於這個 Source，或已過了保留期（第 5.2 節「之後：查詢」） | 上傳時檢查 `uploads[]`；不要重試 |
-| `404 DOCUMENT_NOT_FOUND`（讀 Canonical 內容） | 這個 Source 沒有這份文件、文件屬於別的 Source、刪除判定完成已滿 30 天，或授權判定不給 | 確認識別；不要重試 |
-| `404 CANONICAL_NOT_READY`（讀目前版本） | 文件還沒有 Canonical 內容 | 等 request 的 `phase` 變成 `projections` 之後再讀 |
+| `404 DOCUMENT_NOT_FOUND`（讀 Canonical 內容） | 這個 Source 沒有這份文件、文件屬於別的 Source、刪除判定完成已滿 30 天，或授權判定不給（包括文件刪除之後它所在的 Resource 也刪除了） | 確認識別；不要重試 |
+| `404 CANONICAL_NOT_READY`（讀目前版本） | 文件還沒有 Canonical 內容 | 文件狀態的 `canonical.state` 不是 `not_ready` 之後再讀；只有 `read` 的 credential 看不到狀態，隔一段時間再讀。request `failed` 時這一版不會有內容 |
 | `404 REVISION_NOT_FOUND`、`404 ARTIFACT_NOT_FOUND`（讀 Canonical 內容） | 這份文件沒有這個 `canonical_revision_id`；或讀的那一版的內容清單沒有這個 reference，包括目前版本已經拿掉的圖 | 讀舊版本的圖改用確切版本的路由；不要重試 |
 | `410 DOCUMENT_DELETED`、`410 CONTENT_NOT_RETAINED`（讀 Canonical 內容） | 文件的刪除已記下；或這一版的內容已經清除 | 不要重試 |
 | `503 STORAGE_UNAVAILABLE`、`503 CONTENT_MISSING`（讀 Canonical 內容） | storage 沒有回應；或 storage 弄丟了這一版的物件，平台已有警示 | 依 `Retry-After` 重試；`CONTENT_MISSING` 重試不會好，要刪除文件再重送 |

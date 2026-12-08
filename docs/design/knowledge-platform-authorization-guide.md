@@ -52,7 +52,7 @@
 - 搜尋：serving gateway 取得這個使用者可讀的 Resource 清單，交給讀取端；讀取端只在這份清單的範圍內搜尋、排名、計數。讀取端的這項義務不會消失，只是從自己問 authz API，變成照 serving gateway 給的清單過濾。
 - 讀取端只接受來自 serving gateway 服務身分的清單。其他呼叫方給的清單不能當成授權依據；沒有清單的請求不給內容。
 - serving gateway 建好之前，本文的做法不變：各讀取端自己驗證使用者、自己問 authz API，也不接受呼叫方傳入的 Resource 清單。authz API 的路由不因這個方向而改變。
-- **pilot 現況（使用者 2026-12-08，#76）：** 沒有 serving gateway。Source 讀自己文件的 Canonical 內容與圖，走 `/v1/` 之下的路由（[admission 規格](knowledge-platform-admission-spec.md) §5.9，#472），這組路由自己是 PEP：credential 要帶 `read`，平台確認文件屬於這個 Source 之後，以這個 Source（不是使用者）為主體，對文件的 Resource 問 `read`，`deny` 回和文件不存在相同的 `404`，無法判定回 `503`。Source 以外的應用拿它要讀的那個 Source 的 credential。
+- **pilot 現況（使用者 2026-12-08，#76）：** 沒有 serving gateway。Source 讀自己文件的 Canonical 內容與圖，走 `/v1/` 之下的路由（[admission 規格](knowledge-platform-admission-spec.md) §5.9，#472），這組路由自己是 PEP：credential 要帶 `read`，平台確認文件屬於這個 Source 之後，以這個 Source（不是使用者）為主體，對文件的 Resource 問 `read`，`deny` 回和文件不存在相同的 `404`，無法判定回 `503`。每次判定記一行 log（`decision_id`、結果、`deny` 的 `reason`），不計入判定次數的 metrics。Source 以外的應用拿它要讀的那個 Source 的 credential。授權模型（`authz.zed`）沒有給 Source `read`，讀者只有使用者與 client：Source 當主體只在全放行的期間成立，換上真正的授權來源時，主體要一起換成應用帶來的使用者，否則每次讀取都被拒。
 - 留給 #76 的：serving gateway 從哪裡取得判定與文件所屬的 Resource、清單怎麼傳與大小上限、要不要把驗證過的使用者往下傳、讀取端自己記錄所屬 Resource 的單一項目（Wiki 頁、命中的段落）怎麼處理、怎麼確保讀取端不能被繞過 serving gateway 直接呼叫、判定由誰記錄、拿不到判定時回什麼。
 
 **pilot 現況：全部放行。** pilot 不做存取控制，後果是每個通過身分驗證的使用者都讀得到這套部署裡的所有文件。這是 2026-11-13 接受的後果。部署設定不是 `pilot` 時，全放行會拒絕啟動；這個防護只和設定一樣可靠。
@@ -180,7 +180,7 @@ flowchart LR
 
 | 誰 | 做什麼 | 備註 |
 |---|---|---|
-| 平台維運 | 登錄 Source（`km`）與它的憑證，交給 KM 的開發者 | 憑證的權限有兩種：`submit`（交文件）與 `manage_relations`（登記與刪除 Resource）。設定格式由 #78 定 |
+| 平台維運 | 登錄 Source（`km`）與它的憑證，交給 KM 的開發者 | 憑證的權限有三種：`submit`（交文件）、`manage_relations`（登記與刪除 Resource）與 `read`（讀自己文件的 Canonical 內容，#472）。設定格式由 #78 定 |
 | 平台維運 | 登錄每個讀取端的憑證與名稱，交給讀取端的維運 | 設定裡只放憑證的 SHA-256，不放憑證本身 |
 | 平台維運 | 登錄 agent 應用（`research-agent`） | 供稽核紀錄使用 |
 | 平台維運（GAM 路線） | 在 Source 的設定寫明：它在 GAM 用的物件型別，以及代表「讀」的權限名稱 | #86 確認 |
@@ -751,7 +751,7 @@ while True:
 |---|---|
 | 健康檢查 | `GET /healthz`，不需憑證、不碰資料庫。liveness 與 readiness 都用 HTTP probe 打它。pod 帶 sidecar 時，TCP probe 只要 sidecar 活著就會通過，不能用。路徑是暫定的，#78 可以調整 |
 | metrics | 判定次數，依操作、結果（`allow`、`deny`、`unavailable`）、讀取端區分；判定耗時的 histogram。`/v1/` 與 `/read/v1/` 的呼叫次數 `kp_api_calls_total`，依操作（route 的名稱，例如 `register_resource`、`list_resources_of_source`、`get_resource`、`delete_resource`）與狀態碼區分。用 `--metrics-port` 開啟。`401` 不算判定，也不算進 `/v1/` 的次數 |
-| log | JSON，寫到 stderr。每一行帶 `trace_id`；`/v1/` 的呼叫再帶 `source_id`（或 `client_id`）與 `credential_id`。無法判定時另外記 `decision_id`、操作、讀取端名稱、例外的型別。`allow` 與 `deny` 沒有逐筆的 log。每個 HTTP 呼叫有一行 uvicorn 的 access log，帶 method、路徑（含 key）與狀態碼。log 不含憑證，也不含使用者帳號 |
+| log | JSON，寫到 stderr。每一行帶 `trace_id`；`/v1/` 的呼叫再帶 `source_id`（或 `client_id`）與 `credential_id`。無法判定時另外記 `decision_id`、操作、讀取端名稱、例外的型別。`allow` 與 `deny` 沒有逐筆的 log，Source 讀 Canonical 內容的判定除外（§1，#472）；判定次數也不含那些判定。每個 HTTP 呼叫有一行 uvicorn 的 access log，帶 method、路徑（含 key）與狀態碼。log 不含憑證，也不含使用者帳號 |
 
 ### 6.4 要看什麼
 
@@ -771,7 +771,7 @@ while True:
 兩邊對得上的鍵是 `trace_id`。
 
 1. 使用者或讀取端回報問題時，取得那次回應的 `X-Trace-Id`，或讀取端紀錄裡的 `trace_id`。
-2. 用它在平台的 log 找到那次呼叫。無法判定的呼叫有一行紀錄，帶讀取端名稱與例外的型別。`allow` 與 `deny` 在平台沒有逐筆紀錄，只有 metrics。
+2. 用它在平台的 log 找到那次呼叫。無法判定的呼叫有一行紀錄，帶讀取端名稱與例外的型別。`allow` 與 `deny` 在平台沒有逐筆紀錄，只有 metrics；Source 讀 Canonical 內容的判定例外，每次一行 log（§1）。
 3. 用同一個 `trace_id` 在讀取端自己的紀錄找到對應的使用者與內容。`200` 的回應還可以用 `decision_id` 對照。
 
 `trace_id` 和 `request_id`（`req_…`）不同：前者識別一次呼叫鏈，後者是平台受理的一件文件處理工作。定義在 admission 規格 §4。

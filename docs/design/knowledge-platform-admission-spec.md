@@ -378,7 +378,7 @@ candidate (§7.3) into the same function. In that transaction, in order:
   (§7.3) do not change the answer (a body that is not JSON keeps its own `400`
   message). The message names the parameter, `path.<name>` or `query.<name>`
   (a query name of letters, digits and `_`, at most 64 characters; any other is
-  `query`), never the value. The reads of §5.9 answer such a `document_uid` or
+  `query`), never the value. The `/read/v1/` reads of §5.9 answer such a `document_uid` or
   `canonical_revision_id` as one that does not exist (a `{reference}` of the
   wrong form is still judged first) and ignore a query parameter. A lone
   surrogate cannot arrive: decoding a
@@ -1022,7 +1022,7 @@ Canonical content is itself served, not only what the projections make of it.
   are their own PEP. The direction of 2026-12-03 stays for later, and adding the
   gateway must not break those routes' contract. The
   user's direction of 2026-12-03 is that a shared serving gateway will stand in
-  front of the future Canonical fetch route (below) and the projections' search
+  front of the Canonical reads (the Source-facing reads below) and the projections' search
   APIs, and that the caller is verified and the read authorized there. #76
   scope 1 records this direction and designs the gateway.
   - A fetch of one Document can be decided wholly at the serving gateway.
@@ -1050,12 +1050,15 @@ Canonical content is itself served, not only what the projections make of it.
   reads below.
 - **What exists today.** The Source-facing reads answer a Source credential
   that holds `read`, for the Source's own Documents only, and ask the
-  Authorizer before they answer; the pilot's provider allows every read
-  (#113). An application other than the Source reads with the credential of
+  Authorizer before they answer; the pilot's provider allows every read of a
+  Resource that exists (#113). So in the pilot the platform checks only the
+  Source: which of its users may see a Document is the calling back end's
+  decision. An application other than the Source reads with the credential of
   the Source whose Documents it reads: no credential reads across Sources
-  (user, 2026-12-08). The application's own identity, credential rotation
-  and the user's access control wait for the authorization release; once it
-  replaces allow-all, each calling application passes its user's identity.
+  (user, 2026-12-08). The application's own identity, a rotation scheme beyond
+  the overlapping credentials of authorization guide §6.2, and the user's access control wait
+  for the authorization release; once it replaces allow-all, each calling
+  application passes its user's identity.
 
 - **Content:** `GET /read/v1/documents/{document_uid}/revisions/{canonical_revision_id}`
   returns the revision's content object as it was accepted (content spec §2),
@@ -1181,36 +1184,52 @@ are not under `/v1/documents/`. An offer carries `document_uid` and no
   for: the Document with no deletion recorded, else the one whose deletion was
   recorded last among those still visible. By `document_uid`, that Document
   while it is visible. A Document is not visible 30 days after its deletion was
-  judged complete (§11). Another Source's Document, and one no longer visible,
-  is `404 DOCUMENT_NOT_FOUND`, as one that does not exist.
+  judged complete (§11). Another Source's Document and one no longer visible
+  are `404 DOCUMENT_NOT_FOUND`, as one that does not exist.
 - **The decision.** Once the Document is found, the platform asks the
   Authorizer: the subject is the credential's Source (`source`, its
   `source_id`), the action `read`, the resource the Document's Resource by its
   full identifier (authorization guide §4.6). Only `allow` reads. A `deny` is
-  `404 DOCUMENT_NOT_FOUND`, as a Document that does not exist, and the platform
-  logs it once with the `decision_id`, the `reason` and the `document_uid`; no
-  decision is `503 AUTHZ_UNAVAILABLE` with `Retry-After` (authorization guide
-  §5, rules 6 and 7). Every answer that tells more than "no such Document"
-  comes after `allow`. The pilot's provider allows every Resource that exists
-  (#113).
+  `404 DOCUMENT_NOT_FOUND`, as a Document that does not exist; no decision is
+  `503 AUTHZ_UNAVAILABLE` with `Retry-After` (authorization guide §5, rules 6
+  and 7). Every other answer that tells more than "no such Document" comes
+  after `allow`. Each decision writes one log line with the `document_uid`,
+  the `decision_id`, the `outcome` and a deny's `reason`, since the provider
+  keeps no record (rule 10). Like admission's own `place` and `manage` checks,
+  these decisions do not count in `kp_authz_decisions_total`, which counts the
+  authz API's.
+  - The pilot's provider allows every Resource that exists (#113). It denies
+    one that does not: a Source may delete a Resource once each of its
+    Documents has a deletion recorded (authorization guide §4.7), and from then
+    on those Documents read as `404 DOCUMENT_NOT_FOUND`, not `410`.
+  - The subject marks the call point only while allow-all decides. The
+    authorization model (`authz.zed`, model-1) gives a Source no `read`: a
+    Resource's readers are users and clients. So the release that replaces
+    allow-all changes the subject to the user the calling application passes
+    (above), or every read is denied.
 - **The current revision.** The four routes without `canonical_revision_id`
   read the Document's current Canonical Revision (§3), the one §5.6's
   `canonical.canonical_revision_id` names. Once a deletion is recorded they are
   `410 DOCUMENT_DELETED`; while the Document has no current revision, `404
   CANONICAL_NOT_READY`. A current artifact read looks the reference up in the
   current revision's manifest; a reference it does not list is `404
-  ARTIFACT_NOT_FOUND`, as in an exact read. A Markdown attachment image keeps
-  its reference while its bytes and format do not change (content spec §4), so
-  its link in an earlier revision's `markdown` still reads. A PDF's page images
-  and crops take new references in each revision, so their links in an earlier
-  revision are `404` once a later one is current; a caller that holds the
-  earlier `canonical_revision_id` reads them through the exact route.
+  ARTIFACT_NOT_FOUND`, as in an exact read. A reference names an artifact
+  inside one revision (content spec §4); whether a later revision reuses it
+  depends on the profile. A Markdown attachment image keeps its reference
+  while its bytes, its format and the parse method's version do not change
+  (`kp_canonicalization.stages.markdown`, ADR-0010), so its link in an earlier
+  revision's `markdown` usually still reads; a PDF's page images and crops
+  usually take new references. A link from an earlier revision that the
+  current one does not list is `404`; a caller that holds the earlier
+  `canonical_revision_id` reads it through the exact route.
 - **Then the read.** After the decision (and, for a current read, the current
   revision) the read is the exact read above: its rows, from
   `REVISION_NOT_FOUND` to the `503`s, its headers, its log line and its
   `kp_canonical_reads_total`. So a reference of the wrong form is checked after
-  the Document and the decision, and a parameter holding U+0000 is `400
-  INVALID_ARGUMENT`, as everywhere under `/v1/` (§4).
+  the Document and the decision. A parameter holding U+0000, a `document_id`
+  over 256 characters, or a `document_uid` or `canonical_revision_id` over 64,
+  is `400 INVALID_ARGUMENT`, as everywhere under `/v1/` (§4), where the
+  `/read/v1/` reads answer a miss.
 - **Headers.** The exact reads' three. The four current reads add
   `X-Canonical-Revision-Id`, the revision read; the two `document_id` reads add
   `X-Document-Uid`. An artifact answer adds `X-Content-Type-Options: nosniff`.
@@ -1223,17 +1242,23 @@ are not under `/v1/documents/`. An offer carries `document_uid` and no
 - **Load.** Each artifact read reads and parses the whole content object, about
   90 to 110 MiB on the `api` pod per concurrent read at the 5 MB `main` limit
   (above); a page with several images is several concurrent reads. There are no
-  batch reads, rate limits or caching.
+  batch reads, rate limits or caching. These reads run on the same `api` pods
+  as admission, the authz API, `/read/v1/` and the handoff, so memory a burst
+  of them takes is memory those lose, and a pod killed for it stops them all;
+  #78 sizes the pods for a stated number of concurrent reads.
 - **Counted.** Each call counts in `kp_api_calls_total` by its route's name
   (`get_document_canonical`, `get_document_artifact`, `get_canonical`,
   `get_canonical_artifact`, `get_canonical_revision`,
-  `get_canonical_revision_artifact`) and its status code. No log line holds
+  `get_canonical_revision_artifact`) and its status code. An answer before the
+  read (`403`, `DOCUMENT_NOT_FOUND`, `AUTHZ_UNAVAILABLE`, and for a current
+  read `DOCUMENT_DELETED` and `CANONICAL_NOT_READY`) counts only there; the
+  read after it counts in `kp_canonical_reads_total` as well. No log line holds
   content or a credential.
 
 | Situation | Response |
 |---|---|
 | The credential does not hold `read` | `403 PERMISSION_DENIED` |
-| The Source has no such Document, or no longer a visible one; or the Document is another Source's; or the Authorizer denies | `404 DOCUMENT_NOT_FOUND` |
+| The Source has no such Document, or no longer a visible one; or the Document is another Source's; or the Authorizer denies, as the pilot's provider does once the Document's Resource is deleted | `404 DOCUMENT_NOT_FOUND` |
 | No decision | `503 AUTHZ_UNAVAILABLE` with `Retry-After` |
 | Current reads: a deletion is recorded | `410 DOCUMENT_DELETED` |
 | Current reads: no current Canonical Revision yet | `404 CANONICAL_NOT_READY` |
