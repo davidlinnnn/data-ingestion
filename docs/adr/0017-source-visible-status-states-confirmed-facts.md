@@ -21,7 +21,10 @@ that mean the same on each.
   projection holds the Document any more. Until then the Document is
   `deleting`. Before, the Document showed `deleted` from the moment the
   deletion was recorded, while agents could still find it (ADR-0014 removed the
-  serving-time block and left that word in place).
+  serving-time block and left that word in place). (Dated note, 2026-12-08,
+  #475: "holds" reads as "can still find"; a projection may keep the data
+  marked for a limited time after `deleted`, specification §7.4 The owner's
+  obligations, ADR-0018 C0's dated note.)
 - **Readiness follows the order of the work.** `not_ready` (no Canonical
   Revision yet), `canonical_ready` (Canonical content exists, no required
   projection serves the Document), `partially_ready` (some serve it),

@@ -342,7 +342,9 @@ _Avoid_: Published View Version, platform-defined pipeline stages
 How much of a Document can be used now: nothing yet, its Canonical content only,
 some or all of the projections its Knowledge Profile requires (serving the latest
 Source Revision or an older one), or nothing because of deletion or withdrawal. A
-Document under deletion is not "deleted" until no projection holds it. Why a
+Document under deletion is not "deleted" until no projection can still find it;
+a projection may keep the data marked for a limited time after that (admission
+specification §7.4 The owner's obligations). Why a
 submission failed is reported on its request, not here. It neither gates
 publication nor grants access.
 _Avoid_: Canonical Acceptance, projection input readiness, publication approval, access grant

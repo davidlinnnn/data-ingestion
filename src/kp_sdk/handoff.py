@@ -100,9 +100,10 @@ class Work:
 class DocumentFields:
     """A Document's `title`, `source_url` and Source Metadata as the Source last set them, each
     None where it set none (admission spec §6.5). Show them only to a reader who may read the
-    Document's content, clear them with it on a removal, and keep them out of a workflow's
-    history, logs, metrics and traces: read them in the activity that writes. Their values stay
-    out of the repr."""
+    Document's content, remove them with it on a removal under the same conditions (admission
+    spec §7.4 The owner's obligations; C0 as amended on 2026-12-08), and keep them out of a
+    workflow's history, logs, metrics and traces: read them in the activity that writes. Their
+    values stay out of the repr."""
 
     title: str | None = field(repr=False)
     source_url: str | None = field(repr=False)

@@ -674,7 +674,7 @@ curl https://kp.example/v1/documents/hr:leave-policy/status -H "Authorization: B
 | `partially_ready` | 有些讀取端有這份文件，有些還沒有 |
 | `ready_stale` | 每個讀取端都有這份文件，但至少一個還是舊版 |
 | `ready` | 每個讀取端都是最新版 |
-| `deleting` | 刪除已記下，還有讀取端可能持有這份文件 |
+| `deleting` | 刪除已記下，還有讀取端可能還查得到這份文件 |
 | `deleted` | 刪除已判定完成：沒有任何讀取端還查得到它 |
 
 **readiness 從哪裡來：** 平台記下每個讀取端在文件目前的 Resource 裡提供的版本，`readiness` 與 `serving` 由這個版本算出（規格 §7.1、§7.4）。讀取端都還沒提供之前，有 Canonical 內容的文件是 `canonical_ready`，狀態的 `serving` 裡每個讀取端都是 `not_ready`。平台替 Source 設定的讀取端從設定的那一刻就計入 `readiness`，之後才加入的也一樣，不等它補建。替已在使用的 Source 加上讀取端，它每份 `ready` 或 `ready_stale` 的文件一起變成 `partially_ready`，直到新的讀取端寫入它為止（規格 §7.1）。讀取端寫入新的一版時，在告訴平台寫好之前仍算提供著原本那一版：文件是 `ready_stale`，不會變回 `not_ready`。規格還有 `withdrawn` 這個值，pilot 不會出現。
@@ -745,9 +745,9 @@ curl -X DELETE https://kp.example/v1/documents/hr:leave-policy -H "Authorization
 }
 ```
 
-`held_by` 是還可能持有這份文件的讀取端；`serving` 在刪除記下之後就是空的，讀取端是不是還持有它看 `held_by`。`purge_at` 是刪除記下後 30 天，平台清除自己保存的這份文件的時間（規格 §5.6；實作狀態見第 7.3 節）。它和查得到多久是兩個不同的時間：文件的紀錄、狀態與刪除的 request 在刪除判定完成滿 30 天後才回 `404`。讀取端那邊，回報移除之後就查不到這份文件；它可以先標記、最晚在回報後 30 天內從線上儲存實體刪除（暫定；不含它的備份，規格 §7.4）。資安事件的立即清除只涵蓋平台保存的部分（規格 §8）。
+`held_by` 是可能還查得到這份文件的讀取端；`serving` 在刪除記下之後就是空的，讀取端是不是還查得到它看 `held_by`。`held_by` 空了，不代表讀取端已經沒有任何一份：它們可能還留著標記的資料（下面）。`purge_at` 是刪除記下後 30 天，平台清除自己保存的這份文件的時間（規格 §5.6；實作狀態見第 7.3 節）。它和查得到多久是兩個不同的時間：文件的紀錄、狀態與刪除的 request 在刪除判定完成滿 30 天後才回 `404`。讀取端那邊，回報移除之後就查不到這份文件；它可以先標記、最晚在回報後 30 天內從線上儲存實體刪除（暫定；不含它的備份，規格 §7.4）。資安事件的立即清除只涵蓋平台保存的部分（規格 §8）。
 
-**刪除什麼時候完成：** 平台每分鐘判定一次。沒有任何讀取端還可能持有這份文件時，刪除的 request 變成 `succeeded`，文件變成 `deleted`，兩者在同一次判定改變（規格 §8）。完成之後：
+**刪除什麼時候完成：** 平台每分鐘判定一次。沒有任何讀取端還可能查得到這份文件時，刪除的 request 變成 `succeeded`，文件變成 `deleted`，兩者在同一次判定改變（規格 §8）。完成之後：
 
 <!-- capture: status-deleted -->
 ```json
@@ -761,7 +761,7 @@ curl -X DELETE https://kp.example/v1/documents/hr:leave-policy -H "Authorization
 }
 ```
 
-用 `GET /v1/requests/{request_id}` 或文件狀態的 `deletion` 追到 `succeeded`；不認得的 `state` 當成還沒完成。刪除的 request 每個讀取端一列，只有 `projection` 與 `state`：`waiting` 是它還可能持有這份文件，`removed` 是已經移除。每一列都 `removed` 時，request 可能還是 `processing`，直到下一次判定。
+用 `GET /v1/requests/{request_id}` 或文件狀態的 `deletion` 追到 `succeeded`；不認得的 `state` 當成還沒完成。刪除的 request 每個讀取端一列，只有 `projection` 與 `state`：`waiting` 是它可能還查得到這份文件，`removed` 是已經移除（查不到；標記的資料可能還在，見上面）。每一列都 `removed` 時，request 可能還是 `processing`，直到下一次判定。
 
 **`DELETION_STALLED`：** 刪除記下 10 分鐘後還沒完成時，刪除的 request 帶 `DELETION_STALLED`，文件狀態的 `deletion.error` 也是。Source 不用做事：這是平台要處理的，平台的負責人會收到告警；再呼叫一次 `DELETE` 只會拿回同一個 request。刪除完成時 request 變成 `succeeded`，錯誤跟著消失。下例兩個讀取端都還沒移除：
 
@@ -1142,9 +1142,9 @@ item 被拒的原因（`error.reason`）。「階段」是它出現在宣告還�
 | `readiness` | 字串 | 和紀錄的相同 |
 | `since` | 時間 | 平台最後一次記下 `readiness` 改變的時刻；沒變過是文件建立的時間。`deleted` 是刪除判定完成的時間 |
 | `canonical` | 物件或 `null` | 目前的 Canonical Revision：`state`（`not_ready`：還沒有；`ready`：是最新版的；`stale`：是較舊的版本的）、`source_version`、`canonical_revision_id`（`not_ready` 時這兩個是 `null`）。刪除記下之後整個是 `null`，內容不再讀得到 |
-| `serving` | 陣列 | Source 現在要求的每個讀取端一列：`projection`、`state`（`not_ready`：沒有提供任何版本；`ready`：提供最新版；`stale`：提供較舊的版本）、`source_version`（它提供的那一版目前記下的版本；`not_ready` 時是 `null`）。刪除記下之後是空的，雖然讀取端可能還持有這份文件：還持有的列在 `deletion.held_by` |
+| `serving` | 陣列 | Source 現在要求的每個讀取端一列：`projection`、`state`（`not_ready`：沒有提供任何版本；`ready`：提供最新版；`stale`：提供較舊的版本）、`source_version`（它提供的那一版目前記下的版本；`not_ready` 時是 `null`）。刪除記下之後是空的，雖然讀取端可能還查得到這份文件：可能還查得到的讀取端在 `deletion.held_by` |
 | `latest` | 物件或 `null` | 最後受理的版本與它最新的 request（不算平台的重做，`initiator: platform`）：`source_version`、`request_id`，以及那個 request 的 `state`、`phase`、`error`，和查 request 看到的相同。它不是目前的 Canonical Revision。刪除記下之後是 `null` |
-| `deletion` | 物件或 `null` | 刪除記下之前是 `null`。之後是刪除的 request 的摘要：`request_id`、`state`（`processing`、`succeeded`）、`requested_at`（刪除記下的時間）、`held_by`（還可能持有這份文件的讀取端）、`purge_at`（`requested_at` 後 30 天，平台清除自己保存的這份文件）、`error`（刪除的 request 的錯誤） |
+| `deletion` | 物件或 `null` | 刪除記下之前是 `null`。之後是刪除的 request 的摘要：`request_id`、`state`（`processing`、`succeeded`）、`requested_at`（刪除記下的時間）、`held_by`（可能還查得到這份文件的讀取端；空的不代表讀取端已經實體刪除，第 5.2 節）、`purge_at`（`requested_at` 後 30 天，平台清除自己保存的這份文件）、`error`（刪除的 request 的錯誤） |
 | `details` | 物件或 `null` | 給平台用，不要拿來判斷狀態。目前的 Canonical Revision 是較舊的處理方法版本做的時候是 `{"method_version_lag": {"canonical_revision_id", "processing_profile_version", "adopted_version"}}`，其他時候是 `null`。不影響 `readiness` 與任何錯誤 |
 
 狀態沒有自己的錯誤：`latest.error` 與 `deletion.error` 是 request 的錯誤，讀取端的問題在那個 request 的列上。
