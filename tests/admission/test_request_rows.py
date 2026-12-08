@@ -118,7 +118,7 @@ async def test_a_redo_and_a_reset_change_no_row_and_a_failed_after_a_redo_keeps_
     assert redo.kind == "redo"
     await report(conn, now + seconds(1), redo, "failed", WIKI)
     after = await rows(conn, uid, srv, now + seconds(1))
-    assert after == before | {"wiki": replace(before["wiki"], offered_at=now + seconds(1))}
+    assert after == before | {"wiki": replace(before["wiki"], taken_at=now + seconds(1))}
 
     for projection in ("retrieval", "wiki"):
         await handoff_declare.reset(conn, projection, 1, now + seconds(2))
@@ -138,7 +138,7 @@ async def test_a_failed_report_fails_the_row_across_a_reset_until_the_next_repor
     assert failed.error is not None and failed.error["reason"] == "STEP_FAILED"
 
     await take(conn, now + seconds(60))  # the next offer, open: only its time shows
-    failed = replace(failed, offered_at=now + seconds(60))
+    failed = replace(failed, taken_at=now + seconds(60))
     assert (await rows(conn, uid, srv, now + seconds(60)))["retrieval"] == failed
     await handoff_declare.reset(conn, "retrieval", 1, now + seconds(61))
     assert (await rows(conn, uid, srv, now + seconds(61)))["retrieval"] == failed
@@ -217,7 +217,7 @@ async def test_details_are_the_last_working_of_the_target_and_null_once_served(c
 
 
 async def test_a_take_shows_its_time_on_a_waiting_row_and_never_taken_shows_none(conn):
-    """The row's offered_at is when the projection last took the Document; a projection that
+    """The row's take time is when the projection last took the Document; a projection that
     never took it has none. Taking changes nothing else on the row."""
     uid, srv = await document(conn, "retrieval", "wiki")
     await accept(conn, uid, srv)
@@ -226,13 +226,13 @@ async def test_a_take_shows_its_time_on_a_waiting_row_and_never_taken_shows_none
     await take(conn, now)
 
     after = await rows(conn, uid, srv, now)
-    assert before["retrieval"].offered_at is None
-    assert after["wiki"].offered_at is None
+    assert before["retrieval"].taken_at is None
+    assert after["wiki"].taken_at is None
     taken = after["retrieval"]
     assert (taken.state, taken.error, taken.stalled_at, taken.details) == (
         "waiting", None, None, None
     )  # fmt: skip
-    assert taken.offered_at == now
+    assert taken.taken_at == now
 
 
 async def test_a_take_counts_for_its_target_revision_and_the_earlier_requests(conn):
@@ -248,18 +248,36 @@ async def test_a_take_counts_for_its_target_revision_and_the_earlier_requests(co
     third = await newer(conn, uid, version="3")
     later = datetime.now(UTC) + LATER
 
-    assert (await rows(conn, uid, second, later))["retrieval"].offered_at is None
+    assert (await rows(conn, uid, second, later))["retrieval"].taken_at is None
     await report(conn, later, await take(conn, later), "failed")
-    assert (await rows(conn, uid, first, later))["retrieval"].offered_at is None  # served
-    assert (await rows(conn, uid, second, later))["retrieval"].offered_at == later
+    assert (await rows(conn, uid, first, later))["retrieval"].taken_at is None  # served
+    assert (await rows(conn, uid, second, later))["retrieval"].taken_at == later
     await accept(conn, uid, third)
-    assert (await rows(conn, uid, second, later))["retrieval"].offered_at == later
-    assert (await rows(conn, uid, third, later))["retrieval"].offered_at is None
+    assert (await rows(conn, uid, second, later))["retrieval"].taken_at == later
+    assert (await rows(conn, uid, third, later))["retrieval"].taken_at is None
 
     last = later + LATER
     await take(conn, last)
-    assert (await rows(conn, uid, second, last))["retrieval"].offered_at == last
-    assert (await rows(conn, uid, third, last))["retrieval"].offered_at == last
+    assert (await rows(conn, uid, second, last))["retrieval"].taken_at == last
+    assert (await rows(conn, uid, third, last))["retrieval"].taken_at == last
+
+
+async def test_a_take_of_a_revision_no_other_fact_names_shows_after_a_newer_raise(conn):
+    """The take's own revision decides: v1 served, v2 taken and not answered, v3 accepted and not
+    taken; v2's row shows v2's take, though only the take names v2's revision."""
+    uid, first = await document(conn)
+    await accept(conn, uid, first)
+    now = datetime.now(UTC)
+    await done(conn, now, await take(conn, now))
+    second = await newer(conn, uid)
+    await accept(conn, uid, second)
+    later = datetime.now(UTC) + seconds(1)
+    await take(conn, later)
+    third = await newer(conn, uid, version="3")
+    await accept(conn, uid, third)
+
+    row = (await rows(conn, uid, second, later))["retrieval"]
+    assert (row.state, row.taken_at) == ("waiting", later)
 
 
 async def test_a_silent_offer_taken_again_shows_the_second_take_and_the_stall_until_working(conn):
@@ -272,22 +290,22 @@ async def test_a_silent_offer_taken_again_shows_the_second_take_and_the_stall_un
     await take(conn, now)
     due = now + WAIT
     stalled = (await rows(conn, uid, srv, due))["retrieval"]
-    assert (stalled.state, stalled.stalled_at, stalled.offered_at) == ("waiting", due, now)
+    assert (stalled.state, stalled.stalled_at, stalled.taken_at) == ("waiting", due, now)
 
     again = await take(conn, now + LATER)
     row = (await rows(conn, uid, srv, now + LATER))["retrieval"]
-    assert (row.state, row.stalled_at, row.offered_at) == ("waiting", due, now + LATER)
+    assert (row.state, row.stalled_at, row.taken_at) == ("waiting", due, now + LATER)
     await working(conn, now + LATER, again)
     row = (await rows(conn, uid, srv, now + LATER))["retrieval"]
-    assert (row.stalled_at, row.offered_at) == (None, now + LATER)
+    assert (row.stalled_at, row.taken_at) == (None, now + LATER)
     assert row.details == {"stage": "embed", "progress": PROGRESS.model_dump()}
 
     await handoff_declare.reset(conn, "retrieval", 1, now + LATER + seconds(1))
     reset = (await rows(conn, uid, srv, now + LATER + seconds(1)))["retrieval"]
-    assert reset.offered_at == now + LATER
+    assert reset.taken_at == now + LATER
     await take(conn, now + LATER + seconds(2))
     taken = (await rows(conn, uid, srv, now + LATER + seconds(2)))["retrieval"]
-    assert taken.offered_at == now + LATER + seconds(2)
+    assert taken.taken_at == now + LATER + seconds(2)
 
 
 async def test_a_served_row_and_a_removal_take_show_no_offer_time(conn):
@@ -301,8 +319,8 @@ async def test_a_served_row_and_a_removal_take_show_no_offer_time(conn):
     [answer] = await handoff.confirm(conn, WIKI, [held.token], now)
     assert answer.answer == "write"  # held: a profile drop owes its removal
     found = await rows(conn, uid, srv, now)
-    assert (found["retrieval"].state, found["retrieval"].offered_at) == ("served", None)
-    assert found["wiki"].offered_at == now
+    assert (found["retrieval"].state, found["retrieval"].taken_at) == ("served", None)
+    assert found["wiki"].taken_at == now
 
     await knowledge_profile.set_profile(
         conn, tenant_id="t1", source_id="s1", projections=["retrieval"]
@@ -311,7 +329,7 @@ async def test_a_served_row_and_a_removal_take_show_no_offer_time(conn):
     later = now + LATER
     removal = await take(conn, later, WIKI)
     assert removal.action == "remove"
-    assert (await rows(conn, uid, srv, later))["wiki"].offered_at is None
+    assert (await rows(conn, uid, srv, later))["wiki"].taken_at is None
 
 
 async def test_a_record_of_an_earlier_generation_shows_what_it_showed(conn):

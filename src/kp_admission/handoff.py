@@ -923,7 +923,7 @@ class RowFacts:
     reported_at: datetime | None  # when the platform took that report
     stalled_at: datetime | None  # a waiting row's: the due time its silent offer passed
     details: dict[str, Any] | None  # the last "still working" of a target of R or later
-    offered_at: datetime | None = None  # the last take, when it was of a target of R or later
+    taken_at: datetime | None  # the record's last take, when it was of a target of R or later
 
 
 async def rows(
@@ -992,20 +992,20 @@ async def rows(
 def _row(projection: str, r: Record | None, sequences: dict[str, int], at_least: int) -> RowFacts:
     """§5.5's first row that holds: served, skipped, failed, else waiting."""
     if r is None:
-        return RowFacts(projection, "waiting", None, None, None, None)
+        return RowFacts(projection, "waiting", None, None, None, None, None)
 
     def reaches(crv: str | None) -> bool:  # a revision of R or a later Source Revision
         return crv is not None and sequences.get(crv, 0) >= at_least
 
     if reaches(r["served_canonical_revision_id"]):
-        return RowFacts(projection, "served", None, None, None, None)
+        return RowFacts(projection, "served", None, None, None, None, None)
     working = r["stage"] is not None or r["progress"] is not None
     details = (
         {"stage": r["stage"], "progress": r["progress"]}
         if working and reaches(r["target_canonical_revision_id"])
         else None
     )
-    offered = r["offered_at"] if reaches(r["offered_canonical_revision_id"]) else None
+    taken = r["offered_at"] if reaches(r["offered_canonical_revision_id"]) else None
     acknowledged = r["acknowledged_canonical_revision_id"]
     if (
         r["acknowledged_outcome"] == "skipped"
@@ -1013,8 +1013,8 @@ def _row(projection: str, r: Record | None, sequences: dict[str, int], at_least:
         and reaches(acknowledged)
     ):
         error, at = r["acknowledged_error"], r["acknowledged_at"]
-        return RowFacts(projection, "skipped", error, at, None, details, offered)
+        return RowFacts(projection, "skipped", error, at, None, details, taken)
     if r["last_end"] == "failed" and reaches(r["last_end_canonical_revision_id"]):
         error, at = r["last_error"], r["last_end_at"]
-        return RowFacts(projection, "failed", error, at, None, details, offered)
-    return RowFacts(projection, "waiting", None, None, r["stalled_at"], details, offered)
+        return RowFacts(projection, "failed", error, at, None, details, taken)
+    return RowFacts(projection, "waiting", None, None, r["stalled_at"], details, taken)

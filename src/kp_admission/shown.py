@@ -227,7 +227,7 @@ def _row(f: handoff.RowFacts) -> dict[str, Any]:
     elif f.stalled_at:
         error = _stalled(f.stalled_at)
     return {"projection": f.projection, "state": f.state, "error": error,
-            OFFERED_AT: _iso(f.offered_at), "details": f.details}  # fmt: skip
+            OFFERED_AT: _iso(f.taken_at), "details": f.details}  # fmt: skip
 
 
 def _stalled(deadline: datetime, reason: str = "PROGRESS_STALLED") -> dict[str, Any]:
