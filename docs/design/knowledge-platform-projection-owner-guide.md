@@ -448,7 +448,7 @@ Owed 與 possibly held 是兩個獨立的值：寫入 ack 之後，紀錄不欠�
 | # | 從 | 事件 | 到 | possibly held | 平台回答或顯示 | 規格 |
 |---|---|---|---|---|---|---|
 | a1 | `no record` | 第一次 raise，target 是一個版本：Canonical Acceptance、Knowledge Profile 開始指名這個 projection（rebind 也會，但 pilot 沒有 rebind，§8） | `owed` | false | `take` 開始交出它；Canonical Acceptance 的 `kind` 是 `update`，Knowledge Profile 開始指名這個 projection（新加入的 projection 的補齊）與平台自己開的 request 產生的新版本是 `bulk`；取代一個撤回版本的修訂例外（§7.4 Offers 的 `kind`「one that replaces a withdrawn version's revision is an `update`」） | §7.4 The record「A record is created at its first raise.」 |
-| a2 | `owed` | `take`，紀錄沒有目前的交付、重試間隔已過 | `offered` | 不變 | 一個 offer 與它的 token；寫入等 `wait_s`、移除等 `removal_wait_s` | §7.4 Offers「the owed records that have no current offer and whose retry interval has passed」 |
+| a2 | `owed` | `take`，紀錄沒有目前的交付、重試間隔已過（帶 `removals_only` 時只有移除） | `offered` | 不變 | 一個 offer 與它的 token；寫入等 `wait_s`、移除等 `removal_wait_s` | §7.4 Offers「the owed records that have no current offer and whose retry interval has passed」 |
 | a3 | `offered` | 目前交付的 token 送 `working` | `offered` | 不變 | `taken`；due time 移到現在加上等待時限 | §7.4 Still working「it moves the due time to now plus `wait_s`」 |
 | a4 | `offered` | due time 到了，沒有回報 | `owed` | 不變 | 交付結束，算一次連續失敗；projection 不 serve R 或更新的 Source Revision 時，列顯示 `PROGRESS_STALLED`（§7.2） | §7.4 Silence「An offer whose due time passes with no report ends and counts as a failure in a row」 |
 | a5 | `offered` | 目前交付的 token 送 `failed` | `owed` | 不變 | `taken`；下一次交付不早於 30 秒 × 2^(k−1) | §7.4 Reports「The offer ends and the record keeps the error for its row」 |
@@ -966,7 +966,7 @@ lost），所以連線中斷、`429` 與 `5xx` 由 client 重送；仍被拒的�
 
 | 呼叫 | 用途 | 對應的規格呼叫 |
 |---|---|---|
-| `take(limit)` | 拿現在欠著的文件，最多 `limit` 份；移除先、日常更新次、大量工作最後（C5）。每份是一個 `Work`：`uid`、`resource_id`、`kind`、要寫的 `canonical_revision_id`（移除時是 `None`）。`kind` 是 `removal`、`update`、`redo`（宣告的 Redo）或 `bulk`（Reset 之後重交的寫入、新加入的 projection 的補齊、平台自己開的 request 產生的新版本；取代撤回版本的修訂是 `update`）。一次拿多少由你決定，1 到 1000（§7.4 Offers）；範例的做法是 `per_document.py` 一次 20 份、`per_resource.py` 最多 50 份而且不超過空位（〈歷史長度與同時進行的變更〉）。拿到的每一份都在等：`wait_s` 是「How long an offer of a revision waits for a report before the record is offered again」（§7.4 Identity and registration），移除是 `removal_wait_s`，比較短，而且排在最前面。所以一次拿的份數要在這段時間裡回報得完，或送 `working`；拿你開始得了的，不要拿了再靠 `working` 讓排著的文件不過期（〈歷史長度與同時進行的變更〉）。空的答案表示現在沒有欠的；多久再拉由你決定（§7.4 Offers「The owner pulls again when it wants more」），reference projection 空的答案之後停 1 秒；有欠的工作而 15 分鐘沒有 `take` 時，平台發警示；`per_resource.py` 在空位全滿與接續前等變更結束時不拉 | `take`：`POST /handoff/v1/offers` |
+| `take(limit)` | 拿現在欠著的文件，最多 `limit` 份；移除先、日常更新次、大量工作最後（C5）。每份是一個 `Work`：`uid`、`resource_id`、`kind`、要寫的 `canonical_revision_id`（移除時是 `None`）。`kind` 是 `removal`、`update`、`redo`（宣告的 Redo）或 `bulk`（Reset 之後重交的寫入、新加入的 projection 的補齊、平台自己開的 request 產生的新版本；取代撤回版本的修訂是 `update`）。一次拿多少由你決定，1 到 1000（§7.4 Offers）；範例的做法是 `per_document.py` 一次 20 份、`per_resource.py` 最多 50 份而且不超過空位（〈歷史長度與同時進行的變更〉）。拿到的每一份都在等：`wait_s` 是「How long an offer of a revision waits for a report before the record is offered again」（§7.4 Identity and registration），移除是 `removal_wait_s`，比較短，而且排在最前面。所以一次拿的份數要在這段時間裡回報得完，或送 `working`；拿你開始得了的，不要拿了再靠 `working` 讓排著的文件不過期（〈歷史長度與同時進行的變更〉）。空的答案表示現在沒有欠的；多久再拉由你決定（§7.4 Offers「The owner pulls again when it wants more」），reference projection 空的答案之後停 1 秒；有欠的工作而 15 分鐘沒有 `take` 時，平台發警示，只拿移除的 `take` 也算一次 `take`。`take(limit, removals_only=True)` 只拿移除，順序與上限相同，讓手上的工作已經滿了的 owner 照樣拿到移除（#476）；比這個選項舊的 api 回 `400` `INVALID_ARGUMENT`，SDK 丟 `PlatformError`。兩個範例在等的時候只拿移除：`per_resource.py` 在空位全滿與接續前、`per_document.py` 在一輪進行中，每 `removal_poll` 秒一次（〈歷史長度與同時進行的變更〉） | `take`：`POST /handoff/v1/offers` |
 | `content()`、`artifact()` | 讀那一版的 Canonical content 與產物，用的是規格 §5.9 的兩個讀取 | `GET /read/v1/documents/...` |
 | `document_fields(uid)` | 讀文件現在的 `title`、`source_url` 與 Source Metadata，回傳 `DocumentFields`，Source 沒給的是 `None`，Source 清掉的 `metadata` 是 `{}`；`metadata` 是規格 §6.5 的儲存形式。`DocumentFields` 的 `repr`、`str` 與 f-string 不印出值，但 `dataclasses.asdict()`、`vars()` 與讀欄位都拿得到值：這個型別擋不住呼叫端把欄位寫進 log，也擋不住 Temporal 的 data converter：當作參數或回傳值傳出去，三個值照樣進 history。`Work` 不帶它們，只改它們的變更也不交付（a22），所以在寫入那份文件的 activity 裡讀（下面〈workflow 只傳識別，資料在 activity 裡讀〉）。文件已刪除時丟 `PlatformError` `410` `DOCUMENT_DELETED`，不存在時 `404` `DOCUMENT_NOT_FOUND` | `GET /read/v1/documents/{document_uid}` |
 | `confirm(works)` | **每次**寫入自己的儲存之前問平台，移除也一樣，儲存已經有那一版時也一樣。逐份回一個 `Confirmation`：`answer` 是 `Answer.WRITE`（現在寫）、`Answer.DONE`（已經 ack，丟掉工作，不回報）或 `Answer.DISCARD`（丟掉工作，不回報；還欠著的話平台會再交）；`time_left()` 是寫入還剩幾秒，一律在寫入時讀，見下面〈寫入的期限〉。平台回答時已經沒有時間的 `write` 回成 `DISCARD`；`WRITE` 到寫入時仍可能沒有時間 | `confirm`：`POST /handoff/v1/confirmations` |
@@ -1295,25 +1295,33 @@ it's time.」（[Temporal：Continue-As-New，Python SDK](https://docs.temporal.
 your Workflow's Continue-as-New behavior faster in automated tests.」），範例在正式執行時也用它，讓 run 在預設的
 server 上有已知的長度。`events` 預設 4,000，早於 Server 1.32.0 的 `limit.historyCount.suggestContinueAsNew`
 預設的 4,096 個事件（這個門檻與 `limit.historySize.suggestContinueAsNew` 的 4 MiB 只寫在 server 的原始碼
-`common/dynamicconfig/constants.go`，沒有寫在文件裡）。下表 98 個接續點，計數都已成立（其中 2 個 Temporal
-的建議在同一個 task 也成立；量測檢查這一點），那時 history 最多 2,588,238 bytes（2.5 MiB；`in_flight` 500 時
-2,672,755 bytes）；server 調成更早建議、或 history 先到 4 MiB 時，是 Temporal 的建議決定。
+`common/dynamicconfig/constants.go`，沒有寫在文件裡）。下表 102 個接續點，都是計數成立（Temporal
+的建議在同一個 task 也成立時，量測檢查它是不是為了事件數；這次沒有），那時 history 最多 2,542,297 bytes（2.4 MiB；
+`in_flight` 500 時 2,716,112 bytes）；server 調成更早建議、或 history 先到 4 MiB 時，是 Temporal 的建議決定。
 
-**`per_resource.py`：同時進行的變更最多 `in_flight`。** `WikiRun.in_flight`（預設 100）是同時進行的變更（一次
-生成或一個移除）的上限：一個變更從建立算起，排在同一個 Resource 前一個變更後面等的時間也算，到它的 `give_up`
-結束為止。每個變更同時只有一個 pending 的 activity，迴圈只在有空位時拉，所以連 `take` 在內，pending 的
-activity 不超過 `in_flight`（下表的高峰就是它）。到上限時不拉；有空位時拉，一次最多拉空位那麼多份（最多
-50 份）。`take` 先交移除，拿到的移除立刻開始（排在它的 Resource 正在跑的生成之後），所以欠著的移除在一個
-空位出來時就拿到。剩下的空位給湊滿或等滿 window 的批（最舊的先），再給下一段的提早開始。
-100 而不是 500：500 時接續前要等的變更多五倍，最長的 run 7,073 個事件（100 時 4,826）。Server 在一個
+**`per_resource.py`：同時進行的變更，完整的 `take` 開始的最多 `in_flight`，只拿移除的最多 `removals_in_flight`。** `WikiRun.in_flight`（預設 100）是完整的 `take` 開始的
+變更（一次生成或一個移除）同時進行的上限：一個變更從建立算起，排在同一個 Resource 前一個變更後面等的時間也算，
+到它的 `give_up` 結束為止。完整的 `take` 只在有空位時拉，一次最多拉空位那麼多份（最多 50 份）。`take` 先交
+移除，拿到的移除立刻開始（排在它的 Resource 正在跑的變更之後）。剩下的空位給湊滿或等滿 window 的批（最舊的先），
+再給下一段的提早開始。到上限時不做完整的 `take`，改成每 `WikiRun.removal_poll` 秒（預設 60）只拿移除
+（`take_removals` 這個 activity），同時最多 `WikiRun.removals_in_flight`（預設 10）個，不佔 `in_flight`；拿到的
+移除一樣立刻開始，也把湊批中的同一份拿掉。所以欠著的移除在一個空位出來、或下一次只拿移除時就拿到，最多多等
+`removal_poll`。只拿移除的 `take` 每次最多 `removal_poll` 秒，掛住的呼叫只拖住一次：到時 Temporal 在 worker 上 cancel 那個 activity（不需要 heartbeat；量到的是時限後約 5 秒），SDK 的重送也跟著停；已經送出的那一次仍可能在平台上拿到交付，沒有人拿著，每一份到 `removal_wait_s` 結束、算一次失敗，重試間隔過後再交。只拿移除的 `take` 拿到、排在
+它的 Resource 正在跑的變更後面的移除，排著時也佔一個 `removals_in_flight`：全被佔住時不做只拿移除的 `take`，其他
+Resource 的移除照以前等空位（範例在這裡有一個 `shortcut:` 註解）。每個變更同時只有一個 pending 的 activity，兩種
+`take` 都只在各自有空位時拉，另外排著的移除共用一個送 `working` 的 activity（下一段的 `still_removing`），它還在
+pending 時一個排著的移除可能已開始自己的 activity，所以連 `take` 在內，pending 的 activity 不超過
+`in_flight + removals_in_flight + 1`（下表的高峰）。調高 `removals_in_flight` 每多一個就多一個可能 pending 的
+activity；調低 `removal_poll`，一段停頓用掉的事件變多，兩倍 `events` 的停止來得早。
+100 而不是 500：500 時接續前要等的變更多五倍，最長的 run 6,198 個事件（100 時 4,875）。Server 在一個
 workflow task 進行中緩衝的事件超過 `history.maximumBufferedEventsBatch`（預設 100，Server 1.32.0 的原始碼）時，
 以 `FORCE_CLOSE_COMMAND` 結束那個 task，task 重試；原型在 500 時、5,000 份等著的文件同時觸發的負載出現過
 forced close，100 時的量測沒有（README 的原型清單）。代價是吞吐量：每秒最多 `in_flight` 除以一個變更的秒數
-（下表 5,000 份失敗的負載，100 時 180 秒，500 時 49 秒）。
+（下表 5,000 份失敗的負載，100 時 177 秒，500 時 48 秒）。
 
 **拿你開始得了的。** 拿了一大批、再對排著的文件送 `working` 保持交付不過期，會把停滯藏起來，一份交付過 24 小時
-平台就告警（§7.4 Still working）；而且不拉的時候，欠著的移除也不會交給你。範例的做法就是上面的上限、按空位拉，
-和下一段的 `max_waiting`。
+平台就告警（§7.4 Still working）。滿載時改用只拿移除的 `take`，欠著的移除照樣交給你，不必多拿寫入。範例的做法
+就是上面的上限、按空位拉、滿載時只拿移除，和下一段的 `max_waiting`。
 
 **`max_waiting`：等著湊批的文件最多 500 份。** 拿到、還在湊批的文件跟著 continue-as-new 帶到下一個 run，是
 workflow 的輸入。到 `WikiRun.max_waiting`（預設 500）份時，最舊的幾個 Resource 的批不等湊滿或 window 就開始，迴圈
@@ -1338,45 +1346,79 @@ KiB），BMP 以外的字 1,398,341 bytes（1.33 MiB）
 key 長而且不是 ASCII 的團隊把 `max_waiting` 調低。這個 400 用的是今天 221 個字元的 token；規格允許 token 最長
 512 個字元（§7.4 Offers），到那麼長時每份多約 290 bytes。
 
-**接續之前：等正在進行的變更結束。** 決定接續之後，迴圈不再開始、也不再拉，等正在進行的變更都結束才
-continue-as-new，下一個 run 只帶著湊批中的文件（識別與排隊的時刻）。這段時間看最慢的那個變更：儲存照常回應時是
+**接續之前：等正在進行的變更結束。** 決定接續之後，迴圈不再開始生成，也不再做完整的 `take`，等正在進行的變更
+都結束才 continue-as-new，下一個 run 只帶著湊批中的文件（識別與排隊的時刻）。這段時間看最慢的那個變更：儲存照常回應時是
 幾秒（下表「兩次拉之間最長」包含這段等待）；儲存掛住時，一個變更最長是三次嘗試、每次 `step`（範例 1800 秒），
 加上嘗試之間的間隔，再加上 `give_up` 自己最多三次 `step`，排在同一個 Resource 前一個變更後面的還要加上前一個。
-這段時間到的移除要等：Source 的刪除請求從刪除被記下起 10 分鐘還沒完成就顯示 `DELETION_STALLED`（§5.5），平台的
-gauge 也在同一條件告警。`step` 不能任意縮短：它要長過兩次生成加上 write window（〈寫入的期限〉）。所以生成要
-10 分鐘以上的 owner，移除在這段等待中到達、而最慢的那個變更還要 10 分鐘以上才結束時，Source 可能會看到
-`DELETION_STALLED`；調低 `in_flight` 或縮短 `step` 只縮短這段等待的尾巴。空位全滿時也一樣不拉：一個移除要等到有空位。有欠的工作而 15 分鐘沒有 `take` 時，平台發
-`take` 的警示（上面 `take` 那一列）。
+生成還在跑的時候，迴圈每 `removal_poll` 秒只拿移除、立刻開始，和空位全滿時一樣，所以這段時間到的移除最多多等
+`removal_poll`。兩段停頓（空位全滿、接續之前）裡仍然要等的有五種，每一種等到刪除被記下起 10 分鐘還沒完成時，
+Source 的刪除請求就顯示 `DELETION_STALLED`（§5.5），平台的 gauge 也在同一條件告警：
+- 排在同一個 Resource 正在跑的變更後面的移除：等那個變更結束（F2，〈以 Resource 為單位、湊批後生成多頁〉）。
+- history 到 `events` 的兩倍（8,000 個事件）之後才欠的移除：兩段停頓都一樣，只拿移除的 `take` 停，迴圈只等，
+  所以不論停頓多長，history 都有上限；這份移除等停頓結束（最慢的那個變更結束，或一個空位出來）。
+- 一次欠的移除比 `removals_in_flight` 多：每 `removal_poll` 秒最多拿 `removals_in_flight` 份，其餘的等下一次或
+  空位（下表一次刪 200 份，最後一份 90.2 秒）。
+- `removals_in_flight` 全被排著的移除佔住（上一段）：不做只拿移除的 `take`，其他 Resource 的移除等空位。
+- 對著比 #476 舊的 api：只拿移除的 `take` 得到 `400`，移除照以前等空位或接續。
+
+第一種與第二種要等最慢的那個變更。`step` 不能任意縮短：它要長過兩次生成加上 write window（〈寫入的期限〉）。
+所以生成要 10 分鐘以上的 owner，這些移除在最慢的那個變更還要 10 分鐘以上才結束時，Source 可能會看到
+`DELETION_STALLED`；調低 `in_flight` 或縮短 `step` 只縮短這段等待的尾巴。排著的移除每 `removal_poll` 秒送一次
+`working`（`still_removing` 這個 activity，一次送全部排著的），讓它的交付不過期、不被再交一次而拿兩次，也不算
+失敗；每次呼叫最多 `removal_poll` 秒，所以 `removal_poll` 加上一次呼叫要小於登記的 `removal_wait_s`
+（〈上線須知〉第 2 點），一次呼叫超過 `removal_wait_s - removal_poll` 時交付可能過期。history 到兩倍 `events`
+之後也不送：之後交付過期算一次失敗，但這個 run 仍用手上的 token 做完這份移除（`seq` 與 generation 不變時，先前
+持有者的 token 仍然有效，§7.4 Offers）；這個 run 沒做完時，才由下一個 run 再拿。只拿移除的 `take` 也算
+`take`：還在只拿移除時，這兩段等待不會觸發 15 分鐘沒有 `take` 的警示（上面 `take` 那一列），`silent` 也不成立；
+寫入欠著多久看 `kp_handoff_oldest_owed_seconds`，它的告警規則是 #78 的。只拿移除的 `take` 也不讀寫入的紀錄，
+所以只拿移除時，寫入的交付過期不算進 `kp_handoff_offers_expired_total`，等下一次完整的 `take`（或對那份紀錄的回報）才算。history 到
+兩倍 `events` 之後不再拿，對著比 #476 舊的 api 時只拿移除的 `take` 得到 `400`、不算一次 `take`：這兩種情形，
+等待超過 15 分鐘時照以前發警示。
 這段等待多久來一次：一個 run 到 `events` 個事件就接續，所以看一個變更用掉多少事件。下表一個 run 做了約 300 到
 1,000 個變更：全部成功時約 1,000，全部失敗時約 500（每個變更多了重試與 `give_up`）；變更結束的時刻各不相同時，
-按空位拉大約每個變更一次 `take`，`removal_staggered_120` 的 300 份做了 298 次 `take`，第一個 run 約 300 個變更就
+按空位拉大約每個變更一次 `take`，`removal_staggered_120` 的 300 份做了 270 次完整的 `take` 與 1 次只拿移除的，第一個 run 約 300 個變更就
 接續。所以這段等待大約每 300 到 1,000 個變更來一次。
 
 **`wait_s` 與上限。** 排在上限後面、在湊批、或在接續前的等待中的更新，`wait_s` 照樣在算：慢的 projection 登記
 的 `wait_s` 要涵蓋 `window`、等空位與接續前的等待，加上生成的時間，涵蓋不了就送 `working`。
 
-**`per_document.py`。** 同樣的接續規則與預設。一輪等它的寫入都結束才拉下一輪，同時 pending 的 activity 最多一輪
-的 20 份（量到 20），不需要上限，也沒有接續前的等待。
+**`per_document.py`。** 同樣的接續規則與預設。一輪等它的寫入都結束才做下一次完整的 `take`。一輪進行中，每
+`IndexRun.removal_poll` 秒（預設 60）只拿移除，同時最多 `IndexRun.removals_in_flight`（預設 20）個，立刻開始，
+這一輪也等它們結束；移除不需要排序（寫入在 `confirm` 被擋下，移除等寫入的 window）。所以同時 pending 的
+activity 最多 `TAKE + removals_in_flight`（40），連 `take` 在內（量到 20：fake 的移除只要幾毫秒）。只拿移除的
+`take` 每次最多 `removal_poll` 秒，被切掉的呼叫和 `per_resource.py` 一樣（上面）；run 被 cancel 時，這一輪的 activity 一起 cancel。沒有接續前的等待：接續只發生在兩輪之間。
 
 **量到的。** Temporal CLI 1.9.1 的 dev server（Server 1.32.0，預設值），temporalio 1.34.0，
-[`docs/validation/465/measure.py`](../validation/465/measure.py)，數字在同一個資料夾的 `evidence.json`，每一欄的
-定義與原型的數字在同一個資料夾的 [README](../validation/465/README.md)。平台是 SDK 的 `FakePlatform`，時鐘不動：交付不會過期、不會再交，所以「中途的移除」
-只算 workflow 與儲存的時間，不含平台的等待時限與失敗間隔。每個 run 都用 `Replayer` 重播過，都一致；失敗的
-workflow task：沒有。「中途的移除」是在 run 進行中刪掉一份之前寫好的文件，從刪除到移除完成的秒數；「—」表示
-沒有這一項（沒有接續、或沒有刪除）。
+[`docs/validation/476/measure.py`](../validation/476/measure.py)（#465 的量測加上 #476 的四個負載），數字在同一個
+資料夾的 `evidence.json`，#476 之前的數字與每一欄的定義在同一個資料夾的 [README](../validation/476/README.md)，
+原型的數字在 [#465 的 README](../validation/465/README.md)。平台是 SDK 的 `FakePlatform`，時鐘不動：交付不會過期、
+不會再交，所以「中途的移除」只算 workflow 與儲存的時間，不含平台的等待時限與失敗間隔。每個 run 都用 `Replayer`
+重播過，都一致；失敗的 workflow task：沒有。「中途的移除」是在 run 進行中刪掉一份之前寫好的文件，從刪除到移除
+完成的秒數，箭頭前是 #476 之前（只拿移除之前）；「—」表示沒有這一項（沒有接續、或沒有刪除）。「兩次拉之間
+最長」兩種 `take` 都算。
 
 | 負載 | 時間 | run 數 | 最長的 run（事件） | 兩次拉之間最長 | 接續帶過去的最多 | pending 高峰 | 每次生成的文件數（最少/中位/最多） | 中途的移除 |
 |---|---|---|---|---|---|---|---|---|
-| `per_resource`，5,000 份各屬一個 Resource，全部失敗 | 180 秒 | 10 | 4,826 | 3.2 秒 | 142 bytes | 100 | 1/1/1 | — |
-| 同上，10,000 份 | 359 秒 | 20 | 4,865 | 3.2 秒 | 142 bytes | 100 | 1/1/1 | — |
-| 同上 5,000 份全部失敗，`in_flight` 500 | 49 秒 | 7 | 7,073 | 3.6 秒 | 142 bytes | 500 | 1/1/1 | — |
-| `per_resource`，5,000 份各屬一個 Resource，`size` 100、`window` 2 秒 | 15 秒 | 5 | 4,295 | 1.2 秒 | 224,192 bytes | 43 | 1/1/1 | — |
-| `per_document`，800 份全部失敗 | 122 秒 | 2 | 4,043 | 3.1 秒 | 57 bytes | 20 | — | — |
-| `per_resource`，20,000 份分屬 1,000 個 Resource，`size` 20、`window` 600 秒，全部失敗 | 1,305 秒 | 40 | 4,877 | 3.3 秒 | 224,185 bytes | 100 | 1/1/1 | 2.4 秒 |
-| 同上，全部成功 | 645 秒 | 20 | 4,394 | 1.1 秒 | 224,193 bytes | 69 | 1/1/1 | 0.4 秒 |
-| `per_resource`，400 份各屬一個 Resource，儲存每次寫入 5 秒 | 21 秒 | 1 | 1,654 | 5.0 秒 | — | 100 | 1/1/1 | 2.2 秒 |
-| 同上 300 份，每次 120 秒 | 361 秒 | 1 | 1,186 | 120.0 秒 | — | 100 | 1/1/1 | 90.2 秒 |
-| 同上 300 份，每次 60 到 120 秒不等 | 334 秒 | 2 | 4,057 | 60.4 秒 | 142 bytes | 100 | 1/1/1 | 0.2 秒 |
+| `per_resource`，5,000 份各屬一個 Resource，全部失敗 | 177 秒 | 10 | 4,838 | 3.2 秒 | 186 bytes | 100 | 1/1/1 | — |
+| 同上，10,000 份 | 354 秒 | 20 | 4,841 | 3.5 秒 | 186 bytes | 100 | 1/1/1 | — |
+| 同上 5,000 份全部失敗，`in_flight` 500 | 48 秒 | 7 | 6,198 | 3.4 秒 | 186 bytes | 500 | 1/1/1 | — |
+| `per_resource`，5,000 份各屬一個 Resource，`size` 100、`window` 2 秒 | 15 秒 | 5 | 4,315 | 1.1 秒 | 224,208 bytes | 81 | 1/1/1 | — |
+| `per_document`，800 份全部失敗 | 122 秒 | 2 | 4,063 | 3.1 秒 | 101 bytes | 20 | — | — |
+| `per_resource`，20,000 份分屬 1,000 個 Resource，`size` 20、`window` 600 秒，全部失敗 | 1,304 秒 | 41 | 4,875 | 3.4 秒 | 224,230 bytes | 100 | 1/1/1 | 2.4 → 0.6 秒 |
+| 同上，全部成功 | 648 秒 | 21 | 4,384 | 1.1 秒 | 224,237 bytes | 82 | 1/1/1 | 0.4 → 0.6 秒 |
+| `per_resource`，400 份各屬一個 Resource，儲存每次寫入 5 秒 | 21 秒 | 1 | 1,671 | 5.0 秒 | — | 100 | 1/1/1 | 2.2 → 2.2 秒 |
+| 同上 300 份，每次 120 秒（空位全滿時刪除） | 361 秒 | 1 | 1,191 | 60.0 秒 | — | 100 | 1/1/1 | 90.1 → 30.1 秒 |
+| 同上 300 份，每次 60 到 120 秒不等 | 334 秒 | 2 | 4,173 | 60.1 秒 | 186 bytes | 100 | 1/1/1 | 0.2 → 0.2 秒 |
+| `per_resource`，100 份、每次 120 秒、`in_flight` 200、`events` 100（接續前的等待中刪除） | 120 秒 | 2 | 383 | 61.1 秒 | 185 bytes | 100 | 1/1/1 | 90.2 → 31.1 秒 |
+| 同上、每次 300 秒、`events` 70（history 到兩倍 `events` 之後刪除） | 301 秒 | 2 | 407 | 179.0 秒 | 184 bytes | 100 | 1/1/1 | 150.3 → 150.2 秒 |
+| `per_document`，40 份，`Index.put` 每次 120 秒（一輪進行中刪除） | 240 秒 | 1 | 231 | 60.0 秒 | — | 20 | — | 90.2 → 30.1 秒 |
+| `per_resource`，300 份每次 120 秒，空位全滿時一次刪 200 份 | 361 秒 | 1 | 1,825 | 60.0 秒 | — | 100 | 1/1/1 | 最後一份 90.4 → 90.2 秒 |
+
+最後兩列：history 到兩倍 `events` 之後，只拿移除的 `take` 停了 179 秒，那時刪除的移除和以前一樣等生成結束，run
+照樣接續；一次刪 200 份時，只拿移除的速度是每 `removal_poll` 秒 `removals_in_flight` 份（預設每分鐘 10 份），其餘的
+照以前等空位，所以最後一份沒有變快。刪除常常整批來、空位又常常全滿的團隊，調高 `removals_in_flight`。pending
+高峰沒有超過 `in_flight`：fake 的儲存移除只要幾毫秒，每半秒的取樣沒碰上；`in_flight + removals_in_flight + 1` 這個上限
+由範例的測試驗（README）。
 
 **照抄過範例的團隊。** 輸入的型別變了：`rounds` 換成 `events`，`WikiRun` 多了 `in_flight` 與 `max_waiting`，
 `take` 這個 activity 收空位的數量。舊的 execution 的輸入 `{"rounds": 500, …}` 在新程式上解得開，`rounds` 被無聲
@@ -1389,6 +1431,12 @@ with no report ends and counts as a failure in a row」，§7.4 Silence），所
 `take` 的警示，超過 10 分鐘時，這段時間裡被刪除的文件可能顯示 `DELETION_STALLED`（§5.5）。另一個做法是把新迴圈放在 `workflow.patched` 後面，條件有兩個：
 輸入型別保留 `rounds`，`take` 的參數有預設值，直到舊的 history 都不在了。不論哪一種，部署之前都用 `Replayer`
 重播自己的 history。
+
+#476 又改了一次：`WikiRun` 與 `IndexRun` 各多了 `removals_in_flight` 與 `removal_poll`，兩個範例多了 activity
+`take_removals`，`per_resource.py` 多了 `still_removing`，worker 要登記它們（`activities()`）。新欄位都有預設值，
+舊的輸入照樣解得開；但迴圈多了計時器與 activity，舊的 history 在新程式上重播不一致，所以同樣二選一：結束舊的
+execution 再啟動新的，或把新的等待放在 `workflow.patched` 後面。`take_removals` 只試一次、失敗當作沒拿到，所以
+新的 worker 先於平台的 #476 上線也能跑：只拿移除的 `take` 得到 `400`，移除照以前的方式等（規格 §13）。
 
 **量自己的 run。** `fetch_history` 一個 run 一個 run 地讀：一個 run 的最後一個事件是
 `workflow_execution_continued_as_new_event_attributes` 時，它的 `new_execution_run_id` 是下一個 run。pending 的
@@ -1403,7 +1451,8 @@ workflow task 都被 forced close，第四次的 task 帶著建議成立的 star
 寫法和 Temporal 的範例不同。重現不出來：在建議成立的那個 task 上故意 forced close、worker 同時被拖慢，6 次、24 個
 run、87 次 forced close（7 次正落在建議成立的 task 上），沒有一次不一致；同樣的負載重跑 7 次、44 次 forced close
 也沒有（README 的原型清單）。還可能發生的條件：一個 workflow task 被 forced close，而它讀到的值（建議，或跨過
-`events` 的長度）在那時改變。上限讓這個條件少見：pending 的 activity 不超過 `in_flight`，下表沒有 forced
+`events` 的長度；#476 起也有跨過兩倍 `events` 的長度，兩段停頓與排著的移除的 `working` 都讀它）在那時改變。上限
+讓這個條件少見：pending 的 activity 不超過 `in_flight + removals_in_flight + 1`，下表沒有 forced
 close；100 個變更在同一刻結束時（每次寫入一樣久）仍可能有一次，原型量到過一次，task 重試，沒有不一致（README
 的原型清單）。
 發生時看得到的是：workflow task 一再失敗，原因 `NON_DETERMINISTIC_ERROR`（`TMPRL1100`），run 不再 `take`，15 分鐘
@@ -1472,8 +1521,9 @@ r1 移到 r2，r1 已放行的寫入晚於 r2 的寫入落地，就蓋掉 r2 的
 
 [`examples/per_resource.py`](../../examples/per_resource.py)：workflow 把同一個 Resource 的文件留著，滿
 `Batching.size` 份或第一份等滿 `Batching.window` 秒就生成。移除不等湊批，也把排隊中的同一份拿掉，
-但排在那個 Resource 正在跑的生成之後。同時進行的變更最多 `in_flight`，湊批中的文件最多 `max_waiting`，到時
-最舊的批提早開始（〈歷史長度與同時進行的變更〉）。
+但排在那個 Resource 正在跑的生成之後，排著時每 `removal_poll` 秒送 `working`。同時進行的變更最多 `in_flight`；
+空位全滿與接續之前，每 `removal_poll` 秒只拿移除，最多 `removals_in_flight` 個，不佔 `in_flight`。湊批中的文件
+最多 `max_waiting`，到時最舊的批提早開始（〈歷史長度與同時進行的變更〉）。
 
 ```python
         pages = await run_in_thread(lambda: render(before | new))  # all costly before confirm
@@ -1601,7 +1651,7 @@ def platform(clock: Clock) -> FakePlatform:
 
 | SDK / `FakePlatform` | 規格 | 不一致 |
 |---|---|---|
-| `Handoff.take(limit=1)` | `take`，`POST /handoff/v1/offers`，body `{"limit"}`，1 到 1000 | SDK 有預設值 1；`limit` 超過 1000 時 client 只要 1000 份，小於 1 時回空的、不送請求 |
+| `Handoff.take(limit=1, *, removals_only=False)` | `take`，`POST /handoff/v1/offers`，body `{"limit", "removals_only"}`，`limit` 1 到 1000 | SDK 有預設值 1；`limit` 超過 1000 時 client 只要 1000 份，小於 1 時回空的、不送請求；`removals_only` 只在 `True` 時送（比 #476 舊的 api 對帶這個欄位的 body 回 `400`，`false` 也一樣） |
 | `Work` | 一個 offer（§7.4 Offers 的欄位表） | 無 |
 | `Work.uid` | `document_uid` | 名稱不同 |
 | `Work.resource_id` | `resource_id` | 無 |
@@ -1648,6 +1698,7 @@ def platform(clock: Clock) -> FakePlatform:
 | 8 | 空的 `uid` 或帶 `/` 的 `uid`：`document_fields()` 丟 `PlatformError(404, "DOCUMENT_NOT_FOUND")` | 多半對不上路由，api 回 `404`、沒有 reason（`UNKNOWN`）；形如 `x/revisions/y` 的會走到內容讀取 |
 | 9 | `delete()` 之後對同一個 `uid` 再 `publish()`，三個值從空的開始，讀取又回 `200` | Source 刪除之後再宣告同一個 `document_id`，文件得到新的 `document_uid`；舊的 `document_uid` 一直回 `410` |
 | 10 | `document_fields()` 只回 `200`、`404`、`410` | 資料庫不回答時 `503` `UNAVAILABLE`；文件已經 finalize、還沒有被接受的版本時，這個讀取回 `200`（內容讀取在這時回 `404` `REVISION_NOT_FOUND`） |
+| 11 | `take(removals_only=True)` 一定照做 | 比 #476 舊的 api 對帶 `removals_only` 的 body 回 `400` `INVALID_ARGUMENT`（規格 §13）；在 fake 上驗這條路，用一個子類別在 `removals_only` 時丟 `PlatformError(400, "INVALID_ARGUMENT", ...)`，如範例測試的 `Takes(old=True)` |
 
 ### 現況：今天能跑什麼，什麼在等哪張票
 
@@ -1659,7 +1710,7 @@ def platform(clock: Clock) -> FakePlatform:
 - **readiness** 跟著 ack：一個 projection serve 的是它最後一個寫入 `done` 的版本（§7.1，e2 的 x2）。值是
   §7.1 的新值（#333、#334，2026-12-08）。
 - 刪除記下 10 分鐘還沒判完成時，`kp_admission_deletions_unenforced{reason}` 把它算在一個原因下，依序取第一個
-  成立的：`silent`（擋住它的某個 projection 15 分鐘沒有呼叫 `take`，從沒拉過的也算；gauge 只有 `reason`，是哪一個看 `enforce` 的 log 裡的 `held_by`）、`reset`（擋住它的紀錄在 Reset
+  成立的：`silent`（擋住它的某個 projection 15 分鐘沒有呼叫 `take`，只拿移除的 `take` 也算呼叫，從沒拉過的也算；gauge 只有 `reason`，是哪一個看 `enforce` 的 log 裡的 `held_by`）、`reset`（擋住它的紀錄在 Reset
   之後還沒重新 ack 移除）、`held`（其他：一筆紀錄 possibly held，例如移除還在等交付、重試或 write window）
   （§8「A deletion counts once, under the first that holds: `silent`, then `reset`, then `held`.」）。
 
@@ -1750,7 +1801,9 @@ def platform(clock: Clock) -> FakePlatform:
   `wait_s`，送 `working`：總延長沒有上限，一份交付超過 24 小時平台告警（§7.4 Still working）。
 - **`removal_wait_s`**：移除也是先 `confirm` 再動儲存（§7.4 Confirmations「Before every write to its own store,
   a removal included」），清掉副本的工作在 write window 裡做（下一項）。所以 `removal_wait_s` 量的是從 `take`
-  到那份移除的 `confirm` 最長多久（排隊、和寫入一起湊批）。刪除的清理目標是從刪除被記下起 10 分鐘，之後
+  到那份移除的 `confirm` 最長多久（排隊、和寫入一起湊批）。範例的移除排在同一個 Resource 正在跑的生成後面時，每
+  `removal_poll` 秒（60）送一次 `working`、每次呼叫最多 `removal_poll` 秒，所以 `removal_poll` 加上一次呼叫要小於
+`removal_wait_s`（〈歷史長度與同時進行的變更〉）。刪除的清理目標是從刪除被記下起 10 分鐘，之後
   Source 的 `delete` request 帶 `DELETION_STALLED`，平台告警（§5.5、§8）。太大：一份移除的交付在 `confirm`
   之前遺失時，要等 `removal_wait_s` 再加重試間隔（第一次 30 秒）才再交；例如 600 秒加 30 秒，單是這一段就超過
   10 分鐘（推算）。太小：還沒 `confirm` 就逾期，算一次失敗、再交；前一個持有者先 `confirm` 的話仍然能做完移除
@@ -1845,7 +1898,7 @@ write」）。
 | 3 | `document_fields()` 讀一個不存在的 `document_uid`，得到 `PlatformError` `404` `DOCUMENT_NOT_FOUND`，不是 `401` | 驗證 `KP_AUTHZ_PEP_CREDENTIALS`：沒登記的憑證在找文件之前就得到 `401`（程式） |
 | 4 | 儲存是空的；已經有 handoff 之前的內容（包括換名稱之前的儲存）就先清空 | 紀錄從「從沒持有」開始，平台不會為那些文件交出移除，刪除也不等它們。這是平台今天的做法（reference projection 在它的切換時這樣做，規格 §13） |
 | 5 | 量過第 2 點的數字：處理可能超過 `wait_s` 時，`working` 送得比 `wait_s` 密；一次寫入與一次移除對儲存的工作都放得進 `write_window_s`；activity 的逾時涵蓋 `write_window_s` | 第 2 點；〈寫入的期限〉 |
-| 6 | 拉取的迴圈已經在跑，才請平台把你加進 Knowledge Profile，並事先和那個 Source 的 owner 說好 | 上一段；加進去之後有欠的工作而 15 分鐘沒有 `take`，平台告警（§7.4 Silence） |
+| 6 | 拉取的迴圈已經在跑，才請平台把你加進 Knowledge Profile，並事先和那個 Source 的 owner 說好 | 上一段；加進去之後有欠的工作而 15 分鐘沒有 `take`（只拿移除的也算），平台告警（§7.4 Silence） |
 | 7 | 用 `FakePlatform` 跑過自己的 workflow；上表右欄的項目在真的實例上再驗 | 上表 |
 
 **7. SDK 的安裝。** 照〈SDK 是什麼〉：在 repo 根目錄 `uv build --wheel sdk`，再 `pip install

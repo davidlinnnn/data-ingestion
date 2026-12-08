@@ -21,6 +21,8 @@ Metrics, counted after the call's commit:
   discard, done.
 - `kp_handoff_reports_total` (count) by `projection`, `outcome` (done, skipped, failed) and
   `result` (taken, ignored, refused).
+- `kp_handoff_takes_total` (count) by `projection` and `removals_only` (true, false): each `take`
+  call, an empty one included (#476).
 - `kp_handoff_offers_expired_total` (count) by `projection`: offers silent past their due time,
   counted by the handoff call (a take or a call on the record) that stores the expiry, not at
   the due time. A raise or a redo that stores one counts none: it runs in its caller's
@@ -56,6 +58,7 @@ answers_given = Counter("kp_handoff_answers", "handoff confirmations", ["project
 reports_received = Counter(
     "kp_handoff_reports", "handoff reports", ["projection", "outcome", "result"]
 )
+takes_made = Counter("kp_handoff_takes", "handoff take calls", ["projection", "removals_only"])
 offers_expired = Counter(
     "kp_handoff_offers_expired", "handoff offers silent past their due time", ["projection"]
 )
@@ -497,12 +500,14 @@ async def _save_changed(
 
 # The owed records of the current generation with no current offer whose retry time and write
 # window have passed, in offer order (C5): removals, day-to-day changes, then bulk work, each
-# owed longest first. handoff_record_owed reads only the owed records.
+# owed longest first; with `removals_only`, the removals alone (#476), told by the target as the
+# offer's action and order are. handoff_record_owed reads only the owed records.
 _OWED = f"""
 {_SELECT}
 WHERE projection = %(projection)s AND owed_since IS NOT NULL AND generation = %(generation)s
   AND next_offer_at <= %(now)s AND (offer_state IS NULL OR offer_due <= %(now)s)
   AND (window_end IS NULL OR window_end <= %(now)s)
+  AND (NOT %(removals_only)s OR target_canonical_revision_id IS NULL)
 ORDER BY CASE kind WHEN 'removal' THEN 0 WHEN 'update' THEN 1 ELSE 2 END, owed_since,
          document_uid, resource_id
 LIMIT %(limit)s FOR UPDATE SKIP LOCKED
@@ -517,6 +522,7 @@ _RESET = f"""
 WHERE projection = %(projection)s
   AND (generation < %(generation)s OR generation > %(generation)s)
   AND (window_end IS NULL OR window_end <= %(now)s)
+  AND (NOT %(removals_only)s OR target_canonical_revision_id IS NULL)
 ORDER BY CASE WHEN target_canonical_revision_id IS NULL THEN 0
               WHEN owed_since IS NOT NULL AND kind = 'update' THEN 1 ELSE 2 END,
          coalesce(owed_since, %(reset_at)s), document_uid, resource_id
@@ -536,21 +542,28 @@ def _offer_order(r: Record, projection: Record) -> tuple[int, datetime, str, str
 
 
 async def _candidates(
-    conn: AsyncConnection, projection: Record, limit: int, now: datetime
+    conn: AsyncConnection, projection: Record, limit: int, now: datetime, removals_only: bool
 ) -> list[Record]:
     """The records `take` may offer, locked, in offer order: at most `limit`."""
     cursor = conn.cursor(row_factory=dict_row)
-    params = projection | {"limit": limit, "now": now}
+    params = projection | {"limit": limit, "now": now, "removals_only": removals_only}
     rows = await (await cursor.execute(_RESET, params)).fetchall()
     rows += await (await cursor.execute(_OWED, params)).fetchall()
     return sorted(rows, key=lambda r: _offer_order(r, projection))[:limit]
 
 
-async def take(conn: AsyncConnection, pipeline: Pipeline, limit: int, now: datetime) -> list[Offer]:
+async def take(
+    conn: AsyncConnection,
+    pipeline: Pipeline,
+    limit: int,
+    now: datetime,
+    removals_only: bool = False,
+) -> list[Offer]:
     """`take` (§7.4 Offers): at most `limit` owed records, each now offered to this caller only;
-    a record two callers pull at once goes to one of them (E3). Nothing within RESTORE_HOLD
-    after a restore of the platform's database was applied: a write window the rewind lost may
-    still be open."""
+    a record two callers pull at once goes to one of them (E3). With `removals_only`, only the
+    removals, in the same order (#476); either way it is a take for the take clock. Nothing
+    within RESTORE_HOLD after a restore of the platform's database was applied: a write window
+    the rewind lost may still be open."""
     projection = pipeline.track
     cursor = await conn.execute("SELECT token_key, restore_applied_at FROM handoff_platform")
     [(key, restored)] = await cursor.fetchall()
@@ -561,7 +574,7 @@ async def take(conn: AsyncConnection, pipeline: Pipeline, limit: int, now: datet
     expired = 0
     async with conn.transaction():
         row = await projection_row(conn, projection, now)
-        rows = [] if restoring else await _candidates(conn, row, limit, now)
+        rows = [] if restoring else await _candidates(conn, row, limit, now, removals_only)
         current = await projection_row(conn, projection, now)  # after the locks: generation rule
         for r in rows:
             expired += _rewrite(r, current, now) + _expire(r, now)
@@ -597,6 +610,7 @@ async def take(conn: AsyncConnection, pipeline: Pipeline, limit: int, now: datet
         " WHERE projection = %s",
         (now, projection),
     )
+    takes_made.labels(projection, str(removals_only).lower()).inc()
     for o in offers:
         offers_made.labels(projection, o.kind).inc()
     _count_expired(projection, expired)
@@ -607,6 +621,7 @@ async def take(conn: AsyncConnection, pipeline: Pipeline, limit: int, now: datet
             (o.document_uid, o.resource_id, r["seq"], o.action, o.kind, "offered", None)
             for o, r in zip(offers, offered, strict=True)
         ],
+        removals_only=removals_only,
     )
     return offers
 
@@ -836,9 +851,10 @@ def _log(
     projection: str,
     operation: str,
     items: list[tuple[str | None, str | None, int, str, str | None, str, str | None]],
+    **call: Any,
 ) -> None:
-    """One line per call: its counts, and per item its ids, `seq`, action, kind and answer or
-    result; never a token or an error's message."""
+    """One line per call: its counts and `call` (a take's `removals_only`), and per item its ids,
+    `seq`, action, kind and answer or result; never a token or an error's message."""
     fields = ("document_uid", "resource_id", "seq", "action", "kind", "result", "reason")
     listed = [{k: v for k, v in zip(fields, i, strict=True) if v is not None} for i in items]
     counts = Counts(i[5] for i in items)
@@ -847,7 +863,7 @@ def _log(
         operation,
         extra={"correlation": {"projection": projection, "operation": operation,
                                "items_count": len(items), "counts": dict(counts),
-                               "items": listed}},
+                               "items": listed} | call},
     )  # fmt: skip
 
 

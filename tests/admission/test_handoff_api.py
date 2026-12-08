@@ -14,7 +14,7 @@ from kp_admission import handoff_declare
 from kp_admission.api import app
 from tests.admission.authz_fake import FakeAuthorizer
 from tests.admission.support import INTAKE, PIPELINES
-from tests.admission.test_handoff import accept, document
+from tests.admission.test_handoff import accept, document, removals_owed
 from tests.admission.test_status import digest
 
 pytestmark = pytest.mark.docker
@@ -128,6 +128,27 @@ async def test_a_projection_takes_confirms_and_reports_through_the_routes(api, c
     assert lines[5].correlation["items"][0]["reason"] == "TOO_LONG"  # type: ignore[attr-defined]
 
 
+async def test_a_removals_only_take_through_the_route_offers_only_the_removals(api, conn):
+    """#476: `removals_only` true in the body offers the removals alone; absent or false, as
+    before; the OpenAPI document names it, a boolean that defaults to false."""
+    [gone] = await removals_owed(conn)
+    kept, srv = await document(conn)
+    await accept(conn, kept, srv)
+    async with api("retrieval") as http:
+        removals = await http.post("/handoff/v1/offers", json={"limit": 10, "removals_only": True})
+        stated = await http.post("/handoff/v1/offers", json={"limit": 10, "removals_only": False})
+        schema = (await http.get("/openapi.json")).json()["components"]["schemas"]["TakeBody"]
+
+    assert removals.status_code == 200, removals.text
+    assert [(o["document_uid"], o["action"]) for o in removals.json()["offers"]] == [
+        (gone, "remove")
+    ]
+    assert [(o["document_uid"], o["action"]) for o in stated.json()["offers"]] == [(kept, "write")]
+    assert schema["properties"]["removals_only"]["type"] == "boolean"
+    assert schema["properties"]["removals_only"]["default"] is False
+    assert schema["required"] == ["limit"]
+
+
 async def test_foreign_or_forged_token_fails_the_whole_call_and_changes_nothing(api, conn):
     await accept(conn, *await document(conn, "retrieval", "wiki"))
     async with api("retrieval") as http, api("wiki") as wiki:
@@ -171,6 +192,9 @@ async def test_foreign_or_forged_token_fails_the_whole_call_and_changes_nothing(
         ("offers", {"limit": 1001}),
         ("offers", {"limit": "10"}),
         ("offers", {}),
+        ("offers", {"removals_only": True}),
+        ("offers", {"limit": 1, "removals_only": "true"}),
+        ("offers", {"limit": 1, "removals_only": 1}),
         ("progress", {"items": []}),
         ("progress", {"items": [{"token": "t", "stage": "a", "extra": 1}]}),
         ("confirmations", {"tokens": []}),

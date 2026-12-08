@@ -1,0 +1,9 @@
+# --root on git archive 972f526f examples src (dev before #476); every other check held
+FAILED removal_stopped_300: at least one removals-only take
+FAILED removals_at_capacity_200: at least one removals-only take
+FAILED removal_slow_120: at least one removals-only take
+FAILED removal_slow_120: 0 < removal <= 65 s
+FAILED removal_continuing_120: at least one removals-only take
+FAILED removal_continuing_120: 0 < removal <= 65 s
+FAILED index_removal_slow_120: at least one removals-only take
+FAILED index_removal_slow_120: 0 < removal <= 65 s

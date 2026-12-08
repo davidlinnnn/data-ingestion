@@ -217,7 +217,7 @@ class FakePlatform:
 
     # Handoff
 
-    async def take(self, limit: int = 1) -> list[Work]:
+    async def take(self, limit: int = 1, *, removals_only: bool = False) -> list[Work]:
         with self._lock:
             now = self._now()
             ready = []
@@ -225,7 +225,7 @@ class FakePlatform:
                 self._touched(r, now)
                 r.derive(now)
                 if r.owed() and not r.offer_state and r.next_offer_at <= now:
-                    if not r.window_open(now):
+                    if not r.window_open(now) and not (removals_only and r.target is not None):
                         ready.append((key, r))
             ready.sort(key=lambda kr: (kr[1].rank(), kr[1].owed_since, kr[0]))
             works = []

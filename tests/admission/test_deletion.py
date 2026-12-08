@@ -454,6 +454,15 @@ async def test_unenforced_reason_silent(conn):
     assert await unenforced(conn, later) == {"held": 0, "silent": 1, "reset": 0}
 
 
+async def test_a_removals_only_take_is_a_take_so_its_projection_is_not_silent(conn):
+    """#476: the take clock counts a removals-only take; the deletion it holds is `held`."""
+    await overdue(conn)
+    later = datetime.now(UTC) + timedelta(minutes=15, seconds=1)
+    await take(conn, later, removals_only=True)
+
+    assert await unenforced(conn, later) == {"held": 1, "silent": 0, "reset": 0}
+
+
 async def test_unenforced_reason_reset(conn):
     """F5: held by a reset the projection has not acknowledged the Document again since; the
     Document it never confirmed counts as reset too, until its removal is acknowledged."""

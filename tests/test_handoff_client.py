@@ -73,6 +73,37 @@ async def test_failed_and_skipped_send_the_error_block_filled_from_the_owners_re
         assert done == {"token": "token-0", "outcome": "done"}
 
 
+async def test_take_sends_removals_only_only_when_asked_and_an_earlier_apis_400_is_raised():
+    """#476: without `removals_only` the body is the one an earlier api takes; with it, the field
+    is sent, and that api's 400 for the field it does not know is raised, not read as empty."""
+    empty = httpx.Response(200, json={"offers": []})
+    recording = Recording({"/handoff/v1/offers": empty})
+    async with client(recording) as sdk:
+        await sdk.take(5)
+        await sdk.take(5, removals_only=False)
+        await sdk.take(5, removals_only=True)
+    assert [body for _, body in recording.sent] == [
+        {"limit": 5},
+        {"limit": 5},
+        {"limit": 5, "removals_only": True},
+    ]
+
+    unknown = {
+        "error": {
+            "code": 400,
+            "status": "INVALID_ARGUMENT",
+            "message": "body.removals_only: Extra inputs are not permitted",
+            "details": [{"reason": "INVALID_ARGUMENT", "domain": "admission.knowledge-platform"}],
+        }
+    }
+    earlier = Recording({"/handoff/v1/offers": httpx.Response(400, json=unknown)})
+    async with client(earlier) as sdk:
+        with pytest.raises(PlatformError) as refused:
+            await sdk.take(5, removals_only=True)
+    assert (refused.value.status, refused.value.reason) == (400, "INVALID_ARGUMENT")
+    assert len(earlier.sent) == 1  # not sent again
+
+
 async def test_an_empty_list_sends_nothing_and_a_long_one_goes_in_calls_of_a_thousand():
     recording = Recording()
     async with client(recording) as sdk:
