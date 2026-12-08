@@ -54,7 +54,9 @@ In practice, a Source is typically one Data Owner knowledge-management
 application, which submits Documents and manages its Resources and their
 relationships within its scope. An application needing different restrictions
 or projections registers multiple Sources. A Source bounds admission, not
-consumption: reading across Sources is limited only by Resource readers.
+consumption: reading across Sources is limited only by Resource readers. The
+Source-facing Canonical reads are the exception: a Source credential finds only
+its own Source's Documents (admission specification §5.9).
 _Avoid_: Document, end user
 
 **Document**:
