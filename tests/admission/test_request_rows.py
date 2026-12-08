@@ -11,7 +11,7 @@ import pytest
 
 from kp_admission import handoff, handoff_declare, knowledge_profile
 from kp_admission.registration import ErrorBlock, Pipeline, Progress
-from tests.admission.support import RETRIEVAL, WIKI, newer
+from tests.admission.support import RETRIEVAL, WIKI, clock, newer
 from tests.admission.test_handoff import ERROR, LATER, TAKEN, WAIT, accept, document, seconds
 
 pytestmark = pytest.mark.docker
@@ -86,10 +86,14 @@ async def test_a_skip_carries_its_error_and_time_and_belongs_to_one_target(conn)
     uid, first = await document(conn, "retrieval", "wiki")
     await accept(conn, uid, first)
     now = datetime.now(UTC)
-    await report(conn, now, await take(conn, now), "skipped")
+    taken = await take(conn, now)
+    before = await clock(conn)
+    await report(conn, now, taken, "skipped")
+    after = await clock(conn)
 
     skipped = (await rows(conn, uid, first, now))["retrieval"]
-    assert (skipped.state, skipped.reported_at) == ("skipped", now)
+    assert skipped.state == "skipped"
+    assert skipped.reported_at and before <= skipped.reported_at <= after  # the database's (#481)
     assert skipped.error is not None and skipped.error["reason"] == "TOO_LONG"
 
     second = await newer(conn, uid)

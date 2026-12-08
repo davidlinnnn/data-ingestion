@@ -3,6 +3,7 @@
 import asyncio
 import hashlib
 import uuid
+from datetime import datetime
 from typing import Any
 
 from psycopg import AsyncConnection
@@ -80,6 +81,12 @@ async def resource(conn: AsyncConnection, resource_id: str = "res_01") -> str:
         (resource_id,),
     )
     return resource_id
+
+
+async def clock(conn: AsyncConnection) -> datetime:
+    """The database's clock, which stamps a deletion, a judgment and an acknowledgement (#481)."""
+    [(at,)] = await (await conn.execute("SELECT clock_timestamp()")).fetchall()
+    return at
 
 
 async def changes(conn: AsyncConnection) -> list[tuple]:

@@ -763,7 +763,8 @@ async def report(
     the next offer off by the retry interval. A refused or ignored item changes nothing. Also
     returns the Documents whose readiness the caller recomputes after the commit (§7.4
     Readiness changes): those of each `done` or `skipped` taken or ignored (a skip settles a
-    request, §5.5)."""
+    request, §5.5). An acknowledgement's time is the database's clock read once the records are
+    locked, not `now` (#481)."""
     projection = pipeline.track
     tokens = await _tokens(conn, projection, [i.token for i in items])
     results: list[Result] = []
@@ -771,9 +772,13 @@ async def report(
     logged = []
     async with conn.transaction():
         current, records, before, expired = await _lock(conn, projection, tokens, now)
+        # shortcut: ordered while the database's clock does not step back between two
+        # transactions that contend for the record, with one primary; order without a time
+        # (each record's state at the deletion) when admission moves off PostgreSQL (#239).
+        [(acknowledged_at,)] = await (await conn.execute("SELECT clock_timestamp()")).fetchall()
         for item, t in zip(items, tokens, strict=True):
             r = records.get(t.record_id)
-            result = _report(r, t, item, current, now)
+            result = _report(r, t, item, current, now, acknowledged_at)
             results.append(result)
             # An ignored `done` is also a resend whose first answer was lost (§7.4).
             if r is not None and item.outcome != "failed" and result.result != "refused":
@@ -789,7 +794,12 @@ async def report(
 
 
 def _report(
-    r: Record | None, t: _Token, item: ReportItem, current: Record, now: datetime
+    r: Record | None,
+    t: _Token,
+    item: ReportItem,
+    current: Record,
+    now: datetime,
+    acknowledged_at: datetime,
 ) -> Result:
     generation = current["generation"]
     if r is None or t.generation != generation:
@@ -821,7 +831,7 @@ def _report(
         acknowledged_generation=generation, acknowledged_seq=t.seq,
         acknowledged_outcome=item.outcome, acknowledged_action=t.action,
         acknowledged_canonical_revision_id=t.canonical_revision_id, reset_unacked=False,
-        stalled_at=None, acknowledged_at=now, acknowledged_error=error,
+        stalled_at=None, acknowledged_at=acknowledged_at, acknowledged_error=error,
     )  # fmt: skip
     if t.seq == r["seq"]:  # settled: no offer stays open on it
         r["failures"] = 0
@@ -861,6 +871,7 @@ def _log(
 # counts as reset and is possibly held: the rule of `_rewrite`, a change to one is a change to
 # all three. `silent` reads the take clock as handoff_declare._gauges does.
 # `removed`: only a record possibly held is offered a removal (§7.4), so it held then or later.
+# Both of its times are the database's clock, each read with the record locked (#481).
 _HOLDERS = """
 SELECT document_uid, projection, silent, reset, held FROM (
     SELECT r.document_uid, r.projection, r.resource_id,
@@ -884,7 +895,9 @@ async def deletion_records(
     one query however many: each record possibly held, and each whose removal was acknowledged
     since the deletion, with `projection`, `held` (possibly held), `silent` (its projection's
     last take, or its creation, more than SILENT before `now`; a record whose projection has no
-    row counts as silent and holds) and `reset` (it counts as reset). Reads without locks."""
+    row counts as silent and holds) and `reset` (it counts as reset). Reads without locks.
+    "Since the deletion" follows the order of the transactions that recorded the deletion and
+    the acknowledgement (§5.5)."""
     cursor = conn.cursor(row_factory=dict_row)
     params = {"uids": list(uids), "silent_before": now - SILENT}
     found: dict[str, list[dict[str, Any]]] = {}
