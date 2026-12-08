@@ -111,6 +111,11 @@ _CURRENT_GENERATION = (
     + _VISIBLE
     + " ORDER BY d.deleted_at IS NOT NULL, d.deleted_at DESC LIMIT 1"
 )
+_GENERATION = """
+SELECT d.document_uid, d.resource_id, d.deleted_at, d.current_canonical_revision_id
+FROM document d LEFT JOIN request x ON x.request_id = d.delete_request_id
+WHERE d.tenant_id = %(tenant_id)s AND d.source_id = %(source_id)s AND {tail}
+"""
 _RECORD = ("document_id", "document_uid", "resource_id", "title", "source_url", "metadata",
            "readiness")  # fmt: skip
 _ENTRY = ("document_id", "document_uid", "readiness", "since", "latest", "needs_source_action",
@@ -128,6 +133,28 @@ async def record(
     async with _snapshot(conn):
         found = await _one(conn, tenant_id, source_id, document_id)
     return found and {k: found[1][k] for k in _RECORD}
+
+
+async def generation(
+    conn: AsyncConnection,
+    tenant_id: str,
+    source_id: str,
+    *,
+    document_id: str | None = None,
+    document_uid: str | None = None,
+) -> dict[str, Any] | None:
+    """The Source's Document a content read names (#472, §5.9): by `document_id` the generation
+    `record` answers for, by `document_uid` that Document while visible as `record`'s are; its
+    `document_uid`, `resource_id`, `deleted_at` and `current_canonical_revision_id`."""
+    tail = (
+        _CURRENT_GENERATION
+        if document_uid is None
+        else "d.document_uid = %(document_uid)s AND " + _VISIBLE
+    )
+    params = {"tenant_id": tenant_id, "source_id": source_id, "document_id": document_id,
+              "document_uid": document_uid}  # fmt: skip
+    cursor = conn.cursor(row_factory=dict_row)
+    return await (await cursor.execute(_GENERATION.format(tail=tail), params)).fetchone()  # type: ignore[arg-type]
 
 
 async def document_status(
