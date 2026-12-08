@@ -812,7 +812,7 @@ curl https://kp.example/v1/documents/hr:handbook/canonical/artifacts/3a12…52bf
 - **回應：** 內容物件原樣回傳（`application/json`），產物的 `Content-Type` 是內容清單記的 `media_type`。每個回應帶 `Content-Length`、`X-Content-SHA256`（收到之後自己核對）與 `X-Source-Revision-Created-At`；讀目前版本的另外帶 `X-Canonical-Revision-Id`，用 `document_id` 的另外帶 `X-Document-Uid`；產物帶 `X-Content-Type-Options: nosniff`。
 - **由後端讀：** credential 是固定的 token，不能放進瀏覽器，`<img>` 也帶不了它。由 Source 或應用的後端讀了再轉給瀏覽器，轉的時候保留 `Content-Type` 與 `nosniff`；SVG 是 `application/octet-stream`，不要改成圖片的型別。
 - **Source 以外的應用：** 用它要讀的那個 Source 的 credential（帶 `read`）。沒有跨 Source 的 credential。
-- **授權：** 平台對文件所在的 Resource 判定這個 Source 能不能讀；pilot 對存在的 Resource 一律放行。所以 pilot 裡平台只檢查 Source：哪些使用者可以看哪份文件，由呼叫的後端自己決定（同一個 Source 的不同 Resource 可能是給不同讀者的，授權指南 §3.2）。判定不給時，回應和文件不存在相同；文件刪除之後 Source 又刪除了它所在的 Resource，pilot 也回 `404`。之後換上真正的授權時，呼叫的應用要開始帶使用者的身分。
+- **授權：** 平台對文件所在的 Resource 判定這個 Source 能不能讀；pilot 對存在的 Resource 一律放行。所以 pilot 裡平台只檢查 Source：哪些使用者可以看哪份文件，由呼叫的後端自己決定（同一個 Source 的不同 Resource 可能是給不同讀者的，授權指南 §3.2）。判定不給時，回應和文件不存在相同；文件刪除之後 Source 又刪除了它所在的 Resource，pilot 也回 `404`。之後授權那一版取代全放行時，呼叫的應用要開始帶使用者的身分（怎麼帶由那一版決定），平台改成判定這個使用者能不能讀：使用者不能讀的文件，回應和不存在相同的 `404`；沒帶使用者身分的讀取拿不到內容。Source 的 credential 仍然只讀得到自己的文件。
 - **每讀一張圖，平台都讀一次整個內容物件**，一頁多張圖就是多個同時進行的讀取；沒有批次讀取。
 
 還沒有目前版本的文件（例如上面在開始處理之前停滯的那份）回 `404`，reason 和文件不存在的 `DOCUMENT_NOT_FOUND` 不同：
@@ -949,7 +949,7 @@ item 被拒的原因（`error.reason`）。「階段」是它出現在宣告還�
 
 ### 5.5 SDK 與實務建議
 
-- 設計筆記 Q4 要求 SDK 把三個呼叫包成一個操作；最小的 Python SDK 是 [`kp_sdk`](../../src/kp_sdk/__init__.py)（#194）：`Client(base_url, credential).submit(items)`。item 照規格 §5.1 寫，只是每個檔案用 `local`（本機路徑）取代 `sha256` 與 `size`，SDK 自己算、宣告、照 `uploads[]` 的 `url` 依序上傳、再 finalize。`429`、`503` 依 `Retry-After` 重試；其他失敗丟出 `PlatformError`，帶 `trace_id`，每個 item 都被拒時另帶各 item 的結果（`items`）。上傳被拒時 batch 維持 open，24 小時後過期，修正後重新呼叫 `submit` 即可。上傳網址的 origin 和呼叫的不同時，它不送 credential，直接丟出例外（規格 §5.1）。
+- 設計筆記 Q4 要求 SDK 把三個呼叫包成一個操作；最小的 Python SDK 是 [`kp_sdk`](../../src/kp_sdk/__init__.py)（#194）：`Client(base_url, credential).submit(items)`。它在 wheel `kp-sdk` 裡（版本寫在 `sdk/pyproject.toml`；Python 3.11 以上，相依只有 `httpx`）：在 repo 根目錄執行 `uv build --wheel sdk`，再 `pip install sdk/dist/kp_sdk-*.whl`；kp-sdk 0.y 只呼叫 v1 的路由（`Client` 用的是 `/v1/batches`）。item 照規格 §5.1 寫，只是每個檔案用 `local`（本機路徑）取代 `sha256` 與 `size`，SDK 自己算、宣告、照 `uploads[]` 的 `url` 依序上傳、再 finalize。`429`、`503` 依 `Retry-After` 重試；其他失敗丟出 `PlatformError`，帶 `trace_id`，每個 item 都被拒時另帶各 item 的結果（`items`）。上傳被拒時 batch 維持 open，24 小時後過期，修正後重新呼叫 `submit` 即可。上傳網址的 origin 和呼叫的不同時，它不送 credential，直接丟出例外（規格 §5.1）。
 - 宣告前先算好每個檔案的 SHA-256 與大小；宣告後只傳 `uploads[]` 列出的檔案。
 - 多個檔案並行上傳；全部收到 `204` 再 finalize。
 - 同一次宣告的重送（逾時、連線中斷）用同一個 `Idempotency-Key`；修正之後重新宣告要換一個 key。上傳與 finalize 本身可重複，不需要 key。
@@ -1513,6 +1513,7 @@ pilot 的 PostgreSQL 與物件儲存由平台團隊自己部署在公司的叢�
 | 2026-12-08 | #460：以 `INVALID_ARGUMENT` 被拒的 item，`error` 多一個 `metadata`：`field` 是違反規則的欄位在 item 裡的路徑，`rule` 是規格 §12 的規則代碼。`message` 改成指出欄位與規則的句子，不再是 "The item is malformed."；本文之前寫它固定不變，比對它的 client 要改成看 `reason` 與 `rule`。`field` 與 `message` 都不含 Source 送來的值。一個 item 違反好幾條時回規格 §6.1 順序上的第一條；被拒的 item 與它的 `reason` 都和之前相同。`source_version` 的種類和上一版不同（宣告與 finalize）的規則是 `SOURCE_VERSION_KIND`。規格的 `resources` 補上「非空」，平台原本就這樣檢查。在這之前被拒的 item 讀回來仍是原本的 body。第 5.3 節的原因表與新的例子、第 5.6 節的 `error` 更新（規格 §4、§5.1、§6.1、§6.2、§12、§13） |
 | 2026-12-08 | #469：`process` request 的列多一個 `taken_at`：讀取端最後一次拿走這份文件（這一版或更新的一版）的時間，平台在讀取端拿走文件時記下，只給顯示用，沒有記下時是 `null`，不改變列、request 或文件的任何狀態；request 結束時跟著列定下來（第 5.2 節的列與新的例子、第 5.6 節的欄位表；規格 §5.5、§7.4）。升級要先套用 migration 0005（第 6 節的 Admission DB；規格 §13） |
 | 2026-12-08 | #472：Source 讀自己文件的 Canonical 內容與產物：credential 的新權限 `read`，`/v1/` 之下六條路由（用 `document_id` 或 `document_uid`，讀目前或確切的版本），回應和讀取端的讀取相同，另外帶 `X-Canonical-Revision-Id`、`X-Document-Uid` 與產物的 `nosniff`；新的原因 `CANONICAL_NOT_READY`（第 3.2、5.1、5.2、5.3、5.6、6.8、7.3 節；規格 §2、§5.9、§12） |
+| 2026-12-08 | #473：第 5.5 節寫明 SDK 從 wheel `kp-sdk` 安裝（`uv build --wheel sdk`），以及版本寫在哪裡、它呼叫的 API 版本 |
 
 ### 7.3 實作狀態（2026-12-08）
 

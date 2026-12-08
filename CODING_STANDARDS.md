@@ -83,6 +83,10 @@ Processing Result, Enrichment Status, …), so code, docs and tickets share one 
   (admission ships without the parsing libraries), and a role keeps its durable state in the
   database or the object store, so a new pod starts fast and any pod serves any request. A
   heavy image, a slow start or state held in a pod is a finding.
+- A value the new image accepts and the previous image refuses at startup (a new scope in
+  `KP_CREDENTIALS`, a new key in a `KP_*` JSON) has an order: the image first, then the value,
+  and the value out before a rollback. The submission guide states it and the #78 handoff
+  carries it; a change without it is a finding (#472: an earlier `api` exits 2 on `read`).
 
 ## Validation evidence
 

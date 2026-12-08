@@ -6,6 +6,7 @@ The runs that need the fake's clock or a fake that misbehaves run on the fake al
 import asyncio
 import logging
 import re
+import shutil
 import threading
 import traceback
 import uuid
@@ -14,12 +15,15 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
-from temporalio import activity
+from temporalio import activity, workflow
+from temporalio.api.enums.v1 import WorkflowTaskFailedCause
 from temporalio.api.failure.v1 import Failure
-from temporalio.client import Client, WorkflowHandle
+from temporalio.client import Client, WorkflowHandle, WorkflowHistory
 from temporalio.converter import DefaultFailureConverter, default
 from temporalio.exceptions import ApplicationError
-from temporalio.worker import Worker
+from temporalio.testing import WorkflowEnvironment
+from temporalio.worker import Replayer, UnsandboxedWorkflowRunner, Worker
+from temporalio.workflow import NondeterminismError
 
 import examples.per_resource
 from examples.failures import run_in_thread, without_message
@@ -63,13 +67,13 @@ async def until(condition: Callable[[], bool]) -> None:
 # One entry per Document
 
 
-async def index_documents(client: Client, activities: IndexActivities) -> WorkflowHandle:
+async def index_documents(client: Client, activities: IndexActivities, **run) -> WorkflowHandle:
     queue = uuid.uuid4().hex
     async with Worker(
         client, task_queue=queue, workflows=[IndexDocuments], activities=activities.activities()
     ):
         handle = await client.start_workflow(
-            IndexDocuments.run, IndexRun(until_idle=True), id=queue, task_queue=queue
+            IndexDocuments.run, IndexRun(until_idle=True, **run), id=queue, task_queue=queue
         )
         await asyncio.wait_for(handle.result(), LIMIT)
     return handle
@@ -530,14 +534,14 @@ async def test_a_write_whose_reads_came_before_the_removal_is_turned_away_by_con
 
 
 async def generate_wiki(
-    client: Client, activities: WikiActivities, batching: Batching, meanwhile=None
+    client: Client, activities: WikiActivities, batching: Batching, meanwhile=None, **run
 ) -> WorkflowHandle:
     queue = uuid.uuid4().hex
     async with Worker(
         client, task_queue=queue, workflows=[GenerateWiki], activities=activities.activities()
     ):
         handle = await client.start_workflow(
-            GenerateWiki.run, WikiRun(batching, until_idle=True), id=queue, task_queue=queue
+            GenerateWiki.run, WikiRun(batching, until_idle=True, **run), id=queue, task_queue=queue
         )
         if meanwhile:
             await meanwhile()
@@ -574,16 +578,20 @@ async def test_a_resource_run_reports_together_and_a_failed_revision_keeps_its_o
     assert source.owed(await handoff.take()) == [("d2", Kind.UPDATE, "crv-2")]
 
 
-async def every_run(client: Client, handle: WorkflowHandle) -> tuple[bytes, list]:
-    """`recorded` over the chain of runs from the first: a run that continues-as-new names the
-    next, and a failure may land in any of them."""
-    run_id, seen, events = handle.first_execution_run_id, b"", []
+async def histories(client: Client, handle: WorkflowHandle) -> list[WorkflowHistory]:
+    """Every run of the chain from the first: a run that continues-as-new names the next."""
+    run_id, chain = handle.first_execution_run_id, []
     while run_id:
-        more = await recorded(client.get_workflow_handle(handle.id, run_id=run_id))
-        seen, events = seen + more[0], events + more[1]
-        last = events[-1].workflow_execution_continued_as_new_event_attributes
+        chain.append(await client.get_workflow_handle(handle.id, run_id=run_id).fetch_history())
+        last = chain[-1].events[-1].workflow_execution_continued_as_new_event_attributes
         run_id = last.new_execution_run_id  # empty on the run that did not continue
-    return seen, events
+    return chain
+
+
+async def every_run(client: Client, handle: WorkflowHandle) -> tuple[bytes, list]:
+    """`recorded` over every run of the chain: a failure may land in any of them."""
+    events = [e for history in await histories(client, handle) for e in history.events]
+    return b"".join(e.SerializeToString() for e in events), events
 
 
 class BreakingWiki(Wiki):
@@ -867,6 +875,387 @@ async def test_a_removal_during_batching_is_handled_at_once_and_stays_off_the_pa
     assert fake.status("d1", "r1").state == "removed"
 
 
+class Pulls(FakePlatform):
+    """Counts the pulls."""
+
+    def __init__(self, clock: Clock) -> None:
+        super().__init__(wait=WAIT, now=clock)
+        self.pulls = 0
+
+    async def take(self, limit: int = 1) -> list[Work]:
+        self.pulls += 1
+        return await super().take(limit)
+
+
+class Counted(WikiActivities):
+    """Counts the changes (generations and removals) running at once, each held `hold`
+    seconds or until its gate (by Resource or uid) opens, and records the order they start in."""
+
+    def __init__(
+        self, handoff, wiki: Wiki, hold: float = 0.2, gates: dict[str, asyncio.Event] | None = None
+    ) -> None:
+        super().__init__(handoff, wiki)
+        self.hold, self.gates, self.running, self.peak = hold, gates or {}, 0, 0
+        self.started: list[tuple[str, str]] = []
+
+    async def counted(self, name: str, key: str, call: Callable[[], Awaitable[None]]) -> None:
+        self.started.append((name, key))
+        self.running += 1
+        self.peak = max(self.peak, self.running)
+        try:
+            if key in self.gates:
+                await self.gates[key].wait()
+            else:
+                await asyncio.sleep(self.hold)
+            await call()
+        finally:
+            self.running -= 1
+
+    @activity.defn(name="generate")
+    async def generate(self, resource_id: str, batch: list[Taken]) -> None:
+        await self.counted(
+            "generate", resource_id, lambda: WikiActivities.generate(self, resource_id, batch)
+        )
+
+    @activity.defn(name="remove")
+    async def remove(self, work: Work) -> None:
+        await self.counted("remove", work.uid, lambda: WikiActivities.remove(self, work))
+
+
+async def test_a_resource_run_never_runs_more_changes_than_in_flight(client):
+    fake, wiki = platform(Clock()), Wiki()
+    for i in range(12):
+        fake.publish(f"d{i}", f"r{i}", "crv-1", f"d{i}".encode())
+    owner = Counted(fake, wiki)
+    await generate_wiki(client, owner, Batching(size=1, window=600, poll=0.1), in_flight=3)
+    assert owner.peak == 3  # never above, and reached
+    assert len(owner.started) == 12 and len(wiki.pages) == 24
+
+
+async def test_documents_whose_window_passes_together_start_no_more_than_in_flight(client):
+    fake, wiki = platform(Clock()), Wiki()
+    for i in range(6):
+        fake.publish(f"d{i}", f"r{i}", "crv-1", f"d{i}".encode())
+    owner = Counted(fake, wiki)
+    await generate_wiki(client, owner, Batching(size=10, window=1, poll=0.1), in_flight=2)
+    assert owner.peak == 2 and len(owner.started) == 6
+
+
+async def test_a_run_holding_max_waiting_documents_starts_its_oldest_batches_early(client):
+    fake, wiki = Pulls(Clock()), Wiki()
+    fake.publish("d0", "r0", "crv-1", b"d0")
+    owner = Counted(fake, wiki, hold=0)
+
+    async def one_resource_at_a_time() -> None:
+        await until(lambda: fake.pulls >= 2)  # d0 waits alone, below max_waiting
+        for i in (1, 2):
+            fake.publish(f"d{i}", f"r{i}", "crv-1", f"d{i}".encode())
+            await until(lambda n=i: len(owner.started) == n)  # two wait: the older one starts
+            assert owner.started[-1] == ("generate", f"r{i - 1}")
+        fake.publish("e2", "r2", "crv-1", b"e2")  # r2 fills its batch
+
+    batching = Batching(size=2, window=600, poll=0.1)  # the window is not reached
+    await generate_wiki(client, owner, batching, meanwhile=one_resource_at_a_time, max_waiting=2)
+    assert owner.started == [("generate", f"r{i}") for i in range(3)]
+
+
+# Continue-as-new: when Temporal suggests it, or at `events` history events
+
+ROUND = 100  # events of one round past `events`: a per_document round of 20, a drain of a few
+
+
+async def runs(client: Client, handle: WorkflowHandle, workflow) -> list[tuple[list, object]]:
+    """Every run of the chain: its events and its replay's failure (None)."""
+    replayer = Replayer(workflows=[workflow])
+    return [
+        (
+            list(h.events),
+            (await replayer.replay_workflow(h, raise_on_replay_failure=False)).replay_failure,
+        )
+        for h in await histories(client, handle)
+    ]
+
+
+@workflow.defn(name="GenerateWiki")
+class TimerFirst(GenerateWiki):
+    """`GenerateWiki` with a changed loop: a timer before its first take."""
+
+    @workflow.run
+    async def run(self, run: WikiRun) -> None:
+        await workflow.sleep(0.01)
+        await super().run(run)
+
+
+async def test_a_changed_loop_fails_the_replay_of_a_run_the_old_one_recorded(client):
+    """The negative control of every replay here: `Replayer` does report a nondeterminism."""
+    fake = platform(Clock())
+    fake.publish("d1", "r1", "crv-1", b"d1 first")
+    batching = Batching(size=1, window=600, poll=0.1)
+    handle = await generate_wiki(client, WikiActivities(fake, Wiki()), batching)
+    [(_, same)] = await runs(client, handle, GenerateWiki)
+    [history] = await histories(client, handle)
+    # unsandboxed: the sandbox cannot import this test module, which defines TimerFirst
+    replayer = Replayer(workflows=[TimerFirst], workflow_runner=UnsandboxedWorkflowRunner())
+    changed = (
+        await replayer.replay_workflow(history, raise_on_replay_failure=False)
+    ).replay_failure
+    assert same is None
+    assert isinstance(changed, NondeterminismError) and "TMPRL1100" in str(changed)
+
+
+def suggested_at(events: list) -> int | None:
+    """The first workflow task started event that suggests continuing as new."""
+    return next(
+        (
+            e.event_id
+            for e in events
+            if e.workflow_task_started_event_attributes.suggest_continue_as_new
+        ),
+        None,
+    )
+
+
+async def test_the_per_document_run_continues_as_new_at_events_and_every_run_replays(client):
+    fake, index = platform(Clock()), Index()
+    for i in range(60):
+        fake.publish(f"d{i}", "r1", "crv-1", f"d{i}".encode())
+    handle = await index_documents(client, IndexActivities(fake, index), events=60)
+    chain = await runs(client, handle, IndexDocuments)
+    assert len(chain) >= 3 and [failure for _, failure in chain] == [None] * len(chain)
+    assert all(60 <= len(events) < 60 + ROUND for events, _ in chain[:-1])
+    assert len(index.entries) == 60
+
+
+async def test_the_resource_run_continues_as_new_carrying_its_waiting_ones_and_every_run_replays(
+    client,
+):
+    fake, wiki = Pulls(Clock()), Wiki()
+    fake.publish("d1", "r1", "crv-1", b"d1 first")
+    fake.publish("d2", "r1", "crv-1", b"d2 first")
+
+    async def complete_the_batch_later() -> None:
+        # empty pulls of ~11 events: 3 runs of 30 or more. Each pull costs about a second: the
+        # dev server fires a 0.1 s `workflow.sleep` after 1.0 s (measured; an empty take, 3 ms)
+        await until(lambda: fake.pulls >= 10)
+        fake.publish("d3", "r1", "crv-1", b"d3 first")
+
+    batching = Batching(size=3, window=600, poll=0.1)
+    handle = await generate_wiki(
+        client, WikiActivities(fake, wiki), batching, complete_the_batch_later, events=30
+    )
+    chain = await runs(client, handle, GenerateWiki)
+    assert len(chain) >= 3 and [failure for _, failure in chain] == [None] * len(chain)
+    carried = [
+        b"".join(
+            p.data for p in e.workflow_execution_continued_as_new_event_attributes.input.payloads
+        )
+        for e in (events[-1] for events, _ in chain[:-1])
+    ]
+    both = [b'"d1"' in c and b'"d2"' in c for c in carried]  # then none, once r1's batch ran
+    assert sum(both) >= 2 and all(
+        b or b'"waiting":[]' in c for b, c in zip(both, carried, strict=True)
+    )
+    assert all(30 <= len(events) < 30 + ROUND for events, _ in chain[:-1])
+    assert wiki.pages[("r1", "overview")] == "d1 first\nd2 first\nd3 first"
+
+
+def closed(events: list) -> tuple[int, int]:
+    """Activities scheduled, and activities that completed, failed, timed out or were cancelled."""
+    ends = (
+        "activity_task_completed_event_attributes",
+        "activity_task_failed_event_attributes",
+        "activity_task_timed_out_event_attributes",
+        "activity_task_canceled_event_attributes",
+    )
+    scheduled = sum(e.HasField("activity_task_scheduled_event_attributes") for e in events)
+    return scheduled, sum(any(e.HasField(end) for end in ends) for e in events)
+
+
+async def test_a_resource_run_continues_only_after_its_changes_finish(client):
+    fake, wiki = platform(Clock()), Wiki()
+    for i in range(40):
+        fake.publish(f"d{i}", f"r{i}", "crv-1", f"d{i}".encode())
+    owner = Counted(fake, wiki, hold=0.3)
+    batching = Batching(size=1, window=600, poll=0.1)
+    handle = await generate_wiki(client, owner, batching, in_flight=5, events=60)
+    chain = await runs(client, handle, GenerateWiki)
+    assert len(chain) >= 3 and [failure for _, failure in chain] == [None] * len(chain)
+    for events, _ in chain[:-1]:
+        scheduled, ended = closed(events)
+        assert scheduled >= 1 and ended == scheduled  # nothing left running at the continue
+    assert len(owner.started) == 40 and len(wiki.pages) == 80
+
+
+SUGGEST = 50  # the dev server suggests continuing as new at this many events, not 4,096
+PENDING = 10  # the dev server's pending-activities limit, lowered from Temporal's 2,000
+
+
+@pytest.fixture
+async def limited(request):
+    """A dev server of its own with one dynamic config value changed (the test's parameter)."""
+    async with await WorkflowEnvironment.start_local(
+        dev_server_existing_path=shutil.which("temporal"),
+        dev_server_extra_args=["--dynamic-config-value", request.param],
+    ) as env:
+        yield env.client
+
+
+SUGGESTING = pytest.mark.parametrize(
+    "limited", [f"limit.historyCount.suggestContinueAsNew={SUGGEST}"], indirect=True
+)
+LOW_PENDING = pytest.mark.parametrize(
+    "limited", [f"limit.numPendingActivities.error={PENDING}"], indirect=True
+)
+
+
+@SUGGESTING
+@pytest.mark.parametrize("example", ["per_document", "per_resource"])
+async def test_a_run_continues_as_new_when_temporal_suggests_it_and_every_run_replays(
+    limited, example
+):
+    fake = platform(Clock())
+    for i in range(60):
+        fake.publish(f"d{i}", f"r{i}", "crv-1", f"d{i}".encode())
+    never = 1_000_000  # `events` out of reach: only Temporal's suggestion ends a run
+    if example == "per_document":
+        owner, workflow = IndexActivities(fake, Index()), IndexDocuments
+        handle = await index_documents(limited, owner, events=never)
+    else:
+        owner, workflow = WikiActivities(fake, Wiki()), GenerateWiki
+        batching = Batching(size=1, window=600, poll=0.1)
+        handle = await generate_wiki(limited, owner, batching, events=never, in_flight=5)
+    chain = await runs(limited, handle, workflow)
+    assert len(chain) >= 3 and [failure for _, failure in chain] == [None] * len(chain)
+    for events, _ in chain[:-1]:
+        at = suggested_at(events)
+        assert at is not None and SUGGEST <= at <= len(events) < at + ROUND
+    assert all(fake.status(f"d{i}", f"r{i}").state == "done" for i in range(60))
+
+
+def failed_tasks(events: list) -> list[str]:
+    return [
+        WorkflowTaskFailedCause.Name(e.workflow_task_failed_event_attributes.cause)
+        for e in events
+        if e.HasField("workflow_task_failed_event_attributes")
+    ]
+
+
+def thirty_resources() -> tuple[FakePlatform, Wiki]:
+    fake, wiki = platform(Clock()), Wiki()
+    for i in range(30):
+        fake.publish(f"d{i}", f"r{i}", "crv-1", f"d{i}".encode())
+    return fake, wiki
+
+
+@LOW_PENDING
+async def test_at_a_lowered_pending_limit_the_bounded_run_fails_no_workflow_task(limited):
+    fake, wiki = thirty_resources()
+    batching = Batching(size=1, window=600, poll=0.1)
+    owner = WikiActivities(fake, wiki)
+    handle = await generate_wiki(limited, owner, batching, in_flight=PENDING // 2)
+    _, events = await every_run(limited, handle)
+    assert failed_tasks(events) == [] and len(wiki.pages) == 60
+
+
+@LOW_PENDING
+async def test_at_a_lowered_pending_limit_a_run_bounded_above_it_fails_its_workflow_task(limited):
+    """The negative control: the same load with `in_flight` above the limit, which the server
+    refuses."""
+    fake, wiki = thirty_resources()
+    queue = uuid.uuid4().hex
+    owner = WikiActivities(fake, wiki)
+    async with Worker(
+        limited,
+        task_queue=queue,
+        workflows=[GenerateWiki],
+        activities=owner.activities(),
+    ):
+        run = WikiRun(Batching(size=1, window=600, poll=0.1), until_idle=True, in_flight=100)
+        handle = await limited.start_workflow(GenerateWiki.run, run, id=queue, task_queue=queue)
+        causes: list[str] = []
+
+        async def refused() -> bool:
+            causes[:] = failed_tasks((await handle.fetch_history()).events)
+            return bool(causes)
+
+        async with asyncio.timeout(LIMIT):
+            while not await refused():
+                await asyncio.sleep(0.2)
+        await handle.terminate()
+    assert causes[0] == "WORKFLOW_TASK_FAILED_CAUSE_PENDING_ACTIVITIES_LIMIT_EXCEEDED"
+    assert wiki.pages == {}
+
+
+async def written(fake: FakePlatform, wiki: Wiki, uid: str, resource_id: str) -> None:
+    """`uid` published to `resource_id` and written there, so that its deletion owes a removal."""
+    fake.publish(uid, resource_id, "crv-1", f"{uid} first".encode())
+    await WikiActivities(fake, wiki).generate(
+        resource_id, [Taken(w, 0.0) for w in await fake.take()]
+    )
+    assert fake.status(uid, resource_id).state == "done"
+
+
+async def test_a_document_moved_to_another_resource_is_removed_from_the_first(client):
+    fake, wiki = platform(Clock()), Wiki()
+    await written(fake, wiki, "d1", "r1")
+    fake.publish("d1", "r2", "crv-2", b"d1 moved")  # one take: removal from r1, update to r2
+    await generate_wiki(client, WikiActivities(fake, wiki), Batching(size=1, window=600, poll=0.1))
+    assert fake.status("d1", "r2").state == "done"
+    assert fake.status("d1", "r1").state == "removed"
+
+
+async def test_a_removal_owed_while_the_run_is_full_starts_when_a_slot_frees(client):
+    fake, wiki = platform(Clock()), Wiki()
+    await written(fake, wiki, "d9", "r9")
+    fake.publish("d1", "r1", "crv-1", b"d1 first")
+    fake.publish("d2", "r2", "crv-1", b"d2 first")
+    gate = asyncio.Event()
+    owner = Counted(fake, wiki, gates={"r1": gate})
+
+    async def delete_while_full() -> None:
+        await until(lambda: owner.started == [("generate", "r1")])
+        fake.delete("d9")
+        gate.set()
+
+    batching = Batching(size=1, window=600, poll=0.1)
+    await generate_wiki(client, owner, batching, meanwhile=delete_while_full, in_flight=1)
+    assert owner.started == [("generate", "r1"), ("remove", "d9"), ("generate", "r2")]
+    assert fake.status("d9", "r9").state == "removed" and len(wiki.pages) == 6
+
+
+async def test_a_removal_starts_before_a_ready_batch_the_run_already_holds(client):
+    fake, wiki = platform(Clock()), Wiki()
+    await written(fake, wiki, "d9", "r9")
+    fake.publish("d0", "r3", "crv-1", b"d0 first")  # taken first, then waits for its window
+    fake.publish("d1", "r1", "crv-1", b"d1 first")
+    fake.publish("d2", "r1", "crv-1", b"d2 first")
+    gate = asyncio.Event()
+    owner = Counted(fake, wiki, hold=0, gates={"r1": gate})
+    batching = Batching(size=2, window=3, poll=0.1)
+
+    async def delete_while_r3_becomes_ready() -> None:
+        await until(lambda: owner.started == [("generate", "r1")])
+        fake.delete("d9")
+        await asyncio.sleep(batching.window + 0.5)  # r3's window passes while r1 runs
+        gate.set()
+
+    await generate_wiki(
+        client, owner, batching, meanwhile=delete_while_r3_becomes_ready, in_flight=1
+    )
+    assert owner.started == [("generate", "r1"), ("remove", "d9"), ("generate", "r3")]
+
+
+async def test_a_run_takes_no_more_removals_than_it_has_room_for(client):
+    fake, wiki = platform(Clock()), Wiki()
+    for i in range(5):
+        await written(fake, wiki, f"d{i}", f"r{i}")
+    for i in range(5):
+        fake.delete(f"d{i}")
+    owner = Counted(fake, wiki)
+    await generate_wiki(client, owner, Batching(size=1, window=600, poll=0.1), in_flight=2)
+    assert owner.peak == 2 and sorted(owner.started) == [("remove", f"d{i}") for i in range(5)]
+
+
 class Gated(FakePlatform):
     """Holds the first `confirm` until the test opens the gate: a generation still running."""
 
@@ -916,11 +1305,11 @@ async def test_a_batch_that_finishes_after_a_removal_does_not_put_the_document_b
     fake, wiki = platform(clock), Wiki()
     owner = WikiActivities(fake, wiki)
     fake.publish("d1", "r1", "crv-1", b"d1 first")
-    await owner.generate("r1", [Taken(w, 0.0) for w in await owner.take()])
+    await owner.generate("r1", [Taken(w, 0.0) for w in await owner.take(1)])
     fake.publish("d1", "r1", "crv-2", b"d1 second")
-    taken = await owner.take()
+    taken = await owner.take(1)
     fake.delete("d1")
-    await owner.remove((await owner.take())[0])
+    await owner.remove((await owner.take(1))[0])
     await owner.generate("r1", [Taken(w, 0.0) for w in taken])
     assert wiki.entries == {} and wiki.pages[("r1", "overview")] == ""
     assert fake.status("d1", "r1").state == "removed"
@@ -1046,8 +1435,8 @@ class KeyReplacedWiki(WikiActivities):
         self.replace = replace
 
     @activity.defn(name="take")
-    async def take(self) -> list[Work]:
-        works = await super().take()
+    async def take(self, room: int) -> list[Work]:
+        works = await super().take(room)
         if works and self.replace:
             await self.replace()
             self.replace = None
