@@ -1522,7 +1522,7 @@ pilot 用一個 database、一個 bucket，所有 Source 共用。Source 的實�
 | 2026-12-09 | #479：讀取端對同一版一直回報 `failed`，平台在讀取端登記的次數（預設 8）之後停止交付：那一列是 `failed` 而且是最後的答案（`retryable` 是 `false`），request 結清時是 `failed`，`error.reason` 是新的 `PROJECTION_RETRIES_EXHAUSTED`。這種 `failed` 已經有 Canonical 內容，同樣的內容再送是 `unchanged`、扣配額、不重跑（第 4.3、5.2、5.3、5.6 節；規格 §5.5、§6.4、§7.2、§12）。升級要先套用 migration 0006（第 6 節的 Admission DB；規格 §13） |
 | 2026-12-09 | #475：`deleted` 的意思寫成「沒有任何讀取端還查得到它」，不是每一份副本都已實體刪除。讀取端可以先標記、最晚在回報移除後 30 天內從線上儲存實體刪除（暫定，不含備份）；資安事件的立即清除只涵蓋平台保存的部分（第 4.3、5.2 節；規格 §7.4、§8）。沒有 migration |
 
-### 7.3 實作狀態（2026-12-08）
+### 7.3 實作狀態（2026-12-09）
 
 進度以各票為準；這張表在票結案時更新。
 
@@ -1549,7 +1549,7 @@ pilot 用一個 database、一個 bucket，所有 Source 共用。Source 的實�
 | Source 讀 Canonical 內容 | 帶 `read` 的 credential 用 `document_id` 或 `document_uid` 讀自己文件目前或確切版本的內容與產物（`/v1/` 的六條路由，對外）；讀取前對文件的 Resource 問授權（pilot 全放行） | #472 | 已完成，在 `dev`（2026-12-08，規格 §5.9）；憑證怎麼發與 sizing 交給 #78 |
 | 只有 `read` 的應用查紀錄與狀態 | 只有 `read` 的 credential 讀單一文件的紀錄與狀態，每次先對文件的 Resource 問授權 | #492 | 已完成，在 `dev`（2026-12-08，規格 §5.6） |
 | 清除已刪除文件的物件 | 刪除記下 30 天後（`purge_at`），CronJob 清掉這份文件在物件儲存的全部物件；資安事件的立即清除寫在部署設定 | #267 | 未實作，可以開始；PROD 上線前要完成 |
-| dispatcher 與 reconciler 的 metrics | dispatcher 的事件計數；`api` 量的派送積壓與 in-flight；`reconcile` 與 `expire` 的 gauge 與最後執行時間（規格 §9） | #189 | 已完成，在 `dev`（2026-12-08） |
+| dispatcher 與 reconciler 的 metrics | dispatcher 的事件計數；`api` 量的派送積壓與 in-flight；`reconcile` 與 `expire` 的 gauge 與最後執行時間（規格 §9） | #189 | 已完成，在 `dev`（2026-12-09） |
 | 驗證 | CI 層與叢集層 | #99 | 未實作；叢集層等 #78 |
 | admission 的 image、依賴拆分 | | #207 | 未實作 |
 | 部署形態、ingress 數值、告警 | | #78 | 設計中 |
