@@ -46,7 +46,8 @@ class Served:
 
 class ProjectionClient:
     """A projection's client of the platform API at `base_url`, with its service credential,
-    registered in `KP_AUTHZ_PEP_CREDENTIALS` for the /read/v1/ and /authz/v1/ routes (spec §7.4)."""
+    registered in `KP_AUTHZ_PEP_CREDENTIALS` for the /read/v1/ routes (spec §7.4) and the /authz/v1/
+    routes (authorization guide §6.2)."""
 
     def __init__(
         self,
