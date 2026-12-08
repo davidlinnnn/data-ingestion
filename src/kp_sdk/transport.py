@@ -13,7 +13,7 @@ import httpx
 
 from kp_sdk import PlatformError
 
-log = logging.getLogger(__name__)
+log: logging.Logger = logging.getLogger(__name__)
 
 
 def repeatable(response: httpx.Response) -> bool:
@@ -34,7 +34,7 @@ class Transport:
         transport: httpx.AsyncBaseTransport | None = None,
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
     ) -> None:
-        self.http = httpx.AsyncClient(
+        self.http: httpx.AsyncClient = httpx.AsyncClient(
             base_url=base_url,
             headers={"authorization": f"Bearer {credential}"},
             timeout=timeout,
