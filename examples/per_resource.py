@@ -4,18 +4,21 @@ and replace `Wiki` and `summarize` with your own.
 
 The workflow keeps each Resource's Documents waiting until `Batching.size` of them have come or
 the first has waited `Batching.window` seconds, then generates that Resource's pages in one
-activity and reports the run's Documents together at its end (#325 D1, D1′). A removal is
-handled at once, never behind a batch (D3), but after a generation of its Resource already
+activity and reports the run's Documents together at its end (#325 D1, D1′). A removal taken
+starts at once, never behind a batch (D3), but after a generation of its Resource already
 running: pages computed before the removal must not be published after it (F2). The wait
 configured for the projection must cover `window` plus the generation time, or the batch
 reports `working`.
 
 At most `WikiRun.in_flight` changes run at once, and a pull asks for no more than there is room
-for: a removal owed starts as soon as a slot frees. At most `max_held` taken Documents wait in
+for, so a removal it returns always finds a slot. At most `max_waiting` taken Documents wait in
 batches; at it, the oldest batches start before their size or window, which bounds what
 continue-as-new carries. The run continues as new when Temporal suggests it or at `events`
 history events, once its running changes end; it takes nothing while they end, nor while every
-slot is busy, and updates waiting meanwhile keep their wait running.
+slot is busy, and updates waiting meanwhile keep their wait running. A removal owed in either
+pause is not taken until a slot frees or the slowest running change ends, which with its
+retries can be several times `step`. A Source sees `DELETION_STALLED` on the deletion from 10
+minutes after it, until the removal is reported.
 
 A copy relies on three things the code does not check:
 - One change (a generation or a removal) per Resource at a time. One execution pulls, and its
@@ -73,9 +76,9 @@ class WikiRun:
 
     batching: Batching
     until_idle: bool = False  # return once nothing is owed, waiting or running
-    in_flight: int = 100  # changes started and not ended, so pending activities stay below it
-    max_held: int = 500  # taken Documents waiting in batches: at it, the oldest batches start early
-    events: int = 4000  # history events before continue-as-new (below Temporal's 4,096)
+    in_flight: int = 100  # changes started and not ended; with the take, the pending activities
+    max_waiting: int = 500  # taken Documents waiting in batches: at it, the oldest batches start
+    events: int = 4000  # history events before continue-as-new (the server's suggestion: 4,096)
     step: float = 1800.0  # seconds an activity may run
     waiting: list[Taken] = field(default_factory=list)  # carried across continue-as-new
 
@@ -274,19 +277,19 @@ class GenerateWiki:
 
         def start(now: float) -> None:
             """Starts the batches that fit under `in_flight`, oldest first: those ready and, while
-            `max_held` Documents wait, those not ready yet (a bound on what continue-as-new
+            `max_waiting` Documents wait, those not ready yet (a bound on what continue-as-new
             carries)."""
             ready = {
                 r
                 for r, q in queues.items()
                 if len(q) >= batching.size or now - q[0].queued >= batching.window
             }
-            held = sum(len(q) for q in queues.values())
+            waiting = sum(len(q) for q in queues.values())
             for resource_id in sorted(queues, key=lambda r: (r not in ready, queues[r][0].queued)):
-                if room() == 0 or (resource_id not in ready and held < run.max_held):
+                if room() == 0 or (resource_id not in ready and waiting < run.max_waiting):
                     break
                 queue = queues.pop(resource_id)
-                held -= len(queue)
+                waiting -= len(queue)
                 change(
                     resource_id,
                     WikiActivities.generate,

@@ -26,8 +26,8 @@ history then held at most 2.7 MB.
 | `wait_5000` | 15 | 5 | 4,346 | 1.0 s | 219 KB | 70 | |
 | `in_flight_500_fail_5000` | 49 | 7 | 6,050 | 3.4 s | 139 bytes | 500 | |
 | `index_fail_800` | 122 | 2 | 4,043 | 3.1 s | 57 bytes | 20 | |
-| `held_fail_20000` | 1,306 | 40 | 4,901 | 3.3 s | 219 KB | 100 | 2.4 s |
-| `held_ok_20000` | 645 | 20 | 4,358 | 1.1 s | 219 KB | 85 | 0.4 s |
+| `waiting_fail_20000` | 1,306 | 40 | 4,901 | 3.3 s | 219 KB | 100 | 2.4 s |
+| `waiting_ok_20000` | 645 | 20 | 4,358 | 1.1 s | 219 KB | 85 | 0.4 s |
 | `removal_slow_5` | 21 | 1 | 1,744 | 5.0 s | | 100 | 2.2 s |
 | `removal_slow_120` | 361 | 1 | 1,207 | 120.0 s | | 100 | 90.2 s |
 | `removal_staggered_120` | 328 | 2 | 4,029 | 60.6 s | 139 bytes | 100 | 0.8 s |
@@ -35,7 +35,7 @@ history then held at most 2.7 MB.
 Measured on prototypes of the loop, not by this script (the scripts and logs are kept outside
 the repository with the ticket's evidence):
 
-- Without `max_held`, `held_fail_20000` carried 2,218,222 bytes into continue-as-new, past the
+- Without `max_waiting`, `waiting_fail_20000` carried 2,218,222 bytes into continue-as-new, past the
   2 MB payload limit: TMPRL1103, the run stuck.
 - Stopping the take at the cap instead of starting the oldest batches early: not finished in
   25 minutes (2,000 of the 20,000 Documents), longest take gap 599.7 s, removal 540 s.

@@ -870,6 +870,18 @@ async def test_a_removal_during_batching_is_handled_at_once_and_stays_off_the_pa
     assert fake.status("d1", "r1").state == "removed"
 
 
+class Pulls(FakePlatform):
+    """Counts the pulls."""
+
+    def __init__(self, clock: Clock) -> None:
+        super().__init__(wait=WAIT, now=clock)
+        self.pulls = 0
+
+    async def take(self, limit: int = 1) -> list[Work]:
+        self.pulls += 1
+        return await super().take(limit)
+
+
 class Counted(WikiActivities):
     """Counts the changes (generations and removals) running at once, each held `hold`
     seconds or until its gate (by Resource or uid) opens, and records the order they start in."""
@@ -924,15 +936,22 @@ async def test_documents_whose_window_passes_together_start_no_more_than_in_flig
     assert owner.peak == 2 and len(owner.started) == 6
 
 
-async def test_a_run_holding_max_held_documents_starts_its_oldest_batches_early(client):
-    fake, wiki = platform(Clock()), Wiki()
-    for i in range(4):
-        fake.publish(f"d{i}", f"r{i}", "crv-1", f"d{i}".encode())
+async def test_a_run_holding_max_waiting_documents_starts_its_oldest_batches_early(client):
+    fake, wiki = Pulls(Clock()), Wiki()
+    fake.publish("d0", "r0", "crv-1", b"d0")
     owner = Counted(fake, wiki, hold=0)
-    batching = Batching(size=10, window=600, poll=0.1)  # neither size nor window is reached
-    await generate_wiki(client, owner, batching, max_held=1)
-    assert sorted(owner.started) == [("generate", f"r{i}") for i in range(4)]
-    assert len(wiki.pages) == 8
+
+    async def one_resource_at_a_time() -> None:
+        await until(lambda: fake.pulls >= 2)  # d0 waits alone, below max_waiting
+        for i in (1, 2):
+            fake.publish(f"d{i}", f"r{i}", "crv-1", f"d{i}".encode())
+            await until(lambda n=i: len(owner.started) == n)  # two wait: the older one starts
+            assert owner.started[-1] == ("generate", f"r{i - 1}")
+        fake.publish("e2", "r2", "crv-1", b"e2")  # r2 fills its batch
+
+    batching = Batching(size=2, window=600, poll=0.1)  # the window is not reached
+    await generate_wiki(client, owner, batching, meanwhile=one_resource_at_a_time, max_waiting=2)
+    assert owner.started == [("generate", f"r{i}") for i in range(3)]
 
 
 # Continue-as-new: when Temporal suggests it, or at `events` history events
@@ -975,18 +994,6 @@ async def test_the_per_document_run_continues_as_new_at_events_and_every_run_rep
     assert len(chain) >= 3 and [failure for _, failure in chain] == [None] * len(chain)
     assert all(60 <= len(events) < 60 + ROUND for events, _ in chain[:-1])
     assert len(index.entries) == 60
-
-
-class Pulls(FakePlatform):
-    """Counts the pulls."""
-
-    def __init__(self, clock: Clock) -> None:
-        super().__init__(wait=WAIT, now=clock)
-        self.pulls = 0
-
-    async def take(self, limit: int = 1) -> list[Work]:
-        self.pulls += 1
-        return await super().take(limit)
 
 
 async def test_the_resource_run_continues_as_new_carrying_its_waiting_ones_and_every_run_replays(

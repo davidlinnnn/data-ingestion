@@ -1310,10 +1310,10 @@ SDK](https://docs.temporal.io/develop/python/continue-as-new)）。`events` 預�
 
 **拿你開始得了的。** 拿了一大批、再對排著的文件送 `working` 保持交付不過期，會把停滯藏起來，一份交付過 24 小時
 平台就告警（§7.4 Still working）；而且不拉的時候，欠著的移除也不會交給你。範例的做法就是上面的上限、按空位拉，
-和下一段的 `max_held`。
+和下一段的 `max_waiting`。
 
-**`max_held`：等著湊批的文件最多 500 份。** 拿到、還在湊批的文件跟著 continue-as-new 帶到下一個 run，是
-workflow 的輸入。到 `WikiRun.max_held`（預設 500）份時，最舊的幾個 Resource 的批不等湊滿或 window 就開始，迴圈
+**`max_waiting`：等著湊批的文件最多 500 份。** 拿到、還在湊批的文件跟著 continue-as-new 帶到下一個 run，是
+workflow 的輸入。到 `WikiRun.max_waiting`（預設 500）份時，最舊的幾個 Resource 的批不等湊滿或 window 就開始，迴圈
 照樣拉。沒有這個上限時，20,000 份文件分屬 1,000 個 Resource（`size` 20、`window` 600 秒）沒有一批湊得滿，run
 把每一份都留著，continue-as-new 的輸入 2,218,222 bytes，超過 2 MB，workflow task 一再失敗（`TMPRL1103`），
 run 卡住。另一個做法是到上限就停拉、等 window 過去：量到它兩次拉之間最長 599.7 秒（就是 `window`），中途刪除
@@ -1357,7 +1357,7 @@ continue-as-new，下一個 run 只帶著湊批中的文件（識別與排隊的
 按空位拉之後是 2.2、90.2、0.8 秒。
 每次寫入一樣久時，空位整批一起出來，兩種拉法一樣；長短不一時，之前的拉法要等前一批都開始。
 
-**照抄過範例的團隊。** `rounds` 換成 `events`；`WikiRun` 多了 `in_flight` 與 `max_held`，用位置參數建
+**照抄過範例的團隊。** `rounds` 換成 `events`；`WikiRun` 多了 `in_flight` 與 `max_waiting`，用位置參數建
 `WikiRun(...)` 的要改；`take` 這個 activity 收 `limit`。迴圈改了，正在跑的 execution 在新程式上重播可能不一致：
 先讓它們跑完（例如 `until_idle`），或把新迴圈放在 `workflow.patched` 後面；部署之前用 `Replayer` 重播自己的
 history。量自己的 run：`fetch_history` 數每個 run 的事件，`describe()` 看 pending 的 activity，或改
@@ -1436,7 +1436,7 @@ r1 移到 r2，r1 已放行的寫入晚於 r2 的寫入落地，就蓋掉 r2 的
 
 [`examples/per_resource.py`](../../examples/per_resource.py)：workflow 把同一個 Resource 的文件留著，滿
 `Batching.size` 份或第一份等滿 `Batching.window` 秒就生成。移除不等湊批，也把排隊中的同一份拿掉，
-但排在那個 Resource 正在跑的生成之後。同時進行的變更最多 `in_flight`，湊批中的文件最多 `max_held`，到時
+但排在那個 Resource 正在跑的生成之後。同時進行的變更最多 `in_flight`，湊批中的文件最多 `max_waiting`，到時
 最舊的批提早開始（〈歷史長度與同時進行的變更〉）。
 
 ```python

@@ -675,7 +675,7 @@
   ],
   "checks_failed": []
  },
- "held_fail_20000": {
+ "waiting_fail_20000": {
   "load": {
    "docs": 20000,
    "resources": 1000,
@@ -1218,7 +1218,7 @@
   ],
   "checks_failed": []
  },
- "held_ok_20000": {
+ "waiting_ok_20000": {
   "load": {
    "docs": 20000,
    "resources": 1000,
