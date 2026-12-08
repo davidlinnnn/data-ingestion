@@ -2615,7 +2615,7 @@ yet applied suspends it platform-wide (§7.4; that stop is #412's).
 | The delete request | The Document | Meaning | Who | Target |
 |---|---|---|---|---|
 | `processing` | `deleting` | The deletion is recorded: the catalog fields are cleared, the content reads refuse (§5.9), and each record's `seq` is raised (§7.4). Agents may still find the content in a projection | #31, in the call | Same call |
-| `succeeded` | `deleted` | The platform judged that no projection can still find the Document: no record of it, for any projection, is possibly held (§7.4). A projection may still keep its data marked, deleted for good within 30 days of its report (§7.4 The owner's obligations) | Projection owners remove it when it is offered (§7.4); #31 judges from the handoff records | 10 minutes, *unmeasured* |
+| `succeeded` | `deleted` | The platform judged that no projection can still find the Document: no record of it, for any projection, is possibly held (§7.4). A projection may still keep its data marked in its online store, deleted for good within 30 days of its report (provisional; backups are not bound, §7.4 The owner's obligations) | Projection owners remove it when it is offered (§7.4); #31 judges from the handoff records | 10 minutes, *unmeasured* |
 
 - The two columns move together: the judgment that ends the request is the one
   that makes the Document `deleted`, and `since` (§5.6) is its time. `deleted`
@@ -2652,7 +2652,8 @@ yet applied suspends it platform-wide (§7.4; that stop is #412's).
   the application deletes the document and the security team requests an
   immediate purge through the #56 governance path. That purge covers only what
   the platform holds (#267). A projection may keep the Document's data marked
-  in its online store for up to 30 days after its removal's `done`, and its
+  in its online store for up to 30 days (provisional) after its removal's
+  `done`, and its
   backups may hold the data for as long as the team keeps them, which the 30
   days do not bind (§7.4 The owner's obligations).
   How an incident reaches the projections' teams is #56's (ruled 2026-12-08,
