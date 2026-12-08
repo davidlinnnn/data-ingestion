@@ -10,7 +10,18 @@ from temporalio.client import Client
 from testcontainers.core.container import DockerContainer
 
 from kp_admission.dispatcher import SEARCH_ATTRIBUTES
+from tests.admission.authz_fake import UNGRANTABLE
 from tests.admission.database import fresh_database
+
+
+@pytest.fixture(autouse=True)
+def pep_asks_only_what_the_model_can_grant():
+    """A real provider (#115, #86) denies every check that model-1 grants no such subject, so a
+    PEP asking one fails here; authz_fake.OUTSIDE_THE_MODEL names the ones a ruling allows."""
+    UNGRANTABLE.clear()
+    yield
+    asked = sorted(set(UNGRANTABLE))
+    assert not asked, f"model-1 (src/kp_admission/authz.zed) grants none of {asked}"
 
 
 @pytest.fixture
