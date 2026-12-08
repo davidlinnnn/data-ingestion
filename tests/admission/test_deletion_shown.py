@@ -605,7 +605,8 @@ async def test_a_delete_once_a_later_generation_expired_is_404_while_the_routes_
 
 async def test_the_cancelled_request_and_the_delete_request_agree(api, conn):
     """§5.5, §8: a process request waiting for its projection at the deletion is `cancelled`
-    with its row as it stood; the delete request lists the same projection, `waiting`."""
+    with its row as it stood, and its terminal_at is the deletion's time (#481); the delete
+    request lists the same projection, `waiting`."""
     await profile(conn, "retrieval")
     uid, srv = await document(conn)
     process_id, _ = await request(conn, uid, srv)
@@ -617,10 +618,11 @@ async def test_the_cancelled_request_and_the_delete_request_agree(api, conn):
         await http.post("/handoff/v1/confirmations", json={"tokens": [offer["token"]]})
     delete_id = (await delete(api))["request_id"]
     cancelled, deleting = await shown_request(api, process_id), await shown_request(api, delete_id)
+    deletion_ = (await seen(api))["deletion"]
 
     assert (cancelled["state"], rows(cancelled)) == ("cancelled", [("retrieval", "waiting")])
     assert (deleting["state"], rows(deleting)) == ("processing", [("retrieval", "waiting")])
-    assert at(cancelled["terminal_at"]) >= at(deleting["created_at"]) - timedelta(seconds=1)
+    assert at(cancelled["terminal_at"]) == at(deletion_["requested_at"])
 
 
 async def test_the_status_of_a_deleting_document_costs_one_statement_more(api, conn, monkeypatch):

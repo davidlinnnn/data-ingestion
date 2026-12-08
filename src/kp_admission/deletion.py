@@ -42,7 +42,7 @@ UPDATE document SET deleted_at = t.at, delete_request_id = %s, title = NULL, sou
                     metadata = NULL, readiness = 'deleting', readiness_since = t.at
 FROM (SELECT clock_timestamp() AS at) t
 WHERE document_uid = %s
-RETURNING tenant_id, source_id
+RETURNING t.at
 """
 
 # A row a dispatcher holds is being started: it runs on, and Canonical Acceptance discards its
@@ -98,9 +98,9 @@ async def delete(
         # transactions that contend for a record, with one primary; order without a time (each
         # record's state at the deletion) when admission moves off PostgreSQL (#239).
         await conn.execute(_RECORDS, (uid,))
-        await conn.execute(_APPLY, (request_id, uid))
+        [(deleted_at,)] = await (await conn.execute(_APPLY, (request_id, uid))).fetchall()
         # Before the raise: a cancelled request keeps its rows as they stand (§5.5).
-        await shown.cancel(conn, uid, datetime.now(UTC))
+        await shown.cancel(conn, uid, deleted_at)
         await handoff.raise_document(conn, uid, datetime.now(UTC))
         required = await shown.required(conn, tenant_id, source_id)
         holding = [h["projection"] for h in await handoff.holders(conn, uid, datetime.now(UTC))]

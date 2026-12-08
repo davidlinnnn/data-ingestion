@@ -315,9 +315,9 @@ async def settle(conn: AsyncConnection, document_uid: str, now: datetime, point:
 
 
 async def cancel(conn: AsyncConnection, document_uid: str, now: datetime) -> int:
-    """Records `cancelled` at `now` for each of the Document's requests not shown final, in the
-    transaction that records its deletion (§5.5, §8), before its records are raised: one waiting
-    for projections keeps its rows as they stand. Returns how many."""
+    """Records `cancelled` at `now`, the deletion's time, for each of the Document's requests not
+    shown final, in the transaction that records its deletion (§5.5, §8), before its records are
+    raised: one waiting for projections keeps its rows as they stand. Returns how many."""
     cursor = conn.cursor(row_factory=dict_row)
     found = await (await cursor.execute(_CANCEL, (document_uid,))).fetchall()
     for r in found:
