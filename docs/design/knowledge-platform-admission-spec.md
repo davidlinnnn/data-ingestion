@@ -354,7 +354,8 @@ candidate (§7.3) into the same function. In that transaction, in order:
   ```
 
   `field` is the path of the field in the item: field names joined by `.`, an
-  array position written as its number (`files.1.path`, `resources.0`), and a
+  array position written as its number, counted from 0 (`files.1.path`,
+  `resources.0`), and a
   top-level `metadata` key (`metadata.km_folder`), below which a path never
   goes, so everything after `metadata.` is that key, even one holding a `.`.
   Neither `field` nor `message` holds a nested key or any value the Source sent.
@@ -1147,12 +1148,17 @@ without one gets `401`. Its values are in no log line and no metric; the call co
    §12), so a resend gets the same answer. Within valid `metadata` the order is:
    depth, the number of top-level keys, their format, size, every number
    finite, every integer within 64 bits. Depth comes first and names only
-   `metadata`, because two bodies that differ only in metadata deeper than 8
-   levels are one body (§5.1) and get one answer; size comes next, so the walks
-   after it see at most 8 levels and 8 KB. Of several files the lowest index is
+   `metadata`: the digest reads a `metadata` deeper than 8 levels as one
+   placeholder (§5.1), so two bodies whose `metadata` are both too deep are one
+   body however that `metadata` differs, and they get one answer. Size comes
+   before the walks over the values, so they see at most 8 levels and 8 KB.
+   Among the violations of one clause, of several files the lowest index is
    reported, of a repeated path the later file, and of the top-level `metadata`
    keys the first in code point order, the order in which the body's digest
-   sorts them, so the order of a body's keys never changes the answer. The
+   sorts them, so the order of a body's keys never changes the answer. An
+   earlier clause wins over a lower index or an earlier key: file 0 with a bad
+   `sha256` and file 3 with a bad `role` → `files.3.role`;
+   `{"a": 18446744073709551616, "b": Infinity}` → `metadata.b`. The
    last clause reports the first of `title`, `source_url`, `resources.0`,
    `uploaded_by`, each file's `path` then `media_type` by index, and the
    top-level `metadata` keys; an unstorable `document_id`, `source_version`,
@@ -2943,7 +2949,7 @@ declaration with a lower integer than the last applied is `409`
   Declarations). The `api` is upgraded before owners move to an SDK that reads
   `redo_pending`. *Decided here* (0001: #415; 0002: #433; 0003: #332; 0004
   and the rollout of the readiness values: #333; the rollout of the deletion's
-  states: #334).
+  states: #334; the rollout of an item's field and rule: #460).
 - Uploads are written to the custody bucket (§5.2, §10). Admission writes source
   files there and deletes those of the items that created no Source Revision,
   with the incomplete uploads under their keys (§6.2); it changes nothing else
