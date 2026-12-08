@@ -124,7 +124,8 @@ def main(argv: list[str] | None = None) -> int:
     pipeline_id, several while one is rotated, carry the same registration, and no two pipelines
     share a track: `canonical` is canonical processing's, which also carries `stages`,
     `start_deadline_s` and `update_interval_s`, any other a projection's (§7.4), which also carries
-    its handoff values `wait_s`, `removal_wait_s` and `write_window_s`, the last at most 300.
+    its handoff values `wait_s`, `removal_wait_s` and `write_window_s`, the last at most 300, and
+    may carry `max_failed_reports`, an integer from 1 to 50 (8 when left out, #479).
     Without it every status report is 401 and no attempt is progress_stalled. The custody bucket
     is KP_S3_ENDPOINT and KP_S3_BUCKET with the AWS_* credentials, as for the processing workers;
     the credentials need s3:ListBucket, without which S3 answers a missing object with 403.

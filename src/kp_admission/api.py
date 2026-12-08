@@ -816,6 +816,8 @@ def app(
         return JSONResponse(found)
 
     by_track = {p.track: p for p in pipelines.values()}
+    for track in by_track.keys() - {"canonical"}:  # at 0, so a first stop shows as an increase
+        handoff.stops_made.labels(track)
 
     async def document_caller(document_id: str) -> tuple[SourceCredential, str | None]:
         """The caller of a Document's record or status (§5.6), and the document_uid the

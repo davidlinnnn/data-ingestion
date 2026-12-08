@@ -81,6 +81,9 @@ class _Record:
     offer_state: str | None = None  # offered, writing
     offer_due: float = 0.0
     failures: int = 0
+    failed_reports: int = 0  # of the write at `failed_at`: its generation and seq (#479)
+    failed_at: tuple[str, int] | None = None
+    stopped_at: float | None = None
     last_end: str | None = None
     last_error: str | None = None
     stage: str | None = None
@@ -89,6 +92,12 @@ class _Record:
     def owed(self) -> bool:
         settled = self.acked == (self.generation, self.seq)
         return not settled and (self.target is not None or self.possibly_held)
+
+    def stopped(self) -> bool:
+        """Offered no more: the write at this generation and seq failed the registered number of
+        times, and is not acknowledged."""
+        here = (self.generation, self.seq)
+        return self.stopped_at is not None and self.failed_at == here and self.acked != here
 
     def derive(self, now: float) -> None:
         self.owed_since = (self.owed_since or now) if self.owed() else None
@@ -111,9 +120,9 @@ class _Record:
 
 
 class FakePlatform:
-    """The platform as one projection sees it. `wait`, `removal_wait` and `write_within` are the
-    projection's registered `wait_s`, `removal_wait_s` (`wait` when not given) and
-    `write_window_s`, in seconds of `now`."""
+    """The platform as one projection sees it. `wait`, `removal_wait`, `write_within` and
+    `max_failed_reports` are the projection's registered `wait_s`, `removal_wait_s` (`wait` when
+    not given), `write_window_s`, in seconds of `now`, and `max_failed_reports`."""
 
     def __init__(
         self,
@@ -121,8 +130,10 @@ class FakePlatform:
         removal_wait: float | None = None,
         write_within: float = 60.0,
         now: Callable[[], float] = time.monotonic,
+        max_failed_reports: int = 8,
     ) -> None:
         self._wait, self._write_within, self._now = wait, write_within, now
+        self._max_failed_reports = max_failed_reports
         self._removal_wait = wait if removal_wait is None else removal_wait
         self._generation = uuid.uuid4().hex
         self._declared = {"reset": 0, "redo": 0}
@@ -209,6 +220,8 @@ class FakePlatform:
                 return Row("done")
             if r.acked_outcome == "skipped" and r.acked_target == r.target:
                 return Row("skipped", reason=r.last_error)
+            if r.stopped():  # final, whatever a late token's window does
+                return Row("failed", reason=r.last_error)
             if r.offer_state:
                 return Row("processing", r.stage, r.progress)
             if r.last_end == "failed":
@@ -224,7 +237,7 @@ class FakePlatform:
             for key, r in self._records.items():
                 self._touched(r, now)
                 r.derive(now)
-                if r.owed() and not r.offer_state and r.next_offer_at <= now:
+                if r.owed() and not r.stopped() and not r.offer_state and r.next_offer_at <= now:
                     if not r.window_open(now) and not (removals_only and r.target is not None):
                         ready.append((key, r))
             ready.sort(key=lambda kr: (kr[1].rank(), kr[1].owed_since, kr[0]))
@@ -330,7 +343,7 @@ class FakePlatform:
             now = self._now()
             owed: dict[str, int] = dict.fromkeys(("removal", "update", "redo", "bulk"), 0)
             for r in self._records.values():
-                if self._touched(r, now).owed():
+                if self._touched(r, now).owed() and not r.stopped():
                     owed["removal" if r.target is None else r.kind.value] += 1
             return Summary(
                 owed=owed,
@@ -343,7 +356,9 @@ class FakePlatform:
                     "wait_s": int(self._wait),
                     "removal_wait_s": int(self._removal_wait),
                     "write_window_s": int(self._write_within),
+                    "max_failed_reports": self._max_failed_reports,
                 },
+                stopped=sum(r.stopped() for r in self._records.values()),
             )
 
     def _apply_fields(
@@ -395,6 +410,8 @@ class FakePlatform:
                 r.end_offer("failed")
                 r.last_error = error
                 r.retry_after(now, r.failures)
+                if t.target is not None:  # a removal is never stopped
+                    self._count_failed(r, now)
             return None
         if outcome == "skipped" and t.target is None:
             return "REMOVAL_NOT_SKIPPABLE"
@@ -417,6 +434,13 @@ class FakePlatform:
             r.failures = 0
             r.end_offer(outcome)
         return None
+
+    def _count_failed(self, r: _Record, now: float) -> None:
+        if r.failed_at != (r.generation, r.seq):
+            r.failed_reports, r.failed_at, r.stopped_at = 0, (r.generation, r.seq), None
+        r.failed_reports += 1
+        if r.failed_reports >= self._max_failed_reports and r.stopped_at is None:
+            r.stopped_at = now
 
     def _held(self, works: Sequence[Work], now: float) -> list[tuple[_Token, _Record]]:
         """Each Work's token and record, the record rewritten and expired as of now."""

@@ -24,7 +24,8 @@ once the walks have run (so the timestamp marks a finished run), and exported by
 (kp_admission.gauges): `kp_handoff_owed` (by `projection` and `kind`: removal, update, redo,
 bulk), `kp_handoff_oldest_owed_seconds`, `kp_handoff_seconds_since_pull`,
 `kp_handoff_records_failing` (five failures or more in a row, an offer silent past its due time
-counted), `kp_handoff_offers_over_24h`, `kp_handoff_raising`, `kp_handoff_reset_pending`,
+counted, a stopped record left out), `kp_handoff_records_stopped` (#479),
+`kp_handoff_offers_over_24h`, `kp_handoff_raising`, `kp_handoff_reset_pending`,
 `kp_handoff_redo_pending`, and `kp_handoff_declaration_applied` (by `projection` and `kind`:
 reset, redo, restore, retire)."""
 
@@ -101,6 +102,7 @@ class Registration(BaseModel):
     wait_s: int | None
     removal_wait_s: int | None
     write_window_s: int | None
+    max_failed_reports: int
 
 
 class Summary(BaseModel):
@@ -109,6 +111,7 @@ class Summary(BaseModel):
     reset_pending: int
     redo_pending: int
     redo_count: int
+    stopped: int
     declarations: Numbers
     registration: Registration
 
@@ -196,16 +199,22 @@ def _log(declared: Declared) -> None:
 # The projection's records as the calls read them: one of an earlier generation (`stale`) counts
 # as reset, possibly held and owed, with the kind and owed-since its rewrite will give it. The
 # same rule as kp_admission.handoff._rewrite and handoff.holders: a change to one is a change to
-# all three.
+# all three. A stopped record (handoff.stopped, the same rule) counts in no owed count and not
+# for the oldest owed, as take offers it no more; it is owed still for the pending counts.
 _COLUMNS = ", ".join(f"r.{c}" for c in handoff.RECORD_COLUMNS)
+_STOPPED = """r.generation = p.generation AND r.stopped_at IS NOT NULL
+               AND (r.failed_generation, r.failed_seq) = (r.generation, r.seq)
+               AND (r.acknowledged_generation, r.acknowledged_seq)
+                   IS DISTINCT FROM (r.generation, r.seq)"""
 _RECORDS = f"""
 WITH r AS (
-    SELECT {_COLUMNS}, r.generation <> p.generation AS stale,
+    SELECT {_COLUMNS}, r.generation <> p.generation AS stale, {_STOPPED} AS stopped,
            CASE WHEN r.generation = p.generation THEN r.kind
                 WHEN r.target_canonical_revision_id IS NULL THEN 'removal'
                 WHEN r.owed_since IS NOT NULL AND r.kind IN ('update', 'redo') THEN r.kind
                 ELSE 'bulk' END AS owed_kind,
-           CASE WHEN r.generation = p.generation THEN r.owed_since
+           CASE WHEN {_STOPPED} THEN NULL
+                WHEN r.generation = p.generation THEN r.owed_since
                 ELSE coalesce(r.owed_since, p.reset_at) END AS since
     FROM handoff_record r JOIN handoff_projection p USING (projection)
     WHERE r.projection = %(projection)s
@@ -216,7 +225,7 @@ SELECT
     count(*) FILTER (WHERE since IS NOT NULL AND owed_kind = 'redo') AS redo,
     count(*) FILTER (WHERE since IS NOT NULL AND owed_kind = 'bulk') AS bulk,
     coalesce(extract(epoch FROM %(now)s - min(since)), 0) AS oldest_owed_seconds,
-    count(*) FILTER (WHERE NOT stale AND failures
+    count(*) FILTER (WHERE NOT stale AND NOT stopped AND failures
         + (offer_state IS NOT NULL AND offer_due <= %(now)s)::int >= 5) AS records_failing,
     count(*) FILTER (WHERE NOT stale AND offer_state IS NOT NULL AND offer_due > %(now)s
         AND offered_at < %(now)s - interval '24 hours') AS offers_over_24h,
@@ -224,7 +233,8 @@ SELECT
     -- an earlier image neither sets nor clears redo_seq: a mark counts only while a revision
     count(*) FILTER (WHERE redo_seq IS NOT NULL
                      AND target_canonical_revision_id IS NOT NULL) AS redo_pending,
-    count(*) FILTER (WHERE target_canonical_revision_id IS NOT NULL) AS redo_count
+    count(*) FILTER (WHERE target_canonical_revision_id IS NOT NULL) AS redo_count,
+    count(*) FILTER (WHERE stopped) AS stopped
 FROM r
 """
 
@@ -277,11 +287,13 @@ async def summary(conn: AsyncConnection, pipeline: Pipeline, now: datetime) -> S
         reset_pending=values["reset_pending"],
         redo_pending=values["redo_pending"],
         redo_count=values["redo_count"],
+        stopped=values["stopped"],
         declarations=Numbers(reset=reset_number, redo=redo_number),
         registration=Registration(
             wait_s=pipeline.wait_s,
             removal_wait_s=pipeline.removal_wait_s,
             write_window_s=pipeline.write_window_s,
+            max_failed_reports=handoff.max_failed_reports(pipeline),
         ),
     )
 
@@ -544,6 +556,7 @@ async def _gauges(conn: AsyncConnection, now: datetime) -> dict[str, dict[Any, f
         for name in ("oldest_owed_seconds", "records_failing", "offers_over_24h", "raising",
                      "reset_pending", "redo_pending"):  # fmt: skip
             values[f"kp_handoff_{name}"][projection] = float(measured[name])
+        values["kp_handoff_records_stopped"][projection] = float(measured["stopped"])
         if since is not None:  # none for a projection a profile names and nothing raised yet
             values["kp_handoff_seconds_since_pull"][projection] = float(since)
     return values

@@ -134,8 +134,11 @@ class Summary:
     the last Reset; `redo_pending`, records the last Redo reached and not acknowledged since,
     whatever kind they are offered as: a team that changes over to a copy a Redo fills waits for
     `raising`, `redo_pending` and `reset_pending` to be 0; `redo_count`, what a Redo declared
-    now would affect; the integer last applied of each declaration (`reset`, `redo`); and the
-    projection's `registration` (`wait_s`, `removal_wait_s`, `write_window_s`)."""
+    now would affect; the integer last applied of each declaration (`reset`, `redo`); the
+    projection's `registration` (`wait_s`, `removal_wait_s`, `write_window_s` and, from #479,
+    `max_failed_reports`); and `stopped`, records the platform offers no more after
+    `max_failed_reports` failed reports of one write, until a new revision, a Redo or a Reset
+    (0 from an api older than #479)."""
 
     owed: dict[str, int]
     raising: int
@@ -144,6 +147,7 @@ class Summary:
     redo_count: int
     declarations: dict[str, int]
     registration: dict[str, int]
+    stopped: int = 0
 
 
 @dataclass(frozen=True)
