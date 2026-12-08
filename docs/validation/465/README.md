@@ -1,7 +1,7 @@
 # #465: the example owners' flow control, measured
 
 [measure.py](measure.py) ran on 2026-12-08 on a Mac, against `examples/per_resource.py` and
-`examples/per_document.py` as committed at 2d174b6c (the examples as they merge), with the Temporal CLI 1.9.1 dev server
+`examples/per_document.py` as they are on this branch when it merges, with the Temporal CLI 1.9.1 dev server
 (Server 1.32.0, its defaults: 2,000 pending activities, a suggestion to continue as new at 4,096
 events or 4 MiB) and temporalio 1.34.0. The platform is the SDK's `FakePlatform` on a frozen
 clock: an offer is made once, never expires and is never offered again, so the removal seconds
@@ -36,6 +36,11 @@ bytes (2,672,755 at `in_flight` 500).
 | `removal_slow_120` | 361 | 1 | 1,186 | 120.0 s | — | 100 | 1/1/1 | 90.2 s |
 | `removal_staggered_120` | 334 | 2 | 4,057 | 60.4 s | 142 | 100 | 1/1/1 | 0.2 s |
 
+What the cap costs: batching holds only while the Resources with waiting Documents times `size`
+stays under `max_waiting`; past that the oldest batch starts with what it has. On both
+20,000-over-1,000 loads (size 20, offers arriving round-robin across the Resources) every
+generation covered one Document: 20,000 generations where full batches would make 1,000.
+
 The columns:
 
 - **Seconds**: wall time from the start of the first run to the end of the last.
@@ -55,7 +60,9 @@ The columns:
 
 The ticket's decision 5 compared two ways to bound the Documents waiting in batches on the
 20,000-over-1,000 load (size 20, window 600 s), with a cap of 1,000 and the criterion fixed
-beforehand: the run must finish, carry under 512 KiB, and keep a removal under 10 minutes.
+beforehand: the longest gap between two takes and the injected removal's wait both clearly under
+10 minutes, and the carried input under Temporal's 512 KB warning; if both options pass, the one
+with the larger batches.
 The numbers come from a prototype of the loop (`measure2.py`), not from this script; its
 outputs are kept outside the repository with the ticket's evidence
 (`~/archive/data-ingestion-325-evidence/465/phase2/m2_d5_*.log`).
@@ -69,7 +76,7 @@ outputs are kept outside the repository with the ticket's evidence
 | (b), cap 500 | fails | yes | 1,301 | 20,000 | 1/1/1 | 7.3 s | 2.8 s | 224,222 |
 | (b), cap 500 | succeeds | yes | 643 | 20,000 | 1/1/1 | 1.7 s | 0.6 s | 224,226 |
 
-(b) was chosen; the default is 500 because 1,000 carried 448,652 bytes (438 KiB), close to the
+(a) fails the criterion (a 599.7 s gap, a 540 s removal); (b) passes and was chosen. The default is 500 because 1,000 carried 448,652 bytes (438 KiB), close to the
 512 KiB warning with longer identifiers (below). Without any cap the same load carried
 2,218,222 bytes into continue-as-new, past the 2 MiB limit: TMPRL1103, the run stuck.
 

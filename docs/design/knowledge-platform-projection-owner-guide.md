@@ -667,7 +667,7 @@ router 先檢查呼叫者與 restore，再檢查 body）；body 不是 JSON 時�
 | # | 條件 | 結果 | 規格 |
 |---|---|---|---|
 | f1 | token 的 generation 不是目前的（包括 write window 撐過 Reset 的 token） | `ignored` | §7.4 Declarations「its reports and "still working" are `ignored`」 |
-| f2 | 目前交付的 token | `taken`；交付結束；紀錄留下錯誤給列看；連續失敗次數加一；有 write window 的話開到時間到 | §7.4 Reports「taken only from the current offer's token」 |
+| f2 | 目前交付的 token | `taken`；交付結束；紀錄留下錯誤給列看；連續失敗次數加一；有 write window 的話開到時間到、或那次寫入的 `done` 被接受為止 | §7.4 Reports「taken only from the current offer's token」 |
 | f3 | 其他（較早的持有者、已結束的交付） | `ignored` | §7.4 Reports「an earlier holder's is `ignored`」 |
 
 `failed` 與 `skipped` 都要帶 §7.3 的錯誤區塊，`done` 不帶（§7.4 Reports「present exactly for
@@ -1292,9 +1292,9 @@ History is limited to 51,200 Events or 50 MB and will warn you after 10,240 Even
 Execution limits](https://docs.temporal.io/workflow-execution/limits)）。同時 pending 的 Activity：「Default limit:
 2,000 pending Activities」，「When a Command would exceed a limit, the Workflow Task fails and is retried.」
 （[Temporal：Workflow Task errors](https://docs.temporal.io/references/workflow-task-errors)）；Temporal 另外建議
-「For optimal performance, limit concurrent operations to 500 or fewer.」。一個 payload（例如 continue-as-new
-帶過去的輸入）：「Temporal warns at 512 KB」、「Temporal errors at 2 MB」（[Temporal：Self-hosted
-defaults](https://docs.temporal.io/self-hosted-guide/defaults)；Server 1.32.0 的 `limit.blobSize.warn` 是
+「For optimal performance, limit concurrent operations to 500 or fewer.」（[Temporal：Self-hosted
+defaults](https://docs.temporal.io/self-hosted-guide/defaults)）。一個 payload（例如 continue-as-new
+帶過去的輸入）：「Temporal warns at 512 KB」、「Temporal errors at 2 MB」（同一頁；Server 1.32.0 的 `limit.blobSize.warn` 是
 512 KiB，`limit.blobSize.error` 是 2 MiB）。
 
 **什麼時候 continue-as-new。** 兩個範例的迴圈都跑到 `continue_as_new_due(events)` 成立：
