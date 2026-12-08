@@ -52,6 +52,7 @@
 - 搜尋：serving gateway 取得這個使用者可讀的 Resource 清單，交給讀取端；讀取端只在這份清單的範圍內搜尋、排名、計數。讀取端的這項義務不會消失，只是從自己問 authz API，變成照 serving gateway 給的清單過濾。
 - 讀取端只接受來自 serving gateway 服務身分的清單。其他呼叫方給的清單不能當成授權依據；沒有清單的請求不給內容。
 - serving gateway 建好之前，本文的做法不變：各讀取端自己驗證使用者、自己問 authz API，也不接受呼叫方傳入的 Resource 清單。authz API 的路由不因這個方向而改變。
+- **pilot 現況（使用者 2026-12-08，#76）：** 沒有 serving gateway。Source 讀自己文件的 Canonical 內容與圖，走 `/v1/` 之下的路由（[admission 規格](knowledge-platform-admission-spec.md) §5.9，#472），這組路由自己是 PEP：credential 要帶 `read`，平台確認文件屬於這個 Source 之後，以這個 Source（不是使用者）為主體，對文件的 Resource 問 `read`，`deny` 回和文件不存在相同的 `404`，無法判定回 `503`。Source 以外的應用拿它要讀的那個 Source 的 credential。
 - 留給 #76 的：serving gateway 從哪裡取得判定與文件所屬的 Resource、清單怎麼傳與大小上限、要不要把驗證過的使用者往下傳、讀取端自己記錄所屬 Resource 的單一項目（Wiki 頁、命中的段落）怎麼處理、怎麼確保讀取端不能被繞過 serving gateway 直接呼叫、判定由誰記錄、拿不到判定時回什麼。
 
 **pilot 現況：全部放行。** pilot 不做存取控制，後果是每個通過身分驗證的使用者都讀得到這套部署裡的所有文件。這是 2026-11-13 接受的後果。部署設定不是 `pilot` 時，全放行會拒絕啟動；這個防護只和設定一樣可靠。
@@ -724,7 +725,7 @@ while True:
 | `KP_AUTHZ_PROVIDER` | 授權來源。目前只有 `allow-all` |
 | `KP_DEPLOYMENT` | 必須是 `pilot`，`allow-all` 才能啟動 |
 | `KP_AUTHZ_PEP_CREDENTIALS` | JSON 物件：key 是讀取端憑證的 SHA-256，value 是讀取端的名稱。只放 digest，不放憑證本身。一個讀取端放兩筆就能重疊輪替。改了之後要重啟 pod |
-| `KP_CREDENTIALS` | JSON 物件：key 是憑證的 SHA-256，value 是 Source 憑證 `{"credential_id", "tenant_id", "source_id", "scopes"}`（`scopes` 至少一個：`submit`、`manage_relations`），或 client 憑證 `{"credential_id", "client_id", "delegate"}`。`delegate` 預設 `false`，在 v1 沒有作用。`tenant_id` 是這套部署唯一的 tenant，所有 Source 憑證都要相同；`credential_id` 不能重複，變更紀錄與 log 用它識別憑證。同一個 Source 放多筆就能重疊輪替，拿掉一筆就撤銷。格式不對、tenant 不只一個或 `credential_id` 重複時程式直接結束（exit code 2）。改了之後要重啟 pod（#114） |
+| `KP_CREDENTIALS` | JSON 物件：key 是憑證的 SHA-256，value 是 Source 憑證 `{"credential_id", "tenant_id", "source_id", "scopes"}`（`scopes` 至少一個：`submit`、`manage_relations`、`read`；`read` 讀這個 Source 自己文件的 Canonical 內容，pilot 由 `/v1/` 的讀取路由自己當 PEP，#472），或 client 憑證 `{"credential_id", "client_id", "delegate"}`。`delegate` 預設 `false`，在 v1 沒有作用。`tenant_id` 是這套部署唯一的 tenant，所有 Source 憑證都要相同；`credential_id` 不能重複，變更紀錄與 log 用它識別憑證。同一個 Source 放多筆就能重疊輪替，拿掉一筆就撤銷。格式不對、tenant 不只一個或 `credential_id` 重複時程式直接結束（exit code 2）。改了之後要重啟 pod（#114） |
 | `KP_ADMISSION_API_PORT` | 預設 8080 |
 
 `KP_CREDENTIALS` 的例子，一個 Source 憑證與一個 client 憑證：
