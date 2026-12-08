@@ -14,7 +14,7 @@ from kp_admission import deletion, handoff, handoff_declare, knowledge_profile
 from kp_admission.errors import Refused
 from kp_admission.registration import ErrorBlock
 from kp_admission.requests import record_outcome
-from tests.admission.support import RETRIEVAL, candidate, newer, request, revision
+from tests.admission.support import RAG, RETRIEVAL, candidate, newer, request, revision
 
 pytestmark = pytest.mark.docker
 
@@ -933,3 +933,17 @@ async def test_the_registered_max_failed_reports_stops_at_its_value_and_a_change
     assert await take(conn, now + 10 * LATER) == []  # neither, whatever is registered now
     assert [s.registration.max_failed_reports for s in summaries] == [8, 2, 50]
     assert summaries[0].stopped == 2
+
+
+async def test_two_projections_each_stop_at_their_own_registered_value(conn):
+    """rag registers 1, retrieval leaves it out (8): one failed report stops rag's record only."""
+    uid, srv = await document(conn, "retrieval", "rag")
+    await accept(conn, uid, srv)
+    now = datetime.now(UTC)
+    for pipeline in (RETRIEVAL, RAG):
+        [offer] = await handoff.take(conn, pipeline, 10, now)
+        await report(conn, now, offer.token, "failed", pipeline)
+    later = now + LATER
+
+    assert len(await handoff.take(conn, RETRIEVAL, 10, later)) == 1
+    assert await handoff.take(conn, RAG, 10, later) == []

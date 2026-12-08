@@ -880,7 +880,9 @@ async def test_a_row_stopped_at_failed_fails_the_request_at_the_report(api, conn
         "domain": "rag.example", "reason": "UNREADABLE", "message": STOPPED, "retryable": False,
         "metadata": {}, "occurred_at": rag["error"]["occurred_at"],
     }  # fmt: skip
-    assert before <= datetime.fromisoformat(rag["error"]["occurred_at"]) <= after
+    # The stop's time is the database's clock (#481): a container's clock may lag this one's.
+    skew = timedelta(seconds=1)
+    assert before - skew <= datetime.fromisoformat(rag["error"]["occurred_at"]) <= after + skew
     assert body["error"] == {
         "domain": "admission.knowledge-platform", "reason": "PROJECTION_RETRIES_EXHAUSTED",
         "message": kp_shown.RETRIES_EXHAUSTED, "retryable": False,

@@ -884,3 +884,24 @@ async def test_a_late_token_of_a_stopped_write_still_writes_and_its_done_serves_
     await handoff.done([late])
     source.expect_fake_view("bad", "r1", "done")
     assert (await handoff.get_summary()).stopped == 0
+
+
+async def test_an_offer_silent_more_times_than_the_limit_is_still_offered(handoff, source, clock):
+    """Silence is no `failed` report: it lengthens the interval and never stops the record."""
+    await source.publish("slow", "r1", "crv-1", b"x")
+    for _ in range(STOP_AT + 2):
+        clock.now += WAIT + CAP
+        assert source.owed(await handoff.take(10)) == [("slow", Kind.UPDATE, "crv-1")]
+
+    assert (await handoff.get_summary()).stopped == 0
+
+
+async def test_a_redo_offers_a_stopped_write_again_and_counts_from_0(handoff, source, clock):
+    await source.publish("bad", "r1", "crv-1", b"x")
+    await failed_rounds(handoff, clock, STOP_AT)
+    await handoff.declare_redo(1)
+    await source.walk()
+    await failed_rounds(handoff, clock, STOP_AT - 1)
+    clock.now += CAP
+
+    assert source.owed(await handoff.take(10)) == [("bad", Kind.REDO, "crv-1")]

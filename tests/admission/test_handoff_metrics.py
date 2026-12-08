@@ -162,8 +162,9 @@ async def test_a_stop_is_counted_once_logged_and_gauged_and_leaves_the_failing_c
     await exported(conn, now)
     failing = gauge("kp_handoff_records_failing"), gauge("kp_handoff_records_stopped")
     caplog.set_level(logging.INFO, "kp_admission.handoff")
+    seen = len(caplog.records)  # what ran before may have left the root logger at INFO (test_cli)
     now, _ = await failed_rounds(conn, now, 1, five)
-    stopping = [r.correlation for r in caplog.records if r.name == "kp_admission.handoff"]
+    stopping = [r.correlation for r in caplog.records[seen:] if r.name == "kp_admission.handoff"]
     await exported(conn, now)
     stopped = gauge("kp_handoff_records_failing"), gauge("kp_handoff_records_stopped")
     counted = stops()
