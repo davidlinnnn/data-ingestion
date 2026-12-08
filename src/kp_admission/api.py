@@ -807,31 +807,38 @@ def app(
 
     by_track = {p.track: p for p in pipelines.values()}
 
-    async def documents_reader(document_id: str) -> SourceCredential:
-        """The caller of a Document's record or status (§5.6): a `submit` credential as it is,
-        since the Source manages what it submitted; one holding only `read` once the Authorizer
-        allows it to read the Document's Resource, as a content read does (#492)."""
+    async def document_caller(document_id: str) -> tuple[SourceCredential, str | None]:
+        """The caller of a Document's record or status (§5.6), and the document_uid the
+        Authorizer allowed it to read. A `submit` credential is not asked about (None), since the
+        Source manages what it submitted; one holding only `read` is, as a content read is (#492).
+        """
         source = _source("submit", "read")
-        if "submit" not in source.scopes:
-            try:
-                await content.readable(pool, authorizer, source.tenant_id, source.source_id,
-                                       trace_id(), document_id=document_id)  # fmt: skip
-            except Refused as refused:
-                if refused.code != 404:  # AUTHZ_UNAVAILABLE
-                    raise
-                raise _no_such_document() from None  # this route's own "no such document"
-        return source
+        if "submit" in source.scopes:
+            return source, None
+        try:
+            found = await content.readable(pool, authorizer, source.tenant_id, source.source_id,
+                                           trace_id(), document_id=document_id)  # fmt: skip
+        except Refused as refused:
+            if refused.reason != "DOCUMENT_NOT_FOUND":
+                raise
+            raise _no_such_document() from None  # this route's own "no such document"
+        return source, found["document_uid"]
+
+    def shown(found: dict[str, Any] | None, allowed: str | None) -> dict[str, Any]:
+        """`found`, unless it is another generation than the decision covered: one created
+        between the two reads is in a Resource nobody asked about."""
+        if found is None or allowed not in (None, found["document_uid"]):
+            raise _no_such_document()
+        return found
 
     @v1.get("/documents/{document_id}", response_model=DocumentRecord)
     async def get_document(document_id: Annotated[str, Path(max_length=256)]) -> dict[str, Any]:
         """The Document as the Source submitted it, with its readiness: its current generation,
         else the one deleted last (admission spec §5.6); 404 for another Source's."""
-        source = await documents_reader(document_id)
+        source, allowed = await document_caller(document_id)
         async with pool.connection() as conn:
             found = await status.record(conn, source.tenant_id, source.source_id, document_id)
-        if found is None:
-            raise _no_such_document()
-        return found
+        return shown(found, allowed)
 
     @v1.get("/documents/{document_id}/status", response_model=DocumentStatus)
     async def get_document_status(
@@ -840,14 +847,12 @@ def app(
         """The status of the generation get_document answers for (admission spec §5.6). The
         answer is not validated against DocumentStatus: `latest.error` repeats a request's
         error as the request route shows it, which a workflow may have given more fields."""
-        source = await documents_reader(document_id)
+        source, allowed = await document_caller(document_id)
         async with pool.connection() as conn:
             found = await status.document_status(
                 conn, source.tenant_id, source.source_id, document_id, by_track.get("canonical")
             )
-        if found is None:
-            raise _no_such_document()
-        return JSONResponse(found)
+        return JSONResponse(shown(found, allowed))
 
     @v1.delete("/documents/{document_id}", status_code=202, response_model=DeleteAccepted)
     async def delete_document(document_id: Annotated[str, Path(max_length=256)]) -> JSONResponse:

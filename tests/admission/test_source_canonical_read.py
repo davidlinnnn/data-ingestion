@@ -212,7 +212,7 @@ async def test_another_source_s_document_is_404_document_not_found_as_one_that_d
     assert own.status_code == 200  # the control: its own Source reads it
 
 
-async def test_reads_need_the_read_scope_and_a_read_only_credential_reaches_no_other_route_but_two(
+async def test_reads_need_the_read_scope_and_a_read_only_credential_also_reads_record_and_status(
     platform, api, store, conn
 ):
     uid, crv = await accepted(api, store, conn, A1, [KEPT])
@@ -483,3 +483,33 @@ async def test_a_read_only_credential_gets_another_source_s_record_and_status_as
         (a.status_code, a.json()["error"]) for a in absent
     ]
     assert {a.status_code for a in other} == {404}
+
+
+async def test_a_generation_created_after_the_decision_is_not_answered_to_a_read_only_credential(
+    platform, api, store, conn, authorizer
+):
+    """The decision covers the generation it found; a new one, created between the decision and
+    the read, could be in a Resource nobody asked about (#492)."""
+    await accepted(api, store, conn, A1, [KEPT])
+    allowed = authorizer.check
+
+    async def replaced_during(subject, action, resource_id, *, actor=None, trace_id):
+        decision = await allowed(subject, action, resource_id, actor=actor, trace_id=trace_id)
+        authorizer.check = allowed  # once: the resubmission's own `place` check asks it too
+        async with api() as hr:
+            assert (await hr.delete("/v1/documents/A")).status_code == 202
+            await submit(hr, store, [A1])
+        return decision
+
+    async with api(HR_READ) as reader:
+        raced = []
+        for path in record_and_status():
+            authorizer.check = replaced_during
+            raced.append(await reader.get(path))
+        after = [await reader.get(path) for path in record_and_status()]
+        absent = [await reader.get(path) for path in record_and_status("absent")]
+
+    assert [(a.status_code, a.json()["error"]) for a in raced] == [
+        (a.status_code, a.json()["error"]) for a in absent
+    ]
+    assert [a.status_code for a in after] == [200, 200]  # the control: the next call reads it
