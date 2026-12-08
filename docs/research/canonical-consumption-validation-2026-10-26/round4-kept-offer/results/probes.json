@@ -1,0 +1,54 @@
+{
+ "K_W_real": {
+  "deletion_raise_found_kept_offered": 222,
+  "deletion_raise_found_kept_writing": 151,
+  "deletion_raise_found_plain_offered": 5065,
+  "deletion_raise_found_plain_writing": 4344,
+  "kept_by_rollback": 102,
+  "kept_by_source_update": 3142,
+  "kept_unconfirmed_still_open_after_deletion_raise": 0
+ },
+ "K_late_W_real": {
+  "deletion_raise_found_kept_offered": 223,
+  "deletion_raise_found_kept_writing": 219,
+  "deletion_raise_found_plain_offered": 5054,
+  "deletion_raise_found_plain_writing": 4312,
+  "kept_by_rollback": 102,
+  "kept_by_source_update": 3167,
+  "kept_unconfirmed_still_open_after_deletion_raise": 0,
+  "late_go: retrieval: after a later write landed": 11,
+  "late_go: retrieval: no open offer": 34,
+  "late_go: retrieval: the newer offer, offered": 33,
+  "late_go: wiki: after a later write landed": 4,
+  "late_go: wiki: no open offer": 259,
+  "late_go: wiki: the newer offer, offered": 249
+ },
+ "window_trap": {
+  "K": {
+   "abandoned": 1,
+   "store_regressions": 0,
+   "violations": []
+  },
+  "K/N-window": {
+   "abandoned": 0,
+   "store_regressions": 1,
+   "violations": [
+    "L1",
+    "L2"
+   ]
+  },
+  "N-window": {
+   "abandoned": 0,
+   "store_regressions": 1,
+   "violations": [
+    "L1",
+    "L2"
+   ]
+  },
+  "P": {
+   "abandoned": 1,
+   "store_regressions": 0,
+   "violations": []
+  }
+ }
+}
