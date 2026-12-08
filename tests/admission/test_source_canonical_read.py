@@ -1,7 +1,8 @@
 """Source-facing Canonical reads (#472, admission spec §5.9): six /v1/ routes read a Document's
 content and artifacts by `document_id` or `document_uid`, current or exact, for a Source credential
 that holds `read`, only of the Source's own Documents, once the Authorizer allows the read; through
-the real declaration, finalization and deletion on a real database."""
+the real declaration, finalization and deletion on a real database. Such a credential also reads a
+Document's record and status (#492, §5.6), asking the Authorizer the same way."""
 
 import logging
 
@@ -211,7 +212,7 @@ async def test_another_source_s_document_is_404_document_not_found_as_one_that_d
     assert own.status_code == 200  # the control: its own Source reads it
 
 
-async def test_reads_need_the_read_scope_and_a_read_only_credential_reaches_nothing_else(
+async def test_reads_need_the_read_scope_and_a_read_only_credential_reaches_no_other_route_but_two(
     platform, api, store, conn
 ):
     uid, crv = await accepted(api, store, conn, A1, [KEPT])
@@ -222,8 +223,6 @@ async def test_reads_need_the_read_scope_and_a_read_only_credential_reaches_noth
         ("PUT", "/v1/batches/bat_1/items/0/files/a.md", {"content": b"x"}),
         ("GET", "/v1/batches/bat_1", {}),
         ("GET", "/v1/requests/req_1", {}),
-        ("GET", "/v1/documents/A", {}),
-        ("GET", "/v1/documents/A/status", {}),
         ("GET", "/v1/documents", {}),
         ("DELETE", "/v1/documents/A", {}),
         ("PUT", "/v1/resources/hr-new", {}),
@@ -390,3 +389,97 @@ async def test_with_the_pilot_provider_a_deleted_document_whose_resource_is_gone
 
     assert (deleted.status_code, reason(deleted)) == (410, "DOCUMENT_DELETED")  # the control
     assert (gone.status_code, reason(gone)) == (404, "DOCUMENT_NOT_FOUND")
+
+
+def record_and_status(document_id: str = "A") -> list[str]:
+    """§5.6's two routes, which a credential holding only `read` also reaches (#492)."""
+    return [f"/v1/documents/{document_id}", f"/v1/documents/{document_id}/status"]
+
+
+async def test_a_read_only_credential_reads_the_record_and_status_a_submit_credential_reads(
+    platform, api, store, conn
+):
+    await accepted(api, store, conn, A1, [KEPT])
+    await submitted(api, store, item("B", "1", file("b.md", "b", MD)))
+    async with api() as hr:
+        assert (await hr.delete("/v1/documents/B")).status_code == 202
+    paths = record_and_status("A") + record_and_status("B")
+    async with api(HR_SUBMIT) as submitter:
+        expected = [await submitter.get(path) for path in paths]
+    async with api(HR_READ) as reader:
+        read = [await reader.get(path) for path in paths]
+
+    assert [a.status_code for a in read] == [200] * 4
+    assert [a.json() for a in read] == [a.json() for a in expected]
+    assert read[1].json()["canonical"]["state"] == "ready"  # what the application waits for
+    assert read[3].json()["deletion"]["request_id"].startswith("req_")
+
+
+async def test_a_read_only_credential_s_record_and_status_ask_the_pep_and_a_deny_looks_like_absence(
+    platform, api, store, conn, authorizer, caplog
+):
+    uid, _ = await accepted(api, store, conn, A1, [KEPT])
+    deleted = await submitted(api, store, item("B", "1", file("b.md", "b", MD)))
+    async with api() as hr:
+        assert (await hr.delete("/v1/documents/B")).status_code == 202
+    async with api(HR_SUBMIT) as submitter:
+        missing = [await submitter.get(path) for path in record_and_status("absent")]
+    authorizer.checked.clear()
+    with caplog.at_level(logging.INFO):
+        async with api(HR_READ) as reader:
+            allowed = [await reader.get(path) for path in record_and_status()]
+            checked = list(authorizer.checked)
+            authorizer.outcome = "deny"
+            denied = {d: [await reader.get(p) for p in record_and_status(d)] for d in ("A", "B")}
+            absent = [await reader.get(path) for path in record_and_status("absent")]
+            authorizer.outcome = "unavailable"
+            undecided = [await reader.get(path) for path in record_and_status()]
+
+    def errors(answers: list[httpx.Response]) -> list[tuple[int, dict]]:
+        return [(a.status_code, a.json()["error"]) for a in answers]
+
+    assert [a.status_code for a in allowed] == [200, 200]
+    assert checked == [(Ref(type="source", id="hr-km"), "read", "hr-km/hr-all")] * 2
+    # A deny, of a deleted Document too, is the route's own "no such document".
+    assert errors(denied["A"]) == errors(denied["B"]) == errors(absent) == errors(missing)
+    assert {(a.status_code, reason(a)) for a in absent} == {(404, "NOT_FOUND")}
+    assert [(a.status_code, reason(a)) for a in undecided] == [(503, "AUTHZ_UNAVAILABLE")] * 2
+    assert all(int(a.headers["retry-after"]) >= 1 for a in undecided)
+    decided = [r.correlation for r in caplog.records if r.getMessage() == "canonical read decision"]  # type: ignore[attr-defined]
+    assert [(d["document_uid"], d["outcome"]) for d in decided] == [
+        *[(uid, "allow")] * 2,
+        *[(uid, "deny")] * 2,
+        *[(deleted["document_uid"], "deny")] * 2,
+    ]
+
+
+async def test_a_submit_credential_s_record_and_status_do_not_ask_the_pep(
+    platform, api, store, conn, authorizer
+):
+    await accepted(api, store, conn, A1, [KEPT])
+    authorizer.checked.clear()
+    authorizer.outcome = "deny"
+    answers = []
+    for token in (HR_SUBMIT, HR):  # HR holds `read` beside `submit`
+        async with api(token) as source:
+            answers += [await source.get(path) for path in record_and_status()]
+
+    assert [a.status_code for a in answers] == [200] * 4
+    assert authorizer.checked == []
+
+
+async def test_a_read_only_credential_gets_another_source_s_record_and_status_as_absent(
+    platform, api, store
+):
+    async with api(FIN) as fin:
+        await submit(fin, store, [item("F", "1", file("f.md", "f", MD))])
+        own = [await fin.get(path) for path in record_and_status("F")]
+    async with api(HR_READ) as reader:
+        other = [await reader.get(path) for path in record_and_status("F")]
+        absent = [await reader.get(path) for path in record_and_status("absent")]
+
+    assert [a.status_code for a in own] == [200, 200]  # the control: fin-km reads its own
+    assert [(a.status_code, a.json()["error"]) for a in other] == [
+        (a.status_code, a.json()["error"]) for a in absent
+    ]
+    assert {a.status_code for a in other} == {404}
