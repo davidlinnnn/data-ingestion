@@ -5,6 +5,8 @@ docs/fixtures/
 .venv/
 node_modules/
 __pycache__/
+# the kp-sdk wheel, `uv build --wheel sdk` (#473)
+sdk/dist/
 .DS_Store
 
 # Per-checkout Claude Code settings (permission rules); not shared through the public repo
