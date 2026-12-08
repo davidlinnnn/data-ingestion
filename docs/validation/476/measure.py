@@ -26,6 +26,9 @@ which shows DELETION_STALLED 10 minutes after the deletion. With `victims` it de
 at once, each on its own Resource, and times until the last is removed. A load with `events`
 lowers the count at which a run continues as new, so that the wait before continue-as-new
 falls inside the slow generations: there the removals-only takes must stop at twice `events`.
+A load with `removals_only` must make at least one removals-only take, and one with
+`removed_within` must remove its Document within that many seconds (`removal_poll` and the
+removal's own time): the tree before #476 fails exactly these checks, its negative control.
 
 For every run of the chain: its events, its takes, its workflow tasks failed by cause, its replay
 by `Replayer`; for every continue-as-new, the bytes it carried and which input turned true first
@@ -80,18 +83,25 @@ LOADS = {
     "waiting_fail_20000": dict(docs=20000, resources=1000, size=20, store="fail", remove_at=60),
     "waiting_ok_20000": dict(docs=20000, resources=1000, size=20, store="ok", remove_at=60),
     "removal_slow_5": dict(docs=400, store="slow", seconds=5, remove_at=8),
-    "removal_slow_120": dict(docs=300, store="slow", seconds=120, remove_at=30),
+    "removal_slow_120": dict(
+        docs=300, store="slow", seconds=120, remove_at=30, removals_only=True, removed_within=65
+    ),
     "removal_staggered_120": dict(docs=300, store="staggered", seconds=120, remove_at=150),
     # #476: the wait before continue-as-new, a per-Document round, many removals at capacity
     "removal_continuing_120": dict(
-        docs=100, store="slow", seconds=120, in_flight=200, events=100, remove_at=30
+        docs=100, store="slow", seconds=120, in_flight=200, events=100, remove_at=30,
+        removals_only=True, removed_within=65,
     ),
     "removal_stopped_300": dict(  # the pause starts near event 130: one poll, then the stop
-        docs=100, store="slow", seconds=300, in_flight=200, events=70, remove_at=150
+        docs=100, store="slow", seconds=300, in_flight=200, events=70, remove_at=150,
+        removals_only=True,
     ),
-    "index_removal_slow_120": dict(kind="index", docs=40, store="slow", seconds=120, remove_at=30),
+    "index_removal_slow_120": dict(
+        kind="index", docs=40, store="slow", seconds=120, remove_at=30, removals_only=True,
+        removed_within=65,
+    ),
     "removals_at_capacity_200": dict(
-        docs=300, store="slow", seconds=120, victims=200, remove_at=30
+        docs=300, store="slow", seconds=120, victims=200, remove_at=30, removals_only=True
     ),
 }
 
@@ -149,9 +159,6 @@ class SlowIndex(pd.Index):
         time.sleep(self.seconds)
         return super().put(*args)
 
-
-def has(run_type, name: str) -> bool:
-    return name in run_type.__dataclass_fields__
 
 
 def counting(owner: pr.WikiActivities, sizes: list[int]) -> list:
@@ -214,7 +221,8 @@ async def run_load(client, name: str, o: dict) -> dict:
         batching = pr.Batching(size=o.get("size", 1), window=o.get("window", 600), poll=1.0)
         run = pr.WikiRun(batching, until_idle=True, in_flight=in_flight, events=o.get("events", 4000))
         workflow, count = pr.GenerateWiki, run.events
-        bound = in_flight + getattr(run, "removals_in_flight", 0)
+        # with #476 one `still_removing` more: it can be pending as a queued removal starts
+        bound = in_flight + (run.removals_in_flight + 1 if hasattr(run, "removals_in_flight") else 0)
     else:
         index = FailingIndex() if o["store"] == "fail" else index
         activities = pd.IndexActivities(fake, index).activities()
@@ -284,6 +292,7 @@ async def run_load(client, name: str, o: dict) -> dict:
         row = dict(events=len(events), takes=list(names.values()).count("take"),
                    removals_only_takes=len(removals_only),
                    last_removals_only_take_event=max(removals_only, default=None),
+                   removals_only_take_events=sorted(removals_only),
                    working_calls=list(names.values()).count("still_removing"),
                    failed_tasks=dict(failed), replay_ok=replay.replay_failure is None)
         if last.HasField("workflow_execution_continued_as_new_event_attributes"):
@@ -334,13 +343,18 @@ def checks(name: str, r: dict) -> list[str]:
         ("every run replays", r["every_run_replays"]),
         ("no failed workflow task", not r["failed_tasks"]),
         ("0 < longest run <= 10,240 events", 0 < r["longest_run_events"] <= 10240),
-        ("0 < peak pending <= in_flight + removals_in_flight (the takes included; for an index,"
-         " TAKE + removals_in_flight)", 0 < r["peak_pending"] <= r["pending_bound"]),
+        ("0 < peak pending <= in_flight + removals_in_flight + 1 (the takes included; for an"
+         " index, TAKE + removals_in_flight)", 0 < r["peak_pending"] <= r["pending_bound"]),
         ("every continue point carried 0 < bytes < 512 KiB",
          all(0 < x["carried_bytes"] < 512 * 1024 for x in continued)),
         ("every continue point decided by the count; a suggestion with it only for the event count",
          all(by_count(x["decided"]) for x in continued)),
     ]
+    if o.get("removals_only"):  # the tree before #476 fails this: its negative control
+        expect.append(("at least one removals-only take", r["removals_only_takes"] >= 1))
+    if "removed_within" in o:  # removal_poll (60 s) and the removal's own time; fails before #476
+        expect.append((f"0 < removal <= {o['removed_within']} s",
+                       0 < (r["removal_s"] or 0) <= o["removed_within"]))
     if "events" in o:  # each removals-only take decided below twice `events`
         expect.append(("every removals-only take scheduled below 2 x events + 20", all(
             x["last_removals_only_take_event"] is None

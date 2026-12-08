@@ -1,0 +1,12 @@
+origin/dev 549475aa, before #476:
+tree dev-api: TakeBody has removals_only: False
+ok {'limit': 5}: 200 {"offers":[]}; take reached with [{'limit': 5}]
+ok {'limit': 5, 'removals_only': True}: 400 INVALID_ARGUMENT; take reached with nothing
+ok {'limit': 5, 'removals_only': False}: 400 INVALID_ARGUMENT; take reached with nothing
+exit 0
+this branch:
+tree data-ingestion-476: TakeBody has removals_only: True
+ok {'limit': 5}: 200 {"offers":[]}; take reached with [{'limit': 5, 'removals_only': False}]
+ok {'limit': 5, 'removals_only': True}: 200 {"offers":[]}; take reached with [{'limit': 5, 'removals_only': True}]
+ok {'limit': 5, 'removals_only': False}: 200 {"offers":[]}; take reached with [{'limit': 5, 'removals_only': False}]
+exit 0
