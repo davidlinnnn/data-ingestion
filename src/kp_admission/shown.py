@@ -69,7 +69,8 @@ async def requests(
         if phase == "projections":
             projections = [_row(f) for f in next(rows)]
         else:
-            projections = (recorded or []) if final_state else []
+            # A row recorded before the field existed has no take recorded (§13).
+            projections = [{OFFERED_AT: None} | r for r in recorded or []] if final_state else []
         error = _request_error(s["state"], shown_state, s["error"], final_at)
         if (shown_state == "queued" or phase == "canonical") and deadline and deadline < now:
             error = _stalled(deadline)
@@ -214,13 +215,19 @@ async def _rows(
     return [_row(f) for f in facts]
 
 
+# The row's time of the projection's last take of R or later (§5.5), for display: its only
+# literal, so a rename of the field is made here.
+OFFERED_AT = "offered_at"
+
+
 def _row(f: handoff.RowFacts) -> dict[str, Any]:
     error = None
     if f.state in ("skipped", "failed"):
         error = f.error and _error(f.error, f.reported_at)  # an old image's skip stored none
     elif f.stalled_at:
         error = _stalled(f.stalled_at)
-    return {"projection": f.projection, "state": f.state, "error": error, "details": f.details}
+    return {"projection": f.projection, "state": f.state, "error": error,
+            OFFERED_AT: _iso(f.offered_at), "details": f.details}  # fmt: skip
 
 
 def _stalled(deadline: datetime, reason: str = "PROGRESS_STALLED") -> dict[str, Any]:

@@ -45,6 +45,7 @@
           "projection": "retrieval",
           "state": "served",
           "error": null,
+          "offered_at": null,
           "details": null
         },
         {
@@ -60,6 +61,7 @@
             },
             "occurred_at": "<time>"
           },
+          "offered_at": "<time>",
           "details": null
         }
       ],

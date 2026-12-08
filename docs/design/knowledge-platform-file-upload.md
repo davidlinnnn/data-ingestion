@@ -541,12 +541,13 @@ curl https://kp.example/v1/requests/req_01J… -H "Authorization: Bearer $KP_TOK
   "created_at": "2026-10-15T09:10:00Z", "updated_at": "2026-10-15T09:13:00Z", "terminal_at": null,
   "error": null,
   "projections": [
-    { "projection": "retrieval", "state": "served", "error": null, "details": null },
+    { "projection": "retrieval", "state": "served", "error": null, "offered_at": null, "details": null },
     { "projection": "llm-wiki", "state": "failed",
       "error": { "domain": "llm-wiki", "reason": "SYNTHESIS_FAILED",
                  "message": "Processing failed for a platform reason; the platform owner is alerted.",
                  "retryable": true, "metadata": { "cause": "platform" },
                  "occurred_at": "2026-10-15T09:14:00Z" },
+      "offered_at": "2026-10-15T09:12:00Z",
       "details": null }
   ],
   "trace_id": "4bf92f3577b34da6a3ce929d0e0e4736",
