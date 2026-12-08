@@ -272,8 +272,8 @@ def checks(name: str, r: dict) -> list[str]:
          else 0 < r["peak_pending"] <= pd.TAKE),
         ("every continue point carried 0 < bytes < 512 KiB",
          all(0 < x["carried_bytes"] < 512 * 1024 for x in continued)),
-        ("every continue point decided by the count (a default server)",
-         all(x["decided"]["by"] == "count" for x in continued)),
+        ("every continue point decided, the count among it (a default server)",
+         all(x["decided"]["by"] in ("count", "both") for x in continued)),
     ]
     if "remove_at" in o:
         expect.append(("0 < removal < 10 min", 0 < (r["removal_s"] or 0) < DELETION_TARGET))
