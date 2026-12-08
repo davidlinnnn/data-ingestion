@@ -1207,7 +1207,7 @@ DevOps 要準備的東西。數值與設定名稱多數還是暫定的，由 [#7
 | 路由 | 對外只開放 `/v1/`。`/authz/`、`/read/`、`/report/`（處理端回報狀態）、`/handoff/`（讀取端的交接，規格 §7.4）、`/healthz`、`/openapi.json` 與 metrics 不對外。上傳路徑要另外放寬 | 授權指南 §6.1；第 6.2 節 |
 | Mesh sidecar | CronJob 的 pod 可能因為 sidecar 不會自己退出而無法結束：確認是否啟用 native sidecar，沒有的話關閉注入，或在結束時停止 proxy。應用程式可能比 proxy 先啟動：`api` 會自行重連資料庫；`dispatcher` 啟動時連不上資料庫，或執行中斷了資料庫連線，會結束，由 Kubernetes 重啟。`dispatcher` 連不上 Temporal 不會結束，outbox 的 request 等它恢復。`api` 收到 SIGTERM 會先處理完進行中的 request，結束碼是 143 | [#78 的交接](https://github.com/davidlinnnn/data-ingestion/issues/78#issuecomment-6854292201)；第 6.2 節 |
 | 設定 | 環境變數。每個角色都要 `KP_ADMISSION_DATABASE_URL`，缺了就以 exit code 2 結束。`api` 另外必填：`KP_AUTHZ_PROVIDER=allow-all`、`KP_DEPLOYMENT=pilot`、`KP_ADMISSION_PUBLIC_URL`（Source 經 ingress 呼叫的 https origin，例如 `https://kp.example`；`uploads[].url` 用它組成，不依賴 ingress 轉送的 header。只接受 `https`、不帶路徑，DEV 也一樣），以及物件儲存的 `KP_S3_ENDPOINT`、`KP_S3_BUCKET`、`AWS_ACCESS_KEY_ID`、`AWS_SECRET_ACCESS_KEY`，以及 `KP_HANDOFF_DECLARATIONS`（還原與退役的宣告；沒宣告過填 `{}`）；缺一個就不啟動。`enforce` 與 `declare` 也必填 `KP_HANDOFF_DECLARATIONS`。`api` 的其他設定：`KP_CREDENTIALS`（每個 Source credential 的 SHA-256 與權限）、`KP_AUTHZ_PEP_CREDENTIALS`（讀取端的憑證）、`KP_PIPELINES`（回報者憑證的 SHA-256 與它登記的 pipeline；沒設時 `api` 照常啟動，但每筆回報都是 `401`，規格 §7.3）、`KP_SOURCES`（每個 Source 的排序方式與預設 Resource）、`KP_MAX_FILE_SIZE`（bytes；預設是規格 §11 的 50 MB 上限，程式用 50 × 2²⁰ bytes）、`KP_PAUSE_BACKLOG`、`KP_ADMISSION_API_PORT`（預設 8080）、`AWS_REGION`（預設 `us-east-1`）。`expire` 也要物件儲存的四個設定。canonical processing 的 orchestration worker 另外要 `KP_ADMISSION_URL`（`api` 的叢集內位址）與 `KP_ADMISSION_TOKEN`（回報用的憑證，從 Secret 掛載）。改了要重啟 pod | 授權指南 §6.2；[`kp_admission/cli.py`](../../src/kp_admission/cli.py) |
-| 健康檢查、metrics、log | `api` 的 `GET /healthz` 用 HTTP probe，並用 `--metrics-port` 開 metrics；`dispatcher` 還沒有 HTTP 端點與 metrics（#189）。log 是 JSON、寫到 stderr，`api` 的每一行帶 `trace_id` | 授權指南 §6.3、§6.6；第 6.4 節 |
+| 健康檢查、metrics、log | `api` 的 `GET /healthz` 用 HTTP probe，並用 `--metrics-port` 開 metrics；`dispatcher` 沒有健康檢查端點，用 `--metrics-port` 開自己的 metrics（#189）。#189 之前的 image 遇到 `dispatcher --metrics-port` 以 exit code 2 結束：先換 image 再加參數，回滾到較早的 image 之前先拿掉。log 是 JSON、寫到 stderr，`api` 的每一行帶 `trace_id` | 授權指南 §6.3、§6.6；第 6.4 節 |
 | 上線前的驗證 | pilot 前跑叢集層驗證：資料庫故障三案、終止 pod、Temporal 停機、容量 | 第 6.6 節；規格 §13；#99 |
 
 ### 6.1 Admission API
@@ -1244,7 +1244,8 @@ pod 帶 mesh sidecar 時，body 上限、不先緩衝與 timeout 在 sidecar 那
 - 上傳 request 數與結果分布（`204`、`400`、`422`、`409`、中斷）、bytes、上傳時長分布、同時上傳數。
 - 等待清理的 batch 數與清理數；上傳失敗率與等待清理的 batch 數設告警。
 - 採用宣告（#261）：`apply-adoption` 每次執行把結果寫進資料庫，`api` 每 15 秒量成 `kp_admission_adoption_runs`（依 media type、結果、原因累計的執行次數）、`kp_admission_adoption_status`（每個 media type 最近一次的結果與原因為 1）與 `kp_admission_adoption_status_seconds`（這個結果持續了多久，原因換了不重算）。被拒絕與等確認點太久的告警用這些（#78）。
-- 這些併入 #78 的可觀測性清單；量測在 #99。dispatcher 與 reconciler 的 metrics 在 [#189](https://github.com/davidlinnnn/data-ingestion/issues/189)。
+- 派送與 reconciler（#189）：見第 6.9 節「維運上要知道的幾件事」與規格 §9。
+- 這些併入 #78 的可觀測性清單；量測在 #99。
 
 ### 6.5 安全
 
@@ -1356,7 +1357,7 @@ printf '%s' "$TOKEN" | sha256sum    # 64 個小寫的十六進位字元；creden
 | `KP_MAX_FILE_SIZE` | `api` | bytes，預設 52,428,800 |
 | `KP_PAUSE_BACKLOG` | `api` | 整數；不設就永不暫停。排隊中、由 Source 交的處理 request（不算平台掃描開的）達到這個數量時，新的宣告回 `503 ADMISSION_PAUSED`；數量降下來就自動恢復。上傳、finalize 與查詢不受影響 |
 | `KP_ADMISSION_API_PORT` | `api` | 預設 8080 |
-| `--metrics-port`（參數） | `api` | 沒有預設值，給了才開；路徑是 `/metrics` |
+| `--metrics-port`（參數） | `api`、`dispatcher` | 沒有預設值，給了才開；路徑是 `/metrics` |
 | `KP_ADMISSION_URL`、`KP_ADMISSION_TOKEN` | orchestration worker | `api` 的叢集內 base URL，例如 `http://<service>:8080`，worker 在後面接 `/report/v1/…`；token 是環境變數，值來自 Secret |
 | `KP_AUTHZ_PEP_CREDENTIALS` | `api` | JSON 物件：讀取端 credential 的 SHA-256 對它的名稱 |
 | `KP_ADOPTION` | `apply-adoption` | JSON 物件：部署設定的 `adoption` 對照表，chart 用 `toJson` 放進 ConfigMap。格式與規則在規格 §3。沒設或不是 JSON 物件時 exit code 2 |
@@ -1375,7 +1376,7 @@ credential 本身可以是任意字串，平台只保存它的 SHA-256；建議�
 | 2 | 準備 custody bucket 與 storage 的憑證（權限見第 6 節「物件儲存」一列） | [`storage_probe.py`](../validation/184/storage_probe.py) 以 exit code 0 結束。它在 repo 的開發環境執行，讀 `KP_S3_ENDPOINT`、`KP_S3_BUCKET` 與 `AWS_*`，寫在 `probe184/` 這個前綴底下，跑完自己刪掉 |
 | 3 | 確認 Temporal 的 namespace 連得到，processing worker 已部署。回報帶 `candidate` 的 worker（#81 起的每個 build）要等接受它的 `api`（#251 起）部署之後才部署，順序反了每一筆最後回報都是 `400`；回報帶 `due_at` 的 worker（#389 起）同樣要等接受它的 `api`（#389 起）部署之後，順序反了摘要規劃之後的每一筆回報都是 `400`（規格 §13） | 五種 worker（orchestration、inference、vlm、summary、d3）都在輪詢 `<profile>-<版本>.<queue>`，採用 `paper-pdf@1` 時是 `paper-pdf-1.orchestration` 等；promoter 的 CronJob（`kp-canonicalization promote`，#178）在跑，把這個 build 設成 current |
 | 4 | 產生 Source credential 與回報用的 credential，把 digest 寫進 `KP_CREDENTIALS` 與 `KP_PIPELINES`（第 6.8 節）；設定第 6 節「設定」一列的必填項目 | Secret 與環境變數就緒 |
-| 5 | 啟動 `kp-admission api`（2 個副本）與 `kp-admission dispatcher`（至少 2 個副本） | `api`：叢集內 `GET /healthz` 回 `200`。`dispatcher` 沒有 HTTP 端點：pod 維持 Running、沒有重啟，log 沒有錯誤 |
+| 5 | 啟動 `kp-admission api`（2 個副本）與 `kp-admission dispatcher`（至少 2 個副本） | `api`：叢集內 `GET /healthz` 回 `200`。`dispatcher` 沒有健康檢查端點：pod 維持 Running、沒有重啟，log 沒有錯誤 |
 | 6 | 建立 CronJob：`reconcile` 每 5 分鐘、`expire` 每小時；`enforce` 與 `declare` 每分鐘、`scan` 每 5 分鐘，三者都是 `concurrencyPolicy: Forbid`，`enforce` 與 `declare` 要 `KP_HANDOFF_DECLARATIONS`（沒有宣告時是 `{}`） | 各跑一次，exit code 0 |
 | 7 | 採用 PDF 的處理方法版本：在部署設定寫 `adoption: {application/pdf: {declaration: 1, version: paper-pdf@1, refresh: none}}`，建立 `kp-admission apply-adoption --tenant <tenant>` 的 CronJob（每分鐘，`concurrencyPolicy: Forbid`；要資料庫、Temporal、物件儲存的設定與 `KP_ADOPTION`；物件儲存多要 `s3:PutObject`）。`<tenant>` 是 `KP_CREDENTIALS` 裡的 `tenant_id`。CronJob 等 profile 宣告的 queue（`adoption` 項目的 `queues`，沒寫時是五條）都在 current build 上，再用一份合成的測試頁跑一次 workflow，結果是 `complete` 才套用：VLM、摘要與 d3 服務要連得到，第 10 步的回報 token 要先設好（沒設時每次測試 workflow 的回報被拒，晚一兩分鐘才結束）。`set-profile` 等其他指令怎麼排程由 #78 決定 | CronJob 的 log 有一行 `"result": "applied"`。之前每次是 `waiting`，`reason` 說在等什麼：`not_deployed`、`no_current_build`、`queues_not_polled`、`routing_in_progress`、`check_started`、`check_running`、`check_failed`（失敗的測試 workflow 十分鐘後才換新的；log 的 `check_id` 是它的 workflow ID，在 Temporal 查它為什麼失敗）、`no_check_file`（這個格式沒有測試檔，目前只有 PDF 與 Markdown 有）、`gate_unavailable`（連不到 Temporal 或物件儲存，exit code 1）。`KP_ADOPTION` 沒設或不是 JSON 物件時 exit code 2。`refused` 時 exit code 1，`reason` 是違反的規則（規格 §3） |
 | 8 | 設定每個 Source 要求的讀取端：`kp-admission set-profile`（第 6.8 節），執行方式同上一步。名稱是讀取端登記的名稱，例如 `retrieval`。Knowledge Profile 列出的讀取端從列入的那一刻就計入 `readiness`，平台從此把那個 Source 的文件交給它；之後才加入的也一樣，不等它補建。替已在使用的 Source 加上讀取端，它每份 `ready` 或 `ready_stale` 的文件一起變成 `partially_ready`，直到新的讀取端寫入它為止（規格 §7.1） | 印出 `profile_seq` |
@@ -1388,7 +1389,7 @@ credential 本身可以是任意字串，平台只保存它的 SHA-256；建議�
 - 資料庫連線數：每個 `api` pod 最多 5 條，等不到連線 2 秒後那個呼叫回 `503`；每個 `dispatcher` 1 條；CronJob 每次執行 1 條。
 - 進件配額存在資料庫，所有 `api` pod 共用一份。
 - `reconcile` 連不到 Temporal 時以非 0 結束；`expire` 有 batch 沒清完時以 exit code 1 結束，下一次接著清。兩者重跑都安全，`enforce` 與 `scan` 也是。建議 CronJob 設 `concurrencyPolicy: Forbid`；兩次執行重疊的情況沒有測過。
-- `enforce` 與 `scan` 的 pod 跑完就結束，所以它們把量到的值寫進資料庫，由 `api` 的 metrics port 匯出：`kp_admission_deletions_unenforced{reason}`（刪除記下超過 10 分鐘還沒判定完成：Source 看到 `DELETION_STALLED` 的刪除）、`kp_admission_reruns_retrying{reason}`（連續可重試地失敗 5 次以上）、`kp_admission_reruns_stopped{reason}`（等下一次採用）、`kp_admission_documents_on_withdrawn{version}`、`kp_admission_documents_without_current{source_id}`（建立超過 1 小時還沒有 Canonical Revision，而且沒有還在自己預算內的進行中 request）、`kp_admission_requests_overdue{adopted_version}`（派送超過 1 小時還沒結束，而且最後一筆回報帶有 `due_at` 時已經超過它；規格 §7.3、§9），以及每個 CronJob 最後一次跑完的時間 `kp_admission_job_last_run_timestamp_seconds{job}`。`declare` 同樣寫入交接的 gauge（規格 §7.4 Logs and metrics）：`kp_handoff_owed{projection,kind}`、`kp_handoff_oldest_owed_seconds`、`kp_handoff_seconds_since_pull`、`kp_handoff_records_failing`（連續失敗 5 次以上）、`kp_handoff_offers_over_24h`、`kp_handoff_raising`、`kp_handoff_reset_pending`、`kp_handoff_redo_pending`（都依 `projection`），以及 `kp_handoff_declaration_applied{projection,kind}`（最後套用的宣告數字）；跨 `api` pod 用 `max` 讀。CronJob 沒跑時其他值不會更新，用最後一次跑完的時間判斷它們是否過時。數量降到 0 的 label 會消失而不是回 0，例如退版做完後 `documents_on_withdrawn` 就沒有那個 `version`。告警規則由 #78 彙整。
+- `enforce`、`scan`、`reconcile` 與 `expire` 的 pod 跑完就結束，所以它們把量到的值寫進資料庫，由 `api` 的 metrics port 匯出：`kp_admission_deletions_unenforced{reason}`（刪除記下超過 10 分鐘還沒判定完成：Source 看到 `DELETION_STALLED` 的刪除）、`kp_admission_reruns_retrying{reason}`（連續可重試地失敗 5 次以上）、`kp_admission_reruns_stopped{reason}`（等下一次採用）、`kp_admission_documents_on_withdrawn{version}`、`kp_admission_documents_without_current{source_id}`（建立超過 1 小時還沒有 Canonical Revision，而且沒有還在自己預算內的進行中 request）、`kp_admission_requests_overdue{adopted_version}`（派送超過 1 小時還沒結束，而且最後一筆回報帶有 `due_at` 時已經超過它；規格 §7.3、§9），`reconcile` 上一次各去向的件數 `kp_admission_reconciled_requests{outcome}`（`running`、`recorded`、`redispatched`、`withdrawn`）與耗時 `kp_admission_reconcile_duration_seconds`、`expire` 上一次的 `kp_admission_expired_batches{outcome}`（`expired`、`cleaned`、`left`），以及每個 CronJob 最後一次跑完的時間 `kp_admission_job_last_run_timestamp_seconds{job}`。`api` 另外每 15 秒直接查資料庫量派送的積壓：`kp_admission_requests_awaiting_dispatch`（還沒派送的件數，被 in-flight 預算擋住的、啟動失敗正在等重試的都算）、`kp_admission_requests_awaiting_dispatch_oldest_seconds`（最舊一件從 request 建立起多久了，被 reconciler 送回的也從建立算；沒有時是 0；Temporal 停機或預算滿時它一直變大；被送回的那一次會跳到整個年紀，通常只維持一次取樣，告警規則要持續 1 分鐘以上才發）、`kp_admission_requests_in_flight`（全體 in-flight 預算計入的件數，上限 1000；單一 Source 到 500 時，這個數字較低也會等）。`api` 連不到資料庫時，這些值停在最後一次量到的，第一次量到之前是 0；跨 `api` pod 用 `max` 讀。`reconcile` 或 `expire` 執行中出錯時什麼都不寫；`expire` 留下沒清完的 batch 時照樣寫下計數，再以 exit code 1 結束。每個 `dispatcher` pod 用 `--metrics-port` 只匯出自己的 `kp_admission_dispatches_total{outcome}`（與 library 附帶的 `_created`）（`dispatched`、`start_failed`、`document_deleted`、`version_withdrawn`，每取一列加一；同一件啟動失敗幾次就加幾次），跨 pod 用 `sum` 讀。`declare` 同樣寫入交接的 gauge（規格 §7.4 Logs and metrics）：`kp_handoff_owed{projection,kind}`、`kp_handoff_oldest_owed_seconds`、`kp_handoff_seconds_since_pull`、`kp_handoff_records_failing`（連續失敗 5 次以上）、`kp_handoff_offers_over_24h`、`kp_handoff_raising`、`kp_handoff_reset_pending`、`kp_handoff_redo_pending`（都依 `projection`），以及 `kp_handoff_declaration_applied{projection,kind}`（最後套用的宣告數字）；跨 `api` pod 用 `max` 讀。CronJob 沒跑時其他值不會更新，用最後一次跑完的時間判斷它們是否過時。`scan`、`enforce` 與 `declare` 的 gauge 數量降到 0 的 label 會消失而不是回 0（`reconcile` 與 `expire` 每次都寫下每個 `outcome`，包括 0），例如退版做完後 `documents_on_withdrawn` 就沒有那個 `version`。告警規則由 #78 彙整。
 - batch 過期是呼叫當下依 `expires_at` 判斷的，不等 `expire` 跑；`expire` 沒跑只會讓沒受理的檔案留在 bucket。
 
 驗收：從 Source 的網段，用一把真的 Source credential 跑第 5 節的 quick start。
@@ -1521,7 +1522,7 @@ pilot 用一個 database、一個 bucket，所有 Source 共用。Source 的實�
 | 2026-12-09 | #479：讀取端對同一版一直回報 `failed`，平台在讀取端登記的次數（預設 8）之後停止交付：那一列是 `failed` 而且是最後的答案（`retryable` 是 `false`），request 結清時是 `failed`，`error.reason` 是新的 `PROJECTION_RETRIES_EXHAUSTED`。這種 `failed` 已經有 Canonical 內容，同樣的內容再送是 `unchanged`、扣配額、不重跑（第 4.3、5.2、5.3、5.6 節；規格 §5.5、§6.4、§7.2、§12）。升級要先套用 migration 0006（第 6 節的 Admission DB；規格 §13） |
 | 2026-12-09 | #475：`deleted` 的意思寫成「沒有任何讀取端還查得到它」，不是每一份副本都已實體刪除。讀取端可以先標記、最晚在回報移除後 30 天內從線上儲存實體刪除（暫定，不含備份）；資安事件的立即清除只涵蓋平台保存的部分（第 4.3、5.2 節；規格 §7.4、§8）。沒有 migration |
 
-### 7.3 實作狀態（2026-12-08）
+### 7.3 實作狀態（2026-12-09）
 
 進度以各票為準；這張表在票結案時更新。
 
@@ -1548,7 +1549,7 @@ pilot 用一個 database、一個 bucket，所有 Source 共用。Source 的實�
 | Source 讀 Canonical 內容 | 帶 `read` 的 credential 用 `document_id` 或 `document_uid` 讀自己文件目前或確切版本的內容與產物（`/v1/` 的六條路由，對外）；讀取前對文件的 Resource 問授權（pilot 全放行） | #472 | 已完成，在 `dev`（2026-12-08，規格 §5.9）；憑證怎麼發與 sizing 交給 #78 |
 | 只有 `read` 的應用查紀錄與狀態 | 只有 `read` 的 credential 讀單一文件的紀錄與狀態，每次先對文件的 Resource 問授權 | #492 | 已完成，在 `dev`（2026-12-08，規格 §5.6） |
 | 清除已刪除文件的物件 | 刪除記下 30 天後（`purge_at`），CronJob 清掉這份文件在物件儲存的全部物件；資安事件的立即清除寫在部署設定 | #267 | 未實作，可以開始；PROD 上線前要完成 |
-| dispatcher 與 reconciler 的 metrics | | #189 | 未實作 |
+| dispatcher 與 reconciler 的 metrics | dispatcher 的事件計數；`api` 量的派送積壓與 in-flight；`reconcile` 與 `expire` 的 gauge 與最後執行時間（規格 §9） | #189 | 已完成，在 `dev`（2026-12-09） |
 | 驗證 | CI 層與叢集層 | #99 | 未實作；叢集層等 #78 |
 | admission 的 image、依賴拆分 | | #207 | 未實作 |
 | 部署形態、ingress 數值、告警 | | #78 | 設計中 |

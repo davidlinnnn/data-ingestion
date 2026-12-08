@@ -2,7 +2,8 @@
 so each run writes its values to job_gauge and the api's observe loop sets them, the pattern of
 #261's adoption gauges. A gauge with one label stores its value in job_gauge.label; one with two
 stores them as a JSON array (the handoff gauges by projection and kind, #412); one with none
-stores ''."""
+stores ''. The dispatch gauges are the exception: the api measures them itself
+(dispatcher.observe), and no job writes them."""
 
 import json
 from typing import Any
@@ -53,9 +54,42 @@ _SPECS = (
         (),
     ),
     (
+        "kp_admission_reconciled_requests",
+        "dispatched requests the reconciler's last run settled or left, by outcome: running,"
+        " recorded, redispatched or withdrawn",
+        ("outcome",),
+    ),
+    ("kp_admission_reconcile_duration_seconds", "how long the reconciler's last run took", ()),
+    (
+        "kp_admission_expired_batches",
+        "batches the last expiry run expired, cleaned, or left to the next run because storage"
+        " failed, by outcome",
+        ("outcome",),
+    ),
+    (
         "kp_admission_job_last_run_timestamp_seconds",
-        "when each admission CronJob (enforce, scan, declare) last finished a run, Unix time",
+        "when each admission CronJob (enforce, scan, declare, reconcile, expire) last finished a"
+        " run, Unix time",
         ("job",),
+    ),
+    # Measured by the api from the database (dispatcher.observe), not written by a job.
+    (
+        "kp_admission_requests_awaiting_dispatch",
+        "process requests not dispatched, those the in-flight budgets hold back and those waiting"
+        " out a failed start's backoff included",
+        (),
+    ),
+    (
+        "kp_admission_requests_awaiting_dispatch_oldest_seconds",
+        "how long the oldest request awaiting dispatch has existed, a lost run the reconciler put"
+        " back included; 0 when none awaits",
+        (),
+    ),
+    (
+        "kp_admission_requests_in_flight",
+        "dispatched process requests still queued or processing, which the global in-flight"
+        " budget (dispatcher.IN_FLIGHT) counts",
+        (),
     ),
 )
 # The handoff gauges (admission spec §7.4 Logs and metrics), written by `declare`.

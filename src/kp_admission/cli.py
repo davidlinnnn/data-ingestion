@@ -31,6 +31,7 @@ from kp_admission import (
     adoption,
     batches,
     deletion,
+    dispatcher,
     gate,
     gauges,
     handoff_declare,
@@ -104,8 +105,8 @@ def main(argv: list[str] | None = None) -> int:
     """`kp-admission api [--metrics-port P]`: serve the platform API on KP_ADMISSION_API_PORT
     (default 8080) until SIGTERM or SIGINT; it finishes open requests, then ends by that signal, as
     uvicorn does. With P it serves kp_admission.api's metrics at http://0.0.0.0:P/metrics, and
-    the gauges of kp_admission.adoption and the CronJobs' (kp_admission.gauges), measured every
-    OBSERVE_S seconds. It reads KP_HANDOFF_DECLARATIONS as
+    the gauges of kp_admission.adoption, the CronJobs' and the dispatch gauges
+    (kp_admission.gauges), measured every OBSERVE_S seconds. It reads KP_HANDOFF_DECLARATIONS as
     `kp-admission declare` does.
     KP_AUTHZ_PROVIDER selects the authz provider: `allow-all`, the only one, which it refuses
     unless KP_DEPLOYMENT is `pilot` (#113; the marker is #78's). KP_AUTHZ_PEP_CREDENTIALS registers
@@ -137,11 +138,13 @@ def main(argv: list[str] | None = None) -> int:
     s3:PutObject and s3:AbortMultipartUpload as well.
     It starts while the database or storage is down; decisions are then unavailable.
 
-    `kp-admission dispatcher`: start the workflows of due outbox rows, looking every POLL_S
-    seconds, until SIGTERM or SIGINT. It starts while Temporal is down; the rows wait.
+    `kp-admission dispatcher [--metrics-port P]`: start the workflows of due outbox rows, looking
+    every POLL_S seconds, until SIGTERM or SIGINT. It starts while Temporal is down; the rows
+    wait. With P it serves its own counts (kp_admission.dispatcher.DISPATCHES) at
+    http://0.0.0.0:P/metrics.
 
     `kp-admission reconcile`: one reconciler run. It prints how many requests went each way, as
-    JSON, and fails when Temporal is unreachable.
+    JSON, records them for the api's gauges, and fails when Temporal is unreachable.
 
     `kp-admission set-profile --tenant T SOURCE [PROJECTION ...]`: set the Source's Knowledge
     Profile, the Projection Types it requires, and print its profile_seq as JSON.
@@ -150,9 +153,9 @@ def main(argv: list[str] | None = None) -> int:
     batch open 24 hours is expired (§11), then the uploads not admitted of every batch that ended
     an hour before are deleted and its incomplete uploads aborted (§6.2,
     kp_admission.uploads.clean). It prints how many batches it expired, cleaned and left to the
-    next run because storage failed, as JSON, and fails (exit 1) when it left any. It takes the
-    custody bucket's settings as the api does; its credentials need s3:DeleteObject,
-    s3:AbortMultipartUpload and s3:ListBucketMultipartUploads.
+    next run because storage failed, as JSON, records them for the api's gauges, and fails
+    (exit 1) when it left any. It takes the custody bucket's settings as the api does; its
+    credentials need s3:DeleteObject, s3:AbortMultipartUpload and s3:ListBucketMultipartUploads.
 
     `kp-admission apply-adoption --tenant T`: one run of declarative adoption (#261, §3), the
     CronJob that applies the deployment values' `adoption` mapping, given as JSON in
@@ -197,7 +200,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="kp-admission")
     roles = parser.add_subparsers(dest="role", required=True)
     roles.add_parser("api").add_argument("--metrics-port", type=int)
-    roles.add_parser("dispatcher")
+    roles.add_parser("dispatcher").add_argument("--metrics-port", type=int)
     roles.add_parser("reconcile")
     profile = roles.add_parser("set-profile")
     profile.add_argument("--tenant", required=True)
@@ -317,7 +320,16 @@ def main(argv: list[str] | None = None) -> int:
         return asyncio.run(run_apply_adoption(dsn, args.tenant, declared)) if _storage_set() else 2
     if args.role == "expire":
         return asyncio.run(run_expiry(dsn)) if _storage_set() else 2
-    return asyncio.run(run_dispatcher(dsn) if args.role == "dispatcher" else run_reconciler(dsn))
+    if args.role == "dispatcher":
+        for outcome in dispatcher.OUTCOMES:  # in this role only: the api serves none of them
+            dispatcher.DISPATCHES.labels(outcome)
+        if args.metrics_port is not None:
+            # Its own registry: the default one holds the api's gauges, at 0 in this role.
+            registry = prometheus_client.CollectorRegistry()
+            registry.register(dispatcher.DISPATCHES)
+            prometheus_client.start_http_server(args.metrics_port, registry=registry)
+        return asyncio.run(run_dispatcher(dsn))
+    return asyncio.run(run_reconciler(dsn))
 
 
 def _pipelines() -> dict[str, reports.Pipeline] | None:
@@ -393,6 +405,7 @@ async def observe(pool: AsyncConnectionPool[Any]) -> None:
         try:
             async with pool.connection() as conn:
                 await adoption.observe(conn)
+                await dispatcher.observe(conn)
                 await gauges.observe(conn)
         except Exception as error:  # the gauges keep their last values; the api keeps serving
             log.warning("job metrics not measured: %s", type(error).__name__)
@@ -453,6 +466,8 @@ async def run_expiry(dsn: str) -> int:
     async with await psycopg.AsyncConnection.connect(dsn, autocommit=True) as conn:
         expired = await batches.expire(conn)
         cleaned, left = await uploads.clean(conn, S3ObjectStore.from_env())
+        counts = {"expired": float(expired), "cleaned": float(cleaned), "left": float(left)}
+        await gauges.record(conn, "expire", {"kp_admission_expired_batches": counts})
     print(json.dumps({"expired": expired, "cleaned": cleaned, "left": left}))
     return 1 if left else 0
 

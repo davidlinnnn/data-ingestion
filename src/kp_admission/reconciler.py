@@ -2,6 +2,7 @@
 that has no terminal outcome against its workflow."""
 
 import logging
+import time
 from collections import Counter
 from typing import Any, Literal
 
@@ -16,7 +17,7 @@ from temporalio.client import (
 )
 from temporalio.service import RPCError, RPCStatusCode
 
-from kp_admission import adoption
+from kp_admission import adoption, gauges
 from kp_admission.requests import (
     ERROR_DOMAIN,
     Candidate,
@@ -41,6 +42,8 @@ _NO_ATTEMPT = """
 UPDATE request SET attempt_id = NULL, last_report = NULL, reported_at = NULL WHERE request_id = %s
 """
 
+OUTCOMES = ("running", "recorded", "redispatched", "withdrawn")
+
 log = logging.getLogger(__name__)
 
 
@@ -52,8 +55,10 @@ async def reconcile(conn: AsyncConnection, client: Client) -> Counter[str]:
     request ID, with the reason in redispatch_reason and no current attempt. A running workflow of
     a version withdrawn for its media type is terminated and its request ends failed with
     VERSION_WITHDRAWN (#98). Returns how many requests went each way: running, recorded,
-    redispatched, withdrawn. An unreachable Temporal or a
-    missing namespace raises."""
+    redispatched, withdrawn, and records them and the run's duration for the api's gauges
+    (kp_admission.gauges). An unreachable Temporal or a missing namespace raises, recording
+    nothing."""
+    began = time.monotonic()
     actions: Counter[str] = Counter()
     for request_id, version, files in await (await conn.execute(_UNSETTLED)).fetchall():
         handle = client.get_workflow_handle(request_id)
@@ -91,6 +96,14 @@ async def reconcile(conn: AsyncConnection, client: Client) -> Counter[str]:
         # An outcome that status reports (#97) recorded meanwhile stays.
         await record_outcome(conn, request_id, state, error, described.close_time, candidate)
         actions["recorded"] += 1
+    await gauges.record(
+        conn,
+        "reconcile",
+        {
+            "kp_admission_reconciled_requests": {o: float(actions[o]) for o in OUTCOMES},
+            "kp_admission_reconcile_duration_seconds": {"": time.monotonic() - began},
+        },
+    )
     return actions
 
 
