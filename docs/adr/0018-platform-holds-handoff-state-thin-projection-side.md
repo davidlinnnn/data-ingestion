@@ -138,6 +138,33 @@ The specification's §7.4 states the new protocol; the protocol as built was
   cleared: a copy of its data kept for going back is either kept cleared of
   removed Documents or dropped, as the team's obligation. The changeover and
   the way back are the team's own.
+  Dated note, 2026-12-08 ([#474](https://github.com/davidlinnnn/data-ingestion/issues/474)
+  A3, written into the specification by
+  [#475](https://github.com/davidlinnnn/data-ingestion/issues/475)). User
+  ruling: an acknowledged removal no longer means that every copy is cleared
+  at once. The team may mark the data first and delete it later, on three
+  conditions that the
+  [specification's §7.4](../design/knowledge-platform-admission-spec.md#74-projection-reports)
+  (The owner's obligations) states:
+  - from the `done`, nothing the projection serves finds the Document under
+    that Resource or cites it, a copy kept for going back included;
+  - data kept marked is deleted for good within 30 days of the `done`
+    (provisional). This binds the team's online store, not its backups, and
+    the Document's catalog fields and Source Metadata fall under the same
+    conditions;
+  - marked data is used again only after a new offer of that Document is
+    confirmed with `write`.
+
+  The ruling answered an owner team's request (#474 A3), which came with a
+  guarantee that nothing finds the Document after its report. The reason for
+  putting it to the user, from #475: the platform too keeps its own copy after
+  a Source sees `deleted`, until `purge_at` (specification §8, #267). Where
+  this record speaks of a kept copy that still holds a removed Document (F8,
+  Consequences), read: one in which it can still be found. Decided in the
+  specification, not ruled:
+  - the `done` asserts the first condition only;
+  - deleting marked data for good needs no offer and no confirmation;
+  - the limit counts from the `done` that acknowledged the marking.
 - **A projection may keep serving old data while it builds new data** (C1).
 - **"Redo everything" is a declaration** (C6). A team declares it for its own
   projection. The platform offers every Document again, as bulk work. While it
