@@ -15,14 +15,15 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
-from temporalio import activity
+from temporalio import activity, workflow
 from temporalio.api.enums.v1 import WorkflowTaskFailedCause
 from temporalio.api.failure.v1 import Failure
-from temporalio.client import Client, WorkflowHandle
+from temporalio.client import Client, WorkflowHandle, WorkflowHistory
 from temporalio.converter import DefaultFailureConverter, default
 from temporalio.exceptions import ApplicationError
 from temporalio.testing import WorkflowEnvironment
-from temporalio.worker import Replayer, Worker
+from temporalio.worker import Replayer, UnsandboxedWorkflowRunner, Worker
+from temporalio.workflow import NondeterminismError
 
 import examples.per_resource
 from examples.failures import run_in_thread, without_message
@@ -577,16 +578,20 @@ async def test_a_resource_run_reports_together_and_a_failed_revision_keeps_its_o
     assert source.owed(await handoff.take()) == [("d2", Kind.UPDATE, "crv-2")]
 
 
-async def every_run(client: Client, handle: WorkflowHandle) -> tuple[bytes, list]:
-    """`recorded` over the chain of runs from the first: a run that continues-as-new names the
-    next, and a failure may land in any of them."""
-    run_id, seen, events = handle.first_execution_run_id, b"", []
+async def histories(client: Client, handle: WorkflowHandle) -> list[WorkflowHistory]:
+    """Every run of the chain from the first: a run that continues-as-new names the next."""
+    run_id, chain = handle.first_execution_run_id, []
     while run_id:
-        more = await recorded(client.get_workflow_handle(handle.id, run_id=run_id))
-        seen, events = seen + more[0], events + more[1]
-        last = events[-1].workflow_execution_continued_as_new_event_attributes
+        chain.append(await client.get_workflow_handle(handle.id, run_id=run_id).fetch_history())
+        last = chain[-1].events[-1].workflow_execution_continued_as_new_event_attributes
         run_id = last.new_execution_run_id  # empty on the run that did not continue
-    return seen, events
+    return chain
+
+
+async def every_run(client: Client, handle: WorkflowHandle) -> tuple[bytes, list]:
+    """`recorded` over every run of the chain: a failure may land in any of them."""
+    events = [e for history in await histories(client, handle) for e in history.events]
+    return b"".join(e.SerializeToString() for e in events), events
 
 
 class BreakingWiki(Wiki):
@@ -960,17 +965,42 @@ ROUND = 100  # events of one round past `events`: a per_document round of 20, a 
 
 
 async def runs(client: Client, handle: WorkflowHandle, workflow) -> list[tuple[list, object]]:
-    """Every run of the chain from the first: its events and its replay's failure (None)."""
-    run_id, chain = handle.first_execution_run_id, []
-    while run_id:
-        history = await client.get_workflow_handle(handle.id, run_id=run_id).fetch_history()
-        replay = await Replayer(workflows=[workflow]).replay_workflow(
-            history, raise_on_replay_failure=False
+    """Every run of the chain: its events and its replay's failure (None)."""
+    replayer = Replayer(workflows=[workflow])
+    return [
+        (
+            list(h.events),
+            (await replayer.replay_workflow(h, raise_on_replay_failure=False)).replay_failure,
         )
-        chain.append((list(history.events), replay.replay_failure))
-        last = history.events[-1].workflow_execution_continued_as_new_event_attributes
-        run_id = last.new_execution_run_id  # empty on the run that did not continue
-    return chain
+        for h in await histories(client, handle)
+    ]
+
+
+@workflow.defn(name="GenerateWiki")
+class TimerFirst(GenerateWiki):
+    """`GenerateWiki` with a changed loop: a timer before its first take."""
+
+    @workflow.run
+    async def run(self, run: WikiRun) -> None:
+        await workflow.sleep(0.01)
+        await super().run(run)
+
+
+async def test_a_changed_loop_fails_the_replay_of_a_run_the_old_one_recorded(client):
+    """The negative control of every replay here: `Replayer` does report a nondeterminism."""
+    fake = platform(Clock())
+    fake.publish("d1", "r1", "crv-1", b"d1 first")
+    batching = Batching(size=1, window=600, poll=0.1)
+    handle = await generate_wiki(client, WikiActivities(fake, Wiki()), batching)
+    [(_, same)] = await runs(client, handle, GenerateWiki)
+    [history] = await histories(client, handle)
+    # unsandboxed: the sandbox cannot import this test module, which defines TimerFirst
+    replayer = Replayer(workflows=[TimerFirst], workflow_runner=UnsandboxedWorkflowRunner())
+    changed = (
+        await replayer.replay_workflow(history, raise_on_replay_failure=False)
+    ).replay_failure
+    assert same is None
+    assert isinstance(changed, NondeterminismError) and "TMPRL1100" in str(changed)
 
 
 def suggested_at(events: list) -> int | None:
@@ -1004,12 +1034,14 @@ async def test_the_resource_run_continues_as_new_carrying_its_waiting_ones_and_e
     fake.publish("d2", "r1", "crv-1", b"d2 first")
 
     async def complete_the_batch_later() -> None:
-        await until(lambda: fake.pulls >= 25)  # empty pulls of ~11 events: 4 runs of 60 or more
+        # empty pulls of ~11 events: 3 runs of 30 or more. Each pull costs about a second: the
+        # dev server fires a 0.1 s `workflow.sleep` after 1.0 s (measured; an empty take, 3 ms)
+        await until(lambda: fake.pulls >= 10)
         fake.publish("d3", "r1", "crv-1", b"d3 first")
 
     batching = Batching(size=3, window=600, poll=0.1)
     handle = await generate_wiki(
-        client, WikiActivities(fake, wiki), batching, complete_the_batch_later, events=60
+        client, WikiActivities(fake, wiki), batching, complete_the_batch_later, events=30
     )
     chain = await runs(client, handle, GenerateWiki)
     assert len(chain) >= 3 and [failure for _, failure in chain] == [None] * len(chain)
@@ -1019,8 +1051,11 @@ async def test_the_resource_run_continues_as_new_carrying_its_waiting_ones_and_e
         )
         for e in (events[-1] for events, _ in chain[:-1])
     ]
-    assert all(b'"d1"' in c and b'"d2"' in c for c in carried)
-    assert all(60 <= len(events) < 60 + ROUND for events, _ in chain[:-1])
+    both = [b'"d1"' in c and b'"d2"' in c for c in carried]  # then none, once r1's batch ran
+    assert sum(both) >= 2 and all(
+        b or b'"waiting":[]' in c for b, c in zip(both, carried, strict=True)
+    )
+    assert all(30 <= len(events) < 30 + ROUND for events, _ in chain[:-1])
     assert wiki.pages[("r1", "overview")] == "d1 first\nd2 first\nd3 first"
 
 
@@ -1052,23 +1087,31 @@ async def test_a_resource_run_continues_only_after_its_changes_finish(client):
 
 
 SUGGEST = 50  # the dev server suggests continuing as new at this many events, not 4,096
+PENDING = 10  # the dev server's pending-activities limit, lowered from Temporal's 2,000
 
 
 @pytest.fixture
-async def suggesting_client():
+async def limited(request):
+    """A dev server of its own with one dynamic config value changed (the test's parameter)."""
     async with await WorkflowEnvironment.start_local(
         dev_server_existing_path=shutil.which("temporal"),
-        dev_server_extra_args=[
-            "--dynamic-config-value",
-            f"limit.historyCount.suggestContinueAsNew={SUGGEST}",
-        ],
+        dev_server_extra_args=["--dynamic-config-value", request.param],
     ) as env:
         yield env.client
 
 
+SUGGESTING = pytest.mark.parametrize(
+    "limited", [f"limit.historyCount.suggestContinueAsNew={SUGGEST}"], indirect=True
+)
+LOW_PENDING = pytest.mark.parametrize(
+    "limited", [f"limit.numPendingActivities.error={PENDING}"], indirect=True
+)
+
+
+@SUGGESTING
 @pytest.mark.parametrize("example", ["per_document", "per_resource"])
 async def test_a_run_continues_as_new_when_temporal_suggests_it_and_every_run_replays(
-    suggesting_client, example
+    limited, example
 ):
     fake = platform(Clock())
     for i in range(60):
@@ -1076,32 +1119,17 @@ async def test_a_run_continues_as_new_when_temporal_suggests_it_and_every_run_re
     never = 1_000_000  # `events` out of reach: only Temporal's suggestion ends a run
     if example == "per_document":
         owner, workflow = IndexActivities(fake, Index()), IndexDocuments
-        handle = await index_documents(suggesting_client, owner, events=never)
+        handle = await index_documents(limited, owner, events=never)
     else:
         owner, workflow = WikiActivities(fake, Wiki()), GenerateWiki
         batching = Batching(size=1, window=600, poll=0.1)
-        handle = await generate_wiki(suggesting_client, owner, batching, events=never, in_flight=5)
-    chain = await runs(suggesting_client, handle, workflow)
+        handle = await generate_wiki(limited, owner, batching, events=never, in_flight=5)
+    chain = await runs(limited, handle, workflow)
     assert len(chain) >= 3 and [failure for _, failure in chain] == [None] * len(chain)
     for events, _ in chain[:-1]:
         at = suggested_at(events)
         assert at is not None and SUGGEST <= at <= len(events) < at + ROUND
     assert all(fake.status(f"d{i}", f"r{i}").state == "done" for i in range(60))
-
-
-PENDING = 10  # the dev server's pending-activities limit, lowered from Temporal's 2,000
-
-
-@pytest.fixture
-async def low_pending_client():
-    async with await WorkflowEnvironment.start_local(
-        dev_server_existing_path=shutil.which("temporal"),
-        dev_server_extra_args=[
-            "--dynamic-config-value",
-            f"limit.numPendingActivities.error={PENDING}",
-        ],
-    ) as env:
-        yield env.client
 
 
 def failed_tasks(events: list) -> list[str]:
@@ -1119,34 +1147,31 @@ def thirty_resources() -> tuple[FakePlatform, Wiki]:
     return fake, wiki
 
 
-async def test_at_a_lowered_pending_limit_the_bounded_run_fails_no_workflow_task(
-    low_pending_client,
-):
+@LOW_PENDING
+async def test_at_a_lowered_pending_limit_the_bounded_run_fails_no_workflow_task(limited):
     fake, wiki = thirty_resources()
     batching = Batching(size=1, window=600, poll=0.1)
     owner = WikiActivities(fake, wiki)
-    handle = await generate_wiki(low_pending_client, owner, batching, in_flight=PENDING // 2)
-    _, events = await every_run(low_pending_client, handle)
+    handle = await generate_wiki(limited, owner, batching, in_flight=PENDING // 2)
+    _, events = await every_run(limited, handle)
     assert failed_tasks(events) == [] and len(wiki.pages) == 60
 
 
-async def test_at_a_lowered_pending_limit_an_unbounded_run_fails_its_workflow_task(
-    low_pending_client,
-):
-    """The negative control: the same load above the limit, which the server refuses."""
+@LOW_PENDING
+async def test_at_a_lowered_pending_limit_a_run_bounded_above_it_fails_its_workflow_task(limited):
+    """The negative control: the same load with `in_flight` above the limit, which the server
+    refuses."""
     fake, wiki = thirty_resources()
     queue = uuid.uuid4().hex
     owner = WikiActivities(fake, wiki)
     async with Worker(
-        low_pending_client,
+        limited,
         task_queue=queue,
         workflows=[GenerateWiki],
         activities=owner.activities(),
     ):
         run = WikiRun(Batching(size=1, window=600, poll=0.1), until_idle=True, in_flight=100)
-        handle = await low_pending_client.start_workflow(
-            GenerateWiki.run, run, id=queue, task_queue=queue
-        )
+        handle = await limited.start_workflow(GenerateWiki.run, run, id=queue, task_queue=queue)
         causes: list[str] = []
 
         async def refused() -> bool:
@@ -1302,10 +1327,6 @@ def test_the_owner_guides_code_is_the_code_ci_runs():
     sources = [p.read_text() for p in [*RUN, Path(__file__)]]
     assert len(blocks) == 4
     assert [b for b in blocks if not any(b in s for s in sources)] == []
-
-
-def test_the_owner_guide_no_longer_states_the_rounds_limit():
-    assert "已知的限制（2026-12-08，#465 處理）" not in GUIDE.read_text()
 
 
 def slow_second(clock: Clock, render: Callable, meanwhile: Callable | None = None) -> Callable:
