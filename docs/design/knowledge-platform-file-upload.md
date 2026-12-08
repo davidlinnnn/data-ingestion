@@ -949,7 +949,7 @@ item 被拒的原因（`error.reason`）。「階段」是它出現在宣告還�
 
 ### 5.5 SDK 與實務建議
 
-- 設計筆記 Q4 要求 SDK 把三個呼叫包成一個操作；最小的 Python SDK 是 [`kp_sdk`](../../src/kp_sdk/__init__.py)（#194）：`Client(base_url, credential).submit(items)`。它在 wheel `kp-sdk` 裡（版本寫在 `sdk/pyproject.toml`；Python 3.11 以上，相依只有 `httpx`）：在 repo 根目錄執行 `uv build --wheel sdk`，再 `pip install sdk/dist/kp_sdk-*.whl`；kp-sdk 0.y 只呼叫 v1 的路由（`Client` 用的是 `/v1/batches`）。item 照規格 §5.1 寫，只是每個檔案用 `local`（本機路徑）取代 `sha256` 與 `size`，SDK 自己算、宣告、照 `uploads[]` 的 `url` 依序上傳、再 finalize。`429`、`503` 依 `Retry-After` 重試；其他失敗丟出 `PlatformError`，帶 `trace_id`，每個 item 都被拒時另帶各 item 的結果（`items`）。上傳被拒時 batch 維持 open，24 小時後過期，修正後重新呼叫 `submit` 即可。上傳網址的 origin 和呼叫的不同時，它不送 credential，直接丟出例外（規格 §5.1）。
+- 設計筆記 Q4 要求 SDK 把三個呼叫包成一個操作；最小的 Python SDK 是 [`kp_sdk`](../../src/kp_sdk/__init__.py)（#194）：`Client(base_url, credential).submit(items)`。它在 wheel `kp-sdk` 裡（版本寫在 `sdk/pyproject.toml`；Python 3.12 以上，相依只有 `httpx`）：在 repo 根目錄執行 `uv build --wheel sdk`，再 `pip install sdk/dist/kp_sdk-*.whl`；kp-sdk 0.y 只呼叫 v1 的路由（`Client` 用的是 `/v1/batches`）。item 照規格 §5.1 寫，只是每個檔案用 `local`（本機路徑）取代 `sha256` 與 `size`，SDK 自己算、宣告、照 `uploads[]` 的 `url` 依序上傳、再 finalize。`429`、`503` 依 `Retry-After` 重試；其他失敗丟出 `PlatformError`，帶 `trace_id`，每個 item 都被拒時另帶各 item 的結果（`items`）。上傳被拒時 batch 維持 open，24 小時後過期，修正後重新呼叫 `submit` 即可。上傳網址的 origin 和呼叫的不同時，它不送 credential，直接丟出例外（規格 §5.1）。
 - 宣告前先算好每個檔案的 SHA-256 與大小；宣告後只傳 `uploads[]` 列出的檔案。
 - 多個檔案並行上傳；全部收到 `204` 再 finalize。
 - 同一次宣告的重送（逾時、連線中斷）用同一個 `Idempotency-Key`；修正之後重新宣告要換一個 key。上傳與 finalize 本身可重複，不需要 key。
