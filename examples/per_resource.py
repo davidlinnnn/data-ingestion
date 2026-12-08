@@ -10,15 +10,20 @@ running: pages computed before the removal must not be published after it (F2). 
 configured for the projection must cover `window` plus the generation time, or the batch
 reports `working`.
 
-At most `WikiRun.in_flight` changes run at once, and a pull asks for no more than there is room
-for, so a removal it returns always finds a slot. At most `max_waiting` taken Documents wait in
-batches; at it, the oldest batches start before their size or window, which bounds what
-continue-as-new carries. The run continues as new when Temporal suggests it or at `events`
-history events, once its running changes end; it takes nothing while they end, nor while every
-slot is busy, and updates waiting meanwhile keep their wait running. A removal owed in either
-pause is not taken until a slot frees or the slowest running change ends, which with its
-retries can be several times `step`. A Source sees `DELETION_STALLED` on the deletion from 10
-minutes after it, until the removal is reported.
+At most `WikiRun.in_flight` changes the full take started run at once, and that take asks for
+no more than there is room for, so a removal it returns always finds a slot. At most
+`max_waiting` taken Documents wait in batches; at it, the oldest batches start before their size
+or window, which bounds what continue-as-new carries. The run continues as new when Temporal
+suggests it or at `events` history events, once its running generations end; it does not take
+in full while they end, nor while every slot is busy, and updates waiting meanwhile keep their
+wait running. In either pause it takes removals only (#476) every `removal_poll` seconds, at
+most `removals_in_flight` running at once, outside `in_flight`, and starts them at once; at
+twice `events` history events it stops those takes and only waits, which bounds the history
+whatever the pause lasts. A removal behind its Resource's running change waits for it (F2) and
+reports `working` every `removal_poll` seconds meanwhile, so its offer does not end; that report
+stops at twice `events` too. Such a removal, and one owed once the takes have stopped, can wait
+the slowest running change, which with its retries can be several times `step`: a Source sees
+`DELETION_STALLED` on the deletion from 10 minutes after it, until the removal is reported.
 
 A copy relies on three things the code does not check:
 - One change (a generation or a removal) per Resource at a time. One execution pulls, and its
@@ -35,11 +40,14 @@ A copy relies on three things the code does not check:
   which ends the window and lets a removal in, while the first attempt's write, still inside
   its own deadline, lands afterwards. The bound counts from the last `confirm` because a
   second `confirm` after the window ended opens a new window.
+- `WikiRun.removal_poll` (60 s) is below the projection's registered `removal_wait_s` (120 s
+  by default), so a queued removal's `working` comes before its offer ends.
 - The entries and the pages commit in one transaction: a Document whose entry holds the
   revision is reported `done` with no new write, so its entry must mean the pages hold it.
 """
 
 import asyncio
+from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from datetime import timedelta
 
@@ -77,6 +85,10 @@ class WikiRun:
     batching: Batching
     until_idle: bool = False  # return once nothing is owed, waiting or running
     in_flight: int = 100  # changes started, not ended: the most pending activities, take included
+    removals_in_flight: int = 10  # removals a pause's removals-only take started: outside in_flight
+    removal_poll: float = (
+        60.0  # seconds between removals-only takes in a pause, under removal_wait_s
+    )
     max_waiting: int = 500  # taken Documents waiting in batches: at it, the oldest batches start
     events: int = 4000  # history events before continue-as-new (a server setting's default: 4,096)
     step: float = 1800.0  # seconds an activity may run
@@ -170,6 +182,14 @@ class WikiActivities:
         return await self.handoff.take(min(room, TAKE))
 
     @activity.defn
+    async def take_removals(self, limit: int) -> list[Work]:
+        return await self.handoff.take(min(limit, TAKE), removals_only=True)
+
+    @activity.defn
+    async def still_removing(self, works: list[Work]) -> None:
+        await self.handoff.working(works, "queued")  # behind the Resource's running change
+
+    @activity.defn
     async def remove(self, work: Work) -> None:
         held = await run_in_thread(lambda: self.wiki.held(work.resource_id))
         held.pop(work.uid, None)
@@ -245,7 +265,14 @@ class WikiActivities:
         await self.handoff.failed(works, reason)
 
     def activities(self) -> list:
-        return [self.take, self.remove, self.generate, self.give_up]
+        return [
+            self.take,
+            self.take_removals,
+            self.remove,
+            self.still_removing,
+            self.generate,
+            self.give_up,
+        ]
 
 
 def continue_as_new_due(events: int) -> bool:
@@ -264,16 +291,41 @@ class GenerateWiki:
         for t in run.waiting:
             queues.setdefault(t.work.resource_id, []).append(t)
         running: set[asyncio.Task] = set()
+        generating: set[asyncio.Task] = set()
+        removing: set[asyncio.Task] = set()  # the removals a removals-only take started
         latest: dict[str, asyncio.Task] = {}  # each Resource's last change, done or not
+        self.queued: dict[tuple[str, str], Work] = {}  # removals waiting behind a change (F2)
 
-        def change(resource_id: str, step, args: list, works: list[Work]) -> None:
+        def change(resource_id: str, step, args: list, works: list[Work], *kind: set) -> None:
             task = asyncio.create_task(self._after(latest.get(resource_id), step, args, works))
             latest[resource_id] = task
-            running.add(task)
-            task.add_done_callback(running.discard)
+            for held in (running, *kind):
+                held.add(task)
+                task.add_done_callback(held.discard)
 
-        def room() -> int:
-            return run.in_flight - len(running)
+        def room() -> int:  # removals a removals-only take started are outside `in_flight`
+            return run.in_flight - len(running) + len(removing)
+
+        def stopped() -> bool:  # bounds the history whatever a pause lasts
+            return workflow.info().get_current_history_length() >= 2 * run.events
+
+        async def removals_meanwhile(until: Callable[[], bool]) -> None:
+            """Until `until()`, every `removal_poll` seconds take removals only, no more than
+            `removals_in_flight` running, and start them; once `stopped()`, only wait."""
+            while not until() and not stopped():
+                try:
+                    await workflow.wait_condition(until, timeout=run.removal_poll)
+                except TimeoutError:
+                    if (free := run.removals_in_flight - len(removing)) > 0:
+                        for work in await self._take_removals(free):
+                            queue = queues.get(work.resource_id, [])
+                            queue[:] = [t for t in queue if t.work.uid != work.uid]
+                            if not queue:
+                                queues.pop(work.resource_id, None)
+                            change(
+                                work.resource_id, WikiActivities.remove, [work], [work], removing
+                            )
+            await workflow.wait_condition(until)
 
         def start(now: float) -> None:
             """Starts the batches that fit under `in_flight`, oldest first: those ready and, while
@@ -295,10 +347,12 @@ class GenerateWiki:
                     WikiActivities.generate,
                     [resource_id, queue],
                     [t.work for t in queue],
+                    generating,
                 )
 
+        ticker = asyncio.create_task(self._keep_queued_working(run.removal_poll, stopped))
         while not continue_as_new_due(run.events):
-            await workflow.wait_condition(lambda: room() > 0)
+            await removals_meanwhile(lambda: room() > 0)
             # take first, no more than there is room for: a removal owed starts at once
             works = await workflow.execute_activity_method(
                 WikiActivities.take, room(), start_to_close_timeout=self.step
@@ -317,16 +371,55 @@ class GenerateWiki:
             latest = {r: task for r, task in latest.items() if not task.done()}
             if not works:
                 if run.until_idle and not queues and not running:
+                    ticker.cancel()
                     return
                 await workflow.sleep(batching.poll)
+        await removals_meanwhile(lambda: not generating)
         await asyncio.gather(*running)
+        ticker.cancel()
         waiting = [t for q in queues.values() for t in q]
         workflow.continue_as_new(replace(run, waiting=waiting))
 
     async def _after(self, previous: asyncio.Task | None, step, args: list, works: list[Work]):
         if previous:  # one change per Resource at a time: a late publish cannot follow a removal
-            await previous
+            waiting = {(w.uid, w.resource_id): w for w in works if w.kind == Kind.REMOVAL}
+            self.queued.update(waiting)
+            try:
+                await previous
+            finally:
+                for key in waiting:
+                    self.queued.pop(key, None)
         await self._step(step, args, works)
+
+    async def _keep_queued_working(self, poll: float, stopped: Callable[[], bool]) -> None:
+        """Every `poll` seconds one `working` for the removals waiting behind their Resource's
+        running change, so that none is offered again, and taken twice, meanwhile; none once
+        `stopped()`."""
+        while True:
+            await workflow.wait_condition(lambda: bool(self.queued) and not stopped())
+            try:
+                await workflow.wait_condition(lambda: not self.queued, timeout=poll)
+            except TimeoutError:
+                try:
+                    await workflow.execute_activity_method(
+                        WikiActivities.still_removing,
+                        list(self.queued.values()),
+                        start_to_close_timeout=self.step,
+                        retry_policy=RetryPolicy(maximum_attempts=1),
+                    )
+                except ActivityError:  # sent again at the next poll
+                    pass
+
+    async def _take_removals(self, limit: int) -> list[Work]:
+        try:
+            return await workflow.execute_activity_method(
+                WikiActivities.take_removals,
+                limit,
+                start_to_close_timeout=self.step,
+                retry_policy=RetryPolicy(maximum_attempts=1),
+            )
+        except ActivityError:  # one try: an api older than the option answers 400 (§7.4 Offers)
+            return []  # taken as nothing: the removal waits for a slot, as before #476
 
     async def _step(self, step, args: list, works: list[Work]) -> None:
         try:

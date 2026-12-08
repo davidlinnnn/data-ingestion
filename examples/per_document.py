@@ -6,6 +6,9 @@ The workflow pulls, runs each removal and write as its own activity and pulls ag
 workers may run it at once (#325 E3). Temporal's retry is the fast path; a new offer from the
 platform is the backstop (B4). A round waits for its activities, so at most `TAKE` run at once,
 and the run continues as new when Temporal suggests it or at `IndexRun.events` history events.
+While a round runs, every `removal_poll` seconds the run takes removals only (#476), at most
+`removals_in_flight` running beside the round, and starts them at once; the round ends with
+them. `removal_poll` (60 s) is below the projection's registered `removal_wait_s`.
 
 Each write is its own confirmed write of one Document: a removal waits for a write's window,
 and a write that asks after the removal is turned away, so the activities need no order. The
@@ -42,6 +45,8 @@ class IndexRun:
     until_idle: bool = False  # return once nothing is owed (a scheduled drain)
     events: int = 4000  # history events before continue-as-new (a server setting's default: 4,096)
     idle: float = 5.0  # seconds between pulls when nothing came
+    removals_in_flight: int = 20  # removals taken while a round runs, at most, beside it
+    removal_poll: float = 60.0  # seconds between removals-only takes while a round runs
     step: float = 300.0  # seconds an activity may run
 
 
@@ -118,6 +123,10 @@ class IndexActivities:
         return await self.handoff.take(TAKE)
 
     @activity.defn
+    async def take_removals(self, limit: int) -> list[Work]:
+        return await self.handoff.take(min(limit, TAKE), removals_only=True)
+
+    @activity.defn
     async def write(self, work: Work) -> None:
         revision = work.canonical_revision_id
         assert revision is not None
@@ -170,7 +179,7 @@ class IndexActivities:
         await self.handoff.failed([work], reason)  # offered again later (B6)
 
     def activities(self) -> list:
-        return [self.take, self.write, self.remove, self.give_up]
+        return [self.take, self.take_removals, self.write, self.remove, self.give_up]
 
 
 def continue_as_new_due(events: int) -> bool:
@@ -194,11 +203,42 @@ class IndexDocuments:
                     return
                 await workflow.sleep(run.idle)
                 continue
-            removals = [w for w in works if w.kind == Kind.REMOVAL]
-            await asyncio.gather(*(self._step(IndexActivities.remove, w) for w in removals))
-            writes = [w for w in works if w.kind != Kind.REMOVAL]
-            await asyncio.gather(*(self._step(IndexActivities.write, w) for w in writes))
+            this_round = asyncio.create_task(self._round(works))
+            await self._removals_meanwhile(this_round, run)
         workflow.continue_as_new(run)
+
+    async def _round(self, works: list[Work]) -> None:
+        removals = [w for w in works if w.kind == Kind.REMOVAL]
+        await asyncio.gather(*(self._step(IndexActivities.remove, w) for w in removals))
+        writes = [w for w in works if w.kind != Kind.REMOVAL]
+        await asyncio.gather(*(self._step(IndexActivities.write, w) for w in writes))
+
+    async def _removals_meanwhile(self, this_round: asyncio.Task, run: IndexRun) -> None:
+        """While the round runs, every `removal_poll` seconds take removals only, no more than
+        `removals_in_flight` running, and start them: they need no order (module docstring).
+        The round ends with them."""
+        removing: set[asyncio.Task] = set()
+        while not this_round.done():
+            try:
+                await workflow.wait_condition(this_round.done, timeout=run.removal_poll)
+            except TimeoutError:
+                if (free := run.removals_in_flight - len(removing)) > 0:
+                    for work in await self._take_removals(free):
+                        task = asyncio.create_task(self._step(IndexActivities.remove, work))
+                        removing.add(task)
+                        task.add_done_callback(removing.discard)
+        await asyncio.gather(this_round, *removing)
+
+    async def _take_removals(self, limit: int) -> list[Work]:
+        try:
+            return await workflow.execute_activity_method(
+                IndexActivities.take_removals,
+                limit,
+                start_to_close_timeout=self.step,
+                retry_policy=RetryPolicy(maximum_attempts=1),
+            )
+        except ActivityError:  # one try: an api older than the option answers 400 (§7.4 Offers)
+            return []  # taken as nothing: the removal waits for the next round, as before #476
 
     async def _step(self, step, work: Work) -> None:
         try:
