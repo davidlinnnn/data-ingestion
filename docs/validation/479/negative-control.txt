@@ -1,0 +1,58 @@
+schema: --schema's schema.sql
+step write on the new image
+  FAILED psycopg.errors.UndefinedColumn: column "failed_reports" does not exist
+step read on the new image
+  ok GET requests: 200
+  FAILED request A: ('queued', None), expected ('failed', 'PROJECTION_RETRIES_EXHAUSTED')
+  ok GET documents: 200
+  FAILED POST /handoff/v1/offers: 500, expected 200
+  ok rag offered: 0
+  FAILED GET /handoff/v1/summary: 500, expected 200
+  FAILED rag summary stopped: None, expected 2
+  FAILED POST /handoff/v1/offers: 500, expected 200
+  FAILED wiki offered: 0, expected 1
+  FAILED GET /handoff/v1/summary: 500, expected 200
+  FAILED wiki summary stopped: None, expected 0
+  FAILED calls: 6, expected 9
+  FAILED psycopg.errors.UndefinedColumn: column r.failed_reports does not exist
+step read on the earlier image
+  ok GET requests: 200
+  FAILED request A: ('queued', None), expected ('failed', 'NO_CANONICAL_REVISION')
+  ok GET documents: 200
+  ok POST /handoff/v1/offers: 200
+  FAILED rag offered: 0, expected 2
+  ok GET /handoff/v1/summary: 200
+  ok rag summary stopped: None
+  ok POST /handoff/v1/offers: 200
+  FAILED wiki offered: 0, expected 1
+  ok GET /handoff/v1/summary: 200
+  ok wiki summary stopped: None
+  FAILED calls: 6, expected 10
+step read on the new image
+  ok GET requests: 200
+  FAILED request A: ('queued', None), expected ('failed', 'PROJECTION_RETRIES_EXHAUSTED')
+  ok GET documents: 200
+  FAILED POST /handoff/v1/offers: 500, expected 200
+  ok rag offered: 0
+  FAILED GET /handoff/v1/summary: 500, expected 200
+  FAILED rag summary stopped: None, expected 2
+  FAILED POST /handoff/v1/offers: 500, expected 200
+  FAILED wiki offered: 0, expected 1
+  FAILED GET /handoff/v1/summary: 500, expected 200
+  FAILED wiki summary stopped: None, expected 0
+  FAILED calls: 6, expected 9
+  FAILED psycopg.errors.UndefinedColumn: column r.failed_reports does not exist
+step read on the earlier image
+  ok GET requests: 200
+  FAILED request A: ('queued', None), expected ('failed', 'NO_CANONICAL_REVISION')
+  ok GET documents: 200
+  ok POST /handoff/v1/offers: 200
+  FAILED rag offered: 0, expected 2
+  ok GET /handoff/v1/summary: 200
+  ok rag summary stopped: None
+  ok POST /handoff/v1/offers: 200
+  FAILED wiki offered: 0, expected 1
+  ok GET /handoff/v1/summary: 200
+  ok wiki summary stopped: None
+  FAILED calls: 6, expected 10
+{"steps_failed": 5}

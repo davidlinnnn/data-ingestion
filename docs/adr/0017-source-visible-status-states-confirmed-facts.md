@@ -10,7 +10,9 @@ that mean the same on each.
   processing has produced a Canonical Revision and every required projection
   has a final answer for it: the projection serves that Source Revision or a
   later one, or it has reported that it skips the Document. It is `failed` only
-  when canonical processing fails. Each projection's result is a row on the
+  when canonical processing fails (dated note below: and, from 2026-12-08, when
+  the platform stops offering a required projection the Document). Each
+  projection's result is a row on the
   request, with the stage and progress the projection last reported, for
   display. Before this decision the request ended when canonical processing
   ended, and a Source saw `succeeded` while no agent could find the Document.
@@ -19,7 +21,10 @@ that mean the same on each.
   projection holds the Document any more. Until then the Document is
   `deleting`. Before, the Document showed `deleted` from the moment the
   deletion was recorded, while agents could still find it (ADR-0014 removed the
-  serving-time block and left that word in place).
+  serving-time block and left that word in place). (Dated note, 2026-12-08,
+  #475: "holds" reads as "can still find"; a projection may keep the data
+  marked for a limited time after `deleted`, specification §7.4 The owner's
+  obligations, ADR-0018 C0's dated note.)
 - **Readiness follows the order of the work.** `not_ready` (no Canonical
   Revision yet), `canonical_ready` (Canonical content exists, no required
   projection serves the Document), `partially_ready` (some serve it),
@@ -43,6 +48,23 @@ so a request that ends before the projections misleads; `deleted` must mean
 that the content cannot be found; a projection that finishes first should show
 as serving without waiting for the others; and a status reader should not have
 to learn a second list to find out why something failed.
+
+Dated note, 2026-12-08 ([#479](https://github.com/davidlinnnn/data-ingestion/issues/479),
+user ruling): `failed` has a second cause. A required projection that keeps
+reporting `failed` for a target is stopped by the platform at its
+`max_failed_reports`-th report (ADR-0018 B6, dated note); that row is `failed`
+and final, and a request settled with it is `failed`, not `succeeded`. The
+reason is this record's own definition: "It is `succeeded` when canonical
+processing has produced a Canonical Revision and every required projection has
+a final answer for it: the projection serves that Source Revision or a later
+one, or it has reported that it skips the Document." A stopped `failed` is
+neither answer, and showing it `succeeded` would bring back what this record
+removed: a Source seeing `succeeded` while no agent can find the Document. Not
+taken: `succeeded`; a new final state `partially_succeeded`. The stopped row
+keeps the owner's `domain`, `reason` and `cause`, with `retryable` `false` and
+a fixed message unless the cause is `source`. Not part of the ruling, decided
+in the specification (§5.5, §12): the request's own error,
+`PROJECTION_RETRIES_EXHAUSTED`.
 
 ## What this reverses
 
@@ -97,7 +119,9 @@ Document serves it, whatever the Document's readiness says.
   warning lights up for every Document. The flag `needs_source_action` is the
   warning condition.
 - A projection that will not process a Document has to report `skipped` for
-  it, or the Source's request never ends. Serving a revision needs no extra
+  it, or the Source's request never ends. (Dated note, 2026-12-08, #479: it
+  never ends `succeeded`; reporting `failed` instead ends it `failed` once the
+  platform stops offering the Document, see the dated note above.) Serving a revision needs no extra
   report: the acknowledgement is the answer (wording updated 2026-12-07:
   [ADR-0018](0018-platform-holds-handoff-state-thin-projection-side.md)).
 - `deleted` is as true as the projections' reports: the platform judges from
@@ -113,7 +137,10 @@ answers them as follows; each can be changed without touching the model. Points
 
 1. A request whose canonical processing succeeded but formed no Canonical
    Revision shows `failed` with `NO_CANONICAL_REVISION`, because no projection
-   can ever answer for it.
+   can ever answer for it. (Dated note, 2026-12-08, #479: a request settled
+   with a stopped `failed` row also shows `failed`, with
+   `PROJECTION_RETRIES_EXHAUSTED`; the two are told apart by the rows recorded
+   at the settling, none for the first.)
 2. A projection's answer for a later Source Revision settles the rows of the
    earlier requests that still wait for it.
 3. A projection the Source removes from its Knowledge Profile leaves the
@@ -136,7 +163,10 @@ answers them as follows; each can be changed without touching the model. Points
    judgment and change no more. A report taken afterwards shows nothing to
    the Source (wording updated 2026-12-07: ADR-0018).
 10. A projection reports `failed` for a failure its owner will resolve, and
-    `skipped` when it decides not to write the Document.
+    `skipped` when it decides not to write the Document. (Dated note,
+    2026-12-08, #479: after the projection's `max_failed_reports` `failed`
+    reports of one target, 8 by default, the platform stops offering it and the
+    row is final.)
 11. Of a projection's error a Source is shown `domain`, `reason`, `message`,
     `retryable`, `metadata.cause` and `occurred_at`; the message is the
     reporter's only when the cause is `source`.

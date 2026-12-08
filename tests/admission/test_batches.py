@@ -21,7 +21,7 @@ from psycopg.types.json import Jsonb
 from psycopg_pool import AsyncConnectionPool
 from temporalio.converter import DataConverter
 
-from kp_admission import adoption, knowledge_profile, scan
+from kp_admission import adoption, handoff, knowledge_profile, scan, status
 from kp_admission.api import SourceCredential, app
 from kp_admission.authz import AllowAll
 from kp_admission.batches import (
@@ -36,7 +36,7 @@ from kp_admission.dispatcher import dispatch_due
 from kp_admission.requests import record_outcome
 from kp_admission.storage import FakeObjectStore, source_key
 from tests.admission.authz_fake import FakeAuthorizer
-from tests.admission.support import candidate, request, revision
+from tests.admission.support import RAG, candidate, request, revision
 
 pytestmark = pytest.mark.docker
 
@@ -1359,6 +1359,39 @@ async def test_a_revision_failed_for_good_declared_again_is_unchanged(platform, 
     assert of(resent, "A")["request_id"] == of(finalized.json(), "A")["request_id"]
     assert requests == (2,)
     assert before and after and after[0] >= before[0]  # neither item took a token (refill aside)
+
+
+async def test_a_revision_a_stopped_projection_failed_sent_again_is_unchanged_and_charged(
+    platform, api, store, conn
+):
+    """#479, §6.4: a request failed by a stopped row leaves its revision `accepted`, so resending
+    the same content opens no request, names the failed request and takes an intake token; the
+    batch item shows the request's state."""
+    await knowledge_profile.set_profile(
+        conn, tenant_id="t1", source_id="hr-km", projections=["rag"]
+    )
+    tokens = "SELECT tokens FROM intake_quota"
+    async with api() as hr:
+        declared, finalized = await submit(hr, store, [A])
+        failed = of(finalized.json(), "A")["request_id"]
+        await processed(conn, failed, "accepted")
+        now = datetime.now(UTC)
+        [offer] = await handoff.take(conn, RAG, 10, now)
+        error = handoff.ErrorBlock(domain="rag", reason="UNREADABLE", message="x", retryable=True)
+        item_ = handoff.ReportItem(token=offer.token, outcome="failed", error=error)
+        _, recompute = await handoff.report(conn, RAG, [item_], now)
+        await status.refresh(conn, recompute)
+        before = await (await conn.execute(tokens)).fetchone()
+        resent = (await hr.post("/v1/batches", json={"items": [A]})).json()
+        after = await (await conn.execute(tokens)).fetchone()
+        batch = (await hr.get(f"/v1/batches/{declared['batch_id']}")).json()
+    requests = await (await conn.execute("SELECT count(*) FROM request")).fetchone()
+
+    assert of(resent, "A")["status"] == "unchanged"
+    assert of(resent, "A")["request_id"] == failed
+    assert requests == (1,)
+    assert before and after and after[0] < before[0]  # one token taken (refill aside)
+    assert of(batch, "A")["status"] == "failed"
 
 
 async def test_concurrent_finalizations_of_one_new_document_admit_one(platform, api, store, conn):

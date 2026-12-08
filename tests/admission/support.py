@@ -148,7 +148,11 @@ CANONICAL = Pipeline(
     start_deadline_s=600,
     update_interval_s=600,
 )
-PIPELINES = {p.track: p for p in (RETRIEVAL, WIKI, CANONICAL)}  # by token: the track
+# A projection whose first failed report of a write stops the record (#479).
+RAG = Pipeline.model_validate(
+    RETRIEVAL.model_dump() | {"pipeline_id": "kp-rag", "track": "rag", "max_failed_reports": 1}
+)
+PIPELINES = {p.track: p for p in (RETRIEVAL, WIKI, RAG, CANONICAL)}  # by token: the track
 
 
 def digest(token: str) -> str:

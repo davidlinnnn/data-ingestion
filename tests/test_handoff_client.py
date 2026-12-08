@@ -234,6 +234,21 @@ async def test_a_summary_without_redo_pending_is_an_error_not_a_zero():
             await sdk.get_summary()
 
 
+async def test_a_summary_without_stopped_reads_0_and_one_with_it_its_count():
+    """#479: an api older than the client has no stopped record, so 0 is the count."""
+    summary = {
+        "owed": {"removal": 0, "update": 0, "redo": 0, "bulk": 0},
+        "raising": 0, "reset_pending": 0, "redo_pending": 0, "redo_count": 0,
+        "declarations": {"reset": 0, "redo": 0},
+        "registration": {"wait_s": 1800, "removal_wait_s": 120, "write_window_s": 60},
+    }  # fmt: skip
+    newer = summary | {"stopped": 3}
+    for body, count in ((summary, 0), (newer, 3)):
+        recording = Recording({"/handoff/v1/summary": httpx.Response(200, json=body)})
+        async with client(recording) as sdk:
+            assert (await sdk.get_summary()).stopped == count
+
+
 async def test_the_declarations_and_the_summary_speak_the_spec_shapes():
     stale = {
         "error": {

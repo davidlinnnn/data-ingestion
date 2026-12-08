@@ -148,6 +148,7 @@ class HandoffClient:
             redo_count=body["redo_count"],
             declarations=body["declarations"],
             registration=body["registration"],
+            stopped=body.get("stopped", 0),  # an earlier api stops no record (#479)
         )
 
     def _error(self, reason: str, retryable: bool) -> dict[str, Any]:

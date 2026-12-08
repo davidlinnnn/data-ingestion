@@ -95,6 +95,25 @@ The specification's §7.4 states the new protocol; the protocol as built was
   intervals and with an alert to the projection's team. There is no count
   limit. A Source sees what ADR-0017 says: the request stays `processing` and
   that projection's row shows `failed`, which is not a final answer.
+  Dated note, 2026-12-08 ([#479](https://github.com/davidlinnnn/data-ingestion/issues/479),
+  built 2026-12-09). User ruling: the platform sets a count limit, 8 by
+  default; only `failed` reports the owner sends count, silence does not; at
+  the limit the platform stops offering the Document, the row is `failed` and
+  final, and the request settles `failed` (ADR-0017's dated note); a Document
+  stopped by an outage is recovered with a Reset. Like NATS JetStream's
+  `MaxDeliver`, "the limit on attempts. It caps how many times the server will
+  deliver one message"
+  ([NATS, Acknowledgment](https://docs.nats.io/learn/jetstream/acknowledgment)),
+  it caps a count; here the count is of the `failed` reports the platform
+  takes, and an offer that ends unanswered is not counted. Decided in the
+  specification (§7.4 Reports), not ruled: the limit is registered per
+  projection as `max_failed_reports`, 1 to 50; the count is anchored to the
+  record's generation and `seq`, so whatever gives the record a new one
+  restarts it from 0 (a new revision, a platform rerun, a Redo, a rebind, a
+  Reset, and a Knowledge Profile change only when it changes the record's
+  target: the projection dropped and walked to a removal, then added back; one
+  dropped and added back within one `declare` cycle leaves the record
+  stopped); a removal has no limit.
 - **A projection that does not pull holds back only what it holds** (B2). The
   Documents it still holds stay `deleting`; a Document it never held is judged
   as usual. The platform alerts.
@@ -119,6 +138,33 @@ The specification's §7.4 states the new protocol; the protocol as built was
   cleared: a copy of its data kept for going back is either kept cleared of
   removed Documents or dropped, as the team's obligation. The changeover and
   the way back are the team's own.
+  Dated note, 2026-12-08 ([#474](https://github.com/davidlinnnn/data-ingestion/issues/474)
+  A3, written into the specification by
+  [#475](https://github.com/davidlinnnn/data-ingestion/issues/475)). User
+  ruling: an acknowledged removal no longer means that every copy is cleared
+  at once. The team may mark the data first and delete it later, on three
+  conditions that the
+  [specification's §7.4](../design/knowledge-platform-admission-spec.md#74-projection-reports)
+  (The owner's obligations) states:
+  - from the `done`, nothing the projection serves finds the Document under
+    that Resource or cites it, a copy kept for going back included;
+  - data kept marked is deleted for good within 30 days of the `done`
+    (provisional). This binds the team's online store, not its backups, and
+    the Document's catalog fields and Source Metadata fall under the same
+    conditions;
+  - marked data is used again only after a new offer of that Document is
+    confirmed with `write`.
+
+  The ruling answered an owner team's request (#474 A3), which came with a
+  guarantee that nothing finds the Document after its report. The reason for
+  putting it to the user, from #475: the platform too keeps its own copy after
+  a Source sees `deleted`, until `purge_at` (specification §8, #267). Where
+  this record speaks of a kept copy that still holds a removed Document (F8,
+  Consequences), read: one in which it can still be found. Decided in the
+  specification, not ruled:
+  - the `done` asserts the first condition only;
+  - deleting marked data for good needs no offer and no confirmation;
+  - the limit counts from the `done` that acknowledged the marking.
 - **A projection may keep serving old data while it builds new data** (C1).
 - **"Redo everything" is a declaration** (C6). A team declares it for its own
   projection. The platform offers every Document again, as bulk work. While it
@@ -233,6 +279,14 @@ wrong acknowledgement did not fit the mechanics.
   1 hour (5 minutes for a removal), with an alert at the fifth failure in a
   row; a write window of 60 seconds by default and 5 minutes at most; and,
   before "redo everything" is declared, a count of what it would affect.
+  Dated note, 2026-12-08 (#479): the alert at the fifth failure in a row
+  stays, read from `kp_handoff_records_failing`, which now leaves stopped
+  records out, so one record does not raise both alerts; it is the only
+  failure alert for a write whose offers end in silence and for a removal,
+  neither of which is ever stopped. The stop has an alert of its own, from
+  `kp_handoff_stops_total`, at `max_failed_reports` (8 by default, 1 to 50,
+  registered by each projection); `kp_handoff_records_stopped` shows how many
+  records are stopped.
 - **Who declares** (F7). A team declares a restore and "redo everything" for
   its own projection. Platform operations declare a restore of the platform's
   database and the retirement of a projection. Each has a declarative form;
@@ -290,7 +344,10 @@ it left unset (G2). The user ruled on both
 - **An owner whose read of an offer's content answers `410` or `503`
   `CONTENT_MISSING` reports `failed`** (G2). For `CONTENT_MISSING` the
   platform offers the Document again at growing intervals (B6) and alerts
-  after five failures in a row (F6). After a `410` the target has already
+  after five failures in a row (F6). (Dated note, 2026-12-08, #479: the
+  platform offers it until its `max_failed_reports`-th `failed` report, then
+  stops and raises the stop's alert; storage losing the object stops the
+  Document after that many reports.) After a `410` the target has already
   changed: that report is ignored, and the Document, while still owed, is
   offered with the new target. G2 itself added no answer and no rule. On
   2026-12-07 (#433) the rule in force widened: any failure of a content read,
@@ -399,7 +456,10 @@ The canonical consumption design record
   of a Document have a count limit, after which it reports `failed` and stops
   until a new event for that Document arrives (owner guide §12.2; DR §6, "One
   projection fails"): under B6 the stop does not last, because the platform
-  offers the Document again, with no count limit.
+  offers the Document again, with no count limit. (Dated note, 2026-12-08,
+  #479: the platform's own stop now lasts, after `max_failed_reports` `failed`
+  reports of one target, until the record is raised (a new revision, a Redo)
+  or a Reset; the owner still keeps no count.)
 - **DR D2**, the Builds the platform manages: a new Build as a second feed
   consumer, the switch gates, `switch_seq`, `replaces`, retention, the
   switch-back and retire reports, `approval_ref` and `evidence_ref`; with

@@ -682,6 +682,7 @@ async def test_a_declaration_sent_again_is_not_applied_and_a_lower_one_is_an_err
         "wait_s": WAIT,
         "removal_wait_s": REMOVAL_WAIT,
         "write_window_s": WINDOW,
+        "max_failed_reports": 8,  # the default (#479)
     }
     assert await handoff.declare_redo(2) == Declared(applied=True, records=2)
     assert (await handoff.declare_redo(2)).applied is False
@@ -776,3 +777,131 @@ async def test_an_empty_list_is_an_empty_answer(handoff, source):
     assert await handoff.skipped([], "EMPTY", "source") == []
     assert await handoff.failed([], "BOOM") == []
     await handoff.working([])
+
+
+# ---- max_failed_reports (#479) -----------------------------------------------------------------
+
+STOP_AT = 8  # the default: neither side's registration names max_failed_reports
+CAP = 3600  # the longest retry interval of a write (§7.4 Reports)
+
+
+async def failed_rounds(handoff, clock, n: int) -> Work:
+    """`n` rounds of taking the one owed Document, past any retry interval, and reporting it
+    failed: the last round's work."""
+    for _ in range(n):
+        clock.now += CAP
+        [work] = await handoff.take(10)
+        await handoff.failed([work], "UNREADABLE")
+    return work
+
+
+async def test_a_write_failed_max_failed_reports_times_is_offered_no_more_until_it_changes(
+    handoff, source, clock
+):
+    """The eighth failed report of one write stops it: no take offers it, removals-only or not,
+    the summary counts it `stopped` and in no owed count, and the Source sees it failed. A new
+    revision offers it at once and counts from 0 again."""
+    await source.publish("bad", "r1", "crv-1", b"x")
+    await failed_rounds(handoff, clock, STOP_AT - 1)
+    clock.now += CAP
+    still = await handoff.take(10)
+    await handoff.failed(still, "UNREADABLE")
+    clock.now += 10 * CAP
+    stopped = await handoff.take(10), await handoff.take(10, removals_only=True)
+    summary = await handoff.get_summary()
+    source.expect_fake_view("bad", "r1", Row("failed", reason="UNREADABLE"))
+    await source.publish("bad", "r1", "crv-2", b"y")
+    again = await handoff.take(10)
+    await handoff.failed(again, "UNREADABLE")
+    await failed_rounds(handoff, clock, STOP_AT - 2)
+
+    assert source.owed(still) == [("bad", Kind.UPDATE, "crv-1")]
+    assert stopped == ([], [])
+    assert (summary.stopped, sum(summary.owed.values()), summary.reset_pending) == (1, 0, 0)
+    assert summary.registration["max_failed_reports"] == STOP_AT
+    assert source.owed(again) == [("bad", Kind.UPDATE, "crv-2")]
+    clock.now += CAP
+    [seventh] = await handoff.take(10)
+    assert source.owed([seventh]) == [("bad", Kind.UPDATE, "crv-2")]
+    await handoff.failed([seventh], "UNREADABLE")
+    clock.now += 10 * CAP
+    assert await handoff.take(10) == []  # and stopped again at the eighth
+
+
+async def test_a_silent_offer_neither_counts_toward_the_stop_nor_restarts_it(
+    handoff, source, clock
+):
+    await source.publish("bad", "r1", "crv-1", b"x")
+    await failed_rounds(handoff, clock, STOP_AT - 1)
+    clock.now += CAP
+    await handoff.take(10)  # and silence past the wait
+    clock.now += WAIT + CAP
+    [work] = await handoff.take(10)
+    await handoff.failed([work], "UNREADABLE")
+    clock.now += 10 * CAP
+
+    assert await handoff.take(10) == []
+    assert (await handoff.get_summary()).stopped == 1
+
+
+async def test_a_removal_reported_failed_is_never_stopped(handoff, source, clock):
+    await source.publish("d1", "r1", "crv-1", b"x")
+    await written(handoff, await handoff.take())
+    await source.delete("d1")
+    await failed_rounds(handoff, clock, STOP_AT + 2)
+    clock.now += CAP
+
+    assert source.owed(await handoff.take(10, removals_only=True)) == [("d1", Kind.REMOVAL, None)]
+    assert (await handoff.get_summary()).stopped == 0
+
+
+async def test_a_reset_offers_a_stopped_write_again_and_counts_from_0(handoff, source, clock):
+    await source.publish("bad", "r1", "crv-1", b"x")
+    await failed_rounds(handoff, clock, STOP_AT)
+    await handoff.declare_reset(1)
+    await source.walk()
+    pending = await handoff.get_summary()
+    await failed_rounds(handoff, clock, STOP_AT - 1)
+    clock.now += CAP
+
+    assert (pending.stopped, pending.reset_pending) == (0, 1)
+    assert source.owed(await handoff.take(10)) == [("bad", Kind.UPDATE, "crv-1")]  # owed so
+
+
+async def test_a_late_token_of_a_stopped_write_still_writes_and_its_done_serves_it(
+    handoff, source, clock
+):
+    """The token of an earlier offer of the same write still gets `write` (§7.4 Confirmations):
+    while its window is open the Source still sees the stopped row failed, and its `done` serves
+    the Document and ends the stop."""
+    await source.publish("bad", "r1", "crv-1", b"x")
+    [late] = await handoff.take(10)  # and silence past the wait
+    clock.now += WAIT
+    await failed_rounds(handoff, clock, STOP_AT)
+
+    assert await asked(handoff, [late]) == [Answer.WRITE]
+    source.expect_fake_view("bad", "r1", Row("failed", reason="UNREADABLE"))
+    await handoff.done([late])
+    source.expect_fake_view("bad", "r1", "done")
+    assert (await handoff.get_summary()).stopped == 0
+
+
+async def test_an_offer_silent_more_times_than_the_limit_is_still_offered(handoff, source, clock):
+    """Silence is no `failed` report: it lengthens the interval and never stops the record."""
+    await source.publish("slow", "r1", "crv-1", b"x")
+    for _ in range(STOP_AT + 2):
+        clock.now += WAIT + CAP
+        assert source.owed(await handoff.take(10)) == [("slow", Kind.UPDATE, "crv-1")]
+
+    assert (await handoff.get_summary()).stopped == 0
+
+
+async def test_a_redo_offers_a_stopped_write_again_and_counts_from_0(handoff, source, clock):
+    await source.publish("bad", "r1", "crv-1", b"x")
+    await failed_rounds(handoff, clock, STOP_AT)
+    await handoff.declare_redo(1)
+    await source.walk()
+    await failed_rounds(handoff, clock, STOP_AT - 1)
+    clock.now += CAP
+
+    assert source.owed(await handoff.take(10)) == [("bad", Kind.REDO, "crv-1")]

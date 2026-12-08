@@ -99,7 +99,10 @@ _HANDOFF_SPECS = (
      ("projection",)),
     ("kp_handoff_seconds_since_pull", "seconds since the projection's last take",
      ("projection",)),
-    ("kp_handoff_records_failing", "records with five failures or more in a row",
+    ("kp_handoff_records_failing", "records with five failures or more in a row, not stopped",
+     ("projection",)),
+    ("kp_handoff_records_stopped", "records the platform offers no more after max_failed_reports"
+     " failed reports of one write, until a new revision, a Redo or a Reset (#479)",
      ("projection",)),
     ("kp_handoff_offers_over_24h", "open offers made more than 24 hours ago", ("projection",)),
     ("kp_handoff_raising", "Documents a Knowledge Profile change or Redo has not reached yet",

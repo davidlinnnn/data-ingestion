@@ -291,13 +291,15 @@ Acknowledgement is behind that number and the target is a revision or the
 record is possibly held. It is possibly held from a confirmed write until a removal is confirmed and
 acknowledged, while a Reset counts it as held again, and until the
 projection's retirement; Source Deletion waits only for possibly held
-records.
+records. A record whose write the projection reported failed its registered
+number of times is stopped: still owed, but offered no more until its number
+is raised or a Reset is declared.
 _Avoid_: serving fact, cursor, lease
 
 **Offer**:
 A Document handed to one worker of a projection, with a token the worker sends
 back: a write of a revision or a removal. An Offer not reported within the
-projection's registered wait is offered again.
+projection's registered wait is offered again, unless its record has stopped.
 _Avoid_: event, message, delivery (alone)
 
 **Confirmation**:
@@ -340,7 +342,9 @@ _Avoid_: Published View Version, platform-defined pipeline stages
 How much of a Document can be used now: nothing yet, its Canonical content only,
 some or all of the projections its Knowledge Profile requires (serving the latest
 Source Revision or an older one), or nothing because of deletion or withdrawal. A
-Document under deletion is not "deleted" until no projection holds it. Why a
+Document under deletion is not "deleted" until no projection can still find it;
+a projection may keep the data marked for a limited time after that (admission
+specification §7.4 The owner's obligations). Why a
 submission failed is reported on its request, not here. It neither gates
 publication nor grants access.
 _Avoid_: Canonical Acceptance, projection input readiness, publication approval, access grant
