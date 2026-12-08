@@ -126,6 +126,52 @@ async def test_a_redo_and_a_reset_change_no_row_and_a_failed_after_a_redo_keeps_
     assert before["wiki"].error is not None and before["wiki"].error["reason"] == "TOO_LONG"
 
 
+async def test_a_redo_changes_no_served_row_and_other_rows_follow_its_offer(conn):
+    """§5.5, §7.4 Declarations: the Redo's declaration and raise change no row. Its offers are
+    offers: a served row stays served through the take and the done; a row that is not served
+    follows the offer as any offer: the take shows its time and clears `details`, a `done`
+    serves a skipped row, and a silent offer turns a failed row into a stalled waiting one."""
+    one, srv = await document(conn, "retrieval", "wiki")
+    await accept(conn, one, srv)
+    two, srv_two = await document(conn, "retrieval", "wiki")
+    await accept(conn, two, srv_two)
+    now = datetime.now(UTC)
+    for offer in await handoff.take(conn, RETRIEVAL, 10, now):
+        if offer.document_uid == one:
+            await done(conn, now, offer)
+        else:
+            await report(conn, now, offer, "failed")
+    for offer in await handoff.take(conn, WIKI, 10, now):
+        item = handoff.WorkingItem(token=offer.token, stage="embed", progress=PROGRESS)
+        assert await handoff.working(conn, WIKI, [item], now) == [TAKEN]
+        await report(conn, now, offer, "skipped", WIKI)
+    before = await rows(conn, one, srv, now)
+    assert (before["retrieval"].state, before["wiki"].state) == ("served", "skipped")
+    assert before["wiki"].details == {"stage": "embed", "progress": PROGRESS.model_dump()}
+
+    for projection in ("retrieval", "wiki"):
+        await handoff_declare.redo(conn, projection, 1, now)
+    assert (await handoff_declare.run(conn, handoff_declare.Declarations(), now)).ok
+    assert await rows(conn, one, srv, now) == before  # the raise shows nothing
+
+    later = now + LATER
+    redos = {o.document_uid: o for o in await handoff.take(conn, RETRIEVAL, 10, later)}
+    [wiki] = [o for o in await handoff.take(conn, WIKI, 10, later) if o.document_uid == one]
+    assert {o.kind for o in [*redos.values(), wiki]} == {"redo"}
+    taken = await rows(conn, one, srv, later)
+    assert taken["retrieval"] == before["retrieval"]
+    assert taken["wiki"] == replace(before["wiki"], details=None, taken_at=later)
+
+    await done(conn, later, redos[one])
+    await done(conn, later, wiki, WIKI)
+    answered = await rows(conn, one, srv, later)
+    assert answered["retrieval"] == before["retrieval"]
+    assert answered["wiki"].state == "served"
+
+    silent = (await rows(conn, two, srv_two, later + WAIT))["retrieval"]
+    assert (silent.state, silent.stalled_at, silent.taken_at) == ("waiting", later + WAIT, later)
+
+
 async def test_a_failed_report_fails_the_row_across_a_reset_until_the_next_report(conn):
     """A failed row carries the report's error and time, stays failed while the next offer is
     open and across a Reset (ruled 2026-12-07), and changes at the projection's next report."""
