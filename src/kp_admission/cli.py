@@ -323,7 +323,10 @@ def main(argv: list[str] | None = None) -> int:
         for outcome in dispatcher.OUTCOMES:  # in this role only: the api serves none of them
             dispatcher.DISPATCHES.labels(outcome)
         if args.metrics_port is not None:
-            prometheus_client.start_http_server(args.metrics_port)
+            # Its own registry: the default one holds the api's gauges, at 0 in this role.
+            registry = prometheus_client.CollectorRegistry()
+            registry.register(dispatcher.DISPATCHES)
+            prometheus_client.start_http_server(args.metrics_port, registry=registry)
         return asyncio.run(run_dispatcher(dsn))
     return asyncio.run(run_reconciler(dsn))
 

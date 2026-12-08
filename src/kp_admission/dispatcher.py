@@ -117,15 +117,12 @@ UPDATE outbox SET attempts = attempts + 1,
 WHERE request_id = %s
 """
 
-# A failed start moves available_at, so each row cycles through the backoff in an outage and
-# the wait counts from the request's creation instead.
-# shortcut: a redispatched request counts from when the reconciler put it back, which a failed
-# start also moves; keep a due-since time on the row if an outage after a redispatch must show.
+# A failed start moves available_at, so in an outage each row cycles through the backoff: the
+# wait counts from the request's creation instead.
 _BACKLOG = f"""
 WITH {_IN_FLIGHT}
 SELECT count(*),
-       coalesce(extract(epoch FROM now() - min(CASE WHEN o.redispatch_reason IS NULL
-                                               THEN r.created_at ELSE o.available_at END)), 0),
+       coalesce(extract(epoch FROM now() - min(r.created_at)), 0),
        (SELECT coalesce(sum(n), 0) FROM in_flight)
 FROM outbox o JOIN request r ON r.request_id = o.request_id
 WHERE o.dispatched_at IS NULL

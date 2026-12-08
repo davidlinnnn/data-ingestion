@@ -81,8 +81,8 @@ _SPECS = (
     ),
     (
         "kp_admission_requests_awaiting_dispatch_oldest_seconds",
-        "how long the oldest request awaiting dispatch has waited, since its creation, or since"
-        " the reconciler put it back; 0 when none awaits",
+        "how long the oldest request awaiting dispatch has existed, a lost run the reconciler put"
+        " back included; 0 when none awaits",
         (),
     ),
     (

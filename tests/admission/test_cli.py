@@ -510,6 +510,7 @@ async def test_the_dispatcher_counts_its_outcomes_on_its_metrics_port(dsn):
 
     for outcome in ("dispatched", "start_failed", "document_deleted", "version_withdrawn"):
         assert f'kp_admission_dispatches_total{{outcome="{outcome}"}} 0.0' in page.splitlines()
+    assert "kp_admission_requests_awaiting_dispatch" not in page  # the api's, from the database
 
 
 @pytest.mark.docker

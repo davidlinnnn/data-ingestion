@@ -347,8 +347,9 @@ async def test_the_api_measures_requests_awaiting_dispatch_and_in_flight(conn, t
         "UPDATE request SET created_at = now() - interval '90 seconds' WHERE request_id = %s",
         (ids[3],),
     )
-    await conn.execute(  # its failed starts moved its due time: it still waits since creation
-        "UPDATE outbox SET available_at = now() + interval '1 minute' WHERE request_id = %s",
+    await conn.execute(  # put back, then its failed starts moved its due time: it still waits
+        "UPDATE outbox SET available_at = now() + interval '1 minute', redispatch_reason = 'lost'"
+        " WHERE request_id = %s",
         (ids[3],),
     )
 
