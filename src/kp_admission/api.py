@@ -383,6 +383,11 @@ class DocumentList(BaseModel):
 
 class TakeBody(BaseModel, extra="forbid"):
     limit: int = Field(ge=1, le=1000, strict=True)
+    removals_only: bool = Field(
+        default=False,
+        strict=True,
+        description="Only the removals owed, in the same order and limit (§7.4 Offers, #476).",
+    )
 
 
 class WorkingBody(BaseModel, extra="forbid"):
@@ -1099,9 +1104,12 @@ def app(
         body: TakeBody,
         pipeline: Annotated[reports.Pipeline, Depends(calling_pipeline)],
     ) -> JSONResponse:
-        """At most `limit` owed records, each offered to this caller (§7.4 Offers)."""
+        """At most `limit` owed records, only removals with `removals_only`, each offered to this
+        caller (§7.4 Offers)."""
         async with pool.connection() as conn:
-            offers = await handoff.take(conn, pipeline, body.limit, datetime.now(UTC))
+            offers = await handoff.take(
+                conn, pipeline, body.limit, datetime.now(UTC), body.removals_only
+            )
         return JSONResponse({"offers": [o.model_dump() for o in offers]})
 
     @handing_off.post("/progress", name="working", response_model=Results)

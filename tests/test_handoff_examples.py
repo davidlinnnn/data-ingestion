@@ -18,9 +18,9 @@ import pytest
 from temporalio import activity, workflow
 from temporalio.api.enums.v1 import WorkflowTaskFailedCause
 from temporalio.api.failure.v1 import Failure
-from temporalio.client import Client, WorkflowHandle, WorkflowHistory
+from temporalio.client import Client, WorkflowFailureError, WorkflowHandle, WorkflowHistory
 from temporalio.converter import DefaultFailureConverter, default
-from temporalio.exceptions import ApplicationError
+from temporalio.exceptions import ApplicationError, CancelledError
 from temporalio.testing import WorkflowEnvironment
 from temporalio.worker import Replayer, UnsandboxedWorkflowRunner, Worker
 from temporalio.workflow import NondeterminismError
@@ -48,7 +48,7 @@ from examples.per_resource import Entry as WikiEntry
 from kp_sdk import PlatformError
 from kp_sdk.fake_platform import FakePlatform, Row
 from kp_sdk.handoff import Answer, Confirmation, Kind, Refused, Work
-from tests.handoff_sides import RETRY, WAIT, WINDOW, ApiSource, Clock
+from tests.handoff_sides import REMOVAL_WAIT, RETRY, WAIT, WINDOW, ApiSource, Clock
 
 pytestmark = pytest.mark.network
 LIMIT = 60  # seconds for any workflow to finish: a stuck workflow task hangs, not fails
@@ -67,7 +67,9 @@ async def until(condition: Callable[[], bool]) -> None:
 # One entry per Document
 
 
-async def index_documents(client: Client, activities: IndexActivities, **run) -> WorkflowHandle:
+async def index_documents(
+    client: Client, activities: IndexActivities, meanwhile=None, **run
+) -> WorkflowHandle:
     queue = uuid.uuid4().hex
     async with Worker(
         client, task_queue=queue, workflows=[IndexDocuments], activities=activities.activities()
@@ -75,6 +77,8 @@ async def index_documents(client: Client, activities: IndexActivities, **run) ->
         handle = await client.start_workflow(
             IndexDocuments.run, IndexRun(until_idle=True, **run), id=queue, task_queue=queue
         )
+        if meanwhile:
+            await meanwhile()
         await asyncio.wait_for(handle.result(), LIMIT)
     return handle
 
@@ -882,9 +886,9 @@ class Pulls(FakePlatform):
         super().__init__(wait=WAIT, now=clock)
         self.pulls = 0
 
-    async def take(self, limit: int = 1) -> list[Work]:
+    async def take(self, limit: int = 1, *, removals_only: bool = False) -> list[Work]:
         self.pulls += 1
-        return await super().take(limit)
+        return await super().take(limit, removals_only=removals_only)
 
 
 class Counted(WikiActivities):
@@ -1313,6 +1317,537 @@ async def test_a_batch_that_finishes_after_a_removal_does_not_put_the_document_b
     await owner.generate("r1", [Taken(w, 0.0) for w in taken])
     assert wiki.entries == {} and wiki.pages[("r1", "overview")] == ""
     assert fake.status("d1", "r1").state == "removed"
+
+
+# Removals in a pause (#476): every `removal_poll` seconds a removals-only take, outside
+# `in_flight`. POLL is above the dev server's timer delay (a 0.1 s sleep fires after 1.0 s).
+
+POLL = 1.0
+SOON = 15  # seconds: a removal owed in a pause is removed within a few polls
+
+
+async def soon(condition: Callable[[], bool]) -> None:
+    async with asyncio.timeout(SOON):
+        while not condition():
+            await asyncio.sleep(0.05)
+
+
+class Takes(FakePlatform):
+    """Counts the takes, the removals-only ones apart, and records each `working` call's uids;
+    with `old`, a removals-only take is refused as an api older than the option refuses it."""
+
+    def __init__(self, clock: Clock, removal_wait: float | None = None, old: bool = False):
+        super().__init__(wait=WAIT, removal_wait=removal_wait, now=clock)
+        self.removals_only_takes, self.old, self.workings = 0, old, []
+
+    async def take(self, limit: int = 1, *, removals_only: bool = False) -> list[Work]:
+        if removals_only:
+            self.removals_only_takes += 1
+            if self.old:
+                message = "body.removals_only: Extra inputs are not permitted"
+                raise PlatformError(400, "INVALID_ARGUMENT", message, None)
+        return await super().take(limit, removals_only=removals_only)
+
+    async def working(self, works, stage=None, progress=None) -> None:
+        self.workings.append({w.uid for w in works})
+        await super().working(works, stage, progress)
+
+
+def scheduled(events: list, name: str) -> list[int]:
+    """The event ids at which activity `name` was scheduled."""
+    return [
+        e.event_id
+        for e in events
+        if e.activity_task_scheduled_event_attributes.activity_type.name == name
+    ]
+
+
+async def test_a_removal_owed_while_the_run_is_full_is_taken_alone_before_a_slot_frees(client):
+    fake, wiki = Takes(Clock()), Wiki()
+    await written(fake, wiki, "d9", "r9")
+    fake.publish("d1", "r1", "crv-1", b"d1 first")
+    gate = asyncio.Event()
+    owner = Counted(fake, wiki, gates={"r1": gate})
+
+    async def delete_while_full() -> None:
+        await until(lambda: owner.started == [("generate", "r1")])
+        fake.delete("d9")
+        await soon(lambda: fake.status("d9", "r9").state == "removed")
+        assert not gate.is_set() and fake.removals_only_takes >= 1
+        gate.set()
+
+    batching = Batching(size=1, window=600, poll=0.1)
+    await generate_wiki(
+        client, owner, batching, meanwhile=delete_while_full, in_flight=1, removal_poll=POLL
+    )
+    assert owner.started == [("generate", "r1"), ("remove", "d9")]
+    assert owner.peak == 2  # the removal ran beside the full slot: outside `in_flight`
+
+
+async def test_removals_taken_in_a_pause_run_at_most_removals_in_flight_beside_in_flight(client):
+    fake, wiki = platform(Clock()), Wiki()
+    for i in range(6):
+        await written(fake, wiki, f"d{i}", f"r{i}")
+    for i in range(6):
+        fake.delete(f"d{i}")
+    gates = {"d0": asyncio.Event(), "d1": asyncio.Event()}  # the full take's two hold the slots
+    owner = Counted(fake, wiki, hold=1.5, gates=gates)
+
+    async def open_once_the_rest_started() -> None:
+        await until(lambda: len(owner.started) == 6)
+        for gate in gates.values():
+            gate.set()
+
+    await generate_wiki(
+        client,
+        owner,
+        Batching(size=1, window=600, poll=0.1),
+        meanwhile=open_once_the_rest_started,
+        in_flight=2,
+        removals_in_flight=2,
+        removal_poll=POLL,
+    )
+    assert owner.peak == 4  # in_flight 2 and removals_in_flight 2: never above, and reached
+    assert sorted(owner.started) == [("remove", f"d{i}") for i in range(6)]
+
+
+async def test_a_removal_taken_in_a_pause_leaves_the_full_takes_room_alone(client):
+    """A slot that frees goes to the full take even while the removal taken alone still runs."""
+    fake, wiki = Takes(Clock()), Wiki()
+    await written(fake, wiki, "d9", "r9")
+    fake.publish("d1", "r1", "crv-1", b"d1 first")
+    held, removing = asyncio.Event(), asyncio.Event()
+    owner = Counted(fake, wiki, gates={"r1": held, "d9": removing})
+
+    async def free_the_slot_while_the_removal_runs() -> None:
+        await until(lambda: owner.started == [("generate", "r1")])
+        fake.delete("d9")
+        await soon(lambda: ("remove", "d9") in owner.started)
+        fake.publish("d2", "r2", "crv-1", b"d2 first")
+        held.set()
+        await soon(lambda: ("generate", "r2") in owner.started)
+        assert not removing.is_set()
+        removing.set()
+
+    batching = Batching(size=1, window=600, poll=0.1)
+    await generate_wiki(
+        client,
+        owner,
+        batching,
+        free_the_slot_while_the_removal_runs,
+        in_flight=1,
+        removal_poll=POLL,
+    )
+    assert fake.status("d9", "r9").state == "removed" and len(wiki.pages) == 6
+
+
+async def test_a_removal_owed_before_continue_as_new_is_taken_while_the_generations_end(client):
+    fake, wiki = Takes(Clock()), Wiki()
+    await written(fake, wiki, "d9", "r9")
+    fake.publish("d1", "r1", "crv-1", b"d1 first")
+    gate = asyncio.Event()
+    owner = Counted(fake, wiki, gates={"r1": gate})
+
+    async def delete_in_the_pause() -> None:
+        await until(lambda: owner.started == [("generate", "r1")])
+        await until(
+            lambda: fake.removals_only_takes >= 1
+        )  # slots are free: only this pause takes so
+        fake.delete("d9")
+        await soon(lambda: fake.status("d9", "r9").state == "removed")
+        assert not gate.is_set()
+        gate.set()
+
+    batching = Batching(size=1, window=600, poll=0.1)
+    handle = await generate_wiki(
+        client, owner, batching, delete_in_the_pause, in_flight=5, events=100, removal_poll=POLL
+    )
+    chain = await runs(client, handle, GenerateWiki)
+    assert len(chain) >= 2 and [failure for _, failure in chain] == [None] * len(chain)
+    started, ended = closed(chain[0][0])
+    assert ended == started  # nothing left running at the continue
+    assert owner.started == [("generate", "r1"), ("remove", "d9")]
+
+
+async def test_at_twice_events_the_removals_only_takes_stop_and_the_run_still_continues(client):
+    fake, wiki = Takes(Clock()), Wiki()
+    await written(fake, wiki, "d9", "r9")
+    fake.publish("d1", "r1", "crv-1", b"d1 first")
+    gate = asyncio.Event()
+    owner = Counted(fake, wiki, gates={"r1": gate})
+    events = 60
+
+    async def delete_once_the_takes_stopped() -> None:
+        await until(lambda: fake.removals_only_takes >= 1)
+        seen = -1
+        async with asyncio.timeout(LIMIT):
+            while seen != fake.removals_only_takes:  # none for four polls: they stopped
+                seen = fake.removals_only_takes
+                await asyncio.sleep(4 * POLL)
+        fake.delete("d9")
+        await asyncio.sleep(3 * POLL)
+        assert fake.status("d9", "r9").state != "removed" and fake.removals_only_takes == seen
+        gate.set()
+
+    handle = await generate_wiki(
+        client,
+        owner,
+        Batching(size=1, window=600, poll=0.1),
+        delete_once_the_takes_stopped,
+        in_flight=5,
+        events=events,
+        removal_poll=POLL,
+    )
+    chain = await runs(client, handle, GenerateWiki)
+    assert len(chain) >= 2 and [failure for _, failure in chain] == [None] * len(chain)
+    first = chain[0][0]
+    takes = scheduled(first, "take_removals")
+    assert takes and max(takes) < 2 * events + 20  # in the workflow task that read it below
+    assert scheduled(first, "remove") == []  # d9 is removed by the next run
+    assert fake.status("d9", "r9").state == "removed"
+
+
+async def test_at_twice_events_a_queued_removal_stops_reporting_working(client):
+    """The `working` of a removal behind its Resource's running change stops with the takes, so
+    the history stays bounded; the removal still runs once the change ends."""
+    fake, wiki = Takes(Clock()), Wiki()
+    await written(fake, wiki, "d1", "r1")
+    fake.publish("d2", "r1", "crv-1", b"d2 first")
+    gate = asyncio.Event()
+    owner = Counted(fake, wiki, gates={"r1": gate})
+
+    async def queue_a_removal_until_the_reports_stop() -> None:
+        await until(lambda: owner.started == [("generate", "r1")])
+        start = len(fake.workings)  # `written` reported its own generation's `working`
+
+        def for_d1() -> int:
+            return sum("d1" in w for w in fake.workings[start:])
+
+        fake.delete("d1")
+        await until(lambda: for_d1() >= 1)
+        seen = -1
+        async with asyncio.timeout(LIMIT):
+            while seen != for_d1():  # none for four polls: they stopped
+                seen = for_d1()
+                await asyncio.sleep(4 * POLL)
+        gate.set()
+
+    await generate_wiki(
+        client,
+        owner,
+        Batching(size=1, window=600, poll=0.1),
+        queue_a_removal_until_the_reports_stop,
+        in_flight=5,
+        events=40,
+        removal_poll=POLL,
+    )
+    assert owner.started == [("generate", "r1"), ("remove", "d1")]
+    assert fake.status("d1", "r1").state == "removed"
+
+
+async def test_a_removal_queued_behind_its_resources_generation_reports_working_meanwhile(
+    client,
+):
+    """The removal waits for the generation (F2); its offer does not end meanwhile, so it is
+    neither offered again and taken twice nor counted as a failure."""
+    clock = Clock()
+    fake, wiki = Takes(clock, removal_wait=REMOVAL_WAIT), Wiki()
+    await written(fake, wiki, "d1", "r1")
+    fake.publish("d2", "r1", "crv-1", b"d2 first")
+    gate = asyncio.Event()
+    owner = Counted(fake, wiki, gates={"r1": gate})
+
+    async def let_the_clock_run_while_it_waits() -> None:
+        await until(lambda: owner.started == [("generate", "r1")])
+        fake.delete("d1")
+        for _ in range(4):  # 4 × 90 s, three times REMOVAL_WAIT, each step under it
+            seen = len(fake.workings)
+            await soon(lambda n=seen: any("d1" in w for w in fake.workings[n:]))
+            clock.now += REMOVAL_WAIT * 3 / 4
+        gate.set()
+
+    await generate_wiki(
+        client,
+        owner,
+        Batching(size=1, window=600, poll=0.1),
+        let_the_clock_run_while_it_waits,
+        in_flight=5,
+        removal_poll=POLL,
+    )
+    assert owner.started == [("generate", "r1"), ("remove", "d1")]
+    assert fake.status("d1", "r1").state == "removed"
+    assert fake.status("d2", "r1").state == "done"
+
+
+class Batches(Counted):
+    """Records each generation's Resource and Documents."""
+
+    def __init__(self, *args, **kwargs) -> None:
+        super().__init__(*args, **kwargs)
+        self.batches: list[tuple[str, set[str]]] = []
+
+    @activity.defn(name="generate")
+    async def generate(self, resource_id: str, batch: list[Taken]) -> None:
+        self.batches.append((resource_id, {t.work.uid for t in batch}))
+        await Counted.generate(self, resource_id, batch)
+
+
+async def test_a_removal_taken_in_a_pause_leaves_the_batch_its_document_waits_in(client):
+    fake, wiki = Takes(Clock()), Wiki()
+    await written(fake, wiki, "d1", "r1")
+    fake.publish("d1", "r1", "crv-2", b"d1 second")  # waits in r1's batch
+    fake.publish("d5", "r5", "crv-1", b"d5")
+    fake.publish("d6", "r5", "crv-1", b"d6")  # r5's batch fills and holds the one slot
+    gate = asyncio.Event()
+    owner = Batches(fake, wiki, hold=0, gates={"r5": gate})
+
+    async def delete_while_full() -> None:
+        await until(lambda: owner.started == [("generate", "r5")])
+        fake.delete("d1")
+        await soon(lambda: fake.status("d1", "r1").state == "removed")
+        fake.publish("d2", "r1", "crv-1", b"d2")
+        fake.publish("d3", "r1", "crv-1", b"d3")
+        gate.set()
+
+    batching = Batching(size=2, window=3, poll=0.1)
+    await generate_wiki(client, owner, batching, delete_while_full, in_flight=1, removal_poll=POLL)
+    assert owner.batches == [("r5", {"d5", "d6"}), ("r1", {"d2", "d3"})]
+
+
+class GatedIndex(IndexActivities):
+    """Holds each write until the test opens the gate: a round still running."""
+
+    def __init__(self, handoff, index: Index, gate: asyncio.Event) -> None:
+        super().__init__(handoff, index)
+        self.gate, self.entered = gate, asyncio.Event()
+
+    @activity.defn(name="write")
+    async def write(self, work: Work) -> None:
+        self.entered.set()
+        await self.gate.wait()
+        await IndexActivities.write(self, work)
+
+
+class Hanging(Takes):
+    """The first removals-only take, and the first `working` for a removal, never return: the
+    worker cancels them when it stops."""
+
+    def __init__(self, clock: Clock, removal_wait: float | None = None) -> None:
+        super().__init__(clock, removal_wait)
+        self.hung_take, self.hung_working = asyncio.Event(), asyncio.Event()
+
+    async def take(self, limit: int = 1, *, removals_only: bool = False) -> list[Work]:
+        if removals_only and not self.hung_take.is_set():
+            self.hung_take.set()
+            self.removals_only_takes += 1
+            await asyncio.Event().wait()
+        return await super().take(limit, removals_only=removals_only)
+
+    async def working(self, works, stage=None, progress=None) -> None:
+        if not self.hung_working.is_set() and any(w.kind == Kind.REMOVAL for w in works):
+            self.hung_working.set()
+            self.workings.append({w.uid for w in works})
+            await asyncio.Event().wait()
+        await super().working(works, stage, progress)
+
+
+async def cancelled_while_a_removals_only_take_hangs(
+    client: Client, workflow, run, activities: list, fake: Hanging, before=None
+) -> list:
+    """Starts the run, cancels it once its removals-only take (or what `before` waits for)
+    hangs, and returns its events: the run must end cancelled, not carry on as if nothing had
+    been taken."""
+    queue = uuid.uuid4().hex
+    async with Worker(client, task_queue=queue, workflows=[workflow], activities=activities):
+        handle = await client.start_workflow(workflow.run, run, id=queue, task_queue=queue)
+        await (before() if before else until(fake.hung_take.is_set))
+        await handle.cancel()
+        with pytest.raises(WorkflowFailureError) as failed:
+            await asyncio.wait_for(handle.result(), SOON)
+        events = list((await handle.fetch_history()).events)
+    assert isinstance(failed.value.cause, CancelledError)
+    return events
+
+
+async def test_a_resource_run_cancelled_while_it_takes_removals_only_ends_cancelled(client):
+    fake, wiki = Hanging(Clock()), Wiki()
+    fake.publish("d1", "r1", "crv-1", b"d1 first")
+    owner = Counted(fake, wiki, gates={"r1": asyncio.Event()})  # every slot stays busy
+    run = WikiRun(
+        Batching(size=1, window=600, poll=0.1), until_idle=True, in_flight=1, removal_poll=POLL
+    )
+    await cancelled_while_a_removals_only_take_hangs(
+        client, GenerateWiki, run, owner.activities(), fake
+    )
+
+
+async def test_a_document_run_cancelled_while_it_takes_removals_only_cancels_its_round(client):
+    fake = Hanging(Clock())
+    fake.publish("d1", "r1", "crv-1", b"one")
+    owner = GatedIndex(fake, Index(), asyncio.Event())  # the round's write stays running
+    run = IndexRun(until_idle=True, removal_poll=POLL)
+    events = await cancelled_while_a_removals_only_take_hangs(
+        client, IndexDocuments, run, owner.activities(), fake
+    )
+    writes = set(scheduled(events, "write"))
+    cancelled = {
+        e.activity_task_cancel_requested_event_attributes.scheduled_event_id
+        for e in events
+        if e.HasField("activity_task_cancel_requested_event_attributes")
+    }
+    assert writes and writes <= cancelled  # the round's activities are cancelled, not left
+
+
+async def test_a_resource_run_cancelled_while_a_queued_removal_reports_working_ends_cancelled(
+    client,
+):
+    fake, wiki = Hanging(Clock()), Wiki()
+    await written(fake, wiki, "d1", "r1")
+    fake.publish("d2", "r1", "crv-1", b"d2 first")
+    owner = Counted(fake, wiki, gates={"r1": asyncio.Event()})
+
+    async def a_working_hangs() -> None:
+        await until(lambda: owner.started == [("generate", "r1")])
+        fake.delete("d1")
+        await until(fake.hung_working.is_set)
+
+    run = WikiRun(
+        Batching(size=1, window=600, poll=0.1), until_idle=True, in_flight=5, removal_poll=POLL
+    )
+    await cancelled_while_a_removals_only_take_hangs(
+        client, GenerateWiki, run, owner.activities(), fake, a_working_hangs
+    )
+
+
+async def test_a_removals_only_take_that_hangs_holds_the_pause_no_longer_than_one_poll(client):
+    fake, wiki = Hanging(Clock()), Wiki()
+    fake.publish("d1", "r1", "crv-1", b"d1 first")
+    gate = asyncio.Event()
+    owner = Counted(fake, wiki, gates={"r1": gate})
+
+    async def free_the_slot_while_the_take_hangs() -> None:
+        await until(fake.hung_take.is_set)
+        fake.publish("d2", "r2", "crv-1", b"d2 first")
+        gate.set()
+        await soon(lambda: ("generate", "r2") in owner.started)  # the full take ran
+
+    batching = Batching(size=1, window=600, poll=0.1)
+    await generate_wiki(
+        client, owner, batching, free_the_slot_while_the_take_hangs, in_flight=1, removal_poll=POLL
+    )
+
+
+async def test_a_round_whose_removals_only_take_hangs_ends_within_one_poll(client):
+    fake, gate = Hanging(Clock()), asyncio.Event()
+    fake.publish("d1", "r1", "crv-1", b"one")
+    owner = GatedIndex(fake, Index(), gate)
+
+    async def end_the_round_while_the_take_hangs() -> None:
+        await until(fake.hung_take.is_set)
+        gate.set()
+
+    async with asyncio.timeout(SOON):
+        await index_documents(client, owner, end_the_round_while_the_take_hangs, removal_poll=POLL)
+    assert fake.status("d1", "r1").state == "done"
+
+
+async def test_a_working_that_hangs_holds_the_queued_removals_reports_no_longer_than_one_poll(
+    client,
+):
+    """On the fake's clock: the next `working` comes a poll later, and the removal's offer
+    does not end, so it is taken once."""
+    clock = Clock()
+    fake, wiki = Hanging(clock, removal_wait=REMOVAL_WAIT), Wiki()
+    await written(fake, wiki, "d1", "r1")
+    fake.publish("d2", "r1", "crv-1", b"d2 first")
+    gate = asyncio.Event()
+    owner = Counted(fake, wiki, gates={"r1": gate})
+
+    async def let_the_clock_run_past_the_hung_report() -> None:
+        await until(lambda: owner.started == [("generate", "r1")])
+        fake.delete("d1")
+        await until(fake.hung_working.is_set)
+        for _ in range(3):
+            seen = len(fake.workings)
+            await soon(lambda n=seen: any("d1" in w for w in fake.workings[n:]))
+            clock.now += REMOVAL_WAIT / 2
+        gate.set()
+
+    await generate_wiki(
+        client,
+        owner,
+        Batching(size=1, window=600, poll=0.1),
+        let_the_clock_run_past_the_hung_report,
+        in_flight=5,
+        removal_poll=POLL,
+    )
+    assert owner.started == [("generate", "r1"), ("remove", "d1")]
+    assert fake.status("d1", "r1").state == "removed"
+
+
+async def indexed_then_busy(
+    client: Client, fake: FakePlatform, gate: asyncio.Event
+) -> tuple[Index, GatedIndex]:
+    """d9 written by a first run; d1 published for a run whose writes wait at `gate`."""
+    index = Index()
+    fake.publish("d9", "r9", "crv-1", b"nine")
+    await index_documents(client, IndexActivities(fake, index))
+    fake.publish("d1", "r1", "crv-1", b"one")
+    return index, GatedIndex(fake, index, gate)
+
+
+async def test_a_round_of_the_per_document_run_takes_its_removals_while_its_writes_run(client):
+    fake, gate = Takes(Clock()), asyncio.Event()
+    index, owner = await indexed_then_busy(client, fake, gate)
+
+    async def delete_while_the_round_runs() -> None:
+        await until(owner.entered.is_set)
+        fake.delete("d9")
+        await soon(lambda: fake.status("d9", "r9").state == "removed")
+        assert not gate.is_set() and "d9" not in index.entries
+        gate.set()
+
+    await index_documents(client, owner, delete_while_the_round_runs, removal_poll=POLL)
+    assert fake.status("d1", "r1").state == "done"
+
+
+@pytest.mark.parametrize("example", ["per_document", "per_resource"])
+async def test_on_an_api_older_than_the_option_a_run_takes_its_removals_as_before(client, example):
+    """An older api answers a removals-only take 400: the activity tries once, the run reads it
+    as nothing taken, and the removal waits as before #476; no workflow task fails."""
+    fake, gate = Takes(Clock(), old=True), asyncio.Event()
+
+    async def delete_while_busy(busy: Callable[[], bool]) -> None:
+        await until(busy)
+        fake.delete("d9")
+        await until(lambda: fake.removals_only_takes >= 2)  # refused twice
+        assert fake.status("d9", "r9").state != "removed"
+        gate.set()
+
+    if example == "per_document":
+        _, index_owner = await indexed_then_busy(client, fake, gate)
+        handle = await index_documents(
+            client,
+            index_owner,
+            lambda: delete_while_busy(index_owner.entered.is_set),
+            removal_poll=POLL,
+        )
+    else:
+        wiki = Wiki()
+        await written(fake, wiki, "d9", "r9")
+        fake.publish("d1", "r1", "crv-1", b"d1 first")
+        owner = Counted(fake, wiki, gates={"r1": gate})
+        handle = await generate_wiki(
+            client,
+            owner,
+            Batching(size=1, window=600, poll=0.1),
+            lambda: delete_while_busy(lambda: owner.started == [("generate", "r1")]),
+            in_flight=1,
+            removal_poll=POLL,
+        )
+    _, events = await every_run(client, handle)
+    assert failed_tasks(events) == [] and scheduled(events, "take_removals")
+    assert fake.status("d9", "r9").state == "removed"
 
 
 GUIDE = Path(__file__).parents[1] / "docs/design/knowledge-platform-projection-owner-guide.md"

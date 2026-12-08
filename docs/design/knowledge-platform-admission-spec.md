@@ -1636,8 +1636,8 @@ report counts when its target's Source Revision is R or a later one:
   failed one is not a failure, because serving is counted by Source Revision,
   as readiness counts it. It shows only to the platform, in the handoff
   gauges (§7.4).
-- **A projection that does not pull**: it has work owed and has made no `take` call
-  for 15 minutes (F4, F6; provisional). It shows a Source nothing, holds back
+- **A projection that does not pull**: it has work owed and has made no `take` call,
+  a removals-only one included, for 15 minutes (F4, F6; provisional). It shows a Source nothing, holds back
   only the deletions of the Documents it holds (§8, B2), and the platform
   alerts its team and the platform owner.
 
@@ -1985,10 +1985,20 @@ Document's catalog fields and Source Metadata reads them through
 the new values at its next write offer of that Document, which may never come
 (#443, a known limit).
 
-**Offers.** `POST /handoff/v1/offers` (`take`) with `{"limit"}`, 1 to 1000,
+**Offers.** `POST /handoff/v1/offers` (`take`) with `{"limit", "removals_only"}`:
+`limit` 1 to 1000; `removals_only` optional, a boolean, `false` by default. It
 answers `200` `{"offers": [...]}`, possibly empty: the owed records that have no
 current offer and whose retry interval has passed (Reports, below), at most
-`limit`. Removals come first, then day-to-day changes (`update`), then bulk work (`redo`, `bulk`) (C5);
+`limit`. With `removals_only` `true`, only the removals among them, the records
+whose target is no revision (`action` `remove`), in the same order and under the
+same `limit`, so an owner at its own limit of work in progress still takes its
+removals (ruled 2026-12-08, #476). A removals-only `take` is a `take` call: the
+projection has pulled (Silence, below). The field is a strict boolean: a string
+or a number is `400` `INVALID_ARGUMENT`. An api from before #476 answers a body
+that carries `removals_only`, `false` included, `400` `INVALID_ARGUMENT`, so a
+client sends the field only when `true` (§13). *Decided here*: the user ruled
+the option; that it counts as a `take`, its strict type and the `400` are this
+document's. Removals come first, then day-to-day changes (`update`), then bulk work (`redo`, `bulk`) (C5);
 within each, the record owed longest first. Taking an offer is one atomic
 update per record, so two workers that pull at once never get the same record
 (E3). An offer carries:
@@ -2198,8 +2208,11 @@ record (§7.2). A write window that
 ends with no report ends the offer the same way; the record stays possibly held
 and is offered again while it is owed. A projection that does not pull keeps
 its records owed: the Documents it holds stay `deleting` (B2), and the platform
-alerts when it has work owed and has made no `take` call for 15 minutes (F4,
-F6).
+alerts when it has work owed and has made no `take` call, a removals-only one
+included, for 15 minutes (F4, F6). A removals-only `take` keeps
+`kp_handoff_seconds_since_pull` down, so an owner that takes only removals while
+its writes wait raises neither this alert nor `silent` (§8);
+`kp_handoff_oldest_owed_seconds` shows that wait, and the rule on it is #78's.
 
 **Declarations.** Four declarations exist, each applied only when its integer is
 above the last one applied for it, so a repeated run applies nothing twice
@@ -2408,17 +2421,20 @@ Document sent again gets a new `document_uid`, so that does not remove the
 copy held under the lost one.
 
 **Logs and metrics.** Each call's log line carries `projection`, `operation`
-and its counts, and per item `document_uid`, `resource_id`, `seq`, `action`,
+and its counts, a `take`'s line also `removals_only` (#476), and per item `document_uid`, `resource_id`, `seq`, `action`,
 `kind` and the answer or result, with `reason` where one applies; never a
 token's content or an error's message. A declaration's log line carries its
 `operation`, kind, integer, `applied` and `records`, and a refused one's a
 `reason` code. Metrics: `kp_api_calls_total` by
 operation and status (§7.3); `kp_handoff_offers_total` by `projection` and
-`kind`; `kp_handoff_answers_total` by `projection` and `answer`;
+`kind`; `kp_handoff_takes_total` by `projection` and `removals_only` (`true`,
+`false`), each `take` call, an empty one included (#476); `kp_handoff_answers_total` by `projection` and `answer`;
 `kp_handoff_reports_total` by `projection`, `outcome` and `result`;
 `kp_handoff_offers_expired_total` by `projection`, counted when a handoff call
 first sees the expiry (an expiry that only a raise or a reset sees ends the
-offer and is not counted); and gauges by `projection`
+offer and is not counted; a removals-only `take` reads no write record, so while
+an owner takes only removals the count lags for writes, each expiry counted when
+a full `take`, or a report on that record, reads it); and gauges by `projection`
 that the `declare` CronJob computes every minute, writes to the database, and
 the `api` exports, as the adoption gauges (§3), read with `max` across the api
 pods: `kp_handoff_owed` (by `projection` and `kind`), `kp_handoff_oldest_owed_seconds`,
@@ -2524,8 +2540,8 @@ image recorded or judged shows by the same rules (§13).
   nothing (§7.4 Declarations).
 - **Alerting.** `kp_admission_deletions_unenforced{reason}` counts the
   deletions applied more than 10 minutes ago and not yet `enforced`: `held` (a
-  record is possibly held), `silent` (held by a projection that has not pulled
-  for 15 minutes) or `reset` (held by a reset not yet acknowledged). A
+  record is possibly held), `silent` (held by a projection that has made no
+  `take` call, a removals-only one included, for 15 minutes) or `reset` (held by a reset not yet acknowledged). A
   deletion counts once, under the first that holds: `silent`, then `reset`,
   then `held`. Each held deletion past that time is logged with its reason and
   the projections that hold it. `DELETION_STALLED` (§5.5) is the same
@@ -2900,6 +2916,16 @@ declaration with a lower integer than the last applied is `409`
   applied again, except after the platform's database is rewound to before it
   was applied, when it is applied again. Last, the migration of the next item
   is applied. *Decided here.*
+- **Removals-only `take` at the rollout of #476.** No migration: the option
+  narrows the two queries `take` already makes. Deploy the `api` before any
+  caller that sends `removals_only`: an `api` from before #476 refuses a body
+  that carries it with `400` `INVALID_ARGUMENT` (its body model forbids unknown
+  fields), never ignores it, and the SDK sends the field only when `true`, so a
+  caller that never asks for removals alone works against either. While the two
+  replicas roll, or after a rollback, a caller that asks gets that `400` from an
+  older replica; the example owners try such a take once and read the failure
+  as nothing taken, so their removals wait as they did before #476. A rollback
+  needs no step. *Decided here.*
 - **Upgrading a database.** Each migration it has not had is applied once, in the
   order the summary below gives, as a one-off Job (no command in a PROD
   pod), by a database role that owns the tables it changes; each takes a brief
