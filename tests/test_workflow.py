@@ -594,11 +594,11 @@ async def test_an_unclassified_activity_failure_is_a_retryable_platform_error(
 
 async def test_a_summary_past_its_budget_fails_the_request_retryably(client, ports, runtime):
     async def hang(request: dict):
-        await asyncio.sleep(60)
+        await asyncio.sleep(10)  # past the 2 s budget
         return completion("{}")
 
     ports = dataclasses.replace(ports, summary=FakeInference(hang))
-    runtime = with_runtime(runtime, summary_budget_s=2)
+    runtime = with_runtime(runtime, summary_budget_s=2, summary_s_per_request=0)
     start = await start_input(ports, seven_pages(), request_id=f"req_{uuid.uuid4().hex[:8]}")
 
     outcome, _ = await process(client, ports, runtime, start)
