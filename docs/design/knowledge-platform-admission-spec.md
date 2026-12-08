@@ -1016,7 +1016,9 @@ Canonical content is itself served, not only what the projections make of it.
 - **Who reads it.** A Source reads Canonical content, and so does an External
   Consumer on behalf of a user, under that user's authorization (the read
   decision is on the Document's Resource, authorization guide §5). The Source
-  and the External Consumer may be different teams.
+  and the External Consumer may be different teams. Once the authorization
+  release replaces allow-all, a Source too reads only on behalf of a user (The
+  decision, below).
 - **Through which path.** In the pilot there is no serving gateway (user
   ruling of 2026-12-08, #76): the Source-facing reads at the end of this section
   are their own PEP. The direction of 2026-12-03 stays for later, and adding the
@@ -1058,7 +1060,8 @@ Canonical content is itself served, not only what the projections make of it.
   (user, 2026-12-08). The application's own identity, a rotation scheme beyond
   the overlapping credentials of authorization guide §6.2, and the user's access control wait
   for the authorization release; once it replaces allow-all, each calling
-  application passes its user's identity.
+  application passes its user's identity, and the decision asks about that
+  user (The decision, below).
 
 - **Content:** `GET /read/v1/documents/{document_uid}/revisions/{canonical_revision_id}`
   returns the revision's content object as it was accepted (content spec §2),
@@ -1204,10 +1207,19 @@ are not under `/v1/documents/`. An offer carries `document_uid` and no
     on those Documents read as `404 DOCUMENT_NOT_FOUND`, not `410`.
   - The authorization model (`authz.zed`, model-1) gives a Source no `read`:
     a Resource's readers are users and clients. So a provider that evaluates
-    model-1 denies this check, and every read would be `404`. What the release
-    that replaces allow-all asks instead is owed: the 2026-12-08 ruling says
-    only that each calling application then passes its user's identity, and
-    how is that release's decision.
+    model-1 would deny this check, and every read would be `404`. When the
+    authorization release replaces allow-all, the subject becomes the user the
+    calling application acts for: that user, `read`, the Document's Resource
+    (user ruling, 2026-12-08, #76). The credential's Source still bounds which
+    Documents are found, so no read through these routes crosses Sources, and
+    model-1 stays as it is. A read that carries no user's identity then gets no
+    content. Left to the authorization release: how the application passes its
+    user's identity and how the platform verifies it (see authorization guide
+    §5 rule 1, which accepts no user id the caller merely names, and
+    data-security design F6, audience-limited tokens that are not forwarded),
+    whether the application is the `actor` under the delegation rule
+    (authorization design E1), and how a read without a user is answered.
+    Until then the subject is the Source.
 - **The current revision.** The four routes without `canonical_revision_id`
   read the Document's current Canonical Revision (§3), the one §5.6's
   `canonical.canonical_revision_id` names. Once a deletion is recorded they are
