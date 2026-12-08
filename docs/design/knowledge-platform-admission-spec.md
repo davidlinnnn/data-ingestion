@@ -1862,7 +1862,8 @@ The platform keeps the handoff state: for each projection, what it should hold
 and what it has acknowledged. A projection asks for the Documents it is owed,
 does its work, asks once before each write to its own store whether that write
 may still land, writes, and reports. The report is the acknowledgement. A
-Document that is not acknowledged is offered again. The projection keeps no read
+Document that is not acknowledged is offered again, unless the platform has
+stopped offering a write that keeps failing (§7.4 Reports). The projection keeps no read
 position, no ledger and no counter for the handoff (A1, F3). Projection owners
 start from the [projection owner guide](knowledge-platform-projection-owner-guide.md),
 whose third part is the guide to the SDK's `kp_sdk.handoff` (#407), which wraps
@@ -1973,7 +1974,9 @@ own (#406 REBIND).
   revision, when it was taken, and a `skipped`'s error. Only an acknowledgement of the projection's current generation
   counts for owed and possibly held; what a Source is shown reads it whatever
   its generation (below), so a Reset changes no `process` request's row (a
-  deletion not yet judged waits again, §5.5).
+  deletion not yet judged waits again, §5.5), except a stopped `failed` row of
+  a request not yet settled, which becomes an ordinary `failed` row again
+  (Reports, §5.5).
 - **Served**: the revision of the last `done` of a write. A `done` of a
   removal clears it; a `skipped` and a Reset leave it (the Reset: ruled, G1).
   What a Source is shown reads it (below). *Decided here.*
@@ -2199,7 +2202,9 @@ its own Document (D1, D1′).
   write window opened for it stays open until it ends, since a write the owner
   gave up on may still land. With
   k failures in a row of this `seq`, the next offer comes no sooner than
-  30 seconds × 2^(k−1), at most 1 hour, or 5 minutes for a removal (B6, F6).
+  30 seconds × 2^(k−1), at most 1 hour, or 5 minutes for a removal (B6, F6),
+  and the platform alerts at the fifth failure in a row of a record not stopped
+  (F6, `kp_handoff_records_failing`).
   A new `seq`, or a `done` or `skipped` taken, starts k again from 0.
   Separately the platform counts a write's `failed` reports taken for its
   generation and `seq`; silence adds to k and not to this count, and a
@@ -2207,11 +2212,19 @@ its own Document (D1, D1′).
   projection's `max_failed_reports` (8 unless registered, Identity and
   registration) stops the record: the platform records the moment from its
   database clock, offers the target no more, removals-only or not, and counts
-  the stop in `kp_handoff_stops_total` (ruled 2026-12-08, #479). A stopped
+  the stop in `kp_handoff_stops_total`, which has an alert of its own. Ruled
+  2026-12-08 (#479): the limit, 8 by default, only the owner's `failed`
+  reports counting, and the row and the request (§5.5); *decided here*: the anchor
+  to generation and `seq`, the registered value and its range, what restarts
+  the count, and a removal never stopped. A stopped
   record stays owed: the summary counts it in `stopped` and in no owed count,
   and its row is `failed` and final (§5.5). A raise of the record (a new
-  target or a Redo) or a Reset moves it to another `seq` or generation, which
-  restarts the count at 0 and offers it at once. The count is compared with the
+  target: a new revision, a platform rerun, a rebind; or a Redo) or a Reset
+  moves it to another `seq` or generation, which restarts the count at 0 and
+  offers it at once. A Knowledge Profile change restarts it only when it
+  changes the record's target: the projection dropped (the record walked to a
+  removal) and added back; dropped and added back within one `declare` cycle,
+  the record keeps its target and stays stopped. The count is compared with the
   value registered when each report is taken: a lower value stops a record at
   its next `failed` report, a higher one restarts no record already stopped. A
   late token of an earlier offer of the same `seq` still gets `write`
@@ -2267,7 +2280,8 @@ failure in a row for the interval above (#406). Its row shows
 `PROGRESS_STALLED` until the next "still working" or report taken on the
 record (§7.2). A write window that
 ends with no report ends the offer the same way; the record stays possibly held
-and is offered again while it is owed. A projection that does not pull keeps
+and is offered again while it is owed and not stopped (a record stopped
+before its window ends stays stopped, Reports). A projection that does not pull keeps
 its records owed: the Documents it holds stay `deleting` (B2), and the platform
 alerts when it has work owed and has made no `take` call, a removals-only one
 included, for 15 minutes (F4, F6). A removals-only `take` keeps
@@ -2413,7 +2427,9 @@ it. A row reads the record's last acknowledgement and the error of its last
 and target of its last take (`taken_at`, §5.5). A reset voids acknowledgements for the
 handoff and the deletion judgment, not what a Source is shown
 ([ruled 2026-12-06, G1](https://github.com/davidlinnnn/data-ingestion/issues/414#issuecomment-7458988377), which
-extends F5 from `deleted` to a `process` request's rows and to readiness). The
+extends F5 from `deleted` to a `process` request's rows and to readiness),
+except a stopped `failed` row of a request not yet settled, which a reset makes
+an ordinary `failed` row again (Reports, #479). The
 rows of a deletion not yet judged are F5's own case: its records are possibly
 held again, so its rows follow §5.5. §5.5 computes the rows, §7.1
 readiness and §7.2 the judgments from that; §8 judges a deletion from possibly
@@ -2448,7 +2464,9 @@ its Document's readiness in its own transaction. The scan (§9) corrects any
 other within one run's period. Built on 2026-12-07 (#332) for settling: the
 recompute settles the Document's requests that wait for projections, the
 reports call also recomputes the Documents of its `skipped` items, and the
-transaction that records the end of canonical processing settles too. Built on
+transaction that records the end of canonical processing settles too; built
+2026-12-09 (#479), it also recomputes the Document of each `failed` item that
+stops its record. Built on
 2026-12-08 (#333): the transaction that records a Document's first current
 Canonical Revision (§3) records `canonical_ready` and its `since`, the only
 readiness it can then have, since no projection serves a Document before it has
@@ -2460,7 +2478,11 @@ request `enforced` (shown `succeeded`) with its rows and the readiness
 `deleted` with its `since` (#334, 2026-12-08). A Reset and a retirement change
 no readiness and no `process` request's row (G1; a retirement is refused while
 a Knowledge Profile names the projection), so no recompute follows them (ruled
-2026-12-07, #332); a delete request's rows, read from the records until the
+2026-12-07, #332). The one exception is a stopped row (#479): a Reset restarts
+its record, and the row of a request not yet settled becomes an ordinary
+`failed` row again, its `retryable`, `message` and `occurred_at` those of any
+`failed` row (§5.5); such a request waits for the projection's next
+answer, and a settled request keeps its recorded rows; a delete request's rows, read from the records until the
 judgment (§5.5), follow them.
 
 **When the platform is down or a call is lost.** While the api is down a
@@ -2517,7 +2539,11 @@ last applied. A run that finishes sets
 seen. A run gives its walks at most 50 s and the next run resumes them, so
 walks that do not finish show in `kp_handoff_raising`, not in the timestamp;
 the gauges are measured before the run's walks. *Decided here.* The alerts of
-B6, F4 and F6 are rules on these gauges and on `kp_handoff_stops_total` (#78), and the restore drill of §13
+B6, F4 and F6 are rules on these gauges and on `kp_handoff_stops_total` (#78):
+the fifth failure in a row on `kp_handoff_records_failing`, which leaves
+stopped records out, so one record does not raise both, and which is the only
+failure alert for a write whose offers end in silence and for a removal; the
+stop on `kp_handoff_stops_total`, its own alert (#479). The restore drill of §13
 reads `kp_handoff_reset_pending` (F7a).
 
 ## 8. Source Deletion
@@ -2837,7 +2863,7 @@ Processing side effects must be safe to repeat (the reconciler may re-dispatch).
 | Request | `404` 30 days after its `terminal_at` (§5.5); one that is not final, a request waiting for projections or an unfinished deletion included, never expires; one that ended before #332 counts from its stored `terminal_at`; a `delete` request counts from its judgment. Built for a `process` request (#332) and a `delete` request (#334) |
 | Batch | `404` 30 days after all items are final (§5.4, so a batch stays while one of its requests waits for a projection), or after expiry. The expiry itself is #250's to build |
 | Deleted document | `404` 30 days after its deletion is judged complete (§8); a deletion not judged never expires. Built on 2026-12-08 (#334) |
-| Handoff values | Registered per projection (§7.4), provisional until #99: wait 1800 s, removal wait 120 s, write window 60 s (at most 300); after a failure 30 s doubling to 1 hour, 5 minutes for a removal; stops offering a write's target after `max_failed_reports` (default 8, at most 50) `failed` reports and alerts then (#479), 15 minutes without a pull while work is owed, and one offer past 24 hours (F6, F4) |
+| Handoff values | Registered per projection (§7.4), provisional until #99: wait 1800 s, removal wait 120 s, write window 60 s (at most 300); after a failure 30 s doubling to 1 hour, 5 minutes for a removal; stops offering a write's target after `max_failed_reports` (default 8, at most 50) `failed` reports (#479); alerts at the stop (#479), at 5 failures in a row of a record not stopped, at 15 minutes without a pull while work is owed, and at one offer past 24 hours (F6, F4) |
 | Calls of the handoff | 1 to 1000 offers, tokens or items per call (§7.4); a token at most 512 characters |
 | Handoff records | Kept until the projection's retirement, a removed Document's included (§7.4); purging them is #264's, after the pilot |
 | Deletion targets | Recorded in the call; judged complete within 10 minutes (*unmeasured*); custody purge 30 days after it is recorded (`purge_at`, §5.6). Since 2026-11-15 (ADR-0014) content stops being served when the projections have removed it, not when the deletion is recorded |

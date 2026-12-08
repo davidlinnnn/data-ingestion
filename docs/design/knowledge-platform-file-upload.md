@@ -589,7 +589,7 @@ canonical processing 成功之後，`projections` 有 Source 要求的每個讀�
 | `failed` | 讀取端回報失敗，帶 `error`。平台之後再把這份文件交給它；`cause` 不是 `source` 時由讀取端的團隊處理。同一版收到讀取端登記的次數（預設 8）的 `failed` 之後，平台停止交付：`retryable` 是 `false`，`cause` 不是 `source` 時 `message` 是另一句固定的英文，說明平台已經停止重試 | 否；平台停止交付之後是 |
 | `waiting` | 讀取端還沒有答案。讀取端拿了這份文件，卻沒有在它自己的等待時限內回答時，帶 `PROGRESS_STALLED`，直到它下一次回報或說它還在處理。這個階段本身沒有時限：沒有來拿文件的讀取端，列一直是 `waiting`，沒有錯誤，`taken_at` 是 `null`；拿走了、還沒回答的，`taken_at` 通常是它拿走的時間，但平台沒有記下這一版或更新一版的拿取時也是 `null`（下面） | 否 |
 
-每一列都是最後的答案時，request 是 `succeeded`，全部 `skipped` 也是；其中有平台停止交付的 `failed` 列時是 `failed`；Source 沒有要求任何讀取端時，canonical processing 一成功就是 `succeeded`。平台在讀取端回報時、以及每 5 分鐘的掃描檢查這件事，所以最後一列變成最後的答案之後，request 最晚在下一次掃描變成 `succeeded`。之後列不再改變，文件後來的變化看文件的狀態。
+每一列都是最後的答案時，request 是 `succeeded`，全部 `skipped` 也是；其中有平台停止交付的 `failed` 列時是 `failed`；Source 沒有要求任何讀取端時，canonical processing 一成功就是 `succeeded`。平台在讀取端回報時、以及每 5 分鐘的掃描檢查這件事，所以最後一列變成最後的答案之後，request 最晚在下一次掃描變成 `succeeded` 或 `failed`。之後列不再改變，文件後來的變化看文件的狀態。
 
 列的 `error` 只有 `domain`、`reason`、`message`、`retryable`、`metadata.cause` 與 `occurred_at`；`metadata.cause` 不是 `source` 時，`message` 是平台固定的一句英文。`cause` 是 `source` 的列輪到 Source 處理，例如讀取端因為 Source 改得了的原因不寫這份文件；其他的 Source 不用做事。列的 `details` 是讀取端最後回報的階段與進度，只給顯示用。
 
@@ -877,7 +877,7 @@ item 被拒的原因（`error.reason`）。「階段」是它出現在宣告還�
 | `STALE_DECLARATION` | finalize | 宣告之後，另一個 batch 先建立了同一個 `document_id` 的文件 | 重新宣告 |
 | `DOCUMENT_DELETED` | finalize | 宣告之後，文件被刪除了 | 不用做事。重新宣告會建立一份新的文件，只在還要這份文件時才宣告 |
 
-處理的結果不在這一節的回應裡，在 request 上：request 的 `error` 與讀取端那一列的 `error`（第 5.2 節「之後：查詢」）。誰要處理照那裡的 `error` 表：`metadata.cause` 是 `source` 的輪到 Source（`DOCUMENT_DELETED` 除外）；`PROGRESS_STALLED`、`DELETION_STALLED`、`NO_CANONICAL_REVISION`、`VERSION_WITHDRAWN` 與其他平台這一側的錯誤由平台處理，Source 不用做事。
+處理的結果不在這一節的回應裡，在 request 上：request 的 `error` 與讀取端那一列的 `error`（第 5.2 節「之後：查詢」）。誰要處理照那裡的 `error` 表：`metadata.cause` 是 `source` 的輪到 Source（`DOCUMENT_DELETED` 除外）；`PROGRESS_STALLED`、`DELETION_STALLED`、`NO_CANONICAL_REVISION`、`PROJECTION_RETRIES_EXHAUSTED`（那一列的 `cause` 是 `source` 時除外）、`VERSION_WITHDRAWN` 與其他平台這一側的錯誤由平台處理，Source 不用做事。
 
 整個 request 失敗時的 body（規格 §4），例如 finalize 一個過期的 batch；程式判斷用 `details[].reason`，回報問題附上 `trace_id`：
 
@@ -1336,7 +1336,7 @@ printf '%s' "$TOKEN" | sha256sum    # 64 個小寫的十六進位字元；creden
 
 - 同一把 credential 也要登記在 `KP_AUTHZ_PEP_CREDENTIALS`，名稱相同：讀取端用它讀 `/read/v1/` 的 Canonical 內容（規格 §7.4）。
 - 兩個 pipeline 不能用同一個 `track`，否則 `api` 不啟動。
-- 讀取端的登記另帶 `wait_s`、`removal_wait_s`、`write_window_s`（規格 §7.4，已實作），缺了任何一個 `api` 不啟動；`start_deadline_s`、`update_interval_s` 與 `stages` 不適用（規格 §7.3）。
+- 讀取端的登記另帶 `wait_s`、`removal_wait_s`、`write_window_s`（規格 §7.4，已實作），缺了任何一個 `api` 不啟動；可以再帶第四個值 `max_failed_reports`（1 到 50 的整數，沒寫時是 8，#479），要在每個角色都換上新的 image 之後才加，退回 image 之前先拿掉；`start_deadline_s`、`update_interval_s` 與 `stages` 不適用（規格 §7.3）。
 
 四個設定共同的行為：
 

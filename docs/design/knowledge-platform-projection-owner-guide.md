@@ -179,7 +179,7 @@ worker 先 `confirm`（移除也要），清掉每一份副本裡的這份文件
 
 ### 團隊自己要做的
 
-**上線前登記。** 要交給平台團隊什麼、會拿到的憑證與它開的路由、怎麼選三個登記值、projection 什麼時候加進
+**上線前登記。** 要交給平台團隊什麼、會拿到的憑證與它開的路由、怎麼選登記值（三個一定要寫，第四個可以不寫）、projection 什麼時候加進
 Source 的 Knowledge Profile、第一次 `take` 之前要檢查的，都在第三部分〈上線須知〉。
 
 **owner 的義務。** 平台看不到這些被違反；每一條都是團隊的（§7.4 The owner's obligations）：
@@ -212,12 +212,14 @@ Source 的 Knowledge Profile、第一次 `take` 之前要檢查的，都在第�
   - `failed`：原因你會修，例如一個上限或你自己程式的錯誤。修好之後，平台的下一次交付自然用上新程式；在那之前
     每次交付都重跑你的工作，間隔從 30 秒加倍到 1 小時（移除到 5 分鐘）。所以在昂貴的階段之前就失敗。
   - **失敗的上限**（#479）：同一個寫入的 target 被你回報 `failed` 到第 `max_failed_reports` 次（預設 8，登記時
-    可以改成 1 到 50），平台就停止交付它，`kp_handoff_stops_total` 加一並告警。只算你回報的 `failed`：沉默
+    可以改成 1 到 50），平台就停止交付它，`kp_handoff_stops_total` 加一，發停止的告警。只算你回報的 `failed`：沉默
     （拿了不回）不算，所以 worker 當掉不會把手上的文件打到上限；移除也不算。停止之後那一列是 `failed` 而且
     final，`retryable` 是 `false`，request 結清成 `failed`，reason 是 `PROJECTION_RETRIES_EXHAUSTED`（§5.5）。
     每份交付只回報一次 `failed` 的話，最快在第一次回報之後 3810 秒（63.5 分鐘：前七次之後的間隔相加）停止，
-    再加上每一輪處理的時間。重新開始的方式：那份文件有新版、平台重跑、Redo、改綁，或你宣告 Reset；計數從 0
-    算。你的程式修好之後要讓已經停止的文件再交，就宣告 Reset（〈兩個宣告：Reset 與 Redo〉）；沒有單一文件的重試指令。
+    再加上每一輪處理的時間。重新開始的方式：任何讓紀錄換 `seq` 或 generation 的事，計數從 0 算：那份文件有
+    新版、平台重跑、Redo、改綁，或你宣告 Reset。Knowledge Profile 的變更只在改了紀錄的 target 時才算：拿掉
+    這個 projection（紀錄被走成移除）之後再加回來；在同一個 `declare` 週期裡拿掉又加回來，target 沒變，紀錄
+    維持停止。你的程式修好之後要讓已經停止的文件再交，就宣告 Reset（〈兩個宣告：Reset 與 Redo〉）；沒有單一文件的重試指令。
     已經結清成 `failed` 的 request 不會因此改變，文件的 readiness 會顯示你提供它。
   - `skipped`：你決定這一版不進你的 projection，例如你的模型拒絕的內容、你不支援的類型。`skipped` 結清那個
     target，在新的版本、Redo 或 Reset 之前不再交，Source 的列顯示 `skipped` 與你的錯誤（§5.5）。移除不能
@@ -225,7 +227,7 @@ Source 的 Knowledge Profile、第一次 `take` 之前要檢查的，都在第�
   - `per_resource.py` 對 `summarize` 讀不出的內容回報 `failed`、原因 `UNREADABLE`：範例的 `summarize` 是要換掉的
     stand-in，讀不出是 owner 修得了的（換掉摘要的做法）。讀不出的內容每次都失敗，所以第 8 次回報之後平台停止
     交付它，Source 看到 request `failed`（所在的批湊滿時約 64 分鐘加 8 次生成的時間，單獨一份時約 104 分鐘）；
-    修好之後要宣告 Reset 才會再交（2026-12-08 裁決維持 `failed`）。決定那種內容永遠不收的團隊改回報 `skipped`。
+    修好之後要宣告 Reset 才會再交（範例維持 `failed` 是 #479 的決定，不是裁決）。決定那種內容永遠不收的團隊改回報 `skipped`。
 
   `skipped` 只對那一個 target：
   target 變了，新的交付要再回答一次（第二部分 e8）。一個永遠不寫某份文件、又不回報
@@ -415,9 +417,10 @@ readiness 新值與路由也已建好（#333，2026-12-08；§7.1「built on 202
 | `removal_wait_s`：移除的交付等回報多久 | 建議 120 秒；projection 一定要登記；要短到能達成 §8 的清理目標 | 暫定，到 #99 為止 | 同上 |
 | `write_window_s`：`write` 之後寫入要落地的時間 | 建議 60 秒，最多 300 秒；projection 一定要登記 | 暫定，到 #99 為止；上限 300 由 `api` 啟動時檢查 | 同上 |
 | 失敗後的重試間隔 | 30 秒 × 2^(k−1)，寫入最多 1 小時、移除最多 5 分鐘 | 暫定（§11「provisional until #99」） | §7.4 Reports，§11 |
-| `max_failed_reports`：同一個寫入的 target 收到幾次 `failed` 回報後停止交付 | 預設 8，可以登記 1 到 50；移除沒有上限 | 2026-12-08 裁決（#479）；8 暫定，到 #99 為止 | §7.4 Identity and registration、Reports，§11 |
+| `max_failed_reports`：同一個寫入的 target 收到幾次 `failed` 回報後停止交付 | 預設 8，可以登記 1 到 50；移除沒有上限 | 上限與預設 8 是 2026-12-08 的裁決（#479），8 暫定，到 #99 為止；可登記與 1 到 50 是規格的決定 | §7.4 Identity and registration、Reports，§11 |
 | `working` 能延長的總時間 | 沒有上限；一份交付超過 24 小時時發警示 | 沒有上限是裁決（B5）；24 小時暫定 | §7.4 Still working，§11 |
-| 停止的警示 | 到 `max_failed_reports` 次時（`kp_handoff_stops_total`）；取代原本「連續第 5 次失敗」的警示 | 2026-12-08 裁決（#479） | §7.4 Reports、Logs and metrics，§11 |
+| 連續失敗的警示 | 一筆還沒停止的紀錄連續第 5 次失敗（`kp_handoff_records_failing`；沉默也算一次失敗）。停止的紀錄不算，所以同一筆不會兩個告警都發；對以沉默結束的寫入與移除，這是唯一的失敗告警 | 暫定 | §7.4 Reports、Logs and metrics，§11 |
+| 停止的警示 | 到 `max_failed_reports` 次時（`kp_handoff_stops_total`），自己一個告警 | 規格的決定（#479） | §7.4 Reports、Logs and metrics，§11 |
 | 不拉的警示 | 有欠的工作而 15 分鐘沒有 `take` | 暫定 | §7.4 Silence，§7.2，§11 |
 | 每次呼叫的數量 | `limit`、token、項目各 1 到 1000；token 最多 512 字元 | 沒有標為暫定 | §7.4，§11 |
 | `kp-admission declare` 與 `enforce` | 每分鐘一次 | 沒有標為暫定 | §7.4 Declarations，§8 |
@@ -696,7 +699,7 @@ router 先檢查呼叫者與 restore，再檢查 body）；body 不是 JSON 時�
 
 | 宣告 | 誰、怎麼宣告 | 紀錄 | `seq` 與 generation | token | 交付與 write window | Source 看到的 | 規格 |
 |---|---|---|---|---|---|---|---|
-| Reset | 團隊：`POST /handoff/v1/resets` | 每筆都 possibly held、owed、再交：寫入以 `bulk`（已經欠日常更新的保持 `update`，欠 Redo 的保持 `redo`），移除以 `removal`；儲存已經正確的照樣 `confirm` 再 ack | 一個交易裡產生新的隨機 generation；不 raise `seq`；紀錄在下次被碰到時改寫到新 generation | 舊 generation 的 token：`confirm` 得到 `discard`，回報與 `working` 是 `ignored` | 目前的交付結束，write window 除外；window 裡的寫入保留 window，它的回報 `ignored`，window 結束前不交 | `process` request 的列與 readiness 不變（G1）；已顯示 `deleted` 的維持 `deleted`（F5）；還沒判定的刪除重新等待，`delete` request 的列顯示 `waiting`（§5.5，#334） | §7.4 Declarations「it mints a new generation for the projection in one transaction」 |
+| Reset | 團隊：`POST /handoff/v1/resets` | 每筆都 possibly held、owed、再交：寫入以 `bulk`（已經欠日常更新的保持 `update`，欠 Redo 的保持 `redo`），移除以 `removal`；儲存已經正確的照樣 `confirm` 再 ack | 一個交易裡產生新的隨機 generation；不 raise `seq`；紀錄在下次被碰到時改寫到新 generation | 舊 generation 的 token：`confirm` 得到 `discard`，回報與 `working` 是 `ignored` | 目前的交付結束，write window 除外；window 裡的寫入保留 window，它的回報 `ignored`，window 結束前不交 | `process` request 的列與 readiness 不變（G1），停止的 `failed` 列除外：request 還沒結清時，它回到一般的 `failed`（e9、e16）；已顯示 `deleted` 的維持 `deleted`（F5）；還沒判定的刪除重新等待，`delete` request 的列顯示 `waiting`（§5.5，#334） | §7.4 Declarations「it mints a new generation for the projection in one transaction」 |
 | Redo | 團隊：`POST /handoff/v1/redos` | target 是版本的每筆紀錄由 `declare` 得到新的 `seq`，以 `redo` 交付（已經欠日常更新的也是），排在移除與日常更新之後；宣告之後、`declare` 走到之前被新的版本 raise 的照那次 raise 交付，`declare` 走過它；ack 仍然為真；不再交移除 | `kp-admission declare` 逐份文件 raise `seq`；generation 不變；上一個 Redo 還在 raise 時宣告更高的 Redo，新的取代舊的，從第一份重新 raise | 舊 `seq` 的 token：`confirm` 得到 `discard`，那個 `seq` 已經 ack 或 window 還開著時也一樣（c1） | 照常 | 不變：「rows read revisions, not `seq`」 | §7.4 Declarations「is recorded at once, and `declare` raises the `seq` of the records whose target is a revision」 |
 | 平台資料庫的 restore | 平台維運：`KP_HANDOFF_DECLARATIONS` 的 `restore` | 每個 projection 都做一次 Reset | 每次套用都產生新的 generation，不會是 rewind 之前發出的 token 能帶的值 | rewind 之前的 token 得到 `discard` | 宣告了、還沒套用時，`/handoff/v1/` 對登記的 projection 回 `503` `UNAVAILABLE`，`enforce` 什麼都不判；套用後 300 秒內 `take` 什麼都不交 | 同 Reset | §7.4 Declarations「A reset of every projection」 |
 | 退役 | 平台維運：`KP_HANDOFF_DECLARATIONS` 的 `retire` | 這個 projection 的紀錄移除 | 不適用 | 退役後還在外面的 token：`confirm` 得到 `discard`，回報與 `working` 是 `ignored`；之後的 `take` 什麼都不交 | 不適用 | 它擋住的刪除在下一次判定時判 | §7.4 Declarations「the deletions they held back are judged at the next run (F4)」 |
@@ -811,18 +814,18 @@ R 是這個 request 的 Source Revision。列的狀態取第一個成立的：`s
 | e2 | `waiting`、`waiting, stalled` 或 `failed` | 一個 R 或更新版本的寫入 `done` 被接受（在文件目前的 Resource） | `served` | §5.5「The projection serves R, or a later Source Revision of the Document」 |
 | e3 | `waiting` 或 `waiting, stalled` | `skipped` 被接受，target 是 R 或更新的 | `skipped` | §5.5「Its record in the Document's current Resource (§7.4) is acknowledged with `skipped`」 |
 | e4 | `waiting` 或 `waiting, stalled` | 紀錄最後一份以回報或沉默結束的交付是這樣的 target，而且以 `failed` 回報結束 | `failed` | §5.5「The last offer of the record that ended by a report or by silence was for such a target and ended with a `failed` report」 |
-| e5 | `waiting` 或 `failed`（停止的 `failed` 除外，見 e15） | 最後一份交付在等待時限內沒有回報就結束 | `waiting, stalled` | §7.2「The record's last offer ended with no report within its wait (Silence, §7.4), and no "still working" or report has come since」 |
+| e5 | `waiting` 或 `failed`（停止的 `failed` 除外，見 e16） | 最後一份交付在等待時限內沒有回報就結束 | `waiting, stalled` | §7.2「The record's last offer ended with no report within its wait (Silence, §7.4), and no "still working" or report has come since」 |
 | e6 | `waiting, stalled` | 下一個 `working` 或回報被接受 | `waiting`（或 e2 到 e4 的狀態） | §7.2「the next one clears it」 |
 | e7 | `served` | rebind 把文件移到一個還沒 ack 任何東西的 Resource（pilot 沒有 rebind） | `waiting` | §5.5「a rebind moves the Document to a Resource whose record has acknowledged nothing yet」 |
 | e8 | `skipped` | target 變了 | `waiting` | §5.5「a `skipped` report belongs to one target, so a new target makes the row `waiting` again」 |
-| e9 | 任何 | Reset（或平台資料庫的 restore） | 不變 | §5.5「A Reset does not: a Source is shown the last acknowledged revision across it (§7.4).」 |
+| e9 | 任何 | Reset（或平台資料庫的 restore） | 不變；例外是停止的 `failed`（e16）：request 還沒結清時，這一列回到一般的 `failed`（`retryable`、`message` 與 `occurred_at` 和任何 `failed` 的列一樣），request 等 projection 的下一個答案 | §5.5「A Reset does not: a Source is shown the last acknowledged revision across it (§7.4).」 |
 | e10 | 任何 | Redo 的宣告與它的 raise | 不變：`served` 的列與 readiness 都不變。不是 `served` 的列，跟著 redo 的交付走，和任何交付一樣：拿走的時間、`details` 與結果（例如 `skipped` 的列在 redo 的 `done` 被接受後是 `served`） | §7.4 Declarations「It changes no `served` row and no readiness, because rows read revisions, not `seq` (C6, §5.5); a row that is not `served` follows the redo's offer as it follows any offer」 |
 | e11 | 任何 | 每一列都 final（`served`、`skipped` 或停止的 `failed`），request 結清：有停止的 `failed` 時為 `failed`，否則 `succeeded` | `recorded` | §5.5「On settling it records the rows as they are, and they change no more」 |
 | e12 | 任何 | request 顯示 `succeeded` 或 `failed` 之前，文件的刪除被記下；request 顯示 `cancelled` | `recorded` | §5.5「A `cancelled` request shows the rows as they stood when the deletion was recorded (one an earlier image deleted shows none, §13).」 |
 | e13 | 任何 | Source 從 Knowledge Profile 拿掉這個 projection | 這一列離開 | §5.5「A projection the Source removes later leaves the set」 |
 | e14 | `failed` | `skipped` 被接受，target 是 R 或更新的 | `skipped`（`skipped` 排在 `failed` 前面） | §5.5「With R the request's Source Revision, the first row that holds gives the projection's `state`」 |
-| e15 | `waiting` 或 `failed` | 同一個 target 的第 `max_failed_reports` 次 `failed` 回報被接受，平台停止交付（#479） | `failed`，final：`retryable` 是 `false`；之後的沉默（e5，例如晚到的舊 token 的 window 無聲結束）不改變它；新版、Redo 或 Reset 讓它回到一般的 `failed`；它的 `done` 讓它 `served`（e2） | §5.5「Yes once the platform has stopped offering the record's target (§7.4 Reports, `max_failed_reports`)」 |
 | e15 | 開始 | 平台重新處理（`initiator: platform`）一個 projection 已經 serve 的 Source Revision | `served` | §5.5「so those of the projections that serve it are `served` from the start」 |
+| e16 | `waiting`、`waiting, stalled` 或 `failed` | 同一個 target 的第 `max_failed_reports` 次 `failed` 回報被接受，平台停止交付（#479） | `failed`，final：`retryable` 是 `false`；之後的沉默（e5，例如晚到的舊 token 的 window 無聲結束）不改變它；讓紀錄換 `seq` 或 generation 的事（新版、平台重跑、改綁、Redo、Reset，以及讓 target 改變的 Knowledge Profile 變更）讓它回到一般的 `failed`；它的 `done` 讓它 `served`（e2） | §5.5「Yes once the platform has stopped offering the record's target (§7.4 Reports, `max_failed_reports`)」 |
 
 一個從不 `take` 的 projection 不顯示 stalled：它的列沒有錯誤地等著，平台通知它的團隊（§7.2「A
 projection that makes no `take` call shows no stall」）。projections 階段的時間上限還沒設，在設定之前
@@ -845,8 +848,9 @@ stateDiagram-v2
   failed --> served : e2
   waiting --> skipped : e3
   stalled --> skipped : e3
-  waiting --> failed : e4
-  stalled --> failed : e4
+  waiting --> failed : e4 e16
+  stalled --> failed : e4 e16
+  failed --> failed : e16
   waiting --> stalled : e5
   failed --> stalled : e5
   stalled --> waiting : e6
@@ -1195,12 +1199,12 @@ owner abandons the write」。`Confirmation.time_left()` 在呼叫的當下算�
   `PlatformError`，`status` 409、`reason` `DECLARATION_STALE`（§7.4 Declarations）；小於 1 時是 `400`
   `INVALID_ARGUMENT`。`applied` 為假表示這個整數已經套用了，可能是這次、也可能是先前送出的同一個：看
   `get_summary().declarations`。
-- `get_summary()` 不改任何東西，回傳 `Summary`：`owed`（各 `kind` 欠著的紀錄數）、`raising`、
+- `get_summary()` 不改任何東西，回傳 `Summary`：`owed`（各 `kind` 欠著的紀錄數，停止的紀錄不算）、`stopped`（停止交付的紀錄數，〈失敗的上限〉）、`raising`、
   `reset_pending`、`redo_pending`（上次 Redo 走到、還沒 ack 的紀錄數）、`redo_count`（現在宣告 Redo 會影響的筆數）、`declarations`（`reset` 與 `redo` 上次
-  套用的整數）與 `registration`（登記的 `wait_s`、`removal_wait_s`、`write_window_s`）。Redo 之前先看 `redo_count`；從備份還原後，確認 `declarations.reset` 是你的整數，
+  套用的整數）與 `registration`（登記的 `wait_s`、`removal_wait_s`、`write_window_s`，以及生效的 `max_failed_reports`，沒登記時是 8）。Redo 之前先看 `redo_count`；從備份還原後，確認 `declarations.reset` 是你的整數，
   等 `reset_pending` 歸零再開放查詢端；換到 Redo 補齊的新副本時，確認 `declarations.redo` 是你的整數，等 `raising`、`redo_pending` 與 `reset_pending` 都歸零（第一部分〈兩個宣告〉）。
   api 的 summary 沒有 `redo_pending`（比這個 SDK 舊的 api）時，`HandoffClient.get_summary()` 丟
-  `RuntimeError`，不把它當作 0。
+  `RuntimeError`，不把它當作 0；沒有 `stopped`（比 #479 舊的 api）時讀成 0。
 
 ### workflow 只傳識別，資料在 activity 裡讀
 
@@ -1586,13 +1590,13 @@ open until it ends, since a write the owner gave up on may still land」（§7.4
 window 結束、而且失敗的間隔也過了才再交；這段時間 Source 的列是 `failed`、原因 `RUN_CHANGED`（§5.5）；Source 刪除它時，
 移除也要等 window 結束才交。回報 `RUN_CHANGED` 的是沒有變的那幾份，它們的 `seq` 沒變，連續失敗的次數
 不歸零，變更頻繁的 Resource 可能一連好幾次生成都這樣。`RUN_CHANGED` 也是 `failed` 回報，照算次數：同一個
-`seq` 收到第 `max_failed_reports` 次（預設 8）`failed` 時，平台停止交付這份沒有變的文件，告警
+`seq` 收到第 `max_failed_reports` 次（預設 8）`failed` 時，平台停止交付這份沒有變的文件，發停止的告警
 （`kp_handoff_stops_total`），Source 看到 request `failed`（§7.4 Reports、Logs and metrics）。後面幾輪的間隔是
 16、32 分鐘，所以要這個 Resource 至少持續變動約 63.5 分鐘才會這樣。恢復：那份文件有新版，或你宣告 Reset。
 團隊要預期這個後果：它不是程式的錯誤，表示這個 Resource 在一次生成的時間裡一再變更，生成跟不上它的變更。
 `STEP_FAILED` 也一樣照算：一次失敗的步驟讓整批每一份都回報它，同一批的文件失敗次數相同、再交的時間也接近，
 所以一份讓步驟丟例外的文件會讓同一批的健康文件和它一起停止；範例對讀不出的內容回傳 `None`、只回報那一份，
-就是在避免這種情況。
+就是在避免這種情況。範例在 write window 不足時回報的 `WRITE_WINDOW_PASSED`（〈寫入的期限〉）也是 `failed`，同樣照算。
 
 **同一個 Resource 一次只有一個變更。** 這個範例的安全靠它：一次生成或一個移除，同一個 Resource 同一時間
 最多一個。範例只有一個 execution 拉文件，在它的 workflow 裡把同一個 Resource 的變更串成一列
@@ -1691,7 +1695,7 @@ def platform(clock: Clock) -> FakePlatform:
 | `Handoff.declare_reset(number)`、`declare_redo(number)`，回傳 `Declared(applied, records)` | `POST /handoff/v1/resets`、`POST /handoff/v1/redos`，body `{"number"}`，回 `{"applied", "records"}`；較小的整數是 `409` `DECLARATION_STALE` | 無 |
 | `Handoff.get_summary()`，回傳 `Summary` | `GET /handoff/v1/summary` | 無 |
 | `HandoffClient(base_url, credential, projection)` | projection 的服務憑證與登記（§7.4 Identity and registration） | 無 |
-| `FakePlatform(wait=..., removal_wait=..., write_within=...)` | 登記值 `wait_s`、`removal_wait_s`、`write_window_s` | 名稱不同；fake 的 `removal_wait` 預設等於 `wait`，`write_within` 預設 60 且沒有 300 的上限 |
+| `FakePlatform(wait=..., removal_wait=..., write_within=..., max_failed_reports=8)` | 登記值 `wait_s`、`removal_wait_s`、`write_window_s`、`max_failed_reports` | 前三個名稱不同；fake 的 `removal_wait` 預設等於 `wait`，`write_within` 預設 60 且沒有 300 的上限；`max_failed_reports` 同名、預設 8，不檢查 1 到 50 |
 | `FakePlatform.publish(uid, resource_id, canonical_revision_id, body, artifacts, first_fill, *, title, source_url, metadata)` | 一次 raise：Canonical Acceptance 或 rebind；`first_fill=True` 對應新加入的 projection 的 `bulk`；三個關鍵字是同一次宣告的 `title`、`source_url`、`metadata`（§6.5） | 只是測試的驅動 |
 | `FakePlatform.redeclare(uid, *, title, source_url, metadata)` | 只改這三個值的宣告（§6.5）：一個值取代，`None` 保留，`metadata={}` 清掉；不 raise（a22） | 只是測試的驅動；不存在或已刪除的文件丟 `KeyError` |
 | `FakePlatform.delete(uid)` | target 變成「nothing」的 raise：刪除，或 Knowledge Profile 不再指名這個 projection | 只是測試的驅動；之後 `document_fields(uid)` 丟 `PlatformError(410, "DOCUMENT_DELETED")` |
@@ -1832,8 +1836,8 @@ def platform(clock: Clock) -> FakePlatform:
   Source 的 `delete` request 帶 `DELETION_STALLED`，平台告警（§5.5、§8）。太大：一份移除的交付在 `confirm`
   之前遺失時，要等 `removal_wait_s` 再加重試間隔（第一次 30 秒）才再交；例如 600 秒加 30 秒，單是這一段就超過
   10 分鐘（推算）。太小：還沒 `confirm` 就逾期，算一次失敗、再交；前一個持有者先 `confirm` 的話仍然能做完移除
-  並被接受。Source 看不到差別（`delete` request 的列只有 `waiting` 與 `removed`，§5.5），代價是重複的交付；移除的
-  `failed` 不算次數，不會停止。
+  並被接受。Source 看不到差別（`delete` request 的列只有 `waiting` 與 `removed`，§5.5），代價是重複的交付與
+  連續失敗的告警：移除的 `failed` 不算次數、不會停止，所以連續第 5 次失敗的告警是移除唯一的失敗告警。
 - **`write_window_s`**：量 `confirm` 之後對儲存的一次工作最長多久：一次寫入（頁、連結、搜尋索引，含 commit），
   也包括一次移除清掉每一份副本（§7.4 The owner's obligations）；規則見〈寫入的期限〉。最多 300 秒。太小：做不完
   要放棄。回報 `failed` 時 window 還開著，Source 的列顯示 `failed` 與你的原因（§5.5），紀錄過了寫入的重試間隔再交；
@@ -1903,7 +1907,7 @@ owner 的 worker 和平台的 `api` 在同一個叢集裡，用叢集內的位�
 
 | `FakePlatform` 驗得到 | 只能在真的實例上驗 |
 |---|---|
-| 規格 §7.4 的紀錄、四個呼叫、Reset、Redo 與 summary；用三個登記值與你控制的時鐘算的時限；內容、產物與 `document_fields()` 的讀取；`lose()` 造成的 `CONTENT_MISSING`；不是它發出的 token 得到 `400` | 憑證與登記（fake 沒有 `401` 與 `403`）；`api` 對登記的檢查（fake 的 `write_within` 沒有 300 的上限，`removal_wait` 預設等於 `wait`）；`503`；內容讀取的 `404` 與 `410`；Source 看到的列、stall 與結清；Knowledge Profile 變更與 Redo 的走訪（fake 的 `raising` 永遠是 0）；金鑰更換；HTTP 的重送；真的儲存的期限（〈`FakePlatform` 的行為與規格的差異〉） |
+| 規格 §7.4 的紀錄、四個呼叫、Reset、Redo 與 summary；用登記值與你控制的時鐘算的時限，以及 `max_failed_reports` 的停止；內容、產物與 `document_fields()` 的讀取；`lose()` 造成的 `CONTENT_MISSING`；不是它發出的 token 得到 `400` | 憑證與登記（fake 沒有 `401` 與 `403`）；`api` 對登記的檢查（fake 的 `write_within` 沒有 300 的上限，`removal_wait` 預設等於 `wait`）；`503`；內容讀取的 `404` 與 `410`；Source 看到的列、stall 與結清；Knowledge Profile 變更與 Redo 的走訪（fake 的 `raising` 永遠是 0）；金鑰更換；HTTP 的重送；真的儲存的期限（〈`FakePlatform` 的行為與規格的差異〉） |
 
 projection 什麼時候加進 Knowledge Profile：先登記並開始 `take`，再請平台把 projection 加進 Source 的 Knowledge
 Profile（`kp-admission set-profile`）。沒登記或沒在拉的 projection，會讓要求它的每個 request 一直

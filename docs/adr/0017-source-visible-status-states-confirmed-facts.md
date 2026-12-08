@@ -59,8 +59,9 @@ neither answer, and showing it `succeeded` would bring back what this record
 removed: a Source seeing `succeeded` while no agent can find the Document. Not
 taken: `succeeded`; a new final state `partially_succeeded`. The stopped row
 keeps the owner's `domain`, `reason` and `cause`, with `retryable` `false` and
-a fixed message unless the cause is `source`; the request's own error is
-`PROJECTION_RETRIES_EXHAUSTED` (specification §5.5, §12).
+a fixed message unless the cause is `source`. Not part of the ruling, decided
+in the specification (§5.5, §12): the request's own error,
+`PROJECTION_RETRIES_EXHAUSTED`.
 
 ## What this reverses
 
@@ -115,7 +116,9 @@ Document serves it, whatever the Document's readiness says.
   warning lights up for every Document. The flag `needs_source_action` is the
   warning condition.
 - A projection that will not process a Document has to report `skipped` for
-  it, or the Source's request never ends. Serving a revision needs no extra
+  it, or the Source's request never ends. (Dated note, 2026-12-08, #479: it
+  never ends `succeeded`; reporting `failed` instead ends it `failed` once the
+  platform stops offering the Document, see the dated note above.) Serving a revision needs no extra
   report: the acknowledgement is the answer (wording updated 2026-12-07:
   [ADR-0018](0018-platform-holds-handoff-state-thin-projection-side.md)).
 - `deleted` is as true as the projections' reports: the platform judges from
