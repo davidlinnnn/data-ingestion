@@ -7,7 +7,7 @@ how its schema and its mapper are versioned. Every document type maps to this on
 what the Markdown Processing Profile's mapper builds to ([Markdown Processing
 Profile](knowledge-platform-markdown-profile.md), #312), and are marked *Markdown*; the
 PPTX rules are what the PPTX Processing Profile's mapper (#338) builds to, and are marked
-*PPTX*. Read by the Canonical content read (#268) and by every Projection.
+*PPTX*. Read by the Canonical content reads (#268, #472) and by every Projection.
 
 Sources: the [Canonical contract](knowledge-platform-canonical-contract-draft.md) §2 (the six
 groups) and §5 (the mapping validation procedure), the
@@ -620,7 +620,7 @@ Everything a reader is to see is in the manifest: every page image, every pictur
 every evidence file an enrichment names. Elsewhere the content uses references only, except
 the source's own targets (*Markdown:* `source_target` and link targets in `markdown`), which
 name nothing the platform holds. The read
-endpoint (#268, admission spec §5.9) serves exactly the manifest's artifacts of a revision.
+endpoints (#268, #472, admission spec §5.9) serve exactly the manifest's artifacts of a revision.
 
 ## 5. The candidate
 

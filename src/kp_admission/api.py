@@ -3,7 +3,8 @@
 the PEPs outside this process, open only to registered PEP service identities; under /v1/, open
 only to registered credentials (§7), the Resource registration of a Source (#114, authorization
 design §6.1) and its batches: declare, finalize and get_batch (#96, admission spec §5.1, §5.3,
-§5.4), and its requests and Documents with their status (#97, admission spec §5.5–§5.7); under
+§5.4), its requests and Documents with their status (#97, admission spec §5.5–§5.7), and the
+Canonical content and artifacts of its own Documents (#472, admission spec §5.9); under
 /read/v1/ the Canonical content and artifact reads (#268, admission spec §5.9) and a Document's
 catalog fields and Source Metadata (#443), open only to the
 same registered service identities as the authz API; and under /report/v1/ the status report intake
@@ -98,7 +99,10 @@ RETRY_AFTER_S = 1
 _request: ContextVar[dict[str, str]] = ContextVar("request")
 _QUERY_NAME = re.compile(r"[A-Za-z0-9_]{1,64}")  # a client's parameter name a message may repeat
 # W3C Trace Context §3.2: version 00 has exactly these fields; a later one may append more (§3.2.4).
-_FILE_PATH = re.compile(r"^(/v1/batches/[^/]+/items/[^/]+/files/).+")
+_FILE_PATH = re.compile(  # an upload's file path; a Source may send one as a reference (#472)
+    r"^(/v1/batches/[^/]+/items/[^/]+/files/|/v1/documents/.+?/canonical/artifacts/"
+    r"|/v1/canonical/[^/]+/(?:revisions/[^/]+/)?artifacts/).+"
+)
 _TRACEPARENT = re.compile(
     r"(?!ff)([0-9a-f]{2})-(?!0{32})([0-9a-f]{32})-(?!0{16})[0-9a-f]{16}-[0-9a-f]{2}(-.*)?"
 )
@@ -168,7 +172,7 @@ class ErrorResponse(BaseModel):
     )
 
 
-CredentialScope = Literal["submit", "manage_relations"]
+CredentialScope = Literal["submit", "manage_relations", "read"]
 
 
 class SourceCredential(BaseModel, frozen=True, extra="forbid"):
@@ -411,6 +415,8 @@ class Results(BaseModel):
 Key = Annotated[
     str, Path(min_length=1, max_length=200, description="The Source's own key, URL-encoded")
 ]
+DocumentId = Annotated[str, Path(max_length=256)]
+Uid = Annotated[str, Path(max_length=64)]  # a document_uid or a canonical_revision_id
 
 
 def trace_id() -> str:
@@ -421,7 +427,8 @@ def trace_id() -> str:
 class RequestLog(logging.Filter):
     """Adds the trace_id of the request being served, and its x_request_id and pep when known, to
     each record logged while it is served, as the `correlation` extra JsonFormatter writes; and
-    leaves the file path out of an upload's access line."""
+    leaves the file path out of an upload's access line, and the reference out of a Source-facing
+    artifact read's."""
 
     def filter(self, record: logging.LogRecord) -> bool:
         record.__dict__["correlation"] = _request.get({}) | getattr(record, "correlation", {})
@@ -578,7 +585,9 @@ def app(
 
     Under /v1/ a Source reaches only the keys it registered; `pool` holds them. A key it did not
     register is 404, a credential without the scope an operation needs 403, and a client
-    credential holds none. A batch is the Source's own too: another Source's is 404.
+    credential holds none. A batch is the Source's own too: another Source's is 404. So is a
+    Document whose Canonical content a `read` credential reads (#472), and the Authorizer's deny
+    of that read.
 
     Under /read/v1/ a registered PEP reads Canonical content and artifacts, and a Document's
     catalog fields and Source Metadata as they are now (#443).
@@ -880,6 +889,113 @@ def app(
         # Not validated against DocumentList, for get_document_status's reason.
         return JSONResponse({"documents": entries, "next_page_token": token})
 
+    async def canonical(
+        crv: str | None = None, reference: str | None = None, **names: str
+    ) -> StreamingResponse:
+        """A Source-facing read (#472, admission spec §5.9) of the Source's own Document that
+        `names` names by document_id or document_uid: its content, or the artifact `reference`,
+        of the revision `crv`, else of its current one."""
+        source = _source("read")
+        document = await content.readable(
+            pool, authorizer, source.tenant_id, source.source_id, trace_id(), **names
+        )
+        uid, headers = document["document_uid"], {}
+        if "document_id" in names:
+            headers["X-Document-Uid"] = uid
+        if crv is None:
+            crv = headers["X-Canonical-Revision-Id"] = content.current(document)
+        if reference is None:
+            return _stream(await content.read_content(pool, intake.store, uid, crv), headers)
+        headers["X-Content-Type-Options"] = "nosniff"  # a backend may pass it on to a browser
+        artifact = await content.read_artifact(pool, intake.store, uid, crv, reference)
+        return _stream(artifact, headers)
+
+    current_headers = {"X-Canonical-Revision-Id": "the current Canonical Revision, the one read"}
+    by_id_headers = current_headers | {"X-Document-Uid": "the Document the document_id names now"}
+    nosniff_header = {"X-Content-Type-Options": "nosniff"}
+    gone = error | {"description": "DOCUMENT_DELETED, or CONTENT_NOT_RETAINED once purged"}
+    unavailable_read = error | {
+        "description": "AUTHZ_UNAVAILABLE, STORAGE_UNAVAILABLE or UNAVAILABLE: retry;"
+        " CONTENT_MISSING: storage lost the object, no retry repairs it"
+    }
+
+    def read_route(
+        media_type: str, description: str, headers: dict[str, str], missing: str
+    ) -> dict[str, Any]:
+        return {
+            "response_class": StreamingResponse,
+            "responses": {
+                "200": _served(media_type, description, headers),
+                "404": error | {"description": f"DOCUMENT_NOT_FOUND, {missing}"},
+                "410": gone,
+                "503": unavailable_read,
+            },
+        }
+
+    as_accepted = "The content object, as accepted"
+    no_current = "or CANONICAL_NOT_READY"
+    no_artifact = "CANONICAL_NOT_READY or ARTIFACT_NOT_FOUND"
+
+    @v1.get(
+        "/documents/{document_id}/canonical",
+        **read_route("application/json", as_accepted, by_id_headers, no_current),
+    )
+    async def get_document_canonical(document_id: DocumentId) -> StreamingResponse:
+        """The current content of the Source's Document with this document_id (§5.9)."""
+        return await canonical(document_id=document_id)
+
+    @v1.get(
+        "/documents/{document_id}/canonical/artifacts/{reference:path}",
+        **read_route(
+            "application/octet-stream", "The artifact", by_id_headers | nosniff_header, no_artifact
+        ),
+    )
+    async def get_document_artifact(document_id: DocumentId, reference: str) -> StreamingResponse:
+        """One artifact the current revision's manifest lists (§5.9)."""
+        return await canonical(reference=reference, document_id=document_id)
+
+    @v1.get(
+        "/canonical/{document_uid}",
+        **read_route("application/json", as_accepted, current_headers, no_current),
+    )
+    async def get_canonical(document_uid: Uid) -> StreamingResponse:
+        """The current content of the Source's Document (§5.9)."""
+        return await canonical(document_uid=document_uid)
+
+    @v1.get(
+        "/canonical/{document_uid}/artifacts/{reference:path}",
+        **read_route(
+            "application/octet-stream",
+            "The artifact",
+            current_headers | nosniff_header,
+            no_artifact,
+        ),
+    )
+    async def get_canonical_artifact(document_uid: Uid, reference: str) -> StreamingResponse:
+        """One artifact the current revision's manifest lists (§5.9)."""
+        return await canonical(reference=reference, document_uid=document_uid)
+
+    @v1.get(
+        "/canonical/{document_uid}/revisions/{canonical_revision_id}",
+        **read_route("application/json", as_accepted, {}, "or REVISION_NOT_FOUND"),
+    )
+    async def get_canonical_revision(
+        document_uid: Uid, canonical_revision_id: Uid
+    ) -> StreamingResponse:
+        """The content of one Canonical Revision of the Source's Document, current or not (§5.9)."""
+        return await canonical(canonical_revision_id, document_uid=document_uid)
+
+    @v1.get(
+        "/canonical/{document_uid}/revisions/{canonical_revision_id}/artifacts/{reference:path}",
+        **read_route("application/octet-stream", "The artifact", nosniff_header,
+                "REVISION_NOT_FOUND or ARTIFACT_NOT_FOUND"),
+    )  # fmt: skip
+    async def get_canonical_revision_artifact(
+        document_uid: Uid, canonical_revision_id: Uid, reference: str
+    ) -> StreamingResponse:
+        """One artifact the revision's manifest lists (§5.9)."""
+        return await canonical(canonical_revision_id, reference, document_uid=document_uid)
+
     report = APIRouter(
         prefix="/report/v1",
         dependencies=guarded,
@@ -1032,8 +1148,6 @@ def app(
             },
         },
     )
-
-    gone = error | {"description": "DOCUMENT_DELETED, or CONTENT_NOT_RETAINED once purged"}
 
     @read.get(
         "/documents/{document_uid}/revisions/{canonical_revision_id}",
@@ -1226,9 +1340,12 @@ def _error(
 _TIME = TypeAdapter(datetime)
 
 
-def _stream(served: content.Served) -> StreamingResponse:
-    """The served bytes, with the recorded size and digest, which the reader checks."""
+def _stream(
+    served: content.Served, extra: Mapping[str, str] = MappingProxyType({})
+) -> StreamingResponse:
+    """The served bytes, with the recorded size and digest, which the reader checks, and `extra`."""
     headers = {
+        **extra,
         "Content-Length": str(served.size),
         "X-Content-SHA256": served.sha256,
         "X-Source-Revision-Created-At": _TIME.dump_python(
@@ -1238,7 +1355,11 @@ def _stream(served: content.Served) -> StreamingResponse:
     return StreamingResponse(served.body, media_type=served.media_type, headers=headers)
 
 
-def _served(media_type: str, description: str) -> dict[str, Any]:
+def _served(
+    media_type: str, description: str, extra: Mapping[str, str] = MappingProxyType({})
+) -> dict[str, Any]:
+    """A 200 of `_stream` in the OpenAPI document; `extra` maps each further header to what it
+    holds."""
     text = {"schema": {"type": "string"}}
     return {
         "description": description,
@@ -1248,7 +1369,8 @@ def _served(media_type: str, description: str) -> dict[str, Any]:
             "X-Content-SHA256": text | {"description": "the recorded SHA-256, lowercase hex"},
             "X-Source-Revision-Created-At": text
             | {"description": "when finalization created the Source Revision (RFC 3339)"},
-        },
+        }
+        | {name: text | {"description": held} for name, held in extra.items()},
     }
 
 

@@ -39,14 +39,16 @@ STATUS = {
     "finalize": 202,
     "finalize-following": 202, "request-failed": 200, "declare-unchanged": 201,
     "batch-unchanged": 200, "record": 200, "status": 200, "request-stalled": 200, "list": 200,
-    "delete": 202, "status-deleting": 200, "delete-request-stalled": 200, "status-deleted": 200,
-    "request-cancelled": 200, "batch-expired": 409, "all-rejected": 422, "invalid-item": 422,
+    "read-not-ready": 404, "delete": 202, "status-deleting": 200, "delete-request-stalled": 200,
+    "status-deleted": 200, "request-cancelled": 200, "batch-expired": 409, "all-rejected": 422,
+    "invalid-item": 422,
 }  # fmt: skip
 ID = re.compile(r"\b(req|doc|srv|crv|bat)_[0-9a-f]{8,}")
 TIME = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z")
 TRACE = re.compile(r'"trace_id": "[0-9a-f]{32}"')
 
 Connect = Callable[[str], httpx.AsyncClient]
+KM_SCOPES = frozenset({"submit", "manage_relations", "read"})
 
 
 def normalised(text: str) -> str:
@@ -78,13 +80,13 @@ def declared(path: str, role: str, content: bytes, media_type: str) -> dict[str,
 
 @asynccontextmanager
 async def platform(dsn: str) -> AsyncIterator[Connect]:
-    """The api in process: Source `km` (submit, manage_relations) and a client per pipeline, by
-    its track as the bearer token."""
+    """The api in process: Source `km` (submit, manage_relations, read) and a client per pipeline,
+    by its track as the bearer token."""
     async with AsyncConnectionPool(dsn, kwargs={"autocommit": True}) as pool:
         application = app(
             AllowAll(pool),
             {},
-            {digest("km"): credential("km")},
+            {digest("km"): credential("km").model_copy(update={"scopes": KM_SCOPES})},
             pool,
             Intake(FakeObjectStore(), public_url="https://kp.example"),
             pipelines={digest(track): p for track, p in PIPELINES.items()},
@@ -244,6 +246,8 @@ async def capture(api: Connect, conn: AsyncConnection) -> dict[str, dict[str, An
     async with api("km") as km:
         got["request-stalled"] = shown(await km.get(f"/v1/requests/{stalled_id}"))
         got["list"] = shown(await km.get("/v1/documents"))
+        # Its Canonical content, which it has none of yet (#472).
+        got["read-not-ready"] = shown(await km.get("/v1/documents/hr:travel-policy/canonical"))
 
         # The deletion: recorded in the call, past its cleanup target, then judged.
         got["delete"] = shown(await km.delete("/v1/documents/hr:leave-policy"))

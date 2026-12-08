@@ -81,6 +81,12 @@ async def accept(conn, store: Store, uid: str, srv: str, artifacts=(PAGE, CROP),
     """A run of `srv` accepted with a content object whose manifest lists `artifacts`, all placed
     in the store; returns its canonical_revision_id."""
     request_id, _ = await request(conn, uid, srv, **fields)
+    return await succeeded(conn, store, uid, request_id, artifacts)
+
+
+async def succeeded(conn, store: Store, uid: str, request_id: str, artifacts=(PAGE, CROP)) -> str:
+    """The request's success with a content object whose manifest lists `artifacts`, all placed
+    in the store; returns its canonical_revision_id."""
     crv = "crv_" + request_id.removeprefix("req_")
     manifest = [
         {"ref": ref, "kind": kind, "media_type": media_type, "sha256": sha(data), "size": len(data)}
