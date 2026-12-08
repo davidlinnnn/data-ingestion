@@ -144,7 +144,8 @@ flowchart LR
    readiness 重算。
 
 刪除走同一條路：刪除被記下時，每筆紀錄的 `seq` 被 raise，target 變成 nothing；移除排在最前面交出；
-worker 先 `confirm`（移除也要），清掉每一份副本裡的這份文件，回報 `done`。當沒有任何 projection 的
+worker 先 `confirm`（移除也要），在 write window 裡讓這份文件在那個 Resource 底下查不到：刪掉，或先標記、
+30 天內再實體刪除（〈團隊自己要做的〉）。然後回報 `done`。當沒有任何 projection 的
 任何紀錄 possibly held，平台判定刪除完成，文件顯示 `deleted`（§8）。在那之前文件是 `deleting`，
 `delete` request 是 `processing`；判定把它改成 `succeeded`（§8「The two columns move together」；#334，2026-12-08）。
 
@@ -190,10 +191,12 @@ Source 的 Knowledge Profile、第一次 `take` 之前要檢查的，都在第�
 | 一份文件的新內容，只在那份文件自己的交付被 `confirm` 之後才進儲存；晚到的發布不把被移除的文件寫回去 | 「a late publish does not write a removed Document back (F2)」 |
 | `done` 對那份文件為真：projection 從它提供的一切都反映那一版。一次處理多份文件的 run，在整個 run 完成時才 ack | 「A run of several Documents acknowledges them when it is wholly complete (D1).」 |
 | 為了別份文件的變更重新生成的頁，保留失敗那份文件的舊內容（從團隊自己的儲存拿）；被移除的文件除外 | 「never a removed Document's (D2)」 |
-| 移除把文件從團隊持有的每一份資料副本清掉，包括為退回保留的副本，而且只清移除所指的 Resource 底下的：同一份文件在別的 Resource 下的留著 | 「A removal clears the Document from every copy of its data the team holds」 |
-| 儲存從備份還原之後宣告 Reset；程式錯誤造成不實的 ack，修好程式後宣告 Reset | 「A store restored from a backup is followed by a Reset」 |
+| 移除回報 `done` 那一刻起，這份文件在移除所指的 Resource 底下的資料，任何查詢、搜尋、連結、重新生成的頁都找不到、也不引用，為退回保留的副本也一樣；同一份文件在別的 Resource 下的留著。這是 `done` 斷言的事 | 「A removal's `done` means that from that moment no query, search, link or regenerated page of the projection finds the Document's data under the removal's Resource or cites it, a copy kept for going back included」 |
+| 標記而沒刪的資料，在標記它的那次 `done` 之後 30 天內實體刪除（暫定）；只管線上儲存，不管備份。實體刪除不用交付、不用 `confirm`。過了期限沒刪不算不實的 ack，Reset 也修不了，團隊自己刪 | 「Data the team keeps after it, marked as removed instead of deleted, is deleted for good no later than 30 days after it」；「The limit binds the team's online store, not its backups.」 |
+| 標記的資料只有在平台再交這份文件、那次 `confirm` 回 `write` 之後才能再用，而且只用來寫那次交付的 target；舊版本的標記資料當作不存在。團隊不能自己復原 | 「Marked data is used again only after the platform offers that Document again and the confirmation of that offer answers `write`」 |
+| 儲存從備份還原之後宣告 Reset；程式錯誤造成不實的 ack，修好程式後宣告 Reset。備份裡沒標記的已移除文件，由 Reset 再交的移除標記，期限從那次 `done` 算；備份裡已標記的照樣是標記的 | 「A store restored from a backup is followed by a Reset」 |
 | 一次一個處理，結果等於處理一次：平台給一筆紀錄一次一個交付、一個 write window；結果是 owner 的 | 「One processing at a time with a result equal to one processing (A2)」 |
-| 文件的 `title`、`source_url` 與 Source Metadata 只給可以讀那份文件內容的讀者看，移除時一起清掉，不進 workflow history、log、metric 與 trace | 「A Document's catalog fields and Source Metadata, read through §5.9, are shown only to a reader who may read the Document's content, are cleared with it on a removal, and stay out of workflow history, logs, metrics and traces (#443, ruled 2026-12-07).」 |
+| 文件的 `title`、`source_url` 與 Source Metadata 只給可以讀那份文件內容的讀者看，移除時和內容一樣適用上面三條（可以先標記），不進 workflow history、log、metric 與 trace | 「A Document's catalog fields and Source Metadata, read through §5.9, are shown only to a reader who may read the Document's content, are removed with it on a removal under the same three conditions, and stay out of workflow history, logs, metrics and traces」 |
 
 規格在別處另外要求 owner 做的：
 
@@ -243,8 +246,9 @@ Source 的 Knowledge Profile、第一次 `take` 之前要檢查的，都在第�
 
 - **儲存的內容。** 平台不要求列出儲存、不比對 digest（B1′）。ack 就當作儲存的真相；`deleted` 只和
   projection 的回報一樣真（§8）。
-- **資料副本與切換。** 平台不知道你保留了幾份副本，看不到一份忘了清掉被移除文件的副本，也看不到在新
+- **資料副本與切換。** 平台不知道你保留了幾份副本，看不到一份還查得到被移除文件的副本，也看不到在新
   副本補齊之前就做的切換（ADR-0018 Consequences）。
+- **標記的資料。** 有沒有在期限內實體刪除、有沒有沒經過確認的交付就被拿回來用、讓人又查得到（§7.4 The owner's obligations）。
 - **寫入是否在 window 內落地**（F1）、**晚到的發布是否寫回被移除的文件**（F2；平台不收、不檢查頁上
   有哪些文件）、**退役前儲存是否已銷毀**（F4）。這三條被違反時平台看不到（ADR-0018 Consequences）。
 - **`done` 對那份文件是否為真**（D1′）。
@@ -263,12 +267,13 @@ people, not by the platform.」）。補救是修好程式再宣告 Reset（F8�
 | ack | 全部作廢 | 仍然為真 |
 | 再交什麼 | 每筆紀錄，**包含移除**；寫入以 `bulk`（已經欠日常更新的保持 `update`，欠 Redo 的保持 `redo`），移除以 `removal` | target 是版本的每筆紀錄，以 `redo`（已經欠日常更新的也是）；**不含移除** |
 | 儲存已經正確的 | `confirm` 再 ack，不重做 | owner 照樣重做（`redo` 不跳過） |
-| 用在 | 儲存從備份還原；程式錯誤讓 ack 不實（例如被移除的文件留在保留的副本裡、被晚到的發布寫回去），修好程式之後 | 相容的方法變更就地重做；補齊一份新的資料副本（C6） |
+| 用在 | 儲存從備份還原；程式錯誤讓 ack 不實（例如被移除的文件在保留的副本裡還查得到、被晚到的發布寫回去、標記的資料沒經過確認的交付就被拿回來用、又查得到），修好程式之後 | 相容的方法變更就地重做；補齊一份新的資料副本（C6） |
 | Source 看到的 | 不變（G1）；還沒判定的刪除重新等待（F5） | 不變（C6） |
 | 刪除判定 | 這個 projection 的紀錄全部 possibly held；只有一個移除被放行並 ack（或退役）才讓一筆紀錄變回 false，寫入的 ack 不會（§7.4 The record）。所以還沒判定的刪除要等這個 projection 重新做完移除 | 照常 |
 | 呼叫 | `POST /handoff/v1/resets` | `POST /handoff/v1/redos`；先看 summary 的 `redo_count` |
 
-不要用 Redo 修一個不實的 ack：Redo 不再交移除，留在副本裡的已移除文件不會被清掉（F8）。Redo 自己的
+不要用 Redo 修一個不實的 ack：Redo 不再交移除，在副本裡還查得到的已移除文件不會因此查不到（F8）。標記的資料
+經過 Redo 仍是標記的；Redo 補齊的新副本裡查不到被移除的文件，你把標記的資料拷進去的話，它保留標記與期限。Redo 自己的
 raise 一律以 `redo` 交付，已經欠 `update` 的紀錄也是：「The redo's own raise is offered as `redo`, also for a
 record owed as `update`, since the store may hold that revision already from the program before the redo」
 （§7.4 Offers，#433）。所以儲存裡已經有那一版（舊程式寫的）時，新程式照樣重做。還剩兩種合併，每一種都是新的
@@ -426,6 +431,7 @@ readiness 新值與路由也已建好（#333，2026-12-08；§7.1「built on 202
 | `kp-admission declare` 與 `enforce` | 每分鐘一次 | 沒有標為暫定 | §7.4 Declarations，§8 |
 | 平台資料庫的 restore 套用後 `take` 不交的時間 | 300 秒（登記能寫的最長 write window） | 沒有標為暫定 | §7.4 Declarations |
 | 刪除判定完成的目標 | 從刪除被記下算 10 分鐘 | *unmeasured*；10 分鐘後 `delete` request 帶 `DELETION_STALLED`（#334） | §8，§5.5，§11 |
+| 標記的資料實體刪除 | 標記它的那次移除 `done` 之後 30 天內；只管線上儲存 | 允許標記與 30 天是 2026-12-08 的裁決（#475），30 天暫定；從哪一次 `done` 算是規格的決定 | §7.4 The owner's obligations |
 | projections 階段的時間上限 | 沒有設定；在設定之前，那個 stall 條件永遠不成立 | 未設定（ADR-0017 Open） | §7.2 |
 | handoff 紀錄保留 | 到 projection 退役為止；v1 不清除 | 清除是 #264 的事，在 pilot 之後 | §7.4 Retention，§11 |
 
@@ -1159,8 +1165,10 @@ owner abandons the write」。`Confirmation.time_left()` 在呼叫的當下算�
    已經有那一版，然後**照樣先 `confirm`、得到 `write` 再 `done`**（下面〈先 `confirm` 再 `done`〉）。
    `per_document.py` 這時另外讀一次 `document_fields()`，值變了就在那次 `write` 裡只寫它們（下面〈一份文件一筆〉）；
    這一步是本文的建議，不是規格的要求。
-3. **移除要清掉手上每一份資料**，包括你為了切換或退回保留的那幾份（C0），而且只清移除所指的
-   Resource 底下那一份：同一份文件在別的 Resource 下的留著。
+3. **移除回報 `done` 時，這份文件已經查不到**：移除所指的 Resource 底下，任何查詢、搜尋、連結、重新生成的頁
+   都找不到它、也不引用它，為切換或退回保留的副本也一樣；同一份文件在別的 Resource 下的留著。可以先標記、之後再
+   刪：標記的資料在那次 `done` 之後 30 天內從線上儲存實體刪除（暫定，不管備份），只有平台再交這份文件、那次
+   `confirm` 回 `write` 之後，才能拿來寫那次的 target（下面〈移除：先標記、之後再刪〉）。
 4. **等待時限要涵蓋湊批的時間**、等空位與接續前的等待，加上生成的時間；涵蓋不了就定期回報 `working`（D3、B5；
    下面〈歷史長度與同時進行的變更〉）。涵蓋得了就不用送：
    不湊批、工作一定在 `wait_s` 內做完的 owner 不送 `working`（ADR-0018 D3「The registered wait covers the batch
@@ -1178,7 +1186,7 @@ owner abandons the write」。`Confirmation.time_left()` 在呼叫的當下算�
 9. **看被拒的回報。** 回報的回傳值不是空的，就是程式有錯或回報被較新的寫入超過。SDK 把每一項記成
    WARNING log，紀錄仍然欠著、會再交，所以兩個範例不讀這個回傳值；看 log 就夠了，它一再出現表示程式有錯。
 10. **`document_fields()` 讀到的 `title`、`source_url` 與 Source Metadata 只給可以讀那份文件內容的讀者看**，
-    移除時和那份文件的資料一起清掉，不進 workflow history、log、metric 與 trace（§7.4 The owner's
+    移除時和那份文件的資料一樣適用第 3 條（可以先標記），不進 workflow history、log、metric 與 trace（§7.4 The owner's
     obligations）。本文另外建議：回報的 `reason` 用代碼，錯誤訊息也不引用這三個值，因為平台把回報的錯誤
     區塊存在那筆 handoff 紀錄上（`last_error`），Source 在它的 request 的列上看得到 `reason`，`cause` 是
     `source` 時也看得到訊息（§5.5），平台的 log 也記下 `reason`。
@@ -1221,9 +1229,9 @@ owner abandons the write」。`Confirmation.time_left()` 在呼叫的當下算�
   所以 workflow 結束之後 history 還在，文件刪除之後也還在，你的移除流程清不到它；能讀這個 namespace 的人（Web UI、
   CLI）都讀得到它。
 - **規格的義務。** 其中三個值有明文的義務：「A Document's catalog fields and Source Metadata, read through
-  §5.9, are shown only to a reader who may read the Document's content, are cleared with it on a removal, and
-  stay out of workflow history, logs, metrics and traces (#443, ruled 2026-12-07).」（§7.4 The owner's
-  obligations）。內容不在這一條裡；照同樣的方式處理內容，是本文的建議。
+  §5.9, are shown only to a reader who may read the Document's content, are removed with it on a removal under
+  the same three conditions, and stay out of workflow history, logs, metrics and traces (#443, ruled
+  2026-12-07; the three conditions, ruled 2026-12-08, #475).」（§7.4 The owner's obligations）。內容不在這一條裡；照同樣的方式處理內容，是本文的建議。
 - **大小**，第二個、較弱的理由：「Pass references to the stored payloads within the Workflow instead of the
   actual data.」（[Temporal：Troubleshoot payload and gRPC message size limit errors](https://docs.temporal.io/troubleshooting/blob-size-limit-error)）。
   短的標題放得下，但上面的理由和大小無關。
@@ -1646,6 +1654,80 @@ target 從 A 變 B 再變回 A、任何新的 `seq`。被拒的項目出現在 `
 不改儲存，也不用看 `time_left()`（範例的做法是照樣看，也可以）。移除的 target 是 nothing，儲存已經是那樣：「A store that already holds the
 target still asks first, then reports」；移除也不能回報 `skipped`：「A removal cannot be skipped」（§7.4 Reports）。
 
+### 移除：先標記、之後再刪
+
+這是本文建議的一種做法，不是規格的要求；兩個範例都是拿到移除就立刻刪，沒有這樣做。規格允許的是三個條件
+（§7.4 The owner's obligations，2026-12-08 裁決，#475）：
+
+- `done` 那一刻起，這份文件在那個 Resource 底下查不到、不被引用；為退回保留的副本也一樣。
+- 標記的資料在那次 `done` 之後 30 天內實體刪除（暫定）。這只管線上儲存，不管備份。
+- 標記的資料只有在平台再交這份文件、那次 `confirm` 回 `write` 之後才能再用。
+
+`title`、`source_url` 與 Source Metadata 也照這三條。
+
+平台在資安事件時的立即清除只涵蓋平台保存的部分，碰不到團隊的儲存；事件怎麼通知到團隊是 #56 的事（規格 §8）。
+
+**儲存。** 每筆（Document、Resource）的資料帶一個 `removed_at`，空的表示還在用。所有讀的路徑都只看
+`removed_at` 是空的：搜尋、查詢、生成頁時讀的輸入、連結、讀者看得到的頁面歷史與舊版頁、為切換或退回保留的
+副本，以及從它算出的回答快取。漏掉一條路徑，就是一個不實的 ack（F8）。
+
+**移除。** 和立刻刪的移除走同一條路，只把刪換成標記：
+
+1. 頁的重新生成在 `confirm` 之前做，從去掉這份文件的內容生成（上面〈以 Resource 為單位、湊批後生成多頁〉）。
+2. 然後 `confirm`。
+3. 得到 `write` 之後，在 `time_left()` 秒內用一個交易做完：設 `removed_at`、發布新頁、標記用到它的舊版頁、
+   讓快取失效。
+4. 回報 `done`。
+
+標記就是這次移除的寫入，要放得進 `write_window_s`。它不能延後到 `done` 之後，也不能排到下一次生成：一份移除在
+`confirm` 之前可能要等（上面〈歷史長度與同時進行的變更〉列的幾種情況），但 `confirm` 之後就要在 window 裡標記。
+儲存裡沒有這份文件時，照樣 `confirm`、`done`。
+
+**到期。** 團隊自己的排程工作（Temporal Schedule 或 CronJob）實體刪除標記滿期限的資料，包括標記的舊版頁與
+保留的副本裡的。
+
+- 平台不交付這個刪除，也不用 `confirm`：它不改變任何讀者查得到的東西（§7.4 The owner's obligations）。
+- 期限用你自己標記時記下的時間算。這個時間早於平台記下 `done` 的時刻；平台記的時間是它資料庫的時鐘。
+- 刪除的門檻要留餘裕，至少是排程的間隔加上一次執行的時間：刪掉 `removed_at` 早於「現在減（30 天減餘裕）」的
+  資料。否則標記滿 30 天之後下一次執行才刪，就超過期限。
+- 排程工作停了，平台看不到，告警要自己設。過了期限沒刪不算不實的 ack，Reset 也修不了（Reset 再交的移除不會
+  動標記的資料），要你自己刪。
+
+**再交一份寫入。** 例如 Knowledge Profile 拿掉這個 projection 又加回來，或平台資料庫還原到刪除之前。拿到寫入的
+交付，而儲存裡有這份文件標記的資料時：
+
+- 標記的那一筆不算 `held`：照〈一份文件一筆〉的寫法判斷「儲存已經有那一版」時（`held and same`），它算「沒有」。
+  所以它不走 `refresh` 那條路，也不能不清標記就回報 `done`。
+- 標記的正好是 target 那一版：可以不重做昂貴的工作。`confirm` 回 `write` 之後，在 window 裡重新讀
+  `document_fields()`（規格：留著這些欄位的 owner「reads them ... when it writes the Document」），用一個交易寫入
+  欄位、清掉 `removed_at`，然後 `done`。
+- 清標記時找不到那一筆（到期的排程工作先刪了）：照一般的寫入做完整的寫，再 `done`。
+- 標記的是舊版：當作不存在，照一般的寫入做。`done` 要反映 target（D1′）。
+- 只用在那次交付的 target、那次交付的 Resource 底下。
+- 改綁（試行沒有改綁，#205）：舊 Resource 底下標記的資料，正好是那次交付的 target 那一版、那次 `confirm` 回
+  `write` 時，可以拿來當新 Resource 寫入的輸入。寫出來的在新 Resource 底下；舊 Resource 底下的仍是標記的，期限
+  照它自己的算（規格的決定，不是裁決：§7.4 The owner's obligations）。
+- 沒有 `write` 就不清標記，也不要有「復原刪除」的管理工具。
+- 一份寫入因為 `failed` 到上限而停止交付時（〈失敗的上限〉），平台不交它，所以它標記的資料一直不能用，直到
+  新的版本或 Reset 讓平台再交。
+
+**Reset。** 平台再交每一筆，包含移除。
+
+- 儲存裡已經標記的移除，儲存已經是那樣：`confirm`、`done`，不改儲存。期限照第一次標記的 `done` 算，不重算。
+- 寫入照上一段做。
+
+**從備份還原。**
+
+1. 關閉查詢端，還原儲存。
+2. 宣告 Reset，確認 summary 的 `declarations.reset` 是你的編號。
+3. 還原回來的資料保留它在備份裡的樣子：
+   - 備份之後才移除的文件，在還原的儲存裡沒有標記，查得到。所以查詢端要關著，等 Reset 再交它們的移除，重新
+     標記。這些資料的期限從這次 `done` 算。
+   - 備份裡已經標記的資料，照樣是標記的。期限照原本標記的 `done` 算，已經過期的在下一次排程時刪掉。
+4. `reset_pending` 為 0 時再開放查詢端。
+
+2026-12-08 的裁決是：30 天不管備份本身。備份可以留多久，這裡不決定（公司的資料規則可能有規定）。
+
 ### 測試
 
 `kp_sdk.fake_platform.FakePlatform(wait, removal_wait, write_within, now, max_failed_reports=8)` 是記憶體裡的
@@ -1829,7 +1911,7 @@ def platform(clock: Clock) -> FakePlatform:
   `wait_s` 再加一個重試間隔才再交；這段時間那一列是 `waiting`，不顯示 stall。處理本來就長的，不加大
   `wait_s`，送 `working`：總延長沒有上限，一份交付超過 24 小時平台告警（§7.4 Still working）。
 - **`removal_wait_s`**：移除也是先 `confirm` 再動儲存（§7.4 Confirmations「Before every write to its own store,
-  a removal included」），清掉副本的工作在 write window 裡做（下一項）。所以 `removal_wait_s` 量的是從 `take`
+  a removal included」），讓文件查不到的工作（刪掉或標記）在 write window 裡做（下一項）。所以 `removal_wait_s` 量的是從 `take`
   到那份移除的 `confirm` 最長多久（排隊、和寫入一起湊批）。範例的移除排在同一個 Resource 正在跑的生成後面時，每
   `removal_poll` 秒（60）送一次 `working`、每次呼叫最多 `removal_poll` 秒，所以 `removal_poll` 加上一次呼叫要小於
 `removal_wait_s`（〈歷史長度與同時進行的變更〉）。刪除的清理目標是從刪除被記下起 10 分鐘，之後
@@ -1839,7 +1921,7 @@ def platform(clock: Clock) -> FakePlatform:
   並被接受。Source 看不到差別（`delete` request 的列只有 `waiting` 與 `removed`，§5.5），代價是重複的交付與
   連續失敗的告警：移除的 `failed` 不算次數、不會停止，所以連續第 5 次失敗的告警是移除唯一的失敗告警。
 - **`write_window_s`**：量 `confirm` 之後對儲存的一次工作最長多久：一次寫入（頁、連結、搜尋索引，含 commit），
-  也包括一次移除清掉每一份副本（§7.4 The owner's obligations）；規則見〈寫入的期限〉。最多 300 秒。太小：做不完
+  也包括一次移除讓文件在每一份副本裡都查不到（刪掉或標記；之後的實體刪除不算，§7.4 The owner's obligations）；規則見〈寫入的期限〉。最多 300 秒。太小：做不完
   要放棄。回報 `failed` 時 window 還開著，Source 的列顯示 `failed` 與你的原因（§5.5），紀錄過了寫入的重試間隔再交；
   window 已經結束時，那個 `failed` 被 `ignored`，交付以逾期結束，列顯示 `PROGRESS_STALLED`（§7.4 Reports、
   Silence）。每次都寫不完的文件永遠不會被 serve。太大：window 開著時，那份文件的移除也不交給任何人（§7.4「a

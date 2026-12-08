@@ -961,7 +961,9 @@ the newest submission stands (`latest`), and the deletion (`deletion`).
 - `deletion` is `null` until a deletion is recorded. Then it summarizes the
   delete request: `request_id`, `state` (`processing` or `succeeded`),
   `requested_at` (when the deletion was recorded), `held_by` (the projections
-  whose row is `waiting`, §5.5), `purge_at` (30 days after `requested_at`, when
+  whose row is `waiting`, §5.5: those that may still let the Document be
+  found; an empty list does not mean that no projection keeps marked data,
+  §7.4 The owner's obligations), `purge_at` (30 days after `requested_at`, when
   the platform purges its own copy, #267) and `error` (the delete request's).
 - The status has no error of its own. `latest.error` and `deletion.error`
   repeat a request's error; a projection's own failure, skip or stall is on
@@ -2009,7 +2011,10 @@ reads them:
   projection's retirement. A record offered but never let through to write is
   not held: the owner puts a Document's new content in its store only after
   that Document's own offer was confirmed (F2), so deletion judgment does not
-  wait for it (B2).
+  wait for it (B2). Possibly held is about what the projection may still let
+  be found: once a removal is acknowledged the record is not possibly held,
+  while the team may still keep the Document's data marked until its limit
+  (The owner's obligations).
 
 A record is created at its first raise. A change of a single Document
 (Canonical Acceptance, a deletion, a rebind) raises its records in its own
@@ -2110,6 +2115,8 @@ whole seconds left in the record's write window when the platform answered,
 rounded down (F1). The owner's deadline is the moment it sent the confirmation
 plus `write_within_s`, so a slow answer only shortens it; `0` means less than a
 second is left, and the owner abandons the write. *Decided here.*
+Deleting for good the data an acknowledged removal marked is not such a write
+(The owner's obligations).
 
 | Answer | When | The owner |
 |---|---|---|
@@ -2173,7 +2180,9 @@ the writer never reports. *Decided here.*
 its own Document (D1, D1′).
 
 - **`done`** is the acknowledgement: the write the confirmation let through for
-  this token's `seq` has landed, or the removal is done. It is `taken` when the
+  this token's `seq` has landed, or the removal is done, so that nothing the
+  projection serves finds the Document under the record's Resource (The
+  owner's obligations). It is `taken` when the
   token's generation is current and its `seq` is above the acknowledged one
   (an acknowledgement of an earlier generation counting as none), and records
   the token's generation, `seq`, action and revision as acknowledged. The same
@@ -2260,20 +2269,63 @@ team's (ADR-0018, Consequences):
 - A page regenerated for another Document's change keeps a failing Document's
   old content, taken from the team's own store; never a removed Document's
   (D2).
-- A removal clears the Document from every copy of its data the team holds, a
-  copy kept for going back included (C0), and only under the removal's
-  Resource: the same Document under another Resource stays
+- A removal's `done` means that from that moment no query, search, link or
+  regenerated page of the projection finds the Document's data under the
+  removal's Resource or cites it, a copy kept for going back included; the
+  same Document under another Resource stays
   ([#406 rules](https://github.com/davidlinnnn/data-ingestion/issues/406#issuecomment-7455831896), item 1).
+  Two obligations follow that `done`:
+  - Data the team keeps after it, marked as removed instead of deleted, is
+    deleted for good no later than 30 days after it (provisional; the
+    platform deletes its own copy 30 days after the deletion is recorded,
+    §8). The limit binds the team's online store, not its backups.
+  - Marked data is used again only after the platform offers that Document
+    again and the confirmation of that offer answers `write`; the team never
+    brings it back on its own.
+
+  Ruled on 2026-12-08 ([#474](https://github.com/davidlinnnn/data-ingestion/issues/474)
+  A3, [#475](https://github.com/davidlinnnn/data-ingestion/issues/475#issuecomment-7517517105)):
+  a removal may mark the data first and delete it later on these three
+  conditions, which replace "every copy cleared" (ADR-0018 C0), and the 30
+  days do not cover backups. *Decided here*:
+  - The `done` asserts the first condition only. Data left past its limit
+    does not make the acknowledgement untrue: a Reset offers the removal
+    again and leaves the marked data as it is, so the team deletes it.
+  - Marking is the removal's store write: it follows the confirmation and
+    lands within the write window (F1, Confirmations). Deleting for good the
+    data an acknowledged removal marked changes nothing a reader can find,
+    and needs no offer and no confirmation.
+  - The limit counts from the `done` that acknowledged the marking. A `done`
+    after a Reset, for data already marked, starts no new limit. A removal
+    offered again marks the data a restored store holds unmarked, and that
+    data's limit counts from that `done`.
+  - Marked data is used again only to write that offer's target, under that
+    offer's Resource. Marked data of an earlier revision counts as absent: a
+    `done` reflects the target (D1′). On a rebind (none in the pilot, #205),
+    data marked under the old Resource may serve as input for the new
+    Resource's write when it is that offer's target revision and that offer's
+    confirmation answered `write`. What is written lands under the new
+    Resource, and the data under the old Resource stays marked, with its own
+    limit.
 - A store restored from a backup is followed by a Reset; an acknowledgement
   made untrue by a program error, by a Reset once the program is fixed (B3′,
-  F8).
+  F8). A backup holds the store as it was when taken. A Document removed
+  since then may be in it unmarked, and the Reset offers its removal again.
+  Data the backup holds marked stays marked, and its limit counts from its
+  marking `done`. A removed Document still found after its `done`, or marked
+  data used again with no confirmed offer so that it can be found again, is an
+  acknowledgement made untrue.
+- A Redo offers no removal again (C6, F8). Marked data stays marked through
+  it, and nothing finds a removed Document in a copy a Redo fills. Marked data
+  the team copies into such a copy keeps its mark and its limit.
 - One processing at a time with a result equal to one processing (A2): the
   platform gives a record one offer and one write window at a time; the
   result is the owner's.
 - A Document's catalog fields and Source Metadata, read through §5.9, are
-  shown only to a reader who may read the Document's content, are cleared with
-  it on a removal, and stay out of workflow history, logs, metrics and traces
-  (#443, ruled 2026-12-07).
+  shown only to a reader who may read the Document's content, are removed with
+  it on a removal under the same three conditions, and stay out of workflow
+  history, logs, metrics and traces (#443, ruled 2026-12-07; the three
+  conditions, ruled 2026-12-08, #475).
 
 **Silence.** An offer whose due time passes with no report ends and counts as a
 failure in a row for the interval above (#406). Its row shows
@@ -2320,7 +2372,10 @@ from the first. *Decided here.*
   through before the reset keeps its window: the record is not offered until
   the window ends, and that write's report is `ignored` (#406's fourth
   condition). A Document already shown `deleted` stays `deleted` to its Source
-  while its removal is offered and confirmed again (F5; ADR-0017 point 9). Its
+  while its removal is offered and confirmed again (F5; ADR-0017 point 9). A
+  store that holds a removed Document's data marked already matches the
+  removal: the team confirms and acknowledges again, and the limit of the
+  earlier `done` stands (The owner's obligations). Its
   uses: a store restored from a backup, and a program error that made an
   acknowledgement untrue, after the program is fixed (F8). After a restore from
   a backup the team closes the projection's query side, restores the store,
@@ -2560,7 +2615,7 @@ yet applied suspends it platform-wide (§7.4; that stop is #412's).
 | The delete request | The Document | Meaning | Who | Target |
 |---|---|---|---|---|
 | `processing` | `deleting` | The deletion is recorded: the catalog fields are cleared, the content reads refuse (§5.9), and each record's `seq` is raised (§7.4). Agents may still find the content in a projection | #31, in the call | Same call |
-| `succeeded` | `deleted` | The platform judged that no projection holds the Document: no record of it, for any projection, is possibly held (§7.4) | Projection owners remove it when it is offered (§7.4); #31 judges from the handoff records | 10 minutes, *unmeasured* |
+| `succeeded` | `deleted` | The platform judged that no projection can still find the Document: no record of it, for any projection, is possibly held (§7.4). A projection may still keep its data marked in its online store, deleted for good within 30 days of its report (provisional; backups are not bound, §7.4 The owner's obligations) | Projection owners remove it when it is offered (§7.4); #31 judges from the handoff records | 10 minutes, *unmeasured* |
 
 - The two columns move together: the judgment that ends the request is the one
   that makes the Document `deleted`, and `since` (§5.6) is its time. `deleted`
@@ -2595,7 +2650,14 @@ yet applied suspends it platform-wide (§7.4; that stop is #412's).
   not it is judged complete by then.
 - v1 offers no application-triggered immediate purge. For a security incident
   the application deletes the document and the security team requests an
-  immediate purge through the #56 governance path.
+  immediate purge through the #56 governance path. That purge covers only what
+  the platform holds (#267). A projection may keep the Document's data marked
+  in its online store for up to 30 days (provisional) after its removal's
+  `done`, and its
+  backups may hold the data for as long as the team keeps them, which the 30
+  days do not bind (§7.4 The owner's obligations).
+  How an incident reaches the projections' teams is #56's (ruled 2026-12-08,
+  #475).
 
 How the pilot does it (#98), with the stored names. Built; the input of the
 judgment and the alert's reasons on 2026-12-07 (#414), what a Source sees on

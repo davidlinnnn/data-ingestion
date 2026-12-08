@@ -6,7 +6,9 @@ store (wording updated 2026-12-07: ADR-0018): it has removed the Document from i
 used it, or moved it to its new Resource. A reader does not ask the platform
 about a Document at query time. The platform sets a cleanup time limit and
 judges, per Document, when no projection holds the content any more
-(`enforced`). The earlier design (#31 Q10.5, #55 B5, #85 E2) put a serving-time
+(`enforced`). (Dated note, 2026-12-08, #475: "holds" reads as "can still find";
+a projection may keep the data marked for a limited time after that,
+specification §7.4 The owner's obligations, ADR-0018 C0's dated note.) The earlier design (#31 Q10.5, #55 B5, #85 E2) put a serving-time
 block in front of that cleanup: within one minute a query would no longer find,
 read or cite the Document, and a Wiki page that used it would be hidden. The
 block needs a check that every reader calls on every query, which was #56's to
@@ -48,6 +50,8 @@ is built (#412 to #415).
   no longer shows `deleted` at `applied`. The Document is `deleting` until the
   platform judges that no projection holds it, and a Source sees the delete
   request as `processing`, then `succeeded`. The decision above is unchanged.
+  (Dated note, 2026-12-08, #475: "holds" here reads as "can still find", as
+  above.)
 - A reader filters and checks on the Resource its own store records for a
   Document, kept current by the removals and writes the platform offers
   (wording updated 2026-12-07: ADR-0018). E2's rule that an index's copy of a

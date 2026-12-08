@@ -14,8 +14,11 @@ abandoned. A store that already holds the revision still asks first, then report
 the token's generation and `seq`.
 
 Obligations that stay with the owner: a Document offered again costs one read of the owner's
-store (A2), unless the offer is a REDO; an acknowledged removal means every copy the team holds
-is cleared (C0); the wait configured for the projection covers the owner's batching (D3); a
+store (A2), unless the offer is a REDO; an acknowledged removal means nothing the projection
+serves finds the Document under that Resource, a copy kept for going back included, and data
+kept marked is deleted for good within 30 days and used again only after a new offer is
+confirmed (admission spec §7.4 The owner's obligations; C0 as amended on 2026-12-08); the wait
+configured for the projection covers the owner's batching (D3); a
 late publish never puts a removed Document back on a page (F2). A team declares a Redo or a
 Reset with an integer it raises each time (F7a).
 
@@ -41,7 +44,7 @@ class Kind(StrEnum):
     """Why a Document is offered. `take` offers removals first, then day-to-day updates, then
     bulk work (#325 C5)."""
 
-    REMOVAL = "removal"  # clear it from every copy the team holds (C0, E5)
+    REMOVAL = "removal"  # make it unfindable under its Resource, every copy (C0 as amended, E5)
     UPDATE = "update"  # a new revision, or the Document is new to this projection
     REDO = "redo"  # a declared redo, bulk work: do it even if the store holds this revision (C6)
     BULK = "bulk"  # a new projection's first fill (E4), a write after a Reset, a platform refresh
@@ -97,9 +100,10 @@ class Work:
 class DocumentFields:
     """A Document's `title`, `source_url` and Source Metadata as the Source last set them, each
     None where it set none (admission spec §6.5). Show them only to a reader who may read the
-    Document's content, clear them with it on a removal, and keep them out of a workflow's
-    history, logs, metrics and traces: read them in the activity that writes. Their values stay
-    out of the repr."""
+    Document's content, remove them with it on a removal under the same conditions (admission
+    spec §7.4 The owner's obligations; C0 as amended on 2026-12-08), and keep them out of a
+    workflow's history, logs, metrics and traces: read them in the activity that writes. Their
+    values stay out of the repr."""
 
     title: str | None = field(repr=False)
     source_url: str | None = field(repr=False)
@@ -197,7 +201,8 @@ class Handoff(Protocol):
 
     async def done(self, works: Sequence[Work]) -> list[Refused]:
         """Each written after `confirm` answered `write` for it (what is published reflects it,
-        D1′), or each removal cleared from every copy (C0). This is the acknowledgement (B4).
+        D1′), or each removal made unfindable under its Resource, a copy kept for going back
+        included (C0 as amended). This is the acknowledgement (B4).
         Returns the refused ones, also logged at WARNING; an empty list sends nothing."""
         ...
 
