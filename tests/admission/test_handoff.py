@@ -47,8 +47,10 @@ async def delete(conn, uid: str) -> None:
     )
 
 
-async def take(conn, now: datetime, limit: int = 10) -> list[handoff.Offer]:
-    return await handoff.take(conn, RETRIEVAL, limit, now)
+async def take(
+    conn, now: datetime, limit: int = 10, removals_only: bool = False
+) -> list[handoff.Offer]:
+    return await handoff.take(conn, RETRIEVAL, limit, now, removals_only=removals_only)
 
 
 async def confirm(conn, now: datetime, *tokens: str) -> list[handoff.Answer]:
@@ -559,6 +561,89 @@ async def test_take_offers_removals_before_updates(conn):
         (older, "update"),
         (newer_, "update"),
     ]
+
+
+async def removed(conn, n: int = 1) -> list[str]:
+    """`n` Documents `retrieval` wrote and acknowledged, then deleted in order: their removals are
+    owed, the first longest."""
+    uids = []
+    for _ in range(n):
+        uid, srv = await document(conn)
+        await accept(conn, uid, srv)
+        uids.append(uid)
+    now = datetime.now(UTC)
+    for offer in await take(conn, now):
+        await acknowledged(conn, offer, now)
+    for uid in uids:
+        await delete(conn, uid)
+    return uids
+
+
+async def test_a_removals_only_take_offers_the_removals_in_order_and_leaves_the_writes(conn):
+    """#476: only the removals, owed longest first, at most `limit`; the writes owed are not
+    offered, so the next take offers them at once."""
+    first, second = await removed(conn, 2)
+    older, srv = await document(conn)
+    await accept(conn, older, srv)
+    newer_, srv = await document(conn)
+    await accept(conn, newer_, srv)
+    now = datetime.now(UTC)
+
+    one = await take(conn, now, limit=1, removals_only=True)
+    rest = await take(conn, now, removals_only=True)
+    none = await take(conn, now, removals_only=True)
+    writes = await take(conn, now)
+
+    assert [(o.document_uid, o.kind, o.action) for o in one + rest] == [
+        (first, "removal", "remove"),
+        (second, "removal", "remove"),
+    ]
+    assert none == []
+    assert [(o.document_uid, o.kind) for o in writes] == [(older, "update"), (newer_, "update")]
+
+
+async def test_a_removals_only_take_after_a_reset_offers_the_removal_not_the_bulk_write(conn):
+    """#476: a record not yet rewritten since a Reset is a removal by its target, not by the kind
+    it was last offered as."""
+    [gone] = await removed(conn)
+    kept, srv = await document(conn)
+    await accept(conn, kept, srv)
+    now = datetime.now(UTC)
+    [removal, write] = await take(conn, now)
+    await acknowledged(conn, removal, now)
+    await acknowledged(conn, write, now)
+    await handoff_declare.reset(conn, "retrieval", 1, now + LATER)
+
+    removals = await take(conn, now + LATER, removals_only=True)
+    writes = await take(conn, now + LATER)
+
+    assert [(o.document_uid, o.kind) for o in removals] == [(gone, "removal")]
+    assert [(o.document_uid, o.kind) for o in writes] == [(kept, "bulk")]
+
+
+async def test_a_removals_only_take_and_a_take_at_once_never_hand_out_one_record_twice(conn, dsn):
+    """E3 across the two ways: the removals-only take holds its records' locks while the other
+    pulls past them (held after the record locks by a lock on canonical_revision, as above)."""
+    gone = await removed(conn, 6)
+    for _ in range(4):
+        await accept(conn, *await document(conn))
+    now = datetime.now(UTC)
+    async with (
+        await psycopg.AsyncConnection.connect(dsn, autocommit=True) as locker,
+        await psycopg.AsyncConnection.connect(dsn, autocommit=True) as a,
+        await psycopg.AsyncConnection.connect(dsn, autocommit=True) as b,
+    ):
+        async with locker.transaction():
+            await locker.execute("LOCK TABLE canonical_revision IN ACCESS EXCLUSIVE MODE")
+            pulling_a = asyncio.create_task(handoff.take(a, RETRIEVAL, 3, now, removals_only=True))
+            await waiting(conn, a.info.backend_pid, "relation")
+            pulling_b = asyncio.create_task(handoff.take(b, RETRIEVAL, 20, now))
+            await waiting(conn, b.info.backend_pid, "relation")
+        first, second = await pulling_a, await pulling_b
+
+    assert [o.document_uid for o in first] == gone[:3]
+    assert [o.kind for o in second] == ["removal"] * 3 + ["update"] * 4
+    assert {o.document_uid for o in first}.isdisjoint(o.document_uid for o in second)
 
 
 async def test_a_platform_refresh_is_offered_as_bulk(conn):

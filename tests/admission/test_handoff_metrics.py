@@ -29,6 +29,7 @@ COUNTERS = {
     "kp_handoff_answers": ("projection", "answer"),
     "kp_handoff_reports": ("projection", "outcome", "result"),
     "kp_handoff_offers_expired": ("projection",),
+    "kp_handoff_takes": ("projection", "removals_only"),
 }
 
 
@@ -77,6 +78,33 @@ async def test_every_handoff_metric_is_exported_under_its_name_and_labels(conn):
     assert REGISTRY.get_sample_value(
         "kp_admission_job_last_run_timestamp_seconds", {"job": "declare"}
     )
+
+
+def takes(removals_only: str) -> float:
+    labels = {"projection": "retrieval", "removals_only": removals_only}
+    return REGISTRY.get_sample_value("kp_handoff_takes_total", labels) or 0.0
+
+
+async def test_a_take_counts_and_logs_whether_it_was_removals_only_and_sets_the_take_clock(
+    conn, caplog
+):
+    """#476: each call is counted, an empty one included, and its line says which way it took;
+    a removals-only take restarts the clock the no-take alert reads."""
+    await accept(conn, *await document(conn))
+    caplog.set_level(logging.INFO, "kp_admission.handoff")
+    before = takes("true"), takes("false")
+    later = datetime.now(UTC) + seconds(3600)
+
+    assert await take(conn, later, removals_only=True) == []  # a write is owed, no removal
+    await exported(conn, later)
+    since = gauge("kp_handoff_seconds_since_pull")
+    [offer] = await take(conn, later)
+
+    assert since == 0
+    assert (takes("true"), takes("false")) == (before[0] + 1, before[1] + 1)
+    lines = [r.correlation for r in caplog.records if r.name == "kp_admission.handoff"]
+    assert [(c["removals_only"], c["items_count"]) for c in lines] == [(True, 0), (False, 1)]
+    assert offer.kind == "update"
 
 
 async def test_a_declaration_logs_its_kind_number_applied_and_records(conn, caplog):
