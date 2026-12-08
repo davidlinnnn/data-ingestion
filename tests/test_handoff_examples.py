@@ -1242,6 +1242,10 @@ def test_the_owner_guides_code_is_the_code_ci_runs():
     assert [b for b in blocks if not any(b in s for s in sources)] == []
 
 
+def test_the_owner_guide_no_longer_states_the_rounds_limit():
+    assert "已知的限制（2026-12-08，#465 處理）" not in GUIDE.read_text()
+
+
 def slow_second(clock: Clock, render: Callable, meanwhile: Callable | None = None) -> Callable:
     """Page generation whose second call, the pages without what was not let through, takes
     twice the write window; `meanwhile` runs during it."""

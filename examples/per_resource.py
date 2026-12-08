@@ -10,6 +10,13 @@ running: pages computed before the removal must not be published after it (F2). 
 configured for the projection must cover `window` plus the generation time, or the batch
 reports `working`.
 
+At most `WikiRun.in_flight` changes run at once, and a pull asks for no more than there is room
+for: a removal owed starts as soon as a slot frees. At most `max_held` taken Documents wait in
+batches; at it, the oldest batches start before their size or window, which bounds what
+continue-as-new carries. The run continues as new when Temporal suggests it or at `events`
+history events, once its running changes end; it takes nothing while they end, nor while every
+slot is busy, and updates waiting meanwhile keep their wait running.
+
 A copy relies on three things the code does not check:
 - One change (a generation or a removal) per Resource at a time. One execution pulls, and its
   workflow chains each Resource's changes (`latest`), so pages rendered before a removal are

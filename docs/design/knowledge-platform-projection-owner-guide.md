@@ -221,7 +221,12 @@ with a new `since`, until that projection writes each one.」）。
   `UNREACHABLE`。
 - 等待時限要涵蓋湊批的時間；涵蓋不了就送 `working`（ADR-0018 D3「The registered wait covers the batch
   window, or the team reports "still working".」）。
-- 刻意不寫一份文件時回報 `skipped`；會由 owner 解決的失敗回報 `failed`。`skipped` 只對那一個 target：
+- 刻意不寫一份文件時回報 `skipped`；會由 owner 解決的失敗回報 `failed`（§5.5「A projection reports `failed`
+  for a failure its owner will resolve, retryable or not, and `skipped` when it decides not to write the
+  Document.」）。代價不同：`failed` 沒有次數上限地再交，間隔從 30 秒加倍到 1 小時（移除到 5 分鐘），永遠失敗的
+  文件之後每小時處理一次，一天約 24 次，第五次起平台告警（§7.4 Reports）；`skipped` 結清那個 target，在新的
+  版本、Redo 或 Reset 之前不再交，Source 的列顯示 `skipped` 與你的錯誤（§5.5）。所以永遠不會成功的文件回報
+  `skipped`；移除不能 `skipped`（§7.4 Reports）。`skipped` 只對那一個 target：
   target 變了，新的交付要再回答一次（第二部分 e8）。一個永遠不寫某份文件、又不回報
   `skipped` 的 projection，讓那個 request 一直 `processing`（§5.5，#332）；文件的 readiness 停在
   `canonical_ready` 或 `partially_ready`（§7.1）。
@@ -964,7 +969,7 @@ lost），所以連線中斷、`429` 與 `5xx` 由 client 重送；仍被拒的�
 
 | 呼叫 | 用途 | 對應的規格呼叫 |
 |---|---|---|
-| `take(limit)` | 拿現在欠著的文件，最多 `limit` 份；移除先、日常更新次、大量工作最後（C5）。每份是一個 `Work`：`uid`、`resource_id`、`kind`、要寫的 `canonical_revision_id`（移除時是 `None`）。`kind` 是 `removal`、`update`、`redo`（宣告的 Redo）或 `bulk`（Reset 之後重交的寫入、新加入的 projection 的補齊、平台自己開的 request 產生的新版本；取代撤回版本的修訂是 `update`）。一次拿多少由你決定，1 到 1000（§7.4 Offers）；範例的做法是 `per_document.py` 一次 20 份、`per_resource.py` 50 份。拿到的每一份都在等：`wait_s` 是「How long an offer of a revision waits for a report before the record is offered again」（§7.4 Identity and registration），移除是 `removal_wait_s`，比較短，而且排在最前面。所以一次拿的份數要在這段時間裡回報得完，或送 `working`。空的答案表示現在沒有欠的；多久再拉由你決定（§7.4 Offers「The owner pulls again when it wants more」），reference projection 空的答案之後停 1 秒；有欠的工作而 15 分鐘沒有 `take` 時，平台發警示 | `take`：`POST /handoff/v1/offers` |
+| `take(limit)` | 拿現在欠著的文件，最多 `limit` 份；移除先、日常更新次、大量工作最後（C5）。每份是一個 `Work`：`uid`、`resource_id`、`kind`、要寫的 `canonical_revision_id`（移除時是 `None`）。`kind` 是 `removal`、`update`、`redo`（宣告的 Redo）或 `bulk`（Reset 之後重交的寫入、新加入的 projection 的補齊、平台自己開的 request 產生的新版本；取代撤回版本的修訂是 `update`）。一次拿多少由你決定，1 到 1000（§7.4 Offers）；範例的做法是 `per_document.py` 一次 20 份、`per_resource.py` 最多 50 份而且不超過空位（〈歷史長度與同時進行的變更〉）。拿到的每一份都在等：`wait_s` 是「How long an offer of a revision waits for a report before the record is offered again」（§7.4 Identity and registration），移除是 `removal_wait_s`，比較短，而且排在最前面。所以一次拿的份數要在這段時間裡回報得完，或送 `working`；拿你開始得了的，不要拿了再靠 `working` 讓排著的文件不過期（〈歷史長度與同時進行的變更〉）。空的答案表示現在沒有欠的；多久再拉由你決定（§7.4 Offers「The owner pulls again when it wants more」），reference projection 空的答案之後停 1 秒；有欠的工作而 15 分鐘沒有 `take` 時，平台發警示；`per_resource.py` 在空位全滿與接續前等變更結束時不拉 | `take`：`POST /handoff/v1/offers` |
 | `content()`、`artifact()` | 讀那一版的 Canonical content 與產物，用的是規格 §5.9 的兩個讀取 | `GET /read/v1/documents/...` |
 | `document_fields(uid)` | 讀文件現在的 `title`、`source_url` 與 Source Metadata，回傳 `DocumentFields`，Source 沒給的是 `None`，Source 清掉的 `metadata` 是 `{}`；`metadata` 是規格 §6.5 的儲存形式。`DocumentFields` 的 `repr`、`str` 與 f-string 不印出值，但 `dataclasses.asdict()`、`vars()` 與讀欄位都拿得到值：這個型別擋不住呼叫端把欄位寫進 log，也擋不住 Temporal 的 data converter：當作參數或回傳值傳出去，三個值照樣進 history。`Work` 不帶它們，只改它們的變更也不交付（a22），所以在寫入那份文件的 activity 裡讀（下面〈workflow 只傳識別，資料在 activity 裡讀〉）。文件已刪除時丟 `PlatformError` `410` `DOCUMENT_DELETED`，不存在時 `404` `DOCUMENT_NOT_FOUND` | `GET /read/v1/documents/{document_uid}` |
 | `confirm(works)` | **每次**寫入自己的儲存之前問平台，移除也一樣，儲存已經有那一版時也一樣。逐份回一個 `Confirmation`：`answer` 是 `Answer.WRITE`（現在寫）、`Answer.DONE`（已經 ack，丟掉工作，不回報）或 `Answer.DISCARD`（丟掉工作，不回報；還欠著的話平台會再交）；`time_left()` 是寫入還剩幾秒，一律在寫入時讀，見下面〈寫入的期限〉。平台回答時已經沒有時間的 `write` 回成 `DISCARD`；`WRITE` 到寫入時仍可能沒有時間 | `confirm`：`POST /handoff/v1/confirmations` |
@@ -1058,6 +1063,12 @@ Interpretation 的 prompt（[#400 的驗證](../validation/400/README.md)第 7 �
 
 ### 寫入的期限
 
+window 是為了移除：「While a record's write window is open, the platform offers it to no one, its removal included,
+so a removal waits at most one window behind a write in progress」（§7.4 Confirmations）。所以它短，而且有上限：
+`write_window_s` 預設 60 秒、最多 300 秒（§7.4 Identity and registration）。每份文件的 window 從它自己的
+`write` 答案開始；那次寫入的 `done` 被接受時結束，`failed` 不結束它（「a write window opened for it stays open
+until it ends」，§7.4 Reports）。
+
 規格：「The owner's deadline is the moment it sent the confirmation plus `write_within_s`」（§7.4
 Confirmations）。`write_within_s` 是整數秒、無條件捨去：「`0` means less than a second is left, and the
 owner abandons the write」。`Confirmation.time_left()` 在呼叫的當下算：拿到這個答案的那次送出（client
@@ -1065,8 +1076,11 @@ owner abandons the write」。`Confirmation.time_left()` 在呼叫的當下算�
 自己送出的時刻算。這個期限不會晚於平台的 write window。時刻取自這個程序的單調時鐘，所以 `Confirmation`
 不能傳到別的 activity 再用：pickle 或序列化它會丟 `TypeError`。
 
-- **昂貴的工作都在 `confirm` 之前做完**；window 裡只做儲存的寫入，而且這次寫入要放得進登記的
-  `write_window_s`。例外是 `per_resource.py` 裡變了的 run 的第二次生成（下面〈以 Resource 為單位、湊批後
+- **昂貴的工作都在 `confirm` 之前做完**；window 裡只有把那份文件的新內容放進儲存的寫入（「A Document's new
+  content goes into the store only after that Document's own offer was confirmed」，§7.4 The owner's
+  obligations），頁、連結、搜尋索引都算，全部要放得進登記的 `write_window_s`。一個 window 寫不完整批時，在每份
+  （或每一小組）寫入之前才 `confirm` 它，不要整批一起問：`confirm` 一次收 1 到 1000 個 token，每份的 window
+  從它自己的答案算。例外是 `per_resource.py` 裡變了的 run 的第二次生成（下面〈以 Resource 為單位、湊批後
   生成多頁〉）。
 - **在儲存的呼叫開始（開啟寫入交易）的那一刻讀 `time_left()`**，在任何等待（佇列、鎖、執行緒）之後，不是之前：把它當作這次
   寫入的時間上限（下一點說怎麼執行），寫入要嘛在期限內落地，要嘛不落地。範例把 `Confirmation` 交給儲存的寫入，由它在交易開始時讀。
@@ -1258,21 +1272,107 @@ span，名稱是 `RunActivity:` 加上 activity 的型別，屬性只有 workflo
 回傳值；activity 丟出例外時，它把 span 的狀態描述設成例外的類別名稱加訊息，所以上面的例外規則也讓 trace 不帶
 這些值。你自己加在 span 上的屬性在義務之內。
 
-已知的限制（2026-12-08，#465 處理）：Temporal 的 Event History 有上限：「The Temporal Service logs a warning
-after 10,240 Events and periodically logs additional warnings as new Events are added.」「The Workflow Execution
-is terminated when the Event History: exceeds 51,200 Events.」
-（[Temporal：Event History limits](https://docs.temporal.io/workflow-execution/event)）。量到的（Temporal CLI
-1.9.1 的 dev server，Server 1.32.0）：`per_resource.py` 一次拉 50 份、每份各在一個 Resource、都成功時，每輪約
-184 個事件；`per_document.py` 一次拉 20 份、每份都失敗到 `give_up` 時，每輪約 165 個。算出來的，不是量的：照
-預設的 `rounds`（500）跑滿，分別約 92,000 與 82,500 個事件；51,200 除以每輪的事件數，這樣的 run 大約在第 280
-輪與第 310 輪被 terminate。今天能調的是 `rounds`：在這兩種負載下，`per_resource.py` 不到約 55 輪、
-`per_document.py` 不到約 62 輪，一個 run 的事件數低於 10,240 的警告線。`rounds` 越小，run 越常
-continue-as-new；`per_resource.py` 每次 continue-as-new 之前等正在跑的生成結束，這段時間不拉文件。#465 會換掉
-這個做法。`per_resource.py` 也不限制同時在跑的變更，而每個 Workflow Execution 的 pending Activity 有上限
-（「Default limit: 2,000 pending Activities」）：「When a Command would exceed a limit, the Workflow Task fails and
-is retried.」（[Temporal：Workflow Task errors](https://docs.temporal.io/references/workflow-task-errors)）。#465
-之前照抄任一個範例的團隊，用 `fetch_history` 量自己的 run 一輪有幾個事件，再定 `rounds`；照抄 `per_resource.py`
-的團隊，還要自己限制同時在跑的變更。
+### 歷史長度與同時進行的變更
+
+一個 Workflow Execution 有兩種上限，照抄範例的團隊都會碰到。一是 Event History：「The Temporal Service
+logs a warning after 10,240 Events and periodically logs additional warnings as new Events are added.」「The
+Workflow Execution is terminated when the Event History: exceeds 51,200 Events.」（[Temporal：Events and Event
+History](https://docs.temporal.io/workflow-execution/event)）；大小是 10 MB 警告、50 MB terminate
+（[Temporal：Workflow Execution limits](https://docs.temporal.io/workflow-execution/limits)）。二是同時 pending
+的 Activity：「Default limit: 2,000 pending Activities」，「When a Command would exceed a limit, the Workflow Task
+fails and is retried.」（[Temporal：Workflow Task errors](https://docs.temporal.io/references/workflow-task-errors)）；
+Temporal 另外建議「For optimal performance, limit concurrent operations to 500 or fewer.」
+（[Temporal：Self-hosted defaults](https://docs.temporal.io/self-hosted-guide/defaults)）。一個 payload（例如
+continue-as-new 帶過去的輸入）512 KB 起警告、2 MB 起被拒（Temporal Server 1.32.0 的 `limit.blobSize.warn` 與
+`limit.blobSize.error`）。
+
+**什麼時候 continue-as-new。** 兩個範例的迴圈都跑到 `continue_as_new_due(events)` 成立：
+`workflow.info().is_continue_as_new_suggested()` 或 `get_current_history_length() >= events`，兩個值都是目前這個
+workflow task 的。這是 Temporal 自己的寫法：「Call `workflow.info().is_continue_as_new_suggested()` to check if
+it's time.」，它的範例再拿 history 長度當測試用的掛鉤（[Temporal：Continue-As-New，Python
+SDK](https://docs.temporal.io/develop/python/continue-as-new)）。`events` 預設 4,000，早於 Temporal Server 1.32.0
+預設建議的 4,096 個事件（這個門檻與 4 MiB 只寫在 server 的原始碼：`limit.historyCount.suggestContinueAsNew`、
+`limit.historySize.suggestContinueAsNew`）。所以在預設的 server 上是計數決定，run 的長度可以寫成數字；server 調成
+更早建議、或 history 先到大小的門檻時，是 Temporal 的建議決定。兩個範例的 workflow 只傳識別（上一節）：下表
+98 個接續點都是計數先成立，那時 history 最大 2.6 MB（`in_flight` 500 時 2.7 MB），所以
+在預設的 server 上大小不會先到。
+
+**`per_resource.py`：同時進行的變更最多 `in_flight`。** `WikiRun.in_flight`（預設 100）是同時進行的變更（一次
+生成或一個移除）的上限：一個變更從建立算起，排在同一個 Resource 前一個變更後面等的時間也算，到它的 `give_up`
+結束為止。每個變更同時只有一個 pending 的 activity，所以 pending 的 activity 不超過 `in_flight` 加上一個
+`take`。到上限時不拉；有空位時先拉，一次最多拉空位那麼多份（最多 50 份）：`take` 先交移除，所以欠著的移除在
+一個空位出來時就拿到、立刻開始。空位依序給移除、湊滿或等滿 window 的批（最舊的先），再給下一段的提早開始。
+100 而不是 500：500 時每次接續前要等的變更多五倍，最長的 run 6,050 個事件（100 時
+4,880），而一個 workflow task 裡結束的變更越多，越容易超過 server 緩衝 100 個
+事件的門檻，task 被 forced close（`FORCE_CLOSE_COMMAND`，重試）：原型在 500 時一次觸發 5,000 份等著的文件，兩次
+都有 forced close。代價是吞吐量：每秒最多 `in_flight` 除以一個變更的秒數（上表 5,000 份失敗的負載，100 時
+180 秒，500 時 49 秒）。
+
+**拿你開始得了的。** 拿了一大批、再對排著的文件送 `working` 保持交付不過期，會把停滯藏起來，一份交付過 24 小時
+平台就告警（§7.4 Still working）；而且不拉的時候，欠著的移除也不會交給你。範例的做法就是上面的上限、按空位拉，
+和下一段的 `max_held`。
+
+**`max_held`：等著湊批的文件最多 500 份。** 拿到、還在湊批的文件跟著 continue-as-new 帶到下一個 run，是
+workflow 的輸入。到 `WikiRun.max_held`（預設 500）份時，最舊的幾個 Resource 的批不等湊滿或 window 就開始，迴圈
+照樣拉。沒有這個上限時，20,000 份文件分屬 1,000 個 Resource（`size` 20、`window` 600 秒）沒有一批湊得滿，run
+把每一份都留著，continue-as-new 的輸入 2,218,222 bytes，超過 2 MB，workflow task 一再失敗（`TMPRL1103`），
+run 卡住。另一個做法是到上限就停拉、等 window 過去：量到它兩次拉之間最長 599.7 秒（就是 `window`），中途刪除
+的文件 540 秒才移除，25 分鐘只做完約十分之一，所以不用。500 份帶過去最多 219 KB
+（handoff token 照真的長度，221 個字元），低於 512 KB；1,000 份是 438 KB，識別再長一點就過線。
+
+**接續之前：等正在進行的變更結束。** 決定接續之後，迴圈不再開始、也不再拉，等正在進行的變更都結束才
+continue-as-new，下一個 run 只帶著湊批中的文件（識別與排隊的時刻）。這段時間看最慢的那個變更：儲存照常回應時是
+幾秒（原型量到 3 到 6 秒），最長是三次 `step`（1800 秒）加上 `give_up`，排在同一個 Resource 前一個變更
+後面的還要加上前一個。這段時間到的移除要等：Source 的刪除請求從刪除被記下起 10 分鐘還沒完成就顯示
+`DELETION_STALLED`（§5.5），平台的 gauge 也在同一條件告警。生成可能超過 10 分鐘的 owner，用現在的介面能做的是
+縮短 `step`（一次嘗試的上限，也就是這段等待的上限），或調低 `in_flight`（要等的變更少，排在同一個 Resource
+後面的也少）。同樣地，`per_resource.py` 在空位全滿、以及接續前等變更結束時不拉：有欠的工作而這樣持續 15 分鐘，
+平台發 `take` 的警示（上面 `take` 那一列）。
+
+**`wait_s` 與上限。** 排在上限後面、或在湊批的更新，`wait_s` 照樣在算：慢的 projection 登記的 `wait_s` 要涵蓋
+`window` 加上排隊與生成的時間，涵蓋不了就送 `working`。
+
+**`per_document.py`。** 同樣的規則與預設。一輪等它的寫入都結束才拉下一輪，同時 pending 的 activity 最多一輪的
+20 份（量到 20），不需要上限，也沒有接續前的等待。
+
+**量到的。** Temporal CLI 1.9.1 的 dev server（Server 1.32.0，預設值），temporalio 1.34.0，
+[`docs/validation/465/measure.py`](../validation/465/measure.py)，數字在同一個資料夾的 `evidence.json`。每個 run
+都用 `Replayer` 重播過，都一致；失敗的 workflow task：沒有。「中途的移除」是在 run 進行中刪掉一份之前寫好的
+文件，從刪除到移除完成的秒數。
+
+| 負載 | 時間 | run 數 | 最長的 run（事件） | 兩次拉之間最長 | 接續帶過去的最多 | pending 高峰 | 中途的移除 |
+|---|---|---|---|---|---|---|---|
+| `per_resource`，5,000 份各屬一個 Resource，全部失敗 | 180 秒 | 10 | 4,880 | 3.2 秒 | 139 bytes | 100 |  |
+| 同上，10,000 份 | 360 秒 | 20 | 4,850 | 3.2 秒 | 139 bytes | 100 |  |
+| 同上 5,000 份，`in_flight` 500 | 49 秒 | 7 | 6,050 | 3.4 秒 | 139 bytes | 500 |  |
+| `per_resource`，5,000 份各屬一個 Resource，`size` 100、`window` 2 秒 | 15 秒 | 5 | 4,346 | 1.0 秒 | 219 KB | 70 |  |
+| `per_resource`，20,000 份分屬 1,000 個 Resource，`size` 20、`window` 600 秒，全部失敗 | 1,306 秒 | 40 | 4,901 | 3.3 秒 | 219 KB | 100 | 2.4 秒 |
+| 同上，全部成功 | 645 秒 | 20 | 4,358 | 1.1 秒 | 219 KB | 85 | 0.4 秒 |
+| `per_document`，800 份全部失敗 | 122 秒 | 2 | 4,043 | 3.1 秒 | 57 bytes | 20 |  |
+| `per_resource`，400 份各屬一個 Resource，儲存每次寫入 5 秒 | 21 秒 | 1 | 1,744 | 5.0 秒 | 0 bytes | 100 | 2.2 秒 |
+| 同上 300 份，每次 120 秒 | 361 秒 | 1 | 1,207 | 120.0 秒 | 0 bytes | 100 | 90.2 秒 |
+| 同上 300 份，每次 60 到 120 秒不等 | 328 秒 | 2 | 4,029 | 60.6 秒 | 139 bytes | 100 | 0.8 秒 |
+
+按空位拉之前（一次拉 50 份，拉到的都開始了才再拉），同樣三種儲存在同樣的負載下，移除等了 2.2、90.1、36.1 秒；
+按空位拉之後是 2.2、90.2、0.8 秒。
+每次寫入一樣久時，空位整批一起出來，兩種拉法一樣；長短不一時，之前的拉法要等前一批都開始。
+
+**照抄過範例的團隊。** `rounds` 換成 `events`；`WikiRun` 多了 `in_flight` 與 `max_held`，用位置參數建
+`WikiRun(...)` 的要改；`take` 這個 activity 收 `limit`。迴圈改了，正在跑的 execution 在新程式上重播可能不一致：
+先讓它們跑完（例如 `until_idle`），或把新迴圈放在 `workflow.patched` 後面；部署之前用 `Replayer` 重播自己的
+history。量自己的 run：`fetch_history` 數每個 run 的事件，`describe()` 看 pending 的 activity，或改
+`measure.py` 跑自己的 workflow。
+
+已知的限制（2026-12-08）：一個沒有上限、只靠 Temporal 的建議接續的版本，在 5,000 份全部失敗的負載下卡住過一次。
+history 裡，建議第一次成立的三個 workflow task 都被 forced close（2,000 個 pending 的生成同時失敗，緩衝的事件
+超過 100），第四次的 task 帶著建議成立的 started event，worker 卻照「還沒成立」排了下一次 `take`；worker 被
+evict 之後從頭重播，讀到成立，從此每個 task 都 `NON_DETERMINISTIC_ERROR`。原因沒有找到。排除了：重試的 task 與
+寫進 history 的值不同（server 原始碼與探針都一致）、在非確定的位置讀（範例只在迴圈開頭讀），以及寫法和 Temporal
+的範例不同。重現不出來：在建議成立的那個 task 上故意 forced close、worker 同時被拖慢，6 次、24 個 run、87 次
+forced close（7 次正落在建議成立的 task 上），沒有一次不一致，每個 run 都重播一致；同樣的負載 7 次、44 次 forced
+close 也沒有。還可能發生的條件：一個 workflow task 被 forced close，而它讀到的值（建議，或跨過 `events` 的長度）
+在那時改變。上限拿掉了這個條件的來源：pending 的 activity 不超過 `in_flight` 加一，上表沒有 forced close；
+100 個變更在同一刻結束時（每次寫入一樣久）仍可能有一次（原型量到過一次），task 重試，沒有不一致。
 
 ### 一份文件一筆
 
@@ -1336,7 +1436,8 @@ r1 移到 r2，r1 已放行的寫入晚於 r2 的寫入落地，就蓋掉 r2 的
 
 [`examples/per_resource.py`](../../examples/per_resource.py)：workflow 把同一個 Resource 的文件留著，滿
 `Batching.size` 份或第一份等滿 `Batching.window` 秒就生成。移除不等湊批，也把排隊中的同一份拿掉，
-但排在那個 Resource 正在跑的生成之後。
+但排在那個 Resource 正在跑的生成之後。同時進行的變更最多 `in_flight`，湊批中的文件最多 `max_held`，到時
+最舊的批提早開始（〈歷史長度與同時進行的變更〉）。
 
 ```python
         pages = await run_in_thread(lambda: render(before | new))  # all costly before confirm

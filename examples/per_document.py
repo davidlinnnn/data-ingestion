@@ -4,7 +4,8 @@ copy's own package, and replace `Index` and `embed` with your own.
 
 The workflow pulls, runs each removal and write as its own activity and pulls again; several
 workers may run it at once (#325 E3). Temporal's retry is the fast path; a new offer from the
-platform is the backstop (B4).
+platform is the backstop (B4). A round waits for its activities, so at most `TAKE` run at once,
+and the run continues as new when Temporal suggests it or at `IndexRun.events` history events.
 
 Each write is its own confirmed write of one Document: a removal waits for a write's window,
 and a write that asks after the removal is turned away, so the activities need no order. The
