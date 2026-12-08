@@ -163,8 +163,8 @@ class WikiActivities:
         self.handoff, self.wiki = handoff, wiki
 
     @activity.defn
-    async def take(self, limit: int) -> list[Work]:
-        return await self.handoff.take(limit)
+    async def take(self, room: int) -> list[Work]:
+        return await self.handoff.take(min(room, TAKE))
 
     @activity.defn
     async def remove(self, work: Work) -> None:
@@ -258,12 +258,8 @@ class GenerateWiki:
     async def run(self, run: WikiRun) -> None:
         batching, self.step = run.batching, timedelta(seconds=run.step)
         queues: dict[str, list[Taken]] = {}
-        removals: list[Work] = []  # taken, waiting for room
         for t in run.waiting:
-            if t.work.kind == Kind.REMOVAL:
-                removals.append(t.work)
-            else:
-                queues.setdefault(t.work.resource_id, []).append(t)
+            queues.setdefault(t.work.resource_id, []).append(t)
         running: set[asyncio.Task] = set()
         latest: dict[str, asyncio.Task] = {}  # each Resource's last change, done or not
 
@@ -277,12 +273,9 @@ class GenerateWiki:
             return run.in_flight - len(running)
 
         def start(now: float) -> None:
-            """Starts what fits under `in_flight`: removals, then batches oldest first, those
-            ready and, while `max_held` Documents wait, those not ready yet (a bound on what
-            continue-as-new carries)."""
-            while removals and room() > 0:  # never behind a batch (D3)
-                work = removals.pop(0)
-                change(work.resource_id, WikiActivities.remove, [work], [work])
+            """Starts the batches that fit under `in_flight`, oldest first: those ready and, while
+            `max_held` Documents wait, those not ready yet (a bound on what continue-as-new
+            carries)."""
             ready = {
                 r
                 for r, q in queues.items()
@@ -305,15 +298,14 @@ class GenerateWiki:
             await workflow.wait_condition(lambda: room() > 0)
             # take first, no more than there is room for: a removal owed starts at once
             works = await workflow.execute_activity_method(
-                WikiActivities.take, min(TAKE, room()), start_to_close_timeout=self.step
+                WikiActivities.take, room(), start_to_close_timeout=self.step
             )
             now = workflow.now().timestamp()
             for work in works:
-                removals[:] = [w for w in removals if w.uid != work.uid]
                 queue = queues.setdefault(work.resource_id, [])
                 queue[:] = [t for t in queue if t.work.uid != work.uid]
-                if work.kind == Kind.REMOVAL:
-                    removals.append(work)
+                if work.kind == Kind.REMOVAL:  # never behind a batch (D3); the take fit the room
+                    change(work.resource_id, WikiActivities.remove, [work], [work])
                 else:
                     queue.append(Taken(work, now))
                 if not queue:
@@ -321,11 +313,11 @@ class GenerateWiki:
             start(now)
             latest = {r: task for r, task in latest.items() if not task.done()}
             if not works:
-                if run.until_idle and not queues and not running and not removals:
+                if run.until_idle and not queues and not running:
                     return
                 await workflow.sleep(batching.poll)
         await asyncio.gather(*running)
-        waiting = [Taken(w, 0.0) for w in removals] + [t for q in queues.values() for t in q]
+        waiting = [t for q in queues.values() for t in q]
         workflow.continue_as_new(replace(run, waiting=waiting))
 
     async def _after(self, previous: asyncio.Task | None, step, args: list, works: list[Work]):

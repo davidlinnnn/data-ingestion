@@ -872,11 +872,13 @@ async def test_a_removal_during_batching_is_handled_at_once_and_stays_off_the_pa
 
 class Counted(WikiActivities):
     """Counts the changes (generations and removals) running at once, each held `hold`
-    seconds, and records the order they start in."""
+    seconds or until its gate (by Resource or uid) opens, and records the order they start in."""
 
-    def __init__(self, handoff, wiki: Wiki, hold: float = 0.2) -> None:
+    def __init__(
+        self, handoff, wiki: Wiki, hold: float = 0.2, gates: dict[str, asyncio.Event] | None = None
+    ) -> None:
         super().__init__(handoff, wiki)
-        self.hold, self.running, self.peak = hold, 0, 0
+        self.hold, self.gates, self.running, self.peak = hold, gates or {}, 0, 0
         self.started: list[tuple[str, str]] = []
 
     async def counted(self, name: str, key: str, call: Callable[[], Awaitable[None]]) -> None:
@@ -884,7 +886,10 @@ class Counted(WikiActivities):
         self.running += 1
         self.peak = max(self.peak, self.running)
         try:
-            await asyncio.sleep(self.hold)
+            if key in self.gates:
+                await self.gates[key].wait()
+            else:
+                await asyncio.sleep(self.hold)
             await call()
         finally:
             self.running -= 1
@@ -1149,24 +1154,74 @@ async def test_at_a_lowered_pending_limit_an_unbounded_run_fails_its_workflow_ta
     assert wiki.pages == {}
 
 
-async def test_a_removal_owed_while_the_run_is_full_starts_when_a_slot_frees_before_a_ready_batch(
-    client,
-):
+async def written(fake: FakePlatform, wiki: Wiki, uid: str, resource_id: str) -> None:
+    """`uid` published to `resource_id` and written there, so that its deletion owes a removal."""
+    fake.publish(uid, resource_id, "crv-1", f"{uid} first".encode())
+    await WikiActivities(fake, wiki).generate(
+        resource_id, [Taken(w, 0.0) for w in await fake.take()]
+    )
+    assert fake.status(uid, resource_id).state == "done"
+
+
+async def test_a_document_moved_to_another_resource_is_removed_from_the_first(client):
     fake, wiki = platform(Clock()), Wiki()
-    fake.publish("d9", "r9", "crv-1", b"d9 first")
-    await WikiActivities(fake, wiki).generate("r9", [Taken(w, 0.0) for w in await fake.take()])
+    await written(fake, wiki, "d1", "r1")
+    fake.publish("d1", "r2", "crv-2", b"d1 moved")  # one take: removal from r1, update to r2
+    await generate_wiki(client, WikiActivities(fake, wiki), Batching(size=1, window=600, poll=0.1))
+    assert fake.status("d1", "r2").state == "done"
+    assert fake.status("d1", "r1").state == "removed"
+
+
+async def test_a_removal_owed_while_the_run_is_full_starts_when_a_slot_frees(client):
+    fake, wiki = platform(Clock()), Wiki()
+    await written(fake, wiki, "d9", "r9")
     fake.publish("d1", "r1", "crv-1", b"d1 first")
     fake.publish("d2", "r2", "crv-1", b"d2 first")
-    owner = Counted(fake, wiki, hold=1.0)
+    gate = asyncio.Event()
+    owner = Counted(fake, wiki, gates={"r1": gate})
 
     async def delete_while_full() -> None:
         await until(lambda: owner.started == [("generate", "r1")])
         fake.delete("d9")
+        gate.set()
 
     batching = Batching(size=1, window=600, poll=0.1)
     await generate_wiki(client, owner, batching, meanwhile=delete_while_full, in_flight=1)
     assert owner.started == [("generate", "r1"), ("remove", "d9"), ("generate", "r2")]
     assert fake.status("d9", "r9").state == "removed" and len(wiki.pages) == 6
+
+
+async def test_a_removal_starts_before_a_ready_batch_the_run_already_holds(client):
+    fake, wiki = platform(Clock()), Wiki()
+    await written(fake, wiki, "d9", "r9")
+    fake.publish("d0", "r3", "crv-1", b"d0 first")  # taken first, then waits for its window
+    fake.publish("d1", "r1", "crv-1", b"d1 first")
+    fake.publish("d2", "r1", "crv-1", b"d2 first")
+    gate = asyncio.Event()
+    owner = Counted(fake, wiki, hold=0, gates={"r1": gate})
+    batching = Batching(size=2, window=3, poll=0.1)
+
+    async def delete_while_r3_becomes_ready() -> None:
+        await until(lambda: owner.started == [("generate", "r1")])
+        fake.delete("d9")
+        await asyncio.sleep(batching.window + 0.5)  # r3's window passes while r1 runs
+        gate.set()
+
+    await generate_wiki(
+        client, owner, batching, meanwhile=delete_while_r3_becomes_ready, in_flight=1
+    )
+    assert owner.started == [("generate", "r1"), ("remove", "d9"), ("generate", "r3")]
+
+
+async def test_a_run_takes_no_more_removals_than_it_has_room_for(client):
+    fake, wiki = platform(Clock()), Wiki()
+    for i in range(5):
+        await written(fake, wiki, f"d{i}", f"r{i}")
+    for i in range(5):
+        fake.delete(f"d{i}")
+    owner = Counted(fake, wiki)
+    await generate_wiki(client, owner, Batching(size=1, window=600, poll=0.1), in_flight=2)
+    assert owner.peak == 2 and sorted(owner.started) == [("remove", f"d{i}") for i in range(5)]
 
 
 class Gated(FakePlatform):
@@ -1352,8 +1407,8 @@ class KeyReplacedWiki(WikiActivities):
         self.replace = replace
 
     @activity.defn(name="take")
-    async def take(self, limit: int) -> list[Work]:
-        works = await super().take(limit)
+    async def take(self, room: int) -> list[Work]:
+        works = await super().take(room)
         if works and self.replace:
             await self.replace()
             self.replace = None
