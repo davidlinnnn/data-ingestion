@@ -26,7 +26,7 @@ from kp_admission import (
 from kp_admission import shown as kp_shown
 from kp_admission.dispatcher import dispatch_due
 from kp_admission.requests import record_outcome
-from kp_admission.shown import PLATFORM_FAILURE
+from kp_admission.shown import PLATFORM_FAILURE, STOPPED_FAILURE
 from tests.admission import test_readiness
 from tests.admission.support import PIPELINES, candidate, clock, request
 from tests.admission.test_handoff import ERROR as SKIP
@@ -831,7 +831,6 @@ async def test_a_request_an_earlier_image_deleted_settles_cancelled_with_no_rows
 
 # ---- a row the platform stopped offering (#479) -------------------------------------------------
 
-STOPPED = "Processing failed for a platform reason; the platform stopped retrying and the platform owner is alerted."  # noqa: E501
 RETRYABLE = {
     "domain": "rag.example",
     "reason": "UNREADABLE",
@@ -877,8 +876,8 @@ async def test_a_row_stopped_at_failed_fails_the_request_at_the_report(api, conn
     assert retrieval == served("retrieval")
     assert rag["state"] == "failed" and rag["taken_at"] is not None
     assert rag["error"] == {
-        "domain": "rag.example", "reason": "UNREADABLE", "message": STOPPED, "retryable": False,
-        "metadata": {}, "occurred_at": rag["error"]["occurred_at"],
+        "domain": "rag.example", "reason": "UNREADABLE", "message": STOPPED_FAILURE,
+        "retryable": False, "metadata": {}, "occurred_at": rag["error"]["occurred_at"],
     }  # fmt: skip
     # The stop's time is the database's clock (#481): a container's clock may lag this one's.
     skew = timedelta(seconds=1)

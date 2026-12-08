@@ -242,7 +242,8 @@ def _row(f: handoff.RowFacts) -> dict[str, Any]:
         if error and f.stopped:  # final: the platform offers it no more (#479)
             cause = error["metadata"].get("cause")
             error["retryable"] = False
-            error["message"] = error["message"] if cause == "source" else STOPPED_FAILURE
+            if cause != "source":
+                error["message"] = STOPPED_FAILURE
     elif f.stalled_at:
         error = _stalled(f.stalled_at)
     return {"projection": f.projection, "state": f.state, "error": error,
