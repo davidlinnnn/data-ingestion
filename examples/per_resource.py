@@ -68,7 +68,7 @@ class WikiRun:
     until_idle: bool = False  # return once nothing is owed, waiting or running
     in_flight: int = 100  # changes started and not ended, so pending activities stay below it
     max_held: int = 500  # taken Documents waiting in batches: at it, the oldest batches start early
-    rounds: int = 500  # pulls before continue-as-new, to keep the history short
+    events: int = 4000  # history events before continue-as-new (below Temporal's 4,096)
     step: float = 1800.0  # seconds an activity may run
     waiting: list[Taken] = field(default_factory=list)  # carried across continue-as-new
 
@@ -238,6 +238,13 @@ class WikiActivities:
         return [self.take, self.remove, self.generate, self.give_up]
 
 
+def continue_as_new_due(events: int) -> bool:
+    """Temporal suggests continuing as new, or the history holds `events` events: the form of
+    Temporal's own sample, both read as of the current workflow task."""
+    info = workflow.info()
+    return info.is_continue_as_new_suggested() or info.get_current_history_length() >= events
+
+
 @workflow.defn
 class GenerateWiki:
     @workflow.run
@@ -287,7 +294,7 @@ class GenerateWiki:
                     [t.work for t in queue],
                 )
 
-        for _ in range(run.rounds):
+        while not continue_as_new_due(run.events):
             await workflow.wait_condition(lambda: room() > 0)
             # take first, no more than there is room for: a removal owed starts at once
             works = await workflow.execute_activity_method(

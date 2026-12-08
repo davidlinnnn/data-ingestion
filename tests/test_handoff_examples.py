@@ -22,7 +22,7 @@ from temporalio.client import Client, WorkflowHandle
 from temporalio.converter import DefaultFailureConverter, default
 from temporalio.exceptions import ApplicationError
 from temporalio.testing import WorkflowEnvironment
-from temporalio.worker import Worker
+from temporalio.worker import Replayer, Worker
 
 import examples.per_resource
 from examples.failures import run_in_thread, without_message
@@ -66,13 +66,13 @@ async def until(condition: Callable[[], bool]) -> None:
 # One entry per Document
 
 
-async def index_documents(client: Client, activities: IndexActivities) -> WorkflowHandle:
+async def index_documents(client: Client, activities: IndexActivities, **run) -> WorkflowHandle:
     queue = uuid.uuid4().hex
     async with Worker(
         client, task_queue=queue, workflows=[IndexDocuments], activities=activities.activities()
     ):
         handle = await client.start_workflow(
-            IndexDocuments.run, IndexRun(until_idle=True), id=queue, task_queue=queue
+            IndexDocuments.run, IndexRun(until_idle=True, **run), id=queue, task_queue=queue
         )
         await asyncio.wait_for(handle.result(), LIMIT)
     return handle
@@ -928,6 +928,153 @@ async def test_a_run_holding_max_held_documents_starts_its_oldest_batches_early(
     await generate_wiki(client, owner, batching, max_held=1)
     assert sorted(owner.started) == [("generate", f"r{i}") for i in range(4)]
     assert len(wiki.pages) == 8
+
+
+# Continue-as-new: when Temporal suggests it, or at `events` history events
+
+ROUND = 100  # events of one round past `events`: a per_document round of 20, a drain of a few
+
+
+async def runs(client: Client, handle: WorkflowHandle, workflow) -> list[tuple[list, object]]:
+    """Every run of the chain from the first: its events and its replay's failure (None)."""
+    run_id, chain = handle.first_execution_run_id, []
+    while run_id:
+        history = await client.get_workflow_handle(handle.id, run_id=run_id).fetch_history()
+        replay = await Replayer(workflows=[workflow]).replay_workflow(
+            history, raise_on_replay_failure=False
+        )
+        chain.append((list(history.events), replay.replay_failure))
+        last = history.events[-1].workflow_execution_continued_as_new_event_attributes
+        run_id = last.new_execution_run_id  # empty on the run that did not continue
+    return chain
+
+
+def suggested_at(events: list) -> int | None:
+    """The first workflow task started event that suggests continuing as new."""
+    return next(
+        (
+            e.event_id
+            for e in events
+            if e.workflow_task_started_event_attributes.suggest_continue_as_new
+        ),
+        None,
+    )
+
+
+async def test_the_per_document_run_continues_as_new_at_events_and_every_run_replays(client):
+    fake, index = platform(Clock()), Index()
+    for i in range(60):
+        fake.publish(f"d{i}", "r1", "crv-1", f"d{i}".encode())
+    handle = await index_documents(client, IndexActivities(fake, index), events=60)
+    chain = await runs(client, handle, IndexDocuments)
+    assert len(chain) >= 3 and [failure for _, failure in chain] == [None] * len(chain)
+    assert all(60 <= len(events) < 60 + ROUND for events, _ in chain[:-1])
+    assert len(index.entries) == 60
+
+
+class Pulls(FakePlatform):
+    """Counts the pulls."""
+
+    def __init__(self, clock: Clock) -> None:
+        super().__init__(wait=WAIT, now=clock)
+        self.pulls = 0
+
+    async def take(self, limit: int = 1) -> list[Work]:
+        self.pulls += 1
+        return await super().take(limit)
+
+
+async def test_the_resource_run_continues_as_new_carrying_its_waiting_ones_and_every_run_replays(
+    client,
+):
+    fake, wiki = Pulls(Clock()), Wiki()
+    fake.publish("d1", "r1", "crv-1", b"d1 first")
+    fake.publish("d2", "r1", "crv-1", b"d2 first")
+
+    async def complete_the_batch_later() -> None:
+        await until(lambda: fake.pulls >= 25)  # empty pulls of ~11 events: 4 runs of 60 or more
+        fake.publish("d3", "r1", "crv-1", b"d3 first")
+
+    batching = Batching(size=3, window=600, poll=0.1)
+    handle = await generate_wiki(
+        client, WikiActivities(fake, wiki), batching, complete_the_batch_later, events=60
+    )
+    chain = await runs(client, handle, GenerateWiki)
+    assert len(chain) >= 3 and [failure for _, failure in chain] == [None] * len(chain)
+    carried = [
+        b"".join(
+            p.data for p in e.workflow_execution_continued_as_new_event_attributes.input.payloads
+        )
+        for e in (events[-1] for events, _ in chain[:-1])
+    ]
+    assert all(b'"d1"' in c and b'"d2"' in c for c in carried)
+    assert all(60 <= len(events) < 60 + ROUND for events, _ in chain[:-1])
+    assert wiki.pages[("r1", "overview")] == "d1 first\nd2 first\nd3 first"
+
+
+def closed(events: list) -> tuple[int, int]:
+    """Activities scheduled, and activities that completed, failed, timed out or were cancelled."""
+    ends = (
+        "activity_task_completed_event_attributes",
+        "activity_task_failed_event_attributes",
+        "activity_task_timed_out_event_attributes",
+        "activity_task_canceled_event_attributes",
+    )
+    scheduled = sum(e.HasField("activity_task_scheduled_event_attributes") for e in events)
+    return scheduled, sum(any(e.HasField(end) for end in ends) for e in events)
+
+
+async def test_a_resource_run_continues_only_after_its_changes_finish(client):
+    fake, wiki = platform(Clock()), Wiki()
+    for i in range(40):
+        fake.publish(f"d{i}", f"r{i}", "crv-1", f"d{i}".encode())
+    owner = Counted(fake, wiki, hold=0.3)
+    batching = Batching(size=1, window=600, poll=0.1)
+    handle = await generate_wiki(client, owner, batching, in_flight=5, events=60)
+    chain = await runs(client, handle, GenerateWiki)
+    assert len(chain) >= 3 and [failure for _, failure in chain] == [None] * len(chain)
+    for events, _ in chain[:-1]:
+        scheduled, ended = closed(events)
+        assert scheduled >= 1 and ended == scheduled  # nothing left running at the continue
+    assert len(owner.started) == 40 and len(wiki.pages) == 80
+
+
+SUGGEST = 50  # the dev server suggests continuing as new at this many events, not 4,096
+
+
+@pytest.fixture
+async def suggesting_client():
+    async with await WorkflowEnvironment.start_local(
+        dev_server_existing_path=shutil.which("temporal"),
+        dev_server_extra_args=[
+            "--dynamic-config-value",
+            f"limit.historyCount.suggestContinueAsNew={SUGGEST}",
+        ],
+    ) as env:
+        yield env.client
+
+
+@pytest.mark.parametrize("example", ["per_document", "per_resource"])
+async def test_a_run_continues_as_new_when_temporal_suggests_it_and_every_run_replays(
+    suggesting_client, example
+):
+    fake = platform(Clock())
+    for i in range(60):
+        fake.publish(f"d{i}", f"r{i}", "crv-1", f"d{i}".encode())
+    never = 1_000_000  # `events` out of reach: only Temporal's suggestion ends a run
+    if example == "per_document":
+        owner, workflow = IndexActivities(fake, Index()), IndexDocuments
+        handle = await index_documents(suggesting_client, owner, events=never)
+    else:
+        owner, workflow = WikiActivities(fake, Wiki()), GenerateWiki
+        batching = Batching(size=1, window=600, poll=0.1)
+        handle = await generate_wiki(suggesting_client, owner, batching, events=never, in_flight=5)
+    chain = await runs(suggesting_client, handle, workflow)
+    assert len(chain) >= 3 and [failure for _, failure in chain] == [None] * len(chain)
+    for events, _ in chain[:-1]:
+        at = suggested_at(events)
+        assert at is not None and SUGGEST <= at <= len(events) < at + ROUND
+    assert all(fake.status(f"d{i}", f"r{i}").state == "done" for i in range(60))
 
 
 PENDING = 10  # the dev server's pending-activities limit, lowered from Temporal's 2,000

@@ -39,7 +39,7 @@ class IndexRun:
     """The workflow's one input: workflow code reads no module state a later build could change."""
 
     until_idle: bool = False  # return once nothing is owed (a scheduled drain)
-    rounds: int = 500  # pulls before continue-as-new, to keep the history short
+    events: int = 4000  # history events before continue-as-new (below Temporal's 4,096)
     idle: float = 5.0  # seconds between pulls when nothing came
     step: float = 300.0  # seconds an activity may run
 
@@ -172,12 +172,19 @@ class IndexActivities:
         return [self.take, self.write, self.remove, self.give_up]
 
 
+def continue_as_new_due(events: int) -> bool:
+    """Temporal suggests continuing as new, or the history holds `events` events: the form of
+    Temporal's own sample, both read as of the current workflow task."""
+    info = workflow.info()
+    return info.is_continue_as_new_suggested() or info.get_current_history_length() >= events
+
+
 @workflow.defn
 class IndexDocuments:
     @workflow.run
     async def run(self, run: IndexRun) -> None:
         self.step = timedelta(seconds=run.step)
-        for _ in range(run.rounds):
+        while not continue_as_new_due(run.events):
             works = await workflow.execute_activity_method(
                 IndexActivities.take, start_to_close_timeout=self.step
             )
