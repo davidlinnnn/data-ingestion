@@ -3,12 +3,13 @@
 # own wheel (which holds kp_sdk too) do not change. Build it from the repo root with
 # `uv build --wheel sdk`; an sdist cannot be built, since it would lack ../src/kp_sdk.
 # scripts/check-sdk-wheel checks the wheel.
-# The version is stated here only: the guides point here.
+# The version is stated here only: the guides point here. It does not move before the pilot
+# release, so pip installs a rebuilt wheel over an installed one only with --force-reinstall.
 [project]
 name = "kp-sdk"
 version = "0.1.0"
 description = "Knowledge Platform SDK: projection owners' handoff, FakePlatform, Sources' client"
-requires-python = ">=3.11"
+requires-python = ">=3.12"
 dependencies = ["httpx>=0.28"]
 
 [build-system]
