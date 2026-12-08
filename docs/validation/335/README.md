@@ -12,8 +12,9 @@ replaced by stable placeholders.
 
 The scenario, in order: Source `km` registers `hr-all` and submits `hr:leave-policy` version 2
 (a PDF and a PNG, each uploaded by a real `PUT`); canonical processing reports and succeeds;
-`retrieval` serves it, `llm-wiki` reports a failure and then serves it; version 3 changes only the
-PNG, and a second batch declares the same content before the first is finalized; the first
+`retrieval` serves it, `llm-wiki` takes it (a row taken and not yet reported), reports a
+failure and then serves it; version 3 changes only the PNG, and a second batch declares the same
+content before the first is finalized; the first
 batch's request starts, the second batch's first finalize already shows its item `processing`,
 following that request (`finalize-following`); canonical processing then rejects version 3
 (`PASSWORD_REQUIRED`, cause `source`); the same content sent again is `unchanged`; a second Document is dispatched and never reports; `hr:leave-policy`
