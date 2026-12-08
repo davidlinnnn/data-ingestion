@@ -112,8 +112,9 @@ def main(argv: list[str] | None = None) -> int:
     the PEPs that may call the authz API, as a JSON object from the SHA-256 hex digest of each
     credential to its service identity. KP_CREDENTIALS registers the Source and client
     credentials (§7), as a JSON object from the SHA-256 hex digest of each credential to
-    `{"credential_id", "tenant_id", "source_id", "scopes": ["submit", "manage_relations"]}` or
-    `{"credential_id", "client_id", "delegate"}`; a Source may hold several at once. Every
+    `{"credential_id", "tenant_id", "source_id", "scopes": [...]}`, one or more of `submit`,
+    `manage_relations` and `read` (#472), or `{"credential_id", "client_id", "delegate"}`; a
+    Source may hold several at once. Every
     credential_id is distinct and every Source credential names the deployment's one tenant (Q7).
     KP_SOURCES holds each Source's settings (admission spec §2), as a JSON object from source_id
     to `{"ordering": "source_version" | "arrival", "default_resource_id": <its own key>}`; a

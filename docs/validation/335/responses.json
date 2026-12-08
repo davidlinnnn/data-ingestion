@@ -428,6 +428,24 @@
       "next_page_token": ""
     }
   },
+  "read-not-ready": {
+    "status": 404,
+    "body": {
+      "error": {
+        "code": 404,
+        "status": "NOT_FOUND",
+        "message": "The Document has no Canonical Revision yet.",
+        "details": [
+          {
+            "@type": "type.googleapis.com/google.rpc.ErrorInfo",
+            "reason": "CANONICAL_NOT_READY",
+            "domain": "admission.knowledge-platform"
+          }
+        ]
+      },
+      "trace_id": "<trace_id>"
+    }
+  },
   "delete": {
     "status": 202,
     "body": {

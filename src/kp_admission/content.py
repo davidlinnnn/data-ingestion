@@ -6,6 +6,12 @@ Each read takes one revision record, with its Document's state and its Source Re
 resolves every object key from that record, never from the caller's uid. A purged revision
 answers CONTENT_NOT_RETAINED and a deleted Document DOCUMENT_DELETED, before any storage read.
 
+The Source-facing reads under /v1/ (#472) first find the Source's own Document, by `document_id`
+or `document_uid`, and ask the Authorizer whether the Source may read its Resource; then they read
+its current revision, or the exact one they name, through these reads. Each decision is logged once
+with its `decision_id`, `outcome` and a deny's `reason`; a deny is answered as a Document that does
+not exist.
+
 Beside them, a Document's catalog fields and Source Metadata as they are now (#443): one database
 read, no storage, counted only by the API's `kp_api_calls_total`.
 
@@ -30,6 +36,8 @@ from prometheus_client import Counter
 from psycopg.rows import dict_row
 from psycopg_pool import AsyncConnectionPool
 
+from kp_admission import status
+from kp_admission.authz import Authorizer, Ref
 from kp_admission.batches import storable
 from kp_admission.errors import Refused
 from kp_admission.storage import ObjectMissing, ObjectStore, StorageUnavailable, item_key
@@ -130,6 +138,52 @@ async def read_artifact(
     )
 
 
+async def readable(
+    pool: AsyncConnectionPool[Any],
+    authorizer: Authorizer,
+    tenant_id: str,
+    source_id: str,
+    trace_id: str,
+    *,
+    document_id: str | None = None,
+    document_uid: str | None = None,
+) -> dict[str, Any]:
+    """The Source's own Document a Source-facing read names (#472, §5.9), as status.generation
+    finds it, once `authorizer` allows the Source to read the Document's Resource. No such
+    Document, another Source's and a deny are alike DOCUMENT_NOT_FOUND; no decision is
+    AUTHZ_UNAVAILABLE."""
+    async with pool.connection() as conn:
+        found = await status.generation(
+            conn, tenant_id, source_id, document_id=document_id, document_uid=document_uid
+        )
+    if found is None:
+        raise _NO_DOCUMENT
+    subject = Ref(type="source", id=source_id)
+    decision = await authorizer.check(subject, "read", found["resource_id"], trace_id=trace_id)
+    if decision.outcome == "unavailable":
+        raise Refused(503, "UNAVAILABLE", "AUTHZ_UNAVAILABLE", "No decision could be made.")
+    # The provider keeps no record, so the PEP does (authorization guide §5 rule 10); a deny's
+    # reason is for operators only (rule 7).
+    correlation = {"document_uid": found["document_uid"], "decision_id": decision.decision_id,
+                   "outcome": decision.outcome, "reason": decision.reason}  # fmt: skip
+    log.info("canonical read decision", extra={"correlation": correlation})
+    if decision.outcome == "deny":
+        raise _NO_DOCUMENT
+    return found
+
+
+def current(document: dict[str, Any]) -> str:
+    """The canonical_revision_id of the Document's current Canonical Revision (§3):
+    DOCUMENT_DELETED once a deletion is recorded, CANONICAL_NOT_READY while it has none."""
+    if document["deleted_at"] is not None:
+        raise _DELETED
+    if (crv := document["current_canonical_revision_id"]) is None:
+        raise Refused(
+            404, "NOT_FOUND", "CANONICAL_NOT_READY", "The Document has no Canonical Revision yet."
+        )
+    return crv
+
+
 async def read_document(pool: AsyncConnectionPool[Any], document_uid: str) -> dict[str, Any]:
     """The Document's current `title`, `source_url` and `metadata` (§6.5), each None when the
     Source sent none (#443)."""
@@ -143,7 +197,7 @@ async def read_document(pool: AsyncConnectionPool[Any], document_uid: str) -> di
             )
             row = await cursor.fetchone()
     if row is None:
-        raise Refused(404, "NOT_FOUND", "DOCUMENT_NOT_FOUND", "No such Document.")
+        raise _NO_DOCUMENT
     if row.pop("deleted_at") is not None:
         raise _DELETED
     return row
@@ -216,6 +270,7 @@ _MISSING = Refused(
     retry_after=MISSING_RETRY_S,
 )
 _DELETED = Refused(410, "FAILED_PRECONDITION", "DOCUMENT_DELETED", "The Document is deleted.")
+_NO_DOCUMENT = Refused(404, "NOT_FOUND", "DOCUMENT_NOT_FOUND", "No such Document.")
 _NO_ARTIFACT = Refused(
     404, "NOT_FOUND", "ARTIFACT_NOT_FOUND", "The revision's manifest lists no such artifact."
 )
