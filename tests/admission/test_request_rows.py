@@ -3,12 +3,13 @@
 the raises leave. Each test passes its own `now`, starting at the real time, as the handoff
 tests do."""
 
+from dataclasses import replace
 from datetime import UTC, datetime
 from typing import Literal
 
 import pytest
 
-from kp_admission import handoff, handoff_declare
+from kp_admission import handoff, handoff_declare, knowledge_profile
 from kp_admission.registration import ErrorBlock, Pipeline, Progress
 from tests.admission.support import RETRIEVAL, WIKI, newer
 from tests.admission.test_handoff import ERROR, LATER, TAKEN, WAIT, accept, document, seconds
@@ -101,7 +102,8 @@ async def test_a_skip_carries_its_error_and_time_and_belongs_to_one_target(conn)
 async def test_a_redo_and_a_reset_change_no_row_and_a_failed_after_a_redo_keeps_the_skip(conn):
     """Rows read revisions, not `seq` (C6), and the last acknowledgement whatever its generation
     (G1): a served row stays served and a skipped one skipped, with the skip's own error, after a
-    Redo's offer fails and after a Reset."""
+    Redo's offer fails and after a Reset. Only the time of the Redo's take shows on the row that
+    is not served, and the Reset leaves it."""
     uid, srv = await document(conn, "retrieval", "wiki")
     await accept(conn, uid, srv)
     now = datetime.now(UTC)
@@ -115,11 +117,12 @@ async def test_a_redo_and_a_reset_change_no_row_and_a_failed_after_a_redo_keeps_
     redo = await take(conn, now + seconds(1), WIKI)
     assert redo.kind == "redo"
     await report(conn, now + seconds(1), redo, "failed", WIKI)
-    assert await rows(conn, uid, srv, now + seconds(1)) == before
+    after = await rows(conn, uid, srv, now + seconds(1))
+    assert after == before | {"wiki": replace(before["wiki"], offered_at=now + seconds(1))}
 
     for projection in ("retrieval", "wiki"):
         await handoff_declare.reset(conn, projection, 1, now + seconds(2))
-    assert await rows(conn, uid, srv, now + seconds(2)) == before
+    assert await rows(conn, uid, srv, now + seconds(2)) == after
     assert before["wiki"].error is not None and before["wiki"].error["reason"] == "TOO_LONG"
 
 
@@ -134,7 +137,8 @@ async def test_a_failed_report_fails_the_row_across_a_reset_until_the_next_repor
     assert (failed.state, failed.reported_at) == ("failed", now)
     assert failed.error is not None and failed.error["reason"] == "STEP_FAILED"
 
-    await take(conn, now + seconds(60))  # the next offer, open
+    await take(conn, now + seconds(60))  # the next offer, open: only its time shows
+    failed = replace(failed, offered_at=now + seconds(60))
     assert (await rows(conn, uid, srv, now + seconds(60)))["retrieval"] == failed
     await handoff_declare.reset(conn, "retrieval", 1, now + seconds(61))
     assert (await rows(conn, uid, srv, now + seconds(61)))["retrieval"] == failed
@@ -210,6 +214,104 @@ async def test_details_are_the_last_working_of_the_target_and_null_once_served(c
     assert (await rows(conn, uid, second, later))["retrieval"].details == shown
     await done(conn, later, offer)
     assert (await rows(conn, uid, second, later))["retrieval"].details is None
+
+
+async def test_a_take_shows_its_time_on_a_waiting_row_and_never_taken_shows_none(conn):
+    """The row's offered_at is when the projection last took the Document; a projection that
+    never took it has none. Taking changes nothing else on the row."""
+    uid, srv = await document(conn, "retrieval", "wiki")
+    await accept(conn, uid, srv)
+    now = datetime.now(UTC)
+    before = await rows(conn, uid, srv, now)
+    await take(conn, now)
+
+    after = await rows(conn, uid, srv, now)
+    assert before["retrieval"].offered_at is None
+    assert after["wiki"].offered_at is None
+    taken = after["retrieval"]
+    assert (taken.state, taken.error, taken.stalled_at, taken.details) == (
+        "waiting", None, None, None
+    )  # fmt: skip
+    assert taken.offered_at == now
+
+
+async def test_a_take_counts_for_its_target_revision_and_the_earlier_requests(conn):
+    """A take of R's revision shows on R's row and on an earlier request's, never on a later
+    request's: the later one shows none until its own revision is taken. A raise leaves the
+    earlier take's time on R's row."""
+    uid, first = await document(conn)
+    await accept(conn, uid, first)
+    now = datetime.now(UTC)
+    await done(conn, now, await take(conn, now))
+    second = await newer(conn, uid)
+    await accept(conn, uid, second)
+    third = await newer(conn, uid, version="3")
+    later = datetime.now(UTC) + LATER
+
+    assert (await rows(conn, uid, second, later))["retrieval"].offered_at is None
+    await report(conn, later, await take(conn, later), "failed")
+    assert (await rows(conn, uid, first, later))["retrieval"].offered_at is None  # served
+    assert (await rows(conn, uid, second, later))["retrieval"].offered_at == later
+    await accept(conn, uid, third)
+    assert (await rows(conn, uid, second, later))["retrieval"].offered_at == later
+    assert (await rows(conn, uid, third, later))["retrieval"].offered_at is None
+
+    last = later + LATER
+    await take(conn, last)
+    assert (await rows(conn, uid, second, last))["retrieval"].offered_at == last
+    assert (await rows(conn, uid, third, last))["retrieval"].offered_at == last
+
+
+async def test_a_silent_offer_taken_again_shows_the_second_take_and_the_stall_until_working(conn):
+    """A take does not clear a stall: the row shows the second take beside PROGRESS_STALLED until
+    a "still working" clears it, and `details` are the projection's own as before. A Reset keeps
+    the time until the next take."""
+    uid, srv = await document(conn)
+    await accept(conn, uid, srv)
+    now = datetime.now(UTC)
+    await take(conn, now)
+    due = now + WAIT
+    stalled = (await rows(conn, uid, srv, due))["retrieval"]
+    assert (stalled.state, stalled.stalled_at, stalled.offered_at) == ("waiting", due, now)
+
+    again = await take(conn, now + LATER)
+    row = (await rows(conn, uid, srv, now + LATER))["retrieval"]
+    assert (row.state, row.stalled_at, row.offered_at) == ("waiting", due, now + LATER)
+    await working(conn, now + LATER, again)
+    row = (await rows(conn, uid, srv, now + LATER))["retrieval"]
+    assert (row.stalled_at, row.offered_at) == (None, now + LATER)
+    assert row.details == {"stage": "embed", "progress": PROGRESS.model_dump()}
+
+    await handoff_declare.reset(conn, "retrieval", 1, now + LATER + seconds(1))
+    reset = (await rows(conn, uid, srv, now + LATER + seconds(1)))["retrieval"]
+    assert reset.offered_at == now + LATER
+    await take(conn, now + LATER + seconds(2))
+    taken = (await rows(conn, uid, srv, now + LATER + seconds(2)))["retrieval"]
+    assert taken.offered_at == now + LATER + seconds(2)
+
+
+async def test_a_served_row_and_a_removal_take_show_no_offer_time(conn):
+    """A served row shows no take, as it shows no details. A removal is no take of a revision:
+    after a profile drops the projection, its removal's take shows nothing for R."""
+    uid, srv = await document(conn, "retrieval", "wiki")
+    await accept(conn, uid, srv)
+    now = datetime.now(UTC)
+    await done(conn, now, await take(conn, now))
+    held = await take(conn, now, WIKI)
+    [answer] = await handoff.confirm(conn, WIKI, [held.token], now)
+    assert answer.answer == "write"  # held: a profile drop owes its removal
+    found = await rows(conn, uid, srv, now)
+    assert (found["retrieval"].state, found["retrieval"].offered_at) == ("served", None)
+    assert found["wiki"].offered_at == now
+
+    await knowledge_profile.set_profile(
+        conn, tenant_id="t1", source_id="s1", projections=["retrieval"]
+    )
+    assert (await handoff_declare.run(conn, handoff_declare.Declarations(), now)).ok
+    later = now + LATER
+    removal = await take(conn, later, WIKI)
+    assert removal.action == "remove"
+    assert (await rows(conn, uid, srv, later))["wiki"].offered_at is None
 
 
 async def test_a_record_of_an_earlier_generation_shows_what_it_showed(conn):

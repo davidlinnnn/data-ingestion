@@ -125,7 +125,7 @@ _SAVED = (
     "next_offer_at", "offers_made", "offer_no", "offer_state", "offered_at", "offer_due",
     "failures", "last_end", "last_end_canonical_revision_id", "last_error", "stalled_at", "stage",
     "progress", "profile_mark", "redo_mark", "redo_seq", "last_end_at", "acknowledged_at",
-    "acknowledged_error",
+    "acknowledged_error", "offered_canonical_revision_id",
 )  # fmt: skip
 # Every read names its columns: a statement psycopg has prepared (after five runs) that reads
 # `*` fails once per connection when a migration adds a column (#433).
@@ -570,6 +570,7 @@ async def take(conn: AsyncConnection, pipeline: Pipeline, limit: int, now: datet
                 removal = r["target_canonical_revision_id"] is None
                 r["offers_made"] += 1
                 r.update(offer_no=r["offers_made"], offer_state="offered", offered_at=now)
+                r["offered_canonical_revision_id"] = r["target_canonical_revision_id"]
                 r.update(offer_due=now + _wait(pipeline, removal), stage=None, progress=None)
                 _next_offer(r, r["offer_due"], r["failures"] + 1)
                 offered.append(r)
@@ -922,6 +923,7 @@ class RowFacts:
     reported_at: datetime | None  # when the platform took that report
     stalled_at: datetime | None  # a waiting row's: the due time its silent offer passed
     details: dict[str, Any] | None  # the last "still working" of a target of R or later
+    offered_at: datetime | None = None  # the last take, when it was of a target of R or later
 
 
 async def rows(
@@ -965,7 +967,8 @@ async def rows(
         r[column]
         for r in found.values()
         for column in ("served_canonical_revision_id", "acknowledged_canonical_revision_id",
-                       "last_end_canonical_revision_id", "target_canonical_revision_id")
+                       "last_end_canonical_revision_id", "target_canonical_revision_id",
+                       "offered_canonical_revision_id")
     }  # fmt: skip
     cursor = await conn.execute(
         "SELECT c.canonical_revision_id, s.sequence FROM canonical_revision c"
@@ -1002,6 +1005,7 @@ def _row(projection: str, r: Record | None, sequences: dict[str, int], at_least:
         if working and reaches(r["target_canonical_revision_id"])
         else None
     )
+    offered = r["offered_at"] if reaches(r["offered_canonical_revision_id"]) else None
     acknowledged = r["acknowledged_canonical_revision_id"]
     if (
         r["acknowledged_outcome"] == "skipped"
@@ -1009,7 +1013,8 @@ def _row(projection: str, r: Record | None, sequences: dict[str, int], at_least:
         and reaches(acknowledged)
     ):
         error, at = r["acknowledged_error"], r["acknowledged_at"]
-        return RowFacts(projection, "skipped", error, at, None, details)
+        return RowFacts(projection, "skipped", error, at, None, details, offered)
     if r["last_end"] == "failed" and reaches(r["last_end_canonical_revision_id"]):
-        return RowFacts(projection, "failed", r["last_error"], r["last_end_at"], None, details)
-    return RowFacts(projection, "waiting", None, None, r["stalled_at"], details)
+        error, at = r["last_error"], r["last_end_at"]
+        return RowFacts(projection, "failed", error, at, None, details, offered)
+    return RowFacts(projection, "waiting", None, None, r["stalled_at"], details, offered)
