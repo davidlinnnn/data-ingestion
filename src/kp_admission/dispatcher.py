@@ -117,17 +117,25 @@ UPDATE outbox SET attempts = attempts + 1,
 WHERE request_id = %s
 """
 
+# A failed start moves available_at, so each row cycles through the backoff in an outage and
+# the wait counts from the request's creation instead.
+# shortcut: a redispatched request counts from when the reconciler put it back, which a failed
+# start also moves; keep a due-since time on the row if an outage after a redispatch must show.
 _BACKLOG = f"""
 WITH {_IN_FLIGHT}
-SELECT count(*), coalesce(extract(epoch FROM now() - min(available_at)), 0),
+SELECT count(*),
+       coalesce(extract(epoch FROM now() - min(CASE WHEN o.redispatch_reason IS NULL
+                                               THEN r.created_at ELSE o.available_at END)), 0),
        (SELECT coalesce(sum(n), 0) FROM in_flight)
-FROM outbox WHERE dispatched_at IS NULL AND available_at <= now()
+FROM outbox o JOIN request r ON r.request_id = o.request_id
+WHERE o.dispatched_at IS NULL
 """
 
 log = logging.getLogger(__name__)
 
 # Temporal's client metrics count RPCs, not these: a start that finds its run already started
 # is a dispatch here, and the two ends start nothing.
+OUTCOMES = ("dispatched", "start_failed", "document_deleted", "version_withdrawn")
 DISPATCHES = Counter(
     "kp_admission_dispatches",
     "Due requests this dispatcher took, by outcome: dispatched (its workflow started, or was"
@@ -135,8 +143,6 @@ DISPATCHES = Counter(
     " version_withdrawn (it ended without a start)",
     ["outcome"],
 )
-for _outcome in ("dispatched", "start_failed", "document_deleted", "version_withdrawn"):
-    DISPATCHES.labels(_outcome)  # each series exists from the start, at 0
 
 
 async def dispatch_due(
@@ -196,9 +202,9 @@ async def dispatch_due(
 
 
 async def observe(conn: AsyncConnection) -> None:
-    """Sets the dispatch gauges (kp_admission.gauges) from the database, so every api pod reports
-    the same values: the requests due and not dispatched, how long the oldest of them has been
-    due, and the requests the global in-flight budget counts."""
+    """Sets the dispatch gauges (kp_admission.gauges) from the database: the requests not
+    dispatched, how long the oldest of them has waited, and the requests the global in-flight
+    budget counts."""
     awaiting, oldest, in_flight = await (await conn.execute(_BACKLOG)).fetchone()  # type: ignore[misc]
     gauges.GAUGES["kp_admission_requests_awaiting_dispatch"].set(awaiting)
     gauges.GAUGES["kp_admission_requests_awaiting_dispatch_oldest_seconds"].set(oldest)

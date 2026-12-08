@@ -42,6 +42,8 @@ _NO_ATTEMPT = """
 UPDATE request SET attempt_id = NULL, last_report = NULL, reported_at = NULL WHERE request_id = %s
 """
 
+OUTCOMES = ("running", "recorded", "redispatched", "withdrawn")
+
 log = logging.getLogger(__name__)
 
 
@@ -94,12 +96,11 @@ async def reconcile(conn: AsyncConnection, client: Client) -> Counter[str]:
         # An outcome that status reports (#97) recorded meanwhile stays.
         await record_outcome(conn, request_id, state, error, described.close_time, candidate)
         actions["recorded"] += 1
-    outcomes = ("running", "recorded", "redispatched", "withdrawn")
     await gauges.record(
         conn,
         "reconcile",
         {
-            "kp_admission_reconciled_requests": {o: float(actions[o]) for o in outcomes},
+            "kp_admission_reconciled_requests": {o: float(actions[o]) for o in OUTCOMES},
             "kp_admission_reconcile_duration_seconds": {"": time.monotonic() - began},
         },
     )

@@ -344,16 +344,16 @@ async def test_the_api_measures_requests_awaiting_dispatch_and_in_flight(conn, t
     ids = [(await request(conn, *await revision(conn)))[0] for _ in range(4)]
     assert await dispatch_due(conn, temporal_start(temporal, queue), in_flight=1) == 1
     await conn.execute(
-        "UPDATE outbox SET available_at = now() - interval '90 seconds' WHERE request_id = %s",
-        (ids[1],),
+        "UPDATE request SET created_at = now() - interval '90 seconds' WHERE request_id = %s",
+        (ids[3],),
     )
-    await conn.execute(  # backing off after a failed start: not due yet
+    await conn.execute(  # its failed starts moved its due time: it still waits since creation
         "UPDATE outbox SET available_at = now() + interval '1 minute' WHERE request_id = %s",
         (ids[3],),
     )
 
     await observe(conn)
 
-    assert value("kp_admission_requests_awaiting_dispatch") == 2
+    assert value("kp_admission_requests_awaiting_dispatch") == 3
     assert 90 <= value("kp_admission_requests_awaiting_dispatch_oldest_seconds") < 120  # type: ignore[operator]
     assert value("kp_admission_requests_in_flight") == 1

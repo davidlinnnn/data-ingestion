@@ -423,6 +423,7 @@ async def test_the_adoption_commands_and_the_expiry_run_print_their_outcome(dsn,
         "INSERT INTO batch (batch_id, tenant_id, source_id, state, expires_at)"
         " VALUES ('bat_1', 't1', 'km', 'open', now() - interval '1 minute')"
     )
+    began = datetime.now(UTC).timestamp()
     assert run("expire") == (
         0,
         {"expired": 1, "cleaned": 0, "left": 0},
@@ -433,8 +434,10 @@ async def test_the_adoption_commands_and_the_expiry_run_print_their_outcome(dsn,
         o: REGISTRY.get_sample_value("kp_admission_expired_batches", {"outcome": o})
         for o in outcomes
     } == {"expired": 1, "cleaned": 0, "left": 0}
-    last_run = {"job": "expire"}
-    assert REGISTRY.get_sample_value("kp_admission_job_last_run_timestamp_seconds", last_run)
+    last_run = REGISTRY.get_sample_value(
+        "kp_admission_job_last_run_timestamp_seconds", {"job": "expire"}
+    )
+    assert began - 1 <= last_run <= datetime.now(UTC).timestamp() + 1  # type: ignore[operator]
 
 
 @pytest.mark.docker

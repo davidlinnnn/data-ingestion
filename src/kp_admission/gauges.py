@@ -75,13 +75,14 @@ _SPECS = (
     # Measured by the api from the database (dispatcher.observe), not written by a job.
     (
         "kp_admission_requests_awaiting_dispatch",
-        "process requests due and not dispatched, those the in-flight budgets hold back included",
+        "process requests not dispatched, those the in-flight budgets hold back and those waiting"
+        " out a failed start's backoff included",
         (),
     ),
     (
         "kp_admission_requests_awaiting_dispatch_oldest_seconds",
-        "how long the oldest request awaiting dispatch has been due; a failed start makes it due"
-        " again after its backoff; 0 when none awaits",
+        "how long the oldest request awaiting dispatch has waited, since its creation, or since"
+        " the reconciler put it back; 0 when none awaits",
         (),
     ),
     (

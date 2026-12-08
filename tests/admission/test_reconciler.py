@@ -1,6 +1,7 @@
 """The reconciler on Testcontainers PostgreSQL and Temporal (#95, admission spec §9)."""
 
 import asyncio
+import time
 from collections import Counter
 
 import pytest
@@ -66,6 +67,7 @@ async def test_the_reconciler_records_ended_workflows_and_leaves_running_ones(co
             await temporal.get_workflow_handle(ids[name]).result()
     await temporal.get_workflow_handle(ids["terminated"]).terminate()
 
+    began = time.time()
     assert await reconcile(conn, temporal) == Counter(recorded=4, running=1)
 
     await gauges.observe(conn)  # the api's measure of this run
@@ -78,7 +80,8 @@ async def test_the_reconciler_records_ended_workflows_and_leaves_running_ones(co
         "running": 1, "recorded": 4, "redispatched": 0, "withdrawn": 0,
     }  # fmt: skip
     assert 0 < value("kp_admission_reconcile_duration_seconds") < 60  # type: ignore[operator]
-    assert value("kp_admission_job_last_run_timestamp_seconds", job="reconcile")
+    last_run = value("kp_admission_job_last_run_timestamp_seconds", job="reconcile")
+    assert began - 1 <= last_run <= time.time() + 1  # type: ignore[operator]
 
     cursor = await conn.execute(
         "SELECT request_id, state, terminal_at IS NOT NULL, error, outcome"

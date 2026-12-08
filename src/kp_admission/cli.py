@@ -153,9 +153,8 @@ def main(argv: list[str] | None = None) -> int:
     an hour before are deleted and its incomplete uploads aborted (§6.2,
     kp_admission.uploads.clean). It prints how many batches it expired, cleaned and left to the
     next run because storage failed, as JSON, records them for the api's gauges, and fails
-    (exit 1) when it left any. It takes the
-    custody bucket's settings as the api does; its credentials need s3:DeleteObject,
-    s3:AbortMultipartUpload and s3:ListBucketMultipartUploads.
+    (exit 1) when it left any. It takes the custody bucket's settings as the api does; its
+    credentials need s3:DeleteObject, s3:AbortMultipartUpload and s3:ListBucketMultipartUploads.
 
     `kp-admission apply-adoption --tenant T`: one run of declarative adoption (#261, §3), the
     CronJob that applies the deployment values' `adoption` mapping, given as JSON in
@@ -321,6 +320,8 @@ def main(argv: list[str] | None = None) -> int:
     if args.role == "expire":
         return asyncio.run(run_expiry(dsn)) if _storage_set() else 2
     if args.role == "dispatcher":
+        for outcome in dispatcher.OUTCOMES:  # in this role only: the api serves none of them
+            dispatcher.DISPATCHES.labels(outcome)
         if args.metrics_port is not None:
             prometheus_client.start_http_server(args.metrics_port)
         return asyncio.run(run_dispatcher(dsn))
