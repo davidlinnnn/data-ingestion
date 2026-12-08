@@ -391,6 +391,71 @@ async def test_a_reset_before_the_judgment_adds_a_row_that_stays_after_the_ack(a
     )
 
 
+SKEW = timedelta(seconds=1)  # the api pod's clock against the database's (#481)
+
+
+def skewed(monkeypatch, by: timedelta) -> None:
+    """The reports route's clock `by` ahead of the database's (behind when negative)."""
+    report = handoff.report
+
+    async def shifted(conn, pipeline, items, now):
+        return await report(conn, pipeline, items, now + by)
+
+    monkeypatch.setattr(handoff, "report", shifted)
+
+
+async def dropped(api, conn) -> str:
+    """A Document of s1 that retrieval and wiki wrote, then wiki dropped from the profile and
+    offered the removal by the profile walk: its uid."""
+    await profile(conn, "retrieval", "wiki")
+    uid, srv = await document(conn)
+    await accept(conn, uid, srv)
+    for projection in ("retrieval", "wiki"):
+        await worked(api, projection)
+    await profile(conn, "retrieval")
+    await declare(conn)
+    return uid
+
+
+async def test_a_removal_reported_before_the_deletion_gets_no_row_whatever_the_api_clock(
+    api, conn, monkeypatch
+):
+    """§5.5 (#481): wiki acknowledged its removal before the deletion, so it held nothing then
+    or later: no row, until and at the judgment, with the reports route's clock ahead."""
+    await dropped(api, conn)
+    skewed(monkeypatch, SKEW)
+    assert [o["action"] for o in await worked(api, "wiki")] == ["remove"]
+    request_id = (await delete(api))["request_id"]
+    deleting = await shown_request(api, request_id)
+    await worked(api, "retrieval")
+    assert await enforce(conn) == {"enforced": 1}
+
+    assert rows(deleting) == [("retrieval", "waiting")]
+    assert rows(await shown_request(api, request_id)) == [("retrieval", "removed")]
+
+
+async def test_a_removal_reported_after_the_deletion_stays_removed_whatever_the_api_clock(
+    api, conn, monkeypatch
+):
+    """§5.5 (#481): wiki's record became possibly held after the deletion (a Reset); its removal,
+    acknowledged after the deletion, keeps its row `removed`, with the reports route's clock
+    behind, until and at the judgment."""
+    await dropped(api, conn)
+    await worked(api, "wiki")
+    request_id = (await delete(api))["request_id"]
+    async with api("wiki") as http:
+        assert (await http.post("/handoff/v1/resets", json={"number": 1})).status_code == 200
+    skewed(monkeypatch, -SKEW)
+    for projection in ("retrieval", "wiki"):
+        await worked(api, projection)
+    acknowledged_again = await shown_request(api, request_id)
+    assert await enforce(conn) == {"enforced": 1}
+    judged = await shown_request(api, request_id)
+
+    assert rows(acknowledged_again) == [("retrieval", "removed"), ("wiki", "removed")]
+    assert rows(judged) == [("retrieval", "removed"), ("wiki", "removed")]
+
+
 async def test_one_record_still_held_keeps_its_projections_row_waiting(api, conn):
     """§5.5: a row is `waiting` while ANY record of the projection for the Document is possibly
     held. Written in hr-all, moved to hr-mgr and written there, the Document has two records of

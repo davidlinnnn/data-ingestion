@@ -22,6 +22,11 @@ FAILED = ErrorBlock(
 PROGRESS = Progress(done=2, total=5, unit="stages")
 
 
+async def database_clock(conn) -> datetime:
+    [(at,)] = await (await conn.execute("SELECT clock_timestamp()")).fetchall()
+    return at
+
+
 async def rows(conn, uid: str, srv: str, now: datetime) -> dict[str, handoff.RowFacts]:
     [found] = await handoff.rows(conn, [(uid, srv, ["retrieval", "wiki"])], now)
     return {r.projection: r for r in found}
@@ -86,10 +91,14 @@ async def test_a_skip_carries_its_error_and_time_and_belongs_to_one_target(conn)
     uid, first = await document(conn, "retrieval", "wiki")
     await accept(conn, uid, first)
     now = datetime.now(UTC)
-    await report(conn, now, await take(conn, now), "skipped")
+    taken = await take(conn, now)
+    before = await database_clock(conn)
+    await report(conn, now, taken, "skipped")
+    after = await database_clock(conn)
 
     skipped = (await rows(conn, uid, first, now))["retrieval"]
-    assert (skipped.state, skipped.reported_at) == ("skipped", now)
+    assert skipped.state == "skipped"
+    assert skipped.reported_at and before <= skipped.reported_at <= after  # the database's (#481)
     assert skipped.error is not None and skipped.error["reason"] == "TOO_LONG"
 
     second = await newer(conn, uid)

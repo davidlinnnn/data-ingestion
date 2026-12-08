@@ -748,7 +748,9 @@ async def report(
     the next offer off by the retry interval. A refused or ignored item changes nothing. Also
     returns the Documents whose readiness the caller recomputes after the commit (§7.4
     Readiness changes): those of each `done` or `skipped` taken or ignored (a skip settles a
-    request, §5.5)."""
+    request, §5.5). An acknowledgement's time is the database's clock read once the records are
+    locked, not `now`: a deletion reads its time the same way, so the two order as their
+    transactions do (§5.5, #481)."""
     projection = pipeline.track
     tokens = await _tokens(conn, projection, [i.token for i in items])
     results: list[Result] = []
@@ -756,9 +758,13 @@ async def report(
     logged = []
     async with conn.transaction():
         current, records, before, expired = await _lock(conn, projection, tokens, now)
+        # shortcut: ordered while the database's clock does not step back between two
+        # transactions that contend for the record, with one primary; order without a time
+        # (each record's state at the deletion) when admission moves off PostgreSQL (#239).
+        [(acknowledged_at,)] = await (await conn.execute("SELECT clock_timestamp()")).fetchall()
         for item, t in zip(items, tokens, strict=True):
             r = records.get(t.record_id)
-            result = _report(r, t, item, current, now)
+            result = _report(r, t, item, current, now, acknowledged_at)
             results.append(result)
             # An ignored `done` is also a resend whose first answer was lost (§7.4).
             if r is not None and item.outcome != "failed" and result.result != "refused":
@@ -774,7 +780,12 @@ async def report(
 
 
 def _report(
-    r: Record | None, t: _Token, item: ReportItem, current: Record, now: datetime
+    r: Record | None,
+    t: _Token,
+    item: ReportItem,
+    current: Record,
+    now: datetime,
+    acknowledged_at: datetime,
 ) -> Result:
     generation = current["generation"]
     if r is None or t.generation != generation:
@@ -806,7 +817,7 @@ def _report(
         acknowledged_generation=generation, acknowledged_seq=t.seq,
         acknowledged_outcome=item.outcome, acknowledged_action=t.action,
         acknowledged_canonical_revision_id=t.canonical_revision_id, reset_unacked=False,
-        stalled_at=None, acknowledged_at=now, acknowledged_error=error,
+        stalled_at=None, acknowledged_at=acknowledged_at, acknowledged_error=error,
     )  # fmt: skip
     if t.seq == r["seq"]:  # settled: no offer stays open on it
         r["failures"] = 0
