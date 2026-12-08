@@ -211,8 +211,9 @@ tables was read twice from near-identical crops.
 - 3 pairs are cell-for-cell identical: P09-T07, P04-T02 and P01-T03.
 - P09-T06 differs in 3 cells, none in digits.
 - P01-T06 differs in 8 cells, none in digits.
-- P04-T01 differs in 4 cells, all 4 in digits, and both readings carry digit errors. #82's
-  judges found 4/84 on one reading; B's evaluator found 2/84 on the other (G1-T02).
+- P04-T01 differs in 4 cells, all 4 in digits, and both readings carry digit errors. This run's
+  judges (#82's criteria) found 4/84 on one reading; B's evaluator found 2/84 on the other
+  (G1-T02).
 - So the altered digits vary from one request to the next. Even on the identical pairs, d3's
   p differs by 0.016–0.048, from the crop and caption alone.
 
