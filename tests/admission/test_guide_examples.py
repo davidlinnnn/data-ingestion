@@ -29,6 +29,7 @@ SHOWN = {
     "declare": 201, "finalize": 202, "request-row-failed": 200, "record": 200, "status": 200,
     "list": 200, "delete": 202, "status-deleting": 200, "status-deleted": 200,
     "delete-request-stalled": 200, "batch-expired": 409, "all-rejected": 422,
+    "invalid-item": 422,
 }  # fmt: skip
 
 

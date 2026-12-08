@@ -467,7 +467,7 @@ curl -X POST https://kp.example/v1/batches \
 | `declared` | 等上傳與 finalize | 上傳 `uploads[]` 的檔案，再 finalize。`uploads[]` 可能是空的（只拿掉了附件，留下的檔案都和上一版相同）：不用上傳，但仍然要 finalize |
 | `unchanged` | 內容和最新版相同；`title`、`source_url`、`metadata` 已更新，`source_version` 較大時記下新的版本。平台不會再處理一次。帶 `request_id`：那一版最新的 request（不算平台的重做；沒有這種 request 時不出現） | 不用上傳也不用 finalize。它不代表那一版處理成功：上一版是被拒的版本時，再送同樣的內容仍然是 `unchanged`。那一版的結果用 `request_id` 查（沒有 `request_id` 時看文件的狀態），或看文件狀態（`GET /v1/documents/{document_id}/status`）的 `latest` 與清單的 `needs_source_action` |
 | `queued` | 同樣的內容已經有 request 在處理，或上一次是平台這一側失敗、現在重新排入；帶 `request_id` | 不用上傳也不用 finalize；用 `request_id` 查結果 |
-| `rejected` | 被拒，帶 `error`（`reason` 與 `message`） | 修正後重新宣告 |
+| `rejected` | 被拒，帶 `error`：原因與出錯的欄位見第 5.3 節 | 修正後重新宣告 |
 
 兩種情況不用上傳，也不用 finalize：
 
@@ -779,13 +779,13 @@ curl -X DELETE https://kp.example/v1/documents/hr:leave-policy -H "Authorization
 | `429 RATE_LIMITED`、`503 ADMISSION_PAUSED`、`503 AUTHZ_UNAVAILABLE`、`503 UNAVAILABLE` | 超過配額、平台暫停受理（只擋宣告）、授權服務或資料庫、storage 暫時不可用 | 依 `Retry-After`（秒）重試。重試宣告時沿用同一個 `Idempotency-Key`。要重試幾次契約沒有規定 |
 | 連線錯誤、逾時 | 傳輸中斷 | 重送整個 `PUT`；finalize 可重複呼叫 |
 
-上表是整個 request 的結果。宣告與 finalize 另外對每個 item 給結果：被拒的 item 在回應裡帶 `error`（`reason` 與 `message`），其他 item 不受影響。全部的原因在下表。規則的條文在規格 §6；和 Resource 有關的處理方式在授權指南 §3.2。
+上表是整個 request 的結果。宣告與 finalize 另外對每個 item 給結果：被拒的 item 在回應裡帶 `error`（`reason` 與 `message`；`INVALID_ARGUMENT` 另帶 `metadata`），其他 item 不受影響。全部的原因在下表。規則的條文在規格 §6；和 Resource 有關的處理方式在授權指南 §3.2。
 
 item 被拒的原因（`error.reason`）。「階段」是它出現在宣告還是 finalize 的回應：
 
 | `reason` | 階段 | 意思 | 處理 |
 |---|---|---|---|
-| `INVALID_ARGUMENT` | 兩者 | item 的欄位不合規則：`document_id` 的字元或長度、同一個 request 裡重複的 `document_id`、不是恰好一個 `main` 檔、`path` 重複或含 `..`、`sha256` 不是 64 個十六進位字元、`resources` 不是恰好一個、`source_version` 的格式、`metadata` 的 key、層數、數字（整數範圍、有限值）或大小、`title` 超過 1024 個字元或 `source_url` 超過 2048 個字元、item 任何一個欄位裡的字串或 key 含 U+0000 或單獨的 surrogate（資料庫存不下；item 沒有定義的欄位略過、不檢查，檔案的 `path` 或 `media_type` 含單獨的 surrogate 時是整個 request 得到 `400`，不是這個原因）；或 `source_version` 的種類（整數、時間）和上一版不同 | `message` 固定是 "The item is malformed."，不指出哪個欄位：對照第 5.2 節的欄位表與第 5.4 節的限制檢查這個 item，修正後重送 |
+| `INVALID_ARGUMENT` | 兩者 | item 的欄位不合規則：`document_id` 的字元或長度、同一個 request 裡重複的 `document_id`、不是恰好一個 `main` 檔、`path` 重複或含 `..`、`sha256` 不是 64 個十六進位字元、`resources` 不是恰好一個、`source_version` 的格式、`metadata` 的 key、層數、數字（整數範圍、有限值）或大小、`title` 超過 1024 個字元或 `source_url` 超過 2048 個字元、item 任何一個欄位裡的字串或 key 含 U+0000 或單獨的 surrogate（資料庫存不下；item 沒有定義的欄位略過、不檢查，檔案的 `path` 或 `media_type` 含單獨的 surrogate 時是整個 request 得到 `400`，不是這個原因）；或 `source_version` 的種類（整數、時間）和上一版不同 | `error.metadata.field` 是違反規則的欄位在 item 裡的路徑（例如 `files.1.sha256`、`metadata.km_folder`），`error.metadata.rule` 是那條規則的代碼（規格 §12 的表，之後可能增加；不認得的代碼就顯示 `message`）。一個 item 違反好幾條時，只回規格 §6.1 順序上的第一條，重送得到同樣的答案。`message` 給人看，措辭可能改，不要比對它。修正那個欄位後重送 |
 | `TOO_MANY_FILES` | 宣告 | `files` 超過 1,000 個（`main` 與附件合計） | 減少檔案數再宣告；上限見第 5.4 節 |
 | `FILE_LIST_TOO_LARGE` | 宣告 | 檔案清單（`files`）超過大小上限 | 縮短 `path`（主檔裡指向這些附件的連結要跟著改），或減少檔案數，再宣告；量法見第 5.4 節 |
 | `FILE_TOO_LARGE` | 宣告 | 有檔案超過單檔上限 | 這個檔案交不了；上限見第 5.4 節 |
@@ -834,6 +834,23 @@ item 被拒的原因（`error.reason`）。「階段」是它出現在宣告還�
                  "error": { "reason": "RESOURCE_NOT_FOUND", "message": "The Source registered no Resource with this key." } } ]
   }
   ```
+
+- 以 `INVALID_ARGUMENT` 被拒的 item，`error` 多一個 `metadata`，帶 `field` 與 `rule`；`field` 與 `message` 都不含 Source 送來的值。例如唯一的 item 第二個檔案的 `sha256` 只寫了開頭：
+
+  <!-- capture: invalid-item -->
+  ```json
+  {
+    "error": { "code": 422, "status": "FAILED_PRECONDITION", "message": "Every item is rejected.",
+               "details": [ { "@type": "type.googleapis.com/google.rpc.ErrorInfo",
+                              "reason": "ALL_ITEMS_REJECTED", "domain": "admission.knowledge-platform" } ] },
+    "trace_id": "060e919ac53a497e8272beccd846e7c1",
+    "items": [ { "index": 0, "document_id": "hr:leave-form", "status": "rejected",
+                 "error": { "reason": "INVALID_ARGUMENT", "message": "files.1.sha256 is not 64 hexadecimal characters.",
+                            "metadata": { "field": "files.1.sha256", "rule": "FILE_SHA256_FORMAT" } } } ]
+  }
+  ```
+
+  `field` 的寫法：欄位名以 `.` 相連，陣列的位置寫成數字，從 0 起算（`files.1.path`、`resources.0`），`metadata` 只到最上層的 key（`metadata.km_folder`，`metadata.` 之後整段是那個 key），巢狀的 key 不出現。規則看的是整個欄位時（`metadata` 的深度、大小、key 的數目與格式，main 檔的數目，`resources` 的數目），`field` 只寫那個欄位（`metadata`、`files`、`resources`）。前面加上 `body.items.<index>.`，就是整個 request 得到 `400` 時訊息指出欄位的寫法。
 
 - 三種回應的 body 不是這個格式：網址打錯、沒有這個路由的 `404`，method 不對的 `405`，未預期的 `500`。它們同樣帶 `X-Trace-Id` header。
 
@@ -931,7 +948,7 @@ item 被拒的原因（`error.reason`）。「階段」是它出現在宣告還�
 | `uploads` | 陣列 | `declared` | 要上傳的檔案，每筆有 `path`、`method`（固定是 `PUT`）與 `url`。只列和上一版不同的檔案 |
 | `carried_over` | 字串的陣列 | `declared` | 和上一版相同、不用上傳的檔案的 `path` |
 | `request_id` | 字串 | `queued`；`unchanged` 有這種 request 時 | `queued`：已經在處理同樣內容的 request，或平台失敗後重新排入的 request。`unchanged`：那一版最新的 request（不算平台的重做），用來追蹤它；那一版沒有這種 request 時不出現，這時看文件的狀態。宣告的回應不帶 `source_revision_id` |
-| `error` | 物件 | `rejected` | `reason` 與 `message`；原因見第 5.3 節 |
+| `error` | 物件 | `rejected` | `reason` 與 `message`；`INVALID_ARGUMENT` 另有 `metadata`（`field` 與 `rule`）。原因見第 5.3 節 |
 
 整個 request 的失敗：`400 INVALID_ARGUMENT`、`400 TOO_MANY_ITEMS`、`401`、`403`、`422 ALL_ITEMS_REJECTED`（不建立 batch；body 的 `items` 列出每個 item 的結果）、`422 IDEMPOTENCY_KEY_REUSED`、`429 RATE_LIMITED`、`503`（`ADMISSION_PAUSED`、`AUTHZ_UNAVAILABLE`、`UNAVAILABLE`）。`429` 與 `503` 不會記在 `Idempotency-Key` 底下，用同一個 key 重試即可；`422 ALL_ITEMS_REJECTED` 會，同一個 key 與 body 再送一次拿到同樣的 `422`。
 
@@ -982,7 +999,7 @@ item 被拒的原因（`error.reason`）。「階段」是它出現在宣告還�
 | `items` | 陣列 | 每個 item 一筆，見下表。一個 batch 最多 50 個 item，一次回完 |
 | `next_page_token` | 字串 | 空字串 |
 
-`items` 的每一筆：`index`、`document_id`（和宣告的回應相同：含 U+0000 或單獨的 surrogate 而被拒的 item 是空字串）、`document_uid`（被拒的 item 可能沒有）、`status`、`request_id` 與 `source_revision_id`（受理的 item 與 `unchanged` 的 item 才有；`unchanged` 的是它跟著的那一版與那一版最新的 request，沒有這種 request 時不帶 `request_id`）、`error`（被拒的 item 才有）。
+`items` 的每一筆：`index`、`document_id`（和宣告的回應相同：含 U+0000 或單獨的 surrogate 而被拒的 item 是空字串）、`document_uid`（被拒的 item 可能沒有）、`status`、`request_id` 與 `source_revision_id`（受理的 item 與 `unchanged` 的 item 才有；`unchanged` 的是它跟著的那一版與那一版最新的 request，沒有這種 request 時不帶 `request_id`）、`error`（被拒的 item 才有，和宣告或 finalize 當時的回應相同，`INVALID_ARGUMENT` 帶 `metadata`）。
 
 `status` 的值：還沒 finalize 是 `declared`；沒 finalize 就過期是 `expired`；宣告或 finalize 時定案的是 `unchanged`、`rejected`；受理之後跟著 request 顯示的 `state`：`queued`、`processing`（request 結束之前，包括在等讀取端的時候），最後是 `succeeded`、`failed` 或 `cancelled`。
 
@@ -1403,6 +1420,7 @@ pilot 的 PostgreSQL 與物件儲存由平台團隊自己部署在公司的叢�
 | 2026-12-08 | #333：文件的兩個路由已實作：`GET /v1/documents/{document_id}` 回紀錄，`GET /v1/documents/{document_id}/status` 回狀態（`canonical`、`serving`、`latest`）；`readiness` 的新值 `canonical_ready` 與 `partially_ready`；紀錄路由不再回 `since`、`latest`、`serving`、`details`（移到 `/status`），`attention`、`deleted_at`、`latest.source_revision_id`、`serving[].source_revision_id` 拿掉；清單的 `readiness` 可帶多個值，多了 `needs_source_action`。migration 0004 加一個索引，在 image 之前或之後套用（第 4.3 節開頭、第 5 節開頭與快速開始、第 5.2 節的例子與 readiness 表、第 5.6 節查文件的註記、第 6.9 節第 1 與第 8 步與它在第 6 節、第 6.10 節的副本、第 6.9 節驗收與排錯的表、第 7.3 節；規格 §5.6、§5.7、§7.1、§13） |
 | 2026-12-08 | #334：刪除的狀態已實作：`DELETE` 回 `processing`，刪除的 request 是 `processing` → `succeeded`（取代 `applied` 與 `enforced`），每個讀取端一列（`waiting` 或 `removed`），記下刪除 10 分鐘後還沒 `succeeded` 時帶 `DELETION_STALLED`；文件是 `deleting` 直到判定完成，之後是 `deleted`，`since` 是判定的時刻；文件狀態的 `deletion` 摘要 delete request；刪除的文件與它的 request 都是判定完成滿 30 天後才回 `404`，還沒判定的不會過期。沒有 migration（第 4.3、5.2、5.6、6、6.9、7.3 節，第 4.3 與 5.2 節的 readiness 表加上 `deleting`；規格 §5.5、§5.6、§5.8、§8、§11、§13） |
 | 2026-12-08 | #335：本文依 ADR-0017 改寫 Source 看到的狀態：第 4.3 節的三種狀態與背景流程（`phase`、讀取端的列、`cancelled`）；第 5 節開頭與快速開始；第 5.2 節 finalize 的判斷改看 `status`（受理是 `status` 不是 `unchanged` 也不是 `rejected`：第一次 finalize 就可能是 `processing`；`unchanged` 帶 `source_revision_id`，有那一版最新的 request 時也帶 `request_id`）、誰要處理一個錯誤的規則（`error` 表由上往下）、request 的狀態與錯誤表、讀取端的列、文件的紀錄與狀態、「出問題時看哪裡」、刪除與 `DELETION_STALLED`；第 5.3 節 `409 BATCH_EXPIRED` 的 body 改成路由真正回的（沒有 `metadata`）；第 5.6 節 request、文件、清單與刪除的欄位表；第 6 節的 `enforce`、退回時的說明（加上第二種重新出現的刪除與它的計數查詢）、驗收與排錯；`purge_at` 與查得到的 30 天是兩個不同的時間；重複的 finalize 回 batch 當下的狀態。第 5 節的 JSON 範例改成真正的路由回的，由 `tests/admission/test_guide_examples.py` 核對（[驗證紀錄](../validation/335/README.md)）；規格 §4 的範例與 §5.3 的 `unchanged` 一句跟著改 |
+| 2026-12-08 | #460：以 `INVALID_ARGUMENT` 被拒的 item，`error` 多一個 `metadata`：`field` 是違反規則的欄位在 item 裡的路徑，`rule` 是規格 §12 的規則代碼。`message` 改成指出欄位與規則的句子，不再是 "The item is malformed."；本文之前寫它固定不變，比對它的 client 要改成看 `reason` 與 `rule`。`field` 與 `message` 都不含 Source 送來的值。一個 item 違反好幾條時回規格 §6.1 順序上的第一條；被拒的 item 與它的 `reason` 都和之前相同。`source_version` 的種類和上一版不同（宣告與 finalize）的規則是 `SOURCE_VERSION_KIND`。規格的 `resources` 補上「非空」，平台原本就這樣檢查。在這之前被拒的 item 讀回來仍是原本的 body。第 5.3 節的原因表與新的例子、第 5.6 節的 `error` 更新（規格 §4、§5.1、§6.1、§6.2、§12、§13） |
 
 ### 7.3 實作狀態（2026-12-08）
 

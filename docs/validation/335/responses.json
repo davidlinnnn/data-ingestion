@@ -547,5 +547,38 @@
         }
       ]
     }
+  },
+  "invalid-item": {
+    "status": 422,
+    "body": {
+      "error": {
+        "code": 422,
+        "status": "FAILED_PRECONDITION",
+        "message": "Every item is rejected.",
+        "details": [
+          {
+            "@type": "type.googleapis.com/google.rpc.ErrorInfo",
+            "reason": "ALL_ITEMS_REJECTED",
+            "domain": "admission.knowledge-platform"
+          }
+        ]
+      },
+      "trace_id": "<trace_id>",
+      "items": [
+        {
+          "index": 0,
+          "document_id": "hr:leave-form",
+          "status": "rejected",
+          "error": {
+            "reason": "INVALID_ARGUMENT",
+            "message": "files.1.sha256 is not 64 hexadecimal characters.",
+            "metadata": {
+              "field": "files.1.sha256",
+              "rule": "FILE_SHA256_FORMAT"
+            }
+          }
+        }
+      ]
+    }
   }
 }

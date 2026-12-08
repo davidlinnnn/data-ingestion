@@ -19,7 +19,7 @@ following that request (`finalize-following`); canonical processing then rejects
 (`PASSWORD_REQUIRED`, cause `source`); the same content sent again is `unchanged`; a second Document is dispatched and never reports; `hr:leave-policy`
 is deleted, passes its cleanup target, both projections remove it and the judgment runs; the
 second Document is deleted while queued; an expired batch is finalized; a declaration names an
-unregistered Resource.
+unregistered Resource; a declaration's only item has a file digest cut short.
 
 The Source and the projections call the routes, and canonical processing reports through
 `/report/v1/`. These steps are not routes:

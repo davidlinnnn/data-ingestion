@@ -28,7 +28,7 @@ from kp_admission.batches import (
     DeclaredItem,
     Intake,
     SourceSettings,
-    _valid_metadata,
+    _invalid_metadata,
     body_sha256,
     expire,
 )
@@ -1179,7 +1179,11 @@ async def test_an_unstorable_document_id_is_answered_and_recorded_as_empty(platf
         "index": 0,
         "document_id": "",
         "status": "rejected",
-        "error": {"reason": "INVALID_ARGUMENT", "message": "The item is malformed."},
+        "error": {
+            "reason": "INVALID_ARGUMENT",
+            "message": "document_id is not 1 to 256 characters of [A-Za-z0-9-_.~:].",
+            "metadata": {"field": "document_id", "rule": "DOCUMENT_ID_FORMAT"},
+        },
     }
     assert replayed.json() == declared.json()
     assert [(i["document_id"], i["status"]) for i in batch.json()["items"]] == [
@@ -1268,7 +1272,7 @@ def deep(levels: int, kind: str, leaf: Any = 1) -> Any:
 )
 def test_the_metadata_rule_answers_any_value_without_raising(metadata):
     """#455: the rule is safe by itself, not by the order its callers ask in."""
-    assert _valid_metadata(metadata) is False
+    assert _invalid_metadata(metadata) is not None
 
 
 def test_metadata_past_the_depth_limit_is_never_walked_in_full():
