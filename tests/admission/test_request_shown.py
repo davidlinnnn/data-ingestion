@@ -28,7 +28,7 @@ from kp_admission.dispatcher import dispatch_due
 from kp_admission.requests import record_outcome
 from kp_admission.shown import PLATFORM_FAILURE
 from tests.admission import test_readiness
-from tests.admission.support import PIPELINES, candidate, request
+from tests.admission.support import PIPELINES, candidate, clock, request
 from tests.admission.test_handoff import ERROR as SKIP
 from tests.admission.test_handoff import accept
 from tests.admission.test_readiness import finalized, profile, worked
@@ -180,7 +180,7 @@ async def test_one_skipped_and_one_served_settle_and_so_do_two_skipped(api, conn
     await profile(conn, "retrieval", "wiki")
     one = await succeeded(conn, *await document(conn, "A"))
     await worked(api, "retrieval")
-    before = datetime.now(UTC)
+    before, asked = datetime.now(UTC), await clock(conn)
     await worked(api, "wiki", "skipped")
     one_shown = await shown(api, one)
     both = await succeeded(conn, *await document(conn, "B"))
@@ -194,7 +194,7 @@ async def test_one_skipped_and_one_served_settle_and_so_do_two_skipped(api, conn
     assert wiki == skipped("wiki", wiki["error"]["occurred_at"], wiki["taken_at"])
     took = datetime.fromisoformat(wiki["taken_at"])
     reported = datetime.fromisoformat(wiki["error"]["occurred_at"])
-    assert before <= took <= reported
+    assert before <= took and asked <= reported  # the pod's clock; the database's (#481)
     assert both_shown["state"] == "succeeded"
     assert [r["state"] for r in both_shown["projections"]] == ["skipped", "skipped"]
 
@@ -443,7 +443,7 @@ async def test_a_deletion_cancels_the_requests_not_shown_final_and_keeps_their_r
     queued, _ = await request(conn, uid, await finalized(conn, uid))
     before = await shown(api, waits)
 
-    deleted_at = datetime.now(UTC)
+    deleted_at = await clock(conn)  # the database stamps the deletion (#481)
     assert await deletion.delete(
         conn, tenant_id="t1", source_id="s1", document_id="A", trace_id="t"
     )
@@ -454,7 +454,7 @@ async def test_a_deletion_cancels_the_requests_not_shown_final_and_keeps_their_r
     for request_id in (waits, running, queued):
         body = bodies[request_id]
         assert (body["state"], body["phase"], body["error"]) == ("cancelled", None, None)
-        assert deleted_at <= datetime.fromisoformat(body["terminal_at"]) <= datetime.now(UTC)
+        assert deleted_at <= datetime.fromisoformat(body["terminal_at"]) <= await clock(conn)
     assert bodies[waits]["projections"] == before["projections"] == [
         served("retrieval"), waiting("wiki")
     ]  # fmt: skip
