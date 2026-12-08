@@ -37,6 +37,7 @@ import sys
 import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor
+from datetime import UTC
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -79,6 +80,7 @@ class _Uuid:
 
 
 fake_platform.uuid = _Uuid  # the fake's handle stands in for the wire's token
+assert len(fake_platform.uuid.uuid4().hex) == TOKEN
 
 
 class Clock:
@@ -147,6 +149,7 @@ def decided(events: list, count: int) -> dict:
 
 async def run_load(client, name: str, o: dict) -> dict:
     kind, n, resources = o.get("kind", "wiki"), o["docs"], o.get("resources", 0)
+    random.seed(name)  # the staggered store's times (threads draw in the order they run)
     fake = fake_platform.FakePlatform(wait=1800, now=Clock())
     victim, victim_resource = "doc_victim", "res_victim"
     if "remove_at" in o:  # written before the run: its deletion owes a removal
@@ -214,7 +217,7 @@ async def run_load(client, name: str, o: dict) -> dict:
             for e in events
             if e.HasField("activity_task_scheduled_event_attributes")
         }
-        take_times += [e.event_time.ToDatetime() for e in events if names.get(e.event_id) == "take"]
+        take_times += [e.event_time.ToDatetime(UTC) for e in events if names.get(e.event_id) == "take"]
         failed = collections.Counter(
             WorkflowTaskFailedCause.Name(e.workflow_task_failed_event_attributes.cause)
             for e in events
@@ -243,7 +246,7 @@ async def run_load(client, name: str, o: dict) -> dict:
         generations=len(sizes), batch_median=sizes[len(sizes) // 2] if sizes else None,
         batch_min=sizes[0] if sizes else None, batch_max=sizes[-1] if sizes else None,
         removal_s=removal.get("removed_s"),
-        max_carried_bytes=max((r.get("carried_bytes", 0) for r in rows), default=0),
+        max_carried_bytes=max((r["carried_bytes"] for r in rows if "decided" in r), default=None),
         peak_pending=max(samples, default=0),
         failed_tasks=sum((collections.Counter(r["failed_tasks"]) for r in rows),
                          collections.Counter()),
@@ -258,15 +261,19 @@ async def run_load(client, name: str, o: dict) -> dict:
 def checks(name: str, r: dict) -> list[str]:
     """Ranges with a lower bound; a list of what does not hold."""
     o = r["load"]
+    continued = [x for x in r["runs_detail"] if "decided" in x]
     expect = [
         ("finished", r["finished"]),
         ("every run replays", r["every_run_replays"]),
         ("no failed workflow task", not r["failed_tasks"]),
         ("0 < longest run <= 10,240 events", 0 < r["longest_run_events"] <= 10240),
-        ("0 < peak pending <= in_flight + 1",
-         0 < r["peak_pending"] <= o.get("in_flight", 100) + 1 if o.get("kind") != "index"
+        ("0 < peak pending <= in_flight (the take included)",
+         0 < r["peak_pending"] <= o.get("in_flight", 100) if o.get("kind") != "index"
          else 0 < r["peak_pending"] <= pd.TAKE),
-        ("0 <= carried < 512 KB", 0 <= r["max_carried_bytes"] < 512 * 1024),
+        ("every continue point carried 0 < bytes < 512 KiB",
+         all(0 < x["carried_bytes"] < 512 * 1024 for x in continued)),
+        ("every continue point decided by the count (a default server)",
+         all(x["decided"]["by"] == "count" for x in continued)),
     ]
     if "remove_at" in o:
         expect.append(("0 < removal < 10 min", 0 < (r["removal_s"] or 0) < DELETION_TARGET))
