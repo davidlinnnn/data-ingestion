@@ -1016,7 +1016,9 @@ Canonical content is itself served, not only what the projections make of it.
 - **Who reads it.** A Source reads Canonical content, and so does an External
   Consumer on behalf of a user, under that user's authorization (the read
   decision is on the Document's Resource, authorization guide §5). The Source
-  and the External Consumer may be different teams.
+  and the External Consumer may be different teams. Once the authorization
+  release replaces allow-all, a Source too reads only on behalf of a user (The
+  decision, below).
 - **Through which path.** In the pilot there is no serving gateway (user
   ruling of 2026-12-08, #76): the Source-facing reads at the end of this section
   are their own PEP. The direction of 2026-12-03 stays for later, and adding the
@@ -1212,8 +1214,9 @@ are not under `/v1/documents/`. An offer carries `document_uid` and no
     Documents are found, so no read through these routes crosses Sources, and
     model-1 stays as it is. A read that carries no user's identity then gets no
     content. Left to the authorization release: how the application passes its
-    user's identity and how the platform verifies it (not a user id the caller
-    merely names: authorization guide §5 rule 1, data-security design F6),
+    user's identity and how the platform verifies it (see authorization guide
+    §5 rule 1, which accepts no user id the caller merely names, and
+    data-security design F6, audience-limited tokens that are not forwarded),
     whether the application is the `actor` under the delegation rule
     (authorization design E1), and how a read without a user is answered.
     Until then the subject is the Source.
