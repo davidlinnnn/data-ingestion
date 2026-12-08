@@ -363,7 +363,7 @@ created, and is backed up and restored with it; v1 does not rotate it」（§7.4
   | 放棄的方式 | Source 在那一列看到 | 什麼時候再交 |
   |---|---|---|
   | 回報 `failed` | `failed`，`reason` 是你回報的；你回報的錯誤 `cause` 不是 `source` 時，`message` 是平台固定的 "Processing failed for a platform reason; the platform owner is alerted."（§5.5、§7.2） | 回報之後，過了失敗的重試間隔：30 秒起，每次加倍，最多 1 小時（§7.4 Reports，§11）；這份交付已經放行的 write window 還開著時，再等它結束（§7.4 Reports「a write window opened for it stays open until it ends」） |
-  | 什麼都不送 | `waiting`；交付結束之後帶 `PROGRESS_STALLED`，直到你下一次 `working` 或回報（§7.2 Stalled） | 交付結束之後，過了同樣的重試間隔。沒有回報的交付在 due time 結束（§7.4 Silence「An offer whose due time passes with no report ends and counts as a failure in a row for the interval above」）；已經放行的寫入在 window 結束時「ends the offer the same way」 |
+  | 什麼都不送 | `waiting`；交付結束之後帶 `PROGRESS_STALLED`，直到平台接受（`taken`）這筆紀錄的下一個 `working` 或回報（§7.2 Stalled；拿逾期交付的 token 送的 `working` 是 `ignored`，SDK 的 `working` 不回傳結果，你看不到） | 交付結束之後，過了同樣的重試間隔。沒有回報的交付在 due time 結束（§7.4 Silence「An offer whose due time passes with no report ends and counts as a failure in a row for the interval above」）；已經放行的寫入在 window 結束時「ends the offer the same way」 |
 
   上表是寫入的交付。移除的交付不同：`delete` request 的列只有 `waiting` 與 `removed`，所以兩種放棄在 Source
   看來一樣，那一列一直是 `waiting`，刪除記下 10 分鐘後 request 帶 `DELETION_STALLED`；重試間隔 30 秒起，每次
@@ -521,7 +521,7 @@ a22 是每個狀態上的自迴圈，圖裡沒有畫。
 |---|---|---|---|---|---|
 | b1 | 開始 | `take` 交出這份 | `taken` | offer 與 token | §7.4 Offers「Taking an offer is one atomic update per record, so two workers that pull at once never get the same record」 |
 | b2 | `taken` | `working` | `taken` | `taken`；due time 延後；`stage`、`progress` 進列的 `details`，沒帶的那一個清掉上一次的值 | §7.4 Still working「keeps the item's `stage` and `progress` for the row's `details`」 |
-| b3 | `taken` | due time 到了，沒有回報 | `expired` | 算一次連續失敗；projection 不 serve R 或更新的 Source Revision 時，列顯示 `PROGRESS_STALLED`，直到下一個 `working` 或回報（§7.2） | §7.4 Silence「Its row shows `PROGRESS_STALLED` until the next "still working" or report taken on the record」 |
+| b3 | `taken` | due time 到了，沒有回報 | `expired` | 算一次連續失敗；projection 不 serve R 或更新的 Source Revision 時，列顯示 `PROGRESS_STALLED`，直到這筆紀錄下一個被接受的 `working` 或回報（§7.2） | §7.4 Silence「Its row shows `PROGRESS_STALLED` until the next "still working" or report taken on the record」 |
 | b4 | `expired` | `working` | `expired` | `ignored`，什麼都不變 | §7.4 Still working「an earlier holder does not extend the current holder's offer」 |
 | b5 | `expired` | `failed` | `expired` | `ignored` | §7.4 Reports「taken only from the current offer's token; an earlier holder's is `ignored`」 |
 | b6 | `taken` | `confirm` 回 `write` | `confirmed` | `write` 與 `write_within_s` | §7.4 Confirmations「whole seconds left in the record's write window when the platform answered, rounded down」 |
@@ -1689,26 +1689,38 @@ def platform(clock: Clock) -> FakePlatform:
 ### 上線須知
 
 一個 owner 團隊要接上一個真的平台實例時，要交什麼、會拿到什麼、打哪裡、上線前驗什麼。這一節只寫今天
-（`dev`）的做法；每個名稱、值與錯誤碼都出自規格 §7.3、§7.4、§5.9 或程式，標「程式」的是規格沒有寫、今天的程式
-這樣做的，不是契約。主機名稱、實際的憑證與各環境的流程由各環境的平台團隊提供，不寫在這裡。
+（`dev`）的做法；每個名稱、值與錯誤碼都出自規格 §7.3、§7.4、§5.9、授權指南或程式，標「程式」的是規格沒有寫、
+今天的程式這樣做的，不是契約。主機名稱、實際的憑證與各環境的流程由各環境的平台團隊提供，不寫在這裡。
 
 **1. 要交給平台團隊的。** projection 的名稱與三個值：
 
 | 值 | 意思 | 規格的建議值 | 界限 |
 |---|---|---|---|
-| `track`：projection 的名稱 | Source 的 Knowledge Profile 用這個名稱要求你；Source 在 request 的列上看到它（§5.5）；你的失敗顯示在它底下（§7.3） | — | 兩個 projection 不能同名（§7.3 Registration） |
-| `wait_s` | 一份寫入的交付等回報多久；過了沒有回報，交付結束，紀錄再交（§7.4 Identity and registration、Silence） | 1800 秒 | 正整數秒，沒有上限（程式） |
+| `track`：projection 的名稱 | Source 的 Knowledge Profile 用這個名稱要求你；Source 在 request 的列上看到它（§5.5）；你的失敗顯示在它底下（§7.3） | — | 兩個 projection 不能同名（§7.3 Registration）；不能是 `canonical`（下面）；不能是已經退役的名稱（下面） |
+| `wait_s` | 一份寫入的交付在 `confirm` 之前等多久；過了沒有回報，交付結束，紀錄再交（§7.4 Identity and registration、Silence） | 1800 秒 | 正整數秒，沒有上限（程式） |
 | `removal_wait_s` | 同上，一份移除的交付；「short enough for the cleanup target of §8」 | 120 秒 | 正整數秒，沒有上限（程式） |
-| `write_window_s` | `confirm` 答 `write` 之後，寫入要落地或放棄的時間（§7.4 Confirmations） | 60 秒 | 正整數秒，最多 300 |
+| `write_window_s` | `confirm` 答 `write` 之後，對儲存的工作要落地或放棄的時間，寫入與移除都是（§7.4 Confirmations） | 60 秒 | 正整數秒，最多 300 |
+
+一份交付的期限怎麼走：從 `take` 起等 `wait_s`（移除是 `removal_wait_s`）；每個被接受的 `working` 把期限移到
+那時再加同一個值（§7.4 Still working）；`confirm` 答 `write` 之後改由 write window 計時，`working` 在 window 裡
+不延長任何東西（§7.4 Still working「a write window is not extended」）；回報結束它。期限或 window 過了沒有回報，
+交付結束，算一次失敗（§7.4 Silence）。
 
 - **三個值一定要寫。** 程式沒有預設值：projection 的登記少了任何一個，或 `write_window_s` 超過 300，`api` 拒絕
-  啟動（§7.4「The `api` refuses to start on a projection's registration without the three values or with
-  `write_window_s` above 300」）。建議值是規格表上的數字，暫定，到 #99 為止（§7.4、§11）。登記多一個不認得的
-  欄位，例如把 `removal_wait_s` 拼錯，`api` 一樣拒絕啟動（程式）。canonical processing 的 `stages`、
-  `start_deadline_s`、`update_interval_s` 不適用於 projection（§7.4）。
+  啟動；其他角色不讀它們，照常啟動（§7.4「The `api` refuses to start on a projection's registration without
+  the three values or with `write_window_s` above 300; the other roles do not read them and start.」）。建議值是
+  規格表上的數字，暫定，到 #99 為止（§7.4、§11）。登記多一個不認得的欄位，例如把 `removal_wait_s` 拼錯，`api`
+  一樣拒絕啟動（程式）。canonical processing 的 `stages`、`start_deadline_s`、`update_interval_s` 不適用於
+  projection（§7.4）。
+- **名稱不能是 `canonical`。** `track` 是 `canonical` 的條目就是 canonical processing 的登記，沒有 `stages`、
+  `start_deadline_s`、`update_interval_s` 時 `api` 拒絕啟動（§7.3 Registration）。**也不能是已經退役的名稱**：
+  「A retired projection is not live again」，Knowledge Profile 指名它也拿不到任何東西（§7.4 Declarations），
+  要求它的 request 一直 `processing`（§7.2）。名稱沒有格式規則。
 - **名稱是紀錄的 key。** 平台為每個（projection、Document、Resource）保存一筆紀錄（§7.4 The record），以名稱
-  區分 projection。換名稱等於一個新的 projection：它從沒持有任何文件，由 `bulk` 從頭補齊（下面第 6 點）；舊名稱的紀錄留著，
-  它持有的文件的刪除一直等它，直到平台把它退役（〈平台的 restore 與退役〉）。
+  區分 projection。換名稱等於一個新的 projection：新名稱的紀錄從「從沒持有」開始，由 `bulk` 補齊（下面第 6 點），
+  平台不會為換名稱之前就刪除的文件對新名稱交出移除。所以新名稱從空的儲存開始（檢查表第 4 項），不沿用舊的儲存；
+  舊名稱的儲存在平台把舊名稱退役之前銷毀（§7.4 Declarations「The team destroys the projection's store before
+  the retirement; nothing checks that (F4).」）。退役之前，舊名稱持有的文件的刪除一直等它（〈平台的 restore 與退役〉）。
 - **平台團隊寫的。** `KP_PIPELINES` 條目裡的 `pipeline_id`，與 `KP_AUTHZ_PEP_CREDENTIALS` 裡你的身分字串，由
   平台團隊寫；你交名稱與三個值。`KP_PIPELINES` 的一個條目長這樣（key 是憑證的 SHA-256，不是憑證本身）：
 
@@ -1721,34 +1733,39 @@ def platform(clock: Clock) -> FakePlatform:
 
 - **怎麼提出、怎麼改。** 第一次登記與之後改值，都是對平台的部署 repo 發 pull request，和 `KP_PIPELINES` 的其他
   部分一樣（§7.4「A team changes its values by a pull request to the platform's deployment repository, as for
-  the rest of `KP_PIPELINES`」）；憑證本身另外交付，不進任何 repo。`api` 啟動時讀這兩個設定，所以改動在 `api`
-  重新部署之後才生效（程式）。已經交出的交付保留原來的 due time：新的 `wait_s`、`removal_wait_s` 從下一次
-  `take` 或 `working` 起算，新的 `write_window_s` 從下一次答 `write` 的 `confirm` 起算（程式）。
+  the rest of `KP_PIPELINES`」）；憑證本身另外交付，不進任何 repo。憑證由誰產生、digest 由誰算、pull request
+  發到哪個 repo，各環境的平台團隊會告訴你。`api` 啟動時讀這兩個設定，所以改動在 `api` 重新部署之後才生效
+  （程式）。已經交出的交付保留原來的期限：新的 `wait_s`、`removal_wait_s` 從下一次 `take` 或 `working` 起算，
+  新的 `write_window_s` 從下一次答 `write` 的 `confirm` 起算（程式）。
 
-**2. 怎麼選三個值。** 各用你自己量得到的數字；選錯時 Source 看到什麼：
+**2. 怎麼選三個值。** 各用你自己量得到的數字；選錯時 Source 看到什麼。一份交付結束之後，紀錄在結束的時刻再加
+一個重試間隔之後再交：寫入 30 秒起每次加倍、最多 1 小時，移除 30 秒起、最多 5 分鐘（§7.4 Reports）。
 
 - **`wait_s`**：量從 `take` 到最後一次 `confirm` 最長多久，湊批的 window、排隊與接續前的等待都算（ADR-0018
   D3「The registered wait covers the batch window, or the team reports "still working"」；範例的情形見
-  〈歷史長度與同時進行的變更〉的「`wait_s` 與上限」）。太小又沒有更密的 `working`：交付在 due time 結束、算一次
-  失敗（§7.4 Silence），Source 的列顯示 `PROGRESS_STALLED`，直到你下一次 `working` 或回報（§7.2）；紀錄過了
-  重試間隔再交，可能交給另一個 worker，兩個 worker 算同一份文件，只有一個能寫（§7.4 Offers、When the platform
-  is down or a call is lost）。前一個持有者的 token 在 `seq` 與 generation 不變時仍然能 `confirm`（§7.4
-  Offers），所以工作不會白做。太大：一份交付遺失（worker 當掉、`take` 的答案遺失）時，要等滿 `wait_s` 才再交；
-  這段時間那一列是 `waiting`，不顯示 stall。處理本來就長的，不加大 `wait_s`，送 `working`：總延長沒有上限，一份
-  交付超過 24 小時平台告警（§7.4 Still working）。
-- **`removal_wait_s`**：量一次移除清掉每一份副本最長多久（§7.4 The owner's obligations）。刪除的清理目標是從
-  刪除被記下起 10 分鐘，之後 Source 的 `delete` request 帶 `DELETION_STALLED`，平台告警（§5.5、§8）。太大：一份
-  移除的交付遺失時，刪除要等 `removal_wait_s` 再加重試間隔（30 秒起，移除最多 5 分鐘，§7.4 Reports）才再交，
-  例如 600 秒單獨就超過 10 分鐘（推算）。太小：移除還沒做完就逾期，算一次失敗、再交；前一個持有者的 token 仍然
-  能 `confirm`，做完的移除照樣被接受。Source 看不到差別（`delete` request 的列只有 `waiting` 與 `removed`，
-  §5.5），代價是重複的交付與連續失敗的告警。
-- **`write_window_s`**：量 `confirm` 之後一次寫入（頁、連結、搜尋索引，含 commit）最長多久，規則見〈寫入的期限〉。
-  太小：寫不完要放棄。回報 `failed` 時 window 還開著，Source 的列顯示 `failed` 與你的原因（§5.5），紀錄照失敗的
-  間隔再交；window 已經結束時，那個 `failed` 被 `ignored`，交付以逾期結束，列顯示 `PROGRESS_STALLED`（§7.4
-  Reports、Silence）。每次都寫不完的文件永遠不會被 serve。太大：window 開著時，那份文件的移除也不交給任何人
-  （§7.4「a removal waits at most one window behind a write in progress」），所以一個刪除最多多等一個 window，
-  算在 10 分鐘裡；寫入的 worker 當掉時，紀錄要等 window 結束才再交（§7.4 Silence）。Temporal activity 的
-  `start_to_close_timeout` 要長過最後一次 `confirm` 之前的工作加上 `write_window_s`（〈寫入的期限〉）。
+  〈歷史長度與同時進行的變更〉的「`wait_s` 與上限」）。太小又沒有更密的 `working`：交付在期限結束、算一次失敗
+  （§7.4 Silence），Source 的列顯示 `PROGRESS_STALLED`，直到這筆紀錄下一個被接受的 `working` 或回報（§7.2）；
+  紀錄過了重試間隔再交，可能交給另一個 worker，兩個 worker 可能算同一份文件，只有一個能寫（§7.4 When the
+  platform is down or a call is lost）。前一個持有者先 `confirm` 的話仍然能寫：它的 token 在 `seq` 與
+  generation 不變時仍然有效（§7.4 Offers）。太大：一份交付遺失（worker 當掉、`take` 的答案遺失）時，要等
+  `wait_s` 再加一個重試間隔才再交；這段時間那一列是 `waiting`，不顯示 stall。處理本來就長的，不加大
+  `wait_s`，送 `working`：總延長沒有上限，一份交付超過 24 小時平台告警（§7.4 Still working）。
+- **`removal_wait_s`**：移除也是先 `confirm` 再動儲存（§7.4 Confirmations「Before every write to its own store,
+  a removal included」），清掉副本的工作在 write window 裡做（下一項）。所以 `removal_wait_s` 量的是從 `take`
+  到那份移除的 `confirm` 最長多久（排隊、和寫入一起湊批）。刪除的清理目標是從刪除被記下起 10 分鐘，之後
+  Source 的 `delete` request 帶 `DELETION_STALLED`，平台告警（§5.5、§8）。太大：一份移除的交付在 `confirm`
+  之前遺失時，要等 `removal_wait_s` 再加重試間隔（第一次 30 秒）才再交；例如 600 秒加 30 秒，單是這一段就超過
+  10 分鐘（推算）。太小：還沒 `confirm` 就逾期，算一次失敗、再交；前一個持有者先 `confirm` 的話仍然能做完移除
+  並被接受。Source 看不到差別（`delete` request 的列只有 `waiting` 與 `removed`，§5.5），代價是重複的交付與
+  連續失敗的告警。
+- **`write_window_s`**：量 `confirm` 之後對儲存的一次工作最長多久：一次寫入（頁、連結、搜尋索引，含 commit），
+  也包括一次移除清掉每一份副本（§7.4 The owner's obligations）；規則見〈寫入的期限〉。最多 300 秒。太小：做不完
+  要放棄。回報 `failed` 時 window 還開著，Source 的列顯示 `failed` 與你的原因（§5.5），紀錄過了寫入的重試間隔再交；
+  window 已經結束時，那個 `failed` 被 `ignored`，交付以逾期結束，列顯示 `PROGRESS_STALLED`（§7.4 Reports、
+  Silence）。每次都寫不完的文件永遠不會被 serve。太大：window 開著時，那份文件的移除也不交給任何人（§7.4「a
+  removal waits at most one window behind a write in progress」），所以一個刪除最多多等一個 window，算在 10 分鐘
+  裡；`confirm` 之後的 worker 當掉時，紀錄要等 window 結束、再加一個重試間隔才再交（§7.4 Silence）。Temporal
+  activity 的 `start_to_close_timeout` 要長過最後一次 `confirm` 之前的工作加上 `write_window_s`（〈寫入的期限〉）。
 
 **3. 會拿到的：一個服務憑證，登記在兩個設定。** 同一個憑證放在兩處（§7.4 Identity and registration），
 `HandoffClient` 兩組路由都用它：
@@ -1756,7 +1773,7 @@ def platform(clock: Clock) -> FakePlatform:
 | 設定 | 內容 | 開的路由 | 少了它 |
 |---|---|---|---|
 | `KP_PIPELINES` | JSON 物件：憑證的 SHA-256 → 你的登記（上面的例子） | `/handoff/v1/` | `401 UNAUTHENTICATED` |
-| `KP_AUTHZ_PEP_CREDENTIALS` | JSON 物件：憑證的 SHA-256 → 你的身分字串 | `/read/v1/`，也開 `/authz/v1/`（程式） | `401 UNAUTHENTICATED` |
+| `KP_AUTHZ_PEP_CREDENTIALS` | JSON 物件：憑證的 SHA-256 → 你的身分字串 | `/read/v1/`，也開 `/authz/v1/`（授權指南 §4.4、§6.2） | `401 UNAUTHENTICATED` |
 
 - 兩種缺漏的狀態碼與 reason 相同，從路由分辨：`take` 正常、讀內容得到 `401`，是少了 `KP_AUTHZ_PEP_CREDENTIALS`；
   反過來是少了 `KP_PIPELINES`。canonical processing 的憑證打 `/handoff/v1/` 是 `403 PERMISSION_DENIED`（§7.4）。
@@ -1764,8 +1781,9 @@ def platform(clock: Clock) -> FakePlatform:
   讀取失敗回報 `failed`、原因是那次失敗的 reason，所以讀取的登記漏掉時，Source 的列會顯示 `failed` 與
   `UNAUTHENTICATED`。
 - digest 是 64 個小寫十六進位字元，憑證不含結尾的換行：`printf '%s' "$TOKEN" | sha256sum`。程式不檢查 digest
-  的格式：寫錯時 `api` 照常啟動，用那個憑證的每個呼叫都是 `401`（授權指南 §6.2）。兩個設定的名稱暫定，由 #78
-  定案（授權指南 §6.2）。
+  的格式：寫錯時 `api` 照常啟動，用那個憑證的每個呼叫都是 `401`。授權指南 §6.2 對 `KP_AUTHZ_PEP_CREDENTIALS`
+  這樣寫；`KP_PIPELINES` 的 key 同樣不檢查（程式）。`KP_AUTHZ_PEP_CREDENTIALS` 這個名稱暫定，由 #78 定案
+  （授權指南 §6.2）。
 - **查詢端。** `KP_AUTHZ_PEP_CREDENTIALS` 的登記也開授權指南的 `check` 與 `list_resources`（`/authz/v1/`；SDK 的
   `ProjectionClient.readable`）。今天同一個憑證兩邊都能用；查詢端怎麼取得憑證，本文不規定，見[授權指南](knowledge-platform-authorization-guide.md) §5。
 
@@ -1779,30 +1797,36 @@ def platform(clock: Clock) -> FakePlatform:
 owner 的 worker 和平台的 `api` 在同一個叢集裡，用叢集內的位址呼叫這兩組路由；ingress 不開放 `/handoff/`、
 `/read/` 與 `/authz/`（規格 §13）。位址由各環境的平台團隊提供，怎麼公布是 #78 的事。這個位址就是
 `HandoffClient(base_url, credential, projection)` 的 `base_url`；`projection` 填你的名稱。kp-sdk 0.y 只呼叫 v1
-的路由（〈SDK 是什麼〉）。平台宣告了資料庫的 restore、還沒套用時，`/handoff/v1/` 回 `503 UNAVAILABLE`，SDK 會
-重送（〈平台的 restore 與退役〉）。
+的路由（〈SDK 是什麼〉）。平台資料庫沒有回應，或平台宣告了資料庫的 restore、還沒套用時，`/handoff/v1/` 回
+`503 UNAVAILABLE`（§7.4 Declarations；〈平台的 restore 與退役〉）。SDK 對 `503` 重送有限的次數（預設一共 5 次），
+之後丟 `PlatformError`，`status` 503，你的 activity 看到它（程式）。
 
 **5. 憑證與金鑰的更換。**
 
 - **服務憑證**，今天的做法（#322 會取代這一段：憑證由誰簽發、帶什麼、效期與撤銷）：同一個 `pipeline_id` 可以
-  有幾個 digest，帶相同的登記，「so a credential is rotated with an overlap」（§7.3 Registration）；
-  `KP_AUTHZ_PEP_CREDENTIALS` 也是放兩筆就能重疊輪替（授權指南 §6.2）。所以步驟是：平台團隊在兩個設定各加上
-  新憑證的 digest，`api` 重新部署；你換用新憑證；平台團隊拿掉舊的 digest，再部署一次。從設定拿掉就是撤銷；
-  憑證沒有到期（程式）。
-- **交付 token 的簽章金鑰**：v1 不輪替。外洩時平台換掉它，之前發出的每個 token 讓整個呼叫得到
-  `400 INVALID_ARGUMENT`。你丟掉那些工作，再 `take`；那些文件在原來交付的 due time 或 write window 過去、再加
-  一個重試間隔之後再交給你（§7.4 Offers；細節與範例的做法在〈平台的 restore 與退役〉的「token 的簽章金鑰」）。
-  規格沒有寫平台會事先通知：你從 `400` 知道。
+  有幾個 digest，「so a credential is rotated with an overlap」，而且每一個都要帶完全相同的登記，否則 `api` 不
+  啟動（§7.3 Registration「they carry the same registration; the `api` refuses to start otherwise」）；
+  `KP_AUTHZ_PEP_CREDENTIALS` 也是放兩筆就能重疊輪替（授權指南 §6.2）。步驟：平台團隊在兩個設定各加上新憑證的
+  digest，`api` 重新部署；部署完成之後（用新憑證做檢查表第 2、3 項）你才換用新憑證；平台團隊拿掉舊的 digest，
+  再部署一次。進行中的工作不必先做完：交付 token 綁的是 projection，不是憑證，換了憑證之後舊的 token 照樣能用
+  （程式）。從設定拿掉就是撤銷；憑證沒有到期（程式）。
+- **交付 token 的簽章金鑰**：token 指每次 `take` 交出的那個（SDK 的 `Work` 帶著它，`confirm`、`working` 與回報
+  送回去）。金鑰 v1 不輪替。外洩時平台換掉它，之前發出的每個 token 讓整個呼叫得到 `400 INVALID_ARGUMENT`。你
+  丟掉那些工作，再 `take`；那些文件在原來交付的期限或 write window 過去、再加一個重試間隔之後再交給你（§7.4
+  Offers；細節與範例的做法在〈平台的 restore 與退役〉的「token 的簽章金鑰」）。規格沒有寫平台會事先通知：你從
+  `400` 知道。token 呼叫得到 `400` 的另外兩個原因：token 不是這個平台實例或不是這個 projection 交出的（§7.4
+  Offers「A token whose signature fails, or of another projection, is `400` for the whole call」），或 body
+  不合規格的形狀（§7.4 Identity and registration）。
 
 **6. 上線前自己能驗的。** 用 `FakePlatform` 驗自己的 workflow（〈測試〉），接上真的實例再驗它驗不到的：
 
 | `FakePlatform` 驗得到 | 只能在真的實例上驗 |
 |---|---|
-| 規格 §7.4 的紀錄、四個呼叫、Reset、Redo 與 summary；用三個登記值與你控制的時鐘算的時限；內容、產物與 `document_fields()` 的讀取；`lose()` 造成的 `CONTENT_MISSING`；不是它發出的 token 得到 `400` | 憑證與登記（fake 沒有 `401` 與 `403`）；`api` 對登記的檢查（fake 的 `write_within` 沒有 300 的上限，`removal_wait` 預設等於 `wait`）；restore 的 `503`；內容讀取的 `404` 與 `410`；Source 看到的列、stall 與結清；Knowledge Profile 變更與 Redo 的走訪（fake 的 `raising` 永遠是 0）；金鑰更換；HTTP 的重送；真的儲存的期限（〈`FakePlatform` 的行為與規格的差異〉） |
+| 規格 §7.4 的紀錄、四個呼叫、Reset、Redo 與 summary；用三個登記值與你控制的時鐘算的時限；內容、產物與 `document_fields()` 的讀取；`lose()` 造成的 `CONTENT_MISSING`；不是它發出的 token 得到 `400` | 憑證與登記（fake 沒有 `401` 與 `403`）；`api` 對登記的檢查（fake 的 `write_within` 沒有 300 的上限，`removal_wait` 預設等於 `wait`）；`503`；內容讀取的 `404` 與 `410`；Source 看到的列、stall 與結清；Knowledge Profile 變更與 Redo 的走訪（fake 的 `raising` 永遠是 0）；金鑰更換；HTTP 的重送；真的儲存的期限（〈`FakePlatform` 的行為與規格的差異〉） |
 
 projection 什麼時候加進 Knowledge Profile：先登記並開始 `take`，再請平台把 projection 加進 Source 的 Knowledge
 Profile（`kp-admission set-profile`）。沒登記或沒在拉的 projection，會讓要求它的每個 request 一直
-`processing`，而且什麼都不顯示（§7.2）；文件的 readiness 停在 `canonical_ready` 或 `partially_ready`（§7.1）。
+`processing`，而且什麼都不顯示（§7.2，#332）；文件的 readiness 停在 `canonical_ready` 或 `partially_ready`（§7.1）。
 Knowledge Profile 開始指名它之後，CronJob `kp-admission declare` 一份文件一個交易地走過 Source 的文件，為每份有
 目前 Canonical Revision 的文件建立紀錄（§7.4 The record「A record is created at its first raise.」）；這些紀錄從沒
 持有，寫入以 `bulk` 交出（新加入的 projection 的補齊）。所以第一批交付是 Source 現有的每份這種文件。加進一個
@@ -1819,13 +1843,12 @@ write」）。
 | # | 檢查 | 為什麼 |
 |---|---|---|
 | 1 | 平台團隊確認你的憑證的 digest 在 `KP_PIPELINES`（`track` 是你的名稱、三個值都在）**與** `KP_AUTHZ_PEP_CREDENTIALS` 兩處 | 兩個設定各守一組路由；只在一處時另一組全是 `401`（第 3 點） |
-| 2 | `get_summary()` 成功，`registration` 等於你交的三個值；新的 projection 的 `owed` 都是 0 | summary 不改任何東西，回你登記的三個值（§7.4 Declarations）：同時驗證 `KP_PIPELINES` 的登記與 `api` 已經用新設定部署。`401`：沒登記或 digest 寫錯；`503`：平台有還沒套用的 restore |
+| 2 | `get_summary()` 成功，`registration` 等於你交的三個值；新的 projection 的 `owed` 都是 0 | summary 不改任何東西，回你登記的三個值（§7.4 Declarations）：同時驗證 `KP_PIPELINES` 的登記與 `api` 已經用新設定部署。`401`：沒登記或 digest 寫錯；`503`：平台資料庫沒有回應，或有還沒套用的 restore |
 | 3 | `document_fields()` 讀一個不存在的 `document_uid`，得到 `PlatformError` `404` `DOCUMENT_NOT_FOUND`，不是 `401` | 驗證 `KP_AUTHZ_PEP_CREDENTIALS`：沒登記的憑證在找文件之前就得到 `401`（程式） |
-| 4 | 儲存是空的；已經有 handoff 之前的內容就先清空 | 紀錄從「從沒持有」開始，平台不會為那些文件交出移除，刪除也不等它們。這是平台今天的做法（reference projection 在它的切換時這樣做，規格 §13） |
-| 5 | 量過第 2 點的三個數字；處理可能超過 `wait_s` 時，`working` 送得比 `wait_s` 密；activity 的逾時涵蓋 `write_window_s` | 第 2 點；〈寫入的期限〉 |
+| 4 | 儲存是空的；已經有 handoff 之前的內容（包括換名稱之前的儲存）就先清空 | 紀錄從「從沒持有」開始，平台不會為那些文件交出移除，刪除也不等它們。這是平台今天的做法（reference projection 在它的切換時這樣做，規格 §13） |
+| 5 | 量過第 2 點的數字：處理可能超過 `wait_s` 時，`working` 送得比 `wait_s` 密；一次寫入與一次移除對儲存的工作都放得進 `write_window_s`；activity 的逾時涵蓋 `write_window_s` | 第 2 點；〈寫入的期限〉 |
 | 6 | 拉取的迴圈已經在跑，才請平台把你加進 Knowledge Profile，並事先和那個 Source 的 owner 說好 | 上一段；加進去之後有欠的工作而 15 分鐘沒有 `take`，平台告警（§7.4 Silence） |
 | 7 | 用 `FakePlatform` 跑過自己的 workflow；上表右欄的項目在真的實例上再驗 | 上表 |
-| 8 | 裝的是 `kp-sdk` 的 wheel（第 7 點） | SDK 只呼叫 v1 的路由 |
 
 **7. SDK 的安裝。** 照〈SDK 是什麼〉：在 repo 根目錄 `uv build --wheel sdk`，再 `pip install
 sdk/dist/kp_sdk-*.whl`。今天只能從這個 repo 建；不用 checkout repo 就拿到 wheel 的管道還沒有。wheel 支援
