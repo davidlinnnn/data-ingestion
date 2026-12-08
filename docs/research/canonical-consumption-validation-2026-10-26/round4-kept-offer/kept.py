@@ -32,6 +32,9 @@ Every other raise ends the offer as round 3 does. The controls:
 - `K-delete`: a raise to "nothing" (deletion, withdrawal, block, profile drop,
   rebind away) also keeps the offer, and the kept token is let through whatever
   the target is now.
+- `K-anyrev`: not a control but a probe: every raise from a revision to a
+  revision keeps the offer (a refresh and the model's rollback too), to see
+  whether the Source Revision test carries any of the safety.
 """
 import sys
 sys.dont_write_bytecode = True
@@ -39,7 +42,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / 'round3-platform-ack'))
 from model import Sim, ACK_WAIT, WRITE_WINDOW   # noqa: E402
 
-RULES = ['K', 'K-late', 'K-nohold', 'K-delete']
+RULES = ['K', 'K-late', 'K-nohold', 'K-delete', 'K-anyrev']
 
 
 class Kept(Sim):
@@ -91,6 +94,8 @@ class Kept(Sim):
             return False        # an offer already past its due time at the raise is not kept
         if self.kv == 'K-delete' and target is None:
             return True
+        if self.kv == 'K-anyrev':     # any revision to revision raise: a refresh, a rollback too
+            return old is not None and target is not None
         return old is not None and target is not None and self.sr[target] > self.sr[old]
 
     def bump(self, key, rec, target, cls):

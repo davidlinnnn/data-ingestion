@@ -1,0 +1,1899 @@
+{
+ "T_min": 30.0,
+ "first_fill": [
+  {
+   "cap": 200,
+   "closed_form_processings_per_landing": 1.02,
+   "first_landing_min": {
+    "max": 95.5,
+    "median": 31.5,
+    "n": 500,
+    "p95": 31.5
+   },
+   "hold_min": 30.0,
+   "landed_within_cap": 500,
+   "mean_processings_to_first_landing": 1.03,
+   "n": 1,
+   "rate": "1/day",
+   "seeds": 500,
+   "variant": "P"
+  },
+  {
+   "cap": 200,
+   "closed_form_processings_per_landing": 1.02,
+   "first_landing_min": {
+    "max": 63.5,
+    "median": 31.5,
+    "n": 500,
+    "p95": 31.5
+   },
+   "hold_min": 30.0,
+   "landed_within_cap": 500,
+   "mean_processings_to_first_landing": 1.0,
+   "n": 1,
+   "rate": "1/day",
+   "seeds": 500,
+   "variant": "K"
+  },
+  {
+   "cap": 200,
+   "closed_form_processings_per_landing": 1.02,
+   "first_landing_min": {
+    "max": 31.5,
+    "median": 31.5,
+    "n": 500,
+    "p95": 31.5
+   },
+   "hold_min": 60.0,
+   "landed_within_cap": 500,
+   "mean_processings_to_first_landing": 1.0,
+   "n": 1,
+   "rate": "1/day",
+   "seeds": 500,
+   "variant": "K"
+  },
+  {
+   "cap": 200,
+   "closed_form_processings_per_landing": 1.65,
+   "first_landing_min": {
+    "max": 223.5,
+    "median": 31.5,
+    "n": 500,
+    "p95": 127.5
+   },
+   "hold_min": 30.0,
+   "landed_within_cap": 500,
+   "mean_processings_to_first_landing": 1.66,
+   "n": 1,
+   "rate": "1/hour",
+   "seeds": 500,
+   "variant": "P"
+  },
+  {
+   "cap": 200,
+   "closed_form_processings_per_landing": 1.65,
+   "first_landing_min": {
+    "max": 63.5,
+    "median": 31.5,
+    "n": 500,
+    "p95": 31.5
+   },
+   "hold_min": 30.0,
+   "landed_within_cap": 500,
+   "mean_processings_to_first_landing": 1.01,
+   "n": 1,
+   "rate": "1/hour",
+   "seeds": 500,
+   "variant": "K"
+  },
+  {
+   "cap": 200,
+   "closed_form_processings_per_landing": 1.65,
+   "first_landing_min": {
+    "max": 31.5,
+    "median": 31.5,
+    "n": 500,
+    "p95": 31.5
+   },
+   "hold_min": 60.0,
+   "landed_within_cap": 500,
+   "mean_processings_to_first_landing": 1.0,
+   "n": 1,
+   "rate": "1/hour",
+   "seeds": 500,
+   "variant": "K"
+  },
+  {
+   "cap": 200,
+   "closed_form_processings_per_landing": 1.09,
+   "first_landing_min": {
+    "max": 95.5,
+    "median": 31.5,
+    "n": 500,
+    "p95": 63.5
+   },
+   "hold_min": 30.0,
+   "landed_within_cap": 500,
+   "mean_processings_to_first_landing": 1.08,
+   "n": 4,
+   "rate": "1/day",
+   "seeds": 500,
+   "variant": "P"
+  },
+  {
+   "cap": 200,
+   "closed_form_processings_per_landing": 1.09,
+   "first_landing_min": {
+    "max": 31.5,
+    "median": 31.5,
+    "n": 500,
+    "p95": 31.5
+   },
+   "hold_min": 30.0,
+   "landed_within_cap": 500,
+   "mean_processings_to_first_landing": 1.0,
+   "n": 4,
+   "rate": "1/day",
+   "seeds": 500,
+   "variant": "K"
+  },
+  {
+   "cap": 200,
+   "closed_form_processings_per_landing": 1.09,
+   "first_landing_min": {
+    "max": 31.5,
+    "median": 31.5,
+    "n": 500,
+    "p95": 31.5
+   },
+   "hold_min": 60.0,
+   "landed_within_cap": 500,
+   "mean_processings_to_first_landing": 1.0,
+   "n": 4,
+   "rate": "1/day",
+   "seeds": 500,
+   "variant": "K"
+  },
+  {
+   "cap": 200,
+   "closed_form_processings_per_landing": 7.39,
+   "first_landing_min": {
+    "max": 1343.5,
+    "median": 159.5,
+    "n": 500,
+    "p95": 703.5
+   },
+   "hold_min": 30.0,
+   "landed_within_cap": 500,
+   "mean_processings_to_first_landing": 7.39,
+   "n": 4,
+   "rate": "1/hour",
+   "seeds": 500,
+   "variant": "P"
+  },
+  {
+   "cap": 200,
+   "closed_form_processings_per_landing": 7.39,
+   "first_landing_min": {
+    "max": 95.5,
+    "median": 31.5,
+    "n": 500,
+    "p95": 31.5
+   },
+   "hold_min": 30.0,
+   "landed_within_cap": 500,
+   "mean_processings_to_first_landing": 1.04,
+   "n": 4,
+   "rate": "1/hour",
+   "seeds": 500,
+   "variant": "K"
+  },
+  {
+   "cap": 200,
+   "closed_form_processings_per_landing": 7.39,
+   "first_landing_min": {
+    "max": 31.5,
+    "median": 31.5,
+    "n": 500,
+    "p95": 31.5
+   },
+   "hold_min": 60.0,
+   "landed_within_cap": 500,
+   "mean_processings_to_first_landing": 1.0,
+   "n": 4,
+   "rate": "1/hour",
+   "seeds": 500,
+   "variant": "K"
+  },
+  {
+   "cap": 200,
+   "closed_form_processings_per_landing": 1.52,
+   "first_landing_min": {
+    "max": 223.5,
+    "median": 31.5,
+    "n": 500,
+    "p95": 95.5
+   },
+   "hold_min": 30.0,
+   "landed_within_cap": 500,
+   "mean_processings_to_first_landing": 1.49,
+   "n": 20,
+   "rate": "1/day",
+   "seeds": 500,
+   "variant": "P"
+  },
+  {
+   "cap": 200,
+   "closed_form_processings_per_landing": 1.52,
+   "first_landing_min": {
+    "max": 31.5,
+    "median": 31.5,
+    "n": 500,
+    "p95": 31.5
+   },
+   "hold_min": 30.0,
+   "landed_within_cap": 500,
+   "mean_processings_to_first_landing": 1.0,
+   "n": 20,
+   "rate": "1/day",
+   "seeds": 500,
+   "variant": "K"
+  },
+  {
+   "cap": 200,
+   "closed_form_processings_per_landing": 1.52,
+   "first_landing_min": {
+    "max": 31.5,
+    "median": 31.5,
+    "n": 500,
+    "p95": 31.5
+   },
+   "hold_min": 60.0,
+   "landed_within_cap": 500,
+   "mean_processings_to_first_landing": 1.0,
+   "n": 20,
+   "rate": "1/day",
+   "seeds": 500,
+   "variant": "K"
+  },
+  {
+   "cap": 200,
+   "closed_form_processings_per_landing": 22026.47,
+   "first_landing_min": {
+    "max": 4127.5,
+    "median": 2335.5,
+    "n": 4,
+    "p95": 2335.5
+   },
+   "hold_min": 30.0,
+   "landed_within_cap": 4,
+   "mean_processings_to_first_landing": 62.75,
+   "n": 20,
+   "rate": "1/hour",
+   "seeds": 500,
+   "variant": "P"
+  },
+  {
+   "cap": 200,
+   "closed_form_processings_per_landing": 22026.47,
+   "first_landing_min": {
+    "max": 191.5,
+    "median": 31.5,
+    "n": 500,
+    "p95": 95.5
+   },
+   "hold_min": 30.0,
+   "landed_within_cap": 500,
+   "mean_processings_to_first_landing": 1.27,
+   "n": 20,
+   "rate": "1/hour",
+   "seeds": 500,
+   "variant": "K"
+  },
+  {
+   "cap": 200,
+   "closed_form_processings_per_landing": 22026.47,
+   "first_landing_min": {
+    "max": 31.5,
+    "median": 31.5,
+    "n": 500,
+    "p95": 31.5
+   },
+   "hold_min": 60.0,
+   "landed_within_cap": 500,
+   "mean_processings_to_first_landing": 1.0,
+   "n": 20,
+   "rate": "1/hour",
+   "seeds": 500,
+   "variant": "K"
+  },
+  {
+   "cap": 200,
+   "closed_form_processings_per_landing": 162754.79,
+   "first_landing_min": null,
+   "hold_min": 30.0,
+   "landed_within_cap": 0,
+   "mean_processings_to_first_landing": null,
+   "n": 4,
+   "rate": "1/10min",
+   "seeds": 500,
+   "variant": "P"
+  },
+  {
+   "cap": 200,
+   "closed_form_processings_per_landing": 162754.79,
+   "first_landing_min": {
+    "max": 223.5,
+    "median": 31.5,
+    "n": 500,
+    "p95": 95.5
+   },
+   "hold_min": 30.0,
+   "landed_within_cap": 500,
+   "mean_processings_to_first_landing": 1.28,
+   "n": 4,
+   "rate": "1/10min",
+   "seeds": 500,
+   "variant": "K"
+  },
+  {
+   "cap": 200,
+   "closed_form_processings_per_landing": 162754.79,
+   "first_landing_min": {
+    "max": 31.5,
+    "median": 31.5,
+    "n": 500,
+    "p95": 31.5
+   },
+   "hold_min": 60.0,
+   "landed_within_cap": 500,
+   "mean_processings_to_first_landing": 1.0,
+   "n": 4,
+   "rate": "1/10min",
+   "seeds": 500,
+   "variant": "K"
+  }
+ ],
+ "hours": 100,
+ "steady": [
+  {
+   "acceptance_to_served_min": {
+    "max": 64.0,
+    "median": 32.0,
+    "n": 407,
+    "p95": 46.0
+   },
+   "ceiling_closed_form_share": 0.08,
+   "discarded_share": 0.0202,
+   "hold_min": 30.0,
+   "hours": 100,
+   "kept": 0,
+   "kept_ended": {},
+   "landed": 340,
+   "landings_per_hour": 0.17,
+   "n": 4,
+   "per_run_closed_form_share": 0.024,
+   "prefetch": false,
+   "processings": 347,
+   "rate": "1/day",
+   "regressions": 0,
+   "seeds": 20,
+   "served_within_edit_window": 0.9975,
+   "tokens_per_processing": 1.17,
+   "variant": "P",
+   "verdicts": {
+    "FAIL": 0,
+    "PASS": 20,
+    "UNKNOWN": 0
+   },
+   "violations": []
+  },
+  {
+   "acceptance_to_served_min": {
+    "max": 64.0,
+    "median": 32.0,
+    "n": 407,
+    "p95": 46.0
+   },
+   "ceiling_closed_form_share": 0.08,
+   "discarded_share": 0.0202,
+   "hold_min": 30.0,
+   "hours": 100,
+   "kept": 0,
+   "kept_ended": {},
+   "landed": 340,
+   "landings_per_hour": 0.17,
+   "n": 4,
+   "per_run_closed_form_share": 0.024,
+   "prefetch": true,
+   "processings": 347,
+   "rate": "1/day",
+   "regressions": 0,
+   "seeds": 20,
+   "served_within_edit_window": 0.9975,
+   "tokens_per_processing": 1.17,
+   "variant": "P",
+   "verdicts": {
+    "FAIL": 0,
+    "PASS": 20,
+    "UNKNOWN": 0
+   },
+   "violations": []
+  },
+  {
+   "acceptance_to_served_min": {
+    "max": 64.0,
+    "median": 32.0,
+    "n": 407,
+    "p95": 38.0
+   },
+   "ceiling_closed_form_share": 0.08,
+   "discarded_share": 0.0029,
+   "hold_min": 30.0,
+   "hours": 100,
+   "kept": 7,
+   "kept_ended": {
+    "ack": 6,
+    "hold": 1
+   },
+   "landed": 346,
+   "landings_per_hour": 0.173,
+   "n": 4,
+   "per_run_closed_form_share": 0.024,
+   "prefetch": false,
+   "processings": 347,
+   "rate": "1/day",
+   "regressions": 0,
+   "seeds": 20,
+   "served_within_edit_window": 0.9975,
+   "tokens_per_processing": 1.17,
+   "variant": "K",
+   "verdicts": {
+    "FAIL": 0,
+    "PASS": 20,
+    "UNKNOWN": 0
+   },
+   "violations": []
+  },
+  {
+   "acceptance_to_served_min": {
+    "max": 64.0,
+    "median": 32.0,
+    "n": 407,
+    "p95": 38.0
+   },
+   "ceiling_closed_form_share": 0.08,
+   "discarded_share": 0.0029,
+   "hold_min": 30.0,
+   "hours": 100,
+   "kept": 7,
+   "kept_ended": {
+    "ack": 6,
+    "hold": 1
+   },
+   "landed": 346,
+   "landings_per_hour": 0.173,
+   "n": 4,
+   "per_run_closed_form_share": 0.024,
+   "prefetch": true,
+   "processings": 347,
+   "rate": "1/day",
+   "regressions": 0,
+   "seeds": 20,
+   "served_within_edit_window": 0.9975,
+   "tokens_per_processing": 1.17,
+   "variant": "K",
+   "verdicts": {
+    "FAIL": 0,
+    "PASS": 20,
+    "UNKNOWN": 0
+   },
+   "violations": []
+  },
+  {
+   "acceptance_to_served_min": {
+    "max": 63.5,
+    "median": 32.0,
+    "n": 407,
+    "p95": 35.5
+   },
+   "ceiling_closed_form_share": 0.08,
+   "discarded_share": 0.0,
+   "hold_min": 60.0,
+   "hours": 100,
+   "kept": 7,
+   "kept_ended": {
+    "ack": 7
+   },
+   "landed": 347,
+   "landings_per_hour": 0.173,
+   "n": 4,
+   "per_run_closed_form_share": 0.024,
+   "prefetch": false,
+   "processings": 347,
+   "rate": "1/day",
+   "regressions": 0,
+   "seeds": 20,
+   "served_within_edit_window": 0.9975,
+   "tokens_per_processing": 1.17,
+   "variant": "K",
+   "verdicts": {
+    "FAIL": 0,
+    "PASS": 20,
+    "UNKNOWN": 0
+   },
+   "violations": []
+  },
+  {
+   "acceptance_to_served_min": {
+    "max": 63.5,
+    "median": 32.0,
+    "n": 407,
+    "p95": 35.5
+   },
+   "ceiling_closed_form_share": 0.08,
+   "discarded_share": 0.0,
+   "hold_min": 60.0,
+   "hours": 100,
+   "kept": 7,
+   "kept_ended": {
+    "ack": 7
+   },
+   "landed": 347,
+   "landings_per_hour": 0.173,
+   "n": 4,
+   "per_run_closed_form_share": 0.024,
+   "prefetch": true,
+   "processings": 347,
+   "rate": "1/day",
+   "regressions": 0,
+   "seeds": 20,
+   "served_within_edit_window": 0.9975,
+   "tokens_per_processing": 1.17,
+   "variant": "K",
+   "verdicts": {
+    "FAIL": 0,
+    "PASS": 20,
+    "UNKNOWN": 0
+   },
+   "violations": []
+  },
+  {
+   "acceptance_to_served_min": {
+    "max": 1514.0,
+    "median": 149.0,
+    "n": 8035,
+    "p95": 657.0
+   },
+   "ceiling_closed_form_share": 0.8647,
+   "discarded_share": 0.7264,
+   "hold_min": 30.0,
+   "hours": 100,
+   "kept": 0,
+   "kept_ended": {},
+   "landed": 972,
+   "landings_per_hour": 0.486,
+   "n": 4,
+   "per_run_closed_form_share": 0.7212,
+   "prefetch": false,
+   "processings": 3552,
+   "rate": "1/hour",
+   "regressions": 0,
+   "seeds": 20,
+   "served_within_edit_window": 0.9582,
+   "tokens_per_processing": 2.96,
+   "variant": "P",
+   "verdicts": {
+    "FAIL": 0,
+    "PASS": 20,
+    "UNKNOWN": 0
+   },
+   "violations": []
+  },
+  {
+   "acceptance_to_served_min": {
+    "max": 2295.5,
+    "median": 155.5,
+    "n": 8035,
+    "p95": 739.5
+   },
+   "ceiling_closed_form_share": 0.8647,
+   "discarded_share": 0.7325,
+   "hold_min": 30.0,
+   "hours": 100,
+   "kept": 0,
+   "kept_ended": {},
+   "landed": 953,
+   "landings_per_hour": 0.476,
+   "n": 4,
+   "per_run_closed_form_share": 0.7245,
+   "prefetch": true,
+   "processings": 3562,
+   "rate": "1/hour",
+   "regressions": 0,
+   "seeds": 20,
+   "served_within_edit_window": 0.9569,
+   "tokens_per_processing": 2.99,
+   "variant": "P",
+   "verdicts": {
+    "FAIL": 0,
+    "PASS": 20,
+    "UNKNOWN": 0
+   },
+   "violations": []
+  },
+  {
+   "acceptance_to_served_min": {
+    "max": 127.5,
+    "median": 47.5,
+    "n": 8035,
+    "p95": 64.0
+   },
+   "ceiling_closed_form_share": 0.8647,
+   "discarded_share": 0.0361,
+   "hold_min": 30.0,
+   "hours": 100,
+   "kept": 3257,
+   "kept_ended": {
+    "ack": 2320,
+    "failed": 60,
+    "hold": 128
+   },
+   "landed": 3393,
+   "landings_per_hour": 1.696,
+   "n": 4,
+   "per_run_closed_form_share": 0.5596,
+   "prefetch": false,
+   "processings": 3520,
+   "rate": "1/hour",
+   "regressions": 0,
+   "seeds": 20,
+   "served_within_edit_window": 0.9919,
+   "tokens_per_processing": 1.81,
+   "variant": "K",
+   "verdicts": {
+    "FAIL": 0,
+    "PASS": 20,
+    "UNKNOWN": 0
+   },
+   "violations": []
+  },
+  {
+   "acceptance_to_served_min": {
+    "max": 253.0,
+    "median": 57.0,
+    "n": 8035,
+    "p95": 121.0
+   },
+   "ceiling_closed_form_share": 0.8647,
+   "discarded_share": 0.2384,
+   "hold_min": 30.0,
+   "hours": 100,
+   "kept": 4672,
+   "kept_ended": {
+    "ack": 2125,
+    "failed": 432,
+    "hold": 940
+   },
+   "landed": 2725,
+   "landings_per_hour": 1.363,
+   "n": 4,
+   "per_run_closed_form_share": 0.6052,
+   "prefetch": true,
+   "processings": 3578,
+   "rate": "1/hour",
+   "regressions": 0,
+   "seeds": 20,
+   "served_within_edit_window": 0.9884,
+   "tokens_per_processing": 2.09,
+   "variant": "K",
+   "verdicts": {
+    "FAIL": 0,
+    "PASS": 20,
+    "UNKNOWN": 0
+   },
+   "violations": []
+  },
+  {
+   "acceptance_to_served_min": {
+    "max": 64.5,
+    "median": 47.0,
+    "n": 8035,
+    "p95": 62.5
+   },
+   "ceiling_closed_form_share": 0.8647,
+   "discarded_share": 0.0,
+   "hold_min": 60.0,
+   "hours": 100,
+   "kept": 3204,
+   "kept_ended": {
+    "ack": 2474
+   },
+   "landed": 3519,
+   "landings_per_hour": 1.76,
+   "n": 4,
+   "per_run_closed_form_share": 0.5559,
+   "prefetch": false,
+   "processings": 3519,
+   "rate": "1/hour",
+   "regressions": 0,
+   "seeds": 20,
+   "served_within_edit_window": 0.992,
+   "tokens_per_processing": 1.78,
+   "variant": "K",
+   "verdicts": {
+    "FAIL": 0,
+    "PASS": 20,
+    "UNKNOWN": 0
+   },
+   "violations": []
+  },
+  {
+   "acceptance_to_served_min": {
+    "max": 138.0,
+    "median": 50.5,
+    "n": 8035,
+    "p95": 77.5
+   },
+   "ceiling_closed_form_share": 0.8647,
+   "discarded_share": 0.0039,
+   "hold_min": 60.0,
+   "hours": 100,
+   "kept": 4379,
+   "kept_ended": {
+    "ack": 3114,
+    "failed": 10,
+    "hold": 14
+   },
+   "landed": 3549,
+   "landings_per_hour": 1.774,
+   "n": 4,
+   "per_run_closed_form_share": 0.5738,
+   "prefetch": true,
+   "processings": 3563,
+   "rate": "1/hour",
+   "regressions": 0,
+   "seeds": 20,
+   "served_within_edit_window": 0.9913,
+   "tokens_per_processing": 1.87,
+   "variant": "K",
+   "verdicts": {
+    "FAIL": 0,
+    "PASS": 20,
+    "UNKNOWN": 0
+   },
+   "violations": []
+  },
+  {
+   "acceptance_to_served_min": {
+    "max": 6048.0,
+    "median": 3063.0,
+    "n": 48032,
+    "p95": 5754.5
+   },
+   "ceiling_closed_form_share": 1.0,
+   "discarded_share": 1.0,
+   "hold_min": 30.0,
+   "hours": 100,
+   "kept": 0,
+   "kept_ended": {},
+   "landed": 0,
+   "landings_per_hour": 0.0,
+   "n": 4,
+   "per_run_closed_form_share": 1.0,
+   "prefetch": false,
+   "processings": 3760,
+   "rate": "1/10min",
+   "regressions": 0,
+   "seeds": 20,
+   "served_within_edit_window": 0.0,
+   "tokens_per_processing": 4.0,
+   "variant": "P",
+   "verdicts": {
+    "FAIL": 0,
+    "PASS": 20,
+    "UNKNOWN": 0
+   },
+   "violations": []
+  },
+  {
+   "acceptance_to_served_min": {
+    "max": 6062.0,
+    "median": 3062.5,
+    "n": 48032,
+    "p95": 5753.0
+   },
+   "ceiling_closed_form_share": 1.0,
+   "discarded_share": 0.9992,
+   "hold_min": 30.0,
+   "hours": 100,
+   "kept": 0,
+   "kept_ended": {},
+   "landed": 3,
+   "landings_per_hour": 0.002,
+   "n": 4,
+   "per_run_closed_form_share": 1.0,
+   "prefetch": true,
+   "processings": 3799,
+   "rate": "1/10min",
+   "regressions": 0,
+   "seeds": 20,
+   "served_within_edit_window": 0.0,
+   "tokens_per_processing": 4.0,
+   "variant": "P",
+   "verdicts": {
+    "FAIL": 0,
+    "PASS": 20,
+    "UNKNOWN": 0
+   },
+   "violations": []
+  },
+  {
+   "acceptance_to_served_min": {
+    "max": 345.5,
+    "median": 56.5,
+    "n": 48032,
+    "p95": 133.0
+   },
+   "ceiling_closed_form_share": 1.0,
+   "discarded_share": 0.3441,
+   "hold_min": 30.0,
+   "hours": 100,
+   "kept": 44833,
+   "kept_ended": {
+    "ack": 8966,
+    "failed": 3192,
+    "hold": 1572
+   },
+   "landed": 2440,
+   "landings_per_hour": 1.22,
+   "n": 4,
+   "per_run_closed_form_share": 1.0,
+   "prefetch": false,
+   "processings": 3720,
+   "rate": "1/10min",
+   "regressions": 0,
+   "seeds": 20,
+   "served_within_edit_window": 0.9891,
+   "tokens_per_processing": 3.89,
+   "variant": "K",
+   "verdicts": {
+    "FAIL": 0,
+    "PASS": 20,
+    "UNKNOWN": 0
+   },
+   "violations": []
+  },
+  {
+   "acceptance_to_served_min": {
+    "max": 723.0,
+    "median": 73.0,
+    "n": 48032,
+    "p95": 310.0
+   },
+   "ceiling_closed_form_share": 1.0,
+   "discarded_share": 0.5299,
+   "hold_min": 30.0,
+   "hours": 100,
+   "kept": 46111,
+   "kept_ended": {
+    "ack": 6267,
+    "failed": 4463,
+    "hold": 2955
+   },
+   "landed": 1758,
+   "landings_per_hour": 0.879,
+   "n": 4,
+   "per_run_closed_form_share": 0.9991,
+   "prefetch": true,
+   "processings": 3740,
+   "rate": "1/10min",
+   "regressions": 0,
+   "seeds": 20,
+   "served_within_edit_window": 0.9805,
+   "tokens_per_processing": 3.85,
+   "variant": "K",
+   "verdicts": {
+    "FAIL": 0,
+    "PASS": 20,
+    "UNKNOWN": 0
+   },
+   "violations": []
+  },
+  {
+   "acceptance_to_served_min": {
+    "max": 64.5,
+    "median": 48.0,
+    "n": 48032,
+    "p95": 62.5
+   },
+   "ceiling_closed_form_share": 1.0,
+   "discarded_share": 0.0,
+   "hold_min": 60.0,
+   "hours": 100,
+   "kept": 44080,
+   "kept_ended": {
+    "ack": 13597
+   },
+   "landed": 3700,
+   "landings_per_hour": 1.85,
+   "n": 4,
+   "per_run_closed_form_share": 1.0,
+   "prefetch": false,
+   "processings": 3700,
+   "rate": "1/10min",
+   "regressions": 0,
+   "seeds": 20,
+   "served_within_edit_window": 0.9912,
+   "tokens_per_processing": 3.85,
+   "variant": "K",
+   "verdicts": {
+    "FAIL": 0,
+    "PASS": 20,
+    "UNKNOWN": 0
+   },
+   "violations": []
+  },
+  {
+   "acceptance_to_served_min": {
+    "max": 157.0,
+    "median": 48.5,
+    "n": 48032,
+    "p95": 63.5
+   },
+   "ceiling_closed_form_share": 1.0,
+   "discarded_share": 0.0046,
+   "hold_min": 60.0,
+   "hours": 100,
+   "kept": 45335,
+   "kept_ended": {
+    "ack": 13558,
+    "failed": 46,
+    "hold": 17
+   },
+   "landed": 3683,
+   "landings_per_hour": 1.841,
+   "n": 4,
+   "per_run_closed_form_share": 0.9999,
+   "prefetch": true,
+   "processings": 3700,
+   "rate": "1/10min",
+   "regressions": 0,
+   "seeds": 20,
+   "served_within_edit_window": 0.9906,
+   "tokens_per_processing": 3.85,
+   "variant": "K",
+   "verdicts": {
+    "FAIL": 0,
+    "PASS": 20,
+    "UNKNOWN": 0
+   },
+   "violations": []
+  },
+  {
+   "acceptance_to_served_min": {
+    "max": 96.0,
+    "median": 32.0,
+    "n": 2041,
+    "p95": 64.0
+   },
+   "ceiling_closed_form_share": 0.3408,
+   "discarded_share": 0.0275,
+   "hold_min": 30.0,
+   "hours": 100,
+   "kept": 0,
+   "kept_ended": {},
+   "landed": 1483,
+   "landings_per_hour": 0.742,
+   "n": 20,
+   "per_run_closed_form_share": 0.0282,
+   "prefetch": false,
+   "processings": 1525,
+   "rate": "1/day",
+   "regressions": 0,
+   "seeds": 20,
+   "served_within_edit_window": 0.9951,
+   "tokens_per_processing": 1.43,
+   "variant": "P",
+   "verdicts": {
+    "FAIL": 0,
+    "PASS": 20,
+    "UNKNOWN": 0
+   },
+   "violations": []
+  },
+  {
+   "acceptance_to_served_min": {
+    "max": 96.0,
+    "median": 32.0,
+    "n": 2041,
+    "p95": 64.0
+   },
+   "ceiling_closed_form_share": 0.3408,
+   "discarded_share": 0.0275,
+   "hold_min": 30.0,
+   "hours": 100,
+   "kept": 0,
+   "kept_ended": {},
+   "landed": 1483,
+   "landings_per_hour": 0.742,
+   "n": 20,
+   "per_run_closed_form_share": 0.0282,
+   "prefetch": true,
+   "processings": 1525,
+   "rate": "1/day",
+   "regressions": 0,
+   "seeds": 20,
+   "served_within_edit_window": 0.9951,
+   "tokens_per_processing": 1.43,
+   "variant": "P",
+   "verdicts": {
+    "FAIL": 0,
+    "PASS": 20,
+    "UNKNOWN": 0
+   },
+   "violations": []
+  },
+  {
+   "acceptance_to_served_min": {
+    "max": 64.0,
+    "median": 32.0,
+    "n": 2041,
+    "p95": 60.0
+   },
+   "ceiling_closed_form_share": 0.3408,
+   "discarded_share": 0.0,
+   "hold_min": 30.0,
+   "hours": 100,
+   "kept": 42,
+   "kept_ended": {
+    "ack": 42
+   },
+   "landed": 1525,
+   "landings_per_hour": 0.762,
+   "n": 20,
+   "per_run_closed_form_share": 0.0265,
+   "prefetch": false,
+   "processings": 1525,
+   "rate": "1/day",
+   "regressions": 0,
+   "seeds": 20,
+   "served_within_edit_window": 0.9956,
+   "tokens_per_processing": 1.33,
+   "variant": "K",
+   "verdicts": {
+    "FAIL": 0,
+    "PASS": 20,
+    "UNKNOWN": 0
+   },
+   "violations": []
+  },
+  {
+   "acceptance_to_served_min": {
+    "max": 93.5,
+    "median": 32.0,
+    "n": 2041,
+    "p95": 61.0
+   },
+   "ceiling_closed_form_share": 0.3408,
+   "discarded_share": 0.0065,
+   "hold_min": 30.0,
+   "hours": 100,
+   "kept": 51,
+   "kept_ended": {
+    "ack": 41,
+    "hold": 9
+   },
+   "landed": 1520,
+   "landings_per_hour": 0.76,
+   "n": 20,
+   "per_run_closed_form_share": 0.0265,
+   "prefetch": true,
+   "processings": 1530,
+   "rate": "1/day",
+   "regressions": 0,
+   "seeds": 20,
+   "served_within_edit_window": 0.9956,
+   "tokens_per_processing": 1.33,
+   "variant": "K",
+   "verdicts": {
+    "FAIL": 0,
+    "PASS": 20,
+    "UNKNOWN": 0
+   },
+   "violations": []
+  },
+  {
+   "acceptance_to_served_min": {
+    "max": 64.0,
+    "median": 32.0,
+    "n": 2041,
+    "p95": 60.0
+   },
+   "ceiling_closed_form_share": 0.3408,
+   "discarded_share": 0.0,
+   "hold_min": 60.0,
+   "hours": 100,
+   "kept": 42,
+   "kept_ended": {
+    "ack": 42
+   },
+   "landed": 1525,
+   "landings_per_hour": 0.762,
+   "n": 20,
+   "per_run_closed_form_share": 0.0265,
+   "prefetch": false,
+   "processings": 1525,
+   "rate": "1/day",
+   "regressions": 0,
+   "seeds": 20,
+   "served_within_edit_window": 0.9956,
+   "tokens_per_processing": 1.33,
+   "variant": "K",
+   "verdicts": {
+    "FAIL": 0,
+    "PASS": 20,
+    "UNKNOWN": 0
+   },
+   "violations": []
+  },
+  {
+   "acceptance_to_served_min": {
+    "max": 85.5,
+    "median": 32.0,
+    "n": 2041,
+    "p95": 60.5
+   },
+   "ceiling_closed_form_share": 0.3408,
+   "discarded_share": 0.0,
+   "hold_min": 60.0,
+   "hours": 100,
+   "kept": 52,
+   "kept_ended": {
+    "ack": 51
+   },
+   "landed": 1530,
+   "landings_per_hour": 0.765,
+   "n": 20,
+   "per_run_closed_form_share": 0.0265,
+   "prefetch": true,
+   "processings": 1530,
+   "rate": "1/day",
+   "regressions": 0,
+   "seeds": 20,
+   "served_within_edit_window": 0.9956,
+   "tokens_per_processing": 1.33,
+   "variant": "K",
+   "verdicts": {
+    "FAIL": 0,
+    "PASS": 20,
+    "UNKNOWN": 0
+   },
+   "violations": []
+  },
+  {
+   "acceptance_to_served_min": {
+    "max": 6048.0,
+    "median": 3060.0,
+    "n": 40359,
+    "p95": 5799.0
+   },
+   "ceiling_closed_form_share": 1.0,
+   "discarded_share": 1.0,
+   "hold_min": 30.0,
+   "hours": 100,
+   "kept": 0,
+   "kept_ended": {},
+   "landed": 0,
+   "landings_per_hour": 0.0,
+   "n": 20,
+   "per_run_closed_form_share": 1.0,
+   "prefetch": false,
+   "processings": 3760,
+   "rate": "1/hour",
+   "regressions": 0,
+   "seeds": 20,
+   "served_within_edit_window": 0.0,
+   "tokens_per_processing": 20.0,
+   "variant": "P",
+   "verdicts": {
+    "FAIL": 0,
+    "PASS": 20,
+    "UNKNOWN": 0
+   },
+   "violations": []
+  },
+  {
+   "acceptance_to_served_min": {
+    "max": 6062.0,
+    "median": 3062.0,
+    "n": 40359,
+    "p95": 5801.5
+   },
+   "ceiling_closed_form_share": 1.0,
+   "discarded_share": 0.9997,
+   "hold_min": 30.0,
+   "hours": 100,
+   "kept": 0,
+   "kept_ended": {},
+   "landed": 1,
+   "landings_per_hour": 0.001,
+   "n": 20,
+   "per_run_closed_form_share": 1.0,
+   "prefetch": true,
+   "processings": 3792,
+   "rate": "1/hour",
+   "regressions": 0,
+   "seeds": 20,
+   "served_within_edit_window": 0.0,
+   "tokens_per_processing": 19.99,
+   "variant": "P",
+   "verdicts": {
+    "FAIL": 0,
+    "PASS": 20,
+    "UNKNOWN": 0
+   },
+   "violations": []
+  },
+  {
+   "acceptance_to_served_min": {
+    "max": 279.5,
+    "median": 52.0,
+    "n": 40359,
+    "p95": 111.0
+   },
+   "ceiling_closed_form_share": 1.0,
+   "discarded_share": 0.1957,
+   "hold_min": 30.0,
+   "hours": 100,
+   "kept": 18414,
+   "kept_ended": {
+    "ack": 10680,
+    "failed": 2724,
+    "hold": 906
+   },
+   "landed": 2992,
+   "landings_per_hour": 1.496,
+   "n": 20,
+   "per_run_closed_form_share": 0.9765,
+   "prefetch": false,
+   "processings": 3720,
+   "rate": "1/hour",
+   "regressions": 0,
+   "seeds": 20,
+   "served_within_edit_window": 0.9917,
+   "tokens_per_processing": 9.54,
+   "variant": "K",
+   "verdicts": {
+    "FAIL": 0,
+    "PASS": 20,
+    "UNKNOWN": 0
+   },
+   "violations": []
+  },
+  {
+   "acceptance_to_served_min": {
+    "max": 714.5,
+    "median": 97.5,
+    "n": 40359,
+    "p95": 257.5
+   },
+   "ceiling_closed_form_share": 1.0,
+   "discarded_share": 0.6511,
+   "hold_min": 30.0,
+   "hours": 100,
+   "kept": 29600,
+   "kept_ended": {
+    "ack": 6509,
+    "failed": 11046,
+    "hold": 4831
+   },
+   "landed": 1312,
+   "landings_per_hour": 0.656,
+   "n": 20,
+   "per_run_closed_form_share": 0.9884,
+   "prefetch": true,
+   "processings": 3760,
+   "rate": "1/hour",
+   "regressions": 0,
+   "seeds": 20,
+   "served_within_edit_window": 0.982,
+   "tokens_per_processing": 13.34,
+   "variant": "K",
+   "verdicts": {
+    "FAIL": 0,
+    "PASS": 20,
+    "UNKNOWN": 0
+   },
+   "violations": []
+  },
+  {
+   "acceptance_to_served_min": {
+    "max": 64.5,
+    "median": 48.0,
+    "n": 40359,
+    "p95": 62.5
+   },
+   "ceiling_closed_form_share": 1.0,
+   "discarded_share": 0.0,
+   "hold_min": 60.0,
+   "hours": 100,
+   "kept": 16188,
+   "kept_ended": {
+    "ack": 12631
+   },
+   "landed": 3700,
+   "landings_per_hour": 1.85,
+   "n": 20,
+   "per_run_closed_form_share": 0.9726,
+   "prefetch": false,
+   "processings": 3700,
+   "rate": "1/hour",
+   "regressions": 0,
+   "seeds": 20,
+   "served_within_edit_window": 0.9912,
+   "tokens_per_processing": 8.43,
+   "variant": "K",
+   "verdicts": {
+    "FAIL": 0,
+    "PASS": 20,
+    "UNKNOWN": 0
+   },
+   "violations": []
+  },
+  {
+   "acceptance_to_served_min": {
+    "max": 210.5,
+    "median": 52.5,
+    "n": 40359,
+    "p95": 87.0
+   },
+   "ceiling_closed_form_share": 1.0,
+   "discarded_share": 0.0183,
+   "hold_min": 60.0,
+   "hours": 100,
+   "kept": 22676,
+   "kept_ended": {
+    "ack": 15693,
+    "failed": 332,
+    "hold": 71
+   },
+   "landed": 3655,
+   "landings_per_hour": 1.827,
+   "n": 20,
+   "per_run_closed_form_share": 0.9725,
+   "prefetch": true,
+   "processings": 3723,
+   "rate": "1/hour",
+   "regressions": 0,
+   "seeds": 20,
+   "served_within_edit_window": 0.9903,
+   "tokens_per_processing": 8.97,
+   "variant": "K",
+   "verdicts": {
+    "FAIL": 0,
+    "PASS": 20,
+    "UNKNOWN": 0
+   },
+   "violations": []
+  },
+  {
+   "acceptance_to_served_min": {
+    "max": 6048.0,
+    "median": 3068.0,
+    "n": 240466,
+    "p95": 5759.5
+   },
+   "ceiling_closed_form_share": 1.0,
+   "discarded_share": 1.0,
+   "hold_min": 30.0,
+   "hours": 100,
+   "kept": 0,
+   "kept_ended": {},
+   "landed": 0,
+   "landings_per_hour": 0.0,
+   "n": 20,
+   "per_run_closed_form_share": 1.0,
+   "prefetch": false,
+   "processings": 3760,
+   "rate": "1/10min",
+   "regressions": 0,
+   "seeds": 20,
+   "served_within_edit_window": 0.0,
+   "tokens_per_processing": 20.0,
+   "variant": "P",
+   "verdicts": {
+    "FAIL": 0,
+    "PASS": 20,
+    "UNKNOWN": 0
+   },
+   "violations": []
+  },
+  {
+   "acceptance_to_served_min": {
+    "max": 6058.0,
+    "median": 3062.5,
+    "n": 240466,
+    "p95": 5755.5
+   },
+   "ceiling_closed_form_share": 1.0,
+   "discarded_share": 1.0,
+   "hold_min": 30.0,
+   "hours": 100,
+   "kept": 0,
+   "kept_ended": {},
+   "landed": 0,
+   "landings_per_hour": 0.0,
+   "n": 20,
+   "per_run_closed_form_share": 1.0,
+   "prefetch": true,
+   "processings": 3848,
+   "rate": "1/10min",
+   "regressions": 0,
+   "seeds": 20,
+   "served_within_edit_window": 0.0,
+   "tokens_per_processing": 19.98,
+   "variant": "P",
+   "verdicts": {
+    "FAIL": 0,
+    "PASS": 20,
+    "UNKNOWN": 0
+   },
+   "violations": []
+  },
+  {
+   "acceptance_to_served_min": {
+    "max": 1727.0,
+    "median": 227.0,
+    "n": 240466,
+    "p95": 854.5
+   },
+   "ceiling_closed_form_share": 1.0,
+   "discarded_share": 0.8915,
+   "hold_min": 30.0,
+   "hours": 100,
+   "kept": 234115,
+   "kept_ended": {
+    "ack": 7669,
+    "failed": 52856,
+    "hold": 10235
+   },
+   "landed": 408,
+   "landings_per_hour": 0.204,
+   "n": 20,
+   "per_run_closed_form_share": 1.0,
+   "prefetch": false,
+   "processings": 3760,
+   "rate": "1/10min",
+   "regressions": 0,
+   "seeds": 20,
+   "served_within_edit_window": 0.957,
+   "tokens_per_processing": 19.91,
+   "variant": "K",
+   "verdicts": {
+    "FAIL": 0,
+    "PASS": 20,
+    "UNKNOWN": 0
+   },
+   "violations": []
+  },
+  {
+   "acceptance_to_served_min": {
+    "max": 6068.5,
+    "median": 688.0,
+    "n": 240466,
+    "p95": 2828.0
+   },
+   "ceiling_closed_form_share": 1.0,
+   "discarded_share": 0.9291,
+   "hold_min": 30.0,
+   "hours": 100,
+   "kept": 235229,
+   "kept_ended": {
+    "ack": 2480,
+    "failed": 38787,
+    "hold": 25068
+   },
+   "landed": 268,
+   "landings_per_hour": 0.134,
+   "n": 20,
+   "per_run_closed_form_share": 0.9997,
+   "prefetch": true,
+   "processings": 3781,
+   "rate": "1/10min",
+   "regressions": 0,
+   "seeds": 20,
+   "served_within_edit_window": 0.8342,
+   "tokens_per_processing": 18.44,
+   "variant": "K",
+   "verdicts": {
+    "FAIL": 0,
+    "PASS": 20,
+    "UNKNOWN": 0
+   },
+   "violations": []
+  },
+  {
+   "acceptance_to_served_min": {
+    "max": 64.5,
+    "median": 48.0,
+    "n": 240466,
+    "p95": 62.5
+   },
+   "ceiling_closed_form_share": 1.0,
+   "discarded_share": 0.0,
+   "hold_min": 60.0,
+   "hours": 100,
+   "kept": 220345,
+   "kept_ended": {
+    "ack": 67873
+   },
+   "landed": 3700,
+   "landings_per_hour": 1.85,
+   "n": 20,
+   "per_run_closed_form_share": 1.0,
+   "prefetch": false,
+   "processings": 3700,
+   "rate": "1/10min",
+   "regressions": 0,
+   "seeds": 20,
+   "served_within_edit_window": 0.9915,
+   "tokens_per_processing": 19.22,
+   "variant": "K",
+   "verdicts": {
+    "FAIL": 0,
+    "PASS": 20,
+    "UNKNOWN": 0
+   },
+   "violations": []
+  },
+  {
+   "acceptance_to_served_min": {
+    "max": 407.5,
+    "median": 49.5,
+    "n": 240466,
+    "p95": 79.0
+   },
+   "ceiling_closed_form_share": 1.0,
+   "discarded_share": 0.0391,
+   "hold_min": 60.0,
+   "hours": 100,
+   "kept": 226971,
+   "kept_ended": {
+    "ack": 64463,
+    "failed": 2471,
+    "hold": 282
+   },
+   "landed": 3560,
+   "landings_per_hour": 1.78,
+   "n": 20,
+   "per_run_closed_form_share": 0.9997,
+   "prefetch": true,
+   "processings": 3705,
+   "rate": "1/10min",
+   "regressions": 0,
+   "seeds": 20,
+   "served_within_edit_window": 0.9911,
+   "tokens_per_processing": 18.98,
+   "variant": "K",
+   "verdicts": {
+    "FAIL": 0,
+    "PASS": 20,
+    "UNKNOWN": 0
+   },
+   "violations": []
+  },
+  {
+   "acceptance_to_served_min": {
+    "max": 256.0,
+    "median": 51.0,
+    "n": 2024,
+    "p95": 128.0
+   },
+   "ceiling_closed_form_share": 0.3935,
+   "discarded_share": 0.3916,
+   "hold_min": 30.0,
+   "hours": 100,
+   "kept": 0,
+   "kept_ended": {},
+   "landed": 1086,
+   "landings_per_hour": 0.543,
+   "n": 1,
+   "per_run_closed_form_share": 0.3935,
+   "prefetch": false,
+   "processings": 1785,
+   "rate": "1/hour",
+   "regressions": 0,
+   "seeds": 20,
+   "served_within_edit_window": 0.9896,
+   "tokens_per_processing": 1.0,
+   "variant": "P",
+   "verdicts": {
+    "FAIL": 0,
+    "PASS": 20,
+    "UNKNOWN": 0
+   },
+   "violations": []
+  },
+  {
+   "acceptance_to_served_min": {
+    "max": 92.5,
+    "median": 32.0,
+    "n": 2024,
+    "p95": 61.5
+   },
+   "ceiling_closed_form_share": 0.3935,
+   "discarded_share": 0.0124,
+   "hold_min": 30.0,
+   "hours": 100,
+   "kept": 900,
+   "kept_ended": {
+    "ack": 679,
+    "hold": 22
+   },
+   "landed": 1759,
+   "landings_per_hour": 0.879,
+   "n": 1,
+   "per_run_closed_form_share": 0.3935,
+   "prefetch": false,
+   "processings": 1781,
+   "rate": "1/hour",
+   "regressions": 0,
+   "seeds": 20,
+   "served_within_edit_window": 0.9921,
+   "tokens_per_processing": 1.0,
+   "variant": "K",
+   "verdicts": {
+    "FAIL": 0,
+    "PASS": 20,
+    "UNKNOWN": 0
+   },
+   "violations": []
+  },
+  {
+   "acceptance_to_served_min": {
+    "max": 64.0,
+    "median": 32.0,
+    "n": 2024,
+    "p95": 60.5
+   },
+   "ceiling_closed_form_share": 0.3935,
+   "discarded_share": 0.0,
+   "hold_min": 60.0,
+   "hours": 100,
+   "kept": 899,
+   "kept_ended": {
+    "ack": 700
+   },
+   "landed": 1780,
+   "landings_per_hour": 0.89,
+   "n": 1,
+   "per_run_closed_form_share": 0.3935,
+   "prefetch": false,
+   "processings": 1780,
+   "rate": "1/hour",
+   "regressions": 0,
+   "seeds": 20,
+   "served_within_edit_window": 0.9931,
+   "tokens_per_processing": 1.0,
+   "variant": "K",
+   "verdicts": {
+    "FAIL": 0,
+    "PASS": 20,
+    "UNKNOWN": 0
+   },
+   "violations": []
+  },
+  {
+   "acceptance_to_served_min": {
+    "max": 509.5,
+    "median": 63.5,
+    "n": 8035,
+    "p95": 235.5
+   },
+   "ceiling_closed_form_share": 0.8647,
+   "discarded_share": 0.4266,
+   "hold_min": 15.0,
+   "hours": 100,
+   "kept": 3883,
+   "kept_ended": {
+    "ack": 853,
+    "failed": 476,
+    "hold": 1875
+   },
+   "landed": 2030,
+   "landings_per_hour": 1.015,
+   "n": 4,
+   "per_run_closed_form_share": 0.6263,
+   "prefetch": false,
+   "processings": 3540,
+   "rate": "1/hour",
+   "regressions": 0,
+   "seeds": 20,
+   "served_within_edit_window": 0.9849,
+   "tokens_per_processing": 2.27,
+   "variant": "K",
+   "verdicts": {
+    "FAIL": 0,
+    "PASS": 20,
+    "UNKNOWN": 0
+   },
+   "violations": []
+  },
+  {
+   "acceptance_to_served_min": {
+    "max": 700.5,
+    "median": 89.5,
+    "n": 8035,
+    "p95": 341.0
+   },
+   "ceiling_closed_form_share": 0.8647,
+   "discarded_share": 0.5668,
+   "hold_min": 15.0,
+   "hours": 100,
+   "kept": 5388,
+   "kept_ended": {
+    "ack": 740,
+    "failed": 645,
+    "hold": 3013
+   },
+   "landed": 1559,
+   "landings_per_hour": 0.779,
+   "n": 4,
+   "per_run_closed_form_share": 0.671,
+   "prefetch": true,
+   "processings": 3599,
+   "rate": "1/hour",
+   "regressions": 0,
+   "seeds": 20,
+   "served_within_edit_window": 0.9823,
+   "tokens_per_processing": 2.57,
+   "variant": "K",
+   "verdicts": {
+    "FAIL": 0,
+    "PASS": 20,
+    "UNKNOWN": 0
+   },
+   "violations": []
+  },
+  {
+   "acceptance_to_served_min": {
+    "max": 64.5,
+    "median": 47.0,
+    "n": 8035,
+    "p95": 62.5
+   },
+   "ceiling_closed_form_share": 0.8647,
+   "discarded_share": 0.0,
+   "hold_min": 35.0,
+   "hours": 100,
+   "kept": 3204,
+   "kept_ended": {
+    "ack": 2474
+   },
+   "landed": 3519,
+   "landings_per_hour": 1.76,
+   "n": 4,
+   "per_run_closed_form_share": 0.5559,
+   "prefetch": false,
+   "processings": 3519,
+   "rate": "1/hour",
+   "regressions": 0,
+   "seeds": 20,
+   "served_within_edit_window": 0.992,
+   "tokens_per_processing": 1.78,
+   "variant": "K",
+   "verdicts": {
+    "FAIL": 0,
+    "PASS": 20,
+    "UNKNOWN": 0
+   },
+   "violations": []
+  },
+  {
+   "acceptance_to_served_min": {
+    "max": 64.5,
+    "median": 48.0,
+    "n": 48032,
+    "p95": 62.5
+   },
+   "ceiling_closed_form_share": 1.0,
+   "discarded_share": 0.0,
+   "hold_min": 35.0,
+   "hours": 100,
+   "kept": 44080,
+   "kept_ended": {
+    "ack": 13597
+   },
+   "landed": 3700,
+   "landings_per_hour": 1.85,
+   "n": 4,
+   "per_run_closed_form_share": 1.0,
+   "prefetch": false,
+   "processings": 3700,
+   "rate": "1/10min",
+   "regressions": 0,
+   "seeds": 20,
+   "served_within_edit_window": 0.9912,
+   "tokens_per_processing": 3.85,
+   "variant": "K",
+   "verdicts": {
+    "FAIL": 0,
+    "PASS": 20,
+    "UNKNOWN": 0
+   },
+   "violations": []
+  },
+  {
+   "acceptance_to_served_min": {
+    "max": 64.5,
+    "median": 48.0,
+    "n": 40359,
+    "p95": 62.5
+   },
+   "ceiling_closed_form_share": 1.0,
+   "discarded_share": 0.0,
+   "hold_min": 35.0,
+   "hours": 100,
+   "kept": 16188,
+   "kept_ended": {
+    "ack": 12631
+   },
+   "landed": 3700,
+   "landings_per_hour": 1.85,
+   "n": 20,
+   "per_run_closed_form_share": 0.9726,
+   "prefetch": false,
+   "processings": 3700,
+   "rate": "1/hour",
+   "regressions": 0,
+   "seeds": 20,
+   "served_within_edit_window": 0.9912,
+   "tokens_per_processing": 8.43,
+   "variant": "K",
+   "verdicts": {
+    "FAIL": 0,
+    "PASS": 20,
+    "UNKNOWN": 0
+   },
+   "violations": []
+  },
+  {
+   "acceptance_to_served_min": {
+    "max": 64.5,
+    "median": 48.0,
+    "n": 240466,
+    "p95": 62.5
+   },
+   "ceiling_closed_form_share": 1.0,
+   "discarded_share": 0.0,
+   "hold_min": 35.0,
+   "hours": 100,
+   "kept": 220345,
+   "kept_ended": {
+    "ack": 67873
+   },
+   "landed": 3700,
+   "landings_per_hour": 1.85,
+   "n": 20,
+   "per_run_closed_form_share": 1.0,
+   "prefetch": false,
+   "processings": 3700,
+   "rate": "1/10min",
+   "regressions": 0,
+   "seeds": 20,
+   "served_within_edit_window": 0.9915,
+   "tokens_per_processing": 19.22,
+   "variant": "K",
+   "verdicts": {
+    "FAIL": 0,
+    "PASS": 20,
+    "UNKNOWN": 0
+   },
+   "violations": []
+  }
+ ],
+ "tick_seconds": 30,
+ "wait_s_default_min": 30,
+ "wall_seconds": 76.0
+}
