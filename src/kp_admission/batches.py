@@ -13,7 +13,7 @@ import json
 import math
 import re
 import uuid
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
@@ -74,8 +74,29 @@ _MESSAGES = {
     "STALE_DECLARATION": "Another batch created the document after the declaration; declare again.",
     "FILES_MISSING": "A file to upload is not in place.",
 }
+Rule = Literal[
+    "DOCUMENT_ID_FORMAT",
+    "DOCUMENT_ID_REPEATED",
+    "MAIN_FILE_COUNT",
+    "FILE_ROLE",
+    "FILE_PATH_REPEATED",
+    "FILE_PATH_FORM",
+    "FILE_SHA256_FORMAT",
+    "RESOURCES_COUNT",
+    "SOURCE_VERSION_FORMAT",
+    "METADATA_DEPTH",
+    "METADATA_KEY_COUNT",
+    "METADATA_KEY_FORMAT",
+    "METADATA_SIZE",
+    "METADATA_NUMBER_NOT_FINITE",
+    "METADATA_INTEGER_RANGE",
+    "TITLE_LENGTH",
+    "SOURCE_URL_LENGTH",
+    "UNSTORABLE_CHARACTER",
+    "SOURCE_VERSION_KIND",
+]
 # An INVALID_ARGUMENT's rule and its message, which names the field and never a value (§12).
-_RULES = {
+_RULES: dict[Rule, str] = {
     "DOCUMENT_ID_FORMAT": "{} is not 1 to 256 characters of [A-Za-z0-9-_.~:].",
     "DOCUMENT_ID_REPEATED": "{} is declared by an earlier item of this request.",
     "MAIN_FILE_COUNT": "{} does not have exactly one file whose role is main.",
@@ -106,7 +127,7 @@ class Violation:
     the item, made of field names, positions and a top-level metadata key of its own format."""
 
     field: str
-    rule: str
+    rule: Rule
 
 
 class SourceSettings(BaseModel, frozen=True, extra="forbid"):
@@ -679,7 +700,9 @@ def _invalid(item: DeclaredItem, repeated: bool) -> Violation | None:
     for i, f in enumerate(files):
         first.setdefault(f.path, i)
 
-    def bad_file(name: str, rule: str, broken: Any) -> Violation | None:
+    def bad_file(
+        name: str, rule: Rule, broken: Callable[[int, DeclaredFile], bool]
+    ) -> Violation | None:
         i = next((i for i, f in enumerate(files) if broken(i, f)), None)
         return None if i is None else Violation(f"files.{i}.{name}", rule)
 
@@ -689,19 +712,19 @@ def _invalid(item: DeclaredItem, repeated: bool) -> Violation | None:
         return Violation("document_id", "DOCUMENT_ID_REPEATED")
     if [f.role for f in files].count("main") != 1:
         return Violation("files", "MAIN_FILE_COUNT")
-    if broken := (
+    if violation := (
         bad_file("role", "FILE_ROLE", lambda i, f: f.role not in ("main", "attachment"))
         or bad_file("path", "FILE_PATH_REPEATED", lambda i, f: first[f.path] != i)
         or bad_file("path", "FILE_PATH_FORM", lambda i, f: _odd_path(f.path))
         or bad_file("sha256", "FILE_SHA256_FORMAT", lambda i, f: not _SHA256.fullmatch(f.sha256))
     ):
-        return broken
+        return violation
     if item.resources is not None and (len(item.resources) != 1 or not item.resources[0]):
         return Violation("resources", "RESOURCES_COUNT")
     if item.source_version is not None and _version(item.source_version) is None:
         return Violation("source_version", "SOURCE_VERSION_FORMAT")
-    if (broken := item.metadata_violation) and broken.rule != "UNSTORABLE_CHARACTER":
-        return broken
+    if (violation := item.metadata_violation) and violation.rule != "UNSTORABLE_CHARACTER":
+        return violation
     if len(item.title or "") > MAX_TITLE:
         return Violation("title", "TITLE_LENGTH")
     if len(item.source_url or "") > MAX_SOURCE_URL:
@@ -732,9 +755,11 @@ def _odd_path(path: str) -> bool:
 
 
 def _invalid_metadata(metadata: dict[str, Any] | None) -> Violation | None:
-    """§11's metadata rules, safe on any parsed value: depth first, as the digest reads past it
-    no further (§5.1), then size, so every later walk sees at most 8 levels and 8 KB; of the
-    top-level keys, the first in code point order, as the digest sorts them."""
+    """§11's metadata rules, safe on any parsed value, in §6.1 rule 1's order: depth first, as
+    the digest reads past it no further (§5.1); the key count and the key format; size before
+    the walks over the values, so they see at most 8 levels and 8 KB; then, of the top-level
+    keys, the first in code point order, as the digest sorts them, a number not finite, an
+    integer out of range and, last, an unstorable string or key."""
     if metadata is None:
         return None
     if _deeper(metadata, MAX_METADATA_DEPTH):
@@ -745,11 +770,12 @@ def _invalid_metadata(metadata: dict[str, Any] | None) -> Violation | None:
         return Violation("metadata", "METADATA_KEY_FORMAT")
     if _left(metadata, 8192, MAX_METADATA_DEPTH) < 0:
         return Violation("metadata", "METADATA_SIZE")
-    for rule, holds in (
+    checks: list[tuple[Rule, Callable[[Any], bool]]] = [
         ("METADATA_NUMBER_NOT_FINITE", _finite),
         ("METADATA_INTEGER_RANGE", _within_64_bits),
         ("UNSTORABLE_CHARACTER", storable),
-    ):
+    ]
+    for rule, holds in checks:
         if key := next((k for k in sorted(metadata) if not holds(metadata[k])), None):
             return Violation(f"metadata.{key}", rule)
     return None
@@ -1050,7 +1076,7 @@ async def _declare_once(
                 assert adopted
                 latest = document.latest if document else None
                 order = _order(stored, latest, settings.ordering)
-                if isinstance(order, str) and order in ("same", "newer"):
+                if not isinstance(order, Violation) and order in ("same", "newer"):
                     assert document
                     outcome = await _same_content(
                         conn, caller, document, stored, batch_id, adopted, order
@@ -1226,7 +1252,7 @@ async def _finalize_item(
         return _Outcome.rejected("UNSUPPORTED_FORMAT")
     document = found[0] if found else None
     order = _order(item, document.latest if document else None, settings.ordering)
-    if isinstance(order, str) and order in ("same", "newer"):
+    if not isinstance(order, Violation) and order in ("same", "newer"):
         assert document
         return await _same_content(conn, caller, document, item, batch_id, adopted, order)
     if order:

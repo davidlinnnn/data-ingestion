@@ -161,7 +161,11 @@ class ErrorResponse(BaseModel):
 
     error: ErrorBody
     trace_id: str
-    items: list[dict[str, Any]] | SkipJsonSchema[None] = None  # ALL_ITEMS_REJECTED only
+    items: list[dict[str, Any]] | SkipJsonSchema[None] = Field(
+        default=None,
+        description="ALL_ITEMS_REJECTED only: each item's outcome, as a declaration answers it,"
+        " its error an ItemError",
+    )
 
 
 CredentialScope = Literal["submit", "manage_relations"]
@@ -214,7 +218,9 @@ class ItemError(BaseModel):
     """A refused item's error (admission spec §4, §12)."""
 
     reason: str
-    message: str = Field(description="For people; it may be reworded, so compare reason instead")
+    message: str = Field(
+        description="For people; it may be reworded, so compare reason and metadata.rule instead"
+    )
     metadata: dict[str, str] | SkipJsonSchema[None] = Field(
         default=None,
         description="INVALID_ARGUMENT only, so far: field, the dotted path of the field in the"

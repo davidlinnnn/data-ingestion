@@ -5,10 +5,14 @@ rule 1, §12), and no value the Source sent reaches the answer, the record or th
 
 import json
 import logging
-from typing import Any
+import re
+from pathlib import Path
+from typing import Any, get_args
 
 import pytest
 
+from kp_admission import cli
+from kp_admission.batches import _RULES, DeclaredFile, DeclaredItem, Rule, _invalid
 from tests.admission.test_batches import (  # noqa: F401 (fixtures)
     B2,
     C1,
@@ -183,14 +187,20 @@ async def decide(api, conn, corpus: dict[str, tuple[list[dict], str]]) -> dict[s
     return seen
 
 
-async def test_the_same_items_are_refused_with_the_same_reason_as_before(platform, api, conn):
+@pytest.mark.parametrize("name", CORPUS)
+async def test_the_same_items_are_refused_with_the_same_reason_as_before(name, platform, api, conn):
     """Naming the rule reorders the checks and changes nothing else: every item's status and
-    reason equal the ones 05e7785d decided, recorded below."""
-    assert await decide(api, conn, CORPUS) == AT_05E7785D
+    reason equal the recorded ones."""
+    assert DECISIONS.keys() == CORPUS.keys()
+    assert await decide(api, conn, {name: CORPUS[name]}) == {name: DECISIONS[name]}
 
 
-# Recorded by running the corpus at 05e7785d, before #460 changed batches.py.
-AT_05E7785D: dict[str, list] = {
+# Each item's (status, reason), first recorded by running CORPUS at 05e7785d, before #460 changed
+# batches.py: #460 orders the item rules and names them, and refuses the same items for the same
+# reasons. A change here changes which items are refused or why, so it needs a change of §6.1 in
+# the specification first. To regenerate, print `await decide(api, conn, CORPUS)` at the commit
+# wanted.
+DECISIONS: dict[str, list] = {
     "one-by-one": [
         ("rejected", "INVALID_ARGUMENT"),
         ("rejected", "INVALID_ARGUMENT"),
@@ -315,95 +325,140 @@ def refused(field: str, rule: str, message: str) -> dict:
 
 NESTED_NUL = '{"km_folder": {"a\\u0000": 1}}'
 NOT_FINITE = '{"km_folder": [NaN]}'
+
+
+def case(items: list[dict], index: int, field: str, rule: str, message: str, raw: str = ""):
+    """A case of RULES; `raw` is the JSON text written for each "@raw" of `items`."""
+    return items, raw, index, field, rule, message
+
+
 # (items, the refused item's index, its field, rule and message): one per rule of §6.1 rule 1
 # (#460, specification §12), rule 18 once per field it names, and the unstorable strings an
 # earlier rule catches.
 RULES = {
-    "document-id-format": ([fresh("bad id!")], 0, "document_id", "DOCUMENT_ID_FORMAT",
+    "document-id-format": case([fresh("bad id!")], 0, "document_id", "DOCUMENT_ID_FORMAT",
         "document_id is not 1 to 256 characters of [A-Za-z0-9-_.~:]."),
-    "document-id-repeated": ([fresh("x"), fresh("x")], 1, "document_id", "DOCUMENT_ID_REPEATED",
+    "document-id-repeated": case([fresh("x"), fresh("x")], 1, "document_id", "DOCUMENT_ID_REPEATED",
         "document_id is declared by an earlier item of this request."),
-    "main-file-count": ([changed(two_files("m"), 1, role="main")], 0, "files", "MAIN_FILE_COUNT",
-        "files does not have exactly one file whose role is main."),
-    "file-role": ([two_files("r", role="extra")], 0, "files.1.role", "FILE_ROLE",
+    "main-file-count": case([changed(two_files("m"), 1, role="main")], 0, "files",
+        "MAIN_FILE_COUNT", "files does not have exactly one file whose role is main."),
+    "file-role": case([two_files("r", role="extra")], 0, "files.1.role", "FILE_ROLE",
         "files.1.role is neither main nor attachment."),
-    "file-path-repeated": ([two_files("p", path="p.pdf")], 0, "files.1.path",
+    "file-path-repeated": case([two_files("p", path="p.pdf")], 0, "files.1.path",
         "FILE_PATH_REPEATED", "files.1.path repeats the path of an earlier file."),
-    "file-path-form": ([two_files("f", path="a/../b.png")], 0, "files.1.path", "FILE_PATH_FORM",
+    "file-path-form": case([two_files("f", path="a/../b.png")], 0, "files.1.path", "FILE_PATH_FORM",
         "files.1.path starts with /, or has an empty or .. segment."),
-    "file-sha256-format": ([two_files("s", sha256="x")], 0, "files.1.sha256",
+    "file-sha256-format": case([two_files("s", sha256="x")], 0, "files.1.sha256",
         "FILE_SHA256_FORMAT", "files.1.sha256 is not 64 hexadecimal characters."),
-    "resources-count": ([fresh("r") | {"resources": ["hr-all", "x"]}], 0, "resources",
+    "resources-count": case([fresh("r") | {"resources": ["hr-all", "x"]}], 0, "resources",
         "RESOURCES_COUNT", "resources does not hold exactly one non-empty key."),
-    "source-version-format": ([fresh("v") | {"source_version": "1.5"}], 0, "source_version",
+    "source-version-format": case([fresh("v") | {"source_version": "1.5"}], 0, "source_version",
         "SOURCE_VERSION_FORMAT", "source_version is neither an integer of at most 18 digits nor"
         " an RFC 3339 date-time with an offset."),
-    "metadata-depth": ([fresh("d") | {"metadata": {"k": deep(8)}}], 0, "metadata",
+    "metadata-depth": case([fresh("d") | {"metadata": {"k": deep(8)}}], 0, "metadata",
         "METADATA_DEPTH", "metadata is deeper than 8 levels of arrays and objects."),
-    "metadata-key-count": ([fresh("c") | {"metadata": {f"k{n}": n for n in range(51)}}], 0,
+    "metadata-key-count": case([fresh("c") | {"metadata": {f"k{n}": n for n in range(51)}}], 0,
         "metadata", "METADATA_KEY_COUNT", "metadata has more than 50 top-level keys."),
-    "metadata-key-format": ([fresh("k") | {"metadata": {"bad key": 1}}], 0, "metadata",
+    "metadata-key-format": case([fresh("k") | {"metadata": {"bad key": 1}}], 0, "metadata",
         "METADATA_KEY_FORMAT",
         "A top-level key of metadata is not 1 to 64 characters of [A-Za-z0-9_.-]."),
-    "metadata-size": ([fresh("z") | {"metadata": {"k": "x" * 8200}}], 0, "metadata",
+    "metadata-size": case([fresh("z") | {"metadata": {"k": "x" * 8200}}], 0, "metadata",
         "METADATA_SIZE", "metadata is larger than 8192 bytes as stored."),
-    "metadata-number-not-finite": ([fresh("n") | {"metadata": "@raw"}], 0, "metadata.km_folder",
-        "METADATA_NUMBER_NOT_FINITE", "metadata.km_folder holds a number that is not finite."),
-    "metadata-integer-range": ([fresh("i") | {"metadata": {"owner": {"n": 2**63}}}], 0,
+    "metadata-number-not-finite": case([fresh("n") | {"metadata": "@raw"}], 0, "metadata.km_folder",
+        "METADATA_NUMBER_NOT_FINITE", "metadata.km_folder holds a number that is not finite.",
+        raw=NOT_FINITE),
+    "metadata-integer-range": case([fresh("i") | {"metadata": {"owner": {"n": 2**63}}}], 0,
         "metadata.owner", "METADATA_INTEGER_RANGE",
         "metadata.owner holds an integer outside the signed 64-bit range."),
-    "title-length": ([fresh("t") | {"title": "t" * 1025}], 0, "title", "TITLE_LENGTH",
+    "title-length": case([fresh("t") | {"title": "t" * 1025}], 0, "title", "TITLE_LENGTH",
         "title is longer than 1024 characters."),
-    "source-url-length": ([fresh("u") | {"source_url": "u" * 2049}], 0, "source_url",
+    "source-url-length": case([fresh("u") | {"source_url": "u" * 2049}], 0, "source_url",
         "SOURCE_URL_LENGTH", "source_url is longer than 2048 characters."),
     **{
-        f"unstorable-{field}": ([bad], 0, field, "UNSTORABLE_CHARACTER",
-            f"{field} holds U+0000 or a lone surrogate.")
-        for field, bad in (
-            ("title", fresh("t") | {"title": "a\x00b"}),
-            ("source_url", fresh("u") | {"source_url": "a\ud800b"}),
-            ("resources.0", fresh("r") | {"resources": ["a\x00b"]}),
-            ("uploaded_by", fresh("b") | {"uploaded_by": "a\x00b"}),
-            ("files.1.path", two_files("p", path="a\x00b.png")),
-            ("files.1.media_type", two_files("m", media_type="image/\x00")),
-            ("metadata.km_folder", fresh("k") | {"metadata": "@raw"}),
+        f"unstorable-{field}": case([bad], 0, field, "UNSTORABLE_CHARACTER",
+            f"{field} holds U+0000 or a lone surrogate.", raw=raw)
+        for field, bad, raw in (
+            ("title", fresh("t") | {"title": "a\x00b"}, ""),
+            ("source_url", fresh("u") | {"source_url": "a\ud800b"}, ""),
+            ("resources.0", fresh("r") | {"resources": ["a\x00b"]}, ""),
+            ("uploaded_by", fresh("b") | {"uploaded_by": "a\x00b"}, ""),
+            ("files.1.path", two_files("p", path="a\x00b.png"), ""),
+            ("files.1.media_type", two_files("m", media_type="image/\x00"), ""),
+            ("metadata.km_folder", fresh("k") | {"metadata": "@raw"}, NESTED_NUL),
         )
     },
-    "unstorable-document-id": ([fresh("x") | {"document_id": "a\x00b"}], 0, "document_id",
+    "unstorable-document-id": case([fresh("x") | {"document_id": "a\x00b"}], 0, "document_id",
         "DOCUMENT_ID_FORMAT", "document_id is not 1 to 256 characters of [A-Za-z0-9-_.~:]."),
-    "unstorable-source-version": ([fresh("v") | {"source_version": "1\x00"}], 0,
+    "unstorable-source-version": case([fresh("v") | {"source_version": "1\x00"}], 0,
         "source_version", "SOURCE_VERSION_FORMAT", "source_version is neither an integer of at"
         " most 18 digits nor an RFC 3339 date-time with an offset."),
-    "unstorable-role": ([two_files("r", role="a\ud800")], 0, "files.1.role", "FILE_ROLE",
+    "unstorable-role": case([two_files("r", role="a\ud800")], 0, "files.1.role", "FILE_ROLE",
         "files.1.role is neither main nor attachment."),
-    "unstorable-sha256": ([changed(fresh("s"), 0, sha256="a\x00")], 0, "files.0.sha256",
+    "unstorable-sha256": case([changed(fresh("s"), 0, sha256="a\x00")], 0, "files.0.sha256",
         "FILE_SHA256_FORMAT", "files.0.sha256 is not 64 hexadecimal characters."),
-    "unstorable-top-level-key": ([fresh("k") | {"metadata": {"a\x00b": 1}}], 0, "metadata",
+    "unstorable-top-level-key": case([fresh("k") | {"metadata": {"a\x00b": 1}}], 0, "metadata",
         "METADATA_KEY_FORMAT",
         "A top-level key of metadata is not 1 to 64 characters of [A-Za-z0-9_.-]."),
 }  # fmt: skip
-RAW = {"metadata-number-not-finite": NOT_FINITE, "unstorable-metadata.km_folder": NESTED_NUL}
 
 
-@pytest.mark.parametrize(("items", "index", "field", "rule", "message"), RULES.values(),
+@pytest.mark.parametrize(("items", "raw", "index", "field", "rule", "message"), RULES.values(),
                          ids=RULES.keys())  # fmt: skip
 async def test_each_rule_of_rule_1_names_its_field_and_rule(
-    request, items, index, field, rule, message, platform, api
+    items, raw, index, field, rule, message, platform, api
 ):
     """The refused item says which field and which rule; the declaration's other item is
     declared."""
     async with api() as hr:
-        body = (
-            await declare_raw(hr, [*items, fresh("good")], RAW.get(request.node.callspec.id, ""))
-        ).json()
+        body = (await declare_raw(hr, [*items, fresh("good")], raw)).json()
 
     assert body["items"][index]["error"] == refused(field, rule, message)
     assert body["items"][-1]["status"] == "declared"
 
 
+LONG_TITLE, LONG_URL = {"title": "t" * 1025}, {"source_url": "u" * 2049}
 # (items, the refused item's index, its field and rule): an item breaking two rules gets the
 # first in the specification's order (§6.1 rule 1), whatever order its fields or keys come in.
+# The first cases take two rules next to each other in that order, the earlier first.
 PAIRS = {
+    "repeated-over-main-count": ([fresh("d"), changed(two_files("d"), 1, role="main")], 1,
+        "document_id", "DOCUMENT_ID_REPEATED"),
+    "main-count-over-role": ([changed(two_files("m", role="x"), 0, role="attachment")], 0,
+        "files", "MAIN_FILE_COUNT"),
+    "role-over-repeated-path": ([two_files("r", role="x", path="r.pdf")], 0, "files.1.role",
+        "FILE_ROLE"),
+    "repeated-path-over-path-form": ([changed(two_files("f", path="/a.png"), 0, path="/a.png")],
+        0, "files.1.path", "FILE_PATH_REPEATED"),
+    "sha256-over-resources": ([changed(fresh("s"), 0, sha256="x") | {"resources": ["a", "b"]}],
+        0, "files.0.sha256", "FILE_SHA256_FORMAT"),
+    "resources-over-source-version": ([fresh("r") | {"resources": [], "source_version": "1.5"}],
+        0, "resources", "RESOURCES_COUNT"),
+    "source-version-over-depth": (
+        [fresh("v") | {"source_version": "1.5", "metadata": {"k": deep(8)}}], 0,
+        "source_version", "SOURCE_VERSION_FORMAT"),
+    "key-count-over-key-format": (
+        [fresh("c") | {"metadata": {f"k{n}": n for n in range(50)} | {"bad key": 1}}], 0,
+        "metadata", "METADATA_KEY_COUNT"),
+    "key-format-over-size": ([fresh("k") | {"metadata": {"bad key": "x" * 8200}}], 0,
+        "metadata", "METADATA_KEY_FORMAT"),
+    "size-over-not-finite": ([fresh("z") | {"metadata": {"a": float("nan"), "b": "x" * 8200}}],
+        0, "metadata", "METADATA_SIZE"),
+    "not-finite-over-range-on-one-key": (
+        [fresh("n") | {"metadata": {"k": [2**63, float("inf")]}}], 0, "metadata.k",
+        "METADATA_NUMBER_NOT_FINITE"),
+    "range-over-title": ([fresh("i") | LONG_TITLE | {"metadata": {"k": 2**63}}], 0,
+        "metadata.k", "METADATA_INTEGER_RANGE"),
+    "title-over-source-url": ([fresh("t") | LONG_TITLE | LONG_URL], 0, "title",
+        "TITLE_LENGTH"),
+    "source-url-over-unstorable-title": ([fresh("u") | LONG_URL | {"title": "a\x00"}], 0,
+        "source_url", "SOURCE_URL_LENGTH"),
+    "title-long-and-unstorable": ([fresh("t") | {"title": "\x00" * 1025}], 0, "title",
+        "TITLE_LENGTH"),
+    "source-url-long-and-unstorable": ([fresh("u") | {"source_url": "\ud800" * 2049}], 0,
+        "source_url", "SOURCE_URL_LENGTH"),
+    "unstorable-first-key-in-code-point-order": (
+        [fresh("o") | {"metadata": {"b": "a\x00", "B": "a\x00"}}], 0, "metadata.B",
+        "UNSTORABLE_CHARACTER"),
     "format-before-repeated": ([fresh("bad id!"), fresh("bad id!")], 1, "document_id",
         "DOCUMENT_ID_FORMAT"),
     "repeated-before-unstorable": ([fresh("d"), fresh("d") | {"title": "a\x00"}], 1,
@@ -509,6 +564,8 @@ async def test_the_openapi_document_describes_the_item_error(api):
     assert error["required"] == ["reason", "message"]
     assert error["properties"]["metadata"]["additionalProperties"] == {"type": "string"}
     assert "null" not in json.dumps(error["properties"]["metadata"])
+    assert "metadata.rule" in error["properties"]["message"]["description"]
+    assert "ItemError" in schemas["ErrorResponse"]["properties"]["items"]["description"]
 
 
 CANARY = "CANARY460"
@@ -566,8 +623,10 @@ def without_document_ids(body: dict) -> str:
 async def test_no_refused_value_reaches_the_answer_the_record_or_the_log(
     kind, platform, api, caplog
 ):
-    """The answer, its replay, the batch read back, a declaration of the item alone (422) and
-    every log line hold no part of the value that refused the item."""
+    """The answer, its replay, the record (the batch as GET /v1/batches/{id} answers it, not
+    the stored row), a declaration of the item alone (422) and every log line, as the JSON
+    formatter writes it with its correlation fields, hold no part of the value that refused the
+    item."""
     alone = kind if isinstance(kind, list) else [kind]
     items = [*alone, fresh("good")]
     with caplog.at_level(logging.DEBUG):
@@ -577,7 +636,7 @@ async def test_no_refused_value_reaches_the_answer_the_record_or_the_log(
             batch = await hr.get(f"/v1/batches/{sent.json()['batch_id']}")
             by_itself = await declare_raw(hr, alone, "")
         logging.getLogger("kp_admission").warning("control %s", CANARY)
-    logged = [r.getMessage() for r in caplog.records]
+    logged = [cli.JsonFormatter().format(r) for r in caplog.records]
 
     assert CANARY in json.dumps(items)  # the scan can see the canary where it is
     assert [i["status"] for i in sent.json()["items"]].count("rejected") == 1
@@ -585,8 +644,12 @@ async def test_no_refused_value_reaches_the_answer_the_record_or_the_log(
     assert (by_itself.status_code == 422) is (len(alone) == 1)
     for body in (sent.json(), replayed.json(), batch.json(), by_itself.json()):
         assert CANARY not in without_document_ids(body)
-    assert logged[-1] == f"control {CANARY}"  # a logged canary is seen
+    assert f"control {CANARY}" in logged[-1]  # a logged canary is seen
     assert not [line for line in logged[:-1] if CANARY in line]
+
+
+KIND = refused("source_version", "SOURCE_VERSION_KIND", "source_version is not of the kind,"
+               " integer or date-time, of the document's latest Source Revision.")  # fmt: skip
 
 
 async def test_a_source_version_of_the_other_kind_names_its_field_at_declaration_and_finalization(
@@ -595,8 +658,7 @@ async def test_a_source_version_of_the_other_kind_names_its_field_at_declaration
     """§6.1 rule 6 and §6.2 rule 4. C's latest Source Revision has no source_version, as one
     made while the Source ordered by arrival, so a date-time is declared for it, then meets the
     integer another batch admitted first."""
-    kind = refused("source_version", "SOURCE_VERSION_KIND", "source_version is not of the kind,"
-                   " integer or date-time, of the document's latest Source Revision.")  # fmt: skip
+    kind = KIND
     await conn.execute(
         "UPDATE source_revision SET source_version = NULL WHERE document_uid ="
         " (SELECT document_uid FROM document WHERE document_id = 'C')"
@@ -616,3 +678,37 @@ async def test_a_source_version_of_the_other_kind_names_its_field_at_declaration
     assert first["items"][0]["status"] == "declared"
     assert finalized.status_code == 422 and finalized.json()["items"][0]["error"] == kind
     assert batch["items"][0]["error"] == kind
+
+
+SPEC = Path(__file__).parents[2] / "docs/design/knowledge-platform-admission-spec.md"
+
+
+def test_the_rule_codes_are_the_same_in_the_code_the_specification_and_the_tests():
+    """§12's table lists the rules and their messages; RULES and KIND exercise each."""
+    table = SPEC.read_text().split("| `metadata.rule` | `metadata.field` | `message` |\n")[1]
+    rows = re.findall(r"^\| `([A-Z0-9_]+)`[^|]*\| `([^`]+)`[^|]*\| `([^`]+)` \|$",
+                      table.split("\n\n")[0], re.M)  # fmt: skip
+    tested = {rule for _, _, _, _, rule, _ in RULES.values()} | {KIND["metadata"]["rule"]}
+
+    assert set(get_args(Rule)) == set(_RULES) == {code for code, _, _ in rows} == tested
+    # A row naming several fields writes {field} in its message.
+    messages = [message.replace("{field}", field) for _, field, message in rows]
+    assert [_RULES[code].format(field) for code, field, _ in rows] == messages
+
+
+def test_every_string_field_of_an_item_is_checked_for_what_text_cannot_hold():
+    """faults() reads the item's fields from the model; the item rule lists its strings by hand,
+    so a string field added to DeclaredItem or DeclaredFile and not to that list fails here."""
+    for model, put in (
+        (DeclaredItem, lambda name, value: fresh("x") | {name: value}),
+        (DeclaredFile, lambda name, value: two_files("x", **{name: value})),
+    ):
+        for name, info in model.model_fields.items():
+            if name == "metadata" or "str" not in str(info.annotation):
+                continue
+            value = ["a\x00"] if "list" in str(info.annotation) else "a\x00"
+            item = DeclaredItem.model_validate(put(name, value))
+            violation = _invalid(item, False)
+
+            assert item.faults(), name
+            assert violation and name in violation.field, name
