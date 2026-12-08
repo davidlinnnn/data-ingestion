@@ -1091,7 +1091,8 @@ owner abandons the write」。`Confirmation.time_left()` 在呼叫的當下算�
   obligations），頁、連結、搜尋索引都算，全部要放得進登記的 `write_window_s`。每份文件各自寫入的儲存（例如
   `per_document.py`），在那份文件自己的寫入之前才 `confirm` 它。幾份文件一起寫的 run（例如 `per_resource.py`
   一次發布一個 Resource 的頁），在那次寫入之前才一起 `confirm` 它們（D1、D1′），一次寫入要放得進 window；某一份
-  得到 `discard` 時，把那一份從這次寫入拿掉，不是放棄整個 run。`confirm` 一次收 1 到 1000 個 token，每份的
+  得到 `discard` 時，`per_resource.py` 把那一份從這次寫入拿掉，從其餘的重新生成頁、再一起 `confirm` 一次；
+  第二次又有 `discard` 時不再生成，其餘的回報 `failed`（`RUN_CHANGED`），留給下一次生成。`confirm` 一次收 1 到 1000 個 token，每份的
   window 從它自己的答案算。`per_resource.py` 裡變了的 run 的第二次生成在第一次 `confirm` 開的 window 裡跑（下面
   〈以 Resource 為單位、湊批後生成多頁〉）。
 - **在儲存的呼叫開始（開啟寫入交易）的那一刻讀 `time_left()`**，在任何等待（佇列、鎖、執行緒）之後，不是之前：把它當作這次
@@ -1345,7 +1346,8 @@ workflow 的輸入。到 `WikiRun.max_waiting`（預設 500）份時，最舊的
 KiB），BMP 以外的字 1,398,341 bytes（1.33 MiB）
 （[`docs/validation/465/carried_size.py`](../validation/465/carried_size.py)）。都低於 2 MiB 的上限，非 ASCII
 的超過 512 KiB 的警告。照自己的 key 估：(400 + `resource_id` 的 JSON bytes) × `max_waiting`，留在 512 KiB 以下；
-key 長而且不是 ASCII 的團隊把 `max_waiting` 調低。
+key 長而且不是 ASCII 的團隊把 `max_waiting` 調低。這個 400 用的是今天 221 個字元的 token；規格允許 token 最長
+512 個字元（§7.4 Offers），到那麼長時每份多約 290 bytes。
 
 **接續之前：等正在進行的變更結束。** 決定接續之後，迴圈不再開始、也不再拉，等正在進行的變更都結束才
 continue-as-new，下一個 run 只帶著湊批中的文件（識別與排隊的時刻）。這段時間看最慢的那個變更：儲存照常回應時是
@@ -1353,12 +1355,13 @@ continue-as-new，下一個 run 只帶著湊批中的文件（識別與排隊的
 加上嘗試之間的間隔，再加上 `give_up` 自己最多三次 `step`，排在同一個 Resource 前一個變更後面的還要加上前一個。
 這段時間到的移除要等：Source 的刪除請求從刪除被記下起 10 分鐘還沒完成就顯示 `DELETION_STALLED`（§5.5），平台的
 gauge 也在同一條件告警。`step` 不能任意縮短：它要長過兩次生成加上 write window（〈寫入的期限〉）。所以生成要
-10 分鐘以上的 owner，移除在這段等待中到達時，Source 會看到 `DELETION_STALLED`；調低 `in_flight` 或縮短 `step`
-只縮短這段等待的尾巴。空位全滿時也一樣不拉：一個移除要等到有空位。有欠的工作而 15 分鐘沒有 `take` 時，平台發
+10 分鐘以上的 owner，移除在這段等待中到達、而最慢的那個變更還要 10 分鐘以上才結束時，Source 可能會看到
+`DELETION_STALLED`；調低 `in_flight` 或縮短 `step` 只縮短這段等待的尾巴。空位全滿時也一樣不拉：一個移除要等到有空位。有欠的工作而 15 分鐘沒有 `take` 時，平台發
 `take` 的警示（上面 `take` 那一列）。
-這段等待多久來一次：一個 run 到 `events` 個事件就接續；按空位拉時大約每個變更一次 `take`
-（下表 `removal_staggered_120` 的 300 份做了 298 次 `take`），一個 run 做約 500（全部失敗）到 1,000（全部
-成功）個變更（下表的 run 數與文件數），所以這段等待大約每 500 到 1,000 個變更來一次。
+這段等待多久來一次：一個 run 到 `events` 個事件就接續，所以看一個變更用掉多少事件。下表一個 run 做了約 300 到
+1,000 個變更：全部成功時約 1,000，全部失敗時約 500（每個變更多了重試與 `give_up`）；變更結束的時刻各不相同時，
+按空位拉大約每個變更一次 `take`，`removal_staggered_120` 的 300 份做了 298 次 `take`，第一個 run 約 300 個變更就
+接續。所以這段等待大約每 300 到 1,000 個變更來一次。
 
 **`wait_s` 與上限。** 排在上限後面、在湊批、或在接續前的等待中的更新，`wait_s` 照樣在算：慢的 projection 登記
 的 `wait_s` 要涵蓋 `window`、等空位與接續前的等待，加上生成的時間，涵蓋不了就送 `working`。
@@ -1377,8 +1380,8 @@ workflow task：沒有。「中途的移除」是在 run 進行中刪掉一份�
 |---|---|---|---|---|---|---|---|---|
 | `per_resource`，5,000 份各屬一個 Resource，全部失敗 | 180 秒 | 10 | 4,826 | 3.2 秒 | 142 bytes | 100 | 1/1/1 | — |
 | 同上，10,000 份 | 359 秒 | 20 | 4,865 | 3.2 秒 | 142 bytes | 100 | 1/1/1 | — |
-| `per_resource`，5,000 份各屬一個 Resource，`size` 100、`window` 2 秒 | 15 秒 | 5 | 4,295 | 1.2 秒 | 224,192 bytes | 43 | 1/1/1 | — |
 | 同上 5,000 份全部失敗，`in_flight` 500 | 49 秒 | 7 | 7,073 | 3.6 秒 | 142 bytes | 500 | 1/1/1 | — |
+| `per_resource`，5,000 份各屬一個 Resource，`size` 100、`window` 2 秒 | 15 秒 | 5 | 4,295 | 1.2 秒 | 224,192 bytes | 43 | 1/1/1 | — |
 | `per_document`，800 份全部失敗 | 122 秒 | 2 | 4,043 | 3.1 秒 | 57 bytes | 20 | — | — |
 | `per_resource`，20,000 份分屬 1,000 個 Resource，`size` 20、`window` 600 秒，全部失敗 | 1,305 秒 | 40 | 4,877 | 3.3 秒 | 224,185 bytes | 100 | 1/1/1 | 2.4 秒 |
 | 同上，全部成功 | 645 秒 | 20 | 4,394 | 1.1 秒 | 224,193 bytes | 69 | 1/1/1 | 0.4 秒 |
@@ -1391,7 +1394,10 @@ workflow task：沒有。「中途的移除」是在 run 進行中刪掉一份�
 丟掉；用位置參數建的 `IndexRun(False, 50)` 現在是 `events=50`。所以兩個輸入型別都改用關鍵字參數建。簡單又安全的
 做法是結束舊的 execution、再啟動新的，照〈以 Resource 為單位、湊批後生成多頁〉的規則：terminate 之後，等舊 run
 還在跑的 activity 結束（最多 `step`）才讓新的拉。舊 run 拿著的交付無聲結束，等待時限（`wait_s`，移除是
-`removal_wait_s`）過後再交；狀態在平台，不會遺失。另一個做法是把新迴圈放在 `workflow.patched` 後面，條件有兩個：
+`removal_wait_s`）過後再交；狀態在平台，不會遺失。這樣結束的交付算一次連續失敗（「An offer whose due time passes
+with no report ends and counts as a failure in a row」，§7.4 Silence），所以在等待時限之後還要再等一個失敗間隔
+（至少 30 秒）才再交；而新的 run 最多等 `step`（範例 1800 秒）才拉，這段時間沒有 `take`：超過 15 分鐘時平台發
+`take` 的警示，超過 10 分鐘時，這段時間裡被刪除的文件可能顯示 `DELETION_STALLED`（§5.5）。另一個做法是把新迴圈放在 `workflow.patched` 後面，條件有兩個：
 輸入型別保留 `rounds`，`take` 的參數有預設值，直到舊的 history 都不在了。不論哪一種，部署之前都用 `Replayer`
 重播自己的 history。
 
@@ -1401,7 +1407,8 @@ activity 在 `describe()` 的 `raw_description.pending_activities`。或改 `mea
 
 已知的限制（2026-12-08）：一個沒有 `in_flight` 上限、在 Temporal 建議或 history 到 8,000 個事件時接續的版本，在
 5,000 份全部失敗的負載下卡住過一次；先成立的是 Temporal 的建議（4,833 個事件，history 4,197,934 bytes），8,000
-還沒到。那時有 2,001 個 pending 的 activity；建議第一次成立的三個 workflow task 都被 forced close，第四次的 task 帶著建議成立的 started event，worker 卻照「還沒成立」排了下一次
+還沒到。建議成立時有 630 個 pending 的 activity，之後最多到 2,001 個（事件 8,053）；建議第一次成立的三個
+workflow task 都被 forced close，第四次的 task 帶著建議成立的 started event，worker 卻照「還沒成立」排了下一次
 `take`；worker 被 evict 之後從頭重播，讀到成立，從此每個 task 都 `NON_DETERMINISTIC_ERROR`。原因沒有找到。排除了：
 重試的 task 與寫進 history 的值不同（server 原始碼與探針都一致）、在非確定的位置讀（範例只在迴圈開頭讀），以及
 寫法和 Temporal 的範例不同。重現不出來：在建議成立的那個 task 上故意 forced close、worker 同時被拖慢，6 次、24 個
