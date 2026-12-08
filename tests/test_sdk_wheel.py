@@ -14,8 +14,9 @@ REPO = Path(__file__).resolve().parents[1]
 
 def test_the_wheel_holds_kp_sdk_alone_and_takes_confirms_and_reports_in_a_clean_environment():
     assert shutil.which("uv"), "uv builds the wheel and its environment"
-    # Offline: the build backend and httpx come from uv's cache, which `uv sync` filled.
-    env = {k: v for k, v in os.environ.items() if k != "VIRTUAL_ENV"} | {"UV_OFFLINE": "1"}
+    # The installed httpx, whose wheel `uv sync` left in uv's cache; uv still reads the package
+    # index once to resolve it, which a cache filled by `uv sync` alone lacks.
+    env = {k: v for k, v in os.environ.items() if k != "VIRTUAL_ENV"}
     httpx = importlib.metadata.version("httpx")
 
     done = subprocess.run(
