@@ -248,7 +248,7 @@ Source 的 Knowledge Profile、第一次 `take` 之前要檢查的，都在第�
   projection 的回報一樣真（§8）。
 - **資料副本與切換。** 平台不知道你保留了幾份副本，看不到一份還查得到被移除文件的副本，也看不到在新
   副本補齊之前就做的切換（ADR-0018 Consequences）。
-- **標記的資料。** 有沒有在期限內實體刪除、有沒有沒經過交付就被拿回來用（§7.4 The owner's obligations）。
+- **標記的資料。** 有沒有在期限內實體刪除、有沒有沒經過確認的交付就被拿回來用、讓人又查得到（§7.4 The owner's obligations）。
 - **寫入是否在 window 內落地**（F1）、**晚到的發布是否寫回被移除的文件**（F2；平台不收、不檢查頁上
   有哪些文件）、**退役前儲存是否已銷毀**（F4）。這三條被違反時平台看不到（ADR-0018 Consequences）。
 - **`done` 對那份文件是否為真**（D1′）。
@@ -267,13 +267,13 @@ people, not by the platform.」）。補救是修好程式再宣告 Reset（F8�
 | ack | 全部作廢 | 仍然為真 |
 | 再交什麼 | 每筆紀錄，**包含移除**；寫入以 `bulk`（已經欠日常更新的保持 `update`，欠 Redo 的保持 `redo`），移除以 `removal` | target 是版本的每筆紀錄，以 `redo`（已經欠日常更新的也是）；**不含移除** |
 | 儲存已經正確的 | `confirm` 再 ack，不重做 | owner 照樣重做（`redo` 不跳過） |
-| 用在 | 儲存從備份還原；程式錯誤讓 ack 不實（例如被移除的文件在保留的副本裡還查得到、被晚到的發布寫回去、標記的資料沒經過交付就被拿回來用），修好程式之後 | 相容的方法變更就地重做；補齊一份新的資料副本（C6） |
+| 用在 | 儲存從備份還原；程式錯誤讓 ack 不實（例如被移除的文件在保留的副本裡還查得到、被晚到的發布寫回去、標記的資料沒經過確認的交付就被拿回來用、又查得到），修好程式之後 | 相容的方法變更就地重做；補齊一份新的資料副本（C6） |
 | Source 看到的 | 不變（G1）；還沒判定的刪除重新等待（F5） | 不變（C6） |
 | 刪除判定 | 這個 projection 的紀錄全部 possibly held；只有一個移除被放行並 ack（或退役）才讓一筆紀錄變回 false，寫入的 ack 不會（§7.4 The record）。所以還沒判定的刪除要等這個 projection 重新做完移除 | 照常 |
 | 呼叫 | `POST /handoff/v1/resets` | `POST /handoff/v1/redos`；先看 summary 的 `redo_count` |
 
 不要用 Redo 修一個不實的 ack：Redo 不再交移除，在副本裡還查得到的已移除文件不會因此查不到（F8）。標記的資料
-經過 Redo 仍是標記的；Redo 補齊的新副本沒有被移除的文件，你把標記的資料拷進去的話，它保留標記與期限。Redo 自己的
+經過 Redo 仍是標記的；Redo 補齊的新副本裡查不到被移除的文件，你把標記的資料拷進去的話，它保留標記與期限。Redo 自己的
 raise 一律以 `redo` 交付，已經欠 `update` 的紀錄也是：「The redo's own raise is offered as `redo`, also for a
 record owed as `update`, since the store may hold that revision already from the program before the redo」
 （§7.4 Offers，#433）。所以儲存裡已經有那一版（舊程式寫的）時，新程式照樣重做。還剩兩種合併，每一種都是新的
@@ -1665,6 +1665,8 @@ target still asks first, then reports」；移除也不能回報 `skipped`：「
 
 `title`、`source_url` 與 Source Metadata 也照這三條。
 
+平台在資安事件時的立即清除只涵蓋平台保存的部分，碰不到團隊的儲存；事件怎麼通知到團隊是 #56 的事（規格 §8）。
+
 **儲存。** 每筆（Document、Resource）的資料帶一個 `removed_at`，空的表示還在用。所有讀的路徑都只看
 `removed_at` 是空的：搜尋、查詢、生成頁時讀的輸入、連結、讀者看得到的頁面歷史與舊版頁、為切換或退回保留的
 副本，以及從它算出的回答快取。漏掉一條路徑，就是一個不實的 ack（F8）。
@@ -1694,12 +1696,18 @@ target still asks first, then reports」；移除也不能回報 `skipped`：「
 **再交一份寫入。** 例如 Knowledge Profile 拿掉這個 projection 又加回來，或平台資料庫還原到刪除之前。拿到寫入的
 交付，而儲存裡有這份文件標記的資料時：
 
-- 標記的正好是 target 那一版：不重做昂貴的工作。`confirm` 回 `write` 之後，在 window 裡清掉 `removed_at`，然後
-  `done`。
+- 標記的那一筆不算 `held`：照〈一份文件一筆〉的寫法判斷「儲存已經有那一版」時（`held and same`），它算「沒有」。
+  所以它不走 `refresh` 那條路，也不能不清標記就回報 `done`。
+- 標記的正好是 target 那一版：可以不重做昂貴的工作。`confirm` 回 `write` 之後，在 window 裡重新讀
+  `document_fields()`（規格：留著這些欄位的 owner「reads them ... when it writes the Document」），用一個交易寫入
+  欄位、清掉 `removed_at`，然後 `done`。
+- 清標記時找不到那一筆（到期的排程工作先刪了）：照一般的寫入做完整的寫，再 `done`。
 - 標記的是舊版：當作不存在，照一般的寫入做。`done` 要反映 target（D1′）。
 - 只用在那次交付的 target、那次交付的 Resource 底下。
+- 改綁（試行沒有改綁，#205）：舊 Resource 底下標記的資料，正好是那次交付的 target 那一版、那次 `confirm` 回
+  `write` 時，可以拿來當新 Resource 寫入的輸入。寫出來的在新 Resource 底下；舊 Resource 底下的仍是標記的，期限
+  照它自己的算（規格的決定，不是裁決：§7.4 The owner's obligations）。
 - 沒有 `write` 就不清標記，也不要有「復原刪除」的管理工具。
-- 照〈一份文件一筆〉的寫法判斷「儲存已經有那一版」時（`held and same`），標記的那一筆算「沒有」。
 - 一份寫入因為 `failed` 到上限而停止交付時（〈失敗的上限〉），平台不交它，所以它標記的資料一直不能用，直到
   新的版本或 Reset 讓平台再交。
 
@@ -1718,7 +1726,7 @@ target still asks first, then reports」；移除也不能回報 `skipped`：「
    - 備份裡已經標記的資料，照樣是標記的。期限照原本標記的 `done` 算，已經過期的在下一次排程時刪掉。
 4. `reset_pending` 為 0 時再開放查詢端。
 
-30 天不管備份本身：備份留多久是團隊自己的事（2026-12-08 裁決）。
+2026-12-08 的裁決是：30 天不管備份本身。備份可以留多久，這裡不決定（公司的資料規則可能有規定）。
 
 ### 測試
 
