@@ -11,7 +11,7 @@ import pytest
 
 from kp_admission import handoff, handoff_declare, knowledge_profile
 from kp_admission.registration import ErrorBlock, Pipeline, Progress
-from tests.admission.support import RETRIEVAL, WIKI, newer
+from tests.admission.support import RETRIEVAL, WIKI, clock, newer
 from tests.admission.test_handoff import ERROR, LATER, TAKEN, WAIT, accept, document, seconds
 
 pytestmark = pytest.mark.docker
@@ -20,11 +20,6 @@ FAILED = ErrorBlock(
     domain="retrieval.example", reason="STEP_FAILED", message="not shown", retryable=True
 )
 PROGRESS = Progress(done=2, total=5, unit="stages")
-
-
-async def database_clock(conn) -> datetime:
-    [(at,)] = await (await conn.execute("SELECT clock_timestamp()")).fetchall()
-    return at
 
 
 async def rows(conn, uid: str, srv: str, now: datetime) -> dict[str, handoff.RowFacts]:
@@ -92,9 +87,9 @@ async def test_a_skip_carries_its_error_and_time_and_belongs_to_one_target(conn)
     await accept(conn, uid, first)
     now = datetime.now(UTC)
     taken = await take(conn, now)
-    before = await database_clock(conn)
+    before = await clock(conn)
     await report(conn, now, taken, "skipped")
-    after = await database_clock(conn)
+    after = await clock(conn)
 
     skipped = (await rows(conn, uid, first, now))["retrieval"]
     assert skipped.state == "skipped"

@@ -79,11 +79,11 @@ async def delete(
     the Document reads `deleting` with its catalog fields cleared, its process requests not
     shown final are recorded `cancelled` (§5.5), its handoff records are raised (§7.4), and its
     process requests not yet dispatched end `failed` with DOCUMENT_DELETED (the stored state; a
-    Source sees `cancelled`). The deletion's time, its deleted_at and the `deleting` since, is
-    the database's clock read once the Document and its records are locked, as a report reads
-    its acknowledgement's: the two order as their transactions do (§5.5, #481). Without a
-    current generation it returns the delete request of the one deleted last, in its state
-    then, while that one is visible (§11), as a repeated call does; None otherwise."""
+    Source sees `cancelled`). The deletion's time, its deleted_at, the `deleting` since and the
+    cancelled requests' terminal_at, is the database's clock read once the Document and its
+    records are locked (#481). Without a current generation it returns the delete request of
+    the one deleted last, in its state then, while that one is visible (§11), as a repeated
+    call does; None otherwise."""
     params = (tenant_id, source_id, document_id)
     async with conn.transaction():
         # A statement of its own: one that waits for the lock reads rows as they were at its start.
@@ -94,9 +94,7 @@ async def delete(
             return _view(row[0], shown.deletion_state(row[1])) if row and row[2] else None
         uid, request_id = live[0], f"req_{uuid.uuid4().hex}"
         await conn.execute(_INSERT, (request_id, tenant_id, uid, trace_id))
-        # shortcut: ordered while the database's clock does not step back between two
-        # transactions that contend for a record, with one primary; order without a time (each
-        # record's state at the deletion) when admission moves off PostgreSQL (#239).
+        # shortcut: the limit of handoff.report's acknowledged_at, read the same way (#239).
         await conn.execute(_RECORDS, (uid,))
         [(deleted_at,)] = await (await conn.execute(_APPLY, (request_id, uid))).fetchall()
         # Before the raise: a cancelled request keeps its rows as they stand (§5.5).

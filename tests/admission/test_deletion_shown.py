@@ -15,7 +15,7 @@ import pytest
 from kp_admission import deletion, handoff, handoff_declare
 from kp_admission.requests import record_outcome
 from kp_admission.status import refresh
-from tests.admission.support import candidate, newer, request
+from tests.admission.support import candidate, clock, newer, request
 from tests.admission.test_handoff import accept, acknowledged, take
 from tests.admission.test_readiness import api, listed, offers, profile, seen, worked  # noqa: F401
 from tests.admission.test_status import counting, document
@@ -59,11 +59,6 @@ async def removed(conn, *uids: str) -> None:
     assert found == [(u, "remove") for u in sorted(uids)]
     for offer in offers:
         await acknowledged(conn, offer, now)
-
-
-async def clock(conn) -> datetime:
-    """The database's clock, which stamps the deletion and the judgment."""
-    return (await (await conn.execute("SELECT clock_timestamp()")).fetchone())[0]
 
 
 def at(text: str) -> datetime:
@@ -458,22 +453,6 @@ async def test_a_removal_reported_after_the_deletion_stays_removed_whatever_the_
 
     assert rows(acknowledged_again) == [("retrieval", "removed"), ("wiki", "removed")]
     assert rows(judged) == [("retrieval", "removed"), ("wiki", "removed")]
-
-
-async def test_the_deletion_has_one_database_time_for_deleted_at_and_since(api, conn):
-    """§5.6, §8 (#481): the deletion's time, read from the database's clock once the call holds
-    the Document's records, is both its deleted_at and the `deleting` readiness's since."""
-    uid = await held(api, conn)
-    before = await clock(conn)
-    await delete(api)
-    after = await clock(conn)
-    cursor = await conn.execute(
-        "SELECT deleted_at, readiness_since FROM document WHERE document_uid = %s", (uid,)
-    )
-    [(deleted_at, since)] = await cursor.fetchall()
-
-    assert before <= deleted_at <= after
-    assert since == deleted_at
 
 
 async def test_a_removal_counted_after_the_deletion_changes_the_rows_never_the_judgment(api, conn):

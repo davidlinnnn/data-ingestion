@@ -749,8 +749,7 @@ async def report(
     returns the Documents whose readiness the caller recomputes after the commit (§7.4
     Readiness changes): those of each `done` or `skipped` taken or ignored (a skip settles a
     request, §5.5). An acknowledgement's time is the database's clock read once the records are
-    locked, not `now`: a deletion reads its time the same way, so the two order as their
-    transactions do (§5.5, #481)."""
+    locked, not `now` (#481)."""
     projection = pipeline.track
     tokens = await _tokens(conn, projection, [i.token for i in items])
     results: list[Result] = []
@@ -881,10 +880,8 @@ async def deletion_records(
     since the deletion, with `projection`, `held` (possibly held), `silent` (its projection's
     last take, or its creation, more than SILENT before `now`; a record whose projection has no
     row counts as silent and holds) and `reset` (it counts as reset). Reads without locks.
-    "Since the deletion" compares the acknowledgement's time with the deletion's, both read from
-    the database's clock while their transactions held the record (`report`,
-    `deletion.delete`), so it follows the order of those transactions; the judgment reads only
-    `held`."""
+    "Since the deletion" follows the order of the transactions that recorded the deletion and
+    the acknowledgement (§5.5)."""
     cursor = conn.cursor(row_factory=dict_row)
     params = {"uids": list(uids), "silent_before": now - SILENT}
     found: dict[str, list[dict[str, Any]]] = {}
