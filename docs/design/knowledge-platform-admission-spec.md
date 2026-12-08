@@ -1058,7 +1058,8 @@ Canonical content is itself served, not only what the projections make of it.
   (user, 2026-12-08). The application's own identity, a rotation scheme beyond
   the overlapping credentials of authorization guide §6.2, and the user's access control wait
   for the authorization release; once it replaces allow-all, each calling
-  application passes its user's identity.
+  application passes its user's identity, and the decision asks about that
+  user (The decision, below).
 
 - **Content:** `GET /read/v1/documents/{document_uid}/revisions/{canonical_revision_id}`
   returns the revision's content object as it was accepted (content spec §2),
@@ -1204,10 +1205,14 @@ are not under `/v1/documents/`. An offer carries `document_uid` and no
     on those Documents read as `404 DOCUMENT_NOT_FOUND`, not `410`.
   - The authorization model (`authz.zed`, model-1) gives a Source no `read`:
     a Resource's readers are users and clients. So a provider that evaluates
-    model-1 denies this check, and every read would be `404`. What the release
-    that replaces allow-all asks instead is owed: the 2026-12-08 ruling says
-    only that each calling application then passes its user's identity, and
-    how is that release's decision.
+    model-1 would deny this check, and every read would be `404`. When a
+    release replaces allow-all, the subject becomes the user the calling
+    application acts for: that user, `read`, the Document's Resource (user
+    ruling, 2026-12-08, #76). The credential's Source still bounds which
+    Documents are found, so no read crosses Sources, and model-1 stays as it
+    is. How the application passes its user's identity, and how the platform
+    verifies it, is that release's decision. Until then the subject is the
+    Source.
 - **The current revision.** The four routes without `canonical_revision_id`
   read the Document's current Canonical Revision (§3), the one §5.6's
   `canonical.canonical_revision_id` names. Once a deletion is recorded they are

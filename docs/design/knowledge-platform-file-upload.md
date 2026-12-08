@@ -812,7 +812,7 @@ curl https://kp.example/v1/documents/hr:handbook/canonical/artifacts/3a12…52bf
 - **回應：** 內容物件原樣回傳（`application/json`），產物的 `Content-Type` 是內容清單記的 `media_type`。每個回應帶 `Content-Length`、`X-Content-SHA256`（收到之後自己核對）與 `X-Source-Revision-Created-At`；讀目前版本的另外帶 `X-Canonical-Revision-Id`，用 `document_id` 的另外帶 `X-Document-Uid`；產物帶 `X-Content-Type-Options: nosniff`。
 - **由後端讀：** credential 是固定的 token，不能放進瀏覽器，`<img>` 也帶不了它。由 Source 或應用的後端讀了再轉給瀏覽器，轉的時候保留 `Content-Type` 與 `nosniff`；SVG 是 `application/octet-stream`，不要改成圖片的型別。
 - **Source 以外的應用：** 用它要讀的那個 Source 的 credential（帶 `read`）。沒有跨 Source 的 credential。
-- **授權：** 平台對文件所在的 Resource 判定這個 Source 能不能讀；pilot 對存在的 Resource 一律放行。所以 pilot 裡平台只檢查 Source：哪些使用者可以看哪份文件，由呼叫的後端自己決定（同一個 Source 的不同 Resource 可能是給不同讀者的，授權指南 §3.2）。判定不給時，回應和文件不存在相同；文件刪除之後 Source 又刪除了它所在的 Resource，pilot 也回 `404`。之後換上真正的授權時，呼叫的應用要開始帶使用者的身分。
+- **授權：** 平台對文件所在的 Resource 判定這個 Source 能不能讀；pilot 對存在的 Resource 一律放行。所以 pilot 裡平台只檢查 Source：哪些使用者可以看哪份文件，由呼叫的後端自己決定（同一個 Source 的不同 Resource 可能是給不同讀者的，授權指南 §3.2）。判定不給時，回應和文件不存在相同；文件刪除之後 Source 又刪除了它所在的 Resource，pilot 也回 `404`。之後換上真正的授權時，呼叫的應用要開始帶使用者的身分，平台改成判定這個使用者能不能讀；Source 的 credential 仍然只讀得到自己的文件。
 - **每讀一張圖，平台都讀一次整個內容物件**，一頁多張圖就是多個同時進行的讀取；沒有批次讀取。
 
 還沒有目前版本的文件（例如上面在開始處理之前停滯的那份）回 `404`，reason 和文件不存在的 `DOCUMENT_NOT_FOUND` 不同：
