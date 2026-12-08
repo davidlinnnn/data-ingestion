@@ -1614,8 +1614,8 @@ report counts when its target's Source Revision is R or a later one:
   failed one is not a failure, because serving is counted by Source Revision,
   as readiness counts it. It shows only to the platform, in the handoff
   gauges (§7.4).
-- **A projection that does not pull**: it has work owed and has made no `take` call
-  for 15 minutes (F4, F6; provisional). It shows a Source nothing, holds back
+- **A projection that does not pull**: it has work owed and has made no `take` call,
+  a removals-only one included, for 15 minutes (F4, F6; provisional). It shows a Source nothing, holds back
   only the deletions of the Documents it holds (§8, B2), and the platform
   alerts its team and the platform owner.
 
@@ -1971,9 +1971,12 @@ current offer and whose retry interval has passed (Reports, below), at most
 whose target is no revision (`action` `remove`), in the same order and under the
 same `limit`, so an owner at its own limit of work in progress still takes its
 removals (ruled 2026-12-08, #476). A removals-only `take` is a `take` call: the
-projection has pulled (Silence, below). An api from before #476 answers a body
+projection has pulled (Silence, below). The field is a strict boolean: a string
+or a number is `400` `INVALID_ARGUMENT`. An api from before #476 answers a body
 that carries `removals_only`, `false` included, `400` `INVALID_ARGUMENT`, so a
-client sends the field only when `true` (§13). Removals come first, then day-to-day changes (`update`), then bulk work (`redo`, `bulk`) (C5);
+client sends the field only when `true` (§13). *Decided here*: the user ruled
+the option; that it counts as a `take`, its strict type and the `400` are this
+document's. Removals come first, then day-to-day changes (`update`), then bulk work (`redo`, `bulk`) (C5);
 within each, the record owed longest first. Taking an offer is one atomic
 update per record, so two workers that pull at once never get the same record
 (E3). An offer carries:
@@ -2184,7 +2187,10 @@ ends with no report ends the offer the same way; the record stays possibly held
 and is offered again while it is owed. A projection that does not pull keeps
 its records owed: the Documents it holds stay `deleting` (B2), and the platform
 alerts when it has work owed and has made no `take` call, a removals-only one
-included, for 15 minutes (F4, F6).
+included, for 15 minutes (F4, F6). A removals-only `take` keeps
+`kp_handoff_seconds_since_pull` down, so an owner that takes only removals while
+its writes wait raises neither this alert nor `silent` (§8);
+`kp_handoff_oldest_owed_seconds` shows that wait, and the rule on it is #78's.
 
 **Declarations.** Four declarations exist, each applied only when its integer is
 above the last one applied for it, so a repeated run applies nothing twice
@@ -2404,7 +2410,9 @@ operation and status (§7.3); `kp_handoff_offers_total` by `projection` and
 `kp_handoff_reports_total` by `projection`, `outcome` and `result`;
 `kp_handoff_offers_expired_total` by `projection`, counted when a handoff call
 first sees the expiry (an expiry that only a raise or a reset sees ends the
-offer and is not counted); and gauges by `projection`
+offer and is not counted; a removals-only `take` reads no write record, so while
+an owner takes only removals the count lags for writes, each expiry counted when
+a full `take`, or a report on that record, reads it); and gauges by `projection`
 that the `declare` CronJob computes every minute, writes to the database, and
 the `api` exports, as the adoption gauges (§3), read with `max` across the api
 pods: `kp_handoff_owed` (by `projection` and `kind`), `kp_handoff_oldest_owed_seconds`,

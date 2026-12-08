@@ -9,8 +9,9 @@ platform is the backstop (B4). The run continues as new when Temporal suggests i
 takes removals only (#476), at most `removals_in_flight` running beside the round, and starts
 them at once; the round ends with them, so at most `TAKE` plus `removals_in_flight` activities
 run at once, the removals-only take included. That take is cut off at `removal_poll`, so a hung
-call holds the round no longer than one poll; a cancelled run cancels the round's
-activities.
+call holds the round no longer than one poll; an attempt it already sent can still take offers
+nobody holds, each ending at `removal_wait_s` as one failure (docs/validation/476/cutoff.py). A
+cancelled run cancels the round's activities.
 
 Each write is its own confirmed write of one Document: a removal waits for a write's window,
 and a write that asks after the removal is turned away, so the activities need no order. The

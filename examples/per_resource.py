@@ -45,7 +45,9 @@ A copy relies on four things the code does not check:
   before its offer ends. Each call is cut off at `removal_poll`; one that takes longer than
   `removal_wait_s - removal_poll` can let the offer end, and the removal be offered again.
   The removals-only take is cut off at `removal_poll` too, so a hung call holds a pause no
-  longer than one poll.
+  longer than one poll. The worker then cancels the activity (no heartbeat needed), which ends
+  the SDK's repeats; an attempt already sent can still take offers nobody holds, each ending at
+  `removal_wait_s` as one failure (docs/validation/476/cutoff.py).
 - The entries and the pages commit in one transaction: a Document whose entry holds the
   revision is reported `done` with no new write, so its entry must mean the pages hold it.
 """
