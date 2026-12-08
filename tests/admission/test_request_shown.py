@@ -56,11 +56,8 @@ async def shown(api, request_id: str) -> dict[str, Any]:
     return response.json()
 
 
-OFFERED = "offered_at"  # the row's time of the last take, the one name a rename changes here
-
-
 def waiting(projection: str) -> dict[str, Any]:
-    return {"projection": projection, "state": "waiting", "error": None, OFFERED: None,
+    return {"projection": projection, "state": "waiting", "error": None, "taken_at": None,
             "details": None}  # fmt: skip
 
 
@@ -105,7 +102,8 @@ async def test_a_taken_offer_shows_on_its_row_and_changes_no_state_readiness_or_
     assert await at_a_glance(api, request_id) == before
     assert before == ("processing", "projections", None, "canonical_ready", False)
     [retrieval, wiki] = body["projections"]
-    assert retrieval == waiting("retrieval") | {OFFERED: taken.isoformat().replace("+00:00", "Z")}
+    at = taken.isoformat().replace("+00:00", "Z")
+    assert retrieval == waiting("retrieval") | {"taken_at": at}
     assert wiki == waiting("wiki")
 
 
@@ -119,27 +117,27 @@ async def test_a_settled_requests_rows_keep_their_take_time_and_older_rows_show_
     await worked(api, "retrieval", "skipped")
     await worked(api, "wiki")
     settled = await shown(api, request_id)
-    took = settled["projections"][0][OFFERED]
+    took = settled["projections"][0]["taken_at"]
     await accept(conn, uid, await finalized(conn, uid))
     assert len(await handoff.take(conn, PIPELINES["retrieval"], 10, datetime.now(UTC))) == 1
 
     assert settled["state"] == "succeeded"
-    assert took is not None and settled["projections"][1][OFFERED] is None  # served
+    assert took is not None and settled["projections"][1]["taken_at"] is None  # served
     assert await shown(api, request_id) == settled
 
     await conn.execute(  # as an image before #469 recorded them
         "UPDATE request SET projections = (SELECT jsonb_agg(p - %s) FROM"
         " jsonb_array_elements(projections) p) WHERE request_id = %s",
-        (OFFERED, request_id),
+        ("taken_at", request_id),
     )
     older = await shown(api, request_id)
     assert older == settled | {"projections": [
-        settled["projections"][0] | {OFFERED: None}, settled["projections"][1]
+        settled["projections"][0] | {"taken_at": None}, settled["projections"][1]
     ]}  # fmt: skip
 
 
 def served(projection: str) -> dict[str, Any]:
-    return {"projection": projection, "state": "served", "error": None, OFFERED: None,
+    return {"projection": projection, "state": "served", "error": None, "taken_at": None,
             "details": None}  # fmt: skip
 
 
@@ -169,11 +167,11 @@ async def test_the_request_settles_when_every_row_is_final_and_then_changes_no_m
     assert await shown(api, request_id) == settled
 
 
-def skipped(projection: str, occurred_at: str, offered_at: str | None) -> dict[str, Any]:
+def skipped(projection: str, occurred_at: str, taken_at: str | None) -> dict[str, Any]:
     """The row of a skip of test_handoff_api's ERROR: no cause, so the platform's message."""
     error = {"domain": "wiki.example", "reason": "TOO_LONG", "message": PLATFORM_FAILURE,
              "retryable": False, "metadata": {}, "occurred_at": occurred_at}  # fmt: skip
-    return {"projection": projection, "state": "skipped", "error": error, OFFERED: offered_at,
+    return {"projection": projection, "state": "skipped", "error": error, "taken_at": taken_at,
             "details": None}  # fmt: skip
 
 
@@ -193,9 +191,9 @@ async def test_one_skipped_and_one_served_settle_and_so_do_two_skipped(api, conn
     assert one_shown["state"] == "succeeded"
     [retrieval, wiki] = one_shown["projections"]
     assert retrieval == served("retrieval")
-    assert wiki == skipped("wiki", wiki["error"]["occurred_at"], wiki[OFFERED])
-    took, reported = (datetime.fromisoformat(wiki[k]["occurred_at"] if k == "error" else wiki[k])
-                      for k in (OFFERED, "error"))  # fmt: skip
+    assert wiki == skipped("wiki", wiki["error"]["occurred_at"], wiki["taken_at"])
+    took = datetime.fromisoformat(wiki["taken_at"])
+    reported = datetime.fromisoformat(wiki["error"]["occurred_at"])
     assert before <= took <= reported
     assert both_shown["state"] == "succeeded"
     assert [r["state"] for r in both_shown["projections"]] == ["skipped", "skipped"]
@@ -561,8 +559,8 @@ async def test_a_skip_with_no_stored_error_shows_no_error(api, conn):
     body = await shown(api, request_id)
 
     wiki = body["projections"][1]
-    assert wiki == skipped("wiki", "", wiki[OFFERED]) | {"error": None}
-    assert wiki[OFFERED] is not None
+    assert wiki == skipped("wiki", "", wiki["taken_at"]) | {"error": None}
+    assert wiki["taken_at"] is not None
 
 
 async def test_the_scan_counts_what_its_readiness_pass_settles(api, conn, monkeypatch):

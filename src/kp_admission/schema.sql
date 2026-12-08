@@ -335,7 +335,7 @@ CREATE TABLE handoff_record (
     offer_state   text CHECK (offer_state IN ('offered', 'writing')),  -- NULL: no current offer
     offered_at    timestamptz,  -- the last take, kept after its offer ends
     offered_canonical_revision_id text,  -- its target; NULL: a removal, or no take recorded
-    offer_due   timestamptz,  -- the wait's end, or the write window's when writing
+    offer_due     timestamptz,  -- the wait's end, or the write window's when writing
     failures      integer NOT NULL DEFAULT 0,  -- in a row, of this seq
     -- How the last offer ended other than by a raise or a Reset, for which target, and when.
     -- 'superseded' is written by images before #332 only.

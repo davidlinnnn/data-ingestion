@@ -45,14 +45,14 @@
           "projection": "retrieval",
           "state": "served",
           "error": null,
-          "offered_at": null,
+          "taken_at": null,
           "details": null
         },
         {
           "projection": "llm-wiki",
           "state": "waiting",
           "error": null,
-          "offered_at": "<time>",
+          "taken_at": "<time>",
           "details": null
         }
       ],
@@ -89,7 +89,7 @@
           "projection": "retrieval",
           "state": "served",
           "error": null,
-          "offered_at": null,
+          "taken_at": null,
           "details": null
         },
         {
@@ -105,7 +105,7 @@
             },
             "occurred_at": "<time>"
           },
-          "offered_at": "<time>",
+          "taken_at": "<time>",
           "details": null
         }
       ],
