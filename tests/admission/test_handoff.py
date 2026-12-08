@@ -57,10 +57,12 @@ async def confirm(conn, now: datetime, *tokens: str) -> list[handoff.Answer]:
     return await handoff.confirm(conn, RETRIEVAL, list(tokens), now)
 
 
-async def report(conn, now: datetime, token: str, outcome: str = "done") -> handoff.Result:
+async def report(
+    conn, now: datetime, token: str, outcome: str = "done", pipeline=RETRIEVAL
+) -> handoff.Result:
     error = ERROR if outcome != "done" else None
     item = handoff.ReportItem(token=token, outcome=outcome, error=error)  # type: ignore[arg-type]
-    [result], _ = await handoff.report(conn, RETRIEVAL, [item], now)
+    [result], _ = await handoff.report(conn, pipeline, [item], now)
     return result
 
 
@@ -814,13 +816,15 @@ async def test_an_offer_ended_by_a_reset_is_judged_at_the_reset_that_ended_it(
 STOP_AT = 8  # max_failed_reports when the registration leaves it out
 
 
-async def failed_rounds(conn, now: datetime, n: int) -> tuple[datetime, handoff.Offer]:
+async def failed_rounds(
+    conn, now: datetime, n: int, pipeline=RETRIEVAL
+) -> tuple[datetime, handoff.Offer]:
     """`n` rounds of the owner taking the one owed write and reporting it failed, each past the
     last round's retry interval: the time after the last round and its offer."""
     for _ in range(n):
         now += LATER
         [offer] = await take(conn, now)
-        assert await report(conn, now, offer.token, "failed") == TAKEN
+        assert await report(conn, now, offer.token, "failed", pipeline) == TAKEN
     return now, offer
 
 
@@ -904,3 +908,28 @@ async def test_a_stopped_row_stays_failed_whatever_a_late_token_does_until_its_d
     assert stopped_at is not None and abs(stopped_at - datetime.now(UTC)) < timedelta(minutes=1)
     assert (silent.state, silent.stopped, silent.reported_at) == ("failed", True, stopped_at)
     assert (served.state, served.stopped, summary.stopped) == ("served", False, 0)
+
+
+async def test_the_registered_max_failed_reports_stops_at_its_value_and_a_change_spares_a_stop(
+    conn,
+):
+    """`max_failed_reports` (§7.4 Identity and registration): the summary shows the value in
+    force, 8 when the registration leaves it out. A report compares the count with the value
+    registered when it is taken: a lower value stops a record at its next failed report, and a
+    higher one does not restart a record already stopped."""
+    two = RETRIEVAL.model_copy(update={"max_failed_reports": 2})
+    fifty = RETRIEVAL.model_copy(update={"max_failed_reports": 50})
+    first, srv = await document(conn)
+    await accept(conn, first, srv)
+    now, _ = await failed_rounds(conn, datetime.now(UTC), 2, two)
+    assert await take(conn, now + 10 * LATER) == []  # stopped at 2
+    second, srv = await document(conn)
+    await accept(conn, second, srv)
+    now, _ = await failed_rounds(conn, now + 10 * LATER, 3)  # three under 8: offered still
+    now, _ = await failed_rounds(conn, now, 1, two)  # the fourth, under 2: stopped
+
+    summaries = [await handoff_declare.summary(conn, p, now) for p in (RETRIEVAL, two, fifty)]
+
+    assert await take(conn, now + 10 * LATER) == []  # neither, whatever is registered now
+    assert [s.registration.max_failed_reports for s in summaries] == [8, 2, 50]
+    assert summaries[0].stopped == 2

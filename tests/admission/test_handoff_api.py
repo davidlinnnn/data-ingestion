@@ -248,7 +248,12 @@ async def test_a_team_declares_a_reset_and_a_redo_and_reads_its_summary(api, con
         "redo_count": 1,
         "stopped": 0,
         "declarations": {"reset": 0, "redo": 0},
-        "registration": {"wait_s": 1800, "removal_wait_s": 120, "write_window_s": 60},
+        "registration": {
+            "wait_s": 1800,
+            "removal_wait_s": 120,
+            "write_window_s": 60,
+            "max_failed_reports": 8,  # the default: RETRIEVAL leaves it out
+        },
     }
     assert (reset.status_code, reset.json()) == (200, {"applied": True, "records": 1})
     assert again.json() == {"applied": False, "records": 0}

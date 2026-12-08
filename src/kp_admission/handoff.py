@@ -170,6 +170,11 @@ def _owed(r: Record) -> bool:
     return not settled and (r["target_canonical_revision_id"] is not None or r["possibly_held"])
 
 
+def max_failed_reports(pipeline: Pipeline) -> int:
+    """The projection's registered value, or the default when its registration leaves it out."""
+    return pipeline.max_failed_reports or MAX_FAILED_REPORTS
+
+
 def stopped(r: Record) -> bool:
     """The record is stopped (§7.4 Reports): a failed report reached max_failed_reports at its
     generation and `seq`, which no acknowledgement has settled. Read from the record alone, so
@@ -782,6 +787,7 @@ async def report(
     Readiness changes): those of each `done` or `skipped` taken or ignored (a skip settles a
     request, §5.5). An acknowledgement's time is the database's clock read once the records are
     locked, not `now` (#481)."""
+    most = max_failed_reports(pipeline)
     projection = pipeline.track
     tokens = await _tokens(conn, projection, [i.token for i in items])
     results: list[Result] = []
@@ -795,7 +801,7 @@ async def report(
         [(acknowledged_at,)] = await (await conn.execute("SELECT clock_timestamp()")).fetchall()
         for item, t in zip(items, tokens, strict=True):
             r = records.get(t.record_id)
-            result = _report(r, t, item, current, now, acknowledged_at)
+            result = _report(r, t, item, current, now, acknowledged_at, most)
             results.append(result)
             # An ignored `done` is also a resend whose first answer was lost (§7.4).
             if r is not None and item.outcome != "failed" and result.result != "refused":
@@ -817,7 +823,7 @@ def _report(
     current: Record,
     now: datetime,
     acknowledged_at: datetime,
-    most: int = MAX_FAILED_REPORTS,
+    most: int,
 ) -> Result:
     generation = current["generation"]
     if r is None or t.generation != generation:

@@ -101,6 +101,7 @@ class Registration(BaseModel):
     wait_s: int | None
     removal_wait_s: int | None
     write_window_s: int | None
+    max_failed_reports: int
 
 
 class Summary(BaseModel):
@@ -291,6 +292,7 @@ async def summary(conn: AsyncConnection, pipeline: Pipeline, now: datetime) -> S
             wait_s=pipeline.wait_s,
             removal_wait_s=pipeline.removal_wait_s,
             write_window_s=pipeline.write_window_s,
+            max_failed_reports=handoff.max_failed_reports(pipeline),
         ),
     )
 

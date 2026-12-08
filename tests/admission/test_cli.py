@@ -262,6 +262,10 @@ WIKI = {  # a projection's registration (§7.4)
             json.dumps({"d1": PIPELINE | WIKI | {"wait_s": None}}),
         ),
         ("KP_PIPELINES", json.dumps({"d1": PIPELINE | WIKI | {"write_window_s": 301}})),
+        # max_failed_reports, when given: an integer from 1 to 50 (§7.4, #479).
+        ("KP_PIPELINES", json.dumps({"d1": PIPELINE | WIKI | {"max_failed_reports": 0}})),
+        ("KP_PIPELINES", json.dumps({"d1": PIPELINE | WIKI | {"max_failed_reports": 51}})),
+        ("KP_PIPELINES", json.dumps({"d1": PIPELINE | WIKI | {"max_failed_reports": 8.5}})),
         ("KP_ADMISSION_API_PORT", "http"),
         ("KP_SOURCES", '{"km": {"ordering": "newest"}}'),
         ("KP_MAX_FILE_SIZE", "50MB"),
@@ -290,10 +294,11 @@ def test_the_api_refuses_a_malformed_setting(monkeypatch, capsys, variable, valu
 
 @pytest.mark.network
 async def test_the_api_starts_with_a_projection_registered_by_its_handoff_values_only():
-    """A projection registers its id, track and the three values of §7.4; the stages and
-    deadlines of §7.3 are canonical processing's."""
+    """A projection registers its id, track and the three values of §7.4, and may add
+    max_failed_reports; the stages and deadlines of §7.3 are canonical processing's."""
     port = free_port()
-    pipelines = {"d1": PIPELINE, "d2": WIKI}
+    rag = WIKI | {"pipeline_id": "kp-rag", "track": "rag", "max_failed_reports": 50}
+    pipelines = {"d1": PIPELINE, "d2": WIKI, "d3": rag}
     api = role(
         "api", api_env("host=127.0.0.1 port=9", port) | {"KP_PIPELINES": json.dumps(pipelines)}
     )
