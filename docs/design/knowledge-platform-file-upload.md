@@ -813,7 +813,7 @@ curl https://kp.example/v1/documents/hr:handbook/canonical/artifacts/3a12…52bf
 - **由後端讀：** credential 是固定的 token，不能放進瀏覽器，`<img>` 也帶不了它。由 Source 或應用的後端讀了再轉給瀏覽器，轉的時候保留 `Content-Type` 與 `nosniff`；SVG 是 `application/octet-stream`，不要改成圖片的型別。
 - **Source 以外的應用：** 用它要讀的那個 Source 的 credential（帶 `read`）。沒有跨 Source 的 credential。
 - **授權：** 平台對文件所在的 Resource 判定這個 Source 能不能讀；pilot 對存在的 Resource 一律放行。所以 pilot 裡平台只檢查 Source：哪些使用者可以看哪份文件，由呼叫的後端自己決定（同一個 Source 的不同 Resource 可能是給不同讀者的，授權指南 §3.2）。判定不給時，回應和文件不存在相同；文件刪除之後 Source 又刪除了它所在的 Resource，pilot 也回 `404`。之後授權那一版取代全放行時，呼叫的應用要開始帶使用者的身分（怎麼帶由那一版決定），平台改成判定這個使用者能不能讀：使用者不能讀的文件，回應和不存在相同的 `404`；沒帶使用者身分的讀取拿不到內容。Source 的 credential 仍然只讀得到自己的文件。
-- **內容好了沒：** 讀之前先查文件的狀態（第 5.6 節 `GET /v1/documents/{document_id}/status`），`canonical.state` 是 `ready` 或 `stale` 才有內容可讀，`canonical.canonical_revision_id` 就是讀目前版本會讀到的那一版。只有 `read` 的 credential 也查得到單一文件的紀錄與狀態，查之前平台一樣問授權，不給時回和文件不存在相同的 `404`。文件清單（`GET /v1/documents`）仍然要 `submit`：應用要的 `document_id` 由 Source 給。
+- **內容好了沒：** 讀之前先查文件的狀態（第 5.6 節 `GET /v1/documents/{document_id}/status`），`canonical.state` 是 `ready` 或 `stale` 才有內容可讀，`canonical.canonical_revision_id` 是查的當下讀目前版本會讀到的那一版，實際讀到哪一版以讀取回應的 `X-Canonical-Revision-Id` 為準。只有 `read` 的 credential 也查得到單一文件的紀錄與狀態，查之前平台一樣問授權，不給時回和文件不存在相同的 `404`。文件清單（`GET /v1/documents`）仍然要 `submit`：應用要的 `document_id` 由 Source 給。
 - **每讀一張圖，平台都讀一次整個內容物件**，一頁多張圖就是多個同時進行的讀取；沒有批次讀取。
 
 還沒有目前版本的文件（例如上面在開始處理之前停滯的那份）回 `404`，reason 和文件不存在的 `DOCUMENT_NOT_FOUND` 不同：
@@ -840,7 +840,7 @@ curl https://kp.example/v1/documents/hr:handbook/canonical/artifacts/3a12…52bf
 | 回應 | 意思 | 處理 |
 |---|---|---|
 | `401 UNAUTHENTICATED`、`403 PERMISSION_DENIED` | credential 無效，或沒有這個操作需要的權限 | 修正 credential；不要重試 |
-| `404 NOT_FOUND` | batch、item、path、request 或 document 不存在、不屬於這個 Source，或已過了保留期（第 5.2 節「之後：查詢」） | 上傳時檢查 `uploads[]`；不要重試 |
+| `404 NOT_FOUND` | batch、item、path、request 或 document 不存在、不屬於這個 Source，或已過了保留期（第 5.2 節「之後：查詢」）；或只有 `read` 的 credential 查文件的紀錄、狀態時授權判定不給（第 5.6 節） | 上傳時檢查 `uploads[]`；不要重試 |
 | `404 DOCUMENT_NOT_FOUND`（讀 Canonical 內容） | 這個 Source 沒有這份文件、文件屬於別的 Source、刪除判定完成已滿 30 天，或授權判定不給（包括文件刪除之後它所在的 Resource 也刪除了） | 確認識別；不要重試 |
 | `404 CANONICAL_NOT_READY`（讀目前版本） | 文件還沒有 Canonical 內容 | 文件狀態的 `canonical.state` 不是 `not_ready` 之後再讀；只有 `read` 的 credential 也查得到狀態。request `failed` 時這一版不會有內容 |
 | `404 REVISION_NOT_FOUND`、`404 ARTIFACT_NOT_FOUND`（讀 Canonical 內容） | 這份文件沒有這個 `canonical_revision_id`；或讀的那一版的內容清單沒有這個 reference，包括目前版本已經拿掉的圖 | 讀舊版本的圖改用確切版本的路由；不要重試 |
@@ -1148,7 +1148,7 @@ item 被拒的原因（`error.reason`）。「階段」是它出現在宣告還�
 
 狀態沒有自己的錯誤：`latest.error` 與 `deletion.error` 是 request 的錯誤，讀取端的問題在那個 request 的列上。
 
-兩個路由回同一份文件：文件刪除後又提交同一個 `document_id` 時，回的是現存的那一份；全部都刪除時，回最後刪除、還查得到的那一份，`readiness` 是 `deleting` 或 `deleted`。刪除判定完成滿 30 天的那一份不再查得到。`404`：這個 Source 沒有這份文件；只有 `read` 的 credential 在授權不給時也是這個 `404`。
+兩個路由回同一份文件：文件刪除後又提交同一個 `document_id` 時，回的是現存的那一份；全部都刪除時，回最後刪除、還查得到的那一份，`readiness` 是 `deleting` 或 `deleted`。刪除判定完成滿 30 天的那一份不再查得到。`404`：這個 Source 沒有這份文件；只有 `read` 的 credential 在授權不給時也是這個 `404`。pilot 裡，已刪除的文件所在的 Resource 也刪除之後，授權就不給：這時只有 `read` 的 credential 查這份文件回 `404`，有 `submit` 的仍看到 `deleted`。平台找到文件、問完授權之後，同一個 `document_id` 若剛好換成新交的另一份，這次也回 `404`，再查一次即可。只有 `read` 的 credential 查不到 request（`GET /v1/requests/{request_id}` 回 `403`），狀態裡的 `request_id` 與 `error` 只給顯示。
 
 **列出文件：`GET /v1/documents`**
 
@@ -1289,7 +1289,7 @@ printf '%s' "$TOKEN" | sha256sum    # 64 個小寫的十六進位字元；creden
 | `KP_PIPELINES` | `api` | 哪些 credential 可以回報處理狀態 |
 | `KP_AUTHZ_PEP_CREDENTIALS` | `api` | 哪些讀取端可以呼叫授權 API 與 `/read/`；格式在授權指南 §6.2 |
 
-`KP_CREDENTIALS`：一個 Source 要交文件，至少要一筆有 `submit` 的；要登記 Resource，要一筆有 `manage_relations` 的；要讀自己文件的 Canonical 內容，要一筆有 `read` 的。可以是同一筆。Source 以外的應用要讀某個 Source 的文件，發給它一筆那個 Source、只有 `read` 的 credential（自己的 `credential_id`），撤銷時拿掉那一筆；它讀得到 Canonical 內容與單一文件的紀錄、狀態，文件清單、request、刪除、交件與 Resource 的路由回 `403`（#492）。`read` 只有 #472 之後的 image 認得，較早的 `api` 遇到它以 exit code 2 結束：先換 image 再加 `read`，回滾到較早的 image 之前先拿掉。
+`KP_CREDENTIALS`：一個 Source 要交文件，至少要一筆有 `submit` 的；要登記 Resource，要一筆有 `manage_relations` 的；要讀自己文件的 Canonical 內容，要一筆有 `read` 的。可以是同一筆。Source 以外的應用要讀某個 Source 的文件，發給它一筆那個 Source、只有 `read` 的 credential（自己的 `credential_id`），撤銷時拿掉那一筆；它讀得到 Canonical 內容與單一文件的紀錄、狀態，文件清單、request、刪除、交件與 Resource 的路由回 `403`（#492）。`api` 回滾到 #492 之前的 image 時，這種 credential 查紀錄與狀態也回 `403`。`read` 只有 #472 之後的 image 認得，較早的 `api` 遇到它以 exit code 2 結束：先換 image 再加 `read`，回滾到較早的 image 之前先拿掉。
 
 ```json
 {
@@ -1516,7 +1516,7 @@ pilot 的 PostgreSQL 與物件儲存由平台團隊自己部署在公司的叢�
 | 2026-12-08 | #472：Source 讀自己文件的 Canonical 內容與產物：credential 的新權限 `read`，`/v1/` 之下六條路由（用 `document_id` 或 `document_uid`，讀目前或確切的版本），回應和讀取端的讀取相同，另外帶 `X-Canonical-Revision-Id`、`X-Document-Uid` 與產物的 `nosniff`；新的原因 `CANONICAL_NOT_READY`（第 3.2、5.1、5.2、5.3、5.6、6.8、7.3 節；規格 §2、§5.9、§12） |
 | 2026-12-08 | #473：第 5.5 節寫明 SDK 從 wheel `kp-sdk` 安裝（`uv build --wheel sdk`），以及版本寫在哪裡、它呼叫的 API 版本 |
 | 2026-12-08 | #473：SDK 需要 Python 3.12 以上（同一天稍早寫的是 3.11）；它的版本在 pilot release 之前不變，更新已經裝過的 wheel 要加 `--force-reinstall` |
-| 2026-12-08 | #492：只有 `read` 的 credential 也能讀單一文件的紀錄與狀態（`GET /v1/documents/{document_id}` 與 `/status`），每次先對文件的 Resource 問授權，`deny` 回和不存在相同的 `404`，已刪除的文件也是；有 `submit` 的 credential 照舊，不問授權。應用先看狀態的 `canonical.state` 再讀內容，不必反覆讀到不再回 `CANONICAL_NOT_READY`（第 5.1、5.2、5.3、5.6、6.8 節；規格 §5.6、§5.9）。文件清單、request 與其他路由仍然回 `403`。`KP_CREDENTIALS` 沒有新的值，沒有升級順序
+| 2026-12-08 | #492：只有 `read` 的 credential 也能讀單一文件的紀錄與狀態（`GET /v1/documents/{document_id}` 與 `/status`），每次先對文件的 Resource 問授權，`deny` 回和不存在相同的 `404`，已刪除的文件也是；有 `submit` 的 credential 照舊，不問授權。應用先看狀態的 `canonical.state` 再讀內容，不必反覆讀到不再回 `CANONICAL_NOT_READY`（第 5.1、5.2、5.3、5.6、6.8 節；規格 §5.6、§5.9）。文件清單、request 與其他路由仍然回 `403`。`KP_CREDENTIALS` 沒有新的值，沒有升級順序；回滾到 #492 之前的 image 時，只有 `read` 的應用查紀錄與狀態會回 `403` |
 
 ### 7.3 實作狀態（2026-12-08）
 
