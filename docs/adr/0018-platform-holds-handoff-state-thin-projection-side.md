@@ -95,6 +95,14 @@ The specification's §7.4 states the new protocol; the protocol as built was
   intervals and with an alert to the projection's team. There is no count
   limit. A Source sees what ADR-0017 says: the request stays `processing` and
   that projection's row shows `failed`, which is not a final answer.
+  Dated note, 2026-12-08 ([#479](https://github.com/davidlinnnn/data-ingestion/issues/479),
+  user ruling, built 2026-12-09): the platform now sets a count limit, as NATS
+  JetStream's `MaxDeliver` does. A write's `failed` reports are counted for
+  its generation and `seq`, silence not included; at the projection's
+  `max_failed_reports` (registered, 8 by default) the platform stops offering
+  that target, the row is `failed` and final, and the request settles
+  `failed` (ADR-0017's dated note). A new revision, a platform refresh, a
+  Redo, a rebind or a Reset restarts it from 0; a removal has no limit.
 - **A projection that does not pull holds back only what it holds** (B2). The
   Documents it still holds stay `deleting`; a Document it never held is judged
   as usual. The platform alerts.
@@ -233,6 +241,11 @@ wrong acknowledgement did not fit the mechanics.
   1 hour (5 minutes for a removal), with an alert at the fifth failure in a
   row; a write window of 60 seconds by default and 5 minutes at most; and,
   before "redo everything" is declared, a count of what it would affect.
+  Dated note, 2026-12-08 (#479): the alert at the fifth failure in a row moves
+  to the stop, `kp_handoff_stops_total`, at `max_failed_reports` (8 by
+  default, 1 to 50, registered by each projection); `kp_handoff_records_stopped`
+  shows how many records are stopped, and `kp_handoff_records_failing` leaves
+  them out.
 - **Who declares** (F7). A team declares a restore and "redo everything" for
   its own projection. Platform operations declare a restore of the platform's
   database and the retirement of a projection. Each has a declarative form;
@@ -290,7 +303,10 @@ it left unset (G2). The user ruled on both
 - **An owner whose read of an offer's content answers `410` or `503`
   `CONTENT_MISSING` reports `failed`** (G2). For `CONTENT_MISSING` the
   platform offers the Document again at growing intervals (B6) and alerts
-  after five failures in a row (F6). After a `410` the target has already
+  after five failures in a row (F6). (Dated note, 2026-12-08, #479: the
+  platform offers it until its `max_failed_reports`-th `failed` report, then
+  stops and alerts; storage losing the object stops the Document after that
+  many reports.) After a `410` the target has already
   changed: that report is ignored, and the Document, while still owed, is
   offered with the new target. G2 itself added no answer and no rule. On
   2026-12-07 (#433) the rule in force widened: any failure of a content read,
@@ -399,7 +415,10 @@ The canonical consumption design record
   of a Document have a count limit, after which it reports `failed` and stops
   until a new event for that Document arrives (owner guide §12.2; DR §6, "One
   projection fails"): under B6 the stop does not last, because the platform
-  offers the Document again, with no count limit.
+  offers the Document again, with no count limit. (Dated note, 2026-12-08,
+  #479: the platform's own stop now lasts, after `max_failed_reports` `failed`
+  reports of one target, until a new revision, a Redo or a Reset; the owner
+  still keeps no count.)
 - **DR D2**, the Builds the platform manages: a new Build as a second feed
   consumer, the switch gates, `switch_seq`, `replaces`, retention, the
   switch-back and retire reports, `approval_ref` and `evidence_ref`; with
