@@ -1505,6 +1505,39 @@ async def test_at_twice_events_the_removals_only_takes_stop_and_the_run_still_co
     assert fake.status("d9", "r9").state == "removed"
 
 
+async def test_at_twice_events_a_queued_removal_stops_reporting_working(client):
+    """The `working` of a removal behind its Resource's running change stops with the takes, so
+    the history stays bounded; the removal still runs once the change ends."""
+    fake, wiki = Takes(Clock()), Wiki()
+    await written(fake, wiki, "d1", "r1")
+    fake.publish("d2", "r1", "crv-1", b"d2 first")
+    gate = asyncio.Event()
+    owner = Counted(fake, wiki, gates={"r1": gate})
+
+    async def queue_a_removal_until_the_reports_stop() -> None:
+        await until(lambda: owner.started == [("generate", "r1")])
+        fake.delete("d1")
+        await until(lambda: len(fake.workings) >= 1)
+        seen = -1
+        async with asyncio.timeout(LIMIT):
+            while seen != len(fake.workings):  # none for four polls: they stopped
+                seen = len(fake.workings)
+                await asyncio.sleep(4 * POLL)
+        gate.set()
+
+    await generate_wiki(
+        client,
+        owner,
+        Batching(size=1, window=600, poll=0.1),
+        queue_a_removal_until_the_reports_stop,
+        in_flight=5,
+        events=40,
+        removal_poll=POLL,
+    )
+    assert owner.started == [("generate", "r1"), ("remove", "d1")]
+    assert fake.status("d1", "r1").state == "removed"
+
+
 async def test_a_removal_queued_behind_its_resources_generation_reports_working_meanwhile(
     client,
 ):

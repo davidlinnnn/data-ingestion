@@ -1355,8 +1355,9 @@ key 長而且不是 ASCII 的團隊把 `max_waiting` 調低。這個 400 用的�
 `step` 只縮短這段等待的尾巴。排著的移除每 `removal_poll` 秒送一次 `working`（`still_removing` 這個 activity，
 一次送全部排著的），讓它的交付不過期、不被再交一次而拿兩次，也不算失敗；所以 `removal_poll` 要小於登記的
 `removal_wait_s`（〈上線須知〉第 2 點），history 到兩倍 `events` 之後也不送：之後過期的交付算一次失敗，由下一個
-run 再拿。只拿移除的 `take` 也算 `take`，所以這兩段等待都不會觸發 15 分鐘沒有 `take` 的警示（上面 `take` 那一列）；
-寫入欠著多久，這個警示看不到。
+run 再拿。只拿移除的 `take` 也算 `take`：還在只拿移除時，這兩段等待不會觸發 15 分鐘沒有 `take` 的警示（上面 `take` 那一列），
+寫入欠著多久，這個警示看不到。history 到兩倍 `events` 之後不再拿，對著比 #476 舊的 api 時只拿移除的 `take` 得到
+`400`、不算一次 `take`：這兩種情形，等待超過 15 分鐘時照以前發警示。
 這段等待多久來一次：一個 run 到 `events` 個事件就接續，所以看一個變更用掉多少事件。下表一個 run 做了約 300 到
 1,000 個變更：全部成功時約 1,000，全部失敗時約 500（每個變更多了重試與 `give_up`）；變更結束的時刻各不相同時，
 按空位拉大約每個變更一次 `take`，`removal_staggered_120` 的 300 份做了 270 次 `take`（其中一次只拿移除），第一個 run 約 300 個變更就
@@ -1432,7 +1433,8 @@ workflow task 都被 forced close，第四次的 task 帶著建議成立的 star
 寫法和 Temporal 的範例不同。重現不出來：在建議成立的那個 task 上故意 forced close、worker 同時被拖慢，6 次、24 個
 run、87 次 forced close（7 次正落在建議成立的 task 上），沒有一次不一致；同樣的負載重跑 7 次、44 次 forced close
 也沒有（README 的原型清單）。還可能發生的條件：一個 workflow task 被 forced close，而它讀到的值（建議，或跨過
-`events` 的長度）在那時改變。上限讓這個條件少見：pending 的 activity 不超過 `in_flight`，下表沒有 forced
+`events` 的長度；#476 起也有跨過兩倍 `events` 的長度，兩段停頓與排著的移除的 `working` 都讀它）在那時改變。上限
+讓這個條件少見：pending 的 activity 不超過 `in_flight + removals_in_flight`，下表沒有 forced
 close；100 個變更在同一刻結束時（每次寫入一樣久）仍可能有一次，原型量到過一次，task 重試，沒有不一致（README
 的原型清單）。
 發生時看得到的是：workflow task 一再失敗，原因 `NON_DETERMINISTIC_ERROR`（`TMPRL1100`），run 不再 `take`，15 分鐘

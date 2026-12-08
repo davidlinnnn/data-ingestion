@@ -84,7 +84,7 @@ class WikiRun:
 
     batching: Batching
     until_idle: bool = False  # return once nothing is owed, waiting or running
-    in_flight: int = 100  # changes started, not ended: the most pending activities, take included
+    in_flight: int = 100  # changes the full take started, not ended: pending with that take
     removals_in_flight: int = 10  # removals a pause's removals-only take started: outside in_flight
     removal_poll: float = (
         60.0  # seconds between removals-only takes in a pause, under removal_wait_s
