@@ -8,9 +8,10 @@ answers CONTENT_NOT_RETAINED and a deleted Document DOCUMENT_DELETED, before any
 
 The Source-facing reads under /v1/ (#472) first find the Source's own Document, by `document_id`
 or `document_uid`, and ask the Authorizer whether the Source may read its Resource; then they read
-its current revision, or the exact one they name, through these reads. Each decision is logged once
-with its `decision_id`, `outcome` and a deny's `reason`; a deny is answered as a Document that does
-not exist.
+its current revision, or the exact one they name, through these reads. A Document's record and
+status ask the same for a credential that holds `read` but not `submit` (#492). Each decision is
+logged once with its `decision_id`, `outcome` and a deny's `reason`; a deny is answered as a
+Document that does not exist.
 
 Beside them, a Document's catalog fields and Source Metadata as they are now (#443): one database
 read, no storage, counted only by the API's `kp_api_calls_total`.

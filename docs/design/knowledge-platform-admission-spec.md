@@ -867,6 +867,26 @@ with the one-word readiness.
 
 Both routes:
 
+- A Source credential that holds `submit` or `read` calls them (user ruling of
+  2026-12-08, #492); any other credential is `403 PERMISSION_DENIED`. A `200` is
+  the same for either scope. A credential that holds `read` and not `submit`
+  gets it only after a decision: once the Document is found, the platform asks
+  the Authorizer as §5.9's Source-facing reads do (The decision: the subject,
+  the action `read`, the Document's Resource, and one log line per decision). A
+  `deny` is this route's `404`, as a Document that does not exist, a deleted one
+  included; no decision is `503 AUTHZ_UNAVAILABLE` with `Retry-After`. The
+  answer is the generation the decision covered: if another generation became
+  the one this route answers for between the decision and the read, the route
+  answers `404`. In the pilot a deny comes once the Document's Resource is
+  deleted (§5.9), so a deleted Document can be `404` to a credential that holds
+  only `read` while a `submit` credential still sees it `deleting` or `deleted`.
+  A credential that holds `submit` is not asked about: the Source manages what
+  it submitted, not on a user's behalf, and a deny must not hide a Document's
+  processing from its own Source. So an application that holds only `read`
+  learns from `canonical.state` when there is content to read, instead of
+  reading until `CANONICAL_NOT_READY` ends. The list (§5.7) still needs
+  `submit`: once the authorization release asks about a user, it would have to
+  be filtered by the Resources that user may read.
 - They return the current generation (Q10.1f): the Document with no deletion
   recorded; when every generation of the `document_id` has one, the generation
   whose deletion was recorded last among those still visible. A generation is
@@ -1181,8 +1201,10 @@ are not under `/v1/documents/`. An offer carries `document_uid` and no
 `document_uid`; a Source that keeps its own `document_id`s reads by them.
 
 - **Who reads.** A Source credential that holds `read` (§2). Any other
-  credential is `403`, a client credential included, and a credential that
-  holds only `read` is `403` on every other `/v1/` route.
+  credential is `403`, a client credential included. A credential that holds
+  only `read` reaches these routes and §5.6's record and status, which ask the
+  same decision (#492); it is `403` on every other `/v1/` route, the list of
+  §5.7 included.
 - **Which Document.** By `document_id`, the generation §5.6's routes answer
   for: the Document with no deletion recorded, else the one whose deletion was
   recorded last among those still visible. By `document_uid`, that Document
