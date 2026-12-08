@@ -6,6 +6,7 @@ The runs that need the fake's clock or a fake that misbehaves run on the fake al
 import asyncio
 import logging
 import re
+import shutil
 import threading
 import traceback
 import uuid
@@ -15,10 +16,12 @@ from pathlib import Path
 
 import pytest
 from temporalio import activity
+from temporalio.api.enums.v1 import WorkflowTaskFailedCause
 from temporalio.api.failure.v1 import Failure
 from temporalio.client import Client, WorkflowHandle
 from temporalio.converter import DefaultFailureConverter, default
 from temporalio.exceptions import ApplicationError
+from temporalio.testing import WorkflowEnvironment
 from temporalio.worker import Worker
 
 import examples.per_resource
@@ -530,14 +533,14 @@ async def test_a_write_whose_reads_came_before_the_removal_is_turned_away_by_con
 
 
 async def generate_wiki(
-    client: Client, activities: WikiActivities, batching: Batching, meanwhile=None
+    client: Client, activities: WikiActivities, batching: Batching, meanwhile=None, **run
 ) -> WorkflowHandle:
     queue = uuid.uuid4().hex
     async with Worker(
         client, task_queue=queue, workflows=[GenerateWiki], activities=activities.activities()
     ):
         handle = await client.start_workflow(
-            GenerateWiki.run, WikiRun(batching, until_idle=True), id=queue, task_queue=queue
+            GenerateWiki.run, WikiRun(batching, until_idle=True, **run), id=queue, task_queue=queue
         )
         if meanwhile:
             await meanwhile()
@@ -867,6 +870,147 @@ async def test_a_removal_during_batching_is_handled_at_once_and_stays_off_the_pa
     assert fake.status("d1", "r1").state == "removed"
 
 
+class Counted(WikiActivities):
+    """Counts the changes (generations and removals) running at once, each held `hold`
+    seconds, and records the order they start in."""
+
+    def __init__(self, handoff, wiki: Wiki, hold: float = 0.2) -> None:
+        super().__init__(handoff, wiki)
+        self.hold, self.running, self.peak = hold, 0, 0
+        self.started: list[tuple[str, str]] = []
+
+    async def counted(self, name: str, key: str, call: Callable[[], Awaitable[None]]) -> None:
+        self.started.append((name, key))
+        self.running += 1
+        self.peak = max(self.peak, self.running)
+        try:
+            await asyncio.sleep(self.hold)
+            await call()
+        finally:
+            self.running -= 1
+
+    @activity.defn(name="generate")
+    async def generate(self, resource_id: str, batch: list[Taken]) -> None:
+        await self.counted(
+            "generate", resource_id, lambda: WikiActivities.generate(self, resource_id, batch)
+        )
+
+    @activity.defn(name="remove")
+    async def remove(self, work: Work) -> None:
+        await self.counted("remove", work.uid, lambda: WikiActivities.remove(self, work))
+
+
+async def test_a_resource_run_never_runs_more_changes_than_in_flight(client):
+    fake, wiki = platform(Clock()), Wiki()
+    for i in range(12):
+        fake.publish(f"d{i}", f"r{i}", "crv-1", f"d{i}".encode())
+    owner = Counted(fake, wiki)
+    await generate_wiki(client, owner, Batching(size=1, window=600, poll=0.1), in_flight=3)
+    assert owner.peak == 3  # never above, and reached
+    assert len(owner.started) == 12 and len(wiki.pages) == 24
+
+
+async def test_documents_whose_window_passes_together_start_no_more_than_in_flight(client):
+    fake, wiki = platform(Clock()), Wiki()
+    for i in range(6):
+        fake.publish(f"d{i}", f"r{i}", "crv-1", f"d{i}".encode())
+    owner = Counted(fake, wiki)
+    await generate_wiki(client, owner, Batching(size=10, window=1, poll=0.1), in_flight=2)
+    assert owner.peak == 2 and len(owner.started) == 6
+
+
+PENDING = 10  # the dev server's pending-activities limit, lowered from Temporal's 2,000
+
+
+@pytest.fixture
+async def low_pending_client():
+    async with await WorkflowEnvironment.start_local(
+        dev_server_existing_path=shutil.which("temporal"),
+        dev_server_extra_args=[
+            "--dynamic-config-value",
+            f"limit.numPendingActivities.error={PENDING}",
+        ],
+    ) as env:
+        yield env.client
+
+
+def failed_tasks(events: list) -> list[str]:
+    return [
+        WorkflowTaskFailedCause.Name(e.workflow_task_failed_event_attributes.cause)
+        for e in events
+        if e.HasField("workflow_task_failed_event_attributes")
+    ]
+
+
+def thirty_resources() -> tuple[FakePlatform, Wiki]:
+    fake, wiki = platform(Clock()), Wiki()
+    for i in range(30):
+        fake.publish(f"d{i}", f"r{i}", "crv-1", f"d{i}".encode())
+    return fake, wiki
+
+
+async def test_at_a_lowered_pending_limit_the_bounded_run_fails_no_workflow_task(
+    low_pending_client,
+):
+    fake, wiki = thirty_resources()
+    batching = Batching(size=1, window=600, poll=0.1)
+    owner = WikiActivities(fake, wiki)
+    handle = await generate_wiki(low_pending_client, owner, batching, in_flight=PENDING // 2)
+    _, events = await every_run(low_pending_client, handle)
+    assert failed_tasks(events) == [] and len(wiki.pages) == 60
+
+
+async def test_at_a_lowered_pending_limit_an_unbounded_run_fails_its_workflow_task(
+    low_pending_client,
+):
+    """The negative control: the same load above the limit, which the server refuses."""
+    fake, wiki = thirty_resources()
+    queue = uuid.uuid4().hex
+    owner = WikiActivities(fake, wiki)
+    async with Worker(
+        low_pending_client,
+        task_queue=queue,
+        workflows=[GenerateWiki],
+        activities=owner.activities(),
+    ):
+        run = WikiRun(Batching(size=1, window=600, poll=0.1), until_idle=True, in_flight=100)
+        handle = await low_pending_client.start_workflow(
+            GenerateWiki.run, run, id=queue, task_queue=queue
+        )
+        causes: list[str] = []
+
+        async def refused() -> bool:
+            causes[:] = failed_tasks((await handle.fetch_history()).events)
+            return bool(causes)
+
+        async with asyncio.timeout(LIMIT):
+            while not await refused():
+                await asyncio.sleep(0.2)
+        await handle.terminate()
+    assert causes[0] == "WORKFLOW_TASK_FAILED_CAUSE_PENDING_ACTIVITIES_LIMIT_EXCEEDED"
+    assert wiki.pages == {}
+
+
+async def test_a_removal_owed_while_the_run_is_full_starts_when_a_slot_frees_before_a_ready_batch(
+    client,
+):
+    fake, wiki = platform(Clock()), Wiki()
+    fake.publish("d9", "r9", "crv-1", b"d9 first")
+    await WikiActivities(fake, wiki).generate("r9", [Taken(w, 0.0) for w in await fake.take()])
+    fake.publish("d1", "r1", "crv-1", b"d1 first")
+    fake.publish("d2", "r2", "crv-1", b"d2 first")
+    owner = Counted(fake, wiki, hold=1.0)
+
+    async def delete_while_full() -> None:
+        await until(lambda: owner.started == [("generate", "r1")])
+        fake.delete("d9")
+
+    batching = Batching(size=1, window=600, poll=0.1)
+    await generate_wiki(client, owner, batching, meanwhile=delete_while_full, in_flight=1)
+    assert owner.started == [("generate", "r1"), ("remove", "d9"), ("generate", "r2")]
+    assert fake.status("d9", "r9").state == "removed" and len(wiki.pages) == 6
+
+
 class Gated(FakePlatform):
     """Holds the first `confirm` until the test opens the gate: a generation still running."""
 
@@ -916,11 +1060,11 @@ async def test_a_batch_that_finishes_after_a_removal_does_not_put_the_document_b
     fake, wiki = platform(clock), Wiki()
     owner = WikiActivities(fake, wiki)
     fake.publish("d1", "r1", "crv-1", b"d1 first")
-    await owner.generate("r1", [Taken(w, 0.0) for w in await owner.take()])
+    await owner.generate("r1", [Taken(w, 0.0) for w in await owner.take(1)])
     fake.publish("d1", "r1", "crv-2", b"d1 second")
-    taken = await owner.take()
+    taken = await owner.take(1)
     fake.delete("d1")
-    await owner.remove((await owner.take())[0])
+    await owner.remove((await owner.take(1))[0])
     await owner.generate("r1", [Taken(w, 0.0) for w in taken])
     assert wiki.entries == {} and wiki.pages[("r1", "overview")] == ""
     assert fake.status("d1", "r1").state == "removed"
@@ -1046,8 +1190,8 @@ class KeyReplacedWiki(WikiActivities):
         self.replace = replace
 
     @activity.defn(name="take")
-    async def take(self) -> list[Work]:
-        works = await super().take()
+    async def take(self, limit: int) -> list[Work]:
+        works = await super().take(limit)
         if works and self.replace:
             await self.replace()
             self.replace = None

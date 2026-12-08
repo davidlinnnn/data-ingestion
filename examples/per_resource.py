@@ -30,7 +30,7 @@ A copy relies on three things the code does not check:
 """
 
 import asyncio
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import timedelta
 
 from temporalio import activity, workflow
@@ -66,6 +66,7 @@ class WikiRun:
 
     batching: Batching
     until_idle: bool = False  # return once nothing is owed, waiting or running
+    in_flight: int = 100  # changes started and not ended, so pending activities stay below it
     rounds: int = 500  # pulls before continue-as-new, to keep the history short
     step: float = 1800.0  # seconds an activity may run
     waiting: list[Taken] = field(default_factory=list)  # carried across continue-as-new
@@ -154,8 +155,8 @@ class WikiActivities:
         self.handoff, self.wiki = handoff, wiki
 
     @activity.defn
-    async def take(self) -> list[Work]:
-        return await self.handoff.take(TAKE)
+    async def take(self, limit: int) -> list[Work]:
+        return await self.handoff.take(limit)
 
     @activity.defn
     async def remove(self, work: Work) -> None:
@@ -242,8 +243,12 @@ class GenerateWiki:
     async def run(self, run: WikiRun) -> None:
         batching, self.step = run.batching, timedelta(seconds=run.step)
         queues: dict[str, list[Taken]] = {}
+        removals: list[Work] = []  # taken, waiting for room
         for t in run.waiting:
-            queues.setdefault(t.work.resource_id, []).append(t)
+            if t.work.kind == Kind.REMOVAL:
+                removals.append(t.work)
+            else:
+                queues.setdefault(t.work.resource_id, []).append(t)
         running: set[asyncio.Task] = set()
         latest: dict[str, asyncio.Task] = {}  # each Resource's last change, done or not
 
@@ -251,35 +256,56 @@ class GenerateWiki:
             task = asyncio.create_task(self._after(latest.get(resource_id), step, args, works))
             latest[resource_id] = task
             running.add(task)
+            task.add_done_callback(running.discard)
+
+        def room() -> int:
+            return run.in_flight - len(running)
+
+        def start(now: float) -> None:
+            """Starts what fits under `in_flight`: removals, then ready batches oldest first."""
+            while removals and room() > 0:  # never behind a batch (D3)
+                work = removals.pop(0)
+                change(work.resource_id, WikiActivities.remove, [work], [work])
+            ready = [
+                r
+                for r, q in queues.items()
+                if len(q) >= batching.size or now - q[0].queued >= batching.window
+            ]
+            for resource_id in sorted(ready, key=lambda r: queues[r][0].queued)[: room()]:
+                queue = queues.pop(resource_id)
+                change(
+                    resource_id,
+                    WikiActivities.generate,
+                    [resource_id, queue],
+                    [t.work for t in queue],
+                )
 
         for _ in range(run.rounds):
+            await workflow.wait_condition(lambda: room() > 0)
+            # take first, no more than there is room for: a removal owed starts at once
             works = await workflow.execute_activity_method(
-                WikiActivities.take, start_to_close_timeout=self.step
+                WikiActivities.take, min(TAKE, room()), start_to_close_timeout=self.step
             )
             now = workflow.now().timestamp()
             for work in works:
+                removals[:] = [w for w in removals if w.uid != work.uid]
                 queue = queues.setdefault(work.resource_id, [])
                 queue[:] = [t for t in queue if t.work.uid != work.uid]
-                if work.kind == Kind.REMOVAL:  # never behind a batch (D3)
-                    change(work.resource_id, WikiActivities.remove, [work], [work])
+                if work.kind == Kind.REMOVAL:
+                    removals.append(work)
                 else:
                     queue.append(Taken(work, now))
                 if not queue:
                     del queues[work.resource_id]
-            for resource_id, queue in list(queues.items()):
-                if len(queue) >= batching.size or now - queue[0].queued >= batching.window:
-                    del queues[resource_id]
-                    run_works = [t.work for t in queue]
-                    change(resource_id, WikiActivities.generate, [resource_id, queue], run_works)
-            running = {task for task in running if not task.done()}
+            start(now)
             latest = {r: task for r, task in latest.items() if not task.done()}
             if not works:
-                if run.until_idle and not queues and not running:
+                if run.until_idle and not queues and not running and not removals:
                     return
                 await workflow.sleep(batching.poll)
         await asyncio.gather(*running)
-        waiting = [t for q in queues.values() for t in q]
-        workflow.continue_as_new(WikiRun(batching, run.until_idle, run.rounds, run.step, waiting))
+        waiting = [Taken(w, 0.0) for w in removals] + [t for q in queues.values() for t in q]
+        workflow.continue_as_new(replace(run, waiting=waiting))
 
     async def _after(self, previous: asyncio.Task | None, step, args: list, works: list[Work]):
         if previous:  # one change per Resource at a time: a late publish cannot follow a removal
