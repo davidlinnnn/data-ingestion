@@ -999,7 +999,7 @@ its delete request stays readable on its own route. The delete request is `404` 
   `DELETION_STALLED` (§7.2) is the platform's to resolve: the Source does
   nothing, and a repeated call returns the same request.
 
-### 5.9 Content reads: `GET /read/v1/documents/{document_uid}/revisions/{canonical_revision_id}`
+### 5.9 Content reads: `/read/v1/` for Projections, `/v1/` for Sources
 
 Two exact-revision reads under `/read/v1/` (#268, canonical persistence §4.1
 and §8.1), the read of a Document's catalog fields and Source Metadata (#443),
