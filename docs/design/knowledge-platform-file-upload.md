@@ -313,7 +313,7 @@ sequenceDiagram
 
 `succeeded`、`failed` 與 `cancelled` 一旦顯示就不再改變。batch 是那一次提交的紀錄；文件的現況看文件的狀態。
 
-刪除另外經過兩個狀態：`DELETE` 返回時，文件已經是 `deleting`，刪除的 request 是 `processing`；平台判定沒有任何讀取端還持有這份文件時，兩者一起變成 `deleted` 與 `succeeded`（規格 §8）。
+刪除另外經過兩個狀態：`DELETE` 返回時，文件已經是 `deleting`，刪除的 request 是 `processing`；平台判定沒有任何讀取端還查得到這份文件時，兩者一起變成 `deleted` 與 `succeeded`（規格 §8）。
 
 ## 5. 使用指南：給 Source 開發者
 
@@ -675,7 +675,7 @@ curl https://kp.example/v1/documents/hr:leave-policy/status -H "Authorization: B
 | `ready_stale` | 每個讀取端都有這份文件，但至少一個還是舊版 |
 | `ready` | 每個讀取端都是最新版 |
 | `deleting` | 刪除已記下，還有讀取端可能持有這份文件 |
-| `deleted` | 刪除已判定完成：沒有任何讀取端持有它 |
+| `deleted` | 刪除已判定完成：沒有任何讀取端還查得到它 |
 
 **readiness 從哪裡來：** 平台記下每個讀取端在文件目前的 Resource 裡提供的版本，`readiness` 與 `serving` 由這個版本算出（規格 §7.1、§7.4）。讀取端都還沒提供之前，有 Canonical 內容的文件是 `canonical_ready`，狀態的 `serving` 裡每個讀取端都是 `not_ready`。平台替 Source 設定的讀取端從設定的那一刻就計入 `readiness`，之後才加入的也一樣，不等它補建。替已在使用的 Source 加上讀取端，它每份 `ready` 或 `ready_stale` 的文件一起變成 `partially_ready`，直到新的讀取端寫入它為止（規格 §7.1）。讀取端寫入新的一版時，在告訴平台寫好之前仍算提供著原本那一版：文件是 `ready_stale`，不會變回 `not_ready`。規格還有 `withdrawn` 這個值，pilot 不會出現。
 
@@ -745,7 +745,7 @@ curl -X DELETE https://kp.example/v1/documents/hr:leave-policy -H "Authorization
 }
 ```
 
-`held_by` 是還可能持有這份文件的讀取端；`serving` 在刪除記下之後就是空的，讀取端是不是還持有它看 `held_by`。`purge_at` 是刪除記下後 30 天，平台清除自己保存的這份文件的時間（規格 §5.6；實作狀態見第 7.3 節）。它和查得到多久是兩個不同的時間：文件的紀錄、狀態與刪除的 request 在刪除判定完成滿 30 天後才回 `404`。
+`held_by` 是還可能持有這份文件的讀取端；`serving` 在刪除記下之後就是空的，讀取端是不是還持有它看 `held_by`。`purge_at` 是刪除記下後 30 天，平台清除自己保存的這份文件的時間（規格 §5.6；實作狀態見第 7.3 節）。它和查得到多久是兩個不同的時間：文件的紀錄、狀態與刪除的 request 在刪除判定完成滿 30 天後才回 `404`。讀取端那邊，回報移除之後就查不到這份文件；它可以先標記、最晚在回報後 30 天內從線上儲存實體刪除（暫定；不含它的備份，規格 §7.4）。資安事件的立即清除只涵蓋平台保存的部分（規格 §8）。
 
 **刪除什麼時候完成：** 平台每分鐘判定一次。沒有任何讀取端還可能持有這份文件時，刪除的 request 變成 `succeeded`，文件變成 `deleted`，兩者在同一次判定改變（規格 §8）。完成之後：
 
@@ -1519,6 +1519,7 @@ pilot 用一個 database、一個 bucket，所有 Source 共用。Source 的實�
 | 2026-12-08 | #473：SDK 需要 Python 3.12 以上（同一天稍早寫的是 3.11）；它的版本在 pilot release 之前不變，更新已經裝過的 wheel 要加 `--force-reinstall` |
 | 2026-12-08 | #492：只有 `read` 的 credential 也能讀單一文件的紀錄與狀態（`GET /v1/documents/{document_id}` 與 `/status`），每次先對文件的 Resource 問授權，`deny` 回和不存在相同的 `404`，已刪除的文件也是；有 `submit` 的 credential 照舊，不問授權。應用先看狀態的 `canonical.state` 再讀內容，不必反覆讀到不再回 `CANONICAL_NOT_READY`（第 5.1、5.2、5.3、5.6、6.8 節；規格 §5.6、§5.9）。文件清單、request 與其他路由仍然回 `403`。`KP_CREDENTIALS` 沒有新的值，沒有升級順序；回滾到 #492 之前的 image 時，只有 `read` 的應用查紀錄與狀態會回 `403` |
 | 2026-12-09 | #479：讀取端對同一版一直回報 `failed`，平台在讀取端登記的次數（預設 8）之後停止交付：那一列是 `failed` 而且是最後的答案（`retryable` 是 `false`），request 結清時是 `failed`，`error.reason` 是新的 `PROJECTION_RETRIES_EXHAUSTED`。這種 `failed` 已經有 Canonical 內容，同樣的內容再送是 `unchanged`、扣配額、不重跑（第 4.3、5.2、5.3、5.6 節；規格 §5.5、§6.4、§7.2、§12）。升級要先套用 migration 0006（第 6 節的 Admission DB；規格 §13） |
+| 2026-12-09 | #475：`deleted` 的意思寫成「沒有任何讀取端還查得到它」，不是每一份副本都已實體刪除。讀取端可以先標記、最晚在回報移除後 30 天內從線上儲存實體刪除（暫定，不含備份）；資安事件的立即清除只涵蓋平台保存的部分（第 4.3、5.2 節；規格 §7.4、§8）。沒有 migration |
 
 ### 7.3 實作狀態（2026-12-08）
 
