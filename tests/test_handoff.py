@@ -171,6 +171,63 @@ async def test_removals_come_first_then_updates_then_bulk_work(handoff, source):
     ]
 
 
+async def test_a_removals_only_take_offers_the_removals_alone_and_leaves_the_writes(
+    handoff, source
+):
+    """#476: only removals, in the same order, at most `limit`; none owed, none offered; the writes
+    stay owed and the next take offers them at once."""
+    for uid in ("d1", "d2", "d3"):
+        await source.publish(uid, "r1", "crv-1", b"x")
+    await written(handoff, await handoff.take(3))
+    await source.delete("d2")
+    await source.delete("d3")
+    await source.publish("d1", "r1", "crv-2", b"x")
+    await source.publish("d4", "r1", "crv-1", b"x")
+
+    first = await handoff.take(1, removals_only=True)
+    second = await handoff.take(10, removals_only=True)
+    await written(handoff, first + second)
+    none = await handoff.take(10, removals_only=True)
+    writes = await handoff.take(10)
+
+    assert source.owed(first + second) == [("d2", Kind.REMOVAL, None), ("d3", Kind.REMOVAL, None)]
+    assert none == []
+    assert source.owed(writes) == [("d1", Kind.UPDATE, "crv-2"), ("d4", Kind.UPDATE, "crv-1")]
+
+
+async def test_a_removals_only_worker_and_another_pulling_at_once_never_hold_the_same_document(
+    handoff, source
+):
+    """#476 with E3: one worker takes removals only, the other everything owed."""
+    for n in range(40):
+        await source.publish(f"d{n:03}", "r1", "crv-1", b"x")
+    await written(handoff, await handoff.take(40))
+    for n in range(20):
+        await source.delete(f"d{n:03}")
+    for n in range(40, 60):
+        await source.publish(f"d{n:03}", "r1", "crv-1", b"x")
+    holding: dict[str, str] = {}
+    overlaps: list[str] = []
+    seen: dict[str, list[Kind]] = {"removals": [], "all": []}
+
+    async def worker(name: str, removals_only: bool) -> None:
+        while works := await handoff.take(3, removals_only=removals_only):
+            for w in works:
+                if w.uid in holding:
+                    overlaps.append(w.uid)
+                holding[w.uid] = name
+                seen[name].append(w.kind)
+            await asyncio.sleep(0.001)
+            for w in works:
+                if holding.get(w.uid) == name:
+                    del holding[w.uid]
+            await written(handoff, works)
+
+    await asyncio.gather(worker("removals", True), worker("all", False))
+    assert overlaps == [] and set(seen["removals"]) <= {Kind.REMOVAL}
+    assert len(seen["removals"]) + len(seen["all"]) == 40
+
+
 async def test_a_removal_does_not_wait_for_a_document_in_hand_and_the_late_write_is_refused(
     handoff, source
 ):

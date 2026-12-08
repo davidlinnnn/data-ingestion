@@ -73,10 +73,12 @@ class HandoffClient:
     async def __aexit__(self, *_: object) -> None:
         await self.aclose()
 
-    async def take(self, limit: int = 1) -> list[Work]:
+    async def take(self, limit: int = 1, *, removals_only: bool = False) -> list[Work]:
         if limit < 1:
             return []
-        body = {"limit": min(limit, _MOST)}
+        body: dict[str, Any] = {"limit": min(limit, _MOST)}
+        if removals_only:  # only then: an earlier api refuses the field even when false
+            body["removals_only"] = True
         offers = (await self._post("/handoff/v1/offers", body))["offers"]
         return [
             Work(

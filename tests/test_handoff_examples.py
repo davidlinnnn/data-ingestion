@@ -882,9 +882,9 @@ class Pulls(FakePlatform):
         super().__init__(wait=WAIT, now=clock)
         self.pulls = 0
 
-    async def take(self, limit: int = 1) -> list[Work]:
+    async def take(self, limit: int = 1, *, removals_only: bool = False) -> list[Work]:
         self.pulls += 1
-        return await super().take(limit)
+        return await super().take(limit, removals_only=removals_only)
 
 
 class Counted(WikiActivities):
