@@ -26,7 +26,8 @@ HEX32 = re.compile(r"[0-9a-f]{32}")
 MARKER = re.compile(r"\s*<!-- (capture: .*|request body) -->")
 # The examples the guide shows, in its order, with the HTTP status its text gives each.
 SHOWN = {
-    "declare": 201, "finalize": 202, "request-row-failed": 200, "record": 200, "status": 200,
+    "declare": 201, "finalize": 202, "request-row-failed": 200, "request-row-taken": 200,
+    "record": 200, "status": 200,
     "list": 200, "delete": 202, "status-deleting": 200, "status-deleted": 200,
     "delete-request-stalled": 200, "read-not-ready": 404, "batch-expired": 409, "all-rejected": 422,
     "invalid-item": 422,

@@ -570,7 +570,7 @@ Ruled on 2026-12-03 ([ADR-0017](../adr/0017-source-visible-status-states-confirm
 and rewritten on 2026-12-06 for [ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md)
 (#408): the projections' rows and the delete request's rows read the handoff
 records of §7.4. Built on 2026-12-07 for a `process` request (#332), and on
-2026-12-08 for a `delete` request (#334).
+2026-12-08 for a `delete` request (#334) and for a row's `taken_at` (#469).
 
 ```json
 {
@@ -579,10 +579,11 @@ records of §7.4. Built on 2026-12-07 for a `process` request (#332), and on
   "initiator": "source", "retry_of": null, "retried_by": null, "batch_id": "bat_…",
   "created_at": "…", "updated_at": "…", "terminal_at": null,
   "projections": [
-    { "projection": "retrieval", "state": "served", "error": null, "details": null },
+    { "projection": "retrieval", "state": "served", "error": null, "taken_at": null, "details": null },
     { "projection": "llm-wiki", "state": "failed",
       "error": { "domain": "llm-wiki", "reason": "…", "message": "Processing failed for a platform reason; the platform owner is alerted.",
                  "retryable": true, "metadata": { "cause": "platform" }, "occurred_at": "…" },
+      "taken_at": "…",
       "details": { "stage": "synthesize", "progress": { "done": 2, "total": 5, "unit": "stages" } } }
   ],
   "error": null,
@@ -659,14 +660,18 @@ holds gives the projection's `state`:
 | `failed` | The last offer of the record that ended by a report or by silence was for such a target and ended with a `failed` report | No: its owner acts on the failure, and the platform offers the Document again (§7.4) |
 | `waiting` | Otherwise | No |
 
-A row is computed from the projections' reports each time: at every recompute
-and in every response, until the request is final. "Final" means that the row
+A row is computed from the projections' handoff records (§7.4), which keep their
+reports, each time: at every recompute and in every response, until the request
+is final. "Final" means that the row
 counts toward settling while its condition holds. It can stop holding before
 the request settles: a rebind moves the Document to a Resource whose record
 has acknowledged nothing yet, and a `skipped` report belongs to one target, so
 a new target makes the row `waiting` again until the projection answers for
 it. A Reset does not: a Source is shown the last acknowledged revision across
-it (§7.4).
+it (§7.4). A Redo changes no `served` row and no readiness, since rows read
+revisions, not `seq` (C6, §7.4 Declarations); a row that is not `served`
+follows the redo's offer as it follows any offer: its take time, its `details`
+and its outcome.
 
 A projection reports `failed` for a failure its owner will resolve, retryable
 or not, and `skipped` when it decides not to write the Document. A projection
@@ -686,10 +691,32 @@ A row's `details` is where the record last reported: the `stage` and
 `progress` of the record's last "still working" for its current target, kept
 after that offer ends (§7.4), as the projection sent them. It is `null` for a `served` row, and while no offer of a target of R
 or a later Source Revision carries one; a projection need not report progress
-at all. The stage names are the
+at all. A take starts the offer with no `details`: the row shows none from the
+take until that offer's first "still working". The stage names are the
 projection's own, and the platform does not interpret them. Like the request's
 `details`, it is for display: do not use it for status decisions. (User ruling,
 2026-12-03.)
+
+A row's `taken_at` is the time of the record's last Offer, which exists from the
+worker's take (`take`, §7.4 Offers; the record stores it as `offered_at`),
+shown when that take was of a target of R or a later Source Revision. The
+platform records it at the take, and the projection reports nothing for it. As
+for `details`, it is `null` for a `served` row; it is also `null` when no take
+is recorded for R or a later Source Revision: before the first take, on a row
+recorded before the field existed, and after a take by an earlier image (§13).
+Every take replaces the time and its target, and the row shows it only when
+that take was of R or a later Source Revision, so a later take of a removal, or
+of an earlier revision after the current one moved back, shows `null`. The
+offer's end, silence, a Reset and a raise leave it. So after a silent offer is
+taken again, the row shows the second take beside `PROGRESS_STALLED` until the
+next "still working" or report clears the stall (§7.2). It is for display: it
+changes no row `state`, no request `state` or `phase`, no readiness, no
+`needs_source_action` and no error. It does not mean the projection is working:
+an offer taken and then lost shows the same until its wait ends (Silence,
+§7.4). That a row shows the time of the last take, with no new state and no
+report from the projection, is a user ruling (2026-12-08); its `null` on a
+`served` row, after a removal's take and on a row recorded earlier, and its
+replacement at every take, are *decided here*.
 
 **Settling.** A request is settled when every row is final; one with no row,
 because the Source requires no projection, settles when canonical processing
@@ -1850,8 +1877,10 @@ own (#406 REBIND).
 - **Offer**: the current offer, if any: its kind, its due time, the failures
   in a row of this `seq`; how the last offer ended other than by a raise or a
   Reset (a `done`, `skipped`, `failed` or silence), for which target, when, and
-  a `failed`'s error; and the `stage` and `progress` of its last "still
-  working" for its current target. An offer of an earlier generation ended in
+  a `failed`'s error; the `stage` and `progress` of its last "still
+  working" for its current target; and when the record was last taken and
+  that take's target (none for a removal), kept after the offer ends, which a
+  row shows as `taken_at` (§5.5). An offer of an earlier generation ended in
   silence only if its due time passed before the Reset or restore that ended
   that generation, whose moment the projection keeps (for a generation with
   no recorded moment, at the projection's last Reset).
@@ -2154,8 +2183,10 @@ from the first. *Decided here.*
 - **Redo** is recorded at once, and `declare` raises the `seq` of the records
   whose target is a revision (above), passing a record an earlier raise
   brought to the redo first (Offers); they are offered as bulk work behind
-  removals and day-to-day changes (C5). A Source sees no change
-  while it runs, because rows read revisions, not `seq` (C6, §5.5). Deploy the
+  removals and day-to-day changes (C5). It changes no `served` row and no
+  readiness, because rows read revisions, not `seq` (C6, §5.5); a row that is
+  not `served` follows the redo's offer as it follows any offer: its take time,
+  its `details` and its outcome. Deploy the
   new program before declaring: an update the old program finishes after the
   declaration settles that record's earlier `seq` only, so the record is
   offered again and stays in `redo_pending`.
@@ -2240,7 +2271,8 @@ a Document when the record in the Document's current Resource holds it as
 served (The record, above): it keeps serving it while it writes a newer one,
 after a `skipped`, and across a reset, until a later `done` replaces or clears
 it. A row reads the record's last acknowledgement and the error of its last
-`failed`, whatever their generation. A reset voids acknowledgements for the
+`failed`, whatever their generation, and the record's `details` and the time
+and target of its last take (`taken_at`, §5.5). A reset voids acknowledgements for the
 handoff and the deletion judgment, not what a Source is shown
 ([ruled 2026-12-06, G1](https://github.com/davidlinnnn/data-ingestion/issues/414#issuecomment-7458988377), which
 extends F5 from `deleted` to a `process` request's rows and to readiness). The
@@ -2902,6 +2934,25 @@ declaration with a lower integer than the last applied is `409`
      4a31d7da (#458) on 2026-12-08: 976 passed, 15 skipped (its `test_migrations`, which
      compares with its own schema, left out); none failed. Rows this image
      wrote are covered by the measurement below.
+  5. `migrations/0005-handoff-offered-revision.sql` (#469), **before** the new
+     image, which writes what it adds: on `handoff_record`,
+     `offered_canonical_revision_id`, the target of the record's last take, by
+     which a request's row shows `taken_at` (§5.5). Its `ALTER TABLE` is
+     catalog only and holds ACCESS EXCLUSIVE on `handoff_record` for 0.5 ms
+     (median of five runs, 0.49 to 4.66 ms) on 100,000 records (39 MB),
+     PostgreSQL 17. It first waits for the open transactions on the table
+     while every later statement on it waits behind, so the Job sets a
+     `lock_timeout` well under a second (below `deadlock_timeout`, 1 s by
+     default) and is retried. No row is copied: a record last taken before it
+     shows no time until a pod of this image next takes it. The earlier
+     image runs on it with no failed call, since it names every column it reads
+     of `handoff_record`, and it can be rolled back to: its tests of the handoff,
+     the requests, batches, status, deletion, the scan and the examples pass on
+     an empty database built from this image's schema, which equals the schema
+     after 0005 (`test_migrations`); measured against `dev` at 6e23ba03 (#460)
+     on 2026-12-08: 1,186 passed, 15 skipped (its `test_migrations`, which
+     compares with its own schema, left out); none failed. Rows this image
+     wrote are covered by the measurement below.
 
   **Readiness at the rollout of #333.** No data migration comes with it. The
   readiness a query answers is computed when it answers (§7.4 Readiness
@@ -3014,10 +3065,26 @@ declaration with a lower integer than the last applied is `409`
   declaration replayed under its `Idempotency-Key` returns the body stored
   then.
 
+  **A row's take time at the rollout of #469.** 0005 comes first (5. above).
+  What a Source sees while both images run depends on the pod that answers.
+  An earlier pod shows a live row without `taken_at`, and returns a row this
+  image recorded final as stored, with it; this image shows `taken_at: null`
+  on a row an earlier image recorded final. An earlier pod's `take` records the
+  time but not its target, so this image judges that take by the target of the
+  record's previous take: a row shows `null` although the Document was taken
+  (or, if the target moved back between the two takes, the time of a take of
+  another revision) until a pod of this image takes the record again; a row
+  that becomes `served` shows `null` in any case. Neither image answers `500` on the
+  other's rows: measured on 2026-12-08 with each image taking, settling and
+  reading in turn on one database (an earlier take read by this image as
+  `null`, a request this image settled read by an earlier pod with
+  `taken_at`, one an earlier pod settled read here with `taken_at: null`;
+  every request, status and list call `200`).
+
   So a database at the build of #433 or later takes 0003, then the image; one
   from the build of #415 to before #433 takes 0002, 0003, then the image; one
   before #415 takes 0002, 0003, the image, then 0001. Any of them takes 0004
-  before or after the image. The image before #433 writes
+  before or after the image, and 0005 before it. The image before #433 writes
   only the columns it names, so it runs on the schema after 0002, and the image
   can be rolled back to it after 0002 (not after 0001). It reads
   `handoff_record` with `SELECT *`, though, and psycopg prepares a statement
@@ -3043,7 +3110,8 @@ declaration with a lower integer than the last applied is `409`
   Declarations). The `api` is upgraded before owners move to an SDK that reads
   `redo_pending`. *Decided here* (0001: #415; 0002: #433; 0003: #332; 0004
   and the rollout of the readiness values: #333; the rollout of the deletion's
-  states: #334; the rollout of an item's field and rule: #460).
+  states: #334; the rollout of an item's field and rule: #460; 0005 and the
+  rollout of a row's take time: #469).
 - Uploads are written to the custody bucket (§5.2, §10). Admission writes source
   files there and deletes those of the items that created no Source Revision,
   with the incomplete uploads under their keys (§6.2); it changes nothing else

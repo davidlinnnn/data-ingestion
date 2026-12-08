@@ -805,7 +805,7 @@ R 是這個 request 的 Source Revision。列的狀態取第一個成立的：`s
 | e7 | `served` | rebind 把文件移到一個還沒 ack 任何東西的 Resource（pilot 沒有 rebind） | `waiting` | §5.5「a rebind moves the Document to a Resource whose record has acknowledged nothing yet」 |
 | e8 | `skipped` | target 變了 | `waiting` | §5.5「a `skipped` report belongs to one target, so a new target makes the row `waiting` again」 |
 | e9 | 任何 | Reset（或平台資料庫的 restore） | 不變 | §5.5「A Reset does not: a Source is shown the last acknowledged revision across it (§7.4).」 |
-| e10 | 任何 | Redo | 不變 | §7.4 Declarations「A Source sees no change while it runs, because rows read revisions, not `seq`」 |
+| e10 | 任何 | Redo 的宣告與它的 raise | 不變：`served` 的列與 readiness 都不變。不是 `served` 的列，跟著 redo 的交付走，和任何交付一樣：拿走的時間、`details` 與結果（例如 `skipped` 的列在 redo 的 `done` 被接受後是 `served`） | §7.4 Declarations「It changes no `served` row and no readiness, because rows read revisions, not `seq` (C6, §5.5); a row that is not `served` follows the redo's offer as it follows any offer」 |
 | e11 | 任何 | 每一列都 final（`served` 或 `skipped`），request 結清為 `succeeded` | `recorded` | §5.5「On settling it records the rows as they are, and they change no more」 |
 | e12 | 任何 | request 顯示 `succeeded` 或 `failed` 之前，文件的刪除被記下；request 顯示 `cancelled` | `recorded` | §5.5「A `cancelled` request shows the rows as they stood when the deletion was recorded (one an earlier image deleted shows none, §13).」 |
 | e13 | 任何 | Source 從 Knowledge Profile 拿掉這個 projection | 這一列離開 | §5.5「A projection the Source removes later leaves the set」 |
@@ -1501,7 +1501,7 @@ def platform(clock: Clock) -> FakePlatform:
 
 | # | `FakePlatform` | 規格或真的 api |
 |---|---|---|
-| 1 | `status(uid, resource_id)` 是一筆紀錄的列，不分 request：交付中是 `processing`（帶 `stage` 與 `progress`），寫入的 ack 之後是 `done`，有新 target 時不再是 `done`；`failed` 與 `skipped` 只帶一個原因字串；沒有 stall，也不結清 | 真的 api 在 `GET /v1/requests/{request_id}` 給 `process` request 每個被要求的 projection 一列（#332）：`waiting`（stalled 時帶 `PROGRESS_STALLED`）、`served`（serve 這個 request 的 Source Revision 或更新的，寫新版期間也是）、`skipped`、`failed`，錯誤是錯誤區塊；`waiting`、`skipped`、`failed` 的列帶最後一次 `working` 的 `details`；每一列都 final 時 request 結清（§5.5）。`removed` 是 `delete` request 的列，#334 |
+| 1 | `status(uid, resource_id)` 是一筆紀錄的列，不分 request：交付中是 `processing`（帶 `stage` 與 `progress`），寫入的 ack 之後是 `done`，有新 target 時不再是 `done`；`failed` 與 `skipped` 只帶一個原因字串；沒有 stall，也不結清 | 真的 api 在 `GET /v1/requests/{request_id}` 給 `process` request 每個被要求的 projection 一列（#332）：`waiting`（stalled 時帶 `PROGRESS_STALLED`）、`served`（serve 這個 request 的 Source Revision 或更新的，寫新版期間也是）、`skipped`、`failed`，錯誤是錯誤區塊；`waiting`、`skipped`、`failed` 的列帶最後一次 `working` 的 `details`，以及平台記下的最後一次拿取時間 `taken_at`（拿的是 R 或更新的版本時，#469）；每一列都 final 時 request 結清（§5.5）。`removed` 是 `delete` request 的列，#334 |
 | 2 | Reset 之後，已經移除的文件的列在移除再被 ack 之前顯示 `waiting` | G1：「so a Reset changes no `process` request's row」；還沒判定的刪除，`delete` request 的列在移除再被 ack 之前也是 `waiting`（§5.5），和 fake 相同；已顯示 `deleted` 的文件仍是 `deleted`（F5） |
 | 3 | `declare_redo` 之後 `redo` 交付立刻出現，`get_summary()` 的 `raising` 永遠是 0 | Redo 之後，`redo` 交付要等 CronJob `kp-admission declare` 逐份文件 raise 過才出現（§7.4 The record）：等 `get_summary()` 的 `raising` 歸零。`raising` 也算 Knowledge Profile 的變更還沒走到的文件，包括 Knowledge Profile 指名這個 projection 之後、第一次 `declare` 之前 Source 的每份文件 |
 | 4 | 不是它交出的 token 丟 `PlatformError(400, "INVALID_ARGUMENT")` | 簽章不符或別的 projection 的 token，整個呼叫 `400`（§7.4 Offers） |
