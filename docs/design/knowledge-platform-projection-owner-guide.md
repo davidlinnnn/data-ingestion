@@ -959,7 +959,13 @@ stateDiagram-v2
 
 ### SDK 是什麼
 
-SDK 是這個 repo 的 `src/kp_sdk/`。owner 寫的程式只依賴 `kp_sdk.handoff` 這個介面，它有兩個實作：
+SDK 是 Python 套件 `kp_sdk`，發行成 wheel `kp-sdk`（版本寫在 `sdk/pyproject.toml`）：只含
+`kp_sdk`，相依只有 `httpx`，支援 Python 3.11 以上（CI 驗 3.11 與 3.14）。在 repo 根目錄執行
+`uv build --wheel sdk`，再 `pip install sdk/dist/kp_sdk-*.whl`。kp-sdk 0.y 只呼叫 v1 的路由（`/handoff/v1/`、
+`/read/v1/`、`/authz/v1/`、`/v1/`）。原始碼在 `src/kp_sdk/`。wheel 支援 Python 3.11，但 `examples/` 的範例
+owner 與本文從它們抄來的程式用 Python 3.12 的語法（PEP 695 的泛型函式：`examples/failures.py` 的
+`run_in_thread[T]`、`examples/per_document.py` 的 `read_platform[T]`），在 3.11 上 import 是
+`SyntaxError`；用 3.11 的團隊把這兩個簽名改用 `TypeVar` 寫。owner 寫的程式只依賴 `kp_sdk.handoff` 這個介面，它有兩個實作：
 `kp_sdk.handoff_client.HandoffClient` 對真的 api 呼叫規格 §7.4 的路由，`kp_sdk.fake_platform.FakePlatform`
 是記憶體裡的平台，給單元測試與範例用。換掉實作時 owner 的程式與測試不用改：
 `tests/test_handoff.py` 的測試用同一個 fixture 對兩者各跑一次（只對 fake 跑的，見下面〈測試〉）。兩個範例

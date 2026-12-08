@@ -27,7 +27,7 @@ from kp_sdk import PlatformError, _refused
 from kp_sdk.handoff import DocumentFields
 from kp_sdk.transport import Transport, repeatable
 
-log = logging.getLogger(__name__)
+log: logging.Logger = logging.getLogger(__name__)
 
 DOCUMENT = "/read/v1/documents/{uid}"
 CONTENT = "/read/v1/documents/{uid}/revisions/{crv}"
@@ -66,7 +66,7 @@ class ProjectionClient:
             transport=transport,
             sleep=sleep,
         )
-        self.http = self._transport.http
+        self.http: httpx.AsyncClient = self._transport.http
 
     async def aclose(self) -> None:
         await self.http.aclose()

@@ -29,12 +29,12 @@ import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from enum import StrEnum
-from typing import TYPE_CHECKING, Any, Protocol
+from typing import TYPE_CHECKING, Any, NoReturn, Protocol
 
 if TYPE_CHECKING:
     from kp_sdk.projection import Served
 
-log = logging.getLogger(__name__)
+log: logging.Logger = logging.getLogger(__name__)
 
 
 class Kind(StrEnum):
@@ -73,7 +73,7 @@ class Confirmation:
         second. It is a reading of this process's clock, not for passing between activities."""
         return max(0.0, self._ends - self._clock())
 
-    def __reduce__(self):
+    def __reduce__(self) -> NoReturn:
         raise TypeError(
             "A Confirmation stays in the activity that confirmed: its time is this process's"
             " clock. Pass the Work and confirm again where the write happens."
