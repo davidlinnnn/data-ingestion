@@ -7,7 +7,7 @@ the API 30 days after the judgment. The projections' workers call /handoff/v1/, 
 
 import asyncio
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from typing import Any, LiteralString
 
 import psycopg
 import pytest
@@ -456,44 +456,6 @@ async def test_a_removal_reported_after_the_deletion_stays_removed_whatever_the_
     assert rows(judged) == [("retrieval", "removed"), ("wiki", "removed")]
 
 
-async def test_a_removal_committed_while_the_deletion_waits_for_the_document_gets_no_row(
-    api, conn, dsn
-):
-    """§5.5 (#481), one clock: the deletion's transaction starts, then waits for the Document's
-    lock; meanwhile wiki's removal report commits. The report came first, so wiki held nothing at
-    the deletion: no row, until and at the judgment."""
-    uid = await dropped(api, conn)
-    async with api("wiki") as http:
-        [offer] = await offers(http)
-        confirmed = await http.post("/handoff/v1/confirmations", json={"tokens": [offer["token"]]})
-        assert [a["answer"] for a in confirmed.json()["answers"]] == ["write"]
-        async with await psycopg.AsyncConnection.connect(dsn) as holder:
-            await holder.execute(
-                "SELECT 1 FROM document WHERE document_uid = %s FOR UPDATE", (uid,)
-            )
-            deleting = asyncio.create_task(delete(api))
-            await waiting_for_a_lock(conn)
-            item = {"token": offer["token"], "outcome": "done"}
-            reporting = asyncio.create_task(
-                http.post("/handoff/v1/reports", json={"items": [item]})
-            )
-            async with asyncio.timeout(10):  # the report commits, then its recompute waits
-                while not (await (await conn.execute(
-                    "SELECT 1 FROM handoff_record WHERE projection = 'wiki'"
-                    " AND acknowledged_action = 'remove'"
-                )).fetchall()):  # fmt: skip
-                    await asyncio.sleep(0.01)
-            await holder.rollback()
-            request_id = (await deleting)["request_id"]
-            assert (await reporting).status_code == 200
-    shown = await shown_request(api, request_id)
-    await worked(api, "retrieval")
-    assert await enforce(conn) == {"enforced": 1}
-
-    assert rows(shown) == [("retrieval", "waiting")]
-    assert rows(await shown_request(api, request_id)) == [("retrieval", "removed")]
-
-
 async def test_the_deletion_has_one_database_time_for_deleted_at_and_since(api, conn):
     """§5.6, §8 (#481): the deletion's time, read from the database's clock once the call holds
     the Document's records, is both its deleted_at and the `deleting` readiness's since."""
@@ -779,7 +741,7 @@ async def test_the_openapi_document_names_the_deletion_and_the_delete_answer(api
     assert answer["properties"]["state"]["enum"] == ["processing", "succeeded"]
 
 
-# ---- the judgment beside a refresh and beside another run ------------------------------------
+# ---- the judgment beside a refresh and beside another run; a deletion beside a report --------
 
 
 def paused(monkeypatch) -> tuple[asyncio.Event, asyncio.Event]:
@@ -873,3 +835,73 @@ async def test_two_overlapping_runs_judge_a_deletion_once(api, conn, dsn, monkey
     assert runs == [{"enforced": 1}, {}]
     assert (readiness, since) == ("deleted", judged)
     assert len(logged) == 1
+
+
+async def removal_beside_a_deletion(api, conn, dsn, locking: LiteralString) -> str:
+    """wiki, dropped from the profile, confirms its removal. A second session runs `locking` on
+    the Document's uid and holds those row locks; a deletion starts and waits for them, and
+    wiki's removal report commits meanwhile; then the second session lets go. Returns the
+    delete request's id."""
+    uid = await dropped(api, conn)
+    async with api("wiki") as http:
+        [offer] = await offers(http)
+        confirmed = await http.post("/handoff/v1/confirmations", json={"tokens": [offer["token"]]})
+        assert [a["answer"] for a in confirmed.json()["answers"]] == ["write"]
+        async with await psycopg.AsyncConnection.connect(dsn) as holder:
+            await holder.execute(locking, (uid,))
+            deleting = asyncio.create_task(delete(api))
+            await waiting_for_a_lock(conn)
+            item = {"token": offer["token"], "outcome": "done"}
+            reporting = asyncio.create_task(
+                http.post("/handoff/v1/reports", json={"items": [item]})
+            )
+            # Its commit, not a lock wait: the report's recompute then waits for the Document.
+            async with asyncio.timeout(10):
+                while not (await (await conn.execute(
+                    "SELECT 1 FROM handoff_record WHERE projection = 'wiki'"
+                    " AND acknowledged_action = 'remove'"
+                )).fetchall()):  # fmt: skip
+                    await asyncio.sleep(0.01)
+            await holder.rollback()
+            request_id = (await deleting)["request_id"]
+            assert (await reporting).status_code == 200
+    return request_id
+
+
+async def test_a_removal_committed_while_the_deletion_waits_for_the_document_gets_no_row(
+    api, conn, dsn
+):
+    """§5.5 (#481), one clock: the deletion's transaction starts, then waits for the Document's
+    lock; meanwhile wiki's removal report commits. The report came first, so wiki held nothing at
+    the deletion: no row, until and at the judgment."""
+    request_id = await removal_beside_a_deletion(
+        api, conn, dsn, "SELECT 1 FROM document WHERE document_uid = %s FOR UPDATE"
+    )
+    shown = await shown_request(api, request_id)
+    await worked(api, "retrieval")
+    assert await enforce(conn) == {"enforced": 1}
+
+    assert rows(shown) == [("retrieval", "waiting")]
+    assert rows(await shown_request(api, request_id)) == [("retrieval", "removed")]
+
+
+async def test_a_removal_committed_while_the_deletion_waits_for_a_record_gets_no_row(
+    api, conn, dsn
+):
+    """§5.5 (#481): the deletion holds the Document and waits for retrieval's record, which it
+    locks before wiki's; meanwhile wiki's removal report locks wiki's record and commits. The
+    report came first, so wiki held nothing at the deletion: no row, until and at the judgment.
+    The deletion reads its time only once it holds every record of the Document."""
+    request_id = await removal_beside_a_deletion(
+        api,
+        conn,
+        dsn,
+        "SELECT 1 FROM handoff_record WHERE document_uid = %s AND projection = 'retrieval'"
+        " FOR UPDATE",
+    )
+    shown = await shown_request(api, request_id)
+    await worked(api, "retrieval")
+    assert await enforce(conn) == {"enforced": 1}
+
+    assert rows(shown) == [("retrieval", "waiting")]
+    assert rows(await shown_request(api, request_id)) == [("retrieval", "removed")]
