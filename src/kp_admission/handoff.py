@@ -856,6 +856,7 @@ def _log(
 # counts as reset and is possibly held: the rule of `_rewrite`, a change to one is a change to
 # all three. `silent` reads the take clock as handoff_declare._gauges does.
 # `removed`: only a record possibly held is offered a removal (§7.4), so it held then or later.
+# Both of its times are the database's clock, each read with the record locked (#481).
 _HOLDERS = """
 SELECT document_uid, projection, silent, reset, held FROM (
     SELECT r.document_uid, r.projection, r.resource_id,
@@ -879,7 +880,11 @@ async def deletion_records(
     one query however many: each record possibly held, and each whose removal was acknowledged
     since the deletion, with `projection`, `held` (possibly held), `silent` (its projection's
     last take, or its creation, more than SILENT before `now`; a record whose projection has no
-    row counts as silent and holds) and `reset` (it counts as reset). Reads without locks."""
+    row counts as silent and holds) and `reset` (it counts as reset). Reads without locks.
+    "Since the deletion" compares the acknowledgement's time with the deletion's, both read from
+    the database's clock while their transactions held the record (`report`,
+    `deletion.delete`), so it follows the order of those transactions; the judgment reads only
+    `held`."""
     cursor = conn.cursor(row_factory=dict_row)
     params = {"uids": list(uids), "silent_before": now - SILENT}
     found: dict[str, list[dict[str, Any]]] = {}

@@ -30,9 +30,17 @@ INSERT INTO request (request_id, tenant_id, kind, document_uid, state, initiator
 VALUES (%s, %s, 'delete', %s, 'applied', 'source', 'normal', %s)
 """
 
+# The Document's records, locked before the deletion's time is read (raise_document's order).
+_RECORDS = """
+SELECT 1 FROM handoff_record WHERE document_uid = %s
+ORDER BY projection, document_uid, resource_id FOR UPDATE
+"""
+
+# One read of the database's clock, not now(): the transaction's start precedes its locks.
 _APPLY = """
-UPDATE document SET deleted_at = now(), delete_request_id = %s, title = NULL, source_url = NULL,
-                    metadata = NULL, readiness = 'deleting', readiness_since = now()
+UPDATE document SET deleted_at = t.at, delete_request_id = %s, title = NULL, source_url = NULL,
+                    metadata = NULL, readiness = 'deleting', readiness_since = t.at
+FROM (SELECT clock_timestamp() AS at) t
 WHERE document_uid = %s
 RETURNING tenant_id, source_id
 """
@@ -71,9 +79,11 @@ async def delete(
     the Document reads `deleting` with its catalog fields cleared, its process requests not
     shown final are recorded `cancelled` (§5.5), its handoff records are raised (§7.4), and its
     process requests not yet dispatched end `failed` with DOCUMENT_DELETED (the stored state; a
-    Source sees `cancelled`). Without a current generation it returns the delete request of the
-    one deleted last, in its state then, while that one is visible (§11), as a repeated call
-    does; None otherwise."""
+    Source sees `cancelled`). The deletion's time, its deleted_at and the `deleting` since, is
+    the database's clock read once the Document and its records are locked, as a report reads
+    its acknowledgement's: the two order as their transactions do (§5.5, #481). Without a
+    current generation it returns the delete request of the one deleted last, in its state
+    then, while that one is visible (§11), as a repeated call does; None otherwise."""
     params = (tenant_id, source_id, document_id)
     async with conn.transaction():
         # A statement of its own: one that waits for the lock reads rows as they were at its start.
@@ -84,6 +94,10 @@ async def delete(
             return _view(row[0], shown.deletion_state(row[1])) if row and row[2] else None
         uid, request_id = live[0], f"req_{uuid.uuid4().hex}"
         await conn.execute(_INSERT, (request_id, tenant_id, uid, trace_id))
+        # shortcut: ordered while the database's clock does not step back between two
+        # transactions that contend for a record, with one primary; order without a time (each
+        # record's state at the deletion) when admission moves off PostgreSQL (#239).
+        await conn.execute(_RECORDS, (uid,))
         await conn.execute(_APPLY, (request_id, uid))
         # Before the raise: a cancelled request keeps its rows as they stand (§5.5).
         await shown.cancel(conn, uid, datetime.now(UTC))

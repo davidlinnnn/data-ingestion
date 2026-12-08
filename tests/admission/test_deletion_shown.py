@@ -346,7 +346,7 @@ async def test_a_projection_not_required_that_held_the_document_keeps_its_row_af
     holding = await shown_request(api, request_id)
     for projection in ("retrieval", "wiki"):
         await worked(api, projection)
-    # An acknowledgement clock behind the database's: the name recorded at the deletion keeps it.
+    # A removal stored as acknowledged before the deletion: the name recorded then keeps the row.
     await conn.execute(
         "UPDATE handoff_record SET acknowledged_at = acknowledged_at - interval '1 hour'"
         " WHERE projection = 'wiki'"
@@ -454,6 +454,60 @@ async def test_a_removal_reported_after_the_deletion_stays_removed_whatever_the_
 
     assert rows(acknowledged_again) == [("retrieval", "removed"), ("wiki", "removed")]
     assert rows(judged) == [("retrieval", "removed"), ("wiki", "removed")]
+
+
+async def test_a_removal_committed_while_the_deletion_waits_for_the_document_gets_no_row(
+    api, conn, dsn
+):
+    """§5.5 (#481), one clock: the deletion's transaction starts, then waits for the Document's
+    lock; meanwhile wiki's removal report commits. The report came first, so wiki held nothing at
+    the deletion: no row, until and at the judgment."""
+    uid = await dropped(api, conn)
+    async with api("wiki") as http:
+        [offer] = await offers(http)
+        confirmed = await http.post("/handoff/v1/confirmations", json={"tokens": [offer["token"]]})
+        assert [a["answer"] for a in confirmed.json()["answers"]] == ["write"]
+        async with await psycopg.AsyncConnection.connect(dsn) as holder:
+            await holder.execute(
+                "SELECT 1 FROM document WHERE document_uid = %s FOR UPDATE", (uid,)
+            )
+            deleting = asyncio.create_task(delete(api))
+            await waiting_for_a_lock(conn)
+            item = {"token": offer["token"], "outcome": "done"}
+            reporting = asyncio.create_task(
+                http.post("/handoff/v1/reports", json={"items": [item]})
+            )
+            async with asyncio.timeout(10):  # the report commits, then its recompute waits
+                while not (await (await conn.execute(
+                    "SELECT 1 FROM handoff_record WHERE projection = 'wiki'"
+                    " AND acknowledged_action = 'remove'"
+                )).fetchall()):  # fmt: skip
+                    await asyncio.sleep(0.01)
+            await holder.rollback()
+            request_id = (await deleting)["request_id"]
+            assert (await reporting).status_code == 200
+    shown = await shown_request(api, request_id)
+    await worked(api, "retrieval")
+    assert await enforce(conn) == {"enforced": 1}
+
+    assert rows(shown) == [("retrieval", "waiting")]
+    assert rows(await shown_request(api, request_id)) == [("retrieval", "removed")]
+
+
+async def test_the_deletion_has_one_database_time_for_deleted_at_and_since(api, conn):
+    """§5.6, §8 (#481): the deletion's time, read from the database's clock once the call holds
+    the Document's records, is both its deleted_at and the `deleting` readiness's since."""
+    uid = await held(api, conn)
+    before = await clock(conn)
+    await delete(api)
+    after = await clock(conn)
+    cursor = await conn.execute(
+        "SELECT deleted_at, readiness_since FROM document WHERE document_uid = %s", (uid,)
+    )
+    [(deleted_at, since)] = await cursor.fetchall()
+
+    assert before <= deleted_at <= after
+    assert since == deleted_at
 
 
 async def test_one_record_still_held_keeps_its_projections_row_waiting(api, conn):
