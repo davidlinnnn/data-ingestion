@@ -59,8 +59,8 @@ Several agent sessions often run at once on this repo. Sessions that share one w
 
 - Commit a curated set. Large outputs, model weights and third-party documents (papers, page images) stay out of git; record their hashes in a manifest file instead.
 - The pre-push hook runs `scripts/check-docs` (run it by hand before pushing without the hook): whether the branch contains the latest `origin/dev`, secrets in the branch's commits, local paths and emails in added lines, and links and anchors in changed Markdown. The `docs-checks` workflow runs the same script on every pull request.
-- Bring a pushed branch up to date with `git merge origin/dev`. Rebase only a branch that was never pushed: a rebased pushed branch reaches the remote only by a force push, and the squash merge drops the branch's history anyway.
-- After a rebase that stopped on a conflict, read `git log -1 --format=%B`. Git's message cleanup strips every line that starts with `#`, so a `#<ticket> …` subject is gone and the first body line has taken its place. `git -c core.commentChar=';' rebase …` keeps the subject.
+- Bring a pushed branch up to date by merging its base into it: `git merge origin/dev`, or `origin/release/<family>-<N>` for a patch branch. Rebase only a branch that was never pushed: a rebased pushed branch reaches the remote only by a force push.
+- After a rebase that stopped on a conflict, read `git log -1 --format=%B`. `git rebase --continue` cleans the message and strips every line that starts with `#`, so a `#<ticket> …` subject is gone and the first body line has taken its place. Continue with `git -c core.commentChar=';' rebase --continue` to keep the subject (the option on the first `git rebase` alone does not); restore a lost one with `git commit --amend --cleanup=whitespace -F <file>`.
 
 ## Merging
 
