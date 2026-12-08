@@ -8,7 +8,7 @@ unpacked outside the repository.
 ## 1. Each image reading and taking what the other wrote
 
 [coexist.py](coexist.py) starts one database with this tree's `schema.sql` (the schema after 0006,
-`test_migrations`), then runs four steps in turn, each a process of one tree with its real
+`test_migrations`), then runs five steps in turn, each a process of one tree with its real
 `kp_admission.api.app()` over httpx's ASGI transport:
 
 ```sh
@@ -17,30 +17,40 @@ git archive 9bd94dcd src tests | tar -x -C "$OLD"
 ```
 
 1. this image writes: Document A's request settles `failed` when `rag` (`max_failed_reports` 1)
-   reports it failed once; Document B's waits with its `rag` row stopped and `wiki` waiting. Every
-   retry interval is then set as passed (a stand-in for minutes going by), so a take offers what
-   it holds owed;
-2. the earlier image: the Source reads both requests and both Documents' status, `rag` (registered
-   without the new key, which the earlier image refuses) takes, reports what it gets `failed`, and
-   reads its summary;
-3. this image: the same calls;
-4. the earlier image again.
+   reports it failed once; Document B's waits with its `rag` row stopped and its `wiki` row owed,
+   not stopped;
+2. this image reads, 3. the earlier image, 4. this image, 5. the earlier image: the Source reads
+   both requests and both Documents' status; `rag` and `wiki` each take, report every offer
+   `failed` over HTTP and read their summary. This image registers `rag` with
+   `max_failed_reports` 1; the earlier one without it, since it refuses the key.
 
-Result, [coexist.txt](coexist.txt): every call `200` in all four steps (`{"steps_failed": 0}`).
-What differs is what specification §13 states:
+After every step each retry interval is set as passed (a stand-in for minutes going by), so every
+take offers all a projection holds owed. Each image therefore takes and reports, over HTTP, rows
+the other image wrote and reported on: `wiki`'s row of Document B in every step, and `rag`'s two
+stopped rows in the earlier image's steps. A read step checks every status (`200`), each value
+in the table below, and its number of calls (9 on this image, 10 on the earlier one, which also
+reports `rag`'s offers); any difference prints FAILED and the script exits 1.
 
-| | Earlier image | This image |
+Result, [coexist.txt](coexist.txt): 72 checks ok, none FAILED (`{"steps_failed": 0}`). What
+differs between the images is what specification §13 states:
+
+| | Earlier image (steps 3, 5) | This image (steps 2, 4) |
 |---|---|---|
-| Request A (settled with a stopped row) | `failed`, `NO_CANONICAL_REVISION`, rows as recorded | `failed`, `PROJECTION_RETRIES_EXHAUSTED` |
-| Request B (stopped row, other row waiting) | `processing`, rows `failed`, `waiting` | the same |
-| `rag`'s take | offers both stopped records; their `failed` is `taken` | offers neither, before and after the earlier image's reports |
-| Summary | no `stopped`; both counted in `owed.update` | `stopped` 2, `owed` 0 |
+| Request A (settled with a stopped row) | `failed`, `NO_CANONICAL_REVISION` | `failed`, `PROJECTION_RETRIES_EXHAUSTED` |
+| Request B (stopped row, other row owed) | `processing` | `processing` |
+| `rag`'s take | both stopped records; its `failed` reports are `taken` | none, before (step 2) and after (step 4) the earlier image's reports |
+| `wiki`'s take | Document B; its `failed` report is `taken` | the same |
+| Summary `stopped` | no such field | `rag` 2, `wiki` 0 |
+
+The call count can fail: the first run of this version expected 11 and 12 calls (miscounted) and
+printed `FAILED calls: 9, expected 11` and `FAILED calls: 10, expected 12` in every read step.
 
 **Negative control.** The same script with the earlier image's schema (before 0006),
-`--schema "$OLD/src/kp_admission/schema.sql"`, fails: this image's write step stops on the missing
-column, and its `take` and summary answer `500`, the earlier image's calls `200`
-([negative-control.txt](negative-control.txt), `{"steps_failed": 2}`, exit 1). The check sees a
-`500`, and the order "0006 before the image" is the one that avoids it.
+`--schema "$OLD/src/kp_admission/schema.sql"`, fails ([negative-control.txt](negative-control.txt),
+`{"steps_failed": 5}`, exit 1): this image's write step stops on the missing column, its `take`
+and summary answer `500` in both of its read steps, and every value that depends on the write is
+FAILED in all four read steps. The check sees a `500`, and the order "0006 before the image" is
+the one that avoids it.
 
 ## 2. The earlier image's tests on the schema after 0006
 

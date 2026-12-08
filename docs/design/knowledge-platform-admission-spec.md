@@ -3116,8 +3116,11 @@ declaration with a lower integer than the last applied is `409`
      (`NOT NULL DEFAULT 0`), `failed_generation`, `failed_seq` and
      `stopped_at`, the count of a write's `failed` reports and its stop
      (§7.4 Reports). Each `ADD COLUMN` has a constant default or none, so
-     PostgreSQL stores the default in the catalog and copies no row; the Job
-     sets a `lock_timeout` and is retried, as for 0005. The earlier image names
+     PostgreSQL stores the default in the catalog and copies no row: the
+     `ALTER TABLE` holds ACCESS EXCLUSIVE on `handoff_record` for 0.8 ms
+     (median of five runs, 0.69 to 0.83 ms) on 100,000 records (42 MB),
+     PostgreSQL 17.10. The Job sets a `lock_timeout` well under a second and is
+     retried, as for 0005. The earlier image names
      every column it reads and writes of `handoff_record`, so it runs on the
      schema after 0006 and can be rolled back to: its tests of the handoff,
      the requests, batches, status, deletion, the scan, the SDK and the

@@ -1,40 +1,81 @@
 schema: this tree's schema.sql
 step write on the new image
-write A: req_25299a556af343f0965e6c1409f0626b rag reported failed: taken
-write B: req_fc80e3045d5549e586475ccaedd0158e rag reported failed: taken
-step read on the earlier image
-  ok GET /v1/requests/req_25299a556af343f0965e6c1409f0626b: 200
-    A: failed, error NO_CANONICAL_REVISION, rows [('rag', 'failed')]
-  ok GET /v1/documents/A/status: 200
-  ok GET /v1/requests/req_fc80e3045d5549e586475ccaedd0158e: 200
-    B: processing, error None, rows [('rag', 'failed'), ('wiki', 'waiting')]
-  ok GET /v1/documents/B/status: 200
-  ok POST /handoff/v1/offers: 200
-    rag offered 2
-  ok POST /handoff/v1/reports: 200
-    reported failed: ['taken', 'taken']
-  ok GET /handoff/v1/summary: 200
-    summary owed {'removal': 0, 'update': 2, 'redo': 0, 'bulk': 0}, stopped -
+write A: req_738a623efa6d47e985e4489735e94440 rag reported failed: taken
+write B: req_600b76a1325446b289e0ad8bcda114d9 rag reported failed: taken
 step read on the new image
-  ok GET /v1/requests/req_25299a556af343f0965e6c1409f0626b: 200
-    A: failed, error PROJECTION_RETRIES_EXHAUSTED, rows [('rag', 'failed')]
-  ok GET /v1/documents/A/status: 200
-  ok GET /v1/requests/req_fc80e3045d5549e586475ccaedd0158e: 200
-    B: processing, error None, rows [('rag', 'failed'), ('wiki', 'waiting')]
-  ok GET /v1/documents/B/status: 200
+  ok GET requests: 200
+  ok request A: ('failed', 'PROJECTION_RETRIES_EXHAUSTED')
+  ok GET documents: 200
+  ok GET requests: 200
+  ok request B: ('processing', None)
+  ok GET documents: 200
   ok POST /handoff/v1/offers: 200
-    rag offered 0
+  ok rag offered: 0
   ok GET /handoff/v1/summary: 200
-    summary owed {'removal': 0, 'update': 0, 'redo': 0, 'bulk': 0}, stopped 2
+  ok rag summary stopped: 2
+  ok POST /handoff/v1/offers: 200
+  ok wiki offered: 1
+  ok POST /handoff/v1/reports: 200
+  ok wiki reported failed: ['taken']
+  ok GET /handoff/v1/summary: 200
+  ok wiki summary stopped: 0
+  ok calls: 9
 step read on the earlier image
-  ok GET /v1/requests/req_25299a556af343f0965e6c1409f0626b: 200
-    A: failed, error NO_CANONICAL_REVISION, rows [('rag', 'failed')]
-  ok GET /v1/documents/A/status: 200
-  ok GET /v1/requests/req_fc80e3045d5549e586475ccaedd0158e: 200
-    B: processing, error None, rows [('rag', 'failed'), ('wiki', 'waiting')]
-  ok GET /v1/documents/B/status: 200
+  ok GET requests: 200
+  ok request A: ('failed', 'NO_CANONICAL_REVISION')
+  ok GET documents: 200
+  ok GET requests: 200
+  ok request B: ('processing', None)
+  ok GET documents: 200
   ok POST /handoff/v1/offers: 200
-    rag offered 0
+  ok rag offered: 2
+  ok POST /handoff/v1/reports: 200
+  ok rag reported failed: ['taken', 'taken']
   ok GET /handoff/v1/summary: 200
-    summary owed {'removal': 0, 'update': 2, 'redo': 0, 'bulk': 0}, stopped -
+  ok rag summary stopped: None
+  ok POST /handoff/v1/offers: 200
+  ok wiki offered: 1
+  ok POST /handoff/v1/reports: 200
+  ok wiki reported failed: ['taken']
+  ok GET /handoff/v1/summary: 200
+  ok wiki summary stopped: None
+  ok calls: 10
+step read on the new image
+  ok GET requests: 200
+  ok request A: ('failed', 'PROJECTION_RETRIES_EXHAUSTED')
+  ok GET documents: 200
+  ok GET requests: 200
+  ok request B: ('processing', None)
+  ok GET documents: 200
+  ok POST /handoff/v1/offers: 200
+  ok rag offered: 0
+  ok GET /handoff/v1/summary: 200
+  ok rag summary stopped: 2
+  ok POST /handoff/v1/offers: 200
+  ok wiki offered: 1
+  ok POST /handoff/v1/reports: 200
+  ok wiki reported failed: ['taken']
+  ok GET /handoff/v1/summary: 200
+  ok wiki summary stopped: 0
+  ok calls: 9
+step read on the earlier image
+  ok GET requests: 200
+  ok request A: ('failed', 'NO_CANONICAL_REVISION')
+  ok GET documents: 200
+  ok GET requests: 200
+  ok request B: ('processing', None)
+  ok GET documents: 200
+  ok POST /handoff/v1/offers: 200
+  ok rag offered: 2
+  ok POST /handoff/v1/reports: 200
+  ok rag reported failed: ['taken', 'taken']
+  ok GET /handoff/v1/summary: 200
+  ok rag summary stopped: None
+  ok POST /handoff/v1/offers: 200
+  ok wiki offered: 1
+  ok POST /handoff/v1/reports: 200
+  ok wiki reported failed: ['taken']
+  ok GET /handoff/v1/summary: 200
+  ok wiki summary stopped: None
+  ok calls: 10
 {"steps_failed": 0}
