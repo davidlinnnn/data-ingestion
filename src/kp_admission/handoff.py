@@ -785,8 +785,8 @@ async def report(
     the next offer off by the retry interval. A refused or ignored item changes nothing. Also
     returns the Documents whose readiness the caller recomputes after the commit (§7.4
     Readiness changes): those of each `done` or `skipped` taken or ignored (a skip settles a
-    request, §5.5). An acknowledgement's time is the database's clock read once the records are
-    locked, not `now` (#481)."""
+    request, §5.5) and of each `failed` that stops its record (#479). An acknowledgement's time
+    is the database's clock read once the records are locked, not `now` (#481)."""
     most = max_failed_reports(pipeline)
     projection = pipeline.track
     tokens = await _tokens(conn, projection, [i.token for i in items])
@@ -801,10 +801,15 @@ async def report(
         [(acknowledged_at,)] = await (await conn.execute("SELECT clock_timestamp()")).fetchall()
         for item, t in zip(items, tokens, strict=True):
             r = records.get(t.record_id)
+            was_stopped = r is not None and stopped(r)
             result = _report(r, t, item, current, now, acknowledged_at, most)
             results.append(result)
-            # An ignored `done` is also a resend whose first answer was lost (§7.4).
-            if r is not None and item.outcome != "failed" and result.result != "refused":
+            # An ignored `done` is also a resend whose first answer was lost (§7.4); a stop
+            # makes its row final, which may settle a request (§5.5, #479).
+            if r is not None and (
+                (item.outcome != "failed" and result.result != "refused")
+                or (stopped(r) and not was_stopped)
+            ):
                 recompute.add(r["document_uid"])
             reason = result.reason or (item.error.reason if item.error else None)
             logged.append(_item(r, t, result.result, reason))

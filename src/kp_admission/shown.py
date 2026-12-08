@@ -20,6 +20,15 @@ from kp_admission import handoff
 # A platform failure's message can be an exception's text, which a Source does not see.
 PLATFORM_FAILURE = "Processing failed for a platform reason; the platform owner is alerted."
 STALLED = "Not finished within the time limit; the platform owner is alerted."
+# A row the platform stopped offering (#479), and the request it fails.
+STOPPED_FAILURE = (
+    "Processing failed for a platform reason; the platform stopped retrying and the platform"
+    " owner is alerted."
+)
+RETRIES_EXHAUSTED = (
+    "A required projection failed and the platform stopped offering it this Document; see"
+    " projections."
+)
 ERROR_DOMAIN = "admission.knowledge-platform"
 # The cleanup target of §8 and §11, provisional until #99.
 DELETION_TARGET = timedelta(minutes=10)
@@ -71,7 +80,7 @@ async def requests(
         else:
             # A row recorded before the field existed has no take recorded (§13).
             projections = [{"taken_at": None} | r for r in recorded or []] if final_state else []
-        error = _request_error(s["state"], shown_state, s["error"], final_at)
+        error = _request_error(s["state"], shown_state, s["error"], final_at, recorded)
         if (shown_state == "queued" or phase == "canonical") and deadline and deadline < now:
             error = _stalled(deadline)
         # One that ended before #332 has neither, and shows its stored terminal_at.
@@ -176,18 +185,29 @@ def state(stored: str, final_state: str | None, recorded: bool) -> tuple[str, st
 
 
 def _request_error(
-    stored: str, state: str, error: dict[str, Any] | None, final_at: datetime | None
+    stored: str,
+    state: str,
+    error: dict[str, Any] | None,
+    final_at: datetime | None,
+    recorded: Sequence[Mapping[str, Any]] | None,
 ) -> dict[str, Any] | None:
     """The request's own `error` (§5.5 Errors): a failure of canonical processing as reported,
-    with PLATFORM_FAILURE as the message unless its cause is the source; NO_CANONICAL_REVISION
-    for a success that formed none; none for a cancelled or succeeded request."""
+    with PLATFORM_FAILURE as the message unless its cause is the source; after canonical
+    success, PROJECTION_RETRIES_EXHAUSTED when a recorded row is `failed` (only a stopped row
+    settles so, #479), else NO_CANONICAL_REVISION (it formed none, and recorded no rows); none
+    for a cancelled or succeeded request."""
     if state != "failed":
         return None
     if stored == "succeeded":
+        stopped = any(row["state"] == "failed" for row in recorded or [])
+        reason, message = (
+            ("PROJECTION_RETRIES_EXHAUSTED", RETRIES_EXHAUSTED)
+            if stopped
+            else ("NO_CANONICAL_REVISION", PLATFORM_FAILURE)
+        )
         return {
-            "domain": ERROR_DOMAIN, "reason": "NO_CANONICAL_REVISION",
-            "message": PLATFORM_FAILURE, "retryable": False, "metadata": {"cause": "platform"},
-            "occurred_at": _iso(final_at),
+            "domain": ERROR_DOMAIN, "reason": reason, "message": message, "retryable": False,
+            "metadata": {"cause": "platform"}, "occurred_at": _iso(final_at),
         }  # fmt: skip
     return platform_message(error)
 
@@ -219,6 +239,10 @@ def _row(f: handoff.RowFacts) -> dict[str, Any]:
     error = None
     if f.state in ("skipped", "failed"):
         error = f.error and _error(f.error, f.reported_at)  # an old image's skip stored none
+        if error and f.stopped:  # final: the platform offers it no more (#479)
+            cause = error["metadata"].get("cause")
+            error["retryable"] = False
+            error["message"] = error["message"] if cause == "source" else STOPPED_FAILURE
     elif f.stalled_at:
         error = _stalled(f.stalled_at)
     return {"projection": f.projection, "state": f.state, "error": error,
@@ -275,7 +299,8 @@ _CANCEL = _OPEN.replace(
 
 async def settle(conn: AsyncConnection, document_uid: str, now: datetime, point: Point) -> int:
     """Settles each of the Document's requests waiting for projections whose rows are all final
-    (§5.5 Settling): records `succeeded`, `now` and the rows as shown, which change no more.
+    (§5.5 Settling): records `now` and the rows as shown, which change no more, and the state:
+    `failed` when a row is a stopped `failed` (#479), else `succeeded`.
     Two cases come first. A request of a Document whose deletion is recorded (by an image
     without `cancel`, §13) is recorded `cancelled` at the deletion, with no rows. A
     success that formed no Canonical Revision is recorded `failed` at its end, with no rows.
@@ -306,10 +331,13 @@ async def settle(conn: AsyncConnection, document_uid: str, now: datetime, point:
                 "UPDATE request SET projections = %s, updated_at = now() WHERE request_id = %s",
                 (Jsonb(live), r["request_id"]),
             )
-        shown = await _rows(conn, document_uid, r["source_revision_id"], live, r["required"], now)
-        if any(row["state"] not in ("served", "skipped") for row in shown):
+        names = [p["projection"] for p in live]
+        [facts] = await handoff.rows(conn, [(document_uid, r["source_revision_id"], names)], now)
+        if not all(f.state in ("served", "skipped") or f.stopped for f in facts):
             continue
-        await _final(conn, r["request_id"], document_uid, "succeeded", now, shown, point)
+        ended = "failed" if any(f.stopped for f in facts) else "succeeded"
+        await _final(conn, r["request_id"], document_uid, ended, now, [_row(f) for f in facts],
+                     point)  # fmt: skip
         settled += 1
     return settled
 

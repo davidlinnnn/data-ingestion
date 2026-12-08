@@ -827,3 +827,151 @@ async def test_a_request_an_earlier_image_deleted_settles_cancelled_with_no_rows
         (request_id,),
     )
     assert await cursor.fetchone() == ("cancelled", True, [])
+
+
+# ---- a row the platform stopped offering (#479) -------------------------------------------------
+
+STOPPED = "Processing failed for a platform reason; the platform stopped retrying and the platform owner is alerted."  # noqa: E501
+RETRYABLE = {
+    "domain": "rag.example",
+    "reason": "UNREADABLE",
+    "message": "s3cr3t",
+    "retryable": True,
+}
+
+
+async def stopped_by(api, cause: str | None = None) -> None:
+    """The rag projection's worker reports its offer failed, retryable: its first failed report
+    stops the record (`max_failed_reports` 1)."""
+    error = RETRYABLE | ({"metadata": {"cause": cause}} if cause else {})
+    async with api("rag") as http:
+        [offer] = (await http.post("/handoff/v1/offers", json={"limit": 10})).json()["offers"]
+        items = [{"token": offer["token"], "outcome": "failed", "error": error}]
+        reported = await http.post("/handoff/v1/reports", json={"items": items})
+        assert reported.json()["results"] == [{"result": "taken"}]
+
+
+def failed_finals() -> float:
+    labels = {"state": "failed", "point": "recompute"}
+    return REGISTRY.get_sample_value("kp_admission_requests_final_total", labels) or 0.0
+
+
+async def test_a_row_stopped_at_failed_fails_the_request_at_the_report(api, conn):
+    """§5.5 (ruled 2026-12-08): the report that stops a record settles the request, with no scan,
+    as `failed` with the platform's PROJECTION_RETRIES_EXHAUSTED; the stopped row keeps the
+    owner's domain, reason and cause, with `retryable` false and the fixed message unless the
+    cause is the source."""
+    await profile(conn, "retrieval", "rag")
+    request_id = await succeeded(conn, *await document(conn))
+    await worked(api, "retrieval")
+    counted = failed_finals()
+    before = datetime.now(UTC)
+    await stopped_by(api)
+    after = datetime.now(UTC)
+
+    body = await shown(api, request_id)
+
+    assert (body["state"], body["phase"]) == ("failed", None)
+    assert before <= datetime.fromisoformat(body["terminal_at"]) <= after
+    [retrieval, rag] = body["projections"]
+    assert retrieval == served("retrieval")
+    assert rag["state"] == "failed" and rag["taken_at"] is not None
+    assert rag["error"] == {
+        "domain": "rag.example", "reason": "UNREADABLE", "message": STOPPED, "retryable": False,
+        "metadata": {}, "occurred_at": rag["error"]["occurred_at"],
+    }  # fmt: skip
+    assert before <= datetime.fromisoformat(rag["error"]["occurred_at"]) <= after
+    assert body["error"] == {
+        "domain": "admission.knowledge-platform", "reason": "PROJECTION_RETRIES_EXHAUSTED",
+        "message": kp_shown.RETRIES_EXHAUSTED, "retryable": False,
+        "metadata": {"cause": "platform"}, "occurred_at": body["terminal_at"],
+    }  # fmt: skip
+    assert failed_finals() == counted + 1
+
+
+async def test_a_stopped_row_of_the_sources_cause_keeps_its_message_and_asks_the_source(api, conn):
+    await profile(conn, "rag")
+    request_id = await succeeded(conn, *await document(conn))
+    await stopped_by(api, "source")
+
+    body = await shown(api, request_id)
+    status_ = await test_readiness.seen(api)
+
+    assert body["state"] == "failed"
+    [rag] = body["projections"]
+    assert (rag["error"]["message"], rag["error"]["retryable"]) == ("s3cr3t", False)
+    assert rag["error"]["metadata"] == {"cause": "source"}
+    assert status_["latest"]["state"] == "failed"
+
+
+async def test_a_stopped_row_waits_for_the_other_rows_before_the_request_fails(api, conn):
+    """Settling still needs every row final: the request stays `processing` with the stopped row
+    shown, and fails once the other projection answers."""
+    await profile(conn, "rag", "wiki")
+    request_id = await succeeded(conn, *await document(conn))
+    await stopped_by(api)
+    waiting_ = await shown(api, request_id)
+    await worked(api, "wiki")
+    ended = await shown(api, request_id)
+
+    assert (waiting_["state"], waiting_["phase"], waiting_["error"]) == (
+        "processing", "projections", None
+    )  # fmt: skip
+    assert [r["state"] for r in waiting_["projections"]] == ["failed", "waiting"]
+    assert waiting_["projections"][0]["error"]["retryable"] is False
+    assert (ended["state"], [r["state"] for r in ended["projections"]]) == (
+        "failed", ["failed", "served"]
+    )  # fmt: skip
+
+
+async def test_a_new_revision_before_the_settling_restarts_the_row_and_its_serving_wins(api, conn):
+    """A raise restarts a stopped record: its row is an ordinary `failed` again, not final, and
+    serving the later revision settles the earlier request `succeeded`."""
+    await profile(conn, "rag", "wiki")
+    uid, srv = await document(conn)
+    request_id = await succeeded(conn, uid, srv)
+    await stopped_by(api)
+    await accept(conn, uid, await finalized(conn, uid))
+    restarted = await shown(api, request_id)
+    await worked(api, "wiki")
+    await worked(api, "rag")
+
+    assert restarted["state"] == "processing"
+    assert restarted["projections"][0]["error"]["retryable"] is True
+    assert (await shown(api, request_id))["state"] == "succeeded"
+
+
+async def test_a_failed_request_stays_failed_when_its_projection_serves_later(api, conn):
+    """Recovery shows on the Document: its readiness follows the serving; the request does not
+    change (§5.5 Settling)."""
+    await profile(conn, "rag")
+    uid, srv = await document(conn)
+    request_id = await succeeded(conn, uid, srv)
+    await stopped_by(api)
+    failed = await shown(api, request_id)
+    await accept(conn, uid, await finalized(conn, uid))
+    await worked(api, "rag")
+
+    assert (await shown(api, request_id)) == failed
+    assert (await test_readiness.seen(api))["readiness"] == "ready"
+
+
+async def test_the_scan_settles_a_stop_its_recompute_missed_and_opens_no_rerun(api, conn):
+    await profile(conn, "rag")
+    request_id = await succeeded(conn, *await document(conn))
+    now = datetime.now(UTC)
+    [offer] = await handoff.take(conn, PIPELINES["rag"], 10, now)
+    item = handoff.ReportItem(token=offer.token, outcome="failed", error=SKIP)
+    _, recompute = await handoff.report(conn, PIPELINES["rag"], [item], now)  # and no recompute
+    missed = await shown(api, request_id)
+
+    await scan.run(conn, datetime.now(UTC))
+    failed = await shown(api, request_id)
+    await scan.run(conn, datetime.now(UTC))
+
+    assert recompute == ["doc_s1_A"]
+    assert (missed["state"], failed["state"]) == ("processing", "failed")
+    assert failed["error"]["reason"] == "PROJECTION_RETRIES_EXHAUSTED"
+    assert (await shown(api, request_id)) == failed
+    cursor = await conn.execute("SELECT count(*) FROM request")
+    assert await cursor.fetchone() == (1,)
