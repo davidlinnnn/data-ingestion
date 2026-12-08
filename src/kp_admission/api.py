@@ -161,7 +161,11 @@ class ErrorResponse(BaseModel):
 
     error: ErrorBody
     trace_id: str
-    items: list[dict[str, Any]] | SkipJsonSchema[None] = None  # ALL_ITEMS_REJECTED only
+    items: list[dict[str, Any]] | SkipJsonSchema[None] = Field(
+        default=None,
+        description="ALL_ITEMS_REJECTED only: each item's outcome, as a declaration answers it,"
+        " its error an ItemError",
+    )
 
 
 CredentialScope = Literal["submit", "manage_relations"]
@@ -210,6 +214,20 @@ class Declaration(BaseModel):
     items: list[batches.DeclaredItem] = Field(min_length=1)
 
 
+class ItemError(BaseModel):
+    """A refused item's error (admission spec §4, §12)."""
+
+    reason: str
+    message: str = Field(
+        description="For people; it may be reworded, so compare reason and metadata.rule instead"
+    )
+    metadata: dict[str, str] | SkipJsonSchema[None] = Field(
+        default=None,
+        description="INVALID_ARGUMENT only, so far: field, the dotted path of the field in the"
+        " item, and rule, the rule it breaks (admission spec §12); other reasons may gain keys",
+    )
+
+
 class Upload(BaseModel):
     path: str
     method: Literal["PUT"]
@@ -224,7 +242,7 @@ class DeclaredOutcome(BaseModel):
     uploads: list[Upload] | SkipJsonSchema[None] = None
     carried_over: list[str] | SkipJsonSchema[None] = None
     request_id: str | SkipJsonSchema[None] = None
-    error: dict[str, str] | SkipJsonSchema[None] = None
+    error: ItemError | SkipJsonSchema[None] = None
 
 
 class Declared(BaseModel):
@@ -241,7 +259,7 @@ class BatchItem(BaseModel):
     status: str = Field(description="The item's status, then its request's")
     request_id: str | SkipJsonSchema[None] = None
     source_revision_id: str | SkipJsonSchema[None] = None
-    error: dict[str, str] | SkipJsonSchema[None] = None
+    error: ItemError | SkipJsonSchema[None] = None
 
 
 class BatchView(BaseModel):

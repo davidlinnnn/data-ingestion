@@ -35,11 +35,12 @@ WIKI_FAILED = {"domain": "llm-wiki", "reason": "SYNTHESIS_FAILED", "message": "m
                "retryable": True, "metadata": {"cause": "platform"}}  # fmt: skip
 # Every capture with its HTTP status, in the order taken; the guide shows some of them.
 STATUS = {
-    "request-queued": 200, "request-row-failed": 200, "declare": 201, "finalize": 202,
+    "request-queued": 200, "request-row-taken": 200, "request-row-failed": 200, "declare": 201,
+    "finalize": 202,
     "finalize-following": 202, "request-failed": 200, "declare-unchanged": 201,
     "batch-unchanged": 200, "record": 200, "status": 200, "request-stalled": 200, "list": 200,
     "delete": 202, "status-deleting": 200, "delete-request-stalled": 200, "status-deleted": 200,
-    "request-cancelled": 200, "batch-expired": 409, "all-rejected": 422,
+    "request-cancelled": 200, "batch-expired": 409, "all-rejected": 422, "invalid-item": 422,
 }  # fmt: skip
 ID = re.compile(r"\b(req|doc|srv|crv|bat)_[0-9a-f]{8,}")
 TIME = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z")
@@ -127,13 +128,25 @@ async def reported(api: Connect, body: dict[str, Any]) -> None:
     assert response.status_code == 202, response.text
 
 
-async def worked(api: Connect, projection: str, error: dict[str, Any] | None = None) -> None:
-    """The projection's worker: every offer taken, confirmed, reported done, or failed with
-    `error` before any write."""
+async def taken(api: Connect, projection: str) -> list[str]:
+    """The tokens of every offer the projection takes now."""
     async with api(projection) as http:
-        taken = (await http.post("/handoff/v1/offers", json={"limit": 100})).json()["offers"]
-        tokens = [o["token"] for o in taken]
-        assert tokens, f"{projection} was offered nothing"
+        offers = (await http.post("/handoff/v1/offers", json={"limit": 100})).json()["offers"]
+    tokens = [o["token"] for o in offers]
+    assert tokens, f"{projection} was offered nothing"
+    return tokens
+
+
+async def worked(
+    api: Connect,
+    projection: str,
+    error: dict[str, Any] | None = None,
+    tokens: list[str] | None = None,
+) -> None:
+    """The projection's worker: every offer taken (or the offers of `tokens`, taken before),
+    confirmed, reported done, or failed with `error` before any write."""
+    tokens = tokens or await taken(api, projection)
+    async with api(projection) as http:
         if error is None:
             confirmed = await http.post("/handoff/v1/confirmations", json={"tokens": tokens})
             assert {a["answer"] for a in confirmed.json()["answers"]} == {"write"}
@@ -170,7 +183,10 @@ async def capture(api: Connect, conn: AsyncConnection) -> dict[str, dict[str, An
     await reported(api, report(request_id, 2, "finalize", "succeeded", candidate=done))
 
     await worked(api, "retrieval")
-    await worked(api, "llm-wiki", WIKI_FAILED)
+    wiki = await taken(api, "llm-wiki")  # taken, not reported yet
+    async with api("km") as km:
+        got["request-row-taken"] = shown(await km.get(f"/v1/requests/{request_id}"))
+    await worked(api, "llm-wiki", WIKI_FAILED, wiki)
     async with api("km") as km:
         got["request-row-failed"] = shown(await km.get(f"/v1/requests/{request_id}"))
     # The failure backoff (30 s, spec §11) skipped: the record is offered again now.
@@ -262,6 +278,13 @@ async def capture(api: Connect, conn: AsyncConnection) -> dict[str, dict[str, An
         got["batch-expired"] = shown(await km.post(f"/v1/batches/{batch_id}/finalize"))
         unknown = other | {"document_id": "hr:new", "resources": ["hr-unknown"]}
         got["all-rejected"] = shown(await km.post("/v1/batches", json={"items": [unknown]}))
+        # An item refused as INVALID_ARGUMENT: a digest cut short.
+        form = pdf("leave form")
+        cut = {"document_id": "hr:leave-form", "source_version": "1", "resources": ["hr-all"],
+               "files": [declared("form.pdf", "main", form, PDF),
+                         declared("assets/sign.png", "attachment", png("sign"), PNG)
+                         | {"sha256": "9f2c"}]}  # fmt: skip
+        got["invalid-item"] = shown(await km.post("/v1/batches", json={"items": [cut]}))
     assert {name: g["status"] for name, g in got.items()} == STATUS
     assert list(got) == list(STATUS)
     return got

@@ -344,7 +344,26 @@ candidate (§7.3) into the same function. In that transaction, in order:
   not part of this contract.
   [#204](https://github.com/davidlinnnn/data-ingestion/issues/204) builds the
   shared handling.
-- Item errors inside results use `{ "reason": "…", "message": "…" }`.
+- Item errors inside results use `{ "reason": "…", "message": "…" }`. An item
+  refused as `INVALID_ARGUMENT` adds `metadata` with the `field` and the `rule`
+  it breaks (§6.1, §12):
+
+  ```json
+  { "reason": "INVALID_ARGUMENT", "message": "files.1.sha256 is not 64 hexadecimal characters.",
+    "metadata": { "field": "files.1.sha256", "rule": "FILE_SHA256_FORMAT" } }
+  ```
+
+  `field` is the path of the field in the item: field names joined by `.`, an
+  array position written as its number, counted from 0 (`files.1.path`,
+  `resources.0`), and a
+  top-level `metadata` key (`metadata.km_folder`), below which a path never
+  goes, so everything after `metadata.` is that key, even one holding a `.`.
+  Neither `field` nor `message` holds a nested key or any value the Source sent.
+  Prefixed with `body.items.<index>.`, `field` is the form in which a
+  whole-request `400` names a field (`body.items.0.files.1.path`). `metadata` is
+  present only for `INVALID_ARGUMENT` today; other reasons may gain keys later.
+  `message` is for people and may be reworded: a client compares `reason` and
+  `rule`, never `message`.
 - Protected things the caller cannot see return `404`; a missing permission of
   the caller's own credential returns `403` (Q3.7).
 - A path or query parameter whose value holds U+0000, which PostgreSQL's text
@@ -403,7 +422,8 @@ An item requires `document_id` and `files`, and a file all five of its fields.
 `title`, `source_url` and `metadata` are optional (§6.5): invalid `metadata`,
 a `title` or `source_url` over its limit (§11), or a string or key in any of the
 item's fields holding U+0000 or a lone surrogate, rejects the item with
-`INVALID_ARGUMENT` (§6.1 rule 1). An item over the number of files or the
+`INVALID_ARGUMENT` (§6.1 rule 1), whose error names the field and the rule
+(§4, §12). An item over the number of files or the
 file list size of §11 is rejected with `TOO_MANY_FILES` or
 `FILE_LIST_TOO_LARGE` (§6.1 rule 1). A lone surrogate in a file's `path` or
 `media_type` fails the whole request with `400` instead: their length check
@@ -549,7 +569,7 @@ Ruled on 2026-12-03 ([ADR-0017](../adr/0017-source-visible-status-states-confirm
 and rewritten on 2026-12-06 for [ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md)
 (#408): the projections' rows and the delete request's rows read the handoff
 records of §7.4. Built on 2026-12-07 for a `process` request (#332), and on
-2026-12-08 for a `delete` request (#334).
+2026-12-08 for a `delete` request (#334) and for a row's `taken_at` (#469).
 
 ```json
 {
@@ -558,10 +578,11 @@ records of §7.4. Built on 2026-12-07 for a `process` request (#332), and on
   "initiator": "source", "retry_of": null, "retried_by": null, "batch_id": "bat_…",
   "created_at": "…", "updated_at": "…", "terminal_at": null,
   "projections": [
-    { "projection": "retrieval", "state": "served", "error": null, "details": null },
+    { "projection": "retrieval", "state": "served", "error": null, "taken_at": null, "details": null },
     { "projection": "llm-wiki", "state": "failed",
       "error": { "domain": "llm-wiki", "reason": "…", "message": "Processing failed for a platform reason; the platform owner is alerted.",
                  "retryable": true, "metadata": { "cause": "platform" }, "occurred_at": "…" },
+      "taken_at": "…",
       "details": { "stage": "synthesize", "progress": { "done": 2, "total": 5, "unit": "stages" } } }
   ],
   "error": null,
@@ -638,14 +659,18 @@ holds gives the projection's `state`:
 | `failed` | The last offer of the record that ended by a report or by silence was for such a target and ended with a `failed` report | No: its owner acts on the failure, and the platform offers the Document again (§7.4) |
 | `waiting` | Otherwise | No |
 
-A row is computed from the projections' reports each time: at every recompute
-and in every response, until the request is final. "Final" means that the row
+A row is computed from the projections' handoff records (§7.4), which keep their
+reports, each time: at every recompute and in every response, until the request
+is final. "Final" means that the row
 counts toward settling while its condition holds. It can stop holding before
 the request settles: a rebind moves the Document to a Resource whose record
 has acknowledged nothing yet, and a `skipped` report belongs to one target, so
 a new target makes the row `waiting` again until the projection answers for
 it. A Reset does not: a Source is shown the last acknowledged revision across
-it (§7.4).
+it (§7.4). A Redo changes no `served` row and no readiness, since rows read
+revisions, not `seq` (C6, §7.4 Declarations); a row that is not `served`
+follows the redo's offer as it follows any offer: its take time, its `details`
+and its outcome.
 
 A projection reports `failed` for a failure its owner will resolve, retryable
 or not, and `skipped` when it decides not to write the Document. A projection
@@ -665,10 +690,32 @@ A row's `details` is where the record last reported: the `stage` and
 `progress` of the record's last "still working" for its current target, kept
 after that offer ends (§7.4), as the projection sent them. It is `null` for a `served` row, and while no offer of a target of R
 or a later Source Revision carries one; a projection need not report progress
-at all. The stage names are the
+at all. A take starts the offer with no `details`: the row shows none from the
+take until that offer's first "still working". The stage names are the
 projection's own, and the platform does not interpret them. Like the request's
 `details`, it is for display: do not use it for status decisions. (User ruling,
 2026-12-03.)
+
+A row's `taken_at` is the time of the record's last Offer, which exists from the
+worker's take (`take`, §7.4 Offers; the record stores it as `offered_at`),
+shown when that take was of a target of R or a later Source Revision. The
+platform records it at the take, and the projection reports nothing for it. As
+for `details`, it is `null` for a `served` row; it is also `null` when no take
+is recorded for R or a later Source Revision: before the first take, on a row
+recorded before the field existed, and after a take by an earlier image (§13).
+Every take replaces the time and its target, and the row shows it only when
+that take was of R or a later Source Revision, so a later take of a removal, or
+of an earlier revision after the current one moved back, shows `null`. The
+offer's end, silence, a Reset and a raise leave it. So after a silent offer is
+taken again, the row shows the second take beside `PROGRESS_STALLED` until the
+next "still working" or report clears the stall (§7.2). It is for display: it
+changes no row `state`, no request `state` or `phase`, no readiness, no
+`needs_source_action` and no error. It does not mean the projection is working:
+an offer taken and then lost shows the same until its wait ends (Silence,
+§7.4). That a row shows the time of the last take, with no new state and no
+report from the projection, is a user ruling (2026-12-08); its `null` on a
+`served` row, after a removal's take and on a row recorded earlier, and its
+replacement at every take, are *decided here*.
 
 **Settling.** A request is settled when every row is final; one with no row,
 because the Source requires no projection, settles when canonical processing
@@ -1110,8 +1157,8 @@ without one gets `401`. Its values are in no log line and no metric; the call co
    an earlier item of the same request, exactly one `main` file and every other
    file's `role` `attachment`, unique relative paths (no leading `/`, no empty
    or `..` segment), a 64-character hexadecimal `sha256` per file (stored in
-   lowercase, as the key of §10 uses it), when present exactly one `resources`
-   value, a `source_version` string holding a non-negative integer of at most 18
+   lowercase, as the key of §10 uses it), when present exactly one non-empty
+   `resources` value, a `source_version` string holding a non-negative integer of at most 18
    digits or an RFC 3339 date-time with an offset, valid `metadata`, `title` and
    `source_url` within their lengths (§11), and no string or key in any of the
    item's fields holding U+0000 or a lone surrogate, which PostgreSQL's `text`
@@ -1122,6 +1169,29 @@ without one gets `401`. Its values are in no log line and no metric; the call co
    `TOO_MANY_FILES`; the file list within its maximum size (§11) →
    `FILE_LIST_TOO_LARGE`; every file's `size` within the maximum file size
    (§11) → `FILE_TOO_LARGE`.
+
+   The `INVALID_ARGUMENT` clauses are checked in the order written, and the
+   first that fails is the error's `metadata.field` and `metadata.rule` (§4,
+   §12), so a resend gets the same answer. Within valid `metadata` the order is:
+   depth, the number of top-level keys, their format, size, every number
+   finite, every integer within 64 bits. Depth comes first and names only
+   `metadata`: the digest reads a `metadata` deeper than 8 levels as one
+   placeholder (§5.1), so two bodies whose `metadata` are both too deep are one
+   body however that `metadata` differs, and they get one answer. Size comes
+   before the walks over the values, so they see at most 8 levels and 8 KB.
+   Among the violations of one clause, of several files the lowest index is
+   reported, of a repeated path the later file, and of the top-level `metadata`
+   keys the first in code point order, the order in which the body's digest
+   sorts them, so the order of a body's keys never changes the answer. An
+   earlier clause wins over a lower index or an earlier key: file 0 with a bad
+   `sha256` and file 3 with a bad `role` → `files.3.role`;
+   `{"a": 18446744073709551616, "b": Infinity}` → `metadata.b`. The
+   last clause reports the first of `title`, `source_url`, `resources.0`,
+   `uploaded_by`, each file's `path` then `media_type` by index, and the
+   top-level `metadata` keys; an unstorable `document_id`, `source_version`,
+   `role`, `sha256` or top-level key fails an earlier clause. Added on
+   2026-12-08 (#460), with "non-empty" for `resources`, which the platform
+   already checked and the text left out.
 2. Main-file format supported: its media type has an adopted Processing Profile
    version (§3; pilot: PDF) → `UNSUPPORTED_FORMAT`.
 3. Under `ordering: source_version`, `source_version` present →
@@ -1140,8 +1210,8 @@ without one gets `401`. Its values are in no log line and no metric; the call co
    Since 2026-11-14 (ADR-0013) the Resource is named by the Source's own key,
    registered beforehand; an unregistered key is `RESOURCE_NOT_FOUND`.
 6. Order against the latest Source Revision (§6.3) → `STALE_SOURCE_VERSION`,
-   `VERSION_CONFLICT`, or `INVALID_ARGUMENT` for the other kind of
-   `source_version`.
+   `VERSION_CONFLICT`, or `INVALID_ARGUMENT` (`SOURCE_VERSION_KIND`, §12) for
+   the other kind of `source_version`.
 7. Same content (§6.4) → `queued` with the active request, a new retry request,
    or `unchanged`.
 8. Otherwise `declared`, with an upload entry (§5.2) for each file whose (path,
@@ -1165,7 +1235,7 @@ requests they create are committed with their outbox rows before `201`.
    object appeared) → `FILES_MISSING`.
 4. Format re-check: the media type still has an adopted version (§3) →
    `UNSUPPORTED_FORMAT`. Order re-check against the then-latest Source Revision → `STALE_SOURCE_VERSION`,
-   `INVALID_ARGUMENT` (§6.3)
+   `INVALID_ARGUMENT` (`SOURCE_VERSION_KIND`, §6.3)
    or `VERSION_CONFLICT`; same content → §6.4.
 5. Otherwise: create the document on first submission (with the declared `document_uid`),
    create the Source Revision, record each staged file's `custody_ref` (§10;
@@ -1716,8 +1786,10 @@ own (#406 REBIND).
 - **Offer**: the current offer, if any: its kind, its due time, the failures
   in a row of this `seq`; how the last offer ended other than by a raise or a
   Reset (a `done`, `skipped`, `failed` or silence), for which target, when, and
-  a `failed`'s error; and the `stage` and `progress` of its last "still
-  working" for its current target. An offer of an earlier generation ended in
+  a `failed`'s error; the `stage` and `progress` of its last "still
+  working" for its current target; and when the record was last taken and
+  that take's target (none for a removal), kept after the offer ends, which a
+  row shows as `taken_at` (§5.5). An offer of an earlier generation ended in
   silence only if its due time passed before the Reset or restore that ended
   that generation, whose moment the projection keeps (for a generation with
   no recorded moment, at the projection's last Reset).
@@ -2020,8 +2092,10 @@ from the first. *Decided here.*
 - **Redo** is recorded at once, and `declare` raises the `seq` of the records
   whose target is a revision (above), passing a record an earlier raise
   brought to the redo first (Offers); they are offered as bulk work behind
-  removals and day-to-day changes (C5). A Source sees no change
-  while it runs, because rows read revisions, not `seq` (C6, §5.5). Deploy the
+  removals and day-to-day changes (C5). It changes no `served` row and no
+  readiness, because rows read revisions, not `seq` (C6, §5.5); a row that is
+  not `served` follows the redo's offer as it follows any offer: its take time,
+  its `details` and its outcome. Deploy the
   new program before declaring: an update the old program finishes after the
   declaration settles that record's earlier `seq` only, so the record is
   offered again and stays in `redo_pending`.
@@ -2106,7 +2180,8 @@ a Document when the record in the Document's current Resource holds it as
 served (The record, above): it keeps serving it while it writes a newer one,
 after a `skipped`, and across a reset, until a later `done` replaces or clears
 it. A row reads the record's last acknowledgement and the error of its last
-`failed`, whatever their generation. A reset voids acknowledgements for the
+`failed`, whatever their generation, and the record's `details` and the time
+and target of its last take (`taken_at`, §5.5). A reset voids acknowledgements for the
 handoff and the deletion judgment, not what a Source is shown
 ([ruled 2026-12-06, G1](https://github.com/davidlinnnn/data-ingestion/issues/414#issuecomment-7458988377), which
 extends F5 from `deleted` to a `process` request's rows and to readiness). The
@@ -2557,6 +2632,34 @@ invalid `metadata`, a `title` or `source_url` over its limit (§11) and a string
 or key holding U+0000 or a lone surrogate (in a file's `path` or `media_type`, a
 lone surrogate is a whole-request `400`, §5.1), or rule 6
 (a `source_version` of the other kind than the latest Source Revision's, §6.3).
+Its `metadata` names the field and the rule (§4), one of the codes below, in
+§6.1's order (`{i}` is a file's position, `{key}` a top-level `metadata` key).
+The set may grow; a client that meets a rule it does not know shows `message`,
+which is for people and may be reworded (#460, 2026-12-08).
+
+| `metadata.rule` | `metadata.field` | `message` |
+|---|---|---|
+| `DOCUMENT_ID_FORMAT` | `document_id` | `document_id is not 1 to 256 characters of [A-Za-z0-9-_.~:].` |
+| `DOCUMENT_ID_REPEATED` | `document_id` | `document_id is declared by an earlier item of this request.` |
+| `MAIN_FILE_COUNT` | `files` | `files does not have exactly one file whose role is main.` |
+| `FILE_ROLE` | `files.{i}.role` | `files.{i}.role is neither main nor attachment.` |
+| `FILE_PATH_REPEATED` | `files.{i}.path` | `files.{i}.path repeats the path of an earlier file.` |
+| `FILE_PATH_FORM` | `files.{i}.path` | `files.{i}.path starts with /, or has an empty or .. segment.` |
+| `FILE_SHA256_FORMAT` | `files.{i}.sha256` | `files.{i}.sha256 is not 64 hexadecimal characters.` |
+| `RESOURCES_COUNT` | `resources` | `resources does not hold exactly one non-empty key.` |
+| `SOURCE_VERSION_FORMAT` | `source_version` | `source_version is neither an integer of at most 18 digits nor an RFC 3339 date-time with an offset.` |
+| `METADATA_DEPTH` | `metadata` | `metadata is deeper than 8 levels of arrays and objects.` |
+| `METADATA_KEY_COUNT` | `metadata` | `metadata has more than 50 top-level keys.` |
+| `METADATA_KEY_FORMAT` | `metadata` | `A top-level key of metadata is not 1 to 64 characters of [A-Za-z0-9_.-].` |
+| `METADATA_SIZE` | `metadata` | `metadata is larger than 8192 bytes as stored.` |
+| `METADATA_NUMBER_NOT_FINITE` | `metadata.{key}` | `metadata.{key} holds a number that is not finite.` |
+| `METADATA_INTEGER_RANGE` | `metadata.{key}` | `metadata.{key} holds an integer outside the signed 64-bit range.` |
+| `TITLE_LENGTH` | `title` | `title is longer than 1024 characters.` |
+| `SOURCE_URL_LENGTH` | `source_url` | `source_url is longer than 2048 characters.` |
+| `UNSTORABLE_CHARACTER` | `title`, `source_url`, `resources.0`, `uploaded_by`, `files.{i}.path`, `files.{i}.media_type` or `metadata.{key}` | `{field} holds U+0000 or a lone surrogate.` |
+| `SOURCE_VERSION_KIND` (rule 6; §6.2 rule 4) | `source_version` | `source_version is not of the kind, integer or date-time, of the document's latest Source Revision.` |
+
+The other reasons of an item carry `{reason, message}` only.
 
 The content reads (§5.9) answer `REVISION_NOT_FOUND` and `ARTIFACT_NOT_FOUND`
 (`404`), `DOCUMENT_DELETED` and `CONTENT_NOT_RETAINED` (`410`), and
@@ -2737,6 +2840,25 @@ declaration with a lower integer than the last applied is `409`
      4a31d7da (#458) on 2026-12-08: 976 passed, 15 skipped (its `test_migrations`, which
      compares with its own schema, left out); none failed. Rows this image
      wrote are covered by the measurement below.
+  5. `migrations/0005-handoff-offered-revision.sql` (#469), **before** the new
+     image, which writes what it adds: on `handoff_record`,
+     `offered_canonical_revision_id`, the target of the record's last take, by
+     which a request's row shows `taken_at` (§5.5). Its `ALTER TABLE` is
+     catalog only and holds ACCESS EXCLUSIVE on `handoff_record` for 0.5 ms
+     (median of five runs, 0.49 to 4.66 ms) on 100,000 records (39 MB),
+     PostgreSQL 17. It first waits for the open transactions on the table
+     while every later statement on it waits behind, so the Job sets a
+     `lock_timeout` well under a second (below `deadlock_timeout`, 1 s by
+     default) and is retried. No row is copied: a record last taken before it
+     shows no time until a pod of this image next takes it. The earlier
+     image runs on it with no failed call, since it names every column it reads
+     of `handoff_record`, and it can be rolled back to: its tests of the handoff,
+     the requests, batches, status, deletion, the scan and the examples pass on
+     an empty database built from this image's schema, which equals the schema
+     after 0005 (`test_migrations`); measured against `dev` at 6e23ba03 (#460)
+     on 2026-12-08: 1,186 passed, 15 skipped (its `test_migrations`, which
+     compares with its own schema, left out); none failed. Rows this image
+     wrote are covered by the measurement below.
 
   **Readiness at the rollout of #333.** No data migration comes with it. The
   readiness a query answers is computed when it answers (§7.4 Readiness
@@ -2840,10 +2962,35 @@ declaration with a lower integer than the last applied is `409`
   generation reads its records once more (0.07 ms warm, 0.27 ms cold, one run
   each).
 
+  **An item's field and rule at the rollout of #460.** No migration and no
+  schema change come with it, and the image can be rolled back with no step. A
+  refused item's `error` is stored whole in its batch's record and read back as
+  stored: an item refused before the rollout reads back the earlier body
+  (`message` "The item is malformed.", no `metadata`), and while both images
+  run, either answers what was stored, whichever image stored it. A
+  declaration replayed under its `Idempotency-Key` returns the body stored
+  then.
+
+  **A row's take time at the rollout of #469.** 0005 comes first (5. above).
+  What a Source sees while both images run depends on the pod that answers.
+  An earlier pod shows a live row without `taken_at`, and returns a row this
+  image recorded final as stored, with it; this image shows `taken_at: null`
+  on a row an earlier image recorded final. An earlier pod's `take` records the
+  time but not its target, so this image judges that take by the target of the
+  record's previous take: a row shows `null` although the Document was taken
+  (or, if the target moved back between the two takes, the time of a take of
+  another revision) until a pod of this image takes the record again; a row
+  that becomes `served` shows `null` in any case. Neither image answers `500` on the
+  other's rows: measured on 2026-12-08 with each image taking, settling and
+  reading in turn on one database (an earlier take read by this image as
+  `null`, a request this image settled read by an earlier pod with
+  `taken_at`, one an earlier pod settled read here with `taken_at: null`;
+  every request, status and list call `200`).
+
   So a database at the build of #433 or later takes 0003, then the image; one
   from the build of #415 to before #433 takes 0002, 0003, then the image; one
   before #415 takes 0002, 0003, the image, then 0001. Any of them takes 0004
-  before or after the image. The image before #433 writes
+  before or after the image, and 0005 before it. The image before #433 writes
   only the columns it names, so it runs on the schema after 0002, and the image
   can be rolled back to it after 0002 (not after 0001). It reads
   `handoff_record` with `SELECT *`, though, and psycopg prepares a statement
@@ -2869,7 +3016,8 @@ declaration with a lower integer than the last applied is `409`
   Declarations). The `api` is upgraded before owners move to an SDK that reads
   `redo_pending`. *Decided here* (0001: #415; 0002: #433; 0003: #332; 0004
   and the rollout of the readiness values: #333; the rollout of the deletion's
-  states: #334).
+  states: #334; the rollout of an item's field and rule: #460; 0005 and the
+  rollout of a row's take time: #469).
 - Uploads are written to the custody bucket (§5.2, §10). Admission writes source
   files there and deletes those of the items that created no Source Revision,
   with the incomplete uploads under their keys (§6.2); it changes nothing else

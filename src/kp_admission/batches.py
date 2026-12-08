@@ -13,10 +13,11 @@ import json
 import math
 import re
 import uuid
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
+from functools import cached_property
 from typing import Any, Literal
 from urllib.parse import quote
 
@@ -59,7 +60,6 @@ _UNSTORABLE = re.compile("[\x00\ud800-\udfff]")  # text holds no NUL, UTF-8 no l
 _RFC3339 = re.compile(r"\d{4}-\d{2}-\d{2}[Tt]\d{2}:\d{2}:\d{2}(\.\d+)?([Zz]|[+-]\d{2}:\d{2})")
 
 _MESSAGES = {
-    "INVALID_ARGUMENT": "The item is malformed.",
     "TOO_MANY_FILES": f"The item has more than {MAX_FILES} files.",
     "FILE_LIST_TOO_LARGE": "The item's file list is too large; shorten its paths or media types.",
     "FILE_TOO_LARGE": "A file is larger than the maximum file size.",
@@ -74,6 +74,60 @@ _MESSAGES = {
     "STALE_DECLARATION": "Another batch created the document after the declaration; declare again.",
     "FILES_MISSING": "A file to upload is not in place.",
 }
+Rule = Literal[
+    "DOCUMENT_ID_FORMAT",
+    "DOCUMENT_ID_REPEATED",
+    "MAIN_FILE_COUNT",
+    "FILE_ROLE",
+    "FILE_PATH_REPEATED",
+    "FILE_PATH_FORM",
+    "FILE_SHA256_FORMAT",
+    "RESOURCES_COUNT",
+    "SOURCE_VERSION_FORMAT",
+    "METADATA_DEPTH",
+    "METADATA_KEY_COUNT",
+    "METADATA_KEY_FORMAT",
+    "METADATA_SIZE",
+    "METADATA_NUMBER_NOT_FINITE",
+    "METADATA_INTEGER_RANGE",
+    "TITLE_LENGTH",
+    "SOURCE_URL_LENGTH",
+    "UNSTORABLE_CHARACTER",
+    "SOURCE_VERSION_KIND",
+]
+# An INVALID_ARGUMENT's rule and its message, which names the field and never a value (§12).
+_RULES: dict[Rule, str] = {
+    "DOCUMENT_ID_FORMAT": "{} is not 1 to 256 characters of [A-Za-z0-9-_.~:].",
+    "DOCUMENT_ID_REPEATED": "{} is declared by an earlier item of this request.",
+    "MAIN_FILE_COUNT": "{} does not have exactly one file whose role is main.",
+    "FILE_ROLE": "{} is neither main nor attachment.",
+    "FILE_PATH_REPEATED": "{} repeats the path of an earlier file.",
+    "FILE_PATH_FORM": "{} starts with /, or has an empty or .. segment.",
+    "FILE_SHA256_FORMAT": "{} is not 64 hexadecimal characters.",
+    "RESOURCES_COUNT": "{} does not hold exactly one non-empty key.",
+    "SOURCE_VERSION_FORMAT": "{} is neither an integer of at most 18 digits nor an RFC 3339"
+    " date-time with an offset.",
+    "METADATA_DEPTH": f"{{}} is deeper than {MAX_METADATA_DEPTH} levels of arrays and objects.",
+    "METADATA_KEY_COUNT": "{} has more than 50 top-level keys.",
+    "METADATA_KEY_FORMAT": "A top-level key of {} is not 1 to 64 characters of [A-Za-z0-9_.-].",
+    "METADATA_SIZE": "{} is larger than 8192 bytes as stored.",
+    "METADATA_NUMBER_NOT_FINITE": "{} holds a number that is not finite.",
+    "METADATA_INTEGER_RANGE": "{} holds an integer outside the signed 64-bit range.",
+    "TITLE_LENGTH": f"{{}} is longer than {MAX_TITLE} characters.",
+    "SOURCE_URL_LENGTH": f"{{}} is longer than {MAX_SOURCE_URL} characters.",
+    "UNSTORABLE_CHARACTER": "{} holds U+0000 or a lone surrogate.",
+    "SOURCE_VERSION_KIND": "{} is not of the kind, integer or date-time, of the document's latest"
+    " Source Revision.",
+}
+
+
+@dataclass(frozen=True)
+class Violation:
+    """The INVALID_ARGUMENT rule an item breaks first (§6.1, §12): `field` is its dotted path in
+    the item, made of field names, positions and a top-level metadata key of its own format."""
+
+    field: str
+    rule: Rule
 
 
 class SourceSettings(BaseModel, frozen=True, extra="forbid"):
@@ -136,6 +190,12 @@ class DeclaredItem(BaseModel):
     )
     files: list[DeclaredFile]
 
+    @cached_property
+    def metadata_violation(self) -> "Violation | None":
+        """The first rule of §11 `metadata` breaks, an unstorable string or key last; asked once
+        per item, by the digest, faults() and the item rule alike."""
+        return _invalid_metadata(self.metadata)
+
     def faults(self) -> list[str]:
         """The fields that reject the item with INVALID_ARGUMENT and that its record leaves out
         (§6.1 rule 1, #455): a string or key holding U+0000 or a lone surrogate, which text and
@@ -143,7 +203,7 @@ class DeclaredItem(BaseModel):
         hold more). Asked once per item."""
         fields = self.model_dump(exclude={"metadata"})  # their shape is the model's, not deep
         faults = [name for name, value in fields.items() if not storable(value)]
-        return faults if _valid_metadata(self.metadata) else [*faults, "metadata"]
+        return faults if self.metadata_violation is None else [*faults, "metadata"]
 
 
 def storable(value: Any) -> bool:
@@ -180,10 +240,13 @@ class _Outcome:
     request_id: str | None = None
     source_revision_id: str | None = None
     free: bool = False  # its intake token is returned (§6.4, #98)
+    violation: Violation | None = None
 
     @classmethod
-    def rejected(cls, reason: str) -> "_Outcome":
-        return cls("rejected", reason)
+    def rejected(cls, why: str | Violation) -> "_Outcome":
+        if isinstance(why, Violation):
+            return cls("rejected", "INVALID_ARGUMENT", violation=why)
+        return cls("rejected", why)
 
 
 class _Again(Exception):
@@ -200,7 +263,7 @@ def _hashed(item: DeclaredItem) -> dict[str, Any]:
     """The item as its digest reads it. Metadata past the ruled depth is never walked in full,
     so it is one placeholder: such a body was never valid, and how deep the request parser
     goes depends on the process's stack."""
-    deeper = _deeper(item.metadata, MAX_METADATA_DEPTH)
+    deeper = (broken := item.metadata_violation) is not None and broken.rule == "METADATA_DEPTH"
     return item.model_dump(exclude={"metadata"}) | {
         "metadata": "#455 too deep" if deeper else item.metadata
     }
@@ -606,7 +669,13 @@ def _at(at: datetime) -> str:
 def _error(outcome: _Outcome) -> dict | None:
     if outcome.reason is None:
         return None
-    return {"reason": outcome.reason, "message": _MESSAGES[outcome.reason]}
+    if (broken := outcome.violation) is None:
+        return {"reason": outcome.reason, "message": _MESSAGES[outcome.reason]}
+    return {
+        "reason": outcome.reason,
+        "message": _RULES[broken.rule].format(broken.field),
+        "metadata": {"field": broken.field, "rule": broken.rule},
+    }
 
 
 def _version(value: str) -> int | datetime | None:
@@ -622,22 +691,98 @@ def _version(value: str) -> int | datetime | None:
     return at if at.tzinfo else None
 
 
-def _structure(item: DeclaredItem, max_file_size: int) -> str | None:
-    """§6.1 rule 1."""
-    paths = [f.path for f in item.files]
-    if (
-        not _DOCUMENT_ID.fullmatch(item.document_id)
-        or [f.role for f in item.files].count("main") != 1
-        or any(f.role not in ("main", "attachment") for f in item.files)
-        or len(set(paths)) != len(paths)
-        or any(p.startswith("/") or ".." in p.split("/") or "" in p.split("/") for p in paths)
-        or any(not _SHA256.fullmatch(f.sha256) for f in item.files)
-        or (item.resources is not None and (len(item.resources) != 1 or not item.resources[0]))
-        or (item.source_version is not None and _version(item.source_version) is None)
-        or len(item.title or "") > MAX_TITLE
-        or len(item.source_url or "") > MAX_SOURCE_URL
+def _invalid(item: DeclaredItem, repeated: bool) -> Violation | None:
+    """§6.1 rule 1's first INVALID_ARGUMENT clause the item breaks, in the specification's order;
+    of several files the lowest index, of a repeated path the later file. It breaks one whenever
+    faults() names a field."""
+    files = item.files
+    first = {}  # each path's first index
+    for i, f in enumerate(files):
+        first.setdefault(f.path, i)
+
+    def bad_file(
+        name: str, rule: Rule, broken: Callable[[int, DeclaredFile], bool]
+    ) -> Violation | None:
+        i = next((i for i, f in enumerate(files) if broken(i, f)), None)
+        return None if i is None else Violation(f"files.{i}.{name}", rule)
+
+    if not _DOCUMENT_ID.fullmatch(item.document_id):
+        return Violation("document_id", "DOCUMENT_ID_FORMAT")
+    if repeated:
+        return Violation("document_id", "DOCUMENT_ID_REPEATED")
+    if [f.role for f in files].count("main") != 1:
+        return Violation("files", "MAIN_FILE_COUNT")
+    if violation := (
+        bad_file("role", "FILE_ROLE", lambda i, f: f.role not in ("main", "attachment"))
+        or bad_file("path", "FILE_PATH_REPEATED", lambda i, f: first[f.path] != i)
+        or bad_file("path", "FILE_PATH_FORM", lambda i, f: _odd_path(f.path))
+        or bad_file("sha256", "FILE_SHA256_FORMAT", lambda i, f: not _SHA256.fullmatch(f.sha256))
     ):
-        return "INVALID_ARGUMENT"
+        return violation
+    if item.resources is not None and (len(item.resources) != 1 or not item.resources[0]):
+        return Violation("resources", "RESOURCES_COUNT")
+    if item.source_version is not None and _version(item.source_version) is None:
+        return Violation("source_version", "SOURCE_VERSION_FORMAT")
+    if (violation := item.metadata_violation) and violation.rule != "UNSTORABLE_CHARACTER":
+        return violation
+    if len(item.title or "") > MAX_TITLE:
+        return Violation("title", "TITLE_LENGTH")
+    if len(item.source_url or "") > MAX_SOURCE_URL:
+        return Violation("source_url", "SOURCE_URL_LENGTH")
+    # Every string faults() looks at, in its order, then metadata's.
+    strings = [
+        ("document_id", item.document_id),
+        ("source_version", item.source_version),
+        ("title", item.title),
+        ("source_url", item.source_url),
+        *((f"resources.{i}", key) for i, key in enumerate(item.resources or [])),
+        ("uploaded_by", item.uploaded_by),
+        *(
+            (f"files.{i}.{name}", getattr(f, name))
+            for i, f in enumerate(files)
+            for name in ("path", "role", "sha256", "media_type")
+        ),
+    ]
+    for name, value in strings:
+        if not storable(value):
+            return Violation(name, "UNSTORABLE_CHARACTER")
+    return item.metadata_violation
+
+
+def _odd_path(path: str) -> bool:
+    segments = path.split("/")
+    return path.startswith("/") or ".." in segments or "" in segments
+
+
+def _invalid_metadata(metadata: dict[str, Any] | None) -> Violation | None:
+    """§11's metadata rules, safe on any parsed value, in §6.1 rule 1's order: depth first, as
+    the digest reads past it no further (§5.1); the key count and the key format; size before
+    the walks over the values, so they see at most 8 levels and 8 KB; then, of the top-level
+    keys, the first in code point order, as the digest sorts them, a number not finite, an
+    integer out of range and, last, an unstorable string or key."""
+    if metadata is None:
+        return None
+    if _deeper(metadata, MAX_METADATA_DEPTH):
+        return Violation("metadata", "METADATA_DEPTH")
+    if len(metadata) > 50:
+        return Violation("metadata", "METADATA_KEY_COUNT")
+    if not all(_METADATA_KEY.fullmatch(k) for k in metadata):
+        return Violation("metadata", "METADATA_KEY_FORMAT")
+    if _left(metadata, 8192, MAX_METADATA_DEPTH) < 0:
+        return Violation("metadata", "METADATA_SIZE")
+    checks: list[tuple[Rule, Callable[[Any], bool]]] = [
+        ("METADATA_NUMBER_NOT_FINITE", _finite),
+        ("METADATA_INTEGER_RANGE", _within_64_bits),
+        ("UNSTORABLE_CHARACTER", storable),
+    ]
+    for rule, holds in checks:
+        if key := next((k for k in sorted(metadata) if not holds(metadata[k])), None):
+            return Violation(f"metadata.{key}", rule)
+    return None
+
+
+def _structure(item: DeclaredItem, max_file_size: int) -> str | None:
+    """§6.1 rule 1 after its INVALID_ARGUMENT clauses."""
     if len(item.files) > MAX_FILES:
         return "TOO_MANY_FILES"
     # json.dumps' default separators count more than a compact encoding: the safe side.
@@ -648,25 +793,18 @@ def _structure(item: DeclaredItem, max_file_size: int) -> str | None:
     return None
 
 
-def _valid_metadata(metadata: dict[str, Any] | None) -> bool:
-    """§11, safe on any parsed value: depth and size first, in one walk that stops past the
-    ruled depth or past 8 KB, so the last walk sees at most 8 levels and 8 KB."""
-    if metadata is None:
-        return True
-    return (
-        len(metadata) <= 50
-        and all(_METADATA_KEY.fullmatch(k) for k in metadata)
-        and _left(metadata, 8192, MAX_METADATA_DEPTH) >= 0
-        and storable(metadata)
-        and _within_64_bits(metadata)
-    )
-
-
 def _within_64_bits(value: Any) -> bool:
     if isinstance(value, dict | list):
         members = value.values() if isinstance(value, dict) else value
         return all(_within_64_bits(m) for m in members)
     return not isinstance(value, int) or MIN_METADATA_INT <= value <= MAX_METADATA_INT
+
+
+def _finite(value: Any) -> bool:
+    if isinstance(value, dict | list):
+        members = value.values() if isinstance(value, dict) else value
+        return all(_finite(m) for m in members)
+    return not isinstance(value, float) or math.isfinite(value)
 
 
 def _left(value: Any, budget: int, levels: int) -> int:
@@ -703,7 +841,7 @@ def _content(files: list[dict]) -> set[tuple[str, str]]:
     return {(f["path"], f["sha256"]) for f in files}
 
 
-def _order(item: dict[str, Any], latest: dict | None, ordering: str) -> str | None:
+def _order(item: dict[str, Any], latest: dict | None, ordering: str) -> str | Violation | None:
     """§6.3 against the latest Source Revision: a rejection reason, "same" or "newer" (a higher
     source_version) for §6.4, or None when the item makes a new Source Revision."""
     if latest is None:
@@ -713,7 +851,7 @@ def _order(item: dict[str, Any], latest: dict | None, ordering: str) -> str | No
         return "same" if same else None
     new, old = _version(item["source_version"]), _version(latest["source_version"])
     if type(new) is not type(old):
-        return "INVALID_ARGUMENT"  # one kind of source_version per Source
+        return Violation("source_version", "SOURCE_VERSION_KIND")  # one kind per document
     assert new is not None and old is not None
     if new < old:  # type: ignore[operator]
         return "STALE_SOURCE_VERSION"
@@ -819,6 +957,12 @@ async def declare(
         raise Refused(400, "INVALID_ARGUMENT", "TOO_MANY_ITEMS", f"At most {MAX_ITEMS} items.")
     digest = body_sha256(items)
     faults = [i.faults() for i in items]
+    first: dict[str, int] = {}  # each document_id's first index: one item per document
+    for index, item in enumerate(items):
+        first.setdefault(item.document_id, index)
+    # Decided once, before any lock or retry; the record leaves out only a refused item's fields.
+    invalid = [_invalid(item, first[item.document_id] != k) for k, item in enumerate(items)]
+    assert all(bad or not fault for bad, fault in zip(invalid, faults, strict=True))
     settings = intake.sources.get(caller.source_id, SourceSettings())
     while True:
         try:
@@ -830,6 +974,7 @@ async def declare(
                 caller,
                 items,
                 faults,
+                invalid,
                 idempotency_key,
                 digest,
                 base_url,
@@ -853,6 +998,7 @@ async def _declare_once(
     caller: Caller,
     items: list[DeclaredItem],
     faults: list[list[str]],
+    invalid: list[Violation | None],
     key: str | None,
     digest: str,
     base_url: str,
@@ -886,7 +1032,6 @@ async def _declare_once(
                 retry_after=max(1, math.ceil(wait_s)),
             )
         expires_at = await _insert_batch(conn, caller, batch_id)
-        seen: set[str] = set()
         rows: list[tuple[dict, str | None, _Outcome, dict | None, dict]] = []
         # Locks follow document_id order, so concurrent declarations cannot deadlock.
         for index in sorted(range(len(items)), key=lambda k: items[k].document_id):
@@ -900,14 +1045,9 @@ async def _declare_once(
                 "document_id": stored.get("document_id", ""),
             }
             uid, placement = None, None
-            # One item per document in a declaration.
-            duplicate = item.document_id in seen
-            reason = (
-                "INVALID_ARGUMENT"
-                if duplicate or faults[index]
-                else _structure(item, intake.max_file_size)
+            reason: str | Violation | None = invalid[index] or _structure(
+                item, intake.max_file_size
             )
-            seen.add(item.document_id)
             adopted = None
             if not reason:
                 adopted = await adoption.current(conn, _main(stored)["media_type"])
@@ -936,7 +1076,7 @@ async def _declare_once(
                 assert adopted
                 latest = document.latest if document else None
                 order = _order(stored, latest, settings.ordering)
-                if order in ("same", "newer"):
+                if not isinstance(order, Violation) and order in ("same", "newer"):
                     assert document
                     outcome = await _same_content(
                         conn, caller, document, stored, batch_id, adopted, order
@@ -1112,7 +1252,7 @@ async def _finalize_item(
         return _Outcome.rejected("UNSUPPORTED_FORMAT")
     document = found[0] if found else None
     order = _order(item, document.latest if document else None, settings.ordering)
-    if order in ("same", "newer"):
+    if not isinstance(order, Violation) and order in ("same", "newer"):
         assert document
         return await _same_content(conn, caller, document, item, batch_id, adopted, order)
     if order:
