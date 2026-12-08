@@ -158,13 +158,13 @@ async def test_a_stop_is_counted_once_logged_and_gauged_and_leaves_the_failing_c
     now = datetime.now(UTC) + LATER
     [late] = await take(conn, now)  # its offer ends in silence
     before = stops()
+    caplog.set_level(logging.INFO, "kp_admission.handoff")
+    seen = len(caplog.records)  # what ran before may have left the root logger at INFO (test_cli)
     now, _ = await failed_rounds(conn, now, 4, five)
     await exported(conn, now)
     failing = gauge("kp_handoff_records_failing"), gauge("kp_handoff_records_stopped")
-    caplog.set_level(logging.INFO, "kp_admission.handoff")
-    seen = len(caplog.records)  # what ran before may have left the root logger at INFO (test_cli)
     now, _ = await failed_rounds(conn, now, 1, five)
-    stopping = [r.correlation for r in caplog.records[seen:] if r.name == "kp_admission.handoff"]
+    logged = [r.correlation for r in caplog.records[seen:] if r.name == "kp_admission.handoff"]
     await exported(conn, now)
     stopped = gauge("kp_handoff_records_failing"), gauge("kp_handoff_records_stopped")
     counted = stops()
@@ -174,5 +174,6 @@ async def test_a_stop_is_counted_once_logged_and_gauged_and_leaves_the_failing_c
     assert failing == (1, 0)  # five in a row: the silent offer and four failed reports
     assert stopped == (0, 1)
     assert (counted, stops()) == (before + 1, before + 1)
-    [line] = [c for c in stopping if c["operation"] == "report"]
-    assert line["items"][0]["stopped"] is True
+    *earlier, stopping = [c["items"][0] for c in logged if c["operation"] == "report"]
+    assert len(earlier) == 4 and not any("stopped" in item for item in earlier), earlier
+    assert stopping["stopped"] is True

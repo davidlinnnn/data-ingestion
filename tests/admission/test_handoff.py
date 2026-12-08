@@ -528,7 +528,8 @@ async def test_failed_doubles_the_interval_to_the_cap(conn):
         assert await take(conn, t + seconds(interval - 1)) == []
         t += seconds(interval)
     for _ in range(2):  # the eighth and ninth failures in a row: silent offers
-        await take(conn, t)
+        [offer] = await take(conn, t)
+        assert offer.document_uid == uid
         t += WAIT
         assert await take(conn, t + seconds(3600 - 1)) == []
         t += seconds(3600)
@@ -850,6 +851,22 @@ async def test_a_write_reported_failed_max_times_is_offered_no_more_until_a_new_
     assert summary.stopped == 0
     assert await report(conn, later + LATER, offer.token, "failed") == TAKEN
     assert await take(conn, later + 10 * LATER) == []  # and stopped again at the eighth
+
+
+async def test_a_stopped_record_is_owed_again_in_the_summary_once_a_reset_is_declared(conn):
+    """A Reset moves a stopped record off its anchor at once: before any walk or take rewrites
+    the record under the new generation, the summary counts it owed and pending, not stopped."""
+    uid, srv = await document(conn)
+    await accept(conn, uid, srv)
+    one = RETRIEVAL.model_copy(update={"max_failed_reports": 1})
+    now, _ = await failed_rounds(conn, datetime.now(UTC), 1, one)
+    before = await handoff_declare.summary(conn, RETRIEVAL, now)
+    await handoff_declare.reset(conn, "retrieval", 1, now)
+
+    after = await handoff_declare.summary(conn, RETRIEVAL, now)
+    owed = sum(after.owed.model_dump().values())
+    assert (before.stopped, sum(before.owed.model_dump().values())) == (1, 0)
+    assert (after.stopped, owed, after.reset_pending) == (0, 1, 1)
 
 
 async def test_silence_neither_counts_toward_the_stop_nor_restarts_it(conn):

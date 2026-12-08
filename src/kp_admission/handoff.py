@@ -28,6 +28,9 @@ Metrics, counted after the call's commit:
   the due time. A raise or a redo that stores one counts none: it runs in its caller's
   transaction, which may roll back; an offer of the current generation it leaves is counted by
   the next handoff call.
+- `kp_handoff_stops_total` (count) by `projection`: each `failed` report that stops a record
+  (§7.4 Reports, #479), once; a series is created at 0 for each registered projection when the
+  api starts, so the first stop shows as an increase.
 """
 
 import base64

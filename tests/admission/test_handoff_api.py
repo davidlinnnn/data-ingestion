@@ -7,13 +7,13 @@ from datetime import UTC, datetime
 
 import httpx
 import pytest
-from prometheus_client import REGISTRY
+from prometheus_client import REGISTRY, generate_latest
 from psycopg_pool import AsyncConnectionPool
 
 from kp_admission import handoff_declare
 from kp_admission.api import app
 from tests.admission.authz_fake import FakeAuthorizer
-from tests.admission.support import INTAKE, PIPELINES
+from tests.admission.support import CANONICAL, INTAKE, PIPELINES, RETRIEVAL
 from tests.admission.test_handoff import accept, document, removals_owed
 from tests.admission.test_status import digest
 
@@ -296,3 +296,16 @@ async def test_the_handoff_answers_503_while_a_declared_restore_is_not_applied(a
     assert {(r.status_code, r.json()["error"]["status"]) for r in pending} == {(503, "UNAVAILABLE")}
     assert forbidden.status_code == 403
     assert (applied.status_code, applied.json()) == (200, {"offers": []})  # its 300 s pause
+
+
+def test_an_api_exports_each_projections_stops_at_0_before_any_stop(dsn):
+    """#479: kp_handoff_stops_total{projection} exists from the api's start, so the first stop
+    after a restart is an increase from 0 that an alert's increase() sees; canonical processing
+    is not a projection and has none."""
+    first = RETRIEVAL.model_copy(update={"pipeline_id": "kp-first", "track": "first-stop"})
+    pool = AsyncConnectionPool(dsn, open=False)
+    app(FakeAuthorizer(), {}, {}, pool, INTAKE, pipelines={"a": first, "b": CANONICAL})
+
+    exported = generate_latest(REGISTRY).decode()
+    assert 'kp_handoff_stops_total{projection="first-stop"} 0.0' in exported
+    assert 'kp_handoff_stops_total{projection="canonical"}' not in exported

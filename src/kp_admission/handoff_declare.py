@@ -24,7 +24,8 @@ once the walks have run (so the timestamp marks a finished run), and exported by
 (kp_admission.gauges): `kp_handoff_owed` (by `projection` and `kind`: removal, update, redo,
 bulk), `kp_handoff_oldest_owed_seconds`, `kp_handoff_seconds_since_pull`,
 `kp_handoff_records_failing` (five failures or more in a row, an offer silent past its due time
-counted), `kp_handoff_offers_over_24h`, `kp_handoff_raising`, `kp_handoff_reset_pending`,
+counted, a stopped record left out), `kp_handoff_records_stopped` (#479),
+`kp_handoff_offers_over_24h`, `kp_handoff_raising`, `kp_handoff_reset_pending`,
 `kp_handoff_redo_pending`, and `kp_handoff_declaration_applied` (by `projection` and `kind`:
 reset, redo, restore, retire)."""
 
