@@ -9,7 +9,18 @@ from prometheus_client import REGISTRY
 
 from kp_admission import gauges, handoff_declare
 from kp_admission.errors import Refused
-from tests.admission.test_handoff import accept, document, report, seconds, take
+from tests.admission.support import RETRIEVAL
+from tests.admission.test_handoff import (
+    LATER,
+    WRITE,
+    accept,
+    confirm,
+    document,
+    failed_rounds,
+    report,
+    seconds,
+    take,
+)
 
 pytestmark = pytest.mark.docker
 
@@ -18,6 +29,7 @@ GAUGES = {
     "kp_handoff_oldest_owed_seconds": ("projection",),
     "kp_handoff_seconds_since_pull": ("projection",),
     "kp_handoff_records_failing": ("projection",),
+    "kp_handoff_records_stopped": ("projection",),
     "kp_handoff_offers_over_24h": ("projection",),
     "kp_handoff_raising": ("projection",),
     "kp_handoff_reset_pending": ("projection",),
@@ -30,6 +42,7 @@ COUNTERS = {
     "kp_handoff_reports": ("projection", "outcome", "result"),
     "kp_handoff_offers_expired": ("projection",),
     "kp_handoff_takes": ("projection", "removals_only"),
+    "kp_handoff_stops": ("projection",),
 }
 
 
@@ -129,3 +142,36 @@ async def test_a_declaration_logs_its_kind_number_applied_and_records(conn, capl
         restore | {"number": 0, "applied": False, "records": 0, "reason": "DECLARATION_STALE"},
     ]
     assert [r.levelname for r in caplog.records] == ["INFO", "INFO", "WARNING", "INFO", "WARNING"]
+
+
+def stops() -> float:
+    return REGISTRY.get_sample_value("kp_handoff_stops_total", {"projection": "retrieval"}) or 0.0
+
+
+async def test_a_stop_is_counted_once_logged_and_gauged_and_leaves_the_failing_count(conn, caplog):
+    """#479: kp_handoff_stops_total counts the report that stops a record, not a late token's
+    `failed` past the limit; kp_handoff_records_stopped counts the stopped records, which
+    kp_handoff_records_failing leaves out; the stopping item's log entry says `stopped`."""
+    five = RETRIEVAL.model_copy(update={"max_failed_reports": 5})
+    uid, srv = await document(conn)
+    await accept(conn, uid, srv)
+    now = datetime.now(UTC) + LATER
+    [late] = await take(conn, now)  # its offer ends in silence
+    before = stops()
+    now, _ = await failed_rounds(conn, now, 4, five)
+    await exported(conn, now)
+    failing = gauge("kp_handoff_records_failing"), gauge("kp_handoff_records_stopped")
+    caplog.set_level(logging.INFO, "kp_admission.handoff")
+    now, _ = await failed_rounds(conn, now, 1, five)
+    stopping = [r.correlation for r in caplog.records if r.name == "kp_admission.handoff"]
+    await exported(conn, now)
+    stopped = gauge("kp_handoff_records_failing"), gauge("kp_handoff_records_stopped")
+    counted = stops()
+    assert await confirm(conn, now, late.token) == [WRITE]
+    await report(conn, now, late.token, "failed", five)  # the sixth: past the limit
+
+    assert failing == (1, 0)  # five in a row: the silent offer and four failed reports
+    assert stopped == (0, 1)
+    assert (counted, stops()) == (before + 1, before + 1)
+    [line] = [c for c in stopping if c["operation"] == "report"]
+    assert line["items"][0]["stopped"] is True

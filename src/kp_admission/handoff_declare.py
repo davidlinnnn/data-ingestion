@@ -224,7 +224,7 @@ SELECT
     count(*) FILTER (WHERE since IS NOT NULL AND owed_kind = 'redo') AS redo,
     count(*) FILTER (WHERE since IS NOT NULL AND owed_kind = 'bulk') AS bulk,
     coalesce(extract(epoch FROM %(now)s - min(since)), 0) AS oldest_owed_seconds,
-    count(*) FILTER (WHERE NOT stale AND failures
+    count(*) FILTER (WHERE NOT stale AND NOT stopped AND failures
         + (offer_state IS NOT NULL AND offer_due <= %(now)s)::int >= 5) AS records_failing,
     count(*) FILTER (WHERE NOT stale AND offer_state IS NOT NULL AND offer_due > %(now)s
         AND offered_at < %(now)s - interval '24 hours') AS offers_over_24h,
@@ -555,6 +555,7 @@ async def _gauges(conn: AsyncConnection, now: datetime) -> dict[str, dict[Any, f
         for name in ("oldest_owed_seconds", "records_failing", "offers_over_24h", "raising",
                      "reset_pending", "redo_pending"):  # fmt: skip
             values[f"kp_handoff_{name}"][projection] = float(measured[name])
+        values["kp_handoff_records_stopped"][projection] = float(measured["stopped"])
         if since is not None:  # none for a projection a profile names and nothing raised yet
             values["kp_handoff_seconds_since_pull"][projection] = float(since)
     return values

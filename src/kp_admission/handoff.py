@@ -59,6 +59,10 @@ reports_received = Counter(
     "kp_handoff_reports", "handoff reports", ["projection", "outcome", "result"]
 )
 takes_made = Counter("kp_handoff_takes", "handoff take calls", ["projection", "removals_only"])
+stops_made = Counter(
+    "kp_handoff_stops", "records stopped by their max_failed_reports-th failed report (#479)",
+    ["projection"],
+)  # fmt: skip
 offers_expired = Counter(
     "kp_handoff_offers_expired", "handoff offers silent past their due time", ["projection"]
 )
@@ -640,7 +644,7 @@ async def take(
         projection,
         "take",
         [
-            (o.document_uid, o.resource_id, r["seq"], o.action, o.kind, "offered", None)
+            (o.document_uid, o.resource_id, r["seq"], o.action, o.kind, "offered", None, None)
             for o, r in zip(offers, offered, strict=True)
         ],
         removals_only=removals_only,
@@ -793,6 +797,7 @@ async def report(
     results: list[Result] = []
     recompute: set[str] = set()
     logged = []
+    stops = 0
     async with conn.transaction():
         current, records, before, expired = await _lock(conn, projection, tokens, now)
         # shortcut: ordered while the database's clock does not step back between two
@@ -804,19 +809,22 @@ async def report(
             was_stopped = r is not None and stopped(r)
             result = _report(r, t, item, current, now, acknowledged_at, most)
             results.append(result)
+            stops_now = r is not None and stopped(r) and not was_stopped
+            stops += stops_now
             # An ignored `done` is also a resend whose first answer was lost (§7.4); a stop
             # makes its row final, which may settle a request (§5.5, #479).
             if r is not None and (
-                (item.outcome != "failed" and result.result != "refused")
-                or (stopped(r) and not was_stopped)
+                (item.outcome != "failed" and result.result != "refused") or stops_now
             ):
                 recompute.add(r["document_uid"])
             reason = result.reason or (item.error.reason if item.error else None)
-            logged.append(_item(r, t, result.result, reason))
+            logged.append(_item(r, t, result.result, reason, stops_now))
         await _save_changed(conn, records, before, now)
     _count_expired(projection, expired)
     for item, result in zip(items, results, strict=True):
         reports_received.labels(projection, item.outcome, result.result).inc()
+    if stops:
+        stops_made.labels(projection).inc(stops)
     _log(projection, "report", logged)
     return results, sorted(recompute)
 
@@ -881,23 +889,25 @@ def _count_failed(r: Record, most: int, at: datetime) -> None:
         r["stopped_at"] = at
 
 
+_Item = tuple[str | None, str | None, int, str, str | None, str, str | None, bool | None]
+
+
 def _item(
-    r: Record | None, t: _Token, outcome: str, reason: str | None
-) -> tuple[str | None, str | None, int, str, str | None, str, str | None]:
+    r: Record | None, t: _Token, outcome: str, reason: str | None, stops: bool = False
+) -> _Item:
+    stopped_ = stops or None  # logged only on the report that stops the record
     if r is None:
-        return (None, None, t.seq, t.action, None, outcome, reason)
-    return (r["document_uid"], r["resource_id"], t.seq, t.action, r["kind"], outcome, reason)
+        return (None, None, t.seq, t.action, None, outcome, reason, stopped_)
+    return (r["document_uid"], r["resource_id"], t.seq, t.action, r["kind"], outcome, reason,
+            stopped_)  # fmt: skip
 
 
-def _log(
-    projection: str,
-    operation: str,
-    items: list[tuple[str | None, str | None, int, str, str | None, str, str | None]],
-    **call: Any,
-) -> None:
+def _log(projection: str, operation: str, items: list[_Item], **call: Any) -> None:
     """One line per call: its counts and `call` (a take's `removals_only`), and per item its ids,
-    `seq`, action, kind and answer or result; never a token or an error's message."""
-    fields = ("document_uid", "resource_id", "seq", "action", "kind", "result", "reason")
+    `seq`, action, kind and answer or result, and `stopped` on the item whose report stopped its
+    record (#479); never a token or an error's message."""
+    fields = ("document_uid", "resource_id", "seq", "action", "kind", "result", "reason",
+              "stopped")  # fmt: skip
     listed = [{k: v for k, v in zip(fields, i, strict=True) if v is not None} for i in items]
     counts = Counts(i[5] for i in items)
     log.info(
