@@ -99,7 +99,10 @@ RETRY_AFTER_S = 1
 _request: ContextVar[dict[str, str]] = ContextVar("request")
 _QUERY_NAME = re.compile(r"[A-Za-z0-9_]{1,64}")  # a client's parameter name a message may repeat
 # W3C Trace Context §3.2: version 00 has exactly these fields; a later one may append more (§3.2.4).
-_FILE_PATH = re.compile(r"^(/v1/batches/[^/]+/items/[^/]+/files/).+")
+_FILE_PATH = re.compile(  # an upload's file path; a Source may send one as a reference (#472)
+    r"^(/v1/batches/[^/]+/items/[^/]+/files/|/v1/documents/.+?/canonical/artifacts/"
+    r"|/v1/canonical/[^/]+/(?:revisions/[^/]+/)?artifacts/).+"
+)
 _TRACEPARENT = re.compile(
     r"(?!ff)([0-9a-f]{2})-(?!0{32})([0-9a-f]{32})-(?!0{16})[0-9a-f]{16}-[0-9a-f]{2}(-.*)?"
 )
@@ -424,7 +427,8 @@ def trace_id() -> str:
 class RequestLog(logging.Filter):
     """Adds the trace_id of the request being served, and its x_request_id and pep when known, to
     each record logged while it is served, as the `correlation` extra JsonFormatter writes; and
-    leaves the file path out of an upload's access line."""
+    leaves the file path out of an upload's access line, and the reference out of a Source-facing
+    artifact read's."""
 
     def filter(self, record: logging.LogRecord) -> bool:
         record.__dict__["correlation"] = _request.get({}) | getattr(record, "correlation", {})

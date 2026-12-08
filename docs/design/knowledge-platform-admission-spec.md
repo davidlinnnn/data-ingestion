@@ -1202,11 +1202,12 @@ are not under `/v1/documents/`. An offer carries `document_uid` and no
     one that does not: a Source may delete a Resource once each of its
     Documents has a deletion recorded (authorization guide §4.7), and from then
     on those Documents read as `404 DOCUMENT_NOT_FOUND`, not `410`.
-  - The subject marks the call point only while allow-all decides. The
-    authorization model (`authz.zed`, model-1) gives a Source no `read`: a
-    Resource's readers are users and clients. So the release that replaces
-    allow-all changes the subject to the user the calling application passes
-    (above), or every read is denied.
+  - The authorization model (`authz.zed`, model-1) gives a Source no `read`:
+    a Resource's readers are users and clients. So a provider that evaluates
+    model-1 denies this check, and every read would be `404`. What the release
+    that replaces allow-all asks instead is owed: the 2026-12-08 ruling says
+    only that each calling application then passes its user's identity, and
+    how is that release's decision.
 - **The current revision.** The four routes without `canonical_revision_id`
   read the Document's current Canonical Revision (§3), the one §5.6's
   `canonical.canonical_revision_id` names. Once a deletion is recorded they are

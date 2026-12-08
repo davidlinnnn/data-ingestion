@@ -141,6 +141,10 @@ async def test_an_accepted_document_reads_through_all_six_routes_as_the_read_rou
     uid, crv = await accepted(api, store, conn, A1, [KEPT])
     async with api() as hr:
         read = {name: await hr.get(path) for name, path in routes(uid, crv, KEPT[0]).items()}
+        encoded = routes(uid, crv, KEPT[0].replace("/", "%2F"))  # as the SDK sends one (#127)
+        one_segment = [
+            (await hr.get(encoded[name])).content for name in encoded if "artifact" in name
+        ]
     async with api(PEP) as pep:
         content = await pep.get(f"/read/v1/documents/{uid}/revisions/{crv}")
         artifact = await pep.get(f"/read/v1/documents/{uid}/revisions/{crv}/artifacts/{KEPT[0]}")
@@ -156,6 +160,7 @@ async def test_an_accepted_document_reads_through_all_six_routes_as_the_read_rou
         nosniff = "nosniff" if "artifact" in name else None
         assert answer.headers.get("x-content-type-options") == nosniff, name
     assert read["artifact"].content == KEPT[3]  # the control: the image itself
+    assert one_segment == [KEPT[3]] * 3
     assert read["artifact"].headers["content-type"] == "image/png"
 
 

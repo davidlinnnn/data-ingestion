@@ -4,7 +4,7 @@ Starts PostgreSQL 17 with Testcontainers, serves the platform API in process
 (tests/admission/guide_examples.py) and walks one Document through its life: declared, uploaded,
 finalized; canonical processing reports and succeeds; `retrieval` serves it, `llm-wiki` takes
 it, fails and then serves it; a new version is rejected; a second Document stalls before its
-first report; the first is deleted, passes its cleanup target, and is judged. Prints every
+first report, and its content is not ready to read; the first is deleted, passes its cleanup target, and is judged. Prints every
 response and writes them to responses.json next to this file, ids, times and trace ids replaced
 by stable placeholders so a rerun changes nothing.
 

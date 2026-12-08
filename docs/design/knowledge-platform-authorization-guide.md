@@ -52,7 +52,7 @@
 - 搜尋：serving gateway 取得這個使用者可讀的 Resource 清單，交給讀取端；讀取端只在這份清單的範圍內搜尋、排名、計數。讀取端的這項義務不會消失，只是從自己問 authz API，變成照 serving gateway 給的清單過濾。
 - 讀取端只接受來自 serving gateway 服務身分的清單。其他呼叫方給的清單不能當成授權依據；沒有清單的請求不給內容。
 - serving gateway 建好之前，本文的做法不變：各讀取端自己驗證使用者、自己問 authz API，也不接受呼叫方傳入的 Resource 清單。authz API 的路由不因這個方向而改變。
-- **pilot 現況（使用者 2026-12-08，#76）：** 沒有 serving gateway。Source 讀自己文件的 Canonical 內容與圖，走 `/v1/` 之下的路由（[admission 規格](knowledge-platform-admission-spec.md) §5.9，#472），這組路由自己是 PEP：credential 要帶 `read`，平台確認文件屬於這個 Source 之後，以這個 Source（不是使用者）為主體，對文件的 Resource 問 `read`，`deny` 回和文件不存在相同的 `404`，無法判定回 `503`。每次判定記一行 log（`decision_id`、結果、`deny` 的 `reason`），不計入判定次數的 metrics。Source 以外的應用拿它要讀的那個 Source 的 credential。授權模型（`authz.zed`）沒有給 Source `read`，讀者只有使用者與 client：Source 當主體只在全放行的期間成立，換上真正的授權來源時，主體要一起換成應用帶來的使用者，否則每次讀取都被拒。
+- **pilot 現況（使用者 2026-12-08，#76）：** 沒有 serving gateway。Source 讀自己文件的 Canonical 內容與圖，走 `/v1/` 之下的路由（[admission 規格](knowledge-platform-admission-spec.md) §5.9，#472），這組路由自己是 PEP：credential 要帶 `read`，平台確認文件屬於這個 Source 之後，以這個 Source（不是使用者）為主體，對文件的 Resource 問 `read`，`deny` 回和文件不存在相同的 `404`，無法判定回 `503`。每次判定記一行 log（`decision_id`、結果、`deny` 的 `reason`），不計入判定次數的 metrics。Source 以外的應用拿它要讀的那個 Source 的 credential。授權模型（`authz.zed`）沒有給 Source `read`，讀者只有使用者與 client，所以照模型判定的授權來源會拒絕這個判定，每次讀取都回 `404`。換掉全放行時改問什麼還沒有決定：2026-12-08 的裁決只說那時每個應用要開始帶使用者的身分，怎麼帶由授權那一版定。
 - 留給 #76 的：serving gateway 從哪裡取得判定與文件所屬的 Resource、清單怎麼傳與大小上限、要不要把驗證過的使用者往下傳、讀取端自己記錄所屬 Resource 的單一項目（Wiki 頁、命中的段落）怎麼處理、怎麼確保讀取端不能被繞過 serving gateway 直接呼叫、判定由誰記錄、拿不到判定時回什麼。
 
 **pilot 現況：全部放行。** pilot 不做存取控制，後果是每個通過身分驗證的使用者都讀得到這套部署裡的所有文件。這是 2026-11-13 接受的後果。部署設定不是 `pilot` 時，全放行會拒絕啟動；這個防護只和設定一樣可靠。
@@ -110,7 +110,7 @@ flowchart LR
 圖上要注意四件事：
 
 - **各部分做到哪裡，見 §7。** 讀取端和平台之間的交接（[規格 §7.4](knowledge-platform-admission-spec.md#74-projection-reports)）已實作。
-- **Source 與使用者都不呼叫 authz API。** Source 只呼叫平台 API 登記 Resource 和交文件；使用者只接觸讀取端。authz API 不對外開放（§6.1），只接受登錄過的讀取端。
+- **Source 與使用者都不呼叫 authz API。** Source 只呼叫平台 API 登記 Resource、交文件和讀自己文件的內容（§1）；使用者只接觸讀取端。authz API 不對外開放（§6.1），只接受登錄過的讀取端。
 - **讀取端不知道後面接的是哪一種授權來源。** request 與 response 的格式不因授權來源而變。
 - **走 GAM 路線時，誰能讀由 Source 自己在 GAM 設定，不經過平台。** 圖上沒有畫這條線；流程見 §3.2。
 
