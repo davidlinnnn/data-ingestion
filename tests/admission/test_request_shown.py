@@ -957,14 +957,16 @@ async def test_a_failed_request_stays_failed_when_its_projection_serves_later(ap
     assert (await test_readiness.seen(api))["readiness"] == "ready"
 
 
+@pytest.mark.parametrize("stored", [True, False], ids=["stored", "unstored"])
 @pytest.mark.parametrize("ends", ["offer", "write window"])
 async def test_a_row_stopped_by_its_last_deliverys_silence_shows_the_platforms_stall(
-    api, conn, ends
+    api, conn, ends, stored
 ):
     """§5.5 (ruled 2026-12-09, #507): a record stopped because its last delivery's offer, or the
     write window it confirmed, ended in silence shows the platform's block: PROGRESS_STALLED,
     not retryable, cause `platform`, the fixed message, at the due time that passed. The scan
-    settles its request as `failed` with PROJECTION_RETRIES_EXHAUSTED; no take does."""
+    settles its request as `failed` with PROJECTION_RETRIES_EXHAUSTED; no take does, and the scan
+    needs none to store the stop first."""
     await profile(conn, "rag")
     request_id = await succeeded(conn, *await document(conn))
     rag = PIPELINES["rag"]  # max_failed_reports 1, wait_s 1800, write_window_s 60
@@ -976,7 +978,8 @@ async def test_a_row_stopped_by_its_last_deliverys_silence_shows_the_platforms_s
             "write"
         ]
         due = taken + timedelta(seconds=60)
-    assert await handoff.take(conn, rag, 10, later) == []  # stores the stop
+    if stored:
+        assert await handoff.take(conn, rag, 10, later) == []  # stores the stop
 
     before = await shown(api, request_id)
     await scan.run(conn, later)
