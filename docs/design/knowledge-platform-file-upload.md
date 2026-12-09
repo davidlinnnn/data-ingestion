@@ -1341,8 +1341,8 @@ printf '%s' "$TOKEN" | sha256sum    # 64 個小寫的十六進位字元；creden
 
 四個設定共同的行為：
 
-- 預設值是 `{}`。`KP_CREDENTIALS` 是 `{}` 時沒有任何 Source 能呼叫；`KP_PIPELINES` 是 `{}` 時 `api` 照常啟動，但每筆回報都是 `401`。`set-profile` 沒有預設值：環境裡沒有 `KP_PIPELINES` 時它以 exit code 2 結束。
-- 格式不對時，`api` 在 stderr 印出是哪個設定，以 exit code 2 結束。`KP_PIPELINES` 的每個錯誤，以及 `KP_CREDENTIALS` 的格式錯誤，還印出位置與原因：哪一筆（key 是 digest 時印出 digest）、哪個欄位、為什麼，例如 `KP_PIPELINES is not valid at <digest>.write_window_s (Input should be less than or equal to 300)`；整個值不是合法的 JSON 物件時，位置是 `(root)`。
+- 預設值是 `{}`。`KP_CREDENTIALS` 是 `{}` 時沒有任何 Source 能呼叫；`KP_PIPELINES` 是 `{}` 時 `api` 照常啟動，但每筆回報都是 `401`。`set-profile` 沒有預設值：環境裡沒有 `KP_PIPELINES` 時它以 exit code 2 結束。升級到 #517 之後的 image 時，跑 `set-profile` 的環境要先有（或和 image 一起換上）和 `api` 相同的 `KP_PIPELINES`；較早的 image 不讀它，回滾之前不用拿掉。
+- 格式不對時，`api` 在 stderr 印出是哪個設定，以 exit code 2 結束。`KP_PIPELINES` 的每個錯誤，以及 `KP_CREDENTIALS`、`KP_HANDOFF_DECLARATIONS` 的格式錯誤，還印出位置與原因：哪一筆（key 是 digest 時印出 digest）、哪個欄位、為什麼，例如 `KP_PIPELINES is not valid at <digest>.write_window_s (Input should be less than or equal to 300)`；整個值不是合法的 JSON 物件時，位置是 `(root)`。`KP_PIPELINES` 的一筆少了必要的值時，位置只到那一筆，少的是哪個值寫在原因裡。`KP_CREDENTIALS` 的一筆有錯時，兩種 credential（`SourceCredential`、`ClientCredential`）各列出自己的錯誤，看要寫的那一種。
 - 程式不檢查 digest 寫得對不對。寫錯時 `api` 照常啟動，用那把 credential 的每個呼叫都是 `401`。
 - 改了要重啟 pod。
 
@@ -1364,7 +1364,7 @@ printf '%s' "$TOKEN" | sha256sum    # 64 個小寫的十六進位字元；creden
 
 credential 本身可以是任意字串，平台只保存它的 SHA-256；建議用 32 bytes 以上的亂數。
 
-每個 Source 要求哪些讀取端，不是環境變數，而是寫進資料庫的指令：`kp-admission set-profile --tenant <tenant> <source_id> [projection ...]`。沒設定的 Source 不要求任何讀取端，它有 Canonical 內容的文件會一直是 `canonical_ready`。`set-profile` 讀和 `api` 相同的 `KP_PIPELINES`，只接受它登記的讀取端名稱（`track`，`canonical` 不算）：清單裡有別的名稱時，它在 stderr 列出那些名稱（`KP_PIPELINES registers no projection named <名稱>`），以 exit code 2 結束，資料庫不變。環境裡沒有 `KP_PIPELINES` 或它的格式不對時，清單是空的也一樣以 exit code 2 結束。從清單拿掉名稱不受影響。
+每個 Source 要求哪些讀取端，不是環境變數，而是寫進資料庫的指令：`kp-admission set-profile --tenant <tenant> <source_id> [projection ...]`。沒設定的 Source 不要求任何讀取端，它有 Canonical 內容的文件會一直是 `canonical_ready`。`set-profile` 讀和 `api` 相同的 `KP_PIPELINES`，只接受它登記的讀取端名稱（`track`，`canonical` 不算）：清單裡有別的名稱時，它在 stderr 列出那些名稱（`KP_PIPELINES registers no projection named <名稱>`），以 exit code 2 結束，資料庫不變。環境裡沒有 `KP_PIPELINES` 或它的格式不對時，清單是空的也一樣以 exit code 2 結束；格式不對時印出的訊息和 `api` 相同。從清單拿掉名稱不受影響；重跑同一份清單時，每個名稱都會再檢查一次。
 
 ### 6.9 第一次部署的順序與驗收
 
@@ -1407,7 +1407,7 @@ credential 本身可以是任意字串，平台只保存它的 SHA-256；建議�
 
 | 現象 | 可能的原因 |
 |---|---|
-| `api` 一啟動就結束，exit code 2 | 設定缺少或格式不對；stderr 會印出是哪一個。`KP_PIPELINES` 的錯誤，與 `KP_CREDENTIALS`、`KP_HANDOFF_DECLARATIONS` 的格式錯誤，還印出哪一筆、哪個欄位與原因（第 6.8 節） |
+| `api` 一啟動就結束，exit code 2 | 設定缺少或格式不對；stderr 會印出是哪一個。`KP_PIPELINES` 的錯誤，與 `KP_CREDENTIALS`、`KP_HANDOFF_DECLARATIONS` 的格式錯誤，還印出位置與原因（第 6.8 節） |
 | 每個呼叫都是 `401` | credential 的 digest 沒有寫進 `KP_CREDENTIALS`，或算 digest 時多了換行 |
 | 登記 Resource 回 `403` | 這把 credential 沒有 `manage_relations` |
 | 每個呼叫都是 `503 UNAVAILABLE` | `api` 連不到資料庫 |

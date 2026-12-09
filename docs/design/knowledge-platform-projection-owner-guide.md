@@ -1891,6 +1891,7 @@ def platform(clock: Clock) -> FakePlatform:
   規格表上的數字，暫定，到 #99 為止（§7.4、§11）。登記多一個不認得的欄位，例如把 `removal_wait_s` 拼錯，`api`
   一樣拒絕啟動（程式）。拒絕時 stderr 指出哪一筆（key 是憑證的 digest）、哪個欄位與原因，例如
   `KP_PIPELINES is not valid at <digest>.removal_wait (Extra inputs are not permitted)`（程式）。
+  這一行出現在平台的 `api` 或 `set-profile` 的 stderr，由平台團隊看到。
   canonical processing 的 `stages`、`start_deadline_s`、`update_interval_s` 不適用於
   projection（§7.4）。
 - **`max_failed_reports` 可以不寫**，不寫就是 8，summary 的 `registration` 顯示生效的值。要寫的話，順序是先
