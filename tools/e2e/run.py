@@ -11,7 +11,8 @@ per_document.py and examples/per_resource.py unchanged as Temporal workers at
 `temporal.address`, with stores it controls: the per-document owner's store fails the first
 offer of a Document of the `-s8` Resource, and the per-Resource owner pauses in a batch of the
 `-s3` Resource. Scenarios 2 and 5 ride on 1's submission, 4 on 3's; 6 and 7 need 1.
-`--files` adds one batch of the given files (.pdf, .md) and times it against the 1-hour target.
+`--files` adds one batch of the given files (.pdf, .md, or a directory holding one .md and the
+files it refers to) and times it against the 1-hour target; `--scenarios none` runs only that.
 
 Every Resource and document_id carries a new run id. Exit 0 when every scenario passed and
 every control failed as expected.
@@ -22,6 +23,7 @@ import asyncio
 import contextlib
 import json
 import logging
+import mimetypes
 import random
 import secrets
 import string
@@ -691,17 +693,31 @@ class Driver:
         await self.register(resource)
         documents, attach = [], {}
         for number, path in enumerate(paths):
-            fmt = "pdf" if path.suffix.lower() == ".pdf" else "markdown"
             document_id = f"{self.run}:b{number}"
+            if path.is_dir():  # a manual: its one .md, the rest attachments at their own paths
+                inside = sorted(f for f in path.rglob("*") if f.is_file())
+                (main,) = [f for f in inside if f.suffix.lower() == ".md"]
+                fmt = "markdown"
+                attach[document_id] = [
+                    {
+                        "path": f.relative_to(path).as_posix(),
+                        "role": "main" if f == main else "attachment",
+                        "media_type": MEDIA[fmt] if f == main else mimetypes.guess_type(f.name)[0],
+                        "local": str(f),
+                    }
+                    for f in inside
+                ]
+            else:
+                fmt = "pdf" if path.suffix.lower() == ".pdf" else "markdown"
+                attach[document_id] = [
+                    {
+                        "path": f"main{path.suffix.lower()}",
+                        "role": "main",
+                        "media_type": MEDIA[fmt],
+                        "local": str(path),
+                    }
+                ]
             documents.append((document_id, fmt, "1"))
-            attach[document_id] = [
-                {
-                    "path": f"main{path.suffix.lower()}",
-                    "role": "main",
-                    "media_type": MEDIA[fmt],
-                    "local": str(path),
-                }
-            ]
         tracks = await self.submit(resource, documents, attach=attach)
         for t in tracks:
             t.poll = 5.0  # many Documents for up to an hour: light on the instance being timed
@@ -878,7 +894,7 @@ def main() -> int:
     parser.add_argument("--evidence", type=Path)
     parser.add_argument("--files", type=Path, nargs="*", default=[])
     args = parser.parse_args()
-    chosen = set(args.scenarios.split(","))
+    chosen = set(args.scenarios.split(",")) - {"none"}
     if chosen - SCENARIOS or (chosen & {"6", "7"} and "1" not in chosen):
         parser.error(f"--scenarios takes {sorted(SCENARIOS)}; 6 and 7 need 1")
     config = json.loads(args.config.read_text())
