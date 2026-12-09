@@ -607,6 +607,36 @@ while `llm-wiki` had taken the document and not yet reported:
 }
 ```
 
+**A newer version while a projection works on an older one** (planned, not built yet:
+#520; until then this happens only when the projection was already writing the older
+version). A projection has taken one version and is still working on it when a newer
+version of the same document gets its Canonical content. The projection's round on the older
+version still lands, and the newer version is handed to it afterwards. You will see:
+
+- **The older version can be found first.** When the projection reports it written, that
+  row of the older version's request turns `served`; once its other rows are final too, that
+  request becomes `succeeded` without waiting for the newer version. The document's
+  `readiness` is then `ready_stale` when every projection has some version of it (otherwise
+  what §7 gives, `partially_ready` for example), and `serving` shows the older version as
+  `stale`.
+- **The newer version's request stays `processing`**, its row `waiting`. Until the
+  projection takes the newer version, that row's `taken_at` is `null` and its `details`
+  shows nothing of the older round.
+- **The newer version is at most one round late.** At worst, counted from the moment its
+  Canonical content is accepted (not from when you submitted it): the projection's own time
+  limit, plus the time allowed for one write (at most 300 seconds), plus its round on the
+  newer version.
+- If the projection goes silent on the older round past its time limit, the rows of both
+  requests show `PROGRESS_STALLED` until it next reports. When the platform itself ends the
+  older round to hand over the newer version, no error shows.
+- If the projection reports the older round `failed`, the older request's row is `failed`
+  and not final; the newer request's row does not show that failure. If it reports that it
+  chose not to write the older version, no row turns `skipped`: the older request keeps
+  waiting and turns final together with the newer one.
+
+You do nothing in any of these cases: once the newer version is written, the document is
+`ready`.
+
 ### 6.4 Polling
 
 - **Interval:** nothing is required. Start at a few seconds and grow to about 30 seconds.

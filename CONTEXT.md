@@ -300,6 +300,11 @@ _Avoid_: serving fact, cursor, lease
 A Document handed to one worker of a projection, with a token the worker sends
 back: a write of a revision or a removal. An Offer not reported within the
 projection's registered wait is offered again, unless its record has stopped.
+An Offer not yet confirmed is kept when a later Source Revision of its Document
+becomes the record's target (a kept offer): the write of the earlier revision
+may still land, and the later one is offered when the kept offer ends. A kept
+offer may be confirmed until its due time, which "still working" moves no later
+than the keep end (the first keep plus the registered wait). Not built (#520).
 _Avoid_: event, message, delivery (alone)
 
 **Confirmation**:
