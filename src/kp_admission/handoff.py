@@ -1087,9 +1087,8 @@ class RowFacts:
 
     projection: str
     state: Literal["served", "skipped", "failed", "waiting"]
-    error: (
-        dict[str, Any] | None
-    )  # the skip's or failure's error block; a silent stop's: SILENT_STOP
+    # the skip's or failure's error block; a silent stop's: SILENT_STOP
+    error: dict[str, Any] | None
     reported_at: datetime | None  # when the platform took that report, or the stop's time
     stalled_at: datetime | None  # a waiting row's: the due time its silent offer passed
     details: dict[str, Any] | None  # the last "still working" of a target of R or later
