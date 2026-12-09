@@ -81,14 +81,14 @@ RESTORE_HOLD = timedelta(seconds=WRITE_WINDOW_MAX_S)  # a window a rewind lost m
 SILENT = timedelta(minutes=15)  # F4: a projection with no take for this long has stopped pulling
 MAX_FAILED_REPORTS = 8  # a projection's max_failed_reports when its registration leaves it out
 ERROR_DOMAIN = "admission.knowledge-platform"
-# The row's error of a record stopped by its last delivery's silence (§5.5, ruled 2026-12-09, #507).
+# The error of a record stopped by its last offer's silence (§5.5, ruled 2026-12-09, #507): what
+# the Source's row reads; shown adds `retryable` false and the fixed message.
 SILENT_STOP = {
-    "domain": ERROR_DOMAIN, "reason": "PROGRESS_STALLED", "retryable": False,
-    "message": "No answer within the projection's wait; the platform stopped offering it.",
+    "domain": ERROR_DOMAIN,
+    "reason": "PROGRESS_STALLED",
     "metadata": {"cause": "platform"},
-}  # fmt: skip
-# The open offer is the stopping delivery and its due time has passed: the record is stopped,
-# whether or not a call has stored the expiry (§7.4 Silence, #507).
+}
+# Stopped by silence, stored or not: the stopping offer is open past its due time (§7.4, #507).
 STOP_DUE = (
     "{r}offer_state IS NOT NULL AND {r}offer_due <= %(now)s AND {r}stopping_offer IS NOT NULL"
     " AND {r}offer_no = {r}stopping_offer"
@@ -592,8 +592,7 @@ ORDER BY CASE kind WHEN 'removal' THEN 0 WHEN 'update' THEN 1 ELSE 2 END, owed_s
 LIMIT %(limit)s FOR UPDATE SKIP LOCKED
 """
 
-# The owed records whose stopping delivery ended in silence and no call has stored it yet: `take`
-# stores and counts these stops (#507), which no other call may ever lock.
+# The owed records stopped by silence that no call has stored: `take` stores them (#507).
 # shortcut: scans the projection's owed records as _OWED does (EXPLAIN on 200k owed: 9 ms, _OWED
 # 34 ms); add a partial index on stopping_offer when #99 measures owed records in the millions.
 _STOPPING = f"""
@@ -604,7 +603,7 @@ LIMIT 1000 FOR UPDATE SKIP LOCKED
 """
 
 # The records not rewritten since a Reset, all owed, none stopped (the rewrite moves a record off
-# its failed reports' generation), ranked as their rewrite will rank them. The two ranges read
+# its count's generation), ranked as their rewrite will rank them. The two ranges read
 # handoff_record_generation, so no record is read when there are none.
 # shortcut: after a Reset each take reads and sorts every record not yet rewritten; add a
 # rewrite walk to `declare` when #99 measures a projection's records in the millions.
@@ -1083,8 +1082,10 @@ class RowFacts:
 
     projection: str
     state: Literal["served", "skipped", "failed", "waiting"]
-    error: dict[str, Any] | None  # the error block of the skip or failure, as reported
-    reported_at: datetime | None  # when the platform took that report
+    error: (
+        dict[str, Any] | None
+    )  # the skip's or failure's error block; a silent stop's: SILENT_STOP
+    reported_at: datetime | None  # when the platform took that report, or the stop's time
     stalled_at: datetime | None  # a waiting row's: the due time its silent offer passed
     details: dict[str, Any] | None  # the last "still working" of a target of R or later
     taken_at: datetime | None  # the record's last take, when it was of a target of R or later
