@@ -884,6 +884,9 @@ async def confirm(
         for t in parsed:
             r = records.get(t.record_id)
             answer = _answer(r, t, current, documents, now)
+            if answer == "done" and r is not None and t.seq < r["seq"] and _kept_token(r, t):
+                _end_offer(r, r["acknowledged_outcome"], now)  # #478's rule 5: the offer ends
+                r["next_offer_at"] = now
             if answer == "write" and r is not None and not _mine(r, t, now):
                 marked = r["offer_state"] is not None and r["stopping_offer"] == r["offer_no"]
                 r.update(
@@ -908,6 +911,11 @@ async def confirm(
         answers_given.labels(projection, a.answer).inc()
     _log(projection, "confirm", logged)
     return answers
+
+
+def _kept_token(r: Record, t: _Token) -> bool:
+    """#514: the token is the record's live kept offer's."""
+    return r["hold_end"] is not None and r["offer_no"] == t.offer and bool(r["offer_state"])
 
 
 def _mine(r: Record, t: _Token, now: datetime) -> bool:
