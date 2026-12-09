@@ -1015,6 +1015,7 @@ same `Idempotency-Key`), and report it with its `X-Trace-Id`.
 | `503 ADMISSION_PAUSED` | The platform paused new declarations (uploads and finalize go on) | Same. |
 | `503 UNAVAILABLE`, `503 AUTHZ_UNAVAILABLE`, `503 STORAGE_UNAVAILABLE` | A platform dependency did not answer | Same. |
 | `503 CONTENT_MISSING` | Storage lost this content version; the platform is alerted | A retry does not help: delete the document and send it again. |
+| Any other `reason` | One you do not know yet | `429` or `503`: wait `Retry-After` seconds and retry. Any other `4xx`: do not send the same call again; log `message` and `trace_id`, and report it (§13). |
 | A broken connection, a timeout | The answer was lost | Send the whole `PUT` again; finalize may be repeated; repeat a declaration with the same `Idempotency-Key`. |
 
 The contract sets no number of retries. A finalize whose `202` was lost is safe to repeat:
@@ -1087,7 +1088,8 @@ short:
 
 ## 11. Limits
 
-Values marked *provisional* may change before the pilot release, and are fixed from it on.
+Values in this table marked *provisional* may change before the pilot release, and are fixed
+from it on.
 
 | Item | Limit |
 |---|---|
@@ -1113,10 +1115,12 @@ and no new required field is added. Finalize's answer is covered as finalize ret
 though it has the same shape as `GET /v1/batches/{batch_id}`. Every other `/v1/` route may still change before the pilot release, and is
 additive-only from it on. Either way, ignore fields you do not know.
 
-On the four routes, a new value comes only where you can act without knowing it: a new error
-`reason`, or a new `rule` in an error's `metadata`, may be added, and you act on the HTTP
-status code or treat the item as rejected. A batch's `state` and an item's `status` get no new
-values on them.
+On these four routes, a new value comes only where you can act without knowing it. A new
+error `reason`, or a new `rule` in an error's `metadata`, may be added, also for an item that
+is accepted today (content screening, for one): handle an unknown one by §10.2's last row, or
+as a rejected item. A batch's `state` and an item's own `status` values (`declared`,
+`unchanged`, `rejected`, `expired`) get no new values on these routes. An accepted item's
+`status` is its request's state, which follows `GET /v1/requests/{request_id}`'s row below.
 
 | Route | Stability |
 |---|---|

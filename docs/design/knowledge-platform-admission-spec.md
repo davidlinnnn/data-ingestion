@@ -327,11 +327,14 @@ candidate (§7.3) into the same function. In that transaction, in order:
   until the pilot release, and are additive-only from it on. A client ignores
   a response field it does not know. On the four routes (ruled 2026-12-10,
   #526), a new error `reason` or a new `rule` in an error's `metadata` counts
-  as additive: a client that does not know one acts on the HTTP status code,
-  or treats the item as rejected. A new batch `state` or item `status` does
-  not: a client acts on those values directly, so a new one is a new route.
-  Their limits marked provisional may change until the pilot release and are
-  fixed from it on.
+  as additive, and may refuse an item accepted today (content screening, for
+  one); an existing reason keeps the cases it names. A client that does not
+  know a reason follows the Source API document's default for it. A new batch
+  `state`, or a new value of an item's own `status` (`declared`, `unchanged`,
+  `rejected`, `expired`), does not count: a new one is a new route. An accepted
+  item's `status` is its request's state and follows the request route's rule.
+  The limits these routes enforce that are marked provisional may change until
+  the pilot release and are fixed from it on.
 - Authentication: the Source credential (pilot service-account token, §2).
 - Errors follow AIP-193:
 
