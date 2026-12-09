@@ -380,22 +380,26 @@ async def test_retirement_waits_while_a_profile_names_it_then_removes_the_record
     now = datetime.now(UTC)
     [offer] = await take(conn, now)
     await acknowledged(conn, offer, now)  # held: its removal would be owed
-    for source, projections in (("s0", ["retrieval"]), ("s2", ["wiki"])):
+    # t0's s1 is what a mistyped `set-profile --tenant` leaves: one source_id, two Sources.
+    others = [("t1", "s0", ["retrieval"]), ("t1", "s2", ["wiki"]), ("t0", "s1", ["retrieval"])]
+    for tenant, source, projections in others:
         await knowledge_profile.set_profile(
-            conn, tenant_id="t1", source_id=source, projections=projections
+            conn, tenant_id=tenant, source_id=source, projections=projections
         )
 
     named = Declared("retire", 2, False, 0, "retrieval", "PROFILE_NAMES_PROJECTION")
     assert await run(conn, now, retire={"retrieval": 2}) == Ran(False, [named])
-    # The log line names the Sources to change, as PROJECTION_RETIRED's does (#517).
+    # The log line names each Source to change, entry i of both lists one Source (#517).
     [line] = [
         r.correlation
         for r in caplog.records
         if getattr(r, "correlation", {}).get("reason") == "PROFILE_NAMES_PROJECTION"
     ]
-    assert line["source_ids"] == ["s0", "s1"]
-    for source in ("s0", "s1"):
-        await knowledge_profile.set_profile(conn, tenant_id="t1", source_id=source, projections=[])
+    assert (line["tenant_ids"], line["source_ids"]) == (["t0", "t1", "t1"], ["s1", "s0", "s1"])
+    for tenant, source in (("t0", "s1"), ("t1", "s0"), ("t1", "s1")):
+        await knowledge_profile.set_profile(
+            conn, tenant_id=tenant, source_id=source, projections=[]
+        )
     applied = Declared("retire", 2, True, 1, "retrieval")
     assert await run(conn, now, retire={"retrieval": 2}) == Ran(True, [applied])
     assert await take(conn, now + LATER) == []  # no record, so no removal

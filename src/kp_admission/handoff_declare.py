@@ -402,14 +402,14 @@ async def _retirement(conn: AsyncConnection, projection: str, number: int) -> De
         (projection,),
     )
     cursor = await conn.execute(
-        "SELECT source_id FROM source WHERE %s = ANY(projections)"
+        "SELECT tenant_id, source_id FROM source WHERE %s = ANY(projections)"
         " ORDER BY tenant_id, source_id FOR SHARE",
         (projection,),
     )
-    if naming := [source_id for (source_id,) in await cursor.fetchall()]:
-        # A profile naming it would keep requests waiting on it. source_ids alone, as
-        # PROJECTION_RETIRED's: the pilot deployment holds one tenant (knowledge_profile).
-        raise refused("PROFILE_NAMES_PROJECTION", source_ids=naming)
+    if naming := await cursor.fetchall():  # a profile naming it would keep requests waiting
+        # Entry i of the two lists is one Source: set-profile does not check the tenant.
+        tenant_ids, source_ids = (list(column) for column in zip(*naming, strict=True))
+        raise refused("PROFILE_NAMES_PROJECTION", tenant_ids=tenant_ids, source_ids=source_ids)
     if row is None:
         raise refused("PROJECTION_UNKNOWN")
     # Primary key order, as the calls lock records, so a retirement and a call never deadlock.
