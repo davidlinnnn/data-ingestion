@@ -82,10 +82,12 @@ SILENT = timedelta(minutes=15)  # F4: a projection with no take for this long ha
 MAX_FAILED_REPORTS = 8  # a projection's max_failed_reports when its registration leaves it out
 ERROR_DOMAIN = "admission.knowledge-platform"
 # The error of a record stopped by its last offer's silence (§5.5, ruled 2026-12-09, #507): what
-# the Source's row reads; shown adds `retryable` false and the fixed message.
+# the Source's row reads, with the fixed message shown gives every platform cause; `retryable`
+# stays stored for a row a Reset ends the stop of, which shows the block as it is.
 SILENT_STOP = {
     "domain": ERROR_DOMAIN,
     "reason": "PROGRESS_STALLED",
+    "retryable": False,
     "metadata": {"cause": "platform"},
 }
 # Stopped by silence, stored or not: the stopping offer is open past its due time (§7.4, #507).

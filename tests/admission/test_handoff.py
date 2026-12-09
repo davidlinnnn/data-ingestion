@@ -882,7 +882,7 @@ async def silent_rounds(conn, now: datetime, n: int) -> datetime:
 
 
 SILENT = {
-    "domain": "admission.knowledge-platform", "reason": "PROGRESS_STALLED",
+    "domain": "admission.knowledge-platform", "reason": "PROGRESS_STALLED", "retryable": False,
     "metadata": {"cause": "platform"},
 }  # fmt: skip
 

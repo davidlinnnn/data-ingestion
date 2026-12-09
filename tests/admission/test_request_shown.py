@@ -996,6 +996,32 @@ async def test_a_row_stopped_by_its_last_deliverys_silence_shows_the_platforms_s
     assert (body["state"], body["error"]["reason"]) == ("failed", "PROJECTION_RETRIES_EXHAUSTED")
 
 
+async def test_a_silent_stop_a_reset_ends_shows_an_ordinary_failed_row_with_retryable(api, conn):
+    """A silent stop is stored, a late token confirms and its `failed` is taken (the row keeps the
+    stop's error), then a Reset ends the stop before the request settles: the row is an ordinary
+    `failed` row whose error carries all six fields, `retryable` false (§5.5, #507)."""
+    await profile(conn, "rag")
+    request_id = await succeeded(conn, *await document(conn))
+    rag = PIPELINES["rag"]  # max_failed_reports 1
+    taken, later = datetime.now(UTC), datetime.now(UTC) + timedelta(hours=1)
+    [offer] = await handoff.take(conn, rag, 10, taken)
+    assert await handoff.take(conn, rag, 10, later) == []  # stores the silent stop
+    assert [a.answer for a in await handoff.confirm(conn, rag, [offer.token], later)] == ["write"]
+    item = handoff.ReportItem(token=offer.token, outcome="failed", error=SKIP)
+    assert (await handoff.report(conn, rag, [item], later))[0] == [handoff.Result(result="taken")]
+    await handoff_declare.reset(conn, "rag", 1, later)
+
+    body = await shown(api, request_id)
+
+    assert body["state"] == "processing"
+    [row] = body["projections"]
+    assert row["state"] == "failed"
+    assert {k: row["error"][k] for k in ("domain", "reason", "message", "retryable")} == {
+        "domain": "admission.knowledge-platform", "reason": "PROGRESS_STALLED",
+        "message": PLATFORM_FAILURE, "retryable": False,
+    }  # fmt: skip
+
+
 async def test_the_scan_settles_a_stop_its_recompute_missed_and_opens_no_rerun(api, conn):
     await profile(conn, "rag")
     request_id = await succeeded(conn, *await document(conn))
