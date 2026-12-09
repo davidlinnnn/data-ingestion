@@ -440,8 +440,9 @@ request no longer follows a paper's fixed structure (#383). The method asks for 
 that says only what the document is about, its subject, without a list of what it covers, and for
 the sentences after it to give the document's key rules, steps, findings or figures. It asks that
 a kind of document, a purpose, an audience or a product be named only where the title or the
-statements the overview is written from name it (when the statements are condensed first, the
-condensing step still uses #383's request). No type is delivered. Every overview sentence, the
+statements the overview is written from name it; when the statements are condensed first, the
+overview's condensing step asks the same of the condensed sentences and does not judge the kind of
+document (#355). No type is delivered. Every overview sentence, the
 first included, is judged as the paragraph and list at the end of this section say, and it may be
 rewritten or dropped. If the first is dropped (unsupported after repair, or citing no statement),
 the method writes a second opening, one more sentence on the document's subject from the same
@@ -458,7 +459,8 @@ happened, though the second opening, and the first sentence it replaces, count i
 signals (`rewritten`, `dropped`, kept in the Processing Result) like any overview sentence. The first sentence is sometimes
 rewritten to cut or fix a clause the text does not support, a known case: on #401's 40 validation
 documents with the DEV model, 3 first sentences were rewritten, all in the 24 documents seen before
-the wording was frozen and none in the 16 held out, and none dropped ([#401's validation](../validation/401/README.md)). Whether a
+the wording was frozen and none in the 16 held out, and none dropped ([#401's validation](../validation/401/README.md); measured before #355 changed
+the condensing request, a change that has not been measured). Whether a
 large document's overview is split into paragraphs waits for #375's measurement of large
 overviews; today it is one. The method never sends a model request larger than its per-request
 bound (an estimate of 20,000 tokens, #441), and each condensing (the overview's, a split section's)

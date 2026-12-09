@@ -62,6 +62,8 @@ After the statements:
   A platform failure (the request cap) or a bug also ends the Activity. No validation run met
   any of these cases.
 - **Condensing groups** get no guide and keep #383's request byte for byte; its hash is pinned.
+  (Changed by #355 on 2026-12-09: the condensing request no longer judges the kind of document
+  and carries the opening's names-only-as-stated rule; the hash pin was replaced. Not measured.)
 
 **The reduce, old against new.** The title line, the numbered statements and the schema are
 unchanged. With a guide,

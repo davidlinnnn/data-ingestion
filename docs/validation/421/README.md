@@ -159,8 +159,9 @@ reader account of the Pandoc manual) `no match`.
 1. **The opening named a kind of document** and was rewritten by its check (above): the case #401
    set out to remove, on an unseen document. The kind entered through a condensed statement, so
    #401's opening rule does not cover a document long enough to have a condensing level; the
-   guide is not the cause (corrected 2026-12-07). The published opening is subject-only because
-   the check holds.
+   guide is not the cause (corrected 2026-12-07). (Since #355, 2026-12-09, the condensing prompt
+   no longer judges the kind and carries the same rule; not measured.) The published opening is
+   subject-only because the check holds.
 2. **What "1 MB" means for the summary depends on the prose share.** This file's summarized text
    is about a third of its bytes (tables and code are not summarized), so its load is close to
    twice #375's 277 KB manual (158 requests, 460k tokens), not four times. A 1 MB Chinese prose
