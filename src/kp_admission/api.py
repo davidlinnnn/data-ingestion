@@ -36,6 +36,7 @@ conventions:
 """
 
 import hashlib
+import json
 import logging
 import re
 import time
@@ -52,6 +53,7 @@ from fastapi import APIRouter, Depends, FastAPI, Header, Path, Query, Request
 from fastapi.exception_handlers import http_exception_handler
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, PlainTextResponse, Response, StreamingResponse
+from fastapi.routing import APIRoute
 from fastapi.security import HTTPBearer
 from prometheus_client import Counter, Histogram
 from psycopg_pool import AsyncConnectionPool
@@ -74,10 +76,20 @@ from kp_admission import (
     status,
     uploads,
 )
-from kp_admission.authz import PAGE_SIZE, Action, Authorizer, Decision, Operation, Outcome, Ref
+from kp_admission.authz import (
+    PAGE_SIZE,
+    Action,
+    AllowAll,
+    Authorizer,
+    Decision,
+    Operation,
+    Outcome,
+    Ref,
+)
 from kp_admission.errors import ErrorStatus, Refused
 from kp_admission.registration import ErrorBlock
 from kp_admission.resources import Resource
+from kp_admission.storage import FakeObjectStore
 
 log = logging.getLogger(__name__)
 
@@ -348,6 +360,43 @@ class DeleteAccepted(BaseModel):
     request_id: str
     kind: Literal["delete"]
     state: Literal["processing", "succeeded"]
+
+
+class ProjectionRow(BaseModel):
+    """One projection's row of a request (§5.5); a delete request's row has only `projection`
+    and `state`."""
+
+    projection: str
+    state: str = Field(
+        description="process: served, skipped, failed or waiting; delete: waiting or removed"
+    )
+    error: ShownError | None = Field(default=None, description="process rows only")
+    taken_at: str | None = Field(default=None, description="process rows only; for display")
+    details: dict[str, Any] | None = Field(default=None, description="process rows only")
+
+
+class RequestView(BaseModel):
+    """A request as the Source sees it (§5.5)."""
+
+    request_id: str
+    kind: Literal["process", "delete"]
+    state: Literal["queued", "processing", "succeeded", "failed", "cancelled"]
+    phase: Literal["canonical", "projections"] | None
+    document_id: str
+    document_uid: str
+    source_revision_id: str | None
+    source_version: str | None
+    initiator: Literal["source", "operator", "platform"]
+    retry_of: str | None
+    retried_by: str | None
+    batch_id: str | None
+    created_at: str
+    updated_at: str
+    terminal_at: str | None
+    error: ShownError | None
+    projections: list[ProjectionRow]
+    trace_id: str
+    details: dict[str, Any] | None = Field(description="Internal: never decide on it")
 
 
 class DocumentStatus(BaseModel):
@@ -773,6 +822,25 @@ def app(
         status_code=204,
         response_class=Response,
         responses={"204": traced | {"description": "Staged"}},
+        # Described only: a declared Header() would answer before receive's 411 does.
+        openapi_extra={
+            "requestBody": {
+                "required": True,
+                "description": "The file's bytes, the whole file in one request",
+                "content": {
+                    "application/octet-stream": {"schema": {"type": "string", "format": "binary"}}
+                },
+            },
+            "parameters": [
+                {
+                    "name": "Content-Length",
+                    "in": "header",
+                    "required": True,
+                    "description": "The declared size; without it, 411 LENGTH_REQUIRED",
+                    "schema": {"type": "integer", "minimum": 0},
+                }
+            ],
+        },
     )
     async def upload_file(
         batch_id: Annotated[str, Path(max_length=64)],
@@ -802,10 +870,11 @@ def app(
         """The batch and each item's outcome (admission spec §5.4)."""
         return JSONResponse(await batches.view(pool, _caller(), batch_id))
 
-    @v1.get("/requests/{request_id}")
+    @v1.get("/requests/{request_id}", response_model=RequestView)
     async def get_request(request_id: Annotated[str, Path(max_length=64)]) -> JSONResponse:
         """The request (admission spec §5.5); 404 for another Source's, or 30 days after it is
         shown final."""
+        # Not validated: a workflow's error block may carry fields RequestView does not name.
         source = _source("submit")
         async with pool.connection() as conn:
             found = await status.request(
@@ -856,9 +925,8 @@ def app(
     async def get_document_status(
         document_id: Annotated[str, Path(max_length=256)],
     ) -> JSONResponse:
-        """The status of the generation get_document answers for (admission spec §5.6). The
-        answer is not validated against DocumentStatus: `latest.error` repeats a request's
-        error as the request route shows it, which a workflow may have given more fields."""
+        """The status of the generation get_document answers for (admission spec §5.6)."""
+        # Not validated: `latest.error` is a workflow's error block, which may carry more fields.
         source, allowed = await document_caller(document_id)
         async with pool.connection() as conn:
             found = await status.document_status(
@@ -1233,6 +1301,9 @@ def app(
 
     # /docs (Swagger UI) and /redoc load their scripts from FastAPI's default CDN (2026-12-09).
     api = FastAPI(title="Knowledge Platform API", version="1")
+    for route in v1.routes:  # the router's traced 200 is only the 200 routes' answer
+        if isinstance(route, APIRoute) and route.status_code not in (None, 200):
+            route.responses.pop("200", None)
     api.include_router(authz)
     api.include_router(v1)
     api.include_router(read)
@@ -1315,6 +1386,26 @@ async def _decide(operation: Operation, decision: Awaitable[Decision]) -> Decisi
     if made.outcome == "unavailable":
         return _error(503, "UNAVAILABLE", "No decision could be made.")
     return made
+
+
+def source_openapi() -> dict[str, Any]:
+    """The OpenAPI document of the /v1/ routes alone, with the schemas they reach: what a
+    Source is given (docs/api/openapi-v1.json, written by scripts/openapi-v1). Building the
+    document opens no connection."""
+    unopened = AsyncConnectionPool("host=127.0.0.1 port=9", open=False)
+    intake = batches.Intake(FakeObjectStore())
+    document = app(AllowAll(unopened), {}, {}, unopened, intake).openapi()
+    document["info"]["title"] = "Knowledge Platform Source API"
+    document["paths"] = {p: item for p, item in document["paths"].items() if p.startswith(V1)}
+    schemas, reached, pending = document["components"]["schemas"], {}, [document["paths"]]
+    while pending:
+        text = json.dumps(pending.pop())
+        for name in re.findall(r'"#/components/schemas/([^"]+)"', text):
+            if name not in reached:
+                reached[name] = schemas[name]
+                pending.append(schemas[name])
+    document["components"]["schemas"] = dict(sorted(reached.items()))
+    return document
 
 
 def _source(*scopes: CredentialScope) -> SourceCredential:

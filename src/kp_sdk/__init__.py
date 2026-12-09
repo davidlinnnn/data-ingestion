@@ -1,6 +1,6 @@
 """The minimal Python SDK for Sources (#194): `Client.submit` declares a batch, uploads the files
-the declaration asks for and finalizes it, as the document submission guide §5 describes the
-three calls (admission spec §5.1–§5.3).
+the declaration asks for and finalizes it, as the Source API document (docs/api/source-api.md
+§5) describes the three calls (admission spec §5.1–§5.3).
 
 Everyone who can read a document can see its Source Metadata (`metadata`), so it holds nothing
 that the document's readers may not see.

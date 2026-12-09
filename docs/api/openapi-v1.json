@@ -1,0 +1,3766 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Knowledge Platform Source API",
+    "version": "1"
+  },
+  "paths": {
+    "/v1/resources/{key}": {
+      "put": {
+        "summary": "Register Resource",
+        "operationId": "register_resource_v1_resources__key__put",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "The Source's own key, URL-encoded",
+              "title": "Key"
+            },
+            "description": "The Source's own key, URL-encoded"
+          },
+          {
+            "name": "traceparent",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Traceparent"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/Registration-Input"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Registered"
+                }
+              }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "description": "trace_id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "headers": {
+              "X-Trace-Id": {
+                "description": "trace_id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "400, 401, 403, 404, 409, 422 or 429",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "headers": {
+              "X-Trace-Id": {
+                "description": "trace_id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "AUTHZ_UNAVAILABLE, ADMISSION_PAUSED or UNAVAILABLE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "201": {
+            "headers": {
+              "X-Trace-Id": {
+                "description": "trace_id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Registered now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Registered"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "summary": "Get Resource",
+        "operationId": "get_resource_v1_resources__key__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "The Source's own key, URL-encoded",
+              "title": "Key"
+            },
+            "description": "The Source's own key, URL-encoded"
+          },
+          {
+            "name": "traceparent",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Traceparent"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Resource"
+                }
+              }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "description": "trace_id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "headers": {
+              "X-Trace-Id": {
+                "description": "trace_id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "400, 401, 403, 404, 409, 422 or 429",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "headers": {
+              "X-Trace-Id": {
+                "description": "trace_id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "AUTHZ_UNAVAILABLE, ADMISSION_PAUSED or UNAVAILABLE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Delete Resource",
+        "description": "409 RESOURCE_NOT_EMPTY while a Document without Source Deletion applied is bound.",
+        "operationId": "delete_resource_v1_resources__key__delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "The Source's own key, URL-encoded",
+              "title": "Key"
+            },
+            "description": "The Source's own key, URL-encoded"
+          },
+          {
+            "name": "traceparent",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Traceparent"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "headers": {
+              "X-Trace-Id": {
+                "description": "trace_id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "400, 401, 403, 404, 409, 422 or 429",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "headers": {
+              "X-Trace-Id": {
+                "description": "trace_id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "AUTHZ_UNAVAILABLE, ADMISSION_PAUSED or UNAVAILABLE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/resources": {
+      "get": {
+        "summary": "List Resources Of Source",
+        "description": "AIP-158 paging: a page_size of 0 or above 1000 is 1000.",
+        "operationId": "list_resources_of_source_v1_resources_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "page_size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Page Size"
+            }
+          },
+          {
+            "name": "page_token",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Page Token"
+            }
+          },
+          {
+            "name": "traceparent",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Traceparent"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResourceList"
+                }
+              }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "description": "trace_id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "headers": {
+              "X-Trace-Id": {
+                "description": "trace_id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "400, 401, 403, 404, 409, 422 or 429",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "headers": {
+              "X-Trace-Id": {
+                "description": "trace_id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "AUTHZ_UNAVAILABLE, ADMISSION_PAUSED or UNAVAILABLE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/batches": {
+      "post": {
+        "summary": "Declare",
+        "description": "Declares a batch (admission spec §5.1, §6.1).",
+        "operationId": "declare_v1_batches_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 255
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          },
+          {
+            "name": "traceparent",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Traceparent"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Declaration"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Declared",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Declared"
+                }
+              }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "description": "trace_id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "headers": {
+              "X-Trace-Id": {
+                "description": "trace_id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "400, 401, 403, 404, 409, 422 or 429",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "headers": {
+              "X-Trace-Id": {
+                "description": "trace_id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "AUTHZ_UNAVAILABLE, ADMISSION_PAUSED or UNAVAILABLE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/batches/{batch_id}/finalize": {
+      "post": {
+        "summary": "Finalize",
+        "description": "Finalizes a batch (admission spec §5.3, §6.2); repeating it returns the batch.",
+        "operationId": "finalize_v1_batches__batch_id__finalize_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "batch_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 64,
+              "title": "Batch Id"
+            }
+          },
+          {
+            "name": "traceparent",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Traceparent"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Finalized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatchView"
+                }
+              }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "description": "trace_id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "headers": {
+              "X-Trace-Id": {
+                "description": "trace_id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "400, 401, 403, 404, 409, 422 or 429",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "headers": {
+              "X-Trace-Id": {
+                "description": "trace_id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "AUTHZ_UNAVAILABLE, ADMISSION_PAUSED or UNAVAILABLE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/batches/{batch_id}/items/{index}/files/{path}": {
+      "put": {
+        "summary": "Upload File",
+        "description": "Stages one declared file; the body is its bytes (admission spec §5.2).",
+        "operationId": "upload_file_v1_batches__batch_id__items__index__files__path__put",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "batch_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 64,
+              "title": "Batch Id"
+            }
+          },
+          {
+            "name": "index",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Index"
+            }
+          },
+          {
+            "name": "path",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "The declared file path",
+              "title": "Path"
+            },
+            "description": "The declared file path"
+          },
+          {
+            "name": "traceparent",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Traceparent"
+            }
+          },
+          {
+            "name": "Content-Length",
+            "in": "header",
+            "required": true,
+            "description": "The declared size; without it, 411 LENGTH_REQUIRED",
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Staged",
+            "headers": {
+              "X-Trace-Id": {
+                "description": "trace_id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "headers": {
+              "X-Trace-Id": {
+                "description": "trace_id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "400, 401, 403, 404, 409, 422 or 429",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "headers": {
+              "X-Trace-Id": {
+                "description": "trace_id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "AUTHZ_UNAVAILABLE, ADMISSION_PAUSED or UNAVAILABLE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "description": "The file's bytes, the whole file in one request",
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/batches/{batch_id}": {
+      "get": {
+        "summary": "Get Batch",
+        "description": "The batch and each item's outcome (admission spec §5.4).",
+        "operationId": "get_batch_v1_batches__batch_id__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "batch_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 64,
+              "title": "Batch Id"
+            }
+          },
+          {
+            "name": "traceparent",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Traceparent"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatchView"
+                }
+              }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "description": "trace_id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "headers": {
+              "X-Trace-Id": {
+                "description": "trace_id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "400, 401, 403, 404, 409, 422 or 429",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "headers": {
+              "X-Trace-Id": {
+                "description": "trace_id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "AUTHZ_UNAVAILABLE, ADMISSION_PAUSED or UNAVAILABLE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/requests/{request_id}": {
+      "get": {
+        "summary": "Get Request",
+        "description": "The request (admission spec §5.5); 404 for another Source's, or 30 days after it is\nshown final.",
+        "operationId": "get_request_v1_requests__request_id__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "request_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 64,
+              "title": "Request Id"
+            }
+          },
+          {
+            "name": "traceparent",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Traceparent"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestView"
+                }
+              }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "description": "trace_id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "headers": {
+              "X-Trace-Id": {
+                "description": "trace_id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "400, 401, 403, 404, 409, 422 or 429",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "headers": {
+              "X-Trace-Id": {
+                "description": "trace_id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "AUTHZ_UNAVAILABLE, ADMISSION_PAUSED or UNAVAILABLE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/documents/{document_id}": {
+      "get": {
+        "summary": "Get Document",
+        "description": "The Document as the Source submitted it, with its readiness: its current generation,\nelse the one deleted last (admission spec §5.6); 404 for another Source's.",
+        "operationId": "get_document_v1_documents__document_id__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "document_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 256,
+              "title": "Document Id"
+            }
+          },
+          {
+            "name": "traceparent",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Traceparent"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentRecord"
+                }
+              }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "description": "trace_id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "headers": {
+              "X-Trace-Id": {
+                "description": "trace_id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "400, 401, 403, 404, 409, 422 or 429",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "headers": {
+              "X-Trace-Id": {
+                "description": "trace_id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "AUTHZ_UNAVAILABLE, ADMISSION_PAUSED or UNAVAILABLE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Delete Document",
+        "description": "Source Deletion (admission spec §5.8, §8), recorded when it returns: the Document is\n`deleting`. A repeated call returns the same request, in its state then, while no later\ngeneration exists and the deleted one is visible.",
+        "operationId": "delete_document_v1_documents__document_id__delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "document_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 256,
+              "title": "Document Id"
+            }
+          },
+          {
+            "name": "traceparent",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Traceparent"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeleteAccepted"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "headers": {
+              "X-Trace-Id": {
+                "description": "trace_id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "400, 401, 403, 404, 409, 422 or 429",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "headers": {
+              "X-Trace-Id": {
+                "description": "trace_id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "AUTHZ_UNAVAILABLE, ADMISSION_PAUSED or UNAVAILABLE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/documents/{document_id}/status": {
+      "get": {
+        "summary": "Get Document Status",
+        "description": "The status of the generation get_document answers for (admission spec §5.6).",
+        "operationId": "get_document_status_v1_documents__document_id__status_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "document_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 256,
+              "title": "Document Id"
+            }
+          },
+          {
+            "name": "traceparent",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Traceparent"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentStatus"
+                }
+              }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "description": "trace_id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "headers": {
+              "X-Trace-Id": {
+                "description": "trace_id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "400, 401, 403, 404, 409, 422 or 429",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "headers": {
+              "X-Trace-Id": {
+                "description": "trace_id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "AUTHZ_UNAVAILABLE, ADMISSION_PAUSED or UNAVAILABLE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/documents": {
+      "get": {
+        "summary": "List Documents Of Source",
+        "description": "The Source's Documents, deleted ones within retention included (admission spec §5.7),\nin AIP-158 pages: a page_size of 0 or above 1000 is 1000. The filters apply after paging,\nso a page may hold fewer entries, none even, with more to follow: read until\nnext_page_token is empty. `readiness` takes one value or several separated by commas;\n`projection` keeps the Documents whose serving lists it.",
+        "operationId": "list_documents_of_source_v1_documents_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "resource_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Resource Id"
+            }
+          },
+          {
+            "name": "readiness",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "One value or several separated by commas, of: deleted, deleting, withdrawn, not_ready, canonical_ready, partially_ready, ready_stale, ready",
+              "title": "Readiness"
+            },
+            "description": "One value or several separated by commas, of: deleted, deleting, withdrawn, not_ready, canonical_ready, partially_ready, ready_stale, ready"
+          },
+          {
+            "name": "projection",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Projection"
+            }
+          },
+          {
+            "name": "needs_source_action",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Needs Source Action"
+            }
+          },
+          {
+            "name": "page_size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Page Size"
+            }
+          },
+          {
+            "name": "page_token",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Page Token"
+            }
+          },
+          {
+            "name": "traceparent",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Traceparent"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentList"
+                }
+              }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "description": "trace_id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "headers": {
+              "X-Trace-Id": {
+                "description": "trace_id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "400, 401, 403, 404, 409, 422 or 429",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "headers": {
+              "X-Trace-Id": {
+                "description": "trace_id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "AUTHZ_UNAVAILABLE, ADMISSION_PAUSED or UNAVAILABLE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/documents/{document_id}/canonical": {
+      "get": {
+        "summary": "Get Document Canonical",
+        "description": "The current content of the Source's Document with this document_id (§5.9).",
+        "operationId": "get_document_canonical_v1_documents__document_id__canonical_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "document_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 256,
+              "title": "Document Id"
+            }
+          },
+          {
+            "name": "traceparent",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Traceparent"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The content object, as accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "trace_id"
+              },
+              "X-Content-SHA256": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "the recorded SHA-256, lowercase hex"
+              },
+              "X-Source-Revision-Created-At": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "when finalization created the Source Revision (RFC 3339)"
+              },
+              "X-Canonical-Revision-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "the current Canonical Revision, the one read"
+              },
+              "X-Document-Uid": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "the Document the document_id names now"
+              }
+            }
+          },
+          "4XX": {
+            "headers": {
+              "X-Trace-Id": {
+                "description": "trace_id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "400, 401, 403, 404, 409, 422 or 429",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "headers": {
+              "X-Trace-Id": {
+                "description": "trace_id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "AUTHZ_UNAVAILABLE, STORAGE_UNAVAILABLE or UNAVAILABLE: retry; CONTENT_MISSING: storage lost the object, no retry repairs it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "headers": {
+              "X-Trace-Id": {
+                "description": "trace_id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "DOCUMENT_NOT_FOUND, or CANONICAL_NOT_READY",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "410": {
+            "headers": {
+              "X-Trace-Id": {
+                "description": "trace_id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "DOCUMENT_DELETED, or CONTENT_NOT_RETAINED once purged",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/documents/{document_id}/canonical/artifacts/{reference}": {
+      "get": {
+        "summary": "Get Document Artifact",
+        "description": "One artifact the current revision's manifest lists (§5.9).",
+        "operationId": "get_document_artifact_v1_documents__document_id__canonical_artifacts__reference__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "document_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 256,
+              "title": "Document Id"
+            }
+          },
+          {
+            "name": "reference",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Reference"
+            }
+          },
+          {
+            "name": "traceparent",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Traceparent"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The artifact",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "trace_id"
+              },
+              "X-Content-SHA256": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "the recorded SHA-256, lowercase hex"
+              },
+              "X-Source-Revision-Created-At": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "when finalization created the Source Revision (RFC 3339)"
+              },
+              "X-Canonical-Revision-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "the current Canonical Revision, the one read"
+              },
+              "X-Document-Uid": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "the Document the document_id names now"
+              },
+              "X-Content-Type-Options": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "nosniff"
+              }
+            }
+          },
+          "4XX": {
+            "headers": {
+              "X-Trace-Id": {
+                "description": "trace_id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "400, 401, 403, 404, 409, 422 or 429",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "headers": {
+              "X-Trace-Id": {
+                "description": "trace_id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "AUTHZ_UNAVAILABLE, STORAGE_UNAVAILABLE or UNAVAILABLE: retry; CONTENT_MISSING: storage lost the object, no retry repairs it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "headers": {
+              "X-Trace-Id": {
+                "description": "trace_id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "DOCUMENT_NOT_FOUND, CANONICAL_NOT_READY or ARTIFACT_NOT_FOUND",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "410": {
+            "headers": {
+              "X-Trace-Id": {
+                "description": "trace_id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "DOCUMENT_DELETED, or CONTENT_NOT_RETAINED once purged",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/canonical/{document_uid}": {
+      "get": {
+        "summary": "Get Canonical",
+        "description": "The current content of the Source's Document (§5.9).",
+        "operationId": "get_canonical_v1_canonical__document_uid__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "document_uid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 64,
+              "title": "Document Uid"
+            }
+          },
+          {
+            "name": "traceparent",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Traceparent"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The content object, as accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "trace_id"
+              },
+              "X-Content-SHA256": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "the recorded SHA-256, lowercase hex"
+              },
+              "X-Source-Revision-Created-At": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "when finalization created the Source Revision (RFC 3339)"
+              },
+              "X-Canonical-Revision-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "the current Canonical Revision, the one read"
+              }
+            }
+          },
+          "4XX": {
+            "headers": {
+              "X-Trace-Id": {
+                "description": "trace_id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "400, 401, 403, 404, 409, 422 or 429",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "headers": {
+              "X-Trace-Id": {
+                "description": "trace_id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "AUTHZ_UNAVAILABLE, STORAGE_UNAVAILABLE or UNAVAILABLE: retry; CONTENT_MISSING: storage lost the object, no retry repairs it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "headers": {
+              "X-Trace-Id": {
+                "description": "trace_id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "DOCUMENT_NOT_FOUND, or CANONICAL_NOT_READY",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "410": {
+            "headers": {
+              "X-Trace-Id": {
+                "description": "trace_id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "DOCUMENT_DELETED, or CONTENT_NOT_RETAINED once purged",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/canonical/{document_uid}/artifacts/{reference}": {
+      "get": {
+        "summary": "Get Canonical Artifact",
+        "description": "One artifact the current revision's manifest lists (§5.9).",
+        "operationId": "get_canonical_artifact_v1_canonical__document_uid__artifacts__reference__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "document_uid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 64,
+              "title": "Document Uid"
+            }
+          },
+          {
+            "name": "reference",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Reference"
+            }
+          },
+          {
+            "name": "traceparent",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Traceparent"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The artifact",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "trace_id"
+              },
+              "X-Content-SHA256": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "the recorded SHA-256, lowercase hex"
+              },
+              "X-Source-Revision-Created-At": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "when finalization created the Source Revision (RFC 3339)"
+              },
+              "X-Canonical-Revision-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "the current Canonical Revision, the one read"
+              },
+              "X-Content-Type-Options": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "nosniff"
+              }
+            }
+          },
+          "4XX": {
+            "headers": {
+              "X-Trace-Id": {
+                "description": "trace_id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "400, 401, 403, 404, 409, 422 or 429",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "headers": {
+              "X-Trace-Id": {
+                "description": "trace_id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "AUTHZ_UNAVAILABLE, STORAGE_UNAVAILABLE or UNAVAILABLE: retry; CONTENT_MISSING: storage lost the object, no retry repairs it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "headers": {
+              "X-Trace-Id": {
+                "description": "trace_id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "DOCUMENT_NOT_FOUND, CANONICAL_NOT_READY or ARTIFACT_NOT_FOUND",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "410": {
+            "headers": {
+              "X-Trace-Id": {
+                "description": "trace_id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "DOCUMENT_DELETED, or CONTENT_NOT_RETAINED once purged",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/canonical/{document_uid}/revisions/{canonical_revision_id}": {
+      "get": {
+        "summary": "Get Canonical Revision",
+        "description": "The content of one Canonical Revision of the Source's Document, current or not (§5.9).",
+        "operationId": "get_canonical_revision_v1_canonical__document_uid__revisions__canonical_revision_id__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "document_uid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 64,
+              "title": "Document Uid"
+            }
+          },
+          {
+            "name": "canonical_revision_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 64,
+              "title": "Canonical Revision Id"
+            }
+          },
+          {
+            "name": "traceparent",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Traceparent"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The content object, as accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "trace_id"
+              },
+              "X-Content-SHA256": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "the recorded SHA-256, lowercase hex"
+              },
+              "X-Source-Revision-Created-At": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "when finalization created the Source Revision (RFC 3339)"
+              }
+            }
+          },
+          "4XX": {
+            "headers": {
+              "X-Trace-Id": {
+                "description": "trace_id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "400, 401, 403, 404, 409, 422 or 429",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "headers": {
+              "X-Trace-Id": {
+                "description": "trace_id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "AUTHZ_UNAVAILABLE, STORAGE_UNAVAILABLE or UNAVAILABLE: retry; CONTENT_MISSING: storage lost the object, no retry repairs it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "headers": {
+              "X-Trace-Id": {
+                "description": "trace_id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "DOCUMENT_NOT_FOUND, or REVISION_NOT_FOUND",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "410": {
+            "headers": {
+              "X-Trace-Id": {
+                "description": "trace_id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "DOCUMENT_DELETED, or CONTENT_NOT_RETAINED once purged",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/canonical/{document_uid}/revisions/{canonical_revision_id}/artifacts/{reference}": {
+      "get": {
+        "summary": "Get Canonical Revision Artifact",
+        "description": "One artifact the revision's manifest lists (§5.9).",
+        "operationId": "get_canonical_revision_artifact_v1_canonical__document_uid__revisions__canonical_revision_id__artifacts__reference__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "document_uid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 64,
+              "title": "Document Uid"
+            }
+          },
+          {
+            "name": "canonical_revision_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 64,
+              "title": "Canonical Revision Id"
+            }
+          },
+          {
+            "name": "reference",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Reference"
+            }
+          },
+          {
+            "name": "traceparent",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Traceparent"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The artifact",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "trace_id"
+              },
+              "X-Content-SHA256": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "the recorded SHA-256, lowercase hex"
+              },
+              "X-Source-Revision-Created-At": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "when finalization created the Source Revision (RFC 3339)"
+              },
+              "X-Content-Type-Options": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "nosniff"
+              }
+            }
+          },
+          "4XX": {
+            "headers": {
+              "X-Trace-Id": {
+                "description": "trace_id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "400, 401, 403, 404, 409, 422 or 429",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "headers": {
+              "X-Trace-Id": {
+                "description": "trace_id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "AUTHZ_UNAVAILABLE, STORAGE_UNAVAILABLE or UNAVAILABLE: retry; CONTENT_MISSING: storage lost the object, no retry repairs it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "headers": {
+              "X-Trace-Id": {
+                "description": "trace_id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "DOCUMENT_NOT_FOUND, REVISION_NOT_FOUND or ARTIFACT_NOT_FOUND",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "410": {
+            "headers": {
+              "X-Trace-Id": {
+                "description": "trace_id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "DOCUMENT_DELETED, or CONTENT_NOT_RETAINED once purged",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "BatchItem": {
+        "properties": {
+          "index": {
+            "type": "integer",
+            "title": "Index"
+          },
+          "document_id": {
+            "type": "string",
+            "title": "Document Id"
+          },
+          "document_uid": {
+            "type": "string",
+            "title": "Document Uid"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status",
+            "description": "The item's status, then its request's"
+          },
+          "request_id": {
+            "type": "string",
+            "title": "Request Id"
+          },
+          "source_revision_id": {
+            "type": "string",
+            "title": "Source Revision Id"
+          },
+          "error": {
+            "$ref": "#/components/schemas/ItemError",
+            "title": "Error"
+          }
+        },
+        "type": "object",
+        "required": [
+          "index",
+          "document_id",
+          "status"
+        ],
+        "title": "BatchItem"
+      },
+      "BatchView": {
+        "properties": {
+          "batch_id": {
+            "type": "string",
+            "title": "Batch Id"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "open",
+              "finalized",
+              "expired"
+            ],
+            "title": "State"
+          },
+          "created_at": {
+            "type": "string",
+            "title": "Created At"
+          },
+          "expires_at": {
+            "type": "string",
+            "title": "Expires At"
+          },
+          "finalized_at": {
+            "type": "string",
+            "title": "Finalized At"
+          },
+          "counts": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Counts"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/BatchItem"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "next_page_token": {
+            "type": "string",
+            "title": "Next Page Token",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "required": [
+          "batch_id",
+          "state",
+          "created_at",
+          "expires_at",
+          "counts",
+          "items"
+        ],
+        "title": "BatchView"
+      },
+      "Canonical": {
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "not_ready",
+              "ready",
+              "stale"
+            ],
+            "title": "State"
+          },
+          "source_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Version"
+          },
+          "canonical_revision_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Canonical Revision Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "state",
+          "source_version",
+          "canonical_revision_id"
+        ],
+        "title": "Canonical"
+      },
+      "Declaration": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/DeclaredItem"
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "Declaration"
+      },
+      "Declared": {
+        "properties": {
+          "batch_id": {
+            "type": "string",
+            "title": "Batch Id"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "open",
+              "finalized"
+            ],
+            "title": "State"
+          },
+          "expires_at": {
+            "type": "string",
+            "title": "Expires At"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/DeclaredOutcome"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "batch_id",
+          "state",
+          "expires_at",
+          "items"
+        ],
+        "title": "Declared"
+      },
+      "DeclaredFile": {
+        "properties": {
+          "path": {
+            "type": "string",
+            "maxLength": 1024,
+            "minLength": 1,
+            "title": "Path"
+          },
+          "role": {
+            "type": "string",
+            "title": "Role"
+          },
+          "sha256": {
+            "type": "string",
+            "title": "Sha256"
+          },
+          "size": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Size"
+          },
+          "media_type": {
+            "type": "string",
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Media Type"
+          }
+        },
+        "type": "object",
+        "required": [
+          "path",
+          "role",
+          "sha256",
+          "size",
+          "media_type"
+        ],
+        "title": "DeclaredFile"
+      },
+      "DeclaredItem": {
+        "properties": {
+          "document_id": {
+            "type": "string",
+            "title": "Document Id"
+          },
+          "source_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Version"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title",
+            "description": "At most 1024 characters; a longer one rejects the item with INVALID_ARGUMENT."
+          },
+          "source_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Url",
+            "description": "At most 2048 characters; a longer one rejects the item with INVALID_ARGUMENT."
+          },
+          "resources": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resources",
+            "description": "The Source's own Resource key, exactly one"
+          },
+          "uploaded_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Uploaded By"
+          },
+          "metadata": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Metadata",
+            "description": "Source Metadata (specification §6.5, §11): a JSON object whose values are any JSON value, at most 8 levels of arrays and objects (the object being level 1), at most 50 top-level keys of [A-Za-z0-9_.-]{1,64}, every integer (a number written with no fraction and no exponent) within a signed 64-bit integer, a number with a fraction or an exponent being a decimal held as a double and not bound by that range, every number finite, at most 8 KB as stored; outside these the item is rejected with INVALID_ARGUMENT. It replaces the whole object; omitted or null keeps it; {} clears it. Everyone who can read the Document can see it."
+          },
+          "files": {
+            "items": {
+              "$ref": "#/components/schemas/DeclaredFile"
+            },
+            "type": "array",
+            "title": "Files"
+          }
+        },
+        "type": "object",
+        "required": [
+          "document_id",
+          "files"
+        ],
+        "title": "DeclaredItem"
+      },
+      "DeclaredOutcome": {
+        "properties": {
+          "index": {
+            "type": "integer",
+            "title": "Index"
+          },
+          "document_id": {
+            "type": "string",
+            "title": "Document Id"
+          },
+          "document_uid": {
+            "type": "string",
+            "title": "Document Uid"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "declared",
+              "unchanged",
+              "queued",
+              "rejected"
+            ],
+            "title": "Status"
+          },
+          "uploads": {
+            "items": {
+              "$ref": "#/components/schemas/Upload"
+            },
+            "type": "array",
+            "title": "Uploads"
+          },
+          "carried_over": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Carried Over"
+          },
+          "request_id": {
+            "type": "string",
+            "title": "Request Id"
+          },
+          "error": {
+            "$ref": "#/components/schemas/ItemError",
+            "title": "Error"
+          }
+        },
+        "type": "object",
+        "required": [
+          "index",
+          "document_id",
+          "status"
+        ],
+        "title": "DeclaredOutcome"
+      },
+      "DeleteAccepted": {
+        "properties": {
+          "request_id": {
+            "type": "string",
+            "title": "Request Id"
+          },
+          "kind": {
+            "type": "string",
+            "const": "delete",
+            "title": "Kind"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "processing",
+              "succeeded"
+            ],
+            "title": "State"
+          }
+        },
+        "type": "object",
+        "required": [
+          "request_id",
+          "kind",
+          "state"
+        ],
+        "title": "DeleteAccepted",
+        "description": "The delete request (§5.8), in its state then; GET /v1/requests/{request_id} follows it."
+      },
+      "Deletion": {
+        "properties": {
+          "request_id": {
+            "type": "string",
+            "title": "Request Id"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "processing",
+              "succeeded"
+            ],
+            "title": "State"
+          },
+          "requested_at": {
+            "type": "string",
+            "title": "Requested At"
+          },
+          "held_by": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Held By"
+          },
+          "purge_at": {
+            "type": "string",
+            "title": "Purge At"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ShownError"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "request_id",
+          "state",
+          "requested_at",
+          "held_by",
+          "purge_at",
+          "error"
+        ],
+        "title": "Deletion",
+        "description": "The Document's delete request, summarized (§5.6): null until a deletion is recorded."
+      },
+      "DocumentEntry": {
+        "properties": {
+          "document_id": {
+            "type": "string",
+            "title": "Document Id"
+          },
+          "document_uid": {
+            "type": "string",
+            "title": "Document Uid"
+          },
+          "readiness": {
+            "type": "string",
+            "enum": [
+              "deleted",
+              "deleting",
+              "withdrawn",
+              "not_ready",
+              "canonical_ready",
+              "partially_ready",
+              "ready_stale",
+              "ready"
+            ],
+            "title": "Readiness"
+          },
+          "since": {
+            "type": "string",
+            "title": "Since"
+          },
+          "latest": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Latest"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "needs_source_action": {
+            "type": "boolean",
+            "title": "Needs Source Action"
+          },
+          "metadata": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Metadata"
+          }
+        },
+        "type": "object",
+        "required": [
+          "document_id",
+          "document_uid",
+          "readiness",
+          "since",
+          "latest",
+          "needs_source_action",
+          "metadata"
+        ],
+        "title": "DocumentEntry",
+        "description": "A Document as the list shows it (§5.7)."
+      },
+      "DocumentList": {
+        "properties": {
+          "documents": {
+            "items": {
+              "$ref": "#/components/schemas/DocumentEntry"
+            },
+            "type": "array",
+            "title": "Documents"
+          },
+          "next_page_token": {
+            "type": "string",
+            "title": "Next Page Token",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "required": [
+          "documents"
+        ],
+        "title": "DocumentList"
+      },
+      "DocumentRecord": {
+        "properties": {
+          "document_id": {
+            "type": "string",
+            "title": "Document Id"
+          },
+          "document_uid": {
+            "type": "string",
+            "title": "Document Uid"
+          },
+          "resource_id": {
+            "type": "string",
+            "title": "Resource Id"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "source_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Url"
+          },
+          "metadata": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Metadata"
+          },
+          "readiness": {
+            "type": "string",
+            "enum": [
+              "deleted",
+              "deleting",
+              "withdrawn",
+              "not_ready",
+              "canonical_ready",
+              "partially_ready",
+              "ready_stale",
+              "ready"
+            ],
+            "title": "Readiness"
+          }
+        },
+        "type": "object",
+        "required": [
+          "document_id",
+          "document_uid",
+          "resource_id",
+          "title",
+          "source_url",
+          "metadata",
+          "readiness"
+        ],
+        "title": "DocumentRecord",
+        "description": "What the Source submitted, as it is now, with the one-word readiness (§5.6)."
+      },
+      "DocumentStatus": {
+        "properties": {
+          "document_id": {
+            "type": "string",
+            "title": "Document Id"
+          },
+          "document_uid": {
+            "type": "string",
+            "title": "Document Uid"
+          },
+          "readiness": {
+            "type": "string",
+            "enum": [
+              "deleted",
+              "deleting",
+              "withdrawn",
+              "not_ready",
+              "canonical_ready",
+              "partially_ready",
+              "ready_stale",
+              "ready"
+            ],
+            "title": "Readiness"
+          },
+          "since": {
+            "type": "string",
+            "title": "Since"
+          },
+          "canonical": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Canonical"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "serving": {
+            "items": {
+              "$ref": "#/components/schemas/Serving"
+            },
+            "type": "array",
+            "title": "Serving"
+          },
+          "latest": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Latest"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "deletion": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Deletion"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "details": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Details"
+          }
+        },
+        "type": "object",
+        "required": [
+          "document_id",
+          "document_uid",
+          "readiness",
+          "since",
+          "canonical",
+          "serving",
+          "latest",
+          "deletion",
+          "details"
+        ],
+        "title": "DocumentStatus",
+        "description": "What is confirmed of the Document (§5.6); `details` is internal."
+      },
+      "ErrorBody": {
+        "properties": {
+          "code": {
+            "type": "integer",
+            "title": "Code"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "INVALID_ARGUMENT",
+              "UNAUTHENTICATED",
+              "PERMISSION_DENIED",
+              "NOT_FOUND",
+              "FAILED_PRECONDITION",
+              "RESOURCE_EXHAUSTED",
+              "UNAVAILABLE"
+            ],
+            "title": "Status"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "details": {
+            "items": {
+              "$ref": "#/components/schemas/ErrorInfo"
+            },
+            "type": "array",
+            "title": "Details"
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "status",
+          "message",
+          "details"
+        ],
+        "title": "ErrorBody"
+      },
+      "ErrorInfo": {
+        "properties": {
+          "@type": {
+            "type": "string",
+            "title": "@Type",
+            "default": "type.googleapis.com/google.rpc.ErrorInfo"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          },
+          "domain": {
+            "type": "string",
+            "title": "Domain"
+          },
+          "metadata": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Metadata"
+          }
+        },
+        "type": "object",
+        "required": [
+          "reason",
+          "domain"
+        ],
+        "title": "ErrorInfo"
+      },
+      "ErrorResponse": {
+        "properties": {
+          "error": {
+            "$ref": "#/components/schemas/ErrorBody"
+          },
+          "trace_id": {
+            "type": "string",
+            "title": "Trace Id"
+          },
+          "items": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Items",
+            "description": "ALL_ITEMS_REJECTED only: each item's outcome, as a declaration answers it, its error an ItemError"
+          }
+        },
+        "type": "object",
+        "required": [
+          "error",
+          "trace_id"
+        ],
+        "title": "ErrorResponse",
+        "description": "An AIP-193 error, as admission's (admission spec §4)."
+      },
+      "ItemError": {
+        "properties": {
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message",
+            "description": "For people; it may be reworded, so compare reason and metadata.rule instead"
+          },
+          "metadata": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Metadata",
+            "description": "INVALID_ARGUMENT only, so far: field, the dotted path of the field in the item, and rule, the rule it breaks (admission spec §12); other reasons may gain keys"
+          }
+        },
+        "type": "object",
+        "required": [
+          "reason",
+          "message"
+        ],
+        "title": "ItemError",
+        "description": "A refused item's error (admission spec §4, §12)."
+      },
+      "Latest": {
+        "properties": {
+          "source_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Version"
+          },
+          "request_id": {
+            "type": "string",
+            "title": "Request Id"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "queued",
+              "processing",
+              "succeeded",
+              "failed",
+              "cancelled"
+            ],
+            "title": "State"
+          },
+          "phase": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "canonical",
+                  "projections"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phase"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ShownError"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "source_version",
+          "request_id",
+          "state",
+          "phase",
+          "error"
+        ],
+        "title": "Latest",
+        "description": "The latest Source Revision's newest request that is not a platform refresh, as\nGET /v1/requests/{request_id} shows it (§5.5)."
+      },
+      "ProjectionRow": {
+        "properties": {
+          "projection": {
+            "type": "string",
+            "title": "Projection"
+          },
+          "state": {
+            "type": "string",
+            "title": "State",
+            "description": "process: served, skipped, failed or waiting; delete: waiting or removed"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ShownError"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "process rows only"
+          },
+          "taken_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Taken At",
+            "description": "process rows only; for display"
+          },
+          "details": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Details",
+            "description": "process rows only"
+          }
+        },
+        "type": "object",
+        "required": [
+          "projection",
+          "state"
+        ],
+        "title": "ProjectionRow",
+        "description": "One projection's row of a request (§5.5); a delete request's row has only `projection`\nand `state`."
+      },
+      "Registered": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "change_id": {
+            "type": "string",
+            "title": "Change Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "created_at"
+        ],
+        "title": "Registered"
+      },
+      "Registration-Input": {
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "title": "Registration"
+      },
+      "RequestView": {
+        "properties": {
+          "request_id": {
+            "type": "string",
+            "title": "Request Id"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "process",
+              "delete"
+            ],
+            "title": "Kind"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "queued",
+              "processing",
+              "succeeded",
+              "failed",
+              "cancelled"
+            ],
+            "title": "State"
+          },
+          "phase": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "canonical",
+                  "projections"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phase"
+          },
+          "document_id": {
+            "type": "string",
+            "title": "Document Id"
+          },
+          "document_uid": {
+            "type": "string",
+            "title": "Document Uid"
+          },
+          "source_revision_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Revision Id"
+          },
+          "source_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Version"
+          },
+          "initiator": {
+            "type": "string",
+            "enum": [
+              "source",
+              "operator",
+              "platform"
+            ],
+            "title": "Initiator"
+          },
+          "retry_of": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Retry Of"
+          },
+          "retried_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Retried By"
+          },
+          "batch_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Batch Id"
+          },
+          "created_at": {
+            "type": "string",
+            "title": "Created At"
+          },
+          "updated_at": {
+            "type": "string",
+            "title": "Updated At"
+          },
+          "terminal_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Terminal At"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ShownError"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "projections": {
+            "items": {
+              "$ref": "#/components/schemas/ProjectionRow"
+            },
+            "type": "array",
+            "title": "Projections"
+          },
+          "trace_id": {
+            "type": "string",
+            "title": "Trace Id"
+          },
+          "details": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Details",
+            "description": "Internal: never decide on it"
+          }
+        },
+        "type": "object",
+        "required": [
+          "request_id",
+          "kind",
+          "state",
+          "phase",
+          "document_id",
+          "document_uid",
+          "source_revision_id",
+          "source_version",
+          "initiator",
+          "retry_of",
+          "retried_by",
+          "batch_id",
+          "created_at",
+          "updated_at",
+          "terminal_at",
+          "error",
+          "projections",
+          "trace_id",
+          "details"
+        ],
+        "title": "RequestView",
+        "description": "A request as the Source sees it (§5.5)."
+      },
+      "Resource": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "created_at"
+        ],
+        "title": "Resource",
+        "description": "A Resource as its Source sees it: by its key."
+      },
+      "ResourceList": {
+        "properties": {
+          "resources": {
+            "items": {
+              "$ref": "#/components/schemas/Resource"
+            },
+            "type": "array",
+            "title": "Resources"
+          },
+          "next_page_token": {
+            "type": "string",
+            "title": "Next Page Token",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "required": [
+          "resources"
+        ],
+        "title": "ResourceList"
+      },
+      "Serving": {
+        "properties": {
+          "projection": {
+            "type": "string",
+            "title": "Projection"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "not_ready",
+              "ready",
+              "stale"
+            ],
+            "title": "State"
+          },
+          "source_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Version"
+          }
+        },
+        "type": "object",
+        "required": [
+          "projection",
+          "state",
+          "source_version"
+        ],
+        "title": "Serving"
+      },
+      "ShownError": {
+        "properties": {
+          "domain": {
+            "type": "string",
+            "title": "Domain"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "retryable": {
+            "type": "boolean",
+            "title": "Retryable"
+          },
+          "metadata": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Metadata",
+            "default": {}
+          },
+          "support_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Support Ref"
+          },
+          "occurred_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Occurred At"
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "domain",
+          "reason",
+          "message",
+          "retryable"
+        ],
+        "title": "ShownError",
+        "description": "An error block as the request route shows it (§5.5); a workflow's may carry more fields."
+      },
+      "Upload": {
+        "properties": {
+          "path": {
+            "type": "string",
+            "title": "Path"
+          },
+          "method": {
+            "type": "string",
+            "const": "PUT",
+            "title": "Method"
+          },
+          "url": {
+            "type": "string",
+            "title": "Url"
+          }
+        },
+        "type": "object",
+        "required": [
+          "path",
+          "method",
+          "url"
+        ],
+        "title": "Upload"
+      }
+    },
+    "securitySchemes": {
+      "HTTPBearer": {
+        "type": "http",
+        "scheme": "bearer"
+      }
+    }
+  }
+}

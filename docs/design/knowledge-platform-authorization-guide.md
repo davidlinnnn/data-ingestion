@@ -815,6 +815,6 @@ while True:
 - [授權設計](knowledge-platform-authorization.md)：決策、理由與 GAM 需求清單。
 - [ADR-0007](../adr/0007-derived-product-readers-within-input-intersection.md)、[ADR-0008](../adr/0008-resource-level-authorization-relations.md)、[ADR-0013](../adr/0013-resource-identified-by-source-key.md)、[ADR-0014](../adr/0014-removal-by-projection-cleanup.md)。
 - [admission 規格](knowledge-platform-admission-spec.md)：交文件的 API、`trace_id` 慣例。
-- [文件交付指南](knowledge-platform-file-upload.md)：上傳的流程與 Source 開發者指南。
+- [文件交付指南](knowledge-platform-file-upload.md)：上傳的設計與部署；給 Source 開發者的使用說明在 [Source API 文件](../api/source-api.md)。
 - [authz API review](../research/knowledge-platform-authz-api-review-2026-11-14.md)：獨立 review 與它引用的官方文件。
 - [授權範圍的外部做法](../research/knowledge-platform-application-scope-csp-practices-2026-11-14.md)：agent 應用可讀範圍的調查。

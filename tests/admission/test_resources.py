@@ -303,8 +303,8 @@ async def test_the_openapi_document_names_bearer_and_the_trace_headers_on_each_o
     operations = [
         document["paths"]["/v1/resources/{key}"][method] for method in ("put", "get", "delete")
     ] + [document["paths"]["/v1/resources"]["get"]]
-    for operation in operations:
-        assert {"200", "4XX", "503"} <= set(operation["responses"])
+    for operation, ok in zip(operations, ("200", "200", "204", "200"), strict=True):
+        assert {ok, "4XX", "503"} <= set(operation["responses"])
         assert any(p["name"] == "traceparent" for p in operation["parameters"])
         assert operation["security"]
     assert "201" in document["paths"]["/v1/resources/{key}"]["put"]["responses"]
