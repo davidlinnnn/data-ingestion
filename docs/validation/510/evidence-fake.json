@@ -1,6 +1,6 @@
 {
  "about": {
-  "commit": "d14d09e13120605d62ace0660e30561e5b8c6ec1",
+  "commit": "b6303542b9efe732c56233ab310f45e56be9ea5f",
   "uncommitted_changes": false,
   "models": "fake",
   "profiles": {
@@ -25,7 +25,7 @@
    "write_window_s": 60
   }
  },
- "run": "73361a",
+ "run": "00e189",
  "pass": true,
  "driver": {
   "wait_limit_s": 600,
@@ -40,14 +40,14 @@
    "pass": true,
    "problems": [],
    "times": {
-    "accept_s": 0.05,
-    "queue_and_process_s": 3.61,
-    "reference_served_s": 4.12,
-    "per_document_done_s": 4.1,
-    "per_resource_done_s": 7.21,
-    "end_s": 7.25,
-    "searchable_s": 3.62,
-    "queued_last_seen_s": 0.54
+    "accept_s": 0.06,
+    "queue_and_process_s": 3.09,
+    "reference_served_s": 3.61,
+    "per_document_done_s": 3.12,
+    "per_resource_done_s": 6.22,
+    "end_s": 6.22,
+    "searchable_s": 3.61,
+    "queued_last_seen_s": 0.53
    },
    "targets": {
     "searchable_s": 600
@@ -61,14 +61,14 @@
      "readiness": "not_ready"
     },
     {
-     "t": 1.05,
+     "t": 1.04,
      "state": "processing",
      "phase": "canonical",
      "rows": {},
      "readiness": "not_ready"
     },
     {
-     "t": 3.61,
+     "t": 3.09,
      "state": "processing",
      "phase": "projections",
      "rows": {
@@ -79,7 +79,7 @@
      "readiness": "canonical_ready"
     },
     {
-     "t": 4.12,
+     "t": 3.61,
      "state": "processing",
      "phase": "projections",
      "rows": {
@@ -90,18 +90,7 @@
      "readiness": "partially_ready"
     },
     {
-     "t": 7.21,
-     "state": "processing",
-     "phase": "projections",
-     "rows": {
-      "retrieval": "served",
-      "e2e-per-document": "served",
-      "e2e-per-resource": "served"
-     },
-     "readiness": "ready"
-    },
-    {
-     "t": 7.72,
+     "t": 6.71,
      "state": "succeeded",
      "phase": null,
      "rows": {
@@ -135,35 +124,39 @@
    "pass": true,
    "problems": [],
    "times": {
-    "accept_s": 0.05,
-    "queue_and_process_s": 1.03,
-    "reference_served_s": 1.03,
-    "per_document_done_s": 1.4,
-    "per_resource_done_s": 4.53,
-    "end_s": 4.54,
-    "searchable_s": 1.04,
-    "queued_last_seen_s": 0.0
+    "accept_s": 0.07,
+    "queue_and_process_s": 0.52,
+    "reference_served_s": 1.04,
+    "per_document_done_s": 1.41,
+    "per_resource_done_s": 3.54,
+    "end_s": 3.54,
+    "searchable_s": 1.05,
+    "queued_last_seen_s": 0.01
    },
    "targets": {
     "searchable_s": 600
    },
    "seen": [
     {
-     "t": 0.0,
+     "t": 0.01,
      "state": "queued",
      "phase": null,
      "rows": {},
      "readiness": "not_ready"
     },
     {
-     "t": 0.51,
+     "t": 0.52,
      "state": "processing",
-     "phase": "canonical",
-     "rows": {},
-     "readiness": "not_ready"
+     "phase": "projections",
+     "rows": {
+      "retrieval": "waiting",
+      "e2e-per-document": "waiting",
+      "e2e-per-resource": "waiting"
+     },
+     "readiness": "canonical_ready"
     },
     {
-     "t": 1.03,
+     "t": 1.04,
      "state": "processing",
      "phase": "projections",
      "rows": {
@@ -185,7 +178,7 @@
      "readiness": "partially_ready"
     },
     {
-     "t": 4.68,
+     "t": 3.63,
      "state": "succeeded",
      "phase": null,
      "rows": {
@@ -219,7 +212,7 @@
    "pass": true,
    "problems": [],
    "times": {
-    "per_resource_done_s": 22.76
+    "per_resource_done_s": 22.83
    },
    "targets": {}
   },
@@ -246,7 +239,7 @@
      "readiness": "not_ready"
     },
     {
-     "t": 2.06,
+     "t": 2.07,
      "state": "processing",
      "phase": "projections",
      "rows": {
@@ -257,7 +250,7 @@
      "readiness": "partially_ready"
     },
     {
-     "t": 23.15,
+     "t": 23.3,
      "state": "succeeded",
      "phase": null,
      "rows": {
@@ -277,11 +270,11 @@
    "times": {
     "accept_s": 0.04,
     "queue_and_process_s": 1.55,
-    "reference_served_s": 2.06,
-    "per_document_done_s": 1.74,
-    "per_resource_done_s": 4.81,
-    "end_s": 4.82,
-    "searchable_s": 2.06,
+    "reference_served_s": 2.07,
+    "per_document_done_s": 1.82,
+    "per_resource_done_s": 4.88,
+    "end_s": 4.89,
+    "searchable_s": 2.08,
     "queued_last_seen_s": 0.52
    },
    "targets": {
@@ -314,7 +307,7 @@
      "readiness": "ready_stale"
     },
     {
-     "t": 2.06,
+     "t": 2.07,
      "state": "processing",
      "phase": "projections",
      "rows": {
@@ -325,7 +318,7 @@
      "readiness": "ready_stale"
     },
     {
-     "t": 5.12,
+     "t": 5.15,
      "state": "succeeded",
      "phase": null,
      "rows": {
@@ -343,7 +336,7 @@
    "pass": true,
    "problems": [],
    "times": {
-    "deletion_s": 3.81,
+    "deletion_s": 5.61,
     "not_found_s": 0.77
    },
    "targets": {
@@ -362,18 +355,7 @@
      "readiness": "deleting"
     },
     {
-     "t": 0.51,
-     "state": "processing",
-     "phase": null,
-     "rows": {
-      "retrieval": "waiting",
-      "e2e-per-document": "removed",
-      "e2e-per-resource": "waiting"
-     },
-     "readiness": "deleting"
-    },
-    {
-     "t": 1.02,
+     "t": 1.03,
      "state": "processing",
      "phase": null,
      "rows": {
@@ -384,7 +366,7 @@
      "readiness": "deleting"
     },
     {
-     "t": 4.09,
+     "t": 5.66,
      "state": "succeeded",
      "phase": null,
      "rows": {
@@ -402,14 +384,14 @@
    "pass": true,
    "problems": [],
    "times": {
-    "accept_s": 0.06,
-    "queue_and_process_s": 1.03,
-    "reference_served_s": 1.55,
-    "per_document_done_s": 1.27,
-    "per_resource_done_s": 4.36,
-    "end_s": 4.37,
-    "searchable_s": 1.56,
-    "queued_last_seen_s": 0.0
+    "accept_s": 0.04,
+    "queue_and_process_s": 1.55,
+    "reference_served_s": 2.07,
+    "per_document_done_s": 1.9,
+    "per_resource_done_s": 5.0,
+    "end_s": 5.01,
+    "searchable_s": 2.07,
+    "queued_last_seen_s": 0.52
    },
    "targets": {
     "searchable_s": 600
@@ -423,14 +405,14 @@
      "readiness": "ready_stale"
     },
     {
-     "t": 0.52,
+     "t": 1.03,
      "state": "processing",
      "phase": "canonical",
      "rows": {},
      "readiness": "ready_stale"
     },
     {
-     "t": 1.03,
+     "t": 1.55,
      "state": "processing",
      "phase": "projections",
      "rows": {
@@ -441,7 +423,7 @@
      "readiness": "ready_stale"
     },
     {
-     "t": 1.55,
+     "t": 2.07,
      "state": "processing",
      "phase": "projections",
      "rows": {
@@ -452,7 +434,7 @@
      "readiness": "ready_stale"
     },
     {
-     "t": 4.66,
+     "t": 5.18,
      "state": "succeeded",
      "phase": null,
      "rows": {
@@ -470,8 +452,8 @@
    "pass": true,
    "problems": [],
    "times": {
-    "deletion_s": 5.36,
-    "not_found_s": 0.77
+    "deletion_s": 5.22,
+    "not_found_s": 0.78
    },
    "targets": {
     "deletion_s": 600
@@ -500,7 +482,7 @@
      "readiness": "deleting"
     },
     {
-     "t": 5.61,
+     "t": 5.66,
      "state": "succeeded",
      "phase": null,
      "rows": {
@@ -530,14 +512,14 @@
      "readiness": "not_ready"
     },
     {
-     "t": 1.03,
+     "t": 1.02,
      "state": "processing",
      "phase": "canonical",
      "rows": {},
      "readiness": "not_ready"
     },
     {
-     "t": 2.05,
+     "t": 1.54,
      "state": "processing",
      "phase": "projections",
      "rows": {
@@ -553,20 +535,20 @@
    "pass": true,
    "problems": [],
    "times": {
-    "accept_s": 0.05,
-    "queue_and_process_s": 1.54,
+    "accept_s": 0.06,
+    "queue_and_process_s": 1.55,
     "reference_served_s": 2.06,
-    "per_document_done_s": 35.48,
-    "per_resource_done_s": 4.95,
-    "end_s": 35.49,
-    "searchable_s": 2.06,
+    "per_document_done_s": 35.68,
+    "per_resource_done_s": 5.11,
+    "end_s": 35.69,
+    "searchable_s": 2.07,
     "queued_last_seen_s": 0.52,
-    "offered_again_after_s": 30.61
+    "offered_again_after_s": 30.68
    },
    "targets": {},
    "seen": [
     {
-     "t": 0.01,
+     "t": 0.0,
      "state": "queued",
      "phase": null,
      "rows": {},
@@ -580,7 +562,7 @@
      "readiness": "not_ready"
     },
     {
-     "t": 1.54,
+     "t": 1.55,
      "state": "processing",
      "phase": "projections",
      "rows": {
@@ -602,7 +584,7 @@
      "readiness": "partially_ready"
     },
     {
-     "t": 5.13,
+     "t": 5.15,
      "state": "processing",
      "phase": "projections",
      "rows": {
@@ -613,7 +595,7 @@
      "readiness": "partially_ready"
     },
     {
-     "t": 35.99,
+     "t": 36.0,
      "state": "succeeded",
      "phase": null,
      "rows": {
@@ -631,15 +613,15 @@
    "pass": true,
    "problems": [],
    "times": {
-    "accept_s": 0.09,
-    "queue_and_process_s": 1.03,
-    "reference_served_s": 1.03,
-    "per_document_done_s": 35.07,
-    "per_resource_done_s": 4.38,
-    "end_s": 35.07,
-    "searchable_s": 1.03,
+    "accept_s": 0.06,
+    "queue_and_process_s": 1.04,
+    "reference_served_s": 1.55,
+    "per_document_done_s": 35.3,
+    "per_resource_done_s": 4.65,
+    "end_s": 35.31,
+    "searchable_s": 1.56,
     "queued_last_seen_s": 0.52,
-    "offered_again_after_s": 30.74
+    "offered_again_after_s": 30.75
    },
    "targets": {},
    "seen": [
@@ -651,7 +633,18 @@
      "readiness": "not_ready"
     },
     {
-     "t": 1.03,
+     "t": 1.04,
+     "state": "processing",
+     "phase": "projections",
+     "rows": {
+      "retrieval": "waiting",
+      "e2e-per-document": "waiting",
+      "e2e-per-resource": "waiting"
+     },
+     "readiness": "canonical_ready"
+    },
+    {
+     "t": 1.55,
      "state": "processing",
      "phase": "projections",
      "rows": {
@@ -668,12 +661,23 @@
      "rows": {
       "retrieval": "served",
       "e2e-per-document": "failed",
+      "e2e-per-resource": "waiting"
+     },
+     "readiness": "partially_ready"
+    },
+    {
+     "t": 5.14,
+     "state": "processing",
+     "phase": "projections",
+     "rows": {
+      "retrieval": "served",
+      "e2e-per-document": "failed",
       "e2e-per-resource": "served"
      },
      "readiness": "partially_ready"
     },
     {
-     "t": 35.55,
+     "t": 35.42,
      "state": "succeeded",
      "phase": null,
      "rows": {
