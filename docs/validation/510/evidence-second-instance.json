@@ -1,16 +1,16 @@
 {
  "about": {
-  "commit": "25d3b268d9ff1d482abb70d963b306b503802776",
-  "uncommitted_changes": true,
+  "commit": "8f99c3c0f52a905f1eb1f8fbfa0f2ce05993c2fb",
+  "uncommitted_changes": false,
   "models": "fake",
   "profiles": {
    "paper-pdf@1": {
     "file": "src/kp_canonicalization/profiles/paper-pdf@1.yaml",
-    "sha256": "95265b1139f54d4a79a39c4dd00f45e50d9ee654154c9b2732ad83dc6a7487cd"
+    "sha256": "73398cf25bffa3a06b5d8088030618f25047490bdc561e8ed518f5c633c4c98b"
    },
    "markdown@1": {
     "file": "tests/profiles/markdown-dev.yaml",
-    "sha256": "bc8fd61b1644643c4e3c92fc59ec4a5095feab90c0ec905decc1e9f15f56dd80"
+    "sha256": "ed34d8250efd37a7d9a47343ba4e1c43fbd3d158e6b70128df78d6f80297349f"
    }
   },
   "loops_s": {
@@ -25,34 +25,29 @@
    "write_window_s": 60
   }
  },
- "run": "566a2a",
+ "run": "c39918",
  "pass": true,
- "limits_s": {
-  "wait": 600,
-  "poll": 0.5
+ "driver": {
+  "wait_limit_s": 600,
+  "poll_s": 0.5,
+  "batching_window_s": 3.0,
+  "hold_s": 5
  },
  "results": [
-  {
-   "scenario": "control: a word in no document",
-   "format": "-",
-   "pass": true,
-   "problems": [],
-   "times": {},
-   "targets": {}
-  },
   {
    "scenario": "1 submit to searchable",
    "format": "pdf",
    "pass": true,
    "problems": [],
    "times": {
-    "accept_s": 0.05,
-    "queue_and_process_s": 3.09,
-    "reference_served_s": 3.61,
-    "per_document_done_s": 3.11,
-    "per_resource_done_s": 6.21,
-    "end_s": 6.23,
-    "searchable_s": 3.62
+    "accept_s": 0.06,
+    "queue_and_process_s": 3.61,
+    "reference_served_s": 4.13,
+    "per_document_done_s": 4.09,
+    "per_resource_done_s": 7.17,
+    "end_s": 7.18,
+    "searchable_s": 4.13,
+    "queued_last_seen_s": 0.54
    },
    "targets": {
     "searchable_s": 600
@@ -66,14 +61,14 @@
      "readiness": "not_ready"
     },
     {
-     "t": 1.04,
+     "t": 1.05,
      "state": "processing",
      "phase": "canonical",
      "rows": {},
      "readiness": "not_ready"
     },
     {
-     "t": 3.09,
+     "t": 3.61,
      "state": "processing",
      "phase": "projections",
      "rows": {
@@ -84,7 +79,7 @@
      "readiness": "canonical_ready"
     },
     {
-     "t": 3.61,
+     "t": 4.13,
      "state": "processing",
      "phase": "projections",
      "rows": {
@@ -95,7 +90,7 @@
      "readiness": "partially_ready"
     },
     {
-     "t": 6.72,
+     "t": 7.22,
      "state": "succeeded",
      "phase": null,
      "rows": {
@@ -130,44 +125,38 @@
    "problems": [],
    "times": {
     "accept_s": 0.06,
-    "queue_and_process_s": 1.55,
-    "reference_served_s": 2.06,
-    "per_document_done_s": 1.46,
-    "per_resource_done_s": 4.56,
-    "end_s": 4.56,
-    "searchable_s": 2.07
+    "queue_and_process_s": 1.04,
+    "reference_served_s": 2.1,
+    "per_document_done_s": 1.85,
+    "per_resource_done_s": 4.94,
+    "end_s": 4.95,
+    "searchable_s": 2.1,
+    "queued_last_seen_s": 0.52
    },
    "targets": {
     "searchable_s": 600
    },
    "seen": [
     {
-     "t": 0.01,
+     "t": 0.0,
      "state": "queued",
      "phase": null,
      "rows": {},
      "readiness": "not_ready"
     },
     {
-     "t": 1.03,
-     "state": "processing",
-     "phase": "canonical",
-     "rows": {},
-     "readiness": "not_ready"
-    },
-    {
-     "t": 1.55,
+     "t": 1.04,
      "state": "processing",
      "phase": "projections",
      "rows": {
       "retrieval": "waiting",
-      "e2e-per-document": "served",
+      "e2e-per-document": "waiting",
       "e2e-per-resource": "waiting"
      },
-     "readiness": "partially_ready"
+     "readiness": "canonical_ready"
     },
     {
-     "t": 2.06,
+     "t": 2.1,
      "state": "processing",
      "phase": "projections",
      "rows": {
@@ -178,7 +167,7 @@
      "readiness": "partially_ready"
     },
     {
-     "t": 4.64,
+     "t": 5.19,
      "state": "succeeded",
      "phase": null,
      "rows": {
@@ -207,7 +196,19 @@
    "targets": {}
   },
   {
-   "scenario": "control: a reader that never takes",
+   "scenario": "batch of files",
+   "format": "files",
+   "pass": true,
+   "problems": [],
+   "times": {
+    "all_served_s": 5.02
+   },
+   "targets": {
+    "all_served_s": 3600
+   }
+  },
+  {
+   "scenario": "control: a projection that never takes",
    "format": "markdown",
    "pass": true,
    "problems": [],
@@ -224,14 +225,14 @@
      "readiness": "not_ready"
     },
     {
-     "t": 1.02,
+     "t": 1.03,
      "state": "processing",
      "phase": "canonical",
      "rows": {},
      "readiness": "not_ready"
     },
     {
-     "t": 1.54,
+     "t": 2.05,
      "state": "processing",
      "phase": "projections",
      "rows": {
@@ -240,6 +241,14 @@
      "readiness": "canonical_ready"
     }
    ]
+  },
+  {
+   "scenario": "control: a word in no document",
+   "format": "-",
+   "pass": true,
+   "problems": [],
+   "times": {},
+   "targets": {}
   }
  ]
 }

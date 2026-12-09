@@ -5,9 +5,9 @@
 
 **結果（2026-12-09，本機，commit `d14d09e1`（已含 `dev` 的 `245c8a4d`：#517 與 #516 都在裡面），假模型端點）：情境 1 到 8 全部通過，PDF 與 Markdown 都有；
 三個對照組都如預期。** 證據：[`evidence-fake.json`](evidence-fake.json)。
-同一支驅動程式對第二個實例（另一組 port，分開啟動）跑情境 1 與對照組也通過：
+同一支驅動程式對第二個實例（另一組 port，分開啟動，commit `8f99c3c0`）跑情境 1、對照組，以及 `--files`
+（一份 PDF 與一份 Markdown 同一批送出，5.02 秒後兩份的 reference projection 那一列都是 `served`）也通過：
 [`evidence-second-instance.json`](evidence-second-instance.json)。
-（那一次早於 review 的修正：commit `25d3b268` 加上一個未提交的修正，不加 `--run` 時啟動腳本會提早結束；證據檔因此記 `uncommitted_changes: true`，對照組的名稱也是當時的。）
 
 這是流程本身的驗證。公司環境的數字與 pass 的判定在 #83；用假模型量到的處理時間不代表公司環境。
 
