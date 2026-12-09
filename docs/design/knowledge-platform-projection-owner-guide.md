@@ -1891,7 +1891,7 @@ def platform(clock: Clock) -> FakePlatform:
   規格表上的數字，暫定，到 #99 為止（§7.4、§11）。登記多一個不認得的欄位，例如把 `removal_wait_s` 拼錯，`api`
   一樣拒絕啟動（程式）。拒絕時 stderr 指出哪一筆（key 是憑證的 digest）、哪個欄位與原因，例如
   `KP_PIPELINES is not valid at <digest>.removal_wait (Extra inputs are not permitted)`（程式）。
-  這一行出現在平台的 `api` 或 `set-profile` 的 stderr，由平台團隊看到。
+  這一行出現在平台的 `api`、`set-profile` 或 `check-config` 的 stderr，由平台團隊看到。
   canonical processing 的 `stages`、`start_deadline_s`、`update_interval_s` 不適用於
   projection（§7.4）。
 - **`max_failed_reports` 可以不寫**，不寫就是 8，summary 的 `registration` 顯示生效的值。要寫的話，順序是先
@@ -1921,7 +1921,9 @@ def platform(clock: Clock) -> FakePlatform:
   the rest of `KP_PIPELINES`」）；憑證本身另外交付，不進任何 repo。憑證由誰產生、digest 由誰算、pull request
   發到哪個 repo，各環境的平台團隊會告訴你。`api` 啟動時讀這兩個設定，所以改動在 `api` 重新部署之後才生效
   （程式）。已經交出的交付保留原來的期限：新的 `wait_s`、`removal_wait_s` 從下一次 `take` 或 `working` 起算，
-  新的 `write_window_s` 從下一次答 `write` 的 `confirm` 起算（程式）。
+  新的 `write_window_s` 從下一次答 `write` 的 `confirm` 起算（程式）。合併之前，部署 repo 的 CI 用要上線的 image 跑
+  `kp-admission check-config`（#517）：不連資料庫，和 `api` 啟動時同一套檢查，登記寫錯時以 2 結束並印出 `api` 會印的
+  那一行（程式）。
 
 **2. 怎麼選這些值。** 各用你自己量得到的數字；選錯時 Source 看到什麼。一份交付結束之後，紀錄在結束的時刻再加
 一個重試間隔之後再交：寫入 30 秒起每次加倍、最多 1 小時，移除 30 秒起、最多 5 分鐘（§7.4 Reports）。
