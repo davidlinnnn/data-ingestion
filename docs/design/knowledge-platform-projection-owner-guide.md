@@ -1921,9 +1921,9 @@ def platform(clock: Clock) -> FakePlatform:
   the rest of `KP_PIPELINES`」）；憑證本身另外交付，不進任何 repo。憑證由誰產生、digest 由誰算、pull request
   發到哪個 repo，各環境的平台團隊會告訴你。`api` 啟動時讀這兩個設定，所以改動在 `api` 重新部署之後才生效
   （程式）。已經交出的交付保留原來的期限：新的 `wait_s`、`removal_wait_s` 從下一次 `take` 或 `working` 起算，
-  新的 `write_window_s` 從下一次答 `write` 的 `confirm` 起算（程式）。合併之前，部署 repo 的 CI 用要上線的 image 跑
-  `kp-admission check-config`（#517）：不連資料庫，和 `api` 啟動時同一套檢查，登記寫錯時以 2 結束並印出 `api` 會印的
-  那一行（程式）。
+  新的 `write_window_s` 從下一次答 `write` 的 `confirm` 起算（程式）。`kp-admission check-config` 不連資料庫，
+  用 `api` 啟動時同一套檢查驗 `KP_PIPELINES` 等五個 JSON 設定，登記寫錯時以 2 結束並印出 `api` 會印的那一行
+  （程式）；在部署 repo 的 CI 裡、合併之前用要上線的 image 跑它，由 #78 安排。
 
 **2. 怎麼選這些值。** 各用你自己量得到的數字；選錯時 Source 看到什麼。一份交付結束之後，紀錄在結束的時刻再加
 一個重試間隔之後再交：寫入 30 秒起每次加倍、最多 1 小時，移除 30 秒起、最多 5 分鐘（§7.4 Reports）。
