@@ -1222,8 +1222,8 @@ without one gets `401`. Its values are in no log line and no metric; the call co
 | The database does not answer | `503 UNAVAILABLE` with `Retry-After` | Retries; once its retries are spent, reports `failed` with that reason |
 
 **Source-facing reads** (#472): six routes under `/v1/`, which an ingress
-exposes, read a Document's Canonical content and its artifacts (page images,
-pictures, evidence files) for the Document's own Source.
+exposes, read a Document's Canonical content and its artifacts (page images and
+pictures) for the Document's own Source.
 
 | Route | Reads |
 |---|---|
@@ -1292,8 +1292,8 @@ are not under `/v1/documents/`. An offer carries `document_uid` and no
   depends on the profile. A Markdown attachment image keeps its reference
   while its bytes, its format and the parse method's version do not change
   (`kp_canonicalization.stages.markdown`, ADR-0010), so its link in an earlier
-  revision's `markdown` usually still reads; a PDF's page images and crops
-  usually take new references. A link from an earlier revision that the
+  revision's `markdown` usually still reads; a PDF's page images and picture
+  crops usually take new references. A link from an earlier revision that the
   current one does not list is `404`; a caller that holds the earlier
   `canonical_revision_id` reads it through the exact route.
 - **Then the read.** After the decision (and, for a current read, the current

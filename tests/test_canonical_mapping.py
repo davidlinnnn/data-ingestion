@@ -434,6 +434,8 @@ CHANGES = {
         lambda c: block(c, "#/tables/0").update(text="cells"),
         lambda c: block(c, "#/pictures/0").update(image=None),  # a picture without its image
         lambda c: block(c, "#/texts/1")["locators"][0].pop("kind"),
+        # a box left from the top left: its top below its bottom (spec §3.2)
+        lambda c: block(c, "#/texts/1")["locators"][0]["bbox"].update(t=700.0),
         lambda c: c["enrichments"][2]["content"].update(association={"A": "0.9"}),
         lambda c: c["enrichments"][2]["content"]["grid"]["cells"][0].pop("row_span"),
         lambda c: c["enrichments"][-1]["content"]["sections"][0]["sentences"][0].pop("text"),
@@ -502,35 +504,41 @@ async def test_a_candidate_that_breaks_a_check_fails_it_not_retryable(store, che
     assert failure.metadata["check"] == check
 
 
-# Each field #512 removed, added back to valid content: the old check passed every one of them.
-TABLE, FORMULA = 2, 4  # enrichments' indexes
+# Each field #512 removed, added back to valid content, and the end of the SCHEMA detail that
+# names it. The old checks passed each of these values (docs/validation/512/old_controls.txt).
+TABLE = 2  # the table-status entry of #/tables/0
 REMOVED = {
-    "bbox.unit": lambda c: block(c, "#/texts/1")["locators"][0]["bbox"].update(unit="pt"),
-    "bbox.coord_origin": lambda c: block(c, "#/texts/1")["locators"][0]["bbox"].update(
-        coord_origin="BOTTOMLEFT"),
-    "native_text bbox.unit": lambda c: block(c, "#/pictures/0")["native_text"][0]["locators"][0][
-        "bbox"].update(unit="pt"),
-    "content.html": lambda c: c["enrichments"][TABLE]["content"].update(html="<table/>"),
-    "method_ref.digest": lambda c: c["enrichments"][0]["method_ref"].update(digest="e" * 64),
-    "module_digest": lambda c: c["processing"]["methods"][0].update(module_digest="9" * 64),
-    "runtime_identity": lambda c: c["processing"].update(
-        runtime_identity={"python": "3.12", "build_id": "1-r1"}),
-    "evidence_refs": lambda c: c["enrichments"][FORMULA].update(evidence_refs=[]),
-    "signals": lambda c: c["enrichments"][TABLE].update(signals=D3_SIGNALS),
-    "evidence in artifacts.kind": lambda c: c["artifacts"].append(
-        {**c["artifacts"][0], "ref": f"{CROP_KEY}/crop.png", "kind": "evidence"}),
+    "bbox.unit": (".bbox.unit", lambda c: block(c, "#/texts/1")["locators"][0]["bbox"].update(
+        unit="pt")),
+    "bbox.coord_origin": (".bbox.coord_origin", lambda c: block(c, "#/texts/1")["locators"][0][
+        "bbox"].update(coord_origin="BOTTOMLEFT")),
+    "native_text bbox.unit": (".bbox.unit", lambda c: block(c, "#/pictures/0")["native_text"][0][
+        "locators"][0]["bbox"].update(unit="pt")),
+    "table-status html": (".content.html", lambda c: c["enrichments"][TABLE]["content"].update(
+        html="<table/>")),
+    "method_ref.digest": (".method_ref.digest", lambda c: c["enrichments"][0]["method_ref"].update(
+        digest="e" * 64)),
+    "module_digest": (".module_digest", lambda c: c["processing"]["methods"][0].update(
+        module_digest="9" * 64)),
+    "runtime_identity": ("processing.runtime_identity", lambda c: c["processing"].update(
+        runtime_identity={"python": "3.12", "build_id": "1-r1"})),
+    "evidence_refs": (".evidence_refs", lambda c: c["enrichments"][0].update(evidence_refs=[])),
+    "signals": (".signals", lambda c: c["enrichments"][TABLE].update(signals=D3_SIGNALS)),
+    "an evidence artifact": (".kind", lambda c: c["artifacts"].append(
+        {**c["artifacts"][0], "ref": f"{CROP_KEY}/crop.png", "kind": "evidence"})),
 }  # fmt: skip
 
 
 @pytest.mark.parametrize("field", REMOVED)
 async def test_a_removed_field_added_back_fails_the_schema_check_at_that_field(store, field):
-    content = broken(await built(store), REMOVED[field])
+    named, change = REMOVED[field]
+    content = broken(await built(store), change)
 
     with pytest.raises(ProcessingFailure) as caught:
         await mapping.validate(content, result(), document(), store)
 
     assert caught.value.metadata["check"] == "SCHEMA"
-    assert caught.value.metadata["detail"].endswith(field.split()[-1].split(".")[-1])
+    assert caught.value.metadata["detail"].endswith(named)
 
 
 @pytest.mark.parametrize(

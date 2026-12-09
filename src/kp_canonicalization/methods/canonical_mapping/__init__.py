@@ -8,6 +8,9 @@ and module digest are the Processing Profile's (spec §8), and finalize runs it.
     incomplete(failed, unjudged) -> ProcessingFailure | None   the completeness rule
     content_key(document_uid, request_id) -> str               the content object's key
     build(result, document, store) -> dict                     the content (spec §3, §4)
+    enrichment(e) -> dict, processing(profile) -> dict         a Processing Result's enrichment
+                                                               and profile as the content
+                                                               delivers them, for every mapper
     check_content(content) -> None                             spec §6's checks of the content
                                                                alone, for every source format
     validate(content, result, document, store) -> None         spec §6; raises ProcessingFailure
@@ -322,6 +325,12 @@ class _Box(_Model):
     t: float
     r: float
     b: float
+
+    @model_validator(mode="after")
+    def _from_the_bottom_left(self) -> "_Box":
+        if self.t < self.b:  # a box left from the top left; a zero-height box passes
+            raise ValueError(f"t {self.t} below b {self.b}")
+        return self
 
 
 class _PdfLocator(_Model):

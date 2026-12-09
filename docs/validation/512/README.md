@@ -22,7 +22,7 @@ path for the removed fields. #81's `evidence.json` of 2026-11-24 is left as reco
 |---|---|
 | Papers mapped and valid | 21 of 21 |
 | Negative controls refused with their check | 42 of 42 |
-| Removed fields found at their paths | none, in every paper |
+| Removed fields found at their paths | none, in every paper; the scan's own controls (a field added back, a box left top-left) each found, in every paper |
 | Blocks and enrichments per paper | equal to #81's record |
 | Delivered boxes | 12611, none with `t` not above `b` |
 | Input boxes docling gave from the top left | 0 (docling gives this corpus from the bottom left) |
@@ -43,8 +43,12 @@ Since no paper of this corpus has a top-left box, the top-left turn is held by a
 
 - Each removed field, added back to valid content, fails `SCHEMA` at that field
   (`test_a_removed_field_added_back_fails_the_schema_check_at_that_field`), and so does a
-  manifest entry of kind `evidence`. Before the change, a built content carrying every one of
-  them passed the old `check_content` and `validate`, as did the three hand-written contents.
+  manifest entry of kind `evidence`. Before the change, each control's value, set alone on
+  content the old build made, passed the old `check_content` and `validate`
+  ([old_controls.py](old_controls.py), output in [old_controls.txt](old_controls.txt), run on
+  `77b9d192`), as did the three hand-written contents.
+- `SCHEMA` refuses a box whose `t` is below its `b`, so a box left from the top left fails; a
+  zero-height box passes. None of the 12611 corpus boxes is refused.
 - `tests/fixtures/pptx-content/`: each of the 33 `bbox` is the slide height (540) minus the old
   value, `l` and `r` unchanged; apart from the removed fields nothing else in the two files
   changed (checked against `origin/dev`).

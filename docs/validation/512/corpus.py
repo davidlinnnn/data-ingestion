@@ -28,11 +28,11 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "81"))
 import map_corpus  # noqa: E402
 
+from kp_canonicalization.methods.canonical_mapping import NATIVE  # noqa: E402
 from kp_canonicalization.methods.document_summary import joined  # noqa: E402
 from kp_canonicalization.ports.object_store import S3ObjectStore  # noqa: E402
 
 BOX = {"l", "t", "r", "b"}
-NATIVE = ("texts", "tables", "pictures", "key_value_items", "form_items")
 
 
 def locators(content: dict) -> list[dict]:
@@ -82,7 +82,34 @@ async def whole(store: S3ObjectStore, result: dict) -> dict:
     return result
 
 
+# paper() below runs map_corpus.paper, which reads each result through map_corpus.whole.
 WHOLE, map_corpus.whole = map_corpus.whole, whole
+
+
+def flipped(content: dict) -> int:
+    return sum(1 for loc in locators(content) if "bbox" in loc
+               and loc["bbox"]["t"] <= loc["bbox"]["b"])  # fmt: skip
+
+
+def controls(content: dict) -> dict[str, bool]:
+    """The scans can see what they look for: each change below must be found."""
+    seen = {}
+    for name, change in {
+        "bbox unit": lambda c: next(loc for loc in locators(c) if "bbox" in loc)["bbox"].update(
+            unit="pt"),
+        "method_ref digest": lambda c: c["enrichments"][0]["method_ref"].update(digest="0"),
+        "signals": lambda c: c["enrichments"][0].update(signals={}),
+        "runtime_identity": lambda c: c["processing"].update(runtime_identity={}),
+        "evidence artifact": lambda c: c["artifacts"][0].update(kind="evidence"),
+    }.items():  # fmt: skip
+        changed = json.loads(json.dumps(content))
+        change(changed)
+        seen[name] = any(removed(changed).values())
+    turned = json.loads(json.dumps(content))
+    box = next(loc for loc in locators(turned) if "bbox" in loc)["bbox"]
+    box["t"], box["b"] = box["b"], box["t"]  # a box left top-left (top below bottom)
+    seen["top not above bottom"] = flipped(turned) == flipped(content) + 1
+    return seen
 
 
 async def paper(store: S3ObjectStore, request_id: str, out: Path, index: str) -> dict:
@@ -100,7 +127,8 @@ async def paper(store: S3ObjectStore, request_id: str, out: Path, index: str) ->
         "input_boxes": len(provs),
         "input_boxes_top_left": sum(1 for p in provs if p["bbox"]["coord_origin"] == "TOPLEFT"),
         "delivered_boxes": len(boxes),
-        "delivered_top_not_above_bottom": sum(1 for b in boxes if b["t"] <= b["b"]),
+        "delivered_top_not_above_bottom": flipped(content),
+        "scan_controls_found": controls(content),
         "result_keeps": {
             "module_digest": sum(1 for m in result["profile"]["methods"] if "module_digest" in m),
             "runtime_identity": "runtime_identity" in result["profile"],
@@ -156,9 +184,15 @@ async def main(argv: list[str]) -> int:
             sum(r["result_keeps"][k] for r in valid)
             for k in ("signals_nonempty", "evidence_refs_nonempty", "table_status_html")],
     }  # fmt: skip
+    checks["scan controls found"] = all(all(r["scan_controls_found"].values()) for r in valid)
     print(json.dumps(checks, indent=1), flush=True)
-    ok = checks["all valid"] and checks["controls refused"] and checks["no removed field"]
-    return 0 if ok and checks["blocks and enrichments as #81"] else 1
+    # Each bound has a lower side, so an empty run or a scan that sees nothing fails.
+    ok = (checks["papers"] == len(state["papers"]) >= 21 and checks["all valid"]
+          and checks["controls refused"] and checks["no removed field"]
+          and checks["scan controls found"] and checks["blocks and enrichments as #81"]
+          and checks["delivered boxes"] > 0 and checks["delivered top not above bottom"] == 0
+          and checks["result keeps digests, runtime, signals"])  # fmt: skip
+    return 0 if ok else 1
 
 
 if __name__ == "__main__":

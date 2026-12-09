@@ -1048,7 +1048,8 @@ changes neither whether nor when a field is present」。
 
 - **指名一個區塊**用它的 `ref` 加上 `canonical_revision_id`（內容規格 §3.2 `ref`）。
 - **位置在 `locators`**，以 `kind` 區分：PDF 是頁與 `bbox`，`bbox` 是 `{l, t, r, b}`，單位是 point、原點在頁
-  的左下角，所以 `t` 大於 `b`（*PPTX* 的 `bbox` 在投影片上，規則相同）；*Markdown* 是 `main` 檔的行號 `line_start`、
+  的左下角，所以 `t` 大於 `b`（*PPTX* 的 `bbox` 在投影片上，規則相同）。要畫在頁面圖上（像素、原點在左上）：
+  `x = l × 圖的像素寬 / width`、`y = (height - t) × 圖的像素高 / height`，`width` 與 `height` 是 `pages` 裡那一頁的；*Markdown* 是 `main` 檔的行號 `line_start`、
   `line_end`，從 1 算、兩端都含。`kind` 是開放的集合：「a reader skips a locator whose kind it does not
   know」（內容規格 §3.2）。
 - **`omitted`** 列出來源有、內容沒有交付的部分，每項帶原因；`reason` 是開放的集合（內容規格 §3.4）。
@@ -1060,7 +1061,7 @@ changes neither whether nor when a field is present」。
   （`lines 12, 40`）：`HTML_IMAGE_NOT_CAPTURED`（HTML 的 `<img>`，它不是圖片區塊）、`REMOTE_IMAGE_NOT_CAPTURED`
   （目標是網址的圖片）、`IMAGE_FORMAT_NOT_SUPPORTED`（附件的格式 Processing Profile 不讀）。
 - **表格先看狀態再用值**（內容規格 §3.3 Reading a table）。表格的 `table-status` 的 `content` 只有 `grid`，
-  表格的呈現是它區塊的 `markdown`（有合併儲存格時是 HTML）；enrichment 不帶品質分數，品質只看 `status`
+  表格的呈現是它區塊的 `markdown`（PDF 有合併儲存格時是 HTML；*PPTX* 是 Markdown 表格，合併只在 `grid`）；enrichment 不帶品質分數，品質只看 `status`
   （內容規格 §3.3）：`disputed` 的表格不顯示任何值，也不顯示從值
   推出的東西，可以拿來比對與排序；`unverified` 的值只能連同狀態與表格的 `ref` 一起引用；兩種狀態都不從值
   下比較或結論。區塊帶 `grid` 的表格（*Markdown* 的表格）沒有 `table-status`、沒有狀態：儲存格是來源自己的，

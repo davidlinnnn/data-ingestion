@@ -6,7 +6,7 @@
   "content_bytes": 160043,
   "content_sha256": "159f18ff23f20d4708ce0e458764a439a101ccc4e3b4c05a476d95b5f06c0119",
   "build_s": 0.03,
-  "validate_s": 0.12,
+  "validate_s": 0.07,
   "blocks": 219,
   "kinds": {
    "caption": 4,
@@ -64,6 +64,14 @@
   "input_boxes_top_left": 0,
   "delivered_boxes": 221,
   "delivered_top_not_above_bottom": 0,
+  "scan_controls_found": {
+   "bbox unit": true,
+   "method_ref digest": true,
+   "signals": true,
+   "runtime_identity": true,
+   "evidence artifact": true,
+   "top not above bottom": true
+  },
   "result_keeps": {
    "module_digest": 8,
    "runtime_identity": true,
@@ -80,7 +88,7 @@
   "content_bytes": 389682,
   "content_sha256": "6bb808f94fd0db46e3128fc07b7fb22aebaa179950ab91aab202b6eec47e9ed1",
   "build_s": 0.1,
-  "validate_s": 0.19,
+  "validate_s": 0.16,
   "blocks": 295,
   "kinds": {
    "caption": 7,
@@ -138,6 +146,14 @@
   "input_boxes_top_left": 0,
   "delivered_boxes": 442,
   "delivered_top_not_above_bottom": 0,
+  "scan_controls_found": {
+   "bbox unit": true,
+   "method_ref digest": true,
+   "signals": true,
+   "runtime_identity": true,
+   "evidence artifact": true,
+   "top not above bottom": true
+  },
   "result_keeps": {
    "module_digest": 8,
    "runtime_identity": true,
@@ -154,7 +170,7 @@
   "content_bytes": 233925,
   "content_sha256": "dc4f9a92b70e616a1aeab3cbe96edbf558bde5904950df76260e2d00db93f0e6",
   "build_s": 0.03,
-  "validate_s": 0.1,
+  "validate_s": 0.12,
   "blocks": 138,
   "kinds": {
    "caption": 3,
@@ -212,6 +228,14 @@
   "input_boxes_top_left": 0,
   "delivered_boxes": 231,
   "delivered_top_not_above_bottom": 0,
+  "scan_controls_found": {
+   "bbox unit": true,
+   "method_ref digest": true,
+   "signals": true,
+   "runtime_identity": true,
+   "evidence artifact": true,
+   "top not above bottom": true
+  },
   "result_keeps": {
    "module_digest": 8,
    "runtime_identity": true,
@@ -227,8 +251,8 @@
   "pages": 25,
   "content_bytes": 397054,
   "content_sha256": "e29218e3fe1338df83bd40449f6c9aa07025f9fccecb61d40dd0ebf379bbf916",
-  "build_s": 0.12,
-  "validate_s": 0.18,
+  "build_s": 0.1,
+  "validate_s": 0.14,
   "blocks": 289,
   "kinds": {
    "caption": 16,
@@ -287,6 +311,14 @@
   "input_boxes_top_left": 0,
   "delivered_boxes": 461,
   "delivered_top_not_above_bottom": 0,
+  "scan_controls_found": {
+   "bbox unit": true,
+   "method_ref digest": true,
+   "signals": true,
+   "runtime_identity": true,
+   "evidence artifact": true,
+   "top not above bottom": true
+  },
   "result_keeps": {
    "module_digest": 8,
    "runtime_identity": true,
@@ -303,7 +335,7 @@
   "content_bytes": 411163,
   "content_sha256": "2fd6505942c81f42f65c62c804bf0ec23b221ce0370c0a146995e6fe441d7688",
   "build_s": 0.07,
-  "validate_s": 0.18,
+  "validate_s": 0.15,
   "blocks": 230,
   "kinds": {
    "caption": 9,
@@ -361,6 +393,14 @@
   "input_boxes_top_left": 0,
   "delivered_boxes": 473,
   "delivered_top_not_above_bottom": 0,
+  "scan_controls_found": {
+   "bbox unit": true,
+   "method_ref digest": true,
+   "signals": true,
+   "runtime_identity": true,
+   "evidence artifact": true,
+   "top not above bottom": true
+  },
   "result_keeps": {
    "module_digest": 8,
    "runtime_identity": true,
@@ -376,8 +416,8 @@
   "pages": 31,
   "content_bytes": 416469,
   "content_sha256": "9e2b5677ade6d8b386d4ac7fd340ef5c40f979cb830eab75e84ff75f8122f0f9",
-  "build_s": 0.12,
-  "validate_s": 0.16,
+  "build_s": 0.11,
+  "validate_s": 0.15,
   "blocks": 442,
   "kinds": {
    "caption": 15,
@@ -437,6 +477,14 @@
   "input_boxes_top_left": 0,
   "delivered_boxes": 564,
   "delivered_top_not_above_bottom": 0,
+  "scan_controls_found": {
+   "bbox unit": true,
+   "method_ref digest": true,
+   "signals": true,
+   "runtime_identity": true,
+   "evidence artifact": true,
+   "top not above bottom": true
+  },
   "result_keeps": {
    "module_digest": 8,
    "runtime_identity": true,
@@ -513,6 +561,14 @@
   "input_boxes_top_left": 0,
   "delivered_boxes": 594,
   "delivered_top_not_above_bottom": 0,
+  "scan_controls_found": {
+   "bbox unit": true,
+   "method_ref digest": true,
+   "signals": true,
+   "runtime_identity": true,
+   "evidence artifact": true,
+   "top not above bottom": true
+  },
   "result_keeps": {
    "module_digest": 8,
    "runtime_identity": true,
@@ -529,7 +585,7 @@
   "content_bytes": 272515,
   "content_sha256": "fc7888e9917b273543853e5918d0ec03aa49f41c0f700f4ec24754d7aa6fa05d",
   "build_s": 0.04,
-  "validate_s": 0.11,
+  "validate_s": 0.09,
   "blocks": 212,
   "kinds": {
    "caption": 5,
@@ -588,6 +644,14 @@
   "input_boxes_top_left": 0,
   "delivered_boxes": 356,
   "delivered_top_not_above_bottom": 0,
+  "scan_controls_found": {
+   "bbox unit": true,
+   "method_ref digest": true,
+   "signals": true,
+   "runtime_identity": true,
+   "evidence artifact": true,
+   "top not above bottom": true
+  },
   "result_keeps": {
    "module_digest": 8,
    "runtime_identity": true,
@@ -603,7 +667,7 @@
   "pages": 12,
   "content_bytes": 166766,
   "content_sha256": "1934a53360ad06fa57cd35f8a6cbc0322983afcda334a5a474be0b0f19f52ce9",
-  "build_s": 0.05,
+  "build_s": 0.03,
   "validate_s": 0.06,
   "blocks": 146,
   "kinds": {
@@ -662,6 +726,14 @@
   "input_boxes_top_left": 0,
   "delivered_boxes": 230,
   "delivered_top_not_above_bottom": 0,
+  "scan_controls_found": {
+   "bbox unit": true,
+   "method_ref digest": true,
+   "signals": true,
+   "runtime_identity": true,
+   "evidence artifact": true,
+   "top not above bottom": true
+  },
   "result_keeps": {
    "module_digest": 8,
    "runtime_identity": true,
@@ -678,7 +750,7 @@
   "content_bytes": 495888,
   "content_sha256": "a4b350ffa8561a0e231c8d4b8ff53b935be90363e7867eb13742216971ee1ce0",
   "build_s": 0.11,
-  "validate_s": 0.14,
+  "validate_s": 0.16,
   "blocks": 391,
   "kinds": {
    "caption": 13,
@@ -738,6 +810,14 @@
   "input_boxes_top_left": 0,
   "delivered_boxes": 762,
   "delivered_top_not_above_bottom": 0,
+  "scan_controls_found": {
+   "bbox unit": true,
+   "method_ref digest": true,
+   "signals": true,
+   "runtime_identity": true,
+   "evidence artifact": true,
+   "top not above bottom": true
+  },
   "result_keeps": {
    "module_digest": 8,
    "runtime_identity": true,
@@ -753,7 +833,7 @@
   "pages": 30,
   "content_bytes": 495165,
   "content_sha256": "9de066e860af073960e5cd1c8cc5e66fe7b2cbcc851937e34ed96a13e1c79fa3",
-  "build_s": 0.1,
+  "build_s": 0.11,
   "validate_s": 0.24,
   "blocks": 376,
   "kinds": {
@@ -812,6 +892,14 @@
   "input_boxes_top_left": 0,
   "delivered_boxes": 833,
   "delivered_top_not_above_bottom": 0,
+  "scan_controls_found": {
+   "bbox unit": true,
+   "method_ref digest": true,
+   "signals": true,
+   "runtime_identity": true,
+   "evidence artifact": true,
+   "top not above bottom": true
+  },
   "result_keeps": {
    "module_digest": 8,
    "runtime_identity": true,
@@ -827,8 +915,8 @@
   "pages": 20,
   "content_bytes": 340513,
   "content_sha256": "c10c8e7ae6725ff2a8fc0e4161e8b334520e855de4780ddfdd982a092e5e12b7",
-  "build_s": 0.06,
-  "validate_s": 0.16,
+  "build_s": 0.05,
+  "validate_s": 0.13,
   "blocks": 263,
   "kinds": {
    "caption": 19,
@@ -886,6 +974,14 @@
   "input_boxes_top_left": 0,
   "delivered_boxes": 281,
   "delivered_top_not_above_bottom": 0,
+  "scan_controls_found": {
+   "bbox unit": true,
+   "method_ref digest": true,
+   "signals": true,
+   "runtime_identity": true,
+   "evidence artifact": true,
+   "top not above bottom": true
+  },
   "result_keeps": {
    "module_digest": 8,
    "runtime_identity": true,
@@ -902,7 +998,7 @@
   "content_bytes": 460237,
   "content_sha256": "9cdb4be961151b1e58d9444836ab920f36e59c48185f4fa3859ec933b8c344ea",
   "build_s": 0.1,
-  "validate_s": 0.14,
+  "validate_s": 0.15,
   "blocks": 274,
   "kinds": {
    "caption": 13,
@@ -960,6 +1056,14 @@
   "input_boxes_top_left": 0,
   "delivered_boxes": 855,
   "delivered_top_not_above_bottom": 0,
+  "scan_controls_found": {
+   "bbox unit": true,
+   "method_ref digest": true,
+   "signals": true,
+   "runtime_identity": true,
+   "evidence artifact": true,
+   "top not above bottom": true
+  },
   "result_keeps": {
    "module_digest": 8,
    "runtime_identity": true,
@@ -1034,6 +1138,14 @@
   "input_boxes_top_left": 0,
   "delivered_boxes": 876,
   "delivered_top_not_above_bottom": 0,
+  "scan_controls_found": {
+   "bbox unit": true,
+   "method_ref digest": true,
+   "signals": true,
+   "runtime_identity": true,
+   "evidence artifact": true,
+   "top not above bottom": true
+  },
   "result_keeps": {
    "module_digest": 8,
    "runtime_identity": true,
@@ -1049,8 +1161,8 @@
   "pages": 16,
   "content_bytes": 349799,
   "content_sha256": "a14504c1ec27fc0a7e02514fe92836de1e9e5b8b48243d47d6b7ae7ccf32ca47",
-  "build_s": 0.05,
-  "validate_s": 0.13,
+  "build_s": 0.08,
+  "validate_s": 0.12,
   "blocks": 162,
   "kinds": {
    "caption": 9,
@@ -1109,6 +1221,14 @@
   "input_boxes_top_left": 0,
   "delivered_boxes": 685,
   "delivered_top_not_above_bottom": 0,
+  "scan_controls_found": {
+   "bbox unit": true,
+   "method_ref digest": true,
+   "signals": true,
+   "runtime_identity": true,
+   "evidence artifact": true,
+   "top not above bottom": true
+  },
   "result_keeps": {
    "module_digest": 8,
    "runtime_identity": true,
@@ -1124,8 +1244,8 @@
   "pages": 27,
   "content_bytes": 377696,
   "content_sha256": "63c5f71715c2a3e045d42012df16650014a8609cd614aff02c32a6576db8eb57",
-  "build_s": 0.1,
-  "validate_s": 0.17,
+  "build_s": 0.09,
+  "validate_s": 0.16,
   "blocks": 288,
   "kinds": {
    "caption": 21,
@@ -1184,6 +1304,14 @@
   "input_boxes_top_left": 0,
   "delivered_boxes": 349,
   "delivered_top_not_above_bottom": 0,
+  "scan_controls_found": {
+   "bbox unit": true,
+   "method_ref digest": true,
+   "signals": true,
+   "runtime_identity": true,
+   "evidence artifact": true,
+   "top not above bottom": true
+  },
   "result_keeps": {
    "module_digest": 8,
    "runtime_identity": true,
@@ -1200,7 +1328,7 @@
   "content_bytes": 789467,
   "content_sha256": "64cd908c1beb411fe3749a3c3ddb0f4bd764de1e494b900ddbe73df2aff8e3e8",
   "build_s": 0.1,
-  "validate_s": 0.26,
+  "validate_s": 0.31,
   "blocks": 474,
   "kinds": {
    "caption": 7,
@@ -1260,6 +1388,14 @@
   "input_boxes_top_left": 0,
   "delivered_boxes": 685,
   "delivered_top_not_above_bottom": 0,
+  "scan_controls_found": {
+   "bbox unit": true,
+   "method_ref digest": true,
+   "signals": true,
+   "runtime_identity": true,
+   "evidence artifact": true,
+   "top not above bottom": true
+  },
   "result_keeps": {
    "module_digest": 8,
    "runtime_identity": true,
@@ -1276,7 +1412,7 @@
   "content_bytes": 313434,
   "content_sha256": "d2507dae4834122d78170188fcfa1483d524e545525ee4f5d5d73a4d047b0b93",
   "build_s": 0.06,
-  "validate_s": 0.11,
+  "validate_s": 0.13,
   "blocks": 307,
   "kinds": {
    "caption": 12,
@@ -1335,6 +1471,14 @@
   "input_boxes_top_left": 0,
   "delivered_boxes": 445,
   "delivered_top_not_above_bottom": 0,
+  "scan_controls_found": {
+   "bbox unit": true,
+   "method_ref digest": true,
+   "signals": true,
+   "runtime_identity": true,
+   "evidence artifact": true,
+   "top not above bottom": true
+  },
   "result_keeps": {
    "module_digest": 8,
    "runtime_identity": true,
@@ -1410,6 +1554,14 @@
   "input_boxes_top_left": 0,
   "delivered_boxes": 561,
   "delivered_top_not_above_bottom": 0,
+  "scan_controls_found": {
+   "bbox unit": true,
+   "method_ref digest": true,
+   "signals": true,
+   "runtime_identity": true,
+   "evidence artifact": true,
+   "top not above bottom": true
+  },
   "result_keeps": {
    "module_digest": 8,
    "runtime_identity": true,
@@ -1425,8 +1577,8 @@
   "pages": 29,
   "content_bytes": 571697,
   "content_sha256": "9e7fdfba9845b4fafce3c2405d9a5d85c3f1b4a0e76c7e58ffffa332f927df8c",
-  "build_s": 0.12,
-  "validate_s": 0.2,
+  "build_s": 0.1,
+  "validate_s": 0.21,
   "blocks": 386,
   "kinds": {
    "caption": 19,
@@ -1484,6 +1636,14 @@
   "input_boxes_top_left": 0,
   "delivered_boxes": 1034,
   "delivered_top_not_above_bottom": 0,
+  "scan_controls_found": {
+   "bbox unit": true,
+   "method_ref digest": true,
+   "signals": true,
+   "runtime_identity": true,
+   "evidence artifact": true,
+   "top not above bottom": true
+  },
   "result_keeps": {
    "module_digest": 8,
    "runtime_identity": true,
@@ -1500,7 +1660,7 @@
   "content_bytes": 1002312,
   "content_sha256": "695d3ab085d30a5076501cbead5ade1f7224a07420394c12e958ca3e5d85fbf2",
   "build_s": 0.18,
-  "validate_s": 0.26,
+  "validate_s": 0.25,
   "blocks": 574,
   "kinds": {
    "caption": 39,
@@ -1560,6 +1720,14 @@
   "input_boxes_top_left": 0,
   "delivered_boxes": 1673,
   "delivered_top_not_above_bottom": 0,
+  "scan_controls_found": {
+   "bbox unit": true,
+   "method_ref digest": true,
+   "signals": true,
+   "runtime_identity": true,
+   "evidence artifact": true,
+   "top not above bottom": true
+  },
   "result_keeps": {
    "module_digest": 8,
    "runtime_identity": true,

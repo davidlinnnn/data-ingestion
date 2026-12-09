@@ -58,7 +58,7 @@ leaves no candidate and no result with `"outcome": "complete"`.
 - **Write once.** A retried or redispatched `finalize` that finds the object keeps it, and the
   candidate reports the stored object's sha256 and size, not those of the bytes it computed
   this time (the two can differ when the mapper changed between the runs, which before a
-  profile's release needs no new version, §8).
+  profile's release needs no new version, or when the installed docling-core changed, §8).
 - **Bytes:** compact JSON with sorted keys, UTF-8.
 - The candidate (§5) names the object by this key. "Reference" in this document means only
   an artifact reference (§4), which never carries the `documents/` prefix.
@@ -90,7 +90,7 @@ not listed is not in the content: the mapper adds nothing beyond this table.
 | `schema` | identity | `"canonical-content/v1"` (§7) |
 | `revision` | identity | `canonical_revision_id`, `document_uid`, `source_revision_id`, `request_id`, `adopted_version`, `adoption_sequence` |
 | `source_files` | identity | `[{role, sha256, size, media_type}]`, the request's files. Their custody keys are not here (they carry the bucket); the Processing Result of `request_id` has them |
-| `processing` | processing attribution | `profile` (the Processing Profile version, e.g. `"paper-pdf@1"`), `status_rule`, `methods` `[{id, version, components}]` in profile order (the mapper is one of them, §8). Its parse method names its parser's version in its `components` (ADR-0010). Each method's `module_digest` and the `runtime_identity` (Python, docling-slim and build) are the platform's to know: the Processing Result of `revision.request_id` keeps them, and the content does not carry them |
+| `processing` | processing attribution | `profile` (the Processing Profile version, e.g. `"paper-pdf@1"`), `status_rule`, `methods` `[{id, version, components}]` in profile order (the mapper is one of them, §8). Its parse method names its parser's version in its `components` (ADR-0010). Each method's `module_digest` and the `runtime_identity` (Python, docling-slim and build) are the platform's to know: the Processing Result of `revision.request_id` keeps them, and the content does not carry them. They are the identities of the run that wrote that Processing Result: a retried `finalize` keeps the content an earlier run wrote (§2), of the same Processing Profile version |
 | `pages` | Source Evidence | The source's pages, `[{page, width, height, image}]` in page order: the physical page from 1, its size in PDF points, and the reference of its page image (§4). `[]` for a source without pages (Markdown). *PPTX:* one entry per shown slide; `page` is the slide's number from 1, hidden slides counted, so the numbers skip a hidden slide (1, 2, 4); `width` and `height` are the slide size in points, which is the rendered page's size; `image` is that slide's rendering |
 | `blocks` | content | The body in reading order (§3.2) |
 | `enrichments` | Enrichment | One per Enrichment item (§3.3) |
@@ -305,7 +305,7 @@ is one entry per output field: `item_id` `<item>/caption`, `/description`, `/fig
 | `status_reason` | The status rule's reason code, or `""` |
 
 An item's signals (the Quality Check's judgement among them), the evidence files its method
-registered (a table or formula crop) and its method's code digest are not in the content. The
+registered (a table, formula or code crop) and its method's code digest are not in the content. The
 Processing Result of `revision.request_id` keeps them, and the Quality Check reads a crop from
 its item; a reader judges an item by its `status`.
 
@@ -380,8 +380,8 @@ nearest printed position.
 **Tables.** The `table-status` entry of a table carries `content` `{grid}`: the native grid
 `{num_rows, num_cols, cells: [{row, col, row_span, col_span, text, column_header,
 row_header}]}`, with `row` and `col` counted from 0 (docling's offsets). The table's own
-rendering is its block's `markdown` (HTML when a cell spans, §3.2), without the caption, which
-is its own block. Its `status` is the table's own state; every
+rendering is its block's `markdown`, without the caption, which is its own block: for a PDF,
+HTML when a cell spans; *PPTX:* a Markdown table, whose spans are in the `grid` only (§3.2). Its `status` is the table's own state; every
 table is delivered with it, whatever its accuracy (#84 U2). The mapper adds no field beyond
 the grid, such as a model, metric or value association. A table with `grid` in its block
 (§3.2) has no `table-status` entry and no status: its cells are the source's own, cut at the
@@ -631,7 +631,7 @@ scopes 3, 4 and 6):
 | `size` | Its size in bytes |
 
 Everything a reader is to see is in the manifest: every page image and every picture image.
-An evidence file a method registers (a table or formula crop) stays under its item for the
+An evidence file a method registers (a table, formula or code crop) stays under its item for the
 Quality Check and is on no manifest, so the read endpoints do not serve it. Elsewhere the content uses references only, except
 the source's own targets (*Markdown:* `source_target` and link targets in `markdown`), which
 name nothing the platform holds. The read
@@ -663,7 +663,7 @@ defect in one of those is not caught here.
 
 | Check | Passes when | On failure |
 |---|---|---|
-| `SCHEMA` | The content has exactly the fields of §3 with their types and values: `schema` is `canonical-content/v1`, every `status` is `unverified` or `disputed`, every locator's `kind` is one §3.2 lists with exactly its fields, every `omitted` `reason` is one §3.4 lists, on the entry (node or range) its row gives, a picture's `image` is `null` only with a `source_target`, every `bbox` is exactly `{l, t, r, b}`; a `table-status` and a Document Summary `content` has exactly its §3.3 fields, or is `""` (no text) (other methods' `content` is their own); a Document Summary's `overview_text` is its `overview` joined by §3.3's rule | `CANONICAL_INVALID` |
+| `SCHEMA` | The content has exactly the fields of §3 with their types and values: `schema` is `canonical-content/v1`, every `status` is `unverified` or `disputed`, every locator's `kind` is one §3.2 lists with exactly its fields, every `omitted` `reason` is one §3.4 lists, on the entry (node or range) its row gives, a picture's `image` is `null` only with a `source_target`, every `bbox` is exactly `{l, t, r, b}` with `t` not below `b`; a `table-status` and a Document Summary `content` has exactly its §3.3 fields, or is `""` (no text) (other methods' `content` is their own); a Document Summary's `overview_text` is its `overview` joined by §3.3's rule | `CANONICAL_INVALID` |
 | `REFERENCE_FORM` | Every reference (page `image`, picture `image` when not `null`, manifest `ref`) matches §4's pattern | `CANONICAL_INVALID` |
 | `REFERENCE_UNLISTED` | Every reference used outside the manifest is in it, and every manifest entry is used | `CANONICAL_INVALID` |
 | `REFERENCE_UNRESOLVED` | Every `target_refs` entry is a block ref, a picture's `native_text` ref or `#`; every summary `section_id` is a block ref or `#/body`; each section a summary section lists in `merged` is another section listed in that summary, with no sentences and no `merged`, and is listed in no other `merged`; block refs are unique; every `parent` is the ref of an earlier block; every table block without `grid` and every picture block with an `image` is the target of at least one enrichment, so its status or supplement can be found; no `table-status` entry targets a table with `grid`, and no enrichment a picture whose `image` is `null` | `CANONICAL_INVALID` |

@@ -51,7 +51,7 @@ async def run(input: MarkdownFinalizeInput, ports: Ports, runtime: Runtime) -> F
     request      request_id, document_uid, source_revision_id, adopted_version,
                  adoption_sequence, files[{role, custody_ref, sha256, size, media_type}]
     profile      id, status_rule, methods[{id, version, components[], module_digest}] in
-                 profile order, runtime_identity{python, build_id} (no docling_slim, spec §3.1)
+                 profile order, runtime_identity{python, build_id} (no docling_slim, spec §8)
     outcome      "complete"
     native       parse_ref (the parse record, which holds the parsed document), images (its
                  registered attachment images, as the parse record lists them)

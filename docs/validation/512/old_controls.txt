@@ -1,0 +1,11 @@
+checks of 77b9d192
+bbox.unit: old checks pass
+bbox.coord_origin: old checks pass
+native_text bbox.unit: old checks pass
+content.html: old checks pass
+method_ref.digest: old checks pass
+module_digest: old checks pass
+runtime_identity: old checks pass
+evidence_refs: old checks pass
+signals: old checks pass
+evidence in artifacts.kind: old checks pass
