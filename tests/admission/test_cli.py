@@ -280,8 +280,7 @@ MALFORMED = [
     ("KP_HANDOFF_DECLARATIONS", '{"retire": {"wiki": 0}}'),
     ("KP_HANDOFF_DECLARATIONS", '{"rewind": 1}'),
 ]
-# The settings check-config checks (#517): the api's JSON settings that need no database,
-# object store or Secret.
+# check-config's settings (#517): the api's JSON ones that need no database, store or Secret.
 CHECKED = (
     "KP_AUTHZ_PEP_CREDENTIALS",
     "KP_CREDENTIALS",
@@ -437,6 +436,13 @@ def test_check_config_passes_valid_settings_with_no_database_or_storage(monkeypa
     assert main(["check-config"]) == 0
     # Absent, the four the api reads as `{}` are valid; the declarations must be stated.
     checking(monkeypatch, {"KP_HANDOFF_DECLARATIONS": "{}"})
+    assert main(["check-config"]) == 0
+    assert capsys.readouterr() == ("", "")
+
+
+def test_check_config_connects_to_no_database_it_is_given(monkeypatch, capsys):
+    checking(monkeypatch, VALID | {"KP_ADMISSION_DATABASE_URL": "host=127.0.0.1 port=9"})
+
     assert main(["check-config"]) == 0
     assert capsys.readouterr() == ("", "")
 
