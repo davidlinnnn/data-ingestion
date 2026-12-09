@@ -63,6 +63,7 @@ reference projection 是部署的一部分。
 
 - `application/pdf` 與 `text/markdown` 都有 adopted 的 Processing Profile 版本。
 - `KP_PIPELINES` 與 `KP_AUTHZ_PEP_CREDENTIALS` 登記三個讀取端；主 Source 的 Knowledge Profile 要求這三個，不多不少。
+  逐篇 owner 的 `max_failed_reports` 至少 2（不設是 8）：設成 1 的話情境 8 第一次失敗就停止交付，request 會是 `failed`。
 - 對照組：另一個 Source，它的 Knowledge Profile 只要求一個登記了但沒有人跑的 projection。
 - 跑驅動程式的機器連得到平台、查詢端點與 `temporal.address`。本機沒有 Temporal 時起一個：
   `temporal server start-dev --namespace e2e-owners`。
@@ -74,7 +75,7 @@ reference projection 是部署的一部分。
 跑完後把那個 projection 退役，或在有告警的環境不要列 `control`。本機的整套跑完就收掉，沒有這個問題。
 
 **最初 20 篇**（#83 範圍 1 的 1 小時目標，使用者 2026-12-09：本票不量）：加 `--files a.pdf b.pdf …`，
-這些檔案會在一個 batch 送出，量到每一份的 reference projection 那一列 `served` 為止，和 3600 秒並列。
+這些檔案會在一個 batch 送出，量到每一份的 reference projection 那一列 `served` 為止，和 3600 秒並列。只送主檔（Markdown 的附件不會帶上），每 5 秒查一次。
 
 ## 情境與結果
 

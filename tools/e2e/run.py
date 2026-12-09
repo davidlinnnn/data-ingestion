@@ -155,6 +155,7 @@ class Track:
     hit: dict | None = None
     hit_at: float | None = None
     stop: bool = False
+    poll: float = POLL_S
 
 
 def pdf(lines: list[str]) -> bytes:
@@ -317,7 +318,7 @@ class Driver:
                 hits = [h for h in await self.search(track.word, track.uid) if not h["stale"]]
                 if hits:
                     track.hit, track.hit_at = hits[0], time.monotonic()
-            await asyncio.sleep(POLL_S)
+            await asyncio.sleep(track.poll)
 
     async def until(self, what: str, condition, limit: float = LIMIT_S) -> None:
         end = time.monotonic() + limit
@@ -702,6 +703,8 @@ class Driver:
                 }
             ]
         tracks = await self.submit(resource, documents, attach=attach)
+        for t in tracks:
+            t.poll = 5.0  # many Documents for up to an hour: light on the instance being timed
 
         def served(t):
             return any(row(r, self.names[0]).get("state") == "served" for _, r, _ in t.samples)
