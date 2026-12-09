@@ -189,8 +189,7 @@ _INSERT = (
 )
 
 Record = dict[str, Any]
-# What a raise keeps (§7.4 Kept offers): "offers", an offer not yet confirmed and one already
-# kept; "kept_offers", only one already kept (the revision replaced is a withdrawn version's).
+# What a raise keeps (§7.4 Kept offers): "offers", an unconfirmed one; "kept_offers", a kept one.
 Keep = Literal["offers", "kept_offers"]
 
 
@@ -317,7 +316,7 @@ def _rewrite(
         return None
     # The Reset that first followed the record's generation; one older than 0003: the last.
     ended = projection["ended_generations"].get(str(r["generation"]))
-    expired = _expire(r, datetime.fromisoformat(ended) if ended else projection["reset_at"])
+    how = _expire(r, datetime.fromisoformat(ended) if ended else projection["reset_at"])
     # An owed update or redo is still owed as that: a redo must not become a fill the owner
     # may acknowledge because its store already holds the revision.
     kept = r["kind"] if r["owed_since"] is not None and r["kind"] in ("update", "redo") else None
@@ -332,7 +331,7 @@ def _rewrite(
         r["kind"] = kept or "bulk"
     r["owed_since"] = r["owed_since"] or projection["reset_at"]
     r["next_offer_at"] = now
-    return expired
+    return how
 
 
 def _raise(r: Record, target: str | None, kind: str, projection: Record, mark: str | None,
@@ -966,8 +965,7 @@ def _answer(
     if (r["acknowledged_generation"], r["acknowledged_seq"]) == (current["generation"], t.seq):
         return "done"
     target = _target(documents[r["document_uid"]], r["projection"], r["resource_id"])
-    # A kept offer's write stands while the record's later target does: any other change of
-    # the Document ended the offer at its raise, or is a profile change not raised yet.
+    # A kept offer's write stands while the later target does: any other change ended the offer.
     stands = r["target_canonical_revision_id"] if kept else t.canonical_revision_id
     if target != (stands if t.action == "write" else None):
         return "discard"  # deleted, superseded, rebound or out of the Knowledge Profile

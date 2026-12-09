@@ -3,7 +3,9 @@
     .venv/bin/python docs/validation/520/lock.py
 
 One PostgreSQL 17.10 (Testcontainers) with this tree's schema; five runs, each dropping the four columns
-and applying the migration file as it is, timed from the client."""
+and applying the migration file as it is, timed from the client. Every run must take under 100 ms.
+Negative control: the same statement with a volatile default on `kept_at`, which rewrites the table,
+must take over ten times the migration's slowest run, so the timing can see a rewrite."""
 
 import statistics
 import time
@@ -29,3 +31,11 @@ with PostgresContainer("postgres:17.10-alpine", driver=None) as c:
                          " DROP COLUMN kept_at, DROP COLUMN kept_working")
             t = time.perf_counter(); conn.execute(migration); times.append((time.perf_counter() - t) * 1000)
         print(f"{size}; ms: {sorted(round(x, 2) for x in times)}; median {statistics.median(times):.2f}")
+        assert 0 < max(times) < 100, times
+        conn.execute("ALTER TABLE handoff_record DROP COLUMN kept_offer, DROP COLUMN kept_seq,"
+                     " DROP COLUMN kept_at, DROP COLUMN kept_working")
+        rewriting = migration.replace("kept_at timestamptz", "kept_at timestamptz DEFAULT clock_timestamp()")
+        assert rewriting != migration
+        t = time.perf_counter(); conn.execute(rewriting); rewrite = (time.perf_counter() - t) * 1000
+        print(f"negative control, a volatile default (the table is rewritten): {rewrite:.0f} ms")
+        assert rewrite > 10 * max(times), (rewrite, times)

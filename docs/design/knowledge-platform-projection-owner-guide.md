@@ -1,6 +1,6 @@
 # Knowledge Platform projection owner 指南
 
-**類型：Contract companion。日期：2026-12-09。狀態：協定已寫進規格；平台的紀錄、呼叫與宣告、SDK 的 client、讀紀錄的 readiness 與刪除判定都已實作，projection 的呼叫只有這套協定；Source 看到的 `process` request 的列與結清（#332）、文件的 readiness 新值與路由（#333）、刪除的狀態與 `delete` request 的列（#334）已實作（第三部分〈現況〉）。保留的交付（kept offer，2026-12-09 的裁決，#485）已實作（#520），真的 api 與 `FakePlatform` 都是。**
+**類型：Contract companion。日期：2026-12-10。狀態：協定已寫進規格；平台的紀錄、呼叫與宣告、SDK 的 client、讀紀錄的 readiness 與刪除判定都已實作，projection 的呼叫只有這套協定；Source 看到的 `process` request 的列與結清（#332）、文件的 readiness 新值與路由（#333）、刪除的狀態與 `delete` request 的列（#334）已實作（第三部分〈現況〉）。保留的交付（kept offer，2026-12-09 的裁決，#485）已實作（#520），真的 api 與 `FakePlatform` 都是。**
 本文是新的 projection owner 指南（#416）。它解釋
 [admission 規格](knowledge-platform-admission-spec.md) §7.4 的 handoff 協定，以及 SDK
 `kp_sdk.handoff` 怎麼用。本文不另立契約：**本文與規格不同的地方，以規格為準。** 實作分在幾張票：
@@ -1943,11 +1943,11 @@ def platform(clock: Clock) -> FakePlatform:
 | 9 | `delete()` 之後對同一個 `uid` 再 `publish()`，三個值從空的開始，讀取又回 `200` | Source 刪除之後再宣告同一個 `document_id`，文件得到新的 `document_uid`；舊的 `document_uid` 一直回 `410` |
 | 10 | `document_fields()` 只回 `200`、`404`、`410` | 資料庫不回答時 `503` `UNAVAILABLE`；文件已經 finalize、還沒有被接受的版本時，這個讀取回 `200`（內容讀取在這時回 `404` `REVISION_NOT_FOUND`） |
 | 11 | `take(removals_only=True)` 一定照做 | 比 #476 舊的 api 對帶 `removals_only` 的 body 回 `400` `INVALID_ARGUMENT`（規格 §13）；在 fake 上驗這條路，用一個子類別在 `removals_only` 時丟 `PlatformError(400, "INVALID_ARGUMENT", ...)`，如範例測試的 `Takes(old=True)` |
-| 12 | 保留的交付（§7.4 Kept offers，#520）：`publish()` 給這個 `uid` 一個沒發過的 revision ID 時，算同一份文件更新的 Source Revision，還沒 `confirm` 的交付保留；給發過的 revision ID，或帶 `first_fill=True`，算不保留的改變，交付結束。沒有「被取代的修訂是撤回的版本做的」這種情況；`wait_s` 建立之後不能改 | 平台比的是 Source Revision 的 `sequence`；被取代的修訂是撤回的版本做的時候，第一次不保留；登記的 `wait_s` 改了，從那份交付的下一次 `working` 起用新值 |
+| 12 | 保留的交付（§7.4 Kept offers，#520）：`publish()` 給這個 `uid` 一個沒發過的 revision ID 時，算同一份文件更新的 Source Revision，還沒 `confirm` 的交付保留；給發過的 revision ID，或帶 `first_fill=True`，算不保留的改變，交付結束。沒有「被取代的修訂是撤回的版本做的」這種情況；`wait_s` 建立之後不能改。SDK 的版本號沒有因為 #520 改變（0.1.0）：要知道手上的 wheel 有沒有保留的交付，在 `FakePlatform` 上 `publish`、`take`、再 `publish` 一個新的 revision ID，那個 token 的 `confirm` 回 `write` 就是有 | 平台比的是 Source Revision 的 `sequence`；被取代的修訂是撤回的版本做的時候，第一次不保留；登記的 `wait_s` 改了，從那份交付的下一次 `working` 起用新值。平台升級到 #520 的期間，還沒升級的 `api` pod 對保留的 token 照舊回 `discard`、對它的 `working` 不套 keep end（規格 §13「Kept offers at the rollout of #520」） |
 
 ### 現況：今天能跑什麼，什麼在等哪張票
 
-今天（`dev`，2026-12-08）團隊能跑：兩個範例 owner 對 `FakePlatform`，也對真的 `api`（`HandoffClient`）；
+今天（`dev`，2026-12-10）團隊能跑：兩個範例 owner 對 `FakePlatform`，也對真的 `api`（`HandoffClient`）；
 兩個團隊宣告與 summary；平台的 restore 與退役宣告（CronJob `kp-admission declare`）。平台已經照紀錄判定：
 
 - **刪除判定**（`enforce`）只在沒有任何 projection 的紀錄 possibly held 時判完成：持有過那份文件的

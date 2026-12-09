@@ -154,6 +154,31 @@ async def test_a_later_revision_that_replaces_a_withdrawn_versions_revision_keep
     assert await offered(conn, clock.now) == [later]
 
 
+async def test_a_later_revision_of_another_media_type_keeps_no_offer_of_a_withdrawn_versions(
+    conn, clock
+):
+    """Condition 3 reads the replaced revision's version, whatever the later revision's main
+    file is: a Markdown revision replaces a PDF one made by a withdrawn version."""
+    await knowledge_profile.set_profile(
+        conn, tenant_id="t1", source_id="s1", projections=["retrieval"]
+    )
+    uid, srv = await revision(conn, "s1")
+    await accept(conn, uid, srv, adopted_version="paper-pdf@2", adoption_sequence=8)
+    [offer] = await handoff.take(conn, RETRIEVAL, 10, clock.at(0))
+    await withdraw(conn, "paper-pdf@2")
+    markdown = await newer(conn, uid)
+    await conn.execute(
+        "UPDATE source_revision SET files = jsonb_set(files, '{0,media_type}',"
+        " '\"text/markdown\"') WHERE source_revision_id = %s",
+        (markdown,),
+    )
+
+    later = await accept(conn, uid, markdown, adopted_version="markdown@1")
+
+    assert await answers(conn, clock.now, offer.token) == ["discard"]
+    assert await offered(conn, clock.now) == [later]
+
+
 async def test_an_offer_already_kept_stays_kept_when_a_withdrawn_versions_revision_is_replaced(
     conn, clock
 ):
@@ -270,9 +295,9 @@ async def test_workers_calling_at_once_never_have_two_writes_of_a_record_let_thr
                     assert n >= written[-1], "the store went back to an earlier revision"
                     kept_writes += n < max(order.values())
                     written.append(n)
-                    writing -= 1
                     item = handoff.ReportItem(token=offer.token, outcome="done")
                     await handoff.report(mine, RETRIEVAL, [item], now)
+                    writing -= 1
                 await asyncio.sleep(0.001)
 
     await asyncio.wait_for(asyncio.gather(source(), *(worker() for _ in range(4))), 60)

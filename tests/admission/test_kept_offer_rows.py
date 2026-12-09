@@ -599,10 +599,14 @@ async def test_s13_a_kept_token_asking_again_gets_the_time_left_and_no_second_wi
     ]  # fmt: skip
 
 
-async def test_s14_a_kept_token_whose_seq_an_earlier_holder_skipped_gets_done(scene: Scene):
+@pytest.mark.parametrize("ends", ["confirm", "done", "skipped"])
+async def test_s14_a_kept_token_whose_seq_an_earlier_holder_skipped_gets_done(
+    scene: Scene, ends: str
+):
     """Offer 1 of v1 runs out at 30; offer 2, taken at 31, is kept at 35. Offer 1's holder
-    then reports `skipped`, which settles v1's `seq`; the kept token's `confirm` gets `done`,
-    which ends the kept offer."""
+    then reports `skipped`, which settles v1's `seq`. The kept holder's "still working" is
+    taken and ends nothing; its `confirm` gets `done` and its own report `ignored`, and either
+    ends the kept offer."""
     s = scene
     s.at(0)
     await s.accept(1, "older")
@@ -624,6 +628,11 @@ async def test_s14_a_kept_token_whose_seq_an_earlier_holder_skipped_gets_done(sc
     ]  # fmt: skip
     assert await s.seen() == waiting
     s.at(37)
-    assert await s.confirm(kept) == "done"
+    assert await s.working(kept) == "taken"
+    assert await s.seen() == waiting
+    if ends == "confirm":
+        assert await s.confirm(kept) == "done"
+    else:
+        assert await s.report(kept, ends, "LATE" if ends == "skipped" else None) == "ignored"
     assert await s.seen() == waiting
     await later_round(s, 40)

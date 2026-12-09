@@ -134,7 +134,7 @@ class ApiSource(FakeSource):
         self.accepted: dict[str, dict[str, str]] = {}  # uid: {label: canonical_revision_id}
         self.resources: dict[str, str] = {}
         self.latest: dict[str, str] = {}  # uid: its latest Source Revision
-        self.adoptions = 7
+        self.adoptions = 7  # the adoption sequence of the first acceptance (support.request)
 
     async def publish(
         self,

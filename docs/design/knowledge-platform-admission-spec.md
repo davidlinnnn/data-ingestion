@@ -3646,8 +3646,8 @@ declaration with a lower integer than the last applied is `409`
      DEFAULT false`): the number and the `seq` of the record's kept offer, the
      time of its first keep, and whether a "still working" was taken on it
      since (§7.4 Kept offers). Like 0006 it changes only the catalog: the
-     `ALTER TABLE` holds ACCESS EXCLUSIVE on `handoff_record` for 1.46 ms
-     (median of five runs, 1.30 to 1.57 ms) on 100,000 records (38 MB),
+     `ALTER TABLE` holds ACCESS EXCLUSIVE on `handoff_record` for 0.63 ms
+     (median of five runs, 0.61 to 0.99 ms) on 100,000 records (38 MB),
      PostgreSQL 17.10 (`docs/validation/520/lock.txt`), and the Job sets a
      `lock_timeout` well under a second and is retried. The earlier image
      names every column it reads and writes of `handoff_record`, so it runs on
@@ -3858,12 +3858,18 @@ declaration with a lower integer than the last applied is `409`
   - A Canonical Acceptance it records ends the record's offer, a kept one
     included, as before #520.
   - To a kept offer's token its `confirm` answers `discard`, since the
-    token's `seq` is not the record's: the round is lost, as before #520, and
-    no write of an earlier revision is let through by it.
+    token's `seq` is not the record's, and no write of an earlier revision is
+    let through by it. The round is lost, as before #520, but the offer
+    stays open, which it did not before: the later revision waits until the
+    offer's due time, up to `wait_s`, and the offer then runs out as the
+    bullets below say.
   - A "still working" it takes on a kept offer moves the due time by `wait_s`
-    with no keep end, and stores the stage, which the later request's row
-    then shows. This image puts the keep end back at the next "still working"
-    it takes on that offer.
+    with no keep end, and stores the stage, which the rows of both requests
+    then show. So "still working" calls that keep reaching earlier pods hold
+    the later revision back past the bound of §7.4 for as long as they do.
+    This image puts the keep end back at the next "still working" it takes
+    on that offer; if none reaches it, the offer ends under this image as
+    silence, not at a keep end.
   - A kept offer's `failed` it takes counts as a failure in a row of the later
     revision, with its retry interval, and shows on the later request's row
     until that revision's own offer reports.

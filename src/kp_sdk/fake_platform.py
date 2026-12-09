@@ -113,7 +113,7 @@ class _Record:
 
     def end_offer(self, how: str) -> None:
         """Ends the current offer. A kept offer's end is of the revision before the record's
-        target, so it leaves the row of the target, and the next offer comes at once."""
+        target, so it leaves the row of the target as it was."""
         if self.offer_state:
             if self.kept_at is None:
                 self.last_end = how

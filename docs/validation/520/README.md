@@ -99,6 +99,9 @@ packages before this checkout's installed ones.
 
 [lock.py](lock.py) loads 100,000 handoff records (38 MB) and applies
 `0008-handoff-kept-offer.sql` five times, dropping the four columns before each run. The
-`ALTER TABLE` took 1.30 to 1.57 ms, median 1.46 ms ([lock.txt](lock.txt)). It changes only the
+`ALTER TABLE` took 0.61 to 0.99 ms, median 0.63 ms ([lock.txt](lock.txt)); the script fails over
+100 ms. Negative control: the same statement with a volatile default on `kept_at`, which rewrites
+the table, took 260 ms, and the script fails unless that is over ten times the migration's
+slowest run, so the timing can see a rewrite. The migration changes only the
 catalog: three columns have no default and `kept_working` a constant one, as specification §13
 states.

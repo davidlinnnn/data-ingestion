@@ -294,9 +294,9 @@ wrong acknowledgement did not fit the mechanics.
   one case: a removal also waits at most one write window behind a kept
   offer's write that was let through, which before was answered "expired".
   Costs shown to the user and accepted (#485, B1 and C2): a Source is shown
-  the earlier revision first and the later one a round later, at worst, with the
-  registered wait unchanged during the keep, the keep end plus one write
-  window plus one round. One more cost, stated in
+  the earlier revision first and the later one a round later, at worst the
+  keep end plus one write window plus one round (the specification's The
+  bound adds the premise: the registered wait unchanged during the keep). One more cost, stated in
   #485's handoff to #474 and not put to the user as a ruling: every round
   lands, so a Document changed often costs one round for each version.
   Evidence: for safety,
