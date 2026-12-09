@@ -1053,14 +1053,17 @@ async def test_a_late_token_of_a_stopped_write_still_writes_and_its_done_serves_
     handoff, source, clock
 ):
     """The token of an earlier offer of the same write still gets `write` (§7.4 Confirmations):
-    while its window is open the Source still sees the stopped row failed, and its `done` serves
-    the Document and ends the stop."""
+    while its window is open the Source still sees the stopped row failed, with the error it
+    stopped with even after that token's `failed` (#507), and its `done` serves the Document and
+    ends the stop."""
     await source.publish("bad", "r1", "crv-1", b"x")
     [late] = await handoff.take(10)  # and silence past the wait: the first delivery (#507)
     clock.now += WAIT
     await failed_rounds(handoff, clock, STOP_AT - 1)
 
     assert await asked(handoff, [late]) == [Answer.WRITE]
+    source.expect_fake_view("bad", "r1", Row("failed", reason="UNREADABLE"))
+    assert await handoff.failed([late], "LATE") == []
     source.expect_fake_view("bad", "r1", Row("failed", reason="UNREADABLE"))
     await handoff.done([late])
     source.expect_fake_view("bad", "r1", "done")

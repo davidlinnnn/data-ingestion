@@ -5,8 +5,9 @@ run against the real api through `HandoffClient` (tests/test_handoff.py).
 It keeps the spec's record for each (Document, Resource): the target and the `seq` the platform
 raises at each change of it, the projection's generation, the last write `confirm` let through
 and its window, the last acknowledgement, and the current offer. An offer silent past its due
-time ends as a failure, observed by the next call that touches the record, as on the platform.
-Safe to share between threads.
+time ends as a failure, observed by the next call that touches the record, as on the platform;
+each offer of a write counts a delivery, and the `max_failed_reports`-th one that ends without
+success stops the record (#479, #507). Safe to share between threads.
 """
 
 import copy
@@ -416,7 +417,8 @@ class FakePlatform:
         if outcome == "failed":
             if r.offer_no == t.offer and r.offer_state:  # the current offer's only
                 r.failures += 1
-                r.last_error = error
+                if not r.stopped():  # a stopped row keeps the error it stopped with
+                    r.last_error = error
                 if r.offer_no == r.stopping_offer:
                     r.stop(now)
                 r.end_offer("failed")

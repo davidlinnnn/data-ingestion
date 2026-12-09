@@ -7,11 +7,13 @@ from datetime import UTC, datetime
 import pytest
 from prometheus_client import REGISTRY
 
-from kp_admission import gauges, handoff_declare
+from kp_admission import gauges, handoff, handoff_declare
 from kp_admission.errors import Refused
-from tests.admission.support import RETRIEVAL
+from tests.admission.support import RETRIEVAL, newer
 from tests.admission.test_handoff import (
+    IGNORED,
     LATER,
+    WAIT,
     WRITE,
     accept,
     confirm,
@@ -177,3 +179,45 @@ async def test_a_stop_is_counted_once_logged_and_gauged_and_leaves_the_failing_c
     *earlier, stopping = [c["items"][0] for c in logged if c["operation"] == "report"]
     assert len(earlier) == 4 and not any("stopped" in item for item in earlier), earlier
     assert stopping["stopped"] is True
+
+
+def expired() -> float:
+    labels = {"projection": "retrieval"}
+    return REGISTRY.get_sample_value("kp_handoff_offers_expired_total", labels) or 0.0
+
+
+async def test_a_silent_stop_is_counted_once_by_the_call_that_stores_it(conn, caplog):
+    """#507: a stop by silence is counted, with its expiry, by the call that stores it: a take
+    (removals-only too), whose line logs it `expired` and `stopped`, and a second take adds
+    nothing; a report on the record the same way. A raise that ends it before any call stores
+    it counts none."""
+    one = RETRIEVAL.model_copy(update={"max_failed_reports": 1})
+    caplog.set_level(logging.INFO, "kp_admission.handoff")
+    seen = len(caplog.records)
+    counted = []
+    now = datetime.now(UTC)
+    for ends in ("take", "report", "raise"):
+        uid, srv = await document(conn)
+        await accept(conn, uid, srv)
+        now += LATER
+        [offer] = await handoff.take(conn, one, 10, now)
+        now += WAIT
+        before = stops(), expired()
+        if ends == "take":
+            assert await handoff.take(conn, one, 10, now, removals_only=True) == []
+            assert await handoff.take(conn, one, 10, now) == []
+        elif ends == "report":
+            assert await report(conn, now, offer.token, "failed", one) == IGNORED
+        else:
+            await accept(conn, uid, await newer(conn, uid))
+        counted.append((stops() - before[0], expired() - before[1]))
+        summary = await handoff_declare.summary(conn, one, now)  # the stopped stay so
+        assert summary.stopped == {"take": 1, "report": 2, "raise": 2}[ends]
+
+    assert counted == [(1, 1), (1, 1), (0, 0)]
+    lines = [r.correlation for r in caplog.records[seen:] if r.name == "kp_admission.handoff"]
+    takes = [c for c in lines if c["operation"] == "take" and c["items_count"]]
+    stored = [i for c in takes for i in c["items"] if i.get("stopped")]
+    assert [(i["result"], i["action"]) for i in stored] == [("expired", "write")]
+    reported = [i for c in lines if c["operation"] == "report" for i in c["items"]]
+    assert [i.get("stopped") for i in reported] == [True]

@@ -872,6 +872,66 @@ async def test_a_stopped_record_is_owed_again_in_the_summary_once_a_reset_is_dec
     assert (after.stopped, owed, after.reset_pending) == (0, 1, 1)
 
 
+async def silent_rounds(conn, now: datetime, n: int) -> datetime:
+    """`n` deliveries of the one owed write, each taken past the last one's retry interval and
+    left silent: the time of the last one's take."""
+    for _ in range(n):
+        now += LATER
+        assert len(await take(conn, now)) == 1
+    return now
+
+
+SILENT = {
+    "domain": "admission.knowledge-platform", "reason": "PROGRESS_STALLED", "retryable": False,
+    "message": "No answer within the projection's wait; the platform stopped offering it.",
+    "metadata": {"cause": "platform"},
+}  # fmt: skip
+
+
+async def stored(conn, uid: str) -> tuple[datetime | None, int | None]:
+    cursor = await conn.execute(
+        "SELECT stopped_at, stopping_offer FROM handoff_record WHERE document_uid = %s", (uid,)
+    )
+    return await cursor.fetchone()
+
+
+async def test_an_unstored_stopping_expiry_agrees_in_the_summary_the_gauges_and_the_row(conn):
+    """#507: the eighth delivery's due time passes and no call touches the record. The summary,
+    the gauges' measure and the Source's row read it stopped at that due time, with the platform's
+    error; the next take offers nothing and stores the stop at the same time."""
+    uid, srv = await document(conn)
+    await accept(conn, uid, srv)
+    eighth = await silent_rounds(conn, datetime.now(UTC), STOP_AT)
+    due, now = eighth + WAIT, eighth + WAIT + LATER
+
+    summary = await handoff_declare.summary(conn, RETRIEVAL, now)
+    [[row]] = await handoff.rows(conn, [(uid, srv, ["retrieval"])], now)
+    measured = await handoff_declare._measure(conn, "retrieval", now)
+    before = await stored(conn, uid)
+    offers = await take(conn, now)
+
+    assert (summary.stopped, summary.owed) == (1, handoff_declare.Owed())
+    assert (measured["stopped"], measured["records_failing"]) == (1, 0)
+    assert (row.state, row.stopped, row.error, row.reported_at) == ("failed", True, SILENT, due)
+    assert before[0] is None and before[1] is not None  # not stored: the mark only
+    assert offers == []
+    assert await stored(conn, uid) == (due, None)
+
+
+async def test_a_silent_stop_after_an_earlier_revisions_failure_shows_the_platforms_error(conn):
+    """The row of a stop by silence shows the platform's error, not a `failed` report of an
+    earlier target that the record kept (#507)."""
+    uid, srv = await document(conn)
+    await accept(conn, uid, srv)
+    now, _ = await failed_rounds(conn, datetime.now(UTC), 1)
+    srv = await newer(conn, uid)
+    await accept(conn, uid, srv)
+    now = await silent_rounds(conn, now, STOP_AT) + LATER
+
+    [[row]] = await handoff.rows(conn, [(uid, srv, ["retrieval"])], now)
+    assert (row.state, row.stopped, row.error) == ("failed", True, SILENT)
+
+
 async def test_a_removal_reported_failed_is_never_stopped(conn):
     uid, srv = await document(conn)
     await accept(conn, uid, srv)
@@ -895,7 +955,8 @@ async def test_a_reset_restarts_a_stopped_record(conn):
 async def test_a_stopped_row_stays_failed_whatever_a_late_token_does_until_its_done(conn):
     """The late token of an earlier offer of the same `seq` still gets `write` (§7.4
     Confirmations). Its silent window leaves the row `failed` with the stop's error and time,
-    not `waiting`; its `done` makes the row `served`."""
+    not `waiting`; its `failed`, taken, changes neither (#507); its `done` makes the row
+    `served`."""
     uid, srv = await document(conn)
     await accept(conn, uid, srv)
     now = datetime.now(UTC) + LATER
@@ -907,6 +968,10 @@ async def test_a_stopped_row_stays_failed_whatever_a_late_token_does_until_its_d
     assert await confirm(conn, now, late.token) == [WRITE]
     [[silent]] = await handoff.rows(conn, [(uid, srv, ["retrieval"])], now + LATER)
     assert await confirm(conn, now + LATER, late.token) == [WRITE]  # a new window
+    other = ERROR.model_copy(update={"reason": "LATE"})
+    item = handoff.ReportItem(token=late.token, outcome="failed", error=other)
+    assert (await handoff.report(conn, RETRIEVAL, [item], now + LATER))[0] == [TAKEN]
+    [[failed]] = await handoff.rows(conn, [(uid, srv, ["retrieval"])], now + LATER)
     assert await report(conn, now + LATER, late.token) == TAKEN
     [[served]] = await handoff.rows(conn, [(uid, srv, ["retrieval"])], now + LATER)
     summary = await handoff_declare.summary(conn, RETRIEVAL, now + LATER)
@@ -914,6 +979,7 @@ async def test_a_stopped_row_stays_failed_whatever_a_late_token_does_until_its_d
     assert (stopped.state, stopped.stopped, stopped.error) == ("failed", True, ERROR.model_dump())
     assert stopped_at is not None and abs(stopped_at - datetime.now(UTC)) < timedelta(minutes=1)
     assert (silent.state, silent.stopped, silent.reported_at) == ("failed", True, stopped_at)
+    assert (failed.error, failed.reported_at) == (ERROR.model_dump(), stopped_at)
     assert (served.state, served.stopped, summary.stopped) == ("served", False, 0)
 
 
