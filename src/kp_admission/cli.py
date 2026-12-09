@@ -127,7 +127,9 @@ def main(argv: list[str] | None = None) -> int:
     `start_deadline_s` and `update_interval_s`, any other a projection's (§7.4), which also carries
     its handoff values `wait_s`, `removal_wait_s` and `write_window_s`, the last at most 300, and
     may carry `max_failed_reports`, an integer from 1 to 50 (8 when left out, #479).
-    Without it every status report is 401 and no attempt is progress_stalled. The custody bucket
+    Without it every status report is 401 and no attempt is progress_stalled. KP_CREDENTIALS,
+    KP_PIPELINES or KP_HANDOFF_DECLARATIONS not valid is named on stderr with the location and
+    reason of each error, a digest key included. The custody bucket
     is KP_S3_ENDPOINT and KP_S3_BUCKET with the AWS_* credentials, as for the processing workers;
     the credentials need s3:ListBucket, without which S3 answers a missing object with 403.
     KP_MAX_FILE_SIZE is the maximum file size in bytes (default 50 MB); with KP_PAUSE_BACKLOG,
@@ -147,7 +149,9 @@ def main(argv: list[str] | None = None) -> int:
     JSON, records them for the api's gauges, and fails when Temporal is unreachable.
 
     `kp-admission set-profile --tenant T SOURCE [PROJECTION ...]`: set the Source's Knowledge
-    Profile, the Projection Types it requires, and print its profile_seq as JSON.
+    Profile, the Projection Types it requires, and print its profile_seq as JSON. It reads
+    KP_PIPELINES as the api does and exits 2, changing nothing, without it, when it is not valid,
+    or when a PROJECTION is not a track it registers other than `canonical` (#517).
 
     `kp-admission expire`: one batch expiry and upload cleanup run, the hourly CronJob: every
     batch open 24 hours is expired (§11), then the uploads not admitted of every batch that ended
@@ -302,6 +306,20 @@ def main(argv: list[str] | None = None) -> int:
     if args.role == "scan":
         return asyncio.run(run_scan(dsn))
     if args.role == "set-profile":
+        if "KP_PIPELINES" not in os.environ:  # not `{}`, which would refuse every name
+            print(
+                "KP_PIPELINES is required: set-profile takes only the projections it registers",
+                file=sys.stderr,
+            )
+            return 2
+        if (pipelines := _pipelines()) is None:
+            return 2
+        registered = {p.track for p in pipelines.values()} - {"canonical"}
+        if unknown := [name for name in args.projections if name not in registered]:
+            print(
+                f"KP_PIPELINES registers no projection named {', '.join(unknown)}", file=sys.stderr
+            )
+            return 2
         return asyncio.run(run_set_profile(dsn, args.tenant, args.source, args.projections))
     if args.role in ("adopt", "cancel-adoption"):
         refresh = getattr(args, "refresh", "none")

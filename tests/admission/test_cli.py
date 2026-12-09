@@ -536,16 +536,60 @@ async def test_the_adoption_commands_and_the_expiry_run_print_their_outcome(dsn,
 
 
 @pytest.mark.docker
-async def test_set_profile_is_a_one_shot_run_that_prints_json(conn, dsn):
-    env = os.environ | {"KP_ADMISSION_DATABASE_URL": dsn}
-    run = role(
-        "set-profile", env, "--tenant", "t1", "s1", "retrieval", "wiki", stdout=subprocess.PIPE
-    )
-    out = json.loads(run.communicate(timeout=30)[0])
+async def test_set_profile_is_a_one_shot_run_that_takes_only_registered_projections(conn, dsn):
+    """It prints the profile_seq as JSON. A name KP_PIPELINES does not register as a projection
+    is refused and nothing changes; the names a profile drops are not checked (#517)."""
+    retrieval = WIKI | {"pipeline_id": "kp-retrieval", "track": "retrieval"}
+    pipelines = {"d1": PIPELINE, "d2": WIKI, "d3": retrieval}
+    env = os.environ | {"KP_ADMISSION_DATABASE_URL": dsn, "KP_PIPELINES": json.dumps(pipelines)}
 
-    assert run.returncode == 0
-    cursor = await conn.execute("SELECT projections, profile_seq FROM source")
-    assert await cursor.fetchall() == [(["retrieval", "wiki"], out["profile_seq"])]
+    def run(*projections: str) -> tuple[int, str, str]:
+        done = subprocess.run(
+            [sys.executable, "-m", "kp_admission.cli", "set-profile", "--tenant", "t1", "s1"]
+            + list(projections),
+            env=env,
+            capture_output=True,
+            text=True,
+        )
+        return done.returncode, done.stdout, done.stderr
+
+    async def profile() -> list[tuple]:
+        cursor = await conn.execute("SELECT projections, profile_seq FROM source")
+        return await cursor.fetchall()
+
+    code, out, _ = run("retrieval", "wiki")
+    assert (code, await profile()) == (0, [(["retrieval", "wiki"], json.loads(out)["profile_seq"])])
+    before = await profile()
+    assert run("retrieval", "wikki", "canonical") == (
+        2,
+        "",
+        "KP_PIPELINES registers no projection named wikki, canonical\n",
+    )
+    assert await profile() == before
+    # A name set before set-profile checked them leaves as any other.
+    await knowledge_profile.set_profile(conn, tenant_id="t1", source_id="s1", projections=["wikki"])
+    for fewer in (["wiki"], []):
+        code, out, _ = run(*fewer)
+        assert (code, await profile()) == (0, [(fewer, json.loads(out)["profile_seq"])])
+
+
+@pytest.mark.parametrize(
+    "value, line",
+    [
+        (None, "KP_PIPELINES is required: set-profile takes only the projections it registers"),
+        ("[]", "KP_PIPELINES is not valid at (root) (Input should be an object)"),
+    ],
+)
+def test_set_profile_refuses_to_run_without_a_valid_kp_pipelines(monkeypatch, capsys, value, line):
+    """Before it connects, as the database here is unreachable; for an empty list too."""
+    monkeypatch.setenv("KP_ADMISSION_DATABASE_URL", "host=127.0.0.1 port=9")
+    if value is None:
+        monkeypatch.delenv("KP_PIPELINES", raising=False)
+    else:
+        monkeypatch.setenv("KP_PIPELINES", value)
+
+    assert main(["set-profile", "--tenant", "t1", "s1"]) == 2
+    assert capsys.readouterr().err == f"{line}\n"
 
 
 @pytest.mark.docker
