@@ -962,8 +962,10 @@ def _report(
 
 
 def _stored_stop(before: Record, r: Record) -> bool:
-    """Whether this call recorded the record's stop (#479, #507), whatever its items then do."""
-    return before["stopped_at"] is None and r["stopped_at"] is not None
+    """Whether this call recorded the record's stop (#479, #507), whatever its items then do; not
+    a stop a Reset or raise in the same rewrite already moved the record off."""
+    anchored = (r["failed_generation"], r["failed_seq"]) == (r["generation"], r["seq"])
+    return before["stopped_at"] is None and r["stopped_at"] is not None and anchored
 
 
 def _count_stops(projection: str, said: set[int]) -> None:

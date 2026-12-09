@@ -260,3 +260,27 @@ async def test_the_call_that_stores_a_silent_stop_counts_it_once(conn, call):
     assert stops() - before == 1
     summary = await handoff_declare.summary(conn, one, now)
     assert summary.stopped == (0 if call == "done" else 1)
+
+
+@pytest.mark.parametrize("call", ["take", "working"])
+async def test_a_silent_stop_a_reset_voids_before_any_call_stores_it_is_not_counted(conn, call):
+    """#507: the stopping offer's due time passes, no call stores the stop, then a Reset is
+    declared. The next call rewrites the record to the new generation: not stopped, so not
+    counted, and a take offers it at once."""
+    one = RETRIEVAL.model_copy(update={"max_failed_reports": 1})
+    uid, srv = await document(conn)
+    await accept(conn, uid, srv)
+    now = datetime.now(UTC) + LATER
+    [offer] = await handoff.take(conn, one, 10, now)
+    now += WAIT + LATER
+    await handoff_declare.reset(conn, "retrieval", 1, now)
+    before = stops()
+
+    if call == "take":
+        assert [o.document_uid for o in await handoff.take(conn, one, 10, now)] == [uid]
+    else:
+        items = [handoff.WorkingItem(token=offer.token)]
+        assert [r.result for r in await handoff.working(conn, one, items, now)] == ["ignored"]
+
+    assert stops() - before == 0
+    assert (await handoff_declare.summary(conn, one, now)).stopped == 0
