@@ -1299,8 +1299,8 @@ def app(
         """The Document's catalog fields and Source Metadata as they are now (§5.9, #443)."""
         return await content.read_document(pool, document_uid)
 
-    # No /docs or /redoc: those pages load their scripts from another site.
-    api = FastAPI(title="Knowledge Platform API", version="1", docs_url=None, redoc_url=None)
+    # /docs (Swagger UI) and /redoc load their scripts from FastAPI's default CDN (2026-12-09).
+    api = FastAPI(title="Knowledge Platform API", version="1")
     for route in v1.routes:  # the router's traced 200 is only the 200 routes' answer
         if isinstance(route, APIRoute) and route.status_code not in (None, 200):
             route.responses.pop("200", None)
