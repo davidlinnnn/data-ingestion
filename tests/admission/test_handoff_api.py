@@ -13,7 +13,7 @@ from psycopg_pool import AsyncConnectionPool
 from kp_admission import handoff_declare
 from kp_admission.api import app
 from tests.admission.authz_fake import FakeAuthorizer
-from tests.admission.support import CANONICAL, INTAKE, PIPELINES, RETRIEVAL
+from tests.admission.support import CANONICAL, INTAKE, PIPELINES, RETRIEVAL, newer
 from tests.admission.test_handoff import accept, document, removals_owed
 from tests.admission.test_status import digest
 
@@ -126,6 +126,33 @@ async def test_a_projection_takes_confirms_and_reports_through_the_routes(api, c
     assert REGISTRY.get_sample_value("kp_api_calls_total", counted)
     assert [sample(*c) for c in COUNTERS] == [b + 1 for b in before]
     assert lines[5].correlation["items"][0]["reason"] == "TOO_LONG"  # type: ignore[attr-defined]
+
+
+async def test_a_kept_tokens_confirm_through_the_route_gets_write_and_the_later_one_follows(
+    api, conn, caplog
+):
+    """§7.4 Kept offers (#520): the token of an offer a later Source Revision kept is confirmed
+    `write` and its `done` taken; the later revision is offered next. The lines say `kept`."""
+    uid, srv = await document(conn)
+    crv = await accept(conn, uid, srv)
+    caplog.set_level(logging.INFO, "kp_admission.handoff")
+    seen = len(caplog.records)
+    async with api("retrieval") as http:
+        [offer] = await offers(http)
+        later = await accept(conn, uid, await newer(conn, uid))
+        none = await offers(http)
+        confirmed = await http.post("/handoff/v1/confirmations", json={"tokens": [offer["token"]]})
+        done = [{"token": offer["token"], "outcome": "done"}]
+        reported = await http.post("/handoff/v1/reports", json={"items": done})
+        [following] = await offers(http)
+
+    assert (offer["canonical_revision_id"], none) == (crv, [])
+    assert confirmed.json() == {"answers": [{"answer": "write", "write_within_s": 60}]}
+    assert reported.json() == {"results": [{"result": "taken"}]}
+    assert (following["canonical_revision_id"], following["kind"]) == (later, "update")
+    lines = [r.correlation for r in caplog.records[seen:] if r.name == "kp_admission.handoff"]
+    kept = [(c["operation"], i["seq"]) for c in lines for i in c["items"] if i.get("kept")]
+    assert kept == [("confirm", 1), ("report", 1)]
 
 
 async def test_a_removals_only_take_through_the_route_offers_only_the_removals(api, conn):
@@ -308,4 +335,5 @@ def test_an_api_exports_each_projections_stops_at_0_before_any_stop(dsn):
 
     exported = generate_latest(REGISTRY).decode()
     assert 'kp_handoff_stops_total{projection="first-stop"} 0.0' in exported
+    assert 'kp_handoff_offers_keep_ended_total{projection="first-stop"} 0.0' in exported  # #520
     assert 'kp_handoff_stops_total{projection="canonical"}' not in exported

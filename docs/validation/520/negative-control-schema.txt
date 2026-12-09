@@ -1,0 +1,17 @@
+schema: --schema's schema.sql
+step 1 on the new image
+  FAILED psycopg.errors.UndefinedColumn: column "kept_offer" does not exist
+step 2 on the earlier image
+  FAILED KeyError: 'A1'
+step 3 on the new image
+  FAILED POST offers: 500, expected 200
+  FAILED rag takes: [], expected ['C2']
+  FAILED psycopg.errors.UndefinedColumn: column "kept_offer" does not exist
+step 4 on the earlier image
+  ok rag takes: []
+  FAILED KeyError: 'A2'
+step 5 on the new image
+  FAILED POST offers: 500, expected 200
+  ok rag takes: []
+  FAILED psycopg.errors.UndefinedColumn: column "kept_offer" does not exist
+{"steps_failed": 5}

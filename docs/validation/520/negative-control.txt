@@ -1,0 +1,74 @@
+schema: this tree's schema.sql; kept if marked (negative control)
+step 1 on the new image
+  ok rag takes: ['A1', 'B1', 'C1', 'D1']
+  ok kept offers: 4
+  ok rag takes: []
+  ok confirm B1: ['write']
+  ok Source reads A: 'processing: waiting taken | processing: waiting | canonical_ready'
+  ok Source reads B: 'processing: waiting taken | processing: waiting | canonical_ready'
+  ok Source reads C: 'processing: waiting taken | processing: waiting | canonical_ready'
+  ok Source reads D: 'processing: waiting taken | processing: waiting | canonical_ready'
+  15 calls, every one 200
+step 2 on the earlier image
+  ok Source reads A: 'processing: waiting taken | processing: waiting | canonical_ready'
+  ok Source reads B: 'processing: waiting taken | processing: waiting | canonical_ready'
+  ok Source reads C: 'processing: waiting taken | processing: waiting | canonical_ready'
+  ok Source reads D: 'processing: waiting taken | processing: waiting | canonical_ready'
+  ok working A1: ['taken']
+  ok confirm A1: ['discard']
+  ok report B1 done: ['taken']
+  ok report C1 failed: ['taken']
+  ok rag takes: ['E1']
+  ok kept offers: 3
+  ok Source reads A: 'processing: waiting embed taken | processing: waiting embed | canonical_ready'
+  ok Source reads B: 'succeeded: served | processing: waiting | ready_stale'
+  ok Source reads C: 'processing: failed UNREADABLE taken | processing: failed UNREADABLE | canonical_ready'
+  ok Source reads D: 'processing: waiting taken | processing: waiting | canonical_ready'
+  ok Source reads E: 'processing: waiting taken | canonical_ready'
+  31 calls, every one 200
+step 3 on the new image
+  ok rag takes: ['C2']
+  ok kept offers: 3
+  ok working C2: ['taken']
+  ok confirm D1: ['write']
+  ok report D1 done: ['taken']
+  ok working A1: ['taken']
+  ok confirm A1: ['write']
+  ok report A1 done: ['taken']
+  ok confirm B1: ['done']
+  ok kept offers: 0
+  ok rag takes: ['A2', 'B2', 'D2']
+  ok Source reads A: 'succeeded: served | processing: waiting taken | ready_stale'
+  ok Source reads B: 'succeeded: served | processing: waiting taken | ready_stale'
+  FAILED Source reads C: 'processing: failed UNREADABLE taken | processing: failed UNREADABLE taken | canonical_ready', expected 'processing: failed UNREADABLE embed taken | processing: failed UNREADABLE embed taken | canonical_ready'
+  ok Source reads D: 'succeeded: served | processing: waiting taken | ready_stale'
+  ok Source reads E: 'processing: waiting taken | canonical_ready'
+  step FAILED
+step 4 on the earlier image
+  ok rag takes: []
+  ok confirm A2: ['write']
+  ok report A2 done: ['taken']
+  ok confirm B2: ['write']
+  ok report B2 done: ['taken']
+  ok confirm C2: ['write']
+  ok report C2 done: ['taken']
+  ok confirm D2: ['write']
+  ok report D2 done: ['taken']
+  ok confirm E1: ['write']
+  ok report E1 done: ['taken']
+  ok Source reads A: 'succeeded: served | succeeded: served | ready'
+  ok Source reads B: 'succeeded: served | succeeded: served | ready'
+  ok Source reads C: 'succeeded: served | succeeded: served | ready'
+  ok Source reads D: 'succeeded: served | succeeded: served | ready'
+  ok Source reads E: 'succeeded: served | ready'
+  25 calls, every one 200
+step 5 on the new image
+  ok rag takes: []
+  ok kept offers: 0
+  ok Source reads A: 'succeeded: served | succeeded: served | ready'
+  ok Source reads B: 'succeeded: served | succeeded: served | ready'
+  ok Source reads C: 'succeeded: served | succeeded: served | ready'
+  ok Source reads D: 'succeeded: served | succeeded: served | ready'
+  ok Source reads E: 'succeeded: served | ready'
+  15 calls, every one 200
+{"steps_failed": 1}
