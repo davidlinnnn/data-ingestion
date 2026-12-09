@@ -684,7 +684,7 @@ A projection reports `failed` for a failure its owner will resolve, retryable
 or not, and `skipped` when it decides not to write the Document. A projection
 that will never write a Document and does not report `skipped` keeps the
 request `processing` until the platform stops offering it the Document: when
-the projection's `max_failed_reports`-th delivery of one target ends without
+the projection's `max_failed_reports`-th offer of one target ends without
 success, by a `failed` report or by silence (§7.4 Reports), the row is final,
 and the request settles `failed`. A projection that stays silent is stopped
 the same way (ruled 2026-12-09, #507).
@@ -693,7 +693,7 @@ A `skipped` or `failed` row carries the error of that report (except a skip
 acknowledged before migration 0003 whose error could not be copied, which
 shows `error: null`), and a `waiting` row carries `PROGRESS_STALLED` once the projection is judged stalled; §7.2 has
 the rules for both. A `failed` row whose record is stopped follows the
-stopping delivery's end (ruled 2026-12-09, #507). Ended by a `failed` report,
+stopping offer's end (ruled 2026-12-09, #507). Ended by a `failed` report,
 it shows that report's error; ended in silence, its offer's wait or its write
 window passing with no report, it shows the platform's error: `domain`
 `admission.knowledge-platform`, `reason` `PROGRESS_STALLED`, `metadata.cause`
@@ -747,9 +747,11 @@ succeeds. The platform checks at three points:
   report or the reconciler records it: this settles a request with no row, or
   one whose rows are final already.
 - In the recompute that stores readiness (§7.4), which runs after a
-  projection's `done` or `skipped` report and the `failed` report that stops a
-  record (the reports that can make a row final), after finalization and after
-  a Knowledge Profile change.
+  projection's `done` or `skipped` report, the `failed` report that stops a
+  record, and a report on a record whose stop by silence it stores (the
+  reports that can make a row final), after finalization and after a Knowledge
+  Profile change. A stop by silence that a `take`, `confirm` or `working`
+  stores, or that no call has stored, is settled by the scan (#507).
 - In the scan (§9), every 5 minutes, for each request whose stored state is
   `succeeded` and that is not final: the backstop for a recompute that did not
   run.
@@ -1620,7 +1622,7 @@ admission design record).
 | Canonical processing failed (any other cause), its own retries exhausted | A request | The request's `error`, with the fixed platform message of §5.5; `failed` |
 | Canonical processing stalled | A request that is `queued` and dispatched, or in the `canonical` phase | The request's `error`: `PROGRESS_STALLED` |
 | A required projection failed | A row of a request | The row is `failed`; its `error` is the report's (the message rule below) |
-| A required projection's `max_failed_reports`-th delivery of one target ended without success, by a `failed` report or by silence (§7.4 Reports) | A row, and its request | The row is `failed` and final, with `retryable` `false` and the error of that end (§5.5); the request settles `failed` with `PROJECTION_RETRIES_EXHAUSTED` (§5.5) |
+| A required projection's `max_failed_reports`-th offer of one target ended without success, by a `failed` report or by silence (§7.4 Reports) | A row, and its request | The row is `failed` and final, with `retryable` `false` and the error of that end (§5.5); the request settles `failed` with `PROJECTION_RETRIES_EXHAUSTED` (§5.5) |
 | A required projection skipped the Document | A row | The row is `skipped`; its `error` is the report's (the message rule below) |
 | A required projection stalled | A row | The row is `waiting`; its `error` is `PROGRESS_STALLED` |
 | A deletion is past its cleanup target | A delete request | The request's `error`: `DELETION_STALLED` |
@@ -1662,7 +1664,7 @@ report counts when its target's Source Revision is R or a later one:
   target and ended with a `failed` report, and the projection does not serve R
   or a later Source Revision. A stopped record is judged before its last end:
   a late token's write window that ends in silence leaves the row `failed`.
-  A stopped row's error is that of its stopping delivery's end (§5.5): the
+  A stopped row's error is that of its stopping offer's end (§5.5): the
   report's, or the platform's `PROGRESS_STALLED` when that end was silence
   (#507).
 - **Skipped**: the record is acknowledged with `skipped` for such a target,
@@ -1938,7 +1940,7 @@ leave out (B5, F1, F6; values provisional until #99):
 | `wait_s` | How long an offer of a revision waits for a report before the record is offered again | Required (suggested 1800) |
 | `removal_wait_s` | The same, for a removal; short enough for the cleanup target of §8 | Required (suggested 120) |
 | `write_window_s` | After a `write` answer, the time within which the store write lands or is abandoned | Required (suggested 60), at most 300 |
-| `max_failed_reports` | How many deliveries of one write target that end without success, by a `failed` report or by silence, stop the platform offering it (Reports, below; #507). The name is kept from #479 | 8 when left out; an integer from 1 to 50 (#479) |
+| `max_failed_reports` | How many offers of one write target that end without success, by a `failed` report or by silence, stop the platform offering it (Reports, below; #507). The name is kept from #479 | 8 when left out; an integer from 1 to 50 (#479) |
 
 `start_deadline_s`, `update_interval_s` and `stages` do not apply to a
 projection: the wait covers a batch window (D3), and silence is judged per
@@ -2050,8 +2052,8 @@ the new values at its next write offer of that Document, which may never come
 `limit` 1 to 1000; `removals_only` optional, a boolean, `false` by default. It
 answers `200` `{"offers": [...]}`, possibly empty: the owed records that have no
 current offer, whose retry interval has passed and that are not stopped
-(Reports, below), at most `limit`. Each write it offers is one delivery of that
-write (Reports, below; #507). With `removals_only` `true`, only the removals among them, the records
+(Reports, below), at most `limit`. Each write it offers counts toward that
+write's limit (Reports, below; #507). With `removals_only` `true`, only the removals among them, the records
 whose target is no revision (`action` `remove`), in the same order and under the
 same `limit`, so an owner at its own limit of work in progress still takes its
 removals (ruled 2026-12-08, #476). A removals-only `take` is a `take` call: the
@@ -2226,21 +2228,23 @@ its own Document (D1, D1′).
   and the platform alerts at the fifth failure in a row of a record not stopped
   (F6, `kp_handoff_records_failing`).
   A new `seq`, or a `done` or `skipped` taken, starts k again from 0.
-  Separately the platform counts a write's deliveries for its generation and
-  `seq`: each `take` that offers the write is one, however often its token
+  Separately the platform counts the offers of a write for its generation and
+  `seq`: each `take` that offers the write is one, however often a token
   confirms again; a removal's are not counted. The take that brings the count
   to the projection's `max_failed_reports` (8 unless registered, Identity and
-  registration) marks its offer as the stopping delivery, and the first end of
+  registration) marks its offer as the stopping offer, and the first end of
   that offer without success stops the record: a `failed` report, at the
   moment the platform's database clock records, or silence (below), at the due
   time that passed. The platform then offers the target no more, removals-only
   or not, and counts the stop in `kp_handoff_stops_total`, which has an alert
-  of its own. A `done` or `skipped` on the stopping delivery settles the
+  of its own. A `done` or `skipped` on the stopping offer settles the
   record and stops nothing; "still working" moves its due time as for any
-  offer. Ruled 2026-12-08 (#479): the limit, 8 by default, and the row and the
+  offer. An earlier token's `confirm` that opens a window takes over the open
+  offer and the mark with it: once the count is at the limit, the open offer's
+  end without success stops the record, whichever token holds it. Ruled 2026-12-08 (#479): the limit, 8 by default, and the row and the
   request (§5.5); ruled 2026-12-09 (#507): silence counts toward the limit, and
   the row of a record stopped by silence shows the platform's error (§5.5);
-  *decided here*: counting per delivery, the anchor to generation and `seq`,
+  *decided here*: counting per offer, the anchor to generation and `seq`,
   the registered value and its range, what restarts the count, and a removal
   never stopped. A stopped
   record stays owed: the summary counts it in `stopped` and in no owed count,
@@ -2252,13 +2256,13 @@ its own Document (D1, D1′).
   removal) and added back; dropped and added back within one `declare` cycle,
   the record keeps its target and stays stopped. The count is compared with the
   value registered when each take is made (#507): a lower value marks the
-  record's next delivery, so its end without success stops it; a higher one
-  spares no delivery already marked and restarts no record already stopped. A
+  record's next offer, so its end without success stops it; a higher one
+  spares no offer already marked and restarts no record already stopped. A
   late token of an earlier offer of the same `seq` still gets `write`
   (Confirmations); its `done` serves the target and ends the stop, its `failed`
   changes nothing more (the row keeps the error and time it stopped with), and
   its window ending in silence leaves the record stopped. A `failed` sent after
-  its offer's wait has passed is `ignored`; that delivery has ended in silence
+  its offer's wait has passed is `ignored`; that offer has ended in silence
   and counts as such, so a projection that always outlasts its `wait_s`
   without "still working" is stopped at the limit.
   A read of §5.9 (content, an artifact, or a Document's catalog fields and
@@ -2353,11 +2357,13 @@ record (§7.2). A write window that
 ends with no report ends the offer the same way; the record stays possibly held
 and is offered again while it is owed and not stopped (a record stopped
 before its window ends stays stopped, Reports). When the offer is the stopping
-delivery (Reports), its silent end stops the record at its due time (#507).
+offer (Reports), its silent end stops the record at its due time (#507).
 That stop holds from the due time for every reader (the rows, the summary, a
-take, the gauges) before any call stores it; the next `take` call stores it,
-or the next call on the record, and the scan settles its request within its
-run period (§9). A projection that does not pull keeps
+take, the gauges) before any call stores it. A `take` call stores it, a
+removals-only one included, at most 1000 per call and none in the 300 s after
+a restore (Declarations); so does any call on the record. A report on the record
+that stores it settles its request; otherwise the scan does, within its run
+period (§9). A projection that does not pull keeps
 its records owed: the Documents it holds stay `deleting` (B2), and the platform
 alerts when it has work owed and has made no `take` call, a removals-only one
 included, for 15 minutes (F4, F6). A removals-only `take` keeps
@@ -2444,7 +2450,7 @@ from the first. *Decided here.*
   (#433);
   `redo_count`, what a redo declared now would affect (the count F6 asks for
   before a redo); `stopped`, the records the platform offers no more after
-  `max_failed_reports` deliveries of one write ended without success (Reports,
+  `max_failed_reports` offers of one write ended without success (Reports,
   above; #479, #507),
   which no `owed` count counts and `reset_pending` and `redo_pending` still
   do; the last number applied of each declaration; and
@@ -2546,7 +2552,8 @@ recompute settles the Document's requests that wait for projections, the
 reports call also recomputes the Documents of its `skipped` items, and the
 transaction that records the end of canonical processing settles too; built
 2026-12-09 (#479), it also recomputes the Document of each `failed` item that
-stops its record. Built on
+stops its record, and (#507) of each item whose record's silent stop the call
+stores. Built on
 2026-12-08 (#333): the transaction that records a Document's first current
 Canonical Revision (§3) records `canonical_ready` and its `since`, the only
 readiness it can then have, since no projection serves a Document before it has
@@ -2591,9 +2598,9 @@ copy held under the lost one.
 and its counts, a `take`'s line also `removals_only` (#476), and per item `document_uid`, `resource_id`, `seq`, `action`,
 `kind` and the answer or result, with `reason` where one applies, and
 `stopped: true` on the item of the call that stopped its record: the report of
-the stopping delivery's `failed` (#479), or, for a silent stop, the `take` whose
+the stopping offer's `failed` (#479), or, for a silent stop, the `take` whose
 line logs the record's item with result `expired`, or the call on the record
-that stores it (#507); never a
+that stores it, whatever the call's items then do (#507); never a
 token's content or an error's message. A declaration's log line carries its
 `operation`, kind, integer, `applied` and `records`, and a refused one's a
 `reason` code. Metrics: `kp_api_calls_total` by
@@ -2603,13 +2610,14 @@ operation and status (§7.3); `kp_handoff_offers_total` by `projection` and
 `kp_handoff_reports_total` by `projection`, `outcome` and `result`;
 `kp_handoff_stops_total` by `projection`, each record stopped, once, counted by
 the call that stores the stop (#479, #507): the `failed` report of the stopping
-delivery, or, for a silent stop, the `take` or the call on the record that
+offer, or, for a silent stop, the `take` or the call on the record that
 stores it; a silent stop that a raise, a Redo or a Reset ends before such a
 call is not counted, as with `kp_handoff_offers_expired_total`;
 `kp_handoff_offers_expired_total` by `projection`, counted when a handoff call
 first sees the expiry (an expiry that only a raise or a reset sees ends the
-offer and is not counted; a removals-only `take` reads no write record, so while
-an owner takes only removals the count lags for writes, each expiry counted when
+offer and is not counted; a removals-only `take` offers no write and stores only
+the silent stops that are due, so while an owner takes only removals the count
+lags for other writes, each expiry counted when
 a full `take`, or a report on that record, reads it); and gauges by `projection`
 that the `declare` CronJob computes every minute, writes to the database, and
 the `api` exports, as the adoption gauges (§3), read with `max` across the api
@@ -2629,8 +2637,9 @@ B6, F4 and F6 are rules on these gauges and on `kp_handoff_stops_total` (#78):
 the fifth failure in a row on `kp_handoff_records_failing`, which leaves
 stopped records out, so one record does not raise both, and which is the only
 failure alert for a removal; the stop on `kp_handoff_stops_total`, its own
-alert (#479). A write whose deliveries end in silence raises the fifth-failure
-alert first and the stop alert when its stop is stored (#507). A projection
+alert (#479). A write whose offers end in silence raises the fifth-failure
+alert first when its `max_failed_reports` is above 5, and the stop alert when
+its stop is stored (#507). A projection
 that stops pulling, with nothing else owed, makes no `take` call: no F4 alert
 (no work owed is counted for a stopped record) and no stop counted until it
 pulls again, while `kp_handoff_records_stopped` shows the stop within a minute
@@ -2987,7 +2996,7 @@ Processing side effects must be safe to repeat (the reconciler may re-dispatch).
 | Request | `404` 30 days after its `terminal_at` (§5.5); one that is not final, a request waiting for projections or an unfinished deletion included, never expires; one that ended before #332 counts from its stored `terminal_at`; a `delete` request counts from its judgment. Built for a `process` request (#332) and a `delete` request (#334) |
 | Batch | `404` 30 days after all items are final (§5.4, so a batch stays while one of its requests waits for a projection), or after expiry. The expiry itself is #250's to build |
 | Deleted document | `404` 30 days after its deletion is judged complete (§8); a deletion not judged never expires. Built on 2026-12-08 (#334) |
-| Handoff values | Registered per projection (§7.4), provisional until #99: wait 1800 s, removal wait 120 s, write window 60 s (at most 300); after a failure 30 s doubling to 1 hour, 5 minutes for a removal; stops offering a write's target after `max_failed_reports` (default 8, at most 50) deliveries ended without success, by a `failed` report or by silence (#479, #507); alerts at the stop (#479), at 5 failures in a row of a record not stopped, at 15 minutes without a pull while work is owed, and at one offer past 24 hours (F6, F4) |
+| Handoff values | Registered per projection (§7.4), provisional until #99: wait 1800 s, removal wait 120 s, write window 60 s (at most 300); after a failure 30 s doubling to 1 hour, 5 minutes for a removal; stops offering a write's target after `max_failed_reports` (default 8, at most 50) offers ended without success, by a `failed` report or by silence (#479, #507); alerts at the stop (#479), at 5 failures in a row of a record not stopped, at 15 minutes without a pull while work is owed, and at one offer past 24 hours (F6, F4) |
 | Calls of the handoff | 1 to 1000 offers, tokens or items per call (§7.4); a token at most 512 characters |
 | Handoff records | Kept until the projection's retirement, a removed Document's included (§7.4); purging them is #264's, after the pilot |
 | Deletion targets | Recorded in the call; judged complete within 10 minutes (*unmeasured*); custody purge 30 days after it is recorded (`purge_at`, §5.6). Since 2026-11-15 (ADR-0014) content stops being served when the projections have removed it, not when the deletion is recorded |
@@ -3078,7 +3087,7 @@ Four reasons of that domain are the platform's own judgments of a request
 and not retryable: `NO_CANONICAL_REVISION` (canonical processing succeeded and
 formed no Canonical Revision), `PROGRESS_STALLED` (canonical processing is past
 its time limit, or a projection's offer ran out its wait, §7.2: on a `waiting`
-row, or on a stopped `failed` row whose last delivery ended in silence, §5.5,
+row, or on a stopped `failed` row whose last offer ended in silence, §5.5,
 #507),
 `DELETION_STALLED` (a deletion is past its cleanup target) and
 `PROJECTION_RETRIES_EXHAUSTED` (a required projection failed or stayed silent
@@ -3266,7 +3275,7 @@ declaration with a lower integer than the last applied is `409`
   6. `migrations/0006-handoff-failed-reports.sql` (#479), **before** the new
      image, which writes what it adds: on `handoff_record`, `failed_reports`
      (`NOT NULL DEFAULT 0`), `failed_generation`, `failed_seq` and
-     `stopped_at`, the count of a write's `failed` reports (its deliveries
+     `stopped_at`, the count of a write's `failed` reports (its offers
      from #507 on) and its stop
      (§7.4 Reports). Each `ADD COLUMN` has a constant default or none, so
      PostgreSQL stores the default in the catalog and copies no row: the
@@ -3284,17 +3293,18 @@ declaration with a lower integer than the last applied is `409`
      measurement below.
   7. `migrations/0007-handoff-stopping-offer.sql` (#507), **before** the new
      image, which writes what it adds: on `handoff_record`, `stopping_offer`,
-     the offer number of the stopping delivery (§7.4 Reports), with no
+     the number of the stopping offer (§7.4 Reports), with no
      default. Like 0006 it changes only the catalog: the `ALTER TABLE` holds
-     ACCESS EXCLUSIVE on `handoff_record` for 0.5 ms (median of five runs, 0.40
-     to 0.50 ms) on 100,000 records (38 MB), PostgreSQL 17.10, and the Job sets
+     ACCESS EXCLUSIVE on `handoff_record` for 0.45 ms (median of five runs, 0.38
+     to 0.50 ms) on 100,000 records (38 MB), PostgreSQL 17.10
+     (`docs/validation/507/lock.txt`), and the Job sets
      a `lock_timeout` well under a second and is retried. The earlier image
      names every column it reads and writes of `handoff_record`, so it runs on
      the schema after 0007 and can be rolled back to: its tests of the
      handoff, the requests, batches, status, deletion, the scan, the SDK and
      the examples pass on an empty database built from this image's schema,
      which equals the schema after 0007 (`test_migrations`); measured against
-     `dev` at 742d3f65 (#504) on 2026-12-09: 662 passed, 2 skipped, none failed
+     `dev` before #507 on 2026-12-09: 662 passed, 2 skipped, none failed
      (`docs/validation/507`). Rows this image wrote are covered by the
      measurement below.
 
@@ -3457,10 +3467,10 @@ declaration with a lower integer than the last applied is `409`
   above), then every role's image; a rollback takes the image back and 0007
   stays. No record stops at the upgrade: the count it finds holds only the
   `failed` reports the image of #479 took, and from it every take of this
-  image counts one delivery. So a write whose deliveries all end in silence
+  image counts one offer. So a write whose offers all end in silence
   stops no sooner than 8 × `wait_s` + 3,810 s after this image's first take
   of it at the default limit (5 h 3.5 min with `wait_s` 1800), or 8 ×
-  `write_window_s` + 3,810 s when each delivery confirms and its window ends
+  `write_window_s` + 3,810 s when each offer is confirmed and its window ends
   in silence (71.5 min with 60 s), less as `failed` reports were counted
   before. While both images run, or after a rollback, neither answers `500`
   (measured on 2026-12-09 with `docs/validation/507/coexist.py`: each image
@@ -3474,10 +3484,10 @@ declaration with a lower integer than the last applied is `409`
     offer as an expiry without the stop. This image then reads the record as
     not stopped, so a row not yet settled turns `waiting` again; a request
     the scan already settled stays `failed`. This image's next take marks the
-    record's next delivery again, since its count is already at the limit.
-  - A `failed` it takes on an offer this image made counts that delivery a
+    record's next offer again, since its count is already at the limit.
+  - A `failed` it takes on an offer this image made counts that offer a
     second time (once at this image's take, once at its report), so such a
-    record can stop one delivery early; a `failed` on its own offer counts
+    record can stop one offer early; a `failed` on its own offer counts
     once, at the report.
   - Its summary counts a silent stop not stored yet as owed.
 
