@@ -240,8 +240,7 @@ def main(argv: list[str] | None = None) -> int:
         try:
             credentials = CREDENTIALS.validate_json(os.environ.get("KP_CREDENTIALS", "{}"))
         except pydantic.ValidationError as error:
-            where = [".".join(map(str, e["loc"])) for e in error.errors(include_input=False)]
-            print(f"KP_CREDENTIALS is not valid at {', '.join(where)}", file=sys.stderr)
+            _not_valid("KP_CREDENTIALS", _where(error))
             return 2
         ids = [c.credential_id for c in credentials.values()]
         tenants = {c.tenant_id for c in credentials.values() if isinstance(c, SourceCredential)}
@@ -336,17 +335,22 @@ def _pipelines() -> dict[str, reports.Pipeline] | None:
     """KP_PIPELINES by credential digest, or None, said on stderr, when it is not valid."""
     try:
         pipelines = PIPELINES.validate_json(os.environ.get("KP_PIPELINES", "{}"))
-    except pydantic.ValidationError:
-        pipelines = None
+    except pydantic.ValidationError as error:
+        _not_valid("KP_PIPELINES", _where(error))
+        return None
     # Several credentials may name one pipeline, to rotate them, with one registration.
-    by_id = {p.pipeline_id: p for p in (pipelines or {}).values()}
-    tracks = [p.track for p in by_id.values()]
-    if (
-        pipelines is None
-        or any(by_id[p.pipeline_id] != p for p in pipelines.values())
-        or len(set(tracks)) < len(tracks)
-    ):
-        print("KP_PIPELINES is not valid", file=sys.stderr)
+    first: dict[str, reports.Pipeline] = {}
+    tracks: dict[str, str] = {}  # each track's pipeline_id
+    where = []
+    for digest, pipeline in pipelines.items():
+        if first.setdefault(pipeline.pipeline_id, pipeline) != pipeline:
+            where.append(
+                f"{digest} (another credential of its pipeline_id registers it differently)"
+            )
+        elif tracks.setdefault(pipeline.track, pipeline.pipeline_id) != pipeline.pipeline_id:
+            where.append(f"{digest}.track (another pipeline registers this track)")
+    if where:
+        _not_valid("KP_PIPELINES", where)
         return None
     return pipelines
 
@@ -360,11 +364,22 @@ def _declarations() -> handoff_declare.Declarations | None:
     try:
         return handoff_declare.Declarations.model_validate_json(value)
     except pydantic.ValidationError as error:
-        where = [
-            ".".join(map(str, e["loc"])) or "(root)" for e in error.errors(include_input=False)
-        ]
-        print(f"KP_HANDOFF_DECLARATIONS is not valid at {', '.join(where)}", file=sys.stderr)
+        _not_valid("KP_HANDOFF_DECLARATIONS", _where(error))
         return None
+
+
+def _where(error: pydantic.ValidationError) -> list[str]:
+    """Each error's location, a credential digest when it is a key, and its reason. The messages
+    of these settings' models quote no input value (#517); a key, such as a misspelt field, is
+    part of the location."""
+    return [
+        f"{'.'.join(map(str, e['loc'])) or '(root)'} ({e['msg']})"
+        for e in error.errors(include_input=False)
+    ]
+
+
+def _not_valid(setting: str, where: list[str]) -> None:
+    print(f"{setting} is not valid at {', '.join(where)}", file=sys.stderr)
 
 
 def _storage_set() -> bool:

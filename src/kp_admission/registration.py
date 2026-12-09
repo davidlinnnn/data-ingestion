@@ -26,11 +26,15 @@ class Pipeline(BaseModel, frozen=True, extra="forbid"):
 
     @model_validator(mode="after")
     def _registers_its_track_values(self) -> "Pipeline":
-        canonical = self.track == "canonical"
-        if canonical and None in (self.stages, self.start_deadline_s, self.update_interval_s):
-            raise ValueError("canonical: stages, start_deadline_s and update_interval_s required")
-        if not canonical and None in (self.wait_s, self.removal_wait_s, self.write_window_s):
-            raise ValueError("a projection: wait_s, removal_wait_s and write_window_s required")
+        if self.track == "canonical":
+            whose, required = (
+                "canonical processing",
+                ("stages", "start_deadline_s", "update_interval_s"),
+            )
+        else:
+            whose, required = "a projection", ("wait_s", "removal_wait_s", "write_window_s")
+        if missing := [name for name in required if getattr(self, name) is None]:
+            raise ValueError(f"{', '.join(missing)} required for {whose}")  # names, not values
         return self
 
 
