@@ -218,72 +218,80 @@ WIKI = {  # a projection's registration (§7.4)
 }
 
 
-@pytest.mark.parametrize(
-    "variable, value",
-    [
-        ("KP_AUTHZ_PEP_CREDENTIALS", "not json"),
-        ("KP_AUTHZ_PEP_CREDENTIALS", "[]"),
-        ("KP_AUTHZ_PEP_CREDENTIALS", '{"digest": 1}'),
-        ("KP_CREDENTIALS", "not json"),
-        ("KP_CREDENTIALS", '{"digest": {"credential_id": "c1", "source_id": "km"}}'),
-        (
-            "KP_CREDENTIALS",
-            '{"digest": {"credential_id": "c1", "tenant_id": "t1",'
-            ' "source_id": "km", "scopes": []}}',
+MALFORMED = [
+    ("KP_AUTHZ_PEP_CREDENTIALS", "not json"),
+    ("KP_AUTHZ_PEP_CREDENTIALS", "[]"),
+    ("KP_AUTHZ_PEP_CREDENTIALS", '{"digest": 1}'),
+    ("KP_CREDENTIALS", "not json"),
+    ("KP_CREDENTIALS", '{"digest": {"credential_id": "c1", "source_id": "km"}}'),
+    (
+        "KP_CREDENTIALS",
+        '{"digest": {"credential_id": "c1", "tenant_id": "t1", "source_id": "km", "scopes": []}}',
+    ),
+    ("KP_CREDENTIALS", json.dumps({"d1": SOURCE, "d2": SOURCE})),
+    (
+        "KP_CREDENTIALS",
+        json.dumps({"d1": SOURCE, "d2": SOURCE | {"credential_id": "c2", "tenant_id": "t2"}}),
+    ),
+    ("KP_PIPELINES", "not json"),
+    ("KP_PIPELINES", '{"d1": {"pipeline_id": "kp-canonicalization", "track": "canonical"}}'),
+    # Canonical processing's stages and deadlines (§7.3), each required of it.
+    ("KP_PIPELINES", json.dumps({"d1": PIPELINE | {"stages": None}})),
+    ("KP_PIPELINES", json.dumps({"d1": PIPELINE | {"start_deadline_s": None}})),
+    ("KP_PIPELINES", json.dumps({"d1": PIPELINE | {"update_interval_s": None}})),
+    # Two credentials of one pipeline rotate; they must not disagree on its registration.
+    ("KP_PIPELINES", json.dumps({"d1": PIPELINE, "d2": PIPELINE | {"stages": ["prepare"]}})),
+    ("KP_PIPELINES", json.dumps({"d1": PIPELINE, "d2": PIPELINE | {"pipeline_id": "other"}})),
+    # A projection's reports are keyed by its track, so one pipeline has it (spec §7.4).
+    (
+        "KP_PIPELINES",
+        json.dumps(
+            {
+                "d1": PIPELINE | {"track": "wiki"},
+                "d2": PIPELINE | {"pipeline_id": "w2", "track": "wiki"},
+            }
         ),
-        ("KP_CREDENTIALS", json.dumps({"d1": SOURCE, "d2": SOURCE})),
-        (
-            "KP_CREDENTIALS",
-            json.dumps({"d1": SOURCE, "d2": SOURCE | {"credential_id": "c2", "tenant_id": "t2"}}),
-        ),
-        ("KP_PIPELINES", "not json"),
-        ("KP_PIPELINES", '{"d1": {"pipeline_id": "kp-canonicalization", "track": "canonical"}}'),
-        # Canonical processing's stages and deadlines (§7.3), each required of it.
-        ("KP_PIPELINES", json.dumps({"d1": PIPELINE | {"stages": None}})),
-        ("KP_PIPELINES", json.dumps({"d1": PIPELINE | {"start_deadline_s": None}})),
-        ("KP_PIPELINES", json.dumps({"d1": PIPELINE | {"update_interval_s": None}})),
-        # Two credentials of one pipeline rotate; they must not disagree on its registration.
-        ("KP_PIPELINES", json.dumps({"d1": PIPELINE, "d2": PIPELINE | {"stages": ["prepare"]}})),
-        ("KP_PIPELINES", json.dumps({"d1": PIPELINE, "d2": PIPELINE | {"pipeline_id": "other"}})),
-        # A projection's reports are keyed by its track, so one pipeline has it (spec §7.4).
-        (
-            "KP_PIPELINES",
-            json.dumps(
-                {
-                    "d1": PIPELINE | {"track": "wiki"},
-                    "d2": PIPELINE | {"pipeline_id": "w2", "track": "wiki"},
-                }
-            ),
-        ),
-        # A projection without its handoff values, or with a write window above 300 s.
-        ("KP_PIPELINES", json.dumps({"d1": PIPELINE | {"track": "wiki"}})),
-        (
-            "KP_PIPELINES",
-            json.dumps({"d1": PIPELINE | WIKI | {"wait_s": None}}),
-        ),
-        ("KP_PIPELINES", json.dumps({"d1": PIPELINE | WIKI | {"write_window_s": 301}})),
-        # max_failed_reports, when given: an integer from 1 to 50 (§7.4, #479).
-        ("KP_PIPELINES", json.dumps({"d1": PIPELINE | WIKI | {"max_failed_reports": 0}})),
-        ("KP_PIPELINES", json.dumps({"d1": PIPELINE | WIKI | {"max_failed_reports": 51}})),
-        ("KP_PIPELINES", json.dumps({"d1": PIPELINE | WIKI | {"max_failed_reports": 8.5}})),
-        # Strictly an integer: a boolean, a string or a float of one is refused, not coerced.
-        ("KP_PIPELINES", json.dumps({"d1": PIPELINE | WIKI | {"max_failed_reports": True}})),
-        ("KP_PIPELINES", json.dumps({"d1": PIPELINE | WIKI | {"max_failed_reports": "8"}})),
-        ("KP_PIPELINES", json.dumps({"d1": PIPELINE | WIKI | {"max_failed_reports": 8.0}})),
-        ("KP_ADMISSION_API_PORT", "http"),
-        ("KP_SOURCES", '{"km": {"ordering": "newest"}}'),
-        ("KP_MAX_FILE_SIZE", "50MB"),
-        ("KP_PAUSE_BACKLOG", "-1"),
-        ("KP_S3_BUCKET", ""),
-        ("KP_ADMISSION_PUBLIC_URL", ""),
-        ("KP_ADMISSION_PUBLIC_URL", "http://kp.example"),
-        ("KP_ADMISSION_PUBLIC_URL", "https://kp.example/v1"),
-        ("KP_HANDOFF_DECLARATIONS", "not json"),
-        ("KP_HANDOFF_DECLARATIONS", '{"restore": -1}'),
-        ("KP_HANDOFF_DECLARATIONS", '{"retire": {"wiki": 0}}'),
-        ("KP_HANDOFF_DECLARATIONS", '{"rewind": 1}'),
-    ],
+    ),
+    # A projection without its handoff values, or with a write window above 300 s.
+    ("KP_PIPELINES", json.dumps({"d1": PIPELINE | {"track": "wiki"}})),
+    (
+        "KP_PIPELINES",
+        json.dumps({"d1": PIPELINE | WIKI | {"wait_s": None}}),
+    ),
+    ("KP_PIPELINES", json.dumps({"d1": PIPELINE | WIKI | {"write_window_s": 301}})),
+    # max_failed_reports, when given: an integer from 1 to 50 (§7.4, #479).
+    ("KP_PIPELINES", json.dumps({"d1": PIPELINE | WIKI | {"max_failed_reports": 0}})),
+    ("KP_PIPELINES", json.dumps({"d1": PIPELINE | WIKI | {"max_failed_reports": 51}})),
+    ("KP_PIPELINES", json.dumps({"d1": PIPELINE | WIKI | {"max_failed_reports": 8.5}})),
+    # Strictly an integer: a boolean, a string or a float of one is refused, not coerced.
+    ("KP_PIPELINES", json.dumps({"d1": PIPELINE | WIKI | {"max_failed_reports": True}})),
+    ("KP_PIPELINES", json.dumps({"d1": PIPELINE | WIKI | {"max_failed_reports": "8"}})),
+    ("KP_PIPELINES", json.dumps({"d1": PIPELINE | WIKI | {"max_failed_reports": 8.0}})),
+    ("KP_ADMISSION_API_PORT", "http"),
+    ("KP_SOURCES", '{"km": {"ordering": "newest"}}'),
+    ("KP_MAX_FILE_SIZE", "50MB"),
+    ("KP_PAUSE_BACKLOG", "-1"),
+    ("KP_S3_BUCKET", ""),
+    ("KP_ADMISSION_PUBLIC_URL", ""),
+    ("KP_ADMISSION_PUBLIC_URL", "http://kp.example"),
+    ("KP_ADMISSION_PUBLIC_URL", "https://kp.example/v1"),
+    ("KP_HANDOFF_DECLARATIONS", "not json"),
+    ("KP_HANDOFF_DECLARATIONS", '{"restore": -1}'),
+    ("KP_HANDOFF_DECLARATIONS", '{"retire": {"wiki": 0}}'),
+    ("KP_HANDOFF_DECLARATIONS", '{"rewind": 1}'),
+]
+# The settings check-config checks (#517): the api's JSON settings that need no database,
+# object store or Secret.
+CHECKED = (
+    "KP_AUTHZ_PEP_CREDENTIALS",
+    "KP_CREDENTIALS",
+    "KP_PIPELINES",
+    "KP_SOURCES",
+    "KP_HANDOFF_DECLARATIONS",
 )
+
+
+@pytest.mark.parametrize("variable, value", MALFORMED)
 def test_the_api_refuses_a_malformed_setting(monkeypatch, capsys, variable, value):
     pilot_api(monkeypatch)
     monkeypatch.setenv(variable, value)
@@ -380,6 +388,59 @@ def test_an_invalid_setting_is_named_by_entry_and_field_with_the_reason(
 
     assert main(["api"]) == 2
     assert capsys.readouterr().err == f"{variable} is not valid {line}\n"
+
+
+VALID = {
+    "KP_AUTHZ_PEP_CREDENTIALS": json.dumps({"d0": "wiki"}),
+    "KP_CREDENTIALS": json.dumps({"d1": SOURCE}),
+    "KP_PIPELINES": json.dumps({"d2": PIPELINE, "d3": WIKI}),
+    "KP_SOURCES": json.dumps({"km": {"ordering": "arrival"}}),
+    "KP_HANDOFF_DECLARATIONS": "{}",
+}
+
+
+def checking(monkeypatch, settings: dict[str, str]) -> None:
+    """Only `settings`: no database URL, no storage settings, no authz provider."""
+    for name in ("KP_ADMISSION_DATABASE_URL", "KP_AUTHZ_PROVIDER", "KP_DEPLOYMENT", *S3, *CHECKED):
+        monkeypatch.delenv(name, raising=False)
+    for name, setting in settings.items():
+        monkeypatch.setenv(name, setting)
+
+
+def test_check_config_passes_valid_settings_with_no_database_or_storage(monkeypatch, capsys):
+    checking(monkeypatch, VALID)
+    assert main(["check-config"]) == 0
+    # Absent, the four the api reads as `{}` are valid; the declarations must be stated.
+    checking(monkeypatch, {"KP_HANDOFF_DECLARATIONS": "{}"})
+    assert main(["check-config"]) == 0
+    assert capsys.readouterr() == ("", "")
+
+
+@pytest.mark.parametrize("variable, value", [c for c in MALFORMED if c[0] in CHECKED])
+def test_check_config_refuses_a_malformed_setting_with_the_apis_line(
+    monkeypatch, capsys, variable, value
+):
+    pilot_api(monkeypatch)
+    for name, setting in VALID.items():
+        monkeypatch.setenv(name, setting)
+    monkeypatch.setenv(variable, value)
+    assert main(["api"]) == 2
+    refused = capsys.readouterr().err
+
+    checking(monkeypatch, VALID | {variable: value})
+    assert (main(["check-config"]), capsys.readouterr().err) == (2, refused)
+
+
+def test_check_config_names_every_setting_that_fails(monkeypatch, capsys):
+    settings = VALID | {"KP_PIPELINES": "not json", "KP_SOURCES": '{"km": {"ordering": "newest"}}'}
+    checking(monkeypatch, without(settings, "KP_HANDOFF_DECLARATIONS"))
+
+    assert main(["check-config"]) == 2
+    assert capsys.readouterr().err == (
+        "KP_PIPELINES is not valid at (root) (Invalid JSON: expected ident at line 1 column 2)\n"
+        "KP_SOURCES is not valid\n"
+        "KP_HANDOFF_DECLARATIONS is required: `{}` when nothing is declared\n"
+    )
 
 
 def test_one_registration_under_two_credentials_is_valid(monkeypatch, capsys):

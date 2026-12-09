@@ -199,8 +199,17 @@ def main(argv: list[str] | None = None) -> int:
     content without a result, refreshes and redoes Canonical Revisions under the adopted version
     (kp_admission.scan). It prints how many requests it opened of each kind, as JSON.
 
-    All log JSON lines to stderr and exit 2 without KP_ADMISSION_DATABASE_URL or on another
-    configuration error."""
+    `kp-admission check-config`: the api's checks of KP_AUTHZ_PEP_CREDENTIALS, KP_CREDENTIALS,
+    KP_PIPELINES, KP_SOURCES and KP_HANDOFF_DECLARATIONS, the same functions, for the deployment
+    repository's CI to run with the image about to be deployed (#517). It runs every check,
+    prints the api's line for each setting that fails, and exits 2 when one fails, 0 with no
+    output otherwise; the first four may be absent, as for the api, and KP_HANDOFF_DECLARATIONS
+    must be stated. It needs no KP_ADMISSION_DATABASE_URL and connects to nothing, and does not
+    check the api's other settings (the authz provider, the port, the limits, storage, the public
+    URL).
+
+    The others log JSON lines to stderr and exit 2 without KP_ADMISSION_DATABASE_URL or on
+    another configuration error."""
     parser = argparse.ArgumentParser(prog="kp-admission")
     roles = parser.add_subparsers(dest="role", required=True)
     roles.add_parser("api").add_argument("--metrics-port", type=int)
@@ -222,7 +231,11 @@ def main(argv: list[str] | None = None) -> int:
         if command == "adopt":
             adopting.add_argument("--refresh", type=_refresh, default="none")
     roles.add_parser("apply-adoption").add_argument("--tenant", required=True)
+    roles.add_parser("check-config")
     args = parser.parse_args(argv)
+    if args.role == "check-config":  # no database: the deployment repository's CI runs it
+        checked = [_peps(), _credentials(), _pipelines(), _sources(), _declarations()]
+        return 2 if any(setting is None for setting in checked) else 0
     dsn = os.environ.get("KP_ADMISSION_DATABASE_URL")
     if not dsn:
         print("KP_ADMISSION_DATABASE_URL is required", file=sys.stderr)
@@ -234,22 +247,7 @@ def main(argv: list[str] | None = None) -> int:
         if os.environ.get("KP_DEPLOYMENT") != "pilot":
             print("the allow-all authz provider needs KP_DEPLOYMENT=pilot", file=sys.stderr)
             return 2
-        try:
-            peps = json.loads(os.environ.get("KP_AUTHZ_PEP_CREDENTIALS", "{}"))
-        except json.JSONDecodeError:
-            peps = None
-        if not isinstance(peps, dict) or not all(isinstance(v, str) for v in peps.values()):
-            print("KP_AUTHZ_PEP_CREDENTIALS must be a JSON object of strings", file=sys.stderr)
-            return 2
-        try:
-            credentials = CREDENTIALS.validate_json(os.environ.get("KP_CREDENTIALS", "{}"))
-        except pydantic.ValidationError as error:
-            _not_valid("KP_CREDENTIALS", _where(error))
-            return 2
-        ids = [c.credential_id for c in credentials.values()]
-        tenants = {c.tenant_id for c in credentials.values() if isinstance(c, SourceCredential)}
-        if len(set(ids)) < len(ids) or len(tenants) > 1:
-            print("KP_CREDENTIALS needs distinct credential_ids and one tenant_id", file=sys.stderr)
+        if (peps := _peps()) is None or (credentials := _credentials()) is None:
             return 2
         if (pipelines := _pipelines()) is None:
             return 2
@@ -257,10 +255,7 @@ def main(argv: list[str] | None = None) -> int:
         if not port.isdecimal():
             print("KP_ADMISSION_API_PORT must be a port number", file=sys.stderr)
             return 2
-        try:
-            sources = SOURCES.validate_json(os.environ.get("KP_SOURCES", "{}"))
-        except pydantic.ValidationError:
-            print("KP_SOURCES is not valid", file=sys.stderr)
+        if (sources := _sources()) is None:
             return 2
         limits = {k: os.environ.get(k, "") for k in ("KP_MAX_FILE_SIZE", "KP_PAUSE_BACKLOG")}
         if not all(v.isdecimal() for v in limits.values() if v):
@@ -347,6 +342,42 @@ def main(argv: list[str] | None = None) -> int:
             prometheus_client.start_http_server(args.metrics_port, registry=registry)
         return asyncio.run(run_dispatcher(dsn))
     return asyncio.run(run_reconciler(dsn))
+
+
+def _peps() -> dict[str, str] | None:
+    """KP_AUTHZ_PEP_CREDENTIALS, or None, said on stderr, when it is not valid."""
+    try:
+        peps = json.loads(os.environ.get("KP_AUTHZ_PEP_CREDENTIALS", "{}"))
+    except json.JSONDecodeError:
+        peps = None
+    if not isinstance(peps, dict) or not all(isinstance(v, str) for v in peps.values()):
+        print("KP_AUTHZ_PEP_CREDENTIALS must be a JSON object of strings", file=sys.stderr)
+        return None
+    return peps
+
+
+def _credentials() -> dict[str, Credential] | None:
+    """KP_CREDENTIALS by credential digest, or None, said on stderr, when it is not valid."""
+    try:
+        credentials = CREDENTIALS.validate_json(os.environ.get("KP_CREDENTIALS", "{}"))
+    except pydantic.ValidationError as error:
+        _not_valid("KP_CREDENTIALS", _where(error))
+        return None
+    ids = [c.credential_id for c in credentials.values()]
+    tenants = {c.tenant_id for c in credentials.values() if isinstance(c, SourceCredential)}
+    if len(set(ids)) < len(ids) or len(tenants) > 1:
+        print("KP_CREDENTIALS needs distinct credential_ids and one tenant_id", file=sys.stderr)
+        return None
+    return credentials
+
+
+def _sources() -> dict[str, batches.SourceSettings] | None:
+    """KP_SOURCES by source_id, or None, said on stderr, when it is not valid."""
+    try:
+        return SOURCES.validate_json(os.environ.get("KP_SOURCES", "{}"))
+    except pydantic.ValidationError:
+        print("KP_SOURCES is not valid", file=sys.stderr)
+        return None
 
 
 def _pipelines() -> dict[str, reports.Pipeline] | None:
