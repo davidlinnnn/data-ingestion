@@ -3,7 +3,7 @@
 一份 PDF 與一份 Markdown 從送件走到三個讀取端回報完成，涵蓋 projection owner 的八個使用情境。
 判定條件、對照組與做法的理由在[設計筆記](DESIGN.md)（使用者 2026-12-09 確認）。
 
-**結果（2026-12-09，本機，commit `d14d09e1`（已含 `dev` 的 `438caea8`），假模型端點）：情境 1 到 8 全部通過，PDF 與 Markdown 都有；
+**結果（2026-12-09，本機，commit `d14d09e1`（已含 `dev` 的 `245c8a4d`：#517 與 #516 都在裡面），假模型端點）：情境 1 到 8 全部通過，PDF 與 Markdown 都有；
 三個對照組都如預期。** 證據：[`evidence-fake.json`](evidence-fake.json)。
 同一支驅動程式對第二個實例（另一組 port，分開啟動）跑情境 1 與對照組也通過：
 [`evidence-second-instance.json`](evidence-second-instance.json)。
@@ -129,5 +129,5 @@ worker 行程，情境 8 固定要 30 秒以上；它驗的是一個 commit 的�
 
 - **真模型的一次**（PDF 與 Markdown 各一份）：還沒跑，等使用者決定在這台機器跑（先看估價）還是留到公司做。
   跑法：設好 `KP_VLM_*`、`KP_SUMMARY_*`、`KP_D3_*` 後加 `--models real --run --scenarios 1`。
-- Markdown 用的是草稿 profile（`tests/profiles/markdown-dev.yaml`，sha256 記在證據檔）；#516 與 #355 會改它，改完要重跑。
+- Markdown 用的是草稿 profile（`tests/profiles/markdown-dev.yaml`，sha256 記在證據檔）；這次的結果已含 #516 的精簡（worker 用正式的預設值，沒有設 `KP_CANONICALIZATION_SETTINGS`）；#355 發布 `markdown@1` 時還會改它，改完要重跑。
 - 驗證只對它跑的那個 commit 成立。
