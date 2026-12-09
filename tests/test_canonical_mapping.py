@@ -205,7 +205,6 @@ def result() -> dict:
             enrichment("document-summary:#", "document-summary", "#", summary),
         ],  # fmt: skip
         "limitations": [
-            {"code": "INLINE_MATH_NOT_RECONSTRUCTED", "scope": "profile", "detail": "d"},
             {"code": "NO_TEXT_LAYER_PAGES", "scope": "document", "detail": "pages 3"},
         ],
     }
@@ -344,12 +343,12 @@ async def test_a_result_s_evidence_digests_and_runtime_stay_out_of_the_content(s
     assert "documents/" not in json.dumps(content)
 
 
-async def test_two_kinds_of_limitation_and_furniture_left_out_by_rule(store):
+async def test_the_documents_limitation_and_furniture_left_out_by_rule(store):
     content = await built(store)
 
-    assert [(x["code"], x["scope"]) for x in content["limitations"]] == [
-        ("INLINE_MATH_NOT_RECONSTRUCTED", "profile"), ("NO_TEXT_LAYER_PAGES", "document"),
-    ]  # fmt: skip
+    assert content["limitations"] == [
+        {"code": "NO_TEXT_LAYER_PAGES", "scope": "document", "detail": "pages 3"}
+    ]
     assert content["omitted"] == [{"ref": "#/texts/0", "reason": "FURNITURE"}]
     assert "Running head" not in json.dumps(content["blocks"])
 
@@ -429,6 +428,7 @@ def broken(content: dict, change) -> dict:
 CHANGES = {
     "SCHEMA": [
         lambda c: c.update(extra=1),
+        lambda c: c["limitations"][0].update(scope="profile"),  # method-level: spec §3.5 (#516)
         lambda c: c["enrichments"][0].update(status="failed"),
         lambda c: c["enrichments"][0].update(status="verified"),
         lambda c: block(c, "#/tables/0").update(text="cells"),

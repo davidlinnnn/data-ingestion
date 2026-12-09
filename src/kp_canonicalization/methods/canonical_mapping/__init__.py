@@ -482,7 +482,7 @@ class _Processing(_Model):
 
 class _Limitation(_Model):
     code: StrictStr
-    scope: Literal["profile", "document"]
+    scope: Literal["document"]  # a fact of this document; the methods' limits are spec §3.5's
     detail: StrictStr
 
 

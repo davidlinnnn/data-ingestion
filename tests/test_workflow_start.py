@@ -7,7 +7,6 @@ from importlib.resources import files
 from pathlib import Path
 
 import pytest
-import yaml
 from temporalio.converter import DataConverter
 
 from kp_canonicalization.cli import start_request
@@ -34,6 +33,7 @@ from kp_canonicalization.workflow import (
     priority,
     task_queue,
 )
+from tests.dev_settings import dev_settings
 
 EXAMPLE = json.loads((files("kp_canonicalization") / "workflow_start.json").read_text())
 
@@ -116,7 +116,7 @@ def largest_start() -> dict:
 
 
 def runtime_of(profile: str) -> dict:
-    return yaml.safe_load((PROFILES / f"{profile}-dev.yaml").read_text())["runtime"]
+    return dev_settings(profile)
 
 
 def outcome(n: int) -> OutcomeRef:

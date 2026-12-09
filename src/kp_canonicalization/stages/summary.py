@@ -75,7 +75,7 @@ def budgets(
 ) -> tuple[float, float]:
     """(the summary's budget, the overview Activity's least share of it), in seconds, of a plan
     of chunks, chunk_requests and overview_requests (#372). With s = summary_s_per_request and n
-    = summary_concurrency_per_document (runtime): the overview's share is (ceil(overview_requests
+    = summary_concurrency_per_document (a setting): the overview's share is (ceil(overview_requests
     / n) + OVERVIEW_TAIL_ROUNDS) x s, the second term for its last requests, which run with fewer
     than n requests in flight (#396, #401); the chunks' is rounds() x s; the budget is their
     sum, at least summary_budget_s."""
@@ -134,7 +134,7 @@ async def run_sections(input: EnrichInput, ports: Ports, runtime: Runtime) -> Su
     chunk_requests, overview_requests = method.package.planned(document)
     chunks = len(document["chunks"])
     budget_s, overview_share_s = budgets(
-        runtime.profile.runtime, chunks, chunk_requests, overview_requests
+        runtime.settings, chunks, chunk_requests, overview_requests
     )
     return SummaryPlan(item_id, key, sections, chunks, None, chunk_requests, overview_requests,
                        budget_s, overview_share_s, CHUNKS_PER_CHILD, REPORT_EVERY_S)  # fmt: skip
@@ -196,7 +196,7 @@ async def run_overview(input: OverviewInput, ports: Ports, runtime: Runtime) -> 
     The chunks' results are read STORE_CALLS_IN_FLIGHT at a time. When a chunk's result is
     {"failed": reason}, outcome failed with that reason is registered.
     Otherwise the package's overview(document, chunks, ask) runs, ask as in run_chunk with
-    directory "{item_id}/overview", at most summary_concurrency_per_document (runtime) asks at
+    directory "{item_id}/overview", at most summary_concurrency_per_document (a setting) asks at
     once, and no send starting later than input.budget_s after this call started. At the first
     ask answered plan.report_every_s or more after the workflow's last report (input.since_s
     before this call started) or after this call last told ports.progress (none when 0),
@@ -235,7 +235,7 @@ async def run_overview(input: OverviewInput, ports: Ports, runtime: Runtime) -> 
         responses += result["responses"]
     earlier = await _earlier(ports.store, sends, directory)
     send = _ask(ports.store, sends, plan, method, directory, prefix, steps, responses, earlier)
-    gate = asyncio.Semaphore(runtime.profile.runtime["summary_concurrency_per_document"])
+    gate = asyncio.Semaphore(runtime.settings["summary_concurrency_per_document"])
     answered, told = 0, started - input.since_s
 
     async def ask(step: str, request: dict[str, Any], parse: Any) -> Any:
@@ -297,7 +297,7 @@ async def _sends(
     deadline: float,
     directory: str,
 ) -> Sends:
-    cap = runtime.profile.runtime["request_cap"]
+    cap = runtime.settings["request_cap"]
     planned = plan.chunk_requests + plan.overview_requests
     limit = cap["per_planned_request"] * planned + cap["extra"]
     attempt = f"requests/{enrich.request_id}/attempts/{enrich.run_id}"

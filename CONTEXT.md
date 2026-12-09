@@ -121,8 +121,8 @@ and task queues; each version declares which queues its workers serve.
 **Processing Result**:
 The complete durable output of one processing request for one Source Revision
 under one Processing Profile version: the native extraction evidence, every
-Enrichment item with its Enrichment Status, and the limitations the profile
-declares or the document shows. Its registration is the handoff point to
+Enrichment item with its Enrichment Status, and the limitations the document
+shows. Its registration is the handoff point to
 Canonical Acceptance and custody; a registered result is not yet accepted.
 _Avoid_: Canonical Revision, checkpoint, processing completion as acceptance
 

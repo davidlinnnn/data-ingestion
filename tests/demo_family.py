@@ -11,7 +11,12 @@ from typing import Any
 from temporalio import activity, workflow
 from temporalio.worker import UnsandboxedWorkflowRunner
 
-REQUIRED_RUNTIME = ("heartbeat_interval_s",)
+DEFAULTS = {
+    "heartbeat_interval_s": 5,
+    "vlm_request_deadline_s": {"connect": 5, "total": 60},
+    "summary_request_deadline_s": {"connect": 5, "total": 60},
+    "summary_requests_per_worker": 4,
+}
 QUEUES = ["orchestration", "inference", "vlm", "summary"]
 PROFILE = f"""\
 profile: demo@1
@@ -22,12 +27,6 @@ methods:
     components: [rapidocr-ppocrv6-small]
 feeds_mapper:
   picture-ocr: [src/kp_canonicalization/stages/demo_finalize.py]
-limitations: []
-runtime:
-  heartbeat_interval_s: 5
-  vlm_request_deadline_s: {{connect: 5, total: 60}}
-  summary_request_deadline_s: {{connect: 5, total: 60}}
-  summary_requests_per_worker: 4
 """
 
 

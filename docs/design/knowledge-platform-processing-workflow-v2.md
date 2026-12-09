@@ -59,7 +59,7 @@ which builds on this graph.
 | Q18 | Failures map to admission attention kinds (§6.3). |
 | Q19 | Processing Result skeleton and failure report (§8). |
 | Q20 | The Processing Result registration is the custody handoff point; only listed artifacts are adoptable (§10). |
-| Q21 | Known limitations (#84 U1) are declared per Processing Profile version and copied into every result as method declarations; no per-document detection in v1. |
+| Q21 | Known limitations (#84 U1) are stated per Processing Profile version in the Canonical content specification §3.5; no result or content carries them (changed on 2026-12-09, #516: they were copied into every result). No per-document detection in v1. |
 | Q22 | Reuse is scoped to one Document (`document_uid`); no cross-document reuse in v1. |
 | Q23 | Items failed with `SERVICE_UNAVAILABLE` are re-run by an operator redrive over an explicit document list that processing provides, reusing all registered work and producing a new candidate. Automatic re-run waits for observed failure rates. **Superseded on 2026-11-23** (#57 B7): there is no redrive over a document list; the platform's scan reruns a Source Revision that has no Canonical Revision (#98). |
 | Q24 | The map row "Enrichment reuse and versioning rules" is disposed by Q3a, Q12, Q22, Q23 and Canonical design Q11. |
@@ -252,8 +252,7 @@ enrichments[]:
   origin (reconstruction | interpretation), target_refs, input_refs,
   content (inline when small, otherwise a reference), evidence_refs,
   status, status_reason, signals{}, provider_artifact_ref
-limitations[]: declared by the Processing Profile version (method declarations),
-               plus document facts such as NO_TEXT_LAYER_PAGES
+limitations[]: document facts such as NO_TEXT_LAYER_PAGES (#516: no method-level ones)
 ```
 
 The enrichment fields follow the canonical contract's Enrichment group. #81
@@ -261,8 +260,8 @@ carries `status` and `signals` into the Canonical content and leaves
 `provider_artifact_ref` in the Processing Result only (2026-11-24 note; the
 [Canonical content specification](knowledge-platform-canonical-content-spec.md) §3.3). Since #512 (2026-12-09) the content carries `status` but not `signals`,
 `evidence_refs` or the method's digest; the Processing Result keeps them. A document-scope result targets the whole candidate.
-Profile-declared limitations state what the method can get wrong; they are not
-evidence that this document shows the defect.
+What a method can get wrong is not evidence that this document shows the defect, so it is
+in no result: the content specification §3.5 lists it per Processing Profile version (#516).
 
 A failed request produces a **failure report** instead of a result, registered
 the same way and referenced by the failed status report's `manifest_ref`:
@@ -316,8 +315,9 @@ earlier request registered.
 
 Known limitations (#84 U1, for example first-page column order on CVPR-style
 layouts or captions interrupting body text) come from #83 evidence. They are
-declared per Processing Profile version and copied into each result; Canonical
-maps them to `limitations`. Per-document detection or repair is the optional
+listed per Processing Profile version in the Canonical content specification
+§3.5 and copied into no result or content (#516, which takes back U1's "with a
+known-limitation marker"). Per-document detection or repair is the optional
 #89.
 
 ## 11. Validation work

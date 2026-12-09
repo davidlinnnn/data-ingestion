@@ -127,7 +127,9 @@ def main(argv: list[str] | None = None) -> int:
     `start_deadline_s` and `update_interval_s`, any other a projection's (§7.4), which also carries
     its handoff values `wait_s`, `removal_wait_s` and `write_window_s`, the last at most 300, and
     may carry `max_failed_reports`, an integer from 1 to 50 (8 when left out, #479).
-    Without it every status report is 401 and no attempt is progress_stalled. The custody bucket
+    Without it every status report is 401 and no attempt is progress_stalled. KP_CREDENTIALS,
+    KP_PIPELINES or KP_HANDOFF_DECLARATIONS not valid is named on stderr with the location and
+    reason of each error, a digest key included. The custody bucket
     is KP_S3_ENDPOINT and KP_S3_BUCKET with the AWS_* credentials, as for the processing workers;
     the credentials need s3:ListBucket, without which S3 answers a missing object with 403.
     KP_MAX_FILE_SIZE is the maximum file size in bytes (default 50 MB); with KP_PAUSE_BACKLOG,
@@ -147,7 +149,9 @@ def main(argv: list[str] | None = None) -> int:
     JSON, records them for the api's gauges, and fails when Temporal is unreachable.
 
     `kp-admission set-profile --tenant T SOURCE [PROJECTION ...]`: set the Source's Knowledge
-    Profile, the Projection Types it requires, and print its profile_seq as JSON.
+    Profile, the Projection Types it requires, and print its profile_seq as JSON. It reads
+    KP_PIPELINES as the api does and exits 2, changing nothing, without it, when it is not valid,
+    or when a PROJECTION is not a track it registers other than `canonical` (#517).
 
     `kp-admission expire`: one batch expiry and upload cleanup run, the hourly CronJob: every
     batch open 24 hours is expired (§11), then the uploads not admitted of every batch that ended
@@ -240,8 +244,7 @@ def main(argv: list[str] | None = None) -> int:
         try:
             credentials = CREDENTIALS.validate_json(os.environ.get("KP_CREDENTIALS", "{}"))
         except pydantic.ValidationError as error:
-            where = [".".join(map(str, e["loc"])) for e in error.errors(include_input=False)]
-            print(f"KP_CREDENTIALS is not valid at {', '.join(where)}", file=sys.stderr)
+            _not_valid("KP_CREDENTIALS", _where(error))
             return 2
         ids = [c.credential_id for c in credentials.values()]
         tenants = {c.tenant_id for c in credentials.values() if isinstance(c, SourceCredential)}
@@ -303,6 +306,20 @@ def main(argv: list[str] | None = None) -> int:
     if args.role == "scan":
         return asyncio.run(run_scan(dsn))
     if args.role == "set-profile":
+        if "KP_PIPELINES" not in os.environ:  # not `{}`, which would refuse every name
+            print(
+                "KP_PIPELINES is required: set-profile takes only the projections it registers",
+                file=sys.stderr,
+            )
+            return 2
+        if (pipelines := _pipelines()) is None:
+            return 2
+        registered = {p.track for p in pipelines.values()} - {"canonical"}
+        if unknown := [name for name in args.projections if name not in registered]:
+            print(
+                f"KP_PIPELINES registers no projection named {', '.join(unknown)}", file=sys.stderr
+            )
+            return 2
         return asyncio.run(run_set_profile(dsn, args.tenant, args.source, args.projections))
     if args.role in ("adopt", "cancel-adoption"):
         refresh = getattr(args, "refresh", "none")
@@ -336,17 +353,22 @@ def _pipelines() -> dict[str, reports.Pipeline] | None:
     """KP_PIPELINES by credential digest, or None, said on stderr, when it is not valid."""
     try:
         pipelines = PIPELINES.validate_json(os.environ.get("KP_PIPELINES", "{}"))
-    except pydantic.ValidationError:
-        pipelines = None
+    except pydantic.ValidationError as error:
+        _not_valid("KP_PIPELINES", _where(error))
+        return None
     # Several credentials may name one pipeline, to rotate them, with one registration.
-    by_id = {p.pipeline_id: p for p in (pipelines or {}).values()}
-    tracks = [p.track for p in by_id.values()]
-    if (
-        pipelines is None
-        or any(by_id[p.pipeline_id] != p for p in pipelines.values())
-        or len(set(tracks)) < len(tracks)
-    ):
-        print("KP_PIPELINES is not valid", file=sys.stderr)
+    first: dict[str, reports.Pipeline] = {}
+    tracks: dict[str, str] = {}  # each track's pipeline_id
+    where = []
+    for digest, pipeline in pipelines.items():
+        if first.setdefault(pipeline.pipeline_id, pipeline) != pipeline:
+            where.append(
+                f"{digest} (another credential of its pipeline_id registers it differently)"
+            )
+        elif tracks.setdefault(pipeline.track, pipeline.pipeline_id) != pipeline.pipeline_id:
+            where.append(f"{digest}.track (another pipeline registers this track)")
+    if where:
+        _not_valid("KP_PIPELINES", where)
         return None
     return pipelines
 
@@ -360,11 +382,22 @@ def _declarations() -> handoff_declare.Declarations | None:
     try:
         return handoff_declare.Declarations.model_validate_json(value)
     except pydantic.ValidationError as error:
-        where = [
-            ".".join(map(str, e["loc"])) or "(root)" for e in error.errors(include_input=False)
-        ]
-        print(f"KP_HANDOFF_DECLARATIONS is not valid at {', '.join(where)}", file=sys.stderr)
+        _not_valid("KP_HANDOFF_DECLARATIONS", _where(error))
         return None
+
+
+def _where(error: pydantic.ValidationError) -> list[str]:
+    """Each error's location, a credential digest when it is a key, and its reason. The messages
+    of these settings' models quote no input value (#517); a key, such as a misspelt field, is
+    part of the location."""
+    return [
+        f"{'.'.join(map(str, e['loc'])) or '(root)'} ({e['msg']})"
+        for e in error.errors(include_input=False)
+    ]
+
+
+def _not_valid(setting: str, where: list[str]) -> None:
+    print(f"{setting} is not valid at {', '.join(where)}", file=sys.stderr)
 
 
 def _storage_set() -> bool:
