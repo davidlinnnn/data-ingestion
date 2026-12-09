@@ -28,6 +28,8 @@ scripts/heavy-lock e2e -- .venv/bin/python -m tools.e2e.up --run --evidence OUT.
 - 不加 `--run`：啟動後等 Ctrl-C，設定檔在它印出的 `config.json`。
 - `--out DIR`：每個行程的 log、Temporal 的資料庫與 `config.json` 放這裡（預設是暫存目錄）。
 - `--models real`：不用假端點，把呼叫端環境裡的 `KP_VLM_*`、`KP_SUMMARY_*`、`KP_D3_*` 交給 worker。
+- worker 用 image 內建的正式預設值（#516 之後逾時與上限不在 profile 檔裡）。呼叫端環境的 `KP_CANONICALIZATION_SETTINGS` 會被拿掉：
+  那個值每個 family 一份，兩種 worker 共用一份環境的話另一種會以 2 結束。
 
 啟動的東西：PostgreSQL、S3 stand-in（RustFS）、Temporal dev server、`api`、dispatcher、PDF（`paper-pdf@1`，五個佇列）
 與 Markdown（`tests/profiles/markdown-dev.yaml`，四個佇列）的 canonical worker、reference projection 的 puller 與查詢端點、

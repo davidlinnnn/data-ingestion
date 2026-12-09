@@ -341,6 +341,8 @@ class Stack:
             if self.models == "real"
             else {f"KP_{m}_BASE_URL": f"http://127.0.0.1:{p(3)}" for m in ("VLM", "SUMMARY", "D3")}
         )
+        # one value per family (#516): the caller's would make the other family's workers exit 2
+        base.pop("KP_CANONICALIZATION_SETTINGS", None)
         worker = (
             base | models | {"KP_ADMISSION_URL": api, "KP_ADMISSION_TOKEN": tokens["canonical"]}
         )
