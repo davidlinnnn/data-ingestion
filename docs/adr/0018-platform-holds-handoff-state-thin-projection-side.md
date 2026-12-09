@@ -293,10 +293,12 @@ wrong acknowledgement did not fit the mechanics.
   before, until its redo is accepted. The removal's cost gains
   one case: a removal also waits at most one write window behind a kept
   offer's write that was let through, which before was answered "expired".
-  Costs shown to the user and accepted: a Source is shown the earlier
-  revision first and the later one a round later, at worst the keep end plus
-  one write window plus one round; every round lands, so a Document changed
-  often costs one round for each version. Evidence: for safety,
+  Costs shown to the user and accepted (#485, B1 and C2): a Source is shown
+  the earlier revision first and the later one a round later, at worst the
+  keep end plus one write window plus one round. One more cost, stated in
+  #485's handoff to #474 and not put to the user as a ruling: every round
+  lands, so a Document changed often costs one round for each version.
+  Evidence: for safety,
   [#478's conclusion](https://github.com/davidlinnnn/data-ingestion/issues/478#issuecomment-7516097457); for what a Source is shown, [#514's conclusion](https://github.com/davidlinnnn/data-ingestion/issues/514#issuecomment-7552408306); the rules added after them are
   to be verified by #520's tests. Decided in the specification, not ruled: a
   kept offer's end without success counts toward nothing and the keep voids

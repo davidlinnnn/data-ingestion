@@ -2464,7 +2464,8 @@ its own Document (D1, D1′).
   (an acknowledgement of an earlier generation counting as none), and records
   the token's generation, `seq`, action and revision as acknowledged. The same
   generation and `seq` again is `ignored` (a resend); a lower `seq` is
-  `ignored` and changes nothing (#406 ABA, NC2). A `done` is taken only when the last write let
+  `ignored` and changes nothing (#406 ABA, NC2). A resend with a kept offer's
+  token also ends that offer (Kept offers, above; not built, #520). A `done` is taken only when the last write let
   through has the token's generation and `seq`; any other is `refused`,
   `UNCONFIRMED`, and changes nothing. A store that already holds the target
   still asks first, then reports, as #406's owner did (SC22, B4); its model
