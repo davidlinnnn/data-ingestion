@@ -81,8 +81,9 @@ class _Record:
     offer_state: str | None = None  # offered, writing
     offer_due: float = 0.0
     failures: int = 0
-    failed_reports: int = 0  # of the write at `failed_at`: its generation and seq (#479)
+    failed_reports: int = 0  # deliveries of the write at `failed_at`, its generation and seq (#507)
     failed_at: tuple[str, int] | None = None
+    stopping_offer: int | None = None  # the delivery whose unanswered end stops the write (#507)
     stopped_at: float | None = None
     last_end: str | None = None
     last_error: str | None = None
@@ -94,8 +95,8 @@ class _Record:
         return not settled and (self.target is not None or self.possibly_held)
 
     def stopped(self) -> bool:
-        """Offered no more: the write at this generation and seq failed the registered number of
-        times, and is not acknowledged."""
+        """Offered no more: the registered number of deliveries of the write at this generation
+        and seq ended without success, and it is not acknowledged."""
         here = (self.generation, self.seq)
         return self.stopped_at is not None and self.failed_at == here and self.acked != here
 
@@ -107,7 +108,13 @@ class _Record:
 
     def end_offer(self, how: str) -> None:
         if self.offer_state:
-            self.offer_state, self.last_end = None, how
+            self.offer_state, self.last_end, self.stopping_offer = None, how, None
+
+    def stop(self, at: float, reason: str | None = None) -> None:
+        """The stopping delivery ended without success; a later end changes nothing."""
+        if self.stopped_at is None:
+            self.stopped_at = at
+            self.last_error = reason or self.last_error
 
     def retry_after(self, after: float, failures: int) -> None:
         cap = REMOVAL_CAP_S if self.target is None else CAP_S
@@ -252,6 +259,8 @@ class FakePlatform:
                 )
                 r.offer_due = now + self._wait_for(r)
                 r.retry_after(r.offer_due, r.failures + 1)
+                if r.target is not None:  # a removal is never stopped
+                    self._count_delivery(r)
                 handle = uuid.uuid4().hex
                 token = _Token((uid, resource_id), r.seq, r.generation, r.offer_no, r.target)
                 self._tokens[handle] = token
@@ -407,11 +416,11 @@ class FakePlatform:
         if outcome == "failed":
             if r.offer_no == t.offer and r.offer_state:  # the current offer's only
                 r.failures += 1
-                r.end_offer("failed")
                 r.last_error = error
+                if r.offer_no == r.stopping_offer:
+                    r.stop(now)
+                r.end_offer("failed")
                 r.retry_after(now, r.failures)
-                if t.target is not None:  # a removal is never stopped
-                    self._count_failed(r, now)
             return None
         if outcome == "skipped" and t.target is None:
             return "REMOVAL_NOT_SKIPPABLE"
@@ -435,12 +444,13 @@ class FakePlatform:
             r.end_offer(outcome)
         return None
 
-    def _count_failed(self, r: _Record, now: float) -> None:
+    def _count_delivery(self, r: _Record) -> None:
+        """One more delivery of the write at its generation and seq, the count read as none at any
+        other; the one that reaches max_failed_reports stops the write if it ends unanswered."""
         if r.failed_at != (r.generation, r.seq):
             r.failed_reports, r.failed_at, r.stopped_at = 0, (r.generation, r.seq), None
         r.failed_reports += 1
-        if r.failed_reports >= self._max_failed_reports and r.stopped_at is None:
-            r.stopped_at = now
+        r.stopping_offer = r.offer_no if r.failed_reports >= self._max_failed_reports else None
 
     def _held(self, works: Sequence[Work], now: float) -> list[tuple[_Token, _Record]]:
         """Each Work's token and record, the record rewritten and expired as of now."""
@@ -465,6 +475,8 @@ class FakePlatform:
             r.next_offer_at = now
         if r.offer_state and r.offer_due <= now:
             r.failures += 1
+            if r.offer_no == r.stopping_offer:  # the stopping delivery, silent (#507)
+                r.stop(r.offer_due, "PROGRESS_STALLED")
             r.end_offer("expired")
             r.retry_after(r.offer_due, r.failures)
         return r

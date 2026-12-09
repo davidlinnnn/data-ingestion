@@ -76,6 +76,12 @@ Token = Annotated[str, Field(min_length=1, max_length=512)]
 RESTORE_HOLD = timedelta(seconds=WRITE_WINDOW_MAX_S)  # a window a rewind lost may run (#412)
 SILENT = timedelta(minutes=15)  # F4: a projection with no take for this long has stopped pulling
 MAX_FAILED_REPORTS = 8  # a projection's max_failed_reports when its registration leaves it out
+# The open offer is the stopping delivery and its due time has passed: the record is stopped,
+# whether or not a call has stored the expiry (§7.4 Silence, #507).
+STOP_DUE = (
+    "{r}offer_state IS NOT NULL AND {r}offer_due <= %(now)s AND {r}stopping_offer IS NOT NULL"
+    " AND {r}offer_no = {r}stopping_offer"
+)
 
 
 class Offer(BaseModel):
@@ -137,7 +143,7 @@ _SAVED = (
     "failures", "last_end", "last_end_canonical_revision_id", "last_error", "stalled_at", "stage",
     "progress", "profile_mark", "redo_mark", "redo_seq", "last_end_at", "acknowledged_at",
     "acknowledged_error", "offered_canonical_revision_id", "failed_reports", "failed_generation",
-    "failed_seq", "stopped_at",
+    "failed_seq", "stopped_at", "stopping_offer",
 )  # fmt: skip
 # Every read names its columns: a statement psycopg has prepared (after five runs) that reads
 # `*` fails once per connection when a migration adds a column (#433).
@@ -183,9 +189,10 @@ def max_failed_reports(pipeline: Pipeline) -> int:
 
 
 def stopped(r: Record) -> bool:
-    """The record is stopped (§7.4 Reports): a failed report reached max_failed_reports at its
-    generation and `seq`, which no acknowledgement has settled. Read from the record alone, so
-    a later change of the registered value leaves a stop as it is."""
+    """The record is stopped (§7.4 Reports): its max_failed_reports-th delivery at its
+    generation and `seq` ended without success, and no acknowledgement has settled that `seq`.
+    Read from the record alone, so a later change of the registered value leaves a stop as it
+    is. A silent end not stored yet counts once `_expire` has run on the record."""
     here = (r["generation"], r["seq"])
     return (
         r["stopped_at"] is not None
@@ -207,21 +214,42 @@ def _end_offer(r: Record, how: str, at: datetime | None = None) -> None:
     """Ends the current offer. A supersession (a raise, a Reset) is no answer of the projection,
     so it leaves the last end, which a request's row reads (§5.5), as it was."""
     if r["offer_state"]:
-        r["offer_state"] = None
+        r["offer_state"] = r["stopping_offer"] = None
         if how != "superseded":
             r["last_end"], r["last_end_at"] = how, at
             r["last_end_canonical_revision_id"] = r["target_canonical_revision_id"]
 
 
 def _expire(r: Record, now: datetime) -> bool:
-    """An offer silent past its due time ends as a failure (#406 `expire`); whether it did."""
+    """An offer silent past its due time ends as a failure (#406 `expire`), and stops the record
+    at that due time when it is the stopping delivery (#507); whether it ended."""
     if not (r["offer_state"] and r["offer_due"] <= now):
         return False
     r["failures"] += 1
+    if r["offer_no"] == r["stopping_offer"]:  # before _end_offer, which clears the mark
+        _stop(r, r["offer_due"])
     _end_offer(r, "expired", r["offer_due"])
     r["stalled_at"] = r["offer_due"]
     _next_offer(r, r["offer_due"], r["failures"])
     return True
+
+
+def _stop(r: Record, at: datetime) -> None:
+    """The stopping delivery ended without success (§7.4 Reports); a stop already recorded stays
+    as it is."""
+    if r["stopped_at"] is None:
+        r["stopped_at"] = at
+
+
+def _count_delivery(r: Record, most: int) -> None:
+    """One more delivery of the record's write at its generation and `seq`, the count read as
+    none at any other (#507): the one that reaches `most` is marked, and its end without success
+    stops the record."""
+    if (r["failed_generation"], r["failed_seq"]) != (r["generation"], r["seq"]):
+        r.update(failed_reports=0, failed_generation=r["generation"], failed_seq=r["seq"],
+                 stopped_at=None)  # fmt: skip
+    r["failed_reports"] += 1
+    r["stopping_offer"] = r["offer_no"] if r["failed_reports"] >= most else None
 
 
 def _rewrite(r: Record, projection: Record, now: datetime) -> bool:
@@ -536,6 +564,7 @@ WHERE projection = %(projection)s AND owed_since IS NOT NULL AND generation = %(
   AND (window_end IS NULL OR window_end <= %(now)s)
   AND (NOT %(removals_only)s OR target_canonical_revision_id IS NULL)
   AND (stopped_at IS NULL OR (failed_generation, failed_seq) <> (generation, seq))
+  AND NOT ({STOP_DUE.format(r="")})
 ORDER BY CASE kind WHEN 'removal' THEN 0 WHEN 'update' THEN 1 ELSE 2 END, owed_since,
          document_uid, resource_id
 LIMIT %(limit)s FOR UPDATE SKIP LOCKED
@@ -592,7 +621,8 @@ async def take(
     a record two callers pull at once goes to one of them (E3). With `removals_only`, only the
     removals, in the same order (#476); either way it is a take for the take clock. Nothing
     within RESTORE_HOLD after a restore of the platform's database was applied: a write window
-    the rewind lost may still be open."""
+    the rewind lost may still be open. Each offer of a write counts a delivery (#507)."""
+    most = max_failed_reports(pipeline)
     projection = pipeline.track
     cursor = await conn.execute("SELECT token_key, restore_applied_at FROM handoff_platform")
     [(key, restored)] = await cursor.fetchall()
@@ -608,13 +638,16 @@ async def take(
         for r in rows:
             expired += _rewrite(r, current, now) + _expire(r, now)
             _derive(r, now)
-            if r["owed_since"] is not None and not r["offer_state"] and r["next_offer_at"] <= now:
+            offerable = r["owed_since"] is not None and not r["offer_state"]
+            if offerable and r["next_offer_at"] <= now and not stopped(r):
                 removal = r["target_canonical_revision_id"] is None
                 r["offers_made"] += 1
                 r.update(offer_no=r["offers_made"], offer_state="offered", offered_at=now)
                 r["offered_canonical_revision_id"] = r["target_canonical_revision_id"]
                 r.update(offer_due=now + _wait(pipeline, removal), stage=None, progress=None)
                 _next_offer(r, r["offer_due"], r["failures"] + 1)
+                if not removal:  # a removal is never stopped
+                    _count_delivery(r, most)
                 offered.append(r)
             await _save(conn, r)
         revisions = await _source_revisions(
@@ -794,7 +827,6 @@ async def report(
     Readiness changes): those of each `done` or `skipped` taken or ignored (a skip settles a
     request, §5.5) and of each `failed` that stops its record (#479). An acknowledgement's time
     is the database's clock read once the records are locked, not `now` (#481)."""
-    most = max_failed_reports(pipeline)
     projection = pipeline.track
     tokens = await _tokens(conn, projection, [i.token for i in items])
     results: list[Result] = []
@@ -810,7 +842,7 @@ async def report(
         for item, t in zip(items, tokens, strict=True):
             r = records.get(t.record_id)
             was_stopped = r is not None and stopped(r)
-            result = _report(r, t, item, current, now, acknowledged_at, most)
+            result = _report(r, t, item, current, now, acknowledged_at)
             results.append(result)
             stops_now = r is not None and stopped(r) and not was_stopped
             stops += stops_now
@@ -839,7 +871,6 @@ def _report(
     current: Record,
     now: datetime,
     acknowledged_at: datetime,
-    most: int,
 ) -> Result:
     generation = current["generation"]
     if r is None or t.generation != generation:
@@ -849,11 +880,12 @@ def _report(
         if r["offer_no"] != t.offer or not r["offer_state"]:
             return Result(result="ignored")  # an earlier holder's
         r["failures"] += 1
+        r["last_error"] = error
+        if r["offer_no"] == r["stopping_offer"]:  # before _end_offer, which clears the mark
+            _stop(r, acknowledged_at)
         _end_offer(r, "failed", now)
-        r.update(last_error=error, stalled_at=None)
+        r["stalled_at"] = None
         _next_offer(r, now, r["failures"])
-        if t.action == "write":  # a removal is never stopped
-            _count_failed(r, most, acknowledged_at)
         return Result(result="taken")
     if item.outcome == "skipped" and t.action == "remove":
         return Result(result="refused", reason="REMOVAL_NOT_SKIPPABLE")
@@ -879,17 +911,6 @@ def _report(
         r["failures"] = 0
         _end_offer(r, item.outcome, now)
     return Result(result="taken")
-
-
-def _count_failed(r: Record, most: int, at: datetime) -> None:
-    """One more failed report of the record's write at its generation and `seq`, the count read
-    as none at any other; the one that reaches `most` stops the record at `at`."""
-    if (r["failed_generation"], r["failed_seq"]) != (r["generation"], r["seq"]):
-        r.update(failed_reports=0, failed_generation=r["generation"], failed_seq=r["seq"],
-                 stopped_at=None)  # fmt: skip
-    r["failed_reports"] += 1
-    if r["failed_reports"] >= most and r["stopped_at"] is None:
-        r["stopped_at"] = at
 
 
 _Item = tuple[str | None, str | None, int, str, str | None, str, str | None, bool | None]

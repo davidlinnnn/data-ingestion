@@ -1,7 +1,8 @@
 """The migrations, in order: 0001 removes the projection protocol the handoff replaced (#415), 0002
 adds the handoff record's redo marker (#433), 0003 adds what the request a Source sees reads
 (#332), 0004 adds the index the Document's record and status and the list read by (#333), 0005
-the record's offered revision (#469), 0006 its failed reports and stop (#479). From a
+the record's offered revision (#469), 0006 its failed reports and stop (#479), 0007 its
+stopping delivery (#507). From a
 database built by the schema before #415, filled, each migration run twice leaves
 the catalog of a database built by today's schema, keeps the rows of what stays, and the
 Knowledge Profile then gives new marks to the walk. And 0003 on a database the image before it
@@ -32,9 +33,10 @@ REDO_SEQ = Path(kp_admission.__file__).parent / "migrations/0002-handoff-redo-se
 REQUEST_ROWS = Path(kp_admission.__file__).parent / "migrations/0003-request-a-source-sees.sql"
 OFFERED = Path(kp_admission.__file__).parent / "migrations/0005-handoff-offered-revision.sql"
 FAILED = Path(kp_admission.__file__).parent / "migrations/0006-handoff-failed-reports.sql"
+STOPPING = Path(kp_admission.__file__).parent / "migrations/0007-handoff-stopping-offer.sql"
 # Applied before today's code writes a record, as the upgrade does (spec §13): that code writes
 # their columns.
-BEFORE_CODE = [REDO_SEQ, REQUEST_ROWS, OFFERED, FAILED]
+BEFORE_CODE = [REDO_SEQ, REQUEST_ROWS, OFFERED, FAILED, STOPPING]
 DROPPED = [
     "build", "serving_fact", "repair_page", "writes_lost", "projection_attempt", "change_feed",
     "change_feed_horizon", "consumer_cursor",

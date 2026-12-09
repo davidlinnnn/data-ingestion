@@ -152,7 +152,7 @@ async def test_a_stop_is_counted_once_logged_and_gauged_and_leaves_the_failing_c
     """#479: kp_handoff_stops_total counts the report that stops a record, not a late token's
     `failed` past the limit; kp_handoff_records_stopped counts the stopped records, which
     kp_handoff_records_failing leaves out; the stopping item's log entry says `stopped`."""
-    five = RETRIEVAL.model_copy(update={"max_failed_reports": 5})
+    six = RETRIEVAL.model_copy(update={"max_failed_reports": 6})  # the silence is one (#507)
     uid, srv = await document(conn)
     await accept(conn, uid, srv)
     now = datetime.now(UTC) + LATER
@@ -160,16 +160,16 @@ async def test_a_stop_is_counted_once_logged_and_gauged_and_leaves_the_failing_c
     before = stops()
     caplog.set_level(logging.INFO, "kp_admission.handoff")
     seen = len(caplog.records)  # what ran before may have left the root logger at INFO (test_cli)
-    now, _ = await failed_rounds(conn, now, 4, five)
+    now, _ = await failed_rounds(conn, now, 4, six)
     await exported(conn, now)
     failing = gauge("kp_handoff_records_failing"), gauge("kp_handoff_records_stopped")
-    now, _ = await failed_rounds(conn, now, 1, five)
+    now, _ = await failed_rounds(conn, now, 1, six)
     logged = [r.correlation for r in caplog.records[seen:] if r.name == "kp_admission.handoff"]
     await exported(conn, now)
     stopped = gauge("kp_handoff_records_failing"), gauge("kp_handoff_records_stopped")
     counted = stops()
     assert await confirm(conn, now, late.token) == [WRITE]
-    await report(conn, now, late.token, "failed", five)  # the sixth: past the limit
+    await report(conn, now, late.token, "failed", six)  # a late token's: past the limit
 
     assert failing == (1, 0)  # five in a row: the silent offer and four failed reports
     assert stopped == (0, 1)
