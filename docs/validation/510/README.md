@@ -69,6 +69,10 @@ reference projection 是部署的一部分。
 
 每次執行的 Resource 與 `document_id` 都帶新的 run id，不會撞到上一次的資料；送過的文件會留在那個實例上（情境 7 只刪情境 1 的那兩份）。
 
+**對照組會在部署的實例上留下一筆永遠沒人拿的工作**：那個沒有人跑的 projection 欠著對照組的文件，
+15 分鐘後平台的「有工作卻沒有 `take`」告警會響（規格 §7.4 Silence），刪除那份文件也會停在 `deleting`。
+跑完後把那個 projection 退役，或在有告警的環境不要列 `control`。本機的整套跑完就收掉，沒有這個問題。
+
 **最初 20 篇**（#83 範圍 1 的 1 小時目標，使用者 2026-12-09：本票不量）：加 `--files a.pdf b.pdf …`，
 這些檔案會在一個 batch 送出，量到每一份的 reference projection 那一列 `served` 為止，和 3600 秒並列。
 
@@ -127,7 +131,9 @@ worker 行程，情境 8 固定要 30 秒以上；它驗的是一個 commit 的�
 
 ## 還沒做的
 
-- **真模型的一次**（PDF 與 Markdown 各一份）：還沒跑，等使用者決定在這台機器跑（先看估價）還是留到公司做。
+- **真模型的一次**（PDF 與 Markdown 各一份）：還沒跑，等使用者決定。內建的 `paper-pdf@1` 指名的是公司的 VLM 與 d3，
+  這台機器連不到，所以 PDF 用正式 profile 的那一次只能在公司做；在這台機器只能改用 DEV 的 profile
+  （`tests/profiles/paper-pdf-dev.yaml`，啟動腳本目前沒有這個選項）。
   跑法：設好 `KP_VLM_*`、`KP_SUMMARY_*`、`KP_D3_*` 後加 `--models real --run --scenarios 1`。
 - Markdown 用的是草稿 profile（`tests/profiles/markdown-dev.yaml`，sha256 記在證據檔）；這次的結果已含 #516 的精簡（worker 用正式的預設值，沒有設 `KP_CANONICALIZATION_SETTINGS`）；#355 發布 `markdown@1` 時還會改它，改完要重跑。
 - 驗證只對它跑的那個 commit 成立。
