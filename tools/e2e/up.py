@@ -117,8 +117,19 @@ def wait_for(what: str, ready, seconds: float = 90) -> None:
 
 
 class Stack:
-    def __init__(self, out: Path, base: int, formats: list[str], models: str) -> None:
+    def __init__(
+        self,
+        out: Path,
+        base: int,
+        formats: list[str],
+        models: str,
+        profiles: dict[str, Path] | None = None,
+        settings: dict[str, dict] | None = None,
+    ) -> None:
+        """`profiles` and `settings` replace, per format, the profile file its workers load and
+        give them a KP_CANONICALIZATION_SETTINGS (docs/validation/510/real.py)."""
         self.out, self.base, self.formats, self.models = out, base, formats, models
+        self.profiles, self.settings = profiles or {}, settings or {}
         self.run = secrets.token_hex(3)
         self.processes: list[subprocess.Popen] = []
         self.containers: list[str] = []
@@ -349,8 +360,16 @@ class Stack:
         profiles, waiting = {}, []
         for name in self.formats:
             _, version, profile, queues = FORMATS[name]
+            profile = self.profiles.get(name) or profile
+            mine = worker | (
+                {"KP_CANONICALIZATION_SETTINGS": json.dumps(self.settings[name])}
+                if name in self.settings
+                else {}
+            )
             profiles[version] = {
-                "file": str(profile.relative_to(REPO)),
+                "file": str(profile.relative_to(REPO))
+                if profile.is_relative_to(REPO)
+                else profile.name,
                 "sha256": hashlib.sha256(profile.read_bytes()).hexdigest(),
             }
             for queue in queues:
@@ -365,7 +384,7 @@ class Stack:
                         "--profile",
                         str(profile),
                     ],
-                    worker,
+                    mine,
                 )
                 waiting.append((log, process, f"on {version.replace('@', '-')}.{queue}"))
         for log, process, line in waiting:
@@ -417,6 +436,7 @@ class Stack:
                 "uncommitted_changes": dirty,
                 "models": self.models,
                 "profiles": profiles,
+                "settings": self.settings,
                 "loops_s": LOOPS,
                 "handoff": HANDOFF,
             },

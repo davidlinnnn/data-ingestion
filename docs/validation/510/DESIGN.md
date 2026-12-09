@@ -213,3 +213,5 @@ PDF 在 CI 的 CPU 上一份要以分鐘計（現有 shard 已因 docling 拆成
 13. **假模型端點是照 `docs/validation/350/run.py` 的 `StandIn` 另寫的**（加上 d3 的路由）：那個檔案一匯入就會設定自己的 port 與環境，不能直接拿來用。
 14. **對照組的「查不到的詞」放在最後查**，那時索引裡已經有這次送的文件；放在最前面的話，空的索引什麼都查不到，對照不出東西。
 15. **沒有跑到的情境判失敗**：`--scenarios` 選了卻沒有結果的每一項，輸出一列 `did not run`。
+16. **真模型的一次不走 `up.py --models real --scenarios 1`**，改由 `docs/validation/510/real.py` 跑：它送一篇真的論文與一份真的操作手冊（使用者 2026-12-09 指定），用 `--scenarios none --files`，產生的測試檔不會送到付費端點；PDF 用 DEV 的 profile，d3 在本機。
+17. **`--files` 接受目錄**：裡面一份 `.md`，其他檔案當附件照原路徑送出，手冊的圖片才會到 VLM。
