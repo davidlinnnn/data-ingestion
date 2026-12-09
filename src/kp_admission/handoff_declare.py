@@ -124,8 +124,8 @@ class Ran:
     ok: bool = True
     declared: list[Declared] = field(default_factory=list)
 
-    def note(self, declared: Declared) -> None:
-        _log(declared)
+    def note(self, declared: Declared, **logged: Any) -> None:
+        _log(declared, **logged)
         self.declared.append(declared)
         self.ok = self.ok and declared.reason is None
 
@@ -184,13 +184,15 @@ async def _declare(
     return answer
 
 
-def _log(declared: Declared) -> None:
-    """A declaration's line: its kind, number, `applied`, `records`, and a refusal's reason."""
+def _log(declared: Declared, **logged: Any) -> None:
+    """A declaration's line: its kind, number, `applied`, `records`, a refusal's reason, and the
+    `logged` fields, which `declare`'s output does not show."""
+    fields = {"operation": f"declare_{declared.kind}", **declared.fields(), **logged}
     log.log(
         logging.WARNING if declared.reason else logging.INFO,
         "handoff declaration %s",
         declared.kind,
-        extra={"correlation": {"operation": f"declare_{declared.kind}", **declared.fields()}},
+        extra={"correlation": fields},
     )
 
 
@@ -369,18 +371,20 @@ async def _retire(conn: AsyncConnection, projection: str, number: int, ran: Ran)
     """The projection's records and walks removed, unless a Knowledge Profile names it (checked
     in the same transaction, which holds the Sources naming it against a profile change that
     would drop it) or the projection is unknown: no row, and no profile names it."""
+    logged: dict[str, Any] = {}
     try:
         async with conn.transaction():
             declared = await _retirement(conn, projection, number)
     except _Refused as refused:
-        declared = refused.declared
+        declared, logged = refused.declared, refused.logged
     if declared is not None:
-        ran.note(declared)
+        ran.note(declared, **logged)
 
 
 async def _retirement(conn: AsyncConnection, projection: str, number: int) -> Declared | None:
-    def refused(reason: str) -> _Refused:
-        return _Refused(Declared("retire", number, False, projection=projection, reason=reason))
+    def refused(reason: str, **logged: Any) -> _Refused:
+        declared = Declared("retire", number, False, projection=projection, reason=reason)
+        return _Refused(declared, **logged)
 
     cursor = await conn.execute(
         "SELECT retire_number FROM handoff_projection WHERE projection = %s FOR UPDATE",
@@ -398,11 +402,14 @@ async def _retirement(conn: AsyncConnection, projection: str, number: int) -> De
         (projection,),
     )
     cursor = await conn.execute(
-        "SELECT 1 FROM source WHERE %s = ANY(projections) ORDER BY tenant_id, source_id FOR SHARE",
+        "SELECT source_id FROM source WHERE %s = ANY(projections)"
+        " ORDER BY tenant_id, source_id FOR SHARE",
         (projection,),
     )
-    if await cursor.fetchall():  # a profile naming it would keep requests waiting on it
-        raise refused("PROFILE_NAMES_PROJECTION")
+    if naming := [source_id for (source_id,) in await cursor.fetchall()]:
+        # A profile naming it would keep requests waiting on it. source_ids alone, as
+        # PROJECTION_RETIRED's: the pilot deployment holds one tenant (knowledge_profile).
+        raise refused("PROFILE_NAMES_PROJECTION", source_ids=naming)
     if row is None:
         raise refused("PROJECTION_UNKNOWN")
     # Primary key order, as the calls lock records, so a retirement and a call never deadlock.
@@ -425,8 +432,8 @@ async def _retirement(conn: AsyncConnection, projection: str, number: int) -> De
 class _Refused(Exception):
     """Rolls a refused retirement's transaction back."""
 
-    def __init__(self, declared: Declared) -> None:
-        self.declared = declared
+    def __init__(self, declared: Declared, **logged: Any) -> None:
+        self.declared, self.logged = declared, logged
 
 
 async def _retired_named(conn: AsyncConnection, ran: Ran) -> None:

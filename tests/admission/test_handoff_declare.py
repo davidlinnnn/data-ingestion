@@ -374,16 +374,28 @@ async def test_a_restore_below_the_one_applied_applies_nothing_and_fails_the_run
     assert await generations(conn) == before
 
 
-async def test_retirement_waits_while_a_profile_names_it_then_removes_the_records(conn):
+async def test_retirement_waits_while_a_profile_names_it_then_removes_the_records(conn, caplog):
     uid, srv = await document(conn)
     await accept(conn, uid, srv)
     now = datetime.now(UTC)
     [offer] = await take(conn, now)
     await acknowledged(conn, offer, now)  # held: its removal would be owed
+    for source, projections in (("s0", ["retrieval"]), ("s2", ["wiki"])):
+        await knowledge_profile.set_profile(
+            conn, tenant_id="t1", source_id=source, projections=projections
+        )
 
     named = Declared("retire", 2, False, 0, "retrieval", "PROFILE_NAMES_PROJECTION")
     assert await run(conn, now, retire={"retrieval": 2}) == Ran(False, [named])
-    await knowledge_profile.set_profile(conn, tenant_id="t1", source_id="s1", projections=[])
+    # The log line names the Sources to change, as PROJECTION_RETIRED's does (#517).
+    [line] = [
+        r.correlation
+        for r in caplog.records
+        if getattr(r, "correlation", {}).get("reason") == "PROFILE_NAMES_PROJECTION"
+    ]
+    assert line["source_ids"] == ["s0", "s1"]
+    for source in ("s0", "s1"):
+        await knowledge_profile.set_profile(conn, tenant_id="t1", source_id=source, projections=[])
     applied = Declared("retire", 2, True, 1, "retrieval")
     assert await run(conn, now, retire={"retrieval": 2}) == Ran(True, [applied])
     assert await take(conn, now + LATER) == []  # no record, so no removal
