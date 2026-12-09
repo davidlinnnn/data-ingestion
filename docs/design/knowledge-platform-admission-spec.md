@@ -1015,8 +1015,13 @@ retention. Applications reconcile deletions with this list.
   error whose `metadata.cause` is `source`, as its own `error` or on one of its
   projection rows (§5.5): a rejected file, or a projection that skips the
   Document for a reason the Source can change. A settled request's rows no
-  longer change, so the flag stays `true` until the Source's next request for
-  the Document, even when that projection serves the Document later. It is the condition for a
+  longer change, so the flag stays `true` until `latest` names another request,
+  even when that projection serves the Document later. `latest` moves to the
+  Source's next request for the Document, and to the request the scan opens
+  for a rejected revision after another Processing Profile version is adopted
+  (§9, rule 3: `initiator: operator`), so the flag can change without a call
+  from the Source. A platform refresh (`initiator: platform`) is never
+  `latest` (§5.6) and leaves the flag as it is. It is the condition for a
   warning; "not `ready`" is not, since a projection the Source adds makes every
   Document `partially_ready` (§7.1). It is `false` once a deletion is recorded.
 - `readiness` takes one value or several separated by commas, such as

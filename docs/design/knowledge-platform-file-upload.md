@@ -688,7 +688,7 @@ curl https://kp.example/v1/documents/hr:leave-policy/status -H "Authorization: B
 | 很多文件裡，哪些要 Source 處理 | 清單 `GET /v1/documents?needs_source_action=true` |
 | 刪除做完了沒 | 刪除的 request，或文件狀態的 `deletion`（下面「刪除」） |
 
-誰要處理照上面「之後：查詢」的 `error` 表與它下面的規則：`error.metadata.cause` 是 `source` 的錯誤輪到 Source 處理（`DOCUMENT_DELETED` 除外）；其他的由平台或讀取端的團隊處理，Source 不用做事。清單的每一筆帶 `latest` 與 `needs_source_action`：`latest` 的 request 帶 `cause` 是 `source` 的錯誤（它自己的，或它某一列的）時是 `true`，直到這份文件有下一個 request，例如 Source 交新的內容（被拒的版本可以沿用它的 `source_version`）。回 `unchanged` 或被拒（`rejected`）的重送不建立 request，旗標不變。上面的版本 3 是 `true`；另一份文件在開始處理之前停滯，那是平台的事，所以是 `false`：
+誰要處理照上面「之後：查詢」的 `error` 表與它下面的規則：`error.metadata.cause` 是 `source` 的錯誤輪到 Source 處理（`DOCUMENT_DELETED` 除外）；其他的由平台或讀取端的團隊處理，Source 不用做事。清單的每一筆帶 `latest` 與 `needs_source_action`：`latest` 的 request 帶 `cause` 是 `source` 的錯誤（它自己的，或它某一列的）時是 `true`，直到 `latest` 換成另一個 request：Source 交新的內容（被拒的版本可以沿用它的 `source_version`），或平台採用新的處理方法版本之後重跑被拒的那一版。回 `unchanged` 或被拒（`rejected`）的重送不建立 request，旗標不變。上面的版本 3 是 `true`；另一份文件在開始處理之前停滯，那是平台的事，所以是 `false`：
 
 <!-- capture: list -->
 ```json
@@ -1171,7 +1171,7 @@ item 被拒的原因（`error.reason`）。「階段」是它出現在宣告還�
 | `documents` | 陣列 | 每筆有 `document_id`、`document_uid`、`readiness`、`since`、`latest`（和文件狀態的相同；刪除記下之後是 `null`）、`needs_source_action`、`metadata`（和紀錄的相同）。依 `document_id` 排序，同一個 `document_id` 再依 `document_uid` |
 | `next_page_token` | 字串 | 空字串表示最後一頁 |
 
-- `needs_source_action` 是 `true`：`latest` 的 request 帶 `metadata.cause` 是 `source` 的錯誤，在它自己的 `error` 或它某一列的 `error`（被拒的版本，或讀取端因為 Source 改得了的原因不寫這份文件）。它一直是 `true`，直到這份文件有下一個 request（例如 Source 交新的內容，被拒的版本可以沿用它的 `source_version`；回 `unchanged` 或被拒的重送不建立 request）；刪除記下之後是 `false`。要提醒 Source 時用它，不要用「不是 `ready`」：Source 加一個讀取端，每份文件都會變成 `partially_ready`。
+- `needs_source_action` 是 `true`：`latest` 的 request 帶 `metadata.cause` 是 `source` 的錯誤，在它自己的 `error` 或它某一列的 `error`（被拒的版本，或讀取端因為 Source 改得了的原因不寫這份文件）。它一直是 `true`，直到 `latest` 換成另一個 request：Source 交新的內容（被拒的版本可以沿用它的 `source_version`），或平台採用新的處理方法版本之後，掃描重跑被拒的那一版（`initiator` 是 `operator`），所以 Source 沒有呼叫時旗標也可能改變。回 `unchanged` 或被拒的重送不建立 request，平台的重做不算進 `latest`，這兩種都不改變旗標；刪除記下之後是 `false`。要提醒 Source 時用它，不要用「不是 `ready`」：Source 加一個讀取端，每份文件都會變成 `partially_ready`。
 - 刪除還在清理中的文件（`deleting`）與清理完成未滿 30 天的文件（`deleted`）也會列出；用它和自己的清單對帳。
 - `readiness`、`projection` 與 `needs_source_action` 是讀完一頁之後才篩選的，所以一頁可能少於 `page_size` 筆，甚至是空的，後面卻還有。要一直讀到 `next_page_token` 是空字串，只讀第一頁會漏資料。
 
