@@ -2361,10 +2361,11 @@ here*; T for a kept offer).
     write window open until its `done` is taken or the window ends, as Reports
     has it (s5a). Without a `failed`, the offer ends when its `done` is taken
     or its write window ends (s5b for the window).
-  - A `confirm` or a report of its token finds the offer's `seq` already
-    acknowledged in the projection's current generation, by an earlier
-    holder's `skipped` or late `done`. The `confirm` answers `done` and the
-    report is `ignored` as a resend (Reports); either ends the kept offer.
+  - A `confirm`, or a `done` or `skipped` report, of its token finds the
+    offer's `seq` already acknowledged in the projection's current
+    generation, by an earlier holder's `skipped` or late `done`. The
+    `confirm` answers `done` and the report is `ignored` as a resend
+    (Reports); either ends the kept offer.
     Without this rule the kept holder's own `skipped`, sent after an earlier
     holder's was taken, would be `ignored` and the offer would run on to a
     stall although the owner answered (*decided here*; T; s14 for the
@@ -2376,8 +2377,8 @@ here*; T for a kept offer).
   record's last end as it was, shows no error and is no stall (§7.2; ruled,
   #485; T). A kept offer that ends in silence shows `PROGRESS_STALLED` as any
   silent offer does (§7.2; V: s3a, s5b, s8b). So a kept offer that sends one
-  "still working" after the keep and then goes silent ends at the keep end and
-  shows no stall for that round.
+  "still working" after the keep and then goes silent before its `confirm`
+  ends at the keep end and shows no stall for that round.
 - **Counting.** A kept offer's end without success (a `failed` report,
   silence, the keep end, or its write window ending with no `done`) is no
   failure of the record's `seq`: it adds nothing to the failures in a row, and

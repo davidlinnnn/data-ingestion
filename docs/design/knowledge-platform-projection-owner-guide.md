@@ -210,7 +210,7 @@ worker 先 `confirm`（移除也要），在 write window 裡讓這份文件在�
 `wait_s` covers the time from a `take` to the `confirm`: the wait in the owner's own queue plus its longest
 round.」）。登記得比這短、靠 `working` 撐著的 owner，新版一來，手上的工作在 keep end 就被結束，常被編輯的文件
 又寫不進去。#478 的模型量到的（一輪 30 分鐘、一頁 4 份文件、每份每小時改一次、空了才拿的 owner）：keep end 是
-一輪加 5 分鐘時，被丟掉的輪次是 0%；一輪時 3.6%；半輪時 42.7%。
+一輪加 5 分鐘時，被丟掉的輪次是 0%；一輪時 3.6%；半輪時 42.7%（每個數字是 20 個 seed、各 100 小時的一格，不是 1,000 個 seed 的那幾組）。
 
 **「昂貴的階段之前先送 `working`，回 `ignored` 就停手」這個做法要更正。** #520 合併後，出了新版時 `working` 回
 的是 `taken`，工作照做、照寫。這個做法只在其他改變時還有用：文件被刪除、平台重跑、Redo 或 Reset 讓交付結束
@@ -542,7 +542,7 @@ Owed 與 possibly held 是兩個獨立的值：寫入 ack 之後，紀錄不欠�
 | a9 | `offered` 或 `owed` | `skipped` 被接受（不是移除；`seq` 規則同 `done`，不需要 `confirm`） | `not owed`（token 的 `seq` 等於紀錄的時候） | 不變 | `taken`；列顯示 `skipped` | §7.4 Reports「it leaves possibly held as it was」 |
 | a10 | `write window open` | `done` 被接受，token 的 `seq` 等於紀錄的 `seq` | `not owed` | 寫入：true；移除：false | `taken`；write window 結束；寫入時 Served 變成這一版，移除時 Served 清掉 | §7.4 The record「It turns false only by a removal confirmed and acknowledged」 |
 | a11 | `write window open` | `done` 被接受，但 window 期間紀錄又被 raise，或這是保留的交付的 `done`（它的 `seq` 本來就低於紀錄的；#520 合併後生效） | `owed` | 寫入：true；移除：false | `taken`；紀錄仍欠（較低的 `seq` 的 ack 記下的是較舊的真實狀態）；window 結束，紀錄立刻再交，欠的移除也一樣 | §7.4 Reports「A `done` taken from the write the window was opened for ends that window, so a removal owed behind it is offered at once」 |
-| a12 | `write window open` | window 結束，沒有任何回報 | `owed` | true | 交付結束，算一次連續失敗；還欠就再交。保留的交付的 window 這樣結束時不算連續失敗，紀錄立刻再交（#520 合併後生效） | §7.4 Silence「the record stays possibly held and is offered again while it is owed」 |
+| a12 | `write window open` | window 結束，沒有任何回報 | `owed` | true | 交付結束，算一次連續失敗；還欠就再交。保留的交付的 window 這樣結束時不算連續失敗，紀錄立刻再交；它是沉默，列顯示 `PROGRESS_STALLED`，`confirm` 之前送過 `working` 也一樣（#520 合併後生效） | §7.4 Silence「the record stays possibly held and is offered again while it is owed」 |
 | a13 | `write window open` | 目前交付的 token 送 `failed` | `write window open` | true | `taken`；交付結束，window 開到時間到、或那次寫入的 `done` 被接受為止 | §7.4 Reports「a write window opened for it stays open until it ends」 |
 | a14 | `write window open` | raise | `write window open` | true | 目前的交付結束，window 照開；不交給任何人，移除也不交，直到 window 結束，寫入的人沒回報也一樣 | §7.4 Confirmations「While a record's write window is open, the platform offers it to no one, its removal included」 |
 | a15 | `write window open` | 已放行的 token 再 `confirm`（`seq` 仍是紀錄的、沒有 ack、target 沒變；否則見 c 節 c1 到 c3；保留的交付的 token 見 c1c） | `write window open` | true | `write`，剩下的秒數，不延長 | §7.4 Confirmations「A token already let through answers `write` again while its window is open, its `seq` is still the record's, that `seq` is not acknowledged and the target stands」 |
@@ -634,7 +634,7 @@ a22 是每個狀態上的自迴圈，圖裡沒有畫。
 | b14 | `confirmed` | 同一個 token 再 `confirm`（這個 `seq` 已經 ack 時得到 `done`，c2；target 變了而還沒 raise 時得到 `discard`，c3；b19 的 raise 之後得到 `discard`，c1） | `confirmed` | `write`，剩下的秒數，不延長 | §7.4 Confirmations「with the time left and without extending the window」 |
 | b15 | `confirmed` | `working` | `confirmed` | `ignored`；window 不延長；保留的交付在它的 write window 裡也一樣（#520 合併後生效） | §7.4 Still working「a write window is not extended (F1)」；§7.4 Kept offers「in its write window it is `ignored`, as for any offer」 |
 | b16 | `confirmed` | `done` | `done` | `taken`；記下 ack；若 window 期間 `seq` 被 raise，紀錄仍欠 | §7.4 Reports「records the token's generation, `seq`, action and revision as acknowledged」 |
-| b17 | `confirmed` | window 結束，沒有回報 | `window ended` | 交付結束，算一次連續失敗（保留的交付不算，紀錄立刻再交；#520 合併後生效）；紀錄 possibly held，還欠就再交；這份是第 `max_failed_reports` 次交付時紀錄停止，不再交（e16）；次數到上限後，較早的 token 再 `confirm` 開的寫入窗口也帶著這個標記，它沒有成功結束一樣停止 | §7.4 Silence「A write window that ends with no report ends the offer the same way」 |
+| b17 | `confirmed` | window 結束，沒有回報 | `window ended` | 交付結束，算一次連續失敗（保留的交付不算，紀錄立刻再交，列照樣顯示 `PROGRESS_STALLED`；#520 合併後生效）；紀錄 possibly held，還欠就再交；這份是第 `max_failed_reports` 次交付時紀錄停止，不再交（e16）；次數到上限後，較早的 token 再 `confirm` 開的寫入窗口也帶著這個標記，它沒有成功結束一樣停止 | §7.4 Silence「A write window that ends with no report ends the offer the same way」 |
 | b18 | `confirmed` | `failed`（目前交付的 token，generation 是目前的；Reset 之後見 b20） | `confirmed` | `taken`；交付結束，window 開到時間到、或那次寫入的 `done` 被接受為止，因為放棄的寫入仍可能落地；這份是第 `max_failed_reports` 次交付時紀錄停止（b10）；次數到上限後，較早的 token 再 `confirm` 開的寫入窗口也帶著這個標記，它沒有成功結束一樣停止。保留的交付的 `failed` 不算連續失敗，也不會停止紀錄（#520 合併後生效） | §7.4 Reports「since a write the owner gave up on may still land」；§7.4 Kept offers「so a kept offer stops no record」 |
 | b19 | `confirmed` | `seq` 被 raise | `confirmed` | 交付結束，window 保留；之後的 `done` 記下的是較舊的 `seq`，紀錄仍欠；window 結束時紀錄再交 | §7.4 Reports「it records a true, older state」 |
 | b20 | `confirmed` | Reset | `confirmed` | window 保留；這個寫入的回報 `ignored` | §7.4 Declarations「that write's report is `ignored`」 |
@@ -950,7 +950,7 @@ of §7.1.」）。R 是舊版，R′ 是保留期間成為 target 的新版，�
 - 保留的那一輪回報 `failed`：顯示在 R 的 request 的列，不顯示在 R′ 的（由 #520 的測試驗證）。
 - 保留的那一輪回報 `skipped`：沒有列變成 `skipped`，R 的 request 繼續等，和 R′ 的一起結清（e8 的規則）。
 - 保留的那一輪沉默結束：R 與 R′ 兩個 request 的列都顯示 `PROGRESS_STALLED`（e5），下一個被接受的 `working` 或回報
-  清掉它（e6）。到了 keep end 而結束的不算 stall，不顯示錯誤（§7.2「A kept offer that ends at its keep end did not
+  清掉它（e6）。`write` 之後 window 結束而沒有回報也是沉默，`confirm` 之前送過 `working` 也一樣（§7.4 Silence）。到了 keep end 而結束的不算 stall，不顯示錯誤（§7.2「A kept offer that ends at its keep end did not
   end in silence: it is no stall and shows no error」；由 #520 的測試驗證）。
 
 ```mermaid
