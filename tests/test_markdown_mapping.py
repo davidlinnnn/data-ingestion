@@ -93,8 +93,8 @@ def processed(main: bytes, attachments: dict[str, bytes]) -> tuple[dict, dict, D
         "profile": {
             "id": EXPECTED["processing"]["profile"],
             "status_rule": "v1",
-            "methods": EXPECTED["processing"]["methods"],
-            "runtime_identity": EXPECTED["processing"]["runtime_identity"],
+            "methods": [m | {"module_digest": "9" * 64} for m in EXPECTED["processing"]["methods"]],
+            "runtime_identity": {"python": "3.12", "build_id": "1-r1"},
         },  # fmt: skip
         "enrichments": [ocr(image["pictures"][0]) for image in images.values()],
         "limitations": [],
@@ -176,12 +176,16 @@ async def test_the_document_limitations_follow_the_profiles_and_uncaptured_pictu
     await mapping.validate(content, main, store)
 
 
-async def test_a_missing_evidence_object_fails_artifact_mismatch():
+async def test_an_evidence_file_the_result_lists_stays_out_of_the_content():
     parse, result, store = processed(RUNBOOK.read_bytes(), attachments_of(RUNBOOK))
-    result["enrichments"][0]["evidence_refs"] = [f"documents/{UID}/items/{'c' * 64}/crop.png"]
-    with pytest.raises(ProcessingFailure) as caught:
-        await mapping.build(result, parse, store)
-    assert caught.value.reason == "ARTIFACT_MISMATCH"
+    crop = f"{'c' * 64}/crop.png"
+    result["enrichments"][0]["evidence_refs"] = [f"documents/{UID}/items/{crop}"]
+    store.objects[f"documents/{UID}/items/{crop}"] = b"crop"
+
+    content = await mapping.build(result, parse, store)
+
+    assert crop not in json.dumps(content)
+    assert {a["kind"] for a in content["artifacts"]} == {"picture_image"}
 
 
 @pytest.mark.parametrize("document", DOCUMENTS, ids=lambda p: p.stem)
