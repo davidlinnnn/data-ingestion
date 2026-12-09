@@ -27,6 +27,7 @@ from kp_canonicalization.profile import load_profile
 from kp_canonicalization.stages import ChunksInput, Ports, Runtime, SummaryPlan
 from kp_canonicalization.summarize import SUMMARY_PROGRESS
 from kp_canonicalization.workflow import priority, task_queue
+from tests.dev_settings import dev_settings
 from tests.stages.conftest import with_runtime
 from tests.summary import answer as summary_answer
 from tests.summary import reply, step
@@ -41,7 +42,12 @@ CORPUS = REPO / "docs/validation/351/corpus"
 @pytest.fixture
 def md_runtime() -> Runtime:
     profile = load_profile(MARKDOWN_PROFILE)
-    return Runtime(profile=profile, build_id="test-r1", custody_bucket="kp-dev")
+    return Runtime(
+        profile=profile,
+        build_id="test-r1",
+        custody_bucket="kp-dev",
+        settings=dev_settings("markdown"),
+    )
 
 
 async def custody(ports: Ports, path: str, data: bytes, role: str, media_type: str) -> dict:
@@ -433,7 +439,7 @@ async def test_a_summary_longer_than_the_update_interval_reports_while_its_chunk
     # the summary's start + its budget (summary_budget_s for so small a plan) + slack, then the
     # overview's least share (163 s for this plan since #396: 38 requests' time at 4.3 s) and a
     # margin
-    floor = 900 + md_runtime.profile.runtime["external_start_to_close_slack_s"]
+    floor = 900 + md_runtime.settings["external_start_to_close_slack_s"]
     assert floor <= planned.total_seconds() <= floor + 200
     # the events the reports add to the document's workflow: about 6 each inline, 9 with children
     # (the PR records them); the two runs' own counts differ by a few events

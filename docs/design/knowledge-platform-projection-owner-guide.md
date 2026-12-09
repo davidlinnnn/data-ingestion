@@ -1041,7 +1041,7 @@ changes neither whether nor when a field is present」。
 |---|---|---|
 | 本文（Body） | `schema`；區塊的 `ref`、`kind`、`markdown`；enrichment 的 `method_ref.id`、`item_id`、`target_refs`、`content`、`status` | 一定要讀。內文的 Markdown 是各區塊的 `markdown` 用空行接起來（內容規格 §3.2）。表格與圖片看 `ref` 的集合（`#/tables/…`、`#/pictures/…`）判斷，不看 `kind`。`method_ref.id` 是產生這筆 enrichment 的方法（`paper-pdf@1`：`picture-ocr`、`picture-interpretation`、`formula`、`code`、`table-status`、`document-summary`），Picture Interpretation 再看 `item_id` 的結尾分辨是哪個輸出欄位；`target_refs` 是它講的區塊；表格的 `status` 決定能不能用表格的值（內容規格 §3.3；帶 `grid` 的表格沒有狀態） |
 | 引用與顯示（Citing and showing） | `revision.canonical_revision_id` 與 `revision.source_revision_id`；區塊的 `locators`；`pages`；圖片的 `image`；`artifacts` | 要從外部指名一個區塊、說明內容出自哪個 Source Revision、指回區塊在來源裡的位置，或顯示頁、圖片時（內容規格 §4） |
-| 特定格式或用途（By format or use） | 區塊的 `text`、`role_uncertain`、`parent`、`grid`、`native_text`、`alt`、`title`、`source_target`；enrichment 的 `origin` 與 `method_ref.version`；`omitted`；`limitations` | 用途需要時才讀：不含 Markdown 語法的文字，以及不在任何 `markdown` 裡的來源文字（*PPTX* 的講者備註、圖片裡的文字 `native_text`）；`kind` 可不可信；巢狀關係（*Markdown*、*PPTX*）；來源自己的表格儲存格；圖片的替代文字與標題、沒有擷取的圖片的目標（*Markdown*）；enrichment 是重建原文還是解讀，也標記模型讀出的文字（*PPTX*）；要解析某個方法的 `content` 時看它的版本（內容規格 §7）；來源有而內容沒有交付的部分（內容規格 §3.4）；Processing Profile 可能出錯的地方與這份文件的事實（內容規格 §3.5） |
+| 特定格式或用途（By format or use） | 區塊的 `text`、`role_uncertain`、`parent`、`grid`、`native_text`、`alt`、`title`、`source_target`；enrichment 的 `origin` 與 `method_ref.version`；`omitted`；`limitations` | 用途需要時才讀：不含 Markdown 語法的文字，以及不在任何 `markdown` 裡的來源文字（*PPTX* 的講者備註、圖片裡的文字 `native_text`）；`kind` 可不可信；巢狀關係（*Markdown*、*PPTX*）；來源自己的表格儲存格；圖片的替代文字與標題、沒有擷取的圖片的目標（*Markdown*）；enrichment 是重建原文還是解讀，也標記模型讀出的文字（*PPTX*）；要解析某個方法的 `content` 時看它的版本（內容規格 §7）；來源有而內容沒有交付的部分（內容規格 §3.4）；這份文件的事實；Processing Profile 版本的方法可能出錯的地方不在內容裡，在內容規格 §3.5 的表 |
 | 追查紀錄（Tracing） | `revision` 的其餘欄位；`source_files`；`processing`；enrichment 的 `scope`、`status_reason` | 追查內容怎麼產生時才讀：「No rule of this document asks a reader to act on them」。方法的程式 digest、runtime identity、每個 item 的 signals 與證據檔不在內容裡，平台留在 Processing Result（內容規格 §3.1、§3.3） |
 
 每種格式都一樣的：
@@ -1054,11 +1054,11 @@ changes neither whether nor when a field is present」。
   know」（內容規格 §3.2）。
 - **`omitted`** 列出來源有、內容沒有交付的部分，每項帶原因；`reason` 是開放的集合（內容規格 §3.4）。
   *Markdown* 的原因：YAML front matter、只有註解的 HTML 區塊、link reference definition、thematic break。
-- **`limitations`** 分兩種 `scope`（內容規格 §3.5）。`profile` 是 Processing Profile 版本宣告它的方法可能
-  出錯的地方，「not evidence that this document shows the defect」；`document` 是這份文件的事實。*Markdown*
-  的 `profile` 代碼：`EXTENDED_SYNTAX_NOT_INTERPRETED`（task list、刪除線、註腳、數學式、admonition 照原文
-  交付，不解讀）、`HTML_NOT_INTERPRETED`（raw HTML 照原文交付，不解讀）。`document` 代碼的 `detail` 寫出行號
-  （`lines 12, 40`）：`HTML_IMAGE_NOT_CAPTURED`（HTML 的 `<img>`，它不是圖片區塊）、`REMOTE_IMAGE_NOT_CAPTURED`
+- **`limitations`** 只放這份文件自己的事實，`scope` 今天只有 `document`（內容規格 §3.5；它是開放集合，遇到不認得的 `scope` 或代碼就保留那一筆，不要失敗）。方法層級的已知限制
+  （某個 Processing Profile 版本的方法可能出錯的地方，例如 `paper-pdf@1` 在部分版面的閱讀順序、`markdown@1`
+  不解讀 task list 與 raw HTML）不在內容裡：它對那個版本的每一份文件都成立，不代表這份文件真的有這個缺陷。
+  要查就用內容的 `processing.profile` 對內容規格 §3.5 的表（2026-12-09 的裁決，#516）。*Markdown* 的代碼，
+  `detail` 寫出行號（`lines 12, 40`）：`HTML_IMAGE_NOT_CAPTURED`（HTML 的 `<img>`，它不是圖片區塊）、`REMOTE_IMAGE_NOT_CAPTURED`
   （目標是網址的圖片）、`IMAGE_FORMAT_NOT_SUPPORTED`（附件的格式 Processing Profile 不讀）。
 - **表格先看狀態再用值**（內容規格 §3.3 Reading a table）。表格的 `table-status` 的 `content` 只有 `grid`，
   表格的呈現是它區塊的 `markdown`（PDF 有合併儲存格時是 HTML；*PPTX* 是 Markdown 表格，合併只在 `grid`）；enrichment 不帶品質分數，品質只看 `status`

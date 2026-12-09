@@ -3,9 +3,10 @@
 The family of `paper-pdf@2` is `paper-pdf` (profile.family); its code is the module
 `kp_canonicalization.families.paper_pdf`, the name with `_`. A family module declares:
 
-- `REQUIRED_RUNTIME`: the runtime keys its code reads, as dotted paths, each a number; a profile
-  of the family without one does not load (profile.load_profile). The keys the worker command
-  reads for a declared vlm, summary or d3 queue are required besides (profile.QUEUE_RUNTIME).
+- `DEFAULTS`: the settings its code reads, each a number, with the value a worker uses when
+  its deployment overrides none (kp_canonicalization.settings). It holds the request deadlines
+  the worker command reads for each vlm, summary or d3 queue a profile of the family declares,
+  and `summary_requests_per_worker` for a summary queue.
 - `async def worker_options(queue, ports, runtime) -> dict[str, Any]`: the Worker arguments of
   one of the profile's queues, besides the task queue, shutdown and versioning that make_worker
   sets: activities and their slots, and on orchestration the workflow, registered under the

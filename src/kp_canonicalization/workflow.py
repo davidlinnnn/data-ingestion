@@ -109,7 +109,7 @@ def activity_options(
     runtime: dict[str, Any], deployment: str, items: int = 0
 ) -> dict[Queue, dict[str, Any]]:
     """execute_activity options per task queue of Worker Deployment `deployment` from the
-    profile's runtime section:
+    worker's settings, as the plan froze them:
     activity_retry.<queue> ({initial_s, multiplier, cap_s, max_attempts}; ProcessingFailure
     never retried); start_to_close_s.<queue>, except the external backstops (#93 §3.2): for vlm
     and d3 and a document of `items` inventory items (a check item per inventory item at

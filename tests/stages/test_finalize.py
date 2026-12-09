@@ -85,15 +85,8 @@ async def test_the_processing_result_describes_request_profile_and_native_eviden
         ("unverified", "NO_TEXT", ""),
     ]
     assert len(result["enrichments"]) == 2 + 8 + tables + 1
+    # A fact of this document only: what the methods can get wrong is spec §3.5's (#516).
     assert result["limitations"] == [
-        {"code": "READING_ORDER_DEFECTS", "scope": "profile",
-         "detail": runtime.profile.limitations[0].detail},
-        {"code": "CAPTION_INTERRUPTS_BODY", "scope": "profile",
-         "detail": runtime.profile.limitations[1].detail},
-        {"code": "INLINE_MATH_NOT_RECONSTRUCTED", "scope": "profile",
-         "detail": runtime.profile.limitations[2].detail},
-        {"code": "INLINE_CODE_NOT_RECONSTRUCTED", "scope": "profile",
-         "detail": runtime.profile.limitations[3].detail},
         {"code": "NO_TEXT_LAYER_PAGES", "scope": "document", "detail": "no text layer on pages 6"},
     ]  # fmt: skip
 

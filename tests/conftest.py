@@ -12,6 +12,7 @@ from kp_canonicalization.profile import load_profile
 from kp_canonicalization.stages import Ports, Runtime
 from kp_canonicalization.workflow import SEARCH_ATTRIBUTES
 from tests.d3 import fake_d3
+from tests.dev_settings import dev_settings
 from tests.summary import fake_llm
 from tests.vlm import canned_vlm
 
@@ -56,4 +57,10 @@ async def client():
 
 @pytest.fixture
 def runtime() -> Runtime:
-    return Runtime(profile=load_profile(DEV_PROFILE), build_id="test-r1", custody_bucket="kp-dev")
+    profile = load_profile(DEV_PROFILE)
+    return Runtime(
+        profile=profile,
+        build_id="test-r1",
+        custody_bucket="kp-dev",
+        settings=dev_settings(profile.family),
+    )

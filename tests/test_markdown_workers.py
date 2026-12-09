@@ -29,9 +29,11 @@ from kp_canonicalization import cli, families  # what the worker command imports
 from kp_canonicalization.ports.object_store import DictObjectStore
 from kp_canonicalization.ports.status_reporter import RecordingStatusReporter
 from kp_canonicalization.profile import family_code, load_profile
+from kp_canonicalization.settings import load_settings
 from kp_canonicalization.stages import Ports, Runtime
 profile = load_profile(Path(sys.argv[1]))
-runtime = Runtime(profile=profile, build_id="dev", custody_bucket="kp-dev")
+settings = load_settings(profile.family)
+runtime = Runtime(profile=profile, build_id="dev", custody_bucket="kp-dev", settings=settings)
 ports = Ports(DictObjectStore(), RecordingStatusReporter())
 asyncio.run(family_code(profile.family).worker_options(sys.argv[2], ports, runtime))
 if sys.argv[2] == "inference":

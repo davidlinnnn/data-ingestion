@@ -74,3 +74,26 @@ field leaves the file in an earlier PR, because the new rule would refuse that
 edit in its own diff. See the
 [operating document](../../src/kp_canonicalization/profiles/README.md) and the
 [#178 probes](../validation/178/README.md).
+
+Amended on 2026-12-09 by
+[#516](https://github.com/davidlinnnn/data-ingestion/issues/516) (the Processing Profile
+owner's ruling): a Processing Profile file holds only what decides the result, its methods and
+their components. Two sections leave it.
+
+- `runtime` is no part of a profile. Timeouts, retries, concurrency, budgets and the preflight
+  limits are the worker's settings: each family's code holds the defaults, and a deployment
+  overrides single values with `KP_CANONICALIZATION_SETTINGS`. They enter no reuse key. One of them still bears on reuse:
+  `parse_group_pages` decides which page groups a PDF has, and a group is a reused item, so a
+  change parses every Document again, to the same content: a group runs per-page models only
+  and one assembly builds the document (operating document § Settings). So a new value is no new profile version, and two deployments of one
+  version may differ in them, the preflight limits a Source meets included. A worker refuses to
+  start on a key its family does not have or a value that is not a number.
+- `limitations` is no part of a profile, and neither the Processing Result nor the Canonical
+  content carries a method-level limitation. The
+  [Canonical content specification](../design/knowledge-platform-canonical-content-spec.md)
+  §3.5 lists them per profile version; a document's own limitations stay in its content.
+
+A file that still has either section does not load. Nothing was released when this changed,
+so `paper-pdf@1.yaml` changed in place and no method version moved. Where the text above says
+the profile's `runtime` section, read the worker's settings. See the
+[operating document](../../src/kp_canonicalization/profiles/README.md) § Settings.

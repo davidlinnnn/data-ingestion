@@ -43,13 +43,6 @@ def test_the_latest_paper_pdf_lists_its_nine_methods_with_declared_components():
     )
     assert p.methods["table-status"].components == ()
     assert p.methods["canonical-mapping"].components == ()
-    assert [lim.code for lim in p.limitations] == [
-        "READING_ORDER_DEFECTS",
-        "CAPTION_INTERRUPTS_BODY",
-        "INLINE_MATH_NOT_RECONSTRUCTED",
-        "INLINE_CODE_NOT_RECONSTRUCTED",
-    ]
-    assert p.runtime["vlm_concurrency_per_document"] == 4
 
 
 def test_the_latest_paper_pdf_sends_only_to_its_three_declared_services():
@@ -104,18 +97,15 @@ def test_a_malformed_method_key_refuses_to_load(tmp_path):
 
 
 def test_a_missing_required_section_refuses_to_load(tmp_path):
-    with pytest.raises(ProfileError, match="runtime"):
-        load_profile(variant(tmp_path, "\nruntime:", "\nruntime_renamed:"))
+    with pytest.raises(ProfileError, match="status_rule"):
+        load_profile(variant(tmp_path, "\nstatus_rule:", "\nstatus_rule_renamed:"))
 
 
-def test_a_missing_runtime_key_that_the_code_reads_refuses_to_load(tmp_path):
-    with pytest.raises(ProfileError, match="heartbeat_timeout_s.inference"):
-        load_profile(variant(tmp_path, "{inference: 60, vlm: 90", "{vlm: 90"))
-
-
-def test_a_runtime_key_that_is_not_a_number_refuses_to_load(tmp_path):
-    with pytest.raises(ProfileError, match="start_to_close_s.inference is not a number"):
-        load_profile(variant(tmp_path, "inference: 900}", 'inference: "900"}'))
+@pytest.mark.parametrize("section", ["runtime: {heartbeat_interval_s: 15}", "limitations: []"])
+def test_a_file_of_the_shape_before_516_refuses_to_load(tmp_path, section):
+    """A stale `preflight` that no worker reads must not look like it is in force."""
+    with pytest.raises(ProfileError, match=f"{section.split(':')[0]} is no longer .*#516"):
+        load_profile(variant(tmp_path, "\nmethods:", f"\n{section}\nmethods:"))
 
 
 def test_the_latest_profile_is_the_file_with_the_highest_version_number(tmp_path, monkeypatch):
