@@ -6,9 +6,11 @@ import subprocess
 import sys
 import uuid
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
+from kp_canonicalization import cli
 from kp_canonicalization.cli import main
 from kp_canonicalization.families import make_worker
 from kp_canonicalization.profile import load_profile
@@ -75,6 +77,24 @@ def test_a_worker_with_a_setting_its_family_does_not_have_exits_2(demo, monkeypa
 
     assert main(["worker", "--queue", "orchestration", "--profile", str(demo)]) == 2
     assert "KP_CANONICALIZATION_SETTINGS: unknown key preflight" in capsys.readouterr().err
+
+
+def test_a_deployments_override_reaches_the_worker(demo, monkeypatch, root_logging):
+    """The worker the command builds runs on the family's defaults with the variable's values."""
+    monkeypatch.setenv("KP_CANONICALIZATION_SETTINGS", '{"heartbeat_interval_s": 9}')
+    monkeypatch.setattr(cli.S3ObjectStore, "from_env", lambda: SimpleNamespace(bucket="kp-dev"))
+    built = {}
+
+    def stop_at_the_runtime(**fields):
+        built.update(fields)
+        raise RuntimeError("built")
+
+    monkeypatch.setattr(cli, "Runtime", stop_at_the_runtime)
+
+    with pytest.raises(RuntimeError, match="built"):
+        main(["worker", "--queue", "orchestration", "--profile", str(demo)])
+
+    assert built["settings"] == {**demo_family.DEFAULTS, "heartbeat_interval_s": 9}
 
 
 IMPORTS = """
