@@ -66,7 +66,7 @@ these fields:
 | `projections` | The Knowledge Profile: required Projection Types for readiness |
 | `ordering` | `source_version` (default) or `arrival` (§6.3) |
 | `default_resource_id` | Optional; one of the Source's own Resource keys (§5.1) |
-| quota overrides | Optional overrides of §11 |
+| quota overrides | Optional overrides of §11; from the pilot release an override may only raise a limit (§4) |
 
 Requests never carry a tenant or Source; both come from the credential.
 
@@ -325,7 +325,18 @@ candidate (§7.3) into the same function. In that transaction, in order:
   response of any of the four (finalize's response included, though
   `GET /v1/batches/{batch_id}` shares its shape). The other `/v1/` routes are not bound by this
   until the pilot release, and are additive-only from it on. A client ignores
-  a response field it does not know.
+  a response field it does not know. On the four routes (ruled 2026-12-10,
+  #526), a new error `reason` or a new `rule` in an error's `metadata` counts
+  as additive, and may refuse an item accepted today (content screening, for
+  one); an existing reason keeps the cases it names. A client that does not
+  know a reason follows the Source API document's default for it. A new batch
+  `state`, or a new value of an item's own `status` (`declared`, `unchanged`,
+  `rejected`, `expired`), does not count: a new one is a new route. An accepted
+  item's `status` is its request's state and follows the request route's rule.
+  The limits these routes enforce that are marked provisional may change until
+  the pilot release; from it on a limit may be raised, never lowered, and a
+  per-Source quota override may only raise it ([ruled 2026-12-10, #526](https://github.com/davidlinnnn/data-ingestion/issues/526#issuecomment-7558147781)).
+  File size stays the deployment's setting.
 - Authentication: the Source credential (pilot service-account token, §2).
 - Errors follow AIP-193:
 
@@ -3310,7 +3321,7 @@ Processing side effects must be safe to repeat (the reconciler may re-dispatch).
 | Files per item | 1,000, `main` and attachments together (provisional; ruled 2026-12-07, #451) |
 | File list per item | 1,000,000 bytes (provisional; ruled 2026-12-07, #451), measured on the item's `files` written as a JSON array of the file objects, each with exactly its five fields in the order `path`, `role`, `sha256`, `size`, `media_type`, the strings as declared and `size` as a plain decimal integer, with the separators `, ` and `: `; every character outside ASCII written as a `\uXXXX` escape (two escapes for a character above U+FFFF), `"` and `\` as `\"` and `\\`, U+0008, U+0009, U+000A, U+000C and U+000D as `\b`, `\t`, `\n`, `\f` and `\r`, and every other character below U+0020, and U+007F, as `\u00XX`. The request's own whitespace and fields it does not define do not count |
 | Open batches per Source | Set in I2 configuration, *unmeasured* |
-| Maximum file size | 50 MB, the PROD requirement ([#88](https://github.com/davidlinnnn/data-ingestion/issues/88#issuecomment-6633160435)); configurable per deployment |
+| Maximum file size | 50 MiB, the PROD requirement ([#88](https://github.com/davidlinnnn/data-ingestion/issues/88#issuecomment-6633160435)); configurable per deployment |
 | Upload | One `PUT` per file (§5.2), accepted until the batch is finalized or expires; a repeated `PUT` changes nothing |
 | Open batch | Expires 24 hours after creation |
 | Uploads not admitted | Removed within 2 hours after the batch is finalized or expires (*unmeasured*) |

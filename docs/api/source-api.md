@@ -35,7 +35,7 @@ order to make them, and what to do with each answer.
 | Resource | A group of documents with the same readers, named by your own key (for example a space or folder id). Whoever may read a Resource may read every document in it. Register each key before you use it. |
 | Document | One of your documents, named by your `document_id`. The platform also gives it a `document_uid`; after you delete a document and submit the same `document_id` again, it is a new document with a new `document_uid`. |
 | Version | One submitted state of a document: a `main` file (pilot: a PDF) and any attachments, with your `source_version`. |
-| Batch | One submission of up to 50 items, each item one version of one document. A batch is declared, its files uploaded, and then finalized. |
+| Batch | One submission of up to 50 items (§11), each item one version of one document. A batch is declared, its files uploaded, and then finalized. |
 | Request | The platform's work on one accepted version (`kind: process`) or on one deletion (`kind: delete`), named by `request_id`. You poll it to learn the outcome. |
 | Canonical content | What processing makes of a version: the document's text, structure and images in one format, which you can read back (§9). |
 | Projection | A downstream service the platform hands documents to, such as search (`retrieval`) or a wiki (`llm-wiki`). The platform configures which projections your Source has; a document is fully available once each of them serves it. Their names appear in responses. |
@@ -997,7 +997,7 @@ same `Idempotency-Key`), and report it with its `X-Trace-Id`.
 | Answer | Meaning | Next |
 |---|---|---|
 | `401 UNAUTHENTICATED`, `403 PERMISSION_DENIED` | The credential is unknown, or lacks the scope | Fix the credential; do not retry. |
-| `400 INVALID_ARGUMENT`, `400 TOO_MANY_ITEMS` | The body or a parameter is malformed, or a declaration has over 50 items | Fix and send again. |
+| `400 INVALID_ARGUMENT`, `400 TOO_MANY_ITEMS` | The body or a parameter is malformed, or a declaration has more items than §11 allows (50) | Fix and send again. |
 | `404 NOT_FOUND` | No such batch, item, path, request or document, another Source's, past retention, or (a `read`-only credential) not allowed | Do not retry. |
 | `404 DOCUMENT_NOT_FOUND`, `404 REVISION_NOT_FOUND`, `404 ARTIFACT_NOT_FOUND` | A content read (§9) names no such document, version or file | Check the ids; do not retry. |
 | `404 CANONICAL_NOT_READY` | No content yet (§9) | Read once the status's `canonical.state` is not `not_ready`. |
@@ -1013,6 +1013,7 @@ same `Idempotency-Key`), and report it with its `X-Trace-Id`.
 | `503 ADMISSION_PAUSED` | The platform paused new declarations (uploads and finalize go on) | Same. |
 | `503 UNAVAILABLE`, `503 AUTHZ_UNAVAILABLE`, `503 STORAGE_UNAVAILABLE` | A platform dependency did not answer | Same. |
 | `503 CONTENT_MISSING` | Storage lost this content version; the platform is alerted | A retry does not help: delete the document and send it again. |
+| Any other `reason` | One you do not know yet | `429` or `503`: wait `Retry-After` seconds and retry. Any other `4xx`: do not send the same call again; log `message` and `trace_id`, and report it (§13). |
 | A broken connection, a timeout | The answer was lost | Send the whole `PUT` again; finalize may be repeated; repeat a declaration with the same `Idempotency-Key`. |
 
 The contract sets no number of retries. A finalize whose `202` was lost is safe to repeat:
@@ -1039,7 +1040,7 @@ call is `422 ALL_ITEMS_REJECTED` and the body adds `items`:
 | `reason` | When | Meaning | Next |
 |---|---|---|---|
 | `INVALID_ARGUMENT` | Both | A field breaks a rule; `error.metadata` names it (below). For example: `document_id` characters or length, the same `document_id` twice in one declaration, not exactly one `main` file, a repeated `path` or one with `..`, a `sha256` that is not 64 hexadecimal characters, not exactly one key in `resources`, the form of `source_version` or a change of its kind, the rules of `metadata`, `title` or `source_url` over their length. | Fix that field and declare again. |
-| `TOO_MANY_FILES` | Declare | Over 1,000 files | Fewer files. |
+| `TOO_MANY_FILES` | Declare | More files than §11 allows (1,000) | Fewer files. |
 | `FILE_LIST_TOO_LARGE` | Declare | The file list is over its size limit (§11) | Shorter paths or fewer files. |
 | `FILE_TOO_LARGE` | Declare | A file is over the size limit | That file cannot be sent. |
 | `UNSUPPORTED_FORMAT` | Both | The `main` file's type is not processed (pilot: `application/pdf` only) | Another format. |
@@ -1085,7 +1086,10 @@ short:
 
 ## 11. Limits
 
-Values marked *provisional* may change before the pilot release.
+Values in this table marked *provisional* may change before the pilot release. From it on, a
+provisional limit may be raised but never lowered, so a client built within today's limits
+keeps working. File size is each deployment's setting; ask the platform team before you rely
+on a value.
 
 | Item | Limit |
 |---|---|
@@ -1110,6 +1114,13 @@ come; nothing in their requests or responses is renamed, removed or given anothe
 and no new required field is added. Finalize's answer is covered as finalize returns it, even
 though it has the same shape as `GET /v1/batches/{batch_id}`. Every other `/v1/` route may still change before the pilot release, and is
 additive-only from it on. Either way, ignore fields you do not know.
+
+On these four routes, a new value comes only where you can act without knowing it. A new
+error `reason`, or a new `rule` in an error's `metadata`, may be added, also for an item that
+is accepted today (content screening, for one): handle an unknown one by §10.2's last row, or
+as a rejected item. A batch's `state` and an item's own `status` values (`declared`,
+`unchanged`, `rejected`, `expired`) get no new values on these routes. An accepted item's
+`status` is its request's state, which follows `GET /v1/requests/{request_id}`'s row below.
 
 | Route | Stability |
 |---|---|
