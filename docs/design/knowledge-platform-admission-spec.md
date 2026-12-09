@@ -325,7 +325,13 @@ candidate (§7.3) into the same function. In that transaction, in order:
   response of any of the four (finalize's response included, though
   `GET /v1/batches/{batch_id}` shares its shape). The other `/v1/` routes are not bound by this
   until the pilot release, and are additive-only from it on. A client ignores
-  a response field it does not know.
+  a response field it does not know. On the four routes (ruled 2026-12-10,
+  #526), a new error `reason` or a new `rule` in an error's `metadata` counts
+  as additive: a client that does not know one acts on the HTTP status code,
+  or treats the item as rejected. A new batch `state` or item `status` does
+  not: a client acts on those values directly, so a new one is a new route.
+  Their limits marked provisional may change until the pilot release and are
+  fixed from it on.
 - Authentication: the Source credential (pilot service-account token, §2).
 - Errors follow AIP-193:
 

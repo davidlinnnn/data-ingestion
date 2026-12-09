@@ -1087,7 +1087,7 @@ short:
 
 ## 11. Limits
 
-Values marked *provisional* may change before the pilot release.
+Values marked *provisional* may change before the pilot release, and are fixed from it on.
 
 | Item | Limit |
 |---|---|
@@ -1112,6 +1112,11 @@ come; nothing in their requests or responses is renamed, removed or given anothe
 and no new required field is added. Finalize's answer is covered as finalize returns it, even
 though it has the same shape as `GET /v1/batches/{batch_id}`. Every other `/v1/` route may still change before the pilot release, and is
 additive-only from it on. Either way, ignore fields you do not know.
+
+On the four routes, a new value comes only where you can act without knowing it: a new error
+`reason`, or a new `rule` in an error's `metadata`, may be added, and you act on the HTTP
+status code or treat the item as rejected. A batch's `state` and an item's `status` get no new
+values on them.
 
 | Route | Stability |
 |---|---|
