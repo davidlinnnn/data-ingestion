@@ -635,15 +635,15 @@ def _offer_order(r: Record, projection: Record) -> tuple[int, datetime, str, str
 
 async def _candidates(
     conn: AsyncConnection, projection: Record, limit: int, now: datetime, removals_only: bool
-) -> list[Record]:
-    """The records `take` may offer, locked, in offer order: at most `limit`; before them the
-    records whose stop `take` is to store."""
+) -> tuple[list[Record], list[Record]]:
+    """Locked: the records whose silent stop `take` is to store, which it never offers, and the
+    records it may offer, in offer order, at most `limit`."""
     cursor = conn.cursor(row_factory=dict_row)
     params = projection | {"limit": limit, "now": now, "removals_only": removals_only}
     stopping = await (await cursor.execute(_STOPPING, params)).fetchall()
     rows = await (await cursor.execute(_RESET, params)).fetchall()
     rows += await (await cursor.execute(_OWED, params)).fetchall()
-    return stopping + sorted(rows, key=lambda r: _offer_order(r, projection))[:limit]
+    return stopping, sorted(rows, key=lambda r: _offer_order(r, projection))[:limit]
 
 
 async def take(
@@ -667,21 +667,24 @@ async def take(
     restoring = restored is not None and now < restored + RESTORE_HOLD
     offers: list[Offer] = []
     offered: list[Record] = []
-    stopping: list[Record] = []
+    stored: list[Record] = []
     expired = 0
     async with conn.transaction():
         row = await projection_row(conn, projection, now)
-        rows = [] if restoring else await _candidates(conn, row, limit, now, removals_only)
+        stopping, rows = (
+            ([], []) if restoring else await _candidates(conn, row, limit, now, removals_only)
+        )
         current = await projection_row(conn, projection, now)  # after the locks: generation rule
-        for r in rows:
-            expired += _rewrite(r, current, now)
-            was = stopped(r)
-            expired += _expire(r, now)
+        for i, r in enumerate(stopping + rows):
+            before = dict(r)
+            expired += _rewrite(r, current, now) + _expire(r, now)
             _derive(r, now)
-            if stopped(r):
-                if not was:
-                    stopping.append(r)
-            elif r["owed_since"] is not None and not r["offer_state"] and r["next_offer_at"] <= now:
+            owed = (
+                r["owed_since"] is not None and not r["offer_state"] and r["next_offer_at"] <= now
+            )
+            if _stored_stop(before, r):
+                stored.append(r)
+            elif owed and i >= len(stopping) and not stopped(r):  # a stopping row: never offered
                 removal = r["target_canonical_revision_id"] is None
                 r["offers_made"] += 1
                 r.update(offer_no=r["offers_made"], offer_state="offered", offered_at=now)
@@ -718,15 +721,14 @@ async def take(
     for o in offers:
         offers_made.labels(projection, o.kind).inc()
     _count_expired(projection, expired)
-    if stopping:
-        stops_made.labels(projection).inc(len(stopping))
+    _count_stops(projection, {r["record_id"] for r in stored})
     items: list[_Item] = [
         (o.document_uid, o.resource_id, r["seq"], o.action, o.kind, "offered", None, None)
         for o, r in zip(offers, offered, strict=True)
     ]
     items += [
         (r["document_uid"], r["resource_id"], r["seq"], "write", r["kind"], "expired", None, True)
-        for r in stopping
+        for r in stored
     ]
     _log(projection, "take", items, removals_only=removals_only)
     return offers
@@ -959,6 +961,11 @@ def _report(
         r["failures"] = 0
         _end_offer(r, item.outcome, now)
     return Result(result="taken")
+
+
+def _stored_stop(before: Record, r: Record) -> bool:
+    """Whether this call recorded the record's stop (#479, #507), whatever its items then do."""
+    return before["stopped_at"] is None and r["stopped_at"] is not None
 
 
 def _count_stops(projection: str, said: set[int]) -> None:

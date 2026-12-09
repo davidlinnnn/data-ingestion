@@ -918,6 +918,33 @@ async def test_an_unstored_stopping_expiry_agrees_in_the_summary_the_gauges_and_
     assert await stored(conn, uid) == (due, None)
 
 
+@pytest.mark.parametrize("removals_only", [False, True])
+async def test_a_take_offers_no_record_it_locked_to_store_a_stop(conn, monkeypatch, removals_only):
+    """A Reset that commits between the take's two reads of the projection rewrites the record
+    whose stop the take locked to store: owed again, but this take does not offer it, so a take
+    stays within `limit` and a removals-only take offers no write (#507)."""
+    one = RETRIEVAL.model_copy(update={"max_failed_reports": 1})
+    stopping, srv = await document(conn)
+    await accept(conn, stopping, srv)
+    now = datetime.now(UTC) + LATER
+    assert len(await handoff.take(conn, one, 10, now)) == 1
+    await accept(conn, *await document(conn))  # owed, offered at the next full take
+    now += WAIT + LATER
+    real, reads = handoff.projection_row, []
+
+    async def reset_between(c, projection, at):
+        reads.append(at)
+        if len(reads) == 2:  # the take's second read: a Reset has just committed
+            await handoff_declare.reset(c, projection, 1, at)
+        return await real(c, projection, at)
+
+    monkeypatch.setattr(handoff, "projection_row", reset_between)
+    offers = await handoff.take(conn, one, 1, now, removals_only=removals_only)
+
+    assert [o.document_uid for o in offers if o.document_uid == stopping] == []
+    assert len(offers) == (0 if removals_only else 1)
+
+
 async def test_a_silent_stop_after_an_earlier_revisions_failure_shows_the_platforms_error(conn):
     """The row of a stop by silence shows the platform's error, not a `failed` report of an
     earlier target that the record kept (#507)."""
