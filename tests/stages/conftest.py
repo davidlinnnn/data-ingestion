@@ -8,9 +8,8 @@ from kp_canonicalization.stages import Ports, Runtime
 
 
 def with_runtime(runtime: Runtime, **overrides: Any) -> Runtime:
-    """The runtime with some profile runtime parameters replaced."""
-    profile = dataclasses.replace(runtime.profile, runtime={**runtime.profile.runtime, **overrides})
-    return dataclasses.replace(runtime, profile=profile)
+    """The runtime with some settings replaced."""
+    return dataclasses.replace(runtime, settings={**runtime.settings, **overrides})
 
 
 async def start_input(

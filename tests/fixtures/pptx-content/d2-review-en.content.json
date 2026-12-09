@@ -716,13 +716,7 @@
    "status_reason": ""
   }
  ],
- "limitations": [
-  {
-   "code": "IMAGE_TEXT_MODEL_READ",
-   "scope": "profile",
-   "detail": "Text inside a picture with no text layer (a screenshot, a pasted image) is the model's reading"
-  }
- ],
+ "limitations": [],
  "omitted": [
   {
    "ref": null,

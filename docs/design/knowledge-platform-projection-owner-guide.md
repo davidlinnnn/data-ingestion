@@ -1041,7 +1041,7 @@ changes neither whether nor when a field is present」。
 |---|---|---|
 | 本文（Body） | `schema`；區塊的 `ref`、`kind`、`markdown`；enrichment 的 `method_ref.id`、`item_id`、`target_refs`、`content`、`status` | 一定要讀。內文的 Markdown 是各區塊的 `markdown` 用空行接起來（內容規格 §3.2）。表格與圖片看 `ref` 的集合（`#/tables/…`、`#/pictures/…`）判斷，不看 `kind`。`method_ref.id` 是產生這筆 enrichment 的方法（`paper-pdf@1`：`picture-ocr`、`picture-interpretation`、`formula`、`code`、`table-status`、`document-summary`），Picture Interpretation 再看 `item_id` 的結尾分辨是哪個輸出欄位；`target_refs` 是它講的區塊；表格的 `status` 決定能不能用表格的值（內容規格 §3.3；帶 `grid` 的表格沒有狀態） |
 | 引用與顯示（Citing and showing） | `revision.canonical_revision_id` 與 `revision.source_revision_id`；區塊的 `locators`；`pages`；圖片的 `image`；`artifacts` | 要從外部指名一個區塊、說明內容出自哪個 Source Revision、指回區塊在來源裡的位置，或顯示頁、圖片時（內容規格 §4） |
-| 特定格式或用途（By format or use） | 區塊的 `text`、`role_uncertain`、`parent`、`grid`、`native_text`、`alt`、`title`、`source_target`；enrichment 的 `origin` 與 `method_ref.version`；`omitted`；`limitations` | 用途需要時才讀：不含 Markdown 語法的文字，以及不在任何 `markdown` 裡的來源文字（*PPTX* 的講者備註、圖片裡的文字 `native_text`）；`kind` 可不可信；巢狀關係（*Markdown*、*PPTX*）；來源自己的表格儲存格；圖片的替代文字與標題、沒有擷取的圖片的目標（*Markdown*）；enrichment 是重建原文還是解讀，也標記模型讀出的文字（*PPTX*）；要解析某個方法的 `content` 時看它的版本（內容規格 §7）；來源有而內容沒有交付的部分（內容規格 §3.4）；Processing Profile 可能出錯的地方與這份文件的事實（內容規格 §3.5） |
+| 特定格式或用途（By format or use） | 區塊的 `text`、`role_uncertain`、`parent`、`grid`、`native_text`、`alt`、`title`、`source_target`；enrichment 的 `origin` 與 `method_ref.version`；`omitted`；`limitations` | 用途需要時才讀：不含 Markdown 語法的文字，以及不在任何 `markdown` 裡的來源文字（*PPTX* 的講者備註、圖片裡的文字 `native_text`）；`kind` 可不可信；巢狀關係（*Markdown*、*PPTX*）；來源自己的表格儲存格；圖片的替代文字與標題、沒有擷取的圖片的目標（*Markdown*）；enrichment 是重建原文還是解讀，也標記模型讀出的文字（*PPTX*）；要解析某個方法的 `content` 時看它的版本（內容規格 §7）；來源有而內容沒有交付的部分（內容規格 §3.4）；這份文件的事實；Processing Profile 版本的方法可能出錯的地方不在內容裡，在內容規格 §3.5 的表 |
 | 追查紀錄（Tracing） | `revision` 的其餘欄位；`source_files`；`processing`；enrichment 的 `scope`、`status_reason` | 追查內容怎麼產生時才讀：「No rule of this document asks a reader to act on them」。方法的程式 digest、runtime identity、每個 item 的 signals 與證據檔不在內容裡，平台留在 Processing Result（內容規格 §3.1、§3.3） |
 
 每種格式都一樣的：
@@ -1054,11 +1054,11 @@ changes neither whether nor when a field is present」。
   know」（內容規格 §3.2）。
 - **`omitted`** 列出來源有、內容沒有交付的部分，每項帶原因；`reason` 是開放的集合（內容規格 §3.4）。
   *Markdown* 的原因：YAML front matter、只有註解的 HTML 區塊、link reference definition、thematic break。
-- **`limitations`** 分兩種 `scope`（內容規格 §3.5）。`profile` 是 Processing Profile 版本宣告它的方法可能
-  出錯的地方，「not evidence that this document shows the defect」；`document` 是這份文件的事實。*Markdown*
-  的 `profile` 代碼：`EXTENDED_SYNTAX_NOT_INTERPRETED`（task list、刪除線、註腳、數學式、admonition 照原文
-  交付，不解讀）、`HTML_NOT_INTERPRETED`（raw HTML 照原文交付，不解讀）。`document` 代碼的 `detail` 寫出行號
-  （`lines 12, 40`）：`HTML_IMAGE_NOT_CAPTURED`（HTML 的 `<img>`，它不是圖片區塊）、`REMOTE_IMAGE_NOT_CAPTURED`
+- **`limitations`** 只放這份文件自己的事實，`scope` 今天只有 `document`（內容規格 §3.5；它是開放集合，遇到不認得的 `scope` 或代碼就保留那一筆，不要失敗）。方法層級的已知限制
+  （某個 Processing Profile 版本的方法可能出錯的地方，例如 `paper-pdf@1` 在部分版面的閱讀順序、`markdown@1`
+  不解讀 task list 與 raw HTML）不在內容裡：它對那個版本的每一份文件都成立，不代表這份文件真的有這個缺陷。
+  要查就用內容的 `processing.profile` 對內容規格 §3.5 的表（2026-12-09 的裁決，#516）。*Markdown* 的代碼，
+  `detail` 寫出行號（`lines 12, 40`）：`HTML_IMAGE_NOT_CAPTURED`（HTML 的 `<img>`，它不是圖片區塊）、`REMOTE_IMAGE_NOT_CAPTURED`
   （目標是網址的圖片）、`IMAGE_FORMAT_NOT_SUPPORTED`（附件的格式 Processing Profile 不讀）。
 - **表格先看狀態再用值**（內容規格 §3.3 Reading a table）。表格的 `table-status` 的 `content` 只有 `grid`，
   表格的呈現是它區塊的 `markdown`（PDF 有合併儲存格時是 HTML；*PPTX* 是 Markdown 表格，合併只在 `grid`）；enrichment 不帶品質分數，品質只看 `status`
@@ -1883,11 +1883,16 @@ def platform(clock: Clock) -> FakePlatform:
 交付結束，算一次失敗（§7.4 Silence）。
 
 - **三個值一定要寫。** 程式沒有預設值：projection 的登記少了任何一個，或 `write_window_s` 超過 300，`api` 拒絕
-  啟動；其他角色不讀它們，照常啟動（§7.4「The `api` refuses to start on a projection's registration without
-  the three values, with `write_window_s` above 300, or with a `max_failed_reports` that is not an integer from
-  1 to 50; the other roles do not read them and start.」）。建議值是
+  啟動，`set-profile` 也拒絕執行；其他角色不讀它們，照常啟動（§7.4「The `api` refuses to start on a
+  projection's registration without the three values, with `write_window_s` above 300, or with a
+  `max_failed_reports` that is not an integer from 1 to 50; `set-profile`, which accepts only the names
+  `KP_PIPELINES` registers as projections (ruled 2026-12-09, #517), refuses to run on such a registration
+  too; the other roles do not read them and start.」）。建議值是
   規格表上的數字，暫定，到 #99 為止（§7.4、§11）。登記多一個不認得的欄位，例如把 `removal_wait_s` 拼錯，`api`
-  一樣拒絕啟動（程式）。canonical processing 的 `stages`、`start_deadline_s`、`update_interval_s` 不適用於
+  一樣拒絕啟動（程式）。拒絕時 stderr 指出哪一筆（key 是憑證的 digest）、哪個欄位與原因，例如
+  `KP_PIPELINES is not valid at <digest>.removal_wait (Extra inputs are not permitted)`（程式）。
+  這一行出現在平台的 `api` 或 `set-profile` 的 stderr，由平台團隊看到。
+  canonical processing 的 `stages`、`start_deadline_s`、`update_interval_s` 不適用於
   projection（§7.4）。
 - **`max_failed_reports` 可以不寫**，不寫就是 8，summary 的 `registration` 顯示生效的值。要寫的話，順序是先
   平台的新 image、後加值：#479 之前的 `api` 不認得這個欄位，登記裡有它就拒絕啟動；退回 image 之前先把值拿掉
@@ -2014,8 +2019,11 @@ owner 的 worker 和平台的 `api` 在同一個叢集裡，用叢集內的位�
 | 規格 §7.4 的紀錄、四個呼叫、Reset、Redo 與 summary；用登記值與你控制的時鐘算的時限，以及 `max_failed_reports` 的停止；內容、產物與 `document_fields()` 的讀取；`lose()` 造成的 `CONTENT_MISSING`；不是它發出的 token 得到 `400` | 憑證與登記（fake 沒有 `401` 與 `403`）；`api` 對登記的檢查（fake 的 `write_within` 沒有 300 的上限，`removal_wait` 預設等於 `wait`）；`503`；內容讀取的 `404` 與 `410`；Source 看到的列、stall 與結清；Knowledge Profile 變更與 Redo 的走訪（fake 的 `raising` 永遠是 0）；金鑰更換；HTTP 的重送；真的儲存的期限（〈`FakePlatform` 的行為與規格的差異〉） |
 
 projection 什麼時候加進 Knowledge Profile：先登記並開始 `take`，再請平台把 projection 加進 Source 的 Knowledge
-Profile（`kp-admission set-profile`）。沒登記或沒在拉的 projection，會讓要求它的每個 request 一直
-`processing`，而且什麼都不顯示（§7.2，#332）；文件的 readiness 停在 `canonical_ready` 或 `partially_ready`（§7.1）。
+Profile（`kp-admission set-profile`）。`set-profile` 只接受 `KP_PIPELINES` 登記成 projection 的名稱（§7.4）：
+清單裡有別的名稱時，它以 exit code 2 結束、在 stderr 列出那些名稱，Knowledge Profile 不變（程式）。登記了卻沒在
+拉、之後從 `KP_PIPELINES` 拿掉登記，或在 `set-profile` 檢查名稱之前就寫進 Knowledge Profile 的 projection，
+仍會讓要求它的每個 request 一直 `processing`，而且什麼都不顯示（§7.2，#332）；文件的 readiness 停在
+`canonical_ready` 或 `partially_ready`（§7.1）。
 Knowledge Profile 開始指名它之後，CronJob `kp-admission declare` 一份文件一個交易地走過 Source 的文件，為每份有
 目前 Canonical Revision 的文件建立紀錄（§7.4 The record「A record is created at its first raise.」）；這些紀錄從沒
 持有，寫入以 `bulk` 交出（新加入的 projection 的補齊）。所以第一批交付是 Source 現有的每份這種文件。加進一個

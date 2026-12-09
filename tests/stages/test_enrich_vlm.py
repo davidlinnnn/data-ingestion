@@ -565,7 +565,7 @@ async def test_the_retry_matrix(ports, runtime, script, results, outcome, sleeps
 
 
 async def test_no_send_is_scheduled_past_the_stage_budget(ports, runtime):
-    runtime = with_runtime(runtime, enrichment_stage_budget_s={"p50": 0.5, "hard": 0.9})
+    runtime = with_runtime(runtime, enrichment_stage_budget_s={"hard": 0.9})
     input = await native(ports, runtime, one_picture_paper())
     ports = dataclasses.replace(ports, vlm=answers(*[unavailable()] * 3))
 
@@ -759,7 +759,7 @@ async def test_items_run_four_at_a_time(ports, runtime):
 
     outcomes = await run_vlm(ports, runtime, inv)
 
-    assert flight["max"] == runtime.profile.runtime["vlm_concurrency_per_document"] == 4
+    assert flight["max"] == runtime.settings["vlm_concurrency_per_document"] == 4
     assert [o.item_id for o in outcomes] == [f"picture-interpretation:#/pictures/{n}"
                                              for n in range(6)]  # fmt: skip
 

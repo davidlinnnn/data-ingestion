@@ -77,8 +77,8 @@ changes neither whether nor when a field is present.
 |---|---|---|
 | Body | `schema`; a block's `ref`, `kind` and `markdown`; an enrichment's `method_ref.id`, `item_id`, `target_refs`, `content` and `status` | Always. The body Markdown is the blocks' `markdown` joined (§3.2). A table or a picture is told by its `ref`'s collection, not by `kind`. `method_ref.id` names the method that made an enrichment (in `paper-pdf@1`: `picture-ocr`, `picture-interpretation`, `formula`, `code`, `table-status`, `document-summary`) and, for a Picture Interpretation, the end of `item_id` names the output field; `target_refs` says what the enrichment is about; a table's `status` says what a reader may do with its values (§3.3; a table with `grid` has no status) |
 | Citing and showing | `revision.canonical_revision_id` and `revision.source_revision_id`; a block's `locators`; `pages`; a picture's `image`; `artifacts` | To name a block from outside the revision, to say which Source Revision the content is of, to point at a block's place in the source, or to show a page or a picture (§4) |
-| By format or use | A block's `text`, `role_uncertain`, `parent`, `grid`, `native_text`, `alt`, `title` and `source_target`; an enrichment's `origin` and `method_ref.version`; `omitted`; `limitations` | When its use calls for one: a block's text without Markdown syntax, and source text that is in no `markdown` (a speaker note, *PPTX*; the text inside a picture, `native_text`); whether a block's `kind` can be trusted; nesting (*Markdown*, *PPTX*); a table's own cells; a picture's alternative text and title, and the target of one that was not captured (*Markdown*); whether an enrichment rebuilds source text or interprets it, which also marks model-read text (*PPTX*); the version of a method whose `content` the reader parses (§7); what the source has and the content does not (§3.4); what the profile can get wrong and the facts of this document (§3.5) |
-| Tracing | The rest of `revision`; `source_files`; `processing`; an enrichment's `scope` and `status_reason` | To trace how the content was made. No rule of this document asks a reader to act on them. The methods' code digests, the runtime identity and each item's signals and evidence files are not in the content: the platform keeps them in the Processing Result of `revision.request_id` (§3.1, §3.3) |
+| By format or use | A block's `text`, `role_uncertain`, `parent`, `grid`, `native_text`, `alt`, `title` and `source_target`; an enrichment's `origin` and `method_ref.version`; `omitted`; `limitations` | When its use calls for one: a block's text without Markdown syntax, and source text that is in no `markdown` (a speaker note, *PPTX*; the text inside a picture, `native_text`); whether a block's `kind` can be trusted; nesting (*Markdown*, *PPTX*); a table's own cells; a picture's alternative text and title, and the target of one that was not captured (*Markdown*); whether an enrichment rebuilds source text or interprets it, which also marks model-read text (*PPTX*); the version of a method whose `content` the reader parses (§7); what the source has and the content does not (§3.4); the facts of this document; what a profile version's methods can get wrong is §3.5's table, not the content |
+| Tracing | The rest of `revision`; `source_files`; `processing`; an enrichment's `scope` and `status_reason` | To trace how the content was made. No rule of this document asks a reader to act on them, except that §3.5's table is looked up by `processing.profile`. The methods' code digests, the runtime identity and each item's signals and evidence files are not in the content: the platform keeps them in the Processing Result of `revision.request_id` (§3.1, §3.3) |
 
 Every field below is present (no optional keys) unless the table says *only when*. A field
 not listed is not in the content: the mapper adds nothing beyond this table.
@@ -139,7 +139,7 @@ The PDF mapper's Markdown by kind; a table or picture is told by docling's colle
 | any other | text |
 
 Inline math and inline code inside a paragraph keep the text layer's characters; nothing
-rebuilds them in v1 (profile limitations `INLINE_MATH_NOT_RECONSTRUCTED`,
+rebuilds them in v1 (§3.5's method-level limitations `INLINE_MATH_NOT_RECONSTRUCTED`,
 `INLINE_CODE_NOT_RECONSTRUCTED`).
 
 A caption or footnote that docling attaches to a table or picture is its own block right after
@@ -583,22 +583,35 @@ map, fails `COVERAGE` while the mapper builds; an Enrichment item on a furniture
 
 ### 3.5 Limitations
 
-Two kinds, told apart by `scope`:
+`limitations` holds facts of this document only, each `{code, scope, detail}` with `scope`
+`document`. `scope` has no other value today; it stays, as an open set, so that another kind
+can be added without a new schema version (§7).
 
-- `profile`: what the Processing Profile version declares its methods can get wrong
-  (`READING_ORDER_DEFECTS`, `CAPTION_INTERRUPTS_BODY`, `INLINE_MATH_NOT_RECONSTRUCTED`,
-  `INLINE_CODE_NOT_RECONSTRUCTED` in `paper-pdf@1`; `EXTENDED_SYNTAX_NOT_INTERPRETED` and
-  `HTML_NOT_INTERPRETED` in `markdown@1` (§3.2); `IMAGE_TEXT_MODEL_READ` in the PPTX
-  profile: text inside an image with no text layer, such as a screenshot, is the model's
-  reading). Method-level: not evidence that this
-  document shows the defect.
-- `document`: a fact of this document, such as `NO_TEXT_LAYER_PAGES` with the page list in
+- A fact of this document, such as `NO_TEXT_LAYER_PAGES` with the page list in
   `detail`. *Markdown* (`markdown@1`), one entry per code, whose `detail` is `lines ` and the
   line numbers in ascending order joined by `, ` (`lines 12, 40`):
   `HTML_IMAGE_NOT_CAPTURED` (an HTML `<img>`, which is no picture block),
   `REMOTE_IMAGE_NOT_CAPTURED` (a picture whose target is a URL) and
   `IMAGE_FORMAT_NOT_SUPPORTED` (a picture whose attachment is in a format the profile does
   not read, §3.2).
+
+**Method-level limitations are not in the content** (the 2026-12-09 ruling, #516). What a
+Processing Profile version's methods can get wrong holds for every document of that version
+and is no evidence that one document shows the defect, so it is stated here once, by the
+version in `processing.profile`, and copied into no content and no profile file:
+
+| Processing Profile | Name | What the methods can get wrong |
+|---|---|---|
+| `paper-pdf@1` | `READING_ORDER_DEFECTS` | Reading order can be wrong on some layouts, such as the first page of CVPR-style papers or author order |
+| `paper-pdf@1` | `CAPTION_INTERRUPTS_BODY` | A figure or table caption can be placed inside a body paragraph |
+| `paper-pdf@1` | `INLINE_MATH_NOT_RECONSTRUCTED` | Math inside body paragraphs keeps the text layer's characters; it is not rebuilt as LaTeX, so sub- and superscripts can be flattened |
+| `paper-pdf@1` | `INLINE_CODE_NOT_RECONSTRUCTED` | Short code inside body paragraphs keeps the text layer's characters; only code blocks are rebuilt |
+| `markdown@1` | `EXTENDED_SYNTAX_NOT_INTERPRETED` | Only CommonMark, tables and the extent of front matter are read; other syntax (task lists, strikethrough, footnotes, math, admonitions) is delivered as written (§3.2) |
+| `markdown@1` | `HTML_NOT_INTERPRETED` | A raw HTML block other than a comment, an HTML table included, is delivered as written in a text block and not interpreted (§3.2) |
+| the PPTX profile (no version named yet; the row takes its name when #338 builds it) | `IMAGE_TEXT_MODEL_READ` | Text inside an image with no text layer, such as a screenshot, is the model's reading |
+
+The first two are #84's position-class defects: the text is complete, its place can be wrong.
+A change that adds a method-level limitation, or a new profile version, updates this table.
 
 ## 4. References and the artifact manifest
 
@@ -723,7 +736,8 @@ not know (§6's `SCHEMA` holds the writer to §3, not the reader). A new value i
 and `omitted[].reason` are open sets that a new value is added to without a new version: the
 change that adds it lists it in §3.2 or §3.4, and `SCHEMA` holds the writer to the values
 listed. `locators[].kind`: a reader skips a locator whose kind it does not know (a video time
-range). Picture Interpretation's `figure_type` (§3.3) is open the same way, except
+range). `limitations[].scope` and `code` are open the same way (§3.5, #516): a reader keeps an
+entry whose scope or code it does not know, without failing. Picture Interpretation's `figure_type` (§3.3) is open the same way, except
 that the method's own schema, not `SCHEMA`, holds the writer to the values listed: a reader
 treats a value it does not know as `other` (#391). A block's `kind` is not closed either, and
 `SCHEMA` holds it to no list. The `pptx` locator, the `notes` block kind (§3.2) and the `HIDDEN_SLIDE` reason (§3.4, a range) were added
@@ -734,7 +748,8 @@ source content left out for a reason it cannot name; the change that adds a reas
 whether its entry is a node or a range. An enrichment's `content` is its method's
 (`method_ref`), except the two shapes §3.3 fixes, which change only with a new schema version.
 The Document Summary's `merged` (#373) and `overview_text` (#383) were added before any
-Processing Profile was released, so no delivered content lacks them. Likewise #512 removed,
+Processing Profile was released, so no delivered content lacks them. Likewise #516 removed, before any release, the `profile` value of a limitation's `scope` and
+every entry that had it (§3.5), and #512 removed,
 before any release, `bbox.coord_origin` and `bbox.unit`, `table-status`'s `html`,
 `method_ref.digest`, `processing.methods[].module_digest`, `processing.runtime_identity`, an
 enrichment's `evidence_refs` and `signals`, and the `evidence` artifact kind, so no delivered

@@ -112,7 +112,7 @@ async def summarize_all(
         return [plan.outcome]
     for index in range(plan.chunks if complete else 0):
         await summary.run_chunk(ChunkInput(input, plan, index), ports, runtime)
-    budget = runtime.profile.runtime["summary_budget_s"]
+    budget = runtime.settings["summary_budget_s"]
     overview = OverviewInput(input, plan, complete, budget)
     return [await summary.run_overview(overview, ports, runtime)]
 

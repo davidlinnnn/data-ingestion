@@ -45,9 +45,9 @@ async def run(input: FinalizeInput, ports: Ports, runtime: Runtime) -> Finalized
                  with inventory items; buckets are disjoint, an item whose outcome is no_text
                  counts under no_text only
     enrichments  one per inventory item, in inventory order (see below)
-    limitations  the profile's [{code, scope: "profile", detail}], then, when the plan
-                 lists any, {code: "NO_TEXT_LAYER_PAGES", scope: "document",
-                 detail: "no text layer on pages 3, 5"}
+    limitations  the document's (spec §3.5): when the plan lists any,
+                 {code: "NO_TEXT_LAYER_PAGES", scope: "document",
+                 detail: "no text layer on pages 3, 5"}; else []
 
     Each enrichment joins an inventory item with its outcome record and applies the status
     rule kp_canonicalization.status_rules.<profile status_rule>:
@@ -193,10 +193,7 @@ async def run(input: FinalizeInput, ports: Ports, runtime: Runtime) -> Finalized
     for group in input.groups:
         page_images.extend(json.loads(await ports.store.get(group.ref))["page_images"])
     assembly = json.loads(await ports.store.get(input.assembly.ref))
-    limitations = [
-        {"code": item.code, "scope": "profile", "detail": item.detail}
-        for item in profile.limitations
-    ]
+    limitations = []
     if input.plan.no_text_layer_pages:
         limitations.append(
             {

@@ -72,7 +72,7 @@ async def run(input: EnrichInput, ports: Ports, runtime: Runtime) -> list[Outcom
     """Run every inventory item of a method whose Method.service is "vlm", at most runtime
     vlm_concurrency_per_document items at once, and record one outcome per item; ports.heartbeat()
     after each item. Requests go only through ports.vlm. Returns one OutcomeRef per such item, in
-    inventory order. Parameters below are runtime keys.
+    inventory order. Parameters below are settings (Runtime.settings).
 
     Per item, the reuse key, the prefix documents/{document_uid}/items/{key}, the reuse of an
     already registered {prefix}/outcome.json (nothing is sent) and the reading of inputs are
@@ -115,10 +115,10 @@ async def send_items(
     counted: int,
 ) -> list[OutcomeRef]:
     """run()'s procedure for the given items of service's methods, through ports.<service>: at
-    most runtime <service>_concurrency_per_document at once, the cap limit request_cap.per_item
+    most <service>_concurrency_per_document (a setting) at once, the cap limit request_cap.per_item
     x counted + request_cap.extra. Returns one OutcomeRef per item, in order."""
     started = ports.clock.monotonic()
-    settings = runtime.profile.runtime
+    settings = runtime.settings
     attempt_prefix = f"requests/{input.request_id}/attempts/{input.run_id}"
     limit = settings["request_cap"]["per_item"] * counted + settings["request_cap"]["extra"]
     sends = await Sends.start(
@@ -224,7 +224,7 @@ class Sends:
         deadline: float,
     ) -> None:
         self.ports = ports
-        self.retry = runtime.profile.runtime["retry"]
+        self.retry = runtime.settings["retry"]
         self.service = service
         self.transport: InferenceTransport | None = getattr(ports, service)
         self.prefix = f"{attempt_prefix}/receipts/"

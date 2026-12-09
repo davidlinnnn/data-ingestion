@@ -352,6 +352,30 @@ async def test_a_second_run_reuses_every_item_without_calling_rapidocr(ports, ru
     assert ports.store.objects == objects  # type: ignore[attr-defined]
 
 
+async def test_a_worker_with_other_settings_reuses_every_item(ports, runtime, monkeypatch):
+    """ADR-0010 as amended (#516): a setting enters no reuse key, so a deployment that changed
+    its timeouts, retries, concurrency and budgets recomputes nothing."""
+    calls = counting(monkeypatch)
+    first = await enrichment(ports, runtime, enriched_paper())
+    other = dataclasses.replace(
+        runtime,
+        settings={
+            **runtime.settings,
+            "heartbeat_interval_s": 1,
+            "retry": {"initial_s": 1, "multiplier": 3, "cap_s": 9, "max_attempts": 5},
+            "vlm_concurrency_per_document": 8,
+            "summary_budget_s": 300,
+            "request_cap": {"per_item": 9, "per_planned_request": 9, "extra": 9},
+            "preflight": {"max_pages": 640, "max_bytes": 2**30, "max_page_pixels": 10**9},
+        },
+    )
+
+    again = await enrich_local.run(enrich_input(first.inventory), ports, other)
+
+    assert len(calls) == 2  # the first run's two; none for the second
+    assert again and all(outcome.reused for outcome in again)
+
+
 async def test_every_item_run_or_reused_sends_a_heartbeat(ports, runtime):
     beats = []
     ports = dataclasses.replace(ports, heartbeat=lambda: beats.append(1))

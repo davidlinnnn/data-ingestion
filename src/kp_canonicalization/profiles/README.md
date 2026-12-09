@@ -35,8 +35,8 @@ the promoter's CronJob and its alert route, the image build and the image tag fo
   orchestration queue from `adopted_version` (`workflow.task_queue`), with no map and no
   override, and a workflow schedules its Activities on the queues of the version it started on.
 - **Families.** The family of `paper-pdf@<N>` is `paper-pdf`, the name before `@`. Its code is the
-  module `kp_canonicalization.families.paper_pdf`: the runtime keys a profile of the family must
-  set, and the workflow and Activities of each queue; the workflow is registered under the
+  module `kp_canonicalization.families.paper_pdf`: the settings its code reads, with their
+  defaults (Settings below), and the workflow and Activities of each queue; the workflow is registered under the
   family's name (`kp_canonicalization/families/__init__.py`). A worker loads `--profile`, or else
   the newest file of the family of its `TEMPORAL_DEPLOYMENT_NAME`, and only that family's code.
   A new family is that module, its workflow and stages, and its profile file with `queues` and
@@ -101,11 +101,55 @@ and version garbage collection is broken before 1.30.0, so the server must be 1.
 Python SDK's `deployment_config` carries an experimental warning in 1.34.0: pin the SDK version.
 Here "build" means a Worker Deployment version, not a Published View's Build.
 
+## Settings
+
+A profile file holds what decides the result: the methods and their components. Timeouts,
+retries, concurrency, budgets and the preflight limits are the worker's **settings**
+(`kp_canonicalization/settings.py`; ADR-0010 as amended by #516). They enter no reuse key;
+`parse_group_pages` still bears on reuse (the table below).
+
+- **Defaults.** Each family's module holds them (`DEFAULTS` in
+  `kp_canonicalization/families/<family>.py`), so an image runs with no configuration.
+- **Overrides.** `KP_CANONICALIZATION_SETTINGS`, from a ConfigMap, is a JSON object of the same
+  shape with only the keys the deployment changes, such as `{"preflight": {"max_pages": 100}}`
+  for paper-pdf. The value is per family: a key of another family stops the worker. Within one
+  environment, give every worker of one Processing Profile version the same value;
+  environments may differ.
+- **A misnamed or non-numeric value stops the worker.** A key the family does not have, or a
+  value that is not a number, exits 2 naming the key (a value that is not a JSON object exits 2
+  too); a mistyped limit is never ignored. A number's range is not checked: 0 or a negative
+  fails requests later. Each worker logs the settings in force at start.
+- **Who reads what.** prepare copies the orchestration worker's settings into the plan, and
+  the workflow reads only that copy (Activity timeouts and retries, the slack). An Activity
+  reads its own worker's settings: request deadlines, concurrency, caps, and the summary's
+  budget, which the summary worker computes when a summary starts. So workers that differ, as
+  during a rolling change, differ only in those values.
+- **Order.** An image before #516 ignores the variable, so setting it has no order. A later
+  image that reads a new key goes out before the value names it, and the value loses the key
+  before a rollback; a key a later image drops leaves the value before that image goes out
+  (CODING_STANDARDS § Deployment).
+
+| Setting | Read by | It decides |
+|---|---|---|
+| `preflight.*` (`max_pages`, `max_bytes`, `max_page_pixels`; Markdown: `max_bytes`, `max_images`, `max_image_pixels`) | prepare; the Markdown parse | **Whether a file is taken.** Over a limit, the request fails with a `source` error (`SIZE_LIMIT_EXCEEDED` and its kin), which the Source sees. The limit a Source meets is the deployment's: change one only with the Processing Profile owner, and tell the Sources |
+| `request_cap.*`, `summary_budget_s`, `summary_s_per_request`, `enrichment_stage_budget_s.hard`, `retry.*`, `<service>_request_deadline_s.*` | the vlm, summary and d3 Activities | **Whether one enrichment or the summary succeeds**: past the cap, budget or last retry the item fails with its reason. `summary_s_per_request` is the p90 latency of one summary request: set it for the model the deployment calls (#396) |
+| `parse_group_pages` | prepare | How many pages one parse Activity takes: speed and memory. A group runs the per-page models only, and one assembly over all pages builds the document, so the content does not depend on it (the checkpoint prototype compared groups of five with one run: every field equal; no other sizes and not the 20-paper corpus). A group is a reused item, though, so **a change makes every Document parse again** |
+| `heartbeat_interval_s`, `heartbeat_timeout_s.*`, `start_to_close_s.*`, `activity_retry.*`, `external_start_to_close_slack_s`, `<service>_concurrency_per_document`, `summary_requests_per_worker`, `status_report_budget_s` | the workers; the workflow, through the plan | Tuning: how fast a dead worker is noticed, how hard a service is driven, how long a status report is retried. A value set too low fails requests |
+
+The tests use the defaults with DEV's changes (`tests/dev_settings.py`). A local worker reads
+only the variable, so a local paper-pdf run with d3 on this machine's CPU sets
+`KP_CANONICALIZATION_SETTINGS='{"d3_request_deadline_s": {"total": 120}, "d3_concurrency_per_document": 1}'`.
+
+**Method-level limitations** (what a version's methods can get wrong, such as reading order on
+some layouts) are no part of a profile file either, and no Canonical content carries them. They
+are listed per Processing Profile version in the
+[Canonical content specification](../../../docs/design/knowledge-platform-canonical-content-spec.md) §3.5.
+
 ## Rules that hold throughout
 
-- A `.yaml` file in this directory on `dev` is released. It never changes, `runtime` included, and it stays
-  here as the record after retirement. A new or changed method, component, method set or `runtime`
-  value is a new file, `paper-pdf@<N+1>.yaml`. CI rule 2 refuses a change, rename or deletion
+- A `.yaml` file in this directory on `dev` is released. It never changes, and it stays
+  here as the record after retirement. A new or changed method, component or method set is a new
+  file, `paper-pdf@<N+1>.yaml`. CI rule 2 refuses a change, rename or deletion
   (`scripts/check-method-versions`).
 - A change under a method package that any file here lists raises that package's `VERSION` in the
   same diff. CI rule 1 refuses it otherwise.
@@ -171,8 +215,8 @@ Here "build" means a Worker Deployment version, not a Published View's Build.
 
 ## Patch: one PR to the release branch, one to `dev`, and two changes of the deployment entry
 
-A patch changes shared code or logging only. CI rule 3 refuses method changes, and a `runtime` value
-is in the released file, so a new value is a new version.
+A patch changes shared code or logging only. CI rule 3 refuses method changes. A setting needs
+neither a patch nor a new version: the deployment sets it (Settings above).
 
 **Where only images built from the default branch may go to production** (the pilot's target
 environment, #137, stated on 2026-11-14), an image built from a release branch cannot be deployed

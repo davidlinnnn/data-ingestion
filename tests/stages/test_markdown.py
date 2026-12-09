@@ -26,7 +26,8 @@ from kp_canonicalization.methods import (
     standalone_picture_interpretation,
 )
 from kp_canonicalization.ports.inference import FakeInference, completion
-from kp_canonicalization.profile import Method, ProcessingProfile, load_profile
+from kp_canonicalization.profile import Method, ProcessingProfile
+from kp_canonicalization.settings import load_settings
 from kp_canonicalization.stages import (
     EnrichInput,
     Ports,
@@ -38,7 +39,7 @@ from kp_canonicalization.stages import (
     error_block,
     markdown,
 )
-from tests.conftest import DEV_PROFILE
+from tests.dev_settings import dev_settings
 
 LIMITS = {"max_bytes": 1_000_000, "max_images": 100, "max_image_pixels": 20_000_000}
 
@@ -65,18 +66,15 @@ def md_runtime() -> Runtime:
         id="markdown@1",
         status_rule="v1",
         methods={m.id: m for m in methods},
-        limitations=(),
-        runtime={**load_profile(DEV_PROFILE).runtime, "preflight": LIMITS},
         queues=("orchestration", "inference", "vlm", "summary"),
     )
-    return Runtime(profile=profile, custody_bucket="kp-dev", build_id="test-r1")
+    settings = {**dev_settings("markdown"), "preflight": LIMITS}
+    return Runtime(profile=profile, custody_bucket="kp-dev", build_id="test-r1", settings=settings)
 
 
 def limited(runtime: Runtime, **limits: int) -> Runtime:
-    profile = runtime.profile
-    preflight = {**profile.runtime["preflight"], **limits}
-    profile = dataclasses.replace(profile, runtime={**profile.runtime, "preflight": preflight})
-    return dataclasses.replace(runtime, profile=profile)
+    preflight = {**runtime.settings["preflight"], **limits}
+    return dataclasses.replace(runtime, settings={**runtime.settings, "preflight": preflight})
 
 
 def image(fmt: str = "PNG", size: tuple[int, int] = (8, 8), color: str = "red") -> bytes:
@@ -167,7 +165,7 @@ async def test_prepare_plans_the_main_file_and_its_attachments(ports, md_runtime
             "image/png",
         )  # fmt: skip
     ]
-    assert plan.runtime == md_runtime.profile.runtime
+    assert plan.runtime == md_runtime.settings
 
 
 @pytest.mark.parametrize("main", ["# Caf\u00e9\n".encode("latin-1"), "# T\n".encode("utf-16")])
@@ -195,11 +193,10 @@ async def test_a_main_file_over_the_size_limit_is_rejected(ports, md_runtime):
     assert err.metadata == {"limit": "100", "actual": "101"}
 
 
-async def test_the_draft_profile_takes_a_main_file_of_5_mib_and_not_one_byte_more(
+async def test_the_markdown_defaults_take_a_main_file_of_5_mib_and_not_one_byte_more(
     ports, md_runtime
 ):
-    draft = load_profile(Path(__file__).parents[1] / "profiles" / "markdown-dev.yaml")
-    runtime = limited(md_runtime, **draft.runtime["preflight"])
+    runtime = limited(md_runtime, **load_settings("markdown")["preflight"])
     limit = 5 * 2**20  # #402: 5 MB counted as the platform API's 50 MB is, in 2^20 bytes
     at_limit = await start_input(ports, b"a" * limit)
     over = await start_input(ports, b"a" * (limit + 1))
