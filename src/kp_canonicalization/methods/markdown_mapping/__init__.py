@@ -148,7 +148,7 @@ async def validate(content: dict[str, Any], main: bytes, store: ObjectStore) -> 
         except ObjectNotFound:
             raise _mismatch(entry["ref"]) from None
         if (sha256(data), len(data)) != (entry["sha256"], entry["size"]) or (
-            entry["kind"] == "picture_image" and entry["sha256"] not in attachments
+            entry["sha256"] not in attachments
         ):
             raise _mismatch(entry["ref"])
 

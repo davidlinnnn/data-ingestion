@@ -688,6 +688,6 @@ async def validate(
         except ObjectNotFound:
             raise _mismatch(entry["ref"]) from None
         if (sha256(data), len(data)) != (entry["sha256"], entry["size"]) or declared.get(
-            key, entry["sha256"]
+            key
         ) != entry["sha256"]:
             raise _mismatch(entry["ref"])

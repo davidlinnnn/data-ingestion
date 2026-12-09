@@ -577,6 +577,21 @@ async def test_a_page_image_that_differs_from_its_declared_digest_fails(store):
     assert caught.value.reason == "ARTIFACT_MISMATCH"
 
 
+async def test_an_image_no_group_or_assembly_declared_fails_even_when_the_manifest_agrees(store):
+    content = await built(store)
+    other = f"{'e' * 64}/pages/1.png"  # stored, referenced and listed, but no group declares it
+    store.objects[ITEMS + other] = b"other"
+    content["pages"][0]["image"] = other
+    entry = next(a for a in content["artifacts"] if a["kind"] == "page_image")
+    entry.update(ref=other, sha256=hashlib.sha256(b"other").hexdigest(), size=5)
+    content["artifacts"].sort(key=lambda a: a["ref"])
+
+    with pytest.raises(ProcessingFailure) as caught:
+        await mapping.validate(content, result(), document(), store)
+
+    assert caught.value.metadata == {"check": "ARTIFACT", "detail": other}
+
+
 # --- a Markdown content (spec §3, #316): the checks that read the content alone ---------------
 
 # Hand-written to the spec over runbook.md beside it; the Markdown mapper is #312's.

@@ -1048,7 +1048,7 @@ changes neither whether nor when a field is present」。
 
 - **指名一個區塊**用它的 `ref` 加上 `canonical_revision_id`（內容規格 §3.2 `ref`）。
 - **位置在 `locators`**，以 `kind` 區分：PDF 是頁與 `bbox`，`bbox` 是 `{l, t, r, b}`，單位是 point、原點在頁
-  的左下角，所以 `t` 大於 `b`（*PPTX* 的 `bbox` 在投影片上，規則相同）。要畫在頁面圖上（像素、原點在左上）：
+  的左下角，所以 `t` 大於 `b`（高度為零的框兩者相等；*PPTX* 的 `bbox` 在投影片上，規則相同）。要畫在頁面圖上（像素、原點在左上）：
   `x = l × 圖的像素寬 / width`、`y = (height - t) × 圖的像素高 / height`，`width` 與 `height` 是 `pages` 裡那一頁的；*Markdown* 是 `main` 檔的行號 `line_start`、
   `line_end`，從 1 算、兩端都含。`kind` 是開放的集合：「a reader skips a locator whose kind it does not
   know」（內容規格 §3.2）。
