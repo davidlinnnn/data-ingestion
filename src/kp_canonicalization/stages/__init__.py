@@ -70,6 +70,8 @@ class Runtime:
     # The bucket ports.store reads; until #57 decides custody, custody_ref must name it.
     custody_bucket: str
     build_id: str  # the worker build, e.g. "1-r1"; recorded in runtime_identity
+    # The family's settings with the deployment's overrides (kp_canonicalization.settings).
+    settings: dict[str, Any]
 
 
 class NoAnswer(Exception):
@@ -228,8 +230,8 @@ class Plan:
     groups: list[list[int]]  # [first, last], 1-based inclusive, in page order
     no_text_layer_pages: list[int]
     ref: str  # requests/{request_id}/attempts/{run_id}/plan.json
-    # The profile's runtime section, frozen into workflow history by this Activity's result;
-    # the workflow takes the later Activities' options from it.
+    # The worker's settings (Runtime.settings), frozen into workflow history by this
+    # Activity's result; the workflow takes the later Activities' options from it.
     runtime: dict[str, Any]
     check: bool = False  # the profile lists a Quality Check: the workflow runs the check Activity
 

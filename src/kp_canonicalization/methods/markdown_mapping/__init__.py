@@ -17,9 +17,8 @@ it; a picture in no entry has `image` null) and `limitations` (the document limi
     profile       id, status_rule, methods[{id, version, components}] in profile order
     enrichments   each with its whole content: item_id, method_ref{id, version}, scope, origin,
                   target_refs, content, status, status_reason
-    limitations   the profile's [{code, scope: "profile", detail}]
 
-The content's limitations are the profile's, then the parse record's with scope "document". An
+The content's limitations are the parse record's, with scope "document". An
 enrichment that targets a picture names every picture block of that image, in block order
 (spec §3.3).
 """
@@ -104,8 +103,7 @@ async def build(result: dict[str, Any], parse: dict[str, Any], store: ObjectStor
         "pages": [],
         "blocks": blocks,
         "enrichments": enrichments,
-        "limitations": result["limitations"]
-        + [
+        "limitations": [
             {"code": x["code"], "scope": "document", "detail": x["detail"]}
             for x in parse["limitations"]
         ],

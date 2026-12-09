@@ -14,6 +14,7 @@ from kp_canonicalization.profile import (
     load_profile,
     profile_queues,
 )
+from kp_canonicalization.settings import SettingsError, load_settings
 from tests import demo_family
 
 FIVE = ("orchestration", "inference", "vlm", "summary", "d3")
@@ -42,29 +43,21 @@ def test_a_family_without_a_file_names_itself(profiles):
         latest_profile("markdown")
 
 
-def test_a_family_profile_loads_with_its_own_required_runtime_and_declared_queues(profiles):
+def test_a_family_profile_loads_with_its_declared_queues_and_the_family_has_its_own_settings(
+    profiles,
+):
     demo = load_profile(latest_profile("demo"))
 
     assert (demo.id, demo.family) == ("demo@1", "demo")
     assert demo.queues == ("orchestration", "inference", "vlm", "summary")
-    # No page-group or page-limit settings: paper-pdf's required runtime is not demo's.
-    assert "parse_group_pages" not in demo.runtime
+    # No page-group or page-limit settings: paper-pdf's are not demo's.
+    assert load_settings("demo") == demo_family.DEFAULTS
+    with pytest.raises(SettingsError, match="unknown key parse_group_pages"):
+        load_settings("demo", '{"parse_group_pages": 5}')
 
 
-def test_a_family_still_checks_its_required_runtime(profiles):
+def test_a_profile_declares_the_queues_it_serves(profiles):
     path = profiles / "demo@1.yaml"
-    path.write_text(demo_family.PROFILE.replace("heartbeat_interval_s: 5", "other: 5"))
-
-    with pytest.raises(ProfileError, match="missing runtime key heartbeat_interval_s"):
-        load_profile(path)
-
-
-def test_a_declared_service_queue_requires_the_settings_its_worker_reads(profiles):
-    path = profiles / "demo@1.yaml"
-    path.write_text(demo_family.PROFILE.replace("summary_requests_per_worker: 4", "other: 4"))
-
-    with pytest.raises(ProfileError, match="missing runtime key summary_requests_per_worker"):
-        load_profile(path)
     path.write_text(path.read_text().replace(", summary]", "]"))
     assert load_profile(path).queues == ("orchestration", "inference", "vlm")  # control
 

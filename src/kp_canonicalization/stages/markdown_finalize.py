@@ -60,8 +60,9 @@ async def run(input: MarkdownFinalizeInput, ports: Ports, runtime: Runtime) -> F
     enrichments  one per inventory item, in inventory order, as stages.finalize writes them,
                  except target_refs: the item's target_refs (every use of the image), or
                  [target_ref] for the Document Summary
-    limitations  the profile's [{code, scope: "profile", detail}]; the document limitations
-                 are the parse record's, and the mapper adds them to the content
+
+    It has no limitations: the document's are the parse record's, which the mapper puts in the
+    content.
 
     An outcome record with "fields" yields one enrichment per field, item_id
     "<item_id>/<field>". Every enrichment is counted by metrics.item_outcomes (method
@@ -165,10 +166,6 @@ async def run(input: MarkdownFinalizeInput, ports: Ports, runtime: Runtime) -> F
         "native": {"parse_ref": inventory["parse_ref"], "images": parse["images"]},
         "inventory": {"ref": input.inventory.ref, "counts": counts},
         "enrichments": enrichments,
-        "limitations": [
-            {"code": item.code, "scope": "profile", "detail": item.detail}
-            for item in profile.limitations
-        ],
     }
     mapping = profile.methods[markdown_mapping.ID].package
     content = await mapping.build(result, parse, ports.store)
