@@ -1,0 +1,65 @@
+schema: this tree's schema.sql
+step 1 write on the new image
+write C: req_692e4e3c583543fc8c902f469b17ce3f rag offered: True
+write D: req_47ce35583f884e7395c954f779d3f0d7 rag offered: True
+write C: the next take offers 0
+write C: the scan ran
+step 2 read on the new image
+  ok GET requests: 200
+  ok request C: ('failed', 'PROJECTION_RETRIES_EXHAUSTED')
+  ok C rag row: ('failed', 'PROGRESS_STALLED')
+  ok GET documents: 200
+  ok GET requests: 200
+  ok request D: ('processing', None)
+  ok D rag row: ('waiting', None)
+  ok GET documents: 200
+  ok POST /handoff/v1/offers: 200
+  ok rag offered: 0
+  ok GET /handoff/v1/summary: 200
+  ok rag summary stopped: 1
+  ok calls: 6
+step 3 read on the earlier image
+  ok GET requests: 200
+  ok request C: ('failed', 'PROJECTION_RETRIES_EXHAUSTED')
+  ok C rag row: ('failed', 'PROGRESS_STALLED')
+  ok GET documents: 200
+  ok GET requests: 200
+  ok request D: ('processing', None)
+  ok D rag row: ('waiting', 'PROGRESS_STALLED')
+  ok GET documents: 200
+  ok POST /handoff/v1/offers: 200
+  ok rag offered: 0
+  ok GET /handoff/v1/summary: 200
+  ok rag summary stopped: 1
+  ok calls: 6
+step 4 read on the new image
+  ok GET requests: 200
+  ok request C: ('failed', 'PROJECTION_RETRIES_EXHAUSTED')
+  ok C rag row: ('failed', 'PROGRESS_STALLED')
+  ok GET documents: 200
+  ok GET requests: 200
+  ok request D: ('processing', None)
+  ok D rag row: ('waiting', 'PROGRESS_STALLED')
+  ok GET documents: 200
+  ok POST /handoff/v1/offers: 200
+  ok rag offered: 1
+  ok POST /handoff/v1/reports: 200
+  ok rag reported failed: ['taken']
+  ok GET /handoff/v1/summary: 200
+  ok rag summary stopped: 2
+  ok calls: 7
+step 5 read on the earlier image
+  ok GET requests: 200
+  ok request C: ('failed', 'PROJECTION_RETRIES_EXHAUSTED')
+  ok C rag row: ('failed', 'PROGRESS_STALLED')
+  ok GET documents: 200
+  ok GET requests: 200
+  ok request D: ('failed', 'PROJECTION_RETRIES_EXHAUSTED')
+  ok D rag row: ('failed', 'UNREADABLE')
+  ok GET documents: 200
+  ok POST /handoff/v1/offers: 200
+  ok rag offered: 0
+  ok GET /handoff/v1/summary: 200
+  ok rag summary stopped: 2
+  ok calls: 6
+{"steps_failed": 0}
