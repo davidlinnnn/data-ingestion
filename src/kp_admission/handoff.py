@@ -34,6 +34,11 @@ Metrics, counted after the call's commit:
   stores its expiry. A stop that a raise, a redo or a Reset ends before such a call stores it is
   not counted. A series is created at 0 for each registered projection when the api starts, so
   the first stop shows as an increase.
+- `kp_handoff_offers_keep_ended_total` (count) by `projection`: kept offers that ended at
+  their keep end (§7.4 Kept offers, #520), counted as an expiry is, by the handoff call that
+  stores the end, and not when a raise or a redo does. One that sent no "still working" since
+  its first keep ends in silence and counts as an expiry. A series is created at 0 as for the
+  stops.
 """
 
 import base64
@@ -44,7 +49,7 @@ import logging
 import uuid
 from collections import Counter as Counts
 from collections.abc import Collection, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Annotated, Any, Literal, cast
 
@@ -72,6 +77,11 @@ stops_made = Counter(
 )  # fmt: skip
 offers_expired = Counter(
     "kp_handoff_offers_expired", "handoff offers silent past their due time", ["projection"]
+)
+offers_keep_ended = Counter(
+    "kp_handoff_offers_keep_ended",
+    "kept offers that ended at their keep end, a later revision waiting behind them (#520)",
+    ["projection"],
 )
 
 # After k failures in a row the next offer waits 30 s × 2^(k-1), at most these (B6, F6).
@@ -578,12 +588,38 @@ async def _tokens(conn: AsyncConnection, projection: str, tokens: list[str]) -> 
     return [_verify(key, projection, t) for t in tokens]
 
 
+@dataclass
+class _Ended:
+    """The offers a handoff call found ended at their due time on the records it locked: counted
+    and logged once the call has committed."""
+
+    expired: int = 0
+    keep_ended: list["_Item"] = field(default_factory=list)
+
+    def settle(self, r: Record, current: Record, now: datetime) -> None:
+        """Rewrites and expires a record, as every call does to one it has locked."""
+        seq = r["kept_seq"]  # the end clears it
+        for how in (_rewrite(r, current, now), _expire(r, now)):
+            if how == "expired":
+                self.expired += 1
+            elif how == "keep_ended":
+                item = (r["document_uid"], r["resource_id"], seq, "write", None, how, None,
+                        None, None)  # fmt: skip
+                self.keep_ended.append(item)
+
+    def count(self, projection: str) -> None:
+        if self.expired:
+            offers_expired.labels(projection).inc(self.expired)
+        if self.keep_ended:
+            offers_keep_ended.labels(projection).inc(len(self.keep_ended))
+
+
 async def _lock(
     conn: AsyncConnection, projection: str, tokens: list[_Token], now: datetime
-) -> tuple[Record, dict[int, Record], dict[int, Record], int]:
+) -> tuple[Record, dict[int, Record], dict[int, Record], _Ended]:
     """Locks the tokens' records of the calling projection, then reads its generation (so a
     Reset committing meanwhile orders before or after the whole call), and rewrites and expires
-    them: (projection row, records by id, their state as read, offers expired)."""
+    them: (projection row, records by id, their state as read, the offers that ended)."""
     cursor = conn.cursor(row_factory=dict_row)
     rows = await (
         await cursor.execute(
@@ -593,12 +629,12 @@ async def _lock(
         )
     ).fetchall()
     current = await projection_row(conn, projection, now)
-    records, before, expired = {}, {}, 0
+    records, before, ended = {}, {}, _Ended()
     for r in rows:
         before[r["record_id"]] = dict(r)
-        expired += [_rewrite(r, current, now), _expire(r, now)].count("expired")
+        ended.settle(r, current, now)
         records[r["record_id"]] = r
-    return current, records, before, expired
+    return current, records, before, ended
 
 
 def _stopped_now(r: Record | None, before: dict[int, Record], said: set[int]) -> bool:
@@ -714,7 +750,7 @@ async def take(
     offers: list[Offer] = []
     offered: list[Record] = []
     stored: list[Record] = []
-    expired = 0
+    ended = _Ended()
     async with conn.transaction():
         row = await projection_row(conn, projection, now)
         stopping, rows = (
@@ -723,7 +759,7 @@ async def take(
         current = await projection_row(conn, projection, now)  # after the locks: generation rule
         for i, r in enumerate(stopping + rows):
             before = dict(r)
-            expired += [_rewrite(r, current, now), _expire(r, now)].count("expired")
+            ended.settle(r, current, now)
             _derive(r, now)
             owed = (
                 r["owed_since"] is not None and not r["offer_state"] and r["next_offer_at"] <= now
@@ -766,23 +802,19 @@ async def take(
     takes_made.labels(projection, str(removals_only).lower()).inc()
     for o in offers:
         offers_made.labels(projection, o.kind).inc()
-    _count_expired(projection, expired)
+    ended.count(projection)
     _count_stops(projection, {r["record_id"] for r in stored})
     items: list[_Item] = [
-        (o.document_uid, o.resource_id, r["seq"], o.action, o.kind, "offered", None, None)
+        (o.document_uid, o.resource_id, r["seq"], o.action, o.kind, "offered", None, None, None)
         for o, r in zip(offers, offered, strict=True)
     ]
     items += [
-        (r["document_uid"], r["resource_id"], r["seq"], "write", r["kind"], "expired", None, True)
+        (r["document_uid"], r["resource_id"], r["seq"], "write", r["kind"], "expired", None, True,
+         None)
         for r in stored
-    ]
-    _log(projection, "take", items, removals_only=removals_only)
+    ]  # fmt: skip
+    _log(projection, "take", items + ended.keep_ended, removals_only=removals_only)
     return offers
-
-
-def _count_expired(projection: str, expired: int) -> None:
-    if expired:
-        offers_expired.labels(projection).inc(expired)
 
 
 async def _source_revisions(conn: AsyncConnection, crvs: list[str | None]) -> dict[str, str]:
@@ -806,9 +838,10 @@ async def working(
     logged = []
     said: set[int] = set()
     async with conn.transaction():
-        current, records, before, expired = await _lock(conn, projection, tokens, now)
+        current, records, before, ended = await _lock(conn, projection, tokens, now)
         for item, t in zip(items, tokens, strict=True):
             r = records.get(t.record_id)
+            kept = r is not None and _kept_token(r, t)
             if (
                 r is not None
                 and t.generation == current["generation"]
@@ -827,11 +860,12 @@ async def working(
                 results.append(Result(result="taken"))
             else:
                 results.append(Result(result="ignored"))
-            logged.append(_item(r, t, results[-1].result, None, _stopped_now(r, before, said)))
+            stops = _stopped_now(r, before, said)
+            logged.append(_item(r, t, results[-1].result, None, stops, kept))
         await _save_changed(conn, records, before, now)
-    _count_expired(projection, expired)
+    ended.count(projection)
     _count_stops(projection, said)
-    _log(projection, "working", logged)
+    _log(projection, "working", logged + ended.keep_ended)
     return results
 
 
@@ -867,14 +901,14 @@ async def confirm(
         cursor = conn.cursor(row_factory=dict_row)
         rows = await (await cursor.execute(_DOCUMENT, (uids,))).fetchall()
         documents = {d["document_uid"]: d for d in rows}
-        current, records, before, expired = await _lock(conn, projection, parsed, now)
+        current, records, before, ended = await _lock(conn, projection, parsed, now)
         for t in parsed:
             r = records.get(t.record_id)
+            kept = r is not None and _kept_token(r, t)
             answer = _answer(r, t, current, documents, now)
-            if answer == "done" and r is not None and _kept_token(r, t):
+            if answer == "done" and r is not None and kept:
                 _end_kept(r, r["acknowledged_outcome"], now)  # an earlier holder settled its seq
             if answer == "write" and r is not None and not _mine(r, t, now):
-                kept = _kept_token(r, t)
                 marked = r["offer_state"] is not None and r["stopping_offer"] == r["offer_no"]
                 r.update(
                     confirmed_generation=t.generation, confirmed_seq=t.seq,
@@ -893,13 +927,13 @@ async def confirm(
                 answers.append(Answer(answer="write", write_within_s=left))
             else:
                 answers.append(Answer(answer=answer))
-            logged.append(_item(r, t, answer, None, _stopped_now(r, before, said)))
+            logged.append(_item(r, t, answer, None, _stopped_now(r, before, said), kept))
         await _save_changed(conn, records, before, now)
-    _count_expired(projection, expired)
+    ended.count(projection)
     _count_stops(projection, said)
     for a in answers:
         answers_given.labels(projection, a.answer).inc()
-    _log(projection, "confirm", logged)
+    _log(projection, "confirm", logged + ended.keep_ended)
     return answers
 
 
@@ -962,13 +996,14 @@ async def report(
     logged = []
     said: set[int] = set()
     async with conn.transaction():
-        current, records, before, expired = await _lock(conn, projection, tokens, now)
+        current, records, before, ended = await _lock(conn, projection, tokens, now)
         # shortcut: ordered while the database's clock does not step back between two
         # transactions that contend for the record, with one primary; order without a time
         # (each record's state at the deletion) when admission moves off PostgreSQL (#239).
         [(acknowledged_at,)] = await (await conn.execute("SELECT clock_timestamp()")).fetchall()
         for item, t in zip(items, tokens, strict=True):
             r = records.get(t.record_id)
+            kept = r is not None and _kept_token(r, t)
             result = _report(r, t, item, current, now, acknowledged_at)
             results.append(result)
             stops_now = _stopped_now(r, before, said)
@@ -979,13 +1014,13 @@ async def report(
             ):
                 recompute.add(r["document_uid"])
             reason = result.reason or (item.error.reason if item.error else None)
-            logged.append(_item(r, t, result.result, reason, stops_now))
+            logged.append(_item(r, t, result.result, reason, stops_now, kept))
         await _save_changed(conn, records, before, now)
-    _count_expired(projection, expired)
+    ended.count(projection)
     for item, result in zip(items, results, strict=True):
         reports_received.labels(projection, item.outcome, result.result).inc()
     _count_stops(projection, said)
-    _log(projection, "report", logged)
+    _log(projection, "report", logged + ended.keep_ended)
     return results, sorted(recompute)
 
 
@@ -1059,25 +1094,30 @@ def _count_stops(projection: str, said: set[int]) -> None:
         stops_made.labels(projection).inc(len(said))
 
 
-_Item = tuple[str | None, str | None, int, str, str | None, str, str | None, bool | None]
+_Item = tuple[
+    str | None, str | None, int, str, str | None, str, str | None, bool | None, bool | None
+]
 
 
 def _item(
-    r: Record | None, t: _Token, outcome: str, reason: str | None, stops: bool = False
+    r: Record | None, t: _Token, outcome: str, reason: str | None, stops: bool, kept: bool
 ) -> _Item:
-    stopped_ = stops or None  # logged only on the report that stops the record
+    """`stopped` only on the item whose call stops the record, `kept` only on one whose token
+    is the record's kept offer's."""
     if r is None:
-        return (None, None, t.seq, t.action, None, outcome, reason, stopped_)
+        return (None, None, t.seq, t.action, None, outcome, reason, stops or None, None)
     return (r["document_uid"], r["resource_id"], t.seq, t.action, r["kind"], outcome, reason,
-            stopped_)  # fmt: skip
+            stops or None, kept or None)  # fmt: skip
 
 
 def _log(projection: str, operation: str, items: list[_Item], **call: Any) -> None:
     """One line per call: its counts and `call` (a take's `removals_only`), and per item its ids,
-    `seq`, action, kind and answer or result, and `stopped` on the item whose call stopped its
-    record (#479, #507); never a token or an error's message."""
+    `seq`, action, kind and answer or result, `stopped` on the item whose call stopped its
+    record (#479, #507), and `kept` on one whose token is a kept offer's, with an item
+    `keep_ended` for a kept offer the call found ended at its keep end (#520); never a token or
+    an error's message."""
     fields = ("document_uid", "resource_id", "seq", "action", "kind", "result", "reason",
-              "stopped")  # fmt: skip
+              "stopped", "kept")  # fmt: skip
     listed = [{k: v for k, v in zip(fields, i, strict=True) if v is not None} for i in items]
     counts = Counts(i[5] for i in items)
     log.info(
