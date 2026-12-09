@@ -92,7 +92,8 @@ SILENT_STOP = {
 }
 # Prototype #514 (#478's rules, not ruled): how long an unconfirmed offer is kept, from the first
 # raise that keeps it, while a later Source Revision of its Document waits. A constant, not a
-# registered value: raise_document has no Pipeline. KEEP = False restores today's behaviour.
+# registered value: raise_document has no Pipeline. KEEP = False keeps nothing; _answer's
+# lower-seq `done` (#478's rule 5) still applies.
 KEEP = True
 KEEP_HOLD = timedelta(seconds=1800)
 # #514 display question, not ruled: which rows a kept offer's silent end shows PROGRESS_STALLED on.

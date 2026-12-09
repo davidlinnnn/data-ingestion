@@ -108,6 +108,7 @@ class Offered:
     label: str | None  # None: a removal
     at: datetime
     offer_no: int
+    kind: str = ""
 
 
 @dataclass
@@ -199,7 +200,7 @@ class World:
         for o in offers:
             label = self.labels.get(o.canonical_revision_id) if o.canonical_revision_id else None
             record = await self.record(projection)
-            self.tokens[o.token] = Offered(projection, label, CLOCK.t, record["offer_no"])
+            self.tokens[o.token] = Offered(projection, label, CLOCK.t, record["offer_no"], o.kind)
             if label is not None and self._newer(label):
                 self.newer_taken[projection] = True
             out.append(o.token)
@@ -296,6 +297,7 @@ class World:
                 "target": self.labels.get(r["target_canonical_revision_id"]),
                 "served": self.labels.get(r["served_canonical_revision_id"]),
                 "offer": r["offer_state"] and f"#{r['offer_no']} {r['offer_state']}",
+                "voffer": virtual["offer_state"],  # as rows() reads it: a silent end counts
                 "offer_label": self.labels.get(r["offered_canonical_revision_id"]),
                 "due": rel(r["offer_due"]) if r["offer_state"] else None,
                 "hold_end": rel(r["hold_end"]),
@@ -375,7 +377,7 @@ class World:
                            f"serving {projection} {state_} v{version}, store {h}")  # fmt: skip
         # 5. a kept offer's end neither stops the newer target nor counts against it
         for p, rec in snap["records"].items():
-            if not self.kept_seen[p] or self.newer_taken[p] or rec["offer"] or rec["target"] is None:
+            if not self.kept_seen[p] or self.newer_taken[p] or rec["voffer"] or rec["target"] is None:
                 continue
             window = _later(rec["window_end"], snap["t"])
             if rec["stopped"] or rec["failures"] != 0:
@@ -487,7 +489,8 @@ async def kept_start(w: World) -> str:
 async def newer_done(w: World, label: str = "v2", minutes: float | None = None) -> None:
     offers = await w.take()
     w.expect("next offer", [w.tokens[t].label for t in offers], [label])
-    await w.step(f"take: {offers and w.tokens[offers[0]].label} offered")
+    await w.step(f"take: {offers and w.tokens[offers[0]].label} offered"
+                 f" ({offers and w.tokens[offers[0]].kind})")
     if not offers:
         return
     [t2] = offers
@@ -714,6 +717,41 @@ async def s13(w: World) -> None:
     await newer_done(w, minutes=15)
 
 
+async def s14(w: World) -> None:
+    """An earlier holder's `skipped` acknowledges the kept offer's seq; the kept token then asks:
+    `done` (#478's rule 5), which ends the kept offer."""
+    at(0)
+    await w.accept(1, "older")
+    [t1] = await w.take()
+    await w.step("v1 accepted, taken (offer 1, due t+30)")
+    at(31)
+    [t2] = await w.take()
+    w.expect("same revision again", w.tokens[t2].label, "v1")
+    await w.step("offer 1 silent; take: v1 again (offer 2, due t+61)")
+    at(35)
+    await w.finalize()
+    await w.accept(2, "newer")
+    w.expect("kept", (await w.record("wiki"))["hold_end"] is not None, True)
+    await w.step("v2 accepted: offer 2 kept (hold end t+65)")
+    at(36)
+    skipped = OLD_ERROR.model_copy(update={"reason": "OLD_ROUND_SKIPPED"})
+    w.expect("earlier holder skipped", await w.report(t1, "skipped", skipped), "taken")
+    await w.step("offer 1's holder reports skipped: v1's seq acknowledged")
+    at(37)
+    w.expect("kept token asks", await w.confirm(t2), "done")
+    await w.step("kept token (offer 2) confirms: done")
+    offers = await w.take()
+    w.expect("take after the kept token's done", [w.tokens[t].label for t in offers], ["v2"])
+    await w.step(f"take: {[w.tokens[t].label for t in offers]}")
+    if offers:
+        at(40)
+        [t3] = offers
+        w.expect("confirm newer", await w.confirm(t3), "write(60s)")
+        w.write(t3)
+        await w.report(t3, "done")
+        await w.step("v2 written and done")
+
+
 SCENARIOS = {
     "s1a-done-served-before": (s1a, ["wiki"]),
     "s1b-done-new-document": (s1b, ["wiki"]),
@@ -732,6 +770,7 @@ SCENARIOS = {
     "s11-platform-rerun": (s11, ["wiki"]),
     "s12-two-projections": (s12, ["wiki", "retrieval"]),
     "s13-lost-confirm-answer": (s13, ["wiki"]),
+    "s14-kept-token-gets-done": (s14, ["wiki"]),
 }
 
 
