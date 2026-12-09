@@ -1955,7 +1955,10 @@ projection: the wait covers a batch window (D3), and silence is judged per
 record (Silence, below). The `api`
 refuses to start on a projection's registration without the three values,
 with `write_window_s` above 300, or with a `max_failed_reports` that is not an
-integer from 1 to 50; the other roles do not read them and start. An `api`
+integer from 1 to 50; `set-profile`, which accepts only the names
+`KP_PIPELINES` registers as projections (ruled 2026-12-09, #517), refuses
+to run on such a registration too; the other roles do not read them and
+start. An `api`
 image before #479 refuses any registration that names `max_failed_reports`
 (§13 has the order).
 *Decided here.* A team changes its values by a pull request to the platform's

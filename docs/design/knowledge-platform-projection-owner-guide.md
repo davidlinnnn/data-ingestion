@@ -1883,11 +1883,15 @@ def platform(clock: Clock) -> FakePlatform:
 交付結束，算一次失敗（§7.4 Silence）。
 
 - **三個值一定要寫。** 程式沒有預設值：projection 的登記少了任何一個，或 `write_window_s` 超過 300，`api` 拒絕
-  啟動；其他角色不讀它們，照常啟動（§7.4「The `api` refuses to start on a projection's registration without
-  the three values, with `write_window_s` above 300, or with a `max_failed_reports` that is not an integer from
-  1 to 50; the other roles do not read them and start.」）。建議值是
+  啟動，`set-profile` 也拒絕執行；其他角色不讀它們，照常啟動（§7.4「The `api` refuses to start on a
+  projection's registration without the three values, with `write_window_s` above 300, or with a
+  `max_failed_reports` that is not an integer from 1 to 50; `set-profile`, which accepts only the names
+  `KP_PIPELINES` registers as projections (ruled 2026-12-09, #517), refuses to run on such a registration
+  too; the other roles do not read them and start.」）。建議值是
   規格表上的數字，暫定，到 #99 為止（§7.4、§11）。登記多一個不認得的欄位，例如把 `removal_wait_s` 拼錯，`api`
-  一樣拒絕啟動（程式）。canonical processing 的 `stages`、`start_deadline_s`、`update_interval_s` 不適用於
+  一樣拒絕啟動（程式）。拒絕時 stderr 指出哪一筆（key 是憑證的 digest）、哪個欄位與原因，例如
+  `KP_PIPELINES is not valid at <digest>.removal_wait (Extra inputs are not permitted)`（程式）。
+  canonical processing 的 `stages`、`start_deadline_s`、`update_interval_s` 不適用於
   projection（§7.4）。
 - **`max_failed_reports` 可以不寫**，不寫就是 8，summary 的 `registration` 顯示生效的值。要寫的話，順序是先
   平台的新 image、後加值：#479 之前的 `api` 不認得這個欄位，登記裡有它就拒絕啟動；退回 image 之前先把值拿掉
@@ -2014,8 +2018,11 @@ owner 的 worker 和平台的 `api` 在同一個叢集裡，用叢集內的位�
 | 規格 §7.4 的紀錄、四個呼叫、Reset、Redo 與 summary；用登記值與你控制的時鐘算的時限，以及 `max_failed_reports` 的停止；內容、產物與 `document_fields()` 的讀取；`lose()` 造成的 `CONTENT_MISSING`；不是它發出的 token 得到 `400` | 憑證與登記（fake 沒有 `401` 與 `403`）；`api` 對登記的檢查（fake 的 `write_within` 沒有 300 的上限，`removal_wait` 預設等於 `wait`）；`503`；內容讀取的 `404` 與 `410`；Source 看到的列、stall 與結清；Knowledge Profile 變更與 Redo 的走訪（fake 的 `raising` 永遠是 0）；金鑰更換；HTTP 的重送；真的儲存的期限（〈`FakePlatform` 的行為與規格的差異〉） |
 
 projection 什麼時候加進 Knowledge Profile：先登記並開始 `take`，再請平台把 projection 加進 Source 的 Knowledge
-Profile（`kp-admission set-profile`）。沒登記或沒在拉的 projection，會讓要求它的每個 request 一直
-`processing`，而且什麼都不顯示（§7.2，#332）；文件的 readiness 停在 `canonical_ready` 或 `partially_ready`（§7.1）。
+Profile（`kp-admission set-profile`）。`set-profile` 只接受 `KP_PIPELINES` 登記成 projection 的名稱（§7.4）：
+清單裡有別的名稱時，它以 exit code 2 結束、在 stderr 列出那些名稱，Knowledge Profile 不變（程式）。登記了卻沒在
+拉、之後從 `KP_PIPELINES` 拿掉登記，或在 `set-profile` 檢查名稱之前就寫進 Knowledge Profile 的 projection，
+仍會讓要求它的每個 request 一直 `processing`，而且什麼都不顯示（§7.2，#332）；文件的 readiness 停在
+`canonical_ready` 或 `partially_ready`（§7.1）。
 Knowledge Profile 開始指名它之後，CronJob `kp-admission declare` 一份文件一個交易地走過 Source 的文件，為每份有
 目前 Canonical Revision 的文件建立紀錄（§7.4 The record「A record is created at its first raise.」）；這些紀錄從沒
 持有，寫入以 `bulk` 交出（新加入的 projection 的補齊）。所以第一批交付是 Source 現有的每份這種文件。加進一個
