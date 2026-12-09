@@ -1,0 +1,121 @@
+{
+ "about": {
+  "commit": "1444054456fff1c6be4f713b00b8e44a68790efa",
+  "uncommitted_changes": false,
+  "models": "real",
+  "profiles": {
+   "paper-pdf@1": {
+    "file": "paper-pdf-real.yaml",
+    "sha256": "746f773376d3a45249c5d0857b1e73b6a335d509fbb1d2a17c6dc2d92a820d0d"
+   },
+   "markdown@1": {
+    "file": "tests/profiles/markdown-dev.yaml",
+    "sha256": "ed34d8250efd37a7d9a47343ba4e1c43fbd3d158e6b70128df78d6f80297349f"
+   }
+  },
+  "settings": {
+   "pdf": {
+    "d3_request_deadline_s": {
+     "total": 120
+    },
+    "d3_concurrency_per_document": 1
+   }
+  },
+  "loops_s": {
+   "enforce": 5,
+   "declare": 5,
+   "scan": 30,
+   "reconcile": 30
+  },
+  "handoff": {
+   "wait_s": 60,
+   "removal_wait_s": 60,
+   "write_window_s": 60
+  }
+ },
+ "run": "320e76",
+ "pass": true,
+ "driver": {
+  "wait_limit_s": 600,
+  "poll_s": 0.5,
+  "batching_window_s": 3.0,
+  "hold_s": 5
+ },
+ "results": [
+  {
+   "scenario": "batch of files",
+   "format": "files",
+   "pass": true,
+   "problems": [],
+   "times": {
+    "all_served_s": 50.12
+   },
+   "targets": {
+    "all_served_s": 3600
+   }
+  },
+  {
+   "scenario": "control: a word in no document",
+   "format": "-",
+   "pass": true,
+   "problems": [],
+   "times": {},
+   "targets": {}
+  }
+ ],
+ "real": {
+  "rehearsal": false,
+  "files": {
+   "08-2505.20286v1.pdf": "44d8abc99ec95a804c7635fefcb8ca85da6b1ede3ad88640b8917722df18d7c7",
+   "docs/administration/garbage-collection/_index.md": "6f031fd7c1fc28fe2f4281d5628d64bab911ad84724aaa4bd882196694265d6f",
+   "docs/img/garbage-collection.png": "ca171efb8abba66915328e0f07b042920ad11dd3ec727151a86208e96b9325bc",
+   "docs/img/gc-history.png": "2d739e8d7479324c2db89885c5bf7579189e244784db6c91c5a43034e1c1a545",
+   "docs/img/gc-policy.png": "14c7e305a36a8d4991277e6a18274a16f495d86463d62cb9a60daf87b37b9cdc",
+   "docs/img/gc-stop-run.png": "ec58927cd892c59dda3876f75b684222684995b1f902831da9e1fde88494380d"
+  },
+  "pdf_profile": "tests/profiles/paper-pdf-dev.yaml with openai/gpt-6-luna -> anthropic/claude-sonnet-5-5",
+  "sends": {
+   "d3-check@1": {
+    "requests": 7,
+    "input_tokens": 5103,
+    "output_tokens": 0,
+    "unmeasured": 0,
+    "models": [
+     "d3-mini"
+    ]
+   },
+   "document-summary@3": {
+    "requests": 49,
+    "input_tokens": 76882,
+    "output_tokens": 10648,
+    "unmeasured": 0,
+    "models": [
+     "claude-sonnet-5-5"
+    ]
+   },
+   "picture-interpretation@1": {
+    "requests": 3,
+    "input_tokens": 15831,
+    "output_tokens": 2248,
+    "unmeasured": 0,
+    "models": [
+     "claude-sonnet-5-5"
+    ]
+   },
+   "standalone-picture-interpretation@1": {
+    "requests": 4,
+    "input_tokens": 19543,
+    "output_tokens": 2175,
+    "unmeasured": 0,
+    "models": [
+     "claude-sonnet-5-5"
+    ]
+   }
+  },
+  "usd": 0.3752,
+  "price_per_mtok": [
+   2.0,
+   10.0
+  ]
+ }
+}

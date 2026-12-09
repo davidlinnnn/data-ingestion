@@ -3,15 +3,17 @@
 一份 PDF 與一份 Markdown 從送件走到三個讀取端回報完成，涵蓋 projection owner 的八個使用情境。
 判定條件、對照組與做法的理由在[設計筆記](DESIGN.md)（使用者 2026-12-09 確認）。
 
-**結果（2026-12-09，本機，`dev` 的 commit `b6303542`，假模型端點）：情境 1 到 8 全部通過，PDF 與 Markdown 都有；
+**結果（2026-12-09 至 12-10，本機，commit `4ed70553`，假模型端點）：情境 1 到 8 全部通過，PDF 與 Markdown 都有；
 三個對照組都如預期。** 證據：[`evidence-fake.json`](evidence-fake.json)。
 同一支驅動程式對第二個實例（另一組 port，分開啟動，同一個 commit）跑情境 1、對照組，以及 `--files`
 （一份 PDF 與一份 Markdown 同一批送出，5.01 秒後兩份的 reference projection 那一列都是 `served`）也通過：
-[`evidence-second-instance.json`](evidence-second-instance.json)（它記 `uncommitted_changes: true`，
-因為那時同一輪剛寫出的 `evidence-fake.json` 還沒提交；程式沒有差異）。
+[`evidence-second-instance.json`](evidence-second-instance.json)。
 
-`b6303542` 含 #516（PR #521、#523）與 #517 的兩個 PR（#522、#525）。較早的兩次（`d14d09e1`、`8f99c3c0`）
-不含 #525，已由這一次取代。
+`4ed70553` 是 `dev` 的 `fe648675`（含 #516、#517 的兩個 PR、#526 的 PR #527）加上本票為真模型那一次改的
+啟動腳本與驅動程式。較早的幾次（`d14d09e1`、`8f99c3c0`、`b6303542`）已由這一次取代。
+
+**真模型的一次（commit `14440544`，程式與 `4ed70553` 相同）：一篇論文與一份 Markdown 操作手冊都走到
+reference projection 回報 `served`，50.12 秒。** 見下面「真模型的一次」；證據：[`evidence-real.json`](evidence-real.json)。
 
 這是流程本身的驗證。公司環境的數字與 pass 的判定在 #83；用假模型量到的處理時間不代表公司環境。
 
@@ -81,7 +83,7 @@ reference projection 是部署的一部分。
 跑完後把那個 projection 退役，或在有告警的環境不要列 `control`。本機的整套跑完就收掉，沒有這個問題。
 
 **最初 20 篇**（#83 範圍 1 的 1 小時目標，使用者 2026-12-09：本票不量）：加 `--files a.pdf b.pdf …`，
-這些檔案會在一個 batch 送出，量到每一份的 reference projection 那一列 `served` 為止，和 3600 秒並列。只送主檔（Markdown 的附件不會帶上），每 5 秒查一次。
+這些檔案會在一個 batch 送出，量到每一份的 reference projection 那一列 `served` 為止，和 3600 秒並列。給 `.md` 檔只送主檔；給一個目錄（裡面一份 `.md` 與它引用的檔案）會把其他檔案當附件、照原路徑帶上。每 5 秒查一次。只跑這一批用 `--scenarios none`。
 
 ## 情境與結果
 
@@ -111,21 +113,21 @@ reference projection 是部署的一部分。
 
 | 情境 | 格式 | 受理 | 排隊＋處理 | reference projection | owner A | owner B | 結束 | 可搜尋（目標 ≤ 600） |
 |---|---|---|---|---|---|---|---|---|
-| 1 | PDF | 0.06 | 3.09 | 3.61 | 3.12 | 6.22 | 6.22 | **3.61** |
-| 1 | Markdown | 0.07 | 0.52 | 1.04 | 1.41 | 3.54 | 3.54 | **1.05** |
-| 6 | PDF | 0.04 | 1.55 | 2.07 | 1.82 | 4.88 | 4.89 | **2.08** |
-| 6 | Markdown | 0.04 | 1.55 | 2.07 | 1.90 | 5.00 | 5.01 | **2.07** |
-| 8 | PDF | 0.06 | 1.55 | 2.06 | 35.68 | 5.11 | 35.69 | 2.07 |
-| 8 | Markdown | 0.06 | 1.04 | 1.55 | 35.30 | 4.65 | 35.31 | 1.56 |
+| 1 | PDF | 0.06 | 3.09 | 3.60 | 3.07 | 6.12 | 6.13 | **3.61** |
+| 1 | Markdown | 0.06 | 1.03 | 1.55 | 0.81 | 3.95 | 3.96 | **1.56** |
+| 6 | PDF | 0.04 | 1.03 | 1.55 | 1.36 | 4.43 | 4.44 | **1.56** |
+| 6 | Markdown | 0.04 | 1.03 | 1.03 | 0.91 | 4.09 | 4.10 | **1.03** |
+| 8 | PDF | 0.06 | 1.55 | 2.59 | 36.21 | 4.77 | 36.22 | 2.59 |
+| 8 | Markdown | 0.08 | 1.03 | 1.54 | 35.48 | 3.99 | 35.49 | 1.55 |
 
 | 情境 | 格式 | 刪除判定完成（目標 ≤ 600） | 刪除到查不到 |
 |---|---|---|---|
-| 7 | PDF | **5.61** | 0.77 |
-| 7 | Markdown | **5.22** | 0.78 |
+| 7 | PDF | **5.29** | 0.77 |
+| 7 | Markdown | **5.87** | 0.77 |
 
 - 兩個有裁決的目標都過：一般更新 10 分鐘內可搜尋（#83 範圍 1）、刪除 10 分鐘內判定完成（規格 §8）。每個都檢查 0 ≤ t ≤ 上限。
-- owner B 的時間含它自己的 batching window（3 秒）。情境 3 的 B 是 22.83 秒：驅動程式讓它每份停 5 秒，好讓情境 4 看得到進度。
-- 情境 8 的 owner A 是 35 秒：第一次失敗後，平台最少等 30 秒才重新交付（規格 §7.4 Reports）；量到 30.68 與 30.75 秒。
+- owner B 的時間含它自己的 batching window（3 秒）。情境 3 的 B 是 23.74 秒：驅動程式讓它每份停 5 秒，好讓情境 4 看得到進度。
+- 情境 8 的 owner A 是 35 秒：第一次失敗後，平台最少等 30 秒才重新交付（規格 §7.4 Reports）；量到 30.69 與 30.91 秒。
 - 刪除的時間含 `enforce` 的間隔：本機 5 秒，部署是每分鐘的 CronJob，所以公司的數字最多會多 60 秒。
 - 讀取端的時間可能比「排隊＋處理」還早零點幾秒：它在輪詢看到 `projections` 階段之前就回報完了。「可搜尋」也可能比 reference projection 那一列早，同一個原因。
 - 「排隊」與「處理」從 Source 的路由分不開，合成一段；證據檔的 `seen` 有每次狀態變化的時刻。
@@ -136,11 +138,32 @@ reference projection 是部署的一部分。
 worker 行程，情境 8 固定要 30 秒以上；它驗的是一個 commit 的整條路，在帶進公司前與合併主線前手動跑一次，
 把 commit 記在證據檔裡。
 
+## 真模型的一次
+
+使用者 2026-12-09 同意估價（約 US$0.3，上看 US$1）後跑的，[`real.py`](real.py) 的開頭有指令。送的是兩份公開文件：
+
+- 論文：Alita（arXiv 2505.20286v1，12 頁），#199 的 20 篇之一。
+- 操作手冊：Harbor 的 garbage-collection 頁（一份 `.md` 與它引用的 4 張圖），#351 抓的公開文件。
+
+結果：兩份都通過，50.12 秒後 reference projection 那一列都是 `served`；實際花費 **US$0.3752**（Sonnet 5.5，每百萬 token 輸入 US$2、輸出 US$10）。
+
+| method | 請求數 | 輸入 token | 輸出 token | 模型 |
+|---|---|---|---|---|
+| `d3-check@1` | 7 | 5,103 | 0 | d3-mini |
+| `document-summary@3` | 49 | 76,882 | 10,648 | claude-sonnet-5-5 |
+| `picture-interpretation@1` | 3 | 15,831 | 2,248 | claude-sonnet-5-5 |
+| `standalone-picture-interpretation@1` | 4 | 19,543 | 2,175 | claude-sonnet-5-5 |
+
+和正式環境不同的地方：
+
+- VLM 與摘要是 Anthropic 的 Sonnet 5.5，d3 是這台機器上的 `d3_server.py`（d3-mini，MPS）；公司的 VLM 與 d3 沒有用到。
+- PDF 的 worker 載入的是 `tests/profiles/paper-pdf-dev.yaml`（VLM 的 component 換成 Sonnet 5.5），不是內建的 `paper-pdf@1`：
+  後者指名公司的模型，這台機器連不到。用正式 profile 的那一次只能在公司做，由 #83 負責。
+- PDF 的 worker 帶 `KP_CANONICALIZATION_SETTINGS`（d3 逾時 120 秒、每份文件併發 1，值記在證據檔的 `about.settings`）。
+- 這一次只判定「reference projection 回報 `served`」；兩個範例 owner 也在跑，但它們的列沒有列入判定。時間是真模型的，但不是公司環境的。
+
 ## 還沒做的
 
-- **真模型的一次**（PDF 與 Markdown 各一份）：還沒跑，等使用者決定。內建的 `paper-pdf@1` 指名的是公司的 VLM 與 d3，
-  這台機器連不到，所以 PDF 用正式 profile 的那一次只能在公司做；在這台機器只能改用 DEV 的 profile
-  （`tests/profiles/paper-pdf-dev.yaml`，啟動腳本目前沒有這個選項）。
-  跑法：設好 `KP_VLM_*`、`KP_SUMMARY_*`、`KP_D3_*` 後加 `--models real --run --scenarios 1`。
+- 用正式的 `paper-pdf@1` 與公司模型的真模型執行：在公司做（#83）。
 - Markdown 用的是草稿 profile（`tests/profiles/markdown-dev.yaml`，sha256 記在證據檔）；這次的結果已含 #516 的精簡（worker 用正式的預設值，沒有設 `KP_CANONICALIZATION_SETTINGS`）；#355 發布 `markdown@1` 時還會改它，改完要重跑。
 - 驗證只對它跑的那個 commit 成立。
