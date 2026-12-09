@@ -321,7 +321,8 @@ candidate (§7.3) into the same function. In that transaction, in order:
   `POST /v1/batches/{batch_id}/finalize`. A change may add a route or an
   optional field; it may not rename or remove a field, change what a field,
   value or status code means, or add a required field, in the request or the
-  response of any of the four. The other `/v1/` routes are not bound by this
+  response of any of the four (finalize's response included, though
+  `GET /v1/batches/{batch_id}` shares its shape). The other `/v1/` routes are not bound by this
   until the pilot release, and are additive-only from it on. A client ignores
   a response field it does not know.
 - Authentication: the Source credential (pilot service-account token, §2).

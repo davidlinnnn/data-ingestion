@@ -693,7 +693,7 @@ def app(
         dependencies=guarded,
         responses={
             "200": traced,
-            "4XX": error | {"description": "400, 401, 403, 404, 409, 422 or 429"},
+            "4XX": error | {"description": "400, 401, 403, 404, 409, 411, 422 or 429"},
             "503": error | {"description": "AUTHZ_UNAVAILABLE, ADMISSION_PAUSED or UNAVAILABLE"},
         },
     )
@@ -873,7 +873,8 @@ def app(
     @v1.get("/requests/{request_id}", response_model=RequestView)
     async def get_request(request_id: Annotated[str, Path(max_length=64)]) -> JSONResponse:
         """The request (admission spec §5.5); 404 for another Source's, or 30 days after it is
-        shown final. Not validated against RequestView, for get_document_status's reason."""
+        shown final."""
+        # Not validated against RequestView, for get_document_status's reason.
         source = _source("submit")
         async with pool.connection() as conn:
             found = await status.request(
@@ -924,9 +925,9 @@ def app(
     async def get_document_status(
         document_id: Annotated[str, Path(max_length=256)],
     ) -> JSONResponse:
-        """The status of the generation get_document answers for (admission spec §5.6). The
-        answer is not validated against DocumentStatus: `latest.error` repeats a request's
-        error as the request route shows it, which a workflow may have given more fields."""
+        """The status of the generation get_document answers for (admission spec §5.6)."""
+        # Not validated against DocumentStatus: `latest.error` repeats a request's error as the
+        # request route shows it, which a workflow may have given more fields.
         source, allowed = await document_caller(document_id)
         async with pool.connection() as conn:
             found = await status.document_status(
