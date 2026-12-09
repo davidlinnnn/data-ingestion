@@ -1,8 +1,8 @@
-"""The document submission guide's JSON examples are what the routes return (#335): each block
+"""The Source API document's JSON examples are what the routes return (#335, #526): each block
 marked `<!-- capture: name -->` (optionally `; omitted: key, key`, top-level keys the example
 leaves out) is compared with the response tests/admission/guide_examples.py captures under that
 name. Every value must be the response's, except a placeholder: a string holding `…`, an RFC
-3339 time or a 32-hex trace id stands for any string. Every other `json` block in §5 is marked
+3339 time or a 32-hex trace id stands for any string. Every other `json` block is marked
 `<!-- request body -->`."""
 
 import json
@@ -16,7 +16,7 @@ import pytest
 from tests.admission.guide_examples import TIME, capture, normalised, platform
 
 ROOT = Path(__file__).parents[2]
-GUIDE = ROOT / "docs/design/knowledge-platform-file-upload.md"
+GUIDE = ROOT / "docs/api/source-api.md"
 RESPONSES = ROOT / "docs/validation/335/responses.json"
 MARKED = re.compile(
     r"^[ \t]*<!-- capture: ([\w-]+)(?:; omitted: ([^>]*?))? -->\n[ \t]*```json\n(.*?)^[ \t]*```$",
@@ -24,7 +24,7 @@ MARKED = re.compile(
 )
 HEX32 = re.compile(r"[0-9a-f]{32}")
 MARKER = re.compile(r"\s*<!-- (capture: .*|request body) -->")
-# The examples the guide shows, in its order, with the HTTP status its text gives each.
+# The examples the document shows, in its order, with the HTTP status its text gives each.
 SHOWN = {
     "declare": 201, "finalize": 202, "request-row-failed": 200, "request-row-taken": 200,
     "record": 200, "status": 200,
@@ -77,17 +77,15 @@ def examples(text: str) -> list[tuple[str, frozenset[str], Any]]:
 
 
 def unmarked(text: str) -> list[int]:
-    """The line numbers of §5's `json` blocks with neither marker on the line before."""
+    """The line numbers of the `json` blocks with neither marker on the line before."""
     lines = text.splitlines()
-    start = next(n for n, line in enumerate(lines) if line.startswith("## 5."))
-    end = next(n for n, line in enumerate(lines) if line.startswith("## 6."))
-    return [n + 1 for n in range(start, end)
-            if lines[n].strip() == "```json"
+    return [n + 1 for n, line in enumerate(lines)
+            if line.strip() == "```json"
             and not MARKER.fullmatch(lines[n - 1])]  # fmt: skip
 
 
 @pytest.mark.docker
-async def test_every_example_in_the_guide_is_what_the_routes_return(dsn):
+async def test_every_example_in_the_source_api_document_is_what_the_routes_return(dsn):
     async with (
         platform(dsn) as api,
         await psycopg.AsyncConnection.connect(dsn, autocommit=True) as conn,
@@ -119,4 +117,4 @@ def test_each_kind_of_difference_is_a_mismatch():
         ".batch_id: `omitted` but not left out"
     ]
     assert mismatches(real | {"trace_id": "0af7" * 8, "source_version": "…"}, real) == []
-    assert unmarked("## 5. x\n\n```json\n{}\n```\n## 6. y\n") == [3]
+    assert unmarked("## 5. x\n\n```json\n{}\n```\n") == [3]

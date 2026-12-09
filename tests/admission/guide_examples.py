@@ -1,5 +1,5 @@
-"""One Document's life as a Source sees it, for the document submission guide's examples (#335):
-`capture` drives the platform API in process and returns every response the guide shows, by the
+"""One Document's life as a Source sees it, for the Source API document's examples (#335, #526):
+`capture` drives the platform API in process and returns every response the document shows, by the
 name its `<!-- capture: name -->` marker gives. The Source and the projections call the routes;
 canonical processing reports through /report/v1/. Not routes: the dispatcher's start (a fake
 Temporal starter), the adoption and the Knowledge Profile, backdated times (the failure backoff,
@@ -35,7 +35,7 @@ PIPELINES = {"canonical": PIPELINE, "retrieval": RETRIEVAL, "llm-wiki": LLM_WIKI
 # A projection's failure as its owner reports it: the Source can do nothing about it.
 WIKI_FAILED = {"domain": "llm-wiki", "reason": "SYNTHESIS_FAILED", "message": "model timeout",
                "retryable": True, "metadata": {"cause": "platform"}}  # fmt: skip
-# Every capture with its HTTP status, in the order taken; the guide shows some of them.
+# Every capture with its HTTP status, in the order taken; the document shows some of them.
 STATUS = {
     "request-queued": 200, "request-row-taken": 200, "request-row-failed": 200, "declare": 201,
     "finalize": 202,
@@ -161,7 +161,7 @@ async def worked(
 
 
 async def capture(api: Connect, conn: AsyncConnection) -> dict[str, dict[str, Any]]:
-    """Every response the guide shows, by name, with its HTTP status."""
+    """Every response the document shows, by name, with its HTTP status."""
     got: dict[str, dict[str, Any]] = {}
     await adoption.adopt(conn, tenant_id="t1", media_type=PDF, version="paper-pdf@1")
     await knowledge_profile.set_profile(

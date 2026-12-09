@@ -1,0 +1,1060 @@
+# Knowledge Platform Source API
+
+**Status:** Contract companion. It explains the contract and adds none of its own: where it
+and the [admission specification](../design/knowledge-platform-admission-spec.md) differ, the
+specification wins. Written 2026-12-09 (#526) from what `dev` serves; every JSON response
+below is checked against the real routes by a test.
+
+This is the one document a backend developer needs to send documents to the Knowledge
+Platform and follow what happens to them. It assumes no knowledge of the platform. Field
+types, required fields and value lists are in [`openapi-v1.json`](openapi-v1.json), the
+OpenAPI 3.1 document of the same routes; this document says what the calls are for, in what
+order to make them, and what to do with each answer.
+
+## Contents
+
+1. [Terms](#1-terms)
+2. [Who calls the API](#2-who-calls-the-api)
+3. [Quick start](#3-quick-start)
+4. [Conventions](#4-conventions)
+5. [Submitting](#5-submitting): register a Resource, declare, upload, finalize
+6. [Following a request](#6-following-a-request)
+7. [Documents](#7-documents): record, status, list
+8. [Deleting a document](#8-deleting-a-document)
+9. [Reading Canonical content](#9-reading-canonical-content)
+10. [Errors and retries](#10-errors-and-retries)
+11. [Limits](#11-limits)
+12. [Stability](#12-stability)
+13. [Reporting a problem](#13-reporting-a-problem)
+
+## 1. Terms
+
+| Term | Meaning |
+|---|---|
+| Source | Your system: the one that holds documents and hands them to the platform. The platform gives it a credential; every call is made as the Source, never as an end user. |
+| Resource | A group of documents with the same readers, named by your own key (for example a space or folder id). Whoever may read a Resource may read every document in it. Register each key before you use it. |
+| Document | One of your documents, named by your `document_id`. The platform also gives it a `document_uid`; after you delete a document and submit the same `document_id` again, it is a new document with a new `document_uid`. |
+| Version | One submitted state of a document: a `main` file (pilot: a PDF) and any attachments, with your `source_version`. |
+| Batch | One submission of up to 50 items, each item one version of one document. A batch is declared, its files uploaded, and then finalized. |
+| Request | The platform's work on one accepted version (`kind: process`) or on one deletion (`kind: delete`), named by `request_id`. You poll it to learn the outcome. |
+| Canonical content | What processing makes of a version: the document's text, structure and images in one format, which you can read back (§9). |
+| Projection | A downstream service the platform hands documents to, such as search (`retrieval`) or a wiki (`llm-wiki`). The platform configures which projections your Source has; a document is fully available once each of them serves it. Their names appear in responses. |
+| Readiness | One word for whether a document can be found now (§7). |
+
+## 2. Who calls the API
+
+```mermaid
+flowchart LR
+  B["Browser"]
+  subgraph yours["Your system (the Source)"]
+    BE["Your backend<br/>holds the credential"]
+  end
+  subgraph kp["Knowledge Platform"]
+    API["Source API /v1/"]
+  end
+  B -- "your own API and login<br/>file upload" --> BE
+  BE -- "HTTPS, Authorization: Bearer credential<br/>JSON calls and file PUTs" --> API
+```
+
+- **Your backend calls the API; a browser never does.** The credential is a fixed bearer
+  token: anyone who holds it acts as your Source, so it must not reach a browser. The API
+  sends no CORS headers, and it does not know your end users.
+- **Files go browser → your backend → platform.** Your backend receives the file in your
+  own upload endpoint, computes its SHA-256 and size, declares it and sends its bytes with a
+  `PUT` (§5).
+- **Who may see what is your backend's decision.** The platform checks only that the
+  credential is your Source's (§9, Authorization).
+
+The calls a submission makes, in order:
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant S as Your backend
+  participant P as Source API
+  S->>P: PUT /v1/resources/{key} (once per Resource, repeatable)
+  P-->>S: 201 the first time, 200 after
+  S->>P: POST /v1/batches (items: document_id, version, Resource key, each file's sha256 and size)
+  P-->>S: 201 batch_id and, per item, uploads[]: the files to send
+  loop each file in uploads[], in parallel if you like
+    S->>P: PUT the upload url (Content-Length, the file's bytes)
+    P-->>S: 204, or 400/422 if the bytes do not match the declaration
+  end
+  S->>P: POST /v1/batches/{batch_id}/finalize
+  P-->>S: 202 per item: accepted with a request_id, unchanged, or rejected
+  loop until the request is final
+    S->>P: GET /v1/requests/{request_id}
+    P-->>S: state: queued, processing, succeeded, failed or cancelled
+  end
+```
+
+Processing happens in the background after finalize; nothing calls you back.
+
+## 3. Quick start
+
+What you need from the platform team before you start: the base URL (`https://kp.example`
+below), your Source's credential (`$KP_TOKEN`) with the scopes `submit` and
+`manage_relations`, and the four settings in §4 that only they can tell you.
+
+With curl:
+
+```sh
+# Prepare: the file's SHA-256 and size
+shasum -a 256 policy.pdf     # 64 hexadecimal characters
+wc -c < policy.pdf           # bytes
+
+# Once per Resource: register the key. 201 the first time, 200 after
+curl -X PUT https://kp.example/v1/resources/hr-all -H "Authorization: Bearer $KP_TOKEN"
+
+# 1. Declare. 201 with batch_id and items[0].uploads[0].url
+curl -X POST https://kp.example/v1/batches \
+  -H "Authorization: Bearer $KP_TOKEN" -H "Content-Type: application/json" \
+  -d '{"items":[{"document_id":"hr:leave-policy","source_version":"1","resources":["hr-all"],
+       "files":[{"path":"policy.pdf","role":"main","sha256":"9f2c…","size":18342,"media_type":"application/pdf"}]}]}'
+
+# 2. Upload to the url the answer gave. 204
+curl -X PUT "https://kp.example/v1/batches/bat_01H…/items/0/files/policy.pdf" \
+  -H "Authorization: Bearer $KP_TOKEN" -H "Content-Type: application/pdf" \
+  --data-binary @policy.pdf
+
+# 3. Finalize. 202. An item whose status is neither unchanged nor rejected is accepted:
+#    keep its request_id
+curl -X POST https://kp.example/v1/batches/bat_01H…/finalize -H "Authorization: Bearer $KP_TOKEN"
+
+# Then: poll the request until its state is succeeded, failed or cancelled
+curl https://kp.example/v1/requests/req_01H… -H "Authorization: Bearer $KP_TOKEN"
+```
+
+The same in Python with [`httpx`](https://www.python-httpx.org/):
+
+```python
+import hashlib
+import time
+import uuid
+from pathlib import Path
+
+import httpx
+
+BASE = "https://kp.example"
+TOKEN = "…"  # from your secret store, never from a browser
+FINAL = {"succeeded", "failed", "cancelled"}
+
+
+def submit(path: Path, document_id: str, version: str, resource: str) -> str | None:
+    """Sends one PDF; returns the request to follow, or None when nothing new was accepted."""
+    data = path.read_bytes()
+    with httpx.Client(base_url=BASE, headers={"Authorization": f"Bearer {TOKEN}"}) as kp:
+        kp.put(f"/v1/resources/{resource}").raise_for_status()
+        item = {
+            "document_id": document_id,
+            "source_version": version,
+            "resources": [resource],
+            "files": [{"path": path.name, "role": "main", "media_type": "application/pdf",
+                       "sha256": hashlib.sha256(data).hexdigest(), "size": len(data)}],
+        }
+        declared = kp.post("/v1/batches", json={"items": [item]},
+                           headers={"Idempotency-Key": str(uuid.uuid4())})
+        declared.raise_for_status()  # 422 ALL_ITEMS_REJECTED: see the body's items[].error
+        batch = declared.json()
+        if batch["state"] == "finalized":  # nothing to upload: unchanged, or already queued
+            return batch["items"][0].get("request_id")
+        for upload in batch["items"][0]["uploads"]:
+            if not upload["url"].startswith(BASE + "/"):
+                raise RuntimeError("upload URL on another origin: do not send the credential")
+            kp.put(upload["url"], content=data).raise_for_status()  # 204
+        final = kp.post(f"/v1/batches/{batch['batch_id']}/finalize")
+        final.raise_for_status()
+        outcome = final.json()["items"][0]
+        if outcome["status"] == "rejected":
+            raise RuntimeError(outcome["error"])
+        return outcome.get("request_id")
+
+
+def wait(request_id: str) -> dict:
+    with httpx.Client(base_url=BASE, headers={"Authorization": f"Bearer {TOKEN}"}) as kp:
+        delay = 2.0
+        while True:
+            request = kp.get(f"/v1/requests/{request_id}").raise_for_status().json()
+            if request["state"] in FINAL:
+                return request
+            time.sleep(delay)
+            delay = min(delay * 2, 30.0)
+```
+
+The example has one file, so it uploads `data` for every entry of `uploads[]`; with
+attachments, upload each file by its `path`. It retries nothing: §10 says which errors to
+retry and how.
+
+What you can leave out at first:
+
+| Item | Why it can wait |
+|---|---|
+| `Idempotency-Key` | Optional. Without it, a repeated declaration makes another batch and uses quota again, but the same content is never accepted twice. |
+| `title`, `source_url`, `metadata`, `uploaded_by` | Optional; they do not change processing. |
+| `carried_over` | Not empty only when you resend a document with several files. |
+| `GET /v1/documents/{document_id}/status` | The request tells you how one submission went. The document's status says whether it can be found now and which version each projection serves (§7). |
+| `GET /v1/batches/{batch_id}` | The progress of a whole batch; not needed for one document. |
+
+## 4. Conventions
+
+**Before you start.** Ask the platform team for:
+
+- Your credential. It has one or more scopes: `submit` (send and delete documents, read
+  batches, requests and the document list), `manage_relations` (register and delete
+  Resources) and `read` (read Canonical content, §9). A call the credential has no scope for
+  is `403 PERMISSION_DENIED`. A credential with `read` alone may also read one document's
+  record and status (§7), and nothing else.
+- Four settings of your Source, which no call returns: how versions are ordered (by
+  `source_version` by default; a Source ordered by arrival omits `source_version`); whether
+  it has a default Resource (by default it has none); the largest file accepted (50 MB by
+  default); and its projections (by default none, so a document with Canonical content stays
+  `canonical_ready`, §7).
+- Your `source_id`. No call takes it: the platform knows your Source from the credential.
+  Quote it when you report a problem.
+
+| Item | Rule |
+|---|---|
+| Authentication | `Authorization: Bearer <credential>` on every call. Missing or unknown: `401 UNAUTHENTICATED`, before the body is read. |
+| Format | JSON bodies (except a file upload), snake_case names. |
+| Times | RFC 3339 in UTC, such as `2026-11-20T08:02:00Z`; the number of fractional digits varies. |
+| Ids | `bat_…`, `req_…`, `doc_…`, `srv_…`, `crv_…` are opaque strings: store them, never parse them. |
+| Unknown fields | Ignore them. Responses gain fields over time (§12). |
+| Unknown values | An unknown `state` of a request or deletion means "not final yet". |
+| Missing values | In the declare, finalize and batch answers a field without a value is left out. In request, document and list answers it is `null`. |
+| Not yours | A batch, request or document of another Source is `404`, the same as one that does not exist. |
+| Paging | `page_size`, `page_token` and `next_page_token`; an empty `next_page_token` is the last page. |
+| Retry hints | `429` and `503` carry `Retry-After` in seconds. |
+| Tracing | Every response carries `X-Trace-Id`; an error body carries the same value as `trace_id`. You may send a W3C `traceparent` header, and the platform then uses its trace id. |
+
+## 5. Submitting
+
+### 5.1 Register a Resource: `PUT /v1/resources/{key}`
+
+Needs `manage_relations`. The key is your own name for a group of documents with the same
+readers: 1 to 200 characters, case-sensitive, written URL-encoded in the path (`/` as
+`%2F`). The body may be left out, or carry a display `name` of up to 200 characters.
+
+```sh
+curl -X PUT https://kp.example/v1/resources/hr-all -H "Authorization: Bearer $KP_TOKEN"
+```
+
+The first call is `201`, a repeat `200`, so you may call it before every submission (the
+credential then needs both `submit` and `manage_relations`). A document goes into a Resource
+your Source registered; a key you did not register rejects the item (`RESOURCE_NOT_FOUND`).
+
+Two obligations come with a key: every document in one Resource has the same readers, and a
+key is never reused for a different set of readers. Put documents with fewer readers in a
+Resource of their own.
+
+`GET /v1/resources` lists your keys, `GET /v1/resources/{key}` reads one, and
+`DELETE /v1/resources/{key}` deletes one: `204`, or `409 RESOURCE_NOT_EMPTY` while a document
+not yet deleted is in it. A repeated delete whose first `204` you missed is
+`404 RESOURCE_NOT_FOUND`: treat it as deleted.
+
+### 5.2 Declare: `POST /v1/batches`
+
+Needs `submit`. You list the versions you want to submit, with each file's SHA-256 and size
+but not its bytes; the platform checks its rules and answers which files to upload.
+
+```sh
+curl -X POST https://kp.example/v1/batches \
+  -H "Authorization: Bearer $KP_TOKEN" \
+  -H "Idempotency-Key: 7c9e4b1a-…" \
+  -H "Content-Type: application/json" \
+  --data @declare.json
+```
+
+`declare.json`, with every field an item can have:
+
+<!-- request body -->
+```json
+{
+  "items": [
+    {
+      "document_id": "hr:leave-policy",
+      "source_version": "3",
+      "title": "Leave policy",
+      "source_url": "https://km.example/hr/leave-policy",
+      "resources": ["hr-all"],
+      "uploaded_by": "sso:user-1",
+      "metadata": { "km_folder": "HR/Policies" },
+      "files": [
+        { "path": "policy.pdf", "role": "main", "sha256": "9f2c…", "size": 18342, "media_type": "application/pdf" },
+        { "path": "assets/flow.png", "role": "attachment", "sha256": "1ab0…", "size": 220114, "media_type": "image/png" }
+      ]
+    }
+  ]
+}
+```
+
+The types are in the OpenAPI document (`DeclaredItem`, `DeclaredFile`). What each field means:
+
+- **`document_id`**: your id of the document, used again to resend, read and delete it.
+  1 to 256 characters of `A–Z a–z 0–9 - _ . ~ :`, case-sensitive, no `/`.
+- **`source_version`**: a string holding an integer of up to 18 digits, or an RFC 3339 time
+  with a zone, such as `"3"`. One document keeps to one of the two kinds. As a JSON number it
+  makes the whole call `400`. A version below the latest recorded one is rejected
+  (`STALE_SOURCE_VERSION`); the same version with different files is rejected
+  (`VERSION_CONFLICT`) unless that version was a rejected one (§6, Errors of a version). A
+  higher version with the same files is not processed again: the item is `unchanged` or
+  `queued`, and the platform records the higher number. A Source ordered by arrival leaves
+  it out.
+- **`resources`**: one registered key, in an array. Required for a new document unless your
+  Source has a default Resource; an existing document keeps its Resource, so leave it out
+  then. Another key for an existing document is `BINDING_CONFLICT`: moving a document is not
+  possible yet.
+- **`title`** (up to 1024 characters) and **`source_url`** (up to 2048 characters, not
+  checked as a URL): catalog fields; a value sent replaces the stored one.
+- **`metadata`**: your own annotations, any JSON object. Sent, it replaces the whole stored
+  object; `null` or left out keeps it; `{}` clears it. Everyone who may read the document can
+  read it, so put only what its readers may see. The size and number rules are in §11.
+  Numbers come back as the platform stored them: integers as sent; decimals as the nearest
+  double (`1E2` comes back as `100.0`), and a decimal of `1e16` or more written out in full
+  without a fraction (`1e22` comes back as `10000000000000000000000`). Key order is not kept;
+  of a repeated key the last wins.
+- **`uploaded_by`**: who submitted it, as you say; recorded only, never used to authorize.
+- **`files`**: every file of this version, `main` and attachments together, at most 1,000.
+  All five fields of a file are required:
+  - `path`: the file's relative path in the document, up to 1024 characters, unique, not
+    starting with `/`, with no empty segment and no `..`. Spaces and non-ASCII characters
+    are allowed. It becomes the last part of the upload URL.
+  - `role`: exactly one `main`; the rest `attachment`.
+  - `sha256`: 64 hexadecimal characters. The platform uses it to tell whether the file
+    changed, and checks the uploaded bytes against it.
+  - `size`: bytes. A file over the limit is rejected at once; the upload's `Content-Length`
+    must equal it.
+  - `media_type`: the file's real type, up to 255 characters. The `main` file's type must be
+    one the platform processes: in the pilot only `application/pdf`. Attachments may be any
+    type, but the platform looks at the bytes of six it recognises (PDF, PNG, JPEG, GIF, WebP,
+    TIFF), and those must be declared exactly: a JPEG is `image/jpeg`, and `image/jpg` fails
+    its upload.
+
+The answer is `201`:
+
+<!-- capture: declare -->
+```json
+{
+  "batch_id": "bat_01K…",
+  "state": "open",
+  "expires_at": "2026-10-22T09:00:00Z",
+  "items": [
+    { "index": 0, "document_id": "hr:leave-policy", "document_uid": "doc_7f3…", "status": "declared",
+      "uploads": [ { "path": "assets/flow.png", "method": "PUT", "url": "https://kp.example/v1/batches/bat_01K…/items/0/files/assets/flow.png" } ],
+      "carried_over": ["policy.pdf"] }
+  ]
+}
+```
+
+This example is a resend where only the attachment changed: `uploads[]` lists only the files
+that differ from the latest version, and `carried_over` the ones you need not send again.
+Items come back in the order you sent them, `index` counting from 0. Each item's `status`:
+
+| `status` | Meaning | Next |
+|---|---|---|
+| `declared` | Waiting for its files and finalize | Upload each file in `uploads[]`, then finalize. `uploads[]` may be empty (you only removed an attachment): upload nothing, but still finalize. |
+| `unchanged` | Same files as the latest version. `title`, `source_url` and `metadata` are updated, and a higher `source_version` is recorded. Nothing is processed again. It carries the `request_id` of that version's latest request when there is one. | Nothing to upload or finalize. It does not mean that version succeeded: if it was rejected, the same files are still `unchanged`. Follow its `request_id`, or the document's status (§7). |
+| `queued` | The same files are being processed by an earlier request, or a platform-side failure is being retried; carries `request_id` | Nothing to upload or finalize; follow `request_id`. |
+| `rejected` | Refused, with `error` (§10) | Fix it and declare again. |
+
+You need neither upload nor finalize when no item is `declared` (the answer's `state` is
+then already `finalized`), or when every item is rejected: that is
+`422 ALL_ITEMS_REJECTED`, no batch is created, and the body's `items` gives each item's
+`error` (§10).
+
+**Idempotency.** Send an `Idempotency-Key` (up to 255 characters, such as a UUID) and repeat
+the same key and body when a declaration times out: within 24 hours you get the first answer
+back, and while the first call is still running the repeat waits for it. The same key with a
+different body is `422 IDEMPOTENCY_KEY_REUSED`. `429` and `503` are not stored under the
+key, so retry them with the same key; `422 ALL_ITEMS_REJECTED` is stored. A new declaration,
+even with the same body, after you fixed something, takes a new key.
+
+### 5.3 Upload: `PUT /v1/batches/{batch_id}/items/{index}/files/{path}`
+
+Needs `submit`. One `PUT` per entry of `uploads[]`, in parallel if you like, to the entry's
+`url` exactly as given: it is already URL-encoded. Do not build it yourself.
+
+```sh
+curl -X PUT "https://kp.example/v1/batches/bat_01K…/items/0/files/assets/flow.png" \
+  -H "Authorization: Bearer $KP_TOKEN" \
+  -H "Content-Type: image/png" \
+  --data-binary @assets/flow.png
+```
+
+- The body is the file's raw bytes, the whole file in one request: no multipart form, no
+  chunked transfer encoding, no resume.
+- `Content-Length` is required and must equal the declared `size`; without it the answer is
+  `411 LENGTH_REQUIRED`. curl and httpx send it for you.
+- `Content-Type` is optional and ignored: the platform checks the bytes. Send the declared
+  `media_type` anyway; curl's `--data-binary` otherwise sends
+  `application/x-www-form-urlencoded`.
+- The `url` should have the base URL's origin. If it does not, do not send your credential
+  to it: treat it as an error.
+- Uploads belong to their batch: a file sent in another batch does not count.
+
+`204` with no body means the file is stored. A repeated `PUT` of the same file is `204`
+again and changes nothing. A file that does not match its declaration is not kept:
+
+| Answer | Cause | Next |
+|---|---|---|
+| `400 SIZE_MISMATCH` | `Content-Length` or the bytes received differ from `size` | Check the file; if it really changed, declare again. |
+| `422 DIGEST_MISMATCH` | The SHA-256 differs from `sha256` | Same. |
+| `422 MEDIA_TYPE_MISMATCH` | The bytes are one of the six recognised types and not the declared one | Fix the declaration or the file, and declare again. |
+| `404` | The path is not in `uploads[]` (a `carried_over` file included), or no such batch or item | That file needs no upload. |
+| `409 BATCH_FINALIZED`, `409 BATCH_EXPIRED` | The batch is finalized, or 24 hours passed | Declare again. |
+| `503 UNAVAILABLE`, a broken connection | Storage or database did not answer, or the connection dropped | Send the whole `PUT` again. The file may or may not be stored; sending it again is safe either way. |
+
+A mismatch leaves the batch open: upload the right bytes, or let it expire and declare again.
+
+### 5.4 Finalize: `POST /v1/batches/{batch_id}/finalize`
+
+Needs `submit`, no body. Call it once every upload has answered `204`. It accepts the whole
+batch in one transaction and answers `202`: once you have the `202`, nothing is lost or
+accepted twice.
+
+```sh
+curl -X POST https://kp.example/v1/batches/bat_01K…/finalize \
+  -H "Authorization: Bearer $KP_TOKEN"
+```
+
+The answer is the batch, the same shape as `GET /v1/batches/{batch_id}` (`BatchView`); this
+example leaves out `created_at`, `expires_at`, `finalized_at`, `counts` and
+`next_page_token`:
+
+<!-- capture: finalize; omitted: created_at, expires_at, finalized_at, counts, next_page_token -->
+```json
+{
+  "batch_id": "bat_01K…", "state": "finalized",
+  "items": [
+    { "index": 0, "document_id": "hr:leave-policy", "document_uid": "doc_7f3…",
+      "status": "queued", "request_id": "req_01K…", "source_revision_id": "srv_01K…" }
+  ]
+}
+```
+
+Each item has one of three outcomes:
+
+| Outcome | `status` | Next |
+|---|---|---|
+| Accepted | The state of its request: usually `queued`; `processing` or later when another batch's request for the same files is already running, which the item then follows. Carries `request_id` and `source_revision_id`. | Keep `request_id` and follow it (§6). |
+| Already the latest | `unchanged`, with `source_revision_id` and, when there is one, that version's latest `request_id`. For example another batch sent the same files first. | Nothing. Follow `request_id` if you want that version's outcome. |
+| Rejected | `rejected`, with `error` | See §10. |
+
+**The rule for "accepted":** `status` is neither `unchanged` nor `rejected`. Do not test for a
+`request_id`: an `unchanged` item may have one too.
+
+When every item is rejected (for example the only item's file was never uploaded), finalize
+answers `422 ALL_ITEMS_REJECTED` with each item's `error`; the batch is closed, so fix and
+declare again. Finalize may be repeated: a repeat answers the batch as it is now, with the
+same items and requests, each accepted item showing its request's current state. That is
+also the answer when your first `202` was lost. A `503` leaves the batch open and unchanged:
+retry after `Retry-After`. A batch not finalized within 24 hours of its declaration expires
+(`409 BATCH_EXPIRED`).
+
+## 6. Following a request
+
+`GET /v1/requests/{request_id}` needs `submit`. Poll it until `state` is final.
+
+```sh
+curl https://kp.example/v1/requests/req_01J… -H "Authorization: Bearer $KP_TOKEN"
+```
+
+An example: version 2 has its Canonical content; one projection serves it and the other
+reported a failure. The fields are `RequestView` in the OpenAPI document.
+
+<!-- capture: request-row-failed -->
+```json
+{
+  "request_id": "req_01J…", "kind": "process", "state": "processing", "phase": "projections",
+  "document_id": "hr:leave-policy", "document_uid": "doc_7f3…",
+  "source_revision_id": "srv_01J…", "source_version": "2",
+  "initiator": "source", "retry_of": null, "retried_by": null, "batch_id": "bat_01J…",
+  "created_at": "2026-10-15T09:10:00Z", "updated_at": "2026-10-15T09:13:00Z", "terminal_at": null,
+  "error": null,
+  "projections": [
+    { "projection": "retrieval", "state": "served", "error": null, "taken_at": null, "details": null },
+    { "projection": "llm-wiki", "state": "failed",
+      "error": { "domain": "llm-wiki", "reason": "SYNTHESIS_FAILED",
+                 "message": "Processing failed for a platform reason; the platform owner is alerted.",
+                 "retryable": true, "metadata": { "cause": "platform" },
+                 "occurred_at": "2026-10-15T09:14:00Z" },
+      "taken_at": "2026-10-15T09:12:00Z",
+      "details": null }
+  ],
+  "trace_id": "4bf92f3577b34da6a3ce929d0e0e4736",
+  "details": { "attempt_id": "run-a", "seq": 2, "stage": "finalize", "progress": null }
+}
+```
+
+### 6.1 States
+
+`succeeded`, `failed` and `cancelled` are final: once shown, they never change.
+
+| `state` | `phase` | Meaning | Next |
+|---|---|---|---|
+| `queued` | `null` | Accepted, not started. The usual answer right after the `202`. | Keep polling. |
+| `processing` | `canonical` | Making the Canonical content. | Keep polling. |
+| `processing` | `projections` | The Canonical content exists and can be read; the platform waits for your projections to serve this version. This phase has no time limit. | If you need only the Canonical content, stop here. Otherwise keep polling. |
+| `succeeded` | `null` | Canonical content made, and every projection serves this version (or a later one) or chose not to take the document. | Done. If a row is `skipped` with an error whose `metadata.cause` is `source`, the fix is yours (§6.3). |
+| `failed` | `null` | Either no Canonical content was made, or it was, but a projection kept failing or never answered and the platform stopped handing it this version (`PROJECTION_RETRIES_EXHAUSTED`). The reason is in `error`. | See §6.2. |
+| `cancelled` | `null` | The document was deleted before this request ended. No `error`. | Nothing. Declaring again creates a new document; do it only if you still want one. |
+
+A request of a deletion (`kind: delete`) is §8.
+
+`initiator` is `source` for your submissions, `operator` when the platform's scan re-runs
+content without an outcome, and `platform` when the platform redoes a version because its
+processing method changed. `retried_by` names the next request for the same version (your
+resend or the platform's re-run), and `retry_of` the failed one a platform retry replaced.
+`terminal_at` is when the request became final. `details` is for the platform's own
+debugging: never decide anything on it.
+
+### 6.2 What a `failed` request means, and who acts
+
+A `failed` request that made no Canonical content changes nothing: the document keeps its
+earlier content, and the projections keep serving what they served. Take the **first** row
+that matches `error`:
+
+| `error` | Meaning | Next |
+|---|---|---|
+| `reason` is `DOCUMENT_DELETED` | The document was deleted before processing began (only requests that ended this way before a platform upgrade). | Nothing. |
+| `metadata.cause` is `source` | This version cannot be processed as sent, for example a PDF that needs a password. | Read `reason` and `message`, fix the file and declare again; the rejected version's `source_version` may be reused. |
+| `reason` is `VERSION_WITHDRAWN` | The platform withdrew the method version that processed it. | Nothing, and no resend. Within 5 minutes the platform re-runs it in a new request: follow `retried_by`, or the document status's `latest.request_id`. |
+| `reason` is `NO_CANONICAL_REVISION` | Processing reported success but made no Canonical content. | Nothing, and no resend: the platform re-runs it. |
+| `reason` is `PROJECTION_RETRIES_EXHAUSTED` | The Canonical content was made and is the document's current content, but a projection failed or stayed silent until the platform stopped; that row's `error` says why. | If that row's `metadata.cause` is `source`, send new content. Otherwise nothing: its team is alerted, and the document's status shows when it serves the document; this request stays `failed`. |
+| Anything else | A platform-side failure; the platform owner is alerted. `message` is a fixed English sentence. | Nothing: the platform re-runs it. With `retryable: true` it retries at intervals growing from 10 minutes to an hour; with `false` it re-runs once after it adopts a new method version. To retry sooner, declare the same files again: a retryable failure gives a `queued` item with a new `request_id`; a non-retryable one is `unchanged`. Quote `error.support_ref` if you report it. |
+
+**The rule:** an error whose `metadata.cause` is `source` is yours to fix (except
+`DOCUMENT_DELETED`); any other error is the platform's or a projection team's, and you need
+do nothing. A projection row's `error` follows the same rule.
+
+The fields of `error`: `domain` (which component reported it), `reason` (a code; processing
+adds new ones over time, so do not keep a closed list), `message`, `retryable` (whether the
+same method may succeed on a retry), `metadata.cause` (`source` or not; other keys are the
+platform's), and, when present, `support_ref` and `occurred_at`.
+
+### 6.3 Projection rows
+
+Once the Canonical content exists, `projections` has a row for each of your projections. It
+is empty before that, and on a request that made no Canonical content.
+
+| Row `state` | Meaning | Final for that projection |
+|---|---|---|
+| `served` | It serves this version, or a later one. | Yes |
+| `skipped` | It chose not to take this document; `error` says why. | Yes |
+| `failed` | It reported a failure. The platform hands it the document again; a team acts unless `metadata.cause` is `source`. After the projection's configured number of attempts (8 by default) all fail or go unanswered, the platform stops: the row's `retryable` turns `false`, and if the last attempt went unanswered the `error` is the platform's `PROGRESS_STALLED`. | Only once the platform stopped |
+| `waiting` | It has no answer yet. A projection that took the document and did not answer within its own time limit shows `PROGRESS_STALLED` until it reports. | No |
+
+The request becomes `succeeded` when every row is final (all `skipped` included), `failed`
+when one of them is a stopped `failed`, and `succeeded` right after the Canonical content if
+your Source has no projections. The platform checks this when a projection reports and
+every 5 minutes, so the request turns final at the latest at the next check after its last
+row does. After that the rows do not change; later changes show in the document's status.
+
+`taken_at` is when the projection last took this version (or a later one), for display only;
+it is `null` on a `served` row and whenever the platform has no such record. It does not
+prove the projection is working: one that broke after taking the document looks the same
+until its time limit passes and the row shows `PROGRESS_STALLED`. `details` is the
+projection's last reported stage, for display only. The same request a moment earlier,
+while `llm-wiki` had taken the document and not yet reported:
+
+<!-- capture: request-row-taken -->
+```json
+{
+  "request_id": "req_01J…", "kind": "process", "state": "processing", "phase": "projections",
+  "document_id": "hr:leave-policy", "document_uid": "doc_7f3…",
+  "source_revision_id": "srv_01J…", "source_version": "2",
+  "initiator": "source", "retry_of": null, "retried_by": null, "batch_id": "bat_01J…",
+  "created_at": "2026-10-15T09:10:00Z", "updated_at": "2026-10-15T09:13:00Z", "terminal_at": null,
+  "error": null,
+  "projections": [
+    { "projection": "retrieval", "state": "served", "error": null, "taken_at": null, "details": null },
+    { "projection": "llm-wiki", "state": "waiting", "error": null,
+      "taken_at": "2026-10-15T09:12:00Z", "details": null }
+  ],
+  "trace_id": "4bf92f3577b34da6a3ce929d0e0e4736",
+  "details": { "attempt_id": "run-a", "seq": 2, "stage": "finalize", "progress": null }
+}
+```
+
+### 6.4 Polling
+
+- **Interval:** nothing is required. Start at a few seconds and grow to about 30 seconds.
+  This is advice, not a measured value. Polling uses no quota.
+- **How long:** no processing time is promised. It grows with the amount of text in the
+  document, not with its size in bytes, and work waits in a queue before it starts. A long
+  text document can take hours, so give polling a total limit of hours, not minutes (10
+  hours for the largest text documents).
+- **Stalls:** a request that has started and stops reporting for too long shows
+  `error.reason` `PROGRESS_STALLED` (`metadata.cause` `platform`) while staying `queued` or
+  `processing`. The platform owner is alerted and you do nothing; the next report clears it.
+  A `queued` or `phase: canonical` request without that error is still progressing normally.
+  The `projections` phase has no time limit.
+- **Retention:** a request answers `404` 30 days after it became final. A request still
+  waiting for projections never expires.
+
+## 7. Documents
+
+Two routes read a document by `document_id`. Both need `submit` or `read`.
+
+**The record**, `GET /v1/documents/{document_id}`: what you submitted, as it is now, and one
+word for its readiness.
+
+```sh
+curl https://kp.example/v1/documents/hr:leave-policy -H "Authorization: Bearer $KP_TOKEN"
+```
+
+<!-- capture: record -->
+```json
+{
+  "document_id": "hr:leave-policy", "document_uid": "doc_7f3…", "resource_id": "hr-all",
+  "title": "Leave policy", "source_url": "https://km.example/hr/leave-policy",
+  "metadata": { "km_folder": "HR/Policies" },
+  "readiness": "ready_stale"
+}
+```
+
+**The status**, `GET /v1/documents/{document_id}/status`: what can be used now (`canonical`,
+`serving`), how far the latest submission got (`latest`), and the deletion (`deletion`).
+
+```sh
+curl https://kp.example/v1/documents/hr:leave-policy/status -H "Authorization: Bearer $KP_TOKEN"
+```
+
+<!-- capture: status -->
+```json
+{
+  "document_id": "hr:leave-policy", "document_uid": "doc_7f3…",
+  "readiness": "ready_stale", "since": "2026-10-15T09:31:00Z",
+  "canonical": { "state": "stale", "source_version": "2", "canonical_revision_id": "crv_…" },
+  "serving": [
+    { "projection": "retrieval", "state": "stale", "source_version": "2" },
+    { "projection": "llm-wiki", "state": "stale", "source_version": "2" }
+  ],
+  "latest": { "source_version": "3", "request_id": "req_01K…", "state": "failed", "phase": null,
+              "error": { "domain": "kp-canonicalization", "reason": "PASSWORD_REQUIRED",
+                         "message": "PDF needs a password",
+                         "metadata": { "cause": "source", "category": "source" },
+                         "retryable": false, "occurred_at": "2026-10-15T09:31:00Z",
+                         "support_ref": "temporal:req_01K…/…" } },
+  "deletion": null,
+  "details": null
+}
+```
+
+Both examples are after version 3 was rejected: the latest version is 3, but the Canonical
+content and both projections still hold version 2, so `canonical` and `serving` are `stale`
+and `readiness` is `ready_stale`; `latest` is version 3's request, with its error.
+
+- `canonical.state`: `not_ready` (no content yet), `ready` (content of the latest version)
+  or `stale` (of an older one). `canonical_revision_id` is the version you would read now
+  (§9).
+- `serving`: one row per projection: `not_ready`, `ready` or `stale`, with the
+  `source_version` it serves.
+- `latest`: the latest accepted version and its newest request (`state`, `phase`, `error`,
+  as the request shows them; platform redos are not counted). It is not the current
+  Canonical content.
+- `since`: when `readiness` last changed.
+- `details`: for the platform; never decide on it.
+
+`readiness`:
+
+| `readiness` | Meaning |
+|---|---|
+| `not_ready` | No Canonical content yet. |
+| `canonical_ready` | Canonical content exists, and none of your projections serves any version of the document yet; or your Source has no projections. |
+| `partially_ready` | Some projections serve it, some do not yet. |
+| `ready_stale` | Every projection serves it, at least one an older version. |
+| `ready` | Every projection serves the latest version. |
+| `deleting` | The deletion is recorded; a projection may still find it (§8). |
+| `deleted` | The deletion is complete: no projection can find it. |
+
+A projection added to your Source counts at once: your `ready` documents become
+`partially_ready` until it serves them. While a projection writes a new version it still
+serves the old one, so the document is `ready_stale`, never back to `not_ready`. The value
+`withdrawn` is defined and does not occur in the pilot.
+
+**Where to look when something is wrong.** The status has no error of its own; errors are
+on requests.
+
+| To learn | Look at |
+|---|---|
+| Whether the latest submission finished, and why it failed | The status's `latest`; the full request by its `request_id` |
+| Which projection has a problem | That request's `projections` rows |
+| Which of many documents need you | `GET /v1/documents?needs_source_action=true` |
+| Whether a deletion finished | The deletion's request, or the status's `deletion` (§8) |
+
+**The list**, `GET /v1/documents`, needs `submit`. Filters: `resource_id` (a key),
+`readiness` (one value or several separated by commas), `projection` (documents it serves),
+`needs_source_action` (`true` or `false`); paging with `page_size` (at most 1000) and
+`page_token`. Entries are ordered by `document_id`. The filters apply after a page is read,
+so a page may hold fewer entries than `page_size`, even none, with more to follow: read until
+`next_page_token` is empty. Deleted documents still within 30 days are listed too.
+
+<!-- capture: list -->
+```json
+{
+  "documents": [
+    { "document_id": "hr:leave-policy", "document_uid": "doc_7f3…",
+      "readiness": "ready_stale", "since": "2026-10-15T09:31:00Z",
+      "latest": { "source_version": "3", "request_id": "req_01K…", "state": "failed", "phase": null,
+                  "error": { "domain": "kp-canonicalization", "reason": "PASSWORD_REQUIRED",
+                             "message": "PDF needs a password",
+                             "metadata": { "cause": "source", "category": "source" },
+                             "retryable": false, "occurred_at": "2026-10-15T09:31:00Z",
+                             "support_ref": "temporal:req_01K…/…" } },
+      "needs_source_action": true,
+      "metadata": { "km_folder": "HR/Policies" } },
+    { "document_id": "hr:travel-policy", "document_uid": "doc_9a1…",
+      "readiness": "not_ready", "since": "2026-10-15T09:40:00Z",
+      "latest": { "source_version": "1", "request_id": "req_01M…", "state": "queued", "phase": null,
+                  "error": { "domain": "admission.knowledge-platform", "reason": "PROGRESS_STALLED",
+                             "message": "Not finished within the time limit; the platform owner is alerted.",
+                             "retryable": false, "metadata": { "cause": "platform" },
+                             "occurred_at": "2026-10-15T10:11:00Z" } },
+      "needs_source_action": false,
+      "metadata": null }
+  ],
+  "next_page_token": ""
+}
+```
+
+`needs_source_action` is `true` while the `latest` request carries an error with
+`metadata.cause` `source`, its own or a row's: the first document above. The second one
+stalled before processing began, which is the platform's to fix, so it is `false`. The flag
+stays until `latest` becomes another request: you send new content, or the platform re-runs
+the rejected version after it adopts a new method (so it can change without a call of
+yours). An `unchanged` or rejected resend creates no request and leaves it as it is; after a
+deletion it is `false`. Use this flag, not "not `ready`", to decide what to fix: adding a
+projection makes every document `partially_ready`.
+
+**Which document a `document_id` names.** The current one; after you delete it and before
+you submit it again, the one deleted last, while it is visible (§8). A `document_id` your
+Source never used is `404`. A credential with `read` and not `submit` gets `404` also when
+the platform does not allow it to read the document, and cannot read requests
+(`GET /v1/requests/{request_id}` is `403`).
+
+## 8. Deleting a document
+
+`DELETE /v1/documents/{document_id}` needs `submit`.
+
+```sh
+curl -X DELETE https://kp.example/v1/documents/hr:leave-policy -H "Authorization: Bearer $KP_TOKEN"
+```
+
+The answer is `202` with these three fields only; follow the whole deletion request with
+`GET /v1/requests/{request_id}`:
+
+<!-- capture: delete -->
+```json
+{ "request_id": "req_01P…", "kind": "delete", "state": "processing" }
+```
+
+When the call returns, the deletion is recorded and cannot be undone: the document is
+`deleting`, its `title`, `source_url` and `metadata` are cleared, its Canonical content can
+no longer be read, and each of its `process` requests not yet final shows `cancelled`. A
+projection may still find it until each projection has removed it. A repeated call returns
+the same request in its state then. The status now:
+
+<!-- capture: status-deleting -->
+```json
+{
+  "document_id": "hr:leave-policy", "document_uid": "doc_7f3…",
+  "readiness": "deleting", "since": "2026-10-16T08:00:00Z",
+  "canonical": null, "serving": [], "latest": null,
+  "deletion": { "request_id": "req_01P…", "state": "processing", "requested_at": "2026-10-16T08:00:00Z",
+                "held_by": ["retrieval", "llm-wiki"], "purge_at": "2026-11-15T08:00:00Z", "error": null },
+  "details": null
+}
+```
+
+`held_by` lists the projections that may still find the document (`serving` is empty from
+the deletion on). An empty `held_by` does not mean a projection has erased every copy: it
+may mark the data first and erase it from its live storage within 30 days of removing it.
+`purge_at`, 30 days after the deletion, is when the platform erases its own copy.
+
+**When it completes.** The platform judges deletions every minute. Once no projection can
+find the document, the request becomes `succeeded` and the document `deleted`, together:
+
+<!-- capture: status-deleted -->
+```json
+{
+  "document_id": "hr:leave-policy", "document_uid": "doc_7f3…",
+  "readiness": "deleted", "since": "2026-10-16T08:13:00Z",
+  "canonical": null, "serving": [], "latest": null,
+  "deletion": { "request_id": "req_01P…", "state": "succeeded", "requested_at": "2026-10-16T08:00:00Z",
+                "held_by": [], "purge_at": "2026-11-15T08:00:00Z", "error": null },
+  "details": null
+}
+```
+
+Poll the request, or the status's `deletion`, until `succeeded`; treat an unknown `state` as
+not done. A deletion request's rows have only `projection` and `state`: `waiting` (may
+still find it) or `removed`. When every row is `removed` the request may stay `processing`
+until the next judgment.
+
+**`DELETION_STALLED`.** A deletion not complete 10 minutes after it was recorded carries
+`DELETION_STALLED`, on the request and on the status's `deletion.error`. You do nothing: the
+platform owner is alerted, and calling `DELETE` again only returns the same request. The
+error goes when the request becomes `succeeded`. Here both projections have yet to remove the
+document:
+
+<!-- capture: delete-request-stalled -->
+```json
+{
+  "request_id": "req_01P…", "kind": "delete", "state": "processing",
+  "document_id": "hr:leave-policy", "document_uid": "doc_7f3…",
+  "source_revision_id": null, "source_version": null, "phase": null,
+  "initiator": "source", "retry_of": null, "retried_by": null, "batch_id": null,
+  "created_at": "2026-10-16T08:00:00Z", "updated_at": "2026-10-16T08:00:00Z", "terminal_at": null,
+  "error": { "domain": "admission.knowledge-platform", "reason": "DELETION_STALLED",
+             "message": "Not finished within the time limit; the platform owner is alerted.",
+             "retryable": false, "metadata": { "cause": "platform" },
+             "occurred_at": "2026-10-16T08:10:00Z" },
+  "projections": [
+    { "projection": "retrieval", "state": "waiting" },
+    { "projection": "llm-wiki", "state": "waiting" }
+  ],
+  "trace_id": "0af7651916cd43dd8448eb211c80319c",
+  "details": null
+}
+```
+
+The document's record, status and deletion request answer until 30 days after the deletion
+completed, then `404`. A later submission of the same `document_id` is a new document, and a
+`DELETE` then deletes the new one: if a `DELETE` timed out, retry it before you declare the
+document again.
+
+## 9. Reading Canonical content
+
+A credential with `read` reads the Canonical content of your Source's own documents, and the
+files it lists: page images, pictures and evidence files. The content's format is the
+[Canonical content specification](../design/knowledge-platform-canonical-content-spec.md).
+
+```sh
+# The document's current content (JSON); the answer carries X-Canonical-Revision-Id and X-Document-Uid
+curl https://kp.example/v1/documents/hr:handbook/canonical -H "Authorization: Bearer $KP_TOKEN"
+# A page image the content lists, by the reference the content gives
+curl https://kp.example/v1/documents/hr:handbook/canonical/artifacts/3a12…52bf/pages/382c…41ea4.png \
+  -H "Authorization: Bearer $KP_TOKEN" -o page.png
+```
+
+| Route | Reads |
+|---|---|
+| `GET /v1/documents/{document_id}/canonical` | The current content of the document this `document_id` names |
+| `GET /v1/documents/{document_id}/canonical/artifacts/{reference}` | A file the current content lists |
+| `GET /v1/canonical/{document_uid}` | The current content |
+| `GET /v1/canonical/{document_uid}/artifacts/{reference}` | A file the current content lists |
+| `GET /v1/canonical/{document_uid}/revisions/{canonical_revision_id}` | That exact version's content, current or not |
+| `GET /v1/canonical/{document_uid}/revisions/{canonical_revision_id}/artifacts/{reference}` | A file that exact version lists |
+
+- **Which id.** Use the first two when you hold your `document_id`. A projection's results
+  (a search hit, a wiki page) name only the `document_uid`: open those with the other four.
+  A `canonical_revision_id` comes from the `X-Canonical-Revision-Id` of a current read, or
+  from the status's `canonical`.
+- **Current** is the version in the status's `canonical.canonical_revision_id` when you read
+  it; the version you got is the answer's `X-Canonical-Revision-Id`. Older versions stay
+  readable by the exact-version routes.
+- **When to read.** When the status's `canonical.state` is `ready` or `stale`. Before that a
+  current read is `404 CANONICAL_NOT_READY`; a request that failed without making content
+  leaves none for its version.
+- **Pictures.** A picture's reference is in its block's `image`; its `markdown` is
+  `![alt](reference)`. A reference the current content does not list (a picture of an older
+  version) is `404 ARTIFACT_NOT_FOUND` on a current read; use the exact-version route. A
+  `{reference}` may hold `/` as it is, or as `%2F`.
+- **The answer** is the stored bytes: the content as `application/json`, a file with the
+  `media_type` the content lists. Every answer carries `Content-Length` and
+  `X-Content-SHA256` (check it), and `X-Source-Revision-Created-At`; a current read adds
+  `X-Canonical-Revision-Id`, a read by `document_id` adds `X-Document-Uid`, and a file read
+  adds `X-Content-Type-Options: nosniff`. A body shorter than `Content-Length` was cut: read
+  again. The right length with the wrong SHA-256: treat it as `CONTENT_MISSING`.
+- **From your backend only.** An `<img>` cannot carry the credential. Your backend reads and
+  passes the bytes on, keeping `Content-Type` and `nosniff`; an SVG is served as
+  `application/octet-stream`, so do not change it to an image type.
+- **Authorization.** The platform asks whether your Source may read the document's
+  Resource; in the pilot it always may. So deciding which end users see which document is
+  your backend's job. An application other than the Source uses the Source's credential with
+  `read`; no credential reads across Sources.
+- **Cost.** Every file read loads the whole content object on the platform; there is no batch
+  read.
+
+A document with no current content yet is `404` with a reason other than
+`DOCUMENT_NOT_FOUND`:
+
+<!-- capture: read-not-ready -->
+```json
+{
+  "error": {
+    "code": 404, "status": "NOT_FOUND",
+    "message": "The Document has no Canonical Revision yet.",
+    "details": [ { "@type": "type.googleapis.com/google.rpc.ErrorInfo",
+                   "reason": "CANONICAL_NOT_READY", "domain": "admission.knowledge-platform" } ]
+  },
+  "trace_id": "4bf92f3577b34da6a3ce929d0e0e4736"
+}
+```
+
+## 10. Errors and retries
+
+### 10.1 The error body
+
+A call that fails as a whole answers this body (Google's AIP-193 form); the example is a
+finalize of an expired batch. Decide on `error.details[0].reason`, never on `message` (it
+may be reworded) nor on `error.status` (one HTTP code may carry several). Log `trace_id`.
+
+<!-- capture: batch-expired -->
+```json
+{
+  "error": {
+    "code": 409,
+    "status": "FAILED_PRECONDITION",
+    "message": "The batch expired.",
+    "details": [
+      { "@type": "type.googleapis.com/google.rpc.ErrorInfo",
+        "reason": "BATCH_EXPIRED", "domain": "admission.knowledge-platform" }
+    ]
+  },
+  "trace_id": "4bf92f3577b34da6a3ce929d0e0e4736"
+}
+```
+
+Three answers have another body, with the same `X-Trace-Id` header: a `404` for a path that
+is no route, a `405` for the wrong method, and an unexpected `500`.
+
+### 10.2 Errors of a call
+
+| Answer | Meaning | Next |
+|---|---|---|
+| `401 UNAUTHENTICATED`, `403 PERMISSION_DENIED` | The credential is unknown, or lacks the scope | Fix the credential; do not retry. |
+| `400 INVALID_ARGUMENT`, `400 TOO_MANY_ITEMS` | The body or a parameter is malformed, or a declaration has over 50 items | Fix and send again. |
+| `404 NOT_FOUND` | No such batch, item, path, request or document, another Source's, past retention, or (a `read`-only credential) not allowed | Do not retry. |
+| `404 DOCUMENT_NOT_FOUND`, `404 REVISION_NOT_FOUND`, `404 ARTIFACT_NOT_FOUND` | A content read (§9) names no such document, version or file | Check the ids; do not retry. |
+| `404 CANONICAL_NOT_READY` | No content yet (§9) | Read once the status's `canonical.state` is not `not_ready`. |
+| `410 DOCUMENT_DELETED`, `410 CONTENT_NOT_RETAINED` | A content read of a deleted document, or of a version erased | Do not retry. |
+| `409 BATCH_EXPIRED`, `409 BATCH_FINALIZED` | The batch expired, or an upload after finalize. A repeated finalize is never `BATCH_FINALIZED`. | Declare again. |
+| `409 RESOURCE_NOT_EMPTY` | Deleting a Resource that still holds documents | Delete the documents first. |
+| `411 LENGTH_REQUIRED`, `400 SIZE_MISMATCH` | An upload without `Content-Length`, or of the wrong length | Fix and send again. |
+| `422 DIGEST_MISMATCH`, `422 MEDIA_TYPE_MISMATCH` | An upload's bytes differ from the declaration | Check the file; declare again if it changed. |
+| `422 ALL_ITEMS_REJECTED` | Every item is rejected: at declaration no batch is made, at finalize the batch is closed | Read each `items[].error` (§10.3), fix, declare again. |
+| `422 IDEMPOTENCY_KEY_REUSED` | One `Idempotency-Key` with another body | Use a new key for a new declaration. |
+| `429 RATE_LIMITED` | Your Source's declaration quota is used up (§11) | Wait `Retry-After` seconds and retry; a declaration with the same `Idempotency-Key`. |
+| `503 ADMISSION_PAUSED` | The platform paused new declarations (uploads and finalize go on) | Same. |
+| `503 UNAVAILABLE`, `503 AUTHZ_UNAVAILABLE`, `503 STORAGE_UNAVAILABLE` | A platform dependency did not answer | Same. |
+| `503 CONTENT_MISSING` | Storage lost this content version; the platform is alerted | A retry does not help: delete the document and send it again. |
+| A broken connection, a timeout | The answer was lost | Send the whole `PUT` again; finalize may be repeated; repeat a declaration with the same `Idempotency-Key`. |
+
+The contract sets no number of retries. A finalize whose `202` was lost is safe to repeat:
+you get the same batch and the same requests.
+
+### 10.3 Errors of an item
+
+A declaration and a finalize also give each item its own outcome. A rejected item carries
+`error` with `reason` and `message`; the other items go on. When every item is rejected the
+call is `422 ALL_ITEMS_REJECTED` and the body adds `items`:
+
+<!-- capture: all-rejected -->
+```json
+{
+  "error": { "code": 422, "status": "FAILED_PRECONDITION", "message": "Every item is rejected.",
+             "details": [ { "@type": "type.googleapis.com/google.rpc.ErrorInfo",
+                            "reason": "ALL_ITEMS_REJECTED", "domain": "admission.knowledge-platform" } ] },
+  "trace_id": "060e919ac53a497e8272beccd846e7c1",
+  "items": [ { "index": 0, "document_id": "hr:new", "status": "rejected",
+               "error": { "reason": "RESOURCE_NOT_FOUND", "message": "The Source registered no Resource with this key." } } ]
+}
+```
+
+| `reason` | When | Meaning | Next |
+|---|---|---|---|
+| `INVALID_ARGUMENT` | Both | A field breaks a rule; `error.metadata` names it (below) | Fix that field and declare again. |
+| `TOO_MANY_FILES` | Declare | Over 1,000 files | Fewer files. |
+| `FILE_LIST_TOO_LARGE` | Declare | The file list is over its size limit (§11) | Shorter paths or fewer files. |
+| `FILE_TOO_LARGE` | Declare | A file is over the size limit | That file cannot be sent. |
+| `UNSUPPORTED_FORMAT` | Both | The `main` file's type is not processed (pilot: `application/pdf` only) | Another format. |
+| `SOURCE_VERSION_REQUIRED` | Declare | Your Source orders by version and the item has none | Add `source_version`. |
+| `RESOURCE_REQUIRED` | Declare | A new document without `resources`, and no default Resource | Add `resources`. |
+| `RESOURCE_NOT_FOUND` | Both | The key is not registered, or was deleted after the declaration | Register it (§5.1), declare again. |
+| `BINDING_CONFLICT` | Declare | An existing document names another Resource | Leave `resources` out, or give its key. |
+| `STALE_SOURCE_VERSION` | Both | Lower than the latest recorded version | That version is out of date; nothing to send. |
+| `VERSION_CONFLICT` | Both | The same version with other files, and that version was not rejected | A higher `source_version` if the content changed. |
+| `FILES_MISSING` | Finalize | A file in `uploads[]` was not uploaded | Declare, upload and finalize again. |
+| `STALE_DECLARATION` | Finalize | Another batch created the same `document_id` first | Declare again. |
+| `DOCUMENT_DELETED` | Finalize | The document was deleted after the declaration | Nothing; declare again only if you still want it. |
+
+An item refused as `INVALID_ARGUMENT` adds `metadata.field` and `metadata.rule`. Neither
+`field` nor `message` repeats a value you sent. For example, the second file's `sha256` cut
+short:
+
+<!-- capture: invalid-item -->
+```json
+{
+  "error": { "code": 422, "status": "FAILED_PRECONDITION", "message": "Every item is rejected.",
+             "details": [ { "@type": "type.googleapis.com/google.rpc.ErrorInfo",
+                            "reason": "ALL_ITEMS_REJECTED", "domain": "admission.knowledge-platform" } ] },
+  "trace_id": "060e919ac53a497e8272beccd846e7c1",
+  "items": [ { "index": 0, "document_id": "hr:leave-form", "status": "rejected",
+               "error": { "reason": "INVALID_ARGUMENT", "message": "files.1.sha256 is not 64 hexadecimal characters.",
+                          "metadata": { "field": "files.1.sha256", "rule": "FILE_SHA256_FORMAT" } } } ]
+}
+```
+
+- `field` is the path in the item: names joined by `.`, array positions as numbers from 0
+  (`files.1.path`, `resources.0`), and a `metadata` key only at its top level
+  (`metadata.km_folder`; everything after `metadata.` is the key). A rule on a whole field
+  (the number of `main` files, `metadata`'s depth or size) names just the field (`files`,
+  `metadata`). Prefixed with `body.items.<index>.`, it is how a whole-call `400` names a
+  field.
+- `rule` is a code; new codes may appear, so show `message` for one you do not know.
+- An item that breaks several rules gets the first one only, the same one on every resend.
+- A string in the item holding U+0000 or a lone surrogate is `INVALID_ARGUMENT`; such an
+  item's `document_id` comes back as an empty string, so match items by `index`.
+
+## 11. Limits
+
+Values marked *provisional* may change before the pilot release.
+
+| Item | Limit |
+|---|---|
+| Items per declaration | 50 (provisional) |
+| Declaration quota per Source | A token bucket of 50 declared items, refilled at 50 a minute (provisional). Items `unchanged` after a rejected or non-retryable failure do not count; polling never counts. |
+| Files per item | 1,000, `main` and attachments together (provisional) |
+| File list per item | 1,000,000 bytes (provisional), measured as the `files` array written as JSON with the five fields per file, `, ` and `: ` separators and non-ASCII characters as `\uXXXX`. Roughly: 1,000 files of up to 8-digit sizes leave about 840 ASCII characters (or about 140 CJK characters) of `path` per file. |
+| File size | 50 MB by default; your Source's value comes from the platform team |
+| Upload | One `PUT` per file, the whole file; no parts, no resume |
+| Batch lifetime | 24 hours from the declaration |
+| `Idempotency-Key` | Up to 255 characters; kept 24 hours |
+| `document_id` | 1 to 256 characters of `A–Z a–z 0–9 - _ . ~ :`, case-sensitive |
+| Resource key | 1 to 200 characters, case-sensitive |
+| `title`, `source_url` | 1024 and 2048 characters (Unicode code points) |
+| `metadata` | At most 50 top-level keys, each 1 to 64 characters of `A–Z a–z 0–9 _ . -` (nested keys may be any string); at most 8 levels of arrays and objects, `metadata` itself the first; 8192 bytes as stored UTF-8 JSON. Integers (no point, no exponent) within −2⁶³ to 2⁶³−1; send a longer number as a string. A decimal or exponent number is a double and must be finite. Some JSON libraries write a large double as an integer (JavaScript writes `1e19` as `10000000000000000000`): send such a number as a string. |
+| Main file formats | `application/pdf` in the pilot |
+
+## 12. Stability
+
+Four routes are **additive-only** from 2026-12-09: new routes and new optional fields may
+come; nothing in them is renamed, removed or given another meaning, and no new required
+field is added. Every other `/v1/` route may still change before the pilot release, and is
+additive-only from it on. Either way, ignore fields you do not know.
+
+| Route | Stability |
+|---|---|
+| `PUT /v1/resources/{key}` | Additive-only |
+| `POST /v1/batches` | Additive-only |
+| `PUT /v1/batches/{batch_id}/items/{index}/files/{path}` | Additive-only |
+| `POST /v1/batches/{batch_id}/finalize` | Additive-only |
+| `GET /v1/resources`, `GET /v1/resources/{key}`, `DELETE /v1/resources/{key}` | May change before the pilot release |
+| `GET /v1/batches/{batch_id}` | May change before the pilot release |
+| `GET /v1/requests/{request_id}` | May change before the pilot release |
+| `GET /v1/documents`, `GET /v1/documents/{document_id}`, `GET /v1/documents/{document_id}/status`, `DELETE /v1/documents/{document_id}` | May change before the pilot release |
+| The six Canonical content reads (§9) | May change before the pilot release |
+
+[`openapi-v1.json`](openapi-v1.json) is generated from the platform's code and a test fails
+when the two differ, so it describes the routes as they are served.
+
+## 13. Reporting a problem
+
+Send the platform team:
+
+- your `source_id`;
+- the `X-Trace-Id` of the failing call (also the error body's `trace_id`);
+- the `request_id`, and `error.reason` and `error.support_ref` when the request has them.
+
+Never log or send the credential itself.
