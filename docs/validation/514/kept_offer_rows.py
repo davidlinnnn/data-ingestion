@@ -712,7 +712,8 @@ async def s13(w: World) -> None:
     await w.report(t1, "done")
     await w.step("kept v1 done")
     at(14)
-    w.expect("re-ask after done", await w.confirm(t1), "done")
+    # its offer has ended, so it is an earlier token like any other: discard, as §7.4 has it
+    w.expect("re-ask after done", await w.confirm(t1), "discard")
     await w.step("same token asks after its done")
     await newer_done(w, minutes=15)
 

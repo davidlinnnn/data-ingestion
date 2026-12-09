@@ -930,11 +930,11 @@ def _answer(
     if r is None or t.generation != current["generation"]:
         return "discard"
     if t.seq < r["seq"]:  # #514 (#478's rule 5): only the kept offer's token may still write
-        if (r["acknowledged_generation"], r["acknowledged_seq"]) == (current["generation"], t.seq):
-            return "done"
         live = r["offer_state"] == "offered" or (r["offer_state"] and _mine(r, t, now))
         if not (r["hold_end"] is not None and r["offer_no"] == t.offer and live):
-            return "discard"
+            return "discard"  # any other earlier token, acknowledged or not, as before (§7.4)
+        if (r["acknowledged_generation"], r["acknowledged_seq"]) == (current["generation"], t.seq):
+            return "done"
         if _target(documents[r["document_uid"]], r["projection"], r["resource_id"]) is None:
             return "discard"
         if _window_open(r, now) and not _mine(r, t, now):
