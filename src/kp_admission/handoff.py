@@ -95,6 +95,17 @@ SILENT_STOP = {
 # registered value: raise_document has no Pipeline. KEEP = False restores today's behaviour.
 KEEP = True
 KEEP_HOLD = timedelta(seconds=1800)
+# #514 display question, not ruled: which rows a kept offer's silent end shows PROGRESS_STALLED on.
+# "all": every waiting row, as today's _row; "by-offer": the rows its own revision reaches (the
+# older request's); "none": no row.
+KEPT_STALL = "all"
+# #514 display questions, not ruled: the older request's row while its offer is kept. KEPT_DETAILS
+# "none": a kept offer's working stores no details (#478's rule 4); "older": it stores them and a
+# row shows details only when the offer's own revision reaches it (the older request's rows).
+# KEPT_SKIP "target": a skip shows only while it is of the record's target (today's _row);
+# "own": also on the rows its own revision reaches.
+KEPT_DETAILS = "none"
+KEPT_SKIP = "target"
 # Stopped by silence, stored or not: the stopping offer is open past its due time (§7.4, #507).
 STOP_DUE = (
     "{r}offer_state IS NOT NULL AND {r}offer_due <= %(now)s AND {r}stopping_offer IS NOT NULL"
@@ -235,7 +246,10 @@ def _end_offer(r: Record, how: str, at: datetime | None = None) -> None:
         r["offer_state"] = r["stopping_offer"] = r["hold_end"] = None
         if how != "superseded":
             r["last_end"], r["last_end_at"] = how, at
-            r["last_end_canonical_revision_id"] = r["target_canonical_revision_id"]
+            # #514: the offer's own revision, not the record's target: a kept offer's end is the
+            # older revision's (a record from before 0005 has no offered revision: its target)
+            offered = r["offered_canonical_revision_id"] or r["target_canonical_revision_id"]
+            r["last_end_canonical_revision_id"] = offered
 
 
 def _expire(r: Record, now: datetime) -> bool:
@@ -249,7 +263,8 @@ def _expire(r: Record, now: datetime) -> bool:
     if r["offer_no"] == r["stopping_offer"]:  # before _end_offer, which clears the mark
         _stop(r, r["offer_due"], SILENT_STOP)
     _end_offer(r, "expired", r["offer_due"])
-    r["stalled_at"] = r["offer_due"]
+    if not (kept and KEPT_STALL == "none"):
+        r["stalled_at"] = r["offer_due"]
     if kept:
         r["next_offer_at"] = r["offer_due"]
     else:
@@ -329,6 +344,7 @@ def _raise(r: Record, target: str | None, kind: str, projection: Record, mark: s
     else:  # #514: the unconfirmed offer lives on, until its hold end at the latest
         r["hold_end"] = keep
         r["offer_due"] = min(r["offer_due"], keep)
+        r["stopping_offer"] = None  # the old seq's count can stop nothing once the seq moved
     r["profile_mark"], r["redo_mark"] = mark, projection["redo_number"]
     if target is None:
         r["redo_seq"] = None
@@ -812,10 +828,12 @@ async def working(
             ):
                 r["offer_due"] = now + _wait(pipeline, t.action == "remove")
                 _next_offer(r, r["offer_due"], r["failures"] + 1)
-                if r["hold_end"] is not None:  # #514: kept: not past the hold end, no details
+                if r["hold_end"] is not None and KEPT_DETAILS == "none":  # #514: no details
                     r["offer_due"] = min(r["offer_due"], r["hold_end"])
                     r["stalled_at"] = None
                 else:
+                    if r["hold_end"] is not None:  # #514: not past the hold end
+                        r["offer_due"] = min(r["offer_due"], r["hold_end"])
                     progress = item.progress.model_dump() if item.progress else None
                     r.update(stage=item.stage, progress=progress, stalled_at=None)
                 results.append(Result(result="taken"))
@@ -1236,16 +1254,17 @@ def _row(projection: str, r: Record | None, sequences: dict[str, int], at_least:
     if reaches(r["served_canonical_revision_id"]):
         return RowFacts(projection, "served", None, None, None, None, None)
     working = r["stage"] is not None or r["progress"] is not None
+    of = "offered" if KEPT_DETAILS == "older" else "target"  # #514 display toggle
     details = (
         {"stage": r["stage"], "progress": r["progress"]}
-        if working and reaches(r["target_canonical_revision_id"])
+        if working and reaches(r[f"{of}_canonical_revision_id"])
         else None
     )
     taken = r["offered_at"] if reaches(r["offered_canonical_revision_id"]) else None
     acknowledged = r["acknowledged_canonical_revision_id"]
     if (
         r["acknowledged_outcome"] == "skipped"
-        and acknowledged == r["target_canonical_revision_id"]
+        and (acknowledged == r["target_canonical_revision_id"] or KEPT_SKIP == "own")
         and reaches(acknowledged)
     ):
         error, at = r["acknowledged_error"], r["acknowledged_at"]
@@ -1257,4 +1276,7 @@ def _row(projection: str, r: Record | None, sequences: dict[str, int], at_least:
     if r["last_end"] == "failed" and reaches(r["last_end_canonical_revision_id"]):
         error, at = r["last_error"], r["last_end_at"]
         return RowFacts(projection, "failed", error, at, None, details, taken)
-    return RowFacts(projection, "waiting", None, None, r["stalled_at"], details, taken)
+    stall = r["stalled_at"]
+    if KEPT_STALL == "by-offer" and not reaches(r["last_end_canonical_revision_id"]):
+        stall = None  # #514 candidate: shown on the rows its silent offer's revision reaches
+    return RowFacts(projection, "waiting", None, None, stall, details, taken)

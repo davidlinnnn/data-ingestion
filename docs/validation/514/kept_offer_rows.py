@@ -9,7 +9,8 @@ this script plays, and the handoff record). Five checks (#514 scope item 4) run 
 a failure is printed, never patched around.
 
 Run from the repo root: `uv run python docs/validation/514/kept_offer_rows.py [scenario ...]
-[--out DIR] [--stall today|by-offer]`. Needs Docker (testcontainers), as the tests do.
+[--out DIR] [--stall all|by-offer|none]
+[--details none|older] [--skip target|own]`. Needs Docker (testcontainers), as the tests do.
 """
 
 import asyncio
@@ -808,8 +809,13 @@ def main() -> None:
         del args[i : i + 2]
     if "--stall" in args:
         i = args.index("--stall")
-        handoff.STALL_BY_OFFER = args[i + 1] == "by-offer"  # type: ignore[attr-defined]
+        handoff.KEPT_STALL = args[i + 1]
         del args[i : i + 2]
+    for flag, name in (("--details", "KEPT_DETAILS"), ("--skip", "KEPT_SKIP")):
+        if flag in args:
+            i = args.index(flag)
+            setattr(handoff, name, args[i + 1])
+            del args[i : i + 2]
     names = args or list(SCENARIOS)
     with PostgresContainer("postgres:17.10-alpine", driver=None) as container:
         url = container.get_connection_url()
