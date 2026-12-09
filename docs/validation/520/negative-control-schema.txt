@@ -5,7 +5,7 @@ step 2 on the earlier image
   FAILED KeyError: 'A1'
 step 3 on the new image
   FAILED POST offers: 500, expected 200
-  FAILED rag takes: [], expected ['C2']
+  FAILED rag takes: [], expected ['C2', 'F2', 'G2', 'H2']
   FAILED psycopg.errors.UndefinedColumn: column "kept_offer" does not exist
 step 4 on the earlier image
   ok rag takes: []

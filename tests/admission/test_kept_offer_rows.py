@@ -408,10 +408,17 @@ async def test_s5a_a_kept_offers_failed_after_its_write_holds_the_later_revision
     await later_round(s, 14, older=failed)
 
 
-async def test_s5b_a_kept_offers_silent_write_window_shows_a_stall_on_both_requests(scene: Scene):
-    """Written and never reported: the platform does not know the store holds v1."""
+@pytest.mark.parametrize("worked", [False, True], ids=["s5b", "after still working"])
+async def test_s5b_a_kept_offers_silent_write_window_shows_a_stall_on_both_requests(
+    scene: Scene, worked: bool
+):
+    """Written and never reported: the platform does not know the store holds v1. It is
+    silence whatever "still working" the offer sent before its `confirm` (§7.2)."""
     s = scene
     kept = await kept_start(s)
+    if worked:
+        s.at(11)
+        assert await s.working(kept) == "taken"
     s.at(12)
     assert await s.confirm(kept) == "write 60"
     s.write(kept)

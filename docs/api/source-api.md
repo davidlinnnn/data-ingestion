@@ -607,9 +607,7 @@ while `llm-wiki` had taken the document and not yet reported:
 }
 ```
 
-**A newer version while a projection works on an older one** (planned, not built yet:
-#520; until then this happens only when the projection was already writing the older
-version). A projection has taken one version and is still working on it when a newer
+**A newer version while a projection works on an older one.** A projection has taken one version and is still working on it when a newer
 version of the same document gets its Canonical content. The projection's round on the older
 version still lands, and the newer version is handed to it afterwards. You will see:
 
@@ -624,7 +622,7 @@ version still lands, and the newer version is handed to it afterwards. You will 
   shows nothing of the older round.
 - **The newer version is at most one round late.** At worst, counted from the moment its
   Canonical content is accepted (not from when you submitted it): the projection's own time
-  limit, plus the time allowed for one write (at most 300 seconds), plus its round on the
+  limit (longer if its team raises that limit meanwhile), plus the time allowed for one write (at most 300 seconds), plus its round on the
   newer version.
 - If the projection goes silent on the older round past its time limit, the rows of both
   requests show `PROGRESS_STALLED` until it next reports. When the platform itself ends the

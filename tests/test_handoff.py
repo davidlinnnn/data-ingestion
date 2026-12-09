@@ -1180,6 +1180,20 @@ async def test_still_working_moves_a_kept_offer_to_its_keep_end_and_no_further(
     assert source.owed(await handoff.take()) == [("d1", Kind.UPDATE, "crv-3")]
 
 
+async def test_a_further_later_revision_does_not_move_the_keep_end(handoff, source, clock):
+    """The keep end is counted from the first keep: with a third revision 300 s after it, the
+    offer still ends WAIT after the first."""
+    start = clock.now
+    old = await kept(handoff, source, clock)
+    clock.now += 300
+    await source.publish("d1", "r1", "crv-3", b"z")
+    clock.now += 300
+    await handoff.working([old])
+    clock.now = start + KEPT_AFTER + WAIT
+    assert source.owed(await handoff.take()) == [("d1", Kind.UPDATE, "crv-3")]
+    assert await asked(handoff, [old]) == [Answer.DISCARD]
+
+
 async def test_a_kept_offer_that_sent_still_working_ends_at_its_keep_end(handoff, source, clock):
     start = clock.now
     old = await kept(handoff, source, clock)
@@ -1228,11 +1242,12 @@ async def test_a_kept_offers_failed_after_its_write_leaves_the_window_and_a_late
 async def test_a_further_revision_in_a_kept_offers_write_window_follows_the_write(
     handoff, source, clock
 ):
-    """A raise in the window ends the offer and leaves the window: the write completes, and the
-    latest revision is offered."""
+    """A raise in the window ends the offer and leaves the window: the token asked again gets
+    `discard`, the write completes, and the latest revision is offered."""
     old = await kept(handoff, source, clock)
     assert await asked(handoff, [old]) == [Answer.WRITE]
     await source.publish("d1", "r1", "crv-3", b"z")
+    assert await asked(handoff, [old]) == [Answer.DISCARD]  # one write window, ended by the raise
     assert await handoff.take() == []
     assert await handoff.done([old]) == []
     assert source.owed(await handoff.take()) == [("d1", Kind.UPDATE, "crv-3")]

@@ -12,7 +12,7 @@ projection handoff of §7.4 was ruled again on 2026-12-05 and 2026-12-06 ([ADR-0
 simulated in #406 and written into this document on 2026-12-06 (#408). The
 handoff is built (#412 to #415, 2026-12-07), and §5.5, §7.1, §7.2 and §8 read
 the handoff records it defines. The kept offer of §7.4 (Kept offers) was ruled
-on 2026-12-09 (#485), is written here (#519) and is not built (#520).
+on 2026-12-09 (#485), written here (#519) and built by #520.
 
 The buildable contract for
 [Design ingestion admission, task status, and infrastructure integration](https://github.com/davidlinnnn/data-ingestion/issues/31).
@@ -780,7 +780,7 @@ happens to the Document afterwards shows on the Document (§5.6). It records
 
 - A later Source Revision counts for an earlier request. A projection that
   never wrote R settles R's request when it serves, or skips, a later one.
-- A kept offer (§7.4 Kept offers; ruled 2026-12-09, #485; not built, #520)
+- A kept offer (§7.4 Kept offers; ruled 2026-12-09, #485; #520)
   lets a projection's write of R land while a later Source Revision R′ is its
   record's target. It changes no rule of this section, of §5.6 or of §7.1.
   Those rules give the following, shown on #514's prototype
@@ -797,7 +797,7 @@ happens to the Document afterwards shows on the Document (§5.6). It records
     `taken_at` of that offer's take and no `details`: a "still working" on a
     kept offer stores none.
   - A kept offer's `failed` shows on the row of R's request and not on that
-    of R′: the offer's end is recorded with R (to be verified by #520's
+    of R′: the offer's end is recorded with R (verified by #520's
     tests; s2, s5a and s8a showed it on the prototype).
   - A kept offer's `skipped` makes no row `skipped`: it is of R, and the
     record's target is R′ (a `skipped` report belongs to one target, above).
@@ -805,7 +805,7 @@ happens to the Document afterwards shows on the Document (§5.6). It records
     projection serves or skips R′.
   - A kept offer that ends in silence shows `PROGRESS_STALLED` on the rows of
     both requests; one that ends at its keep end shows no error (§7.2; the
-    keep end: to be verified by #520's tests).
+    keep end: verified by #520's tests).
   - The offer of R′ starts when the kept offer ends (§7.4).
 - A platform refresh (`initiator: platform`) reprocesses a Source Revision the
   projections may already serve. Its rows follow the same rules, so those of
@@ -1723,11 +1723,11 @@ report counts when its target's Source Revision is R or a later one:
      §7.4), and no "still working" or report has come since; the next one
      clears it. What a Source is shown is ADR-0017's. *Decided here* (#408).
      The condition does not look at which revision the offer was of: a kept
-     offer (§7.4 Kept offers; not built, #520) of an earlier Source Revision
+     offer (§7.4 Kept offers; #520) of an earlier Source Revision
      that ends in silence shows on the rows of the earlier and of the later
      request (shown on #514's prototype). A kept offer that ends at its keep
      end did not end in silence: it is no stall and shows no error (ruled
-     2026-12-09, #485; to be verified by #520's tests).
+     2026-12-09, #485; verified by #520's tests).
   2. The row has had no final answer for longer than the projections time
      limit since the request's canonical processing succeeded. The limit is not
      set (ADR-0017, Open); until it is, this condition never holds.
@@ -1928,8 +1928,7 @@ calls under `/handoff/v1/` and the declarations; a rebind's two records are
 #205's. The SDK's client is built (#413), and readiness and the deletion
 judgment read the records since 2026-12-07 (#414), and the reference projection
 takes its offers through the SDK (#414; its switch: §13). The kept offer
-(Kept offers, below) was ruled on 2026-12-09 (#485) and is not built (#520):
-each sentence of this section that states it says so.
+(Kept offers, below) was ruled on 2026-12-09 (#485) and built by #520.
 
 The platform keeps the handoff state: for each projection, what it should hold
 and what it has acknowledged. A projection asks for the Documents it is owed,
@@ -1987,7 +1986,7 @@ sequenceDiagram
 ```
 
 For a kept offer, "still working" does not reach past the keep end (Kept
-offers, below; not built, #520).
+offers, below; #520).
 
 **Identity and registration.** A projection calls with its service
 credential, registered in `KP_PIPELINES` (§7.3) with the projection's name as
@@ -1999,7 +1998,7 @@ leave out (B5, F1, F6; values provisional until #99):
 
 | Field | Meaning | Default |
 |---|---|---|
-| `wait_s` | How long an offer of a revision waits for a report before the record is offered again. Counted from an offer's first keep, it is also the keep end of a kept offer, which "still working" does not move (Kept offers, below; not built, #520): it covers the time from a `take` to the `confirm`, the wait in the owner's own queue plus its longest round | Required (suggested 1800) |
+| `wait_s` | How long an offer of a revision waits for a report before the record is offered again. Counted from an offer's first keep, it is also the keep end of a kept offer, which "still working" does not move (Kept offers, below; #520): it covers the time from a `take` to the `confirm`, the wait in the owner's own queue plus its longest round | Required (suggested 1800) |
 | `removal_wait_s` | The same, for a removal; short enough for the cleanup target of §8 | Required (suggested 120) |
 | `write_window_s` | After a `write` answer, the time within which the store write lands or is abandoned | Required (suggested 60), at most 300 |
 | `max_failed_reports` | How many offers of one write target that end without success, by a `failed` report or by silence, stop the platform offering it (Reports, below; #507). The name is kept from #479 | 8 when left out; an integer from 1 to 50 (#479) |
@@ -2066,7 +2065,7 @@ own (#406 REBIND).
   revision and not the record's target, an end at its keep end leaves the last
   end as it was, as a raise's and a Reset's do, and the record also keeps the
   time of the offer's first keep and whether a "still working" was taken on it
-  since (Kept offers, below; not built, #520); the `stage` and `progress` of its last "still
+  since (Kept offers, below; #520); the `stage` and `progress` of its last "still
   working" for its current target; and when the record was last taken and
   that take's target (none for a removal), kept after the offer ends, which a
   row shows as `taken_at` (§5.5). An offer of an earlier generation ended in
@@ -2161,8 +2160,7 @@ now. An offer whose due time has passed is offered again, maybe to another
 worker; the earlier holder's token stays valid for a confirmation while the
 `seq` and the generation are unchanged (#406 D3-batch: a batch longer than the
 wait still converges). After a raise, the one token of an earlier `seq` that
-may still be confirmed is that of the record's kept offer (Kept offers, below;
-not built, #520).
+may still be confirmed is that of the record's kept offer (Kept offers, below; #520).
 
 The key that signs the tokens is made once, when the platform's database is
 created, and is backed up and restored with it; v1 does not rotate it (a
@@ -2190,8 +2188,7 @@ earlier value. Anything else is `ignored` and
 changes nothing: a write window is not extended (F1), and an earlier holder
 does not extend the current holder's offer. There is no cap on the total
 extension (B5), except for a kept offer: its due time moves no later than its
-keep end, and its `stage` and `progress` are not stored (Kept offers, below;
-not built, #520). The platform alerts once one offer passes 24 hours (F6).
+keep end, and its `stage` and `progress` are not stored (Kept offers, below; #520). The platform alerts once one offer passes 24 hours (F6).
 
 **Confirmations.** Before every write to its own store, a removal included,
 the owner calls `POST /handoff/v1/confirmations` (`confirm`) with
@@ -2206,15 +2203,15 @@ Deleting for good the data an acknowledged removal marked is not such a write
 
 | Answer | When | The owner |
 |---|---|---|
-| `write` | The token's generation is the projection's current one and its `seq` is the record's, the record is not acknowledged at that `seq` in the projection's current generation, the target computed now is the token's, and no other write of the record is in its window. The token of the record's kept offer, whose `seq` is below the record's, gets `write` by its own conditions (Kept offers, below; not built, #520) | Writes before its deadline, or abandons the write |
-| `done` | The token's generation is the projection's current one, its `seq` is still the record's, and the record is acknowledged at that `seq` in that generation (`done` or `skipped`). The token of the record's kept offer gets `done` when the offer's own `seq` is acknowledged so, and that answer ends the kept offer (Kept offers, below; not built, #520) | Drops its work; nothing is owed for it |
-| `discard` | Anything else: a token of an earlier generation, or one whose `seq` is no longer the record's (any raise: a new revision, a deletion, a profile change, a redo), even when that `seq` was acknowledged before the raise, except the token of the record's kept offer while that offer has not ended (Kept offers, below; not built, #520); a target that changed and is not raised yet (a Knowledge Profile change `declare` has not reached; a deletion, a supersession and a rebind raise the record in their own transaction); or another worker's write of the record in its window | Drops its work; the record is offered again when it is still owed |
+| `write` | The token's generation is the projection's current one and its `seq` is the record's, the record is not acknowledged at that `seq` in the projection's current generation, the target computed now is the token's, and no other write of the record is in its window. The token of the record's kept offer, whose `seq` is below the record's, gets `write` by its own conditions (Kept offers, below; #520) | Writes before its deadline, or abandons the write |
+| `done` | The token's generation is the projection's current one, its `seq` is still the record's, and the record is acknowledged at that `seq` in that generation (`done` or `skipped`). The token of the record's kept offer gets `done` when the offer's own `seq` is acknowledged so, and that answer ends the kept offer (Kept offers, below; #520) | Drops its work; nothing is owed for it |
+| `discard` | Anything else: a token of an earlier generation, or one whose `seq` is no longer the record's (any raise: a new revision, a deletion, a profile change, a redo), even when that `seq` was acknowledged before the raise, except the token of the record's kept offer while that offer has not ended (Kept offers, below; #520); a target that changed and is not raised yet (a Knowledge Profile change `declare` has not reached; a deletion, a supersession and a rebind raise the record in their own transaction); or another worker's write of the record in its window | Drops its work; the record is offered again when it is still owed |
 
 The platform judges in the table's terms in this order: the token's generation
 and `seq`, then the acknowledgement, then the target, then another worker's
 window. *Decided here.* A token whose `seq` is below the record's goes past the
 first step only when it is that of the record's kept offer and the offer has
-not ended (Kept offers, below; not built, #520).
+not ended (Kept offers, below; #520).
 
 A `discard` for a target that changed and is not raised yet does not end the
 offer. The offer runs out at its due time and counts as a failure in a row, as
@@ -2222,7 +2219,7 @@ any silent offer does (Silence, below), so the record is offered again once the
 retry interval of that failure has passed too (Reports, below), unless
 `declare` raises it first, which ends the offer and offers the record at once
 if it is still owed. A kept offer that runs out after this `discard` counts no
-failure in a row and sets no interval (Kept offers, below; not built, #520).
+failure in a row and sets no interval (Kept offers, below; #520).
 It may get `discard` again until `declare` reaches the Document. That needs the
 walk to lag behind the change by more than the wait. *Decided here* (#433).
 
@@ -2241,7 +2238,7 @@ token of the projection's current generation only: after a Reset the token gets
 the record back (Declarations, below). A token that asks again after its window
 has ended is judged as any token is: `write`, with a new window, when the
 conditions of the table hold. *Decided here.* A kept offer's token asks again
-by the rules of Kept offers, below (not built, #520).
+by the rules of Kept offers, below (#520).
 
 A `write` answer records the write as confirmed, opens the record's write
 window, and makes the record possibly held. The calls lock the Documents in
@@ -2257,25 +2254,26 @@ removal included, so a removal waits at most one window behind a write in
 progress (F1). An offer not yet confirmed holds nothing back: a raise of the
 record's `seq` ends it, its token gets `discard`, and the record is offered
 again at once, a removal included (D3; #406's model ends such an offer the
-same way), unless the raise keeps the offer (Kept offers, below; not built,
-#520). A raise also ends an offer whose write was let through, a kept offer's
+same way), unless the raise keeps the offer (Kept offers, below; #520). A raise also ends an offer whose write was let through, a kept offer's
 included; its window stays open, so the record is offered again when the
 window ends, also when the writer never reports. *Decided here.*
 
 **Kept offers.** Ruled on 2026-12-09
 ([#485](https://github.com/davidlinnnn/data-ingestion/issues/485)), written
-here on 2026-12-09 (#519) and not built (#520): until #520 is built, a raise of
-any kind ends an offer not yet confirmed, its token gets `discard`, and the
-record is offered again at once. Each rule names its evidence. **S**: it ran
+here on 2026-12-09 (#519) and built by #520; before it, a raise of
+any kind ended an offer not yet confirmed, its token got `discard`, and the
+record was offered again at once. Each rule names its evidence. **S**: it ran
 in the model of #478
 ([conclusion](https://github.com/davidlinnnn/data-ingestion/issues/478#issuecomment-7516097457)),
 whose 1,000-seed runs show safety: a store does not go back from a later
 revision to an earlier one, and a deleted Document is not written back. **V**: the 18 scenarios of #514,
 run on a prototype of the platform's handoff code
 ([conclusion](https://github.com/davidlinnnn/data-ingestion/issues/514#issuecomment-7552408306)),
-for what a Source is shown. **T**: no evidence yet, to be verified by #520's
-tests; a scenario named beside a T (such as s6) is #514's and showed the rule
-on that prototype.
+for what a Source is shown. **T**: verified by #520's
+tests, on the platform and, where it models the case, on `FakePlatform`
+(`tests/test_handoff.py`, `tests/admission/test_kept_offers.py`,
+`tests/admission/test_kept_offer_rows.py`); a scenario named beside a T (such as
+s6) is #514's, first shown on that prototype and now a test of that name.
 
 A raise of a record's `seq` **keeps** the record's current offer, which is then
 a **kept offer**, when all three conditions hold. Any other raise ends the
@@ -2336,7 +2334,8 @@ here*; T for a kept offer).
   keep end computed from the new value, at the latest at the due time it
   already had. The
   record stores the first keep's time, and whether a "still working" was
-  taken on the offer since; how it stores them is #520's (T).
+  taken on the offer since, both with the number of the offer they are of, so
+  that marks left on an offer that has ended keep no later one (#520; §13).
 - **`wait_s` is a condition of the keep.** A kept offer whose `confirm` comes
   after the offer has ended gets `discard`; the offer ends at its due time at
   the latest, and "still working" moves that no later than the keep end. So a
@@ -2477,7 +2476,7 @@ its own Document (D1, D1′).
   the token's generation, `seq`, action and revision as acknowledged. The same
   generation and `seq` again is `ignored` (a resend); a lower `seq` is
   `ignored` and changes nothing (#406 ABA, NC2). A resend with a kept offer's
-  token also ends that offer (Kept offers, above; not built, #520). A `done` is taken only when the last write let
+  token also ends that offer (Kept offers, above; #520). A `done` is taken only when the last write let
   through has the token's generation and `seq`; any other is `refused`,
   `UNCONFIRMED`, and changes nothing. A store that already holds the target
   still asks first, then reports, as #406's owner did (SC22, B4); its model
@@ -2490,14 +2489,14 @@ its own Document (D1, D1′).
   records a true, older state. A `done` taken from the write the window was
   opened for ends that window, so a removal owed behind it is offered at once
   (#406's model closes the window the same way), and so is the later revision
-  behind a kept offer (Kept offers, above; not built, #520).
+  behind a kept offer (Kept offers, above; #520).
 - **`skipped`**: the owner decides not to write this target. Taken by the same
   `seq` rule as `done`, with no confirmation: it is no store write, so it leaves
   possibly held as it was, and a store that held an earlier revision still
   holds it. The record is settled at that `seq`, and the row shows `skipped`
   (§5.5). A kept offer's `skipped` is of a `seq` below the record's: it ends
   that offer, the record stays owed for its later target, and no row shows
-  `skipped` for it (Kept offers, above, and §5.5; not built, #520). A removal
+  `skipped` for it (Kept offers, above, and §5.5; #520). A removal
   cannot be skipped: `refused`, `REMOVAL_NOT_SKIPPABLE`
   ([ADR-0014](../adr/0014-removal-by-projection-cleanup.md)). *Decided here.*
 - **`failed`**: taken only from the current offer's token; an earlier holder's
@@ -2510,7 +2509,7 @@ its own Document (D1, D1′).
   (F6, `kp_handoff_records_failing`).
   A new `seq`, or a `done` or `skipped` taken, starts k again from 0. A kept
   offer's end without success adds nothing to k and sets no interval (Kept
-  offers, above; not built, #520).
+  offers, above; #520).
   Separately the platform counts the offers of a write for its generation and
   `seq`: each `take` that offers the write is one, however often a token
   confirms again; a removal's are not counted. The take that brings the count
@@ -2536,8 +2535,7 @@ its own Document (D1, D1′).
   moves it to another `seq` or generation, which restarts the count at 0 and
   offers it at once. A raise that keeps the record's offer restarts the count
   the same way, voids the stopping-offer mark and offers the record once the
-  kept offer ends, so a kept offer stops no record (Kept offers, above; not
-  built, #520). A Knowledge Profile change restarts it only when it
+  kept offer ends, so a kept offer stops no record (Kept offers, above; #520). A Knowledge Profile change restarts it only when it
   changes the record's target: the projection dropped (the record walked to a
   removal) and added back; dropped and added back within one `declare` cycle,
   the record keeps its target and stays stopped. The count is compared with the
@@ -2663,7 +2661,7 @@ Counting). Before a `write` answer, when a "still working" was taken on it
 since its first keep, that due time is its keep end, which is not silence and
 shows no `PROGRESS_STALLED`. A kept offer's write window that ends with no
 report is silence and shows `PROGRESS_STALLED`, whatever "still working" the
-offer sent before its `confirm` (Kept offers, above; not built, #520).
+offer sent before its `confirm` (Kept offers, above; #520).
 
 **Declarations.** Four declarations exist, each applied only when its integer is
 above the last one applied for it, so a repeated run applies nothing twice
@@ -2895,8 +2893,7 @@ and its counts, a `take`'s line also `removals_only` (#476), and per item `docum
 the stopping offer's `failed` (#479), or, for a silent stop, the `take` whose
 line logs the record's item with result `expired`, or the call on the record
 that stores it, whatever the call's items then do (#507); never a
-token's content or an error's message. For a kept offer (Kept offers, above;
-not built, #520): `kept: true` on the item of a `working`, `confirm` or
+token's content or an error's message. For a kept offer (Kept offers, above; #520): `kept: true` on the item of a `working`, `confirm` or
 `report` whose token is that of the record's kept offer, where the item's
 `seq` is the token's, below the record's (why did a token of an earlier `seq`
 get `write` or `taken`?); and an item with result `keep_ended`, carrying the
@@ -2928,7 +2925,7 @@ as an expiry is, and not when only a raise or a Reset sees it (is this
 projection's `wait_s` shorter than its queue plus its longest round, so that
 rounds are lost? It shows only the kept offers that sent "still working"
 after the keep: one that sent none ends in silence and is counted by
-`kp_handoff_offers_expired_total`. Not built, #520); and gauges by `projection`
+`kp_handoff_offers_expired_total`; #520); and gauges by `projection`
 that the `declare` CronJob computes every minute, writes to the database, and
 the `api` exports, as the adoption gauges (§3), read with `max` across the api
 pods: `kp_handoff_owed` (by `projection` and `kind`), `kp_handoff_oldest_owed_seconds`,
@@ -2936,7 +2933,7 @@ pods: `kp_handoff_owed` (by `projection` and `kind`), `kp_handoff_oldest_owed_se
 more in a row, a stopped record left out), `kp_handoff_records_stopped` (the
 summary's `stopped`, #479), `kp_handoff_offers_over_24h`, `kp_handoff_offers_kept`
 (the records whose kept offer has not ended: how many Documents have a later
-revision waiting behind an earlier round now? not built, #520), `kp_handoff_raising`,
+revision waiting behind an earlier round now? #520), `kp_handoff_raising`,
 `kp_handoff_reset_pending` and `kp_handoff_redo_pending`, and
 `kp_handoff_declaration_applied` by
 `projection` and `kind` (`reset`, `redo`, `restore`, `retire`), the number
@@ -2958,7 +2955,7 @@ pulls again, while `kp_handoff_records_stopped` shows the stop within a minute
 and the scan settles the request; a rule on that gauge is #78's. The restore drill of §13
 reads `kp_handoff_reset_pending` (F7a).
 
-A kept offer (Kept offers, above; not built, #520) in the measures that exist:
+A kept offer (Kept offers, above; #520) in the measures that exist:
 `kp_handoff_offers_over_24h` counts it as any open offer, by its take's time,
 and a keep adds at most `wait_s` to an offer's life;
 `kp_handoff_records_failing`, `kp_handoff_stops_total` and
@@ -3321,7 +3318,7 @@ Processing side effects must be safe to repeat (the reconciler may re-dispatch).
 | Request | `404` 30 days after its `terminal_at` (§5.5); one that is not final, a request waiting for projections or an unfinished deletion included, never expires; one that ended before #332 counts from its stored `terminal_at`; a `delete` request counts from its judgment. Built for a `process` request (#332) and a `delete` request (#334) |
 | Batch | `404` 30 days after all items are final (§5.4, so a batch stays while one of its requests waits for a projection), or after expiry. The expiry itself is #250's to build |
 | Deleted document | `404` 30 days after its deletion is judged complete (§8); a deletion not judged never expires. Built on 2026-12-08 (#334) |
-| Handoff values | Registered per projection (§7.4), provisional until #99: wait 1800 s, which is also a kept offer's keep end counted from its first keep (not built, #520), removal wait 120 s, write window 60 s (at most 300); after a failure 30 s doubling to 1 hour, 5 minutes for a removal; stops offering a write's target after `max_failed_reports` (default 8, at most 50) offers ended without success, by a `failed` report or by silence (#479, #507); alerts at the stop (#479), at 5 failures in a row of a record not stopped, at 15 minutes without a pull while work is owed, and at one offer past 24 hours (F6, F4) |
+| Handoff values | Registered per projection (§7.4), provisional until #99: wait 1800 s, which is also a kept offer's keep end counted from its first keep (#520), removal wait 120 s, write window 60 s (at most 300); after a failure 30 s doubling to 1 hour, 5 minutes for a removal; stops offering a write's target after `max_failed_reports` (default 8, at most 50) offers ended without success, by a `failed` report or by silence (#479, #507); alerts at the stop (#479), at 5 failures in a row of a record not stopped, at 15 minutes without a pull while work is owed, and at one offer past 24 hours (F6, F4) |
 | Calls of the handoff | 1 to 1000 offers, tokens or items per call (§7.4); a token at most 512 characters |
 | Handoff records | Kept until the projection's retirement, a removed Document's included (§7.4); purging them is #264's, after the pilot |
 | Deletion targets | Recorded in the call; judged complete within 10 minutes (*unmeasured*); custody purge 30 days after it is recorded (`purge_at`, §5.6). Since 2026-11-15 (ADR-0014) content stops being served when the projections have removed it, not when the deletion is recorded |
@@ -3632,6 +3629,24 @@ declaration with a lower integer than the last applied is `409`
      `dev` before #507 on 2026-12-09: 662 passed, 2 skipped, none failed
      (`docs/validation/507`). Rows this image wrote are covered by the
      measurement below.
+  8. `migrations/0008-handoff-kept-offer.sql` (#520), **before** the new
+     image, which writes what it adds: on `handoff_record`, `kept_offer`,
+     `kept_seq` and `kept_at`, with no default, and `kept_working` (`NOT NULL
+     DEFAULT false`): the number and the `seq` of the record's kept offer, the
+     time of its first keep, and whether a "still working" was taken on it
+     since (§7.4 Kept offers). Like 0006 it changes only the catalog: the
+     `ALTER TABLE` holds ACCESS EXCLUSIVE on `handoff_record` for 1.46 ms
+     (median of five runs, 1.30 to 1.57 ms) on 100,000 records (38 MB),
+     PostgreSQL 17.10 (`docs/validation/520/lock.txt`), and the Job sets a
+     `lock_timeout` well under a second and is retried. The earlier image
+     names every column it reads and writes of `handoff_record`, so it runs on
+     the schema after 0008 and can be rolled back to: its tests of the
+     handoff, the requests, batches, status, deletion, the scan, the SDK and
+     the examples pass on an empty database built from this image's schema,
+     which equals the schema after 0008 (`test_migrations`); measured against
+     `dev` before #520 on 2026-12-10: 708 passed, 2 skipped, none failed
+     (`docs/validation/520`). Rows this image wrote are covered by the
+     measurement below.
 
   **Readiness at the rollout of #333.** No data migration comes with it. The
   readiness a query answers is computed when it answers (§7.4 Readiness
@@ -3816,10 +3831,56 @@ declaration with a lower integer than the last applied is `409`
     once, at the report.
   - Its summary counts a silent stop not stored yet as owed.
 
+  **Kept offers at the rollout of #520.** 0008 comes first (8. above), then
+  every role's image; a rollback takes the image back and 0008 stays. The
+  calls and their fields do not change, so no owner changes its code or its
+  SDK for the rollout; what changes is an answer: from this image on, the
+  token of an offer that a later Source Revision kept gets `write` where it
+  got `discard`. An offer open at the upgrade is kept like any other, by the
+  first Canonical Acceptance of a later Source Revision that a pod of this
+  image records. While both images run, or after a rollback, neither answers
+  `500` (measured on 2026-12-10 with `docs/validation/520/coexist.py`: each
+  image acting in turn on the kept offers the other left, on one database
+  after 0008, and the earlier image's schema as a negative control, which
+  answers `500`). A pod of the earlier image knows no kept offer. It differs
+  in these ways, accepted:
+  - A Canonical Acceptance it records ends the record's offer, a kept one
+    included, as before #520.
+  - To a kept offer's token its `confirm` answers `discard`, since the
+    token's `seq` is not the record's: the round is lost, as before #520, and
+    no write of an earlier revision is let through by it.
+  - A "still working" it takes on a kept offer moves the due time by `wait_s`
+    with no keep end, and stores the stage, which the later request's row
+    then shows. This image puts the keep end back at the next "still working"
+    it takes on that offer.
+  - A kept offer's `failed` it takes counts as a failure in a row of the later
+    revision, with its retry interval, and shows on the later request's row
+    until that revision's own offer reports.
+  - A kept offer's `done` it takes, for a write this image let through,
+    acknowledges and serves the earlier revision, and leaves the offer open.
+    The offer then ends at its token's next `confirm` under this image
+    (`done`), or when its write window runs out, at most one `write_window_s`
+    later: the later request's row then shows `PROGRESS_STALLED` until its
+    own offer reports, though the write was reported.
+  - A kept offer that runs out is, to it, a silent offer of the later
+    revision, also at the keep end and at a write window's end: one failure
+    in a row of the later revision, its retry interval, and
+    `PROGRESS_STALLED` on the rows of both requests.
+  - It ends a kept offer without clearing the record's kept marks. The marks
+    name the offer they are of by its number, and a record's offer numbers
+    are never reused, so after a roll forward this
+    image reads the record's next offer, another number, as an ordinary one
+    (the same script; its control, which reads an offer as kept whenever the
+    marks have a value, takes such an offer for a kept one).
+  The kept offers a pod of the earlier image leaves open go on as kept under
+  this image. `kp_handoff_offers_kept` is written once `declare` runs this
+  image, and `kp_handoff_offers_keep_ended_total` counts on this image's
+  pods only.
+
   So a database at the build of #433 or later takes 0003, then the image; one
   from the build of #415 to before #433 takes 0002, 0003, then the image; one
   before #415 takes 0002, 0003, the image, then 0001. Any of them takes 0004
-  before or after the image, and 0005, 0006 and 0007 before it. The image before #433 writes
+  before or after the image, and 0005, 0006, 0007 and 0008 before it. The image before #433 writes
   only the columns it names, so it runs on the schema after 0002, and the image
   can be rolled back to it after 0002 (not after 0001). It reads
   `handoff_record` with `SELECT *`, though, and psycopg prepares a statement
@@ -3912,7 +3973,7 @@ declaration with a lower integer than the last applied is `409`
 | I7b Switch to the records (#414, done) | readiness's serving part and Source Deletion's judgment read the records, and a projection counts at once; the reference projection takes offers through the SDK; the switch order is §13's (§7.1, §7.4, §8, §13) | I7, I7a |
 | I7c Removal of the protocol built before ADR-0018 (#415, done) | its routes, tables, CronJobs and SDK calls, and the Change Feed (§13) | I7b |
 | I7d Projection owner guide (#416, done) | a new guide for owners, from §7.4 and the SDK start guide | I7a |
-| I7e Kept offers (#520) | the keep and its three conditions, the keep end, "still working", `confirm` and the reports of a kept offer, its counting, its log fields, `kp_handoff_offers_keep_ended_total` and `kp_handoff_offers_kept`, the SDK's `FakePlatform`, the tests #520 lists, on the platform and on `FakePlatform`, and the rollout order for §13 (§5.5, §7.2, §7.4, §11) | I7, I7a |
+| I7e Kept offers (#520, done) | the keep and its three conditions, the keep end, "still working", `confirm` and the reports of a kept offer, its counting, its log fields, `kp_handoff_offers_keep_ended_total` and `kp_handoff_offers_kept`, the SDK's `FakePlatform`, the tests #520 lists, on the platform and on `FakePlatform`, and the rollout order for §13 (§5.5, §7.2, §7.4, §11) | I7, I7a |
 
 The dependencies follow the tracker's edges as of 2026-11-19, when #97 was split
 into I3 and I3a, without the

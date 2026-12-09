@@ -7,7 +7,10 @@ raises at each change of it, the projection's generation, the last write `confir
 and its window, the last acknowledgement, and the current offer. An offer silent past its due
 time ends as a failure, observed by the next call that touches the record, as on the platform;
 each offer of a write counts a delivery, and the `max_failed_reports`-th one that ends without
-success stops the record (#479, #507). Safe to share between threads.
+success stops the record (#479, #507). A revision ID published for the first time for a
+Document is a later Source Revision's: an offer not yet confirmed is then kept, and the later
+revision is offered when the kept offer ends (§7.4 Kept offers, #520). Safe to share between
+threads.
 """
 
 import copy

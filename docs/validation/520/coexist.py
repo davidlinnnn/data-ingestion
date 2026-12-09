@@ -10,13 +10,17 @@ The script starts one PostgreSQL 17 (Testcontainers) with the schema in `--schem
 own tree, its real `kp_admission.api.app()` in process over httpx's ASGI transport. The
 projection is `rag` (`wait_s` 1800, `write_window_s` 60).
 
-1. this image: Documents A, B, C and D are accepted and taken, and a later Source Revision of
-   each is accepted, so the four offers are kept. B's kept token is confirmed (`write`).
+1. this image: Documents A, B, C, D, F, G and H are accepted and taken, and a later Source
+   Revision of each is accepted, so the seven offers are kept. The kept tokens of B, F and G
+   are confirmed (`write`).
 2. the earlier image: the Source reads; `rag` sends A's kept token a "still working" and a
-   `confirm`, B's a `done`, C's a `failed`; a new Document E is accepted and taken. D is left.
-3. this image (the roll forward): the Source reads; `rag` takes C's later revision, an ordinary
-   offer on a record whose kept marks the earlier image left, and sends it a "still working"
-   with a stage; D's and A's kept tokens are confirmed and reported `done`; B's is confirmed.
+   `confirm`, B's, F's and G's a `done`, C's a `failed`; G's write window and H's offer are
+   moved past their due time, so this image's take stores their end; a new Document E is
+   accepted and taken. D is left.
+3. this image (the roll forward), F's write window moved past its due time first: the Source
+   reads; `rag` takes the later revisions of C, F, G and H, ordinary offers on records whose
+   kept marks the earlier image left (C, G, H), and sends C's a "still working" with a stage;
+   D's and A's kept tokens are confirmed and reported `done`; B's is confirmed.
 4. the earlier image again: `rag` confirms and reports `done` every token it holds or takes.
 5. this image: the Source reads the end state.
 
@@ -39,9 +43,14 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve()
 NEW = HERE.parents[3]
-DOCUMENTS = ("A", "B", "C", "D")
+DOCUMENTS = ("A", "B", "C", "D", "F", "G", "H")
 KEPT = ("SELECT count(*) FROM handoff_record WHERE offer_state IS NOT NULL"
         " AND kept_offer = offer_no")  # fmt: skip
+# The open offers of these Documents pass their due time (a write window's end, for one let
+# through).
+PAST = ("UPDATE handoff_record r SET offer_due = now() - interval '1 s' FROM document d"
+        " WHERE d.document_uid = r.document_uid AND d.document_id = ANY(%s)"
+        " AND r.offer_state IS NOT NULL")  # fmt: skip
 
 
 async def accept(conn, document_id: str, version: int) -> str:
@@ -161,12 +170,13 @@ async def step1(s: Step) -> None:
         s.state["requests"][d] = [await accept(s.conn, d, 1)]
     cursor = await s.conn.execute("SELECT document_id, document_uid FROM document")
     s.state["uids"] = dict(await cursor.fetchall())
-    await s.take(["A1", "B1", "C1", "D1"])
+    await s.take([f"{d}1" for d in DOCUMENTS])
     for d in DOCUMENTS:
         s.state["requests"][d].append(await accept(s.conn, d, 2))
-    await s.kept(4)
+    await s.kept(7)
     await s.take([])
-    await s.confirm("B1", "write")
+    for d in "BFG":
+        await s.confirm(f"{d}1", "write")
     await s.rows(dict.fromkeys(DOCUMENTS, WAITING))
 
 
@@ -178,13 +188,15 @@ async def step2(s: Step) -> None:
     await s.rows(dict.fromkeys(DOCUMENTS, WAITING))
     await s.working("A1", "taken")
     await s.confirm("A1", "discard")
-    await s.report("B1", "done", "taken")  # the write this image let through
+    for d in "BFG":
+        await s.report(f"{d}1", "done", "taken")  # the write this image let through
     await s.report("C1", "failed", "taken")
+    await s.conn.execute(PAST, (["G", "H"],))  # the earlier image stores these two ends
     s.state["requests"]["E"] = [await accept(s.conn, "E", 1)]
     cursor = await s.conn.execute("SELECT document_id, document_uid FROM document")
     s.state["uids"] = dict(await cursor.fetchall())
     await s.take(["E1"])
-    await s.kept(3)  # A, B and D: C's ended, its marks left as they were
+    await s.kept(4)  # A, B, D and F: the offers of C, G and H ended, their marks left
     await s.rows({
         "A": "processing: waiting embed taken | processing: waiting embed | canonical_ready",
         "B": "succeeded: served | processing: waiting | ready_stale",
@@ -192,6 +204,10 @@ async def step2(s: Step) -> None:
              " | canonical_ready",
         "D": WAITING,
         "E": "processing: waiting taken | canonical_ready",
+        "F": "succeeded: served | processing: waiting | ready_stale",
+        "G": "succeeded: served | processing: waiting PROGRESS_STALLED | ready_stale",
+        "H": "processing: waiting PROGRESS_STALLED taken | processing: waiting PROGRESS_STALLED"
+             " | canonical_ready",
     })  # fmt: skip
 
 
@@ -200,7 +216,7 @@ async def step3(s: Step) -> None:
     name an offer that has ended: its "still working" stores its stage, as no kept offer's
     does; the failure the earlier image counted stays on its row until it is written. The kept
     offers the earlier image left open go on as kept."""
-    await s.take(["C2"])
+    await s.take(["C2", "F2", "G2", "H2"])
     await s.kept(3)
     await s.working("C2", "taken")
     await s.confirm("D1", "write")
@@ -217,12 +233,16 @@ async def step3(s: Step) -> None:
         "C": "processing: failed UNREADABLE embed taken | processing: failed UNREADABLE embed"
              " taken | canonical_ready",
         "E": "processing: waiting taken | canonical_ready",
+        "F": "succeeded: served | processing: waiting PROGRESS_STALLED taken | ready_stale",
+        "G": "succeeded: served | processing: waiting PROGRESS_STALLED taken | ready_stale",
+        "H": "processing: waiting PROGRESS_STALLED taken | processing: waiting PROGRESS_STALLED"
+             " taken | canonical_ready",
     })  # fmt: skip
 
 
 async def step4(s: Step) -> None:
     await s.take([])
-    for name in ("A2", "B2", "C2", "D2", "E1"):
+    for name in ("A2", "B2", "C2", "D2", "E1", "F2", "G2", "H2"):
         await s.confirm(name, "write")
         await s.report(name, "done", "taken")
     await s.rows({**dict.fromkeys(DOCUMENTS, DONE), "E": "succeeded: served | ready"})
@@ -305,6 +325,8 @@ def main() -> int:
             results.append(step(number, image, root, dsn, state_file))
             with psycopg.connect(dsn, autocommit=True) as conn:
                 conn.execute("UPDATE handoff_record SET next_offer_at = %s", (datetime.now(UTC),))
+                if number == 2:  # this image is the first to see F's window ended in silence
+                    conn.execute(PAST, (["F"],))
     print(json.dumps({"steps_failed": sum(r != 0 for r in results)}))
     return 1 if any(results) else 0
 
