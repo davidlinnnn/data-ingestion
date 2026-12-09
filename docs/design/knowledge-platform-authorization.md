@@ -387,8 +387,9 @@ not apply are left out, never null, `next_cursor` on the last page among them.
 A missing or unregistered credential is `401 UNAUTHENTICATED`, decided before
 the body is read; a body that is not the operation's JSON is `400
 INVALID_ARGUMENT`; both are AIP-193 errors. The platform API is FastAPI. Its
-OpenAPI document is served at `/openapi.json`; `/docs` and `/redoc` are not
-served, because those pages load scripts from another site.
+OpenAPI document is served at `/openapi.json`, with Swagger UI at `/docs` and
+ReDoc at `/redoc`; the two pages load their scripts from FastAPI's default CDN
+(ruled 2026-12-09, reversing the earlier choice not to serve them).
 
 Changed on 2026-11-14 (API review amendment at the top): `unavailable` is
 `503` and no longer a `200`; the `list_resources` response carries no
