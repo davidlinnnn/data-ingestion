@@ -446,8 +446,8 @@ def main() -> int:
         path.write_text(json.dumps(config, indent=1) + "\n")
         print(f"up: {path}", flush=True)
         if args.run is None:
-            signal.pause()  # until SIGINT or SIGTERM
-            return 0
+            while True:  # until SIGINT or SIGTERM; signal.pause() also returns on SIGCHLD
+                time.sleep(3600)
         driver = [sys.executable, "-m", "tools.e2e.run", str(path), *args.run]
         return subprocess.run(driver, cwd=REPO).returncode
 

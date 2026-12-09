@@ -1,0 +1,718 @@
+{
+ "about": {
+  "commit": "25d3b268d9ff1d482abb70d963b306b503802776",
+  "uncommitted_changes": false,
+  "models": "fake",
+  "profiles": {
+   "paper-pdf@1": {
+    "file": "src/kp_canonicalization/profiles/paper-pdf@1.yaml",
+    "sha256": "95265b1139f54d4a79a39c4dd00f45e50d9ee654154c9b2732ad83dc6a7487cd"
+   },
+   "markdown@1": {
+    "file": "tests/profiles/markdown-dev.yaml",
+    "sha256": "bc8fd61b1644643c4e3c92fc59ec4a5095feab90c0ec905decc1e9f15f56dd80"
+   }
+  },
+  "loops_s": {
+   "enforce": 5,
+   "declare": 5,
+   "scan": 30,
+   "reconcile": 30
+  },
+  "handoff": {
+   "wait_s": 60,
+   "removal_wait_s": 60,
+   "write_window_s": 60
+  }
+ },
+ "run": "421332",
+ "pass": true,
+ "limits_s": {
+  "wait": 600,
+  "poll": 0.5
+ },
+ "results": [
+  {
+   "scenario": "control: a word in no document",
+   "format": "-",
+   "pass": true,
+   "problems": [],
+   "times": {},
+   "targets": {}
+  },
+  {
+   "scenario": "1 submit to searchable",
+   "format": "pdf",
+   "pass": true,
+   "problems": [],
+   "times": {
+    "accept_s": 0.07,
+    "queue_and_process_s": 3.6,
+    "reference_served_s": 4.63,
+    "per_document_done_s": 4.11,
+    "per_resource_done_s": 7.17,
+    "end_s": 7.18,
+    "searchable_s": 4.64
+   },
+   "targets": {
+    "searchable_s": 600
+   },
+   "seen": [
+    {
+     "t": 0.01,
+     "state": "queued",
+     "phase": null,
+     "rows": {},
+     "readiness": "not_ready"
+    },
+    {
+     "t": 1.04,
+     "state": "processing",
+     "phase": "canonical",
+     "rows": {},
+     "readiness": "not_ready"
+    },
+    {
+     "t": 3.6,
+     "state": "processing",
+     "phase": "projections",
+     "rows": {
+      "retrieval": "waiting",
+      "e2e-per-document": "waiting",
+      "e2e-per-resource": "waiting"
+     },
+     "readiness": "canonical_ready"
+    },
+    {
+     "t": 4.12,
+     "state": "processing",
+     "phase": "projections",
+     "rows": {
+      "retrieval": "waiting",
+      "e2e-per-document": "served",
+      "e2e-per-resource": "waiting"
+     },
+     "readiness": "partially_ready"
+    },
+    {
+     "t": 4.63,
+     "state": "processing",
+     "phase": "projections",
+     "rows": {
+      "retrieval": "served",
+      "e2e-per-document": "served",
+      "e2e-per-resource": "waiting"
+     },
+     "readiness": "partially_ready"
+    },
+    {
+     "t": 7.19,
+     "state": "succeeded",
+     "phase": null,
+     "rows": {
+      "retrieval": "served",
+      "e2e-per-document": "served",
+      "e2e-per-resource": "served"
+     },
+     "readiness": "ready"
+    }
+   ]
+  },
+  {
+   "scenario": "2 per-document owner",
+   "format": "pdf",
+   "pass": true,
+   "problems": [],
+   "times": {},
+   "targets": {}
+  },
+  {
+   "scenario": "5 status all the way",
+   "format": "pdf",
+   "pass": true,
+   "problems": [],
+   "times": {},
+   "targets": {}
+  },
+  {
+   "scenario": "1 submit to searchable",
+   "format": "markdown",
+   "pass": true,
+   "problems": [],
+   "times": {
+    "accept_s": 0.06,
+    "queue_and_process_s": 1.03,
+    "reference_served_s": 1.03,
+    "per_document_done_s": 0.81,
+    "per_resource_done_s": 3.97,
+    "end_s": 3.98,
+    "searchable_s": 1.03
+   },
+   "targets": {
+    "searchable_s": 600
+   },
+   "seen": [
+    {
+     "t": 0.0,
+     "state": "queued",
+     "phase": null,
+     "rows": {},
+     "readiness": "not_ready"
+    },
+    {
+     "t": 0.52,
+     "state": "processing",
+     "phase": "canonical",
+     "rows": {},
+     "readiness": "not_ready"
+    },
+    {
+     "t": 1.03,
+     "state": "processing",
+     "phase": "projections",
+     "rows": {
+      "retrieval": "served",
+      "e2e-per-document": "served",
+      "e2e-per-resource": "waiting"
+     },
+     "readiness": "partially_ready"
+    },
+    {
+     "t": 4.09,
+     "state": "succeeded",
+     "phase": null,
+     "rows": {
+      "retrieval": "served",
+      "e2e-per-document": "served",
+      "e2e-per-resource": "served"
+     },
+     "readiness": "ready"
+    }
+   ]
+  },
+  {
+   "scenario": "2 per-document owner",
+   "format": "markdown",
+   "pass": true,
+   "problems": [],
+   "times": {},
+   "targets": {}
+  },
+  {
+   "scenario": "5 status all the way",
+   "format": "markdown",
+   "pass": true,
+   "problems": [],
+   "times": {},
+   "targets": {}
+  },
+  {
+   "scenario": "3 mini-batch owner",
+   "format": "markdown+pdf",
+   "pass": true,
+   "problems": [],
+   "times": {
+    "per_resource_done_s": 23.74
+   },
+   "targets": {}
+  },
+  {
+   "scenario": "4 progress while working",
+   "format": "markdown+pdf",
+   "pass": true,
+   "problems": [],
+   "times": {},
+   "targets": {},
+   "seen": [
+    {
+     "t": 0.01,
+     "state": "queued",
+     "phase": null,
+     "rows": {},
+     "readiness": "not_ready"
+    },
+    {
+     "t": 1.03,
+     "state": "processing",
+     "phase": "canonical",
+     "rows": {},
+     "readiness": "not_ready"
+    },
+    {
+     "t": 2.59,
+     "state": "processing",
+     "phase": "projections",
+     "rows": {
+      "retrieval": "waiting",
+      "e2e-per-document": "waiting",
+      "e2e-per-resource": "waiting"
+     },
+     "readiness": "canonical_ready"
+    },
+    {
+     "t": 3.11,
+     "state": "processing",
+     "phase": "projections",
+     "rows": {
+      "retrieval": "served",
+      "e2e-per-document": "served",
+      "e2e-per-resource": "waiting"
+     },
+     "readiness": "partially_ready"
+    },
+    {
+     "t": 24.22,
+     "state": "succeeded",
+     "phase": null,
+     "rows": {
+      "retrieval": "served",
+      "e2e-per-document": "served",
+      "e2e-per-resource": "served"
+     },
+     "readiness": "ready"
+    }
+   ]
+  },
+  {
+   "scenario": "6 new version",
+   "format": "pdf",
+   "pass": true,
+   "problems": [],
+   "times": {
+    "accept_s": 0.04,
+    "queue_and_process_s": 1.55,
+    "reference_served_s": 1.55,
+    "per_document_done_s": 1.61,
+    "per_resource_done_s": 4.76,
+    "end_s": 4.77,
+    "searchable_s": 1.55
+   },
+   "targets": {
+    "searchable_s": 600
+   },
+   "seen": [
+    {
+     "t": 0.01,
+     "state": "queued",
+     "phase": null,
+     "rows": {},
+     "readiness": "ready_stale"
+    },
+    {
+     "t": 1.03,
+     "state": "processing",
+     "phase": "canonical",
+     "rows": {},
+     "readiness": "ready_stale"
+    },
+    {
+     "t": 1.55,
+     "state": "processing",
+     "phase": "projections",
+     "rows": {
+      "retrieval": "served",
+      "e2e-per-document": "waiting",
+      "e2e-per-resource": "waiting"
+     },
+     "readiness": "ready_stale"
+    },
+    {
+     "t": 2.07,
+     "state": "processing",
+     "phase": "projections",
+     "rows": {
+      "retrieval": "served",
+      "e2e-per-document": "served",
+      "e2e-per-resource": "waiting"
+     },
+     "readiness": "ready_stale"
+    },
+    {
+     "t": 5.13,
+     "state": "succeeded",
+     "phase": null,
+     "rows": {
+      "retrieval": "served",
+      "e2e-per-document": "served",
+      "e2e-per-resource": "served"
+     },
+     "readiness": "ready"
+    }
+   ]
+  },
+  {
+   "scenario": "7 deletion",
+   "format": "pdf",
+   "pass": true,
+   "problems": [],
+   "times": {
+    "deletion_s": 2.79,
+    "not_found_s": 0.26
+   },
+   "targets": {
+    "deletion_s": 600
+   },
+   "seen": [
+    {
+     "t": 0.01,
+     "state": "processing",
+     "phase": null,
+     "rows": {
+      "retrieval": "waiting",
+      "e2e-per-document": "waiting",
+      "e2e-per-resource": "waiting"
+     },
+     "readiness": "deleting"
+    },
+    {
+     "t": 0.51,
+     "state": "processing",
+     "phase": null,
+     "rows": {
+      "retrieval": "removed",
+      "e2e-per-document": "removed",
+      "e2e-per-resource": "removed"
+     },
+     "readiness": "deleting"
+    },
+    {
+     "t": 3.05,
+     "state": "succeeded",
+     "phase": null,
+     "rows": {
+      "retrieval": "removed",
+      "e2e-per-document": "removed",
+      "e2e-per-resource": "removed"
+     },
+     "readiness": "deleted"
+    }
+   ]
+  },
+  {
+   "scenario": "6 new version",
+   "format": "markdown",
+   "pass": true,
+   "problems": [],
+   "times": {
+    "accept_s": 0.05,
+    "queue_and_process_s": 1.54,
+    "reference_served_s": 2.06,
+    "per_document_done_s": 2.13,
+    "per_resource_done_s": 5.35,
+    "end_s": 5.36,
+    "searchable_s": 2.06
+   },
+   "targets": {
+    "searchable_s": 600
+   },
+   "seen": [
+    {
+     "t": 0.01,
+     "state": "queued",
+     "phase": null,
+     "rows": {},
+     "readiness": "ready_stale"
+    },
+    {
+     "t": 1.03,
+     "state": "processing",
+     "phase": "canonical",
+     "rows": {},
+     "readiness": "ready_stale"
+    },
+    {
+     "t": 1.54,
+     "state": "processing",
+     "phase": "projections",
+     "rows": {
+      "retrieval": "waiting",
+      "e2e-per-document": "waiting",
+      "e2e-per-resource": "waiting"
+     },
+     "readiness": "ready_stale"
+    },
+    {
+     "t": 2.06,
+     "state": "processing",
+     "phase": "projections",
+     "rows": {
+      "retrieval": "served",
+      "e2e-per-document": "waiting",
+      "e2e-per-resource": "waiting"
+     },
+     "readiness": "ready_stale"
+    },
+    {
+     "t": 2.57,
+     "state": "processing",
+     "phase": "projections",
+     "rows": {
+      "retrieval": "served",
+      "e2e-per-document": "served",
+      "e2e-per-resource": "waiting"
+     },
+     "readiness": "ready_stale"
+    },
+    {
+     "t": 5.64,
+     "state": "succeeded",
+     "phase": null,
+     "rows": {
+      "retrieval": "served",
+      "e2e-per-document": "served",
+      "e2e-per-resource": "served"
+     },
+     "readiness": "ready"
+    }
+   ]
+  },
+  {
+   "scenario": "7 deletion",
+   "format": "markdown",
+   "pass": true,
+   "problems": [],
+   "times": {
+    "deletion_s": 4.49,
+    "not_found_s": 0.26
+   },
+   "targets": {
+    "deletion_s": 600
+   },
+   "seen": [
+    {
+     "t": 0.01,
+     "state": "processing",
+     "phase": null,
+     "rows": {
+      "retrieval": "waiting",
+      "e2e-per-document": "waiting",
+      "e2e-per-resource": "waiting"
+     },
+     "readiness": "deleting"
+    },
+    {
+     "t": 0.52,
+     "state": "processing",
+     "phase": null,
+     "rows": {
+      "retrieval": "removed",
+      "e2e-per-document": "removed",
+      "e2e-per-resource": "waiting"
+     },
+     "readiness": "deleting"
+    },
+    {
+     "t": 1.03,
+     "state": "processing",
+     "phase": null,
+     "rows": {
+      "retrieval": "removed",
+      "e2e-per-document": "removed",
+      "e2e-per-resource": "removed"
+     },
+     "readiness": "deleting"
+    },
+    {
+     "t": 4.6,
+     "state": "succeeded",
+     "phase": null,
+     "rows": {
+      "retrieval": "removed",
+      "e2e-per-document": "removed",
+      "e2e-per-resource": "removed"
+     },
+     "readiness": "deleted"
+    }
+   ]
+  },
+  {
+   "scenario": "control: a reader that never takes",
+   "format": "markdown",
+   "pass": true,
+   "problems": [],
+   "times": {
+    "observed_s": 60
+   },
+   "targets": {},
+   "seen": [
+    {
+     "t": 0.01,
+     "state": "queued",
+     "phase": null,
+     "rows": {},
+     "readiness": "not_ready"
+    },
+    {
+     "t": 1.02,
+     "state": "processing",
+     "phase": "canonical",
+     "rows": {},
+     "readiness": "not_ready"
+    },
+    {
+     "t": 1.54,
+     "state": "processing",
+     "phase": "projections",
+     "rows": {
+      "e2e-absent": "waiting"
+     },
+     "readiness": "canonical_ready"
+    }
+   ]
+  },
+  {
+   "scenario": "8 failed then retried",
+   "format": "pdf",
+   "pass": true,
+   "problems": [],
+   "times": {
+    "accept_s": 0.06,
+    "queue_and_process_s": 1.54,
+    "reference_served_s": 1.54,
+    "per_document_done_s": 35.39,
+    "per_resource_done_s": 4.92,
+    "end_s": 35.4,
+    "searchable_s": 1.55,
+    "offered_again_after_s": 30.68
+   },
+   "targets": {},
+   "seen": [
+    {
+     "t": 0.01,
+     "state": "queued",
+     "phase": null,
+     "rows": {},
+     "readiness": "not_ready"
+    },
+    {
+     "t": 0.52,
+     "state": "processing",
+     "phase": "canonical",
+     "rows": {},
+     "readiness": "not_ready"
+    },
+    {
+     "t": 1.54,
+     "state": "processing",
+     "phase": "projections",
+     "rows": {
+      "retrieval": "served",
+      "e2e-per-document": "waiting",
+      "e2e-per-resource": "waiting"
+     },
+     "readiness": "partially_ready"
+    },
+    {
+     "t": 5.12,
+     "state": "processing",
+     "phase": "projections",
+     "rows": {
+      "retrieval": "served",
+      "e2e-per-document": "failed",
+      "e2e-per-resource": "served"
+     },
+     "readiness": "partially_ready"
+    },
+    {
+     "t": 35.4,
+     "state": "processing",
+     "phase": "projections",
+     "rows": {
+      "retrieval": "served",
+      "e2e-per-document": "served",
+      "e2e-per-resource": "served"
+     },
+     "readiness": "ready"
+    },
+    {
+     "t": 35.91,
+     "state": "succeeded",
+     "phase": null,
+     "rows": {
+      "retrieval": "served",
+      "e2e-per-document": "served",
+      "e2e-per-resource": "served"
+     },
+     "readiness": "ready"
+    }
+   ]
+  },
+  {
+   "scenario": "8 failed then retried",
+   "format": "markdown",
+   "pass": true,
+   "problems": [],
+   "times": {
+    "accept_s": 0.06,
+    "queue_and_process_s": 1.03,
+    "reference_served_s": 2.06,
+    "per_document_done_s": 34.89,
+    "per_resource_done_s": 4.46,
+    "end_s": 34.89,
+    "searchable_s": 2.07,
+    "offered_again_after_s": 30.61
+   },
+   "targets": {},
+   "seen": [
+    {
+     "t": 0.0,
+     "state": "queued",
+     "phase": null,
+     "rows": {},
+     "readiness": "not_ready"
+    },
+    {
+     "t": 0.51,
+     "state": "processing",
+     "phase": "canonical",
+     "rows": {},
+     "readiness": "not_ready"
+    },
+    {
+     "t": 1.03,
+     "state": "processing",
+     "phase": "projections",
+     "rows": {
+      "retrieval": "waiting",
+      "e2e-per-document": "waiting",
+      "e2e-per-resource": "waiting"
+     },
+     "readiness": "canonical_ready"
+    },
+    {
+     "t": 2.06,
+     "state": "processing",
+     "phase": "projections",
+     "rows": {
+      "retrieval": "served",
+      "e2e-per-document": "waiting",
+      "e2e-per-resource": "waiting"
+     },
+     "readiness": "partially_ready"
+    },
+    {
+     "t": 4.63,
+     "state": "processing",
+     "phase": "projections",
+     "rows": {
+      "retrieval": "served",
+      "e2e-per-document": "failed",
+      "e2e-per-resource": "served"
+     },
+     "readiness": "partially_ready"
+    },
+    {
+     "t": 35.37,
+     "state": "succeeded",
+     "phase": null,
+     "rows": {
+      "retrieval": "served",
+      "e2e-per-document": "served",
+      "e2e-per-resource": "served"
+     },
+     "readiness": "ready"
+    }
+   ]
+  }
+ ]
+}
