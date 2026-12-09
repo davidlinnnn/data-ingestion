@@ -84,7 +84,8 @@ their components. Two sections leave it.
   limits are the worker's settings: each family's code holds the defaults, and a deployment
   overrides single values with `KP_CANONICALIZATION_SETTINGS`. They enter no reuse key. One of them still bears on reuse:
   `parse_group_pages` decides which page groups a PDF has, and a group is a reused item, so a
-  change parses every Document again (operating document § Settings). So a new value is no new profile version, and two deployments of one
+  change parses every Document again, to the same content: a group runs per-page models only
+  and one assembly builds the document (operating document § Settings). So a new value is no new profile version, and two deployments of one
   version may differ in them, the preflight limits a Source meets included. A worker refuses to
   start on a key its family does not have or a value that is not a number.
 - `limitations` is no part of a profile, and neither the Processing Result nor the Canonical
