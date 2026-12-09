@@ -36,7 +36,9 @@ pytestmark = pytest.mark.docker
 CANARY = "canary-6f1d2c"  # in content and artifact bytes; never in a log line
 PNG = b"\x89PNG\r\n\x1a\n" + CANARY.encode() + os.urandom(500)
 PAGE = ("a" * 64 + "/pages/1.png", "page_image", "image/png", PNG)
-CROP = ("b" * 64 + "/crop.json", "evidence", "application/json", b'{"bbox": [1, 2, 3, 4]}')
+PICTURE = ("b" * 64 + "/pictures/0.png", "picture_image", "image/png", PNG + b"picture")
+# A table's crop: registered under its item, on no manifest since #512.
+CROP = "c" * 64 + "/crop.png"
 RAW = "b" * 64 + "/provider/raw.json"  # a registered object the content does not reference
 
 
@@ -79,14 +81,18 @@ def client(pool, store: ObjectStore, token: str = TOKEN) -> httpx.AsyncClient:
     return httpx.AsyncClient(transport=transport, base_url="http://api/read", headers=headers)
 
 
-async def accept(conn, store: Store, uid: str, srv: str, artifacts=(PAGE, CROP), **fields) -> str:
+async def accept(
+    conn, store: Store, uid: str, srv: str, artifacts=(PAGE, PICTURE), **fields
+) -> str:
     """A run of `srv` accepted with a content object whose manifest lists `artifacts`, all placed
     in the store; returns its canonical_revision_id."""
     request_id, _ = await request(conn, uid, srv, **fields)
     return await succeeded(conn, store, uid, request_id, artifacts)
 
 
-async def succeeded(conn, store: Store, uid: str, request_id: str, artifacts=(PAGE, CROP)) -> str:
+async def succeeded(
+    conn, store: Store, uid: str, request_id: str, artifacts=(PAGE, PICTURE)
+) -> str:
     """The request's success with a content object whose manifest lists `artifacts`, all placed
     in the store; returns its canonical_revision_id."""
     crv = "crv_" + request_id.removeprefix("req_")
@@ -150,11 +156,28 @@ async def test_an_artifact_the_manifest_lists_is_served_with_its_media_type(conn
     crv = await accept(conn, store, uid, srv)
     async with client(pool, store) as api:
         page = await api.get(f"/v1/documents/{uid}/revisions/{crv}/artifacts/{PAGE[0]}")
-        crop = await api.get(f"/v1/documents/{uid}/revisions/{crv}/artifacts/{CROP[0]}")
+        picture = await api.get(f"/v1/documents/{uid}/revisions/{crv}/artifacts/{PICTURE[0]}")
 
     assert (page.status_code, page.content, page.headers["content-type"]) == (200, PNG, "image/png")
     assert page.headers["x-content-sha256"] == sha(PNG)
-    assert (crop.status_code, crop.headers["content-type"]) == (200, "application/json")
+    assert (picture.status_code, picture.content) == (200, PICTURE[3])
+
+
+async def test_a_table_crop_off_the_manifest_is_answered_as_a_reference_never_stored(
+    conn, pool, store
+):
+    uid, srv = await revision(conn)
+    crv = await accept(conn, store, uid, srv)
+    store.put(f"documents/{uid}/items/{CROP}", b"crop-png")
+    never = "d" * 64 + "/crop.png"
+    async with client(pool, store) as api:
+        crop = await api.get(f"/v1/documents/{uid}/revisions/{crv}/artifacts/{CROP}")
+        absent = await api.get(f"/v1/documents/{uid}/revisions/{crv}/artifacts/{never}")
+
+    assert (crop.status_code, reason(crop)) == (absent.status_code, reason(absent))
+    assert (crop.status_code, reason(crop)) == (404, "ARTIFACT_NOT_FOUND")
+    assert crop.json()["error"]["message"] == absent.json()["error"]["message"]
+    assert f"documents/{uid}/items/{CROP}" not in store.opened
 
 
 async def test_a_caller_without_a_registered_pep_identity_gets_401_and_no_content(
@@ -379,8 +402,8 @@ async def test_every_read_logs_its_ids_kind_bytes_and_result_and_never_the_conte
         async with client(pool, store) as api:
             content = await api.get(f"/v1/documents/{uid}/revisions/{crv}")
             await api.get(f"/v1/documents/{uid}/revisions/{crv}/artifacts/{PAGE[0]}")
-            store.keys.discard(f"documents/{uid}/items/{CROP[0]}")
-            await api.get(f"/v1/documents/{uid}/revisions/{crv}/artifacts/{CROP[0]}")
+            store.keys.discard(f"documents/{uid}/items/{PICTURE[0]}")
+            await api.get(f"/v1/documents/{uid}/revisions/{crv}/artifacts/{PICTURE[0]}")
 
     lines = [r for r in caplog.records if r.name == "kp_admission.content"]
     assert [r.correlation for r in lines] == [  # type: ignore[attr-defined]

@@ -957,6 +957,71 @@ async def test_a_failed_request_stays_failed_when_its_projection_serves_later(ap
     assert (await test_readiness.seen(api))["readiness"] == "ready"
 
 
+@pytest.mark.parametrize("stored", [True, False], ids=["stored", "unstored"])
+@pytest.mark.parametrize("ends", ["offer", "write window"])
+async def test_a_row_stopped_by_its_last_deliverys_silence_shows_the_platforms_stall(
+    api, conn, ends, stored
+):
+    """§5.5 (ruled 2026-12-09, #507): a record stopped because its last delivery's offer, or the
+    write window it confirmed, ended in silence shows the platform's block: PROGRESS_STALLED,
+    not retryable, cause `platform`, the fixed message, at the due time that passed. The scan
+    settles its request as `failed` with PROJECTION_RETRIES_EXHAUSTED; no take does, and the scan
+    needs none to store the stop first."""
+    await profile(conn, "rag")
+    request_id = await succeeded(conn, *await document(conn))
+    rag = PIPELINES["rag"]  # max_failed_reports 1, wait_s 1800, write_window_s 60
+    taken, later = datetime.now(UTC), datetime.now(UTC) + timedelta(hours=1)
+    [offer] = await handoff.take(conn, rag, 10, taken)
+    due = taken + timedelta(seconds=1800)
+    if ends == "write window":
+        assert [a.answer for a in await handoff.confirm(conn, rag, [offer.token], taken)] == [
+            "write"
+        ]
+        due = taken + timedelta(seconds=60)
+    if stored:
+        assert await handoff.take(conn, rag, 10, later) == []  # stores the stop
+
+    before = await shown(api, request_id)
+    await scan.run(conn, later)
+    body = await shown(api, request_id)
+
+    assert before["state"] == "processing"
+    [row] = body["projections"]
+    assert row["state"] == "failed"
+    assert row["error"] == {
+        "domain": "admission.knowledge-platform", "reason": "PROGRESS_STALLED",
+        "message": STOPPED_FAILURE, "retryable": False, "metadata": {"cause": "platform"},
+        "occurred_at": due.astimezone(UTC).isoformat().replace("+00:00", "Z"),
+    }  # fmt: skip
+    assert (body["state"], body["error"]["reason"]) == ("failed", "PROJECTION_RETRIES_EXHAUSTED")
+
+
+async def test_a_silent_stop_a_reset_ends_shows_an_ordinary_failed_row_with_retryable(api, conn):
+    """A silent stop is stored, a late token confirms and its `failed` is taken (the row keeps the
+    stop's error), then a Reset ends the stop before the request settles: the row is an ordinary
+    `failed` row whose error carries all six fields, `retryable` false (§5.5, #507)."""
+    await profile(conn, "rag")
+    request_id = await succeeded(conn, *await document(conn))
+    rag = PIPELINES["rag"]  # max_failed_reports 1
+    taken, later = datetime.now(UTC), datetime.now(UTC) + timedelta(hours=1)
+    [offer] = await handoff.take(conn, rag, 10, taken)
+    assert await handoff.take(conn, rag, 10, later) == []  # stores the silent stop
+    assert [a.answer for a in await handoff.confirm(conn, rag, [offer.token], later)] == ["write"]
+    item = handoff.ReportItem(token=offer.token, outcome="failed", error=SKIP)
+    assert (await handoff.report(conn, rag, [item], later))[0] == [handoff.Result(result="taken")]
+    await handoff_declare.reset(conn, "rag", 1, later)
+
+    body = await shown(api, request_id)
+
+    assert body["state"] == "processing"
+    [row] = body["projections"]
+    assert row["state"] == "failed"
+    assert {k: row["error"][k] for k in ("domain", "reason", "message", "retryable")} == {
+        "domain": "admission.knowledge-platform", "reason": "PROGRESS_STALLED",
+        "message": PLATFORM_FAILURE, "retryable": False,
+    }  # fmt: skip
+
+
 async def test_the_scan_settles_a_stop_its_recompute_missed_and_opens_no_rerun(api, conn):
     await profile(conn, "rag")
     request_id = await succeeded(conn, *await document(conn))

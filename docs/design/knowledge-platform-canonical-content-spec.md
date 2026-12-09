@@ -57,7 +57,8 @@ leaves no candidate and no result with `"outcome": "complete"`.
   processing starts.
 - **Write once.** A retried or redispatched `finalize` that finds the object keeps it, and the
   candidate reports the stored object's sha256 and size, not those of the bytes it computed
-  this time (the two can differ when a later build ran, for example in `runtime_identity`).
+  this time (the two can differ when the mapper changed between the runs, which before a
+  profile's release needs no new version, or when the installed docling-core changed, §8).
 - **Bytes:** compact JSON with sorted keys, UTF-8.
 - The candidate (§5) names the object by this key. "Reference" in this document means only
   an artifact reference (§4), which never carries the `documents/` prefix.
@@ -75,9 +76,9 @@ changes neither whether nor when a field is present.
 | Group | Fields | A reader needs them |
 |---|---|---|
 | Body | `schema`; a block's `ref`, `kind` and `markdown`; an enrichment's `method_ref.id`, `item_id`, `target_refs`, `content` and `status` | Always. The body Markdown is the blocks' `markdown` joined (§3.2). A table or a picture is told by its `ref`'s collection, not by `kind`. `method_ref.id` names the method that made an enrichment (in `paper-pdf@1`: `picture-ocr`, `picture-interpretation`, `formula`, `code`, `table-status`, `document-summary`) and, for a Picture Interpretation, the end of `item_id` names the output field; `target_refs` says what the enrichment is about; a table's `status` says what a reader may do with its values (§3.3; a table with `grid` has no status) |
-| Citing and showing | `revision.canonical_revision_id` and `revision.source_revision_id`; a block's `locators`; `pages`; a picture's `image`; an enrichment's `evidence_refs`; `artifacts` | To name a block from outside the revision, to say which Source Revision the content is of, to point at a block's place in the source, or to show a page, a picture or an evidence file (§4) |
+| Citing and showing | `revision.canonical_revision_id` and `revision.source_revision_id`; a block's `locators`; `pages`; a picture's `image`; `artifacts` | To name a block from outside the revision, to say which Source Revision the content is of, to point at a block's place in the source, or to show a page or a picture (§4) |
 | By format or use | A block's `text`, `role_uncertain`, `parent`, `grid`, `native_text`, `alt`, `title` and `source_target`; an enrichment's `origin` and `method_ref.version`; `omitted`; `limitations` | When its use calls for one: a block's text without Markdown syntax, and source text that is in no `markdown` (a speaker note, *PPTX*; the text inside a picture, `native_text`); whether a block's `kind` can be trusted; nesting (*Markdown*, *PPTX*); a table's own cells; a picture's alternative text and title, and the target of one that was not captured (*Markdown*); whether an enrichment rebuilds source text or interprets it, which also marks model-read text (*PPTX*); the version of a method whose `content` the reader parses (§7); what the source has and the content does not (§3.4); what the profile can get wrong and the facts of this document (§3.5) |
-| Tracing | The rest of `revision`; `source_files`; `processing`; an enrichment's `method_ref.digest`, `scope`, `status_reason` and `signals` | To trace how the content was made. No rule of this document asks a reader to act on them |
+| Tracing | The rest of `revision`; `source_files`; `processing`; an enrichment's `scope` and `status_reason` | To trace how the content was made. No rule of this document asks a reader to act on them. The methods' code digests, the runtime identity and each item's signals and evidence files are not in the content: the platform keeps them in the Processing Result of `revision.request_id` (§3.1, §3.3) |
 
 Every field below is present (no optional keys) unless the table says *only when*. A field
 not listed is not in the content: the mapper adds nothing beyond this table.
@@ -89,7 +90,7 @@ not listed is not in the content: the mapper adds nothing beyond this table.
 | `schema` | identity | `"canonical-content/v1"` (§7) |
 | `revision` | identity | `canonical_revision_id`, `document_uid`, `source_revision_id`, `request_id`, `adopted_version`, `adoption_sequence` |
 | `source_files` | identity | `[{role, sha256, size, media_type}]`, the request's files. Their custody keys are not here (they carry the bucket); the Processing Result of `request_id` has them |
-| `processing` | processing attribution | `profile` (the Processing Profile version, e.g. `"paper-pdf@1"`), `status_rule`, `methods` `[{id, version, components, module_digest}]` in profile order (the mapper is one of them, §8), `runtime_identity` `{python, docling_slim, build_id}`: `docling_slim`, the installed docling-slim version, *only when* the Processing Profile uses docling: a method it lists declares `docling-slim@…` in its `components` (`docling-parse` in `paper-pdf@1`). A profile that does not (*Markdown*) has no `docling_slim` key, never `null`: the Processing Result's writer leaves it out and the mapper copies `runtime_identity` as given. Its parse method names its parser's version in its `components` (ADR-0010) |
+| `processing` | processing attribution | `profile` (the Processing Profile version, e.g. `"paper-pdf@1"`), `status_rule`, `methods` `[{id, version, components}]` in profile order (the mapper is one of them, §8). Its parse method names its parser's version in its `components` (ADR-0010). Each method's `module_digest` and the `runtime_identity` (Python, docling-slim and build) are the platform's to know: the Processing Result of `revision.request_id` keeps them, and the content does not carry them. They are the identities of the run that wrote that Processing Result: a retried `finalize` keeps the content an earlier run wrote (§2), of the same Processing Profile version |
 | `pages` | Source Evidence | The source's pages, `[{page, width, height, image}]` in page order: the physical page from 1, its size in PDF points, and the reference of its page image (§4). `[]` for a source without pages (Markdown). *PPTX:* one entry per shown slide; `page` is the slide's number from 1, hidden slides counted, so the numbers skip a hidden slide (1, 2, 4); `width` and `height` are the slide size in points, which is the rendered page's size; `image` is that slide's rendering |
 | `blocks` | content | The body in reading order (§3.2) |
 | `enrichments` | Enrichment | One per Enrichment item (§3.3) |
@@ -110,7 +111,7 @@ visible text no region claims (below), then the slide's speaker notes. The body 
 |---|---|
 | `ref` | The node's reference in the parsed document, `#/<collection>/<n>` (`#/texts/3`, `#/tables/0`, `#/pictures/1`); for a PDF, docling's reference; *PPTX:* the mapper's numbering of its blocks and entries. Unique in the revision. The collection decides the block's fields below. Enrichments, summary evidence and Projections name a block by it, together with the `canonical_revision_id` (Canonical contract Q25) |
 | `kind` | A docling label (`title`, `section_header`, `text`, `list_item`, `caption`, `footnote`, `formula`, `code`, `table`, `picture`, `document_index`, …), or `notes`: a speaker note (*PPTX*), which docling has no label for. Not a closed set (§7) |
-| `locators` | Where the node is in the source, one entry per position, told apart by `kind`. `{kind: "pdf", page, bbox}`, one per docling provenance: `page` is the physical page from 1; `bbox` is `{l, t, r, b, coord_origin, unit}` with `coord_origin` `BOTTOMLEFT` or `TOPLEFT` as docling gives it and `unit` `"pt"` (PDF points on that page). *Markdown:* `{kind: "markdown", line_start, line_end}`, lines of the request's `main` file counted from 1, both included; a line ends at LF, CR or CRLF. The lines are the block's own, never its container's or a child's: a `list_item`'s run from its marker's line to the last line of its first paragraph (the marker's line alone when it has none), and a paragraph's leave out the line of an image lifted from it. *PPTX:* `{kind: "pptx", slide, bbox}`: `slide` is the slide's number as in `pages`; `bbox` is `{l, t, r, b, coord_origin, unit}` in points on the slide, `coord_origin` `TOPLEFT`, `unit` `"pt"`, *only when* the block has a position on the slide (a note has none: `{kind: "pptx", slide}`). `kind` is an open set (§7): a reader skips a locator whose kind it does not know |
+| `locators` | Where the node is in the source, one entry per position, told apart by `kind`. `{kind: "pdf", page, bbox}`, one per docling provenance: `page` is the physical page from 1; `bbox` is `{l, t, r, b}` in PDF points on that page, measured from the page's bottom-left corner, so `t` is above `b` (`t` greater than `b`, equal only for a box of zero height); a box docling gives from the top-left corner is turned with the page's height (a top edge of 220.2 on a page 792 points high is `t` 571.8). *Markdown:* `{kind: "markdown", line_start, line_end}`, lines of the request's `main` file counted from 1, both included; a line ends at LF, CR or CRLF. The lines are the block's own, never its container's or a child's: a `list_item`'s run from its marker's line to the last line of its first paragraph (the marker's line alone when it has none), and a paragraph's leave out the line of an image lifted from it. *PPTX:* `{kind: "pptx", slide, bbox}`: `slide` is the slide's number as in `pages`; `bbox` is `{l, t, r, b}` in points on the slide, from its bottom-left corner as for a PDF page, *only when* the block has a position on the slide (a note has none: `{kind: "pptx", slide}`). `kind` is an open set (§7): a reader skips a locator whose kind it does not know |
 | `parent` | *Only when* the block is inside another delivered block (*Markdown:* a list item and anything inside one; the block an image was lifted out of; *PPTX:* a chart's grid table): that block's `ref`, which comes earlier in `blocks`. The PDF mapper delivers none |
 | `text` | *Text nodes (`#/texts/…`) only.* The node's native text. PDF: the text layer's, docling's `text`, or its `orig` when `text` is empty. *Markdown:* its inline content's text without the Markdown syntax, a line break inside a paragraph read as a space; for `code`, the code as written. *PPTX:* the text layer's characters inside the block's box, or the model's reading (below); for `notes`, the note's paragraph as the PPTX holds it |
 | `role_uncertain` | *Text nodes only.* `true` when `text` came from `orig` (#84: docling emptied `text`, so the role it gave the node is not trusted); otherwise `false` (always, for Markdown). *PPTX:* `true`, since the model gives the role (or none did, for a block of unclaimed text), except `false` for `notes` |
@@ -295,15 +296,18 @@ is one entry per output field: `item_id` `<item>/caption`, `/description`, `/fig
 | Field | Value |
 |---|---|
 | `item_id` | As in the Processing Result, unique in the revision |
-| `method_ref` | `{id, version, digest}` of the producing method |
+| `method_ref` | `{id, version}` of the producing method |
 | `scope` | `item` or `document` |
 | `origin` | `reconstruction` or `interpretation` |
 | `target_refs` | `[ref]` for an item: a block's ref, or the ref of a picture's `native_text` entry (a code or formula node docling placed inside a picture, such as a boxed prompt, stays the picture's native text and its reconstruction targets it there); `["#"]` (the whole document) for a document-scope result |
 | `content` | The method's output, whole (never cut to a size, unlike the Processing Result's inline copy). An item whose method found no text to work on (outcome `no_text`, `status_reason` `NO_TEXT` under status rule `v1`), such as a Document Summary of a short document or Picture OCR of a picture without text, has `content` `""` |
-| `evidence_refs` | References (§4) of the evidence files the method registered, such as a table or formula crop |
 | `status` | `unverified` or `disputed`, unchanged from processing; v1 assigns no `verified` (#84 D4, ADR-0011), and an accepted revision has no `failed` item (#57 B7, B9) |
 | `status_reason` | The status rule's reason code, or `""` |
-| `signals` | The item's signals, unchanged, including the Quality Check's judgement. `table-status` emits none of its own, so a table's signals are the Quality Check's only |
+
+An item's signals (the Quality Check's judgement among them), the evidence files its method
+registered (a table, formula or code crop) and its method's code digest are not in the content. The
+Processing Result of `revision.request_id` keeps them, and the Quality Check reads a crop from
+its item; a reader judges an item by its `status`.
 
 **Supplement.** The enrichments whose target is a picture (Picture OCR and Picture
 Interpretation) are that picture's supplement, keyed by `target_refs`. A picture whose `image`
@@ -373,11 +377,11 @@ The method checks the field types only. Which of `category` and `x` a point fill
 placement, matching labels after normalising width, whitespace and case, and `x` to the
 nearest printed position.
 
-**Tables.** The `table-status` entry of a table carries `content` `{html, grid}`: docling's HTML
-export, and the native grid `{num_rows, num_cols, cells: [{row, col, row_span, col_span, text,
-column_header, row_header}]}`, with `row` and `col` counted from 0 (docling's offsets). The
-`html` includes the table's caption; the table block's `markdown` does not, since the caption
-is its own block (§3.2). Its `status` and `signals` are the table's own state; every
+**Tables.** The `table-status` entry of a table carries `content` `{grid}`: the native grid
+`{num_rows, num_cols, cells: [{row, col, row_span, col_span, text, column_header,
+row_header}]}`, with `row` and `col` counted from 0 (docling's offsets). The table's own
+rendering is its block's `markdown`, without the caption, which is its own block: for a PDF,
+HTML when a cell spans; *PPTX:* a Markdown table, whose spans are in the `grid` only (§3.2). Its `status` is the table's own state; every
 table is delivered with it, whatever its accuracy (#84 U2). The mapper adds no field beyond
 the grid, such as a model, metric or value association. A table with `grid` in its block
 (§3.2) has no `table-status` entry and no status: its cells are the source's own, cut at the
@@ -386,7 +390,7 @@ text, and the rules below do not bind it (ruled 2026-12-03).
 
 *PPTX:* a table the model reads from the rendering is a table block without `grid`, with a
 `table-status` entry: `grid` is the model's structure, each cell's text grounded where the text
-layer allows (§3.2), and `html` is that grid as an HTML table, built by the mapper. Its status is
+layer allows (§3.2). Its status is
 `disputed` when a cell's text-layer characters are not exactly a native string (§3.2), otherwise
 `unverified`. The rules below bind it as they bind a PDF table. A chart's values are a table
 with `grid` (§3.2).
@@ -395,7 +399,7 @@ with `grid` (§3.2).
 [#298's numbers](../validation/298/README.md) for module digest `f2d4239c`: of 97 judged
 `unverified` tables, 13 are wrong when each row is read left to right as one record, and 21
 when each cell must hold one value under its own header). A reader checks a table's status
-before it uses the table's values (a cell's text, the `markdown` or `html` of the table):
+before it uses the table's values (a cell's text or the table's `markdown`):
 
 | Status | A reader |
 |---|---|
@@ -426,8 +430,7 @@ first heading. An overview sentence's evidence is the sections that the statemen
 from (through any condensing step, which the method takes when a document has many section
 sentences); a section sentence's evidence is its own section (with the sections in its `merged`,
 below). This is the method's own shape (`document-summary@3`), delivered unchanged: every
-sentence has its evidence, though not in a per-sentence `evidence_refs` field as #81's scope
-table worded it.
+sentence has its evidence.
 
 The overview is what a reader of the summary reads first; the section summaries stay for a reader
 that needs one section. The method asks that the overview's sentences, read in order, summarize the
@@ -453,7 +456,7 @@ registered, so the request fails retryable and a rerun asks again, and no `succe
 stored without the guide or the second opening because of an outage. So `overview[0]`
 is not guaranteed to be a sentence on the subject. The content does not say which of these cases
 happened, though the second opening, and the first sentence it replaces, count in the item's
-`signals` (`rewritten`, `dropped`) like any overview sentence. The first sentence is sometimes
+signals (`rewritten`, `dropped`, kept in the Processing Result) like any overview sentence. The first sentence is sometimes
 rewritten to cut or fix a clause the text does not support, a known case: on #401's 40 validation
 documents with the DEV model, 3 first sentences were rewritten, all in the 24 documents seen before
 the wording was frozen and none in the 16 held out, and none dropped ([#401's validation](../validation/401/README.md)). Whether a
@@ -623,13 +626,14 @@ scopes 3, 4 and 6):
 | Field | Value |
 |---|---|
 | `ref` | The reference |
-| `kind` | `page_image`, `picture_image` (a Markdown attachment image too) or `evidence` |
+| `kind` | `page_image` or `picture_image` (a Markdown attachment image too) |
 | `media_type` | By the file extension, in any case: `image/png` for `.png`, `image/jpeg` for `.jpg` and `.jpeg`, `image/gif` for `.gif`, `image/webp` for `.webp`, `application/json` for `.json`, otherwise `application/octet-stream`. An SVG stays `application/octet-stream`: served inline it can run script |
 | `sha256` | Lowercase hex of the stored object |
 | `size` | Its size in bytes |
 
-Everything a reader is to see is in the manifest: every page image, every picture image and
-every evidence file an enrichment names. Elsewhere the content uses references only, except
+Everything a reader is to see is in the manifest: every page image and every picture image.
+An evidence file a method registers (a table, formula or code crop) stays under its item for the
+Quality Check and is on no manifest, so the read endpoints do not serve it. Elsewhere the content uses references only, except
 the source's own targets (*Markdown:* `source_target` and link targets in `markdown`), which
 name nothing the platform holds. The read
 endpoints (#268, #472, admission spec §5.9) serve exactly the manifest's artifacts of a revision.
@@ -660,8 +664,8 @@ defect in one of those is not caught here.
 
 | Check | Passes when | On failure |
 |---|---|---|
-| `SCHEMA` | The content has exactly the fields of §3 with their types and values: `schema` is `canonical-content/v1`, every `status` is `unverified` or `disputed`, every locator's `kind` is one §3.2 lists with exactly its fields, every `omitted` `reason` is one §3.4 lists, on the entry (node or range) its row gives, a picture's `image` is `null` only with a `source_target`, `runtime_identity.docling_slim` is a string when present (whether the profile uses docling, §3.1, is not checked here); a `table-status` and a Document Summary `content` has exactly its §3.3 fields, or is `""` (no text) (other methods' `content` is their own); a Document Summary's `overview_text` is its `overview` joined by §3.3's rule | `CANONICAL_INVALID` |
-| `REFERENCE_FORM` | Every reference (page `image`, picture `image` when not `null`, `evidence_refs`, manifest `ref`) matches §4's pattern | `CANONICAL_INVALID` |
+| `SCHEMA` | The content has exactly the fields of §3 with their types and values: `schema` is `canonical-content/v1`, every `status` is `unverified` or `disputed`, every locator's `kind` is one §3.2 lists with exactly its fields, every `omitted` `reason` is one §3.4 lists, on the entry (node or range) its row gives, a picture's `image` is `null` only with a `source_target`, every `bbox` is exactly `{l, t, r, b}` with `t` not below `b`; a `table-status` and a Document Summary `content` has exactly its §3.3 fields, or is `""` (no text) (other methods' `content` is their own); a Document Summary's `overview_text` is its `overview` joined by §3.3's rule | `CANONICAL_INVALID` |
+| `REFERENCE_FORM` | Every reference (page `image`, picture `image` when not `null`, manifest `ref`) matches §4's pattern | `CANONICAL_INVALID` |
 | `REFERENCE_UNLISTED` | Every reference used outside the manifest is in it, and every manifest entry is used | `CANONICAL_INVALID` |
 | `REFERENCE_UNRESOLVED` | Every `target_refs` entry is a block ref, a picture's `native_text` ref or `#`; every summary `section_id` is a block ref or `#/body`; each section a summary section lists in `merged` is another section listed in that summary, with no sentences and no `merged`, and is listed in no other `merged`; block refs are unique; every `parent` is the ref of an earlier block; every table block without `grid` and every picture block with an `image` is the target of at least one enrichment, so its status or supplement can be found; no `table-status` entry targets a table with `grid`, and no enrichment a picture whose `image` is `null` | `CANONICAL_INVALID` |
 | `COVERAGE` | PDF: every text, table and picture node of the assembly document is delivered once or listed in `omitted` under a rule of §3.4, and not both; each delivered text equals the node's `text`, or its `orig` when `text` is empty (#84 U1). *Markdown:* every non-blank line of the `main` file (§3.4 says which lines count as blank; the parser reads blank the same way, so a blank line needs no locator and every other line has one) is inside the `locators` of a delivered block or an `omitted` range, and each range's lines have its reason's form (front matter from line 1, from a `---` line to a `---` or `...` line, an HTML comment, a link reference definition, a thematic break: the line taken by itself, once its containers' markers and indentation are removed, has CommonMark §4.1's form, such as `---`). It reads the source file, not the parser's output, so a parser that drops a block fails it. *PPTX:* it reads the PPTX, not the model's output. For each shown slide, every non-empty paragraph of its shape tree (groups expanded) and every non-empty table cell, whitespace (Unicode `\s`) ignored, equals a string delivered on that slide, by the delivered item's own `pptx` locator (a cell of a `grid` or of a `table-status` grid, a picture's `native_text` entry, a block's `text`), or is one of the paragraphs of a block whose `text` is exactly a run of one shape's whole paragraphs. A substring does not count (`通過` is in `未通過`). Not counted: a paragraph of a `dt`, `ftr` or `sldNum` placeholder (§3.4), and text that cannot be seen: a shape wholly off the slide, or wholly under a later shape with a solid fill (the geometry of groups, rotation and transparency is #338's). List glyphs get no exception (§3.2). A slide with a block or `native_text` entry that a `reconstruction` enrichment marks `disputed`, or a table whose `table-status` is `disputed`, passes these text rules, since it declares its disagreement. The non-empty paragraphs of a slide's notes and that slide's `notes` blocks are the same strings, one block each. No block, entry or note has a `pptx` locator on a hidden slide, the `HIDDEN_SLIDE` ranges name exactly the hidden slides, one each, and `pages` is exactly the shown slides | `CANONICAL_INVALID` |
@@ -685,8 +689,7 @@ table; and, on a slide with a `disputed` item, its other units. The PPTX mapper'
 hold those (#338).
 
 The mapper has no other output, so the Processing Result's own checks (outcome record digests,
-the completeness rule) are not repeated here. An evidence file has no digest declared before
-the content, so for it the `ARTIFACT` check shows that the object is still there unchanged.
+the completeness rule) are not repeated here.
 
 A failure ends the request `failed`, with an error block of domain `kp-canonicalization`,
 `metadata.cause` `platform`, `metadata.check` naming the check and `metadata.detail` the first
@@ -715,7 +718,7 @@ renamed or given another meaning) is a new schema version, rolled out by expand 
 (#55 D3): readers learn v2 before any writer produces it, and v1 content stays readable. A
 field added that a v1 reader may ignore is not a new version, so a reader ignores keys it does
 not know (§6's `SCHEMA` holds the writer to §3, not the reader). A new value in a closed set
-(`status`, an artifact `kind`) is a new version; only these two are closed. `locators[].kind`
+(`status`, an artifact `kind`: `page_image`, `picture_image`) is a new version; only these two are closed. `locators[].kind`
 and `omitted[].reason` are open sets that a new value is added to without a new version: the
 change that adds it lists it in §3.2 or §3.4, and `SCHEMA` holds the writer to the values
 listed. `locators[].kind`: a reader skips a locator whose kind it does not know (a video time
@@ -730,7 +733,11 @@ source content left out for a reason it cannot name; the change that adds a reas
 whether its entry is a node or a range. An enrichment's `content` is its method's
 (`method_ref`), except the two shapes §3.3 fixes, which change only with a new schema version.
 The Document Summary's `merged` (#373) and `overview_text` (#383) were added before any
-Processing Profile was released, so no delivered content lacks them.
+Processing Profile was released, so no delivered content lacks them. Likewise #512 removed,
+before any release, `bbox.coord_origin` and `bbox.unit`, `table-status`'s `html`,
+`method_ref.digest`, `processing.methods[].module_digest`, `processing.runtime_identity`, an
+enrichment's `evidence_refs` and `signals`, and the `evidence` artifact kind, so no delivered
+content has them.
 
 Nothing checks today that the downstream readers support a schema before a version producing
 it is adopted ([#57 L11](https://github.com/davidlinnnn/data-ingestion/issues/81#issuecomment-7080528720)). The rule binds from the first schema change; that change adds the
@@ -747,7 +754,8 @@ judges, and `status_rules/` sets each item's status. `scripts/check-method-versi
 both as part of the package ([#57 M2](https://github.com/davidlinnnn/data-ingestion/issues/81#issuecomment-7080528720)), and holds the package as it holds every method
 (ADR-0010): once a profile is released, a change to it without a higher `VERSION` fails CI, a
 higher `VERSION` needs a new profile file (the released one cannot load it), and a release
-branch takes no change to it. Its `module_digest` is in `processing.methods`.
+branch takes no change to it. Its `module_digest` is in the Processing Result's
+`profile.methods`; the content's `processing.methods` names its id and version.
 
 *Markdown:* the mapper and the Markdown parts of §6 are the method package `markdown-mapping`
 (`src/kp_canonicalization/methods/markdown_mapping/`), which runs `canonical-mapping`'s
@@ -763,8 +771,8 @@ So once a profile is released, two revisions mapped differently do not share its
 with one residue that ADR-0010 keeps out of a method's identity: in a profile that uses
 docling, the installed docling-core, whose Markdown and HTML export a table block uses; in
 `markdown@1`, the same docling-core, whose export gives the Document Summary's input.
-`runtime_identity` names the docling-slim version in such a profile only (§3.1), and never
-docling-core's.
+The Processing Result's `runtime_identity` names the docling-slim version in such a profile
+only, and never docling-core's; the content carries neither (§3.1).
 
 The rule binds from the release of `paper-pdf@1` (the merge of #186, after which the check
 counts that profile as released); until then `@1` changes in place (the 2026-11-11 ruling).

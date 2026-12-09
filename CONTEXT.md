@@ -291,9 +291,9 @@ Acknowledgement is behind that number and the target is a revision or the
 record is possibly held. It is possibly held from a confirmed write until a removal is confirmed and
 acknowledged, while a Reset counts it as held again, and until the
 projection's retirement; Source Deletion waits only for possibly held
-records. A record whose write the projection reported failed its registered
-number of times is stopped: still owed, but offered no more until its number
-is raised or a Reset is declared.
+records. A record whose write has had its registered number of Offers end
+without success, each by a failed report or by silence, is stopped: still owed,
+but offered no more until its number is raised or a Reset is declared.
 _Avoid_: serving fact, cursor, lease
 
 **Offer**:

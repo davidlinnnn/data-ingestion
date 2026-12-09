@@ -2,16 +2,20 @@
 `kp-admission declare` writes and the api exports, the counters, and the declarations' lines."""
 
 import logging
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from prometheus_client import REGISTRY
 
-from kp_admission import gauges, handoff_declare
+from kp_admission import gauges, handoff, handoff_declare
 from kp_admission.errors import Refused
-from tests.admission.support import RETRIEVAL
+from tests.admission.support import RETRIEVAL, newer
 from tests.admission.test_handoff import (
+    IGNORED,
     LATER,
+    TAKEN,
+    WAIT,
+    WINDOW,
     WRITE,
     accept,
     confirm,
@@ -152,7 +156,7 @@ async def test_a_stop_is_counted_once_logged_and_gauged_and_leaves_the_failing_c
     """#479: kp_handoff_stops_total counts the report that stops a record, not a late token's
     `failed` past the limit; kp_handoff_records_stopped counts the stopped records, which
     kp_handoff_records_failing leaves out; the stopping item's log entry says `stopped`."""
-    five = RETRIEVAL.model_copy(update={"max_failed_reports": 5})
+    six = RETRIEVAL.model_copy(update={"max_failed_reports": 6})  # the silence is one (#507)
     uid, srv = await document(conn)
     await accept(conn, uid, srv)
     now = datetime.now(UTC) + LATER
@@ -160,16 +164,16 @@ async def test_a_stop_is_counted_once_logged_and_gauged_and_leaves_the_failing_c
     before = stops()
     caplog.set_level(logging.INFO, "kp_admission.handoff")
     seen = len(caplog.records)  # what ran before may have left the root logger at INFO (test_cli)
-    now, _ = await failed_rounds(conn, now, 4, five)
+    now, _ = await failed_rounds(conn, now, 4, six)
     await exported(conn, now)
     failing = gauge("kp_handoff_records_failing"), gauge("kp_handoff_records_stopped")
-    now, _ = await failed_rounds(conn, now, 1, five)
+    now, _ = await failed_rounds(conn, now, 1, six)
     logged = [r.correlation for r in caplog.records[seen:] if r.name == "kp_admission.handoff"]
     await exported(conn, now)
     stopped = gauge("kp_handoff_records_failing"), gauge("kp_handoff_records_stopped")
     counted = stops()
     assert await confirm(conn, now, late.token) == [WRITE]
-    await report(conn, now, late.token, "failed", five)  # the sixth: past the limit
+    await report(conn, now, late.token, "failed", six)  # a late token's: past the limit
 
     assert failing == (1, 0)  # five in a row: the silent offer and four failed reports
     assert stopped == (0, 1)
@@ -177,3 +181,106 @@ async def test_a_stop_is_counted_once_logged_and_gauged_and_leaves_the_failing_c
     *earlier, stopping = [c["items"][0] for c in logged if c["operation"] == "report"]
     assert len(earlier) == 4 and not any("stopped" in item for item in earlier), earlier
     assert stopping["stopped"] is True
+
+
+def expired() -> float:
+    labels = {"projection": "retrieval"}
+    return REGISTRY.get_sample_value("kp_handoff_offers_expired_total", labels) or 0.0
+
+
+async def test_a_silent_stop_is_counted_once_by_the_call_that_stores_it(conn, caplog):
+    """#507: a stop by silence is counted, with its expiry, by the call that stores it: a take
+    (removals-only too), whose line logs it `expired` and `stopped`, and a second take adds
+    nothing; a report on the record the same way. A raise that ends it before any call stores
+    it counts none."""
+    one = RETRIEVAL.model_copy(update={"max_failed_reports": 1})
+    caplog.set_level(logging.INFO, "kp_admission.handoff")
+    seen = len(caplog.records)
+    counted = []
+    now = datetime.now(UTC)
+    for ends in ("take", "report", "raise"):
+        uid, srv = await document(conn)
+        await accept(conn, uid, srv)
+        now += LATER
+        [offer] = await handoff.take(conn, one, 10, now)
+        now += WAIT
+        before = stops(), expired()
+        if ends == "take":
+            assert await handoff.take(conn, one, 10, now, removals_only=True) == []
+            assert await handoff.take(conn, one, 10, now) == []
+        elif ends == "report":
+            assert await report(conn, now, offer.token, "failed", one) == IGNORED
+        else:
+            await accept(conn, uid, await newer(conn, uid))
+        counted.append((stops() - before[0], expired() - before[1]))
+        summary = await handoff_declare.summary(conn, one, now)  # the stopped stay so
+        assert summary.stopped == {"take": 1, "report": 2, "raise": 2}[ends]
+
+    assert counted == [(1, 1), (1, 1), (0, 0)]
+    lines = [r.correlation for r in caplog.records[seen:] if r.name == "kp_admission.handoff"]
+    takes = [c for c in lines if c["operation"] == "take" and c["items_count"]]
+    stored = [i for c in takes for i in c["items"] if i.get("stopped")]
+    assert [(i["result"], i["action"]) for i in stored] == [("expired", "write")]
+    reported = [i for c in lines if c["operation"] == "report" for i in c["items"]]
+    assert [i.get("stopped") for i in reported] == [True]
+
+
+@pytest.mark.parametrize("call", ["late take", "working", "confirm", "done"])
+async def test_the_call_that_stores_a_silent_stop_counts_it_once(conn, call):
+    """#507: the call that stores a stop counts it once, whatever its own items then do: a take
+    long after the due time, past the record's next offer time, which offers within its limit a
+    record owed since later; `working` and `confirm`, each
+    with the token twice; a `done` that then ends the stop it stored (the window of the
+    stopping offer lapsed before the report)."""
+    one = RETRIEVAL.model_copy(update={"max_failed_reports": 1})
+    uid, srv = await document(conn)
+    await accept(conn, uid, srv)
+    now = datetime.now(UTC) + LATER
+    [offer] = await handoff.take(conn, one, 10, now)
+    if call == "done":
+        assert await handoff.confirm(conn, one, [offer.token], now) == [WRITE]
+        now += WINDOW + timedelta(seconds=1)
+    else:
+        now += WAIT + (10 * LATER if call == "late take" else timedelta())
+    before = stops()
+
+    if call == "late take":  # a record owed since later than the stopped one gets the one place
+        other, srv = await document(conn)
+        await accept(conn, other, srv)
+        assert [o.document_uid for o in await handoff.take(conn, one, 1, now)] == [other]
+    elif call == "working":
+        items = [handoff.WorkingItem(token=offer.token)] * 2
+        assert [r.result for r in await handoff.working(conn, one, items, now)] == ["ignored"] * 2
+    elif call == "confirm":
+        await handoff.confirm(conn, one, [offer.token] * 2, now)
+    else:
+        item = handoff.ReportItem(token=offer.token, outcome="done")
+        assert (await handoff.report(conn, one, [item], now))[0] == [TAKEN]
+
+    assert stops() - before == 1
+    summary = await handoff_declare.summary(conn, one, now)
+    assert summary.stopped == (0 if call == "done" else 1)
+
+
+@pytest.mark.parametrize("call", ["take", "working"])
+async def test_a_silent_stop_a_reset_voids_before_any_call_stores_it_is_not_counted(conn, call):
+    """#507: the stopping offer's due time passes, no call stores the stop, then a Reset is
+    declared. The next call rewrites the record to the new generation: not stopped, so not
+    counted, and a take offers it at once."""
+    one = RETRIEVAL.model_copy(update={"max_failed_reports": 1})
+    uid, srv = await document(conn)
+    await accept(conn, uid, srv)
+    now = datetime.now(UTC) + LATER
+    [offer] = await handoff.take(conn, one, 10, now)
+    now += WAIT + LATER
+    await handoff_declare.reset(conn, "retrieval", 1, now)
+    before = stops()
+
+    if call == "take":
+        assert [o.document_uid for o in await handoff.take(conn, one, 10, now)] == [uid]
+    else:
+        items = [handoff.WorkingItem(token=offer.token)]
+        assert [r.result for r in await handoff.working(conn, one, items, now)] == ["ignored"]
+
+    assert stops() - before == 0
+    assert (await handoff_declare.summary(conn, one, now)).stopped == 0

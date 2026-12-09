@@ -118,7 +118,7 @@ async def paper(store: S3ObjectStore, request_id: str, out: Path, index: str) ->
         "enrichments": len(content["enrichments"]),
         "disputed": sum(1 for e in content["enrichments"] if e["status"] == "disputed"),
         "artifacts": {kind: sum(1 for a in content["artifacts"] if a["kind"] == kind)
-                      for kind in ("page_image", "picture_image", "evidence")},  # fmt: skip
+                      for kind in ("page_image", "picture_image")},  # fmt: skip
         "omitted": len(content["omitted"]),
         "limitations": [(x["code"], x["scope"]) for x in content["limitations"]],
         "negative_controls": {

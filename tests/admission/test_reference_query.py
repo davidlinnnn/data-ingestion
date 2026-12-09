@@ -383,8 +383,8 @@ async def test_a_failed_fields_read_is_reported_with_its_own_reason(conn, platfo
 
 
 def item(ref: str, status: str, method: str = "table-status") -> dict:
-    return {"item_id": ref, "target_refs": [ref], "status": status, "signals": [],
-            "method_ref": {"id": method, "version": "1", "digest": "0"},
+    return {"item_id": ref, "target_refs": [ref], "status": status,
+            "method_ref": {"id": method, "version": 1},
             "scope": "item", "origin": "reconstruction", "content": ""}  # fmt: skip
 
 

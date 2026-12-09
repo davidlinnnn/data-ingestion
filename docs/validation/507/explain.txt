@@ -1,0 +1,36 @@
+== _STOPPING
+Limit  (cost=1000.00..6753.77 rows=1 width=726) (actual time=7.090..8.518 rows=200 loops=1)
+  Buffers: shared hit=4087
+  ->  Gather  (cost=1000.00..6753.77 rows=1 width=726) (actual time=7.089..8.508 rows=200 loops=1)
+        Workers Planned: 2
+        Workers Launched: 2
+        Buffers: shared hit=4087
+        ->  Parallel Seq Scan on handoff_record  (cost=0.00..5753.67 rows=1 width=726) (actual time=5.279..5.290 rows=67 loops=3)
+              Filter: ((owed_since IS NOT NULL) AND (offer_state IS NOT NULL) AND (stopping_offer IS NOT NULL) AND (offer_due <= '2026-12-09 10:23:05.967533+00'::timestamp with time zone) AND (projection = 'retrieval'::text) AND (generation = '0da68f05-e356-4f3d-a943-e5d0ba8a1ca8'::uuid) AND (offer_no = stopping_offer))
+              Rows Removed by Filter: 66600
+              Buffers: shared hit=4087
+Planning:
+  Buffers: shared hit=197
+Planning Time: 0.343 ms
+Execution Time: 8.552 ms
+== _OWED
+Limit  (cost=9991.72..9992.88 rows=10 width=730) (actual time=32.120..33.595 rows=10 loops=1)
+  Buffers: shared hit=4191
+  ->  Gather Merge  (cost=9991.72..29252.39 rows=165080 width=730) (actual time=32.120..33.594 rows=10 loops=1)
+        Workers Planned: 2
+        Workers Launched: 2
+        Buffers: shared hit=4191
+        ->  Sort  (cost=8991.69..9198.04 rows=82540 width=730) (actual time=30.924..30.925 rows=10 loops=3)
+              Sort Key: (CASE kind WHEN 'removal'::text THEN 0 WHEN 'update'::text THEN 1 ELSE 2 END), owed_since, document_uid, resource_id
+              Sort Method: top-N heapsort  Memory: 29kB
+              Buffers: shared hit=4191
+              Worker 0:  Sort Method: top-N heapsort  Memory: 27kB
+              Worker 1:  Sort Method: top-N heapsort  Memory: 27kB
+              ->  Parallel Seq Scan on handoff_record  (cost=0.00..7208.03 rows=82540 width=730) (actual time=0.006..11.840 rows=66000 loops=3)
+                    Filter: ((owed_since IS NOT NULL) AND (next_offer_at <= '2026-12-09 10:23:05.967533+00'::timestamp with time zone) AND ((offer_state IS NULL) OR (offer_due <= '2026-12-09 10:23:05.967533+00'::timestamp with time zone)) AND ((window_end IS NULL) OR (window_end <= '2026-12-09 10:23:05.967533+00'::timestamp with time zone)) AND (projection = 'retrieval'::text) AND (generation = '0da68f05-e356-4f3d-a943-e5d0ba8a1ca8'::uuid) AND ((stopped_at IS NULL) OR (failed_generation <> generation) OR (failed_seq <> seq)) AND ((offer_state IS NULL) OR (offer_due > '2026-12-09 10:23:05.967533+00'::timestamp with time zone) OR (stopping_offer IS NULL) OR (offer_no <> stopping_offer)))
+                    Rows Removed by Filter: 667
+                    Buffers: shared hit=4087
+Planning:
+  Buffers: shared hit=12
+Planning Time: 0.084 ms
+Execution Time: 33.643 ms

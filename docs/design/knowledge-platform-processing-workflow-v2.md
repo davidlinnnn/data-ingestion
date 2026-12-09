@@ -259,7 +259,8 @@ limitations[]: declared by the Processing Profile version (method declarations),
 The enrichment fields follow the canonical contract's Enrichment group. #81
 carries `status` and `signals` into the Canonical content and leaves
 `provider_artifact_ref` in the Processing Result only (2026-11-24 note; the
-[Canonical content specification](knowledge-platform-canonical-content-spec.md) §3.3). A document-scope result targets the whole candidate.
+[Canonical content specification](knowledge-platform-canonical-content-spec.md) §3.3). Since #512 (2026-12-09) the content carries `status` but not `signals`,
+`evidence_refs` or the method's digest; the Processing Result keeps them. A document-scope result targets the whole candidate.
 Profile-declared limitations state what the method can get wrong; they are not
 evidence that this document shows the defect.
 

@@ -14,15 +14,14 @@ it; a picture in no entry has `image` null) and `limitations` (the document limi
 
     request       request_id, document_uid, source_revision_id, adopted_version,
                   adoption_sequence, files[{role, sha256, size, media_type, ...}]
-    profile       id, status_rule, methods[{id, version, components, module_digest}] in profile
-                  order, runtime_identity (copied as given: no docling_slim for Markdown)
-    enrichments   each with its whole content: item_id, method_ref, scope, origin, target_refs,
-                  content, evidence_refs (full object keys), status, status_reason, signals
+    profile       id, status_rule, methods[{id, version, components}] in profile order
+    enrichments   each with its whole content: item_id, method_ref{id, version}, scope, origin,
+                  target_refs, content, status, status_reason
     limitations   the profile's [{code, scope: "profile", detail}]
 
 The content's limitations are the profile's, then the parse record's with scope "document". An
 enrichment that targets a picture names every picture block of that image, in block order
-(spec §3.3). A missing evidence object raises ProcessingFailure ARTIFACT_MISMATCH.
+(spec §3.3).
 """
 
 import re
@@ -32,13 +31,14 @@ from typing import Any
 from markdown_it import MarkdownIt
 
 from kp_canonicalization.methods.canonical_mapping import (
-    KEPT,
     MEDIA_TYPES,
     REVISION,
     SCHEMA,
     _invalid,
     _mismatch,
     check_content,
+    enrichment,
+    processing,
     revision_id,
 )
 from kp_canonicalization.ports.object_store import ObjectNotFound, ObjectStore
@@ -69,13 +69,6 @@ async def build(result: dict[str, Any], parse: dict[str, Any], store: ObjectStor
                           "sha256": digest, "size": size}  # fmt: skip
         return ref
 
-    async def evidence(key: str) -> str:
-        try:
-            data = await store.get(key)
-        except ObjectNotFound:
-            raise _mismatch(key.removeprefix(prefix)) from None
-        return manifest(key.removeprefix(prefix), "evidence", sha256(data), len(data))
-
     image_of: dict[str, str] = {}  # a picture block's ref -> its image's reference
     uses: dict[str, list[str]] = {}  # an image's reference -> its picture blocks
     for image in parse["images"]:
@@ -96,18 +89,9 @@ async def build(result: dict[str, Any], parse: dict[str, Any], store: ObjectStor
             block["role_uncertain"] = False
         blocks.append(block)
 
-    enrichments = []
     targets = await in_thread(_targets, result["enrichments"], image_of, uses)
-    for e, refs in zip(result["enrichments"], targets, strict=True):
-        enrichments.append(
-            {key: e[key] for key in KEPT}
-            | {
-                "target_refs": refs,
-                "status_reason": e["status_reason"] or "",
-                "evidence_refs": [await evidence(key) for key in e["evidence_refs"]],
-            }
-        )
-    profile = result["profile"]
+    enrichments = [enrichment(e) | {"target_refs": refs}
+                   for e, refs in zip(result["enrichments"], targets, strict=True)]  # fmt: skip
     return {
         "schema": SCHEMA,
         "revision": {"canonical_revision_id": revision_id(request["request_id"])}
@@ -116,12 +100,7 @@ async def build(result: dict[str, Any], parse: dict[str, Any], store: ObjectStor
             {key: f[key] for key in ("role", "sha256", "size", "media_type")}
             for f in request["files"]
         ],
-        "processing": {
-            "profile": profile["id"],
-            "status_rule": profile["status_rule"],
-            "methods": profile["methods"],
-            "runtime_identity": profile["runtime_identity"],
-        },
+        "processing": processing(result["profile"]),
         "pages": [],
         "blocks": blocks,
         "enrichments": enrichments,
@@ -169,7 +148,7 @@ async def validate(content: dict[str, Any], main: bytes, store: ObjectStore) -> 
         except ObjectNotFound:
             raise _mismatch(entry["ref"]) from None
         if (sha256(data), len(data)) != (entry["sha256"], entry["size"]) or (
-            entry["kind"] == "picture_image" and entry["sha256"] not in attachments
+            entry["sha256"] not in attachments
         ):
             raise _mismatch(entry["ref"])
 

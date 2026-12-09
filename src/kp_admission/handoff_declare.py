@@ -199,13 +199,15 @@ def _log(declared: Declared) -> None:
 # The projection's records as the calls read them: one of an earlier generation (`stale`) counts
 # as reset, possibly held and owed, with the kind and owed-since its rewrite will give it. The
 # same rule as kp_admission.handoff._rewrite and handoff.holders: a change to one is a change to
-# all three. A stopped record (handoff.stopped, the same rule) counts in no owed count and not
-# for the oldest owed, as take offers it no more; it is owed still for the pending counts.
+# all three. A stopped record (handoff.stopped, the same rule, with a stopping delivery's silent
+# end not stored yet, #507) counts in no owed count and not for the oldest owed, as take offers
+# it no more; it is owed still for the pending counts.
 _COLUMNS = ", ".join(f"r.{c}" for c in handoff.RECORD_COLUMNS)
-_STOPPED = """r.generation = p.generation AND r.stopped_at IS NOT NULL
-               AND (r.failed_generation, r.failed_seq) = (r.generation, r.seq)
-               AND (r.acknowledged_generation, r.acknowledged_seq)
-                   IS DISTINCT FROM (r.generation, r.seq)"""
+_STOPPED = f"""r.generation = p.generation AND (({handoff.STOP_DUE.format(r="r.")})
+               OR (r.stopped_at IS NOT NULL
+                   AND (r.failed_generation, r.failed_seq) = (r.generation, r.seq)
+                   AND (r.acknowledged_generation, r.acknowledged_seq)
+                       IS DISTINCT FROM (r.generation, r.seq)))"""
 _RECORDS = f"""
 WITH r AS (
     SELECT {_COLUMNS}, r.generation <> p.generation AS stale, {_STOPPED} AS stopped,

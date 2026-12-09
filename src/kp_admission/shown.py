@@ -29,7 +29,7 @@ RETRIES_EXHAUSTED = (
     "A required projection failed and the platform stopped offering it this Document; see"
     " projections."
 )
-ERROR_DOMAIN = "admission.knowledge-platform"
+ERROR_DOMAIN = handoff.ERROR_DOMAIN
 # The cleanup target of §8 and §11, provisional until #99.
 DELETION_TARGET = timedelta(minutes=10)
 
