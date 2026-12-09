@@ -7,6 +7,8 @@ import pytest
 
 from kp_canonicalization.identity import canonical_json, module_digest, reuse_key
 from kp_canonicalization.profile import latest_profile, load_profile
+from kp_canonicalization.settings import load_settings
+from kp_canonicalization.stages import Runtime
 
 
 def test_canonical_json_preserves_compact_sorted_json_bytes():
@@ -104,23 +106,17 @@ def test_no_ambiguity_between_parts():
     assert a != b
 
 
-def test_runtime_values_never_change_any_key(tmp_path):
-    original = latest_profile()
-    changed = tmp_path / "paper-pdf@1.yaml"
-    text = original.read_text()
-    changed.write_text(
-        text.replace("vlm_concurrency_per_document: 4", "vlm_concurrency_per_document: 8")
-        .replace("max_attempts: 3", "max_attempts: 5")
-        .replace("summary_budget_s: 900", "summary_budget_s: 300")
+def test_a_workers_settings_never_change_any_key():
+    """ADR-0010: a key is the document, the method's identity and its inputs. Two deployments
+    of one Processing Profile version that differ in every setting reuse each other's items."""
+    profile = load_profile(latest_profile())
+    slow = load_settings(
+        "paper-pdf", '{"vlm_concurrency_per_document": 8, "summary_budget_s": 300}'
     )
+    assert slow != load_settings("paper-pdf")
 
-    def keys(path: Path) -> list[str]:
-        p = load_profile(path)
-        assert p.runtime  # the runtime section did load
-        return [
-            reuse_key("doc_1", m.ref, m.components, m.module_digest, ["in"])
-            for m in p.methods.values()
-        ]
+    def keys(settings: dict) -> list[str]:
+        runtime = Runtime(profile=profile, build_id="1-r1", custody_bucket="b", settings=settings)
+        return [m.reuse_key("doc_1", ["in"]) for m in runtime.profile.methods.values()]
 
-    assert load_profile(changed).runtime != load_profile(original).runtime
-    assert keys(changed) == keys(original)
+    assert keys(slow) == keys(load_settings("paper-pdf"))

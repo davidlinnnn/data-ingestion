@@ -139,7 +139,7 @@ The PDF mapper's Markdown by kind; a table or picture is told by docling's colle
 | any other | text |
 
 Inline math and inline code inside a paragraph keep the text layer's characters; nothing
-rebuilds them in v1 (profile limitations `INLINE_MATH_NOT_RECONSTRUCTED`,
+rebuilds them in v1 (§3.5's method-level limitations `INLINE_MATH_NOT_RECONSTRUCTED`,
 `INLINE_CODE_NOT_RECONSTRUCTED`).
 
 A caption or footnote that docling attaches to a table or picture is its own block right after
@@ -583,15 +583,10 @@ map, fails `COVERAGE` while the mapper builds; an Enrichment item on a furniture
 
 ### 3.5 Limitations
 
-Two kinds, told apart by `scope`:
+`limitations` holds facts of this document only, each `{code, scope, detail}` with `scope`
+`document`. `scope` has no other value today; it stays so that another kind can be added
+without a new schema version (§7).
 
-- `profile`: what the Processing Profile version declares its methods can get wrong
-  (`READING_ORDER_DEFECTS`, `CAPTION_INTERRUPTS_BODY`, `INLINE_MATH_NOT_RECONSTRUCTED`,
-  `INLINE_CODE_NOT_RECONSTRUCTED` in `paper-pdf@1`; `EXTENDED_SYNTAX_NOT_INTERPRETED` and
-  `HTML_NOT_INTERPRETED` in `markdown@1` (§3.2); `IMAGE_TEXT_MODEL_READ` in the PPTX
-  profile: text inside an image with no text layer, such as a screenshot, is the model's
-  reading). Method-level: not evidence that this
-  document shows the defect.
 - `document`: a fact of this document, such as `NO_TEXT_LAYER_PAGES` with the page list in
   `detail`. *Markdown* (`markdown@1`), one entry per code, whose `detail` is `lines ` and the
   line numbers in ascending order joined by `, ` (`lines 12, 40`):
@@ -599,6 +594,24 @@ Two kinds, told apart by `scope`:
   `REMOTE_IMAGE_NOT_CAPTURED` (a picture whose target is a URL) and
   `IMAGE_FORMAT_NOT_SUPPORTED` (a picture whose attachment is in a format the profile does
   not read, §3.2).
+
+**Method-level limitations are not in the content** (the 2026-12-09 ruling, #516). What a
+Processing Profile version's methods can get wrong holds for every document of that version
+and is no evidence that one document shows the defect, so it is stated here once, by the
+version in `processing.profile`, and copied into no content and no profile file:
+
+| Processing Profile | Name | What the methods can get wrong |
+|---|---|---|
+| `paper-pdf@1` | `READING_ORDER_DEFECTS` | Reading order can be wrong on some layouts, such as the first page of CVPR-style papers or author order |
+| `paper-pdf@1` | `CAPTION_INTERRUPTS_BODY` | A figure or table caption can be placed inside a body paragraph |
+| `paper-pdf@1` | `INLINE_MATH_NOT_RECONSTRUCTED` | Math inside body paragraphs keeps the text layer's characters; it is not rebuilt as LaTeX, so sub- and superscripts can be flattened |
+| `paper-pdf@1` | `INLINE_CODE_NOT_RECONSTRUCTED` | Short code inside body paragraphs keeps the text layer's characters; only code blocks are rebuilt |
+| `markdown@1` | `EXTENDED_SYNTAX_NOT_INTERPRETED` | Only CommonMark, tables and the extent of front matter are read; other syntax (task lists, strikethrough, footnotes, math, admonitions) is delivered as written (§3.2) |
+| `markdown@1` | `HTML_NOT_INTERPRETED` | A raw HTML block other than a comment, an HTML table included, is delivered as written in a text block and not interpreted (§3.2) |
+| the PPTX profile | `IMAGE_TEXT_MODEL_READ` | Text inside an image with no text layer, such as a screenshot, is the model's reading |
+
+The first two are #84's position-class defects: the text is complete, its place can be wrong.
+A change that adds a method-level limitation, or a new profile version, updates this table.
 
 ## 4. References and the artifact manifest
 
@@ -734,7 +747,8 @@ source content left out for a reason it cannot name; the change that adds a reas
 whether its entry is a node or a range. An enrichment's `content` is its method's
 (`method_ref`), except the two shapes §3.3 fixes, which change only with a new schema version.
 The Document Summary's `merged` (#373) and `overview_text` (#383) were added before any
-Processing Profile was released, so no delivered content lacks them. Likewise #512 removed,
+Processing Profile was released, so no delivered content lacks them. Likewise #516 removed, before any release, the `profile` value of a limitation's `scope` and
+every entry that had it (§3.5), and #512 removed,
 before any release, `bbox.coord_origin` and `bbox.unit`, `table-status`'s `html`,
 `method_ref.digest`, `processing.methods[].module_digest`, `processing.runtime_identity`, an
 enrichment's `evidence_refs` and `signals`, and the `evidence` artifact kind, so no delivered

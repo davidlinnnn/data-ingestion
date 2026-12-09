@@ -118,7 +118,7 @@ async def send_items(
     most runtime <service>_concurrency_per_document at once, the cap limit request_cap.per_item
     x counted + request_cap.extra. Returns one OutcomeRef per item, in order."""
     started = ports.clock.monotonic()
-    settings = runtime.profile.runtime
+    settings = runtime.settings
     attempt_prefix = f"requests/{input.request_id}/attempts/{input.run_id}"
     limit = settings["request_cap"]["per_item"] * counted + settings["request_cap"]["extra"]
     sends = await Sends.start(
@@ -224,7 +224,7 @@ class Sends:
         deadline: float,
     ) -> None:
         self.ports = ports
-        self.retry = runtime.profile.runtime["retry"]
+        self.retry = runtime.settings["retry"]
         self.service = service
         self.transport: InferenceTransport | None = getattr(ports, service)
         self.prefix = f"{attempt_prefix}/receipts/"

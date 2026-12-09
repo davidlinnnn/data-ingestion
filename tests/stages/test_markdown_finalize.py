@@ -13,7 +13,6 @@ from prometheus_client import REGISTRY
 
 from kp_canonicalization.methods import MethodOutput, markdown_mapping
 from kp_canonicalization.methods.canonical_mapping import check_content, content_key
-from kp_canonicalization.profile import Limitation
 from kp_canonicalization.stages import (
     Ports,
     PrepareInput,
@@ -44,14 +43,10 @@ SUMMARY = {
 
 @pytest.fixture
 def fin_runtime(md_runtime: Runtime) -> Runtime:  # noqa: F811  the imported fixture
-    """md_runtime with the mapper listed last and the profile's two limitations (design §7)."""
+    """md_runtime with the mapper listed last."""
     profile = md_runtime.profile
     methods = {**profile.methods, markdown_mapping.ID: method(markdown_mapping)}
-    limitations = (
-        Limitation("EXTENDED_SYNTAX_NOT_INTERPRETED", "not interpreted"),
-        Limitation("HTML_NOT_INTERPRETED", "delivered as written"),
-    )
-    profile = dataclasses.replace(profile, methods=methods, limitations=limitations)
+    profile = dataclasses.replace(profile, methods=methods)
     return dataclasses.replace(md_runtime, profile=profile)
 
 
@@ -155,18 +150,11 @@ async def test_the_runbook_finalizes_to_valid_content_a_complete_result_and_its_
         ),
         "document-summary:#",
     ]
-    assert result["limitations"] == [
-        {"code": code, "scope": "profile", "detail": detail}
-        for code, detail in (
-            ("EXTENDED_SYNTAX_NOT_INTERPRETED", "not interpreted"),
-            ("HTML_NOT_INTERPRETED", "delivered as written"),
-        )
-    ]
-    # The content's limitations add the document ones from the parse record, once.
-    assert [x["code"] for x in content["limitations"]] == [
-        "EXTENDED_SYNTAX_NOT_INTERPRETED",
-        "HTML_NOT_INTERPRETED",
-        "REMOTE_IMAGE_NOT_CAPTURED",
+    # The content's limitations are the document's, from the parse record; what the methods can
+    # get wrong is spec §3.5's, in neither (#516).
+    assert "limitations" not in result
+    assert [(x["code"], x["scope"]) for x in content["limitations"]] == [
+        ("REMOTE_IMAGE_NOT_CAPTURED", "document")
     ]
     # Tracing stays in the Processing Result, not in the content (#512).
     assert "runtime_identity" not in content["processing"]

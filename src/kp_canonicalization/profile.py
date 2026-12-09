@@ -21,17 +21,6 @@ SERVICES: tuple[Service, ...] = ("vlm", "summary", "d3")
 Queue = Literal["orchestration", "inference", "vlm", "summary", "d3"]
 QUEUES: tuple[Queue, ...] = ("orchestration", "inference", "vlm", "summary", "d3")
 
-# The service settings the worker command reads for each queue that calls a service.
-QUEUE_RUNTIME: dict[Queue, tuple[str, ...]] = {
-    "vlm": ("vlm_request_deadline_s.connect", "vlm_request_deadline_s.total"),
-    "summary": (
-        "summary_request_deadline_s.connect",
-        "summary_request_deadline_s.total",
-        "summary_requests_per_worker",
-    ),
-    "d3": ("d3_request_deadline_s.connect", "d3_request_deadline_s.total"),
-}
-
 
 def latest_profile(family: str = "paper-pdf") -> Path:
     """The bundled file of `family` with the highest version: the one this tree's method
@@ -158,18 +147,10 @@ class Method:
 
 
 @dataclass(frozen=True)
-class Limitation:
-    code: str  # UPPER_SNAKE_CASE
-    detail: str
-
-
-@dataclass(frozen=True)
 class ProcessingProfile:
     id: str  # "paper-pdf@1"
     status_rule: str
     methods: dict[str, Method]  # keyed by method id, in file order
-    limitations: tuple[Limitation, ...]
-    runtime: dict[str, Any]  # has its family's REQUIRED_RUNTIME keys; never enters a reuse key
     queues: tuple[Queue, ...] = QUEUES  # the task queues its workers serve
 
     @property
@@ -185,34 +166,33 @@ class ProcessingProfile:
 def load_profile(path: Path) -> ProcessingProfile:
     """Load a profile yaml and check it against the method packages.
 
-    Raises ProfileError when a required key (profile, status_rule, methods, limitations, runtime) is
-    missing, the profile's family has no module under kp_canonicalization.families, `queues` or
-    `feeds_mapper` is malformed (_queues, _check_feeds_mapper), a methods key is not `<id>@<int>`, a
-    method's package (kp_canonicalization.methods.<id with _>) does not exist, or the package's ID
-    or VERSION differs from the listed `<id>@<version>`, a method's service is not one of SERVICES,
-    a key of its family's REQUIRED_RUNTIME is missing or not a number, or a Quality Check judges a
-    listed method at other versions only. When the package is missing or its VERSION is past the
-    listed one, the error names the profile's release branch, the tree that still loads it.
+    Raises ProfileError when a required key (profile, status_rule, methods) is missing, the file
+    still has `runtime` or `limitations` (its shape before #516: a stale limit there would look
+    in force), the profile's family has no module under kp_canonicalization.families, `queues`
+    or `feeds_mapper` is malformed (_queues, _check_feeds_mapper), a methods key is not
+    `<id>@<int>`, a method's package (kp_canonicalization.methods.<id with _>) does not exist,
+    or the package's ID or VERSION differs from the listed `<id>@<version>`, a method's service
+    is not one of SERVICES, or a Quality Check judges a listed method at other versions only.
+    When the package is missing or its VERSION is past the listed one, the error names the
+    profile's release branch, the tree that still loads it.
     """
     try:
         data = yaml.safe_load(path.read_text())
-        for key in ("profile", "status_rule", "methods", "limitations", "runtime"):
+        for key in ("profile", "status_rule", "methods"):
             if key not in data:
                 raise ProfileError(f"{path}: missing required key {key}")
+        for key in ("runtime", "limitations"):
+            if key in data:
+                raise ProfileError(
+                    f"{path}: {key} is no longer part of a Processing Profile (#516): settings "
+                    "are the worker's (kp_canonicalization.settings), method-level limitations "
+                    "the content specification's §3.5; remove the section"
+                )
         try:
-            code = family_code(family(str(data["profile"])))
+            family_code(family(str(data["profile"])))
         except ProfileError as exc:
             raise ProfileError(f"{path}: {exc}") from exc
         queues = _queues(data, path)
-        served = [key for queue in queues for key in QUEUE_RUNTIME.get(queue, ())]
-        for dotted in (*code.REQUIRED_RUNTIME, *served):
-            section = data["runtime"]
-            for part in dotted.split("."):
-                if not isinstance(section, dict) or part not in section:
-                    raise ProfileError(f"{path}: missing runtime key {dotted}")
-                section = section[part]
-            if type(section) not in (int, float):
-                raise ProfileError(f"{path}: runtime key {dotted} is not a number")
         methods: dict[str, Method] = {}
         for ref, entry in data["methods"].items():
             match = re.fullmatch(r"([a-z][a-z0-9-]*)@(\d+)", str(ref))
@@ -260,8 +240,6 @@ def load_profile(path: Path) -> ProcessingProfile:
             id=data["profile"],
             status_rule=data["status_rule"],
             methods=methods,
-            limitations=tuple(Limitation(**entry) for entry in data["limitations"]),
-            runtime=data["runtime"],
             queues=queues,
         )
     except (OSError, yaml.YAMLError, KeyError, TypeError, ValueError, AttributeError) as exc:

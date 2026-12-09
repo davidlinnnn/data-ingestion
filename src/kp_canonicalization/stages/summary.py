@@ -134,7 +134,7 @@ async def run_sections(input: EnrichInput, ports: Ports, runtime: Runtime) -> Su
     chunk_requests, overview_requests = method.package.planned(document)
     chunks = len(document["chunks"])
     budget_s, overview_share_s = budgets(
-        runtime.profile.runtime, chunks, chunk_requests, overview_requests
+        runtime.settings, chunks, chunk_requests, overview_requests
     )
     return SummaryPlan(item_id, key, sections, chunks, None, chunk_requests, overview_requests,
                        budget_s, overview_share_s, CHUNKS_PER_CHILD, REPORT_EVERY_S)  # fmt: skip
@@ -235,7 +235,7 @@ async def run_overview(input: OverviewInput, ports: Ports, runtime: Runtime) -> 
         responses += result["responses"]
     earlier = await _earlier(ports.store, sends, directory)
     send = _ask(ports.store, sends, plan, method, directory, prefix, steps, responses, earlier)
-    gate = asyncio.Semaphore(runtime.profile.runtime["summary_concurrency_per_document"])
+    gate = asyncio.Semaphore(runtime.settings["summary_concurrency_per_document"])
     answered, told = 0, started - input.since_s
 
     async def ask(step: str, request: dict[str, Any], parse: Any) -> Any:
@@ -297,7 +297,7 @@ async def _sends(
     deadline: float,
     directory: str,
 ) -> Sends:
-    cap = runtime.profile.runtime["request_cap"]
+    cap = runtime.settings["request_cap"]
     planned = plan.chunk_requests + plan.overview_requests
     limit = cap["per_planned_request"] * planned + cap["extra"]
     attempt = f"requests/{enrich.request_id}/attempts/{enrich.run_id}"

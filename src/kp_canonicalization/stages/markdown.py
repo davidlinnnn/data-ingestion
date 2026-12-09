@@ -85,7 +85,7 @@ class SourceFile:
 class MarkdownPlan:
     main: SourceFile
     attachments: list[SourceFile]  # in start-input order
-    # The profile's runtime section, frozen into workflow history by prepare's result.
+    # The worker's settings (Runtime.settings), frozen into workflow history by prepare's result.
     runtime: dict[str, Any]
 
 
@@ -161,7 +161,7 @@ async def run_prepare(input: PrepareInput, ports: Ports, runtime: Runtime) -> Ma
             "ADOPTED_VERSION_MISMATCH",
             "Adopted profile differs from worker",
         )
-    check_limit("SIZE_LIMIT_EXCEEDED", main.size, runtime.profile.runtime["preflight"]["max_bytes"])
+    check_limit("SIZE_LIMIT_EXCEEDED", main.size, runtime.settings["preflight"]["max_bytes"])
     data = await read_source(ports.store, main)
     try:
         data.decode("utf-8-sig")
@@ -172,7 +172,7 @@ async def run_prepare(input: PrepareInput, ports: Ports, runtime: Runtime) -> Ma
     return MarkdownPlan(
         main=main,
         attachments=[f for f in files if f is not main],
-        runtime=runtime.profile.runtime,
+        runtime=runtime.settings,
     )
 
 
@@ -235,7 +235,7 @@ async def run_parse(input: ParseInput, ports: Ports, runtime: Runtime) -> Regist
         for a in plan.attachments
     ]
     used, limitations = await in_thread(markdown_parse.match, document, plan.main.path, declared)
-    limits = runtime.profile.runtime["preflight"]
+    limits = runtime.settings["preflight"]
     check_limit("IMAGE_LIMIT_EXCEEDED", len({a["sha256"] for a in used}), limits["max_images"])
 
     attachments = {a.path: a for a in plan.attachments}

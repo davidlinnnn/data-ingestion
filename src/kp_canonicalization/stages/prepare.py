@@ -86,7 +86,7 @@ async def run(input: PrepareInput, ports: Ports, runtime: Runtime) -> Plan:
     Source failures are not retryable; metadata carries "limit" and "actual" for 3, 6 and 7,
     and "page" (1-based) for 7.
     On success, splits the pages into groups of runtime parse_group_pages, lists the pages
-    whose text layer has no characters, copies the profile's runtime section, writes the plan
+    whose text layer has no characters, copies the worker's settings, writes the plan
     as JSON to requests/{request_id}/attempts/{run_id}/plan.json (write-once) and returns it.
     """
     start = input.start
@@ -99,7 +99,7 @@ async def run(input: PrepareInput, ports: Ports, runtime: Runtime) -> Plan:
             "Adopted profile differs from worker",
         )
     file = start["files"][0]
-    limits = runtime.profile.runtime["preflight"]
+    limits = runtime.settings["preflight"]
     check_limit("SIZE_LIMIT_EXCEEDED", file["size"], limits["max_bytes"])
     try:
         data = await ports.store.get(key)
@@ -115,7 +115,7 @@ async def run(input: PrepareInput, ports: Ports, runtime: Runtime) -> Plan:
             "Source bytes differ from declaration",
         )
     count, no_text = await in_thread(_preflight, data, limits)
-    group_size = runtime.profile.runtime["parse_group_pages"]
+    group_size = runtime.settings["parse_group_pages"]
     plan = Plan(
         source_key=key,
         source_sha256=file["sha256"],
@@ -124,7 +124,7 @@ async def run(input: PrepareInput, ports: Ports, runtime: Runtime) -> Plan:
             [first, min(first + group_size - 1, count)] for first in range(1, count + 1, group_size)
         ],
         no_text_layer_pages=no_text,
-        runtime=runtime.profile.runtime,
+        runtime=runtime.settings,
         check=runtime.profile.quality_check is not None,
         ref=f"requests/{start['request_id']}/attempts/{input.run_id}/plan.json",
     )

@@ -76,7 +76,7 @@ class Activities:
     async def _heartbeat(self) -> None:
         while True:
             activity.heartbeat()
-            await asyncio.sleep(self.runtime.profile.runtime["heartbeat_interval_s"])
+            await asyncio.sleep(self.runtime.settings["heartbeat_interval_s"])
 
 
 class Reporting(Activities):

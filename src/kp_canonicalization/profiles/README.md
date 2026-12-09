@@ -35,8 +35,8 @@ the promoter's CronJob and its alert route, the image build and the image tag fo
   orchestration queue from `adopted_version` (`workflow.task_queue`), with no map and no
   override, and a workflow schedules its Activities on the queues of the version it started on.
 - **Families.** The family of `paper-pdf@<N>` is `paper-pdf`, the name before `@`. Its code is the
-  module `kp_canonicalization.families.paper_pdf`: the runtime keys a profile of the family must
-  set, and the workflow and Activities of each queue; the workflow is registered under the
+  module `kp_canonicalization.families.paper_pdf`: the settings its code reads, with their
+  defaults (Settings below), and the workflow and Activities of each queue; the workflow is registered under the
   family's name (`kp_canonicalization/families/__init__.py`). A worker loads `--profile`, or else
   the newest file of the family of its `TEMPORAL_DEPLOYMENT_NAME`, and only that family's code.
   A new family is that module, its workflow and stages, and its profile file with `queues` and
@@ -101,11 +101,48 @@ and version garbage collection is broken before 1.30.0, so the server must be 1.
 Python SDK's `deployment_config` carries an experimental warning in 1.34.0: pin the SDK version.
 Here "build" means a Worker Deployment version, not a Published View's Build.
 
+## Settings
+
+A profile file holds what decides the result: the methods and their components. Timeouts,
+retries, concurrency, budgets and the preflight limits are the worker's **settings**
+(`kp_canonicalization/settings.py`; ADR-0010 as amended by #516). They enter no reuse key.
+
+- **Defaults.** Each family's module holds them (`DEFAULTS` in
+  `kp_canonicalization/families/<family>.py`), so an image runs with no configuration.
+- **Overrides.** `KP_CANONICALIZATION_SETTINGS`, from a ConfigMap, is a JSON object of the same
+  shape with only the keys the deployment changes, such as `{"preflight": {"max_pages": 100}}`.
+  Give every worker of one Processing Profile version the same value.
+- **A wrong value stops the worker.** A key the family does not have, or a value that is not a
+  number, exits 2 naming the key; a mistyped limit is never ignored. Each worker logs the
+  settings in force at start.
+- **Who reads what.** prepare copies the orchestration worker's settings into the plan, and
+  the workflow reads only that copy (Activity timeouts and retries, the summary's budget). An
+  Activity reads its own worker's settings (request deadlines, concurrency, caps). So workers
+  that differ, as during a rolling change, differ only in those values; a running request keeps
+  its plan's.
+- **Order.** An image before #516 ignores the variable, so setting it has no order. A later
+  image that reads a new key goes out before the value names it, and the value loses the key
+  before a rollback (CODING_STANDARDS § Deployment).
+
+| Setting | Read by | It decides |
+|---|---|---|
+| `preflight.*` (`max_pages`, `max_bytes`, `max_page_pixels`; Markdown: `max_bytes`, `max_images`, `max_image_pixels`) | prepare; the Markdown parse | **Whether a file is taken.** Over a limit, the request fails with a `source` error (`SIZE_LIMIT_EXCEEDED` and its kin), which the Source sees. The limit a Source meets is the deployment's: change one only with the Processing Profile owner, and tell the Sources |
+| `request_cap.*`, `summary_budget_s`, `summary_s_per_request`, `enrichment_stage_budget_s.hard`, `retry.*`, `<service>_request_deadline_s.*` | the vlm, summary and d3 Activities; the workflow, through the plan | **Whether one enrichment or the summary succeeds**: past the cap, budget or last retry the item fails with its reason |
+| `parse_group_pages` | prepare | How a PDF's pages are grouped for parsing. A group is a reused item, so **a change makes every Document parse again**; leave it once a version is adopted |
+| `heartbeat_interval_s`, `heartbeat_timeout_s.*`, `start_to_close_s.*`, `activity_retry.*`, `external_start_to_close_slack_s`, `<service>_concurrency_per_document`, `summary_requests_per_worker`, `status_report_budget_s` | the workers; the workflow, through the plan | Tuning only: how fast a dead worker is noticed, how hard a service is driven, how long a status report is retried |
+
+The tests and local runs use the defaults with DEV's three changes (`tests/dev_settings.py`).
+
+**Method-level limitations** (what a version's methods can get wrong, such as reading order on
+some layouts) are no part of a profile file either, and no Canonical content carries them. They
+are listed per Processing Profile version in the
+[Canonical content specification](../../../docs/design/knowledge-platform-canonical-content-spec.md) §3.5.
+
 ## Rules that hold throughout
 
-- A `.yaml` file in this directory on `dev` is released. It never changes, `runtime` included, and it stays
-  here as the record after retirement. A new or changed method, component, method set or `runtime`
-  value is a new file, `paper-pdf@<N+1>.yaml`. CI rule 2 refuses a change, rename or deletion
+- A `.yaml` file in this directory on `dev` is released. It never changes, and it stays
+  here as the record after retirement. A new or changed method, component or method set is a new
+  file, `paper-pdf@<N+1>.yaml`. CI rule 2 refuses a change, rename or deletion
   (`scripts/check-method-versions`).
 - A change under a method package that any file here lists raises that package's `VERSION` in the
   same diff. CI rule 1 refuses it otherwise.
@@ -171,8 +208,8 @@ Here "build" means a Worker Deployment version, not a Published View's Build.
 
 ## Patch: one PR to the release branch, one to `dev`, and two changes of the deployment entry
 
-A patch changes shared code or logging only. CI rule 3 refuses method changes, and a `runtime` value
-is in the released file, so a new value is a new version.
+A patch changes shared code or logging only. CI rule 3 refuses method changes. A setting needs
+neither a patch nor a new version: the deployment sets it (Settings above).
 
 **Where only images built from the default branch may go to production** (the pilot's target
 environment, #137, stated on 2026-11-14), an image built from a release branch cannot be deployed

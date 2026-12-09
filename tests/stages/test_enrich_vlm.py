@@ -759,7 +759,7 @@ async def test_items_run_four_at_a_time(ports, runtime):
 
     outcomes = await run_vlm(ports, runtime, inv)
 
-    assert flight["max"] == runtime.profile.runtime["vlm_concurrency_per_document"] == 4
+    assert flight["max"] == runtime.settings["vlm_concurrency_per_document"] == 4
     assert [o.item_id for o in outcomes] == [f"picture-interpretation:#/pictures/{n}"
                                              for n in range(6)]  # fmt: skip
 

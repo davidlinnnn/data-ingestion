@@ -15,7 +15,7 @@ async def run(report: StatusReport, ports: Ports, runtime: Runtime) -> bool:
     delivered must not fail processing. Returns whether the receiver took it; an out-of-order
     answer (the receiver's position) is final and not retried."""
     clock = ports.clock
-    deadline = clock.monotonic() + runtime.profile.runtime["status_report_budget_s"]
+    deadline = clock.monotonic() + runtime.settings["status_report_budget_s"]
     delay = 1.0
     while True:
         outcome = await ports.reporter.report(report)

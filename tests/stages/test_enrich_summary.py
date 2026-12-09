@@ -14,7 +14,6 @@ from collections import Counter
 from pathlib import Path
 
 import pytest
-import yaml
 
 import tests.summary
 from kp_canonicalization.identity import canonical_json
@@ -31,6 +30,7 @@ from kp_canonicalization.ports.inference import (
     completion,
 )
 from kp_canonicalization.ports.object_store import DictObjectStore
+from kp_canonicalization.settings import load_settings
 from kp_canonicalization.stages import (
     ChunkInput,
     EnrichInput,
@@ -1914,8 +1914,8 @@ def test_the_chunk_rounds_bound_what_the_chunks_send_in_sequence(
 
 @pytest.fixture
 def md_runtime_values() -> dict:
-    """The runtime section of the Markdown draft profile."""
-    return yaml.safe_load(MARKDOWN_PROFILE.read_text())["runtime"]
+    """The markdown family's settings, as a deployment that overrides none has them."""
+    return load_settings("markdown")
 
 
 # --- #396: the overview tells its workflow of answered requests --------------------------------
