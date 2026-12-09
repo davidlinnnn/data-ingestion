@@ -1,7 +1,7 @@
 schema: this tree's schema.sql
 step 1 write on the new image
-write C: req_2da6257a60644853b4fdeaafc506d7f8 rag offered: True
-write D: req_9471023b0d1d4ad685c762e8e0e1aa21 rag offered: True
+write C: req_5f54e29f02b74539a7b550b4a756241b rag offered: True
+write D: req_24b1e233449f441a857b16b1bb09f285 rag offered: True
 write C: the next take offers 0
 write C: the scan ran
 step 2 read on the new image
