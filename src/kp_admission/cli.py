@@ -53,6 +53,7 @@ POOL_WAIT_S = 2.0  # a /v1/ call waits this long for a connection, then answers 
 OBSERVE_S = 15.0
 
 log = logging.getLogger(__name__)
+PEPS = pydantic.TypeAdapter(dict[str, pydantic.StrictStr])  # digest -> service identity
 SOURCES = pydantic.TypeAdapter(dict[str, batches.SourceSettings])
 PIPELINES = pydantic.TypeAdapter(dict[str, reports.Pipeline])
 
@@ -127,9 +128,11 @@ def main(argv: list[str] | None = None) -> int:
     `start_deadline_s` and `update_interval_s`, any other a projection's (§7.4), which also carries
     its handoff values `wait_s`, `removal_wait_s` and `write_window_s`, the last at most 300, and
     may carry `max_failed_reports`, an integer from 1 to 50 (8 when left out, #479).
-    Without it every status report is 401 and no attempt is progress_stalled. KP_CREDENTIALS,
-    KP_PIPELINES or KP_HANDOFF_DECLARATIONS not valid is named on stderr with the location and
-    reason of each error, a digest key included. The custody bucket
+    Without it every status report is 401 and no attempt is progress_stalled. Each of
+    KP_AUTHZ_PEP_CREDENTIALS, KP_CREDENTIALS, KP_PIPELINES, KP_SOURCES and KP_HANDOFF_DECLARATIONS
+    that is not valid is named on stderr as `<SETTING> is not valid at <location> (<reason>)`, for
+    every error, its checks across entries included; a location starts with the entry's key, such
+    as a credential digest, or is `(root)`. The custody bucket
     is KP_S3_ENDPOINT and KP_S3_BUCKET with the AWS_* credentials, as for the processing workers;
     the credentials need s3:ListBucket, without which S3 answers a missing object with 403.
     KP_MAX_FILE_SIZE is the maximum file size in bytes (default 50 MB); with KP_PAUSE_BACKLOG,
@@ -199,8 +202,17 @@ def main(argv: list[str] | None = None) -> int:
     content without a result, refreshes and redoes Canonical Revisions under the adopted version
     (kp_admission.scan). It prints how many requests it opened of each kind, as JSON.
 
-    All log JSON lines to stderr and exit 2 without KP_ADMISSION_DATABASE_URL or on another
-    configuration error."""
+    `kp-admission check-config`: the api's checks of KP_AUTHZ_PEP_CREDENTIALS, KP_CREDENTIALS,
+    KP_PIPELINES, KP_SOURCES and KP_HANDOFF_DECLARATIONS, the same functions, for the deployment
+    repository's CI to run with the image about to be deployed (#517). It runs every check,
+    prints the api's line for each setting that fails, and exits 2 when one fails, 0 with no
+    output otherwise; the first four may be absent, as for the api, and KP_HANDOFF_DECLARATIONS
+    must be stated. It needs no KP_ADMISSION_DATABASE_URL and connects to nothing, and does not
+    check the api's other settings (the authz provider, the port, the limits, storage, the public
+    URL).
+
+    The others log JSON lines to stderr and exit 2 without KP_ADMISSION_DATABASE_URL or on
+    another configuration error."""
     parser = argparse.ArgumentParser(prog="kp-admission")
     roles = parser.add_subparsers(dest="role", required=True)
     roles.add_parser("api").add_argument("--metrics-port", type=int)
@@ -222,7 +234,11 @@ def main(argv: list[str] | None = None) -> int:
         if command == "adopt":
             adopting.add_argument("--refresh", type=_refresh, default="none")
     roles.add_parser("apply-adoption").add_argument("--tenant", required=True)
+    roles.add_parser("check-config")
     args = parser.parse_args(argv)
+    if args.role == "check-config":  # no database: the deployment repository's CI runs it
+        checked = [_peps(), _credentials(), _pipelines(), _sources(), _declarations()]
+        return 2 if any(setting is None for setting in checked) else 0
     dsn = os.environ.get("KP_ADMISSION_DATABASE_URL")
     if not dsn:
         print("KP_ADMISSION_DATABASE_URL is required", file=sys.stderr)
@@ -234,22 +250,7 @@ def main(argv: list[str] | None = None) -> int:
         if os.environ.get("KP_DEPLOYMENT") != "pilot":
             print("the allow-all authz provider needs KP_DEPLOYMENT=pilot", file=sys.stderr)
             return 2
-        try:
-            peps = json.loads(os.environ.get("KP_AUTHZ_PEP_CREDENTIALS", "{}"))
-        except json.JSONDecodeError:
-            peps = None
-        if not isinstance(peps, dict) or not all(isinstance(v, str) for v in peps.values()):
-            print("KP_AUTHZ_PEP_CREDENTIALS must be a JSON object of strings", file=sys.stderr)
-            return 2
-        try:
-            credentials = CREDENTIALS.validate_json(os.environ.get("KP_CREDENTIALS", "{}"))
-        except pydantic.ValidationError as error:
-            _not_valid("KP_CREDENTIALS", _where(error))
-            return 2
-        ids = [c.credential_id for c in credentials.values()]
-        tenants = {c.tenant_id for c in credentials.values() if isinstance(c, SourceCredential)}
-        if len(set(ids)) < len(ids) or len(tenants) > 1:
-            print("KP_CREDENTIALS needs distinct credential_ids and one tenant_id", file=sys.stderr)
+        if (peps := _peps()) is None or (credentials := _credentials()) is None:
             return 2
         if (pipelines := _pipelines()) is None:
             return 2
@@ -257,10 +258,7 @@ def main(argv: list[str] | None = None) -> int:
         if not port.isdecimal():
             print("KP_ADMISSION_API_PORT must be a port number", file=sys.stderr)
             return 2
-        try:
-            sources = SOURCES.validate_json(os.environ.get("KP_SOURCES", "{}"))
-        except pydantic.ValidationError:
-            print("KP_SOURCES is not valid", file=sys.stderr)
+        if (sources := _sources()) is None:
             return 2
         limits = {k: os.environ.get(k, "") for k in ("KP_MAX_FILE_SIZE", "KP_PAUSE_BACKLOG")}
         if not all(v.isdecimal() for v in limits.values() if v):
@@ -347,6 +345,54 @@ def main(argv: list[str] | None = None) -> int:
             prometheus_client.start_http_server(args.metrics_port, registry=registry)
         return asyncio.run(run_dispatcher(dsn))
     return asyncio.run(run_reconciler(dsn))
+
+
+def _peps() -> dict[str, str] | None:
+    """KP_AUTHZ_PEP_CREDENTIALS, or None, said on stderr, when it is not valid."""
+    # Parsed by json, as before #517, which keeps a duplicate key's last value and a lone surrogate.
+    try:
+        return PEPS.validate_python(json.loads(os.environ.get("KP_AUTHZ_PEP_CREDENTIALS", "{}")))
+    except json.JSONDecodeError as error:
+        where = [f"(root) (Invalid JSON: {error.msg} at line {error.lineno} column {error.colno})"]
+    except pydantic.ValidationError as error:
+        where = _where(error)
+    _not_valid("KP_AUTHZ_PEP_CREDENTIALS", where)
+    return None
+
+
+def _credentials() -> dict[str, Credential] | None:
+    """KP_CREDENTIALS by credential digest, or None, said on stderr, when it is not valid."""
+    try:
+        credentials = CREDENTIALS.validate_json(os.environ.get("KP_CREDENTIALS", "{}"))
+    except pydantic.ValidationError as error:
+        _not_valid("KP_CREDENTIALS", _where(error))
+        return None
+    ids: set[str] = set()
+    tenant = None  # the deployment's one tenant (Q7), the first Source credential's
+    where = []
+    for digest, credential in credentials.items():
+        if credential.credential_id in ids:
+            where.append(f"{digest}.credential_id (another credential has this credential_id)")
+        ids.add(credential.credential_id)
+        if isinstance(credential, SourceCredential):
+            tenant = tenant or credential.tenant_id
+            if credential.tenant_id != tenant:
+                where.append(
+                    f"{digest}.tenant_id (another Source credential names another tenant_id)"
+                )
+    if where:
+        _not_valid("KP_CREDENTIALS", where)
+        return None
+    return credentials
+
+
+def _sources() -> dict[str, batches.SourceSettings] | None:
+    """KP_SOURCES by source_id, or None, said on stderr, when it is not valid."""
+    try:
+        return SOURCES.validate_json(os.environ.get("KP_SOURCES", "{}"))
+    except pydantic.ValidationError as error:
+        _not_valid("KP_SOURCES", _where(error))
+        return None
 
 
 def _pipelines() -> dict[str, reports.Pipeline] | None:
