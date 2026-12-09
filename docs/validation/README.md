@@ -43,6 +43,7 @@ Under [80/](80/), one folder per build ticket. "Seam B" runs this repo's code on
 | [57](57/README.md) | Change Feed positions after a point-in-time restore: transaction IDs are handed out again and a stale cursor skips the new events without an error |
 | [98](98/README.md) | Source Deletion: time to `applied` (the call itself) and the platform's share of `enforced` against the targets of spec §11 |
 | [81](81/README.md) | Canonical content: all 21 #233 papers map and validate; papers submitted through the real platform API reach a current revision |
+| [510](510/README.md) | The end-to-end flow (zh-TW): one command starts the whole platform locally and runs eight owner scenarios for PDF and Markdown, from submission to every reader's `done`, with controls and timings beside the ruled targets; the same driver runs against a deployed instance |
 | [178](178/README.md) | The Temporal side of Worker Deployments per Processing Profile version |
 | [184](184/storage_probe.py) | The storage behaviour the upload design relies on (a probe; results in the file upload design, section 6.7) |
 | [440](440/README.md) | `markdown@1`'s input-handling fixes (#440): the measured Markdown documents' parse records and summary inputs byte-identical before and after, 50,000 random documents with a sentinel-word check, the two former slow paths timed |
