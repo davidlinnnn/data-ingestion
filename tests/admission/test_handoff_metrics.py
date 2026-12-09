@@ -2,7 +2,7 @@
 `kp-admission declare` writes and the api exports, the counters, and the declarations' lines."""
 
 import logging
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from prometheus_client import REGISTRY
@@ -13,7 +13,9 @@ from tests.admission.support import RETRIEVAL, newer
 from tests.admission.test_handoff import (
     IGNORED,
     LATER,
+    TAKEN,
     WAIT,
+    WINDOW,
     WRITE,
     accept,
     confirm,
@@ -221,3 +223,40 @@ async def test_a_silent_stop_is_counted_once_by_the_call_that_stores_it(conn, ca
     assert [(i["result"], i["action"]) for i in stored] == [("expired", "write")]
     reported = [i for c in lines if c["operation"] == "report" for i in c["items"]]
     assert [i.get("stopped") for i in reported] == [True]
+
+
+@pytest.mark.parametrize("call", ["late take", "working", "confirm", "done"])
+async def test_the_call_that_stores_a_silent_stop_counts_it_once(conn, call):
+    """#507: the call that stores a stop counts it once, whatever its own items then do: a take
+    long after the due time, past the record's next offer time, which offers within its limit a
+    record owed since later; `working` and `confirm`, each
+    with the token twice; a `done` that then ends the stop it stored (the window of the
+    stopping offer lapsed before the report)."""
+    one = RETRIEVAL.model_copy(update={"max_failed_reports": 1})
+    uid, srv = await document(conn)
+    await accept(conn, uid, srv)
+    now = datetime.now(UTC) + LATER
+    [offer] = await handoff.take(conn, one, 10, now)
+    if call == "done":
+        assert await handoff.confirm(conn, one, [offer.token], now) == [WRITE]
+        now += WINDOW + timedelta(seconds=1)
+    else:
+        now += WAIT + (10 * LATER if call == "late take" else timedelta())
+    before = stops()
+
+    if call == "late take":  # a record owed since later than the stopped one gets the one place
+        other, srv = await document(conn)
+        await accept(conn, other, srv)
+        assert [o.document_uid for o in await handoff.take(conn, one, 1, now)] == [other]
+    elif call == "working":
+        items = [handoff.WorkingItem(token=offer.token)] * 2
+        assert [r.result for r in await handoff.working(conn, one, items, now)] == ["ignored"] * 2
+    elif call == "confirm":
+        await handoff.confirm(conn, one, [offer.token] * 2, now)
+    else:
+        item = handoff.ReportItem(token=offer.token, outcome="done")
+        assert (await handoff.report(conn, one, [item], now))[0] == [TAKEN]
+
+    assert stops() - before == 1
+    summary = await handoff_declare.summary(conn, one, now)
+    assert summary.stopped == (0 if call == "done" else 1)

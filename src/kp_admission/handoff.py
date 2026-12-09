@@ -532,11 +532,10 @@ async def _tokens(conn: AsyncConnection, projection: str, tokens: list[str]) -> 
 
 async def _lock(
     conn: AsyncConnection, projection: str, tokens: list[_Token], now: datetime
-) -> tuple[Record, dict[int, Record], dict[int, Record], int, dict[int, bool]]:
+) -> tuple[Record, dict[int, Record], dict[int, Record], int]:
     """Locks the tokens' records of the calling projection, then reads its generation (so a
     Reset committing meanwhile orders before or after the whole call), and rewrites and expires
-    them: (projection row, records by id, their state as read, offers expired, whether each was
-    stopped once rewritten, before its expiry)."""
+    them: (projection row, records by id, their state as read, offers expired)."""
     cursor = conn.cursor(row_factory=dict_row)
     rows = await (
         await cursor.execute(
@@ -546,19 +545,19 @@ async def _lock(
         )
     ).fetchall()
     current = await projection_row(conn, projection, now)
-    records, before, was, expired = {}, {}, {}, 0
+    records, before, expired = {}, {}, 0
     for r in rows:
         before[r["record_id"]] = dict(r)
-        expired += _rewrite(r, current, now)
-        was[r["record_id"]] = stopped(r)
-        expired += _expire(r, now)
+        expired += _rewrite(r, current, now) + _expire(r, now)
         records[r["record_id"]] = r
-    return current, records, before, expired, was
+    return current, records, before, expired
 
 
-def _stopped_now(r: Record | None, was: dict[int, bool], said: set[int]) -> bool:
-    """Whether this call stopped the record, true for its first item only (`said` keeps them)."""
-    if r is None or not stopped(r) or was[r["record_id"]] or r["record_id"] in said:
+def _stopped_now(r: Record | None, before: dict[int, Record], said: set[int]) -> bool:
+    """Whether this call has recorded the record's stop, true for its first item only (`said`
+    keeps them): checked after each item, so a stop its lock stored counts even when an item
+    then ends it."""
+    if r is None or r["record_id"] in said or not _stored_stop(before[r["record_id"]], r):
         return False
     said.add(r["record_id"])
     return True
@@ -760,7 +759,7 @@ async def working(
     logged = []
     said: set[int] = set()
     async with conn.transaction():
-        current, records, before, expired, was = await _lock(conn, projection, tokens, now)
+        current, records, before, expired = await _lock(conn, projection, tokens, now)
         for item, t in zip(items, tokens, strict=True):
             r = records.get(t.record_id)
             if (
@@ -776,7 +775,7 @@ async def working(
                 results.append(Result(result="taken"))
             else:
                 results.append(Result(result="ignored"))
-            logged.append(_item(r, t, results[-1].result, None, _stopped_now(r, was, said)))
+            logged.append(_item(r, t, results[-1].result, None, _stopped_now(r, before, said)))
         await _save_changed(conn, records, before, now)
     _count_expired(projection, expired)
     _count_stops(projection, said)
@@ -816,7 +815,7 @@ async def confirm(
         cursor = conn.cursor(row_factory=dict_row)
         rows = await (await cursor.execute(_DOCUMENT, (uids,))).fetchall()
         documents = {d["document_uid"]: d for d in rows}
-        current, records, before, expired, was = await _lock(conn, projection, parsed, now)
+        current, records, before, expired = await _lock(conn, projection, parsed, now)
         for t in parsed:
             r = records.get(t.record_id)
             answer = _answer(r, t, current, documents, now)
@@ -835,7 +834,7 @@ async def confirm(
                 answers.append(Answer(answer="write", write_within_s=left))
             else:
                 answers.append(Answer(answer=answer))
-            logged.append(_item(r, t, answer, None, _stopped_now(r, was, said)))
+            logged.append(_item(r, t, answer, None, _stopped_now(r, before, said)))
         await _save_changed(conn, records, before, now)
     _count_expired(projection, expired)
     _count_stops(projection, said)
@@ -886,7 +885,7 @@ async def report(
     logged = []
     said: set[int] = set()
     async with conn.transaction():
-        current, records, before, expired, was = await _lock(conn, projection, tokens, now)
+        current, records, before, expired = await _lock(conn, projection, tokens, now)
         # shortcut: ordered while the database's clock does not step back between two
         # transactions that contend for the record, with one primary; order without a time
         # (each record's state at the deletion) when admission moves off PostgreSQL (#239).
@@ -895,7 +894,7 @@ async def report(
             r = records.get(t.record_id)
             result = _report(r, t, item, current, now, acknowledged_at)
             results.append(result)
-            stops_now = _stopped_now(r, was, said)
+            stops_now = _stopped_now(r, before, said)
             # An ignored `done` is also a resend whose first answer was lost (§7.4); a stop
             # makes its row final, which may settle a request (§5.5, #479).
             if r is not None and (

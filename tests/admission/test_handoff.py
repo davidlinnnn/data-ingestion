@@ -888,17 +888,15 @@ SILENT = {
 }  # fmt: skip
 
 
-async def stored(conn, uid: str) -> tuple[datetime | None, int | None]:
-    cursor = await conn.execute(
-        "SELECT stopped_at, stopping_offer FROM handoff_record WHERE document_uid = %s", (uid,)
-    )
-    return await cursor.fetchone()
+def stops() -> float:
+    labels = {"projection": "retrieval"}
+    return REGISTRY.get_sample_value("kp_handoff_stops_total", labels) or 0.0
 
 
 async def test_an_unstored_stopping_expiry_agrees_in_the_summary_the_gauges_and_the_row(conn):
     """#507: the eighth delivery's due time passes and no call touches the record. The summary,
     the gauges' measure and the Source's row read it stopped at that due time, with the platform's
-    error; the next take offers nothing and stores the stop at the same time."""
+    error; the next take offers nothing and stores the stop, counted once, at the same time."""
     uid, srv = await document(conn)
     await accept(conn, uid, srv)
     eighth = await silent_rounds(conn, datetime.now(UTC), STOP_AT)
@@ -907,15 +905,22 @@ async def test_an_unstored_stopping_expiry_agrees_in_the_summary_the_gauges_and_
     summary = await handoff_declare.summary(conn, RETRIEVAL, now)
     [[row]] = await handoff.rows(conn, [(uid, srv, ["retrieval"])], now)
     measured = await handoff_declare._measure(conn, "retrieval", now)
-    before = await stored(conn, uid)
+    counted = stops()
     offers = await take(conn, now)
+    stored, again = stops() - counted, await take(conn, now + LATER)
+    [[after]] = await handoff.rows(conn, [(uid, srv, ["retrieval"])], now + LATER)
 
     assert (summary.stopped, summary.owed) == (1, handoff_declare.Owed())
     assert (measured["stopped"], measured["records_failing"]) == (1, 0)
     assert (row.state, row.stopped, row.error, row.reported_at) == ("failed", True, SILENT, due)
-    assert before[0] is None and before[1] is not None  # not stored: the mark only
-    assert offers == []
-    assert await stored(conn, uid) == (due, None)
+    assert (offers, again, stops() - counted) == ([], [], stored)
+    assert stored == 1
+    assert (after.state, after.stopped, after.error, after.reported_at) == (
+        "failed",
+        True,
+        SILENT,
+        due,
+    )
 
 
 @pytest.mark.parametrize("removals_only", [False, True])
