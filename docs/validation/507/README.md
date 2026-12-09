@@ -96,3 +96,24 @@ cd "$OLD_SUITE" && PYTHONPATH="$OLD_SUITE/src:$OLD_SUITE" python -m pytest -q \
 
 Result: 662 passed, 2 skipped, none failed (315 s). `PYTHONPATH` puts the earlier tree's packages before this checkout's
 installed ones.
+
+## 3. Migration 0007's lock and the take's new query
+
+Both measured on 2026-12-09 on the same Mac, PostgreSQL 17.10 (Testcontainers), this tree's
+`schema.sql`:
+
+```sh
+.venv/bin/python docs/validation/507/lock.py
+.venv/bin/python docs/validation/507/explain.py
+```
+
+- [lock.py](lock.py) loads 100,000 handoff records (38 MB) and applies
+  `0007-handoff-stopping-offer.sql` five times, dropping the column before each run. The
+  `ALTER TABLE` took 0.38 to 0.50 ms, median 0.45 ms ([lock.txt](lock.txt)). It changes only the
+  catalog, as specification §13 states.
+- [explain.py](explain.py) loads 200,000 owed records of one projection. 1% have an open offer
+  and 0.1% are stopped by silence but not stored. It runs `EXPLAIN (ANALYZE, BUFFERS)` on the
+  take's `_STOPPING` query (the stops a take stores) and on its existing `_OWED` query
+  ([explain.txt](explain.txt)). Both are a parallel sequential scan of the table: `_STOPPING` ran
+  in 8.6 ms and `_OWED` in 33.6 ms. So no index is added for `_STOPPING`. A `shortcut:` comment in
+  `handoff.py` says when to add a partial index.
