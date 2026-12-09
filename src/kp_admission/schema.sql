@@ -359,6 +359,7 @@ CREATE TABLE handoff_record (
     failed_seq        bigint,
     stopped_at        timestamptz,
     stopping_offer    bigint,
+    hold_end      timestamptz,  -- prototype #514: the kept offer's hold end; NULL: not kept
     created_at    timestamptz NOT NULL,
     PRIMARY KEY (projection, document_uid, resource_id)
 );

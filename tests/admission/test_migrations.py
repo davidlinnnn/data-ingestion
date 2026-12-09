@@ -36,7 +36,8 @@ FAILED = Path(kp_admission.__file__).parent / "migrations/0006-handoff-failed-re
 STOPPING = Path(kp_admission.__file__).parent / "migrations/0007-handoff-stopping-offer.sql"
 # Applied before today's code writes a record, as the upgrade does (spec §13): that code writes
 # their columns.
-BEFORE_CODE = [REDO_SEQ, REQUEST_ROWS, OFFERED, FAILED, STOPPING]
+KEPT = Path(kp_admission.__file__).parent / "migrations/0008-handoff-kept-offer.sql"
+BEFORE_CODE = [REDO_SEQ, REQUEST_ROWS, OFFERED, FAILED, STOPPING, KEPT]
 DROPPED = [
     "build", "serving_fact", "repair_page", "writes_lost", "projection_attempt", "change_feed",
     "change_feed_horizon", "consumer_cursor",
