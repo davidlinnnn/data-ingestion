@@ -25,10 +25,12 @@ DEFAULTS: dict[str, Any] = {
     "external_start_to_close_slack_s": 300,
     "retry": {"initial_s": 2, "multiplier": 2, "cap_s": 30, "max_attempts": 3},
     "vlm_concurrency_per_document": 4,
+    # d3-mini answers in about 135 ms (model card): 5 documents x 4 wait about 3 s at worst.
     "d3_concurrency_per_document": 4,
     "summary_budget_s": 900,
     "summary_concurrency_per_document": 4,
     "summary_requests_per_worker": 16,
+    # #396: the p90 latency of one summary request on the DEV model; a deployment sets its own.
     "summary_s_per_request": 4.3,
     "request_cap": {"per_item": 3, "per_planned_request": 18, "extra": 20},
     "enrichment_stage_budget_s": {"hard": 240},

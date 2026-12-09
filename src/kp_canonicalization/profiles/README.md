@@ -105,33 +105,40 @@ Here "build" means a Worker Deployment version, not a Published View's Build.
 
 A profile file holds what decides the result: the methods and their components. Timeouts,
 retries, concurrency, budgets and the preflight limits are the worker's **settings**
-(`kp_canonicalization/settings.py`; ADR-0010 as amended by #516). They enter no reuse key.
+(`kp_canonicalization/settings.py`; ADR-0010 as amended by #516). They enter no reuse key;
+`parse_group_pages` still bears on reuse (the table below).
 
 - **Defaults.** Each family's module holds them (`DEFAULTS` in
   `kp_canonicalization/families/<family>.py`), so an image runs with no configuration.
 - **Overrides.** `KP_CANONICALIZATION_SETTINGS`, from a ConfigMap, is a JSON object of the same
-  shape with only the keys the deployment changes, such as `{"preflight": {"max_pages": 100}}`.
-  Give every worker of one Processing Profile version the same value.
-- **A wrong value stops the worker.** A key the family does not have, or a value that is not a
-  number, exits 2 naming the key; a mistyped limit is never ignored. Each worker logs the
-  settings in force at start.
+  shape with only the keys the deployment changes, such as `{"preflight": {"max_pages": 100}}`
+  for paper-pdf. The value is per family: a key of another family stops the worker. Within one
+  environment, give every worker of one Processing Profile version the same value;
+  environments may differ.
+- **A misnamed or non-numeric value stops the worker.** A key the family does not have, or a
+  value that is not a number, exits 2 naming the key (a value that is not a JSON object exits 2
+  too); a mistyped limit is never ignored. A number's range is not checked: 0 or a negative
+  fails requests later. Each worker logs the settings in force at start.
 - **Who reads what.** prepare copies the orchestration worker's settings into the plan, and
-  the workflow reads only that copy (Activity timeouts and retries, the summary's budget). An
-  Activity reads its own worker's settings (request deadlines, concurrency, caps). So workers
-  that differ, as during a rolling change, differ only in those values; a running request keeps
-  its plan's.
+  the workflow reads only that copy (Activity timeouts and retries, the slack). An Activity
+  reads its own worker's settings: request deadlines, concurrency, caps, and the summary's
+  budget, which the summary worker computes when a summary starts. So workers that differ, as
+  during a rolling change, differ only in those values.
 - **Order.** An image before #516 ignores the variable, so setting it has no order. A later
   image that reads a new key goes out before the value names it, and the value loses the key
-  before a rollback (CODING_STANDARDS § Deployment).
+  before a rollback; a key a later image drops leaves the value before that image goes out
+  (CODING_STANDARDS § Deployment).
 
 | Setting | Read by | It decides |
 |---|---|---|
 | `preflight.*` (`max_pages`, `max_bytes`, `max_page_pixels`; Markdown: `max_bytes`, `max_images`, `max_image_pixels`) | prepare; the Markdown parse | **Whether a file is taken.** Over a limit, the request fails with a `source` error (`SIZE_LIMIT_EXCEEDED` and its kin), which the Source sees. The limit a Source meets is the deployment's: change one only with the Processing Profile owner, and tell the Sources |
-| `request_cap.*`, `summary_budget_s`, `summary_s_per_request`, `enrichment_stage_budget_s.hard`, `retry.*`, `<service>_request_deadline_s.*` | the vlm, summary and d3 Activities; the workflow, through the plan | **Whether one enrichment or the summary succeeds**: past the cap, budget or last retry the item fails with its reason |
+| `request_cap.*`, `summary_budget_s`, `summary_s_per_request`, `enrichment_stage_budget_s.hard`, `retry.*`, `<service>_request_deadline_s.*` | the vlm, summary and d3 Activities | **Whether one enrichment or the summary succeeds**: past the cap, budget or last retry the item fails with its reason. `summary_s_per_request` is the p90 latency of one summary request: set it for the model the deployment calls (#396) |
 | `parse_group_pages` | prepare | How a PDF's pages are grouped for parsing. A group is a reused item, so **a change makes every Document parse again**; leave it once a version is adopted |
-| `heartbeat_interval_s`, `heartbeat_timeout_s.*`, `start_to_close_s.*`, `activity_retry.*`, `external_start_to_close_slack_s`, `<service>_concurrency_per_document`, `summary_requests_per_worker`, `status_report_budget_s` | the workers; the workflow, through the plan | Tuning only: how fast a dead worker is noticed, how hard a service is driven, how long a status report is retried |
+| `heartbeat_interval_s`, `heartbeat_timeout_s.*`, `start_to_close_s.*`, `activity_retry.*`, `external_start_to_close_slack_s`, `<service>_concurrency_per_document`, `summary_requests_per_worker`, `status_report_budget_s` | the workers; the workflow, through the plan | Tuning: how fast a dead worker is noticed, how hard a service is driven, how long a status report is retried. A value set too low fails requests |
 
-The tests and local runs use the defaults with DEV's three changes (`tests/dev_settings.py`).
+The tests use the defaults with DEV's changes (`tests/dev_settings.py`). A local worker reads
+only the variable, so a local paper-pdf run with d3 on this machine's CPU sets
+`KP_CANONICALIZATION_SETTINGS='{"d3_request_deadline_s": {"total": 120}, "d3_concurrency_per_document": 1}'`.
 
 **Method-level limitations** (what a version's methods can get wrong, such as reading order on
 some layouts) are no part of a profile file either, and no Canonical content carries them. They
