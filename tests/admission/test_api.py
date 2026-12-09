@@ -259,9 +259,12 @@ async def test_each_response_has_the_fields_its_openapi_schema_names(outcome):
 
 
 @pytest.mark.parametrize("path", ["/docs", "/redoc"])
-async def test_no_page_that_loads_scripts_from_another_site_is_served(path):
+async def test_the_api_pages_are_served_without_a_credential_and_read_the_openapi_document(path):
     async with client(token=None) as api:
-        assert (await api.get(path)).status_code == 404
+        page = await api.get(path)
+
+    assert page.status_code == 200
+    assert "/openapi.json" in page.text
 
 
 async def test_healthz_answers_200_without_a_credential_or_the_database():
