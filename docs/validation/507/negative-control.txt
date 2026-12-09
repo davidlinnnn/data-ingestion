@@ -1,0 +1,46 @@
+schema: --schema's schema.sql
+step 1 write on the new image
+  FAILED psycopg.errors.UndefinedColumn: column "stopping_offer" does not exist
+step 2 read on the new image
+  ok GET requests: 200
+  FAILED request C: ('queued', None), expected ('failed', 'PROJECTION_RETRIES_EXHAUSTED')
+  FAILED C rag row: (None, None), expected ('failed', 'PROGRESS_STALLED')
+  ok GET documents: 200
+  FAILED POST /handoff/v1/offers: 500, expected 200
+  ok rag offered: 0
+  FAILED GET /handoff/v1/summary: 500, expected 200
+  FAILED rag summary stopped: None, expected 1
+  FAILED calls: 4, expected 6
+  FAILED psycopg.errors.UndefinedColumn: column r.stopping_offer does not exist
+step 3 read on the earlier image
+  ok GET requests: 200
+  FAILED request C: ('queued', None), expected ('failed', 'PROJECTION_RETRIES_EXHAUSTED')
+  FAILED C rag row: (None, None), expected ('failed', 'PROGRESS_STALLED')
+  ok GET documents: 200
+  ok POST /handoff/v1/offers: 200
+  ok rag offered: 0
+  ok GET /handoff/v1/summary: 200
+  FAILED rag summary stopped: 0, expected 1
+  FAILED calls: 4, expected 6
+step 4 read on the new image
+  ok GET requests: 200
+  FAILED request C: ('queued', None), expected ('failed', 'PROJECTION_RETRIES_EXHAUSTED')
+  FAILED C rag row: (None, None), expected ('failed', 'PROGRESS_STALLED')
+  ok GET documents: 200
+  FAILED POST /handoff/v1/offers: 500, expected 200
+  FAILED rag offered: 0, expected 1
+  FAILED GET /handoff/v1/summary: 500, expected 200
+  FAILED rag summary stopped: None, expected 2
+  FAILED calls: 4, expected 7
+  FAILED psycopg.errors.UndefinedColumn: column r.stopping_offer does not exist
+step 5 read on the earlier image
+  ok GET requests: 200
+  FAILED request C: ('queued', None), expected ('failed', 'PROJECTION_RETRIES_EXHAUSTED')
+  FAILED C rag row: (None, None), expected ('failed', 'PROGRESS_STALLED')
+  ok GET documents: 200
+  ok POST /handoff/v1/offers: 200
+  ok rag offered: 0
+  ok GET /handoff/v1/summary: 200
+  FAILED rag summary stopped: 0, expected 2
+  FAILED calls: 4, expected 6
+{"steps_failed": 5}

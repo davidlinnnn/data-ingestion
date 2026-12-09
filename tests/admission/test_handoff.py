@@ -517,8 +517,10 @@ async def test_confirm_waits_for_a_deletion_holding_the_document(conn, dsn, monk
 
 async def test_failed_doubles_the_interval_to_the_cap(conn):
     """B6: 30 s doubling to 1 hour, or to 5 minutes for a removal; other Documents are offered
-    meanwhile. Past the seventh failed report of a write, silence takes it to the cap: the
-    eighth report would stop the record (#479)."""
+    meanwhile. Past the seventh failed report of a write, silence takes it to the cap; the
+    eighth and ninth deliveries are taken under a registered value of 10, as the eighth would
+    otherwise stop the record (#479, #507)."""
+    ten = RETRIEVAL.model_copy(update={"max_failed_reports": 10})
     uid, srv = await document(conn)
     await accept(conn, uid, srv)
     t = datetime.now(UTC)
@@ -528,7 +530,7 @@ async def test_failed_doubles_the_interval_to_the_cap(conn):
         assert await take(conn, t + seconds(interval - 1)) == []
         t += seconds(interval)
     for _ in range(2):  # the eighth and ninth failures in a row: silent offers
-        [offer] = await take(conn, t)
+        [offer] = await handoff.take(conn, ten, 10, t)
         assert offer.document_uid == uid
         t += WAIT
         assert await take(conn, t + seconds(3600 - 1)) == []
@@ -821,10 +823,11 @@ async def failed_rounds(
     conn, now: datetime, n: int, pipeline=RETRIEVAL
 ) -> tuple[datetime, handoff.Offer]:
     """`n` rounds of the owner taking the one owed write and reporting it failed, each past the
-    last round's retry interval: the time after the last round and its offer."""
+    last round's retry interval, with `pipeline` registered: the time after the last round and its
+    offer."""
     for _ in range(n):
         now += LATER
-        [offer] = await take(conn, now)
+        [offer] = await handoff.take(conn, pipeline, 10, now)
         assert await report(conn, now, offer.token, "failed", pipeline) == TAKEN
     return now, offer
 
@@ -869,17 +872,131 @@ async def test_a_stopped_record_is_owed_again_in_the_summary_once_a_reset_is_dec
     assert (after.stopped, owed, after.reset_pending) == (0, 1, 1)
 
 
-async def test_silence_neither_counts_toward_the_stop_nor_restarts_it(conn):
-    """Only a taken `failed` counts; an offer that ends in silence leaves the count as it was."""
+async def silent_rounds(conn, now: datetime, n: int) -> datetime:
+    """`n` deliveries of the one owed write, each taken past the last one's retry interval and
+    left silent: the time of the last one's take."""
+    for _ in range(n):
+        now += LATER
+        assert len(await take(conn, now)) == 1
+    return now
+
+
+SILENT = {
+    "domain": "admission.knowledge-platform", "reason": "PROGRESS_STALLED", "retryable": False,
+    "metadata": {"cause": "platform"},
+}  # fmt: skip
+
+
+def stops() -> float:
+    labels = {"projection": "retrieval"}
+    return REGISTRY.get_sample_value("kp_handoff_stops_total", labels) or 0.0
+
+
+async def test_an_unstored_stopping_expiry_agrees_in_the_summary_the_gauges_and_the_row(conn):
+    """#507: the eighth delivery's due time passes and no call touches the record. The summary,
+    the gauges' measure and the Source's row read it stopped at that due time, with the platform's
+    error; the next take offers nothing and stores the stop, counted once, at the same time."""
     uid, srv = await document(conn)
     await accept(conn, uid, srv)
-    now = datetime.now(UTC)
-    for _ in range(3):  # silent offers between the failed reports
-        now, _ = await failed_rounds(conn, now, 2)
-        now += LATER
-        await take(conn, now)
-    now, _ = await failed_rounds(conn, now, STOP_AT - 6)
-    assert await take(conn, now + 10 * LATER) == []
+    eighth = await silent_rounds(conn, datetime.now(UTC), STOP_AT)
+    due, now = eighth + WAIT, eighth + WAIT + LATER
+
+    summary = await handoff_declare.summary(conn, RETRIEVAL, now)
+    [[row]] = await handoff.rows(conn, [(uid, srv, ["retrieval"])], now)
+    measured = await handoff_declare._measure(conn, "retrieval", now)
+    counted = stops()
+    offers = await take(conn, now)
+    stored, again = stops() - counted, await take(conn, now + LATER)
+    [[after]] = await handoff.rows(conn, [(uid, srv, ["retrieval"])], now + LATER)
+
+    assert (summary.stopped, summary.owed) == (1, handoff_declare.Owed())
+    assert (measured["stopped"], measured["records_failing"]) == (1, 0)
+    assert (row.state, row.stopped, row.error, row.reported_at) == ("failed", True, SILENT, due)
+    assert (offers, again, stops() - counted) == ([], [], stored)
+    assert stored == 1
+    assert (after.state, after.stopped, after.error, after.reported_at) == (
+        "failed",
+        True,
+        SILENT,
+        due,
+    )
+
+
+@pytest.mark.parametrize("removals_only", [False, True])
+async def test_a_take_offers_no_record_it_locked_to_store_a_stop(conn, monkeypatch, removals_only):
+    """A Reset that commits between the take's two reads of the projection rewrites the record
+    whose stop the take locked to store: owed again, but this take does not offer it, so a take
+    stays within `limit` and a removals-only take offers no write (#507)."""
+    one = RETRIEVAL.model_copy(update={"max_failed_reports": 1})
+    stopping, srv = await document(conn)
+    await accept(conn, stopping, srv)
+    now = datetime.now(UTC) + LATER
+    assert len(await handoff.take(conn, one, 10, now)) == 1
+    await accept(conn, *await document(conn))  # owed, offered at the next full take
+    now += WAIT + LATER
+    real, reads = handoff.projection_row, []
+
+    async def reset_between(c, projection, at):
+        reads.append(at)
+        if len(reads) == 2:  # the take's second read: a Reset has just committed
+            await handoff_declare.reset(c, projection, 1, at)
+        return await real(c, projection, at)
+
+    monkeypatch.setattr(handoff, "projection_row", reset_between)
+    offers = await handoff.take(conn, one, 1, now, removals_only=removals_only)
+
+    assert [o.document_uid for o in offers if o.document_uid == stopping] == []
+    assert len(offers) == (0 if removals_only else 1)
+
+
+async def test_a_confirm_does_not_move_a_mark_left_on_an_ended_offer(conn):
+    """An image before #507 ends the marked offer without clearing the mark, the record is raised,
+    and that image offers it at the new `seq` without counting. This image's `confirm` of that
+    offer must not carry the stale mark: the summary, the row and the take agree it is not
+    stopped (#507)."""
+    one = RETRIEVAL.model_copy(update={"max_failed_reports": 1})
+    uid, srv = await document(conn)
+    await accept(conn, uid, srv)
+    now = datetime.now(UTC) + LATER
+    assert len(await handoff.take(conn, one, 10, now)) == 1  # offer 1, marked
+    cursor = await conn.execute(
+        "UPDATE handoff_record SET offer_state = NULL WHERE document_uid = %s"
+        " RETURNING failed_seq, failed_reports, stopping_offer",
+        (uid,),
+    )
+    stale = await cursor.fetchone()  # the earlier image's expiry: the mark stays
+    srv = await newer(conn, uid)
+    await accept(conn, uid, srv)  # raised: a new seq
+    now += LATER
+    [offer] = await handoff.take(conn, one, 10, now)
+    await conn.execute(  # as the earlier image's take: the count and the mark left as they were
+        "UPDATE handoff_record SET failed_seq = %s, failed_reports = %s, stopping_offer = %s"
+        " WHERE document_uid = %s",
+        (*stale, uid),
+    )
+    assert [a.answer for a in await handoff.confirm(conn, one, [offer.token], now)] == ["write"]
+    now += WINDOW + LATER
+
+    summary = await handoff_declare.summary(conn, one, now)
+    [[row]] = await handoff.rows(conn, [(uid, srv, ["retrieval"])], now)
+    offers = await handoff.take(conn, one, 10, now)
+
+    assert (summary.stopped, row.stopped) == (0, False)
+    assert [o.document_uid for o in offers] == [uid]
+
+
+async def test_a_silent_stop_after_an_earlier_revisions_failure_shows_the_platforms_error(conn):
+    """The row of a stop by silence shows the platform's error, not a `failed` report of an
+    earlier target that the record kept (#507)."""
+    uid, srv = await document(conn)
+    await accept(conn, uid, srv)
+    now, _ = await failed_rounds(conn, datetime.now(UTC), 1)
+    srv = await newer(conn, uid)
+    await accept(conn, uid, srv)
+    now = await silent_rounds(conn, now, STOP_AT) + LATER
+
+    [[row]] = await handoff.rows(conn, [(uid, srv, ["retrieval"])], now)
+    assert (row.state, row.stopped, row.error) == ("failed", True, SILENT)
 
 
 async def test_a_removal_reported_failed_is_never_stopped(conn):
@@ -905,18 +1022,23 @@ async def test_a_reset_restarts_a_stopped_record(conn):
 async def test_a_stopped_row_stays_failed_whatever_a_late_token_does_until_its_done(conn):
     """The late token of an earlier offer of the same `seq` still gets `write` (§7.4
     Confirmations). Its silent window leaves the row `failed` with the stop's error and time,
-    not `waiting`; its `done` makes the row `served`."""
+    not `waiting`; its `failed`, taken, changes neither (#507); its `done` makes the row
+    `served`."""
     uid, srv = await document(conn)
     await accept(conn, uid, srv)
     now = datetime.now(UTC) + LATER
-    [late] = await take(conn, now)  # its offer ends in silence
-    now, _ = await failed_rounds(conn, now, STOP_AT)
+    [late] = await take(conn, now)  # its offer ends in silence: the first delivery
+    now, _ = await failed_rounds(conn, now, STOP_AT - 1)
     [[stopped]] = await handoff.rows(conn, [(uid, srv, ["retrieval"])], now)
     stopped_at = stopped.reported_at
 
     assert await confirm(conn, now, late.token) == [WRITE]
     [[silent]] = await handoff.rows(conn, [(uid, srv, ["retrieval"])], now + LATER)
     assert await confirm(conn, now + LATER, late.token) == [WRITE]  # a new window
+    other = ERROR.model_copy(update={"reason": "LATE"})
+    item = handoff.ReportItem(token=late.token, outcome="failed", error=other)
+    assert (await handoff.report(conn, RETRIEVAL, [item], now + LATER))[0] == [TAKEN]
+    [[failed]] = await handoff.rows(conn, [(uid, srv, ["retrieval"])], now + LATER)
     assert await report(conn, now + LATER, late.token) == TAKEN
     [[served]] = await handoff.rows(conn, [(uid, srv, ["retrieval"])], now + LATER)
     summary = await handoff_declare.summary(conn, RETRIEVAL, now + LATER)
@@ -924,6 +1046,7 @@ async def test_a_stopped_row_stays_failed_whatever_a_late_token_does_until_its_d
     assert (stopped.state, stopped.stopped, stopped.error) == ("failed", True, ERROR.model_dump())
     assert stopped_at is not None and abs(stopped_at - datetime.now(UTC)) < timedelta(minutes=1)
     assert (silent.state, silent.stopped, silent.reported_at) == ("failed", True, stopped_at)
+    assert (failed.error, failed.reported_at) == (ERROR.model_dump(), stopped_at)
     assert (served.state, served.stopped, summary.stopped) == ("served", False, 0)
 
 
@@ -931,9 +1054,10 @@ async def test_the_registered_max_failed_reports_stops_at_its_value_and_a_change
     conn,
 ):
     """`max_failed_reports` (§7.4 Identity and registration): the summary shows the value in
-    force, 8 when the registration leaves it out. A report compares the count with the value
-    registered when it is taken: a lower value stops a record at its next failed report, and a
-    higher one does not restart a record already stopped."""
+    force, 8 when the registration leaves it out. A take compares the count of deliveries with
+    the value registered when it is made (#507): a lower value stops a record at the end of its
+    next delivery, a higher one after the take spares no delivery it marked, and none restarts a
+    record already stopped."""
     two = RETRIEVAL.model_copy(update={"max_failed_reports": 2})
     fifty = RETRIEVAL.model_copy(update={"max_failed_reports": 50})
     first, srv = await document(conn)
@@ -944,12 +1068,20 @@ async def test_the_registered_max_failed_reports_stops_at_its_value_and_a_change
     await accept(conn, second, srv)
     now, _ = await failed_rounds(conn, now + 10 * LATER, 3)  # three under 8: offered still
     now, _ = await failed_rounds(conn, now, 1, two)  # the fourth, under 2: stopped
+    third, srv = await document(conn)
+    await accept(conn, third, srv)
+    now += LATER
+    [offer] = await handoff.take(conn, two, 10, now)
+    assert await report(conn, now, offer.token, "failed", fifty) == TAKEN  # one under 2
+    [offer] = await handoff.take(conn, two, 10, now + LATER)  # the second: marked
+    assert await report(conn, now + LATER, offer.token, "failed", fifty) == TAKEN  # 50 now
+    now += LATER
 
     summaries = [await handoff_declare.summary(conn, p, now) for p in (RETRIEVAL, two, fifty)]
 
-    assert await take(conn, now + 10 * LATER) == []  # neither, whatever is registered now
+    assert await take(conn, now + 10 * LATER) == []  # none, whatever is registered now
     assert [s.registration.max_failed_reports for s in summaries] == [8, 2, 50]
-    assert summaries[0].stopped == 2
+    assert summaries[0].stopped == 3
 
 
 async def test_two_projections_each_stop_at_their_own_registered_value(conn):

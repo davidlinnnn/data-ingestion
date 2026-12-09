@@ -349,13 +349,16 @@ CREATE TABLE handoff_record (
     profile_mark  text,  -- the Source's profile_seq the record reflects
     redo_mark     bigint NOT NULL DEFAULT 0,  -- the projection's redo number it reflects
     redo_seq      bigint,  -- the seq at which the last Redo reached it; NULL: none pending
-    -- The failed reports of a write taken at (failed_generation, failed_seq), read as none at
-    -- any other; stopped_at: when one reached max_failed_reports. Stopped while that anchor is
-    -- current and its seq not acknowledged (§7.4 Reports, #479).
+    -- failed_reports: the deliveries of a write taken at (failed_generation, failed_seq), read as
+    -- none at any other (#507; #479's image counts its failed reports there too). stopping_offer:
+    -- the delivery that reached max_failed_reports, until its offer ends; stopped_at: when it
+    -- ended without success. Stopped while that anchor is current and its seq not acknowledged
+    -- (§7.4 Reports, #479, #507).
     failed_reports    integer NOT NULL DEFAULT 0,
     failed_generation uuid,
     failed_seq        bigint,
     stopped_at        timestamptz,
+    stopping_offer    bigint,
     created_at    timestamptz NOT NULL,
     PRIMARY KEY (projection, document_uid, resource_id)
 );

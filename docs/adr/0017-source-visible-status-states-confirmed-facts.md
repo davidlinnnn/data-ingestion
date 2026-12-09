@@ -66,6 +66,11 @@ a fixed message unless the cause is `source`. Not part of the ruling, decided
 in the specification (§5.5, §12): the request's own error,
 `PROJECTION_RETRIES_EXHAUSTED`.
 
+Dated note, 2026-12-09 ([#507](https://github.com/davidlinnnn/data-ingestion/issues/507),
+user ruling): the count is of offers of the write that end without success, a `failed`
+report or silence, not of `failed` reports alone; a row stopped by silence shows
+the platform's `PROGRESS_STALLED`, cause `platform`, instead of an owner's error.
+
 ## What this reverses
 
 - **Admission design record Q8.2** (`attention[]` says who must act). Its

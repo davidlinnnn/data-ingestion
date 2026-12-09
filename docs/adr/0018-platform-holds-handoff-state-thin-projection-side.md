@@ -114,6 +114,18 @@ The specification's §7.4 states the new protocol; the protocol as built was
   target: the projection dropped and walked to a removal, then added back; one
   dropped and added back within one `declare` cycle leaves the record
   stopped); a removal has no limit.
+  Dated note, 2026-12-09 ([#507](https://github.com/davidlinnnn/data-ingestion/issues/507)).
+  User ruling, replacing "silence does not" of the 2026-12-08 note: silence
+  counts toward the limit, and a record whose last offer ended in silence
+  shows the platform's error (`PROGRESS_STALLED`, cause `platform`) on its
+  stopped row; one whose last offer reported `failed` shows that report's.
+  Decided in the specification (§7.4 Reports), not ruled: the count is of
+  offers of the write that end without success, each `take` of the write one
+  however often a token confirms again, which is `MaxDeliver`'s own count; the
+  take that reaches the limit marks its offer as the stopping offer, whose
+  first end without success stops the record (a `failed` report, or its wait
+  or write window passing), whichever token holds it; the registered value is
+  compared at the take. The name `max_failed_reports` is kept.
 - **A projection that does not pull holds back only what it holds** (B2). The
   Documents it still holds stay `deleting`; a Document it never held is judged
   as usual. The platform alerts.
@@ -287,6 +299,12 @@ wrong acknowledgement did not fit the mechanics.
   `kp_handoff_stops_total`, at `max_failed_reports` (8 by default, 1 to 50,
   registered by each projection); `kp_handoff_records_stopped` shows how many
   records are stopped.
+  Dated note, 2026-12-09 ([#507](https://github.com/davidlinnnn/data-ingestion/issues/507)):
+  silence now counts toward the stop, so the fifth failure in a row is no
+  longer the only failure alert for a write whose offers end in silence: such
+  a write raises it first when its `max_failed_reports` is above 5, and the
+  stop's alert when its stop is stored. It
+  stays the only failure alert for a removal.
 - **Who declares** (F7). A team declares a restore and "redo everything" for
   its own projection. Platform operations declare a restore of the platform's
   database and the retirement of a projection. Each has a declarative form;

@@ -158,7 +158,7 @@ worker 先 `confirm`（移除也要），在 write window 裡讓這份文件在�
 | 情況 | 什麼時候再交 | 規格 |
 |---|---|---|
 | due time 到了沒有回報 | 算一次連續失敗，重試間隔過後 | §7.4 Silence |
-| 回報 `failed` | k 次連續失敗後，不早於 30 秒 × 2^(k−1)，最多 1 小時（移除 5 分鐘）。同一個寫入的 target 收到第 `max_failed_reports` 次（預設 8）`failed` 回報時，平台停止交付它並發警示；移除沒有上限 | §7.4 Reports，B6 |
+| 回報 `failed` | k 次連續失敗後，不早於 30 秒 × 2^(k−1)，最多 1 小時（移除 5 分鐘）。同一個寫入的 target 第 `max_failed_reports` 次（預設 8）交付沒有成功（回報 `failed` 或沉默）時，平台停止交付它並發警示；移除沒有上限 | §7.4 Reports，B6 |
 | write window 結束沒有回報 | 同 due time 到了；紀錄仍 possibly held | §7.4 Silence |
 | 還沒 `confirm` 時 target 變了 | 立刻，帶最新的 target；舊 token 之後得到 `discard` | §7.4 Confirmations |
 | 寫入已放行、window 還開著時 target 變了 | 那份交付結束；window 結束時再交，帶最新的 target，寫入的人沒回報也一樣 | §7.4 Confirmations |
@@ -214,12 +214,17 @@ Source 的 Knowledge Profile、第一次 `take` 之前要檢查的，都在第�
   retryable or not, and `skipped` when it decides not to write the Document.」（§5.5）。這是一個選擇：
   - `failed`：原因你會修，例如一個上限或你自己程式的錯誤。修好之後，平台的下一次交付自然用上新程式；在那之前
     每次交付都重跑你的工作，間隔從 30 秒加倍到 1 小時（移除到 5 分鐘）。所以在昂貴的階段之前就失敗。
-  - **失敗的上限**（#479）：同一個寫入的 target 被你回報 `failed` 到第 `max_failed_reports` 次（預設 8，登記時
-    可以改成 1 到 50），平台就停止交付它，`kp_handoff_stops_total` 加一，發停止的告警。只算你回報的 `failed`：沉默
-    （拿了不回）不算，所以 worker 當掉不會把手上的文件打到上限；移除也不算。停止之後那一列是 `failed` 而且
-    final，`retryable` 是 `false`，request 結清成 `failed`，reason 是 `PROJECTION_RETRIES_EXHAUSTED`（§5.5）。
-    每份交付只回報一次 `failed` 的話，最快在第一次回報之後 3810 秒（63.5 分鐘：前七次之後的間隔相加）停止，
-    再加上每一輪處理的時間。重新開始的方式：任何讓紀錄換 `seq` 或 generation 的事，計數從 0 算：那份文件有
+  - **失敗的上限**（#479、#507）：同一個寫入的 target 交付到第 `max_failed_reports` 次（預設 8，登記時可以改成
+    1 到 50），而那一次沒有成功結束，平台就停止交付它，`kp_handoff_stops_total` 加一，發停止的告警。算的是交付：
+    每次 `take` 交出這個寫入算一次，不管它的 token `confirm` 幾次；沒有成功是你回報 `failed`，或沉默（拿了不回，
+    等待時限或 write window 到了都沒有回報）。所以 worker 當掉、一直沒回報的文件也會打到上限（2026-12-09 的裁決，
+    #507）；移除不算。最後那次交付期間你送 `working`，它的時限照樣延長；最後那次回報 `done` 或 `skipped`，就不會
+    停止。停止之後那一列是 `failed` 而且 final，`retryable` 是 `false`，request 結清成 `failed`，reason 是
+    `PROJECTION_RETRIES_EXHAUSTED`（§5.5）；最後一次是回報 `failed` 的，列帶你那次回報的錯誤，最後一次是沉默的，
+    列帶平台的 `PROGRESS_STALLED`（`cause` 是 `platform`）。比較的是平台做那次 `take` 時登記的值。到上限的那次 `take` 把交出的交付標記成最後一次；次數到上限後，較早的 token 再 `confirm` 開的寫入窗口也帶著這個標記，它沒有成功結束一樣停止。預設上限下，
+    每次都回報 `failed` 的文件最快在第一次回報之後 63.5 分鐘（3810 秒：前七次之後的間隔相加）停止；每次都沉默
+    的，最快在第一次 `take` 之後 8 × `wait_s` 再加 63.5 分鐘（`wait_s` 1800 秒時約 5 小時）；`confirm` 之後每次
+    都沒回報的，8 × `write_window_s` 再加 63.5 分鐘（60 秒時約 72 分鐘）；都要再加上每一輪處理的時間。重新開始的方式：任何讓紀錄換 `seq` 或 generation 的事，計數從 0 算：那份文件有
     新版、平台重跑、Redo、改綁，或你宣告 Reset。Knowledge Profile 的變更只在改了紀錄的 target 時才算：拿掉
     這個 projection（紀錄被走成移除）之後再加回來；在同一個 `declare` 週期裡拿掉又加回來，target 沒變，紀錄
     維持停止。你的程式修好之後要讓已經停止的文件再交，就宣告 Reset（〈兩個宣告：Reset 與 Redo〉）；沒有單一文件的重試指令。
@@ -229,7 +234,7 @@ Source 的 Knowledge Profile、第一次 `take` 之前要檢查的，都在第�
     `skipped`（§7.4 Reports）。
   - `per_resource.py` 對 `summarize` 讀不出的內容回報 `failed`、原因 `UNREADABLE`：範例的 `summarize` 是要換掉的
     stand-in，讀不出是 owner 修得了的（換掉摘要的做法）。讀不出的內容每次都失敗，所以第 8 次回報之後平台停止
-    交付它，Source 看到 request `failed`（所在的批湊滿時約 64 分鐘加 8 次生成的時間，單獨一份時約 104 分鐘）；
+    交付它，Source 看到 request `failed`（所在的批湊滿時約 63.5 分鐘加 8 次生成的時間，單獨一份時約 104 分鐘）；
     修好之後要宣告 Reset 才會再交（範例維持 `failed` 是 #479 的決定，不是裁決）。決定那種內容永遠不收的團隊改回報 `skipped`。
 
   `skipped` 只對那一個 target：
@@ -371,7 +376,7 @@ created, and is backed up and restored with it; v1 does not rotate it」（§7.4
 依 §7.4 When the platform is down or a call is lost：
 
 - api 停機時，projection 拿不到交付、也拿不到 `write`：不會寫錯，只是工作延遲。
-- `take` 的答案遺失：那些交付等滿等待時限後再交。
+- `take` 的答案遺失：那些交付等滿等待時限後再交；那次交付算一次沒有成功的交付（#507）。
 - `confirm` 的答案遺失：用同一個 token 再問。
 - 回報遺失：再送一次；每種回報都可以安全重送。
 - 重送幾次由你決定。`confirm` 或回報重送用完仍然失敗時，有兩種放棄，兩種都安全：紀錄仍欠，平台照常再交。
@@ -380,7 +385,7 @@ created, and is backed up and restored with it; v1 does not rotate it」（§7.4
   | 放棄的方式 | Source 在那一列看到 | 什麼時候再交 |
   |---|---|---|
   | 回報 `failed` | `failed`，`reason` 是你回報的；你回報的錯誤 `cause` 不是 `source` 時，`message` 是平台固定的 "Processing failed for a platform reason; the platform owner is alerted."（§5.5、§7.2）。到 `max_failed_reports` 次時那一列 final，`retryable` 是 `false`，`message` 換成 "Processing failed for a platform reason; the platform stopped retrying and the platform owner is alerted." | 回報之後，過了失敗的重試間隔：30 秒起，每次加倍，最多 1 小時（§7.4 Reports，§11）；這份交付已經放行的 write window 還開著時，再等它結束（§7.4 Reports「a write window opened for it stays open until it ends」）。到 `max_failed_reports` 次之後不再交，直到新版、Redo 或 Reset |
-  | 什麼都不送 | `waiting`；交付結束之後帶 `PROGRESS_STALLED`，直到平台接受（`taken`）這筆紀錄的下一個 `working` 或回報（§7.2 Stalled；拿逾期交付的 token 送的 `working` 是 `ignored`，SDK 的 `working` 不回傳結果，你看不到） | 交付結束之後，過了同樣的重試間隔。沒有回報的交付在 due time 結束（§7.4 Silence「An offer whose due time passes with no report ends and counts as a failure in a row for the interval above」）；已經放行的寫入在 window 結束時「ends the offer the same way」 |
+  | 什麼都不送 | `waiting`；交付結束之後帶 `PROGRESS_STALLED`，直到平台接受（`taken`）這筆紀錄的下一個 `working` 或回報（§7.2 Stalled；拿逾期交付的 token 送的 `working` 是 `ignored`，SDK 的 `working` 不回傳結果，你看不到）。到 `max_failed_reports` 次交付時一樣停止：那一列 final，`retryable` 是 `false`，`reason` 是平台的 `PROGRESS_STALLED`，`message` 是上一列停止時那句（#507） | 交付結束之後，過了同樣的重試間隔。沒有回報的交付在 due time 結束（§7.4 Silence「An offer whose due time passes with no report ends and counts as a failure in a row for the interval above」）；已經放行的寫入在 window 結束時「ends the offer the same way」。到 `max_failed_reports` 次之後不再交，直到新版、Redo 或 Reset |
 
   上表是寫入的交付。移除的交付不同：`delete` request 的列只有 `waiting` 與 `removed`，所以兩種放棄在 Source
   看來一樣，那一列一直是 `waiting`，刪除記下 10 分鐘後 request 帶 `DELETION_STALLED`；重試間隔 30 秒起，每次
@@ -422,10 +427,10 @@ readiness 新值與路由也已建好（#333，2026-12-08；§7.1「built on 202
 | `removal_wait_s`：移除的交付等回報多久 | 建議 120 秒；projection 一定要登記；要短到能達成 §8 的清理目標 | 暫定，到 #99 為止 | 同上 |
 | `write_window_s`：`write` 之後寫入要落地的時間 | 建議 60 秒，最多 300 秒；projection 一定要登記 | 暫定，到 #99 為止；上限 300 由 `api` 啟動時檢查 | 同上 |
 | 失敗後的重試間隔 | 30 秒 × 2^(k−1)，寫入最多 1 小時、移除最多 5 分鐘 | 暫定（§11「provisional until #99」） | §7.4 Reports，§11 |
-| `max_failed_reports`：同一個寫入的 target 收到幾次 `failed` 回報後停止交付 | 預設 8，可以登記 1 到 50；移除沒有上限 | 上限與預設 8 是 2026-12-08 的裁決（#479），8 暫定，到 #99 為止；可登記與 1 到 50 是規格的決定 | §7.4 Identity and registration、Reports，§11 |
+| `max_failed_reports`：同一個寫入的 target 交付幾次、每次都沒有成功（回報 `failed` 或沉默）後停止交付 | 預設 8，可以登記 1 到 50；移除沒有上限 | 上限與預設 8 是 2026-12-08 的裁決（#479），8 暫定，到 #99 為止；沉默也算是 2026-12-09 的裁決（#507）；可登記、1 到 50 與按交付計算是規格的決定 | §7.4 Identity and registration、Reports，§11 |
 | `working` 能延長的總時間 | 沒有上限；一份交付超過 24 小時時發警示 | 沒有上限是裁決（B5）；24 小時暫定 | §7.4 Still working，§11 |
-| 連續失敗的警示 | 一筆還沒停止的紀錄連續第 5 次失敗（`kp_handoff_records_failing`；沉默也算一次失敗）。停止的紀錄不算，所以同一筆不會兩個告警都發；對以沉默結束的寫入與移除，這是唯一的失敗告警 | 暫定 | §7.4 Reports、Logs and metrics，§11 |
-| 停止的警示 | 到 `max_failed_reports` 次時（`kp_handoff_stops_total`），自己一個告警 | 規格的決定（#479） | §7.4 Reports、Logs and metrics，§11 |
+| 連續失敗的警示 | 一筆還沒停止的紀錄連續第 5 次失敗（`kp_handoff_records_failing`；沉默也算一次失敗）。停止的紀錄不算，所以同一筆不會兩個告警都發；對移除，這是唯一的失敗告警。以沉默結束的寫入，`max_failed_reports` 大於 5 時先發這個，停止時再發停止的告警（#507） | 暫定 | §7.4 Reports、Logs and metrics，§11 |
+| 停止的警示 | 到 `max_failed_reports` 次時（`kp_handoff_stops_total`），自己一個告警。沉默造成的停止，在下一次 `take`（或這筆紀錄的下一個呼叫）記下時才計數；projection 不再 `take` 時要等到它再拉 | 規格的決定（#479、#507） | §7.4 Reports、Logs and metrics，§11 |
 | 不拉的警示 | 有欠的工作而 15 分鐘沒有 `take` | 暫定 | §7.4 Silence，§7.2，§11 |
 | 每次呼叫的數量 | `limit`、token、項目各 1 到 1000；token 最多 512 字元 | 沒有標為暫定 | §7.4，§11 |
 | `kp-admission declare` 與 `enforce` | 每分鐘一次 | 沒有標為暫定 | §7.4 Declarations，§8 |
@@ -540,24 +545,24 @@ a22 是每個狀態上的自迴圈，圖裡沒有畫。
 
 | # | 從 | 事件 | 到 | 平台回答或顯示 | 規格 |
 |---|---|---|---|---|---|
-| b1 | 開始 | `take` 交出這份 | `taken` | offer 與 token | §7.4 Offers「Taking an offer is one atomic update per record, so two workers that pull at once never get the same record」 |
+| b1 | 開始 | `take` 交出這份 | `taken` | offer 與 token；寫入的話，這個 `seq` 的交付次數加一，到 `max_failed_reports` 時這份交付是最後一次（〈失敗的上限〉，#507） | §7.4 Offers「Taking an offer is one atomic update per record, so two workers that pull at once never get the same record」 |
 | b2 | `taken` | `working` | `taken` | `taken`；due time 延後；`stage`、`progress` 進列的 `details`，沒帶的那一個清掉上一次的值 | §7.4 Still working「keeps the item's `stage` and `progress` for the row's `details`」 |
-| b3 | `taken` | due time 到了，沒有回報 | `expired` | 算一次連續失敗；projection 不 serve R 或更新的 Source Revision 時，列顯示 `PROGRESS_STALLED`，直到這筆紀錄下一個被接受的 `working` 或回報（§7.2） | §7.4 Silence「Its row shows `PROGRESS_STALLED` until the next "still working" or report taken on the record」 |
+| b3 | `taken` | due time 到了，沒有回報 | `expired` | 算一次連續失敗；這份是第 `max_failed_reports` 次交付時紀錄停止（e16）；projection 不 serve R 或更新的 Source Revision 時，列顯示 `PROGRESS_STALLED`，直到這筆紀錄下一個被接受的 `working` 或回報（§7.2） | §7.4 Silence「Its row shows `PROGRESS_STALLED` until the next "still working" or report taken on the record」 |
 | b4 | `expired` | `working` | `expired` | `ignored`，什麼都不變 | §7.4 Still working「an earlier holder does not extend the current holder's offer」 |
 | b5 | `expired` | `failed` | `expired` | `ignored` | §7.4 Reports「taken only from the current offer's token; an earlier holder's is `ignored`」 |
 | b6 | `taken` | `confirm` 回 `write` | `confirmed` | `write` 與 `write_within_s` | §7.4 Confirmations「whole seconds left in the record's write window when the platform answered, rounded down」 |
-| b7 | `expired` | `confirm` 回 `write`（`seq` 與 generation 不變、這個 `seq` 沒有 ack、target 沒變、沒有別的寫入在 window 裡，同 c6） | `confirmed` | 同 b6 | §7.4 Offers「the earlier holder's token stays valid for a confirmation while the `seq` and the generation are unchanged」 |
+| b7 | `expired` | `confirm` 回 `write`（`seq` 與 generation 不變、這個 `seq` 沒有 ack、target 沒變、沒有別的寫入在 window 裡，同 c6） | `confirmed` | 同 b6；次數到上限後，較早的 token 再 `confirm` 開的寫入窗口也帶著最後一次交付的標記，它沒有成功結束一樣停止（〈失敗的上限〉，#507） | §7.4 Offers「the earlier holder's token stays valid for a confirmation while the `seq` and the generation are unchanged」 |
 | b8 | `taken` 或 `expired` | `confirm` 回 `discard` | `dropped` | owner 丟掉工作，不回報；還欠的話紀錄會再交 | §7.4 Reports「A `failed` of a dropped result, for example after `discard`, is not sent」 |
 | b9 | `taken` 或 `expired` | `confirm` 回 `done` | `dropped` | owner 丟掉工作，不回報 | §7.4 Confirmations「Drops its work; nothing is owed for it」 |
-| b10 | `taken` | `failed` | `failed` | `taken`；交付結束；k 次連續失敗後，下一次交付不早於 30 秒 × 2^(k−1)，最多 1 小時（移除 5 分鐘）；寫入的這個回報讓 `failed` 回報次數到 `max_failed_reports` 時，紀錄停止，不再交付（〈失敗的上限〉） | §7.4 Reports「the next offer comes no sooner than 30 seconds × 2^(k−1), at most 1 hour, or 5 minutes for a removal」 |
+| b10 | `taken` | `failed` | `failed` | `taken`；交付結束；k 次連續失敗後，下一次交付不早於 30 秒 × 2^(k−1)，最多 1 小時（移除 5 分鐘）；這份交付是寫入的第 `max_failed_reports` 次交付時，紀錄停止，不再交付（〈失敗的上限〉，#507） | §7.4 Reports「the next offer comes no sooner than 30 seconds × 2^(k−1), at most 1 hour, or 5 minutes for a removal」 |
 | b11 | `taken` 或 `expired` | `skipped`（不是移除） | `skipped` | `taken`（`seq` 規則同 `done`） | §7.4 Reports「Taken by the same `seq` rule as `done`, with no confirmation」 |
 | b12 | `taken` 或 `expired` | `seq` 被 raise（target 變了，或 Redo） | `ended by raise` | 之後的 `confirm` 得到 `discard`；紀錄立刻再交 | §7.4 Confirmations「An offer not yet confirmed holds nothing back」 |
 | b13 | `taken` 或 `expired` | Reset | `ended by raise` | token 得到 `discard`；它的回報與 `working` 是 `ignored` | §7.4 Declarations「A token of an earlier generation gets `discard`, and its reports and "still working" are `ignored`.」 |
 | b14 | `confirmed` | 同一個 token 再 `confirm`（這個 `seq` 已經 ack 時得到 `done`，c2；target 變了而還沒 raise 時得到 `discard`，c3；b19 的 raise 之後得到 `discard`，c1） | `confirmed` | `write`，剩下的秒數，不延長 | §7.4 Confirmations「with the time left and without extending the window」 |
 | b15 | `confirmed` | `working` | `confirmed` | `ignored`；window 不延長 | §7.4 Still working「a write window is not extended (F1)」 |
 | b16 | `confirmed` | `done` | `done` | `taken`；記下 ack；若 window 期間 `seq` 被 raise，紀錄仍欠 | §7.4 Reports「records the token's generation, `seq`, action and revision as acknowledged」 |
-| b17 | `confirmed` | window 結束，沒有回報 | `window ended` | 交付結束，算一次連續失敗；紀錄 possibly held，還欠就再交 | §7.4 Silence「A write window that ends with no report ends the offer the same way」 |
-| b18 | `confirmed` | `failed`（目前交付的 token，generation 是目前的；Reset 之後見 b20） | `confirmed` | `taken`；交付結束，window 開到時間到、或那次寫入的 `done` 被接受為止，因為放棄的寫入仍可能落地 | §7.4 Reports「since a write the owner gave up on may still land」 |
+| b17 | `confirmed` | window 結束，沒有回報 | `window ended` | 交付結束，算一次連續失敗；紀錄 possibly held，還欠就再交；這份是第 `max_failed_reports` 次交付時紀錄停止，不再交（e16）；次數到上限後，較早的 token 再 `confirm` 開的寫入窗口也帶著這個標記，它沒有成功結束一樣停止 | §7.4 Silence「A write window that ends with no report ends the offer the same way」 |
+| b18 | `confirmed` | `failed`（目前交付的 token，generation 是目前的；Reset 之後見 b20） | `confirmed` | `taken`；交付結束，window 開到時間到、或那次寫入的 `done` 被接受為止，因為放棄的寫入仍可能落地；這份是第 `max_failed_reports` 次交付時紀錄停止（b10）；次數到上限後，較早的 token 再 `confirm` 開的寫入窗口也帶著這個標記，它沒有成功結束一樣停止 | §7.4 Reports「since a write the owner gave up on may still land」 |
 | b19 | `confirmed` | `seq` 被 raise | `confirmed` | 交付結束，window 保留；之後的 `done` 記下的是較舊的 `seq`，紀錄仍欠；window 結束時紀錄再交 | §7.4 Reports「it records a true, older state」 |
 | b20 | `confirmed` | Reset | `confirmed` | window 保留；這個寫入的回報 `ignored` | §7.4 Declarations「that write's report is `ignored`」 |
 | b21 | `window ended` | `done` | `done` | 規格的接受條件只看最後放行的寫入的 generation 與 `seq`，沒有提到 window 是否已結束；所以沒有更新的寫入被放行時，這個 `done` 依條件是 `taken`。寫入晚於 window 是 owner 違反義務（F1），平台看不到 | §7.4 Reports「A `done` is taken only when the last write let through has the token's generation and `seq`」 |
@@ -673,7 +678,7 @@ router 先檢查呼叫者與 restore，再檢查 body）；body 不是 JSON 時�
 | # | 條件 | 結果 | 規格 |
 |---|---|---|---|
 | f1 | token 的 generation 不是目前的（包括 write window 撐過 Reset 的 token） | `ignored` | §7.4 Declarations「its reports and "still working" are `ignored`」 |
-| f2 | 目前交付的 token | `taken`；交付結束；紀錄留下錯誤給列看；連續失敗次數加一；寫入的話，這個 `seq` 的 `failed` 回報次數也加一，到 `max_failed_reports` 時紀錄停止（§7.4 Reports）；有 write window 的話開到時間到、或那次寫入的 `done` 被接受為止 | §7.4 Reports「taken only from the current offer's token」 |
+| f2 | 目前交付的 token | `taken`；交付結束；紀錄留下錯誤給列看；連續失敗次數加一；這份交付是寫入在這個 `seq` 的第 `max_failed_reports` 次交付時紀錄停止（§7.4 Reports；交付次數在 `take` 時就算了，#507）；紀錄已經停止時，列留下停止時的錯誤；有 write window 的話開到時間到、或那次寫入的 `done` 被接受為止 | §7.4 Reports「taken only from the current offer's token」 |
 | f3 | 其他（較早的持有者、已結束的交付） | `ignored` | §7.4 Reports「an earlier holder's is `ignored`」 |
 
 `failed` 與 `skipped` 都要帶 §7.3 的錯誤區塊，`done` 不帶（§7.4 Reports「present exactly for
@@ -820,7 +825,7 @@ R 是這個 request 的 Source Revision。列的狀態取第一個成立的：`s
 | e2 | `waiting`、`waiting, stalled` 或 `failed` | 一個 R 或更新版本的寫入 `done` 被接受（在文件目前的 Resource） | `served` | §5.5「The projection serves R, or a later Source Revision of the Document」 |
 | e3 | `waiting` 或 `waiting, stalled` | `skipped` 被接受，target 是 R 或更新的 | `skipped` | §5.5「Its record in the Document's current Resource (§7.4) is acknowledged with `skipped`」 |
 | e4 | `waiting` 或 `waiting, stalled` | 紀錄最後一份以回報或沉默結束的交付是這樣的 target，而且以 `failed` 回報結束 | `failed` | §5.5「The last offer of the record that ended by a report or by silence was for such a target and ended with a `failed` report」 |
-| e5 | `waiting` 或 `failed`（停止的 `failed` 除外，見 e16） | 最後一份交付在等待時限內沒有回報就結束 | `waiting, stalled` | §7.2「The record's last offer ended with no report within its wait (Silence, §7.4), and no "still working" or report has come since」 |
+| e5 | `waiting` 或 `failed`（停止的 `failed` 除外，見 e16） | 最後一份交付在等待時限內沒有回報就結束（那份交付是寫入的第 `max_failed_reports` 次時，見 e16） | `waiting, stalled` | §7.2「The record's last offer ended with no report within its wait (Silence, §7.4), and no "still working" or report has come since」 |
 | e6 | `waiting, stalled` | 下一個 `working` 或回報被接受 | `waiting`（或 e2 到 e4 的狀態） | §7.2「the next one clears it」 |
 | e7 | `served` | rebind 把文件移到一個還沒 ack 任何東西的 Resource（pilot 沒有 rebind） | `waiting` | §5.5「a rebind moves the Document to a Resource whose record has acknowledged nothing yet」 |
 | e8 | `skipped` | target 變了 | `waiting` | §5.5「a `skipped` report belongs to one target, so a new target makes the row `waiting` again」 |
@@ -831,7 +836,7 @@ R 是這個 request 的 Source Revision。列的狀態取第一個成立的：`s
 | e13 | 任何 | Source 從 Knowledge Profile 拿掉這個 projection | 這一列離開 | §5.5「A projection the Source removes later leaves the set」 |
 | e14 | `failed` | `skipped` 被接受，target 是 R 或更新的 | `skipped`（`skipped` 排在 `failed` 前面） | §5.5「With R the request's Source Revision, the first row that holds gives the projection's `state`」 |
 | e15 | 開始 | 平台重新處理（`initiator: platform`）一個 projection 已經 serve 的 Source Revision | `served` | §5.5「so those of the projections that serve it are `served` from the start」 |
-| e16 | `waiting`、`waiting, stalled` 或 `failed` | 同一個 target 的第 `max_failed_reports` 次 `failed` 回報被接受，平台停止交付（#479） | `failed`，final：`retryable` 是 `false`；之後的沉默（e5，例如晚到的舊 token 的 window 無聲結束）不改變它；讓紀錄換 `seq` 或 generation 的事（新版、平台重跑、改綁、Redo、Reset，以及讓 target 改變的 Knowledge Profile 變更）讓它回到一般的 `failed`；它的 `done` 讓它 `served`（e2） | §5.5「Yes once the platform has stopped offering the record's target (§7.4 Reports, `max_failed_reports`)」 |
+| e16 | `waiting`、`waiting, stalled` 或 `failed` | 同一個 target 的第 `max_failed_reports` 次交付沒有成功結束：它的 `failed` 回報被接受（#479），或它的等待時限或 write window 無聲過去（#507）；平台停止交付 | `failed`，final：`retryable` 是 `false`；錯誤是那次 `failed` 回報的，沉默結束的是平台的 `PROGRESS_STALLED`（`cause` 是 `platform`，`occurred_at` 是到期的時間）；之後的沉默與晚到的舊 token 的 `failed`（e5，例如晚到的舊 token 的 window 無聲結束）不改變它；讓紀錄換 `seq` 或 generation 的事（新版、平台重跑、改綁、Redo、Reset，以及讓 target 改變的 Knowledge Profile 變更）讓它回到一般的 `failed`；它的 `done` 讓它 `served`（e2） | §5.5「Yes once the platform has stopped offering the record's target (§7.4 Reports, `max_failed_reports`)」 |
 
 一個從不 `take` 的 projection 不顯示 stalled：它的列沒有錯誤地等著，平台通知它的團隊（§7.2「A
 projection that makes no `take` call shows no stall」）。projections 階段的時間上限還沒設，在設定之前
@@ -1142,7 +1147,7 @@ owner abandons the write」。`Confirmation.time_left()` 在呼叫的當下算�
   `time_left()` 的說明寫「read it when the store's transaction opens and write nothing below a second」；規格要求寫入
   在期限前落地否則放棄（「lands before its deadline or is abandoned」），只在 `write_within_s` 為 `0` 時明說放棄，不足 1 秒這個門檻是 SDK 的。儲存自己在期限中止寫入時，SDK 的介面仍然要這一條。回報到達時 window 還開著，
   Source 的列看得到這個原因（§5.5），平台照失敗的間隔再交，一次比一次長（B6）；window 已經結束時，那份交付已經
-  以逾期結束，這個 `failed` 被 `ignored`、原因不留下，紀錄照樣再交。
+  以逾期結束，這個 `failed` 被 `ignored`、原因不留下，紀錄照樣再交；那次逾期算一次沒有成功的交付（#507）。
 - 平台回答時 `write_within_s` 就是 0 的 `write`，兩個實作都回成 `Answer.DISCARD`：那段時間裡什麼都寫
   不進去。`WRITE` 到寫入時仍可能沒有時間（重送、答案來得慢），所以時間一律在寫入時讀。`discard` 與
   `done` 的 `time_left()` 永遠是 0。
@@ -1406,8 +1411,8 @@ Source 的刪除請求就顯示 `DELETION_STALLED`（§5.5），平台的 gauge 
 之後也不送：之後交付過期算一次失敗，但這個 run 仍用手上的 token 做完這份移除（`seq` 與 generation 不變時，先前
 持有者的 token 仍然有效，§7.4 Offers）；這個 run 沒做完時，才由下一個 run 再拿。只拿移除的 `take` 也算
 `take`：還在只拿移除時，這兩段等待不會觸發 15 分鐘沒有 `take` 的警示（上面 `take` 那一列），`silent` 也不成立；
-寫入欠著多久看 `kp_handoff_oldest_owed_seconds`，它的告警規則是 #78 的。只拿移除的 `take` 也不讀寫入的紀錄，
-所以只拿移除時，寫入的交付過期不算進 `kp_handoff_offers_expired_total`，等下一次完整的 `take`（或對那份紀錄的回報）才算。history 到
+寫入欠著多久看 `kp_handoff_oldest_owed_seconds`，它的告警規則是 #78 的。只拿移除的 `take` 不交寫入，只記下
+已經到期、因沉默而停止的寫入（#507），所以只拿移除時，其他寫入的交付過期不算進 `kp_handoff_offers_expired_total`，等下一次完整的 `take`（或對那份紀錄的回報）才算。history 到
 兩倍 `events` 之後不再拿，對著比 #476 舊的 api 時只拿移除的 `take` 得到 `400`、不算一次 `take`：這兩種情形，
 等待超過 15 分鐘時照以前發警示。
 這段等待多久來一次：一個 run 到 `events` 個事件就接續，所以看一個變更用掉多少事件。下表一個 run 做了約 300 到
@@ -1416,7 +1421,8 @@ Source 的刪除請求就顯示 `DELETION_STALLED`（§5.5），平台的 gauge 
 接續。所以這段等待大約每 300 到 1,000 個變更來一次。
 
 **`wait_s` 與上限。** 排在上限後面、在湊批、或在接續前的等待中的更新，`wait_s` 照樣在算：慢的 projection 登記
-的 `wait_s` 要涵蓋 `window`、等空位與接續前的等待，加上生成的時間，涵蓋不了就送 `working`。
+的 `wait_s` 要涵蓋 `window`、等空位與接續前的等待，加上生成的時間，涵蓋不了就送 `working`：每次逾期都算一次沒有成功的
+交付，到 `max_failed_reports` 次平台就停止交付（#507）。
 
 **`per_document.py`。** 同樣的接續規則與預設。一輪等它的寫入都結束才做下一次完整的 `take`。一輪進行中，每
 `IndexRun.removal_poll` 秒（預設 60）只拿移除，同時最多 `IndexRun.removals_in_flight`（預設 20）個，立刻開始，
@@ -1462,8 +1468,8 @@ activity 最多 `TAKE + removals_in_flight`（40），連 `take` 在內（量到
 做法是結束舊的 execution、再啟動新的，照〈以 Resource 為單位、湊批後生成多頁〉的規則：terminate 之後，等舊 run
 還在跑的 activity 結束（最多 `step`）才讓新的拉。舊 run 拿著的交付無聲結束，等待時限（`wait_s`，移除是
 `removal_wait_s`）過後再交；狀態在平台，不會遺失。這樣結束的交付算一次連續失敗（「An offer whose due time passes
-with no report ends and counts as a failure in a row」，§7.4 Silence），所以在等待時限之後還要再等一個失敗間隔
-（至少 30 秒）才再交；而新的 run 最多等 `step`（範例 1800 秒）才拉，這段時間沒有 `take`：超過 15 分鐘時平台發
+with no report ends and counts as a failure in a row」，§7.4 Silence），也算一次沒有成功的交付，朝
+`max_failed_reports` 加一（#507），所以在等待時限之後還要再等一個失敗間隔（至少 30 秒）才再交；而新的 run 最多等 `step`（範例 1800 秒）才拉，這段時間沒有 `take`：超過 15 分鐘時平台發
 `take` 的警示，超過 10 分鐘時，這段時間裡被刪除的文件可能顯示 `DELETION_STALLED`（§5.5）。另一個做法是把新迴圈放在 `workflow.patched` 後面，條件有兩個：
 輸入型別保留 `rounds`，`take` 的參數有預設值，直到舊的 history 都不在了。不論哪一種，部署之前都用 `Replayer`
 重播自己的 history。
@@ -1601,14 +1607,14 @@ r1 移到 r2，r1 已放行的寫入晚於 r2 的寫入落地，就蓋掉 r2 的
 這段時間在等。第二次生成結束時只剩不到 1 秒的話，第二次 `confirm` 沒有一份回 `write`（剩 0 秒的 `write`
 回成 `DISCARD`），什麼都不發布、不回報，window 就無聲結束；平台把它算成一次失敗，之後再交。所以一次
 生成要遠短於 `write_window_s`：生成的時間接近或超過 window 時，每個生成途中有變更的 run 都會這樣無聲
-結束、算成失敗。
+結束、算成失敗，也算一次沒有成功的交付，到 `max_failed_reports` 次時平台停止交付（#507）。
 
 回報 `RUN_CHANGED` 的文件已經得到過 `write`，它的 window 還開著：「a write window opened for it stays
 open until it ends, since a write the owner gave up on may still land」（§7.4 Reports）。所以它要等
 window 結束、而且失敗的間隔也過了才再交；這段時間 Source 的列是 `failed`、原因 `RUN_CHANGED`（§5.5）；Source 刪除它時，
 移除也要等 window 結束才交。回報 `RUN_CHANGED` 的是沒有變的那幾份，它們的 `seq` 沒變，連續失敗的次數
-不歸零，變更頻繁的 Resource 可能一連好幾次生成都這樣。`RUN_CHANGED` 也是 `failed` 回報，照算次數：同一個
-`seq` 收到第 `max_failed_reports` 次（預設 8）`failed` 時，平台停止交付這份沒有變的文件，發停止的告警
+不歸零，變更頻繁的 Resource 可能一連好幾次生成都這樣。`RUN_CHANGED` 也是 `failed` 回報，那份交付照算一次：同一個
+`seq` 的第 `max_failed_reports` 次（預設 8）交付以 `failed` 結束時，平台停止交付這份沒有變的文件，發停止的告警
 （`kp_handoff_stops_total`），Source 看到 request `failed`（§7.4 Reports、Logs and metrics）。後面幾輪的間隔是
 16、32 分鐘，所以要這個 Resource 至少持續變動約 63.5 分鐘才會這樣。恢復：那份文件有新版，或你宣告 Reset。
 團隊要預期這個後果：它不是程式的錯誤，表示這個 Resource 在一次生成的時間裡一再變更，生成跟不上它的變更。
@@ -1718,7 +1724,7 @@ target still asks first, then reports」；移除也不能回報 `skipped`：「
   `write` 時，可以拿來當新 Resource 寫入的輸入。寫出來的在新 Resource 底下；舊 Resource 底下的仍是標記的，期限
   照它自己的算（規格的決定，不是裁決：§7.4 The owner's obligations）。
 - 沒有 `write` 就不清標記，也不要有「復原刪除」的管理工具。
-- 一份寫入因為 `failed` 到上限而停止交付時（〈失敗的上限〉），平台不交它，所以它標記的資料一直不能用，直到
+- 一份寫入因為沒有成功的交付到上限而停止交付時（〈失敗的上限〉），平台不交它，所以它標記的資料一直不能用，直到
   新的版本或 Reset 讓平台再交。
 
 **Reset。** 平台再交每一筆，包含移除。
@@ -1742,7 +1748,7 @@ target still asks first, then reports」；移除也不能回報 `skipped`：「
 
 `kp_sdk.fake_platform.FakePlatform(wait, removal_wait, write_within, now, max_failed_reports=8)` 是記憶體裡的
 平台，四個值對應登記的 `wait_s`、`removal_wait_s`、`write_window_s`、`max_failed_reports`，時間由你傳入的
-`now` 控制；到 `max_failed_reports` 次 `failed` 之後它和平台一樣停止交付那個 target。它照規格 §7.4 保存每筆
+`now` 控制；同一個 target 的第 `max_failed_reports` 次交付沒有成功結束（`failed` 或沉默）時，它和平台一樣停止交付那個 target。它照規格 §7.4 保存每筆
 紀錄（target 與它的 `seq`、generation、放行的寫入與 write window、ack、目前的交付），宣告用介面上的
 `declare_reset`、`declare_redo`、`get_summary`。`publish()`、`delete()` 扮演 Source 與平台的變更；
 `publish()` 的 `title`、`source_url`、`metadata` 與 `redeclare()` 扮演 Source 宣告的這三個值，`redeclare()`
@@ -1865,7 +1871,7 @@ def platform(clock: Clock) -> FakePlatform:
 | `wait_s` | 一份寫入的交付在 `confirm` 之前等多久；過了沒有回報，交付結束，紀錄再交（§7.4 Identity and registration、Silence） | 1800 秒 | 正整數秒，沒有上限（程式） |
 | `removal_wait_s` | 同上，一份移除的交付；「short enough for the cleanup target of §8」 | 120 秒 | 正整數秒，沒有上限（程式） |
 | `write_window_s` | `confirm` 答 `write` 之後，對儲存的工作要落地或放棄的時間，寫入與移除都是（§7.4 Confirmations） | 60 秒 | 正整數秒，最多 300 |
-| `max_failed_reports`（可以不寫） | 同一個寫入的 target 收到幾次 `failed` 回報後，平台停止交付它（§7.4 Reports，#479） | 不寫時是 8 | 整數 1 到 50 |
+| `max_failed_reports`（可以不寫） | 同一個寫入的 target 交付幾次、每次都沒有成功（回報 `failed` 或沉默）後，平台停止交付它（§7.4 Reports，#479、#507） | 不寫時是 8 | 整數 1 到 50 |
 
 一份交付的期限怎麼走：從 `take` 起等 `wait_s`（移除是 `removal_wait_s`）；每個被接受的 `working` 把期限移到
 那時再加同一個值（§7.4 Still working）；`confirm` 答 `write` 之後改由 write window 計時，`working` 在 window 裡
@@ -1881,7 +1887,7 @@ def platform(clock: Clock) -> FakePlatform:
   projection（§7.4）。
 - **`max_failed_reports` 可以不寫**，不寫就是 8，summary 的 `registration` 顯示生效的值。要寫的話，順序是先
   平台的新 image、後加值：#479 之前的 `api` 不認得這個欄位，登記裡有它就拒絕啟動；退回 image 之前先把值拿掉
-  （§13）。改值只影響之後收到的 `failed`：調低時，下一個 `failed` 就用新值比；調高不會讓已經停止的紀錄再交。
+  （§13）。改值只影響之後的 `take`：平台在每次 `take` 時用當時登記的值比，調低時，下一次交付就可能是最後一次；調高不會放過已經標記的那一次交付，也不會讓已經停止的紀錄再交（#507）。
 - **名稱不能是 `canonical`。** `track` 是 `canonical` 的條目就是 canonical processing 的登記，沒有 `stages`、
   `start_deadline_s`、`update_interval_s` 時 `api` 拒絕啟動（§7.3 Registration）。**也不能是已經退役的名稱**：
   「A retired projection is not live again」，Knowledge Profile 指名它也拿不到任何東西（§7.4 Declarations），
@@ -1915,6 +1921,7 @@ def platform(clock: Clock) -> FakePlatform:
   D3「The registered wait covers the batch window, or the team reports "still working"」；範例的情形見
   〈歷史長度與同時進行的變更〉的「`wait_s` 與上限」）。太小又沒有更密的 `working`：交付在期限結束、算一次失敗
   （§7.4 Silence），Source 的列顯示 `PROGRESS_STALLED`，直到這筆紀錄下一個被接受的 `working` 或回報（§7.2）；
+  到第 `max_failed_reports` 次交付都這樣結束時，平台停止交付，健康的文件也一樣（〈失敗的上限〉，#507）；
   紀錄過了重試間隔再交，可能交給另一個 worker，兩個 worker 可能算同一份文件，只有一個能寫（§7.4 When the
   platform is down or a call is lost）。前一個持有者先 `confirm` 的話仍然能寫：它的 token 在 `seq` 與
   generation 不變時仍然有效（§7.4 Offers）。太大：一份交付遺失（worker 當掉、`take` 的答案遺失）時，要等
@@ -1934,15 +1941,16 @@ def platform(clock: Clock) -> FakePlatform:
   也包括一次移除讓文件在每一份副本裡都查不到（刪掉或標記；之後的實體刪除不算，§7.4 The owner's obligations）；規則見〈寫入的期限〉。最多 300 秒。太小：做不完
   要放棄。回報 `failed` 時 window 還開著，Source 的列顯示 `failed` 與你的原因（§5.5），紀錄過了寫入的重試間隔再交；
   window 已經結束時，那個 `failed` 被 `ignored`，交付以逾期結束，列顯示 `PROGRESS_STALLED`（§7.4 Reports、
-  Silence）。每次都寫不完的文件永遠不會被 serve。太大：window 開著時，那份文件的移除也不交給任何人（§7.4「a
+  Silence）。每次都寫不完的文件永遠不會被 serve，到 `max_failed_reports` 次交付時平台停止交付它（#507）。太大：window 開著時，那份文件的移除也不交給任何人（§7.4「a
   removal waits at most one window behind a write in progress」），所以一個刪除最多多等一個 window，算在 10 分鐘
   裡；`confirm` 之後的 worker 當掉時，紀錄要等 window 結束、再加一個重試間隔才再交（§7.4 Silence）。Temporal
   activity 的 `start_to_close_timeout` 要長過最後一次 `confirm` 之前的工作加上 `write_window_s`（〈寫入的期限〉）。
-- **`max_failed_reports`**：多少次 `failed` 之後你寧可讓 Source 看到 `failed`，也不要再重跑。太小：一個暫時的
-  失敗（下游短暫停機、變動頻繁的 Resource 的 `RUN_CHANGED`）就讓 Source 看到 request `failed`，要你宣告 Reset
-  才會再交。太大：一份永遠失敗的文件重跑更多次，花費更多；第 7 次之後每次間隔 1 小時。只有你回報的 `failed`
-  算：交付逾期之後才送的 `failed` 被 `ignored`、不算，所以處理時間總是超過 `wait_s`、又不送 `working` 的
-  projection 永遠不會停止，只會一直以沉默結束（§7.4 Reports）。
+- **`max_failed_reports`**：多少次沒有成功的交付之後你寧可讓 Source 看到 `failed`，也不要再重跑。太小：一個暫時
+  的失敗（下游短暫停機、變動頻繁的 Resource 的 `RUN_CHANGED`、worker 重啟）就讓 Source 看到 request `failed`，要
+  你宣告 Reset 才會再交。太大：一份永遠失敗的文件重跑更多次，花費更多；第 7 次之後每次間隔 1 小時。沉默也算
+  （#507）：交付逾期之後才送的 `failed` 被 `ignored`，那份交付已經以沉默結束、算一次，所以登記的 `wait_s` 要涵蓋
+  排隊與處理的時間，不然就在處理期間送 `working`；處理時間總是超過 `wait_s`、又不送 `working` 的 projection，健康
+  的文件也會在第 `max_failed_reports` 次交付之後停止（§7.4 Reports）。
 
 **3. 會拿到的：一個服務憑證，登記在兩個設定。** 同一個憑證放在兩處（§7.4 Identity and registration），
 `HandoffClient` 兩組路由都用它：

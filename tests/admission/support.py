@@ -148,7 +148,7 @@ CANONICAL = Pipeline(
     start_deadline_s=600,
     update_interval_s=600,
 )
-# A projection whose first failed report of a write stops the record (#479).
+# A projection whose first offer of a write that ends without success stops the record (#479, #507).
 RAG = Pipeline.model_validate(
     RETRIEVAL.model_dump() | {"pipeline_id": "kp-rag", "track": "rag", "max_failed_reports": 1}
 )

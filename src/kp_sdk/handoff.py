@@ -141,8 +141,8 @@ class Summary:
     now would affect; the integer last applied of each declaration (`reset`, `redo`); the
     projection's `registration` (`wait_s`, `removal_wait_s`, `write_window_s` and, from #479,
     `max_failed_reports`); and `stopped`, records the platform offers no more after
-    `max_failed_reports` failed reports of one write, until a new revision, a Redo or a Reset
-    (0 from an api older than #479)."""
+    `max_failed_reports` deliveries of one write ended without success, by a `failed` report or
+    by silence (#507), until a new revision, a Redo or a Reset (0 from an api older than #479)."""
 
     owed: dict[str, int]
     raising: int
