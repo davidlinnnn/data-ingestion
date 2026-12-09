@@ -7,8 +7,12 @@ the first has waited `Batching.window` seconds, then generates that Resource's p
 activity and reports the run's Documents together at its end (#325 D1, D1′). A removal taken
 starts at once, never behind a batch (D3), but after a generation of its Resource already
 running: pages computed before the removal must not be published after it (F2). The wait
-configured for the projection must cover `window` plus the generation time, or the batch
-reports `working`.
+registered for the projection (`wait_s`) must cover the time from a take to the last
+`confirm`: `window` plus the wait for a slot plus the generation time. A `working` report keeps
+an offer open while nothing changes, and cannot stand in for that: when a later revision of a
+Document comes, the offer in hand is kept only to its keep end, the first keep plus `wait_s`,
+which `working` does not move, and a `confirm` after it gets `discard` (admission spec §7.4
+Kept offers, "`wait_s` is a condition of the keep").
 
 At most `WikiRun.in_flight` changes the full take started run at once, and that take asks for
 no more than there is room for, so a removal it returns always finds a slot. At most

@@ -1,6 +1,6 @@
 # Knowledge Platform 文件交付指南：設計、決策與部署
 
-**狀態：** Contract companion：說明契約，不另立契約；和規格不一致時以規格為準。2026-11-07 定案方向與契約；最近一次對齊在 2026-12-09（第 7.2 節）。實作票與進度在第 7.3 節。
+**狀態：** Contract companion：說明契約，不另立契約；和規格不一致時以規格為準。2026-11-07 定案方向與契約；最近一次對齊在 2026-12-10（第 7.2 節）。實作票與進度在第 7.3 節。
 
 本文寫「Source 如何把文件交給平台」的設計、做過的決定與理由，以及部署要準備什麼。呼叫端怎麼用 API 在另一份英文的 [Source API 文件](../api/source-api.md)：新的 Source 只靠它與 OpenAPI 就能送件與查狀態，不必讀本文（2026-12-09 的裁決，取代 2026-11-07「這個主題最多兩份文件」）。每條規則的完整條文仍在規格。四份的用途不同：
 
@@ -650,9 +650,10 @@ pilot 用一個 database、一個 bucket，所有 Source 共用。Source 的實�
 | 2026-12-09 | #475：`deleted` 的意思寫成「沒有任何讀取端還查得到它」，不是每一份副本都已實體刪除。讀取端可以先標記、最晚在回報移除後 30 天內從線上儲存實體刪除（暫定，不含備份）；資安事件的立即清除只涵蓋平台保存的部分（第 4.3、5.2 節；規格 §7.4、§8）。沒有 migration |
 | 2026-12-09 | #507：讀取端拿了文件卻一直不回答（沉默），也算進讀取端登記的次數（預設 8）：同一版的第 8 次交付沒有成功結束（回報 `failed` 或沉默）時平台停止交付。最後一次是沉默的，那一列的 `error` 是平台的 `PROGRESS_STALLED`（`cause` 是 `platform`，`occurred_at` 是那次等待到期的時間）；request 一樣結清成 `failed`、`PROJECTION_RETRIES_EXHAUSTED`，最晚在下一次掃描（第 4.3、5.2 節；規格 §5.5、§7.2、§7.4）。升級要先套用 migration 0007（第 6 節的 Admission DB；規格 §13） |
 | 2026-12-09 | #526：第 5 節（給 Source 開發者的使用說明）搬到英文的 [Source API 文件](../api/source-api.md)，欄位表改以程式產生的 [`openapi-v1.json`](../api/openapi-v1.json) 為準；第 5 節的 JSON 範例跟著搬過去，`tests/admission/test_guide_examples.py` 改核對那份文件。本文只留設計與部署；開頭的文件表、讀者表與摘要改指向新文件。四條路由從這天起只新增：`PUT /v1/resources/{key}`、`POST /v1/batches`、上傳的 `PUT`、finalize（規格 §4） |
-| 2026-12-09 | #519：讀取端處理一版期間同一份文件又來了新版時，手上那一版照樣寫得進去（2026-12-09 的裁決，#485）：舊版先查得到、它的 request 先結清，文件是 `ready_stale`；新版的 request 繼續 `processing`，最多晚一輪；舊版那一輪逾期時新舊兩個 request 的列都帶 `PROGRESS_STALLED`（[Source API 文件](../api/source-api.md)第 6.3 節；規格 §5.5、§7.2、§7.4 Kept offers）。還沒實作：實作票 #520 合併後生效，沒有新的狀態或欄位 |
+| 2026-12-09 | #519：讀取端處理一版期間同一份文件又來了新版時，手上那一版照樣寫得進去（2026-12-09 的裁決，#485）：舊版先查得到、它的 request 先結清，文件是 `ready_stale`；新版的 request 繼續 `processing`，最多晚一輪；舊版那一輪逾期時新舊兩個 request 的列都帶 `PROGRESS_STALLED`（[Source API 文件](../api/source-api.md)第 6.3 節；規格 §5.5、§7.2、§7.4 Kept offers）。沒有新的狀態或欄位。實作是 #520（下一列） |
+| 2026-12-10 | #520：上一列的行為已實作，部署這一版之後生效：讀取端手上那一版照樣寫入並先查得到，新版接著交付；到了讀取端登記的等待時限、由平台結束舊版那一輪時，兩個 request 的列都不帶錯誤（規格 §7.4 Kept offers、§13） |
 
-### 7.3 實作狀態（2026-12-09）
+### 7.3 實作狀態（2026-12-10）
 
 進度以各票為準；這張表在票結案時更新。
 
@@ -670,7 +671,7 @@ pilot 用一個 database、一個 bucket，所有 Source 共用。Source 的實�
 | Source 看到的刪除 | 刪除的 request 的 `processing` 與 `succeeded`、每個讀取端的列、`DELETION_STALLED`；文件的 `deleting` 與 `deleted`、狀態的 `deletion`；30 天從判定完成算起（ADR-0017；規格 §5.5、§5.6、§5.8、§8、§11） | #334 | 已完成，在 `dev`（2026-12-08） |
 | consumer SDK 與 reference projection | `kp_sdk.projection`（Canonical 內容的讀取，與查詢端的 `readable`）；`kp-reference-projection`：從 handoff 拿文件、讀內容、確認、在期限內寫入或移除、回報（#414）；查詢端點 `kp-reference-projection-query`（#279） | #127、#414、#415 | 已完成，在 `dev`；部署單位等 #78 |
 | 交接紀錄的保留 | 清掉已移除文件的交接紀錄，以每個讀取端可能還原的最舊備份為界（規格 §7.4） | #264 | 未實作，pilot 之後 |
-| 讀取端處理期間來了新版 | 還沒寫入的舊版交付保留到讀取端登記的等待時限為止，舊版照樣寫得進去，新版接著交付（規格 §7.4 Kept offers；[Source API 文件](../api/source-api.md)第 6.3 節） | #520 | 未實作；規格已寫（#519，2026-12-09） |
+| 讀取端處理期間來了新版 | 還沒寫入的舊版交付保留到讀取端登記的等待時限為止，舊版照樣寫得進去，新版接著交付（規格 §7.4 Kept offers；[Source API 文件](../api/source-api.md)第 6.3 節） | #520 | 已完成，在 `dev`（2026-12-10） |
 | Canonical Acceptance 的記錄 | `accepted`、目前的 Canonical Revision、作廢的版本、`details` 的方法版本落後 | #251 | 已完成，在 `dev` |
 | Canonical 內容與 candidate | 處理端把 Processing Result 對應成 Canonical 內容、驗證、寫成每個 revision 一個的物件，在最後一筆成功回報與 workflow 結果交出 candidate（[Canonical 內容規格](knowledge-platform-canonical-content-spec.md)）；驗證沒過是 request `failed`，原因 `CANONICAL_INVALID` 或 `ARTIFACT_MISMATCH`；採用的確認點要求結果帶 candidate | #81 | 已完成，在 `dev` |
 | 宣告式採用 | 採用的版本、重刷範圍與作廢的版本寫在部署設定，由 CronJob `apply-adoption` 在確認點之後套用；取代手動的 `kp-admission adopt` | #261 | 已完成，在 `dev` |

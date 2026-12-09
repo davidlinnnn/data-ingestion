@@ -106,6 +106,9 @@ _HANDOFF_SPECS = (
      " (#479, #507)",
      ("projection",)),
     ("kp_handoff_offers_over_24h", "open offers made more than 24 hours ago", ("projection",)),
+    ("kp_handoff_offers_kept", "records whose kept offer has not ended: a later revision waits"
+     " behind an earlier round (#520)",
+     ("projection",)),
     ("kp_handoff_raising", "Documents a Knowledge Profile change or Redo has not reached yet",
      ("projection",)),
     ("kp_handoff_reset_pending", "records not acknowledged since the last reset",

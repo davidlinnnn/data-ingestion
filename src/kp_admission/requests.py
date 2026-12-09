@@ -277,9 +277,13 @@ async def _accept(
         return  # an older or equal candidate: recorded, the current one stays
     await conn.execute(_CURRENT, params)
     # Replacing a withdrawn version's revision is an `update`, not a refresh (spec §7.4, `kind`).
-    rollback = current_version in withdrawn
+    rollback = await adoption.is_withdrawn(conn, current_version)  # its own media type's (#520)
     background = initiator == "platform" and not rollback
-    await handoff.raise_document(conn, uid, datetime.now(UTC), "bulk" if background else "update")
+    # A later Source Revision keeps an offer; replacing a withdrawn version's, only a kept one.
+    later = current_sequence is not None and sequence > current_sequence
+    keep = ("kept_offers" if rollback else "offers") if later else None
+    kind = "bulk" if background else "update"
+    await handoff.raise_document(conn, uid, datetime.now(UTC), kind, keep=keep)
 
 
 def is_withdrawn(error: dict[str, Any] | None) -> bool:

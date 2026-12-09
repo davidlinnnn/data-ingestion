@@ -35,6 +35,7 @@ GAUGES = {
     "kp_handoff_records_failing": ("projection",),
     "kp_handoff_records_stopped": ("projection",),
     "kp_handoff_offers_over_24h": ("projection",),
+    "kp_handoff_offers_kept": ("projection",),
     "kp_handoff_raising": ("projection",),
     "kp_handoff_reset_pending": ("projection",),
     "kp_handoff_redo_pending": ("projection",),
@@ -47,6 +48,7 @@ COUNTERS = {
     "kp_handoff_offers_expired": ("projection",),
     "kp_handoff_takes": ("projection", "removals_only"),
     "kp_handoff_stops": ("projection",),
+    "kp_handoff_offers_keep_ended": ("projection",),
 }
 
 
@@ -284,3 +286,131 @@ async def test_a_silent_stop_a_reset_voids_before_any_call_stores_it_is_not_coun
 
     assert stops() - before == 0
     assert (await handoff_declare.summary(conn, one, now)).stopped == 0
+
+
+def keep_ended() -> float:
+    labels = {"projection": "retrieval"}
+    return REGISTRY.get_sample_value("kp_handoff_offers_keep_ended_total", labels) or 0.0
+
+
+async def kept_offer(conn) -> tuple[handoff.Offer, datetime, datetime]:
+    """An offer taken now and kept by a later Source Revision, with a "still working" a minute
+    later: (the offer, the take's time, a moment past its keep end)."""
+    uid, srv = await document(conn)
+    await accept(conn, uid, srv)
+    now = datetime.now(UTC)
+    [offer] = await take(conn, now)
+    await accept(conn, uid, await newer(conn, uid))  # the first keep, at the real time
+    item = handoff.WorkingItem(token=offer.token, stage="generate")
+    assert await handoff.working(conn, RETRIEVAL, [item], now + seconds(60)) == [TAKEN]
+    return offer, now, datetime.now(UTC) + WAIT + seconds(1)
+
+
+def items(caplog, seen: int, operation: str) -> list[dict]:
+    lines = [r.correlation for r in caplog.records[seen:] if r.name == "kp_admission.handoff"]
+    return [i for c in lines if c["operation"] == operation for i in c["items"]]
+
+
+async def test_a_kept_offer_is_gauged_and_its_calls_are_logged_kept_with_the_tokens_seq(
+    conn, caplog
+):
+    """§7.4 Logs and metrics (#520): `kp_handoff_offers_kept` counts the record while its kept
+    offer has not ended; the item of a `working`, `confirm` or `report` with the kept token says
+    `kept`, with the token's `seq`, below the record's; an ordinary token's item does not."""
+    caplog.set_level(logging.INFO, "kp_admission.handoff")
+    seen = len(caplog.records)
+    offer, now, _ = await kept_offer(conn)
+    await exported(conn, now + seconds(120))
+    kept = gauge("kp_handoff_offers_kept")
+    assert await confirm(conn, now + seconds(120), offer.token) == [WRITE]
+    assert await report(conn, now + seconds(120), offer.token) == TAKEN
+    await exported(conn, now + seconds(120))
+    [later] = await take(conn, now + seconds(120))
+    assert await confirm(conn, now + seconds(120), later.token) == [WRITE]
+
+    assert (kept, gauge("kp_handoff_offers_kept")) == (1, 0)
+    logged = [items(caplog, seen, operation) for operation in ("working", "confirm", "report")]
+    assert [[(i["seq"], i.get("kept"), i["result"]) for i in call] for call in logged] == [
+        [(1, True, "taken")],
+        [(1, True, "write"), (2, None, "write")],
+        [(1, True, "taken")],
+    ]
+
+
+@pytest.mark.parametrize("seen_by", ["take", "confirm", "raise"])
+async def test_a_keep_end_is_counted_and_logged_once_by_the_handoff_call_that_first_sees_it(
+    conn, caplog, seen_by
+):
+    """`kp_handoff_offers_keep_ended_total` and an item `keep_ended`, with the kept offer's
+    `seq`, on the line of the take or of the call that carries its token; a second call adds
+    nothing, and a raise that sees it first counts none. It is no expiry."""
+    caplog.set_level(logging.INFO, "kp_admission.handoff")
+    offer, _, past = await kept_offer(conn)
+    seen, before = len(caplog.records), (keep_ended(), expired())
+
+    if seen_by == "take":
+        assert len(await take(conn, past)) == 1
+    elif seen_by == "confirm":
+        assert [a.answer for a in await confirm(conn, past, offer.token)] == ["discard"]
+    else:
+        await handoff_declare.redo(conn, "retrieval", 1, past)
+        assert (await handoff_declare.run(conn, handoff_declare.Declarations(), past)).ok
+    await take(conn, past)
+    await confirm(conn, past, offer.token)
+
+    counted = 0 if seen_by == "raise" else 1
+    assert (keep_ended() - before[0], expired() - before[1]) == (counted, 0)
+    logged = items(caplog, seen, "take") + items(caplog, seen, "confirm")
+    ended = [(i["seq"], i["document_uid"]) for i in logged if i["result"] == "keep_ended"]
+    assert ended == [(1, offer.document_uid)] * counted
+
+
+async def test_a_kept_offer_that_ends_in_silence_counts_as_an_expiry_not_a_keep_end(conn):
+    """No "still working" since the keep: the offer runs out at its own due time."""
+    uid, srv = await document(conn)
+    await accept(conn, uid, srv)
+    now = datetime.now(UTC)
+    await take(conn, now)
+    await accept(conn, uid, await newer(conn, uid))
+    before = keep_ended(), expired()
+
+    assert len(await take(conn, now + WAIT)) == 1
+
+    assert (keep_ended() - before[0], expired() - before[1]) == (0, 1)
+
+
+async def test_a_kept_offer_that_has_ended_is_not_gauged_whoever_stored_its_end(conn):
+    """`kp_handoff_offers_kept` reads a kept offer past its due time as ended before any call
+    stores that, and one an earlier image ended (it clears the offer, not the marks, #520) too."""
+    _, now, past = await kept_offer(conn)
+    await exported(conn, now + seconds(120))
+    kept = gauge("kp_handoff_offers_kept")
+    await exported(conn, past)
+    unstored = gauge("kp_handoff_offers_kept")
+    await conn.execute("UPDATE handoff_record SET offer_state = NULL")
+    await exported(conn, now + seconds(120))
+
+    assert (kept, unstored, gauge("kp_handoff_offers_kept")) == (1, 0, 0)
+
+
+async def test_an_offer_is_not_kept_by_the_marks_an_earlier_image_left_on_an_ended_one(conn):
+    """#520's rollback: an image before the kept offers ends a kept offer without clearing the
+    record's marks. They name that offer's number, so the record's next offer is an ordinary
+    one: its "still working" stores its stage and it is not gauged as kept."""
+    uid, srv = await document(conn)
+    await accept(conn, uid, srv)
+    now = datetime.now(UTC)
+    [offer] = await take(conn, now)
+    await conn.execute(
+        "UPDATE handoff_record SET kept_offer = offer_no - 1, kept_seq = seq, kept_at = %s"
+        " WHERE document_uid = %s",
+        (now, uid),
+    )
+
+    item = handoff.WorkingItem(token=offer.token, stage="generate")
+    assert await handoff.working(conn, RETRIEVAL, [item], now + seconds(60)) == [TAKEN]
+    await exported(conn, now + seconds(60))
+
+    cursor = await conn.execute("SELECT stage FROM handoff_record WHERE document_uid = %s", (uid,))
+    assert await cursor.fetchall() == [("generate",)]
+    assert gauge("kp_handoff_offers_kept") == 0

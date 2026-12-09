@@ -221,7 +221,9 @@ class Handoff(Protocol):
         self, works: Sequence[Work], stage: str | None = None, progress: Progress | None = None
     ) -> None:
         """Each is still in progress: not offered again for another wait (B5). The Source
-        sees `stage` and `progress`."""
+        sees `stage` and `progress`. While a later revision of the Document waits behind the
+        offer (a kept offer, §7.4 Kept offers), the offer lasts no later than its keep end,
+        the first keep plus the registered wait, and neither is shown."""
         ...
 
     async def declare_reset(self, number: int) -> Declared:

@@ -88,6 +88,12 @@ async def withdrawn(conn: AsyncConnection, media_type: str) -> set[str]:
     return {version for (version,) in await cursor.fetchall()}
 
 
+async def is_withdrawn(conn: AsyncConnection, version: str | None) -> bool:
+    """Whether `version` is withdrawn: a version names one profile, so one media type (§3)."""
+    cursor = await conn.execute("SELECT 1 FROM withdrawn_version WHERE version = %s", (version,))
+    return await cursor.fetchone() is not None
+
+
 async def adopted_for(conn: AsyncConnection, version: str) -> str | None:
     """The version adopted now for the media type `version` was adopted for, or None when it has
     none: a version names one profile, so one media type (§3)."""

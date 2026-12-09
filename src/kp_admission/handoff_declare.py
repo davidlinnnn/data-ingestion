@@ -25,7 +25,8 @@ once the walks have run (so the timestamp marks a finished run), and exported by
 bulk), `kp_handoff_oldest_owed_seconds`, `kp_handoff_seconds_since_pull`,
 `kp_handoff_records_failing` (five failures or more in a row, an offer silent past its due time
 counted, a stopped record left out), `kp_handoff_records_stopped` (#479),
-`kp_handoff_offers_over_24h`, `kp_handoff_raising`, `kp_handoff_reset_pending`,
+`kp_handoff_offers_over_24h`, `kp_handoff_offers_kept` (the records whose kept offer has not
+ended, #520), `kp_handoff_raising`, `kp_handoff_reset_pending`,
 `kp_handoff_redo_pending`, and `kp_handoff_declaration_applied` (by `projection` and `kind`:
 reset, redo, restore, retire)."""
 
@@ -233,6 +234,8 @@ SELECT
         + (offer_state IS NOT NULL AND offer_due <= %(now)s)::int >= 5) AS records_failing,
     count(*) FILTER (WHERE NOT stale AND offer_state IS NOT NULL AND offer_due > %(now)s
         AND offered_at < %(now)s - interval '24 hours') AS offers_over_24h,
+    count(*) FILTER (WHERE NOT stale AND offer_state IS NOT NULL AND offer_due > %(now)s
+        AND kept_offer = offer_no) AS offers_kept,  -- handoff._kept, not ended
     count(*) FILTER (WHERE stale OR reset_unacked) AS reset_pending,
     -- an earlier image neither sets nor clears redo_seq: a mark counts only while a revision
     count(*) FILTER (WHERE redo_seq IS NOT NULL
@@ -562,8 +565,8 @@ async def _gauges(conn: AsyncConnection, now: datetime) -> dict[str, dict[Any, f
         measured = await _measure(conn, projection, now)
         for kind in ("removal", "update", "redo", "bulk"):
             values["kp_handoff_owed"][(projection, kind)] = measured[kind]
-        for name in ("oldest_owed_seconds", "records_failing", "offers_over_24h", "raising",
-                     "reset_pending", "redo_pending"):  # fmt: skip
+        for name in ("oldest_owed_seconds", "records_failing", "offers_over_24h", "offers_kept",
+                     "raising", "reset_pending", "redo_pending"):  # fmt: skip
             values[f"kp_handoff_{name}"][projection] = float(measured[name])
         values["kp_handoff_records_stopped"][projection] = float(measured["stopped"])
         if since is not None:  # none for a projection a profile names and nothing raised yet

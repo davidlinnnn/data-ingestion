@@ -58,7 +58,7 @@ The specification's §7.4 states the new protocol; the protocol as built was
   durable; that work is done once more. The simulation gives "one at a time"
   its range: it holds for writes, not for computation (Consequences). That is
   the simulation's result; the user was not asked to rule on it.
-  Dated note, 2026-12-09 ([#485](https://github.com/davidlinnnn/data-ingestion/issues/485), #519; not built, #520). A2 stands under the
+  Dated note, 2026-12-09 ([#485](https://github.com/davidlinnnn/data-ingestion/issues/485), #519; built by #520). A2 stands under the
   kept offer (F1's note of the same date): a record still has one offer and
   one write window at a time, and the later revision waits until the kept
   offer ends.
@@ -95,7 +95,7 @@ The specification's §7.4 states the new protocol; the protocol as built was
   how long the platform waits for an offered Document before it offers it
   again. A "still working" report keeps the wait from running out; only
   silence past the limit leads to a new offer.
-  Dated note, 2026-12-09 ([#485](https://github.com/davidlinnnn/data-ingestion/issues/485), #519; not built, #520): a "still working"
+  Dated note, 2026-12-09 ([#485](https://github.com/davidlinnnn/data-ingestion/issues/485), #519; built by #520): a "still working"
   report moves a kept offer's due time no later than its keep end, the first
   keep plus the registered wait (F1's note). For an offer that is not kept,
   B5 stands.
@@ -221,7 +221,7 @@ and one Document may feed several pages.
   waiting in the team's own queue shows `waiting`, which needs no report. The
   registered wait covers the batch window, or the team reports "still
   working". A removal does not wait for a batch.
-  Dated note, 2026-12-09 ([#485](https://github.com/davidlinnnn/data-ingestion/issues/485), #519; not built, #520): for a kept offer
+  Dated note, 2026-12-09 ([#485](https://github.com/davidlinnnn/data-ingestion/issues/485), #519; built by #520): for a kept offer
   (F1's note) the "or" does not hold. The registered wait is a condition of
   the keep: it covers the team's queue plus its longest round, and "still
   working" does not stand in for it, since it does not move the keep end. No
@@ -272,7 +272,7 @@ wrong acknowledgement did not fit the mechanics.
   does not offer that Document's removal, so a removal waits at most one
   write window.
   Dated note, 2026-12-09 ([#485](https://github.com/davidlinnnn/data-ingestion/issues/485), user rulings; written into the
-  [specification's §7.4](../design/knowledge-platform-admission-spec.md#74-projection-reports), Kept offers, by #519; not built, #520). One case of "expired" is
+  [specification's §7.4](../design/knowledge-platform-admission-spec.md#74-projection-reports), Kept offers, by #519; built by #520). One case of "expired" is
   replaced: a later Source Revision of the same Document under the same
   Resource no longer ends an offer that is not yet confirmed. The offer is
   kept, its confirmation may still answer go-ahead until its due time, which
@@ -295,12 +295,13 @@ wrong acknowledgement did not fit the mechanics.
   offer's write that was let through, which before was answered "expired".
   Costs shown to the user and accepted (#485, B1 and C2): a Source is shown
   the earlier revision first and the later one a round later, at worst the
-  keep end plus one write window plus one round. One more cost, stated in
+  keep end plus one write window plus one round (the specification's The
+  bound adds the premise: the registered wait unchanged during the keep). One more cost, stated in
   #485's handoff to #474 and not put to the user as a ruling: every round
   lands, so a Document changed often costs one round for each version.
   Evidence: for safety,
   [#478's conclusion](https://github.com/davidlinnnn/data-ingestion/issues/478#issuecomment-7516097457); for what a Source is shown, [#514's conclusion](https://github.com/davidlinnnn/data-ingestion/issues/514#issuecomment-7552408306); the rules added after them are
-  to be verified by #520's tests. Decided in the specification, not ruled: a
+  verified by #520's tests. Decided in the specification, not ruled: a
   kept offer's end without success counts toward nothing and the keep voids
   the stop mark (#485, E, the main line's, told to the user); a change inside
   a write window ends every offer, kept or not; the keep is judged by the
@@ -361,7 +362,7 @@ wrong acknowledgement did not fit the mechanics.
   a write raises it first when its `max_failed_reports` is above 5, and the
   stop's alert when its stop is stored. It
   stays the only failure alert for a removal.
-  Dated note, 2026-12-09 ([#485](https://github.com/davidlinnnn/data-ingestion/issues/485), #519; not built, #520): "no cap on the
+  Dated note, 2026-12-09 ([#485](https://github.com/davidlinnnn/data-ingestion/issues/485), #519; built by #520): "no cap on the
   total that 'still working' reports can extend" stands for an offer that is
   not kept; a kept offer ends at its keep end at the latest, with the
   registered wait unchanged during the keep (specification §7.4, Kept offers,

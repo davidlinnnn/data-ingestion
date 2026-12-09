@@ -198,7 +198,7 @@ class Failures(FakePlatform):
     async def confirm(self, works: Sequence[Work]) -> list[Confirmation]:
         if self.at == "render-again" and "d2" in [w.uid for w in works]:
             self.at = ""
-            self.publish("d2", "r1", "crv-2", b"d2 second")  # d2 is not let through
+            self.delete("d2")  # d2 is not let through (a later revision would be: #520)
         return await super().confirm(works)
 
     async def failed(self, works: Sequence[Work], reason: str) -> list[Refused]:
@@ -1889,18 +1889,35 @@ async def test_a_slow_second_render_asks_again_and_publishes_what_was_let_throug
     await source.publish("d1", "r1", "crv-1", b"d1 first")
     await source.publish("d2", "r1", "crv-1", b"d2 first")
     batch = [Taken(w, 0.0) for w in await handoff.take(2)]
-    await source.publish("d2", "r1", "crv-2", b"d2 second")  # d2's offer ends: not let through
+    await source.delete("d2")  # d2's offer ends: not let through (a later revision keeps it, #520)
     await WikiActivities(handoff, wiki).generate("r1", batch)
     assert wiki.pages[("r1", "overview")] == "d1 first"
     source.expect_fake_view("d1", "r1", "done")
-    assert source.owed(await handoff.take()) == [("d2", Kind.UPDATE, "crv-2")]  # d1 acknowledged
+    assert await handoff.take() == []  # d1 acknowledged; d2 was never held: no removal owed
+
+
+async def test_a_later_revision_during_a_generation_is_written_after_the_one_in_hand(
+    handoff, source
+):
+    """§7.4 Kept offers (#520): d2's later revision does not take d2 out of the run. The pages
+    hold what was taken, every Document is acknowledged, and the later revision is offered."""
+    wiki = Wiki()
+    await source.publish("d1", "r1", "crv-1", b"d1 first")
+    await source.publish("d2", "r1", "crv-1", b"d2 first")
+    batch = [Taken(w, 0.0) for w in await handoff.take(2)]
+    await source.publish("d2", "r1", "crv-2", b"d2 second")
+    await WikiActivities(handoff, wiki).generate("r1", batch)
+    assert wiki.pages[("r1", "overview")] == "d1 first\nd2 first"
+    source.expect_fake_view("d1", "r1", "done")
+    assert source.owed(await handoff.take()) == [("d2", Kind.UPDATE, "crv-2")]
 
 
 async def test_the_pages_without_what_was_not_let_through_keep_the_resources_other_content(
     handoff, source
 ):
-    """d1 and d2 change, d2 again before the first ask: the pages take d1's new text and keep
-    d2's old text and d3 (D2)."""
+    """d1 and d2 change, and the platform refreshes d2 before the first ask (a later revision
+    would keep its offer, #520): the pages take d1's new text and keep d2's old text and d3
+    (D2)."""
     wiki = Wiki()
     owner = WikiActivities(handoff, wiki)
     for uid in ("d1", "d2", "d3"):
@@ -1909,7 +1926,7 @@ async def test_the_pages_without_what_was_not_let_through_keep_the_resources_oth
     await source.publish("d1", "r1", "crv-2", b"d1 second")
     await source.publish("d2", "r1", "crv-2", b"d2 second")
     batch = [Taken(w, 0.0) for w in await handoff.take(2)]
-    await source.publish("d2", "r1", "crv-3", b"d2 third")  # not let through at the first ask
+    await source.publish("d2", "r1", "crv-2b", b"d2 again", first_fill=True)  # not let through
     await owner.generate("r1", batch)
     assert wiki.pages[("r1", "overview")] == "d1 second\nd2 first\nd3 first"
     assert source.label(wiki.entries[("r1", "d2")].canonical_revision_id) == "crv-1"
@@ -1922,10 +1939,10 @@ async def test_a_run_that_changes_again_while_it_renders_is_left_to_the_next_run
     for uid in ("d1", "d2", "d3"):
         fake.publish(uid, "r1", "crv-1", f"{uid} first".encode())
     batch = [Taken(w, 0.0) for w in await fake.take(3)]
-    fake.publish("d3", "r1", "crv-2", b"d3 second")  # not let through at the first ask
+    fake.delete("d3")  # not let through at the first ask (a later revision would be: #520)
 
     def change_d2() -> None:
-        fake.publish("d2", "r1", "crv-2", b"d2 second")  # not let through at the second
+        fake.delete("d2")  # not let through at the second
 
     rendering = slow_second(clock, examples.per_resource.render, change_d2)
     monkeypatch.setattr(examples.per_resource, "render", rendering)
