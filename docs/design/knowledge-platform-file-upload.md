@@ -591,6 +591,16 @@ canonical processing 成功之後，`projections` 有 Source 要求的每個讀�
 
 每一列都是最後的答案時，request 是 `succeeded`，全部 `skipped` 也是；其中有平台停止交付的 `failed` 列時是 `failed`；Source 沒有要求任何讀取端時，canonical processing 一成功就是 `succeeded`。平台在讀取端回報時、以及每 5 分鐘的掃描檢查這件事，所以最後一列變成最後的答案之後，request 最晚在下一次掃描變成 `succeeded` 或 `failed`。之後列不再改變，文件後來的變化看文件的狀態。
 
+**讀取端處理期間又來了新版**（實作票 #520 合併後生效；在那之前只在新版完成時舊版已經在寫入的情況下發生）：讀取端拿走一版、還在處理時，同一份文件的新版有了 Canonical 內容。讀取端手上那一版照樣寫得進去，新版排在它後面（規格 §7.4 Kept offers，2026-12-09 的裁決）。你會看到：
+
+- **舊版先查得到。** 讀取端回報舊版寫好時，舊版的 request 的那一列變成 `served`；其他列也都是最後的答案時，這個 request 先結清成 `succeeded`，不等新版。文件的 `readiness` 這時是 `ready_stale`，`serving` 顯示舊版的版號並標 `stale`。
+- **新版的 request 還是 `processing`**，那一列是 `waiting`。讀取端拿走新版之前，那一列的 `taken_at` 是 `null`，`details` 也沒有舊版那一輪的進度。
+- **新版最多晚一輪。** 新版在舊版那一輪結束後才交給讀取端。最壞的情況是讀取端登記的等待時限，加上一個寫入窗口（最多 300 秒），再加它處理新版的一輪。
+- 舊版那一輪如果讀取端沒有回答就逾期，新舊兩個 request 的那一列都帶 `PROGRESS_STALLED`，直到讀取端下一次回報或說它還在處理。平台為了交出新版而結束舊版那一輪時，不顯示錯誤。
+- 讀取端對舊版那一輪回報不寫（`skipped`）時，沒有列變成 `skipped`：舊版的 request 繼續等，和新版的 request 一起結清。
+
+Source 不用做任何事：新版寫好之後，文件變成 `ready`（規格 §5.5、§7.2）。
+
 列的 `error` 只有 `domain`、`reason`、`message`、`retryable`、`metadata.cause` 與 `occurred_at`；`metadata.cause` 不是 `source` 時，`message` 是平台固定的一句英文。`cause` 是 `source` 的列輪到 Source 處理，例如讀取端因為 Source 改得了的原因不寫這份文件；其他的 Source 不用做事。列的 `details` 是讀取端最後回報的階段與進度，只給顯示用。
 
 列的 `taken_at` 是讀取端最後一次拿走這份文件的時間，平台在讀取端拿走文件時記下，只給顯示用；只有那一次拿走的是這一版或更新的一版時才顯示。平台沒有記下這一版或更新一版的拿取時，`taken_at` 是 `null`：讀取端還沒拿過；列在這個欄位出現之前就已定下來；讀取端最後一次拿走的是刪除，或是較舊的一版；或是升級期間，由前一版 image 拿走（規格 §13）。它不表示讀取端還在處理：拿走之後壞掉的讀取端，在它的等待時限過去、列帶上 `PROGRESS_STALLED` 之前，看起來和正在處理的一樣。`served` 的列和 `details` 一樣是 `null`。讀取端每拿一次，`taken_at` 都換成那一次的時間（照上面的規則，可能變成 `null`）；`PROGRESS_STALLED` 照上表，要等它下一次回報或說它還在處理才清掉。下例是上面版本 2 的 request，在 llm-wiki 拿走這份文件、還沒回報的時候：
@@ -677,7 +687,7 @@ curl https://kp.example/v1/documents/hr:leave-policy/status -H "Authorization: B
 | `deleting` | 刪除已記下，還有讀取端可能還查得到這份文件 |
 | `deleted` | 刪除已判定完成：沒有任何讀取端還查得到它 |
 
-**readiness 從哪裡來：** 平台記下每個讀取端在文件目前的 Resource 裡提供的版本，`readiness` 與 `serving` 由這個版本算出（規格 §7.1、§7.4）。讀取端都還沒提供之前，有 Canonical 內容的文件是 `canonical_ready`，狀態的 `serving` 裡每個讀取端都是 `not_ready`。平台替 Source 設定的讀取端從設定的那一刻就計入 `readiness`，之後才加入的也一樣，不等它補建。替已在使用的 Source 加上讀取端，它每份 `ready` 或 `ready_stale` 的文件一起變成 `partially_ready`，直到新的讀取端寫入它為止（規格 §7.1）。讀取端寫入新的一版時，在告訴平台寫好之前仍算提供著原本那一版：文件是 `ready_stale`，不會變回 `not_ready`。規格還有 `withdrawn` 這個值，pilot 不會出現。
+**readiness 從哪裡來：** 平台記下每個讀取端在文件目前的 Resource 裡提供的版本，`readiness` 與 `serving` 由這個版本算出（規格 §7.1、§7.4）。讀取端都還沒提供之前，有 Canonical 內容的文件是 `canonical_ready`，狀態的 `serving` 裡每個讀取端都是 `not_ready`。平台替 Source 設定的讀取端從設定的那一刻就計入 `readiness`，之後才加入的也一樣，不等它補建。替已在使用的 Source 加上讀取端，它每份 `ready` 或 `ready_stale` 的文件一起變成 `partially_ready`，直到新的讀取端寫入它為止（規格 §7.1）。讀取端寫入新的一版時，在告訴平台寫好之前仍算提供著原本那一版：文件是 `ready_stale`，不會變回 `not_ready`。讀取端處理一版期間又來了新版時，它先寫好的是手上那一版，所以文件先是 `ready_stale`，新版寫好之後才是 `ready`（實作票 #520 合併後生效；上面「讀取端處理期間又來了新版」）。規格還有 `withdrawn` 這個值，pilot 不會出現。
 
 **出問題時看哪裡：** 錯誤都在 request 上，文件的狀態本身沒有錯誤（規格 §5.6、§7.2）。
 
@@ -1522,6 +1532,7 @@ pilot 用一個 database、一個 bucket，所有 Source 共用。Source 的實�
 | 2026-12-09 | #479：讀取端對同一版一直回報 `failed`，平台在讀取端登記的次數（預設 8）之後停止交付：那一列是 `failed` 而且是最後的答案（`retryable` 是 `false`），request 結清時是 `failed`，`error.reason` 是新的 `PROJECTION_RETRIES_EXHAUSTED`。這種 `failed` 已經有 Canonical 內容，同樣的內容再送是 `unchanged`、扣配額、不重跑（第 4.3、5.2、5.3、5.6 節；規格 §5.5、§6.4、§7.2、§12）。升級要先套用 migration 0006（第 6 節的 Admission DB；規格 §13） |
 | 2026-12-09 | #475：`deleted` 的意思寫成「沒有任何讀取端還查得到它」，不是每一份副本都已實體刪除。讀取端可以先標記、最晚在回報移除後 30 天內從線上儲存實體刪除（暫定，不含備份）；資安事件的立即清除只涵蓋平台保存的部分（第 4.3、5.2 節；規格 §7.4、§8）。沒有 migration |
 | 2026-12-09 | #507：讀取端拿了文件卻一直不回答（沉默），也算進讀取端登記的次數（預設 8）：同一版的第 8 次交付沒有成功結束（回報 `failed` 或沉默）時平台停止交付。最後一次是沉默的，那一列的 `error` 是平台的 `PROGRESS_STALLED`（`cause` 是 `platform`，`occurred_at` 是那次等待到期的時間）；request 一樣結清成 `failed`、`PROJECTION_RETRIES_EXHAUSTED`，最晚在下一次掃描（第 4.3、5.2 節；規格 §5.5、§7.2、§7.4）。升級要先套用 migration 0007（第 6 節的 Admission DB；規格 §13） |
+| 2026-12-09 | #519：讀取端處理一版期間同一份文件又來了新版時，手上那一版照樣寫得進去（2026-12-09 的裁決，#485）：舊版先查得到、它的 request 先結清，文件是 `ready_stale`；新版的 request 繼續 `processing`，最多晚一輪；舊版那一輪逾期時新舊兩個 request 的列都帶 `PROGRESS_STALLED`（第 5.2 節；規格 §5.5、§7.2、§7.4 Kept offers）。還沒實作：實作票 #520 合併後生效，沒有新的狀態或欄位 |
 
 ### 7.3 實作狀態（2026-12-09）
 
@@ -1541,6 +1552,7 @@ pilot 用一個 database、一個 bucket，所有 Source 共用。Source 的實�
 | Source 看到的刪除 | 刪除的 request 的 `processing` 與 `succeeded`、每個讀取端的列、`DELETION_STALLED`；文件的 `deleting` 與 `deleted`、狀態的 `deletion`；30 天從判定完成算起（ADR-0017；規格 §5.5、§5.6、§5.8、§8、§11） | #334 | 已完成，在 `dev`（2026-12-08） |
 | consumer SDK 與 reference projection | `kp_sdk.projection`（Canonical 內容的讀取，與查詢端的 `readable`）；`kp-reference-projection`：從 handoff 拿文件、讀內容、確認、在期限內寫入或移除、回報（#414）；查詢端點 `kp-reference-projection-query`（#279） | #127、#414、#415 | 已完成，在 `dev`；部署單位等 #78 |
 | 交接紀錄的保留 | 清掉已移除文件的交接紀錄，以每個讀取端可能還原的最舊備份為界（規格 §7.4） | #264 | 未實作，pilot 之後 |
+| 讀取端處理期間來了新版 | 還沒寫入的舊版交付保留到讀取端登記的等待時限為止，舊版照樣寫得進去，新版接著交付（規格 §7.4 Kept offers；第 5.2 節） | #520 | 未實作；規格已寫（#519，2026-12-09） |
 | Canonical Acceptance 的記錄 | `accepted`、目前的 Canonical Revision、作廢的版本、`details` 的方法版本落後 | #251 | 已完成，在 `dev` |
 | Canonical 內容與 candidate | 處理端把 Processing Result 對應成 Canonical 內容、驗證、寫成每個 revision 一個的物件，在最後一筆成功回報與 workflow 結果交出 candidate（[Canonical 內容規格](knowledge-platform-canonical-content-spec.md)）；驗證沒過是 request `failed`，原因 `CANONICAL_INVALID` 或 `ARTIFACT_MISMATCH`；採用的確認點要求結果帶 candidate | #81 | 已完成，在 `dev` |
 | 宣告式採用 | 採用的版本、重刷範圍與作廢的版本寫在部署設定，由 CronJob `apply-adoption` 在確認點之後套用；取代手動的 `kp-admission adopt` | #261 | 已完成，在 `dev` |
