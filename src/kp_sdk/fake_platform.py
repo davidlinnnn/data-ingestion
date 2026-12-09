@@ -90,6 +90,8 @@ class _Record:
     last_error: str | None = None
     stage: str | None = None
     progress: Progress | None = None
+    kept_at: float | None = None  # the current offer is a kept offer: its first keep
+    kept_working: bool = False  # a "still working" was taken on the kept offer since
 
     def owed(self) -> bool:
         settled = self.acked == (self.generation, self.seq)
@@ -108,8 +110,13 @@ class _Record:
         return self.window_end is not None and self.window_end > now
 
     def end_offer(self, how: str) -> None:
+        """Ends the current offer. A kept offer's end is of the revision before the record's
+        target, so it leaves the row of the target, and the next offer comes at once."""
         if self.offer_state:
-            self.offer_state, self.last_end, self.stopping_offer = None, how, None
+            if self.kept_at is None:
+                self.last_end = how
+            self.offer_state, self.stopping_offer = None, None
+            self.kept_at, self.kept_working = None, False
 
     def stop(self, at: float, reason: str | None = None) -> None:
         """The stopping delivery ended without success; a later end changes nothing."""
@@ -148,6 +155,7 @@ class FakePlatform:
         self._records: dict[tuple[str, str], _Record] = {}
         self._tokens: dict[str, _Token] = {}
         self._bodies: dict[tuple[str, str], bytes] = {}
+        self._known: set[tuple[str, str]] = set()  # every (uid, revision) published
         self._artifacts: dict[tuple[str, str, str], bytes] = {}
         self._fields: dict[str, DocumentFields | None] = {}  # by uid; None once deleted
         self._lock = threading.Lock()
@@ -168,11 +176,16 @@ class FakePlatform:
         metadata: dict[str, Any] | None = None,
     ) -> None:
         """A new current revision of `uid` in `resource_id`, offered as an UPDATE; as BULK with
-        `first_fill`, a Document that was there before this projection was added (E4). `title`,
+        `first_fill`, a Document that was there before this projection was added (E4), or a
+        platform refresh of the Document's Source Revision. A revision ID not published before
+        for `uid` is of a later Source Revision, so it keeps an offer in hand (§7.4 Kept offers);
+        one published before (a return to it) and a `first_fill` end it. `title`,
         `source_url` and `metadata` apply as in `redeclare`."""
         with self._lock:
             now = self._now()
             self._apply_fields(uid, title, source_url, metadata)
+            later = not first_fill and (uid, canonical_revision_id) not in self._known
+            self._known.add((uid, canonical_revision_id))
             self._bodies[(uid, canonical_revision_id)] = body
             for reference, data in (artifacts or {}).items():
                 self._artifacts[(uid, canonical_revision_id, reference)] = data
@@ -182,7 +195,8 @@ class FakePlatform:
             r = self._records.setdefault(
                 (uid, resource_id), _Record(self._generation, next_offer_at=now)
             )
-            self._raise(r, canonical_revision_id, Kind.BULK if first_fill else Kind.UPDATE, now)
+            kind = Kind.BULK if first_fill else Kind.UPDATE
+            self._raise(r, canonical_revision_id, kind, now, keep=later)
 
     def redeclare(
         self,
@@ -289,10 +303,13 @@ class FakePlatform:
         with self._lock:
             now, answers = self._now(), []
             for t, r in self._held(works, now):
-                if t.generation != self._generation or t.seq != r.seq:
+                kept = self._kept_token(r, t)
+                if t.generation != self._generation or (t.seq != r.seq and not kept):
                     answers.append(Confirmation(Answer.DISCARD))  # superseded, removed, reset
                 elif r.acked == (self._generation, t.seq):
                     answers.append(Confirmation(Answer.DONE))
+                    if kept:  # an earlier holder settled its seq: the kept offer ends
+                        self._end_kept(r, r.acked_outcome or "done", now)
                 elif r.window_open(now) and not self._mine(r, t, now):
                     answers.append(Confirmation(Answer.DISCARD))  # another worker's window
                 else:
@@ -305,7 +322,8 @@ class FakePlatform:
                         r.stopping_offer = (
                             t.offer if marked else None
                         )  # the mark goes with its offer
-                        r.retry_after(r.window_end, r.failures + 1)
+                        if not kept:
+                            r.retry_after(r.window_end, r.failures + 1)
                         r.possibly_held = True
                     left = int((r.window_end or now) - now)  # whole seconds, as on the platform
                     answers.append(_confirmation(Answer.WRITE, left, now, self._now))
@@ -330,8 +348,12 @@ class FakePlatform:
                 current = t.generation == self._generation and r.offer_no == t.offer
                 if current and r.offer_state == "offered":  # a write window is not extended (F1)
                     r.offer_due = now + self._wait_for(r)
-                    r.retry_after(r.offer_due, r.failures + 1)
-                    r.stage, r.progress = stage, progress
+                    if r.kept_at is not None:  # no later than its keep end, no progress kept
+                        r.offer_due = min(r.offer_due, r.kept_at + self._wait)
+                        r.kept_working = True
+                    else:
+                        r.retry_after(r.offer_due, r.failures + 1)
+                        r.stage, r.progress = stage, progress
 
     async def declare_reset(self, number: int) -> Declared:
         """A new generation: every record counts as reset when it is next touched (F8)."""
@@ -418,8 +440,11 @@ class FakePlatform:
     ) -> str | None:
         if t.generation != self._generation:
             return None
+        kept = self._kept_token(r, t)
         if outcome == "failed":
-            if r.offer_no == t.offer and r.offer_state:  # the current offer's only
+            if kept:  # no failure of the record's later seq, and no interval
+                self._end_kept(r, "failed", now)
+            elif r.offer_no == t.offer and r.offer_state:  # the current offer's only
                 r.failures += 1
                 if not r.stopped():  # a stopped row keeps the error it stopped with
                     r.last_error = error
@@ -431,6 +456,8 @@ class FakePlatform:
         if outcome == "skipped" and t.target is None:
             return "REMOVAL_NOT_SKIPPABLE"
         if r.acked is not None and r.acked[0] == self._generation and t.seq <= r.acked[1]:
+            if kept:  # an earlier holder settled the kept offer's seq: its holder has answered
+                self._end_kept(r, outcome, now)
             return None  # a resend, or an older seq (#406 ABA)
         if outcome == "done":
             if r.confirmed is None or r.confirmed[:2] != (t.generation, t.seq):
@@ -448,6 +475,8 @@ class FakePlatform:
         if t.seq == r.seq:  # settled: no offer stays open on it
             r.failures = 0
             r.end_offer(outcome)
+        elif kept:  # the record stays owed for its later target
+            self._end_kept(r, outcome, now)
         return None
 
     def _count_delivery(self, r: _Record) -> None:
@@ -479,6 +508,8 @@ class FakePlatform:
             r.kind = r.kind if kept else Kind.BULK
             r.owed_since = r.owed_since or now
             r.next_offer_at = now
+        if r.offer_state and r.offer_due <= now and r.kept_at is not None:
+            self._end_kept(r, "expired", r.offer_due)  # no failure of the later seq, no interval
         if r.offer_state and r.offer_due <= now:
             r.failures += 1
             if r.offer_no == r.stopping_offer:  # the stopping delivery, silent (#507)
@@ -488,17 +519,34 @@ class FakePlatform:
         return r
 
     def _raise(
-        self, r: _Record, target: str | None, kind: Kind, now: float, again: bool = False
+        self,
+        r: _Record,
+        target: str | None,
+        kind: Kind,
+        now: float,
+        again: bool = False,
+        keep: bool = False,
     ) -> None:
         """A new `seq` for a new target, or for a redo (`again`): an offer of the old one ends,
         a write window in progress runs on, and a record owed as UPDATE stays UPDATE, except
         at a redo, which the store may already hold from the old program. A redo
         marks the record reached until an acknowledgement of that `seq` or a later one; a
-        target of nothing ends the mark."""
+        target of nothing ends the mark. With `keep`, a later Source Revision's revision
+        replacing a revision, an offer not yet confirmed lives on as a kept offer (§7.4 Kept
+        offers): the first keep fixes its keep end, and it stops no record."""
         self._touched(r, now)
         if r.target == target and not again:
             return
         update = r.owed_since is not None and r.kind == Kind.UPDATE and not again
+        kept = (
+            keep
+            and r.target is not None
+            and target is not None
+            and r.offer_state == "offered"
+            and not r.window_open(now)
+        )
+        if kept and r.kept_at is None:
+            r.kept_at, r.kept_working, r.stage, r.progress = now, False, None, None
         r.seq += 1
         if target is None:
             r.redo_seq = None
@@ -506,9 +554,23 @@ class FakePlatform:
             r.redo_seq = r.seq
         r.target, r.kind = target, Kind.UPDATE if update else kind
         r.failures = 0
-        r.end_offer("superseded")
+        if kept:
+            r.stopping_offer = None
+        else:
+            r.end_offer("superseded")
         r.next_offer_at = now
         r.derive(now)
+
+    @staticmethod
+    def _kept_token(r: _Record, t: _Token) -> bool:
+        """The token is that of the record's kept offer, and the offer has not ended."""
+        return bool(r.offer_state) and r.kept_at is not None and r.offer_no == t.offer
+
+    @staticmethod
+    def _end_kept(r: _Record, how: str, now: float) -> None:
+        """No retry interval follows a kept offer's end."""
+        r.end_offer(how)
+        r.next_offer_at = now
 
     def _mine(self, r: _Record, t: _Token, now: float) -> bool:
         """The record's write window is open and was opened for this token."""

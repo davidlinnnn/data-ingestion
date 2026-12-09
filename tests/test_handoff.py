@@ -260,12 +260,19 @@ async def test_reports_of_an_expired_offer_leave_the_current_holder_alone(handof
     source.expect_fake_view("d1", "r1", "done")
 
 
-async def test_a_new_revision_ends_an_unconfirmed_offer_and_is_offered_at_once(handoff, source):
+async def test_a_later_revision_keeps_an_unconfirmed_offer_and_is_offered_once_its_write_is_done(
+    handoff, source
+):
+    """§7.4 Kept offers: the round in hand writes, and the later revision follows it."""
     await source.publish("d1", "r1", "crv-1", b"x")
     [old] = await handoff.take()
     await source.publish("d1", "r1", "crv-2", b"y")
+    assert await handoff.take() == []  # one offer at a time: the later revision waits
+    assert await asked(handoff, [old]) == [Answer.WRITE]
+    assert await handoff.take() == []  # and one write window
+    assert await handoff.done([old]) == []
     assert source.owed(await handoff.take()) == [("d1", Kind.UPDATE, "crv-2")]
-    assert await asked(handoff, [old]) == [Answer.DISCARD]
+    assert await asked(handoff, [old]) == [Answer.DISCARD]  # a kept offer has one write window
 
 
 async def test_a_late_acknowledgement_of_the_first_target_in_a_b_a_leaves_the_record_owed(
@@ -287,10 +294,13 @@ async def test_a_late_acknowledgement_of_the_first_target_in_a_b_a_leaves_the_re
 async def test_a_late_done_of_an_earlier_seq_never_let_through_is_ignored_not_refused(
     handoff, source
 ):
-    """§7.4 Reports (#433): the acknowledged `seq` is judged before the write let through."""
+    """§7.4 Reports (#433): the acknowledged `seq` is judged before the write let through. The
+    kept offer of the earlier `seq` ends by its `failed`; its token's late `done` then finds a
+    later `seq` acknowledged."""
     await source.publish("d1", "r1", "crv-1", b"x")
     [old] = await handoff.take()  # never confirmed
     await source.publish("d1", "r1", "crv-2", b"y")
+    await handoff.failed([old], "BOOM")
     await written(handoff, await handoff.take())
     assert await handoff.done([old]) == []
 
@@ -315,12 +325,16 @@ async def test_a_content_read_that_fails_is_reported_failed_with_its_own_reason(
     assert source.owed(await handoff.take()) == [("d1", Kind.UPDATE, "crv-1")]
 
 
-async def test_a_failure_of_a_superseded_revision_does_not_delay_the_new_one(handoff, source):
+async def test_a_kept_offers_failure_neither_delays_nor_shows_on_the_later_revision(
+    handoff, source
+):
     await source.publish("d1", "r1", "crv-1", b"x")
     [old] = await handoff.take()
     await source.publish("d1", "r1", "crv-2", b"y")
     await handoff.failed([old], "BOOM")
+    source.expect_fake_view("d1", "r1", "waiting")  # the failure is the earlier revision's
     assert source.owed(await handoff.take()) == [("d1", Kind.UPDATE, "crv-2")]
+    assert await asked(handoff, [old]) == [Answer.DISCARD]
 
 
 async def test_a_document_moved_to_another_resource_owes_a_removal_and_a_write(handoff, source):
@@ -1114,3 +1128,255 @@ async def test_a_redo_offers_a_stopped_write_again_and_counts_from_0(handoff, so
     clock.now += CAP
 
     assert source.owed(await handoff.take(10)) == [("bad", Kind.REDO, "crv-1")]
+
+
+# ---- kept offers (§7.4 Kept offers, #520) ------------------------------------------------------
+
+KEPT_AFTER = 600  # seconds from the take to the later revision that keeps the offer
+LATER = [("d1", Kind.UPDATE, "crv-2")]
+
+
+async def kept(handoff, source, clock) -> Work:
+    """The offer of d1's crv-1, taken now and kept KEPT_AFTER seconds later by crv-2: its keep
+    end is that moment plus WAIT."""
+    await source.publish("d1", "r1", "crv-1", b"x")
+    [old] = await handoff.take()
+    clock.now += KEPT_AFTER
+    await source.publish("d1", "r1", "crv-2", b"y")
+    return old
+
+
+async def test_a_silent_kept_offer_ends_at_its_own_due_time_and_the_later_revision_follows_at_once(
+    handoff, source, clock
+):
+    """No "still working" since the keep: the offer runs out at the due time its take set, and
+    no retry interval follows (§7.4 Counting)."""
+    start = clock.now
+    old = await kept(handoff, source, clock)
+    clock.now = start + WAIT - 1
+    assert await handoff.take() == []
+    clock.now += 1
+    assert source.owed(await handoff.take()) == LATER
+    assert await asked(handoff, [old]) == [Answer.DISCARD]  # `wait_s` is a condition of the keep
+
+
+async def test_still_working_moves_a_kept_offer_to_its_keep_end_and_no_further(
+    handoff, source, clock
+):
+    """The keep end is the first keep plus `wait_s`: a "still working" reaches it and none
+    passes it, nor does a further later revision, which only moves the target."""
+    start = clock.now
+    old = await kept(handoff, source, clock)
+    keep_end = start + KEPT_AFTER + WAIT
+    clock.now += 300
+    await handoff.working([old], stage="generate", progress=Progress(1, 4, "pages"))
+    source.expect_fake_view("d1", "r1", Row("processing"))  # a kept offer's progress is not kept
+    await source.publish("d1", "r1", "crv-3", b"z")
+    clock.now = keep_end - 1
+    await handoff.working([old])
+    assert await handoff.take() == []
+    assert await asked(handoff, [old]) == [Answer.WRITE]  # still within the keep
+    await handoff.done([old])
+    assert source.owed(await handoff.take()) == [("d1", Kind.UPDATE, "crv-3")]
+
+
+async def test_a_kept_offer_that_sent_still_working_ends_at_its_keep_end(handoff, source, clock):
+    start = clock.now
+    old = await kept(handoff, source, clock)
+    clock.now += 300
+    await handoff.working([old])
+    clock.now = start + KEPT_AFTER + WAIT - 1
+    await handoff.working([old])
+    assert await handoff.take() == []
+    clock.now += 1
+    assert source.owed(await handoff.take()) == LATER  # at the keep end, with no interval
+    assert await asked(handoff, [old]) == [Answer.DISCARD]
+    source.expect_fake_view("d1", "r1", Row("processing"))  # the later revision's own round
+
+
+async def test_a_kept_offers_write_window_holds_the_later_revision_until_it_ends(
+    handoff, source, clock
+):
+    """One write window: a "still working" in it changes nothing, the token asked again gets the
+    time left, and the later revision is offered the moment the window ends in silence."""
+    old = await kept(handoff, source, clock)
+    assert await asked(handoff, [old]) == [Answer.WRITE]
+    clock.now += WINDOW - 2
+    await handoff.working([old])
+    [again] = await handoff.confirm([old])
+    assert again.answer is Answer.WRITE and 0 < again.time_left() <= 2
+    assert await handoff.take() == []
+    clock.now += 2
+    assert source.owed(await handoff.take()) == LATER
+    assert await asked(handoff, [old]) == [Answer.DISCARD]  # no second window
+
+
+async def test_a_kept_offers_failed_after_its_write_leaves_the_window_and_a_late_done_serves(
+    handoff, source, clock
+):
+    """§7.4 Reports: a write the owner gave up on may still land, so its window stays open."""
+    old = await kept(handoff, source, clock)
+    assert await asked(handoff, [old]) == [Answer.WRITE]
+    await handoff.failed([old], "BOOM")
+    assert await asked(handoff, [old]) == [Answer.DISCARD]  # the offer has ended
+    assert await handoff.take() == []  # the window holds the record
+    assert await handoff.done([old]) == []  # the write landed after all
+    source.expect_fake_view("d1", "r1", "waiting")
+    assert source.owed(await handoff.take()) == LATER
+
+
+async def test_a_further_revision_in_a_kept_offers_write_window_follows_the_write(
+    handoff, source, clock
+):
+    """A raise in the window ends the offer and leaves the window: the write completes, and the
+    latest revision is offered."""
+    old = await kept(handoff, source, clock)
+    assert await asked(handoff, [old]) == [Answer.WRITE]
+    await source.publish("d1", "r1", "crv-3", b"z")
+    assert await handoff.take() == []
+    assert await handoff.done([old]) == []
+    assert source.owed(await handoff.take()) == [("d1", Kind.UPDATE, "crv-3")]
+
+
+async def two_holders_then_kept(handoff, source, clock) -> tuple[Work, Work]:
+    """Two holders of crv-1's `seq`: the first's offer ran out, the second's is kept by crv-2."""
+    await source.publish("d1", "r1", "crv-1", b"x")
+    [earlier] = await handoff.take()
+    clock.now += WAIT + RETRY
+    [holder] = await handoff.take()
+    await source.publish("d1", "r1", "crv-2", b"y")
+    return earlier, holder
+
+
+async def test_an_earlier_holder_of_a_kept_offers_seq_is_discarded(handoff, source, clock):
+    """What an earlier holder may still confirm ends at the keep (§7.4 Kept offers)."""
+    earlier, holder = await two_holders_then_kept(handoff, source, clock)
+    assert await asked(handoff, [earlier, holder]) == [Answer.DISCARD, Answer.WRITE]
+
+
+@pytest.mark.parametrize("ends", ["confirm", "done", "skipped", "failed"])
+async def test_a_kept_offer_whose_seq_an_earlier_holder_settled_ends_at_its_holders_next_answer(
+    handoff, source, clock, ends
+):
+    """The earlier holder's `skipped` settles the kept offer's `seq`. The kept holder's `confirm`
+    then gets `done`, and its `done` or `skipped` is a resend: each ends the kept offer, as its
+    `failed` does. A "still working" is taken and ends nothing."""
+    earlier, holder = await two_holders_then_kept(handoff, source, clock)
+    assert await handoff.skipped([earlier], "EMPTY", "source") == []
+    await handoff.working([holder])
+    assert await handoff.take() == []
+    if ends == "confirm":
+        assert await asked(handoff, [holder]) == [Answer.DONE]
+    elif ends == "done":
+        assert await handoff.done([holder]) == []
+    elif ends == "skipped":
+        assert await handoff.skipped([holder], "EMPTY", "source") == []
+    else:
+        assert await handoff.failed([holder], "BOOM") == []
+    assert source.owed(await handoff.take()) == LATER
+
+
+async def test_an_earlier_holders_late_done_settles_a_kept_offers_seq(handoff, source, clock):
+    await source.publish("d1", "r1", "crv-1", b"x")
+    [earlier] = await handoff.take()
+    assert await asked(handoff, [earlier]) == [Answer.WRITE]  # its done is delayed
+    clock.now += WINDOW + RETRY
+    [holder] = await handoff.take()
+    await source.publish("d1", "r1", "crv-2", b"y")
+    assert await handoff.done([earlier]) == []
+    assert await asked(handoff, [holder]) == [Answer.DONE]
+    assert source.owed(await handoff.take()) == LATER
+
+
+@pytest.mark.parametrize("ends", ["failed", "silence", "keep end"])
+async def test_a_kept_stopping_offer_stops_nothing_and_the_later_revision_counts_from_0(
+    handoff, source, clock, ends
+):
+    """The offer that would stop the write is kept: the keep voids the mark, and the later
+    revision's count starts at its own first take."""
+    await source.publish("d1", "r1", "crv-1", b"x")
+    await silent_rounds(handoff, clock, STOP_AT - 1)
+    [last] = await handoff.take(10)
+    await source.publish("d1", "r1", "crv-2", b"y")
+    if ends == "failed":
+        await handoff.failed([last], "BOOM")
+    elif ends == "keep end":
+        await handoff.working([last])
+    if ends != "failed":
+        clock.now += WAIT
+    assert (await handoff.get_summary()).stopped == 0
+    assert source.owed(await handoff.take(10)) == LATER
+    assert len(await silent_rounds(handoff, clock, STOP_AT - 1)) == STOP_AT - 2  # seven in all
+
+
+async def test_a_deletion_ends_a_kept_offer_and_its_removal_is_offered_at_once(
+    handoff, source, clock
+):
+    """A removal does not wait for a kept offer that is not confirmed, and a Document judged
+    deleted is not written back."""
+    await source.publish("d1", "r1", "crv-0", b"w")
+    await written(handoff, await handoff.take())  # held, so the deletion owes a removal
+    await source.publish("d1", "r1", "crv-1", b"x")
+    [old] = await handoff.take()
+    await source.publish("d1", "r1", "crv-2", b"y")
+    await source.delete("d1")
+    assert await asked(handoff, [old]) == [Answer.DISCARD]
+    removal = await handoff.take(removals_only=True)
+    assert source.owed(removal) == [("d1", Kind.REMOVAL, None)]
+    await written(handoff, removal)
+    source.expect_fake_view("d1", "r1", "removed")
+
+
+@pytest.mark.parametrize("change", ["reset", "redo", "refresh", "return", "rebind"])
+async def test_any_other_change_ends_a_kept_offer(handoff, source, clock, change):
+    """Only a later Source Revision keeps (§7.4 Kept offers, the table): the token gets
+    `discard`, and the record is offered at once as the change makes it."""
+    old = await kept(handoff, source, clock)
+    offered = [("d1", Kind.UPDATE, "crv-2")]  # after a Reset too: owed as an update already
+    if change == "reset":
+        await handoff.declare_reset(1)
+    elif change == "redo":
+        await handoff.declare_redo(1)
+        await source.walk()
+        offered = [("d1", Kind.REDO, "crv-2")]
+    elif change == "refresh":
+        await source.publish("d1", "r1", "crv-2b", b"y", first_fill=True)
+        offered = [("d1", Kind.UPDATE, "crv-2b")]  # owed as an update already
+    elif change == "return":
+        await source.publish("d1", "r1", "crv-1", b"x")  # an earlier revision is current again
+        offered = [("d1", Kind.UPDATE, "crv-1")]
+    else:
+        await source.publish("d1", "r2", "crv-2", b"y")
+        offered = [("d1", Kind.UPDATE, "crv-2")]
+    assert await asked(handoff, [old]) == [Answer.DISCARD]
+    assert source.owed(await handoff.take(10)) == offered
+
+
+async def test_the_fake_and_the_api_answer_one_kept_offer_sequence_alike(handoff, source, clock):
+    """One sequence over a kept offer, every answer written down; both sides must give this
+    transcript: kept at the first later revision, moved by the second, capped at its keep end,
+    written in one window, and followed by the latest revision."""
+    seen: list[object] = []
+    start = clock.now
+    old = await kept(handoff, source, clock)
+    seen.append(await handoff.take(10))
+    clock.now += 300
+    await handoff.working([old], stage="generate")
+    await source.publish("d1", "r1", "crv-3", b"z")
+    clock.now = start + KEPT_AFTER + WAIT - 1  # a second before the keep end
+    seen.append(await asked(handoff, [old]))
+    await handoff.working([old])  # in its window: ignored
+    seen.append(await handoff.take(10))
+    clock.now += 1  # the keep end has passed; the window has not
+    seen.append(await asked(handoff, [old]))
+    seen.append(await handoff.failed([old], "LATE"))
+    seen.append(await handoff.take(10))
+    seen.append(await asked(handoff, [old]))
+    seen.append(await handoff.done([old]))
+    seen.append(source.owed(await handoff.take(10)))
+    seen.append((await handoff.get_summary()).stopped)
+
+    assert seen == [
+        [], [Answer.WRITE], [], [Answer.WRITE], [], [], [Answer.DISCARD], [],
+        [("d1", Kind.UPDATE, "crv-3")], 0,
+    ]  # fmt: skip

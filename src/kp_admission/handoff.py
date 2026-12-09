@@ -156,7 +156,8 @@ _SAVED = (
     "failures", "last_end", "last_end_canonical_revision_id", "last_error", "stalled_at", "stage",
     "progress", "profile_mark", "redo_mark", "redo_seq", "last_end_at", "acknowledged_at",
     "acknowledged_error", "offered_canonical_revision_id", "failed_reports", "failed_generation",
-    "failed_seq", "stopped_at", "stopping_offer",
+    "failed_seq", "stopped_at", "stopping_offer", "kept_offer", "kept_seq", "kept_at",
+    "kept_working",
 )  # fmt: skip
 # Every read names its columns: a statement psycopg has prepared (after five runs) that reads
 # `*` fails once per connection when a migration adds a column (#433).
@@ -178,6 +179,9 @@ _INSERT = (
 )
 
 Record = dict[str, Any]
+# What a raise keeps (§7.4 Kept offers): "offers", an offer not yet confirmed and one already
+# kept; "kept_offers", only one already kept (the revision replaced is a withdrawn version's).
+Keep = Literal["offers", "kept_offers"]
 
 
 def _next_offer(r: Record, after: datetime, failures: int) -> None:
@@ -223,28 +227,50 @@ def _window_open(r: Record, now: datetime) -> bool:
     return r["window_end"] is not None and r["window_end"] > now
 
 
+def _kept(r: Record) -> bool:
+    """The record's current offer is a kept offer (§7.4 Kept offers). Told by the offer's number:
+    an earlier image ends an offer and leaves the kept columns as they were (§13)."""
+    return bool(r["offer_state"]) and r["kept_offer"] == r["offer_no"]
+
+
 def _end_offer(r: Record, how: str, at: datetime | None = None) -> None:
-    """Ends the current offer. A supersession (a raise, a Reset) is no answer of the projection,
-    so it leaves the last end, which a request's row reads (§5.5), as it was."""
+    """Ends the current offer. A supersession (a raise, a Reset, a kept offer's keep end) is no
+    answer of the projection, so it leaves the last end, which a request's row reads (§5.5), as
+    it was. Any other end is recorded with the offer's own revision, which for a kept offer is
+    not the record's target."""
     if r["offer_state"]:
         r["offer_state"] = r["stopping_offer"] = None
+        r.update(kept_offer=None, kept_seq=None, kept_at=None, kept_working=False)
         if how != "superseded":
             r["last_end"], r["last_end_at"] = how, at
-            r["last_end_canonical_revision_id"] = r["target_canonical_revision_id"]
+            # a record last taken before 0005 has no offered revision: its target
+            offered = r["offered_canonical_revision_id"] or r["target_canonical_revision_id"]
+            r["last_end_canonical_revision_id"] = offered
 
 
-def _expire(r: Record, now: datetime) -> bool:
+def _expire(r: Record, now: datetime) -> Literal["expired", "keep_ended"] | None:
     """An offer silent past its due time ends as a failure (#406 `expire`), and stops the record
-    at that due time when it is the stopping delivery (#507); whether it ended."""
+    at that due time when it is the stopping delivery (#507). A kept offer's end is no failure of
+    the record's later `seq` and sets no interval; before a `write` answer, with a "still
+    working" taken since its first keep, that due time is its keep end, which is not silence
+    (§7.4 Kept offers). How the offer ended, None when it has not."""
     if not (r["offer_state"] and r["offer_due"] <= now):
-        return False
+        return None
+    if _kept(r):
+        at = r["offer_due"]
+        if r["offer_state"] == "offered" and r["kept_working"]:
+            _end_kept(r, "superseded", at)  # the platform's own end, as a raise's
+            return "keep_ended"
+        _end_kept(r, "expired", at)
+        r["stalled_at"] = at
+        return "expired"
     r["failures"] += 1
     if r["offer_no"] == r["stopping_offer"]:  # before _end_offer, which clears the mark
         _stop(r, r["offer_due"], SILENT_STOP)
     _end_offer(r, "expired", r["offer_due"])
     r["stalled_at"] = r["offer_due"]
     _next_offer(r, r["offer_due"], r["failures"])
-    return True
+    return "expired"
 
 
 def _stop(r: Record, at: datetime, error: dict[str, Any] | None = None) -> None:
@@ -266,7 +292,9 @@ def _count_delivery(r: Record, most: int) -> None:
     r["stopping_offer"] = r["offer_no"] if r["failed_reports"] >= most else None
 
 
-def _rewrite(r: Record, projection: Record, now: datetime) -> bool:
+def _rewrite(
+    r: Record, projection: Record, now: datetime
+) -> Literal["expired", "keep_ended"] | None:
     """A record of an earlier generation counts as reset (F8): possibly held, nothing
     acknowledged, owed. Its open offer ends; a write window in progress runs on. The gauges and
     the summary (handoff_declare._RECORDS) and the deletion judgment (`holders`) read a record
@@ -274,9 +302,9 @@ def _rewrite(r: Record, projection: Record, now: datetime) -> bool:
     already past its due time at the Reset that ended its generation ended in silence first,
     so a stall shows the same whether or not a call stored the expiry before the rewrite (G1);
     those readers count no failure or offer of a record of an earlier generation. Returns
-    whether that offer expired."""
+    how that offer ended at its due time, as `_expire` does."""
     if r["generation"] == projection["generation"]:
-        return False
+        return None
     # The Reset that first followed the record's generation; one older than 0003: the last.
     ended = projection["ended_generations"].get(str(r["generation"]))
     expired = _expire(r, datetime.fromisoformat(ended) if ended else projection["reset_at"])
@@ -298,23 +326,37 @@ def _rewrite(r: Record, projection: Record, now: datetime) -> bool:
 
 
 def _raise(r: Record, target: str | None, kind: str, projection: Record, mark: str | None,
-           now: datetime) -> None:  # fmt: skip
-    """A new `seq` for a new target (#406 `bump`): an offer of the old one ends, a write window
-    in progress runs on, and a record owed as `update` stays `update` unless the raise is a
-    redo's, which the store may already hold from the old program (#433). The first raise that
+           now: datetime, keep: Keep | None = None) -> None:  # fmt: skip
+    """A new `seq` for a new target (#406 `bump`): an offer of the old one ends, unless `keep`
+    keeps it (§7.4 Kept offers), a write window in progress runs on, and a record owed as
+    `update` stays `update` unless the raise is a redo's, which the store may already hold from
+    the old program (#433). The first raise that
     brings a record whose target is a revision to the projection's last Redo marks it reached
     (`redo_seq`, §7.4 `redo_pending`), whatever kind it is offered as; a target of nothing
-    ends the mark, and a later target of it is a new write, not the Redo's."""
+    ends the mark, and a later target of it is a new write, not the Redo's. The caller has
+    expired an offer past its due time, so an offer still open here is within its wait."""
     update = r["owed_since"] is not None and r["kind"] == "update" and kind != "redo"
     targeted = r["target_canonical_revision_id"] is not None
     reached = targeted and r["redo_mark"] < projection["redo_number"]
+    kept = (
+        (keep == "offers" or (keep == "kept_offers" and _kept(r)))
+        and targeted
+        and target is not None
+        and r["offer_state"] == "offered"
+        and not _window_open(r, now)
+    )
+    if kept and not _kept(r):  # the first keep fixes the keep end; a later one moves nothing
+        r.update(kept_offer=r["offer_no"], kept_seq=r["seq"], kept_at=now, kept_working=False)
     r["seq"] += 1
     if r["target_canonical_revision_id"] != target:  # a row shows only its target's details
         r["stage"] = r["progress"] = None
     r["target_canonical_revision_id"] = target
     r["kind"] = "removal" if target is None else ("update" if update else kind)
     r["failures"] = 0
-    _end_offer(r, "superseded")
+    if kept:  # the count of the offer's seq stops no record that has moved to a later one
+        r["stopping_offer"] = None
+    else:
+        _end_offer(r, "superseded")
     r["profile_mark"], r["redo_mark"] = mark, projection["redo_number"]
     if target is None:
         r["redo_seq"] = None
@@ -330,7 +372,7 @@ def _new(projection: Record, key: tuple[str, str, str], tenant_id: str, now: dat
         projection=key[0], document_uid=key[1], resource_id=key[2], tenant_id=tenant_id,
         created_at=now, seq=0, generation=projection["generation"], reset_unacked=False,
         possibly_held=False, kind="update", offers_made=0, failures=0, redo_mark=0,
-        next_offer_at=now, failed_reports=0,
+        next_offer_at=now, failed_reports=0, kept_working=False,
     )  # fmt: skip
     return r
 
@@ -392,12 +434,16 @@ async def raise_document(
     now: datetime,
     kind: Literal["update", "bulk"] = "update",
     projections: Collection[str] | None = None,
+    keep: Keep | None = None,
 ) -> None:
     """Raises the `seq` of each record of the Document whose target changed, creating the
     record of a projection that should now hold a revision, inside the caller's transaction,
     which has locked the Document and written the change. A write is offered as `kind`, unless
     the record is owed as `update` already; a removal as `removal`. With `projections`, only
-    their records (a Knowledge Profile walk's step). Never a retired projection's."""
+    their records (a Knowledge Profile walk's step). Never a retired projection's. `keep` is
+    Canonical Acceptance's alone, when the revision it made current is of a later Source
+    Revision than the one it replaced: the raise then keeps a record's open offer by §7.4 Kept
+    offers. Every other raise ends it."""
     cursor = conn.cursor(row_factory=dict_row)
     document = await (await cursor.execute(_DOCUMENT, ([document_uid],))).fetchone()
     assert document
@@ -434,7 +480,7 @@ async def raise_document(
                     await _save(conn, r)
                 continue
             _expire(r, now)  # at its due time, before this raise
-        _raise(r, target, kind, rows[key[0]], document["profile_seq"], now)
+        _raise(r, target, kind, rows[key[0]], document["profile_seq"], now, keep)
         await _save(conn, r)
 
 
@@ -550,7 +596,7 @@ async def _lock(
     records, before, expired = {}, {}, 0
     for r in rows:
         before[r["record_id"]] = dict(r)
-        expired += _rewrite(r, current, now) + _expire(r, now)
+        expired += [_rewrite(r, current, now), _expire(r, now)].count("expired")
         records[r["record_id"]] = r
     return current, records, before, expired
 
@@ -677,7 +723,7 @@ async def take(
         current = await projection_row(conn, projection, now)  # after the locks: generation rule
         for i, r in enumerate(stopping + rows):
             before = dict(r)
-            expired += _rewrite(r, current, now) + _expire(r, now)
+            expired += [_rewrite(r, current, now), _expire(r, now)].count("expired")
             _derive(r, now)
             owed = (
                 r["owed_since"] is not None and not r["offer_state"] and r["next_offer_at"] <= now
@@ -769,10 +815,15 @@ async def working(
                 and r["offer_no"] == t.offer
                 and r["offer_state"] == "offered"
             ):
-                r["offer_due"] = now + _wait(pipeline, t.action == "remove")
-                _next_offer(r, r["offer_due"], r["failures"] + 1)
-                progress = item.progress.model_dump() if item.progress else None
-                r.update(stage=item.stage, progress=progress, stalled_at=None)
+                wait = _wait(pipeline, t.action == "remove")
+                r["offer_due"], r["stalled_at"] = now + wait, None
+                if _kept(r):  # no later than its keep end, and no details of its round shown
+                    r["offer_due"] = min(r["offer_due"], r["kept_at"] + wait)
+                    r["kept_working"], r["next_offer_at"] = True, r["offer_due"]
+                else:
+                    _next_offer(r, r["offer_due"], r["failures"] + 1)
+                    progress = item.progress.model_dump() if item.progress else None
+                    r.update(stage=item.stage, progress=progress)
                 results.append(Result(result="taken"))
             else:
                 results.append(Result(result="ignored"))
@@ -820,7 +871,10 @@ async def confirm(
         for t in parsed:
             r = records.get(t.record_id)
             answer = _answer(r, t, current, documents, now)
+            if answer == "done" and r is not None and _kept_token(r, t):
+                _end_kept(r, r["acknowledged_outcome"], now)  # an earlier holder settled its seq
             if answer == "write" and r is not None and not _mine(r, t, now):
+                kept = _kept_token(r, t)
                 marked = r["offer_state"] is not None and r["stopping_offer"] == r["offer_no"]
                 r.update(
                     confirmed_generation=t.generation, confirmed_seq=t.seq,
@@ -830,7 +884,10 @@ async def confirm(
                 )  # fmt: skip
                 # The mark goes with the open offer it sits on; one on an ended one is void (#507).
                 r["stopping_offer"] = t.offer if marked else None
-                _next_offer(r, r["offer_due"], r["failures"] + 1)
+                if kept:  # its window's end is followed by no interval
+                    r["next_offer_at"] = r["offer_due"]
+                else:
+                    _next_offer(r, r["offer_due"], r["failures"] + 1)
             if answer == "write" and r is not None:
                 left = int((r["window_end"] - now).total_seconds())
                 answers.append(Answer(answer="write", write_within_s=left))
@@ -846,6 +903,18 @@ async def confirm(
     return answers
 
 
+def _kept_token(r: Record, t: _Token) -> bool:
+    """The token is that of the record's kept offer, and the offer has not ended."""
+    return _kept(r) and r["offer_no"] == t.offer
+
+
+def _end_kept(r: Record, how: str, at: datetime) -> None:
+    """A kept offer's end is followed by no retry interval: the record, when owed, is offered
+    at once, or when a write window still open on it ends (§7.4 Kept offers)."""
+    _end_offer(r, how, at)
+    r["next_offer_at"] = at
+
+
 def _mine(r: Record, t: _Token, now: datetime) -> bool:
     """The record's write window is open and was opened for this token."""
     let_through = (r["confirmed_offer"], r["confirmed_generation"], r["confirmed_seq"])
@@ -855,12 +924,18 @@ def _mine(r: Record, t: _Token, now: datetime) -> bool:
 def _answer(
     r: Record | None, t: _Token, current: Record, documents: dict[str, Record], now: datetime
 ) -> Literal["write", "discard", "done"]:
-    if r is None or t.generation != current["generation"] or t.seq != r["seq"]:
+    if r is None or t.generation != current["generation"]:
+        return "discard"
+    kept = _kept_token(r, t)  # the one token of an earlier `seq` that may still be confirmed
+    if t.seq != r["seq"] and not kept:
         return "discard"
     if (r["acknowledged_generation"], r["acknowledged_seq"]) == (current["generation"], t.seq):
         return "done"
     target = _target(documents[r["document_uid"]], r["projection"], r["resource_id"])
-    if target != (t.canonical_revision_id if t.action == "write" else None):
+    # A kept offer's write stands while the record's later target does: any other change of
+    # the Document ended the offer at its raise, or is a profile change not raised yet.
+    stands = r["target_canonical_revision_id"] if kept else t.canonical_revision_id
+    if target != (stands if t.action == "write" else None):
         return "discard"  # deleted, superseded, rebound or out of the Knowledge Profile
     if _window_open(r, now) and not _mine(r, t, now):
         return "discard"  # another worker's write is in its window
@@ -925,22 +1000,28 @@ def _report(
     generation = current["generation"]
     if r is None or t.generation != generation:
         return Result(result="ignored")
+    kept = _kept_token(r, t)
     error = item.error.model_dump() if item.error else None
     if item.outcome == "failed":
         if r["offer_no"] != t.offer or not r["offer_state"]:
             return Result(result="ignored")  # an earlier holder's
-        r["failures"] += 1
         if not stopped(r):  # a stopped row keeps the error it stopped with (#507)
             r["last_error"] = error
+        r["stalled_at"] = None
+        if kept:  # no failure of the record's later `seq`, and no interval (§7.4 Counting)
+            _end_kept(r, "failed", now)
+            return Result(result="taken")
+        r["failures"] += 1
         if r["offer_no"] == r["stopping_offer"]:  # before _end_offer, which clears the mark
             _stop(r, acknowledged_at)
         _end_offer(r, "failed", now)
-        r["stalled_at"] = None
         _next_offer(r, now, r["failures"])
         return Result(result="taken")
     if item.outcome == "skipped" and t.action == "remove":
         return Result(result="refused", reason="REMOVAL_NOT_SKIPPABLE")
     if r["acknowledged_generation"] == generation and t.seq <= r["acknowledged_seq"]:
+        if kept:  # an earlier holder settled the kept offer's seq: its holder has answered
+            _end_kept(r, r["acknowledged_outcome"], now)
         return Result(result="ignored")  # a resend, or an older seq (#406 ABA, NC2)
     if item.outcome == "done":
         if (r["confirmed_generation"], r["confirmed_seq"]) != (t.generation, t.seq):
@@ -961,6 +1042,8 @@ def _report(
     if t.seq == r["seq"]:  # settled: no offer stays open on it
         r["failures"] = 0
         _end_offer(r, item.outcome, now)
+    elif kept:  # the record stays owed for its later target
+        _end_kept(r, item.outcome, now)
     return Result(result="taken")
 
 

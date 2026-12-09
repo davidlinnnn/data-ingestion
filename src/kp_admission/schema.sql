@@ -359,6 +359,13 @@ CREATE TABLE handoff_record (
     failed_seq        bigint,
     stopped_at        timestamptz,
     stopping_offer    bigint,
+    -- The kept offer (§7.4 Kept offers, #520): the current offer is kept while kept_offer equals
+    -- offer_no (an earlier image ends an offer without clearing these). kept_seq: that offer's
+    -- seq; kept_at: its first keep; kept_working: a "still working" was taken on it since.
+    kept_offer    bigint,
+    kept_seq      bigint,
+    kept_at       timestamptz,
+    kept_working  boolean NOT NULL DEFAULT false,
     created_at    timestamptz NOT NULL,
     PRIMARY KEY (projection, document_uid, resource_id)
 );

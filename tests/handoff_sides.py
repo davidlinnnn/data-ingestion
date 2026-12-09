@@ -133,6 +133,8 @@ class ApiSource(FakeSource):
         self.labels: dict[str, str] = {}  # canonical_revision_id: label
         self.accepted: dict[str, dict[str, str]] = {}  # uid: {label: canonical_revision_id}
         self.resources: dict[str, str] = {}
+        self.latest: dict[str, str] = {}  # uid: its latest Source Revision
+        self.adoptions = 7
 
     async def publish(
         self,
@@ -159,9 +161,14 @@ class ApiSource(FakeSource):
                     uid, "current_canonical_revision_id", self.accepted[uid][revision]
                 )
                 return
-            srv = await newer(self.conn, uid)
+            # A later Source Revision, or with `first_fill` a platform refresh of the latest.
+            srv = self.latest[uid] if first_fill else await newer(self.conn, uid)
+        self.latest[uid] = srv
+        self.adoptions += 1  # a refresh is accepted under a higher adoption sequence (§3)
         initiator = "platform" if first_fill else "source"  # a platform refresh is offered as bulk
-        request_id, _ = await request(self.conn, uid, srv, initiator=initiator)
+        request_id, _ = await request(
+            self.conn, uid, srv, initiator=initiator, adoption_sequence=self.adoptions
+        )
         crv = "crv_" + request_id.removeprefix("req_")
         key = f"documents/{uid}/revisions/{crv}.json"
         self.store.keys.add(key)

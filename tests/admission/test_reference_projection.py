@@ -507,9 +507,11 @@ async def test_a_done_whose_call_fails_is_not_reported_failed(conn, platform, st
     assert (await record(conn, uid))[0] is None
 
 
-async def test_an_offer_superseded_before_confirm_writes_nothing_and_the_new_one_is_written(
+async def test_an_offer_kept_by_a_later_revision_is_written_and_the_later_one_follows(
     conn, platform, store, reader
 ):
+    """§7.4 Kept offers (#520): a later revision accepted before the confirm no longer discards
+    the round in hand."""
     uid, _, crv = await published(conn, platform)
     moved = asyncio.Event()
 
@@ -524,7 +526,7 @@ async def test_an_offer_superseded_before_confirm_writes_nothing_and_the_new_one
     await settle(reader)
 
     assert await entries(store) == [(uid, "s1/hr-all", "crv_a2", "# A2")]
-    assert len(platform.reports("done")) == 1
+    assert len(platform.reports("done")) == 2  # the kept offer's write, then the later one's
     assert await readiness(platform) == "ready"
 
 
