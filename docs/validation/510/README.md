@@ -3,7 +3,7 @@
 一份 PDF 與一份 Markdown 從送件走到三個讀取端回報完成，涵蓋 projection owner 的八個使用情境。
 判定條件、對照組與做法的理由在[設計筆記](DESIGN.md)（使用者 2026-12-09 確認）。
 
-**結果（2026-12-09 至 12-10，本機，commit `4ed70553`，假模型端點）：情境 1 到 8 全部通過，PDF 與 Markdown 都有；
+**結果（2026-12-09，本機，commit `4ed70553`，假模型端點）：情境 1 到 8 全部通過，PDF 與 Markdown 都有；
 三個對照組都如預期。** 證據：[`evidence-fake.json`](evidence-fake.json)。
 同一支驅動程式對第二個實例（另一組 port，分開啟動，同一個 commit）跑情境 1、對照組，以及 `--files`
 （一份 PDF 與一份 Markdown 同一批送出，5.01 秒後兩份的 reference projection 那一列都是 `served`）也通過：
@@ -145,7 +145,7 @@ worker 行程，情境 8 固定要 30 秒以上；它驗的是一個 commit 的�
 - 論文：Alita（arXiv 2505.20286v1，12 頁），#199 的 20 篇之一。
 - 操作手冊：Harbor 的 garbage-collection 頁（一份 `.md` 與它引用的 4 張圖），#351 抓的公開文件。
 
-結果：兩份都通過，50.12 秒後 reference projection 那一列都是 `served`；實際花費 **US$0.3752**（Sonnet 5.5，每百萬 token 輸入 US$2、輸出 US$10）。
+結果：兩份都通過，50.12 秒後 reference projection 那一列都是 `served`；花費 **US$0.3752**（從收據的 token 數照 Sonnet 5.5 的牌價算：每百萬 token 輸入 US$2、輸出 US$10；不是帳單）。worker 的 log 沒有逾時或失敗的模型呼叫；論文的 3 次圖片解讀與 #199 跑同一篇時相同。
 
 | method | 請求數 | 輸入 token | 輸出 token | 模型 |
 |---|---|---|---|---|
