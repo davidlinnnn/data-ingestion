@@ -91,8 +91,8 @@ handoff 的詞（§7.4）：
 - **due time**：一份交付等回報的期限。`take` 時是現在加上 `wait_s`（移除是 `removal_wait_s`），被接受的
   `working` 把它移到現在加上同一個值；過了 due time 沒有回報，交付結束（§7.4 Still working、Silence）。
 - **kept offer（保留的交付）與 keep end（保留期限）**（#520 合併後生效）：一份還沒 `confirm` 的交付，在同一份文件
-  出了更新的 Source Revision 時不結束，叫保留的交付。它最晚到 keep end 為止：第一次保留的時刻（新版的
-  Canonical 被接受、成為 target 的時刻）加上 `wait_s`；`working` 延不過它（§7.4 Kept offers；下面〈處理期間
+  出了更新的 Source Revision 時不結束，叫保留的交付。登記的 `wait_s` 在保留期間沒有改時，它最晚到 keep end 為止：第一次保留的時刻（新版的
+  Canonical 被接受、成為 target 的時刻）加上 `wait_s`；`working` 延不過它（§7.4 Kept offers 的 The keep end；下面〈處理期間
   出了新版：保留的交付〉）。
 - **confirm 與 write window**：寫入前的確認；答 `write` 時打開這筆紀錄的 write window，寫入要在裡面
   落地，否則放棄。`write` 帶 `write_within_s`：window 剩下的整數秒，無條件捨去；`0` 表示不到 1 秒，
@@ -457,7 +457,7 @@ created, and is backed up and restored with it; v1 does not rotate it」（§7.4
 Source 看到的狀態由紀錄算出，owner 不用自己算；完整的表在第二部分 e 節。readiness 讀的「每個 projection serve 哪一版」與
 刪除判定已經讀紀錄（#414）。Source 在 `process` request 上看得到每個被要求的 projection 一列，包括它的失敗、
 `skipped` 與 stall（#332，2026-12-07；§5.5「Built on 2026-12-07 for a `process` request (#332), and on
-2026-12-08 for a `delete` request (#334).」）。文件的
+2026-12-08 for a `delete` request (#334) and for a row's `taken_at` (#469).」）。文件的
 readiness 新值與路由也已建好（#333，2026-12-08；§7.1「built on 2026-12-08 (#333), `deleting` and `deleted` the same day (#334).」），
 `delete` request 的狀態與列也是（#334，2026-12-08）。要點：
 
@@ -560,7 +560,7 @@ Owed 與 possibly held 是兩個獨立的值：寫入 ack 之後，紀錄不欠�
 | a27 | `kept` | 再來一個更新的 Source Revision，被取代的修訂是不是撤回的版本做的都一樣（#520 合併後生效） | `kept` | 不變 | target 換成最新的；keep end 不動 | §7.4 Kept offers「Stays kept: the target moves, the keep end does not」；「A kept offer stays kept at a further raise that meets conditions 1 and 2, whatever version made the revision being replaced: its keep end was fixed at the first keep, so a further raise extends nothing」 |
 | a28 | `kept` | 保留的交付的 token 送 `working`（#520 合併後生效） | `kept` | 不變 | `taken`；due time 移到「現在加上 `wait_s`」與 keep end 兩者較早的那個；不記 `stage` 與 `progress` | §7.4 Kept offers「It moves the due time to the earlier of now plus `wait_s` and the first keep's time plus `wait_s`」 |
 | a29 | `kept` | 保留的交付的 token `confirm` 回 `write`（c1c）（#520 合併後生效） | `write window open` | true | `write` 與 `write_within_s`；這個 token 的 `done` 被接受或 window 結束之前，紀錄不交給任何人，移除也不交 | §7.4 Kept offers「The answer records the write as confirmed at the token's `seq`, opens the write window and makes the record possibly held」 |
-| a30 | `kept` | 保留的交付結束，沒有寫入被放行：它的 `failed` 或 `skipped` 被接受；due time 到了（之後沒送過 `working` 是沉默，送過就是到了 keep end）；`confirm` 回 `done`（c1a），或它的回報發現那個 `seq` 已經 ack（b33）（#520 合併後生效） | `owed` | 不變 | 紀錄立刻再交，帶最新的 target；不算連續失敗、不等重試間隔、不算進新版的 `max_failed_reports` 次數；沉默時列顯示 `PROGRESS_STALLED`，到了 keep end 不顯示錯誤 | §7.4 Kept offers「After each, the record, when owed, is offered at once, or when a write window still open on it ends; no retry interval follows」 |
+| a30 | `kept` | 保留的交付結束，沒有寫入被放行：它的 `failed` 或 `skipped` 被接受；due time 到了（之後沒送過 `working` 是沉默，送過就是到了 keep end）；`confirm` 回 `done`（c1a），或它的 `done`、`skipped` 回報是重送（b33）（#520 合併後生效） | `owed` | 不變 | 紀錄立刻再交，帶最新的 target；不算連續失敗、不等重試間隔、不算進新版的 `max_failed_reports` 次數；沉默時列顯示 `PROGRESS_STALLED`，到了 keep end 不顯示錯誤 | §7.4 Kept offers「After each, the record, when owed, is offered at once, or when a write window still open on it ends; no retry interval follows」 |
 | a31 | `kept` | 不保留的 raise：a7 那幾種（同一個 Source Revision 的新修訂、Redo、刪除、rebind、Knowledge Profile 變更）（#520 合併後生效） | `owed`；target 變成 nothing 而紀錄不是 possibly held 時是 `not owed`（同 a8） | 不變 | 交付結束；token 得到 `discard`；紀錄還欠就立刻再交 | §7.4 Kept offers「Any other raise ends the offer.」 |
 
 ```mermaid
@@ -608,12 +608,12 @@ a22 是每個狀態上的自迴圈，圖裡沒有畫。
 | 狀態 | 意思 | 名稱 |
 |---|---|---|
 | `taken` | 目前的交付，due time 還沒到 | 本文的標籤 |
-| `kept` | 目前的交付，被保留：紀錄的 `seq` 已經前進，token 照樣有效，最晚到 keep end（#520 合併後生效） | 規格的 kept offer |
+| `kept` | 目前的交付，被保留：紀錄的 `seq` 已經前進，token 照樣有效，登記的 `wait_s` 在保留期間沒有改時最晚到 keep end（§7.4 Kept offers 的 The keep end；#520 合併後生效） | 規格的 kept offer |
 | `expired` | due time 到了沒有回報，交付已結束；紀錄可能已經交給別的 worker | 本文的標籤 |
 | `confirmed` | `confirm` 回了 `write`，write window 開著 | 規格的 Confirmed |
 | `done`、`skipped`、`failed` | 回報被接受（`taken`） | 規格的 `outcome` |
 | `dropped` | `confirm` 回了 `discard` 或 `done`，owner 丟掉工作 | 本文的標籤 |
-| `ended by raise` | `confirm` 之前 `seq` 被 raise，或 Reset 換了 generation；#520 合併後，也包括保留的交付沉默結束、到了 keep end，或它的回報發現 `seq` 已經 ack | 本文的標籤 |
+| `ended by raise` | `confirm` 之前 `seq` 被 raise，或 Reset 換了 generation；#520 合併後，也包括保留的交付沉默結束、到了 keep end，或它的 `done`、`skipped` 回報是重送（b33） | 本文的標籤 |
 | `window ended` | write window 結束，沒有回報 | 本文的標籤 |
 
 | # | 從 | 事件 | 到 | 平台回答或顯示 | 規格 |
@@ -650,7 +650,7 @@ a22 是每個狀態上的自迴圈，圖裡沒有畫。
 | b30 | `kept` | `skipped`（#520 合併後生效） | `skipped` | `taken`；紀錄在較舊的 `seq` 結清，仍欠；新版立刻交；沒有列顯示 `skipped` | §7.4 Kept offers「The acknowledgement is of the offer's `seq`, which is below the record's, so the record stays owed.」 |
 | b31 | `kept` | due time 到了：保留之後沒送過 `working` 是沉默，送過就是到了 keep end（#520 合併後生效） | `ended by raise` | 之後的 `confirm` 得到 `discard`，`working` 與 `failed` 是 `ignored`；新版立刻交，不算連續失敗。沉默時列顯示 `PROGRESS_STALLED`；到了 keep end 不算 stall，不顯示錯誤 | §7.4 Kept offers「That due time is silence (Silence) when no "still working" was taken on the offer since the first keep, and the keep end when one was.」 |
 | b32 | `kept` | 不保留的 raise（a31），或 Reset（#520 合併後生效） | `ended by raise` | 同 b12、b13 | §7.4 Kept offers「Any other raise ends the offer.」 |
-| b33 | `kept` | 這個 token 的回報發現它的 `seq` 已經 ack：較早持有者的 `skipped` 或晚到的 `done` 已經被接受，之後它自己再送 `done` 或 `skipped`（#520 合併後生效） | `ended by raise` | 回報是 `ignored`（重送）；保留的交付結束，新版立刻交 | §7.4 Kept offers「The `confirm` answers `done` and the report is `ignored` as a resend (Reports); either ends the kept offer.」 |
+| b33 | `kept` | 這個 token 的回報發現它的 `seq` 已經 ack：較早持有者的 `skipped` 或晚到的 `done` 已經被接受，之後它自己再送 `done` 或 `skipped`（#520 合併後生效） | `ended by raise` | 回報是 `ignored`（重送）；保留的交付結束，新版立刻交。這時的 `failed` 照 b29 被接受並結束交付；`working` 照 b26 是 `taken`，不結束交付 | §7.4 Kept offers「The `confirm` answers `done` and the report is `ignored` as a resend (Reports); either ends the kept offer.」 |
 
 ```mermaid
 stateDiagram-v2
@@ -892,7 +892,7 @@ stateDiagram-v2
 
 **實作狀態。** readiness 讀的「每個 projection serve 哪一版」與刪除判定讀 handoff 紀錄（#414，2026-12-07），y10 的停止也已建好
 （#412），`process` request 的列與結清也已建好（#332，2026-12-07；§5.5「Built on 2026-12-07 for a `process`
-request (#332), and on 2026-12-08 for a `delete` request (#334).」），readiness 的新值與文件的路由也是（#333，2026-12-08），
+request (#332), and on 2026-12-08 for a `delete` request (#334) and for a row's `taken_at` (#469).」），readiness 的新值與文件的路由也是（#333，2026-12-08），
 `delete` request 的狀態與列也是（#334，2026-12-08；§8「and the states a Source sees of the deletion on 2026-12-08 (#334)」）。e2 與 e3 的「今天」
 欄逐列標明。owner 的回報透過下面這些規則變成 Source 看到的狀態；owner 不需要自己算。
 

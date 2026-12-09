@@ -2315,10 +2315,14 @@ here*; T for a kept offer).
   same offer does not move it (T; s6). The keep end is enforced through the
   offer's due time only: the keep changes no due time and reads no
   registration, and a call judges a kept offer by whether it has ended, never
-  by a keep end computed at that call. With an unchanged registration the due
-  time, set by the take or by a "still working" before the keep, already
-  stands at no more than the first keep's time plus `wait_s`; after a lowered
-  `wait_s` the earlier due time stands until the next "still working". The
+  by a keep end computed at that call. With `wait_s` unchanged the due time,
+  set by the take or by a "still working" before the keep, already stands at
+  no more than the first keep's time plus `wait_s`. A change of the
+  registered `wait_s` reaches an offer at its next "still working", as for
+  any offer's due time; until then the offer's due time, set with the earlier
+  value, stands. So after a lowered `wait_s` an offer can end later than the
+  keep end computed from the new value, at the latest at the due time it
+  already had. The
   record stores the first keep's time, and whether a "still working" was
   taken on the offer since; how it stores them is #520's (T).
 - **`wait_s` is a condition of the keep.** A kept offer whose `confirm` comes
@@ -2368,8 +2372,9 @@ here*; T for a kept offer).
     (Reports); either ends the kept offer.
     Without this rule the kept holder's own `skipped`, sent after an earlier
     holder's was taken, would be `ignored` and the offer would run on to a
-    stall although the owner answered (*decided here*; T; s14 for the
-    `confirm`).
+    stall although the owner answered. A `failed` of its token is taken and
+    ends the offer by the rules above; a "still working" stays `taken` and
+    ends nothing (*decided here*; T; s14 for the `confirm`).
   - A raise or a Reset that does not keep it (the table; s7 a deletion, s9 a
     Reset, s10 a Redo, s11 a platform refresh).
 - **The end at the keep end** is the platform's own, for the later revision,
@@ -2409,8 +2414,8 @@ here*; T for a kept offer).
     after its offer had ended, stores went back 15 times.)
   - `done`, when the offer's `seq` is acknowledged in the projection's current
     generation, by an earlier holder's `skipped` or late `done`. That answer
-    ends the kept offer, as the ends above say of any call that finds it so
-    (T; s14).
+    ends the kept offer, as the ends above say of this `confirm` and of a
+    `done` or `skipped` report that is a resend (T; s14).
   - `discard`, when the target computed now is not the record's (a Knowledge
     Profile change `declare` has not reached). As for any token, that answer
     does not end the offer (T).
@@ -2426,13 +2431,15 @@ here*; T for a kept offer).
   T for the removals-only `take`). Behind a kept offer's write that is let
   through, the removal waits at most one write window, where before #520 that
   write got `discard` (S).
-- **The bound.** The later revision is offered at the latest at the keep end
-  plus `write_window_s`, which is 1,860 s after the first keep with the
-  suggested values, and is served one round of the owner's processing after
-  that (S: #478's conclusion states this worst case from the rules; its page
-  scenarios, each cell 20 seeds of 100 hours, measured 64.5 minutes at worst
-  from admission to served with a round of 30 minutes and a keep end of one
-  round plus 5 minutes).
+- **The bound.** With `wait_s` unchanged during the keep (The keep end,
+  above), the later revision is offered at the latest at the keep end plus
+  `write_window_s`, which is 1,860 s after the first keep with the suggested
+  values, and is served one round of the owner's processing after that. This
+  follows from the rules above: the keep end, then one write window. #478's
+  page scenarios measured 64.5 minutes at worst from the later revision's
+  admission, not from the first keep, to served, with a round of 30 minutes
+  and a keep end of one round plus 5 minutes (S; each cell is 20 seeds of 100
+  hours).
 - **A version withdrawn while an offer is kept** changes nothing on the
   record, and neither does a further raise that replaces a withdrawn
   version's revision. The kept offer runs to its end as any open offer does:
@@ -2622,14 +2629,7 @@ failure in a row for the interval above (#406). Its row shows
 record (§7.2). A write window that
 ends with no report ends the offer the same way; the record stays possibly held
 and is offered again while it is owed and not stopped (a record stopped
-before its window ends stays stopped, Reports). A kept offer whose due time
-passes, or whose write window ends with no report, ends with no failure in a
-row, no interval and nothing counted for the later revision (Kept offers,
-Counting). Before a `write` answer, when a "still working" was taken on it
-since its first keep, that due time is its keep end, which is not silence and
-shows no `PROGRESS_STALLED`. A kept offer's write window that ends with no
-report is silence and shows `PROGRESS_STALLED`, whatever "still working" the
-offer sent before its `confirm` (Kept offers, above; not built, #520). When the offer is the stopping
+before its window ends stays stopped, Reports). When the offer is the stopping
 offer (Reports), its silent end stops the record at its due time (#507).
 That stop holds from the due time for every reader (the rows, the summary, a
 take, the gauges) before any call stores it. A `take` call stores it, a
@@ -2643,6 +2643,14 @@ included, for 15 minutes (F4, F6). A removals-only `take` keeps
 `kp_handoff_seconds_since_pull` down, so an owner that takes only removals while
 its writes wait raises neither this alert nor `silent` (§8);
 `kp_handoff_oldest_owed_seconds` shows that wait, and the rule on it is #78's.
+A kept offer whose due time
+passes, or whose write window ends with no report, ends with no failure in a
+row, no interval and nothing counted for the later revision (Kept offers,
+Counting). Before a `write` answer, when a "still working" was taken on it
+since its first keep, that due time is its keep end, which is not silence and
+shows no `PROGRESS_STALLED`. A kept offer's write window that ends with no
+report is silence and shows `PROGRESS_STALLED`, whatever "still working" the
+offer sent before its `confirm` (Kept offers, above; not built, #520).
 
 **Declarations.** Four declarations exist, each applied only when its integer is
 above the last one applied for it, so a repeated run applies nothing twice

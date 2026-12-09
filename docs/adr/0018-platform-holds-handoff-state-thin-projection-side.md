@@ -308,8 +308,9 @@ wrong acknowledgement did not fit the mechanics.
   keep is refused when the revision being replaced is a withdrawn version's,
   and that condition is of the first keep only: a kept offer stays kept at a
   further later revision, since its keep end was fixed at the first keep; a
-  `confirm` or a report of the kept offer's token that finds its `seq`
-  already acknowledged ends the kept offer.
+  `confirm` of the kept offer's token that answers "already written", or its
+  written or skipped report that is a resend, ends the kept offer; its
+  failure report ends it as before, and "still working" ends nothing.
 - **A removed Document is not written back by a late publish, as the owner's
   obligation** (F2). How is the owner's own: for example one generation of a
   page at a time, with the removal queued behind it. The platform does not
@@ -360,7 +361,9 @@ wrong acknowledgement did not fit the mechanics.
   stays the only failure alert for a removal.
   Dated note, 2026-12-09 ([#485](https://github.com/davidlinnnn/data-ingestion/issues/485), #519; not built, #520): "no cap on the
   total that 'still working' reports can extend" stands for an offer that is
-  not kept; a kept offer ends at its keep end at the latest (F1's note). Two
+  not kept; a kept offer ends at its keep end at the latest, with the
+  registered wait unchanged during the keep (specification §7.4, Kept offers,
+  The keep end; F1's note). Two
   measures are added, `kp_handoff_offers_keep_ended_total` and
   `kp_handoff_offers_kept` (specification §7.4, Logs and metrics); an alert
   rule on the first is #78's.
