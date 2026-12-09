@@ -1088,8 +1088,8 @@ short:
 
 ## 11. Limits
 
-Values in this table marked *provisional* may change before the pilot release, and are fixed
-from it on.
+Values in this table marked *provisional* may change before the pilot release. From it on, a
+limit may be raised but never lowered, so a client built within today's limits keeps working.
 
 | Item | Limit |
 |---|---|

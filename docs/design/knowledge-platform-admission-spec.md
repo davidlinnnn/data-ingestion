@@ -334,7 +334,8 @@ candidate (§7.3) into the same function. In that transaction, in order:
   `rejected`, `expired`), does not count: a new one is a new route. An accepted
   item's `status` is its request's state and follows the request route's rule.
   The limits these routes enforce that are marked provisional may change until
-  the pilot release and are fixed from it on.
+  the pilot release; from it on a limit may be raised, never lowered (ruled
+  2026-12-10).
 - Authentication: the Source credential (pilot service-account token, §2).
 - Errors follow AIP-193:
 
