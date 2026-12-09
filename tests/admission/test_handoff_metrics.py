@@ -379,6 +379,20 @@ async def test_a_kept_offer_that_ends_in_silence_counts_as_an_expiry_not_a_keep_
     assert (keep_ended() - before[0], expired() - before[1]) == (0, 1)
 
 
+async def test_a_kept_offer_that_has_ended_is_not_gauged_whoever_stored_its_end(conn):
+    """`kp_handoff_offers_kept` reads a kept offer past its due time as ended before any call
+    stores that, and one an earlier image ended (it clears the offer, not the marks, #520) too."""
+    _, now, past = await kept_offer(conn)
+    await exported(conn, now + seconds(120))
+    kept = gauge("kp_handoff_offers_kept")
+    await exported(conn, past)
+    unstored = gauge("kp_handoff_offers_kept")
+    await conn.execute("UPDATE handoff_record SET offer_state = NULL")
+    await exported(conn, now + seconds(120))
+
+    assert (kept, unstored, gauge("kp_handoff_offers_kept")) == (1, 0, 0)
+
+
 async def test_an_offer_is_not_kept_by_the_marks_an_earlier_image_left_on_an_ended_one(conn):
     """#520's rollback: an image before the kept offers ends a kept offer without clearing the
     record's marks. They name that offer's number, so the record's next offer is an ordinary
