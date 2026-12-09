@@ -14,7 +14,8 @@ The decks, their rendered pages and the model's answers are in the #339 prototyp
 `manifest.json` there holds each deck's sha256, which `source_files` repeats. The contents
 started from that prototype's `out/*.D.json`, then took the spec's rules: a note's
 `markdown` is `""`, a chart is a `picture` block and its labels and values are its grid table's only, the title drawn in slide 4's image is a model-read entry, the merged header
-cell spans two columns as in the deck, and `table-status` `html` is built from its grid. Page
+cell spans two columns as in the deck, and every `bbox` is from the slide's bottom-left corner
+(#512: the slide height, 540 points, minus the top-left value the prototype gave). Page
 and picture images are not here; `check_content` does not read them.
 Block refs are not contiguous (D2 skips `#/texts/22`–`31`, the axis labels #339 delivered, which
 the spec leaves out: a chart's own texts outside its title and grid); a ref only has to be unique.

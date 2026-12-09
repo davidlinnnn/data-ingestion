@@ -23,33 +23,24 @@
    {
     "id": "slide-reading",
     "version": 1,
-    "components": [],
-    "module_digest": "9999999999999999999999999999999999999999999999999999999999999999"
+    "components": []
    },
    {
     "id": "table-status",
     "version": 1,
-    "components": [],
-    "module_digest": "9999999999999999999999999999999999999999999999999999999999999999"
+    "components": []
    },
    {
     "id": "picture-interpretation",
     "version": 1,
-    "components": [],
-    "module_digest": "9999999999999999999999999999999999999999999999999999999999999999"
+    "components": []
    },
    {
     "id": "canonical-mapping",
     "version": 1,
-    "components": [],
-    "module_digest": "9999999999999999999999999999999999999999999999999999999999999999"
+    "components": []
    }
-  ],
-  "runtime_identity": {
-   "python": "3.12",
-   "docling_slim": "2.132.0",
-   "build_id": "1-r1"
-  }
+  ]
  },
  "pages": [
   {
@@ -93,11 +84,9 @@
      "slide": 1,
      "bbox": {
       "l": 67.5,
-      "t": 207.0,
+      "t": 333.0,
       "r": 651.5,
-      "b": 251.5,
-      "coord_origin": "TOPLEFT",
-      "unit": "pt"
+      "b": 288.5
      }
     }
    ],
@@ -114,11 +103,9 @@
      "slide": 1,
      "bbox": {
       "l": 213.0,
-      "t": 314.0,
+      "t": 226.0,
       "r": 507.0,
-      "b": 347.0,
-      "coord_origin": "TOPLEFT",
-      "unit": "pt"
+      "b": 193.0
      }
     }
    ],
@@ -135,11 +122,9 @@
      "slide": 2,
      "bbox": {
       "l": 200.5,
-      "t": 46.5,
+      "t": 493.5,
       "r": 519.5,
-      "b": 92.0,
-      "coord_origin": "TOPLEFT",
-      "unit": "pt"
+      "b": 448.0
      }
     }
    ],
@@ -156,11 +141,9 @@
      "slide": 2,
      "bbox": {
       "l": 46.0,
-      "t": 134.0,
+      "t": 406.0,
       "r": 187.0,
-      "b": 168.0,
-      "coord_origin": "TOPLEFT",
-      "unit": "pt"
+      "b": 372.0
      }
     }
    ],
@@ -177,11 +160,9 @@
      "slide": 2,
      "bbox": {
       "l": 79.5,
-      "t": 176.0,
+      "t": 364.0,
       "r": 518.5,
-      "b": 207.5,
-      "coord_origin": "TOPLEFT",
-      "unit": "pt"
+      "b": 332.5
      }
     }
    ],
@@ -198,11 +179,9 @@
      "slide": 2,
      "bbox": {
       "l": 117.0,
-      "t": 215.0,
+      "t": 325.0,
       "r": 527.5,
-      "b": 241.5,
-      "coord_origin": "TOPLEFT",
-      "unit": "pt"
+      "b": 298.5
      }
     }
    ],
@@ -219,11 +198,9 @@
      "slide": 2,
      "bbox": {
       "l": 79.5,
-      "t": 248.5,
+      "t": 291.5,
       "r": 468.0,
-      "b": 280.0,
-      "coord_origin": "TOPLEFT",
-      "unit": "pt"
+      "b": 260.0
      }
     }
    ],
@@ -240,11 +217,9 @@
      "slide": 2,
      "bbox": {
       "l": 46.0,
-      "t": 290.5,
+      "t": 249.5,
       "r": 234.0,
-      "b": 325.0,
-      "coord_origin": "TOPLEFT",
-      "unit": "pt"
+      "b": 215.0
      }
     }
    ],
@@ -261,11 +236,9 @@
      "slide": 2,
      "bbox": {
       "l": 79.5,
-      "t": 332.5,
+      "t": 207.5,
       "r": 460.0,
-      "b": 364.0,
-      "coord_origin": "TOPLEFT",
-      "unit": "pt"
+      "b": 176.0
      }
     }
    ],
@@ -295,11 +268,9 @@
      "slide": 3,
      "bbox": {
       "l": 129.0,
-      "t": 47.0,
+      "t": 493.0,
       "r": 590.0,
-      "b": 94.0,
-      "coord_origin": "TOPLEFT",
-      "unit": "pt"
+      "b": 446.0
      }
     }
    ],
@@ -316,11 +287,9 @@
      "slide": 3,
      "bbox": {
       "l": 47.5,
-      "t": 126.0,
+      "t": 414.0,
       "r": 756.0,
-      "b": 315.0,
-      "coord_origin": "TOPLEFT",
-      "unit": "pt"
+      "b": 225.0
      }
     }
    ],
@@ -335,11 +304,9 @@
      "slide": 4,
      "bbox": {
       "l": 192.0,
-      "t": 46.0,
+      "t": 494.0,
       "r": 528.0,
-      "b": 93.0,
-      "coord_origin": "TOPLEFT",
-      "unit": "pt"
+      "b": 447.0
      }
     }
    ],
@@ -356,11 +323,9 @@
      "slide": 4,
      "bbox": {
       "l": 130.0,
-      "t": 122.0,
+      "t": 418.0,
       "r": 579.5,
-      "b": 364.5,
-      "coord_origin": "TOPLEFT",
-      "unit": "pt"
+      "b": 175.5
      }
     }
    ],
@@ -389,11 +354,9 @@
      "slide": 4,
      "bbox": {
       "l": 58.5,
-      "t": 398.5,
+      "t": 141.5,
       "r": 264.5,
-      "b": 419.5,
-      "coord_origin": "TOPLEFT",
-      "unit": "pt"
+      "b": 120.5
      }
     }
    ],
@@ -410,11 +373,9 @@
      "slide": 6,
      "bbox": {
       "l": 160.5,
-      "t": 47.5,
+      "t": 492.5,
       "r": 558.5,
-      "b": 93.5,
-      "coord_origin": "TOPLEFT",
-      "unit": "pt"
+      "b": 446.5
      }
     }
    ],
@@ -431,11 +392,9 @@
      "slide": 6,
      "bbox": {
       "l": 82.5,
-      "t": 118.0,
+      "t": 422.0,
       "r": 687.0,
-      "b": 435.0,
-      "coord_origin": "TOPLEFT",
-      "unit": "pt"
+      "b": 105.0
      }
     }
    ],
@@ -453,11 +412,9 @@
      "slide": 6,
      "bbox": {
       "l": 70.9,
-      "t": 110.2,
+      "t": 429.8,
       "r": 700.8,
-      "b": 440.9,
-      "coord_origin": "TOPLEFT",
-      "unit": "pt"
+      "b": 99.1
      }
     }
    ],
@@ -596,8 +553,7 @@
    "item_id": "#/tables/0/status",
    "method_ref": {
     "id": "table-status",
-    "version": 1,
-    "digest": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+    "version": 1
    },
    "scope": "item",
    "origin": "reconstruction",
@@ -605,7 +561,6 @@
     "#/tables/0"
    ],
    "content": {
-    "html": "<table><tr><th>Stage</th><th colspan=\"2\">Median (s)</th></tr><tr><td>parse</td><td>41</td><td>p95 88</td></tr><tr><td>enrich</td><td>120</td><td>p95 300</td></tr><tr><td>finalize</td><td>3</td><td>p95 5</td></tr></table>",
     "grid": {
      "num_rows": 4,
      "num_cols": 3,
@@ -712,17 +667,14 @@
      ]
     }
    },
-   "evidence_refs": [],
    "status": "unverified",
-   "status_reason": "",
-   "signals": {}
+   "status_reason": ""
   },
   {
    "item_id": "#/pictures/0/description",
    "method_ref": {
     "id": "picture-interpretation",
-    "version": 1,
-    "digest": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+    "version": 1
    },
    "scope": "item",
    "origin": "interpretation",
@@ -730,17 +682,14 @@
     "#/pictures/0"
    ],
    "content": "Bar chart titled \"Weekly documents (sketch)\" with four vertical blue bars and no axis labels or values. Bar heights increase from the first to the second, drop at the third, and the fourth is the tallest: first bar is the shortest, second is about twice as tall, third is between the first and second, fourth is the tallest.",
-   "evidence_refs": [],
    "status": "unverified",
-   "status_reason": "",
-   "signals": {}
+   "status_reason": ""
   },
   {
    "item_id": "#/pictures/1/description",
    "method_ref": {
     "id": "picture-interpretation",
-    "version": 1,
-    "digest": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+    "version": 1
    },
    "scope": "item",
    "origin": "interpretation",
@@ -748,17 +697,14 @@
     "#/pictures/1"
    ],
    "content": "Clustered bar chart with two unlabeled series (blue and red) across three categories on a y-axis from 0 to 12. CANONICAL_INVALID: blue 4, red 1. TIMEOUT: blue 11, red 6. ARTIFACT_MISMATCH: blue 1, red 0. No legend shown.",
-   "evidence_refs": [],
    "status": "unverified",
-   "status_reason": "",
-   "signals": {}
+   "status_reason": ""
   },
   {
    "item_id": "#/texts/35/reading",
    "method_ref": {
     "id": "slide-reading",
-    "version": 1,
-    "digest": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+    "version": 1
    },
    "scope": "item",
    "origin": "reconstruction",
@@ -766,10 +712,8 @@
     "#/texts/35"
    ],
    "content": "Weekly documents (sketch)",
-   "evidence_refs": [],
    "status": "unverified",
-   "status_reason": "",
-   "signals": {}
+   "status_reason": ""
   }
  ],
  "limitations": [

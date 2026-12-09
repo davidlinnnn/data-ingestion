@@ -1040,14 +1040,16 @@ changes neither whether nor when a field is present」。
 | 組 | 欄位 | 什麼時候讀 |
 |---|---|---|
 | 本文（Body） | `schema`；區塊的 `ref`、`kind`、`markdown`；enrichment 的 `method_ref.id`、`item_id`、`target_refs`、`content`、`status` | 一定要讀。內文的 Markdown 是各區塊的 `markdown` 用空行接起來（內容規格 §3.2）。表格與圖片看 `ref` 的集合（`#/tables/…`、`#/pictures/…`）判斷，不看 `kind`。`method_ref.id` 是產生這筆 enrichment 的方法（`paper-pdf@1`：`picture-ocr`、`picture-interpretation`、`formula`、`code`、`table-status`、`document-summary`），Picture Interpretation 再看 `item_id` 的結尾分辨是哪個輸出欄位；`target_refs` 是它講的區塊；表格的 `status` 決定能不能用表格的值（內容規格 §3.3；帶 `grid` 的表格沒有狀態） |
-| 引用與顯示（Citing and showing） | `revision.canonical_revision_id` 與 `revision.source_revision_id`；區塊的 `locators`；`pages`；圖片的 `image`；enrichment 的 `evidence_refs`；`artifacts` | 要從外部指名一個區塊、說明內容出自哪個 Source Revision、指回區塊在來源裡的位置，或顯示頁、圖片、證據檔時（內容規格 §4） |
+| 引用與顯示（Citing and showing） | `revision.canonical_revision_id` 與 `revision.source_revision_id`；區塊的 `locators`；`pages`；圖片的 `image`；`artifacts` | 要從外部指名一個區塊、說明內容出自哪個 Source Revision、指回區塊在來源裡的位置，或顯示頁、圖片時（內容規格 §4） |
 | 特定格式或用途（By format or use） | 區塊的 `text`、`role_uncertain`、`parent`、`grid`、`native_text`、`alt`、`title`、`source_target`；enrichment 的 `origin` 與 `method_ref.version`；`omitted`；`limitations` | 用途需要時才讀：不含 Markdown 語法的文字，以及不在任何 `markdown` 裡的來源文字（*PPTX* 的講者備註、圖片裡的文字 `native_text`）；`kind` 可不可信；巢狀關係（*Markdown*、*PPTX*）；來源自己的表格儲存格；圖片的替代文字與標題、沒有擷取的圖片的目標（*Markdown*）；enrichment 是重建原文還是解讀，也標記模型讀出的文字（*PPTX*）；要解析某個方法的 `content` 時看它的版本（內容規格 §7）；來源有而內容沒有交付的部分（內容規格 §3.4）；Processing Profile 可能出錯的地方與這份文件的事實（內容規格 §3.5） |
-| 追查紀錄（Tracing） | `revision` 的其餘欄位；`source_files`；`processing`；enrichment 的 `method_ref.digest`、`scope`、`status_reason`、`signals` | 追查內容怎麼產生時才讀：「No rule of this document asks a reader to act on them」 |
+| 追查紀錄（Tracing） | `revision` 的其餘欄位；`source_files`；`processing`；enrichment 的 `scope`、`status_reason` | 追查內容怎麼產生時才讀：「No rule of this document asks a reader to act on them」。方法的程式 digest、runtime identity、每個 item 的 signals 與證據檔不在內容裡，平台留在 Processing Result（內容規格 §3.1、§3.3） |
 
 每種格式都一樣的：
 
 - **指名一個區塊**用它的 `ref` 加上 `canonical_revision_id`（內容規格 §3.2 `ref`）。
-- **位置在 `locators`**，以 `kind` 區分：PDF 是頁與 `bbox`；*Markdown* 是 `main` 檔的行號 `line_start`、
+- **位置在 `locators`**，以 `kind` 區分：PDF 是頁與 `bbox`，`bbox` 是 `{l, t, r, b}`，單位是 point、原點在頁
+  的左下角，所以 `t` 大於 `b`（高度為零的框兩者相等；*PPTX* 的 `bbox` 在投影片上，規則相同）。要畫在頁面圖上（像素、原點在左上）：
+  `x = l × 圖的像素寬 / width`、`y = (height - t) × 圖的像素高 / height`，`width` 與 `height` 是 `pages` 裡那一頁的；*Markdown* 是 `main` 檔的行號 `line_start`、
   `line_end`，從 1 算、兩端都含。`kind` 是開放的集合：「a reader skips a locator whose kind it does not
   know」（內容規格 §3.2）。
 - **`omitted`** 列出來源有、內容沒有交付的部分，每項帶原因；`reason` 是開放的集合（內容規格 §3.4）。
@@ -1058,7 +1060,9 @@ changes neither whether nor when a field is present」。
   交付，不解讀）、`HTML_NOT_INTERPRETED`（raw HTML 照原文交付，不解讀）。`document` 代碼的 `detail` 寫出行號
   （`lines 12, 40`）：`HTML_IMAGE_NOT_CAPTURED`（HTML 的 `<img>`，它不是圖片區塊）、`REMOTE_IMAGE_NOT_CAPTURED`
   （目標是網址的圖片）、`IMAGE_FORMAT_NOT_SUPPORTED`（附件的格式 Processing Profile 不讀）。
-- **表格先看狀態再用值**（內容規格 §3.3 Reading a table）：`disputed` 的表格不顯示任何值，也不顯示從值
+- **表格先看狀態再用值**（內容規格 §3.3 Reading a table）。表格的 `table-status` 的 `content` 只有 `grid`，
+  表格的呈現是它區塊的 `markdown`（PDF 有合併儲存格時是 HTML；*PPTX* 是 Markdown 表格，合併只在 `grid`）；enrichment 不帶品質分數，品質只看 `status`
+  （內容規格 §3.3）：`disputed` 的表格不顯示任何值，也不顯示從值
   推出的東西，可以拿來比對與排序；`unverified` 的值只能連同狀態與表格的 `ref` 一起引用；兩種狀態都不從值
   下比較或結論。區塊帶 `grid` 的表格（*Markdown* 的表格）沒有 `table-status`、沒有狀態：儲存格是來源自己的，
   照來源的文字使用，上面的規則不約束它（內容規格 §3.3 Tables）。
