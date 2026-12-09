@@ -825,6 +825,8 @@ async def confirm(
                     offer_no=t.offer, offer_state="writing", offer_due=now + window,
                     possibly_held=True,
                 )  # fmt: skip
+                if r["stopping_offer"] is not None:  # the mark goes with the open offer (#507)
+                    r["stopping_offer"] = t.offer
                 _next_offer(r, r["offer_due"], r["failures"] + 1)
             if answer == "write" and r is not None:
                 left = int((r["window_end"] - now).total_seconds())

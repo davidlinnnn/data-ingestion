@@ -301,6 +301,8 @@ class FakePlatform:
                         r.confirmed_removal = t.target is None
                         r.window_end = now + self._write_within
                         r.offer_no, r.offer_state, r.offer_due = t.offer, "writing", r.window_end
+                        if r.stopping_offer is not None:  # the mark goes with the open offer
+                            r.stopping_offer = t.offer
                         r.retry_after(r.window_end, r.failures + 1)
                         r.possibly_held = True
                     left = int((r.window_end or now) - now)  # whole seconds, as on the platform

@@ -956,13 +956,16 @@ async def test_a_removal_silent_more_times_than_the_limit_is_still_offered(hando
     assert (await handoff.get_summary()).stopped == 0
 
 
+@pytest.mark.parametrize("stored", [True, False], ids=["stored", "unstored"])
 @pytest.mark.parametrize("restart", ["revision", "redo", "reset"])
 async def test_a_new_revision_a_redo_or_a_reset_restarts_a_silently_stopped_write_from_0(
-    handoff, source, clock, restart
+    handoff, source, clock, restart, stored
 ):
+    """Whether or not a take has stored the silent stop before the restart (#507)."""
     await source.publish("slow", "r1", "crv-1", b"x")
     await silent_rounds(handoff, clock, STOP_AT)
-    assert await handoff.take(10) == []
+    if stored:
+        assert await handoff.take(10) == []
     if restart == "revision":
         await source.publish("slow", "r1", "crv-2", b"y")
     elif restart == "redo":
@@ -994,8 +997,9 @@ async def test_an_eighth_end_not_yet_stored_is_stopped_for_every_reader(handoff,
 
 async def test_the_fake_and_the_api_answer_one_call_sequence_alike(handoff, source, clock):
     """One sequence, every answer written down; both sides must give this transcript. Delivery 7's
-    token confirms after delivery 8, the one that would stop the write, was taken: its window
-    takes the record, and neither its silence nor its `failed` stops it. Delivery 9 does."""
+    token confirms after delivery 8, the stopping one, was taken: its window takes the record
+    and the mark with it, so its window's silence stops the write (#507). A late token's `done`
+    still ends the stop."""
     seen: list[object] = []
     await source.publish("d", "r1", "crv-1", b"x")
     await silent_rounds(handoff, clock, STOP_AT - 2)
@@ -1009,10 +1013,7 @@ async def test_the_fake_and_the_api_answer_one_call_sequence_alike(handoff, sour
     seen.append(await handoff.failed([seventh], "LATE"))  # its window ended: ignored
     seen.append((await handoff.get_summary()).stopped)
     clock.now += CAP
-    [ninth] = await handoff.take(10)
-    seen.append(await asked(handoff, [ninth]))
-    seen.append(await handoff.failed([ninth], "UNREADABLE"))
-    seen.append((await handoff.get_summary()).stopped)
+    seen.append(await handoff.take(10))
     clock.now += 10 * CAP
     seen.append(await handoff.take(10))
     seen.append(await asked(handoff, [seventh]))  # a late token of the stopped write writes
@@ -1020,9 +1021,43 @@ async def test_the_fake_and_the_api_answer_one_call_sequence_alike(handoff, sour
     seen.append((await handoff.get_summary()).stopped)
 
     assert seen == [
-        [Answer.WRITE], [Answer.DISCARD], [], 0, [Answer.WRITE], [], 1, [], [Answer.WRITE], 0
+        [Answer.WRITE], [Answer.DISCARD], [], 1, [], [], [Answer.WRITE], 0
     ]  # fmt: skip
     source.expect_fake_view("d", "r1", "done")
+
+
+async def test_an_earlier_token_whose_window_follows_the_stopping_take_carries_the_stop(
+    handoff, source, clock
+):
+    """Delivery 7's token confirms after delivery 8 is taken: once the count is at the limit, the
+    open offer's end without success stops the write, whichever token holds it (#507)."""
+    await source.publish("slow", "r1", "crv-1", b"x")
+    [*_, seventh] = await silent_rounds(handoff, clock, STOP_AT - 1)
+    await handoff.take(10)
+    assert await asked(handoff, [seventh]) == [Answer.WRITE]
+    clock.now += WINDOW + 1
+
+    assert await handoff.take(10) == []
+    assert (await handoff.get_summary()).stopped == 1
+    source.expect_fake_view("slow", "r1", SILENT_STOP)
+
+
+async def test_an_old_token_confirming_after_every_take_is_stopped_at_the_limit(
+    handoff, source, clock
+):
+    """A worker that answers each new offer by confirming the first delivery's token again still
+    reaches the limit: each take counts, and the window it opens carries the mark (#507)."""
+    await source.publish("slow", "r1", "crv-1", b"x")
+    [first] = await handoff.take(10)
+    clock.now += WAIT + CAP
+    takes = 1
+    while takes < 3 * STOP_AT and await handoff.take(10):
+        takes += 1
+        assert await asked(handoff, [first]) == [Answer.WRITE]
+        clock.now += WINDOW + CAP
+
+    assert takes == STOP_AT
+    assert (await handoff.get_summary()).stopped == 1
 
 
 async def test_a_removal_reported_failed_is_never_stopped(handoff, source, clock):
