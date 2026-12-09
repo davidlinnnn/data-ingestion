@@ -53,6 +53,7 @@ POOL_WAIT_S = 2.0  # a /v1/ call waits this long for a connection, then answers 
 OBSERVE_S = 15.0
 
 log = logging.getLogger(__name__)
+PEPS = pydantic.TypeAdapter(dict[str, pydantic.StrictStr])  # digest -> service identity
 SOURCES = pydantic.TypeAdapter(dict[str, batches.SourceSettings])
 PIPELINES = pydantic.TypeAdapter(dict[str, reports.Pipeline])
 
@@ -127,9 +128,11 @@ def main(argv: list[str] | None = None) -> int:
     `start_deadline_s` and `update_interval_s`, any other a projection's (§7.4), which also carries
     its handoff values `wait_s`, `removal_wait_s` and `write_window_s`, the last at most 300, and
     may carry `max_failed_reports`, an integer from 1 to 50 (8 when left out, #479).
-    Without it every status report is 401 and no attempt is progress_stalled. KP_CREDENTIALS,
-    KP_PIPELINES or KP_HANDOFF_DECLARATIONS not valid is named on stderr with the location and
-    reason of each error, a digest key included. The custody bucket
+    Without it every status report is 401 and no attempt is progress_stalled. Each of
+    KP_AUTHZ_PEP_CREDENTIALS, KP_CREDENTIALS, KP_PIPELINES, KP_SOURCES and KP_HANDOFF_DECLARATIONS
+    that is not valid is named on stderr as `<SETTING> is not valid at <location> (<reason>)`, for
+    every error, its checks across entries included; a location starts with the entry's key, such
+    as a credential digest, or is `(root)`. The custody bucket
     is KP_S3_ENDPOINT and KP_S3_BUCKET with the AWS_* credentials, as for the processing workers;
     the credentials need s3:ListBucket, without which S3 answers a missing object with 403.
     KP_MAX_FILE_SIZE is the maximum file size in bytes (default 50 MB); with KP_PAUSE_BACKLOG,
@@ -346,14 +349,15 @@ def main(argv: list[str] | None = None) -> int:
 
 def _peps() -> dict[str, str] | None:
     """KP_AUTHZ_PEP_CREDENTIALS, or None, said on stderr, when it is not valid."""
+    # Parsed by json, as before #517, which keeps a duplicate key's last value and a lone surrogate.
     try:
-        peps = json.loads(os.environ.get("KP_AUTHZ_PEP_CREDENTIALS", "{}"))
-    except json.JSONDecodeError:
-        peps = None
-    if not isinstance(peps, dict) or not all(isinstance(v, str) for v in peps.values()):
-        print("KP_AUTHZ_PEP_CREDENTIALS must be a JSON object of strings", file=sys.stderr)
-        return None
-    return peps
+        return PEPS.validate_python(json.loads(os.environ.get("KP_AUTHZ_PEP_CREDENTIALS", "{}")))
+    except json.JSONDecodeError as error:
+        where = [f"(root) (Invalid JSON: {error.msg} at line {error.lineno} column {error.colno})"]
+    except pydantic.ValidationError as error:
+        where = _where(error)
+    _not_valid("KP_AUTHZ_PEP_CREDENTIALS", where)
+    return None
 
 
 def _credentials() -> dict[str, Credential] | None:
@@ -363,10 +367,21 @@ def _credentials() -> dict[str, Credential] | None:
     except pydantic.ValidationError as error:
         _not_valid("KP_CREDENTIALS", _where(error))
         return None
-    ids = [c.credential_id for c in credentials.values()]
-    tenants = {c.tenant_id for c in credentials.values() if isinstance(c, SourceCredential)}
-    if len(set(ids)) < len(ids) or len(tenants) > 1:
-        print("KP_CREDENTIALS needs distinct credential_ids and one tenant_id", file=sys.stderr)
+    ids: set[str] = set()
+    tenant = None  # the deployment's one tenant (Q7), the first Source credential's
+    where = []
+    for digest, credential in credentials.items():
+        if credential.credential_id in ids:
+            where.append(f"{digest}.credential_id (another credential has this credential_id)")
+        ids.add(credential.credential_id)
+        if isinstance(credential, SourceCredential):
+            tenant = tenant or credential.tenant_id
+            if credential.tenant_id != tenant:
+                where.append(
+                    f"{digest}.tenant_id (another Source credential names another tenant_id)"
+                )
+    if where:
+        _not_valid("KP_CREDENTIALS", where)
         return None
     return credentials
 
@@ -375,8 +390,8 @@ def _sources() -> dict[str, batches.SourceSettings] | None:
     """KP_SOURCES by source_id, or None, said on stderr, when it is not valid."""
     try:
         return SOURCES.validate_json(os.environ.get("KP_SOURCES", "{}"))
-    except pydantic.ValidationError:
-        print("KP_SOURCES is not valid", file=sys.stderr)
+    except pydantic.ValidationError as error:
+        _not_valid("KP_SOURCES", _where(error))
         return None
 
 

@@ -366,16 +366,41 @@ def without(registration: dict, field: str) -> dict:
             "at d1.write_window_s (Input should be greater than 0),"
             " d2.wait_s (Input should be a valid integer, got a number with a fractional part)",
         ),
-        # The two other settings that name a location do it in the same form.
+        # The other JSON settings name a location in the same form, their checks across entries
+        # included (#517).
         (
             "KP_CREDENTIALS",
             "not json",
             "at (root) (Invalid JSON: expected ident at line 1 column 2)",
         ),
         (
+            "KP_CREDENTIALS",
+            json.dumps({"d1": SOURCE, "d2": SOURCE, "d3": SOURCE | {"tenant_id": "t2"}}),
+            "at d2.credential_id (another credential has this credential_id),"
+            " d3.credential_id (another credential has this credential_id),"
+            " d3.tenant_id (another Source credential names another tenant_id)",
+        ),
+        (
+            "KP_CREDENTIALS",
+            json.dumps({"d1": SOURCE, "d2": SOURCE | {"credential_id": "c2", "tenant_id": "t2"}}),
+            "at d2.tenant_id (another Source credential names another tenant_id)",
+        ),
+        (
             "KP_HANDOFF_DECLARATIONS",
             '{"retire": {"wiki": "1"}}',
             "at retire.wiki (Input should be a valid integer)",
+        ),
+        (
+            "KP_SOURCES",
+            '{"km": {"ordering": "newest"}}',
+            "at km.ordering (Input should be 'source_version' or 'arrival')",
+        ),
+        ("KP_AUTHZ_PEP_CREDENTIALS", '{"d1": 1}', "at d1 (Input should be a valid string)"),
+        ("KP_AUTHZ_PEP_CREDENTIALS", "[]", "at (root) (Input should be a valid dictionary)"),
+        (
+            "KP_AUTHZ_PEP_CREDENTIALS",
+            "not json",
+            "at (root) (Invalid JSON: Expecting value at line 1 column 1)",
         ),
     ],
 )
@@ -416,6 +441,14 @@ def test_check_config_passes_valid_settings_with_no_database_or_storage(monkeypa
     assert capsys.readouterr() == ("", "")
 
 
+@pytest.mark.parametrize("value", ['{"d0": 1, "d0": "wiki"}', '{"d0": "\\ud800"}', '{"d0": ""}'])
+def test_the_pep_credentials_accept_what_they_did_before_517(monkeypatch, value):
+    """A JSON object of strings as Python's json reads it: a duplicate key's last value."""
+    checking(monkeypatch, VALID | {"KP_AUTHZ_PEP_CREDENTIALS": value})
+
+    assert main(["check-config"]) == 0
+
+
 @pytest.mark.parametrize("variable, value", [c for c in MALFORMED if c[0] in CHECKED])
 def test_check_config_refuses_a_malformed_setting_with_the_apis_line(
     monkeypatch, capsys, variable, value
@@ -438,7 +471,7 @@ def test_check_config_names_every_setting_that_fails(monkeypatch, capsys):
     assert main(["check-config"]) == 2
     assert capsys.readouterr().err == (
         "KP_PIPELINES is not valid at (root) (Invalid JSON: expected ident at line 1 column 2)\n"
-        "KP_SOURCES is not valid\n"
+        "KP_SOURCES is not valid at km.ordering (Input should be 'source_version' or 'arrival')\n"
         "KP_HANDOFF_DECLARATIONS is required: `{}` when nothing is declared\n"
     )
 
