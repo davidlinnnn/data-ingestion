@@ -36,7 +36,7 @@ step checks:
 Any difference prints FAILED and the script exits 1.
 
 Result, [coexist.txt](coexist.txt): 54 checks ok, none FAILED (`{"steps_failed": 0}`). What each
-step shows is what the design and specification §13 state for an unstored stop:
+step shows is what specification §13 states for an unstored stop:
 
 | Step | Request C | C's `rag` row | Request D | D's `rag` row | `rag` offered | Summary `stopped` |
 |---|---|---|---|---|---|---|
@@ -61,8 +61,8 @@ The checks can fail. The first run of this version expected the earlier image to
 step 3, and this image not to offer it in step 4, because it overlooked the retry interval that
 the earlier image's expiry starts. That run printed `FAILED rag offered: 0, expected 1` in step 3
 and `FAILED rag offered: 1, expected 0` in step 4, with the summary, row and call-count lines
-that follow from them. The table above is what that run showed. It is also what the design
-predicted for an unstored stop that the earlier image reads first.
+that follow from them. The table above is what that run showed. It is also what specification §13
+states for an unstored stop that the earlier image reads first.
 
 **Negative control.** The same script with the earlier image's schema (before 0007),
 `--schema "$OLD/src/kp_admission/schema.sql"`, fails

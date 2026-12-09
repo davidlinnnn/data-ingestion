@@ -1662,6 +1662,9 @@ report counts when its target's Source Revision is R or a later one:
   target and ended with a `failed` report, and the projection does not serve R
   or a later Source Revision. A stopped record is judged before its last end:
   a late token's write window that ends in silence leaves the row `failed`.
+  A stopped row's error is that of its stopping delivery's end (§5.5): the
+  report's, or the platform's `PROGRESS_STALLED` when that end was silence
+  (#507).
 - **Skipped**: the record is acknowledged with `skipped` for such a target,
   and the projection does not serve R or a later Source Revision.
 - **Stalled**: the projection does not serve R or a later Source Revision, and
@@ -3074,10 +3077,12 @@ Four reasons of that domain are the platform's own judgments of a request
 2026-12-08, #334, the fourth on 2026-12-09, #479), all with `cause` `platform`
 and not retryable: `NO_CANONICAL_REVISION` (canonical processing succeeded and
 formed no Canonical Revision), `PROGRESS_STALLED` (canonical processing is past
-its time limit, or a projection's offer ran out its wait, §7.2),
+its time limit, or a projection's offer ran out its wait, §7.2: on a `waiting`
+row, or on a stopped `failed` row whose last delivery ended in silence, §5.5,
+#507),
 `DELETION_STALLED` (a deletion is past its cleanup target) and
-`PROJECTION_RETRIES_EXHAUSTED` (a required projection failed until the platform
-stopped offering it the Document, §5.5).
+`PROJECTION_RETRIES_EXHAUSTED` (a required projection failed or stayed silent
+until the platform stopped offering it the Document, §5.5).
 
 The handoff calls (§7.4) refuse an item, inside a `200`, with `UNCONFIRMED` (a
 `done` whose write was never confirmed) or `REMOVAL_NOT_SKIPPABLE`; a
