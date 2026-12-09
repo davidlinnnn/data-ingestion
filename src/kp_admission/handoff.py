@@ -821,14 +821,15 @@ async def confirm(
             r = records.get(t.record_id)
             answer = _answer(r, t, current, documents, now)
             if answer == "write" and r is not None and not _mine(r, t, now):
+                marked = r["offer_state"] is not None and r["stopping_offer"] == r["offer_no"]
                 r.update(
                     confirmed_generation=t.generation, confirmed_seq=t.seq,
                     confirmed_action=t.action, confirmed_offer=t.offer, window_end=now + window,
                     offer_no=t.offer, offer_state="writing", offer_due=now + window,
                     possibly_held=True,
                 )  # fmt: skip
-                if r["stopping_offer"] is not None:  # the mark goes with the open offer (#507)
-                    r["stopping_offer"] = t.offer
+                # The mark goes with the open offer it sits on; one on an ended one is void (#507).
+                r["stopping_offer"] = t.offer if marked else None
                 _next_offer(r, r["offer_due"], r["failures"] + 1)
             if answer == "write" and r is not None:
                 left = int((r["window_end"] - now).total_seconds())

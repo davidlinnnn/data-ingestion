@@ -949,6 +949,42 @@ async def test_a_take_offers_no_record_it_locked_to_store_a_stop(conn, monkeypat
     assert len(offers) == (0 if removals_only else 1)
 
 
+async def test_a_confirm_does_not_move_a_mark_left_on_an_ended_offer(conn):
+    """An image before #507 ends the marked offer without clearing the mark, the record is raised,
+    and that image offers it at the new `seq` without counting. This image's `confirm` of that
+    offer must not carry the stale mark: the summary, the row and the take agree it is not
+    stopped (#507)."""
+    one = RETRIEVAL.model_copy(update={"max_failed_reports": 1})
+    uid, srv = await document(conn)
+    await accept(conn, uid, srv)
+    now = datetime.now(UTC) + LATER
+    assert len(await handoff.take(conn, one, 10, now)) == 1  # offer 1, marked
+    cursor = await conn.execute(
+        "UPDATE handoff_record SET offer_state = NULL WHERE document_uid = %s"
+        " RETURNING failed_seq, failed_reports, stopping_offer",
+        (uid,),
+    )
+    stale = await cursor.fetchone()  # the earlier image's expiry: the mark stays
+    srv = await newer(conn, uid)
+    await accept(conn, uid, srv)  # raised: a new seq
+    now += LATER
+    [offer] = await handoff.take(conn, one, 10, now)
+    await conn.execute(  # as the earlier image's take: the count and the mark left as they were
+        "UPDATE handoff_record SET failed_seq = %s, failed_reports = %s, stopping_offer = %s"
+        " WHERE document_uid = %s",
+        (*stale, uid),
+    )
+    assert [a.answer for a in await handoff.confirm(conn, one, [offer.token], now)] == ["write"]
+    now += WINDOW + LATER
+
+    summary = await handoff_declare.summary(conn, one, now)
+    [[row]] = await handoff.rows(conn, [(uid, srv, ["retrieval"])], now)
+    offers = await handoff.take(conn, one, 10, now)
+
+    assert (summary.stopped, row.stopped) == (0, False)
+    assert [o.document_uid for o in offers] == [uid]
+
+
 async def test_a_silent_stop_after_an_earlier_revisions_failure_shows_the_platforms_error(conn):
     """The row of a stop by silence shows the platform's error, not a `failed` report of an
     earlier target that the record kept (#507)."""
