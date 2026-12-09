@@ -1,0 +1,17 @@
+#!/usr/bin/env -S uv run python
+"""Write docs/api/openapi-v1.json, the OpenAPI document a Source is given: the app's /v1/ routes
+and the schemas they reach (#526). tests/admission/test_openapi_v1.py fails until it is rerun
+after a change to a /v1/ route or schema.
+
+    scripts/openapi-v1
+"""
+
+import json
+from pathlib import Path
+
+from kp_admission.api import source_openapi
+
+OUT = Path(__file__).parents[1] / "docs/api/openapi-v1.json"
+OUT.parent.mkdir(exist_ok=True)
+OUT.write_text(json.dumps(source_openapi(), indent=2, ensure_ascii=False) + "\n")
+print(OUT)

@@ -45,7 +45,8 @@ four kinds, and says which in a status line at its top:
 | Document | Kind | Ticket | Covers |
 |---|---|---|---|
 | [Admission specification](knowledge-platform-admission-spec.md) | Contract | #31; built by #95–#99, #194, #268 | Batch API, admission rules, status, deletion, exact-revision content reads, dispatch and durability, limits, error reasons |
-| [Document submission guide](knowledge-platform-file-upload.md) (zh-TW) | Contract companion | #96, #194, #184 | The one document to read on how a Source hands documents to the platform: design and decisions, why the API has these calls, architecture and sequence diagrams, failure table, quick start and field tables for Source developers, deployment needs for DevOps, implementation status, the large-file assessment |
+| [Source API document](../api/source-api.md), with [`openapi-v1.json`](../api/openapi-v1.json) | Contract companion | #526 | The one document a Source's backend developer reads, with no platform background: who calls the API, a quick start, each `/v1/` call, request and document status, errors and retries, limits, and each route's stability. Fields are in the OpenAPI document, which `scripts/openapi-v1` generates from the code; its JSON examples are checked against the real routes |
+| [Document submission guide](knowledge-platform-file-upload.md) (zh-TW) | Contract companion | #96, #194, #184 | How a Source hands documents to the platform, for designers and DevOps: design and decisions, why the API has these calls, architecture and sequence diagrams, failure table, deployment needs, implementation status, the large-file assessment. The caller's instructions moved to the Source API document on 2026-12-09 |
 | [Admission design notes](knowledge-platform-admission.md) | Design record | #31 | Rounds 1–5 and their reasons |
 | [Authorization](knowledge-platform-authorization.md) | Design result | #85 | Decision interface, model and pilot provider |
 | [Projection owner guide](knowledge-platform-projection-owner-guide.md) (zh-TW) | Contract companion | #416; built by #412–#415 | The one document a projection owner reads on the handoff of [ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md) (specified in the specification's §7.4; the platform's side is built, #412, the SDK's client, #413, readiness and the deletion judgment on the records, #414, and the protocol before ADR-0018 removed, #415): the design, its state machines with the specification's sentences, the SDK `kp_sdk.handoff` with the two example owners, the reference projection and the in-memory platform, what to watch when reading the Canonical content, the names that differ between the SDK and the specification, and what waits for which ticket. It states no contract of its own: the specification wins. In line with #412 to #415 since 2026-12-07; the guide withdrawn on 2026-12-06 is linked from its head |
@@ -175,14 +176,16 @@ Deletion, dispatch, limits and validation. Its rules are modelled in the
 [admission rules prototype](https://github.com/davidlinnnn/data-ingestion/blob/prototype/31-admission-rules/docs/prototypes/admission-rules.prototype.html). The
 storage product remains open (#57).
 
-The [document submission guide](knowledge-platform-file-upload.md) is the one
-document to read on how a Source hands documents to the platform; the two
-documents above are for implementers and for history. It covers why clients
-push files through a platform upload endpoint after company policy excluded
-presigned URLs (2026-10-30 and 2026-11-07), the options compared, why the API
-has these calls (reviewed on 2026-11-19), the architecture and sequence
-diagrams, the Source-facing guide and the deployment requirements. It states no
-contract of its own: the specification's §5 stays the contract.
+The [Source API document](../api/source-api.md) is what a Source's backend
+developer reads, with the generated [`openapi-v1.json`](../api/openapi-v1.json):
+from these two alone a new Source submits documents and follows their status
+(#526, 2026-12-09). The [document submission guide](knowledge-platform-file-upload.md)
+keeps the design and the deployment: why clients push files through a platform
+upload endpoint after company policy excluded presigned URLs (2026-10-30 and
+2026-11-07), the options compared, why the API has these calls (reviewed on
+2026-11-19), the architecture and sequence diagrams and the deployment
+requirements. Neither states a contract of its own: the specification's §5
+stays the contract.
 
 [PDF processing workflow v2](knowledge-platform-processing-workflow-v2.md)
 records the #91 decisions (Q1–Q32): the stage graph, Activity and per-item

@@ -1,4 +1,4 @@
-"""#335: the responses the document submission guide shows, from the real routes.
+"""#335: the responses the Source API document (docs/api/source-api.md) shows, from the real routes.
 
 Starts PostgreSQL 17 with Testcontainers, serves the platform API in process
 (tests/admission/guide_examples.py) and walks one Document through its life: declared, uploaded,

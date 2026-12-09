@@ -21,9 +21,11 @@ question numbers such as Q9.4). This document states only the current result.
 The rules in §6 are also modelled in the
 [admission rules prototype](https://github.com/davidlinnnn/data-ingestion/blob/prototype/31-admission-rules/docs/prototypes/admission-rules.prototype.html), whose
 19 scenarios pass. Domain terms follow `CONTEXT.md`. The file upload path (why
-it is a platform endpoint, the architecture, the sequence diagrams and the
-Source-facing guide) is the [document submission guide](knowledge-platform-file-upload.md);
-§5 here stays the contract.
+it is a platform endpoint, the architecture, the sequence diagrams) is the
+[document submission guide](knowledge-platform-file-upload.md); what a Source's
+developer reads is the [Source API document](../api/source-api.md), with the
+generated [`openapi-v1.json`](../api/openapi-v1.json) (#526). §5 here stays the
+contract.
 
 Sizing figures marked *unmeasured* are provisional until the cluster-tier
 validation (§13) measures them.
@@ -313,6 +315,16 @@ candidate (§7.3) into the same function. In that transaction, in order:
 
 - Base path `/v1`; snake_case JSON; RFC 3339 UTC times; AIP-158 pagination
   (`page_size`, `page_token`, `next_page_token`).
+- Compatibility (ruled 2026-12-09, #526). Four routes are additive-only from
+  2026-12-09: `PUT /v1/resources/{key}`, `POST /v1/batches`,
+  `PUT /v1/batches/{batch_id}/items/{index}/files/{path}` and
+  `POST /v1/batches/{batch_id}/finalize`. A change may add a route or an
+  optional field; it may not rename or remove a field, change what a field,
+  value or status code means, or add a required field, in the request or the
+  response of any of the four (finalize's response included, though
+  `GET /v1/batches/{batch_id}` shares its shape). The other `/v1/` routes are not bound by this
+  until the pilot release, and are additive-only from it on. A client ignores
+  a response field it does not know.
 - Authentication: the Source credential (pilot service-account token, §2).
 - Errors follow AIP-193:
 
