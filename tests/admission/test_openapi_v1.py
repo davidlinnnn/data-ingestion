@@ -8,7 +8,7 @@ from pathlib import Path
 import httpx
 from psycopg_pool import AsyncConnectionPool
 
-from kp_admission.api import app, source_openapi
+from kp_admission.api import ProjectionRow, RequestView, app, source_openapi
 from kp_admission.authz import AllowAll
 from tests.admission.support import INTAKE, digest
 from tests.admission.test_batches import credential
@@ -33,7 +33,7 @@ def test_the_document_holds_only_the_v1_routes_and_the_schemas_they_reach():
         assert internal not in document["components"]["schemas"]
     for name in document["components"]["schemas"]:
         assert f'"#/components/schemas/{name}"' in text, f"{name} is reached by no route"
-    for ref in {r for r in text.split('"$ref": "')[1:]}:
+    for ref in set(text.split('"$ref": "')[1:]):
         assert ref.split('"')[0].rsplit("/", 1)[1] in document["components"]["schemas"]
     assert document["components"]["securitySchemes"]
 
@@ -62,8 +62,24 @@ def test_the_request_route_answers_a_described_request():
     )
 
 
-def test_a_route_answering_201_202_or_204_lists_no_200():
-    found = {key: sorted(op["responses"]) for key, op in operations(source_openapi()).items()}
+def test_the_request_schema_names_what_the_route_returns():
+    """RequestView describes an answer it does not validate: each request the routes returned in
+    the #335 capture (test_guide_examples keeps the capture current) has exactly its fields."""
+    captured = json.loads((ROOT / "docs/validation/335/responses.json").read_text())
+    requests = [c["body"] for c in captured.values()
+                if isinstance(c["body"], dict) and "projections" in c["body"]]  # fmt: skip
+
+    assert {r["kind"] for r in requests} == {"process", "delete"}
+    for request in requests:
+        assert set(request) == set(RequestView.model_fields)
+        RequestView.model_validate(request)
+        for row in request["projections"]:
+            assert set(row) <= set(ProjectionRow.model_fields)
+
+
+def test_a_route_answering_201_202_or_204_lists_no_200_and_keeps_its_trace_header():
+    document = source_openapi()
+    found = {key: sorted(op["responses"]) for key, op in operations(document).items()}
 
     assert found[("POST", "/v1/batches")] == ["201", "4XX", "503"]
     assert found[("POST", "/v1/batches/{batch_id}/finalize")] == ["202", "4XX", "503"]
@@ -72,7 +88,7 @@ def test_a_route_answering_201_202_or_204_lists_no_200():
     assert found[("DELETE", "/v1/documents/{document_id}")] == ["202", "4XX", "503"]
     assert found[("PUT", "/v1/resources/{key}")] == ["200", "201", "4XX", "503"]
     assert found[("GET", "/v1/requests/{request_id}")] == ["200", "4XX", "503"]
-    traced = source_openapi()["paths"]["/v1/batches"]["post"]["responses"]["201"]
+    traced = document["paths"]["/v1/batches"]["post"]["responses"]["201"]
     assert "X-Trace-Id" in traced["headers"]
 
 

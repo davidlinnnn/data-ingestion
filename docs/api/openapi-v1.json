@@ -90,7 +90,7 @@
                 }
               }
             },
-            "description": "400, 401, 403, 404, 409, 411, 422 or 429",
+            "description": "400, 401, 403, 404, 409, 422 or 429",
             "content": {
               "application/json": {
                 "schema": {
@@ -204,7 +204,7 @@
                 }
               }
             },
-            "description": "400, 401, 403, 404, 409, 411, 422 or 429",
+            "description": "400, 401, 403, 404, 409, 422 or 429",
             "content": {
               "application/json": {
                 "schema": {
@@ -286,7 +286,7 @@
                 }
               }
             },
-            "description": "400, 401, 403, 404, 409, 411, 422 or 429",
+            "description": "400, 401, 403, 404, 409, 422 or 429",
             "content": {
               "application/json": {
                 "schema": {
@@ -399,7 +399,7 @@
                 }
               }
             },
-            "description": "400, 401, 403, 404, 409, 411, 422 or 429",
+            "description": "400, 401, 403, 404, 409, 422 or 429",
             "content": {
               "application/json": {
                 "schema": {
@@ -512,7 +512,7 @@
                 }
               }
             },
-            "description": "400, 401, 403, 404, 409, 411, 422 or 429",
+            "description": "400, 401, 403, 404, 409, 422 or 429",
             "content": {
               "application/json": {
                 "schema": {
@@ -608,7 +608,7 @@
                 }
               }
             },
-            "description": "400, 401, 403, 404, 409, 411, 422 or 429",
+            "description": "400, 401, 403, 404, 409, 422 or 429",
             "content": {
               "application/json": {
                 "schema": {
@@ -727,7 +727,7 @@
                 }
               }
             },
-            "description": "400, 401, 403, 404, 409, 411, 422 or 429",
+            "description": "400, 401, 403, 404, 409, 422 or 429",
             "content": {
               "application/json": {
                 "schema": {
@@ -835,7 +835,7 @@
                 }
               }
             },
-            "description": "400, 401, 403, 404, 409, 411, 422 or 429",
+            "description": "400, 401, 403, 404, 409, 422 or 429",
             "content": {
               "application/json": {
                 "schema": {
@@ -931,7 +931,7 @@
                 }
               }
             },
-            "description": "400, 401, 403, 404, 409, 411, 422 or 429",
+            "description": "400, 401, 403, 404, 409, 422 or 429",
             "content": {
               "application/json": {
                 "schema": {
@@ -1027,7 +1027,7 @@
                 }
               }
             },
-            "description": "400, 401, 403, 404, 409, 411, 422 or 429",
+            "description": "400, 401, 403, 404, 409, 422 or 429",
             "content": {
               "application/json": {
                 "schema": {
@@ -1113,7 +1113,7 @@
                 }
               }
             },
-            "description": "400, 401, 403, 404, 409, 411, 422 or 429",
+            "description": "400, 401, 403, 404, 409, 422 or 429",
             "content": {
               "application/json": {
                 "schema": {
@@ -1209,7 +1209,7 @@
                 }
               }
             },
-            "description": "400, 401, 403, 404, 409, 411, 422 or 429",
+            "description": "400, 401, 403, 404, 409, 422 or 429",
             "content": {
               "application/json": {
                 "schema": {
@@ -1388,7 +1388,7 @@
                 }
               }
             },
-            "description": "400, 401, 403, 404, 409, 411, 422 or 429",
+            "description": "400, 401, 403, 404, 409, 422 or 429",
             "content": {
               "application/json": {
                 "schema": {
@@ -1509,7 +1509,7 @@
                 }
               }
             },
-            "description": "400, 401, 403, 404, 409, 411, 422 or 429",
+            "description": "400, 401, 403, 404, 409, 422 or 429",
             "content": {
               "application/json": {
                 "schema": {
@@ -1681,7 +1681,7 @@
                 }
               }
             },
-            "description": "400, 401, 403, 404, 409, 411, 422 or 429",
+            "description": "400, 401, 403, 404, 409, 422 or 429",
             "content": {
               "application/json": {
                 "schema": {
@@ -1832,7 +1832,7 @@
                 }
               }
             },
-            "description": "400, 401, 403, 404, 409, 411, 422 or 429",
+            "description": "400, 401, 403, 404, 409, 422 or 429",
             "content": {
               "application/json": {
                 "schema": {
@@ -1998,7 +1998,7 @@
                 }
               }
             },
-            "description": "400, 401, 403, 404, 409, 411, 422 or 429",
+            "description": "400, 401, 403, 404, 409, 422 or 429",
             "content": {
               "application/json": {
                 "schema": {
@@ -2153,7 +2153,7 @@
                 }
               }
             },
-            "description": "400, 401, 403, 404, 409, 411, 422 or 429",
+            "description": "400, 401, 403, 404, 409, 422 or 429",
             "content": {
               "application/json": {
                 "schema": {
@@ -2323,7 +2323,7 @@
                 }
               }
             },
-            "description": "400, 401, 403, 404, 409, 411, 422 or 429",
+            "description": "400, 401, 403, 404, 409, 422 or 429",
             "content": {
               "application/json": {
                 "schema": {
@@ -3591,7 +3591,7 @@
           "details"
         ],
         "title": "RequestView",
-        "description": "A request as the Source sees it (§5.5). An unknown `state` is not final yet."
+        "description": "A request as the Source sees it (§5.5)."
       },
       "Resource": {
         "properties": {
