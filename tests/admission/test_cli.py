@@ -382,6 +382,17 @@ def test_an_invalid_setting_is_named_by_entry_and_field_with_the_reason(
     assert capsys.readouterr().err == f"{variable} is not valid {line}\n"
 
 
+def test_one_registration_under_two_credentials_is_valid(monkeypatch, capsys):
+    """Two digests carry one registration while a credential is rotated (§7.3): the api goes on to
+    its next check, here a port that is not a number."""
+    pilot_api(monkeypatch)
+    monkeypatch.setenv("KP_PIPELINES", json.dumps({"d1": WIKI, "d2": WIKI, "d3": PIPELINE}))
+    monkeypatch.setenv("KP_ADMISSION_API_PORT", "x")
+
+    assert main(["api"]) == 2
+    assert capsys.readouterr().err == "KP_ADMISSION_API_PORT must be a port number\n"
+
+
 @pytest.mark.network
 async def test_the_api_starts_with_a_projection_registered_by_its_handoff_values_only():
     """A projection registers its id, track and the three values of §7.4, and may add
