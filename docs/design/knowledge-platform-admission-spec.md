@@ -1723,7 +1723,10 @@ track. Several digests may name one
 `pipeline_id`, so a credential is rotated with an overlap, and they carry the
 same registration; the `api` refuses to start otherwise. Without
 `KP_PIPELINES` the `api` starts, every report is `401` and nothing is
-judged stalled. `stages` is the ordered stage list;
+judged stalled. `set-profile` reads the same setting (#517): without it, or
+on a value the `api` refuses, it refuses to run, and it refuses a list that
+names anything but a registered projection's `track`; a refusal exits 2 and
+changes nothing. `stages` is the ordered stage list;
 the two deadlines decide when a request is stalled (§7.2). The `api` refuses
 to start on a `canonical` registration without all three. A projection's
 registration carries other fields (§7.4), and does not need these three.
@@ -1955,7 +1958,10 @@ projection: the wait covers a batch window (D3), and silence is judged per
 record (Silence, below). The `api`
 refuses to start on a projection's registration without the three values,
 with `write_window_s` above 300, or with a `max_failed_reports` that is not an
-integer from 1 to 50; the other roles do not read them and start. An `api`
+integer from 1 to 50; `set-profile`, which accepts only the names
+`KP_PIPELINES` registers as projections (ruled 2026-12-09, #517), refuses
+to run on such a registration too; the other roles do not read them and
+start. An `api`
 image before #479 refuses any registration that names `max_failed_reports`
 (§13 has the order).
 *Decided here.* A team changes its values by a pull request to the platform's
@@ -3543,7 +3549,10 @@ declaration with a lower integer than the last applied is `409`
   route.
 - Status reports (§7.3) reach the `api` inside the cluster under `/report/`,
   which the ingress does not expose, as it does not expose `/read/`,
-  `/handoff/` and `/authz/`. The `api` reads `KP_PIPELINES`; canonical processing's
+  `/handoff/` and `/authz/`. The `api` and `set-profile` read `KP_PIPELINES`:
+  from #517 the environment `set-profile` runs in carries the `api`'s value
+  with or before that image, as an earlier image does not read it, and nothing
+  is taken out before a rollback. Canonical processing's
   orchestration worker reads `KP_ADMISSION_URL` (the `api`'s in-cluster address)
   and `KP_ADMISSION_TOKEN` (its credential, from a Secret), and without the
   token logs a warning and reports without a credential. Report intake counts in
