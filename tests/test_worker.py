@@ -1,5 +1,4 @@
 import asyncio
-import dataclasses
 import json
 import logging
 import threading
@@ -86,10 +85,7 @@ async def test_a_rejected_source_is_logged_with_its_reason_and_limits(ports, run
 
 async def test_the_enrich_local_activity_heartbeats_after_every_item(ports, runtime):
     # An hour between timer beats leaves only the one at start besides the per-item beats.
-    settings = {**runtime.settings, "heartbeat_interval_s": 3600}
-    runtime = dataclasses.replace(
-        runtime, profile=dataclasses.replace(runtime.profile, runtime=settings)
-    )
+    runtime = with_runtime(runtime, heartbeat_interval_s=3600)
     input = await native(ports, runtime, enriched_paper())
     environment = ActivityEnvironment()
     beats = []

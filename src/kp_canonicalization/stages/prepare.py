@@ -73,7 +73,7 @@ async def run(input: PrepareInput, ports: Ports, runtime: Runtime) -> Plan:
        -> platform, configuration, INVALID_START_INPUT.
     2. adopted_version equals runtime.profile.id
        -> platform, integrity, ADOPTED_VERSION_MISMATCH.
-    3. The declared size is at most runtime preflight.max_bytes
+    3. The declared size is at most the setting preflight.max_bytes
        -> source, source, SIZE_LIMIT_EXCEEDED.
     4. The object at {key} exists -> else platform, integrity, SOURCE_NOT_FOUND; its bytes
        match the declared sha256 and size -> else platform, integrity, SOURCE_DIGEST_MISMATCH.
@@ -85,7 +85,7 @@ async def run(input: PrepareInput, ports: Ports, runtime: Runtime) -> Plan:
 
     Source failures are not retryable; metadata carries "limit" and "actual" for 3, 6 and 7,
     and "page" (1-based) for 7.
-    On success, splits the pages into groups of runtime parse_group_pages, lists the pages
+    On success, splits the pages into groups of parse_group_pages (a setting), lists the pages
     whose text layer has no characters, copies the worker's settings, writes the plan
     as JSON to requests/{request_id}/attempts/{run_id}/plan.json (write-once) and returns it.
     """

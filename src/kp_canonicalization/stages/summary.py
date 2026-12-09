@@ -75,7 +75,7 @@ def budgets(
 ) -> tuple[float, float]:
     """(the summary's budget, the overview Activity's least share of it), in seconds, of a plan
     of chunks, chunk_requests and overview_requests (#372). With s = summary_s_per_request and n
-    = summary_concurrency_per_document (runtime): the overview's share is (ceil(overview_requests
+    = summary_concurrency_per_document (a setting): the overview's share is (ceil(overview_requests
     / n) + OVERVIEW_TAIL_ROUNDS) x s, the second term for its last requests, which run with fewer
     than n requests in flight (#396, #401); the chunks' is rounds() x s; the budget is their
     sum, at least summary_budget_s."""
@@ -196,7 +196,7 @@ async def run_overview(input: OverviewInput, ports: Ports, runtime: Runtime) -> 
     The chunks' results are read STORE_CALLS_IN_FLIGHT at a time. When a chunk's result is
     {"failed": reason}, outcome failed with that reason is registered.
     Otherwise the package's overview(document, chunks, ask) runs, ask as in run_chunk with
-    directory "{item_id}/overview", at most summary_concurrency_per_document (runtime) asks at
+    directory "{item_id}/overview", at most summary_concurrency_per_document (a setting) asks at
     once, and no send starting later than input.budget_s after this call started. At the first
     ask answered plan.report_every_s or more after the workflow's last report (input.since_s
     before this call started) or after this call last told ports.progress (none when 0),

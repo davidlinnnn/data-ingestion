@@ -479,7 +479,7 @@ async def _resolved(value):
     return value
 
 
-async def test_activity_timeouts_and_retries_come_from_the_profile(client, ports, runtime):
+async def test_activity_timeouts_and_retries_come_from_the_workers_settings(client, ports, runtime):
     runtime = with_runtime(
         runtime,
         heartbeat_timeout_s={"inference": 61, "vlm": 91, "summary": 62, "d3": 63},

@@ -64,7 +64,6 @@ from tests.summary import (
 
 ITEM_ID = "document-summary:#"
 CORPUS = Path(__file__).parents[2] / "docs/validation/351/corpus"
-MARKDOWN_PROFILE = Path(__file__).parents[1] / "profiles/markdown-dev.yaml"
 RECEIPTS = f"requests/req_1/attempts/run_1/receipts/{ITEM_ID}"
 INTRO = "Line 1 reports that glacier measurements changed by 1 percent this year."
 METHOD = "Line 1 reports that radar measurements changed by 1 percent this year."

@@ -11,7 +11,7 @@ log = logging.getLogger(__name__)
 async def run(report: StatusReport, ports: Ports, runtime: Runtime) -> bool:
     """Send the report exactly as the workflow built it, so a receiver deduplicates resends by
     seq. Retries undelivered reports with backoff (1 s, doubling, at most 10 s) for
-    runtime status_report_budget_s, then gives up. Never raises: a report that cannot be
+    the setting status_report_budget_s, then gives up. Never raises: a report that cannot be
     delivered must not fail processing. Returns whether the receiver took it; an out-of-order
     answer (the receiver's position) is final and not retried."""
     clock = ports.clock

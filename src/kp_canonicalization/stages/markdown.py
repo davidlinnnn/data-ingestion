@@ -134,7 +134,7 @@ async def run_prepare(input: PrepareInput, ports: Ports, runtime: Runtime) -> Ma
     1. custody_keys(start), and the main file's media_type is text/markdown in any letter case
        -> platform, configuration, INVALID_START_INPUT.
     2. adopted_version equals runtime.profile.id -> platform, integrity, ADOPTED_VERSION_MISMATCH.
-    3. The main file's declared size is at most runtime preflight.max_bytes
+    3. The main file's declared size is at most the setting preflight.max_bytes
        -> source, source, SIZE_LIMIT_EXCEEDED, metadata limit and actual.
     4. Its object exists -> else platform, integrity, SOURCE_NOT_FOUND; its bytes match the
        declared sha256 and size -> else platform, integrity, SOURCE_DIGEST_MISMATCH.
