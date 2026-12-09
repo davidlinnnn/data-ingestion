@@ -165,7 +165,7 @@ worker 先 `confirm`（移除也要），在 write window 裡讓這份文件在�
 | 回報 `failed` | k 次連續失敗後，不早於 30 秒 × 2^(k−1)，最多 1 小時（移除 5 分鐘）。同一個寫入的 target 第 `max_failed_reports` 次（預設 8）交付沒有成功（回報 `failed` 或沉默）時，平台停止交付它並發警示；移除沒有上限 | §7.4 Reports，B6 |
 | write window 結束沒有回報 | 同 due time 到了；紀錄仍 possibly held | §7.4 Silence |
 | 還沒 `confirm` 時，同一份文件出了更新的 Source Revision（#520 合併後生效）；在那之前同下一列 | 那份交付保留，紀錄不再交；它結束時（回報、沉默或到了 keep end）立刻交新版，不等重試間隔 | §7.4 Kept offers |
-| 還沒 `confirm` 時 target 因為別的事變了：刪除、平台重跑、Knowledge Profile 變更，或 Redo；被取代的修訂是撤回的版本做的時候，新版也算 | 立刻，帶最新的 target；舊 token 之後得到 `discard` | §7.4 Confirmations、Kept offers |
+| 還沒 `confirm` 時 target 因為別的事變了：刪除、平台重跑、Knowledge Profile 變更，或 Redo；交付還沒被保留、被取代的修訂是撤回的版本做的時候，新版也算 | 立刻，帶最新的 target；舊 token 之後得到 `discard` | §7.4 Confirmations、Kept offers |
 | 寫入已放行、window 還開著時 target 變了 | 那份交付結束；window 結束時再交，帶最新的 target，寫入的人沒回報也一樣 | §7.4 Confirmations |
 | worker 停機期間 target 變了好幾次 | 只交一次，帶最新的 target | §7.4 Offers（F3） |
 | 回報被 `refused` | 紀錄仍欠，照常再交 | §7.4 Reports |
@@ -199,13 +199,13 @@ worker 先 `confirm`（移除也要），在 write window 裡讓這份文件在�
   `max_failed_reports`，這一輪也不會讓紀錄停止。
 - 保護從 `take` 起算。協定沒有「開工」的訊號：拿走就算開工（#485 的裁決）。
 - 只有「同一份文件更新的 Source Revision」保留交付。刪除、平台重跑、Redo、rebind、Knowledge Profile 變更、
-  Reset、平台資料庫的 restore，照舊讓交付結束，保留中的也一樣。被取代的那個修訂是撤回的版本做的時候，新版也
-  不保留。已經 `confirm` 回過 `write` 的交付，遇到任何 raise 都結束，write window 照開（第二部分 a14、b19）。
+  Reset、平台資料庫的 restore，照舊讓交付結束，保留中的也一樣。第一次保留時，被取代的那個修訂是撤回的版本做的，
+  新版就不保留；已經保留的交付不看這一條，再來的新版照樣只換 target。已經 `confirm` 回過 `write` 的交付，遇到任何 raise 都結束，write window 照開（第二部分 a14、b19）。
 
 **`wait_s` 是保護的條件，不只是建議。** keep end 是第一次保留的時刻加上你登記的 `wait_s`。第一次保留的時刻是
 新版的 Canonical 被接受、成為 target 的時刻（Canonical Acceptance），不是新版的 request 被受理的時刻，也不是你
 `take` 的時刻。之後再來的新版不延長它，`working` 也延不過它：保留期間的 `working` 照樣回 `taken`，但 due time
-最多移到 keep end。過了 keep end 才 `confirm` 的得到 `discard`，這一輪白做。所以 `wait_s` 要登記成不短於
+最多移到 keep end。交付在 due time 結束，結束之後才 `confirm` 的得到 `discard`，這一輪白做。所以 `wait_s` 要登記成不短於
 「排隊加最長的一輪」，也就是從 `take` 到最後一次 `confirm` 最長多久（§7.4 Kept offers「So a projection's
 `wait_s` covers the time from a `take` to the `confirm`: the wait in the owner's own queue plus its longest
 round.」）。登記得比這短、靠 `working` 撐著的 owner，新版一來，手上的工作在 keep end 就被結束，常被編輯的文件
@@ -532,7 +532,7 @@ Owed 與 possibly held 是兩個獨立的值：寫入 ack 之後，紀錄不欠�
 | # | 從 | 事件 | 到 | possibly held | 平台回答或顯示 | 規格 |
 |---|---|---|---|---|---|---|
 | a1 | `no record` | 第一次 raise，target 是一個版本：Canonical Acceptance、Knowledge Profile 開始指名這個 projection（rebind 也會，但 pilot 沒有 rebind，§8） | `owed` | false | `take` 開始交出它；Canonical Acceptance 的 `kind` 是 `update`，Knowledge Profile 開始指名這個 projection（新加入的 projection 的補齊）與平台自己開的 request 產生的新版本是 `bulk`；取代一個撤回版本的修訂例外（§7.4 Offers 的 `kind`「one that replaces a withdrawn version's revision is an `update`」） | §7.4 The record「A record is created at its first raise.」 |
-| a2 | `owed` | `take`，紀錄沒有目前的交付、重試間隔已過（帶 `removals_only` 時只有移除） | `offered` | 不變 | 一個 offer 與它的 token；寫入等 `wait_s`、移除等 `removal_wait_s` | §7.4 Offers「the owed records that have no current offer and whose retry interval has passed」 |
+| a2 | `owed` | `take`，紀錄沒有目前的交付、重試間隔已過（帶 `removals_only` 時只有移除） | `offered` | 不變 | 一個 offer 與它的 token；寫入等 `wait_s`、移除等 `removal_wait_s` | §7.4 Offers「the owed records that have no current offer, whose retry interval has passed and that are not stopped」 |
 | a3 | `offered` | 目前交付的 token 送 `working` | `offered` | 不變 | `taken`；due time 移到現在加上等待時限 | §7.4 Still working「it moves the due time to now plus `wait_s`」 |
 | a4 | `offered` | due time 到了，沒有回報 | `owed` | 不變 | 交付結束，算一次連續失敗；projection 不 serve R 或更新的 Source Revision 時，列顯示 `PROGRESS_STALLED`（§7.2） | §7.4 Silence「An offer whose due time passes with no report ends and counts as a failure in a row」 |
 | a5 | `offered` | 目前交付的 token 送 `failed` | `owed` | 不變 | `taken`；下一次交付不早於 30 秒 × 2^(k−1) | §7.4 Reports「The offer ends and the record keeps the error for its row」 |
@@ -556,12 +556,12 @@ Owed 與 possibly held 是兩個獨立的值：寫入 ack 之後，紀錄不欠�
 | a23 | `owed`（等著 `redo`，或等著 `update`） | 等著 `redo` 時有了新的版本；或欠著 `update` 時被 Redo 走到 | `owed` | 不變 | 前者只交一次，`kind` 照那次 raise（Source 的新版本是 `update`，平台重刷是 `bulk`），一次處理同時結清兩者；後者以 `redo` 交 | §7.4 Offers「A record with a pending redo that then gets a new revision is offered once, as that raise makes it (`update` for a Source's new revision, `bulk` for a platform refresh), and one processing settles both (#406)」；「The redo's own raise is offered as `redo`, also for a record owed as `update`」 |
 | a24 | `write window open` | `skipped` 被接受（不需要 `confirm`） | `not owed`（token 的 `seq` 等於紀錄的時候）；window 仍開到時間到 | 不變 | `taken`；列顯示 `skipped` | §7.4 Reports「Taken by the same `seq` rule as `done`, with no confirmation」 |
 | a25 | `owed` 或 `offered` | b21 那種晚到的 `done` 被接受：最後放行的寫入就是這個 token 的 generation 與 `seq`，而且 `seq` 等於紀錄的 | `not owed` | 寫入：true；移除：false | `taken` | §7.4 Reports「A `done` is taken only when the last write let through has the token's generation and `seq`」 |
-| a26 | `offered` | raise：新的 target 是同一份文件更新的 Source Revision 的 Canonical Revision；交付還沒 `confirm`、due time 還沒到、紀錄沒有開著的 write window；被取代的修訂不是撤回的版本做的（#520 合併後生效） | `kept` | 不變 | 交付保留，token 照樣有效；紀錄不交給任何人；keep end 定在這一刻加上 `wait_s`，due time 不動 | §7.4 Kept offers「A raise of a record's `seq` **keeps** the record's current offer, which is then a **kept offer**, when all three conditions hold.」 |
-| a27 | `kept` | 又一次 a26 那種 raise：再來一個更新的 Source Revision（#520 合併後生效） | `kept` | 不變 | target 換成最新的；keep end 不動 | §7.4 Kept offers「Stays kept: the target moves, the keep end does not」；「A later keep of the same offer does not move it」 |
+| a26 | `offered` | raise：新的 target 是同一份文件更新的 Source Revision 的 Canonical Revision；交付還沒 `confirm`、due time 還沒到、紀錄沒有開著的 write window；被取代的修訂不是撤回的版本做的（只在第一次保留時看）（#520 合併後生效） | `kept` | 不變 | 交付保留，token 照樣有效；紀錄不交給任何人；keep end 定在這一刻加上 `wait_s`，due time 不動 | §7.4 Kept offers「A raise of a record's `seq` **keeps** the record's current offer, which is then a **kept offer**, when all three conditions hold.」 |
+| a27 | `kept` | 再來一個更新的 Source Revision，被取代的修訂是不是撤回的版本做的都一樣（#520 合併後生效） | `kept` | 不變 | target 換成最新的；keep end 不動 | §7.4 Kept offers「Stays kept: the target moves, the keep end does not」；「A kept offer stays kept at a further raise that meets conditions 1 and 2, whatever version made the revision being replaced: its keep end was fixed at the first keep, so a further raise extends nothing」 |
 | a28 | `kept` | 保留的交付的 token 送 `working`（#520 合併後生效） | `kept` | 不變 | `taken`；due time 移到「現在加上 `wait_s`」與 keep end 兩者較早的那個；不記 `stage` 與 `progress` | §7.4 Kept offers「It moves the due time to the earlier of now plus `wait_s` and the first keep's time plus `wait_s`」 |
 | a29 | `kept` | 保留的交付的 token `confirm` 回 `write`（c1c）（#520 合併後生效） | `write window open` | true | `write` 與 `write_within_s`；這個 token 的 `done` 被接受或 window 結束之前，紀錄不交給任何人，移除也不交 | §7.4 Kept offers「The answer records the write as confirmed at the token's `seq`, opens the write window and makes the record possibly held」 |
-| a30 | `kept` | 保留的交付結束，沒有寫入被放行：它的 `failed` 或 `skipped` 被接受；due time 到了（之後沒送過 `working` 是沉默，送過就是到了 keep end）；`confirm` 回 `done`（c1a）（#520 合併後生效） | `owed` | 不變 | 紀錄立刻再交，帶最新的 target；不算連續失敗、不等重試間隔、不算進新版的 `max_failed_reports` 次數；沉默時列顯示 `PROGRESS_STALLED`，到了 keep end 不顯示錯誤 | §7.4 Kept offers「After each, the record, when owed, is offered at once, or when a write window still open on it ends; no retry interval follows」 |
-| a31 | `kept` | 不保留的 raise：a7 那幾種（同一個 Source Revision 的新修訂、Redo、刪除、rebind、Knowledge Profile 變更），或被取代的修訂是撤回的版本做的（#520 合併後生效） | `owed`；target 變成 nothing 而紀錄不是 possibly held 時是 `not owed`（同 a8） | 不變 | 交付結束；token 得到 `discard`；紀錄還欠就立刻再交 | §7.4 Kept offers「Any other raise ends the offer.」 |
+| a30 | `kept` | 保留的交付結束，沒有寫入被放行：它的 `failed` 或 `skipped` 被接受；due time 到了（之後沒送過 `working` 是沉默，送過就是到了 keep end）；`confirm` 回 `done`（c1a），或它的回報發現那個 `seq` 已經 ack（b33）（#520 合併後生效） | `owed` | 不變 | 紀錄立刻再交，帶最新的 target；不算連續失敗、不等重試間隔、不算進新版的 `max_failed_reports` 次數；沉默時列顯示 `PROGRESS_STALLED`，到了 keep end 不顯示錯誤 | §7.4 Kept offers「After each, the record, when owed, is offered at once, or when a write window still open on it ends; no retry interval follows」 |
+| a31 | `kept` | 不保留的 raise：a7 那幾種（同一個 Source Revision 的新修訂、Redo、刪除、rebind、Knowledge Profile 變更）（#520 合併後生效） | `owed`；target 變成 nothing 而紀錄不是 possibly held 時是 `not owed`（同 a8） | 不變 | 交付結束；token 得到 `discard`；紀錄還欠就立刻再交 | §7.4 Kept offers「Any other raise ends the offer.」 |
 
 ```mermaid
 stateDiagram-v2
@@ -613,7 +613,7 @@ a22 是每個狀態上的自迴圈，圖裡沒有畫。
 | `confirmed` | `confirm` 回了 `write`，write window 開著 | 規格的 Confirmed |
 | `done`、`skipped`、`failed` | 回報被接受（`taken`） | 規格的 `outcome` |
 | `dropped` | `confirm` 回了 `discard` 或 `done`，owner 丟掉工作 | 本文的標籤 |
-| `ended by raise` | `confirm` 之前 `seq` 被 raise，或 Reset 換了 generation；#520 合併後，也包括保留的交付沉默結束或到了 keep end | 本文的標籤 |
+| `ended by raise` | `confirm` 之前 `seq` 被 raise，或 Reset 換了 generation；#520 合併後，也包括保留的交付沉默結束、到了 keep end，或它的回報發現 `seq` 已經 ack | 本文的標籤 |
 | `window ended` | write window 結束，沒有回報 | 本文的標籤 |
 
 | # | 從 | 事件 | 到 | 平台回答或顯示 | 規格 |
@@ -632,10 +632,10 @@ a22 是每個狀態上的自迴圈，圖裡沒有畫。
 | b12 | `taken` 或 `expired` | `seq` 被 raise（target 變了，或 Redo）；#520 合併後，`taken` 遇到 b25 那種 raise 除外 | `ended by raise` | 之後的 `confirm` 得到 `discard`；紀錄立刻再交 | §7.4 Confirmations「An offer not yet confirmed holds nothing back」 |
 | b13 | `taken` 或 `expired` | Reset | `ended by raise` | token 得到 `discard`；它的回報與 `working` 是 `ignored` | §7.4 Declarations「A token of an earlier generation gets `discard`, and its reports and "still working" are `ignored`.」 |
 | b14 | `confirmed` | 同一個 token 再 `confirm`（這個 `seq` 已經 ack 時得到 `done`，c2；target 變了而還沒 raise 時得到 `discard`，c3；b19 的 raise 之後得到 `discard`，c1） | `confirmed` | `write`，剩下的秒數，不延長 | §7.4 Confirmations「with the time left and without extending the window」 |
-| b15 | `confirmed` | `working` | `confirmed` | `ignored`；window 不延長 | §7.4 Still working「a write window is not extended (F1)」 |
+| b15 | `confirmed` | `working` | `confirmed` | `ignored`；window 不延長；保留的交付在它的 write window 裡也一樣（#520 合併後生效） | §7.4 Still working「a write window is not extended (F1)」；§7.4 Kept offers「in its write window it is `ignored`, as for any offer」 |
 | b16 | `confirmed` | `done` | `done` | `taken`；記下 ack；若 window 期間 `seq` 被 raise，紀錄仍欠 | §7.4 Reports「records the token's generation, `seq`, action and revision as acknowledged」 |
 | b17 | `confirmed` | window 結束，沒有回報 | `window ended` | 交付結束，算一次連續失敗（保留的交付不算，紀錄立刻再交；#520 合併後生效）；紀錄 possibly held，還欠就再交；這份是第 `max_failed_reports` 次交付時紀錄停止，不再交（e16）；次數到上限後，較早的 token 再 `confirm` 開的寫入窗口也帶著這個標記，它沒有成功結束一樣停止 | §7.4 Silence「A write window that ends with no report ends the offer the same way」 |
-| b18 | `confirmed` | `failed`（目前交付的 token，generation 是目前的；Reset 之後見 b20） | `confirmed` | `taken`；交付結束，window 開到時間到、或那次寫入的 `done` 被接受為止，因為放棄的寫入仍可能落地；這份是第 `max_failed_reports` 次交付時紀錄停止（b10）；次數到上限後，較早的 token 再 `confirm` 開的寫入窗口也帶著這個標記，它沒有成功結束一樣停止 | §7.4 Reports「since a write the owner gave up on may still land」 |
+| b18 | `confirmed` | `failed`（目前交付的 token，generation 是目前的；Reset 之後見 b20） | `confirmed` | `taken`；交付結束，window 開到時間到、或那次寫入的 `done` 被接受為止，因為放棄的寫入仍可能落地；這份是第 `max_failed_reports` 次交付時紀錄停止（b10）；次數到上限後，較早的 token 再 `confirm` 開的寫入窗口也帶著這個標記，它沒有成功結束一樣停止。保留的交付的 `failed` 不算連續失敗，也不會停止紀錄（#520 合併後生效） | §7.4 Reports「since a write the owner gave up on may still land」；§7.4 Kept offers「so a kept offer stops no record」 |
 | b19 | `confirmed` | `seq` 被 raise | `confirmed` | 交付結束，window 保留；之後的 `done` 記下的是較舊的 `seq`，紀錄仍欠；window 結束時紀錄再交 | §7.4 Reports「it records a true, older state」 |
 | b20 | `confirmed` | Reset | `confirmed` | window 保留；這個寫入的回報 `ignored` | §7.4 Declarations「that write's report is `ignored`」 |
 | b21 | `window ended` | `done` | `done` | 規格的接受條件只看最後放行的寫入的 generation 與 `seq`，沒有提到 window 是否已結束；所以沒有更新的寫入被放行時，這個 `done` 依條件是 `taken`。寫入晚於 window 是 owner 違反義務（F1），平台看不到 | §7.4 Reports「A `done` is taken only when the last write let through has the token's generation and `seq`」 |
@@ -650,6 +650,7 @@ a22 是每個狀態上的自迴圈，圖裡沒有畫。
 | b30 | `kept` | `skipped`（#520 合併後生效） | `skipped` | `taken`；紀錄在較舊的 `seq` 結清，仍欠；新版立刻交；沒有列顯示 `skipped` | §7.4 Kept offers「The acknowledgement is of the offer's `seq`, which is below the record's, so the record stays owed.」 |
 | b31 | `kept` | due time 到了：保留之後沒送過 `working` 是沉默，送過就是到了 keep end（#520 合併後生效） | `ended by raise` | 之後的 `confirm` 得到 `discard`，`working` 與 `failed` 是 `ignored`；新版立刻交，不算連續失敗。沉默時列顯示 `PROGRESS_STALLED`；到了 keep end 不算 stall，不顯示錯誤 | §7.4 Kept offers「That due time is silence (Silence) when no "still working" was taken on the offer since the first keep, and the keep end when one was.」 |
 | b32 | `kept` | 不保留的 raise（a31），或 Reset（#520 合併後生效） | `ended by raise` | 同 b12、b13 | §7.4 Kept offers「Any other raise ends the offer.」 |
+| b33 | `kept` | 這個 token 的回報發現它的 `seq` 已經 ack：較早持有者的 `skipped` 或晚到的 `done` 已經被接受，之後它自己再送 `done` 或 `skipped`（#520 合併後生效） | `ended by raise` | 回報是 `ignored`（重送）；保留的交付結束，新版立刻交 | §7.4 Kept offers「The `confirm` answers `done` and the report is `ignored` as a resend (Reports); either ends the kept offer.」 |
 
 ```mermaid
 stateDiagram-v2
@@ -681,7 +682,7 @@ stateDiagram-v2
   kept --> dropped : b28
   kept --> failed : b29
   kept --> skipped : b30
-  kept --> raised : b31 b32
+  kept --> raised : b31 b32 b33
   expired --> raised : b12 b13
   raised --> skipped : b24
   confirmed --> confirmed : b14 b15 b18 b19 b20
@@ -749,7 +750,7 @@ router 先檢查呼叫者與 restore，再檢查 body）；body 不是 JSON 時�
 | # | 條件 | 結果 | owner 該做的 | 規格 |
 |---|---|---|---|---|
 | r1 | token 的 generation 不是目前的 | `ignored` | 什麼都不做 | §7.4 Declarations「its reports and "still working" are `ignored`」 |
-| r2 | generation 與 `seq` 和已記下的 ack 相同（重送） | `ignored` | 什麼都不做 | §7.4 Reports「The same generation and `seq` again is `ignored` (a resend)」 |
+| r2 | generation 與 `seq` 和已記下的 ack 相同（重送） | `ignored`；token 是保留的交付的時候，那份交付結束（b33，#520 合併後生效） | 什麼都不做 | §7.4 Reports「The same generation and `seq` again is `ignored` (a resend)」 |
 | r3 | `seq` 低於本 generation 已記下的 ack（較早 generation 的 ack 算沒有） | `ignored` | 什麼都不做 | §7.4 Reports「a lower `seq` is `ignored` and changes nothing」 |
 | r4 | 最後放行的寫入不是這個 token 的 generation 與 `seq` | `refused`，`UNCONFIRMED` | 這是程式錯誤（沒有先 `confirm`），或被更新的寫入超過；紀錄仍欠，會再交 | §7.4 Reports「A `refused` item is a defect in the owner's program, or a report overtaken by a newer write」 |
 | r5 | 其他：generation 是目前的、`seq` 高於本 generation 已記下的 ack（較早 generation 的 ack 算沒有；Reset 不 raise `seq`，所以 Reset 後的新 token 可以和舊 ack 同一個 `seq`）、最後放行的寫入就是這個 token 的 | `taken`；記下 ack；若 `seq` 低於紀錄的，紀錄仍欠 | 什麼都不做 | §7.4 Reports「It is `taken` when the token's generation is current and its `seq` is above the acknowledged one (an acknowledgement of an earlier generation counting as none)」 |
@@ -765,7 +766,7 @@ router 先檢查呼叫者與 restore，再檢查 body）；body 不是 JSON 時�
 |---|---|---|---|
 | s1 | token 的 generation 不是目前的（移除也一樣） | `ignored` | §7.4 Declarations「its reports and "still working" are `ignored`」 |
 | s2 | 是移除 | `refused`，`REMOVAL_NOT_SKIPPABLE` | §7.4 Reports「A removal cannot be skipped」 |
-| s3 | generation 與 `seq` 和已記下的 ack 相同，或 `seq` 低於本 generation 已記下的 ack（較早 generation 的 ack 算沒有） | `ignored` | §7.4 Reports「Taken by the same `seq` rule as `done`」 |
+| s3 | generation 與 `seq` 和已記下的 ack 相同，或 `seq` 低於本 generation 已記下的 ack（較早 generation 的 ack 算沒有） | `ignored`；`seq` 相同、token 是保留的交付的時候，那份交付結束（b33，#520 合併後生效） | §7.4 Reports「Taken by the same `seq` rule as `done`」 |
 | s4 | 其他 | `taken`；紀錄在這個 `seq` 結清；possibly held 不變；列顯示 `skipped`。保留的交付的 `skipped`（`seq` 低於紀錄的）讓那份交付結束，紀錄仍欠新版，沒有列顯示 `skipped`（#520 合併後生效） | §7.4 Reports「The record is settled at that `seq`, and the row shows `skipped`」 |
 
 **`report` 的結果：`failed`**
@@ -919,7 +920,7 @@ R 是這個 request 的 Source Revision。列的狀態取第一個成立的：`s
 | e1 | 開始 | canonical processing 成功；Knowledge Profile 當時要求的每個 projection 各一列 | `waiting` | §5.5「From then on it has one row for each projection the Source's Knowledge Profile required at that moment.」 |
 | e2 | `waiting`、`waiting, stalled` 或 `failed` | 一個 R 或更新版本的寫入 `done` 被接受（在文件目前的 Resource） | `served` | §5.5「The projection serves R, or a later Source Revision of the Document」 |
 | e3 | `waiting` 或 `waiting, stalled` | `skipped` 被接受，target 是 R 或更新的 | `skipped` | §5.5「Its record in the Document's current Resource (§7.4) is acknowledged with `skipped`」 |
-| e4 | `waiting` 或 `waiting, stalled` | 紀錄最後一份以回報或沉默結束的交付是這樣的 target，而且以 `failed` 回報結束 | `failed` | §5.5「The last offer of the record that ended by a report or by silence was for such a target and ended with a `failed` report」 |
+| e4 | `waiting` 或 `waiting, stalled` | 紀錄最後一份以回報或沉默結束的交付是這樣的 target，而且以 `failed` 回報結束 | `failed` | §5.5「the last offer of the record that ended by a report or by silence was for such a target and ended with a `failed` report」 |
 | e5 | `waiting` 或 `failed`（停止的 `failed` 除外，見 e16） | 最後一份交付在等待時限內沒有回報就結束（那份交付是寫入的第 `max_failed_reports` 次時，見 e16） | `waiting, stalled` | §7.2「The record's last offer ended with no report within its wait (Silence, §7.4), and no "still working" or report has come since」 |
 | e6 | `waiting, stalled` | 下一個 `working` 或回報被接受 | `waiting`（或 e2 到 e4 的狀態） | §7.2「the next one clears it」 |
 | e7 | `served` | rebind 把文件移到一個還沒 ack 任何東西的 Resource（pilot 沒有 rebind） | `waiting` | §5.5「a rebind moves the Document to a Resource whose record has acknowledged nothing yet」 |
@@ -1714,7 +1715,8 @@ r1 移到 r2，r1 已放行的寫入晚於 r2 的寫入落地，就蓋掉 r2 的
 頁在 `confirm` 之前就生成好：昂貴的工作都在 `confirm` 之前，window 裡只有儲存的寫入，而且這次寫入要放得進
 `write_window_s`。有文件沒被放行時，從被放行的那幾份重新生成頁，再為它們問一次 `confirm`，把新的答案
 交給發布：window 還開著的 token 得到剩下的時間，window 已經結束的照一般 token 判定，可以再得到 `write` 與
-新的 window（§7.4 Confirmations）。第二次沒得到 `write` 的丟掉；只要有丟掉的，就不再生成第三次，其餘的
+新的 window（§7.4 Confirmations）；保留的交付的 token 例外，它只有一個 write window，window 結束後再問得到
+`discard`（§7.4 Kept offers，#520 合併後生效）。第二次沒得到 `write` 的丟掉；只要有丟掉的，就不再生成第三次，其餘的
 這次回報 `failed`，原因 `RUN_CHANGED`，留給下一次生成。一次發布寫進好幾份文件，期限取它們最短的 `time_left()`，由儲存在交易開始時讀；不足
 1 秒就整次不發布，那幾份回報 `failed`（`WRITE_WINDOW_PASSED`）。移除也一樣：頁先從去掉那份文件的內容
 生成，再 `confirm`、再寫。`summarize` 讀不出的內容回傳 `None`，那一份回報 `failed`，原因 `UNREADABLE`；換成讀不出時丟例外的實作，整批就成為失敗的
@@ -1736,7 +1738,7 @@ window 結束、而且失敗的間隔也過了才再交；這段時間 Source �
 （`kp_handoff_stops_total`），Source 看到 request `failed`（§7.4 Reports、Logs and metrics）。後面幾輪的間隔是
 16、32 分鐘，所以要這個 Resource 至少持續變動約 63.5 分鐘才會這樣。恢復：那份文件有新版，或你宣告 Reset。
 團隊要預期這個後果：它不是程式的錯誤，表示這個 Resource 在一次生成的時間裡一再變更，生成跟不上它的變更。
-#520 合併後，同一批裡別份文件出了新版不再讓它的 `confirm` 回 `discard`（保留的交付；過了 keep end 才 `confirm` 的
+#520 合併後，同一批裡別份文件出了新版不再讓它的 `confirm` 回 `discard`（保留的交付；交付結束之後才 `confirm` 的
 除外），這種 `RUN_CHANGED` 只剩刪除等其他變更時才發生。
 `STEP_FAILED` 也一樣照算：一次失敗的步驟讓整批每一份都回報它，同一批的文件失敗次數相同、再交的時間也接近，
 所以一份讓步驟丟例外的文件會讓同一批的健康文件和它一起停止；範例對讀不出的內容回傳 `None`、只回報那一份，
@@ -2045,13 +2047,14 @@ def platform(clock: Clock) -> FakePlatform:
 一個重試間隔之後再交：寫入 30 秒起每次加倍、最多 1 小時，移除 30 秒起、最多 5 分鐘（§7.4 Reports）。
 
 - **`wait_s`**：量從 `take` 到最後一次 `confirm` 最長多久，湊批的 window、排隊與接續前的等待都算（ADR-0018
-  D3「The registered wait covers the batch window, or the team reports "still working"」；範例的情形見
-  〈歷史長度與同時進行的變更〉的「`wait_s` 與上限」）。太小又沒有更密的 `working`：交付在期限結束、算一次失敗
+  D3「The registered wait covers the batch window, or the team reports "still working"」與它 2026-12-09 的註記；範例的情形見
+  〈歷史長度與同時進行的變更〉的「`wait_s` 與上限」）。太小：處理期間沒有送 `working` 的，交付在期限結束、算一次失敗
   （§7.4 Silence），Source 的列顯示 `PROGRESS_STALLED`，直到這筆紀錄下一個被接受的 `working` 或回報（§7.2）；
   到第 `max_failed_reports` 次交付都這樣結束時，平台停止交付，健康的文件也一樣（〈失敗的上限〉，#507）；
   紀錄過了重試間隔再交，可能交給另一個 worker，兩個 worker 可能算同一份文件，只有一個能寫（§7.4 When the
   platform is down or a call is lost）。前一個持有者先 `confirm` 的話仍然能寫：它的 token 在 `seq` 與
-  generation 不變時仍然有效（§7.4 Offers）。太大：一份交付遺失（worker 當掉、`take` 的答案遺失）時，要等
+  generation 不變時仍然有效（§7.4 Offers）。有送 `working` 的不會這樣過期，但 `wait_s` 仍然太小：處理期間出了新版時，
+  交付在 keep end 結束（本項最後，#520 合併後生效）。太大：一份交付遺失（worker 當掉、`take` 的答案遺失）時，要等
   `wait_s` 再加一個重試間隔才再交；這段時間那一列是 `waiting`，不顯示 stall；每次都沉默的文件，最快也要
   `max_failed_reports` × `wait_s` 再加重試間隔才停止（〈失敗的上限〉，#507）。跑在 Temporal 上的 owner，worker 當掉時先由
   Temporal 重試那個 activity，平台的再交是後備（B4，〈一段話說完〉）。處理本來就長的：`wait_s` 要涵蓋排隊加最長的

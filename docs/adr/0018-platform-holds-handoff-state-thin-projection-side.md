@@ -275,20 +275,22 @@ wrong acknowledgement did not fit the mechanics.
   [specification's §7.4](../design/knowledge-platform-admission-spec.md#74-projection-reports), Kept offers, by #519; not built, #520). One case of "expired" is
   replaced: a later Source Revision of the same Document under the same
   Resource no longer ends an offer that is not yet confirmed. The offer is
-  kept, its confirmation may still answer go-ahead until the keep end (the
-  first keep plus the registered wait), and the later revision is offered
-  when the kept offer ends. Every other change ends such an offer as before,
-  a kept one included: a platform rerun, the rerun after a withdrawn method
-  version, a Redo, a deletion, a rebind, a Knowledge Profile change, a Reset
-  and a restore. For those, the accepted cost "costly work was wasted"
-  stands. The reason for the limit to a later Source Revision: a platform
-  rerun, a Redo and the rerun after a withdrawal are one-time events, which
-  do not keep a Document from ever being written; and the keep never extends
-  the life of an offer of a revision that a withdrawn method version made,
-  since a raise that replaces such a revision ends the offer. That does not
-  say that nothing a withdrawn version made lands after the withdrawal: the
-  handoff is not told of a withdrawal, and such a revision is offered and
-  confirmed, as before, until its redo is accepted. The removal's cost gains
+  kept, its confirmation may still answer go-ahead until its due time, which
+  "still working" moves no later than the keep end (the first keep plus the
+  registered wait), and the later revision is offered when the kept offer
+  ends. Every other change ends such an offer as before, a kept one included:
+  a platform refresh, the scan's redo of a withdrawn version's revision, a
+  Redo, a deletion, a rebind, a Knowledge Profile change, a Reset and a
+  restore. For those, the accepted cost "costly work was wasted" stands. The
+  reason for the limit to a later Source Revision: a platform refresh, a Redo
+  and the scan's redo of a withdrawn version's revision are one-time events,
+  which do not keep a Document from ever being written; and the raise that
+  would first keep an offer of a revision that a withdrawn method version
+  made ends it instead, so no first keep extends the life of such an offer.
+  A version withdrawn during a keep changes nothing. That does not say that
+  nothing a withdrawn version made lands after the withdrawal: the handoff is
+  not told of a withdrawal, and such a revision is offered and confirmed, as
+  before, until its redo is accepted. The removal's cost gains
   one case: a removal also waits at most one write window behind a kept
   offer's write that was let through, which before was answered "expired".
   Costs shown to the user and accepted: a Source is shown the earlier
@@ -300,8 +302,14 @@ wrong acknowledgement did not fit the mechanics.
   kept offer's end without success counts toward nothing and the keep voids
   the stop mark (#485, E, the main line's, told to the user); a change inside
   a write window ends every offer, kept or not; the keep is judged by the
-  two revisions, whoever started the request; a raise that replaces a
-  withdrawn version's revision keeps nothing.
+  two revisions, whoever started the request, so the scan's rerun of a later
+  Source Revision whose request ended `VERSION_WITHDRAWN`, accepted while the
+  current revision is not a withdrawn version's, keeps the offer; the first
+  keep is refused when the revision being replaced is a withdrawn version's,
+  and that condition is of the first keep only: a kept offer stays kept at a
+  further later revision, since its keep end was fixed at the first keep; a
+  `confirm` or a report of the kept offer's token that finds its `seq`
+  already acknowledged ends the kept offer.
 - **A removed Document is not written back by a late publish, as the owner's
   obligation** (F2). How is the owner's own: for example one generation of a
   page at a time, with the removal queued behind it. The platform does not
