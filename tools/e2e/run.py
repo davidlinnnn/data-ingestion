@@ -19,6 +19,7 @@ every control failed as expected.
 import argparse
 import asyncio
 import json
+import logging
 import random
 import secrets
 import string
@@ -814,6 +815,8 @@ def main() -> int:
     parser.add_argument("--files", type=Path, nargs="*", default=[])
     args = parser.parse_args()
     config = json.loads(args.config.read_text())
+    # scenario 8's store failure is meant: no traceback per attempt
+    logging.getLogger("temporalio").setLevel(logging.ERROR)
     with tempfile.TemporaryDirectory(prefix="kp-e2e-files-") as scratch:
         driver = Driver(config, Path(scratch))
         asyncio.run(driver.main(set(args.scenarios.split(",")), args.files))
