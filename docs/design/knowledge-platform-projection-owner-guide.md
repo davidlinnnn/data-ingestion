@@ -613,7 +613,7 @@ a22 是每個狀態上的自迴圈，圖裡沒有畫。
 | `confirmed` | `confirm` 回了 `write`，write window 開著 | 規格的 Confirmed |
 | `done`、`skipped`、`failed` | 回報被接受（`taken`） | 規格的 `outcome` |
 | `dropped` | `confirm` 回了 `discard` 或 `done`，owner 丟掉工作 | 本文的標籤 |
-| `ended by raise` | `confirm` 之前 `seq` 被 raise，或 Reset 換了 generation | 本文的標籤 |
+| `ended by raise` | `confirm` 之前 `seq` 被 raise，或 Reset 換了 generation；#520 合併後，也包括保留的交付沉默結束或到了 keep end | 本文的標籤 |
 | `window ended` | write window 結束，沒有回報 | 本文的標籤 |
 
 | # | 從 | 事件 | 到 | 平台回答或顯示 | 規格 |

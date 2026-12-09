@@ -1711,11 +1711,11 @@ report counts when its target's Source Revision is R or a later one:
      §7.4), and no "still working" or report has come since; the next one
      clears it. What a Source is shown is ADR-0017's. *Decided here* (#408).
      The condition does not look at which revision the offer was of: a kept
-     offer (§7.4) of an earlier Source Revision that ends in silence shows on
-     the rows of the earlier and of the later request (shown on #514's
-     prototype). A kept offer that ends at its keep end did not end in
-     silence: it is no stall and shows no error (ruled 2026-12-09, #485; not
-     built, #520; to be verified by #520's tests).
+     offer (§7.4 Kept offers; not built, #520) of an earlier Source Revision
+     that ends in silence shows on the rows of the earlier and of the later
+     request (shown on #514's prototype). A kept offer that ends at its keep
+     end did not end in silence: it is no stall and shows no error (ruled
+     2026-12-09, #485; to be verified by #520's tests).
   2. The row has had no final answer for longer than the projections time
      limit since the request's canonical processing succeeded. The limit is not
      set (ADR-0017, Open); until it is, this condition never holds.
@@ -2144,9 +2144,9 @@ The owner pulls again when it wants more; an empty answer means nothing is owed
 now. An offer whose due time has passed is offered again, maybe to another
 worker; the earlier holder's token stays valid for a confirmation while the
 `seq` and the generation are unchanged (#406 D3-batch: a batch longer than the
-wait still converges). After a raise, the one token that may still be
-confirmed is that of the record's kept offer (Kept offers, below; not built,
-#520).
+wait still converges). After a raise, the one token of an earlier `seq` that
+may still be confirmed is that of the record's kept offer (Kept offers, below;
+not built, #520).
 
 The key that signs the tokens is made once, when the platform's database is
 created, and is backed up and restored with it; v1 does not rotate it (a
@@ -2287,19 +2287,21 @@ Where the table says "ends", the rules of before #520 hold: the offer's token
 gets `discard`, and the record, when still owed, is offered at once, or when
 the open window ends. An offer whose due time has passed ended in silence at
 that time, before the raise (Silence): it is not kept, and the raise offers the
-record at once. One rule holds for every offer in a write window, kept or not:
-a raise of any kind ends the offer and leaves the window.
+record at once (S). One rule holds for every offer in a write window, kept or
+not: a raise of any kind ends the offer and leaves the window (T for a kept
+offer).
 
 - **The keep end** is the time of the first keep plus the projection's
   registered `wait_s`. The first keep is the Canonical Acceptance (§3) that
   made a later Source Revision's revision the record's target while the offer
   was open: not the admission of that revision's request, and not the offer's
-  take. A later keep of the same offer does not move it (T; s6). The keep
-  changes no due time and reads no registration: the offer's due time, set by
-  its take or by a "still working" before the keep, already stands at no more
-  than the first keep's time plus `wait_s`. The record stores the first
-  keep's time, and whether a "still working" was taken on the offer since; how
-  it stores them is #520's.
+  take (ruled, #485; T: the prototype used a constant). A later keep of the
+  same offer does not move it (T; s6). The keep changes no due time and reads
+  no registration: the offer's due time, set by its take or by a "still
+  working" before the keep, already stands at no more than the first keep's
+  time plus `wait_s`. The record stores the first keep's time, and whether a
+  "still working" was taken on the offer since; how it stores them is #520's
+  (T).
 - **`wait_s` is a condition of the keep.** A kept offer whose `confirm` comes
   after its keep end gets `discard`, and "still working" does not move the keep
   end. So a projection's `wait_s` covers the time from a `take` to the
