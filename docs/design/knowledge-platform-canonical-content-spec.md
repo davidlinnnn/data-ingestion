@@ -437,8 +437,9 @@ request no longer follows a paper's fixed structure (#383). The method asks for 
 that says only what the document is about, its subject, without a list of what it covers, and for
 the sentences after it to give the document's key rules, steps, findings or figures. It asks that
 a kind of document, a purpose, an audience or a product be named only where the title or the
-statements the overview is written from name it (when the statements are condensed first, the
-condensing step still uses #383's request). No type is delivered. Every overview sentence, the
+statements the overview is written from name it; when the statements are condensed first, the
+condensing step asks the same of the condensed sentences and does not judge the kind of document
+(#355). No type is delivered. Every overview sentence, the
 first included, is judged as the paragraph and list at the end of this section say, and it may be
 rewritten or dropped. If the first is dropped (unsupported after repair, or citing no statement),
 the method writes a second opening, one more sentence on the document's subject from the same

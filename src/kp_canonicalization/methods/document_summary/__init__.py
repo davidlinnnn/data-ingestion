@@ -644,8 +644,8 @@ _SENTENCES = (
     "and still read well when one is left out. Use only information in the statements above. "
     "For each sentence, list in sources the numbers of the statements it draws on."
 )
-# what an opening may say (#401): the subject, and a kind, purpose, audience or product only as
-# the document itself names it
+# what an opening may say (#401), and a condensed statement (#355): a kind, purpose, audience or
+# product only as the document itself names it
 _NAMES_ONLY_AS_STATED = (
     "Name a kind of document, a purpose, an audience or a product only where the title or a "
     "statement names it."
@@ -653,14 +653,14 @@ _NAMES_ONLY_AS_STATED = (
 
 
 def condense_request(document: dict[str, Any], statements: list[tuple[int, str]], target: int):
-    """At most target sentences condensing a run of statements [(section index, text)] (#371),
-    #383's overview request unchanged: condensing groups get no guide (#401)."""
+    """At most target sentences condensing a run of statements [(section index, text)] (#371).
+    Condensing groups get no guide (#401) and judge no kind of document (#355): a guessed kind
+    in a condensed statement reached the overview's opening."""
     prompt = (
         f"{_listing(document, statements)}\n\nWrite an overview of this document in at most "
         f"{target} sentences, in the language of the statements, for a reader who has not seen "
-        "it. First judge from the statements what kind of document it is, then write what a "
-        "reader of that kind of document needs: what it is, what it covers, and its key rules, "
-        f"steps, findings or figures. {_SENTENCES}"
+        "it: what it is about, what it covers, and its key rules, steps, findings or figures. "
+        f"{_NAMES_ONLY_AS_STATED} {_SENTENCES}"
     )
     return _request(prompt, REDUCE)
 
