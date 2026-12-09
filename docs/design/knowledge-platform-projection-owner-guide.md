@@ -221,7 +221,7 @@ Source 的 Knowledge Profile、第一次 `take` 之前要檢查的，都在第�
     #507）；移除不算。最後那次交付期間你送 `working`，它的時限照樣延長；最後那次回報 `done` 或 `skipped`，就不會
     停止。停止之後那一列是 `failed` 而且 final，`retryable` 是 `false`，request 結清成 `failed`，reason 是
     `PROJECTION_RETRIES_EXHAUSTED`（§5.5）；最後一次是回報 `failed` 的，列帶你那次回報的錯誤，最後一次是沉默的，
-    列帶平台的 `PROGRESS_STALLED`（`cause` 是 `platform`）。比較的是平台做那次 `take` 時登記的值。預設上限下，
+    列帶平台的 `PROGRESS_STALLED`（`cause` 是 `platform`）。比較的是平台做那次 `take` 時登記的值。到上限的那次 `take` 把交出的交付標記成最後一次；次數到上限後，較早的 token 再 `confirm` 開的寫入窗口也帶著這個標記，它沒有成功結束一樣停止。預設上限下，
     每次都回報 `failed` 的文件最快在第一次回報之後 63.5 分鐘（3810 秒：前七次之後的間隔相加）停止；每次都沉默
     的，最快在第一次 `take` 之後 8 × `wait_s` 再加 63.5 分鐘（`wait_s` 1800 秒時約 5 小時）；`confirm` 之後每次
     都沒回報的，8 × `write_window_s` 再加 63.5 分鐘（60 秒時約 72 分鐘）；都要再加上每一輪處理的時間。重新開始的方式：任何讓紀錄換 `seq` 或 generation 的事，計數從 0 算：那份文件有
@@ -551,7 +551,7 @@ a22 是每個狀態上的自迴圈，圖裡沒有畫。
 | b4 | `expired` | `working` | `expired` | `ignored`，什麼都不變 | §7.4 Still working「an earlier holder does not extend the current holder's offer」 |
 | b5 | `expired` | `failed` | `expired` | `ignored` | §7.4 Reports「taken only from the current offer's token; an earlier holder's is `ignored`」 |
 | b6 | `taken` | `confirm` 回 `write` | `confirmed` | `write` 與 `write_within_s` | §7.4 Confirmations「whole seconds left in the record's write window when the platform answered, rounded down」 |
-| b7 | `expired` | `confirm` 回 `write`（`seq` 與 generation 不變、這個 `seq` 沒有 ack、target 沒變、沒有別的寫入在 window 裡，同 c6） | `confirmed` | 同 b6 | §7.4 Offers「the earlier holder's token stays valid for a confirmation while the `seq` and the generation are unchanged」 |
+| b7 | `expired` | `confirm` 回 `write`（`seq` 與 generation 不變、這個 `seq` 沒有 ack、target 沒變、沒有別的寫入在 window 裡，同 c6） | `confirmed` | 同 b6；次數到上限後，較早的 token 再 `confirm` 開的寫入窗口也帶著最後一次交付的標記，它沒有成功結束一樣停止（〈失敗的上限〉，#507） | §7.4 Offers「the earlier holder's token stays valid for a confirmation while the `seq` and the generation are unchanged」 |
 | b8 | `taken` 或 `expired` | `confirm` 回 `discard` | `dropped` | owner 丟掉工作，不回報；還欠的話紀錄會再交 | §7.4 Reports「A `failed` of a dropped result, for example after `discard`, is not sent」 |
 | b9 | `taken` 或 `expired` | `confirm` 回 `done` | `dropped` | owner 丟掉工作，不回報 | §7.4 Confirmations「Drops its work; nothing is owed for it」 |
 | b10 | `taken` | `failed` | `failed` | `taken`；交付結束；k 次連續失敗後，下一次交付不早於 30 秒 × 2^(k−1)，最多 1 小時（移除 5 分鐘）；這份交付是寫入的第 `max_failed_reports` 次交付時，紀錄停止，不再交付（〈失敗的上限〉，#507） | §7.4 Reports「the next offer comes no sooner than 30 seconds × 2^(k−1), at most 1 hour, or 5 minutes for a removal」 |
@@ -561,8 +561,8 @@ a22 是每個狀態上的自迴圈，圖裡沒有畫。
 | b14 | `confirmed` | 同一個 token 再 `confirm`（這個 `seq` 已經 ack 時得到 `done`，c2；target 變了而還沒 raise 時得到 `discard`，c3；b19 的 raise 之後得到 `discard`，c1） | `confirmed` | `write`，剩下的秒數，不延長 | §7.4 Confirmations「with the time left and without extending the window」 |
 | b15 | `confirmed` | `working` | `confirmed` | `ignored`；window 不延長 | §7.4 Still working「a write window is not extended (F1)」 |
 | b16 | `confirmed` | `done` | `done` | `taken`；記下 ack；若 window 期間 `seq` 被 raise，紀錄仍欠 | §7.4 Reports「records the token's generation, `seq`, action and revision as acknowledged」 |
-| b17 | `confirmed` | window 結束，沒有回報 | `window ended` | 交付結束，算一次連續失敗；紀錄 possibly held，還欠就再交；這份是第 `max_failed_reports` 次交付時紀錄停止，不再交（e16） | §7.4 Silence「A write window that ends with no report ends the offer the same way」 |
-| b18 | `confirmed` | `failed`（目前交付的 token，generation 是目前的；Reset 之後見 b20） | `confirmed` | `taken`；交付結束，window 開到時間到、或那次寫入的 `done` 被接受為止，因為放棄的寫入仍可能落地；這份是第 `max_failed_reports` 次交付時紀錄停止（b10） | §7.4 Reports「since a write the owner gave up on may still land」 |
+| b17 | `confirmed` | window 結束，沒有回報 | `window ended` | 交付結束，算一次連續失敗；紀錄 possibly held，還欠就再交；這份是第 `max_failed_reports` 次交付時紀錄停止，不再交（e16）；次數到上限後，較早的 token 再 `confirm` 開的寫入窗口也帶著這個標記，它沒有成功結束一樣停止 | §7.4 Silence「A write window that ends with no report ends the offer the same way」 |
+| b18 | `confirmed` | `failed`（目前交付的 token，generation 是目前的；Reset 之後見 b20） | `confirmed` | `taken`；交付結束，window 開到時間到、或那次寫入的 `done` 被接受為止，因為放棄的寫入仍可能落地；這份是第 `max_failed_reports` 次交付時紀錄停止（b10）；次數到上限後，較早的 token 再 `confirm` 開的寫入窗口也帶著這個標記，它沒有成功結束一樣停止 | §7.4 Reports「since a write the owner gave up on may still land」 |
 | b19 | `confirmed` | `seq` 被 raise | `confirmed` | 交付結束，window 保留；之後的 `done` 記下的是較舊的 `seq`，紀錄仍欠；window 結束時紀錄再交 | §7.4 Reports「it records a true, older state」 |
 | b20 | `confirmed` | Reset | `confirmed` | window 保留；這個寫入的回報 `ignored` | §7.4 Declarations「that write's report is `ignored`」 |
 | b21 | `window ended` | `done` | `done` | 規格的接受條件只看最後放行的寫入的 generation 與 `seq`，沒有提到 window 是否已結束；所以沒有更新的寫入被放行時，這個 `done` 依條件是 `taken`。寫入晚於 window 是 owner 違反義務（F1），平台看不到 | §7.4 Reports「A `done` is taken only when the last write let through has the token's generation and `seq`」 |

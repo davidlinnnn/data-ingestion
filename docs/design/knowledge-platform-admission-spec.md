@@ -2240,8 +2240,8 @@ its own Document (D1, D1′).
   of its own. A `done` or `skipped` on the stopping offer settles the
   record and stops nothing; "still working" moves its due time as for any
   offer. An earlier token's `confirm` that opens a window takes over the open
-  offer and the mark with it: once the count is at the limit, the open offer's
-  end without success stops the record, whichever token holds it. Ruled 2026-12-08 (#479): the limit, 8 by default, and the row and the
+  offer; when the open offer is the stopping offer, the window becomes the
+  stopping offer, and its end without success stops the record. Ruled 2026-12-08 (#479): the limit, 8 by default, and the row and the
   request (§5.5); ruled 2026-12-09 (#507): silence counts toward the limit, and
   the row of a record stopped by silence shows the platform's error (§5.5);
   *decided here*: counting per offer, the anchor to generation and `seq`,
