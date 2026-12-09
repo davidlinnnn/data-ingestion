@@ -566,8 +566,10 @@ async def test_set_profile_is_a_one_shot_run_that_takes_only_registered_projecti
         "KP_PIPELINES registers no projection named wikki, canonical\n",
     )
     assert await profile() == before
-    # A name set before set-profile checked them leaves as any other.
-    await knowledge_profile.set_profile(conn, tenant_id="t1", source_id="s1", projections=["wikki"])
+    # The list gets shorter, then empty; a name set before set-profile checked them leaves as any.
+    await knowledge_profile.set_profile(
+        conn, tenant_id="t1", source_id="s1", projections=["retrieval", "wiki", "wikki"]
+    )
     for fewer in (["wiki"], []):
         code, out, _ = run(*fewer)
         assert (code, await profile()) == (0, [(fewer, json.loads(out)["profile_seq"])])
