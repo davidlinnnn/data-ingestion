@@ -377,3 +377,26 @@ async def test_a_kept_offer_that_ends_in_silence_counts_as_an_expiry_not_a_keep_
     assert len(await take(conn, now + WAIT)) == 1
 
     assert (keep_ended() - before[0], expired() - before[1]) == (0, 1)
+
+
+async def test_an_offer_is_not_kept_by_the_marks_an_earlier_image_left_on_an_ended_one(conn):
+    """#520's rollback: an image before the kept offers ends a kept offer without clearing the
+    record's marks. They name that offer's number, so the record's next offer is an ordinary
+    one: its "still working" stores its stage and it is not gauged as kept."""
+    uid, srv = await document(conn)
+    await accept(conn, uid, srv)
+    now = datetime.now(UTC)
+    [offer] = await take(conn, now)
+    await conn.execute(
+        "UPDATE handoff_record SET kept_offer = offer_no - 1, kept_seq = seq, kept_at = %s"
+        " WHERE document_uid = %s",
+        (now, uid),
+    )
+
+    item = handoff.WorkingItem(token=offer.token, stage="generate")
+    assert await handoff.working(conn, RETRIEVAL, [item], now + seconds(60)) == [TAKEN]
+    await exported(conn, now + seconds(60))
+
+    cursor = await conn.execute("SELECT stage FROM handoff_record WHERE document_uid = %s", (uid,))
+    assert await cursor.fetchall() == [("generate",)]
+    assert gauge("kp_handoff_offers_kept") == 0

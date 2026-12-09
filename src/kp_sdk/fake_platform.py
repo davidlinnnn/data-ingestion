@@ -91,7 +91,6 @@ class _Record:
     stage: str | None = None
     progress: Progress | None = None
     kept_at: float | None = None  # the current offer is a kept offer: its first keep
-    kept_working: bool = False  # a "still working" was taken on the kept offer since
 
     def owed(self) -> bool:
         settled = self.acked == (self.generation, self.seq)
@@ -116,7 +115,7 @@ class _Record:
             if self.kept_at is None:
                 self.last_end = how
             self.offer_state, self.stopping_offer = None, None
-            self.kept_at, self.kept_working = None, False
+            self.kept_at = None
 
     def stop(self, at: float, reason: str | None = None) -> None:
         """The stopping delivery ended without success; a later end changes nothing."""
@@ -350,7 +349,6 @@ class FakePlatform:
                     r.offer_due = now + self._wait_for(r)
                     if r.kept_at is not None:  # no later than its keep end, no progress kept
                         r.offer_due = min(r.offer_due, r.kept_at + self._wait)
-                        r.kept_working = True
                     else:
                         r.retry_after(r.offer_due, r.failures + 1)
                         r.stage, r.progress = stage, progress
@@ -546,7 +544,7 @@ class FakePlatform:
             and not r.window_open(now)
         )
         if kept and r.kept_at is None:
-            r.kept_at, r.kept_working, r.stage, r.progress = now, False, None, None
+            r.kept_at, r.stage, r.progress = now, None, None
         r.seq += 1
         if target is None:
             r.redo_seq = None
