@@ -210,7 +210,9 @@ What you can leave out at first:
 `https://kp.example/docs` (Swagger UI) and `https://kp.example/redoc`; the routes for you are
 the `/v1/` ones, which [`openapi-v1.json`](openapi-v1.json) holds alone. Swagger's
 **Authorize** button takes your credential and sends it with each call you try: paste it only
-on your own machine, never on a shared or public one, and close the page when done.
+on your own machine, never on a shared or public one, and close the page when done. It is a
+tool for you, not a pattern for your product: the credential never goes into your frontend's
+browser code (§2).
 
 **Before you start.** Ask the platform team for:
 
