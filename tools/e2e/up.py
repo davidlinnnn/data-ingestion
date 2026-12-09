@@ -123,6 +123,7 @@ class Stack:
         self.processes: list[subprocess.Popen] = []
         self.containers: list[str] = []
         self.stopping = threading.Event()
+        self.loops: list[threading.Thread] = []
 
     def port(self, offset: int) -> int:
         return self.base + offset
@@ -248,8 +249,8 @@ class Stack:
                 ABSENT,
             )
         }
-        readers = (REFERENCE, PER_DOCUMENT, PER_RESOURCE, ABSENT)
-        scopes = ["submit", "manage_relations", "read"]
+        projections = (REFERENCE, PER_DOCUMENT, PER_RESOURCE, ABSENT)
+        scopes = ["submit", "manage_relations"]
         base = {
             **os.environ,
             "HF_HUB_OFFLINE": "1",
@@ -304,11 +305,12 @@ class Stack:
                         "update_interval_s": 1800,
                     },
                     **{
-                        digest(tokens[n]): {"pipeline_id": n, "track": n} | HANDOFF for n in readers
+                        digest(tokens[n]): {"pipeline_id": n, "track": n} | HANDOFF
+                        for n in projections
                     },
                 }
             ),
-            "KP_AUTHZ_PEP_CREDENTIALS": json.dumps({digest(tokens[n]): n for n in readers}),
+            "KP_AUTHZ_PEP_CREDENTIALS": json.dumps({digest(tokens[n]): n for n in projections}),
         }
         for name in self.formats:
             media_type, version, _, _ = FORMATS[name]
@@ -330,7 +332,9 @@ class Stack:
         self.spawn("dispatcher", [str(BIN / "kp-admission"), "dispatcher"], admission)
         wait_for("the api", lambda: taken(p(4)))
         for role, every in LOOPS.items():
-            threading.Thread(target=self.loop, args=(role, every, admission), daemon=True).start()
+            thread = threading.Thread(target=self.loop, args=(role, every, admission))
+            thread.start()
+            self.loops.append(thread)
 
         models = (
             {}
@@ -387,7 +391,7 @@ class Stack:
         wait_for("the query", lambda: taken(p(7)))
 
         commit = subprocess.run(
-            ["git", "rev-parse", "HEAD"], cwd=REPO, capture_output=True, text=True
+            ["git", "rev-parse", "HEAD"], cwd=REPO, capture_output=True, text=True, check=True
         ).stdout.strip()
         dirty = bool(
             subprocess.run(
@@ -418,6 +422,8 @@ class Stack:
 
     def __exit__(self, *exc) -> None:
         self.stopping.set()
+        for thread in self.loops:  # a role's run in flight ends before its database goes
+            thread.join(timeout=60)
         for process in reversed(self.processes):
             if process.poll() is None:
                 process.terminate()

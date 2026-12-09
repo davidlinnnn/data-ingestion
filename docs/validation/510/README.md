@@ -20,7 +20,7 @@ scripts/heavy-lock e2e -- .venv/bin/python -m tools.e2e.up --run --evidence OUT.
 ```
 
 一個指令：啟動整套、跑全部情境、收掉。約 4 分鐘。結束碼 0 表示每個情境通過、每個對照組如預期。
-結束時只停它自己啟動的行程與它命名的容器（`kp-e2e-<run>-*`）。
+結束時只停它自己啟動的行程與它命名的容器（`kp-e2e-<run>-*`）；每次執行後我用 `docker ps` 與 `lsof` 看過，沒有留下容器或占著的 port。
 
 - `--port-base N`（預設 18500）：整套用 N 到 N+9，有一個被占用就拒絕啟動。
 - `--formats markdown`：只啟動一種格式的 worker。
@@ -55,7 +55,8 @@ reference projection 是部署的一部分。
 | `query_url`、`query_token` | reference projection 的查詢端點，與 `KP_QUERY_USERS` 裡一個使用者的 token |
 | `temporal` | `{"address", "namespace"}`：只給兩個範例 owner 的 workflow 用，不必是平台的那一個 |
 | `formats` | `["pdf", "markdown"]` |
-| `control`（可省略） | `{"source_credential", "projection"}`：對照組的 Source 與那個沒有人跑的 projection；省略就不跑這個對照組 |
+| `control` | `{"source_credential", "projection"}`：對照組的 Source 與那個沒有人跑的 projection。沒有的話 `--scenarios` 不要列 `control`，否則那一項判失敗 |
+| `about`（建議填） | 任意 JSON，原樣印在輸出第一行並寫進證據檔：部署的 commit、`"models": "real"`、profile 版本。驅動程式查不到部署的 commit，要靠這一欄 |
 | `local_http`（只在本機） | 本機 `api` 的 http 位址；部署的實例不要給 |
 
 部署端要先備好的（驅動程式不做）：
@@ -89,7 +90,7 @@ reference projection 是部署的一部分。
 | 對照 | 結果 |
 |---|---|
 | 一個從不 `take` 的讀取端（另一個 Source） | 觀察 60 秒：request 一直是 `processing`／`projections`，那一列 `waiting`、`taken_at` 是 null，文件 `canonical_ready`；套情境 1 的判定不過 |
-| 查一個不在任何文件裡的詞 | 0 筆 |
+| 查一個不在任何文件裡的詞（在最後查，索引裡已有這次送的文件） | 0 筆 |
 | 判定函式餵壞的狀態序列（倒退、缺 `projections` 階段、規格外的狀態、沒有結束在 `ready`） | 每個都判不過：`tests/test_e2e_verdict.py`，在 CI 裡 |
 
 ## 時間

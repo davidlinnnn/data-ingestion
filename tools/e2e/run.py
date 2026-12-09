@@ -5,7 +5,8 @@ one Knowledge Platform, local (`tools.e2e.up`) or deployed, and judges eight sce
     .venv/bin/python -m tools.e2e.run CONFIG.json [--scenarios 1,3,6,7,8,control]
         [--evidence OUT.json] [--files FILE ...]
 
-CONFIG.json: docs/validation/510/README.md lists its keys. The driver runs examples/
+CONFIG.json: docs/validation/510/README.md lists its keys; `about` is copied into the
+output. The driver runs examples/
 per_document.py and examples/per_resource.py unchanged as Temporal workers at
 `temporal.address`, with stores it controls: the per-document owner's store fails the first
 offer of a Document of the `-s8` Resource, and the per-Resource owner pauses in a batch of the
@@ -18,6 +19,7 @@ every control failed as expected.
 
 import argparse
 import asyncio
+import contextlib
 import json
 import logging
 import random
@@ -47,6 +49,7 @@ POLL_S = 0.5
 LIMIT_S = 600  # each wait's limit; also the ruled targets of a normal update and a deletion
 BATCH_LIMIT_S = 3600  # the ruled target of the first batch (#83 scope 1)
 OBSERVE_S = 60  # how long the never-take control is watched
+WINDOW_S = 3.0  # the per-Resource owner's batching window
 HOLD_S = 5  # the per-Resource owner's pause per Document in the -s3 Resource
 RETRY_S = 30  # the least wait before a failed write is offered again (spec §7.4 Reports)
 MEDIA = {"pdf": "application/pdf", "markdown": "text/markdown"}
@@ -98,7 +101,7 @@ class Counting:
         return [(u, t) for op, u, t in self.calls if op == operation and uids & set(u)]
 
     def record(self, operation: str, works) -> None:
-        self.calls.append((operation, [w.uid for w in works], time.time()))
+        self.calls.append((operation, [w.uid for w in works], time.monotonic()))
 
     async def take(self, *args, **kwargs):
         if self.closed:
@@ -177,8 +180,10 @@ def pdf(lines: list[str]) -> bytes:
 
 
 def seconds(later: str, earlier: str) -> float:
-    """Between two of the platform's timestamps, each with its UTC zone."""
-    return (datetime.fromisoformat(later) - datetime.fromisoformat(earlier)).total_seconds()
+    """Between two of the platform's timestamps, each with its zone."""
+    a, b = datetime.fromisoformat(later), datetime.fromisoformat(earlier)
+    assert a.tzinfo and b.tzinfo, "a platform timestamp without a zone"
+    return (a - b).total_seconds()
 
 
 def row(request: dict, projection: str) -> dict:
@@ -218,6 +223,10 @@ class Driver:
     async def get(self, path: str, client: Client | None = None) -> tuple[int, dict]:
         response = await asyncio.to_thread((client or self.source).http.get, path)
         return response.status_code, response.json()
+
+    async def register(self, resource: str, client: Client | None = None) -> None:
+        put = (client or self.source).http.put
+        (await asyncio.to_thread(put, f"/v1/resources/{resource}")).raise_for_status()
 
     async def search(self, word: str, uid: str | None = None) -> list[dict]:
         response = await asyncio.to_thread(
@@ -273,9 +282,9 @@ class Driver:
             }
             for (document_id, fmt, version), word in zip(documents, words, strict=True)
         ]
-        submitted = time.time()
+        submitted = time.monotonic()
         batch = await asyncio.to_thread(client.submit, items)
-        finalized = time.time()
+        finalized = time.monotonic()
         tracks = []
         for (document_id, fmt, version), word, item in zip(
             documents, words, batch["items"], strict=True
@@ -303,11 +312,11 @@ class Driver:
             track.first_status = track.first_status or code
             _, status = await self.get(f"/v1/documents/{track.document_id}/status", client)
             if code == 200:
-                track.samples.append((time.time(), request, status))
+                track.samples.append((time.monotonic(), request, status))
             if searching and track.word and track.hit is None and client is self.source:
                 hits = [h for h in await self.search(track.word, track.uid) if not h["stale"]]
                 if hits:
-                    track.hit, track.hit_at = hits[0], time.time()
+                    track.hit, track.hit_at = hits[0], time.monotonic()
             await asyncio.sleep(POLL_S)
 
     async def until(self, what: str, condition, limit: float = LIMIT_S) -> None:
@@ -318,16 +327,22 @@ class Driver:
                 found = await found
             if found:
                 return
+            for task in self.watchers:
+                if task.done() and not task.cancelled() and task.exception():
+                    raise RuntimeError(f"a watcher stopped: {task.exception()!r}")
             if time.monotonic() > end:
                 raise TimeoutError(f"not within {limit:.0f} s: {what}")
             await asyncio.sleep(POLL_S / 2)
 
     async def final(self, track: Track, limit: float = LIMIT_S) -> tuple[dict, dict]:
-        await self.until(
-            f"{track.document_id}'s request is final",
-            lambda: track.samples and track.samples[-1][1]["state"] in FINAL,
-            limit,
-        )
+        try:
+            await self.until(
+                f"{track.document_id}'s request is final",
+                lambda: track.samples and track.samples[-1][1]["state"] in FINAL,
+                limit,
+            )
+        except TimeoutError as late:
+            raise TimeoutError(f"{late}; last seen {transitions(track)[-1:]}") from None
         _, request, status = track.samples[-1]
         return request, status
 
@@ -358,6 +373,15 @@ class Driver:
             "end_s": request["terminal_at"]
             and round(seconds(request["terminal_at"], request["created_at"]), 2),
             "searchable_s": track.hit_at and round(track.hit_at - track.finalized, 2),
+            # for reference only: queueing and processing cannot be told apart more finely
+            "queued_last_seen_s": max(
+                (
+                    round(t - track.finalized, 2)
+                    for t, r, _ in track.samples
+                    if r["state"] == "queued"
+                ),
+                default=None,
+            ),
         }
 
     def result(
@@ -398,10 +422,11 @@ class Driver:
     # scenarios
 
     async def first_submission(self, fmt: str) -> Track | None:
-        """Scenarios 1, 2 and 5: one Document, from declaration to every reader's done."""
+        """Scenarios 1, 2 and 5: one Document, from declaration to every projection's done."""
         [track] = await self.submit(f"{self.run}-s1", [(f"{self.run}:d1-{fmt}", fmt, "1")])
         request, status = await self.final(track)
-        await self.until(f"the query finds {track.document_id}", lambda: track.hit)
+        if request["state"] == "succeeded":  # else there is nothing to wait for
+            await self.until(f"the query finds {track.document_id}", lambda: track.hit)
         track.stop = True
         self.result(
             "1 submit to searchable",
@@ -522,9 +547,9 @@ class Driver:
         return not await self.search(word, uid)
 
     async def deletion(self, track: Track) -> None:
-        """Scenario 7: a Source Deletion reaches every reader and is judged complete."""
+        """Scenario 7: a Source Deletion reaches every projection and is judged complete."""
         fmt, path = track.fmt, f"/v1/documents/{track.document_id}"
-        called = time.time()
+        called = time.monotonic()
         response = await asyncio.to_thread(self.source.http.delete, path)
         problems = (
             [] if response.status_code == 202 else [f"DELETE answered {response.status_code}"]
@@ -540,7 +565,7 @@ class Driver:
             deleted["request_id"],
             track.uid,
             called,
-            time.time(),
+            time.monotonic(),
         )
         task = asyncio.create_task(self.watch(watch, self.source, searching=False))
         self.watchers.append(task)
@@ -548,7 +573,7 @@ class Driver:
 
         async def unfindable() -> bool:
             if not await self.search(track.word, track.uid):
-                not_found.append(time.time())
+                not_found.append(time.monotonic())
             return bool(not_found)
 
         await self.until("the query no longer finds it", unfindable)
@@ -608,7 +633,7 @@ class Driver:
             )
         else:
             waited = round(takes[1][1] - failures[0][1], 2)
-            if not verdict.within(waited, 3600) or waited < RETRY_S - 1:
+            if not verdict.within(waited, LIMIT_S) or waited < RETRY_S - 1:
                 problems.append(f"offered again after {waited} s, expected at least {RETRY_S} s")
         self.result(
             "8 failed then retried",
@@ -623,7 +648,7 @@ class Driver:
         control, name = self.control, self.config["control"]["projection"]
         resource = f"{self.run}-ctl"
         assert control
-        await asyncio.to_thread(control.http.put, f"/v1/resources/{resource}")
+        await self.register(resource, control)
         [track] = await self.submit(resource, [(f"{self.run}:c1-{fmt}", fmt, "1")], control)
         await self.until(
             "the control's request waits for projections",
@@ -632,7 +657,8 @@ class Driver:
         start = len(track.samples) - 1
         await asyncio.sleep(OBSERVE_S)
         track.stop = True
-        problems = []
+        watched = track.samples[-1][0] - track.samples[start][0]
+        problems = [] if watched >= OBSERVE_S - 5 else [f"watched only {watched:.0f} s"]
         for _, request, status in track.samples[start:]:
             mine = row(request, name)
             if (
@@ -650,7 +676,7 @@ class Driver:
         if not verdict.ready(request, status, [name], "1"):
             problems.append("scenario 1's verdict passed a Document nobody took")
         self.result(
-            "control: a reader that never takes",
+            "control: a projection that never takes",
             fmt,
             problems,
             {"observed_s": OBSERVE_S},
@@ -661,7 +687,7 @@ class Driver:
         """--files: one batch of real files; each counts as searchable once the reference
         projection's row is `served` (their text is not known, so no word is searched)."""
         resource = f"{self.run}-batch"
-        await asyncio.to_thread(self.source.http.put, f"/v1/resources/{resource}")
+        await self.register(resource)
         documents, attach = [], {}
         for number, path in enumerate(paths):
             fmt = "pdf" if path.suffix.lower() == ".pdf" else "markdown"
@@ -682,16 +708,23 @@ class Driver:
 
         await self.until(
             "every file is served by the reference projection",
-            lambda: all(served(t) for t in tracks),
+            lambda: all(
+                served(t) or (t.samples and t.samples[-1][1]["state"] in ("failed", "cancelled"))
+                for t in tracks
+            ),
             BATCH_LIMIT_S,
         )
-        last = max(self.times(t, t.samples[-1][1])["reference_served_s"] for t in tracks)
         for t in tracks:
             t.stop = True
+        unserved = [
+            f"{t.document_id} ended {t.samples[-1][1]['state']}" for t in tracks if not served(t)
+        ]
+        times = [self.times(t, t.samples[-1][1])["reference_served_s"] for t in tracks if served(t)]
+        last = max(times, default=None)
         self.result(
-            f"batch of {len(paths)} files",
+            "batch of files",
             "files",
-            [],
+            unserved,
             {"all_served_s": last},
             {"all_served_s": BATCH_LIMIT_S},
         )
@@ -699,24 +732,23 @@ class Driver:
     async def scenarios(self, chosen: set[str], batch: list[Path]) -> None:
         formats = self.config["formats"]
         for name in ("s1", "s3", "s8"):
-            await asyncio.to_thread(self.source.http.put, f"/v1/resources/{self.run}-{name}")
+            await self.register(f"{self.run}-{name}")
         control = None
         if "control" in chosen:
-            absent = "zq" + secrets.token_hex(8)
-            found = await self.search(absent)
-            self.result(
-                "control: a word in no document", "-", [f"{len(found)} hits"] if found else []
-            )
             if self.control:
                 control = asyncio.create_task(
                     self.attempt(
-                        "control: a reader that never takes",
+                        "control: a projection that never takes",
                         formats[-1],
                         self.never_taken(formats[-1]),
                     )
                 )
             else:
-                print("no control credentials: the never-take control did not run", flush=True)
+                self.result(
+                    "control: a projection that never takes",
+                    formats[-1],
+                    ["the config has no control credentials: leave `control` out of --scenarios"],
+                )
         firsts: dict[str, Track | None] = {}
         for fmt in formats:
             if "1" in chosen:
@@ -724,7 +756,9 @@ class Driver:
                     "1 submit to searchable", fmt, self.first_submission(fmt)
                 )
         if "3" in chosen:
-            await self.attempt("3 mini-batch owner", "+".join(formats), self.mini_batch(formats))
+            await self.attempt(
+                "3 mini-batch owner", "+".join(sorted(formats)), self.mini_batch(formats)
+            )
         for fmt, first in firsts.items():
             latest = first
             if first and "6" in chosen:
@@ -735,9 +769,12 @@ class Driver:
             if "8" in chosen:
                 await self.attempt("8 failed then retried", fmt, self.retry(fmt))
         if batch:
-            await self.attempt("batch", "files", self.batch(batch))
+            await self.attempt("batch of files", "files", self.batch(batch))
         if control:
             await control
+        # last, when the index holds this run's Documents: the query does not answer everything
+        found = await self.search("zq" + secrets.token_hex(8))
+        self.result("control: a word in no document", "-", [f"{len(found)} hits"] if found else [])
 
     async def main(self, chosen: set[str], batch: list[Path]) -> None:
         config = self.config
@@ -778,7 +815,7 @@ class Driver:
                     ),
                     await temporal.start_workflow(
                         GenerateWiki.run,
-                        WikiRun(Batching(size=4, window=3.0, poll=POLL_S), removal_poll=2.0),
+                        WikiRun(Batching(size=4, window=WINDOW_S, poll=POLL_S), removal_poll=2.0),
                         id=f"{queue}-wiki",
                         task_queue=f"{queue}-wiki",
                     ),
@@ -789,7 +826,31 @@ class Driver:
                     for task in self.watchers:
                         task.cancel()
                     for run in runs:
-                        await run.terminate()
+                        with contextlib.suppress(Exception):  # the next one still ends
+                            await run.terminate()
+
+
+SCENARIOS = {"1", "3", "6", "7", "8", "control"}
+RESULTS = {
+    "1": ["1 submit to searchable", "2 per-document owner", "5 status all the way"],
+    "3": ["3 mini-batch owner", "4 progress while working"],
+    "6": ["6 new version"],
+    "7": ["7 deletion"],
+    "8": ["8 failed then retried"],
+}
+
+
+def expected(chosen: set[str], formats: list[str], batch: bool) -> list[tuple[str, str]]:
+    """Every result a run of `chosen` must report, as (scenario, format)."""
+    out = [("control: a word in no document", "-")]
+    for key in sorted(chosen & RESULTS.keys()):
+        each = ["+".join(sorted(formats))] if key == "3" else formats
+        out += [(name, fmt) for name in RESULTS[key] for fmt in each]
+    if "control" in chosen:
+        out.append(("control: a projection that never takes", formats[-1]))
+    if batch:
+        out.append(("batch of files", "files"))
+    return out
 
 
 def transitions(track: Track) -> list[dict]:
@@ -814,18 +875,30 @@ def main() -> int:
     parser.add_argument("--evidence", type=Path)
     parser.add_argument("--files", type=Path, nargs="*", default=[])
     args = parser.parse_args()
+    chosen = set(args.scenarios.split(","))
+    if chosen - SCENARIOS or (chosen & {"6", "7"} and "1" not in chosen):
+        parser.error(f"--scenarios takes {sorted(SCENARIOS)}; 6 and 7 need 1")
     config = json.loads(args.config.read_text())
     # scenario 8's store failure is meant: no traceback per attempt
     logging.getLogger("temporalio").setLevel(logging.ERROR)
     with tempfile.TemporaryDirectory(prefix="kp-e2e-files-") as scratch:
         driver = Driver(config, Path(scratch))
-        asyncio.run(driver.main(set(args.scenarios.split(",")), args.files))
-    passed = bool(driver.results) and all(r["pass"] for r in driver.results)
+        asyncio.run(driver.main(chosen, args.files))
+    ran = {(r["scenario"], r["format"]) for r in driver.results}
+    for scenario, fmt in expected(chosen, config["formats"], bool(args.files)):
+        if (scenario, fmt) not in ran:  # a result that never appears fails, it does not drop out
+            driver.result(scenario, fmt, ["did not run"])
+    passed = all(r["pass"] for r in driver.results)
     report = {
         "about": config.get("about"),
         "run": driver.run,
         "pass": passed,
-        "limits_s": {"wait": LIMIT_S, "poll": POLL_S},
+        "driver": {
+            "wait_limit_s": LIMIT_S,
+            "poll_s": POLL_S,
+            "batching_window_s": WINDOW_S,
+            "hold_s": HOLD_S,
+        },
         "results": driver.results,
     }
     if args.evidence:
@@ -837,12 +910,14 @@ def main() -> int:
 def table(report: dict) -> str:
     about = report["about"] or {}
     lines = [
+        f"platform: {json.dumps(about) if about else 'the config has no `about`'}",
+        f"driver: {json.dumps(report['driver'])}",
         f"commit {about.get('commit')}  models {about.get('models')}"
         + (
             "  (model times do not stand for the company environment)"
             if about.get("models") == "fake"
             else ""
-        )
+        ),
     ]
     for r in report["results"]:
         times = "  ".join(

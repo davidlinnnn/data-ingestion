@@ -39,7 +39,9 @@ def path(samples: list[tuple[dict, dict]]) -> list[str]:
             problems.append(f"readiness went back: {readiness[-1]} -> {now}")
         readiness.append(now)
         latest = (status["latest"]["state"], status["latest"]["phase"])
-        if latest in REQUEST and REQUEST.index(latest) < REQUEST.index(step):
+        if latest not in REQUEST:
+            problems.append(f"latest state not in §5.5: {latest[0]}/{latest[1]}")
+        elif REQUEST.index(latest) < REQUEST.index(step):
             problems.append(f"latest is behind the request: {_name(latest)} < {_name(step)}")
     if problems or not seen:
         return problems or ["no sample"]
@@ -60,8 +62,9 @@ def ready(request: dict, status: dict, projections: list[str], version: str) -> 
         problems.append("terminal_at is empty")
     if status["readiness"] != "ready":
         problems.append(f"readiness is {status['readiness']}, not ready")
-    if status["canonical"]["state"] != "ready":
-        problems.append(f"canonical is {status['canonical']['state']}, not ready")
+    canonical = (status["canonical"]["state"], status["canonical"]["source_version"])
+    if canonical != ("ready", version):
+        problems.append(f"canonical is {canonical[0]} at {canonical[1]}, not ready at {version}")
     rows = {row["projection"]: row for row in request["projections"]}
     serving = {row["projection"]: row for row in status["serving"]}
     for name in projections:

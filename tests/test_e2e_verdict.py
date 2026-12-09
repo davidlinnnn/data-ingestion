@@ -14,7 +14,10 @@ def status(readiness: str, latest: tuple[str, str | None], serving: str = "not_r
     version = "1" if serving == "ready" else None
     return {
         "readiness": readiness,
-        "canonical": {"state": "not_ready" if readiness == "not_ready" else "ready"},
+        "canonical": {
+            "state": "not_ready" if readiness == "not_ready" else "ready",
+            "source_version": None if readiness == "not_ready" else "1",
+        },
         "serving": [{"projection": n, "state": serving, "source_version": version} for n in NAMES],
         "latest": {"state": latest[0], "phase": latest[1]},
     }
@@ -71,12 +74,12 @@ def test_a_document_behind_its_request_fails() -> None:
     ]
 
 
-def test_served_by_every_reader_passes() -> None:
+def test_served_by_every_projection_passes() -> None:
     done = request("succeeded", rows="served") | {"terminal_at": "2026-12-09T00:00:00Z"}
     assert verdict.ready(done, status("ready", ("succeeded", None), "ready"), NAMES, "1") == []
 
 
-def test_a_reader_that_never_takes_is_not_ready() -> None:
+def test_a_projection_that_never_takes_is_not_ready() -> None:
     waiting = request("processing", "projections", rows="waiting")
     found = verdict.ready(
         waiting, status("canonical_ready", ("processing", "projections")), NAMES, "1"
@@ -86,7 +89,7 @@ def test_a_reader_that_never_takes_is_not_ready() -> None:
     assert "row a is waiting, not served" in found
 
 
-def test_a_missing_reader_row_is_not_ready() -> None:
+def test_a_missing_row_is_not_ready() -> None:
     done = request("succeeded", rows="served") | {"terminal_at": "t"}
     found = verdict.ready(done, status("ready", ("succeeded", None), "ready"), [*NAMES, "c"], "1")
     assert found == ["row c is missing", "serving c is missing"]
@@ -96,3 +99,14 @@ def test_a_time_is_checked_as_a_range() -> None:
     assert verdict.within(12.5, 600) and verdict.within(0, 600)
     assert not verdict.within(-0.1, 600) and not verdict.within(600.1, 600)
     assert not verdict.within(None, 600)
+
+
+def test_a_document_whose_latest_is_outside_the_specification_fails() -> None:
+    odd = (request("succeeded"), status("ready", ("done", None)))
+    assert verdict.path([GOOD[2], odd]) == ["latest state not in §5.5: done/None"]
+
+
+def test_content_of_an_earlier_version_is_not_ready() -> None:
+    done = request("succeeded", rows="served") | {"terminal_at": "t"}
+    old = status("ready", ("succeeded", None), "ready")
+    assert verdict.ready(done, old, [], "2") == ["canonical is ready at 1, not ready at 2"]
