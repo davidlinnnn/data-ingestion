@@ -2,6 +2,7 @@
 `kp-canonicalization start-request` and prepare's reading of the input all match
 workflow_start.json, admission's start as admission spec §10 defines it."""
 
+import hashlib
 import json
 from importlib.resources import files
 from pathlib import Path
@@ -35,6 +36,9 @@ from kp_canonicalization.workflow import (
 )
 from tests.dev_settings import dev_settings
 
+# The copies each release unit keeps (#208 item 4); tests/test_boundary.py checks they agree.
+WORKFLOW_START_SHA256 = "4841a598941ecdda04a4fb9e1a2b249f1ac74a14488a109ba5fc54e54e457f65"
+CHECK_PDF_SHA256 = "116c1dba238065b19e0d2c839765cbce8eae4f4ef710e8545ecd104934a16c60"
 EXAMPLE = json.loads((files("kp_canonicalization") / "workflow_start.json").read_text())
 
 
@@ -179,3 +183,15 @@ async def test_every_message_that_carries_the_largest_file_list_is_within_the_pa
     assert {name: 1_000_000 < size < 2_000_000 for name, size in sizes.items()} == dict.fromkeys(
         messages, True
     ), sizes
+
+
+def test_the_shared_files_are_the_pinned_ones():
+    """The start example and the adoption gate's check.pdf have a copy in each release unit
+    (#208 item 4): a change to either is made in both, and moves both pins."""
+    pinned = {
+        files("kp_canonicalization") / "workflow_start.json": WORKFLOW_START_SHA256,
+        Path(__file__).parent / "fixtures" / "check.pdf": CHECK_PDF_SHA256,
+    }
+    assert {str(p): hashlib.sha256(p.read_bytes()).hexdigest() for p in pinned} == {
+        str(p): digest for p, digest in pinned.items()
+    }

@@ -1,4 +1,4 @@
-"""Helpers for stage tests; the ports and runtime fixtures live in tests/conftest.py."""
+"""Helpers for stage tests; the ports and runtime fixtures live in tests/worker_fixtures.py."""
 
 import dataclasses
 import hashlib
