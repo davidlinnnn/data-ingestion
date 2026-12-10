@@ -342,16 +342,16 @@ The types are in the OpenAPI document (`DeclaredItem`, `DeclaredFile`). What eac
     changed, and checks the uploaded bytes against it.
   - `size`: bytes. A file over the limit is rejected at once; the upload's `Content-Length`
     must equal it.
-  - `media_type`: the file's real type, up to 255 characters. The `main` file's type must be
-    one the platform processes: in the pilot `application/pdf` or `text/markdown` (§5.5); its
-    letter case and parameters do not count, so `Text/Markdown; charset=UTF-8` is
-    `text/markdown`; the platform stores it as `text/markdown`, and the document's Canonical
-    content lists it so. The same files sent again with the type spelled otherwise are
-    answered as any resend of the same files, `unchanged`, or `queued` while they are being
-    processed or retried: whether files are the same is decided by `path` and `sha256`. Attachments may be any type, but the
+  - `media_type`: the file's real type, up to 255 characters. Its letter case and parameters
+    do not count, for the `main` file and every attachment: `Text/Markdown; charset=UTF-8` is
+    `text/markdown`, and `IMAGE/PNG; x=1` is `image/png`. The platform stores each type in that
+    form, and the document's Canonical content lists it so. The same files sent again with a
+    type spelled otherwise are answered as any resend of the same files, `unchanged`, or
+    `queued` while they are being processed or retried: whether files are the same is decided
+    by `path` and `sha256`. The `main` file's type must be one the platform processes: in the
+    pilot `application/pdf` or `text/markdown` (§5.5). Attachments may be any type, but the
     platform looks at the bytes of six it recognises (PDF, PNG, JPEG, GIF, WebP, TIFF), and those
-    must be declared by their own name, in any letter case and with no parameter: a JPEG is
-    `image/jpeg`, and `image/jpg` fails its upload.
+    must be declared by their own name: a JPEG is `image/jpeg`, and `image/jpg` fails its upload.
 
 The answer is `201`:
 
