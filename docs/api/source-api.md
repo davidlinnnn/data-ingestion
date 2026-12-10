@@ -342,15 +342,17 @@ The types are in the OpenAPI document (`DeclaredItem`, `DeclaredFile`). What eac
     changed, and checks the uploaded bytes against it.
   - `size`: bytes. A file over the limit is rejected at once; the upload's `Content-Length`
     must equal it.
-  - `media_type`: the file's real type, up to 255 characters. The `main` file's type must be
-    one the platform processes: in the pilot `application/pdf` or `text/markdown` (§5.5); its
-    letter case and parameters do not count, so `Text/Markdown; charset=UTF-8` is
-    `text/markdown`; the platform stores it as `text/markdown`, and the document's Canonical
-    content lists it so. The same files sent again with the type spelled otherwise are
-    answered as any resend of the same files, `unchanged`, or `queued` while they are being
-    processed or retried: whether files are the same is decided by `path` and `sha256`. Attachments may be any type, but the
-    platform looks at the bytes of six it recognises (PDF, PNG, JPEG, GIF, WebP, TIFF), and those
-    must be declared by their own name, in any letter case and with no parameter: a JPEG is
+  - `media_type`: the file's real type, up to 255 characters. Its letter case and parameters
+    do not count, for the `main` file and every attachment: `Text/Markdown; charset=UTF-8` is
+    `text/markdown`, and `IMAGE/PNG; x=1` is `image/png`, so a type with a parameter is checked
+    as the type it names (`image/png; x=1` needs PNG bytes). The platform stores each type in
+    that form, and the document's Canonical content lists it so in `source_files[].media_type`.
+    The same files sent again with a type spelled otherwise are answered as any resend of the
+    same files, `unchanged`, or `queued` while they are being processed or retried: whether
+    files are the same is decided by `path` and `sha256`. The `main` file's type must be one
+    the platform processes: in the pilot `application/pdf` or `text/markdown` (§5.5).
+    Attachments may be any type, but the platform looks at the bytes of six it recognises (PDF,
+    PNG, JPEG, GIF, WebP, TIFF), and those must be declared by their own name: a JPEG is
     `image/jpeg`, and `image/jpg` fails its upload.
 
 The answer is `201`:
@@ -429,7 +431,7 @@ again and changes nothing. A file that does not match its declaration is not kep
 |---|---|---|
 | `400 SIZE_MISMATCH` | `Content-Length` or the bytes received differ from `size` | Check the file; if it really changed, declare again. |
 | `422 DIGEST_MISMATCH` | The SHA-256 differs from `sha256` | If the file is as declared and the transfer was corrupted, `PUT` the right bytes to the same `url`. If the file really changed, declare again. |
-| `422 MEDIA_TYPE_MISMATCH` | The bytes are one of the six recognised types and not the declared one | Fix the declaration or the file, and declare again. |
+| `422 MEDIA_TYPE_MISMATCH` | The bytes are one of the six recognised types and the declaration names another, or the declaration names one of the six and the bytes are not it | Fix the declaration or the file, and declare again. |
 | `404` | The path is not in `uploads[]` (a `carried_over` file included), or no such batch or item | That file needs no upload. |
 | `409 BATCH_FINALIZED` | The batch is already finalized (for example a replayed declaration returned its earlier, `open` answer) | Repeat finalize or `GET /v1/batches/{batch_id}` to see the outcome; declare again only for new content. |
 | `409 BATCH_EXPIRED` | 24 hours passed | Declare again. |

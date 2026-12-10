@@ -77,7 +77,7 @@ Logical records; the physical schema is I1's.
 | Record | Key fields | Notes |
 |---|---|---|
 | `batch` | `batch_id`, `source_id`, `state` (`open`, `finalized`, `expired`), `created_at`, `expires_at`, `finalized_at`, `cleaned_at` (its upload cleanup done, §6.2) | The history of one submission |
-| `batch_item` | `batch_id`, `index`, `document_id`, `document_uid`, `status`, `request_id`, `source_revision_id`, `error`, the item as declared (files with lowercase `sha256` and the `main` file's `media_type` in its matching form, §6.1 rule 2; catalog fields, the Resource's full identifier, whether the document is new, and each carried-over file's `custody_ref`; an item rejected for a value `text` or `jsonb` cannot hold is recorded without the fields that hold one, and one rejected for its `metadata` for any reason without its `metadata`, #455), the placement decisions at declaration and at finalization (`decision_id`, `evaluated_at`, a deny's `reason`) | §5.1 statuses. A file to upload is one not carried over |
+| `batch_item` | `batch_id`, `index`, `document_id`, `document_uid`, `status`, `request_id`, `source_revision_id`, `error`, the item as declared (files with lowercase `sha256` and each `media_type` in its matching form, §6.1 rule 2; catalog fields, the Resource's full identifier, whether the document is new, and each carried-over file's `custody_ref`; an item rejected for a value `text` or `jsonb` cannot hold is recorded without the fields that hold one, and one rejected for its `metadata` for any reason without its `metadata`, #455), the placement decisions at declaration and at finalization (`decision_id`, `evaluated_at`, a deny's `reason`) | §5.1 statuses. A file to upload is one not carried over |
 | `document` | `document_uid`, `source_id`, `document_id`, `resource_id`, `title`, `source_url`, `metadata`, `deleted_at`, `delete_request_id`, `latest_source_revision_id`, `created_at`, the current Canonical Revision (`current_source_revision_id`, `current_canonical_revision_id`; the two values selection compares, `current_source_revision_sequence` and `current_adoption_sequence`; and `current_adopted_version`, the version that made it), `acceptance_version`, `readiness` (the value last recorded, §7.4 Readiness changes) and `readiness_since` (its `since`, §5.6) | Unique (`source_id`, `document_id`) among documents not deleted. The latest Source Revision of §6.3 and §6.4 is the one finalization created last. The current Canonical Revision is Canonical Acceptance's (below) |
 | `source_revision` | `source_revision_id`, `document_uid`, `source_version`, `sequence` (1, 2, … per document in finalization order, unique per document), `files` (`path` → `custody_ref` (§10), `sha256`, `size`, `media_type`, `role`), `outcome` (`pending`, `accepted`, `rejected`, `failed`), `created_at` (when finalization created it; §6.4 leaves it, §5.9) | One per change of content from the latest Source Revision (§6.3). Under `ordering: source_version`, its `source_version` is the highest submitted while it is the latest (§6.4) |
 | `request` | `request_id`, `kind` (`process`, `delete`), `document_uid`, `source_revision_id`, `state`, `initiator` (`source`, `operator`, `platform`), `retry_of`, `batch_id`, `priority`, `adopted_version`, `adoption_sequence`, `trace_id`, timestamps, `error`, `attempt_id` (the current attempt, §7.3), `last_report` and `reported_at` (the current attempt's last report taken, and when); from ADR-0017, built for a `process` request (#332): `final_state` and `final_at` (the state a Source is shown once it is final, and when: the response's `state` and `terminal_at`; recorded for `succeeded`, `cancelled` and a success that formed no Canonical Revision, never for a stored `failed`, which is final as stored; never for a `delete` request, whose stored `state` `enforced` and `terminal_at` are its final state and when, as every image records them, #334), and `projections` (the required projections, recorded when canonical processing succeeds, or for a `delete` request when the deletion is recorded, with any other projection whose record held the Document then; their rows as recorded when the request becomes final, a `delete` request's at the judgment) (§5.5) | `request_id` equals the Temporal workflow ID. `state` and the stored `terminal_at` keep their meaning: the state canonical processing left and when it ended, which the scan's intervals read (§9). What a Source is shown derives from them (§5.5) |
@@ -547,10 +547,9 @@ a staged file is one in place and not yet admitted. Outcomes:
 The platform detects the media types whose leading bytes have a fixed signature:
 `application/pdf` (its header within the first 1024 bytes), `image/png`,
 `image/jpeg`, `image/gif`, `image/webp` and `image/tiff`. It compares the
-detected type with an attachment's declared type in any letter case, its
-parameters included (`image/png; x=y` is not `image/png`), and with a
-main file's in its matching form (§6.1 rule 2); another name for a type, such as
-`image/jpg`, is not that type. A declared type that it
+detected type with the declared type in its matching form (§6.1 rule 2), the
+same for a main file and an attachment (`IMAGE/PNG; x=y` is `image/png`);
+another name for a type, such as `image/jpg`, is not that type. A declared type that it
 detects must be the detected one; a declared type that it cannot detect, such as
 `text/markdown`, stands unless the bytes begin with a type it detects (user ruling of 2026-11-19,
 [#194](https://github.com/davidlinnnn/data-ingestion/issues/194)). The main
@@ -1457,14 +1456,17 @@ are not under `/v1/documents/`. An offer carries `document_uid` and no
    letters in lower case, or the value as sent when that leaves nothing: letter
    case and parameters do not count (RFC 9110 §8.3.1: type and subtype are
    case-insensitive), and a parameter's value, `charset` included, is not read.
-   The `main` file's `media_type` is stored in its matching form, as `sha256` is
-   stored in lowercase: `Text/Markdown; charset=UTF-8` is stored `text/markdown`.
-   The other checks of a declared type read it as sent: the request's digest
-   (§5.1), its length, the unstorable-character clause of rule 1 and the file
-   list size (§11); an attachment's type is compared at upload in any letter
-   case (§5.2). Added on 2026-12-10 by the user's ruling
+   Every file's `media_type`, the `main` file's and each attachment's of any
+   type, is stored in its matching form, as `sha256` is stored in lowercase:
+   `Text/Markdown; charset=UTF-8` is stored `text/markdown`, and
+   `text/csv; charset=big5` is stored `text/csv`. The other checks of a declared
+   type read it as sent: the request's digest (§5.1), its length, the
+   unstorable-character clause of rule 1 and the file list size (§11). Added on
+   2026-12-10 by the user's ruling
    ([#355](https://github.com/davidlinnnn/data-ingestion/issues/355#issuecomment-7588801829)),
-   built by #547.
+   built by #547; attachments since the user's ruling of 2026-12-11
+   ([#355](https://github.com/davidlinnnn/data-ingestion/issues/355#issuecomment-7592175800)),
+   built by #553.
 3. Under `ordering: source_version`, `source_version` present →
    `SOURCE_VERSION_REQUIRED`.
 4. Existing document (same `document_id`, not deleted) with a different
@@ -1531,9 +1533,10 @@ cleanup.
 | `arrival` | Finalization order decides; equal content → §6.4 |
 
 Content equality is equality of the set of (path, `sha256`) pairs. Equal bytes in
-another document are never merged. The same files sent again with the main
-file's `media_type` in another spelling of the same matching form
-(`Text/Markdown; charset=UTF-8` for `text/markdown`) are the same content (§6.4),
+another document are never merged. The same files sent again with a file's
+`media_type` in another spelling of the same matching form
+(`Text/Markdown; charset=UTF-8` for `text/markdown`, `IMAGE/PNG` for `image/png`)
+are the same content (§6.4),
 and the latest Source Revision keeps its record.
 
 ### 6.4 Same content as the latest Source Revision
@@ -3305,9 +3308,8 @@ Defined here, implemented by #80, aligned with the #91 manifest v2:
 }
 ```
 
-The `main` file's `media_type` is its declaration in the matching form of §6.1
-rule 2. An attachment's is as declared, so a reader compares it in any letter
-case.
+Each file's `media_type` is its declaration in the matching form of §6.1
+rule 2.
 
 Admission starts the workflow whose type is the family of `adopted_version`,
 the part before `@` (`paper-pdf` for `paper-pdf@1`, `markdown` for
