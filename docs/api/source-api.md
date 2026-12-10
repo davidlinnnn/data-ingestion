@@ -347,7 +347,8 @@ The types are in the OpenAPI document (`DeclaredItem`, `DeclaredFile`). What eac
     letter case and parameters do not count, so `Text/Markdown; charset=UTF-8` is
     `text/markdown`; the platform stores it as `text/markdown`, and the document's Canonical
     content lists it so. The same files sent again with the type spelled otherwise are
-    `unchanged`: whether files are the same is decided by `path` and `sha256`. Attachments may be any type, but the
+    answered as any resend of the same files, `unchanged`, or `queued` while they are being
+    processed or retried: whether files are the same is decided by `path` and `sha256`. Attachments may be any type, but the
     platform looks at the bytes of six it recognises (PDF, PNG, JPEG, GIF, WebP, TIFF), and those
     must be declared by their own name, in any letter case and with no parameter: a JPEG is
     `image/jpeg`, and `image/jpg` fails its upload.

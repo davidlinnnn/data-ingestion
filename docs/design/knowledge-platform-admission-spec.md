@@ -264,7 +264,8 @@ the rules above, and `--refresh` defaults to `none`.
   file's type is looked up in the matching form of §6.1 rule 2, and nothing
   changes an adoption key, so the values name each media type in that form, such
   as `text/markdown`. A key in another form is never matched; through the CronJob
-  a first adoption of it waits with `no_check_file`.
+  a first adoption of it waits at the gate, with `no_check_file` once the
+  version's workers are ready.
 - Before the first batch declaration, the values adopt `paper-pdf@1` for
   `application/pdf` and the CronJob has applied them.
 
