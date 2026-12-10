@@ -260,9 +260,11 @@ the rules above, and `--refresh` defaults to `none`.
 - The record governs which version new requests run. Which accepted revision
   is a document's current one is Canonical Acceptance's selection (below).
 - A main file whose media type has no adopted version is `UNSUPPORTED_FORMAT`,
-  at declaration (§6.1 rule 2) and at finalization (§6.2 step 4). An adoption
-  key is a media type in the matching form of §6.1 rule 2, such as
-  `text/markdown`: a main file's type is looked up in that form.
+  at declaration (§6.1 rule 2) and at finalization (§6.2 step 4). A main
+  file's type is looked up in the matching form of §6.1 rule 2, and nothing
+  changes an adoption key, so the values name each media type in that form, such
+  as `text/markdown`. A key in another form is never matched; through the CronJob
+  a first adoption of it waits with `no_check_file`.
 - Before the first batch declaration, the values adopt `paper-pdf@1` for
   `application/pdf` and the CronJob has applied them.
 
@@ -544,7 +546,8 @@ a staged file is one in place and not yet admitted. Outcomes:
 The platform detects the media types whose leading bytes have a fixed signature:
 `application/pdf` (its header within the first 1024 bytes), `image/png`,
 `image/jpeg`, `image/gif`, `image/webp` and `image/tiff`. It compares the
-detected type with an attachment's declared type in any letter case, and with a
+detected type with an attachment's declared type in any letter case, its
+parameters included (`image/png; x=y` is not `image/png`), and with a
 main file's in its matching form (§6.1 rule 2); another name for a type, such as
 `image/jpg`, is not that type. A declared type that it
 detects must be the detected one; a declared type that it cannot detect, such as
@@ -1457,7 +1460,10 @@ are not under `/v1/documents/`. An offer carries `document_uid` and no
    stored in lowercase: `Text/Markdown; charset=UTF-8` is stored `text/markdown`.
    The other checks of a declared type read it as sent: the request's digest
    (§5.1), its length, the unstorable-character clause of rule 1 and the file
-   list size (§11). Added on 2026-12-10 (#547).
+   list size (§11); an attachment's type is compared at upload in any letter
+   case (§5.2). Added on 2026-12-10 by the user's ruling
+   ([#355](https://github.com/davidlinnnn/data-ingestion/issues/355#issuecomment-7588801829)),
+   built by #547.
 3. Under `ordering: source_version`, `source_version` present →
    `SOURCE_VERSION_REQUIRED`.
 4. Existing document (same `document_id`, not deleted) with a different
@@ -1524,10 +1530,10 @@ cleanup.
 | `arrival` | Finalization order decides; equal content → §6.4 |
 
 Content equality is equality of the set of (path, `sha256`) pairs. Equal bytes in
-another document are never merged. A file's `media_type` is not part of it: the
-same files sent again with their type spelled otherwise (`Text/Markdown;
-charset=UTF-8` for `text/markdown`) are the same content (§6.4), and the latest
-Source Revision keeps its record.
+another document are never merged. The same files sent again with the main
+file's `media_type` in another spelling of the same matching form
+(`Text/Markdown; charset=UTF-8` for `text/markdown`) are the same content (§6.4),
+and the latest Source Revision keeps its record.
 
 ### 6.4 Same content as the latest Source Revision
 
@@ -3299,7 +3305,8 @@ Defined here, implemented by #80, aligned with the #91 manifest v2:
 ```
 
 The `main` file's `media_type` is its declaration in the matching form of §6.1
-rule 2.
+rule 2. An attachment's is as declared, so a reader compares it in any letter
+case.
 
 Admission starts the workflow whose type is the family of `adopted_version`,
 the part before `@` (`paper-pdf` for `paper-pdf@1`, `markdown` for

@@ -345,7 +345,9 @@ The types are in the OpenAPI document (`DeclaredItem`, `DeclaredFile`). What eac
   - `media_type`: the file's real type, up to 255 characters. The `main` file's type must be
     one the platform processes: in the pilot `application/pdf` or `text/markdown` (§5.5); its
     letter case and parameters do not count, so `Text/Markdown; charset=UTF-8` is
-    `text/markdown`, and the platform keeps that form. Attachments may be any type, but the
+    `text/markdown`; the platform stores it as `text/markdown`, and the document's Canonical
+    content lists it so. The same files sent again with the type spelled otherwise are
+    `unchanged`: whether files are the same is decided by `path` and `sha256`. Attachments may be any type, but the
     platform looks at the bytes of six it recognises (PDF, PNG, JPEG, GIF, WebP, TIFF), and those
     must be declared by their own name, in any letter case and with no parameter: a JPEG is
     `image/jpeg`, and `image/jpg` fails its upload.
@@ -1142,7 +1144,7 @@ call is `422 ALL_ITEMS_REJECTED` and the body adds `items`:
 | `TOO_MANY_FILES` | Declare | More files than §11 allows (1,000) | Fewer files. |
 | `FILE_LIST_TOO_LARGE` | Declare | The file list is over its size limit (§11) | Shorter paths or fewer files. |
 | `FILE_TOO_LARGE` | Declare | A file is over the size limit | That file cannot be sent. |
-| `UNSUPPORTED_FORMAT` | Both | The `main` file's type is not processed (pilot: `application/pdf` and `text/markdown`) | Another format. |
+| `UNSUPPORTED_FORMAT` | Both | The `main` file's type is not processed (pilot: `application/pdf` and `text/markdown`) | Another format, or the type's own name: `text/markdown`, not `text/x-markdown`. |
 | `SOURCE_VERSION_REQUIRED` | Declare | Your Source orders by version and the item has none | Add `source_version`. |
 | `RESOURCE_REQUIRED` | Declare | A new document without `resources`, and no default Resource | Add `resources`. |
 | `RESOURCE_NOT_FOUND` | Both | The key is not registered, or was deleted after the declaration | Register it (§5.1), declare again. |
