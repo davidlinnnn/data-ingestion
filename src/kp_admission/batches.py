@@ -1051,8 +1051,7 @@ async def _declare_once(
             stored: dict[str, Any] = item.model_dump(exclude=set(faults[index])) | {"index": index}
             for f in stored.get("files", []):
                 f["sha256"] = f["sha256"].lower()
-                if f["role"] == "main":  # an attachment's type is matched at upload alone (#547)
-                    f["media_type"] = _matching(f["media_type"])
+                f["media_type"] = _matching(f["media_type"])
             response: dict[str, Any] = {
                 "index": index,
                 "document_id": stored.get("document_id", ""),
