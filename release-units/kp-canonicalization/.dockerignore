@@ -2,5 +2,6 @@
 !pyproject.toml
 !uv.lock
 !src
-!models
+!weights
+!assemble-weights.py
 **/__pycache__
