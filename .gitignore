@@ -15,3 +15,5 @@ sdk/dist/
 
 # Agent scratch output (mapping and smoke reports, copied weights)
 .work/
+# the model weights a kp-canonicalization tree's image build reads (release-units/README.md)
+/models/

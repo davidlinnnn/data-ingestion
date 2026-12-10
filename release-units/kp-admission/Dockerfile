@@ -19,15 +19,13 @@ COPY pyproject.toml uv.lock ./
 # uv sync installs from the URLs in uv.lock whatever index is set, so the locked set is exported
 # with its hashes and installed from the index given; a hash pins each file, whichever index
 # serves it.
-RUN --mount=type=cache,target=/root/.cache/uv \
-    uv export --frozen --no-default-groups --no-emit-project --format requirements-txt \
+RUN uv export --frozen --no-default-groups --no-emit-project --format requirements-txt \
       -o requirements.txt \
     && uv venv /app/.venv \
     && uv pip install --python /app/.venv --no-deps --require-hashes -r requirements.txt \
       --index-url "$PYPI_URL"
 COPY src ./src
-RUN --mount=type=cache,target=/root/.cache/uv \
-    uv pip install --python /app/.venv --no-deps --index-url "$PYPI_URL" .
+RUN uv pip install --python /app/.venv --no-deps --index-url "$PYPI_URL" .
 
 FROM ${PYTHON_IMAGE}
 COPY --from=build /app/.venv /app/.venv

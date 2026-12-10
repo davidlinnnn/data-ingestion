@@ -1,12 +1,13 @@
 # kp-canonicalization's image (#540): the processing workers of every Processing Profile
 # (`kp-canonicalization worker --queue ...`; the chart names each container's command), with the
 # bundled profile files and the model weights. Nothing is downloaded at run time.
-# Build at this tree's root, with the weights directory that `scripts/fetch-models` fills
-# ($DOCLING_ARTIFACTS_PATH, default ~/models/docling) as the build context `models`:
-#   docker build --platform linux/amd64 --build-context models=$HOME/models/docling \
-#     -t kp-canonicalization:<tag> .
-# The build fails unless every file of src/kp_canonicalization/model-manifest.json is there with
-# its sha256. Each source can be swapped at build time; the defaults are public:
+# Build at this tree's root, with the model weights in models/, laid out as `scripts/fetch-models`
+# lays them out ($DOCLING_ARTIFACTS_PATH, default ~/models/docling):
+#   DOCLING_ARTIFACTS_PATH=models scripts/fetch-models     (or copy that directory to models/)
+#   docker build --platform linux/amd64 -t kp-canonicalization:<tag> .
+# Only the files src/kp_canonicalization/model-manifest.json lists go into the image, and the
+# build fails unless each is there with its sha256. Each source can be swapped at build time;
+# the defaults are public:
 #   --build-arg PYTHON_IMAGE=...  the base image, a Python 3.12 on Debian (glibc), with apt
 #   --build-arg UV_IMAGE=...      the image uv is copied from
 #   --build-arg PYPI_URL=...      a mirror of https://pypi.org/simple
@@ -25,19 +26,22 @@ COPY pyproject.toml uv.lock ./
 # uv sync installs from the URLs in uv.lock whatever index is set, so the locked set is exported
 # with its hashes and installed from the index given; a hash pins each file, whichever index
 # serves it.
-RUN --mount=type=cache,target=/root/.cache/uv \
-    uv export --frozen --no-default-groups --no-emit-project --format requirements-txt \
+RUN uv export --frozen --no-default-groups --no-emit-project --format requirements-txt \
       -o requirements.txt \
     && uv venv /app/.venv \
     && uv pip install --python /app/.venv --no-deps --require-hashes -r requirements.txt \
       --index-url "$PYPI_URL" --extra-index-url "$TORCH_URL" \
       --index-strategy unsafe-best-match
 COPY src ./src
-RUN --mount=type=cache,target=/root/.cache/uv \
-    uv pip install --python /app/.venv --no-deps --index-url "$PYPI_URL" .
-COPY --from=models . /models
+RUN uv pip install --python /app/.venv --no-deps --index-url "$PYPI_URL" .
+COPY models /tmp/models
+# Checks models/ against the manifest, then copies the files it lists, and nothing else.
 RUN /app/.venv/bin/python -c "import json, pathlib; from kp_canonicalization import weights; \
-weights.verify(json.loads(weights.MANIFEST.read_text()), pathlib.Path('/models'))"
+manifest = json.loads(weights.MANIFEST.read_text()); \
+weights.verify(manifest, pathlib.Path('/tmp/models')); \
+print(*(rel for component in manifest.values() for rel in component['files']), sep='\n')" \
+      > /tmp/weights \
+    && mkdir /models && cd /tmp/models && xargs -a /tmp/weights -d '\n' cp --parents -t /models
 
 FROM ${PYTHON_IMAGE}
 # opencv-python (from rapidocr) links against X and GL even when nothing is displayed.
