@@ -15,8 +15,8 @@ from kp_canonicalization.methods import standalone_picture_interpretation as sta
 PACKAGES = [pdf, standalone]
 NEVER_EMPTY = (
     "caption and description are never empty: when the picture is hard to read, write what can "
-    "be seen and leave out what cannot be read. An empty string is allowed only as the value of "
-    "a chart_values entry whose value_status is unreadable. "
+    "be seen and leave out what cannot be read. An empty string is allowed only inside "
+    "chart_values, for a label or a value there that cannot be read. "
 )
 OLD = "Use an empty string for what cannot be read."
 ANSWER = {"caption": "c", "description": "d", "figure_type": "diagram", "chart_values": []}
