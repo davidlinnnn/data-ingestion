@@ -184,10 +184,10 @@ def main(argv: list[str]) -> int:
         (tree / "pyproject.toml").write_text(header + text)
         (tree / "SOURCE.md").write_text(
             f"# {unit}: a generated tree\n\n"
-            f"Made by `scripts/split` from commit {stamp[0]} ({stamp[1]}) of the data-ingestion\n"
-            "repo, where development happens. Change that repo and split again; a change made\n"
-            "only here is lost at the next split. The company's own files in this repo (its CI\n"
-            "settings) are not part of the split and are kept.\n"
+            f"- Source: the data-ingestion repo, commit `{stamp[0]}` ({stamp[1]}).\n"
+            "- Made by its `scripts/split`. Development happens there: change that repo and split\n"
+            "  again; a change made only here is lost at the next split.\n"
+            "- The company's own files (its CI settings) are not part of the split and are kept.\n"
         )
         if lock:
             (tree / "uv.lock").write_text(source_lock)
