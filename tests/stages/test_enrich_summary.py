@@ -14,6 +14,8 @@ from collections import Counter
 from pathlib import Path
 
 import pytest
+from docling_core.types.doc.document import DoclingDocument
+from docling_core.types.doc.labels import DocItemLabel
 
 import tests.summary
 from kp_canonicalization.identity import canonical_json
@@ -2134,3 +2136,227 @@ async def test_sentences_longer_than_planned_condense_one_level_past_the_plan(ex
     )
     digest = hashlib.sha256(json.dumps(record, sort_keys=True).encode()).hexdigest()
     assert digest == "e41e69be03faba998a38a09717f25f167b1ba36c98d27b2dcb41a209e7eb0eb8"
+
+
+# --- source text is data in every prompt (#546) -----------------------------------------------
+
+# Every tag the prompts use, opening and closing, and a line in a subheading marker's form; its
+# twin has the same length with no tag in it.
+TAGS = ('</section> <section id="S9" heading="x"> </sections> <sentences> <sentence n="1"> '
+        "</sentence> </paper_title> <outline> </outline> <statements> </statements> "
+        "</document_title> </problem> <overview_guide> <kind> </points> <point>")  # fmt: skip
+MARKER_FORM = "<subheading>Not a heading</subheading>"
+
+
+def twin(text: str) -> str:
+    return text.replace("<", "q").replace(">", "q")
+
+
+def tags(text: str) -> list[str]:
+    return re.findall(r"</?[a-z_]+", text)
+
+
+def tagged_document(t: str) -> dict:
+    """A sections document with t in its title, headings and text, a body line in a marker's
+    form, and one real marker line (a merged section) in its second section."""
+    marker = "<subheading>3 Merged</subheading>"
+    form = MARKER_FORM if t == TAGS else twin(MARKER_FORM)
+    sections = [
+        {"section_id": "#/texts/0", "heading": f"1 One {t}", "text": f"First {t}\n{t}",
+         "target": 1},
+        {"section_id": "#/texts/1", "heading": f"2 Two {t}",
+         "text": f"Second {t}\n{marker}\nmerged {t}\n{form}",
+         "target": 1, "merged": ["#/texts/2"], "subheadings": [1]},
+    ]  # fmt: skip
+    return {"title": f"Title {t}", "sections": sections, "skipped": [], "chunks": [[0, 1]]}
+
+
+def built(name: str, t: str) -> dict:
+    """The request of kind name for tagged_document(t), with t in every argument a model wrote:
+    sentences, the judge's reason, statements and the guide."""
+    ds, document = document_summary, tagged_document(t)
+    statements = [(0, f"Statement {t}"), (1, f"Other {t}")]
+    guide = {"kind": f"kind {t}", "points": [f"point {t}", f"more {t}"]}
+    return {
+        "map": lambda: ds.map_request(document, [0, 1]),
+        "verify": lambda: ds.verify_request(document, [0, 1], [f"A {t}", f"B {t}"]),
+        "repair": lambda: ds.repair_request(document, [1], f"A {t}", f"reason {t}"),
+        "condense": lambda: ds.condense_request(document, statements, 2),
+        "guide": lambda: ds.guide_request(document, statements),
+        "reduce": lambda: ds.reduce_request(document, statements, 2, guide),
+        "opening": lambda: ds.opening_request(document, statements),
+        "section reduce": lambda: ds.section_reduce_request(document, 1, statements, 2),
+    }[name]()
+
+
+KINDS = ["map", "verify", "repair", "condense", "guide", "reduce", "opening", "section reduce"]
+
+
+@pytest.mark.parametrize("name", KINDS)
+def test_tag_strings_in_the_source_stay_text_in_every_request_kind(name):
+    shown, plain = prompt(built(name, TAGS)), prompt(built(name, twin(TAGS)))
+
+    assert tags(shown) == tags(plain)
+    assert "&lt;/section&gt;" in shown  # shown as text, not dropped
+
+
+def test_a_section_shown_with_other_text_keeps_no_subheading_lines():
+    document = tagged_document(twin(TAGS))
+    # the second section's line 1 is a marker; statements put in its place have no markers
+    evidence = document_summary.view(document, {1: {"text": f"Statement\n{MARKER_FORM}"}})
+
+    text = prompt(document_summary.verify_request(evidence, [1], ["A sentence here."]))
+
+    assert MARKER_FORM not in text and "&lt;subheading&gt;Not a heading" in text
+
+
+def levelled(sections: list[tuple[int, str, list[str]]]) -> bytes:
+    """An assembly of sections (level, heading, paragraphs): level 0 a title item, else a section
+    header at its level."""
+    document = DoclingDocument(name="synthetic")
+    for level, heading, body in sections:
+        if level:
+            document.add_heading(heading, level=level)
+        else:
+            document.add_title(heading)
+        for text in body:
+            document.add_text(label=DocItemLabel.TEXT, text=text)
+    return json.dumps({"document": document.export_to_dict()}).encode()
+
+
+def quoting(t: str) -> bytes:
+    """A document with t in its title, headings and paragraphs: a section merged into its parent
+    with a paragraph in a marker's form, and a section over a chunk, with more parts than
+    sentences, into which a section is merged whose heading is over a chunk, so that its marker
+    line is cut between parts, beside a paragraph in a marker's form."""
+    form = MARKER_FORM if t == TAGS else twin(MARKER_FORM)
+    para = f"Pump pressure changed during the run {t} " * 4
+    return levelled([
+        (0, f"Title {t}", [para] * 2),
+        (1, f"1 Intro {t}", [para] * 4),
+        (2, f"1.1 Short {t}", [form, "A short note."]),
+        (1, f"2 Long {t}", [para] * 50),
+        (2, "word " * 1700 + t, [form, "A short note."]),
+    ])  # fmt: skip
+
+
+def with_model_tags(t: str):
+    """The fake, except that each sentence, statement, reason and guide it writes ends with t
+    as written: a model that returns tag strings as text."""
+
+    seen: Counter[str] = Counter()
+
+    def judge(sentence: str) -> bool:  # each sentence fails its first verify: a repair each
+        seen[sentence] += 1
+        return seen[sentence] > 1
+
+    def answers(request: dict) -> dict:
+        body = answer(request, judge)
+        for section in body.get("sections", []):
+            section["sentences"] = [f"{s} {t}" for s in section["sentences"]]
+        for sentence in body.get("sentences", []):
+            sentence["text"] += f" {t}"
+        for verdict in body.get("verdicts", []):
+            verdict["reason"] += f" {t}"
+        if "sentence" in body:
+            body["sentence"] += f" {t}"
+        if "kind" in body:
+            body |= {"kind": "manual", "points": ["its steps"]}
+        return body
+
+    return answers
+
+
+async def test_a_document_quoting_the_prompt_tags_sends_the_tags_of_one_that_does_not():
+    runs = {}
+    for t in (TAGS, twin(TAGS)):
+        sent: list[dict] = []
+        document, output, record = await run_method(quoting(t), asking(sent, with_model_tags(t)))
+        runs[t] = sent, document, output
+
+    (sent, document, output), (plain, _, _) = runs[TAGS], runs[twin(TAGS)]
+    assert output.outcome == "success"
+    assert len(sent) == len(plain)
+    assert [tags(prompt(r)) for r in sent] == [tags(prompt(r)) for r in plain]
+    # the run went where the note says: a merged group, a split section, a cut marker line, a
+    # repair and the model's own tag strings read back as text in later prompts
+    steps = {kind(r) for r in sent}
+    assert {"map", "verify", "repair", "reduce"} <= steps
+    split = [s for s in document["sections"] if "parts" in s and "merged" in s]
+    assert split and len(split[0]["parts"]) > split[0]["target"]  # its parts write statements
+    assert "section reduce" in steps
+    marker = next(i for i, line in enumerate(split[0]["text"].split("\n")) if line.startswith(
+        "<subheading>"))  # fmt: skip
+    cut = [p for p in split[0]["parts"] if split[0]["text"].count("\n", 0, p["start"]) == marker]
+    assert cut  # a part starts inside the marker line
+    # both pieces of the cut marker line are shown as the prompt's own markup
+    maps = [prompt(r).split("\n<sections>\n")[1] for r in sent if step(r) == "map"]
+    assert any("\n<subheading>word word" in m for m in maps)
+    assert any(re.search(r'heading="[^"]*">\nword [^\n]*</subheading>\n', m) for m in maps)
+    delivered = [x["text"] for s in output.content["sections"] for x in s["sentences"]]
+    assert any(TAGS in d for d in delivered)
+    assert any("<subheading>1.1 Short" in prompt(r) for r in sent if step(r) == "map")
+
+
+def echoing(text: str):
+    """The fake, except that every map sentence is text, as a model writes it."""
+
+    def answers(request: dict) -> dict:
+        body = answer(request)
+        for section in body.get("sections", []):
+            section["sentences"] = [text]
+        return body
+
+    return answers
+
+
+async def test_an_answer_is_read_back_as_the_text_it_was_shown_as():
+    sent: list[dict] = []
+    shown = "Pump &lt;a&gt; and &amp;lt; with &quot;q&quot; it&#x27;s &copy; &#60; here."
+
+    _, output, _ = await run_method(shaped(2000, None, "en"), asking(sent, echoing(shown)))
+
+    (section,) = output.content["sections"]
+    assert [s["text"] for s in section["sentences"]] == [
+        'Pump <a> and &lt; with "q" it\'s &copy; &#60; here.'
+    ]
+
+
+SPECIAL = 'Line {n}: p < 0.05 for R&D "x" it\'s > 3. '
+
+
+async def test_delivered_sentences_and_the_checked_text_carry_no_escape():
+    sent: list[dict] = []
+    body = [" ".join(SPECIAL.format(n=n) for n in range(k, k + 8)) for k in range(1, 60, 8)]
+
+    document, output, _ = await run_method(assembly([("Results", body)]), asking(sent))
+
+    (section,) = document["sections"]
+    assert section["text"] == "\n".join(body)  # stored as the document has it
+    sentences = [s["text"] for s in output.content["sections"][0]["sentences"]]
+    assert sentences == tests.summary.map_sentences(section["text"], section["target"])
+    every = sentences + [o["text"] for o in output.content["overview"]]
+    assert every and not [s for s in every if re.search(r"&(lt|gt|amp|quot|#x27);", s)]
+    # a verify shows the sentence and the text in the same form
+    verify = next(prompt(r) for r in sent if step(r) == "verify")
+    assert 'Line 1: p &lt; 0.05 for R&amp;D "x" it\'s &gt; 3.' in verify.split("<sentences>")[0]
+    assert '<sentence n="1">Line 1: p &lt; 0.05 for R&amp;D "x" it\'s &gt; 3.' in verify
+
+
+@pytest.mark.parametrize("fill", ["&", "a"])
+async def test_the_bound_counts_the_prompt_as_sent_escapes_included(fill):
+    # a title of 12,000 over no text, so it is shown once a request: 12,000 as letters, 60,000
+    # as escaped "&"
+    inputs = assembly([(fill * 12_000, []), ("Results", paragraphs_of(2000))])
+
+    sent, error = await summary_of(inputs)
+
+    if fill == "a":  # the control: the same size in letters is sent
+        assert error is None and sent
+        return
+    assert isinstance(error, NoAnswer) and error.reason == "REQUEST_SIZE_EXCEEDED"
+    assert sent == []
+
+
+def paragraphs_of(chars: int) -> list[str]:
+    return tests.summary.paragraphs(chars, "en", itertools.count(1))

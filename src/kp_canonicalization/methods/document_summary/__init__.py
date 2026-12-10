@@ -7,6 +7,10 @@ are rewritten once with the judge's reason, then dropped if still unsupported. N
 prompt is over REQUEST_SIZE is sent, and the condensing runs at most EXTRA_LEVELS more levels than
 planned() counts: past either the summary fails with REQUEST_SIZE_EXCEEDED (#441).
 
+Text from the document and from the model is shown in a prompt escaped by _data(), so it cannot
+open or close the prompt's tags, and read back from an answer by _plain() (#546): what is stored
+and delivered is plain text.
+
 The package is the whole output-shaping half of the pipeline (ADR-0010): how a document becomes
 Sections and chunks, the prompts and schemas, and the map, verify, repair and reduce steps. The
 summary stage runs it in three Activities and supplies `ask`, which sends one chat-completions
@@ -26,11 +30,11 @@ import json
 import math
 import re
 from collections.abc import Awaitable, Callable, Coroutine
-from typing import Any
+from typing import Annotated, Any
 
 from docling_core.types.doc.document import DoclingDocument
 from docling_core.types.doc.items.text import TextItem
-from pydantic import BaseModel, ConfigDict, ValidationError
+from pydantic import AfterValidator, BaseModel, ConfigDict, ValidationError
 
 from kp_canonicalization.methods import DocumentItem, InvalidOutput, MethodOutput
 from kp_canonicalization.stages import NoAnswer
@@ -205,7 +209,8 @@ def sections(item: DocumentItem, inputs: list[bytes]) -> dict[str, Any]:
     section_target(size(text)); "chars" is len(text).
 
     Then _groups() (#373): the sections merged into a section follow its own text in its "text",
-    in reading order, each as _subheading(); it gains "merged": their section_ids, and its target
+    in reading order, each as _subheading(); it gains "merged": their section_ids, "subheadings":
+    the indices of the lines of its text that are those markers (#546), and its target
     is section_target() of the size()s of its own and their texts. A merged section is listed in
     "merged" instead, "into" the section_id of that section, "after" the index of the summarized
     section before it in reading order. A heading's level is its docling level; a title has
@@ -245,12 +250,18 @@ def sections(item: DocumentItem, inputs: list[bytes]) -> dict[str, Any]:
         content = sum(size(texts[j]) for j in [i, *members[i]])
         own = [texts[i]] if texts[i] or not members[i] else []  # no blank first line
         text = "\n".join(own + [_subheading(raw[j]["heading"], texts[j]) for j in members[i]])
+        marks, line = [], sum(t.count("\n") + 1 for t in own)
+        for j in members[i]:  # the lines of each merged section's marker
+            height = raw[j]["heading"].count("\n") + 1
+            marks += range(line, line + height)
+            line += height + (texts[j].count("\n") + 1 if texts[j] else 0)
         if reason := skip_reason(section["heading"], text):
             skipped.append({**entry, "chars": len(text), "reason": reason})
         else:
             kept.append({**entry, "text": text, "target": section_target(content)})
             if members[i]:
                 kept[-1]["merged"] = [raw[j]["section_id"] for j in members[i]]
+                kept[-1]["subheadings"] = marks
     title = next((s["heading"] for s in raw if s["heading"]), "")
     out = {"title": title, "sections": kept, "skipped": skipped, "chunks": chunked(kept)}
     return out | ({"merged": merged} if merged else {})
@@ -387,6 +398,25 @@ def _reduction(prefixes: list[str], target: int, empty: dict[str, Any]) -> tuple
 # --- prompts, schemas and parsing -------------------------------------------------------------
 
 
+def _data(text: str) -> str:
+    """text as a prompt shows it: "<", ">" and "&" escaped, so that it opens or closes no tag of
+    the prompt (#546)."""
+    return html.escape(text, quote=False)
+
+
+_ESCAPES = {"lt": "<", "gt": ">", "amp": "&", "quot": '"', "#x27": "'"}
+_ESCAPED = re.compile(r"&(lt|gt|amp|quot|#x27);")
+
+
+def _plain(text: str) -> str:
+    """An answer's text with the escapes of _data() and of a heading attribute undone, in one
+    pass: a model may copy text as the prompt showed it (#546). Other entities stay."""
+    return _ESCAPED.sub(lambda m: _ESCAPES[m[1]], text)
+
+
+Text = Annotated[str, AfterValidator(_plain)]  # a string of an answer, read back as plain text
+
+
 def _schema(name: str, body: dict[str, Any]) -> dict[str, Any]:
     return {"type": "json_schema", "json_schema": {"name": name, "strict": True, "schema": body}}
 
@@ -419,7 +449,7 @@ class _Strict(BaseModel):
 
 class _MapSection(_Strict):
     id: str
-    sentences: list[str]
+    sentences: list[Text]
 
 
 class _Map(_Strict):
@@ -429,7 +459,7 @@ class _Map(_Strict):
 class _Verdict(_Strict):
     n: int
     supported: bool
-    reason: str
+    reason: Text
 
 
 class _Verify(_Strict):
@@ -437,12 +467,12 @@ class _Verify(_Strict):
 
 
 class _Repair(_Strict):
-    quotes: list[str]
-    sentence: str
+    quotes: list[Text]
+    sentence: Text
 
 
 class _ReduceSentence(_Strict):
-    text: str
+    text: Text
     sources: list[int]
 
 
@@ -485,8 +515,8 @@ def _repair_parse() -> Callable[[str], _Repair]:
 
 
 class _Guide(_Strict):
-    kind: str
-    points: list[str]
+    kind: Text
+    points: list[Text]
 
 
 def _guided(content: str) -> dict[str, Any]:
@@ -532,7 +562,10 @@ def label(index: int) -> str:
 
 def _section_xml(index: int, section: dict[str, Any]) -> str:
     heading = html.escape(section["heading"], quote=True)
-    return f'<section id="{label(index)}" heading="{heading}">\n{section["text"]}\n</section>'
+    marks = set(section.get("subheadings", ()))  # markup of ours, its heading escaped already
+    lines = section["text"].split("\n")
+    text = "\n".join(line if n in marks else _data(line) for n, line in enumerate(lines))
+    return f'<section id="{label(index)}" heading="{heading}">\n{text}\n</section>'
 
 
 def _sections_xml(document: dict[str, Any], indices: list[int]) -> str:
@@ -543,7 +576,8 @@ def _sections_xml(document: dict[str, Any], indices: list[int]) -> str:
 
 def _titled_sections_xml(document: dict[str, Any], indices: list[int]) -> str:
     """The sections with the paper's title, so a sentence may name what the title names."""
-    return f"<paper_title>{document['title']}</paper_title>\n{_sections_xml(document, indices)}"
+    title = _data(document["title"])
+    return f"<paper_title>{title}</paper_title>\n{_sections_xml(document, indices)}"
 
 
 def window(count: int, indices: list[int]) -> range:
@@ -560,7 +594,7 @@ def map_request(document: dict[str, Any], indices: list[int]) -> dict[str, Any]:
     request says what its subheading lines are."""
     sections = document["sections"]
     outline = "\n".join(
-        f"{label(i)} {sections[i]['heading']}" for i in window(len(sections), indices)
+        f"{label(i)} {_data(sections[i]['heading'])}" for i in window(len(sections), indices)
     )
     targets = "\n".join(
         f"- {label(i)}: {sections[i]['target']} sentence(s)"
@@ -574,7 +608,7 @@ def map_request(document: dict[str, Any], indices: list[int]) -> dict[str, Any]:
         else ""
     )
     prompt = (
-        f"<paper_title>{document['title']}</paper_title>\n<outline>\n{outline}\n</outline>\n\n"
+        f"<paper_title>{_data(document['title'])}</paper_title>\n<outline>\n{outline}\n</outline>\n\n"
         f"{_sections_xml(document, indices)}\n\n"
         "Summarize each section listed below in the given number of sentences, in the language "
         "of the section. Keep each sentence to about 35 words. Each sentence must stand alone "
@@ -587,7 +621,9 @@ def map_request(document: dict[str, Any], indices: list[int]) -> dict[str, Any]:
 
 def verify_request(document: dict[str, Any], indices: list[int], sentences: list[str]) -> dict:
     """Judge each sentence against the sections of indices only."""
-    listing = "\n".join(f'<sentence n="{n}">{s}</sentence>' for n, s in enumerate(sentences, 1))
+    listing = "\n".join(
+        f'<sentence n="{n}">{_data(s)}</sentence>' for n, s in enumerate(sentences, 1)
+    )
     prompt = (
         f"{_titled_sections_xml(document, indices)}\n\n<sentences>\n{listing}\n</sentences>\n\n"
         "For each sentence, is every claim in it supported by the sections above? Judge only "
@@ -614,8 +650,8 @@ def repair_request(
     document: dict[str, Any], indices: list[int], sentence: str, reason: str
 ) -> dict[str, Any]:
     prompt = (
-        f"{_titled_sections_xml(document, indices)}\n\n<sentence>{sentence}</sentence>\n"
-        f"<problem>{reason}</problem>\n\n"
+        f"{_titled_sections_xml(document, indices)}\n\n<sentence>{_data(sentence)}</sentence>\n"
+        f"<problem>{_data(reason)}</problem>\n\n"
         "The sentence was judged not fully supported by the sections, for the problem given. "
         "First copy into quotes the passages of the sections that support any part of the "
         "sentence. Then rewrite the sentence with as few changes as possible so that every "
@@ -630,10 +666,11 @@ def _listing(document: dict[str, Any], statements: list[tuple[int, str]]) -> str
     """The title and the numbered statements, each under its section's heading."""
     sections = document["sections"]
     listing = "\n".join(
-        f"[{n}] ({sections[i]['heading']}) {text}" for n, (i, text) in enumerate(statements, 1)
+        f"[{n}] ({_data(sections[i]['heading'])}) {_data(text)}"
+        for n, (i, text) in enumerate(statements, 1)
     )
     return (
-        f"<document_title>{document['title']}</document_title>\n<statements>\n{listing}\n"
+        f"<document_title>{_data(document['title'])}</document_title>\n<statements>\n{listing}\n"
         "</statements>"
     )
 
@@ -681,8 +718,8 @@ def guide_request(document: dict[str, Any], statements: list[tuple[int, str]]) -
 
 
 def _guide_xml(guide: dict[str, Any]) -> str:
-    points = "\n".join(f"<point>{html.escape(p, quote=False)}</point>" for p in guide["points"])
-    kind = html.escape(guide["kind"], quote=False)
+    points = "\n".join(f"<point>{_data(p)}</point>" for p in guide["points"])
+    kind = _data(guide["kind"])
     return (
         f"<overview_guide>\n<kind>{kind}</kind>\n<points>\n{points}\n</points>\n</overview_guide>"
     )
@@ -736,9 +773,11 @@ def section_reduce_request(
 ) -> dict[str, Any]:
     """At most target sentences for section index from statements [(part index, text)]."""
     heading = html.escape(document["sections"][index]["heading"], quote=True)
-    listing = "\n".join(f"[{n}] (part {k + 1}) {text}" for n, (k, text) in enumerate(statements, 1))
+    listing = "\n".join(
+        f"[{n}] (part {k + 1}) {_data(text)}" for n, (k, text) in enumerate(statements, 1)
+    )
     prompt = (
-        f'<paper_title>{document["title"]}</paper_title>\n<section heading="{heading}">\n'
+        f'<paper_title>{_data(document["title"])}</paper_title>\n<section heading="{heading}">\n'
         f"<statements>\n{listing}\n</statements>\n</section>\n\n"
         f"Summarize the section in at most {target} sentences, in the language of the "
         "statements, from the statements its parts gave. Keep each sentence to about 35 words. "
@@ -751,10 +790,12 @@ def section_reduce_request(
 
 def view(document: dict[str, Any], changes: dict[int, dict[str, Any]]) -> dict[str, Any]:
     """document with the fields of some sections replaced, so the prompt builders show, say, a
-    part's text as its section's."""
+    part's text as its section's. A section given another "text" keeps no "subheadings" unless
+    they are given too."""
     sections = list(document["sections"])
     for i, fields in changes.items():
-        sections[i] = {**sections[i], **fields}
+        kept = {k: v for k, v in sections[i].items() if k != "subheadings" or "text" not in fields}
+        sections[i] = {**kept, **fields}
     return {**document, "sections": sections}
 
 
@@ -762,6 +803,19 @@ def part_text(section: dict[str, Any], parts: list[int]) -> str:
     return "\n".join(
         section["text"][p["start"] : p["end"]] for p in map(section["parts"].__getitem__, parts)
     )
+
+
+def _part_marks(section: dict[str, Any], parts: list[int]) -> list[int]:
+    """The "subheadings" of part_text(section, parts): the section's marker lines in those parts,
+    as line indices into that text. A part that starts inside a marker line starts with the rest
+    of that line."""
+    text, marks, shift, out = section["text"], section.get("subheadings", []), 0, []
+    for p in map(section["parts"].__getitem__, parts):
+        first = text.count("\n", 0, p["start"])
+        lines = text.count("\n", p["start"], p["end"]) + 1
+        out += [m - first + shift for m in marks if first <= m < first + lines]
+        shift += lines
+    return out
 
 
 # --- the steps --------------------------------------------------------------------------------
@@ -858,7 +912,8 @@ def excerpt(document: dict[str, Any], index: int) -> dict[str, Any]:
     {"title", "count": the number of sections, "first": window()'s start, "sections": window()'s
     sections, "chunk": the chunk's entry}. A section of the chunk keeps its "heading", "text"
     and "target", and "merged": true when it has merged sections; a part chunk's section has its
-    part's text and target instead. The others keep only their "heading"."""
+    part's text and target instead, and with "merged" its "subheadings", of that text. The
+    others keep only their "heading"."""
     sections, entry = document["sections"], document["chunks"][index]
     indices = [entry["section"]] if isinstance(entry, dict) else entry
     shown = window(len(sections), indices)
@@ -866,10 +921,12 @@ def excerpt(document: dict[str, Any], index: int) -> dict[str, Any]:
     for i in indices:
         own = {key: sections[i][key] for key in ("heading", "text", "target")}
         if "merged" in sections[i]:  # only that it has some: their ids grow with the document
-            own["merged"] = True
+            own |= {"merged": True, "subheadings": sections[i].get("subheadings", [])}
         if isinstance(entry, dict):
             k = entry["part"]
             own.update(text=part_text(sections[i], [k]), target=sections[i]["parts"][k]["target"])
+            if "merged" in own:
+                own["subheadings"] = _part_marks(sections[i], [k])
         out[i - shown.start] = own
     return {"title": document["title"], "count": len(sections), "first": shown.start,
             "sections": out, "chunk": entry}  # fmt: skip
@@ -1054,7 +1111,8 @@ async def section_fates(
         whole = part_text(section, parts)
         if not _fits([whole]):
             return {**await against(text, cited), "parts": parts}
-        (result,) = await checked(view(document, {index: {"text": whole}}), [index], [text], ask)
+        shown = {"text": whole, "subheadings": _part_marks(section, parts)}
+        (result,) = await checked(view(document, {index: shown}), [index], [text], ask)
         return {**result, "parts": parts}
 
     async with asyncio.TaskGroup() as group:
