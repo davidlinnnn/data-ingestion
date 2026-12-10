@@ -1,0 +1,29 @@
+#!/bin/sh
+# Check the five JSON settings the api reads, as the chart renders them, with the admission image
+# about to be deployed (#541; guide 6.9). Exit 0: all valid. Exit 2: the api's own line on stderr
+# for each one that is not. Needs helm and docker; the company's CI decides where it runs.
+#
+#   deploy/check-config <admission image> -f <values file> [-f <values file> ...]
+#
+# The image must be the one the values deploy: an earlier image may lack check-config or accept
+# less. The rendered ConfigMap is one JSON object (templates/admission-config.yaml), so the image
+# needs nothing but its own Python to read it.
+set -eu
+if [ $# -lt 1 ]; then
+  echo "usage: $0 <admission image> [helm template options, such as -f values.yaml]" >&2
+  exit 2
+fi
+image=$1
+shift
+chart=$(dirname "$0")/knowledge-platform
+helm template kp "$chart" --show-only templates/admission-config.yaml "$@" |
+  docker run --rm -i "$image" python -c '
+import json, os, sys
+from kp_admission.cli import main
+lines = [line for line in sys.stdin if not line.startswith(("---", "#"))]
+data = json.loads("".join(lines))["data"]
+names = ("KP_AUTHZ_PEP_CREDENTIALS", "KP_CREDENTIALS", "KP_PIPELINES", "KP_SOURCES",
+         "KP_HANDOFF_DECLARATIONS")
+os.environ.update({name: data[name] for name in names})
+sys.exit(main(["check-config"]))
+'

@@ -1,0 +1,96 @@
+{{- $api := .Values.admission.api }}
+{{- $dispatcher := .Values.admission.dispatcher }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "kp.name" . }}-api
+  labels: {{- include "kp.labels" . | nindent 4 }}
+    app.kubernetes.io/component: api
+spec:
+  replicas: {{ $api.replicas }}
+  selector:
+    matchLabels: {{- include "kp.selector" (dict "root" $ "component" "api") | nindent 6 }}
+  template:
+    metadata:
+      labels: {{- include "kp.labels" . | nindent 8 }}
+        app.kubernetes.io/component: api
+      annotations: {{- include "kp.configChecksum" . | nindent 8 }}
+        {{- include "kp.podAnnotations" . | nindent 8 }}
+    spec:
+      {{- include "kp.podSecurity" . | nindent 6 }}
+      containers:
+        - name: api
+          image: {{ include "kp.admissionImage" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: [kp-admission, api, --metrics-port, {{ $api.metricsPort | quote }}]
+          {{- include "kp.admissionEnv" . | nindent 10 }}
+            {{- include "kp.storageCredentials" (dict "root" $ "role" "api") | nindent 12 }}
+          ports:
+            - {name: http, containerPort: {{ $api.port }}}
+            - {name: metrics, containerPort: {{ $api.metricsPort }}}
+          # /healthz reads no database: a database outage never restarts the pod (guide 6.9).
+          startupProbe:
+            httpGet: {path: /healthz, port: http}
+            periodSeconds: 2
+            failureThreshold: 30
+          livenessProbe:
+            httpGet: {path: /healthz, port: http}
+            periodSeconds: 10
+          readinessProbe:
+            httpGet: {path: /healthz, port: http}
+            periodSeconds: 5
+          resources: {{- toYaml $api.resources | nindent 12 }}
+          {{- include "kp.containerSecurity" . | nindent 10 }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "kp.name" . }}-api
+  labels: {{- include "kp.labels" . | nindent 4 }}
+    app.kubernetes.io/component: api
+spec:
+  selector: {{- include "kp.selector" (dict "root" $ "component" "api") | nindent 4 }}
+  ports:
+    - {name: http, port: {{ $api.port }}, targetPort: http}
+    - {name: metrics, port: {{ $api.metricsPort }}, targetPort: metrics}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "kp.name" . }}-dispatcher
+  labels: {{- include "kp.labels" . | nindent 4 }}
+    app.kubernetes.io/component: dispatcher
+spec:
+  replicas: {{ $dispatcher.replicas }}
+  selector:
+    matchLabels: {{- include "kp.selector" (dict "root" $ "component" "dispatcher") | nindent 6 }}
+  template:
+    metadata:
+      labels: {{- include "kp.labels" . | nindent 8 }}
+        app.kubernetes.io/component: dispatcher
+      annotations: {{- include "kp.configChecksum" . | nindent 8 }}
+        {{- include "kp.podAnnotations" . | nindent 8 }}
+    spec:
+      {{- include "kp.podSecurity" . | nindent 6 }}
+      containers:
+        # No health endpoint: it exits when it loses the database and Kubernetes restarts it.
+        - name: dispatcher
+          image: {{ include "kp.admissionImage" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: [kp-admission, dispatcher, --metrics-port, {{ $dispatcher.metricsPort | quote }}]
+          {{- include "kp.admissionEnv" . | nindent 10 }}
+          ports:
+            - {name: metrics, containerPort: {{ $dispatcher.metricsPort }}}
+          resources: {{- toYaml $dispatcher.resources | nindent 12 }}
+          {{- include "kp.containerSecurity" . | nindent 10 }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "kp.name" . }}-dispatcher-metrics
+  labels: {{- include "kp.labels" . | nindent 4 }}
+    app.kubernetes.io/component: dispatcher
+spec:
+  selector: {{- include "kp.selector" (dict "root" $ "component" "dispatcher") | nindent 4 }}
+  ports:
+    - {name: metrics, port: {{ $dispatcher.metricsPort }}, targetPort: metrics}

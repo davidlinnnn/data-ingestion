@@ -1,0 +1,86 @@
+# Example values of the pilot, for the company's deployment repository to start from (#541). Every
+# <...> is a value only the company environment knows; it goes into the deployment repository, never
+# into this public one. Digests here are placeholders: put the SHA-256 of each real credential
+# (printf '%s' "$TOKEN" | sha256sum). The steps: docs/design/knowledge-platform-file-upload.md 6.9.
+
+image:
+  admission:
+    repository: <registry>/kp-admission
+    tag: "20261211000000"
+  canonicalization:
+    repository: <registry>/kp-canonicalization
+
+tenant: t1
+
+temporal:
+  address: <temporal-frontend>:7233
+  namespace: <namespace>
+
+database:
+  url: {name: kp-admission-db, key: url}
+  ownerUrl: {name: kp-admission-db-owner, key: url}
+
+storage:
+  endpoint: https://<object-store>:9000
+  bucket: kp-custody
+  credentialsSecret: kp-storage
+  credentialsSecretByRole:
+    prepareBucket: kp-storage-owner
+
+admission:
+  publicUrl: https://<public-origin>
+  credentials:
+    "1111111111111111111111111111111111111111111111111111111111111111":
+      {credential_id: km-1, tenant_id: t1, source_id: km, scopes: [submit, manage_relations]}
+  sources:
+    km: {ordering: source_version}
+  pipelines:
+    "2222222222222222222222222222222222222222222222222222222222222222":
+      pipeline_id: kp-canonicalization
+      track: canonical
+      stages: [prepare, parse, enrich, finalize]
+      start_deadline_s: 1800
+      update_interval_s: 1800
+    "3333333333333333333333333333333333333333333333333333333333333333":
+      {pipeline_id: kp-reference-projection, track: retrieval, wait_s: 60, removal_wait_s: 60, write_window_s: 60}
+  pepCredentials:
+    "3333333333333333333333333333333333333333333333333333333333333333": retrieval
+  handoffDeclarations: {}
+  # queues come from profiles; markdown@1 has no d3
+  adoption:
+    application/pdf: {declaration: 1, version: paper-pdf@1, refresh: none}
+    text/markdown: {declaration: 1, version: markdown@1, refresh: none}
+  # set only once the projection runs and takes (guide 6.9)
+  knowledgeProfiles:
+    km: [retrieval]
+
+referenceProjection:
+  enabled: true
+  name: retrieval
+  credential: {name: kp-reference-projection, key: credential}
+  databaseUrl: {name: kp-reference-projection-db, key: url}
+  queryUsers:
+    "4444444444444444444444444444444444444444444444444444444444444444": pilot-user
+
+profiles:
+  paper-pdf-1:
+    builds: ["20261211000000"]
+    current: "20261211000000"
+    queues: [orchestration, inference, vlm, summary, d3]
+    settings: {}
+  markdown-1:
+    builds: ["20261211000000"]
+    current: "20261211000000"
+    queues: [orchestration, inference, vlm, summary]
+    settings: {}
+
+workers:
+  reportToken: {name: kp-canonical-report, key: token}
+
+inference:
+  vlm: {baseUrl: "https://<vlm-endpoint>/v1", secret: kp-vlm}
+  summary: {baseUrl: "https://<summary-endpoint>/v1", secret: kp-summary}
+  d3: {baseUrl: "https://<d3-endpoint>", secret: kp-d3}
+
+promoter:
+  tag: "20261211000000"

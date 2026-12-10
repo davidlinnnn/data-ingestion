@@ -1,0 +1,66 @@
+{{- /*
+The one-off actions (#541). No Helm or Argo CD hook: each Job is a plain object whose name holds a
+hash of its image and arguments, so a new image or argument makes a new Job (a Job's pod template
+cannot change), and Argo CD prunes the old one. Each may run again on any sync and changes nothing
+then; one that runs before what it needs exists (set-profile before the schema) fails and is
+retried by its backoff.
+*/ -}}
+{{- $jobs := list -}}
+{{- if .Values.admission.jobs.schema }}
+  {{- $jobs = append $jobs (dict "name" "schema" "args" (list "apply-schema") "owner" true) }}
+{{- end }}
+{{- with .Values.admission.jobs.migration }}
+  {{- $jobs = append $jobs (dict "name" "migration" "args" (list "apply-schema" "--migration" .) "owner" true) }}
+{{- end }}
+{{- if .Values.admission.jobs.bucket }}
+  {{- $jobs = append $jobs (dict "name" "bucket" "args" (list "prepare-bucket") "storage" "prepareBucket" "nodb" true) }}
+{{- end }}
+{{- if .Values.admission.jobs.searchAttributes }}
+  {{- $jobs = append $jobs (dict "name" "search-attributes" "args" (list "register-search-attributes") "nodb" true) }}
+{{- end }}
+{{- range $source, $projections := .Values.admission.knowledgeProfiles }}
+  {{- $jobs = append $jobs (dict "name" "set-profile" "args" (concat (list "set-profile" "--tenant" $.Values.tenant $source) $projections)) }}
+{{- end }}
+{{- range $jobs }}
+{{- $hash := printf "%s %s" (include "kp.admissionImage" $) (toJson .args) | sha256sum | trunc 8 }}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ include "kp.name" $ }}-{{ .name }}-{{ $hash }}
+  labels: {{- include "kp.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: {{ .name }}
+  annotations:
+    kp/command: {{ toJson .args | quote }}
+spec:
+  backoffLimit: 10
+  template:
+    metadata:
+      labels: {{- include "kp.labels" $ | nindent 8 }}
+        app.kubernetes.io/component: {{ .name }}
+      annotations: {{- include "kp.podAnnotations" $ | nindent 8 }}
+    spec:
+      restartPolicy: Never
+      {{- include "kp.podSecurity" $ | nindent 6 }}
+      containers:
+        - name: {{ .name }}
+          image: {{ include "kp.admissionImage" $ }}
+          imagePullPolicy: {{ $.Values.image.pullPolicy }}
+          command: [kp-admission{{ range .args }}, {{ . | quote }}{{ end }}]
+          envFrom:
+            - configMapRef: {name: {{ include "kp.name" $ }}-admission}
+          {{- if or (not .nodb) .storage }}
+          env:
+          {{- end }}
+          {{- if .owner }}
+            {{- include "kp.secretEnv" (dict "env" "KP_ADMISSION_DATABASE_URL" "ref" $.Values.database.ownerUrl "name" "database.ownerUrl") | nindent 12 }}
+            - {name: PGOPTIONS, value: {{ $.Values.admission.jobs.pgOptions | quote }}}
+          {{- else if not .nodb }}
+            {{- include "kp.secretEnv" (dict "env" "KP_ADMISSION_DATABASE_URL" "ref" $.Values.database.url "name" "database.url") | nindent 12 }}
+          {{- end }}
+          {{- if .storage }}
+            {{- include "kp.storageCredentials" (dict "root" $ "role" .storage) | nindent 12 }}
+          {{- end }}
+          resources: {{- toYaml $.Values.admission.jobs.resources | nindent 12 }}
+          {{- include "kp.containerSecurity" $ | nindent 10 }}
+{{- end }}

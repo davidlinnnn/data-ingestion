@@ -1,0 +1,240 @@
+# Defaults of the knowledge-platform chart (#541). Every value is described on the line above it.
+# A value left empty here has no safe default: the deployment repository states it. Host names,
+# endpoints, header values and credentials never go into this public repository; a credential
+# reaches a pod only from a Secret, named here, that Vault syncs into the namespace.
+# The first deployment, step by step: docs/design/knowledge-platform-file-upload.md section 6.9.
+# A "secret reference" below is {name: <Secret>, key: <key in it>}.
+
+image:
+  admission:
+    # The admission image: api, dispatcher, the admission CronJobs and Jobs, the reference projection.
+    repository: kp-admission
+    # Its tag (company CI: <release unit>:<timestamp>). Required.
+    tag: ""
+  canonicalization:
+    # The workers' image; each build's tag is listed under profiles.<deployment>.builds.
+    repository: kp-canonicalization
+  # When the kubelet pulls an image.
+  pullPolicy: IfNotPresent
+# Secrets for pulling from the registry, as [{name: <Secret>}].
+imagePullSecrets: []
+
+# The deployment's one tenant: tenant_id of every Source credential in admission.credentials.
+tenant: ""
+
+temporal:
+  # host:port of the Temporal frontend, for the dispatcher, reconcile, apply-adoption, the workers,
+  # the promoter and the search-attribute Job. The connection carries no TLS and no credential.
+  address: ""
+  # The namespace; it holds this platform's Worker Deployments only (the promoter retires others).
+  namespace: ""
+
+database:
+  # Secret reference to KP_ADMISSION_DATABASE_URL (libpq URL) for every admission role.
+  url: {name: "", key: ""}
+  # Secret reference to the URL of the database's owner, for the apply-schema Job only.
+  ownerUrl: {name: "", key: ""}
+
+storage:
+  # S3 endpoint URL with its scheme (path-style addressing), for api, expire, apply-adoption, workers.
+  endpoint: ""
+  # The custody bucket, shared by originals and processing results.
+  bucket: ""
+  # AWS_REGION.
+  region: us-east-1
+  # Secret holding AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY, for every role that reaches storage.
+  credentialsSecret: ""
+  # Per-role Secret of the same shape, replacing credentialsSecret for that role. Roles: api, expire,
+  # applyAdoption, workers, prepareBucket (prepareBucket needs to create a bucket and set its lifecycle).
+  credentialsSecretByRole: {}
+
+admission:
+  # KP_ADMISSION_PUBLIC_URL: the https origin Sources call through the ingress, no path.
+  publicUrl: ""
+  # KP_MAX_FILE_SIZE in bytes; empty keeps the code's 50 x 2^20.
+  maxFileSize: ""
+  # KP_PAUSE_BACKLOG; empty never pauses declarations.
+  pauseBacklog: ""
+  # KP_CREDENTIALS: credential SHA-256 -> {credential_id, tenant_id, source_id, scopes} (guide 6.8).
+  credentials: {}
+  # KP_SOURCES: source_id -> {ordering, default_resource_id}.
+  sources: {}
+  # KP_PIPELINES: reporter credential SHA-256 -> registration (canonical processing, each projection).
+  pipelines: {}
+  # KP_AUTHZ_PEP_CREDENTIALS: projection credential SHA-256 -> its name.
+  pepCredentials: {}
+  # KP_HANDOFF_DECLARATIONS: {"restore": N, "retire": {...}}; {} when nothing is declared.
+  handoffDeclarations: {}
+  # KP_ADOPTION without queues: media type -> {declaration, version, refresh[, withdrawn, kept]}.
+  # The chart adds each entry's queues from profiles.<deployment>.queues (admission spec section 3).
+  adoption: {}
+  # Each Source's Knowledge Profile: source_id -> [projection names]; one set-profile Job each.
+  knowledgeProfiles: {}
+  api:
+    # Fixed pods, no HPA (guide 6.1); capacity needs 1, availability 2.
+    replicas: 2
+    # KP_ADMISSION_API_PORT.
+    port: 8080
+    # --metrics-port: the api's metrics and the gauges the CronJobs record.
+    metricsPort: 9090
+    # Provisional: one process measured at about 89 MiB (#113); 20 uploads hold about 160 MiB.
+    resources:
+      requests: {cpu: 250m, memory: 384Mi}
+      limits: {cpu: "1", memory: 1Gi}
+  dispatcher:
+    # At least 2 (guide section 6).
+    replicas: 2
+    # --metrics-port: kp_admission_dispatches_total of this pod.
+    metricsPort: 9090
+    # Provisional, not measured.
+    resources:
+      requests: {cpu: 100m, memory: 192Mi}
+      limits: {cpu: 500m, memory: 512Mi}
+  # The CronJobs (guide section 6); every one runs with concurrencyPolicy Forbid.
+  cronJobs:
+    # Schedules in cron syntax, in the cluster's time zone.
+    schedules:
+      reconcile: "*/5 * * * *"
+      expire: "0 * * * *"
+      enforce: "* * * * *"
+      declare: "* * * * *"
+      scan: "*/5 * * * *"
+      applyAdoption: "* * * * *"
+    # Provisional, not measured; one database connection per run.
+    resources:
+      requests: {cpu: 100m, memory: 192Mi}
+      limits: {cpu: 500m, memory: 512Mi}
+  # The one-off Jobs; each may run again on any sync and then changes nothing.
+  jobs:
+    # apply-schema: schema.sql on an empty database (owner role, database.ownerUrl).
+    schema: true
+    # A migration file of kp_admission/migrations to apply as well, by name; empty applies none.
+    migration: ""
+    # PGOPTIONS of the schema Job: a migration's lock_timeout (its file says why).
+    pgOptions: "-c lock_timeout=500ms"
+    # prepare-bucket: create the bucket and its worker-probes/ lifecycle rule.
+    bucket: true
+    # register-search-attributes: the three Keyword search attributes in temporal.namespace.
+    searchAttributes: true
+    # Provisional, not measured.
+    resources:
+      requests: {cpu: 100m, memory: 192Mi}
+      limits: {cpu: 500m, memory: 512Mi}
+
+referenceProjection:
+  # The reference projection: its puller (take, write, report) and its query endpoint.
+  enabled: false
+  # Its name: a track registered in admission.pipelines and admission.pepCredentials.
+  name: retrieval
+  # Secret reference to KP_PROJECTION_CREDENTIAL, whose digest those two settings hold.
+  credential: {name: "", key: ""}
+  # Secret reference to KP_PROJECTION_DATABASE_URL: its own database, not admission's.
+  databaseUrl: {name: "", key: ""}
+  # KP_QUERY_USERS: query token SHA-256 -> user name.
+  queryUsers: {}
+  # KP_PROJECTION_WORKERS: documents written at once.
+  workers: 4
+  puller:
+    # KP_PROJECTION_METRICS_PORT.
+    metricsPort: 9100
+    # Provisional, not measured.
+    resources:
+      requests: {cpu: 100m, memory: 256Mi}
+      limits: {cpu: "1", memory: 1Gi}
+  query:
+    # Pods of the query endpoint.
+    replicas: 1
+    # KP_QUERY_PORT.
+    port: 8080
+    # KP_QUERY_METRICS_PORT.
+    metricsPort: 9101
+    # Provisional, not measured.
+    resources:
+      requests: {cpu: 100m, memory: 192Mi}
+      limits: {cpu: 500m, memory: 512Mi}
+
+# The Processing Profile versions to run: Worker Deployment name -> entry (profiles/README.md Shape).
+# Each listed build gets one Deployment per queue, named with the tag; a version left out is
+# retired by the promoter. Example:
+#   paper-pdf-1:
+#     builds: ["20261211093000"]            # image tags of kp-canonicalization
+#     current: "20261211093000"             # one of builds; the promoter makes it current
+#     queues: [orchestration, inference, vlm, summary, d3]   # the profile file's queues
+#     settings: {}                          # KP_CANONICALIZATION_SETTINGS of its workers
+profiles: {}
+
+workers:
+  # Secret reference to KP_ADMISSION_TOKEN, the reporter credential of canonical processing.
+  reportToken: {name: "", key: ""}
+  # --metrics-port of every worker.
+  metricsPort: 9090
+  # --temporal-metrics-port of every worker: the Temporal SDK's metrics.
+  temporalMetricsPort: 9091
+  # One entry per queue; a version declaring a queue whose replicas are 0 fails the render.
+  queues:
+    orchestration:
+      replicas: 1
+      # --shutdown-grace-s; the pod's grace period is this plus 30 s.
+      shutdownGraceSeconds: 30
+      # Provisional, not measured.
+      resources:
+        requests: {cpu: 250m, memory: 512Mi}
+        limits: {cpu: "1", memory: 1Gi}
+    inference:
+      replicas: 1
+      shutdownGraceSeconds: 120
+      # Measured: 4 CPUs, peak 3.21 GiB (docs/validation/80/t7-capacity); #78: 4 GiB, limit 5 GiB.
+      resources:
+        requests: {cpu: "4", memory: 4Gi}
+        limits: {cpu: "4", memory: 5Gi}
+    vlm:
+      replicas: 1
+      shutdownGraceSeconds: 30
+      # Provisional, not measured.
+      resources:
+        requests: {cpu: 250m, memory: 512Mi}
+        limits: {cpu: "1", memory: 1Gi}
+    summary:
+      replicas: 1
+      shutdownGraceSeconds: 30
+      # Provisional, not measured.
+      resources:
+        requests: {cpu: 250m, memory: 512Mi}
+        limits: {cpu: "1", memory: 1Gi}
+    d3:
+      replicas: 1
+      shutdownGraceSeconds: 30
+      # Provisional, not measured.
+      resources:
+        requests: {cpu: 250m, memory: 512Mi}
+        limits: {cpu: "1", memory: 1Gi}
+
+# The model services; each block reaches only the worker of its queue. A Secret named here may hold
+# api-key (sent as Authorization: Bearer) and headers (a JSON object of fixed headers); both optional.
+inference:
+  vlm:
+    # KP_VLM_BASE_URL, OpenAI-compatible.
+    baseUrl: ""
+    # Secret with the optional keys api-key and headers; empty sends neither.
+    secret: ""
+  summary:
+    # KP_SUMMARY_BASE_URL, OpenAI-compatible.
+    baseUrl: ""
+    secret: ""
+  d3:
+    # KP_D3_BASE_URL, the root of the d3 System One service.
+    baseUrl: ""
+    secret: ""
+
+promoter:
+  # The kp-canonicalization tag the promoter runs: the newest, holding every listed version's file.
+  tag: ""
+  # Every minute (profiles/README.md Promoter).
+  schedule: "* * * * *"
+  # Provisional, not measured.
+  resources:
+    requests: {cpu: 50m, memory: 192Mi}
+    limits: {cpu: 500m, memory: 512Mi}
+
+# Added to every pod, e.g. the scrape annotations of the company's Prometheus.
+podAnnotations: {}

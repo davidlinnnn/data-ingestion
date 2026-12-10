@@ -1,0 +1,49 @@
+{{- include "kp.require" (dict "value" .Values.tenant "name" "tenant") }}
+{{- $jobs := list
+  (dict "name" "reconcile" "args" (list "reconcile") "storage" "")
+  (dict "name" "expire" "args" (list "expire") "storage" "expire")
+  (dict "name" "enforce" "args" (list "enforce") "storage" "")
+  (dict "name" "declare" "args" (list "declare") "storage" "")
+  (dict "name" "scan" "args" (list "scan") "storage" "")
+  (dict "name" "apply-adoption" "key" "applyAdoption" "args" (list "apply-adoption" "--tenant" .Values.tenant) "storage" "applyAdoption")
+}}
+{{- range $jobs }}
+{{- $schedule := get $.Values.admission.cronJobs.schedules (.key | default .name) }}
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: {{ include "kp.name" $ }}-{{ .name }}
+  labels: {{- include "kp.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: {{ .name }}
+spec:
+  schedule: {{ $schedule | quote }}
+  # Overlapping runs were never tested (guide 6.9); a missed run is taken by the next.
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 120
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      template:
+        metadata:
+          labels: {{- include "kp.labels" $ | nindent 12 }}
+            app.kubernetes.io/component: {{ .name }}
+          annotations: {{- include "kp.configChecksum" $ | nindent 12 }}
+            {{- include "kp.podAnnotations" $ | nindent 12 }}
+        spec:
+          restartPolicy: Never
+          {{- include "kp.podSecurity" $ | nindent 10 }}
+          containers:
+            - name: {{ .name }}
+              image: {{ include "kp.admissionImage" $ }}
+              imagePullPolicy: {{ $.Values.image.pullPolicy }}
+              command: [kp-admission{{ range .args }}, {{ . | quote }}{{ end }}]
+              {{- include "kp.admissionEnv" $ | nindent 14 }}
+              {{- if .storage }}
+                {{- include "kp.storageCredentials" (dict "root" $ "role" .storage) | nindent 16 }}
+              {{- end }}
+              resources: {{- toYaml $.Values.admission.cronJobs.resources | nindent 16 }}
+              {{- include "kp.containerSecurity" $ | nindent 14 }}
+{{- end }}
