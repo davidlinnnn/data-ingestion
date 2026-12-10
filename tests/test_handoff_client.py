@@ -73,6 +73,37 @@ async def test_failed_and_skipped_send_the_error_block_filled_from_the_owners_re
         assert done == {"token": "token-0", "outcome": "done"}
 
 
+async def test_take_sends_removals_only_only_when_asked_and_an_earlier_apis_400_is_raised():
+    """#476: without `removals_only` the body is the one an earlier api takes; with it, the field
+    is sent, and that api's 400 for the field it does not know is raised, not read as empty."""
+    empty = httpx.Response(200, json={"offers": []})
+    recording = Recording({"/handoff/v1/offers": empty})
+    async with client(recording) as sdk:
+        await sdk.take(5)
+        await sdk.take(5, removals_only=False)
+        await sdk.take(5, removals_only=True)
+    assert [body for _, body in recording.sent] == [
+        {"limit": 5},
+        {"limit": 5},
+        {"limit": 5, "removals_only": True},
+    ]
+
+    unknown = {
+        "error": {
+            "code": 400,
+            "status": "INVALID_ARGUMENT",
+            "message": "body.removals_only: Extra inputs are not permitted",
+            "details": [{"reason": "INVALID_ARGUMENT", "domain": "admission.knowledge-platform"}],
+        }
+    }
+    earlier = Recording({"/handoff/v1/offers": httpx.Response(400, json=unknown)})
+    async with client(earlier) as sdk:
+        with pytest.raises(PlatformError) as refused:
+            await sdk.take(5, removals_only=True)
+    assert (refused.value.status, refused.value.reason) == (400, "INVALID_ARGUMENT")
+    assert len(earlier.sent) == 1  # not sent again
+
+
 async def test_an_empty_list_sends_nothing_and_a_long_one_goes_in_calls_of_a_thousand():
     recording = Recording()
     async with client(recording) as sdk:
@@ -187,6 +218,37 @@ async def test_a_bare_409_on_a_handoff_call_is_an_error_not_a_position():
         assert (refused.value.status, refused.value.reason) == (409, "UNKNOWN")
 
 
+async def test_a_summary_without_redo_pending_is_an_error_not_a_zero():
+    """An api older than the client (#433) never computed the count a changeover waits for."""
+    summary = {
+        "owed": {"removal": 0, "update": 0, "redo": 0, "bulk": 0},
+        "raising": 0,
+        "reset_pending": 0,
+        "redo_count": 0,
+        "declarations": {"reset": 0, "redo": 1},
+        "registration": {"wait_s": 1800, "removal_wait_s": 120, "write_window_s": 60},
+    }
+    recording = Recording({"/handoff/v1/summary": httpx.Response(200, json=summary)})
+    async with client(recording) as sdk:
+        with pytest.raises(RuntimeError, match="redo_pending.*older than this client"):
+            await sdk.get_summary()
+
+
+async def test_a_summary_without_stopped_reads_0_and_one_with_it_its_count():
+    """#479: an api older than the client has no stopped record, so 0 is the count."""
+    summary = {
+        "owed": {"removal": 0, "update": 0, "redo": 0, "bulk": 0},
+        "raising": 0, "reset_pending": 0, "redo_pending": 0, "redo_count": 0,
+        "declarations": {"reset": 0, "redo": 0},
+        "registration": {"wait_s": 1800, "removal_wait_s": 120, "write_window_s": 60},
+    }  # fmt: skip
+    newer = summary | {"stopped": 3}
+    for body, count in ((summary, 0), (newer, 3)):
+        recording = Recording({"/handoff/v1/summary": httpx.Response(200, json=body)})
+        async with client(recording) as sdk:
+            assert (await sdk.get_summary()).stopped == count
+
+
 async def test_the_declarations_and_the_summary_speak_the_spec_shapes():
     stale = {
         "error": {
@@ -200,6 +262,7 @@ async def test_the_declarations_and_the_summary_speak_the_spec_shapes():
         "owed": {"removal": 1, "update": 2, "redo": 0, "bulk": 3},
         "raising": 4,
         "reset_pending": 5,
+        "redo_pending": 8,
         "redo_count": 6,
         "declarations": {"reset": 3, "redo": 1},
         "registration": {"wait_s": 1800, "removal_wait_s": 120, "write_window_s": 60},
@@ -220,6 +283,7 @@ async def test_the_declarations_and_the_summary_speak_the_spec_shapes():
             owed={"removal": 1, "update": 2, "redo": 0, "bulk": 3},
             raising=4,
             reset_pending=5,
+            redo_pending=8,
             redo_count=6,
             declarations={"reset": 3, "redo": 1},
             registration={"wait_s": 1800, "removal_wait_s": 120, "write_window_s": 60},

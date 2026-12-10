@@ -31,6 +31,7 @@ from kp_admission import (
     adoption,
     batches,
     deletion,
+    dispatcher,
     gate,
     gauges,
     handoff_declare,
@@ -52,6 +53,7 @@ POOL_WAIT_S = 2.0  # a /v1/ call waits this long for a connection, then answers 
 OBSERVE_S = 15.0
 
 log = logging.getLogger(__name__)
+PEPS = pydantic.TypeAdapter(dict[str, pydantic.StrictStr])  # digest -> service identity
 SOURCES = pydantic.TypeAdapter(dict[str, batches.SourceSettings])
 PIPELINES = pydantic.TypeAdapter(dict[str, reports.Pipeline])
 
@@ -104,16 +106,17 @@ def main(argv: list[str] | None = None) -> int:
     """`kp-admission api [--metrics-port P]`: serve the platform API on KP_ADMISSION_API_PORT
     (default 8080) until SIGTERM or SIGINT; it finishes open requests, then ends by that signal, as
     uvicorn does. With P it serves kp_admission.api's metrics at http://0.0.0.0:P/metrics, and
-    the gauges of kp_admission.adoption and the CronJobs' (kp_admission.gauges), measured every
-    OBSERVE_S seconds. It reads KP_HANDOFF_DECLARATIONS as
+    the gauges of kp_admission.adoption, the CronJobs' and the dispatch gauges
+    (kp_admission.gauges), measured every OBSERVE_S seconds. It reads KP_HANDOFF_DECLARATIONS as
     `kp-admission declare` does.
     KP_AUTHZ_PROVIDER selects the authz provider: `allow-all`, the only one, which it refuses
     unless KP_DEPLOYMENT is `pilot` (#113; the marker is #78's). KP_AUTHZ_PEP_CREDENTIALS registers
     the PEPs that may call the authz API, as a JSON object from the SHA-256 hex digest of each
     credential to its service identity. KP_CREDENTIALS registers the Source and client
     credentials (§7), as a JSON object from the SHA-256 hex digest of each credential to
-    `{"credential_id", "tenant_id", "source_id", "scopes": ["submit", "manage_relations"]}` or
-    `{"credential_id", "client_id", "delegate"}`; a Source may hold several at once. Every
+    `{"credential_id", "tenant_id", "source_id", "scopes": [...]}`, one or more of `submit`,
+    `manage_relations` and `read` (#472), or `{"credential_id", "client_id", "delegate"}`; a
+    Source may hold several at once. Every
     credential_id is distinct and every Source credential names the deployment's one tenant (Q7).
     KP_SOURCES holds each Source's settings (admission spec §2), as a JSON object from source_id
     to `{"ordering": "source_version" | "arrival", "default_resource_id": <its own key>}`; a
@@ -123,8 +126,13 @@ def main(argv: list[str] | None = None) -> int:
     pipeline_id, several while one is rotated, carry the same registration, and no two pipelines
     share a track: `canonical` is canonical processing's, which also carries `stages`,
     `start_deadline_s` and `update_interval_s`, any other a projection's (§7.4), which also carries
-    its handoff values `wait_s`, `removal_wait_s` and `write_window_s`, the last at most 300.
-    Without it every status report is 401 and no attempt is progress_stalled. The custody bucket
+    its handoff values `wait_s`, `removal_wait_s` and `write_window_s`, the last at most 300, and
+    may carry `max_failed_reports`, an integer from 1 to 50 (8 when left out, #479).
+    Without it every status report is 401 and no attempt is progress_stalled. Each of
+    KP_AUTHZ_PEP_CREDENTIALS, KP_CREDENTIALS, KP_PIPELINES, KP_SOURCES and KP_HANDOFF_DECLARATIONS
+    that is not valid is named on stderr as `<SETTING> is not valid at <location> (<reason>)`, for
+    every error, its checks across entries included; a location starts with the entry's key, such
+    as a credential digest, or is `(root)`. The custody bucket
     is KP_S3_ENDPOINT and KP_S3_BUCKET with the AWS_* credentials, as for the processing workers;
     the credentials need s3:ListBucket, without which S3 answers a missing object with 403.
     KP_MAX_FILE_SIZE is the maximum file size in bytes (default 50 MB); with KP_PAUSE_BACKLOG,
@@ -135,22 +143,26 @@ def main(argv: list[str] | None = None) -> int:
     s3:PutObject and s3:AbortMultipartUpload as well.
     It starts while the database or storage is down; decisions are then unavailable.
 
-    `kp-admission dispatcher`: start the workflows of due outbox rows, looking every POLL_S
-    seconds, until SIGTERM or SIGINT. It starts while Temporal is down; the rows wait.
+    `kp-admission dispatcher [--metrics-port P]`: start the workflows of due outbox rows, looking
+    every POLL_S seconds, until SIGTERM or SIGINT. It starts while Temporal is down; the rows
+    wait. With P it serves its own counts (kp_admission.dispatcher.DISPATCHES) at
+    http://0.0.0.0:P/metrics.
 
     `kp-admission reconcile`: one reconciler run. It prints how many requests went each way, as
-    JSON, and fails when Temporal is unreachable.
+    JSON, records them for the api's gauges, and fails when Temporal is unreachable.
 
     `kp-admission set-profile --tenant T SOURCE [PROJECTION ...]`: set the Source's Knowledge
-    Profile, the Projection Types it requires, and print its profile_seq as JSON.
+    Profile, the Projection Types it requires, and print its profile_seq as JSON. It reads
+    KP_PIPELINES as the api does and exits 2, changing nothing, without it, when it is not valid,
+    or when a PROJECTION is not a track it registers other than `canonical` (#517).
 
     `kp-admission expire`: one batch expiry and upload cleanup run, the hourly CronJob: every
     batch open 24 hours is expired (§11), then the uploads not admitted of every batch that ended
     an hour before are deleted and its incomplete uploads aborted (§6.2,
     kp_admission.uploads.clean). It prints how many batches it expired, cleaned and left to the
-    next run because storage failed, as JSON, and fails (exit 1) when it left any. It takes the
-    custody bucket's settings as the api does; its credentials need s3:DeleteObject,
-    s3:AbortMultipartUpload and s3:ListBucketMultipartUploads.
+    next run because storage failed, as JSON, records them for the api's gauges, and fails
+    (exit 1) when it left any. It takes the custody bucket's settings as the api does; its
+    credentials need s3:DeleteObject, s3:AbortMultipartUpload and s3:ListBucketMultipartUploads.
 
     `kp-admission apply-adoption --tenant T`: one run of declarative adoption (#261, §3), the
     CronJob that applies the deployment values' `adoption` mapping, given as JSON in
@@ -190,12 +202,21 @@ def main(argv: list[str] | None = None) -> int:
     content without a result, refreshes and redoes Canonical Revisions under the adopted version
     (kp_admission.scan). It prints how many requests it opened of each kind, as JSON.
 
-    All log JSON lines to stderr and exit 2 without KP_ADMISSION_DATABASE_URL or on another
-    configuration error."""
+    `kp-admission check-config`: the api's checks of KP_AUTHZ_PEP_CREDENTIALS, KP_CREDENTIALS,
+    KP_PIPELINES, KP_SOURCES and KP_HANDOFF_DECLARATIONS, the same functions, for the deployment
+    repository's CI to run with the image about to be deployed (#517). It runs every check,
+    prints the api's line for each setting that fails, and exits 2 when one fails, 0 with no
+    output otherwise; the first four may be absent, as for the api, and KP_HANDOFF_DECLARATIONS
+    must be stated. It needs no KP_ADMISSION_DATABASE_URL and connects to nothing, and does not
+    check the api's other settings (the authz provider, the port, the limits, storage, the public
+    URL).
+
+    The others log JSON lines to stderr and exit 2 without KP_ADMISSION_DATABASE_URL or on
+    another configuration error."""
     parser = argparse.ArgumentParser(prog="kp-admission")
     roles = parser.add_subparsers(dest="role", required=True)
     roles.add_parser("api").add_argument("--metrics-port", type=int)
-    roles.add_parser("dispatcher")
+    roles.add_parser("dispatcher").add_argument("--metrics-port", type=int)
     roles.add_parser("reconcile")
     profile = roles.add_parser("set-profile")
     profile.add_argument("--tenant", required=True)
@@ -213,7 +234,11 @@ def main(argv: list[str] | None = None) -> int:
         if command == "adopt":
             adopting.add_argument("--refresh", type=_refresh, default="none")
     roles.add_parser("apply-adoption").add_argument("--tenant", required=True)
+    roles.add_parser("check-config")
     args = parser.parse_args(argv)
+    if args.role == "check-config":  # no database: the deployment repository's CI runs it
+        checked = [_peps(), _credentials(), _pipelines(), _sources(), _declarations()]
+        return 2 if any(setting is None for setting in checked) else 0
     dsn = os.environ.get("KP_ADMISSION_DATABASE_URL")
     if not dsn:
         print("KP_ADMISSION_DATABASE_URL is required", file=sys.stderr)
@@ -225,23 +250,7 @@ def main(argv: list[str] | None = None) -> int:
         if os.environ.get("KP_DEPLOYMENT") != "pilot":
             print("the allow-all authz provider needs KP_DEPLOYMENT=pilot", file=sys.stderr)
             return 2
-        try:
-            peps = json.loads(os.environ.get("KP_AUTHZ_PEP_CREDENTIALS", "{}"))
-        except json.JSONDecodeError:
-            peps = None
-        if not isinstance(peps, dict) or not all(isinstance(v, str) for v in peps.values()):
-            print("KP_AUTHZ_PEP_CREDENTIALS must be a JSON object of strings", file=sys.stderr)
-            return 2
-        try:
-            credentials = CREDENTIALS.validate_json(os.environ.get("KP_CREDENTIALS", "{}"))
-        except pydantic.ValidationError as error:
-            where = [".".join(map(str, e["loc"])) for e in error.errors(include_input=False)]
-            print(f"KP_CREDENTIALS is not valid at {', '.join(where)}", file=sys.stderr)
-            return 2
-        ids = [c.credential_id for c in credentials.values()]
-        tenants = {c.tenant_id for c in credentials.values() if isinstance(c, SourceCredential)}
-        if len(set(ids)) < len(ids) or len(tenants) > 1:
-            print("KP_CREDENTIALS needs distinct credential_ids and one tenant_id", file=sys.stderr)
+        if (peps := _peps()) is None or (credentials := _credentials()) is None:
             return 2
         if (pipelines := _pipelines()) is None:
             return 2
@@ -249,10 +258,7 @@ def main(argv: list[str] | None = None) -> int:
         if not port.isdecimal():
             print("KP_ADMISSION_API_PORT must be a port number", file=sys.stderr)
             return 2
-        try:
-            sources = SOURCES.validate_json(os.environ.get("KP_SOURCES", "{}"))
-        except pydantic.ValidationError:
-            print("KP_SOURCES is not valid", file=sys.stderr)
+        if (sources := _sources()) is None:
             return 2
         limits = {k: os.environ.get(k, "") for k in ("KP_MAX_FILE_SIZE", "KP_PAUSE_BACKLOG")}
         if not all(v.isdecimal() for v in limits.values() if v):
@@ -298,6 +304,20 @@ def main(argv: list[str] | None = None) -> int:
     if args.role == "scan":
         return asyncio.run(run_scan(dsn))
     if args.role == "set-profile":
+        if "KP_PIPELINES" not in os.environ:  # not `{}`, which would refuse every name
+            print(
+                "KP_PIPELINES is required: set-profile takes only the projections it registers",
+                file=sys.stderr,
+            )
+            return 2
+        if (pipelines := _pipelines()) is None:
+            return 2
+        registered = {p.track for p in pipelines.values()} - {"canonical"}
+        if unknown := [name for name in args.projections if name not in registered]:
+            print(
+                f"KP_PIPELINES registers no projection named {', '.join(unknown)}", file=sys.stderr
+            )
+            return 2
         return asyncio.run(run_set_profile(dsn, args.tenant, args.source, args.projections))
     if args.role in ("adopt", "cancel-adoption"):
         refresh = getattr(args, "refresh", "none")
@@ -315,24 +335,86 @@ def main(argv: list[str] | None = None) -> int:
         return asyncio.run(run_apply_adoption(dsn, args.tenant, declared)) if _storage_set() else 2
     if args.role == "expire":
         return asyncio.run(run_expiry(dsn)) if _storage_set() else 2
-    return asyncio.run(run_dispatcher(dsn) if args.role == "dispatcher" else run_reconciler(dsn))
+    if args.role == "dispatcher":
+        for outcome in dispatcher.OUTCOMES:  # in this role only: the api serves none of them
+            dispatcher.DISPATCHES.labels(outcome)
+        if args.metrics_port is not None:
+            # Its own registry: the default one holds the api's gauges, at 0 in this role.
+            registry = prometheus_client.CollectorRegistry()
+            registry.register(dispatcher.DISPATCHES)
+            prometheus_client.start_http_server(args.metrics_port, registry=registry)
+        return asyncio.run(run_dispatcher(dsn))
+    return asyncio.run(run_reconciler(dsn))
+
+
+def _peps() -> dict[str, str] | None:
+    """KP_AUTHZ_PEP_CREDENTIALS, or None, said on stderr, when it is not valid."""
+    # Parsed by json, as before #517, which keeps a duplicate key's last value and a lone surrogate.
+    try:
+        return PEPS.validate_python(json.loads(os.environ.get("KP_AUTHZ_PEP_CREDENTIALS", "{}")))
+    except json.JSONDecodeError as error:
+        where = [f"(root) (Invalid JSON: {error.msg} at line {error.lineno} column {error.colno})"]
+    except pydantic.ValidationError as error:
+        where = _where(error)
+    _not_valid("KP_AUTHZ_PEP_CREDENTIALS", where)
+    return None
+
+
+def _credentials() -> dict[str, Credential] | None:
+    """KP_CREDENTIALS by credential digest, or None, said on stderr, when it is not valid."""
+    try:
+        credentials = CREDENTIALS.validate_json(os.environ.get("KP_CREDENTIALS", "{}"))
+    except pydantic.ValidationError as error:
+        _not_valid("KP_CREDENTIALS", _where(error))
+        return None
+    ids: set[str] = set()
+    tenant = None  # the deployment's one tenant (Q7), the first Source credential's
+    where = []
+    for digest, credential in credentials.items():
+        if credential.credential_id in ids:
+            where.append(f"{digest}.credential_id (another credential has this credential_id)")
+        ids.add(credential.credential_id)
+        if isinstance(credential, SourceCredential):
+            tenant = tenant or credential.tenant_id
+            if credential.tenant_id != tenant:
+                where.append(
+                    f"{digest}.tenant_id (another Source credential names another tenant_id)"
+                )
+    if where:
+        _not_valid("KP_CREDENTIALS", where)
+        return None
+    return credentials
+
+
+def _sources() -> dict[str, batches.SourceSettings] | None:
+    """KP_SOURCES by source_id, or None, said on stderr, when it is not valid."""
+    try:
+        return SOURCES.validate_json(os.environ.get("KP_SOURCES", "{}"))
+    except pydantic.ValidationError as error:
+        _not_valid("KP_SOURCES", _where(error))
+        return None
 
 
 def _pipelines() -> dict[str, reports.Pipeline] | None:
     """KP_PIPELINES by credential digest, or None, said on stderr, when it is not valid."""
     try:
         pipelines = PIPELINES.validate_json(os.environ.get("KP_PIPELINES", "{}"))
-    except pydantic.ValidationError:
-        pipelines = None
+    except pydantic.ValidationError as error:
+        _not_valid("KP_PIPELINES", _where(error))
+        return None
     # Several credentials may name one pipeline, to rotate them, with one registration.
-    by_id = {p.pipeline_id: p for p in (pipelines or {}).values()}
-    tracks = [p.track for p in by_id.values()]
-    if (
-        pipelines is None
-        or any(by_id[p.pipeline_id] != p for p in pipelines.values())
-        or len(set(tracks)) < len(tracks)
-    ):
-        print("KP_PIPELINES is not valid", file=sys.stderr)
+    first: dict[str, reports.Pipeline] = {}
+    tracks: dict[str, str] = {}  # each track's pipeline_id
+    where = []
+    for digest, pipeline in pipelines.items():
+        if first.setdefault(pipeline.pipeline_id, pipeline) != pipeline:
+            where.append(
+                f"{digest} (another credential of its pipeline_id registers it differently)"
+            )
+        elif tracks.setdefault(pipeline.track, pipeline.pipeline_id) != pipeline.pipeline_id:
+            where.append(f"{digest}.track (another pipeline registers this track)")
+    if where:
+        _not_valid("KP_PIPELINES", where)
         return None
     return pipelines
 
@@ -346,11 +428,22 @@ def _declarations() -> handoff_declare.Declarations | None:
     try:
         return handoff_declare.Declarations.model_validate_json(value)
     except pydantic.ValidationError as error:
-        where = [
-            ".".join(map(str, e["loc"])) or "(root)" for e in error.errors(include_input=False)
-        ]
-        print(f"KP_HANDOFF_DECLARATIONS is not valid at {', '.join(where)}", file=sys.stderr)
+        _not_valid("KP_HANDOFF_DECLARATIONS", _where(error))
         return None
+
+
+def _where(error: pydantic.ValidationError) -> list[str]:
+    """Each error's location, a credential digest when it is a key, and its reason. The messages
+    of these settings' models quote no input value (#517); a key, such as a misspelt field, is
+    part of the location."""
+    return [
+        f"{'.'.join(map(str, e['loc'])) or '(root)'} ({e['msg']})"
+        for e in error.errors(include_input=False)
+    ]
+
+
+def _not_valid(setting: str, where: list[str]) -> None:
+    print(f"{setting} is not valid at {', '.join(where)}", file=sys.stderr)
 
 
 def _storage_set() -> bool:
@@ -391,6 +484,7 @@ async def observe(pool: AsyncConnectionPool[Any]) -> None:
         try:
             async with pool.connection() as conn:
                 await adoption.observe(conn)
+                await dispatcher.observe(conn)
                 await gauges.observe(conn)
         except Exception as error:  # the gauges keep their last values; the api keeps serving
             log.warning("job metrics not measured: %s", type(error).__name__)
@@ -451,6 +545,8 @@ async def run_expiry(dsn: str) -> int:
     async with await psycopg.AsyncConnection.connect(dsn, autocommit=True) as conn:
         expired = await batches.expire(conn)
         cleaned, left = await uploads.clean(conn, S3ObjectStore.from_env())
+        counts = {"expired": float(expired), "cleaned": float(cleaned), "left": float(left)}
+        await gauges.record(conn, "expire", {"kp_admission_expired_batches": counts})
     print(json.dumps({"expired": expired, "cleaned": cleaned, "left": left}))
     return 1 if left else 0
 

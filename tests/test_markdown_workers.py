@@ -10,6 +10,9 @@ import time
 from pathlib import Path
 
 import pytest
+from botocore.exceptions import ClientError
+
+from kp_canonicalization.ports.object_store import S3ObjectStore
 
 REPO = Path(__file__).parents[1]
 MARKDOWN_PROFILE = REPO / "tests/profiles/markdown-dev.yaml"
@@ -26,9 +29,11 @@ from kp_canonicalization import cli, families  # what the worker command imports
 from kp_canonicalization.ports.object_store import DictObjectStore
 from kp_canonicalization.ports.status_reporter import RecordingStatusReporter
 from kp_canonicalization.profile import family_code, load_profile
+from kp_canonicalization.settings import load_settings
 from kp_canonicalization.stages import Ports, Runtime
 profile = load_profile(Path(sys.argv[1]))
-runtime = Runtime(profile=profile, build_id="dev", custody_bucket="kp-dev")
+settings = load_settings(profile.family)
+runtime = Runtime(profile=profile, build_id="dev", custody_bucket="kp-dev", settings=settings)
 ports = Ports(DictObjectStore(), RecordingStatusReporter())
 asyncio.run(family_code(profile.family).worker_options(sys.argv[2], ports, runtime))
 if sys.argv[2] == "inference":
@@ -89,6 +94,11 @@ def test_the_worker_command_starts_each_markdown_queue(client, tmp_path, queue):
     """Covers cli.run_worker's vlm and summary clients (enrich_vlm.model on a markdown profile)."""
     if not os.environ.get("KP_S3_ENDPOINT"):
         pytest.skip("KP_S3_ENDPOINT not set; start tests/s3/compose.yaml")
+    store = S3ObjectStore.from_env()  # the worker writes to the bucket; a fresh stand-in has none
+    try:
+        store.client.head_bucket(Bucket=store.bucket)
+    except ClientError:
+        store.client.create_bucket(Bucket=store.bucket)
     dump, log = tmp_path / "modules.json", tmp_path / "worker.log"
     env = {
         **os.environ,

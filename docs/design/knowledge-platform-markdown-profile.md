@@ -22,9 +22,9 @@ durability, per-item registration, the reuse key, the Processing Result and the 
 | ID | Decision |
 |---|---|
 | A1 | Supported use: operational documents written by hand (SOP, runbook, README) in CommonMark with tables and relative-path images, the Canonical contract's M1 case. No named Source yet; no tool-specific dialect. |
-| A2 | The parser reads CommonMark, tables and the extent of front matter. Other syntax (task lists, strikethrough, footnotes, math, admonitions) is not interpreted and is delivered as written; profile limitation `EXTENDED_SYNTAX_NOT_INTERPRETED`. |
+| A2 | The parser reads CommonMark, tables and the extent of front matter. Other syntax (task lists, strikethrough, footnotes, math, admonitions) is not interpreted and is delivered as written; method-level limitation `EXTENDED_SYNTAX_NOT_INTERPRETED`, listed in the content specification §3.5 and carried by no content (#516). |
 | A3 | Front matter is not delivered: an `omitted` range with reason `FRONT_MATTER`. A title that exists only there gives no `title` block. |
-| A4 | A raw HTML block other than a comment is delivered as written in a `text` block and not interpreted; profile limitation `HTML_NOT_INTERPRETED`. |
+| A4 | A raw HTML block other than a comment is delivered as written in a `text` block and not interpreted; method-level limitation `HTML_NOT_INTERPRETED`, listed the same way. |
 | A5 | An HTML `<img>` is no picture block; document limitation `HTML_IMAGE_NOT_CAPTURED` names its lines. Revisited when the corpus shows how common it is. |
 | A6 | This ticket's changes to `canonical-mapping` are made in place before `paper-pdf@1` is released: #342, a blocker of the 20-paper rerun (#137). |
 | B1 | A remote image is never fetched: `image` `null`, `source_target` kept, document limitation `REMOTE_IMAGE_NOT_CAPTURED`. |
@@ -223,8 +223,8 @@ What the check added:
 
 | Scope | Code | Meaning |
 |---|---|---|
-| profile | `EXTENDED_SYNTAX_NOT_INTERPRETED` | A2 |
-| profile | `HTML_NOT_INTERPRETED` | A4 |
+| method-level, not in the content (#516) | `EXTENDED_SYNTAX_NOT_INTERPRETED` | A2 |
+| method-level, not in the content (#516) | `HTML_NOT_INTERPRETED` | A4 |
 | document | `HTML_IMAGE_NOT_CAPTURED` | A5; `detail` names the lines |
 | document | `REMOTE_IMAGE_NOT_CAPTURED` | B1; `detail` names the lines |
 | document | `IMAGE_FORMAT_NOT_SUPPORTED` | B4; `detail` names the lines |
@@ -232,6 +232,8 @@ What the check added:
 ## 8. Limits and source failures
 
 All reject the request with an error block whose `metadata.cause` is `source`, not retryable.
+The size and image limits are the markdown family's settings (#516: defaults in the image, which a
+deployment may override; `profiles/README.md` § Settings), so the table gives the defaults.
 The `main` size is the user's ruling; the image values are starting values (C2), and so is the
 nesting depth (set by the main line on 2026-12-07, #440, for the user to change; a constant of
 `markdown-parse`, so a change is a new method version).

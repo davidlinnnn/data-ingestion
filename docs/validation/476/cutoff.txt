@@ -1,0 +1,2 @@
+workflow saw TimeoutError
+[('cancelled', 7.0, 'ActivityCancellationDetails(not_found=True, cancel_requested=False, paused=False, reset=False, timed_out=True, worker_shutdown=False)')]

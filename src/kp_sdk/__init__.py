@@ -1,6 +1,6 @@
 """The minimal Python SDK for Sources (#194): `Client.submit` declares a batch, uploads the files
-the declaration asks for and finalizes it, as the document submission guide §5 describes the
-three calls (admission spec §5.1–§5.3).
+the declaration asks for and finalizes it, as the Source API document (docs/api/source-api.md
+§5) describes the three calls (admission spec §5.1–§5.3).
 
 Everyone who can read a document can see its Source Metadata (`metadata`), so it holds nothing
 that the document's readers may not see.
@@ -21,7 +21,7 @@ from typing import Any
 
 import httpx
 
-log = logging.getLogger(__name__)
+log: logging.Logger = logging.getLogger(__name__)
 
 _READ = 2**20
 
@@ -40,9 +40,12 @@ class PlatformError(Exception):
         metadata: dict[str, str] | None = None,
     ) -> None:
         super().__init__(f"{status} {reason}: {message} (trace_id {trace_id})")
-        self.status, self.reason, self.message, self.trace_id = status, reason, message, trace_id
+        self.status: int = status
+        self.reason: str = reason
+        self.message: str = message
+        self.trace_id: str | None = trace_id
         self.items = items
-        self.metadata = metadata or {}  # the ErrorInfo's
+        self.metadata: dict[str, str] = metadata or {}  # the ErrorInfo's
 
 
 class Client:
@@ -58,7 +61,7 @@ class Client:
         transport: httpx.BaseTransport | None = None,
         sleep: Callable[[float], None] = time.sleep,
     ) -> None:
-        self.http = httpx.Client(
+        self.http: httpx.Client = httpx.Client(
             base_url=base_url,
             headers={"authorization": f"Bearer {credential}"},
             timeout=timeout,

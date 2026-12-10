@@ -14,8 +14,11 @@ abandoned. A store that already holds the revision still asks first, then report
 the token's generation and `seq`.
 
 Obligations that stay with the owner: a Document offered again costs one read of the owner's
-store (A2), unless the offer is a REDO; an acknowledged removal means every copy the team holds
-is cleared (C0); the wait configured for the projection covers the owner's batching (D3); a
+store (A2), unless the offer is a REDO; an acknowledged removal means nothing the projection
+serves finds the Document under that Resource, a copy kept for going back included, and data
+kept marked is deleted for good within 30 days and used again only after a new offer is
+confirmed (admission spec §7.4 The owner's obligations; C0 as amended on 2026-12-08); the wait
+configured for the projection covers the owner's batching (D3); a
 late publish never puts a removed Document back on a page (F2). A team declares a Redo or a
 Reset with an integer it raises each time (F7a).
 
@@ -29,19 +32,19 @@ import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from enum import StrEnum
-from typing import TYPE_CHECKING, Protocol
+from typing import TYPE_CHECKING, Any, NoReturn, Protocol
 
 if TYPE_CHECKING:
     from kp_sdk.projection import Served
 
-log = logging.getLogger(__name__)
+log: logging.Logger = logging.getLogger(__name__)
 
 
 class Kind(StrEnum):
     """Why a Document is offered. `take` offers removals first, then day-to-day updates, then
     bulk work (#325 C5)."""
 
-    REMOVAL = "removal"  # clear it from every copy the team holds (C0, E5)
+    REMOVAL = "removal"  # make it unfindable under its Resource, every copy (C0 as amended, E5)
     UPDATE = "update"  # a new revision, or the Document is new to this projection
     REDO = "redo"  # a declared redo, bulk work: do it even if the store holds this revision (C6)
     BULK = "bulk"  # a new projection's first fill (E4), a write after a Reset, a platform refresh
@@ -73,7 +76,7 @@ class Confirmation:
         second. It is a reading of this process's clock, not for passing between activities."""
         return max(0.0, self._ends - self._clock())
 
-    def __reduce__(self):
+    def __reduce__(self) -> NoReturn:
         raise TypeError(
             "A Confirmation stays in the activity that confirmed: its time is this process's"
             " clock. Pass the Work and confirm again where the write happens."
@@ -91,6 +94,20 @@ class Work:
     kind: Kind
     canonical_revision_id: str | None
     _handle: str = field(default="", repr=False, compare=False)  # opaque; the wire's (#406)
+
+
+@dataclass(frozen=True)
+class DocumentFields:
+    """A Document's `title`, `source_url` and Source Metadata as the Source last set them, each
+    None where it set none (admission spec §6.5). Show them only to a reader who may read the
+    Document's content, remove them with it on a removal under the same conditions (admission
+    spec §7.4 The owner's obligations; C0 as amended on 2026-12-08), and keep them out of a
+    workflow's history, logs, metrics and traces: read them in the activity that writes. Their
+    values stay out of the repr."""
+
+    title: str | None = field(repr=False)
+    source_url: str | None = field(repr=False)
+    metadata: dict[str, Any] | None = field(repr=False)  # any JSON value under a key
 
 
 @dataclass(frozen=True)
@@ -118,16 +135,23 @@ class Summary:
     """The projection's handoff as the platform holds it (§7.4 Declarations): the records owed
     by kind (`removal`, `update`, `redo`, `bulk`); `raising`, Documents a recorded Knowledge
     Profile change or Redo has not reached yet; `reset_pending`, records not acknowledged since
-    the last Reset; `redo_count`, what a Redo declared now would affect; the integer last applied
-    of each declaration (`reset`, `redo`); and the projection's `registration` (`wait_s`,
-    `removal_wait_s`, `write_window_s`)."""
+    the last Reset; `redo_pending`, records the last Redo reached and not acknowledged since,
+    whatever kind they are offered as: a team that changes over to a copy a Redo fills waits for
+    `raising`, `redo_pending` and `reset_pending` to be 0; `redo_count`, what a Redo declared
+    now would affect; the integer last applied of each declaration (`reset`, `redo`); the
+    projection's `registration` (`wait_s`, `removal_wait_s`, `write_window_s` and, from #479,
+    `max_failed_reports`); and `stopped`, records the platform offers no more after
+    `max_failed_reports` deliveries of one write ended without success, by a `failed` report or
+    by silence (#507), until a new revision, a Redo or a Reset (0 from an api older than #479)."""
 
     owed: dict[str, int]
     raising: int
     reset_pending: int
+    redo_pending: int
     redo_count: int
     declarations: dict[str, int]
     registration: dict[str, int]
+    stopped: int = 0
 
 
 @dataclass(frozen=True)
@@ -144,9 +168,12 @@ class Handoff(Protocol):
     Document is with one of them at a time (E3). A Document not reported within the projection's
     configured wait, one for removals and one for writes, is offered again (B4, B5, F6)."""
 
-    async def take(self, limit: int = 1) -> list[Work]:
-        """Up to `limit` Documents now owed, removals first; empty when none is. A take whose
-        answer is lost leaves its offers waiting out the wait; the owner does not see them."""
+    async def take(self, limit: int = 1, *, removals_only: bool = False) -> list[Work]:
+        """Up to `limit` Documents now owed, removals first; empty when none is. With
+        `removals_only`, only removals (REMOVAL), in the same order; it is a take as any other
+        for the platform's alert of no take. An api older than this parameter refuses it:
+        PlatformError 400 `INVALID_ARGUMENT`. A take whose answer is lost leaves its offers
+        waiting out the wait; the owner does not see them."""
         ...
 
     async def content(self, uid: str, canonical_revision_id: str) -> "Served":
@@ -155,6 +182,13 @@ class Handoff(Protocol):
 
     async def artifact(self, uid: str, canonical_revision_id: str, reference: str) -> "Served":
         """An artifact the revision's content lists, as `ProjectionClient.artifact`."""
+        ...
+
+    async def document_fields(self, uid: str) -> DocumentFields:
+        """The Document's `title`, `source_url` and Source Metadata as they are now, not as of
+        a revision. A change of only these is offered to no projection: the next read sees it.
+        A deleted Document raises PlatformError `DOCUMENT_DELETED` (410), an unknown one
+        `DOCUMENT_NOT_FOUND` (404)."""
         ...
 
     async def confirm(self, works: Sequence[Work]) -> list[Confirmation]:
@@ -167,7 +201,8 @@ class Handoff(Protocol):
 
     async def done(self, works: Sequence[Work]) -> list[Refused]:
         """Each written after `confirm` answered `write` for it (what is published reflects it,
-        D1′), or each removal cleared from every copy (C0). This is the acknowledgement (B4).
+        D1′), or each removal made unfindable under its Resource, a copy kept for going back
+        included (C0 as amended). This is the acknowledgement (B4).
         Returns the refused ones, also logged at WARNING; an empty list sends nothing."""
         ...
 
@@ -186,7 +221,9 @@ class Handoff(Protocol):
         self, works: Sequence[Work], stage: str | None = None, progress: Progress | None = None
     ) -> None:
         """Each is still in progress: not offered again for another wait (B5). The Source
-        sees `stage` and `progress`."""
+        sees `stage` and `progress`. While a later revision of the Document waits behind the
+        offer (a kept offer, §7.4 Kept offers), the offer lasts no later than its keep end,
+        the first keep plus the registered wait, and neither is shown."""
         ...
 
     async def declare_reset(self, number: int) -> Declared:
@@ -206,7 +243,10 @@ class Handoff(Protocol):
         ...
 
     async def get_summary(self) -> Summary:
-        """The projection's handoff as the platform holds it; changes nothing."""
+        """The projection's handoff as the platform holds it; changes nothing. Raises
+        RuntimeError when the api's summary has no `redo_pending` (an api older than this SDK):
+        a deployment error to fix, not an answer of the platform to retry, and never a 0 a
+        changeover could go ahead on."""
         ...
 
 

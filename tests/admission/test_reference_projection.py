@@ -190,7 +190,7 @@ async def view(platform: Platform, document_id: str = "A") -> dict[str, Any]:
     async with httpx.AsyncClient(
         transport=platform.asgi, base_url="http://api", headers={"authorization": "Bearer s1"}
     ) as source:
-        return (await source.get(f"/v1/documents/{document_id}")).json()
+        return (await source.get(f"/v1/documents/{document_id}/status")).json()
 
 
 async def readiness(platform: Platform, document_id: str = "A") -> str:
@@ -295,7 +295,7 @@ async def test_an_accepted_document_is_written_acknowledged_and_ready(
 
     await settle(reader)
 
-    assert (before, await readiness(platform)) == ("not_ready", "ready")
+    assert (before, await readiness(platform)) == ("canonical_ready", "ready")
     assert await entries(store) == [(uid, "s1/hr-all", crv, "# Travel\n\nRules for trips.")]
     assert (await record(conn, uid))[1] == "done"
 
@@ -415,7 +415,7 @@ async def test_a_write_whose_time_ran_out_writes_nothing_and_is_not_acknowledged
     assert await entries(store) == []
     assert platform.reports("done") == []
     assert await record(conn, uid) == (None, "failed", "WRITE_WINDOW_PASSED")
-    assert await readiness(platform) == "not_ready"
+    assert await readiness(platform) == "canonical_ready"
     counted = sample("kp_projection_failures_total", step="write", reason="WRITE_WINDOW_PASSED")
     assert counted - failed == 1
 
@@ -465,12 +465,12 @@ async def test_a_write_that_cannot_land_in_its_window_is_rolled_back(conn, platf
 
 
 @pytest.mark.parametrize(
-    ("status", "reason"), [(503, "CONTENT_MISSING"), (410, "REVISION_NOT_CURRENT")]
+    ("status", "reason"), [(503, "CONTENT_MISSING"), (410, "DOCUMENT_DELETED")]
 )
-async def test_a_content_read_that_fails_is_reported_failed(
+async def test_a_content_read_that_fails_is_reported_failed_with_its_own_reason(
     conn, platform, store, reader, status, reason
 ):
-    """G2. The reason a failed read reports is open (P3): only the outcome is asserted."""
+    """G2, §7.4 Reports (#433): `failed` with the read's own reason."""
     uid, _, crv = await published(conn, platform)
     error = {"code": status, "status": "X", "message": "m", "details": [{"reason": reason}]}
 
@@ -483,7 +483,7 @@ async def test_a_content_read_that_fails_is_reported_failed(
     await settle(reader)
 
     assert await entries(store) == []
-    assert [(ack, end) for ack, end, _ in [await record(conn, uid)]] == [(None, "failed")]
+    assert await record(conn, uid) == (None, "failed", reason)
     assert [r for r in platform.sent if r.url.path == "/handoff/v1/confirmations"] == []
 
 
@@ -507,9 +507,11 @@ async def test_a_done_whose_call_fails_is_not_reported_failed(conn, platform, st
     assert (await record(conn, uid))[0] is None
 
 
-async def test_an_offer_superseded_before_confirm_writes_nothing_and_the_new_one_is_written(
+async def test_an_offer_kept_by_a_later_revision_is_written_and_the_later_one_follows(
     conn, platform, store, reader
 ):
+    """§7.4 Kept offers (#520): a later revision accepted before the confirm no longer discards
+    the round in hand."""
     uid, _, crv = await published(conn, platform)
     moved = asyncio.Event()
 
@@ -524,7 +526,7 @@ async def test_an_offer_superseded_before_confirm_writes_nothing_and_the_new_one
     await settle(reader)
 
     assert await entries(store) == [(uid, "s1/hr-all", "crv_a2", "# A2")]
-    assert len(platform.reports("done")) == 1
+    assert len(platform.reports("done")) == 2  # the kept offer's write, then the later one's
     assert await readiness(platform) == "ready"
 
 
@@ -662,6 +664,31 @@ async def test_a_reset_lower_than_the_one_applied_exits_1(
 
     assert code == 1
     assert "reset not declared: reset=1 reason=DECLARATION_STALE" in caplog.text
+
+
+async def test_the_puller_adds_the_fields_columns_to_a_store_made_before_them(
+    conn, platform, store, reader, monkeypatch
+):
+    """#443: the puller applies the schema at its start, the query role never does; a store made
+    before the columns gets them, empty, before any pull."""
+    async with store.connection() as own:
+        await own.execute(  # the store as #414 made it
+            "ALTER TABLE entry DROP COLUMN title, DROP COLUMN source_url, DROP COLUMN metadata"
+        )
+    await reader.start(2)
+    monkeypatch.setattr(cli, "HandoffClient", lambda url, credential, name: HandoffClient(
+        url, credential, name, transport=platform))  # fmt: skip
+
+    async with asyncio.timeout(10):  # the lower reset stops it after the schema, before a pull
+        code = await cli.run("http://api", CREDENTIAL, store.conninfo, "retrieval", 1, 0, reset=1)
+    async with store.connection() as own:
+        rows = await own.execute(
+            "SELECT column_name FROM information_schema.columns WHERE table_name = 'entry'"
+            " AND column_name IN ('title', 'source_url', 'metadata') ORDER BY 1"
+        )
+        added = [name for (name,) in await rows.fetchall()]
+
+    assert (code, added) == (1, ["metadata", "source_url", "title"])
 
 
 @pytest.mark.parametrize("table", ["build", "reader"])

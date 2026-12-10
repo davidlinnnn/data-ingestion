@@ -1,7 +1,12 @@
-"""The migration that removes the projection protocol the handoff replaced (#415): from a database
-built by the schema before it, filled, the migration run twice leaves the catalog of a database
-built by today's schema, keeps the rows of what stays, and the Knowledge Profile then gives new
-marks to the walk."""
+"""The migrations, in order: 0001 removes the projection protocol the handoff replaced (#415), 0002
+adds the handoff record's redo marker (#433), 0003 adds what the request a Source sees reads
+(#332), 0004 adds the index the Document's record and status and the list read by (#333), 0005
+the record's offered revision (#469), 0006 its failed reports and stop (#479), 0007 its
+stopping delivery (#507). From a
+database built by the schema before #415, filled, each migration run twice leaves
+the catalog of a database built by today's schema, keeps the rows of what stays, and the
+Knowledge Profile then gives new marks to the walk. And 0003 on a database the image before it
+filled."""
 
 import uuid
 from datetime import UTC, datetime
@@ -18,11 +23,21 @@ import kp_admission
 from kp_admission import SCHEMA, handoff_declare, knowledge_profile
 from kp_admission.requests import record_outcome
 from tests.admission.support import candidate, request, revision
+from tests.admission.test_handoff import TAKEN, accept, document, report, take
 
 pytestmark = pytest.mark.docker
 
 BEFORE = Path(__file__).parent / "fixtures/schema-pre-415.sql"
-MIGRATION = Path(kp_admission.__file__).parent / "migrations/0001-remove-protocol-as-built.sql"
+MIGRATIONS = sorted((Path(kp_admission.__file__).parent / "migrations").glob("*.sql"))
+REDO_SEQ = Path(kp_admission.__file__).parent / "migrations/0002-handoff-redo-seq.sql"
+REQUEST_ROWS = Path(kp_admission.__file__).parent / "migrations/0003-request-a-source-sees.sql"
+OFFERED = Path(kp_admission.__file__).parent / "migrations/0005-handoff-offered-revision.sql"
+FAILED = Path(kp_admission.__file__).parent / "migrations/0006-handoff-failed-reports.sql"
+STOPPING = Path(kp_admission.__file__).parent / "migrations/0007-handoff-stopping-offer.sql"
+# Applied before today's code writes a record, as the upgrade does (spec §13): that code writes
+# their columns.
+KEPT_OFFER = Path(kp_admission.__file__).parent / "migrations/0008-handoff-kept-offer.sql"
+BEFORE_CODE = [REDO_SEQ, REQUEST_ROWS, OFFERED, FAILED, STOPPING, KEPT_OFFER]
 DROPPED = [
     "build", "serving_fact", "repair_page", "writes_lost", "projection_attempt", "change_feed",
     "change_feed_horizon", "consumer_cursor",
@@ -51,19 +66,22 @@ CATALOG = {
 KEPT = {
     "source": "SELECT tenant_id, source_id, projections, profile_seq FROM source",
     "document": "SELECT * FROM document",
-    "handoff_record": "SELECT * FROM handoff_record",
+    "handoff_record": "SELECT to_jsonb(r) FROM handoff_record r",
     "handoff_profile_walk": "SELECT * FROM handoff_profile_walk",
 }
 
 
-async def built(postgres: str, schema: str) -> str:
-    """A new database of the server, built by `schema` (a template copies no database setting)."""
+async def built(postgres: str, schema: str, migrations: list[Path] | None = None) -> str:
+    """A new database of the server, built by `schema`, then `migrations` (a template copies no
+    database setting)."""
     name = f"test_{uuid.uuid4().hex[:12]}"
     async with await psycopg.AsyncConnection.connect(postgres, autocommit=True) as conn:
         await conn.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(name)))
     url = make_conninfo(postgres, dbname=name)
     async with await psycopg.AsyncConnection.connect(url, autocommit=True) as conn:
         await conn.execute(schema)  # type: ignore[arg-type]
+        for migration in migrations or []:
+            await conn.execute(migration.read_text())  # type: ignore[arg-type]
     return url
 
 
@@ -135,12 +153,14 @@ async def counts(conn, tables: list[str]) -> dict[str, int]:
     return found
 
 
-async def test_the_migration_twice_leaves_todays_schema_and_the_kept_rows(postgres):
+async def test_the_migrations_each_twice_leave_todays_schema_and_the_kept_rows(postgres):
     old_url, new_url = await built(postgres, BEFORE.read_text()), await built(postgres, SCHEMA)
     async with (
         await psycopg.AsyncConnection.connect(old_url, autocommit=True) as old,
         await psycopg.AsyncConnection.connect(new_url, autocommit=True) as new,
     ):
+        for migration in BEFORE_CODE:
+            await old.execute(migration.read_text())  # type: ignore[arg-type]
         uid = await fill(old)
         partitions = await old.execute(
             "SELECT count(*) FROM change_feed WHERE tableoid <> 'change_feed'::regclass"
@@ -149,8 +169,9 @@ async def test_the_migration_twice_leaves_todays_schema_and_the_kept_rows(postgr
         filled, rows = await counts(old, DROPPED), await kept(old)
         assert rows["handoff_record"] and rows["handoff_profile_walk"]
 
-        for _ in range(2):
-            await old.execute(MIGRATION.read_text())  # type: ignore[arg-type]
+        for migration in MIGRATIONS:
+            for _ in range(2):
+                await old.execute(migration.read_text())  # type: ignore[arg-type]
 
         migrated, fresh = await catalog(old), await catalog(new)
         after = await kept(old)
@@ -166,11 +187,14 @@ async def test_the_migration_twice_leaves_todays_schema_and_the_kept_rows(postgr
     assert uid in {r[0] for r in after["document"]}
 
 
-async def test_after_the_migration_a_profile_change_gives_a_new_mark_and_walks_again(postgres):
+async def test_after_the_migrations_a_profile_change_gives_a_new_mark_and_walks_again(postgres):
     url = await built(postgres, BEFORE.read_text())
     async with await psycopg.AsyncConnection.connect(url, autocommit=True) as conn:
+        for migration in BEFORE_CODE:
+            await conn.execute(migration.read_text())  # type: ignore[arg-type]
         await fill(conn)
-        await conn.execute(MIGRATION.read_text())  # type: ignore[arg-type]
+        for migration in MIGRATIONS:
+            await conn.execute(migration.read_text())  # type: ignore[arg-type]
 
         unchanged = await knowledge_profile.set_profile(
             conn, tenant_id="t1", source_id="s1", projections=["retrieval"]
@@ -187,3 +211,46 @@ async def test_after_the_migration_a_profile_change_gives_a_new_mark_and_walks_a
     assert unchanged == OLD_MARK
     assert changed != OLD_MARK
     assert walks == [("retrieval", changed, True), ("wiki", changed, True)]
+
+
+async def test_0003_twice_leaves_todays_schema_and_gives_a_skip_its_own_error(postgres):
+    """#332: on a database the image before it filled, where a skip's error is in last_error,
+    0003 run twice leaves today's catalog and copies that error to acknowledged_error; a failure's
+    error stays where it is."""
+    url, fresh_url = await built(postgres, SCHEMA), await built(postgres, SCHEMA)
+    async with (
+        await psycopg.AsyncConnection.connect(url, autocommit=True) as conn,
+        await psycopg.AsyncConnection.connect(fresh_url, autocommit=True) as fresh,
+    ):
+        skipped, srv = await document(conn)
+        await accept(conn, skipped, srv)
+        failed, srv = await document(conn)
+        await accept(conn, failed, srv)
+        at = now()
+        for offer in await take(conn, at):
+            outcome = "skipped" if offer.document_uid == skipped else "failed"
+            assert await report(conn, at, offer.token, outcome) == TAKEN
+        await conn.execute(  # as the image before #332 left them
+            "UPDATE handoff_record SET last_error = coalesce(acknowledged_error, last_error);"
+            " ALTER TABLE handoff_record DROP COLUMN last_end_at, DROP COLUMN acknowledged_at,"
+            " DROP COLUMN acknowledged_error;"
+            " DROP INDEX request_unsettled, request_by_revision, canonical_revision_by_request;"
+            " ALTER TABLE request DROP COLUMN final_state, DROP COLUMN final_at,"
+            " DROP COLUMN projections;"
+            " ALTER TABLE handoff_projection DROP COLUMN ended_generations"
+        )
+
+        for _ in range(2):
+            await conn.execute(REQUEST_ROWS.read_text())  # type: ignore[arg-type]
+
+        migrated, today = await catalog(conn), await catalog(fresh)
+        cursor = await conn.execute(
+            "SELECT document_uid, acknowledged_error->>'reason', last_error->>'reason'"
+            " FROM handoff_record ORDER BY document_uid = %s",
+            (skipped,),
+        )
+        records = await cursor.fetchall()
+
+    for part in CATALOG:
+        assert migrated[part] == today[part], part
+    assert records == [(failed, None, "TOO_LONG"), (skipped, "TOO_LONG", "TOO_LONG")]

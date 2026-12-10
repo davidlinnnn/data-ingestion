@@ -11,7 +11,7 @@ from psycopg import AsyncConnection
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, Field, StrictInt
 
-from kp_admission import adoption, handoff
+from kp_admission import adoption, handoff, shown
 
 _INSERT = """
 INSERT INTO request (request_id, tenant_id, kind, document_uid, source_revision_id, state,
@@ -102,15 +102,37 @@ VALUES (%(crv)s, %(tenant_id)s, %(uid)s, %(srv)s, %(request_id)s, %(adopted_vers
         %(adoption_sequence)s, %(ref)s, %(sha256)s, %(size)s)
 """
 
+# The first current Canonical Revision makes the Document canonical_ready (§7.1, §7.4): its only
+# possible readiness then, since nothing can serve a Document before it has one.
 _CURRENT = """
 UPDATE document SET current_source_revision_id = %(srv)s, current_canonical_revision_id = %(crv)s,
                     current_source_revision_sequence = %(sequence)s,
                     current_adoption_sequence = %(adoption_sequence)s,
-                    current_adopted_version = %(adopted_version)s
+                    current_adopted_version = %(adopted_version)s,
+                    readiness = CASE WHEN current_canonical_revision_id IS NULL
+                                     THEN 'canonical_ready' ELSE readiness END,
+                    readiness_since = CASE WHEN current_canonical_revision_id IS NULL
+                                           THEN now() ELSE readiness_since END
 WHERE document_uid = %(uid)s
 """
 
-ERROR_DOMAIN = "admission.knowledge-platform"
+_SOURCE = """
+SELECT 1 FROM source s JOIN document d USING (tenant_id, source_id)
+WHERE d.document_uid = %s FOR KEY SHARE OF s
+"""
+
+# The projections the Source's Knowledge Profile requires at canonical success: a request's rows
+# (§5.5). [] when it requires none.
+_REQUIRED = """
+UPDATE request SET projections = coalesce((
+    SELECT jsonb_agg(jsonb_build_object('projection', u.p) ORDER BY u.n)
+    FROM document d JOIN source s USING (tenant_id, source_id),
+         unnest(s.projections) WITH ORDINALITY AS u(p, n)
+    WHERE d.document_uid = %(uid)s), '[]')
+WHERE request_id = %(request_id)s AND final_state IS NULL
+"""
+
+ERROR_DOMAIN = shown.ERROR_DOMAIN
 
 # A request of a version withdrawn before it ended (#57 B6): no run of it is accepted, so it ends
 # and the scan reruns its revision under the adopted version at once.
@@ -163,10 +185,12 @@ async def record_outcome(
     A success with `candidate` is Canonical Acceptance (§3), unless the Document is deleted, the
     candidate's ref is not the revision's own key, or the request's version is withdrawn for its
     media type: the Canonical Revision is recorded, its
-    Source Revision becomes accepted, and it becomes the Document's current one, with a
+    Source Revision becomes accepted, and it becomes the Document's current one (the first one
+    records the readiness canonical_ready and its since), with a
     current_revision_changed event and its handoff records raised (§7.4; `bulk` for a platform
     refresh), when it is of a newer Source Revision or, of the same one, under a higher adoption
-    sequence."""
+    sequence. A success also records the projections the Source requires, and settles the
+    Document's requests whose rows are all final (§5.5): at once when it requires none."""
     async with conn.transaction():
         await lock_document(conn, request_id)
         ended = await (
@@ -182,6 +206,13 @@ async def record_outcome(
             await _accept(
                 conn, request_id, initiator, srv, uid, adopted_version, adoption_sequence, candidate
             )
+            # The Source's KEY SHARE, held to commit: a profile change waits for this end, then
+            # sees the request waiting and narrows it (knowledge_profile's lock rule). Taken
+            # here, not with the Document's lock: holding a waiting request (a late report's),
+            # it would wait for a profile change that waits for that request.
+            await conn.execute(_SOURCE, (uid,))
+            await conn.execute(_REQUIRED, {"uid": uid, "request_id": request_id})
+            await shown.settle(conn, uid, datetime.now(UTC), "canonical_end")
     return True
 
 
@@ -246,9 +277,13 @@ async def _accept(
         return  # an older or equal candidate: recorded, the current one stays
     await conn.execute(_CURRENT, params)
     # Replacing a withdrawn version's revision is an `update`, not a refresh (spec §7.4, `kind`).
-    rollback = current_version in withdrawn
+    rollback = await adoption.is_withdrawn(conn, current_version)  # its own media type's (#520)
     background = initiator == "platform" and not rollback
-    await handoff.raise_document(conn, uid, datetime.now(UTC), "bulk" if background else "update")
+    # A later Source Revision keeps an offer; replacing a withdrawn version's, only a kept one.
+    later = current_sequence is not None and sequence > current_sequence
+    keep = ("kept_offers" if rollback else "offers") if later else None
+    kind = "bulk" if background else "update"
+    await handoff.raise_document(conn, uid, datetime.now(UTC), kind, keep=keep)
 
 
 def is_withdrawn(error: dict[str, Any] | None) -> bool:

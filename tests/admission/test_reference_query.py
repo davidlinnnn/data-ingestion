@@ -13,7 +13,7 @@ import pytest
 from prometheus_client import REGISTRY, generate_latest
 from psycopg_pool import AsyncConnectionPool
 
-from kp_reference_projection import cli, query
+from kp_reference_projection import cli, projection, query
 from kp_reference_projection.projection import Projection
 from kp_sdk.projection import ProjectionClient
 from tests.admission.support import digest, document, revised
@@ -235,6 +235,9 @@ async def test_a_result_names_its_served_revision_and_latest_only_leaves_out_a_s
         "stale": True,
         "snippet": "Rules for **trips**",
         "tables": [],
+        "title": "Travel",
+        "source_url": None,
+        "metadata": {"km": "HR"},
     }
     assert latest_only == []
     assert (fresh["source_revision_id"], fresh["canonical_revision_id"], fresh["stale"]) == (
@@ -245,9 +248,143 @@ async def test_a_result_names_its_served_revision_and_latest_only_leaves_out_a_s
     assert datetime.fromisoformat(fresh["source_revision_created_at"]) == times["srv_2"]
 
 
+NESTED = {"km": {"folder": "HR", "tags": ["travel", 2]}, "n": 2**63 - 1}  # any JSON value (#455)
+
+
+async def test_only_a_reader_who_may_read_the_document_gets_its_title_source_url_and_metadata(
+    conn, platform, reader, client, authorizer
+):
+    uid, _, _ = await published(conn, platform, "A", ["Rules for trips."])
+    await conn.execute(
+        "UPDATE document SET source_url = 'https://km/a', metadata = %s WHERE document_uid = %s",
+        (json.dumps(NESTED), uid),
+    )
+    await settle(reader)
+    [hit] = (await search(client, "trips")).json()["results"]
+    allowed, authorizer.resource_ids = authorizer.resource_ids, ("s1/legal",)
+    other = (await search(client, "trips")).json()["results"]
+    authorizer.resource_ids = allowed
+    await delete(conn)
+    await settle(reader)
+
+    assert (hit["title"], hit["source_url"], hit["metadata"]) == ("Travel", "https://km/a", NESTED)
+    assert other == [] and await found(client, "trips") == []
+    async with reader.store.connection() as store:
+        assert await (await store.execute("SELECT count(*) FROM entry")).fetchone() == (0,)
+
+
+def fields_reads(platform: Platform, uid: str) -> int:
+    return sum(1 for r in platform.sent if r.url.path == f"/read/v1/documents/{uid}")
+
+
+async def held_after_a_reset(conn, platform, reader, change: str, first: str = "") -> str:
+    """A, its row set by `first` before its write, `change` applied to its row alone (§6.5, no
+    offer), then a Reset: the `bulk` offer of the revision the store holds."""
+    uid, _, _ = await published(conn, platform, "A", ["Rules for trips."])
+    for update in (first, "settle", change, "reset"):
+        if update == "settle":
+            await settle(reader)
+        elif update == "reset":
+            await reader.start(1)
+        elif update:
+            await conn.execute(f"UPDATE document SET {update} WHERE document_uid = %s", (uid,))
+    await settle(reader)
+    return uid
+
+
+async def entry_version(store) -> str | None:
+    """The entry row's xmin, which any write of the row changes; None before the row."""
+    async with store.connection() as own:
+        row = await (await own.execute("SELECT xmin::text FROM entry")).fetchone()
+    return row and row[0]
+
+
+async def test_a_held_revision_with_the_same_fields_is_acknowledged_with_no_write(
+    conn, platform, reader, client
+):
+    at_confirm: list[str | None] = []
+
+    async def look(request: httpx.Request) -> None:  # after the offered revision is marked
+        if request.url.path == "/handoff/v1/confirmations":
+            at_confirm.append(await entry_version(reader.store))
+
+    platform.hooks.append(look)
+    uid = await held_after_a_reset(conn, platform, reader, "")
+    [hit] = (await search(client, "trips")).json()["results"]
+    assert (hit["title"], hit["metadata"]) == ("Travel", {"km": "HR"})
+    assert (platform.reads("crv_a1"), fields_reads(platform, uid)) == (1, 2)
+    assert await entry_version(reader.store) == at_confirm[-1]  # no write after the confirm
+    assert len(platform.reports("done")) == 2 and platform.reports("failed") == []
+
+
+async def test_a_held_revision_whose_fields_changed_writes_them_without_its_content(
+    conn, platform, reader, client
+):
+    uid = await held_after_a_reset(conn, platform, reader, "title = 'Trips', metadata = '{}'")
+    [hit] = (await search(client, "trips")).json()["results"]
+    assert (hit["title"], hit["metadata"], hit["canonical_revision_id"]) == ("Trips", {}, "crv_a1")
+    assert (platform.reads("crv_a1"), fields_reads(platform, uid)) == (1, 2)
+
+
+@pytest.mark.parametrize(
+    ("first", "then"),
+    [("1", "true"), ("1", "1.0"), ("0", "false"), ("1", "2")],  # the last: a change any == sees
+)
+async def test_a_metadata_value_of_another_json_type_is_a_change(
+    conn, platform, reader, client, first, then
+):
+    await held_after_a_reset(
+        conn,
+        platform,
+        reader,
+        f"metadata = '{{\"n\": {then}}}'",
+        f"metadata = '{{\"n\": {first}}}'",
+    )
+    [hit] = (await search(client, "trips")).json()["results"]
+    assert json.dumps(hit["metadata"]) == f'{{"n": {then}}}'
+
+
+async def test_a_query_on_a_store_without_the_fields_columns_answers_503(
+    conn, platform, reader, client
+):
+    """The query role never applies the schema: before its puller has run, it cannot read."""
+    await written(conn, platform, reader, "A", "hr-all", ["Rules for trips."])
+    async with reader.store.connection() as own:
+        await own.execute(
+            "ALTER TABLE entry DROP COLUMN title, DROP COLUMN source_url, DROP COLUMN metadata"
+        )
+    assert (await search(client, "trips")).status_code == 503
+
+
+async def test_a_failed_fields_read_is_reported_with_its_own_reason(conn, platform, reader):
+    async def gone(request: httpx.Request) -> httpx.Response | None:
+        path = request.url.path
+        if path.startswith("/read/v1/documents/") and "/revisions/" not in path:
+            body = {"error": {"code": 410, "status": "FAILED_PRECONDITION", "message": "gone",
+                              "details": [{"reason": "DOCUMENT_DELETED"}]}}  # fmt: skip
+            return httpx.Response(410, json=body)
+        return None
+
+    platform.hooks.append(gone)
+    before = (
+        REGISTRY.get_sample_value(
+            "kp_projection_failures_total", {"step": "fields", "reason": "DOCUMENT_DELETED"}
+        )
+        or 0.0
+    )
+    await published(conn, platform, "A", ["Rules for trips."])
+    await settle(reader)
+
+    assert [i["error"]["reason"] for i in platform.reports("failed")] == ["DOCUMENT_DELETED"]
+    after = REGISTRY.get_sample_value(
+        "kp_projection_failures_total", {"step": "fields", "reason": "DOCUMENT_DELETED"}
+    )
+    assert after == before + 1
+
+
 def item(ref: str, status: str, method: str = "table-status") -> dict:
-    return {"item_id": ref, "target_refs": [ref], "status": status, "signals": [],
-            "method_ref": {"id": method, "version": "1", "digest": "0"},
+    return {"item_id": ref, "target_refs": [ref], "status": status,
+            "method_ref": {"id": method, "version": 1},
             "scope": "item", "origin": "reconstruction", "content": ""}  # fmt: skip
 
 
@@ -365,17 +502,30 @@ async def test_no_canary_reaches_the_logs_or_the_metrics(conn, platform, reader,
         body["blocks"][1]["markdown"] = f"$$\n{canary} = 1\n$$"  # in the disputed block too
         return body
 
-    uid = await written_as(conn, platform, reader, canaried)
+    uid, srv = await document(conn)
+    await conn.execute(
+        "UPDATE document SET title = %s, source_url = %s, metadata = %s WHERE document_uid = %s",
+        (f"T-{canary}", f"https://km/{canary}", json.dumps({"k": {"deep": canary}}), uid),
+    )
+    await accepted(conn, platform, uid, srv, "crv_e1", canaried(srv, "crv_e1"))
+    await settle(reader)
     served = await found(client, canary)
+    [hit] = (await search(client, canary)).json()["results"]
     platform.hooks.insert(0, refuse_authz)
     unavailable = await search(client, canary)
     platform.hooks[0] = unreachable_authz
     unreachable = await search(client, canary)
 
     assert (served, unavailable.status_code, unreachable.status_code) == ([uid], 503, 503)
+    assert hit["title"] == f"T-{canary}"  # the fields reached the store: the check has a subject
     logged = "\n".join(f"{r.getMessage()} {r.exc_text or ''}" for r in caplog.records)
     assert caplog.records and canary not in logged
     assert canary not in generate_latest().decode()
+
+    # The control: a line through the puller's logger that held a field is caught the same way.
+    projection.log.info("leak %s", hit["source_url"])
+    logged = "\n".join(f"{r.getMessage()} {r.exc_text or ''}" for r in caplog.records)
+    assert canary in logged
 
 
 @pytest.mark.parametrize("users", [None, "not json", '["alice"]'])

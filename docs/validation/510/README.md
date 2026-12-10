@@ -1,0 +1,169 @@
+# #510：端到端驗證流程
+
+一份 PDF 與一份 Markdown 從送件走到三個讀取端回報完成，涵蓋 projection owner 的八個使用情境。
+判定條件、對照組與做法的理由在[設計筆記](DESIGN.md)（使用者 2026-12-09 確認）。
+
+**結果（2026-12-09，本機，commit `5ea13435`，假模型端點）：情境 1 到 8 全部通過，PDF 與 Markdown 都有；
+三個對照組都如預期。** 證據：[`evidence-fake.json`](evidence-fake.json)。
+同一支驅動程式對第二個實例（另一組 port，分開啟動，同一個 commit）跑情境 1、對照組，以及 `--files`
+（一份 PDF 與一份 Markdown 同一批送出，5.01 秒後兩份的 reference projection 那一列都是 `served`）也通過：
+[`evidence-second-instance.json`](evidence-second-instance.json)。
+
+`5ea13435` 是 `dev` 的 `1cd4fbba`（含 #516、#517 的兩個 PR、#526 的 PR #527 與 #529）加上本票為真模型那一次改的
+啟動腳本與驅動程式。較早的幾次（`d14d09e1`、`8f99c3c0`、`b6303542`、`4ed70553`）已由這一次取代。
+
+**真模型的一次（commit `14440544`，不含 #529；之後沒有重跑）：一篇論文與一份 Markdown 操作手冊都走到
+reference projection 回報 `served`，50.12 秒。** 見下面「真模型的一次」；證據：[`evidence-real.json`](evidence-real.json)。
+
+這是流程本身的驗證。公司環境的數字與 pass 的判定在 #83；用假模型量到的處理時間不代表公司環境。
+
+## 本機怎麼跑
+
+需要 Docker、PATH 上的 `temporal`，以及 docling 的權重（`uv run scripts/fetch-models`）。
+
+```sh
+scripts/heavy-lock e2e -- .venv/bin/python -m tools.e2e.up --run --evidence OUT.json
+```
+
+一個指令：啟動整套、跑全部情境、收掉。約 4 分鐘。結束碼 0 表示每個情境通過、每個對照組如預期。
+結束時只停它自己啟動的行程與它命名的容器（`kp-e2e-<run>-*`）；每次執行後我用 `docker ps` 與 `lsof` 看過，沒有留下容器或占著的 port。
+
+- `--port-base N`（預設 18500）：整套用 N 到 N+9，有一個被占用就拒絕啟動。
+- `--formats markdown`：只啟動一種格式的 worker。
+- `--run` 後面的參數交給驅動程式，例如 `--run --scenarios 1,control`。
+- 不加 `--run`：啟動後等 Ctrl-C，設定檔在它印出的 `config.json`。
+- `--out DIR`：每個行程的 log、Temporal 的資料庫與 `config.json` 放這裡（預設是暫存目錄）。
+- `--models real`：不用假端點，把呼叫端環境裡的 `KP_VLM_*`、`KP_SUMMARY_*`、`KP_D3_*` 交給 worker。
+- worker 用 image 內建的正式預設值（#516 之後逾時與上限不在 profile 檔裡）。呼叫端環境的 `KP_CANONICALIZATION_SETTINGS` 會被拿掉：
+  那個值每個 family 一份，兩種 worker 共用一份環境的話另一種會以 2 結束。
+
+啟動的東西：PostgreSQL、S3 stand-in（RustFS）、Temporal dev server、`api`、dispatcher、PDF（`paper-pdf@1`，五個佇列）
+與 Markdown（`tests/profiles/markdown-dev.yaml`，四個佇列）的 canonical worker、reference projection 的 puller 與查詢端點、
+假模型端點（VLM、摘要、d3），以及四個排程角色的迴圈：`enforce`、`declare` 每 5 秒，`scan`、`reconcile` 每 30 秒
+（部署時是 CronJob，1 分鐘與 5 分鐘）。
+
+## 對已部署的實例怎麼跑
+
+```sh
+.venv/bin/python -m tools.e2e.run CONFIG.json --evidence OUT.json
+```
+
+驅動程式只讀設定檔，不碰平台的資料庫或排程。它自己扮演 Source，並自己跑兩個範例 owner
+（`examples/per_document.py`、`examples/per_resource.py`，原封不動掛在 Temporal worker 上）；
+reference projection 是部署的一部分。
+
+`CONFIG.json`：
+
+| 欄位 | 內容 |
+|---|---|
+| `platform_url` | Source 呼叫的平台位址（ingress 的 https origin） |
+| `source_credential` | 主 Source 的憑證，scope `submit`、`manage_relations` |
+| `reference` | reference projection 的名稱，例如 `retrieval` |
+| `per_document`、`per_resource` | 各一個 `{"projection": 名稱, "credential": 憑證}` |
+| `query_url`、`query_token` | reference projection 的查詢端點，與 `KP_QUERY_USERS` 裡一個使用者的 token |
+| `temporal` | `{"address", "namespace"}`：只給兩個範例 owner 的 workflow 用，不必是平台的那一個 |
+| `formats` | `["pdf", "markdown"]` |
+| `control` | `{"source_credential", "projection"}`：對照組的 Source 與那個沒有人跑的 projection。沒有的話 `--scenarios` 不要列 `control`，否則那一項判失敗 |
+| `about`（建議填） | 任意 JSON，原樣印在輸出第一行並寫進證據檔：部署的 commit、`"models": "real"`、profile 版本。驅動程式查不到部署的 commit，要靠這一欄 |
+| `local_http`（只在本機） | 本機 `api` 的 http 位址；部署的實例不要給 |
+
+部署端要先備好的（驅動程式不做）：
+
+- `application/pdf` 與 `text/markdown` 都有 adopted 的 Processing Profile 版本。
+- `KP_PIPELINES` 與 `KP_AUTHZ_PEP_CREDENTIALS` 登記三個讀取端；主 Source 的 Knowledge Profile 要求這三個，不多不少。
+  逐篇 owner 的 `max_failed_reports` 至少 2（不設是 8）：設成 1 的話情境 8 第一次失敗就停止交付，request 會是 `failed`。
+- 對照組：另一個 Source，它的 Knowledge Profile 只要求一個登記了但沒有人跑的 projection。
+- 跑驅動程式的機器連得到平台、查詢端點與 `temporal.address`。本機沒有 Temporal 時起一個：
+  `temporal server start-dev --namespace e2e-owners`。
+
+每次執行的 Resource 與 `document_id` 都帶新的 run id，不會撞到上一次的資料；送過的文件會留在那個實例上（情境 7 只刪情境 1 的那兩份）。
+
+**對照組會在部署的實例上留下一筆永遠沒人拿的工作**：那個沒有人跑的 projection 欠著對照組的文件，
+15 分鐘後平台的「有工作卻沒有 `take`」告警會響（規格 §7.4 Silence），刪除那份文件也會停在 `deleting`。
+跑完後把那個 projection 退役，或在有告警的環境不要列 `control`。本機的整套跑完就收掉，沒有這個問題。
+
+**最初 20 篇**（#83 範圍 1 的 1 小時目標，使用者 2026-12-09：本票不量）：加 `--files a.pdf b.pdf …`，
+這些檔案會在一個 batch 送出，量到每一份的 reference projection 那一列 `served` 為止，和 3600 秒並列。給 `.md` 檔只送主檔；給一個目錄（裡面一份 `.md` 與它引用的檔案）會把其他檔案當附件、照原路徑帶上。每 5 秒查一次。只跑這一批用 `--scenarios none`。
+
+## 情境與結果
+
+| # | 情境 | PDF | Markdown |
+|---|---|---|---|
+| 1 | 送件到查得到：三個讀取端 `served`，request `succeeded`，文件 `ready`，查詢查到這一版才有的詞 | 過 | 過 |
+| 2 | 逐篇處理的 owner：每次 `confirm`、`done` 只帶一份 | 過 | 過 |
+| 3 | mini-batch 的 owner：同一個 Resource 的 2 份 PDF + 2 份 Markdown，一次 `confirm`、一次 `done` 帶 4 份 | 過（混合） | |
+| 4 | 處理中的進度：Source 看到那一列 `waiting`、有 `taken_at`、`details` 是 `generate` 與 n/4 | 過（混合） | |
+| 5 | Source 全程查狀態：每一步都在規格 §5.5、§5.6 的表裡，只往前不倒退 | 過 | 過 |
+| 6 | 送新版：讀取端與查詢都換成新版，舊版的詞查不到 | 過 | 過 |
+| 7 | 刪除：三列 `removed`，文件 `deleted`，查詢與兩個 owner 的 store 都沒有 | 過 | 過 |
+| 8 | 失敗後重試：owner 回報 `failed`，那一列顯示 `failed` 而 request 仍在 `processing`；30 秒後重新交付，第二次成功 | 過 | 過 |
+
+對照組（應該失敗的）：
+
+| 對照 | 結果 |
+|---|---|
+| 一個從不 `take` 的讀取端（另一個 Source） | 觀察 60 秒：request 一直是 `processing`／`projections`，那一列 `waiting`、`taken_at` 是 null，文件 `canonical_ready`；套情境 1 的判定不過 |
+| 查一個不在任何文件裡的詞（在最後查，索引裡已有這次送的文件） | 0 筆 |
+| 判定函式餵壞的狀態序列（倒退、缺 `projections` 階段、規格外的狀態、沒有結束在 `ready`） | 每個都判不過：`tests/test_e2e_verdict.py`，在 CI 裡 |
+
+## 時間
+
+秒。除了「結束」與「刪除」（兩端都是平台的時間戳），都從 finalize 回 `202` 起算、用驅動程式的時鐘，輪詢間隔 0.5 秒。
+各段是各自量的，不相加。**假模型端點：處理時間不代表公司環境。**
+
+| 情境 | 格式 | 受理 | 排隊＋處理 | reference projection | owner A | owner B | 結束 | 可搜尋（目標 ≤ 600） |
+|---|---|---|---|---|---|---|---|---|
+| 1 | PDF | 0.05 | 3.08 | 3.60 | 3.08 | 6.18 | 6.19 | **3.60** |
+| 1 | Markdown | 0.09 | 1.03 | 2.08 | 1.32 | 4.44 | 4.45 | **2.09** |
+| 6 | PDF | 0.04 | 1.03 | 1.55 | 1.28 | 4.39 | 4.40 | **1.55** |
+| 6 | Markdown | 0.05 | 1.03 | 1.03 | 0.88 | 3.97 | 3.98 | **1.03** |
+| 8 | PDF | 0.04 | 1.54 | 2.57 | 35.18 | 4.59 | 35.19 | 2.57 |
+| 8 | Markdown | 0.07 | 1.03 | 1.54 | 35.62 | 4.84 | 35.63 | 1.55 |
+
+| 情境 | 格式 | 刪除判定完成（目標 ≤ 600） | 刪除到查不到 |
+|---|---|---|---|
+| 7 | PDF | **4.24** | 0.79 |
+| 7 | Markdown | **5.79** | 0.77 |
+
+- 兩個有裁決的目標都過：一般更新 10 分鐘內可搜尋（#83 範圍 1）、刪除 10 分鐘內判定完成（規格 §8）。每個都檢查 0 ≤ t ≤ 上限。
+- owner B 的時間含它自己的 batching window（3 秒）。情境 3 的 B 是 23.64 秒：驅動程式讓它每份停 5 秒，好讓情境 4 看得到進度。
+- 情境 8 的 owner A 是 35 秒：第一次失敗後，平台最少等 30 秒才重新交付（規格 §7.4 Reports）；量到 30.7 與 30.81 秒。
+- 刪除的時間含 `enforce` 的間隔：本機 5 秒，部署是每分鐘的 CronJob，所以公司的數字最多會多 60 秒。
+- 讀取端的時間可能比「排隊＋處理」還早零點幾秒：它在輪詢看到 `projections` 階段之前就回報完了。「可搜尋」也可能比 reference projection 那一列早，同一個原因。
+- 「排隊」與「處理」從 Source 的路由分不開，合成一段；證據檔的 `seen` 有每次狀態變化的時刻。
+
+## CI
+
+**整套不放進 PR 的 CI；判定函式的測試放。**（使用者 2026-12-09 同意。）整套要 Docker、Temporal、docling 的權重與九個
+worker 行程，情境 8 固定要 30 秒以上；它驗的是一個 commit 的整條路，在帶進公司前與合併主線前手動跑一次，
+把 commit 記在證據檔裡。
+
+## 真模型的一次
+
+使用者 2026-12-09 同意估價（約 US$0.3，上看 US$1）後跑的，[`real.py`](real.py) 的開頭有指令。送的是兩份公開文件：
+
+- 論文：Alita（arXiv 2505.20286v1，12 頁），#199 的 20 篇之一。
+- 操作手冊：Harbor 的 garbage-collection 頁（一份 `.md` 與它引用的 4 張圖），#351 抓的公開文件。
+
+結果：兩份都通過，50.12 秒後 reference projection 那一列都是 `served`；花費 **US$0.3752**（從收據的 token 數照 Sonnet 5.5 的牌價算：每百萬 token 輸入 US$2、輸出 US$10；不是帳單）。worker 的 log 沒有逾時或失敗的模型呼叫；論文的 3 次圖片解讀與 #199 跑同一篇時相同。
+
+| method | 請求數 | 輸入 token | 輸出 token | 模型 |
+|---|---|---|---|---|
+| `d3-check@1` | 7 | 5,103 | 0 | d3-mini |
+| `document-summary@3` | 49 | 76,882 | 10,648 | claude-sonnet-5-5 |
+| `picture-interpretation@1` | 3 | 15,831 | 2,248 | claude-sonnet-5-5 |
+| `standalone-picture-interpretation@1` | 4 | 19,543 | 2,175 | claude-sonnet-5-5 |
+
+和正式環境不同的地方：
+
+- VLM 與摘要是 Anthropic 的 Sonnet 5.5，d3 是這台機器上的 `d3_server.py`（d3-mini，MPS）；公司的 VLM 與 d3 沒有用到。
+- PDF 的 worker 載入的是 `tests/profiles/paper-pdf-dev.yaml`（VLM 的 component 換成 Sonnet 5.5），不是內建的 `paper-pdf@1`：
+  後者指名公司的模型，這台機器連不到。用正式 profile 的那一次只能在公司做，由 #83 負責。
+- PDF 的 worker 帶 `KP_CANONICALIZATION_SETTINGS`（d3 逾時 120 秒、每份文件併發 1，值記在證據檔的 `about.settings`）。
+- 這一次只判定「reference projection 回報 `served`」；兩個範例 owner 也在跑，但它們的列沒有列入判定。時間是真模型的，但不是公司環境的。
+
+## 還沒做的
+
+- 用正式的 `paper-pdf@1` 與公司模型的真模型執行：在公司做（#83）。
+- Markdown 用的是草稿 profile（`tests/profiles/markdown-dev.yaml`，sha256 記在證據檔）；這次的結果已含 #516 的精簡（worker 用正式的預設值，沒有設 `KP_CANONICALIZATION_SETTINGS`）；#355 發布 `markdown@1` 時還會改它，改完要重跑。
+- 驗證只對它跑的那個 commit 成立。

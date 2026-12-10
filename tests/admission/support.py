@@ -3,6 +3,7 @@
 import asyncio
 import hashlib
 import uuid
+from datetime import datetime
 from typing import Any
 
 from psycopg import AsyncConnection
@@ -82,6 +83,12 @@ async def resource(conn: AsyncConnection, resource_id: str = "res_01") -> str:
     return resource_id
 
 
+async def clock(conn: AsyncConnection) -> datetime:
+    """The database's clock, which stamps a deletion, a judgment and an acknowledgement (#481)."""
+    [(at,)] = await (await conn.execute("SELECT clock_timestamp()")).fetchall()
+    return at
+
+
 async def changes(conn: AsyncConnection) -> list[tuple]:
     """The Resource changes recorded (#114), oldest first: (op, resource_id, source, credential)."""
     cursor = await conn.execute(
@@ -141,7 +148,11 @@ CANONICAL = Pipeline(
     start_deadline_s=600,
     update_interval_s=600,
 )
-PIPELINES = {p.track: p for p in (RETRIEVAL, WIKI, CANONICAL)}  # by token: the track
+# A projection whose first offer of a write that ends without success stops the record (#479, #507).
+RAG = Pipeline.model_validate(
+    RETRIEVAL.model_dump() | {"pipeline_id": "kp-rag", "track": "rag", "max_failed_reports": 1}
+)
+PIPELINES = {p.track: p for p in (RETRIEVAL, WIKI, RAG, CANONICAL)}  # by token: the track
 
 
 def digest(token: str) -> str:

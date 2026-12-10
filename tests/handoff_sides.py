@@ -17,6 +17,7 @@ import hashlib
 import uuid
 from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
+from typing import Any
 
 import httpx
 import pytest
@@ -29,7 +30,7 @@ import kp_admission.deletion
 import kp_admission.requests
 from kp_admission import handoff_declare, knowledge_profile
 from kp_admission.api import app
-from kp_admission.batches import Intake
+from kp_admission.batches import Intake, apply_catalog
 from kp_admission.handoff import raise_document
 from kp_admission.requests import Candidate, record_outcome
 from kp_admission.storage import FakeObjectStore
@@ -75,12 +76,38 @@ class FakeSource:
         self.fake = fake
 
     async def publish(
-        self, uid: str, resource_id: str, revision: str, body: bytes, first_fill: bool = False
+        self,
+        uid: str,
+        resource_id: str,
+        revision: str,
+        body: bytes,
+        first_fill: bool = False,
+        *,
+        title: str | None = None,
+        source_url: str | None = None,
+        metadata: dict[str, Any] | None = None,
     ) -> None:
-        self.fake.publish(uid, resource_id, revision, body, first_fill=first_fill)
+        """`title`, `source_url` and `metadata` apply as §6.5 says: a value replaces, None keeps."""
+        self.fake.publish(uid, resource_id, revision, body, first_fill=first_fill, title=title,
+                          source_url=source_url, metadata=metadata)  # fmt: skip
+
+    async def redeclare(
+        self,
+        uid: str,
+        *,
+        title: str | None = None,
+        source_url: str | None = None,
+        metadata: dict[str, Any] | None = None,
+    ) -> None:
+        """The same content declared again with these values (§6.4 `unchanged`, §6.5)."""
+        self.fake.redeclare(uid, title=title, source_url=source_url, metadata=metadata)
 
     async def delete(self, uid: str) -> None:
         self.fake.delete(uid)
+
+    async def lose(self, uid: str, revision: str) -> None:
+        """Storage lost the revision's content (§5.9 `CONTENT_MISSING`)."""
+        self.fake.lose(uid, revision)
 
     def label(self, canonical_revision_id: str | None) -> str | None:
         return canonical_revision_id
@@ -106,13 +133,27 @@ class ApiSource(FakeSource):
         self.labels: dict[str, str] = {}  # canonical_revision_id: label
         self.accepted: dict[str, dict[str, str]] = {}  # uid: {label: canonical_revision_id}
         self.resources: dict[str, str] = {}
+        self.latest: dict[str, str] = {}  # uid: its latest Source Revision
+        self.adoptions = 7  # the adoption sequence of the first acceptance (support.request)
 
     async def publish(
-        self, uid: str, resource_id: str, revision: str, body: bytes, first_fill: bool = False
+        self,
+        uid: str,
+        resource_id: str,
+        revision: str,
+        body: bytes,
+        first_fill: bool = False,
+        *,
+        title: str | None = None,
+        source_url: str | None = None,
+        metadata: dict[str, Any] | None = None,
     ) -> None:
-        if uid not in self.resources:
+        created = uid not in self.resources
+        if created:
             srv = await self._create(uid, resource_id)
-        else:
+        # applied with the declaration, before the acceptance (§6.5)
+        await self.redeclare(uid, title=title, source_url=source_url, metadata=metadata)
+        if not created:
             if resource_id != self.resources[uid]:
                 await self._change(uid, "resource_id", resource_id)
             if revision in self.accepted[uid]:  # A→B→A
@@ -120,9 +161,14 @@ class ApiSource(FakeSource):
                     uid, "current_canonical_revision_id", self.accepted[uid][revision]
                 )
                 return
-            srv = await newer(self.conn, uid)
+            # A later Source Revision, or with `first_fill` a platform refresh of the latest.
+            srv = self.latest[uid] if first_fill else await newer(self.conn, uid)
+        self.latest[uid] = srv
+        self.adoptions += 1  # a refresh is accepted under a higher adoption sequence (§3)
         initiator = "platform" if first_fill else "source"  # a platform refresh is offered as bulk
-        request_id, _ = await request(self.conn, uid, srv, initiator=initiator)
+        request_id, _ = await request(
+            self.conn, uid, srv, initiator=initiator, adoption_sequence=self.adoptions
+        )
         crv = "crv_" + request_id.removeprefix("req_")
         key = f"documents/{uid}/revisions/{crv}.json"
         self.store.keys.add(key)
@@ -132,8 +178,37 @@ class ApiSource(FakeSource):
         self.labels[crv] = revision
         self.accepted[uid][revision] = crv
 
+    async def redeclare(
+        self,
+        uid: str,
+        *,
+        title: str | None = None,
+        source_url: str | None = None,
+        metadata: dict[str, Any] | None = None,
+    ) -> None:
+        """What a declaration applies to the Document (§6.5), in a transaction that locks it, as
+        the declaration's does."""
+        values = {"title": title, "source_url": source_url, "metadata": metadata}
+        async with self.conn.transaction():
+            await self.conn.execute(
+                "SELECT 1 FROM document WHERE document_uid = %s FOR UPDATE", (uid,)
+            )
+            await apply_catalog(self.conn, uid, values)
+
     async def delete(self, uid: str) -> None:
         await delete(self.conn, uid)
+
+    async def replace_key(self) -> None:
+        """Platform operations replace the token signing key (§7.4 Offers); api side only: the
+        fake signs no token."""
+        await self.conn.execute(
+            "UPDATE handoff_platform SET token_key = decode(md5(random()::text), 'hex')"
+        )
+
+    async def lose(self, uid: str, revision: str) -> None:
+        """Storage lost the revision's content (§5.9 `CONTENT_MISSING`)."""
+        crv = self.accepted[uid][revision]
+        self.store.keys.discard(f"documents/{uid}/revisions/{crv}.json")
 
     def label(self, canonical_revision_id: str | None) -> str | None:
         return canonical_revision_id and self.labels[canonical_revision_id]

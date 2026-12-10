@@ -7,14 +7,14 @@ from datetime import UTC, datetime
 
 import httpx
 import pytest
-from prometheus_client import REGISTRY
+from prometheus_client import REGISTRY, generate_latest
 from psycopg_pool import AsyncConnectionPool
 
 from kp_admission import handoff_declare
 from kp_admission.api import app
 from tests.admission.authz_fake import FakeAuthorizer
-from tests.admission.support import INTAKE, PIPELINES
-from tests.admission.test_handoff import accept, document
+from tests.admission.support import CANONICAL, INTAKE, PIPELINES, RETRIEVAL, newer
+from tests.admission.test_handoff import accept, document, removals_owed
 from tests.admission.test_status import digest
 
 pytestmark = pytest.mark.docker
@@ -128,6 +128,54 @@ async def test_a_projection_takes_confirms_and_reports_through_the_routes(api, c
     assert lines[5].correlation["items"][0]["reason"] == "TOO_LONG"  # type: ignore[attr-defined]
 
 
+async def test_a_kept_tokens_confirm_through_the_route_gets_write_and_the_later_one_follows(
+    api, conn, caplog
+):
+    """§7.4 Kept offers (#520): the token of an offer a later Source Revision kept is confirmed
+    `write` and its `done` taken; the later revision is offered next. The lines say `kept`."""
+    uid, srv = await document(conn)
+    crv = await accept(conn, uid, srv)
+    caplog.set_level(logging.INFO, "kp_admission.handoff")
+    seen = len(caplog.records)
+    async with api("retrieval") as http:
+        [offer] = await offers(http)
+        later = await accept(conn, uid, await newer(conn, uid))
+        none = await offers(http)
+        confirmed = await http.post("/handoff/v1/confirmations", json={"tokens": [offer["token"]]})
+        done = [{"token": offer["token"], "outcome": "done"}]
+        reported = await http.post("/handoff/v1/reports", json={"items": done})
+        [following] = await offers(http)
+
+    assert (offer["canonical_revision_id"], none) == (crv, [])
+    assert confirmed.json() == {"answers": [{"answer": "write", "write_within_s": 60}]}
+    assert reported.json() == {"results": [{"result": "taken"}]}
+    assert (following["canonical_revision_id"], following["kind"]) == (later, "update")
+    lines = [r.correlation for r in caplog.records[seen:] if r.name == "kp_admission.handoff"]
+    kept = [(c["operation"], i["seq"]) for c in lines for i in c["items"] if i.get("kept")]
+    assert kept == [("confirm", 1), ("report", 1)]
+
+
+async def test_a_removals_only_take_through_the_route_offers_only_the_removals(api, conn):
+    """#476: `removals_only` true in the body offers the removals alone; absent or false, as
+    before; the OpenAPI document names it, a boolean that defaults to false."""
+    [gone] = await removals_owed(conn)
+    kept, srv = await document(conn)
+    await accept(conn, kept, srv)
+    async with api("retrieval") as http:
+        removals = await http.post("/handoff/v1/offers", json={"limit": 10, "removals_only": True})
+        stated = await http.post("/handoff/v1/offers", json={"limit": 10, "removals_only": False})
+        schema = (await http.get("/openapi.json")).json()["components"]["schemas"]["TakeBody"]
+
+    assert removals.status_code == 200, removals.text
+    assert [(o["document_uid"], o["action"]) for o in removals.json()["offers"]] == [
+        (gone, "remove")
+    ]
+    assert [(o["document_uid"], o["action"]) for o in stated.json()["offers"]] == [(kept, "write")]
+    assert schema["properties"]["removals_only"]["type"] == "boolean"
+    assert schema["properties"]["removals_only"]["default"] is False
+    assert schema["required"] == ["limit"]
+
+
 async def test_foreign_or_forged_token_fails_the_whole_call_and_changes_nothing(api, conn):
     await accept(conn, *await document(conn, "retrieval", "wiki"))
     async with api("retrieval") as http, api("wiki") as wiki:
@@ -171,6 +219,9 @@ async def test_foreign_or_forged_token_fails_the_whole_call_and_changes_nothing(
         ("offers", {"limit": 1001}),
         ("offers", {"limit": "10"}),
         ("offers", {}),
+        ("offers", {"removals_only": True}),
+        ("offers", {"limit": 1, "removals_only": "true"}),
+        ("offers", {"limit": 1, "removals_only": 1}),
         ("progress", {"items": []}),
         ("progress", {"items": [{"token": "t", "stage": "a", "extra": 1}]}),
         ("confirmations", {"tokens": []}),
@@ -220,9 +271,16 @@ async def test_a_team_declares_a_reset_and_a_redo_and_reads_its_summary(api, con
         "owed": {"removal": 0, "update": 1, "redo": 0, "bulk": 0},
         "raising": 1,  # no declare run has walked the Source's profile yet
         "reset_pending": 0,
+        "redo_pending": 0,
         "redo_count": 1,
+        "stopped": 0,
         "declarations": {"reset": 0, "redo": 0},
-        "registration": {"wait_s": 1800, "removal_wait_s": 120, "write_window_s": 60},
+        "registration": {
+            "wait_s": 1800,
+            "removal_wait_s": 120,
+            "write_window_s": 60,
+            "max_failed_reports": 8,  # the default: RETRIEVAL leaves it out
+        },
     }
     assert (reset.status_code, reset.json()) == (200, {"applied": True, "records": 1})
     assert again.json() == {"applied": False, "records": 0}
@@ -265,3 +323,17 @@ async def test_the_handoff_answers_503_while_a_declared_restore_is_not_applied(a
     assert {(r.status_code, r.json()["error"]["status"]) for r in pending} == {(503, "UNAVAILABLE")}
     assert forbidden.status_code == 403
     assert (applied.status_code, applied.json()) == (200, {"offers": []})  # its 300 s pause
+
+
+def test_an_api_exports_each_projections_stops_at_0_before_any_stop(dsn):
+    """#479: kp_handoff_stops_total{projection} exists from the api's start, so the first stop
+    after a restart is an increase from 0 that an alert's increase() sees; canonical processing
+    is not a projection and has none."""
+    first = RETRIEVAL.model_copy(update={"pipeline_id": "kp-first", "track": "first-stop"})
+    pool = AsyncConnectionPool(dsn, open=False)
+    app(FakeAuthorizer(), {}, {}, pool, INTAKE, pipelines={"a": first, "b": CANONICAL})
+
+    exported = generate_latest(REGISTRY).decode()
+    assert 'kp_handoff_stops_total{projection="first-stop"} 0.0' in exported
+    assert 'kp_handoff_offers_keep_ended_total{projection="first-stop"} 0.0' in exported  # #520
+    assert 'kp_handoff_stops_total{projection="canonical"}' not in exported

@@ -24,8 +24,11 @@ once the walks have run (so the timestamp marks a finished run), and exported by
 (kp_admission.gauges): `kp_handoff_owed` (by `projection` and `kind`: removal, update, redo,
 bulk), `kp_handoff_oldest_owed_seconds`, `kp_handoff_seconds_since_pull`,
 `kp_handoff_records_failing` (five failures or more in a row, an offer silent past its due time
-counted), `kp_handoff_offers_over_24h`, `kp_handoff_raising`, `kp_handoff_reset_pending`, and
-`kp_handoff_declaration_applied` (by `projection` and `kind`: reset, redo, restore, retire)."""
+counted, a stopped record left out), `kp_handoff_records_stopped` (#479),
+`kp_handoff_offers_over_24h`, `kp_handoff_offers_kept` (the records whose kept offer has not
+ended, #520), `kp_handoff_raising`, `kp_handoff_reset_pending`,
+`kp_handoff_redo_pending`, and `kp_handoff_declaration_applied` (by `projection` and `kind`:
+reset, redo, restore, retire)."""
 
 import logging
 import time
@@ -45,6 +48,11 @@ log = logging.getLogger(__name__)
 
 WALK_BUDGET_S = 50.0  # each run walks this long, then stops for the next run to resume
 STALE = "DECLARATION_STALE"  # a number below the one applied: nothing is applied
+
+# A Reset or restore keeps when it ended the generation it replaces (handoff._rewrite).
+ENDED = (
+    "ended_generations = ended_generations || jsonb_build_object(generation::text, %s::timestamptz)"
+)
 
 
 class Declarations(BaseModel, frozen=True, extra="forbid"):
@@ -95,13 +103,16 @@ class Registration(BaseModel):
     wait_s: int | None
     removal_wait_s: int | None
     write_window_s: int | None
+    max_failed_reports: int
 
 
 class Summary(BaseModel):
     owed: Owed
     raising: int
     reset_pending: int
+    redo_pending: int
     redo_count: int
+    stopped: int
     declarations: Numbers
     registration: Registration
 
@@ -114,8 +125,8 @@ class Ran:
     ok: bool = True
     declared: list[Declared] = field(default_factory=list)
 
-    def note(self, declared: Declared) -> None:
-        _log(declared)
+    def note(self, declared: Declared, **logged: Any) -> None:
+        _log(declared, **logged)
         self.declared.append(declared)
         self.ok = self.ok and declared.reason is None
 
@@ -156,8 +167,8 @@ async def _declare(
             if kind == "reset":
                 await conn.execute(
                     "UPDATE handoff_projection SET generation = gen_random_uuid(), reset_at = %s,"
-                    " reset_number = %s WHERE projection = %s",
-                    (now, number, projection),
+                    f" {ENDED}, reset_number = %s WHERE projection = %s",
+                    (now, now, number, projection),
                 )
             else:
                 await conn.execute(
@@ -174,13 +185,15 @@ async def _declare(
     return answer
 
 
-def _log(declared: Declared) -> None:
-    """A declaration's line: its kind, number, `applied`, `records`, and a refusal's reason."""
+def _log(declared: Declared, **logged: Any) -> None:
+    """A declaration's line: its kind, number, `applied`, `records`, a refusal's reason, and the
+    `logged` fields, which `declare`'s output does not show."""
+    fields = {"operation": f"declare_{declared.kind}", **declared.fields(), **logged}
     log.log(
         logging.WARNING if declared.reason else logging.INFO,
         "handoff declaration %s",
         declared.kind,
-        extra={"correlation": {"operation": f"declare_{declared.kind}", **declared.fields()}},
+        extra={"correlation": fields},
     )
 
 
@@ -189,15 +202,24 @@ def _log(declared: Declared) -> None:
 # The projection's records as the calls read them: one of an earlier generation (`stale`) counts
 # as reset, possibly held and owed, with the kind and owed-since its rewrite will give it. The
 # same rule as kp_admission.handoff._rewrite and handoff.holders: a change to one is a change to
-# all three.
-_RECORDS = """
+# all three. A stopped record (handoff.stopped, the same rule, with a stopping delivery's silent
+# end not stored yet, #507) counts in no owed count and not for the oldest owed, as take offers
+# it no more; it is owed still for the pending counts.
+_COLUMNS = ", ".join(f"r.{c}" for c in handoff.RECORD_COLUMNS)
+_STOPPED = f"""r.generation = p.generation AND (({handoff.STOP_DUE.format(r="r.")})
+               OR (r.stopped_at IS NOT NULL
+                   AND (r.failed_generation, r.failed_seq) = (r.generation, r.seq)
+                   AND (r.acknowledged_generation, r.acknowledged_seq)
+                       IS DISTINCT FROM (r.generation, r.seq)))"""
+_RECORDS = f"""
 WITH r AS (
-    SELECT r.*, r.generation <> p.generation AS stale,
+    SELECT {_COLUMNS}, r.generation <> p.generation AS stale, {_STOPPED} AS stopped,
            CASE WHEN r.generation = p.generation THEN r.kind
                 WHEN r.target_canonical_revision_id IS NULL THEN 'removal'
                 WHEN r.owed_since IS NOT NULL AND r.kind IN ('update', 'redo') THEN r.kind
                 ELSE 'bulk' END AS owed_kind,
-           CASE WHEN r.generation = p.generation THEN r.owed_since
+           CASE WHEN {_STOPPED} THEN NULL
+                WHEN r.generation = p.generation THEN r.owed_since
                 ELSE coalesce(r.owed_since, p.reset_at) END AS since
     FROM handoff_record r JOIN handoff_projection p USING (projection)
     WHERE r.projection = %(projection)s
@@ -208,12 +230,18 @@ SELECT
     count(*) FILTER (WHERE since IS NOT NULL AND owed_kind = 'redo') AS redo,
     count(*) FILTER (WHERE since IS NOT NULL AND owed_kind = 'bulk') AS bulk,
     coalesce(extract(epoch FROM %(now)s - min(since)), 0) AS oldest_owed_seconds,
-    count(*) FILTER (WHERE NOT stale AND failures
+    count(*) FILTER (WHERE NOT stale AND NOT stopped AND failures
         + (offer_state IS NOT NULL AND offer_due <= %(now)s)::int >= 5) AS records_failing,
     count(*) FILTER (WHERE NOT stale AND offer_state IS NOT NULL AND offer_due > %(now)s
         AND offered_at < %(now)s - interval '24 hours') AS offers_over_24h,
+    count(*) FILTER (WHERE NOT stale AND offer_state IS NOT NULL AND offer_due > %(now)s
+        AND kept_offer = offer_no) AS offers_kept,  -- handoff._kept, not ended
     count(*) FILTER (WHERE stale OR reset_unacked) AS reset_pending,
-    count(*) FILTER (WHERE target_canonical_revision_id IS NOT NULL) AS redo_count
+    -- an earlier image neither sets nor clears redo_seq: a mark counts only while a revision
+    count(*) FILTER (WHERE redo_seq IS NOT NULL
+                     AND target_canonical_revision_id IS NOT NULL) AS redo_pending,
+    count(*) FILTER (WHERE target_canonical_revision_id IS NOT NULL) AS redo_count,
+    count(*) FILTER (WHERE stopped) AS stopped
 FROM r
 """
 
@@ -264,12 +292,15 @@ async def summary(conn: AsyncConnection, pipeline: Pipeline, now: datetime) -> S
         owed=Owed(**{k: values[k] for k in ("removal", "update", "redo", "bulk")}),
         raising=values["raising"],
         reset_pending=values["reset_pending"],
+        redo_pending=values["redo_pending"],
         redo_count=values["redo_count"],
+        stopped=values["stopped"],
         declarations=Numbers(reset=reset_number, redo=redo_number),
         registration=Registration(
             wait_s=pipeline.wait_s,
             removal_wait_s=pipeline.removal_wait_s,
             write_window_s=pipeline.write_window_s,
+            max_failed_reports=handoff.max_failed_reports(pipeline),
         ),
     )
 
@@ -328,7 +359,8 @@ async def _restore(conn: AsyncConnection, number: int, now: datetime, ran: Ran) 
             return
         await conn.execute("SELECT 1 FROM handoff_projection ORDER BY projection FOR UPDATE")
         await conn.execute(
-            "UPDATE handoff_projection SET generation = gen_random_uuid(), reset_at = %s", (now,)
+            f"UPDATE handoff_projection SET generation = gen_random_uuid(), reset_at = %s, {ENDED}",
+            (now, now),
         )
         await conn.execute(
             "UPDATE handoff_platform SET restore_applied = %s, restore_applied_at = %s",
@@ -342,18 +374,20 @@ async def _retire(conn: AsyncConnection, projection: str, number: int, ran: Ran)
     """The projection's records and walks removed, unless a Knowledge Profile names it (checked
     in the same transaction, which holds the Sources naming it against a profile change that
     would drop it) or the projection is unknown: no row, and no profile names it."""
+    logged: dict[str, Any] = {}
     try:
         async with conn.transaction():
             declared = await _retirement(conn, projection, number)
     except _Refused as refused:
-        declared = refused.declared
+        declared, logged = refused.declared, refused.logged
     if declared is not None:
-        ran.note(declared)
+        ran.note(declared, **logged)
 
 
 async def _retirement(conn: AsyncConnection, projection: str, number: int) -> Declared | None:
-    def refused(reason: str) -> _Refused:
-        return _Refused(Declared("retire", number, False, projection=projection, reason=reason))
+    def refused(reason: str, **logged: Any) -> _Refused:
+        declared = Declared("retire", number, False, projection=projection, reason=reason)
+        return _Refused(declared, **logged)
 
     cursor = await conn.execute(
         "SELECT retire_number FROM handoff_projection WHERE projection = %s FOR UPDATE",
@@ -371,11 +405,14 @@ async def _retirement(conn: AsyncConnection, projection: str, number: int) -> De
         (projection,),
     )
     cursor = await conn.execute(
-        "SELECT 1 FROM source WHERE %s = ANY(projections) ORDER BY tenant_id, source_id FOR SHARE",
+        "SELECT tenant_id, source_id FROM source WHERE %s = ANY(projections)"
+        " ORDER BY tenant_id, source_id FOR SHARE",
         (projection,),
     )
-    if await cursor.fetchall():  # a profile naming it would keep requests waiting on it
-        raise refused("PROFILE_NAMES_PROJECTION")
+    if naming := await cursor.fetchall():  # a profile naming it would keep requests waiting
+        # Entry i of the two lists is one Source: set-profile does not check the tenant.
+        tenant_ids, source_ids = (list(column) for column in zip(*naming, strict=True))
+        raise refused("PROFILE_NAMES_PROJECTION", tenant_ids=tenant_ids, source_ids=source_ids)
     if row is None:
         raise refused("PROJECTION_UNKNOWN")
     # Primary key order, as the calls lock records, so a retirement and a call never deadlock.
@@ -398,8 +435,8 @@ async def _retirement(conn: AsyncConnection, projection: str, number: int) -> De
 class _Refused(Exception):
     """Rolls a refused retirement's transaction back."""
 
-    def __init__(self, declared: Declared) -> None:
-        self.declared = declared
+    def __init__(self, declared: Declared, **logged: Any) -> None:
+        self.declared, self.logged = declared, logged
 
 
 async def _retired_named(conn: AsyncConnection, ran: Ran) -> None:
@@ -528,9 +565,10 @@ async def _gauges(conn: AsyncConnection, now: datetime) -> dict[str, dict[Any, f
         measured = await _measure(conn, projection, now)
         for kind in ("removal", "update", "redo", "bulk"):
             values["kp_handoff_owed"][(projection, kind)] = measured[kind]
-        for name in ("oldest_owed_seconds", "records_failing", "offers_over_24h", "raising",
-                     "reset_pending"):  # fmt: skip
+        for name in ("oldest_owed_seconds", "records_failing", "offers_over_24h", "offers_kept",
+                     "raising", "reset_pending", "redo_pending"):  # fmt: skip
             values[f"kp_handoff_{name}"][projection] = float(measured[name])
+        values["kp_handoff_records_stopped"][projection] = float(measured["stopped"])
         if since is not None:  # none for a projection a profile names and nothing raised yet
             values["kp_handoff_seconds_since_pull"][projection] = float(since)
     return values

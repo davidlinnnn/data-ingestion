@@ -74,6 +74,11 @@ class Hit(BaseModel):
     stale: bool
     snippet: str
     tables: list[TableStatus]
+    # As the entry's last write read them (#443); `readable` already limits every hit to a
+    # Resource the user may read.
+    title: str | None
+    source_url: str | None
+    metadata: dict[str, Any] | None
 
 
 class Results(BaseModel):
@@ -142,7 +147,8 @@ async def search(
             "SELECT e.document_uid, e.resource_id, e.source_revision_id,"
             " e.source_revision_created_at, e.canonical_revision_id, s.stale,"
             " ts_headline('simple', e.cited, q,"
-            " 'StartSel=**, StopSel=**, MaxWords=30, MinWords=10, MaxFragments=2'), e.tables"
+            " 'StartSel=**, StopSel=**, MaxWords=30, MinWords=10, MaxFragments=2'), e.tables,"
+            " e.title, e.source_url, e.metadata"
             " FROM entry e, websearch_to_tsquery('simple', %(text)s) q,"
             " LATERAL (SELECT e.offered IS DISTINCT FROM e.canonical_revision_id AS stale) s"
             " WHERE e.resource_id = ANY(%(readable)s)"

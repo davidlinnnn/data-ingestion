@@ -261,7 +261,7 @@ def _poster() -> bytes:
 async def test_every_source_rejection_ends_with_a_source_failure_report(
     client, ports, runtime, pdf, limits, reason
 ):
-    preflight = {**runtime.profile.runtime["preflight"], **limits}
+    preflight = {**runtime.settings["preflight"], **limits}
     start = await start_input(ports, pdf(), request_id=f"req_{uuid.uuid4().hex[:8]}")
 
     outcome, _ = await process(client, ports, with_runtime(runtime, preflight=preflight), start)
@@ -479,7 +479,7 @@ async def _resolved(value):
     return value
 
 
-async def test_activity_timeouts_and_retries_come_from_the_profile(client, ports, runtime):
+async def test_activity_timeouts_and_retries_come_from_the_workers_settings(client, ports, runtime):
     runtime = with_runtime(
         runtime,
         heartbeat_timeout_s={"inference": 61, "vlm": 91, "summary": 62, "d3": 63},
@@ -550,7 +550,7 @@ async def test_activity_timeouts_and_retries_come_from_the_profile(client, ports
 
 
 def test_a_plan_recorded_before_the_d3_queue_replays_with_its_own_queues(runtime):
-    recorded = copy.deepcopy(runtime.profile.runtime)
+    recorded = copy.deepcopy(runtime.settings)
     del recorded["activity_retry"]["d3"], recorded["heartbeat_timeout_s"]["d3"]
     del recorded["d3_request_deadline_s"], recorded["d3_concurrency_per_document"]
 
@@ -574,7 +574,7 @@ async def test_an_unclassified_activity_failure_is_a_retryable_platform_error(
     retry = {"initial_s": 1, "multiplier": 2, "cap_s": 1, "max_attempts": 1}
     runtime = with_runtime(
         runtime,
-        activity_retry={**runtime.profile.runtime["activity_retry"], "orchestration": retry},
+        activity_retry={**runtime.settings["activity_retry"], "orchestration": retry},
     )
     start = await start_input(ports, write_pdf(paper(1)), request_id=f"req_{uuid.uuid4().hex[:8]}")
 
@@ -594,11 +594,11 @@ async def test_an_unclassified_activity_failure_is_a_retryable_platform_error(
 
 async def test_a_summary_past_its_budget_fails_the_request_retryably(client, ports, runtime):
     async def hang(request: dict):
-        await asyncio.sleep(60)
+        await asyncio.sleep(10)  # past the 2 s budget
         return completion("{}")
 
     ports = dataclasses.replace(ports, summary=FakeInference(hang))
-    runtime = with_runtime(runtime, summary_budget_s=2)
+    runtime = with_runtime(runtime, summary_budget_s=2, summary_s_per_request=0)
     start = await start_input(ports, seven_pages(), request_id=f"req_{uuid.uuid4().hex[:8]}")
 
     outcome, _ = await process(client, ports, runtime, start)

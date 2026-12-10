@@ -17,6 +17,11 @@ KP_SUMMARY_HEADERS and KP_D3_HEADERS, each optional and mounted from a Secret, a
 of fixed header names to values, such as {"X-Policy-Token": "..."}, sent on every request to
 that service; an entry replaces the header of the same name, Authorization included. A worker
 whose variable is not such an object exits 2 naming the variable (see service_headers).
+KP_CANONICALIZATION_SETTINGS, optional and from a ConfigMap, is a JSON object of the settings
+this deployment changes, such as {"preflight": {"max_pages": 100}}; the others keep the
+family's defaults (kp_canonicalization.settings; profiles/README.md § Settings). A worker
+exits 2 on a key its family does not have or a value that is not a number, and logs the
+settings in force at start.
 """
 
 import argparse
@@ -45,6 +50,8 @@ from kp_canonicalization.ports.inference import Bounded, OpenAIChat, SystemOne
 from kp_canonicalization.ports.object_store import S3ObjectStore
 from kp_canonicalization.ports.status_reporter import HttpStatusReporter
 from kp_canonicalization.profile import ProfileError, family, latest_profile, load_profile
+from kp_canonicalization.settings import ENV as SETTINGS_ENV
+from kp_canonicalization.settings import SettingsError, load_settings
 from kp_canonicalization.stages import Ports, Runtime
 from kp_canonicalization.workflow import (
     QUEUES,
@@ -273,6 +280,11 @@ async def run_worker(
     if queue not in profile.queues:
         print(f"{profile.id} declares no {queue} queue", file=sys.stderr)
         return 2
+    try:
+        settings = load_settings(profile.family, os.environ.get(SETTINGS_ENV))
+    except SettingsError as exc:
+        print(exc, file=sys.stderr)
+        return 2
     from kp_canonicalization import metrics
     from kp_canonicalization.families import make_worker
     from kp_canonicalization.stages import enrich_vlm
@@ -290,7 +302,14 @@ async def run_worker(
         temporal_runtime = TemporalRuntime(telemetry=TelemetryConfig(metrics=prometheus))
 
     store = S3ObjectStore.from_env()
-    runtime = Runtime(profile=profile, build_id=build_id or "dev", custody_bucket=store.bucket)
+    runtime = Runtime(
+        profile=profile,
+        build_id=build_id or "dev",
+        custody_bucket=store.bucket,
+        settings=settings,
+    )
+    # A limit a Source meets (preflight) is the deployment's now: the log says which is in force.
+    log.info("settings in force: %s", json.dumps(settings, sort_keys=True))
     token = os.environ.get("KP_ADMISSION_TOKEN")
     if queue == "orchestration" and not token:
         log.warning("KP_ADMISSION_TOKEN is not set: status reports carry no credential")
@@ -304,12 +323,11 @@ async def run_worker(
         reporter = HttpStatusReporter(http, admission or "")
         vlm = summary = d3 = None
         if queue == "vlm":
-            deadline = runtime.profile.runtime["vlm_request_deadline_s"]
+            deadline = runtime.settings["vlm_request_deadline_s"]
             vlm = OpenAIChat(external_http, vlm_url or "", headers,
                              enrich_vlm.model(runtime.profile), deadline["connect"],
                              deadline["total"])  # fmt: skip
         if queue == "summary":
-            settings = runtime.profile.runtime
             deadline = settings["summary_request_deadline_s"]
             # #155: a chunk's calls run in parallel, so slots alone do not bound the requests.
             summary = Bounded(OpenAIChat(external_http, summary_url or "", headers,
@@ -317,7 +335,7 @@ async def run_worker(
                                          deadline["connect"], deadline["total"]),
                               settings["summary_requests_per_worker"])  # fmt: skip
         if queue == "d3":
-            deadline = runtime.profile.runtime["d3_request_deadline_s"]
+            deadline = runtime.settings["d3_request_deadline_s"]
             d3 = SystemOne(external_http, d3_url or "", headers, deadline["connect"],
                            deadline["total"])  # fmt: skip
         ports = Ports(store, reporter, vlm=vlm, summary=summary, d3=d3)

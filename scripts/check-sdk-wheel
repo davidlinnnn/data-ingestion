@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# The kp-sdk wheel (#473) in a clean environment: `scripts/check-sdk-wheel PYTHON [HTTPX]`, PYTHON
+# a version or an interpreter, as `uv venv -p` takes it, HTTPX a version to pin. It builds the
+# wheel from sdk/pyproject.toml and fails, naming each path, unless the wheel holds exactly the
+# files git tracks under src/kp_sdk and py.typed, and unless its one declared dependency is httpx.
+# Then it installs the wheel and its declared dependencies alone in a new environment and runs
+# tests/sdk_wheel_smoke.py there. CI's sdk-wheel job runs it at the lowest and highest Python the
+# SDK supports; tests/test_sdk_wheel.py at the repo's own.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+python=$1
+httpx=${2:+httpx==$2}
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+
+uv build --quiet --wheel sdk -o "$tmp/dist"
+wheel=$(echo "$tmp"/dist/kp_sdk-*.whl)
+uv venv --quiet -p "$python" "$tmp/venv"
+git ls-files src/kp_sdk | sed 's|^src/||' >"$tmp/tracked"
+"$tmp/venv/bin/python" -I - "$wheel" "$tmp/tracked" <<'EOF'
+import email
+import re
+import sys
+import zipfile
+
+wheel = zipfile.ZipFile(sys.argv[1])
+expected = set(open(sys.argv[2]).read().split()) | {"kp_sdk/py.typed"}
+names = {n for n in wheel.namelist() if not n.split("/")[0].endswith(".dist-info")}
+wrong = [f"in the wheel, not tracked under src/kp_sdk: {n}" for n in sorted(names - expected)]
+wrong += [f"missing from the wheel: {n}" for n in sorted(expected - names)]
+[metadata] = [n for n in wheel.namelist() if re.fullmatch(r"[^/]+\.dist-info/METADATA", n)]
+requires = email.message_from_bytes(wheel.read(metadata)).get_all("Requires-Dist") or []
+if [re.match(r"[A-Za-z0-9._-]*", r)[0].lower() for r in requires] != ["httpx"]:
+    wrong.append(f"the wheel's Requires-Dist must be httpx alone, not {requires}")
+sys.exit("\n".join(wrong) or None)
+EOF
+uv pip install --quiet -p "$tmp/venv/bin/python" "$wheel" ${httpx:+"$httpx"}
+"$tmp/venv/bin/python" -I tests/sdk_wheel_smoke.py

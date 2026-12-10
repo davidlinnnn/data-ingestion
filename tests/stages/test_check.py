@@ -252,7 +252,7 @@ async def test_without_an_answer_the_request_fails_retryably_and_a_rerun_fills_t
 
     failure = await failure_of(down, runtime, input)
 
-    attempts = runtime.profile.runtime["retry"]["max_attempts"]
+    attempts = runtime.settings["retry"]["max_attempts"]
     assert len(down.d3.requests) == 3 * attempts
     assert (failure.cause, failure.category, failure.reason, failure.retryable) == (
         "platform", "platform", "QUALITY_CHECK_INCOMPLETE", True,
@@ -335,7 +335,7 @@ async def test_a_judged_item_without_its_check_outcome_fails_integrity(ports, ru
 async def test_the_request_cap_counts_the_check_items(ports, runtime):
     # Four sends per unanswered chain: the three checks want 12, the cap allows
     # per_item x (7 inventory items + 3 check items) + extra = 10.
-    retry = {**runtime.profile.runtime["retry"], "max_attempts": 4}
+    retry = {**runtime.settings["retry"], "max_attempts": 4}
     capped = with_runtime(
         runtime, retry=retry, request_cap={"per_item": 1, "per_planned_request": 18, "extra": 0}
     )

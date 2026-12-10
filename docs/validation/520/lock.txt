@@ -1,0 +1,2 @@
+38 MB; ms: [0.61, 0.62, 0.63, 0.74, 0.99]; median 0.63
+negative control, a volatile default (the table is rewritten): 260 ms

@@ -1,0 +1,20 @@
+# The kp-sdk wheel (#473): the package kp_sdk alone, from its one source tree in src/kp_sdk, for
+# projection owners and Sources. Not a uv workspace member: the platform's lock, environment and
+# own wheel (which holds kp_sdk too) do not change. Build it from the repo root with
+# `uv build --wheel sdk`; an sdist cannot be built, since it would lack ../src/kp_sdk.
+# scripts/check-sdk-wheel checks the wheel.
+# The version is stated here only: the guides point here. It does not move before the pilot
+# release, so pip installs a rebuilt wheel over an installed one only with --force-reinstall.
+[project]
+name = "kp-sdk"
+version = "0.1.0"
+description = "Knowledge Platform SDK: projection owners' handoff, FakePlatform, Sources' client"
+requires-python = ">=3.12"
+dependencies = ["httpx>=0.28"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel.force-include]
+"../src/kp_sdk" = "kp_sdk"

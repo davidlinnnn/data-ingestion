@@ -1,0 +1,648 @@
+{
+  "request-queued": {
+    "status": 200,
+    "body": {
+      "request_id": "req_1",
+      "kind": "process",
+      "state": "queued",
+      "document_id": "hr:leave-policy",
+      "document_uid": "doc_1",
+      "source_revision_id": "srv_1",
+      "initiator": "source",
+      "retry_of": null,
+      "batch_id": "bat_1",
+      "created_at": "<time>",
+      "updated_at": "<time>",
+      "terminal_at": null,
+      "error": null,
+      "trace_id": "<trace_id>",
+      "projections": [],
+      "source_version": "2",
+      "retried_by": null,
+      "phase": null,
+      "details": null
+    }
+  },
+  "request-row-taken": {
+    "status": 200,
+    "body": {
+      "request_id": "req_1",
+      "kind": "process",
+      "state": "processing",
+      "document_id": "hr:leave-policy",
+      "document_uid": "doc_1",
+      "source_revision_id": "srv_1",
+      "initiator": "source",
+      "retry_of": null,
+      "batch_id": "bat_1",
+      "created_at": "<time>",
+      "updated_at": "<time>",
+      "terminal_at": null,
+      "error": null,
+      "trace_id": "<trace_id>",
+      "projections": [
+        {
+          "projection": "retrieval",
+          "state": "served",
+          "error": null,
+          "taken_at": null,
+          "details": null
+        },
+        {
+          "projection": "llm-wiki",
+          "state": "waiting",
+          "error": null,
+          "taken_at": "<time>",
+          "details": null
+        }
+      ],
+      "source_version": "2",
+      "retried_by": null,
+      "phase": "projections",
+      "details": {
+        "attempt_id": "run-a",
+        "seq": 2,
+        "stage": "finalize",
+        "progress": null
+      }
+    }
+  },
+  "request-row-failed": {
+    "status": 200,
+    "body": {
+      "request_id": "req_1",
+      "kind": "process",
+      "state": "processing",
+      "document_id": "hr:leave-policy",
+      "document_uid": "doc_1",
+      "source_revision_id": "srv_1",
+      "initiator": "source",
+      "retry_of": null,
+      "batch_id": "bat_1",
+      "created_at": "<time>",
+      "updated_at": "<time>",
+      "terminal_at": null,
+      "error": null,
+      "trace_id": "<trace_id>",
+      "projections": [
+        {
+          "projection": "retrieval",
+          "state": "served",
+          "error": null,
+          "taken_at": null,
+          "details": null
+        },
+        {
+          "projection": "llm-wiki",
+          "state": "failed",
+          "error": {
+            "domain": "llm-wiki",
+            "reason": "SYNTHESIS_FAILED",
+            "message": "Processing failed for a platform reason; the platform owner is alerted.",
+            "retryable": true,
+            "metadata": {
+              "cause": "platform"
+            },
+            "occurred_at": "<time>"
+          },
+          "taken_at": "<time>",
+          "details": null
+        }
+      ],
+      "source_version": "2",
+      "retried_by": null,
+      "phase": "projections",
+      "details": {
+        "attempt_id": "run-a",
+        "seq": 2,
+        "stage": "finalize",
+        "progress": null
+      }
+    }
+  },
+  "declare": {
+    "status": 201,
+    "body": {
+      "batch_id": "bat_2",
+      "state": "open",
+      "expires_at": "<time>",
+      "items": [
+        {
+          "index": 0,
+          "document_id": "hr:leave-policy",
+          "uploads": [
+            {
+              "path": "assets/flow.png",
+              "method": "PUT",
+              "url": "https://kp.example/v1/batches/bat_2/items/0/files/assets/flow.png"
+            }
+          ],
+          "carried_over": [
+            "policy.pdf"
+          ],
+          "document_uid": "doc_1",
+          "status": "declared"
+        }
+      ]
+    }
+  },
+  "finalize": {
+    "status": 202,
+    "body": {
+      "batch_id": "bat_2",
+      "state": "finalized",
+      "created_at": "<time>",
+      "expires_at": "<time>",
+      "finalized_at": "<time>",
+      "counts": {
+        "queued": 1
+      },
+      "items": [
+        {
+          "index": 0,
+          "document_id": "hr:leave-policy",
+          "document_uid": "doc_1",
+          "status": "queued",
+          "request_id": "req_2",
+          "source_revision_id": "srv_2"
+        }
+      ],
+      "next_page_token": ""
+    }
+  },
+  "finalize-following": {
+    "status": 202,
+    "body": {
+      "batch_id": "bat_3",
+      "state": "finalized",
+      "created_at": "<time>",
+      "expires_at": "<time>",
+      "finalized_at": "<time>",
+      "counts": {
+        "processing": 1
+      },
+      "items": [
+        {
+          "index": 0,
+          "document_id": "hr:leave-policy",
+          "document_uid": "doc_1",
+          "status": "processing",
+          "request_id": "req_2",
+          "source_revision_id": "srv_2"
+        }
+      ],
+      "next_page_token": ""
+    }
+  },
+  "request-failed": {
+    "status": 200,
+    "body": {
+      "request_id": "req_2",
+      "kind": "process",
+      "state": "failed",
+      "document_id": "hr:leave-policy",
+      "document_uid": "doc_1",
+      "source_revision_id": "srv_2",
+      "initiator": "source",
+      "retry_of": null,
+      "batch_id": "bat_2",
+      "created_at": "<time>",
+      "updated_at": "<time>",
+      "terminal_at": "<time>",
+      "error": {
+        "domain": "kp-canonicalization",
+        "reason": "PASSWORD_REQUIRED",
+        "message": "PDF needs a password",
+        "metadata": {
+          "cause": "source",
+          "category": "source"
+        },
+        "retryable": false,
+        "occurred_at": "<time>",
+        "support_ref": "temporal:req/run-a"
+      },
+      "trace_id": "<trace_id>",
+      "projections": [],
+      "source_version": "3",
+      "retried_by": null,
+      "phase": null,
+      "details": {
+        "attempt_id": "run-a",
+        "seq": 2,
+        "stage": "prepare",
+        "progress": null
+      }
+    }
+  },
+  "declare-unchanged": {
+    "status": 201,
+    "body": {
+      "batch_id": "bat_4",
+      "state": "finalized",
+      "expires_at": "<time>",
+      "items": [
+        {
+          "index": 0,
+          "document_id": "hr:leave-policy",
+          "document_uid": "doc_1",
+          "status": "unchanged",
+          "request_id": "req_2"
+        }
+      ]
+    }
+  },
+  "batch-unchanged": {
+    "status": 200,
+    "body": {
+      "batch_id": "bat_4",
+      "state": "finalized",
+      "created_at": "<time>",
+      "expires_at": "<time>",
+      "finalized_at": "<time>",
+      "counts": {
+        "unchanged": 1
+      },
+      "items": [
+        {
+          "index": 0,
+          "document_id": "hr:leave-policy",
+          "document_uid": "doc_1",
+          "status": "unchanged",
+          "request_id": "req_2",
+          "source_revision_id": "srv_2"
+        }
+      ],
+      "next_page_token": ""
+    }
+  },
+  "record": {
+    "status": 200,
+    "body": {
+      "document_id": "hr:leave-policy",
+      "document_uid": "doc_1",
+      "resource_id": "hr-all",
+      "title": "Leave policy",
+      "source_url": "https://km.example/hr/leave-policy",
+      "metadata": {
+        "km_folder": "HR/Policies"
+      },
+      "readiness": "ready_stale"
+    }
+  },
+  "status": {
+    "status": 200,
+    "body": {
+      "document_id": "hr:leave-policy",
+      "document_uid": "doc_1",
+      "readiness": "ready_stale",
+      "since": "<time>",
+      "canonical": {
+        "state": "stale",
+        "source_version": "2",
+        "canonical_revision_id": "crv_1"
+      },
+      "serving": [
+        {
+          "projection": "retrieval",
+          "state": "stale",
+          "source_version": "2"
+        },
+        {
+          "projection": "llm-wiki",
+          "state": "stale",
+          "source_version": "2"
+        }
+      ],
+      "latest": {
+        "source_version": "3",
+        "request_id": "req_2",
+        "state": "failed",
+        "phase": null,
+        "error": {
+          "domain": "kp-canonicalization",
+          "reason": "PASSWORD_REQUIRED",
+          "message": "PDF needs a password",
+          "metadata": {
+            "cause": "source",
+            "category": "source"
+          },
+          "retryable": false,
+          "occurred_at": "<time>",
+          "support_ref": "temporal:req/run-a"
+        }
+      },
+      "deletion": null,
+      "details": null
+    }
+  },
+  "request-stalled": {
+    "status": 200,
+    "body": {
+      "request_id": "req_3",
+      "kind": "process",
+      "state": "queued",
+      "document_id": "hr:travel-policy",
+      "document_uid": "doc_2",
+      "source_revision_id": "srv_3",
+      "initiator": "source",
+      "retry_of": null,
+      "batch_id": "bat_5",
+      "created_at": "<time>",
+      "updated_at": "<time>",
+      "terminal_at": null,
+      "error": {
+        "domain": "admission.knowledge-platform",
+        "reason": "PROGRESS_STALLED",
+        "message": "Not finished within the time limit; the platform owner is alerted.",
+        "retryable": false,
+        "metadata": {
+          "cause": "platform"
+        },
+        "occurred_at": "<time>"
+      },
+      "trace_id": "<trace_id>",
+      "projections": [],
+      "source_version": "1",
+      "retried_by": null,
+      "phase": null,
+      "details": null
+    }
+  },
+  "list": {
+    "status": 200,
+    "body": {
+      "documents": [
+        {
+          "document_id": "hr:leave-policy",
+          "document_uid": "doc_1",
+          "readiness": "ready_stale",
+          "since": "<time>",
+          "latest": {
+            "source_version": "3",
+            "request_id": "req_2",
+            "state": "failed",
+            "phase": null,
+            "error": {
+              "domain": "kp-canonicalization",
+              "reason": "PASSWORD_REQUIRED",
+              "message": "PDF needs a password",
+              "metadata": {
+                "cause": "source",
+                "category": "source"
+              },
+              "retryable": false,
+              "occurred_at": "<time>",
+              "support_ref": "temporal:req/run-a"
+            }
+          },
+          "needs_source_action": true,
+          "metadata": {
+            "km_folder": "HR/Policies"
+          }
+        },
+        {
+          "document_id": "hr:travel-policy",
+          "document_uid": "doc_2",
+          "readiness": "not_ready",
+          "since": "<time>",
+          "latest": {
+            "source_version": "1",
+            "request_id": "req_3",
+            "state": "queued",
+            "phase": null,
+            "error": {
+              "domain": "admission.knowledge-platform",
+              "reason": "PROGRESS_STALLED",
+              "message": "Not finished within the time limit; the platform owner is alerted.",
+              "retryable": false,
+              "metadata": {
+                "cause": "platform"
+              },
+              "occurred_at": "<time>"
+            }
+          },
+          "needs_source_action": false,
+          "metadata": null
+        }
+      ],
+      "next_page_token": ""
+    }
+  },
+  "read-not-ready": {
+    "status": 404,
+    "body": {
+      "error": {
+        "code": 404,
+        "status": "NOT_FOUND",
+        "message": "The Document has no Canonical Revision yet.",
+        "details": [
+          {
+            "@type": "type.googleapis.com/google.rpc.ErrorInfo",
+            "reason": "CANONICAL_NOT_READY",
+            "domain": "admission.knowledge-platform"
+          }
+        ]
+      },
+      "trace_id": "<trace_id>"
+    }
+  },
+  "delete": {
+    "status": 202,
+    "body": {
+      "request_id": "req_4",
+      "kind": "delete",
+      "state": "processing"
+    }
+  },
+  "status-deleting": {
+    "status": 200,
+    "body": {
+      "document_id": "hr:leave-policy",
+      "document_uid": "doc_1",
+      "readiness": "deleting",
+      "since": "<time>",
+      "canonical": null,
+      "serving": [],
+      "latest": null,
+      "deletion": {
+        "request_id": "req_4",
+        "state": "processing",
+        "requested_at": "<time>",
+        "held_by": [
+          "retrieval",
+          "llm-wiki"
+        ],
+        "purge_at": "<time>",
+        "error": null
+      },
+      "details": null
+    }
+  },
+  "delete-request-stalled": {
+    "status": 200,
+    "body": {
+      "request_id": "req_4",
+      "kind": "delete",
+      "state": "processing",
+      "document_id": "hr:leave-policy",
+      "document_uid": "doc_1",
+      "source_revision_id": null,
+      "initiator": "source",
+      "retry_of": null,
+      "batch_id": null,
+      "created_at": "<time>",
+      "updated_at": "<time>",
+      "terminal_at": null,
+      "error": {
+        "domain": "admission.knowledge-platform",
+        "reason": "DELETION_STALLED",
+        "message": "Not finished within the time limit; the platform owner is alerted.",
+        "retryable": false,
+        "metadata": {
+          "cause": "platform"
+        },
+        "occurred_at": "<time>"
+      },
+      "trace_id": "<trace_id>",
+      "projections": [
+        {
+          "projection": "retrieval",
+          "state": "waiting"
+        },
+        {
+          "projection": "llm-wiki",
+          "state": "waiting"
+        }
+      ],
+      "source_version": null,
+      "retried_by": null,
+      "phase": null,
+      "details": null
+    }
+  },
+  "status-deleted": {
+    "status": 200,
+    "body": {
+      "document_id": "hr:leave-policy",
+      "document_uid": "doc_1",
+      "readiness": "deleted",
+      "since": "<time>",
+      "canonical": null,
+      "serving": [],
+      "latest": null,
+      "deletion": {
+        "request_id": "req_4",
+        "state": "succeeded",
+        "requested_at": "<time>",
+        "held_by": [],
+        "purge_at": "<time>",
+        "error": null
+      },
+      "details": null
+    }
+  },
+  "request-cancelled": {
+    "status": 200,
+    "body": {
+      "request_id": "req_3",
+      "kind": "process",
+      "state": "cancelled",
+      "document_id": "hr:travel-policy",
+      "document_uid": "doc_2",
+      "source_revision_id": "srv_3",
+      "initiator": "source",
+      "retry_of": null,
+      "batch_id": "bat_5",
+      "created_at": "<time>",
+      "updated_at": "<time>",
+      "terminal_at": "<time>",
+      "error": null,
+      "trace_id": "<trace_id>",
+      "projections": [],
+      "source_version": "1",
+      "retried_by": null,
+      "phase": null,
+      "details": null
+    }
+  },
+  "batch-expired": {
+    "status": 409,
+    "body": {
+      "error": {
+        "code": 409,
+        "status": "FAILED_PRECONDITION",
+        "message": "The batch expired.",
+        "details": [
+          {
+            "@type": "type.googleapis.com/google.rpc.ErrorInfo",
+            "reason": "BATCH_EXPIRED",
+            "domain": "admission.knowledge-platform"
+          }
+        ]
+      },
+      "trace_id": "<trace_id>"
+    }
+  },
+  "all-rejected": {
+    "status": 422,
+    "body": {
+      "error": {
+        "code": 422,
+        "status": "FAILED_PRECONDITION",
+        "message": "Every item is rejected.",
+        "details": [
+          {
+            "@type": "type.googleapis.com/google.rpc.ErrorInfo",
+            "reason": "ALL_ITEMS_REJECTED",
+            "domain": "admission.knowledge-platform"
+          }
+        ]
+      },
+      "trace_id": "<trace_id>",
+      "items": [
+        {
+          "index": 0,
+          "document_id": "hr:new",
+          "status": "rejected",
+          "error": {
+            "reason": "RESOURCE_NOT_FOUND",
+            "message": "The Source registered no Resource with this key."
+          }
+        }
+      ]
+    }
+  },
+  "invalid-item": {
+    "status": 422,
+    "body": {
+      "error": {
+        "code": 422,
+        "status": "FAILED_PRECONDITION",
+        "message": "Every item is rejected.",
+        "details": [
+          {
+            "@type": "type.googleapis.com/google.rpc.ErrorInfo",
+            "reason": "ALL_ITEMS_REJECTED",
+            "domain": "admission.knowledge-platform"
+          }
+        ]
+      },
+      "trace_id": "<trace_id>",
+      "items": [
+        {
+          "index": 0,
+          "document_id": "hr:leave-form",
+          "status": "rejected",
+          "error": {
+            "reason": "INVALID_ARGUMENT",
+            "message": "files.1.sha256 is not 64 hexadecimal characters.",
+            "metadata": {
+              "field": "files.1.sha256",
+              "rule": "FILE_SHA256_FORMAT"
+            }
+          }
+        }
+      ]
+    }
+  }
+}

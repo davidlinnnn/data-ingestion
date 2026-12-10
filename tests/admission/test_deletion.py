@@ -3,9 +3,10 @@ and 19 as acceptance tests over the platform API, the enforcement judgment on th
 (§7.4, #414) and its gauge, and scenario 4, a resend beside the scan.
 
 Where the prototype differs from the current spec, the spec wins: since ADR-0014 there is no
-serving-time block, so the call applies the deletion and the Document reads `deleted` at once
-(scenario 14's "still ready after received" step has no counterpart), and the delete request's
-last stage is `enforced`, not `succeeded`. Scenario 19's batch 404 is #250's retention."""
+serving-time block, so the call records the deletion and the Document reads `deleting` at once
+(scenario 14's "still ready after received" step has no counterpart), and `deleted` from the
+judgment (ADR-0017; the rest of what a Source sees is test_deletion_shown's). Scenario 19's
+batch 404 is #250's retention."""
 
 import asyncio
 from datetime import UTC, datetime, timedelta
@@ -100,6 +101,14 @@ async def started(start_input: dict) -> str:
     return f"run-{start_input['request_id']}"
 
 
+# A delete request's fields (§5.5): a process request's.
+DELETE_REQUEST = (
+    "request_id kind state phase document_id document_uid source_revision_id source_version"
+    " initiator retry_of retried_by batch_id created_at updated_at terminal_at projections error"
+    " trace_id details"
+).split()
+
+
 async def test_14_a_deletion_applies_at_once_repeats_and_a_new_c_is_a_new_generation(
     platform, api, store, conn
 ):
@@ -124,15 +133,16 @@ async def test_14_a_deletion_applies_at_once_repeats_and_a_new_c_is_a_new_genera
 
     assert deleted.status_code == 202
     assert deleted.json() == {
-        "request_id": deleted.json()["request_id"], "kind": "delete", "state": "applied"
+        "request_id": deleted.json()["request_id"], "kind": "delete", "state": "processing"
     }  # fmt: skip
-    assert (seen["readiness"], seen["title"], seen["metadata"]) == ("deleted", None, None)
+    assert (seen["readiness"], seen["title"], seen["metadata"]) == ("deleting", None, None)
     assert again.status_code == 202 and again.json() == deleted.json()
     assert rejected.json()["items"][0]["error"]["reason"] == "DOCUMENT_DELETED"
     assert judged == {"enforced": 1}
     assert (request["kind"], request["state"], request["document_uid"]) == (
-        "delete", "enforced", old_uid
+        "delete", "succeeded", old_uid
     )  # fmt: skip
+    assert sorted(request) == sorted(DELETE_REQUEST)
     new_uid = of(declared, "C")["document_uid"]
     assert new_uid != old_uid and of(finalized.json(), "C")["status"] == "queued"
     assert current["document_uid"] == new_uid
@@ -175,8 +185,9 @@ async def test_a_deletion_ends_its_requests_not_dispatched_and_leaves_a_dispatch
         ended = (await hr.get(f"/v1/requests/{of(waiting.json(), 'A')['request_id']}")).json()
     starts = await dispatch_due(conn, started)
 
-    assert (ended["state"], ended["error"]["reason"]) == ("failed", "DOCUMENT_DELETED")
-    assert ended["error"]["message"] == deletion.DOCUMENT_DELETED["message"]
+    # Stored failed with DOCUMENT_DELETED (§12); a Source sees it cancelled (#332, §5.5).
+    assert (ended["state"], ended["error"]) == ("cancelled", None)
+    assert await stored(conn, ended["request_id"]) == ("failed", "DOCUMENT_DELETED")
     assert starts == 0  # nothing of the deleted Document is started
 
 
@@ -195,14 +206,25 @@ async def test_a_deletion_does_not_wait_for_a_request_a_dispatcher_holds(
             deleted = await asyncio.wait_for(hr.delete("/v1/documents/A"), timeout=5)
         held = (await hr.get(f"/v1/requests/{request_id}")).json()
 
-    assert deleted.json()["state"] == "applied"
-    assert held["state"] == "queued"
+    assert deleted.json()["state"] == "processing"
+    assert held["state"] == "cancelled"  # shown from the deletion on, though still queued
+    assert await stored(conn, request_id) == ("queued", None)
     # Had that start failed, the row is due again: it ends instead of starting.
     assert await dispatch_due(conn, started) == 0
     async with api() as hr:
         ended = (await hr.get(f"/v1/requests/{request_id}")).json()
-    assert (ended["state"], ended["error"]["reason"]) == ("failed", "DOCUMENT_DELETED")
+    assert (ended["state"], ended["error"]) == ("cancelled", None)
+    assert await stored(conn, request_id) == ("failed", "DOCUMENT_DELETED")
     assert not await (await conn.execute("SELECT 1 FROM outbox")).fetchall()
+
+
+async def stored(conn, request_id: str) -> tuple[str, str | None]:
+    """The request's stored state and error reason, which admission's own rules read."""
+    cursor = await conn.execute(
+        "SELECT state, error->>'reason' FROM request WHERE request_id = %s", (request_id,)
+    )
+    [found] = await cursor.fetchall()
+    return found
 
 
 async def test_15_a_late_success_of_a_deleted_document_does_not_restore_it(
@@ -217,6 +239,7 @@ async def test_15_a_late_success_of_a_deleted_document_does_not_restore_it(
         assert await dispatch_due(conn, started) == 1
         await hr.delete("/v1/documents/A")
         running = (await hr.get(f"/v1/requests/{request_id}")).json()
+        running_stored = await stored(conn, request_id)
         late = await record_outcome(
             conn, request_id, "succeeded", None, None, candidate(uid, request_id)
         )
@@ -226,9 +249,12 @@ async def test_15_a_late_success_of_a_deleted_document_does_not_restore_it(
         "SELECT current_canonical_revision_id FROM document WHERE document_uid = %s", (uid,)
     )
 
-    assert running["state"] == "queued"  # dispatched before the deletion: it runs on
-    assert late  # the result is recorded
-    assert seen["readiness"] == "deleted"
+    # Shown cancelled from the deletion on; dispatched before it, it runs on and its stored
+    # state takes its result.
+    assert running["state"] == "cancelled"
+    assert running_stored == ("queued", None)
+    assert late and await stored(conn, request_id) == ("succeeded", None)
+    assert seen["readiness"] == "deleting"  # recorded, not judged
     assert await cursor.fetchall() == [(None,)]
     assert offered == []  # no projection is offered the late revision
 
@@ -239,7 +265,12 @@ async def test_19_a_deleted_document_and_its_delete_request_are_404_after_30_day
     async with api() as hr:
         await submit(hr, store, [A])
         deleted = (await hr.delete("/v1/documents/A")).json()
+        assert await enforce(conn) == {"enforced": 1}  # no projection holds it
         await conn.execute("UPDATE document SET deleted_at = deleted_at - interval '31 days'")
+        await conn.execute(
+            "UPDATE request SET terminal_at = terminal_at - interval '31 days'"
+            " WHERE kind = 'delete'"
+        )
         document = await hr.get("/v1/documents/A")
         request = await hr.get(f"/v1/requests/{deleted['request_id']}")
         again = await hr.delete("/v1/documents/A")
@@ -423,6 +454,15 @@ async def test_unenforced_reason_silent(conn):
     assert await unenforced(conn, later) == {"held": 0, "silent": 1, "reset": 0}
 
 
+async def test_a_removals_only_take_is_a_take_so_its_projection_is_not_silent(conn):
+    """#476: the take clock counts a removals-only take; the deletion it holds is `held`."""
+    await overdue(conn)
+    later = datetime.now(UTC) + timedelta(minutes=15, seconds=1)
+    await take(conn, later, removals_only=True)
+
+    assert await unenforced(conn, later) == {"held": 1, "silent": 0, "reset": 0}
+
+
 async def test_unenforced_reason_reset(conn):
     """F5: held by a reset the projection has not acknowledged the Document again since; the
     Document it never confirmed counts as reset too, until its removal is acknowledged."""
@@ -450,7 +490,7 @@ async def test_4_a_platform_failure_resent_and_scanned_has_one_rerun_at_a_time(
         declared, finalized = await submit(hr, store, [A])
         uid, failed = of(declared, "A")["document_uid"], of(finalized.json(), "A")["request_id"]
         await processed(conn, failed, "failed")
-        seen = (await hr.get("/v1/documents/A")).json()
+        seen = (await hr.get("/v1/documents/A/status")).json()
         retry = of((await hr.post("/v1/batches", json={"items": [A]})).json(), "A")
         again = of((await hr.post("/v1/batches", json={"items": [A]})).json(), "A")
         scanned = await scan.run(conn, datetime.now(UTC) + timedelta(hours=2))
@@ -458,12 +498,12 @@ async def test_4_a_platform_failure_resent_and_scanned_has_one_rerun_at_a_time(
         now = datetime.now(UTC)
         [offer] = [o for o in await take(conn, now) if o.document_uid == uid]
         await acknowledged(conn, offer, now)
-        ready = (await hr.get("/v1/documents/A")).json()
+        ready = (await hr.get("/v1/documents/A/status")).json()
 
     assert seen["readiness"] == "not_ready"
-    assert seen["attention"][0]["kind"] == "processing_failed"
+    assert (seen["latest"]["request_id"], seen["latest"]["state"]) == (failed, "failed")
     assert retry["status"] == "queued" and retry["request_id"] != failed
     assert "uploads" not in retry
     assert again["request_id"] == retry["request_id"]
     assert scanned == {}  # the resend's request is active
-    assert (ready["readiness"], ready["attention"]) == ("ready", [])
+    assert (ready["readiness"], ready["latest"]["error"]) == ("ready", None)

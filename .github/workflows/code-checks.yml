@@ -5,8 +5,9 @@
 # local socket: the S3 contract against tests/s3/compose.yaml (marker `s3`)
 # and the local-socket tests (marker `network`, which download the Temporal dev server).
 # The docling tests need the pinned weights, fetched once per manifest and verified against it.
-# pytest runs in four shards balanced by measured duration (scripts/test-shard): docling on the
-# runner's CPU made one job take about 10 minutes.
+# pytest runs in eight shards balanced by measured duration (scripts/test-shard): docling on the
+# runner's CPU made one job take about 10 minutes. sdk-wheel builds the kp-sdk wheel and runs it
+# without the platform at the lowest and highest Python the SDK supports (scripts/check-sdk-wheel).
 name: code-checks
 
 on:
@@ -39,6 +40,29 @@ jobs:
       - name: Lint, format and type check
         run: scripts/check
 
+  sdk-wheel:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        # The lowest Python and httpx kp-sdk declares, and the highest Python with the newest httpx.
+        include:
+          - python: "3.12"
+            httpx: "0.28.0"
+          - python: "3.14"
+            httpx: ""
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.11.14"
+          enable-cache: true
+
+      - name: Build the kp-sdk wheel and run it in an environment of its own
+        run: scripts/check-sdk-wheel ${{ matrix.python }} ${{ matrix.httpx }}
+
   tests:
     runs-on: ubuntu-latest
     # A hung test fails here instead of at GitHub's 6-hour limit; a cold weight cache took 16 min.
@@ -46,7 +70,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
     env:
       KP_S3_ENDPOINT: http://127.0.0.1:9100
       KP_S3_BUCKET: kp-dev

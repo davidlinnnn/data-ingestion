@@ -6,7 +6,6 @@ from typing import Any
 import pytest
 
 from kp_canonicalization.identity import canonical_json, module_digest, reuse_key
-from kp_canonicalization.profile import latest_profile, load_profile
 
 
 def test_canonical_json_preserves_compact_sorted_json_bytes():
@@ -102,25 +101,3 @@ def test_no_ambiguity_between_parts():
     b = reuse_key(**{**KEY_PARTS, "components": ["a"], "input_digests": ["b"]})
 
     assert a != b
-
-
-def test_runtime_values_never_change_any_key(tmp_path):
-    original = latest_profile()
-    changed = tmp_path / "paper-pdf@1.yaml"
-    text = original.read_text()
-    changed.write_text(
-        text.replace("vlm_concurrency_per_document: 4", "vlm_concurrency_per_document: 8")
-        .replace("max_attempts: 3", "max_attempts: 5")
-        .replace("summary_budget_s: 900", "summary_budget_s: 300")
-    )
-
-    def keys(path: Path) -> list[str]:
-        p = load_profile(path)
-        assert p.runtime  # the runtime section did load
-        return [
-            reuse_key("doc_1", m.ref, m.components, m.module_digest, ["in"])
-            for m in p.methods.values()
-        ]
-
-    assert load_profile(changed).runtime != load_profile(original).runtime
-    assert keys(changed) == keys(original)

@@ -6,15 +6,18 @@ import subprocess
 import sys
 import uuid
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
+from kp_canonicalization import cli
 from kp_canonicalization.cli import main
 from kp_canonicalization.families import make_worker
 from kp_canonicalization.profile import load_profile
 from kp_canonicalization.stages import Runtime
 from kp_canonicalization.workflow import task_queue
 from tests import demo_family
+from tests.dev_settings import dev_settings
 
 
 @pytest.fixture
@@ -25,7 +28,12 @@ def demo(tmp_path, monkeypatch) -> Path:
 
 @pytest.mark.network
 async def test_the_orchestration_worker_registers_its_familys_workflow(client, ports, demo):
-    runtime = Runtime(profile=load_profile(demo), build_id="test-r1", custody_bucket="kp-dev")
+    runtime = Runtime(
+        profile=load_profile(demo),
+        build_id="test-r1",
+        custody_bucket="kp-dev",
+        settings=dev_settings("demo"),
+    )
 
     async with await make_worker(client, ports, runtime, "orchestration"):
         result = await client.execute_workflow(
@@ -62,6 +70,31 @@ def test_a_queue_the_profile_does_not_declare_exits_2(demo, monkeypatch, capsys)
 
     assert main(["worker", "--queue", "d3", "--profile", str(demo)]) == 2
     assert "demo@1 declares no d3 queue" in capsys.readouterr().err
+
+
+def test_a_worker_with_a_setting_its_family_does_not_have_exits_2(demo, monkeypatch, capsys):
+    monkeypatch.setenv("KP_CANONICALIZATION_SETTINGS", '{"preflight": {"max_pages": 100}}')
+
+    assert main(["worker", "--queue", "orchestration", "--profile", str(demo)]) == 2
+    assert "KP_CANONICALIZATION_SETTINGS: unknown key preflight" in capsys.readouterr().err
+
+
+def test_a_deployments_override_reaches_the_worker(demo, monkeypatch, root_logging):
+    """The worker the command builds runs on the family's defaults with the variable's values."""
+    monkeypatch.setenv("KP_CANONICALIZATION_SETTINGS", '{"heartbeat_interval_s": 9}')
+    monkeypatch.setattr(cli.S3ObjectStore, "from_env", lambda: SimpleNamespace(bucket="kp-dev"))
+    built = {}
+
+    def stop_at_the_runtime(**fields):
+        built.update(fields)
+        raise RuntimeError("built")
+
+    monkeypatch.setattr(cli, "Runtime", stop_at_the_runtime)
+
+    with pytest.raises(RuntimeError, match="built"):
+        main(["worker", "--queue", "orchestration", "--profile", str(demo)])
+
+    assert built["settings"] == {**demo_family.DEFAULTS, "heartbeat_interval_s": 9}
 
 
 IMPORTS = """

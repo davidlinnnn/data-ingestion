@@ -205,7 +205,6 @@ def result() -> dict:
             enrichment("document-summary:#", "document-summary", "#", summary),
         ],  # fmt: skip
         "limitations": [
-            {"code": "INLINE_MATH_NOT_RECONSTRUCTED", "scope": "profile", "detail": "d"},
             {"code": "NO_TEXT_LAYER_PAGES", "scope": "document", "detail": "pages 3"},
         ],
     }
@@ -241,12 +240,22 @@ async def test_blocks_follow_reading_order_and_render_the_body_markdown(store):
     ]  # fmt: skip
     assert block(content, "#/texts/9")["markdown"] == "- first point"
     assert [b["markdown"] for b in content["blocks"][:2]] == ["# A paper", "## Method"]
-    box = {"l": 72.0, "t": 760.0, "r": 300.0, "b": 750.0, "coord_origin": "BOTTOMLEFT"}
-    assert block(content, "#/texts/1")["locators"] == [
-        {"kind": "pdf", "page": 1, "bbox": box | {"unit": "pt"}}
-    ]
+    box = {"l": 72.0, "t": 760.0, "r": 300.0, "b": 750.0}
+    assert block(content, "#/texts/1")["locators"] == [{"kind": "pdf", "page": 1, "bbox": box}]
     assert content["pages"] == [{"page": 1, "width": 612.0, "height": 792.0,
                                  "image": content["artifacts"][0]["ref"]}]  # fmt: skip
+
+
+async def test_a_box_docling_gives_from_the_top_left_is_delivered_from_the_bottom_left(store):
+    doc = document()
+    doc["texts"][1]["prov"][0]["bbox"] = {"l": 72.0, "t": 220.2, "r": 300.0, "b": 230.2,
+                                          "coord_origin": "TOPLEFT"}  # fmt: skip
+
+    content = await mapping.build(result(), doc, store)
+
+    box = block(content, "#/texts/1")["locators"][0]["bbox"]
+    assert box == {"l": 72.0, "t": pytest.approx(571.8), "r": 300.0, "b": pytest.approx(561.8)}
+    assert box["t"] > box["b"]
 
 
 async def test_an_empty_text_delivers_orig_marked_role_uncertain(store):
@@ -303,38 +312,43 @@ async def test_formula_and_code_take_their_enrichment_and_keep_the_native_text(s
     assert block(content, "#/texts/8")["markdown"] == "```\nfor i in x:\n    f(i)\n```"
 
 
-async def test_a_table_known_to_be_wrongly_associated_keeps_its_grid_status_and_signals(store):
+async def test_a_table_known_to_be_wrongly_associated_keeps_its_grid_and_status(store):
     content = await built(store)
 
     table = next(e for e in content["enrichments"] if e["item_id"] == "table-status:#/tables/0")
     assert table == {
         "item_id": "table-status:#/tables/0",
-        "method_ref": {"id": "table-status", "version": 1, "digest": "e" * 64},
+        "method_ref": {"id": "table-status", "version": 1},
         "scope": "item",
         "origin": "reconstruction",
         "target_refs": ["#/tables/0"],
-        "content": WRONGLY_ASSOCIATED,  # the grid only: no model, metric or value association
-        "evidence_refs": [],
+        "content": {"grid": WRONGLY_ASSOCIATED["grid"]},  # no model, metric or value association
         "status": "disputed",  # delivered all the same (#84 U2)
         "status_reason": "TABLE_D3_UNFAITHFUL",
-        "signals": D3_SIGNALS,
     }
 
 
-async def test_evidence_is_a_reference_and_no_full_key_is_in_the_content(store):
+async def test_a_result_s_evidence_digests_and_runtime_stay_out_of_the_content(store):
     content = await built(store)
 
     formula = next(e for e in content["enrichments"] if e["item_id"] == "formula:#/texts/7")
-    assert formula["evidence_refs"] == [f"{CROP_KEY}/crop.png"]
+    assert set(formula) == {"item_id", "method_ref", "scope", "origin", "target_refs",
+                            "content", "status", "status_reason"}  # fmt: skip
+    assert content["processing"] == {
+        "profile": "paper-pdf@1",
+        "status_rule": "v1",
+        "methods": [{"id": "canonical-mapping", "version": 1, "components": []}],
+    }
+    assert f"{CROP_KEY}/crop.png" not in json.dumps(content)
     assert "documents/" not in json.dumps(content)
 
 
-async def test_two_kinds_of_limitation_and_furniture_left_out_by_rule(store):
+async def test_the_documents_limitation_and_furniture_left_out_by_rule(store):
     content = await built(store)
 
-    assert [(x["code"], x["scope"]) for x in content["limitations"]] == [
-        ("INLINE_MATH_NOT_RECONSTRUCTED", "profile"), ("NO_TEXT_LAYER_PAGES", "document"),
-    ]  # fmt: skip
+    assert content["limitations"] == [
+        {"code": "NO_TEXT_LAYER_PAGES", "scope": "document", "detail": "pages 3"}
+    ]
     assert content["omitted"] == [{"ref": "#/texts/0", "reason": "FURNITURE"}]
     assert "Running head" not in json.dumps(content["blocks"])
 
@@ -349,8 +363,6 @@ async def test_every_referenced_artifact_is_in_the_manifest_with_its_digest_and_
          "sha256": hashlib.sha256(PAGE_PNG).hexdigest(), "size": len(PAGE_PNG)},
         {"ref": picture, "kind": "picture_image", "media_type": "image/png",
          "sha256": hashlib.sha256(PICTURE_PNG).hexdigest(), "size": len(PICTURE_PNG)},
-        {"ref": f"{CROP_KEY}/crop.png", "kind": "evidence", "media_type": "image/png",
-         "sha256": hashlib.sha256(CROP_PNG).hexdigest(), "size": len(CROP_PNG)},
     ]  # fmt: skip
     assert [a["ref"] for a in content["artifacts"]] == sorted(
         a["ref"] for a in content["artifacts"]
@@ -416,11 +428,14 @@ def broken(content: dict, change) -> dict:
 CHANGES = {
     "SCHEMA": [
         lambda c: c.update(extra=1),
+        lambda c: c["limitations"][0].update(scope="profile"),  # method-level: spec §3.5 (#516)
         lambda c: c["enrichments"][0].update(status="failed"),
         lambda c: c["enrichments"][0].update(status="verified"),
         lambda c: block(c, "#/tables/0").update(text="cells"),
         lambda c: block(c, "#/pictures/0").update(image=None),  # a picture without its image
         lambda c: block(c, "#/texts/1")["locators"][0].pop("kind"),
+        # a box left from the top left: its top below its bottom (spec §3.2)
+        lambda c: block(c, "#/texts/1")["locators"][0]["bbox"].update(t=700.0),
         lambda c: c["enrichments"][2]["content"].update(association={"A": "0.9"}),
         lambda c: c["enrichments"][2]["content"]["grid"]["cells"][0].pop("row_span"),
         lambda c: c["enrichments"][-1]["content"]["sections"][0]["sentences"][0].pop("text"),
@@ -436,7 +451,7 @@ CHANGES = {
     "REFERENCE_FORM": [
         lambda c: [a.update(ref=ITEMS + a["ref"]) for a in c["artifacts"]]
         and c["pages"][0].update(image=ITEMS + c["pages"][0]["image"]),
-        lambda c: c["enrichments"][4].update(evidence_refs=[f"{CROP_KEY}/../x.png"]),
+        lambda c: block(c, "#/pictures/0").update(image=f"{PICTURE_KEY}/../x.png"),
     ],
     "REFERENCE_UNLISTED": [
         lambda c: c["artifacts"].pop(),
@@ -489,6 +504,43 @@ async def test_a_candidate_that_breaks_a_check_fails_it_not_retryable(store, che
     assert failure.metadata["check"] == check
 
 
+# Each field #512 removed, added back to valid content, and the end of the SCHEMA detail that
+# names it. The old checks passed each of these values (docs/validation/512/old_controls.txt).
+TABLE = 2  # the table-status entry of #/tables/0
+REMOVED = {
+    "bbox.unit": (".bbox.unit", lambda c: block(c, "#/texts/1")["locators"][0]["bbox"].update(
+        unit="pt")),
+    "bbox.coord_origin": (".bbox.coord_origin", lambda c: block(c, "#/texts/1")["locators"][0][
+        "bbox"].update(coord_origin="BOTTOMLEFT")),
+    "native_text bbox.unit": (".bbox.unit", lambda c: block(c, "#/pictures/0")["native_text"][0][
+        "locators"][0]["bbox"].update(unit="pt")),
+    "table-status html": (".content.html", lambda c: c["enrichments"][TABLE]["content"].update(
+        html="<table/>")),
+    "method_ref.digest": (".method_ref.digest", lambda c: c["enrichments"][0]["method_ref"].update(
+        digest="e" * 64)),
+    "module_digest": (".module_digest", lambda c: c["processing"]["methods"][0].update(
+        module_digest="9" * 64)),
+    "runtime_identity": ("processing.runtime_identity", lambda c: c["processing"].update(
+        runtime_identity={"python": "3.12", "build_id": "1-r1"})),
+    "evidence_refs": (".evidence_refs", lambda c: c["enrichments"][0].update(evidence_refs=[])),
+    "signals": (".signals", lambda c: c["enrichments"][TABLE].update(signals=D3_SIGNALS)),
+    "an evidence artifact": (".kind", lambda c: c["artifacts"].append(
+        {**c["artifacts"][0], "ref": f"{CROP_KEY}/crop.png", "kind": "evidence"})),
+}  # fmt: skip
+
+
+@pytest.mark.parametrize("field", REMOVED)
+async def test_a_removed_field_added_back_fails_the_schema_check_at_that_field(store, field):
+    named, change = REMOVED[field]
+    content = broken(await built(store), change)
+
+    with pytest.raises(ProcessingFailure) as caught:
+        await mapping.validate(content, result(), document(), store)
+
+    assert caught.value.metadata["check"] == "SCHEMA"
+    assert caught.value.metadata["detail"].endswith(named)
+
+
 @pytest.mark.parametrize(
     "damage",
     [
@@ -499,7 +551,8 @@ async def test_a_candidate_that_breaks_a_check_fails_it_not_retryable(store, che
 )
 async def test_an_artifact_missing_or_changed_fails_retryable(store, damage):
     content = await built(store)
-    damage(store, f"{ITEMS}{CROP_KEY}/crop.png")
+    picture = result()["native"]["picture_images"][0]["ref"]
+    damage(store, picture)
 
     with pytest.raises(ProcessingFailure) as caught:
         await mapping.validate(content, result(), document(), store)
@@ -508,7 +561,7 @@ async def test_an_artifact_missing_or_changed_fails_retryable(store, damage):
     assert (failure.category, failure.reason, failure.retryable) == (
         "integrity", "ARTIFACT_MISMATCH", True,
     )  # fmt: skip
-    assert failure.metadata == {"check": "ARTIFACT", "detail": f"{CROP_KEY}/crop.png"}
+    assert failure.metadata == {"check": "ARTIFACT", "detail": picture.removeprefix(ITEMS)}
 
 
 async def test_a_page_image_that_differs_from_its_declared_digest_fails(store):
@@ -522,6 +575,21 @@ async def test_a_page_image_that_differs_from_its_declared_digest_fails(store):
         await mapping.validate(content, result(), document(), store)
 
     assert caught.value.reason == "ARTIFACT_MISMATCH"
+
+
+async def test_an_image_no_group_or_assembly_declared_fails_even_when_the_manifest_agrees(store):
+    content = await built(store)
+    other = f"{'e' * 64}/pages/1.png"  # stored, referenced and listed, but no group declares it
+    store.objects[ITEMS + other] = b"other"
+    content["pages"][0]["image"] = other
+    entry = next(a for a in content["artifacts"] if a["kind"] == "page_image")
+    entry.update(ref=other, sha256=hashlib.sha256(b"other").hexdigest(), size=5)
+    content["artifacts"].sort(key=lambda a: a["ref"])
+
+    with pytest.raises(ProcessingFailure) as caught:
+        await mapping.validate(content, result(), document(), store)
+
+    assert caught.value.metadata == {"check": "ARTIFACT", "detail": other}
 
 
 # --- a Markdown content (spec §3, #316): the checks that read the content alone ---------------
@@ -558,8 +626,6 @@ MARKDOWN_CHANGES = {
         lambda c: c["omitted"][0].update(reason="FURNITURE"),  # furniture is a node
         lambda c: c["omitted"].append({"ref": "#/texts/0", "reason": "FRONT_MATTER"}),  # a range
         lambda c: c["omitted"].append({"ref": "#/texts/0", "reason": "THEMATIC_BREAK"}),  # a range
-        lambda c: c["processing"]["runtime_identity"].update(docling_slim=2),
-        lambda c: c["processing"]["runtime_identity"].update(docling_slim=None),  # absent, not null
     ],
     "REFERENCE_FORM": [
         lambda c: block(c, "#/pictures/0").update(image="assets/report.png"),
@@ -575,7 +641,7 @@ MARKDOWN_CHANGES = {
         lambda c: block(c, "#/texts/3").update(parent="#/texts/8"),  # a later block
         lambda c: c["enrichments"].append({  # a status on the source's own cells
             **c["enrichments"][0], "target_refs": ["#/tables/0"], "content": "",
-            "method_ref": {"id": "table-status", "version": 1, "digest": "e" * 64}}),
+            "method_ref": {"id": "table-status", "version": 1}}),
         lambda c: c["enrichments"][0]["target_refs"].append("#/pictures/1"),  # not captured
     ],
 }  # fmt: skip
@@ -617,7 +683,7 @@ PPTX_CHANGES = {
         lambda c: block(c, "#/texts/0")["locators"][0].update(slide=0),
         lambda c: block(c, "#/texts/0")["locators"][0].pop("slide"),
         lambda c: block(c, "#/texts/0")["locators"][0].update(bbox=None),  # absent, never null
-        lambda c: block(c, "#/texts/0")["locators"][0]["bbox"].update(coord_origin="BOTTOMLEFT"),
+        lambda c: block(c, "#/texts/0")["locators"][0]["bbox"].update(coord_origin="TOPLEFT"),
         lambda c: c["omitted"].append({"ref": "#/texts/99", "reason": "HIDDEN_SLIDE"}),  # a range
         lambda c: c["omitted"][0].update(reason="HIDDEN_SLIDES"),
     ],

@@ -58,6 +58,10 @@ The specification's §7.4 states the new protocol; the protocol as built was
   durable; that work is done once more. The simulation gives "one at a time"
   its range: it holds for writes, not for computation (Consequences). That is
   the simulation's result; the user was not asked to rule on it.
+  Dated note, 2026-12-09 ([#485](https://github.com/davidlinnnn/data-ingestion/issues/485), #519; built by #520). A2 stands under the
+  kept offer (F1's note of the same date): a record still has one offer and
+  one write window at a time, and the later revision waits until the kept
+  offer ends.
 - **No broker** (A3). The platform keeps the state in its own database.
   [ADR-0009](0009-no-broker-between-platform-and-projections.md)'s decision against a
   broker stands; E3 below replaces its one-reader rule.
@@ -91,10 +95,45 @@ The specification's §7.4 states the new protocol; the protocol as built was
   how long the platform waits for an offered Document before it offers it
   again. A "still working" report keeps the wait from running out; only
   silence past the limit leads to a new offer.
+  Dated note, 2026-12-09 ([#485](https://github.com/davidlinnnn/data-ingestion/issues/485), #519; built by #520): a "still working"
+  report moves a kept offer's due time no later than its keep end, the first
+  keep plus the registered wait (F1's note). For an offer that is not kept,
+  B5 stands.
 - **A Document that never succeeds keeps being offered** (B6), at growing
   intervals and with an alert to the projection's team. There is no count
   limit. A Source sees what ADR-0017 says: the request stays `processing` and
   that projection's row shows `failed`, which is not a final answer.
+  Dated note, 2026-12-08 ([#479](https://github.com/davidlinnnn/data-ingestion/issues/479),
+  built 2026-12-09). User ruling: the platform sets a count limit, 8 by
+  default; only `failed` reports the owner sends count, silence does not; at
+  the limit the platform stops offering the Document, the row is `failed` and
+  final, and the request settles `failed` (ADR-0017's dated note); a Document
+  stopped by an outage is recovered with a Reset. Like NATS JetStream's
+  `MaxDeliver`, "the limit on attempts. It caps how many times the server will
+  deliver one message"
+  ([NATS, Acknowledgment](https://docs.nats.io/learn/jetstream/acknowledgment)),
+  it caps a count; here the count is of the `failed` reports the platform
+  takes, and an offer that ends unanswered is not counted. Decided in the
+  specification (§7.4 Reports), not ruled: the limit is registered per
+  projection as `max_failed_reports`, 1 to 50; the count is anchored to the
+  record's generation and `seq`, so whatever gives the record a new one
+  restarts it from 0 (a new revision, a platform rerun, a Redo, a rebind, a
+  Reset, and a Knowledge Profile change only when it changes the record's
+  target: the projection dropped and walked to a removal, then added back; one
+  dropped and added back within one `declare` cycle leaves the record
+  stopped); a removal has no limit.
+  Dated note, 2026-12-09 ([#507](https://github.com/davidlinnnn/data-ingestion/issues/507)).
+  User ruling, replacing "silence does not" of the 2026-12-08 note: silence
+  counts toward the limit, and a record whose last offer ended in silence
+  shows the platform's error (`PROGRESS_STALLED`, cause `platform`) on its
+  stopped row; one whose last offer reported `failed` shows that report's.
+  Decided in the specification (§7.4 Reports), not ruled: the count is of
+  offers of the write that end without success, each `take` of the write one
+  however often a token confirms again, which is `MaxDeliver`'s own count; the
+  take that reaches the limit marks its offer as the stopping offer, whose
+  first end without success stops the record (a `failed` report, or its wait
+  or write window passing), whichever token holds it; the registered value is
+  compared at the take. The name `max_failed_reports` is kept.
 - **A projection that does not pull holds back only what it holds** (B2). The
   Documents it still holds stay `deleting`; a Document it never held is judged
   as usual. The platform alerts.
@@ -119,6 +158,33 @@ The specification's §7.4 states the new protocol; the protocol as built was
   cleared: a copy of its data kept for going back is either kept cleared of
   removed Documents or dropped, as the team's obligation. The changeover and
   the way back are the team's own.
+  Dated note, 2026-12-08 ([#474](https://github.com/davidlinnnn/data-ingestion/issues/474)
+  A3, written into the specification by
+  [#475](https://github.com/davidlinnnn/data-ingestion/issues/475)). User
+  ruling: an acknowledged removal no longer means that every copy is cleared
+  at once. The team may mark the data first and delete it later, on three
+  conditions that the
+  [specification's §7.4](../design/knowledge-platform-admission-spec.md#74-projection-reports)
+  (The owner's obligations) states:
+  - from the `done`, nothing the projection serves finds the Document under
+    that Resource or cites it, a copy kept for going back included;
+  - data kept marked is deleted for good within 30 days of the `done`
+    (provisional). This binds the team's online store, not its backups, and
+    the Document's catalog fields and Source Metadata fall under the same
+    conditions;
+  - marked data is used again only after a new offer of that Document is
+    confirmed with `write`.
+
+  The ruling answered an owner team's request (#474 A3), which came with a
+  guarantee that nothing finds the Document after its report. The reason for
+  putting it to the user, from #475: the platform too keeps its own copy after
+  a Source sees `deleted`, until `purge_at` (specification §8, #267). Where
+  this record speaks of a kept copy that still holds a removed Document (F8,
+  Consequences), read: one in which it can still be found. Decided in the
+  specification, not ruled:
+  - the `done` asserts the first condition only;
+  - deleting marked data for good needs no offer and no confirmation;
+  - the limit counts from the `done` that acknowledged the marking.
 - **A projection may keep serving old data while it builds new data** (C1).
 - **"Redo everything" is a declaration** (C6). A team declares it for its own
   projection. The platform offers every Document again, as bulk work. While it
@@ -155,6 +221,12 @@ and one Document may feed several pages.
   waiting in the team's own queue shows `waiting`, which needs no report. The
   registered wait covers the batch window, or the team reports "still
   working". A removal does not wait for a batch.
+  Dated note, 2026-12-09 ([#485](https://github.com/davidlinnnn/data-ingestion/issues/485), #519; built by #520): for a kept offer
+  (F1's note) the "or" does not hold. The registered wait is a condition of
+  the keep: it covers the team's queue plus its longest round, and "still
+  working" does not stand in for it, since it does not move the keep end. No
+  ruling stood behind preferring "still working" to a longer wait; the
+  projection owner guide's advice to that effect is withdrawn (#519).
 - **Whether a Resource's pages change together** is the Wiki team's own choice
   (D4). The contract says nothing about it.
 
@@ -199,6 +271,58 @@ wrong acknowledgement did not fit the mechanics.
   costly work was wasted, and while a write is in its window the platform
   does not offer that Document's removal, so a removal waits at most one
   write window.
+  Dated note, 2026-12-09 ([#485](https://github.com/davidlinnnn/data-ingestion/issues/485), user rulings; written into the
+  [specification's §7.4](../design/knowledge-platform-admission-spec.md#74-projection-reports), Kept offers, by #519; built by #520). One case of "expired" is
+  replaced: a later Source Revision of the same Document under the same
+  Resource no longer ends an offer that is not yet confirmed. The offer is
+  kept, its confirmation may still answer go-ahead until its due time, which
+  "still working" moves no later than the keep end (the first keep plus the
+  registered wait), and the later revision is offered when the kept offer
+  ends. Every other change ends such an offer as before, a kept one included:
+  a platform refresh, the scan's redo of a withdrawn version's revision, a
+  Redo, a deletion, a rebind, a Knowledge Profile change, a Reset and a
+  restore. For those, the accepted cost "costly work was wasted" stands. The
+  reason for the limit to a later Source Revision: a platform refresh, a Redo
+  and the scan's redo of a withdrawn version's revision are one-time events,
+  which do not keep a Document from ever being written; and the raise that
+  would first keep an offer of a revision that a withdrawn method version
+  made ends it instead, so no first keep extends the life of such an offer.
+  A version withdrawn during a keep changes nothing. That does not say that
+  nothing a withdrawn version made lands after the withdrawal: the handoff is
+  not told of a withdrawal, and such a revision is offered and confirmed, as
+  before, until its redo is accepted. The removal's cost gains
+  one case: a removal also waits at most one write window behind a kept
+  offer's write that was let through, which before was answered "expired".
+  Costs shown to the user and accepted (#485, B1 and C2): a Source is shown
+  the earlier revision first and the later one a round later, at worst the
+  keep end plus one write window plus one round (the specification's The
+  bound adds the premise: the registered wait unchanged during the keep). One more cost, stated in
+  #485's handoff to #474 and accepted by the user on 2026-12-10 as the result
+  of #485's A2: every round lands, so a Document changed often costs one
+  round for each version.
+  Evidence: for safety,
+  [#478's conclusion](https://github.com/davidlinnnn/data-ingestion/issues/478#issuecomment-7516097457); for what a Source is shown, [#514's conclusion](https://github.com/davidlinnnn/data-ingestion/issues/514#issuecomment-7552408306); the rules added after them are
+  verified by #520's tests. Decided in the specification, not ruled: a
+  kept offer's end without success counts toward nothing and the keep voids
+  the stop mark (#485, E, the main line's, told to the user); a change inside
+  a write window ends every offer, kept or not; the keep is judged by the
+  two revisions, whoever started the request, so the scan's rerun of a later
+  Source Revision whose request ended `VERSION_WITHDRAWN`, accepted while the
+  current revision is not a withdrawn version's, keeps the offer; the first
+  keep is refused when the revision being replaced is a withdrawn version's,
+  and that condition is of the first keep only: a kept offer stays kept at a
+  further later revision, since its keep end was fixed at the first keep; a
+  `confirm` of the kept offer's token that answers "already written", or its
+  written or skipped report that is a resend, ends the kept offer; its
+  failure report ends it as before, and "still working" ends nothing.
+  Ruled on 2026-12-10, after #520 built it, on the points
+  [#520's closing comment](https://github.com/davidlinnnn/data-ingestion/issues/520#issuecomment-7560348445)
+  lists as done without a ruling: a registered wait lowered during a keep
+  applies from the next "still working", which is still taken although the
+  offer may then be past its new keep end; the seven differences of a pod of
+  the earlier image while both images run (the specification's §13) are
+  accepted; the SDK's `FakePlatform` models neither a withdrawn method version
+  nor a wait changed during a keep, and the platform's own tests cover both.
 - **A removed Document is not written back by a late publish, as the owner's
   obligation** (F2). How is the owner's own: for example one generation of a
   page at a time, with the removal queued behind it. The platform does not
@@ -233,6 +357,28 @@ wrong acknowledgement did not fit the mechanics.
   1 hour (5 minutes for a removal), with an alert at the fifth failure in a
   row; a write window of 60 seconds by default and 5 minutes at most; and,
   before "redo everything" is declared, a count of what it would affect.
+  Dated note, 2026-12-08 (#479): the alert at the fifth failure in a row
+  stays, read from `kp_handoff_records_failing`, which now leaves stopped
+  records out, so one record does not raise both alerts; it is the only
+  failure alert for a write whose offers end in silence and for a removal,
+  neither of which is ever stopped. The stop has an alert of its own, from
+  `kp_handoff_stops_total`, at `max_failed_reports` (8 by default, 1 to 50,
+  registered by each projection); `kp_handoff_records_stopped` shows how many
+  records are stopped.
+  Dated note, 2026-12-09 ([#507](https://github.com/davidlinnnn/data-ingestion/issues/507)):
+  silence now counts toward the stop, so the fifth failure in a row is no
+  longer the only failure alert for a write whose offers end in silence: such
+  a write raises it first when its `max_failed_reports` is above 5, and the
+  stop's alert when its stop is stored. It
+  stays the only failure alert for a removal.
+  Dated note, 2026-12-09 ([#485](https://github.com/davidlinnnn/data-ingestion/issues/485), #519; built by #520): "no cap on the
+  total that 'still working' reports can extend" stands for an offer that is
+  not kept; a kept offer ends at its keep end at the latest, with the
+  registered wait unchanged during the keep (specification §7.4, Kept offers,
+  The keep end; F1's note). Two
+  measures are added, `kp_handoff_offers_keep_ended_total` and
+  `kp_handoff_offers_kept` (specification §7.4, Logs and metrics); an alert
+  rule on the first is #78's.
 - **Who declares** (F7). A team declares a restore and "redo everything" for
   its own projection. Platform operations declare a restore of the platform's
   database and the retirement of a projection. Each has a declarative form;
@@ -290,9 +436,16 @@ it left unset (G2). The user ruled on both
 - **An owner whose read of an offer's content answers `410` or `503`
   `CONTENT_MISSING` reports `failed`** (G2). For `CONTENT_MISSING` the
   platform offers the Document again at growing intervals (B6) and alerts
-  after five failures in a row (F6). After a `410` the target has already
+  after five failures in a row (F6). (Dated note, 2026-12-08, #479: the
+  platform offers it until its `max_failed_reports`-th `failed` report, then
+  stops and raises the stop's alert; storage losing the object stops the
+  Document after that many reports.) After a `410` the target has already
   changed: that report is ignored, and the Document, while still owed, is
-  offered with the new target. No new answer and no new rule.
+  offered with the new target. G2 itself added no answer and no rule. On
+  2026-12-07 (#433) the rule in force widened: any failure of a content read,
+  once the owner's retries are spent, is reported `failed` with that
+  failure's own reason, the platform error's or, with no answer, the owner's
+  (admission spec §7.4 Reports).
 
 Decided by the user on 2026-12-05 and 2026-12-06, in a review of the handoff
 recorded on #325
@@ -395,7 +548,10 @@ The canonical consumption design record
   of a Document have a count limit, after which it reports `failed` and stops
   until a new event for that Document arrives (owner guide §12.2; DR §6, "One
   projection fails"): under B6 the stop does not last, because the platform
-  offers the Document again, with no count limit.
+  offers the Document again, with no count limit. (Dated note, 2026-12-08,
+  #479: the platform's own stop now lasts, after `max_failed_reports` `failed`
+  reports of one target, until the record is raised (a new revision, a Redo)
+  or a Reset; the owner still keeps no count.)
 - **DR D2**, the Builds the platform manages: a new Build as a second feed
   consumer, the switch gates, `switch_seq`, `replaces`, retention, the
   switch-back and retire reports, `approval_ref` and `evidence_ref`; with
@@ -583,6 +739,18 @@ provisional.
 - The calls for a team's declarations (F7a) in the SDK. The owner's interface
   itself is delivered (`kp_sdk.handoff`,
   [#407](https://github.com/davidlinnnn/data-ingestion/issues/407)).
+- Dated note, 2026-12-09 ([#485](https://github.com/davidlinnnn/data-ingestion/issues/485)): five options were not taken with the kept
+  offer (F1's note). Each stays closed until the fact beside it is seen:
+  - a "started" signal from the owner, with the keep counted from it instead
+    of from the take: a measured queue time about as long as a round;
+  - a "still working" answer that tells the owner a later revision waits:
+    the same fact;
+  - a keep end registered apart from the wait: a team that needs a short wait
+    with a long keep end (then an optional value, the wait by default);
+  - a report that does not count toward `max_failed_reports`: after go-live,
+    the stop alerts show healthy Documents stopped because of their batch;
+  - keeping an offer at a platform rerun or a Redo: platform reruns frequent
+    enough that the processing they discard can be measured and matters.
 
 Conditions from #406 that #408 writes into the specification:
 

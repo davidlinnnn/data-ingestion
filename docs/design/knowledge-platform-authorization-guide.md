@@ -52,11 +52,12 @@
 - 搜尋：serving gateway 取得這個使用者可讀的 Resource 清單，交給讀取端；讀取端只在這份清單的範圍內搜尋、排名、計數。讀取端的這項義務不會消失，只是從自己問 authz API，變成照 serving gateway 給的清單過濾。
 - 讀取端只接受來自 serving gateway 服務身分的清單。其他呼叫方給的清單不能當成授權依據；沒有清單的請求不給內容。
 - serving gateway 建好之前，本文的做法不變：各讀取端自己驗證使用者、自己問 authz API，也不接受呼叫方傳入的 Resource 清單。authz API 的路由不因這個方向而改變。
+- **pilot 現況（使用者 2026-12-08，#76）：** 沒有 serving gateway。Source 讀自己文件的 Canonical 內容與圖，走 `/v1/` 之下的路由（[admission 規格](knowledge-platform-admission-spec.md) §5.9，#472），這組路由自己是 PEP：credential 要帶 `read`，平台確認文件屬於這個 Source 之後，以這個 Source（不是使用者）為主體，對文件的 Resource 問 `read`，`deny` 回和文件不存在相同的 `404`，無法判定回 `503`。每次判定記一行 log（`decision_id`、結果、`deny` 的 `reason`），不計入判定次數的 metrics。只有 `read`、沒有 `submit` 的 credential 查單一文件的紀錄與狀態（`GET /v1/documents/{document_id}` 與 `/status`，規格 §5.6，#492）時，也照這樣問一次；有 `submit` 的 credential 查這兩條不問。Source 以外的應用拿它要讀的那個 Source 的 credential。授權模型（`authz.zed`）沒有給 Source `read`，讀者只有使用者與 client，所以照模型判定的授權來源會拒絕這個判定。**授權那一版取代全放行時，判定的主體改成呼叫的應用所代表的使用者**：對文件的 Resource 問這個使用者能不能 `read`（使用者 2026-12-08 裁決，#76）。Source 的 credential 仍決定查得到哪些文件，所以經由這組路由的讀取不會跨 Source；授權模型不改。沒有帶使用者身分的讀取，那時拿不到內容。留給授權那一版決定的：應用怎麼帶使用者的身分、平台怎麼驗證它（參考 §5 第 1 點：不接受呼叫方自稱的使用者 id；資料安全設計 F6：token 限定 audience、不轉送）、應用算不算委派規則裡的 `actor`（授權設計 E1），以及沒有使用者的讀取回什麼。在那之前主體是 Source。
 - 留給 #76 的：serving gateway 從哪裡取得判定與文件所屬的 Resource、清單怎麼傳與大小上限、要不要把驗證過的使用者往下傳、讀取端自己記錄所屬 Resource 的單一項目（Wiki 頁、命中的段落）怎麼處理、怎麼確保讀取端不能被繞過 serving gateway 直接呼叫、判定由誰記錄、拿不到判定時回什麼。
 
 **pilot 現況：全部放行。** pilot 不做存取控制，後果是每個通過身分驗證的使用者都讀得到這套部署裡的所有文件。這是 2026-11-13 接受的後果。部署設定不是 `pilot` 時，全放行會拒絕啟動；這個防護只和設定一樣可靠。
 
-**移除不是立即的。** 文件被刪除、撤回或改綁之後，內容由各讀取端在清理時限內清掉，目標是 10 分鐘。讀取端在查詢當下不向平台確認文件現況（[ADR-0014](../adr/0014-removal-by-projection-cleanup.md)）。
+**移除不是立即的。** 文件被刪除、撤回或改綁之後，內容在清理時限內從各讀取端變成查不到，目標是 10 分鐘；讀取端可以先標記、30 天內（暫定）再從線上儲存實體刪除，不含備份（[規格](knowledge-platform-admission-spec.md#74-projection-reports) §7.4 The owner's obligations）。讀取端在查詢當下不向平台確認文件現況（[ADR-0014](../adr/0014-removal-by-projection-cleanup.md)）。
 
 **正式環境之前要換成真正的授權來源。** 預定的路線是公司的 GAM，目前在等 GAM 的 API 資訊（#86）。全部的選項見 §2.4。
 
@@ -109,7 +110,7 @@ flowchart LR
 圖上要注意四件事：
 
 - **各部分做到哪裡，見 §7。** 讀取端和平台之間的交接（[規格 §7.4](knowledge-platform-admission-spec.md#74-projection-reports)）已實作。
-- **Source 與使用者都不呼叫 authz API。** Source 只呼叫平台 API 登記 Resource 和交文件；使用者只接觸讀取端。authz API 不對外開放（§6.1），只接受登錄過的讀取端。
+- **Source 與使用者都不呼叫 authz API。** Source 只呼叫平台 API 登記 Resource、交文件和讀自己文件的內容（§1）；使用者只接觸讀取端。authz API 不對外開放（§6.1），只接受登錄過的讀取端。
 - **讀取端不知道後面接的是哪一種授權來源。** request 與 response 的格式不因授權來源而變。
 - **走 GAM 路線時，誰能讀由 Source 自己在 GAM 設定，不經過平台。** 圖上沒有畫這條線；流程見 §3.2。
 
@@ -179,7 +180,7 @@ flowchart LR
 
 | 誰 | 做什麼 | 備註 |
 |---|---|---|
-| 平台維運 | 登錄 Source（`km`）與它的憑證，交給 KM 的開發者 | 憑證的權限有兩種：`submit`（交文件）與 `manage_relations`（登記與刪除 Resource）。設定格式由 #78 定 |
+| 平台維運 | 登錄 Source（`km`）與它的憑證，交給 KM 的開發者 | 憑證的權限有三種：`submit`（交文件）、`manage_relations`（登記與刪除 Resource）與 `read`（讀自己文件的 Canonical 內容，#472，以及單一文件的紀錄與狀態，#492）。設定格式由 #78 定 |
 | 平台維運 | 登錄每個讀取端的憑證與名稱，交給讀取端的維運 | 設定裡只放憑證的 SHA-256，不放憑證本身 |
 | 平台維運 | 登錄 agent 應用（`research-agent`） | 供稽核紀錄使用 |
 | 平台維運（GAM 路線） | 在 Source 的設定寫明：它在 GAM 用的物件型別，以及代表「讀」的權限名稱 | #86 確認 |
@@ -342,7 +343,7 @@ sequenceDiagram
 要點：
 
 - **為什麼不跨 Resource 合成**：一個頁面如果用了兩個 Resource 的文件，只能讀其中一個的人就會透過頁面看到另一個的內容（ADR-0007）。需要跨讀者群的主題時，由 Source 建一個涵蓋目標讀者的 Resource。
-- **不必立即下架頁面（2026-11-14 與 2026-11-15 裁決，ADR-0014）。** 文件被刪除、撤回或改綁之後，用到它的頁面由 LLM-Wiki 的流程在清理時限內清掉。時限的目標是 10 分鐘，還沒量測，由 #56 定案。這取代了 [consumption 設計](https://github.com/davidlinnnn/data-ingestion/blob/3c264f06c0ee40b0e96de4be2de38cdef91a8a2f/docs/design/knowledge-platform-canonical-consumption.md) B5 原本「查詢當下就隱藏頁面」的要求。
+- **不必立即下架頁面（2026-11-14 與 2026-11-15 裁決，ADR-0014）。** 文件被刪除、撤回或改綁之後，用到它的頁面由 LLM-Wiki 的流程在清理時限內變成查不到。時限的目標是 10 分鐘，還沒量測，由 #56 定案。這取代了 [consumption 設計](https://github.com/davidlinnnn/data-ingestion/blob/3c264f06c0ee40b0e96de4be2de38cdef91a8a2f/docs/design/knowledge-platform-canonical-consumption.md) B5 原本「查詢當下就隱藏頁面」的要求。
 - **拒絕與不存在要長得一樣。** 回 `404`，不要讓使用者從回應分辨「沒有這一頁」和「你沒有權限」。
 - **無法判定時，回應會透露頁面存在。** 頁面不存在回 `404`，頁面存在但無法判定回錯誤，兩者分得出來。這是接受的殘餘：要消除它，讀取端得對不存在的頁面也呼叫 authz API。
 - **建頁面時不問授權**，因為頁面的讀者就是它所屬 Resource 的讀者，在讀取時才判定。
@@ -386,7 +387,7 @@ sequenceDiagram
 
 pilot 沒有權限資料，所以第一列不適用。
 
-**清理時限**的目標是 10 分鐘，還沒量測，由 #56 定案。平台判斷每份文件是否已經從所有讀取端清掉。被很多頁面引用的文件，重建頁面可能超過這個時間；超過時限時怎麼處理，由 #56 定。
+**清理時限**的目標是 10 分鐘，還沒量測，由 #56 定案。平台依讀取端的回報，判斷每份文件是否已經在所有讀取端都查不到。被很多頁面引用的文件，重建頁面可能超過這個時間；超過時限時怎麼處理，由 #56 定。
 
 **沒有立即生效的途徑（ADR-0014）。** v1 沒有查詢當下的封鎖檢查。所以：
 
@@ -570,7 +571,7 @@ X-Trace-Id: 7d3c1e0a9b2f4c5d8e6f7a1b2c3d4e5f
 | 狀態碼 | 意思 | 呼叫方要做的 |
 |---|---|---|
 | `200` | 有判定結果 | `check` 看 `outcome`；`list_resources` 使用清單 |
-| `400 INVALID_ARGUMENT` | body 不是這個操作的 JSON，或 cursor 無法使用 | 帶著 cursor 的呼叫先從第一頁重來一次；其他情況修正 request |
+| `400 INVALID_ARGUMENT` | body 不是這個操作的 JSON、cursor 無法使用，或查詢參數含 U+0000 | 帶著 cursor 的呼叫先從第一頁重來一次；其他情況修正 request |
 | `401 UNAUTHENTICATED` | 沒帶讀取端憑證，或憑證沒登錄 | 檢查設定 |
 | `503 UNAVAILABLE` | 無法做出判定：授權來源或資料庫失敗、逾時 | 不給內容。可以重試一次 |
 
@@ -635,10 +636,10 @@ X-Trace-Id: 7d3c1e0a9b2f4c5d8e6f7a1b2c3d4e5f
 | 刪除 | `DELETE /v1/resources/{key}` | `204`；還有沒套用 Source Deletion 的文件時回 `409 RESOURCE_NOT_EMPTY`，沒有 force |
 | 交文件時指定 | 宣告的 `resources` 填 key | 見 admission 規格 §5.1 |
 
-- 登記與刪除需要憑證有 `manage_relations`；列出與取得需要 `submit` 或 `manage_relations`。權限不足回 `403 PERMISSION_DENIED`，client 憑證兩種都沒有。沒帶或沒登錄的憑證回 `401`，在讀取 body 之前就判斷。
+- 登記與刪除需要憑證有 `manage_relations`；列出與取得需要 `submit` 或 `manage_relations`。權限不足回 `403 PERMISSION_DENIED`，client 憑證兩種都沒有。沒帶或沒登錄的憑證回 `401`，在讀取 body 之前就判斷。含 U+0000 的 key 或查詢參數在權限之前判斷，回 `400`（admission 規格 §4）。
 - 刪除會向授權介面問 `manage`：被拒回 `403`，無法判定回 `503 AUTHZ_UNAVAILABLE`。路徑只寫 key、Source 由憑證決定，所以只刪得到自己登記的 key；pilot 的 `manage` 全放行。
 - 重試刪除（例如前一次的 `204` 沒收到）得到 `404 RESOURCE_NOT_FOUND`，當成已經刪除。登記可以直接重試。
-- `400 INVALID_ARGUMENT`：key 或 `name` 超過 200 字元、`page_size` 是負數、body 不是 JSON。
+- `400 INVALID_ARGUMENT`：key 或 `name` 超過 200 字元、key 或查詢參數含 U+0000、`page_size` 是負數、body 不是 JSON。
 - 資料庫連不上時回 `503 UNAVAILABLE`（取得連線最多等 2 秒）。每個 `503` 都帶 `Retry-After`（秒），照它稍後重試。
 - 錯誤照 AIP-193，`ErrorInfo.domain` 是 `admission.knowledge-platform`，body 帶 `trace_id`。例外：路徑不存在的 `404`、method 不對的 `405`，以及未預期的 `500`，body 不是 AIP-193 格式，但同樣帶 `X-Trace-Id` header。
 - 時間是 UTC 的 RFC 3339。
@@ -724,7 +725,7 @@ while True:
 | `KP_AUTHZ_PROVIDER` | 授權來源。目前只有 `allow-all` |
 | `KP_DEPLOYMENT` | 必須是 `pilot`，`allow-all` 才能啟動 |
 | `KP_AUTHZ_PEP_CREDENTIALS` | JSON 物件：key 是讀取端憑證的 SHA-256，value 是讀取端的名稱。只放 digest，不放憑證本身。一個讀取端放兩筆就能重疊輪替。改了之後要重啟 pod |
-| `KP_CREDENTIALS` | JSON 物件：key 是憑證的 SHA-256，value 是 Source 憑證 `{"credential_id", "tenant_id", "source_id", "scopes"}`（`scopes` 至少一個：`submit`、`manage_relations`），或 client 憑證 `{"credential_id", "client_id", "delegate"}`。`delegate` 預設 `false`，在 v1 沒有作用。`tenant_id` 是這套部署唯一的 tenant，所有 Source 憑證都要相同；`credential_id` 不能重複，變更紀錄與 log 用它識別憑證。同一個 Source 放多筆就能重疊輪替，拿掉一筆就撤銷。格式不對、tenant 不只一個或 `credential_id` 重複時程式直接結束（exit code 2）。改了之後要重啟 pod（#114） |
+| `KP_CREDENTIALS` | JSON 物件：key 是憑證的 SHA-256，value 是 Source 憑證 `{"credential_id", "tenant_id", "source_id", "scopes"}`（`scopes` 至少一個：`submit`、`manage_relations`、`read`；`read` 讀這個 Source 自己文件的 Canonical 內容與單一文件的紀錄、狀態，pilot 由 `/v1/` 的這些路由自己當 PEP，#472、#492），或 client 憑證 `{"credential_id", "client_id", "delegate"}`。`delegate` 預設 `false`，在 v1 沒有作用。`tenant_id` 是這套部署唯一的 tenant，所有 Source 憑證都要相同；`credential_id` 不能重複，變更紀錄與 log 用它識別憑證。同一個 Source 放多筆就能重疊輪替，拿掉一筆就撤銷。格式不對、tenant 不只一個或 `credential_id` 重複時程式直接結束（exit code 2）。改了之後要重啟 pod（#114） |
 | `KP_ADMISSION_API_PORT` | 預設 8080 |
 
 `KP_CREDENTIALS` 的例子，一個 Source 憑證與一個 client 憑證：
@@ -750,7 +751,7 @@ while True:
 |---|---|
 | 健康檢查 | `GET /healthz`，不需憑證、不碰資料庫。liveness 與 readiness 都用 HTTP probe 打它。pod 帶 sidecar 時，TCP probe 只要 sidecar 活著就會通過，不能用。路徑是暫定的，#78 可以調整 |
 | metrics | 判定次數，依操作、結果（`allow`、`deny`、`unavailable`）、讀取端區分；判定耗時的 histogram。`/v1/` 與 `/read/v1/` 的呼叫次數 `kp_api_calls_total`，依操作（route 的名稱，例如 `register_resource`、`list_resources_of_source`、`get_resource`、`delete_resource`）與狀態碼區分。用 `--metrics-port` 開啟。`401` 不算判定，也不算進 `/v1/` 的次數 |
-| log | JSON，寫到 stderr。每一行帶 `trace_id`；`/v1/` 的呼叫再帶 `source_id`（或 `client_id`）與 `credential_id`。無法判定時另外記 `decision_id`、操作、讀取端名稱、例外的型別。`allow` 與 `deny` 沒有逐筆的 log。每個 HTTP 呼叫有一行 uvicorn 的 access log，帶 method、路徑（含 key）與狀態碼。log 不含憑證，也不含使用者帳號 |
+| log | JSON，寫到 stderr。每一行帶 `trace_id`；`/v1/` 的呼叫再帶 `source_id`（或 `client_id`）與 `credential_id`。無法判定時另外記 `decision_id`、操作、讀取端名稱、例外的型別。`allow` 與 `deny` 沒有逐筆的 log，Source 讀 Canonical 內容的判定，與只有 `read` 的 credential 查單一文件紀錄、狀態的判定除外（§1，#472、#492）；判定次數也不含那些判定。每個 HTTP 呼叫有一行 uvicorn 的 access log，帶 method、路徑（含 key）與狀態碼。log 不含憑證，也不含使用者帳號 |
 
 ### 6.4 要看什麼
 
@@ -770,7 +771,7 @@ while True:
 兩邊對得上的鍵是 `trace_id`。
 
 1. 使用者或讀取端回報問題時，取得那次回應的 `X-Trace-Id`，或讀取端紀錄裡的 `trace_id`。
-2. 用它在平台的 log 找到那次呼叫。無法判定的呼叫有一行紀錄，帶讀取端名稱與例外的型別。`allow` 與 `deny` 在平台沒有逐筆紀錄，只有 metrics。
+2. 用它在平台的 log 找到那次呼叫。無法判定的呼叫有一行紀錄，帶讀取端名稱與例外的型別。`allow` 與 `deny` 在平台沒有逐筆紀錄，只有 metrics；Source 讀 Canonical 內容的判定例外，每次一行 log（§1）。
 3. 用同一個 `trace_id` 在讀取端自己的紀錄找到對應的使用者與內容。`200` 的回應還可以用 `decision_id` 對照。
 
 `trace_id` 和 `request_id`（`req_…`）不同：前者識別一次呼叫鏈，後者是平台受理的一件文件處理工作。定義在 admission 規格 §4。
@@ -814,6 +815,6 @@ while True:
 - [授權設計](knowledge-platform-authorization.md)：決策、理由與 GAM 需求清單。
 - [ADR-0007](../adr/0007-derived-product-readers-within-input-intersection.md)、[ADR-0008](../adr/0008-resource-level-authorization-relations.md)、[ADR-0013](../adr/0013-resource-identified-by-source-key.md)、[ADR-0014](../adr/0014-removal-by-projection-cleanup.md)。
 - [admission 規格](knowledge-platform-admission-spec.md)：交文件的 API、`trace_id` 慣例。
-- [文件交付指南](knowledge-platform-file-upload.md)：上傳的流程與 Source 開發者指南。
+- [文件交付指南](knowledge-platform-file-upload.md)：上傳的設計與部署；給 Source 開發者的使用說明在 [Source API 文件](../api/source-api.md)。
 - [authz API review](../research/knowledge-platform-authz-api-review-2026-11-14.md)：獨立 review 與它引用的官方文件。
 - [授權範圍的外部做法](../research/knowledge-platform-application-scope-csp-practices-2026-11-14.md)：agent 應用可讀範圍的調查。

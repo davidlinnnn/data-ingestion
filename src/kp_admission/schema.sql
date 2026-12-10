@@ -50,6 +50,10 @@ CREATE UNIQUE INDEX document_live_id ON document (tenant_id, source_id, document
 -- A Knowledge Profile change refreshes a Source's live Documents in pages by uid (status).
 CREATE INDEX document_by_source ON document (source_id, document_uid) WHERE deleted_at IS NULL;
 
+-- A Document's record and status, and the list's pages, read a Source's Documents by
+-- document_id, deleted generations within retention included (spec §5.6, §5.7).
+CREATE INDEX document_by_id ON document (tenant_id, source_id, document_id, document_uid);
+
 CREATE TABLE source_revision (
     source_revision_id text PRIMARY KEY,
     tenant_id          text NOT NULL,
@@ -89,6 +93,13 @@ CREATE TABLE request (
     attempt_id         text,
     last_report        jsonb,  -- the current attempt's last status report taken
     reported_at        timestamptz,  -- when it was taken
+    -- What a Source is shown once it is final (§5.5), and when: NULL before, and for a request
+    -- that ended before #332, which shows its stored state and terminal_at.
+    final_state        text CHECK (final_state IN ('succeeded', 'failed', 'cancelled')),
+    final_at           timestamptz,
+    -- The required projections, [{"projection": p}], from canonical success; the rows as shown
+    -- once final. NULL: not recorded; []: the Source required none.
+    projections        jsonb,
     CHECK (
         (kind = 'process' AND state IN ('queued', 'processing', 'succeeded', 'failed')
          AND source_revision_id IS NOT NULL AND adopted_version IS NOT NULL
@@ -96,6 +107,14 @@ CREATE TABLE request (
         OR (kind = 'delete' AND state IN ('received', 'applied', 'enforced'))
     )
 );
+
+-- The requests waiting for their projections, for settling and the scan's pass (§5.5, #332).
+CREATE INDEX request_unsettled ON request (document_uid)
+    WHERE kind = 'process' AND state = 'succeeded' AND final_state IS NULL
+      AND projections IS NOT NULL;
+-- A Source Revision's process requests in order, for its newest and a request's retry (#332).
+CREATE INDEX request_by_revision ON request (source_revision_id, created_at, request_id)
+    WHERE kind = 'process';
 
 -- At most one process request in queued or processing per Source Revision (Q9.7a).
 CREATE UNIQUE INDEX request_one_active ON request (document_uid, source_revision_id)
@@ -119,6 +138,8 @@ CREATE TABLE canonical_revision (
     -- Set by a purge (#267, #269); the reads then answer CONTENT_NOT_RETAINED (#268).
     purged_at          timestamptz
 );
+-- Whether a request's success formed a Canonical Revision: settling and the scan (#332).
+CREATE INDEX canonical_revision_by_request ON canonical_revision (request_id);
 
 -- Processing Profile versions withdrawn per main-file media type (#251, #57 B6): a success of
 -- one of them is not accepted. Written by declarative adoption (#261).
@@ -250,7 +271,7 @@ CREATE TABLE adoption_status (
     since      timestamptz NOT NULL  -- when the result last changed
 );
 
--- The gauges each run of the enforce and scan CronJobs measured (#98), which the api exports
+-- The gauges each run of the admission CronJobs measured (#98, #189), which the api exports
 -- (kp_admission.gauges): the CronJob's pod is gone.
 CREATE TABLE job_gauge (
     name  text NOT NULL,
@@ -265,6 +286,10 @@ CREATE TABLE handoff_projection (
     projection    text PRIMARY KEY,
     generation    uuid NOT NULL,  -- random, minted again by each Reset and restore (F8)
     reset_at      timestamptz NOT NULL,  -- when `generation` was minted
+    -- Each earlier generation, by its text, and when the Reset or restore that ended it ran:
+    -- one entry per Reset or restore, about 80 bytes, never pruned. A generation with none (ended
+    -- before 0003, or by a Reset or restore an earlier image applied) is judged at reset_at.
+    ended_generations jsonb NOT NULL DEFAULT '{}',
     reset_number  bigint NOT NULL DEFAULT 0,
     redo_number   bigint NOT NULL DEFAULT 0,
     redo_after    text,  -- the redo walk's last document_uid; NULL: no walk
@@ -299,6 +324,8 @@ CREATE TABLE handoff_record (
     acknowledged_outcome    text CHECK (acknowledged_outcome IN ('done', 'skipped')),
     acknowledged_action     text CHECK (acknowledged_action IN ('write', 'remove')),
     acknowledged_canonical_revision_id text,
+    acknowledged_at         timestamptz,  -- when the last acknowledgement was taken
+    acknowledged_error      jsonb,  -- the §7.3 error block of a skipped acknowledgement
     served_canonical_revision_id text,
     kind          text NOT NULL CHECK (kind IN ('removal', 'update', 'redo', 'bulk')),
     owed_since    timestamptz,  -- NULL: not owed
@@ -306,17 +333,39 @@ CREATE TABLE handoff_record (
     offers_made   bigint NOT NULL DEFAULT 0,  -- each offer's number, never reused
     offer_no      bigint,  -- the current offer's number
     offer_state   text CHECK (offer_state IN ('offered', 'writing')),  -- NULL: no current offer
-    offered_at    timestamptz,
+    offered_at    timestamptz,  -- the last take, kept after its offer ends
+    offered_canonical_revision_id text,  -- its target; NULL: a removal, or no take recorded
     offer_due     timestamptz,  -- the wait's end, or the write window's when writing
     failures      integer NOT NULL DEFAULT 0,  -- in a row, of this seq
+    -- How the last offer ended other than by a raise or a Reset, for which target, and when.
+    -- 'superseded' is written by images before #332 only.
     last_end      text CHECK (last_end IN ('done', 'skipped', 'failed', 'expired', 'superseded')),
     last_end_canonical_revision_id text,
-    last_error    jsonb,  -- the §7.3 error block of the last failed or skipped
+    last_end_at   timestamptz,
+    last_error    jsonb,  -- the §7.3 error block of the last failed
     stalled_at    timestamptz,  -- an offer ended by silence; cleared by working or a report
     stage         text,
     progress      jsonb,
     profile_mark  text,  -- the Source's profile_seq the record reflects
     redo_mark     bigint NOT NULL DEFAULT 0,  -- the projection's redo number it reflects
+    redo_seq      bigint,  -- the seq at which the last Redo reached it; NULL: none pending
+    -- failed_reports: the deliveries of a write taken at (failed_generation, failed_seq), read as
+    -- none at any other (#507; #479's image counts its failed reports there too). stopping_offer:
+    -- the delivery that reached max_failed_reports, until its offer ends; stopped_at: when it
+    -- ended without success. Stopped while that anchor is current and its seq not acknowledged
+    -- (§7.4 Reports, #479, #507).
+    failed_reports    integer NOT NULL DEFAULT 0,
+    failed_generation uuid,
+    failed_seq        bigint,
+    stopped_at        timestamptz,
+    stopping_offer    bigint,
+    -- The kept offer (§7.4 Kept offers, #520): the current offer is kept while kept_offer equals
+    -- offer_no (an earlier image ends an offer without clearing these). kept_seq: that offer's
+    -- seq; kept_at: its first keep; kept_working: a "still working" was taken on it since.
+    kept_offer    bigint,
+    kept_seq      bigint,
+    kept_at       timestamptz,
+    kept_working  boolean NOT NULL DEFAULT false,
     created_at    timestamptz NOT NULL,
     PRIMARY KEY (projection, document_uid, resource_id)
 );

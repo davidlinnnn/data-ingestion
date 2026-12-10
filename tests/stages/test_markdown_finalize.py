@@ -13,7 +13,6 @@ from prometheus_client import REGISTRY
 
 from kp_canonicalization.methods import MethodOutput, markdown_mapping
 from kp_canonicalization.methods.canonical_mapping import check_content, content_key
-from kp_canonicalization.profile import Limitation
 from kp_canonicalization.stages import (
     Ports,
     PrepareInput,
@@ -44,14 +43,10 @@ SUMMARY = {
 
 @pytest.fixture
 def fin_runtime(md_runtime: Runtime) -> Runtime:  # noqa: F811  the imported fixture
-    """md_runtime with the mapper listed last and the profile's two limitations (design §7)."""
+    """md_runtime with the mapper listed last."""
     profile = md_runtime.profile
     methods = {**profile.methods, markdown_mapping.ID: method(markdown_mapping)}
-    limitations = (
-        Limitation("EXTENDED_SYNTAX_NOT_INTERPRETED", "not interpreted"),
-        Limitation("HTML_NOT_INTERPRETED", "delivered as written"),
-    )
-    profile = dataclasses.replace(profile, methods=methods, limitations=limitations)
+    profile = dataclasses.replace(profile, methods=methods)
     return dataclasses.replace(md_runtime, profile=profile)
 
 
@@ -155,23 +150,20 @@ async def test_the_runbook_finalizes_to_valid_content_a_complete_result_and_its_
         ),
         "document-summary:#",
     ]
-    assert result["limitations"] == [
-        {"code": code, "scope": "profile", "detail": detail}
-        for code, detail in (
-            ("EXTENDED_SYNTAX_NOT_INTERPRETED", "not interpreted"),
-            ("HTML_NOT_INTERPRETED", "delivered as written"),
-        )
+    # The content's limitations are the document's, from the parse record; what the methods can
+    # get wrong is spec §3.5's, in neither (#516).
+    assert "limitations" not in result
+    assert [(x["code"], x["scope"]) for x in content["limitations"]] == [
+        ("REMOTE_IMAGE_NOT_CAPTURED", "document")
     ]
-    # The content's limitations add the document ones from the parse record, once.
-    assert [x["code"] for x in content["limitations"]] == [
-        "EXTENDED_SYNTAX_NOT_INTERPRETED",
-        "HTML_NOT_INTERPRETED",
-        "REMOTE_IMAGE_NOT_CAPTURED",
-    ]
-    assert "docling_slim" not in content["processing"]["runtime_identity"]
+    # Tracing stays in the Processing Result, not in the content (#512).
+    assert "runtime_identity" not in content["processing"]
+    assert all("signals" in e and "digest" in e["method_ref"] for e in result["enrichments"])
+    assert all(set(e["method_ref"]) == {"id", "version"} for e in content["enrichments"])
+    assert not {"signals", "evidence_refs"} & {k for e in content["enrichments"] for k in e}
 
 
-async def test_processing_methods_list_every_method_in_profile_order_with_its_module_digest(
+async def test_processing_methods_list_every_method_in_profile_order_digests_in_the_result(
     ports, fin_runtime
 ):
     done = await markdown_finalize.run(await processed(ports, fin_runtime), ports, fin_runtime)
@@ -185,9 +177,11 @@ async def test_processing_methods_list_every_method_in_profile_order_with_its_mo
         "document-summary",
         "markdown-mapping",
     ]
+    assert all(set(m) == {"id", "version", "components"} for m in methods)
     digests = {m.id: m.module_digest for m in fin_runtime.profile.methods.values()}
-    assert all(len(m["module_digest"]) == 64 for m in methods)
-    assert {m["id"]: m["module_digest"] for m in methods} == digests
+    result = await stored(ports, done.ref)
+    assert all(len(m["module_digest"]) == 64 for m in result["profile"]["methods"])
+    assert {m["id"]: m["module_digest"] for m in result["profile"]["methods"]} == digests
 
 
 def item_count(method: str, status: str, reason: str) -> float:
@@ -223,14 +217,15 @@ async def test_a_failed_item_fails_the_request_with_no_content_object_and_no_res
 async def test_a_rerun_keeps_the_stored_content_object_and_reports_its_digest(ports, fin_runtime):
     input = await processed(ports, fin_runtime)
     first = await markdown_finalize.run(input, ports, fin_runtime)
-    body = await ports.store.get(first.candidate["ref"])
+    key = first.candidate["ref"]
+    earlier = await ports.store.get(key) + b"\n"  # bytes an earlier build wrote
+    ports.store.objects[key] = earlier
 
-    later_build = dataclasses.replace(fin_runtime, build_id="test-r2")
-    again = await markdown_finalize.run(input, ports, later_build)
+    again = await markdown_finalize.run(input, ports, fin_runtime)
 
-    assert await ports.store.get(first.candidate["ref"]) == body
-    assert again.candidate == first.candidate
-    assert b"test-r1" in body  # the rerun computed other bytes (build test-r2) and kept these
+    assert await ports.store.get(key) == earlier
+    assert again.candidate == {"ref": key, "sha256": hashlib.sha256(earlier).hexdigest(),
+                               "size": len(earlier)}  # fmt: skip
 
 
 async def test_an_image_without_text_gives_a_no_text_ocr_item_and_the_request_completes(

@@ -8,6 +8,9 @@ and module digest are the Processing Profile's (spec §8), and finalize runs it.
     incomplete(failed, unjudged) -> ProcessingFailure | None   the completeness rule
     content_key(document_uid, request_id) -> str               the content object's key
     build(result, document, store) -> dict                     the content (spec §3, §4)
+    enrichment(e) -> dict, processing(profile) -> dict         a Processing Result's enrichment
+                                                               and profile as the content
+                                                               delivers them, for every mapper
     check_content(content) -> None                             spec §6's checks of the content
                                                                alone, for every source format
     validate(content, result, document, store) -> None         spec §6; raises ProcessingFailure
@@ -43,7 +46,7 @@ MEDIA_TYPES = {".png": "image/png", ".json": "application/json", ".jpg": "image/
 NATIVE = ("texts", "tables", "pictures", "key_value_items", "form_items")  # every native node
 DETAIL_MAX = 200  # metadata.detail reaches the Source (admission spec §5.5): bounded
 OMITTED = {"furniture": "FURNITURE"}  # a content layer -> its reason in `omitted` (§3.4)
-KEPT = ("item_id", "method_ref", "scope", "origin", "target_refs", "content", "status", "signals")
+KEPT = ("item_id", "scope", "origin", "target_refs", "status")
 REVISION = ("document_uid", "source_revision_id", "request_id", "adopted_version",
             "adoption_sequence")  # fmt: skip
 
@@ -79,6 +82,30 @@ def revision_id(request_id: str) -> str:
 
 def content_key(document_uid: str, request_id: str) -> str:
     return f"documents/{document_uid}/revisions/{revision_id(request_id)}.json"
+
+
+def enrichment(e: dict[str, Any]) -> dict[str, Any]:
+    """A Processing Result's enrichment as the content delivers it (spec §3.3): its evidence,
+    signals and method digest stay in the Processing Result, and a table's status keeps its grid."""
+    content = e["content"]
+    if e["method_ref"]["id"] == "table-status" and content:
+        content = {"grid": content["grid"]}
+    return {key: e[key] for key in KEPT} | {
+        "method_ref": {"id": e["method_ref"]["id"], "version": e["method_ref"]["version"]},
+        "content": content,
+        "status_reason": e["status_reason"] or "",
+    }
+
+
+def processing(profile: dict[str, Any]) -> dict[str, Any]:
+    """The content's `processing` (spec §3.1): no module digest and no runtime identity."""
+    return {
+        "profile": profile["id"],
+        "status_rule": profile["status_rule"],
+        "methods": [
+            {key: m[key] for key in ("id", "version", "components")} for m in profile["methods"]
+        ],  # fmt: skip
+    }
 
 
 def _invalid(check: str, detail: str) -> ProcessingFailure:
@@ -143,11 +170,18 @@ def _tables(document: dict[str, Any]) -> dict[str, str]:
     return rendered
 
 
-def _locators(node: dict[str, Any]) -> list[dict[str, Any]]:
-    return [
-        {"kind": "pdf", "page": p["page_no"], "bbox": {**p["bbox"], "unit": "pt"}}
-        for p in node["prov"]
-    ]
+def _locators(node: dict[str, Any], document: dict[str, Any]) -> list[dict[str, Any]]:
+    """One per provenance, its box in points from the page's bottom-left corner (spec §3.2)."""
+    locators = []
+    for p in node["prov"]:
+        box = p["bbox"]
+        top, bottom = box["t"], box["b"]
+        if box["coord_origin"] == "TOPLEFT":
+            height = document["pages"][str(p["page_no"])]["size"]["height"]
+            top, bottom = height - top, height - bottom
+        bbox = {"l": box["l"], "t": top, "r": box["r"], "b": bottom}
+        locators.append({"kind": "pdf", "page": p["page_no"], "bbox": bbox})
+    return locators
 
 
 async def build(result: dict[str, Any], document: dict[str, Any], store: ObjectStore) -> dict:
@@ -158,17 +192,10 @@ async def build(result: dict[str, Any], document: dict[str, Any], store: ObjectS
     prefix = f"documents/{request['document_uid']}/items/"
     artifacts: dict[str, dict[str, Any]] = {}
 
-    async def artifact(key: str, kind: str, declared: str | None = None) -> str:
+    async def artifact(key: str, kind: str, declared: str) -> str:
         ref = key.removeprefix(prefix)  # a key outside the prefix stays whole: REFERENCE_FORM
         if ref not in artifacts:
-            if declared:
-                size, digest = await store.head(key), declared
-            else:
-                try:
-                    data = await store.get(key)
-                except ObjectNotFound:
-                    raise _mismatch(ref) from None
-                size, digest = len(data), sha256(data)
+            size, digest = await store.head(key), declared
             if size is None:
                 raise _mismatch(ref)
             suffix = PurePosixPath(ref).suffix.lower()
@@ -210,7 +237,11 @@ async def build(result: dict[str, Any], document: dict[str, Any], store: ObjectS
             for child in later:
                 await visit(child)
             return
-        block: dict[str, Any] = {"ref": ref, "kind": node["label"], "locators": _locators(node)}
+        block: dict[str, Any] = {
+            "ref": ref,
+            "kind": node["label"],
+            "locators": _locators(node, document),
+        }
         if collection == "texts":
             text, uncertain = _native_text(node)
             block |= {"text": text, "role_uncertain": uncertain,
@@ -236,7 +267,7 @@ async def build(result: dict[str, Any], document: dict[str, Any], store: ObjectS
                 if _collection(child) == "texts":
                     text, uncertain = _native_text(found)
                     inside.append({"ref": child, "text": text, "role_uncertain": uncertain,
-                                   "locators": _locators(found)})  # fmt: skip
+                                   "locators": _locators(found, document)})  # fmt: skip
                 for grandchild in found.get("children", []):
                     collect(grandchild["$ref"])
 
@@ -259,16 +290,6 @@ async def build(result: dict[str, Any], document: dict[str, Any], store: ObjectS
         ref = await artifact(image["ref"], "page_image", image["sha256"])
         pages.append({"page": image["page"], "width": size["width"], "height": size["height"],
                       "image": ref})  # fmt: skip
-    enrichments = []
-    for e in result["enrichments"]:
-        enrichments.append(
-            {key: e[key] for key in KEPT}
-            | {
-                "status_reason": e["status_reason"] or "",
-                "evidence_refs": [await artifact(key, "evidence") for key in e["evidence_refs"]],
-            }
-        )
-    profile = result["profile"]
     return {
         "schema": SCHEMA,
         "revision": {"canonical_revision_id": revision_id(request["request_id"])}
@@ -277,15 +298,10 @@ async def build(result: dict[str, Any], document: dict[str, Any], store: ObjectS
             {key: f[key] for key in ("role", "sha256", "size", "media_type")}
             for f in request["files"]
         ],
-        "processing": {
-            "profile": profile["id"],
-            "status_rule": profile["status_rule"],
-            "methods": profile["methods"],
-            "runtime_identity": profile["runtime_identity"],
-        },
+        "processing": processing(result["profile"]),
         "pages": pages,
         "blocks": blocks,
-        "enrichments": enrichments,
+        "enrichments": [enrichment(e) for e in result["enrichments"]],
         "limitations": result["limitations"],
         "omitted": [
             {"ref": node["self_ref"], "reason": OMITTED[layer]}
@@ -309,8 +325,12 @@ class _Box(_Model):
     t: float
     r: float
     b: float
-    coord_origin: Literal["BOTTOMLEFT", "TOPLEFT"]
-    unit: Literal["pt"]
+
+    @model_validator(mode="after")
+    def _from_the_bottom_left(self) -> "_Box":
+        if self.t < self.b:  # a box left from the top left; a zero-height box passes
+            raise ValueError(f"t {self.t} below b {self.b}")
+        return self
 
 
 class _PdfLocator(_Model):
@@ -331,14 +351,10 @@ class _MarkdownLocator(_Model):
         return self
 
 
-class _SlideBox(_Box):
-    coord_origin: Literal["TOPLEFT"]
-
-
 class _PptxLocator(_Model):
     kind: Literal["pptx"]
     slide: StrictInt = Field(ge=1)
-    bbox: _SlideBox | None = None  # only when the block has a position: absent, never null
+    bbox: _Box | None = None  # only when the block has a position: absent, never null
 
     @model_validator(mode="after")
     def _bbox_absent_or_given(self) -> "_PptxLocator":
@@ -423,7 +439,6 @@ class _Page(_Model):
 class _MethodRef(_Model):
     id: StrictStr
     version: StrictInt
-    digest: StrictStr
 
 
 class _Enrichment(_Model):
@@ -433,10 +448,8 @@ class _Enrichment(_Model):
     origin: Literal["reconstruction", "interpretation"]
     target_refs: list[StrictStr] = Field(min_length=1)
     content: Any
-    evidence_refs: list[StrictStr]
     status: Literal["unverified", "disputed"]  # no verified in v1; no failed when accepted
     status_reason: StrictStr
-    signals: dict[str, Any]
 
 
 class _Revision(_Model):
@@ -459,31 +472,17 @@ class _Method(_Model):
     id: StrictStr
     version: StrictInt
     components: list[StrictStr]
-    module_digest: StrictStr
-
-
-class _Runtime(_Model):
-    python: StrictStr
-    docling_slim: StrictStr | None = None  # only when the profile uses docling: absent, never null
-    build_id: StrictStr
-
-    @model_validator(mode="after")
-    def _docling_slim_absent_or_given(self) -> "_Runtime":
-        if "docling_slim" in self.model_fields_set and self.docling_slim is None:
-            raise ValueError("docling_slim null")
-        return self
 
 
 class _Processing(_Model):
     profile: StrictStr
     status_rule: StrictStr
     methods: list[_Method]
-    runtime_identity: _Runtime
 
 
 class _Limitation(_Model):
     code: StrictStr
-    scope: Literal["profile", "document"]
+    scope: Literal["document"]  # a fact of this document; the methods' limits are spec §3.5's
     detail: StrictStr
 
 
@@ -509,7 +508,7 @@ class _Omitted(_Model):
 
 class _Artifact(_Model):
     ref: StrictStr
-    kind: Literal["page_image", "picture_image", "evidence"]
+    kind: Literal["page_image", "picture_image"]
     media_type: StrictStr
     sha256: StrictStr = Field(pattern=r"^[0-9a-f]{64}$")
     size: StrictInt = Field(ge=0)
@@ -529,7 +528,6 @@ class _Content(_Model):
 
 
 class _Table(_Model):
-    html: StrictStr
     grid: _Grid
 
 
@@ -594,7 +592,6 @@ def check_content(content: dict[str, Any]) -> None:
     blocks, enrichments = content["blocks"], content["enrichments"]
     used = [page["image"] for page in content["pages"]]
     used += [block["image"] for block in blocks if block.get("image") is not None]
-    used += [ref for e in enrichments for ref in e["evidence_refs"]]
     listed = [entry["ref"] for entry in content["artifacts"]]
     for ref in used + listed:
         if not REFERENCE.fullmatch(ref):
@@ -691,6 +688,6 @@ async def validate(
         except ObjectNotFound:
             raise _mismatch(entry["ref"]) from None
         if (sha256(data), len(data)) != (entry["sha256"], entry["size"]) or declared.get(
-            key, entry["sha256"]
+            key
         ) != entry["sha256"]:
             raise _mismatch(entry["ref"])

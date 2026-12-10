@@ -1,0 +1,262 @@
+{
+ "removal_slow_120": {
+  "load": {
+   "docs": 300,
+   "store": "slow",
+   "seconds": 120,
+   "remove_at": 30,
+   "removals_only": true,
+   "removed_within": 65
+  },
+  "finished": true,
+  "wall_s": 361.2,
+  "runs": 1,
+  "pending_bound": 100,
+  "removals_only_takes": 0,
+  "longest_run_events": 1360,
+  "longest_take_gap_s": 120.0,
+  "generations": 300,
+  "batch_median": 1,
+  "batch_min": 1,
+  "batch_max": 1,
+  "removal_s": 90.1,
+  "max_carried_bytes": null,
+  "peak_pending": 100,
+  "failed_tasks": {},
+  "every_run_replays": true,
+  "decided": {},
+  "max_bytes_at_decision": 0,
+  "runs_detail": [
+   {
+    "events": 1360,
+    "takes": 41,
+    "removals_only_takes": 0,
+    "last_removals_only_take_event": null,
+    "removals_only_take_events": [],
+    "working_calls": 0,
+    "failed_tasks": {},
+    "replay_ok": true
+   }
+  ],
+  "checks_failed": [
+   "FAILED removal_slow_120: at least one removals-only take",
+   "FAILED removal_slow_120: 0 < removal <= 65 s"
+  ]
+ },
+ "removal_continuing_120": {
+  "load": {
+   "docs": 100,
+   "store": "slow",
+   "seconds": 120,
+   "in_flight": 200,
+   "events": 100,
+   "remove_at": 30,
+   "removals_only": true,
+   "removed_within": 65
+  },
+  "finished": true,
+  "wall_s": 121.1,
+  "runs": 2,
+  "pending_bound": 200,
+  "removals_only_takes": 0,
+  "longest_run_events": 346,
+  "longest_take_gap_s": 120.0,
+  "generations": 100,
+  "batch_median": 1,
+  "batch_min": 1,
+  "batch_max": 1,
+  "removal_s": 90.2,
+  "max_carried_bytes": 141,
+  "peak_pending": 100,
+  "failed_tasks": {},
+  "every_run_replays": true,
+  "decided": {
+   "count": 1
+  },
+  "max_bytes_at_decision": 111198,
+  "runs_detail": [
+   {
+    "events": 346,
+    "takes": 3,
+    "removals_only_takes": 0,
+    "last_removals_only_take_event": null,
+    "removals_only_take_events": [],
+    "working_calls": 0,
+    "failed_tasks": {},
+    "replay_ok": true,
+    "carried_bytes": 141,
+    "decided": {
+     "by": "count",
+     "event": 121,
+     "bytes": 111198,
+     "reasons": []
+    }
+   },
+   {
+    "events": 31,
+    "takes": 3,
+    "removals_only_takes": 0,
+    "last_removals_only_take_event": null,
+    "removals_only_take_events": [],
+    "working_calls": 0,
+    "failed_tasks": {},
+    "replay_ok": true
+   }
+  ],
+  "checks_failed": [
+   "FAILED removal_continuing_120: at least one removals-only take",
+   "FAILED removal_continuing_120: 0 < removal <= 65 s"
+  ]
+ },
+ "index_removal_slow_120": {
+  "load": {
+   "kind": "index",
+   "docs": 40,
+   "store": "slow",
+   "seconds": 120,
+   "remove_at": 30,
+   "removals_only": true,
+   "removed_within": 65
+  },
+  "finished": true,
+  "wall_s": 360.1,
+  "runs": 1,
+  "pending_bound": 20,
+  "removals_only_takes": 0,
+  "longest_run_events": 173,
+  "longest_take_gap_s": 120.0,
+  "generations": 0,
+  "batch_median": null,
+  "batch_min": null,
+  "batch_max": null,
+  "removal_s": 90.2,
+  "max_carried_bytes": null,
+  "peak_pending": 20,
+  "failed_tasks": {},
+  "every_run_replays": true,
+  "decided": {},
+  "max_bytes_at_decision": 0,
+  "runs_detail": [
+   {
+    "events": 173,
+    "takes": 4,
+    "removals_only_takes": 0,
+    "last_removals_only_take_event": null,
+    "removals_only_take_events": [],
+    "working_calls": 0,
+    "failed_tasks": {},
+    "replay_ok": true
+   }
+  ],
+  "checks_failed": [
+   "FAILED index_removal_slow_120: at least one removals-only take",
+   "FAILED index_removal_slow_120: 0 < removal <= 65 s"
+  ]
+ },
+ "removal_stopped_300": {
+  "load": {
+   "docs": 100,
+   "store": "slow",
+   "seconds": 300,
+   "in_flight": 200,
+   "events": 70,
+   "remove_at": 150,
+   "removals_only": true
+  },
+  "finished": true,
+  "wall_s": 301.3,
+  "runs": 2,
+  "pending_bound": 200,
+  "removals_only_takes": 0,
+  "longest_run_events": 421,
+  "longest_take_gap_s": 300.1,
+  "generations": 100,
+  "batch_median": 1,
+  "batch_min": 1,
+  "batch_max": 1,
+  "removal_s": 150.3,
+  "max_carried_bytes": 140,
+  "peak_pending": 100,
+  "failed_tasks": {},
+  "every_run_replays": true,
+  "decided": {
+   "count": 1
+  },
+  "max_bytes_at_decision": 111197,
+  "runs_detail": [
+   {
+    "events": 421,
+    "takes": 3,
+    "removals_only_takes": 0,
+    "last_removals_only_take_event": null,
+    "removals_only_take_events": [],
+    "working_calls": 0,
+    "failed_tasks": {},
+    "replay_ok": true,
+    "carried_bytes": 140,
+    "decided": {
+     "by": "count",
+     "event": 121,
+     "bytes": 111197,
+     "reasons": []
+    }
+   },
+   {
+    "events": 31,
+    "takes": 3,
+    "removals_only_takes": 0,
+    "last_removals_only_take_event": null,
+    "removals_only_take_events": [],
+    "working_calls": 0,
+    "failed_tasks": {},
+    "replay_ok": true
+   }
+  ],
+  "checks_failed": [
+   "FAILED removal_stopped_300: at least one removals-only take"
+  ]
+ },
+ "removals_at_capacity_200": {
+  "load": {
+   "docs": 300,
+   "store": "slow",
+   "seconds": 120,
+   "victims": 200,
+   "remove_at": 30,
+   "removals_only": true
+  },
+  "finished": true,
+  "wall_s": 361.3,
+  "runs": 1,
+  "pending_bound": 100,
+  "removals_only_takes": 0,
+  "longest_run_events": 1843,
+  "longest_take_gap_s": 120.0,
+  "generations": 300,
+  "batch_median": 1,
+  "batch_min": 1,
+  "batch_max": 1,
+  "removal_s": 90.4,
+  "max_carried_bytes": null,
+  "peak_pending": 100,
+  "failed_tasks": {},
+  "every_run_replays": true,
+  "decided": {},
+  "max_bytes_at_decision": 0,
+  "runs_detail": [
+   {
+    "events": 1843,
+    "takes": 18,
+    "removals_only_takes": 0,
+    "last_removals_only_take_event": null,
+    "removals_only_take_events": [],
+    "working_calls": 0,
+    "failed_tasks": {},
+    "replay_ok": true
+   }
+  ],
+  "checks_failed": [
+   "FAILED removals_at_capacity_200: at least one removals-only take"
+  ]
+ }
+}

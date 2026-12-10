@@ -93,11 +93,10 @@ def processed(main: bytes, attachments: dict[str, bytes]) -> tuple[dict, dict, D
         "profile": {
             "id": EXPECTED["processing"]["profile"],
             "status_rule": "v1",
-            "methods": EXPECTED["processing"]["methods"],
-            "runtime_identity": EXPECTED["processing"]["runtime_identity"],
+            "methods": [m | {"module_digest": "9" * 64} for m in EXPECTED["processing"]["methods"]],
+            "runtime_identity": {"python": "3.12", "build_id": "1-r1"},
         },  # fmt: skip
         "enrichments": [ocr(image["pictures"][0]) for image in images.values()],
-        "limitations": [],
     }
     return parse, result, store
 
@@ -158,13 +157,11 @@ async def test_an_image_used_twice_is_one_artifact_and_its_enrichment_names_both
     assert [e["target_refs"] for e in content["enrichments"]] == [["#/pictures/0", "#/pictures/1"]]
 
 
-async def test_the_document_limitations_follow_the_profiles_and_uncaptured_pictures_keep_targets():
+async def test_the_limitations_are_the_documents_and_uncaptured_pictures_keep_targets():
     main = b"a <img src=x.png>\n\n![r](https://h/r.png) ![s](s.svg)\n\n![r2](//h/r.png)\n"
     parse, result, store = processed(main, {})
-    result["limitations"] = [{"code": "HTML_NOT_INTERPRETED", "scope": "profile", "detail": ""}]
     content = await mapping.build(result, parse, store)
     assert content["limitations"] == [
-        {"code": "HTML_NOT_INTERPRETED", "scope": "profile", "detail": ""},
         {"code": "HTML_IMAGE_NOT_CAPTURED", "scope": "document", "detail": "lines 1"},
         {"code": "REMOTE_IMAGE_NOT_CAPTURED", "scope": "document", "detail": "lines 3, 5"},
         {"code": "IMAGE_FORMAT_NOT_SUPPORTED", "scope": "document", "detail": "lines 3"},
@@ -176,12 +173,16 @@ async def test_the_document_limitations_follow_the_profiles_and_uncaptured_pictu
     await mapping.validate(content, main, store)
 
 
-async def test_a_missing_evidence_object_fails_artifact_mismatch():
+async def test_an_evidence_file_the_result_lists_stays_out_of_the_content():
     parse, result, store = processed(RUNBOOK.read_bytes(), attachments_of(RUNBOOK))
-    result["enrichments"][0]["evidence_refs"] = [f"documents/{UID}/items/{'c' * 64}/crop.png"]
-    with pytest.raises(ProcessingFailure) as caught:
-        await mapping.build(result, parse, store)
-    assert caught.value.reason == "ARTIFACT_MISMATCH"
+    crop = f"{'c' * 64}/crop.png"
+    result["enrichments"][0]["evidence_refs"] = [f"documents/{UID}/items/{crop}"]
+    store.objects[f"documents/{UID}/items/{crop}"] = b"crop"
+
+    content = await mapping.build(result, parse, store)
+
+    assert crop not in json.dumps(content)
+    assert {a["kind"] for a in content["artifacts"]} == {"picture_image"}
 
 
 @pytest.mark.parametrize("document", DOCUMENTS, ids=lambda p: p.stem)
@@ -202,7 +203,6 @@ async def test_the_real_parse_stage_feeds_the_mapper(document, ports, md_runtime
             "runtime_identity": {"python": "3.12", "build_id": "test-r1"},
         },  # fmt: skip
         "enrichments": [ocr(image["pictures"][0]) for image in parse["images"]],
-        "limitations": [],
     }
     content = await mapping.build(result, parse, ports.store)
     await mapping.validate(content, main, ports.store)

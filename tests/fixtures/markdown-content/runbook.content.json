@@ -29,14 +29,9 @@
    {
     "id": "canonical-mapping",
     "version": 1,
-    "components": [],
-    "module_digest": "9999999999999999999999999999999999999999999999999999999999999999"
+    "components": []
    }
-  ],
-  "runtime_identity": {
-   "python": "3.12",
-   "build_id": "1-r1"
-  }
+  ]
  },
  "pages": [],
  "blocks": [
@@ -352,8 +347,7 @@
    "item_id": "picture-ocr:#/pictures/0",
    "method_ref": {
     "id": "picture-ocr",
-    "version": 1,
-    "digest": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+    "version": 1
    },
    "scope": "item",
    "origin": "reconstruction",
@@ -361,10 +355,8 @@
     "#/pictures/0"
    ],
    "content": "halted_at  cursor",
-   "evidence_refs": [],
    "status": "unverified",
-   "status_reason": "",
-   "signals": {}
+   "status_reason": ""
   }
  ],
  "limitations": [

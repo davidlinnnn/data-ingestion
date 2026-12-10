@@ -1,5 +1,6 @@
 """`Handoff` against the platform API (#413): the calls of admission spec §7.4 under `/handoff/v1/`,
-and the content reads of §5.9. An owner's code and tests do not change
+and the reads of §5.9: content, artifacts, and a Document's catalog fields and Source Metadata.
+An owner's code and tests do not change
 when `FakePlatform` is swapped for this client.
 
 Each call is safe to repeat (§7.4: a lost answer is asked again, a report sent again), so a lost
@@ -29,6 +30,7 @@ from kp_sdk import _refused
 from kp_sdk.handoff import (
     Confirmation,
     Declared,
+    DocumentFields,
     Kind,
     Progress,
     Refused,
@@ -46,7 +48,7 @@ _MOST = 1000  # items per call (§7.4)
 
 class HandoffClient:
     """Projection `projection`'s connection to the platform API at `base_url`, with its service
-    credential, registered for the projection in `KP_PIPELINES` and for the content reads."""
+    credential, registered for the projection in `KP_PIPELINES` and for the /read/v1/ reads."""
 
     def __init__(
         self,
@@ -71,10 +73,12 @@ class HandoffClient:
     async def __aexit__(self, *_: object) -> None:
         await self.aclose()
 
-    async def take(self, limit: int = 1) -> list[Work]:
+    async def take(self, limit: int = 1, *, removals_only: bool = False) -> list[Work]:
         if limit < 1:
             return []
-        body = {"limit": min(limit, _MOST)}
+        body: dict[str, Any] = {"limit": min(limit, _MOST)}
+        if removals_only:  # only then: an earlier api refuses the field even when false
+            body["removals_only"] = True
         offers = (await self._post("/handoff/v1/offers", body))["offers"]
         return [
             Work(
@@ -92,6 +96,9 @@ class HandoffClient:
 
     async def artifact(self, uid: str, canonical_revision_id: str, reference: str) -> Served:
         return await self._api.artifact(uid, canonical_revision_id, reference)
+
+    async def document_fields(self, uid: str) -> DocumentFields:
+        return await self._api.document_fields(uid)
 
     async def confirm(self, works: Sequence[Work]) -> list[Confirmation]:
         _check(works)
@@ -131,13 +138,17 @@ class HandoffClient:
 
     async def get_summary(self) -> Summary:
         body = await self._send("GET", "/handoff/v1/summary")
+        if "redo_pending" not in body:  # a changeover must not go ahead on a count never made
+            raise RuntimeError("summary: no redo_pending: the api is older than this client")
         return Summary(
             owed=body["owed"],
             raising=body["raising"],
             reset_pending=body["reset_pending"],
+            redo_pending=body["redo_pending"],
             redo_count=body["redo_count"],
             declarations=body["declarations"],
             registration=body["registration"],
+            stopped=body.get("stopped", 0),  # an earlier api stops no record (#479)
         )
 
     def _error(self, reason: str, retryable: bool) -> dict[str, Any]:

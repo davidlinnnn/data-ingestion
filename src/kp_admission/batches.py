@@ -13,9 +13,11 @@ import json
 import math
 import re
 import uuid
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
+from decimal import Decimal
+from functools import cached_property
 from typing import Any, Literal
 from urllib.parse import quote
 
@@ -26,19 +28,26 @@ from psycopg.types.json import Jsonb
 from psycopg_pool import AsyncConnectionPool
 from pydantic import BaseModel, Field
 
-from kp_admission import adoption
+from kp_admission import adoption, shown
 from kp_admission.authz import Authorizer, Decision, Ref
 from kp_admission.errors import Refused
 from kp_admission.requests import create_process_request
 from kp_admission.resources import resource_id
-from kp_admission.status import refresh
+from kp_admission.status import NEWEST, refresh
 from kp_admission.storage import ObjectStore, StorageUnavailable, source_key
 
 MAX_ITEMS = 50  # per declaration (§11, provisional)
+MAX_FILES = 1000  # per item, main and attachments (§11, provisional)
+MAX_FILE_LIST_SIZE = 1_000_000  # bytes of an item's files as §11 measures them (provisional)
 QUOTA_ITEMS, QUOTA_PER_S = 50, 50 / 60  # each Source's bucket and refill (§11, provisional)
 OPEN_FOR = timedelta(hours=24)
 IDEMPOTENCY_FOR = timedelta(hours=24)
 MAX_FILE_SIZE = 50 * 2**20
+MAX_TITLE, MAX_SOURCE_URL = 1024, 2048  # characters (§11)
+# Levels of arrays and objects, the metadata object being level 1 (§11, ruled 2026-12-07).
+MAX_METADATA_DEPTH = 8
+# A metadata integer fits a signed 64-bit integer (§11, ruled 2026-12-07): MongoDB's (#239).
+MIN_METADATA_INT, MAX_METADATA_INT = -(2**63), 2**63 - 1
 
 items_decided = Counter(
     "kp_admission_items", "batch items decided", ["operation", "status", "reason"]
@@ -47,10 +56,12 @@ items_decided = Counter(
 _DOCUMENT_ID = re.compile(r"[A-Za-z0-9\-_.~:]{1,256}")
 _METADATA_KEY = re.compile(r"[A-Za-z0-9_.\-]{1,64}")
 _SHA256 = re.compile(r"[0-9a-fA-F]{64}")
+_UNSTORABLE = re.compile("[\x00\ud800-\udfff]")  # text holds no NUL, UTF-8 no lone surrogate
 _RFC3339 = re.compile(r"\d{4}-\d{2}-\d{2}[Tt]\d{2}:\d{2}:\d{2}(\.\d+)?([Zz]|[+-]\d{2}:\d{2})")
 
 _MESSAGES = {
-    "INVALID_ARGUMENT": "The item is malformed.",
+    "TOO_MANY_FILES": f"The item has more than {MAX_FILES} files.",
+    "FILE_LIST_TOO_LARGE": "The item's file list is too large; shorten its paths or media types.",
     "FILE_TOO_LARGE": "A file is larger than the maximum file size.",
     "UNSUPPORTED_FORMAT": "No Processing Profile version is adopted for the main file's format.",
     "SOURCE_VERSION_REQUIRED": "The Source orders by source_version; the item has none.",
@@ -63,6 +74,60 @@ _MESSAGES = {
     "STALE_DECLARATION": "Another batch created the document after the declaration; declare again.",
     "FILES_MISSING": "A file to upload is not in place.",
 }
+Rule = Literal[
+    "DOCUMENT_ID_FORMAT",
+    "DOCUMENT_ID_REPEATED",
+    "MAIN_FILE_COUNT",
+    "FILE_ROLE",
+    "FILE_PATH_REPEATED",
+    "FILE_PATH_FORM",
+    "FILE_SHA256_FORMAT",
+    "RESOURCES_COUNT",
+    "SOURCE_VERSION_FORMAT",
+    "METADATA_DEPTH",
+    "METADATA_KEY_COUNT",
+    "METADATA_KEY_FORMAT",
+    "METADATA_SIZE",
+    "METADATA_NUMBER_NOT_FINITE",
+    "METADATA_INTEGER_RANGE",
+    "TITLE_LENGTH",
+    "SOURCE_URL_LENGTH",
+    "UNSTORABLE_CHARACTER",
+    "SOURCE_VERSION_KIND",
+]
+# An INVALID_ARGUMENT's rule and its message, which names the field and never a value (§12).
+_RULES: dict[Rule, str] = {
+    "DOCUMENT_ID_FORMAT": "{} is not 1 to 256 characters of [A-Za-z0-9-_.~:].",
+    "DOCUMENT_ID_REPEATED": "{} is declared by an earlier item of this request.",
+    "MAIN_FILE_COUNT": "{} does not have exactly one file whose role is main.",
+    "FILE_ROLE": "{} is neither main nor attachment.",
+    "FILE_PATH_REPEATED": "{} repeats the path of an earlier file.",
+    "FILE_PATH_FORM": "{} starts with /, or has an empty or .. segment.",
+    "FILE_SHA256_FORMAT": "{} is not 64 hexadecimal characters.",
+    "RESOURCES_COUNT": "{} does not hold exactly one non-empty key.",
+    "SOURCE_VERSION_FORMAT": "{} is neither an integer of at most 18 digits nor an RFC 3339"
+    " date-time with an offset.",
+    "METADATA_DEPTH": f"{{}} is deeper than {MAX_METADATA_DEPTH} levels of arrays and objects.",
+    "METADATA_KEY_COUNT": "{} has more than 50 top-level keys.",
+    "METADATA_KEY_FORMAT": "A top-level key of {} is not 1 to 64 characters of [A-Za-z0-9_.-].",
+    "METADATA_SIZE": "{} is larger than 8192 bytes as stored.",
+    "METADATA_NUMBER_NOT_FINITE": "{} holds a number that is not finite.",
+    "METADATA_INTEGER_RANGE": "{} holds an integer outside the signed 64-bit range.",
+    "TITLE_LENGTH": f"{{}} is longer than {MAX_TITLE} characters.",
+    "SOURCE_URL_LENGTH": f"{{}} is longer than {MAX_SOURCE_URL} characters.",
+    "UNSTORABLE_CHARACTER": "{} holds U+0000 or a lone surrogate.",
+    "SOURCE_VERSION_KIND": "{} is not of the kind, integer or date-time, of the document's latest"
+    " Source Revision.",
+}
+
+
+@dataclass(frozen=True)
+class Violation:
+    """The INVALID_ARGUMENT rule an item breaks first (§6.1, §12): `field` is its dotted path in
+    the item, made of field names, positions and a top-level metadata key of its own format."""
+
+    field: str
+    rule: Rule
 
 
 class SourceSettings(BaseModel, frozen=True, extra="forbid"):
@@ -97,18 +162,61 @@ class DeclaredFile(BaseModel):
 class DeclaredItem(BaseModel):
     document_id: str
     source_version: str | None = None
-    title: str | None = None
-    source_url: str | None = None
+    title: str | None = Field(
+        default=None,
+        description=f"At most {MAX_TITLE} characters; a longer one rejects the item with"
+        " INVALID_ARGUMENT.",
+    )
+    source_url: str | None = Field(
+        default=None,
+        description=f"At most {MAX_SOURCE_URL} characters; a longer one rejects the item with"
+        " INVALID_ARGUMENT.",
+    )
     resources: list[str] | None = Field(
         default=None, description="The Source's own Resource key, exactly one"
     )
     uploaded_by: str | None = None
     metadata: dict[str, Any] | None = Field(
         default=None,
-        description="Source Metadata: replaces the whole map, omitted keeps it, {} clears it."
-        " Everyone who can read the document can see it.",
+        description="Source Metadata (specification §6.5, §11): a JSON object whose values are"
+        f" any JSON value, at most {MAX_METADATA_DEPTH} levels of arrays and objects (the object"
+        " being level 1), at most 50 top-level keys of [A-Za-z0-9_.-]{1,64}, every integer (a"
+        " number written with no fraction and no exponent) within a signed 64-bit integer, a"
+        " number with a fraction or an exponent being a decimal held as a double and not"
+        " bound by that range, every number finite, at most 8 KB as stored; outside"
+        " these the item is rejected with INVALID_ARGUMENT. It replaces the whole object;"
+        " omitted or null keeps it; {} clears it. Everyone who can read the Document can see"
+        " it.",
     )
     files: list[DeclaredFile]
+
+    @cached_property
+    def metadata_violation(self) -> "Violation | None":
+        """The first rule of §11 `metadata` breaks, an unstorable string or key last; asked once
+        per item, by the digest, faults() and the item rule alike."""
+        return _invalid_metadata(self.metadata)
+
+    def faults(self) -> list[str]:
+        """The fields that reject the item with INVALID_ARGUMENT and that its record leaves out
+        (§6.1 rule 1, #455): a string or key holding U+0000 or a lone surrogate, which text and
+        jsonb cannot hold, and metadata outside §11 (its depth is the ruled one: jsonb would
+        hold more). Asked once per item."""
+        fields = self.model_dump(exclude={"metadata"})  # their shape is the model's, not deep
+        faults = [name for name, value in fields.items() if not storable(value)]
+        return faults if self.metadata_violation is None else [*faults, "metadata"]
+
+
+def storable(value: Any) -> bool:
+    """No U+0000 or lone surrogate in a string or key, every number finite; `value` is no
+    deeper than metadata's limit."""
+    if isinstance(value, str):
+        return not _UNSTORABLE.search(value)
+    if isinstance(value, float):
+        return math.isfinite(value)
+    if isinstance(value, dict | list):
+        members = [*value, *value.values()] if isinstance(value, dict) else value
+        return all(storable(m) for m in members)
+    return True
 
 
 @dataclass
@@ -132,10 +240,13 @@ class _Outcome:
     request_id: str | None = None
     source_revision_id: str | None = None
     free: bool = False  # its intake token is returned (§6.4, #98)
+    violation: Violation | None = None
 
     @classmethod
-    def rejected(cls, reason: str) -> "_Outcome":
-        return cls("rejected", reason)
+    def rejected(cls, why: str | Violation) -> "_Outcome":
+        if isinstance(why, Violation):
+            return cls("rejected", "INVALID_ARGUMENT", violation=why)
+        return cls("rejected", why)
 
 
 class _Again(Exception):
@@ -143,8 +254,30 @@ class _Again(Exception):
 
 
 def body_sha256(items: list[DeclaredItem]) -> str:
-    canonical = json.dumps([i.model_dump(mode="json") for i in items], sort_keys=True)
+    # Python mode: the JSON mode's serializer fails on a value the item rules reject (#455).
+    canonical = json.dumps([_hashed(i) for i in items], sort_keys=True)
     return hashlib.sha256(canonical.encode()).hexdigest()
+
+
+def _hashed(item: DeclaredItem) -> dict[str, Any]:
+    """The item as its digest reads it. Metadata past the ruled depth is never walked in full,
+    so it is one placeholder: such a body was never valid, and how deep the request parser
+    goes depends on the process's stack."""
+    deeper = (broken := item.metadata_violation) is not None and broken.rule == "METADATA_DEPTH"
+    return item.model_dump(exclude={"metadata"}) | {
+        "metadata": "#455 too deep" if deeper else item.metadata
+    }
+
+
+def _deeper(value: Any, levels: int) -> bool:
+    """Whether `value` has more than `levels` levels of arrays and objects; it looks no deeper."""
+    if not isinstance(value, dict | list):
+        return False
+    if levels == 0:
+        return True
+    members = value.values() if isinstance(value, dict) else value
+    # A call per nested container only: a wide value of scalars is one loop.
+    return any(_deeper(m, levels - 1) for m in members if isinstance(m, dict | list))
 
 
 # --- Data access: one operation, one function. ---
@@ -309,8 +442,8 @@ async def _last_failed_request(
     return (row[0], row[1]) if row else None
 
 
-async def _apply_catalog(conn: AsyncConnection, uid: str, item: dict[str, Any]) -> None:
-    """§6.5: a submitted title or source_url replaces the value; metadata replaces the map."""
+async def apply_catalog(conn: AsyncConnection, uid: str, item: dict[str, Any]) -> None:
+    """§6.5: a submitted title or source_url replaces the value; metadata replaces the object."""
     metadata = item.get("metadata")
     await conn.execute(
         "UPDATE document SET title = coalesce(%s, title), source_url = coalesce(%s, source_url),"
@@ -490,7 +623,8 @@ async def _items(conn: AsyncConnection, batch_id: str) -> list[tuple]:
     return await (
         await conn.execute(
             "SELECT i.index, i.document_id, i.document_uid, i.status, i.request_id,"
-            " i.source_revision_id, i.error, r.state FROM batch_item i"
+            " i.source_revision_id, i.error, r.state, r.final_state, r.projections IS NOT NULL"
+            " FROM batch_item i"
             " LEFT JOIN request r ON r.request_id = i.request_id"
             " WHERE i.batch_id = %s ORDER BY i.index",
             (batch_id,),
@@ -535,7 +669,13 @@ def _at(at: datetime) -> str:
 def _error(outcome: _Outcome) -> dict | None:
     if outcome.reason is None:
         return None
-    return {"reason": outcome.reason, "message": _MESSAGES[outcome.reason]}
+    if (broken := outcome.violation) is None:
+        return {"reason": outcome.reason, "message": _MESSAGES[outcome.reason]}
+    return {
+        "reason": outcome.reason,
+        "message": _RULES[broken.rule].format(broken.field),
+        "metadata": {"field": broken.field, "rule": broken.rule},
+    }
 
 
 def _version(value: str) -> int | datetime | None:
@@ -551,35 +691,146 @@ def _version(value: str) -> int | datetime | None:
     return at if at.tzinfo else None
 
 
-def _structure(item: DeclaredItem, max_file_size: int) -> str | None:
-    """§6.1 rule 1."""
-    paths = [f.path for f in item.files]
-    if (
-        not _DOCUMENT_ID.fullmatch(item.document_id)
-        or [f.role for f in item.files].count("main") != 1
-        or any(f.role not in ("main", "attachment") for f in item.files)
-        or len(set(paths)) != len(paths)
-        or any(p.startswith("/") or ".." in p.split("/") or "" in p.split("/") for p in paths)
-        or any(not _SHA256.fullmatch(f.sha256) for f in item.files)
-        or (item.resources is not None and (len(item.resources) != 1 or not item.resources[0]))
-        or (item.source_version is not None and _version(item.source_version) is None)
-        or not _valid_metadata(item.metadata)
+def _invalid(item: DeclaredItem, repeated: bool) -> Violation | None:
+    """§6.1 rule 1's first INVALID_ARGUMENT clause the item breaks, in the specification's order;
+    of several files the lowest index, of a repeated path the later file. It breaks one whenever
+    faults() names a field."""
+    files = item.files
+    first = {}  # each path's first index
+    for i, f in enumerate(files):
+        first.setdefault(f.path, i)
+
+    def bad_file(
+        name: str, rule: Rule, broken: Callable[[int, DeclaredFile], bool]
+    ) -> Violation | None:
+        i = next((i for i, f in enumerate(files) if broken(i, f)), None)
+        return None if i is None else Violation(f"files.{i}.{name}", rule)
+
+    if not _DOCUMENT_ID.fullmatch(item.document_id):
+        return Violation("document_id", "DOCUMENT_ID_FORMAT")
+    if repeated:
+        return Violation("document_id", "DOCUMENT_ID_REPEATED")
+    if [f.role for f in files].count("main") != 1:
+        return Violation("files", "MAIN_FILE_COUNT")
+    if violation := (
+        bad_file("role", "FILE_ROLE", lambda i, f: f.role not in ("main", "attachment"))
+        or bad_file("path", "FILE_PATH_REPEATED", lambda i, f: first[f.path] != i)
+        or bad_file("path", "FILE_PATH_FORM", lambda i, f: _odd_path(f.path))
+        or bad_file("sha256", "FILE_SHA256_FORMAT", lambda i, f: not _SHA256.fullmatch(f.sha256))
     ):
-        return "INVALID_ARGUMENT"
+        return violation
+    if item.resources is not None and (len(item.resources) != 1 or not item.resources[0]):
+        return Violation("resources", "RESOURCES_COUNT")
+    if item.source_version is not None and _version(item.source_version) is None:
+        return Violation("source_version", "SOURCE_VERSION_FORMAT")
+    if (violation := item.metadata_violation) and violation.rule != "UNSTORABLE_CHARACTER":
+        return violation
+    if len(item.title or "") > MAX_TITLE:
+        return Violation("title", "TITLE_LENGTH")
+    if len(item.source_url or "") > MAX_SOURCE_URL:
+        return Violation("source_url", "SOURCE_URL_LENGTH")
+    # Every string faults() looks at, in its order, then metadata's.
+    strings = [
+        ("document_id", item.document_id),
+        ("source_version", item.source_version),
+        ("title", item.title),
+        ("source_url", item.source_url),
+        *((f"resources.{i}", key) for i, key in enumerate(item.resources or [])),
+        ("uploaded_by", item.uploaded_by),
+        *(
+            (f"files.{i}.{name}", getattr(f, name))
+            for i, f in enumerate(files)
+            for name in ("path", "role", "sha256", "media_type")
+        ),
+    ]
+    for name, value in strings:
+        if not storable(value):
+            return Violation(name, "UNSTORABLE_CHARACTER")
+    return item.metadata_violation
+
+
+def _odd_path(path: str) -> bool:
+    segments = path.split("/")
+    return path.startswith("/") or ".." in segments or "" in segments
+
+
+def _invalid_metadata(metadata: dict[str, Any] | None) -> Violation | None:
+    """§11's metadata rules, safe on any parsed value, in §6.1 rule 1's order: depth first, as
+    the digest reads past it no further (§5.1); the key count and the key format; size before
+    the walks over the values, so they see at most 8 levels and 8 KB; then, of the top-level
+    keys, the first in code point order, as the digest sorts them, a number not finite, an
+    integer out of range and, last, an unstorable string or key."""
+    if metadata is None:
+        return None
+    if _deeper(metadata, MAX_METADATA_DEPTH):
+        return Violation("metadata", "METADATA_DEPTH")
+    if len(metadata) > 50:
+        return Violation("metadata", "METADATA_KEY_COUNT")
+    if not all(_METADATA_KEY.fullmatch(k) for k in metadata):
+        return Violation("metadata", "METADATA_KEY_FORMAT")
+    if _left(metadata, 8192, MAX_METADATA_DEPTH) < 0:
+        return Violation("metadata", "METADATA_SIZE")
+    checks: list[tuple[Rule, Callable[[Any], bool]]] = [
+        ("METADATA_NUMBER_NOT_FINITE", _finite),
+        ("METADATA_INTEGER_RANGE", _within_64_bits),
+        ("UNSTORABLE_CHARACTER", storable),
+    ]
+    for rule, holds in checks:
+        if key := next((k for k in sorted(metadata) if not holds(metadata[k])), None):
+            return Violation(f"metadata.{key}", rule)
+    return None
+
+
+def _structure(item: DeclaredItem, max_file_size: int) -> str | None:
+    """§6.1 rule 1 after its INVALID_ARGUMENT clauses."""
+    if len(item.files) > MAX_FILES:
+        return "TOO_MANY_FILES"
+    # json.dumps' default separators count more than a compact encoding: the safe side.
+    if len(json.dumps([f.model_dump() for f in item.files])) > MAX_FILE_LIST_SIZE:
+        return "FILE_LIST_TOO_LARGE"
     if any(f.size > max_file_size for f in item.files):
         return "FILE_TOO_LARGE"
     return None
 
 
-def _valid_metadata(metadata: dict[str, Any] | None) -> bool:
-    if metadata is None:
-        return True
-    return (
-        len(metadata) <= 50
-        and all(_METADATA_KEY.fullmatch(k) for k in metadata)
-        and all(isinstance(v, str) and len(v) <= 512 for v in metadata.values())
-        and len(json.dumps(metadata, ensure_ascii=False).encode()) <= 8192
-    )
+def _within_64_bits(value: Any) -> bool:
+    if isinstance(value, dict | list):
+        members = value.values() if isinstance(value, dict) else value
+        return all(_within_64_bits(m) for m in members)
+    return not isinstance(value, int) or MIN_METADATA_INT <= value <= MAX_METADATA_INT
+
+
+def _finite(value: Any) -> bool:
+    if isinstance(value, dict | list):
+        members = value.values() if isinstance(value, dict) else value
+        return all(_finite(m) for m in members)
+    return not isinstance(value, float) or math.isfinite(value)
+
+
+def _left(value: Any, budget: int, levels: int) -> int:
+    """`budget` less the bytes of `value` as jsonb writes it: ", " and ": " between members, a
+    number with all its digits (1e308 is 309 of them). Below 0 once spent or once `value` has
+    more than `levels` levels of arrays and objects; it then stops looking."""
+    if not isinstance(value, dict | list):
+        return budget - _stored_bytes(value)
+    if levels == 0:
+        return -1
+    budget -= 2 * max(len(value), 1)  # brackets and ", " between members
+    pairs = value.items() if isinstance(value, dict) else ((None, v) for v in value)
+    for key, member in pairs:
+        if budget < 0:
+            break
+        if key is not None:
+            budget -= _stored_bytes(key) + 2  # ": "
+        budget = _left(member, budget, levels - 1)
+    return budget
+
+
+def _stored_bytes(scalar: Any) -> int:
+    if isinstance(scalar, float):
+        return len(format(Decimal(repr(scalar)), "f"))
+    # A lone surrogate counts here as 3 bytes; storable rejects it.
+    return len(json.dumps(scalar, ensure_ascii=False).encode(errors="surrogatepass"))
 
 
 def _main(item: dict[str, Any]) -> dict[str, Any]:
@@ -590,7 +841,7 @@ def _content(files: list[dict]) -> set[tuple[str, str]]:
     return {(f["path"], f["sha256"]) for f in files}
 
 
-def _order(item: dict[str, Any], latest: dict | None, ordering: str) -> str | None:
+def _order(item: dict[str, Any], latest: dict | None, ordering: str) -> str | Violation | None:
     """§6.3 against the latest Source Revision: a rejection reason, "same" or "newer" (a higher
     source_version) for §6.4, or None when the item makes a new Source Revision."""
     if latest is None:
@@ -600,7 +851,7 @@ def _order(item: dict[str, Any], latest: dict | None, ordering: str) -> str | No
         return "same" if same else None
     new, old = _version(item["source_version"]), _version(latest["source_version"])
     if type(new) is not type(old):
-        return "INVALID_ARGUMENT"  # one kind of source_version per Source
+        return Violation("source_version", "SOURCE_VERSION_KIND")  # one kind per document
     assert new is not None and old is not None
     if new < old:  # type: ignore[operator]
         return "STALE_SOURCE_VERSION"
@@ -624,7 +875,7 @@ async def _same_content(
     latest = document.latest
     assert latest
     srv = latest["source_revision_id"]
-    await _apply_catalog(conn, document.uid, item)
+    await apply_catalog(conn, document.uid, item)
     if order == "newer":
         await _record_version(conn, srv, item["source_version"])
     if active := await _active_request(conn, document.uid, srv):
@@ -648,7 +899,10 @@ async def _same_content(
         return _Outcome("queued", request_id=request_id, source_revision_id=srv)
     # Rerunning it could only end as before: the resend costs no token (#98).
     settled = latest["outcome"] == "rejected" or (latest["outcome"] == "failed" and bool(failed))
-    return _Outcome("unchanged", source_revision_id=srv, free=settled)
+    newest = await (await conn.execute(NEWEST, (srv,))).fetchone()
+    return _Outcome(
+        "unchanged", request_id=newest[0] if newest else None, source_revision_id=srv, free=settled
+    )
 
 
 def _record(decision: Decision) -> dict[str, Any]:
@@ -702,11 +956,28 @@ async def declare(
     if len(items) > MAX_ITEMS:
         raise Refused(400, "INVALID_ARGUMENT", "TOO_MANY_ITEMS", f"At most {MAX_ITEMS} items.")
     digest = body_sha256(items)
+    faults = [i.faults() for i in items]
+    first: dict[str, int] = {}  # each document_id's first index: one item per document
+    for index, item in enumerate(items):
+        first.setdefault(item.document_id, index)
+    # Decided once, before any lock or retry; the record leaves out only a refused item's fields.
+    invalid = [_invalid(item, first[item.document_id] != k) for k, item in enumerate(items)]
+    assert all(bad or not fault for bad, fault in zip(invalid, faults, strict=True))
     settings = intake.sources.get(caller.source_id, SourceSettings())
     while True:
         try:
             return await _declare_once(
-                pool, authorizer, intake, settings, caller, items, idempotency_key, digest, base_url
+                pool,
+                authorizer,
+                intake,
+                settings,
+                caller,
+                items,
+                faults,
+                invalid,
+                idempotency_key,
+                digest,
+                base_url,
             )
         except _Again:
             continue
@@ -726,6 +997,8 @@ async def _declare_once(
     settings: SourceSettings,
     caller: Caller,
     items: list[DeclaredItem],
+    faults: list[list[str]],
+    invalid: list[Violation | None],
     key: str | None,
     digest: str,
     base_url: str,
@@ -736,12 +1009,14 @@ async def _declare_once(
         if intake.pause_backlog is not None and await _backlog(conn) >= intake.pause_backlog:
             raise Refused(503, "UNAVAILABLE", "ADMISSION_PAUSED", "Admission is paused.")
         known = {
-            i.document_id: await _live_document(conn, caller, i.document_id, False) for i in items
+            i.document_id: await _live_document(conn, caller, i.document_id, False)
+            for i, bad in zip(items, faults, strict=True)
+            if not bad
         }
     resources = {
         rid
-        for i in items
-        if (rid := _resource(i, known[i.document_id], settings, caller.source_id))
+        for i, bad in zip(items, faults, strict=True)
+        if not bad and (rid := _resource(i, known[i.document_id], settings, caller.source_id))
     }
     decisions = await _place(authorizer, caller, resources)
 
@@ -757,20 +1032,22 @@ async def _declare_once(
                 retry_after=max(1, math.ceil(wait_s)),
             )
         expires_at = await _insert_batch(conn, caller, batch_id)
-        seen: set[str] = set()
         rows: list[tuple[dict, str | None, _Outcome, dict | None, dict]] = []
         # Locks follow document_id order, so concurrent declarations cannot deadlock.
         for index in sorted(range(len(items)), key=lambda k: items[k].document_id):
             item = items[index]
-            stored: dict[str, Any] = item.model_dump(mode="json") | {"index": index}
-            for f in stored["files"]:
+            # The record and the answer leave out the fields that reject the item.
+            stored: dict[str, Any] = item.model_dump(exclude=set(faults[index])) | {"index": index}
+            for f in stored.get("files", []):
                 f["sha256"] = f["sha256"].lower()
-            response: dict[str, Any] = {"index": index, "document_id": item.document_id}
+            response: dict[str, Any] = {
+                "index": index,
+                "document_id": stored.get("document_id", ""),
+            }
             uid, placement = None, None
-            # One item per document in a declaration.
-            duplicate = item.document_id in seen
-            reason = "INVALID_ARGUMENT" if duplicate else _structure(item, intake.max_file_size)
-            seen.add(item.document_id)
+            reason: str | Violation | None = invalid[index] or _structure(
+                item, intake.max_file_size
+            )
             adopted = None
             if not reason:
                 adopted = await adoption.current(conn, _main(stored)["media_type"])
@@ -799,7 +1076,7 @@ async def _declare_once(
                 assert adopted
                 latest = document.latest if document else None
                 order = _order(stored, latest, settings.ordering)
-                if order in ("same", "newer"):
+                if not isinstance(order, Violation) and order in ("same", "newer"):
                     assert document
                     outcome = await _same_content(
                         conn, caller, document, stored, batch_id, adopted, order
@@ -975,7 +1252,7 @@ async def _finalize_item(
         return _Outcome.rejected("UNSUPPORTED_FORMAT")
     document = found[0] if found else None
     order = _order(item, document.latest if document else None, settings.ordering)
-    if order in ("same", "newer"):
+    if not isinstance(order, Violation) and order in ("same", "newer"):
         assert document
         return await _same_content(conn, caller, document, item, batch_id, adopted, order)
     if order:
@@ -991,7 +1268,7 @@ async def _finalize_item(
         for f in item["files"]
     ]
     srv = await _create_revision(conn, caller, uid, item, files)
-    await _apply_catalog(conn, uid, item)
+    await apply_catalog(conn, uid, item)
     request_id, _ = await create_process_request(
         conn,
         tenant_id=caller.tenant_id,
@@ -1020,11 +1297,20 @@ async def _view(conn: AsyncConnection, caller: Caller, batch_id: str) -> dict[st
         raise _not_found()
     expired = found.overdue
     items, counts = [], {}
-    for index, document_id, uid, status, request_id, srv, error, request_state in await _items(
-        conn, batch_id
-    ):
-        if request_state and status == "queued":
-            status = request_state
+    for (
+        index,
+        document_id,
+        uid,
+        status,
+        request_id,
+        srv,
+        error,
+        stored,
+        final_state,
+        recorded,
+    ) in await _items(conn, batch_id):
+        if stored and status == "queued":  # the state its request shows (§5.4, §5.5)
+            status = shown.state(stored, final_state, recorded)[0]
         if status == "declared" and (expired or found.state == "expired"):
             status = "expired"
         counts[status] = counts.get(status, 0) + 1

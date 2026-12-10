@@ -54,7 +54,9 @@ In practice, a Source is typically one Data Owner knowledge-management
 application, which submits Documents and manages its Resources and their
 relationships within its scope. An application needing different restrictions
 or projections registers multiple Sources. A Source bounds admission, not
-consumption: reading across Sources is limited only by Resource readers.
+consumption: reading across Sources is limited only by Resource readers. The
+Source-facing Canonical reads are the exception: a Source credential finds only
+its own Source's Documents (admission specification §5.9).
 _Avoid_: Document, end user
 
 **Document**:
@@ -119,8 +121,8 @@ and task queues; each version declares which queues its workers serve.
 **Processing Result**:
 The complete durable output of one processing request for one Source Revision
 under one Processing Profile version: the native extraction evidence, every
-Enrichment item with its Enrichment Status, and the limitations the profile
-declares or the document shows. Its registration is the handoff point to
+Enrichment item with its Enrichment Status, and the limitations the document
+shows. Its registration is the handoff point to
 Canonical Acceptance and custody; a registered result is not yet accepted.
 _Avoid_: Canonical Revision, checkpoint, processing completion as acceptance
 
@@ -289,13 +291,20 @@ Acknowledgement is behind that number and the target is a revision or the
 record is possibly held. It is possibly held from a confirmed write until a removal is confirmed and
 acknowledged, while a Reset counts it as held again, and until the
 projection's retirement; Source Deletion waits only for possibly held
-records.
+records. A record whose write has had its registered number of Offers end
+without success, each by a failed report or by silence, is stopped: still owed,
+but offered no more until its number is raised or a Reset is declared.
 _Avoid_: serving fact, cursor, lease
 
 **Offer**:
 A Document handed to one worker of a projection, with a token the worker sends
 back: a write of a revision or a removal. An Offer not reported within the
-projection's registered wait is offered again.
+projection's registered wait is offered again, unless its record has stopped.
+An Offer not yet confirmed is kept when a later Source Revision of its Document
+becomes the record's target (a kept offer): the write of the earlier revision
+may still land, and the later one is offered when the kept offer ends. A kept
+offer may be confirmed until its due time, which "still working" moves no later
+than the keep end (the first keep plus the registered wait).
 _Avoid_: event, message, delivery (alone)
 
 **Confirmation**:
@@ -338,7 +347,9 @@ _Avoid_: Published View Version, platform-defined pipeline stages
 How much of a Document can be used now: nothing yet, its Canonical content only,
 some or all of the projections its Knowledge Profile requires (serving the latest
 Source Revision or an older one), or nothing because of deletion or withdrawal. A
-Document under deletion is not "deleted" until no projection holds it. Why a
+Document under deletion is not "deleted" until no projection can still find it;
+a projection may keep the data marked for a limited time after that (admission
+specification §7.4 The owner's obligations). Why a
 submission failed is reported on its request, not here. It neither gates
 publication nor grants access.
 _Avoid_: Canonical Acceptance, projection input readiness, publication approval, access grant

@@ -333,11 +333,11 @@ async def test_the_document_shows_a_method_version_lag_of_its_current_revision(c
     uid, srv = await document(conn)
     await adoption.adopt(conn, tenant_id="t1", media_type="application/pdf", version="paper-pdf@1")
     request_id = await run(conn, uid, srv)
-    view = await status.document(conn, "t1", "s1", "A", {})
+    view = await status.document_status(conn, "t1", "s1", "A", None)
     assert view and view["details"] is None
 
     await adoption.adopt(conn, tenant_id="t1", media_type="application/pdf", version="paper-pdf@2")
-    lagging = await status.document(conn, "t1", "s1", "A", {})
+    lagging = await status.document_status(conn, "t1", "s1", "A", None)
 
     assert lagging and lagging["details"] == {
         "method_version_lag": {

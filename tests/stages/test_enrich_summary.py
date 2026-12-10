@@ -14,7 +14,6 @@ from collections import Counter
 from pathlib import Path
 
 import pytest
-import yaml
 
 import tests.summary
 from kp_canonicalization.identity import canonical_json
@@ -31,6 +30,7 @@ from kp_canonicalization.ports.inference import (
     completion,
 )
 from kp_canonicalization.ports.object_store import DictObjectStore
+from kp_canonicalization.settings import load_settings
 from kp_canonicalization.stages import (
     ChunkInput,
     EnrichInput,
@@ -64,7 +64,6 @@ from tests.summary import (
 
 ITEM_ID = "document-summary:#"
 CORPUS = Path(__file__).parents[2] / "docs/validation/351/corpus"
-MARKDOWN_PROFILE = Path(__file__).parents[1] / "profiles/markdown-dev.yaml"
 RECEIPTS = f"requests/req_1/attempts/run_1/receipts/{ITEM_ID}"
 INTRO = "Line 1 reports that glacier measurements changed by 1 percent this year."
 METHOD = "Line 1 reports that radar measurements changed by 1 percent this year."
@@ -1149,12 +1148,17 @@ def test_the_guide_is_shown_as_escaped_data_that_steers_order_only():
     assert "its kind is not to be written into a sentence" in text
 
 
-def test_condensing_groups_send_383s_request_word_for_word():
-    request = document_summary.condense_request(RECIPE, RECIPE_STATEMENTS, 5)
+def test_a_condensing_group_judges_no_kind_and_names_none_the_text_does_not():
+    text = prompt(document_summary.condense_request(RECIPE, RECIPE_STATEMENTS, 5))
 
-    # the hash of dev's reduce_request() at 9e2d1c84 on the same input (#401 leaves it alone)
-    digest = hashlib.sha256(json.dumps(request, sort_keys=True).encode()).hexdigest()
-    assert digest == "adc679fd648c9f38bc2124319bae5aab1ba49af3d6bb05d1e362ec8751bb540c"
+    # #355: a judged kind went into a condensed statement and from there into the opening
+    assert "what kind of document" not in text and "overview_guide" not in text
+    assert "a product only where the title or a statement names it" in text
+    assert "in at most 5 sentences" in text and "in the language of the statements" in text
+    assert "what it covers, and its key rules, steps, findings or figures" in text
+    assert "Open with one sentence" not in text  # the opening is the last reduce's
+    assert "stand alone" in text and "list in sources the numbers of the statements" in text
+    assert "[1] (Scope) Changes need sign-off.\n[2] (Approval) QA approves within 2 days." in text
 
 
 @pytest.mark.parametrize(("content", "valid"), [
@@ -1909,8 +1913,8 @@ def test_the_chunk_rounds_bound_what_the_chunks_send_in_sequence(
 
 @pytest.fixture
 def md_runtime_values() -> dict:
-    """The runtime section of the Markdown draft profile."""
-    return yaml.safe_load(MARKDOWN_PROFILE.read_text())["runtime"]
+    """The markdown family's settings, as a deployment that overrides none has them."""
+    return load_settings("markdown")
 
 
 # --- #396: the overview tells its workflow of answered requests --------------------------------
@@ -2061,7 +2065,7 @@ def shrinking_by_a_character(request: dict) -> dict:
     the text of its statements less one character, each citing its own statement: a level
     that never fits one reduce."""
     text = prompt(request)
-    if step(request) != "reduce" or "First judge from the statements" not in text:
+    if step(request) != "reduce" or "what it covers, and its key rules" not in text:
         return answer(request)
     (count,) = re.findall(r"in at most (\d+) sentences", text)
     whole = "".join(tests.summary.statements(text))[:-1]  # joined without spaces: smaller
@@ -2123,9 +2127,10 @@ async def test_sentences_longer_than_planned_condense_one_level_past_the_plan(ex
     assert document_summary._overview_reduction(document)[1] == 0
     assert output.outcome == "success" and len(record["overview"]["condensed"]) == 1
     body = "\n".join(json.dumps(r, sort_keys=True, ensure_ascii=False) for r in sent)
-    assert len(sent) == 40  # hashed on the code before #441
+    # hashed on the code before #441; #355 changed only its two condensing prompts' text
+    assert len(sent) == 40
     assert hashlib.sha256(body.encode()).hexdigest() == (
-        "192abbc8b9f623df54e427e8df17ba3ea7191f8f3a381f22f8b0b965ae190aa9"
+        "16c8d36a26aa60dd5c5d672cdc430b673ddd14a55f1d8da2298f72dfaf4fe887"
     )
     digest = hashlib.sha256(json.dumps(record, sort_keys=True).encode()).hexdigest()
     assert digest == "e41e69be03faba998a38a09717f25f167b1ba36c98d27b2dcb41a209e7eb0eb8"
