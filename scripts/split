@@ -52,11 +52,13 @@ def name_of(requirement: str) -> str:
 
 def pyproject(root: dict, unit: str, spec: dict, top: set[str]) -> dict:
     """This repo's pyproject.toml, cut to the unit: its name, packages and commands; the groups
-    it ships folded into its dependencies; package sources and indexes only for what it uses."""
+    it ships folded into its dependencies, and only the groups it keeps; package sources and
+    indexes only for what it uses."""
     made = copy.deepcopy(root)
     project, groups, tool = made["project"], made["dependency-groups"], made["tool"]
     for group in spec["groups_into_dependencies"]:
-        project["dependencies"] += groups.pop(group)
+        project["dependencies"] += groups[group]
+    made["dependency-groups"] = groups = {g: groups[g] for g in spec["groups"]}
     project["name"], project["description"] = unit, spec["description"]
     project["scripts"] = {k: v for k, v in project["scripts"].items() if k in spec["scripts"]}
     tool["hatch"]["build"]["targets"]["wheel"]["packages"] = [f"src/{p}" for p in spec["packages"]]
@@ -118,7 +120,8 @@ def versions(lock: str) -> dict[str, set[str]]:
 def lock_differences(source: str, tree: str) -> list[str]:
     here, there = versions(source), versions(tree)
     return [
-        f"{name}: {', '.join(sorted(here[name]))} here, {', '.join(sorted(there[name]))} in the tree"
+        f"{name}: {', '.join(sorted(here[name]))} here, {', '.join(sorted(there[name]))} in the "
+        "tree"
         for name in sorted(here.keys() & there.keys())
         if not there[name] <= here[name]
     ]

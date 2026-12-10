@@ -50,7 +50,7 @@ def test_an_unowned_tracked_file_fails_the_split_and_is_named(tmp_path):
     repo = tmp_path / "repo"
     (repo / "release-units").mkdir(parents=True)
     (repo / "release-units/ownership.toml").write_text(
-        '[units]\n[paths]\n"release-units/" = "here"\n"src/" = "kp-admission"\n'
+        '[units.kp-admission]\n[paths]\n"release-units/" = "here"\n"src/" = "kp-admission"\n'
     )
     (repo / "src").mkdir()
     (repo / "src/a.py").write_text("")

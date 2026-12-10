@@ -12,6 +12,7 @@ description = "Knowledge Platform admission: the platform API, its jobs, the ref
 packages = ["kp_admission", "kp_sdk", "kp_reference_projection"]
 scripts = ["kp-admission", "kp-reference-projection", "kp-reference-projection-query"]
 groups_into_dependencies = []
+groups = ["dev"]
 
 [units.kp-canonicalization]
 description = "Knowledge Platform canonicalization: the processing workers of the Processing Profiles"
@@ -19,6 +20,7 @@ packages = ["kp_canonicalization"]
 scripts = ["kp-canonicalization"]
 # a dependency group is not wheel metadata (#207)
 groups_into_dependencies = ["canonicalization"]
+groups = ["dev"]
 
 [paths]
 # this repo's own: the sources of the generated pyproject.toml and uv.lock, its CI, its documents
