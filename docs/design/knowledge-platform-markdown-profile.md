@@ -300,11 +300,13 @@ user approves the spend; the judge is #199's, so the numbers sit beside `paper-p
 
 ## 11. Release
 
-`markdown@1` stays a draft in `tests/profiles/` while it is built and validated. It is
-released when its file enters `profiles/`, by a draft pull request that merges on the user's
-word after §9's verdict. The adoption gate's test workflow runs a small Markdown file with one
-PNG attachment, so it exercises OCR, the VLM and the summary. Markdown is outside the pilot's
-qualification (#83): finished, it joins the pilot; unfinished, it holds nothing back.
+`markdown@1` was a draft in `tests/profiles/` while it was built and validated. Its file is in
+`profiles/` since #355 and is not released yet: like `paper-pdf@1`, it is released by the merge
+of #186, on the user's word after the verification in the company environment (user,
+2026-12-10; #532). Until then a deployment can adopt it and the file changes in place. The
+adoption gate's test workflow runs a small Markdown file with one PNG attachment, so it
+exercises OCR, the VLM and the summary. Since 2026-12-09 the pilot's qualification (#83) runs
+its scenarios for Markdown as well as PDF.
 
 ## 12. Tickets
 

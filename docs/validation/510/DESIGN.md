@@ -64,8 +64,8 @@
    公司環境不帶這個選項，走真的 ingress。不改 `api`。
 4. **d3。** repo 沒有 d3 的 HTTP 假端點，而 `paper-pdf@1` 少了 d3 的判定整個 request 會失敗。
    做法：沿用 `docs/validation/350/run.py` 的 `StandIn`（VLM 與摘要），加一條 `/v1/systemone` 路由包住 `tests/d3.system_one`。
-   這樣 PDF 跑的是 repo 內建的 `paper-pdf@1`，不是拿掉 d3 的副本。Markdown 用 `tests/profiles/markdown-dev.yaml`（草稿，
-   #516、#355 還會改），輸出記下兩個 profile 檔的 sha256。
+   這樣 PDF 跑的是 repo 內建的 `paper-pdf@1`，不是拿掉 d3 的副本。Markdown 在 #355 的 profile 檔進 `dev` 之前用
+   `tests/profiles/markdown-dev.yaml`（草稿），之後用內建的 `markdown@1`；輸出記下兩個 profile 檔的 sha256。
 
 本機的 `KP_PIPELINES`：`wait_s` 60、`removal_wait_s` 60、`write_window_s` 60、`max_failed_reports` 不設（8）。
 owner B 的 `Batching(size=4, window=10 秒)`：不滿 4 份的 Resource 會等 10 秒才開跑，這 10 秒算在 B 的時間裡，輸出會標明。

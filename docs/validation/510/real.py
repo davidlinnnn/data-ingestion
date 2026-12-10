@@ -9,7 +9,9 @@ It starts the model package's d3_server.py (port base + 10), then tools.e2e.up's
 generated file reaches a paid endpoint. The VLM and the summary are Sonnet 5.5 on Anthropic's
 OpenAI-compatible endpoint, as in #199. The PDF workers load tests/profiles/paper-pdf-dev.yaml
 with its VLM component replaced by Sonnet 5.5 (the released paper-pdf@1 names company models)
-and the d3 settings of a server on this machine; Markdown uses the launcher's profile.
+and the d3 settings of a server on this machine; Markdown loads
+tests/profiles/markdown-dev.yaml, which names Sonnet 5.5 (the bundled markdown@1 names the
+company VLM).
 EVIDENCE.json gets a `real` section: the files, every provider request counted from the
 bucket's receipts, and their price. `--rehearse` is the same run on the launcher's stand-ins.
 """
@@ -134,7 +136,7 @@ def main(argv: list[str]) -> int:
             PORT_BASE,
             ["pdf", "markdown"],
             "fake" if rehearse else "real",
-            profiles={"pdf": profile},
+            profiles={"pdf": profile, "markdown": REPO / "tests/profiles/markdown-dev.yaml"},
             settings={"pdf": PDF_SETTINGS},
         )
         with stack as config:

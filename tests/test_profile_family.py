@@ -3,8 +3,10 @@ declared queues."""
 
 import shutil
 import sys
+from pathlib import Path
 
 import pytest
+import yaml
 
 from kp_canonicalization import profile
 from kp_canonicalization.profile import (
@@ -118,3 +120,28 @@ def test_the_queues_of_a_version_are_read_from_its_file_alone(profiles, monkeypa
 
 def test_the_bundled_paper_pdf_declares_no_queues_and_so_has_the_five():
     assert load_profile(profile.latest_profile()).queues == FIVE
+
+
+def test_the_bundled_markdown_file_loads_and_declares_four_queues():
+    """#355: a worker of markdown-1 loads it without --profile, and the promoter waits for four
+    queues, not the five it assumes for a version this image has no file of."""
+    four = ("orchestration", "inference", "vlm", "summary")
+
+    assert load_profile(latest_profile("markdown")).id == "markdown@1"
+    assert profile_queues("markdown@1") == four
+
+
+def test_the_markdown_dev_file_differs_from_the_bundled_one_only_in_its_model():
+    """#355: bundled as paper-pdf@1 is, with the company VLM for the VLM and summary methods; the
+    DEV file keeps the DEV model."""
+    released = yaml.safe_load((PROFILES_DIR / "markdown@1.yaml").read_text())
+    dev = yaml.safe_load((Path(__file__).parent / "profiles/markdown-dev.yaml").read_text())
+    pdf = yaml.safe_load((PROFILES_DIR / "paper-pdf@1.yaml").read_text())
+    company_vlm = pdf["methods"]["picture-interpretation@1"]["components"]
+    dev_model = dev["methods"]["document-summary@3"]["components"]
+
+    for method in ("standalone-picture-interpretation@1", "document-summary@3"):
+        assert released["methods"][method]["components"] == company_vlm
+        assert dev["methods"][method]["components"] == dev_model != company_vlm
+        released["methods"][method]["components"] = dev_model
+    assert released == dev  # nothing else differs

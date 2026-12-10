@@ -160,8 +160,8 @@ are listed per Processing Profile version in the
   family must name the code that feeds its own mapper, as
   `feeds_mapper: {<mapper method id>: [<path>, <directory>/]}`, or it does not load; only a
   `paper-pdf` file may leave the key out, and then means these two feeding `canonical-mapping`.
-- Drafts live only in the DEV Processing Profiles of `tests/profiles/` (`paper-pdf-dev.yaml`, and
-  `markdown-dev.yaml`, the draft of `markdown@1`), which are not under these rules. A worker of
+- Drafts live only in the DEV Processing Profiles of `tests/profiles/` (`paper-pdf-dev.yaml` and
+  `markdown-dev.yaml`), which are not under these rules. A worker of
   a draft takes `--profile <file>`: the newest bundled file of its family is in this directory.
 - One worker loads one Processing Profile. Once a method's `VERSION` rises on `dev`, `dev` can
   no longer load the older file, and the load error names its release branch. CLI defaults and tests
