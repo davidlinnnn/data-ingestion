@@ -1,0 +1,5 @@
+job.batch/kp-bucket-106cd37d {"bucket": "created", "lifecycle": "set"}
+job.batch/kp-schema-9094aec1 {"schema": "applied"}
+job.batch/kp-search-attributes-5f357c69 {"registered": ["DocumentUid", "SourceRevisionId", "TraceId"], "present": []}
+job.batch/kp-set-profile-56b41b74                                 ^
+job.batch/kp-set-profile-cca65050                                 ^

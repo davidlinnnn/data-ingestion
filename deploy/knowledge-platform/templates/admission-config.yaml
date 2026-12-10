@@ -1,0 +1,4 @@
+{{- /* One JSON object, so that deploy/check-config reads it with json alone (JSON is YAML). */ -}}
+{{- include "kp.checkProfiles" . -}}
+{{- $metadata := dict "name" (printf "%s-admission" (include "kp.name" .)) "labels" (include "kp.labels" . | fromYaml) -}}
+{{- toJson (dict "apiVersion" "v1" "kind" "ConfigMap" "metadata" $metadata "data" (include "kp.admissionConfig" . | fromJson)) }}

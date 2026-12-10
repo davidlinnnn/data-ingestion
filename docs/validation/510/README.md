@@ -168,5 +168,5 @@ worker 行程，情境 8 固定要 30 秒以上；它驗的是一個 commit 的�
   `tests/profiles/markdown-dev.yaml`，和內建的檔只差模型的 component。
 - promoter 與採用的 gate 不在這個流程裡：launcher 用 `kp-admission adopt` 直接採用，worker 帶 `--profile`。
   內建的 `markdown@1.yaml` 經 promoter（四條 queue）與 `apply-adoption` 的那一次是 #355 在 `3adc63ca` 上跑的，
-  之後沒有重跑；公司的部署會走這一段（文件交付指南第 6.9 節第 3、7 步）。
+  之後沒有重跑；公司的部署會走這一段（文件交付指南第 6.9 節第 5、6 步）。
 - 驗證只對它跑的那個 commit 成立。

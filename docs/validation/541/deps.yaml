@@ -1,0 +1,28 @@
+# The Temporal the chart expects, for the rehearsal only (#541): the company has its own. The
+# PostgreSQL and the object store come from deploy/sit-dependencies.yaml, the file the SIT
+# demonstration applies. No search attribute is registered here, so the chart's Job takes its
+# first-run path.
+apiVersion: v1
+kind: Namespace
+metadata: {name: kp-deps}
+---
+# Temporal CLI 1.9.1's dev server (Server 1.32.0), namespace kp, no custom search attribute.
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: temporal, namespace: kp-deps}
+spec:
+  selector: {matchLabels: {app: temporal}}
+  template:
+    metadata: {labels: {app: temporal}}
+    spec:
+      containers:
+        - name: temporal
+          image: temporalio/temporal:1.9.1
+          args: [server, start-dev, --ip, 0.0.0.0, --headless, --namespace, kp]
+          ports: [{containerPort: 7233}]
+          readinessProbe: {tcpSocket: {port: 7233}, periodSeconds: 2}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: temporal, namespace: kp-deps}
+spec: {selector: {app: temporal}, ports: [{port: 7233}]}

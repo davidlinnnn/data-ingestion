@@ -1,0 +1,157 @@
+{{- /*
+One Deployment per declared queue of each listed build (profiles/README.md Shape, #137), named with
+the image tag so that two builds of one version run side by side. The worker refuses to start when
+TEMPORAL_DEPLOYMENT_NAME is not the version its image loads; only a readiness alert sees that.
+*/ -}}
+{{- include "kp.checkProfiles" . -}}
+{{- $all := include "kp.queues" . | fromJsonArray -}}
+{{- range $deployment, $entry := .Values.profiles }}{{ if $entry }}
+{{- range $build := $entry.builds }}
+{{- range $queue := ($entry.queues | default $all) }}
+{{- $worker := get $.Values.workers.queues $queue }}
+{{- $component := printf "worker-%s-%s" $deployment $queue }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "kp.name" $ }}-{{ $deployment }}-{{ $queue }}-{{ include "kp.tagPart" (toString $build) }}
+  labels: {{- include "kp.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: {{ $component }}
+    kp.profile: {{ $deployment }}
+    kp.queue: {{ $queue }}
+    kp.build: {{ toString $build | quote }}
+spec:
+  replicas: {{ $worker.replicas }}
+  selector:
+    matchLabels:
+      app.kubernetes.io/instance: {{ $.Release.Name }}
+      kp.profile: {{ $deployment }}
+      kp.queue: {{ $queue }}
+      kp.build: {{ toString $build | quote }}
+  template:
+    metadata:
+      labels: {{- include "kp.labels" $ | nindent 8 }}
+        app.kubernetes.io/component: {{ $component }}
+        kp.profile: {{ $deployment }}
+        kp.queue: {{ $queue }}
+        kp.build: {{ toString $build | quote }}
+      annotations: {{- include "kp.podAnnotations" $ | nindent 8 }}
+    spec:
+      {{- include "kp.podSecurity" $ | nindent 6 }}
+      terminationGracePeriodSeconds: {{ add $worker.shutdownGraceSeconds 30 }}
+      containers:
+        - name: worker
+          image: {{ $.Values.image.canonicalization.repository }}:{{ $build }}
+          imagePullPolicy: {{ $.Values.image.pullPolicy }}
+          command:
+            - kp-canonicalization
+            - worker
+            - --queue
+            - {{ $queue }}
+            - --shutdown-grace-s
+            - {{ $worker.shutdownGraceSeconds | quote }}
+            - --metrics-port
+            - {{ $.Values.workers.metricsPort | quote }}
+            - --temporal-metrics-port
+            - {{ $.Values.workers.temporalMetricsPort | quote }}
+          env:
+            - {name: TEMPORAL_DEPLOYMENT_NAME, value: {{ $deployment }}}
+            - {name: TEMPORAL_WORKER_BUILD_ID, value: {{ toString $build | quote }}}
+            - {name: TEMPORAL_ADDRESS, value: {{ $.Values.temporal.address | quote }}}
+            - {name: TEMPORAL_NAMESPACE, value: {{ $.Values.temporal.namespace | quote }}}
+            - {name: KP_S3_ENDPOINT, value: {{ $.Values.storage.endpoint | quote }}}
+            - {name: KP_S3_BUCKET, value: {{ $.Values.storage.bucket | quote }}}
+            - {name: AWS_REGION, value: {{ $.Values.storage.region | quote }}}
+            {{- include "kp.storageCredentials" (dict "root" $ "role" "workers") | nindent 12 }}
+            {{- with $entry.settings }}
+            # one value per version, so never another family's (profiles/README.md Settings)
+            - {name: KP_CANONICALIZATION_SETTINGS, value: {{ toJson . | quote }}}
+            {{- end }}
+            {{- if eq $queue "orchestration" }}
+            - {name: KP_ADMISSION_URL, value: {{ include "kp.apiUrl" $ | quote }}}
+            {{- include "kp.secretEnv" (dict "env" "KP_ADMISSION_TOKEN" "ref" $.Values.workers.reportToken "name" "workers.reportToken") | nindent 12 }}
+            {{- end }}
+            {{- if has $queue (list "vlm" "summary" "d3") }}
+            {{- $service := get $.Values.inference $queue }}
+            {{- $prefix := printf "KP_%s" (upper $queue) }}
+            {{- include "kp.require" (dict "value" $service.baseUrl "name" (printf "inference.%s.baseUrl" $queue)) }}
+            - {name: {{ $prefix }}_BASE_URL, value: {{ $service.baseUrl | quote }}}
+            {{- with $service.secret }}
+            - name: {{ $prefix }}_API_KEY
+              valueFrom: {secretKeyRef: {name: {{ . | quote }}, key: api-key, optional: true}}
+            - name: {{ $prefix }}_HEADERS
+              valueFrom: {secretKeyRef: {name: {{ . | quote }}, key: headers, optional: true}}
+            {{- end }}
+            {{- end }}
+          ports:
+            - {name: metrics, containerPort: {{ $.Values.workers.metricsPort }}}
+            - {name: sdk-metrics, containerPort: {{ $.Values.workers.temporalMetricsPort }}}
+          # The metrics port opens once the settings and the profile are checked; a worker that
+          # refuses to start never gets ready.
+          readinessProbe:
+            tcpSocket: {port: metrics}
+            periodSeconds: 10
+          resources: {{- toYaml $worker.resources | nindent 12 }}
+          {{- include "kp.containerSecurity" $ | nindent 10 }}
+{{- end }}
+{{- end }}
+{{- end }}{{ end }}
+{{- if .Values.profiles }}
+{{- include "kp.require" (dict "value" .Values.promoter.tag "name" "promoter.tag") }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "kp.name" . }}-promoter
+  labels: {{- include "kp.labels" . | nindent 4 }}
+data:
+  # The promoter reads builds and current only.
+  profiles.yaml: |
+    profiles:
+    {{- range $deployment, $entry := .Values.profiles }}{{ if $entry }}
+      {{ $deployment }}:
+        builds: {{ $entry.builds | toJson }}
+        current: {{ toString $entry.current | quote }}
+    {{- end }}{{ end }}
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: {{ include "kp.name" . }}-promoter
+  labels: {{- include "kp.labels" . | nindent 4 }}
+    app.kubernetes.io/component: promoter
+spec:
+  schedule: {{ .Values.promoter.schedule | quote }}
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 120
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      # a run's record goes after a day: early failures (before the schema or the bucket) do not stay
+      ttlSecondsAfterFinished: 86400
+      template:
+        metadata:
+          labels: {{- include "kp.labels" . | nindent 12 }}
+            app.kubernetes.io/component: promoter
+          annotations: {{- include "kp.podAnnotations" . | nindent 12 }}
+        spec:
+          restartPolicy: Never
+          {{- include "kp.podSecurity" . | nindent 10 }}
+          containers:
+            - name: promoter
+              image: {{ .Values.image.canonicalization.repository }}:{{ .Values.promoter.tag }}
+              imagePullPolicy: {{ .Values.image.pullPolicy }}
+              command: [kp-canonicalization, promote, /etc/kp/profiles.yaml]
+              env:
+                - {name: TEMPORAL_ADDRESS, value: {{ .Values.temporal.address | quote }}}
+                - {name: TEMPORAL_NAMESPACE, value: {{ .Values.temporal.namespace | quote }}}
+              volumeMounts:
+                - {name: profiles, mountPath: /etc/kp, readOnly: true}
+              resources: {{- toYaml .Values.promoter.resources | nindent 16 }}
+              {{- include "kp.containerSecurity" . | nindent 14 }}
+          volumes:
+            - name: profiles
+              configMap: {name: {{ include "kp.name" . }}-promoter}
+{{- end }}

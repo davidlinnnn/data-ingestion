@@ -45,6 +45,7 @@ dependencies_left_out = ["fastapi", "uvicorn", "psycopg"]
 "release-units/kp-admission/" = "kp-admission"
 "release-units/kp-canonicalization/" = "kp-canonicalization"
 "release-units/knowledge-platform-chart/" = "knowledge-platform-chart"
+"deploy/" = "knowledge-platform-chart"  # the chart, its example values, check-config, the SIT manifest (#541)
 
 "docs/" = "here"
 # read by kp-admission's tests
@@ -106,6 +107,7 @@ dependencies_left_out = ["fastapi", "uvicorn", "psycopg"]
 "tests/test_projection_sdk.py" = "kp-admission"
 "tests/test_sdk_wheel.py" = "kp-admission"
 # the tests of what stays here
+"tests/test_chart.py" = "here"  # reads the chart and both units' profile files (#541)
 "tests/test_boundary.py" = "here"
 "tests/test_check_method_versions.py" = "here"
 "tests/test_check_publish.py" = "here"

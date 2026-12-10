@@ -1,0 +1,30 @@
+16:20:40 step 0: an empty cluster
+16:21:17 step 1: what exists before the chart (stand-ins)
+16:25:34 ok: PostgreSQL, the object store and Temporal ready (256 s)
+16:25:34 ok: Temporal ready (0 s)
+16:25:34 step 2: check-config with the image about to be deployed
+16:25:36 ok: check-config exit 0
+16:25:36 step 3: the sync
+16:25:36 step 4: every Deployment available
+16:25:53 ok: every Deployment available (17 s)
+16:25:53 ok: job.batch/kp-bucket-106cd37d complete (0 s)
+16:25:53 ok: job.batch/kp-schema-9094aec1 complete (0 s)
+16:25:53 ok: job.batch/kp-search-attributes-5f357c69 complete (0 s)
+16:25:53 ok: job.batch/kp-set-profile-56b41b74 complete (0 s)
+16:25:54 ok: job.batch/kp-set-profile-cca65050 complete (1 s)
+16:25:54 step 5 and 6: promoter, then adoption applied for both media types
+16:27:04 ok: adoption applied: application/pdf and text/markdown (70 s)
+16:27:04 step 7: every CronJob succeeded once
+16:30:06 ok: every CronJob succeeded at least once (182 s)
+16:30:06 the one-off Jobs again: exit 0, nothing changed
+16:30:11 ok: job.batch/kp-bucket-106cd37d complete again (4 s)
+16:30:12 ok: job.batch/kp-schema-9094aec1 complete again (0 s)
+16:30:12 ok: job.batch/kp-search-attributes-5f357c69 complete again (0 s)
+16:30:12 ok: job.batch/kp-set-profile-56b41b74 complete again (0 s)
+16:30:12 ok: job.batch/kp-set-profile-cca65050 complete again (0 s)
+16:30:13 ok: the state is unchanged
+16:30:13 quick start from outside the cluster
+16:30:13 ok: /healthz of the api and the query endpoint
+16:30:13 #510's driver: scenarios 1 to 8 and the controls
+16:30:13 ok: the owners' Temporal (0 s)
+16:33:13 ok: driver exit 0

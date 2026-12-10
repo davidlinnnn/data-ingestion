@@ -1,0 +1,19 @@
+# The rehearsal's stand-in for the ingress (#541): NodePorts that kind.yaml maps to 127.0.0.1:18680
+# (the api) and 127.0.0.1:18681 (the query endpoint). Unlike the company's ingress it is plain http
+# and opens every route; the https origin, the routes kept inside and the upload limits are
+# checked on site (guide 6.2, the on-site list).
+apiVersion: v1
+kind: Service
+metadata: {name: ingress-standin-api, namespace: kp}
+spec:
+  type: NodePort
+  selector: {app.kubernetes.io/instance: kp, app.kubernetes.io/component: api}
+  ports: [{port: 8080, targetPort: http, nodePort: 30080}]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: ingress-standin-query, namespace: kp}
+spec:
+  type: NodePort
+  selector: {app.kubernetes.io/instance: kp, app.kubernetes.io/component: projection-query}
+  ports: [{port: 8080, targetPort: http, nodePort: 30081}]

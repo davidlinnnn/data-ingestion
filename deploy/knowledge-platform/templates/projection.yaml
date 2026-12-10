@@ -1,0 +1,80 @@
+{{- with .Values.referenceProjection }}{{ if .enabled }}
+{{- $root := $ }}
+{{- $env := list
+  (dict "name" "KP_PLATFORM_URL" "value" (include "kp.apiUrl" $root))
+  (dict "name" "KP_PROJECTION_NAME" "value" .name)
+  (dict "name" "KP_PROJECTION_WORKERS" "value" (toString .workers))
+  (dict "name" "KP_PROJECTION_METRICS_PORT" "value" (toString .puller.metricsPort))
+  (dict "name" "KP_QUERY_PORT" "value" (toString .query.port))
+  (dict "name" "KP_QUERY_METRICS_PORT" "value" (toString .query.metricsPort))
+  (dict "name" "KP_QUERY_USERS" "value" (toJson .queryUsers))
+}}
+{{- range $part := list "puller" "query" }}
+{{- $values := get $root.Values.referenceProjection $part }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "kp.name" $root }}-projection-{{ $part }}
+  labels: {{- include "kp.labels" $root | nindent 4 }}
+    app.kubernetes.io/component: projection-{{ $part }}
+spec:
+  {{- if eq $part "puller" }}
+  # One puller: its takes and writes are not tested with two (#510 ran one).
+  replicas: 1
+  strategy: {type: Recreate}
+  {{- else }}
+  replicas: {{ $values.replicas }}
+  {{- end }}
+  selector:
+    matchLabels: {{- include "kp.selector" (dict "root" $root "component" (printf "projection-%s" $part)) | nindent 6 }}
+  template:
+    metadata:
+      labels: {{- include "kp.labels" $root | nindent 8 }}
+        app.kubernetes.io/component: projection-{{ $part }}
+      annotations: {{- include "kp.podAnnotations" $root | nindent 8 }}
+    spec:
+      {{- include "kp.podSecurity" $root | nindent 6 }}
+      containers:
+        - name: {{ $part }}
+          image: {{ include "kp.admissionImage" $root }}
+          imagePullPolicy: {{ $root.Values.image.pullPolicy }}
+          command: [{{ if eq $part "puller" }}kp-reference-projection{{ else }}kp-reference-projection-query{{ end }}]
+          env:
+            {{- toYaml $env | nindent 12 }}
+            {{- include "kp.secretEnv" (dict "env" "KP_PROJECTION_CREDENTIAL" "ref" $root.Values.referenceProjection.credential "name" "referenceProjection.credential") | nindent 12 }}
+            {{- include "kp.secretEnv" (dict "env" "KP_PROJECTION_DATABASE_URL" "ref" $root.Values.referenceProjection.databaseUrl "name" "referenceProjection.databaseUrl") | nindent 12 }}
+          ports:
+            - {name: metrics, containerPort: {{ $values.metricsPort }}}
+            {{- if eq $part "query" }}
+            - {name: http, containerPort: {{ $values.port }}}
+          readinessProbe:
+            httpGet: {path: /healthz, port: http}
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: {path: /healthz, port: http}
+            periodSeconds: 10
+            {{- else }}
+          # The puller opens its metrics port once its tables exist, just before it starts to take.
+          readinessProbe:
+            tcpSocket: {port: metrics}
+            periodSeconds: 5
+            {{- end }}
+          resources: {{- toYaml $values.resources | nindent 12 }}
+          {{- include "kp.containerSecurity" $root | nindent 10 }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "kp.name" $root }}-projection-{{ $part }}
+  labels: {{- include "kp.labels" $root | nindent 4 }}
+    app.kubernetes.io/component: projection-{{ $part }}
+spec:
+  selector: {{- include "kp.selector" (dict "root" $root "component" (printf "projection-%s" $part)) | nindent 4 }}
+  ports:
+    - {name: metrics, port: {{ $values.metricsPort }}, targetPort: metrics}
+    {{- if eq $part "query" }}
+    - {name: http, port: {{ $values.port }}, targetPort: http}
+    {{- end }}
+{{- end }}
+{{- end }}{{ end }}
