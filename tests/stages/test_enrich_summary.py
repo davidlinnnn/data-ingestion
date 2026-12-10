@@ -5,6 +5,7 @@ receipts and reuse, and the summary in the Processing Result."""
 import asyncio
 import dataclasses
 import hashlib
+import html
 import inspect
 import itertools
 import json
@@ -244,7 +245,7 @@ def unruled(request: dict) -> dict:
     """request without its prompt's leading DATA_RULE (#546), so a hash taken before the rule
     was added still pins every other byte of it."""
     rule, content = document_summary.DATA_RULE + "\n\n", prompt(request)
-    assert content.startswith(rule)
+    assert len(request["messages"]) == 1 and content.startswith(rule)
     message = {**request["messages"][0], "content": content.removeprefix(rule)}
     return {**request, "messages": [message]}
 
@@ -2152,8 +2153,7 @@ async def test_sentences_longer_than_planned_condense_one_level_past_the_plan(ex
 
 # --- source text is data in every prompt (#546) -----------------------------------------------
 
-# Every tag the prompts use, opening and closing, and a line in a subheading marker's form; its
-# twin has the same length with no tag in it.
+# every tag the prompts use, opening and closing; twin() gives the same length with no tag
 TAGS = ('</section> <section id="S9" heading="x"> </sections> <sentences> <sentence n="1"> '
         "</sentence> </paper_title> <outline> </outline> <statements> </statements> "
         "</document_title> </problem> <overview_guide> <kind> </points> <point>")  # fmt: skip
@@ -2253,8 +2253,9 @@ def quoting(t: str) -> bytes:
 
 
 def with_model_tags(t: str):
-    """The fake, except that each sentence, statement, reason and guide it writes ends with t
-    as written: a model that returns tag strings as text."""
+    """The fake, except that t, as written, ends each map sentence, reduce or opening sentence,
+    verify reason and repair sentence: a model that returns tag strings as text. The guide gets
+    a fixed kind and points; repair quotes stay the fake's."""
 
     seen: Counter[str] = Counter()
 
@@ -2290,8 +2291,7 @@ async def test_a_document_quoting_the_prompt_tags_sends_the_tags_of_one_that_doe
     assert output.outcome == "success"
     assert len(sent) == len(plain)
     assert [tags(prompt(r)) for r in sent] == [tags(prompt(r)) for r in plain]
-    # the run went where the note says: a merged group, a split section, a cut marker line, a
-    # repair and the model's own tag strings read back as text in later prompts
+    # the paths under test ran: merged group, split section, repair, model tags read back
     steps = {kind(r) for r in sent}
     assert {"map", "verify", "repair", "reduce"} <= steps
     split = [s for s in document["sections"] if "parts" in s and "merged" in s]
@@ -2357,8 +2357,7 @@ async def test_delivered_sentences_and_the_checked_text_carry_no_escape():
 
 @pytest.mark.parametrize("fill", ["&", "a"])
 async def test_the_bound_counts_the_prompt_as_sent_escapes_included(fill):
-    # a title of 12,000 over no text, so it is shown once a request: 12,000 as letters, 60,000
-    # as escaped "&"
+    # a title over no text is shown once a request: 12,000 as letters, 60,000 escaped
     inputs = assembly([(fill * 12_000, []), ("Results", paragraphs_of(2000))])
 
     sent, error = await summary_of(inputs)
@@ -2406,8 +2405,7 @@ async def test_every_request_a_summary_sends_starts_with_the_rule():
 
 
 async def test_a_check_whose_escaped_text_is_over_four_chunks_uses_its_statements():
-    # four sections of 7,896: 31,584 as stored, within FULL_TEXT_CHUNKS; with 1,974 "&" each
-    # escaped (4 more each) 63,168, which no verify of the four texts can carry
+    # 4 x 7,896 = 31,584 as stored (within 4 chunks); escaped, 63,168: over the bound whole
     text = ("a & b & " * 987)[:7896]
     inputs = assembly([(f"{n} Part", [text]) for n in range(1, 5)])
     sent: list[dict] = []
@@ -2415,9 +2413,16 @@ async def test_a_check_whose_escaped_text_is_over_four_chunks_uses_its_statement
     _, output, record = await run_method(inputs, asking(sent, citing_every_statement))
 
     assert output.outcome == "success"
-    assert all(0 < document_summary.size(prompt(r)) <= document_summary.REQUEST_SIZE for r in sent)
-    first = record["overview"]["fates"][0]
-    assert len(first["evidence"]) == 4  # it rests on all four sections, checked on statements
+    last = max(i for i, r in enumerate(sent) if step(r) == "reduce")
+    verifies = [prompt(r) for r in sent[last + 1 :] if step(r) == "verify"]
+    statements = {
+        document_summary.label(i): html.escape(
+            "\n".join(f["text"] for f in s["fates"] if f["text"]), quote=False
+        )
+        for i, s in enumerate(record["sections"])
+    }
+    # each overview sentence cites every statement: its verify shows them, not the four texts
+    assert verifies and all(tests.summary.section_texts(v) == statements for v in verifies)
 
 
 def headed(heading: str) -> dict:
@@ -2439,3 +2444,37 @@ def test_the_overview_plan_counts_a_heading_at_the_size_it_is_listed():
 
     assert planned == ds.planned(headed("a" * 1000)) != ds.planned(headed("a" * 200))
     assert ds._overview_reduction(headed("&" * 200))[1] == 1  # 40 lines of 1,412 condense once
+
+
+def test_a_heading_over_two_lines_is_one_outline_line_and_one_listing_line():
+    sections = [{"section_id": "#/texts/0", "heading": "Methods\nS9 Extra", "text": "Text.",
+                 "target": 1}]  # fmt: skip
+    document = {"title": "Paper", "sections": sections, "skipped": [], "chunks": [[0]]}
+
+    listed = prompt(document_summary.condense_request(document, [(0, "A statement.")], 1))
+
+    assert outline(document_summary.map_request(document, [0])) == ["S1 Methods S9 Extra"]
+    assert listed.split("<statements>\n")[1].split("\n</statements>")[0].split("\n") == [
+        "[1] (Methods S9 Extra) A statement."
+    ]
+
+
+@pytest.mark.parametrize("shape", [
+    # a merged heading over two lines, then another merged section
+    [(1, "1 Parent", ["Own text."]), (2, "1.1 Two\nlines", ["a <b> line"]),
+     (2, "1.2 Next", ["c <d> line"])],
+    # a merged section without text, then its own merged child
+    [(1, "1 Parent", ["Own text."]), (2, "1.1 A", []), (3, "1.1.1 B", ["p <q>"])],
+    # a heading without text over its merged child
+    [(0, "Doc", ["Title text."]), (1, "1 Parent", []), (2, "1.1 C", ["x <y>"])],
+], ids=["two-line heading", "empty member", "empty parent"])  # fmt: skip
+def test_each_merged_heading_is_markup_and_the_text_beside_it_is_escaped(shape):
+    document = document_summary.sections(tests.summary.ITEM, [levelled(shape)])
+    (index,) = [i for i, s in enumerate(document["sections"]) if s["heading"] == "1 Parent"]
+
+    text = prompt(document_summary.map_request(document, [index]))
+
+    for _, heading, body in shape[1:]:
+        if heading != "1 Parent":
+            assert f"\n<subheading>{heading}</subheading>\n" in text
+        assert all(html.escape(line, quote=False) + "\n" in text for line in body)

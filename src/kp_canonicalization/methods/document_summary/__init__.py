@@ -251,7 +251,7 @@ def sections(item: DocumentItem, inputs: list[bytes]) -> dict[str, Any]:
         own = [texts[i]] if texts[i] or not members[i] else []  # no blank first line
         text = "\n".join(own + [_subheading(raw[j]["heading"], texts[j]) for j in members[i]])
         marks, line = [], sum(t.count("\n") + 1 for t in own)
-        for j in members[i]:  # the lines of each merged section's marker
+        for j in members[i]:  # a heading may hold newlines, so its marker may span lines
             height = raw[j]["heading"].count("\n") + 1
             marks += range(line, line + height)
             line += height + (texts[j].count("\n") + 1 if texts[j] else 0)
@@ -414,7 +414,8 @@ def _plain(text: str) -> str:
     return _ESCAPED.sub(lambda m: _ESCAPES[m[1]], text)
 
 
-Text = Annotated[str, AfterValidator(_plain)]  # a string of an answer, read back as plain text
+# so no escape a prompt added reaches what is stored or delivered
+Text = Annotated[str, AfterValidator(_plain)]
 
 
 def _schema(name: str, body: dict[str, Any]) -> dict[str, Any]:
@@ -602,7 +603,7 @@ def map_request(document: dict[str, Any], indices: list[int]) -> dict[str, Any]:
     request says what its subheading lines are."""
     sections = document["sections"]
     outline = "\n".join(
-        f"{label(i)} {_data(sections[i]['heading'])}" for i in window(len(sections), indices)
+        f"{label(i)} {_line(sections[i]['heading'])}" for i in window(len(sections), indices)
     )
     targets = "\n".join(
         f"- {label(i)}: {sections[i]['target']} sentence(s)"
@@ -670,10 +671,16 @@ def repair_request(
     return _request(prompt, REPAIR)
 
 
+def _line(heading: str) -> str:
+    """heading as _data() shows it, its newlines as spaces: one heading, one line of an outline
+    or a listing, at the same size."""
+    return _data(heading).replace("\n", " ")
+
+
 def _prefix(n: int, heading: str) -> str:
     """Statement n's line up to its text, as _listing() shows it and _overview_reduction()
     plans it."""
-    return f"[{n}] ({_data(heading)}) "
+    return f"[{n}] ({_line(heading)}) "
 
 
 def _listing(document: dict[str, Any], statements: list[tuple[int, str]]) -> str:
@@ -925,9 +932,9 @@ def excerpt(document: dict[str, Any], index: int) -> dict[str, Any]:
     """What chunk index reads of document, whose size does not grow with the number of sections:
     {"title", "count": the number of sections, "first": window()'s start, "sections": window()'s
     sections, "chunk": the chunk's entry}. A section of the chunk keeps its "heading", "text"
-    and "target", and "merged": true when it has merged sections; a part chunk's section has its
-    part's text and target instead, and with "merged" its "subheadings", of that text. The
-    others keep only their "heading"."""
+    and "target", and when it has merged sections "merged": true and its "subheadings"; a part
+    chunk's section has its part's text and target instead, and the "subheadings" of that text.
+    The others keep only their "heading"."""
     sections, entry = document["sections"], document["chunks"][index]
     indices = [entry["section"]] if isinstance(entry, dict) else entry
     shown = window(len(sections), indices)
@@ -1088,7 +1095,8 @@ def _fits(texts: list[str]) -> bool:
     """Whether texts are checked whole: together at most FULL_TEXT_CHUNKS chunks, counted as
     a prompt shows them (#546). Past that a sentence is checked against the statements it cites,
     so a document of any size may take that path. 4 chunks, not the 6 the bound allows for text
-    alone, leave room for the headings and tags of many cited sections."""
+    alone, leave room for the headings and tags of many cited sections. Subheading markers are
+    counted escaped though a prompt shows them as markup: the count errs on the larger side."""
     return sum(size(_data(t)) for t in texts) <= FULL_TEXT_CHUNKS * CHUNK_SIZE
 
 
