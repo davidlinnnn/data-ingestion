@@ -2,9 +2,10 @@
 
 Knowledge Platform 的 admission：平台 API（`api`）、dispatcher、CronJob 與一次性的 Job、reference projection，
 以及給 Source 與 projection owner 用的 `kp-sdk`。這個 repo 是發布出來的產物，不在這裡開發；來源的 commit 記在
-`SOURCE.md`。現場改了程式或文件，當天帶回來源的 repo，否則下一次發布會蓋掉它；公司的 CI 設定檔不會被蓋掉。
+`SOURCE.md`。現場改了程式或文件，當天帶回來源的 repo，否則下一次發布會蓋掉它；發布不動產物 repo 裡公司的 CI 設定檔
+（公司的 pipeline 再拉一次時會不會蓋掉它，在現場清單）。
 
-三個 repo 一起用，來自同一個來源 commit（各自的 `SOURCE.md`）：
+三個 repo 一起用；三個 `SOURCE.md` 應該記著同一個來源 commit：
 
 | repo | 內容 | 入口 |
 |---|---|---|
@@ -75,6 +76,7 @@ image 的 `PATH` 上有 `kp-admission`、`kp-reference-projection`、`kp-referen
 | `docs/design/knowledge-platform-canonical-content-spec.md`（owner 指南也連到它） | `kp-canonicalization` |
 | `docs/validation/541/README.md`（第 6.9 節在本機叢集的預演） | 不在任何一個 repo；它做過的登記與驅動程式設定，寫在 `docs/validation/510/README.md` 的例子 |
 | 其他的 ADR（`docs/adr/`）、研究（`docs/research/`）、設計筆記與驗證紀錄（`docs/validation/` 的其他檔） | 不在任何一個 repo |
+| `docs/validation/510/README.md`「本機怎麼跑」的 `tools.e2e.up` 與 `scripts/heavy-lock` | `tools/e2e/up.py` 不在任何一個 repo（它同時啟動兩個 unit）；`scripts/heavy-lock` 在 `kp-canonicalization`。部署的實例用同一頁的「對已部署的實例怎麼跑」 |
 
 ## 部署後怎麼測
 

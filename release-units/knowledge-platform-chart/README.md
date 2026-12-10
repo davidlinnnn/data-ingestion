@@ -13,7 +13,7 @@ Knowledge Platform 的 Helm chart 與第一次部署要用的檔（#541）。這
 部署的步驟、每一步怎麼確認、出錯時看哪裡，在文件交付指南第 6.9 節：`kp-admission` repo 的
 `docs/design/knowledge-platform-file-upload.md`。chart 由 Argo CD 自己 render。
 
-三個 repo 一起用，來自同一個來源 commit。閱讀順序：
+三個 repo 一起用；三個 `SOURCE.md` 應該記著同一個來源 commit。閱讀順序：
 
 1. `kp-admission` 的 `README.md`：三個 repo 的關係、怎麼建 image 與跑測試、指南裡在別的 repo 的路徑、部署後怎麼測、現場清單（開始前先問的事）。
 2. `kp-admission` 的指南第 6.8 到 6.10 節，配這個 repo 的 `deploy/knowledge-platform/values.yaml` 與 `deploy/pilot-values.example.yaml`。

@@ -129,7 +129,7 @@ referenceProjection:
 ```
 
 - `tenant_id` 和部署的 `tenant` 相同；每個讀取端的 `write_window_s` 最多 300，三個等待值缺一個 `api` 不啟動（指南第 6.8 節）。
-- 兩個 e2e Source 還沒有文件，四個讀取端可以和 `knowledgeProfiles` 在同一次同步（指南第 6.9 節「順序」）。
+- 兩個 e2e Source 還沒有文件，三個新登記的讀取端可以和 `knowledgeProfiles` 在同一次同步（指南第 6.9 節「順序」）。
 - 合併前照第 6.9 節第 2 步驗：`deploy/check-config <admission image> -f <部署的 values> -f e2e-values.yaml`。
   同步後每個 Source 一個 `set-profile` Job（`e2e`、`e2e-control`）。
 
