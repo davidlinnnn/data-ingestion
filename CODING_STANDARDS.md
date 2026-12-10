@@ -88,6 +88,15 @@ Processing Result, Enrichment Status, …), so code, docs and tickets share one 
   and the value out before a rollback. The submission guide states it and the #78 handoff
   carries it; a change without it is a finding (#472: an earlier `api` exits 2 on `read`).
 
+## Scripts that write outside the repo
+
+- A script that writes to a remote, a bucket or another repo first prepares what it will
+  write and prints it; a second step writes exactly what was printed, nothing rebuilt in
+  between, because what a person approved is what reaches the far side (`scripts/publish`).
+- With several targets it checks every one before writing to any, and writes to all or none.
+- A file the far side owns (the company's CI file in a product repo) stays as it is, however
+  its path is spelled to the script.
+
 ## Validation evidence
 
 - Check each acceptance criterion as a range with a lower bound (0 <= t <= limit), so a
