@@ -57,6 +57,8 @@ dependencies_left_out = ["fastapi", "uvicorn", "psycopg"]
 "docs/design/knowledge-platform-file-upload.md" = "kp-admission"
 "docs/design/knowledge-platform-authorization-guide.md" = "kp-admission"
 "docs/validation/510/README.md" = "kp-admission"
+# run by the company's people (guide 6.9 step 1, 6.10); it imports the worker's object store
+"docs/validation/184/storage_probe.py" = "kp-canonicalization"
 # read by kp-canonicalization's tests
 "docs/design/knowledge-platform-canonical-content-spec.md" = "kp-canonicalization"
 "docs/validation/351/corpus/" = "kp-canonicalization"

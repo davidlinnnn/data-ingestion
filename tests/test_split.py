@@ -142,6 +142,21 @@ def test_neither_tree_holds_the_other_units_package(trees):
     assert "tools/e2e/up.py" not in admission | workers
 
 
+def test_each_tree_gets_its_readme_at_the_root(trees):
+    """The entry point of a person or an agent who has only the product repos (#559)."""
+    for tree in (*UNITS, CHART):
+        readme = trees / tree / "README.md"
+        assert readme.read_text() == (REPO / f"release-units/{tree}/README.md").read_text()
+
+
+def test_the_storage_probe_goes_with_the_object_store_it_imports(trees):
+    """Guide 6.9 step 1 and 6.10 run it at the company (#559)."""
+    probe = "docs/validation/184/storage_probe.py"
+    assert "from kp_canonicalization." in (REPO / probe).read_text()
+    assert probe in files(trees / "kp-canonicalization")
+    assert probe not in files(trees / "kp-admission")
+
+
 def test_each_tree_names_its_source_commit(trees):
     commit = git(REPO, "rev-parse", "HEAD").strip()
     for unit in (*UNITS, CHART):
