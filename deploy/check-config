@@ -1,13 +1,12 @@
 #!/bin/sh
 # Check the five JSON settings the api reads, as the chart renders them, with the admission image
 # about to be deployed (#541; guide 6.9). Exit 0: all valid. Exit 2: the api's own line on stderr
-# for each one that is not. Needs helm and docker; the company's CI decides where it runs.
+# for each one that is not. Needs helm, docker and python3; the company's CI decides where it runs.
 #
 #   deploy/check-config <admission image> -f <values file> [-f <values file> ...]
 #
 # The image must be the one the values deploy: an earlier image may lack check-config or accept
-# less. The rendered ConfigMap is one JSON object (templates/admission-config.yaml), so the image
-# needs nothing but its own Python to read it.
+# less. It runs the image's kp-admission, the one command the image guarantees (#540).
 set -eu
 if [ $# -lt 1 ]; then
   echo "usage: $0 <admission image> [helm template options, such as -f values.yaml]" >&2
@@ -16,16 +15,17 @@ fi
 image=$1
 shift
 chart=$(dirname "$0")/knowledge-platform
+env_file=$(mktemp)
+trap 'rm -f "$env_file"' EXIT
 # a render that fails says why on stderr and exits non-zero here
 rendered=$(helm template kp "$chart" --show-only templates/admission-config.yaml "$@")
-printf '%s\n' "$rendered" |
-  docker run --rm -i "$image" python -c '
-import json, os, sys
-from kp_admission.cli import main
-lines = [line for line in sys.stdin if not line.startswith(("---", "#"))]
-data = json.loads("".join(lines))["data"]
-names = ("KP_AUTHZ_PEP_CREDENTIALS", "KP_CREDENTIALS", "KP_PIPELINES", "KP_SOURCES",
-         "KP_HANDOFF_DECLARATIONS")
-os.environ.update({name: data[name] for name in names})
-sys.exit(main(["check-config"]))
-'
+# The rendered ConfigMap is one JSON object (templates/admission-config.yaml); each setting is one
+# line of JSON, which docker's env file takes as it is.
+printf '%s\n' "$rendered" | python3 -c '
+import json, sys
+data = json.loads("".join(l for l in sys.stdin if not l.startswith(("---", "#"))))["data"]
+for name in ("KP_AUTHZ_PEP_CREDENTIALS", "KP_CREDENTIALS", "KP_PIPELINES", "KP_SOURCES",
+             "KP_HANDOFF_DECLARATIONS"):
+    print(f"{name}={data[name]}")
+' > "$env_file"
+docker run --rm --env-file "$env_file" --entrypoint kp-admission "$image" check-config

@@ -4,7 +4,7 @@ the image tag so that two builds of one version run side by side. The worker ref
 TEMPORAL_DEPLOYMENT_NAME is not the version its image loads; only a readiness alert sees that.
 */ -}}
 {{- include "kp.checkProfiles" . -}}
-{{- $all := list "orchestration" "inference" "vlm" "summary" "d3" -}}
+{{- $all := include "kp.queues" . | fromJsonArray -}}
 {{- range $deployment, $entry := .Values.profiles }}{{ if $entry }}
 {{- range $build := $entry.builds }}
 {{- range $queue := ($entry.queues | default $all) }}

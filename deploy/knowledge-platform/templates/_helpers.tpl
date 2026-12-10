@@ -73,7 +73,7 @@ checksum/admission: {{ omit (include "kp.admissionConfig" . | fromJson) "KP_ADOP
 {{- with .Values.podAnnotations }}{{ toYaml . }}{{ end }}
 {{- end }}
 
-{{/* The Processing Profile version of a Worker Deployment name: paper-pdf-1 -> paper-pdf@1. */}}
+{{/* The Worker Deployment name of a Processing Profile version: paper-pdf@1 -> paper-pdf-1. */}}
 {{- define "kp.deploymentName" -}}{{ regexReplaceAll "@" . "-" }}{{- end }}
 
 {{/* A Kubernetes name part from an image tag: lower case, "_" and "." as "-". */}}
@@ -86,7 +86,7 @@ The checks of the deployment values (#137, #541). Each fails the render with the
   - a version declares a queue that workers.queues does not run (replicas 0 or no entry).
 */}}
 {{- define "kp.checkProfiles" -}}
-{{- $queues := list "orchestration" "inference" "vlm" "summary" "d3" -}}
+{{- $queues := include "kp.queues" . | fromJsonArray -}}
 {{- range $name, $entry := .Values.profiles }}{{ if $entry }}
   {{- if not (regexMatch "^[a-z0-9]+(-[a-z0-9]+)*-[1-9][0-9]*$" $name) }}
     {{- fail (printf "profiles.%s is not a Worker Deployment name such as paper-pdf-1" $name) }}
@@ -127,17 +127,22 @@ The checks of the deployment values (#137, #541). Each fails the render with the
   {{- $item := pick $entry "declaration" "version" "refresh" "withdrawn" "kept" }}
   {{- if ne (toString $entry.version) "none" }}
     {{- $profile := get $.Values.profiles (include "kp.deploymentName" (toString $entry.version)) }}
-    {{- $_ := set $item "queues" ($profile.queues | default (list "orchestration" "inference" "vlm" "summary" "d3")) }}
+    {{- $_ := set $item "queues" ($profile.queues | default (include "kp.queues" . | fromJsonArray)) }}
   {{- end }}
   {{- $_ := set $out $type $item }}
 {{- end }}{{ end }}
 {{- toJson $out }}
 {{- end }}
 
+{{/* Every queue a profile may declare (profiles/README.md Shape), in its order; a version without
+queues runs all of them. */}}
+{{- define "kp.queues" -}}["orchestration","inference","vlm","summary","d3"]{{- end }}
+
 {{/* The admission ConfigMap's data, also hashed into each admission pod's annotations. */}}
 {{- define "kp.admissionConfig" -}}
+{{- include "kp.require" (dict "value" .Values.deployment "name" "deployment") -}}
 {{- $data := dict
-  "KP_DEPLOYMENT" "pilot"
+  "KP_DEPLOYMENT" .Values.deployment
   "KP_AUTHZ_PROVIDER" "allow-all"
   "KP_ADMISSION_PUBLIC_URL" .Values.admission.publicUrl
   "KP_ADMISSION_API_PORT" (toString .Values.admission.api.port)

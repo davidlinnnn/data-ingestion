@@ -10,6 +10,7 @@ image:
   canonicalization:
     repository: <registry>/kp-canonicalization
 
+deployment: pilot
 tenant: t1
 
 temporal:

@@ -2,6 +2,7 @@
 named migration, prepare the custody bucket, register Temporal's search attributes. Argo CD may
 run a Job again on any sync, so a second run changes nothing and exits 0."""
 
+import asyncio
 import json
 import os
 import shutil
@@ -38,11 +39,13 @@ def shape(dsn: str) -> list:
     settings."""
     with psycopg.connect(dsn) as conn:
         columns = conn.execute(
-            "SELECT table_name, column_name, data_type, column_default, is_nullable"
-            " FROM information_schema.columns WHERE table_schema = 'public' ORDER BY 1, 2"
+            "SELECT table_schema, table_name, column_name, data_type, column_default, is_nullable"
+            " FROM information_schema.columns WHERE table_schema IN ('public', 'authz')"
+            " ORDER BY 1, 2, 3"
         ).fetchall()
         indexes = conn.execute(
-            "SELECT indexname, indexdef FROM pg_indexes WHERE schemaname = 'public' ORDER BY 1"
+            "SELECT schemaname, indexname, indexdef FROM pg_indexes"
+            " WHERE schemaname IN ('public', 'authz') ORDER BY 1, 2"
         ).fetchall()
         settings = conn.execute(
             "SELECT setconfig FROM pg_db_role_setting s JOIN pg_database d ON d.oid = s.setdatabase"
@@ -51,6 +54,7 @@ def shape(dsn: str) -> list:
     return [columns, indexes, settings]
 
 
+@pytest.mark.docker
 def test_apply_schema_fills_an_empty_database_once_and_then_changes_nothing(
     postgres, dsn, monkeypatch, capsys
 ):
@@ -70,6 +74,7 @@ def test_apply_schema_fills_an_empty_database_once_and_then_changes_nothing(
     assert shape(target) == applied
 
 
+@pytest.mark.docker
 def test_apply_schema_refuses_a_database_that_holds_part_of_the_schema(
     postgres, monkeypatch, capsys
 ):
@@ -85,6 +90,7 @@ def test_apply_schema_refuses_a_database_that_holds_part_of_the_schema(
     assert shape(target) == before
 
 
+@pytest.mark.docker
 def test_a_named_migration_runs_again_without_changing_anything(dsn, monkeypatch, capsys):
     monkeypatch.setenv("KP_ADMISSION_DATABASE_URL", dsn)
     before = shape(dsn)
@@ -94,6 +100,7 @@ def test_a_named_migration_runs_again_without_changing_anything(dsn, monkeypatch
     assert shape(dsn) == before  # the template holds 0008's columns already
 
 
+@pytest.mark.docker
 def test_an_unknown_migration_exits_2_naming_the_ones_there_are(dsn, monkeypatch, capsys):
     monkeypatch.setenv("KP_ADMISSION_DATABASE_URL", dsn)
     assert main(["apply-schema", "--migration", "0099-nothing.sql"]) == 2
@@ -222,6 +229,4 @@ async def test_register_search_attributes_refuses_a_name_registered_with_another
 
 async def main_async(argv: list[str]) -> int:
     """main() runs its own event loop; a pytest-asyncio test already has one."""
-    import asyncio
-
     return await asyncio.to_thread(main, argv)

@@ -16,6 +16,7 @@ import os
 import signal
 import sys
 import traceback
+from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Any
 from urllib.parse import urlsplit
@@ -381,7 +382,7 @@ def main(argv: list[str] | None = None) -> int:
     return asyncio.run(run_reconciler(dsn))
 
 
-def _setup(action) -> int:
+def _setup(action: Callable[[], dict]) -> int:
     """Run one of kp_admission.setup's actions: its result as JSON on stdout, or what it found on
     stderr and exit 1."""
     try:

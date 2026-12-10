@@ -118,7 +118,8 @@ def test_adoption_takes_each_versions_queues_from_its_profiles_entry():
     (config,) = [o for o in render() if o["metadata"]["name"] == "kp-admission"]
     adoption = json.loads(config["data"]["KP_ADOPTION"])
     assert adoption["text/markdown"]["queues"] == ["orchestration", "inference", "vlm", "summary"]
-    assert len(adoption["application/pdf"]["queues"]) == 5
+    pdf = ["orchestration", "inference", "vlm", "summary", "d3"]
+    assert adoption["application/pdf"]["queues"] == pdf
 
 
 def test_the_example_queues_are_the_bundled_profile_files_queues():
@@ -154,21 +155,38 @@ def test_the_render_fails_with_the_reason(sets, reason):
     assert reason in done.stderr
 
 
-def test_a_one_off_job_is_a_new_object_when_its_image_changes():
-    def jobs(*sets):
-        return sorted(o["metadata"]["name"] for o in render(*sets) if o["kind"] == "Job")
+@pytest.mark.parametrize(
+    "change",
+    [
+        "image.admission.tag=20261212000000",
+        "admission.jobs.pgOptions=-c lock_timeout=1s",  # only the schema Job reads it
+        "podAnnotations.a=b",
+    ],
+)
+def test_a_one_off_job_is_a_new_object_when_its_pod_template_changes(change):
+    """A Job's pod template cannot change in place: the sync would fail on it."""
 
-    before, after = jobs(), jobs("--set", "image.admission.tag=20261212000000")
+    def jobs(*sets):
+        objects = render(*sets)
+        return {o["metadata"]["name"]: o["spec"]["template"] for o in objects if o["kind"] == "Job"}
+
+    before, after = jobs(), jobs("--set", change)
     assert len(before) == len(after) == 4
-    assert not set(before) & set(after)
+    for name in set(before) & set(after):
+        assert before[name] == after[name], name
+    assert set(before) != set(after)
 
 
 @pytest.fixture
 def docker_stub(tmp_path) -> dict[str, str]:
-    """`docker run --rm -i IMAGE python ...` runs this repository's Python instead."""
+    """`docker run ... --env-file F ... check-config` runs this repository's kp-admission."""
     stub = tmp_path / "docker"
     stub.write_text(
-        f'#!/bin/sh\nwhile [ "$1" != python ]; do shift; done\nshift\nexec {sys.executable} "$@"\n'
+        "#!/bin/sh\n"
+        'while [ "$1" != --env-file ]; do shift; done\n'
+        'while IFS= read -r line; do export "$line"; done < "$2"\n'
+        f"exec {sys.executable} -c 'import sys; from kp_admission.cli import main;"
+        ' sys.exit(main(["check-config"]))\'\n'
     )
     stub.chmod(0o755)
     return os.environ | {"PATH": f"{tmp_path}:{os.environ['PATH']}"}

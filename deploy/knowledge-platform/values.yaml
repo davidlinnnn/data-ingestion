@@ -19,6 +19,10 @@ image:
 # Secrets for pulling from the registry, as [{name: <Secret>}].
 imagePullSecrets: []
 
+# KP_DEPLOYMENT: the api starts with the chart's allow-all authz only when this is `pilot`, so
+# a deployment that is not the pilot stops there instead of running without authorization.
+deployment: ""
+
 # The deployment's one tenant: tenant_id of every Source credential in admission.credentials.
 tenant: ""
 
@@ -173,6 +177,7 @@ workers:
   # One entry per queue; a version declaring a queue whose replicas are 0 fails the render.
   queues:
     orchestration:
+      # Fixed pods, no HPA.
       replicas: 1
       # --shutdown-grace-s; the pod's grace period is this plus 30 s.
       shutdownGraceSeconds: 30
@@ -181,28 +186,36 @@ workers:
         requests: {cpu: 250m, memory: 512Mi}
         limits: {cpu: "1", memory: 1Gi}
     inference:
+      # Fixed pods, no HPA.
       replicas: 1
+      # --shutdown-grace-s; the pod's grace period is this plus 30 s.
       shutdownGraceSeconds: 120
       # Measured: 4 CPUs, peak 3.21 GiB (docs/validation/80/t7-capacity); #78: 4 GiB, limit 5 GiB.
       resources:
         requests: {cpu: "4", memory: 4Gi}
         limits: {cpu: "4", memory: 5Gi}
     vlm:
+      # Fixed pods, no HPA.
       replicas: 1
+      # --shutdown-grace-s; the pod's grace period is this plus 30 s.
       shutdownGraceSeconds: 30
       # Provisional, not measured.
       resources:
         requests: {cpu: 250m, memory: 512Mi}
         limits: {cpu: "1", memory: 1Gi}
     summary:
+      # Fixed pods, no HPA.
       replicas: 1
+      # --shutdown-grace-s; the pod's grace period is this plus 30 s.
       shutdownGraceSeconds: 30
       # Provisional, not measured.
       resources:
         requests: {cpu: 250m, memory: 512Mi}
         limits: {cpu: "1", memory: 1Gi}
     d3:
+      # Fixed pods, no HPA.
       replicas: 1
+      # --shutdown-grace-s; the pod's grace period is this plus 30 s.
       shutdownGraceSeconds: 30
       # Provisional, not measured.
       resources:
@@ -220,10 +233,12 @@ inference:
   summary:
     # KP_SUMMARY_BASE_URL, OpenAI-compatible.
     baseUrl: ""
+    # Secret with the optional keys api-key and headers; empty sends neither.
     secret: ""
   d3:
     # KP_D3_BASE_URL, the root of the d3 System One service.
     baseUrl: ""
+    # Secret with the optional keys api-key and headers; empty sends neither.
     secret: ""
 
 promoter:

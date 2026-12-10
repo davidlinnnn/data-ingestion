@@ -10,6 +10,7 @@ image:
   # loaded into the node with kind load; never pulled
   pullPolicy: Never
 
+deployment: pilot
 tenant: t1
 
 temporal: {address: "temporal.kp-deps:7233", namespace: kp}

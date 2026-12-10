@@ -54,6 +54,11 @@ spec:
           livenessProbe:
             httpGet: {path: /healthz, port: http}
             periodSeconds: 10
+            {{- else }}
+          # The puller opens its metrics port once its tables exist, just before it starts to take.
+          readinessProbe:
+            tcpSocket: {port: metrics}
+            periodSeconds: 5
             {{- end }}
           resources: {{- toYaml $values.resources | nindent 12 }}
           {{- include "kp.containerSecurity" $root | nindent 10 }}
