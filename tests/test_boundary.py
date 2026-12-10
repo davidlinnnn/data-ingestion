@@ -77,6 +77,9 @@ def test_both_packages_keep_the_same_shared_files():
 
 # The tests that use both packages, and the release unit each goes to (#208, #540).
 CROSSING = {
+    # admission's API and dispatcher, then the workers' prepare: an end-to-end test of both
+    # units, run only here (#547)
+    "tests/admission/test_media_type_flow.py": "here",
     # pytest_plugins names the plugin modules of both units; each unit's tree has its own only,
     # and the line keeps those present
     "tests/conftest.py": "both",

@@ -616,6 +616,52 @@ async def test_without_an_adopted_version_the_format_is_unsupported_at_finalize(
     assert after.json()["items"][0]["error"]["reason"] == "UNSUPPORTED_FORMAT"
 
 
+@pytest.mark.parametrize(
+    "media_type",
+    [
+        "text/plain; charset=utf-8",
+        ";charset=utf-8",
+        "   ",
+        "text//markdown",
+        "text /markdown",
+        "text/x-markdown",
+        "text/marKdown",  # KELVIN SIGN: str.lower() would make it text/markdown
+        "image/jpg",
+    ],
+)
+async def test_a_type_not_adopted_stays_unsupported_in_any_spelling(platform, api, media_type):
+    async with api() as hr:
+        declared = await hr.post(
+            "/v1/batches", json={"items": [item("X", "1", file("x", "x-1", media_type))]}
+        )
+
+    assert declared.status_code == 422
+    assert reasons_of(declared.json()) == ["UNSUPPORTED_FORMAT"]
+
+
+async def test_the_same_files_with_the_type_spelled_otherwise_are_unchanged(
+    platform, api, store, conn
+):
+    """§6.3: a file's media_type is not part of the content; the revision keeps its record."""
+    async with api() as hr:
+        _, first = await submit(hr, store, [B2])
+        [admitted] = first.json()["items"]
+        await processed(conn, admitted["request_id"], "accepted")
+        spelled = B2 | {"files": [B2["files"][0] | {"media_type": "Text/Markdown; charset=UTF-8"},
+                                  B2["files"][1]]}  # fmt: skip
+        again = await hr.post("/v1/batches", json={"items": [spelled]})
+
+    [entry] = again.json()["items"]
+    assert entry["status"] == "unchanged", entry
+    assert entry["request_id"] == admitted["request_id"]
+    rows = await (
+        await conn.execute(
+            "SELECT files FROM source_revision WHERE document_uid = %s", (entry["document_uid"],)
+        )
+    ).fetchall()
+    assert [[f["media_type"] for f in files] for (files,) in rows] == [[MD, PNG]]
+
+
 async def test_storage_that_cannot_answer_is_503_and_the_batch_stays_open(platform, api, store):
     async with api() as hr:
         declared = (await hr.post("/v1/batches", json={"items": [A]})).json()

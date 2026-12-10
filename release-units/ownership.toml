@@ -96,6 +96,7 @@ dependencies_left_out = ["fastapi", "uvicorn", "psycopg"]
 "tests/conftest.py" = "both"
 "tests/s3/" = "both"
 "tests/admission/" = "kp-admission"
+"tests/admission/test_media_type_flow.py" = "here"  # uses both units (#547)
 "tests/handoff_sides.py" = "kp-admission"
 "tests/sdk_wheel_smoke.py" = "kp-admission"
 "tests/test_e2e_verdict.py" = "kp-admission"
