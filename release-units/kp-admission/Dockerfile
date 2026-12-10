@@ -6,9 +6,9 @@
 #   --build-arg PYTHON_IMAGE=...  the base image, a Python 3.12 on Debian (glibc)
 #   --build-arg UV_IMAGE=...      the image uv is copied from
 #   --build-arg PYPI_URL=...      a mirror of https://pypi.org/simple
-# Three layers change at their own pace, so a release that changes only our code adds only the
-# last: the locked packages (deps), the weights (weights), our packages (build, the files the
-# project's install added to the venv).
+# Two layers change at their own pace, so a release that changes only our code adds only the
+# last: the locked packages (deps), our packages (build, the files the project's install added
+# to the venv).
 ARG PYTHON_IMAGE=python:3.12-slim-bookworm
 ARG UV_IMAGE=ghcr.io/astral-sh/uv:0.11.14
 FROM ${UV_IMAGE} AS uv

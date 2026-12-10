@@ -33,7 +33,8 @@ GitLab，公司的 CI 從那裡建 image。開發只在這個 repo 做；產物 
    Hugging Face 的放行以模型為單位（使用者 2026-12-10）。某一組放行之後，拆分時用
    `--leave-out <component>` 把它留在外面（例如 `--leave-out layout-heron@8f39ad3c
    --leave-out tableformer-accurate@v1`），公司的 CI 在建 image 之前把那一組照 manifest 的路徑下載到
-   `weights/`；Dockerfile 不用改，缺的檔讓建置失敗並指出是哪一個。OCR 那一組在 ModelScope，留在 repo 裡。
+   `weights/`；Dockerfile 不用改，缺的檔讓建置失敗並指出是哪一個。下載那一組的指令屬於公司那一側（#208），
+   `scripts/fetch-models` 不分組。OCR 那一組在 ModelScope，留在 repo 裡。
 
 2. **在樹的複本裡驗一次。** 驗證會留下 `.venv`、`.git` 與快取，所以在複本裡做，`<out>` 保持原樣給
    發布用。測試與 `scripts/check-sdk-wheel` 讀 `git ls-files`，所以複本先成為 git repo；worker 的
@@ -50,17 +51,20 @@ GitLab，公司的 CI 從那裡建 image。開發只在這個 repo 做；產物 
    docker build --platform linux/amd64 -t kp-canonicalization:verify .   # 權重從 weights/ 接回
    ```
 
-3. **發布。** 先不推，看每個 repo 要多的那個 commit；推到 GitHub 是對外的動作，看過、同意了才加
-   `--push`。含權重的第一次另外確認。
+3. **發布，分兩步。** 第一步只準備：每個 repo 的 commit 放在 `<out>/.publish/`，印出變動，什麼都不推。
+   推到 GitHub 是對外的動作，使用者看過、同意了才做第二步。第二步只推準備好的那幾個 commit，就是
+   使用者看過的那幾個；推之前先確認每個產物 repo 的 `master` 從準備之後都沒有動過，有一個動了就
+   一個都不推，回到第一步重新準備。
 
    ```sh
-   scripts/publish <out> https://github.com/davidlinnnn/            # 只準備，印出每個 commit 的變動
-   scripts/publish --push <out> https://github.com/davidlinnnn/     # 推到三個 repo 的 master
+   scripts/publish <out> https://github.com/davidlinnnn/            # 準備，印出每個 commit 的變動
+   scripts/publish --push <out> https://github.com/davidlinnnn/     # 推準備好的 commit 到 master
    ```
 
    每個 repo 多一個 commit，訊息記著來源的 commit；內容以新的樹為準，樹裡沒有的檔會被刪掉，公司的
    CI 設定檔除外。權重沒變的話，同樣的內容 git 只存一份，repo 不會變大。只發布其中幾個時在網址後面
    寫樹的名稱（chart 在 #541 合併之前是空的，可以先不發布：`... kp-admission kp-canonicalization`）。
+   產物 repo 要是空的，或有 `master`；只有別的分支時拒絕發布。
 
 4. **在公司：** 使用者各跑一次 pipeline，把三個產物 repo 拉進內部的 GitLab；公司的 CI 建 image 與
    wheel，tag 照公司的 `<release unit>:<timestamp>`。CI 要做的事就是下面兩節。
@@ -94,7 +98,7 @@ scripts/check-sdk-wheel 3.12
 ## 現場改了程式或文件時
 
 當天帶回這個 repo（開 PR 到 `dev`），否則下一次發布會蓋掉它。不會被蓋掉的只有公司的 CI 設定檔；
-部署 repo 裡真正的值只在公司，不帶回。
+公司環境的設定值只在公司，不帶回。
 
 ## 只有在現場才能確認的
 
@@ -107,5 +111,6 @@ scripts/check-sdk-wheel 3.12
 | 公司 CI 的建置工具 | Dockerfile 用一般寫法，應該都能建；`--platform` 是 docker 的參數，其他工具有各自的寫法 | Docker 29 與 BuildKit |
 | 一個 repo 能不能出 image 再加 wheel | 不行的話，wheel 在開發機建好手動交給 owner 團隊（#208） | |
 | pipeline 再拉一次時，公司加的 CI 設定檔會不會被蓋掉 | 會的話，GitLab 可以把 CI 設定檔指到另一個 project（#208） | |
-| 公司的 CI 設定檔放在哪一份、路徑 | `--ci-file` | `.gitlab-ci.yml` |
+| 公司的 CI 設定檔的路徑（放在內部拉進來的那一份，使用者 2026-12-10） | `--ci-file` | `.gitlab-ci.yml` |
+| 公司的 CI 有沒有保留建置快取 | 有的話，只改程式碼的發布只多一層約 1.6 MB 的 image；每次從零建的話，套件與權重那兩層可能也換新 | |
 | 公司的 GitLab 與那條 pipeline 有沒有 repo 或單檔大小的上限 | `kp-canonicalization` 約 400 MB，最大的檔 45 MiB | |

@@ -35,7 +35,8 @@ import subprocess
 import sys
 import tarfile
 import tomllib
-from pathlib import Path
+from collections.abc import Sequence
+from pathlib import Path, PurePosixPath
 
 MANIFEST = "release-units/ownership.toml"
 WEIGHTS_TREE = "kp-canonicalization"
@@ -155,7 +156,7 @@ def sha256(path: Path) -> str:
 
 
 def write_weights(
-    manifest: dict, source: Path, out: Path, leave_out: list[str] | tuple = ()
+    manifest: dict, source: Path, out: Path, leave_out: Sequence[str] = ()
 ) -> list[str]:
     """Writes each file the manifest lists from source to out, whole or in CHUNK-sized parts,
     but none of the components left out; returns one line per file missing or differing from
@@ -167,11 +168,12 @@ def write_weights(
     files = [
         (c, rel, digest) for c, spec in manifest.items() for rel, digest in spec["files"].items()
     ]
-    found = [
-        f"{c}: {rel} {'missing' if not (source / rel).is_file() else 'sha256 mismatch'}"
-        for c, rel, digest in files
-        if not (source / rel).is_file() or sha256(source / rel) != digest
-    ]
+    found = []
+    for c, rel, digest in files:
+        if not (source / rel).is_file():
+            found.append(f"{c}: {rel} missing")
+        elif sha256(source / rel) != digest:
+            found.append(f"{c}: {rel} sha256 mismatch")
     if found:
         return found
     for _, rel, _ in files:
@@ -187,7 +189,7 @@ def write_weights(
 
 
 def main(argv: list[str]) -> int:
-    parser = argparse.ArgumentParser(prog="split", description=__doc__.split("\n")[0])
+    parser = argparse.ArgumentParser(prog="split", description=(__doc__ or "").split("\n")[0])
     parser.add_argument("--no-lock", action="store_true")
     parser.add_argument("--weights", type=Path)
     parser.add_argument("--leave-out", action="append", default=[], metavar="COMPONENT")
@@ -195,6 +197,12 @@ def main(argv: list[str]) -> int:
     parser.add_argument("commit")
     parser.add_argument("out", type=Path)
     args = parser.parse_args(argv)
+    if args.leave_out and not args.weights:
+        parser.error("--leave-out needs --weights")
+    ci = PurePosixPath(args.ci_file)
+    if ci.is_absolute() or ".." in ci.parts:
+        parser.error(f"--ci-file {args.ci_file}: a path inside the repo")
+    ci_file = ci.as_posix()
     commit, out = git("rev-parse", "--verify", f"{args.commit}^{{commit}}").strip(), args.out
     if out.exists():
         print(f"{out} exists: give a new directory", file=sys.stderr)
@@ -215,9 +223,9 @@ def main(argv: list[str]) -> int:
         for path in tracked
         for tree in targets(owner(path, rules), units)
     }
-    clashes = sorted(p for p in placed if p.split("/", 1)[1] == args.ci_file)
+    clashes = sorted(p for p in placed if p.split("/", 1)[1] == ci_file)
     if clashes:
-        print(f"a tree would hold the company's CI file {args.ci_file}:", *clashes,
+        print(f"a tree would hold the company's CI file {ci_file}:", *clashes,
               sep="\n  ", file=sys.stderr)  # fmt: skip
         return 1
     try:
@@ -236,7 +244,9 @@ def main(argv: list[str]) -> int:
 
 
 def targets(ownership: str | None, units: dict) -> list[str]:
-    return list(units) if ownership == "both" else [ownership] if ownership != "here" else []
+    if ownership is None or ownership == "here":
+        return []
+    return list(units) if ownership == "both" else [ownership]
 
 
 def build(

@@ -30,10 +30,11 @@ def git(repo: Path, *args: str) -> str:
     ).stdout
 
 
-def split(commit: str, out: Path, cwd: Path = REPO) -> subprocess.CompletedProcess:
+def split(commit: str, out: Path, cwd: Path = REPO, *flags: str) -> subprocess.CompletedProcess:
     return subprocess.run(
-        [str(SCRIPT), "--no-lock", commit, str(out)], cwd=cwd, capture_output=True, text=True
-    )
+        [str(SCRIPT), "--no-lock", *flags, commit, str(out)],
+        cwd=cwd, capture_output=True, text=True,
+    )  # fmt: skip
 
 
 @pytest.fixture(scope="module")
@@ -77,12 +78,13 @@ def test_an_unowned_tracked_file_fails_the_split_and_is_named(tmp_path):
     assert not (tmp_path / "out").exists()
 
 
-def test_a_tree_with_a_file_at_the_company_ci_path_fails_the_split(tmp_path):
+@pytest.mark.parametrize("spelled", [None, "./.gitlab-ci.yml"])
+def test_a_tree_with_a_file_at_the_company_ci_path_fails_the_split(tmp_path, spelled):
     """The company adds its CI file at that path; a tree holding one would collide with it."""
     ci_file = f"release-units/{CHART}/.gitlab-ci.yml"
     repo = small_repo(tmp_path / "repo", {"src/a.py": "", ci_file: ""})
 
-    done = split("HEAD", tmp_path / "out", cwd=repo)
+    done = split("HEAD", tmp_path / "out", repo, *(["--ci-file", spelled] if spelled else []))
 
     assert done.returncode == 1
     assert f"{CHART}/.gitlab-ci.yml" in done.stderr

@@ -24,7 +24,8 @@ def split_out(root: Path, source: str, version: str) -> Path:
         (root / tree).mkdir(parents=True)
         (root / tree / "SOURCE.md").write_text(f"# {tree}\n\n- Source: commit `{source}`.\n")
         (root / tree / "app.py").write_text(f"VERSION = {version!r}\n")
-    (root / "kp-admission/gone.txt").write_text("only in the first\n") if version == "1" else None
+    if version == "1":
+        (root / "kp-admission/gone.txt").write_text("only in the first\n")
     weights = root / "kp-canonicalization/weights/m"
     weights.mkdir(parents=True)
     (weights / "big.bin.part00").write_bytes(b"\1" * 4096)
@@ -32,7 +33,7 @@ def split_out(root: Path, source: str, version: str) -> Path:
     return root
 
 
-def publish(out: Path, remotes: Path, *flags: str) -> subprocess.CompletedProcess:
+def run(out: Path, remotes: Path, *flags: str) -> subprocess.CompletedProcess:
     identity = {f"GIT_{who}_{what}": value for who in ("AUTHOR", "COMMITTER")
                 for what, value in (("NAME", "t"), ("EMAIL", "t@example.com"))}  # fmt: skip
     return subprocess.run(
@@ -56,6 +57,13 @@ def remotes(tmp_path) -> Path:
     return root
 
 
+def publish(out: Path, remotes: Path, *flags: str) -> None:
+    """Prepares, then pushes what was prepared, as the runbook does."""
+    for step in ((), ("--push",)):
+        done = run(out, remotes, *flags, *step)
+        assert done.returncode == 0, done.stderr
+
+
 def log(remotes: Path, tree: str) -> list[str]:
     return git(remotes / f"{tree}.git", "log", "--format=%s", "master").splitlines()
 
@@ -65,12 +73,11 @@ def test_two_publishes_add_one_commit_each_keep_the_ci_file_and_no_new_weights(t
     one = split_out(tmp_path / "one", first, "1")
     two = split_out(tmp_path / "two", second, "2")
 
-    assert publish(one, remotes, "--push").returncode == 0
+    publish(one, remotes)
     counts = {tree: len(log(remotes, tree)) for tree in TREES}
     weights_before = git(remotes / "kp-canonicalization.git", "ls-tree", "-r", "master", "weights")
-    done = publish(two, remotes, "--push")
+    publish(two, remotes)
 
-    assert done.returncode == 0, done.stderr
     for tree in TREES:
         assert len(log(remotes, tree)) == counts[tree] + 1
         assert second in log(remotes, tree)[0] and first in log(remotes, tree)[1]
@@ -88,8 +95,45 @@ def test_two_publishes_add_one_commit_each_keep_the_ci_file_and_no_new_weights(t
 def test_without_push_nothing_reaches_the_remotes(tmp_path, remotes):
     out = split_out(tmp_path / "one", "c" * 40, "1")
 
-    done = publish(out, remotes)
+    done = run(out, remotes)
 
     assert done.returncode == 0, done.stderr
     assert log(remotes, "kp-admission") == ["the company's CI file"]
     assert "c" * 40 in done.stdout
+
+
+def test_push_sends_the_prepared_commits_and_nothing_once_a_remote_moved(tmp_path, remotes):
+    """What the user saw is what is pushed; a product repo that moved since sends nothing."""
+    out = split_out(tmp_path / "one", "d" * 40, "1")
+    assert run(out, remotes).returncode == 0
+    prepared = git(out / ".publish/kp-admission", "rev-parse", "HEAD").strip()
+    moved = tmp_path / "moved"
+    git(tmp_path, "clone", "-q", str(remotes / "knowledge-platform-chart.git"), str(moved))
+    git(moved, "commit", "-q", "--allow-empty", "-m", "someone else")
+    git(moved, "push", "-q", "origin", "HEAD:master")
+
+    refused = run(out, remotes, "--push")
+
+    assert refused.returncode == 1 and "knowledge-platform-chart" in refused.stderr
+    assert log(remotes, "kp-admission") == ["the company's CI file"]
+    git(remotes / "knowledge-platform-chart.git", "update-ref", "-d", "refs/heads/master")
+    assert run(out, remotes, "--push").returncode == 0
+    assert git(remotes / "kp-admission.git", "rev-parse", "master").strip() == prepared
+
+
+def test_the_ci_file_is_kept_however_its_path_is_spelled(tmp_path, remotes):
+    publish(split_out(tmp_path / "one", "e" * 40, "1"), remotes, "--ci-file", "./.gitlab-ci.yml")
+
+    assert git(remotes / "kp-admission.git", "show", "master:.gitlab-ci.yml") == CI
+    assert run(tmp_path / "one", remotes, "--ci-file", "../x.yml").returncode == 2
+
+
+def test_a_product_repo_with_branches_but_no_master_is_refused(tmp_path, remotes):
+    other = tmp_path / "other"
+    git(tmp_path, "clone", "-q", str(remotes / "kp-canonicalization.git"), str(other))
+    git(other, "commit", "-q", "--allow-empty", "-m", "on main")
+    git(other, "push", "-q", "origin", "HEAD:main")
+
+    done = run(split_out(tmp_path / "one", "f" * 40, "1"), remotes)
+
+    assert done.returncode == 1 and "no master" in done.stderr
