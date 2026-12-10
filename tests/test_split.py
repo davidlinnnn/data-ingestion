@@ -185,3 +185,20 @@ def test_a_shared_package_at_another_version_is_a_difference():
     assert split_module.lock_differences(source, moved) == [
         "httpx: 0.28.1 here, 0.28.0 in the tree"
     ]
+
+
+def test_a_component_left_out_is_not_written_and_an_unknown_one_is_named(tmp_path):
+    """Once the company may download a group, its files leave the product repo (#540)."""
+    split_module = load_split()
+    (tmp_path / "models").mkdir()
+    (tmp_path / "models/ocr.onnx").write_bytes(b"ocr")
+    manifest = {
+        "layout": {"files": {"layout.bin": "0" * 64}},
+        "ocr": {"files": {"ocr.onnx": hashlib.sha256(b"ocr").hexdigest()}},
+    }
+    out = tmp_path / "out"
+
+    assert split_module.write_weights(manifest, tmp_path / "models", out, ["layout"]) == []
+    assert [str(p.relative_to(out)) for p in out.rglob("*") if p.is_file()] == ["ocr.onnx"]
+    found = split_module.write_weights(manifest, tmp_path / "models", tmp_path / "x", ["lay"])
+    assert found == ["lay: no such component"]

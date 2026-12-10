@@ -5,7 +5,8 @@
 # ///
 """Make the trees of the three product repos from one commit of this repo (#208, #540).
 
-    scripts/split [--no-lock] [--weights DIR] [--ci-file PATH] COMMIT OUT
+    scripts/split [--no-lock] [--weights DIR [--leave-out COMPONENT]...] [--ci-file PATH]
+                  COMMIT OUT
 
 Each of OUT/kp-admission, OUT/kp-canonicalization and OUT/knowledge-platform-chart holds what
 its product repo holds: the files that release-units/ownership.toml, as of COMMIT, gives it
@@ -14,7 +15,9 @@ holds its pyproject.toml, made from this repo's, and its uv.lock, which `uv lock
 this repo's lock, so it keeps its versions. With --weights, kp-canonicalization's tree holds
 weights/: each file the worker package's model manifest lists, from DIR, checked against its
 sha256, whole or, when larger than 45 MiB, as chunks <name>.part00, .part01, ... in order, with
-release-units/weights.md as weights/README.md. OUT must not exist.
+release-units/weights.md as weights/README.md. Each --leave-out names a manifest component
+whose files stay out, for a group the company's CI downloads into weights/ before the build
+(release-units/README.md). OUT must not exist.
 
 Exits 1 and leaves no OUT when a tracked file has no owner, naming each; when a tree would hold
 a file at PATH, the company's CI file (default .gitlab-ci.yml); when a weight file is missing or
@@ -151,9 +154,16 @@ def sha256(path: Path) -> str:
     return h.hexdigest()
 
 
-def write_weights(manifest: dict, source: Path, out: Path) -> list[str]:
-    """Writes each file the manifest lists from source to out, whole or in CHUNK-sized parts;
-    returns one line per file missing or differing from the manifest, writing nothing then."""
+def write_weights(
+    manifest: dict, source: Path, out: Path, leave_out: list[str] | tuple = ()
+) -> list[str]:
+    """Writes each file the manifest lists from source to out, whole or in CHUNK-sized parts,
+    but none of the components left out; returns one line per file missing or differing from
+    the manifest, and per unknown component left out, writing nothing then."""
+    unknown = [f"{c}: no such component" for c in leave_out if c not in manifest]
+    if unknown:
+        return unknown
+    manifest = {c: spec for c, spec in manifest.items() if c not in leave_out}
     files = [
         (c, rel, digest) for c, spec in manifest.items() for rel, digest in spec["files"].items()
     ]
@@ -180,6 +190,7 @@ def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(prog="split", description=__doc__.split("\n")[0])
     parser.add_argument("--no-lock", action="store_true")
     parser.add_argument("--weights", type=Path)
+    parser.add_argument("--leave-out", action="append", default=[], metavar="COMPONENT")
     parser.add_argument("--ci-file", default=".gitlab-ci.yml")
     parser.add_argument("commit")
     parser.add_argument("out", type=Path)
@@ -210,7 +221,9 @@ def main(argv: list[str]) -> int:
               sep="\n  ", file=sys.stderr)  # fmt: skip
         return 1
     try:
-        found = build(commit, out, rules, trees, units, args.weights, not args.no_lock)
+        found = build(
+            commit, out, rules, trees, units, args.weights, args.leave_out, not args.no_lock
+        )
     except BaseException:
         shutil.rmtree(out, ignore_errors=True)
         raise
@@ -228,7 +241,7 @@ def targets(ownership: str | None, units: dict) -> list[str]:
 
 def build(
     commit: str, out: Path, rules: dict, trees: list[str], units: dict, weights: Path | None,
-    lock: bool,
+    leave_out: list[str], lock: bool,
 ) -> list[str]:  # fmt: skip
     """Writes the trees; returns the problems that fail the split."""
     for tree in trees:
@@ -254,7 +267,7 @@ def build(
 
     if weights:
         model_manifest = json.loads(git("show", f"{commit}:{MODEL_MANIFEST}"))
-        found = write_weights(model_manifest, weights, out / WEIGHTS_TREE / "weights")
+        found = write_weights(model_manifest, weights, out / WEIGHTS_TREE / "weights", leave_out)
         if found:
             return [f"weights under {weights} differ from {MODEL_MANIFEST}:", *found]
         (out / WEIGHTS_TREE / "weights/README.md").write_text(

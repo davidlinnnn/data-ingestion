@@ -28,7 +28,12 @@ GitLab，公司的 CI 從那裡建 image。開發只在這個 repo 做；產物 
    ```
 
    `kp-canonicalization` 的樹多一個 `weights/`：manifest 列的 11 個檔（約 397 MB），照 sha256 驗過，
-   超過 45 MiB 的切成依序的分塊，加一個寫來源、revision 與授權的 `weights/README.md`。
+   超過 45 MiB 的切成依序的分塊，加一個逐組寫來源、revision 與授權的 `weights/README.md`。
+
+   Hugging Face 的放行以模型為單位（使用者 2026-12-10）。某一組放行之後，拆分時用
+   `--leave-out <component>` 把它留在外面（例如 `--leave-out layout-heron@8f39ad3c
+   --leave-out tableformer-accurate@v1`），公司的 CI 在建 image 之前把那一組照 manifest 的路徑下載到
+   `weights/`；Dockerfile 不用改，缺的檔讓建置失敗並指出是哪一個。OCR 那一組在 ModelScope，留在 repo 裡。
 
 2. **在樹的複本裡驗一次。** 驗證會留下 `.venv`、`.git` 與快取，所以在複本裡做，`<out>` 保持原樣給
    發布用。測試與 `scripts/check-sdk-wheel` 讀 `git ls-files`，所以複本先成為 git repo；worker 的
