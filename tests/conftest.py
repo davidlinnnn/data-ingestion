@@ -1,26 +1,16 @@
+"""Fixtures for every test. Each release unit's tree (#540) carries only the plugin modules
+of its own tests, so pytest_plugins names those present."""
+
 import logging
-import shutil
 from pathlib import Path
 
 import pytest
-from temporalio.testing import WorkflowEnvironment
 
-from kp_canonicalization.ports.clock import FakeClock
-from kp_canonicalization.ports.object_store import DictObjectStore
-from kp_canonicalization.ports.status_reporter import RecordingStatusReporter
-from kp_canonicalization.profile import load_profile
-from kp_canonicalization.stages import Ports, Runtime
-from kp_canonicalization.workflow import SEARCH_ATTRIBUTES
-from tests.d3 import fake_d3
-from tests.dev_settings import dev_settings
-from tests.summary import fake_llm
-from tests.vlm import canned_vlm
-
-DEV_PROFILE = Path(__file__).parent / "profiles" / "paper-pdf-dev.yaml"
-
+REPO = Path(__file__).parents[1]
 # `postgres` for every test that needs the platform's database; `handoff` and `source`, on the
-# fake and on the api
-pytest_plugins = ["tests.admission.database", "tests.handoff_sides"]
+# fake and on the api (kp-admission); `ports`, `client` and `runtime` (kp-canonicalization)
+pytest_plugins = ["tests.admission.database", "tests.handoff_sides", "tests.worker_fixtures"]
+pytest_plugins = [p for p in pytest_plugins if (REPO / (p.replace(".", "/") + ".py")).is_file()]
 
 
 @pytest.fixture
@@ -31,36 +21,3 @@ def root_logging(monkeypatch):
         patch.setattr(logging.root, "handlers", [])  # basicConfig(force=True) closes its victims
         yield
     logging.root.setLevel(level)
-
-
-@pytest.fixture
-def ports() -> Ports:
-    return Ports(
-        store=DictObjectStore(),
-        reporter=RecordingStatusReporter(),
-        clock=FakeClock(),
-        vlm=canned_vlm(),
-        summary=fake_llm(),
-        d3=fake_d3(),
-    )
-
-
-@pytest.fixture
-async def client():
-    """A Temporal dev server; tests using it are marked network."""
-    async with await WorkflowEnvironment.start_local(
-        dev_server_existing_path=shutil.which("temporal"),
-        search_attributes=list(SEARCH_ATTRIBUTES.values()),
-    ) as env:
-        yield env.client
-
-
-@pytest.fixture
-def runtime() -> Runtime:
-    profile = load_profile(DEV_PROFILE)
-    return Runtime(
-        profile=profile,
-        build_id="test-r1",
-        custody_bucket="kp-dev",
-        settings=dev_settings(profile.family),
-    )

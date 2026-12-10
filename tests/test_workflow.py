@@ -10,7 +10,7 @@ import hashlib
 import json
 import logging
 import uuid
-from importlib.resources import files
+from pathlib import Path
 
 import pytest
 from temporalio.api.workflowservice.v1 import DescribeWorkerDeploymentRequest
@@ -653,7 +653,7 @@ async def test_a_second_run_of_a_succeeded_request_keeps_the_content_object_and_
 async def test_the_adoption_gate_file_completes_end_to_end(client, ports, runtime):
     """The gate's test workflow (#261) runs this file: it must reach `complete` on a working
     build, through every enrichment queue."""
-    data = (files("kp_admission") / "check.pdf").read_bytes()
+    data = (Path(__file__).parent / "fixtures" / "check.pdf").read_bytes()
     start = await start_input(ports, data, request_id=f"chk_{uuid.uuid4().hex}")
 
     outcome, _ = await process(client, ports, runtime, start)

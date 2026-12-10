@@ -77,7 +77,7 @@ markers = [
 
 [tool.ruff]
 line-length = 100
-extend-exclude = ["docs"]
+extend-exclude = ["docs", "weights"]  # weights: the model files in kp-canonicalization's tree (#540)
 force-exclude = true  # also when docs/ is passed on the command line
 
 [tool.ruff.lint]

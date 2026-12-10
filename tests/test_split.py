@@ -1,0 +1,206 @@
+"""scripts/split (#540): the three product repos' trees from one commit of this repo."""
+
+import hashlib
+import importlib.machinery
+import importlib.util
+import subprocess
+import tomllib
+from pathlib import Path
+
+import pytest
+
+REPO = Path(__file__).resolve().parents[1]
+SCRIPT = REPO / "scripts/split"
+UNITS = ("kp-admission", "kp-canonicalization")
+CHART = "knowledge-platform-chart"
+
+
+def load_split():
+    loader = importlib.machinery.SourceFileLoader("split", str(SCRIPT))
+    spec = importlib.util.spec_from_loader("split", loader)
+    assert spec
+    module = importlib.util.module_from_spec(spec)
+    loader.exec_module(module)
+    return module
+
+
+def git(repo: Path, *args: str) -> str:
+    return subprocess.run(
+        ["git", *args], cwd=repo, check=True, capture_output=True, text=True
+    ).stdout
+
+
+def split(commit: str, out: Path, cwd: Path = REPO, *flags: str) -> subprocess.CompletedProcess:
+    return subprocess.run(
+        [str(SCRIPT), "--no-lock", *flags, commit, str(out)],
+        cwd=cwd, capture_output=True, text=True,
+    )  # fmt: skip
+
+
+@pytest.fixture(scope="module")
+def trees(tmp_path_factory) -> Path:
+    out = tmp_path_factory.mktemp("trees") / "out"
+    done = split("HEAD", out)
+    assert done.returncode == 0, done.stderr
+    return out
+
+
+def files(tree: Path) -> set[str]:
+    return {str(p.relative_to(tree)) for p in tree.rglob("*") if p.is_file()}
+
+
+def small_repo(root: Path, files: dict[str, str]) -> Path:
+    """A repo of its own: an ownership list and files; nothing gets as far as a pyproject."""
+    files = {
+        "release-units/ownership.toml": (
+            f'trees = ["kp-admission", "{CHART}"]\n[units.kp-admission]\n[paths]\n'
+            '"release-units/" = "here"\n"src/" = "kp-admission"\n'
+            f'"release-units/{CHART}/" = "{CHART}"\n'
+        ),
+        **files,
+    }
+    for rel, text in files.items():
+        (root / rel).parent.mkdir(parents=True, exist_ok=True)
+        (root / rel).write_text(text)
+    git(root, "init", "-q")
+    git(root, "add", "-A")
+    git(root, "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qm", "x")
+    return root
+
+
+def test_an_unowned_tracked_file_fails_the_split_and_is_named(tmp_path):
+    repo = small_repo(tmp_path / "repo", {"src/a.py": "", "stray.txt": ""})
+
+    done = split("HEAD", tmp_path / "out", cwd=repo)
+
+    assert done.returncode == 1
+    assert "stray.txt" in done.stderr and "src/a.py" not in done.stderr
+    assert not (tmp_path / "out").exists()
+
+
+@pytest.mark.parametrize("spelled", [None, "./.gitlab-ci.yml"])
+def test_a_tree_with_a_file_at_the_company_ci_path_fails_the_split(tmp_path, spelled):
+    """The company adds its CI file at that path; a tree holding one would collide with it."""
+    ci_file = f"release-units/{CHART}/.gitlab-ci.yml"
+    repo = small_repo(tmp_path / "repo", {"src/a.py": "", ci_file: ""})
+
+    done = split("HEAD", tmp_path / "out", repo, *(["--ci-file", spelled] if spelled else []))
+
+    assert done.returncode == 1
+    assert f"{CHART}/.gitlab-ci.yml" in done.stderr
+    assert not (tmp_path / "out").exists()
+
+
+def test_weights_go_in_whole_or_as_chunks_no_larger_than_the_limit(tmp_path):
+    split_module = load_split()
+    limit = split_module.CHUNK
+    big, small = bytes(range(256)) * (limit // 256) + b"tail", b"small"
+    source = tmp_path / "models"
+    for rel, data in (("a/big.bin", big), ("b/small.onnx", small)):
+        (source / rel).parent.mkdir(parents=True, exist_ok=True)
+        (source / rel).write_bytes(data)
+    (source / "unlisted.bin").write_bytes(b"left out")
+    manifest = {
+        "one": {"files": {"a/big.bin": hashlib.sha256(big).hexdigest()}},
+        "two": {"files": {"b/small.onnx": hashlib.sha256(small).hexdigest()}},
+    }
+    out = tmp_path / "weights"
+
+    assert split_module.write_weights(manifest, source, out) == []
+
+    written = sorted(str(p.relative_to(out)) for p in out.rglob("*") if p.is_file())
+    assert written == ["a/big.bin.part00", "a/big.bin.part01", "b/small.onnx"]
+    assert max(p.stat().st_size for p in out.rglob("*") if p.is_file()) <= limit
+    joined = b"".join(p.read_bytes() for p in sorted(out.glob("a/big.bin.part*")))
+    assert joined == big
+
+
+def test_a_weight_file_that_differs_from_the_manifest_is_named(tmp_path):
+    split_module = load_split()
+    (tmp_path / "models").mkdir()
+    (tmp_path / "models/x.onnx").write_bytes(b"changed")
+    manifest = {"c": {"files": {"x.onnx": "0" * 64, "y.onnx": "0" * 64}}}
+
+    found = split_module.write_weights(manifest, tmp_path / "models", tmp_path / "out")
+
+    assert found == ["c: x.onnx sha256 mismatch", "c: y.onnx missing"]
+
+
+def test_every_file_tracked_here_has_an_owner():
+    split_module = load_split()
+    rules = tomllib.loads((REPO / "release-units/ownership.toml").read_text())["paths"]
+    tracked = git(REPO, "ls-files").splitlines()
+    assert [p for p in tracked if split_module.owner(p, rules) is None] == []
+
+
+def test_neither_tree_holds_the_other_units_package(trees):
+    admission, workers = (files(trees / unit) for unit in UNITS)
+    assert admission and workers
+    assert [p for p in admission if p.startswith("src/kp_canonicalization/")] == []
+    assert [p for p in workers if p.startswith("src/kp_admission/")] == []
+    assert {"Dockerfile", "pyproject.toml", "SOURCE.md"} <= admission & workers
+    assert "tools/e2e/up.py" not in admission | workers
+
+
+def test_each_tree_names_its_source_commit(trees):
+    commit = git(REPO, "rev-parse", "HEAD").strip()
+    for unit in (*UNITS, CHART):
+        assert commit in (trees / unit / "SOURCE.md").read_text()
+
+
+def test_each_pyproject_is_its_units(trees):
+    admission, workers = (
+        tomllib.loads((trees / unit / "pyproject.toml").read_text()) for unit in UNITS
+    )
+    assert (admission["project"]["name"], workers["project"]["name"]) == UNITS
+    assert set(admission["project"]["scripts"]) == {
+        "kp-admission",
+        "kp-reference-projection",
+        "kp-reference-projection-query",
+    }
+    assert set(workers["project"]["scripts"]) == {"kp-canonicalization"}
+    assert "canonicalization" not in admission["dependency-groups"]
+    assert "canonicalization" not in workers["dependency-groups"]
+    assert any(d.startswith("docling-slim") for d in workers["project"]["dependencies"])
+    # admission's own packages stay out of the workers' image (CODING_STANDARDS § Deployment)
+    assert not any(
+        d.split("[")[0] in {"fastapi", "uvicorn", "psycopg"}
+        for d in workers["project"]["dependencies"]
+    )
+    assert not any("docling" in d or "torch" in d for d in admission["project"]["dependencies"])
+    assert "sources" not in admission["tool"]["uv"]
+    assert workers["tool"]["uv"]["sources"]["torch"] == {"index": "pytorch-cpu"}
+
+
+def test_a_shared_package_at_another_version_is_a_difference():
+    split_module = load_split()
+    source = (
+        '[[package]]\nname = "kp-canonicalization"\nversion = "0.1.0"\n'
+        'source = { editable = "." }\n'
+        '[[package]]\nname = "httpx"\nversion = "0.28.1"\n'
+        '[[package]]\nname = "torch"\nversion = "2.9.0"\n'
+    )
+    same = '[[package]]\nname = "httpx"\nversion = "0.28.1"\n'
+    moved = '[[package]]\nname = "httpx"\nversion = "0.28.0"\n'
+
+    assert split_module.lock_differences(source, same) == []
+    assert split_module.lock_differences(source, moved) == [
+        "httpx: 0.28.1 here, 0.28.0 in the tree"
+    ]
+
+
+def test_a_component_left_out_is_not_written_and_an_unknown_one_is_named(tmp_path):
+    """Once the company may download a group, its files leave the product repo (#540)."""
+    split_module = load_split()
+    (tmp_path / "models").mkdir()
+    (tmp_path / "models/ocr.onnx").write_bytes(b"ocr")
+    manifest = {
+        "layout": {"files": {"layout.bin": "0" * 64}},
+        "ocr": {"files": {"ocr.onnx": hashlib.sha256(b"ocr").hexdigest()}},
+    }
+    out = tmp_path / "out"
+
+    assert split_module.write_weights(manifest, tmp_path / "models", out, ["layout"]) == []
+    assert [str(p.relative_to(out)) for p in out.rglob("*") if p.is_file()] == ["ocr.onnx"]
+    found = split_module.write_weights(manifest, tmp_path / "models", tmp_path / "x", ["lay"])
+    assert found == ["lay: no such component"]

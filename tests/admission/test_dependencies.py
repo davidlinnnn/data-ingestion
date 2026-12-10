@@ -11,6 +11,12 @@ import pytest
 
 PARSING = {"docling", "torch", "torchvision", "rapidocr", "onnxruntime", "pypdfium2"}
 PLATFORM = {"kp_admission", "kp_canonicalization"}
+# The controls need the parsing dependencies installed, as in the repo that holds both release
+# units; kp-admission's own tree (#540) has none to see.
+BOTH_UNITS = pytest.mark.skipif(
+    not (Path(__file__).parents[2] / "src/kp_canonicalization").is_dir(),
+    reason="kp-admission's tree: no parsing dependency is installed",
+)
 
 
 def loaded(module: str, packages: set[str] = PARSING) -> set[str]:
@@ -65,10 +71,12 @@ def test_kp_admission_starts_in_an_environment_of_the_admission_dependencies_alo
     assert installed(str(tmp_path / "venv/bin/python")) == set()
 
 
+@BOTH_UNITS
 def test_control_the_full_environment_has_the_parsing_dependencies():
     assert installed(sys.executable) == PARSING
 
 
+@BOTH_UNITS
 def test_control_a_parsing_module_is_seen():
     assert loaded("pypdfium2") == {"pypdfium2"}
 

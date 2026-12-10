@@ -28,7 +28,6 @@ from temporalio.worker import UnsandboxedWorkflowRunner, Worker, WorkerDeploymen
 from kp_admission import adoption, gate
 from kp_admission.dispatcher import QUEUES, deployment_name
 from kp_admission.storage import FakeObjectStore
-from kp_canonicalization.promoter import promote
 
 pytestmark = pytest.mark.docker
 
@@ -58,7 +57,8 @@ def version() -> str:
 
 @contextlib.asynccontextmanager
 async def build(client: Client, version: str, build_id: str, queues=QUEUES):
-    """A build's pods, one versioned worker per queue, made current as the promoter does."""
+    """A build's pods, one versioned worker per queue, made current on all five as the
+    promoter does."""
     deployment = deployment_name(version)
     config = WorkerDeploymentConfig(
         WorkerDeploymentVersion(deployment, build_id),
@@ -77,12 +77,7 @@ async def build(client: Client, version: str, build_id: str, queues=QUEUES):
                 )
             )
         if queues == QUEUES:
-            wanted = {deployment: {"builds": [build_id], "current": build_id}}
-            for _ in range(80):
-                await promote(client, wanted)
-                if await current(client, deployment) == build_id:
-                    break
-                await asyncio.sleep(0.5)
+            await make_current(client, deployment, build_id, ignore_missing_task_queues=False)
         yield
 
 
@@ -137,9 +132,12 @@ async def test_a_version_not_deployed_or_not_on_all_five_queues_waits(make_gate,
     assert all(s["adopted_version"] != version for s in STARTS)
 
 
-async def make_current(client: Client, deployment: str, build_id: str) -> None:
-    """Makes a build current whatever queues it polls, as Temporal allows on request, and waits
-    for the routing change to complete."""
+async def make_current(
+    client: Client, deployment: str, build_id: str, ignore_missing_task_queues: bool = True
+) -> None:
+    """Makes a build current and waits for the routing change to complete: whatever queues it
+    polls, as Temporal allows on request, or, without ignore_missing_task_queues, once every
+    queue of the current build polls, as the workers' promoter does."""
     for _ in range(80):
         try:
             await client.workflow_service.set_worker_deployment_current_version(
@@ -147,7 +145,7 @@ async def make_current(client: Client, deployment: str, build_id: str) -> None:
                     namespace=client.namespace,
                     deployment_name=deployment,
                     build_id=build_id,
-                    ignore_missing_task_queues=True,
+                    ignore_missing_task_queues=ignore_missing_task_queues,
                 )
             )
             break

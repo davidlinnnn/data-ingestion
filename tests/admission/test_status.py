@@ -18,7 +18,6 @@ from kp_admission.api import app
 from kp_admission.dispatcher import dispatch_due
 from kp_admission.reports import Pipeline
 from kp_admission.requests import record_outcome
-from kp_canonicalization.ports.status_reporter import HttpStatusReporter, Position
 from tests.admission.authz_fake import FakeAuthorizer
 from tests.admission.support import (
     INTAKE,
@@ -30,7 +29,6 @@ from tests.admission.support import (
     revised,
 )  # fmt: skip
 from tests.admission.test_handoff import accept
-from tests.ports.test_status_reporter import report as sender_report
 
 pytestmark = pytest.mark.docker
 
@@ -602,25 +600,28 @@ def test_readiness_is_the_first_match_of_section_7_1(
     assert status.readiness(deletion, canonical, required, serving, latest="srv_2") == expected
 
 
-async def test_the_sender_and_the_receiver_agree_on_delivery_and_position(api, conn):
-    """The contract test of canonical processing's HttpStatusReporter against this receiver."""
+async def test_the_receiver_answers_what_the_sender_reads(api, conn):
+    """What canonical processing's HttpStatusReporter reads (its side of the contract is the
+    workers' tests/ports/test_status_reporter.py): 2xx is delivered, a 409's body is the
+    receiver's position, and any other status is not delivered."""
     request_id = await dispatched(conn, *await document(conn))
     async with api(CANONICAL) as client, api("unregistered") as stranger:
-        reporter = HttpStatusReporter(client, "http://api")
 
-        async def sent(seq: int, attempt_id: str = "run-a", via=reporter):
-            return await via.report(
-                sender_report(seq, request_id=request_id, attempt_id=attempt_id)
+        async def sent(seq: int, attempt_id: str = "run-a", via=client) -> httpx.Response:
+            return await via.post(
+                f"/report/v1/requests/{request_id}/status-reports",
+                json=report(request_id, seq, "parse", "running", attempt_id=attempt_id),
             )
 
         first, gap, repeat, stale = [await sent(seq) for seq in (1, 3, 3, 2)]
         other = await sent(1, attempt_id="run-b")
-        refused = await sent(4, via=HttpStatusReporter(stranger, "http://api"))
+        refused = await sent(4, via=stranger)
 
-    assert (first.delivered, gap.delivered, repeat.delivered) == (True, True, True)
-    assert (stale.delivered, stale.position) == (False, Position("run-a", 3))
-    assert (other.delivered, other.position) == (False, Position("run-a", 3))
-    assert (refused.delivered, refused.position, refused.error) == (False, None, "HTTP 401")
+    assert [r.is_success for r in (first, gap, repeat)] == [True, True, True]
+    position = {"attempt_id": "run-a", "seq": 3}
+    assert (stale.status_code, stale.json()) == (409, position)
+    assert (other.status_code, other.json()) == (409, position)
+    assert refused.status_code == 401
     assert await state_of(conn, request_id) == ("processing", "3", "pending")
 
 

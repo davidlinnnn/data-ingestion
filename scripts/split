@@ -1,0 +1,317 @@
+#!/usr/bin/env -S uv run --script
+# /// script
+# requires-python = ">=3.12"
+# dependencies = []
+# ///
+"""Make the trees of the three product repos from one commit of this repo (#208, #540).
+
+    scripts/split [--no-lock] [--weights DIR [--leave-out COMPONENT]...] [--ci-file PATH]
+                  COMMIT OUT
+
+Each of OUT/kp-admission, OUT/kp-canonicalization and OUT/knowledge-platform-chart holds what
+its product repo holds: the files that release-units/ownership.toml, as of COMMIT, gives it
+(`both` is the two release units), and SOURCE.md naming COMMIT. Each release unit's tree also
+holds its pyproject.toml, made from this repo's, and its uv.lock, which `uv lock` makes from
+this repo's lock, so it keeps its versions. With --weights, kp-canonicalization's tree holds
+weights/: each file the worker package's model manifest lists, from DIR, checked against its
+sha256, whole or, when larger than 45 MiB, as chunks <name>.part00, .part01, ... in order, with
+release-units/weights.md as weights/README.md. Each --leave-out names a manifest component
+whose files stay out, for a group the company's CI downloads into weights/ before the build
+(release-units/README.md). OUT must not exist.
+
+Exits 1 and leaves no OUT when a tracked file has no owner, naming each; when a tree would hold
+a file at PATH, the company's CI file (default .gitlab-ci.yml); when a weight file is missing or
+differs from the manifest; or when a tree's lock holds a package of this repo's lock at another
+version. --no-lock skips `uv lock` (the tests).
+"""
+
+import argparse
+import copy
+import hashlib
+import json
+import re
+import shutil
+import subprocess
+import sys
+import tarfile
+import tomllib
+from collections.abc import Sequence
+from pathlib import Path, PurePosixPath
+
+MANIFEST = "release-units/ownership.toml"
+WEIGHTS_TREE = "kp-canonicalization"
+MODEL_MANIFEST = "src/kp_canonicalization/model-manifest.json"
+WEIGHTS_NOTES = "release-units/weights.md"
+CHUNK = 45 * 2**20  # GitHub refuses files over 100 MB and warns over 50 MB
+
+
+def git(*args: str) -> str:
+    return subprocess.run(["git", *args], check=True, capture_output=True, text=True).stdout
+
+
+def owner(path: str, rules: dict[str, str]) -> str | None:
+    """The owner of the longest key that matches path: a key ending in / matches a directory."""
+    keys = [k for k in rules if (path.startswith(k) if k.endswith("/") else path == k)]
+    return rules[max(keys, key=len)] if keys else None
+
+
+def destination(path: str, unit: str) -> str:
+    own = f"release-units/{unit}/"
+    return path.removeprefix(own)
+
+
+def name_of(requirement: str) -> str:
+    match = re.match(r"[A-Za-z0-9._-]+", requirement)
+    assert match, requirement
+    return re.sub(r"[-_.]+", "-", match.group()).lower()
+
+
+def pyproject(root: dict, unit: str, spec: dict, top: set[str]) -> dict:
+    """This repo's pyproject.toml, cut to the unit: its name, packages and commands; without the
+    dependencies it leaves out; the groups it ships folded into its dependencies, and only the
+    groups it keeps; package sources and indexes only for what it uses."""
+    made = copy.deepcopy(root)
+    project, groups, tool = made["project"], made["dependency-groups"], made["tool"]
+    left_out = set(spec.get("dependencies_left_out", []))
+    project["dependencies"] = [d for d in project["dependencies"] if name_of(d) not in left_out]
+    for group in spec["groups_into_dependencies"]:
+        project["dependencies"] += groups[group]
+    made["dependency-groups"] = groups = {g: groups[g] for g in spec["groups"]}
+    project["name"], project["description"] = unit, spec["description"]
+    project["scripts"] = {k: v for k, v in project["scripts"].items() if k in spec["scripts"]}
+    tool["hatch"]["build"]["targets"]["wheel"]["packages"] = [f"src/{p}" for p in spec["packages"]]
+    uv = tool["uv"]
+    uv["default-groups"] = [g for g in uv["default-groups"] if g in groups]
+    used = {name_of(r) for r in project["dependencies"] + sum(groups.values(), [])}
+    uv["sources"] = {k: v for k, v in uv.get("sources", {}).items() if name_of(k) in used}
+    indexes = {s["index"] for s in uv["sources"].values() if "index" in s}
+    uv["index"] = [i for i in uv.get("index", []) if i["name"] in indexes]
+    for key in ("sources", "index"):
+        if not uv[key]:
+            del uv[key]
+    tool["pyright"]["include"] = [d for d in tool["pyright"]["include"] if d in top]
+    return made
+
+
+def toml(data: dict, prefix: tuple[str, ...] = ()) -> list[str]:
+    """TOML lines for the shapes a pyproject.toml has: tables, arrays of flat tables, scalars."""
+
+    def key(k: str) -> str:
+        return k if re.fullmatch(r"[A-Za-z0-9_-]+", k) else json.dumps(k)
+
+    def value(v) -> str:
+        if isinstance(v, bool):
+            return "true" if v else "false"
+        if isinstance(v, int | float):
+            return repr(v)
+        if isinstance(v, str):
+            return json.dumps(v, ensure_ascii=False)
+        if isinstance(v, list) and len(v) > 2:
+            return "[\n" + "".join(f"    {value(x)},\n" for x in v) + "]"
+        if isinstance(v, list):
+            return "[" + ", ".join(value(x) for x in v) + "]"
+        raise TypeError(type(v))
+
+    def tables(v) -> bool:
+        return isinstance(v, list) and bool(v) and all(isinstance(x, dict) for x in v)
+
+    plain = {k: v for k, v in data.items() if not isinstance(v, dict) and not tables(v)}
+    lines = [f"[{'.'.join(map(key, prefix))}]"] if prefix and (plain or not data) else []
+    lines += [f"{key(k)} = {value(v)}" for k, v in plain.items()]
+    for k, v in data.items():
+        if isinstance(v, dict):
+            lines += ["", *toml(v, (*prefix, k))]
+        elif tables(v):
+            for item in v:
+                lines += ["", f"[[{'.'.join(map(key, (*prefix, k)))}]]"]
+                lines += [f"{key(ik)} = {value(iv)}" for ik, iv in item.items()]
+    return lines
+
+
+def versions(lock: str) -> dict[str, set[str]]:
+    """Each registry package of a uv.lock and its versions; the projects themselves left out."""
+    found: dict[str, set[str]] = {}
+    for package in tomllib.loads(lock).get("package", []):
+        if not {"editable", "virtual"} & set(package.get("source", {})):
+            found.setdefault(package["name"], set()).add(package["version"])
+    return found
+
+
+def lock_differences(source: str, tree: str) -> list[str]:
+    here, there = versions(source), versions(tree)
+    return [
+        f"{name}: {', '.join(sorted(here[name]))} here, {', '.join(sorted(there[name]))} in the "
+        "tree"
+        for name in sorted(here.keys() & there.keys())
+        if not there[name] <= here[name]
+    ]
+
+
+def sha256(path: Path) -> str:
+    h = hashlib.sha256()
+    with path.open("rb") as f:
+        for block in iter(lambda: f.read(1 << 20), b""):
+            h.update(block)
+    return h.hexdigest()
+
+
+def write_weights(
+    manifest: dict, source: Path, out: Path, leave_out: Sequence[str] = ()
+) -> list[str]:
+    """Writes each file the manifest lists from source to out, whole or in CHUNK-sized parts,
+    but none of the components left out; returns one line per file missing or differing from
+    the manifest, and per unknown component left out, writing nothing then."""
+    unknown = [f"{c}: no such component" for c in leave_out if c not in manifest]
+    if unknown:
+        return unknown
+    manifest = {c: spec for c, spec in manifest.items() if c not in leave_out}
+    files = [
+        (c, rel, digest) for c, spec in manifest.items() for rel, digest in spec["files"].items()
+    ]
+    found = []
+    for c, rel, digest in files:
+        if not (source / rel).is_file():
+            found.append(f"{c}: {rel} missing")
+        elif sha256(source / rel) != digest:
+            found.append(f"{c}: {rel} sha256 mismatch")
+    if found:
+        return found
+    for _, rel, _ in files:
+        target = out / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        if (source / rel).stat().st_size <= CHUNK:
+            shutil.copyfile(source / rel, target)
+            continue
+        with (source / rel).open("rb") as f:
+            for n, part in enumerate(iter(lambda: f.read(CHUNK), b"")):
+                target.with_name(f"{target.name}.part{n:02}").write_bytes(part)
+    return []
+
+
+def main(argv: list[str]) -> int:
+    parser = argparse.ArgumentParser(prog="split", description=(__doc__ or "").split("\n")[0])
+    parser.add_argument("--no-lock", action="store_true")
+    parser.add_argument("--weights", type=Path)
+    parser.add_argument("--leave-out", action="append", default=[], metavar="COMPONENT")
+    parser.add_argument("--ci-file", default=".gitlab-ci.yml")
+    parser.add_argument("commit")
+    parser.add_argument("out", type=Path)
+    args = parser.parse_args(argv)
+    if args.leave_out and not args.weights:
+        parser.error("--leave-out needs --weights")
+    ci = PurePosixPath(args.ci_file)
+    if ci.is_absolute() or ".." in ci.parts:
+        parser.error(f"--ci-file {args.ci_file}: a path inside the repo")
+    ci_file = ci.as_posix()
+    commit, out = git("rev-parse", "--verify", f"{args.commit}^{{commit}}").strip(), args.out
+    if out.exists():
+        print(f"{out} exists: give a new directory", file=sys.stderr)
+        return 2
+    manifest = tomllib.loads(git("show", f"{commit}:{MANIFEST}"))
+    rules, trees, units = manifest["paths"], manifest["trees"], manifest["units"]
+    strange = {o for o in rules.values() if o not in {*trees, "both", "here"}}
+    if strange:
+        print(f"unknown owners in {MANIFEST}: {', '.join(sorted(strange))}", file=sys.stderr)
+        return 1
+    tracked = git("ls-tree", "-r", "--name-only", "-z", commit).split("\0")[:-1]
+    unowned = [p for p in tracked if owner(p, rules) is None]
+    if unowned:
+        print(f"no owner in {MANIFEST} for:", *unowned, sep="\n  ", file=sys.stderr)
+        return 1
+    placed = {
+        f"{tree}/{destination(path, tree)}"
+        for path in tracked
+        for tree in targets(owner(path, rules), units)
+    }
+    clashes = sorted(p for p in placed if p.split("/", 1)[1] == ci_file)
+    if clashes:
+        print(f"a tree would hold the company's CI file {ci_file}:", *clashes,
+              sep="\n  ", file=sys.stderr)  # fmt: skip
+        return 1
+    try:
+        found = build(
+            commit, out, rules, trees, units, args.weights, args.leave_out, not args.no_lock
+        )
+    except BaseException:
+        shutil.rmtree(out, ignore_errors=True)
+        raise
+    if found:
+        shutil.rmtree(out)
+        print(*found, sep="\n", file=sys.stderr)
+        return 1
+    print(f"{commit}: {', '.join(str(out / t) for t in trees)}")
+    return 0
+
+
+def targets(ownership: str | None, units: dict) -> list[str]:
+    if ownership is None or ownership == "here":
+        return []
+    return list(units) if ownership == "both" else [ownership]
+
+
+def build(
+    commit: str, out: Path, rules: dict, trees: list[str], units: dict, weights: Path | None,
+    leave_out: list[str], lock: bool,
+) -> list[str]:  # fmt: skip
+    """Writes the trees; returns the problems that fail the split."""
+    for tree in trees:
+        (out / tree).mkdir(parents=True)
+    archive = subprocess.Popen(["git", "archive", "--format=tar", commit], stdout=subprocess.PIPE)
+    assert archive.stdout
+    with tarfile.open(fileobj=archive.stdout, mode="r|") as tar:
+        for member in tar:
+            if not (member.isfile() or member.issym()):
+                continue
+            places = targets(owner(member.name, rules), units)
+            data = None if member.issym() else tar.extractfile(member).read()  # type: ignore[union-attr]
+            for tree in places:
+                path = out / tree / destination(member.name, tree)
+                path.parent.mkdir(parents=True, exist_ok=True)
+                if data is None:
+                    path.symlink_to(member.linkname)
+                else:
+                    path.write_bytes(data)
+                    path.chmod(member.mode & 0o777)
+    if archive.wait():
+        raise RuntimeError("git archive failed")
+
+    if weights:
+        model_manifest = json.loads(git("show", f"{commit}:{MODEL_MANIFEST}"))
+        found = write_weights(model_manifest, weights, out / WEIGHTS_TREE / "weights", leave_out)
+        if found:
+            return [f"weights under {weights} differ from {MODEL_MANIFEST}:", *found]
+        (out / WEIGHTS_TREE / "weights/README.md").write_text(
+            git("show", f"{commit}:{WEIGHTS_NOTES}")
+        )
+
+    root = tomllib.loads(git("show", f"{commit}:pyproject.toml"))
+    source_lock = git("show", f"{commit}:uv.lock")
+    stamp = git("show", "-s", "--format=%H %cI", commit).split()
+    differences = []
+    for tree in trees:
+        (out / tree / "SOURCE.md").write_text(
+            f"# {tree}: a generated tree\n\n"
+            f"- Source: the data-ingestion repo, commit `{stamp[0]}` ({stamp[1]}).\n"
+            "- Made by its `scripts/split`. Development happens there: change that repo and split\n"
+            "  again; a change made only here is lost at the next split.\n"
+            "- The company's own CI file is not part of the split and is kept.\n"
+        )
+    for unit, spec in units.items():
+        tree = out / unit
+        made = pyproject(root, unit, spec, {p.name for p in tree.iterdir()})
+        text = re.sub(r"\n{3,}", "\n\n", "\n".join(toml(made))).lstrip("\n") + "\n"
+        assert tomllib.loads(text) == made, unit
+        header = "# Generated by scripts/split from this repo's source; see SOURCE.md.\n"
+        (tree / "pyproject.toml").write_text(header + text)
+        if lock:
+            (tree / "uv.lock").write_text(source_lock)
+            subprocess.run(["uv", "lock", "--quiet"], cwd=tree, check=True)
+            differences += [
+                f"{unit}: {d}"
+                for d in lock_differences(source_lock, (tree / "uv.lock").read_text())
+            ]
+    return ["versions differ from this repo's uv.lock:", *differences] if differences else []
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
