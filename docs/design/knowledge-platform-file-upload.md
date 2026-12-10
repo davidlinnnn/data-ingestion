@@ -495,7 +495,7 @@ credential 本身可以是任意字串，平台只保存它的 SHA-256；建議�
 
 ### 6.9 第一次部署的順序與驗收
 
-用 Helm chart [`deploy/knowledge-platform`](../../deploy/knowledge-platform) 部署（#541）。一個 chart，兩個 image：`kp-admission`（`api`、`dispatcher`、六個 CronJob、一次性的 Job、reference projection）與 `kp-canonicalization`（每個 build 的 worker 與 promoter）。chart 不含 CRD、`Ingress`、HPA 與 Helm 或 Argo CD 的 hook；每個容器以 image 的數字 `USER` 執行，`runAsNonRoot`。部署設定（values）放在公司的部署 repo，從 [`deploy/pilot-values.example.yaml`](../../deploy/pilot-values.example.yaml) 開始寫；每個值的意思在 [`values.yaml`](../../deploy/knowledge-platform/values.yaml)。這些步驟在本機的 kind 叢集從空的狀態照做過一次，紀錄在 [`docs/validation/541`](../validation/541/README.md)。
+用 Helm chart [`deploy/knowledge-platform`](../../deploy/knowledge-platform) 部署（#541）。一個 chart，兩個 image：`kp-admission`（`api`、`dispatcher`、六個 CronJob、一次性的 Job、reference projection）與 `kp-canonicalization`（每個 build 的 worker 與 promoter）。chart 不含 CRD、`Ingress`、HPA 與 Helm 或 Argo CD 的 hook；每個容器以 image 的數字 `USER` 執行，`runAsNonRoot`。公司的 CI 建 image，CD 用 Azure Pipeline 加 Argo CD 部署；chart 由 Argo CD 用它內建的 Helm render（使用者 2026-12-10），Helm 3 最新版與 Helm 4 render 出的物件相同。部署設定（values）放在公司的部署 repo，從 [`deploy/pilot-values.example.yaml`](../../deploy/pilot-values.example.yaml) 開始寫；每個值的意思在 [`values.yaml`](../../deploy/knowledge-platform/values.yaml)。這些步驟在本機的 kind 叢集從空的狀態照做過一次，紀錄在 [`docs/validation/541`](../validation/541/README.md)。
 
 | # | 做什麼 | 怎麼確認 | 出錯時看哪裡 |
 |---|---|---|---|
