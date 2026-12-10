@@ -1,6 +1,6 @@
 # DEV profile for tests and local runs (#350): markdown@1 (src/kp_canonicalization/profiles/,
 # #355) with the DEV model for the VLM and summary, Claude Sonnet 5.5 through Anthropic's
-# OpenAI-compatible endpoint, and status_report_budget_s 1 instead of 60. Not a released profile.
+# OpenAI-compatible endpoint. Not a released profile.
 profile: markdown@1
 status_rule: v1
 queues: [orchestration, inference, vlm, summary]

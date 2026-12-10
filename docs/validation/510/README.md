@@ -38,7 +38,7 @@ scripts/heavy-lock e2e -- .venv/bin/python -m tools.e2e.up --run --evidence OUT.
   那個值每個 family 一份，兩種 worker 共用一份環境的話另一種會以 2 結束。
 
 啟動的東西：PostgreSQL、S3 stand-in（RustFS）、Temporal dev server、`api`、dispatcher、PDF（`paper-pdf@1`，五個佇列）
-與 Markdown（`tests/profiles/markdown-dev.yaml`，四個佇列）的 canonical worker、reference projection 的 puller 與查詢端點、
+與 Markdown（內建的 `markdown@1`，四個佇列）的 canonical worker、reference projection 的 puller 與查詢端點、
 假模型端點（VLM、摘要、d3），以及四個排程角色的迴圈：`enforce`、`declare` 每 5 秒，`scan`、`reconcile` 每 30 秒
 （部署時是 CronJob，1 分鐘與 5 分鐘）。
 

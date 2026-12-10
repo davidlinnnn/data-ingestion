@@ -15,7 +15,7 @@ when one is taken, and on exit stops only the processes and containers it starte
 
 `--models fake` (default) answers the VLM, the summary and d3 with the tests' fixed answers;
 `--models real` passes the caller's KP_VLM_*, KP_SUMMARY_* and KP_D3_* settings to the workers.
-PDF uses the bundled paper-pdf@1; Markdown the draft tests/profiles/markdown-dev.yaml.
+PDF uses the bundled paper-pdf@1 and Markdown the bundled markdown@1.
 """
 
 import argparse
@@ -67,7 +67,7 @@ FORMATS = {
     "markdown": (
         "text/markdown",
         "markdown@1",
-        REPO / "tests/profiles/markdown-dev.yaml",
+        REPO / "src/kp_canonicalization/profiles/markdown@1.yaml",
         ("orchestration", "inference", "vlm", "summary"),
     ),
 }
