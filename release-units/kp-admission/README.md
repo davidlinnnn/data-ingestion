@@ -146,7 +146,9 @@ export KP_S3_ENDPOINT=<storage.endpoint> KP_S3_BUCKET=<測試 bucket> AWS_REGION
 .venv/bin/python docs/validation/184/storage_probe.py                     # 預期：exit 0
 ```
 
-- 契約測試會建不存在的 bucket，探測程式不會：先跑契約測試，或先建好 bucket。探測程式寫在 `probe184/` 底下，跑完刪掉；
+- 契約測試會建不存在的 bucket，探測程式不會：先跑契約測試，或先建好 bucket。建 bucket 要 `s3:CreateBucket`：各角色的憑證
+  分開時只有 `bucket` Job 的那一組有（指南第 6.9 節「物件儲存」），`api` 的憑證建不了，測試 bucket 要先由有權限的帳號建好；
+  SIT 共用的 root 憑證可以。探測程式寫在 `probe184/` 底下，跑完刪掉；
   缺一項必要的行為時 exit 1，印出 `MISSING` 的那一行。
 - 大多數測試各跑 fake 與 S3 兩份（`[fake]`、`[s3]`）。**沒設 `KP_S3_ENDPOINT` 時 S3 那一份全部跳過
   （`KP_S3_ENDPOINT not set`），fake 那一份照樣通過，看起來像全過。** 所以用 `-m s3 -rs`：這時整個檔都是 skipped
