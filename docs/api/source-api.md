@@ -17,7 +17,7 @@ order to make them, and what to do with each answer.
 2. [Who calls the API](#2-who-calls-the-api)
 3. [Quick start](#3-quick-start)
 4. [Conventions](#4-conventions)
-5. [Submitting](#5-submitting): register a Resource, declare, upload, finalize
+5. [Submitting](#5-submitting): register a Resource, declare, upload, finalize, a Markdown document
 6. [Following a request](#6-following-a-request)
 7. [Documents](#7-documents): record, status, list
 8. [Deleting a document](#8-deleting-a-document)
@@ -34,7 +34,7 @@ order to make them, and what to do with each answer.
 | Source | Your system: the one that holds documents and hands them to the platform. The platform gives it a credential; every call is made as the Source, never as an end user. |
 | Resource | A group of documents with the same readers, named by your own key (for example a space or folder id). Whoever may read a Resource may read every document in it. Register each key before you use it. |
 | Document | One of your documents, named by your `document_id`. The platform also gives it a `document_uid`; after you delete a document and submit the same `document_id` again, it is a new document with a new `document_uid`. |
-| Version | One submitted state of a document: a `main` file (pilot: a PDF) and any attachments, with your `source_version`. |
+| Version | One submitted state of a document: a `main` file (pilot: a PDF or a Markdown file) and any attachments, with your `source_version`. |
 | Batch | One submission of up to 50 items (§11), each item one version of one document. A batch is declared, its files uploaded, and then finalized. |
 | Request | The platform's work on one accepted version (`kind: process`) or on one deletion (`kind: delete`), named by `request_id`. You poll it to learn the outcome. |
 | Canonical content | What processing makes of a version: the document's text, structure and images in one format, which you can read back (§9). |
@@ -343,7 +343,8 @@ The types are in the OpenAPI document (`DeclaredItem`, `DeclaredFile`). What eac
   - `size`: bytes. A file over the limit is rejected at once; the upload's `Content-Length`
     must equal it.
   - `media_type`: the file's real type, up to 255 characters. The `main` file's type must be
-    one the platform processes: in the pilot only `application/pdf`. Attachments may be any
+    one the platform processes: in the pilot `application/pdf` or `text/markdown` (§5.5).
+    Attachments may be any
     type, but the platform looks at the bytes of six it recognises (PDF, PNG, JPEG, GIF, WebP,
     TIFF), and those must be declared exactly: a JPEG is `image/jpeg`, and `image/jpg` fails
     its upload.
@@ -479,6 +480,80 @@ retry after `Retry-After`. A batch not finalized within 24 hours of its declarat
 `declared` item as `expired`. That route's `state` is `open`, `finalized` or `expired`, and its
 items show `declared` before finalize, then their outcome, an accepted item following its
 request's state.
+
+### 5.5 A Markdown document
+
+A Markdown document goes through the same three calls. Its `main` file is the Markdown file,
+declared as `text/markdown`, and every image file the text shows is an attachment of the
+same item:
+
+<!-- request body -->
+```json
+{
+  "items": [
+    {
+      "document_id": "ops:gc-runbook",
+      "source_version": "1",
+      "resources": ["ops-all"],
+      "files": [
+        { "path": "gc.md", "role": "main", "sha256": "5d41…", "size": 8214, "media_type": "text/markdown" },
+        { "path": "img/flow.png", "role": "attachment", "sha256": "1ab0…", "size": 220114, "media_type": "image/png" }
+      ]
+    }
+  ]
+}
+```
+
+Here `gc.md` shows the picture as `![The flow](img/flow.png)`.
+
+- **The `main` file** is UTF-8 text; a leading byte order mark is allowed. The platform reads
+  CommonMark and tables. It does not interpret other syntax (task lists, strikethrough,
+  footnotes, math, admonitions): that text is kept as you wrote it. Front matter is left out
+  of the content.
+- **An image written as a path** must name one attachment of the item. The path is read
+  from the directory of the `main` file's `path`; a leading `/` starts at the top of the
+  item's files, and `.` and `..` segments are applied. The result must equal one
+  attachment's `path` character for character, upper and lower case included. A
+  percent-encoded character counts as the character it stands for, so `my%20img.png` names
+  the attachment `my img.png`.
+- **The image formats the platform reads** are PNG, JPEG, GIF (its first frame) and WebP,
+  told by the attachment's declared `media_type`. An attachment in another format (SVG,
+  TIFF, BMP) does not fail the document: its picture is in the content without an image
+  and without a description.
+- **An image written as a URL** (`https://…`, `data:…`, `//host/…`) is never fetched. Its
+  picture is in the content with the address you wrote and no image. Send the image as an
+  attachment and name it by path if readers need it.
+- **An HTML `<img>`** is not a picture: the content keeps the HTML as text.
+- **Other attachments** are stored and not processed: a file no image shows, and a file only
+  a link points at. A linked Markdown file is not followed.
+
+These checks run when the document is processed, not at declare or finalize. An item that
+breaks one is accepted (`202`), and its request then ends `failed` with an `error` whose
+`metadata.cause` is `source` (§6.2): fix the files and declare again. The `reason` values
+today, which may grow:
+
+| `reason` | What is wrong |
+|---|---|
+| `ATTACHMENT_MISSING` | An image's path names no attachment of the item, is empty, or climbs above the top of the item's files |
+| `ATTACHMENT_UNREADABLE` | An attachment an image shows is not the format its `media_type` declares, or cannot be decoded |
+| `ENCODING_UNSUPPORTED` | The `main` file is not UTF-8 |
+| `SIZE_LIMIT_EXCEEDED` | The `main` file is over its size limit |
+| `IMAGE_LIMIT_EXCEEDED` | The text shows more distinct images than the limit |
+| `PIXEL_LIMIT_EXCEEDED` | One image has more pixels than the limit |
+| `NESTING_LIMIT_EXCEEDED` | Block quotes and list items are nested deeper than the limit |
+
+The first three limits are each deployment's settings; ask the platform team before you rely
+on a value. The defaults:
+
+| Item | Default |
+|---|---|
+| `main` file | 5 MiB (5,242,880 bytes). This is below the file size limit of §11, so a larger Markdown file is accepted at declare and fails when it is processed. |
+| Distinct images the text shows | 100; attachments with the same `sha256` count once |
+| Pixels of one image | 20 million |
+| Nesting of block quotes and list items | 100 levels; the same in every deployment |
+
+Each picture's reference, the text read from it and its description are in the Canonical
+content (§9).
 
 ## 6. Following a request
 
@@ -1043,7 +1118,7 @@ call is `422 ALL_ITEMS_REJECTED` and the body adds `items`:
 | `TOO_MANY_FILES` | Declare | More files than §11 allows (1,000) | Fewer files. |
 | `FILE_LIST_TOO_LARGE` | Declare | The file list is over its size limit (§11) | Shorter paths or fewer files. |
 | `FILE_TOO_LARGE` | Declare | A file is over the size limit | That file cannot be sent. |
-| `UNSUPPORTED_FORMAT` | Both | The `main` file's type is not processed (pilot: `application/pdf` only) | Another format. |
+| `UNSUPPORTED_FORMAT` | Both | The `main` file's type is not processed (pilot: `application/pdf` and `text/markdown`) | Another format. |
 | `SOURCE_VERSION_REQUIRED` | Declare | Your Source orders by version and the item has none | Add `source_version`. |
 | `RESOURCE_REQUIRED` | Declare | A new document without `resources`, and no default Resource | Add `resources`. |
 | `RESOURCE_NOT_FOUND` | Both | The key is not registered, or was deleted after the declaration | Register it (§5.1), declare again. |
@@ -1105,7 +1180,8 @@ on a value.
 | Resource key | 1 to 200 characters, case-sensitive |
 | `title`, `source_url` | 1024 and 2048 characters (Unicode code points) |
 | `metadata` | At most 50 top-level keys, each 1 to 64 characters of `A–Z a–z 0–9 _ . -` (nested keys may be any string); at most 8 levels of arrays and objects, `metadata` itself the first; 8192 bytes as stored UTF-8 JSON. Integers (no point, no exponent) within −2⁶³ to 2⁶³−1; send a longer number as a string. A decimal or exponent number is a double and must be finite. Some JSON libraries write a large double as an integer (JavaScript writes `1e19` as `10000000000000000000`): send such a number as a string. |
-| Main file formats | `application/pdf` in the pilot |
+| Main file formats | `application/pdf` and `text/markdown` in the pilot |
+| A Markdown document | Its own limits, checked when it is processed: §5.5 |
 
 ## 12. Stability
 
