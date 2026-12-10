@@ -297,8 +297,9 @@ wrong acknowledgement did not fit the mechanics.
   the earlier revision first and the later one a round later, at worst the
   keep end plus one write window plus one round (the specification's The
   bound adds the premise: the registered wait unchanged during the keep). One more cost, stated in
-  #485's handoff to #474 and not put to the user as a ruling: every round
-  lands, so a Document changed often costs one round for each version.
+  #485's handoff to #474 and accepted by the user on 2026-12-10 as the result
+  of #485's A2: every round lands, so a Document changed often costs one
+  round for each version.
   Evidence: for safety,
   [#478's conclusion](https://github.com/davidlinnnn/data-ingestion/issues/478#issuecomment-7516097457); for what a Source is shown, [#514's conclusion](https://github.com/davidlinnnn/data-ingestion/issues/514#issuecomment-7552408306); the rules added after them are
   verified by #520's tests. Decided in the specification, not ruled: a
@@ -314,6 +315,14 @@ wrong acknowledgement did not fit the mechanics.
   `confirm` of the kept offer's token that answers "already written", or its
   written or skipped report that is a resend, ends the kept offer; its
   failure report ends it as before, and "still working" ends nothing.
+  Ruled on 2026-12-10, after #520 built it, on the points
+  [#520's closing comment](https://github.com/davidlinnnn/data-ingestion/issues/520#issuecomment-7560348445)
+  lists as done without a ruling: a registered wait lowered during a keep
+  applies from the next "still working", which is still taken although the
+  offer may then be past its new keep end; the seven differences of a pod of
+  the earlier image while both images run (the specification's §13) are
+  accepted; the SDK's `FakePlatform` models neither a withdrawn method version
+  nor a wait changed during a keep, and the platform's own tests cover both.
 - **A removed Document is not written back by a late publish, as the owner's
   obligation** (F2). How is the owner's own: for example one generation of a
   page at a time, with the removal queued behind it. The platform does not
