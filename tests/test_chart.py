@@ -1,6 +1,6 @@
 """The knowledge-platform chart (#541), rendered with the pilot example values: what it renders,
-the three values it refuses, and deploy/check-config. Needs helm on PATH; skipped without it (CI
-has none, so these run on a developer's machine)."""
+the three values it refuses, and deploy/check-config. Needs helm on PATH: skipped without it on a
+developer's machine; on CI (GitHub's ubuntu runner ships helm) a missing helm fails instead."""
 
 import json
 import os
@@ -19,6 +19,8 @@ CHART = REPO / "deploy/knowledge-platform"
 EXAMPLE = REPO / "deploy/pilot-values.example.yaml"
 PROFILES = REPO / "src/kp_canonicalization/profiles"
 HELM = shutil.which("helm")
+if HELM is None and os.environ.get("CI"):
+    raise RuntimeError("helm is not on CI's PATH: the chart's tests would be skipped unseen")
 pytestmark = pytest.mark.skipif(HELM is None, reason="helm is not on PATH")
 
 
