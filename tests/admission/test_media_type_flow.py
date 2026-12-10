@@ -1,8 +1,9 @@
-"""A main file's declared media type is matched ignoring letter case and parameters (#547, admission
-spec §6.1 rule 2): admission stores its matching form, and that form is what the dispatcher, the
-withdrawn-version checks and the workers' prepare see. The first test carries a Markdown file
-declared with `; charset=UTF-8` from the declaration through admission's own start to a complete
-outcome of the Markdown workers."""
+"""A declared media type is matched ignoring letter case and parameters (#547 for the main file,
+#553 for attachments; admission spec §6.1 rule 2): admission stores every file's matching form, and
+that form is what the upload's detection, the Source Revision, the dispatcher, the
+withdrawn-version checks and the workers see. The first test carries a Markdown file declared with
+`; charset=UTF-8`, and its image declared in another spelling, from the declaration through
+admission's own start to a complete outcome of the Markdown workers."""
 
 import hashlib
 import json
@@ -22,7 +23,7 @@ from kp_admission.dispatcher import dispatch_due, task_queue, temporal_start
 from kp_admission.storage import FakeObjectStore
 from kp_canonicalization.profile import load_profile
 from kp_canonicalization.stages import Ports, PrepareInput, Runtime, markdown, prepare
-from tests.admission.test_uploads import CREDENTIALS, put
+from tests.admission.test_uploads import CREDENTIALS, PNG, put
 from tests.dev_settings import dev_settings
 from tests.test_markdown_workflow import CORPUS, MARKDOWN_PROFILE, workers
 
@@ -70,11 +71,17 @@ def declared(path: str, role: str, data: bytes, media_type: str) -> dict[str, An
             "size": len(data), "media_type": media_type}  # fmt: skip
 
 
-async def admit(client: httpx.AsyncClient, document_id: str, *entries: tuple) -> dict:
-    """Declares one item of `entries` (path, role, bytes, media type), uploads every file and
-    finalizes: the finalized item."""
-    item = {"document_id": document_id, "source_version": "1", "resources": ["hr-all"],
+def an_item(document_id: str, *entries: tuple, version: str = "1") -> dict[str, Any]:
+    return {"document_id": document_id, "source_version": version, "resources": ["hr-all"],
             "files": [declared(*entry) for entry in entries]}  # fmt: skip
+
+
+async def admit(
+    client: httpx.AsyncClient, document_id: str, *entries: tuple, version: str = "1"
+) -> dict:
+    """Declares one item of `entries` (path, role, bytes, media type), uploads every file to
+    upload and finalizes: the finalized item."""
+    item = an_item(document_id, *entries, version=version)
     batch = await client.post("/v1/batches", json={"items": [item]})
     assert batch.status_code == 201, batch.text
     [entry] = batch.json()["items"]
@@ -102,15 +109,16 @@ def main_type(start_input: dict) -> str:
 
 
 @pytest.mark.network
-async def test_a_markdown_main_declared_with_a_charset_runs_from_declaration_to_complete(
-    hr, store, conn, client, ports, md_runtime
+@pytest.mark.parametrize("image_type", ["image/png; x=1", "IMAGE/PNG"])
+async def test_a_markdown_document_with_types_spelled_otherwise_runs_from_declaration_to_complete(
+    hr, store, conn, client, ports, md_runtime, image_type
 ):
     main = (SOP / "m1-sop.md").read_bytes()
     png = (SOP / "assets/check.png").read_bytes()
     item = await admit(
         hr, "sop",
         ("m1-sop.md", "main", main, "Text/Markdown; charset=UTF-8"),
-        ("assets/check.png", "attachment", png, "image/png"),
+        ("assets/check.png", "attachment", png, image_type),
     )  # fmt: skip
     started: list[dict] = []
     start = temporal_start(client, task_queue)
@@ -194,18 +202,80 @@ async def test_a_withdrawn_version_ends_at_dispatch_whatever_the_main_types_spel
     assert row == ("failed", "VERSION_WITHDRAWN")
 
 
-async def test_an_attachments_type_with_a_parameter_still_fails_detection(hr):
-    """Only the main file's type is matched without its parameters (#547): an attachment's is
-    compared as declared, in any letter case, at upload."""
-    png = b"\x89PNG\r\n\x1a\n" + bytes(100)
-    item = {"document_id": "doc", "source_version": "1", "resources": ["hr-all"],
-            "files": [declared("doc.pdf", "main", CHECK_PDF, PDF),
-                      declared("a.png", "attachment", png, "image/png; x=1")]}  # fmt: skip
-    batch = (await hr.post("/v1/batches", json={"items": [item]})).json()
+async def upload_attachment(
+    client: httpx.AsyncClient, image_type: str, data: bytes = PNG
+) -> httpx.Response:
+    """Declares a PDF with the attachment a.png of `data` (PNG bytes) declared `image_type`, and
+    uploads the attachment."""
+    item = an_item("doc", ("doc.pdf", "main", CHECK_PDF, PDF),
+                   ("a.png", "attachment", data, image_type))  # fmt: skip
+    batch = (await client.post("/v1/batches", json={"items": [item]})).json()
     [url] = [u["url"] for u in batch["items"][0]["uploads"] if u["path"] == "a.png"]
+    return await put(client, url, data)
 
-    sent = await put(hr, url, png)
 
-    assert (sent.status_code, sent.json()["error"]["details"][0]["reason"]) == (
-        422, "MEDIA_TYPE_MISMATCH",
-    )  # fmt: skip
+async def test_an_attachments_type_with_a_parameter_passes_detection(hr):
+    assert (await upload_attachment(hr, "image/png; x=1")).status_code == 204
+
+
+@pytest.mark.parametrize("image_type", ["image/jpeg; x=1", "IMAGE/JPEG"])
+async def test_an_attachments_type_unlike_its_bytes_in_any_spelling_fails_detection(hr, image_type):
+    sent = await upload_attachment(hr, image_type)
+
+    assert sent.status_code == 422
+    assert sent.json()["error"]["details"][0]["reason"] == "MEDIA_TYPE_MISMATCH"
+
+
+async def test_an_attachment_declared_a_detected_type_with_a_parameter_needs_its_bytes(hr):
+    """§5.2: `image/png; x=1` names image/png, a type the platform detects, so bytes without its
+    signature are refused, not left to stand as an undetected type's would."""
+    sent = await upload_attachment(hr, "image/png; x=1", b"plain text, no signature\n")
+
+    assert sent.status_code == 422
+    assert sent.json()["error"]["details"][0]["reason"] == "MEDIA_TYPE_MISMATCH"
+
+
+async def attachment_types(conn, document_uid: str) -> list[tuple[str, str]]:
+    """Each Source Revision's attachment (media_type, custody_ref), in finalization order."""
+    rows = await (
+        await conn.execute(
+            "SELECT files FROM source_revision WHERE document_uid = %s ORDER BY sequence",
+            (document_uid,),
+        )
+    ).fetchall()
+    return [
+        (f["media_type"], f["custody_ref"])
+        for (files,) in rows
+        for f in files
+        if f["role"] == "attachment"
+    ]
+
+
+async def test_the_same_files_with_an_attachments_type_spelled_otherwise_are_the_same(hr, conn):
+    """§6.3: the resend is answered as the one in the first spelling, and the latest Source
+    Revision keeps its record, in matching form."""
+    main = ("doc.md", "main", b"# T\n\n![](a.png)\n", MARKDOWN)
+    item = await admit(hr, "doc", main, ("a.png", "attachment", PNG, "IMAGE/PNG"))
+    answers = []
+    for spelling in ("IMAGE/PNG", "image/png; x=1"):
+        again = an_item("doc", main, ("a.png", "attachment", PNG, spelling))
+        resent = await hr.post("/v1/batches", json={"items": [again]})
+        assert resent.status_code == 201, resent.text
+        answers.append(resent.json()["items"])
+
+    assert answers[0] == answers[1]
+    assert [(e["status"], e["request_id"]) for e in answers[1]] == [("queued", item["request_id"])]
+    assert [t for t, _ in await attachment_types(conn, item["document_uid"])] == ["image/png"]
+
+
+async def test_a_carried_over_attachment_declared_otherwise_is_recorded_in_matching_form(hr, conn):
+    """A carried-over file is not uploaded, so no detection reads its type."""
+    png = ("a.png", "attachment", PNG)
+    first = await admit(hr, "doc", ("doc.md", "main", b"# T1\n", MARKDOWN), (*png, "image/png"))
+    await admit(
+        hr, "doc", ("doc.md", "main", b"# T2\n", MARKDOWN), (*png, "image/png; x=1"), version="2"
+    )
+
+    [(type_1, ref_1), (type_2, ref_2)] = await attachment_types(conn, first["document_uid"])
+    assert ref_2 == ref_1  # carried over
+    assert (type_1, type_2) == ("image/png", "image/png")
