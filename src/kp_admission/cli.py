@@ -38,6 +38,7 @@ from kp_admission import (
     knowledge_profile,
     reports,
     scan,
+    setup,
     status,
     uploads,
 )
@@ -211,6 +212,19 @@ def main(argv: list[str] | None = None) -> int:
     check the api's other settings (the authz provider, the port, the limits, storage, the public
     URL).
 
+    `kp-admission apply-schema [--migration NAME]`, `kp-admission prepare-bucket` and
+    `kp-admission register-search-attributes`: the one-off actions of a deployment, each a Job of
+    the chart (#541, kp_admission.setup), which a second run leaves unchanged. Each prints what
+    it did as JSON, says on stderr what it does not repair and exits 1 then. apply-schema applies
+    schema.sql to a database holding none of its tables (`applied`), leaves one holding all of
+    them (`present`) and refuses one holding part; its role must own the database. With
+    --migration it runs that file of kp_admission/migrations instead, and exits 2 naming the
+    files for a name that is not one. prepare-bucket needs no database: it creates
+    KP_S3_BUCKET when absent and sets the worker-probes/ lifecycle rule, with credentials that
+    may create a bucket and set its lifecycle. register-search-attributes needs no database: it
+    adds the dispatcher's search attributes, as Keyword, to TEMPORAL_NAMESPACE, and refuses a
+    name registered with another type.
+
     The others log JSON lines to stderr and exit 2 without KP_ADMISSION_DATABASE_URL or on
     another configuration error."""
     parser = argparse.ArgumentParser(prog="kp-admission")
@@ -235,10 +249,20 @@ def main(argv: list[str] | None = None) -> int:
             adopting.add_argument("--refresh", type=_refresh, default="none")
     roles.add_parser("apply-adoption").add_argument("--tenant", required=True)
     roles.add_parser("check-config")
+    roles.add_parser("apply-schema").add_argument("--migration")
+    roles.add_parser("prepare-bucket")
+    roles.add_parser("register-search-attributes")
     args = parser.parse_args(argv)
     if args.role == "check-config":  # no database: the deployment repository's CI runs it
         checked = [_peps(), _credentials(), _pipelines(), _sources(), _declarations()]
         return 2 if any(setting is None for setting in checked) else 0
+    if args.role == "prepare-bucket":  # no database: the bucket owner's credentials only
+        if not _storage_set():
+            return 2
+        store = S3ObjectStore.from_env()
+        return _setup(lambda: setup.prepare_bucket(store.client, store.bucket))
+    if args.role == "register-search-attributes":  # no database
+        return _setup(lambda: asyncio.run(_register_search_attributes()))
     dsn = os.environ.get("KP_ADMISSION_DATABASE_URL")
     if not dsn:
         print("KP_ADMISSION_DATABASE_URL is required", file=sys.stderr)
@@ -292,6 +316,16 @@ def main(argv: list[str] | None = None) -> int:
         return asyncio.run(
             run_api(dsn, peps, credentials, intake, int(port), pipelines, declarations.restore)
         )
+    if args.role == "apply-schema":
+        if args.migration is None:
+            return _setup(lambda: setup.apply_schema(dsn))
+        if args.migration not in setup.MIGRATIONS:
+            print(
+                f"no migration {args.migration}; there are: {', '.join(setup.MIGRATIONS)}",
+                file=sys.stderr,
+            )
+            return 2
+        return _setup(lambda: setup.apply_migration(dsn, args.migration))
     log_json_lines()
     if args.role == "enforce":
         if (declarations := _declarations()) is None:
@@ -345,6 +379,21 @@ def main(argv: list[str] | None = None) -> int:
             prometheus_client.start_http_server(args.metrics_port, registry=registry)
         return asyncio.run(run_dispatcher(dsn))
     return asyncio.run(run_reconciler(dsn))
+
+
+def _setup(action) -> int:
+    """Run one of kp_admission.setup's actions: its result as JSON on stdout, or what it found on
+    stderr and exit 1."""
+    try:
+        print(json.dumps(action()))
+    except setup.SetupError as error:
+        print(error, file=sys.stderr)
+        return 1
+    return 0
+
+
+async def _register_search_attributes() -> dict[str, list[str]]:
+    return await setup.register_search_attributes(await connect())
 
 
 def _peps() -> dict[str, str] | None:
