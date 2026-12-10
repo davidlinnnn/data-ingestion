@@ -19,16 +19,22 @@ FROM ${PYTHON_IMAGE} AS build
 COPY --from=uv /uv /bin/uv
 ARG PYPI_URL=https://pypi.org/simple
 ARG TORCH_URL=https://download.pytorch.org/whl/cpu
-ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=never \
-    UV_PROJECT_ENVIRONMENT=/app/.venv UV_DEFAULT_INDEX=${PYPI_URL} \
-    UV_INDEX_PYTORCH_CPU_URL=${TORCH_URL}
+ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=never
 WORKDIR /build
 COPY pyproject.toml uv.lock ./
+# uv sync installs from the URLs in uv.lock whatever index is set, so the locked set is exported
+# with its hashes and installed from the index given; a hash pins each file, whichever index
+# serves it.
 RUN --mount=type=cache,target=/root/.cache/uv \
-    uv sync --frozen --no-default-groups --no-install-project --no-editable
+    uv export --frozen --no-default-groups --no-emit-project --format requirements-txt \
+      -o requirements.txt \
+    && uv venv /app/.venv \
+    && uv pip install --python /app/.venv --no-deps --require-hashes -r requirements.txt \
+      --index-url "$PYPI_URL" --extra-index-url "$TORCH_URL" \
+      --index-strategy unsafe-best-match
 COPY src ./src
 RUN --mount=type=cache,target=/root/.cache/uv \
-    uv sync --frozen --no-default-groups --no-editable
+    uv pip install --python /app/.venv --no-deps --index-url "$PYPI_URL" .
 COPY --from=models . /models
 RUN /app/.venv/bin/python -c "import json, pathlib; from kp_canonicalization import weights; \
 weights.verify(json.loads(weights.MANIFEST.read_text()), pathlib.Path('/models'))"
