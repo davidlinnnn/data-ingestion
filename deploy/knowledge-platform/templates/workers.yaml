@@ -85,7 +85,7 @@ spec:
             {{- end }}
           ports:
             - {name: metrics, containerPort: {{ $.Values.workers.metricsPort }}}
-            - {name: temporal-metrics, containerPort: {{ $.Values.workers.temporalMetricsPort }}}
+            - {name: sdk-metrics, containerPort: {{ $.Values.workers.temporalMetricsPort }}}
           # The metrics port opens once the settings and the profile are checked; a worker that
           # refuses to start never gets ready.
           readinessProbe:

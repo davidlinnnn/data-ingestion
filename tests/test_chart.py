@@ -66,6 +66,8 @@ def test_nothing_needs_a_cluster_level_install_a_hook_or_root():
             assert c["securityContext"]["allowPrivilegeEscalation"] is False, name
             assert c["command"], name  # the chart names every command (#540, #541)
             assert c["resources"]["requests"] and c["resources"]["limits"], name
+            # the API server refuses a longer port name; helm lint does not check it
+            assert all(len(p["name"]) <= 15 for p in c.get("ports", [])), name
 
 
 def test_each_build_runs_one_worker_per_declared_queue_with_its_identity():

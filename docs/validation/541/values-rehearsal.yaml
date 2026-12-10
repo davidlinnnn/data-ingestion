@@ -1,0 +1,98 @@
+# The rehearsal's deployment values (#541): what the company's deployment repository holds, for the
+# kind cluster of kind.yaml and the stand-ins of deps.yaml. Registrations as #510's tools/e2e/up.py
+# makes them, so that tools/e2e/run.py drives this instance: three projections the main Source
+# requires, a fourth nobody runs for the control Source. The credentials are fixed, dev-only
+# strings (secrets.sh); each digest below is the SHA-256 of one.
+
+image:
+  admission: {repository: kp-admission, tag: 540-arm64}
+  canonicalization: {repository: kp-canonicalization}
+  # loaded into the node with kind load; never pulled
+  pullPolicy: Never
+
+tenant: t1
+
+temporal: {address: "temporal.kp-deps:7233", namespace: kp}
+
+database:
+  # one role, the database owner, for every admission role (guide 6.9 step 1)
+  url: {name: kp-admission-db, key: url}
+  ownerUrl: {name: kp-admission-db, key: url}
+
+storage:
+  endpoint: http://s3.kp-deps:9000
+  bucket: kp-custody
+  credentialsSecret: kp-storage
+
+admission:
+  publicUrl: https://kp-e2e.example
+  credentials:
+    f845cb9b26c02bac4b95a2b49e6a82c12cc9332b9915b0a72bf2f9652a2b7d0f:
+      {credential_id: e2e-1, tenant_id: t1, source_id: e2e, scopes: [submit, manage_relations]}
+    a88d552102534c293142d26080855d91077e5699b4ca0d1030394b8f6f38fcf9:
+      {credential_id: e2e-2, tenant_id: t1, source_id: e2e-control, scopes: [submit, manage_relations]}
+  pipelines:
+    85a7de385e079870e6e3a446c26186ae4abd2cf0c4119280ad77ed14be9f0c70:
+      pipeline_id: kp-canonicalization
+      track: canonical
+      stages: [prepare, parse, enrich, finalize]
+      start_deadline_s: 1800
+      update_interval_s: 1800
+    b0d3f4123e6e08db9421112aafbf66845808a7cd1219bbf6685ed495dbdf9286:
+      {pipeline_id: retrieval, track: retrieval, wait_s: 60, removal_wait_s: 60, write_window_s: 60}
+    68281b657b357a453904171dd11cfe3f547990b27ba0b6c14a242064dcda0852:
+      {pipeline_id: e2e-per-document, track: e2e-per-document, wait_s: 60, removal_wait_s: 60, write_window_s: 60}
+    d115467ac19ffc55276b6130ae67fa135e8809b2497fdee05b1c29bd7c6a332f:
+      {pipeline_id: e2e-per-resource, track: e2e-per-resource, wait_s: 60, removal_wait_s: 60, write_window_s: 60}
+    a7ea558cb4fa741cb948e6f67074cfde248504ab687220cc3d1fdc8b0424ed9e:
+      {pipeline_id: e2e-absent, track: e2e-absent, wait_s: 60, removal_wait_s: 60, write_window_s: 60}
+  pepCredentials:
+    b0d3f4123e6e08db9421112aafbf66845808a7cd1219bbf6685ed495dbdf9286: retrieval
+    68281b657b357a453904171dd11cfe3f547990b27ba0b6c14a242064dcda0852: e2e-per-document
+    d115467ac19ffc55276b6130ae67fa135e8809b2497fdee05b1c29bd7c6a332f: e2e-per-resource
+    a7ea558cb4fa741cb948e6f67074cfde248504ab687220cc3d1fdc8b0424ed9e: e2e-absent
+  handoffDeclarations: {}
+  adoption:
+    application/pdf: {declaration: 1, version: paper-pdf@1, refresh: none}
+    text/markdown: {declaration: 1, version: markdown@1, refresh: none}
+  knowledgeProfiles:
+    e2e: [retrieval, e2e-per-document, e2e-per-resource]
+    e2e-control: [e2e-absent]
+
+referenceProjection:
+  enabled: true
+  name: retrieval
+  credential: {name: kp-tokens, key: retrieval}
+  databaseUrl: {name: kp-projection-db, key: url}
+  queryUsers:
+    2c96d1ea60895491044a1d18678843e581a2339ca91fb46616f15cbc37273f0c: e2e-user
+
+profiles:
+  paper-pdf-1:
+    builds: [540-arm64]
+    current: 540-arm64
+    queues: [orchestration, inference, vlm, summary, d3]
+  markdown-1:
+    builds: [540-arm64]
+    current: 540-arm64
+    queues: [orchestration, inference, vlm, summary]
+
+workers:
+  reportToken: {name: kp-tokens, key: canonical}
+  queues:
+    # the machine's CPU (#510: a local paper-pdf run with d3 on CPU); the measured request is 4 CPUs
+    inference:
+      replicas: 1
+      shutdownGraceSeconds: 120
+      resources:
+        requests: {cpu: "2", memory: 3Gi}
+        limits: {cpu: "4", memory: 5Gi}
+
+# Docker Desktop's address of this machine, where models.py answers (its IPv6 one is unreachable)
+inference:
+  vlm: {baseUrl: "http://192.168.65.254:18603"}
+  summary: {baseUrl: "http://192.168.65.254:18603"}
+  d3: {baseUrl: "http://192.168.65.254:18603"}
+
+promoter:
+  tag: 540-arm64

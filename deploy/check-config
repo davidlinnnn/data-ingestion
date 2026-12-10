@@ -16,7 +16,9 @@ fi
 image=$1
 shift
 chart=$(dirname "$0")/knowledge-platform
-helm template kp "$chart" --show-only templates/admission-config.yaml "$@" |
+# a render that fails says why on stderr and exits non-zero here
+rendered=$(helm template kp "$chart" --show-only templates/admission-config.yaml "$@")
+printf '%s\n' "$rendered" |
   docker run --rm -i "$image" python -c '
 import json, os, sys
 from kp_admission.cli import main

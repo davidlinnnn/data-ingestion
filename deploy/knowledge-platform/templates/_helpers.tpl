@@ -63,8 +63,10 @@ env:
 {{- include "kp.secretEnv" (dict "env" "KP_ADMISSION_DATABASE_URL" "ref" .Values.database.url "name" "database.url") | nindent 2 }}
 {{- end }}
 
+{{/* Restarts a long-running pod when a setting it reads changes; KP_ADOPTION is the CronJob's only,
+whose every run starts a pod that reads the current value. */}}
 {{- define "kp.configChecksum" -}}
-checksum/admission: {{ include "kp.admissionConfig" . | sha256sum }}
+checksum/admission: {{ omit (include "kp.admissionConfig" . | fromJson) "KP_ADOPTION" | toJson | sha256sum }}
 {{- end }}
 
 {{- define "kp.podAnnotations" -}}
@@ -109,7 +111,7 @@ The checks of the deployment values (#137, #541). Each fails the render with the
   {{- end }}
 {{- end }}{{ end }}
 {{- range $type, $entry := .Values.admission.adoption }}
-  {{- if ne (toString $entry.version) "none" }}
+  {{- if and $entry (ne (toString $entry.version) "none") }}
     {{- $deployment := include "kp.deploymentName" (toString $entry.version) }}
     {{- if not (get $.Values.profiles $deployment) }}
       {{- fail (printf "admission.adoption.%s adopts %s, which has no build in profiles (no %s)" $type $entry.version $deployment) }}
@@ -121,14 +123,14 @@ The checks of the deployment values (#137, #541). Each fails the render with the
 {{/* KP_ADOPTION: each entry with the queues of its version's profiles entry. */}}
 {{- define "kp.adoption" -}}
 {{- $out := dict -}}
-{{- range $type, $entry := .Values.admission.adoption }}
+{{- range $type, $entry := .Values.admission.adoption }}{{ if $entry }}
   {{- $item := pick $entry "declaration" "version" "refresh" "withdrawn" "kept" }}
   {{- if ne (toString $entry.version) "none" }}
     {{- $profile := get $.Values.profiles (include "kp.deploymentName" (toString $entry.version)) }}
     {{- $_ := set $item "queues" ($profile.queues | default (list "orchestration" "inference" "vlm" "summary" "d3")) }}
   {{- end }}
   {{- $_ := set $out $type $item }}
-{{- end }}
+{{- end }}{{ end }}
 {{- toJson $out }}
 {{- end }}
 
