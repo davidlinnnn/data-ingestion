@@ -113,7 +113,11 @@ admission:
     # apply-schema: schema.sql on an empty database (owner role, database.ownerUrl).
     schema: true
     # A migration file of kp_admission/migrations to apply as well, by name; empty applies none.
+    # Clear it once applied: each new image would run it again, taking its table lock again.
     migration: ""
+    # The kp-admission tag the migration Job runs; empty: image.admission.tag. A migration that
+    # goes before an image ships only in that image: set this to it, then raise the tag next sync.
+    migrationTag: ""
     # PGOPTIONS of the schema Job: a migration's lock_timeout (its file says why).
     pgOptions: "-c lock_timeout=500ms"
     # prepare-bucket: create the bucket and its worker-probes/ lifecycle rule.

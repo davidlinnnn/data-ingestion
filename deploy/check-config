@@ -1,7 +1,8 @@
 #!/bin/sh
 # Check the five JSON settings the api reads, as the chart renders them, with the admission image
 # about to be deployed (#541; guide 6.9). Exit 0: all valid. Exit 2: the api's own line on stderr
-# for each one that is not. Needs helm, docker and python3; the company's CI decides where it runs.
+# for each one that is not. Needs helm, docker and python3; the CD pipeline runs it before Argo CD
+# syncs.
 #
 #   deploy/check-config <admission image> -f <values file> [-f <values file> ...]
 #

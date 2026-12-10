@@ -229,3 +229,22 @@ def test_the_sit_dependencies_keep_data_on_volumes_read_secrets_and_run_as_non_r
         assert container["resources"]["requests"] and container["resources"]["limits"], name
         assert not [e for e in container["env"] if "PASSWORD" in e["name"] or "KEY" in e["name"]
                     if "value" in e], name  # fmt: skip
+
+
+def test_a_migration_can_run_on_the_next_image_before_the_deployments_move():
+    """A before-image migration ships only in the new image (guide 6, Admission DB)."""
+    objects = render(
+        "--set",
+        "admission.jobs.migration=0008-handoff-kept-offer.sql",
+        "--set",
+        "admission.jobs.migrationTag=20261212000000",
+    )
+    images = {
+        name: container["image"]
+        for name, spec in pods(objects)
+        for container in spec["containers"]
+        if container["image"].startswith("<registry>/kp-admission:")
+    }
+    (migration,) = [name for name in images if name.startswith("kp-migration-")]
+    assert images.pop(migration).endswith(":20261212000000")
+    assert {image.rsplit(":", 1)[1] for image in images.values()} == {"20261211000000"}

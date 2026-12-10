@@ -18,8 +18,9 @@ temporal:
   namespace: <namespace>
 
 database:
+  # One role, the database's owner, for both: schema.sql grants nothing to another (guide 6.9).
   url: {name: kp-admission-db, key: url}
-  ownerUrl: {name: kp-admission-db-owner, key: url}
+  ownerUrl: {name: kp-admission-db, key: url}
 
 storage:
   endpoint: https://<object-store>:9000

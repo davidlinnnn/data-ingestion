@@ -11,7 +11,7 @@ retried by its backoff.
   {{- $jobs = append $jobs (dict "name" "schema" "args" (list "apply-schema") "owner" true) }}
 {{- end }}
 {{- with .Values.admission.jobs.migration }}
-  {{- $jobs = append $jobs (dict "name" "migration" "args" (list "apply-schema" "--migration" .) "owner" true) }}
+  {{- $jobs = append $jobs (dict "name" "migration" "args" (list "apply-schema" "--migration" .) "owner" true "tag" $.Values.admission.jobs.migrationTag) }}
 {{- end }}
 {{- if .Values.admission.jobs.bucket }}
   {{- $jobs = append $jobs (dict "name" "bucket" "args" (list "prepare-bucket") "storage" "prepareBucket" "nodb" true) }}
@@ -34,7 +34,7 @@ retried by its backoff.
       {{- include "kp.podSecurity" $root | nindent 6 }}
       containers:
         - name: {{ .name }}
-          image: {{ include "kp.admissionImage" $root }}
+          image: {{ if .tag }}{{ $root.Values.image.admission.repository }}:{{ .tag }}{{ else }}{{ include "kp.admissionImage" $root }}{{ end }}
           imagePullPolicy: {{ $root.Values.image.pullPolicy }}
           command: [kp-admission{{ range .args }}, {{ . | quote }}{{ end }}]
           envFrom:

@@ -165,6 +165,16 @@ def test_prepare_bucket_keeps_the_rules_it_does_not_own(s3_env, capsys):
     assert sorted(rules, key=lambda r: r["ID"]) == [other, LIFECYCLE_RULE]
 
 
+@pytest.mark.s3
+def test_prepare_bucket_refuses_a_bucket_that_keeps_versions(s3_env, capsys):
+    """A delete there only adds a marker: content a Source deleted would stay (guide 6.10)."""
+    client, bucket = s3_env
+    client.create_bucket(Bucket=bucket)
+    client.put_bucket_versioning(Bucket=bucket, VersioningConfiguration={"Status": "Enabled"})
+    assert main(["prepare-bucket"]) == 1
+    assert "versioning is Enabled" in capsys.readouterr().err
+
+
 def test_prepare_bucket_without_storage_settings_exits_2(monkeypatch, capsys):
     for name in ("KP_S3_ENDPOINT", "KP_S3_BUCKET", "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY"):
         monkeypatch.delenv(name, raising=False)
