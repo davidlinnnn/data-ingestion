@@ -2400,3 +2400,42 @@ async def test_every_request_a_summary_sends_starts_with_the_rule():
     assert {"map", "verify", "repair", "reduce", "guide", "opening"} <= {step(r) for r in sent}
     assert any("what it covers, and its key rules" in prompt(r) for r in sent)  # a condense
     assert all(prompt(r).startswith(document_summary.DATA_RULE + "\n\n") for r in sent)
+
+
+# --- sizes counted as the prompt shows the text (#546) ----------------------------------------
+
+
+async def test_a_check_whose_escaped_text_is_over_four_chunks_uses_its_statements():
+    # four sections of 7,896: 31,584 as stored, within FULL_TEXT_CHUNKS; with 1,974 "&" each
+    # escaped (4 more each) 63,168, which no verify of the four texts can carry
+    text = ("a & b & " * 987)[:7896]
+    inputs = assembly([(f"{n} Part", [text]) for n in range(1, 5)])
+    sent: list[dict] = []
+
+    _, output, record = await run_method(inputs, asking(sent, citing_every_statement))
+
+    assert output.outcome == "success"
+    assert all(0 < document_summary.size(prompt(r)) <= document_summary.REQUEST_SIZE for r in sent)
+    first = record["overview"]["fates"][0]
+    assert len(first["evidence"]) == 4  # it rests on all four sections, checked on statements
+
+
+def headed(heading: str) -> dict:
+    """A sections document of five sections of 8 sentences, each under heading."""
+    sections = [{"section_id": f"#/texts/{i}", "heading": heading, "text": "x" * 12000,
+                 "target": 8} for i in range(5)]  # fmt: skip
+    return {
+        "title": "Manual",
+        "sections": sections,
+        "skipped": [],
+        "chunks": [[i] for i in range(5)],
+    }
+
+
+def test_the_overview_plan_counts_a_heading_at_the_size_it_is_listed():
+    ds = document_summary
+
+    planned = ds.planned(headed("&" * 200))  # listed as 1,000: "&amp;" each
+
+    assert planned == ds.planned(headed("a" * 1000)) != ds.planned(headed("a" * 200))
+    assert ds._overview_reduction(headed("&" * 200))[1] == 1  # 40 lines of 1,412 condense once

@@ -367,7 +367,7 @@ def _overview_reduction(document: dict[str, Any]) -> tuple[int, int]:
     statements = sum(s["target"] for s in sections)
     target = min(statements, overview_target(sum(size(s["text"]) for s in sections)))
     headings = (s["heading"] for s in sections for _ in range(s["target"]))
-    prefixes = [f"[{n}] ({heading}) " for n, heading in enumerate(headings, 1)]
+    prefixes = [_prefix(n, heading) for n, heading in enumerate(headings, 1)]
     return _reduction(prefixes, target, reduce_request(document, [], target, LARGEST_GUIDE))
 
 
@@ -670,11 +670,17 @@ def repair_request(
     return _request(prompt, REPAIR)
 
 
+def _prefix(n: int, heading: str) -> str:
+    """Statement n's line up to its text, as _listing() shows it and _overview_reduction()
+    plans it."""
+    return f"[{n}] ({_data(heading)}) "
+
+
 def _listing(document: dict[str, Any], statements: list[tuple[int, str]]) -> str:
     """The title and the numbered statements, each under its section's heading."""
     sections = document["sections"]
     listing = "\n".join(
-        f"[{n}] ({_data(sections[i]['heading'])}) {_data(text)}"
+        _prefix(n, sections[i]["heading"]) + _data(text)
         for n, (i, text) in enumerate(statements, 1)
     )
     return (
@@ -1079,11 +1085,11 @@ async def reduced_sentences(
 
 
 def _fits(texts: list[str]) -> bool:
-    """Whether texts are checked whole: together at most FULL_TEXT_CHUNKS chunks. Past that a
-    sentence is checked against the statements it cites, so a document of any size may take
-    that path. 4 chunks, not the 6 the bound allows for text alone, leave room for the headings
-    and tags of many cited sections."""
-    return sum(map(size, texts)) <= FULL_TEXT_CHUNKS * CHUNK_SIZE
+    """Whether texts are checked whole: together at most FULL_TEXT_CHUNKS chunks, counted as
+    a prompt shows them (#546). Past that a sentence is checked against the statements it cites,
+    so a document of any size may take that path. 4 chunks, not the 6 the bound allows for text
+    alone, leave room for the headings and tags of many cited sections."""
+    return sum(size(_data(t)) for t in texts) <= FULL_TEXT_CHUNKS * CHUNK_SIZE
 
 
 async def section_fates(
