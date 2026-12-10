@@ -1,0 +1,106 @@
+# Where each tracked file goes when scripts/split makes the two release units' trees (#208, #540).
+# A path takes the owner of its longest matching key: a key ending in "/" matches a directory, any
+# other key one file. A tracked file that no key matches fails the split.
+#   kp-admission, kp-canonicalization: that unit's tree; both: each tree;
+#   deploy: the company's deployment repo (#541), in neither tree; here: this repo only.
+# Files under release-units/<unit>/ land at that unit's tree root (its Dockerfile).
+# Documents stay here (#208, ruling of 2026-12-10); a unit takes a copy, at the same path, of the
+# ones its tests read and of the ones the company's people read.
+
+[units.kp-admission]
+description = "Knowledge Platform admission: the platform API, its jobs, the reference projection and kp-sdk"
+packages = ["kp_admission", "kp_sdk", "kp_reference_projection"]
+scripts = ["kp-admission", "kp-reference-projection", "kp-reference-projection-query"]
+groups_into_dependencies = []
+
+[units.kp-canonicalization]
+description = "Knowledge Platform canonicalization: the processing workers of the Processing Profiles"
+packages = ["kp_canonicalization"]
+scripts = ["kp-canonicalization"]
+# a dependency group is not wheel metadata (#207)
+groups_into_dependencies = ["canonicalization"]
+
+[paths]
+# this repo's own: the sources of the generated pyproject.toml and uv.lock, its CI, its documents
+".github/" = "here"
+".gitignore" = "both"
+".lycheeignore" = "here"
+".test_durations" = "both"
+"AGENTS.md" = "here"
+"ARCHITECTURE-BASELINE.md" = "here"
+"CODING_STANDARDS.md" = "here"
+"CONTEXT.md" = "here"
+"HLD.md" = "here"
+"README.md" = "here"
+"pyproject.toml" = "here"
+"uv.lock" = "here"
+"release-units/" = "here"
+"release-units/kp-admission/" = "kp-admission"
+"release-units/kp-canonicalization/" = "kp-canonicalization"
+
+"docs/" = "here"
+# read by kp-admission's tests
+"docs/design/knowledge-platform-admission-spec.md" = "kp-admission"
+"docs/design/knowledge-platform-projection-owner-guide.md" = "kp-admission"
+"docs/validation/335/responses.json" = "kp-admission"
+# read by the company's people (docs/api/ by the tests too)
+"docs/api/" = "kp-admission"
+"docs/design/knowledge-platform-file-upload.md" = "kp-admission"
+"docs/design/knowledge-platform-authorization-guide.md" = "kp-admission"
+"docs/validation/510/README.md" = "kp-admission"
+# read by kp-canonicalization's tests
+"docs/design/knowledge-platform-canonical-content-spec.md" = "kp-canonicalization"
+"docs/validation/351/corpus/" = "kp-canonicalization"
+
+"examples/" = "kp-admission"
+"sdk/" = "kp-admission"
+"src/kp_admission/" = "kp-admission"
+"src/kp_reference_projection/" = "kp-admission"
+"src/kp_sdk/" = "kp-admission"
+"src/kp_canonicalization/" = "kp-canonicalization"
+"tools/__init__.py" = "both"
+"tools/e2e/" = "kp-admission"
+# starts both units: neither tree runs it
+"tools/e2e/up.py" = "here"
+"tools/fake_admission/" = "kp-canonicalization"
+
+"scripts/check" = "both"
+"scripts/test-shard" = "both"
+"scripts/check-sdk-wheel" = "kp-admission"
+"scripts/openapi-v1" = "kp-admission"
+"scripts/fetch-models" = "kp-canonicalization"
+"scripts/heavy-lock" = "kp-canonicalization"
+"scripts/seed-corpus" = "kp-canonicalization"
+# this repo's documents, publishing and Processing Profile releases
+"scripts/check-docs" = "here"
+"scripts/check-method-versions" = "here"
+"scripts/check-publish" = "here"
+"scripts/check-publish-hook" = "here"
+"scripts/default-base" = "here"
+"scripts/git-hooks/" = "here"
+"scripts/post-handoff" = "here"
+"scripts/render-mermaid" = "here"
+"scripts/split" = "here"
+
+"tests/" = "kp-canonicalization"
+"tests/__init__.py" = "both"
+"tests/conftest.py" = "both"
+"tests/s3/" = "both"
+"tests/admission/" = "kp-admission"
+"tests/handoff_sides.py" = "kp-admission"
+"tests/sdk_wheel_smoke.py" = "kp-admission"
+"tests/test_e2e_verdict.py" = "kp-admission"
+"tests/test_handoff.py" = "kp-admission"
+"tests/test_handoff_client.py" = "kp-admission"
+"tests/test_handoff_examples.py" = "kp-admission"
+"tests/test_projection_sdk.py" = "kp-admission"
+"tests/test_sdk_wheel.py" = "kp-admission"
+# the tests of what stays here
+"tests/test_boundary.py" = "here"
+"tests/test_check_method_versions.py" = "here"
+"tests/test_check_publish.py" = "here"
+"tests/test_check_publish_hook.py" = "here"
+"tests/test_default_base.py" = "here"
+"tests/test_post_handoff.py" = "here"
+"tests/test_release_profile_workflow.py" = "here"
+"tests/test_split.py" = "here"

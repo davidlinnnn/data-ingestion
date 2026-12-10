@@ -1,0 +1,205 @@
+#!/usr/bin/env -S uv run --script
+# /// script
+# requires-python = ">=3.12"
+# dependencies = []
+# ///
+"""Make the two release units' trees from one commit of this repo (#208, #540).
+
+    scripts/split [--no-lock] COMMIT OUT
+
+OUT/kp-admission and OUT/kp-canonicalization each hold what the company's repo of that release
+unit holds: the files that release-units/ownership.toml, as of COMMIT, gives the unit or both;
+the unit's pyproject.toml, made from this repo's; its uv.lock, which `uv lock` makes from this
+repo's lock, so it keeps its versions; and SOURCE.md, naming COMMIT. OUT must not exist.
+
+Exits 1 and leaves no OUT when a tracked file has no owner, naming each, or when a tree's lock
+holds a package of this repo's lock at another version. --no-lock skips `uv lock` (the tests).
+"""
+
+import copy
+import json
+import re
+import shutil
+import subprocess
+import sys
+import tarfile
+import tomllib
+from pathlib import Path
+
+MANIFEST = "release-units/ownership.toml"
+
+
+def git(*args: str) -> str:
+    return subprocess.run(["git", *args], check=True, capture_output=True, text=True).stdout
+
+
+def owner(path: str, rules: dict[str, str]) -> str | None:
+    """The owner of the longest key that matches path: a key ending in / matches a directory."""
+    keys = [k for k in rules if (path.startswith(k) if k.endswith("/") else path == k)]
+    return rules[max(keys, key=len)] if keys else None
+
+
+def destination(path: str, unit: str) -> str:
+    own = f"release-units/{unit}/"
+    return path.removeprefix(own)
+
+
+def name_of(requirement: str) -> str:
+    match = re.match(r"[A-Za-z0-9._-]+", requirement)
+    assert match, requirement
+    return re.sub(r"[-_.]+", "-", match.group()).lower()
+
+
+def pyproject(root: dict, unit: str, spec: dict, top: set[str]) -> dict:
+    """This repo's pyproject.toml, cut to the unit: its name, packages and commands; the groups
+    it ships folded into its dependencies; package sources and indexes only for what it uses."""
+    made = copy.deepcopy(root)
+    project, groups, tool = made["project"], made["dependency-groups"], made["tool"]
+    for group in spec["groups_into_dependencies"]:
+        project["dependencies"] += groups.pop(group)
+    project["name"], project["description"] = unit, spec["description"]
+    project["scripts"] = {k: v for k, v in project["scripts"].items() if k in spec["scripts"]}
+    tool["hatch"]["build"]["targets"]["wheel"]["packages"] = [f"src/{p}" for p in spec["packages"]]
+    uv = tool["uv"]
+    uv["default-groups"] = [g for g in uv["default-groups"] if g in groups]
+    used = {name_of(r) for r in project["dependencies"] + sum(groups.values(), [])}
+    uv["sources"] = {k: v for k, v in uv.get("sources", {}).items() if name_of(k) in used}
+    indexes = {s["index"] for s in uv["sources"].values() if "index" in s}
+    uv["index"] = [i for i in uv.get("index", []) if i["name"] in indexes]
+    for key in ("sources", "index"):
+        if not uv[key]:
+            del uv[key]
+    tool["pyright"]["include"] = [d for d in tool["pyright"]["include"] if d in top]
+    return made
+
+
+def toml(data: dict, prefix: tuple[str, ...] = ()) -> list[str]:
+    """TOML lines for the shapes a pyproject.toml has: tables, arrays of flat tables, scalars."""
+
+    def key(k: str) -> str:
+        return k if re.fullmatch(r"[A-Za-z0-9_-]+", k) else json.dumps(k)
+
+    def value(v) -> str:
+        if isinstance(v, bool):
+            return "true" if v else "false"
+        if isinstance(v, int | float):
+            return repr(v)
+        if isinstance(v, str):
+            return json.dumps(v, ensure_ascii=False)
+        if isinstance(v, list):
+            return "[" + ", ".join(value(x) for x in v) + "]"
+        raise TypeError(type(v))
+
+    def tables(v) -> bool:
+        return isinstance(v, list) and bool(v) and all(isinstance(x, dict) for x in v)
+
+    plain = {k: v for k, v in data.items() if not isinstance(v, dict) and not tables(v)}
+    lines = [f"[{'.'.join(map(key, prefix))}]"] if prefix and (plain or not data) else []
+    lines += [f"{key(k)} = {value(v)}" for k, v in plain.items()]
+    for k, v in data.items():
+        if isinstance(v, dict):
+            lines += ["", *toml(v, (*prefix, k))]
+        elif tables(v):
+            for item in v:
+                lines += ["", f"[[{'.'.join(map(key, (*prefix, k)))}]]"]
+                lines += [f"{key(ik)} = {value(iv)}" for ik, iv in item.items()]
+    return lines
+
+
+def versions(lock: str) -> dict[str, set[str]]:
+    """Each registry package of a uv.lock and its versions; the projects themselves left out."""
+    found: dict[str, set[str]] = {}
+    for package in tomllib.loads(lock).get("package", []):
+        if not {"editable", "virtual"} & set(package.get("source", {})):
+            found.setdefault(package["name"], set()).add(package["version"])
+    return found
+
+
+def lock_differences(source: str, tree: str) -> list[str]:
+    here, there = versions(source), versions(tree)
+    return [
+        f"{name}: {', '.join(sorted(here[name]))} here, {', '.join(sorted(there[name]))} in the tree"
+        for name in sorted(here.keys() & there.keys())
+        if not there[name] <= here[name]
+    ]
+
+
+def main(argv: list[str]) -> int:
+    lock = "--no-lock" not in argv
+    args = [a for a in argv if a != "--no-lock"]
+    if len(args) != 2:
+        print(__doc__, file=sys.stderr)
+        return 2
+    commit, out = git("rev-parse", "--verify", f"{args[0]}^{{commit}}").strip(), Path(args[1])
+    if out.exists():
+        print(f"{out} exists: give a new directory", file=sys.stderr)
+        return 2
+    manifest = tomllib.loads(git("show", f"{commit}:{MANIFEST}"))
+    rules, units = manifest["paths"], manifest["units"]
+    strange = {o for o in rules.values() if o not in {*units, "both", "deploy", "here"}}
+    if strange:
+        print(f"unknown owners in {MANIFEST}: {', '.join(sorted(strange))}", file=sys.stderr)
+        return 1
+    tracked = git("ls-tree", "-r", "--name-only", "-z", commit).split("\0")[:-1]
+    unowned = [p for p in tracked if owner(p, rules) is None]
+    if unowned:
+        print(f"no owner in {MANIFEST} for:", *unowned, sep="\n  ", file=sys.stderr)
+        return 1
+
+    archive = subprocess.Popen(["git", "archive", "--format=tar", commit], stdout=subprocess.PIPE)
+    assert archive.stdout
+    with tarfile.open(fileobj=archive.stdout, mode="r|") as tar:
+        for member in tar:
+            if not (member.isfile() or member.issym()):
+                continue
+            ownership = owner(member.name, rules)
+            targets = list(units) if ownership == "both" else [u for u in units if u == ownership]
+            data = None if member.issym() else tar.extractfile(member).read()  # type: ignore[union-attr]
+            for unit in targets:
+                path = out / unit / destination(member.name, unit)
+                path.parent.mkdir(parents=True, exist_ok=True)
+                if data is None:
+                    path.symlink_to(member.linkname)
+                else:
+                    path.write_bytes(data)
+                    path.chmod(member.mode & 0o777)
+    if archive.wait():
+        raise RuntimeError("git archive failed")
+
+    root = tomllib.loads(git("show", f"{commit}:pyproject.toml"))
+    source_lock = git("show", f"{commit}:uv.lock")
+    stamp = git("show", "-s", "--format=%H %cI", commit).split()
+    differences = []
+    for unit, spec in units.items():
+        tree = out / unit
+        made = pyproject(root, unit, spec, {p.name for p in tree.iterdir()})
+        text = "\n".join(toml(made)).lstrip("\n") + "\n"
+        assert tomllib.loads(text) == made, unit
+        header = "# Generated by scripts/split from this repo's source; see SOURCE.md.\n"
+        (tree / "pyproject.toml").write_text(header + text)
+        (tree / "SOURCE.md").write_text(
+            f"# {unit}: a generated tree\n\n"
+            f"Made by `scripts/split` from commit {stamp[0]} ({stamp[1]}) of the data-ingestion\n"
+            "repo, where development happens. Change that repo and split again; a change made\n"
+            "only here is lost at the next split. The company's own files in this repo (its CI\n"
+            "settings) are not part of the split and are kept.\n"
+        )
+        if lock:
+            (tree / "uv.lock").write_text(source_lock)
+            subprocess.run(["uv", "lock", "--quiet"], cwd=tree, check=True)
+            differences += [
+                f"{unit}: {d}"
+                for d in lock_differences(source_lock, (tree / "uv.lock").read_text())
+            ]
+    if differences:
+        shutil.rmtree(out)
+        print(
+            "versions differ from this repo's uv.lock:", *differences, sep="\n  ", file=sys.stderr
+        )
+        return 1
+    print(f"{commit}: {', '.join(str(out / u) for u in units)}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
