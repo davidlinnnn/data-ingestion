@@ -12,6 +12,7 @@ import hashlib
 import json
 import math
 import re
+import string
 import uuid
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
@@ -58,6 +59,8 @@ _METADATA_KEY = re.compile(r"[A-Za-z0-9_.\-]{1,64}")
 _SHA256 = re.compile(r"[0-9a-fA-F]{64}")
 _UNSTORABLE = re.compile("[\x00\ud800-\udfff]")  # text holds no NUL, UTF-8 no lone surrogate
 _RFC3339 = re.compile(r"\d{4}-\d{2}-\d{2}[Tt]\d{2}:\d{2}:\d{2}(\.\d+)?([Zz]|[+-]\d{2}:\d{2})")
+# ASCII only: str.lower() folds U+212A KELVIN SIGN to "k", which no media type token holds.
+_ASCII_LOWER = str.maketrans(string.ascii_uppercase, string.ascii_lowercase)
 
 _MESSAGES = {
     "TOO_MANY_FILES": f"The item has more than {MAX_FILES} files.",
@@ -837,6 +840,14 @@ def _main(item: dict[str, Any]) -> dict[str, Any]:
     return next(f for f in item["files"] if f["role"] == "main")
 
 
+def _matching(media_type: str) -> str:
+    """A declared media type's matching form (§6.1 rule 2): the part before the first `;`, without
+    surrounding spaces and tabs, its ASCII letters in lower case; as sent when that leaves
+    nothing."""
+    head = media_type.split(";", 1)[0].strip(" \t")
+    return head.translate(_ASCII_LOWER) if head else media_type
+
+
 def _content(files: list[dict]) -> set[tuple[str, str]]:
     return {(f["path"], f["sha256"]) for f in files}
 
@@ -1040,6 +1051,8 @@ async def _declare_once(
             stored: dict[str, Any] = item.model_dump(exclude=set(faults[index])) | {"index": index}
             for f in stored.get("files", []):
                 f["sha256"] = f["sha256"].lower()
+                if f["role"] == "main":  # an attachment's type is matched at upload alone (#547)
+                    f["media_type"] = _matching(f["media_type"])
             response: dict[str, Any] = {
                 "index": index,
                 "document_id": stored.get("document_id", ""),
