@@ -113,7 +113,7 @@ admission:
     # apply-schema: schema.sql on an empty database (owner role, database.ownerUrl).
     schema: true
     # A migration file of kp_admission/migrations to apply as well, by name; empty applies none.
-    # Clear it once applied: each new image would run it again, taking its table lock again.
+    # Clear it once applied: unless migrationTag pins the image, each new image runs it again.
     migration: ""
     # The kp-admission tag the migration Job runs; empty: image.admission.tag. A migration that
     # goes before an image ships only in that image: set this to it, then raise the tag next sync.

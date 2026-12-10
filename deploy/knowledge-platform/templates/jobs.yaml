@@ -34,7 +34,7 @@ retried by its backoff.
       {{- include "kp.podSecurity" $root | nindent 6 }}
       containers:
         - name: {{ .name }}
-          image: {{ if .tag }}{{ $root.Values.image.admission.repository }}:{{ .tag }}{{ else }}{{ include "kp.admissionImage" $root }}{{ end }}
+          image: {{ include "kp.admissionImage" $root | replace (printf ":%s" $root.Values.image.admission.tag) (printf ":%s" (.tag | default $root.Values.image.admission.tag | toString)) }}
           imagePullPolicy: {{ $root.Values.image.pullPolicy }}
           command: [kp-admission{{ range .args }}, {{ . | quote }}{{ end }}]
           envFrom:
