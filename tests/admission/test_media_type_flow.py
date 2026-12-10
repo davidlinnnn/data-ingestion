@@ -23,7 +23,7 @@ from kp_admission.dispatcher import dispatch_due, task_queue, temporal_start
 from kp_admission.storage import FakeObjectStore
 from kp_canonicalization.profile import load_profile
 from kp_canonicalization.stages import Ports, PrepareInput, Runtime, markdown, prepare
-from tests.admission.test_uploads import CREDENTIALS, put
+from tests.admission.test_uploads import CREDENTIALS, PNG, put
 from tests.dev_settings import dev_settings
 from tests.test_markdown_workflow import CORPUS, MARKDOWN_PROFILE, workers
 
@@ -202,17 +202,16 @@ async def test_a_withdrawn_version_ends_at_dispatch_whatever_the_main_types_spel
     assert row == ("failed", "VERSION_WITHDRAWN")
 
 
-PNG_BYTES = b"\x89PNG\r\n\x1a\n" + bytes(100)
-
-
-async def upload_attachment(client: httpx.AsyncClient, image_type: str) -> httpx.Response:
-    """Declares a PDF with the attachment a.png of PNG bytes declared `image_type`, and uploads
-    the attachment."""
+async def upload_attachment(
+    client: httpx.AsyncClient, image_type: str, data: bytes = PNG
+) -> httpx.Response:
+    """Declares a PDF with the attachment a.png of `data` (PNG bytes) declared `image_type`, and
+    uploads the attachment."""
     item = an_item("doc", ("doc.pdf", "main", CHECK_PDF, PDF),
-                   ("a.png", "attachment", PNG_BYTES, image_type))  # fmt: skip
+                   ("a.png", "attachment", data, image_type))  # fmt: skip
     batch = (await client.post("/v1/batches", json={"items": [item]})).json()
     [url] = [u["url"] for u in batch["items"][0]["uploads"] if u["path"] == "a.png"]
-    return await put(client, url, PNG_BYTES)
+    return await put(client, url, data)
 
 
 async def test_an_attachments_type_with_a_parameter_passes_detection(hr):
@@ -222,6 +221,15 @@ async def test_an_attachments_type_with_a_parameter_passes_detection(hr):
 @pytest.mark.parametrize("image_type", ["image/jpeg; x=1", "IMAGE/JPEG"])
 async def test_an_attachments_type_unlike_its_bytes_in_any_spelling_fails_detection(hr, image_type):
     sent = await upload_attachment(hr, image_type)
+
+    assert sent.status_code == 422
+    assert sent.json()["error"]["details"][0]["reason"] == "MEDIA_TYPE_MISMATCH"
+
+
+async def test_an_attachment_declared_a_detected_type_with_a_parameter_needs_its_bytes(hr):
+    """§5.2: `image/png; x=1` names image/png, a type the platform detects, so bytes without its
+    signature are refused, not left to stand as an undetected type's would."""
+    sent = await upload_attachment(hr, "image/png; x=1", b"plain text, no signature\n")
 
     assert sent.status_code == 422
     assert sent.json()["error"]["details"][0]["reason"] == "MEDIA_TYPE_MISMATCH"
@@ -247,10 +255,10 @@ async def test_the_same_files_with_an_attachments_type_spelled_otherwise_are_the
     """§6.3: the resend is answered as the one in the first spelling, and the latest Source
     Revision keeps its record, in matching form."""
     main = ("doc.md", "main", b"# T\n\n![](a.png)\n", MARKDOWN)
-    item = await admit(hr, "doc", main, ("a.png", "attachment", PNG_BYTES, "IMAGE/PNG"))
+    item = await admit(hr, "doc", main, ("a.png", "attachment", PNG, "IMAGE/PNG"))
     answers = []
     for spelling in ("IMAGE/PNG", "image/png; x=1"):
-        again = an_item("doc", main, ("a.png", "attachment", PNG_BYTES, spelling))
+        again = an_item("doc", main, ("a.png", "attachment", PNG, spelling))
         resent = await hr.post("/v1/batches", json={"items": [again]})
         assert resent.status_code == 201, resent.text
         answers.append(resent.json()["items"])
@@ -262,7 +270,7 @@ async def test_the_same_files_with_an_attachments_type_spelled_otherwise_are_the
 
 async def test_a_carried_over_attachment_declared_otherwise_is_recorded_in_matching_form(hr, conn):
     """A carried-over file is not uploaded, so no detection reads its type."""
-    png = ("a.png", "attachment", PNG_BYTES)
+    png = ("a.png", "attachment", PNG)
     first = await admit(hr, "doc", ("doc.md", "main", b"# T1\n", MARKDOWN), (*png, "image/png"))
     await admit(
         hr, "doc", ("doc.md", "main", b"# T2\n", MARKDOWN), (*png, "image/png; x=1"), version="2"
