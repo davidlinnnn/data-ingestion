@@ -195,3 +195,19 @@ def test_check_config_passes_the_example_and_names_a_bad_setting(docker_stub):
     )
     assert bad.returncode == 2
     assert bad.stderr.startswith("KP_SOURCES is not valid at km.ordering")
+
+
+def test_the_sit_dependencies_keep_data_on_volumes_read_secrets_and_run_as_non_root():
+    """deploy/sit-dependencies.yaml, the SIT demonstration's PostgreSQL and object store (#541)."""
+    text = (REPO / "deploy/sit-dependencies.yaml").read_text()
+    objects = [o for o in yaml.safe_load_all(text) if o]
+    kinds = {"ConfigMap", "PersistentVolumeClaim", "Deployment", "Service"}
+    assert {o["kind"] for o in objects} == kinds
+    assert not [o for o in objects if "namespace" in o["metadata"]]  # applied in the platform's
+    for name, spec in pods(objects):
+        assert spec["securityContext"]["runAsNonRoot"] is True, name
+        assert any("persistentVolumeClaim" in v for v in spec["volumes"]), name
+        (container,) = spec["containers"]
+        assert container["resources"]["requests"] and container["resources"]["limits"], name
+        assert not [e for e in container["env"] if "PASSWORD" in e["name"] or "KEY" in e["name"]
+                    if "value" in e], name  # fmt: skip

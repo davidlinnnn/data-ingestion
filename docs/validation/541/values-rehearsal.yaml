@@ -20,7 +20,7 @@ database:
   ownerUrl: {name: kp-admission-db, key: url}
 
 storage:
-  endpoint: http://s3.kp-deps:9000
+  endpoint: http://kp-sit-s3:9000
   bucket: kp-custody
   credentialsSecret: kp-storage
 

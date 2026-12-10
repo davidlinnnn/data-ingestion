@@ -2,7 +2,7 @@
 
 帶進公司之前，在一個空的 kind 叢集上只照[指南第 6.9 節](../../design/knowledge-platform-file-upload.md)的步驟，用 Helm chart [`deploy/knowledge-platform`](../../../deploy/knowledge-platform) 部署整個平台，再用 #510 的驅動程式從叢集外跑情境 1 到 8 與對照組，PDF 與 Markdown 都跑。
 
-PostgreSQL、物件儲存、Temporal、Vault（Secret）、ingress 與模型端點在公司由別人提供，這裡的替身只在演練時存在；它們和公司環境的差別列在最後。
+Temporal、Vault（Secret）、ingress 與模型端點在公司由別人提供，這裡的替身只在演練時存在。PostgreSQL 與物件儲存用 [`deploy/sit-dependencies.yaml`](../../../deploy/sit-dependencies.yaml)：2026-12-15 SIT 展示用的那一份（沒有備份；pilot release 的做法是 #542），所以預演驗過的就是 SIT 會用的。和公司環境的差別列在最後。
 
 ## 結果
 
@@ -22,6 +22,8 @@ PostgreSQL、物件儲存、Temporal、Vault（Secret）、ingress 與模型端�
 | 情境 1 到 8 與對照組 | 16 項全部通過（`ALL PASS`，驅動程式以 0 結束），PDF 與 Markdown 都有 |
 | `check-config` | 用要上線的 image 驗演練值，以 0 結束；`ordering` 不合法時以 2 結束，並說明位置 |
 
+預演那一次的 PostgreSQL 與物件儲存，是 `deps.yaml` 裡較早、沒有 PVC 的版本；SIT 用的檔另外在同一個叢集驗過：PVC 綁定成功、兩個容器都不是 root（uid 70 與 10001）、`projection` 資料庫有建立、`prepare-bucket` 跑通，pod 重建後資料表與 bucket 都還在。
+
 **正式的一次：還沒跑。** 等 #540 合併進 `dev`、再合併到這個分支之後，用 #540 的 Dockerfile 從那個 commit 建兩個 image，從空的叢集照下面重跑一次，證據寫在 `evidence.json`（含 commit 與兩個 image 的 ID）。
 
 ## 演練中找到並修好的
@@ -39,8 +41,9 @@ PostgreSQL、物件儲存、Temporal、Vault（Secret）、ingress 與模型端�
 export KUBECONFIG=<scratchpad>/kp-541.kubeconfig    # 不碰 ~/.kube/config
 kind create cluster --name kp-541 --kubeconfig "$KUBECONFIG" --config docs/validation/541/kind.yaml
 kind load docker-image --name kp-541 <kp-admission image> <kp-canonicalization image>
-kubectl apply -f docs/validation/541/deps.yaml                 # PostgreSQL, the object store, Temporal
+kubectl apply -f docs/validation/541/deps.yaml                 # Temporal
 sh docs/validation/541/secrets.sh                              # what Vault syncs at the company
+kubectl apply -n kp -f deploy/sit-dependencies.yaml            # PostgreSQL and the object store, as the SIT applies them
 kubectl apply -n kp -f docs/validation/541/ingress-standin.yaml
 .venv/bin/python docs/validation/541/models.py &               # the model stand-in, port 18603
 deploy/check-config <kp-admission image> -f docs/validation/541/values-rehearsal.yaml
@@ -75,8 +78,8 @@ sh docs/validation/541/state.sh > after.txt && diff before.txt after.txt
 | `helm template \| kubectl apply` | Argo CD 自動同步並 prune | #137 |
 | `kind load`，`pullPolicy: Never` | registry 與 `imagePullSecrets` | #137 |
 | ingress 替身：NodePort，純 http，每個路由都開 | infra team 的 ingress：https，只開 `/v1/`，上傳的 body 上限、緩衝與 timeout（第 6.2 節） | #137 |
-| 一個 PostgreSQL 17.10，一個擁有者角色連兩個 database | #542 的 instance，角色與連線數（第 6.9 節「資料庫」） | #78、#542 |
-| RustFS 1.0.4，一組憑證給所有角色 | 公司的物件儲存，每個角色的憑證與權限 | #137 |
+| `deploy/sit-dependencies.yaml` 的 PostgreSQL 17.10（PVC，沒有備份），一個擁有者角色連兩個 database。SIT 展示也用這個檔 | #542 的 instance，角色與連線數（第 6.9 節「資料庫」） | #78、#542 |
+| 同一個檔的 RustFS 1.0.4（PVC），一組憑證給所有角色。SIT 換成公司 registry 裡有的 image | 公司的物件儲存，每個角色的憑證與權限 | #137 |
 | Temporal dev server 1.9.1（CLI），namespace 由它建 | Temporal 的管理者建 namespace，確認 dynamic config | #137 |
 | 假模型（#510 的固定答案），在這台機器上 | 公司的 VLM、摘要與 d3 端點與 header | #83 |
 | 沒有 Istio | Istio 原生 sidecar | #137 |
