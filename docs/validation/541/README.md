@@ -6,6 +6,28 @@ Temporal、Vault（Secret）、ingress 與模型端點在公司由別人提供�
 
 ## 結果
 
+**正式的一次（2026-12-11，commit `927b6bb5`，沒有未提交的檔）：全部通過。** `927b6bb5` 是 `dev` 的 `0c6e1e05`（含 #540 的拆分與兩個 Dockerfile，PR #550）合併進這個分支。兩個 image 照 #540 的 `release-units/README.md`：`scripts/split --weights ~/models/docling 927b6bb5 <out>` 拆出的樹，各自在根目錄 `docker build --platform linux/arm64`（這台機器的 kind 是 arm64；公司的機器是 amd64，Dockerfile 一樣）。從空的 kind 叢集（Kubernetes 1.34.3）由 [`rehearse.sh`](rehearse.sh) 一步一步照第 6.9 節跑，PostgreSQL 與物件儲存用 SIT 的 [`deploy/sit-dependencies.yaml`](../../../deploy/sit-dependencies.yaml)。
+
+| 項目 | 結果 |
+|---|---|
+| 第 2 步 `check-config`（用要上線的 image） | exit 0 |
+| 第 4 步 每個 Deployment available | 17 秒 |
+| 第 3 步 一次性的 Job，第一次 | `{"schema": "applied"}`、`{"bucket": "created", "lifecycle": "set"}`、三個 search attribute `registered`；兩個 `set-profile` 第一次比 schema 先跑而失敗，由 backoff 重跑成功（[`jobs-first.txt`](evidence/jobs-first.txt)） |
+| 第 5、6 步 PDF 與 Markdown 的採用經 promoter 與確認點 `applied` | 同步後 70 秒內兩個都是 |
+| 第 7 步 每個 CronJob 至少成功一次 | 182 秒內，`expire` 用 `kubectl create job --from` |
+| 一次性的 Job 再跑一次 | 都以 0 結束：`present`、`registered: []`，`set-profile` 印出同一個 `profile_seq`；[`state.sh`](state.sh) 前後完全相同（[`jobs-again.txt`](evidence/jobs-again.txt)） |
+| quick start 從叢集外 | `api` 與查詢端點的 `/healthz` |
+| 情境 1 到 8 與對照組，PDF 與 Markdown | 16 項全部通過（[`evidence.json`](evidence/evidence.json)、[`driver.log`](evidence/driver.log)） |
+
+每一步的時間在 [`steps.log`](evidence/steps.log)。image 的識別：
+
+| image | 本機 Docker 的 ID | 叢集裡 pod 的 `imageID`（`kind load` 之後） | 大小 |
+|---|---|---|---|
+| `kp-admission:evidence-arm64` | `sha256:c258ca0d…e190c5` | `sha256:a7a02c6b…f37512` | 409,851,258 bytes |
+| `kp-canonicalization:evidence-arm64` | `sha256:2951d53a…28feea8` | `sha256:1d842ad4…c082260` | 3,654,987,480 bytes |
+
+兩個 ID 不同：`kind load` 把 image 匯出再匯入 node 的 containerd，pod 回報的是 node 上的那一份。大小是 arm64、解開後的大小（`docker image inspect` 的 `Size`，Docker 的 containerd image store）；node 上 `crictl images` 顯示的是壓縮後的 93.1 MB 與 1.04 GB。#540 報的 2.489 GB 用的是另一種量法，兩邊要比時先對齊架構與壓縮前後。
+
 **預演（2026-12-10，commit `768d5697` 加上四個未提交的檔案）：全部通過。** 不是正式證據：admission 的 image 是用 #540 的 Dockerfile 從這個分支建的暫時 image（`kp-admission:541-dev`），因為 #540 建的 image 還沒有這張票加的三個指令。processing 的 image 是 #540 建的 `kp-canonicalization:540-arm64`。
 
 | 驗收條件 | 結果 |
@@ -24,7 +46,6 @@ Temporal、Vault（Secret）、ingress 與模型端點在公司由別人提供�
 
 預演那一次的 PostgreSQL 與物件儲存，是 `deps.yaml` 裡較早、沒有 PVC 的版本；SIT 用的檔另外在同一個叢集驗過：PVC 綁定成功、兩個容器都不是 root（uid 70 與 10001）、`projection` 資料庫有建立、`prepare-bucket` 跑通，pod 重建後資料表與 bucket 都還在。
 
-**正式的一次：還沒跑。** 等 #540 合併進 `dev`、再合併到這個分支之後，用 #540 的 Dockerfile 從那個 commit 建兩個 image，從空的叢集照下面重跑一次，證據寫在 `evidence.json`（含 commit 與兩個 image 的 ID）。
 
 ## 演練中找到並修好的
 

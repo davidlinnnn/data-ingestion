@@ -1,0 +1,5 @@
+job.batch/kp-bucket-106cd37d {"bucket": "present", "lifecycle": "present"}
+job.batch/kp-schema-9094aec1 {"schema": "present"}
+job.batch/kp-search-attributes-5f357c69 {"registered": [], "present": ["DocumentUid", "SourceRevisionId", "TraceId"]}
+job.batch/kp-set-profile-56b41b74 {"profile_seq": "a0bbb0ba-7613-4662-a693-e8bef8f49033"}
+job.batch/kp-set-profile-cca65050 {"profile_seq": "1bbb4f65-d78c-4b9f-bd7c-0d1b586b97c5"}
