@@ -1090,6 +1090,16 @@ async def test_a_resource_run_continues_only_after_its_changes_finish(client):
     assert len(owner.started) == 40 and len(wiki.pages) == 80
 
 
+@pytest.fixture
+async def client():
+    """A Temporal dev server; tests using it are marked network. The examples' own, not the
+    workers' (tests/worker_fixtures.py), which kp-admission's tree does not carry (#540)."""
+    async with await WorkflowEnvironment.start_local(
+        dev_server_existing_path=shutil.which("temporal")
+    ) as env:
+        yield env.client
+
+
 SUGGEST = 50  # the dev server suggests continuing as new at this many events, not 4,096
 PENDING = 10  # the dev server's pending-activities limit, lowered from Temporal's 2,000
 
