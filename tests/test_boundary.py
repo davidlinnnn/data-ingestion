@@ -74,6 +74,7 @@ def test_both_packages_keep_the_same_contract_example():
 CROSSING = {
     "tests/admission/test_status.py": "kp-admission",  # posts with the workers' reporter
     "tests/admission/test_adoption_gate.py": "kp-admission",  # the workers' promoter sets builds
+    "tests/admission/test_media_type_flow.py": "kp-admission",  # the workers run its start input
     "tests/test_workflow.py": "kp-canonicalization",  # runs the gate's check.pdf
     # its own fixtures go with kp-canonicalization; the `pytest_plugins` line and the two modules
     # it names (tests/admission/database.py, tests/handoff_sides.py) go to kp-admission
