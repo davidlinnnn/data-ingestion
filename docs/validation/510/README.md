@@ -51,7 +51,7 @@ scripts/heavy-lock e2e -- .venv/bin/python -m tools.e2e.up --run --evidence OUT.
 （`examples/per_document.py`、`examples/per_resource.py`，原封不動掛在 Temporal worker 上）；
 reference projection 是部署的一部分。
 
-**在哪裡跑。** 在 `kp-admission` repo 的根目錄，`uv sync --frozen` 之後（`tools/` 與 `examples/` 不在 image 裡）。
+**在哪裡跑。** 在 `kp-admission` repo 的根目錄，建好開發環境之後（`uv sync --frozen`；`tools/` 與 `examples/` 不在 image 裡）。
 那台機器要連得到三個地方：
 
 - `api` 的**每一個路由**：兩個 owner 呼叫 `/handoff/` 與 `/read/`，指南第 6.9 節第 8 步要求 ingress 不開這些路由，
@@ -69,9 +69,10 @@ temporal server start-dev --headless --namespace e2e-owners &    # the owners' T
 ```
 
 `platform_url` 要和 `admission.publicUrl` 同一個 origin（scheme、主機、port）：平台把它寫進 `uploads[].url`，
-SDK 拒絕和自己的 base URL 不同 origin 的上傳網址。送到 `local_http` 的呼叫，`Host` header 仍是 `platform_url` 的主機。
+SDK 拒絕和自己的 base URL 不同 origin 的上傳網址。Source 的呼叫經 `local_http` 送出時，`Host` header 仍是 `platform_url` 的主機；
+兩個 owner 直接以 `local_http` 為 base URL，`Host` 是 `local_http` 的主機。所以 `api` 會收到兩種 `Host`。
 不給 `local_http` 時每個呼叫都送到 `platform_url`，兩個 owner 的 `/handoff/` 與 `/read/` 會被照第 8 步設定的 ingress 擋下。
-#541 的預演就是這樣跑的：`platform_url` 是 `publicUrl`，`local_http` 經一個指向 `api` pod、每個路由都開的 NodePort Service。
+本機叢集的預演（#541）就是這樣跑的：`platform_url` 是 `publicUrl`，`local_http` 經一個指向 `api` pod、每個路由都開的 NodePort Service。
 
 `CONFIG.json`：
 
@@ -97,9 +98,11 @@ SDK 拒絕和自己的 base URL 不同 origin 的上傳網址。送到 `local_ht
 
 ### 例子：登記與 `CONFIG.json`
 
-疊在部署 repo 的 values 上的一份檔（例如 `e2e-values.yaml`），和 #541 預演登記的相同。reference projection 用部署本來的
-（`referenceProjection.name`，這裡是 `retrieval`）。先產生六把 credential（32 bytes 以上的亂數），原文放進 Vault 並給驅動程式，
-每個 `<SHA256 名稱>` 換成 `printf '%s' "$名稱" | sha256sum` 的 64 個字元。`check-config` 不檢查 digest，
+例子寫在這一頁，和它的 credential 必須對上的 `CONFIG.json` 放在一起。下面這份疊在部署 repo 的 values 上（例如存成
+`e2e-values.yaml`），登記的內容和本機叢集的預演相同。reference projection 用部署本來的（`referenceProjection.name`，這裡是
+`retrieval`）。先產生六把 credential（32 bytes 以上的亂數，例如 `E2E_SOURCE=$(openssl rand -hex 32)`），每個
+`<SHA256 E2E_…>` 換成 `printf '%s' "$E2E_SOURCE" | sha256sum` 這樣算出的 64 個字元。values 只放 digest；原文只有驅動程式要
+（寫進 `CONFIG.json`），`E2E_ABSENT` 的原文沒有人用，只要它的 digest 登記著。`check-config` 不檢查 digest，
 留著預留位置時它照樣以 0 結束，用那把 credential 的呼叫都是 `401`。
 
 ```yaml
@@ -157,9 +160,26 @@ referenceProjection:
 **對照組會在部署的實例上留下一筆永遠沒人拿的工作**：那個沒有人跑的 projection 欠著對照組的文件，
 15 分鐘後平台的「有工作卻沒有 `take`」告警會響（規格 §7.4 Silence），刪除那份文件也會停在 `deleting`。
 跑完後把那個 projection 退役，或在有告警的環境不要列 `control`。本機的整套跑完就收掉，沒有這個問題。
-退役分兩次同步：先把 `knowledgeProfiles.e2e-control` 改成 `[]`（`set-profile` Job 跑完），再加
-`handoffDeclarations: {retire: {e2e-absent: 1}}`；Knowledge Profile 還列著它時 `declare` 拒絕（`PROFILE_NAMES_PROJECTION`）並以 1 結束。
-退役的 projection 不會再活過來，之後再跑對照組要登記一個新名稱的 projection；宣告過的數字一直留在值裡（規格 §7.4 Declarations）。
+退役分兩次同步，兩個值都在 `admission:` 底下（寫在最上層時 render 照樣成功，但 chart 不讀它，什麼都不會發生）。
+先清空對照組 Source 的 Knowledge Profile，等 `set-profile` Job 跑完：
+
+```yaml
+admission:
+  knowledgeProfiles:
+    e2e-control: []
+```
+
+再加退役的宣告：
+
+```yaml
+admission:
+  handoffDeclarations: {retire: {e2e-absent: 1}}
+```
+
+- Knowledge Profile 還列著它時 `declare` 拒絕（`PROFILE_NAMES_PROJECTION`），以 1 結束。
+- 對照組從沒跑過時，平台沒有那個 projection 的紀錄，退役被拒絕（`PROJECTION_UNKNOWN`），以 1 結束；這時它也不欠任何工作，
+  清空 Knowledge Profile 就夠了；加了退役的宣告，`declare` 每一次都拒絕它。
+- 退役的 projection 不會再活過來，之後再跑對照組要登記一個新名稱的 projection；宣告過的數字一直留在值裡（規格 §7.4 Declarations）。
 
 **最初 20 篇**（#83 範圍 1 的 1 小時目標，使用者 2026-12-09：本票不量）：加 `--files a.pdf b.pdf …`，
 這些檔案會在一個 batch 送出，量到每一份的 reference projection 那一列 `served` 為止，和 3600 秒並列。給 `.md` 檔只送主檔；給一個目錄（裡面一份 `.md` 與它引用的檔案）會把其他檔案當附件、照原路徑帶上。每 5 秒查一次。只跑這一批用 `--scenarios none`。

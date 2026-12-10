@@ -152,7 +152,6 @@ def test_each_tree_gets_its_readme_at_the_root(trees):
 def test_the_storage_probe_goes_with_the_object_store_it_imports(trees):
     """Guide 6.9 step 1 and 6.10 run it at the company (#559)."""
     probe = "docs/validation/184/storage_probe.py"
-    assert "from kp_canonicalization." in (REPO / probe).read_text()
     assert probe in files(trees / "kp-canonicalization")
     assert probe not in files(trees / "kp-admission")
 

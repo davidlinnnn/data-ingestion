@@ -2,7 +2,7 @@
 # A path takes the owner of its longest matching key: a key ending in "/" matches a directory, any
 # other key one file. A tracked file that no key matches fails the split.
 #   a tree's name: that tree; both: the two release units' trees; here: this repo only.
-# Files under release-units/<tree>/ land at that tree's root (a Dockerfile).
+# Files under release-units/<tree>/ land at that tree's root (its Dockerfile, README, ...).
 # Documents stay here (#208, ruling of 2026-12-10); a unit takes a copy, at the same path, of the
 # ones its tests read and of the ones the company's people read.
 
