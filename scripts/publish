@@ -1,0 +1,76 @@
+#!/usr/bin/env -S uv run --script
+# /// script
+# requires-python = ">=3.12"
+# dependencies = []
+# ///
+"""Publish the trees that scripts/split made onto their product repos' master (#540).
+
+    scripts/publish [--push] [--ci-file PATH] OUT URL_PREFIX [TREE ...]
+
+For each TREE (default: each directory of OUT), clones URL_PREFIX<TREE>.git into
+OUT/.publish/<TREE>, makes its content the tree's, keeping the company's CI file at PATH (default
+.gitlab-ci.yml) if the product repo has one, and commits that on master as one commit whose
+message names the source commit from the tree's SOURCE.md. It prints each commit's changes.
+With --push it then pushes master; without, nothing leaves this machine. Unchanged weight files
+add no object to a repo: git stores equal content once.
+"""
+
+import argparse
+import re
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+
+def git(work: Path, *args: str) -> str:
+    return subprocess.run(
+        ["git", "-C", str(work), *args], check=True, capture_output=True, text=True
+    ).stdout
+
+
+def main(argv: list[str]) -> int:
+    parser = argparse.ArgumentParser(prog="publish", description=__doc__.split("\n")[0])
+    parser.add_argument("--push", action="store_true")
+    parser.add_argument("--ci-file", default=".gitlab-ci.yml")
+    parser.add_argument("out", type=Path)
+    parser.add_argument("url_prefix")
+    parser.add_argument("trees", nargs="*")
+    args = parser.parse_args(argv)
+    out: Path = args.out
+    trees = args.trees or sorted(
+        p.name for p in out.iterdir() if p.is_dir() and not p.name.startswith(".")
+    )
+    for tree in trees:
+        if (out / tree / ".git").exists() or (out / tree / args.ci_file).exists():
+            print(f"{out / tree} holds .git or {args.ci_file}: split again", file=sys.stderr)
+            return 1
+    workspace = out / ".publish"
+    shutil.rmtree(workspace, ignore_errors=True)
+    workspace.mkdir()
+    for tree in trees:
+        source = re.search(r"commit `([0-9a-f]{40})`", (out / tree / "SOURCE.md").read_text())
+        if not source:
+            print(f"{out / tree}/SOURCE.md names no source commit", file=sys.stderr)
+            return 1
+        work = workspace / tree
+        git(workspace, "clone", "-q", f"{args.url_prefix}{tree}.git", tree)
+        if git(work, "ls-remote", "--heads", "origin", "master"):
+            git(work, "checkout", "-q", "-B", "master", "origin/master")
+        else:  # an empty product repo
+            git(work, "symbolic-ref", "HEAD", "refs/heads/master")
+        for rel in git(work, "ls-files", "-z").split("\0")[:-1]:
+            if rel != args.ci_file:
+                (work / rel).unlink()
+        shutil.copytree(out / tree, work, symlinks=True, dirs_exist_ok=True)
+        git(work, "add", "-A")
+        git(work, "commit", "-q", "--allow-empty", "-m", f"{tree} from data-ingestion {source[1]}")
+        print(git(work, "show", "--stat=120", "--format=== %s%n", "HEAD"))
+        if args.push:
+            git(work, "push", "-q", "origin", "master")
+    print("pushed" if args.push else f"prepared under {workspace}; nothing pushed (--push)")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
