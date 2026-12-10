@@ -63,21 +63,25 @@ def crossing() -> set[str]:
     }
 
 
-def test_both_packages_keep_the_same_contract_example():
-    copies = {
+def test_both_packages_keep_the_same_shared_files():
+    """The start example and the gate's check.pdf: each release unit pins its copy's hash."""
+    examples = {
         (REPO / "src" / package / "workflow_start.json").read_bytes() for package in COUNTERPART
     }
-    assert len(copies) == 1
+    checks = {
+        (REPO / path).read_bytes()
+        for path in ("src/kp_admission/check.pdf", "tests/fixtures/check.pdf")
+    }
+    assert (len(examples), len(checks)) == (1, 1)
 
 
-# The tests that use both packages, and the repo each goes to when #208 splits them.
+# The tests that use both packages, and the release unit each goes to (#208, #540).
 CROSSING = {
-    "tests/admission/test_status.py": "kp-admission",  # posts with the workers' reporter
-    "tests/admission/test_adoption_gate.py": "kp-admission",  # the workers' promoter sets builds
-    "tests/admission/test_media_type_flow.py": "kp-admission",  # the workers run its start input
-    "tests/test_workflow.py": "kp-canonicalization",  # runs the gate's check.pdf
-    # its own fixtures go with kp-canonicalization; the `pytest_plugins` line and the two modules
-    # it names (tests/admission/database.py, tests/handoff_sides.py) go to kp-admission
+    # admission's API and dispatcher, then the workers' prepare: an end-to-end test of both
+    # units, run only here (#547)
+    "tests/admission/test_media_type_flow.py": "here",
+    # pytest_plugins names the plugin modules of both units; each unit's tree has its own only,
+    # and the line keeps those present
     "tests/conftest.py": "both",
 }
 
