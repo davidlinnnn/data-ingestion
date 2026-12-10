@@ -109,7 +109,7 @@ async def test_a_markdown_main_declared_with_a_charset_runs_from_declaration_to_
     png = (SOP / "assets/check.png").read_bytes()
     item = await admit(
         hr, "sop",
-        ("m1-sop.md", "main", main, "text/markdown; charset=UTF-8"),
+        ("m1-sop.md", "main", main, "Text/Markdown; charset=UTF-8"),
         ("assets/check.png", "attachment", png, "image/png"),
     )  # fmt: skip
     started: list[dict] = []
