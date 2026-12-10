@@ -47,7 +47,7 @@ Source 是把文件交給平台的系統，例如 KM。它用平台核發的 cre
 
 - 上傳者是 Data Owner 的系統（`CONTEXT.md` 的 **Source**），用平台核發的 Source credential 呼叫 API；人只是觸發者，平台不以人的身分授權這個操作（設計筆記 2026-10-18 的 client 釐清）。
 - 一次提交是一個 **Batch**，最多 50 個 item；每個 item 是一份 Document 的一個版本，含一個 `main` 檔與零到多個附件，每個檔案宣告 `sha256`、`size`、`media_type`。
-- 主檔格式要有採用中的 Processing Profile 版本才收（admission 規格 §3、§6.1 第 2 條）；pilot 只有 PDF（`paper-pdf`）。
+- 主檔格式要有採用中的 Processing Profile 版本才收（admission 規格 §3、§6.1 第 2 條）；pilot 有 PDF（`paper-pdf`）與 Markdown（`markdown`）。
 
 ### 1.2 不變的邊界
 
@@ -653,6 +653,7 @@ pilot 用一個 database、一個 bucket，所有 Source 共用。Source 的實�
 | 2026-12-09 | #519：讀取端處理一版期間同一份文件又來了新版時，手上那一版照樣寫得進去（2026-12-09 的裁決，#485）：舊版先查得到、它的 request 先結清，文件是 `ready_stale`；新版的 request 繼續 `processing`，最多晚一輪；舊版那一輪逾期時新舊兩個 request 的列都帶 `PROGRESS_STALLED`（[Source API 文件](../api/source-api.md)第 6.3 節；規格 §5.5、§7.2、§7.4 Kept offers）。沒有新的狀態或欄位。實作是 #520（下一列） |
 | 2026-12-10 | #520：上一列的行為已實作，部署這一版之後生效：讀取端手上那一版照樣寫入並先查得到，新版接著交付；到了讀取端登記的等待時限、由平台結束舊版那一輪時，兩個 request 的列都不帶錯誤（規格 §7.4 Kept offers、§13） |
 | 2026-12-10 | #355：第 6.9 節第 7 步補上 `text/markdown` 的採用項目（帶 `queues`，`markdown@1` 沒有 d3），第 3 步寫明每個版本的 worker 是它的 profile 宣告的 queue：`paper-pdf@1` 五種、`markdown@1` 四種，每個版本要列在 `profiles`，promoter 的 image 要含它的 profile 檔。第 6 節「指令」一列與疑難排解表的 `UNSUPPORTED_FORMAT` 改成按格式。`markdown@1` 的 profile 檔隨這一列進 `dev`、還沒發布，部署已經可以採用它；發布是 #186 合併的那一次 |
+| 2026-12-10 | #355：pilot 收的主檔格式是 PDF 與 Markdown（使用者 2026-12-10）。第 1.1 節與第 7.4 節原本寫「pilot 只有 PDF」的兩句跟著改；規格 §6.1 第 2 條的括號同步 |
 
 ### 7.3 實作狀態（2026-12-10）
 
@@ -703,7 +704,7 @@ pilot 用一個 database、一個 bucket，所有 Source 共用。Source 的實�
 - **最先遇到的限制是「單一 request、不能續傳」**，不是 storage，也不是記憶體。依設計（#194 實作），平台寫入 storage 是分段的，每段 8 MiB，一個上傳佔的記憶體和檔案大小無關（第 6.1 節）；20 GB 是 2,385 段，低於 S3 的 10,000 段上限（[AWS](https://docs.aws.amazon.com/AmazonS3/latest/userguide/qfacts.html)）。
 - **部署會切斷長時間的上傳。** pod 的終止寬限預設 30 秒（[Kubernetes](https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/)），Istio sidecar 的 `terminationDrainDuration` 預設 5 秒（[Istio](https://istio.io/latest/docs/reference/config/istio.mesh.v1alpha1/)）。上傳時間超過寬限的，每次部署都會被切斷重來。慢的連線現在就會遇到：50 MB 在 10 Mbps 要 40 秒；client 重送整個 `PUT` 即可（第 4.2 節），寬限的數值由 #78 定。
 - **續傳可以新增。** 保留現在的 `PUT`，在宣告與 finalize 之間加分段上傳的端點，形狀和 OpenAI Uploads 的 create、add parts、complete 相同。`uploads[]` 的每一項已經有 `method` 與 `url`，整檔的 `sha256` 照舊；規格 §5.1 因此要求 client 照回應的 `url` 上傳。
-- **影片當主檔還需要一個 Processing Profile**（pilot 只有 PDF）；這也是新增。
+- **影片當主檔還需要一個 Processing Profile**（pilot 有 PDF 與 Markdown）；這也是新增。
 - **20 GB 級的檔案另有一條路**：平台去公司核准的 storage 讀檔（第 7.1 節的 pull 路徑），檔案不經過 API pod。
 - 做續傳時，清理的假設要跟著改：現在假設上傳在一小時內結束（第 6.3 節）。
 
