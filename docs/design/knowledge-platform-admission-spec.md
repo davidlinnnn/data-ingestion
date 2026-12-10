@@ -1442,7 +1442,7 @@ are not under `/v1/documents/`. An offer carries `document_uid` and no
    2026-12-08 (#460), with "non-empty" for `resources`, which the platform
    already checked and the text left out.
 2. Main-file format supported: its media type has an adopted Processing Profile
-   version (§3; pilot: PDF) → `UNSUPPORTED_FORMAT`.
+   version (§3; pilot: PDF and Markdown) → `UNSUPPORTED_FORMAT`.
 3. Under `ordering: source_version`, `source_version` present →
    `SOURCE_VERSION_REQUIRED`.
 4. Existing document (same `document_id`, not deleted) with a different
