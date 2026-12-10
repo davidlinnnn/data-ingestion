@@ -484,8 +484,9 @@ request's state.
 ### 5.5 A Markdown document
 
 A Markdown document goes through the same three calls. Its `main` file is the Markdown file,
-declared as `text/markdown`, and every image file the text shows is an attachment of the
-same item:
+and every image file the text shows is an attachment of the same item. Declare the `main`
+file's `media_type` exactly as `text/markdown`: lower case, with no parameter. With
+`; charset=UTF-8` added, or in another letter case, the item is `UNSUPPORTED_FORMAT`.
 
 <!-- request body -->
 ```json
@@ -508,52 +509,73 @@ Here `gc.md` shows the picture as `![The flow](img/flow.png)`.
 
 - **The `main` file** is UTF-8 text; a leading byte order mark is allowed. The platform reads
   CommonMark and tables. It does not interpret other syntax (task lists, strikethrough,
-  footnotes, math, admonitions): that text is kept as you wrote it. Front matter is left out
-  of the content.
+  footnotes, math, admonitions): that text is kept as you wrote it. Front matter (`---` to
+  `---`, starting on the file's first line) is left out of the content.
 - **An image written as a path** must name one attachment of the item. The path is read
   from the directory of the `main` file's `path`; a leading `/` starts at the top of the
   item's files, and `.` and `..` segments are applied. The result must equal one
   attachment's `path` character for character, upper and lower case included. A
   percent-encoded character counts as the character it stands for, so `my%20img.png` names
-  the attachment `my img.png`.
+  the attachment `my img.png`. Write a space as `%20`, or put the path in `<…>`: with a
+  bare space, `![x](my img.png)` is not an image in CommonMark and stays text, with no
+  error. A `?query`, a `#fragment` and a backslash are part of the name, not separators.
 - **The image formats the platform reads** are PNG, JPEG, GIF (its first frame) and WebP,
   told by the attachment's declared `media_type`. An attachment in another format (SVG,
   TIFF, BMP) does not fail the document: its picture is in the content without an image
   and without a description.
-- **An image written as a URL** (`https://…`, `data:…`, `//host/…`) is never fetched. Its
-  picture is in the content with the address you wrote and no image. Send the image as an
-  attachment and name it by path if readers need it.
+- **An image written as a URL** is never fetched: anything that begins with a URI scheme
+  (a letter, then letters, digits, `+`, `-` or `.`, then `:`, as in `https://…` or `data:…`)
+  or with `//`. Its picture is in the content with that address, percent-encoded where a
+  URL needs it, and no image. Send the image as an attachment and name it by path if readers
+  need it. A file name with `:` in its first segment, such as `fig:1.png`, reads as a URL:
+  rename the file.
 - **An HTML `<img>`** is not a picture: the content keeps the HTML as text.
 - **Other attachments** are stored and not processed: a file no image shows, and a file only
   a link points at. A linked Markdown file is not followed.
 
-These checks run when the document is processed, not at declare or finalize. An item that
-breaks one is accepted (`202`), and its request then ends `failed` with an `error` whose
-`metadata.cause` is `source` (§6.2): fix the files and declare again. The `reason` values
-today, which may grow:
+Today these checks run when the document is processed, not at declare or finalize. An item
+that breaks one is accepted (`202`), and its request then ends `failed` with an `error`
+whose `metadata.cause` is `source` (§6.2): fix the files and declare again. Only the first
+failure is reported, so check every image path before you send. The `reason` values today,
+which may grow:
 
 | `reason` | What is wrong |
 |---|---|
-| `ATTACHMENT_MISSING` | An image's path names no attachment of the item, is empty, or climbs above the top of the item's files |
-| `ATTACHMENT_UNREADABLE` | An attachment an image shows is not the format its `media_type` declares, or cannot be decoded |
+| `ATTACHMENT_MISSING` | An image's path names no attachment of the item, is empty, climbs above the top of the item's files, or does not percent-decode as UTF-8 |
+| `ATTACHMENT_UNREADABLE` | An attachment an image shows cannot be decoded, for example a damaged file. (A file of another format than its `media_type` is already refused at upload, §5.3.) |
 | `ENCODING_UNSUPPORTED` | The `main` file is not UTF-8 |
 | `SIZE_LIMIT_EXCEEDED` | The `main` file is over its size limit |
-| `IMAGE_LIMIT_EXCEEDED` | The text shows more distinct images than the limit |
+| `IMAGE_LIMIT_EXCEEDED` | The text shows more distinct attachments, in a format the platform reads, than the limit |
 | `PIXEL_LIMIT_EXCEEDED` | One image has more pixels than the limit |
 | `NESTING_LIMIT_EXCEEDED` | Block quotes and list items are nested deeper than the limit |
 
+The error's `metadata` also says where, for the person who fixes the file: `line` (the line
+in the `main` file), `target` (the image's path as written, for `ATTACHMENT_MISSING`), `path`
+(the attachment, for `ATTACHMENT_UNREADABLE` and `PIXEL_LIMIT_EXCEEDED`), and `limit` and
+`actual` for a limit. Show them to a person; do not build logic on them, as these keys may
+change (§6.2).
+
 The first three limits are each deployment's settings; ask the platform team before you rely
-on a value. The defaults:
+on a value. §11's rule that a provisional limit is never lowered does not cover them. A
+raised limit applies to what you send from then on: a version that already failed is not
+run again until the platform adopts a new method version, and the same files sent again are
+`unchanged`. The defaults:
 
 | Item | Default |
 |---|---|
 | `main` file | 5 MiB (5,242,880 bytes). This is below the file size limit of §11, so a larger Markdown file is accepted at declare and fails when it is processed. |
-| Distinct images the text shows | 100; attachments with the same `sha256` count once |
+| Distinct attachments the text shows as images, in a format the platform reads | 100; attachments with the same `sha256` count once |
 | Pixels of one image | 20 million |
-| Nesting of block quotes and list items | 100 levels; the same in every deployment |
+| Nesting of block quotes and list items | 100 levels; the same in every deployment, and changed only with a new method version |
+
+Markdown has been processed with real models up to a `main` file of about 1 MB. Larger
+files, up to the limit, have only been run with a stand-in for the summary service: they
+complete, but the summary's quality, time and cost at that size are not measured. Time and
+cost follow the amount of text the summary reads, not the file's bytes.
 
 Each picture's reference, the text read from it and its description are in the Canonical
-content (§9).
+content (§9). A picture that was not captured (a URL, or a format the platform does not
+read) has `image` `null` and keeps what you wrote in `source_target`.
 
 ## 6. Following a request
 
@@ -636,7 +658,7 @@ do nothing. A projection row's `error` follows the same rule.
 The fields of `error`: `domain` (which component reported it), `reason` (a code; processing
 adds new ones over time, so do not keep a closed list), `message`, `retryable` (whether the
 same method may succeed on a retry), `metadata.cause` (`source` or not; other keys are the
-platform's), and, when present, `support_ref` and `occurred_at`.
+platform's and may change: a person may read them, code should not rely on them), and, when present, `support_ref` and `occurred_at`.
 
 ### 6.3 Projection rows
 
