@@ -1,6 +1,7 @@
 """#391: one set of figure_type definitions, the same in both Picture Interpretation packages and
 in the content specification §3.3, added to prompts that otherwise stay as validated (#400
-validated the label roles and MEASUREMENTS it changed in both)."""
+validated the label roles and MEASUREMENTS it changed in both); #545 replaced one sentence of
+them with NEVER_EMPTY."""
 
 import hashlib
 import json
@@ -23,6 +24,8 @@ PROMPT_BEFORE = {
     ),
 }
 SCHEMA_BEFORE = "fa939a3123c538f17b6fa57a849ece1385b38800af79a32ff085bdecf45010cc"
+# the sentence #545 replaced with NEVER_EMPTY, as it stood in the prompts PROMPT_BEFORE hashes
+EMPTY_STRING_BEFORE = "Use an empty string for what cannot be read. "
 TYPES_BEFORE = ["chart", "diagram", "photo", "screenshot", "table", "other"]
 
 
@@ -50,6 +53,7 @@ def test_both_packages_carry_the_same_definitions_and_types():
     assert pdf.FIGURE_TYPE_TEXT == standalone.FIGURE_TYPE_TEXT
     assert pdf.ROLES == standalone.ROLES
     assert pdf.MEASUREMENTS == standalone.MEASUREMENTS
+    assert pdf.NEVER_EMPTY == standalone.NEVER_EMPTY
     assert list(pdf.DEFINITIONS) == list(pdf.FIGURE_TYPES)
     assert "map" in pdf.FIGURE_TYPES
 
@@ -66,10 +70,14 @@ def test_the_specification_lists_the_same_types_with_the_same_words():
 
 
 @pytest.mark.parametrize("method", PACKAGES, ids=lambda m: m.ID)
-def test_the_prompt_is_the_validated_one_plus_the_definitions_only(method):
+def test_the_prompt_is_the_validated_one_plus_the_definitions_and_the_never_empty_rule(method):
     assert method.PROMPT.count(method.FIGURE_TYPE_TEXT) == 1
     assert method.PROMPT.count(method.MEASUREMENTS) == 1
-    assert sha256(method.PROMPT.replace(method.FIGURE_TYPE_TEXT, "")) == PROMPT_BEFORE[method.ID]
+    assert method.PROMPT.count(method.NEVER_EMPTY) == 1
+    validated = method.PROMPT.replace(method.FIGURE_TYPE_TEXT, "").replace(
+        method.NEVER_EMPTY, EMPTY_STRING_BEFORE
+    )
+    assert sha256(validated) == PROMPT_BEFORE[method.ID]
 
 
 @pytest.mark.parametrize("method", PACKAGES, ids=lambda m: m.ID)
