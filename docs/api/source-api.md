@@ -343,11 +343,12 @@ The types are in the OpenAPI document (`DeclaredItem`, `DeclaredFile`). What eac
   - `size`: bytes. A file over the limit is rejected at once; the upload's `Content-Length`
     must equal it.
   - `media_type`: the file's real type, up to 255 characters. The `main` file's type must be
-    one the platform processes: in the pilot `application/pdf` or `text/markdown` (§5.5).
-    Attachments may be any
-    type, but the platform looks at the bytes of six it recognises (PDF, PNG, JPEG, GIF, WebP,
-    TIFF), and those must be declared exactly: a JPEG is `image/jpeg`, and `image/jpg` fails
-    its upload.
+    one the platform processes: in the pilot `application/pdf` or `text/markdown` (§5.5); its
+    letter case and parameters do not count, so `Text/Markdown; charset=UTF-8` is
+    `text/markdown`, and the platform keeps that form. Attachments may be any type, but the
+    platform looks at the bytes of six it recognises (PDF, PNG, JPEG, GIF, WebP, TIFF), and those
+    must be declared by their own name, in any letter case and with no parameter: a JPEG is
+    `image/jpeg`, and `image/jpg` fails its upload.
 
 The answer is `201`:
 
@@ -485,8 +486,9 @@ request's state.
 
 A Markdown document goes through the same three calls. Its `main` file is the Markdown file,
 and every image file the text shows is an attachment of the same item. Declare the `main`
-file's `media_type` exactly as `text/markdown`: lower case, with no parameter. With
-`; charset=UTF-8` added, or in another letter case, the item is `UNSUPPORTED_FORMAT`.
+file's `media_type` as `text/markdown`. Letter case and parameters do not count (§5.2):
+`text/markdown; charset=UTF-8` and `Text/Markdown` are `text/markdown`. The `charset` value is
+not read; the file must be UTF-8 whatever it says (`ENCODING_UNSUPPORTED` below).
 
 <!-- request body -->
 ```json

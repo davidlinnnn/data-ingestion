@@ -260,7 +260,9 @@ the rules above, and `--refresh` defaults to `none`.
 - The record governs which version new requests run. Which accepted revision
   is a document's current one is Canonical Acceptance's selection (below).
 - A main file whose media type has no adopted version is `UNSUPPORTED_FORMAT`,
-  at declaration (§6.1 rule 2) and at finalization (§6.2 step 4).
+  at declaration (§6.1 rule 2) and at finalization (§6.2 step 4). An adoption
+  key is a media type in the matching form of §6.1 rule 2, such as
+  `text/markdown`: a main file's type is looked up in that form.
 - Before the first batch declaration, the values adopt `paper-pdf@1` for
   `application/pdf` and the CronJob has applied them.
 
@@ -541,7 +543,10 @@ a staged file is one in place and not yet admitted. Outcomes:
 
 The platform detects the media types whose leading bytes have a fixed signature:
 `application/pdf` (its header within the first 1024 bytes), `image/png`,
-`image/jpeg`, `image/gif`, `image/webp` and `image/tiff`. A declared type that it
+`image/jpeg`, `image/gif`, `image/webp` and `image/tiff`. It compares the
+detected type with an attachment's declared type in any letter case, and with a
+main file's in its matching form (§6.1 rule 2); another name for a type, such as
+`image/jpg`, is not that type. A declared type that it
 detects must be the detected one; a declared type that it cannot detect, such as
 `text/markdown`, stands unless the bytes begin with a type it detects (user ruling of 2026-11-19,
 [#194](https://github.com/davidlinnnn/data-ingestion/issues/194)). The main
@@ -1441,8 +1446,18 @@ are not under `/v1/documents/`. An offer carries `document_uid` and no
    `role`, `sha256` or top-level key fails an earlier clause. Added on
    2026-12-08 (#460), with "non-empty" for `resources`, which the platform
    already checked and the text left out.
-2. Main-file format supported: its media type has an adopted Processing Profile
-   version (§3; pilot: PDF and Markdown) → `UNSUPPORTED_FORMAT`.
+2. Main-file format supported: its media type, in its matching form, has an
+   adopted Processing Profile version (§3; pilot: PDF and Markdown) →
+   `UNSUPPORTED_FORMAT`. A declared `media_type`'s matching form is the part
+   before the first `;`, without surrounding spaces and tabs, with its ASCII
+   letters in lower case, or the value as sent when that leaves nothing: letter
+   case and parameters do not count (RFC 9110 §8.3.1: type and subtype are
+   case-insensitive), and a parameter's value, `charset` included, is not read.
+   The `main` file's `media_type` is stored in its matching form, as `sha256` is
+   stored in lowercase: `Text/Markdown; charset=UTF-8` is stored `text/markdown`.
+   The other checks of a declared type read it as sent: the request's digest
+   (§5.1), its length, the unstorable-character clause of rule 1 and the file
+   list size (§11). Added on 2026-12-10 (#547).
 3. Under `ordering: source_version`, `source_version` present →
    `SOURCE_VERSION_REQUIRED`.
 4. Existing document (same `document_id`, not deleted) with a different
@@ -1509,7 +1524,10 @@ cleanup.
 | `arrival` | Finalization order decides; equal content → §6.4 |
 
 Content equality is equality of the set of (path, `sha256`) pairs. Equal bytes in
-another document are never merged.
+another document are never merged. A file's `media_type` is not part of it: the
+same files sent again with their type spelled otherwise (`Text/Markdown;
+charset=UTF-8` for `text/markdown`) are the same content (§6.4), and the latest
+Source Revision keeps its record.
 
 ### 6.4 Same content as the latest Source Revision
 
@@ -3279,6 +3297,9 @@ Defined here, implemented by #80, aligned with the #91 manifest v2:
   "trace_id": "4bf92f3577b34da6"
 }
 ```
+
+The `main` file's `media_type` is its declaration in the matching form of §6.1
+rule 2.
 
 Admission starts the workflow whose type is the family of `adopted_version`,
 the part before `@` (`paper-pdf` for `paper-pdf@1`, `markdown` for
