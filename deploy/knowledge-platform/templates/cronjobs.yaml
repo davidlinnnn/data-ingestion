@@ -26,6 +26,8 @@ spec:
   jobTemplate:
     spec:
       backoffLimit: 0
+      # a run's record goes after a day: early failures (before the schema or the bucket) do not stay
+      ttlSecondsAfterFinished: 86400
       template:
         metadata:
           labels: {{- include "kp.labels" $ | nindent 12 }}
