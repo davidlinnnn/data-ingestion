@@ -105,7 +105,7 @@ image 的 `PATH` 上有 `kp-admission`、`kp-reference-projection`、`kp-referen
 | 從 Source 走一次 | 第 6.9 節第 9 步：quick start，預期值在它下面的表。見下面「quick start 的 `readiness`」 |
 | reference projection 的查詢端點 | 下面 |
 | 物件儲存 | 下面；第 6.9 節第 1 步與第 6.10 節的驗收 |
-| 端到端（Source 加兩個 owner，PDF 與 Markdown，情境 1 到 8 與對照組） | `docs/validation/510/README.md` 的「對已部署的實例怎麼跑」：驅動程式在哪裡跑、要連到什麼、要登記的值與 `CONFIG.json` 的例子 |
+| 端到端（Source 加兩個 owner，PDF 與 Markdown，情境 1 到 8 與對照組） | `docs/validation/510/README.md` 的「對已部署的實例怎麼跑」：驅動程式在哪裡跑、要連到什麼、要登記的值與 `CONFIG.json` 的例子。只在測試環境跑得了，PROD 怎麼驗收見那一節的「只在測試環境」 |
 
 **quick start 的 `readiness`。** 第 9 步的表寫 `readiness` 是 `canonical_ready`、`serving` 每一列是 `not_ready`：
 那是 Source 要求的讀取端還沒開始拿文件的時候。Source 沒有要求讀取端時，request 是 `succeeded`、`readiness` 是
@@ -168,12 +168,13 @@ export KP_S3_ENDPOINT=<storage.endpoint> KP_S3_BUCKET=<測試 bucket> AWS_REGION
 | Temporal：位址、server 版本、誰建 namespace | 填 `temporal.address`、`temporal.namespace`。server 要 1.31 以上；namespace 由 Temporal 的管理者建，dynamic config 的 `matching.useNewMatcher` 不是 `false`（指南第 6.9 節「Temporal」） |
 | Temporal：task queue 的 partition 數 | 部署的交接記「partition 數設為 1」；這個 repo 的本機驗證啟動 dev server 時設了 `matching.numTaskqueueReadPartitions=1` 與 `matching.numTaskqueueWritePartitions=1`；指南第 6.9 節「Temporal」沒有把它列為必要。用這兩個 key 問 Temporal 的管理者 |
 | Temporal：和別人共用一個 server 時 | namespace 只放這個平台的 Worker Deployment：promoter 會退役不在 `profiles` 上的（`values.yaml` 的 `temporal.namespace`）。要驗證的話，平台用的身分要能註冊與列出 search attribute（`search-attributes` Job）、列出與描述 Worker Deployment 和它的版本、設 current version、刪除版本與 deployment（promoter、`apply-adoption`），以及啟動 workflow |
-| 模型端點（VLM、摘要、d3）的位址、key 與 header | `inference.<queue>.baseUrl` 與它的 Secret（選填的 `api-key`、`headers`），只掛到那一種 worker。端點要接受 Processing Profile 檔指名的 model 名稱，d3 要在 `{baseUrl}/v1/systemone`；沒有設定可以換名稱或關掉 d3。缺了的話那個格式不會被採用。細節在 `kp-canonicalization` 的 README「模型端點要提供什麼」 |
+| 模型端點（VLM、摘要、d3）的位址、key、header 與模型名稱 | `inference.<queue>.baseUrl` 與它的 Secret（選填的 `api-key`、`headers`），只掛到那一種 worker；d3 要在 `{baseUrl}/v1/systemone`。每個服務實際接受的模型名稱（服務端的模型名稱）：和 Processing Profile 檔送的不同時，寫在 `profiles.<版本>.models`（`vlm`、`summary`、`d3`，每個版本各一份），變成那個版本那一種 worker 的 `KP_<SERVICE>_MODEL`；它不進 reuse key。d3 只能是同一個模型、同一個 revision 的另一個名稱。關掉 d3 是新的 Processing Profile 版本，沒有設定可以關。名稱不對或端點缺了的話那個格式不會被採用。細節在 `kp-canonicalization` 的 README「模型端點要提供什麼」 |
+| 公司的 d3 服務是不是 `vllm-sr/d3-mini` 的 revision `bd0090dd758d32ba59ef5c749910a8e87fc4391f` | 填 `profiles.<版本>.models` 的 `d3` 之前先問提供服務的團隊。`d3-check` 的校準與門檻只對這個 revision 成立，每筆結果也照樣記這個模型與 revision；不是的話不要用名稱指過去（結果照樣產生，判定卻不可信，紀錄上看不出來），要先出新的 `d3-check` 版本與新的 Processing Profile 版本 |
 | 對外的 https origin 與 ingress | `admission.publicUrl`，也是 SDK 與端到端驅動程式用的位址。ingress 只開 `/v1/`，上傳路徑放寬 body 上限、關閉緩衝、放寬 timeout（指南第 6.2 節、第 6.9 節第 8 步） |
 | registry 與 Secret 同步（Vault）的路徑 | `image.*`、`imagePullSecrets`、`promoter.tag`：tag 照公司的 `<release unit>:<timestamp>`，`promoter.tag` 用最新的。values 引用的每個 Secret（指南第 6.9 節「平台的設定」）；SIT 另有 `kp-sit-postgres`，`kp-storage` 兼作物件儲存的 root 憑證 |
 | 開發環境：套件與 Python 從哪裡來 | CI 的檢查、測試、探測程式與端到端驅動程式都從 `uv sync --frozen` 開始，它從 `uv.lock` 記的網址下載（這個 repo：`files.pythonhosted.org`；`kp-canonicalization` 另有 `download.pytorch.org` 與 `download-r2.pytorch.org`）。只連得到鏡像時，照上面「建置、檢查與測試」的另一種做法。Python 3.12：機器上沒有時 `uv` 會去下載。`scripts/check` 的 pyright 第一次執行時用 npm 下載 pyright 本體（`npm install pyright@<version>`，放在使用者的快取），要 Node.js 與連得到 npm registry 或它的鏡像 |
-| 叢集端的確認從哪裡跑 | 第 6.9 節的確認要 `kubectl get`、`kubectl logs`、`kubectl create job --from`，連得到 Temporal frontend 的 `temporal` CLI，以及到 ClusterIP Service 的 `curl`（查詢端點）：從哪台機器、能不能用 `kubectl port-forward`，或要一台在叢集網路裡的機器 |
-| 端到端的驅動程式怎麼連到叢集裡的 `api` 與查詢端點 | `kubectl port-forward` 准不准用、在 Istio 底下通不通。`api` 會收到兩種 `Host`：Source 的呼叫帶 `platform_url` 的主機，兩個 owner 的帶 `local_http` 的主機。兩個 owner 的 Temporal：PATH 上有沒有 `temporal` CLI，或另一個 namespace |
+| 叢集端的確認從哪裡跑 | 第 6.9 節的確認要 `kubectl get`、`kubectl logs`、`kubectl create job --from`，連得到 Temporal frontend 的 `temporal` CLI，以及到 ClusterIP Service 的 `curl`（查詢端點）：從哪台機器、用 `kubectl port-forward`（測試環境准用，PROD 不准，使用者 2026-12-11）或一台在叢集網路裡的機器 |
+| 端到端的驅動程式怎麼連到叢集裡的 `api` 與查詢端點 | `kubectl port-forward` 在測試環境准用、PROD 不准（使用者 2026-12-11）；在 Istio 底下通不通。`api` 會收到兩種 `Host`：Source 的呼叫帶 `platform_url` 的主機，兩個 owner 的帶 `local_http` 的主機。兩個 owner 的 Temporal：PATH 上有沒有 `temporal` CLI，或另一個 namespace |
 | Istio 與 Job | 指南第 6 節表格「Mesh sidecar」一列：沒有 native sidecar 時，CronJob 與 Job 的 pod 可能因為 sidecar 不退出而結束不了。chart 只有一個給每個 pod 的 `podAnnotations`，不能只對 Job 關掉注入：問叢集是不是 native sidecar |
 | Argo CD 的 Application | chart repo 與部署 repo 的 values 怎麼合在一個 Application、release 名稱（Service 叫 `<release>-api` 等）、namespace，由公司決定；這些 repo 只要求開 `syncPolicy.automated.prune`（指南第 6.9 節第 3 步） |
 | 跑測試的機器 | Docker 與它拉得到的 image：`kp-admission` 的測試要 `postgres:17.10-alpine`、`temporalio/temporal:1.9.1`、`testcontainers/ryuk:0.8.1`、`rustfs/rustfs:1.0.4`；`kp-canonicalization` 的要 `rustfs/rustfs:1.0.4`。兩邊都要 `temporal` CLI；`kp-canonicalization` 另外要權重 |
@@ -184,7 +185,7 @@ export KP_S3_ENDPOINT=<storage.endpoint> KP_S3_BUCKET=<測試 bucket> AWS_REGION
 |---|---|---|
 | base image 的來源：Debian 上的 Python 3.12，與 uv 的 image | `PYTHON_IMAGE`、`UV_IMAGE` | Docker Hub 的 `python:3.12-slim-bookworm`、`ghcr.io/astral-sh/uv:0.11.14` |
 | Python 套件的來源：PyPI 與 PyTorch CPU 版的鏡像 | `PYPI_URL`、`TORCH_URL`（只有 worker） | `pypi.org`、`download.pytorch.org/whl/cpu` |
-| Debian 套件的來源 | worker 的 image 用 apt 裝 `libgl1`、`libglib2.0-0`、`libxcb1`；Dockerfile 沒有換 apt 來源的參數，連不到 Debian 的來源時，base image 要先帶著它們或設好鏡像 | `deb.debian.org` |
+| Debian 套件的來源 | worker 的 image 用 apt 裝 `libgl1`、`libglib2.0-0`、`libxcb1`。`DEBIAN_URL`、`DEBIAN_SECURITY_URL` 是 `deb.debian.org/debian` 與 `deb.debian.org/debian-security` 的鏡像，各換掉 base image 的 `debian.sources` 裡那一行。給了任一個時，apt 讀不到任何一個來源就建置失敗（`apt-get update --error-on=any`；不給時照 base image 的預設，連不到的來源只印警告）。網址不能含 `&`、`|` 或反斜線；它留在 image 的 sources 檔與建置紀錄裡，不能帶帳密。鏡像的 TLS 憑證與套件簽章怎麼驗，在現場確認 | 不給：base image 本來的來源，`deb.debian.org` |
 | 節點的 CPU 架構 | `--platform`；公司機器是 Ubuntu VM，多半是 `linux/amd64`，用 `uname -m` 或 `kubectl get nodes -o wide` 確認 | `linux/amd64` 與 `linux/arm64` 都建過 |
 | 公司 CI 的建置工具 | Dockerfile 只用一般的寫法；`--platform` 是 docker 的參數，其他工具有各自的寫法 | Docker 29 與 BuildKit |
 | 一個 repo 能不能出 image 再加 wheel | 不行的話，`kp-sdk` 的 wheel 在開發機建好，手動交給 owner 團隊 | |

@@ -70,11 +70,15 @@ profiles:
     current: "20261211000000"
     queues: [orchestration, inference, vlm, summary, d3]
     settings: {}
+    # served model names: needed when an endpoint serves the model under another name than the
+    # Processing Profile file sends
+    # models: {vlm: <served model name>, summary: <served model name>, d3: <served model name>}
   markdown-1:
     builds: ["20261211000000"]
     current: "20261211000000"
     queues: [orchestration, inference, vlm, summary]
     settings: {}
+    # models: {vlm: <served model name>, summary: <served model name>}
 
 workers:
   reportToken: {name: kp-canonical-report, key: token}

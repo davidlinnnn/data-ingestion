@@ -81,7 +81,10 @@ docker build --platform linux/amd64 -t kp-canonicalization:<timestamp> .
 
 - worker 的 image 從 `weights/` 接回每個權重檔，照 manifest 的 sha256 驗過，缺檔或不符就建置失敗。
 - 來源可以在建置時換掉，預設是公開的：`--build-arg PYTHON_IMAGE=...`（Debian 上的 Python 3.12）、
-  `UV_IMAGE=...`、`PYPI_URL=...`（PyPI 的鏡像），worker 另有 `TORCH_URL=...`（PyTorch CPU 版的鏡像）。
+  `UV_IMAGE=...`、`PYPI_URL=...`（PyPI 的鏡像），worker 另有 `TORCH_URL=...`（PyTorch CPU 版的鏡像）與
+  `DEBIAN_URL=...`、`DEBIAN_SECURITY_URL=...`（apt 那一步的 Debian 鏡像；不給時用 base image 本來的來源。給了而 base image
+  沒有 `deb.debian.org` 那一行、網址含 `&`、`|` 或反斜線，或 apt 讀不到任何一個來源時建置失敗；網址留在 image 裡，不能帶帳密）。
+  公司的 CI 設定檔只要給參數，不用改 Dockerfile。
   lock 裡的套件照它的版本與 sha256 裝，換了來源也裝不出別的檔。例外：把專案本身裝進去時要的建置
   工具 hatchling，從 `PYPI_URL` 取最新版，沒有固定。
 - 兩個 image 都以 uid 10001 執行；chart 給每個容器的啟動指令。
