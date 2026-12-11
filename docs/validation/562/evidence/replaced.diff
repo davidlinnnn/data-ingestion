@@ -1,0 +1,27 @@
+5,7c5,7
+< deploy kp-markdown-1-summary-20261211224356 generation 1
+< deploy kp-markdown-1-vlm-20261211224356 generation 1
+< deploy kp-paper-pdf-1-d3-20261211224356 generation 1
+---
+> deploy kp-markdown-1-summary-20261211224356 generation 2
+> deploy kp-markdown-1-vlm-20261211224356 generation 2
+> deploy kp-paper-pdf-1-d3-20261211224356 generation 2
+10,11c10,11
+< deploy kp-paper-pdf-1-summary-20261211224356 generation 1
+< deploy kp-paper-pdf-1-vlm-20261211224356 generation 1
+---
+> deploy kp-paper-pdf-1-summary-20261211224356 generation 2
+> deploy kp-paper-pdf-1-vlm-20261211224356 generation 2
+22,24c22,24
+< pod kp-markdown-1-summary-20261211224356-855676798b-qnhb2 06513051-994a-4f1f-b775-57a7950632c3
+< pod kp-markdown-1-vlm-20261211224356-5f886c97c9-7ch8w b2d9090e-f6b4-409c-9b61-6624749cc569
+< pod kp-paper-pdf-1-d3-20261211224356-8669974d5-qx76p 0df74011-25a1-4921-9acc-bc0fcbc0aedb
+---
+> pod kp-markdown-1-summary-20261211224356-798b9cbf49-j9b66 c908f150-6a42-45a6-bc3d-e4a530d954d4
+> pod kp-markdown-1-vlm-20261211224356-58bf9695d4-twwgj 4da88209-a83d-4839-8c98-8f1e46c51c85
+> pod kp-paper-pdf-1-d3-20261211224356-77dcd7b9bb-8drj8 cea23f4a-8f7f-4614-9aab-cda38662ed2d
+27c27,28
+< pod kp-paper-pdf-1-summary-20261211224356-8ffc7c8fd-7p59l a6513cf6-e4bf-44dc-bf7f-0735a9293128
+---
+> pod kp-paper-pdf-1-summary-20261211224356-58bfbb5cbf-z924n e859c07e-87a1-4e05-885f-51ff9d7bdc51
+> pod kp-paper-pdf-1-vlm-20261211224356-756bb8ff6-28gxq 2cc8b205-ad56-4205-8832-89e92d5c70b4

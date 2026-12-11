@@ -1,0 +1,7 @@
+{"check": "register Resource: 201, then 200", "ok": true, "seen": [201, 200]}
+{"check": "qs:md-summary-90504b: declare 201", "ok": true, "seen": 201}
+{"check": "qs:md-summary-90504b: uploads[].url on the public origin", "ok": true, "seen": ["https://kp-e2e.example/v1/batches/bat_1ad0898ccafd4ea188a02a050a3780b4/items/0/files/procedure.md"]}
+{"check": "qs:md-summary-90504b: upload 204", "ok": true, "seen": {"procedure.md": 204}}
+{"check": "qs:md-summary-90504b: finalize 202 with request_id", "ok": true, "seen": 202}
+{"check": "qs:md-summary-90504b: request succeeded with no projections", "ok": true, "seen": ["queued", "processing/canonical", "succeeded"]}
+{"check": "qs:md-summary-90504b: status canonical_ready, canonical ready, serving empty, latest is it", "ok": true, "seen": {"document_id": "qs:md-summary-90504b", "document_uid": "doc_428d5951fc814bc3bc8fcc4ae39c4f9a", "readiness": "canonical_ready", "since": "2026-12-11T16:59:04.090650Z", "canonical": {"state": "ready", "source_version": "1", "canonical_revision_id": "crv_b0b28dd38b7c4564b3ee939455d150db"}, "serving": [], "latest": {"source_version": "1", "request_id": "req_b0b28dd38b7c4564b3ee939455d150db", "state": "succeeded", "phase": null, "error": null}, "deletion": null, "details": null}}

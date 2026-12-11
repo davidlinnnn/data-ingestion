@@ -1,0 +1,13 @@
+# The #562 rehearsal's values on top of ../541/values-rehearsal.yaml: each model service at its own
+# path prefix of the strict stand-in (models.py; Docker Desktop's IPv4 address of this machine, #541),
+# and a Source for the quick start of guide 6.9 step 9 with no Knowledge Profile. Its credential is
+# the fixed, dev-only string rehearsal-quickstart; the key is its SHA-256.
+admission:
+  credentials:
+    4f2436ee51658c273cd1a8f7902a7bd1bd4d246f1307190146d481790d3157f7:
+      {credential_id: qs-1, tenant_id: t1, source_id: quickstart, scopes: [submit, manage_relations]}
+
+inference:
+  vlm: {baseUrl: "http://192.168.65.254:18703/vlm/v1"}
+  summary: {baseUrl: "http://192.168.65.254:18703/summary/v1"}
+  d3: {baseUrl: "http://192.168.65.254:18703/d3"}

@@ -1,0 +1,8 @@
+/vlm/v1/chat/completions Qwen3.8-27B -> 404
+/vlm/v1/chat/completions other-name -> 404
+/summary/v1/chat/completions Qwen3.8-27B -> 404
+/summary/v1/chat/completions other-name -> 404
+/d3/v1/systemone vllm-sr/d3-mini -> 404
+/d3/v1/systemone other-name -> 404
+GET /vlm/v1/models -> {"object": "list", "data": [{"id": "site-vlm-a", "object": "model"}]}
+GET /summary/v1/models -> {"object": "list", "data": [{"id": "site-summary-a", "object": "model"}]}

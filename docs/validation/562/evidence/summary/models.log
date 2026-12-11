@@ -1,0 +1,12 @@
+{"listening": 18703, "names": {"vlm": "site-vlm-a", "summary": "site-summary-a", "d3": "site-d3-a"}}
+{"service": "vlm", "path": "/vlm/v1/chat/completions", "model": "site-vlm-a", "status": 200}
+{"service": "vlm", "path": "/vlm/v1/chat/completions", "model": "site-vlm-a", "status": 200}
+{"service": "d3", "path": "/d3/v1/systemone", "model": "site-d3-a", "status": 200}
+{"service": "d3", "path": "/d3/v1/systemone", "model": "site-d3-a", "status": 200}
+{"service": "summary", "path": "/summary/v1/chat/completions", "model": "site-summary-a", "status": 200}
+{"service": "summary", "path": "/summary/v1/chat/completions", "model": "site-summary-a", "status": 200}
+{"service": "summary", "path": "/summary/v1/chat/completions", "model": "site-summary-a", "status": 200}
+{"service": "summary", "path": "/summary/v1/chat/completions", "model": "site-summary-a", "status": 200}
+{"service": "summary", "path": "/summary/v1/chat/completions", "model": "site-summary-a", "status": 200}
+{"service": "summary", "path": "/summary/v1/chat/completions", "model": "site-summary-a", "status": 200}
+{"service": "summary", "path": "/summary/v1/chat/completions", "model": "site-summary-a", "status": 200}

@@ -1,0 +1,8 @@
+# The fix of the #562 rehearsal's second sync: the served model name of each service, as the
+# operator writes it in the deployment values (guide 6.9, the served model name). The names are the
+# stand-in's (models.py), not the Processing Profile's.
+profiles:
+  paper-pdf-1:
+    models: {vlm: site-vlm-a, summary: site-summary-a, d3: site-d3-a}
+  markdown-1:
+    models: {vlm: site-vlm-a, summary: site-summary-a}

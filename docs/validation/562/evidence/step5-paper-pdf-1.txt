@@ -1,0 +1,10 @@
+Worker Deployment:
+  Name                          paper-pdf-1
+  CreateTime                    35 seconds ago
+  CurrentVersionDeploymentName  paper-pdf-1
+  CurrentVersionBuildID         20261211224356
+  CurrentVersionChangedTime     13 seconds ago
+
+Version Summaries:
+  DeploymentName     BuildID      DrainageStatus    CreateTime  
+  paper-pdf-1     20261211224356  unspecified     35 seconds ago

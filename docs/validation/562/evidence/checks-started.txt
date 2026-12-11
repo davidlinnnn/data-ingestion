@@ -1,0 +1,2 @@
+[pod/kp-apply-adoption-29950016-mvdsc/apply-adoption] {"time": "2026-12-11T14:56:02.803Z", "level": "INFO", "logger": "kp_admission.gate", "message": "adoption check chk_2143ccfa14c74a269e85135a5c8cdc11 started", "check_id": "chk_2143ccfa14c74a269e85135a5c8cdc11", "version": "paper-pdf@1"}
+[pod/kp-apply-adoption-29950016-mvdsc/apply-adoption] {"time": "2026-12-11T14:56:02.849Z", "level": "INFO", "logger": "kp_admission.gate", "message": "adoption check chk_3030e680d0724884bc2daff8bf3050a8 started", "check_id": "chk_3030e680d0724884bc2daff8bf3050a8", "version": "markdown@1"}

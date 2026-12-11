@@ -1,0 +1,10 @@
+== chk_2143ccfa14c74a269e85135a5c8cdc11
+Results:
+  Status          COMPLETED
+  Result          {"error":{"domain":"kp-canonicalization","message":"Inference request was rejected","metadata":{"category":"configuration","cause":"platform","item_id":"picture-interpretation:#/pictures/0","status":"404"},"occurred_at":"2026-12-11T14:56:07.481916Z","reason":"INFERENCE_REQUEST_REJECTED","retryable":true,"support_ref":"temporal:chk_2143ccfa14c74a269e85135a5c8cdc11/01a2659a-a2f2-74d4-8cd1-3070b7b6df25"},"manifest_ref":"requests/chk_2143ccfa14c74a269e85135a5c8cdc11/failure.json","outcome":"failed"}
+  ResultEncoding  json/plain
+== chk_3030e680d0724884bc2daff8bf3050a8
+Results:
+  Status          COMPLETED
+  Result          {"error":{"domain":"kp-canonicalization","message":"Inference request was rejected","metadata":{"category":"configuration","cause":"platform","item_id":"standalone-picture-interpretation:#/pictures/0","status":"404"},"occurred_at":"2026-12-11T14:56:03.048882Z","reason":"INFERENCE_REQUEST_REJECTED","retryable":true,"support_ref":"temporal:chk_3030e680d0724884bc2daff8bf3050a8/01a2659a-a320-788c-9dff-b1415c9de7cd"},"manifest_ref":"requests/chk_3030e680d0724884bc2daff8bf3050a8/failure.json","outcome":"failed"}
+  ResultEncoding  json/plain

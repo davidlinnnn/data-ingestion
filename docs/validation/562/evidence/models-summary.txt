@@ -1,0 +1,11 @@
+self-check and the first sync: vlm Qwen3.8-27B -> 404 x3
+self-check and the first sync: vlm other-name -> 404 x1
+self-check and the first sync: summary Qwen3.8-27B -> 404 x1
+self-check and the first sync: summary other-name -> 404 x1
+self-check and the first sync: d3 vllm-sr/d3-mini -> 404 x1
+self-check and the first sync: d3 other-name -> 404 x1
+the second sync to applied: vlm site-vlm-a -> 200 x2
+the second sync to applied: d3 site-d3-a -> 200 x2
+the quick start: vlm site-vlm-a -> 200 x2
+the quick start: d3 site-d3-a -> 200 x2
+the driver: vlm site-vlm-a -> 200 x5

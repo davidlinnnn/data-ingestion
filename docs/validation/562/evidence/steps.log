@@ -1,0 +1,60 @@
+14:50:37 the strict model stand-in, and its self-check
+14:50:47 ok: the stand-in listens (10 s)
+14:50:47 ok: the stand-in refuses the profile's and other names (standin-check.txt)
+14:50:47 step 2 (before the cluster): the render refusals of profiles.<version>.models
+14:50:48 ok: three refusals by helm template, check-config exit 1 on one
+14:50:48 step 0: an empty cluster
+14:51:22 ok: cluster kp-562 with both images
+14:51:22 step 1: what exists before the chart (stand-ins)
+14:55:24 ok: PostgreSQL and the object store ready (242 s)
+14:55:24 ok: Temporal ready (0 s)
+14:55:24 ok: temporal operator namespace describe --namespace kp
+14:55:34 ok: port-forward to the object store (10 s)
+14:55:35 ok: storage_probe.py from the kp-canonicalization clone exit 0 (bucket probe-562)
+14:55:35 step 2: check-config with the image about to be deployed (no models)
+14:55:36 ok: check-config exit 0, nothing printed
+14:55:36 step 3: the first sync, without profiles.<version>.models
+14:55:36 step 4: every Deployment available
+14:55:53 ok: every Deployment available (17 s)
+14:55:53   17 s after the first sync
+14:55:53 ok: job.batch/kp-bucket-9260f77a complete (0 s)
+14:55:53 ok: job.batch/kp-schema-076be6f1 complete (0 s)
+14:55:53 ok: job.batch/kp-search-attributes-1550c9ba complete (0 s)
+14:55:54 ok: job.batch/kp-set-profile-cfa8092d complete (1 s)
+14:55:54 ok: job.batch/kp-set-profile-e0625e25 complete (0 s)
+14:55:54 ok: five start lines name the Processing Profile's model, model_source profile (0 s)
+14:55:54 step 5: the promoter makes each build current
+14:56:14 ok: promoter ok (20 s)
+14:56:14   38 s after the first sync; describe names 20261211224356: 2 of 2
+14:56:14 step 6, the failure: adoption stays check_failed for both media types
+14:57:15 ok: check_failed for application/pdf and text/markdown (61 s)
+14:57:15   99 s after the first sync
+14:57:15   application/pdf: check_started 2026-12-11T14:56:02.803Z, check_failed 2026-12-11T14:57:01.828Z
+14:57:15   text/markdown: check_started 2026-12-11T14:56:02.849Z, check_failed 2026-12-11T14:57:01.836Z
+14:57:15 ok: the failed test workflows' results carry INFERENCE_REQUEST_REJECTED (check-failed-results.txt)
+14:57:15   a PDF declared now: UNSUPPORTED_FORMAT 
+14:57:15 step 2 and 3 again: add profiles.<version>.models, check-config, sync
+14:57:17 ok: check-config exit 0; applied: 17 configured, 14 unchanged
+14:57:29 ok: every rollout done (12 s after the second sync)
+14:57:29 ok: five start lines name the site model, model_source deployment (0 s)
+14:57:29 step 6, the recovery: both media types applied
+15:08:21 ok: adoption applied: application/pdf and text/markdown (652 s)
+15:08:21   664 s after the second sync, 765 s after the first sync
+15:08:21 step 7: every CronJob succeeded once
+15:08:21 ok: every CronJob succeeded at least once (0 s)
+15:08:21 the one-off Jobs again: exit 0, nothing changed
+15:08:27 ok: job.batch/kp-bucket-9260f77a complete again (5 s)
+15:08:27 ok: job.batch/kp-schema-076be6f1 complete again (0 s)
+15:08:27 ok: job.batch/kp-search-attributes-1550c9ba complete again (0 s)
+15:08:27 ok: job.batch/kp-set-profile-cfa8092d complete again (0 s)
+15:08:28 ok: job.batch/kp-set-profile-e0625e25 complete again (1 s)
+15:08:28 ok: the state is unchanged
+15:08:28 step 8 and 9: the quick start from outside the cluster, through the ingress stand-in
+15:08:28 ok: /healthz of the api through the ingress stand-in
+15:08:33 ok: the quick start table and the #553 items (17 checks)
+15:08:33 #510's driver through kubectl port-forward: scenarios 1 to 8 and the controls
+15:08:43 ok: port-forward to the api (10 s)
+15:08:43 ok: port-forward to the query endpoint (0 s)
+15:08:54 ok: the owners' Temporal (11 s)
+15:12:14 ok: driver exit 0
+15:12:18 exit 0; cluster deleted, stand-ins stopped
