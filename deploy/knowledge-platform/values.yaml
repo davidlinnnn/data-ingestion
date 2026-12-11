@@ -236,12 +236,12 @@ workers:
 # api-key (sent as Authorization: Bearer) and headers (a JSON object of fixed headers); both optional.
 inference:
   vlm:
-    # KP_VLM_BASE_URL, OpenAI-compatible.
+    # KP_VLM_BASE_URL, OpenAI-compatible: the part before /chat/completions, usually ending in /v1.
     baseUrl: ""
     # Secret with the optional keys api-key and headers; empty sends neither.
     secret: ""
   summary:
-    # KP_SUMMARY_BASE_URL, OpenAI-compatible.
+    # KP_SUMMARY_BASE_URL, OpenAI-compatible: the part before /chat/completions, usually ending in /v1.
     baseUrl: ""
     # Secret with the optional keys api-key and headers; empty sends neither.
     secret: ""

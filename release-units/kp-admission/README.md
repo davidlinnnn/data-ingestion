@@ -102,15 +102,10 @@ image 的 `PATH` 上有 `kp-admission`、`kp-reference-projection`、`kp-referen
 | 對象 | 怎麼確認 |
 |---|---|
 | 一次性的 Job、Deployment、promoter、採用、CronJob、ingress | 指南第 6.9 節第 3 到 8 步各自的「怎麼確認」 |
-| 從 Source 走一次 | 第 6.9 節第 9 步：quick start，預期值在它下面的表。見下面「quick start 的 `readiness`」 |
+| 從 Source 走一次 | 第 6.9 節第 9 步：quick start，預期值在它下面的表（三種情況：Source 沒有要求讀取端、讀取端還沒開始拿、讀取端在跑） |
 | reference projection 的查詢端點 | 下面 |
-| 物件儲存 | 下面；第 6.9 節第 1 步與第 6.10 節的驗收 |
+| 物件儲存 | 第 6.9 節第 1 步（哪個 bucket、誰建、用哪組憑證）與第 6.10 節的「驗收」（預期的結果、跳過的陷阱、留下的物件）；指令在下面 |
 | 端到端（Source 加兩個 owner，PDF 與 Markdown，情境 1 到 8 與對照組） | `docs/validation/510/README.md` 的「對已部署的實例怎麼跑」：驅動程式在哪裡跑、要連到什麼、要登記的值與 `CONFIG.json` 的例子。只在測試環境跑得了，PROD 怎麼驗收見那一節的「只在測試環境」 |
-
-**quick start 的 `readiness`。** 第 9 步的表寫 `readiness` 是 `canonical_ready`、`serving` 每一列是 `not_ready`：
-那是 Source 要求的讀取端還沒開始拿文件的時候。Source 沒有要求讀取端時，request 是 `succeeded`、`readiness` 是
-`canonical_ready`、`serving` 是空的。pilot 的範例值開了 reference projection，`km` 要求 `retrieval`：puller 在跑時，
-它寫完那份文件之後 request 是 `succeeded`、那一列 `served`，`readiness` 是 `ready`、`serving` 那一列是 `ready`。
 
 **查詢端點。** chart 只給它 ClusterIP 的 Service `<release>-projection-query`（`http` port，預設 8080），所以 `<query>`
 要從叢集網路裡連，或經 port-forward（現場清單）。token 是 `referenceProjection.queryUsers` 裡某個 SHA-256 的原文：
@@ -124,37 +119,27 @@ curl -fsS -X POST http://<query>/v1/entries:search -H "authorization: Bearer $QU
 回答是 `{"results": [...]}`，每筆帶 `document_uid`、`resource_id`、`stale`、`snippet` 等；`latest_only: true` 不回 `stale` 的結果。
 token 不對是 `401`；平台給不出授權決定或資料庫讀不到是 `503`。查詢只讀 puller 建的資料表，puller 第一次啟動前每個查詢都失敗。
 
-**物件儲存。** 在開發環境跑（兩個 repo 各自的根目錄，開發環境建好之後）。指向同一個物件儲存上另開的測試 bucket，
-不用正式的（第 6.10 節）；開發機要連得到它的端點（SIT 的物件儲存是 ClusterIP 的 Service `kp-sit-s3:9000`，要一條路由）：
+**物件儲存。** 先讀指南第 6.9 節第 1 步與第 6.10 節的「驗收」：測試 bucket 是另開的、由誰建，探測程式用哪組憑證，
+每個指令預期的結果與為什麼要 `-m s3 -rs`。在兩個 repo 各自的根目錄、開發環境建好之後跑；開發機要連得到物件儲存的
+端點（SIT 的物件儲存是 ClusterIP 的 Service `kp-sit-s3:9000`，要一條路由）：
 
 ```sh
 export KP_S3_ENDPOINT=<storage.endpoint> KP_S3_BUCKET=<測試 bucket> AWS_REGION=<storage.region，預設 us-east-1> \
-  AWS_ACCESS_KEY_ID=<api 的憑證> AWS_SECRET_ACCESS_KEY=<api 的憑證>
+  AWS_ACCESS_KEY_ID=<指南第 6.9 節第 1 步的憑證> AWS_SECRET_ACCESS_KEY=<同一組>
 ```
 
 `kp-admission` 裡：
 
 ```sh
 .venv/bin/pytest -m s3 -rs tests/admission/test_storage_contract.py
-# 預期：11 passed, 1 skipped, 11 deselected；唯一的 skip 是 "only S3 has buckets"
 ```
 
 `kp-canonicalization` 裡：
 
 ```sh
-.venv/bin/pytest -m s3 -rs tests/ports/test_object_store_contract.py      # 預期：7 passed, 7 deselected
-.venv/bin/python docs/validation/184/storage_probe.py                     # 預期：exit 0
+.venv/bin/pytest -m s3 -rs tests/ports/test_object_store_contract.py
+.venv/bin/python docs/validation/184/storage_probe.py
 ```
-
-- 契約測試會建不存在的 bucket，探測程式不會：先跑契約測試，或先建好 bucket。建 bucket 要 `s3:CreateBucket`：各角色的憑證
-  分開時只有 `bucket` Job 的那一組有（指南第 6.9 節「物件儲存」），`api` 的憑證建不了，測試 bucket 要先由有權限的帳號建好；
-  SIT 共用的 root 憑證可以。探測程式寫在 `probe184/` 底下，跑完刪掉；
-  缺一項必要的行為時 exit 1，印出 `MISSING` 的那一行。
-- 大多數測試各跑 fake 與 S3 兩份（`[fake]`、`[s3]`）。**沒設 `KP_S3_ENDPOINT` 時 S3 那一份全部跳過
-  （`KP_S3_ENDPOINT not set`），fake 那一份照樣通過，看起來像全過。** 所以用 `-m s3 -rs`：這時整個檔都是 skipped
-  （admission 的 12 個、worker 的 7 個），一個 passed 都沒有，就是沒測到。
-- 測試在 bucket 裡留下物件（worker 的在 `contract-test/`，admission 的在 `documents/`），跑完把測試 bucket 刪掉。
-- 上傳出現 checksum 錯誤時，設 `AWS_REQUEST_CHECKSUM_CALCULATION=WHEN_REQUIRED` 再跑，並記錄下來（第 6.10 節）。
 
 ## 現場清單
 
@@ -166,9 +151,9 @@ export KP_S3_ENDPOINT=<storage.endpoint> KP_S3_BUCKET=<測試 bucket> AWS_REGION
 |---|---|
 | 公司的 Temporal 要不要 TLS 或驗證 | 程式只用 `TEMPORAL_ADDRESS`、`TEMPORAL_NAMESPACE` 連線，不加密、不帶憑證（指南第 6.8 節）；要的話程式要先改 |
 | Temporal：位址、server 版本、誰建 namespace | 填 `temporal.address`、`temporal.namespace`。server 要 1.31 以上；namespace 由 Temporal 的管理者建，dynamic config 的 `matching.useNewMatcher` 不是 `false`（指南第 6.9 節「Temporal」） |
-| Temporal：task queue 的 partition 數 | 部署的交接記「partition 數設為 1」；這個 repo 的本機驗證啟動 dev server 時設了 `matching.numTaskqueueReadPartitions=1` 與 `matching.numTaskqueueWritePartitions=1`；指南第 6.9 節「Temporal」沒有把它列為必要。用這兩個 key 問 Temporal 的管理者 |
+| Temporal：task queue 的 partition 數 | 每個 task queue 一個 partition：`matching.numTaskqueueReadPartitions=1` 與 `matching.numTaskqueueWritePartitions=1`，可以只對平台的 namespace 設。理由、少了它的後果與怎麼設：指南第 6.9 節「Temporal」。用這兩個 key 問 Temporal 的管理者 |
 | Temporal：和別人共用一個 server 時 | namespace 只放這個平台的 Worker Deployment：promoter 會退役不在 `profiles` 上的（`values.yaml` 的 `temporal.namespace`）。要驗證的話，平台用的身分要能註冊與列出 search attribute（`search-attributes` Job）、列出與描述 Worker Deployment 和它的版本、設 current version、刪除版本與 deployment（promoter、`apply-adoption`），以及啟動 workflow |
-| 模型端點（VLM、摘要、d3）的位址、key、header 與模型名稱 | `inference.<queue>.baseUrl` 與它的 Secret（選填的 `api-key`、`headers`），只掛到那一種 worker；d3 要在 `{baseUrl}/v1/systemone`。每個服務實際接受的模型名稱（服務端的模型名稱）：和 Processing Profile 檔送的不同時，寫在 `profiles.<版本>.models`（`vlm`、`summary`、`d3`，每個版本各一份），變成那個版本那一種 worker 的 `KP_<SERVICE>_MODEL`；它不進 reuse key。d3 只能是同一個模型、同一個 revision 的另一個名稱。關掉 d3 是新的 Processing Profile 版本，沒有設定可以關。VLM 或 d3 的名稱不對或端點缺了的話那個格式不會被採用；摘要的不會擋住採用（採用前的測試頁太短，不呼叫摘要服務），要到第一份有 500 字元以上段落的文件才失敗，所以採用之後送一份這樣的文件確認。細節在 `kp-canonicalization` 的 README「模型端點要提供什麼」 |
+| 模型端點（VLM、摘要、d3）的位址、key、header 與模型名稱 | `inference.<queue>.baseUrl` 與它的 Secret（選填的 `api-key`、`headers`），只掛到那一種 worker；d3 要在 `{baseUrl}/v1/systemone`。每個服務實際接受的模型名稱（服務端的模型名稱）：和 Processing Profile 檔送的不同時，寫在 `profiles.<版本>.models`（`vlm`、`summary`、`d3`，每個版本各一份），變成那個版本那一種 worker 的 `KP_<SERVICE>_MODEL`；它不進 reuse key。d3 只能是同一個模型、同一個 revision 的另一個名稱。關掉 d3 是新的 Processing Profile 版本，沒有設定可以關。VLM 或 d3 的名稱不對或端點缺了的話那個格式不會被採用；摘要的不會擋住採用（採用前的測試頁太短，不呼叫摘要服務），要到第一份有 500 字元以上段落的文件才失敗，所以採用之後送一份這樣的文件確認（用哪個 Source、怎麼收：指南第 6.9 節第 6 步；失敗了怎麼查、要不要重送：第 9 步「結果不如預期時」）。細節在 `kp-canonicalization` 的 README「模型端點要提供什麼」 |
 | 公司的 d3 服務是不是 `vllm-sr/d3-mini` 的 revision `bd0090dd758d32ba59ef5c749910a8e87fc4391f` | 填 `profiles.<版本>.models` 的 `d3` 之前先問提供服務的團隊。`d3-check` 的校準與門檻只對這個 revision 成立，每筆結果也照樣記這個模型與 revision；不是的話不要用名稱指過去（結果照樣產生，判定卻不可信，紀錄上看不出來），要先出新的 `d3-check` 版本與新的 Processing Profile 版本 |
 | 對外的 https origin 與 ingress | `admission.publicUrl`，也是 SDK 與端到端驅動程式用的位址。ingress 只開 `/v1/`，上傳路徑放寬 body 上限、關閉緩衝、放寬 timeout（指南第 6.2 節、第 6.9 節第 8 步） |
 | registry 與 Secret 同步（Vault）的路徑 | `image.*`、`imagePullSecrets`、`promoter.tag`：tag 照公司的 `<release unit>:<timestamp>`，`promoter.tag` 用最新的。values 引用的每個 Secret（指南第 6.9 節「平台的設定」）；SIT 另有 `kp-sit-postgres`，`kp-storage` 兼作物件儲存的 root 憑證 |
