@@ -51,6 +51,10 @@ scripts/heavy-lock e2e -- .venv/bin/python -m tools.e2e.up --run --evidence OUT.
 （`examples/per_document.py`、`examples/per_resource.py`，原封不動掛在 Temporal worker 上）；
 reference projection 是部署的一部分。
 
+**只在測試環境。** 測試環境（pilot 的目標）可以 `kubectl port-forward`；PROD 不能 `port-forward`，也不在 pod 裡下指令，
+所以這支驅動程式在 PROD 跑不了（使用者 2026-12-11，#562）。PROD 的驗收是從 Source 經 ingress 走一次（指南第 6.9 節第 9 步）
+加上 owner 團隊自己的流程；要在 PROD 跑整套情境得把它包成叢集裡的 Job，另開票。
+
 **在哪裡跑。** 在 `kp-admission` repo 的根目錄，建好開發環境之後（`uv sync --frozen`；`tools/` 與 `examples/` 不在 image 裡）。
 那台機器要連得到三個地方：
 

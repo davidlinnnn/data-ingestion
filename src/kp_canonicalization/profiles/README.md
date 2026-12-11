@@ -140,6 +140,31 @@ The tests use the defaults with DEV's changes (`tests/dev_settings.py`). A local
 only the variable, so a local paper-pdf run with d3 on this machine's CPU sets
 `KP_CANONICALIZATION_SETTINGS='{"d3_request_deadline_s": {"total": 120}, "d3_concurrency_per_document": 1}'`.
 
+**Model names on the wire** (#562; ADR-0010 as amended by #562). A component is the method's
+declared identity and enters the reuse key; the name a worker sends to its service does not.
+`KP_VLM_MODEL`, `KP_SUMMARY_MODEL` and `KP_D3_MODEL`, each optional and read only by that queue's
+worker, are the `model` of every request to that service. Unset or empty, the worker sends the
+profile's name: for vlm and summary the text after the first `/` of the component
+(`company-vlm/Qwen3.8-27B` sends `Qwen3.8-27B`), for d3 the name `d3-check`'s request carries
+(`vllm-sr/d3-mini`). The Processing Result's components, the d3 signal's `model` and every module
+digest stay as they are; the response's `model` and `system_fingerprint` are recorded as before
+(the item's provider artifact, each receipt). A value with leading or trailing whitespace or a
+non-printable character stops the worker (exit 2, naming the variable). Each of those workers
+logs, at start, `model name sent to <service>: <name>` with `service`, `model`, `model_source`
+(`deployment` or `profile`) and `component`.
+
+- **Per version.** The chart takes the names from `profiles.<version>.models` (`vlm`, `summary`,
+  `d3`), so the old and the new version of an upgrade each call their own model. A key that is
+  not a queue the version declares fails the render.
+- **A new model.** The same model under another name, or a new model whose results may stand
+  beside the old ones, is a change of the value. A new model whose results must replace the old
+  ones is a new profile version whose component names it, adopted and refreshed. Pointing the
+  name at another model without a new version makes reuse treat both as one identity; only the
+  recorded response `model` and fingerprint tell them apart.
+- **Order.** An image before #562 ignores the variables and sends the profile's name: with a
+  value set, a rollback to such an image has every request to a service that does not serve the
+  profile's name refused (`INFERENCE_REQUEST_REJECTED`).
+
 **Method-level limitations** (what a version's methods can get wrong, such as reading order on
 some layouts) are no part of a profile file either, and no Canonical content carries them. They
 are listed per Processing Profile version in the

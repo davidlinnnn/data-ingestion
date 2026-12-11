@@ -97,3 +97,38 @@ A file that still has either section does not load. Nothing was released when th
 so `paper-pdf@1.yaml` changed in place and no method version moved. Where the text above says
 the profile's `runtime` section, read the worker's settings. See the
 [operating document](../../src/kp_canonicalization/profiles/README.md) § Settings.
+
+Amended on 2026-12-11 by
+[#562](https://github.com/davidlinnnn/data-ingestion/issues/562) (the user's ruling): the model
+name a worker sends to an external service is a deployment setting, apart from the component.
+The company's endpoints serve the same model under the company's own names, and the model may be
+revised over time, with or without reprocessing; the user asked for all three services to take
+the name at deployment while versioning keeps working.
+
+- A method's component stays its declared identity and enters the key; the name on the wire
+  does not. A vlm, summary or d3 worker sends `KP_VLM_MODEL`, `KP_SUMMARY_MODEL` or
+  `KP_D3_MODEL` when set, else the profile's name (for vlm and summary the text after the first
+  `/` of the component, for d3 the name the `d3-check` package's request carries). The
+  substitution happens in the transport, so no method package, module digest, Processing Result
+  component or d3 signal changes. The response's `model` and `system_fingerprint` are recorded
+  per answer as before.
+- The chart sets the names per Processing Profile version (`profiles.<version>.models`), not once
+  for the deployment: during an upgrade the old and the new version run side by side, and the
+  new version's component may name a new model, so one global value would make one of them call
+  the other's model.
+
+| Case | What to do | Result |
+|---|---|---|
+| The company's service name differs from the component (the same model) | Give the name in the version's `models` | Results keep the component as their label |
+| A model revision, no reprocessing | Change the value, or nothing if the name stays | Processed Documents keep their results and later ones use the new model; each answer records the response's `model` and fingerprint |
+| A model revision, reprocessing | A new Processing Profile version whose component names the new model, adopted and refreshed | Every Document is processed again |
+
+The name stays out of the key because only the name changes in the first case, and the second
+case is the user's explicit choice not to reprocess; putting the name in the key would reprocess
+every Document in both. The cost: pointing the name at another model without a new version makes
+reuse treat the two as one identity, and only the recorded response `model` and fingerprint tell
+which model produced a result. This is the provider-swap consequence above, now also reachable
+through deployment values. An image from before #562 ignores the variables and sends the
+profile's name, so with a value set, a rollback to such an image has every request to a service
+that does not serve that name refused. See the
+[operating document](../../src/kp_canonicalization/profiles/README.md) § Settings.
