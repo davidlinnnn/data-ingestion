@@ -117,7 +117,7 @@ def test_settings_reach_only_the_workers_of_their_version():
 
 
 def models_by_worker(*sets: str) -> dict[tuple[str, str], dict[str, str]]:
-    """(version, queue) -> the KP_*_MODEL variables of that worker."""
+    """(version, queue) -> the KP_<SERVICE>_MODEL variables of that worker."""
     found = {}
     for o in render(*sets):
         labels = o["metadata"].get("labels", {})
@@ -130,7 +130,7 @@ def models_by_worker(*sets: str) -> dict[tuple[str, str], dict[str, str]]:
 
 
 def test_a_model_name_reaches_only_its_versions_worker_of_its_queue():
-    """#562: profiles.<version>.models.<queue> becomes KP_<QUEUE>_MODEL of that one worker."""
+    """#562: profiles.<version>.models.<queue> becomes KP_<SERVICE>_MODEL of that one worker."""
     assert all(v == {} for v in models_by_worker().values())  # the plain example sets none
 
     pdf_only = models_by_worker(

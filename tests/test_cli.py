@@ -12,13 +12,14 @@ import pytest
 
 from kp_canonicalization import cli, families
 from kp_canonicalization.cli import JsonFormatter, main, service_headers
+from kp_canonicalization.identity import canonical_json
 from kp_canonicalization.methods import InventoryItem, d3_check
 from kp_canonicalization.ports.inference import RequestRejected, completion
 from kp_canonicalization.ports.object_store import DictObjectStore
 from kp_canonicalization.profile import latest_profile, load_profile
-from kp_canonicalization.stages import EnrichInput, InventoryRef
+from kp_canonicalization.stages import EnrichInput, InventoryRef, OutcomeRef
 from kp_canonicalization.stages.enrich_vlm import send_items
-from tests import test_d3_check
+from tests import summary, test_d3_check
 from tests.d3 import system_one
 from tests.vlm import CANNED
 
@@ -261,6 +262,8 @@ def endpoint(accepts: str, seen: list[httpx.Request]) -> httpx.MockTransport:
         if request.url.path.endswith("/v1/systemone"):
             return httpx.Response(200, content=system_one(body, 0.9).body)
         schema = body.get("response_format", {}).get("json_schema", {}).get("name")
+        if schema and request.url.host == "summary.test":  # the DEV fake answers each step
+            return httpx.Response(200, content=completion(json.dumps(summary.answer(body))).body)
         return httpx.Response(200, content=completion(json.dumps(CANNED.get(schema, {}))).body)
 
     return httpx.MockTransport(handle)
@@ -268,7 +271,7 @@ def endpoint(accepts: str, seen: list[httpx.Request]) -> httpx.MockTransport:
 
 def in_worker(monkeypatch, queue, model, accepts, use, deployment=None) -> list[httpx.Request]:
     """Run `kp-canonicalization worker --queue <queue>` on the bundled profile of deployment
-    (paper-pdf@1 when None), with KP_<QUEUE>_MODEL set to model (unset when None), up to its
+    (paper-pdf@1 when None), with KP_<SERVICE>_MODEL set to model (unset when None), up to its
     Temporal worker; there run
     use(ports, runtime), the ports and runtime the command built, instead of polling. Its model
     service accepts only the name accepts. Returns the requests that service saw."""
@@ -380,8 +383,12 @@ def test_the_worker_logs_the_name_it_sends_and_where_it_comes_from(
     assert line["message"] == f"model name sent to {queue}: {model or PROFILE_NAMES[queue]}"
 
 
-@pytest.mark.parametrize("value", [" name", "name\n", " ", "na\tme"])
-def test_a_model_name_with_surrounding_space_or_a_control_character_stops_the_worker(
+@pytest.mark.parametrize(
+    "value",
+    [" name", "name\n", " ", "na\tme", "na　me", "name ", "​name"],
+    ids=["space", "newline", "blank", "tab", "full-width-space", "no-break-space", "zero-width"],
+)
+def test_a_served_model_name_with_surrounding_whitespace_or_a_non_printable_character_exits_2(
     monkeypatch, capsys, value
 ):
     monkeypatch.setenv("KP_VLM_BASE_URL", "http://vlm.invalid")
@@ -418,7 +425,23 @@ async def one_item(queue: str, store: DictObjectStore) -> InventoryItem:
     return {**test_d3_check.ITEM, "input_refs": refs}
 
 
-@pytest.mark.parametrize("queue", ["vlm", "d3"])
+async def summarized(store: DictObjectStore, ports, runtime) -> OutcomeRef:
+    """The Document Summary of a two-section assembly (no PDF parse), through the summary
+    Activities in workflow order."""
+    sections = summary.outlined([(1, "Intro", 2000), (1, "Method", 2000)])
+    assembly = await put(store, "in/assembly.json", sections)
+    item = {**summary.ITEM, "input_refs": [assembly]}
+    del item["document_uid"]
+    inventory = canonical_json({"items": [item]})
+    await store.put_if_absent("in/inventory", inventory)
+    ref = InventoryRef("in/inventory", hashlib.sha256(inventory).hexdigest(), False, 1)
+    (outcome,) = await summary.summarize_all(
+        ports, runtime, EnrichInput("doc_1", ref, "req_1", "run_1")
+    )
+    return outcome
+
+
+@pytest.mark.parametrize("queue", ["vlm", "summary", "d3"])
 def test_the_setting_changes_no_reuse_key_component_or_d3_signal(monkeypatch, root_logging, queue):
     """One item through the worker's own ports and runtime, with the deployment's name and with
     the profile's: the same reuse key (the outcome's path), the same outcome record (the d3
@@ -429,12 +452,15 @@ def test_the_setting_changes_no_reuse_key_component_or_d3_signal(monkeypatch, ro
     def run(model):
         async def use(ports, runtime):
             store = DictObjectStore()
-            item = await one_item(queue, store)
             ports = dataclasses.replace(ports, store=store)
-            input = EnrichInput(
-                "doc_1", InventoryRef("in/inventory", "0" * 64, False, 1), "req_1", "run_1"
-            )
-            (outcome,) = await send_items(input, ports, runtime, queue, [item], 1)
+            if queue == "summary":
+                outcome = await summarized(store, ports, runtime)
+            else:
+                item = await one_item(queue, store)
+                input = EnrichInput(
+                    "doc_1", InventoryRef("in/inventory", "0" * 64, False, 1), "req_1", "run_1"
+                )
+                (outcome,) = await send_items(input, ports, runtime, queue, [item], 1)
             methods = [
                 (m.ref, m.components, m.module_digest) for m in runtime.profile.methods.values()
             ]

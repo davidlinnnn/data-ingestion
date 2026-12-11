@@ -11,11 +11,12 @@ KP_SUMMARY_BASE_URL and KP_SUMMARY_API_KEY, the OpenAI-compatible endpoint of th
 Summary's model, which only the summary worker needs;
 KP_D3_BASE_URL and KP_D3_API_KEY, the root of the d3 decision model's System One service and
 its bearer key, which only the d3 worker needs. KP_VLM_MODEL, KP_SUMMARY_MODEL and KP_D3_MODEL,
-each optional and read only by that service's worker, are the model name every request to that
-service carries (#562); unset or empty, it is the Processing Profile's: for vlm and summary the
-text after the first "/" of the component, for d3 the name d3-check's request carries. The name
-enters no reuse key and no record. A worker whose variable has leading or trailing whitespace
-or a character that is not printable exits 2 naming the variable; each logs the name it sends
+each optional and read only by that service's worker, are the served model name, the model name
+every request to that service carries (#562); unset or empty, it is the Processing Profile's:
+for vlm and summary the text after the first "/" of the component, for d3 the name d3-check's
+request carries. The name enters no reuse key and no record. A worker whose variable has
+surrounding whitespace, or a non-printable character anywhere (control characters, full-width or
+no-break space, zero-width characters), exits 2 naming the variable; each logs the name it sends
 and its source at start (served_model).
 Without its API_KEY a service's requests carry no Authorization header. KP_VLM_HEADERS,
 KP_SUMMARY_HEADERS and KP_D3_HEADERS, each optional and mounted from a Secret, are a JSON object
@@ -247,15 +248,17 @@ SERVICES = ("vlm", "summary", "d3")
 
 
 def model_setting(service: str) -> str | None:
-    """KP_<SERVICE>_MODEL, the model name every request to service carries in place of the
+    """KP_<SERVICE>_MODEL, the served model name every request to service carries in place of the
     Processing Profile's (#562), or None when it is unset or empty. Raises ValueError naming the
-    variable when the value has leading or trailing whitespace or a character that is not
-    printable: such a name is a typo, and the service would refuse every request."""
+    variable when the value has surrounding whitespace or a non-printable character anywhere
+    (str.isprintable): such a name is a typo, and the service would refuse every request."""
     variable = f"KP_{service.upper()}_MODEL"
     value = os.environ.get(variable, "")
     if value != value.strip() or not value.isprintable():
         raise ValueError(
-            f"{variable} must be a model name without surrounding whitespace or control characters"
+            f"{variable} must be a served model name without surrounding whitespace or a "
+            "non-printable character (control characters, full-width or no-break space, "
+            "zero-width characters)"
         )
     return value or None
 
@@ -263,8 +266,9 @@ def model_setting(service: str) -> str | None:
 def served_model(
     service: Service, profile: ProcessingProfile, setting: str | None
 ) -> dict[str, Any]:
-    """The model name requests to service carry and where it comes from, as the worker logs it at
-    start: {"service", "model", "model_source": "deployment" (setting) or "profile",
+    """The served model name requests to service carry and where it comes from, as the worker logs
+    it at start: {"service", "model", "model_source": "deployment" (setting) or "profile" (the
+    Processing Profile),
     "component": the component the profile declares, which results record whatever is sent}.
     The profile's name is enrich_vlm.model's for vlm and summary; for d3 the MODEL that its
     Quality Check package's request carries, and None with the component when it lists none."""
