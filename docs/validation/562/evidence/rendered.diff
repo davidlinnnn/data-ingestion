@@ -1,0 +1,15 @@
+611a612,613
+>             # the version's own name: two versions side by side may call two models (#562)
+>             - {name: KP_VLM_MODEL, value: "site-vlm-a"}
+697a700,701
+>             # the version's own name: two versions side by side may call two models (#562)
+>             - {name: KP_SUMMARY_MODEL, value: "site-summary-a"}
+956a961,962
+>             # the version's own name: two versions side by side may call two models (#562)
+>             - {name: KP_VLM_MODEL, value: "site-vlm-a"}
+1042a1049,1050
+>             # the version's own name: two versions side by side may call two models (#562)
+>             - {name: KP_SUMMARY_MODEL, value: "site-summary-a"}
+1128a1137,1138
+>             # the version's own name: two versions side by side may call two models (#562)
+>             - {name: KP_D3_MODEL, value: "site-d3-a"}

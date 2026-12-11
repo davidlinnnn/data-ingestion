@@ -1,0 +1,17 @@
+{"check": "register Resource: 201, then 200", "ok": true, "seen": [201, 200]}
+{"check": "qs:pdf-98ed38: declare 201", "ok": true, "seen": 201}
+{"check": "qs:pdf-98ed38: uploads[].url on the public origin", "ok": true, "seen": ["https://kp-e2e.example/v1/batches/bat_073e697c05db45238574432a5c4daceb/items/0/files/policy.pdf"]}
+{"check": "qs:pdf-98ed38: upload 204", "ok": true, "seen": {"policy.pdf": 204}}
+{"check": "qs:pdf-98ed38: finalize 202 with request_id", "ok": true, "seen": 202}
+{"check": "qs:pdf-98ed38: request queued, processing/canonical, then succeeded with no projections", "ok": true, "seen": ["queued", "processing/canonical", "succeeded"]}
+{"check": "qs:pdf-98ed38: status canonical_ready, canonical ready, serving empty, latest is it", "ok": true, "seen": {"document_id": "qs:pdf-98ed38", "document_uid": "doc_4fa3db39fc5c43fcad40de160a0bf0b6", "readiness": "canonical_ready", "since": "2026-12-11T15:08:32.346414Z", "canonical": {"state": "ready", "source_version": "1", "canonical_revision_id": "crv_a89f5137b1e949ada8d357d091c7e2e8"}, "serving": [], "latest": {"source_version": "1", "request_id": "req_a89f5137b1e949ada8d357d091c7e2e8", "state": "succeeded", "phase": null, "error": null}, "deletion": null, "details": null}}
+{"check": "qs:md-553-98ed38: declare 201", "ok": true, "seen": 201}
+{"check": "qs:md-553-98ed38: uploads[].url on the public origin", "ok": true, "seen": ["https://kp-e2e.example/v1/batches/bat_f38180b0cd0845a7b47da708ef25f85f/items/0/files/check.md", "https://kp-e2e.example/v1/batches/bat_f38180b0cd0845a7b47da708ef25f85f/items/0/files/check.png"]}
+{"check": "qs:md-553-98ed38: both uploads 204 (attachment declared IMAGE/PNG; x=1)", "ok": true, "seen": {"check.md": 204, "check.png": 204}}
+{"check": "qs:md-553-98ed38: finalize 202 with request_id", "ok": true, "seen": 202}
+{"check": "qs:md-553-98ed38: request queued, processing/canonical, then succeeded with no projections", "ok": true, "seen": ["queued", "processing/canonical", "succeeded"]}
+{"check": "qs:md-553-98ed38: status canonical_ready, canonical ready, serving empty, latest is it", "ok": true, "seen": {"document_id": "qs:md-553-98ed38", "document_uid": "doc_1092d959cbd945a3ba6ac2440a86b50d", "readiness": "canonical_ready", "since": "2026-12-11T15:08:33.635195Z", "canonical": {"state": "ready", "source_version": "1", "canonical_revision_id": "crv_b54f4c2961474faeacb00aa3a21a8c25"}, "serving": [], "latest": {"source_version": "1", "request_id": "req_b54f4c2961474faeacb00aa3a21a8c25", "state": "succeeded", "phase": null, "error": null}, "deletion": null, "details": null}}
+{"check": "qs:md-553-98ed38: the Source Revision stores image/png", "ok": true, "seen": {"check.md": "text/markdown", "check.png": "image/png"}}
+{"check": "qs:md-553-mismatch-98ed38: declare 201", "ok": true, "seen": 201}
+{"check": "qs:md-553-mismatch-98ed38: uploads[].url on the public origin", "ok": true, "seen": ["https://kp-e2e.example/v1/batches/bat_ceb9bbaac8184bd887b353513c433127/items/0/files/check.md", "https://kp-e2e.example/v1/batches/bat_ceb9bbaac8184bd887b353513c433127/items/0/files/x.png"]}
+{"check": "qs:md-553-mismatch-98ed38: non-PNG bytes declared image/png; x=1 -> 422 MEDIA_TYPE_MISMATCH", "ok": true, "seen": {"check.md": 204, "x.png": 422, "x.png:error": "MEDIA_TYPE_MISMATCH"}}

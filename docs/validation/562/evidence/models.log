@@ -1,0 +1,22 @@
+{"listening": 18703, "names": {"vlm": "site-vlm-a", "summary": "site-summary-a", "d3": "site-d3-a"}}
+{"service": "vlm", "path": "/vlm/v1/chat/completions", "model": "Qwen3.8-27B", "status": 404}
+{"service": "vlm", "path": "/vlm/v1/chat/completions", "model": "other-name", "status": 404}
+{"service": "summary", "path": "/summary/v1/chat/completions", "model": "Qwen3.8-27B", "status": 404}
+{"service": "summary", "path": "/summary/v1/chat/completions", "model": "other-name", "status": 404}
+{"service": "d3", "path": "/d3/v1/systemone", "model": "vllm-sr/d3-mini", "status": 404}
+{"service": "d3", "path": "/d3/v1/systemone", "model": "other-name", "status": 404}
+{"service": "vlm", "path": "/vlm/v1/chat/completions", "model": "Qwen3.8-27B", "status": 404}
+{"service": "vlm", "path": "/vlm/v1/chat/completions", "model": "Qwen3.8-27B", "status": 404}
+{"service": "vlm", "path": "/vlm/v1/chat/completions", "model": "site-vlm-a", "status": 200}
+{"service": "vlm", "path": "/vlm/v1/chat/completions", "model": "site-vlm-a", "status": 200}
+{"service": "d3", "path": "/d3/v1/systemone", "model": "site-d3-a", "status": 200}
+{"service": "d3", "path": "/d3/v1/systemone", "model": "site-d3-a", "status": 200}
+{"service": "vlm", "path": "/vlm/v1/chat/completions", "model": "site-vlm-a", "status": 200}
+{"service": "d3", "path": "/d3/v1/systemone", "model": "site-d3-a", "status": 200}
+{"service": "d3", "path": "/d3/v1/systemone", "model": "site-d3-a", "status": 200}
+{"service": "vlm", "path": "/vlm/v1/chat/completions", "model": "site-vlm-a", "status": 200}
+{"service": "vlm", "path": "/vlm/v1/chat/completions", "model": "site-vlm-a", "status": 200}
+{"service": "vlm", "path": "/vlm/v1/chat/completions", "model": "site-vlm-a", "status": 200}
+{"service": "vlm", "path": "/vlm/v1/chat/completions", "model": "site-vlm-a", "status": 200}
+{"service": "vlm", "path": "/vlm/v1/chat/completions", "model": "site-vlm-a", "status": 200}
+{"service": "vlm", "path": "/vlm/v1/chat/completions", "model": "site-vlm-a", "status": 200}

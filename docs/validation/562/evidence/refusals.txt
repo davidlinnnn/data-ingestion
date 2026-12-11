@@ -1,0 +1,19 @@
+== unknown-key
+profiles: {paper-pdf-1: {models: {vision: site-vlm-a}}}
+Error: execution error at (knowledge-platform/templates/workers.yaml:6:4): profiles.paper-pdf-1.models.vision is not a model service: vlm, summary or d3
+
+Use --debug flag to render out invalid YAML
+== undeclared-queue
+profiles: {markdown-1: {models: {d3: site-d3-a}}}
+Error: execution error at (knowledge-platform/templates/workers.yaml:6:4): profiles.markdown-1.models.d3 names a queue that markdown-1 does not declare
+
+Use --debug flag to render out invalid YAML
+== not-a-string
+profiles: {paper-pdf-1: {models: {vlm: 123}}}
+Error: execution error at (knowledge-platform/templates/workers.yaml:6:4): profiles.paper-pdf-1.models.vlm is not a string
+
+Use --debug flag to render out invalid YAML
+== deploy/check-config with refuse-unknown-key.yaml: exit 1
+Error: execution error at (knowledge-platform/templates/workers.yaml:6:4): profiles.paper-pdf-1.models.vision is not a model service: vlm, summary or d3
+
+Use --debug flag to render out invalid YAML

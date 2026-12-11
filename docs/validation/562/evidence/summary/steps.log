@@ -1,0 +1,10 @@
+16:52:44 ok: the strict model stand-in listens (10 s)
+16:57:23 ok: PostgreSQL, the object store and Temporal ready (242 s)
+16:57:24 ok: Temporal ready (1 s)
+16:57:25 synced with profiles.<version>.models
+16:57:42 ok: every Deployment available (17 s)
+16:59:03 ok: adoption applied: application/pdf and text/markdown (81 s)
+16:59:04 ok: the summarized document's request succeeded
+16:59:04 ok: summary requests: 7, with site-summary-a and 200: 7
+16:59:04 ok: the outcomes of the document's items are in outcomes.txt
+16:59:07 exit 0; cluster deleted, stand-ins stopped

@@ -1,0 +1,4 @@
+kp_admission_adoption_status{media_type="application/pdf",reason="check_failed",result="waiting"} 1.0
+kp_admission_adoption_status{media_type="text/markdown",reason="check_failed",result="waiting"} 1.0
+kp_admission_adoption_status_seconds{media_type="application/pdf"} 65.453784
+kp_admission_adoption_status_seconds{media_type="text/markdown"} 65.409

@@ -1,0 +1,54 @@
+{
+ "platform_url": "https://kp-e2e.example",
+ "local_http": "http://127.0.0.1:18782",
+ "source_credential": "rehearsal-source",
+ "reference": "retrieval",
+ "per_document": {
+  "projection": "e2e-per-document",
+  "credential": "rehearsal-per-document"
+ },
+ "per_resource": {
+  "projection": "e2e-per-resource",
+  "credential": "rehearsal-per-resource"
+ },
+ "query_url": "http://127.0.0.1:18783",
+ "query_token": "rehearsal-user",
+ "temporal": {
+  "address": "127.0.0.1:18711",
+  "namespace": "e2e-owners"
+ },
+ "control": {
+  "source_credential": "rehearsal-control",
+  "projection": "e2e-absent"
+ },
+ "formats": [
+  "pdf",
+  "markdown"
+ ],
+ "about": {
+  "ticket": "#562",
+  "where": "kind cluster kp-562, chart from the knowledge-platform-chart clone",
+  "kubernetes": "v1.34.3",
+  "product_repos": {
+   "kp-admission": {
+    "head": "a8e52589edbb118742c6de1a7bbe9a723daa4734",
+    "source": "7afcafb74e6892a5edd072850d06913ea7afaa14"
+   },
+   "kp-canonicalization": {
+    "head": "6cc0ef7ed46683cfb3dbb629d747a6db106bfead",
+    "source": "7afcafb74e6892a5edd072850d06913ea7afaa14"
+   },
+   "knowledge-platform-chart": {
+    "head": "2199ec6bb73b3d49b6d3cda873be568668d25fde",
+    "source": "7afcafb74e6892a5edd072850d06913ea7afaa14"
+   }
+  },
+  "rig_commit": "7afcafb74e6892a5edd072850d06913ea7afaa14",
+  "models": "strict stand-in (docs/validation/562/models.py), site names only",
+  "images": {
+   "kp-admission": "sha256:564ab65072b0d3e32148250509418222f40a4382f96da115b44096b87623a4fe",
+   "kp-canonicalization": "sha256:0f8c18f027c0cbfd96280ab12e467a7f47d870186cf1b50e5e0ac78458e53d78"
+  },
+  "cronjobs": "chart defaults: enforce, declare and apply-adoption every minute, scan and reconcile every 5"
+ }
+}

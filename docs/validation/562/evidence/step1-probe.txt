@@ -1,0 +1,7 @@
+required  ok       an upload in parts is invisible until completed: (404, 0)
+required  ok       incomplete uploads are listed by the exact key: 1
+optional  ok       incomplete uploads are listed by a folder prefix: 
+required  ok       an aborted upload cannot complete and leaves nothing: (404, 404, 0)
+required  ok       deleting an absent key succeeds: 200
+optional  ok       completing onto an existing key with If-None-Match: * is refused: 412
+optional  ok       copying onto an existing key with If-None-Match: * is refused: 412, existing object kept

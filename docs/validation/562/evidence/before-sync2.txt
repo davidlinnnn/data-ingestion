@@ -1,0 +1,32 @@
+deploy kp-api generation 1
+deploy kp-dispatcher generation 1
+deploy kp-markdown-1-inference-20261211224356 generation 1
+deploy kp-markdown-1-orchestration-20261211224356 generation 1
+deploy kp-markdown-1-summary-20261211224356 generation 1
+deploy kp-markdown-1-vlm-20261211224356 generation 1
+deploy kp-paper-pdf-1-d3-20261211224356 generation 1
+deploy kp-paper-pdf-1-inference-20261211224356 generation 1
+deploy kp-paper-pdf-1-orchestration-20261211224356 generation 1
+deploy kp-paper-pdf-1-summary-20261211224356 generation 1
+deploy kp-paper-pdf-1-vlm-20261211224356 generation 1
+deploy kp-projection-puller generation 1
+deploy kp-projection-query generation 1
+deploy kp-sit-postgres generation 1
+deploy kp-sit-s3 generation 1
+pod kp-api-5c8bc88c66-49qzl d593049d-7ba4-4dec-a1db-646081f41237
+pod kp-api-5c8bc88c66-b4jhv d0530e52-dd10-4a9b-9b6c-c18b8fd4cd67
+pod kp-dispatcher-575455fd54-bbl4z 357b8952-f55d-42dc-b719-1ec38fc60b13
+pod kp-dispatcher-575455fd54-sffqj 459171bc-a9d0-47f5-990b-b831667c7822
+pod kp-markdown-1-inference-20261211224356-5947859b98-2sdgq 1628606d-9cc7-4830-8a8f-998a8cc91e22
+pod kp-markdown-1-orchestration-20261211224356-78b7df675-zdb6b 4483fc8a-3038-4181-84f0-c5237cbdf5ef
+pod kp-markdown-1-summary-20261211224356-855676798b-qnhb2 06513051-994a-4f1f-b775-57a7950632c3
+pod kp-markdown-1-vlm-20261211224356-5f886c97c9-7ch8w b2d9090e-f6b4-409c-9b61-6624749cc569
+pod kp-paper-pdf-1-d3-20261211224356-8669974d5-qx76p 0df74011-25a1-4921-9acc-bc0fcbc0aedb
+pod kp-paper-pdf-1-inference-20261211224356-7bb6476586-n5l84 14874b45-0d67-4154-9f5e-836a88fb9f62
+pod kp-paper-pdf-1-orchestration-20261211224356-648c55f8c9-r652w 898d0f3e-0c78-4284-a226-e89aaa8f01ed
+pod kp-paper-pdf-1-summary-20261211224356-8ffc7c8fd-7p59l a6513cf6-e4bf-44dc-bf7f-0735a9293128
+pod kp-paper-pdf-1-vlm-20261211224356-7bd4fcc599-8zxf7 3cba8ac4-dff5-4142-b419-cbf9a57cd624
+pod kp-projection-puller-5bccf8d8f4-mg9b9 9d6e273d-65d2-47bc-9534-6cb0f1d11769
+pod kp-projection-query-7d8c46664f-9zxsk f6fc1e1d-fb85-4bfe-9ff5-be55db7bb08d
+pod kp-sit-postgres-589667b4d5-v6tbb acf26cfc-9f7b-42ee-947e-945c50253d47
+pod kp-sit-s3-bc97b8d75-6ctbk 0e974005-8d55-43ad-8e0b-03beb28368f6
