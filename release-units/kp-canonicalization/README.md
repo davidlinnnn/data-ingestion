@@ -105,8 +105,11 @@ worker 的設定（Temporal、物件儲存、回報用的 token、模型端點�
   （和上表不同時寫進 `profiles.<版本>.models`；公司的名稱只放在公司的部署 repo）。
 - 名稱不被接受時請求被拒（`INFERENCE_REQUEST_REJECTED`）；服務答不了時那個項目沒有結果，finalize 讓 request 失敗
   （`ENRICHMENT_INCOMPLETE`、`QUALITY_CHECK_INCOMPLETE`）。兩種情況下採用前的測試 workflow 都不是 `complete`，`apply-adoption` 停在 `check_failed`（指南第 6.9 節
-  第 6 步），那個格式的 item 都是 `UNSUPPORTED_FORMAT`：`application/pdf` 要 VLM、摘要與 d3（測試頁有一張帶字的圖與一張表），
-  `text/markdown` 要 VLM 與摘要。
+  第 6 步），那個格式的 item 都是 `UNSUPPORTED_FORMAT`：`application/pdf` 的測試頁呼叫 VLM 與 d3（它有一張帶字的圖與一張表），
+  `text/markdown` 的呼叫 VLM。
+- **採用前的測試不呼叫摘要服務**：`document-summary` 只為 500 字元以上的段落寫句子（`MIN_SECTION_SIZE`），測試頁的段落都比它短。
+  摘要服務的位址或名稱錯了，採用照樣通過，第一份有這種段落的文件才以 `INFERENCE_REQUEST_REJECTED` 失敗。摘要的名稱在 summary
+  worker 的啟動 log（`model name sent to summary`）對，採用之後送一份有 500 字元以上段落的文件確認。
 
 ## `paper-pdf@1` 的狀態
 
