@@ -8,7 +8,7 @@ GitLab，公司的 CI 從那裡建 image。開發只在這個 repo 做；產物 
 
 - 每個檔放哪裡：[`ownership.toml`](ownership.toml)。最長的前綴決定歸屬；沒有歸屬的檔讓拆分失敗。
   新增檔案時在這裡補一行，`tests/test_split.py` 在 CI 上檢查。
-- `release-units/<樹>/` 底下的檔放到那個樹的根目錄（兩個 Dockerfile）。
+- `release-units/<樹>/` 底下的檔放到那個樹的根目錄（Dockerfile、`.dockerignore`、README，worker 的 `assemble-weights.py`）。
 - 兩個 release unit 的 `pyproject.toml` 與 `uv.lock` 由拆分從這個 repo 的那一份產生；和這個 repo 的
   lock 共有的套件版本相同，不同時拆分失敗。
 - 每個樹的根目錄有 `SOURCE.md`，記來源的 commit。
@@ -102,15 +102,7 @@ scripts/check-sdk-wheel 3.12
 
 ## 只有在現場才能確認的
 
-| 項目 | 影響 | 開發機上的預設 |
-|---|---|---|
-| base image 的來源：Debian 上的 Python 3.12，與 uv 的 image | `PYTHON_IMAGE`、`UV_IMAGE` | Docker Hub 的 `python:3.12-slim-bookworm`、`ghcr.io/astral-sh/uv:0.11.14` |
-| Python 套件的來源：PyPI 與 PyTorch CPU 版的鏡像 | `PYPI_URL`、`TORCH_URL` | `pypi.org`、`download.pytorch.org/whl/cpu` |
-| Debian 套件的來源 | worker 的 image 用 apt 裝 `libgl1`、`libglib2.0-0`、`libxcb1`；連不到 Debian 的來源時，base image 要先帶著它們或設好鏡像 | `deb.debian.org` |
-| 節點的 CPU 架構 | `--platform`；公司機器是 Ubuntu VM（使用者 2026-12-10），多半是 `linux/amd64`，用 `uname -m` 或 `kubectl get nodes -o wide` 確認 | 兩種都建過（#540） |
-| 公司 CI 的建置工具 | Dockerfile 用一般寫法，應該都能建；`--platform` 是 docker 的參數，其他工具有各自的寫法 | Docker 29 與 BuildKit |
-| 一個 repo 能不能出 image 再加 wheel | 不行的話，wheel 在開發機建好手動交給 owner 團隊（#208） | |
-| pipeline 再拉一次時，公司加的 CI 設定檔會不會被蓋掉 | 會的話，GitLab 可以把 CI 設定檔指到另一個 project（#208） | |
-| 公司的 CI 設定檔的路徑（放在內部拉進來的那一份，使用者 2026-12-10） | `--ci-file` | `.gitlab-ci.yml` |
-| 公司的 CI 有沒有保留建置快取 | 有的話，只改程式碼的發布只多一層約 1.6 MB 的 image；每次從零建的話，套件與權重那兩層可能也換新 | |
-| 公司的 GitLab 與那條 pipeline 有沒有 repo 或單檔大小的上限 | `kp-canonicalization` 約 400 MB，最大的檔 45 MiB | |
+現場清單只有一份：`release-units/kp-admission/README.md` 的「現場清單」（拆分時放到 `kp-admission` 樹的根目錄，所以在公司讀得到）。
+建 image 與 repo 的那幾項（base image、套件與 Debian 套件的來源、CPU 架構、建置工具、wheel、CI 設定檔的路徑與會不會被蓋掉、
+建置快取、大小上限）列在它的「建 image 與 repo」。其中兩項的來源：公司的機器是 Ubuntu VM、公司的 CI 設定檔放在內部拉進來
+的那一份，都是使用者 2026-12-10 的回答；wheel 與 CI 設定檔的做法見 #208。
