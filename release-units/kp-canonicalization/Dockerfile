@@ -10,6 +10,11 @@
 #   --build-arg UV_IMAGE=...      the image uv is copied from
 #   --build-arg PYPI_URL=...      a mirror of https://pypi.org/simple
 #   --build-arg TORCH_URL=...     a mirror of https://download.pytorch.org/whl/cpu
+#   --build-arg DEBIAN_URL=...           a mirror of http://deb.debian.org/debian, and
+#   --build-arg DEBIAN_SECURITY_URL=...  of http://deb.debian.org/debian-security, for the apt
+#     step; each replaces that line of the base image's debian.sources (deb822, as the default
+#     image has), and the build fails when the line is not there. Unset, the base image's own
+#     sources are used.
 # Three layers change at their own pace, so a release that changes only our code adds only the
 # last: the locked packages (deps), the weights (weights), our packages (build, the files the
 # project's install added to the venv).
@@ -50,8 +55,18 @@ COPY weights /tmp/weights
 RUN PYTHONPATH=/tmp/checker python /tmp/assemble-weights.py /tmp/weights /models
 
 FROM ${PYTHON_IMAGE}
+ARG DEBIAN_URL=""
+ARG DEBIAN_SECURITY_URL=""
 # opencv-python (from rapidocr) links against X and GL even when nothing is displayed.
-RUN apt-get update && apt-get install -y --no-install-recommends libgl1 libglib2.0-0 libxcb1 \
+RUN sources=/etc/apt/sources.list.d/debian.sources \
+    && if [ -n "$DEBIAN_URL" ]; then \
+      grep -q '^URIs: http://deb.debian.org/debian$' $sources \
+      && sed -i "s|^URIs: http://deb.debian.org/debian$|URIs: $DEBIAN_URL|" $sources; fi \
+    && if [ -n "$DEBIAN_SECURITY_URL" ]; then \
+      grep -q '^URIs: http://deb.debian.org/debian-security$' $sources \
+      && sed -i "s|^URIs: http://deb.debian.org/debian-security$|URIs: $DEBIAN_SECURITY_URL|" \
+        $sources; fi \
+    && apt-get update && apt-get install -y --no-install-recommends libgl1 libglib2.0-0 libxcb1 \
     && rm -rf /var/lib/apt/lists/*
 COPY --from=deps /app/.venv /app/.venv
 COPY --from=weights /models /models
