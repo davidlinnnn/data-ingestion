@@ -52,7 +52,8 @@ admission:
   adoption:
     application/pdf: {declaration: 1, version: paper-pdf@1, refresh: none}
     text/markdown: {declaration: 1, version: markdown@1, refresh: none}
-  # set only once the projection runs and takes (guide 6.9)
+  # A first deployment may list a projection in the same sync that deploys it; a projection added
+  # later is listed only once it runs and takes (guide 6.9, the order).
   knowledgeProfiles:
     km: [retrieval]
 
