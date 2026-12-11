@@ -105,7 +105,7 @@ image 的 `PATH` 上有 `kp-admission`、`kp-reference-projection`、`kp-referen
 | 從 Source 走一次 | 第 6.9 節第 9 步：quick start，預期值在它下面的表。見下面「quick start 的 `readiness`」 |
 | reference projection 的查詢端點 | 下面 |
 | 物件儲存 | 下面；第 6.9 節第 1 步與第 6.10 節的驗收 |
-| 端到端（Source 加兩個 owner，PDF 與 Markdown，情境 1 到 8 與對照組） | `docs/validation/510/README.md` 的「對已部署的實例怎麼跑」：驅動程式在哪裡跑、要連到什麼、要登記的值與 `CONFIG.json` 的例子。只在測試環境（pilot 的目標）跑得了：PROD 不能 `kubectl port-forward`，也不在 pod 裡下指令，所以這支驅動程式在 PROD 跑不了。PROD 的驗收是從 Source 經 ingress 走一次（指南第 6.9 節第 9 步）加上 owner 團隊自己的流程；要在 PROD 跑整套情境得把它包成叢集裡的 Job，另開票 |
+| 端到端（Source 加兩個 owner，PDF 與 Markdown，情境 1 到 8 與對照組） | `docs/validation/510/README.md` 的「對已部署的實例怎麼跑」：驅動程式在哪裡跑、要連到什麼、要登記的值與 `CONFIG.json` 的例子。只在測試環境跑得了，PROD 怎麼驗收見那一節的「只在測試環境」 |
 
 **quick start 的 `readiness`。** 第 9 步的表寫 `readiness` 是 `canonical_ready`、`serving` 每一列是 `not_ready`：
 那是 Source 要求的讀取端還沒開始拿文件的時候。Source 沒有要求讀取端時，request 是 `succeeded`、`readiness` 是
@@ -168,7 +168,7 @@ export KP_S3_ENDPOINT=<storage.endpoint> KP_S3_BUCKET=<測試 bucket> AWS_REGION
 | Temporal：位址、server 版本、誰建 namespace | 填 `temporal.address`、`temporal.namespace`。server 要 1.31 以上；namespace 由 Temporal 的管理者建，dynamic config 的 `matching.useNewMatcher` 不是 `false`（指南第 6.9 節「Temporal」） |
 | Temporal：task queue 的 partition 數 | 部署的交接記「partition 數設為 1」；這個 repo 的本機驗證啟動 dev server 時設了 `matching.numTaskqueueReadPartitions=1` 與 `matching.numTaskqueueWritePartitions=1`；指南第 6.9 節「Temporal」沒有把它列為必要。用這兩個 key 問 Temporal 的管理者 |
 | Temporal：和別人共用一個 server 時 | namespace 只放這個平台的 Worker Deployment：promoter 會退役不在 `profiles` 上的（`values.yaml` 的 `temporal.namespace`）。要驗證的話，平台用的身分要能註冊與列出 search attribute（`search-attributes` Job）、列出與描述 Worker Deployment 和它的版本、設 current version、刪除版本與 deployment（promoter、`apply-adoption`），以及啟動 workflow |
-| 模型端點（VLM、摘要、d3）的位址、key、header 與模型名稱 | `inference.<queue>.baseUrl` 與它的 Secret（選填的 `api-key`、`headers`），只掛到那一種 worker；d3 要在 `{baseUrl}/v1/systemone`。每個服務實際接受的模型名稱：和 Processing Profile 檔送的不同時，寫在 `profiles.<版本>.models`（`vlm`、`summary`、`d3`，每個版本各一份），變成那個版本那一種 worker 的 `KP_<QUEUE>_MODEL`；它不進 reuse key。關掉 d3 是新的 Processing Profile 版本，沒有設定可以關。名稱不對或端點缺了的話那個格式不會被採用。細節在 `kp-canonicalization` 的 README「模型端點要提供什麼」 |
+| 模型端點（VLM、摘要、d3）的位址、key、header 與模型名稱 | `inference.<queue>.baseUrl` 與它的 Secret（選填的 `api-key`、`headers`），只掛到那一種 worker；d3 要在 `{baseUrl}/v1/systemone`。每個服務實際接受的模型名稱（服務端的模型名稱）：和 Processing Profile 檔送的不同時，寫在 `profiles.<版本>.models`（`vlm`、`summary`、`d3`，每個版本各一份），變成那個版本那一種 worker 的 `KP_<SERVICE>_MODEL`；它不進 reuse key。d3 只能是同一個模型、同一個 revision 的另一個名稱。關掉 d3 是新的 Processing Profile 版本，沒有設定可以關。名稱不對或端點缺了的話那個格式不會被採用。細節在 `kp-canonicalization` 的 README「模型端點要提供什麼」 |
 | 對外的 https origin 與 ingress | `admission.publicUrl`，也是 SDK 與端到端驅動程式用的位址。ingress 只開 `/v1/`，上傳路徑放寬 body 上限、關閉緩衝、放寬 timeout（指南第 6.2 節、第 6.9 節第 8 步） |
 | registry 與 Secret 同步（Vault）的路徑 | `image.*`、`imagePullSecrets`、`promoter.tag`：tag 照公司的 `<release unit>:<timestamp>`，`promoter.tag` 用最新的。values 引用的每個 Secret（指南第 6.9 節「平台的設定」）；SIT 另有 `kp-sit-postgres`，`kp-storage` 兼作物件儲存的 root 憑證 |
 | 開發環境：套件與 Python 從哪裡來 | CI 的檢查、測試、探測程式與端到端驅動程式都從 `uv sync --frozen` 開始，它從 `uv.lock` 記的網址下載（這個 repo：`files.pythonhosted.org`；`kp-canonicalization` 另有 `download.pytorch.org` 與 `download-r2.pytorch.org`）。只連得到鏡像時，照上面「建置、檢查與測試」的另一種做法。Python 3.12：機器上沒有時 `uv` 會去下載。`scripts/check` 的 pyright 第一次執行時用 npm 下載 pyright 本體（`npm install pyright@<version>`，放在使用者的快取），要 Node.js 與連得到 npm registry 或它的鏡像 |
@@ -184,7 +184,7 @@ export KP_S3_ENDPOINT=<storage.endpoint> KP_S3_BUCKET=<測試 bucket> AWS_REGION
 |---|---|---|
 | base image 的來源：Debian 上的 Python 3.12，與 uv 的 image | `PYTHON_IMAGE`、`UV_IMAGE` | Docker Hub 的 `python:3.12-slim-bookworm`、`ghcr.io/astral-sh/uv:0.11.14` |
 | Python 套件的來源：PyPI 與 PyTorch CPU 版的鏡像 | `PYPI_URL`、`TORCH_URL`（只有 worker） | `pypi.org`、`download.pytorch.org/whl/cpu` |
-| Debian 套件的來源 | worker 的 image 用 apt 裝 `libgl1`、`libglib2.0-0`、`libxcb1`。`DEBIAN_URL`、`DEBIAN_SECURITY_URL` 是 `deb.debian.org/debian` 與 `deb.debian.org/debian-security` 的鏡像，各換掉 base image 的 `debian.sources` 裡那一行。`apt-get update` 遇到連不到的來源只印警告、不失敗；`DEBIAN_URL` 連不到時，建置在安裝那一步失敗（`has no installation candidate`，開發機上用不存在的主機試過）。鏡像的 TLS 憑證與套件簽章怎麼驗，在現場確認 | 不給：base image 本來的來源，`deb.debian.org` |
+| Debian 套件的來源 | worker 的 image 用 apt 裝 `libgl1`、`libglib2.0-0`、`libxcb1`。`DEBIAN_URL`、`DEBIAN_SECURITY_URL` 是 `deb.debian.org/debian` 與 `deb.debian.org/debian-security` 的鏡像，各換掉 base image 的 `debian.sources` 裡那一行。給了任一個時，apt 讀不到任何一個來源就建置失敗（`apt-get update --error-on=any`；不給時照 base image 的預設，連不到的來源只印警告）。網址不能含 `&`、`|` 或反斜線；它留在 image 的 sources 檔與建置紀錄裡，不能帶帳密。鏡像的 TLS 憑證與套件簽章怎麼驗，在現場確認 | 不給：base image 本來的來源，`deb.debian.org` |
 | 節點的 CPU 架構 | `--platform`；公司機器是 Ubuntu VM，多半是 `linux/amd64`，用 `uname -m` 或 `kubectl get nodes -o wide` 確認 | `linux/amd64` 與 `linux/arm64` 都建過 |
 | 公司 CI 的建置工具 | Dockerfile 只用一般的寫法；`--platform` 是 docker 的參數，其他工具有各自的寫法 | Docker 29 與 BuildKit |
 | 一個 repo 能不能出 image 再加 wheel | 不行的話，`kp-sdk` 的 wheel 在開發機建好，手動交給 owner 團隊 | |

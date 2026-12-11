@@ -84,8 +84,8 @@ The checks of the deployment values (#137, #541). Each fails the render with the
   - a version's current is not among its builds;
   - an adopted version has no build in profiles;
   - a version declares a queue that workers.queues does not run (replicas 0 or no entry);
-  - a version's models (served model names, #562) is not a map, has a key other than vlm, summary
-    or d3, or one the version does not declare, or a value that is not a string.
+  - a version's models (served model names, #562) is not a map, or has a key other than vlm,
+    summary or d3, or one the version does not declare; a value that is not a string.
 */}}
 {{- define "kp.checkProfiles" -}}
 {{- $queues := include "kp.queues" . | fromJsonArray -}}

@@ -26,8 +26,10 @@ docker build --platform linux/amd64 -t kp-canonicalization:<timestamp> .
 - 建置參數（預設都是公開的來源）：`--build-arg PYTHON_IMAGE=...`（Debian 上的 Python 3.12，要有 apt）、`UV_IMAGE=...`、
   `PYPI_URL=...`（PyPI 的鏡像）、`TORCH_URL=...`（PyTorch CPU 版的鏡像）。最後一層用 apt 裝 `libgl1`、`libglib2.0-0`、
   `libxcb1`：`DEBIAN_URL=...`（`http://deb.debian.org/debian` 的鏡像）與 `DEBIAN_SECURITY_URL=...`（`http://deb.debian.org/debian-security`
-  的鏡像）各換掉 base image 的 `/etc/apt/sources.list.d/debian.sources` 裡那一行 `URIs:`，base image 沒有那一行時建置失敗；
-  不給時用 base image 本來的來源（`kp-admission` README 的現場清單）。image 以 uid 10001 執行，
+  的鏡像）各換掉 base image 的 `/etc/apt/sources.list.d/debian.sources` 裡那一行 `URIs:`。建置失敗的情況：base image 沒有
+  那一行；網址含 `&`、`|` 或反斜線；給了任一個而 apt 讀不到任何一個來源（`apt-get update --error-on=any`）。不給時用 base
+  image 本來的來源（`kp-admission` README 的現場清單）。鏡像的網址留在 image 的 sources 檔與建置紀錄裡，不能帶帳密。
+  image 以 uid 10001 執行，
   `DOCLING_ARTIFACTS_PATH=/models`、`HF_HUB_OFFLINE=1`。
 - `uv sync --frozen` 從 `uv.lock` 記的網址下載（`files.pythonhosted.org`、`download.pytorch.org`、`download-r2.pytorch.org`）。
   只連得到鏡像時，照 `kp-admission` README 的做法建開發環境，第一個 `uv pip install` 再加 Dockerfile 的
@@ -74,24 +76,29 @@ worker 的設定（Temporal、物件儲存、回報用的 token、模型端點�
 
 - VLM 與摘要的 `baseUrl` 是 `/chat/completions` 前面的那一段（例如結尾是 `/v1`）。不會跟著 redirect；`429`、`5xx`、
   連不上與逾時算服務不可用，其他非 2xx 算被拒。`markdown@1` 沒有 `d3` 這條 queue。
-- **送出去的名稱是部署的設定**（#562）。端點以別的名稱提供同一個模型時，在 chart 的 `profiles.<版本>.models` 寫
-  `vlm`、`summary`、`d3`（都選填）：chart 給那個版本那一種 worker `KP_VLM_MODEL`、`KP_SUMMARY_MODEL`、`KP_D3_MODEL`，
-  每個請求以它為 `model`（d3 換掉請求裡的名稱）。沒寫或空字串時送上表的名稱。前後有空白或控制字元時 worker 以 exit code 2
+- **服務端的模型名稱是部署的設定**（served model name，#562）。端點以別的名稱提供同一個模型時，在 chart 的
+  `profiles.<版本>.models` 寫 `vlm`、`summary`、`d3`（都選填）：chart 給那個版本那一種 worker `KP_<SERVICE>_MODEL`
+  （`KP_VLM_MODEL`、`KP_SUMMARY_MODEL`、`KP_D3_MODEL`），每個請求以它為 `model`（d3 換掉請求裡的名稱）。沒寫或空字串時送
+  上表的名稱。值前後有空白，或任何位置有不可列印的字元（控制字元、全形或不換行空白、零寬字元）時，worker 以 exit code 2
   結束，stderr 寫出是哪個變數。worker 啟動時的 log 有一行 `model name sent to <service>: <名稱>`，帶 `model_source`
-  （`deployment` 或 `profile`）與 `component`。
+  （`deployment`，或送 Processing Profile 檔的名稱時是 `profile`）與 `component`。端點接受哪個名稱：OpenAI 相容的端點有實作
+  `GET {baseUrl}/models` 時從那裡列出；d3 問提供服務的團隊。
 - 這個名稱不進 reuse key：Processing Result 記的 component、d3 的 signal 記的 `vllm-sr/d3-mini` 與 method 的 module digest
-  都不變；回應的 `model` 與 `system_fingerprint` 照舊記在每個項目的回應原文（`provider_artifact_ref`）與每次請求的收據
-  （`src/kp_canonicalization/profiles/README.md` 的 Settings、`docs/adr/0010-reuse-key-from-method-identity-and-source-digest.md`
-  的 #562 amendment）。每個 Processing Profile 版本各寫一份，因為升級時新舊版本的 worker 並存，各自呼叫自己的模型：
+  都不變（`src/kp_canonicalization/profiles/README.md` 的 Settings）。每個 Processing Profile 版本各寫一份，因為升級時新舊
+  版本的 worker 並存，各自呼叫自己的模型：
 
   | 情況 | 怎麼做 | 結果 |
   |---|---|---|
   | 公司的服務名稱和 component 不同（同一個模型） | 在 `profiles.<版本>.models` 給名稱 | 處理紀錄的標籤仍是 component |
-  | 模型改版，不重刷 | 改 `profiles.<版本>.models` 的值，或名稱沒變就不改 | 已處理的文件保留舊結果，之後的用新模型；每個項目的回應原文與收據記著回應的 `model` 與 `system_fingerprint` |
-  | 模型改版，要重刷 | 新的 Processing Profile 版本（它的 component 指名新模型），走採用與 refresh；它的 `profiles.<新版本>.models` 另寫 | 每份文件重新處理 |
+  | VLM 或摘要的模型改版，不重刷 | 改 `profiles.<版本>.models` 的值，或名稱沒變就不改 | 已處理的文件保留舊結果，之後的用新模型 |
+  | 模型改版要重刷，以及 d3 的任何改版 | 新的 Processing Profile 版本（它的 component 指名新模型；d3 是新的 `d3-check` 版本），走採用與 refresh；它的 `profiles.<新版本>.models` 另寫 | 每份文件重新處理（d3 只重跑檢查與 finalize） |
 
-  把名稱指到另一個模型而不出新版本時，重用把兩者當成同一個身分，只有回應的 `model` 與 `system_fingerprint` 看得出來。
-- #562 之前的 image 不讀這三個變數，照上表送名稱：設了值之後退回那種 image，端點不接受上表名稱的那個服務，每個請求被拒。
+  d3 的值只能是 `vllm-sr/d3-mini` 在 `d3-check` 釘住的 revision 的另一個名稱：校準與門檻只對那個 revision 成立，signal 照樣記
+  套件的模型與 revision，指到別的 revision 時門檻不再成立、signal 卻看不出來。把名稱指到另一個模型而不出新版本時，重用把兩者
+  當成同一個身分。名稱不變時，沒有任何紀錄保證分得出兩者：OpenAI 相容的服務在回應的 `model` 送回服務端的名稱，所以它只看得出
+  名稱換了；`system_fingerprint` 只在服務有送時才記（每個項目的回應原文與每次請求的收據），d3 不記。
+- 升級與退回：這個值可以和 image 在同一次同步加上。worker 啟動的 log 沒有 `model name sent to` 那一行的 image 不讀這三個
+  變數，照上表送名稱：端點不再接受上表的名稱之後，不要退回那種 image，每個請求會被拒，拿掉這個值也沒用。
 - d3 的開關只在 Processing Profile 檔（列不列 `d3-check@1`）；關掉 d3 是一個新的 Processing Profile 版本。chart 也不給 worker
   `--profile`（載入 image 裡的檔）。
 - 所以要向公司要的是：VLM 與摘要的 OpenAI 相容端點、d3 的 System One 服務，以及每一個服務實際接受的模型名稱

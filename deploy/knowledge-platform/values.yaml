@@ -169,9 +169,12 @@ referenceProjection:
 #     current: "20261211093000"             # one of builds; the promoter makes it current
 #     queues: [orchestration, inference, vlm, summary, d3]   # the profile file's queues
 #     settings: {}                          # KP_CANONICALIZATION_SETTINGS of its workers
-#     models: {vlm: "<served model name>"}  # optional KP_<QUEUE>_MODEL of its vlm, summary and d3
-#                                           # workers: the name the endpoint serves; unset sends the
-#                                           # profile's. A key that is not a queue it declares fails
+#     models: {vlm: "<served model name>"}  # optional KP_<SERVICE>_MODEL of its vlm, summary and
+#                                           # d3 workers: the served model name; unset sends the
+#                                           # Processing Profile's (d3: only another name for the
+#                                           # same model and revision). The render fails on a key
+#                                           # other than vlm, summary or d3, or one the version
+#                                           # does not declare; a value that is not a string
 profiles: {}
 
 workers:

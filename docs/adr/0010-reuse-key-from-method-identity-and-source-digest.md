@@ -99,19 +99,25 @@ the profile's `runtime` section, read the worker's settings. See the
 [operating document](../../src/kp_canonicalization/profiles/README.md) § Settings.
 
 Amended on 2026-12-11 by
-[#562](https://github.com/davidlinnnn/data-ingestion/issues/562) (the user's ruling): the model
-name a worker sends to an external service is a deployment setting, apart from the component.
-The company's endpoints serve the same model under the company's own names, and the model may be
-revised over time, with or without reprocessing; the user asked for all three services to take
-the name at deployment while versioning keeps working.
+[#562](https://github.com/davidlinnnn/data-ingestion/issues/562) (the user's ruling): the served
+model name, the model name a worker sends to an external service, is a deployment setting, apart
+from the component. The company's endpoints serve the same model under the company's own names,
+and the model may be revised over time, with or without reprocessing; the user asked for all
+three services to take the name at deployment while versioning keeps working.
 
-- A method's component stays its declared identity and enters the key; the name on the wire
+- A method's component stays its declared identity and enters the key; the served model name
   does not. A vlm, summary or d3 worker sends `KP_VLM_MODEL`, `KP_SUMMARY_MODEL` or
-  `KP_D3_MODEL` when set, else the profile's name (for vlm and summary the text after the first
-  `/` of the component, for d3 the name the `d3-check` package's request carries). The
+  `KP_D3_MODEL` when set, else the Processing Profile's name (for vlm and summary the text after
+  the first `/` of the component, for d3 the name the `d3-check` package's request carries). The
   substitution happens in the transport, so no method package, module digest, Processing Result
-  component or d3 signal changes. The response's `model` and `system_fingerprint` are recorded
-  per answer as before.
+  component or d3 signal changes.
+- For d3 the value may only be another name for the `d3-check` package's `MODEL` at its
+  `REVISION`. [ADR-0011](0011-model-judged-strong-signals-d3-quality-check.md) and the package hold
+  the calibration and `t_d` for that model at that revision, a change of either is a new
+  `d3-check` version, and the signal records the package's `MODEL` and `REVISION` whatever is
+  sent. A revised d3 model is a new `d3-check` version, so a new Processing Profile version,
+  which reruns the check and finalize only. Pointed at another revision, the thresholds no longer
+  hold and the signal still names the package's model and revision.
 - The chart sets the names per Processing Profile version (`profiles.<version>.models`), not once
   for the deployment: during an upgrade the old and the new version run side by side, and the
   new version's component may name a new model, so one global value would make one of them call
@@ -120,15 +126,28 @@ the name at deployment while versioning keeps working.
 | Case | What to do | Result |
 |---|---|---|
 | The company's service name differs from the component (the same model) | Give the name in the version's `models` | Results keep the component as their label |
-| A model revision, no reprocessing | Change the value, or nothing if the name stays | Processed Documents keep their results and later ones use the new model; each answer records the response's `model` and fingerprint |
-| A model revision, reprocessing | A new Processing Profile version whose component names the new model, adopted and refreshed | Every Document is processed again |
+| A model revision, no reprocessing (vlm and summary only) | Change the value, or nothing if the name stays | Processed Documents keep their results and later ones use the new model |
+| A model revision, reprocessing (and every d3 revision) | A new Processing Profile version whose component (for d3, whose `d3-check` version) names the new model, adopted and refreshed | Every Document is processed again (for d3, the check and finalize only) |
 
 The name stays out of the key because only the name changes in the first case, and the second
 case is the user's explicit choice not to reprocess; putting the name in the key would reprocess
 every Document in both. The cost: pointing the name at another model without a new version makes
-reuse treat the two as one identity, and only the recorded response `model` and fingerprint tell
-which model produced a result. This is the provider-swap consequence above, now also reachable
-through deployment values. An image from before #562 ignores the variables and sends the
-profile's name, so with a value set, a rollback to such an image has every request to a service
-that does not serve that name refused. See the
+reuse treat the two as one identity. With an unchanged name nothing recorded is guaranteed to
+tell them apart: an OpenAI-compatible server echoes the served model name in the response's
+`model`, so that field shows a change of served name only, and `system_fingerprint` is recorded
+when the service sends one (the d3 transport records none).
+
+Order. An image from before #562 ignores the variables and sends the Processing Profile's name, so
+the value may be set in the same sync as the image. Once an endpoint does not serve the
+Processing Profile file's name, do not roll back to an image from before #562: it would have
+every request to that service refused, and removing the value does not help.
+
+Where the text above says that anything that changes a method's output lives inside that
+method's package, read: except the served model name, which a deployment sets (for d3, only
+another name for the same model at the same revision). Where it says a change through the
+repository is the only path the design allows, read: a change of model may also arrive through
+the served model name. Where it says a provider replacing a model behind an unchanged name is
+detected only by recording the response's model and fingerprint fields and raising a manual
+version bump, read: the same holds for a deployment pointing the served model name at another
+model, and those fields may not tell (above). See the
 [operating document](../../src/kp_canonicalization/profiles/README.md) § Settings.
