@@ -76,6 +76,10 @@ spec:
             {{- $prefix := printf "KP_%s" (upper $queue) }}
             {{- include "kp.require" (dict "value" $service.baseUrl "name" (printf "inference.%s.baseUrl" $queue)) }}
             - {name: {{ $prefix }}_BASE_URL, value: {{ $service.baseUrl | quote }}}
+            {{- with get ($entry.models | default dict) $queue }}
+            # the version's own name: two versions side by side may call two models (#562)
+            - {name: {{ $prefix }}_MODEL, value: {{ . | quote }}}
+            {{- end }}
             {{- with $service.secret }}
             - name: {{ $prefix }}_API_KEY
               valueFrom: {secretKeyRef: {name: {{ . | quote }}, key: api-key, optional: true}}

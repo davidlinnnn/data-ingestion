@@ -109,6 +109,14 @@ The checks of the deployment values (#137, #541). Each fails the render with the
       {{- fail (printf "profiles.%s declares the %s queue, but workers.queues.%s runs no pod" $name . .) }}
     {{- end }}
   {{- end }}
+  {{- range $service, $_ := $entry.models }}
+    {{- if not (has $service (list "vlm" "summary" "d3")) }}
+      {{- fail (printf "profiles.%s.models.%s is not a model service: vlm, summary or d3" $name $service) }}
+    {{- end }}
+    {{- if not (has $service $declared) }}
+      {{- fail (printf "profiles.%s.models.%s names a queue that %s does not declare" $name $service $name) }}
+    {{- end }}
+  {{- end }}
 {{- end }}{{ end }}
 {{- range $type, $entry := .Values.admission.adoption }}
   {{- if and $entry (ne (toString $entry.version) "none") }}

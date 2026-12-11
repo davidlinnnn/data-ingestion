@@ -169,6 +169,9 @@ referenceProjection:
 #     current: "20261211093000"             # one of builds; the promoter makes it current
 #     queues: [orchestration, inference, vlm, summary, d3]   # the profile file's queues
 #     settings: {}                          # KP_CANONICALIZATION_SETTINGS of its workers
+#     models: {vlm: "<served model name>"}  # optional KP_<QUEUE>_MODEL of its vlm, summary and d3
+#                                           # workers: the name the endpoint serves; unset sends the
+#                                           # profile's. A key that is not a queue it declares fails
 profiles: {}
 
 workers:

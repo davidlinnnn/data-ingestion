@@ -116,6 +116,46 @@ def test_settings_reach_only_the_workers_of_their_version():
                 assert setting is None
 
 
+def models_by_worker(*sets: str) -> dict[tuple[str, str], dict[str, str]]:
+    """(version, queue) -> the KP_*_MODEL variables of that worker."""
+    found = {}
+    for o in render(*sets):
+        labels = o["metadata"].get("labels", {})
+        if o["kind"] == "Deployment" and "kp.profile" in labels:
+            (container,) = o["spec"]["template"]["spec"]["containers"]
+            found[labels["kp.profile"], labels["kp.queue"]] = {
+                name: e["value"] for name, e in env(container).items() if name.endswith("_MODEL")
+            }
+    return found
+
+
+def test_a_model_name_reaches_only_its_versions_worker_of_its_queue():
+    """#562: profiles.<version>.models.<queue> becomes KP_<QUEUE>_MODEL of that one worker."""
+    assert all(v == {} for v in models_by_worker().values())  # the plain example sets none
+
+    pdf_only = models_by_worker(
+        "--set", "profiles.paper-pdf-1.models.vlm=<served vlm name>",
+        "--set", "profiles.paper-pdf-1.models.summary=<served summary name>",
+        "--set", "profiles.paper-pdf-1.models.d3=<served d3 name>",
+    )  # fmt: skip
+    expected = {
+        ("paper-pdf-1", "vlm"): {"KP_VLM_MODEL": "<served vlm name>"},
+        ("paper-pdf-1", "summary"): {"KP_SUMMARY_MODEL": "<served summary name>"},
+        ("paper-pdf-1", "d3"): {"KP_D3_MODEL": "<served d3 name>"},
+    }
+    assert pdf_only == {key: expected.get(key, {}) for key in pdf_only}
+
+    both = models_by_worker(
+        "--set", "profiles.paper-pdf-1.models.vlm=<served vlm name>",
+        "--set", "profiles.markdown-1.models.vlm=<next vlm name>",
+        "--set", "profiles.markdown-1.models.summary=",  # empty: as if unset
+    )  # fmt: skip
+    assert {key: v for key, v in both.items() if v} == {
+        ("paper-pdf-1", "vlm"): {"KP_VLM_MODEL": "<served vlm name>"},
+        ("markdown-1", "vlm"): {"KP_VLM_MODEL": "<next vlm name>"},
+    }
+
+
 def test_adoption_takes_each_versions_queues_from_its_profiles_entry():
     (config,) = [o for o in render() if o["metadata"]["name"] == "kp-admission"]
     adoption = json.loads(config["data"]["KP_ADOPTION"])
@@ -148,8 +188,22 @@ def test_the_example_queues_are_the_bundled_profile_files_queues():
             ["--set", "workers.queues.d3.replicas=0"],
             "profiles.paper-pdf-1 declares the d3 queue, but workers.queues.d3 runs no pod",
         ),
+        (
+            ["--set", "profiles.paper-pdf-1.models.vlms=<served model name>"],
+            "profiles.paper-pdf-1.models.vlms is not a model service: vlm, summary or d3",
+        ),
+        (
+            ["--set", "profiles.markdown-1.models.d3=<served model name>"],
+            "profiles.markdown-1.models.d3 names a queue that markdown-1 does not declare",
+        ),
     ],
-    ids=["current-not-built", "adopted-without-build", "declared-queue-without-worker"],
+    ids=[
+        "current-not-built",
+        "adopted-without-build",
+        "declared-queue-without-worker",
+        "model-of-no-service",
+        "model-of-an-undeclared-queue",
+    ],
 )
 def test_the_render_fails_with_the_reason(sets, reason):
     done = helm("template", "kp", str(CHART), "-f", str(EXAMPLE), *sets)
