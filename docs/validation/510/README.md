@@ -64,7 +64,7 @@ reference projection 是部署的一部分。
 - 查詢端點：Service `<release>-projection-query`（`referenceProjection.query.port`，預設 8080），chart 只給它 ClusterIP。
 - `temporal.address`：兩個 owner 的 workflow 用，不必是平台的 Temporal；連線不加密、不帶憑證，和平台一樣。
 
-從叢集外跑時，一種做法是 `kubectl port-forward`（公司准不准用、在 Istio 底下通不通，是現場要確認的事）：
+從叢集外跑時，一種做法是 `kubectl port-forward`（測試環境准用，使用者 2026-12-11；在 Istio 底下通不通，是現場要確認的事）：
 
 ```sh
 kubectl -n <namespace> port-forward svc/<release>-api 18680:8080 &

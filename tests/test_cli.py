@@ -266,15 +266,18 @@ def endpoint(accepts: str, seen: list[httpx.Request]) -> httpx.MockTransport:
     return httpx.MockTransport(handle)
 
 
-def in_worker(monkeypatch, queue, model, accepts, use) -> list[httpx.Request]:
-    """Run `kp-canonicalization worker --queue <queue>` on the bundled paper-pdf@1, with
-    KP_<QUEUE>_MODEL set to model (unset when None), up to its Temporal worker; there run
+def in_worker(monkeypatch, queue, model, accepts, use, deployment=None) -> list[httpx.Request]:
+    """Run `kp-canonicalization worker --queue <queue>` on the bundled profile of deployment
+    (paper-pdf@1 when None), with KP_<QUEUE>_MODEL set to model (unset when None), up to its
+    Temporal worker; there run
     use(ports, runtime), the ports and runtime the command built, instead of polling. Its model
     service accepts only the name accepts. Returns the requests that service saw."""
     variable = f"KP_{queue.upper()}"
     for name in ("MODEL", "API_KEY", "HEADERS"):
         monkeypatch.delenv(f"{variable}_{name}", raising=False)
     monkeypatch.delenv("TEMPORAL_DEPLOYMENT_NAME", raising=False)
+    if deployment:
+        monkeypatch.setenv("TEMPORAL_DEPLOYMENT_NAME", deployment)
     monkeypatch.delenv("KP_CANONICALIZATION_SETTINGS", raising=False)
     monkeypatch.setenv(f"{variable}_BASE_URL", f"http://{queue}.test/v1")
     if model is not None:
@@ -323,6 +326,25 @@ def test_each_service_sends_the_deployments_model_name_or_else_todays_request(
     expected = request if queue == "d3" and not model else {**request, "model": accepts}
     assert sent.content == httpx.Request("POST", sent.url, json=expected).content
     assert json.loads(sent.content)["model"] == accepts
+
+
+@pytest.mark.parametrize("queue", ["vlm", "summary"])
+@pytest.mark.parametrize("model", [SERVED, None])
+def test_a_markdown_worker_sends_the_deployments_model_name_or_else_the_profiles(
+    monkeypatch, root_logging, queue, model
+):
+    """markdown@1's vlm and summary workers take the variable the same way (#562)."""
+    accepts = model or PROFILE_NAMES[queue]
+    loaded = []
+
+    async def use(ports, runtime):
+        loaded.append(runtime.profile.id)
+        await send_one(queue, ports)
+
+    seen = in_worker(monkeypatch, queue, model, accepts, use, "markdown-1")
+
+    assert loaded == ["markdown@1"]
+    assert [json.loads(sent.content)["model"] for sent in seen] == [accepts]
 
 
 @pytest.mark.parametrize("queue", ["vlm", "summary", "d3"])

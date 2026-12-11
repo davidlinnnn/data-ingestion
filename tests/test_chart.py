@@ -1,5 +1,5 @@
 """The knowledge-platform chart (#541), rendered with the pilot example values: what it renders,
-the three values it refuses, and deploy/check-config. Needs helm on PATH: skipped without it on a
+the values it refuses, and deploy/check-config. Needs helm on PATH: skipped without it on a
 developer's machine; on CI (GitHub's ubuntu runner ships helm) a missing helm fails instead."""
 
 import json

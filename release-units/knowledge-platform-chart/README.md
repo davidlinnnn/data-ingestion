@@ -18,4 +18,4 @@ Knowledge Platform 的 Helm chart 與第一次部署要用的檔（#541）。這
 1. `kp-admission` 的 `README.md`：三個 repo 的關係、怎麼建 image 與跑測試、指南裡在別的 repo 的路徑、部署後怎麼測、現場清單（開始前先問的事）。
 2. `kp-admission` 的指南第 6.8 到 6.10 節，配這個 repo 的 `deploy/knowledge-platform/values.yaml` 與 `deploy/pilot-values.example.yaml`。
 3. `kp-canonicalization` 的 `README.md`：worker 的 image 與權重、模型端點要提供什麼、`paper-pdf@1` 的狀態。
-4. 部署之後的端到端流程：`kp-admission` 的 `docs/validation/510/README.md`「對已部署的實例怎麼跑」。
+4. 部署之後的端到端流程：`kp-admission` 的 `docs/validation/510/README.md`「對已部署的實例怎麼跑」（只在測試環境跑得了，PROD 的驗收也寫在那裡）。
