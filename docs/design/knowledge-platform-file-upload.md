@@ -474,7 +474,7 @@ printf '%s' "$TOKEN" | sha256sum    # 64 個小寫的十六進位字元；creden
 ```
 
 - `restore`：平台資料庫的還原宣告，0 以上的整數，沒寫時是 0。`retire`：讀取端名稱對它的退役宣告，1 以上的整數。不能有別的 key。
-- 沒有預設值：環境裡沒有它時，`api`、`enforce` 與 `declare` 以 exit code 2 結束，`check-config` 算它不合法。格式不對時印出的訊息和下面另外四個相同。
+- chart 的值是 `admission.handoffDeclarations`，預設 `{}`，chart 一律給這個變數，所以沒有宣告時不用寫。不經 chart、自己設環境變數時它沒有預設值：環境裡沒有它時，`api`、`enforce` 與 `declare` 以 exit code 2 結束，`check-config` 印出 `KP_HANDOFF_DECLARATIONS is required`。格式不對時印出的訊息和下面另外四個相同。
 
 前四個設定共同的行為（格式錯誤的訊息與「改了要重啟 pod」也適用於 `KP_HANDOFF_DECLARATIONS`）：
 
@@ -539,7 +539,7 @@ credential 本身可以是任意字串，平台只保存它的 SHA-256；建議�
 - **namespace**：每個環境一個，由 Temporal 的管理者建（`temporal operator namespace create --namespace <ns>`），`temporal.namespace` 指向它。它只放這個平台的 Worker Deployment：promoter 會退役不在 `profiles` 上的版本，owner 團隊的 workflow 放在別的 namespace。
 - **search attribute**：`DocumentUid`、`SourceRevisionId`、`TraceId`，都是 Keyword，由 `search-attributes` Job 註冊；沒註冊時每個 workflow 都啟動不了，採用停在 `gate_unavailable`。
 - **dynamic config**：確認 `matching.useNewMatcher` 沒有被設成 `false`（Task Queue Priority 要它；self-hosted 預設是開的，[Temporal 的文件](https://docs.temporal.io/develop/task-queue-priority-fairness)）。Worker Deployment 的 API 從 Server 1.31.0 GA，所以 server 要 1.31 以上；一個 namespace 最多 100 個 Worker Deployment、一個 deployment 最多 100 個版本（[profiles/README.md](../../src/kp_canonicalization/profiles/README.md) 的 Shape）。
-- **task queue 的 partition**：每個 task queue 一個 read 與一個 write partition，`matching.numTaskqueueReadPartitions=1`、`matching.numTaskqueueWritePartitions=1`（使用者 2026-12-11 接受；[#562 的預演](../validation/562/README.md)用這個設定跑）。理由：dispatcher 啟動的 workflow 與它的 Activity 都帶 priority（Source 交的文件是 `normal`，scan 開的重刷與重做是 `low`，排在後面），而 Temporal 只在一個 partition 之內照 priority 派送；預設是 4 個 partition，task 隨機分到各個 partition，一個 partition 裡低 priority 的 task 可能先於另一個 partition 裡高 priority 的被派送（[Temporal 的文件](https://docs.temporal.io/develop/task-queue-priority-fairness)）。#80 的驗證量過：預設的 partition 數之下，三次試驗有一次是另一個 partition 的 bulk Activity 先跑，一個 partition 時都照順序（[t2-tracer-bullet](../validation/80/t2-tracer-bullet/README.md)；[t2-queue-split](../validation/80/t2-queue-split/README.md) 的「Deployment settings this relies on」）。少了它不會啟動失敗，也沒有錯誤可看，只是順序不嚴格：重刷進行中時，Source 交的文件可能排在 scan 開的 `low` request 後面。共用的 Temporal server 上可以只對平台的 namespace 設：這兩個 key 接受 `namespace` 的 constraint（也可以再加 `taskQueueName`），沒有 constraint 的值套用到其他每個 namespace；read 與 write 要設成相同的值（[Temporal 的 dynamic config 文件](https://docs.temporal.io/references/dynamic-configuration)的 Constraints）。
+- **task queue 的 partition**：每個 task queue 一個 read 與一個 write partition，`matching.numTaskqueueReadPartitions=1`、`matching.numTaskqueueWritePartitions=1`。理由：dispatcher 啟動的 workflow 與它的 Activity 都帶 priority（Source 交的文件是 `normal`，scan 開的重刷與重做是 `low`，排在後面），而 Temporal 只在一個 partition 之內照 priority 派送；task 隨機分到各個 partition，一個 partition 裡低 priority 的 task 可能先於另一個 partition 裡高 priority 的被派送（[Temporal 的文件](https://docs.temporal.io/develop/task-queue-priority-fairness)）；這兩個 key 的預設值是 4（[dynamic config 的文件](https://docs.temporal.io/references/dynamic-configuration)）。開發時量過：預設的 partition 數之下，三次試驗有一次是另一個 partition 的低 priority Activity 先跑，一個 partition 時都照順序。少了它不會啟動失敗，也沒有錯誤可看，只是順序不嚴格：重刷進行中時，Source 交的文件可能排在 scan 開的 `low` request 後面。共用的 Temporal server 上可以只對平台的 namespace 設：這兩個 key 接受 `namespace` 的 constraint（也可以再加 `taskQueueName`），沒有 constraint 的值套用到其他每個 namespace；read 與 write 要設成相同的值（[Temporal 的 dynamic config 文件](https://docs.temporal.io/references/dynamic-configuration)的 Constraints）。
 - 連線不加密、不帶憑證（第 7.1 節）。
 
 #### 平台的設定
