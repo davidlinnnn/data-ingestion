@@ -196,6 +196,26 @@ def test_the_example_queues_are_the_bundled_profile_files_queues():
             ["--set", "profiles.markdown-1.models.d3=<served model name>"],
             "profiles.markdown-1.models.d3 names a queue that markdown-1 does not declare",
         ),
+        (
+            ["--set-json", 'profiles.paper-pdf-1.models=["vlm"]'],
+            "profiles.paper-pdf-1.models is not a map of queues to served model names",
+        ),
+        (
+            ["--set-json", 'profiles.paper-pdf-1.models.vlm={"x": "y"}'],
+            "profiles.paper-pdf-1.models.vlm is not a string",
+        ),
+        (
+            ["--set-json", 'profiles.paper-pdf-1.models.vlm=["a", "b"]'],
+            "profiles.paper-pdf-1.models.vlm is not a string",
+        ),
+        (
+            ["--set-json", "profiles.paper-pdf-1.models.summary=1.10"],  # YAML 1.10 is this number
+            "profiles.paper-pdf-1.models.summary is not a string",
+        ),
+        (
+            ["--set", "profiles.paper-pdf-1.models.d3=false"],
+            "profiles.paper-pdf-1.models.d3 is not a string",
+        ),
     ],
     ids=[
         "current-not-built",
@@ -203,6 +223,11 @@ def test_the_example_queues_are_the_bundled_profile_files_queues():
         "declared-queue-without-worker",
         "model-of-no-service",
         "model-of-an-undeclared-queue",
+        "models-not-a-map",
+        "model-a-map",
+        "model-a-list",
+        "model-a-number",
+        "model-false",
     ],
 )
 def test_the_render_fails_with_the_reason(sets, reason):

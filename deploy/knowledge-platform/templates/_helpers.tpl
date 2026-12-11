@@ -83,7 +83,9 @@ checksum/admission: {{ omit (include "kp.admissionConfig" . | fromJson) "KP_ADOP
 The checks of the deployment values (#137, #541). Each fails the render with the reason:
   - a version's current is not among its builds;
   - an adopted version has no build in profiles;
-  - a version declares a queue that workers.queues does not run (replicas 0 or no entry).
+  - a version declares a queue that workers.queues does not run (replicas 0 or no entry);
+  - a version's models (served model names, #562) is not a map, has a key other than vlm, summary
+    or d3, or one the version does not declare, or a value that is not a string.
 */}}
 {{- define "kp.checkProfiles" -}}
 {{- $queues := include "kp.queues" . | fromJsonArray -}}
@@ -109,7 +111,13 @@ The checks of the deployment values (#137, #541). Each fails the render with the
       {{- fail (printf "profiles.%s declares the %s queue, but workers.queues.%s runs no pod" $name . .) }}
     {{- end }}
   {{- end }}
-  {{- range $service, $_ := $entry.models }}
+  {{- if and $entry.models (not (kindIs "map" $entry.models)) }}
+    {{- fail (printf "profiles.%s.models is not a map of queues to served model names" $name) }}
+  {{- end }}
+  {{- range $service, $model := $entry.models }}
+    {{- if and (not (kindIs "invalid" $model)) (not (kindIs "string" $model)) }}
+      {{- fail (printf "profiles.%s.models.%s is not a string" $name $service) }}
+    {{- end }}
     {{- if not (has $service (list "vlm" "summary" "d3")) }}
       {{- fail (printf "profiles.%s.models.%s is not a model service: vlm, summary or d3" $name $service) }}
     {{- end }}
