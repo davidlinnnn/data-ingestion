@@ -3,6 +3,7 @@
 import hashlib
 import importlib.machinery
 import importlib.util
+import posixpath
 import re
 import subprocess
 import tomllib
@@ -287,10 +288,10 @@ def blocks(text: str) -> list[Block]:
     return found
 
 
-def written_paths(block: Block) -> set[str]:
-    """Relative link targets, and repo paths: a token with a "/" whose first segment is a
-    top-level directory here, without a placeholder or a glob, or a `python -m` module whose
-    first segment is (as its .py file); in code, every token."""
+def written_paths(block: Block, base: str = "") -> set[str]:
+    """Relative link targets, from `base`, the document's directory; and repo paths: a token with
+    a "/" whose first segment is a top-level directory here, without a placeholder or a glob, or a
+    `python -m` module whose first segment is (as its .py file); in code, every token."""
     text = block.text
     spans = [text] if block.code else CODE.findall(text)
     words = [w for s in spans for w in s.split()]
@@ -306,22 +307,25 @@ def written_paths(block: Block) -> set[str]:
         if "/" in w and w.split("/")[0] in TOP_LEVEL and not set(w) & set("<>*{}$")
     }
     links = {
-        link.split("#")[0] for link in LINK.findall(text) if "://" not in link and link[0] != "#"
+        posixpath.normpath(posixpath.join(base, link.split("#")[0]))
+        for link in LINK.findall(text)
+        if "://" not in link and link[0] != "#"
     }
     return paths | links | modules
 
 
-def paths_not_found(readme: str, tree: str, trees: Path) -> list[str]:
-    """Each path a README writes that is not in its tree, unless its block names the tree that
-    holds it or says it is in none."""
+def paths_not_found(text: str, tree: str, trees: Path, doc: str = "README.md") -> list[str]:
+    """Each path a document of a tree writes that is not in its tree, unless its block names the
+    tree that holds it or says it is in none. A link that leaves the tree is in none."""
     missing = []
-    for block in blocks(readme):
-        for path in sorted(written_paths(block)):
-            if (trees / tree / path).exists() or NOWHERE in block.context:
+    for block in blocks(text):
+        for path in sorted(written_paths(block, posixpath.dirname(doc))):
+            inside = not path.startswith("../")
+            if inside and (trees / tree / path).exists() or NOWHERE in block.context:
                 continue
             elsewhere = {NAMED[n] for n in NAMED if n in block.context} - {tree}
-            if not any((trees / other / path).exists() for other in elsewhere):
-                missing.append(f"{tree}/README.md:{block.line}: {path}")
+            if not (inside and any((trees / other / path).exists() for other in elsewhere)):
+                missing.append(f"{tree}/{doc}:{block.line}: {path}")
     return missing
 
 
@@ -350,12 +354,43 @@ def test_a_readme_path_in_no_tree_and_named_nowhere_is_found(tmp_path):
     ]
 
 
-@pytest.mark.parametrize("tree", UNITS)
-def test_every_path_a_units_readme_writes_is_in_its_tree_or_named_elsewhere(trees, tree):
-    """A person at the company has only the product repos (#569). Not checked: a path in prose
-    outside backticks, a root-level file written without a "/" (`pyproject.toml`), a
+def test_a_documents_links_resolve_from_its_own_directory(tmp_path):
+    """A document below the root (the chart's deployment document, #573): its links are relative to
+    its directory, a link out of the tree is not in it, and a written path is from the root."""
+    for rel in ("a/deploy/v.yaml", "a/docs/ops/x.md", "b/y.md"):
+        (tmp_path / rel).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / rel).write_text("")
+    text = (
+        "[values](../../deploy/v.yaml), [next](x.md) and `deploy/v.yaml`\n\n"
+        "[gone](../../deploy/gone.yaml)\n\n"
+        "[out of the tree](../../../b/y.md)\n\n"
+        "`docs/ops/v.yaml` is from the root\n"
+    )
+
+    assert paths_not_found(text, "a", tmp_path, "docs/ops/d.md") == [
+        "a/docs/ops/d.md:3: deploy/gone.yaml",
+        "a/docs/ops/d.md:5: ../b/y.md",
+        "a/docs/ops/d.md:7: docs/ops/v.yaml",
+    ]
+
+
+DEPLOYMENT = "docs/operations/knowledge-platform-deployment.md"
+
+
+@pytest.mark.parametrize(
+    "tree, doc, at_least",
+    [*((unit, "README.md", 10) for unit in UNITS), (CHART, "README.md", 5)]
+    + [(CHART, DEPLOYMENT, 10)],
+)
+def test_every_path_a_trees_entry_document_writes_is_in_its_tree_or_named_elsewhere(
+    trees, tree, doc, at_least
+):
+    """A person at the company has only the product repos (#569): each tree's README, and the
+    deployment document the chart's README sends the deployer to (#573). Not checked: a path in
+    prose outside backticks, a root-level file written without a "/" (`pyproject.toml`), a
     reference-style link, an anchor (`#...`), an absolute URL, and a module of an installed
     package (`python -m pytest`, `python -m kp_canonicalization`)."""
-    readme = (trees / tree / "README.md").read_text()
-    assert sum(len(written_paths(block)) for block in blocks(readme)) > 10
-    assert paths_not_found(readme, tree, trees) == []
+    text = (trees / tree / doc).read_text()
+    base = posixpath.dirname(doc)
+    assert sum(len(written_paths(block, base)) for block in blocks(text)) > at_least
+    assert paths_not_found(text, tree, trees, doc) == []

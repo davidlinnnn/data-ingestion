@@ -46,12 +46,13 @@ four kinds, and says which in a status line at its top:
 |---|---|---|---|
 | [Admission specification](knowledge-platform-admission-spec.md) | Contract | #31; built by #95–#99, #194, #268 | Batch API, admission rules, status, deletion, exact-revision content reads, dispatch and durability, limits, error reasons |
 | [Source API document](../api/source-api.md), with [`openapi-v1.json`](../api/openapi-v1.json) | Contract companion | #526 | The one document a Source's backend developer reads, with no platform background: who calls the API, a quick start, each `/v1/` call, request and document status, errors and retries, limits, and each route's stability. Fields are in the OpenAPI document, which `scripts/openapi-v1` generates from the code; its JSON examples are checked against the real routes |
-| [Document submission guide](knowledge-platform-file-upload.md) (zh-TW) | Contract companion | #96, #194, #184 | How a Source hands documents to the platform, for designers and DevOps: design and decisions, why the API has these calls, architecture and sequence diagrams, failure table, deployment needs, implementation status, the large-file assessment. The caller's instructions moved to the Source API document on 2026-12-09 |
+| [Document submission guide](knowledge-platform-file-upload.md) (zh-TW) | Contract companion | #96, #194, #184 | How a Source hands documents to the platform, for designers and DevOps: design and decisions, why the API has these calls, architecture and sequence diagrams, failure table, deployment needs, implementation status, the large-file assessment. The caller's instructions moved to the Source API document on 2026-12-09; §6.8–§6.10 (setting formats, the first deployment, pilot PostgreSQL and MinIO) moved to the deployment document on 2026-12-12 (#573), their headings stay as pointers |
+| [Deployment document](../operations/knowledge-platform-deployment.md) (zh-TW) | Contract companion | #573 | The one document the person who deploys the platform reads, shipped in `knowledge-platform-chart` at the same path, with no design background: setting formats, the first deployment's nine steps and acceptance, pilot PostgreSQL and MinIO, the authorization endpoint's settings and operations, the on-site checklist. Moved unchanged from the document submission guide's §6.8–§6.10, the authorization guide's §6.2–§6.6 and the `kp-admission` README's on-site checklist, with three corrections to the settings table checked against `cli.py` |
 | [Admission design notes](knowledge-platform-admission.md) | Design record | #31 | Rounds 1–5 and their reasons |
 | [Authorization](knowledge-platform-authorization.md) | Design result | #85 | Decision interface, model and pilot provider |
 | [Projection owner guide](knowledge-platform-projection-owner-guide.md) (zh-TW) | Contract companion | #416; built by #412–#415 | The one document a projection owner reads on the handoff of [ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md) (specified in the specification's §7.4; the platform's side is built, #412, the SDK's client, #413, readiness and the deletion judgment on the records, #414, and the protocol before ADR-0018 removed, #415): the design, its state machines with the specification's sentences, the SDK `kp_sdk.handoff` with the two example owners, the reference projection and the in-memory platform, what to watch when reading the Canonical content, the names that differ between the SDK and the specification, and what waits for which ticket. It states no contract of its own: the specification wins. In line with #412 to #415 since 2026-12-07; the guide withdrawn on 2026-12-06 is linked from its head |
 | [Projection SDK start](knowledge-platform-projection-sdk-start.md) (zh-TW) | Notes | #407 | Moved into the projection owner guide's third part on 2026-12-06 (#416); the page is a pointer |
-| [Authorization guide](knowledge-platform-authorization-guide.md) (zh-TW) | Contract | #204, #114, #127 | The design of authorization, for the platform team: summary, system diagram with the provider options, sequence diagrams for ingestion, Retrieval and LLM-Wiki, the Resource registration contract (§4.7), deployment and operations, implementation status and open questions. The authz API's contract and the reader-side guide (§4.1–§4.6, §5) moved to the authz API document on 2026-12-12 (#570); their headings stay as pointers |
+| [Authorization guide](knowledge-platform-authorization-guide.md) (zh-TW) | Contract | #204, #114, #127 | The design of authorization, for the platform team: summary, system diagram with the provider options, sequence diagrams for ingestion, Retrieval and LLM-Wiki, the Resource registration contract (§4.7), the deployment shape (§6.1), implementation status and open questions. The authz API's contract and the reader-side guide (§4.1–§4.6, §5) moved to the authz API document on 2026-12-12 (#570); settings and operations (§6.2–§6.6) moved to the deployment document the same day (#573); their headings stay as pointers |
 | [authz API document](../api/authz-api.md) (zh-TW) | Contract | #204, #127; moved by #570 | The one document a reader-side team (Retrieval, LLM-Wiki, MCP) reads to call `/authz/v1/check` and `/authz/v1/list_resources`, with no platform background: terms, who calls with which credential, a first call, the API specification (conventions, the two calls, status codes and errors, decision semantics, Resource identifiers) and the reader-side obligations. Moved unchanged from the authorization guide's §4.1–§4.6 and §5, with their section numbers |
 | [Canonical content specification](knowledge-platform-canonical-content-spec.md) | Contract | #81, #316; read by #268 | The content object of a Canonical Revision, one schema for every source format (paper PDF built; Markdown specified, its mapper is #346): fields, blocks and Markdown, enrichments and tables, references and the artifact manifest, validation, schema and mapper versions |
 | [Canonical persistence](knowledge-platform-canonical-persistence.md) (zh-TW) | Design result | #57 | Database, the acceptance point, content and artifact custody, retention and purge, tenant, recovery, exact-revision reads; with the [scenario table](knowledge-platform-canonical-persistence-scenarios.md) |
@@ -181,11 +182,12 @@ The [Source API document](../api/source-api.md) is what a Source's backend
 developer reads, with the generated [`openapi-v1.json`](../api/openapi-v1.json):
 from these two alone a new Source submits documents and follows their status
 (#526, 2026-12-09). The [document submission guide](knowledge-platform-file-upload.md)
-keeps the design and the deployment: why clients push files through a platform
+keeps the design and the deployment requirements: why clients push files through a platform
 upload endpoint after company policy excluded presigned URLs (2026-10-30 and
 2026-11-07), the options compared, why the API has these calls (reviewed on
 2026-11-19), the architecture and sequence diagrams and the deployment
-requirements. Neither states a contract of its own: the specification's §5
+requirements; how to deploy is in the
+[deployment document](../operations/knowledge-platform-deployment.md) (#573). Neither states a contract of its own: the specification's §5
 stays the contract.
 
 [PDF processing workflow v2](knowledge-platform-processing-workflow-v2.md)
@@ -207,7 +209,8 @@ API from 2026-11-14 (moved out of the guide on 2026-12-12, #570). The guide
 covers who calls what, the provider options (the allow-all pilot, company
 GAM, an application's GAM-compatible endpoint, the platform's built-in
 provider), what a Source and a PEP each do when documents are submitted, a
-question is answered and a Wiki page is read, and what operators watch. The
+question is answered and a Wiki page is read; the settings and what operators
+watch moved to the deployment document's §4 (#573). The
 design result above keeps the decisions and their reasons.
 
 The canonical consumption and publication record (#55 decisions A–E, G1–G9, J1,
