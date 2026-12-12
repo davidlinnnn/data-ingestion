@@ -51,7 +51,10 @@ def test_release_hands_the_pages_of_freed_blocks_back_to_the_system():
     assert held - after >= 150 * 1024
 
 
-def test_release_is_a_no_op_without_glibc(monkeypatch):
-    monkeypatch.setattr(memory, "_malloc_trim", None)
+def test_release_asks_glibc_to_keep_no_padding(monkeypatch):
+    calls = []
+    monkeypatch.setattr(memory, "_malloc_trim", calls.append)
 
     memory.release()
+
+    assert calls == [0]

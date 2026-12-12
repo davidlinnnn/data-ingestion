@@ -1,0 +1,48 @@
+{
+ "probe": {
+  "start": "2026-12-12T20:02:22Z",
+  "end": "2026-12-12T20:10:50Z",
+  "samples": 506,
+  "containers": [
+   "957b1a168f85"
+  ],
+  "peak_gib": 3.56,
+  "current_max_gib": 3.434,
+  "anon_max_gib": 3.036,
+  "anon_gt_current": 0,
+  "oom_kill": 0,
+  "processes_gib": [
+   {
+    "VmHWM": 0.429,
+    "RssAnon_max": 0.29
+   },
+   {
+    "VmHWM": 3.198,
+    "RssAnon_max": 2.751
+   }
+  ]
+ },
+ "probe2": {
+  "start": "2026-12-12T20:39:51Z",
+  "end": "2026-12-12T20:54:38Z",
+  "samples": 885,
+  "containers": [
+   "283ccaeb394f"
+  ],
+  "peak_gib": 2.745,
+  "current_max_gib": 2.668,
+  "anon_max_gib": 2.436,
+  "anon_gt_current": 0,
+  "oom_kill": 0,
+  "processes_gib": [
+   {
+    "VmHWM": 0.432,
+    "RssAnon_max": 0.29
+   },
+   {
+    "VmHWM": 2.559,
+    "RssAnon_max": 2.145
+   }
+  ]
+ }
+}

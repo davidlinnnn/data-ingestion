@@ -1,9 +1,15 @@
 """Join a run's inference Activities (Temporal history) with the 1 s memory samples.
 
     .venv/bin/python -I analyze.py RUN_DIR SAMPLES.jsonl
+    .venv/bin/python -I analyze.py accept RUN_DIR SAMPLES.jsonl
+    .venv/bin/python -I analyze.py window SAMPLES.jsonl START END
 
 RUN_DIR holds marks.tsv from run.sh. Writes RUN_DIR/activities.csv, RUN_DIR/papers.csv and
-RUN_DIR/summary.json. Samples (node clock) and history (Temporal's) are both the kind VM's clock.
+RUN_DIR/summary.json, and exits 1 when a history payload does not decode. Samples (node clock)
+and history (Temporal's) are both the kind VM's clock. `accept` checks a sequential run (after
+the first form) against #580's criteria: no OOM kill and memory.peak under 4 GiB (exit 1 when
+either fails), and the reading of "flat" set before the after run, slope and same-paper drift
+(printed). `window` prints JSON of the samples between two ISO times (the probes' windows).
 
 Memory per paper is read at idle points only: the sample just before the paper's first inference
 Activity starts and the one after its last ends (the worker is idle between papers; within a
@@ -23,10 +29,15 @@ from temporalio.client import Client
 GIB = 1024**3
 
 
+decode_failures = 0
+
+
 def payload(p: dict | None) -> object:
+    global decode_failures
     try:
         return json.loads(base64.b64decode((p or {})["payloads"][0]["data"]))
     except Exception:  # noqa: BLE001
+        decode_failures += 1
         return None
 
 
@@ -74,10 +85,22 @@ def gib(x: float | None) -> float | None:
     return None if x is None else round(x / GIB, 3)
 
 
+def load(path: str) -> list[dict]:
+    rows = (json.loads(x) for x in Path(path).read_text().splitlines() if x.strip())
+    return sorted((s for s in rows if "anon" in s), key=lambda s: s["t"])
+
+
+def threads(s: dict | None) -> int | None:
+    return s and sum(p.get("Threads", 0) for p in s["procs"])
+
+
 async def main() -> None:
     run = Path(sys.argv[1])
-    samples = sorted((json.loads(x) for x in Path(sys.argv[2]).read_text().splitlines() if x.strip()),
-                     key=lambda s: s["t"])
+    samples = load(sys.argv[2])
+    # memory.stat is read after memory.current, in another call, and its counters are flushed
+    # lazily: a sample can carry an anon above current (see the README); count them
+    print(f"samples with anon > current: {sum(1 for s in samples if s['anon'] > s['current'])}"
+          f" of {len(samples)}")
     papers = []
     for line in (run / "marks.tsv").read_text().splitlines():
         text = line.split("\t", 1)[1]
@@ -150,6 +173,8 @@ async def main() -> None:
             "idle_anon_after": gib(s1 and s1["anon"]), "idle_cur_after": gib(s1 and s1["current"]),
             "peak_after": gib(s1 and s1["peak"]),
             "restarts_after": s1 and s1["restarts"],
+            "idle_file_after": gib(s1 and s1["file"]), "idle_shmem_after": s1 and s1["shmem"],
+            "idle_anon_thp_after": gib(s1 and s1["anon_thp"]), "idle_threads_after": threads(s1),
         })
     with open(run / "papers.csv", "w", newline="") as f:
         w = csv.DictWriter(f, list(out[0]))
@@ -158,6 +183,73 @@ async def main() -> None:
     (run / "summary.json").write_text(json.dumps(out, indent=1))
     for o in out:
         print(o)
+    print(f"Activities without cpu_s (samples of two containers around them): "
+          f"{sum(1 for r in acts if r['cpu_s'] is None)} of {len(acts)}")
+    print(f"history payloads that did not decode: {decode_failures}")
+    if decode_failures:
+        sys.exit(1)
 
 
-asyncio.run(main())
+def slope(points: list[tuple[float, float]]) -> float:
+    """Least-squares GiB per 100 pages."""
+    mx = sum(x for x, _ in points) / len(points)
+    my = sum(y for _, y in points) / len(points)
+    return sum((x - mx) * (y - my) for x, y in points) / sum((x - mx) ** 2 for x, _ in points) * 100
+
+
+def accept(run: Path, samples: list[dict]) -> None:
+    papers = list(csv.DictReader(open(run / "papers.csv")))
+    acts = list(csv.DictReader(open(run / "activities.csv")))
+    start = min(float(a["started"]) for a in acts) - 60
+    end = max(float(a["closed"]) for a in acts) + 60
+    window = [s for s in samples if start <= s["t"] <= end]
+    # containers whose memory.events oom_kill rose (one kill of the worker can count 2 there)
+    kills = sum(1 for c in {s["cid"] for s in window}
+                if max(s["oom_kill"] for s in window if s["cid"] == c) > 0)  # fmt: skip
+    peak = max(s["peak"] for s in window) / GIB
+    containers: dict[str, list[tuple[float, float]]] = {}
+    for r in papers:
+        if r["idle_anon_after"]:
+            x = int(r["container_pages_before"]) + int(r["pages"])
+            containers.setdefault(r["container_first"], []).append((x, float(r["idle_anon_after"])))
+    slopes = [slope(v) for v in containers.values() if len(v) >= 3]
+    ends = {r["label"][:5]: float(r["idle_anon_after"]) for r in papers if r["idle_anon_after"]}
+    drift = [ends[k] - ends["p1" + k[2:]] for k in ends if k.startswith("p2") and "p1" + k[2:] in ends]
+    checks = [
+        ("no OOM kill", kills == 0, f"{kills} containers OOM-killed", True),
+        ("memory.peak < 4 GiB", peak < 4, f"{peak:.2f} GiB", True),
+        ("flat: idle slope <= 0.05 GiB per 100 pages", max(slopes) <= 0.05,
+         " ".join(f"{x:.2f}" for x in slopes), False),
+        ("flat: pass 2 within 0.25 GiB of pass 1, same paper", max(map(abs, drift)) <= 0.25,
+         f"{min(drift):+.2f} to {max(drift):+.2f} over {len(drift)} papers", False),
+    ]  # fmt: skip
+    for name, ok, value, _ in checks:
+        print(f"{'pass' if ok else 'FAIL'}  {name}: {value}")
+    if not all(ok for _, ok, _, ticket in checks if ticket):
+        sys.exit(1)
+
+
+def window(samples: list[dict], start: str, end: str) -> None:
+    w = [s for s in samples if t(start) <= s["t"] <= t(end)]
+    procs: dict[int, dict] = {}
+    for s in w:
+        for p in s["procs"]:
+            seen = procs.setdefault(p["pid"], {"VmHWM": 0, "RssAnon": 0})
+            seen["VmHWM"], seen["RssAnon"] = max(seen["VmHWM"], p["VmHWM"]), max(seen["RssAnon"], p["RssAnon"])
+    print(json.dumps({
+        "start": start, "end": end, "samples": len(w), "containers": sorted({s["cid"] for s in w}),
+        "peak_gib": gib(max(s["peak"] for s in w)), "current_max_gib": gib(max(s["current"] for s in w)),
+        "anon_max_gib": gib(max(s["anon"] for s in w)),
+        "anon_gt_current": sum(1 for s in w if s["anon"] > s["current"]),
+        "oom_kill": max(s["oom_kill"] for s in w),
+        "processes_gib": [{"VmHWM": round(v["VmHWM"] / 2**20, 3), "RssAnon_max": round(v["RssAnon"] / 2**20, 3)}
+                          for v in procs.values()],
+    }, indent=1))  # fmt: skip
+
+
+if sys.argv[1] == "accept":
+    accept(Path(sys.argv[2]), load(sys.argv[3]))
+elif sys.argv[1] == "window":
+    window(load(sys.argv[2]), sys.argv[3], sys.argv[4])
+else:
+    asyncio.run(main())
