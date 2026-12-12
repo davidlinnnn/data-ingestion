@@ -53,6 +53,7 @@ POLL_S = 1.0
 POOL_SIZE = 5  # per api pod; the connection budget (#78 C14) counts it
 POOL_WAIT_S = 2.0  # a /v1/ call waits this long for a connection, then answers 503
 OBSERVE_S = 15.0
+KEEP_ALIVE_S = 75  # above ingress-nginx's 60 s: the proxy in front closes idle ones first (#579)
 
 log = logging.getLogger(__name__)
 PEPS = pydantic.TypeAdapter(dict[str, pydantic.StrictStr])  # digest -> service identity
@@ -522,6 +523,7 @@ async def run_api(
             host="0.0.0.0",
             port=port,
             log_config=None,
+            timeout_keep_alive=KEEP_ALIVE_S,
         )
         observing = asyncio.create_task(observe(pool))
         await uvicorn.Server(config).serve()

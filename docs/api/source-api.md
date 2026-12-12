@@ -1123,6 +1123,12 @@ same `Idempotency-Key`), and report it with its `X-Trace-Id`.
 The contract sets no number of retries. A finalize whose `202` was lost is safe to repeat:
 you get the same batch and the same requests.
 
+A connection your client keeps open between calls is closed by the platform, or by a proxy in
+front of it, once it has been idle for a while. A call sent on it just then fails with a
+closed or reset connection and no answer: open a new connection and send it again. A `GET`
+is always safe to send again; a write only as the last row above, §5.1 and §8 say (retry a
+`DELETE` of a document before you declare it again).
+
 ### 10.3 Errors of an item
 
 A declaration and a finalize also give each item its own outcome. A rejected item carries

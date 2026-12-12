@@ -3,6 +3,7 @@
 import asyncio
 import contextlib
 import hashlib
+import http.client
 import json
 import logging
 import os
@@ -11,6 +12,7 @@ import signal
 import socket
 import subprocess
 import sys
+import time
 import uuid
 from datetime import UTC, datetime
 from pathlib import Path
@@ -20,7 +22,7 @@ import pytest
 from prometheus_client import REGISTRY
 
 from kp_admission import adoption, gauges, handoff, knowledge_profile
-from kp_admission.cli import JsonFormatter, main
+from kp_admission.cli import KEEP_ALIVE_S, JsonFormatter, main
 from tests.admission.support import request, resource, revision, runs
 
 CHECK = {
@@ -558,6 +560,33 @@ async def test_the_api_without_a_database_stays_healthy_and_its_503s_reach_metri
     assert (no_decision["trace_id"], no_decision["pep"]) == (trace, "wiki")
     [access] = [line for line in lines if "/authz/v1/check" in line["message"]]
     assert (access["logger"], access["trace_id"]) == ("uvicorn.access", trace)
+
+
+@pytest.mark.network
+def test_the_api_answers_on_a_connection_left_idle_past_uvicorns_default_keep_alive():
+    idle = 6.5  # past uvicorn's default 5 s (#579)
+    assert idle < KEEP_ALIVE_S
+    port = free_port()
+    api = role("api", api_env("host=127.0.0.1 port=9", port), stderr=subprocess.DEVNULL)
+    try:
+        for _ in range(100):
+            with contextlib.suppress(ConnectionRefusedError):
+                connection = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+                connection.request("GET", "/healthz")
+                break
+            time.sleep(0.1)
+        connection.getresponse().read()
+        time.sleep(idle)
+        try:  # the same connection, as a proxy or a client pool reuses it
+            connection.request("GET", "/healthz")
+            again: int | str = connection.getresponse().status
+        except (http.client.HTTPException, OSError) as error:
+            again = repr(error)
+    finally:
+        api.send_signal(signal.SIGTERM)
+        api.wait(timeout=10)
+
+    assert again == 200
 
 
 @pytest.mark.docker
