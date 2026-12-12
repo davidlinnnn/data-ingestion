@@ -163,6 +163,17 @@ def test_the_storage_probe_goes_with_the_object_store_it_imports(trees):
     assert probe not in files(trees / "kp-admission")
 
 
+def test_the_temporal_checks_go_with_the_worker_package_and_their_tests(trees):
+    """Run on site against the company's Temporal (#569); they import kp_canonicalization."""
+    shipped = {
+        "tools/temporal_checks/priority.py",
+        "tools/temporal_checks/routing.py",
+        "tests/test_temporal_checks.py",
+    }
+    assert shipped <= files(trees / "kp-canonicalization")
+    assert not shipped & files(trees / "kp-admission")
+
+
 def test_each_tree_names_its_source_commit(trees):
     commit = git(REPO, "rev-parse", "HEAD").strip()
     for unit in (*UNITS, CHART):
