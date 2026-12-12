@@ -155,11 +155,12 @@ export KP_S3_ENDPOINT=<storage.endpoint> KP_S3_BUCKET=<測試 bucket> AWS_REGION
 - 不對時：`MISSING` 的那一項是物件儲存不支援的行為，這個物件儲存不能用；但那一行看到的是 `403` 時，是憑證少了權限，不是物件儲存
   缺這個行為（探測程式把 S3 的錯誤換成它的 HTTP 狀態碼）。上傳出現 checksum 錯誤時，設
   `AWS_REQUEST_CHECKSUM_CALCULATION=WHEN_REQUIRED` 再跑一次，並記錄下來。`AccessDenied` 是憑證少了權限（部署文件第 2 節第 1 步）。
-- 跑完把測試 bucket 刪掉。契約測試留下上千個物件，bucket 不是空的時候刪不掉（`BucketNotEmpty`），所以先清空。**先確認 `KP_S3_BUCKET`
-  是測試 bucket，不是正式的**：下面這一行刪掉它裡面的每個物件、每個未完成的分段上傳，再刪 bucket。
+- 跑完把測試 bucket 刪掉。契約測試留下上千個物件，bucket 不是空的時候刪不掉（`BucketNotEmpty`），所以先清空。下面這一行刪掉那個
+  bucket 裡的每個物件、每個未完成的分段上傳，再刪 bucket。**bucket 的名稱要親手填在指令裡，填測試 bucket**：它故意不讀
+  `KP_S3_BUCKET`，因為平台自己的設定也叫這個名字，載入了部署的值就會刪到正式的 bucket。
 
   ```sh
-  .venv/bin/python -c 'import boto3, os; b = boto3.resource("s3", endpoint_url=os.environ["KP_S3_ENDPOINT"]).Bucket(os.environ["KP_S3_BUCKET"]); [u.abort() for u in b.multipart_uploads.all()]; b.objects.delete(); b.delete(); print("deleted", b.name)'
+  .venv/bin/python -c 'import boto3, os; b = boto3.resource("s3", endpoint_url=os.environ["KP_S3_ENDPOINT"]).Bucket("<測試 bucket>"); [u.abort() for u in b.multipart_uploads.all()]; b.objects.delete(); b.delete(); print("deleted", b.name)'
   ```
 
 - admission 的契約測試在 `kp-admission` 的 README「部署後怎麼測」，用同一組環境變數；兩邊都跑完再刪 bucket。
