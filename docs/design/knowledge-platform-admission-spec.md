@@ -1184,7 +1184,8 @@ Canonical content is itself served, not only what the projections make of it.
   decision. An application other than the Source reads with the credential of
   the Source whose Documents it reads: no credential reads across Sources
   (user, 2026-12-08). The application's own identity, a rotation scheme beyond
-  the overlapping credentials of authorization guide §6.2, and the user's access control wait
+  the overlapping credentials of the deployment document § 4.1 (`docs/operations/knowledge-platform-deployment.md`
+  in the `knowledge-platform-chart` repository), and the user's access control wait
   for the authorization release; once it replaces allow-all, each calling
   application passes its user's identity, and the decision asks about that
   user (The decision, below).

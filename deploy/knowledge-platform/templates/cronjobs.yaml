@@ -18,7 +18,7 @@ metadata:
     app.kubernetes.io/component: {{ .name }}
 spec:
   schedule: {{ $schedule | quote }}
-  # Overlapping runs were never tested (guide 6.9); a missed run is taken by the next.
+  # Overlapping runs were never tested (deployment document § 2); a missed run is taken by the next.
   concurrencyPolicy: Forbid
   startingDeadlineSeconds: 120
   successfulJobsHistoryLimit: 1

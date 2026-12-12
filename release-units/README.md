@@ -105,7 +105,7 @@ scripts/check-sdk-wheel 3.12
 
 ## 只有在現場才能確認的
 
-現場清單只有一份：`release-units/kp-admission/README.md` 的「現場清單」（拆分時放到 `kp-admission` 樹的根目錄，所以在公司讀得到）。
+現場清單分兩處，拆分之後都在公司讀得到：部署的（開始前先問、部署、SIT 從範例值開始時要改的）在部署文件 `docs/operations/knowledge-platform-deployment.md` 第 5 節（放到 `knowledge-platform-chart` 樹的同一個路徑，#573）；建 image 與 repo 的在 `release-units/kp-admission/README.md` 的「現場清單」（放到 `kp-admission` 樹的根目錄）。
 建 image 與 repo 的那幾項（base image、套件與 Debian 套件的來源、CPU 架構、建置工具、wheel、CI 設定檔的路徑與會不會被蓋掉、
 建置快取、大小上限）列在它的「建 image 與 repo」。其中兩項的來源：公司的機器是 Ubuntu VM、公司的 CI 設定檔放在內部拉進來
 的那一份，都是使用者 2026-12-10 的回答；wheel 與 CI 設定檔的做法見 #208。

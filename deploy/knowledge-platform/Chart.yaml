@@ -3,6 +3,6 @@ name: knowledge-platform
 description: >-
   The Knowledge Platform: admission (the platform API, the dispatcher and their CronJobs), the
   reference projection, and the processing workers of each listed Processing Profile build with
-  their promoter. First deployment: docs/design/knowledge-platform-file-upload.md section 6.9.
+  their promoter. First deployment: docs/operations/knowledge-platform-deployment.md § 2.
 type: application
 version: 0.1.0

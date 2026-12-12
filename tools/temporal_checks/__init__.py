@@ -1,8 +1,8 @@
 """On-site checks of a deployed Temporal (#569), run from kp-canonicalization's development
 environment: `python -m tools.temporal_checks.priority` and `... .routing`.
 
-Each connects to TEMPORAL_ADDRESS and TEMPORAL_NAMESPACE the way the platform's roles do (guide
-6.8), creates only things named with its own prefix and a fresh run id, deletes them
+Each connects to TEMPORAL_ADDRESS and TEMPORAL_NAMESPACE the way the platform's roles do (deployment
+document § 1), creates only things named with its own prefix and a fresh run id, deletes them
 before it ends, prints one verdict line starting PASS or FAIL with what it measured, and exits 0
 or 1; 2, with one line on stderr, when it cannot start (a variable missing, a namespace that does
 not exist or that Temporal refuses to describe or list, a namespace it must not run in); 130 on

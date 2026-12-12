@@ -160,7 +160,7 @@ def test_each_unit_tree_gets_its_env_example_at_the_root(trees):
 
 
 def test_the_storage_probe_goes_with_the_object_store_it_imports(trees):
-    """Guide 6.9 step 1 and 6.10 run it at the company (#559)."""
+    """Deployment document § 2 step 1 and § 3 run it at the company (#559)."""
     probe = "docs/validation/184/storage_probe.py"
     assert probe in files(trees / "kp-canonicalization")
     assert probe not in files(trees / "kp-admission")

@@ -28,7 +28,7 @@ spec:
           ports:
             - {name: http, containerPort: {{ $api.port }}}
             - {name: metrics, containerPort: {{ $api.metricsPort }}}
-          # /healthz reads no database: a database outage never restarts the pod (guide 6.9).
+          # /healthz reads no database: a database outage never restarts the pod (deployment document § 2).
           startupProbe:
             httpGet: {path: /healthz, port: http}
             periodSeconds: 2

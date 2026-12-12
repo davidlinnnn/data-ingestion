@@ -1,7 +1,7 @@
 # Example values of the pilot, for the company's deployment repository to start from (#541). Every
 # <...> is a value only the company environment knows; it goes into the deployment repository, never
 # into this public one. Digests here are placeholders: put the SHA-256 of each real credential
-# (printf '%s' "$TOKEN" | sha256sum). The steps: docs/design/knowledge-platform-file-upload.md 6.9.
+# (printf '%s' "$TOKEN" | sha256sum). The steps: docs/operations/knowledge-platform-deployment.md § 2.
 
 image:
   admission:
@@ -18,7 +18,7 @@ temporal:
   namespace: <namespace>
 
 database:
-  # One role, the database's owner, for both: schema.sql grants nothing to another (guide 6.9).
+  # One role, the database's owner, for both: schema.sql grants nothing to another (deployment document § 2).
   url: {name: kp-admission-db, key: url}
   ownerUrl: {name: kp-admission-db, key: url}
 
@@ -53,7 +53,7 @@ admission:
     application/pdf: {declaration: 1, version: paper-pdf@1, refresh: none}
     text/markdown: {declaration: 1, version: markdown@1, refresh: none}
   # A first deployment may list a projection in the same sync that deploys it; a projection added
-  # later is listed only once it runs and takes (guide 6.9, the order).
+  # later is listed only once it runs and takes (deployment document § 2, the order).
   knowledgeProfiles:
     km: [retrieval]
 
