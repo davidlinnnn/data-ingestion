@@ -1,7 +1,8 @@
-"""The priority check (#137; guide 6.9 "Temporal", the task queue partitions): with the bulk tier
-queued on a task queue, does every normal Activity run first? #131 measured it on a local dev
-server (docs/validation/80/t2-tracer-bullet/priority.py); this runs it against TEMPORAL_ADDRESS
-and TEMPORAL_NAMESPACE, the platform's namespace, whose dynamic config is the one to check.
+"""The priority check (#137; deployment document § 2 "Temporal", the task queue partitions): with
+the bulk tier queued on a task queue, does every normal Activity run first? #131 measured it on a
+local dev server (docs/validation/80/t2-tracer-bullet/priority.py); this runs it against
+TEMPORAL_ADDRESS and TEMPORAL_NAMESPACE, the platform's namespace, whose dynamic config is the one
+to check.
 
     python -m tools.temporal_checks.priority [--trials N]
 

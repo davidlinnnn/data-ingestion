@@ -168,7 +168,8 @@ def test_prepare_bucket_keeps_the_rules_it_does_not_own(s3_env, capsys):
 @pytest.mark.s3
 @pytest.mark.parametrize("status", ["Enabled", "Suspended"])
 def test_prepare_bucket_refuses_a_bucket_that_ever_kept_versions(s3_env, capsys, status):
-    """A delete there only adds a marker: content a Source deleted would stay (guide 6.10)."""
+    """A delete there only adds a marker: content a Source deleted would stay (deployment
+    document § 3)."""
     client, bucket = s3_env
     client.create_bucket(Bucket=bucket)
     client.put_bucket_versioning(Bucket=bucket, VersioningConfiguration={"Status": "Enabled"})

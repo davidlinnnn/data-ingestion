@@ -1,6 +1,6 @@
-"""The on-site Temporal checks (#569): the priority check (#137, guide 6.9 "Temporal") and the
-routing check (#178's P8). What needs no server, then each program against a Temporal dev
-server: what it reports and that it leaves nothing behind."""
+"""The on-site Temporal checks (#569): the priority check (#137, deployment document § 2
+"Temporal") and the routing check (#178's P8). What needs no server, then each program against a
+Temporal dev server: what it reports and that it leaves nothing behind."""
 
 import asyncio
 import shutil

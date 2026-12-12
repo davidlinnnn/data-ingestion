@@ -50,7 +50,7 @@
 - **讀取端憑證：** 平台維運登錄每個讀取端的憑證與名稱，交給讀取端的維運；設定裡只放憑證的 SHA-256，不放憑證本身。讀取端的維運保管讀取端憑證，設定 authz API 的位址。
 - **讀取端不知道後面接的是哪一種授權來源。** request 與 response 的格式不因授權來源而變。
 
-**讀取端的維運要知道的**（平台這一側的設定與部署在[授權指南](../design/knowledge-platform-authorization-guide.md#6-部署與維運) §6）：
+**讀取端的維運要知道的**（平台這一側的部署形態在[授權指南](../design/knowledge-platform-authorization-guide.md#61-部署形態與依賴) §6.1，設定與維運在部署文件第 4 節：`knowledge-platform-chart` 的 `docs/operations/knowledge-platform-deployment.md`）：
 
 - **位址：** authz API 在平台 API 的 `api` 角色裡，和 Resource 登記、Batch API 同一個 process、同一個 port；`/authz/` 只在叢集內部開放。位址向平台維運要。
 - **換憑證：** 平台的設定裡，一個讀取端可以同時登錄兩筆憑證，所以新舊可以重疊：先請平台維運登錄新的，讀取端換過去之後再移除舊的。

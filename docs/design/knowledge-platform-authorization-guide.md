@@ -8,8 +8,10 @@
 |---|---|
 | 主管 | §1、§2 |
 | Source 的開發者（把文件交給平台的系統，例如 KM） | §2、§3.1、§3.2、§4.7 |
-| 讀取端的開發與維運（Retrieval、LLM-Wiki、MCP） | [authz API 文件](../api/authz-api.md)；設計見 §2、§3.3 到 §3.7、§6 |
-| 平台維運 | §6、§7 |
+| 讀取端的開發與維運（Retrieval、LLM-Wiki、MCP） | [authz API 文件](../api/authz-api.md)；設計見 §2、§3.3 到 §3.7、§6.1 |
+| 平台維運 | §6.1、部署文件第 4 節、§7 |
+
+「部署文件」是 `knowledge-platform-chart` 的 `docs/operations/knowledge-platform-deployment.md`，給把平台部署起來的人；本文原本的 §6.2 到 §6.6 在 2026-12-12 搬到它的第 4.1 到 4.5 節（#573），標題留在原處指向它。
 
 本文用到的名詞（完整定義在 `CONTEXT.md`）：
 
@@ -524,64 +526,23 @@ admission 和 authz API 在同一個 process，直接呼叫[授權介面](../../
 
 ### 6.2 設定
 
-名稱是暫定的，由 #78 定案。
-
-| 設定 | 內容 |
-|---|---|
-| `KP_ADMISSION_DATABASE_URL` | Admission DB 的連線字串。沒有設定時，程式直接結束（exit code 2） |
-| `KP_AUTHZ_PROVIDER` | 授權來源。目前只有 `allow-all` |
-| `KP_DEPLOYMENT` | 必須是 `pilot`，`allow-all` 才能啟動 |
-| `KP_AUTHZ_PEP_CREDENTIALS` | JSON 物件：key 是讀取端憑證的 SHA-256，value 是讀取端的名稱。只放 digest，不放憑證本身。一個讀取端放兩筆就能重疊輪替。改了之後要重啟 pod |
-| `KP_CREDENTIALS` | JSON 物件：key 是憑證的 SHA-256，value 是 Source 憑證 `{"credential_id", "tenant_id", "source_id", "scopes"}`（`scopes` 至少一個：`submit`、`manage_relations`、`read`；`read` 讀這個 Source 自己文件的 Canonical 內容與單一文件的紀錄、狀態，pilot 由 `/v1/` 的這些路由自己當 PEP，#472、#492），或 client 憑證 `{"credential_id", "client_id", "delegate"}`。`delegate` 預設 `false`，在 v1 沒有作用。`tenant_id` 是這套部署唯一的 tenant，所有 Source 憑證都要相同；`credential_id` 不能重複，變更紀錄與 log 用它識別憑證。同一個 Source 放多筆就能重疊輪替，拿掉一筆就撤銷。格式不對、tenant 不只一個或 `credential_id` 重複時程式直接結束（exit code 2）。改了之後要重啟 pod（#114） |
-| `KP_ADMISSION_API_PORT` | 預設 8080 |
-
-`KP_CREDENTIALS` 的例子，一個 Source 憑證與一個 client 憑證：
-
-```json
-{
-  "<km 憑證的 SHA-256>": {"credential_id": "km-1", "tenant_id": "t1", "source_id": "km",
-                          "scopes": ["submit", "manage_relations"]},
-  "<agent 憑證的 SHA-256>": {"credential_id": "agent-1", "client_id": "research-agent",
-                             "delegate": true}
-}
-```
-
-`KP_AUTHZ_PEP_CREDENTIALS` 與 `KP_CREDENTIALS` 都要注意三件事：
-
-- digest 是 64 個小寫的十六進位字元，計算時憑證不含結尾的換行：`printf '%s' "$TOKEN" | sha256sum`。
-- 預設值是 `{}`，也就是沒有任何呼叫方能呼叫。
-- 程式不檢查 digest 的格式。寫錯時 `api` 照常啟動，用那個憑證的每個呼叫都得到 `401`。
+搬到部署文件第 4.1 節：`knowledge-platform-chart` 的 `docs/operations/knowledge-platform-deployment.md`（#573）。
 
 ### 6.3 健康檢查、metrics 與 log（#204）
 
-| 項目 | 內容 |
-|---|---|
-| 健康檢查 | `GET /healthz`，不需憑證、不碰資料庫。liveness 與 readiness 都用 HTTP probe 打它。pod 帶 sidecar 時，TCP probe 只要 sidecar 活著就會通過，不能用。路徑是暫定的，#78 可以調整 |
-| metrics | 判定次數，依操作、結果（`allow`、`deny`、`unavailable`）、讀取端區分；判定耗時的 histogram。`/v1/` 與 `/read/v1/` 的呼叫次數 `kp_api_calls_total`，依操作（route 的名稱，例如 `register_resource`、`list_resources_of_source`、`get_resource`、`delete_resource`）與狀態碼區分。用 `--metrics-port` 開啟。`401` 不算判定，也不算進 `/v1/` 的次數 |
-| log | JSON，寫到 stderr。每一行帶 `trace_id`；`/v1/` 的呼叫再帶 `source_id`（或 `client_id`）與 `credential_id`。無法判定時另外記 `decision_id`、操作、讀取端名稱、例外的型別。`allow` 與 `deny` 沒有逐筆的 log，Source 讀 Canonical 內容的判定，與只有 `read` 的 credential 查單一文件紀錄、狀態的判定除外（§1，#472、#492）；判定次數也不含那些判定。每個 HTTP 呼叫有一行 uvicorn 的 access log，帶 method、路徑（含 key）與狀態碼。log 不含憑證，也不含使用者帳號 |
+搬到部署文件第 4.2 節：`knowledge-platform-chart` 的 `docs/operations/knowledge-platform-deployment.md`（#573）。
 
 ### 6.4 要看什麼
 
-| 訊號 | 代表什麼 |
-|---|---|
-| `503` 或 `unavailable` 的比例上升 | 資料庫或授權來源有問題。這時所有讀取端都不給內容 |
-| `401` 出現 | 某個讀取端的憑證設定錯誤。從 service mesh 的狀態碼統計或 `api` 的 warning log 看 |
-| `deny` 的比例突然改變 | 權限被大量調整，或 Resource 沒有登記 |
-| 判定耗時接近 500 ms | 快要開始出現無法判定。量測值：全放行在單機、32 個同時呼叫下，最慢的 p99 是 22 ms（[量測紀錄](../validation/113/README.md)） |
+搬到部署文件第 4.3 節：`knowledge-platform-chart` 的 `docs/operations/knowledge-platform-deployment.md`（#573）。
 
 ### 6.5 部署替換
 
-部署替換期間，讀取端可能短暫收到無法判定。要把這段時間縮到最短，需要 `preStop` 延遲、逐一替換，以及 service mesh 對 `503` 的重試設定。這些要求已經交給 #78（[交接](https://github.com/davidlinnnn/data-ingestion/issues/78#issuecomment-6875922904)）。
+搬到部署文件第 4.4 節：`knowledge-platform-chart` 的 `docs/operations/knowledge-platform-deployment.md`（#573）。
 
 ### 6.6 追查一次請求
 
-兩邊對得上的鍵是 `trace_id`。
-
-1. 使用者或讀取端回報問題時，取得那次回應的 `X-Trace-Id`，或讀取端紀錄裡的 `trace_id`。
-2. 用它在平台的 log 找到那次呼叫。無法判定的呼叫有一行紀錄，帶讀取端名稱與例外的型別。`allow` 與 `deny` 在平台沒有逐筆紀錄，只有 metrics；Source 讀 Canonical 內容的判定例外，每次一行 log（§1）。
-3. 用同一個 `trace_id` 在讀取端自己的紀錄找到對應的使用者與內容。`200` 的回應還可以用 `decision_id` 對照。
-
-`trace_id` 和 `request_id`（`req_…`）不同：前者識別一次呼叫鏈，後者是平台受理的一件文件處理工作。定義在 admission 規格 §4。
+搬到部署文件第 4.5 節：`knowledge-platform-chart` 的 `docs/operations/knowledge-platform-deployment.md`（#573）。
 
 ## 7. 實作狀態（2026-11-18）
 
@@ -615,7 +576,7 @@ admission 和 authz API 在同一個 process，直接呼叫[授權介面](../../
 | 清理時限的數值，以及超過時限時怎麼處理 | §3.3、§3.4、§3.6 | #56 |
 | 第一個 Source 的 space 裡有沒有單頁的權限 | 有的話，Source 要把受限的頁面放進另一個 Resource（§3.2） | 接入第一個 Source 時確認 |
 | 第一個 Source 的 key 格式 | §4.7 的長度上限（目前 200 字元） | 接入第一個 Source 時確認 |
-| 入口的 gateway 是否保留 `traceparent` 與 `x-request-id` | §6.6 能不能從使用者一路對到平台 | #78 |
+| 入口的 gateway 是否保留 `traceparent` 與 `x-request-id` | 部署文件第 4.5 節能不能從使用者一路對到平台 | #78 |
 
 ## 參考
 

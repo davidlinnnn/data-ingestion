@@ -52,15 +52,15 @@ scripts/heavy-lock e2e -- .venv/bin/python -m tools.e2e.up --run --evidence OUT.
 reference projection 是部署的一部分。
 
 **只在測試環境。** 測試環境（pilot 的目標）可以 `kubectl port-forward`；PROD 不能 `port-forward`，也不在 pod 裡下指令，
-所以這支驅動程式在 PROD 跑不了（使用者 2026-12-11，#562）。PROD 的驗收是從 Source 經 ingress 走一次（指南第 6.9 節第 9 步）
+所以這支驅動程式在 PROD 跑不了（使用者 2026-12-11，#562）。PROD 的驗收是從 Source 經 ingress 走一次（部署文件第 2 節第 9 步；「部署文件」是 `knowledge-platform-chart` 的 `docs/operations/knowledge-platform-deployment.md`）
 加上 owner 團隊自己的流程；要在 PROD 跑整套情境得把它包成叢集裡的 Job，另開票。
 
 **在哪裡跑。** 在 `kp-admission` repo 的根目錄，建好開發環境之後（`uv sync --frozen`；`tools/` 與 `examples/` 不在 image 裡）。
 那台機器要連得到三個地方：
 
-- `api` 的**每一個路由**：兩個 owner 呼叫 `/handoff/` 與 `/read/`，指南第 6.9 節第 8 步要求 ingress 不開這些路由，
+- `api` 的**每一個路由**：兩個 owner 呼叫 `/handoff/` 與 `/read/`，部署文件第 2 節第 8 步要求 ingress 不開這些路由，
   所以走叢集內的 Service `<release>-api`（`admission.api.port`，預設 8080），填在 `local_http`。
-  有 `local_http` 時，Source 的每個呼叫（上傳也是）也送到那裡：這次執行不經過 ingress，ingress 由第 6.9 節第 8 步與第 9 步的 quick start 確認。
+  有 `local_http` 時，Source 的每個呼叫（上傳也是）也送到那裡：這次執行不經過 ingress，ingress 由部署文件第 2 節第 8 步與第 9 步的 quick start 確認。
 - 查詢端點：Service `<release>-projection-query`（`referenceProjection.query.port`，預設 8080），chart 只給它 ClusterIP。
 - `temporal.address`：兩個 owner 的 workflow 用，不必是平台的 Temporal；連線不加密、不帶憑證，和平台一樣。
 
@@ -135,9 +135,9 @@ referenceProjection:
     "<SHA256 E2E_QUERY>": e2e-user
 ```
 
-- `tenant_id` 和部署的 `tenant` 相同；每個讀取端的 `write_window_s` 最多 300，三個等待值缺一個 `api` 不啟動（指南第 6.8 節）。
-- 兩個 e2e Source 還沒有文件，三個新登記的讀取端可以和 `knowledgeProfiles` 在同一次同步（指南第 6.9 節「順序」）。
-- 合併前照第 6.9 節第 2 步驗：`deploy/check-config <admission image> -f <部署的 values> -f e2e-values.yaml`。
+- `tenant_id` 和部署的 `tenant` 相同；每個讀取端的 `write_window_s` 最多 300，三個等待值缺一個 `api` 不啟動（部署文件第 1 節）。
+- 兩個 e2e Source 還沒有文件，三個新登記的讀取端可以和 `knowledgeProfiles` 在同一次同步（部署文件第 2 節「順序」）。
+- 合併前照部署文件第 2 節第 2 步驗：`deploy/check-config <admission image> -f <部署的 values> -f e2e-values.yaml`。
   同步後每個 Source 一個 `set-profile` Job（`e2e`、`e2e-control`）。
 
 `CONFIG.json`（上面的 port-forward 與 owner 的 Temporal）：
@@ -272,5 +272,5 @@ worker 行程，情境 8 固定要 30 秒以上；它驗的是一個 commit 的�
   `tests/profiles/markdown-dev.yaml`，和內建的檔只差模型的 component。
 - promoter 與採用的 gate 不在這個流程裡：launcher 用 `kp-admission adopt` 直接採用，worker 帶 `--profile`。
   內建的 `markdown@1.yaml` 經 promoter（四條 queue）與 `apply-adoption` 的那一次是 #355 在 `3adc63ca` 上跑的，
-  之後沒有重跑；公司的部署會走這一段（文件交付指南第 6.9 節第 5、6 步）。
+  之後沒有重跑；公司的部署會走這一段（部署文件第 2 節第 5、6 步）。
 - 驗證只對它跑的那個 commit 成立。

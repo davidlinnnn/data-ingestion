@@ -71,7 +71,7 @@ def apply_migration(dsn: str, name: str) -> dict[str, str]:
 def prepare_bucket(client: Any, bucket: str) -> dict[str, str]:
     """The custody bucket, created when absent, with LIFECYCLE_RULE among its lifecycle rules;
     other rules are kept. A bucket made beforehand whose versioning was ever on (object locking
-    needs it) raises SetupError: a delete there keeps the content (guide 6.10)."""
+    needs it) raises SetupError: a delete there keeps the content (deployment document § 3)."""
     try:
         client.head_bucket(Bucket=bucket)
         made = "present"

@@ -2,7 +2,7 @@
 # A value left empty here has no safe default: the deployment repository states it. Host names,
 # endpoints, header values and credentials never go into this public repository; a credential
 # reaches a pod only from a Secret, named here, that Vault syncs into the namespace.
-# The first deployment, step by step: docs/design/knowledge-platform-file-upload.md section 6.9.
+# The first deployment, step by step: docs/operations/knowledge-platform-deployment.md § 2.
 # A "secret reference" below is {name: <Secret>, key: <key in it>}.
 
 image:
@@ -59,7 +59,7 @@ admission:
   maxFileSize: ""
   # KP_PAUSE_BACKLOG; empty never pauses declarations.
   pauseBacklog: ""
-  # KP_CREDENTIALS: credential SHA-256 -> {credential_id, tenant_id, source_id, scopes} (guide 6.8).
+  # KP_CREDENTIALS: credential SHA-256 -> {credential_id, tenant_id, source_id, scopes} (deployment document § 1).
   credentials: {}
   # KP_SOURCES: source_id -> {ordering, default_resource_id}.
   sources: {}

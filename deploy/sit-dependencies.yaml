@@ -15,8 +15,8 @@
 # (the reference projection's: .../projection), storage.endpoint http://kp-sit-s3:9000.
 # Sizes and resources are provisional: nothing was measured for the demonstration.
 ---
-# Two databases, admission's and the reference projection's, both owned by kp (guide 6.9,
-# Database). Runs on the first start only, when the volume is empty.
+# Two databases, admission's and the reference projection's, both owned by kp (deployment
+# document § 2, Database). Runs on the first start only, when the volume is empty.
 apiVersion: v1
 kind: ConfigMap
 metadata: {name: kp-sit-postgres-init}

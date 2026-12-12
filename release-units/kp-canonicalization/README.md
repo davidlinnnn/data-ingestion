@@ -4,10 +4,10 @@ Knowledge Platform 的 canonical processing：每個 Processing Profile 版本�
 worker 與 promoter，image 帶著 Processing Profile 檔與模型權重，執行時不下載任何東西。這個 repo 是發布出來的產物，
 不在這裡開發；來源的 commit 記在 `SOURCE.md`。現場改了程式或文件，當天帶回來源的 repo，否則下一次發布會蓋掉它。
 
-**入口在 `kp-admission` repo 的 `README.md`**：三個 repo 的關係、先讀什麼與順序、開發環境只連得到鏡像時怎麼建、
-部署後怎麼測、現場清單。在這個 repo 跑的現場確認在下面的「現場驗證」。部署步驟在 `kp-admission` 的
-`docs/design/knowledge-platform-file-upload.md` 第 6.9 節；chart 在 `knowledge-platform-chart`；端到端流程在
-`kp-admission` 的 `docs/validation/510/README.md`。
+部署平台的人從 `knowledge-platform-chart` repo 的 `README.md` 開始。**其餘的入口在 `kp-admission` repo 的 `README.md`**：三個 repo 的關係、先讀什麼與順序、開發環境只連得到鏡像時怎麼建、
+部署後怎麼測、建 image 與 repo 的現場清單。在這個 repo 跑的現場確認在下面的「現場驗證」。部署步驟與部署的現場清單在
+「部署文件」：`knowledge-platform-chart` 的 `docs/operations/knowledge-platform-deployment.md`；chart 也在那個 repo；
+端到端流程在 `kp-admission` 的 `docs/validation/510/README.md`。
 
 ## 建置、檢查與測試
 
@@ -62,7 +62,7 @@ image 的 `PATH` 上是 `kp-canonicalization`；chart 給每個容器啟動指�
 | `kp-canonicalization start-request START.json [--wait]` | 不在 chart 裡：照 dispatcher 的做法啟動一個 workflow |
 
 worker 的設定（Temporal、物件儲存、回報用的 token、模型端點、`KP_CANONICALIZATION_SETTINGS`）由 chart 從 values 產生，
-見指南第 6.9 節「平台的設定」的 worker 那一項與 `src/kp_canonicalization/profiles/README.md` 的 Settings。
+見部署文件第 2 節「平台的設定」的 worker 那一項與 `src/kp_canonicalization/profiles/README.md` 的 Settings。
 
 ## 模型端點要提供什麼
 
@@ -105,7 +105,7 @@ worker 的設定（Temporal、物件儲存、回報用的 token、模型端點�
 - 所以要向公司要的是：VLM 與摘要的 OpenAI 相容端點、d3 的 System One 服務，以及每一個服務實際接受的模型名稱
   （和上表不同時寫進 `profiles.<版本>.models`；公司的名稱只放在公司的部署 repo）。
 - 名稱不被接受時請求被拒（`INFERENCE_REQUEST_REJECTED`）；服務答不了時那個項目沒有結果，finalize 讓 request 失敗
-  （`ENRICHMENT_INCOMPLETE`、`QUALITY_CHECK_INCOMPLETE`）。VLM 與 d3 在這兩種情況下，採用前的測試 workflow 都不是 `complete`，`apply-adoption` 停在 `check_failed`（指南第 6.9 節
+  （`ENRICHMENT_INCOMPLETE`、`QUALITY_CHECK_INCOMPLETE`）。VLM 與 d3 在這兩種情況下，採用前的測試 workflow 都不是 `complete`，`apply-adoption` 停在 `check_failed`（部署文件第 2 節
   第 6 步），那個格式的 item 都是 `UNSUPPORTED_FORMAT`：`application/pdf` 的測試頁呼叫 VLM 與 d3（它有一張帶字的圖與一張表），
   `text/markdown` 的呼叫 VLM。
 - **採用前的測試不呼叫摘要服務**：`document-summary` 只為 500 字元以上的段落寫句子（`MIN_SECTION_SIZE`），測試頁的段落都比它短。
@@ -115,8 +115,8 @@ worker 的設定（Temporal、物件儲存、回報用的 token、模型端點�
 ## 現場驗證
 
 在公司的環境、從這個 repo 跑的確認，每一項有指令、預期的結果與不對時先看哪裡。指令在 repo 的根目錄、開發環境
-（上面「建置、檢查與測試」的 `uv sync --frozen`）建好之後跑。部署的九步在 `kp-admission` 的
-`docs/design/knowledge-platform-file-upload.md` 第 6.9 節；admission 這一側的確認在 `kp-admission` 的 README「部署後怎麼測」。
+（上面「建置、檢查與測試」的 `uv sync --frozen`）建好之後跑。部署的九步在
+部署文件第 2 節；admission 這一側的確認在 `kp-admission` 的 README「部署後怎麼測」。
 
 ### 拉新版之前
 
@@ -136,11 +136,11 @@ git format-patch -o ../kp-canonicalization-onsite-$(date +%Y%m%d) <上次拉下�
 ### 物件儲存
 
 對同一個物件儲存上另開的測試 bucket 跑，不用正式的 bucket；哪個 bucket、誰建、用哪組憑證（探測程式要列出未完成的分段上傳與刪除
-物件的權限）在指南第 6.9 節第 1 步。開發機要連得到物件儲存的端點（SIT 的是 ClusterIP 的 Service `kp-sit-s3:9000`，要一條路由）。
+物件的權限）在部署文件第 2 節第 1 步。開發機要連得到物件儲存的端點（SIT 的是 ClusterIP 的 Service `kp-sit-s3:9000`，要一條路由）。
 
 ```sh
 export KP_S3_ENDPOINT=<storage.endpoint> KP_S3_BUCKET=<測試 bucket> AWS_REGION=<storage.region，預設 us-east-1> \
-  AWS_ACCESS_KEY_ID=<指南第 6.9 節第 1 步的憑證> AWS_SECRET_ACCESS_KEY=<同一組>
+  AWS_ACCESS_KEY_ID=<部署文件第 2 節第 1 步的憑證> AWS_SECRET_ACCESS_KEY=<同一組>
 .venv/bin/pytest -m s3 -rs tests/ports/test_object_store_contract.py
 .venv/bin/python docs/validation/184/storage_probe.py
 ```
@@ -152,7 +152,7 @@ export KP_S3_ENDPOINT=<storage.endpoint> KP_S3_BUCKET=<測試 bucket> AWS_REGION
   它寫在 `probe184/<亂數>/` 底下，跑完自己刪掉；不建 bucket。
 - 不對時：`MISSING` 的那一項是物件儲存不支援的行為，這個物件儲存不能用；但那一行看到的是 `403` 時，是憑證少了權限，不是物件儲存
   缺這個行為（探測程式把 S3 的錯誤換成它的 HTTP 狀態碼）。上傳出現 checksum 錯誤時，設
-  `AWS_REQUEST_CHECKSUM_CALCULATION=WHEN_REQUIRED` 再跑一次，並記錄下來。`AccessDenied` 是憑證少了權限（指南第 6.9 節第 1 步）。
+  `AWS_REQUEST_CHECKSUM_CALCULATION=WHEN_REQUIRED` 再跑一次，並記錄下來。`AccessDenied` 是憑證少了權限（部署文件第 2 節第 1 步）。
 - 跑完把測試 bucket 刪掉。admission 的契約測試在 `kp-admission` 的 README「部署後怎麼測」，用同一組環境變數。
 
 ### worker 啟動
@@ -177,7 +177,7 @@ worker 以 JSON 行寫 log 到 stderr（`kubectl logs <pod>`）。
 
 這一節的 `temporal` 指令在 CLI 1.9.1 跑過。現場的 CLI 要有 `temporal worker deployment`：`temporal worker deployment --help`
 印不出說明時，換新版的 CLI。CLI 與兩支程式都從 `TEMPORAL_ADDRESS`、`TEMPORAL_NAMESPACE` 讀位址與 namespace，連線的方式和平台的角色
-相同（指南第 6.8 節）。namespace 不存在時，兩支程式在 stderr 印一行 `namespace <名稱> does not exist at <位址>`；Temporal 在檢查開始前
+相同（部署文件第 1 節）。namespace 不存在時，兩支程式在 stderr 印一行 `namespace <名稱> does not exist at <位址>`；Temporal 在檢查開始前
 就拒絕呼叫時（例如沒有權限）印一行 `cannot start in namespace ...` 與它的錯誤。兩種都以 exit code 2 結束，什麼都沒建。
 
 ```sh
@@ -192,7 +192,7 @@ temporal task-queue describe --task-queue paper-pdf-1.orchestration
   所以不能拿它確認 build 在 poll。兩個指令都不顯示 partition 數；priority 檢查印出它。
 
 **priority 檢查**：Source 交的文件（`normal`）每次都排在 scan 開的重刷與重做（`low`）前面。在平台的 namespace 跑：要驗的是那個
-namespace 的 dynamic config（每個 task queue 一個 read 與一個 write partition，指南第 6.9 節「Temporal」）。
+namespace 的 dynamic config（每個 task queue 一個 read 與一個 write partition，部署文件第 2 節「Temporal」）。
 
 ```sh
 .venv/bin/python -m tools.temporal_checks.priority
@@ -209,7 +209,7 @@ namespace 的 dynamic config（每個 task queue 一個 read 與一個 write par
 - 不對時：`FAIL` 那一行最後寫出哪一項不對。`partitions:`：這個 namespace 沒有套用 partition 的設定（或設定帶了 `taskQueueName`
   的 constraint，不涵蓋這支程式的 queue），請 Temporal 的管理者看那兩個 key。`listed partitions unknown (...)`：Temporal 拒絕了
   列出 partition 的呼叫，這支程式判不了，請管理者直接讀那兩個 key 對這個 namespace 的值；每次的位置仍然印出。列出的數只在兩個 key
-  設成全域的值的本機 server 上量過，只對 namespace 設（指南第 6.9 節「Temporal」）時它讀不讀得到，沒有量過：設定確定是 1 而這裡
+  設成全域的值的本機 server 上量過，只對 namespace 設（部署文件第 2 節「Temporal」）時它讀不讀得到，沒有量過：設定確定是 1 而這裡
   列出別的數時，記下來帶回來源的 repo。`trials:` 而 `listed partitions 1`：記下印出的位置帶回
   來源的 repo。`stopped: trial <次>: ...`：Temporal 拒絕了一個呼叫，後面是它的錯誤。
 
@@ -270,7 +270,7 @@ curl -sS -o /dev/null -w '%{http_code}\n' -X POST "<baseUrl>/chat/completions" \
   ```
 
   兩個狀態碼相同時，這個探測分不出名稱，由部署之後的實際結果決定：採用的測試 workflow 被拒時，
-  `temporal workflow result --workflow-id <check_id>` 的 `error.metadata.status`（指南第 6.9 節第 6 步）。接受哪個名稱問提供服務的團隊。
+  `temporal workflow result --workflow-id <check_id>` 的 `error.metadata.status`（部署文件第 2 節第 6 步）。接受哪個名稱問提供服務的團隊。
 - d3 服務的設定，向提供服務的團隊確認並記在部署紀錄：
   - 一次一個 forward、不 batch：`d3-check` 的校準與門檻只在釘住的 revision、BF16、一次一個 forward 下量過。從 vLLM Semantic Router
     的 main 起（它下一個開發版與發布），Engine mode 預設會 batch（[d3-mini 的模型卡](https://huggingface.co/vllm-sr/d3-mini/blob/bd0090dd758d32ba59ef5c749910a8e87fc4391f/README.md)
@@ -286,7 +286,7 @@ curl -sS -o /dev/null -w '%{http_code}\n' -X POST "<baseUrl>/chat/completions" \
 inference worker 跑 PDF 的解析（docling），在節點的 CPU 上。
 
 - 跑得過：`application/pdf` 的採用要測試 workflow 是 `complete`，它在 inference worker 上解析一份測試頁，所以 `apply-adoption` 的 log
-  有 `application/pdf` 的 `"result": "applied"` 就是解析在這些節點上跑過（指南第 6.9 節第 6 步）。之後第一份真的 PDF 是 `succeeded`。
+  有 `application/pdf` 的 `"result": "applied"` 就是解析在這些節點上跑過（部署文件第 2 節第 6 步）。之後第一份真的 PDF 是 `succeeded`。
 - 以 exit code 136 結束（pod 一再重啟，`kubectl describe pod <pod>` 的 `Last State` 寫著 `Exit Code: 136`）：記下節點的 CPU 型號
   （測試環境可以 `kubectl exec <pod> -- grep -m1 'model name' /proc/cpuinfo`，不能 exec 時向 Kubernetes 團隊要），以及 image 裡裝的
   torch 與 `uv.lock` 指定的是否相同：
