@@ -2105,7 +2105,7 @@ def platform(clock: Clock) -> FakePlatform:
   這樣寫；`KP_PIPELINES` 的 key 同樣不檢查（程式）。`KP_AUTHZ_PEP_CREDENTIALS` 這個名稱暫定，由 #78 定案
   （授權指南 §6.2）。
 - **查詢端。** `KP_AUTHZ_PEP_CREDENTIALS` 的登記也開授權指南的 `check` 與 `list_resources`（`/authz/v1/`；SDK 的
-  `ProjectionClient.readable`）。今天同一個憑證兩邊都能用；查詢端怎麼取得憑證，本文不規定，見[授權指南](knowledge-platform-authorization-guide.md) §5。
+  `ProjectionClient.readable`）。今天同一個憑證兩邊都能用；查詢端怎麼取得憑證，本文不規定，見 [authz API 文件](../api/authz-api.md#2-誰呼叫用什麼憑證) §2。
 
 **4. endpoint。** 兩組路由，路徑帶版本 `v1`：
 
