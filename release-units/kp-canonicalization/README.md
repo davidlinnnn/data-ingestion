@@ -52,6 +52,7 @@ docker build --platform linux/amd64 -t kp-canonicalization:<timestamp> .
 
 image 的 `PATH` 上是 `kp-canonicalization`；chart 給每個容器啟動指令（chart repo 的
 `deploy/knowledge-platform/templates/workers.yaml`）。每個子指令的參數與環境變數寫在 `src/kp_canonicalization/cli.py` 的開頭。
+不經 chart 手動起單一 process 或在本機開發時，環境變數的清單是根目錄的 `.env.example`（每個變數給哪個指令、必填或選填、沒設時的預設值），複製成 `.env` 填好，用 `docker run --env-file .env` 帶入。
 
 | 指令 | chart 怎麼跑 |
 |---|---|

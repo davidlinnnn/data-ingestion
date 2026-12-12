@@ -149,6 +149,13 @@ def test_each_tree_gets_its_readme_at_the_root(trees):
         assert readme.read_text() == (REPO / f"release-units/{tree}/README.md").read_text()
 
 
+def test_each_unit_tree_gets_its_env_example_at_the_root(trees):
+    """For one process started by hand, without the chart (#568)."""
+    for unit in UNITS:
+        example = (REPO / f"release-units/{unit}/.env.example").read_text()
+        assert (trees / unit / ".env.example").read_text() == example
+
+
 def test_the_storage_probe_goes_with_the_object_store_it_imports(trees):
     """Guide 6.9 step 1 and 6.10 run it at the company (#559)."""
     probe = "docs/validation/184/storage_probe.py"

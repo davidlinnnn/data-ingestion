@@ -119,3 +119,4 @@ dependencies_left_out = ["fastapi", "uvicorn", "psycopg"]
 "tests/test_release_profile_workflow.py" = "here"
 "tests/test_publish.py" = "here"
 "tests/test_split.py" = "here"
+"tests/test_env_example.py" = "here"  # reads release-units/ and both units' packages (#568)
