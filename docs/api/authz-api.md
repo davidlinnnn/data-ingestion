@@ -17,7 +17,10 @@
 | Source | 把文件交給平台的系統，例如 KM（知識管理系統）。每個 Source 有自己的憑證 |
 | Resource | 權限的單位。每份文件屬於一個 Resource，例如 KM 的一個 space。能讀一個 Resource 的人，就能讀裡面所有文件，以及由這些文件產生的內容（搜尋片段、Wiki 頁面） |
 | key | Resource 用 Source 自己的 key 命名。KM 的 space `hr-all` 在平台上就叫 `hr-all`，平台不另外產生 id |
+| 動作（`action`） | 平台的授權只回答三個問題。`read`：這個使用者能不能讀這個 Resource 的內容？由讀取端在每次查詢或開頁面時問。`place`：這個 Source 能不能把文件放進這個 Resource？由 admission 在宣告與 finalize 時問。`manage`：這個 Source 能不能管理這個 Resource？由平台的 Resource API 問 |
 | 讀取端 | 把內容給使用者的服務：Retrieval、LLM-Wiki、MCP。它負責照判定結果給或不給 |
+| 文件所屬的 Resource | 平台交出文件時，一併交出它所屬的 Resource（交接） |
+| Wiki 頁面所屬的 Resource | 一個 Resource 的文件只用來產生這個 Resource 的頁面，不跨 Resource 合成。每個頁面記下它所屬 Resource 的識別碼，以及它用了哪些文件 |
 | agent 應用 | 代替使用者向讀取端發出請求的程式。在授權介面裡它的型別是 `client` |
 | authz API | 讀取端經 HTTP 取得授權判定的 API |
 | 授權來源（provider） | authz API 後面實際算出答案的地方，可以更換 |
