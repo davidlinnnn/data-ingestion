@@ -6,3 +6,6 @@ ac817025acb1ea606ce8ed21b9c97fb336c25ff3bf58c55d1af190661a00d64a  fresh/marks.ts
 48835d31e85d20600ff7e19e022b89e35daede8b4cf2471fa93d24b7b9bfa282  podstatus.jsonl  (417 lines)
 ad138bbcd6ef9c772919d44fe93b0bf922a873ba81ed9f16e8da015a9b85fc79  probe/probe.err  (1 lines)
 dd8d1d870574a8221a612317e5c999d6c2301d04b07ac7b6f70e9efcc4fef36d  probe2/probe.err  (1 lines)
+bc388d14217eb0ed57899ae1d619db8133f038e508cb9c7d0571c3493606d9f1  after-samples.jsonl  (3050 lines)
+5054c516101c50a204406f9ad66171b898464d5f9ec12fc7326ae8f97b56a327  after/snaps.txt  (50168 lines)
+395df2cc64bce3fc21a4e741b8af3ab463a5327202af5cf17d623a4602f845d2  after/marks.tsv  (125 lines)

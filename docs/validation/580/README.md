@@ -11,9 +11,12 @@ each pass end); one glibc `malloc_trim(0)` took 2.60 to 1.53 GiB, and a `malloc_
 every call kept the pass ends at 1.39, 1.36 and 1.41 GiB; over ten passes (500 pages) the
 trimmed level rose to 1.52-1.62 GiB and stayed there, and the cgroup peaked at 2.75 GiB. The
 worker now calls it after every inference Activity (`kp_canonicalization.memory`, commit "#580
-The paper-pdf inference worker hands the C heap's free pages back after every Activity"). **The
-after measurement on the cluster was not taken** (it needs a new image); [Run](#run) has the
-command.
+The paper-pdf inference worker hands the C heap's free pages back after every Activity").
+**After the fix** (an image built from it, the same two passes on one container): no OOM kill
+over 1,102 pages, `memory.peak` 3.83 GiB, idle anonymous memory rising from 1.41 GiB after the
+first paper to about 2.0 by the ninth (220 pages) and staying at 1.76-2.38 from there to the end
+of pass 2, papers 16 and 20 aside. Two of the three acceptance criteria are met; "flat" is not,
+as written ([After the fix](#after-the-fix)).
 
 Seconds per page do not grow with the container's age: the same paper parses at the same rate
 early and late in a container, and the 1.28 against 2.45 s/page of the run that found the OOM is
@@ -271,18 +274,80 @@ with a trim after each call stayed at 1.21-1.62 GiB between passes and peaked at
 cgroup, where container A, without it, was killed at 5 GiB after 501 pages. The trim itself took
 1.5 to 8.0 ms there.
 
-Not measured: the after run on the cluster (it needs the image rebuilt, a heavy job this run
-could not take), so `enrich_local`'s share and the worker's own threading are untested with the
-fix; whether the trimmed level's 0.31 GiB rise over the probe's first 300 pages keeps creeping
-past 500; and the markdown family's inference worker, which runs RapidOCR and has no such call.
+The after run on the cluster ([After the fix](#after-the-fix)) measured the worker itself,
+`enrich_local` included. Not measured: `enrich_local`'s share on its own, the level past 1,102
+pages, and the markdown family's inference worker, which runs RapidOCR and has no such call.
+
+## After the fix
+
+Image `kp-canonicalization:580-after` (`sha256:5811cf86909d6a3e499ebe0c4ae0eea28a181cfd6e64600a19c4066a065665f8`,
+in the node `b98004235e7e`), built with the product tree's Dockerfile from the #573 clone of
+`kp-canonicalization` with `memory.py` and `worker.py` taken from `6333899e`: the clone's
+`src/kp_canonicalization` equals `de93eca7`'s, and between `de93eca7` and `6333899e` only those
+two files of the package changed (the Dockerfile, `pyproject.toml` and `uv.lock` did not). Only
+the inference Deployment was pointed at it, for the run, then set back to `rehearsal-573`. The
+same `run.sh seq OUT 2` and sampler, 2026-12-12 21:04-21:55 UTC, one fresh container, both
+passes in full, nothing else on the machine running docling.
+
+Criteria, set by the main line before the run: the idle anonymous memory at paper ends stays
+flat over both passes; no OOM kill; `memory.peak` under 4 GiB. "Flat" was read, also before the
+run, as a least-squares slope of the idle points of at most 0.05 GiB per 100 pages, and each
+paper's pass-2 idle point within 0.25 GiB of its pass-1 one.
+
+| | Before (containers A, B, C) | After (one container) |
+|---|---|---|
+| Pages parsed | 1,130 (two kills, pass 3 cut to paper 01) | 1,102 (both passes, no kill) |
+| OOM kills | 2 (after 501 and 348 pages) | **0** |
+| `memory.peak` | 5.00 GiB (the limit) | **3.83 GiB** (during pass 1's paper 16, 368 pages in) |
+| Highest idle anon at a paper end | 4.47 GiB | 2.91 GiB (after paper 16 of pass 2) |
+| Highest anon within a paper | 4.93 GiB | 3.48 GiB |
+| Idle-point slope, GiB per 100 pages | 0.51 (A), 0.75 (B), 1.04 (C) | **0.06** over both passes; 0.23 in pass 1, 0.05 in pass 2 |
+| s/page, page-weighted, pass 1 / pass 2 | 2.25 / 2.15 | 2.18 / 2.18 |
+
+| Idle anon after paper (GiB) | Before | After |
+|---|---|---|
+| pass 1, paper 01 | 1.78 (A) | 1.41 |
+| pass 1, paper 05 | 2.88 (A) | 1.72 |
+| pass 1, paper 10 | 3.38 (A) | 1.96 |
+| pass 1, paper 15 | 3.96 (A) | 2.16 |
+| pass 1, paper 19 | 4.31 (A) | 2.19 |
+| pass 1, paper 20 | killed in A; 2.24 in B | 2.81 |
+| pass 2, paper 05 | 3.19 (B) | 2.02 |
+| pass 2, paper 10 | 3.95 (B) | 2.15 |
+| pass 2, paper 15 | 2.09 (C, 2 papers after B's kill) | 1.93 |
+| pass 2, paper 19 | 3.21 (C) | 2.23 |
+| pass 2, paper 20 | 4.21 (C) | 2.45 |
+
+Against the criteria:
+
+- **No OOM kill: met.** `memory.events` `oom_kill` stayed 0 and the container never restarted.
+- **`memory.peak` under 4 GiB: met**, at 3.83 GiB, 0.17 GiB under. The peak came within pass
+  1's paper 16 (64 pages), whose anonymous memory rose 1.30 GiB over its idle point (1.40 in
+  pass 2); no later paper exceeded it.
+- **Idle flat over both passes: not met as written.** The slope over both passes is 0.06 GiB
+  per 100 pages against 0.05, and pass 2's idle points sit 0.30 to 0.95 GiB above pass 1's for
+  papers 01-06 (+0.12 to +0.46 for 07-11, -0.35 to +0.05 for 12-20). The rise is in pass 1:
+  1.41 GiB after the first paper to 2.00 after the ninth (220 pages), then 1.76-2.38 through to
+  the end of pass 2 (papers 16 and 20 end higher, 2.45-2.91, and the next paper ends lower
+  again); pass 2's own slope is 0.05. Before the fix, container A passed 4.3 GiB and was
+  killed.
+
+What this shows: the trim turns the climb to the limit into a rise that levels off at about
+2 GiB idle after the first ~220 pages. What it does not show: whether the level stays there
+past 1,102 pages. No other change was made; the issue's other remedy (replacing the converting
+process every N Activities) waits for the main line's word.
+
+Files: [`after-papers.csv`](after-papers.csv), [`after-activities.csv`](after-activities.csv);
+the raw samples, snapshots and marks are hashed in [`raw-sha256.txt`](raw-sha256.txt) (`after-*`).
+No `parse_group` took under 0.2 s and none was retried.
 
 ## For the main line
 
-- **The chart's limit:** no change is shown to be needed. A fresh container's paper peaked at
-  2.55 GiB and the trimmed probe at 2.75 GiB over 500 pages, both under the 4 Gi request; the
-  after run decides whether the worker with the trim keeps two passes (1,100 pages) under it.
-  If its idle level still climbs there, the next step is the issue's other remedy, replacing the
-  converting process every N Activities.
+- **The chart's limit:** no change is shown to be needed. With the fix, two passes (1,102
+  pages) on one container peaked at 3.83 GiB, under the chart's 4 Gi request and 5 Gi limit;
+  the margin to the request is 0.17 GiB. The idle level rose over the first ~220 pages and then
+  held at about 2 GiB; whether it holds past 1,102 pages is not measured. If it does not, the
+  next step is the issue's other remedy, replacing the converting process every N Activities.
 - **The cost of a kill:** the in-flight group's retry started 59.0 and 59.1 s after the kill
   (the 60 s heartbeat timeout), plus the group's own seconds again. Whether to shorten the
   timeout is not this ticket's.
@@ -308,16 +373,15 @@ bash docs/validation/580/run.sh fresh OUT/fresh         # the control
 ```
 
 **The after measurement** is the same `run.sh seq OUT/after 2` against a cluster whose inference
-image is built from the fix's commit (the #573 rehearsal's `rig/run.sh`, or `docker build -f
-release-units/kp-canonicalization/Dockerfile` and `kind load`), then `analyze.py`: the
-acceptance is idle anon flat across both passes, no OOM kill, and `memory.peak` under 4 GiB.
+image is built from the fix's commit (`scripts/split` or a product clone, `docker build`, `kind
+load`, `kubectl set image` on the inference Deployment only), then `analyze.py OUT/after`.
 
 ## Evidence
 
 | File | What |
 |---|---|
-| [`seq-papers.csv`](seq-papers.csv), [`fresh-papers.csv`](fresh-papers.csv) | The tables above, one row per paper (GiB, seconds) |
-| [`seq-activities.csv`](seq-activities.csv), [`fresh-activities.csv`](fresh-activities.csv) | Every inference Activity: type, pages, attempt, start and close (epoch s, the VM's clock), container, its place in the container, CPU seconds, throttled periods, and the first sample after its close |
+| [`seq-papers.csv`](seq-papers.csv), [`fresh-papers.csv`](fresh-papers.csv), [`after-papers.csv`](after-papers.csv) | The tables above, one row per paper (GiB, seconds) |
+| [`seq-activities.csv`](seq-activities.csv), [`fresh-activities.csv`](fresh-activities.csv), [`after-activities.csv`](after-activities.csv) | Every inference Activity: type, pages, attempt, start and close (epoch s, the VM's clock), container, its place in the container, CPU seconds, throttled periods, and the first sample after its close |
 | [`probe.jsonl`](probe.jsonl), [`probe2.jsonl`](probe2.jsonl) | The probe and the probe at failure scale, one line per call (the first ran before `trim_ms` was added) |
 | [`oom-kills.json`](oom-kills.json) | The two kills here and #573's, with the kernel's RSS at each |
 | [`raw-sha256.txt`](raw-sha256.txt) | Hashes of the raw files kept outside git: the 1 s samples, the snapshots with every anonymous mapping, the run marks, the pod states |
