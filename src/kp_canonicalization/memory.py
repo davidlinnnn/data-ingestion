@@ -1,0 +1,15 @@
+"""The C heap's free pages back to the system (#580).
+
+glibc keeps the memory that docling's threads free inside its arenas: over a few hundred pages
+the paper-pdf inference worker's anonymous memory grew from about 1.8 GiB to its 5 GiB limit,
+and malloc_trim(0) after each call kept it flat (docs/validation/580)."""
+
+import ctypes
+
+_malloc_trim = getattr(ctypes.CDLL(None), "malloc_trim", None)
+
+
+def release() -> None:
+    """Return every free page of the C heap's arenas to the system; a no-op without glibc."""
+    if _malloc_trim is not None:
+        _malloc_trim(0)

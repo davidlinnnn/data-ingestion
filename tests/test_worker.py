@@ -5,6 +5,7 @@ import threading
 import time
 import uuid
 from datetime import timedelta
+from unittest.mock import Mock
 
 import pytest
 from temporalio import workflow
@@ -13,6 +14,7 @@ from temporalio.exceptions import ActivityError, ApplicationError
 from temporalio.testing import ActivityEnvironment
 from temporalio.worker import UnsandboxedWorkflowRunner, Worker
 
+from kp_canonicalization import memory
 from kp_canonicalization.methods.docling_parse import pipeline
 from kp_canonicalization.ports.object_store import DictObjectStore
 from kp_canonicalization.stages import (
@@ -21,6 +23,7 @@ from kp_canonicalization.stages import (
     EnrichInput,
     GroupInput,
     GroupRef,
+    InventoryRef,
     OverviewInput,
     PrepareInput,
     sha256,
@@ -167,6 +170,28 @@ async def test_a_cancelled_parse_frees_the_slot_only_after_the_docling_thread_en
     assert still_running
     with pytest.raises(asyncio.CancelledError):
         await activity
+
+
+async def test_every_inference_activity_releases_the_c_heap_once_it_ends(
+    ports, runtime, monkeypatch
+):
+    releases = []
+    monkeypatch.setattr(memory, "release", lambda: releases.append(1))
+    monkeypatch.setattr(pipeline, "parse_group", Mock(side_effect=RuntimeError("docling gave up")))
+    await ports.store.put_if_absent("source.pdf", b"%PDF")
+    await ports.store.put_if_absent("inventory.json", b'{"items": []}')
+    inference = Inference(ports, runtime)
+
+    await ActivityEnvironment().run(
+        inference.enrich_local,
+        EnrichInput("doc_1", InventoryRef("inventory.json", "-", False, 0), "r", "run"),
+    )
+    with pytest.raises(ApplicationError):
+        await ActivityEnvironment().run(
+            inference.parse_group, GroupInput("doc_1", "source.pdf", sha256(b"%PDF"), [1, 1])
+        )
+
+    assert len(releases) == 2
 
 
 @pytest.mark.network
