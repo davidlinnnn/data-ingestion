@@ -1,0 +1,68 @@
+{"phase": "start", "anon_kb": 265044, "threads": 52}
+{"phase": "A", "n": 1, "call": "parse_group 1-5", "s": 5.4, "anon_kb": 1163896, "threads": 60, "anon_kb_after_gc": 1163896, "gc_objects": 556567}
+{"phase": "A", "n": 2, "call": "parse_group 6-10", "s": 25.13, "anon_kb": 984700, "threads": 60, "anon_kb_after_gc": 984700, "gc_objects": 579945}
+{"phase": "A", "n": 3, "call": "parse_group 11-15", "s": 6.54, "anon_kb": 1085340, "threads": 60, "anon_kb_after_gc": 1085340, "gc_objects": 622041}
+{"phase": "A", "n": 4, "call": "parse_group 16-20", "s": 6.98, "anon_kb": 1201700, "threads": 60, "anon_kb_after_gc": 1201700, "gc_objects": 633179}
+{"phase": "A", "n": 5, "call": "parse_group 21-25", "s": 10.95, "anon_kb": 1352860, "threads": 60, "anon_kb_after_gc": 1352860, "gc_objects": 645515}
+{"phase": "A", "n": 6, "call": "parse_group 26-30", "s": 3.68, "anon_kb": 1849144, "threads": 60, "anon_kb_after_gc": 1849144, "gc_objects": 665417}
+{"phase": "A", "n": 7, "call": "parse_group 31-35", "s": 9.63, "anon_kb": 1520500, "threads": 60, "anon_kb_after_gc": 1520500, "gc_objects": 680294}
+{"phase": "A", "n": 8, "call": "parse_group 36-40", "s": 3.73, "anon_kb": 2016460, "threads": 60, "anon_kb_after_gc": 2016460, "gc_objects": 708951}
+{"phase": "A", "n": 9, "call": "parse_group 41-45", "s": 3.55, "anon_kb": 2047584, "threads": 60, "anon_kb_after_gc": 2047584, "gc_objects": 737353}
+{"phase": "A", "n": 10, "call": "parse_group 46-50", "s": 3.67, "anon_kb": 2144156, "threads": 60, "anon_kb_after_gc": 2144156, "gc_objects": 749348}
+{"phase": "A", "n": 11, "call": "assemble", "s": 3.22, "anon_kb": 2283988, "threads": 60, "anon_kb_after_gc": 2174348, "gc_objects": 555329}
+{"phase": "A", "n": 12, "call": "parse_group 1-5", "s": 3.76, "anon_kb": 2301268, "threads": 60, "anon_kb_after_gc": 2301268, "gc_objects": 558399}
+{"phase": "A", "n": 13, "call": "parse_group 6-10", "s": 25.75, "anon_kb": 1880636, "threads": 60, "anon_kb_after_gc": 1880636, "gc_objects": 581624}
+{"phase": "A", "n": 14, "call": "parse_group 11-15", "s": 6.32, "anon_kb": 1911868, "threads": 60, "anon_kb_after_gc": 1911868, "gc_objects": 623720}
+{"phase": "A", "n": 15, "call": "parse_group 16-20", "s": 7.12, "anon_kb": 1915820, "threads": 60, "anon_kb_after_gc": 1915820, "gc_objects": 634858}
+{"phase": "A", "n": 16, "call": "parse_group 21-25", "s": 12.05, "anon_kb": 1945980, "threads": 60, "anon_kb_after_gc": 1945980, "gc_objects": 646864}
+{"phase": "A", "n": 17, "call": "parse_group 26-30", "s": 4.06, "anon_kb": 2475524, "threads": 60, "anon_kb_after_gc": 2475524, "gc_objects": 666766}
+{"phase": "A", "n": 18, "call": "parse_group 31-35", "s": 9.16, "anon_kb": 2060296, "threads": 60, "anon_kb_after_gc": 2060296, "gc_objects": 681342}
+{"phase": "A", "n": 19, "call": "parse_group 36-40", "s": 4.19, "anon_kb": 2459096, "threads": 60, "anon_kb_after_gc": 2459096, "gc_objects": 709324}
+{"phase": "A", "n": 20, "call": "parse_group 41-45", "s": 3.87, "anon_kb": 2387372, "threads": 60, "anon_kb_after_gc": 2387372, "gc_objects": 737726}
+{"phase": "A", "n": 21, "call": "parse_group 46-50", "s": 3.82, "anon_kb": 2366600, "threads": 60, "anon_kb_after_gc": 2366600, "gc_objects": 749721}
+{"phase": "A", "n": 22, "call": "assemble", "s": 2.87, "anon_kb": 2467592, "threads": 60, "anon_kb_after_gc": 2324648, "gc_objects": 555329}
+{"phase": "A", "n": 23, "call": "parse_group 1-5", "s": 4.18, "anon_kb": 2497456, "threads": 60, "anon_kb_after_gc": 2497456, "gc_objects": 558399}
+{"phase": "A", "n": 24, "call": "parse_group 6-10", "s": 25.78, "anon_kb": 2105716, "threads": 60, "anon_kb_after_gc": 2105716, "gc_objects": 581624}
+{"phase": "A", "n": 25, "call": "parse_group 11-15", "s": 6.59, "anon_kb": 2108160, "threads": 60, "anon_kb_after_gc": 2108160, "gc_objects": 623720}
+{"phase": "A", "n": 26, "call": "parse_group 16-20", "s": 7.4, "anon_kb": 2177892, "threads": 60, "anon_kb_after_gc": 2177892, "gc_objects": 634858}
+{"phase": "A", "n": 27, "call": "parse_group 21-25", "s": 11.54, "anon_kb": 2115920, "threads": 60, "anon_kb_after_gc": 2115920, "gc_objects": 646864}
+{"phase": "A", "n": 28, "call": "parse_group 26-30", "s": 4.09, "anon_kb": 2486956, "threads": 60, "anon_kb_after_gc": 2486956, "gc_objects": 666766}
+{"phase": "A", "n": 29, "call": "parse_group 31-35", "s": 9.39, "anon_kb": 2194752, "threads": 60, "anon_kb_after_gc": 2194752, "gc_objects": 681342}
+{"phase": "A", "n": 30, "call": "parse_group 36-40", "s": 4.13, "anon_kb": 2512824, "threads": 60, "anon_kb_after_gc": 2512824, "gc_objects": 709324}
+{"phase": "A", "n": 31, "call": "parse_group 41-45", "s": 4.17, "anon_kb": 2657476, "threads": 60, "anon_kb_after_gc": 2657476, "gc_objects": 737726}
+{"phase": "A", "n": 32, "call": "parse_group 46-50", "s": 4.48, "anon_kb": 2742304, "threads": 60, "anon_kb_after_gc": 2742304, "gc_objects": 749721}
+{"phase": "A", "n": 33, "call": "assemble", "s": 3.27, "anon_kb": 2831732, "threads": 60, "anon_kb_after_gc": 2727328, "gc_objects": 555329}
+{"phase": "A-end-trim", "anon_kb_before": 2727328, "anon_kb_after": 1606832}
+{"phase": "B", "n": 34, "call": "parse_group 1-5", "s": 3.82, "anon_kb": 1584616, "threads": 60, "anon_kb_after_gc": 1584616, "gc_objects": 558402, "anon_kb_after_trim": 1484164}
+{"phase": "B", "n": 35, "call": "parse_group 6-10", "s": 25.74, "anon_kb": 1249092, "threads": 60, "anon_kb_after_gc": 1249092, "gc_objects": 581627, "anon_kb_after_trim": 1197108}
+{"phase": "B", "n": 36, "call": "parse_group 11-15", "s": 6.2, "anon_kb": 1326932, "threads": 60, "anon_kb_after_gc": 1326932, "gc_objects": 623723, "anon_kb_after_trim": 1217184}
+{"phase": "B", "n": 37, "call": "parse_group 16-20", "s": 6.9, "anon_kb": 1341660, "threads": 60, "anon_kb_after_gc": 1341660, "gc_objects": 634861, "anon_kb_after_trim": 1244864}
+{"phase": "B", "n": 38, "call": "parse_group 21-25", "s": 11.12, "anon_kb": 1379600, "threads": 60, "anon_kb_after_gc": 1379600, "gc_objects": 646867, "anon_kb_after_trim": 1286412}
+{"phase": "B", "n": 39, "call": "parse_group 26-30", "s": 3.61, "anon_kb": 1868464, "threads": 60, "anon_kb_after_gc": 1868464, "gc_objects": 666769, "anon_kb_after_trim": 1778256}
+{"phase": "B", "n": 40, "call": "parse_group 31-35", "s": 9.16, "anon_kb": 1469972, "threads": 60, "anon_kb_after_gc": 1469972, "gc_objects": 681345, "anon_kb_after_trim": 1350688}
+{"phase": "B", "n": 41, "call": "parse_group 36-40", "s": 3.8, "anon_kb": 1860948, "threads": 60, "anon_kb_after_gc": 1860948, "gc_objects": 709327, "anon_kb_after_trim": 1792804}
+{"phase": "B", "n": 42, "call": "parse_group 41-45", "s": 3.67, "anon_kb": 1958292, "threads": 60, "anon_kb_after_gc": 1958292, "gc_objects": 737729, "anon_kb_after_trim": 1885832}
+{"phase": "B", "n": 43, "call": "parse_group 46-50", "s": 3.7, "anon_kb": 1857572, "threads": 60, "anon_kb_after_gc": 1857572, "gc_objects": 749724, "anon_kb_after_trim": 1772656}
+{"phase": "B", "n": 44, "call": "assemble", "s": 2.9, "anon_kb": 1918364, "threads": 60, "anon_kb_after_gc": 1809656, "gc_objects": 555332, "anon_kb_after_trim": 1454696}
+{"phase": "B", "n": 45, "call": "parse_group 1-5", "s": 3.81, "anon_kb": 1756908, "threads": 60, "anon_kb_after_gc": 1756908, "gc_objects": 558402, "anon_kb_after_trim": 1611040}
+{"phase": "B", "n": 46, "call": "parse_group 6-10", "s": 25.05, "anon_kb": 1271932, "threads": 60, "anon_kb_after_gc": 1271932, "gc_objects": 581627, "anon_kb_after_trim": 1197332}
+{"phase": "B", "n": 47, "call": "parse_group 11-15", "s": 6.17, "anon_kb": 1283648, "threads": 60, "anon_kb_after_gc": 1283648, "gc_objects": 623723, "anon_kb_after_trim": 1203288}
+{"phase": "B", "n": 48, "call": "parse_group 16-20", "s": 7.0, "anon_kb": 1277884, "threads": 60, "anon_kb_after_gc": 1277884, "gc_objects": 634861, "anon_kb_after_trim": 1238944}
+{"phase": "B", "n": 49, "call": "parse_group 21-25", "s": 10.96, "anon_kb": 1375740, "threads": 60, "anon_kb_after_gc": 1375740, "gc_objects": 646867, "anon_kb_after_trim": 1276152}
+{"phase": "B", "n": 50, "call": "parse_group 26-30", "s": 3.79, "anon_kb": 1840896, "threads": 60, "anon_kb_after_gc": 1840896, "gc_objects": 666769, "anon_kb_after_trim": 1786404}
+{"phase": "B", "n": 51, "call": "parse_group 31-35", "s": 9.31, "anon_kb": 1413720, "threads": 60, "anon_kb_after_gc": 1413720, "gc_objects": 681345, "anon_kb_after_trim": 1340328}
+{"phase": "B", "n": 52, "call": "parse_group 36-40", "s": 3.91, "anon_kb": 1859932, "threads": 60, "anon_kb_after_gc": 1859932, "gc_objects": 709327, "anon_kb_after_trim": 1829700}
+{"phase": "B", "n": 53, "call": "parse_group 41-45", "s": 3.98, "anon_kb": 1887680, "threads": 60, "anon_kb_after_gc": 1887680, "gc_objects": 737729, "anon_kb_after_trim": 1816884}
+{"phase": "B", "n": 54, "call": "parse_group 46-50", "s": 3.96, "anon_kb": 1825812, "threads": 60, "anon_kb_after_gc": 1825812, "gc_objects": 749724, "anon_kb_after_trim": 1743208}
+{"phase": "B", "n": 55, "call": "assemble", "s": 2.87, "anon_kb": 1889928, "threads": 60, "anon_kb_after_gc": 1780028, "gc_objects": 555332, "anon_kb_after_trim": 1425092}
+{"phase": "B", "n": 56, "call": "parse_group 1-5", "s": 3.78, "anon_kb": 1527856, "threads": 60, "anon_kb_after_gc": 1527856, "gc_objects": 558402, "anon_kb_after_trim": 1418276}
+{"phase": "B", "n": 57, "call": "parse_group 6-10", "s": 26.16, "anon_kb": 1178148, "threads": 60, "anon_kb_after_gc": 1178148, "gc_objects": 581627, "anon_kb_after_trim": 1124248}
+{"phase": "B", "n": 58, "call": "parse_group 11-15", "s": 6.65, "anon_kb": 1293720, "threads": 60, "anon_kb_after_gc": 1293720, "gc_objects": 623723, "anon_kb_after_trim": 1162248}
+{"phase": "B", "n": 59, "call": "parse_group 16-20", "s": 7.21, "anon_kb": 1302980, "threads": 60, "anon_kb_after_gc": 1302980, "gc_objects": 634861, "anon_kb_after_trim": 1199680}
+{"phase": "B", "n": 60, "call": "parse_group 21-25", "s": 11.04, "anon_kb": 1341400, "threads": 60, "anon_kb_after_gc": 1341400, "gc_objects": 646867, "anon_kb_after_trim": 1263556}
+{"phase": "B", "n": 61, "call": "parse_group 26-30", "s": 3.8, "anon_kb": 1886480, "threads": 60, "anon_kb_after_gc": 1886480, "gc_objects": 666769, "anon_kb_after_trim": 1774964}
+{"phase": "B", "n": 62, "call": "parse_group 31-35", "s": 9.1, "anon_kb": 1490068, "threads": 60, "anon_kb_after_gc": 1490068, "gc_objects": 681345, "anon_kb_after_trim": 1381844}
+{"phase": "B", "n": 63, "call": "parse_group 36-40", "s": 4.07, "anon_kb": 1835720, "threads": 60, "anon_kb_after_gc": 1835720, "gc_objects": 709327, "anon_kb_after_trim": 1725732}
+{"phase": "B", "n": 64, "call": "parse_group 41-45", "s": 3.92, "anon_kb": 1928984, "threads": 60, "anon_kb_after_gc": 1928984, "gc_objects": 737729, "anon_kb_after_trim": 1894888}
+{"phase": "B", "n": 65, "call": "parse_group 46-50", "s": 4.14, "anon_kb": 1895972, "threads": 60, "anon_kb_after_gc": 1895972, "gc_objects": 749724, "anon_kb_after_trim": 1795848}
+{"phase": "B", "n": 66, "call": "assemble", "s": 2.9, "anon_kb": 1942588, "threads": 60, "anon_kb_after_gc": 1838148, "gc_objects": 555332, "anon_kb_after_trim": 1483448}
