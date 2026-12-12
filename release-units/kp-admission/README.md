@@ -15,14 +15,10 @@ Knowledge Platform 的 admission：平台 API（`api`）、dispatcher、CronJob 
 
 ## 先讀什麼
 
-1. 部署文件第 5 節「現場清單」的「開始前先問」。「部署文件」是 `knowledge-platform-chart` 的
-   `docs/operations/knowledge-platform-deployment.md`。
-2. 部署文件第 1 節「設定值的格式」、第 2 節「第一次部署的順序與驗收」（九步，每一步做什麼、怎麼確認、出錯時看哪裡）、
-   第 3 節「pilot 自建的 PostgreSQL 與 MinIO」；它寫的路徑在哪個 repo，在它的開頭。部署需求的設計在文件交付指南
-   `docs/design/knowledge-platform-file-upload.md` 第 6 節；指南寫的路徑有的在別的 repo，見下面的對照表。
-3. chart repo：`deploy/knowledge-platform/values.yaml`（每個值一行說明）與 `deploy/pilot-values.example.yaml`。
-4. `kp-canonicalization` 的 `README.md`：worker 的 image 與測試、模型端點要提供什麼、`paper-pdf@1` 的狀態。
-5. 部署之後：下面的「部署後怎麼測」。
+部署平台的人：從 `knowledge-platform-chart` 的 `README.md` 開始，照它的閱讀順序。「部署文件」是那個 repo 的
+`docs/operations/knowledge-platform-deployment.md`（設定值的格式、第一次部署的九步、現場清單），它寫的路徑在哪個 repo，在它的開頭。
+這個 repo 裡部署的人會用到的：下面的「建置、檢查與測試」「部署後怎麼測」與「現場清單」的「建 image 與 repo」；部署需求的設計在
+文件交付指南 `docs/design/knowledge-platform-file-upload.md` 第 6 節，指南寫的路徑有的在別的 repo，見下面的對照表。
 
 Source 怎麼呼叫平台：`docs/api/source-api.md`（quick start 在第 3 節）。讀取端（Retrieval、LLM-Wiki、MCP）怎麼呼叫
 authz API：`docs/api/authz-api.md`（第一次呼叫在第 3 節）。projection owner：
