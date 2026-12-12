@@ -33,6 +33,7 @@ def churn() -> list[int]:
 
 @pytest.mark.skipif(not hasattr(libc, "malloc_trim"), reason="malloc_trim is glibc's")
 def test_release_hands_the_pages_of_freed_blocks_back_to_the_system():
+    libc.malloc_trim(0)  # free heap an earlier test left resident would hide the churn's pages
     before = anon_kib()
     pins: list[int] = []
     thread = threading.Thread(target=lambda: pins.extend(churn()))

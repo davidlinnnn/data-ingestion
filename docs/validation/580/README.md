@@ -56,7 +56,12 @@ only.
   20:11-20:40 (a fresh container per paper), the probe at failure scale 20:40-20:55. The
   sequential run stopped after pass 2; a race let one paper of pass 3 (01) through, and it is
   reported. During the control's paper 09, a 20 s local test run that parses a 3-page synthetic
-  PDF overlapped its groups 21-28 and its `enrich_local` (6.3 of its 140 parse seconds).
+  PDF overlapped its groups 21-28 and its `enrich_local` (6.3 of its 120.4 parse seconds).
+  Earlier in the control (about 20:11-20:17, papers 01-05) the same machine also ran this
+  branch's lint, type and unit-test checks (two of them importing docling) and two small Linux
+  test containers. The control's rates agree with the passes' (a paper's fresh-container s/page
+  is 0.89 to 1.17 times its mean over the two passes, median 1.02), so the load did not show in
+  them; it is not excluded either.
   The OOM-killed attempt of a group is not in the history (Temporal records the started event of
   the last attempt only), so its group's seconds are left out of s/page.
 
@@ -117,8 +122,9 @@ What the table shows:
 - **The idle baseline rises with the container's pages.** A: 1.78 GiB after paper 1, 2.88
   after 5, 3.38 after 10, 3.96 after 15, 4.31 after 19 (472 pages). B: 2.24 after its first 50
   pages, 3.19 after 152, 4.22 after 348. C: 1.38 after 27, 3.17 after 134, 4.21 after 253. It
-  dips now and then (A: 3.25 to 3.09 over paper 08) but climbs about 0.5 GiB per 100 pages
-  early and 0.2 to 0.3 later.
+  dips now and then (A: 3.25 to 3.09 over paper 08). A least-squares line through each
+  container's idle points after each paper rises 0.51 GiB per 100 pages in A, 0.75 in B and
+  1.04 in C.
 - **The rise within a paper does not grow with age.** Anon max minus idle before is 0.13 to
   1.24 GiB per paper (A's first paper, which loads the models, and the papers that
   follow a kill left out), largest in the young container C, whose baseline itself rose most
@@ -174,7 +180,7 @@ Over the 20 fresh containers: `memory.peak` 1.61 to 2.55 GiB (paper 16, 64 pages
   pass 2 2.15, fresh containers 2.26 s/page; a paper's fresh-container rate is 0.89 to 1.17
   times its mean over the two passes (median 1.02). No paper is slower late in a container; the
   rate is the paper's.
-- CPU: 3.8 to 4.4 cores in every paper's groups (the 4-CPU limit; the excess is the 1 s
+- CPU: 3.8 to 4.55 cores in every paper's groups (the 4-CPU limit; the excess is the 1 s
   sampling's edges), so the worker is CPU-bound at its limit throughout and memory does not
   slow it.
 - The 1.28 against 2.45 s/page of #573's run is its paper mix. Its phase 1 ran papers 08, 13 and

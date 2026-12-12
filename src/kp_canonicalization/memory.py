@@ -2,7 +2,8 @@
 
 glibc keeps the memory that docling's threads free inside its arenas: over a few hundred pages
 the paper-pdf inference worker's anonymous memory grew from about 1.8 GiB to its 5 GiB limit,
-and malloc_trim(0) after each call kept it flat (docs/validation/580)."""
+and with malloc_trim(0) after each call a 500-page probe levelled off at 1.5-1.6 GiB
+(docs/validation/580)."""
 
 import ctypes
 
