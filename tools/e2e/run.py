@@ -54,7 +54,7 @@ OBSERVE_S = 60  # how long the never-take control is watched
 WINDOW_S = 3.0  # the per-Resource owner's batching window
 HOLD_S = 5  # the per-Resource owner's pause per Document in the -s3 Resource
 RETRY_S = 30  # the least wait before a failed write is offered again (spec §7.4 Reports)
-ATTEMPTS = 5  # a query's attempts on a lost connection, with the SDK's doubling wait (#579)
+ATTEMPTS = 5  # a read's attempts on a lost connection, with the SDK's doubling wait (#579)
 MEDIA = {"pdf": "application/pdf", "markdown": "text/markdown"}
 FINAL = ("succeeded", "failed", "cancelled")
 
@@ -225,20 +225,23 @@ class Driver:
 
     # the Source's calls, off the event loop: the SDK is synchronous
 
-    async def query_again(self, call, *args: Any, **kwargs: Any) -> httpx.Response:
-        """`call` in a thread, sent again on a lost connection as kp_sdk.Client does."""
+    async def read_again(
+        self, http: httpx.Client, method: str, path: str, **options: Any
+    ) -> httpx.Response:
+        """A read, with the same attempts and waits as kp_sdk.Client on a lost connection; the
+        last error is raised as it is (no PlatformError); 429 and 503 are not repeated."""
         for attempt in range(1, ATTEMPTS + 1):
             try:
-                return await asyncio.to_thread(call, *args, **kwargs)
+                return await asyncio.to_thread(http.request, method, path, **options)
             except httpx.TransportError as error:
                 if attempt == ATTEMPTS:
                     raise
-                logging.warning("query: %s; repeating", type(error).__name__)
+                logging.warning("%s %s: %s; repeating", method, path, type(error).__name__)
                 await self.sleep(2**attempt)
         raise AssertionError("unreachable")
 
     async def get(self, path: str, client: Client | None = None) -> tuple[int, dict]:
-        response = await self.query_again((client or self.source).http.get, path)
+        response = await self.read_again((client or self.source).http, "GET", path)
         return response.status_code, response.json()
 
     async def register(self, resource: str, client: Client | None = None) -> None:
@@ -246,8 +249,8 @@ class Driver:
         (await asyncio.to_thread(put, f"/v1/resources/{resource}")).raise_for_status()
 
     async def search(self, word: str, uid: str | None = None) -> list[dict]:
-        response = await self.query_again(  # a read, though a POST
-            self.query.post, "/v1/entries:search", json={"query": word, "limit": 100}
+        response = await self.read_again(  # a read, though a POST
+            self.query, "POST", "/v1/entries:search", json={"query": word, "limit": 100}
         )
         response.raise_for_status()
         return [h for h in response.json()["results"] if uid in (None, h["document_uid"])]
