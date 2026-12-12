@@ -20,7 +20,7 @@ Not used: the chart's rendered `env` and `envFrom` keys. They name a variable on
 (PGOPTIONS), lack the ones the example values leave unset or the chart never sets
 (KP_MAX_FILE_SIZE, KP_PAUSE_BACKLOG, KP_PROJECTION_RESET, KP_<SERVICE>_MODEL,
 KP_CANONICALIZATION_SETTINGS, DOCLING_ARTIFACTS_PATH) and the commands it does not run (adopt,
-start-request), and need helm, without which this test would be skipped.
+start-request), and need helm, which a developer's machine may lack.
 
 A file declares a variable with a line `NAME=value` (required: set it) or `# NAME=value` (optional:
 left commented out, because `docker run --env-file` passes `NAME=` as an empty value, not unset).
