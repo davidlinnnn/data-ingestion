@@ -11,7 +11,7 @@
 | 讀取端的開發與維運（Retrieval、LLM-Wiki、MCP） | [authz API 文件](../api/authz-api.md)；設計見 §2、§3.3 到 §3.7、§6.1 |
 | 平台維運 | §6.1、部署文件第 4 節、§7 |
 
-「部署文件」是 `knowledge-platform-chart` 的 [`docs/operations/knowledge-platform-deployment.md`](../operations/knowledge-platform-deployment.md)，給把平台部署起來的人；本文原本的 §6.2 到 §6.6 在 2026-12-12 搬到它的第 4.1 到 4.5 節（#573），標題留在原處指向它。
+「部署文件」是 `knowledge-platform-chart` 的 `docs/operations/knowledge-platform-deployment.md`，給把平台部署起來的人；本文原本的 §6.2 到 §6.6 在 2026-12-12 搬到它的第 4.1 到 4.5 節（#573），標題留在原處指向它。
 
 本文用到的名詞（完整定義在 `CONTEXT.md`）：
 
@@ -526,23 +526,23 @@ admission 和 authz API 在同一個 process，直接呼叫[授權介面](../../
 
 ### 6.2 設定
 
-搬到部署文件第 4.1 節：`knowledge-platform-chart` 的 [`docs/operations/knowledge-platform-deployment.md`](../operations/knowledge-platform-deployment.md#41-設定)（#573）。
+搬到部署文件第 4.1 節：`knowledge-platform-chart` 的 `docs/operations/knowledge-platform-deployment.md`（#573）。
 
 ### 6.3 健康檢查、metrics 與 log（#204）
 
-搬到部署文件第 4.2 節：`knowledge-platform-chart` 的 [`docs/operations/knowledge-platform-deployment.md`](../operations/knowledge-platform-deployment.md#42-健康檢查metrics-與-log204)（#573）。
+搬到部署文件第 4.2 節：`knowledge-platform-chart` 的 `docs/operations/knowledge-platform-deployment.md`（#573）。
 
 ### 6.4 要看什麼
 
-搬到部署文件第 4.3 節：`knowledge-platform-chart` 的 [`docs/operations/knowledge-platform-deployment.md`](../operations/knowledge-platform-deployment.md#43-要看什麼)（#573）。
+搬到部署文件第 4.3 節：`knowledge-platform-chart` 的 `docs/operations/knowledge-platform-deployment.md`（#573）。
 
 ### 6.5 部署替換
 
-搬到部署文件第 4.4 節：`knowledge-platform-chart` 的 [`docs/operations/knowledge-platform-deployment.md`](../operations/knowledge-platform-deployment.md#44-部署替換)（#573）。
+搬到部署文件第 4.4 節：`knowledge-platform-chart` 的 `docs/operations/knowledge-platform-deployment.md`（#573）。
 
 ### 6.6 追查一次請求
 
-搬到部署文件第 4.5 節：`knowledge-platform-chart` 的 [`docs/operations/knowledge-platform-deployment.md`](../operations/knowledge-platform-deployment.md#45-追查一次請求)（#573）。
+搬到部署文件第 4.5 節：`knowledge-platform-chart` 的 `docs/operations/knowledge-platform-deployment.md`（#573）。
 
 ## 7. 實作狀態（2026-11-18）
 

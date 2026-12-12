@@ -288,10 +288,19 @@ def blocks(text: str) -> list[Block]:
     return found
 
 
-def written_paths(block: Block, base: str = "") -> set[str]:
-    """Relative link targets, from `base`, the document's directory; and repo paths: a token with
-    a "/" whose first segment is a top-level directory here, without a placeholder or a glob, or a
-    `python -m` module whose first segment is (as its .py file); in code, every token."""
+def written_links(block: Block, base: str = "") -> set[str]:
+    """Relative link targets, from `base`, the document's directory."""
+    return {
+        posixpath.normpath(posixpath.join(base, link.split("#")[0]))
+        for link in LINK.findall(block.text)
+        if "://" not in link and link[0] != "#"
+    }
+
+
+def written_paths(block: Block) -> set[str]:
+    """Repo paths: a token with a "/" whose first segment is a top-level directory here, without a
+    placeholder or a glob, or a `python -m` module whose first segment is (as its .py file); in
+    code, every token."""
     text = block.text
     spans = [text] if block.code else CODE.findall(text)
     words = [w for s in spans for w in s.split()]
@@ -306,26 +315,28 @@ def written_paths(block: Block, base: str = "") -> set[str]:
         for w in words
         if "/" in w and w.split("/")[0] in TOP_LEVEL and not set(w) & set("<>*{}$")
     }
-    links = {
-        posixpath.normpath(posixpath.join(base, link.split("#")[0]))
-        for link in LINK.findall(text)
-        if "://" not in link and link[0] != "#"
-    }
-    return paths | links | modules
+    return paths | modules
 
 
 def paths_not_found(text: str, tree: str, trees: Path, doc: str = "README.md") -> list[str]:
     """Each path a document of a tree writes that is not in its tree, unless its block names the
-    tree that holds it or says it is in none. A link that leaves the tree is in none."""
+    tree that holds it or says it is in none. A link is followed where it is written, so nothing
+    excuses one that is dead in its tree or leaves it. Known limit: a tree's name counts wherever
+    the block has it, as an image or a command too."""
     missing = []
     for block in blocks(text):
-        for path in sorted(written_paths(block, posixpath.dirname(doc))):
-            inside = not path.startswith("../")
-            if inside and (trees / tree / path).exists() or NOWHERE in block.context:
+        links = written_links(block, posixpath.dirname(doc))
+        for path in sorted(written_paths(block) | links):
+            inside = path != ".." and not path.startswith("../")
+            if inside and (trees / tree / path).exists():
                 continue
-            elsewhere = {NAMED[n] for n in NAMED if n in block.context} - {tree}
-            if not (inside and any((trees / other / path).exists() for other in elsewhere)):
-                missing.append(f"{tree}/{doc}:{block.line}: {path}")
+            if path not in links:
+                if NOWHERE in block.context:
+                    continue
+                elsewhere = {NAMED[n] for n in NAMED if n in block.context} - {tree}
+                if any((trees / other / path).exists() for other in elsewhere):
+                    continue
+            missing.append(f"{tree}/{doc}:{block.line}: {path}")
     return missing
 
 
@@ -364,13 +375,17 @@ def test_a_documents_links_resolve_from_its_own_directory(tmp_path):
         "[values](../../deploy/v.yaml), [next](x.md) and `deploy/v.yaml`\n\n"
         "[gone](../../deploy/gone.yaml)\n\n"
         "[out of the tree](../../../b/y.md)\n\n"
-        "`docs/ops/v.yaml` is from the root\n"
+        "`docs/ops/v.yaml` is from the root\n\n"
+        "[dead here](../../y.md) in `kp-canonicalization`, 不在任何一個 repo; [up](../../..)\n"
     )
+    (tmp_path / "kp-canonicalization").symlink_to(tmp_path / "b")
 
     assert paths_not_found(text, "a", tmp_path, "docs/ops/d.md") == [
         "a/docs/ops/d.md:3: deploy/gone.yaml",
         "a/docs/ops/d.md:5: ../b/y.md",
         "a/docs/ops/d.md:7: docs/ops/v.yaml",
+        "a/docs/ops/d.md:9: ..",
+        "a/docs/ops/d.md:9: y.md",
     ]
 
 
@@ -378,12 +393,10 @@ DEPLOYMENT = "docs/operations/knowledge-platform-deployment.md"
 
 
 @pytest.mark.parametrize(
-    "tree, doc, at_least",
-    [*((unit, "README.md", 10) for unit in UNITS), (CHART, "README.md", 5)]
-    + [(CHART, DEPLOYMENT, 10)],
+    "tree, doc", [*((tree, "README.md") for tree in (*UNITS, CHART)), (CHART, DEPLOYMENT)]
 )
 def test_every_path_a_trees_entry_document_writes_is_in_its_tree_or_named_elsewhere(
-    trees, tree, doc, at_least
+    trees, tree, doc
 ):
     """A person at the company has only the product repos (#569): each tree's README, and the
     deployment document the chart's README sends the deployer to (#573). Not checked: a path in
@@ -392,5 +405,6 @@ def test_every_path_a_trees_entry_document_writes_is_in_its_tree_or_named_elsewh
     package (`python -m pytest`, `python -m kp_canonicalization`)."""
     text = (trees / tree / doc).read_text()
     base = posixpath.dirname(doc)
-    assert sum(len(written_paths(block, base)) for block in blocks(text)) > at_least
+    written = sum(len(written_paths(b) | written_links(b, base)) for b in blocks(text))
+    assert written >= 10  # the chart README writes 10
     assert paths_not_found(text, tree, trees, doc) == []

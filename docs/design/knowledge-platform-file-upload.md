@@ -13,7 +13,7 @@
 
 Resource 登記的契約在[授權指南](knowledge-platform-authorization-guide.md) §4.7。術語依 `CONTEXT.md`。
 
-「部署文件」是 `knowledge-platform-chart` 的 [`docs/operations/knowledge-platform-deployment.md`](../operations/knowledge-platform-deployment.md)，給把平台部署起來的人；本文原本的第 6.8 到 6.10 節在 2026-12-12 搬到它的第 1 到 3 節（#573），標題留在原處指向它。
+「部署文件」是 `knowledge-platform-chart` 的 `docs/operations/knowledge-platform-deployment.md`，給把平台部署起來的人；本文原本的第 6.8 到 6.10 節在 2026-12-12 搬到它的第 1 到 3 節（#573），標題留在原處指向它。
 
 | 讀者 | 先讀 | 再讀 |
 |---|---|---|
@@ -335,7 +335,7 @@ DevOps 要準備的東西。數值與設定名稱多數還是暫定的，由 [#7
 | Temporal | `dispatcher`、`reconcile`、`apply-adoption`、processing worker、promoter 與 `search-attributes` Job 要連得到：`TEMPORAL_ADDRESS`、`TEMPORAL_NAMESPACE`。namespace 只放這個平台的 Worker Deployment（promoter 退役不在 `profiles` 上的）；三個 search attribute 由 chart 的 Job 註冊，沒註冊時每個 workflow 都啟動不了（部署文件第 2 節「Temporal」）。`api` 不連 Temporal，所以 Temporal 停機時照常受理，outbox 裡的 request 等它恢復 | 規格 §9 |
 | 路由 | 對外只開放 `/v1/`。`/authz/`、`/read/`、`/report/`（處理端回報狀態）、`/handoff/`（讀取端的交接，規格 §7.4）、`/healthz`、`/openapi.json` 與 metrics 不對外。上傳路徑要另外放寬 | 授權指南 §6.1；第 6.2 節 |
 | Mesh sidecar | CronJob 的 pod 可能因為 sidecar 不會自己退出而無法結束：確認是否啟用 native sidecar，沒有的話關閉注入，或在結束時停止 proxy。應用程式可能比 proxy 先啟動：`api` 會自行重連資料庫；`dispatcher` 啟動時連不上資料庫，或執行中斷了資料庫連線，會結束，由 Kubernetes 重啟。`dispatcher` 連不上 Temporal 不會結束，outbox 的 request 等它恢復。`api` 收到 SIGTERM 會先處理完進行中的 request，結束碼是 143 | [#78 的交接](https://github.com/davidlinnnn/data-ingestion/issues/78#issuecomment-6854292201)；第 6.2 節 |
-| 設定 | 環境變數。每個角色都要 `KP_ADMISSION_DATABASE_URL`，缺了就以 exit code 2 結束；`check-config` 例外，它不需要也不連資料庫。`api` 另外必填：`KP_AUTHZ_PROVIDER=allow-all`、`KP_DEPLOYMENT=pilot`、`KP_ADMISSION_PUBLIC_URL`（Source 經 ingress 呼叫的 https origin，例如 `https://kp.example`；`uploads[].url` 用它組成，不依賴 ingress 轉送的 header。只接受 `https`、不帶路徑，DEV 也一樣），以及物件儲存的 `KP_S3_ENDPOINT`、`KP_S3_BUCKET`、`AWS_ACCESS_KEY_ID`、`AWS_SECRET_ACCESS_KEY`，以及 `KP_HANDOFF_DECLARATIONS`（還原與退役的宣告；沒宣告過填 `{}`）；缺一個就不啟動。`enforce` 與 `declare` 也必填 `KP_HANDOFF_DECLARATIONS`。`api` 的其他設定：`KP_CREDENTIALS`（每個 Source credential 的 SHA-256 與權限）、`KP_AUTHZ_PEP_CREDENTIALS`（讀取端的憑證）、`KP_PIPELINES`（回報者憑證的 SHA-256 與它登記的 pipeline；沒設時 `api` 照常啟動，但每筆回報都是 `401`，規格 §7.3）、`KP_SOURCES`（每個 Source 的排序方式與預設 Resource）、`KP_MAX_FILE_SIZE`（bytes；預設是規格 §11 的 50 MB 上限，程式用 50 × 2²⁰ bytes）、`KP_PAUSE_BACKLOG`、`KP_ADMISSION_API_PORT`（預設 8080）、`AWS_REGION`（預設 `us-east-1`）。`expire` 也要物件儲存的四個設定。canonical processing 的 orchestration worker 另外要 `KP_ADMISSION_URL`（`api` 的叢集內位址）與 `KP_ADMISSION_TOKEN`（回報用的憑證，從 Secret 掛載）；worker 的其他設定與 reference projection 的設定在部署文件第 2 節「平台的設定」。chart 從部署設定產生這些環境變數（[`values.yaml`](../../deploy/knowledge-platform/values.yaml) 每個值有一行說明）。改了要重啟 pod；chart 在 ConfigMap 變了時替 `api` 與 `dispatcher` 換 pod | 部署文件第 4.1 節；[`kp_admission/cli.py`](../../src/kp_admission/cli.py) |
+| 設定 | 環境變數。每個角色都要 `KP_ADMISSION_DATABASE_URL`，缺了就以 exit code 2 結束；`check-config`、`prepare-bucket` 與 `register-search-attributes` 例外，它們不需要也不連資料庫。`api` 另外必填：`KP_AUTHZ_PROVIDER=allow-all`、`KP_DEPLOYMENT=pilot`、`KP_ADMISSION_PUBLIC_URL`（Source 經 ingress 呼叫的 https origin，例如 `https://kp.example`；`uploads[].url` 用它組成，不依賴 ingress 轉送的 header。只接受 `https`、不帶路徑，DEV 也一樣），以及物件儲存的 `KP_S3_ENDPOINT`、`KP_S3_BUCKET`、`AWS_ACCESS_KEY_ID`、`AWS_SECRET_ACCESS_KEY`，以及 `KP_HANDOFF_DECLARATIONS`（還原與退役的宣告；沒宣告過填 `{}`）；缺一個就不啟動。`enforce` 與 `declare` 也必填 `KP_HANDOFF_DECLARATIONS`。`api` 的其他設定：`KP_CREDENTIALS`（每個 Source credential 的 SHA-256 與權限）、`KP_AUTHZ_PEP_CREDENTIALS`（讀取端的憑證）、`KP_PIPELINES`（回報者憑證的 SHA-256 與它登記的 pipeline；沒設時 `api` 照常啟動，但每筆回報都是 `401`，規格 §7.3）、`KP_SOURCES`（每個 Source 的排序方式與預設 Resource）、`KP_MAX_FILE_SIZE`（bytes；預設是規格 §11 的 50 MB 上限，程式用 50 × 2²⁰ bytes）、`KP_PAUSE_BACKLOG`、`KP_ADMISSION_API_PORT`（預設 8080）、`AWS_REGION`（預設 `us-east-1`）。`expire` 也要物件儲存的四個設定。canonical processing 的 orchestration worker 另外要 `KP_ADMISSION_URL`（`api` 的叢集內位址）與 `KP_ADMISSION_TOKEN`（回報用的憑證，從 Secret 掛載）；worker 的其他設定與 reference projection 的設定在部署文件第 2 節「平台的設定」。chart 從部署設定產生這些環境變數（[`values.yaml`](../../deploy/knowledge-platform/values.yaml) 每個值有一行說明）。改了要重啟 pod；chart 在 ConfigMap 變了時替 `api` 與 `dispatcher` 換 pod | 部署文件第 4.1 節；[`kp_admission/cli.py`](../../src/kp_admission/cli.py) |
 | 健康檢查、metrics、log | `api` 的 `GET /healthz` 用 HTTP probe，並用 `--metrics-port` 開 metrics；`dispatcher` 沒有健康檢查端點，用 `--metrics-port` 開自己的 metrics（#189）。#189 之前的 image 遇到 `dispatcher --metrics-port` 以 exit code 2 結束：先換 image 再加參數，回滾到較早的 image 之前先拿掉。log 是 JSON、寫到 stderr，`api` 的每一行帶 `trace_id` | 部署文件第 4.2、4.5 節；第 6.4 節 |
 | 上線前的驗證 | pilot 前跑叢集層驗證：資料庫故障三案、終止 pod、Temporal 停機、容量 | 第 6.6 節；規格 §13；#99 |
 
@@ -407,15 +407,15 @@ pod 帶 mesh sidecar 時，body 上限、不先緩衝與 timeout 在 sidecar 那
 
 ### 6.8 設定值的格式
 
-搬到部署文件第 1 節：`knowledge-platform-chart` 的 [`docs/operations/knowledge-platform-deployment.md`](../operations/knowledge-platform-deployment.md#1-設定值的格式)（#573）。
+搬到部署文件第 1 節：`knowledge-platform-chart` 的 `docs/operations/knowledge-platform-deployment.md`（#573）。
 
 ### 6.9 第一次部署的順序與驗收
 
-搬到部署文件第 2 節：`knowledge-platform-chart` 的 [`docs/operations/knowledge-platform-deployment.md`](../operations/knowledge-platform-deployment.md#2-第一次部署的順序與驗收)（#573）。
+搬到部署文件第 2 節：`knowledge-platform-chart` 的 `docs/operations/knowledge-platform-deployment.md`（#573）。
 
 ### 6.10 pilot 自建的 PostgreSQL 與 MinIO
 
-搬到部署文件第 3 節：`knowledge-platform-chart` 的 [`docs/operations/knowledge-platform-deployment.md`](../operations/knowledge-platform-deployment.md#3-pilot-自建的-postgresql-與-minio)（#573）。
+搬到部署文件第 3 節：`knowledge-platform-chart` 的 `docs/operations/knowledge-platform-deployment.md`（#573）。
 
 ## 7. 未決事項與變更紀錄
 

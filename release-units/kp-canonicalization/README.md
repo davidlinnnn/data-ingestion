@@ -4,7 +4,7 @@ Knowledge Platform 的 canonical processing：每個 Processing Profile 版本�
 worker 與 promoter，image 帶著 Processing Profile 檔與模型權重，執行時不下載任何東西。這個 repo 是發布出來的產物，
 不在這裡開發；來源的 commit 記在 `SOURCE.md`。現場改了程式或文件，當天帶回來源的 repo，否則下一次發布會蓋掉它。
 
-**入口在 `kp-admission` repo 的 `README.md`**：三個 repo 的關係、先讀什麼與順序、開發環境只連得到鏡像時怎麼建、
+部署平台的人從 `knowledge-platform-chart` repo 的 `README.md` 開始。**其餘的入口在 `kp-admission` repo 的 `README.md`**：三個 repo 的關係、先讀什麼與順序、開發環境只連得到鏡像時怎麼建、
 部署後怎麼測、建 image 與 repo 的現場清單。在這個 repo 跑的現場確認在下面的「現場驗證」。部署步驟與部署的現場清單在
 「部署文件」：`knowledge-platform-chart` 的 `docs/operations/knowledge-platform-deployment.md`；chart 也在那個 repo；
 端到端流程在 `kp-admission` 的 `docs/validation/510/README.md`。
