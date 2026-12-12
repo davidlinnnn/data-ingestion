@@ -3,9 +3,11 @@
 import hashlib
 import importlib.machinery
 import importlib.util
+import re
 import subprocess
 import tomllib
 from pathlib import Path
+from typing import NamedTuple
 
 import pytest
 
@@ -163,6 +165,17 @@ def test_the_storage_probe_goes_with_the_object_store_it_imports(trees):
     assert probe not in files(trees / "kp-admission")
 
 
+def test_the_temporal_checks_go_with_the_worker_package_and_their_tests(trees):
+    """Run on site against the company's Temporal (#569); they import kp_canonicalization."""
+    shipped = {
+        "tools/temporal_checks/priority.py",
+        "tools/temporal_checks/routing.py",
+        "tests/test_temporal_checks.py",
+    }
+    assert shipped <= files(trees / "kp-canonicalization")
+    assert not shipped & files(trees / "kp-admission")
+
+
 def test_each_tree_names_its_source_commit(trees):
     commit = git(REPO, "rev-parse", "HEAD").strip()
     for unit in (*UNITS, CHART):
@@ -225,3 +238,124 @@ def test_a_component_left_out_is_not_written_and_an_unknown_one_is_named(tmp_pat
     assert [str(p.relative_to(out)) for p in out.rglob("*") if p.is_file()] == ["ocr.onnx"]
     found = split_module.write_weights(manifest, tmp_path / "models", tmp_path / "x", ["lay"])
     assert found == ["lay: no such component"]
+
+
+TOP_LEVEL = {p.split("/")[0] for p in git(REPO, "ls-files").splitlines() if "/" in p}
+NAMED = {"kp-admission": "kp-admission", "kp-canonicalization": "kp-canonicalization",
+         CHART: CHART, "chart repo": CHART}  # fmt: skip
+NOWHERE = "不在任何一個 repo"
+LINK = re.compile(r"\]\(([^)\s]+)\)")
+CODE = re.compile(r"`([^`]+)`")
+MODULE = re.compile(r"\bpython[\d.]*\s+-m\s+([\w.]+)")
+
+
+class Block(NamedTuple):
+    line: int  # the first
+    text: str
+    code: bool
+    context: str  # where it says the paths are: itself, and for a fenced block the one before
+
+
+def blocks(text: str) -> list[Block]:
+    """The paragraphs, list items, table rows and fenced blocks of a Markdown text."""
+    found: list[Block] = []
+    lines: list[str] = []
+    start, fence = 0, False
+
+    def close(code: bool) -> None:
+        if lines:
+            body = "\n".join(lines)
+            before = found[-1].text if code and found else ""
+            found.append(Block(start, body, code, before + "\n" + body))
+            lines.clear()
+
+    for number, line in enumerate(text.splitlines(), 1):
+        if line.startswith("```"):
+            close(fence)
+            fence, start = not fence, number + 1
+        elif fence:
+            lines.append(line)
+        elif not line.strip() or line.startswith("|") or re.match(r"\s*(- |\d+\. )", line):
+            close(False)
+            if line.strip():
+                start = number
+                lines.append(line)
+        else:
+            start = start if lines else number
+            lines.append(line)
+    close(fence)
+    return found
+
+
+def written_paths(block: Block) -> set[str]:
+    """Relative link targets, and repo paths: a token with a "/" whose first segment is a
+    top-level directory here, without a placeholder or a glob, or a `python -m` module whose
+    first segment is (as its .py file); in code, every token."""
+    text = block.text
+    spans = [text] if block.code else CODE.findall(text)
+    words = [w for s in spans for w in s.split()]
+    modules = {
+        m.replace(".", "/") + ".py"
+        for s in spans
+        for m in MODULE.findall(s)
+        if m.split(".")[0] in TOP_LEVEL
+    }
+    paths = {
+        w.strip("\"'(),.;:，。、；：").rstrip("/")
+        for w in words
+        if "/" in w and w.split("/")[0] in TOP_LEVEL and not set(w) & set("<>*{}$")
+    }
+    links = {
+        link.split("#")[0] for link in LINK.findall(text) if "://" not in link and link[0] != "#"
+    }
+    return paths | links | modules
+
+
+def paths_not_found(readme: str, tree: str, trees: Path) -> list[str]:
+    """Each path a README writes that is not in its tree, unless its block names the tree that
+    holds it or says it is in none."""
+    missing = []
+    for block in blocks(readme):
+        for path in sorted(written_paths(block)):
+            if (trees / tree / path).exists() or NOWHERE in block.context:
+                continue
+            elsewhere = {NAMED[n] for n in NAMED if n in block.context} - {tree}
+            if not any((trees / other / path).exists() for other in elsewhere):
+                missing.append(f"{tree}/README.md:{block.line}: {path}")
+    return missing
+
+
+def test_a_readme_path_in_no_tree_and_named_nowhere_is_found(tmp_path):
+    for tree, rel in (("a", "src/x.py"), ("b", "docs/y.md")):
+        (tmp_path / tree / rel).parent.mkdir(parents=True)
+        (tmp_path / tree / rel).write_text("")
+    readme = (
+        "Run `src/x.py` here.\n\n"
+        "| `docs/y.md` | in `kp-canonicalization` |\n"
+        "| `docs/z.md` | in `kp-canonicalization` |\n\n"
+        "- `src/gone.py` is 不在任何一個 repo\n"
+        "- [link](docs/y.md) and `deploy/values.yaml`\n\n"
+        "```sh\npython src/x.py && python tools/q.py\n```\n\n"
+        "Then `.venv/bin/python -m src.x`, `python -m tools.gone` and `python -m pytest`.\n"
+    )
+    trees = tmp_path
+    (trees / "kp-canonicalization").symlink_to(trees / "b")
+
+    assert paths_not_found(readme, "a", trees) == [
+        "a/README.md:4: docs/z.md",
+        "a/README.md:7: deploy/values.yaml",
+        "a/README.md:7: docs/y.md",
+        "a/README.md:10: tools/q.py",
+        "a/README.md:13: tools/gone.py",
+    ]
+
+
+@pytest.mark.parametrize("tree", UNITS)
+def test_every_path_a_units_readme_writes_is_in_its_tree_or_named_elsewhere(trees, tree):
+    """A person at the company has only the product repos (#569). Not checked: a path in prose
+    outside backticks, a root-level file written without a "/" (`pyproject.toml`), a
+    reference-style link, an anchor (`#...`), an absolute URL, and a module of an installed
+    package (`python -m pytest`, `python -m kp_canonicalization`)."""
+    readme = (trees / tree / "README.md").read_text()
+    assert sum(len(written_paths(block)) for block in blocks(readme)) > 10
+    assert paths_not_found(readme, tree, trees) == []

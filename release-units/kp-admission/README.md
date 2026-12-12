@@ -81,7 +81,7 @@ image 的 `PATH` 上有 `kp-admission`、`kp-reference-projection`、`kp-referen
 | `kp-admission reconcile`、`expire`、`enforce`、`declare`、`scan`、`apply-adoption --tenant <tenant>` | CronJob |
 | `kp-admission apply-schema`、`prepare-bucket`、`register-search-attributes`、`set-profile` | 一次性的 Job（`set-profile` 每個 Source 一個） |
 | `kp-admission apply-schema --migration <檔名>` | 選用的一次性 Job：只在 `admission.jobs.migration` 有值時（升級已在跑的資料庫） |
-| `kp-admission check-config` | 不在 chart 裡：`deploy/check-config` 在同步之前用 image 跑它（第 6.9 節第 2 步） |
+| `kp-admission check-config` | 不在 chart 裡：chart repo 的 `deploy/check-config` 在同步之前用 image 跑它（第 6.9 節第 2 步） |
 | `kp-admission adopt`、`cancel-adoption` | 不在 chart 裡：只給本機開發與測試 |
 | `kp-reference-projection`、`kp-reference-projection-query` | reference projection 的 puller 與查詢端點，各一個 Deployment |
 
@@ -106,7 +106,11 @@ image 的 `PATH` 上有 `kp-admission`、`kp-reference-projection`、`kp-referen
 | 一次性的 Job、Deployment、promoter、採用、CronJob、ingress | 指南第 6.9 節第 3 到 8 步各自的「怎麼確認」 |
 | 從 Source 走一次 | 第 6.9 節第 9 步：quick start，預期值在它下面的表（三種情況：Source 沒有要求讀取端、讀取端還沒開始拿、讀取端在跑） |
 | reference projection 的查詢端點 | 下面 |
-| 物件儲存 | 第 6.9 節第 1 步（哪個 bucket、誰建、用哪組憑證）與第 6.10 節的「驗收」（預期的結果、跳過的陷阱、留下的物件）；指令在下面 |
+| 物件儲存 | 哪個 bucket、誰建、用哪組憑證：第 6.9 節第 1 步。這個 repo 的契約測試在下面；探測程式與另一個契約測試在 `kp-canonicalization` 的 README「現場驗證」 |
+| search attribute 與 `worker-probes/` 的生命週期規則 | 第 6.9 節第 3 步的 Job log 之外，直接查：下面 |
+| worker 的回報 token | 下面 |
+| `/docs`、`/redoc` | 下面 |
+| worker、Temporal（priority 與 routing 檢查）、模型端點、inference worker | `kp-canonicalization` 的 README「現場驗證」 |
 | 端到端（Source 加兩個 owner，PDF 與 Markdown，情境 1 到 8 與對照組） | `docs/validation/510/README.md` 的「對已部署的實例怎麼跑」：驅動程式在哪裡跑、要連到什麼、要登記的值與 `CONFIG.json` 的例子。只在測試環境跑得了，PROD 怎麼驗收見那一節的「只在測試環境」 |
 
 **查詢端點。** chart 只給它 ClusterIP 的 Service `<release>-projection-query`（`http` port，預設 8080），所以 `<query>`
@@ -121,27 +125,45 @@ curl -fsS -X POST http://<query>/v1/entries:search -H "authorization: Bearer $QU
 回答是 `{"results": [...]}`，每筆帶 `document_uid`、`resource_id`、`stale`、`snippet` 等；`latest_only: true` 不回 `stale` 的結果。
 token 不對是 `401`；平台給不出授權決定或資料庫讀不到是 `503`。查詢只讀 puller 建的資料表，puller 第一次啟動前每個查詢都失敗。
 
-**物件儲存。** 先讀指南第 6.9 節第 1 步與第 6.10 節的「驗收」：測試 bucket 是另開的、由誰建，探測程式用哪組憑證，
-每個指令預期的結果與為什麼要 `-m s3 -rs`。在兩個 repo 各自的根目錄、開發環境建好之後跑；開發機要連得到物件儲存的
-端點（SIT 的物件儲存是 ClusterIP 的 Service `kp-sit-s3:9000`，要一條路由）：
-
-```sh
-export KP_S3_ENDPOINT=<storage.endpoint> KP_S3_BUCKET=<測試 bucket> AWS_REGION=<storage.region，預設 us-east-1> \
-  AWS_ACCESS_KEY_ID=<指南第 6.9 節第 1 步的憑證> AWS_SECRET_ACCESS_KEY=<同一組>
-```
-
-`kp-admission` 裡：
+**物件儲存。** 測試 bucket、環境變數（`KP_S3_*`、`AWS_*`）、為什麼要 `-m s3 -rs`、checksum 錯誤時怎麼做，寫在
+`kp-canonicalization` 的 README「現場驗證」的「物件儲存」，用同一組環境變數在這個 repo 的根目錄跑：
 
 ```sh
 .venv/bin/pytest -m s3 -rs tests/admission/test_storage_contract.py
 ```
 
-`kp-canonicalization` 裡：
+預期 `11 passed, 1 skipped, 11 deselected`，唯一的 skip 是 `only S3 has buckets`；沒設 `KP_S3_ENDPOINT` 時 12 個都是 skipped
+（原因寫 `KP_S3_ENDPOINT not set`），就是沒測到。它在測試 bucket 的 `documents/` 底下留下物件，
+bucket 不存在時建它（要 `s3:CreateBucket`）。
+
+**search attribute 與生命週期規則。** 第 6.9 節第 3 步的 `search-attributes` 與 `bucket` Job 做的，直接查：
 
 ```sh
-.venv/bin/pytest -m s3 -rs tests/ports/test_object_store_contract.py
-.venv/bin/python docs/validation/184/storage_probe.py
+temporal operator search-attribute list --address <temporal.address> --namespace <temporal.namespace> \
+  | grep -E 'DocumentUid|SourceRevisionId|TraceId'
+.venv/bin/python -c 'import boto3, os; print(boto3.client("s3", endpoint_url=os.environ["KP_S3_ENDPOINT"]).get_bucket_lifecycle_configuration(Bucket=os.environ["KP_S3_BUCKET"])["Rules"])'
 ```
+
+第一個印三行，每行是名稱與 `Keyword`（少一個時每個 workflow 都啟動不了）。第二個要 `KP_S3_BUCKET` 是正式的 bucket、憑證是
+`bucket` Job 那一組（讀生命週期要 `s3:GetLifecycleConfiguration`），印出的規則裡有一條 `'ID': 'worker-probes'`、
+`'Filter': {'Prefix': 'worker-probes/'}`、`'Expiration': {'Days': 1}`、`'Status': 'Enabled'` 的；沒有任何規則時是
+`NoSuchLifecycleConfiguration` 的錯誤：`bucket` Job 沒跑完，看它的 log。
+
+**worker 的回報 token。** 採用的測試 workflow 與每個 request 的狀態回報都用它（`workers.reportToken`，它的 SHA-256 登記在
+`pipelines` 的 canonical processing 那一項）。`/report/` 不經過 ingress，從叢集網路裡或經 port-forward 打 Service
+`<release>-api`。`chk_` 開頭的 request ID 是採用的測試 workflow 的，平台不記錄它，所以這個呼叫什麼都不改：
+
+```sh
+curl -sS -o /dev/null -w '%{http_code}\n' -X POST "http://<api>/report/v1/requests/chk_onsite/status-reports" \
+  -H "authorization: Bearer $REPORT_TOKEN" -H 'content-type: application/json' \
+  -d '{"request_id": "chk_onsite", "attempt_id": "onsite", "seq": 1, "stages_version": "onsite", "stage": "prepare", "state": "running", "progress": null, "message": "", "method_version": "onsite", "manifest_ref": null, "observed_at": "2026-01-01T00:00:00Z", "error": null}'
+```
+
+`202` 是對的。`401`：這把 token 的 SHA-256 不在 `pipelines`（或算 digest 時多了換行）；`403`：它登記成讀取端，不是 canonical processing。
+
+**`/docs`、`/redoc`。** 這兩頁的 script 從公開的 CDN 載入（FastAPI 的預設：兩頁都從 `cdn.jsdelivr.net`），瀏覽器連不到外部網站時
+頁面是空白的，平台本身沒有問題。API 的規格不受影響：`api` 的 `/openapi.json`、這個 repo 的 `docs/api/openapi-v1.json` 與
+`docs/api/source-api.md`。
 
 ## 現場清單
 
@@ -191,14 +213,14 @@ export KP_S3_ENDPOINT=<storage.endpoint> KP_S3_BUCKET=<測試 bucket> AWS_REGION
 | Kubernetes 版本 | — | 本機的預演用 1.34.3 |
 | 部署的身分 | `deployment: pilot`、`tenant` | `deployment` 不是 `pilot` 時，`api` 拒絕以 allow-all 授權啟動 |
 | SIT 的 PostgreSQL 與物件儲存的 image、StorageClass | chart repo 的 `deploy/sit-dependencies.yaml`：兩個 image 與兩個 PVC 的 `storageClassName` | |
-| SIT 的物件儲存換成別的產品時 | `deploy/sit-dependencies.yaml` 的物件儲存那一段 | 環境變數名稱、uid、資料路徑與 health 的路徑都和 RustFS 不同，這一段要跟著改；最省事的是把同一個 RustFS image 帶進公司的 registry |
+| SIT 的物件儲存換成別的產品時 | chart repo 的 `deploy/sit-dependencies.yaml` 的物件儲存那一段 | 環境變數名稱、uid、資料路徑與 health 的路徑都和 RustFS 不同，這一段要跟著改；最省事的是把同一個 RustFS image 帶進公司的 registry |
 | SIT 的 volume 在 NFS 上的寫入權 | 兩個 PVC | `fsGroup` 在 NFS 上不一定生效；uid 70（PostgreSQL）與 10001（物件儲存）要能寫它們的 volume。PostgreSQL 放在 NFS 上能不能用，問 infra 有沒有 block storage 的 StorageClass |
 | SIT 的平台用物件儲存的 root 憑證 | `kp-storage` | 平台的各角色和物件儲存共用同一組 root 憑證；SIT 展示可以接受，pilot release 之前換成各角色自己的帳號 |
 | 每把 credential 的 SHA-256 | `admission.credentials`、`pipelines`、`pepCredentials`、`referenceProjection.queryUsers` | 原文只放 Vault |
 | `KP_CANONICALIZATION_SETTINGS` | `profiles.<版本>.settings` | 照公司的模型設；一個版本一份，給到別的 family 的 worker 以 2 結束 |
 | Istio sidecar 的資源 | `podAnnotations` | 例如 `sidecar.istio.io/proxyCPU`；pilot 的值在現場定 |
 | 各容器的資源 | `admission.*.resources`、`workers.queues.*.resources` | inference 是量測值（4 CPU、4–5 GiB）；其餘是暫定值 |
-| CD 的 pipeline 跑 `deploy/check-config` | pipeline 設定 | 在 Argo CD 同步之前，用要上線的 admission image 跑；要 helm、docker 與 python3 |
+| CD 的 pipeline 跑 chart repo 的 `deploy/check-config` | pipeline 設定 | 在 Argo CD 同步之前，用要上線的 admission image 跑；要 helm、docker 與 python3 |
 
 chart 沒有做、還是現場的事：Temporal 的 namespace 與 dynamic config、ingress、告警規則、PodDisruptionBudget。
 
@@ -211,6 +233,6 @@ chart 沒有做、還是現場的事：Temporal 的 namespace 與 dynamic config
   `AWS_ACCESS_KEY_ID`、`AWS_SECRET_ACCESS_KEY` 的 `kp-storage-owner`。
 - `storage.endpoint: http://kp-sit-s3:9000`：SIT 的物件儲存是純 http、ClusterIP 的 Service。
 - 資料庫 URL 的 Secret（`database.url` 與 `database.ownerUrl` 指的、`referenceProjection.databaseUrl` 指的）照
-  `deploy/sit-dependencies.yaml` 開頭寫的格式自己建：`postgresql://kp:<password>@kp-sit-postgres:5432/admission` 與
+  chart repo 的 `deploy/sit-dependencies.yaml` 開頭寫的格式自己建：`postgresql://kp:<password>@kp-sit-postgres:5432/admission` 與
   `.../projection`。SIT 的 PostgreSQL 沒有設定 TLS，URL 不帶 `sslmode`（指南第 6.8 節的例子帶 `sslmode=verify-full`）。
 - Vault 另外同步 `kp-sit-postgres`（key `password`）與 `kp-storage`（物件儲存的 root 憑證）；其餘的值和 pilot 一樣填。

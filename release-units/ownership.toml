@@ -74,6 +74,8 @@ dependencies_left_out = ["fastapi", "uvicorn", "psycopg"]
 # starts both units: neither tree runs it
 "tools/e2e/up.py" = "here"
 "tools/fake_admission/" = "kp-canonicalization"
+# run by the company's people against its Temporal (#569); they import the worker package
+"tools/temporal_checks/" = "kp-canonicalization"
 
 "scripts/check" = "both"
 "scripts/test-shard" = "both"
