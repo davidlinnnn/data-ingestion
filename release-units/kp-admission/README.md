@@ -23,7 +23,8 @@ Knowledge Platform 的 admission：平台 API（`api`）、dispatcher、CronJob 
 4. `kp-canonicalization` 的 `README.md`：worker 的 image 與測試、模型端點要提供什麼、`paper-pdf@1` 的狀態。
 5. 部署之後：下面的「部署後怎麼測」。
 
-Source 怎麼呼叫平台：`docs/api/source-api.md`（quick start 在第 3 節）。projection owner：
+Source 怎麼呼叫平台：`docs/api/source-api.md`（quick start 在第 3 節）。讀取端（Retrieval、LLM-Wiki、MCP）怎麼呼叫
+authz API：`docs/api/authz-api.md`（第一次呼叫在第 3 節）。projection owner：
 `docs/design/knowledge-platform-projection-owner-guide.md`。
 
 ## 建置、檢查與測試

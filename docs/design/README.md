@@ -51,7 +51,8 @@ four kinds, and says which in a status line at its top:
 | [Authorization](knowledge-platform-authorization.md) | Design result | #85 | Decision interface, model and pilot provider |
 | [Projection owner guide](knowledge-platform-projection-owner-guide.md) (zh-TW) | Contract companion | #416; built by #412–#415 | The one document a projection owner reads on the handoff of [ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md) (specified in the specification's §7.4; the platform's side is built, #412, the SDK's client, #413, readiness and the deletion judgment on the records, #414, and the protocol before ADR-0018 removed, #415): the design, its state machines with the specification's sentences, the SDK `kp_sdk.handoff` with the two example owners, the reference projection and the in-memory platform, what to watch when reading the Canonical content, the names that differ between the SDK and the specification, and what waits for which ticket. It states no contract of its own: the specification wins. In line with #412 to #415 since 2026-12-07; the guide withdrawn on 2026-12-06 is linked from its head |
 | [Projection SDK start](knowledge-platform-projection-sdk-start.md) (zh-TW) | Notes | #407 | Moved into the projection owner guide's third part on 2026-12-06 (#416); the page is a pointer |
-| [Authorization guide](knowledge-platform-authorization-guide.md) (zh-TW) | Contract | #204, #114, #127 | The authz API contract; system diagram with the provider options; sequence diagrams for ingestion, Retrieval and LLM-Wiki; guide for PEP implementers and operators |
+| [Authorization guide](knowledge-platform-authorization-guide.md) (zh-TW) | Contract | #204, #114, #127 | The design of authorization, for the platform team: summary, system diagram with the provider options, sequence diagrams for ingestion, Retrieval and LLM-Wiki, the Resource registration contract (§4.7), deployment and operations, implementation status and open questions. The authz API's contract and the reader-side guide (§4.1–§4.6, §5) moved to the authz API document on 2026-12-12 (#570); their headings stay as pointers |
+| [authz API document](../api/authz-api.md) (zh-TW) | Contract | #204, #127; moved by #570 | The one document a reader-side team (Retrieval, LLM-Wiki, MCP) reads to call `/authz/v1/check` and `/authz/v1/list_resources`, with no platform background: terms, who calls with which credential, a first call, the API specification (conventions, the two calls, status codes and errors, decision semantics, Resource identifiers) and the reader-side obligations. Moved unchanged from the authorization guide's §4.1–§4.6 and §5, with their section numbers |
 | [Canonical content specification](knowledge-platform-canonical-content-spec.md) | Contract | #81, #316; read by #268 | The content object of a Canonical Revision, one schema for every source format (paper PDF built; Markdown specified, its mapper is #346): fields, blocks and Markdown, enrichments and tables, references and the artifact manifest, validation, schema and mapper versions |
 | [Canonical persistence](knowledge-platform-canonical-persistence.md) (zh-TW) | Design result | #57 | Database, the acceptance point, content and artifact custody, retention and purge, tenant, recovery, exact-revision reads; with the [scenario table](knowledge-platform-canonical-persistence-scenarios.md) |
 | [Canonical consumption](https://github.com/davidlinnnn/data-ingestion/blob/3c264f06c0ee40b0e96de4be2de38cdef91a8a2f/docs/design/knowledge-platform-canonical-consumption.md) | Design result, deleted 2026-12-06 | #55 | The #55 decisions on consumption and publication for Wiki and Retrieval. Its handoff is replaced by [ADR-0018](../adr/0018-platform-holds-handoff-state-thin-projection-side.md), so the file was deleted; the link is its last text |
@@ -199,9 +200,11 @@ binding held by the platform, the `check` and `list_resources` interface, the
 pilot PostgreSQL provider with a post-MVP move to SpiceDB, the pilot Resource
 Service API, credential issuance and the GAM requirements list for #86.
 
-[Authorization guide](knowledge-platform-authorization-guide.md) is the current
-contract of the authz API from 2026-11-14 and the account of how authorization
-is used: who calls what, the provider options (the allow-all pilot, company
+[Authorization guide](knowledge-platform-authorization-guide.md) is the account
+of how authorization is used, and the
+[authz API document](../api/authz-api.md) is the current contract of the authz
+API from 2026-11-14 (moved out of the guide on 2026-12-12, #570). The guide
+covers who calls what, the provider options (the allow-all pilot, company
 GAM, an application's GAM-compatible endpoint, the platform's built-in
 provider), what a Source and a PEP each do when documents are submitted, a
 question is answered and a Wiki page is read, and what operators watch. The
