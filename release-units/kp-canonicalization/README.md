@@ -142,9 +142,9 @@ export KP_S3_ENDPOINT=<storage.endpoint> KP_S3_BUCKET=<測試 bucket> AWS_REGION
 ```
 
 - 契約測試：`7 passed, 7 deselected`，在測試 bucket 的 `contract-test/` 底下留下物件。bucket 不存在時它建 bucket（要
-  `s3:CreateBucket`）。`-m s3` 只選 S3 的那一份，`-rs` 印出每個 skip 的原因：沒設 `KP_S3_ENDPOINT` 時整個檔是 skipped、沒有一個
+  `s3:CreateBucket`）。`-m s3` 只選 S3 的那一份，`-rs` 印出每個 skip 的原因：沒設 `KP_S3_ENDPOINT` 時整個檔是 skipped（原因寫 `KP_S3_ENDPOINT not set`）、沒有一個
   passed，就是沒測到；不加 `-m s3` 時沒設的情況看起來像全過。
-- 探測程式：以 exit code 0 結束，每一行是 `required` 或 `optional`、`ok` 或 `MISSING`（必要的缺了）或 `no`（選用的缺了）。
+- 探測程式：以 exit code 0 結束（必要的行為缺一項時是 1），每一行是 `required` 或 `optional`、`ok` 或 `MISSING`（必要的缺了）或 `no`（選用的缺了）。
   它寫在 `probe184/<亂數>/` 底下，跑完自己刪掉；不建 bucket。
 - 不對時：`MISSING` 的那一項是物件儲存不支援的行為，這個物件儲存不能用。上傳出現 checksum 錯誤時，設
   `AWS_REQUEST_CHECKSUM_CALCULATION=WHEN_REQUIRED` 再跑一次，並記錄下來。`AccessDenied` 是憑證少了權限（指南第 6.9 節第 1 步）。

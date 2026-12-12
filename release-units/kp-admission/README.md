@@ -132,7 +132,8 @@ token 不對是 `401`；平台給不出授權決定或資料庫讀不到是 `503
 .venv/bin/pytest -m s3 -rs tests/admission/test_storage_contract.py
 ```
 
-預期 `11 passed, 1 skipped, 11 deselected`，唯一的 skip 是 `only S3 has buckets`。它在測試 bucket 的 `documents/` 底下留下物件，
+預期 `11 passed, 1 skipped, 11 deselected`，唯一的 skip 是 `only S3 has buckets`；沒設 `KP_S3_ENDPOINT` 時 12 個都是 skipped
+（原因寫 `KP_S3_ENDPOINT not set`），就是沒測到。它在測試 bucket 的 `documents/` 底下留下物件，
 bucket 不存在時建它（要 `s3:CreateBucket`）。
 
 **search attribute 與生命週期規則。** 第 6.9 節第 3 步的 `search-attributes` 與 `bucket` Job 做的，直接查：
