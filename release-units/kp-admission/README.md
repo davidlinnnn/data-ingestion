@@ -81,7 +81,7 @@ image 的 `PATH` 上有 `kp-admission`、`kp-reference-projection`、`kp-referen
 | `kp-admission reconcile`、`expire`、`enforce`、`declare`、`scan`、`apply-adoption --tenant <tenant>` | CronJob |
 | `kp-admission apply-schema`、`prepare-bucket`、`register-search-attributes`、`set-profile` | 一次性的 Job（`set-profile` 每個 Source 一個） |
 | `kp-admission apply-schema --migration <檔名>` | 選用的一次性 Job：只在 `admission.jobs.migration` 有值時（升級已在跑的資料庫） |
-| `kp-admission check-config` | 不在 chart 裡：`deploy/check-config` 在同步之前用 image 跑它（第 6.9 節第 2 步） |
+| `kp-admission check-config` | 不在 chart 裡：chart repo 的 `deploy/check-config` 在同步之前用 image 跑它（第 6.9 節第 2 步） |
 | `kp-admission adopt`、`cancel-adoption` | 不在 chart 裡：只給本機開發與測試 |
 | `kp-reference-projection`、`kp-reference-projection-query` | reference projection 的 puller 與查詢端點，各一個 Deployment |
 
@@ -211,14 +211,14 @@ curl -sS -o /dev/null -w '%{http_code}\n' -X POST "http://<api>/report/v1/reques
 | Kubernetes 版本 | — | 本機的預演用 1.34.3 |
 | 部署的身分 | `deployment: pilot`、`tenant` | `deployment` 不是 `pilot` 時，`api` 拒絕以 allow-all 授權啟動 |
 | SIT 的 PostgreSQL 與物件儲存的 image、StorageClass | chart repo 的 `deploy/sit-dependencies.yaml`：兩個 image 與兩個 PVC 的 `storageClassName` | |
-| SIT 的物件儲存換成別的產品時 | `deploy/sit-dependencies.yaml` 的物件儲存那一段 | 環境變數名稱、uid、資料路徑與 health 的路徑都和 RustFS 不同，這一段要跟著改；最省事的是把同一個 RustFS image 帶進公司的 registry |
+| SIT 的物件儲存換成別的產品時 | chart repo 的 `deploy/sit-dependencies.yaml` 的物件儲存那一段 | 環境變數名稱、uid、資料路徑與 health 的路徑都和 RustFS 不同，這一段要跟著改；最省事的是把同一個 RustFS image 帶進公司的 registry |
 | SIT 的 volume 在 NFS 上的寫入權 | 兩個 PVC | `fsGroup` 在 NFS 上不一定生效；uid 70（PostgreSQL）與 10001（物件儲存）要能寫它們的 volume。PostgreSQL 放在 NFS 上能不能用，問 infra 有沒有 block storage 的 StorageClass |
 | SIT 的平台用物件儲存的 root 憑證 | `kp-storage` | 平台的各角色和物件儲存共用同一組 root 憑證；SIT 展示可以接受，pilot release 之前換成各角色自己的帳號 |
 | 每把 credential 的 SHA-256 | `admission.credentials`、`pipelines`、`pepCredentials`、`referenceProjection.queryUsers` | 原文只放 Vault |
 | `KP_CANONICALIZATION_SETTINGS` | `profiles.<版本>.settings` | 照公司的模型設；一個版本一份，給到別的 family 的 worker 以 2 結束 |
 | Istio sidecar 的資源 | `podAnnotations` | 例如 `sidecar.istio.io/proxyCPU`；pilot 的值在現場定 |
 | 各容器的資源 | `admission.*.resources`、`workers.queues.*.resources` | inference 是量測值（4 CPU、4–5 GiB）；其餘是暫定值 |
-| CD 的 pipeline 跑 `deploy/check-config` | pipeline 設定 | 在 Argo CD 同步之前，用要上線的 admission image 跑；要 helm、docker 與 python3 |
+| CD 的 pipeline 跑 chart repo 的 `deploy/check-config` | pipeline 設定 | 在 Argo CD 同步之前，用要上線的 admission image 跑；要 helm、docker 與 python3 |
 
 chart 沒有做、還是現場的事：Temporal 的 namespace 與 dynamic config、ingress、告警規則、PodDisruptionBudget。
 
@@ -231,6 +231,6 @@ chart 沒有做、還是現場的事：Temporal 的 namespace 與 dynamic config
   `AWS_ACCESS_KEY_ID`、`AWS_SECRET_ACCESS_KEY` 的 `kp-storage-owner`。
 - `storage.endpoint: http://kp-sit-s3:9000`：SIT 的物件儲存是純 http、ClusterIP 的 Service。
 - 資料庫 URL 的 Secret（`database.url` 與 `database.ownerUrl` 指的、`referenceProjection.databaseUrl` 指的）照
-  `deploy/sit-dependencies.yaml` 開頭寫的格式自己建：`postgresql://kp:<password>@kp-sit-postgres:5432/admission` 與
+  chart repo 的 `deploy/sit-dependencies.yaml` 開頭寫的格式自己建：`postgresql://kp:<password>@kp-sit-postgres:5432/admission` 與
   `.../projection`。SIT 的 PostgreSQL 沒有設定 TLS，URL 不帶 `sslmode`（指南第 6.8 節的例子帶 `sslmode=verify-full`）。
 - Vault 另外同步 `kp-sit-postgres`（key `password`）與 `kp-storage`（物件儲存的 root 憑證）；其餘的值和 pilot 一樣填。
