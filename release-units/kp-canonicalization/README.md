@@ -263,8 +263,9 @@ inference worker 跑 PDF 的解析（docling），在節點的 CPU 上。
   ```
 
   `uv.lock` 有兩個 torch：Linux 的 image 該裝的是版本帶 `+cpu` 的那一個（`sys_platform != 'darwin'`），另一個是 macOS 的。
-  這種結束在公司的節點上發生過一次，那一次裝的不是 `uv.lock` 指定的 torch；當時現場的繞法是給容器設一個環境變數。那不是平台的
-  設定，chart 沒有這個值，也不要加：把記下的帶回來源的 repo。
+  這種結束在公司的節點上發生過一次，那一次裝的不是 `uv.lock` 指定的 torch；當時現場的繞法是給容器設環境變數
+  `ONEDNN_MAX_CPU_ISA=AVX`。那不是平台的設定，chart 沒有這個值，也不要加：裝回 `uv.lock` 指定的 torch 之後還會不會發生，
+  沒有驗過，把記下的帶回來源的 repo。
 
 ## `paper-pdf@1` 的狀態
 
