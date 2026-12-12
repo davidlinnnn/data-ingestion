@@ -4,17 +4,18 @@ its unit's code reads, so a variable added to or dropped from the code fails her
 What the code reads is enumerated from the syntax tree of the unit's packages (`packages` in
 release-units/ownership.toml): every `os.environ.get(KEY, ...)`, `os.environ[KEY]` and
 `KEY in os.environ`. KEY is a string literal; a name the enclosing function or the module binds to
-a literal, a tuple of them or a loop over one; a constant imported from another module
-(kp_canonicalization.settings.ENV); or an f-string whose one placeholder is `<name>.upper()`, which
+a literal, a tuple of them or a comprehension over one; a constant imported from another module
+(kp_canonicalization.settings.ENV); or an f-string whose one placeholder is `service.upper()`, which
 is filled with each of the module's SERVICES (`KP_{service.upper()}_API_KEY`). Any other use of
 os.environ (passed whole, copied, aliased), any `getenv`, `os` imported under another name and a
-KEY of another shape fails the test naming its file and line, so a new kind of read cannot drop
-out unseen.
+KEY of another shape (a function's parameter among them) fails the test naming its file and line.
 
 What this source misses: variables a library reads on its own (boto3's other AWS_*, libpq's PG*,
 the Temporal SDK's, huggingface's HF_HUB_OFFLINE that the worker image sets), which are not the
 platform's settings and stay out of the files (#568); reads in code outside the packages
-(scripts/, tools/, tests/); and a placeholder filled from something other than SERVICES.
+(scripts/, tools/, tests/); and a read that does not go through `os.environ` at all
+(`os.environb`, `os.path.expandvars`, `getattr(os, ...)`, a pydantic `BaseSettings`), none of which
+the packages use today.
 
 Not used: the chart's rendered `env` and `envFrom` keys. They name a variable only libpq reads
 (PGOPTIONS), lack the ones the example values leave unset or the chart never sets
@@ -58,14 +59,14 @@ def is_environ(node: ast.AST) -> bool:
 
 
 def bound(name: str, scope: ast.AST) -> list[ast.expr]:
-    """What `name` is bound to in scope: an assigned value, or the iterable of a loop over it."""
+    """What `name` is bound to in scope: an assigned value, or a comprehension's iterable."""
     found: list[ast.expr] = []
     for node in ast.walk(scope):
         if isinstance(node, ast.Assign) and [getattr(t, "id", None) for t in node.targets] == [
             name
         ]:
             found.append(node.value)
-        if isinstance(node, (ast.For, ast.comprehension)) and getattr(node.target, "id", 0) == name:
+        if isinstance(node, ast.comprehension) and getattr(node.target, "id", 0) == name:
             found.append(node.iter)
     return found
 
@@ -73,17 +74,20 @@ def bound(name: str, scope: ast.AST) -> list[ast.expr]:
 def keys(node: ast.expr, function: ast.AST | None, module: ast.Module) -> set[str]:
     if isinstance(node, ast.Constant) and isinstance(node.value, str):
         return {node.value}
-    if isinstance(node, (ast.Tuple, ast.List)):
+    if isinstance(node, ast.Tuple):
         return set().union(*(keys(e, function, module) for e in node.elts))
     if isinstance(node, ast.JoinedStr):
         holes = [v for v in node.values if isinstance(v, ast.FormattedValue)]
         hole = holes[0].value if len(holes) == 1 else None
-        if isinstance(hole, ast.Call) and getattr(hole.func, "attr", None) == "upper":
+        # service: the one name SERVICES is looped under
+        if hole is not None and ast.unparse(hole) == "service.upper()":
             parts = [str(v.value) if isinstance(v, ast.Constant) else "{}" for v in node.values]
             template = "".join(parts)
             services = keys(ast.Name("SERVICES"), None, module)
             return {template.format(s.upper()) for s in services}
     if isinstance(node, ast.Name):
+        if function and node.id in {a.arg for a in ast.walk(function) if isinstance(a, ast.arg)}:
+            raise Unresolved  # a parameter: its value comes from the caller, not from this file
         values = bound(node.id, function) if function else []
         values = values or [
             v for s in module.body if isinstance(s, ast.Assign) for v in bound(node.id, s)
@@ -110,6 +114,7 @@ def reads(source: str) -> tuple[set[str], list[str]]:
         if (
             isinstance(node, ast.ImportFrom)
             and node.module == "os"
+            and {a.name for a in node.names} & {"environ", "environb", "getenv", "*"}
             or isinstance(node, ast.Import)
             and any(a.name == "os" and a.asname for a in node.names)
         ):
@@ -177,9 +182,20 @@ def test_a_read_the_enumeration_cannot_resolve_is_named_by_line():
         "    os.environ.get(name)\n"
         "    env = os.environ\n"
         "    from os import environ\n"
+        "    from os import PathLike\n"
+        "    import os as o\n"
+        "    os.environ.get(f'KP_{name.upper()}_X')\n"
+        "NAME = 'KP_A'\n"
+        "def g(NAME):\n"
+        "    os.environ[NAME]\n"
+        "def h():\n"
+        "    os.environ[NAME]\n"
+        "    for k in ['KP_B']:\n"
+        "        os.environ[k]\n"
     )
 
     names, errors = reads(source)
 
-    assert names == {"KP_VLM_API_KEY", "KP_D3_API_KEY"}
-    assert [e.split(":")[0] for e in errors] == ["line 5", "line 6", "line 7", "line 8"]
+    assert names == {"KP_VLM_API_KEY", "KP_D3_API_KEY", "KP_A"}
+    lines = [5, 6, 7, 8, 10, 11, 14, 18]  # not 9: PathLike is not a way to read the environment
+    assert [e.split(":")[0] for e in errors] == [f"line {n}" for n in lines]
