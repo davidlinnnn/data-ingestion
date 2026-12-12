@@ -4,6 +4,8 @@
 
 本文給讀取端的開發與維運（Retrieval、LLM-Wiki、MCP）：怎麼呼叫 `POST /authz/v1/check` 與 `POST /authz/v1/list_resources`，以及讀取端必須做到的事。不需要平台的背景。
 
+文中的 #N 是來源 repo 的票號，在產物 repo 裡打不開；寫「待 #N」的數值定案時會更新本文。
+
 1. [名詞](#1-名詞)
 2. [誰呼叫、用什麼憑證](#2-誰呼叫用什麼憑證)
 3. [第一次呼叫](#3-第一次呼叫)
@@ -32,6 +34,7 @@
 | admission | 平台收文件的入口。交文件分三步：宣告（列出要交的文件）、上傳檔案、finalize（確認交付） |
 | 交接（handoff） | 平台把讀取端該有的文件交給它：讀取端向平台拿文件（寫入一個版本，或移除），寫進自己的儲存之前先問平台這次還能不能寫，寫完回報。平台為每個讀取端記下每份文件該有什麼、已確認什麼，讀取端不保存讀取位置（[admission 規格](../design/knowledge-platform-admission-spec.md#74-projection-reports) §7.4） |
 | 清理時限 | 文件被刪除、撤回或改綁之後，內容在清理時限內從各讀取端變成查不到。目標是 10 分鐘，還沒量測，由 #56 定案 |
+| Canonical | 文件經平台處理後的標準內容。讀取端用它建立索引與頁面 |
 | serving gateway | 之後的方向：Canonical 內容的讀取路由與 Retrieval、LLM-Wiki 的搜尋 API 前面，預計加一層共用的 serving gateway，在那一層驗證身分並授權讀取。還沒有實作 |
 | pilot | 第一個試行的部署。授權全部放行，不能當成正式環境 |
 
@@ -46,6 +49,14 @@
 - **對外的路由只開放 `/v1/`。** `/authz/` 不對外。authz API「不對外開放」靠的是這條路由規則，由 #78 落實。
 - **讀取端憑證：** 平台維運登錄每個讀取端的憑證與名稱，交給讀取端的維運；設定裡只放憑證的 SHA-256，不放憑證本身。讀取端的維運保管讀取端憑證，設定 authz API 的位址。
 - **讀取端不知道後面接的是哪一種授權來源。** request 與 response 的格式不因授權來源而變。
+
+**讀取端的維運要知道的**（平台這一側的設定與部署在[授權指南](../design/knowledge-platform-authorization-guide.md#6-部署與維運) §6）：
+
+- **位址：** authz API 在平台 API 的 `api` 角色裡，和 Resource 登記、Batch API 同一個 process、同一個 port；`/authz/` 只在叢集內部開放。位址向平台維運要。
+- **換憑證：** 平台的設定裡，一個讀取端可以同時登錄兩筆憑證，所以新舊可以重疊：先請平台維運登錄新的，讀取端換過去之後再移除舊的。
+- **`401` 是設定問題，要告警：** 憑證沒登錄，或登錄的 digest 寫錯時，用那個憑證的每個呼叫都得到 `401`。
+- **平台部署替換期間，**讀取端可能短暫收到無法判定（`503`，或連不上）；照 §5 第 6 點處理，不給內容。
+- **可用性：** authz API 依賴 Admission DB，所以讀取的可用性不會高於平台 API 與 Admission DB 的可用性；走 GAM 路線時再加上 GAM。
 
 ## 3. 第一次呼叫
 
@@ -274,9 +285,9 @@ Source 登記 Resource 的 API 不在本文：呼叫方式見 [Source API 文件
 
 ## 5. 讀取端接入指南
 
-讀取端必須做到下列各項。SDK（#127）會把它們包起來；不用 SDK 的讀取端照 HTTP 契約自己實作。
+讀取端必須做到下列各項。用 SDK（`kp_sdk` 的 `ProjectionClient.readable`，#127）時，它讀完 `list_resources` 的所有頁，沒有判定時從第一頁重來一次；其餘各點由讀取端自己做。不用 SDK 的讀取端照 HTTP 契約自己實作。
 
-2026-12-03：之後預計在讀取端前面加一層 serving gateway，方向見[授權指南](../design/knowledge-platform-authorization-guide.md#1-摘要) §1（serving gateway 見本文 §1）。它建好之前，本節不變。
+2026-12-03：之後預計在讀取端前面加一層 serving gateway，名詞見本文 §1，方向見[授權指南](../design/knowledge-platform-authorization-guide.md#1-摘要) §1。它建好之前，本節不變。
 
 1. **驗證使用者。** 把 tSSO token 交給身分驗證元件，用解出的帳號 id 當 `subject.id`。不接受呼叫方在參數裡宣稱的使用者 id。
 2. **單一文件（搜尋命中、引用的段落）。** 對這份文件所屬的 Resource 呼叫 `check`，`outcome` 等於 `allow` 才給。所屬的 Resource 用讀取端自己記錄的值，由第 5 點維持。
