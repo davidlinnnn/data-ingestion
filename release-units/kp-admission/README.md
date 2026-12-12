@@ -139,7 +139,8 @@ bucket 不存在時建它（要 `s3:CreateBucket`）。
 **search attribute 與生命週期規則。** 第 6.9 節第 3 步的 `search-attributes` 與 `bucket` Job 做的，直接查：
 
 ```sh
-temporal operator search-attribute list --namespace <temporal.namespace> | grep -E 'DocumentUid|SourceRevisionId|TraceId'
+temporal operator search-attribute list --address <temporal.address> --namespace <temporal.namespace> \
+  | grep -E 'DocumentUid|SourceRevisionId|TraceId'
 .venv/bin/python -c 'import boto3, os; print(boto3.client("s3", endpoint_url=os.environ["KP_S3_ENDPOINT"]).get_bucket_lifecycle_configuration(Bucket=os.environ["KP_S3_BUCKET"])["Rules"])'
 ```
 

@@ -124,10 +124,14 @@ worker 的設定（Temporal、物件儲存、回報用的 token、模型端點�
 
 ```sh
 git status --short
-git diff > ../kp-canonicalization-onsite-$(date +%Y%m%d).patch
+git diff HEAD > ../kp-canonicalization-onsite-$(date +%Y%m%d).patch
+git format-patch -o ../kp-canonicalization-onsite-$(date +%Y%m%d) <上次拉下來的 commit>..
 ```
 
-`git status` 列為 `??` 的檔不在 patch 裡，另外複製出去。
+- `git diff HEAD` 存還沒 commit 的修改，`git add` 過的也在內；`git status` 列為 `??` 的檔不在 patch 裡，另外複製出去。
+- `git format-patch` 存現場已經 commit 的修改，一個 commit 一個檔。上次拉下來的 commit：每次發布在這個 repo 是一個訊息為
+  `kp-canonicalization from data-ingestion <來源的 commit>` 的 commit，來源的 commit 是 `SOURCE.md` 記的那一個；
+  `git log --oneline` 裡最上面的這種 commit 就是它。
 
 ### 物件儲存
 
@@ -146,7 +150,8 @@ export KP_S3_ENDPOINT=<storage.endpoint> KP_S3_BUCKET=<測試 bucket> AWS_REGION
   passed，就是沒測到；不加 `-m s3` 時沒設的情況看起來像全過。
 - 探測程式：以 exit code 0 結束（必要的行為缺一項時是 1），每一行是 `required` 或 `optional`、`ok` 或 `MISSING`（必要的缺了）或 `no`（選用的缺了）。
   它寫在 `probe184/<亂數>/` 底下，跑完自己刪掉；不建 bucket。
-- 不對時：`MISSING` 的那一項是物件儲存不支援的行為，這個物件儲存不能用。上傳出現 checksum 錯誤時，設
+- 不對時：`MISSING` 的那一項是物件儲存不支援的行為，這個物件儲存不能用；但那一行看到的是 `403` 時，是憑證少了權限，不是物件儲存
+  缺這個行為（探測程式把 S3 的錯誤換成它的 HTTP 狀態碼）。上傳出現 checksum 錯誤時，設
   `AWS_REQUEST_CHECKSUM_CALCULATION=WHEN_REQUIRED` 再跑一次，並記錄下來。`AccessDenied` 是憑證少了權限（指南第 6.9 節第 1 步）。
 - 跑完把測試 bucket 刪掉。admission 的契約測試在 `kp-admission` 的 README「部署後怎麼測」，用同一組環境變數。
 
@@ -170,17 +175,18 @@ worker 以 JSON 行寫 log 到 stderr（`kubectl logs <pod>`）。
 
 ### Temporal
 
-這一節的 `temporal` 指令在 CLI 1.9.1 跑過；`temporal --version` 看現場的版本。CLI 與兩支程式都從 `TEMPORAL_ADDRESS`、
-`TEMPORAL_NAMESPACE` 讀位址與 namespace，和平台的角色一樣不加密、不帶憑證。
+這一節的 `temporal` 指令在 CLI 1.9.1 跑過。現場的 CLI 要有 `temporal worker deployment`：`temporal worker deployment --help`
+印不出說明時，換新版的 CLI。CLI 與兩支程式都從 `TEMPORAL_ADDRESS`、`TEMPORAL_NAMESPACE` 讀位址與 namespace，和平台的角色一樣
+不加密、不帶憑證。namespace 不存在時，兩支程式在 stderr 印一行 `namespace <名稱> does not exist at <位址>`，以 exit code 2 結束。
 
 ```sh
 export TEMPORAL_ADDRESS=<temporal.address> TEMPORAL_NAMESPACE=<temporal.namespace>
-temporal --version
+temporal worker deployment --help
 temporal worker deployment describe-version --deployment-name paper-pdf-1 --build-id <tag> --report-task-queue-stats
 temporal task-queue describe --task-queue paper-pdf-1.orchestration
 ```
 
-- `describe-version --report-task-queue-stats`：這個 build 的每條 queue 一列，帶 `ApproximateBacklogCount` 與
+- `describe-version --report-task-queue-stats`：這個 build 的每條 queue 的每種 task（`workflow`、`activity`）一列，帶 `ApproximateBacklogCount` 與
   `ApproximateBacklogAge`，排隊中的工作看這裡。`task-queue describe` 對帶版本的 worker 不列 poller，統計只有 `UNVERSIONED` 的那幾列，
   所以不能拿它確認 build 在 poll。兩個指令都不顯示 partition 數；priority 檢查印出它。
 
@@ -193,23 +199,26 @@ namespace 的 dynamic config（每個 task queue 一個 read 與一個 write par
 
 - 它用自己的 task queue `kp-check-priority-<亂數>-<次>`：8 個 `low` 的 workflow 排隊，一個 Activity slot 被第一個佔著時再交 2 個
   `normal` 的，等它們的 Activity 排進去才放開。預設跑 3 次（`--trials N`），每次印 `normal` 的 Activity 排在第幾個（從 0 數），最後一行：
-  `PASS priority: 3 of 3 trials ran every normal Activity first (positions [[1, 2], [2, 1], [1, 2]], ...); partitions 1; namespace ...`，
+  `PASS priority: 3 of 3 trials ran every normal Activity first (positions [[1, 2], [2, 1], [1, 2]], ...); listed partitions 1 (follows matching.numTaskqueueWritePartitions); namespace ...`，
   exit code 0。worker 不帶版本，不建 Worker Deployment，promoter 看不到它；跑完刪掉自己的 workflow，刪不掉的寫在 stderr。
-- 不對時：`FAIL` 而 `partitions` 大於 1：這個 namespace 沒有套用 partition 的設定（或設定帶了 `taskQueueName` 的 constraint，
-  不涵蓋這支程式的 queue），請 Temporal 的管理者看那兩個 key。Temporal 只在一個 partition 之內照 priority 派送，partition 多於一個時
-  有時仍會照順序：本機預設的 4 個 partition，單次 40 次裡 8 次照順序，預設的 3 次跑 10 輪沒有一輪 `PASS`；1 個 partition 時
-  單次 40 次都照順序，3 次跑 5 輪都 `PASS`。
-  `partitions 1` 卻 `FAIL`：記下印出的位置帶回來源的 repo。
+- `PASS` 要兩項都成立：每次都照順序，而且 Temporal 為這條 queue 列出的 partition 數是 1。Temporal 只在一個 partition 之內照
+  priority 派送，partition 多於一個時有時仍會照順序（本機的 dev server：預設的 4 個 partition 單次 40 次裡 8 次照順序；1 個
+  partition 時 40 次都照順序），所以只照順序不算數。列出的數跟著 write partition 的設定（`matching.numTaskqueueWritePartitions`），
+  不證明 read partition 也是 1。
+- 不對時：`FAIL` 那一行最後寫出哪一項不對。`partitions:`：這個 namespace 沒有套用 partition 的設定（或設定帶了 `taskQueueName`
+  的 constraint，不涵蓋這支程式的 queue），請 Temporal 的管理者看那兩個 key。`trials:` 而 `listed partitions 1`：記下印出的位置帶回
+  來源的 repo。`stopped: trial <次>: ...`：Temporal 拒絕了一個呼叫，後面是它的錯誤。
 
 **routing 檢查**：promoter 把 Worker Deployment 的 current 換到新 build 之後，Temporal 的 `routingConfigUpdateState` 是
 `COMPLETED`（[temporalio/temporal#11842](https://github.com/temporalio/temporal/issues/11842) 回報過它在同一條 queue 跑 workflow 與它的
 Activity 時一直停在 `IN_PROGRESS`；orchestration queue 就是這種形狀）。**不在平台的 namespace 跑**：promoter 會退役不在
-`profiles` 上的 Worker Deployment，包括這支程式建的。請 Temporal 的管理者另建一個 namespace，給它和平台的 namespace 一樣的
-dynamic config：
+`profiles` 上的 Worker Deployment，包括這支程式建的。請 Temporal 的管理者另建一個 namespace（下面第一行），給它和平台的
+namespace 一樣的 dynamic config；檢查跑完，同一位管理者可以刪掉它（最後一行）：
 
 ```sh
 temporal operator namespace create --namespace <另一個 namespace>
 TEMPORAL_NAMESPACE=<另一個 namespace> .venv/bin/python -m tools.temporal_checks.routing
+temporal operator namespace delete --namespace <另一個 namespace>
 ```
 
 - 它建 Worker Deployment `kp-check-routing-<亂數>`，一條 queue 同時跑 workflow 與 Activity；build `r1` 當 current、跑一個 workflow，
@@ -217,17 +226,23 @@ TEMPORAL_NAMESPACE=<另一個 namespace> .venv/bin/python -m tools.temporal_chec
   `PASS routing: before the switch ran on r1, after it on r2; current r2, routingConfigUpdateState COMPLETED 1.0 s after the switch; ...`，
   exit code 0。
 - 之後它刪掉自己的 workflow、版本與 Worker Deployment。Temporal 要等忘掉版本的 poller（`matching.PollerHistoryTTL`，預設 5 分鐘）才准刪，
-  所以整支程式要 5 分鐘以上（本機用預設值的 server：約 5 分鐘）；10 分鐘還刪不掉時在 stderr 寫出留下了什麼。
-- namespace 裡有別的 Worker Deployment 時它什麼都不建，以 exit code 2 結束並列出它們：換一個 namespace。
+  所以整支程式要 5 分鐘以上（本機用預設值的 server：約 5 分鐘）。10 分鐘還刪不掉，或刪的途中出錯、被 Ctrl-C 停下時，它照樣印出
+  結果那一行，並在 stderr 寫 `left behind in <namespace>: Worker Deployment <名稱> ...`，列出可能留下的版本與 workflow。
+- 之前一次沒刪完留下的 `kp-check-routing-` Worker Deployment，下一次開始時在 stderr 列出它與刪掉它的 `temporal` 指令，照常檢查，
+  不自己刪（分不出它是不是另一個正在跑的檢查）。確定沒有別的檢查在跑之後照印出的指令刪；版本要在它的 worker 停了 5 分鐘之後才刪得掉，workflow 已經刪掉時
+  `workflow delete` 回 `workflow not found`，不要緊。
+- namespace 裡有別的 Worker Deployment 時它什麼都不建，以 exit code 2 結束並列出它們：換一個 namespace。它只看得到 poll 過的：
+  平台的 worker 還沒 poll 過時，平台的 namespace 也是空的，檢查會照跑。
 - `FAIL` 時那一行寫出哪一項不對：`state:` 是 60 秒內沒讀到 `COMPLETED`（就是 #11842 的情況），記下 server 版本帶回來源的 repo；
-  `stopped:` 是中途的錯誤，常見的是平台用的身分沒有設 current 或刪除版本的權限。
+  `stopped: <錯誤>` 是量測途中的錯誤（Ctrl-C 是 `stopped: interrupted`），常見的是平台用的身分沒有設 current 的權限。
 
 ### 模型端點
 
-在連得到端點的機器上（和 worker 同一個網段），用 worker 的 Secret 裡的值。`<baseUrl>` 是 `inference.<queue>.baseUrl`；
-Secret 有 `headers` 時，它的每一項加一個 `-H '<名稱>: <值>'`；沒有 `api-key` 時拿掉 `authorization` 那一個。
+在連得到端點的機器上（和 worker 同一個網段），用 worker 的 Secret（`inference.<queue>.secret`）裡的值。`<baseUrl>` 是
+`inference.<queue>.baseUrl`；Secret 有 `headers` 時，它的每一項加一個 `-H '<名稱>: <值>'`；沒有 `api-key` 時拿掉 `authorization` 那一個。
 
 ```sh
+API_KEY=$(kubectl get secret <inference.<queue>.secret> -o jsonpath='{.data.api-key}' | base64 -d)
 curl -fsS "<baseUrl>/models" -H "authorization: Bearer $API_KEY"
 curl -sS -o /dev/null -w '%{http_code}\n' -X POST "<baseUrl>/chat/completions" \
   -H "authorization: Bearer $API_KEY" -H 'content-type: application/json' \
@@ -236,16 +251,30 @@ curl -sS -o /dev/null -w '%{http_code}\n' -X POST "<baseUrl>/chat/completions" \
 
 - VLM 與摘要：`/models` 有實作時列出端點接受的名稱，和 worker 啟動 log 的 `model name sent to` 對。第二個指令印出狀態碼：先用那個
   名稱（預期 `200`），再用一個不存在的名稱，例如 `kp-no-such-model`，記下回的狀態碼。worker 把 `429`、`5xx`、連不到與逾時當成服務
-  不可用，其他非 2xx 當成請求被拒（`INFERENCE_REQUEST_REJECTED`，上面「模型端點要提供什麼」）。
-- d3：`POST <baseUrl>/v1/systemone`。上面的 body 不是 d3 的請求格式，所以同一個 body 分別帶 `d3-check` 的名稱與不存在的名稱各送一次，
-  兩個狀態碼的差別才是名稱的影響；接受哪個名稱問提供服務的團隊。部署之後的實際結果：採用的測試 workflow 被拒時，
-  `temporal workflow result --workflow-id <check_id>` 的 `error.metadata.status`（指南第 6.9 節第 6 步）。
-- d3 服務的兩個設定，向提供服務的團隊確認並記在部署紀錄：
-  - 一次一個 forward、不 batch：`d3-check` 的校準與門檻只在釘住的 revision、BF16、一次一個 forward 下量過。vLLM Semantic Router 的 Engine mode 預設會 batch，
-    用 `--max-num-seqs 1 --batch-window-ms 0` 關掉。
+  不可用，其他非 2xx 當成請求被拒（`INFERENCE_REQUEST_REJECTED`，上面「模型端點要提供什麼」）。不存在的名稱回 `5xx` 或 `429` 的
+  端點，名稱錯了時 worker 當成服務不可用：看到的是退避重送，最後是 `ENRICHMENT_INCOMPLETE`（d3 是 `QUALITY_CHECK_INCOMPLETE`），
+  不是 `INFERENCE_REQUEST_REJECTED`。
+- d3：`d3-check` 的名稱是 `vllm-sr/d3-mini`（有 `profiles.<版本>.models.d3` 時是那個值）。上面的 body 不是 d3 的請求格式，所以同一個
+  body 帶這個名稱與一個不存在的名稱各送一次，兩個狀態碼的差別才是名稱的影響：
+
+  ```sh
+  for name in vllm-sr/d3-mini kp-no-such-model; do
+    curl -sS -o /dev/null -w "$name %{http_code}\n" -X POST "<baseUrl>/v1/systemone" \
+      -H "authorization: Bearer $API_KEY" -H 'content-type: application/json' \
+      -d '{"model": "'"$name"'", "messages": [{"role": "user", "content": "ping"}], "max_tokens": 1}'
+  done
+  ```
+
+  兩個狀態碼相同時，這個探測分不出名稱，由部署之後的實際結果決定：採用的測試 workflow 被拒時，
+  `temporal workflow result --workflow-id <check_id>` 的 `error.metadata.status`（指南第 6.9 節第 6 步）。接受哪個名稱問提供服務的團隊。
+- d3 服務的設定，向提供服務的團隊確認並記在部署紀錄：
+  - 一次一個 forward、不 batch：`d3-check` 的校準與門檻只在釘住的 revision、BF16、一次一個 forward 下量過。從 vLLM Semantic Router
+    的 main 起（它下一個開發版與發布），Engine mode 預設會 batch（[d3-mini 的模型卡](https://huggingface.co/vllm-sr/d3-mini/blob/bd0090dd758d32ba59ef5c749910a8e87fc4391f/README.md)
+    的 Serving performance），用 `--max-num-seqs 1 --batch-window-ms 0` 關掉。
+  - dtype：BF16（引擎參數 `--dtype`）。
   - revision：`d3-check` 釘住 `vllm-sr/d3-mini` 的 revision `bd0090dd758d32ba59ef5c749910a8e87fc4391f`
     （`src/kp_canonicalization/methods/d3_check/__init__.py` 的 `REVISION`，每筆結果的 signal 都記它）。部署紀錄寫明服務實際載入的
-    revision；不是這一個時，在有人確認兩者的權重相同之前不要用名稱指過去。
+    revision；不是這一個的服務不用名稱指過去，要換 revision 是新的 `d3-check` 版本與新的 Processing Profile 版本（上面「模型端點要提供什麼」）。
 
 ### inference worker 在節點的 CPU 上
 
