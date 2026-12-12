@@ -136,7 +136,9 @@ git format-patch -o ../kp-canonicalization-onsite-$(date +%Y%m%d) <上次拉下�
 ### 物件儲存
 
 對同一個物件儲存上另開的測試 bucket 跑，不用正式的 bucket；哪個 bucket、誰建、用哪組憑證（探測程式要列出未完成的分段上傳與刪除
-物件的權限）在部署文件第 2 節第 1 步。開發機要連得到物件儲存的端點（SIT 的是 ClusterIP 的 Service `kp-sit-s3:9000`，要一條路由）。
+物件的權限）在部署文件第 2 節第 1 步。開發機要連得到物件儲存的端點：SIT 的是 ClusterIP 的 Service `kp-sit-s3:9000`，測試環境用
+`kubectl -n <平台的 namespace> port-forward svc/kp-sit-s3 <本機 port>:9000`，`KP_S3_ENDPOINT` 設成 `http://127.0.0.1:<本機 port>`
+（PROD 不准 port-forward，部署文件第 5 節「開始前先問」）。
 
 ```sh
 export KP_S3_ENDPOINT=<storage.endpoint> KP_S3_BUCKET=<測試 bucket> AWS_REGION=<storage.region，預設 us-east-1> \
@@ -153,7 +155,14 @@ export KP_S3_ENDPOINT=<storage.endpoint> KP_S3_BUCKET=<測試 bucket> AWS_REGION
 - 不對時：`MISSING` 的那一項是物件儲存不支援的行為，這個物件儲存不能用；但那一行看到的是 `403` 時，是憑證少了權限，不是物件儲存
   缺這個行為（探測程式把 S3 的錯誤換成它的 HTTP 狀態碼）。上傳出現 checksum 錯誤時，設
   `AWS_REQUEST_CHECKSUM_CALCULATION=WHEN_REQUIRED` 再跑一次，並記錄下來。`AccessDenied` 是憑證少了權限（部署文件第 2 節第 1 步）。
-- 跑完把測試 bucket 刪掉。admission 的契約測試在 `kp-admission` 的 README「部署後怎麼測」，用同一組環境變數。
+- 跑完把測試 bucket 刪掉。契約測試留下上千個物件，bucket 不是空的時候刪不掉（`BucketNotEmpty`），所以先清空。**先確認 `KP_S3_BUCKET`
+  是測試 bucket，不是正式的**：下面這一行刪掉它裡面的每個物件、每個未完成的分段上傳，再刪 bucket。
+
+  ```sh
+  .venv/bin/python -c 'import boto3, os; b = boto3.resource("s3", endpoint_url=os.environ["KP_S3_ENDPOINT"]).Bucket(os.environ["KP_S3_BUCKET"]); [u.abort() for u in b.multipart_uploads.all()]; b.objects.delete(); b.delete(); print("deleted", b.name)'
+  ```
+
+- admission 的契約測試在 `kp-admission` 的 README「部署後怎麼測」，用同一組環境變數；兩邊都跑完再刪 bucket。
 
 ### worker 啟動
 
@@ -162,7 +171,8 @@ worker 以 JSON 行寫 log 到 stderr（`kubectl logs <pod>`）。
 - 連上 Temporal 並開始 poll：log 有一行 `worker <Processing Profile 版本> build <image tag> on <deployment>.<queue>`（例如
   `worker paper-pdf@1 build <tag> on paper-pdf-1.inference`），印在連上 Temporal 之後、開始 poll 之前。Temporal 那一側：
   `temporal worker deployment describe-version --deployment-name paper-pdf-1 --build-id <tag>` 的 `Task Queues` 列出這個 build
-  已經 poll 過的每條 queue（promoter 等的就是這個清單）。
+  已經 poll 過的每條 queue（promoter 等的就是這個清單）。`temporal` 的位址與 namespace 先照下面「Temporal」的第一行 `export`，
+  沒設時它連 `localhost:7233` 的 `default`。
 - vlm、summary 與 d3 worker：log 有一行 `model name sent to <service>: <名稱>`，名稱要是端點接受的（上面「模型端點要提供什麼」）。
 - 以 exit code 2 結束、stderr 寫出原因，不會連 Temporal：orchestration worker 沒有 `KP_ADMISSION_URL`；vlm、summary、d3
   worker 沒有 `KP_<SERVICE>_BASE_URL`；`KP_<SERVICE>_HEADERS` 不是 header 名稱對可列印 ASCII 字串的 JSON 物件；
@@ -178,7 +188,9 @@ worker 以 JSON 行寫 log 到 stderr（`kubectl logs <pod>`）。
 這一節的 `temporal` 指令在 CLI 1.9.1 跑過。現場的 CLI 要有 `temporal worker deployment`：`temporal worker deployment --help`
 印不出說明時，換新版的 CLI。CLI 與兩支程式都從 `TEMPORAL_ADDRESS`、`TEMPORAL_NAMESPACE` 讀位址與 namespace，連線的方式和平台的角色
 相同（部署文件第 1 節）。namespace 不存在時，兩支程式在 stderr 印一行 `namespace <名稱> does not exist at <位址>`；Temporal 在檢查開始前
-就拒絕呼叫時（例如沒有權限）印一行 `cannot start in namespace ...` 與它的錯誤。兩種都以 exit code 2 結束，什麼都沒建。
+就拒絕呼叫時（例如沒有權限）印一行 `cannot start in namespace ...` 與它的錯誤。兩種都以 exit code 2 結束，什麼都沒建。`<temporal.address>` 是叢集裡的位址：
+開發機連不到時，測試環境用 `kubectl -n <Temporal 的 namespace> port-forward svc/<frontend 的 Service> <本機 port>:7233`，
+`TEMPORAL_ADDRESS` 設成 `127.0.0.1:<本機 port>`。
 
 ```sh
 export TEMPORAL_ADDRESS=<temporal.address> TEMPORAL_NAMESPACE=<temporal.namespace>
@@ -208,9 +220,9 @@ namespace 的 dynamic config（每個 task queue 一個 read 與一個 write par
   不證明 read partition 也是 1。
 - 不對時：`FAIL` 那一行最後寫出哪一項不對。`partitions:`：這個 namespace 沒有套用 partition 的設定（或設定帶了 `taskQueueName`
   的 constraint，不涵蓋這支程式的 queue），請 Temporal 的管理者看那兩個 key。`listed partitions unknown (...)`：Temporal 拒絕了
-  列出 partition 的呼叫，這支程式判不了，請管理者直接讀那兩個 key 對這個 namespace 的值；每次的位置仍然印出。列出的數只在兩個 key
-  設成全域的值的本機 server 上量過，只對 namespace 設（部署文件第 2 節「Temporal」）時它讀不讀得到，沒有量過：設定確定是 1 而這裡
-  列出別的數時，記下來帶回來源的 repo。`trials:` 而 `listed partitions 1`：記下印出的位置帶回
+  列出 partition 的呼叫，這支程式判不了，請管理者直接讀那兩個 key 對這個 namespace 的值；每次的位置仍然印出。兩個 key 只對 namespace 設
+  （部署文件第 2 節「Temporal」）時這個數也讀得到：在 Temporal Server 1.32.0 上，帶 `namespace` constraint 設成 1 的 namespace 列出 1、
+  通過，同一個 server 上沒有設的 namespace 列出 4、不通過。設定確定是 1 而這裡列出別的數時，記下來帶回來源的 repo。`trials:` 而 `listed partitions 1`：記下印出的位置帶回
   來源的 repo。`stopped: trial <次>: ...`：Temporal 拒絕了一個呼叫，後面是它的錯誤。
 
 **routing 檢查**：promoter 把 Worker Deployment 的 current 換到新 build 之後，Temporal 的 `routingConfigUpdateState` 是
@@ -222,7 +234,7 @@ namespace 一樣的 dynamic config；檢查跑完，同一位管理者可以刪�
 ```sh
 temporal operator namespace create --namespace <另一個 namespace>
 TEMPORAL_NAMESPACE=<另一個 namespace> .venv/bin/python -m tools.temporal_checks.routing
-temporal operator namespace delete --namespace <另一個 namespace>
+temporal operator namespace delete --namespace <另一個 namespace> --yes
 ```
 
 - 它建 Worker Deployment `kp-check-routing-<亂數>`，一條 queue 同時跑 workflow 與 Activity；build `r1` 當 current、跑一個 workflow，
@@ -243,10 +255,11 @@ temporal operator namespace delete --namespace <另一個 namespace>
 ### 模型端點
 
 在連得到端點的機器上（和 worker 同一個網段），用 worker 的 Secret（`inference.<queue>.secret`）裡的值。`<baseUrl>` 是
-`inference.<queue>.baseUrl`；Secret 有 `headers` 時，它的每一項加一個 `-H '<名稱>: <值>'`；沒有 `api-key` 時拿掉 `authorization` 那一個。
+`inference.<queue>.baseUrl`；Secret 有 `headers` 時，它的每一項加一個 `-H '<名稱>: <值>'`；沒有 `api-key` 時拿掉 `authorization` 那一個；
+`inference.<queue>.secret` 是空的（chart 的預設）時沒有 Secret，兩種 header 都不帶。開發機連不到端點時，在平台的 namespace 起一個有 `curl` 的 pod 跑。
 
 ```sh
-API_KEY=$(kubectl get secret <inference.<queue>.secret> -o jsonpath='{.data.api-key}' | base64 -d)
+API_KEY=$(kubectl -n <平台的 namespace> get secret <inference.<queue>.secret> -o jsonpath='{.data.api-key}' | base64 -d)
 curl -fsS "<baseUrl>/models" -H "authorization: Bearer $API_KEY"
 curl -sS -o /dev/null -w '%{http_code}\n' -X POST "<baseUrl>/chat/completions" \
   -H "authorization: Bearer $API_KEY" -H 'content-type: application/json' \
