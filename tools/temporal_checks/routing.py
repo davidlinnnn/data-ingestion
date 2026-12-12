@@ -10,7 +10,11 @@ TEMPORAL_NAMESPACE.
 Run it in a namespace of its own, not the platform's: the platform's promoter retires every
 Worker Deployment that is not on the deployment values' `profiles`, so it would make this one
 unversioned and delete it mid-check. It refuses (exit 2) a namespace that lists a Worker
-Deployment without its prefix. Give that namespace the platform namespace's dynamic config.
+Deployment without its prefix. That guard sees only what has polled: in the platform's namespace
+before any platform worker has polled, the list is empty and the check proceeds. Give the
+namespace the platform namespace's dynamic config. A Worker Deployment with its prefix that an
+earlier run left (killed, or its clean-up stopped) it names on stderr, with the commands that
+remove it, and goes on; it does not remove it, since it cannot tell it from a run still going.
 
 It creates the Worker Deployment kp-check-routing-<run id> with one task queue,
 <deployment>.orchestration, serving a Pinned workflow and its Activity. Build r1 polls and
@@ -23,7 +27,9 @@ Then it deletes what it made: its two workflows; with its workers stopped, it se
 deployment unversioned, deletes each version, skipping drainage (no workflow of it is open), and
 deletes the deployment. Temporal refuses a version's deletion until it forgets the version's
 pollers (matching.PollerHistoryTTL, 5 minutes by default), so this takes minutes; it gives up
-after 10 and names on stderr what it left.
+after 10. When it gives up, or the clean-up stops (an error, Ctrl-C), it still prints the
+verdict, and on stderr "left behind in <namespace>: Worker Deployment <name> ..." with what may
+be left.
 """
 
 import argparse
@@ -50,7 +56,7 @@ from temporalio.common import VersioningBehavior, WorkerDeploymentVersion
 from temporalio.service import RPCError, RPCStatusCode
 from temporalio.worker import UnsandboxedWorkflowRunner, Worker, WorkerDeploymentConfig
 
-from tools.temporal_checks import connection, delete_workflows, new_run_id
+from tools.temporal_checks import connection, delete_workflows, missing_namespace, new_run_id, why
 
 PREFIX = "kp-check-routing-"
 BUILDS = ("r1", "r2")
@@ -77,13 +83,31 @@ def names(run: str) -> tuple[str, str]:
 
 def workflow_ids(run: str) -> list[str]:
     """The workflow run before the switch, and the one after it."""
-    deployment, _ = names(run)
+    return workflow_ids_of(names(run)[0])
+
+
+def workflow_ids_of(deployment: str) -> list[str]:
     return [f"{deployment}-before", f"{deployment}-after"]
 
 
 def foreign(deployments: Sequence[str]) -> list[str]:
     """The Worker Deployments this check did not make."""
     return [d for d in deployments if not d.startswith(PREFIX)]
+
+
+def removal(deployment: str) -> list[str]:
+    """The CLI commands that remove what a run of this check left (TEMPORAL_ADDRESS and
+    TEMPORAL_NAMESPACE give the CLI its connection, as they give the check)."""
+    name = f"--deployment-name {deployment}"
+    return [
+        *(f"temporal workflow delete --workflow-id {w} --yes" for w in workflow_ids_of(deployment)),
+        f"temporal worker deployment set-current-version {name} --unversioned --yes",
+        *(
+            f"temporal worker deployment delete-version {name} --build-id {b} --skip-drainage"
+            for b in BUILDS
+        ),
+        f"temporal worker deployment delete --name {deployment}",
+    ]
 
 
 def failures(readings: Mapping[str, Any]) -> list[str]:
@@ -187,19 +211,28 @@ async def measure(client: Client, run: str, readings: dict[str, Any]) -> None:
             )
 
 
-async def clean_up(client: Client, run: str) -> list[str]:
-    """Deletes the workflows, the versions and the deployment; returns what is left."""
+async def clean_up(client: Client, run: str, left: dict[str, str]) -> None:
+    """Deletes the workflows, the versions and the deployment. `left` names what may still be
+    there after each step, so a clean-up that stops or gives up reports it."""
     deployment, _ = names(run)
-    left = await delete_workflows(client, workflow_ids(run))
+    left["deployment"] = f"Worker Deployment {deployment}"
+    left["workflows"] = f"workflows {workflow_ids(run)}"
+    refused = await delete_workflows(client, workflow_ids(run))
+    if refused:
+        left["workflows"] = f"workflows {refused}"
+    else:
+        del left["workflows"]
     try:
         info = await describe(client, deployment)
     except RPCError as missing:
         if missing.status == RPCStatusCode.NOT_FOUND:
-            return left
+            del left["deployment"]
+            return
         raise
+    builds = {v.deployment_version.build_id for v in info.version_summaries}
+    left["deployment"] = f"Worker Deployment {deployment} with versions {sorted(builds)}"
     if info.routing_config.current_deployment_version.build_id:
         await set_current(client, deployment, "")
-    builds = {v.deployment_version.build_id for v in info.version_summaries}
     print(
         f"cleaning up {deployment}: Temporal deletes a version once it forgets its pollers "
         "(matching.PollerHistoryTTL, 5 minutes by default)",
@@ -223,20 +256,25 @@ async def clean_up(client: Client, run: str) -> list[str]:
                     raise
                 continue
             builds.discard(build)
+            left["deployment"] = f"Worker Deployment {deployment} with versions {sorted(builds)}"
         if not builds:
             await client.workflow_service.delete_worker_deployment(
                 DeleteWorkerDeploymentRequest(
                     namespace=client.namespace, deployment_name=deployment
                 )
             )
-            return left
+            del left["deployment"]
+            return
         await asyncio.sleep(5)
-    return [*left, f"Worker Deployment {deployment} with versions {sorted(builds)}"]
 
 
 async def run(client: Client, run_id: str | None = None) -> int:
+    if line := await missing_namespace(client):
+        print(line, file=sys.stderr)
+        return 2
     run = run_id or new_run_id()
-    others = foreign(await listed(client))
+    deployments = await listed(client)
+    others = foreign(deployments)
     if others:
         print(
             f"refused: namespace {client.namespace} holds Worker Deployments {others}. The "
@@ -245,14 +283,35 @@ async def run(client: Client, run_id: str | None = None) -> int:
             file=sys.stderr,
         )
         return 2
+    for earlier in deployments:
+        print(
+            f"an earlier run left {earlier} in {client.namespace}; once no run of this check is "
+            "going, these remove it (a version only 5 minutes after its worker stopped):\n  "
+            + "\n  ".join(removal(earlier)),
+            file=sys.stderr,
+        )
     readings: dict[str, Any] = dict.fromkeys(("before", "after", "current", "completed_s", "state"))
     stopped = ""
+    left: dict[str, str] = {}
     try:
         await measure(client, run, readings)
-    except Exception as error:  # any failure is the check's FAIL, with its reason
-        stopped = f"; stopped: {type(error).__name__}: {error}"
+    except BaseException as error:  # any failure is the check's FAIL; Ctrl-C too, re-raised
+        stopped = f"; stopped: {why(error)}"
+        if not isinstance(error, Exception):
+            raise
     finally:
-        left = await clean_up(client, run)
+        try:
+            await clean_up(client, run, left)
+        except BaseException as error:  # the verdict and what is left still print
+            left["stopped"] = f"(clean-up stopped: {why(error)})"
+            if not isinstance(error, Exception):
+                raise
+        finally:
+            report(client, readings, stopped, left)
+    return 1 if failures(readings) or stopped else 0
+
+
+def report(client: Client, readings: Mapping[str, Any], stopped: str, left: dict[str, str]) -> None:
     failed = failures(readings)
     print(
         f"{'FAIL' if failed or stopped else 'PASS'} routing: before the switch ran on "
@@ -263,8 +322,9 @@ async def run(client: Client, run_id: str | None = None) -> int:
         + stopped
     )
     if left:
-        print(f"left behind in {client.namespace}: {', '.join(left)}", file=sys.stderr)
-    return 1 if failed or stopped else 0
+        what = ", ".join(v for k, v in left.items() if k != "stopped")
+        stopped_by = f" {left['stopped']}" if "stopped" in left else ""
+        print(f"left behind in {client.namespace}: {what}{stopped_by}", file=sys.stderr)
 
 
 def main(argv: Sequence[str] | None = None, environ: Mapping[str, str] = os.environ) -> int:
@@ -278,7 +338,10 @@ def main(argv: Sequence[str] | None = None, environ: Mapping[str, str] = os.envi
     except ValueError as error:
         print(error, file=sys.stderr)
         return 2
-    return asyncio.run(_main(address, namespace))
+    try:
+        return asyncio.run(_main(address, namespace))
+    except KeyboardInterrupt:  # the verdict is printed
+        return 130
 
 
 async def _main(address: str, namespace: str) -> int:

@@ -4,18 +4,18 @@ server: what it reports and that it leaves nothing behind."""
 
 import asyncio
 import shutil
+from types import SimpleNamespace
+from typing import Any
 
 import pytest
-from temporalio.api.workflowservice.v1 import (
-    DescribeWorkerDeploymentRequest,
-    ListWorkerDeploymentsRequest,
-)
+from temporalio.api.workflowservice.v1 import DescribeWorkerDeploymentRequest
 from temporalio.client import Client
 from temporalio.common import VersioningBehavior, WorkerDeploymentVersion
-from temporalio.service import RPCError
+from temporalio.service import RPCError, RPCStatusCode
 from temporalio.testing import WorkflowEnvironment
 from temporalio.worker import UnsandboxedWorkflowRunner, Worker, WorkerDeploymentConfig
 
+from kp_canonicalization.workflow import priority as platform_priority
 from tools.temporal_checks import connection, priority, routing
 
 ENV = {"TEMPORAL_ADDRESS": "temporal.example:7233", "TEMPORAL_NAMESPACE": "platform-test"}
@@ -89,6 +89,148 @@ def test_the_priority_verdict_needs_every_normal_activity_first_in_every_trial(t
     assert priority.verdict(trials, normal=2) is passed
 
 
+@pytest.mark.parametrize(
+    ("trials", "listed", "failed"),
+    [
+        ([[1, 2], [2, 1]], 1, []),
+        ([[1, 2], [2, 1]], 4, ["partitions"]),  # in order by chance: the queue has 4 partitions
+        ([[1, 3]], 1, ["trials"]),
+        ([[1, 3]], 4, ["partitions", "trials"]),
+        ([[1, 2]], "unknown (Request unauthorized.)", ["partitions"]),
+        ([], 1, ["trials"]),
+    ],
+)
+def test_the_priority_check_passes_only_on_one_listed_partition_with_every_trial_held(
+    trials, listed, failed
+):
+    assert [f.split(":")[0] for f in priority.failures(trials, listed)] == failed
+
+
+def client_at(namespace: str = "platform-test") -> Any:
+    """What the checks read of a client before they call Temporal."""
+    return SimpleNamespace(
+        namespace=namespace, service_client=SimpleNamespace(config=SimpleNamespace(
+            target_host="temporal.example:7233"
+        ))
+    )  # fmt: skip
+
+
+@pytest.fixture
+def routing_offline(monkeypatch):
+    """The routing check with Temporal's answers given: an existing namespace with no Worker
+    Deployment, and a measurement that passes."""
+
+    async def nothing_missing(client):
+        return None
+
+    async def none_listed(client):
+        return []
+
+    async def passing(client, run, readings):
+        readings.update(before="r1", after="r2", current="r2", state="COMPLETED", completed_s=1.0)
+
+    monkeypatch.setattr(routing, "missing_namespace", nothing_missing)
+    monkeypatch.setattr(routing, "listed", none_listed)
+    monkeypatch.setattr(routing, "measure", passing)
+    return monkeypatch
+
+
+@pytest.mark.parametrize(
+    ("raised", "propagates"),
+    [
+        (RPCError("Request unauthorized.", RPCStatusCode.PERMISSION_DENIED, b""), False),
+        (asyncio.CancelledError(), True),  # Ctrl-C
+    ],
+)
+async def test_a_clean_up_that_stops_still_prints_the_verdict_and_what_it_left(
+    routing_offline, capsys, raised, propagates
+):
+    async def no_workflow_left(client, workflow_ids):
+        return []
+
+    async def stops(client, deployment):
+        raise raised
+
+    routing_offline.setattr(routing, "delete_workflows", no_workflow_left)
+    routing_offline.setattr(routing, "describe", stops)
+
+    if propagates:
+        with pytest.raises(type(raised)):
+            await routing.run(client_at(), run_id="00aa11bb")
+    else:
+        assert await routing.run(client_at(), run_id="00aa11bb") == 0
+
+    out, err = capsys.readouterr()
+    assert [line.split(" ")[0] for line in out.splitlines()] == ["PASS"]
+    left = [line for line in err.splitlines() if line.startswith("left behind")]
+    assert left == [
+        "left behind in platform-test: Worker Deployment kp-check-routing-00aa11bb "
+        f"(clean-up stopped: {routing.why(raised)})"
+    ]
+
+
+async def test_an_interrupted_measurement_still_cleans_up_and_prints_a_fail(
+    routing_offline, capsys
+):
+    cleaned = []
+
+    async def interrupted(client, run, readings):
+        readings.update(before="r1")
+        raise asyncio.CancelledError()
+
+    async def clean_up(client, run, left):
+        cleaned.append(run)
+
+    routing_offline.setattr(routing, "measure", interrupted)
+    routing_offline.setattr(routing, "clean_up", clean_up)
+
+    with pytest.raises(asyncio.CancelledError):
+        await routing.run(client_at(), run_id="00aa11bb")
+
+    assert cleaned == ["00aa11bb"]
+    (verdict,) = capsys.readouterr().out.splitlines()
+    assert verdict.startswith("FAIL routing: before the switch ran on r1,")
+    assert verdict.endswith("; stopped: interrupted")
+
+
+def test_the_commands_that_remove_an_earlier_runs_deployment():
+    deployment = "kp-check-routing-ab12cd34"
+
+    assert routing.removal(deployment) == [
+        f"temporal workflow delete --workflow-id {deployment}-before --yes",
+        f"temporal workflow delete --workflow-id {deployment}-after --yes",
+        f"temporal worker deployment set-current-version --deployment-name {deployment} "
+        "--unversioned --yes",
+        f"temporal worker deployment delete-version --deployment-name {deployment} "
+        "--build-id r1 --skip-drainage",
+        f"temporal worker deployment delete-version --deployment-name {deployment} "
+        "--build-id r2 --skip-drainage",
+        f"temporal worker deployment delete --name {deployment}",
+    ]
+
+
+async def test_an_earlier_runs_deployment_is_named_with_its_removal_and_the_check_goes_on(
+    routing_offline, capsys
+):
+    earlier = "kp-check-routing-ab12cd34"
+
+    async def earlier_listed(client):
+        return [earlier]
+
+    async def clean_up(client, run, left):
+        pass
+
+    routing_offline.setattr(routing, "listed", earlier_listed)
+    routing_offline.setattr(routing, "clean_up", clean_up)
+
+    assert await routing.run(client_at(), run_id="00aa11bb") == 0
+
+    out, err = capsys.readouterr()
+    assert out.startswith("PASS routing:")
+    assert earlier in err
+    assert all(command in err for command in routing.removal(earlier))
+
+
 def test_the_routing_check_names_its_own_deployment_and_queue():
     deployment, queue = routing.names("ab12cd34")
 
@@ -125,13 +267,6 @@ async def dev_server(*values: str):
     )
 
 
-async def deployments(client: Client) -> list[str]:
-    page = await client.workflow_service.list_worker_deployments(
-        ListWorkerDeploymentsRequest(namespace=client.namespace)
-    )
-    return [d.name for d in page.worker_deployments]
-
-
 @pytest.fixture
 def deleted(monkeypatch) -> list[str]:
     """Each workflow ID a check asked Temporal to delete and Temporal accepted. Temporal deletes a
@@ -156,14 +291,65 @@ async def test_on_one_partition_the_priority_check_passes_and_deletes_its_workfl
         code = await priority.run(env.client, trials=2, run_id="00aa11bb")
 
         out = capsys.readouterr().out
-        assert await deployments(env.client) == []  # an unversioned worker: no promoter sees it
+        assert await routing.listed(env.client) == []  # unversioned: no promoter sees it
 
     assert code == 0, out
     lines = out.splitlines()
     assert lines[-1].startswith("PASS priority: 2 of 2 trials")
-    assert "partitions 1" in lines[-1]
+    assert "listed partitions 1" in lines[-1]
     started = [w for n in (1, 2) for w in sum(priority.names(f"00aa11bb-{n}")[1:], [])]
     assert sorted(deleted) == sorted(started)
+
+
+@pytest.mark.network
+async def test_on_one_partition_the_check_fails_when_the_normal_workflows_are_bulk_too(
+    capsys, monkeypatch
+):
+    """The negative control: the same run with every workflow on the bulk key."""
+    monkeypatch.setattr(priority, "priority", lambda _: platform_priority("low"))
+    async with await dev_server(*ONE_PARTITION) as env:
+        code = await priority.run(env.client, trials=1, run_id="00aa11bb")
+
+    out = capsys.readouterr().out
+    assert code == 1, out
+    trial, verdict = out.splitlines()
+    assert trial == f"trial 1: normal Activities ran at positions [8, 9] of {priority.BULK + 2}"
+    assert verdict.startswith("FAIL priority: 0 of 1 trials") and "listed partitions 1" in verdict
+    assert "; trials: " in verdict and "; partitions: " not in verdict
+
+
+@pytest.mark.network
+async def test_a_refused_call_mid_trial_stops_the_check_with_one_fail_line(
+    capsys, monkeypatch, deleted
+):
+    async def refused(handle):
+        raise RPCError("injected refusal", RPCStatusCode.UNAVAILABLE, b"")
+
+    monkeypatch.setattr(priority, "scheduled", refused)
+    async with await dev_server(*ONE_PARTITION) as env:
+        code = await priority.run(env.client, trials=2, run_id="00aa11bb")
+
+    out = capsys.readouterr().out
+    assert code == 1, out
+    (verdict,) = out.splitlines()
+    assert verdict.startswith("FAIL priority: 0 of 2 trials")
+    assert verdict.endswith("; stopped: trial 1: RPCError: injected refusal")
+    assert sorted(deleted) == sorted(sum(priority.names("00aa11bb-1")[1:], []))
+
+
+@pytest.mark.network
+async def test_a_namespace_that_does_not_exist_is_one_line_and_exit_2(capsys):
+    async with await dev_server() as env:
+        address = env.client.service_client.config.target_host
+        codes = [
+            await priority._main(address, "absent", trials=1),
+            await routing._main(address, "absent"),
+        ]
+
+    out, err = capsys.readouterr()
+    assert codes == [2, 2]
+    assert out == ""
+    assert err.splitlines() == [f"namespace absent does not exist at {address}"] * 2
 
 
 @pytest.mark.network
@@ -172,7 +358,7 @@ async def test_the_routing_check_passes_and_deletes_its_deployment(capsys, delet
         code = await routing.run(env.client, run_id="00aa11bb")
 
         out = capsys.readouterr().out
-        left = await deployments(env.client)
+        left = await routing.listed(env.client)
 
     assert code == 0, out
     (verdict,) = [line for line in out.splitlines() if line.startswith(("PASS", "FAIL"))]
@@ -195,7 +381,7 @@ async def test_the_routing_check_refuses_a_namespace_that_holds_another_deployme
             workflow_runner=UnsandboxedWorkflowRunner(), deployment_config=config,
         ):  # fmt: skip
             for _ in range(100):
-                if await deployments(env.client):
+                if await routing.listed(env.client):
                     break
                 await asyncio.sleep(0.1)
             code = await routing.run(env.client, run_id="00aa11bb")
