@@ -398,3 +398,24 @@ async def test_the_routing_check_refuses_a_namespace_that_holds_another_deployme
     assert code == 2
     assert "paper-pdf-1" in capsys.readouterr().err
     assert not created
+
+
+@pytest.mark.parametrize(("program", "args"), [(priority, ("a", "n", 1)), (routing, ("a", "n"))])
+def test_a_call_temporal_refuses_before_a_check_starts_is_one_line_and_exit_2(
+    program, args, monkeypatch, capsys
+):
+    async def connected(address, namespace):
+        return client_at(namespace)
+
+    async def denied(client):
+        raise RPCError("permission denied", RPCStatusCode.PERMISSION_DENIED, b"")
+
+    monkeypatch.setattr(Client, "connect", staticmethod(connected))
+    monkeypatch.setattr(program, "missing_namespace", denied)
+
+    assert asyncio.run(program._main(*args)) == 2
+    printed = capsys.readouterr()
+    assert printed.out == ""
+    assert printed.err.splitlines() == [
+        "cannot start in namespace n at temporal.example:7233: RPCError: permission denied"
+    ]

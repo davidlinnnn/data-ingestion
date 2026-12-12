@@ -56,7 +56,14 @@ from temporalio.common import VersioningBehavior, WorkerDeploymentVersion
 from temporalio.service import RPCError, RPCStatusCode
 from temporalio.worker import UnsandboxedWorkflowRunner, Worker, WorkerDeploymentConfig
 
-from tools.temporal_checks import connection, delete_workflows, missing_namespace, new_run_id, why
+from tools.temporal_checks import (
+    cannot_start,
+    connection,
+    delete_workflows,
+    missing_namespace,
+    new_run_id,
+    why,
+)
 
 PREFIX = "kp-check-routing-"
 BUILDS = ("r1", "r2")
@@ -350,7 +357,11 @@ async def _main(address: str, namespace: str) -> int:
     except RuntimeError as error:
         print(f"FAIL routing: cannot connect to {address}: {error}")
         return 1
-    return await run(client)
+    try:
+        return await run(client)
+    except RPCError as error:  # refused before the check made anything
+        print(cannot_start(error, client), file=sys.stderr)
+        return 2
 
 
 if __name__ == "__main__":

@@ -1,11 +1,12 @@
 """On-site checks of a deployed Temporal (#569), run from kp-canonicalization's development
 environment: `python -m tools.temporal_checks.priority` and `... .routing`.
 
-Each connects to TEMPORAL_ADDRESS and TEMPORAL_NAMESPACE, as the platform's roles do (no TLS, no
-credential), creates only things named with its own prefix and a fresh run id, deletes them
+Each connects to TEMPORAL_ADDRESS and TEMPORAL_NAMESPACE the way the platform's roles do (guide
+6.8), creates only things named with its own prefix and a fresh run id, deletes them
 before it ends, prints one verdict line starting PASS or FAIL with what it measured, and exits 0
 or 1; 2, with one line on stderr, when it cannot start (a variable missing, a namespace that does
-not exist, a namespace it must not run in); 130 on Ctrl-C, after its verdict.
+not exist or that Temporal refuses to describe or list, a namespace it must not run in); 130 on
+Ctrl-C, after its verdict.
 """
 
 import asyncio
@@ -51,6 +52,12 @@ async def missing_namespace(client: Client) -> str | None:
         target = client.service_client.config.target_host
         return f"namespace {client.namespace} does not exist at {target}"
     return None
+
+
+def cannot_start(error: RPCError, client: Client) -> str:
+    """The line for a call Temporal refused before the check made anything."""
+    target = client.service_client.config.target_host
+    return f"cannot start in namespace {client.namespace} at {target}: {why(error)}"
 
 
 def why(error: BaseException) -> str:

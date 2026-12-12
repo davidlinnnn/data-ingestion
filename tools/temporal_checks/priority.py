@@ -10,9 +10,9 @@ with the platform's bulk priority (admission priority low), then an unversioned 
 Activity slot. While the first bulk Activity holds the slot, it starts 2 workflows with the
 normal priority and waits until both have their Activity scheduled; then it releases the slot.
 The trial passes when the normal Activities ran second and third (positions 1 and 2, in either
-order: they share a priority). Temporal
-orders tasks by priority within one partition of a task queue only, so with more than one
-partition a bulk Activity of another partition can run first: a trial passes by chance as well.
+order: they share a priority). Temporal orders tasks by priority within one partition of a task
+queue only, so with more than one partition a bulk Activity of another partition can run first:
+a trial passes by chance as well.
 
 It prints a line per trial, then the verdict: PASS when every trial passed and Temporal lists one
 partition for the queue (ListTaskQueuePartitions), FAIL otherwise, naming which of the two failed.
@@ -38,7 +38,14 @@ from temporalio.service import RPCError
 from temporalio.worker import UnsandboxedWorkflowRunner, Worker
 
 from kp_canonicalization.workflow import priority
-from tools.temporal_checks import connection, delete_workflows, missing_namespace, new_run_id, why
+from tools.temporal_checks import (
+    cannot_start,
+    connection,
+    delete_workflows,
+    missing_namespace,
+    new_run_id,
+    why,
+)
 
 PREFIX = "kp-check-priority-"
 BULK = 8
@@ -242,7 +249,11 @@ async def _main(address: str, namespace: str, trials: int) -> int:
     except RuntimeError as error:
         print(f"FAIL priority: cannot connect to {address}: {error}")
         return 1
-    return await run(client, trials)
+    try:
+        return await run(client, trials)
+    except RPCError as error:  # refused before the check made anything
+        print(cannot_start(error, client), file=sys.stderr)
+        return 2
 
 
 if __name__ == "__main__":

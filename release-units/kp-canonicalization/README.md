@@ -176,8 +176,9 @@ worker 以 JSON 行寫 log 到 stderr（`kubectl logs <pod>`）。
 ### Temporal
 
 這一節的 `temporal` 指令在 CLI 1.9.1 跑過。現場的 CLI 要有 `temporal worker deployment`：`temporal worker deployment --help`
-印不出說明時，換新版的 CLI。CLI 與兩支程式都從 `TEMPORAL_ADDRESS`、`TEMPORAL_NAMESPACE` 讀位址與 namespace，和平台的角色一樣
-不加密、不帶憑證。namespace 不存在時，兩支程式在 stderr 印一行 `namespace <名稱> does not exist at <位址>`，以 exit code 2 結束。
+印不出說明時，換新版的 CLI。CLI 與兩支程式都從 `TEMPORAL_ADDRESS`、`TEMPORAL_NAMESPACE` 讀位址與 namespace，連線的方式和平台的角色
+相同（指南第 6.8 節）。namespace 不存在時，兩支程式在 stderr 印一行 `namespace <名稱> does not exist at <位址>`；Temporal 在檢查開始前
+就拒絕呼叫時（例如沒有權限）印一行 `cannot start in namespace ...` 與它的錯誤。兩種都以 exit code 2 結束，什麼都沒建。
 
 ```sh
 export TEMPORAL_ADDRESS=<temporal.address> TEMPORAL_NAMESPACE=<temporal.namespace>
@@ -206,7 +207,10 @@ namespace 的 dynamic config（每個 task queue 一個 read 與一個 write par
   partition 時 40 次都照順序），所以只照順序不算數。列出的數跟著 write partition 的設定（`matching.numTaskqueueWritePartitions`），
   不證明 read partition 也是 1。
 - 不對時：`FAIL` 那一行最後寫出哪一項不對。`partitions:`：這個 namespace 沒有套用 partition 的設定（或設定帶了 `taskQueueName`
-  的 constraint，不涵蓋這支程式的 queue），請 Temporal 的管理者看那兩個 key。`trials:` 而 `listed partitions 1`：記下印出的位置帶回
+  的 constraint，不涵蓋這支程式的 queue），請 Temporal 的管理者看那兩個 key。`listed partitions unknown (...)`：Temporal 拒絕了
+  列出 partition 的呼叫，這支程式判不了，請管理者直接讀那兩個 key 對這個 namespace 的值；每次的位置仍然印出。列出的數只在兩個 key
+  設成全域的值的本機 server 上量過，只對 namespace 設（指南第 6.9 節「Temporal」）時它讀不讀得到，沒有量過：設定確定是 1 而這裡
+  列出別的數時，記下來帶回來源的 repo。`trials:` 而 `listed partitions 1`：記下印出的位置帶回
   來源的 repo。`stopped: trial <次>: ...`：Temporal 拒絕了一個呼叫，後面是它的錯誤。
 
 **routing 檢查**：promoter 把 Worker Deployment 的 current 換到新 build 之後，Temporal 的 `routingConfigUpdateState` 是
@@ -270,7 +274,8 @@ curl -sS -o /dev/null -w '%{http_code}\n' -X POST "<baseUrl>/chat/completions" \
 - d3 服務的設定，向提供服務的團隊確認並記在部署紀錄：
   - 一次一個 forward、不 batch：`d3-check` 的校準與門檻只在釘住的 revision、BF16、一次一個 forward 下量過。從 vLLM Semantic Router
     的 main 起（它下一個開發版與發布），Engine mode 預設會 batch（[d3-mini 的模型卡](https://huggingface.co/vllm-sr/d3-mini/blob/bd0090dd758d32ba59ef5c749910a8e87fc4391f/README.md)
-    的 Serving performance），用 `--max-num-seqs 1 --batch-window-ms 0` 關掉。
+    的 Serving performance，它列出這兩個引擎參數的名稱）；來源 repo 的驗證用 `--max-num-seqs 1 --batch-window-ms 0` 關掉，
+    現場的值以提供服務的團隊確認的為準。
   - dtype：BF16（引擎參數 `--dtype`）。
   - revision：`d3-check` 釘住 `vllm-sr/d3-mini` 的 revision `bd0090dd758d32ba59ef5c749910a8e87fc4391f`
     （`src/kp_canonicalization/methods/d3_check/__init__.py` 的 `REVISION`，每筆結果的 signal 都記它）。部署紀錄寫明服務實際載入的
