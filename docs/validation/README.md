@@ -48,6 +48,7 @@ Under [80/](80/), one folder per build ticket. "Seam B" runs this repo's code on
 | [184](184/storage_probe.py) | The storage behaviour the upload design relies on (a probe; results in the file upload design, section 6.7) |
 | [440](440/README.md) | `markdown@1`'s input-handling fixes (#440): the measured Markdown documents' parse records and summary inputs byte-identical before and after, 50,000 random documents with a sentinel-word check, the two former slow paths timed |
 | [351](351/README.md) | The Markdown corpus for `markdown@1`'s validation (#352): 20 document packages, 92 distinct images, the edge constructs, statistics and the gold plan |
+| [580](580/README.md) | The PDF inference worker's memory over many conversions on the #573 rehearsal cluster: anonymous memory grows with the pages a container has parsed until the 5 GiB limit kills it (twice in two passes of the 20 papers); glibc keeps the freed heap; with a `malloc_trim(0)` after each inference Activity the same two passes ran without a kill and peaked at 3.83 GiB, under the 4 Gi request (accepted), while the idle level rose over the first ~220 pages, then held at about 2 GiB; seconds per page do not grow |
 | [350](350/README.md) | `markdown@1`'s draft end to end on a local Temporal: the runbook, the M1 SOP and s01 against the DEV model, 100 images with a killed inference worker, 20 x 1 MB at once against the orchestration cap; OCR seconds, start-up and memory |
 
 The scripts of 57, 81 (`e2e.py`), 98, 279 and 281 call routes, tables or SDK calls that #415

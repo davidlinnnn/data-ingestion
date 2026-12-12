@@ -1,0 +1,16 @@
+{
+ "source": "pod containerStatuses lastState (sampled every 10 s) and the kind node's kernel log; retry times from workflow history",
+ "kills": [
+  {"container": "A", "started_utc": "2026-12-12T19:08:05Z", "killed_utc": "2026-12-12T19:32:05Z", "reason": "OOMKilled", "exit_code": 137,
+   "kernel_anon_rss_kb": 5224464, "kernel_file_rss_kb": 221740, "pages_parsed_before": 501,
+   "in_flight": {"paper": "20-2505.03335v1", "pass": 1, "activity": "parse_group", "pages": [1, 5]},
+   "previous_activity_closed_s_before_kill": 8.0, "retry_started_s_after_kill": 59.0},
+  {"container": "B", "started_utc": "2026-12-12T19:32:05Z", "killed_utc": "2026-12-12T19:50:08Z", "reason": "OOMKilled", "exit_code": 137,
+   "kernel_anon_rss_kb": 5216620, "kernel_file_rss_kb": 224560, "pages_parsed_before": 348,
+   "in_flight": {"paper": "13-2601.01885v3", "pass": 2, "activity": "parse_group", "pages": [1, 5]},
+   "previous_activity_closed_s_before_kill": 10.0, "retry_started_s_after_kill": 59.1}
+ ],
+ "earlier_kill_573": {"killed_utc": "2026-12-12T18:51:38Z", "kernel_anon_rss_kb": 5212592, "kernel_file_rss_kb": 212724,
+   "container_minutes": 91, "in_flight": {"paper": "20-2505.03335v1", "activity": "parse_group", "pages": [36, 40]},
+   "previous_activity_closed_utc": "2026-12-12T18:51:36Z"}
+}
