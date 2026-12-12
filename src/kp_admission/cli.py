@@ -53,6 +53,12 @@ POLL_S = 1.0
 POOL_SIZE = 5  # per api pod; the connection budget (#78 C14) counts it
 POOL_WAIT_S = 2.0  # a /v1/ call waits this long for a connection, then answers 503
 OBSERVE_S = 15.0
+# An idle connection is closed by the proxy in front first, never by the api while the proxy
+# reuses it (#579): above ingress-nginx's 60 s upstream-keepalive-timeout
+# (kubernetes.github.io/ingress-nginx/user-guide/nginx-configuration/configmap/); uvicorn's
+# default is 5 s (github.com/Kludex/uvicorn/blob/main/docs/settings.md). An Envoy or Istio
+# sidecar keeps 1 hour by default: deployment document § 5.
+KEEP_ALIVE_S = 75
 
 log = logging.getLogger(__name__)
 PEPS = pydantic.TypeAdapter(dict[str, pydantic.StrictStr])  # digest -> service identity
@@ -522,6 +528,7 @@ async def run_api(
             host="0.0.0.0",
             port=port,
             log_config=None,
+            timeout_keep_alive=KEEP_ALIVE_S,
         )
         observing = asyncio.create_task(observe(pool))
         await uvicorn.Server(config).serve()

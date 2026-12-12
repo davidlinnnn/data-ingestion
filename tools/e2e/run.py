@@ -30,7 +30,7 @@ import string
 import sys
 import tempfile
 import time
-from collections.abc import Mapping
+from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime
 from importlib.resources import files
@@ -54,6 +54,7 @@ OBSERVE_S = 60  # how long the never-take control is watched
 WINDOW_S = 3.0  # the per-Resource owner's batching window
 HOLD_S = 5  # the per-Resource owner's pause per Document in the -s3 Resource
 RETRY_S = 30  # the least wait before a failed write is offered again (spec §7.4 Reports)
+ATTEMPTS = 5  # a query's attempts on a lost connection, with the SDK's doubling wait (#579)
 MEDIA = {"pdf": "application/pdf", "markdown": "text/markdown"}
 FINAL = ("succeeded", "failed", "cancelled")
 
@@ -220,11 +221,24 @@ class Driver:
         self.b: Counting
         self.results: list[dict] = []
         self.watchers: list[asyncio.Task] = []
+        self.sleep: Callable[[float], Awaitable[None]] = asyncio.sleep
 
     # the Source's calls, off the event loop: the SDK is synchronous
 
+    async def query_again(self, call, *args: Any, **kwargs: Any) -> httpx.Response:
+        """`call` in a thread, sent again on a lost connection as kp_sdk.Client does."""
+        for attempt in range(1, ATTEMPTS + 1):
+            try:
+                return await asyncio.to_thread(call, *args, **kwargs)
+            except httpx.TransportError as error:
+                if attempt == ATTEMPTS:
+                    raise
+                logging.warning("query: %s; repeating", type(error).__name__)
+                await self.sleep(2**attempt)
+        raise AssertionError("unreachable")
+
     async def get(self, path: str, client: Client | None = None) -> tuple[int, dict]:
-        response = await asyncio.to_thread((client or self.source).http.get, path)
+        response = await self.query_again((client or self.source).http.get, path)
         return response.status_code, response.json()
 
     async def register(self, resource: str, client: Client | None = None) -> None:
@@ -232,7 +246,7 @@ class Driver:
         (await asyncio.to_thread(put, f"/v1/resources/{resource}")).raise_for_status()
 
     async def search(self, word: str, uid: str | None = None) -> list[dict]:
-        response = await asyncio.to_thread(
+        response = await self.query_again(  # a read, though a POST
             self.query.post, "/v1/entries:search", json={"query": word, "limit": 100}
         )
         response.raise_for_status()
