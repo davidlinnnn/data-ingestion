@@ -19,7 +19,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from functools import cached_property
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 from urllib.parse import quote
 
 import psycopg
@@ -45,6 +45,8 @@ OPEN_FOR = timedelta(hours=24)
 IDEMPOTENCY_FOR = timedelta(hours=24)
 MAX_FILE_SIZE = 50 * 2**20
 MAX_TITLE, MAX_SOURCE_URL = 1024, 2048  # characters (§11)
+MAX_METADATA_KEYS = 50  # top-level keys (§11)
+ROLES = ("main", "attachment")  # of a declared file (§6.1 rule 1)
 # Levels of arrays and objects, the metadata object being level 1 (§11, ruled 2026-12-07).
 MAX_METADATA_DEPTH = 8
 # A metadata integer fits a signed 64-bit integer (§11, ruled 2026-12-07): MongoDB's (#239).
@@ -58,7 +60,9 @@ _DOCUMENT_ID = re.compile(r"[A-Za-z0-9\-_.~:]{1,256}")
 _METADATA_KEY = re.compile(r"[A-Za-z0-9_.\-]{1,64}")
 _SHA256 = re.compile(r"[0-9a-fA-F]{64}")
 _UNSTORABLE = re.compile("[\x00\ud800-\udfff]")  # text holds no NUL, UTF-8 no lone surrogate
-_RFC3339 = re.compile(r"\d{4}-\d{2}-\d{2}[Tt]\d{2}:\d{2}:\d{2}(\.\d+)?([Zz]|[+-]\d{2}:\d{2})")
+_INTEGER_VERSION = re.compile(r"[0-9]{1,18}")
+# An upper-case Z only: datetime.fromisoformat refuses a lower-case one (#597).
+_RFC3339 = re.compile(r"\d{4}-\d{2}-\d{2}[Tt]\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})")
 # ASCII only: str.lower() folds U+212A KELVIN SIGN to "k", which no media type token holds.
 _ASCII_LOWER = str.maketrans(string.ascii_uppercase, string.ascii_lowercase)
 
@@ -111,7 +115,7 @@ _RULES: dict[Rule, str] = {
     "SOURCE_VERSION_FORMAT": "{} is neither an integer of at most 18 digits nor an RFC 3339"
     " date-time with an offset.",
     "METADATA_DEPTH": f"{{}} is deeper than {MAX_METADATA_DEPTH} levels of arrays and objects.",
-    "METADATA_KEY_COUNT": "{} has more than 50 top-level keys.",
+    "METADATA_KEY_COUNT": f"{{}} has more than {MAX_METADATA_KEYS} top-level keys.",
     "METADATA_KEY_FORMAT": "A top-level key of {} is not 1 to 64 characters of [A-Za-z0-9_.-].",
     "METADATA_SIZE": "{} is larger than 8192 bytes as stored.",
     "METADATA_NUMBER_NOT_FINITE": "{} holds a number that is not finite.",
@@ -154,44 +158,108 @@ class Intake:
     public_url: str | None = None
 
 
-class DeclaredFile(BaseModel):
-    path: str = Field(min_length=1, max_length=1024)
-    role: str
-    sha256: str
-    size: int = Field(ge=0)
-    media_type: str = Field(min_length=1, max_length=255)
+def schema_only(**keywords: Any) -> Any:
+    """JSON Schema keywords the OpenAPI document shows and validation does not apply: the
+    platform's own rules check them, so an item rule still rejects its item alone (§6.1 rule 1)
+    and too many items is still TOO_MANY_ITEMS (#597)."""
+    return Field(json_schema_extra=keywords)
 
 
-class DeclaredItem(BaseModel):
-    document_id: str
-    source_version: str | None = None
-    title: str | None = Field(
+# §5.1, §6.1. The docstrings are the Source's OpenAPI text (#597).
+class DeclaredFile(BaseModel, use_attribute_docstrings=True):
+    """One file of the version; all five fields are required. See Source API document §5.2."""
+
+    path: str = Field(min_length=1, max_length=1024, examples=["policy.pdf"])
+    """The file's relative path in the document, unique in the item: not starting with `/`, with
+    no empty segment and no `..`. Spaces and non-ASCII characters are allowed. It becomes the
+    last part of the upload URL. Empty or over 1024 characters, the whole call is `400`."""
+    role: Annotated[str, schema_only(enum=list(ROLES))] = Field(examples=["main"])
+    """`main`: the document's main file, exactly one per item, whose `media_type` must be one the
+    platform processes (pilot: `application/pdf` or `text/markdown`). `attachment`: every other
+    file of the version, such as an image a Markdown file shows (Source API document §5.5)."""
+    sha256: Annotated[str, schema_only(pattern=f"^{_SHA256.pattern}$")] = Field(
+        examples=["53346a8acb0ecef81e5167671ac46369729031ef67e30964ee0702c42c9c8133"]
+    )
+    """The file's SHA-256 in 64 hexadecimal characters. The platform uses it to tell whether the
+    file changed, and checks the uploaded bytes against it."""
+    size: int = Field(ge=0, examples=[18342])
+    """The file's size in bytes; below 0, the whole call is `400`. The upload's `Content-Length`
+    must equal it. A file over the
+    deployment's limit (50 MiB by default) rejects the item (`FILE_TOO_LARGE`)."""
+    media_type: str = Field(min_length=1, max_length=255, examples=["application/pdf"])
+    """The file's real type; its letter case and parameters do not count. Attachments may be any
+    type, but one of PDF, PNG, JPEG, GIF, WebP and TIFF must be declared by its own name (a JPEG
+    is `image/jpeg`). Empty or over 255 characters, the whole call is `400`. See Source API
+    document §5.2."""
+
+
+class DeclaredItem(BaseModel, use_attribute_docstrings=True):
+    """One version of one document. A string in it holding U+0000 or a lone surrogate rejects
+    the item (`INVALID_ARGUMENT`), except a lone surrogate in a file's `path` or `media_type`,
+    which makes the whole call `400`. See Source API document §5.2."""
+
+    document_id: Annotated[str, schema_only(pattern=f"^{_DOCUMENT_ID.pattern}$")] = Field(
+        examples=["hr:leave-policy"]
+    )
+    """Your id of the document, used again to resend, read and delete it: 1 to 256 characters of
+    `A-Z a-z 0-9 - _ . ~ :`, case-sensitive, in one item of a declaration only."""
+    source_version: (
+        Annotated[str, schema_only(pattern=f"^(?:{_INTEGER_VERSION.pattern}|{_RFC3339.pattern})$")]
+        | None
+    ) = Field(default=None, examples=["3"])
+    """A string holding an integer of up to 18 digits, or an RFC 3339 date-time with an
+    upper-case `Z` or a numeric offset, such as `"3"`; as a JSON number it makes the whole call
+    `400`. One document keeps to one of the two kinds. A version below the latest recorded one
+    rejects the item (`STALE_SOURCE_VERSION`). A Source ordered by arrival leaves it out. See Source
+    API document §5.2."""
+    title: Annotated[str, schema_only(maxLength=MAX_TITLE)] | None = Field(
         default=None,
-        description=f"At most {MAX_TITLE} characters; a longer one rejects the item with"
+        examples=["Leave policy"],
+        description=f"A catalog field; a value sent replaces the stored one. At most {MAX_TITLE}"
+        " characters: a longer one rejects the item with INVALID_ARGUMENT.",
+    )
+    source_url: Annotated[str, schema_only(maxLength=MAX_SOURCE_URL)] | None = Field(
+        default=None,
+        examples=["https://km.example/hr/leave-policy"],
+        description="A catalog field, not checked as a URL; a value sent replaces the stored one."
+        f" At most {MAX_SOURCE_URL} characters: a longer one rejects the item with"
         " INVALID_ARGUMENT.",
     )
-    source_url: str | None = Field(
+    resources: (
+        Annotated[
+            list[Annotated[str, schema_only(minLength=1)]], schema_only(minItems=1, maxItems=1)
+        ]
+        | None
+    ) = Field(default=None, examples=[["hr-all"]])
+    """One registered Resource key, in an array. Required for a new document unless your Source
+    has a default Resource; an existing document keeps its Resource, so leave it out then."""
+    uploaded_by: str | None = Field(default=None, examples=["sso:user-1"])
+    """Who submitted the document, as you say; recorded only, never used to authorize."""
+    metadata: (
+        Annotated[
+            dict[str, Any],
+            schema_only(
+                maxProperties=MAX_METADATA_KEYS,
+                propertyNames={"pattern": f"^{_METADATA_KEY.pattern}$"},
+            ),
+        ]
+        | None
+    ) = Field(
         default=None,
-        description=f"At most {MAX_SOURCE_URL} characters; a longer one rejects the item with"
-        " INVALID_ARGUMENT.",
+        examples=[{"km_folder": "HR/Policies"}],
+        # Source Metadata (admission spec §6.5, §11)
+        description="Your own annotations, any JSON object. Sent, it replaces the whole stored"
+        " object; null or left out keeps it; {} clears it. Everyone who may read the document can"
+        f" read it. At most {MAX_METADATA_KEYS} top-level keys of 1 to 64 characters of"
+        f" `A-Z a-z 0-9 _ . -`, at most {MAX_METADATA_DEPTH} levels of arrays and objects (the"
+        " object being the first), at most 8192 bytes as stored, every integer (a number written"
+        " with no fraction and no exponent) within a signed 64-bit integer, every number finite;"
+        " outside these the item is rejected with INVALID_ARGUMENT. See Source API document §11.",
     )
-    resources: list[str] | None = Field(
-        default=None, description="The Source's own Resource key, exactly one"
+    files: Annotated[list[DeclaredFile], schema_only(maxItems=MAX_FILES)] = Field(
+        description=f"Every file of this version, `main` and attachments together: exactly one"
+        f" `main`, at most {MAX_FILES} files (provisional, see Source API document §11)."
     )
-    uploaded_by: str | None = None
-    metadata: dict[str, Any] | None = Field(
-        default=None,
-        description="Source Metadata (specification §6.5, §11): a JSON object whose values are"
-        f" any JSON value, at most {MAX_METADATA_DEPTH} levels of arrays and objects (the object"
-        " being level 1), at most 50 top-level keys of [A-Za-z0-9_.-]{1,64}, every integer (a"
-        " number written with no fraction and no exponent) within a signed 64-bit integer, a"
-        " number with a fraction or an exponent being a decimal held as a double and not"
-        " bound by that range, every number finite, at most 8 KB as stored; outside"
-        " these the item is rejected with INVALID_ARGUMENT. It replaces the whole object;"
-        " omitted or null keeps it; {} clears it. Everyone who can read the Document can see"
-        " it.",
-    )
-    files: list[DeclaredFile]
 
     @cached_property
     def metadata_violation(self) -> "Violation | None":
@@ -683,7 +751,7 @@ def _error(outcome: _Outcome) -> dict | None:
 
 def _version(value: str) -> int | datetime | None:
     """An integer or an RFC 3339 time with its offset (§6.3); None for anything else."""
-    if re.fullmatch(r"[0-9]{1,18}", value):
+    if _INTEGER_VERSION.fullmatch(value):
         return int(value)
     if not _RFC3339.fullmatch(value):
         return None
@@ -716,7 +784,7 @@ def _invalid(item: DeclaredItem, repeated: bool) -> Violation | None:
     if [f.role for f in files].count("main") != 1:
         return Violation("files", "MAIN_FILE_COUNT")
     if violation := (
-        bad_file("role", "FILE_ROLE", lambda i, f: f.role not in ("main", "attachment"))
+        bad_file("role", "FILE_ROLE", lambda i, f: f.role not in ROLES)
         or bad_file("path", "FILE_PATH_REPEATED", lambda i, f: first[f.path] != i)
         or bad_file("path", "FILE_PATH_FORM", lambda i, f: _odd_path(f.path))
         or bad_file("sha256", "FILE_SHA256_FORMAT", lambda i, f: not _SHA256.fullmatch(f.sha256))
@@ -767,7 +835,7 @@ def _invalid_metadata(metadata: dict[str, Any] | None) -> Violation | None:
         return None
     if _deeper(metadata, MAX_METADATA_DEPTH):
         return Violation("metadata", "METADATA_DEPTH")
-    if len(metadata) > 50:
+    if len(metadata) > MAX_METADATA_KEYS:
         return Violation("metadata", "METADATA_KEY_COUNT")
     if not all(_METADATA_KEY.fullmatch(k) for k in metadata):
         return Violation("metadata", "METADATA_KEY_FORMAT")

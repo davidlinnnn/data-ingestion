@@ -107,6 +107,48 @@ REPORT = "/report/"  # status reports, for the registered pipelines
 HANDOFF = "/handoff/"  # the handoff calls, for the registered projections
 RETRY_AFTER_S = 1
 
+# /docs's groups: the Source's by docs/api/source-api.md's sections, then the Internal ones.
+RESOURCES, SUBMITTING, REQUESTS = "Resources", "Submitting", "Requests"
+DOCUMENTS, CONTENT = "Documents", "Canonical content"
+_INTERNAL = "For the platform's own services, not for a Source."
+TAGS = [
+    {
+        "name": RESOURCES,
+        "description": "Register, read, list and delete your Resource keys. A document goes into"
+        " a Resource you registered. See Source API document §5.1.",
+    },
+    {
+        "name": SUBMITTING,
+        "description": "Send versions of your documents: declare a batch, upload each file it"
+        " asks for, then finalize it; read a batch's outcome. See Source API document §5.",
+    },
+    {
+        "name": REQUESTS,
+        "description": "Follow the platform's work on one accepted version or one deletion until"
+        " it is final. See Source API document §6.",
+    },
+    {
+        "name": DOCUMENTS,
+        "description": "Read a document's record and status, list your documents, and delete a"
+        " document. See Source API document §7, and Source API document §8 for a deletion.",
+    },
+    {
+        "name": CONTENT,
+        "description": "Read the Canonical content of your own documents, and the files it lists."
+        " See Source API document §9.",
+    },
+    *(
+        {"name": f"Internal: {name}", "description": _INTERNAL}
+        for name in (
+            "authorization",
+            "projection reads",
+            "status reports",
+            "projection handoff",
+            "health",
+        )
+    ),
+]
+
 # Keyed by log field (trace_id, x_request_id, pep, source_id or client_id, credential_id):
 # RequestLog writes it onto each line as it is.
 _request: ContextVar[dict[str, str]] = ContextVar("request")
@@ -159,29 +201,51 @@ class ResourcePage(Decision, frozen=True):
     outcome: SkipJsonSchema[Outcome] = Field(exclude=True)
 
 
-class ErrorInfo(BaseModel):
+# The Source-facing models' docstrings are the Source's OpenAPI text; spec sections go in comments.
+
+
+# AIP-193 (admission spec §4).
+class ErrorInfo(BaseModel, use_attribute_docstrings=True):
+    """Why the call failed, for code to decide on."""
+
     type: str = Field(default="type.googleapis.com/google.rpc.ErrorInfo", alias="@type")
+    """Always `type.googleapis.com/google.rpc.ErrorInfo`."""
     reason: str
+    """The code to decide on, such as `BATCH_EXPIRED`. New codes may appear: Source API document
+    §10.2 says what to do with one you do not know."""
     domain: str
+    """Which component of the platform answered, such as `admission.knowledge-platform`."""
     metadata: dict[str, str] | SkipJsonSchema[None] = None
+    """Further details of the reason, as strings, when it has any."""
 
 
-class ErrorBody(BaseModel):
+class ErrorBody(BaseModel, use_attribute_docstrings=True):
+    """The error, in Google's AIP-193 form. Decide on `details[0].reason`, never on `message` or
+    `status`. See Source API document §10.1."""
+
     code: int
+    """The answer's HTTP status code."""
     status: ErrorStatus
+    """The google.rpc code name that goes with `code`. Never decide on it: one HTTP code may carry
+    several reasons, so decide on `details[0].reason` (Source API document §10.1)."""
     message: str
+    """For people; it may be reworded."""
     details: list[ErrorInfo]
+    """Its first entry's `reason` is the code to decide on."""
 
 
-class ErrorResponse(BaseModel):
-    """An AIP-193 error, as admission's (admission spec §4)."""
+class ErrorResponse(BaseModel, use_attribute_docstrings=True):
+    """A call that failed as a whole. See Source API document §10.1."""
 
     error: ErrorBody
+    """The error."""
     trace_id: str
+    """The answer's `X-Trace-Id`: log it, and quote it when you report a problem (Source API
+    document §13)."""
     items: list[dict[str, Any]] | SkipJsonSchema[None] = Field(
         default=None,
-        description="ALL_ITEMS_REJECTED only: each item's outcome, as a declaration answers it,"
-        " its error an ItemError",
+        description="Only with ALL_ITEMS_REJECTED: each item's outcome, as a declaration or"
+        " finalize answers it, its `error` an ItemError (Source API document §10.3).",
     )
 
 
@@ -214,80 +278,166 @@ CREDENTIALS = TypeAdapter(dict[str, Credential])
 _credential: ContextVar[Credential] = ContextVar("credential")
 
 
-class Registration(BaseModel):
-    name: str | None = Field(default=None, max_length=200)
+class Registration(BaseModel, use_attribute_docstrings=True):
+    """The body of a Resource registration, which may be left out."""
+
+    name: str | None = Field(default=None, max_length=200, examples=["HR, all staff"])
+    """A display name for the Resource, up to 200 characters."""
 
 
 class Registered(Resource, frozen=True):
-    change_id: str | SkipJsonSchema[None] = None  # on the first registration only
+    """The Resource as registered. See Source API document §5.1."""
+
+    change_id: str | SkipJsonSchema[None] = None
+    """Only on the first registration (`201`): a record of the change, for the platform."""
 
 
-class ResourceList(BaseModel):
+class ResourceList(BaseModel, use_attribute_docstrings=True):
+    """One page of your Resources. See Source API document §5.1."""
+
     resources: list[Resource]
-    next_page_token: str = ""  # empty on the last page (AIP-158)
+    """Your Resources on this page."""
+    next_page_token: str = ""  # AIP-158
+    """Send it as `page_token` for the next page; empty on the last page."""
 
 
 class Declaration(BaseModel):
-    items: list[batches.DeclaredItem] = Field(min_length=1)
+    """The versions to declare, one item each. See Source API document §5.2."""
+
+    # maxItems shown only: more items are 400 TOO_MANY_ITEMS, not the parser's own 400 (§5.1).
+    items: Annotated[
+        list[batches.DeclaredItem], batches.schema_only(maxItems=batches.MAX_ITEMS)
+    ] = Field(
+        min_length=1,
+        description=f"1 to {batches.MAX_ITEMS} items (provisional, see Source API document §11),"
+        " each one version of one document; a `document_id` in one item only.",
+    )
 
 
-class ItemError(BaseModel):
-    """A refused item's error (admission spec §4, §12)."""
+# Admission spec §4, §12.
+class ItemError(BaseModel, use_attribute_docstrings=True):
+    """Why an item was refused. See Source API document §10.3."""
 
     reason: str
+    """The code to decide on, such as `RESOURCE_NOT_FOUND`; new codes may appear."""
     message: str = Field(
         description="For people; it may be reworded, so compare reason and metadata.rule instead"
     )
     metadata: dict[str, str] | SkipJsonSchema[None] = Field(
         default=None,
-        description="INVALID_ARGUMENT only, so far: field, the dotted path of the field in the"
-        " item, and rule, the rule it breaks (admission spec §12); other reasons may gain keys",
+        description="INVALID_ARGUMENT only, so far: `field`, the path of the field in the item"
+        " (such as `files.1.sha256`), and `rule`, the rule it breaks, a code to compare; other"
+        " reasons may gain keys.",
     )
 
 
-class Upload(BaseModel):
+class Upload(BaseModel, use_attribute_docstrings=True):
+    """A file to send. See Source API document §5.3."""
+
     path: str
+    """The file's `path`, as declared."""
     method: Literal["PUT"]
+    """Always `PUT`."""
     url: str
+    """Where to send the file, already URL-encoded: use it exactly as given. If it does not have
+    the base URL's origin, do not send your credential to it."""
 
 
-class DeclaredOutcome(BaseModel):
+DOCUMENT_UID = "The platform's id of the document; a new document's becomes its own once an item"
+DOCUMENT_UID += " of it is accepted."
+
+
+# Admission spec §5.1, §6.1.
+class DeclaredOutcome(BaseModel, use_attribute_docstrings=True):
+    """One item of a declaration's answer. See Source API document §5.2."""
+
     index: int
+    """The item's position in your declaration, from 0."""
     document_id: str
-    document_uid: str | SkipJsonSchema[None] = None
+    """Your `document_id`; empty when the one you sent held U+0000 or a lone surrogate, so match
+    items by `index`."""
+    document_uid: str | SkipJsonSchema[None] = Field(default=None, description=DOCUMENT_UID)
     status: Literal["declared", "unchanged", "queued", "rejected"]
+    """`declared`: upload each file in `uploads` (there may be none), then finalize.
+    `unchanged`: the same files as the latest version, which is not processed again; nothing to
+    upload or finalize. `queued`: the same files as the latest version, whose request
+    `request_id` is `queued` or `processing` with `phase` `canonical`; nothing to upload or
+    finalize, follow `request_id`. `rejected`: refused, see `error`. See Source API document
+    §5.2."""
     uploads: list[Upload] | SkipJsonSchema[None] = None
+    """With `declared`: the files to upload, those that differ from the latest version."""
     carried_over: list[str] | SkipJsonSchema[None] = None
+    """With `declared`: the paths of the files you need not send again."""
     request_id: str | SkipJsonSchema[None] = None
+    """With `queued`, the request to follow; with `unchanged`, that version's latest request
+    when there is one."""
     error: ItemError | SkipJsonSchema[None] = None
+    """With `rejected`: why."""
 
 
-class Declared(BaseModel):
+class Declared(BaseModel, use_attribute_docstrings=True):
+    """The answer to a declaration, items in the order you sent them. See Source API document
+    §5.2."""
+
     batch_id: str
+    """The batch's id, which the upload URLs and finalize name."""
     state: Literal["open", "finalized"]
+    """`open`: an item is `declared`, so upload its files and finalize. `finalized`: no item is
+    `declared`, so there is nothing to upload or finalize."""
     expires_at: str
+    """When the batch expires if it is not finalized: 24 hours after the declaration."""
     items: list[DeclaredOutcome]
+    """Each item's outcome, in the order you sent them."""
 
 
-class BatchItem(BaseModel):
+# Admission spec §5.4.
+class BatchItem(BaseModel, use_attribute_docstrings=True):
+    """One item of a batch. See Source API document §5.4."""
+
     index: int
+    """The item's position in the declaration, from 0."""
     document_id: str
-    document_uid: str | SkipJsonSchema[None] = None
-    status: str = Field(description="The item's status, then its request's")
+    """Your `document_id`."""
+    document_uid: str | SkipJsonSchema[None] = Field(default=None, description=DOCUMENT_UID)
+    status: str = Field(
+        description="`declared` before finalize, `expired` when the batch expired first;"
+        " `unchanged` or `rejected` as decided. An accepted item shows its request's `state`"
+        " (`queued`, `processing`, `succeeded`, `failed` or `cancelled`): after finalize an item"
+        " is accepted when its status is neither `unchanged` nor `rejected`. See Source API"
+        " document §5.4."
+    )
     request_id: str | SkipJsonSchema[None] = None
+    """An accepted item's request; for an `unchanged` item, that version's latest request when
+    there is one."""
     source_revision_id: str | SkipJsonSchema[None] = None
+    """For an accepted or `unchanged` item, the id of that version's files (Source API document
+    §6.5)."""
     error: ItemError | SkipJsonSchema[None] = None
+    """With `rejected`: why."""
 
 
-class BatchView(BaseModel):
+class BatchView(BaseModel, use_attribute_docstrings=True):
+    """A batch and each item's outcome; finalize answers the same. See Source API document
+    §5.4."""
+
     batch_id: str
+    """The batch's id."""
     state: Literal["open", "finalized", "expired"]
+    """`open` before finalize; `finalized` after it, or at once when the declaration left no
+    item `declared`; `expired` when 24 hours passed before finalize."""
     created_at: str
+    """When the batch was declared."""
     expires_at: str
+    """When an open batch expires: 24 hours after the declaration."""
     finalized_at: str | SkipJsonSchema[None] = None
+    """When the batch was finalized: by finalize, or by the declaration when it left no item
+    `declared`."""
     counts: dict[str, int]
+    """The number of items in each `status`."""
     items: list[BatchItem]
+    """Each item, in the order of the declaration."""
     next_page_token: str = ""
+    """Empty: every item is on this page."""
 
 
 class DocumentFields(BaseModel):
@@ -300,134 +450,290 @@ class DocumentFields(BaseModel):
 
 
 READINESS = "One value or several separated by commas, of: " + ", ".join(get_args(status.Readiness))
+READINESS += ". See Source API document §7."
+# `withdrawn` stays for a release that adds withdrawal (admission spec §7.1).
+READINESS_MEANING = (
+    "Whether the document can be found now. `not_ready`: no Canonical content yet."
+    " `canonical_ready`: Canonical content exists, and none of your projections serves any"
+    " version of the document yet, or your Source has no projections. `partially_ready`: some"
+    " projections serve it, some do not yet. `ready_stale`: every projection serves it, at least"
+    " one an older version. `ready`: every projection serves the latest version. `deleting`: the"
+    " deletion is recorded; a projection may still find it. `deleted`: the deletion is complete:"
+    " no projection can find it. `withdrawn`: defined, and does not occur in the pilot. See"
+    " Source API document §7."
+)
+SINCE = "When `readiness` last changed."
+METADATA_NOW = "As last sent; null when none was sent, and once a deletion is recorded."
 
 
-class DocumentRecord(BaseModel):
-    """What the Source submitted, as it is now, with the one-word readiness (§5.6)."""
+# Admission spec §5.6.
+class DocumentRecord(BaseModel, use_attribute_docstrings=True):
+    """What you submitted, as it is now, and one word for its readiness. See Source API document
+    §7."""
 
     document_id: str
+    """Your `document_id`."""
     document_uid: str
+    """The platform's id of the document; submitted again after its deletion, a `document_id`
+    names a new document with a new one."""
     resource_id: str
-    title: str | None
-    source_url: str | None
-    metadata: dict[str, Any] | None
-    readiness: status.Readiness
+    """The key of the Resource the document is in."""
+    title: str | None = Field(description=METADATA_NOW)
+    source_url: str | None = Field(description=METADATA_NOW)
+    metadata: dict[str, Any] | None = Field(description=METADATA_NOW)
+    readiness: status.Readiness = Field(description=READINESS_MEANING)
 
 
-class Canonical(BaseModel):
+class Canonical(BaseModel, use_attribute_docstrings=True):
+    """The document's current Canonical content. See Source API document §7."""
+
     state: Literal["not_ready", "ready", "stale"]
+    """`not_ready`: no content yet. `ready`: content of the latest version. `stale`: content of
+    an older version."""
     source_version: str | None
+    """The `source_version` of the version the content was made of; null when `not_ready`, and
+    for a version sent without one."""
     canonical_revision_id: str | None
+    """The id of the content you would read now (Source API document §9); null when
+    `not_ready`."""
 
 
-class Serving(BaseModel):
+class Serving(BaseModel, use_attribute_docstrings=True):
+    """Which version of the document one projection serves. See Source API document §7."""
+
     projection: str
+    """The projection's name, such as `retrieval`."""
     state: Literal["not_ready", "ready", "stale"]
+    """`not_ready`: it serves no version yet. `ready`: it serves the latest version. `stale`: it
+    serves an older version."""
     source_version: str | None
+    """The `source_version` it serves; null when `not_ready`, and for a version sent without
+    one."""
 
 
-class ShownError(ErrorBlock, extra="allow"):
-    """An error block as the request route shows it (§5.5); a workflow's may carry more fields."""
+# Admission spec §5.5, §7.2.
+class ShownError(ErrorBlock, extra="allow", use_attribute_docstrings=True):
+    """An error of a request or of a projection's row; it may carry further fields. An error
+    whose `metadata.cause` is `source` is yours to fix (except `DOCUMENT_DELETED`); any other is
+    the platform's or a projection team's, and you need do nothing. See Source API document §6.2."""
 
     metadata: dict[str, Any] = {}
+    """`cause`: `source` when the fix is yours. Other keys are the platform's and may change: a
+    person may read them, code should not rely on them."""
 
 
-class Latest(BaseModel):
-    """The latest Source Revision's newest request that is not a platform refresh, as
-    GET /v1/requests/{request_id} shows it (§5.5)."""
+REQUEST_STATE = (
+    "`queued`: accepted, not started. `processing`: at work, see `phase`. `succeeded`: Canonical"
+    " content made, and every projection serves this version (or a later one) or chose not to"
+    " take the document. `failed`: see `error` (Source API document §6.2). `cancelled`: the"
+    " document was deleted before the request ended. `succeeded`, `failed` and `cancelled` are"
+    " final. Treat an unknown value as not final."
+)
+SEE_STATES = " See Source API document §6.1."
+PHASE = (
+    "While `processing`: `canonical` while the Canonical content is made; `projections` once it"
+    " exists and can be read, while the platform waits for your projections to serve this"
+    " version, with no time limit. Null otherwise."
+)
+LATEST_ERROR = "The request's error: why it failed, or a stall while it is not final (Source API"
+LATEST_ERROR += " document §6.4); null otherwise."
+
+
+# Admission spec §5.6, as the request shows it (§5.5).
+class Latest(BaseModel, use_attribute_docstrings=True):
+    """The latest accepted version and its newest request, as the request shows them; the
+    platform's redos are not counted. It is not the current Canonical content. See Source API
+    document §7."""
 
     source_version: str | None
+    """That version's `source_version`."""
     request_id: str
-    state: Literal["queued", "processing", "succeeded", "failed", "cancelled"]
-    phase: Literal["canonical", "projections"] | None
-    error: ShownError | None
+    """Its newest request: follow it for the details."""
+    state: Literal["queued", "processing", "succeeded", "failed", "cancelled"] = Field(
+        description=REQUEST_STATE + SEE_STATES
+    )
+    phase: Literal["canonical", "projections"] | None = Field(description=PHASE)
+    error: ShownError | None = Field(description=LATEST_ERROR)
 
 
-class Deletion(BaseModel):
-    """The Document's delete request, summarized (§5.6): null until a deletion is recorded."""
+DELETION_STATE = (
+    "`processing` while a projection may still find the document, then `succeeded`; once every"
+    " row is `removed`, it may stay `processing` until the platform's next judgment. Treat an"
+    " unknown value as not done."
+)
+
+
+# Admission spec §5.6, §8.
+class Deletion(BaseModel, use_attribute_docstrings=True):
+    """The document's deletion: null until one is recorded. See Source API document §8."""
 
     request_id: str
-    state: Literal["processing", "succeeded"]
+    """The deletion's request."""
+    state: Literal["processing", "succeeded"] = Field(description=DELETION_STATE)
     requested_at: str
+    """When the deletion was recorded."""
     held_by: list[str]  # the projections whose row is `waiting` (§5.5)
+    """The projections that may still find the document."""
     purge_at: str
+    """30 days after the deletion: when the platform is to erase its own copy. That erasure is not
+    built yet: until it is, the platform keeps its copy, which no call returns."""
     error: ShownError | None
+    """`DELETION_STALLED` when the deletion is not complete 10 minutes after it was recorded; you
+    do nothing. Null otherwise."""
 
 
-class DeleteAccepted(BaseModel):
-    """The delete request (§5.8), in its state then; GET /v1/requests/{request_id} follows it."""
+# Admission spec §5.8.
+class DeleteAccepted(BaseModel, use_attribute_docstrings=True):
+    """The deletion's request, in its state when the call returned; follow it with
+    `GET /v1/requests/{request_id}`. See Source API document §8."""
 
     request_id: str
+    """The deletion's request."""
     kind: Literal["delete"]
-    state: Literal["processing", "succeeded"]
+    """Always `delete`."""
+    state: Literal["processing", "succeeded"] = Field(description=DELETION_STATE)
 
 
-class ProjectionRow(BaseModel):
-    """One projection's row of a request (§5.5); a delete request's row has only `projection`
-    and `state`."""
+# Admission spec §5.5.
+class ProjectionRow(BaseModel, use_attribute_docstrings=True):
+    """One projection's row of a request. A deletion's row has only `projection` and `state`.
+    See Source API document §6.3."""
 
     projection: str
+    """The projection's name."""
     state: str = Field(
-        description="process: served, skipped, failed or waiting; delete: waiting or removed"
+        description="Of a version's request: `served` (it serves this version or a later one),"
+        " `skipped` (it chose not to take the document; `error` says why), `failed` (it reported"
+        " a failure; final only once the platform stopped handing it the document), `waiting`"
+        " (no answer yet). Of a deletion's request: `waiting` (it may still find the document)"
+        " or `removed` (it removed the document)."
     )
-    error: ShownError | None = Field(default=None, description="process rows only")
-    taken_at: str | None = Field(default=None, description="process rows only; for display")
-    details: dict[str, Any] | None = Field(default=None, description="process rows only")
+    error: ShownError | None = Field(
+        default=None,
+        description="Why a row is `skipped`, `failed` or stalled. Only on a version's request.",
+    )
+    taken_at: str | None = Field(
+        default=None,
+        description="When the projection last took this version or a later one, for display"
+        " only; null on a `served` row and whenever the platform has no such record. Only on a"
+        " version's request.",
+    )
+    details: dict[str, Any] | None = Field(
+        default=None,
+        description="The projection's last reported stage, for display only. Only on a"
+        " version's request.",
+    )
 
 
-class RequestView(BaseModel):
-    """A request as the Source sees it (§5.5)."""
+# Admission spec §5.5.
+class RequestView(BaseModel, use_attribute_docstrings=True):
+    """The platform's work on one accepted version or one deletion. Poll it until `state` is
+    final. See Source API document §6."""
 
     request_id: str
+    """The request's id."""
     kind: Literal["process", "delete"]
-    state: Literal["queued", "processing", "succeeded", "failed", "cancelled"]
-    phase: Literal["canonical", "projections"] | None
+    """`process`: the work on one accepted version. `delete`: one deletion (Source API document
+    §8)."""
+    state: Literal["queued", "processing", "succeeded", "failed", "cancelled"] = Field(
+        description=REQUEST_STATE + " A deletion's request is `processing`, then `succeeded`; once"
+        " every row is `removed`, it may stay `processing` until the platform's next judgment"
+        " (Source API document §8)." + SEE_STATES
+    )
+    phase: Literal["canonical", "projections"] | None = Field(
+        description=PHASE + " Always null on a deletion's request."
+    )
     document_id: str
+    """Your `document_id`."""
     document_uid: str
+    """The platform's id of the document."""
     source_revision_id: str | None
+    """The id of this version's files; null for a deletion."""
     source_version: str | None
+    """The version's `source_version`; null for a deletion and for a version sent without
+    one."""
     initiator: Literal["source", "operator", "platform"]
+    """`source`: your submission or deletion. `operator`: the platform's scan re-runs content
+    without an outcome. `platform`: the platform redoes the version because its processing
+    method changed."""
     retry_of: str | None
+    """The failed request that your resend of the same files replaced, after a retryable
+    failure."""
     retried_by: str | None
+    """The next request for the same version: your resend or the platform's re-run."""
     batch_id: str | None
+    """The batch that submitted the version, when there is one."""
     created_at: str
+    """When the request was created."""
     updated_at: str
+    """When the platform last updated the request."""
     terminal_at: str | None
+    """When the request became final; null before."""
     error: ShownError | None
+    """Why it failed, or a stall while it is not final; null otherwise. See Source API document
+    §6.2."""
     projections: list[ProjectionRow]
+    """On a version's request, a row for each of your projections once the Canonical content
+    exists; empty before, and on a request that made none. On a deletion's request, a row for
+    each projection from the start. See Source API document §6.3."""
     trace_id: str
-    details: dict[str, Any] | None = Field(description="Internal: never decide on it")
+    """The trace id of the call that created the request: your finalize, your declaration that
+    resent the same files, or your `DELETE`; a request the platform started has its own."""
+    details: dict[str, Any] | None = Field(
+        description="For the platform's own debugging: never decide on it."
+    )
 
 
-class DocumentStatus(BaseModel):
-    """What is confirmed of the Document (§5.6); `details` is internal."""
+# Admission spec §5.6.
+class DocumentStatus(BaseModel, use_attribute_docstrings=True):
+    """What can be used now (`canonical`, `serving`), how far the latest submission got
+    (`latest`), and the deletion (`deletion`). See Source API document §7."""
 
     document_id: str
+    """Your `document_id`."""
     document_uid: str
-    readiness: status.Readiness
-    since: str
+    """The platform's id of the document."""
+    readiness: status.Readiness = Field(description=READINESS_MEANING)
+    since: str = Field(description=SINCE)
     canonical: Canonical | None
+    """The current Canonical content; null once a deletion is recorded."""
     serving: list[Serving]
+    """A row for each projection; empty once a deletion is recorded."""
     latest: Latest | None
+    """The latest accepted version and its newest request; null once a deletion is recorded."""
     deletion: Deletion | None
+    """The deletion; null until one is recorded."""
     details: dict[str, Any] | None
+    """For the platform; never decide on it."""
 
 
-class DocumentEntry(BaseModel):
-    """A Document as the list shows it (§5.7)."""
+# Admission spec §5.7.
+class DocumentEntry(BaseModel, use_attribute_docstrings=True):
+    """A document as the list shows it. See Source API document §7."""
 
     document_id: str
+    """Your `document_id`."""
     document_uid: str
-    readiness: status.Readiness
-    since: str
+    """The platform's id of the document; after a deletion and a new submission one
+    `document_id` may appear twice, with two of them."""
+    readiness: status.Readiness = Field(description=READINESS_MEANING)
+    since: str = Field(description=SINCE)
     latest: Latest | None
+    """The latest accepted version and its newest request; null once a deletion is recorded."""
     needs_source_action: bool
-    metadata: dict[str, Any] | None
+    """True while the `latest` request carries an error whose `metadata.cause` is `source`, its
+    own or a row's: the fix is yours. Decide what to fix on it, not on `readiness`."""
+    metadata: dict[str, Any] | None = Field(description=METADATA_NOW)
 
 
-class DocumentList(BaseModel):
+class DocumentList(BaseModel, use_attribute_docstrings=True):
+    """One page of your documents, ordered by `document_id`. See Source API document §7."""
+
     documents: list[DocumentEntry]
-    next_page_token: str = ""  # empty on the last page (AIP-158)
+    """At most `page_size` documents; with filters, those of the page read that match, so fewer,
+    even none, while more may follow."""
+    next_page_token: str = ""  # AIP-158
+    """Send it as `page_token` for the next page; read until it is empty."""
 
 
 class TakeBody(BaseModel, extra="forbid"):
@@ -468,10 +774,53 @@ class Results(BaseModel):
 
 
 Key = Annotated[
-    str, Path(min_length=1, max_length=200, description="The Source's own key, URL-encoded")
+    str,
+    Path(
+        min_length=1,
+        max_length=200,
+        description="Your Resource key: 1 to 200 characters, case-sensitive, URL-encoded (`/` as"
+        " `%2F`).",
+    ),
 ]
-DocumentId = Annotated[str, Path(max_length=256)]
-Uid = Annotated[str, Path(max_length=64)]  # a document_uid or a canonical_revision_id
+DocumentId = Annotated[str, Path(max_length=256, description="Your `document_id`.")]
+DocumentUid = Annotated[
+    str,
+    Path(
+        max_length=64,
+        description="The platform's id of the document, as an answer or a projection's results"
+        " give it.",
+    ),
+]
+RevisionId = Annotated[
+    str,
+    Path(
+        max_length=64,
+        description="The id of one Canonical content of the document: the"
+        " `X-Canonical-Revision-Id` of a current read, or the status's"
+        " `canonical.canonical_revision_id`.",
+    ),
+]
+BatchId = Annotated[
+    str, Path(max_length=64, description="The `batch_id` the declaration answered.")
+]
+RequestId = Annotated[
+    str,
+    Path(max_length=64, description="A `request_id`, from finalize, a declaration or a `DELETE`."),
+]
+Reference = Annotated[
+    str,
+    Path(
+        description="A file reference the content lists, such as a picture's `image`; it may"
+        " hold `/` as it is or as `%2F`."
+    ),
+]
+PageSize = Annotated[
+    int, Query(ge=0, description="Entries per page, at most 1000; 0 or a larger value gives 1000.")
+]
+PageToken = Annotated[
+    str | None,
+    Query(description="The `next_page_token` of the previous page; leave it out for the first."),
+]
 
 
 def trace_id() -> str:
@@ -656,7 +1005,7 @@ def app(
     projection fails the whole call with 400. Its team declares a Reset or a Redo and reads its
     summary there. While `restore`, KP_HANDOFF_DECLARATIONS's, is above the restore the database
     applied, every /handoff/v1/ call is 503."""
-    traced = {"headers": {"X-Trace-Id": {"description": "trace_id", "schema": {"type": "string"}}}}
+    traced = {"headers": {"X-Trace-Id": {"description": _TRACE, "schema": {"type": "string"}}}}
     error = traced | {"model": ErrorResponse}
     errors = error | {"description": "400 INVALID_ARGUMENT or 401 UNAUTHENTICATED"}
     unavailable = error | {"description": "UNAVAILABLE: no decision could be made"}
@@ -666,6 +1015,7 @@ def app(
     guarded = [*declared, Depends(_refuse_unstorable)]
     authz = APIRouter(
         prefix="/authz/v1",
+        tags=["Internal: authorization"],
         dependencies=guarded,
         responses={"200": traced, "4XX": errors, "503": unavailable},
     )
@@ -693,8 +1043,16 @@ def app(
         dependencies=guarded,
         responses={
             "200": traced,
-            "4XX": error | {"description": "400, 401, 403, 404, 409, 422 or 429"},
-            "503": error | {"description": "AUTHZ_UNAVAILABLE, ADMISSION_PAUSED or UNAVAILABLE"},
+            "4XX": error
+            | {
+                "description": "Decide on `details[0].reason`: Source API document §10.2 lists each"
+                " reason and what to do next."
+            },
+            "503": error
+            | {
+                "description": "Wait `Retry-After` seconds and repeat the call. See Source API"
+                " document §10.2."
+            },
         },
     )
     not_found = partial(  # a factory: a shared exception re-raised grows its traceback (#495)
@@ -707,6 +1065,8 @@ def app(
 
     @v1.put(
         "/resources/{key:path}",
+        tags=[RESOURCES],
+        summary="Register a Resource",
         response_model=Registered,
         response_model_exclude_none=True,
         responses={"201": traced | {"model": Registered, "description": "Registered now"}},
@@ -714,6 +1074,11 @@ def app(
     async def register_resource(
         key: Key, response: Response, body: Registration | None = None
     ) -> Registered:
+        """Registers your Resource key: `201` the first time, `200` after, so you may call it
+        before every submission. A document goes into a Resource you registered. Every document
+        in one Resource has the same readers, and a key is never reused for a different set of
+        readers. Needs `manage_relations`. See Source API document §5.1."""
+        # authorization design §6.1, ADR-0013
         source = _source("manage_relations")
         async with pool.connection() as conn:
             resource, change_id = await resources.register(
@@ -728,11 +1093,18 @@ def app(
             response.status_code = 201
         return Registered(**resource.model_dump(), change_id=change_id)
 
-    @v1.get("/resources", response_model=ResourceList, response_model_exclude_none=True)
+    @v1.get(
+        "/resources",
+        tags=[RESOURCES],
+        summary="List your Resources",
+        response_model=ResourceList,
+        response_model_exclude_none=True,
+    )
     async def list_resources_of_source(
-        page_size: Annotated[int, Query(ge=0)] = 0, page_token: str | None = None
+        page_size: PageSize = 0, page_token: PageToken = None
     ) -> ResourceList:
-        """AIP-158 paging: a page_size of 0 or above 1000 is 1000."""
+        """Lists your Resource keys, a page at a time. Needs `submit` or `manage_relations`. See
+        Source API document §5.1."""
         source = _source("submit", "manage_relations")
         size = min(page_size or PAGE_SIZE, PAGE_SIZE)
         async with pool.connection() as conn:
@@ -744,17 +1116,36 @@ def app(
             resources=page[:size], next_page_token=page[size - 1].key if more else ""
         )
 
-    @v1.get("/resources/{key:path}", response_model=Resource, response_model_exclude_none=True)
+    @v1.get(
+        "/resources/{key:path}",
+        tags=[RESOURCES],
+        summary="Read a Resource",
+        response_model=Resource,
+        response_model_exclude_none=True,
+    )
     async def get_resource(key: Key) -> Resource:
+        """Reads one of your Resource keys; one you did not register is `404 RESOURCE_NOT_FOUND`.
+        Needs `submit` or `manage_relations`. See Source API document §5.1."""
+        # authorization design §6.1
         source = _source("submit", "manage_relations")
         async with pool.connection() as conn:
             if found := await resources.get(conn, source_id=source.source_id, key=key):
                 return found
         raise not_found()
 
-    @v1.delete("/resources/{key:path}", status_code=204, response_class=Response)
+    @v1.delete(
+        "/resources/{key:path}",
+        tags=[RESOURCES],
+        summary="Delete a Resource",
+        status_code=204,
+        response_class=Response,
+    )
     async def delete_resource(key: Key) -> None:
-        """409 RESOURCE_NOT_EMPTY while a Document without Source Deletion applied is bound."""
+        """Deletes one of your Resource keys: `204`, or `409 RESOURCE_NOT_EMPTY` while a document
+        not yet deleted is in it. A repeated delete whose first `204` you missed is `404
+        RESOURCE_NOT_FOUND`: treat it as deleted. Needs `manage_relations`. See Source API
+        document §5.1."""
+        # 409 RESOURCE_NOT_EMPTY while a Document without Source Deletion applied is bound
         source = _source("manage_relations")
         async with pool.connection() as conn:  # a key it did not register is 404, not a deny
             if not await resources.get(conn, source_id=source.source_id, key=key):
@@ -788,15 +1179,29 @@ def app(
 
     @v1.post(
         "/batches",
+        tags=[SUBMITTING],
+        summary="Declare a batch",
         status_code=201,
         responses={"201": traced | {"model": Declared, "description": "Declared"}},
     )
     async def declare(
         body: Declaration,
         request: Request,
-        idempotency_key: Annotated[str | None, Header(max_length=255)] = None,
+        idempotency_key: Annotated[
+            str | None,
+            Header(
+                max_length=255,
+                description="Optional, up to 255 characters, such as a UUID. Repeat the same key"
+                " and body when a declaration times out: within 24 hours you get the first answer"
+                " back. See Source API document §5.2.",
+            ),
+        ] = None,
     ) -> JSONResponse:
-        """Declares a batch (admission spec §5.1, §6.1)."""
+        """Declares versions, one item each (the body's `items` says how many), with each file's
+        SHA-256 and size but not its bytes; the answer says, per item, which files to upload.
+        Then upload them and finalize. Send an `Idempotency-Key`, and repeat the same key and body
+        when a declaration times out. Needs `submit`. See Source API document §5.2."""
+        # admission spec §5.1, §6.1
         status, answer = await batches.declare(
             pool,
             authorizer,
@@ -810,18 +1215,26 @@ def app(
 
     @v1.post(
         "/batches/{batch_id}/finalize",
+        tags=[SUBMITTING],
+        summary="Finalize a batch",
         status_code=202,
         responses={"202": traced | {"model": BatchView, "description": "Finalized"}},
     )
-    async def finalize(batch_id: Annotated[str, Path(max_length=64)]) -> JSONResponse:
-        """Finalizes a batch (admission spec §5.3, §6.2); repeating it returns the batch."""
+    async def finalize(batch_id: BatchId) -> JSONResponse:
+        """Call it once every upload has answered `204`. It accepts the whole batch at once and
+        answers the batch: an item whose `status` is neither `unchanged` nor `rejected` is
+        accepted, with a `request_id` to follow. A repeat answers the batch as it is now, so
+        repeat it when a `202` was lost. Needs `submit`. See Source API document §5.4."""
+        # admission spec §5.3, §6.2; repeating it returns the batch
         return _answer(*await batches.finalize(pool, authorizer, intake, _caller(), batch_id))
 
     @v1.put(
         "/batches/{batch_id}/items/{index}/files/{path:path}",
+        tags=[SUBMITTING],
+        summary="Upload a file",
         status_code=204,
         response_class=Response,
-        responses={"204": traced | {"description": "Staged"}},
+        responses={"204": traced | {"description": "Stored"}},
         # Described only: a declared Header() would answer before receive's 411 does.
         openapi_extra={
             "requestBody": {
@@ -843,12 +1256,22 @@ def app(
         },
     )
     async def upload_file(
-        batch_id: Annotated[str, Path(max_length=64)],
-        index: int,
-        path: Annotated[str, Path(description="The declared file path")],
+        batch_id: BatchId,
+        index: Annotated[int, Path(description="The item's `index` in the declaration.")],
+        path: Annotated[
+            str,
+            Path(
+                description="The file's declared `path`, URL-encoded: send to the upload `url`"
+                " exactly as the declaration gave it."
+            ),
+        ],
         request: Request,
     ) -> Response:
-        """Stages one declared file; the body is its bytes (admission spec §5.2)."""
+        """Sends one file of an item's `uploads` to its `url`, exactly as the declaration gave
+        it: the file's raw bytes, the whole file in one request, with a `Content-Length` equal to
+        the declared `size`. `204` means the file is stored; a repeat of the same file is `204`
+        again. Needs `submit`. See Source API document §5.3."""
+        # admission spec §5.2: stages one declared file
         try:
             await uploads.receive(
                 pool,
@@ -865,15 +1288,27 @@ def app(
             return Response(status_code=499)  # never sent; counted as the interrupted upload
         return Response(status_code=204)
 
-    @v1.get("/batches/{batch_id}", response_model=BatchView)
-    async def get_batch(batch_id: Annotated[str, Path(max_length=64)]) -> JSONResponse:
-        """The batch and each item's outcome (admission spec §5.4)."""
+    @v1.get(
+        "/batches/{batch_id}", tags=[SUBMITTING], summary="Read a batch", response_model=BatchView
+    )
+    async def get_batch(batch_id: BatchId) -> JSONResponse:
+        """The batch and each item's outcome: `declared` before finalize, then the outcome, an
+        accepted item showing its request's state. Not needed for one document. Needs `submit`.
+        See Source API document §5.4."""
+        # admission spec §5.4
         return JSONResponse(await batches.view(pool, _caller(), batch_id))
 
-    @v1.get("/requests/{request_id}", response_model=RequestView)
-    async def get_request(request_id: Annotated[str, Path(max_length=64)]) -> JSONResponse:
-        """The request (admission spec §5.5); 404 for another Source's, or 30 days after it is
-        shown final."""
+    @v1.get(
+        "/requests/{request_id}",
+        tags=[REQUESTS],
+        summary="Read a request",
+        response_model=RequestView,
+    )
+    async def get_request(request_id: RequestId) -> JSONResponse:
+        """The platform's work on one accepted version or one deletion: poll it until `state` is
+        `succeeded`, `failed` or `cancelled`. Another Source's request is `404`, and so is a
+        request 30 days after it became final. Needs `submit`. See Source API document §6."""
+        # admission spec §5.5; 404 for another Source's, or 30 days after it is shown final
         # Not validated: a workflow's error block may carry fields RequestView does not name.
         source = _source("submit")
         async with pool.connection() as conn:
@@ -913,20 +1348,35 @@ def app(
             raise _no_such_document()
         return found
 
-    @v1.get("/documents/{document_id}", response_model=DocumentRecord)
-    async def get_document(document_id: Annotated[str, Path(max_length=256)]) -> dict[str, Any]:
-        """The Document as the Source submitted it, with its readiness: its current generation,
-        else the one deleted last (admission spec §5.6); 404 for another Source's."""
+    @v1.get(
+        "/documents/{document_id}",
+        tags=[DOCUMENTS],
+        summary="Read a document's record",
+        response_model=DocumentRecord,
+    )
+    async def get_document(document_id: DocumentId) -> dict[str, Any]:
+        """What you submitted, as it is now, and one word for its readiness. The `document_id`
+        names the current document, else the one deleted last while it is visible; one your
+        Source never used is `404`. Needs `submit` or `read`. See Source API document §7."""
+        # admission spec §5.6: its current generation, else the one deleted last
         source, allowed = await document_caller(document_id)
         async with pool.connection() as conn:
             found = await status.record(conn, source.tenant_id, source.source_id, document_id)
         return shown(found, allowed)
 
-    @v1.get("/documents/{document_id}/status", response_model=DocumentStatus)
+    @v1.get(
+        "/documents/{document_id}/status",
+        tags=[DOCUMENTS],
+        summary="Read a document's status",
+        response_model=DocumentStatus,
+    )
     async def get_document_status(
-        document_id: Annotated[str, Path(max_length=256)],
+        document_id: DocumentId,
     ) -> JSONResponse:
-        """The status of the generation get_document answers for (admission spec §5.6)."""
+        """What can be used now (`canonical`, `serving`), how far the latest submission got
+        (`latest`), and the deletion (`deletion`), of the document the record answers for. Needs
+        `submit` or `read`. See Source API document §7."""
+        # admission spec §5.6: the generation get_document answers for
         # Not validated: `latest.error` is a workflow's error block, which may carry more fields.
         source, allowed = await document_caller(document_id)
         async with pool.connection() as conn:
@@ -935,11 +1385,20 @@ def app(
             )
         return JSONResponse(shown(found, allowed))
 
-    @v1.delete("/documents/{document_id}", status_code=202, response_model=DeleteAccepted)
-    async def delete_document(document_id: Annotated[str, Path(max_length=256)]) -> JSONResponse:
-        """Source Deletion (admission spec §5.8, §8), recorded when it returns: the Document is
-        `deleting`. A repeated call returns the same request, in its state then, while no later
-        generation exists and the deleted one is visible."""
+    @v1.delete(
+        "/documents/{document_id}",
+        tags=[DOCUMENTS],
+        summary="Delete a document",
+        status_code=202,
+        response_model=DeleteAccepted,
+    )
+    async def delete_document(document_id: DocumentId) -> JSONResponse:
+        """Records the deletion, which cannot be undone, and answers its request: the document is
+        then `deleting`, its `title`, `source_url` and `metadata` are cleared, its Canonical
+        content can no longer be read, and its requests not yet final show `cancelled`. A
+        repeated call answers the same request in its state then. Needs `submit`. See Source API
+        document §8."""
+        # admission spec §5.8, §8: the same request while no later generation exists
         source = _source("submit")
         async with pool.connection() as conn:
             found = await deletion.delete(
@@ -953,20 +1412,31 @@ def app(
             raise _no_such_document()
         return JSONResponse(found, status_code=202)
 
-    @v1.get("/documents", response_model=DocumentList)
+    @v1.get(
+        "/documents", tags=[DOCUMENTS], summary="List your documents", response_model=DocumentList
+    )
     async def list_documents_of_source(
-        resource_id: str | None = None,
+        resource_id: Annotated[
+            str | None, Query(description="Only the documents in the Resource with this key.")
+        ] = None,
         readiness: Annotated[str | None, Query(description=READINESS)] = None,
-        projection: str | None = None,
-        needs_source_action: bool | None = None,
-        page_size: Annotated[int, Query(ge=0)] = 0,
-        page_token: str | None = None,
+        projection: Annotated[
+            str | None, Query(description="Only the documents this projection serves.")
+        ] = None,
+        needs_source_action: Annotated[
+            bool | None,
+            Query(
+                description="`true`: only the documents that need you; `false`: only the others."
+            ),
+        ] = None,
+        page_size: PageSize = 0,
+        page_token: PageToken = None,
     ) -> JSONResponse:
-        """The Source's Documents, deleted ones within retention included (admission spec §5.7),
-        in AIP-158 pages: a page_size of 0 or above 1000 is 1000. The filters apply after paging,
-        so a page may hold fewer entries, none even, with more to follow: read until
-        next_page_token is empty. `readiness` takes one value or several separated by commas;
-        `projection` keeps the Documents whose serving lists it."""
+        """Your documents, ordered by `document_id`, deleted ones within 30 days included. The
+        filters apply after a page is read, so a page may hold fewer entries than `page_size`,
+        even none, with more to follow: read until `next_page_token` is empty. Needs `submit`.
+        See Source API document §7."""
+        # admission spec §5.7, AIP-158 pages; `projection` keeps those whose serving lists it
         wanted = None if readiness is None else readiness.split(",")
         if wanted is not None and not set(wanted) <= set(get_args(status.Readiness)):
             raise _invalid(f"readiness: one or more of {', '.join(get_args(status.Readiness))}")
@@ -1012,13 +1482,19 @@ def app(
         artifact = await content.read_artifact(pool, intake.store, uid, crv, reference)
         return _stream(artifact, headers)
 
-    current_headers = {"X-Canonical-Revision-Id": "the current Canonical Revision, the one read"}
-    by_id_headers = current_headers | {"X-Document-Uid": "the Document the document_id names now"}
-    nosniff_header = {"X-Content-Type-Options": "nosniff"}
-    gone = error | {"description": "DOCUMENT_DELETED, or CONTENT_NOT_RETAINED once purged"}
+    current_headers = {
+        "X-Canonical-Revision-Id": "The id of the content read: keep it, the only way to name"
+        " that content once a later version replaces it."
+    }
+    by_id_headers = current_headers | {
+        "X-Document-Uid": "The `document_uid` of the document this `document_id` names now."
+    }
+    nosniff_header = {"X-Content-Type-Options": "`nosniff`: keep it when you pass the file on."}
+    gone = error | {"description": "DOCUMENT_DELETED, or CONTENT_NOT_RETAINED once erased"}
     unavailable_read = error | {
-        "description": "AUTHZ_UNAVAILABLE, STORAGE_UNAVAILABLE or UNAVAILABLE: retry;"
-        " CONTENT_MISSING: storage lost the object, no retry repairs it"
+        "description": "AUTHZ_UNAVAILABLE, STORAGE_UNAVAILABLE or UNAVAILABLE: wait `Retry-After`"
+        " seconds and repeat the call. CONTENT_MISSING: storage lost this content version or a"
+        " file of it; a retry does not help: delete the document and send it again."
     }
 
     def read_route(
@@ -1034,72 +1510,103 @@ def app(
             },
         }
 
-    as_accepted = "The content object, as accepted"
+    as_stored = "The Canonical content, as stored."
+    a_file = "The file, with the `media_type` the content lists."
     no_current = "or CANONICAL_NOT_READY"
     no_artifact = "CANONICAL_NOT_READY or ARTIFACT_NOT_FOUND"
 
     @v1.get(
         "/documents/{document_id}/canonical",
-        **read_route("application/json", as_accepted, by_id_headers, no_current),
+        tags=[CONTENT],
+        summary="Read a document's content",
+        **read_route("application/json", as_stored, by_id_headers, no_current),
     )
     async def get_document_canonical(document_id: DocumentId) -> StreamingResponse:
-        """The current content of the Source's Document with this document_id (§5.9)."""
+        """The current Canonical content, as JSON, of the document this `document_id` names. Read
+        it once the status's `canonical.state` is `ready` or `stale`; before, it is `404
+        CANONICAL_NOT_READY`. Keep the answer's `X-Canonical-Revision-Id`. Needs `read`. See
+        Source API document §9."""
+        # admission spec §5.9
         return await canonical(document_id=document_id)
 
     @v1.get(
         "/documents/{document_id}/canonical/artifacts/{reference:path}",
+        tags=[CONTENT],
+        summary="Read a file of a document's content",
         **read_route(
-            "application/octet-stream", "The artifact", by_id_headers | nosniff_header, no_artifact
+            "application/octet-stream", a_file, by_id_headers | nosniff_header, no_artifact
         ),
     )
-    async def get_document_artifact(document_id: DocumentId, reference: str) -> StreamingResponse:
-        """One artifact the current revision's manifest lists (§5.9)."""
+    async def get_document_artifact(
+        document_id: DocumentId, reference: Reference
+    ) -> StreamingResponse:
+        """A file the current content lists, such as a page image, by the reference the content
+        gives. Needs `read`. See Source API document §9."""
+        # admission spec §5.9: an artifact the current revision's manifest lists
         return await canonical(reference=reference, document_id=document_id)
 
     @v1.get(
         "/canonical/{document_uid}",
-        **read_route("application/json", as_accepted, current_headers, no_current),
+        tags=[CONTENT],
+        summary="Read content by document_uid",
+        **read_route("application/json", as_stored, current_headers, no_current),
     )
-    async def get_canonical(document_uid: Uid) -> StreamingResponse:
-        """The current content of the Source's Document (§5.9)."""
+    async def get_canonical(document_uid: DocumentUid) -> StreamingResponse:
+        """The current Canonical content of the document with this `document_uid`, such as one a
+        projection's results name. Needs `read`. See Source API document §9."""
+        # admission spec §5.9
         return await canonical(document_uid=document_uid)
 
     @v1.get(
         "/canonical/{document_uid}/artifacts/{reference:path}",
+        tags=[CONTENT],
+        summary="Read a file by document_uid",
         **read_route(
             "application/octet-stream",
-            "The artifact",
+            a_file,
             current_headers | nosniff_header,
             no_artifact,
         ),
     )
-    async def get_canonical_artifact(document_uid: Uid, reference: str) -> StreamingResponse:
-        """One artifact the current revision's manifest lists (§5.9)."""
+    async def get_canonical_artifact(
+        document_uid: DocumentUid, reference: Reference
+    ) -> StreamingResponse:
+        """A file the current content of this document lists. Needs `read`. See Source API
+        document §9."""
+        # admission spec §5.9: an artifact the current revision's manifest lists
         return await canonical(reference=reference, document_uid=document_uid)
 
     @v1.get(
         "/canonical/{document_uid}/revisions/{canonical_revision_id}",
-        **read_route("application/json", as_accepted, {}, "or REVISION_NOT_FOUND"),
+        tags=[CONTENT],
+        summary="Read one exact content",
+        **read_route("application/json", as_stored, {}, "or REVISION_NOT_FOUND"),
     )
     async def get_canonical_revision(
-        document_uid: Uid, canonical_revision_id: Uid
+        document_uid: DocumentUid, canonical_revision_id: RevisionId
     ) -> StreamingResponse:
-        """The content of one Canonical Revision of the Source's Document, current or not (§5.9)."""
+        """That exact Canonical content, current or not. To read a content and its files
+        consistently while a new version may arrive, read the current content once, then its
+        files by this exact content's id. Needs `read`. See Source API document §9."""
+        # admission spec §5.9: one Canonical Revision, current or not
         return await canonical(canonical_revision_id, document_uid=document_uid)
 
     @v1.get(
         "/canonical/{document_uid}/revisions/{canonical_revision_id}/artifacts/{reference:path}",
-        **read_route("application/octet-stream", "The artifact", nosniff_header,
+        tags=[CONTENT], summary="Read a file of one exact content",
+        **read_route("application/octet-stream", a_file, nosniff_header,
                 "REVISION_NOT_FOUND or ARTIFACT_NOT_FOUND"),
     )  # fmt: skip
     async def get_canonical_revision_artifact(
-        document_uid: Uid, canonical_revision_id: Uid, reference: str
+        document_uid: DocumentUid, canonical_revision_id: RevisionId, reference: Reference
     ) -> StreamingResponse:
-        """One artifact the revision's manifest lists (§5.9)."""
+        """A file that exact content lists. Needs `read`. See Source API document §9."""
+        # admission spec §5.9: an artifact the revision's manifest lists
         return await canonical(canonical_revision_id, reference, document_uid=document_uid)
 
     report = APIRouter(
         prefix="/report/v1",
+        tags=["Internal: status reports"],
         dependencies=guarded,
         responses={
             "200": traced | {"description": "A repeat of the last report: nothing changed"},
@@ -1162,6 +1669,7 @@ def app(
 
     handing_off = APIRouter(
         prefix="/handoff/v1",
+        tags=["Internal: projection handoff"],
         # After the U+0000 check (§4): the caller before its body, so canonical processing gets 403.
         dependencies=[*guarded, Depends(calling_pipeline), Depends(restored)],
         responses={
@@ -1242,6 +1750,7 @@ def app(
 
     read = APIRouter(
         prefix="/read/v1",
+        tags=["Internal: projection reads"],
         dependencies=declared,
         responses={
             "200": traced,
@@ -1301,7 +1810,7 @@ def app(
         return await content.read_document(pool, document_uid)
 
     # /docs (Swagger UI) and /redoc load their scripts from FastAPI's default CDN (2026-12-09).
-    api = FastAPI(title="Knowledge Platform API", version="1")
+    api = FastAPI(title="Knowledge Platform API", version="1", openapi_tags=TAGS)
     for route in v1.routes:  # the router's traced 200 is only the 200 routes' answer
         if isinstance(route, APIRoute) and route.status_code not in (None, 200):
             route.responses.pop("200", None)
@@ -1319,7 +1828,7 @@ def app(
     )
     api.add_middleware(Traced)  # added last, so it runs first: a 401 carries the trace id too
 
-    @api.get("/healthz", dependencies=[Depends(_refuse_unstorable)])
+    @api.get("/healthz", tags=["Internal: health"], dependencies=[Depends(_refuse_unstorable)])
     async def healthz() -> Response:
         return Response()
 
@@ -1360,7 +1869,16 @@ def app(
     return api
 
 
-async def _traceparent(traceparent: Annotated[str | None, Header()] = None) -> None:
+async def _traceparent(
+    traceparent: Annotated[
+        str | None,
+        Header(
+            description="Optional W3C Trace Context. The platform then uses its trace id and"
+            " answers it in `X-Trace-Id`; one that is not valid is ignored. See Source API"
+            " document §6.5."
+        ),
+    ] = None,
+) -> None:
     pass
 
 
@@ -1398,6 +1916,8 @@ def source_openapi() -> dict[str, Any]:
     document = app(AllowAll(unopened), {}, {}, unopened, intake).openapi()
     document["info"]["title"] = "Knowledge Platform Source API"
     document["paths"] = {p: item for p, item in document["paths"].items() if p.startswith(V1)}
+    used = {t for item in document["paths"].values() for op in item.values() for t in op["tags"]}
+    document["tags"] = [tag for tag in document["tags"] if tag["name"] in used]
     schemas, reached, pending = document["components"]["schemas"], {}, [document["paths"]]
     while pending:
         text = json.dumps(pending.pop())
@@ -1489,6 +2009,9 @@ def _stream(
     return StreamingResponse(served.body, media_type=served.media_type, headers=headers)
 
 
+_TRACE = "The call's trace id, also an error body's `trace_id`: log it."
+
+
 def _served(
     media_type: str, description: str, extra: Mapping[str, str] = MappingProxyType({})
 ) -> dict[str, Any]:
@@ -1499,10 +2022,14 @@ def _served(
         "description": description,
         "content": {media_type: {"schema": {"type": "string", "format": "binary"}}},
         "headers": {
-            "X-Trace-Id": text | {"description": "trace_id"},
-            "X-Content-SHA256": text | {"description": "the recorded SHA-256, lowercase hex"},
+            "X-Trace-Id": text | {"description": _TRACE},
+            "X-Content-SHA256": text
+            | {"description": "The recorded SHA-256 of the body, in lowercase hex: check it."},
             "X-Source-Revision-Created-At": text
-            | {"description": "when finalization created the Source Revision (RFC 3339)"},
+            | {
+                "description": "When finalize first accepted the files this content was made of"
+                " (RFC 3339)."
+            },
         }
         | {name: text | {"description": held} for name, held in extra.items()},
     }
