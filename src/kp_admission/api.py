@@ -107,6 +107,49 @@ REPORT = "/report/"  # status reports, for the registered pipelines
 HANDOFF = "/handoff/"  # the handoff calls, for the registered projections
 RETRY_AFTER_S = 1
 
+# The groups /docs shows (#597): the Source's, one per section of docs/api/source-api.md, then
+# the platform's own, each marked Internal.
+RESOURCES, SUBMITTING, REQUESTS = "Resources", "Submitting", "Requests"
+DOCUMENTS, CONTENT = "Documents", "Canonical content"
+_INTERNAL = "For the platform's own services, not for a Source."
+TAGS = [
+    {
+        "name": RESOURCES,
+        "description": "Register, read, list and delete your Resource keys. A document goes into"
+        " a Resource you registered. See Source API document §5.1.",
+    },
+    {
+        "name": SUBMITTING,
+        "description": "Send versions of your documents: declare a batch, upload each file it"
+        " asks for, then finalize it; read a batch's outcome. See Source API document §5.",
+    },
+    {
+        "name": REQUESTS,
+        "description": "Follow the platform's work on one accepted version or one deletion until"
+        " it is final. See Source API document §6.",
+    },
+    {
+        "name": DOCUMENTS,
+        "description": "Read a document's record and status, list your documents, and delete a"
+        " document. See Source API document §7 and §8.",
+    },
+    {
+        "name": CONTENT,
+        "description": "Read the Canonical content of your own documents, and the files it lists."
+        " See Source API document §9.",
+    },
+    *(
+        {"name": f"Internal: {name}", "description": _INTERNAL}
+        for name in (
+            "authorization",
+            "projection reads",
+            "status reports",
+            "projection handoff",
+            "health",
+        )
+    ),
+]
+
 # Keyed by log field (trace_id, x_request_id, pep, source_id or client_id, credential_id):
 # RequestLog writes it onto each line as it is.
 _request: ContextVar[dict[str, str]] = ContextVar("request")
@@ -666,6 +709,7 @@ def app(
     guarded = [*declared, Depends(_refuse_unstorable)]
     authz = APIRouter(
         prefix="/authz/v1",
+        tags=["Internal: authorization"],
         dependencies=guarded,
         responses={"200": traced, "4XX": errors, "503": unavailable},
     )
@@ -707,6 +751,7 @@ def app(
 
     @v1.put(
         "/resources/{key:path}",
+        tags=[RESOURCES],
         response_model=Registered,
         response_model_exclude_none=True,
         responses={"201": traced | {"model": Registered, "description": "Registered now"}},
@@ -728,7 +773,12 @@ def app(
             response.status_code = 201
         return Registered(**resource.model_dump(), change_id=change_id)
 
-    @v1.get("/resources", response_model=ResourceList, response_model_exclude_none=True)
+    @v1.get(
+        "/resources",
+        tags=[RESOURCES],
+        response_model=ResourceList,
+        response_model_exclude_none=True,
+    )
     async def list_resources_of_source(
         page_size: Annotated[int, Query(ge=0)] = 0, page_token: str | None = None
     ) -> ResourceList:
@@ -744,7 +794,12 @@ def app(
             resources=page[:size], next_page_token=page[size - 1].key if more else ""
         )
 
-    @v1.get("/resources/{key:path}", response_model=Resource, response_model_exclude_none=True)
+    @v1.get(
+        "/resources/{key:path}",
+        tags=[RESOURCES],
+        response_model=Resource,
+        response_model_exclude_none=True,
+    )
     async def get_resource(key: Key) -> Resource:
         source = _source("submit", "manage_relations")
         async with pool.connection() as conn:
@@ -752,7 +807,7 @@ def app(
                 return found
         raise not_found()
 
-    @v1.delete("/resources/{key:path}", status_code=204, response_class=Response)
+    @v1.delete("/resources/{key:path}", tags=[RESOURCES], status_code=204, response_class=Response)
     async def delete_resource(key: Key) -> None:
         """409 RESOURCE_NOT_EMPTY while a Document without Source Deletion applied is bound."""
         source = _source("manage_relations")
@@ -788,6 +843,7 @@ def app(
 
     @v1.post(
         "/batches",
+        tags=[SUBMITTING],
         status_code=201,
         responses={"201": traced | {"model": Declared, "description": "Declared"}},
     )
@@ -810,6 +866,7 @@ def app(
 
     @v1.post(
         "/batches/{batch_id}/finalize",
+        tags=[SUBMITTING],
         status_code=202,
         responses={"202": traced | {"model": BatchView, "description": "Finalized"}},
     )
@@ -819,6 +876,7 @@ def app(
 
     @v1.put(
         "/batches/{batch_id}/items/{index}/files/{path:path}",
+        tags=[SUBMITTING],
         status_code=204,
         response_class=Response,
         responses={"204": traced | {"description": "Staged"}},
@@ -865,12 +923,12 @@ def app(
             return Response(status_code=499)  # never sent; counted as the interrupted upload
         return Response(status_code=204)
 
-    @v1.get("/batches/{batch_id}", response_model=BatchView)
+    @v1.get("/batches/{batch_id}", tags=[SUBMITTING], response_model=BatchView)
     async def get_batch(batch_id: Annotated[str, Path(max_length=64)]) -> JSONResponse:
         """The batch and each item's outcome (admission spec §5.4)."""
         return JSONResponse(await batches.view(pool, _caller(), batch_id))
 
-    @v1.get("/requests/{request_id}", response_model=RequestView)
+    @v1.get("/requests/{request_id}", tags=[REQUESTS], response_model=RequestView)
     async def get_request(request_id: Annotated[str, Path(max_length=64)]) -> JSONResponse:
         """The request (admission spec §5.5); 404 for another Source's, or 30 days after it is
         shown final."""
@@ -913,7 +971,7 @@ def app(
             raise _no_such_document()
         return found
 
-    @v1.get("/documents/{document_id}", response_model=DocumentRecord)
+    @v1.get("/documents/{document_id}", tags=[DOCUMENTS], response_model=DocumentRecord)
     async def get_document(document_id: Annotated[str, Path(max_length=256)]) -> dict[str, Any]:
         """The Document as the Source submitted it, with its readiness: its current generation,
         else the one deleted last (admission spec §5.6); 404 for another Source's."""
@@ -922,7 +980,7 @@ def app(
             found = await status.record(conn, source.tenant_id, source.source_id, document_id)
         return shown(found, allowed)
 
-    @v1.get("/documents/{document_id}/status", response_model=DocumentStatus)
+    @v1.get("/documents/{document_id}/status", tags=[DOCUMENTS], response_model=DocumentStatus)
     async def get_document_status(
         document_id: Annotated[str, Path(max_length=256)],
     ) -> JSONResponse:
@@ -935,7 +993,9 @@ def app(
             )
         return JSONResponse(shown(found, allowed))
 
-    @v1.delete("/documents/{document_id}", status_code=202, response_model=DeleteAccepted)
+    @v1.delete(
+        "/documents/{document_id}", tags=[DOCUMENTS], status_code=202, response_model=DeleteAccepted
+    )
     async def delete_document(document_id: Annotated[str, Path(max_length=256)]) -> JSONResponse:
         """Source Deletion (admission spec §5.8, §8), recorded when it returns: the Document is
         `deleting`. A repeated call returns the same request, in its state then, while no later
@@ -953,7 +1013,7 @@ def app(
             raise _no_such_document()
         return JSONResponse(found, status_code=202)
 
-    @v1.get("/documents", response_model=DocumentList)
+    @v1.get("/documents", tags=[DOCUMENTS], response_model=DocumentList)
     async def list_documents_of_source(
         resource_id: str | None = None,
         readiness: Annotated[str | None, Query(description=READINESS)] = None,
@@ -1040,6 +1100,7 @@ def app(
 
     @v1.get(
         "/documents/{document_id}/canonical",
+        tags=[CONTENT],
         **read_route("application/json", as_accepted, by_id_headers, no_current),
     )
     async def get_document_canonical(document_id: DocumentId) -> StreamingResponse:
@@ -1048,6 +1109,7 @@ def app(
 
     @v1.get(
         "/documents/{document_id}/canonical/artifacts/{reference:path}",
+        tags=[CONTENT],
         **read_route(
             "application/octet-stream", "The artifact", by_id_headers | nosniff_header, no_artifact
         ),
@@ -1058,6 +1120,7 @@ def app(
 
     @v1.get(
         "/canonical/{document_uid}",
+        tags=[CONTENT],
         **read_route("application/json", as_accepted, current_headers, no_current),
     )
     async def get_canonical(document_uid: Uid) -> StreamingResponse:
@@ -1066,6 +1129,7 @@ def app(
 
     @v1.get(
         "/canonical/{document_uid}/artifacts/{reference:path}",
+        tags=[CONTENT],
         **read_route(
             "application/octet-stream",
             "The artifact",
@@ -1079,6 +1143,7 @@ def app(
 
     @v1.get(
         "/canonical/{document_uid}/revisions/{canonical_revision_id}",
+        tags=[CONTENT],
         **read_route("application/json", as_accepted, {}, "or REVISION_NOT_FOUND"),
     )
     async def get_canonical_revision(
@@ -1089,6 +1154,7 @@ def app(
 
     @v1.get(
         "/canonical/{document_uid}/revisions/{canonical_revision_id}/artifacts/{reference:path}",
+        tags=[CONTENT],
         **read_route("application/octet-stream", "The artifact", nosniff_header,
                 "REVISION_NOT_FOUND or ARTIFACT_NOT_FOUND"),
     )  # fmt: skip
@@ -1100,6 +1166,7 @@ def app(
 
     report = APIRouter(
         prefix="/report/v1",
+        tags=["Internal: status reports"],
         dependencies=guarded,
         responses={
             "200": traced | {"description": "A repeat of the last report: nothing changed"},
@@ -1162,6 +1229,7 @@ def app(
 
     handing_off = APIRouter(
         prefix="/handoff/v1",
+        tags=["Internal: projection handoff"],
         # After the U+0000 check (§4): the caller before its body, so canonical processing gets 403.
         dependencies=[*guarded, Depends(calling_pipeline), Depends(restored)],
         responses={
@@ -1242,6 +1310,7 @@ def app(
 
     read = APIRouter(
         prefix="/read/v1",
+        tags=["Internal: projection reads"],
         dependencies=declared,
         responses={
             "200": traced,
@@ -1301,7 +1370,7 @@ def app(
         return await content.read_document(pool, document_uid)
 
     # /docs (Swagger UI) and /redoc load their scripts from FastAPI's default CDN (2026-12-09).
-    api = FastAPI(title="Knowledge Platform API", version="1")
+    api = FastAPI(title="Knowledge Platform API", version="1", openapi_tags=TAGS)
     for route in v1.routes:  # the router's traced 200 is only the 200 routes' answer
         if isinstance(route, APIRoute) and route.status_code not in (None, 200):
             route.responses.pop("200", None)
@@ -1319,7 +1388,7 @@ def app(
     )
     api.add_middleware(Traced)  # added last, so it runs first: a 401 carries the trace id too
 
-    @api.get("/healthz", dependencies=[Depends(_refuse_unstorable)])
+    @api.get("/healthz", tags=["Internal: health"], dependencies=[Depends(_refuse_unstorable)])
     async def healthz() -> Response:
         return Response()
 
@@ -1398,6 +1467,8 @@ def source_openapi() -> dict[str, Any]:
     document = app(AllowAll(unopened), {}, {}, unopened, intake).openapi()
     document["info"]["title"] = "Knowledge Platform Source API"
     document["paths"] = {p: item for p, item in document["paths"].items() if p.startswith(V1)}
+    used = {t for item in document["paths"].values() for op in item.values() for t in op["tags"]}
+    document["tags"] = [tag for tag in document["tags"] if tag["name"] in used]
     schemas, reached, pending = document["components"]["schemas"], {}, [document["paths"]]
     while pending:
         text = json.dumps(pending.pop())

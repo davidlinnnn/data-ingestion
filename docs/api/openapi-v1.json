@@ -7,6 +7,9 @@
   "paths": {
     "/v1/resources/{key}": {
       "put": {
+        "tags": [
+          "Resources"
+        ],
         "summary": "Register Resource",
         "operationId": "register_resource_v1_resources__key__put",
         "security": [
@@ -138,6 +141,9 @@
         }
       },
       "get": {
+        "tags": [
+          "Resources"
+        ],
         "summary": "Get Resource",
         "operationId": "get_resource_v1_resources__key__get",
         "security": [
@@ -234,6 +240,9 @@
         }
       },
       "delete": {
+        "tags": [
+          "Resources"
+        ],
         "summary": "Delete Resource",
         "description": "409 RESOURCE_NOT_EMPTY while a Document without Source Deletion applied is bound.",
         "operationId": "delete_resource_v1_resources__key__delete",
@@ -318,6 +327,9 @@
     },
     "/v1/resources": {
       "get": {
+        "tags": [
+          "Resources"
+        ],
         "summary": "List Resources Of Source",
         "description": "AIP-158 paging: a page_size of 0 or above 1000 is 1000.",
         "operationId": "list_resources_of_source_v1_resources_get",
@@ -431,6 +443,9 @@
     },
     "/v1/batches": {
       "post": {
+        "tags": [
+          "Submitting"
+        ],
         "summary": "Declare",
         "description": "Declares a batch (admission spec §5.1, §6.1).",
         "operationId": "declare_v1_batches_post",
@@ -544,6 +559,9 @@
     },
     "/v1/batches/{batch_id}/finalize": {
       "post": {
+        "tags": [
+          "Submitting"
+        ],
         "summary": "Finalize",
         "description": "Finalizes a batch (admission spec §5.3, §6.2); repeating it returns the batch.",
         "operationId": "finalize_v1_batches__batch_id__finalize_post",
@@ -640,6 +658,9 @@
     },
     "/v1/batches/{batch_id}/items/{index}/files/{path}": {
       "put": {
+        "tags": [
+          "Submitting"
+        ],
         "summary": "Upload File",
         "description": "Stages one declared file; the body is its bytes (admission spec §5.2).",
         "operationId": "upload_file_v1_batches__batch_id__items__index__files__path__put",
@@ -771,6 +792,9 @@
     },
     "/v1/batches/{batch_id}": {
       "get": {
+        "tags": [
+          "Submitting"
+        ],
         "summary": "Get Batch",
         "description": "The batch and each item's outcome (admission spec §5.4).",
         "operationId": "get_batch_v1_batches__batch_id__get",
@@ -867,6 +891,9 @@
     },
     "/v1/requests/{request_id}": {
       "get": {
+        "tags": [
+          "Requests"
+        ],
         "summary": "Get Request",
         "description": "The request (admission spec §5.5); 404 for another Source's, or 30 days after it is\nshown final.",
         "operationId": "get_request_v1_requests__request_id__get",
@@ -963,6 +990,9 @@
     },
     "/v1/documents/{document_id}": {
       "get": {
+        "tags": [
+          "Documents"
+        ],
         "summary": "Get Document",
         "description": "The Document as the Source submitted it, with its readiness: its current generation,\nelse the one deleted last (admission spec §5.6); 404 for another Source's.",
         "operationId": "get_document_v1_documents__document_id__get",
@@ -1057,6 +1087,9 @@
         }
       },
       "delete": {
+        "tags": [
+          "Documents"
+        ],
         "summary": "Delete Document",
         "description": "Source Deletion (admission spec §5.8, §8), recorded when it returns: the Document is\n`deleting`. A repeated call returns the same request, in its state then, while no later\ngeneration exists and the deleted one is visible.",
         "operationId": "delete_document_v1_documents__document_id__delete",
@@ -1145,6 +1178,9 @@
     },
     "/v1/documents/{document_id}/status": {
       "get": {
+        "tags": [
+          "Documents"
+        ],
         "summary": "Get Document Status",
         "description": "The status of the generation get_document answers for (admission spec §5.6).",
         "operationId": "get_document_status_v1_documents__document_id__status_get",
@@ -1241,6 +1277,9 @@
     },
     "/v1/documents": {
       "get": {
+        "tags": [
+          "Documents"
+        ],
         "summary": "List Documents Of Source",
         "description": "The Source's Documents, deleted ones within retention included (admission spec §5.7),\nin AIP-158 pages: a page_size of 0 or above 1000 is 1000. The filters apply after paging,\nso a page may hold fewer entries, none even, with more to follow: read until\nnext_page_token is empty. `readiness` takes one value or several separated by commas;\n`projection` keeps the Documents whose serving lists it.",
         "operationId": "list_documents_of_source_v1_documents_get",
@@ -1420,6 +1459,9 @@
     },
     "/v1/documents/{document_id}/canonical": {
       "get": {
+        "tags": [
+          "Canonical content"
+        ],
         "summary": "Get Document Canonical",
         "description": "The current content of the Source's Document with this document_id (§5.9).",
         "operationId": "get_document_canonical_v1_documents__document_id__canonical_get",
@@ -1577,6 +1619,9 @@
     },
     "/v1/documents/{document_id}/canonical/artifacts/{reference}": {
       "get": {
+        "tags": [
+          "Canonical content"
+        ],
         "summary": "Get Document Artifact",
         "description": "One artifact the current revision's manifest lists (§5.9).",
         "operationId": "get_document_artifact_v1_documents__document_id__canonical_artifacts__reference__get",
@@ -1749,6 +1794,9 @@
     },
     "/v1/canonical/{document_uid}": {
       "get": {
+        "tags": [
+          "Canonical content"
+        ],
         "summary": "Get Canonical",
         "description": "The current content of the Source's Document (§5.9).",
         "operationId": "get_canonical_v1_canonical__document_uid__get",
@@ -1900,6 +1948,9 @@
     },
     "/v1/canonical/{document_uid}/artifacts/{reference}": {
       "get": {
+        "tags": [
+          "Canonical content"
+        ],
         "summary": "Get Canonical Artifact",
         "description": "One artifact the current revision's manifest lists (§5.9).",
         "operationId": "get_canonical_artifact_v1_canonical__document_uid__artifacts__reference__get",
@@ -2066,6 +2117,9 @@
     },
     "/v1/canonical/{document_uid}/revisions/{canonical_revision_id}": {
       "get": {
+        "tags": [
+          "Canonical content"
+        ],
         "summary": "Get Canonical Revision",
         "description": "The content of one Canonical Revision of the Source's Document, current or not (§5.9).",
         "operationId": "get_canonical_revision_v1_canonical__document_uid__revisions__canonical_revision_id__get",
@@ -2221,6 +2275,9 @@
     },
     "/v1/canonical/{document_uid}/revisions/{canonical_revision_id}/artifacts/{reference}": {
       "get": {
+        "tags": [
+          "Canonical content"
+        ],
         "summary": "Get Canonical Revision Artifact",
         "description": "One artifact the revision's manifest lists (§5.9).",
         "operationId": "get_canonical_revision_artifact_v1_canonical__document_uid__revisions__canonical_revision_id__artifacts__reference__get",
@@ -3762,5 +3819,27 @@
         "scheme": "bearer"
       }
     }
-  }
+  },
+  "tags": [
+    {
+      "name": "Resources",
+      "description": "Register, read, list and delete your Resource keys. A document goes into a Resource you registered. See Source API document §5.1."
+    },
+    {
+      "name": "Submitting",
+      "description": "Send versions of your documents: declare a batch, upload each file it asks for, then finalize it; read a batch's outcome. See Source API document §5."
+    },
+    {
+      "name": "Requests",
+      "description": "Follow the platform's work on one accepted version or one deletion until it is final. See Source API document §6."
+    },
+    {
+      "name": "Documents",
+      "description": "Read a document's record and status, list your documents, and delete a document. See Source API document §7 and §8."
+    },
+    {
+      "name": "Canonical content",
+      "description": "Read the Canonical content of your own documents, and the files it lists. See Source API document §9."
+    }
+  ]
 }
