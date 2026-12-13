@@ -3982,7 +3982,7 @@ declaration with a lower integer than the last applied is `409`
   Which paths an ingress exposes is the deployment's (ruled 2026-12-13,
   replacing "the ingress does not expose `/report/`, `/read/`, `/handoff/` and
   `/authz/`"): a Source reaches `/v1/` and the API pages `/docs`, `/redoc` and
-  `/openapi.json`; SIT's ingress opens every path, so there the four internal
+  `/openapi.json`; SIT's ingress may open every path, and where it does the four internal
   prefixes are guarded by their credentials alone; which paths PROD closes is
   decided before PROD (#78). The `api` and `set-profile` read `KP_PIPELINES`:
   from #517 the environment `set-profile` runs in carries the `api`'s value

@@ -46,13 +46,13 @@
 | 使用者、agent 應用 | 讀取端自己的 API | 使用者的 tSSO token | 問答、看頁面 |
 
 - **Source 與使用者都不呼叫 authz API。** Source 只呼叫平台 API 登記 Resource、交文件和讀自己文件的內容；使用者只接觸讀取端。authz API 只接受登錄過的讀取端。
-- **`/authz/` 對不對外，看部署。** 「不對外開放」靠的是 ingress 的路由規則，不是 authz API 自己。SIT 的 ingress 全開（2026-12-13 的裁決）：在 SIT，從叢集外也連得到 `/authz/`，只靠讀取端的 credential 擋，沒有登錄的呼叫者得到 `401`。PROD 關哪些路徑在 PROD 之前決定（#78）。
+- **`/authz/` 對不對外，看部署。** 「不對外開放」靠的是 ingress 的路由規則，不是 authz API 自己。SIT 的 ingress 可以全開（2026-12-13 的裁決）：全開時，從叢集外也連得到 `/authz/`，只靠讀取端憑證擋，沒有登錄的呼叫者得到 `401`。PROD 關哪些路徑在 PROD 之前決定（#78）。
 - **讀取端憑證：** 平台維運登錄每個讀取端的憑證與名稱，交給讀取端的維運；設定裡只放憑證的 SHA-256，不放憑證本身。讀取端的維運保管讀取端憑證，設定 authz API 的位址。
 - **讀取端不知道後面接的是哪一種授權來源。** request 與 response 的格式不因授權來源而變。
 
 **讀取端的維運要知道的**（平台這一側的部署形態在[授權指南](../design/knowledge-platform-authorization-guide.md#61-部署形態與依賴) §6.1，設定與維運在部署文件第 4 節：`knowledge-platform-chart` 的 `docs/operations/knowledge-platform-deployment.md`）：
 
-- **位址：** authz API 在平台 API 的 `api` 角色裡，和 Resource 登記、Batch API 同一個 process、同一個 port；`/authz/` 只在叢集內部開放。位址向平台維運要。
+- **位址：** authz API 在平台 API 的 `api` 角色裡，和 Resource 登記、Batch API 同一個 process、同一個 port；`/authz/` 從叢集內一定連得到；從叢集外連不連得到看部署（上面）。位址向平台維運要。
 - **換憑證：** 平台的設定裡，一個讀取端可以同時登錄兩筆憑證，所以新舊可以重疊：先請平台維運登錄新的，讀取端換過去之後再移除舊的。
 - **`401` 是設定問題，要告警：** 憑證沒登錄，或登錄的 digest 寫錯時，用那個憑證的每個呼叫都得到 `401`。
 - **平台部署替換期間，**讀取端可能短暫收到無法判定（`503`，或連不上）；照 §5 第 6 點處理，不給內容。

@@ -2150,8 +2150,8 @@ def platform(clock: Clock) -> FakePlatform:
 | `/handoff/v1/` | `POST /handoff/v1/offers`（`take`）、`POST /handoff/v1/progress`（`working`）、`POST /handoff/v1/confirmations`（`confirm`）、`POST /handoff/v1/reports`（`report`）、`POST /handoff/v1/resets`、`POST /handoff/v1/redos`、`GET /handoff/v1/summary`（§7.4） |
 | `/read/v1/` | `GET /read/v1/documents/{document_uid}`（`document_fields()`）、`GET /read/v1/documents/{document_uid}/revisions/{canonical_revision_id}`（`content()`）、`GET /read/v1/documents/{document_uid}/revisions/{canonical_revision_id}/artifacts/{reference}`（`artifact()`）（§5.9） |
 
-owner 的 worker 和平台的 `api` 在同一個叢集裡，用叢集內的位址呼叫這兩組路由；ingress 不開放 `/handoff/`、
-`/read/` 與 `/authz/`（規格 §13）。位址由各環境的平台團隊提供，怎麼公布是 #78 的事。這個位址就是
+owner 的 worker 和平台的 `api` 在同一個叢集裡，用叢集內的位址呼叫這兩組路由；ingress 不必為 `/handoff/`、
+`/read/` 與 `/authz/` 開放；SIT 的 ingress 全開時，從叢集外也連得到它們，只靠各自的 credential 擋（規格 §13）。位址由各環境的平台團隊提供，怎麼公布是 #78 的事。這個位址就是
 `HandoffClient(base_url, credential, projection)` 的 `base_url`；`projection` 填你的名稱。kp-sdk 0.y 只呼叫 v1
 的路由（〈SDK 是什麼〉）。平台資料庫沒有回應，或平台宣告了資料庫的 restore、還沒套用時，`/handoff/v1/` 回
 `503 UNAVAILABLE`（§7.4 Declarations；〈平台的 restore 與退役〉）。SDK 對 `503` 重送有限的次數（預設一共 5 次），
