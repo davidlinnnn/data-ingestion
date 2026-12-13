@@ -15,7 +15,7 @@ CONSTRUCTED = "驅動程式造不出這個情況：依 Source API §6.2、§7 �
 CANONICAL_STILL = {
     "cls": 3, "point": 1,
     "shows": "A、B、C 都停在「處理中」，只有輪詢的時間在走。",
-    "fact": "workflow 每換一個階段、每解析完一組頁面就回報一次；回報的 stage 與 progress 就在 request 的 <code>details</code> 裡（D 那一列在動），但文件說它是平台除錯用、不要依它做決定。",
+    "fact": "workflow 每換一個階段、每解析完一組頁面就回報一次；回報的 stage 與 progress 就在 request 的 <code>details</code> 裡（D 那一列在動）。它能不能顯示，三處說法不一：規格 §5.5 在 2026-12-03 的裁決句裡說它跟列的 <code>details</code> 一樣「for display」，同一節後面說「internal」，Source API 文件與 OpenAPI 說「平台除錯用」。",
 }
 
 FINDINGS = [
@@ -50,7 +50,7 @@ FINDINGS = [
             {"cls": 1, "point": 3, "from": 56.52, "to": 59.06,
              "shows": "A 停在最後一段「送到各服務（2/3）」，B 停在「送到各服務」：看起來還沒好。",
              "fact": "文件已經查得到（readiness <code>partially_ready</code>，retrieval 列 <code>served</code>）。這裡只卡 2.5 秒是測試設定；真實的 wiki 這一段可能很長，而且沒有上限。",
-             "rule": "分兩個里程碑：「可以搜尋了」看文件的 readiness（或使用者在意的那個 projection 的列是 <code>served</code>），「全部完成」看 request 的 <code>succeeded</code>。單一進度條不要把 projections 畫成最後一小段。"},
+             "rule": "分兩個里程碑：「這一版可以搜尋了」看文件狀態 <code>serving[]</code> 裡使用者在意的那個 projection 是 <code>ready</code>（或 request 那一列是 <code>served</code>）；「全部完成」看 request 的 <code>succeeded</code>。readiness 不分版本：送新版之後的 <code>partially_ready</code> 可能是舊版查得到（情境 4）。單一進度條不要把 projections 畫成最後一小段。"},
         ],
     },
     {
@@ -87,7 +87,7 @@ FINDINGS = [
             {"cls": 1, "point": 3, "from": 19.16, "to": 22.94,
              "shows": "R2 還在「送到各服務」；文件的 readiness 是 <code>ready_stale</code>。",
              "fact": "每個 projection 都查得到這份文件，其中一個是舊版。",
-             "rule": "readiness 是 <code>ready_stale</code> 時寫「可以搜尋（有服務還是舊版）」，不要寫成未完成或失敗。"},
+             "rule": "<code>serving[]</code> 的列是 <code>stale</code> 時寫「舊版可以搜尋，新版處理中」，不要寫成未完成或失敗。R2 一開始的 readiness 就是 <code>partially_ready</code>：那是 retrieval 提供 version 1，不是 version 2 已經查得到。"},
             {"cls": 1, "point": 5, "from": 18.87, "to": 22.94,
              "shows": "（若前端還跟著 R1）R1 已經「完成」。",
              "fact": "完成的是 version 1；version 2 還沒被每個 projection 提供。",
@@ -138,7 +138,7 @@ FINDINGS = [
             {"cls": 1, "point": 3, "from": 16.86, "to": 31.06,
              "shows": "A「刪除中（2/3）」。",
              "fact": "per-document 還查得到它，最多到一次寫入的時限（300 秒）；D 的 <code>held_by</code> 寫的就是它。",
-             "rule": "刪除中列出 <code>held_by</code>：「這些服務還查得到，最晚 5 分鐘內移除」。"},
+             "rule": "刪除中列出 <code>held_by</code>：「這些服務還查得到，進行中的寫入結束後移除」。300 秒是一次寫入的時限，不是移除的承諾；刪除 10 分鐘還沒完成時帶 <code>DELETION_STALLED</code>，Source 不用做事。"},
         ],
     },
     {
@@ -251,13 +251,13 @@ FINDINGS = [
              "shows": "「處理中」21 分鐘；<code>queued</code> 只出現 0.43 秒。",
              "fact": "17 份的 <code>queued</code> 都只有 0.29 到 0.51 秒：dispatcher 立刻啟動 workflow，workflow 一開始就回報。之後每份 1020 到 1284 秒都是 <code>processing</code>/<code>canonical</code>，其中 89% 到 97% 是 Activity 在 worker 的佇列裡等（這一份：排隊共 1169 秒、執行共 122 秒，enrich 的 Activity 並行，所以相加超過 1284）。"
                      "§6.1 寫 <code>queued</code> 是「Accepted, not started」、§6.4 寫「work waits in a queue before it starts」，讀起來排隊會顯示成 <code>queued</code>。",
-             "rule": "文件改寫：<code>queued</code> 只是平台自己的待派送（超過同時處理的上限時才會久）；等處理資源的時間算在 <code>processing</code>/<code>canonical</code>。前端把這一段寫成「處理中（大量上傳時要排隊）」，並顯示已經過的時間。"},
+             "rule": "文件改寫：<code>queued</code> 是 workflow 還沒開始、或第一次回報還沒到（超過同時處理的上限、啟動失敗在退避時才會久）；workflow 開始之後等處理資源的時間算在 <code>processing</code>/<code>canonical</code>。前端把這一段寫成「處理中（大量上傳時要排隊）」，並顯示已經過的時間。"},
             CANONICAL_STILL | {"from": 2, "to": 1284.41,
                                "fact": CANONICAL_STILL["fact"] + " 這一份的 D 在 72 秒前是 0/50 頁，之後一組一組往前（各份的頁數交錯前進）。D 能說「有在動」，說不了「還要多久」，也分不出在等還是在做。"},
             {"cls": 2, "point": 4, "from": 0.43, "to": 1284.41,
              "shows": "沒有延遲標記。",
              "fact": "canonical 的 <code>PROGRESS_STALLED</code> 是 30 分鐘（<code>update_interval_s</code> 1800）沒有回報才出現。17 份排在一個推論 worker 時，同一份兩次回報最長隔 256 到 361 秒。推算（不是量的）：間隔大約跟每個推論 worker 前面排的份數成正比，約 85 份就會到 30 分鐘，那時健康但在排隊的 request 也會顯示 <code>PROGRESS_STALLED</code>。",
-             "rule": "§6.4 補一句：處理中的 <code>PROGRESS_STALLED</code> 也可能是佇列太深，不一定是壞了，Source 一樣不用做事。PROD 的推論容量定下來後再確認這個深度會不會出現。"},
+             "rule": "§6.4 補一句：處理中的 <code>PROGRESS_STALLED</code> 也可能是佇列太深，不一定是壞了，Source 一樣不用做事。到這個深度時 canonical 已經超過 burst 規格的 25 分鐘；1800 秒是 pilot 設定範例的值。PROD 的推論容量定下來後再確認這個深度會不會出現。"},
         ],
     },
     {
@@ -269,10 +269,10 @@ FINDINGS = [
                    {"t": 1284.41, "text": "最後一份做好（50 頁）"}],
         "findings": [
             {"cls": 2, "point": 6, "from": 0, "to": 1295,
-             "shows": "每份各自輪詢：每份每次 2 個呼叫（request 與文件狀態）。",
-             "fact": "照 §6.4 的建議（2 秒起到 30 秒），50 份的一批前 10 分鐘約 2,400 次呼叫，之後每分鐘 200 次；PROD burst（10 分鐘 500 份）各自輪詢約每秒 33 次，持續到最後一份做完（規格允許 25 分鐘）。"
-                     "只讀 batch 是一次呼叫，但 item 只有 request 的 state：沒有 <code>phase</code>、沒有列、沒有 readiness，B、C 畫不出來。文件清單一次可以拿到每份的 readiness 與 <code>latest</code>（state、phase、error），但篩選是讀完一頁才套用，文件多的 Source 要翻很多頁。輪詢不用 quota，API 沒有寫輪詢的速率限制。",
-             "rule": "§6.4 補「跟一批文件」的建議：總覽讀 batch（每 30 秒一次），使用者打開的那一份才輪詢 request 與文件狀態；輪詢撐得住，不需要推播。"},
+             "shows": "每份各自輪詢文件狀態（再加 request 就是兩倍）。",
+             "fact": "照 §6.4 的建議（2 秒起到 30 秒），50 份的一批只輪詢文件狀態：前 10 分鐘約 1,200 次呼叫，之後每分鐘 100 次；PROD burst（10 分鐘 500 份）約每秒 17 次，持續到最後一份做完（規格允許 25 分鐘）。這只是呼叫數，沒有在 api 上量過負載。"
+                     "只讀 batch 是一次呼叫，但 item 固定指向 finalize 時的 request（batch_item 存的 request_id）：之後的重送、平台重跑都不會反映；而且只有 state，沒有 <code>phase</code>、列、readiness。文件清單一次可以拿到每份的 readiness 與 <code>latest</code>（state、phase、error），但篩選是讀完一頁（最多 1000 份）才套用，文件多的 Source 要翻很多頁。輪詢不用 quota，API 沒有寫輪詢的速率限制。",
+             "rule": "§6.4 補「跟一批文件」的建議：總覽用文件清單（Source 的文件不多時）或每份的文件狀態；batch 只看 finalize 的結果；使用者打開的那一份才讀 request。以呼叫數看不需要推播，但沒有量過 api。"},
             {"cls": 2, "point": 2, "from": 0.5, "to": 1019.91,
              "shows": "只讀 batch：17 份都是 <code>processing</code>，17 分鐘。",
              "fact": "見「排隊很久才開始」：這段大多是排隊。",
