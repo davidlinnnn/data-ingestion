@@ -564,7 +564,7 @@ async def test_a_removal_whose_window_ends_before_its_commit_is_rolled_back(
 async def test_a_refused_report_is_counted_and_logged_never_as_done(
     conn, platform, store, reader, caplog, outcome
 ):
-    uid, _, _ = await published(conn, platform)
+    uid, _, crv = await published(conn, platform)
     if outcome == "failed":
         platform.hooks.append(window(platform, 1))  # the write cannot land: reported failed
     platform.hooks.append(refusing(platform, "UNCONFIRMED"))
@@ -574,7 +574,10 @@ async def test_a_refused_report_is_counted_and_logged_never_as_done(
     assert await reader.step() == 1
 
     own = [r.message for r in caplog.records if r.name == projection.__name__]
-    refused = f"report refused: document_uid={uid} resource_id=s1/hr-all kind=update"
+    refused = (
+        f"report refused: document_uid={uid} resource_id=s1/hr-all kind=update"
+        f" canonical_revision_id={crv}"
+    )
     assert [m for m in own if m.startswith("report refused")] == [f"{refused} reason=UNCONFIRMED"]
     assert not any(m.startswith("done") for m in own)
     after = sample("kp_projection_failures_total", step="report", reason="UNCONFIRMED")

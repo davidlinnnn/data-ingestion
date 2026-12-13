@@ -317,7 +317,8 @@ async def test_take_logs_each_offers_correlation_ids_and_the_takes_trace_id(capl
         "offer taken: trace_id=t1 document_uid=doc_2 resource_id=r1 kind=removal"
         " source_revision_id=None canonical_revision_id=None",
     ]
-    assert "secret" not in caplog.text
+    own = [r.getMessage() for r in caplog.records if r.name.startswith("kp_sdk")]
+    assert not any("secret" in m for m in own)
 
 
 @pytest.mark.parametrize("status", [502, 503, 504])

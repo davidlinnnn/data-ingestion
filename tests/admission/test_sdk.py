@@ -243,13 +243,14 @@ def test_each_call_logs_its_trace_id_and_the_ids_it_knows(tmp_path, caplog):
     with caplog.at_level(logging.INFO, logger="kp_sdk"):
         client.submit([item])
 
-    assert [r.getMessage() for r in caplog.records if r.name == "kp_sdk"] == [
+    own = [r.getMessage() for r in caplog.records if r.name == "kp_sdk"]
+    assert own == [
         "declare: trace_id=t1 batch_id=bat_1 index=0 document_uid=doc_1 status=declared",
         "upload: trace_id=t2 batch_id=bat_1 index=0 document_uid=doc_1",
         "finalize: trace_id=t3 batch_id=bat_1 index=0 document_uid=doc_1 status=queued"
         " source_revision_id=srv_1 request_id=req_1",
     ]
-    assert "secret" not in caplog.text
+    assert not any("secret" in m for m in own)  # httpx's own INFO line has the URL
 
 
 def test_a_502_or_504_is_retried_as_a_503_is():

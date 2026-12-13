@@ -300,8 +300,8 @@ def _refused(refused: list[Refused]) -> bool:
 
 def _log(what: str, work: Work, **fields: object) -> None:
     extra = "".join(f" {k}={v}" for k, v in fields.items())
-    log.info("%s: document_uid=%s resource_id=%s kind=%s%s", what, work.uid, work.resource_id,
-             work.kind, extra)  # fmt: skip
+    log.info("%s: document_uid=%s resource_id=%s kind=%s canonical_revision_id=%s%s", what,
+             work.uid, work.resource_id, work.kind, work.canonical_revision_id, extra)  # fmt: skip
 
 
 WITHHELD = "[withheld: disputed]"
