@@ -6,6 +6,7 @@ import asyncio
 import contextlib
 import hashlib
 import json
+import logging
 import os
 import socket
 
@@ -212,3 +213,64 @@ def test_a_batch_whose_every_item_is_rejected_raises_with_each_items_outcome():
         client.submit([{"document_id": "d", "files": []}])
 
     assert (refused.value.reason, refused.value.items) == ("ALL_ITEMS_REJECTED", rejected)
+
+
+def test_each_call_logs_its_trace_id_and_the_ids_it_knows(tmp_path, caplog):
+    """#584: one INFO line per call and item, with no document_id, path or URL."""
+    paper = tmp_path / "secret-name.pdf"
+    paper.write_bytes(b"%PDF-1.7\n")
+    url = "https://kp.example/v1/batches/bat_1/items/0/files/secret-name.pdf"
+    upload = {"path": "secret-name.pdf", "method": "PUT", "url": url}
+    declared = {"batch_id": "bat_1", "state": "open", "items": [
+        {"index": 0, "document_id": "hr:secret", "document_uid": "doc_1", "status": "declared",
+         "uploads": [upload]},
+    ]}  # fmt: skip
+    finalized = {"batch_id": "bat_1", "state": "finalized", "items": [
+        {"index": 0, "document_id": "hr:secret", "document_uid": "doc_1", "status": "queued",
+         "request_id": "req_1", "source_revision_id": "srv_1"},
+    ]}  # fmt: skip
+    answers = [
+        httpx.Response(201, json=declared, headers={"x-trace-id": "t1"}),
+        httpx.Response(204, headers={"x-trace-id": "t2"}),
+        httpx.Response(202, json=finalized, headers={"x-trace-id": "t3"}),
+    ]
+    client = Client(
+        "https://kp.example", "hr-km", transport=httpx.MockTransport(lambda _: answers.pop(0))
+    )
+    main = {"path": "secret-name.pdf", "role": "main", "local": paper}
+    item = {"document_id": "hr:secret", "files": [main | {"media_type": "application/pdf"}]}
+
+    with caplog.at_level(logging.INFO, logger="kp_sdk"):
+        client.submit([item])
+
+    assert [r.getMessage() for r in caplog.records if r.name == "kp_sdk"] == [
+        "declare: trace_id=t1 batch_id=bat_1 index=0 document_uid=doc_1 status=declared",
+        "upload: trace_id=t2 batch_id=bat_1 index=0 document_uid=doc_1",
+        "finalize: trace_id=t3 batch_id=bat_1 index=0 document_uid=doc_1 status=queued"
+        " source_revision_id=srv_1 request_id=req_1",
+    ]
+    assert "secret" not in caplog.text
+
+
+def test_a_502_or_504_is_retried_as_a_503_is():
+    """#584: a proxy's own 502 and 504 carry no X-Trace-Id; the answer counts as lost."""
+    finalized = {"batch_id": "bat_1", "state": "finalized", "items": []}
+    answers = [
+        httpx.Response(502),
+        httpx.Response(504, headers={"retry-after": "2"}),
+        httpx.Response(201, json=finalized, headers={"x-trace-id": "t1"}),
+    ]
+    sent: list[httpx.Request] = []
+
+    def platform(request: httpx.Request) -> httpx.Response:
+        sent.append(request)
+        return answers.pop(0)
+
+    slept: list[float] = []
+    client = Client(
+        "https://kp.example", "hr-km", transport=httpx.MockTransport(platform), sleep=slept.append
+    )
+
+    assert client.submit([{"document_id": "d", "files": []}]) == finalized
+    assert slept == [1, 2]
+    assert len({r.headers["idempotency-key"] for r in sent}) == 1  # the same declaration
