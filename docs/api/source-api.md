@@ -146,8 +146,8 @@ FINAL = {"succeeded", "failed", "cancelled"}
 
 
 def submit(path: Path, document_id: str, version: str, resource: str) -> str | None:
-    """Sends one PDF; returns the request to follow: a new one, or for unchanged content the
-    latest request of that version (None when it has none)."""
+    """Sends one PDF; returns the request to follow: a new one, one already working on the same
+    files, or for unchanged content the latest request of that version (None when it has none)."""
     data = path.read_bytes()
     with httpx.Client(base_url=BASE, headers={"Authorization": f"Bearer {TOKEN}"}) as kp:
         kp.put(f"/v1/resources/{quote(resource, safe='')}").raise_for_status()
@@ -315,7 +315,7 @@ The types are in the OpenAPI document (`DeclaredItem`, `DeclaredFile`). What eac
   makes the whole call `400`. A version below the latest recorded one is rejected
   (`STALE_SOURCE_VERSION`); the same version with different files is rejected
   (`VERSION_CONFLICT`) unless that version was a rejected version (§1). A
-  higher version with the same files makes no new version: the item is `unchanged` or
+  higher version with the same files creates no new `source_revision_id`: the item is `unchanged` or
   `queued`, as any resend of the same files (below), and the platform records the higher
   number. A Source ordered by arrival leaves it out.
 - **`resources`**: one registered key, in an array. Required for a new document unless your
@@ -381,7 +381,7 @@ Items come back in the order you sent them, `index` counting from 0. Each item's
 |---|---|---|
 | `declared` | Waiting for its files and finalize | Upload each file in `uploads[]`, then finalize. `uploads[]` may be empty (you only removed an attachment): upload nothing, but still finalize. |
 | `unchanged` | Same files as the latest version, and `queued` does not apply: for example its request is `processing` with `phase` `projections`, or `succeeded`. `title`, `source_url` and `metadata` are updated, and a higher `source_version` is recorded. Nothing is processed again. It carries the `request_id` of that version's latest request when there is one. | Nothing to upload or finalize. It does not mean that version succeeded: if it was rejected, the same files are still `unchanged`. Nor does it mean the document is ready: its request may still be waiting for projections. Follow its `request_id`, or the document's status (§7). |
-| `queued` | Same files as the latest version, and the request it names is `queued` or `processing` with `phase` `canonical`: either an earlier request of that version, or a new one your resend started because the version failed for a platform reason with `retryable: true` (§6.2). Carries `request_id`. | Nothing to upload or finalize; follow `request_id`. |
+| `queued` | Same files as the latest version, and the request it names is `queued` or `processing` with `phase` `canonical`: either an earlier request of that version, yours or a re-run the platform started (§6.1), or a new one your resend started because the version failed for a platform reason with `retryable: true` (§6.2). Carries `request_id`. | Nothing to upload or finalize; follow `request_id`. |
 | `rejected` | Refused, with `error` (§10) | Fix it and declare again. |
 
 You need neither upload nor finalize when no item is `declared` (the answer's `state` is
@@ -469,7 +469,7 @@ Each item has one of three outcomes:
 
 | Outcome | `status` | Next |
 |---|---|---|
-| Accepted | The state of its request: usually `queued`; `processing` or later when another batch's request for the same files is still `queued` or `processing` with `phase` `canonical`, which the item then follows. Carries `request_id` and `source_revision_id`. | Keep `request_id` and follow it (§6). |
+| Accepted | The state of its request: usually `queued`. When another batch's request for the same files is still `queued` or `processing` with `phase` `canonical`, the item follows that request and shows its state. Carries `request_id` and `source_revision_id`. | Keep `request_id` and follow it (§6). |
 | Already the latest | `unchanged`, with `source_revision_id` and, when there is one, that version's latest `request_id`. For example another batch sent the same files first, and its request has its Canonical content: it may still be waiting for projections (§5.2). | Nothing. Follow `request_id` if you want that version's outcome. |
 | Rejected | `rejected`, with `error` | See §10. |
 
