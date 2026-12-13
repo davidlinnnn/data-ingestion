@@ -636,7 +636,7 @@ A request of a deletion (`kind: delete`) is §8.
 
 `trace_id` is the trace id of the call that created the request: your finalize, your
 declaration that resent the same files after a retryable failure (§6.2), or your `DELETE`; a
-request the platform started has a trace id of its own. `initiator` is `source` for your submissions, `operator` when the platform's scan re-runs
+request the platform started has the platform's own (one per run of its scan). `initiator` is `source` for your submissions, `operator` when the platform's scan re-runs
 content without an outcome, and `platform` when the platform redoes a version because its
 processing method changed. `retried_by` names the next request for the same version (your
 resend or the platform's re-run), and `retry_of` the failed request your resend of the same
@@ -759,27 +759,32 @@ You do nothing in any of these cases: once the newer version is written, the doc
 ### 6.5 One document end to end
 
 The ids below name a document's way from your declaration to a projection. All but
-`trace_id` come in the answers you already read. The platform writes them on its own log
-lines, and a projection's team writes them on its lines through the platform's SDK, so the
-same key finds the same document in each log.
+`trace_id` come in the answers you already read. The platform writes them on its log lines:
+the lines of your calls carry the call's `trace_id`, the lines of a request's processing its
+`request_id`, `document_uid`, `source_revision_id` and `trace_id`, and the lines of its
+handoffs to a projection the `document_uid`. A projection's team logs, through the platform's
+SDK, each document it is handed with its `document_uid`, `source_revision_id` and
+`canonical_revision_id`. So the same key finds the same document in each log.
 
 | Id | Names | Made | Where you see it |
 |---|---|---|---|
-| `trace_id` | One call | By the platform for each call, or taken from your `traceparent` | The `X-Trace-Id` of each answer of the platform, an error body's `trace_id`, and a request's `trace_id`: the call that created it (§6.1) |
-| `batch_id` | One declaration and its files | At declare | The declare and finalize answers |
-| `document_uid` | One document, for as long as it exists. The same `document_id` sent again after a deletion is a new document with a new one | At declare; it is the document's own once an item is accepted (§5.2) | Declare, finalize, the request, the record, the status, the list, `X-Document-Uid` of a content read by `document_id`, and a projection's results (§9) |
-| `source_revision_id` | One version's files: a new one each time the files change. An `unchanged` item names the latest one | At finalize | Finalize (accepted and `unchanged` items), the request, the Canonical content's `revision.source_revision_id` |
-| `request_id` | The platform's work on one version, or one deletion. One version may have several: a resend after a retryable failure, a re-run of the platform's (§6.2) | When the work is accepted | Declare (`unchanged` and `queued` items), finalize, the request, the status's `latest.request_id`, the delete answer (§8) |
-| `canonical_revision_id` | The Canonical content one request made of a version | When that content is accepted | The status's `canonical.canonical_revision_id`, a current read's `X-Canonical-Revision-Id`, the content's `revision.canonical_revision_id` (§9) |
+| `trace_id` | One call, or every call that sent the same `traceparent` trace id (below) | By the platform for each call, or taken from your `traceparent` | The `X-Trace-Id` of each answer of the platform, an error body's `trace_id`, and a request's `trace_id`: the call that created it (§6.1) |
+| `batch_id` | One declaration and its files | At declare | The declare and finalize answers, `GET /v1/batches/{batch_id}`, the request |
+| `document_uid` | One document, for as long as it exists. The same `document_id` sent again after a deletion is a new document with a new one | At declare; it is the document's own once an item is accepted (§5.2) | Declare, finalize, the batch, the request, the record, the status, the list, `X-Document-Uid` of a content read by `document_id`, the content's `revision.document_uid`, and a projection's results (§9) |
+| `source_revision_id` | One version's files: a new one each time the files change. An `unchanged` or `queued` item names the latest one | At finalize | Finalize (accepted and `unchanged` items), the batch, the request, the content's `revision.source_revision_id`. Not in the declare answer |
+| `request_id` | The platform's work on one version, or one deletion. One version may have several: a resend after a retryable failure, a re-run of the platform's (§6.2) | When the work is accepted | Declare (`unchanged` and `queued` items), finalize, the batch, the request, the status's `latest.request_id`, the delete answer (§8), the content's `revision.request_id` |
+| `canonical_revision_id` | The Canonical content one request made of a version | When that content is accepted | The status's `canonical.canonical_revision_id`, a current read's `X-Canonical-Revision-Id`, the content's `revision.canonical_revision_id` (§9). Only while it is the current content: no answer names it once a later version replaces it |
 
 **What to keep from each call.** Log these in your own backend; none of them is a secret.
 
 | Call | Keep |
 |---|---|
-| Declare | Its `X-Trace-Id` and the `batch_id`; for each item, its `index`, `document_uid` and `status`, and `request_id` when it has one |
+| Declare | Its `X-Trace-Id` and the `batch_id`; for each item, its `index`, `document_uid` and `status`, and `request_id` when it has one. An `unchanged` or `queued` item has no `source_revision_id` here: read it from its request (§6) or `GET /v1/batches/{batch_id}`, since no finalize follows when no item is `declared` (§5.2) |
 | Each upload | Its `X-Trace-Id`, with the `batch_id` and the item's `index` |
 | Finalize | Its `X-Trace-Id`; for each item, its `document_uid`, `status`, `source_revision_id` and `request_id` |
 | A request you poll | Its final `state`; when failed, `error.reason` and `error.support_ref` |
+| A content read (§9) | Its `X-Canonical-Revision-Id`, the only way to name that content once a later version replaces it |
+| `DELETE` | Its `X-Trace-Id` and the answer's `request_id` (§8) |
 | A call that failed | Its `X-Trace-Id`; an answer without one came from a proxy (§10.2) |
 
 **Which key finds what.**
@@ -791,13 +796,16 @@ same key finds the same document in each log.
 | One processing of a version | `request_id` |
 | One call | `trace_id` |
 
-From a finalize answer: follow the item's `request_id` (§6). Once its `phase` is
-`projections`, the status's `canonical.canonical_revision_id` names the current Canonical
-content; it is your version's while the content's `revision.source_revision_id` is the
-item's, since a later version replaces it. To report a problem with a document, quote its
-`document_uid` and `source_revision_id` (§13): the platform team finds that version's
-processing by them, and the platform's handoffs of the document to each projection by its
-`document_uid`; a projection's team finds its own lines by the same two.
+From a finalize answer: follow the item's `request_id` (§6). Once the status's
+`canonical.state` is `ready` or `stale`, its `canonical.canonical_revision_id` names the
+current Canonical content; it is your version's while the content's
+`revision.source_revision_id` is the item's, since a later version replaces it, and from then
+on only the `X-Canonical-Revision-Id` you kept names it. To report a problem with a document,
+quote its `document_uid` and `source_revision_id` (§13): the platform team finds that
+version's processing by them, and the platform's handoffs of the document to each projection
+by its `document_uid`; a projection's team finds its lines by the `document_uid`, and the
+version by the `source_revision_id` on the SDK's line for each document it is handed. A
+deletion has no `source_revision_id`: use the `document_uid` alone.
 
 **`traceparent`.** Without it every call has its own `trace_id`, and a request has the one of
 the call that created it. To give the calls of one batch a single trace id, send the same
@@ -810,15 +818,17 @@ curl -X POST https://kp.example/v1/batches/bat_01K…/finalize \
   -H "traceparent: 00-$TRACE-$(openssl rand -hex 8)-01"
 ```
 
-The platform then answers `X-Trace-Id: $TRACE` on each of them, writes it on its log lines
-of those calls and of the request's processing, and records it as the request's `trace_id`.
-It uses the header for nothing else. A header that is not valid W3C Trace Context (upper-case
-letters, an all-zero id, a wrong length) is ignored and the call gets an id of its own;
-`X-Trace-Id` shows the one used.
+The platform then answers `X-Trace-Id: $TRACE` on each of them, writes it on its log lines of
+those calls, and records it as the `trace_id` of each request those calls create, which its
+processing lines carry. An item that follows a request another call created (§5.4) keeps that
+call's. The platform uses the header for nothing else. A header that is not valid W3C Trace
+Context (upper-case letters, an all-zero id, a wrong length) is ignored and the call gets an
+id of its own; `X-Trace-Id` shows the one used.
 
-**`kp-sdk`** logs what this section asks you to keep, with no code of yours: one line per
-item of each answered call, on the Python logger `kp_sdk` at INFO, which your logging
-configuration has to let through:
+**`kp-sdk`** logs what this section asks you to keep from the declaration, the uploads and
+finalize, with no code of yours: one line per item of the declare and finalize answers and one
+per uploaded file, on the Python logger `kp_sdk` at INFO, which your logging configuration has
+to let through. It does not poll, read content or delete, so the other rows are yours.
 
 ```text
 declare: trace_id=… batch_id=bat_… index=0 document_uid=doc_… status=declared
@@ -826,7 +836,9 @@ upload: trace_id=… batch_id=bat_… index=0 document_uid=doc_…
 finalize: trace_id=… batch_id=bat_… index=0 document_uid=doc_… status=queued source_revision_id=srv_… request_id=req_…
 ```
 
-It logs no `document_id`, file path or URL, and sends no `traceparent`.
+It logs no `document_id`, file path or URL, and sends no `traceparent`. The `httpx` library it
+uses logs each request's URL at INFO, an upload's file path included: keep the `httpx` logger at
+`WARNING` when you let INFO through.
 
 ## 7. Documents
 
