@@ -14,6 +14,7 @@ REQUEST = [
 ]
 READINESS = ["not_ready", "canonical_ready", "partially_ready", "ready"]
 RETRY_S = 30  # the least wait before an offer ended without success is made again (spec §7.4)
+REOFFER_SLACK_S = 10  # past that wait, the owner's next take: it pulls every half second
 
 
 def _name(step: tuple[str, str | None]) -> str:
@@ -105,7 +106,7 @@ def seconds(later: str, earlier: str) -> float:
     return (a - b).total_seconds()
 
 
-def _row(request: dict, projection: str) -> dict:
+def row(request: dict, projection: str) -> dict:
     return next((r for r in request["projections"] if r["projection"] == projection), {})
 
 
@@ -137,12 +138,12 @@ def writing(
     """Scenario 9's moment: at or after the query first found the version, `reference` serves it
     while `writer` holds its take, the Document `partially_ready` with its content `ready`."""
     t, request, status = sample
-    mine = _row(request, writer)
+    mine = row(request, writer)
     return (
         hit_at is not None
         and t >= hit_at
         and _step(request) == ("processing", "projections")
-        and _row(request, reference).get("state") == "served"
+        and row(request, reference).get("state") == "served"
         and mine.get("state") == "waiting"
         and mine.get("taken_at") is not None
         and status["readiness"] == "partially_ready"
@@ -178,11 +179,14 @@ def inside(around: list[dict], what: str) -> list[str]:
 
 
 def resent(
-    item: dict, request_id: str, around: list[dict], latest_request_id: str, status: str
+    batch: dict, request_id: str, around: list[dict], latest_request_id: str, status: str
 ) -> list[str]:
     """Scenario 10: the same files sent again while the version is in canonical processing
-    (`queued`) or after (`unchanged`) name its request and open none (spec §6.4); `around`, the
-    request read before and after the resend, shows that moment was the one meant."""
+    (`queued`) or after (`unchanged`) name its request and open none (spec §6.4), and the
+    declaration's own answer, `batch`, asks for no upload and no finalize (Source API §5.2);
+    `around`, the request read before and after the resend, shows that moment was the one
+    meant."""
+    [item] = batch["items"]
     if status == "queued":
         problems = inside(around, "around the resend")
     else:
@@ -196,6 +200,10 @@ def resent(
         problems.append(f"the item names {item.get('request_id')}, not {request_id}")
     if latest_request_id != request_id:
         problems.append(f"the Document's latest request is {latest_request_id}, not {request_id}")
+    if uploads := item.get("uploads"):
+        problems.append(f"the declaration asked for {len(uploads)} upload")
+    if batch["state"] != "finalized":
+        problems.append(f"the declaration left the batch {batch['state']} for a finalize")
     return problems
 
 
@@ -206,7 +214,7 @@ def kept(moments: list[tuple[dict, dict, dict]], writer: str) -> list[str]:
     older version as stale (Source API §6.3)."""
 
     def together(old: dict, new: dict, status: dict) -> bool:
-        mine = _row(new, writer)
+        mine = row(new, writer)
         serving = next((s for s in status["serving"] if s["projection"] == writer), {})
         return (
             old["state"] == "succeeded"
@@ -259,7 +267,10 @@ def deleted_midway(
             )
             break
         if holder is None and request["projections"]:
-            problems.append("the cancelled request has rows, though no content was made")
+            problems.append(
+                "not established: canonical processing ended before the deletion (the cancelled"
+                " request has rows)"
+            )
             break
     if any(
         s["readiness"] not in ("deleting", "deleted") or s["canonical"] or s["serving"]
@@ -267,7 +278,8 @@ def deleted_midway(
     ):
         problems.append("the status showed canonical content or serving during the deletion")
     if holder and not any(
-        _row(r, holder).get("state") == "waiting" and holder in (s["deletion"] or {})["held_by"]
+        row(r, holder).get("state") == "waiting"
+        and holder in ((s["deletion"] or {}).get("held_by") or [])
         for r, s in deletion
     ):
         problems.append(
@@ -282,16 +294,18 @@ def deleted_midway(
         names, "removed"
     ):
         problems.append(f"delete rows: {last['projections']}")
-    if (status["deletion"]["state"], status["deletion"]["held_by"]) != ("succeeded", []):
+    judged = status["deletion"] or {}
+    if (judged.get("state"), judged.get("held_by")) != ("succeeded", []):
         problems.append(f"deletion after the judgment: {status['deletion']}")
     return problems
 
 
-STALL = {
+STALL = {  # spec §7.2: a stall's block, with the fixed message of a platform cause
     "domain": "admission.knowledge-platform",
     "reason": "PROGRESS_STALLED",
     "cause": "platform",
     "retryable": False,
+    "message": "Not finished within the time limit; the platform owner is alerted.",
 }
 
 
@@ -303,6 +317,7 @@ def _stall(error: dict | None) -> bool:
             "reason": error.get("reason"),
             "cause": (error.get("metadata") or {}).get("cause"),
             "retryable": error.get("retryable"),
+            "message": error.get("message"),
         }
         == STALL
     )
@@ -314,33 +329,39 @@ def stalled(
     """Scenario 15, each sample (time, request, status) by the driver's clock, as `takes`, the
     owner's takes of the Document: an offer taken and never answered shows its row `waiting`,
     then `PROGRESS_STALLED` from its wait's end, is offered again once the wait and one retry
-    interval passed, and is served; the row never shows `failed`, nor the request an error
-    (spec §7.2, §7.4 Silence and Reports)."""
+    interval passed, and not much later, shows the second take beside the stall until a report
+    (spec §5.5), and is served; the row never shows `failed`, nor the request an error (spec
+    §7.2, §7.4 Silence and Reports)."""
     problems = []
+    least, most = wait_s + RETRY_S, wait_s + RETRY_S + REOFFER_SLACK_S
     if len(takes) < 2:
         problems.append(f"the owner took it {len(takes)} times")
-    elif (again := round(takes[1] - takes[0], 2)) < wait_s + RETRY_S - 1:
-        problems.append(
-            f"offered again after {again} s, expected at least {wait_s + RETRY_S:.0f} s"
-        )
+    elif (again := round(takes[1] - takes[0], 2)) < least - 1:
+        problems.append(f"offered again after {again} s, expected at least {least:.0f} s")
+    elif again > most:
+        problems.append(f"offered again after {again} s, expected at most {most:.0f} s")
     for t, request, _ in samples:
-        if takes and t < takes[0] + wait_s - 1 and _row(request, writer).get("error"):
+        if takes and t < takes[0] + wait_s - 1 and row(request, writer).get("error"):
             shown, wait = round(t - takes[0], 2), f"{wait_s:.0f}"
             problems.append(
                 f"PROGRESS_STALLED shown {shown} s after the take, before the wait of {wait} s"
             )
             break
-    rows = [_row(r, writer) for _, r, _ in samples]
-    if not any(
-        _step(r) == ("processing", "projections")
+    rows = [row(r, writer) for _, r, _ in samples]
+    stalls = [
+        (mine, seconds(mine["taken_at"], mine["error"]["occurred_at"]))
+        for (_, r, _), mine in zip(samples, rows, strict=True)
+        if _step(r) == ("processing", "projections")
         and mine.get("state") == "waiting"
         and _stall(mine.get("error"))
-        and abs(seconds(mine["error"]["occurred_at"], mine["taken_at"]) - wait_s) <= 1
-        for (_, r, _), mine in zip(samples, rows, strict=True)
-    ):
+        and mine.get("taken_at")
+    ]
+    if not any(abs(-before - wait_s) <= 1 for _, before in stalls):
         problems.append(
             f"no sample showed {writer} waiting with PROGRESS_STALLED at its wait's end"
         )
+    if not any(before > 0 for _, before in stalls):  # taken after the stall's due time
+        problems.append(f"no sample showed {writer}'s second take beside PROGRESS_STALLED")
     if any(mine.get("state") == "failed" for mine in rows):
         problems.append(f"row {writer} showed failed")
     if any(r["phase"] == "projections" and r.get("error") for _, r, _ in samples):

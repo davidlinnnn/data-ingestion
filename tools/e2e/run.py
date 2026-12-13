@@ -782,7 +782,7 @@ class Driver:
         batch = await asyncio.to_thread(self.source.submit, [track.item])
         after = await self.request(track.request_id)
         latest = (await self.status(track.document_id))["latest"]["request_id"]
-        return verdict.resent(batch["items"][0], track.request_id, [before, after], latest, status)
+        return verdict.resent(batch, track.request_id, [before, after], latest, status)
 
     async def timeline(self) -> None:
         """Scenarios 9 and 10: a long PDF seen in canonical processing, then served by retrieval
