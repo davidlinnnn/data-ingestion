@@ -110,9 +110,9 @@ worker 的設定（Temporal、物件儲存、回報用的 token、模型端點�
   （`ENRICHMENT_INCOMPLETE`、`QUALITY_CHECK_INCOMPLETE`）。VLM 與 d3 在這兩種情況下，採用前的測試 workflow 都不是 `complete`，`apply-adoption` 停在 `check_failed`（部署文件第 2 節
   第 6 步），那個格式的 item 都是 `UNSUPPORTED_FORMAT`：`application/pdf` 的測試頁呼叫 VLM 與 d3（它有一張帶字的圖與一張表），
   `text/markdown` 的呼叫 VLM。
-- **採用前的測試不呼叫摘要服務**：`document-summary` 只為 500 字元以上的段落寫句子（`MIN_SECTION_SIZE`），測試頁的段落都比它短。
-  摘要服務的位址或名稱錯了，採用照樣通過，第一份有這種段落的文件才失敗：名稱被拒是 `INFERENCE_REQUEST_REJECTED`，連不到是 `ENRICHMENT_INCOMPLETE`。摘要的名稱在 summary
-  worker 的啟動 log（`model name sent to summary`）對，採用之後送一份有 500 字元以上段落的文件確認。
+- **採用前的測試不呼叫摘要服務**：`document-summary` 只為大小 500 以上的節寫句子（`MIN_SECTION_SIZE`；節與大小怎麼算：部署文件第 2 節第 6 步），
+  測試頁的每一節都比它小。摘要服務的位址或名稱錯了，採用照樣通過，第一份有這種節的文件才失敗：名稱被拒是 `INFERENCE_REQUEST_REJECTED`，連不到是 `ENRICHMENT_INCOMPLETE`。摘要的名稱在 summary
+  worker 的啟動 log（`model name sent to summary`）對，採用之後送一份有這種節的文件確認。
 
 ## 現場驗證
 
@@ -258,9 +258,11 @@ temporal operator namespace delete --namespace <另一個 namespace> --yes
 ### 模型端點
 
 在連得到端點的機器上（和 worker 同一個網段），用 worker 的 Secret（`inference.<queue>.secret`）裡的值。`<baseUrl>` 是
-`inference.<queue>.baseUrl`；Secret 有 `headers` 時，它的每一項加一個 `-H '<名稱>: <值>'`；沒有 `api-key` 時拿掉 `printf ... |` 與 `-H @-`；
-`inference.<queue>.secret` 是空的（chart 的預設）時沒有 Secret，兩種 header 都不帶。key 經 stdin 交給 curl（`-H @-`，curl 7.55.0 起），
-不出現在任何 process 的參數裡：`printf` 是 shell 的內建指令。開發機連不到端點時，在平台的 namespace 起一個有 `curl` 的 pod 跑。
+`inference.<queue>.baseUrl`。header 由 `printf` 一行一個經 stdin 交給 curl（`-H @-`，curl 7.55.0 起），值不出現在任何 process 的參數裡：
+`printf` 是 shell 的內建指令。Secret 有 `headers` 時，它的每一項在 `printf` 的格式多一行 `<名稱>: %s\n`、多一個放值的參數，例如
+`printf 'authorization: Bearer %s\nx-tenant: %s\n' "$API_KEY" "$TENANT"`；變數的值先單獨執行一行 `read -rs TENANT`、貼上、
+按 Enter：值不顯示，也不進 shell 的歷史。沒有 `api-key` 時拿掉 `authorization` 那一行；`inference.<queue>.secret` 是空的
+（chart 的預設）時沒有 Secret，兩種 header 都不帶，拿掉 `printf ... |` 與 `-H @-`。開發機連不到端點時，在平台的 namespace 起一個有 `curl` 的 pod 跑。
 
 ```sh
 API_KEY=$(kubectl -n <平台的 namespace> get secret <inference.<queue>.secret> -o jsonpath='{.data.api-key}' | base64 -d)
