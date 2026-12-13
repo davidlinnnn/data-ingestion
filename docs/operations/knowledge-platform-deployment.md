@@ -494,7 +494,7 @@ chart 沒有做、還是現場的事：Temporal 的 namespace 與 dynamic config
 ### admission 的 image 與 migration
 
 - migration 是 `kp-admission` 的 `src/kp_admission/migrations/` 裡的檔，在 image 裡。每個檔的開頭寫：在新 image 之前或之後套用、取哪些鎖（0003 起），0002 起還寫較早的 image 能不能在套用後的資料庫上跑；0001 的這一點寫在規格 §13「Upgrading a database」第 1 項：套用之後不能再部署較早的 image。重跑不改任何東西。
-- 已發布的每個 release 的 `schema.sql` 都含 0001 到 0008 的結果：用其中任何一個建的資料庫，今天沒有要套用的 migration。之後的 release 帶來哪些新的：比對兩個 release 的 `src/kp_admission/migrations/`。
+- 已發布的每個 release 的 `schema.sql` 都含 0001 到 0008 的結果：用其中任何一個建的資料庫，今天沒有要套用的 migration。之後的 release 帶來哪些新的：比對兩個 release 的 `kp-admission` 的 `src/kp_admission/migrations/`。
 - 資料庫不記錄套用過哪些 migration（`apply-schema --migration` 只印出檔名）；部署 repo 的歷史記著 `admission.jobs.migration` 設過哪些值。
 - `admission.jobs.migration` 一次一個檔名，`admission.jobs.migrationTag` 是那個 Job 用的 image tag（沒寫時用 `image.admission.tag`）。
 
