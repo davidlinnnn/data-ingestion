@@ -64,12 +64,13 @@ def reduce(raw: list[dict]) -> list[dict]:
     return out
 
 
-def e2e_scenario(polls: list[dict], name: str, fmt: str, rescale: bool = True) -> dict:
+def e2e_scenario(polls: list[dict], name: str, fmt: str, rescale: bool = True, doc: str | None = None) -> dict:
     """One e2e scenario of one format: its requests' steps from the scenario's start, the
     canonical window stretched to #586's real-model time when `rescale`."""
     start = next(p["t"] for p in polls if p.get("event") and p["scenario"] == name and p["format"] in (fmt, "markdown+pdf"))
     mine = [p for p in polls if not p.get("event") and p["scenario"] == name
-            and (fmt in p["document_id"] or not p["document_id"].endswith(("-pdf", "-markdown")))]
+            and (fmt in p["document_id"] or not p["document_id"].endswith(("-pdf", "-markdown")))
+            and (doc is None or p["document_id"].endswith(doc))]
     ids = list(dict.fromkeys(p["req"]["id"] for p in mine))
     letters = {}
     for i in ids:
@@ -207,7 +208,7 @@ def main() -> None:
     for spec in FINDINGS:
         source = spec["source"]
         if source[0] == "e2e":
-            built = e2e_scenario(polls, source[1], source[2], rescale=spec.get("rescale", True))
+            built = e2e_scenario(polls, *source[1:3], rescale=spec.get("rescale", True), doc=source[3] if len(source) > 3 else None)
         elif source[0] == "burst":
             built = burst(burst17, source[1] if len(source) > 1 else None)
         else:

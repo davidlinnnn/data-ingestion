@@ -15,6 +15,7 @@ CONSTRUCTED = "驅動程式造不出這個情況：依 Source API §6.2、§7 �
 CANONICAL_STILL = {
     "cls": 3, "point": 1,
     "shows": "A、B、C 都停在「處理中」，只有輪詢的時間在走。",
+    "rule": "裁決（2026-12-13）：選 (a)。request 的 <code>details</code> 只供顯示、不依它判斷狀態；前端可以把 D 這一列當文字顯示。Source API 文件、OpenAPI 與規格 §5.5 的說法另開票統一。",
     "fact": "workflow 每換一個階段、每解析完一組頁面就回報一次；回報的 stage 與 progress 就在 request 的 <code>details</code> 裡（D 那一列在動）。它能不能顯示，三處說法不一：規格 §5.5 在 2026-12-03 的裁決句裡說它跟列的 <code>details</code> 一樣「for display」，同一節後面說「internal」，Source API 文件與 OpenAPI 說「平台除錯用」。",
 }
 
@@ -183,6 +184,32 @@ FINDINGS = [
              "fact": "沒接手的 projection 不會有 <code>PROGRESS_STALLED</code>（那只給接手後逾時的）；<code>projections</code> 這一段沒有時限。Source 分不出「它的佇列很深」與「它沒在跑」；平台這邊有 <code>kp_handoff_oldest_owed_seconds</code> 可以告警。"
                      "已裁決保持開放（2026-12-08）：等第一個 projection 在 TEST 跑過、#99 有數字再設時限。試做補上的是畫面的後果。",
              "rule": "前端在列 <code>waiting</code> 且沒有 <code>taken_at</code> 時顯示等了多久（從文件狀態的 <code>since</code> 算）。"},
+        ],
+    },
+    {
+        "id": "xw", "group": "加測", "title": "owner 回報自己的階段",
+        "source": ("e2e", "3 mini-batch owner", "markdown", "d3-1-markdown"), "basis": "rescaled",
+        "basisText": E2E + "owner 等四份都到了才一次接手：換成真實模型，兩份 PDF 會讓接手再晚約 40 秒（PDF 55.9 秒對 Markdown 15.3 秒），這裡只拉長了這份 Markdown。",
+        "story": "一批四份文件（兩份 PDF、兩份 Markdown），同一個 Resource。per-resource owner 照範例程式（<code>examples/per_resource.py</code>）一次接手四份，"
+                 "開始寫每一份之前呼叫一次 <code>working(works, \"generate\", Progress(已寫完的份數, 4, \"documents\"))</code>：四份帶同一組值。這一頁跟著其中一份 Markdown，照每 0.5 秒輪詢看得到每一步。",
+        "watch": "C 的 per-resource 標記：從「處理中，N 秒前接手」變成「處理中：generate 0/4 documents」，一路到 3/4，再變「可查到」。",
+        "events": [{"t": 0, "text": "你 finalize：四份一批"}, {"t": 15.46, "text": "Canonical content 做好；retrieval 提供"},
+                   {"t": 16.93, "text": "per-resource 一次接手四份（<code>taken_at</code>），還沒回報 stage"},
+                   {"t": 17.0, "text": "<code>working</code>：generate 0/4 documents，四份的列都一樣"},
+                   {"t": 22.09, "text": "generate 1/4"}, {"t": 27.2, "text": "generate 2/4"}, {"t": 32.32, "text": "generate 3/4"},
+                   {"t": 37.46, "text": "四份都回報寫完：R1 <code>succeeded</code>，文件 <code>ready</code>"}],
+        "facts": [{"from": 16.93, "to": 17.0, "text": "接手到第一次 <code>working</code> 之間，列沒有 <code>details</code>：C 顯示「處理中，N 秒前接手」。"},
+                  {"from": 17.0, "to": 37.46, "text": "同一時刻，這一批四份文件的 per-resource 列顯示同一組 stage 與 progress。"}],
+        "findings": [
+            {"cls": 1, "point": 3, "from": 17.0, "to": 37.46,
+             "shows": "per-resource「處理中：generate 2/4 documents」。",
+             "fact": "這是 owner 那一小批四份的進度，不是這份文件的：四份文件的列在同一時刻都是 2/4（一次 <code>working</code> 帶四份，套同一組值）。這份文件可能是已經寫完的兩份之一，也可能還沒輪到。"
+                     "stage 的名稱與 progress 的單位是 owner 自己定的，平台不解讀；llm-wiki 想顯示五個階段時用的也是這個欄位（stage 填階段名，progress 填第幾段、5、stages）。",
+             "rule": "列的 <code>details</code> 照 owner 送來的文字顯示，單位一定要顯示，不要換算成這份文件的百分比。它是 owner 最後一次回報，不是此刻。owner 要讓每份各自顯示 1/5、2/5，就要按份呼叫 <code>working</code>，或把同一階段的文件放在同一次呼叫。"},
+            {"cls": 2, "point": 3, "from": 17.0, "to": 37.46,
+             "shows": "§6.3 只寫列的 <code>details</code> 是「the projection's last reported stage, for display only」。",
+             "fact": "前端讀不出 stage 與 progress 是 projection 自己的用詞，也讀不出 progress 可能是它一起處理的一批的計數（範例 owner 就是這樣回報）。範例 owner 在等同一個 Resource 前一輪的變更時，回報的 stage 叫 <code>queued</code>，跟平台的 <code>queued</code> 同名。",
+             "rule": "§6.3 補一句：stage 與 progress 是 projection 自己的用詞，平台不解讀，可能跟平台的狀態同名；progress 可能計的是它一起處理的一批，不是這份文件。前端照原文顯示，並標出是哪個 projection 說的。"},
         ],
     },
     {

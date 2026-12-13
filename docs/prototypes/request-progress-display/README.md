@@ -10,7 +10,7 @@ second, `p` the poll policy (`advice`, `fixed5`, `recorded`), `theme` (`light`, 
 
 | Scenarios | Source |
 |---|---|
-| Source API §6.6 scenarios 1 to 8, a projection's failure and retry, a projection that never takes | The e2e driver run locally once (fake models), with this branch's patch to `tools/e2e/run.py` that keeps every changed answer of the request and the Document's status. `data/e2e-polls.json` is that dump reduced to the fields the displays read. The `processing`/`canonical` stretch is lengthened so that finalize to Canonical content equals #586 run 2's real-model median (PDF 55.9 s, Markdown 15.3 s) |
+| Source API §6.6 scenarios 1 to 8, a projection's failure and retry, a projection that never takes, an owner reporting its own stage (the driver's scenario 3, one of its four documents) | The e2e driver run locally once (fake models), with this branch's patch to `tools/e2e/run.py` that keeps every changed answer of the request and the Document's status. `data/e2e-polls.json` is that dump reduced to the fields the displays read. The `processing`/`canonical` stretch is lengthened so that finalize to Canonical content equals #586 run 2's real-model median (PDF 55.9 s, Markdown 15.3 s) |
 | A long queue, a batch of 17 | #586's 17 papers submitted at once on a kind cluster. No poll was recorded then: `build_burst.py` rebuilds each answer from the api's `status report recorded` lines, the Activity times and the handoff lines (`data/burst17.json`) |
 | A retryable failure resent or rerun by the platform, a version the source must fix | Constructed from Source API §6.2 and §7; the driver cannot cause them |
 
