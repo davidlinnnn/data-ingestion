@@ -3,7 +3,8 @@
 # them (tests/test_handoff_examples.py compares the owner guide's code with examples/;
 # tests/test_figure_types.py compares the canonical content specification with the prompts;
 # tests/admission/test_guide_examples.py compares the submission guide's examples with the routes'
-# answers, on a PostgreSQL container)
+# answers, on a PostgreSQL container; tests/test_split.py checks the paths the product repos'
+# READMEs and the deployment document write)
 # stayed unseen until the next code change. A test that starts to read Markdown is added below.
 name: markdown-tests
 
@@ -36,3 +37,4 @@ jobs:
           tests/test_handoff_examples.py::test_the_owner_guides_code_is_the_code_ci_runs
           tests/test_figure_types.py
           tests/admission/test_guide_examples.py
+          tests/test_split.py

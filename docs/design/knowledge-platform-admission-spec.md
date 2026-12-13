@@ -910,8 +910,15 @@ scan's rerun (§9). It is `null` while there is none.
 
 Other fields:
 
-- `details` is where the current attempt last reported, `null` before any
-  report; it is internal: do not use it for status decisions.
+- `details` is where the current attempt of canonical processing last
+  reported, `null` before any report (a new attempt starts again from `null`,
+  §9); it does not change in the `projections` phase, whose progress is on the
+  rows. Its `stage` and `progress` are for display: do not use them for
+  status decisions; stage names and progress units may change, and within one
+  request the unit can change and `done` go back (§7.3). Its other
+  fields, `attempt_id` and `seq`, are the platform's (user ruling, 2026-12-13,
+  #605: it replaces this section's "internal" of 2026-11-19 and the Source API
+  document's "for the platform's own debugging" of 2026-12-09).
 - `source_version` is the `source_version` the request's Source Revision
   carries when the response is built: the one the item that made the revision
   declared, raised when a higher version of the same content is declared later
@@ -1827,7 +1834,8 @@ registration carries other fields (§7.4), and does not need these three.
 *Decided here* (#415). Canonical processing
 registers as `kp-canonicalization` with `prepare`, `parse`, `enrich`,
 `finalize` and, provisionally until the cluster-tier runs (§13), 1800 seconds
-for both: the PROD burst may wait 25 minutes before the first report. Its
+for both: in the PROD burst a request may wait 25 minutes for a worker, and
+it does so between two reports, since the workflow reports when it starts. Its
 `update_interval_s` has to exceed the longest it goes without a report while
 it works (Progress, below).
 
