@@ -658,6 +658,6 @@ chart 沒有做、還是現場的事：Temporal 的 namespace 與 dynamic config
 | 14 | `kp_admission_reruns_retrying{reason}` 超過門檻：未定 | 未定 | `reason`；scan 的重跑 | 規格 §7.2、§9 |
 | 15 | `kp_admission_reruns_stopped{reason}` 超過門檻：未定 | 未定 | 等下一次採用 | 規格 §7.2、§9 |
 | 16 | 上傳失敗率：`kp_api_calls_total{operation="upload_file",status}` 中不是 `204` 的比例超過門檻：未定 | 未定 | 第 2 節「結果不如預期時」的上傳幾列 | 指南第 6.4 節 |
-| 17 | `kp_admission_expired_batches{outcome="left"}` 大於 0（`expire` 這時也以 exit code 1 結束） | 未定 | `expire` 的 log：storage 連不到，或憑證少了權限 | 指南第 6.4 節 |
+| 17 | `kp_admission_expired_batches{outcome="left"}` 大於 0（`expire` 這時也以 exit code 1 結束） | 未定 | `expire` 的 log：storage 連不到，或憑證少了權限 | 指南第 6.4 節要的是等待清理的 batch 數；匯出的只有上一次 `expire` 因 storage 失敗而留到下一次的，沒有 metric 算全部 |
 
 `kp_admission_documents_on_withdrawn`、`kp_admission_documents_without_current` 與 `kp_admission_requests_settled_by_scan` 也由 `api` 匯出，規格沒有寫它們的告警（「Alert rules are #78's」，規格 §9）。授權的訊號在第 4.3 節，metric 是 `kp_authz_decisions_total{operation,outcome,pep}` 與 `kp_authz_decision_duration_seconds{operation}`，沒有寫成規則。worker 自己的 metric、Temporal SDK 的與 reference projection 的：規則未定。
