@@ -145,7 +145,7 @@ temporal operator search-attribute list --address <temporal.address> --namespace
 `NoSuchLifecycleConfiguration` 的錯誤：`bucket` Job 沒跑完，看它的 log。
 
 **worker 的回報 token。** 採用的測試 workflow 與每個 request 的狀態回報都用它（`workers.reportToken`，它的 SHA-256 登記在
-`pipelines` 的 canonical processing 那一項）。`/report/` 不經過 ingress，從叢集網路裡或經 port-forward 打 Service
+`pipelines` 的 canonical processing 那一項）。`/report/` 不必經過 ingress，從叢集網路裡或經 port-forward 打 Service
 `<release>-api`。`chk_` 開頭的 request ID 是採用的測試 workflow 的，平台不記錄它，所以這個呼叫什麼都不改：
 
 ```sh
