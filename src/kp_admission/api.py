@@ -1428,9 +1428,10 @@ def _digest(token: str) -> str:
 
 
 def _bearer_digest(scope: Scope) -> str:
-    """The digest of the request's bearer token; empty without one."""
+    """The digest of the request's bearer token; empty without one. An empty token is none: the
+    digest of an empty credential, registered by mistake, must open nothing (#587)."""
     scheme, _, token = Headers(scope=scope).get("authorization", "").partition(" ")
-    return _digest(token) if scheme.lower() == "bearer" else ""
+    return _digest(token) if scheme.lower() == "bearer" and token else ""
 
 
 def _peer(scope: Scope) -> str | None:

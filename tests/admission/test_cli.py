@@ -1,6 +1,7 @@
 """The kp-admission roles as processes, on Testcontainers PostgreSQL and Temporal (#95)."""
 
 import asyncio
+import base64
 import contextlib
 import hashlib
 import http.client
@@ -56,6 +57,9 @@ S3 = {  # the api reaches storage only when a batch is finalized
 }
 
 
+PEP = hashlib.sha256(b"pep-1").hexdigest()  # api_env's PEP, wiki
+
+
 def api_env(dsn: str, port: int) -> dict[str, str]:
     """A pilot api on `port` with one registered PEP, wiki, whose credential is pep-1; the Source
     km, whose credential is km-1; and the client research-agent, whose credential is agent-1."""
@@ -66,7 +70,7 @@ def api_env(dsn: str, port: int) -> dict[str, str]:
         "KP_DEPLOYMENT": "pilot",
         **S3,
         "KP_HANDOFF_DECLARATIONS": "{}",
-        "KP_AUTHZ_PEP_CREDENTIALS": json.dumps({hashlib.sha256(b"pep-1").hexdigest(): "wiki"}),
+        "KP_AUTHZ_PEP_CREDENTIALS": json.dumps({PEP: "wiki"}),
         "KP_CREDENTIALS": json.dumps(
             {
                 hashlib.sha256(b"km-1").hexdigest(): {
@@ -218,57 +222,74 @@ WIKI = {  # a projection's registration (§7.4)
     "removal_wait_s": 120,
     "write_window_s": 60,
 }
+# The keys of KP_CREDENTIALS, KP_PIPELINES and KP_AUTHZ_PEP_CREDENTIALS: credential digests (#587).
+D0, D1, D2, D3 = (hashlib.sha256(f"credential-{n}".encode()).hexdigest() for n in range(4))
+CREDENTIAL = base64.b64encode(bytes(range(32))).decode()  # a credential as the deployment makes one
+NOT_A_DIGEST = "not a SHA-256 hex digest: 64 lowercase hexadecimal characters; the key is not shown"
+AT_A_KEY = f"at a key ({NOT_A_DIGEST})"
+EMPTY = hashlib.sha256(b"").hexdigest()  # what sha256sum prints for an empty TOKEN
+EMPTY_CREDENTIAL = "the SHA-256 of an empty credential: make the credential, then its digest"
 
 
 MALFORMED = [
     ("KP_AUTHZ_PEP_CREDENTIALS", "not json"),
     ("KP_AUTHZ_PEP_CREDENTIALS", "[]"),
-    ("KP_AUTHZ_PEP_CREDENTIALS", '{"digest": 1}'),
+    ("KP_AUTHZ_PEP_CREDENTIALS", json.dumps({D0: 1})),
     ("KP_CREDENTIALS", "not json"),
-    ("KP_CREDENTIALS", '{"digest": {"credential_id": "c1", "source_id": "km"}}'),
+    ("KP_CREDENTIALS", json.dumps({D0: {"credential_id": "c1", "source_id": "km"}})),
     (
         "KP_CREDENTIALS",
-        '{"digest": {"credential_id": "c1", "tenant_id": "t1", "source_id": "km", "scopes": []}}',
+        json.dumps(
+            {D0: {"credential_id": "c1", "tenant_id": "t1", "source_id": "km", "scopes": []}}
+        ),
     ),
-    ("KP_CREDENTIALS", json.dumps({"d1": SOURCE, "d2": SOURCE})),
+    ("KP_CREDENTIALS", json.dumps({D1: SOURCE, D2: SOURCE})),
     (
         "KP_CREDENTIALS",
-        json.dumps({"d1": SOURCE, "d2": SOURCE | {"credential_id": "c2", "tenant_id": "t2"}}),
+        json.dumps({D1: SOURCE, D2: SOURCE | {"credential_id": "c2", "tenant_id": "t2"}}),
     ),
     ("KP_PIPELINES", "not json"),
-    ("KP_PIPELINES", '{"d1": {"pipeline_id": "kp-canonicalization", "track": "canonical"}}'),
+    (
+        "KP_PIPELINES",
+        json.dumps({D1: {"pipeline_id": "kp-canonicalization", "track": "canonical"}}),
+    ),
     # Canonical processing's stages and deadlines (§7.3), each required of it.
-    ("KP_PIPELINES", json.dumps({"d1": PIPELINE | {"stages": None}})),
-    ("KP_PIPELINES", json.dumps({"d1": PIPELINE | {"start_deadline_s": None}})),
-    ("KP_PIPELINES", json.dumps({"d1": PIPELINE | {"update_interval_s": None}})),
+    ("KP_PIPELINES", json.dumps({D1: PIPELINE | {"stages": None}})),
+    ("KP_PIPELINES", json.dumps({D1: PIPELINE | {"start_deadline_s": None}})),
+    ("KP_PIPELINES", json.dumps({D1: PIPELINE | {"update_interval_s": None}})),
     # Two credentials of one pipeline rotate; they must not disagree on its registration.
-    ("KP_PIPELINES", json.dumps({"d1": PIPELINE, "d2": PIPELINE | {"stages": ["prepare"]}})),
-    ("KP_PIPELINES", json.dumps({"d1": PIPELINE, "d2": PIPELINE | {"pipeline_id": "other"}})),
+    ("KP_PIPELINES", json.dumps({D1: PIPELINE, D2: PIPELINE | {"stages": ["prepare"]}})),
+    ("KP_PIPELINES", json.dumps({D1: PIPELINE, D2: PIPELINE | {"pipeline_id": "other"}})),
     # A projection's reports are keyed by its track, so one pipeline has it (spec §7.4).
     (
         "KP_PIPELINES",
         json.dumps(
             {
-                "d1": PIPELINE | {"track": "wiki"},
-                "d2": PIPELINE | {"pipeline_id": "w2", "track": "wiki"},
+                D1: PIPELINE | {"track": "wiki"},
+                D2: PIPELINE | {"pipeline_id": "w2", "track": "wiki"},
             }
         ),
     ),
     # A projection without its handoff values, or with a write window above 300 s.
-    ("KP_PIPELINES", json.dumps({"d1": PIPELINE | {"track": "wiki"}})),
+    ("KP_PIPELINES", json.dumps({D1: PIPELINE | {"track": "wiki"}})),
     (
         "KP_PIPELINES",
-        json.dumps({"d1": PIPELINE | WIKI | {"wait_s": None}}),
+        json.dumps({D1: PIPELINE | WIKI | {"wait_s": None}}),
     ),
-    ("KP_PIPELINES", json.dumps({"d1": PIPELINE | WIKI | {"write_window_s": 301}})),
+    ("KP_PIPELINES", json.dumps({D1: PIPELINE | WIKI | {"write_window_s": 301}})),
     # max_failed_reports, when given: an integer from 1 to 50 (§7.4, #479).
-    ("KP_PIPELINES", json.dumps({"d1": PIPELINE | WIKI | {"max_failed_reports": 0}})),
-    ("KP_PIPELINES", json.dumps({"d1": PIPELINE | WIKI | {"max_failed_reports": 51}})),
-    ("KP_PIPELINES", json.dumps({"d1": PIPELINE | WIKI | {"max_failed_reports": 8.5}})),
+    ("KP_PIPELINES", json.dumps({D1: PIPELINE | WIKI | {"max_failed_reports": 0}})),
+    ("KP_PIPELINES", json.dumps({D1: PIPELINE | WIKI | {"max_failed_reports": 51}})),
+    ("KP_PIPELINES", json.dumps({D1: PIPELINE | WIKI | {"max_failed_reports": 8.5}})),
     # Strictly an integer: a boolean, a string or a float of one is refused, not coerced.
-    ("KP_PIPELINES", json.dumps({"d1": PIPELINE | WIKI | {"max_failed_reports": True}})),
-    ("KP_PIPELINES", json.dumps({"d1": PIPELINE | WIKI | {"max_failed_reports": "8"}})),
-    ("KP_PIPELINES", json.dumps({"d1": PIPELINE | WIKI | {"max_failed_reports": 8.0}})),
+    ("KP_PIPELINES", json.dumps({D1: PIPELINE | WIKI | {"max_failed_reports": True}})),
+    ("KP_PIPELINES", json.dumps({D1: PIPELINE | WIKI | {"max_failed_reports": "8"}})),
+    ("KP_PIPELINES", json.dumps({D1: PIPELINE | WIKI | {"max_failed_reports": 8.0}})),
+    # A key that is not a digest (#587): upper case, sha256sum's whole line, the credential itself.
+    ("KP_AUTHZ_PEP_CREDENTIALS", json.dumps({D0.upper(): "wiki"})),
+    ("KP_CREDENTIALS", json.dumps({f"{D1}  -": SOURCE})),
+    ("KP_PIPELINES", json.dumps({CREDENTIAL: PIPELINE})),
+    ("KP_CREDENTIALS", json.dumps({EMPTY: SOURCE})),  # a credential never made
     ("KP_ADMISSION_API_PORT", "http"),
     ("KP_SOURCES", '{"km": {"ordering": "newest"}}'),
     ("KP_MAX_FILE_SIZE", "50MB"),
@@ -321,28 +342,29 @@ def without(registration: dict, field: str) -> dict:
         # track twice; a JSON syntax error. The location is the entry's key, its digest.
         (
             "KP_PIPELINES",
-            json.dumps({"d1": without(WIKI, "removal_wait_s") | {"removal_wait": 120}}),
-            "at d1.removal_wait (Extra inputs are not permitted)",
+            json.dumps({D1: without(WIKI, "removal_wait_s") | {"removal_wait": 120}}),
+            f"at {D1}.removal_wait (Extra inputs are not permitted)",
         ),
         (
             "KP_PIPELINES",
-            json.dumps({"d1": without(WIKI, "write_window_s")}),
-            "at d1 (Value error, write_window_s required for a projection)",
+            json.dumps({D1: without(WIKI, "write_window_s")}),
+            f"at {D1} (Value error, write_window_s required for a projection)",
         ),
         (
             "KP_PIPELINES",
-            json.dumps({"d1": WIKI | {"write_window_s": 301}}),
-            "at d1.write_window_s (Input should be less than or equal to 300)",
+            json.dumps({D1: WIKI | {"write_window_s": 301}}),
+            f"at {D1}.write_window_s (Input should be less than or equal to 300)",
         ),
         (
             "KP_PIPELINES",
-            json.dumps({"d1": WIKI | {"wait_s": "half an hour"}}),
-            "at d1.wait_s (Input should be a valid integer, unable to parse string as an integer)",
+            json.dumps({D1: WIKI | {"wait_s": "half an hour"}}),
+            f"at {D1}.wait_s"
+            " (Input should be a valid integer, unable to parse string as an integer)",
         ),
         (
             "KP_PIPELINES",
-            json.dumps({"d1": WIKI, "d2": WIKI | {"pipeline_id": "kp-wiki-2"}}),
-            "at d2.track (another pipeline registers this track)",
+            json.dumps({D1: WIKI, D2: WIKI | {"pipeline_id": "kp-wiki-2"}}),
+            f"at {D2}.track (another pipeline registers this track)",
         ),
         (
             "KP_PIPELINES",
@@ -352,20 +374,20 @@ def without(registration: dict, field: str) -> dict:
         # Two credentials of one pipeline that disagree; canonical processing's missing values.
         (
             "KP_PIPELINES",
-            json.dumps({"d1": WIKI, "d2": WIKI | {"wait_s": 60}}),
-            "at d2 (another credential of its pipeline_id registers it differently)",
+            json.dumps({D1: WIKI, D2: WIKI | {"wait_s": 60}}),
+            f"at {D2} (another credential of its pipeline_id registers it differently)",
         ),
         (
             "KP_PIPELINES",
-            json.dumps({"d1": without(without(PIPELINE, "stages"), "update_interval_s")}),
-            "at d1 (Value error, stages, update_interval_s required for canonical processing)",
+            json.dumps({D1: without(without(PIPELINE, "stages"), "update_interval_s")}),
+            f"at {D1} (Value error, stages, update_interval_s required for canonical processing)",
         ),
         # Every error is named, not the first only.
         (
             "KP_PIPELINES",
-            json.dumps({"d1": WIKI | {"write_window_s": 0}, "d2": WIKI | {"wait_s": 1.5}}),
-            "at d1.write_window_s (Input should be greater than 0),"
-            " d2.wait_s (Input should be a valid integer, got a number with a fractional part)",
+            json.dumps({D1: WIKI | {"write_window_s": 0}, D2: WIKI | {"wait_s": 1.5}}),
+            f"at {D1}.write_window_s (Input should be greater than 0),"
+            f" {D2}.wait_s (Input should be a valid integer, got a number with a fractional part)",
         ),
         # The other JSON settings name a location in the same form, their checks across entries
         # included (#517).
@@ -376,15 +398,15 @@ def without(registration: dict, field: str) -> dict:
         ),
         (
             "KP_CREDENTIALS",
-            json.dumps({"d1": SOURCE, "d2": SOURCE, "d3": SOURCE | {"tenant_id": "t2"}}),
-            "at d2.credential_id (another credential has this credential_id),"
-            " d3.credential_id (another credential has this credential_id),"
-            " d3.tenant_id (another Source credential names another tenant_id)",
+            json.dumps({D1: SOURCE, D2: SOURCE, D3: SOURCE | {"tenant_id": "t2"}}),
+            f"at {D2}.credential_id (another credential has this credential_id),"
+            f" {D3}.credential_id (another credential has this credential_id),"
+            f" {D3}.tenant_id (another Source credential names another tenant_id)",
         ),
         (
             "KP_CREDENTIALS",
-            json.dumps({"d1": SOURCE, "d2": SOURCE | {"credential_id": "c2", "tenant_id": "t2"}}),
-            "at d2.tenant_id (another Source credential names another tenant_id)",
+            json.dumps({D1: SOURCE, D2: SOURCE | {"credential_id": "c2", "tenant_id": "t2"}}),
+            f"at {D2}.tenant_id (another Source credential names another tenant_id)",
         ),
         (
             "KP_HANDOFF_DECLARATIONS",
@@ -396,12 +418,39 @@ def without(registration: dict, field: str) -> dict:
             '{"km": {"ordering": "newest"}}',
             "at km.ordering (Input should be 'source_version' or 'arrival')",
         ),
-        ("KP_AUTHZ_PEP_CREDENTIALS", '{"d1": 1}', "at d1 (Input should be a valid string)"),
+        (
+            "KP_AUTHZ_PEP_CREDENTIALS",
+            json.dumps({D1: 1}),
+            f"at {D1} (Input should be a valid string)",
+        ),
         ("KP_AUTHZ_PEP_CREDENTIALS", "[]", "at (root) (Input should be a valid dictionary)"),
         (
             "KP_AUTHZ_PEP_CREDENTIALS",
             "not json",
             "at (root) (Invalid JSON: Expecting value at line 1 column 1)",
+        ),
+        # A key that is not a digest is named by a field of its entry, never shown: it may be the
+        # credential itself (#587). The setting's other errors wait, so no key is shown at all.
+        # A PEP's entry is a string, the credential itself when key and value are swapped: unnamed.
+        ("KP_AUTHZ_PEP_CREDENTIALS", json.dumps({D0: "rag", D0.upper(): "wiki"}), AT_A_KEY),
+        ("KP_AUTHZ_PEP_CREDENTIALS", json.dumps({"retrieval": CREDENTIAL}), AT_A_KEY),
+        (
+            "KP_CREDENTIALS",
+            json.dumps({f"{D1}  -": SOURCE, D2: SOURCE}),
+            f"at the key of credential_id c1 ({NOT_A_DIGEST})",
+        ),
+        (
+            "KP_PIPELINES",
+            json.dumps({CREDENTIAL: WIKI, D2: WIKI | {"write_window_s": 301}}),
+            f"at the key of track wiki ({NOT_A_DIGEST})",
+        ),
+        # An entry with no field to name it by.
+        ("KP_PIPELINES", json.dumps({"d1": [1]}), AT_A_KEY),
+        # The digest of an empty credential: TOKEN was empty when its digest was made.
+        (
+            "KP_PIPELINES",
+            json.dumps({EMPTY: WIKI}),
+            f"at the key of track wiki ({EMPTY_CREDENTIAL})",
         ),
     ],
 )
@@ -417,9 +466,9 @@ def test_an_invalid_setting_is_named_by_entry_and_field_with_the_reason(
 
 
 VALID = {
-    "KP_AUTHZ_PEP_CREDENTIALS": json.dumps({"d0": "wiki"}),
-    "KP_CREDENTIALS": json.dumps({"d1": SOURCE}),
-    "KP_PIPELINES": json.dumps({"d2": PIPELINE, "d3": WIKI}),
+    "KP_AUTHZ_PEP_CREDENTIALS": json.dumps({D3: "wiki"}),
+    "KP_CREDENTIALS": json.dumps({D1: SOURCE}),
+    "KP_PIPELINES": json.dumps({D2: PIPELINE, D3: WIKI}),
     "KP_SOURCES": json.dumps({"km": {"ordering": "arrival"}}),
     "KP_HANDOFF_DECLARATIONS": "{}",
 }
@@ -449,7 +498,9 @@ def test_check_config_connects_to_no_database_it_is_given(monkeypatch, capsys):
     assert capsys.readouterr() == ("", "")
 
 
-@pytest.mark.parametrize("value", ['{"d0": 1, "d0": "wiki"}', '{"d0": "\\ud800"}', '{"d0": ""}'])
+@pytest.mark.parametrize(
+    "value", [f'{{"{D3}": 1, "{D3}": "wiki"}}', f'{{"{D3}": "\\ud800"}}', f'{{"{D3}": ""}}']
+)
 def test_the_pep_credentials_accept_what_they_did_before_517(monkeypatch, value):
     """A JSON object of strings as Python's json reads it: a duplicate key's last value."""
     checking(monkeypatch, VALID | {"KP_AUTHZ_PEP_CREDENTIALS": value})
@@ -484,11 +535,33 @@ def test_check_config_names_every_setting_that_fails(monkeypatch, capsys):
     )
 
 
+def test_a_projection_is_refused_unless_its_credential_also_reads(monkeypatch, capsys):
+    """§7.4: a projection's credential is registered in KP_PIPELINES and in
+    KP_AUTHZ_PEP_CREDENTIALS, which opens /read/v1/ to it (#587). Canonical processing's needs only
+    the first; a PEP that registers no pipeline is a query side and needs only the second."""
+    settings = VALID | {
+        "KP_PIPELINES": json.dumps({D1: PIPELINE, D2: WIKI, D3: WIKI}),
+        "KP_AUTHZ_PEP_CREDENTIALS": json.dumps({D2: "wiki", D0: "query"}),
+    }
+    line = (
+        f"KP_PIPELINES is not valid at {D3}.track"
+        " (a projection's credential that KP_AUTHZ_PEP_CREDENTIALS does not register)\n"
+    )
+    pilot_api(monkeypatch)
+    for name, setting in settings.items():
+        monkeypatch.setenv(name, setting)
+    assert (main(["api"]), capsys.readouterr().err) == (2, line)
+
+    checking(monkeypatch, settings)
+    assert (main(["check-config"]), capsys.readouterr().err) == (2, line)
+
+
 def test_one_registration_under_two_credentials_is_valid(monkeypatch, capsys):
     """Two digests carry one registration while a credential is rotated (§7.3): the api goes on to
     its next check, here a port that is not a number."""
     pilot_api(monkeypatch)
-    monkeypatch.setenv("KP_PIPELINES", json.dumps({"d1": WIKI, "d2": WIKI, "d3": PIPELINE}))
+    monkeypatch.setenv("KP_PIPELINES", json.dumps({D1: WIKI, D2: WIKI, D3: PIPELINE}))
+    monkeypatch.setenv("KP_AUTHZ_PEP_CREDENTIALS", json.dumps({D1: "wiki", D2: "wiki"}))
     monkeypatch.setenv("KP_ADMISSION_API_PORT", "x")
 
     assert main(["api"]) == 2
@@ -501,10 +574,13 @@ async def test_the_api_starts_with_a_projection_registered_by_its_handoff_values
     max_failed_reports; the stages and deadlines of §7.3 are canonical processing's."""
     port = free_port()
     rag = WIKI | {"pipeline_id": "kp-rag", "track": "rag", "max_failed_reports": 50}
-    pipelines = {"d1": PIPELINE, "d2": WIKI, "d3": rag}
-    api = role(
-        "api", api_env("host=127.0.0.1 port=9", port) | {"KP_PIPELINES": json.dumps(pipelines)}
-    )
+    pipelines = {D1: PIPELINE, D2: WIKI, D3: rag}
+    reads = {D2: "wiki", D3: "rag"}  # a projection reads with the credential it reports with
+    env = api_env("host=127.0.0.1 port=9", port) | {
+        "KP_PIPELINES": json.dumps(pipelines),
+        "KP_AUTHZ_PEP_CREDENTIALS": json.dumps(reads),
+    }
+    api = role("api", env)
     try:
         async with httpx.AsyncClient(base_url=f"http://127.0.0.1:{port}") as http:
             for _ in range(100):
@@ -680,7 +756,7 @@ async def test_set_profile_is_a_one_shot_run_that_takes_only_registered_projecti
     """It prints the profile_seq as JSON. A name KP_PIPELINES does not register as a projection
     is refused and nothing changes; the names a profile drops are not checked (#517)."""
     retrieval = WIKI | {"pipeline_id": "kp-retrieval", "track": "retrieval"}
-    pipelines = {"d1": PIPELINE, "d2": WIKI, "d3": retrieval}
+    pipelines = {D1: PIPELINE, D2: WIKI, D3: retrieval}
     env = os.environ | {"KP_ADMISSION_DATABASE_URL": dsn, "KP_PIPELINES": json.dumps(pipelines)}
 
     def run(*projections: str) -> tuple[int, str, str]:
@@ -748,7 +824,7 @@ async def test_the_api_exports_the_job_gauges_on_its_metrics_port(conn, dsn):
     await request(conn, *await revision(conn))  # awaiting dispatch, measured from the database
     port, metrics_port = free_port(), free_port()
     wiki = PIPELINE | WIKI
-    env = api_env(dsn, port) | {"KP_PIPELINES": json.dumps({"d1": wiki})}
+    env = api_env(dsn, port) | {"KP_PIPELINES": json.dumps({PEP: wiki})}  # wiki reports with it
     api = role("api", env, "--metrics-port", str(metrics_port))
     try:
         async with httpx.AsyncClient(base_url=f"http://127.0.0.1:{metrics_port}") as http:
@@ -871,7 +947,8 @@ def test_the_roles_of_the_handoff_refuse_to_start_without_its_declarations(
     monkeypatch.setenv("KP_ADMISSION_DATABASE_URL", "host=127.0.0.1 port=9")
     monkeypatch.setenv("KP_AUTHZ_PROVIDER", "allow-all")
     monkeypatch.setenv("KP_DEPLOYMENT", "pilot")
-    monkeypatch.setenv("KP_PIPELINES", json.dumps({"d1": PIPELINE | WIKI}))
+    monkeypatch.setenv("KP_PIPELINES", json.dumps({D1: PIPELINE | WIKI}))
+    monkeypatch.setenv("KP_AUTHZ_PEP_CREDENTIALS", json.dumps({D1: "wiki"}))
     for name, setting in S3.items():
         monkeypatch.setenv(name, setting)
     monkeypatch.delenv("KP_HANDOFF_DECLARATIONS", raising=False)
