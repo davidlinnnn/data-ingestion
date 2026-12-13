@@ -112,7 +112,7 @@ flowchart LR
 圖上要注意四件事：
 
 - **各部分做到哪裡，見 §7。** 讀取端和平台之間的交接（[規格 §7.4](knowledge-platform-admission-spec.md#74-projection-reports)）已實作。
-- **Source 與使用者都不呼叫 authz API。** Source 只呼叫平台 API 登記 Resource、交文件和讀自己文件的內容（§1）；使用者只接觸讀取端。authz API 不對外開放（§6.1），只接受登錄過的讀取端。
+- **Source 與使用者都不呼叫 authz API。** Source 只呼叫平台 API 登記 Resource、交文件和讀自己文件的內容（§1）；使用者只接觸讀取端。authz API 只接受登錄過的讀取端；它對不對外看部署（§6.1）。
 - **讀取端不知道後面接的是哪一種授權來源。** request 與 response 的格式不因授權來源而變。
 - **走 GAM 路線時，誰能讀由 Source 自己在 GAM 設定，不經過平台。** 圖上沒有畫這條線；流程見 §3.2。
 
@@ -520,7 +520,7 @@ admission 和 authz API 在同一個 process，直接呼叫[授權介面](../../
 ### 6.1 部署形態與依賴
 
 - authz API 在平台 API 的 `api` 角色裡，和 Resource 登記、Batch API 同一個 process、同一個 port。固定 2 個 pod，每個 pod 一個 uvicorn worker。
-- **對外的路由只開放 `/v1/`。** `/authz/`、`/read/`（Canonical 內容的讀取）、`/handoff/`（交接，規格 §7.4、§13）、`/openapi.json`、`/healthz` 與 metrics 不對外。authz API「不對外開放」靠的是這條路由規則，由 #78 落實。
+- **對外的路由（2026-12-13 的裁決，取代「只開放 `/v1/`、`/openapi.json` 不對外」）。** Source 連得到 `/v1/`，以及 API 頁面 `/docs`、`/redoc` 和它們讀的 `/openapi.json`；`/openapi.json` 列出整個 API，包括 authz API 的兩個呼叫。SIT 的 ingress 全開：`/authz/`、`/read/`（Canonical 內容的讀取）、`/handoff/`（交接，規格 §7.4、§13）與 `/healthz` 也連得到，所以在 SIT，authz API 只靠讀取端的 credential 擋，沒有登錄的呼叫者得到 `401`。PROD 關哪些路徑在 PROD 之前決定（#78）；authz API「不對外開放」要靠那條路由規則，在它定下來之前不成立。
 - 依賴 Admission DB。所以讀取的可用性不會高於平台 API 與 Admission DB 的可用性；走 GAM 路線時再加上 GAM。
 - 資料庫連不上時 `api` 仍然能啟動，判定一律回無法判定，資料庫恢復後自動回復。
 

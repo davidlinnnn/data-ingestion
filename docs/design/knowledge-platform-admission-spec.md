@@ -3978,9 +3978,13 @@ declaration with a lower integer than the last applied is `409`
   without buffering it first, and allow several minutes per request; #78 sets
   these values. Capacity runs include the PROD burst (#88) through the upload
   route.
-- Status reports (§7.3) reach the `api` inside the cluster under `/report/`,
-  which the ingress does not expose, as it does not expose `/read/`,
-  `/handoff/` and `/authz/`. The `api` and `set-profile` read `KP_PIPELINES`:
+- Status reports (§7.3) reach the `api` inside the cluster under `/report/`.
+  Which paths an ingress exposes is the deployment's (ruled 2026-12-13,
+  replacing "the ingress does not expose `/report/`, `/read/`, `/handoff/` and
+  `/authz/`"): a Source reaches `/v1/` and the API pages `/docs`, `/redoc` and
+  `/openapi.json`; SIT's ingress opens every path, so there the four internal
+  prefixes are guarded by their credentials alone; which paths PROD closes is
+  decided before PROD (#78). The `api` and `set-profile` read `KP_PIPELINES`:
   from #517 the environment `set-profile` runs in carries the `api`'s value
   with or before that image, as an earlier image does not read it, and nothing
   is taken out before a rollback. Canonical processing's
